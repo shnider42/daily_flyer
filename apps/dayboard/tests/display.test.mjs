@@ -19,6 +19,7 @@ test('new display preferences use the recommended appearance and independent mut
   assert.deepEqual(first, DISPLAY_DEFAULTS);
   assert.equal(first.contrast, 'balanced');
   assert.equal(first.urgencyLabels, 'shown');
+  assert.equal(first.titleOutline, 35);
   first.areaColors.career = '#123456';
   assert.deepEqual(second.areaColors, {});
   assert.deepEqual(DISPLAY_DEFAULTS.areaColors, {});
@@ -32,6 +33,7 @@ test('existing text and contrast choices survive addition of color preferences',
     assert.equal(result.contrast, contrast);
     assert.equal(result.tint, 'medium');
     assert.equal(result.urgency, 'standard');
+    assert.equal(result.titleOutline, 35);
     assert.deepEqual(result.areaColors, {});
   }
 });
@@ -60,6 +62,7 @@ test('invalid choices, CSS injection, and inherited overrides cannot enter displ
   });
   assert.deepEqual(result, {
     textSize: 'larger', contrast: 'balanced', tint: 'rich', urgency: 'prominent', urgencyLabels: 'shown',
+    titleOutline: 35,
     areaColors: {career: '#a1b2c3', constructor: '#abcdef'},
   });
   assert.equal(Object.getPrototypeOf(result.areaColors), Object.prototype);
@@ -99,11 +102,43 @@ test('recommended built-in area colors stay distinct without changing saved pale
   assert.deepEqual(areas.map(area => area.color), ['blue', 'green', 'amber', 'purple']);
 });
 
+test('outline strength restores saved limits and rejects malformed or unbounded input', () => {
+  for (const titleOutline of [0, 1, 35, 68, 100]) {
+    const source = {textSize: 'largest', contrast: 'strong', titleOutline, areaColors: {career: '#123456'}};
+    const result = readDisplayPreferences(savedPreferences(source));
+    assert.equal(result.titleOutline, titleOutline);
+    assert.equal(result.textSize, 'largest');
+    assert.equal(result.contrast, 'strong');
+    assert.deepEqual(result.areaColors, source.areaColors);
+  }
+  for (const value of [undefined, null, true, false, '', '80', '1px;display:none', -1, 101, 35.5, NaN, Infinity, -Infinity, {}, []]) {
+    assert.equal(normalizeDisplayPreferences({titleOutline: value}).titleOutline, 35);
+  }
+  assert.equal(normalizeDisplayPreferences(Object.create({titleOutline: 100})).titleOutline, 35);
+});
+
+test('outline CSS distinguishes Off, the existing default, maximum strength, and reset', () => {
+  const properties = new Map();
+  const root = {dataset: {}, style: {setProperty(key, value) { properties.set(key, value); }}};
+  for (const [titleOutline, width] of [[0, '0px'], [35, '0.35px'], [100, '1px']]) {
+    applyDisplayPreferences({titleOutline}, root);
+    assert.equal(properties.get('--task-title-outline-width'), width);
+    assert.equal(root.dataset.titleOutline, String(titleOutline));
+  }
+  applyDisplayPreferences(DISPLAY_DEFAULTS, root);
+  assert.equal(properties.get('--task-title-outline-width'), '0.35px');
+  assert.equal(root.dataset.titleOutline, '35');
+  applyDisplayPreferences({titleOutline: '0px;display:none'}, root);
+  assert.equal(properties.get('--task-title-outline-width'), '0.35px');
+  assert.equal(root.dataset.titleOutline, '35');
+});
+
 test('applying appearance exposes only validated values to the document', () => {
-  const root = {dataset: {theme: 'light'}};
+  const root = {dataset: {theme: 'light'}, style: {setProperty() {}}};
   applyDisplayPreferences({textSize: 'largest', contrast: 'strong', tint: 'rich', urgency: 'prominent', urgencyLabels: 'hidden'}, root);
   assert.deepEqual(root.dataset, {
     theme: 'light', textSize: 'largest', contrast: 'strong', areaTint: 'rich', urgencyProminence: 'prominent', urgencyLabels: 'hidden',
+    titleOutline: '35',
   });
   applyDisplayPreferences({contrast: 'invalid'}, root);
   assert.equal(root.dataset.contrast, 'balanced');

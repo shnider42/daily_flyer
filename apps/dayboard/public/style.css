@@ -11,6 +11,8 @@
   --hover: #39424e;
   --ink: #f0f3f7;
   --task-title-outline: rgb(0 0 0 / .65);
+  --task-title-outline-width: .35px;
+  --task-title-outline-negative: calc(0px - var(--task-title-outline-width));
   --secondary: #cbd3df;
   --muted: #acb7c7;
   --line: #596577;
@@ -1183,14 +1185,17 @@ button.task-title:hover {
 /* A fine edge around each letter, without blurring or shrinking its fill. */
 .task-title,.focus-mini button.task-link {
   text-shadow:
-    -.35px -.35px 0 var(--task-title-outline),
-     0     -.35px 0 var(--task-title-outline),
-     .35px -.35px 0 var(--task-title-outline),
-    -.35px  0     0 var(--task-title-outline),
-     .35px  0     0 var(--task-title-outline),
-    -.35px  .35px 0 var(--task-title-outline),
-     0      .35px 0 var(--task-title-outline),
-     .35px  .35px 0 var(--task-title-outline);
+    var(--task-title-outline-negative) var(--task-title-outline-negative) 0 var(--task-title-outline),
+    0 var(--task-title-outline-negative) 0 var(--task-title-outline),
+    var(--task-title-outline-width) var(--task-title-outline-negative) 0 var(--task-title-outline),
+    var(--task-title-outline-negative) 0 0 var(--task-title-outline),
+    var(--task-title-outline-width) 0 0 var(--task-title-outline),
+    var(--task-title-outline-negative) var(--task-title-outline-width) 0 var(--task-title-outline),
+    0 var(--task-title-outline-width) 0 var(--task-title-outline),
+    var(--task-title-outline-width) var(--task-title-outline-width) 0 var(--task-title-outline);
+}
+[data-title-outline="0"] .task-title,[data-title-outline="0"] .focus-mini button.task-link {
+  text-shadow: none;
 }
 .task-note {
   font-size: .889rem;
@@ -2918,6 +2923,43 @@ dialog::backdrop {
   line-height: 1.5;
   margin: 5px 0 10px;
   color: var(--secondary);
+}
+.display-range-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.display-range-header label {
+  font-size: 1rem;
+  font-weight: 650;
+}
+.display-range-header output {
+  margin-inline-start: auto;
+  color: var(--secondary);
+  font-size: .833rem;
+  font-variant-numeric: tabular-nums;
+}
+.display-range-header .button {
+  min-height: 44px;
+}
+.display-setting input[type=range] {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.display-range-ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--secondary);
+  font-size: .778rem;
 }
 .display-choices {
   display: flex;

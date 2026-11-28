@@ -270,11 +270,15 @@ function displayStatus(message,error=false){
   const status=$('#display-save-status');if(!status)return;
   status.textContent=message;status.classList.toggle('error',error);
 }
+const titleOutlineLabel=value=>value===0?'Off':`${value}%${value===DISPLAY_DEFAULTS.titleOutline?' (default)':''}`;
 function syncDisplayControls(){
   for(const input of $$('[data-display-pref]'))input.checked=displayPreferences[input.dataset.displayPref]===input.value;
   for(const input of $$('[data-display-setting]'))input.checked=store.state.settings[input.dataset.displaySetting]===input.value;
   for(const input of $$('[data-area-color-id]'))input.value=areaDisplayColor(areaById(input.dataset.areaColorId),displayPreferences);
   for(const value of $$('[data-area-color-value]'))value.textContent=areaDisplayColor(areaById(value.dataset.areaColorValue),displayPreferences).toUpperCase();
+  const outline=$('#display-title-outline');
+  if(outline){outline.value=String(displayPreferences.titleOutline);outline.setAttribute('aria-valuetext',titleOutlineLabel(displayPreferences.titleOutline));}
+  const outlineValue=$('#display-title-outline-value');if(outlineValue)outlineValue.textContent=titleOutlineLabel(displayPreferences.titleOutline);
 }
 function saveDisplayPreferences(next){
   try{
@@ -289,6 +293,10 @@ function saveDisplayPreferences(next){
 function displayChoices({label,hint,name,key,kind,options,selected}){
   return `<fieldset class="display-setting"><legend>${esc(label)}</legend><p class="display-hint" id="${name}-help">${esc(hint)}</p><div class="display-choices">${options.map(([value,text])=>`<label class="display-choice"><input type="radio" name="${name}" value="${value}" data-display-${kind}="${key}" aria-describedby="${name}-help" ${value===selected?'checked':''}><span>${esc(text)}</span></label>`).join('')}</div></fieldset>`;
 }
+function saveTitleOutline(input){
+  const titleOutline=Number(input.value);
+  if(titleOutline!==displayPreferences.titleOutline)saveDisplayPreferences({...displayPreferences,titleOutline});
+}
 function openDisplay(){
   const choices=[
     {label:'Contrast',hint:'Balanced combines clear card edges with softer area colors.',name:'display-contrast',key:'contrast',kind:'pref',options:[['standard','Standard'],['balanced','Balanced'],['strong','Stronger']],selected:displayPreferences.contrast},
@@ -302,8 +310,9 @@ function openDisplay(){
   const previewArea=store.state.areas[0];
   const yesterday=new Date(Date.parse(`${today()}T12:00:00Z`)-86400000).toISOString().slice(0,10);
   const preview=previewArea?`<div class="display-preview-grid">${[{title:'Send the follow-up',due:yesterday},{title:'Plan the next step',due:''}].map(task=>`<div class="display-preview-card area-surface" data-area-id="${esc(previewArea.id)}"><strong class="task-title">${task.title}</strong>${taskSignals({...task,area:previewArea.id,status:'next'})}</div>`).join('')}</div>`:'';
+  const outline=`<section class="display-setting"><div class="display-range-header"><label for="display-title-outline">Title outline</label><output id="display-title-outline-value" for="display-title-outline" aria-hidden="true">${titleOutlineLabel(displayPreferences.titleOutline)}</output><button class="button small" data-action="reset-title-outline" aria-label="Restore default title outline">Default</button></div><p class="display-hint" id="display-title-outline-help">Adjust the black edge around task-title letters. The preview updates as you move the slider.</p><input type="range" id="display-title-outline" min="0" max="100" step="1" value="${displayPreferences.titleOutline}" aria-valuetext="${titleOutlineLabel(displayPreferences.titleOutline)}" aria-describedby="display-title-outline-help"><div class="display-range-ends" aria-hidden="true"><span>Off</span><span>Stronger</span></div></section>`;
   const colors=store.state.areas.map((area,i)=>`<div class="display-area-color" data-area-id="${esc(area.id)}"><label for="display-area-color-${i}">${areaBadge(area.id)}</label><input type="color" id="display-area-color-${i}" data-area-color-id="${esc(area.id)}" value="${areaDisplayColor(area,displayPreferences)}" aria-label="${esc(area.name)} color"><code class="area-color-value" data-area-color-value="${esc(area.id)}">${areaDisplayColor(area,displayPreferences).toUpperCase()}</code><button class="button small" data-action="reset-area-color" data-area-id="${esc(area.id)}" aria-label="Restore default color for ${esc(area.name)}">Default</button></div>`).join('');
-  openUtility('Display',`<p class="display-intro">Choose how your board reads. Changes apply immediately.</p><section class="display-color-legend"><h3>Area on the left. Urgency on the right.</h3><p>The card color identifies its area. The deadline badge changes as a date approaches.</p><div class="urgency-legend">${[['overdue','alert','Overdue'],['today','calendar','Due today'],['soon','later','Due soon'],['none','minus','Later / no date']].map(([level,ico,label])=>`<span class="urgency-badge" data-urgency="${level}">${icon(ico)}<span>${label}</span></span>`).join('')}</div><p class="display-hint">Due soon means within 7 days. Waiting tasks use the earlier due date or follow-up. Priority and status stay separate.</p>${preview}</section><div class="display-options">${choices.map(displayChoices).join('')}</div><section class="display-setting"><h3>Area colors</h3><p class="display-hint">Choose a color for each area. These colors follow its cards, rows, and labels throughout your board.</p><div class="display-area-colors">${colors}</div></section><p id="display-save-status" class="display-save-status" role="status">Your reading and color choices are saved in this browser.</p>`,`<button class="button plain" data-action="reset-display">Reset reading & colors</button><span class="spacer"></span><button class="button primary" data-action="close-utility">Done</button>`);
+  openUtility('Display',`<p class="display-intro">Choose how your board reads. Changes apply immediately.</p><section class="display-color-legend"><h3>Area on the left. Urgency on the right.</h3><p>The card color identifies its area. The deadline badge changes as a date approaches.</p><div class="urgency-legend">${[['overdue','alert','Overdue'],['today','calendar','Due today'],['soon','later','Due soon'],['none','minus','Later / no date']].map(([level,ico,label])=>`<span class="urgency-badge" data-urgency="${level}">${icon(ico)}<span>${label}</span></span>`).join('')}</div><p class="display-hint">Due soon means within 7 days. Waiting tasks use the earlier due date or follow-up. Priority and status stay separate.</p>${preview}</section><div class="display-options">${outline}${choices.map(displayChoices).join('')}</div><section class="display-setting"><h3>Area colors</h3><p class="display-hint">Choose a color for each area. These colors follow its cards, rows, and labels throughout your board.</p><div class="display-area-colors">${colors}</div></section><p id="display-save-status" class="display-save-status" role="status">Your reading and color choices are saved in this browser.</p>`,`<button class="button plain" data-action="reset-display">Reset reading & colors</button><span class="spacer"></span><button class="button primary" data-action="close-utility">Done</button>`);
   $('#utility-dialog').classList.add('display-dialog');
 }
 function refreshOpenDisplay(){
@@ -367,6 +376,7 @@ document.addEventListener('click',event=>{
     'new-area':()=>openAreaForm(),
     'edit-area':()=>openAreaForm(button.dataset.areaId),
     'reset-display':()=>saveDisplayPreferences({...DISPLAY_DEFAULTS}),
+    'reset-title-outline':()=>saveDisplayPreferences({...displayPreferences,titleOutline:DISPLAY_DEFAULTS.titleOutline}),
     'reset-area-color':()=>{const colors={...displayPreferences.areaColors};delete colors[button.dataset.areaId];saveDisplayPreferences({...displayPreferences,areaColors:colors});},
     'capture-list':openCapture,
     'import-work':openExternalImport,
@@ -422,12 +432,14 @@ document.addEventListener('submit',event=>{
   }
 });
 document.addEventListener('input',event=>{
+  if(event.target.id==='display-title-outline'){saveTitleOutline(event.target);return;}
   if(event.target.id==='search'){ui.query=event.target.value;renderToolbar();const out={board:renderBoard,today:renderToday,inbox:renderInbox,upcoming:renderUpcoming,projects:renderProjects,someday:()=>`<div class="content-pad">${renderList(filteredTasks().filter(t=>!t.archived&&t.status==='someday'))}</div>`,archive:()=>`<div class="content-pad">${renderList(filteredTasks().filter(t=>t.archived))}</div>`};if(out[ui.view])$('#workspace-content').innerHTML=out[ui.view]();applyAreaColors(store.state.areas,displayPreferences);}
   if(event.target.closest('#task-form')){dirty=true;if(event.target.id==='task-title')event.target.setCustomValidity('');}
   if(event.target.id==='capture-text'){const count=event.target.value.split('\n').filter(l=>l.trim()).length;$('#capture-count').textContent=`${count} ${count===1?'task':'tasks'}`;}
 });
 document.addEventListener('change',event=>{
   const el=event.target;
+  if(el.id==='display-title-outline'){saveTitleOutline(el);return;}
   if(el.dataset.areaColorId){
     if(areaById(el.dataset.areaColorId)&&/^#[0-9a-f]{6}$/i.test(el.value))saveDisplayPreferences({...displayPreferences,areaColors:{...displayPreferences.areaColors,[el.dataset.areaColorId]:el.value}});
     return;
