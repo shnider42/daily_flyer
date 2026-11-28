@@ -30,11 +30,12 @@ The entire batch is one validated save. **Undo this import** restores the preced
 
 Files and pasted content are processed in the browser. No source content is uploaded, no links are fetched, and no remote AI or third-party scripts are loaded. Preview data stays in page memory. Source attachments are references only. Files must be at most 8 MB for Excel or 5 MB of text for CSV/TSV; a batch may contain up to 500 proposals. Pasted text is limited to 100,000 characters. Excel reading requires a browser with `DecompressionStream('deflate-raw')`; use a current browser or CSV when unavailable. Encrypted/macro-enabled or malformed workbooks are rejected. Formulas are never evaluated; available saved values are read.
 
-## Display (1.5.2)
+## Display (1.5.3)
 
 Use **Display** in the top bar, or open it from Settings & backup. Choices apply immediately and are saved in the current browser:
 
 - **Text size:** Standard (16px), Larger (18px, default), or Largest (20px). Interface text scales together, including task titles, controls, notes, and metadata. Task titles lead each card above its area and urgency cues, with bolder type and a larger scale than notes or labels in every display mode. At the default text size, board titles are 21px, list titles 20px, and Today titles 24px. A subtle black outline around task-title letters reinforces their edges across display modes; it is softer in light mode and omitted for printing and forced colors.
+- **Title outline:** A live slider beneath the card preview adjusts the black letter edge from Off (0%) to Stronger (100%). The default 35% retains the subtle 0.35px outline; 100% is 1px. Its Default button resets only the outline. The setting saves per browser, follows every task view, and remains softer in light mode.
 - **Spacing:** Comfortable shows card notes; Compact reduces card padding and gaps and hides card notes. Spacing does not change text size.
 - **Contrast:** Standard, Balanced (the default for new preferences), or Stronger. Balanced combines readable edges with softer area colors; Stronger increases text and boundary contrast. Existing saved contrast choices are retained.
 - **Card tint:** Subtle, Medium (default), or Rich. A card's background tint, left stripe, and labeled area marker identify its area in every layout.
@@ -45,7 +46,7 @@ Use **Display** in the top bar, or open it from Settings & backup. Choices apply
 
 The same area/urgency language appears in board cards, task lists, Today, shortlist previews, Inbox, Dates & follow-ups, Someday, and Archive. Projects and review counts carry the same area color. Labels remain available on mobile, and calendar-day changes refresh deadline badges on return to the page or within a minute while open. The board retains its five columns and responsive mobile column selection. When five readable columns cannot fit, the desktop board scrolls horizontally rather than shrinking the lettering.
 
-Text size, contrast, tint, urgency emphasis/labels, and custom area-color overrides are stored separately under `dfe.dayboard.display.v1`; they do not modify the workspace or travel with JSON backups. Existing theme and density preferences remain in workspace settings. **Reset reading & colors** restores Larger text, Balanced contrast, Medium tint, Standard urgency with labels, and the recommended area appearance. It preserves color mode, spacing, and board data. Display changes work with the existing content-security policy; no external assets or inline HTML styles are needed.
+Text size, title-outline strength, contrast, tint, urgency emphasis/labels, and custom area-color overrides are stored separately under `dfe.dayboard.display.v1`; they do not modify the workspace or travel with JSON backups. Existing theme and density preferences remain in workspace settings. **Reset reading & colors** restores Larger text, the 35% title outline, Balanced contrast, Medium tint, Standard urgency with labels, and the recommended area appearance. It preserves color mode, spacing, and board data. Display changes work with the existing content-security policy; no external assets or inline HTML styles are needed.
 
 ## Areas
 

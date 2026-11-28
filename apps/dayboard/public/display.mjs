@@ -7,6 +7,7 @@ export const DISPLAY_DEFAULTS = Object.freeze({
   tint: 'medium',
   urgency: 'standard',
   urgencyLabels: 'shown',
+  titleOutline: 35,
   areaColors: Object.freeze({}),
 });
 export const DISPLAY_OPTIONS = Object.freeze({
@@ -35,6 +36,9 @@ export function normalizeDisplayPreferences(saved) {
   const source = record(saved) ? saved : {};
   const preferences = Object.fromEntries(Object.entries(DISPLAY_OPTIONS).map(([key, values]) =>
     [key, own(source, key) && values.includes(source[key]) ? source[key] : DISPLAY_DEFAULTS[key]]));
+  preferences.titleOutline = own(source, 'titleOutline') && Number.isInteger(source.titleOutline)
+    && source.titleOutline >= 0 && source.titleOutline <= 100
+    ? source.titleOutline : DISPLAY_DEFAULTS.titleOutline;
   preferences.areaColors = Object.fromEntries(own(source, 'areaColors') && record(source.areaColors)
     ? Object.entries(source.areaColors)
       .filter(([id, color]) => validAreaId(id) && validColor(color))
@@ -55,6 +59,9 @@ export function applyDisplayPreferences(preferences, root = document.documentEle
   root.dataset.areaTint = display.tint;
   root.dataset.urgencyProminence = display.urgency;
   root.dataset.urgencyLabels = display.urgencyLabels;
+  root.dataset.titleOutline = String(display.titleOutline);
+  // 35 retains the existing 0.35px outline; zero also has an explicit CSS off rule.
+  root.style.setProperty('--task-title-outline-width', `${display.titleOutline / 100}px`);
 }
 
 export function areaDisplayColor(area, preferences = DISPLAY_DEFAULTS) {
