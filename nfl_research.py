@@ -31,7 +31,7 @@ STOP_DE = set('wann warum wieso weshalb wie was wer welche welcher welches wo is
 STOP_HI = set('कब क्यों कैसे क्या कौन कहाँ कहां किस किसने किसे किसका किसकी किसके कितना कितनी कितने है हैं था थी थे हो होता होती होते हुआ हुई हुए होना होने करता करती करते किया किए करें करना करने के की का को में पर से और या एक यह ये वह वे इस उस इसके उसके लिए भी ही तो तक आप मुझे हमें हम मैं कृपया बताओ बताइए समझाओ समझाइए'.split())
 STOP_GU = set('ક્યારે કેમ શા શા માટે કેવી રીતે કેવી રીતે શું કોણ ક્યાં કઈ કયો કયા કોને કોના કેટલું કેટલી કેટલા છે હતો હતી હતા હોય થાય થયું થઈ થયા થવું થવાનું કરે કરવું કરવા કર્યું કરેલી કરેલા ના ની નો ને માં પર થી અને અથવા એક આ એ તે તેનો તેની તેના આના આની આનો માટે પણ જ તો સુધી તમે મને અમને અમે હું કૃપા કરીને કહો જણાવો સમજાવો'.split())
 STOP_PT = set('quando porque porquê por como qual quais quem onde é são era eram foi foram será serão o a os as um uma uns umas de da do das dos em no na nos nas ao aos à às para pelo pela pelos pelas com sem sobre e ou que se eu você vocês me nos isso isto aquilo ele ela eles elas seu sua seus suas explique explicar favor'.split())
-SUPPORTED_LOCALES = ('en-US','de-AT','hi-IN','gu-IN','pt-BR')
+SUPPORTED_LOCALES = ('en-US','de-AT','hi-IN','gu-IN','pt-BR','pl-PL')
 SUPPORTED_SPORTS = ('nfl','soccer')
 MESSAGES_DE = {
  'Enter a football question.':'Gib eine Frage zu American Football ein.',
@@ -86,7 +86,21 @@ MESSAGES_PT = {
  'Live reference search is available. Written answers and premise checking are not enabled yet. These excerpts may help, but do not establish an answer to your question.':'A busca de referências atuais está disponível. Respostas escritas e a verificação das premissas da pergunta ainda não estão ativadas. Os trechos podem ajudar, mas não constituem uma resposta verificada.',
  'Written from sources searched for this question. Check the linked evidence for important details.':'Resposta baseada nas fontes pesquisadas para esta pergunta. Confira os links para verificar os detalhes importantes.',
 }
-MESSAGES = {'de-AT':MESSAGES_DE,'hi-IN':MESSAGES_HI,'gu-IN':MESSAGES_GU,'pt-BR':MESSAGES_PT}
+MESSAGES_PL = {
+ 'Enter a football question.':'Wpisz pytanie o piłkę nożną.',
+ 'Use 3–500 characters for your question.':'Pytanie musi zawierać od 3 do 500 znaków.',
+ 'Choose a valid explanation level.':'Wybierz prawidłowy poziom wyjaśnienia.',
+ 'Choose a valid sport.':'Wybierz prawidłową dyscyplinę.',
+ 'Start a new thread after six questions.':'Po sześciu pytaniach rozpocznij nową rozmowę.',
+ 'Invalid conversation context.':'Nieprawidłowy kontekst rozmowy.',
+ 'Research is busy. Please try again in ten minutes.':'Usługa jest zajęta. Spróbuj ponownie za dziesięć minut.',
+ 'Two questions are being researched. Please try again shortly.':'Trwa wyszukiwanie odpowiedzi na dwa pytania. Spróbuj ponownie za chwilę.',
+ 'The research source did not return a usable result. No answer was generated. Please retry.':'Źródło nie zwróciło użytecznych wyników. Nie wygenerowano odpowiedzi. Spróbuj ponownie.',
+ 'The question or conversation is too long. Start a new thread.':'Pytanie lub rozmowa jest za długa. Rozpocznij nową rozmowę.',
+ 'Live reference search is available. Written answers and premise checking are not enabled yet. These excerpts may help, but do not establish an answer to your question.':'Wyszukiwanie źródeł jest dostępne. Generowanie odpowiedzi i weryfikacja założeń nie są jeszcze włączone. Fragmenty nie stanowią zweryfikowanej odpowiedzi.',
+ 'Written from sources searched for this question. Check the linked evidence for important details.':'Odpowiedź oparta na wyszukanych źródłach. Sprawdź odnośniki, aby zweryfikować ważne szczegóły.',
+}
+MESSAGES = {'de-AT':MESSAGES_DE,'hi-IN':MESSAGES_HI,'gu-IN':MESSAGES_GU,'pt-BR':MESSAGES_PT,'pl-PL':MESSAGES_PL}
 
 def normalize_locale(value):return value if isinstance(value,str) and value in SUPPORTED_LOCALES else 'en-US'
 
@@ -170,9 +184,9 @@ def live_references(question,history,locale='en-US',sport='nfl'):
  terms=[w for w in search_words(context) if w.casefold() not in stop][-16:]
  query=' '.join(terms) or question
  if sport=='soccer':
-  if not re.search(r'\b(futebol|soccer|association football)\b',query,re.I):query+=' futebol'
+  if not re.search(r'\b(futebol|soccer|association football|piłka nożna)\b',query,re.I):query+=' '+{'pt-BR':'futebol','pl-PL':'piłka nożna'}.get(locale,'soccer')
  elif not re.search(r'\b(nfl|football|super bowl|futebol americano)\b',query,re.I):query+=' American football'
- wiki='https://'+{'en-US':'en','de-AT':'de','hi-IN':'hi','gu-IN':'gu','pt-BR':'pt'}[locale]+'.wikipedia.org'
+ wiki='https://'+{'en-US':'en','de-AT':'de','hi-IN':'hi','gu-IN':'gu','pt-BR':'pt','pl-PL':'pl'}[locale]+'.wikipedia.org'
  url=wiki+'/w/api.php?'+urlencode({'action':'query','list':'search','srsearch':query,'srlimit':5,'format':'json'})
  data=get_json(url)
  sources=[]
@@ -180,7 +194,7 @@ def live_references(question,history,locale='en-US',sport='nfl'):
   # Attribution and short quotations; the result is explicitly not a synthesized answer.
   excerpt=html.unescape(re.sub('<[^>]*>','',item.get('snippet','')))
   sources.append({'title':item['title'],'url':wiki+'/?curid='+str(item['pageid']),
-                  'excerpt':' '.join(excerpt.split()[:22])+'…','publisher':{'en-US':'Wikipedia · search excerpt','de-AT':'Wikipedia · Suchauszug','hi-IN':'विकिपीडिया · खोज का अंश','gu-IN':'વિકિપીડિયા · શોધનો અંશ','pt-BR':'Wikipédia · trecho de busca'}[locale]})
+                  'excerpt':' '.join(excerpt.split()[:22])+'…','publisher':{'en-US':'Wikipedia · search excerpt','de-AT':'Wikipedia · Suchauszug','hi-IN':'विकिपीडिया · खोज का अंश','gu-IN':'વિકિપીડિયા · શોધનો અંશ','pt-BR':'Wikipédia · trecho de busca','pl-PL':'Wikipedia · fragment wyników'}[locale]})
  return {'mode':'references','question':question,'checked_at':stamp(),'sources':sources,'locale':locale,'sport':sport,
          'notice':message('Live reference search is available. Written answers and premise checking are not enabled yet. These excerpts may help, but do not establish an answer to your question.',locale),
          'query':query,'blocks':[]}
@@ -191,6 +205,7 @@ def answer_payload(question,depth,history,hide,locale='en-US',sport='nfl'):
  rules=('Prefer IFAB Laws of the Game for rules, UEFA and the relevant league or competition for tournament formats, and official club/league/stadium announcements for facts. Use dated credible reporting for current events. Keep league, domestic-cup and continental-competition results separate; cup wins do not add Premier League points. Do not assume that the visitor means the NFL. Do not assume the currently followed club answers a question about another club.' if soccer else 'Prefer NFL Football Operations for rules, team/league/stadium announcements for facts, and dated credible reporting for current events.')
  language={
   'en-US':'Write the answer in English (en-US).',
+  'pl-PL':'Write in natural Polish (pl-PL). Use standard Polish soccer terminology for association football. Keep names accurate. Display kickoff times in Europe/Warsaw with local date, 24-hour time and explicit time zone. Polish and English primary sources are welcome.',
   'de-AT':'Write the answer in Austrian Standard German (de-AT), with natural Austrian spelling and vocabulary, not exaggerated dialect. Use familiar NFL terms such as Down, Quarterback and Touchdown, explaining them in German when needed. Display any kickoff times in Europe/Vienna with a 24-hour clock and an explicit time zone. Keep source titles and names accurate; German and English primary sources are both welcome.',
   'hi-IN':'Write the answer in natural Hindi (hi-IN) using Devanagari script, not a Romanized Hindi answer. Explain American football clearly; it is a different sport from association football. Retain recognizable NFL and team/player names and familiar terms such as Down, Quarterback and Touchdown, with Hindi explanations appropriate to the requested familiarity level. Use clear everyday Hindi, not unnecessary jargon. When giving kickoff times, use Asia/Kolkata, a 24-hour clock, the local calendar date and explicit IST (UTC+05:30); account for games that fall on the following day in India. Keep source titles and names accurate; Hindi and English primary sources are both welcome. A source does not need to be in Hindi to support a Hindi explanation.',
   'gu-IN':'Write the answer in natural Gujarati (gu-IN) using Gujarati script, not Hindi or a Romanized Gujarati answer. Explain American football clearly; it is a different sport from association football. Retain recognizable NFL and team/player names and familiar terms such as Down, Quarterback and Touchdown, with Gujarati explanations appropriate to the requested familiarity level. Use clear everyday Gujarati, not unnecessary jargon. When giving kickoff times, use Asia/Kolkata, a 24-hour clock, the local calendar date and explicit IST (UTC+05:30); account for games that fall on the following day in India. Keep source titles and names accurate; Gujarati and English primary sources are both welcome. A source does not need to be in Gujarati to support a Gujarati explanation.',
