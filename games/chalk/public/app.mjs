@@ -1,5 +1,5 @@
 import { MISSIONS, createGame, step, issueOrder, placePing, requestFieldSupport, getFieldSupportStatus, requestArmorOrder, selectSquadMember, getObjective, hasLineOfSight, chooseStoryOption, getStoryInteraction, getStoryLeaderId, getMissionInteraction, getNextCampaignMission, campaignOutcome, normalizeCampaignCarry } from './sim.mjs';
-import { Renderer } from './renderer.mjs';
+import { Renderer } from './renderer.mjs?v=1.20.1';
 import { GameAudio } from './audio.mjs';
 import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.20.0';
 import { touchControlLayout } from './touch-layout.mjs?v=1.20.0';
@@ -38,6 +38,10 @@ const frameMeter = new FrameMeter();
 const touchQuery = matchMedia('(pointer: coarse)');
 let touch = preferences.touchControls ?? (touchQuery.matches || navigator.maxTouchPoints > 0);
 const squadRosterHome = $('squadRoster').parentElement;
+const desktopHudPanels = [...document.querySelectorAll('.topbar, .objective-panel, .story-radio, .squad-status-stack, .orders, .weapon-panel, .context-hint, .performance-stats')];
+let desktopHudBounds = [];
+let desktopHudPointer = null;
+let desktopHudActive = false;
 let selectedMission = 0;
 let operationPlan = null;
 let missionCarry = null;
@@ -119,6 +123,32 @@ function text(id, value) { const node = typeof id === 'string' ? $(id) : id, con
 function attr(node, name, value) { value = String(value); if (node.getAttribute(name) !== value) node.setAttribute(name, value); }
 function style(node, name, value) { if (node.style[name] !== value) node.style[name] = value; }
 function flag(node, name, enabled) { if (node.classList.contains(name) !== !!enabled) node.classList.toggle(name, !!enabled); }
+function updateDesktopHudHover() {
+  for (const panel of desktopHudPanels) {
+    const r = desktopHudBounds.find(entry => entry.panel === panel)?.rect;
+    const over = desktopHudActive && desktopHudPointer && r &&
+      desktopHudPointer.x >= r.left && desktopHudPointer.x <= r.right &&
+      desktopHudPointer.y >= r.top && desktopHudPointer.y <= r.bottom;
+    flag(panel, 'hud-hover', over);
+  }
+}
+function syncDesktopHud() {
+  const active = !touch && mode === 'playing' && !paused && !showMap &&
+    !$('hud').hidden && $('coopOverlay').hidden && !document.querySelector('dialog[open]');
+  if (active === desktopHudActive) return;
+  desktopHudActive = active;
+  flag(document.body, 'field-hud', active);
+  updateDesktopHudHover();
+}
+// Passive HUD space still belongs to the battlefield. Detect hover from the
+// measured rectangles instead of adding invisible input-blocking surfaces.
+document.addEventListener('pointermove', event => {
+  desktopHudPointer = event.pointerType === 'touch' ? null : { x: event.clientX, y: event.clientY };
+  updateDesktopHudHover();
+}, { passive: true });
+function clearDesktopHudPointer() { desktopHudPointer = null; updateDesktopHudHover(); }
+document.documentElement.addEventListener('pointerleave', clearDesktopHudPointer);
+window.addEventListener('blur', clearDesktopHudPointer);
 function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 3400); }
 function syncTouchLayout(rect) {
   if (!touch) return 'desktop';
@@ -166,6 +196,7 @@ function fit() {
   measureSafeInsets();
 }
 function measureSafeInsets() {
+  desktopHudBounds = [];
   const objectiveBounds = document.querySelector('.objective-panel').getBoundingClientRect();
   const topbarBounds = document.querySelector('.topbar').getBoundingClientRect();
   const nextStoryTop = `${Math.round((touch ? objectiveBounds.bottom : topbarBounds.bottom) - (canvasRect?.top || 0) + 16)}px`;
@@ -190,16 +221,21 @@ function measureSafeInsets() {
         style(hint, 'left', `${(gapLeft + gapRight) / 2 - origin.left}px`);
         style(hint, 'maxWidth', `${Math.min(450, gapRight-gapLeft)}px`);
       } else { style(hint, 'left', '50%'); style(hint, 'maxWidth', '280px'); }
-      for (const selector of ['.topbar', '.objective-panel', '.story-radio', '.squad-status-stack', '.orders', '.weapon-panel', '.guidance-coach', '.context-hint']) {
-        const el = document.querySelector(selector), r = el.getBoundingClientRect();
-        if (r.width && r.height) next.push({ left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top });
+      for (const el of [...desktopHudPanels, $('guidanceCoach')]) {
+        const r = el.getBoundingClientRect();
+        if (r.width && r.height) {
+          if (desktopHudPanels.includes(el)) desktopHudBounds.push({ panel: el, rect: r });
+          if (el !== $('performanceStats')) next.push({ left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top });
+        }
       }
     }
     const key = JSON.stringify(next);
     if (key !== desktopObstacleKey) { desktopObstacleKey = key; desktopObstacles = next; }
+    updateDesktopHudHover();
     return;
   }
   desktopObstacles = []; desktopObstacleKey = '';
+  updateDesktopHudHover();
   // Desktop's measured inline position must not override the touch stylesheet
   // after switching controls on a convertible device or in Settings.
   style($('contextHint'), 'left', ''); style($('contextHint'), 'maxWidth', '');
@@ -252,6 +288,7 @@ function applySettings(key) {
   document.body.dataset.hudDetail = preferences.hudDetail;
   document.body.dataset.mobileHudDetail = preferences.mobileHudDetail;
   document.body.dataset.guidance = preferences.guidance;
+  document.body.dataset.reducedMotion = String(preferences.reducedMotion);
   text('guidanceSummary', guidanceDescription(preferences.guidance));
   text('hudGuidance', `${preferences.guidance[0].toUpperCase() + preferences.guidance.slice(1)} help`);
   syncControlHints();
@@ -1457,6 +1494,7 @@ function initializeCoop() {
 }
 
 function renderView(now) {
+  syncDesktopHud();
   const followActorId = game?.coop && player()?.alive === false ? game.squad.find(s => s.alive && !s.downed)?.id : null;
   const aimActive = !touch && pointer.valid && canAct() && !document.querySelector('dialog[open]');
   flag(document.body, 'desktop-aim', aimActive);

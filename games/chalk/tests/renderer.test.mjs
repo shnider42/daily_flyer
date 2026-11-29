@@ -4,6 +4,7 @@ import { Renderer, houseRevealed, renderMinimap, missionLighting, muzzleOrigin, 
 import { prepareBuildingInteriors } from '../public/building-geometry.mjs';
 import { breachAtBlast, createDestructionState, syncBuildingDamage } from '../public/destruction.mjs';
 import { projectileStreak } from '../public/gunplay-visuals.mjs';
+import { createGame } from '../public/sim.mjs';
 
 function fixture(ratio=1) {
   const methods = { measureText: text => ({width:String(text).length*6}) };
@@ -122,10 +123,79 @@ test('the Cordon spawn stays clear of the desktop HUD at 1280×720 without camer
   assert.ok(bottomOverscan<=renderer.height*.35,'extra map-edge framing stays bounded');
 });
 
+test('the complete Cordon insertion clears desktop HUD panels for every controlled soldier at 720p and 1440p', () => {
+  const insertion=createGame({mission:0,seed:17}).squad;
+  for(const [width,height] of [[1280,720],[2560,1440]]) for(const selected of insertion) {
+    const {renderer,state}=fixture();
+    renderer.resize(width,height,1);
+    state.squad=insertion.map(actor=>({...actor})); state.playerId=selected.id;
+    const desktopObstacles=[
+      {left:0,top:0,right:width,bottom:60},
+      {left:22,top:72,right:402,bottom:250},
+      {left:22,top:height-340,right:447,bottom:height-180},
+      {left:22,top:height-164,right:562,bottom:height-28},
+      {left:width-264,top:height-340,right:width-22,bottom:height-28},
+    ];
+    const view={zoom:1,lookahead:0,quality:'performance',desktopObstacles};
+    renderer.updateCamera(state,view);
+    for(const actor of state.squad) {
+      const point=renderer.worldToScreen(actor.x,actor.y), context=`${width}×${height}, controlling ${selected.name}, framing ${actor.name}`;
+      assert.ok(point.x>=32-1e-7&&point.x<=width-32+1e-7&&point.y>=32-1e-7&&point.y<=height-32+1e-7,`${context}: soldier and ring stay on screen`);
+      for(const rect of desktopObstacles) assert.ok(point.x<=rect.left-32+1e-7||point.x>=rect.right+32-1e-7||point.y<=rect.top-32+1e-7||point.y>=rect.bottom+32-1e-7,`${context}: clear every panel`);
+    }
+    const camera={...renderer.camera};
+    for(let i=0;i<12;i++) renderer.updateCamera(state,{...view,pointer:{x:80+i*70,y:220}});
+    near(renderer.camera.x,camera.x); near(renderer.camera.y,camera.y);
+    const preparedCamera={...renderer.camera}, aim=renderer.screenToWorld(width*.6,height*.45);
+    // A follower can move between input preparation and drawing. Rendering
+    // must retain the exact transform used to map this frame's mouse aim.
+    state.squad.find(actor=>actor.id!==selected.id).x+=80;
+    renderer.render(state,{...view,cameraPrepared:true});
+    assert.deepEqual(renderer.camera,preparedCamera);
+    assert.deepEqual(renderer.screenToWorld(width*.6,height*.45),aim);
+    const halfW=width/camera.zoom/2,halfH=height/camera.zoom/2;
+    assert.ok(Math.max(0,halfW-camera.x,camera.x+halfW-state.world.width)*camera.zoom<=Math.min(360,width*.35)+1e-7);
+    assert.ok(Math.max(0,halfH-camera.y,camera.y+halfH-state.world.height)*camera.zoom<=Math.min(360,height*.35)+1e-7);
+  }
+});
+
+test('nearby downed squadmates stay visible while deceased, distant and invalid members cannot pull the desktop camera', () => {
+  const {renderer,state,actor}=fixture();
+  renderer.resize(1280,720,1); actor.x=200; actor.y=1720;
+  const view={zoom:1,reducedMotion:true,desktopObstacles:[{left:24,top:408,right:350,bottom:620}]};
+  renderer.updateCamera(state,view);
+  const soloCamera={...renderer.camera};
+  const casualty={...actor,id:2,x:200,y:1824,downed:true};
+  state.squad.push(casualty);
+  renderer.updateCamera(state,view);
+  assert.notDeepEqual(renderer.camera,soloCamera,'a nearby casualty also receives clearance');
+  const point=renderer.worldToScreen(casualty.x,casualty.y), rect=view.desktopObstacles[0];
+  assert.ok(point.x<=rect.left-32+1e-7||point.x>=rect.right+32-1e-7||point.y<=rect.top-32+1e-7||point.y>=rect.bottom+32-1e-7);
+  const camera={...renderer.camera};
+  state.squad.push({...actor,id:3,x:actor.x-179,alive:false},{...actor,id:4,x:actor.x-181},{...actor,id:5,x:NaN});
+  renderer.updateCamera(state,view);
+  assert.deepEqual(renderer.camera,camera,'only living finite positions within 180 world units affect formation clearance');
+});
+
+test('desktop camera prioritizes the controlled soldier when the nearby formation cannot fit between panels', () => {
+  const {renderer,state,actor}=fixture();
+  renderer.resize(1280,720,1); actor.x=200; actor.y=1720;
+  const view={zoom:1,reducedMotion:true,desktopObstacles:[{left:0,top:0,right:250,bottom:720},{left:350,top:0,right:1280,bottom:720}]};
+  renderer.updateCamera(state,view);
+  const camera={...renderer.camera};
+  state.squad.push({...actor,id:2,x:140},{...actor,id:3,x:260});
+  for(let i=0;i<12;i++) renderer.updateCamera(state,view);
+  near(renderer.camera.x,camera.x); near(renderer.camera.y,camera.y); near(renderer.camera.zoom,camera.zoom);
+  const point=renderer.worldToScreen(actor.x,actor.y);
+  assert.ok(point.x>=282-1e-7&&point.x<=318+1e-7,'controlled soldier fits the remaining corridor with its full margin');
+  assert.ok(Object.values(renderer.camera).every(Number.isFinite));
+});
+
 test('desktop HUD obstacles do not change touch, overview-map, or menu framing', () => {
   const desktopObstacles=[{left:0,top:0,right:1440,bottom:900}];
   for(const mode of [{touch:true},{showMap:true},{menu:true}]) {
-    const {renderer,state}=fixture();
+    const {renderer,state,actor}=fixture();
+    state.squad.push({...actor,id:2,x:actor.x-60,y:actor.y+104});
     renderer.updateCamera(state,{...mode,reducedMotion:true});
     const camera={...renderer.camera};
     renderer.updateCamera(state,{...mode,reducedMotion:true,desktopObstacles});

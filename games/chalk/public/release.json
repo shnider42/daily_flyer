@@ -1,7 +1,7 @@
 {
   "game": "CHALK",
-  "version": "1.20.0",
-  "date": "2026-11-27",
+  "version": "1.20.1",
+  "date": "2026-11-28",
   "missions": 14,
   "roles": [
     "leader",
@@ -64,7 +64,7 @@
     "scope": "Sniper uses the existing Gear > Scope control and right stick. Scope permits deliberate outer-ring firing; binoculars still prevent firing. Bounded lookahead respects usable touch space."
   },
   "desktop": {
-    "camera": "stable by default; camera and mouse input share one transform",
+    "camera": "Controlled soldier and nearby living squadmates clear HUD panels at map edges when the formation fits; bounded framing falls back to the controlled soldier. Distant and lost members do not pull the view. Camera and mouse input share one transform.",
     "aim": "single adjustable reticle with optional cover cue",
     "settings": [
       "graphics quality",
@@ -94,7 +94,15 @@
       "expert": "Compact labels and essential alerts."
     },
     "controls": "All gameplay keys and mouse buttons can be rebound with two slots per action, explicit conflict resolution, saved preferences, and live-updating prompts. Escape always remains a safe menu/cancel route.",
-    "ping": "Middle mouse or P by default: eight-second named blue location marker, one per soldier, shared in co-op; never changes squad orders or reveals enemies. Can be used on the map and while firing."
+    "ping": "Middle mouse or P by default: eight-second named blue location marker, one per soldier, shared in co-op; never changes squad orders or reveals enemies. Can be used on the map and while firing.",
+    "hudTransparency": {
+      "idleBackgroundOpacity": 0.14,
+      "activeBackgroundOpacity": 0.96,
+      "activation": "Per-panel mouse hover or keyboard-visible focus during desktop mission play",
+      "input": "Cached screen rectangles preserve click-through passive HUD space; existing buttons stay interactive",
+      "readability": "Text, health and ammunition keep full opacity with a shadow; casualties, urgent warnings, introduction and open radio decisions stay readable",
+      "scope": "Desktop active mission only; pause/settings, overview map and touch presentation retain their existing behavior"
+    }
   },
   "buildings": {
     "enterable": true,
@@ -403,7 +411,19 @@
     "browserChecks": "375 × 667 portrait loadout/gear/settings review,812 × 375 landscape squad/armor commands and map,1280 × 720 desktop roster and nighttime fog settings. Fog extremes and Original restore exercised.",
     "mobileLimit": "Viewport and automated gesture checks; no physical-phone multitouch or mobile Safari validation.",
     "audioLimit": "Automated event/propagation/voice-budget checks; new cannon/shout balance still needs speaker/headphone playtesting.",
-    "missionCompletion": "All14 missions complete with an AI leader and a human following, plus solo/two-human objective progression checks. Completion drivers use ordinary movement and interactions with combat disabled; weapon, damage, sight and combat-AI tests run separately."
+    "missionCompletion": "All14 missions complete with an AI leader and a human following, plus solo/two-human objective progression checks. Completion drivers use ordinary movement and interactions with combat disabled; weapon, damage, sight and combat-AI tests run separately.",
+    "baselineRelease": "1.20.0",
+    "desktopVisibilityPatch": {
+      "version": "1.20.1",
+      "frontendBuildTests": 561,
+      "rendererTests": 53,
+      "cameraViewports": [
+        "1280x720",
+        "2560x1440"
+      ],
+      "coverage": "Actual Cordon formation with all four selected soldiers; downed inclusion, distant/deceased exclusion, bounded cramped-layout fallback, no camera drift and unchanged prepared-frame aiming",
+      "method": "Production renderer/camera with a stub Canvas context; no local browser or hardware performance claim"
+    }
   },
   "fogDensity": {
     "setting": "Settings > Video > Fog of war density",

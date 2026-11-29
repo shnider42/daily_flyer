@@ -1891,7 +1891,7 @@ export class Renderer {
     ctx.fillRect(0, 0, this.width, this.height); ctx.restore();
   }
 
-  keepDesktopActorClear(player, world, obstacles) {
+  keepDesktopActorClear(player, world, obstacles, squad = []) {
     if (!Array.isArray(obstacles) || !obstacles.length) return;
     const margin = 32, width = this.width, height = this.height, zoom = this.camera.zoom;
     // The app measures HUD geometry outside the rendering loop and replaces
@@ -1915,24 +1915,49 @@ export class Renderer {
     const top = Math.max(margin, (player.y - maxCameraY) * zoom + height / 2);
     const bottom = Math.min(height - margin, (player.y - minCameraY) * zoom + height / 2);
     if (right < left || bottom < top) return;
-    const obstructed = (x,y) => blocked.some(r => x > r.left && x < r.right && y > r.top && y < r.bottom);
-    let x = clamp(point.x,left,right), y = clamp(point.y,top,bottom);
-    if (obstructed(x,y)) {
+    const clearPosition = (rects, bounds) => {
+      if (bounds.right < bounds.left || bounds.bottom < bounds.top) return null;
+      const obstructed = (x,y) => rects.some(r => x > r.left && x < r.right && y > r.top && y < r.bottom);
+      const x = clamp(point.x,bounds.left,bounds.right), y = clamp(point.y,bounds.top,bounds.bottom);
+      if (!obstructed(x,y)) return { x, y };
       // The nearest clear point around a union of rectangles lies on one of
       // their edges (or the original axis). Checking both axes also handles
       // stacked and overlapping panels without alternating between them.
-      const xs = [x,left,right], ys = [y,top,bottom];
-      for (const rect of blocked) { xs.push(clamp(rect.left,left,right),clamp(rect.right,left,right)); ys.push(clamp(rect.top,top,bottom),clamp(rect.bottom,top,bottom)); }
+      const xs = [x,bounds.left,bounds.right], ys = [y,bounds.top,bounds.bottom];
+      for (const rect of rects) { xs.push(clamp(rect.left,bounds.left,bounds.right),clamp(rect.right,bounds.left,bounds.right)); ys.push(clamp(rect.top,bounds.top,bounds.bottom),clamp(rect.bottom,bounds.top,bounds.bottom)); }
       let best = Infinity, bestX, bestY;
       for (const cx of xs) for (const cy of ys) {
         const cost = (cx-point.x)**2 + (cy-point.y)**2;
         if (cost < best && !obstructed(cx,cy)) { best=cost; bestX=cx; bestY=cy; }
       }
-      if (!Number.isFinite(best)) return;
-      x=bestX; y=bestY;
+      return Number.isFinite(best) ? { x: bestX, y: bestY } : null;
+    };
+    // Initial insertion is 120 units wide and 104 deep; regroup slots reach
+    // 149 units from their anchor. Keep that nearby formation visible without
+    // following a distant human teammate or soldiers sent to another street.
+    // Downed soldiers still need to be visible for aid; deceased ones do not.
+    let minX = 0, maxX = 0, minY = 0, maxY = 0;
+    for (const member of squad) {
+      if (!member || member.alive === false || !Number.isFinite(member.x) || !Number.isFinite(member.y)) continue;
+      const dx = member.x-player.x, dy = member.y-player.y;
+      if (dx*dx + dy*dy > 180*180) continue;
+      minX=Math.min(minX,dx*zoom); maxX=Math.max(maxX,dx*zoom);
+      minY=Math.min(minY,dy*zoom); maxY=Math.max(maxY,dy*zoom);
     }
-    this.camera.x += (point.x-x) / zoom;
-    this.camera.y += (point.y-y) / zoom;
+    const bounds = { left, right, top, bottom };
+    let clear = null;
+    if (minX || maxX || minY || maxY) {
+      // Expand each obstacle by the formation envelope. This protects the
+      // group with the same bounded candidate search as a single soldier.
+      const formationObstacles = blocked.map(r => ({ left:r.left-maxX, right:r.right-minX, top:r.top-maxY, bottom:r.bottom-minY }));
+      clear = clearPosition(formationObstacles, { left:Math.max(left,margin-minX), right:Math.min(right,width-margin-maxX), top:Math.max(top,margin-minY), bottom:Math.min(bottom,height-margin-maxY) });
+    }
+    // A small viewport or large HUD may leave no room for the whole group.
+    // The controlled soldier takes priority; never exceed the camera bounds.
+    clear ||= clearPosition(blocked,bounds);
+    if (!clear) return;
+    this.camera.x += (point.x-clear.x) / zoom;
+    this.camera.y += (point.y-clear.y) / zoom;
   }
 
   centerTouchCamera(state, view) {
@@ -2017,7 +2042,7 @@ export class Renderer {
     }
     // Apply the visibility constraint after smoothing so it cannot interpolate
     // through a HUD panel. Input mapping then uses this exact camera all frame.
-    if (!view.touch && !view.menu && !view.showMap) this.keepDesktopActorClear(player,world,view.desktopObstacles);
+    if (!view.touch && !view.menu && !view.showMap) this.keepDesktopActorClear(player,world,view.desktopObstacles,state.squad);
     this.focusScreen = !view.menu && !view.showMap ? this.worldToScreen(player.x, player.y) : null;
     this.cameraReady = true; this.lastPlayerId = state.playerId; this.lastMapView = !!view.showMap; this.lastMenuView = !!view.menu;
     this.lastLayoutKey = layoutKey;

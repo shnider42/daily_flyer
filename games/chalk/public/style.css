@@ -934,3 +934,53 @@ body:not(.touch).map-open .map-legend{bottom:22px;width:max-content;max-width:ca
 .armor-support > div { display: flex; gap: 8px; }
 .armor-support button { flex: 1; min-height: 44px; padding: 8px; border: 1px solid #73816b66; border-radius: 6px; background: #243024; color: #d4dfc5; font-size: 12px; }
 .armor-support button:disabled { opacity: .5; }
+
+/* Desktop missions: let the battlefield show through idle panels. Hover is
+   measured without changing pointer-events; keyboard focus gets the same contrast. */
+body.field-hud:not(.touch) :is(.topbar, .objective-panel, .squad-status-stack, .orders, .weapon-panel, .story-radio, .context-hint, .performance-stats) {
+  --field-panel-bg: rgba(17, 32, 25, .14);
+  --field-control-bg: rgba(45, 60, 38, .12);
+  --field-border: rgba(139, 158, 119, .24);
+  text-shadow: 0 1px 2px #07110d, 0 0 4px #07110dcc;
+}
+body.field-hud:not(.touch) :is(.topbar, .objective-panel, .squad-status-stack, .orders, .weapon-panel, .story-radio, .context-hint, .performance-stats):is(.hud-hover, :has(:focus-visible)),
+body.field-hud:not(.touch) .story-radio:has(.story-toggle[aria-expanded="true"]) {
+  --field-panel-bg: rgba(17, 32, 25, .96);
+  --field-control-bg: rgba(45, 60, 38, .8);
+  --field-border: rgba(139, 158, 119, .65);
+}
+body.field-hud:not(.touch) :is(.topbar, .objective-panel, .orders, .weapon-panel, .context-hint, .performance-stats),
+body.field-hud:not(.touch) .squad-status-stack :is(.squad-member, .leader-intent, .radio-line, .squad-explanation),
+body.field-hud:not(.touch) .story-toggle {
+  background: var(--field-panel-bg);
+  border-color: var(--field-border);
+  box-shadow: none;
+  backdrop-filter: none;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+body.field-hud:not(.touch) :is(.top-actions button, #orderButtons button, .throwable-picker button, .field-support button, .armor-support button) {
+  background: var(--field-control-bg);
+  border-color: var(--field-border);
+  text-shadow: inherit;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+body.field-hud:not(.touch) .squad-member.active { border-color: #c9b278b3; }
+body.field-hud:not(.touch) .objective-panel { border-left-color: #c9b278b3; }
+body.field-hud:not(.touch) .radio-line { border-left-color: #789b7899; }
+body.field-hud:not(.touch) :is(.top-actions button, #orderButtons button, .throwable-picker button, .field-support button, .armor-support button):is(:hover, :focus-visible),
+body.field-hud:not(.touch) .squad-member:not(.downed):is(:hover, :focus-visible) {
+  background: #34432bef;
+  border-color: #d3be83;
+}
+/* Warnings and casualty status must remain legible without finding a panel. */
+body.field-hud:not(.touch) .squad-member.downed {
+  background: #3a251bd9;
+  border-color: #cf9377;
+  opacity: 1;
+}
+body.field-hud:not(.touch) .context-hint:is([data-tone="danger"], [data-tone="warning"]) {
+  background: #17221bed;
+  border-color: #cf9377;
+}
+body.field-hud:not(.touch) .context-hint[data-tone="warning"] { border-color: #d6bc7c; }
+body.field-hud:not(.touch)[data-reduced-motion="true"] #hud * { transition: none; }

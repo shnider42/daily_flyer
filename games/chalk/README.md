@@ -1,6 +1,14 @@
 # CHALK
 
-Version 1.20.0 adds selectable squad loadouts, denser independent street fighting, adjustable fog presentation, physical AI-operated armor, and four new map layouts. CHALK is a standalone Daily Flyer top-down squad game inspired by the Battle of Mogadishu, 3–4 October 1993. The four-person squad, missions, dialogue, and outcomes are fictionalized; the ten standalone operations are explicitly fictional scenarios.
+Version 1.20.1 clears the desktop battlefield with transparent idle HUD panels and nearby-squad camera clearance at map edges. CHALK is a standalone Daily Flyer top-down squad game inspired by the Battle of Mogadishu, 3–4 October 1993. The four-person squad, missions, dialogue, and outcomes are fictionalized; the ten standalone operations are explicitly fictional scenarios.
+
+## Desktop visibility: version 1.20.1
+
+During desktop mission play, routine HUD backgrounds use a 14% tint. Hovering a panel restores a 96% background; keyboard focus does the same. Text and health/ammunition bars retain their opacity and gain a small shadow. Casualty cards, urgent warnings, the introduction, and opened radio decisions remain readable without hovering. Pause screens, settings, the overview map and touch controls retain their existing presentation. Reduced motion disables the short color transition.
+
+Hover uses the panels' cached screen rectangles, so passive HUD space still passes aiming, firing and ground orders to the battlefield. Only the existing buttons intercept clicks. The map-edge camera safeguard also considers nearby living squadmates, including downed soldiers, with bounded extra framing and a controlled-soldier fallback when the formation cannot fit. Distant or lost squad members do not pull the view away. Prepared frames keep the same camera transform used for mouse aiming.
+
+Validation: the frontend build passes syntax checks and **561 tests**, including **53 renderer tests**. Camera regressions exercise the actual four-soldier Cordon insertion with every selected soldier at **1280 × 720** and **2560 × 1440**, bounded framing, casualty inclusion, distant-member exclusion, no camera drift, and unchanged prepared-frame mouse mapping. These automated camera checks use a stub Canvas context rather than a browser screenshot or hardware performance measurement.
 
 ## Roles, armor and four new operations: version 1.20
 
