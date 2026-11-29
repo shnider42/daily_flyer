@@ -1,0 +1,30 @@
+Self-hosted fonts downloaded 2026-11-29 from official Google Fonts distribution.
+No font files were modified locally.
+
+DM Sans: normal, variable weights 400–700; Latin and Latin-ext subsets.
+Newsreader: normal, variable weights 400–800, optical size 48; Latin and Latin-ext subsets.
+Both families retain Polish diacritics via Latin-ext.
+
+DM Sans CSS request:
+https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..700&display=swap
+
+dm-sans-latin-ext-variable.woff2
+https://fonts.gstatic.com/s/dmsans/v17/rP2Yp2ywxg089UriI5-g4vlH9VoD8Cmcqbu6-K6h9Q.woff2
+
+dm-sans-latin-variable.woff2
+https://fonts.gstatic.com/s/dmsans/v17/rP2Yp2ywxg089UriI5-g4vlH9VoD8Cmcqbu0-K4.woff2
+
+Newsreader CSS request:
+https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@48,400..800&display=swap
+
+newsreader-latin-ext-variable.woff2
+https://fonts.gstatic.com/s/newsreader/v26/cY9VfjOCX1hbuyalUrK49dLac06G1ZGsZBuoBwbDJYQraA.woff2
+
+newsreader-latin-variable.woff2
+https://fonts.gstatic.com/s/newsreader/v26/cY9VfjOCX1hbuyalUrK49dLac06G1ZGsZBuoBwbNJYQ.woff2
+
+DM-Sans-OFL.txt
+https://raw.githubusercontent.com/google/fonts/main/ofl/dmsans/OFL.txt
+
+Newsreader-OFL.txt
+https://raw.githubusercontent.com/google/fonts/main/ofl/newsreader/OFL.txt
