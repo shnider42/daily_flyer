@@ -1,8 +1,47 @@
-# Pocket Baseball — version 0.8.0
+# Pocket Baseball — version 0.8.1
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
 baseball games. Original fictional clubs Boston Harbor and Brooklyn Foundry, plus a selectable fan-made Backyard Kids roster.
+
+## Version 0.8.1: defensive decisions, pitch movement, bunts, and running controls
+
+This is the first combined gameplay patch in the planned three-release sequence.
+
+Defenders read the ball's projected path, including ground hops and wall caroms,
+and move toward a reachable interception. One player takes responsibility for the
+ball; the others receive separate backup, cutoff, base-coverage, and support
+assignments. A short reaction delay gives fielders time to read the ball, and
+stable ownership keeps assignments from oscillating between players. Movement
+stays bounded by each player's running speed.
+
+Deep outfield throws can use a physical cutoff: outfielder to relay player, then
+relay player to the selected bag. Each leg still needs a real throw, reception,
+and transfer. The final destination remains the base chosen by the player.
+Arm strength, accuracy, hops, errors, actual base contact, and force/tag rules
+continue to apply. Choosing another bag during the first leg redirects the
+cutman's next throw; it does not change the airborne ball's current destination.
+
+Pitch movement now matches the batter's view: a right-hander's slider, sweeper,
+and curve move toward screen-right; two-seamers and sinkers tail screen-left.
+Left-handers mirror that movement. Individual pitchers and delivery slots vary
+the amount of lateral movement and drop without reversing a pitch family. The
+marker remains the initial aim line, and CPU hitters still judge visible flight.
+
+Bunts have a wider timing window and separate directional placement from contact
+location, making a well-timed attempt more useful. Location and execution still
+matter: misses, fouls, popups, and two-strike foul-bunt strikeouts remain possible.
+CPU batters can choose a situational sacrifice bunt.
+
+During live play, select a runner and tap **1ST**, **2ND**, **3RD**, or **HOME** on
+the running diamond to choose that runner's destination. The card shows who is
+selected, their current movement, and their destination. **HOLD** and **RETURN**
+remain separate actions; occupied bases, forces, and required retouching explain
+when a command is unavailable. The same commands serve solo and private 1v1.
+
+The next paired release covers player models, animations, replays, and home-run
+presentation. The final pair covers expanded mound showdowns, manager arguments
+and ejections, and practice/derby modes.
 
 ## Version 0.8: fielding, runners, pitch reads, and player identity
 
@@ -111,14 +150,15 @@ immediately. Choose **Play a friend** for an online match.
 | Position the defense | Defensive alignment selector before pitching | Mouse / touch |
 | Pitch meter | Tap PITCH, then RELEASE in gold | Space twice |
 | Throw / queue a throw | 1ST, 2ND, 3RD, HOME diamond | 1–4 (4 is home) |
-| Try an extra base | GO 2ND / GO 3RD / GO HOME | E / Space |
+| Set the selected runner's destination | 1ST / 2ND / 3RD / HOME running diamond | 1–4 |
+| Add the next base to the selected runner's route | Tap the desired destination | E / Space |
 | Hold at next reachable bag | HOLD | Q |
 | Return to last touched bag | RETURN | B |
 | Select another runner | Runner chips | R |
 | Extend / shorten a lead | LEAD + / BACK before the delivery | X / Z |
 | Queue or cancel a steal | STEAL before the windup; send during delivery | C |
 | Pick off a runner | Base buttons in HOLD THE RUNNERS | Touch or mouse |
-| Tag up after a fly catch | TAG UP / TAG & GO | E / Space |
+| Tag up after a fly catch | Tap the destination; the runner retouches first | 1–4 or E / Space |
 | Next pitch / change sides | Result card button | Enter / Space |
 | Jab in a mound showdown | JAB | A / Space |
 | Guard / dodge in a showdown | GUARD / DODGE | S / D |
@@ -320,11 +360,13 @@ count, pitch results and control guidance remain part of the game interface.
 
 ## Small ball and defensive positioning
 
-**Bunting:** tap **BUNT / F** as the ball reaches the plate. It uses the same
-input timing and bat aim as a swing, but deadens the ball for a short play in the
-infield. Aim left or right to place it; timing and height still matter. A poor
-attempt can miss, go foul or pop up. A foul bunt with two strikes is a strikeout.
-Contact and power swings retain their previous timing and ball-flight behavior.
+**Bunting:** tap **BUNT / F** as the ball reaches the plate. A squared bat has a
+wider timing window than a full swing and deadens the ball for a short play in
+the infield. Horizontal aim angles the bunt toward a baseline; it no longer
+means trying to meet the pitch on that side of the strike zone. Vertical aim,
+pitch location, and timing still matter. A poor attempt can miss, go foul or pop
+up. A foul bunt with two strikes is a strikeout. Contact and power swings retain
+their previous timing and ball-flight behavior.
 
 A bunt stays live: runners and fielders must reach their destinations, and the
 defense chooses its throw. With fewer than two outs, runners on first or second
@@ -359,21 +401,25 @@ timing allowance, and immediate local animation cannot decide an outcome.
 
 ## Decisions while the ball is in play
 
-**Running:** the batter initially heads for first. Tap **GO 2ND** immediately
-after fair contact to try for a double; it can be queued before reaching first.
-The selected runner and destination are shown above the buttons. Another press
-adds the next base. **HOLD** stops at the next reachable bag, and **RETURN** goes
-back to the last touched bag when legal. Select a runner chip when several
-runners are aboard. Running past first is a risk: throws, tags and runner travel
-are resolved in the same simulation.
+**Running:** the batter initially heads for first. Select a named runner, then
+tap the destination on the diamond. For example, tap **2ND** while the batter is
+still heading toward first to try for a double, or **HOME** to request the whole
+route. The runner must physically touch each intermediate bag. The moving marker,
+route, and highlighted destination show the current instruction. **HOLD** stops
+at the next reachable bag, and **RETURN** goes back to the last touched bag when
+legal. Occupied bases and forces disable illegal destinations and explain why.
+For a caught fly, a destination beyond the original bag queues a tag-up after
+physically retouching. Running past first remains a risk: throws, tags, and
+runner travel are resolved in the same simulation.
 
 **Defense:** fielders move to the ball automatically. Choose any of the four
 bases while they are gathering it. The choice queues a physical throw; selecting
 another base while the ball is already traveling queues the following throw.
-It never changes a ball's destination in midair. Simple guidance suggests a play
-without overriding the player's choice. Forces require the appropriate runner
-to be forced; other outs require a tag. A relay can produce another out when the
-timing allows it.
+It never changes a ball's destination in midair. Long throws beyond an
+outfielder's carry can use a cutoff player before reaching the chosen base.
+Simple guidance suggests a play without overriding the player's choice. Forces
+require the appropriate runner to be forced; other outs require a tag. A follow-up
+throw can produce another out when the timing allows it.
 
 **Leads and steals:** the ON BASE card selects a runner and shows their lead.
 LEAD + and BACK move between on-base, normal and aggressive leads. These are
@@ -570,6 +616,7 @@ connection failure. Prediction cannot publish a speculative score or called pitc
 
 ```sh
 node --test games/pocket-baseball/tests/*.test.mjs
+node games/pocket-baseball/scripts/verify-full-games.mjs
 ```
 
 The tests cover deterministic 30/60/120 Hz frame partitioning, snapshot replay,
@@ -592,15 +639,27 @@ contract is also checked against recorded contact results. A browser check is ne
 sound unlock and responsive layout; headless simulation tests do not measure
 real iPhone GPU performance or real network multiplayer behavior.
 
-The 0.8.0 release passed 251 automated checks and an independent 96-game CPU
-sweep across all six parks, four seeds, and four club pairings. That sweep
-covered 5,481 pitches and checked live-play completion, runner spacing and base
-occupancy, inning transitions, finite positions, and agreement between score and
-line score. Browser review covered the 375 × 667 and 430 × 932 portrait layouts,
-932 × 430 landscape controls, roster dialogs, and a 2560 × 1440 drawing buffer.
-The review browser had WebGL disabled, so visual checks used the compatibility
-renderer; automated mesh/pose/cache checks covered the 3D renderer. This is not
-a claim of testing on physical iPhones or measuring their GPU performance.
+The 0.8.1 release passed **276 automated checks** and an independent **96-game
+CPU sweep** across all six parks, four seeds, and four club pairings. That sweep
+covered 4,714 pitches, 140 bunt contacts, and 131 successful intermediate relay
+catches from 133 cutoff attempts. Every game finished, including extra innings;
+the longest live play lasted 12.433 simulated seconds. Checks cover runner
+spacing and base occupancy, inning transitions, finite positions, and agreement
+between score and line score. The reproducible sweep is included in `scripts/`.
+
+New regressions check actual pitch projection through both rendering paths,
+both throwing hands and all delivery slots; visible-only CPU bunt decisions;
+physical bunt hits and sacrifices; outfield interception and distinct roles;
+weak-arm cutoff legs, redirects and snapshot recovery; and direct runner
+destinations for either batting side.
+
+Browser review covered 375 × 667 and 430 × 932 portrait layouts and 932 × 430
+landscape. It exercised named runner selection, HOME, RETURN, and HOLD through
+the actual controls. The small-phone panel measured 218 pixels tall with two
+runners, and its live destination and action targets were at least 44 pixels
+high. Layout checks used the compatibility renderer; projection, mesh, pose,
+and cache checks also cover the 3D renderer. Physical iPhones and their GPU
+performance were not measured by these checks.
 
 `?debug=1` enables the explicit developer inspection hook. It is absent from
 ordinary sessions and is not an authorization boundary. Online commands are

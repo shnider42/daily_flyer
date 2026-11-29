@@ -2,6 +2,25 @@
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const mix = (a, b, t) => a + (b - a) * t;
 
+/**
+ * World +x is first-base/screen-right from the batting camera. Profiles describe
+ * a righty: arm-side movement is negative, glove-side movement is positive.
+ * Arm slot changes the amount, never silently reverses the pitch family.
+ * The small stable identity variation is game tuning, not a measured statistic.
+ */
+export function pitcherMovement(profile, pitcher = {}) {
+  const slots = { classic: [1, 1], highKick: [.96, 1.08], compact: [1.03, .96],
+    sidearm: [1.16, .78], submarine: [1.20, .66], seated: [1.07, .88] };
+  const slot = slots[pitcher.delivery] || slots.classic;
+  let identity = 0;
+  for (const letter of String(pitcher.playerId || pitcher.id || '')) identity = (Math.imul(identity, 31) + letter.charCodeAt(0)) >>> 0;
+  const lateral = .94 + (identity % 13) * .01, vertical = .94 + ((identity >>> 4) % 13) * .01;
+  const hand = (pitcher.throws || pitcher.hand) === 'L' ? -1 : 1;
+  return { breakX: (profile.breakX || 0) * slot[0] * lateral * hand,
+    breakY: (profile.shape === 'lob' ? .48 : profile.breakY || 0) * slot[1] * vertical,
+    lobArc: profile.shape === 'lob' ? profile.breakY : 0 };
+}
+
 export function pitchMovement(pitch, progress) {
   const t = clamp(progress, 0, 1);
   const bend = Math.pow(t, pitch.shape === 'late' ? 3.4 : 2);

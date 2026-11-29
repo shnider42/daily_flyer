@@ -1,13 +1,14 @@
-import { FrameStats } from './frame-stats.mjs?v=0.8.0';
-import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.8.0';
-import { BallparkRenderer } from './renderer.mjs?v=0.8.0';
-import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.8.0';
-import { BallparkAudio } from './audio.mjs?v=0.8.0';
-import { OnlineSession } from './online.mjs?v=0.8.0';
-import { ONLINE_API_BASE } from './online-config.mjs?v=0.8.0';
-import { DELIVERIES, TEAM_ROSTERS, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.8.0';
+import { FrameStats } from './frame-stats.mjs?v=0.8.1';
+import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.8.1';
+import { BallparkRenderer } from './renderer.mjs?v=0.8.1';
+import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.8.1';
+import { BallparkAudio } from './audio.mjs?v=0.8.1';
+import { OnlineSession } from './online.mjs?v=0.8.1';
+import { ONLINE_API_BASE } from './online-config.mjs?v=0.8.1';
+import { DELIVERIES, TEAM_ROSTERS, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.8.1';
+import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.8.1';
 
-const BUILD_VERSION = '0.8.0';
+const BUILD_VERSION = '0.8.1';
 const $ = id => document.getElementById(id);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const text = (element, value) => { const next = String(value); if (element.textContent !== next) element.textContent = next; };
@@ -40,7 +41,7 @@ const refs = Object.fromEntries([
   'result-card','result-kicker','result-title','result-detail','contact-feedback','next-button','final-menu','line-score','event-toast','pause-dialog','pause-reason','help-dialog',
   'sound-button','pause-sound','pause-button','help-button','innings','difficulty','guidance','pause-guidance','quality','setup-note',
   'pitcher','opponent-pitcher','pitcher-note','opponent-note','team','opponent-team','team-note','matchup-away','matchup-home','away-abbrev','home-abbrev','away-team-name','home-team-name','roster-ratings-note','field-controls','throw-status','field-control-hint',
-  'runner-controls','runner-name','runner-target','runner-picker','run-advance','run-advance-label','run-hold','run-hold-label','run-return','run-return-label','runner-control-hint',
+  'runner-controls','runner-name','runner-position','runner-target','runner-picker','runner-diamond','runner-route','runner-marker','run-hold','run-hold-label','run-return','run-return-label','runner-control-hint',
   'preplay-controls','preplay-toolbar','preplay-toggle','preplay-body','mobile-steal','preplay-title','preplay-state','preplay-runners','lead-actions','lead-back','lead-more','steal-button','steal-label','pickoff-actions','preplay-hint',
   'online-dialog','online-entry','online-lobby','online-status','online-title','create-room','join-room','room-code','room-share-code','room-players','room-ready','room-settings','rejoin-room',
   'connection-strip','connection-label','connection-detail','park','park-note','venue-name','edition-venue','edition-time','park-caption-time','park-caption-note','pause-venue',
@@ -718,16 +719,20 @@ function selectedRunner(){
   return runner;
 }
 function runnerName(r){return r.name?shortName(r.name).toUpperCase():r.id===game.state.play?.batter?.id||(r.fromBase??r.base)===0?'BATTER':`RUNNER ${r.number||r.id}`;}
-function runnerHoldBase(r){
-  const position=r.pathPosition??r.base??0;
-  const bag=(r.targetBase??position)<position?Math.floor(position+1e-8):Math.ceil(position-1e-8);
-  return clamp(Math.max(Number(r.forcedBase)||0,bag),1,4);
+function runnerControlsFor(runner){
+  return runnerControlState(runner,{forcedBase:game._forceBase(runner),blockedBases:[1,2,3,4].filter(base=>game._baseBlocked(runner,base))});
 }
-function controlRunner(action){
+function controlRunner(action,base){
   if(screen!=='game'||paused||isOnlineBlocked()||game.state.phase!=='live'||game.state.play?.fair===false||!game.isBatting)return;
   const runner=selectedRunner();if(!runner)return;
   unlockAudio();
-  if(!dispatch({type:'run',runnerId:runner.id,action}))showToast(game.lastRejection||'That runner cannot make this move.',1.6);
+  const command={type:'run',runnerId:runner.id,...(Number.isInteger(base)?{base}:{action})};
+  if(!dispatch(command))showToast(game.lastRejection||'That runner cannot make this move.',1.6);
+  else if(online)showToast(`${runnerName(runner)} · ${Number.isInteger(base)?baseName(base):action==='retreat'?'RETURN':action.toUpperCase()} REQUESTED`,1.1);
+  else {
+    const state=runnerControlsFor(runner);
+    showToast(`${runnerName(runner)} · ${runner.tagRequired?state.targetLabel:action==='hold'?`HOLD AT ${baseName(state.destination)}`:action==='retreat'?`RETURN TO ${baseName(state.destination)}`:`TO ${baseName(state.destination)}`}`,1.1);
+  }
   updateLiveControls();
 }
 function cycleRunner(){
@@ -743,15 +748,15 @@ function throwToBase(base){
   else showToast(game.lastRejection||'Wait for the fielder to get the ball.',1.6);
 }
 function bindPress(element,handler){
-  element.addEventListener('pointerdown',event=>{event.preventDefault();handler(event);});
-  element.addEventListener('click',event=>{if(event.detail===0)handler(event);});
+  element.addEventListener('pointerdown',event=>{if(element.disabled)return;event.preventDefault();handler(event);});
+  element.addEventListener('click',event=>{if(!element.disabled&&event.detail===0)handler(event);});
 }
 for(const button of refs['field-controls'].querySelectorAll('[data-throw]'))bindPress(button,()=>throwToBase(+button.dataset.throw));
-bindPress(refs['run-advance'],()=>controlRunner('advance'));
+for(const button of refs['runner-diamond'].querySelectorAll('[data-run-base]'))bindPress(button,()=>{if(!button.disabled)controlRunner(null,+button.dataset.runBase);});
 bindPress(refs['run-hold'],()=>controlRunner('hold'));
 bindPress(refs['run-return'],()=>controlRunner('retreat'));
 function pickRunner(event){
-  const button=event.target.closest('button[data-runner-id]');if(!button||paused)return;
+  const button=event.target.closest('button[data-runner-id]');if(!button||paused||isOnlineBlocked())return;
   event.preventDefault();selectedRunnerId=liveRunners().find(r=>String(r.id)===button.dataset.runnerId)?.id??null;updateLiveControls();
 }
 refs['runner-picker'].addEventListener('pointerdown',pickRunner);
@@ -835,40 +840,61 @@ function updateLiveControls(){
   if(!live)return;
   if(!batting){
     const p=s.play||{},queued=p.queuedBase??null,thrown=p.stage==='throw'?p.throwBase:null,preparing=p.stage==='held'&&p.transferUntil?p.throwBase:null;
-    text(refs['throw-status'],preparing?`PREPARING: ${baseName(preparing)}`:thrown?`TO ${baseName(thrown)}${queued?` · NEXT: ${baseName(queued)}`:''}`:queued?`QUEUED: ${baseName(queued)}`:p.stage==='held'?'BALL IN HAND':'CHOOSE A BASE');
+    const relay=p.relay&&['outbound','received','return'].includes(p.relay.stage)?p.relay:null;
+    const cutoffLeg=relay&&(p.throw?.leg==='cutoff'||relay.stage==='received');
+    const relayBase=queued||relay?.base;
+    text(refs['throw-status'],cutoffLeg?`VIA ${relay.receiver} → ${baseName(relayBase)}`:preparing?`PREPARING: ${baseName(preparing)}`:thrown?`TO ${baseName(thrown)}${queued?` · NEXT: ${baseName(queued)}`:''}`:queued?`QUEUED: ${baseName(queued)}`:p.stage==='held'?'BALL IN HAND':'CHOOSE A BASE');
     for(const button of refs['field-controls'].querySelectorAll('[data-throw]')){
       const base=+button.dataset.throw,selected=base===(queued??preparing??thrown??selectedThrowBase);
       button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected));
       button.classList.toggle('recommended',prefs.guidance==='simple'&&base===p.recommendedBase&&!selected);
       button.classList.toggle('in-flight',base===thrown);
     }
-    text(refs['field-control-hint'],preparing?`Preparing ${baseName(preparing)}. Tap another base to change it.`:p.stage==='throw'?(queued?`Next throw queued to ${baseName(queued)}.`:'Choose the next throw while the ball travels.'):queued?'Your choice is queued. Tap another base to change it.':prefs.guidance==='simple'?'Tap a base now. Gold outline suggests a play.':'Tap a base to queue the throw.');
+    text(refs['field-control-hint'],cutoffLeg?`${relay.receiver} takes the cutoff, then relays to ${baseName(relayBase)}. Tap a base to change that relay.`:preparing?`Preparing ${baseName(preparing)}. Tap another base to change it.`:p.stage==='throw'?(queued?`Next throw queued to ${baseName(queued)}.`:'Choose the next throw while the ball travels.'):queued?'Your choice is queued. Tap another base to change it.':prefs.guidance==='simple'?'Tap a base now. Gold outline suggests a play.':'Tap a base to queue the throw.');
     return;
   }
   if(!runner)return;
-  const target=clamp(Number(runner.targetBase)||Math.max(1,Number(runner.base)||0),1,4);
-  const next=clamp(target+1,1,4),hold=runnerHoldBase(runner);
+  const controls=runnerControlsFor(runner),blocked=paused||isOnlineBlocked();
   text(refs['runner-name'],runnerName(runner));
-  const atDestination=runner.safe&&Math.abs((runner.pathPosition??runner.base??0)-target)<.001;
-  const returning=target<(runner.pathPosition??runner.base??0)-.001;
-  text(refs['runner-target'],runner.tagRequired?`RETURN TO TAG ${baseName(runner.fromBase)}`:runner.tagQueued?'TAGGING UP':`${atDestination?'AT':returning?'RETURNING TO':'HEADING TO'} ${baseName(atDestination?runner.base:target)}`);
-  text(refs['run-advance-label'],runner.tagRequired?(runner.tagQueued?'TAG UP QUEUED':`TAG & GO ${baseName((runner.fromBase||runner.base)+1)}`):runner.tagReady&&atDestination?`TAG UP · ${baseName(next)}`:target<4?`GO ${baseName(next)}`:'HEADING HOME');
-  refs['run-advance'].disabled=target>=4||!!(runner.tagRequired&&runner.tagQueued)||isOnlineBlocked();
-  text(refs['run-hold-label'],`HOLD AT ${baseName(hold)}`);
-  refs['run-return'].disabled=(runner.base??0)<1||atDestination;
-  text(refs['run-return-label'],(runner.base??0)>=1?`RETURN ${baseName(runner.base)}`:'RETURN');
+  text(refs['runner-position'],controls.positionLabel);
+  text(refs['runner-target'],controls.targetLabel);
+  attribute(refs['runner-route'],'points',controls.route);
+  attribute(refs['runner-marker'],'cx',controls.marker[0].toFixed(2));
+  attribute(refs['runner-marker'],'cy',controls.marker[1].toFixed(2));
+  for(const button of refs['runner-diamond'].querySelectorAll('[data-run-base]')){
+    const choice=controls.destinations[+button.dataset.runBase-1];
+    setDisabled(button,blocked||!choice.enabled);
+    button.classList.toggle('selected',choice.selected);
+    attribute(button,'aria-pressed',choice.selected);
+    attribute(button,'aria-label',`${baseName(choice.base)}. ${choice.description}`);
+    attribute(button,'title',choice.description);
+    text(button.querySelector('span'),choice.label);
+  }
+  text(refs['run-hold-label'],`AT ${baseName(controls.holdBase)}`);
+  setDisabled(refs['run-hold'],blocked||!controls.canHold);
+  attribute(refs['run-hold'],'aria-label',`Hold at ${baseName(controls.holdBase)}${runner.tagQueued?', cancel the queued tag-up':''}. Key Q.`);
+  text(refs['run-return-label'],`TO ${baseName(controls.returnBase)}`);
+  setDisabled(refs['run-return'],blocked||!controls.canReturn);
+  attribute(refs['run-return'],'aria-label',`${controls.returnReason} Key B.`);
+  attribute(refs['run-return'],'title',controls.returnReason);
   const ids=runners.map(r=>r.id).join('|');
   if(ids!==runnerPickerSignature){
     runnerPickerSignature=ids;refs['runner-picker'].replaceChildren();
-    for(const r of runners){const button=document.createElement('button');button.type='button';button.dataset.runnerId=String(r.id);refs['runner-picker'].append(button);}
+    for(const r of runners){
+      const button=document.createElement('button');button.type='button';button.dataset.runnerId=String(r.id);
+      button.append(document.createElement('b'),document.createElement('span'));refs['runner-picker'].append(button);
+    }
   }
   visible(refs['runner-picker'],runners.length>1);
+  refs['runner-controls'].classList.toggle('multiple-runners',runners.length>1);
   for(const button of refs['runner-picker'].querySelectorAll('button')){
     const r=runners.find(r=>String(r.id)===button.dataset.runnerId);if(!r)continue;
-    text(button,`${runnerName(r)} · ${baseName(r.targetBase||r.base||1)}`);
-    const selected=String(r.id)===String(selectedRunnerId);button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected));
+    const location=runnerPositionLabel(r);
+    text(button.querySelector('b'),runnerName(r));text(button.querySelector('span'),location);
+    attribute(button,'aria-label',`Select ${r.name||runnerName(r)}, ${location.toLowerCase()}`);
+    const selected=String(r.id)===String(selectedRunnerId);button.classList.toggle('selected',selected);attribute(button,'aria-pressed',selected);setDisabled(button,blocked);
   }
-  text(refs['runner-control-hint'],runner.tagRequired?'Touch the original bag after the catch. TAG & GO queues the attempt.':runner.tagReady&&atDestination?'The catch is made. TAG UP sends this runner to the next base.':prefs.guidance==='simple'?(target===1?'Tap GO 2ND now to try for a double.':target<4?`Destination: ${baseName(target)}. HOLD stops at the next bag.`:'Running home. HOLD can stop at the next bag.'):(runners.length>1?'Tap a runner to select. R cycles runners.':'Your next base is shown above.'));
+  text(refs['runner-control-hint'],controls.hint);
 }
 
 function eventSimulationTime(event) {
@@ -1024,7 +1050,8 @@ window.addEventListener('keydown', event => {
     else if(event.code==='KeyR')cycleRunner();
   }
   else if(game.state.phase==='live'&&game.isBatting){
-    if(event.code==='KeyE')controlRunner('advance');
+    if(event.code.startsWith('Digit'))controlRunner(null,+event.code.slice(-1));
+    else if(event.code==='KeyE')controlRunner('advance');
     else if(event.code==='KeyQ')controlRunner('hold');
     else if(event.code==='KeyB')controlRunner('retreat');
     else if(event.code==='KeyR')cycleRunner();
@@ -1142,10 +1169,10 @@ function updateHUD({force=true,now=performance.now()}={}) {
     if(s.play?.fair===false)setTips('FOUL BALL','Runners return. Watch the call.');
     else if(batting&&s.play?.caught){
       const runner=selectedRunner();
-      setTips(runner?.tagRequired?'BACK TO TAG UP':'CATCH MADE',runner?.tagRequired?'Touch your original base. TAG & GO queues the next base.':'Select a runner and TAG UP to challenge the throw.');
+      setTips(runner?.tagRequired?'BACK TO TAG UP':'CATCH MADE',runner?.tagRequired?'Touch your original base. Tap a destination to queue the tag-up.':'Select a runner, then tap a base to challenge the throw.');
     }else if(batting){
       const runner=selectedRunner(),target=runner?.targetBase||1;
-      setTips(target===1?'STRETCH THE HIT':`DESTINATION: ${baseName(target)}`,target===1?'Tap GO 2ND while heading to first to risk a double.':'HOLD stops at the next reachable bag. RETURN goes back when legal.');
+      setTips(target===1?'STRETCH THE HIT':`DESTINATION: ${baseName(target)}`,target===1?'Tap 2ND on the diamond while heading to first to risk a double.':'HOLD stops at the next reachable bag. RETURN goes back when legal.');
     }else setTips(s.play?.stage==='throw'?'THROW IN FLIGHT':s.play?.stage==='held'?'BALL IN HAND':'CHOOSE YOUR PLAY',s.play?.stage==='throw'?'You can queue another base for the next throw.':'Tap a base now to queue the throw. Your fielder will collect the ball.');
   }
 

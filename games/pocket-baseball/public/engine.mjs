@@ -3,13 +3,14 @@
  * World units are metres. Home is (0, 0, 0), +z is centre field, +x is first.
  * Input and snapshots are deliberately independent from the browser renderer.
  */
-import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.8.0';
-import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.8.0';
-import { pitchPosition, pitchMovement, readVisiblePitch } from './pitch-flight.mjs?v=0.8.0';
-export { pitchPosition } from './pitch-flight.mjs?v=0.8.0';
-import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow } from './throwing.mjs?v=0.8.0';
-export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.8.0';
-export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.8.0';
+import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.8.1';
+import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.8.1';
+import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch } from './pitch-flight.mjs?v=0.8.1';
+export { pitchPosition } from './pitch-flight.mjs?v=0.8.1';
+import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow } from './throwing.mjs?v=0.8.1';
+import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.8.1';
+export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.8.1';
+export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.8.1';
 export const MOUND_RULES = Object.freeze({ hitsToOffer: 2, chargeDuration: 1.5, fightDuration: 10, separateDuration: 1.5 });
 export const FIGHT_ACTIONS = Object.freeze({
   jab: Object.freeze({ label: 'Jab', cost: 23, duration: .66, cooldown: .90, impact: .42 }),
@@ -30,18 +31,18 @@ export const PITCH_AIM_AREA = Object.freeze({ x: 1.15, y: 0.70, centerY: 1.0 });
 // A tactical throw outside the zone, separate from each pitcher's repertoire.
 export const PITCHOUT = Object.freeze({ label: 'Pitchout', mph: 88, breakX: 0, breakY: 0.03 });
 export const PITCHES = Object.freeze({
-  fastball: { label: 'Four-seam', mph: 94, breakX: 0.04, breakY: 0.06 },
-  changeup: { label: 'Changeup', mph: 81, breakX: 0.16, breakY: 0.16 },
-  curveball: { label: 'Curveball', mph: 76, breakX: -0.18, breakY: 0.44 },
-  slider: { label: 'Slider', mph: 86, breakX: -0.36, breakY: 0.12 },
-  sinker: { label: 'Sinker', mph: 91, breakX: 0.25, breakY: 0.24, shape: 'late' },
-  cutter: { label: 'Cutter', mph: 90, breakX: -0.17, breakY: 0.07, shape: 'late' },
-  splitter: { label: 'Splitter', mph: 84, breakX: 0.05, breakY: 0.57, shape: 'late' },
+  fastball: { label: 'Four-seam', mph: 94, breakX: -0.04, breakY: 0.06 },
+  changeup: { label: 'Changeup', mph: 81, breakX: -0.16, breakY: 0.16 },
+  curveball: { label: 'Curveball', mph: 76, breakX: 0.18, breakY: 0.44 },
+  slider: { label: 'Slider', mph: 86, breakX: 0.36, breakY: 0.12 },
+  sinker: { label: 'Sinker', mph: 91, breakX: -0.25, breakY: 0.24, shape: 'late' },
+  cutter: { label: 'Cutter', mph: 90, breakX: 0.17, breakY: 0.07, shape: 'late' },
+  splitter: { label: 'Splitter', mph: 84, breakX: -0.05, breakY: 0.57, shape: 'late' },
   knuckleball: { label: 'Knuckleball', mph: 68, breakX: 0.02, breakY: 0.12, shape: 'flutter' },
-  twoSeam: { label: 'Two-seam', mph: 93, breakX: 0.31, breakY: 0.17, shape: 'late' },
-  sweeper: { label: 'Sweeper', mph: 81, breakX: -0.66, breakY: 0.15, shape: 'late' },
-  slurve: { label: 'Slurve', mph: 78, breakX: -0.44, breakY: 0.35 },
-  screwball: { label: 'Screwball', mph: 74, breakX: 0.47, breakY: 0.38 },
+  twoSeam: { label: 'Two-seam', mph: 93, breakX: -0.31, breakY: 0.17, shape: 'late' },
+  sweeper: { label: 'Sweeper', mph: 81, breakX: 0.66, breakY: 0.15, shape: 'late' },
+  slurve: { label: 'Slurve', mph: 78, breakX: 0.44, breakY: 0.35 },
+  screwball: { label: 'Screwball', mph: 74, breakX: -0.47, breakY: 0.38 },
   eephus: { label: 'Eephus', mph: 52, breakX: 0.03, breakY: 1.85, shape: 'lob' },
 });
 /** Fictional gameplay profiles; repertoire and ratings are intentionally game balance. */
@@ -91,6 +92,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const aimWorld = aim => ({ x: clamp(finite(aim?.x), -1, 1) * AIM_AREA.x, y: AIM_AREA.centerY + clamp(finite(aim?.y), -1, 1) * AIM_AREA.y, z: 0 });
 const pitchAimWorld = aim => ({ x: clamp(finite(aim?.x), -1, 1) * PITCH_AIM_AREA.x, y: PITCH_AIM_AREA.centerY + clamp(finite(aim?.y), -1, 1) * PITCH_AIM_AREA.y, z: 0 });
 const worldAim = target => ({ x: target.x / AIM_AREA.x, y: (target.y - AIM_AREA.centerY) / AIM_AREA.y });
+const BUNT_TIMING_SCALE = 1.4;
 
 export const wallRadius = fieldRadius;
 export function isFair(x, z) { return z >= 0 && Math.abs(x) <= z + 1e-8; }
@@ -834,10 +836,23 @@ export class BaseballGame {
       : { x: (this._random() > 0.5 ? 1 : -1) * (0.31 + this._random() * 0.24), y: 0.65 + this._random() * 0.85, z: 0 };
     // The pitcher aims against the expected movement too. Execution and flutter
     // remain unknown until release, so this is not a guaranteed endpoint.
-    const profile = PITCHES[type], hand = pitcher.throws === 'L' ? -1 : 1;
-    target.x -= profile.breakX * hand * .92;
-    target.y += (profile.shape === 'lob' ? .48 : profile.breakY) * .92;
+    const movement = pitcherMovement(PITCHES[type], pitcher);
+    target.x -= movement.breakX * .92;
+    target.y += movement.breakY * .92;
     this._startPitch(type, target, 0.82 + this._random() * 0.17, true);
+  }
+
+  _cpuBuntPlan() {
+    const s = this.state, batter = this.currentBatter;
+    if (this.options.mode === 'practice' || s.outs >= 2 || s.strikes >= 2 || s.bases[2]) return null;
+    // Decide from the count, runners and hitter before observing the pitch.
+    // Strong middle-of-the-order bats still swing away most of the time.
+    const deficit = s.score[1 - s.battingSide] - s.score[s.battingSide];
+    const sacrifice = !!(s.bases[0] || s.bases[1]) && deficit >= -1 && deficit <= 1 && batter.power < 1.12;
+    const drag = !s.bases.some(Boolean) && batter.speed >= 7.5 && batter.power < 1.13;
+    const chance = sacrifice ? (s.inning >= 2 ? .32 : .14) : drag ? .10 : 0;
+    if (!chance || this._random() >= chance) return null;
+    return { sacrifice, direction: (this._random() < .5 ? -1 : 1) * (sacrifice ? .72 : .92) };
   }
 
   _startPitch(type, intendedTarget, quality, cpu = false) {
@@ -870,10 +885,11 @@ export class BaseballGame {
     const start = { ...delivery.start, x: delivery.start.x * handedness };
     const bendQuality = .55 + quality * .45;
     const aimTarget = { ...target, z: 0 };
+    const individualMovement = pitcherMovement(profile, pitcher);
     const movement = { shape: profile.shape || 'standard', flutter,
-      breakX: profile.breakX * bendQuality * handedness,
-      breakY: (profile.shape === 'lob' ? .48 : profile.breakY) * bendQuality,
-      lobArc: profile.shape === 'lob' ? profile.breakY : 0 };
+      breakX: individualMovement.breakX * bendQuality,
+      breakY: individualMovement.breakY * bendQuality,
+      lobArc: individualMovement.lobArc };
     const finalBreak = pitchMovement(movement, 1);
     target.x = aimTarget.x + finalBreak.x; target.y = aimTarget.y + finalBreak.y;
     s.pitch = {
@@ -885,7 +901,7 @@ export class BaseballGame {
     s.swing = null; s.result = null; s.pending = null; s.play = null;
     usage.pitchCounts[pitcher.playerId] = count + 1;
     Object.assign(s.ball, { ...start, prevX: start.x, prevY: start.y, prevZ: start.z, visible: false, bounced: false, groundBounced: false, wallBounced: false, wallImpactY: null, vx: 0, vy: 0, vz: 0 });
-    if (!this.isHumanBatting) s.pitch.aiRead = { samples: [], nextAt: releaseAt + .09, committed: false };
+    if (!this.isHumanBatting) s.pitch.aiRead = { samples: [], nextAt: releaseAt + .09, committed: false, buntPlan: this._cpuBuntPlan() };
     if (this.options.mode === 'practice') s.practice.pitches++;
     this._phase('windup');
     for (const runner of s.runners) if (runner.stealQueued) this._beginSteal(runner, s.time + 0.10);
@@ -913,11 +929,12 @@ export class BaseballGame {
     const familiarSpeed = s.hitterReads[s.battingSide];
     const speedBias = familiarSpeed ? clamp((1 / familiarSpeed - 1 / estimate.speed) * 4.8, -.11, .11) : 0;
     s.hitterReads[s.battingSide] = familiarSpeed ? familiarSpeed * .35 + estimate.speed * .65 : estimate.speed;
-    if (this._random() >= (perceivedStrike ? .88 : chase)) return;
+    const bunt = !!read.buntPlan;
+    if (this._random() >= (perceivedStrike ? .88 : bunt ? chase * .48 : chase)) return;
     s.pitch.aiSwing = {
       time: Math.max(s.time, estimate.arrival + speedBias + this._centered() * this.difficulty.aiTiming * 1.75),
-      power: this._random() < .18,
-      aim: { x: clamp(x / AIM_AREA.x, -1, 1), y: clamp((y - AIM_AREA.centerY) / AIM_AREA.y, -1, 1) },
+      power: !bunt && this._random() < .18, ...(bunt ? { bunt: true } : {}),
+      aim: { x: bunt ? read.buntPlan.direction : clamp(x / AIM_AREA.x, -1, 1), y: clamp((y - AIM_AREA.centerY) / AIM_AREA.y, -1, 1) },
     };
   }
 
@@ -939,13 +956,15 @@ export class BaseballGame {
     s.ball.visible = !p.hitByPitch && s.time <= p.contactAt + 0.12;
     this._readCpuPitch();
     if (p.aiSwing && !s.swing && s.time >= p.aiSwing.time) {
-      s.swing = { ...p.aiSwing }; this._event('swing', { power: s.swing.power, cpu: true });
+      s.swing = { ...p.aiSwing }; this._event('swing', { power: s.swing.power, ...(s.swing.bunt ? { bunt: true } : {}), cpu: true });
     }
     if (s.swing && !p.resolved && s.time + 1e-9 >= Math.max(p.contactAt, s.swing.time)) this._evaluateSwing();
     if (s.phase !== 'pitch') return;
     // Preserve the complete late timing window plus the local delivery budget.
     // Resolving sooner would silently make an advertised symmetric window early-biased.
-    const deadline = p.contactAt + (this.isHumanBatting ? this.difficulty.timing * (p.batter?.contact || this.currentBatter.contact) + this.options.inputWindow + 0.001 : 0.26);
+    const deadline = this.isHumanBatting
+      ? p.contactAt + this.difficulty.timing * BUNT_TIMING_SCALE * (p.batter?.contact || this.currentBatter.contact) + this.options.inputWindow + 0.001
+      : Math.max(p.contactAt + .26, p.aiSwing?.time || 0);
     if (!p.resolved && s.time >= deadline) {
       p.resolved = true;
       if (p.hitByPitch) this._resolveBatterContact(false);
@@ -962,8 +981,12 @@ export class BaseballGame {
     const isHuman = this.isHumanBatting;
     const profile = this.difficulty;
     const batter = p.batter || this.currentBatter;
-    const window = profile.timing * (swing.bunt ? 0.92 : swing.power ? 0.76 : 1) * batter.contact;
-    const spatial = Math.hypot((p.target.x - aim.x) / profile.reachX, (p.target.y - aim.y) / profile.reachY);
+    const window = profile.timing * (swing.bunt ? BUNT_TIMING_SCALE : swing.power ? 0.76 : 1) * batter.contact;
+    // A squared bat covers more of the plate. Horizontal bunt aim angles the
+    // bat toward a baseline; it is not also a demand to swing at that location.
+    const spatial = swing.bunt
+      ? Math.hypot((p.target.x - aim.x * .3) / (profile.reachX * 1.35), (p.target.y - aim.y) / (profile.reachY * 1.08))
+      : Math.hypot((p.target.x - aim.x) / profile.reachX, (p.target.y - aim.y) / profile.reachY);
     if (Math.abs(timing) > window || spatial > 1.16) {
       // The bat can miss at the plate before a glancing pitch reaches the body
       // just behind it. Keep the ball live only long enough to sample that
@@ -982,13 +1005,13 @@ export class BaseballGame {
     const timingQuality = Math.max(0, 1 - Math.abs(timing) / window);
     const quality = clamp(timingQuality * 0.66 + Math.max(0, 1 - spatial / 1.16) * 0.34, 0, 1);
     const angle = swing.bunt
-      ? clamp(swing.aim.x * .62 + (timing / window) * 1.05 + this._centered() * .08, -1.45, 1.45)
+      ? clamp(swing.aim.x * .78 + (timing / window) * 1.05 + this._centered() * .055, -1.45, 1.45)
       : clamp((timing / window) * 1.23 + this._centered() * 0.13 + (aim.x - p.target.x) * 0.28, -1.45, 1.45) * (batter.hand === 'L' ? -1 : 1);
     const verticalDifference = p.target.y - aim.y;
     const launchAngle = swing.bunt
-      ? clamp(-.16 + verticalDifference * 1.75 + (1 - quality) * .46 + this._centered() * .08, -.5, 1.25)
+      ? clamp(-.18 + verticalDifference * 1.75 + (1 - quality) * .46 + this._centered() * .08, -.5, 1.25)
       : clamp(0.17 + verticalDifference * 1.40 + this._centered() * 0.22 + (swing.power ? 0.18 : 0), -0.20, 1.08);
-    const speed = swing.bunt ? 7.5 + (1 - quality) * 11 + this._centered() * .8
+    const speed = swing.bunt ? 8.5 + Math.abs(swing.aim.x) * 2.2 + (1 - quality) * 8 + this._centered() * .8
       : (19 + quality * 27 + (swing.power ? 5.5 : 0) + this._centered() * 2) * batter.power;
     const horizontal = speed * Math.cos(launchAngle);
     Object.assign(s.ball, {
@@ -1020,15 +1043,9 @@ export class BaseballGame {
   }
 
   _predictLanding() {
-    const b = this.state.ball;
-    let x = b.x, y = b.y, z = b.z, vx = b.vx, vy = b.vy, vz = b.vz;
-    for (let time = 0; time < 9; time += 0.05) {
-      const drag = 0.0038 * Math.hypot(vx, vy, vz);
-      vx -= vx * drag * 0.05; vz -= vz * drag * 0.05; vy -= (9.81 + vy * drag) * 0.05;
-      x += vx * 0.05; z += vz * 0.05; y += vy * 0.05;
-      if (y <= BALL_RADIUS) return { x, z, time };
-    }
-    return { x, z, time: 9 };
+    const path = forecastBall(this.state.ball, (a, b) => this._wallContact(a, b));
+    const point = path.find(p => p.y <= BALL_RADIUS + 1e-6) || path.at(-1);
+    return { x: point.x, z: point.z, time: point.time };
   }
 
   _moveFielder(f, target, speed = f.speed) {
@@ -1039,10 +1056,45 @@ export class BaseballGame {
     if (targetDistance > radius) target = { x: target.x / targetDistance * radius, z: target.z / targetDistance * radius };
     f.target = { x: target.x, z: target.z };
     if (!(speed > 0)) return;
-    const dx = target.x - f.x, dz = target.z - f.z, d = Math.hypot(dx, dz), amount = Math.min(d, speed * STEP);
+    // A coverage/relay handoff cannot grant a second movement step in one tick.
+    if (f.moveTick !== this.state.tick) { f.moveTick = this.state.tick; f.movedDistance = 0; }
+    const dx = target.x - f.x, dz = target.z - f.z, d = Math.hypot(dx, dz), amount = Math.min(d, Math.max(0, speed * STEP - f.movedDistance));
     if (d > 1e-6) { f.x += dx / d * amount; f.z += dz / d * amount; }
+    f.movedDistance += amount;
     const playerDistance = Math.hypot(f.x, f.z), playerLimit = limitAt(f);
     if (playerDistance > playerLimit) { f.x *= playerLimit / playerDistance; f.z *= playerLimit / playerDistance; }
+  }
+
+  _positionFlightDefense() {
+    const s = this.state, p = s.play, b = s.ball;
+    if (!p.defense || s.time >= p.defense.nextAt) {
+      const path = forecastBall(b, (a, next) => this._wallContact(a, next));
+      const chosen = chooseInterceptor(s.fielders, path, { primary: p.defense?.primary, age: p.age,
+        bunt: !!p.bunt, fair: p.fair, loose: p.ballKind === 'loose', time: s.time });
+      if (!chosen) return;
+      const primary = s.fielders.find(f => f.id === chosen.id);
+      const backup = s.fielders.filter(f => f.id !== primary.id && (['LF', 'CF', 'RF'].includes(primary.id)
+        ? ['LF', 'CF', 'RF'].includes(f.id) : ['P', 'C', '1B', '3B', 'SS', '2B'].includes(f.id)))
+        .sort((a, c) => distance(a, chosen) / Math.max(.1, a.speed) - distance(c, chosen) / Math.max(.1, c.speed))[0];
+      const finalBase = p.queuedBase || p.recommendedBase || (s.runners.some(r => r.fromBase >= 2 && !r.out) ? 4 : 2);
+      const cutoff = ['LF', 'CF', 'RF'].includes(primary.id) && Math.hypot(chosen.x, chosen.z) > 48
+        ? this._cutoffFor(finalBase, { ...primary, x: chosen.x, z: chosen.z }, [backup?.id]) : null;
+      p.defense = { primary: primary.id, target: { x: chosen.x, z: chosen.z }, interceptAt: s.time + chosen.time,
+        reachable: chosen.reachable, air: chosen.air, backup: backup?.id || null,
+        backupTarget: backup ? backupPoint(chosen, b, backup) : null, cutoff,
+        nextAt: s.time + .18 };
+      p.landing = { x: chosen.x, z: chosen.z, time: chosen.time };
+    }
+    const plan = p.defense, assigned = [];
+    for (const f of s.fielders) f.homePosition ??= { x: f.x, z: f.z };
+    for (const [id, target, role] of [[plan.primary, plan.target, 'pursuit'], [plan.backup, plan.backupTarget, 'backup'],
+      [plan.cutoff?.fielder, plan.cutoff, 'cutoff']]) {
+      const f = s.fielders.find(player => player.id === id);
+      if (!f || !target) continue;
+      f.assignment = role; assigned.push(f.id);
+      if (p.age >= fieldingReaction(f, !!p.bunt)) this._moveFielder(f, target);
+    }
+    this._coverBases(assigned);
   }
 
   _tickLive() {
@@ -1061,10 +1113,7 @@ export class BaseballGame {
     play.maxDistance = Math.max(play.maxDistance, Math.hypot(next.x, next.z));
     if (s.lastContact && play.ballKind === 'batted') s.lastContact.distance = play.maxDistance;
     if (this.options.mode === 'practice') s.practice.bestDistance = Math.max(s.practice.bestDistance, play.maxDistance);
-    const target = !b.bounced && b.y > 2.7 ? play.landing : { x: b.x + b.vx * 0.25, z: b.z + b.vz * 0.25 };
-    const candidates = s.fielders.filter(f => f.id !== 'C' || !play.fair || play.bunt || play.ballKind === 'loose').map(f => ({ f, time: distance(f, target) / Math.max(.01, f.speed) })).sort((a, c) => a.time - c.time);
-    for (let i = 0; i < Math.min(2, candidates.length); i++) this._moveFielder(candidates[i].f, target);
-    this._coverBases(candidates.slice(0, 2).map(candidate => candidate.f.id));
+    this._positionFlightDefense();
     const groundT = next.y < BALL_RADIUS && old.y > BALL_RADIUS ? (old.y - BALL_RADIUS) / (old.y - next.y) : 1;
     const wall = this._wallContact(old, next), wallT = wall?.t ?? null;
     const limitT = Math.min(groundT, wallT ?? 1);
@@ -1082,6 +1131,7 @@ export class BaseballGame {
       // A muffed fly is live. Do not teleport the ball into a glove or count an out.
       b.vx *= .68; b.vz *= .68; b.vy = -Math.abs(b.vy) * .35;
       b.bounced = true; play.droppedFly = true;
+      if (play.defense) play.defense.nextAt = 0;
     }
     Object.assign(b, next);
     if (play.ballKind === 'loose' && play.throw && this._throwOutOfPlay(b)) { this._awardOverthrow(play.throw); return; }
@@ -1110,12 +1160,14 @@ export class BaseballGame {
       b.vx -= outward * nx * 1.38; b.vz -= outward * nz * 1.38;
       b.x = hit.x - nx * 0.15; b.z = hit.z - nz * 0.15;
       b.bounced = true; b.wallBounced = true; b.wallImpactY = hit.y - BALL_RADIUS;
+      if (play.defense) play.defense.nextAt = 0;
       this._event('wall', { x: b.x, y: b.y, z: b.z });
     }
     if (b.y < BALL_RADIUS) {
       b.y = BALL_RADIUS;
       b.vy = Math.abs(b.vy) > 1.4 ? Math.abs(b.vy) * 0.33 : 0;
       b.vx *= 0.83; b.vz *= 0.83; b.bounced = true; b.groundBounced = true;
+      if (play.defense) play.defense.nextAt = 0;
       this._event('bounce');
     }
     if (b.bounced && b.y < 1.0) {
@@ -1240,8 +1292,9 @@ export class BaseballGame {
     const s = this.state, p = s.play;
     if (runner.manual && this.isHumanBatting || p.kind || p.caught || runner.tagRequired) return;
     if ((runner.runningDecisionAt || 0) > s.time) return;
-    runner.runningDecisionAt = s.time + .18;
-    if (!s.ball.bounced && p.stage === 'flight' && p.ballKind === 'batted') {
+    const lowBunt = p.bunt && s.ball.y < 1.3 && s.ball.vy <= 0;
+    runner.runningDecisionAt = s.time + (lowBunt && p.age < .10 ? Math.max(STEP, .10 - p.age) : .18);
+    if (!s.ball.bounced && p.stage === 'flight' && p.ballKind === 'batted' && !(lowBunt && p.age >= .10)) {
       if (p.initialOuts === 2 && runner.fromBase > 0) runner.targetBase = Math.max(runner.targetBase, Math.min(4, runner.fromBase + 1));
       return;
     }
@@ -1255,7 +1308,7 @@ export class BaseballGame {
       return;
     }
     if (p.bunt) {
-      if (p.initialOuts < 2 && runner.fromBase > 0 && runner.fromBase < 3) runner.targetBase = Math.max(runner.targetBase, runner.fromBase + 1);
+      if (p.initialOuts < 2 && runner.fromBase > 0 && runner.fromBase < 3 && !this._baseBlocked(runner, runner.fromBase + 1)) runner.targetBase = Math.max(runner.targetBase, runner.fromBase + 1);
       return;
     }
     const lastBag = Math.floor(runner.pathPosition + 1e-8), fraction = runner.pathPosition - lastBag;
@@ -1286,7 +1339,11 @@ export class BaseballGame {
       this._autoRun(runner);
       let destination = runner.targetBase;
       // Read airborne contact; a caught ball requires a physical return to the original bag.
-      if (runner.fromBase > 0 && !s.ball.bounced && p.stage === 'flight' && p.ballKind === 'batted' && !p.caught && p.initialOuts < 2) destination = Math.min(destination, runner.fromBase + (runner.manual ? 0.18 : 0));
+      if (runner.fromBase > 0 && !s.ball.bounced && p.stage === 'flight' && p.ballKind === 'batted' && !p.caught && p.initialOuts < 2) {
+        const lowBunt = p.bunt && s.ball.y < 1.3 && s.ball.vy <= 0;
+        if (lowBunt && p.age < .10) destination = runner.pathPosition;
+        else if (!lowBunt) destination = Math.min(destination, runner.fromBase + (runner.manual ? 0.18 : 0));
+      }
       if (runner.tagRequired) destination = runner.fromBase;
       if (runner.reactionAt > s.time) destination = runner.pathPosition;
       const direction = Math.sign(destination - runner.pathPosition), amount = runner.speed * STEP / BASE_DISTANCE;
@@ -1338,22 +1395,66 @@ export class BaseballGame {
   }
 
   _receiverForBase(base, sourceId = null, excluded = []) {
-    const choices = { 1: ['1B', 'P'], 2: ['2B', 'SS'], 3: ['3B', 'SS'], 4: ['C', 'P'] }[base];
+    const p = this.state.play;
+    const firstCharging = p?.bunt && (p.defense?.primary === '1B' || sourceId === '1B');
+    const choices = { 1: firstCharging ? ['2B', 'P'] : ['1B', '2B', 'P'], 2: ['2B', 'SS'], 3: ['3B', 'SS'], 4: ['C', 'P'] }[base];
     const source = this.state.fielders.find(f => f.id === sourceId);
     let candidates = this.state.fielders.filter(f => choices.includes(f.id) && !excluded.includes(f.id));
+    if (firstCharging && candidates.some(f => f.id === '2B')) candidates = candidates.filter(f => f.id === '2B');
+    if (!candidates.length) candidates = this.state.fielders.filter(f => !['LF', 'CF', 'RF'].includes(f.id) && !excluded.includes(f.id));
     if (!candidates.length) candidates = this.state.fielders.filter(f => !excluded.includes(f.id));
     return candidates.map(f => ({ f,
       score: distance(f, BASES[base]) / Math.max(0.1, f.speed) + (f.id === sourceId ? 0 : (source ? distance(source, BASES[base]) / armVelocity(source.arm) : 0)) * 0.2,
     })).sort((a, b) => a.score - b.score || a.f.id.localeCompare(b.f.id))[0]?.f;
   }
 
+  _cutoffFor(base, source, excluded = []) {
+    const bag = BASES[base], range = distance(source, bag);
+    if (range < 43) return null;
+    const receiver = this._receiverForBase(base, source.id, [...excluded, source.id]);
+    // Leave a real receiver at the final bag. The other middle infielder goes
+    // into the throwing lane; the pitcher is the emergency relay option.
+    const candidates = this.state.fielders.filter(f => ['SS', '2B', 'P'].includes(f.id) &&
+      f.id !== source.id && f.id !== receiver?.id && !excluded.includes(f.id));
+    if (!candidates.length) return null;
+    const direct = planThrow({ ...source, y: 1.45 }, { ...bag, y: 1.25 }, { arm: source.arm });
+    const firstLeg = clamp(direct.carry * .86, range * .36, range * .65), fraction = (range - firstLeg) / range;
+    const target = { x: bag.x + (source.x - bag.x) * fraction, z: bag.z + (source.z - bag.z) * fraction };
+    const side = source.x < 0 ? 'SS' : '2B';
+    candidates.sort((a, b) => distance(a, target) / Math.max(.1, a.speed) + (a.id === side ? 0 : a.id === 'P' ? .8 : .12)
+      - distance(b, target) / Math.max(.1, b.speed) - (b.id === side ? 0 : b.id === 'P' ? .8 : .12));
+    return { ...target, base, fielder: candidates[0].id };
+  }
+
+  _relayFor(base, source) {
+    if (!['LF', 'CF', 'RF'].includes(source.id)) return null;
+    const range = distance(source, BASES[base]);
+    const direct = planThrow({ ...source, y: 1.45 }, { ...BASES[base], y: 1.25 }, { arm: source.arm });
+    if (range < 55 || direct.carry >= range * .92) return null;
+    return this._cutoffFor(base, source);
+  }
+
   _coverBases(excluded = []) {
-    const assigned = new Set(excluded), p = this.state.play;
+    const s = this.state, assigned = new Set(excluded), p = s.play;
+    const holder = p?.stage === 'held' && s.fielders.find(f => f.id === p.fielder);
+    const cutoff = p?.relay?.stage === 'outbound' && p.stage === 'held' ? p.relay.target
+      : holder && ['LF', 'CF', 'RF'].includes(holder.id) ? this._cutoffFor(p.queuedBase || p.throwBase || p.recommendedBase || 2, holder) : null;
+    if (cutoff) {
+      const f = s.fielders.find(player => player.id === (p.relay?.stage === 'outbound' ? p.relay.receiver : cutoff.fielder));
+      if (f && !assigned.has(f.id)) { f.assignment = 'cutoff'; this._moveFielder(f, cutoff); assigned.add(f.id); }
+    }
     const bases = [p?.throwBase, p?.queuedBase, 1, 2, 3, 4].filter((base, i, all) => base && all.indexOf(base) === i);
     for (const base of bases) {
-      if (p?.stage === 'throw' && p.throw?.base === base && assigned.has(p.throw.receiver) || p?.coverBase === base && assigned.has(p.fielder)) continue;
+      if (p?.stage === 'throw' && p.throw?.leg !== 'cutoff' && p.throw?.base === base && assigned.has(p.throw.receiver) || p?.coverBase === base && assigned.has(p.fielder)) continue;
       const f = this._receiverForBase(base, p?.fielder, [...assigned]);
-      if (f) { this._moveFielder(f, BASES[base]); assigned.add(f.id); }
+      if (f) { f.assignment = 'cover'; f.assignmentBase = base; this._moveFielder(f, BASES[base]); assigned.add(f.id); }
+    }
+    for (const f of s.fielders) {
+      if (assigned.has(f.id)) continue;
+      f.assignment = 'support'; f.assignmentBase = null;
+      const home = f.homePosition || FIELDING_POSITIONS.find(position => position.id === f.id) || f;
+      // Spare fielders protect their own area instead of joining the catch pile.
+      this._moveFielder(f, home);
     }
   }
 
@@ -1364,14 +1465,31 @@ export class BaseballGame {
     const coverage = distance(receiver, BASES[base]) / Math.max(.1, receiver.speed);
     if (p?.stage === 'throw' && p.throw) {
       const throwRemaining = distance(b, p.throw.to) / Math.max(4, Math.hypot(b.vx || 0, b.vz || 0));
-      if (p.throw.base === base) return Math.max(coverage, throwRemaining);
       const arriving = s.fielders.find(f => f.id === p.throw.receiver);
+      if (p.throw.leg === 'cutoff') return Math.max(coverage, throwRemaining + .32 + distance(p.throw.to, BASES[base]) / armVelocity(arriving?.arm));
+      if (p.throw.base === base) return Math.max(coverage, throwRemaining);
       return throwRemaining + .42 + distance(p.throw.to, BASES[base]) / armVelocity(arriving?.arm);
     }
     const holder = p?.stage === 'held' ? s.fielders.find(f => f.id === p.fielder) : null;
     if (holder) {
-      const remainingGather = Math.max(.10, (p.throwReadyAt || s.time) - s.time) + .24;
+      const returning = p.relay?.stage === 'received';
+      const gather = p.pitchoutReady ? .12 + (1 - s.pitch.quality) * .08 : returning ? .14 + (1 - (holder.fielding ?? .78)) * .08
+        : p.kind === 'steal' && holder.id === 'C' ? .33 + (1 - (holder.fielding ?? .78)) * .10 : .24 + (1 - (holder.fielding ?? .78)) * .10;
+      const autoDelay = p.queuedBase || returning ? 0 : this.isHumanFielding ? 1.0 : p.kind === 'steal' ? .08 : .30;
+      const remainingGather = p.transferUntil ? Math.max(0, p.transferUntil - s.time)
+        : Math.max(0, (p.throwReadyAt || s.time) - s.time, (p.heldAt || s.time) + autoDelay - s.time) + gather;
+      const relay = this._relayFor(base, holder);
+      if (relay) {
+        const cutman = s.fielders.find(f => f.id === relay.fielder);
+        return Math.max(coverage, remainingGather + distance(holder, relay) / armVelocity(holder.arm) + .32 + distance(relay, BASES[base]) / armVelocity(cutman?.arm));
+      }
       return Math.max(coverage, remainingGather + distance(holder, BASES[base]) / armVelocity(holder.arm));
+    }
+    if (p?.stage === 'flight' && p.defense) {
+      const f = s.fielders.find(player => player.id === p.defense.primary);
+      const gather = Math.max(0, p.defense.interceptAt - s.time), target = p.defense.target;
+      const throwTime = distance(target, BASES[base]) / armVelocity(f?.arm);
+      return Math.max(coverage, gather + .45 + throwTime + Math.max(0, throwTime - 1.8) * (1 - (f?.arm ?? .6)) * .3);
     }
     const target = !b.bounced && b.y > 2.7 && p?.landing ? p.landing : { x: b.x + b.vx * .2, z: b.z + b.vz * .2 };
     const fall = b.y > 1.4 ? Math.max(0, (b.vy + Math.sqrt(b.vy * b.vy + 19.62 * Math.max(0, b.y - 1.4))) / 9.81) : 0;
@@ -1387,16 +1505,14 @@ export class BaseballGame {
   _recommendBase() {
     const s = this.state, p = s.play;
     if (!p) return null;
-    const ball = s.fielders.find(f => f.id === p.fielder) || s.ball;
     let best = null, bestScore = -Infinity;
     for (const runner of s.runners) {
       if (runner.out || runner.scored || runner.safe && runner.targetBase === runner.base) continue;
       const forced = this._forceBase(runner), base = runner.tagRequired ? runner.fromBase : forced || runner.targetBase;
       if (!base || base < 1 || base > 4) continue;
-      const receiver = this._receiverForBase(base, p.fielder);
-      const runnerTime = Math.abs(base - runner.pathPosition) * BASE_DISTANCE / runner.speed;
-      const ballTime = Math.max(distance(ball, BASES[base]) / armVelocity(ball.arm) + 0.35, distance(receiver, BASES[base]) / Math.max(0.1, receiver.speed));
-      const score = (runner.tagRequired ? 6 : 0) + (ballTime < runnerTime + 0.15 ? 10 : 0) + (forced ? 4 : 0) + base * 0.8 - Math.max(0, ballTime - runnerTime) * 2;
+      const runnerTime = Math.abs(base - runner.pathPosition) * BASE_DISTANCE / Math.max(.01, runner.speed);
+      const ballTime = this._defensiveArrival(base);
+      const score = (runner.tagRequired ? 6 : 0) + (ballTime + .12 < runnerTime ? 10 : 0) + (forced ? 4 : 0) + base * 0.8 - Math.max(0, ballTime - runnerTime) * 2;
       if (score > bestScore) { bestScore = score; best = base; }
     }
     return best;
@@ -1404,9 +1520,11 @@ export class BaseballGame {
 
   _fieldBall(f) {
     const s = this.state, p = s.play;
+    if (p.stage === 'flight' && p.relay?.stage === 'outbound') p.relay.stage = 'missed';
     this._fielderAction(f, p.stage === 'throw' ? 'receive' : 'pickup', .38);
     for (const other of s.fielders) other.hasBall = false;
-    f.hasBall = true; p.stage = 'held'; p.fielder = f.id; p.heldAt = s.time;
+    f.hasBall = true; f.assignment = 'possession'; f.assignmentBase = null;
+    p.stage = 'held'; p.fielder = f.id; p.heldAt = s.time;
     p.possessionAt = s.time;
     const pitchoutCatch = p.kind === 'steal' && p.pitchout && f.id === 'C' && !p.pitchoutTransferUsed;
     p.pitchoutReady = !!pitchoutCatch;
@@ -1453,8 +1571,15 @@ export class BaseballGame {
     if (p.stage !== 'held') return;
     const source = s.fielders.find(f => f.id === p.fielder), receiver = this._receiverForBase(base, p.fielder);
     if (!source || !receiver) return;
-    p.queuedBase = null; p.throwBase = base; p.receiver = receiver.id;
-    const gather = p.pitchoutReady ? .12 + (1 - s.pitch.quality) * .08 : p.kind === 'steal' && source.id === 'C' ? .33 + (1 - (source.fielding ?? .78)) * .10 : .24 + (1 - (source.fielding ?? .78)) * .10;
+    const relay = this._relayFor(base, source), returning = p.relay?.stage === 'received';
+    p.queuedBase = null; p.throwBase = base; p.receiver = relay?.fielder || receiver.id;
+    if (relay) {
+      p.relay = { outfielder: source.id, receiver: relay.fielder, base, target: relay, stage: 'outbound' };
+      this._event('cutoff', { from: source.id, receiver: relay.fielder, base });
+    } else if (returning) { p.relay.stage = 'return'; p.relay.base = base; }
+    else p.relay = null;
+    const gather = p.pitchoutReady ? .12 + (1 - s.pitch.quality) * .08 : returning ? .14 + (1 - (source.fielding ?? .78)) * .08
+      : p.kind === 'steal' && source.id === 'C' ? .33 + (1 - (source.fielding ?? .78)) * .10 : .24 + (1 - (source.fielding ?? .78)) * .10;
     p.transferUntil = Math.max(s.time, p.throwReadyAt) + gather;
     p.lastActionAt = s.time; source.throwBase = base;
     this._fielderAction(source, 'throw', p.transferUntil - s.time + .30);
@@ -1465,8 +1590,17 @@ export class BaseballGame {
     const s = this.state, p = s.play, source = s.fielders.find(f => f.id === p.fielder);
     const receiver = s.fielders.find(f => f.id === p.receiver), base = p.throwBase;
     if (!source || !receiver) return;
-    const carry = source.id === receiver.id;
-    const from = { x: source.x, y: 1.45, z: source.z }, destination = { ...BASES[base], y: 1.25 };
+    const carry = source.id === receiver.id, cutoff = p.relay?.stage === 'outbound';
+    const from = { x: source.x, y: 1.45, z: source.z };
+    let destination = { ...(cutoff ? p.relay.target : BASES[base]), y: 1.25 };
+    if (cutoff) {
+      // Lead a moving cutman only as far as he can physically get before this
+      // throw arrives. A late setup can still produce a long hop or a miss.
+      const duration = planThrow(from, destination, { arm: source.arm }).duration;
+      const gap = distance(receiver, destination), fraction = Math.min(1, Math.max(0, receiver.speed) * duration * .86 / Math.max(.01, gap));
+      destination = { x: lerp(receiver.x, destination.x, fraction), y: 1.25, z: lerp(receiver.z, destination.z, fraction) };
+      p.relay.target = { ...destination, fielder: receiver.id, base };
+    }
     const range = distance(from, destination), accuracy = source.accuracy ?? .76;
     const rush = clamp((.80 - (s.time - p.heldAt)) / .8, 0, 1);
     const errorChance = .001 + Math.max(0, range - 24) / 110 * (1 - accuracy) * .065 + rush * (1 - accuracy) * .02;
@@ -1474,7 +1608,7 @@ export class BaseballGame {
     const lateral = this._centered(), depth = this._centered();
     const plan = planThrow(from, destination, { arm: source.arm, accuracy, rush, lateral: badThrow ? Math.sign(lateral || 1) * (1 + Math.abs(lateral)) : lateral, depth, badThrow });
     source.hasBall = carry;
-    p.throw = { from, to: plan.to, startedAt: s.time, elapsed: 0, kind: carry ? 'carry' : 'throw', base,
+    p.throw = { from, to: plan.to, startedAt: s.time, elapsed: 0, kind: carry ? 'carry' : 'throw', base, leg: cutoff ? 'cutoff' : 'base',
       receiver: receiver.id, duration: carry ? Math.max(.12, range / Math.max(.1, source.speed)) : plan.duration,
       speed: plan.speed, carry: plan.carry, hops: 0, badThrow };
     const fromPitch = !p.kind && !(p.throwCount > 0) && !['LF', 'CF', 'RF'].includes(source.id) && s.runners.some(r => !r.out && r.highestBase < r.fromBase + 1);
@@ -1492,7 +1626,7 @@ export class BaseballGame {
       const batter = s.runners.find(r => r.fromBase === 0 && !r.out);
       if (base === 1 && batter && batter.highestBase < 1 && plan.duration + .1 < (1 - batter.pathPosition) * BASE_DISTANCE / Math.max(.1, batter.speed)) p.reachedOnError = true;
     }
-    this._event('throw', { from: source.id, base, receiver: receiver.id, mph: Math.round(plan.speed * 2.23694), badThrow });
+    this._event('throw', { from: source.id, base, receiver: receiver.id, leg: p.throw.leg, mph: Math.round(plan.speed * 2.23694), badThrow });
   }
 
   // Kept as a tiny compatibility adapter for an earlier local test harness.
@@ -1505,7 +1639,9 @@ export class BaseballGame {
     flight.elapsed = s.time - flight.startedAt;
     const remaining = distance(b, flight.to) / Math.max(3, Math.hypot(b.vx, b.vz));
     const follow = flight.elapsed > flight.duration * .65 && (flight.badThrow || flight.elapsed > flight.duration || remaining < .28);
-    const receivingPoint = follow ? { x: b.x + b.vx * Math.min(.16, remaining), z: b.z + b.vz * Math.min(.16, remaining) } : BASES[flight.base];
+    const receivingPoint = follow ? { x: b.x + b.vx * Math.min(.16, remaining), z: b.z + b.vz * Math.min(.16, remaining) }
+      : flight.leg === 'cutoff' ? p.relay.target : BASES[flight.base];
+    receiver.assignment = flight.leg === 'cutoff' ? 'cutoff' : 'cover'; receiver.assignmentBase = flight.leg === 'cutoff' ? null : flight.base;
     this._moveFielder(receiver, flight.kind === 'carry' ? BASES[flight.base] : receivingPoint);
     this._coverBases([receiver.id, p.fielder]);
     if (flight.kind === 'carry') {
@@ -1542,7 +1678,17 @@ export class BaseballGame {
       }
       const receiveTime = s.time - STEP + receive.t * STEP;
       this._fieldBall(receive.f); p.possessionAt = receiveTime;
-      p.coverBase = flight.base; p.lastActionAt = s.time;
+      if (flight.leg === 'cutoff') {
+        p.relay.stage = 'received'; p.relay.receiver = receive.f.id; p.relay.caughtAt = receiveTime;
+        p.queuedBase = p.queuedBase || flight.base;
+        p.throwReadyAt = s.time + .10 + (1 - (receive.f.fielding ?? .78)) * .08;
+        p.coverBase = null;
+        this._event('relay', { from: p.relay.outfielder, fielder: receive.f.id, base: p.queuedBase });
+      } else {
+        p.coverBase = flight.base;
+        if (p.relay?.stage === 'return') p.relay.stage = 'complete';
+      }
+      p.lastActionAt = s.time;
       this._resolvePossession(receive.f, receiveTime);
       if (s.phase === 'live') p.decisionUntil = Math.max(p.decisionUntil, s.time + .7);
       return;

@@ -60,13 +60,13 @@ test('left-handed pitching mirrors release and arm-side break and respects deliv
   const g = game({ opponentPitcher: 'southpaw' });
   pitch(g, 0, 'twoSeam');
   const p = g.state.pitch;
-  assert.equal(p.hand, 'L'); assert.ok(p.start.x > 0); assert.ok(p.breakX < 0);
+  assert.equal(p.hand, 'L'); assert.ok(p.start.x > 0); assert.ok(p.breakX > 0, 'A lefty two-seam tails to the first-base/screen-right arm side');
   assert.equal(p.delivery, 'highKick'); assert.equal(p.windupDuration, DELIVERIES.highKick.duration);
   assert.equal(p.releaseAt, p.windupDuration);
   advance(g, s => s.phase === 'pitch');
   assert.ok(g.state.time >= p.releaseAt);
   const r = game({ opponentPitcher: 'sidearm' }); pitch(r, 0, 'twoSeam');
-  assert.ok(r.state.pitch.start.x < 0); assert.ok(r.state.pitch.breakX > 0);
+  assert.ok(r.state.pitch.start.x < 0); assert.ok(r.state.pitch.breakX < 0, 'A righty sidearm two-seam keeps its arm-side tail');
   assert.ok(r.state.pitch.start.y < p.start.y);
 });
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BaseballGame, PITCHES, PITCHERS, STEP, pitchPosition } from '../public/engine.mjs';
-import { readVisiblePitch } from '../public/pitch-flight.mjs';
+import { pitcherMovement, readVisiblePitch } from '../public/pitch-flight.mjs';
 import { RoomHub } from '../multiplayer.mjs';
 
 function deliver(type, { seed = 23, hand = 'R', aim = { x: 0, y: 1, z: 0 }, quality = 1 } = {}) {
@@ -32,8 +32,12 @@ test('a splitter drops below the aimed line; aiming higher brings its finish bac
 
 test('handedness reverses sideways movement without reversing downward movement', () => {
   const right=deliver('slider'),left=deliver('slider',{hand:'L'});
-  assert(right.target.x-right.aimTarget.x<-.3);assert(left.target.x-left.aimTarget.x>.3);
-  assert(Math.abs((right.target.y-right.aimTarget.y)-(left.target.y-left.aimTarget.y))<1e-10);
+  assert(right.target.x-right.aimTarget.x>.3);assert(left.target.x-left.aimTarget.x<-.3);
+  assert(right.target.y<right.aimTarget.y);assert(left.target.y<left.aimTarget.y);
+  // Mirror one pitcher, rather than comparing two different arm slots.
+  const person={playerId:'same-pitcher',delivery:'classic'};
+  const a=pitcherMovement(PITCHES.slider,{...person,throws:'R'}),b=pitcherMovement(PITCHES.slider,{...person,throws:'L'});
+  assert.equal(a.breakX,-b.breakX);assert.equal(a.breakY,b.breakY);
 });
 
 test('release quality affects scatter while good releases still have a small margin', () => {

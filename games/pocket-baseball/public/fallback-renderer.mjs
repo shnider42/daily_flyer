@@ -1,7 +1,7 @@
-import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.8.0';
-import { samplePlayerMotion, playerAppearance, presentationBatter, presentationHand, presentationBrawl, brawlCamera } from './renderer.mjs?v=0.8.0';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.8.0';
-import { getPitcher, getRoster } from './rosters.mjs?v=0.8.0';
+import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.8.1';
+import { samplePlayerMotion, playerAppearance, presentationBatter, presentationHand, presentationBrawl, brawlCamera } from './renderer.mjs?v=0.8.1';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.8.1';
+import { getPitcher, getRoster } from './rosters.mjs?v=0.8.1';
 
 // Perspective software renderer. Geometry uses the same metres and boundaries
 // as the simulation; only presentation is simplified when WebGL is unavailable.

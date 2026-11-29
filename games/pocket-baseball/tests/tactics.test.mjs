@@ -51,11 +51,12 @@ test('bunt aim directs the ball to either baseline for both batting hands', () =
   }
 });
 
-test('poor bunt location can pop up to the catcher while a badly timed bunt misses', () => {
+test('poor bunt location can pop up near the mound while a badly timed bunt misses', () => {
   const popup = game(); bunt(popup, { aim: { x: 0, y: -.9 } });
   assert.ok(popup.state.lastContact.launchAngle > 45);
   advance(popup, s => s.phase === 'result');
-  assert.equal(popup.state.result.kind, 'catch'); assert.equal(popup.state.play.catchFielder, 'C');
+  assert.equal(popup.state.result.kind, 'catch');
+  assert.equal(popup.state.play.catchFielder, 'P', 'This popup descends near the mound, where the pitcher can reach it first');
   assert.equal(popup.state.outs, 1); assert.equal(popup.state.hits[0], 0);
   const miss = game(); pitch(miss);
   assert.equal(miss.command({ type: 'swing', side: 0, time: miss.state.time, aim: { x: 0, y: 0 }, bunt: true }), true);

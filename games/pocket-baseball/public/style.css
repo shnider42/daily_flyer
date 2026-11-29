@@ -122,26 +122,53 @@ dialog{background:var(--ink-deep);color:var(--cream);border:1px solid rgba(238,2
 .throw-diamond button.selected small{color:var(--ink)}
 .throw-diamond button.in-flight{box-shadow:0 0 0 2px #d3aa5e55}
 .live-control-hint{font-size:9px;line-height:1.45;color:#c2cbb8;margin:9px 0 0;min-height:13px;letter-spacing:0}
-.runner-controls{width:250px}
+.runner-controls{width:344px}
 .runner-picker{display:flex;gap:4px;margin:1px 0 9px;flex-wrap:wrap}
 .runner-picker button{font-size:7px;font-weight:bold;letter-spacing:.3px;min-height:27px;padding:6px;background:#1b352c;color:#d4d9c8;border:1px solid #81918070;flex:1 1 auto}
 .runner-picker button.selected{color:var(--ink);background:var(--gold);border-color:var(--gold)}
-.run-advance{width:100%;min-height:51px;display:flex;align-items:center;justify-content:space-between;padding:12px 13px;background:var(--cream);color:var(--ink);border:0}
-.run-advance b{font-size:14px;letter-spacing:.8px}
-.run-advance small{font-size:7px;letter-spacing:.6px;opacity:.7}
-.runner-secondary{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px}
-.runner-secondary button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-height:43px;padding:8px 5px;border:1px solid #81918090;background:#1b352c;color:var(--cream)}
-.runner-secondary b{font-size:8px;letter-spacing:.4px}
-.runner-secondary small{font-size:7px;color:#b8c0ad}
+.runner-summary{margin:0 0 5px}
+.runner-summary>div{display:flex;align-items:center;gap:6px;min-width:0;min-height:16px}
+.runner-summary i{display:block;flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:#8de2de;box-shadow:0 0 0 2px #8de2de24}
+.runner-summary b{font-size:12px;letter-spacing:.2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.runner-summary span{margin-left:auto;white-space:nowrap;color:#d4d9c8;font-size:10px;letter-spacing:0}
+.runner-summary p{margin:4px 0 0 13px;font-size:11px;font-weight:bold;letter-spacing:.45px;color:var(--gold)}
+.multiple-runners .runner-summary>div{display:none}
+.multiple-runners .runner-summary p{margin:0}
+.runner-decisions{display:grid;grid-template-columns:minmax(0,1fr) 86px;gap:8px}
+.runner-diamond{position:relative;height:116px;min-width:0}
+.runner-diamond svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.runner-baseline{fill:#1b352c44;stroke:#ece6d550;stroke-width:1.5}
+#runner-route{fill:none;stroke:var(--gold);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+#runner-marker{fill:#8de2de;stroke:#0c1b19;stroke-width:2}
+.runner-diamond button{position:absolute;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;width:64px;min-width:44px;min-height:44px;height:44px;padding:4px 1px;border:1px solid #81918090;background:#1b352c;color:var(--cream)}
+.runner-diamond button b{font-size:12px;letter-spacing:.4px}
+.runner-diamond button span{font-size:8px;letter-spacing:0;font-weight:bold}
+.runner-diamond [data-run-base="2"]{left:50%;top:0;transform:translateX(-50%)}
+.runner-diamond [data-run-base="3"]{left:0;top:36px}
+.runner-diamond [data-run-base="1"]{right:0;top:36px}
+.runner-diamond [data-run-base="4"]{left:50%;bottom:0;transform:translateX(-50%)}
+.runner-diamond button.selected{border-color:var(--gold);background:var(--gold);color:var(--ink)}
+.runner-diamond button:disabled{opacity:.6;background:#132a24;color:#c4cbbd}
+.runner-diamond button.selected:disabled{border-color:var(--gold);color:var(--gold)}
+.runner-secondary{display:grid;grid-template-columns:1fr;align-content:center;gap:8px;margin:0}
+.runner-secondary button{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-height:44px;padding:5px 4px;border:1px solid #81918090;background:#1b352c;color:var(--cream)}
+.runner-secondary b{font-size:12px;letter-spacing:.2px}
+.runner-secondary span{font-size:10px;color:#d4d9c8}
+.runner-secondary kbd{position:absolute;right:4px;top:3px;font-family:var(--body);font-size:8px;color:#b8c0ad}
+#runner-picker{flex-wrap:nowrap;gap:4px;margin:0 0 4px}
+#runner-picker button{display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;min-height:44px;flex:1 1 0;padding:4px;letter-spacing:0}
+#runner-picker button b{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px}
+#runner-picker button span{font-size:9px;white-space:nowrap}
+#runner-controls #runner-control-hint{display:block;min-height:0;margin:4px 0 0;font-size:11px;line-height:1.4;letter-spacing:0;color:#d4d9c8}
 .is-live .status-tip{top:auto;left:max(22px,env(safe-area-inset-left));bottom:max(27px,env(safe-area-inset-bottom));transform:none;text-align:left;max-width:265px;width:265px}
-.touch-mode .throw-diamond button small,.touch-mode .run-advance small,.touch-mode .runner-secondary small{display:none}
+.touch-mode .throw-diamond button small,.touch-mode .runner-secondary kbd{display:none}
 .guidance-expert .live-control-hint{display:none}
 @media(max-width:700px){
   .pitcher-fields{gap:7px;margin-top:10px}
   .pitcher-fields label{font-size:8px;letter-spacing:1.1px}
   .pitcher-fields small{font-size:8px;min-height:24px;margin-top:5px;line-height:1.4}
   .live-panel{right:max(18px,env(safe-area-inset-right));bottom:max(24px,calc(env(safe-area-inset-bottom) + 10px));padding:11px 12px 9px}
-  .runner-controls{width:241px}
+  .runner-controls{width:340px}
   .field-controls{width:214px}
   .is-live .status-tip{top:calc(max(12px,env(safe-area-inset-top)) + 190px);bottom:auto;left:50%;transform:translateX(-50%);text-align:center;width:calc(100% - 48px);max-width:360px}
 }
@@ -169,10 +196,8 @@ dialog{background:var(--ink-deep);color:var(--cream);border:1px solid rgba(238,2
   .throw-diamond button b{font-size:9px}
   .live-panel-heading{margin-bottom:7px}
   .live-control-hint{font-size:8px;margin-top:7px}
-  .runner-controls{width:234px}
-  .run-advance{min-height:44px;padding:10px 12px}
-  .run-advance b{font-size:12px}
-  .runner-secondary button{min-height:37px;padding:6px 4px}
+  .runner-controls{width:340px}
+  .runner-secondary button{min-height:44px;padding:5px 4px}
   .runner-picker{margin-bottom:7px}
   .runner-picker button{min-height:24px;padding:5px}
   .is-live .status-tip{top:auto;left:max(20px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));transform:none;text-align:left;width:260px;max-width:260px}
@@ -586,19 +611,17 @@ dialog{background:var(--ink-deep);color:var(--cream);border:1px solid rgba(238,2
   #app .throw-diamond [data-throw="3"]{grid-column:3}
   #app .throw-diamond [data-throw="4"]{grid-column:4}
   #app .throw-diamond button b{font-size:10px}
-  #app .throw-diamond button small,#app .run-advance small,#app .runner-secondary small{display:none}
+  #app .throw-diamond button small,#app .runner-secondary kbd{display:none}
   #app .runner-controls{
     width:min(340px,calc(100% - var(--hud-left) - var(--hud-right)));
-    display:grid;grid-template-columns:1.1fr 1fr;column-gap:6px;
+    display:block;
   }
-  #app .runner-controls .live-panel-heading,#app #runner-picker{grid-column:1 / -1}
-  #app #runner-picker{margin:0 0 6px;gap:4px;flex-wrap:nowrap}
-  #app #runner-picker button{min-height:44px;min-width:0;padding:5px;font-size:8px;letter-spacing:0}
-  #app .run-advance{min-height:48px;padding:9px;justify-content:center}
-  #app .run-advance b{font-size:12px;letter-spacing:.3px}
-  #app .runner-secondary{margin:0;gap:5px}
-  #app .runner-secondary button{min-height:48px;padding:7px 4px}
-  #app .runner-secondary b{font-size:8px;letter-spacing:.1px}
+  #app #runner-picker{margin:0 0 4px;gap:4px;flex-wrap:nowrap}
+  #app #runner-picker button{min-height:44px;min-width:0;padding:4px;letter-spacing:0}
+  #app .runner-secondary{margin:0;gap:8px}
+  #app .runner-secondary button{min-height:44px;padding:5px 4px}
+  #app .runner-secondary b{font-size:12px;letter-spacing:.2px}
+  #app #runner-control-hint{display:block}
 
   /* Short feedback and opt-in panels remain readable at small viewport heights. */
   #app .event-toast{
