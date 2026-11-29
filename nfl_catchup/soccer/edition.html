@@ -57,6 +57,7 @@ button:active:not(:disabled), .featured .fixture-link:active { transform: transl
 .masthead select, .masthead button { background-color: #ffffff0a; border-color: #ffffff2b; color: #f3f0e6; font-size: .875rem; border-radius: 999px; }
 .masthead select { padding-left: 16px; }
 .masthead option { background: #111713; color: #f3f0e6; }
+.masthead :focus-visible { outline-color: #e4c681; }
 .masthead #share { background: #eee8da; color: #202d24; border-color: transparent; }
 .masthead select { max-width: 192px; }
 .header-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
@@ -80,10 +81,11 @@ details[open] summary .chevron { transform: rotate(180deg); }
 .controls label, .field-label { display: flex; flex-direction: column; gap: 7px; font-size: .875rem; font-weight: 550; color: var(--muted); }
 .controls select { width: 100%; min-width: 0; font-size: 1rem; color: var(--ink); }
 .controls .spoiler-control { flex-direction: row; align-items: center; align-self: end; min-height: 46px; gap: 10px; cursor: pointer; }
-#nav { position: sticky; top: 0; z-index: 20; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; background: #111713ec; border-radius: 0 0 18px 18px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); scrollbar-width: none; }
-.light #nav { background: #f5f2e9ec; }
+#nav { position: sticky; top: 0; z-index: 20; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
 #nav::-webkit-scrollbar { display: none; }
 #nav button { display: inline-flex; align-items: center; gap: 8px; padding: 11px 17px; flex: 0 0 auto; min-height: 46px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--muted); font-size: .9375rem; font-weight: 600; white-space: nowrap; }
+#nav button:not(.active) { background: #111713e6; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.light #nav button:not(.active) { background: #f5f2e9e6; }
 #nav button.active { background: var(--paper); color: var(--paper-ink); box-shadow: 0 3px 16px #00000014; }
 #nav button:focus-visible { outline-offset: -4px; }
 #nav button.active:focus-visible { outline-color: var(--paper-ink); }
@@ -99,8 +101,8 @@ body[data-club="ARS"] .hero-copy { max-width: 60%; }
 .club-hero h1 { margin: 18px 0 16px; font: 550 clamp(3.25rem,7.8vw,6.8rem)/.95 var(--serif); letter-spacing: -.05em; overflow-wrap: break-word; text-shadow: 0 2px 28px #11171333; }
 .light .club-hero h1 { text-shadow: 0 2px 24px #f5f2e9aa; }
 .hero-meta { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: .8125rem; color: var(--muted); }
-.hero-credit { position: absolute; right: 0; bottom: 20px; display: flex; flex-direction: column; justify-content: center; min-height: 44px; font-size: .75rem; color: var(--muted); text-decoration: none; text-align: right; }
-.hero-credit strong { font: 500 1.3rem/1.2 var(--serif); color: var(--ink); }
+.hero-credit { position: absolute; right: 0; bottom: 20px; display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 8px 14px; border: 1px solid #ffffff26; border-radius: 14px; background: #111713eb; font-size: .75rem; color: #d6dccc; text-decoration: none; text-align: left; }
+.hero-credit strong { font: 500 1.3rem/1.2 var(--serif); color: #f3f0e6; }
 .hero-credit span { text-decoration: underline; text-underline-offset: 3px; }
 .season-summary { display: flex; align-items: center; gap: 24px; padding: 14px 0 24px; }
 .season-summary h2 { min-width: 120px; font-size: .8125rem; font-weight: 600; color: var(--muted); }
@@ -222,7 +224,7 @@ footer button { padding: 8px 0; border: 0; background: transparent; color: var(-
   .masthead #share:hover { background: #fffdf7; }
   #nav button:hover:not(.active) { color: var(--ink); background: var(--surface); }
   #nav button.active:hover { background: var(--paper); }
-  .club-tile:hover { background: transparent; }
+  button.club-tile:hover { background: transparent; }
   .club-tile:hover .crest-disc { transform: translateY(-3px); border-color: var(--tile-club); background: var(--surface-hover); }
   .featured .fixture-link:hover { background: #354b3c; box-shadow: 0 3px 12px #0002; }
   .club-news .text-link:hover, #controls summary:hover { background: var(--surface-hover); border-color: var(--muted); }
@@ -261,12 +263,13 @@ footer button { padding: 8px 0; border: 0; background: transparent; color: var(-
   #nav button { font-size: .875rem; min-height: 44px; padding: 10px 13px; }
   #nav button:not(.active) .icon { display: none; }
   .club-hero { padding: 26px 0 42px; min-height: 254px; }
+  body[data-club="ARS"] .club-hero { flex-direction: column; align-items: stretch; gap: 22px; padding-bottom: 14px; }
   .hero-kicker { gap: 10px; }
   .hero-kicker .crest { width: 32px; height: 32px; }
   .club-hero h1 { font-size: clamp(3rem,14vw,4.2rem); margin: 18px 0 14px; }
   .hero-meta { font-size: .75rem; gap: 3px 10px; }
   .hero-meta span { display: block; }
-  .hero-credit { bottom: 9px; font-size: .6875rem; }
+  .hero-credit { position: static; align-self: flex-end; flex-shrink: 0; padding: 7px 12px; font-size: .75rem; }
   .hero-credit strong { font-size: 1rem; }
   .eyebrow { font-size: .75rem; letter-spacing: .05em; }
   .season-summary { display: block; padding: 14px 0; }
