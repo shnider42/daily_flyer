@@ -1,0 +1,155 @@
+{
+  "asOf": "2026-11-29",
+  "season": "2027",
+  "sources": [
+    "https://www.sheepesports.com/en/rl/transfers",
+    "https://insider-gaming.com/every-roster-in-the-rocket-league-club-championship-2027/",
+    "https://www.sheepesports.com/en/articles/all-rlcs-club-championship-kick-off-open-teams-and-rosters/en"
+  ],
+  "teams": [
+    [
+      "NA",
+      "FUT",
+      "CHEESE|jstn|Lj"
+    ],
+    [
+      "NA",
+      "Gen.G",
+      "BeastMode|Chronic|Tawk"
+    ],
+    [
+      "NA",
+      "NRG",
+      "2Piece|frosty|Wahvey"
+    ],
+    [
+      "NA",
+      "Shopify Rebellion",
+      "Firstkiller|Atomic|Daniel"
+    ],
+    [
+      "NA",
+      "Spacestation Gaming",
+      "reveal|Zach|solar"
+    ],
+    [
+      "EU",
+      "Gentle Mates",
+      "Atow|Vatira|zen"
+    ],
+    [
+      "EU",
+      "Team Vitality",
+      "diaz|nass|Oski"
+    ],
+    [
+      "EU",
+      "Karmine Corp",
+      "M0nkey M00n|bibbaba|reyyn"
+    ],
+    [
+      "EU",
+      "All Gamers Global",
+      "Archie|Joyo|oaly"
+    ],
+    [
+      "EU",
+      "Ninjas in Pyjamas",
+      "crr|prozy|stizzy"
+    ],
+    [
+      "EU",
+      "Man City",
+      "accro|rise|TempoH"
+    ],
+    [
+      "EU",
+      "Team Heretics",
+      "AtomiK|ajg|Dorito"
+    ],
+    [
+      "SAM",
+      "FURIA",
+      "yanxnz|Swiftt|Kv1"
+    ],
+    [
+      "SAM",
+      "FaZe Clan",
+      "crN|Lostt|Bemmz"
+    ],
+    [
+      "MENA",
+      "Team Falcons",
+      "Rw9|Kiileerrz|dralii"
+    ],
+    [
+      "MENA",
+      "Twisted Minds",
+      "trk511|Ghaazi|Nwpo"
+    ],
+    [
+      "OCE",
+      "PWR",
+      "Fever|gus|Fiberr"
+    ],
+    [
+      "OCE",
+      "Wildcard",
+      "Bananahead|Caleb|hntr"
+    ],
+    [
+      "APAC",
+      "Wolves",
+      "Sphinx|Kevin|Catalysm"
+    ],
+    [
+      "SSA",
+      "Pioneers",
+      "Sweaty|Tehqoz|Gunz"
+    ]
+  ],
+  "moves": [
+    [
+      "Atomic",
+      "NRG",
+      "Shopify Rebellion"
+    ],
+    [
+      "Daniel",
+      "NRG",
+      "Shopify Rebellion"
+    ],
+    [
+      "BeastMode",
+      "NRG",
+      "Gen.G"
+    ],
+    [
+      "Lj",
+      "Shopify Rebellion",
+      "FUT"
+    ],
+    [
+      "Chronic",
+      "FUT",
+      "Gen.G"
+    ],
+    [
+      "frosty",
+      "Gen.G",
+      "NRG"
+    ],
+    [
+      "zen",
+      "Team Vitality",
+      "Gentle Mates"
+    ]
+  ],
+  "event": {
+    "name": "RLCS Club Kick-Off Open",
+    "city": "London",
+    "start": "2026-12-09",
+    "end": "2026-12-13",
+    "source": "https://www.sarpbc.org/news/week/2026-W44"
+  }
+}
