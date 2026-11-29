@@ -25,12 +25,13 @@ Do not publish the repository root: it contains other DFE projects. The new game
 - Pick-and-roll, motion, drive-and-kick, and post-up offense; man, 2–3 zone, and full-court press defense. Calls alter teammate positions and decisions.
 - Separate off-ball awareness and defensive anticipation ratings let patient readers and quick athletes have different strengths. Every roster includes varied readers among starters and reserves.
 - Directional/contextual passing, leading bounce passes, eligible alley-oop passes, direct receiver buttons on desktop, click/tap passing, defender switching, playbook screens, sprint stamina, steals, blocks, layups, dunks, jumpers, and physical rebounds.
-- Shots use a held/released meter. Timing, player ratings, distance, pressure, and fatigue affect outcomes. Passes follow fixed destinations; receivers adjust on foot.
+- Jumpers and free throws use a held/released meter. Layups and dunks accept a quick tap with an optional short timing boost. Timing, ratings, distance, pressure, and fatigue affect outcomes, and makes are never guaranteed. Passes follow fixed destinations; receivers adjust on foot.
+- Visible inbound passes, on-foot transitions after scores, walking free-throw lineups, three moving officials with call signals, and brief contact stumbles/falls with recovery protection.
 - Two halves, 30-second shot clock, 20-second offensive rim-rebound reset, backcourt violations, 2/3-point scoring, shooting fouls, playable free throws, one-and-one/double bonus, five-foul disqualification, and repeated overtime. A legal shot released before the horn resolves before the period ends.
 - Four lengths: 90 seconds, 3 minutes (default), 6 minutes, or 20 minutes per half. Overtime is one minute in arcade lengths and five minutes at regulation length.
 - Separate opponent difficulty, Simple/Moderate/Expert guidance, and game pace. Pace defaults to 80%, adjustable from 60% to 100% without exceeding the original full speed.
 - Responsive court rotation, full-court/follow camera, adjustable controls size and opacity, customizable touch assignments, left-handed layout, box scores, halftime report, and manual replay of the last made basket.
-- Original broadcast-style music, synthesized crowd voices and arena ambience, and dribble, sneaker, net, rim, whistle, and buzzer effects. Sound is opt-in, with separate music, crowd, and court-sound levels. Paused menus, replay, and hidden pages are silent.
+- Original broadcast-style music, unvoiced arena ambience and applause, and dribble, sneaker, net, rim, whistle, and buzzer effects. Sound is opt-in, with separate music, crowd, and court-sound levels. Paused menus, replay, and hidden pages are silent.
 
 ## Controls
 
@@ -38,10 +39,10 @@ The primary buttons follow the [Pocket Sports controller standard](../../docs/po
 
 | Default touch button | Offense | Defense / recovery | Keyboard |
 | --- | --- | --- | --- |
-| **A · bottom** | PASS | SWITCH to nearest eligible teammate to the ball | J |
+| **A · bottom** | PASS | SWITCH between the two nearest teammates; every press selects someone else | J |
 | **X · left** | SPRINT | SPRINT | Hold Shift or K |
 | **Y · top** | THRU PASS: leading bounce pass or an eligible near-rim alley-oop | BLOCK | L for through pass/block; R also blocks |
-| **B · right** | SHOOT / free throw: hold and release near green | STEAL on press | Space |
+| **B · right** | FINISH: tap near the rim; SHOOT / free throw: hold and release near green | STEAL on press | Space |
 
 Open **Touch controls** from the lobby, **Pause > Touch controls**, or **Controls & rules > Customize touch controls**. This dialog contains **Controls size**, **Control opacity**, **Left-handed layout**, and assignments for the four action pairs. Control opacity defaults to **45%**, adjustable from **10% to 100%**. It fades the entire face buttons, joystick and knob, and receiver buttons, including their letters and text. A live sample in the dialog shows the effect against a court background while you drag the slider. Choosing a pair already assigned elsewhere swaps the two assignments, so every action remains reachable. The letters stay in their fixed positions, and each paired action continues to follow possession.
 
@@ -69,7 +70,7 @@ Winning team possession clears incompatible held actions and starts a roughly 50
 
 Held movement and sprint continue through possession changes and automatic dead balls; opening menus or losing focus clears held inputs. A held shot is canceled when its player/possession context changes.
 
-After a made basket, the scoring scene holds for **1.0 simulation second**, then the next team has **1.25 simulation seconds** for automatic inbound setup. Both clocks pause throughout this reset, including after a made final free throw. It takes about **2.8 real seconds at the default 80% pace**, or 2.25 seconds at 100%. An and-one goes directly to its additional free throw; a period-ending basket proceeds to the break or final result. Held steering and sprint resume with play, while shot presses during the reset are discarded.
+After a made basket, players turn and jog into the next possession while a nearby opponent retrieves the ball and walks behind the end line. The scorer pause lasts **1.0 simulation second**; the following inbound setup has a **1.25-second minimum** and waits for the thrower and intended receiver to reach their positions. It does not wait for every defender to complete the retreat. Once ready, **A / PASS** throws the ball, or it is passed automatically after a brief pause. The pass travels visibly onto the court, and both clocks remain stopped until the first inbound touch. The total restart duration depends on player positions. An and-one moves to the additional free throw; a period-ending basket proceeds to the break or final result. Held steering and sprint resume with live play, while shot presses during the reset are discarded.
 
 Players run faster without the ball than while dribbling. Wider corners and weak-side outlets, one motion cutter at a time, and a big who clears the driving lane keep the offense spread out. Only the closest recovery players chase loose rebounds; the others preserve passing outlets. Physical separation, slimmer player silhouettes, and separated position badges make close matchups easier to read.
 
@@ -109,7 +110,7 @@ Desktop keeps its separate playbook, receiver shortcuts, coaching information, p
 
 Set **Game pace** in the lobby or Pause. The default is **80%**, with **60–100%** available in **5-point steps**; 100% is the original full speed. The preference saves in the same browser and applies to every mode, including an ongoing game when changed from Pause.
 
-Pace slows player movement, ball travel, AI reactions, clocks, cooldowns, and restarts together, preserving the relationship between a pass and a receiver's run. The shot meter also follows pace. At 80%, a full hold takes **1.5 real seconds**, with the ideal release near **0.98 seconds**; the green target stays in the same place. A 500 ms possession shot guard lasts about **625 real milliseconds**. Opening Pause clears held inputs before changing pace, so the setting cannot turn an old press into a new action.
+Pace slows player movement, ball travel, AI reactions, clocks, cooldowns, and restarts together, preserving the relationship between a pass and a receiver's run. The shot meter also follows pace. At 80%, a full jumper/free-throw hold takes **1.5 real seconds**, with the ideal release near **0.98 seconds**. Close finishes accept a tap: the optional green timing arrives around **0.34 seconds for a layup** and **0.26 seconds for a dunk**. The meter captures its shot profile on press; backing away from the rim regrades a resulting jumper against its full duration, so the shorter meter cannot create fast green jumpers. A 500 ms possession shot guard lasts about **625 real milliseconds**. Opening Pause clears held inputs before changing pace, so the setting cannot turn an old press into a new action.
 
 Replay plays at half the selected pace without advancing the live game. The lobby preview follows the same pace, while menus, interface feedback, and camera easing remain responsive.
 
@@ -120,20 +121,26 @@ Open **Audio settings** from the lobby or **Pause > Audio settings**. **Game sou
 | Audio control | Default | What it controls |
 | --- | --- | --- |
 | Music | 55% | Lobby theme and short game-transition cues |
-| Crowd | 65% | Arena murmur, cheers, oohs, ahhs, and boos |
+| Crowd | 65% | Quiet arena wash, irregular applause, and short reactions |
 | Court sounds | 80% | Ball, sneakers, rim, net, whistles, and buzzer |
 
 The music is an original eight-bar theme at **118 BPM**, about **16 seconds** long, built from brass/synth parts, bass, drums, and fills for an early-2000s sports-broadcast feel. It loops in the lobby. Opening tip, second-half/overtime starts, timeouts, and period endings use short excerpts; ordinary possessions do not restart the full theme. The lobby's simulated game does not produce court effects.
 
-The crowd uses **synthesized collective vowel sounds**, including layered oohs, ahhs, and boos, with a quiet arena bed. These are generated voices and ambience, not recordings of real spectators. Reactions favor the home team: scores and defensive plays can draw cheers, lob/dunk attempts draw anticipation, and misses or opponent scores draw disappointment. Calls against the home team can draw occasional boos. Reaction priorities and cooldowns limit overlapping voices; an out-of-bounds call alone does not imply a turnover reaction.
+The crowd is deliberately **unvoiced**. A quiet filtered arena wash, scattered handclaps, and short swells replace the earlier synthesized vowel chorus. There are no simulated oohs, ahhs, or booing voices. Reactions still follow the action and home-team allegiance: scores and defensive plays draw applause, lob/dunk attempts draw anticipation, and misses or opponent scores get shorter disappointment reactions. Priorities, lower levels, and cooldowns keep reactions restrained. These are locally generated textures, not recordings of real spectators.
 
 Audio requires a user gesture and the master switch. Setting a category to 0% mutes that part of the mix. Opening menus, starting replay, or hiding the page stops playback; sound resumes for the appropriate scene after menus close or play resumes. The settings dialog stays silent while adjusting levels. At halftime and the final buzzer, gameplay is already stopped while a brief **1.15-second presentation** lets the horn and short music cue play before the silent break dialog opens.
 
-All music, voices, and court effects are generated locally; no broadcast recordings, external audio files, or background scheduling timers are used.
+All music, crowd textures, and court effects are generated locally; no broadcast recordings, external audio files, or background scheduling timers are used.
+
+## Contact, fouls, and free throws
+
+Shot contests distinguish a nearby legal defender from a crowded gather, a reach, or a late closeout. A shooting whistle lets the attempt finish: a made basket receives one additional free throw; a miss receives two or three as appropriate. Non-shooting defensive fouls produce an inbound before the bonus, a one-and-one on team fouls 7–9, and two shots from team foul 10. The foul message identifies the defender and award. Contact is still an arcade approximation, not a referee physics model.
+
+Players walk into a free-throw formation with the shooter at the line, six lane positions, and the remaining three players outside the arc. The shot button shows **GET SET** until the lineup is ready, then **SHOOT**. A missed final free throw becomes a live rebound. The three officials run with play and signal actual fouls, possession, free throws, and restarts. Significant contact can cause a short stumble or fall; ordinary proximity does not. Recovery and contact cooldowns prevent repeated knockdowns, and a held shot is canceled if its player falls.
 
 ## Deliberate arcade rules
 
-This is solo vs CPU, with no online multiplayer. Automatic dribbling/inbounds, three timeouts per team, short default halves, and simplified foul detection keep possessions quick. All dead balls stop the clock. Traveling, three-second violations, offensive fouls, goaltending, jump-ball possession procedures, replay challenges, and other administrative NCAA rules are not fully modeled. This is not a complete NCAA rules simulator.
+This is solo vs CPU, with no online multiplayer. Automatic dribbling and an optional automatic inbound release, three timeouts per team, short default halves, and simplified foul detection keep possessions accessible. All dead balls stop the clock. Traveling, three-second violations, offensive fouls, goaltending, jump-ball possession procedures, replay challenges, and other administrative NCAA rules are not fully modeled. This is not a complete NCAA rules simulator.
 
 Rules checked against official references:
 
@@ -158,9 +165,13 @@ Run from the repository root:
 node --test games/pocket-basketball/tests/*.test.mjs
 ```
 
-The required suite passed **124/124 tests**. Flow checks cover an early awareness advantage without speed bonuses, eventual re-evaluation by lower readers, pass/cut/fill/clear timing, committed screens, help and recovery, center clearance on a drive, legal CPU pass choices, and deterministic snapshot-safe routes. It covers scoring, shot timing/contest/range, pass flight and receiver control, rebounds, possession/shot-clock changes, backcourt violations, fouls and free throws, substitutions, halftime/overtime, completed CPU games, snapshot isolation, independent touch ownership, canceled shots, possession-sensitive actions, turnover shot guards, faster off-ball movement, offensive spacing, body separation, audio scenes/mixing/reactions and mute/hidden-page behavior, and Cup advancement/save corruption. Touch-mapping checks cover all 24 assignments, legacy screen-to-through migration, safe recovery from malformed settings, swaps, and held inputs across menu changes.
+The v10 suite passed **148/148 tests**. New checks cover always-changing nearest-two switching, tap and short-hold finishes, shot-profile changes during a hold, stale inputs after a fall, inbound readiness and clock ownership, shooting-foul continuation and awards, free-throw positioning and rebounds, legal defensive movement, referee signals, contact recovery, restart routes and snapshot isolation, non-vocal crowd synthesis, and duplicate-whistle suppression at the slowest pace. Six complete simulated games produced **39 free-throw attempts and 123 inbound passes**, with no restart stalls, non-finite positions, inactive ball owners, or clock errors. A separate set of **51 restart arrangements** included previously stalled and mutually occupied destinations; every formation became ready without teleporting.
 
-The compact mobile layout was checked in a browser fixture at five viewport sizes. Geometry checks passed at each size, including the score and clocks, phase/status, Plays and Pause access, control bounds, and fixed Y/X/B/A ordering. Measured canvas dimensions and HUD heights were:
+The v10 browser review exercised the actual engine, input, renderer, and audio context: physical retrieval and inbound flight after a basket; a manual inbound with the clock frozen until the catch; walking into a free-throw lineup and taking successive attempts; 80 ms tap and 341 ms timed layups at 80% pace; repeated player switching; visible contact recovery; and audio activation and master mute. Portrait 428 × 926 and landscape 926 × 428 retained the 48 px HUD, 62 px face buttons, 45% control opacity, and Xbox diamond. No application console errors were observed. These were browser-fixture checks, not physical iPhone Safari or a subjective speaker-listening assessment.
+
+The previous v9 suite passed **124/124 tests**. Flow checks cover an early awareness advantage without speed bonuses, eventual re-evaluation by lower readers, pass/cut/fill/clear timing, committed screens, help and recovery, center clearance on a drive, legal CPU pass choices, and deterministic snapshot-safe routes. It covers scoring, shot timing/contest/range, pass flight and receiver control, rebounds, possession/shot-clock changes, backcourt violations, fouls and free throws, substitutions, halftime/overtime, completed CPU games, snapshot isolation, independent touch ownership, canceled shots, possession-sensitive actions, turnover shot guards, faster off-ball movement, offensive spacing, body separation, audio scenes/mixing/reactions and mute/hidden-page behavior, and Cup advancement/save corruption. Touch-mapping checks cover all 24 assignments, legacy screen-to-through migration, safe recovery from malformed settings, swaps, and held inputs across menu changes.
+
+Earlier mobile-layout verification used a browser fixture at five viewport sizes. Geometry checks passed at each size, including the score and clocks, phase/status, Plays and Pause access, control bounds, and fixed Y/X/B/A ordering. Measured canvas dimensions and HUD heights were:
 
 | Viewport | Previous v6 canvas | Previous HUD | Compact canvas | Compact HUD |
 | --- | --- | --- | --- | --- |
@@ -174,6 +185,6 @@ The 390 × 844 v6 baseline used controls size 1.25. A dash indicates that a base
 
 The review checked minimum and maximum control sizes, with face buttons approximately **49.6–78px**, **45% opacity**, and left-handed mode moving the two groups without rearranging the diamond. Interaction checks covered movement, a **975 ms B-button hold at 80% pace** producing **GREAT RELEASE · OPEN**, opening Plays and returning after a call, nested Pause → Touch controls dialogs, switching to Follow camera, and a hit reaching the canvas through an uncovered part of the controls overlay. Desktop review confirmed the six-column scoreboard, including Plays and Pause, remained correctly arranged.
 
-Audio checks used a real `AudioContext` and visible fixture diagnostics. Opting in started one lobby music loop; entering the game replaced it with the crowd bed. Diagnostics confirmed home-score cheers, boos for a call against home, lob anticipation, and disappointment after an away basket. Pause and master mute stopped all sources, suspended the context, and discarded reactions. In the actual app, menus stayed silent; Music 0% and Crowd 75% survived reload before restoring the defaults. Audio-dialog scrolling worked at 320 × 568, and nested Pause → Audio settings → Done → Pause → Back to game worked at 812 × 354. Timestamped app flows kept the break modal closed at the horn, then opened halftime after **1,230 ms** and the final after **1,182 ms**, against the 1,150 ms target; afterward audio was paused with zero active sources. No application console errors were observed. No subjective listening assessment was performed.
+Earlier v8 audio lifecycle checks used a real `AudioContext` and visible fixture diagnostics. Opting in started one lobby music loop; entering the game replaced it with the crowd bed. Diagnostics confirmed event routing for home scores, calls against home, lob anticipation, and away scores; v10 replaces the sounds themselves. Pause and master mute stopped all sources, suspended the context, and discarded reactions. In the actual app, menus stayed silent; Music 0% and Crowd 75% survived reload before restoring the defaults. Audio-dialog scrolling worked at 320 × 568, and nested Pause → Audio settings → Done → Pause → Back to game worked at 812 × 354. Timestamped app flows kept the break modal closed at the horn, then opened halftime after **1,230 ms** and the final after **1,182 ms**, against the 1,150 ms target; afterward audio was paused with zero active sources. No application console errors were observed. No subjective listening assessment was performed.
 
 Earlier touch-customization checks at 390 × 844 and 812 × 354 verified saved assignments after reload, matching hints/help, resetting while retaining size and handedness, and nested dialogs keeping play paused. The current viewport checks used a browser fixture; native iPhone Safari, physical touch feel, and device speaker behavior were not tested. QA fixtures are not part of the published application.

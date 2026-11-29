@@ -89,3 +89,23 @@ test('rotating a compact viewport recomputes the same origin used by touch input
   close(world.x, 123); close(world.y, 654);
   assert.deepEqual(view.origin, { x: 406, y: 165 });
 });
+
+test('inbound framing shows the out-of-bounds thrower, then restores the live court', () => {
+  for (const [width, height] of [[390, 796], [812, 306]]) {
+    for (const [x, y] of [[-14, 240], [514, 700], [120, -14], [380, 954]]) {
+      const { view, game, render } = fixture(width, height);
+      render({ compactViewport: true }); const liveScale = view.scale;
+      game.phase = 'inbound'; Object.assign(game.players[0], { x, y });
+      game.referees = [{ id: 0, x: 28, y: 120, signal: 'inbound', signalTime: 1, signalTeam: 0 }];
+      for (let i = 0; i < 100; i++) render({ compactViewport: true });
+      const sprite = view.screenPlayers[0];
+      assert.ok(sprite.left >= 0 && sprite.right <= width && sprite.top >= 0 && sprite.bottom <= height,
+        `thrower at ${x},${y} stays visible in ${width}x${height}`);
+      const point = view._point(x, y), inverse = view.worldPoint(point.x + 17, point.y + 23);
+      close(inverse.x, x); close(inverse.y, y);
+      game.phase = 'live';
+      for (let i = 0; i < 100; i++) render({ compactViewport: true });
+      close(view.scale, liveScale);
+    }
+  }
+});

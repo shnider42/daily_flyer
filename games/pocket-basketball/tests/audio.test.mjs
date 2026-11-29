@@ -162,11 +162,11 @@ test('home allegiance follows engine event semantics and neutral out-of-bounds s
   try {
     const ctx = h.enable('game'), match = game();
     for (const [event, expected] of [
-      [{ type: 'score', team: 0, points: 3 }, 'cheer'], [{ type: 'score', team: 1, points: 2 }, 'ah'],
-      [{ type: 'miss', team: 0, playerId: 0 }, 'ah'], [{ type: 'miss', team: 1, playerId: 100 }, 'cheer'],
-      [{ type: 'foul', team: 1, playerId: 0 }, 'boo'], [{ type: 'steal', team: 0 }, 'cheer'],
-      [{ type: 'block', team: 1 }, 'ooh'], [{ type: 'turnover', team: 1 }, 'ah'],
-      [{ type: 'pass', team: 0, style: 'lob' }, 'ooh'],
+      [{ type: 'score', team: 0, points: 3 }, 'applause'], [{ type: 'score', team: 1, points: 2 }, 'disappointment'],
+      [{ type: 'miss', team: 0, playerId: 0 }, 'disappointment'], [{ type: 'miss', team: 1, playerId: 100 }, 'applause'],
+      [{ type: 'foul', team: 1, playerId: 0 }, 'disapproval'], [{ type: 'steal', team: 0 }, 'applause'],
+      [{ type: 'block', team: 1 }, 'anticipation'], [{ type: 'turnover', team: 1 }, 'disappointment'],
+      [{ type: 'pass', team: 0, style: 'lob' }, 'anticipation'],
     ]) {
       ctx.advance(10); h.audio.event(event, match); assert.equal(h.audio.diagnostics().lastReaction.kind, expected);
     }
@@ -177,7 +177,7 @@ test('home allegiance follows engine event semantics and neutral out-of-bounds s
   } finally { h.restore(); }
 });
 
-test('reaction priorities prevent a lob or whistle from drowning a basket and boos are restrained', () => {
+test('reaction priorities prevent a lob or whistle from drowning a basket and disapproval remains restrained', () => {
   const h = harness();
   try {
     const ctx = h.enable('game'), match = game();
@@ -187,11 +187,11 @@ test('reaction priorities prevent a lob or whistle from drowning a basket and bo
     h.audio.event({ type: 'foul', team: 1, playerId: 0 }, match);
     assert.deepEqual(h.audio.diagnostics().lastReaction, score);
     ctx.advance(1); h.audio.event({ type: 'foul', team: 1, playerId: 0 }, match);
-    const firstBoo = h.audio.diagnostics().lastReaction; assert.equal(firstBoo.kind, 'boo');
+    const firstDisapproval = h.audio.diagnostics().lastReaction; assert.equal(firstDisapproval.kind, 'disapproval');
     ctx.advance(2); h.audio.event({ type: 'foul', team: 1, playerId: 1 }, match);
-    assert.deepEqual(h.audio.diagnostics().lastReaction, firstBoo);
+    assert.deepEqual(h.audio.diagnostics().lastReaction, firstDisapproval);
     ctx.advance(8); h.audio.event({ type: 'foul', team: 1, playerId: 1 }, match);
-    assert.ok(h.audio.diagnostics().lastReaction.at > firstBoo.at);
+    assert.ok(h.audio.diagnostics().lastReaction.at > firstDisapproval.at);
   } finally { h.restore(); }
 });
 
@@ -252,24 +252,73 @@ test('close late games gently lift the same crowd bed and return to the ordinary
   } finally { h.restore(); }
 });
 
-test('original PCM assets are finite, bounded, deterministic and contain voiced vowel periodicity', () => {
+test('original PCM assets are finite, quiet, deterministic and have no sustained voiced periodicity', () => {
   const theme = createThemePCM(8000);
   assert.ok(THEME_SECONDS > 16 && THEME_SECONDS < 17);
   assert.equal(theme.length, Math.ceil(THEME_SECONDS * 8000));
   assert.deepEqual(theme, createThemePCM(8000));
   const bed = createCrowdBedPCM(8000); assert.equal(bed.length, 48000);
-  for (const kind of ['ooh', 'ah', 'boo', 'cheer']) {
-    const pcm = createCrowdReactionPCM(kind, 8000);
-    let squares = 0, peak = 0;
-    for (const value of pcm) { assert.ok(Number.isFinite(value)); peak = Math.max(peak, Math.abs(value)); squares += value * value; }
-    assert.ok(peak <= .851 && Math.sqrt(squares / pcm.length) > .1);
+  for (const [kind, pcm] of [['bed', bed], ...['anticipation', 'disappointment', 'disapproval', 'applause']
+    .map(kind => [kind, createCrowdReactionPCM(kind, 8000)])]) {
+    let squares = 0, peak = 0, mean = 0;
+    for (const value of pcm) { assert.ok(Number.isFinite(value)); peak = Math.max(peak, Math.abs(value)); squares += value * value; mean += value; }
+    const rms = Math.sqrt(squares / pcm.length);
+    assert.ok(peak <= .481, `${kind} avoids sharp peaks`);
+    assert.ok(rms > .025 && rms <= .091, `${kind} stays a quiet background/reaction texture`);
+    assert.ok(Math.abs(mean / pcm.length) < .001, `${kind} has no DC offset`);
+    assert.equal(Math.abs(pcm[0]), 0); assert.equal(Math.abs(pcm.at(-1)), 0);
+    // A human-like synthesized pitch in 80–400Hz leaves strong periodic
+    // correlation. The old formant chorus fails this bound; a diffuse arena
+    // wash and irregular applause do not imitate a sustained human voice.
     let strongest = 0;
     for (let lag = 20; lag < 100; lag++) {
       let correlation = 0, left = 0, right = 0;
-      for (let i = 1600; i < 4800; i++) { correlation += pcm[i] * pcm[i + lag]; left += pcm[i] ** 2; right += pcm[i + lag] ** 2; }
+      for (let i = 1200; i < 4400; i++) { correlation += pcm[i] * pcm[i + lag]; left += pcm[i] ** 2; right += pcm[i + lag] ** 2; }
       strongest = Math.max(strongest, correlation / Math.sqrt(left * right));
     }
-    assert.ok(strongest > .15, `${kind} contains an audible voiced structure instead of unvoiced noise alone`);
+    assert.ok(strongest < .12, `${kind} has no pitched chorus: ${strongest}`);
+    assert.deepEqual(pcm, kind === 'bed' ? createCrowdBedPCM(8000) : createCrowdReactionPCM(kind, 8000));
   }
-  assert.ok([...theme, ...bed].every(Number.isFinite));
+  assert.ok([...theme].every(Number.isFinite));
+});
+
+test('crowd asset levels are bounded at mobile and full audio sample rates', () => {
+  for (const sampleRate of [22050, 48000]) {
+    for (const pcm of [createCrowdBedPCM(sampleRate), createCrowdReactionPCM('applause', sampleRate)]) {
+      let peak = 0, squares = 0;
+      for (const value of pcm) { assert.ok(Number.isFinite(value)); peak = Math.max(peak, Math.abs(value)); squares += value * value; }
+      assert.ok(peak <= .481);
+      assert.ok(Math.sqrt(squares / pcm.length) <= .091);
+    }
+  }
+});
+
+
+test('one shooting call whistles once while distinct nearby calls remain audible', () => {
+  const h = harness();
+  try {
+    const ctx = h.enable('game'), match = game();
+    h.audio.event({ type: 'whistle', shooting: true, team: 0, playerId: 100 }, match);
+    const first = ctx.sources.filter(source => source.oscillator).length;
+    assert.equal(first, 2, 'the immediate whistle contains its two tones');
+    ctx.advance(.9);
+    h.audio.event({ type: 'foul', shooting: true, team: 0, playerId: 100 }, match);
+    assert.equal(ctx.sources.filter(source => source.oscillator).length, first, 'shot resolution does not whistle again');
+    h.audio.event({ type: 'foul', shooting: true, team: 0, playerId: 101 }, match);
+    assert.equal(ctx.sources.filter(source => source.oscillator).length, first + 2, 'a different defender is not suppressed');
+    ctx.advance(.6);
+    h.audio.event({ type: 'whistle', shooting: true, team: 1, playerId: 0, time: 20 }, match);
+    const slowShot = ctx.sources.filter(source => source.oscillator).length;
+    ctx.advance(1.65 / .6);
+    h.audio.event({ type: 'foul', shooting: true, team: 1, playerId: 0, time: 21.65 }, match);
+    assert.equal(ctx.sources.filter(source => source.oscillator).length, slowShot,
+      'a long jumper at 60% pace remains the same call after 2.75 wall seconds');
+    ctx.advance(.6);
+    h.audio.event({ type: 'whistle', shooting: true, team: 1, playerId: 0, time: 30 }, match);
+    const beforePause = ctx.sources.filter(source => source.oscillator).length;
+    h.audio.pause(); h.audio.resume();
+    ctx.advance(.6);
+    h.audio.event({ type: 'foul', shooting: true, team: 1, playerId: 0 }, match);
+    assert.equal(ctx.sources.filter(source => source.oscillator).length, beforePause + 2, 'pause clears stale call linkage');
+  } finally { h.restore(); }
 });

@@ -29,7 +29,7 @@ export class CourtView {
   constructor(canvas) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d', { alpha: false });
     this.width = 0; this.height = 0; this.dpr = 1; this.scale = 1; this.rotated = false;
-    this.origin = { x: 0, y: 0 };
+    this.origin = { x: 0, y: 0 }; this.restartInset = 0;
     this.center = { x: 250, y: 470 }; this.ready = false;
     this.arena = null; this.arenaKey = ''; this.flash = null; this.lastEventId = null;
     this.lastScore = null; this.screenPlayers = []; this.labels = []; this.labelSlots = new Map();
@@ -212,6 +212,17 @@ export class CourtView {
       ctx.fillStyle = '#ffe060'; ctx.beginPath(); ctx.moveTo(-3, 11 * u); ctx.lineTo(3, 11 * u); ctx.lineTo(0, 6 * u); ctx.fill();
     }
     ctx.translate(0, -lift); ctx.scale(u, u);
+    // A short fall belongs to the simulation. Ease down, stay on the floor,
+    // then get up; snapshot replays use the very same recovery clock.
+    if (p.fallTime > 0) {
+      const duration = Math.max(.1, p.fallDuration || 1), remaining = p.fallTime;
+      const down = Math.min(1, Math.max(0, duration - remaining) / .13, remaining / .28);
+      ctx.translate(0, -3 * down);
+      ctx.rotate((p.fallSide || 1) * Math.PI * .46 * down);
+      ctx.scale(1, 1 - down * .16);
+    } else if (p.anim === 'stumble' && p.animTime > 0) {
+      ctx.rotate(Math.sin(Math.min(1, p.animTime / .24) * Math.PI) * .17 * (p.id % 2 ? -1 : 1));
+    }
     const skin = p.skin || '#b78058';
     // Pixel-inspired silhouettes with independent legs, arms and a clear jersey.
     const armTop = alley ? -35 : shooting ? -29 : -21;
@@ -240,6 +251,33 @@ export class CourtView {
     ctx.strokeText(String(p.number ?? p.slot + 1), 0, -16); ctx.fillStyle = number;
     ctx.fillText(String(p.number ?? p.slot + 1), 0, -16);
     ctx.restore();
+  }
+
+  _drawReferee(ctx, official, time, game) {
+    const point = this._point(official.x, official.y), u = Math.max(.75, Math.min(1.3, this.scale * .94));
+    const running = Math.min(1, Math.hypot(official.vx || 0, official.vy || 0) / 100);
+    const stride = Math.sin(time * 14 + official.id * 2.1) * running * 2;
+    const signal = official.signalTime > 0 ? official.signal : null;
+    ctx.save(); ctx.translate(point.x, point.y);
+    ctx.fillStyle = '#1d221940'; ctx.beginPath(); ctx.ellipse(0, 2, 7 * u, 3 * u, 0, 0, TAU); ctx.fill();
+    ctx.scale(u, u);
+    ctx.fillStyle = '#0b1721'; ctx.fillRect(-6, -10 + stride, 4, 11); ctx.fillRect(2, -10 - stride, 4, 11);
+    ctx.fillRect(-7, -1 + stride, 6, 3); ctx.fillRect(1, -1 - stride, 6, 3);
+    ctx.fillStyle = '#0c1922'; ctx.fillRect(-8, -25, 16, 17);
+    ctx.fillStyle = '#eee9db'; ctx.fillRect(-7, -24, 14, 14);
+    ctx.fillStyle = '#17212a'; for (const x of [-5, -1, 3]) ctx.fillRect(x, -24, 2, 14);
+    const skin = official.id % 2 ? '#ba845f' : '#8b5b43';
+    ctx.fillStyle = skin; ctx.fillRect(-4, -32, 8, 9); ctx.fillRect(-2, -25, 4, 3);
+    ctx.fillStyle = '#302820'; ctx.fillRect(-4, -33, 8, 3);
+    const raised = ['foul', 'freeThrow', 'score'].includes(signal);
+    const pointed = ['inbound', 'play'].includes(signal);
+    const direction = this.rotated ? -attackDir(game, official.signalTeam ?? game.possession) : official.x > 250 ? -1 : 1;
+    ctx.lineCap = 'round';
+    line(ctx, [[-7, -22], [-10, raised ? -31 : -15 + stride], [-9, raised ? -39 : -11 + stride]], skin, 3);
+    line(ctx, [[7, -22], [pointed ? 13 * direction : 9, signal === 'score' ? -31 : -17 - stride],
+      [pointed ? 22 * direction : 9, signal === 'score' ? -39 : pointed ? -23 : -11 - stride]], skin, 3);
+    if (signal === 'foul') { ctx.fillStyle = skin; ctx.fillRect(-11, -41, 5, 5); }
+    ctx.lineCap = 'butt'; ctx.restore();
   }
 
   _guidance(ctx, game, players, options) {
@@ -279,8 +317,11 @@ export class CourtView {
     const human = game.human < 0 ? game.possession : game.human;
     const carrier = players.find(p => p.id === game.ball?.owner);
     if (options.guidance === 'simple' && game.phase !== 'finished' && carrier?.team === human) {
-      const receivers = typeof game.receivers === 'function' ? game.receivers()
-        : players.filter(p => p.team === human && p.id !== game.ball.owner).sort((a, b) => a.slot - b.slot);
+      // The line is a shooting situation. Keep its lineup readable without
+      // offering four unusable passing badges; an inbound shows its outlet.
+      const receivers = game.phase === 'inbound' ? players.filter(p => p.id === game.inbound?.receiver)
+        : game.phase === 'live' ? typeof game.receivers === 'function' ? game.receivers()
+        : players.filter(p => p.team === human && p.id !== game.ball.owner).sort((a, b) => a.slot - b.slot) : [];
       for (const player of receivers.slice(0, 4)) requests.push({ player, text: FLOOR_ROLES[player.slot] || player.position || 'P', selected: false });
     }
     const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
@@ -371,7 +412,13 @@ export class CourtView {
     const bottom = compact ? Math.min(8, this.height * .05) : 0;
     const viewportWidth = this.width - side * 2, viewportHeight = this.height - top - bottom;
     this.origin.x = this.width / 2; this.origin.y = top + viewportHeight / 2;
-    const margin = compact ? 0 : MARGIN;
+    // Open a little room for an actual out-of-bounds thrower, then ease back
+    // into the larger live-ball court without reserving a permanent UI tray.
+    const restart = ['afterScore', 'inbound'].includes(game.phase);
+    const insetTarget = compact && restart ? 24 : 0;
+    this.restartInset += (insetTarget - this.restartInset) * (1 - Math.exp(-Math.min(.1, dt) * 9));
+    if (Math.abs(this.restartInset - insetTarget) < .01) this.restartInset = insetTarget;
+    const margin = compact ? this.restartInset : MARGIN;
     const fit = Math.min(viewportWidth / (this.rotated ? H + margin * 2 : W + margin * 2),
       viewportHeight / (this.rotated ? W + margin * 2 : H + margin * 2));
     this.scale = fit * (camera === 'follow' ? 1.35 : 1);
@@ -404,14 +451,20 @@ export class CourtView {
     this.screenPlayers = players.map(player => {
       const point = this._point(player.x, player.y), unit = this._spriteUnit(player);
       const lift = Math.min(9, Math.max(0, player.jump || 0) * 19) * unit;
-      return { id: player.id, ...point, unit, left: point.x - 10 * unit, right: point.x + 10 * unit,
-        top: point.y - 33 * unit - lift, bottom: point.y + 3 * unit };
+      const fallen = player.fallTime > .22;
+      return { id: player.id, ...point, unit, left: point.x - (fallen ? 32 : 10) * unit, right: point.x + (fallen ? 32 : 10) * unit,
+        top: point.y - (fallen ? 15 : 33) * unit - lift, bottom: point.y + 3 * unit };
     });
     this._guidance(ctx, game, players, options);
     // Sort on screen-ground depth; player text always remains upright.
-    players.sort((a, b) => this.rotated ? a.x - b.x : a.y - b.y);
     const animationTime = Number.isFinite(game.elapsed) ? game.elapsed : time;
-    for (const player of players) this._drawPlayer(ctx, player, game, animationTime, options);
+    const figures = players.map(player => ({ ...player, official: false }))
+      .concat((game.referees || []).map(official => ({ ...official, official: true })));
+    figures.sort((a, b) => this.rotated ? a.x - b.x : a.y - b.y);
+    for (const figure of figures) {
+      if (figure.official) this._drawReferee(ctx, figure, animationTime, game);
+      else this._drawPlayer(ctx, figure, game, animationTime, options);
+    }
     this._drawBall(ctx, game, animationTime);
     // One final label pass separates role badges and the selected-player name.
     this._drawLabels(ctx, game, players, options);

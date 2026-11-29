@@ -221,30 +221,32 @@ test('a lob still airborne at either clock expiry never counts as an attempted s
   assert.equal(m.afterScore, null, 'a legal released buzzer shot resolves the period directly');
 });
 
-test('a made basket holds the hoop then sets up the inbound for 2.25 frozen-clock seconds', () => {
-  const { m, passer } = fixture();
-  passer.x = 250; passer.y = 190;
+test('made baskets turn players upcourt on foot and keep clocks frozen through a real inbound flight', () => {
+  const { m, passer } = fixture(); passer.x = 250; passer.y = 190;
   m.action('shoot', { timing: .65 }); until(m, () => m.phase === 'afterScore');
-  const clock = m.clock, positions = m.active().map(p => [p.x, p.y]);
+  const clock = m.clock, initial = m.active().map(p => ({ id: p.id, x: p.x, y: p.y }));
   assert.equal(m.possession, 1); assert.equal(m.shotClock, 30);
   assert.deepEqual({ x: m.ball.x, y: m.ball.y }, m.hoop(0));
   assert.equal(m.afterScore.points, 2); assert.equal(m.afterScore.scorerId, passer.id);
-  const snapshot = m.snapshot(); snapshot.afterScore.hoop.x = -1;
-  assert.equal(m.afterScore.hoop.x, 250, 'snapshot metadata is copied');
+  const snapshot = m.snapshot(); snapshot.afterScore.hoop.x = -1; snapshot.inbound.targets[100].x = -9;
+  assert.equal(m.afterScore.hoop.x, 250); assert.notEqual(m.inbound.targets[100].x, -9);
   for (const action of ['shoot', 'pass', 'through', 'steal', 'block', 'screen', 'timeout'])
     assert.equal(m.action(action, { timing: .65, aim: up }), false);
-  let heldFrames = 0, inboundFrames = 0;
-  while (m.phase !== 'live' && heldFrames + inboundFrames < 150) {
-    const phase = m.phase;
+  let heldFrames = 0, inboundFrames = 0, flightFrames = 0, maxStep = 0;
+  while (m.phase !== 'live' && heldFrames + inboundFrames < 900) {
+    const phase = m.phase, before = m.active().map(p => ({ id: p.id, x: p.x, y: p.y }));
     if (phase === 'afterScore') heldFrames++; else inboundFrames++;
+    if (m.ball.flight?.inbound) flightFrames++;
     m.step(1 / 60, { x: 1, sprint: true });
-    if (m.phase === 'afterScore') assert.deepEqual(m.active().map(p => [p.x, p.y]), positions);
+    for (const p of m.active()) { const old = before.find(q => q.id === p.id); maxStep = Math.max(maxStep, Math.hypot(p.x - old.x, p.y - old.y)); }
     assert.equal(m.clock, clock); assert.equal(m.shotClock, 30);
   }
   assert.equal(m.phase, 'live'); assert.equal(m.afterScore, null);
   assert.ok(Math.abs(heldFrames / 60 - AFTER_SCORE_HOLD_SECONDS) <= 1 / 60);
-  assert.ok(Math.abs(inboundFrames / 60 - MADE_BASKET_INBOUND_SECONDS) <= 1 / 60);
-  assert.ok(Math.abs((heldFrames + inboundFrames) / 60 - 2.25) <= 1 / 60);
+  assert.ok(inboundFrames / 60 >= MADE_BASKET_INBOUND_SECONDS, 'minimum settling beat remains before the live catch');
+  assert.ok(flightFrames >= 16, 'the pass is visibly airborne for at least a quarter second');
+  assert.ok(maxStep < 6, `all restart movement stays on foot: ${maxStep}`);
+  assert.ok(m.active().some(p => { const old = initial.find(q => q.id === p.id); return Math.hypot(p.x - old.x, p.y - old.y) > 75; }));
   assert.equal(m.carrier()?.team, 1); assert.equal(m.ball.flight, null);
   assert.equal(m.stats[0].fga, 1, 'dead-ball actions never queue a new shot');
 });
@@ -256,11 +258,13 @@ test('alley and-ones keep possession for the FT and final made FTs respect reset
     defender.x = plan.end.x + 36; defender.y = plan.end.y;
     m.action('through', { aim: up }); until(m, () => m.ball.flight?.kind === 'shot');
     assert.equal(m.ball.flight.foul, defender.id);
-    if (buzzer) m.clock = .02;
+    // A whistle stops the clock. Exercise an already-pending period horn,
+    // rather than advancing the clock through contact that has been called.
+    if (buzzer) { m.clock = 0; m.endPending = true; }
     until(m, () => m.phase === 'freeThrow');
     assert.equal(m.score[0], 2); assert.equal(m.possession, 0); assert.equal(m.afterScore, null);
     assert.equal(m.freeThrows.remaining, 1); assert.equal(m.freeThrows.shooter, target.id);
-    until(m, () => m.phaseTime <= 0);
+    until(m, () => m.freeThrows?.ready && m.phaseTime <= 0, 1200);
     assert.equal(m.action('shoot', { timing: .65 }), true);
     until(m, () => m.phase !== 'freeThrow');
     assert.equal(m.score[0], 3); assert.equal(m.stats[0].fga, 1); assert.equal(passer.stats.assists, 1);

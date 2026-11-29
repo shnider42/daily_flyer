@@ -1,5 +1,5 @@
 import { bindAudioActivation, playbackSession } from './vendor/device-audio.js';
-import { AUDIO_SAMPLE_RATE, THEME_BPM, createThemePCM, createCrowdBedPCM, createCrowdReactionPCM } from './audio-score.js';
+import { AUDIO_SAMPLE_RATE, THEME_BPM, createThemePCM, createCrowdBedPCM, createCrowdReactionPCM } from './audio-score.js?v=10';
 
 const clock = () => globalThis.performance?.now?.() ?? Date.now();
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -11,7 +11,7 @@ export function normalizeAudioMix(value) {
   }));
 }
 
-/** Original buffered broadcast music, voiced crowds and synthesized court FX.
+/** Original buffered broadcast music, unvoiced arena ambience and court FX.
  * Playback is gesture-activated and driven by the existing animation loop. */
 export class HoopsAudio {
   constructor() {
@@ -22,7 +22,7 @@ export class HoopsAudio {
     this._dribbleTimer = 0; this._squeakTimer = 0;
     this._musicLoop = null; this._crowdBed = null; this._bedLevel = null;
     this._reactionUntil = 0; this._reactionPriority = 0; this._lastReaction = null;
-    this._pendingCue = null; this._lastShot = null;
+    this._pendingCue = null; this._lastShot = null; this._shootingWhistle = null;
     const doc = globalThis.document;
     if (doc?.addEventListener) {
       const rememberGesture = event => { if (event.isTrusted !== false && !doc.hidden) this._lastGesture = clock(); };
@@ -48,7 +48,7 @@ export class HoopsAudio {
     if (!['menu', 'game', 'silent'].includes(scene)) return false;
     if (scene !== this.scene) {
       this.scene = scene; this._stopSources(); this._pendingCue = null;
-      this._lastEvent.clear(); this._lastShot = null; this._lastReaction = null;
+      this._lastEvent.clear(); this._lastShot = null; this._lastReaction = null; this._shootingWhistle = null;
       this._reactionUntil = 0; this._dribbleTimer = 0; this._squeakTimer = 0;
     }
     if (scene === 'silent') this._silence();
@@ -157,14 +157,14 @@ export class HoopsAudio {
       this._stopSources('crowd-bed');
     } else if (this.scene === 'game') {
       if (this.mix.crowd > 0 && !this._crowdBed)
-        this._crowdBed = this._playBuffer('bed', { volume: .12, loop: true, tag: 'crowd-bed' });
+        this._crowdBed = this._playBuffer('bed', { volume: .1, loop: true, tag: 'crowd-bed' });
       if (this.mix.crowd <= 0) this._stopSources('crowd-bed');
       this._stopSources('music-loop');
     }
   }
   _rememberGame(game) {
     if (!game || game === this._lastGame) return;
-    this._lastGame = game; this._lastEvent.clear(); this._lastShot = null;
+    this._lastGame = game; this._lastEvent.clear(); this._lastShot = null; this._shootingWhistle = null;
     this._lastReaction = null; this._reactionUntil = 0; this._pendingCue = null;
     this._dribbleTimer = 0; this._squeakTimer = 0;
     this._stopSources('music-cue'); this._stopSources('reaction');
@@ -183,12 +183,12 @@ export class HoopsAudio {
   _react(kind, intensity = 1, priority = 2) {
     if (!this._ready() || this.mix.crowd <= 0) return false;
     const now = this.ctx.currentTime, key = `reaction:${kind}`;
-    const cooldown = { ooh: 1.3, ah: 1.45, boo: 9, cheer: 1.2 }[kind];
+    const cooldown = { anticipation: 1.3, disappointment: 1.45, disapproval: 9, applause: 1.2 }[kind];
     if (cooldown === undefined || now - (this._lastEvent.get(key) ?? -100) < cooldown
       || (now < this._reactionUntil && priority < this._reactionPriority)) return false;
     this._lastEvent.set(key, now); this._reactionPriority = priority; this._reactionUntil = now + .65;
     this._stopSources('reaction', .05);
-    const volume = { ooh: .35, ah: .35, boo: .35, cheer: .39 }[kind] * clamp(intensity, .25, 1.4);
+    const volume = { anticipation: .24, disappointment: .22, disapproval: .22, applause: .32 }[kind] * clamp(intensity, .25, 1.4);
     const source = this._playBuffer(kind, { volume, tag: 'reaction' });
     if (source) this._lastReaction = { kind, intensity, at: now };
     return !!source;
@@ -198,22 +198,22 @@ export class HoopsAudio {
     const home = team === 0;
     if (name === 'shot') {
       this._lastShot = { team, type: event.shotType, playerId: event.playerId, at: this.ctx.currentTime };
-      if (['dunk', 'alley-oop'].includes(event.shotType)) this._react('ooh', .7, 1);
-    } else if (name === 'pass' && event.style === 'lob') this._react('ooh', .65, 1);
+      if (['dunk', 'alley-oop'].includes(event.shotType)) this._react('anticipation', .7, 1);
+    } else if (name === 'pass' && event.style === 'lob') this._react('anticipation', .65, 1);
     else if (['score', 'net', 'made', 'basket', 'shot_made', 'shotMade'].includes(name)) {
       const highlight = ['dunk', 'alley-oop'].includes(event?.shotType), three = event?.points === 3;
-      this._react(team === 1 ? 'ah' : 'cheer', team === 1 ? .8 : highlight ? 1.35 : three ? 1.2 : event?.points === 1 ? .55 : 1, 4);
+      this._react(team === 1 ? 'disappointment' : 'applause', team === 1 ? .8 : highlight ? 1.35 : three ? 1.2 : event?.points === 1 ? .55 : 1, 4);
     } else if (['miss', 'freeThrowMiss', 'shot_missed', 'shotMissed', 'passMiss'].includes(name)) {
       const dramatic = this._lastShot?.team === team && this._lastShot.playerId === event?.playerId && this.ctx.currentTime - this._lastShot.at < 4
         && ['dunk', 'alley-oop'].includes(this._lastShot.type);
-      this._react(team === 1 ? 'cheer' : 'ah', name === 'freeThrowMiss' || name === 'passMiss' ? .55 : dramatic ? 1 : .75, 2);
+      this._react(team === 1 ? 'applause' : 'disappointment', name === 'freeThrowMiss' || name === 'passMiss' ? .55 : dramatic ? 1 : .75, 2);
     } else if (name === 'foul' && team === 1) {
       // Engine foul.team is the awarded/victim team: this is a call against home.
-      this._react('boo', .9, 3);
-    } else if (name === 'block' || name === 'steal') this._react(home ? 'cheer' : 'ooh', name === 'block' ? 1 : .8, 3);
-    else if (name === 'turnover') this._react(home ? 'cheer' : 'ah', .65, 2);
-    else if (name === 'finished') this._react(home ? 'cheer' : 'ah', home ? 1.4 : 1, 5);
-    else if (name === 'crowd') this._react('cheer', 1, 2);
+      this._react('disapproval', .9, 3);
+    } else if (name === 'block' || name === 'steal') this._react(home ? 'applause' : 'anticipation', name === 'block' ? 1 : .8, 3);
+    else if (name === 'turnover') this._react(home ? 'applause' : 'disappointment', .65, 2);
+    else if (name === 'finished') this._react(home ? 'applause' : 'disappointment', home ? 1.4 : 1, 5);
+    else if (name === 'crowd') this._react('applause', 1, 2);
     // Out-of-bounds alone does not prove a change of possession, so it stays neutral.
   }
 
@@ -252,6 +252,22 @@ export class HoopsAudio {
       return false;
     }
     this._reactionFor(event, game, name); if (cue) this._cue(name);
+    // Shooting contact whistles immediately, then its foul is recorded after
+    // the ball reaches the rim. Those are two events for the same call, not
+    // two whistle blasts. Match the actual defender/team, leaving a different
+    // nearby foul audible instead of imposing a broad extra cooldown.
+    if (name === 'whistle' && event?.shooting && event.playerId != null && [0, 1].includes(event.team)) {
+      this._shootingWhistle = { playerId: event.playerId, team: event.team, at: this.ctx.currentTime,
+        eventTime: Number.isFinite(event.time) ? event.time : null };
+    } else if (name === 'foul' && event?.shooting && this._shootingWhistle
+      && event.playerId === this._shootingWhistle.playerId && event.team === this._shootingWhistle.team) {
+      const simulationTime = Number.isFinite(event.time) && Number.isFinite(this._shootingWhistle.eventTime);
+      const age = simulationTime ? event.time - this._shootingWhistle.eventTime
+        : this.ctx.currentTime - this._shootingWhistle.at;
+      // Match simulation time when available: at the slowest pace a long
+      // jumper can take almost three wall-clock seconds to reach the rim.
+      if (age >= 0 && age <= (simulationTime ? 2 : 3)) { this._shootingWhistle = null; return true; }
+    }
     const aliases = { made: 'net', score: 'net', basket: 'net', shot_made: 'net', shotMade: 'net',
       miss: 'rim', shot_missed: 'rim', shotMissed: 'rim', foul: 'whistle', violation: 'whistle',
       halftime: 'buzzer', final: 'buzzer', finished: 'buzzer', gameover: 'buzzer',
@@ -296,7 +312,7 @@ export class HoopsAudio {
     if (phase !== this._lastMixPhase) { this._lastMixPhase = phase; this._applyMix(game); }
     const closeGame = game?.period >= 2 && !game.practice && Number.isFinite(game.clock) && game.clock < 30
       && Array.isArray(game.score) && Math.abs(game.score[0] - game.score[1]) <= 6;
-    const bedLevel = closeGame && live ? .145 : phase === 'freeThrow' ? .09 : .12;
+    const bedLevel = closeGame && live ? .12 : phase === 'freeThrow' ? .06 : .1;
     const bedGain = this._sourceInfo.get(this._crowdBed)?.gain;
     if (bedGain && this._bedLevel !== bedLevel) {
       bedGain.gain.cancelScheduledValues(this.ctx.currentTime);
@@ -315,7 +331,7 @@ export class HoopsAudio {
   }
   _silence() {
     this._dribbleTimer = 0; this._squeakTimer = 1; this._lastEvent.clear();
-    this._pendingCue = null; this._lastReaction = null; this._lastShot = null; this._reactionUntil = 0;
+    this._pendingCue = null; this._lastReaction = null; this._lastShot = null; this._shootingWhistle = null; this._reactionUntil = 0;
     if (!this.ctx) return;
     this.master.gain.cancelScheduledValues(this.ctx.currentTime);
     this.master.gain.setValueAtTime(0, this.ctx.currentTime);

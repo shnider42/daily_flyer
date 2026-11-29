@@ -98,73 +98,88 @@ export function createThemePCM(requestedRate = AUDIO_SAMPLE_RATE) {
   return finish(data, sampleRate, .86, true);
 }
 
-const VOWELS = {
-  oo: [[360, 105, 1], [900, 160, .8], [2250, 280, .3]],
-  ah: [[740, 145, 1], [1240, 200, .72], [2600, 300, .3]],
-};
-function voiceTable(frequency, vowel) {
-  const table = new Float32Array(1024), formants = VOWELS[vowel];
-  for (let harmonic = 1; harmonic <= 28; harmonic++) {
-    const pitch = harmonic * frequency;
-    if (pitch > 6500) break;
-    const amplitude = .045 / harmonic + formants.reduce((sum, [center, width, gain]) =>
-      sum + Math.exp(-.5 * ((pitch - center) / width) ** 2) * gain, 0) / Math.sqrt(harmonic);
-    for (let i = 0; i < table.length; i++) table[i] += Math.sin(TAU * harmonic * i / table.length) * amplitude;
-  }
-  let peak = .001; for (const value of table) peak = Math.max(peak, Math.abs(value));
-  for (let i = 0; i < table.length; i++) table[i] /= peak;
-  return table;
+// Crowd texture is deliberately unvoiced: no pitched oscillators, vowel tables,
+// or simulated individual speakers. Broad, quiet noise and irregular handclaps
+// give the arena some life without the old synthetic chanting/groaning.
+function crowdNoise(random, sampleRate, lowCut = 180, highCut = 2400) {
+  const lowDecay = Math.exp(-TAU * lowCut / sampleRate), highDecay = Math.exp(-TAU * highCut / sampleRate);
+  let low = 0, high = 0;
+  return () => {
+    const white = random() * 2 - 1;
+    low = lowDecay * low + (1 - lowDecay) * white;
+    high = highDecay * high + (1 - highDecay) * white;
+    return high - low;
+  };
 }
-function voice(data, sampleRate, at, duration, frequency, kind, level, random) {
-  const oo = voiceTable(frequency, 'oo'), ah = voiceTable(frequency, 'ah');
-  const vibrato = 3.3 + random() * 2.2, phaseOffset = random() * TAU;
-  let phase = random() * 1024, breath = 0;
+const soften = value => { const u = clamp(value, 0, 1); return u * u * (3 - 2 * u); };
+function crowdWash(data, sampleRate, at, duration, level, random, attack = .18, release = .45) {
+  const noise = crowdNoise(random, sampleRate);
+  let energy = .75, nextEnergy = .75, nextChange = 0;
   add(data, sampleRate, at, duration, (t, _i, length) => {
-    const u = t / length;
-    const envelope = Math.min(1, t / (kind === 'boo' ? .16 : .11)) * Math.min(1, (length - t) / .3);
-    const bend = kind === 'ooh' ? 1 + .14 * Math.sin(Math.PI * u)
-      : kind === 'ah' ? 1.08 - .27 * u : kind === 'boo' ? 1 - .1 * u : 1 + .18 * Math.sin(Math.PI * u * 1.4);
-    phase = (phase + frequency * bend * (1 + Math.sin(t * TAU * vibrato + phaseOffset) * .009) / sampleRate * 1024) % 1024;
-    const index = Math.floor(phase), fraction = phase - index, next = (index + 1) % 1024;
-    const mouth = kind === 'ah' ? .8 : kind === 'cheer' ? .25 + .65 * Math.sin(Math.PI * u) : .04;
-    const closed = oo[index] + (oo[next] - oo[index]) * fraction;
-    const open = ah[index] + (ah[next] - ah[index]) * fraction;
-    breath = breath * .65 + (random() * 2 - 1) * .35;
-    return envelope * ((closed * (1 - mouth) + open * mouth) * .94 + breath * .06);
+    if (t >= nextChange) { nextEnergy = .6 + random() * .4; nextChange = t + .09 + random() * .16; }
+    energy += (nextEnergy - energy) * Math.min(1, 12 / sampleRate);
+    return noise() * energy * soften(t / attack) * soften((length - t) / release);
   }, level);
 }
-
-/** Collective vowels are voiced harmonic sources; noise is only a soft layer. */
-export function createCrowdReactionPCM(kind, requestedRate = AUDIO_SAMPLE_RATE) {
-  const sampleRate = rate(requestedRate), name = ['ooh', 'ah', 'boo', 'cheer'].includes(kind) ? kind : 'ooh';
-  const duration = { ooh: 1.18, ah: 1.32, boo: 1.85, cheer: 2.05 }[name];
-  const data = new Float32Array(Math.ceil(duration * sampleRate));
-  const random = rng({ ooh: 1703, ah: 3217, boo: 9221, cheer: 7321 }[name]);
-  const count = name === 'cheer' ? 8 : 6;
-  for (let i = 0; i < count; i++) {
-    const at = random() * .11, length = duration - at - .08 - random() * .2;
-    const frequency = name === 'boo' ? 92 + random() * 55 : name === 'cheer' ? 160 + random() * 150 : 125 + random() * 95;
-    voice(data, sampleRate, at, length, frequency, name, .5 / Math.sqrt(count), random);
+function handclap(data, sampleRate, at, level, random) {
+  const noise = crowdNoise(random, sampleRate, 350, 3200 + random() * 900);
+  const decay = .008 + random() * .009, second = .006 + random() * .006;
+  add(data, sampleRate, at, .085, t => {
+    const slap = Math.exp(-t / decay) + (t > second ? .6 * Math.exp(-(t - second) / decay) : 0);
+    return noise() * slap * soften(t / .0015);
+  }, level);
+}
+function finishCrowd(data, sampleRate, targetRms, peak) {
+  let mean = 0;
+  for (const value of data) mean += value;
+  mean /= data.length;
+  let sum = 0, max = .0001;
+  const fade = Math.round(sampleRate * .025);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (data[i] - mean) * soften(Math.min(i, data.length - i - 1) / fade);
+    sum += data[i] * data[i]; max = Math.max(max, Math.abs(data[i]));
   }
-  if (name === 'cheer') for (const at of [.12,.24,.39,.54,.72,.91,1.13,1.4])
-    snare(data, sampleRate, at, .09, random);
-  return finish(data, sampleRate, .85, true);
+  // Keep both perceived level and peaks restrained. Peak-only normalization
+  // made the old quiet crowd sources just as loud as the highlight reactions.
+  const gain = Math.min(targetRms / Math.max(.0001, Math.sqrt(sum / data.length)), peak / max);
+  for (let i = 0; i < data.length; i++) data[i] *= gain;
+  return data;
+}
+
+const REACTIONS = Object.freeze({
+  anticipation: { seconds: .88, seed: 1703, rms: .07, peak: .34 },
+  disappointment: { seconds: 1.08, seed: 3217, rms: .055, peak: .3 },
+  disapproval: { seconds: 1.16, seed: 9221, rms: .06, peak: .32 },
+  applause: { seconds: 1.9, seed: 7321, rms: .09, peak: .48 },
+});
+
+/** Soft arena swells and dispersed handclaps; never synthesized crowd voices. */
+export function createCrowdReactionPCM(kind, requestedRate = AUDIO_SAMPLE_RATE) {
+  const sampleRate = rate(requestedRate), name = Object.hasOwn(REACTIONS, kind) ? kind : 'anticipation';
+  const { seconds, seed, rms, peak } = REACTIONS[name], random = rng(seed);
+  const data = new Float32Array(Math.ceil(seconds * sampleRate));
+  crowdWash(data, sampleRate, 0, seconds, name === 'applause' ? .22 : .32, random,
+    name === 'anticipation' ? .12 : .2, name === 'disappointment' ? .75 : .45);
+  if (name === 'applause') {
+    // Independent claps spread in time, size, and tone: no synchronized snare
+    // pattern or pitched cheer under the score celebration.
+    for (let i = 0; i < 62; i++) {
+      const at = .04 + random() * (seconds - .22);
+      const tail = soften((seconds - at) / .6);
+      handclap(data, sampleRate, at, (.12 + random() * .2) * tail, random);
+    }
+  }
+  return finishCrowd(data, sampleRate, rms, peak);
 }
 
 export function createCrowdBedPCM(requestedRate = AUDIO_SAMPLE_RATE) {
   const sampleRate = rate(requestedRate), data = new Float32Array(sampleRate * 6), random = rng(43581);
-  let low = 0, mid = 0;
+  const noise = crowdNoise(random, sampleRate, 220, 1700);
+  let energy = .8, nextEnergy = .8, nextChange = 0;
   for (let i = 0; i < data.length; i++) {
-    const white = random() * 2 - 1;
-    low = low * .985 + white * .015; mid = mid * .72 + white * .28;
-    data[i] = (low * 1.7 + mid * .16) * (.85 + .15 * Math.sin(i / sampleRate * TAU / 6));
+    if (i >= nextChange) { nextEnergy = .7 + random() * .25; nextChange = i + sampleRate * (.35 + random() * .45); }
+    energy += (nextEnergy - energy) * 2 / sampleRate;
+    data[i] = noise() * energy;
   }
-  // Quiet overlapping conversations make the texture feel populated instead
-  // of using a loud unvoiced hiss as a substitute for people.
-  for (let i = 0; i < 13; i++) {
-    const start = .1 + i * .38;
-    voice(data, sampleRate, start, .55 + random() * .25, 105 + random() * 130,
-      i % 3 ? 'ooh' : 'ah', .022, random);
-  }
-  return finish(data, sampleRate, .65);
+  return finishCrowd(data, sampleRate, .045, .24);
 }

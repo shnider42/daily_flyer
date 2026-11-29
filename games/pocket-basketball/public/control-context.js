@@ -12,13 +12,15 @@ export function controlContext(game) {
   const offense = ownBall || ownPass || ownRestart;
   const liveCarrier = phase === 'live' && ownBall && ball.owner === game.controlled;
   const freeThrow = phase === 'freeThrow' && game.freeThrows?.team === human &&
-    !ball.flight && game.phaseTime <= 0;
+    !ball.flight && game.phaseTime <= 0 && game.freeThrows.ready !== false;
   const shotGuard = liveCarrier && game.elapsed < game.shootGraceUntil;
+  const fallen = (carrier?.fallTime || 0) > 0;
   return {
     offense,
-    canShoot: !shotGuard && (freeThrow || (liveCarrier && carrier.actionCooldown <= 0)),
+    canShoot: !shotGuard && !fallen && (freeThrow || (liveCarrier && carrier.actionCooldown <= 0)),
     shotGuard,
+    shotProfile: game.shotProfile?.(),
     possessionEpoch: game.possessionEpoch,
-    token: `${game.possessionEpoch}/${game.controlled}/${ball.owner}/${phase}/${offense}`,
+    token: `${game.possessionEpoch}/${game.controlled}/${ball.owner}/${phase}/${offense}/${fallen}`,
   };
 }

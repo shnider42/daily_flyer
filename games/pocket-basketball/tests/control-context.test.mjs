@@ -29,12 +29,17 @@ class InputSurface {
   }
 }
 
-function setup({ defense = false } = {}) {
+function finishInbound(game) {
+  for (let i = 0; i < 1200 && ['inbound', 'afterScore'].includes(game.phase); i++) game.step(1 / 60);
+  assert.equal(game.phase, 'live', 'assisted inbound must finish with an actual inbounds catch');
+}
+
+function setup({ defense = false, pace = 1 } = {}) {
   const win = globalThis.window = new InputSurface();
   const doc = globalThis.document = new InputSurface(); doc.hidden = false;
   const game = new Match({ home: getTeam('uconn'), away: getTeam('duke'), human: 0, seed: 7 });
-  game._releaseInbound();
-  game.elapsed = 5;
+  finishInbound(game);
+  game.elapsed = Math.max(5, game.elapsed, game.shootGraceUntil + .01);
   const nodes = Object.fromEntries(['stick','knob','shoot','pass','sprint','steal','block','switcher','through','screen']
     .map(name => [name, new InputSurface()]));
   for (const p of game.players) p.aiTimer = 100;
@@ -50,6 +55,7 @@ function setup({ defense = false } = {}) {
   let controls;
   controls = new Controls({ ...nodes,
     active: () => !['halftime', 'finished'].includes(game.phase),
+    pace: () => pace,
     context: () => controlContext(game),
     onAction(name, payload) {
       const result = game.action(name, payload);
@@ -64,14 +70,16 @@ function setup({ defense = false } = {}) {
   return { game, controls, actions, win, doc, ...nodes, down, up };
 }
 
-test('J selects the nearest defender and a repeated fresh press keeps that player', () => {
+test('fresh J presses alternate between the two nearest defenders', () => {
   const { game, controls, down, up, actions } = setup({ defense: true });
   game.controlled = 4;
   down('j'); up('j');
   assert.equal(game.controlled, 0);
   down('j'); up('j');
-  assert.equal(game.controlled, 0);
-  assert.deepEqual(actions.map(action => action.name), ['switch', 'switch']);
+  assert.equal(game.controlled, 4, 'nearest selected player switches to the second-nearest');
+  down('j'); up('j');
+  assert.equal(game.controlled, 0, 'the next fresh press returns to the nearest');
+  assert.deepEqual(actions.map(action => action.name), ['switch', 'switch', 'switch']);
   assert.equal(controlContext(game).offense, false);
   assert.equal(game.ball.owner, 100);
   controls.destroy();
@@ -176,7 +184,7 @@ test('a live-shot hold cannot leak into free throws; a ready free throw accepts 
   down(' ');
   assert.equal(controls.charging, true);
   game._startFreeThrows(game.player(0), 2);
-  game.phaseTime = 0;
+  for (let i = 0; i < 1200 && !controlContext(game).canShoot; i++) game.step(1 / 60);
   up(' ');
   assert.equal(game.ball.flight, null);
   assert.equal(game.stats[0].fga, 0);
@@ -211,7 +219,7 @@ test('afterScore keeps the incoming team on offense without queuing a shot or pa
   game._prepareInbound(0, { x: 250, y: 400 }, .1, 30, false);
   assert.notEqual(controlContext(game).token, afterScoreToken);
   controls.read();
-  game._releaseInbound();
+  finishInbound(game);
   game.elapsed = Math.max(game.elapsed, game.shootGraceUntil + .01);
   controls.syncContext(); up(' ');
   assert.equal(game.ball.flight, null);
@@ -222,6 +230,68 @@ test('afterScore keeps the incoming team on offense without queuing a shot or pa
   down(' '); up(' ');
   assert.equal(game.stats[0].fga, 1, 'a fresh live press can shoot');
   controls.destroy();
+});
+
+test('actual rim opportunities expose the short profile and a tap remains an imperfect finish', t => {
+  let wallTime = 0;
+  t.mock.method(globalThis.performance, 'now', () => wallTime);
+  for (const type of ['layup', 'dunk']) {
+    const h = setup();
+    const p = h.game.carrier(), hoop = h.game.hoop(p.team);
+    p.x = hoop.x; p.y = hoop.y - h.game.attackDir(p.team) * (type === 'layup' ? 60 : 30);
+    p.actionCooldown = 0; p.ratings.inside = 85; p.height = 80;
+    for (const d of h.game.active(1 - p.team)) { d.x = 30; d.y = 470 + d.slot * 45; }
+    h.game.random = () => .999;
+    const context = controlContext(h.game);
+    assert.equal(context.shotProfile.type, type);
+    assert.equal(context.shotProfile.quickFinish, true);
+    h.down(' '); wallTime += 65; h.up(' ');
+    assert.equal(h.game.ball.flight?.type, type);
+    assert.equal(h.game.stats[p.team].fga, 1);
+    assert.ok(h.game.ball.flight.quality >= .7, 'an open rim tap receives a usable finishing chance');
+    assert.ok(h.game.ball.flight.quality < 1, 'tap assistance cannot guarantee a make');
+    assert.equal(h.game.ball.flight.made, false, 'even an open assisted finish can miss');
+    h.controls.destroy();
+  }
+});
+
+test('a fall invalidates a held finish and standing up requires a fresh press', () => {
+  const h = setup(), p = h.game.carrier();
+  h.down(' ');
+  assert.equal(h.controls.charging, true);
+  const standingToken = controlContext(h.game).token;
+  p.fallTime = .8;
+  assert.equal(controlContext(h.game).canShoot, false);
+  assert.notEqual(controlContext(h.game).token, standingToken);
+  h.controls.syncContext();
+  p.fallTime = 0;
+  h.controls.syncContext(); h.up(' ');
+  assert.equal(h.game.stats[p.team].fga, 0);
+  h.down(' '); h.up(' ');
+  assert.equal(h.game.stats[p.team].fga, 1);
+  h.controls.destroy();
+});
+
+test('starting a quick finish cannot grant a fast green jumper after leaving the rim', t => {
+  let wallTime = 0;
+  t.mock.method(globalThis.performance, 'now', () => wallTime);
+  for (const [heldWallMs, expectedTiming] of [[341.25, .2275], [975, .65]]) {
+    const h = setup({ pace: .8 }), p = h.game.carrier(), hoop = h.game.hoop(p.team);
+    p.x = hoop.x; p.y = hoop.y - h.game.attackDir(p.team) * 84; p.actionCooldown = 0;
+    for (const d of h.game.active(1 - p.team)) { d.x = 30; d.y = 470 + d.slot * 45; }
+    h.down(' ');
+    assert.equal(h.controls.shotProfile.type, 'layup');
+    p.y = hoop.y - h.game.attackDir(p.team) * 86;
+    h.controls.syncContext();
+    wallTime += heldWallMs;
+    assert.equal(h.controls.shotProfile.type, 'layup', 'the held meter remains visually stable');
+    h.up(' ');
+    assert.equal(h.game.ball.flight?.type, 'jumper', 'actual release position decides the legal shot');
+    assert.ok(Math.abs(h.game.ball.flight.timing - expectedTiming) < 1e-9,
+      'the jumper uses elapsed hold time even if the short meter has already filled');
+    assert.ok(Math.abs(h.actions.at(-1).payload.holdMs - heldWallMs * .8) < 1e-9);
+    h.controls.destroy();
+  }
 });
 
 test('own bounce and lob passes keep offensive labels but cannot queue a shot before the catch', () => {

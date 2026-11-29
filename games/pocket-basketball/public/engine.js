@@ -46,7 +46,8 @@ export function shotQuality({ range = 100, contest = 0, shooting = 75, inside = 
   const accuracy = 1 - clamp(Math.abs(timing - .65) / .65, 0, 1);
   const atRim = type === 'dunk' || type === 'alley-oop';
   let base = atRim ? .87 + (inside - 75) * .003
-    : range < 75 ? .72 + (inside - 75) * .004
+    : type === 'layup' ? .77 + (inside - 75) * .0035
+      : range < 75 ? .72 + (inside - 75) * .004
       : value === 3 ? .36 + (shooting - 75) * .006
         : .49 + (shooting - 75) * .004;
   if (range > 265) base -= (range - 265) * .0022;
@@ -84,6 +85,7 @@ export class Match {
       facing: side ? 1 : -1, stamina: 1, fouls: 0, stats: freshStats(),
       actionCooldown: 0, aiTimer: .3 + this.random() * .6, holdTime: 0,
       jump: 0, screen: 0, anim: 'idle', animTime: 0,
+      fallTime: 0, fallDuration: 0, fallSide: 1, contactCooldown: 0, sprinting: false,
       defenseProfile: defenseProfile(seed, side * 100 + i), defenseRead: null,
       offenseProfile: offenseProfile(seed, side * 100 + i), offenseRead: null, attackRead: null,
       ratings: { speed: 75, shooting: 75, inside: 75, passing: 75, handle: 75,
@@ -91,7 +93,9 @@ export class Match {
     })));
     this.ball = { x: 250, y: 620, z: 0, vx: 0, vy: 0, vz: 0, owner: null, flight: null };
     this.inbound = null;
-    this._prepareInbound(0, { x: 250, y: 620 }, .8, 30, true);
+    this.referees = [0, 1, 2].map((id) => ({ id, x: id === 1 ? 476 : 24, y: 200 + id * 260,
+      vx: 0, vy: 0, facing: 0, signal: null, signalTime: 0, signalTeam: null }));
+    this._prepareInbound(0, { x: 250, y: 620 }, .24, 30, true);
     this._emit('tip', `${home.short} ball. Make the first possession count.`, { team: 0 });
   }
 
@@ -109,7 +113,8 @@ export class Match {
     return this.active(team).sort((a, b) => {
       const gap = distance(a, this.ball) - distance(b, this.ball);
       if (Math.abs(gap) > 1e-8) return gap;
-      // Repeated presses and exact ties must not toggle away from the best player.
+      // Automatic possession selection keeps an exact tie stable. Explicit
+      // Switch uses the closest *other* player among the nearest two below.
       if (a.id === this.controlled) return -1;
       if (b.id === this.controlled) return 1;
       return a.id - b.id;
@@ -119,6 +124,8 @@ export class Match {
   _emit(type, text, fields = {}) {
     const event = { id: ++this._eventId, type, text, time: this.elapsed, ...fields };
     this.events.push(event); if (this.events.length > 80) this.events.shift(); this.lastEvent = event;
+    const signal = { foul: 'foul', whistle: 'foul', freeThrow: 'freeThrow', score: 'score', out: 'inbound', turnover: 'inbound' }[type];
+    if (signal) this._signalRef(signal, fields.team, this.player(fields.playerId) || this.ball);
     return event;
   }
   _stat(team, player, key, amount = 1) { this.stats[team][key] += amount; if (player) player.stats[key] += amount; }
@@ -142,6 +149,7 @@ export class Match {
     const hoop = this.hoop(p.team), range = distance(p, hoop);
     let contest = 0;
     for (const d of this.active(1 - p.team)) {
+      if (d.fallTime > 0) continue;
       const gap = distance(p, d), toward = Math.abs(distance(d, hoop) - range) < 65;
       if (gap < 66) contest = Math.max(contest, clamp((66 - gap) / 55, 0, 1) * (toward ? 1 : .65) * (.7 + d.ratings.defense / 280));
       if (d.jump > 0 && gap < 88) contest = Math.max(contest, .86);
@@ -149,7 +157,12 @@ export class Match {
     const type = range < 46 && p.ratings.inside >= 77 && (p.height || 76) >= 76 ? 'dunk' : range < 85 ? 'layup' : 'jumper';
     const value = isThreePoint(p.x, p.y, hoop) ? 3 : 2;
     const quality = shotQuality({ range, contest, value, type, ...p.ratings, stamina: p.stamina });
-    return { range, contest: clamp(contest, 0, 1), quality, value, type };
+    return { range, contest: clamp(contest, 0, 1), quality, value, type, finish: type !== 'jumper' };
+  }
+  shotProfile(p = this.carrier()) {
+    const type = this.phase === 'freeThrow' ? 'freeThrow' : this.shotInfo(p).type;
+    const quickFinish = type === 'layup' || type === 'dunk';
+    return { type, chargeMs: type === 'dunk' ? 320 : type === 'layup' ? 420 : 1200, ideal: .65, quickFinish };
   }
 
   // Preview is pure: it shares the release planner but never consumes RNG or
@@ -228,7 +241,8 @@ export class Match {
     }
     if (name === 'switch') {
       const list = this.active(this.human);
-      const chosen = list.find(p => p.id === payload.id) || this.nearestDefender();
+      const nearest = [...list].sort((a, b) => distance(a, this.ball) - distance(b, this.ball) || a.id - b.id).slice(0, 2);
+      const chosen = list.find(p => p.id === payload.id) || nearest.find(p => p.id !== this.controlled);
       if (chosen) this.controlled = chosen.id; return !!chosen;
     }
     if (name === 'timeout') {
@@ -238,15 +252,16 @@ export class Match {
       this._prepareInbound(team, { x: this.ball.x, y: this.ball.y }, 1.8, this.shotClock, false);
       this._emit('timeout', `${this.teams[team].short} timeout. Catch your breath.`, { team }); return true;
     }
+    if (name === 'pass' && this.phase === 'inbound' && this.inbound?.team === this.human) return this._releaseInbound();
     if (name === 'shoot' && this.phase === 'freeThrow') {
       if (this.freeThrows?.team !== this.human || this.ball.flight) return false;
       return this._shootFreeThrow(payload.timing ?? .65);
     }
     if (this.phase !== 'live') return false;
-    const p = this.controlledPlayer(); if (!p || !p.active) return false;
+    const p = this.controlledPlayer(); if (!p || !p.active || p.fallTime > 0) return false;
     if (name === 'shoot' && this.ball.owner === p.id) {
       if (p.team === this.human && this.elapsed < this.shootGraceUntil) return false;
-      return this._shoot(p, payload.timing ?? .65);
+      return this._shoot(p, payload.timing ?? .65, { chargedType: payload.shotType, quickFinish: payload.quickFinish, holdMs: payload.holdMs });
     }
     if (name === 'pass' && this.ball.owner === p.id) return this._pass(p, payload.targetId, payload.aim);
     if (name === 'through' && this.ball.owner === p.id) return this._throughPass(p, payload.aim);
@@ -267,52 +282,312 @@ export class Match {
     this._resetDefenseTracking(); this._resetOffenseFlow();
     return true;
   }
-  _prepareInbound(team, spot, delay = .75, shotClock = 30, resetShape = false) {
-    this._flushSubs();
-    this._resetDefenseTracking(); this._resetOffenseFlow();
-    this.afterScore = null;
+  _signalRef(signal, team, spot = this.ball) {
+    if (!this.referees?.length) return;
+    const ref = [...this.referees].sort((a, b) => distance(a, spot) - distance(b, spot))[0];
+    if (ref.signal === 'foul' && ref.signalTime > 0 && signal !== 'foul') {
+      ref.nextSignal = signal; ref.nextSignalTeam = team ?? null; ref.signalTime = Math.min(ref.signalTime, .9); return;
+    }
+    ref.signal = signal; ref.signalTime = signal === 'foul' ? 2.6 : signal === 'freeThrow' ? 2 : 1.5;
+    ref.signalTeam = team ?? null; ref.nextSignal = null;
+  }
+  _updateReferees(dt) {
+    if (!this.referees?.length) return;
+    const team = this.possession, dir = this.attackDir(team), ballY = clamp(this.ball.y, 75, 865);
+    for (const ref of this.referees) {
+      ref.signalTime = Math.max(0, ref.signalTime - dt);
+      if (!ref.signalTime) {
+        ref.signal = ref.nextSignal || null; ref.signalTeam = ref.nextSignalTeam ?? null;
+        ref.signalTime = ref.nextSignal ? 1.5 : 0; ref.nextSignal = null;
+      }
+      const x = ref.id === 1 ? 476 : 24;
+      let y = clamp(ballY + dir * (ref.id === 0 ? 150 : ref.id === 1 ? -110 : -290), 48, 892);
+      if (this.freeThrows) {
+        const hoop = this.hoop(this.freeThrows.team), attack = this.attackDir(this.freeThrows.team);
+        y = clamp(hoop.y - attack * [75, 200, 355][ref.id], 48, 892);
+      }
+      const dx = x - ref.x, dy = y - ref.y, length = Math.hypot(dx, dy);
+      const speed = Math.min(170, length * 3.5), u = norm(dx, dy);
+      ref.vx = lerp(ref.vx, u.x * speed, 1 - Math.exp(-dt * 8));
+      ref.vy = lerp(ref.vy, u.y * speed, 1 - Math.exp(-dt * 8));
+      ref.x += ref.vx * dt; ref.y += ref.vy * dt;
+      ref.facing = Math.atan2(this.ball.y - ref.y, this.ball.x - ref.x);
+    }
+  }
+  _shootingContactRisk(shooter, defender, info) {
+    const gap = distance(shooter, defender); if (gap >= 43 || defender.fallTime) return 0;
+    const close = info.range < 105, reaching = defender.anim === 'steal', airborne = defender.jump > 0;
+    const relative = Math.hypot(shooter.vx - defender.vx, shooter.vy - defender.vy);
+    // A clean vertical contest at arm's length is normally legal. Crowded
+    // gathers, late closeouts and reaches are the meaningful foul risks.
+    const crowded = gap < 32, late = relative > 75;
+    if (!crowded && !reaching && !airborne && !late) return .025;
+    return clamp(.045 + (close ? .115 : 0) + (crowded ? .065 : 0) + (reaching ? .15 : 0)
+      + (airborne ? .08 : 0) + (late ? .055 : 0) + Math.max(0, 78 - defender.ratings.defense) * .002, .03, .42);
+  }
+  _fall(p, other, duration = .68) {
+    if (!p || p.fallTime > 0 || p.contactCooldown > 1.5) return false;
+    p.fallTime = duration; p.fallDuration = duration;
+    p.fallSide = other ? (p.x >= other.x ? 1 : -1) : (p.id % 2 ? 1 : -1);
+    p.contactCooldown = 3; p.anim = 'fall'; p.animTime = duration; p.jump = 0;
+    p.vx *= .3; p.vy *= .3;
+    this._emit('contact', `${p.name.split(' ').at(-1)} is knocked off balance.`, { team: p.team, playerId: p.id, duration });
+    return true;
+  }
+  _bodyContact(a, b, towardB) {
+    if (a.fallTime || b.fallTime || a.contactCooldown > 0 || b.contactCooldown > 0) return;
+    const closing = (a.vx - b.vx) * towardB.x + (a.vy - b.vy) * towardB.y;
+    if (closing < 85) return;
+    a.contactCooldown = b.contactCooldown = .85;
+    const holder = this.carrier(), attacker = holder?.id === a.id ? a : holder?.id === b.id ? b : null;
+    const defender = attacker === a ? b : attacker === b ? a : null;
+    if (attacker && defender) {
+      const hoop = this.hoop(attacker.team), towardRim = norm(hoop.x - attacker.x, hoop.y - attacker.y);
+      const drive = attacker.vx * towardRim.x + attacker.vy * towardRim.y;
+      const defensiveSpeed = Math.hypot(defender.vx, defender.vy);
+      const across = Math.abs(defender.vx * towardRim.y - defender.vy * towardRim.x);
+      const toDefender = attacker === a ? towardB : { x: -towardB.x, y: -towardB.y };
+      const defenderApproach = -(defender.vx * toDefender.x + defender.vy * toDefender.y);
+      // Legal retreat and lateral shadowing are not blocking fouls. The
+      // defender's own motion must materially cause the contact into a drive.
+      const late = drive > 35 && defensiveSpeed > 65 && defenderApproach > 55
+        && (across > 45 || defender.anim === 'steal');
+      const blockingRisk = clamp(.07 + (defenderApproach - 55) * .0006 + (closing - 85) * .0002
+        + Math.max(0, 78 - defender.ratings.defense) * .001, .07, .18);
+      if (late && this.random() < blockingRisk) {
+        if (closing > 135) this._fall(attacker, defender, .68);
+        this._foul(defender, attacker, { reason: 'blocking' }); return;
+      }
+    }
+    if (closing > 185 && this.random() < clamp((closing - 160) / 380, .08, .35)) {
+      const lighter = (a.height || 76) < (b.height || 76) ? a : b;
+      this._fall(lighter, lighter === a ? b : a, .54 + Math.min(.22, closing / 1500));
+    } else if (closing > 115) {
+      const staggered = attacker || (Math.hypot(a.vx, a.vy) > Math.hypot(b.vx, b.vy) ? a : b);
+      staggered.anim = 'stumble'; staggered.animTime = .24;
+      staggered.vx *= .55; staggered.vy *= .55;
+    }
+  }
+  _restartSpot(spot) {
+    const x = clamp(spot.x, 0, 500), y = clamp(spot.y, 0, 940);
+    const edges = [{ gap: x, x: -14, y: clamp(y, 75, 865), edge: 'left' },
+      { gap: 500 - x, x: 514, y: clamp(y, 75, 865), edge: 'right' },
+      { gap: y, x: clamp(x, 65, 435), y: -14, edge: 'top' },
+      { gap: 940 - y, x: clamp(x, 65, 435), y: 954, edge: 'bottom' }];
+    const { gap, ...point } = edges.sort((a, b) => a.gap - b.gap)[0];
+    return point;
+  }
+  _openRestartSpot(ideal, reserved) {
+    const candidates = [];
+    for (const radius of [0, 42, 66, 96, 132, 180]) for (let i = 0; i < (radius ? 12 : 1); i++) {
+      const angle = i * Math.PI / 6;
+      const point = { x: clamp(ideal.x + Math.cos(angle) * radius, 35, 465), y: clamp(ideal.y + Math.sin(angle) * radius, 40, 900) };
+      if (reserved.every(q => distance(q, point) >= 42)) candidates.push(point);
+    }
+    candidates.sort((a, b) => distance(a, ideal) - distance(b, ideal));
+    return candidates[0] || ideal;
+  }
+  _prepareInbound(team, spot, delay = .75, shotClock = 30, resetShape = false, options = {}) {
+    this._flushSubs(); this._resetDefenseTracking(); this._resetOffenseFlow();
+    this.afterScore = null; this.active().forEach(p => { p.restartDetour = null; });
     this.phase = 'inbound'; this.phaseTime = delay; this._setPossession(team); this.shotClock = shotClock;
     this.ball.flight = null; this.ball.owner = null; this.ball.z = 0; this.ball.vx = this.ball.vy = this.ball.vz = 0;
     this.ball.passTurnover = null;
-    this.ball.x = clamp(spot.x, 20, 480); this.ball.y = clamp(spot.y, 25, 915);
-    this.inbound = { team, spot: { x: this.ball.x, y: this.ball.y } };
+    const boundary = this._restartSpot(spot), own = this.active(team).sort((a, b) => a.slot - b.slot);
+    if (!own.length) { this.winner = 1 - team; this.phase = 'finished'; return; }
+    const receiver = own[0], inbounder = own.filter(p => p.id !== receiver.id)
+      .sort((a, b) => distance(a, boundary) - distance(b, boundary) || b.slot - a.slot)[0] || receiver;
+    const dir = this.attackDir(team), baseline = boundary.edge === 'top' || boundary.edge === 'bottom';
+    const receive = baseline ? { x: clamp(boundary.x + (boundary.x < 250 ? 36 : -36), 80, 420), y: clamp(boundary.y + dir * 145, 90, 850) }
+      : { x: boundary.edge === 'left' ? 100 : 400, y: clamp(boundary.y + dir * 35, 90, 850) };
+    // Baseline throw-ins in the frontcourt come back into the court, not through
+    // the end line. Other teammates still space toward the attacking basket.
+    if (baseline) receive.y = boundary.edge === 'top' ? 125 : 815;
+    const targets = { [inbounder.id]: { x: boundary.x, y: boundary.y }, [receiver.id]: receive };
+    const remaining = own.filter(p => p.id !== receiver.id && p.id !== inbounder.id);
+    remaining.forEach((p, i) => {
+      const width = [65, 435, 250][i % 3];
+      targets[p.id] = { x: width, y: clamp(receive.y + dir * (115 + i * 72), 90, 850) };
+    });
+    const reserved = Object.values(targets).map(point => ({ ...point }));
+    for (const d of this.active(1 - team)) {
+      const match = own.find(p => p.slot === d.slot) || receiver;
+      const target = targets[match.id] || receive;
+      const ideal = { x: clamp(target.x + (target.x < 250 ? 24 : -24), 40, 460),
+        y: clamp(target.y + dir * (match.id === inbounder.id ? 220 : 95), 65, 875) };
+      targets[d.id] = this._openRestartSpot(ideal, reserved); reserved.push(targets[d.id]);
+    }
+    this.inbound = { team, spot: boundary, inbounder: inbounder.id, receiver: receiver.id,
+      stage: options.madeBasket ? 'retrieve' : 'setup', targets, readyWait: resetShape ? .08 : .85,
+      madeBasket: !!options.madeBasket, pickup: options.madeBasket ? { ...spot } : null };
     this.freeThrows = null; this.playTime = 0; this.backcourtTime = 0; this.frontcourt = false; this.lastPass = null;
     this.lastTouch = team;
     if (resetShape) {
-      const dir = this.attackDir(team), baseY = this.ball.y;
+      // Placement is limited to opening/period setup. Every restart after play
+      // has begun is reached on foot, including scored baskets and free throws.
       for (const p of this.active()) {
-        const slot = Math.max(0, p.slot), own = p.team === team;
-        const offsets = [[0, 0], [-165, 100], [165, 120], [-90, 225], [90, 255]];
-        const o = offsets[slot % 5];
-        p.x = clamp(250 + o[0] + (own ? 0 : 20), 20, 480);
-        p.y = clamp(baseY + dir * (o[1] + (own ? 0 : 145)), 30, 910);
-        p.vx = p.vy = 0; p.holdTime = 0;
+        const target = targets[p.id]; p.x = target.x; p.y = target.y;
+        p.vx = p.vy = 0; p.holdTime = 0; p.fallTime = 0;
       }
     }
+    this.ball.x = options.madeBasket ? spot.x : boundary.x;
+    this.ball.y = options.madeBasket ? spot.y : boundary.y;
     this._controlledForPossession();
+    if (!options.madeBasket) this._emit('inbound', `${this.teams[team].short} ball. ${baseline ? 'Baseline' : 'Sideline'} inbound.`, { team, playerId: inbounder.id });
+    this._signalRef('inbound', team, boundary);
   }
   _beginAfterScore({ team, value, shooter, type }) {
     const nextTeam = 1 - team, hoop = this.hoop(team);
+    this._prepareInbound(nextTeam, hoop, MADE_BASKET_INBOUND_SECONDS, 30, false, { madeBasket: true });
     this.phase = 'afterScore'; this.phaseTime = AFTER_SCORE_HOLD_SECONDS;
     this.afterScore = { scoringTeam: team, points: value, scorerId: shooter, nextTeam, shotType: type,
       hoop: { ...hoop }, holdSeconds: AFTER_SCORE_HOLD_SECONDS, inboundSeconds: MADE_BASKET_INBOUND_SECONDS };
-    this.inbound = null; this.freeThrows = null;
-    this.ball.owner = null; this.ball.flight = null; this.ball.x = hoop.x; this.ball.y = hoop.y; this.ball.z = 0;
-    this.ball.vx = this.ball.vy = this.ball.vz = 0;
-    this._setPossession(nextTeam); this.shotClock = 30;
-    this.active().forEach(p => { p.vx = 0; p.vy = 0; });
-    this._controlledForPossession();
+    this._signalRef('score', team, hoop);
+  }
+  _restartObstacles(p) {
+    return this.active().filter(q => q.id !== p.id).map(q => ({ x: q.x, y: q.y,
+      // A player who begins in contact must be able to step away from it.
+      radius: Math.min(q.team === p.team ? 31 : 30, Math.max(23, distance(p, q) - .5)) }));
+  }
+  _restartPathClear(a, b, obstacles) {
+    return obstacles.every(q => segmentGap(q, a, b).gap >= q.radius - .05);
+  }
+  _planRestartPath(p, target, obstacles) {
+    let goal = { ...target };
+    if (obstacles.some(q => distance(q, goal) < q.radius)) {
+      // If another player is still leaving this spot, approach a clear waiting
+      // point. Both players can move instead of waiting on each other's goal.
+      const assigned = Object.entries(this.freeThrows?.targets || this.inbound?.targets || {})
+        .filter(([id]) => Number(id) !== p.id).map(([, point]) => point);
+      const staging = Array.from({ length: 12 }, (_, i) => {
+        const angle = i * Math.PI / 6;
+        return { x: clamp(target.x + Math.cos(angle) * 44, 20, 480), y: clamp(target.y + Math.sin(angle) * 44, 24, 916) };
+      }).filter(point => obstacles.every(q => distance(q, point) >= q.radius + 1)
+        && assigned.every(q => distance(q, point) >= 36));
+      staging.sort((a, b) => distance(p, a) - distance(p, b));
+      if (!staging.length) return [];
+      goal = staging[0];
+    }
+    const nodes = [{ x: p.x, y: p.y }, goal];
+    for (const obstacle of obstacles) for (let i = 0; i < 12; i++) {
+      const angle = i * Math.PI / 6, radius = obstacle.radius + 7;
+      const point = { x: obstacle.x + Math.cos(angle) * radius, y: obstacle.y + Math.sin(angle) * radius };
+      if (point.x < 18 || point.x > 482 || point.y < 20 || point.y > 920) continue;
+      if (obstacles.some(q => distance(q, point) < q.radius + .2)) continue;
+      nodes.push(point);
+    }
+    const cost = nodes.map(() => Infinity), parent = nodes.map(() => -1), closed = new Set();
+    cost[0] = 0;
+    // Small visibility graph, used only for blocked dead-ball routes. At most
+    // 110 nodes; exact line clearance prevents the middle lane slot orbit that
+    // a local avoidance force cannot solve between two settled defenders.
+    for (let iteration = 0; iteration < nodes.length; iteration++) {
+      let index = -1, best = Infinity;
+      for (let i = 0; i < nodes.length; i++) if (!closed.has(i)) {
+        const estimate = cost[i] + distance(nodes[i], goal);
+        if (estimate < best) { index = i; best = estimate; }
+      }
+      if (index < 0) break;
+      if (index === 1) {
+        const path = []; let cursor = 1;
+        while (cursor > 0) { path.unshift(nodes[cursor]); cursor = parent[cursor]; }
+        return path;
+      }
+      closed.add(index);
+      for (let next = 1; next < nodes.length; next++) {
+        if (closed.has(next) || next === index) continue;
+        const candidate = cost[index] + distance(nodes[index], nodes[next]);
+        if (candidate >= cost[next] || !this._restartPathClear(nodes[index], nodes[next], obstacles)) continue;
+        cost[next] = candidate; parent[next] = index;
+      }
+    }
+    return [];
+  }
+  _restartRoute(p, target) {
+    let route = p.restartDetour;
+    if (route) {
+      while (route.waypoints.length && distance(p, route.waypoints[0]) < 4) {
+        route.waypoints.shift(); route.lastGap = route.waypoints.length ? distance(p, route.waypoints[0]) : 0; route.checkAt = this.elapsed + .65;
+      }
+      if (!route.waypoints.length && route.waiting) {
+        route.waitUntil ??= this.elapsed + .35;
+        if (this.elapsed < route.waitUntil) return { x: p.x, y: p.y };
+      }
+      if (route.waypoints.length) {
+        route.target = route.waypoints[0];
+        const gap = distance(p, route.target);
+        let stalled = false;
+        if (this.elapsed >= route.checkAt) {
+          stalled = gap > route.lastGap - 2;
+          route.lastGap = gap; route.checkAt = this.elapsed + .55;
+        }
+        if (!stalled && this.elapsed < route.until) return route.target;
+      }
+      p.restartDetour = null;
+    }
+    if (distance(p, target) < 4) return target;
+    const obstacles = this._restartObstacles(p);
+    if (this._restartPathClear(p, target, obstacles)) return target;
+    const waypoints = this._planRestartPath(p, target, obstacles);
+    if (!waypoints.length) return target;
+    p.restartDetour = { target: waypoints[0], waypoints, waiting: distance(waypoints.at(-1), target) > 8, until: this.elapsed + 5,
+      checkAt: this.elapsed + .65, lastGap: distance(p, waypoints[0]) };
+    return p.restartDetour.target;
+  }
+  _moveRestartPlayers(dt, targets, pace = .76) {
+    for (const p of this.active()) {
+      let target = targets[p.id]; if (!target) continue;
+      if (this.inbound?.inbounder === p.id && this.inbound.stage === 'retrieve') target = this.inbound.pickup;
+      if (this.inbound?.inbounder === p.id && this.inbound.stage === 'flight') {
+        target = { x: clamp(p.x, 40, 460), y: clamp(p.y, 45, 895) };
+      }
+      const route = this.freeThrows?.ready ? target : this._restartRoute(p, target);
+      this._move(p, route.x, route.y, false, dt, true, pace, this.inbound?.inbounder === p.id);
+    }
+    this._separatePlayers(dt, false);
+  }
+  _stepInbound(dt, allowRelease = true) {
+    const inbound = this.inbound; if (!inbound) return;
+    this._moveRestartPlayers(dt, inbound.targets, inbound.madeBasket ? .7 : .82);
+    if (inbound.stage === 'flight') { this._stepBall(dt); return; }
+    const inbounder = this.player(inbound.inbounder), receiver = this.player(inbound.receiver);
+    if (!inbounder || !receiver) return;
+    if (inbound.stage === 'retrieve' && distance(inbounder, inbound.pickup) < 15) {
+      inbound.stage = 'setup'; inbounder.restartDetour = null; this.ball.owner = inbounder.id;
+    }
+    if (this.ball.owner === inbounder.id) { this.ball.x = inbounder.x; this.ball.y = inbounder.y; this.ball.z = 14; }
+    if (!allowRelease) return;
+    this.phaseTime = Math.max(0, this.phaseTime - dt);
+    if (inbound.stage === 'setup' && this.phaseTime <= 0 && distance(inbounder, inbound.spot) < 9
+      && distance(receiver, inbound.targets[receiver.id]) < 20 && !inbounder.fallTime && !receiver.fallTime) {
+      inbound.stage = 'ready'; inbounder.restartDetour = null; receiver.restartDetour = null; this.ball.owner = inbounder.id;
+      this._signalRef('inbound', inbound.team, inbound.spot);
+      if (inbound.team === this.human) this.controlled = inbounder.id;
+    }
+    if (inbound.stage === 'ready') { inbound.readyWait -= dt; if (inbound.readyWait <= 0) this._releaseInbound(); }
   }
   _releaseInbound() {
-    const t = this.inbound.team, candidates = this.active(t).sort((a, b) => a.slot - b.slot);
-    const p = candidates[0]; if (!p) { this.winner = 1 - t; this.phase = 'finished'; return; }
-    p.x = this.inbound.spot.x; p.y = this.inbound.spot.y; p.vx = p.vy = 0; p.actionCooldown = 0;
-    this.phase = 'live'; this.phaseTime = 0; this.inbound = null;
-    this._giveBall(p, false); this.frontcourt = this._isFrontcourt(p, t);
+    const inbound = this.inbound;
+    if (!inbound || this.phase !== 'inbound' || inbound.stage !== 'ready') return false;
+    const p = this.player(inbound.inbounder), receiver = this.player(inbound.receiver);
+    if (!p || !receiver || p.fallTime || receiver.fallTime) return false;
+    const end = { x: receiver.x, y: receiver.y };
+    this.ball.owner = null; this.ball.x = p.x; this.ball.y = p.y; this.ball.z = 15;
+    this.ball.flight = { kind: 'pass', inbound: true, from: p.id, target: receiver.id, team: p.team,
+      start: { x: p.x, y: p.y }, end, time: 0, duration: clamp(distance(p, receiver) / 390, .27, .65), interceptedBy: [] };
+    inbound.stage = 'flight'; p.returningFromInbound = true; p.anim = 'pass'; p.animTime = .4;
+    this._emit('inboundPass', `${p.name.split(' ').at(-1)} inbounds to ${receiver.name.split(' ').at(-1)}.`, { team: p.team, playerId: p.id, targetId: receiver.id });
+    return true;
   }
   _isFrontcourt(p, team) { return this.attackDir(team) < 0 ? p.y < 462 : p.y > 478; }
   _giveBall(p, change = true) {
     const oldTeam = this.possession;
+    const inboundTouch = this.phase === 'inbound' && this.inbound?.stage === 'flight';
+    if (inboundTouch) {
+      this.phase = 'live'; this.phaseTime = 0; this.inbound = null; this.afterScore = null;
+      this.active().forEach(q => { q.restartDetour = null; });
+      this.frontcourt = this._isFrontcourt(p, p.team); this._signalRef('play', p.team, p);
+    }
     this.ball.owner = p.id; this.ball.flight = null; this.ball.z = 0;
     this.ball.passTurnover = null;
     this.ball.vx = this.ball.vy = this.ball.vz = 0; this.ball.x = p.x; this.ball.y = p.y;
@@ -379,19 +654,25 @@ export class Match {
   }
   _nearestDefenderDistance(p) { return Math.min(250, ...this.active(1 - p.team).map(d => distance(d, p))); }
   _shoot(p, timing = .65, options = {}) {
-    if (this.ball.owner !== p.id || p.actionCooldown > 0) return false;
+    if (this.ball.owner !== p.id || p.actionCooldown > 0 || p.fallTime > 0) return false;
     const info = this.shotInfo(p), hoop = this.hoop(p.team);
     if (options.type === 'alley-oop') { info.type = 'alley-oop'; info.value = 2; }
-    const t = clamp(Number(timing) || 0, 0, 1);
+    let rawTiming = clamp(Number(timing) || 0, 0, 1);
+    if (info.type === 'jumper' && options.quickFinish) rawTiming = Number.isFinite(options.holdMs)
+      ? clamp(options.holdMs / 1200, 0, 1) : rawTiming * (options.chargedType === 'dunk' ? 320 / 1200 : 420 / 1200);
+    // Close finishes are a gather-and-release action. A short tap is a viable
+    // finish; ratings, traffic and the roll still decide whether it goes in.
+    const t = info.type === 'layup' || info.type === 'dunk' ? Math.max(.55, rawTiming) : rawTiming;
     const quality = shotQuality({ ...info, ...p.ratings, stamina: p.stamina, timing: t }) * (info.type === 'alley-oop' ? .92 : 1);
     const made = this.random() < quality;
     const defender = this.active(1 - p.team).sort((a, b) => distance(a, p) - distance(b, p))[0];
-    const foul = defender && distance(defender, p) < 42 && this.random() < .055 + Math.max(0, 75 - defender.ratings.defense) * .0015;
+    const foulRisk = defender ? this._shootingContactRisk(p, defender, info) : 0;
+    const foul = foulRisk > 0 && this.random() < foulRisk;
     this._stat(p.team, p, 'fga'); if (info.value === 3) this._stat(p.team, p, 'threesAttempted');
     if (foul && !made) { this.stats[p.team].fga--; p.stats.fga--; if (info.value === 3) { this.stats[p.team].threesAttempted--; p.stats.threesAttempted--; } }
     const alley = info.type === 'alley-oop', startZ = alley ? Math.max(35, this.ball.z) : 22;
     this.ball.owner = null; this.ball.x = p.x; this.ball.y = p.y; this.ball.z = startZ;
-    const duration = alley ? .4 : clamp(.4 + info.range / 430, .5, 1.65);
+    const duration = alley ? .32 : info.type === 'dunk' ? .3 : info.type === 'layup' ? .38 : clamp(.4 + info.range / 430, .5, 1.65);
     const missAngle = this.random() * Math.PI * 2, missAmount = 13 + this.random() * 24;
     this.ball.flight = { kind: 'shot', team: p.team, shooter: p.id, start: { x: p.x, y: p.y }, end: hoop,
       time: 0, duration, startZ, endZ: 0, arc: alley ? 32 : info.type === 'dunk' ? 40 : 58 + info.range * .17,
@@ -399,8 +680,15 @@ export class Match {
       rim: info.range < 430 || this.random() < .6,
       miss: { x: Math.cos(missAngle) * missAmount, y: Math.sin(missAngle) * missAmount },
       foul: foul ? defender.id : null, blocked: false };
-    p.actionCooldown = .8; p.anim = info.type; p.animTime = .65; p.jump = .45;
-    this.shotFeedback = { text: alley ? 'ALLEY-OOP' : Math.abs(t - .65) < .09 ? 'GREAT RELEASE' : t < .48 ? 'EARLY' : t > .82 ? 'LATE' : 'GOOD RELEASE',
+    p.actionCooldown = info.finish ? .42 : .8; p.anim = info.type; p.animTime = info.finish ? .45 : .65; p.jump = .45;
+    if (foul) {
+      this._emit('whistle', 'Contact on the shot. Play through the finish.', { team: p.team, playerId: defender.id, shooting: true });
+      if (info.range < 110 && (Math.hypot(p.vx - defender.vx, p.vy - defender.vy) > 95 || defender.jump > 0)) this._fall(p, defender, .62);
+    }
+    const releaseText = alley ? 'ALLEY-OOP' : info.finish
+      ? rawTiming >= .5 && rawTiming <= .8 ? 'GREAT RELEASE' : rawTiming > .82 ? 'LATE' : 'GOOD RELEASE'
+      : Math.abs(t - .65) < .09 ? 'GREAT RELEASE' : t < .48 ? 'EARLY' : t > .82 ? 'LATE' : 'GOOD RELEASE';
+    this.shotFeedback = { text: releaseText,
       team: p.team, playerId: p.id, timing: t, quality, contest: info.contest, value: info.value, type: info.type, expires: this.elapsed + 2 };
     this._emit('shot', `${p.name.split(' ').at(-1)} ${alley ? 'goes up for the alley-oop!' : info.type === 'dunk' ? 'goes up strong!' : info.value === 3 ? 'for three…' : 'puts it up…'}`,
       { team: p.team, playerId: p.id, shotType: info.type });
@@ -408,7 +696,7 @@ export class Match {
   }
   _steal(p) {
     const c = this.carrier();
-    if (!c || c.team === p.team || p.actionCooldown > 0 || distance(p, c) > 49) return false;
+    if (!c || c.team === p.team || p.actionCooldown > 0 || p.fallTime > 0 || distance(p, c) > 49) return false;
     p.actionCooldown = 1.05; p.anim = 'steal'; p.animTime = .35;
     const gap = distance(p, c), odds = clamp(.31 + (p.ratings.defense - c.ratings.handle) * .006 - Math.max(0, gap - 24) * .005, .06, .58);
     const roll = this.random();
@@ -420,11 +708,21 @@ export class Match {
     return true;
   }
   _block(p) {
-    if (p.team === this.possession || p.actionCooldown > 0) return false;
+    if (p.team === this.possession || p.actionCooldown > 0 || p.fallTime > 0) return false;
     p.jump = .6; p.actionCooldown = .95; p.anim = 'block'; p.animTime = .6;
     const f = this.ball.flight;
     if (f?.kind === 'shot' && f.team !== p.team && !f.blocked && f.time / f.duration < .6
       && distance(p, this.ball) < 66 && this.ball.z < 120) {
+      const shooter = this.player(f.shooter);
+      if (shooter && f.foul === null && distance(p, shooter) < 42 && this.random() < .16 + Math.max(0, 78 - p.ratings.defense) * .003) {
+        f.foul = p.id;
+        if (!f.made) { this.stats[f.team].fga--; shooter.stats.fga--; if (f.value === 3) { this.stats[f.team].threesAttempted--; shooter.stats.threesAttempted--; } }
+        this._emit('whistle', 'Late contact on the shooter.', { team: f.team, playerId: p.id, shooting: true });
+        if (f.type !== 'jumper') this._fall(shooter, p, .7);
+        return true;
+      }
+      // A whistle already earned by the shooter cannot disappear into a block.
+      if (f.foul !== null) return true;
       const chance = clamp(.3 + (p.ratings.defense - 70) * .009 + ((p.height || 76) - 76) * .012, .12, .7);
       if (this.random() < chance) {
         f.blocked = true; this._stat(p.team, p, 'blocks');
@@ -437,10 +735,13 @@ export class Match {
     return true;
   }
 
-  _foul(defender, victim, { shooting = false, shots = 2, scored = false } = {}) {
+  _foul(defender, victim, { shooting = false, shots = 2, scored = false, reason = 'reach-in' } = {}) {
     if (!defender || !victim) return;
     defender.fouls++; this.teamFouls[defender.team]++;
-    this._emit('foul', `${defender.name.split(' ').at(-1)}: ${shooting ? 'shooting foul' : 'reach-in foul'}${defender.fouls >= 5 ? ' — fouled out' : ''}.`, { team: victim.team, playerId: defender.id });
+    const totalAfter = this.teamFouls[defender.team];
+    const award = shooting ? scored ? 'basket counts — and one' : `shooting foul · ${shots} shots`
+      : `${reason} foul · ${totalAfter >= 10 ? '2 free throws' : totalAfter >= 7 ? 'one-and-one' : 'inbound'}`;
+    this._emit('foul', `${defender.name.split(' ').at(-1)}: ${award}${defender.fouls >= 5 ? ' — fouled out' : ''}.`, { team: victim.team, playerId: defender.id, victimId: victim.id, shooting, scored, shots: shooting ? (scored ? 1 : shots) : 0, reason });
     if (defender.fouls >= 5) {
       const reserve = this.players.filter(p => p.team === defender.team && !p.active && p.fouls < 5).sort((a, b) => b.stamina - a.stamina)[0];
       if (reserve) this._substitute(defender.id, reserve.id, true);
@@ -454,34 +755,57 @@ export class Match {
       this._isFrontcourt(victim, victim.team) ? Math.max(20, this.shotClock) : 30, false);
   }
   _startFreeThrows(p, count, oneAndOne = false) {
-    this._flushSubs(p.id);
-    this._resetDefenseTracking(); this._resetOffenseFlow();
-    this.afterScore = null;
-    this.phase = 'freeThrow'; this.phaseTime = .8;
+    this._flushSubs(p.id); this._resetDefenseTracking(); this._resetOffenseFlow();
+    this.afterScore = null; this.inbound = null; this.active().forEach(q => { q.restartDetour = null; });
+    this.phase = 'freeThrow'; this.phaseTime = .55;
+    const hoop = this.hoop(p.team), dir = this.attackDir(p.team), targets = {};
+    targets[p.id] = { x: 250, y: hoop.y - dir * 137.5 };
+    const defense = this.active(1 - p.team).sort((a, b) => b.ratings.rebound - a.ratings.rebound);
+    const offense = this.active(p.team).filter(q => q.id !== p.id).sort((a, b) => b.ratings.rebound - a.ratings.rebound);
+    const lane = [defense[0], defense[1], offense[0], offense[1], defense[2], defense[3]].filter(Boolean);
+    lane.forEach((q, i) => { targets[q.id] = { x: 250 + (i % 2 ? 77 : -77), y: hoop.y - dir * (65 + Math.floor(i / 2) * 35) }; });
+    this.active().filter(q => q.id !== p.id && !targets[q.id]).forEach((q, i) => {
+      targets[q.id] = { x: [75, 425, 250][i % 3], y: hoop.y - dir * (280 + (i === 2 ? 35 : 0)) };
+    });
     this.freeThrows = { team: p.team, shooter: p.id, remaining: count, total: count, taken: 0,
-      made: 0, oneAndOne, awaiting: true };
-    this.ball.flight = null; this.ball.owner = p.id; this.ball.z = 0;
-    const hoop = this.hoop(p.team), dir = this.attackDir(p.team);
-    p.x = 250; p.y = hoop.y - dir * 137.5; p.vx = p.vy = 0;
-    let index = 0;
-    for (const q of this.active()) if (q.id !== p.id) {
-      q.x = 250 + (index % 2 ? 77 : -77); q.y = hoop.y - dir * (65 + Math.floor(index / 2) * 33); q.vx = q.vy = 0; index++;
-    }
-    this.ball.x = p.x; this.ball.y = p.y;
+      made: 0, oneAndOne, awaiting: false, ready: false, stage: 'setup', targets };
+    this.ball.flight = null; this.ball.owner = null; this.ball.z = 14;
     this._setPossession(p.team);
     if (p.team === this.human) this.controlled = p.id;
     this._emit('freeThrow', oneAndOne ? 'One-and-one. Earn the second at the line.' : `${count} free throw${count === 1 ? '' : 's'}.`, { team: p.team, playerId: p.id });
   }
+  _stepFreeThrows(dt) {
+    const ft = this.freeThrows; if (!ft) return;
+    this._moveRestartPlayers(dt, ft.targets, .85);
+    if (!ft.ready) {
+      const positioned = this.active().every(p => !p.fallTime && distance(p, ft.targets[p.id]) < 16);
+      const official = this.referees[0];
+      this.ball.x = official.x + 10; this.ball.y = official.y; this.ball.z = 14;
+      if (positioned) {
+        ft.ready = true; ft.awaiting = true; ft.stage = 'ready'; this.active().forEach(p => { p.restartDetour = null; });
+        const shooter = this.player(ft.shooter); this.ball.owner = shooter.id;
+        this.ball.x = shooter.x; this.ball.y = shooter.y;
+        this._signalRef('freeThrow', ft.team, shooter);
+      }
+      return;
+    }
+    this.phaseTime = Math.max(0, this.phaseTime - dt);
+    if (this.ball.flight) this._stepBall(dt);
+    else {
+      const shooter = this.player(ft.shooter); this.ball.x = shooter.x; this.ball.y = shooter.y; this.ball.z = 14;
+      if (ft.team !== this.human && this.phaseTime <= 0) this._shootFreeThrow(.54 + this.random() * .2);
+    }
+  }
   _shootFreeThrow(timing = .65) {
     const ft = this.freeThrows, p = this.player(ft?.shooter);
-    if (!p || !ft || this.ball.flight || this.phaseTime > 0) return false;
+    if (!p || !ft || !ft.ready || p.fallTime > 0 || this.ball.flight || this.phaseTime > 0) return false;
     timing = Number.isFinite(timing) ? clamp(timing, 0, 1) : .65;
     const quality = clamp(.57 + (p.ratings.freeThrow - 65) * .009 + (.23 - Math.abs(timing - .65)) * .45, .2, .95);
     const made = this.random() < quality;
     this.ball.owner = null;
     this.ball.flight = { kind: 'freeThrow', team: p.team, shooter: p.id, start: { x: p.x, y: p.y },
       end: this.hoop(p.team), time: 0, duration: .9, arc: 85, made, value: 1 };
-    ft.awaiting = false;
+    ft.awaiting = false; ft.stage = 'shot';
     this.shotFeedback = { text: Math.abs(timing - .65) < .09 ? 'GREAT RELEASE' : timing < .48 ? 'EARLY' : timing > .82 ? 'LATE' : 'GOOD RELEASE',
       team: p.team, playerId: p.id, timing, quality, expires: this.elapsed + 1.6 };
     p.anim = 'jumper'; p.animTime = .5; p.jump = .25;
@@ -497,7 +821,7 @@ export class Match {
     this.ball.flight = null;
     if (ft.remaining > 0) {
       this.ball.owner = p.id; this.ball.x = p.x; this.ball.y = p.y; this.ball.z = 0;
-      this.phaseTime = .6; ft.awaiting = true; return;
+      this.phaseTime = .65; ft.awaiting = true; ft.stage = 'ready'; return;
     }
     this.freeThrows = null;
     if (this.endPending) { this._endPeriod(); return; }
@@ -513,9 +837,15 @@ export class Match {
     if (!out || !incoming || out.team !== incoming.team || !out.active || incoming.active || incoming.fouls >= 5) return false;
     if (!forced && this.freeThrows?.shooter === out.id) return false;
     incoming.active = true; incoming.slot = out.slot; incoming.x = out.x; incoming.y = out.y;
-    incoming.vx = incoming.vy = 0; out.active = false; out.slot = -1; out.vx = out.vy = 0;
+    incoming.vx = incoming.vy = 0; incoming.fallTime = 0; incoming.contactCooldown = 0; incoming.restartDetour = null; out.active = false; out.slot = -1; out.vx = out.vy = 0;
     if (this.controlled === out.id) this.controlled = incoming.id;
     if (this.ball.owner === out.id) this.ball.owner = incoming.id;
+    for (const restart of [this.inbound, this.freeThrows]) {
+      if (restart?.targets?.[out.id]) { restart.targets[incoming.id] = restart.targets[out.id]; delete restart.targets[out.id]; }
+      if (restart?.inbounder === out.id) restart.inbounder = incoming.id;
+      if (restart?.receiver === out.id) restart.receiver = incoming.id;
+    }
+    if (this.ball.flight?.inbound && this.ball.flight.target === out.id) this.ball.flight.target = incoming.id;
     this._resetDefenseTracking(); this._resetOffenseFlow();
     this._emit('substitution', `${incoming.name.split(' ').at(-1)} checks in for ${out.name.split(' ').at(-1)}.`, { team: out.team, playerId: incoming.id });
     return true;
@@ -540,33 +870,28 @@ export class Match {
     this.elapsed += dt;
     for (const p of this.players) {
       p.actionCooldown = Math.max(0, p.actionCooldown - dt); p.jump = Math.max(0, p.jump - dt);
+      p.fallTime = Math.max(0, p.fallTime - dt); p.contactCooldown = Math.max(0, p.contactCooldown - dt);
       p.animTime = Math.max(0, p.animTime - dt); if (!p.animTime) p.anim = 'idle';
       if (!p.active) p.stamina = Math.min(1, p.stamina + dt * .026);
     }
     if (this.shotFeedback && this.shotFeedback.expires < this.elapsed) this.shotFeedback = null;
+    this._updateReferees(dt);
     if (this.phase === 'afterScore') {
+      this._stepInbound(dt, false);
       this.phaseTime = Math.max(0, this.phaseTime - dt);
       if (this.phaseTime <= 0) {
-        const nextTeam = this.afterScore.nextTeam;
-        this._prepareInbound(nextTeam, this._backcourtSpot(nextTeam), MADE_BASKET_INBOUND_SECONDS, 30, true);
+        this.phase = 'inbound'; this.phaseTime = MADE_BASKET_INBOUND_SECONDS;
+        this._emit('inbound', `${this.teams[this.inbound.team].short} retrieves the ball for the inbound.`, { team: this.inbound.team, playerId: this.inbound.inbounder });
       }
       return;
     }
-    if (this.phase === 'inbound') {
-      this.phaseTime -= dt;
-      if (this.phaseTime <= 0) this._releaseInbound();
-      return;
-    }
-    if (this.phase === 'freeThrow') {
-      this.phaseTime = Math.max(0, this.phaseTime - dt);
-      if (this.ball.flight) this._stepBall(dt);
-      else if (this.freeThrows?.team !== this.human && this.phaseTime <= 0) this._shootFreeThrow(.54 + this.random() * .2);
-      return;
-    }
+    if (this.phase === 'inbound') { this._stepInbound(dt); return; }
+    if (this.phase === 'freeThrow') { this._stepFreeThrows(dt); return; }
     if (this.phase !== 'live') return;
     this.playTime += dt;
-    if (!this.practice && !this.endPending) this.clock = Math.max(0, this.clock - dt);
-    this.shotClock = Math.max(0, this.shotClock - dt);
+    const shootingWhistle = this.ball.flight?.kind === 'shot' && this.ball.flight.foul !== null;
+    if (!this.practice && !this.endPending && !shootingWhistle) this.clock = Math.max(0, this.clock - dt);
+    if (!shootingWhistle) this.shotClock = Math.max(0, this.shotClock - dt);
     const c = this.carrier();
     if (c) {
       c.holdTime += dt;
@@ -598,8 +923,8 @@ export class Match {
     if (this.phase === 'live') this._stepBall(dt);
   }
   _endPeriod() {
-    this._resetDefenseTracking(); this._resetOffenseFlow();
-    this.ball.flight = null; this.ball.owner = null; this.ball.z = 0; this.endPending = false; this.afterScore = null;
+    this._resetDefenseTracking(); this._resetOffenseFlow(); this.active().forEach(p => { p.restartDetour = null; });
+    this.ball.flight = null; this.ball.owner = null; this.ball.z = 0; this.endPending = false; this.afterScore = null; this.inbound = null;
     if (this.period === 1) {
       this._flushSubs();
       this.phase = 'halftime'; this.clock = 0;
@@ -615,20 +940,28 @@ export class Match {
     this._emit('finished', `${this.teams[this.winner].name} wins ${this.score[this.winner]}–${this.score[1 - this.winner]}.`, { team: this.winner });
   }
 
-  _move(p, tx, ty, sprint, dt, arrive = false, pace = 1) {
+  _move(p, tx, ty, sprint, dt, arrive = false, pace = 1, outside = false) {
+    if (p.returningFromInbound && p.x >= 12 && p.x <= 488 && p.y >= 14 && p.y <= 926) p.returningFromInbound = false;
+    outside = outside || p.returningFromInbound;
+    if (p.fallTime > 0) {
+      p.vx *= Math.exp(-dt * 14); p.vy *= Math.exp(-dt * 14);
+      p.x = clamp(p.x + p.vx * dt, outside ? -16 : 12, outside ? 516 : 488); p.y = clamp(p.y + p.vy * dt, outside ? -16 : 14, outside ? 956 : 926);
+      p.sprinting = false; return;
+    }
     let dx = tx, dy = ty;
     if (arrive) { dx = tx - p.x; dy = ty - p.y; const n = Math.hypot(dx, dy); const speed = Math.min(1, n / 22); const u = norm(dx, dy); dx = u.x * speed; dy = u.y * speed; }
     const running = Math.hypot(dx, dy) > .08;
-    const burst = sprint && p.stamina > .12;
+    const burst = sprint && p.stamina > .12; p.sprinting = !!burst && running;
     const offBall = this.ball.owner === p.id ? 1 : OFF_BALL_SPEED_MULTIPLIER;
     const speed = (92 + (p.ratings.speed - 50) * 1.14) * offBall * (burst ? 1.37 : 1) * (.81 + p.stamina * .19) * pace;
     const acceleration = 1 - Math.exp(-dt * (running ? 13 : 19));
     p.vx = lerp(p.vx, dx * speed, acceleration); p.vy = lerp(p.vy, dy * speed, acceleration);
-    p.x = clamp(p.x + p.vx * dt, 12, 488); p.y = clamp(p.y + p.vy * dt, 14, 926);
+    p.x = clamp(p.x + p.vx * dt, outside ? -16 : 12, outside ? 516 : 488); p.y = clamp(p.y + p.vy * dt, outside ? -16 : 14, outside ? 956 : 926);
     if (running) p.facing = Math.atan2(dy, dx);
     p.stamina = clamp(p.stamina + dt * (burst && running ? -.12 : running ? -.009 : .022) * (burst ? 1.2 - p.ratings.stamina / 250 : 1), .03, 1);
   }
   _moveHuman(p, input, dt) {
+    if (p.returningFromInbound) { this._move(p, clamp(p.x, 40, 460), clamp(p.y, 45, 895), false, dt, true); return; }
     let x = input.x, y = input.y;
     if (input.contain && p.team !== this.possession && Math.hypot(x, y) < .1) {
       const c = this.carrier() || this.ball, hoop = this.ownHoop(p.team);
@@ -1134,6 +1467,7 @@ export class Match {
       .sort((a, b) => b.grade - a.grade)[0];
   }
   _moveAI(p, dt) {
+    if (p.fallTime > 0) { this._move(p, 0, 0, false, dt); return; }
     const carrier = this.carrier(), isCarrier = carrier?.id === p.id;
     p.aiTimer -= dt;
     // Read the pass while it travels. The landing point was fixed on release;
@@ -1182,14 +1516,14 @@ export class Match {
         p.aiTimer = .65 + this.random() * .8;
         const c = this.carrier();
         const opponentScale = p.team !== this.human ? this.difficultyScale : 1;
-        if (c && distance(p, c) < 34 && this.random() < (this.defense[p.team] === 'press' ? .24 : .12) * opponentScale) this._steal(p);
+        if (c && distance(p, c) < 43 && this.random() < (this.defense[p.team] === 'press' ? .25 : .14) * opponentScale) this._steal(p);
         else if (this.ball.flight?.kind === 'shot' && distance(p, this.ball) < 58 && this.random() < .45) this._block(p);
         else if (this.ball.flight?.style === 'lob' && this.ball.flight.time / this.ball.flight.duration > .6
           && distance(p, this.ball) < 65 && this.random() < .55) this._block(p);
       }
     }
   }
-  _separatePlayers(dt) {
+  _separatePlayers(dt, contact = true) {
     const list = this.active();
     // Two capped passes resolve crowded contacts without large position jumps.
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
@@ -1198,8 +1532,12 @@ export class Match {
       if (n >= radius) continue;
       const u = n < .01 ? { x: i % 2 ? 1 : -1, y: .2 } : { x: dx / n, y: dy / n };
       const push = Math.min((radius - n) * .5, dt * 75);
-      a.x = clamp(a.x - u.x * push, 12, 488); a.y = clamp(a.y - u.y * push, 14, 926);
-      b.x = clamp(b.x + u.x * push, 12, 488); b.y = clamp(b.y + u.y * push, 14, 926);
+      const outsideA = this.inbound?.inbounder === a.id || a.returningFromInbound, outsideB = this.inbound?.inbounder === b.id || b.returningFromInbound;
+      a.x = clamp(a.x - u.x * push, outsideA ? -16 : 12, outsideA ? 516 : 488); a.y = clamp(a.y - u.y * push, outsideA ? -16 : 14, outsideA ? 956 : 926);
+      b.x = clamp(b.x + u.x * push, outsideB ? -16 : 12, outsideB ? 516 : 488); b.y = clamp(b.y + u.y * push, outsideB ? -16 : 14, outsideB ? 956 : 926);
+      if (contact && pass === 0 && a.team !== b.team) {
+        this._bodyContact(a, b, u); if (this.phase !== 'live') return;
+      }
       if (a.team !== b.team && this.offense[this.possession] === 'pickroll') {
         const screen = a.team === this.possession ? a : b, defender = a.team === this.possession ? b : a;
         if (screen.slot >= 3 && screen.id !== this.ball.owner && Math.hypot(screen.vx, screen.vy) < 50) {
@@ -1226,7 +1564,7 @@ export class Match {
       } else this.ball.z = Math.sin(t * Math.PI) * (f.arc || 22) + lerp(f.startZ ?? 15, f.endZ ?? 0, t);
       if (f.kind === 'pass') {
         if (t > .15) for (const p of this.active(1 - f.team)) {
-          if (f.interceptedBy.includes(p.id)) continue;
+          if (p.fallTime > 0 || f.interceptedBy.includes(p.id)) continue;
           const vx = this.ball.x - old.x, vy = this.ball.y - old.y;
           const q = clamp(((p.x - old.x) * vx + (p.y - old.y) * vy) / (vx * vx + vy * vy || 1), 0, 1);
           const gap = Math.hypot(p.x - old.x - q * vx, p.y - old.y - q * vy);
@@ -1260,7 +1598,7 @@ export class Match {
         1 - team === this.possession ? this.shotClock : this._isFrontcourt(this.ball, 1 - team) ? 20 : 30, false); return;
     }
     if (this.reboundWait <= 0 && this.ball.z < 34) {
-      const eligible = this.active().filter(p => distance(p, this.ball) < 24 + (p.ratings.rebound - 60) * .12)
+      const eligible = this.active().filter(p => !p.fallTime && distance(p, this.ball) < 24 + (p.ratings.rebound - 60) * .12)
         .sort((a, b) => (distance(a, this.ball) - a.ratings.rebound * .12) - (distance(b, this.ball) - b.ratings.rebound * .12));
       const winner = eligible[0];
       if (winner) {
@@ -1283,7 +1621,7 @@ export class Match {
   _passReach(p) { return 31 + Math.max(0, (p.height || 76) - 72) * .5 + (p.jump > 0 ? 29 : 0); }
   _receivePass(f) {
     const radius = f.catchRadius || 46;
-    const receivers = this.active().filter(p => distance(p, this.ball) < radius
+    const receivers = this.active().filter(p => !p.fallTime && distance(p, this.ball) < radius
       && (f.style !== 'lob' || p.id === f.target || this.ball.z <= this._passReach(p)))
       .sort((a, b) => distance(a, this.ball) - distance(b, this.ball));
     const receiver = receivers[0];
@@ -1353,7 +1691,7 @@ export class Match {
     return {
       teams: this.teams, players: this.players.map(p => ({ ...p, ratings: { ...p.ratings }, stats: { ...p.stats },
         offenseProfile: { ...p.offenseProfile }, offenseRead: p.offenseRead ? copy(p.offenseRead) : null,
-        attackRead: p.attackRead ? copy(p.attackRead) : null,
+        attackRead: p.attackRead ? copy(p.attackRead) : null, restartDetour: p.restartDetour ? copy(p.restartDetour) : null,
         defenseProfile: { ...p.defenseProfile }, defenseRead: p.defenseRead ? { ...p.defenseRead,
           target: { ...p.defenseRead.target }, observations: p.defenseRead.observations.map(o => ({ ...o })) } : null })),
       offenseFlow: this.offenseFlow ? copy(this.offenseFlow) : null, defenseHelp: copy(this.defenseHelp),
@@ -1363,7 +1701,8 @@ export class Match {
       possessionChangedAt: this.possessionChangedAt, shootGraceUntil: this.shootGraceUntil,
       human: this.human, teamFouls: [...this.teamFouls],
       timeouts: [...this.timeouts], offense: [...this.offense], defense: [...this.defense],
-      freeThrows: this.freeThrows ? { ...this.freeThrows } : null, shotFeedback: this.shotFeedback ? { ...this.shotFeedback } : null,
+      inbound: this.inbound ? copy(this.inbound) : null, referees: this.referees.map(r => ({ ...r })),
+      freeThrows: this.freeThrows ? copy(this.freeThrows) : null, shotFeedback: this.shotFeedback ? { ...this.shotFeedback } : null,
       afterScore: this.afterScore ? { ...this.afterScore, hoop: { ...this.afterScore.hoop } } : null,
       lastEvent: this.lastEvent ? { ...this.lastEvent } : null, playTime: this.playTime, elapsed: this.elapsed,
       winner: this.winner, practice: this.practice, attackDirs: [this.attackDir(0), this.attackDir(1)],

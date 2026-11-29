@@ -1,11 +1,11 @@
 import {TEAMS, getTeam, OFFENSE, DEFENSE} from './teams.js?v=9';
-import {Match} from './engine.js?v=9';
-import {CourtView} from './view.js?v=7';
-import {Controls} from './input.js?v=6';
+import {Match} from './engine.js?v=10';
+import {CourtView} from './view.js?v=10';
+import {Controls} from './input.js?v=10';
 import {DEFAULT_GAME_PACE, normalizeGamePace} from './pace.js?v=6';
-import {controlContext} from './control-context.js?v=5';
+import {controlContext} from './control-context.js?v=10';
 import {TOUCH_SLOTS, normalizeTouchLayout, assignTouchAction, touchButtonFor} from './touch-layout.js?v=5';
-import {HoopsAudio, normalizeAudioMix} from './audio.js?v=8';
+import {HoopsAudio, normalizeAudioMix} from './audio.js?v=10';
 import {LocalStore, createCup, advanceCup, cupMatch, validCup, roundName} from './season.js?v=9';
 import {FixedClock} from './vendor/math.js';
 import {bindGameButton} from './vendor/pgi-controls.js';
@@ -31,7 +31,7 @@ settings.audioMix = normalizeAudioMix(settings.audioMix);
 settings.touchLayout = normalizeTouchLayout(settings.touchLayout);
 const touchActions = {
   pass: {name:'Pass / Switch', label:'pass, J'},
-  shoot: {name:'Shoot / Steal', label:'shoot, hold and release Space'},
+  shoot: {name:'Shoot / Steal', label:'shoot, tap Space at the rim or hold and release for a jumper'},
   through: {name:'Thru pass / Block', label:'leading bounce pass or alley-oop, L'},
   sprint: {name:'Sprint', label:'sprint, hold Shift or K'}
 };
@@ -113,7 +113,7 @@ function applyTouchLayout() {
     $(`touch${slot}`).value = action;
     $(`touchPreview${slot}`).textContent = {pass:'PASS',shoot:'SHOOT',through:'THRU',sprint:'SPRINT'}[action];
   }
-  $('touchMappingHelp').textContent = `${touchLetter('pass')} passes on offense and switches to the nearest player on defense. ${touchLetter('shoot')} shoots on offense and steals on defense. ${touchLetter('through')} sends a leading bounce pass, or sets up an alley-oop when aimed toward the rim with a teammate in range; on defense it blocks. Hold ${touchLetter('sprint')} to sprint.`;
+  $('touchMappingHelp').textContent = `${touchLetter('pass')} passes on offense and alternates between the two nearest players on defense. ${touchLetter('shoot')} shoots on offense and steals on defense. ${touchLetter('through')} sends a leading bounce pass, or sets up an alley-oop when aimed toward the rim with a teammate in range; on defense it blocks. Hold ${touchLetter('sprint')} to sprint.`;
   updateTargets();
 }
 function saveTouchSettings(message) {
@@ -221,18 +221,23 @@ function leaveGame() {
 function announce(text, duration = 1.6) { $('courtMessage').textContent = text; messageUntil = performance.now() + duration * 1000; }
 function consumeEvents() {
   if (!game) return;
+  let notice = null;
   for (const event of game.drainEvents()) {
     audio.event(event, game); lastEventId = event.id;
     if (event.text) $('commentary').textContent = event.text;
     if (['score','foul','turnover','steal','block','overtime','freeThrow','timeout'].includes(event.type)) {
       const teamName = event.team !== undefined ? game.teams[event.team].short : '';
-      announce(event.type === 'score' ? `${teamName} +${event.points} · ${event.text}` : event.text, event.type === 'foul' ? 2.3 : 1.5);
+      // A same-tick free-throw setup must not erase who committed the foul.
+      const priority = event.type === 'foul' ? 3 : event.type === 'score' ? 2 : 1;
+      if (!notice || priority >= notice.priority) notice = { priority, event,
+        text: event.type === 'score' ? `${teamName} +${event.points} · ${event.text}` : event.text };
     }
     if (event.type === 'score' && event.points > 1) {
       lastReplay = history.slice(-55).concat([game.snapshot()]);
       $('showReplay').disabled = lastReplay.length < 4;
     }
   }
+  if (notice) announce(notice.text, notice.event.type === 'foul' ? 2.7 : 1.6);
   if (game.phase === 'halftime' && lastPhase !== 'halftime') queueBreak(false);
   if (game.phase === 'finished' && !matchFinished) { matchFinished = true; finishMatch(); queueBreak(true); }
   lastPhase = game.phase;
@@ -325,7 +330,8 @@ function stopReplay() { replay = null; $('replayBanner').hidden = true; fixed.re
 let targetKey = '';
 function updateTargets() {
   if (!game) return;
-  const {offense, shotGuard} = controlContext(game);
+  const context = controlContext(game), {offense, shotGuard} = context;
+  const quickFinish = game.phase === 'live' && offense && (controls.charging ? controls.shotProfile : context.shotProfile)?.quickFinish;
   const receivers = offense ? game.receivers().slice(0,4) : [];
   const key = receivers.map(p=>p.id).join(',')+`/${offense}`;
   if (key !== targetKey) {
@@ -333,21 +339,24 @@ function updateTargets() {
     $('passTargets').innerHTML = offense ? receivers.map(p=>`<button data-receiver="${p.id}" aria-label="Pass to ${escape(p.name)}"><b>${['PG','SG','SF','PF','C'][p.slot] || p.position}</b>${escape(lastName(p.name))}</button>`).join('') : '<span class="defense-instruction">GET BETWEEN THE BALL AND THE RIM</span>';
     $('passTargets').querySelectorAll('[data-receiver]').forEach(b => bindGameButton(b,()=>{if(!isActive())return;controls.cancelShot();game.action('pass',{targetId:Number(b.dataset.receiver)});consumeEvents();}));
   }
-  const settingFreeThrow = game.phase === 'freeThrow' && game.phaseTime > 0 && !game.ball.flight;
-  $('shootAction').textContent = offense ? shotGuard ? 'SETTLE' : settingFreeThrow ? 'GET SET' : 'SHOOT' : 'STEAL';
-  $('shootKey').textContent = offense ? 'HOLD SPACE' : 'TAP SPACE';
-  $('passAction').textContent = offense ? 'PASS' : 'SWITCH';
+  const settingFreeThrow = game.phase === 'freeThrow' && !game.ball.flight && (!game.freeThrows?.ready || game.phaseTime > 0);
+  const ownInbound = game.phase === 'inbound' && game.possession === game.human;
+  const settingRestart = ['afterScore', 'inbound'].includes(game.phase);
+  const recovering = (game.controlledPlayer()?.fallTime || 0) > 0;
+  $('shootAction').textContent = offense ? shotGuard ? 'SETTLE' : recovering ? 'GET UP' : settingFreeThrow ? 'GET SET' : settingRestart ? 'WAIT' : quickFinish ? 'FINISH' : 'SHOOT' : 'STEAL';
+  $('shootKey').textContent = offense && !quickFinish ? 'HOLD SPACE' : 'TAP SPACE';
+  $('passAction').textContent = ownInbound ? game.inbound?.stage === 'ready' ? 'INBOUND' : game.inbound?.stage === 'flight' ? 'WAIT' : 'GET SET' : offense ? 'PASS' : 'SWITCH';
   const throughInfo = offense && game.phase === 'live' && game.ball.owner === game.controlled
     ? game.throughPassInfo(game.controlledPlayer(), view.screenDirection(controls.read())) : null;
   const canLob = throughInfo?.type === 'lob';
   $('throughAction').textContent = offense ? canLob ? 'LOB' : 'THRU' : 'BLOCK';
   $('throughKey').textContent = offense ? 'L' : 'L / R';
-  $('shootButton').setAttribute('aria-label', `${touchLetter('shoot')}: ${offense ? shotGuard ? 'settle possession, then press again to shoot' : settingFreeThrow ? 'get set for the free throw' : 'shoot, hold and release Space' : 'steal, tap Space'}`);
-  $('passButton').setAttribute('aria-label', `${touchLetter('pass')}: ${offense ? 'pass, J' : 'switch to player closest to ball, J or Q'}`);
+  $('shootButton').setAttribute('aria-label', `${touchLetter('shoot')}: ${offense ? shotGuard ? 'settle possession, then press again to shoot' : recovering ? 'getting up after contact' : settingFreeThrow ? 'get set for the free throw' : settingRestart ? 'wait for the inbound pass' : quickFinish ? 'tap to finish at the rim, Space; a short hold adds timing' : 'shoot, hold and release Space' : 'steal, tap Space'}`);
+  $('passButton').setAttribute('aria-label', `${touchLetter('pass')}: ${ownInbound ? game.inbound?.stage === 'ready' ? 'inbound the ball, J' : game.inbound?.stage === 'flight' ? 'wait for the inbound pass to arrive' : 'get set for the inbound pass' : offense ? 'pass, J' : 'alternate between the two players closest to the ball, J or Q'}`);
   $('throughButton').setAttribute('aria-label', `${touchLetter('through')}: ${offense ? canLob ? 'alley-oop setup, L' : 'leading bounce pass, L' : 'block, L or R'}`);
-  $('primaryKeyLabel').textContent = offense ? 'SHOOT' : 'STEAL';
-  $('primaryKeyValue').textContent = offense ? 'HOLD SPACE' : 'TAP SPACE';
-  $('primaryKeyHint').textContent = offense ? 'release in green' : 'R to block a shot';
+  $('primaryKeyLabel').textContent = offense ? quickFinish ? 'FINISH' : 'SHOOT' : 'STEAL';
+  $('primaryKeyValue').textContent = offense && !quickFinish ? 'HOLD SPACE' : 'TAP SPACE';
+  $('primaryKeyHint').textContent = offense ? quickFinish ? 'tap, or time a short hold' : 'release in green' : 'R to block a shot';
 }
 function updateUI() {
   if (!game) return;
@@ -365,7 +374,9 @@ function updateUI() {
   const dir = game.attackDir(0), world = view.screenDirection({x:1,y:0});
   const toward = Math.abs(world.y)>.5 ? (dir*world.y>0?'RIGHT':'LEFT') : (dir<0?'UP':'DOWN');
   $('possession').textContent = game.inOffense() ? `ATTACK ${toward}` : 'ON DEFENSE';
-  $('situation').textContent = replay ? 'INSTANT REPLAY' : game.phase==='afterScore' ? 'BASKET · RESETTING' : game.phase==='freeThrow' ? `${game.freeThrows?.team===0?'YOUR':'OPPONENT'} FREE THROW` : game.phase==='inbound' ? `${game.teams[game.possession].short} INBOUND` : game.ball.flight?.kind==='shot' ? 'SHOT IN THE AIR' : game.ball.flight?.style==='lob' ? 'ALLEY-OOP SETUP' : game.ball.flight?.style==='bounce' ? 'LEADING BOUNCE PASS' : game.ball.flight?.kind==='pass' ? 'PASS IN FLIGHT' : game.ball.owner===null ? 'LOOSE BALL' : game.inOffense() ? 'YOUR POSSESSION' : 'GET A STOP';
+  const ft = game.freeThrows, inbound = game.inbound;
+  const freeThrowStatus = ft ? `${ft.team===0?'YOUR':'OPPONENT'} FT ${Math.min(ft.total, ft.taken + 1)}/${ft.total}${ft.oneAndOne && ft.taken === 0 ? ' · 1+1' : !ft.ready && !game.ball.flight ? ' · GET SET' : ''}` : 'FREE THROW';
+  $('situation').textContent = replay ? 'INSTANT REPLAY' : game.phase==='afterScore' ? 'BASKET · HEADING BACK' : game.phase==='freeThrow' ? freeThrowStatus : game.phase==='inbound' ? `${game.teams[game.possession].short} INBOUND${inbound?.stage === 'flight' ? ' · IN FLIGHT' : inbound?.stage === 'ready' && game.possession === game.human ? ` · ${touchLetter('pass')} TO PASS` : ' · GET SET'}` : game.ball.flight?.kind==='shot' ? 'SHOT IN THE AIR' : game.ball.flight?.style==='lob' ? 'ALLEY-OOP SETUP' : game.ball.flight?.style==='bounce' ? 'LEADING BOUNCE PASS' : game.ball.flight?.kind==='pass' ? 'PASS IN FLIGHT' : game.ball.owner===null ? 'LOOSE BALL' : game.inOffense() ? 'YOUR POSSESSION' : 'GET A STOP';
   const play = OFFENSE.find(p=>p.id===game.offense[0]) || OFFENSE[0];
   $('playName').textContent = play.name.toUpperCase(); $('playHint').textContent = play.hint;
   document.querySelectorAll('[data-play]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.play===game.offense[0])));
@@ -380,14 +391,15 @@ function updateUI() {
   $('callTimeout').innerHTML = `Timeout (${game.timeouts[0]}) <kbd>T</kbd>`;
   let coach = '';
   if (settings.guidance!=='expert') {
-    if (game.phase==='afterScore') coach=`${game.teams[game.possession].short} ball next. Resetting for the inbound.`;
-    else if (game.phase==='inbound') coach=`${game.teams[game.possession].short} inbound. Get set for the next possession.`;
-    else if (game.phase==='freeThrow') coach=game.freeThrows?.team===0?game.phaseTime>0?`Get set at the line. Wait for ${touchLetter('shoot')} to show SHOOT.`:`At the line: hold ${touchLetter('shoot')} / Space, then release in green.`:'Get ready to rebound a missed final free throw.';
-    else if (!controlContext(game).offense) coach=`${touchLetter('pass')} / J switches nearest. ${touchLetter('shoot')} / Space steals. ${touchLetter('through')} / R blocks.`;
+    if (game.phase==='afterScore') coach=`${game.teams[game.possession].short} ball next. Players are turning and jogging back.`;
+    else if (game.phase==='inbound') coach=inbound?.stage==='flight'?'The clock starts when the inbound pass is touched.':inbound?.stage==='ready'&&game.possession===game.human?`${touchLetter('pass')} / J throws the inbound pass. It also happens automatically after a moment.`:`${game.teams[game.possession].short} is getting into position for the inbound.`;
+    else if (game.phase==='freeThrow') coach=game.freeThrows?.team===0?!game.freeThrows.ready||game.phaseTime>0?`Players are taking their places. Wait for ${touchLetter('shoot')} to show SHOOT.`:`At the line: hold ${touchLetter('shoot')} / Space, then release in green.`:'Get ready to rebound a missed final free throw.';
+    else if (!controlContext(game).offense) coach=`${touchLetter('pass')} / J alternates the two nearest defenders. ${touchLetter('shoot')} / Space steals. ${touchLetter('through')} / R blocks.`;
     else if (controlContext(game).shotGuard) coach=`Ball won. Move or pass now; release ${touchLetter('shoot')}, then press again after a moment.`;
     else if (game.shotClock<7) coach='Shot clock is low. Get a shot up before the horn.';
     else if (game.ball.flight?.style==='lob') coach='Lob is up. Your teammate attacks the rim for the finish.';
-    else if (settings.guidance==='simple') coach=`Hold ${touchLetter('shoot')} to shoot. ${touchLetter('pass')} passes; aim + ${touchLetter('through')} leads a teammate.`;
+    else if (controlContext(game).shotProfile?.quickFinish) coach=`Tap ${touchLetter('shoot')} / Space to finish at the rim. A short hold adds timing; the defender still matters.`;
+    else if (settings.guidance==='simple') coach=`Hold ${touchLetter('shoot')} for a jumper; tap it at the rim. ${touchLetter('pass')} passes; aim + ${touchLetter('through')} leads a teammate.`;
     else coach=play.hint;
   }
   $('coachLine').textContent = coach || `${game.teams[0].arena} · ${matchMode==='cup'?roundName(cup?.round||0):'Pocket College Hoops'}`;
@@ -477,7 +489,12 @@ function frame(stamp) {
       }
       uiAccumulator+=dt;if(uiAccumulator>.1){uiAccumulator=0;updateUI();}
       $('shotMeter').hidden=!controls.charging||!game.inOffense()||paused;
-      if(controls.charging){$('shotFill').style.width=`${controls.charge*100}%`;$('shotNeedle').style.left=`${Math.min(98,controls.charge*100)}%`;}
+      if(controls.charging){
+        const quick=controls.shotProfile?.quickFinish;
+        $('shotMeter').classList.toggle('quick-finish',!!quick);
+        $('shotMeterLabel').textContent=quick?'QUICK FINISH · TAP OR SHORT HOLD':'RELEASE IN GREEN';
+        $('shotFill').style.width=`${controls.charge*100}%`;$('shotNeedle').style.left=`${Math.min(98,controls.charge*100)}%`;
+      }
       const feedback=game.shotFeedback;
       $('releaseFeedback').hidden=!feedback||feedback.team!==0||feedback.expires<game.elapsed||replay!==null;
       if(feedback&&!$('releaseFeedback').hidden)$('releaseFeedback').textContent=`${feedback.text}${feedback.contest!==undefined?feedback.contest>.55?' · CONTESTED':feedback.contest<.2?' · OPEN':'':''}`;

@@ -5,6 +5,13 @@ const SHOT_HOLD_MS = 1200;
 const clamp01 = (value) => Math.max(0, Math.min(1, value));
 const now = () => globalThis.performance?.now?.() ?? Date.now();
 const editable = (target) => !!target?.closest?.('input, select, textarea, [contenteditable="true"]');
+const shotProfile = (context) => {
+  const profile = context?.shotProfile;
+  return { type: profile?.type || 'jumper',
+    chargeMs: Number.isFinite(profile?.chargeMs) && profile.chargeMs > 0 ? profile.chargeMs : SHOT_HOLD_MS,
+    ideal: Number.isFinite(profile?.ideal) ? clamp01(profile.ideal) : .65,
+    quickFinish: profile?.quickFinish === true };
+};
 
 /** Pocket Sports input. Coordinates are screen coordinates: positive Y is down. */
 export class Controls {
@@ -19,6 +26,7 @@ export class Controls {
     this._shotOwner = null;
     this._shotAction = null;
     this._shotContext = null;
+    this._shotProfile = null;
     this._lastContext = null;
     this._shotStarted = 0;
     this._keyboardShotClickUntil = 0;
@@ -141,6 +149,10 @@ export class Controls {
     if (name === 'shoot') {
       if (!context.offense) name = 'steal';
       else if (!context.canShoot) return;
+      else {
+        const profile = shotProfile(context);
+        payload = { shotType: profile.type, quickFinish: profile.quickFinish, ...payload };
+      }
     }
     const actionPayload = context.possessionEpoch === undefined ? payload :
       { ...payload, possessionEpoch: context.possessionEpoch };
@@ -196,6 +208,9 @@ export class Controls {
     this._shotOwner = owner;
     this._shotAction = context.offense ? (context.canShoot ? 'shoot' : null) : 'steal';
     this._shotContext = context.token;
+    // Lock the meter to the shot the player started. Moving across the edge of
+    // the lane must not suddenly speed up or reset an already held meter.
+    this._shotProfile = this._shotAction === 'shoot' ? shotProfile(context) : null;
     this._shotStarted = now();
     this.shoot?.classList?.add('is-pressed');
     if (this._shotAction === 'steal') this._emit('steal');
@@ -207,14 +222,19 @@ export class Controls {
     const canFire = this._shotAction === 'shoot' && context.offense && context.canShoot &&
       this._shotContext === context.token;
     const timing = this.charge;
+    const profile = this._shotProfile;
+    const holdMs = this.charging ? Math.max(0, (now() - this._shotStarted) * normalizeGamePace(this.pace(), 1)) : 0;
     const owner = this._shotOwner;
     this._shotOwner = null;
     this._shotAction = null;
     this._shotContext = null;
+    this._shotProfile = null;
     this._shotStarted = 0;
     this.shoot?.classList?.remove('is-pressed');
     if (owner === 'keyboard') this._keyboardShotClickUntil = now() + 100;
-    if (fire && canFire) this._emit('shoot', { timing });
+    if (fire && canFire) this._emit('shoot', { timing,
+      shotType: profile?.type || 'jumper', quickFinish: profile?.quickFinish === true,
+      holdMs, chargeMs: profile?.chargeMs || SHOT_HOLD_MS });
   }
 
   _endPointer(event, fire) {
@@ -262,12 +282,17 @@ export class Controls {
   }
 
   get charging() { return this._shotOwner !== null && this._shotAction === 'shoot'; }
-  get charge() { return this.charging ? clamp01((now() - this._shotStarted) * normalizeGamePace(this.pace(), 1) / SHOT_HOLD_MS) : 0; }
+  get shotProfile() {
+    const context = typeof this.context === 'function' ? this.context() : this.context;
+    return this._shotProfile ? { ...this._shotProfile } : shotProfile(context);
+  }
+  get charge() { return this.charging ? clamp01((now() - this._shotStarted) * normalizeGamePace(this.pace(), 1) / this._shotProfile.chargeMs) : 0; }
 
   cancelShot() {
     // Cancel intent, not ownership: a held thumb/key must still be released.
     this._shotAction = null;
     this._shotContext = null;
+    this._shotProfile = null;
     this._shotStarted = 0;
     this.shoot?.classList?.remove('is-pressed');
   }

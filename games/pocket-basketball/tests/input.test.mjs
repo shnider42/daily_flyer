@@ -94,6 +94,98 @@ test('the shot meter follows the court pace and a paused pace change cannot rele
   assert.ok(Math.abs(h.actions[1].payload.timing - .65) < 1e-9, 'a fresh release in green uses the new pace');
 });
 
+test('close finishes accept a tap and use the short meter on touch and keyboard', t => {
+  let wallTime = 0;
+  t.mock.method(globalThis.performance, 'now', () => wallTime);
+  for (const [type, chargeMs, source] of [['layup', 420, 'touch'], ['dunk', 320, 'keyboard']]) {
+    const h = setup({ pace: () => .8, context: () => ({ offense: true, canShoot: true,
+      token: 'at-rim', shotProfile: { type, chargeMs, ideal: .65, quickFinish: true } }) });
+    const down = () => source === 'touch' ? h.shoot.emit('pointerdown', { pointerId: 81 }) :
+      h.win.emit('keydown', { key: ' ', code: 'Space' });
+    const up = () => source === 'touch' ? h.win.emit('pointerup', { pointerId: 81 }) :
+      h.win.emit('keyup', { key: ' ', code: 'Space' });
+    down(); wallTime += 65; up();
+    assert.equal(h.actions.length, 1, 'a normal short tap releases one finish');
+    assert.equal(h.actions[0].payload.shotType, type);
+    assert.equal(h.actions[0].payload.quickFinish, true);
+    assert.ok(h.actions[0].payload.timing < .2, 'the engine receives the actual early release for forgiving finish grading');
+    down(); wallTime += chargeMs * .65 / .8;
+    assert.ok(Math.abs(h.input.charge - .65) < 1e-9);
+    up();
+    assert.ok(Math.abs(h.actions[1].payload.timing - .65) < 1e-9);
+    assert.ok(chargeMs * .65 / .8 < 350, 'optional green release is under 350 ms at default game pace');
+    h.input.destroy();
+  }
+});
+
+test('a held shot keeps its starting meter when the carrier moves across finish range', t => {
+  let wallTime = 0;
+  t.mock.method(globalThis.performance, 'now', () => wallTime);
+  const context = { offense: true, canShoot: true, token: 'same-possession',
+    shotProfile: { type: 'layup', chargeMs: 420, ideal: .65, quickFinish: true } };
+  const h = setup({ pace: () => .8, context: () => context });
+  h.shoot.emit('pointerdown', { pointerId: 82 });
+  context.shotProfile.type = 'jumper'; context.shotProfile.chargeMs = 1200; context.shotProfile.quickFinish = false;
+  h.input.syncContext(); wallTime = 341.25;
+  assert.equal(h.input.shotProfile.type, 'layup', 'profile was copied at press, not retained as mutable context');
+  assert.ok(Math.abs(h.input.charge - .65) < 1e-9);
+  h.win.emit('pointerup', { pointerId: 82 });
+  assert.equal(h.actions[0].payload.shotType, 'layup');
+  assert.equal(h.actions[0].payload.quickFinish, true);
+  assert.ok(Math.abs(h.actions[0].payload.holdMs - 273) < 1e-9);
+  assert.equal(h.actions[0].payload.chargeMs, 420);
+  assert.equal(h.input.shotProfile.type, 'jumper', 'released meter returns to the current opportunity');
+
+  h.shoot.emit('pointerdown', { pointerId: 83 });
+  context.shotProfile = { type: 'dunk', chargeMs: 320, ideal: .65, quickFinish: true };
+  wallTime += 975;
+  assert.ok(Math.abs(h.input.charge - .65) < 1e-9, 'a jumper hold does not suddenly become an overheld dunk');
+  h.win.emit('pointerup', { pointerId: 83 });
+  assert.equal(h.actions[1].payload.shotType, 'jumper');
+  assert.equal(h.actions[1].payload.quickFinish, false);
+  h.input.destroy();
+});
+
+test('a quick meter preserves the full held duration after its needle reaches the end', t => {
+  let wallTime = 0;
+  t.mock.method(globalThis.performance, 'now', () => wallTime);
+  const h = setup({ pace: () => .8, context: () => ({ offense: true, canShoot: true,
+    token: 'same-possession', shotProfile: { type: 'layup', chargeMs: 420, ideal: .65, quickFinish: true } }) });
+  h.shoot.emit('pointerdown', { pointerId: 87 });
+  wallTime = 1500;
+  assert.equal(h.input.charge, 1);
+  h.win.emit('pointerup', { pointerId: 87 });
+  assert.equal(h.actions[0].payload.holdMs, 1200, 'release grading can distinguish a long hold from 420 ms');
+  assert.equal(h.actions[0].payload.chargeMs, 420);
+  h.input.destroy();
+});
+
+test('a short finish press cannot survive a possession change or a fall and recovery', t => {
+  let wallTime = 0;
+  t.mock.method(globalThis.performance, 'now', () => wallTime);
+  let context = { offense: true, canShoot: true, token: 'rim/standing', possessionEpoch: 8,
+    shotProfile: { type: 'layup', chargeMs: 420, ideal: .65, quickFinish: true } };
+  const h = setup({ context: () => context });
+  h.shoot.emit('pointerdown', { pointerId: 84 });
+  wallTime = 80;
+  context = { ...context, canShoot: false, token: 'rim/fallen' };
+  h.input.syncContext();
+  context = { ...context, canShoot: true, token: 'rim/standing' };
+  h.input.syncContext();
+  h.win.emit('pointerup', { pointerId: 84 });
+  assert.deepEqual(h.actions, [], 'standing back up requires a fresh shot press');
+  h.shoot.emit('pointerdown', { pointerId: 85 });
+  context = { ...context, token: 'new-possession', possessionEpoch: 9 };
+  h.win.emit('pointerup', { pointerId: 85 });
+  assert.deepEqual(h.actions, [], 'finish timing does not weaken possession ownership');
+  h.shoot.emit('pointerdown', { pointerId: 86 });
+  wallTime += 80;
+  h.win.emit('pointerup', { pointerId: 86 });
+  assert.equal(h.actions.length, 1);
+  assert.equal(h.actions[0].payload.possessionEpoch, 9);
+  h.input.destroy();
+});
+
 test('swapped X shoot and B sprint retain their listeners and the held-steal possession safeguard', () => {
   let context = { offense: false, canShoot: false, token: 'defending', possessionEpoch: 1 };
   const h = setup({ context: () => context, onAction(name) {

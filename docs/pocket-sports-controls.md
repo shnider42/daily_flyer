@@ -8,14 +8,14 @@ Keep the same keyboard key and touch surface in the same place as possession cha
 
 | Default touch position | Control role | With the ball | Defending or recovering a loose ball |
 | --- | --- | --- | --- |
-| **A · bottom** | Pass / select | Pass to a teammate | Select the nearest eligible teammate to the ball |
+| **A · bottom** | Pass / select | Pass to a teammate | Switch between the two eligible teammates closest to the ball |
 | **X · left** | Sprint / burst | Sprint or burst | Sprint or burst |
 | **Y · top** | Secondary team / defensive action | Basketball through pass, or a sport-specific secondary action | Basketball block, or a sport-specific secondary action |
 | **B · right** | Primary attack / pressure | Shoot, or the sport's main attacking action | Steal, check, or the sport's main defensive pressure action |
 
 Movement stays on the left stick. Portrait, landscape, and left-handed layouts may relocate the whole action cluster, but must preserve the diamond's internal positions. Do not mirror X and B or rearrange the letters when possession changes.
 
-The defensive selection action should choose a useful player nearest to the ball, not cycle through distant teammates. Only eligible players on the user's team can be selected. Secondary actions default to Y rather than expanding the primary controls into a changing row of buttons. Existing explicit keyboard shortcuts can remain aliases.
+The defensive selection action should always select a different eligible player when another teammate is available. Rank teammates by distance to the ball: if the current player is the nearest, select the second-nearest; otherwise select the nearest. Repeated presses therefore alternate between the two closest as long as their ordering stays the same. Never leave a fresh switch press on the already selected player merely because that player is closest. Only eligible players on the user's team can be selected. A direct tap on a specific teammate still selects that teammate. Secondary actions default to Y rather than expanding the primary controls into a changing row of buttons. Existing explicit keyboard shortcuts can remain aliases.
 
 Keep label changes immediate and understandable. With the defaults, A remains A while its action changes from **PASS** to **SWITCH**; B remains B while **SHOOT** changes to **STEAL**. Buttons must not move or change size during play. Do not rely on color alone to communicate identity or action. Receiver labels should not reuse A/B/X/Y in a way that competes with these face-button meanings. Guidance levels may change explanations, not the underlying mapping.
 
@@ -56,18 +56,20 @@ The guard suppresses accidental shooting, not movement or a deliberate pass. Cle
 
 | Default face button | Offense | Defense / recovery | Keyboard equivalent |
 | --- | --- | --- | --- |
-| **A · bottom** | PASS | SWITCH: select nearest eligible teammate to the ball | `J` |
+| **A · bottom** | PASS | SWITCH: alternate between the two closest eligible teammates | `J` |
 | **X · left** | SPRINT | SPRINT | Hold `Shift` or `K` |
 | **Y · top** | THRU PASS: lead a teammate with a bounce pass; an eligible near-rim opportunity becomes an alley-oop | BLOCK | `L` for through pass/block; `R` also blocks |
-| **B · right** | SHOOT: hold and release; also used for free throws | STEAL: one attempt on press, never a shot charge | `Space` |
+| **B · right** | SHOOT: tap to finish at the rim; hold and release for jumpers and free throws | STEAL: one attempt on press, never a shot charge | `Space` |
 
 `E` remains a legacy steal shortcut; `Q` and `Tab` remain switch aliases. Blocking defaults to Y, separate from the B SHOOT/STEAL surface; customization preserves that separation. Direct teammate passing remains available on offense. Desktop also shows receiver shortcut buttons; the compact mobile layout hides that row, keeping the assigned PASS button and taps on teammates for passing. Overlay wrappers must allow taps on uncovered court areas to reach the players. Keyboard shortcuts retain their actions regardless of the touch assignments.
 
 Steer toward the intended runner before pressing THRU PASS. An alley-oop requires a suitable teammate near the rim and an attack aimed toward the basket from close enough range. The button changes from **THRU** to **LOB** when the current aim and positions allow that pass. The lob is a pass until the teammate reaches it; it must not count as a shot or score merely because it travels toward the hoop. Call **High pick & roll** in the playbook to bring a screener up; Y no longer calls the screen directly.
 
-Give a made basket a readable beat before restarting the next possession. Pocket College Hoops holds the scoring scene for **1.0 simulation second**, followed by **1.25 simulation seconds** for an assisted inbound. This also follows a made final free throw. Pause both clocks during that reset and inbound. Preserve steering and sprint holds, but do not accept or queue a shot during the reset. A made basket with an additional free throw keeps the free-throw sequence; a basket that ends the period proceeds to the period break.
+At the rim, a short press and release of SHOOT attempts a layup or dunk without requiring a full jumper meter. The optional quick meter gives a small timing benefit: a layup meter spans **420 ms of simulation time**, a dunk meter **320 ms**, with the ideal at **65%** of either meter. Tap releases receive forgiving finish timing, while player ability, position, fatigue, and defensive pressure still matter. No timing result guarantees a make. Alley-oops finish automatically only after a successful catch and remain contestable. Jumpers and free throws retain the **1,200 ms** hold-and-release meter. Capture the shot profile when the player presses the button so moving across finishing range cannot abruptly change the held meter's speed. Reassess the legal shot type at release; a close-range press must not allow a dunk after the carrier moves away from the rim.
 
-Pocket College Hoops defaults to **80% game pace**, adjustable from **60% to 100% in 5-point steps** in the lobby and Pause. Apply that pace to movement, ball travel, AI reaction timing, clocks, cooldowns, restarts, and the shot meter together. The green release target keeps its place in the meter; lower pace gives the player more real time to reach it. At 80%, a full shot hold takes **1.5 real seconds**, the approximately 500 ms possession guard takes **625 ms**, and the scoring reset plus inbound takes about **2.8 seconds**. Menus clear held actions before a pace change, and replay runs at half the selected pace. Keep interface feedback and camera movement responsive while the game slows.
+Give a made basket a readable beat before restarting the next possession. Players turn and jog to the next possession, the inbounder reaches the boundary, and an actual pass brings the ball back into play. This also follows a made final free throw. Pause both clocks during the scoring reset and inbound setup/flight; resume on the inbounds touch. Preserve steering and sprint holds, but do not accept or queue a shot during the reset. A made basket with an additional free throw keeps the free-throw sequence; a basket that ends the period proceeds to the period break.
+
+Pocket College Hoops defaults to **80% game pace**, adjustable from **60% to 100% in 5-point steps** in the lobby and Pause. Apply that pace to movement, ball travel, AI reaction timing, clocks, cooldowns, restarts, and the shot meter together. The green release target keeps its place in the meter; lower pace gives the player more real time to reach it. At 80%, a full jumper/free-throw hold takes **1.5 real seconds** and its ideal release is **975 ms**. The optional ideal layup release is about **341 ms**, the dunk release **260 ms**, and the approximately 500 ms possession guard takes **625 ms**. Restart length also depends on players reaching their positions on foot. Menus clear held actions before a pace change, and replay runs at half the selected pace. Keep interface feedback and camera movement responsive while the game slows.
 
 The face-button letters describe the **on-screen touch layout**. Pocket College Hoops supports keyboard and touch input; the diamond alone does not add physical gamepad support. Only advertise connected-controller support after that input path is implemented and verified.
 
@@ -79,10 +81,12 @@ When implementing or revising a controller, verify these behaviors in the actual
 - Keep STEAL held past the shot guard: **no automatic charge or shot**.
 - Press during the guard and wait: **nothing fires later**.
 - Release, then make a new press after the guard: a normal shot can begin.
-- Press PASS while defending: the nearest eligible teammate is selected.
+- Press PASS while defending: a different eligible teammate is selected on every fresh press; with stable positions, presses alternate between the two closest to the ball.
 - Recover a loose ball while holding movement: movement continues; no attack is synthesized.
 - Complete a same-team pass: offensive labels remain stable in flight, and the catch does not execute an earlier shot press.
-- Change ballhandler, pause, or lose focus during a charge: the old release cannot shoot.
+- Change ballhandler, fall down, pause, or lose focus during a charge: the old release cannot shoot.
+- Tap SHOOT near the rim: a quick, imperfect finish releases without waiting for a jumper meter. Hold briefly for a timing benefit; move across finishing range during the hold and confirm the meter retains its starting speed.
+- Shoot a jumper or free throw: the normal hold-and-release timing remains available.
 - Hold movement with one finger and use an action with another: both retain independent ownership.
 - Swap two touch assignments: all four action pairs remain available, and their labels and accessible names follow the new positions.
 - Reload in the same browser: custom preferences return. Use Reset button mapping: B returns to SHOOT/STEAL and X to SPRINT, with A PASS/SWITCH and Y THRU PASS/BLOCK; controls size, opacity, and handedness stay as chosen.

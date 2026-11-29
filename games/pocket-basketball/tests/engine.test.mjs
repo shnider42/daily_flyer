@@ -10,6 +10,10 @@ function team(id, overrides = {}) {
 }
 const fixture = options => new Match({ home: team('HOME'), away: team('AWAY'), seed: 100, ...options });
 function advance(m, seconds, input = {}) { for (let elapsed = 0; elapsed < seconds; elapsed += 1 / 60) m.step(1 / 60, input); }
+function until(m, condition, limit = 1200) {
+  for (let i = 0; i < limit && !condition(); i++) m.step(1 / 60);
+  assert.ok(condition(), `state reached within ${limit} frames`);
+}
 function live(options) {
   const m = fixture(options); advance(m, 1); return m;
 }
@@ -207,12 +211,13 @@ test('steals require physical proximity and have a cooldown', () => {
   assert.equal(m.action('steal'), false);
 });
 
-test('nearest switch includes the current defender and stays stable on repeated presses', () => {
+test('switch alternates the two closest active players while automatic selection keeps ties stable', () => {
   const m = live(); const own = m.active(0), opponent = m.active(1)[0];
   opponent.x = 250; opponent.y = 400; m._giveBall(opponent);
   own.forEach((p, i) => { p.x = 100 + i * 25; p.y = 700; });
   own[2].x = 250; own[2].y = 415; m.controlled = own[2].id;
-  for (let i = 0; i < 5; i++) { assert.equal(m.action('switch'), true); assert.equal(m.controlled, own[2].id); }
+  own[3].x = 250; own[3].y = 430;
+  for (let i = 0; i < 6; i++) { assert.equal(m.action('switch'), true); assert.equal(m.controlled, own[i % 2 ? 2 : 3].id); }
   own[2].x = 235; own[2].y = 400; own[3].x = 265; own[3].y = 400;
   assert.equal(m.nearestDefender().id, own[2].id, 'an equal-distance tie retains the selected defender');
 });
@@ -283,7 +288,7 @@ test('inbound setup expires awarded-possession grace before play resumes and sna
   const oldEpoch = m.possessionEpoch;
   m._prepareInbound(0, { x: 250, y: 700 }, .85, 30);
   assert.equal(m.possessionEpoch, oldEpoch + 1); assert.ok(m.shootGraceUntil > m.elapsed);
-  advance(m, .9); assert.equal(m.phase, 'live'); assert.ok(m.elapsed > m.shootGraceUntil);
+  until(m, () => m.phase === 'live'); assert.equal(m.phase, 'live'); assert.ok(m.elapsed > m.shootGraceUntil);
   const snapshot = m.snapshot();
   assert.equal(snapshot.possessionEpoch, m.possessionEpoch);
   assert.equal(snapshot.possessionChangedAt, m.possessionChangedAt);
@@ -294,6 +299,7 @@ test('a defender blocking a shot out of bounds gives the offense the ball withou
   const { m, p } = isolatedShooter(); m.random = () => 0;
   m.action('shoot', { timing: .65 }); const defender = m.active(1)[0];
   defender.x = m.ball.x + 15; defender.y = m.ball.y; m.shotClock = 8;
+  m.random = () => .2; // A clean block roll, above the late-contact foul threshold.
   assert.equal(m._block(defender), true); assert.equal(m.ball.flight, null); assert.equal(m.lastTouch, 1);
   m.ball.x = -2; m.ball.vx = -50; m._stepBall(1 / 60);
   assert.equal(m.possession, p.team); assert.equal(m.phase, 'inbound'); assert.equal(m.shotClock, 8);
@@ -314,23 +320,25 @@ test('fifth foul replaces the disqualified player from the bench', () => {
 
 test('a foul during an AI update stops all later live-ball actors in that step', () => {
   const m = live({ human: -1 }); let updates = 0;
+  const before = { x: m.active(0)[0].x, y: m.active(0)[0].y };
   m._moveAI = () => { updates++; if (updates === 1) m._foul(m.active(1)[0], m.active(0)[0], { shooting: true, shots: 2 }); };
   m.step(1 / 60); assert.equal(updates, 1); assert.equal(m.phase, 'freeThrow');
   const shooter = m.player(m.freeThrows.shooter);
-  assert.equal(shooter.x, 250); assert.equal(shooter.y, 190);
+  assert.equal(shooter.x, before.x); assert.equal(shooter.y, before.y, 'the whistle stops live actions without teleporting the shooter');
+  assert.equal(m.freeThrows.ready, false);
 });
 
 test('seventh team foul creates one-and-one; missed front end cancels the second', () => {
   const m = live(); m._moveAI = () => {}; m.teamFouls[1] = 6;
   m._foul(m.active(1)[0], m.active(0)[0]); assert.equal(m.phase, 'freeThrow'); assert.equal(m.freeThrows.oneAndOne, true);
-  m.random = () => .999; advance(m, 1); assert.equal(m.action('shoot', { timing: 0 }), true); advance(m, 1);
+  m.random = () => .999; until(m, () => m.freeThrows?.ready && m.phaseTime <= 0); assert.equal(m.action('shoot', { timing: 0 }), true); advance(m, 1);
   assert.equal(m.freeThrows, null); assert.equal(m.score[0], 0); assert.equal(m.phase, 'live');
 });
 
 test('tenth team foul awards two shots even if first misses; free throws stop both clocks', () => {
   const m = live(); m.teamFouls[1] = 9; m._foul(m.active(1)[0], m.active(0)[0]);
   assert.equal(m.freeThrows.oneAndOne, false); const clock = m.clock, shotClock = m.shotClock;
-  m.random = () => .999; advance(m, 1); m.action('shoot', { timing: .1 }); advance(m, 1);
+  m.random = () => .999; until(m, () => m.freeThrows?.ready && m.phaseTime <= 0); m.action('shoot', { timing: .1 }); advance(m, 1);
   assert.equal(m.freeThrows.remaining, 1); assert.equal(m.clock, clock); assert.equal(m.shotClock, shotClock);
   m.random = () => 0; advance(m, 1); m.action('shoot', { timing: .65 }); advance(m, 1);
   assert.equal(m.score[0], 1); assert.ok(m.drainEvents().some(e => e.type === 'score' && e.shotType === 'freeThrow'));
@@ -348,7 +356,7 @@ test('halftime resets team fouls and switches ends; overtime carries fouls', () 
   const m = live(); m.teamFouls = [8, 9]; m.clock = .01; advance(m, .04);
   assert.equal(m.phase, 'halftime'); m.action('continue');
   assert.deepEqual(m.teamFouls, [0, 0]); assert.equal(m.attackDir(0), 1);
-  advance(m, 1.2); m.score = [8, 8]; m.teamFouls = [7, 10]; m.clock = .01; advance(m, .04);
+  until(m, () => m.phase === 'live'); m.score = [8, 8]; m.teamFouls = [7, 10]; m.clock = .01; advance(m, .04);
   assert.equal(m.period, 3); assert.equal(m.clock, 60); assert.deepEqual(m.teamFouls, [7, 10]);
 });
 
