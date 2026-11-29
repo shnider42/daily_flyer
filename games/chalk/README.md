@@ -1,6 +1,54 @@
 # CHALK
 
-Version 1.22.0 deepens sniper optics and adds anti-tank and night-specialist loadouts, while preserving the equipment selector, mobile sticks, and existing co-op. CHALK is a standalone Daily Flyer top-down squad game inspired by the Battle of Mogadishu, 3–4 October 1993. The four-person squad, missions, dialogue, and outcomes are fictionalized; the ten standalone operations are explicitly fictional scenarios.
+Version 1.23.0 extends sniper reach, smooths scoped aiming, widens visual settings, strengthens nearby gunfire, and adds richer blast and armor effects. CHALK is a standalone Daily Flyer top-down squad game inspired by the Battle of Mogadishu, 3–4 October 1993. The four-person squad, missions, dialogue, and outcomes are fictionalized; the ten standalone operations are explicitly fictional scenarios.
+
+## Scope, explosions and armor sound: version 1.23.0
+
+### Longer, smoother scoped aim
+
+**Settings → Aim & controls** now has independent **Scoped sensitivity** (10–200%, default **50%**), **Scope smoothing** (0–300 ms, default **120 ms**) and **Scoped viewing distance** (25–225 game metres, default **150 m**). Desktop cursor motion changes the scoped bearing and distance; the right mobile stick steers the scope while retaining its existing deliberate outer firing ring. Camera and reticle move together. Fire and scoped pings use the displayed world target on both input types, including the frame in which the soldier moves. Zoom still offers **2× / 4× / 6×** and preserves the aimed point.
+
+The playable squad's sniper projectile range is now **2,400 world units**, with scoped daylight sight reaching **1,800 / 2,200 / 2,400** units at 2× / 4× / 6×. Night reach is **1,400 / 1,700 / 2,000**. Eight world units equal one displayed game metre; these are fictional balance distances. Enemy sniper range and acquisition are unchanged. Walls, hulls, smoke, flash blindness and the narrower high-power sight cone remain effective. The scoped ray stops at the district edge without changing bearing; turning inland restores the requested range. This prevents empty off-map views and co-op aim-coordinate clipping.
+
+### Wider visual controls
+
+| Setting | Range |
+| --- | --- |
+| Desktop camera zoom | 50–200% |
+| Mobile camera zoom | 45–160% |
+| Look toward aim | 0–200% |
+| Crosshair size | 50–300% |
+| Desktop panel size | 65–180% |
+| Mobile HUD size | 65–150% |
+| Left stick size | 40–160% |
+| Right stick size | 60–250% |
+| Battlefield brightness | 60–160% |
+| Battlefield contrast | 60–180% |
+| Explosion effects | 0–150% |
+
+Render resolution adds 50%, 125% and 150% choices alongside Auto, 75% and 100%, retaining bounded render buffers. Brightness/contrast affect the battlefield canvas; HUD readability and actual sight rules remain separate. Fog density retains its full 0–100% range and original **25%** default. Ordinary camera, stick and HUD defaults remain unchanged. Large desktop panels and sticks fit available screen space without rewriting the saved preference. Mobile Gear placement reserves the real weapon/status height, including the 44-pixel scope-power button.
+
+### Blast presentation and wall strikes
+
+Real frag, launcher, rocket and tank-shell detonations now drive a brief warm core and pressure front, then expanding dust, lingering smoke and flying fragments. Wall strikes use the actual contact position, material and outward normal captured before breach geometry changes. Canonical wall openings gain persistent seeded rubble; a non-breaching frag still produces a surface impact without becoming a masonry-demolition weapon.
+
+Cosmetic smoke does not become tactical smoke or alter damage, cover, collision or simulation randomness. Effects require a visible origin and keep the existing sight, wall, roof and smoke gates. Event IDs prevent repeated co-op snapshots from replaying an explosion. Active blasts are capped at ten, or six in Performance mode, with lower particle budgets in that mode. Reduced motion suppresses added blast flashes and flying chips. **Settings → Video → Explosion effects** adjusts presentation independently of combat.
+
+### Nearby shots and armored vehicles
+
+**Settings → Audio → Nearby gunfire** defaults to **200% of the previous direct report level** and ranges from 50–300%. Own fire and shots within 80 world units receive the full boost, which smoothly returns to the original mix by 480 units. Distant reports and reflection feeds retain their previous levels and processing. The existing limiter and voice budgets remain; the numerical gain is not a claim of twice the perceived loudness.
+
+**Armored vehicles** has its own 0–100% slider, defaulting to 100%. Tanks and APCs have distinct cached engine beds, movement-driven tracks and turret servos. At most two known nearby hulls contribute, with up to three mechanical layers each. Movement uses authoritative pose changes and simulation timestamps, preserving continuity between co-op snapshots and stopping stale motion. Wrecks and unknown enemy vehicles do not create these loops. Tanks/APCs replace their generic engine bed; trucks retain it. Actual cannon shots have a deeper pressure/recoil body and mechanical tail, and hull strikes produce material resonance within the established impact/voice limits. Pause, mute, removal and transport resets clear the appropriate sounds.
+
+### Tank status
+
+Armor remains **AI-operated**. Existing vehicles have solid moving hulls, independent turrets, finite ammunition, physical shells, weapon-dependent damage, mobility failures, six-second mobility repairs, wreck cover and commander's Hold armor / Resume route orders. Night Relief has friendly APCs; Breakwater and Gatehouse have friendly tanks; Split Channel has a hostile tank; Freight Line has a recovery carrier and hostile tank. Cordon and Dead Engine use trucks. These scenarios share the same vehicle foundation.
+
+Named **Abrams / Bradley** chassis and player **driver, gunner and commander/spotter** stations are still proposals in [Combined-arms roles](docs/combined-arms-roles.md). They are not offered as empty loadouts. The next useful crew implementation is one controllable vehicle with safe boarding/exiting, seat ownership, AI filling assigned living crew and matching desktop/mobile controls, before adding the second chassis. Competitive squad play remains [design only](docs/squad-versus-squad-design.md).
+
+### Validation
+
+The full suite passes **705/705 tests**; the frontend build passes syntax checks and **678/678 tests**; the authoritative server gate passes **365/365 tests** (these suites overlap). Release validation is recorded in `public/release.json`. Automated coverage exercises the actual input handlers, target/camera transforms, long-range physical projectile hits and cover, event visibility/deduplication, settings migration and slider endpoints, audio routing/budgets and repeated co-op snapshots. Browser layout checks include 375 × 667 portrait, 812 × 375 landscape and 1024 × 768 desktop, including enlarged panels and scoped Gear placement. A 1280 × 720 preview also verified an actual launcher wall strike and the persistent breach rubble through ordinary Gear controls. Physical-phone multitouch and speaker/headphone listening remain outside these checks.
 
 ## Specialist loadouts and optics: version 1.22.0
 

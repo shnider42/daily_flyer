@@ -36,13 +36,13 @@ function fitStick(requested, budget, kind) {
  * safe bottom inset. CSS must apply these values directly, without adding a
  * second safe-area offset. Saved preference values are never modified.
  */
-export function touchControlLayout({ width = 390, height = 844, moveScale = .8, aimScale = 1.5, left = 8, right = 8, bottom = 14, landscape = false } = {}) {
+export function touchControlLayout({ width = 390, height = 844, moveScale = .8, aimScale = 1.5, aimStatusHeight = 70, left = 8, right = 8, bottom = 14, landscape = false } = {}) {
   width = Math.max(160, number(width, 390)); height = Math.max(180, number(height, 844));
   left = clamp(number(left, 8), 0, width / 4); right = clamp(number(right, 8), 0, width / 4);
   bottom = clamp(number(bottom, 14), 0, height / 4);
   landscape = landscape === true;
-  const desiredMove = clamp(number(moveScale, .8), .6, 1.2) * 100;
-  const desiredAim = clamp(number(aimScale, 1.5), 1, 2) * 100;
+  const desiredMove = clamp(number(moveScale, .8), .4, 1.6) * 100;
+  const desiredAim = clamp(number(aimScale, 1.5), .6, 2.5) * 100;
   const usable = width - left - right;
   const dockWidth = landscape ? Math.min(139, usable * .3) : Math.min(48, usable * .2);
   const nominalGap = landscape ? 16 : 8;
@@ -58,7 +58,7 @@ export function touchControlLayout({ width = 390, height = 844, moveScale = .8, 
   const center = (gapLeft + gapRight) / 2;
   const dock = { left: center - dockWidth / 2, bottom: bottom + (landscape ? 3 : 8), width: dockWidth, height: landscape ? 46 : 104, vertical: !landscape };
   const moveActions = { left, bottom: bottom + move.padHeight + 8, width: 155, height: 44 };
-  const aimStatus = { right, bottom: bottom + aim.padHeight + 8, width: Math.min(128, aim.padWidth), height: 70 };
+  const aimStatus = { right, bottom: bottom + aim.padHeight + 8, width: Math.min(128, aim.padWidth), height: clamp(number(aimStatusHeight, 70), 58, height * .5) };
   // Regroup extends beyond the smaller movement pad. In an unusually narrow
   // viewport, put that row above the aim pad rather than crossing its hit area.
   if (moveActions.left + moveActions.width > aim.left - 4) moveActions.bottom = Math.max(moveActions.bottom, bottom + aim.padHeight + 8);

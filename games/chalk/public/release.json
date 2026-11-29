@@ -1,6 +1,6 @@
 {
   "game": "CHALK",
-  "version": "1.22.0",
+  "version": "1.23.0",
   "date": "2026-11-29",
   "missions": 14,
   "roles": [
@@ -50,12 +50,12 @@
       "leftDefault": 0.8,
       "rightDefault": 1.5,
       "leftRange": [
-        0.6,
-        1.2
+        0.4,
+        1.6
       ],
       "rightRange": [
-        1,
-        2
+        0.6,
+        2.5
       ],
       "nominalDiameterPixels": 100,
       "responsiveFit": "Requested sizes persist; pickup pads, central buttons and safe-area insets constrain effective sizes without overlap",
@@ -85,7 +85,14 @@
       "flashbang ringing volume",
       "keyboard and mouse rebinding",
       "two shortcuts per action",
-      "replayable introduction"
+      "replayable introduction",
+      "scoped sensitivity",
+      "scope smoothing",
+      "scoped viewing distance",
+      "battlefield brightness and contrast",
+      "explosion effects",
+      "nearby gunfire level",
+      "armored vehicle level"
     ],
     "performance": "cached effects, cropped map rendering, bounded render buffers, change-only HUD updates",
     "diagnostics": "F3: FPS, frame time and actual Canvas 2D buffer dimensions",
@@ -108,8 +115,8 @@
       "direction": "Scroll up to zoom in; down to zoom out",
       "focus": "Existing camera follows the controlled soldier, retaining nearby-squad HUD clearance and mouse/world mapping",
       "range": [
-        0.8,
-        1.4
+        0.5,
+        2
       ],
       "step": 0.05,
       "input": "Desktop battlefield only; normalized pixel/line/page wheel input, accumulated fine gestures, bounded bursts and immediate reversal at limits",
@@ -305,13 +312,23 @@
     },
     "fieldSpeech": "Independent allied speech stays physical/local; it never becomes a remote player radio message",
     "hostileCalls": "Rare nonverbal contact/advance calls from actual alert enemies, with actor/group/global spacing and existing physical propagation/occlusion. No added radio or reveal marker.",
-    "armorReports": "Cached procedural tank-cannon report and existing support-weapon recording treatment for mounted MG, within the existing voice and arrival limits.",
+    "armorReports": "Cached tank/APC engines, motion-driven tracks and turret servo; at most2 known public nearby hulls with3 layers each. Deeper one-voice cannon body/recoil/tail and physical metal hull resonance within existing budgets. Separate armor slider0–1, default1; no duplicate generic engine for armored hulls.",
     "hostileCallMinimumSpacingSeconds": {
       "global": 20,
       "soldier": 60,
       "group": 45
     },
-    "rocketLaunch": "One cached procedural ignition/exhaust voice with spatial/distance processing; existing propagation and voice budgets remain in force."
+    "rocketLaunch": "One cached procedural ignition/exhaust voice with spatial/distance processing; existing propagation and voice budgets remain in force.",
+    "nearGunfire": {
+      "default": 2,
+      "range": [
+        0.5,
+        3
+      ],
+      "fullBoostWorldUnits": 80,
+      "unchangedAtWorldUnits": 480,
+      "routing": "Boost only the direct report; distant filtering/gain and echo/reverb feed remain unchanged. Existing limiter and budgets remain."
+    }
   },
   "campaignMissions": 4,
   "standaloneOperations": 10,
@@ -431,21 +448,22 @@
   },
   "people": "Stable clothing, skin, headwear, load-bearing kit and small build differences; boots, shoulder seams, packs, radios, hands and readable specialties. Individual gait phases, restrained idle movement, reload gestures and reduced-motion support. Independent friendly squads use a distinct ring and leader callsign.",
   "validation": {
-    "fullTests": 665,
-    "frontendBuildTests": 638,
-    "authoritativeServerTests": 359,
+    "fullTests": 705,
+    "frontendBuildTests": 678,
+    "authoritativeServerTests": 365,
     "suitesOverlap": true,
     "browserLayoutChecks": [
       "375x667 portrait",
       "812x375 landscape",
-      "1280x720 desktop"
+      "1024x768 desktop",
+      "1280x720 effects preview"
     ],
     "mobileControls": "Actual production event handlers cover independent sticks, fire hysteresis, one rocket per physical outward gesture, no rearm through Aid/throw suppression, pause/selection/resize cancellation and context-only scope zoom.",
-    "browserChecks": "375 × 667 portrait scope2/4/6 and stable aim distance;812 × 375 landscape NVG and safe rocket selection;1280 × 720 desktop scope wheel and restored ordinary camera wheel. Ammo remained unchanged during equipment/zoom operations.",
+    "browserChecks": "New scope defaults and audio controls; maximum desktop HUD size with fitted panel separation; mobile HUD150% with scoped2/4/6 power and Gear tray separated from real status height in portrait/landscape. Actual 40mm wall detonation and later persistent breach rubble rendered through ordinary Gear controls; no page-origin JavaScript errors observed.",
     "mobileLimit": "Viewport and automated gesture checks; no physical-phone multitouch or mobile Safari validation.",
-    "audioLimit": "Automated event/propagation/voice-budget checks and one cached rocket-launch voice; speaker/headphone balance remains to be playtested.",
+    "audioLimit": "Automated production report routing and generated-waveform checks; exact unchanged distant firearm mix, bounded armor loops, snapshot continuity and teardown. Speaker/headphone balance remains to be playtested.",
     "missionCompletion": "All14 missions complete with an AI leader and a human following, plus solo/two-human objective progression checks. Completion drivers use ordinary movement and interactions with combat disabled; weapon, damage, sight and combat-AI tests run separately.",
-    "baselineRelease": "1.22.0",
+    "baselineRelease": "1.23.0",
     "desktopVisibilityPatch": {
       "version": "1.20.1",
       "frontendBuildTests": 561,
@@ -482,6 +500,10 @@
       "roleCount": 8,
       "coverage": "Authoritative scope stability and zoom; genuine magnification with target-preserving transforms; physical finite rockets and armor impacts; night sight, flash and wall/smoke gating; production input handlers and protocol13 transport/cancellation.",
       "freightLine": "Exact reported seed survives60sec idle with normal combat, all4standing and full carrierHP; actual AIrocket-created wreck still permits AI-led recon; required vehicles remain damageable."
+    },
+    "scopeEffectsRelease": {
+      "version": "1.23.0",
+      "coverage": "Long-range authoritative sniper hit/cover checks, world-bound ray/zoom anchor, prepared scoped shot/reticle match, touch threshold independence, blast event history/visibility/material impacts, close-only firearm gain and bounded physical armor audio."
     }
   },
   "fogDensity": {
@@ -522,5 +544,117 @@
       "Bradley"
     ],
     "occupants": "Existing living squad actors, AI control for assigned nonhuman crew; no automatic replacement occupants."
+  },
+  "scopeFeel": {
+    "sensitivity": {
+      "default": 0.5,
+      "range": [
+        0.1,
+        2
+      ]
+    },
+    "smoothingSeconds": {
+      "default": 0.12,
+      "range": [
+        0,
+        0.3
+      ]
+    },
+    "viewingDistanceWorldUnits": {
+      "default": 1200,
+      "range": [
+        200,
+        1800
+      ]
+    },
+    "squadProjectileRange": 2400,
+    "daySightAt2x4x6x": [
+      1800,
+      2200,
+      2400
+    ],
+    "nightSightAt2x4x6x": [
+      1400,
+      1700,
+      2000
+    ],
+    "aim": "Camera, reticle, shot and scoped ping share the displayed world target; prepared touch frames preserve the same point through actor movement. District-edge ray clipping preserves bearing and requested inland reach.",
+    "enemyRangeUnchanged": true,
+    "gameWorldUnitsPerDisplayedMetre": 8
+  },
+  "visualSettings": {
+    "cameraZoom": [
+      0.5,
+      2
+    ],
+    "mobileCameraZoom": [
+      0.45,
+      1.6
+    ],
+    "cameraLookahead": [
+      0,
+      2
+    ],
+    "crosshairScale": [
+      0.5,
+      3
+    ],
+    "hudScale": [
+      0.65,
+      1.8
+    ],
+    "mobileHudScale": [
+      0.65,
+      1.5
+    ],
+    "touchMoveSize": [
+      0.4,
+      1.6
+    ],
+    "touchAimSize": [
+      0.6,
+      2.5
+    ],
+    "battlefieldBrightness": [
+      0.6,
+      1.6
+    ],
+    "battlefieldContrast": [
+      0.6,
+      1.8
+    ],
+    "blastEffects": [
+      0,
+      1.5
+    ],
+    "renderScale": [
+      "auto",
+      0.5,
+      0.75,
+      1,
+      1.25,
+      1.5
+    ],
+    "fitting": "Saved large panel/stick sizes fit available space; scope zoom/status height is reserved above mobile aiming."
+  },
+  "blastEffects": {
+    "default": 1,
+    "range": [
+      0,
+      1.5
+    ],
+    "sources": [
+      "frag",
+      "grenade",
+      "rocket",
+      "tank-cannon"
+    ],
+    "presentation": "Brief warm core and pressure front, directional wall dust/chips, lingering blast smoke and canonical breach rubble. Actual pre-breach contact metadata; current sight/roof/smoke clipping.",
+    "activeLimit": 10,
+    "performanceActiveLimit": 6,
+    "reducedMotion": "No added heat/pressure flash or flying chips; restrained dust/smoke remain.",
+    "cosmeticSmoke": true,
+    "eventDeduplication": true,
+    "combatRulesUnchanged": true
   }
 }

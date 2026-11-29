@@ -21,18 +21,18 @@ export class DesktopWheelZoom {
       this.reset(); return null;
     }
     const amount = Math.max(-6, Math.min(6, -delta / unit));
-    const zoom = Math.max(.8, Math.min(1.4, currentZoom));
+    const zoom = Math.max(.5, Math.min(2, currentZoom));
     const now = Number.isFinite(event.timeStamp) ? event.timeStamp : null;
     if ((now !== null && this.lastTime !== null && (now - this.lastTime > 250 || now < this.lastTime)) ||
         (this.remainder && Math.sign(this.remainder) !== Math.sign(amount))) this.remainder = 0;
     this.lastTime = now;
-    if ((amount > 0 && zoom === 1.4) || (amount < 0 && zoom === .8)) { this.reset(); return zoom; }
+    if ((amount > 0 && zoom === 2) || (amount < 0 && zoom === .5)) { this.reset(); return zoom; }
     this.remainder += amount;
     const steps = Math.trunc(this.remainder + Math.sign(this.remainder) * 1e-9);
     this.remainder -= steps;
     if (!steps) return zoom;
-    const next = Math.max(.8, Math.min(1.4, Math.round(zoom * 20 + steps) / 20));
-    if (next === .8 || next === 1.4) this.remainder = 0;
+    const next = Math.max(.5, Math.min(2, Math.round(zoom * 20 + steps) / 20));
+    if (next === .5 || next === 2) this.remainder = 0;
     return next;
   }
 }

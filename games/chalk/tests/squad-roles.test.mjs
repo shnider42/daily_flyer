@@ -235,7 +235,7 @@ test('a scoped sniper fires powerful finite shots at its own cadence and keeps s
   const bullet=game.bullets.find(b=>b.owner===actor.id);assert.equal(bullet.damage,80);
   assert.ok(Math.abs(Math.atan2(bullet.vy,bullet.vx))<.005,'stationary scope fire remains precise');
   assert.equal(ahead.visible,true);assert.equal(side.visible,false);
-  assert.equal(visionRange(actor,0,ahead),850);assert.equal(visionRange(actor,0,side),540);
+  assert.equal(visionRange(actor,0,ahead),1800);assert.equal(visionRange(actor,0,side),540);
   run(game,1,{observe:true,fire:true,aimX:1200,aimY:500});assert.equal(actor.ammo,4);
   run(game,.35,{observe:true,fire:true,aimX:1200,aimY:500});assert.equal(actor.ammo,3,'human sniper does not inherit hostile sniper recovery');
   game.world.walls=[{x:650,y:0,w:20,h:1900}];run(game,.2,{observe:true,aimX:1200,aimY:500});assert.equal(ahead.visible,false);

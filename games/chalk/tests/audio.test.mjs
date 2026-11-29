@@ -7,6 +7,7 @@ import { FIELD_RADIO_SPEAKER } from '../public/squad-voice.mjs';
 import { reverbImpulseData, environmentAt, eventEnvironment, acousticLineBlocked } from '../public/audio-environments.mjs';
 import { prepareBuildingInteriors } from '../public/building-geometry.mjs';
 import { SQUAD_ROLES } from '../public/squad-roles.mjs';
+import { nearGunfireGain } from '../public/weapon-reports.mjs';
 import { WORLD_UNITS_PER_METRE, SOUND_SPEED_MPS, MAX_PENDING_ARRIVALS, acousticTravelDelay,
   acousticSourceTime, acousticArrivalTime, acousticHearingRange, reportProfile } from '../public/acoustics.mjs';
 
@@ -71,6 +72,192 @@ function setup(t, { failedAssets = false } = {}) {
     contextState(state) { audio.context.state = state; audio.context.listeners.get('statechange')?.(); },
   };
 }
+
+test('nearby firearm loudness changes only the direct report through its bounded effects path', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ time: 10 }), player = state.squad[0];
+  assert.equal(audio.levels.nearGunfire, 2);
+  for (const [level, expected] of [[2, 2], [1, 1], [99, 3], [-2, .5]]) {
+    h.advance(1); audio.setLevels({ nearGunfire: level });
+    const before = new Set(audio.voices);
+    audio._shot({ type: 'shot', actorId: player.id, team: 'squad', weapon: 'rifle', x: player.x, y: player.y }, player, state);
+    const voices = [...audio.voices].filter(voice => !before.has(voice)), report = voices.find(voice => voice.kind === 'report');
+    assert.equal(voices.length, 1, 'the boost never creates an extra audible source');
+    assert.equal(report.gain, reportProfile('rifle').gain, 'source envelope and its wet feed retain their old level');
+    assert.equal(report.dryGain, expected);
+    assert.equal(audio.lastReport.directGain, report.gain * expected);
+    if (expected === 1) assert.equal(report.dry, null, 'legacy strength needs no extra graph node');
+    else {
+      assert.ok(report.output.connections.includes(report.dry));
+      assert.equal(report.dry.gain.value, expected);
+      assert.deepEqual(report.dry.connections, [audio.effectsBus], 'boost cannot bypass effects, hearing or master volume');
+    }
+  }
+  audio.setLevels({ nearGunfire: NaN }); assert.equal(audio.levels.nearGunfire, .5);
+  const limiter = audio.master.connections[0];
+  assert.equal(limiter.threshold.value, -12); assert.equal(limiter.ratio.value, 10);
+  assert.deepEqual(limiter.connections, [audio.context.destination], 'the existing output peak control remains in place');
+  audio.setLevels({ effects: 0, nearGunfire: 3 });
+  audio._shot({ type: 'shot', actorId: player.id, weapon: 'rifle', x: 0, y: 0 }, player, state);
+  assert.equal(audio.voices.size, 0, 'nearby strength cannot bypass mute');
+});
+
+test('nearby reports taper smoothly while every distant report keeps its previous source, filtering and gain', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ time: 10 }), player = state.squad[0];
+  for (const distance of [20, 80, 280, 480, 650, 1200]) {
+    h.advance(1);
+    const event = { type: 'shot', actorId: `source-${distance}`, team: 'allied', weapon: 'rifle', x: distance, y: 0 };
+    audio._shot(event, player, state);
+    const report = [...audio.voices].find(voice => voice.kind === 'report');
+    assert.ok(report);
+    assert.equal(report.dryGain, nearGunfireGain(distance, 2));
+    assert.ok(Math.abs(report.gain - reportProfile('rifle').gain * audio._spatial(event, player, state.world).gain) < 1e-12);
+    if (distance >= 480) assert.equal(report.dry, null, 'farther reports preserve the exact original graph');
+  }
+  const far = level => {
+    h.advance(1); audio.setLevels({ nearGunfire: level }); audio.distantShotBudget = 4;
+    audio._shot({ type: 'shot', actorId: 'distant', team: 'enemy', weapon: 'hostile', x: 1200, y: 0 }, player, state);
+    const report = [...audio.voices].find(voice => voice.kind === 'report');
+    return { gain: report.gain, dryGain: report.dryGain, buffer: report.source.buffer,
+      filters: report.nodes.filter(node => node?.type === 'highpass' || node?.type === 'lowpass').map(node => node.frequency.value),
+      wet: report.nodes.filter(node => node?.connections.some(target => Object.values(audio.reverbBanks).some(bank => bank.input === target))).map(node => node.gain.value) };
+  };
+  assert.deepEqual(far(.5), far(3), 'both ends of the slider leave distant reports and returns identical');
+});
+
+test('walls still attenuate nearby gunshots and the boost never reaches room or facade returns', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const blocked = prepareBuildingInteriors({ buildings: [{ id: 'room', x: 100, y: 100, w: 260, h: 220, tone: .5 }] });
+  const state = missionState({ time: 10 }), player = state.squad[0]; Object.assign(player, { x: 70, y: 170 });
+  const shot = { type: 'shot', actorId: 'neighbor', team: 'allied', weapon: 'rifle', x: 140, y: 170 };
+  const reports = [];
+  for (const world of [{ buildings: [] }, blocked]) {
+    h.advance(1); state.world = world; audio._shot(shot, player, state);
+    reports.push([...audio.voices].find(voice => voice.kind === 'report'));
+  }
+  assert.equal(reports[0].space.occluded, false); assert.equal(reports[1].space.occluded, true);
+  assert.equal(reports[0].dryGain, 2); assert.equal(reports[1].dryGain, 2);
+  assert.ok(Math.abs(reports[1].gain / reports[0].gain - .48) < 1e-12, 'wall loss remains applied before the close multiplier');
+  assert.equal(reports[1].nodes.find(node => node?.type === 'lowpass').frequency.value, 1350);
+
+  state.world = prepareBuildingInteriors({ buildings: [{ id: 'left', x: 100, y: 100, w: 260, h: 700 }, { id: 'right', x: 600, y: 100, w: 260, h: 700 }] });
+  Object.assign(player, { x: 480, y: 440 }); audio._ambience(state, player, .016);
+  const returns = [];
+  for (const level of [1, 3]) {
+    h.advance(2); audio.setLevels({ nearGunfire: level });
+    audio._shot({ type: 'shot', actorId: player.id, team: 'squad', weapon: 'rifle', x: player.x, y: player.y }, player, state);
+    const report = [...audio.voices].find(voice => voice.kind === 'report');
+    const sends = report.nodes.filter(node => node?.connections.some(target => Object.values(audio.reverbBanks).some(bank => bank.input === target)));
+    for (const send of sends) {
+      assert.ok(report.output.connections.includes(send), 'reverb taps before dry gain');
+      assert.ok(!report.dry?.connections.includes(send));
+    }
+    returns.push({ sends: sends.map(send => send.gain.value), reflections: [...audio.voices].filter(voice => voice.bus === 'reflection').map(voice => ({ gain: voice.gain, dryGain: voice.dryGain })) });
+  }
+  assert.deepEqual(returns[0], returns[1], 'room/street feed and discrete facade return levels remain unchanged');
+});
+
+test('nearby firearm control leaves cannon, launcher, impacts and voices on their established paths', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ time: 10 }), player = state.squad[0]; audio.setLevels({ nearGunfire: 3 });
+  audio._shot({ type: 'shot', actorId: 'tank', team: 'allied', weapon: 'tank-cannon', x: 20, y: 0 }, player, state);
+  const cannon = [...audio.voices].find(voice => voice.kind === 'report');
+  assert.equal(cannon.dryGain, 1); assert.equal(cannon.dry, null);
+  for (const [kind, bus] of [['impact', 'effects'], ['street-echo', 'reflection'], ['distress', 'distress'], ['speech', 'squad']]) {
+    const voice = audio._voice({ buffer: audio.noise, duration: .1, gain: .1, kind, bus, dryGain: 3 });
+    assert.equal(voice.dryGain, 1); assert.equal(voice.dry, null);
+  }
+});
+
+test('known armor has bounded distinct engine, track and turret beds without duplicating the old engine', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ coop: true, time: 10 }), player = state.squad[0];
+  state.vehicles = [
+    { id: 'tank', kind: 'tank', team: 'ally', active: true, hp: 420, x: 100, y: 0, angle: 0, turretAngle: 0 },
+    { id: 'carrier', kind: 'apc', team: 'ally', active: true, hp: 300, x: 180, y: 0, angle: 0, turretAngle: 0 },
+    { id: 'reserve', kind: 'tank', team: 'ally', active: true, hp: 420, x: 250, y: 0, angle: 0, turretAngle: 0 },
+    { id: 'unseen', kind: 'tank', team: 'enemy', visible: false, active: true, hp: 420, x: 10, y: 0, angle: 0, turretAngle: 0 },
+  ];
+  audio._ambience(state, player, .016);
+  assert.equal(audio.loops.has('engine'), false, 'armored engines replace the generic bed instead of doubling it');
+  assert.equal([...audio.loops.keys()].filter(key => key.startsWith('armor:')).length, 2);
+  assert.equal(audio.armorMotion.has('unseen'), false, 'private enemy poses cannot create a mechanical tracker');
+  assert.notEqual(audio.loops.get('armor:tank:engine').buffer, audio.loops.get('armor:carrier:engine').buffer);
+  h.advance(.1); state.time += .1;
+  for (const vehicle of state.vehicles) { vehicle.x += 4; vehicle.turretAngle = .1; }
+  audio._ambience(state, player, .1);
+  const mechanics = [...audio.loops].filter(([key]) => key.startsWith('armor:'));
+  assert.equal(mechanics.length, 6, 'only the nearest two known vehicles allocate at most three layers each');
+  for (const [, loop] of mechanics) {
+    assert.equal(loop.bus, 'effects');
+    assert.ok(loop.panner.connections.includes(audio.effectsBus));
+    assert.ok(loop.volume.gain.value > 0 && loop.volume.gain.value <= .15);
+  }
+  const track = audio.loops.get('armor:tank:track'), source = track.source, level = track.volume.gain.value, rate = source.playbackRate.value;
+  for (let frame = 0; frame < 12; frame++) { h.advance(1 / 60); audio._ambience(state, player, 1 / 60); }
+  assert.equal(audio.loops.get('armor:tank:track').source, source);
+  assert.equal(track.volume.gain.value, level); assert.equal(track.source.playbackRate.value, rate, 'repeated network snapshots do not pulse track speed');
+  h.advance(.2); audio._ambience(state, player, .016);
+  assert.equal(audio.loops.has('armor:tank:track'), false, 'stale snapshots cannot sustain invented movement');
+  assert.equal(audio.loops.has('armor:tank:turret'), false);
+  assert.ok(source.stoppedAt > 0);
+  assert.ok(audio.loops.has('armor:tank:engine'), 'a known running vehicle can still idle');
+});
+
+test('armor layers obey their own level, effects mute, removal, wrecks, scene changes and transport resets', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ coop: true, time: 10, vehicles: [{ id: 'tank', kind: 'tank', team: 'ally', active: true, hp: 420, x: 80, y: 0, turretAngle: 0 }] });
+  audio.tick(state, .016, { epoch: 1 });
+  audio.setLevels({ ambience: 0 });
+  assert.ok(audio.loops.has('armor:tank:engine'), 'real engine sound belongs to effects, not the city ambience slider');
+  h.advance(.1); state.time += .1; state.vehicles[0].x += 4; state.vehicles[0].turretAngle += .1;
+  audio.tick(state, .1, { epoch: 1 });
+  assert.ok(audio.loops.has('armor:tank:track'));
+  const movingSource = audio.loops.get('armor:tank:track').source;
+  audio.tick(state, .016, { epoch: 2 });
+  assert.equal(audio.loops.has('armor:tank:track'), false, 'reconnect starts from a fresh observed pose');
+  assert.ok(movingSource.stoppedAt > 0);
+  for (const patch of [{ armor: 0 }, { effects: 0 }, { master: 0 }]) {
+    audio.setLevels(patch); assert.equal([...audio.loops.keys()].some(key => key.startsWith('armor:')), false);
+    assert.equal(audio.armorMotion.size, 0);
+    audio.setLevels({ armor: 1, effects: 1, master: 1 }); audio._ambience(state, state.squad[0], .016);
+    assert.ok(audio.loops.has('armor:tank:engine'));
+  }
+  state.vehicles[0].wreck = true; audio._ambience(state, state.squad[0], .016);
+  assert.equal([...audio.loops.keys()].some(key => key.startsWith('armor:')), false); assert.equal(audio.armorMotion.size, 0);
+  state.vehicles[0].wreck = false; audio._ambience(state, state.squad[0], .016);
+  state.vehicles = []; audio._ambience(state, state.squad[0], .016);
+  assert.equal([...audio.loops.keys()].some(key => key.startsWith('armor:')), false);
+  state.vehicles = [{ id: 'tank', kind: 'tank', team: 'ally', active: true, hp: 420, x: 80, y: 0 }];
+  for (const scene of ['menu', 'paused']) {
+    audio.setScene('mission'); audio._ambience(state, state.squad[0], .016); audio.setScene(scene);
+    assert.equal([...audio.loops.keys()].some(key => key.startsWith('armor:')), false); assert.equal(audio.armorMotion.size, 0);
+  }
+});
+
+test('physical hull impacts use one cached resonance and remain under armor and surface-voice limits', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ time: 10, vehicles: [{ id: 'tank', kind: 'tank', x: 80, y: 0, hp: 420 }] }), player = state.squad[0];
+  audio._impact({ id: 3, type: 'impact', material: 'metal', propId: 'tank', x: 80, y: 0 }, player, state);
+  const hull = [...audio.voices].find(voice => voice.kind === 'armor-impact');
+  assert.ok(hull); assert.equal(hull.source.buffer, audio.impactBuffers.get('armor:0')); assert.equal(hull.armor, true);
+  audio._impact({ id: 4, type: 'impact', material: 'metal', propId: 'unknown', x: 70, y: 0 }, player, state);
+  assert.ok([...audio.voices].some(voice => voice.kind === 'metal-impact'), 'an unknown prop is not guessed to be a tank');
+  for (let index = 0; index < 20; index++) audio._impact({ id: index, type: 'impact', material: 'metal', propId: 'tank', x: 80, y: 0 }, player, state);
+  assert.ok([...audio.voices].filter(voice => voice.surfaceImpact).length <= 8);
+  h.advance(1);
+  audio._event({ id: 30, type: 'explosion', weapon: 'rocket', x: 80, y: 0, impact: { kind: 'vehicle', material: 'metal', x: 80, y: 0 } }, player, state);
+  assert.equal([...audio.voices].filter(voice => voice.kind === 'armor-impact').length, 1, 'an actual explosive hull strike adds one contact, not one per visual particle');
+  audio.setLevels({ armor: 0 });
+  assert.equal([...audio.voices].some(voice => voice.armor), false);
+  audio._shot({ type: 'shot', weapon: 'tank-cannon', actorId: 'tank', x: 80, y: 0 }, player, state);
+  assert.equal([...audio.voices].some(voice => voice.kind === 'report'), false);
+  audio._impact({ type: 'impact', material: 'metal', propId: 'tank', x: 80, y: 0 }, player, state);
+  assert.equal([...audio.voices].some(voice => voice.kind === 'armor-impact'), false);
+  audio._shot({ type: 'shot', weapon: 'rifle', actorId: player.id, x: player.x, y: player.y }, player, state);
+  assert.ok([...audio.voices].some(voice => voice.kind === 'report'), 'armor mute preserves infantry gunfire');
+});
 
 test('room response starts densely while the street response has separated later reflections', () => {
   const room=reverbImpulseData(8000,'room'),street=reverbImpulseData(8000,'street');

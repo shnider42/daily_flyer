@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { reportProfile } from '../public/acoustics.mjs';
-import { fallbackReportData, IMPACT_PROFILES, impactReportData } from '../public/weapon-reports.mjs';
+import { fallbackReportData, IMPACT_PROFILES, impactReportData, nearGunfireGain, armorLoopData, armorImpactData } from '../public/weapon-reports.mjs';
 import { SQUAD_ROLES } from '../public/squad-roles.mjs';
 
 // Inspect the shipped PCM, including its slot boundaries; a mocked decoder
@@ -36,6 +36,55 @@ function readMonoPCM16(file) {
 const peak = data => data.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
 const rms = data => Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / Math.max(1, data.length));
 const window = (data, rate, from, to) => data.subarray(Math.round(from * rate), Math.round(to * rate));
+
+test('nearby firearm gain has a smooth bounded transition and exactly preserves distant reports', () => {
+  assert.equal(nearGunfireGain(0), 2);
+  assert.equal(nearGunfireGain(80), 2);
+  assert.equal(nearGunfireGain(280), 1.5);
+  assert.equal(nearGunfireGain(480), 1);
+  for (const level of [.5, 1, 2, 3]) {
+    assert.equal(nearGunfireGain(1200, level), 1);
+    assert.equal(nearGunfireGain(4000, level), 1);
+    assert.equal(nearGunfireGain(2000, level, { own: true }), level, 'controlled shots use their local report');
+    const values = Array.from({ length: 401 }, (_, index) => nearGunfireGain(80 + index, level));
+    assert.ok(values.every(value => Number.isFinite(value) && value >= Math.min(1, level) && value <= Math.max(1, level)));
+    assert.ok(Math.abs(values[1] - values[0]) < .0001 && Math.abs(values.at(-1) - values.at(-2)) < .0001, 'both boundaries ease without gain steps');
+  }
+  assert.equal(nearGunfireGain(0, 99), 3);
+  assert.equal(nearGunfireGain(0, -2), .5);
+  assert.equal(nearGunfireGain(0, NaN), 2);
+  assert.equal(nearGunfireGain(NaN, 3), 1);
+  assert.equal(nearGunfireGain(0, 3, { weapon: 'tank-cannon', own: true }), 1);
+  assert.equal(nearGunfireGain(0, 3, { weapon: 'rocket', own: true }), 1);
+});
+
+test('armor mechanical beds are distinct cached loops with bounded waveforms and a continuous splice', () => {
+  for (const rate of [8000, 48000]) {
+    const layers = ['tank', 'apc', 'track', 'turret'].map(layer => armorLoopData(rate, layer));
+    for (let index = 0; index < layers.length; index++) {
+      const data = layers[index];
+      assert.ok(data.length / rate > 1.9 && data.length / rate <= 2);
+      assert.deepEqual(data, armorLoopData(rate, ['tank', 'apc', 'track', 'turret'][index]));
+      assert.ok(data.every(value => Number.isFinite(value) && Math.abs(value) <= .651));
+      assert.ok(rms(data) > .035);
+      const seamJump = Math.abs(data[0] - data.at(-1));
+      const normalJump = Math.max(...Array.from({ length: 64 }, (_, i) => Math.abs(data[i + 1] - data[i])));
+      assert.ok(seamJump <= normalJump * 1.2 + .001, 'the loop join is no sharper than the waveform itself');
+    }
+    assert.notDeepEqual(layers[0], layers[1], 'tank and carrier engines have distinct cached beds');
+  }
+});
+
+test('hull strikes have short decaying resonances rather than another gunshot or sustained tone', () => {
+  for (const rate of [8000, 48000]) for (const variant of [0, 1, 2]) {
+    const data = armorImpactData(rate, variant);
+    assert.equal(data[0], 0); assert.equal(data.at(-1), 0);
+    assert.ok(data.length / rate >= .26 && data.length / rate < .261);
+    assert.ok(data.every(value => Number.isFinite(value) && Math.abs(value) < .701));
+    assert.deepEqual(data, armorImpactData(rate, variant));
+    assert.ok(rms(window(data, rate, .22, .26)) < rms(window(data, rate, .01, .05)) * .04);
+  }
+});
 function correlation(a, b) {
   let product = 0, aEnergy = 0, bEnergy = 0;
   for (let index = 0; index < Math.min(a.length, b.length); index++) {

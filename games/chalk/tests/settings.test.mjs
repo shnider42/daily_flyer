@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createDefaults, normalizePreferences, renderDensity } from '../public/settings.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} differs from ${expected}`);
@@ -26,11 +27,11 @@ test('saved and form settings normalize numeric strings, clamp ranges, and rejec
     touchControls: false, callsign: '  Red\n Fox  ', debugGodMode: true,
   });
   assert.equal(settings.renderScale, .75); assert.equal(settings.frameLimit, 120);
-  assert.equal(settings.cameraZoom, 1.4); assert.equal(settings.cameraLookahead, 0);
-  assert.equal(settings.crosshairScale, .75); assert.equal(settings.masterVolume, .4);
+  assert.equal(settings.cameraZoom, 2); assert.equal(settings.cameraLookahead, 0);
+  assert.equal(settings.crosshairScale, .5); assert.equal(settings.masterVolume, .4);
   assert.equal(settings.effectsVolume, 0); assert.equal(settings.ambienceVolume, 1);
   assert.equal(settings.distressVolume, .25); assert.equal(settings.bloodEffects, false);
-  assert.equal(settings.hudScale, 1.3); assert.equal(settings.callsign, 'Red Fox');
+  assert.equal(settings.hudScale, 1.8); assert.equal(settings.callsign, 'Red Fox');
   assert.equal(settings.touchControls, false); assert.equal(settings.autoReload, false);
   assert.equal(Object.hasOwn(settings, 'debugGodMode'), false);
 });
@@ -44,7 +45,7 @@ test('malformed storage restores validated defaults without treating strings as 
   }, defaults);
   assert.deepEqual(result, normalizePreferences({}, defaults));
   assert.deepEqual(normalizePreferences(null), normalizePreferences([]));
-  assert.deepEqual(normalizePreferences({}, { cameraZoom: -100, sound: 'yes' }).cameraZoom, .8);
+  assert.deepEqual(normalizePreferences({}, { cameraZoom: -100, sound: 'yes' }).cameraZoom, .5);
   assert.equal(normalizePreferences({}, { sound: 'yes' }).sound, true);
 });
 
@@ -67,7 +68,7 @@ test('existing desktop preferences gain independent mobile defaults without over
   assert.equal(customized.mobileCameraZoom, .6); assert.equal(customized.mobileHudScale, 1.1); assert.equal(customized.mobileHudDetail, 'standard');
   assert.equal(customized.cameraZoom, 1.3); assert.equal(customized.hudScale, 1.2);
   const bounded = normalizePreferences({ mobileCameraZoom: 0, mobileHudScale: 5, mobileHudDetail: 'hidden' });
-  assert.equal(bounded.mobileCameraZoom, .6); assert.equal(bounded.mobileHudScale, 1.15); assert.equal(bounded.mobileHudDetail, 'compact');
+  assert.equal(bounded.mobileCameraZoom, .45); assert.equal(bounded.mobileHudScale, 1.5); assert.equal(bounded.mobileHudDetail, 'compact');
 });
 
 test('touch firing distance migrates independently and survives saved slider values', () => {
@@ -104,9 +105,9 @@ test('older preferences gain asymmetric stick defaults without changing firing d
 
 test('stick-size preferences clamp each independent range and reject malformed saved values', () => {
   const minimum = normalizePreferences({ touchMoveSize: -2, touchAimSize: 0 });
-  assert.equal(minimum.touchMoveSize, .6); assert.equal(minimum.touchAimSize, 1);
+  assert.equal(minimum.touchMoveSize, .4); assert.equal(minimum.touchAimSize, .6);
   const maximum = normalizePreferences({ touchMoveSize: 99, touchAimSize: 99 });
-  assert.equal(maximum.touchMoveSize, 1.2); assert.equal(maximum.touchAimSize, 2);
+  assert.equal(maximum.touchMoveSize, 1.6); assert.equal(maximum.touchAimSize, 2.5);
   for (const value of [null, '', {}, [], NaN, Infinity]) {
     const restored = normalizePreferences({ touchMoveSize: value, touchAimSize: value });
     assert.equal(restored.touchMoveSize, .8); assert.equal(restored.touchAimSize, 1.5);
@@ -135,4 +136,46 @@ test('explicit resolution scales capped native DPR independently of effects qual
     near(renderDensity(2560,1440,.5,.75,quality),.5);
   }
   assert.ok(Number.isFinite(renderDensity(NaN,0,Infinity,'invalid','unknown')));
+});
+
+
+test('older saves gain slower scoped aim and stronger close reports while preserving user choices', () => {
+  const saved = { cameraZoom:1.25, mobileCameraZoom:.65, masterVolume:.35, effectsVolume:.7,
+    fogDensity:.6, completed:{cordon:true}, sound:false };
+  const migrated = normalizePreferences(saved);
+  for (const [key,value] of Object.entries(saved)) assert.deepEqual(migrated[key],value);
+  assert.equal(migrated.scopeSensitivity,.5);
+  assert.equal(migrated.scopeSmoothing,.12);
+  assert.equal(migrated.scopeDistance,1200);
+  assert.equal(migrated.nearGunfireVolume,2);
+  assert.equal(migrated.armorVolume,1);
+  assert.equal(migrated.battlefieldBrightness,1);
+  assert.equal(migrated.battlefieldContrast,1);
+  assert.equal(migrated.blastEffects,1);
+  const customized = normalizePreferences({...migrated,scopeSensitivity:'0.25',scopeSmoothing:'0',scopeDistance:'1800',nearGunfireVolume:'1.5'});
+  assert.equal(customized.scopeSensitivity,.25); assert.equal(customized.scopeSmoothing,0);
+  assert.equal(customized.scopeDistance,1800); assert.equal(customized.nearGunfireVolume,1.5);
+  assert.deepEqual(normalizePreferences(JSON.parse(JSON.stringify(customized))),customized);
+});
+
+test('every advertised slider endpoint survives storage instead of hitting a narrower hidden clamp', async () => {
+  const html = await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+  let count=0;
+  for (const match of html.matchAll(/<input[^>]*data-setting="([^"]+)"[^>]*type="range"[^>]*min="([^"]+)"[^>]*max="([^"]+)"/g)) {
+    const [,key,min,max]=match;
+    for (const value of [Number(min),Number(max)]) {
+      const stored=JSON.parse(JSON.stringify(normalizePreferences({[key]:String(value)})));
+      assert.equal(normalizePreferences(stored)[key],value,`${key} advertises ${value}`);
+    }
+    count++;
+  }
+  assert.ok(count>=25,'the rendered controls expose the extended visual and scope settings');
+});
+
+test('expanded resolution choices remain bounded and work on ordinary-density screens', () => {
+  for (const scale of [.5,1.25,1.5]) {
+    assert.equal(normalizePreferences({renderScale:String(scale)}).renderScale,scale);
+    near(renderDensity(2560,1440,1,scale,'balanced'),scale);
+    assert.ok(renderDensity(2560,1440,3,scale,'high')<=2);
+  }
 });

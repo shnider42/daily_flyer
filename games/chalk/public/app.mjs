@@ -83,6 +83,7 @@ let gearOpen = false;
 let objectiveExpanded = false;
 let observing = false;
 let scopeZoom = 2;
+let scopeInputEpoch = 0;
 let nightVision = false;
 let touchRocketLatched = false;
 let quickOrder = null;
@@ -187,6 +188,7 @@ function syncTouchLayout(rect) {
   const landscape = rect.width > rect.height && rect.height <= 600;
   const layout = touchControlLayout({ width: rect.width, height: rect.height,
     moveScale: preferences.touchMoveSize, aimScale: preferences.touchAimSize, landscape,
+    aimStatusHeight: document.querySelector('.weapon-panel')?.getBoundingClientRect().height || 70,
     left: parseFloat(padding.paddingLeft) || 8, right: parseFloat(padding.paddingRight) || 8,
     bottom: parseFloat(padding.paddingBottom) || 14 });
   const values = {
@@ -228,6 +230,22 @@ function fit() {
 }
 function measureSafeInsets() {
   desktopHudBounds = [];
+  if (!touch && mode === 'playing' && !$('hud').hidden && renderer.width > 700 && !showMap) {
+    const stack = document.querySelector('.squad-status-stack');
+    const orders = document.querySelector('.orders');
+    const weapon = document.querySelector('.weapon-panel');
+    const objective = document.querySelector('.objective-panel');
+    // Keep the saved size, but fit enlarged panels to this viewport. The two
+    // lower corners and the left column need separate horizontal/vertical room.
+    const horizontalFit = (renderer.width - 60) / Math.max(1, Math.max(stack.offsetWidth, orders.offsetWidth) + weapon.offsetWidth);
+    const verticalFit = (renderer.height - 150) / Math.max(1, objective.offsetHeight + stack.offsetHeight + orders.offsetHeight);
+    const fittedScale = Math.max(.65, Math.min(preferences.hudScale, horizontalFit, verticalFit));
+    document.documentElement.style.setProperty('--hud-scale', String(Math.round(fittedScale * 1000) / 1000));
+  } else if (touch && mode === 'playing') {
+    // Scope power, flash status and larger text change the weapon panel's real
+    // height. Reserve that space without resetting either held thumb.
+    syncTouchLayout(canvas.getBoundingClientRect());
+  }
   const objectiveBounds = document.querySelector('.objective-panel').getBoundingClientRect();
   const topbarBounds = document.querySelector('.topbar').getBoundingClientRect();
   const nextStoryTop = `${Math.round((touch ? objectiveBounds.bottom : topbarBounds.bottom) - (canvasRect?.top || 0) + 16)}px`;
@@ -291,7 +309,7 @@ function soundUI() {
   $('motionToggle').checked = preferences.reducedMotion;
   $('touchToggle').checked = touch;
   audio.setEnabled(preferences.sound);
-  audio.setLevels({ master: preferences.masterVolume, effects: preferences.effectsVolume, ambience: preferences.ambienceVolume, distress: preferences.distressVolume, reflections: preferences.reflectionsVolume, squad: preferences.squadVoiceVolume, ringing: preferences.flashRingingVolume });
+  audio.setLevels({ master: preferences.masterVolume, effects: preferences.effectsVolume, nearGunfire: preferences.nearGunfireVolume, armor: preferences.armorVolume, ambience: preferences.ambienceVolume, distress: preferences.distressVolume, reflections: preferences.reflectionsVolume, squad: preferences.squadVoiceVolume, ringing: preferences.flashRingingVolume });
 }
 function wakeAudio(event) {
   if (!preferences.sound || event?.target?.closest?.('#menuSound') || audio.context?.state === 'running') return;
@@ -305,7 +323,13 @@ function syncSettings() {
     const value = field.dataset.setting === 'touchControls' ? touch : preferences[field.dataset.setting];
     if (field.type === 'checkbox') field.checked = !!value;
     else field.value = String(value);
-    if (field.type === 'range') text(`${field.id}Value`, field.id === 'cameraLookahead' && !Number(value) ? 'Off' : `${Math.round(Number(value) * 100)}%${field.id === 'fogDensity' && Number(value) === .25 ? ' · Original' : ''}`);
+    if (field.type === 'range') {
+      const label = field.dataset.setting === 'scopeSmoothing' ? Number(value) === 0 ? 'Off' : `${Math.round(Number(value) * 1000)} ms`
+        : field.dataset.setting === 'scopeDistance' ? `${Math.round(Number(value) / 8)} m`
+        : field.id === 'cameraLookahead' && !Number(value) ? 'Off'
+        : `${Math.round(Number(value) * 100)}%${field.id === 'fogDensity' && Number(value) === .25 ? ' · Original' : ''}`;
+      text(`${field.id}Value`, label);
+    }
   }
   $('guidance').value = preferences.guidance;
   controlsEditor?.sync();
@@ -325,6 +349,7 @@ function applySettings(key) {
   syncControlHints();
   document.documentElement.style.setProperty('--hud-scale', String(preferences.hudScale));
   document.documentElement.style.setProperty('--mobile-hud-scale', String(preferences.mobileHudScale));
+  style(canvas, 'filter', preferences.battlefieldBrightness === 1 && preferences.battlefieldContrast === 1 ? 'none' : `brightness(${preferences.battlefieldBrightness}) contrast(${preferences.battlefieldContrast})`);
   const { start: fireThreshold } = touchFireThresholds(preferences.touchFireThreshold);
   $('aimStick').style.setProperty('--fire-threshold', String(fireThreshold));
   $('aimStick').style.setProperty('--fire-boundary-size', `${68 * (fireThreshold - TOUCH_AIM_DEAD_ZONE) / (1 - TOUCH_AIM_DEAD_ZONE)}%`);
@@ -485,6 +510,7 @@ function missionMenu() {
   if (continuing) text('deploy', `CONTINUE TO ${mission.title.toUpperCase()}`);
 }
 function clearInput() {
+  scopeInputEpoch = (scopeInputEpoch + 1) >>> 0;
   desktopWheelZoom.reset(); scopeWheelSteps.reset();
   equipmentSelection.cancel(); equipmentWheelSteps.reset(); equipmentUiKey = '';
   $('equipmentSelector').hidden = true;
@@ -1185,7 +1211,14 @@ function dispatchControl(action) {
     pause(true); return;
   }
   if (paused) return;
-  if (action === 'ping') { if (pointer.valid) pingLocation(renderer.screenToWorld(pointer.x, pointer.y)); else toast('Point at a location, then ping.'); return; }
+  if (action === 'ping') {
+    const frame = renderer.scopeFrame;
+    const scoped = observing && roleProfile(player()).observationMode === 'scope' && frame?.actorId === player()?.id && Number.isFinite(frame.x) && Number.isFinite(frame.y);
+    if (scoped) pingLocation({ x: frame.x, y: frame.y });
+    else if (pointer.valid) pingLocation(renderer.screenToWorld(pointer.x, pointer.y));
+    else toast('Point at a location, then ping.');
+    return;
+  }
   if (action === 'map') { toggleMap(); return; }
   if (action === 'radio' && game?.story?.activeDecision && !showMap && !placingOrder) { storyCardOpen = !storyCardOpen; updateStoryUI(); measureSafeInsets(); return; }
   if (['reply1', 'reply2'].includes(action) && storyCardOpen && game?.story?.activeDecision) { const option = game.story.activeDecision.options[action === 'reply1' ? 0 : 1]; if (option) selectStoryOption(option.id); return; }
@@ -1328,6 +1361,11 @@ function controls() {
       if (closest) aim = { x: closest.x, y: closest.y };
     }
   }
+  // Scope camera, reticle and shot direction share the same smoothed target.
+  // Never fire toward the raw stick/cursor while showing a different sight.
+  const scopeAim = renderer.scopeFrame;
+  if (observe && roleProfile(p).observationMode === 'scope' && scopeAim?.actorId === p?.id &&
+      Number.isFinite(scopeAim.x) && Number.isFinite(scopeAim.y)) aim = { x: scopeAim.x, y: scopeAim.y };
   if (touch && equippedItem === 'rocket') {
     const thresholds = touchFireThresholds(preferences.touchFireThreshold);
     const physicalStrength = Number.isFinite(touchInput.aimStrength) ? touchInput.aimStrength : 0;
@@ -1759,14 +1797,15 @@ function renderView(now) {
   return { time: now / 1000, menu: mode === 'menu', paused, pointer: aimActive ? pointer : null, showMap, placingOrder,
     throwableAim: canAct() && throwableDrag.pending ? { ...targetForThrow(throwableDrag.vector(), dragThrowable), type: dragThrowable } : null,
     effectEpoch: online() ? `${coop.room?.code || ''}:${coop.room?.epoch ?? ''}` : null,
-    observing: observing && canObserve(player()) && canAct(), scopeZoom,
+    observing: observing && canObserve(player()) && canAct(), scopeZoom, scopeInputEpoch,
+    scopeSensitivity: preferences.scopeSensitivity, scopeSmoothing: preferences.scopeSmoothing, scopeDistance: preferences.scopeDistance,
     scopeDirection: touch && touchInput.aimStrength > 0 ? { x: touchInput.aimX, y: touchInput.aimY } : null,
     nightVision: nightVision && canUseNightVision(player()) && canAct(), quickOrder: quickOrder?.until > now ? { point: quickOrder.point, active: true } : null,
     // The accessible map legend already presents the current bindings and action.
     mapHint: false,
     mapLegend: 'Bright: visible now · Dim: explored · Dark: unseen · Blue: ping',
     guidance: preferences.guidance, reducedMotion: preferences.reducedMotion, bloodEffects: preferences.bloodEffects, touch: touch && mode !== 'menu', safeInsets, desktopObstacles, aim: touchAim, followActorId,
-    quality: preferences.graphicsQuality, fogDensity: preferences.fogDensity, zoom: touch ? preferences.mobileCameraZoom : preferences.cameraZoom, lookahead: preferences.cameraLookahead,
+    quality: preferences.graphicsQuality, fogDensity: preferences.fogDensity, blastEffects: preferences.blastEffects, zoom: touch ? preferences.mobileCameraZoom : preferences.cameraZoom, lookahead: preferences.cameraLookahead,
     crosshair: preferences.crosshairStyle, crosshairScale: preferences.crosshairScale, aimColor: preferences.aimColor, aimLine: preferences.aimLine };
 }
 function updatePerformance(now) {

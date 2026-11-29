@@ -24,16 +24,16 @@ test('small trackpad deltas accumulate into the same zoom as a wheel notch', () 
   assert.equal(wheel.apply({ deltaY: -200, timeStamp: 100 }, zoom), 1.15);
 });
 
-test('zoom clamps to the existing desktop limits without banking excess scroll', () => {
+test('zoom uses the expanded desktop limits without banking excess scroll', () => {
   const wheel = new DesktopWheelZoom();
   let zoom = 1.35;
   for (let i = 0; i < 12; i++) zoom = wheel.apply({ deltaY: -10000 }, zoom);
-  assert.equal(zoom, 1.4);
-  assert.equal(wheel.apply({ deltaY: 100 }, zoom), 1.35, 'one reverse notch immediately leaves the upper limit');
+  assert.equal(zoom, 2);
+  assert.equal(wheel.apply({ deltaY: 100 }, zoom), 1.95, 'one reverse notch immediately leaves the upper limit');
   zoom = .85;
   for (let i = 0; i < 12; i++) zoom = wheel.apply({ deltaY: 10000 }, zoom);
-  assert.equal(zoom, .8);
-  assert.equal(wheel.apply({ deltaY: -100 }, zoom), .85, 'one reverse notch immediately leaves the lower limit');
+  assert.equal(zoom, .5);
+  assert.equal(wheel.apply({ deltaY: -100 }, zoom), .55, 'one reverse notch immediately leaves the lower limit');
   assert.equal(wheel.apply({ deltaY: -50000 }, 1), 1.3, 'one unusually large event has a bounded zoom change');
 });
 

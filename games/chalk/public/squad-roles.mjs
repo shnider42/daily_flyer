@@ -43,7 +43,7 @@ export const SQUAD_ROLES = Object.freeze({
     description: 'A variable 2× / 4× / 6× scope. Stop moving and let the reticle settle for a precise shot. Magnification narrows awareness.',
     advantage: 'Variable magnification, long-range observation and powerful settled shots.',
     tradeoff: 'Five rounds, slow follow-up shots, limited reserve and poor moving or unscoped accuracy. Turning, firing and changing zoom disturb the sight.',
-    moveScale: .9, healthScale: .9, damage: 80, range: 1120, magSize: 5,
+    moveScale: .9, healthScale: .9, damage: 80, range: 2400, magSize: 5,
     reserve: 25, fireInterval: 1.25, reloadDuration: 3.2, spread: .065,
     scopedSpread: .004, movingSpread: .085, aiSpread: .008,
     aiMovingSpread: .09, aiRange: 760, aiNightRange: 520,

@@ -3,7 +3,7 @@
 import { buildingAt } from './building-geometry.mjs';
 import { environmentAt, eventEnvironment, reverbImpulseData } from './audio-environments.mjs';
 import { streetReflectionPlan } from './street-reflections.mjs';
-import { fallbackReportData, IMPACT_PROFILES, impactProfile, impactReportData } from './weapon-reports.mjs';
+import { fallbackReportData, IMPACT_PROFILES, impactProfile, impactReportData, NEAR_GUNFIRE, nearGunfireGain, armorLoopData, armorImpactData } from './weapon-reports.mjs';
 import { cityAmbienceProfile, createCityAmbience, advanceCityAmbience } from './city-ambience.mjs';
 import { VOICE_SAMPLE_FILES, VOICE_LINES } from './squad-voice-lines.mjs';
 import { createVoiceDirector, chooseVoiceLine, squadVoiceCategory, findVoiceSpeaker, squadVoiceRoute, fieldVoiceRoute,
@@ -29,13 +29,14 @@ const SCENES = new Set(['menu', 'mission', 'paused']);
 export class GameAudio {
   constructor() {
     this.enabled = true; this.context = null; this.master = null; this.noise = null;
-    this.levels = { master: 1, effects: 1, ambience: 1, distress: .65, reflections: .8, squad: .85, ringing: .35 }; this.effectsBus = null; this.ambienceBus = null; this.distressBus = null;
+    this.levels = { master: 1, effects: 1, ambience: 1, distress: .65, reflections: .8, squad: .85, ringing: .35, nearGunfire: NEAR_GUNFIRE.default, armor: 1 }; this.effectsBus = null; this.ambienceBus = null; this.distressBus = null;
     this.reverbBanks = {}; this.reverbBuffers = {}; this.reflectionsNeedFlush = false; this.listenerEnvironment = null;
     this.environmentTimer = 0; this.environmentKey = ''; this.lastAcousticSpace = null;
     this.nextStreetEchoAt = 0;
     this.voices = new Set(); this.loops = new Map(); this.samples = new Map(); this.sampleStatus = {};
     this.fallbackReports = new Map(); this.reportTurns = new Map(); this.reportBursts = new Map(); this.earlyReflectionBus = null; this.lastReport = null;
     this.impactBuffers = new Map(); this.impactTurn = 0;
+    this.armorBuffers = new Map(); this.armorMotion = new Map();
     this.unavailable = false; this.lastState = null; this.lastPlayerId = null; this.lastHealth = null;
     this.lastEventId = 0; this.seenEffects = new WeakSet(); this.effectIds = new Set();
     this.lastShots = 0; this.lastRadio = null; this.shotBudget = 8;
@@ -182,6 +183,10 @@ export class GameAudio {
       const data = impactReportData(c.sampleRate, material, variant), buffer = c.createBuffer(1, data.length, c.sampleRate);
       buffer.getChannelData(0).set(data); this.impactBuffers.set(`${material}:${variant}`, buffer);
     }
+    for (let variant = 0; variant < 3; variant++) {
+      const data = armorImpactData(c.sampleRate, variant), buffer = c.createBuffer(1, data.length, c.sampleRate);
+      buffer.getChannelData(0).set(data); this.impactBuffers.set(`armor:${variant}`, buffer);
+    }
   }
 
   _makeReflectionBank(kind) {
@@ -257,6 +262,10 @@ export class GameAudio {
       const t = i / c.sampleRate;
       data[i] = Math.sin(t * Math.PI * 2 * 48) * .3 + Math.sin(t * Math.PI * 2 * 96) * .13
         + Math.sin(t * Math.PI * 2 * 144) * .06 + (Math.random() * 2 - 1) * .045;
+    }
+    for (const layer of ['tank', 'apc', 'track', 'turret']) {
+      const values = armorLoopData(c.sampleRate, layer), buffer = c.createBuffer(1, values.length, c.sampleRate);
+      buffer.getChannelData(0).set(values); this.armorBuffers.set(layer, buffer);
     }
   }
 
@@ -354,6 +363,7 @@ export class GameAudio {
     }
     if (!ready || this.scene === 'paused') { this.stop(); return; }
     const menu = this.scene === 'menu';
+    if (menu) this.armorMotion.clear();
     for (const key of [...this.loops.keys()]) if (key.startsWith('menu:') !== menu) this._stopLoop(key, .55);
     this._stopVoices(voice => menu ? voice.bus !== 'menu' : voice.bus === 'menu', .22);
     if (!menu || this.levels.master === 0 || this.levels.ambience === 0) {
@@ -439,9 +449,10 @@ export class GameAudio {
   setLevels(levels = {}) {
     const effectsAudible = this.levels.master > 0 && this.levels.effects > 0;
     const reflectionsAudible = this.levels.reflections > 0;
-    for (const key of ['master', 'effects', 'ambience', 'distress', 'reflections', 'squad', 'ringing']) {
+    for (const key of ['master', 'effects', 'ambience', 'distress', 'reflections', 'squad', 'ringing', 'armor']) {
       if (Number.isFinite(levels?.[key])) this.levels[key] = clamp(levels[key], 0, 1);
     }
+    if (Number.isFinite(levels?.nearGunfire)) this.levels.nearGunfire = clamp(levels.nearGunfire, NEAR_GUNFIRE.min, NEAR_GUNFIRE.max);
     this._applyLevels();
     if (this.context && reflectionsAudible !== (this.levels.reflections > 0)) this._makeSpeechReflections();
     if (effectsAudible !== (this.levels.master > 0 && this.levels.effects > 0)) {
@@ -451,6 +462,10 @@ export class GameAudio {
     if (this.levels.master === 0 || this.levels.effects === 0 || this.levels.reflections === 0) this._clearReflections();
     this.environmentKey='';
     if (this.levels.master === 0 || this.levels.effects === 0) this._stopVoices(voice => voice.bus !== 'menu' && voice.bus !== 'ambience');
+    if (this.levels.master === 0 || this.levels.effects === 0 || this.levels.armor === 0) {
+      for (const key of [...this.loops.keys()]) if (key.startsWith('armor:')) this._stopLoop(key);
+      this._stopVoices(voice => voice.armor); this.armorMotion.clear();
+    }
     if (this.levels.distress === 0) this._stopVoices(voice => voice.bus === 'distress');
     if (this.levels.master === 0 || this.levels.effects === 0 || this.levels.squad === 0) this._clearSpeech();
     if (this.levels.master === 0 || this.levels.effects === 0 || this.levels.ringing === 0) this._stopVoices(voice => voice.bus === 'ringing');
@@ -461,7 +476,7 @@ export class GameAudio {
     if (this.levels.master === 0 || this.levels.ambience === 0) {
       this.cityDirector = null; this.cityPasses.length = 0;
       this._stopVoices(voice => voice.bus === 'ambience');
-      for (const key of [...this.loops.keys()]) if (!key.startsWith('menu:')) this._stopLoop(key);
+      for (const [key, loop] of [...this.loops]) if (!key.startsWith('menu:') && (this.levels.master === 0 || loop.bus !== 'effects')) this._stopLoop(key);
     }
     this._syncScene();
     this._diagnostics();
@@ -487,7 +502,7 @@ export class GameAudio {
 
   _voice({ buffer = null, duration = .1, gain = .08, frequency = 0, endFrequency,
     lowpass = 6500, highpass = 60, pan = 0, delay = 0, attack = .0015,
-    rate = 1, wet = 0, space = null, priority = 0, bus = 'effects', offset = 0, actorId = null, kind = null, tone = null } = {}) {
+    rate = 1, wet = 0, space = null, priority = 0, bus = 'effects', offset = 0, actorId = null, kind = null, tone = null, dryGain = 1 } = {}) {
     if (!this._ready() || this.levels.master === 0 || bus === 'distress' && this.levels.distress === 0 ||
       bus === 'squad' && this.levels.squad === 0 || bus === 'ringing' && this.levels.ringing === 0 ||
       (bus === 'ambience' || bus === 'menu') && this.levels.ambience === 0 ||
@@ -497,7 +512,7 @@ export class GameAudio {
       // Evict the least important/quietest source first. Insertion order must
       // not cut a nearby report while a quieter distant return is available.
       const victim = [...this.voices].filter(v => v.priority < priority)
-        .sort((a, b) => a.priority - b.priority || a.gain - b.gain || b.start - a.start)[0];
+        .sort((a, b) => a.priority - b.priority || a.gain * a.dryGain - b.gain * b.dryGain || b.start - a.start)[0];
       if (!victim) return;
       const now = this.context.currentTime;
       victim.envelope.gain.cancelScheduledValues(now); victim.envelope.gain.setTargetAtTime(0, now, .0015);
@@ -532,8 +547,14 @@ export class GameAudio {
     let panner = null;
     if (c.createStereoPanner) { panner = c.createStereoPanner(); panner.pan.value = clamp(pan, -.9, .9); envelope.connect(panner); }
     const output = panner || envelope;
-    output.connect(bus === 'menu' ? this.menuBus : bus === 'distress' ? this.distressBus : bus === 'ambience' ? this.missionAmbienceBus :
-      bus === 'reflection' ? this.earlyReflectionBus : bus === 'squad' ? this.squadBus : bus === 'ringing' ? this.ringingBus : this.effectsBus);
+    const destination = bus === 'menu' ? this.menuBus : bus === 'distress' ? this.distressBus : bus === 'ambience' ? this.missionAmbienceBus :
+      bus === 'reflection' ? this.earlyReflectionBus : bus === 'squad' ? this.squadBus : bus === 'ringing' ? this.ringingBus : this.effectsBus;
+    dryGain = kind === 'report' && bus === 'effects' && Number.isFinite(dryGain) ? clamp(dryGain, NEAR_GUNFIRE.min, NEAR_GUNFIRE.max) : 1;
+    // One optional gain node, no extra source/voice. Take wet sends upstream so
+    // louder close shots do not also inflate room tails or distant echoes.
+    const dry = dryGain !== 1 ? c.createGain() : null;
+    if (dry) { dry.gain.value = dryGain; output.connect(dry); dry.connect(destination); }
+    else output.connect(destination);
     const sends=[];
     // Distress has its own volume path; a shared effects reverb must not bypass it.
     if (wet && bus === 'effects' && this.levels.reflections > 0) {
@@ -546,7 +567,7 @@ export class GameAudio {
         output.connect(send);send.connect(this.reverbBanks.exterior.input);sends.push(send);
       }
     }
-    const voice = { source, envelope, output, priority, gain, bus, actorId, kind, start, end: start + duration, space, nodes: [source, envelope, low, high, body, panner, ...sends] };
+    const voice = { source, envelope, output, dry, priority, gain, dryGain, bus, actorId, kind, start, end: start + duration, space, nodes: [source, envelope, low, high, body, panner, dry, ...sends] };
     this.voices.add(voice);
     source.onended = () => { this.voices.delete(voice); for (const n of voice.nodes) if (n) { try { n.disconnect(); } catch {} } };
     if (frequency) source.start(start); else if (sample) source.start(start, offset); else source.start(start, Math.random() * .8);
@@ -555,7 +576,7 @@ export class GameAudio {
   }
 
   _loop(key, buffer, { gain = 0, lowpass = 1000, highpass = 40, pan = 0, rate = 1, bus = 'mission' } = {}) {
-    if (!this._ready() || !buffer || this.levels.master === 0 || this.levels.ambience === 0) return;
+    if (!this._ready() || !buffer || this.levels.master === 0 || (bus === 'effects' ? this.levels.effects === 0 : this.levels.ambience === 0)) return;
     let loop = this.loops.get(key);
     if (loop && loop.buffer !== buffer) { this._stopLoop(key); loop = null; }
     const c = this.context;
@@ -565,10 +586,10 @@ export class GameAudio {
       low.type = 'lowpass'; low.frequency.value = lowpass; high.type = 'highpass'; high.frequency.value = highpass;
       volume.gain.value = 0; source.connect(high); high.connect(low); low.connect(volume);
       let panner = null;
-      const destination = bus === 'menu' ? this.menuBus : this.missionAmbienceBus;
+      const destination = bus === 'menu' ? this.menuBus : bus === 'effects' ? this.effectsBus : this.missionAmbienceBus;
       if (c.createStereoPanner) { panner = c.createStereoPanner(); volume.connect(panner); panner.connect(destination); }
       else volume.connect(destination);
-      loop = { buffer, source, volume, low, high, panner }; this.loops.set(key, loop);
+      loop = { buffer, source, volume, low, high, panner, bus }; this.loops.set(key, loop);
       source.onended = () => { for (const node of [source, volume, low, high, panner]) if (node) { try { node.disconnect(); } catch {} } };
       source.start();
     }
@@ -671,6 +692,7 @@ export class GameAudio {
     const spatial = this._spatial(event, player, state?.world), own = event.actorId === player.id;
     if (spatial.d > acousticHearingRange('shot', state?.world)) return;
     const weapon = event.weapon || (event.team === 'enemy' ? 'hostile' : 'rifle'), cannon = weapon === 'tank-cannon';
+    if (cannon && this.levels.armor === 0) return;
     const distant = !own && spatial.d > 650;
     const closeThreat = !own && event.team === 'enemy' && spatial.d < 360 && !spatial.occluded;
     // A real, slow cannon report has blast priority. Distant automatic rifles
@@ -687,7 +709,7 @@ export class GameAudio {
     const profile = reportProfile(weapon), recorded = this.samples.get(profile.sample);
     const sample = recorded || this.fallbackReports.get(weapon) || this.fallbackReports.get('rifle');
     if (!sample) return;
-    const gain = own ? 1 : spatial.gain;
+    const gain = (own ? 1 : spatial.gain) * (cannon ? this.levels.armor : 1);
     const pan = own ? 0 : spatial.pan;
     const rate = profile.rate * (.998 + Math.random() * .004);
     const priority = own ? 4 : cannon || closeThreat ? 3 : distant ? 1 : 2;
@@ -707,9 +729,11 @@ export class GameAudio {
     this.reportTurns.set(key, (turn + 1) % variants.length);
     if (this.reportTurns.size > 128) this.reportTurns.delete(this.reportTurns.keys().next().value);
     const direct = this._voice({ buffer: sample, offset, duration, gain: profile.gain * gain * burst.gain,
+      dryGain: nearGunfireGain(spatial.d, this.levels.nearGunfire, { own, weapon }),
       rate, attack: profile.attack, highpass: profile.highpass, lowpass: own ? profile.lowpass : Math.min(profile.lowpass, spatial.lowpass),
       tone: profile.tone, pan, wet: profile.wet * burst.wet, space: spatial.space, priority, actorId: event.actorId, kind: 'report' });
     if (!direct) return;
+    direct.armor = cannon;
     this.reportBursts.set(key, { time: sourceTime, continuation });
     if (this.reportBursts.size > 128) this.reportBursts.delete(this.reportBursts.keys().next().value);
     if (own) this.foregroundUntil = Math.max(this.foregroundUntil, this.context.currentTime + this.eventDelay + .25);
@@ -726,12 +750,13 @@ export class GameAudio {
         rate, attack: late?.0025:.001, gain: profile.gain * gain * burst.wet * tap.gain, highpass: late?160:120, lowpass: tap.lowpass,
         pan: tap.pan, delay: tap.delay, priority: 0, bus: 'reflection', actorId: event.actorId, kind: late?'street-echo':'street-reflection' });
       if(!reflected)continue;
+      reflected.armor = cannon;
       if(late){lateEchoes++;lateEchoDelayMs=Math.round(tap.delay*1000);this.nextStreetEchoAt=now+.24;}
       else earlyReflections++;
     }
     this.lastReport = { weapon, sample: recorded ? profile.sample : 'fallback', variant: turn % variants.length,
       earlyReflections,lateEchoes,lateEchoDelayMs,exteriorTail:spatial.space.exterior>.015&&this.levels.reflections>0,
-      source: spatial.space.sourceKind, occluded: spatial.occluded, continuation, directGain: direct.gain, closeThreat };
+      source: spatial.space.sourceKind, occluded: spatial.occluded, continuation, directGain: direct.gain * direct.dryGain, closeThreat };
   }
 
   _nearPass(event, player, state) {
@@ -751,7 +776,10 @@ export class GameAudio {
   _impact(event, player, state) {
     const s = this._spatial(event, player, state?.world);
     if (s.d > acousticHearingRange('impact', state?.world)) return;
-    const p = impactProfile(event.material), variant = Math.abs(Number.isSafeInteger(event.id) ? event.id : this.impactTurn++) % 3;
+    const hull = event.impact?.kind === 'vehicle' || event.material === 'metal' && (state?.vehicles || []).some(vehicle => vehicle.id === event.propId && ['tank', 'apc'].includes(vehicle.kind));
+    if (hull && this.levels.armor === 0) return;
+    const p = hull ? { material: 'armor', gain: .24 * this.levels.armor, highpass: 85, lowpass: 4600, wet: .1 } : impactProfile(event.material);
+    const variant = Math.abs(Number.isSafeInteger(event.id) ? event.id : this.impactTurn++) % 3;
     const buffer = this.impactBuffers.get(`${p.material}:${variant}`); if (!buffer) return;
     const active = [...this.voices].filter(voice => voice.surfaceImpact);
     // Dense cover fire cannot fill the mixer with debris. Keep the closer
@@ -765,7 +793,7 @@ export class GameAudio {
       highpass: p.highpass, lowpass: Math.min(p.lowpass, s.lowpass), pan: s.pan,
       wet: p.wet, space: s.space, attack: .0004, priority: s.d < 140 ? 3 : 0,
       actorId: event.sourceActorId ?? event.actorId, kind: `${p.material}-impact` });
-    if (voice) { voice.surfaceImpact = true; voice.impactDistance = s.d; }
+    if (voice) { voice.surfaceImpact = true; voice.impactDistance = s.d; voice.armor = hull; }
   }
 
   _cooldown(map, key, now, seconds) {
@@ -892,6 +920,8 @@ export class GameAudio {
         this._voice({ duration: .38, gain: .085 * s.gain, highpass: 360, lowpass: Math.min(2900, s.lowpass), delay: .14, pan: s.pan, wet: .12, space:s.space, priority: 1 });
         this._voice({ duration: .15, gain: .045 * s.gain, highpass: 110, lowpass: Math.min(1500, s.lowpass), delay: .43, pan: s.pan, priority: 0 });
       }
+      if (event.impact?.kind === 'vehicle' && Number.isFinite(event.impact.x) && Number.isFinite(event.impact.y))
+        this._impact({ ...event, type: 'impact', x: event.impact.x, y: event.impact.y, material: 'metal' }, player, state);
     } else if (event.type === 'reload_start') {
       this._voice({ duration: .06, gain: .09 * gain, highpass: 650, lowpass: 3200, pan: s.pan, priority: own ? 2 : 0 });
       this._voice({ duration: .15, gain: .065 * gain, highpass: 300, lowpass: 1800, delay: .19, pan: s.pan });
@@ -1129,6 +1159,51 @@ export class GameAudio {
     });
   }
 
+  _armorAmbience(state, player) {
+    const keep = new Set(), now = this.context.currentTime, time = Number(state.time) || 0;
+    const available = this.levels.master > 0 && this.levels.effects > 0 && this.levels.armor > 0;
+    // Only public, currently known hulls supply these mechanical sounds. A
+    // hidden enemy still contributes its real, hearing-filtered shot events.
+    const vehicles = available ? (state.vehicles || []).filter(vehicle => ['tank', 'apc'].includes(vehicle.kind) &&
+      !vehicle.wreck && !vehicle.destroyed && vehicle.hp !== 0 && (vehicle.team !== 'enemy' || vehicle.visible === true) && distance(vehicle, player) < 650) : [];
+    const ids = new Set(vehicles.map(vehicle => vehicle.id)), motion = new Map();
+    const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    for (const vehicle of vehicles) {
+      let previous = this.armorMotion.get(vehicle.id);
+      const delta = previous ? time - previous.time : 0;
+      if (!previous || delta < 0 || delta > .75) {
+        previous = { x: vehicle.x, y: vehicle.y, angle: vehicle.angle || 0, turret: vehicle.turretAngle || 0, time, at: now, speed: 0, tracks: 0, traverse: 0 };
+        this.armorMotion.set(vehicle.id, previous);
+      } else if (delta > 0) {
+        const speed = Math.min(100, distance(previous, vehicle) / delta);
+        previous = { x: vehicle.x, y: vehicle.y, angle: vehicle.angle || 0, turret: vehicle.turretAngle || 0, time, at: now, speed,
+          tracks: Math.max(speed / 55, turn(vehicle.angle || 0, previous.angle) / delta / .72 * .45),
+          traverse: turn((vehicle.turretAngle || 0) - (vehicle.angle || 0), previous.turret - previous.angle) / delta };
+        this.armorMotion.set(vehicle.id, previous);
+      }
+      // Read movement per simulation update, not per rendered frame. Repeated
+      // snapshots retain motion briefly; a stale feed cannot grind forever.
+      motion.set(vehicle.id, now - previous.at <= .35 ? previous : { speed: 0, tracks: 0, traverse: 0 });
+    }
+    for (const id of this.armorMotion.keys()) if (!ids.has(id)) this.armorMotion.delete(id);
+    const audible = vehicles.filter(vehicle => vehicle.active || motion.get(vehicle.id).tracks > .02 || motion.get(vehicle.id).traverse > .03)
+      .sort((a, b) => distance(a, player) - distance(b, player)).slice(0, 2);
+    for (const vehicle of audible) {
+      const movement = motion.get(vehicle.id), s = this._spatial(vehicle, player, state.world), base = `armor:${vehicle.id}`;
+      const load = vehicle.disabled ? 0 : clamp(movement.tracks, 0, 1), traverse = clamp(movement.traverse / 1.05, 0, 1);
+      const layer = (name, gain, lowpass, rate) => {
+        const key = `${base}:${name}`; keep.add(key);
+        this._loop(key, this.armorBuffers.get(name === 'engine' ? vehicle.kind : name), {
+          gain: gain * s.gain * this.levels.armor, lowpass: Math.min(lowpass, s.lowpass), highpass: name === 'engine' ? 28 : name === 'track' ? 110 : 130,
+          pan: s.pan, rate, bus: 'effects' });
+      };
+      if (vehicle.active) layer('engine', (vehicle.kind === 'tank' ? .13 : .11) + load * .02, vehicle.kind === 'tank' ? 850 : 1100, .76 + load * .3);
+      if (load > .02) layer('track', .085 * load, 3200, .68 + load * .65);
+      if (traverse > .03) layer('turret', .036 * traverse, 1500, .8 + traverse * .25);
+    }
+    for (const key of [...this.loops.keys()]) if (key.startsWith('armor:') && !keep.has(key)) this._stopLoop(key);
+  }
+
   _ambience(state, player, dt) {
     if (!this._ready() || !player) return;
     const indoors = Boolean(buildingAt(state.world, player)), wind = this.samples.get('wind');
@@ -1149,13 +1224,14 @@ export class GameAudio {
         lowpass: indoors ? 1400 : 2100, highpass: 45, pan: (state.time / 20 - .5) * 1.6, rate: 1 });
     } else this._stopLoop('rotor');
     const vehicles = (state.vehicles || []).filter(v => v.active && v.kind !== 'helicopter');
-    const nearest = vehicles.sort((a, b) => distance(a, player) - distance(b, player))[0];
+    const nearest = vehicles.filter(vehicle => !['tank', 'apc'].includes(vehicle.kind)).sort((a, b) => distance(a, player) - distance(b, player))[0];
     if (nearest && distance(nearest, player) < 650) {
       const previous = this.vehiclePositions.get(nearest.id), speed = previous && dt > 0 ? distance(previous, nearest) / dt : 0;
       const s = this._spatial(nearest, player, state.world);
       this._loop('engine', this.engine, { gain: .11 * s.gain * (indoors ? .76 : 1) * bed,
         lowpass: clamp(700 - s.d, 180, 700) * (indoors ? .72 : 1), highpass: 35, pan: s.pan, rate: speed > 5 ? 1.08 : .77 });
     } else this._stopLoop('engine');
+    this._armorAmbience(state, player);
     const wreck = (state.vehicles || []).find(v => !v.active && (v.kind === 'helicopter' || v.kind === 'crash') && distance(v, player) < 410);
     if (wreck) {
       const s = this._spatial(wreck, player, state.world);
@@ -1203,6 +1279,8 @@ export class GameAudio {
       this._cancelArrivals(); this._stopVoices(voice => voice.bus !== 'menu'); this._clearReflections(); this._clearSpeech();
       this.needsLiveCursor = true; this.presentationAnchor = null;
       this.reportBursts.clear();
+      this.armorMotion.clear();
+      for (const key of [...this.loops.keys()]) if (key.startsWith('armor:')) this._stopLoop(key);
       for (const key of [...this.loops.keys()]) if (key.startsWith('city-pass:')) this._stopLoop(key);
       this.cityDirector = createCityAmbience(state.seed, state.missionIndex, state.time); this.cityPasses.length = 0;
     }
@@ -1289,6 +1367,7 @@ export class GameAudio {
   _stopMission() {
     this._cancelArrivals();
     this.reportBursts.clear();
+    this.armorMotion.clear();
     this._clearSpeech();
     this.cityDirector = null; this.cityPasses.length = 0;
     const now = this.context?.currentTime || 0;

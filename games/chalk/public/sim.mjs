@@ -33,7 +33,7 @@ const finite=(n,f=0)=>Number.isFinite(n)?n:f;
 function random(s){s.rngState=(Math.imul(s.rngState,1664525)+1013904223)>>>0;return s.rngState/4294967296;}
 function range(s,a,b){return a+(b-a)*random(s);}
 function radio(s,speaker,text){const who=s.squad.find(a=>a.name.toUpperCase()===speaker);s.radio.push({id:++s.nextId,time:s.time,speaker,text,...(who?{actorId:who.id,x:who.x,y:who.y}:{})});if(s.radio.length>10)s.radio.shift();}
-function effect(s,type,x,y,ttl=.2,angle=0,metadata={}){s.effects.push({type,x,y,ttl,maxTtl:ttl,angle,...metadata});if(s.effects.length>220)s.effects.shift();}
+function effect(s,type,x,y,ttl=.2,angle=0,metadata={}){const visual={type,x,y,ttl,maxTtl:ttl,angle,...metadata};s.effects.push(visual);if(s.effects.length>220)s.effects.shift();return visual;}
 function weaponFor(a){return a.team==='enemy'?enemyProfile(a).weapon:roleProfile(a).weapon;}
 function soundEvent(s,type,a,extra={}){
   // Audio reads a separate event ring: a brief muzzle flash may expire between
@@ -41,6 +41,7 @@ function soundEvent(s,type,a,extra={}){
   const event={id:++s.nextId,time:s.time,type,x:a.x,y:a.y,team:a.team,actorId:a.id,weapon:weaponFor(a),...extra};
   s.soundEvents.push(event);
   if(s.soundEvents.length>128)s.soundEvents.splice(0,s.soundEvents.length-128);
+  return event;
 }
 function rectContains(r,x,y,pad=0){return x>=r.x-pad&&x<=r.x+r.w+pad&&y>=r.y-pad&&y<=r.y+r.h+pad;}
 export function segmentRectEntry(a,b,r,pad=0){
@@ -52,6 +53,16 @@ export function segmentRectEntry(a,b,r,pad=0){
   }return lo;
 }
 function segmentRect(a,b,r,pad=0){return Number.isFinite(segmentRectEntry(a,b,r,pad));}
+// Capture the real surface before a breach rebuilds its wall. This small,
+// optional presentation record carries no hidden actor or armor-controller data.
+function explosiveImpact(point,wall,vehicle,dx,dy){
+  if(!wall&&!vehicle)return null;
+  const length=Math.max(.001,Math.hypot(dx,dy));
+  const edges=wall?[[Math.abs(point.x-wall.x),-1,0],[Math.abs(point.x-wall.x-wall.w),1,0],
+    [Math.abs(point.y-wall.y),0,-1],[Math.abs(point.y-wall.y-wall.h),0,1]].sort((a,b)=>a[0]-b[0]):[[0,-dx/length,-dy/length]];
+  return {kind:vehicle?'vehicle':'wall',material:vehicle?'metal':wall.material||'concrete',
+    x:point.x,y:point.y,normalX:edges[0][1]||0,normalY:edges[0][2]||0};
+}
 export function hasLineOfSight(s,a,b){return !getSolidWalls(s.world).some(r=>segmentRect(a,b,r))&&!vehiclesBlockLine(s,a,b,b?.id);}
 function walkLine(s,a,b,r=15){return !getMovementSolids(s.world).some(ob=>segmentRect(a,b,ob,r));}
 function free(s,x,y,r=15){return x>=r&&y>=r&&x<=W-r&&y<=H-r&&!getMovementSolids(s.world).some(b=>rectContains(b,x,y,r));}
@@ -733,7 +744,7 @@ function shoot(s,a,angle,isPlayer=false,sourceTime=s.time){
   // that shot on this side of the wall so a thin partition cannot be skipped.
   if(!hasLineOfSight(s,a,{x,y})){x=a.x;y=a.y;}
   const metadata={team:a.team,actorId:a.id,weapon:weaponFor(a)};
-  const sniper=a.kind==='sniper',ballistics=ballisticProfile(metadata.weapon),speed=ballistics.speedMps*WORLD_UNITS_PER_METRE,shotRange=a.team==='squad'?Math.min(ballistics.range,roleProfile(a).range):ballistics.range;
+  const sniper=a.kind==='sniper',ballistics=ballisticProfile(metadata.weapon,a.team),speed=ballistics.speedMps*WORLD_UNITS_PER_METRE,shotRange=a.team==='squad'?Math.min(ballistics.range,roleProfile(a).range):ballistics.range;
   s.bullets.push({id:++s.nextId,x,y,px:x,py:y,vx:Math.cos(shotAngle)*speed,vy:Math.sin(shotAngle)*speed,team:a.team,owner:a.id,weapon:metadata.weapon,
     damage:a.team==='enemy'?DIFFICULTIES[s.difficulty].enemyDamage*(sniper?2.5:1):a.team==='allied'?16:roleProfile(a).damage,ttl:shotRange/speed,
     speedMps:ballistics.speedMps,rangeRemaining:shotRange,firedAt:sourceTime,originX:x,originY:y,travelled:0,nearPassIds:[]});
@@ -821,7 +832,7 @@ function explodeGrenade(s,g,sourceTime=s.time){
     return;
   }
   const radius=weapon==='frag'?HAND_GRENADES.frag.radius:weapon==='tank-cannon'?(g.radius||112):weapon==='rocket'?(g.radius||72):76;
-  effect(s,'explosion',g.x,g.y,.6,0,{radius,team:g.team,actorId:g.owner,weapon});
+  const visual=effect(s,'explosion',g.x,g.y,.6,0,{radius,team:g.team,actorId:g.owner,weapon});
   for(const a of [...s.enemies,...s.squad,...(s.allies||[]),...s.civilians,...s.survivors]){
     if(!a.alive||a.downed)continue;
     const d=distance(a,g);if(d>=radius||!hasLineOfSight(s,g,a))continue;
@@ -839,7 +850,14 @@ function explodeGrenade(s,g,sourceTime=s.time){
   // Fragments harm exposed actors but do not punch new doors through masonry.
   // The existing 40 mm round retains CHALK's structural breaching behavior.
   const breach=weapon==='frag'?{changed:false,created:[]}:applyBreach(s,{x:g.x,y:g.y,radius,wallId:g.impactWallId});
-  soundEvent(s,'explosion',{id:g.owner,x:g.x,y:g.y,team:g.team},{weapon,radius,sourceTime,sourceActorId:g.owner,breached:breach.changed,breachCount:breach.created.length});
+  let impact=g.impact;
+  if(!impact&&breach.created.length){
+    const opening=breach.created[0],dx=opening.outside.x-opening.x,dy=opening.outside.y-opening.y;
+    const length=Math.max(.001,Math.hypot(dx,dy)),side=(g.x-opening.x)*dx+(g.y-opening.y)*dy<0?-1:1;
+    impact={kind:'wall',material:'concrete',x:opening.x,y:opening.y,normalX:dx/length*side,normalY:dy/length*side};
+  }
+  const event=soundEvent(s,'explosion',{id:g.owner,x:g.x,y:g.y,team:g.team},{weapon,radius,sourceTime,sourceActorId:g.owner,breached:breach.changed,breachCount:breach.created.length,...(impact?{impact}:{})});
+  visual.eventId=event.id;if(impact)visual.impact=impact;
 }
 function updateGrenades(s,dt,frameStart=s.time-dt){
   for(const g of s.grenades){
@@ -850,12 +868,13 @@ function updateGrenades(s,dt,frameStart=s.time-dt){
     const travelTime=Math.min(dt,(1-g.progress)*g.duration);
     g.px=g.x;g.py=g.y;g.progress=Math.min(1,g.progress+travelTime/g.duration);
     const origin={x:g.x,y:g.y},next={x:g.startX+(g.targetX-g.startX)*g.progress,y:g.startY+(g.targetY-g.startY)*g.progress};
-    let collision=Infinity;for(const wall of getSolidWalls(s.world)){const entry=segmentRectEntry(origin,next,wall);if(entry<collision){collision=entry;g.impactWallId=wall.id;}}
-    for(const vehicle of s.vehicles){const entry=segmentVehicleEntry(vehicle,origin,next,2);if(entry<collision){collision=entry;g.impactWallId=null;}}
+    let collision=Infinity,hitWall=null,hitVehicle=null;for(const wall of getSolidWalls(s.world)){const entry=segmentRectEntry(origin,next,wall);if(entry<collision){collision=entry;g.impactWallId=wall.id;hitWall=wall;}}
+    for(const vehicle of s.vehicles){const entry=segmentVehicleEntry(vehicle,origin,next,2);if(entry<collision){collision=entry;g.impactWallId=null;hitWall=null;hitVehicle=vehicle;}}
     if(Number.isFinite(collision)){
       // Stop before the obstruction so its far side remains shielded. Hand
       // grenades settle here until their fuse; 40 mm rounds explode on impact.
       const length=distance(origin,next),t=Math.max(0,collision-.75/Math.max(1,length));
+      g.impact=explosiveImpact({x:origin.x+(next.x-origin.x)*collision,y:origin.y+(next.y-origin.y)*collision},hitWall,hitVehicle,next.x-origin.x,next.y-origin.y);
       g.x=origin.x+(next.x-origin.x)*t;g.y=origin.y+(next.y-origin.y)*t;g.progress=1;
     }else{g.x=next.x;g.y=next.y;}
     if(g.progress>=1){
@@ -951,7 +970,7 @@ function updateBullets(s,dt,frameStart=s.time-dt){
       b.x=origin.x+(end.x-origin.x)*hitTime;b.y=origin.y+(end.y-origin.y)*hitTime;
       const sourceTime=frameStart+travelTime*hitTime;
       if(b.blastRadius>0){
-        explodeGrenade(s,{x:b.x-b.vx/speed*.75,y:b.y-b.vy/speed*.75,owner:b.owner,team:b.team,weapon:b.weapon,radius:b.blastRadius,damage:b.damage,armorDamage:b.armorDamage,impactVehicleId:hitVehicle?.id,impactWallId:hitWall?.id},sourceTime);
+        explodeGrenade(s,{x:b.x-b.vx/speed*.75,y:b.y-b.vy/speed*.75,owner:b.owner,team:b.team,weapon:b.weapon,radius:b.blastRadius,damage:b.damage,armorDamage:b.armorDamage,impactVehicleId:hitVehicle?.id,impactWallId:hitWall?.id,impact:explosiveImpact(b,hitWall,hitVehicle,b.vx,b.vy)},sourceTime);
       }else if(hitActor)damage(s,hitActor,b.damage,b.owner,'bullet',Math.atan2(b.vy,b.vx),sourceTime);
       else{
         if(hitVehicle)applyVehicleDamage(s,hitVehicle,{kind:'bullet',damage:b.damage,x:b.x,y:b.y,sourceId:b.owner,sourceTeam:b.team});
@@ -981,8 +1000,8 @@ function applyVehicleDamage(s,vehicle,hit){
   const beforeDisabled=vehicle.disabled,beforeDestroyed=vehicle.wreck,result=damageVehicle(s,vehicle,hit);
   if(result.disabled&&!beforeDisabled&&vehicle.team!=='enemy')radio(s,'DRIVER',`${vehicle.name} immobilized. Cover the crew and hold Aid nearby to repair.`);
   if(result.destroyed&&!beforeDestroyed){
-    effect(s,'explosion',vehicle.x,vehicle.y,.65,0,{radius:90,team:vehicle.team,weapon:'tank-cannon'});
-    soundEvent(s,'explosion',vehicle,{weapon:'tank-cannon',radius:90});
+    const visual=effect(s,'explosion',vehicle.x,vehicle.y,.65,0,{radius:90,team:vehicle.team,weapon:'tank-cannon'});
+    visual.eventId=soundEvent(s,'explosion',vehicle,{weapon:'tank-cannon',radius:90}).id;
     if((s.convoyVehicleIds||[]).includes(vehicle.id)){s.status='lost';s.endReason=`Required transport destroyed: ${vehicle.name}. Protect the convoy and repair immobilized vehicles.`;}
   }
   return result;

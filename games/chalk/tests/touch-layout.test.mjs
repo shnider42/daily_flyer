@@ -39,7 +39,7 @@ test('default asymmetric controls retain 80px movement and 150px aiming on stand
 });
 
 test('independent size extremes fit narrow portraits without overlapping direct controls',()=>{
-  for(const width of [320,375,390,430])for(const moveScale of [.6,.8,1.2])for(const aimScale of [1,1.5,2]){
+  for(const width of [320,375,390,430])for(const moveScale of [.4,.8,1.6])for(const aimScale of [.6,1.5,2.5]){
     const options={width,height:667,left:8,right:8,bottom:34,moveScale,aimScale};
     const layout=assertLayout(options);
     assert.ok(layout.move.size<=moveScale*100+.002);
@@ -55,7 +55,7 @@ test('independent size extremes fit narrow portraits without overlapping direct 
 });
 
 test('notched landscape preserves large right stick and bounds both slider extremes',()=>{
-  for(const width of [640,812,844,932])for(const moveScale of [.6,.8,1.2])for(const aimScale of [1,1.5,2]){
+  for(const width of [640,812,844,932])for(const moveScale of [.4,.8,1.6])for(const aimScale of [.6,1.5,2.5]){
     const layout=assertLayout({width,height:375,left:44,right:44,bottom:21,landscape:true,moveScale,aimScale});
     assert.equal(layout.dock.vertical,false);
     assert.ok(layout.aim.size<=375*.44+.002);
@@ -76,4 +76,18 @@ test('malformed geometry is finite and responsive fitting does not erase prefere
   const narrow=touchControlLayout({...preferences,width:320,height:568});
   const wide=touchControlLayout({...preferences,width:932,height:430,landscape:true});
   assert.ok(wide.aim.size>narrow.aim.size);assert.deepEqual(preferences,{moveScale:.8,aimScale:2});
+});
+
+test('expanded scoped weapon status keeps gear and movement controls clear',()=>{
+  for(const width of [320,375,390,430])for(const aimStatusHeight of [114,150])for(const aimScale of [.6,1.5,2.5]){
+    const layout=assertLayout({width,height:667,left:8,right:8,bottom:14,aimStatusHeight,aimScale});
+    near(layout.aimStatus.height,aimStatusHeight);
+    const tray={...rect(layout.tray,width),h:layout.tray.maxHeight};
+    for(const key of ['move','aim','dock','moveActions','aimStatus','assist'])assert.equal(overlaps(tray,rect(layout[key],width)),false,`scoped tray clears ${key}`);
+  }
+  for(const width of [640,812,932]){
+    const layout=assertLayout({width,height:375,left:44,right:44,bottom:21,landscape:true,aimStatusHeight:150});
+    const tray={...rect(layout.tray,width),h:layout.tray.maxHeight};
+    assert.equal(overlaps(tray,rect(layout.aimStatus,width)),false);
+  }
 });

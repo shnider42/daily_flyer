@@ -18,26 +18,35 @@ const ENUMS = {
   mobileHudDetail: ['standard', 'compact'],
 };
 const RANGES = {
-  cameraZoom: [.8, 1.4],
-  mobileCameraZoom: [.6, 1.25],
-  cameraLookahead: [0, 1],
-  crosshairScale: [.75, 1.5],
+  cameraZoom: [.5, 2],
+  mobileCameraZoom: [.45, 1.6],
+  cameraLookahead: [0, 2],
+  crosshairScale: [.5, 3],
+  scopeSensitivity: [.1, 2],
+  scopeSmoothing: [0, .3],
+  scopeDistance: [200, 1800],
+  battlefieldBrightness: [.6, 1.6],
+  battlefieldContrast: [.6, 1.8],
+  blastEffects: [0, 1.5],
   masterVolume: [0, 1],
   effectsVolume: [0, 1],
+  nearGunfireVolume: [.5, 3],
+  armorVolume: [0, 1],
   ambienceVolume: [0, 1],
   distressVolume: [0, 1],
   reflectionsVolume: [0, 1],
   squadVoiceVolume: [0, 1],
   flashRingingVolume: [0, 1],
-  hudScale: [.85, 1.3],
-  mobileHudScale: [.75, 1.15],
+  hudScale: [.65, 1.8],
+  mobileHudScale: [.65, 1.5],
   touchFireThreshold: [.72, .96],
-  touchMoveSize: [.6, 1.2],
-  touchAimSize: [1, 2],
+  touchMoveSize: [.4, 1.6],
+  touchAimSize: [.6, 2.5],
   fogDensity: [0, 1],
 };
 const BOOLEANS = ['sound', 'reducedMotion', 'aimLine', 'autoReload', 'showFPS', 'bloodEffects'];
 const FRAME_LIMITS = [0, 60, 120];
+const RENDER_SCALES = [.5, .75, 1, 1.25, 1.5];
 
 export function createDefaults({ reducedMotion = false, touchControls } = {}) {
   return {
@@ -46,8 +55,10 @@ export function createDefaults({ reducedMotion = false, touchControls } = {}) {
     reducedMotion: reducedMotion === true, completed: {},
     graphicsQuality: 'balanced', renderScale: 'auto', frameLimit: 60,
     cameraZoom: 1, cameraLookahead: 0, crosshairStyle: 'cross', crosshairScale: 1,
+    scopeSensitivity: .5, scopeSmoothing: .12, scopeDistance: 1200,
+    battlefieldBrightness: 1, battlefieldContrast: 1, blastEffects: 1,
     aimColor: 'white', aimLine: true, autoReload: true,
-    masterVolume: 1, effectsVolume: 1, ambienceVolume: 1, distressVolume: .65, reflectionsVolume: .8,
+    masterVolume: 1, effectsVolume: 1, nearGunfireVolume: 2, armorVolume: 1, ambienceVolume: 1, distressVolume: .65, reflectionsVolume: .8,
     squadVoiceVolume: .85, flashRingingVolume: .35,
     bloodEffects: true,
     hudScale: 1, hudDetail: 'standard', showFPS: false,
@@ -91,7 +102,7 @@ function clean(raw, fallback) {
     result[key] = typeof value === 'boolean' ? value : fallback[key];
   }
   const scale = own(input, 'renderScale');
-  result.renderScale = scale === 'auto' ? 'auto' : [.75, 1].includes(numeric(scale)) ? numeric(scale) : fallback.renderScale;
+  result.renderScale = scale === 'auto' ? 'auto' : RENDER_SCALES.includes(numeric(scale)) ? numeric(scale) : fallback.renderScale;
   const limit = numeric(own(input, 'frameLimit'));
   result.frameLimit = FRAME_LIMITS.includes(limit) ? limit : fallback.frameLimit;
   result.completed = completions(isRecord(own(input, 'completed')) ? input.completed : fallback.completed);
@@ -119,7 +130,7 @@ export function renderDensity(width, height, devicePixelRatio, renderScale, qual
   const nativeRatio = numeric(devicePixelRatio);
   const native = clamp(Number.isFinite(nativeRatio) && nativeRatio > 0 ? nativeRatio : 1, .5, 2);
   const explicit = numeric(renderScale);
-  if ([.75, 1].includes(explicit)) return clamp(native * explicit, .5, 2);
+  if (RENDER_SCALES.includes(explicit)) return clamp(native * explicit, .5, 2);
 
   const presets = {
     performance: { pixels: 1_600_000, maxDpr: 1 },

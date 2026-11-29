@@ -7,6 +7,7 @@ import { predictMovement, CoopStateHydrator } from '../public/coop-client.mjs';
 import { squadCanSeePoint, sightPolygon } from '../public/visibility.mjs';
 import { SnapshotDeltaDecoder } from '../public/snapshot-delta.mjs';
 import { CoopRooms } from '../server/rooms.mjs';
+import { ballisticProfile, enemyProfile } from '../public/combat-profiles.mjs';
 
 function run(state, seconds, input = {}) {
   for (let frame = 0; frame < Math.ceil(seconds * 30) && state.status === 'playing'; frame++) step(state, input, 1 / 30);
@@ -37,6 +38,14 @@ function tank(state, extra = {}) {
     disabled: false, wreck: false, destroyed: false, active: false, visible: false,
     ammo: { cannon: 0, mg: 0 }, ...extra };
   state.vehicles.push(vehicle); return vehicle;
+}
+function enemy(state, x, y, extra = {}) {
+  const actor = { id: ++state.nextId, team: 'enemy', name: 'Test defender', kind: 'rifleman',
+    x, y, angle: Math.PI, hp: 100, maxHp: 100, alive: true, downed: false, radius: 13,
+    cooldown: 10000, suppression: 0, reloadTimer: 0, ammo: 30, magSize: 30, reserve: 90,
+    accuracy: 0, path: [], pathTimer: 0, visible: false, alert: false, defensive: true,
+    home: { x, y }, ...extra };
+  state.enemies.push(actor); return actor;
 }
 
 test('specialist inputs are strict, finite and bounded without trusting loadout or stability claims', () => {
@@ -71,7 +80,7 @@ test('sniper stability must settle and is disturbed by movement, turning, zoom c
   assert.equal(actor.ammo, 4); assert.ok(actor.scopeStability < .4);
   const shot = state.bullets.find(b => b.owner === actor.id);
   assert.ok(Math.abs(Math.atan2(shot.vy, shot.vx)) < .005);
-  assert.equal(Math.round(shot.rangeRemaining + shot.travelled), 1120, 'long optics do not out-range the rifle projectile');
+  assert.equal(Math.round(shot.rangeRemaining + shot.travelled), 2400, 'long optics do not out-range the rifle projectile');
   run(state, .9, aimed); assert.equal(actor.scopeStability, 1);
   step(state, { ...aimed, moveY: 1 }, 1 / 30); assert.equal(actor.scopeStability, 0);
   run(state, .9, aimed); assert.equal(actor.scopeStability, 1);
@@ -83,12 +92,12 @@ test('sniper stability must settle and is disturbed by movement, turning, zoom c
 
 test('magnification extends the narrow forward range, retains geometry limits and cannot be granted to other kits', () => {
   const { state, actor } = arena();
-  const far = { x: 1360, y: 500 }, side = { x: 1250, y: 760 };
+  const far = { x: 2300, y: 500 }, side = { x: 1250, y: 760 };
   step(state, { observe: true, scopeZoom: 2, aimX: 1500, aimY: 500 }, 1 / 30);
   assert.equal(squadCanSeePoint(state, far), false);
   step(state, { observe: true, scopeZoom: 6, aimX: 1500, aimY: 500 }, 1 / 30);
   assert.equal(squadCanSeePoint(state, far), true); assert.equal(squadCanSeePoint(state, side), false);
-  assert.equal(visionRange(actor, 0, far), 1120);
+  assert.equal(visionRange(actor, 0, far), 2400);
   const polygon = sightPolygon(state, actor).points;
   assert.ok(polygon.length > 20); assert.ok(polygon.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)));
   state.world.walls = [{ x: 850, y: 0, w: 12, h: 1900 }];
@@ -97,6 +106,61 @@ test('magnification extends the narrow forward range, retains geometry limits an
   step(ordinary.state, { observe: true, scopeZoom: 6, nightVision: true, rocket: true }, 1 / 30);
   assert.equal(ordinary.actor.observing, false); assert.equal(ordinary.actor.scopeZoom, 2);
   assert.equal(ordinary.actor.nightVision, false); assert.equal(ordinary.state.bullets.length, 0);
+});
+
+test('settled sniper fire actually reaches distant visible targets while walls and hulls stop it', () => {
+  for (const obstruction of ['none', 'wall', 'hull']) {
+    const { state, actor } = arena(), target = enemy(state, 2300, 500);
+    if (obstruction === 'wall') state.world.walls = [{ x: 1200, y: 460, w: 4, h: 80 }];
+    if (obstruction === 'hull') tank(state, { x: 1200, team: 'ally', kind: 'apc' });
+    const aimed = { observe: true, scopeZoom: 6, aimX: target.x, aimY: target.y };
+    run(state, .9, aimed);
+    assert.equal(squadCanSeePoint(state, target), obstruction === 'none', obstruction);
+    step(state, { ...aimed, fire: true }, 1 / 30);
+    const shot = state.bullets.find(b => b.owner === actor.id);
+    assert.ok(shot, 'the long shot remains a travelling projectile after its first frame');
+    assert.equal(Math.round(shot.rangeRemaining + shot.travelled), 2400);
+    assert.equal(target.hp, 100, 'a distant shot cannot hit before its travel time');
+    run(state, .4, aimed);
+    assert.equal(actor.ammo, 4);
+    assert.equal(target.hp, obstruction === 'none' ? 20 : 100, obstruction);
+    assert.equal(state.bullets.some(b => b.owner === actor.id), false);
+    if (obstruction !== 'none') {
+      const impact = state.soundEvents.find(e => e.type === 'impact' && e.sourceActorId === actor.id);
+      assert.ok(impact && impact.x <= 1200, `${obstruction} remains the first physical impact`);
+    }
+  }
+});
+
+test('long scoped sight remains directional, darker at night and blocked by smoke or flash', () => {
+  const { state, actor } = arena('sniper', 2), far = { x: 2100, y: 500 };
+  step(state, { observe: true, scopeZoom: 6, aimX: far.x, aimY: far.y }, 1 / 30);
+  assert.equal(visionRange(actor, 2, far), 2000);
+  assert.equal(visionRange(actor, 0, far), 2400);
+  assert.equal(squadCanSeePoint(state, far), true);
+  assert.equal(squadCanSeePoint(state, { x: 2350, y: 500 }), false, 'night still limits a clear long street');
+  assert.equal(squadCanSeePoint(state, { x: 1800, y: 1000 }), false, 'higher power does not widen the observation cone');
+  state.smokes = [{ x: 1200, y: 500, radius: 105, ttl: 10 }];
+  assert.equal(squadCanSeePoint(state, far), false);
+  state.smokes = []; actor.flashStartedAt = state.time; actor.flashUntil = state.time + 5; actor.flashStrength = 1;
+  assert.equal(squadCanSeePoint(state, far), false);
+});
+
+test('the extended squad rifle leaves enemy sniper acquisition and projectile reach unchanged', () => {
+  assert.equal(ballisticProfile('sniper', 'squad').range, 2400);
+  for (const team of [undefined, 'enemy', 'allied']) assert.equal(ballisticProfile('sniper', team).range, 1120);
+  assert.equal(enemyProfile('sniper').range, 760); assert.equal(enemyProfile('sniper').nightRange, 520);
+  const { state, actor } = arena();
+  const hostile = enemy(state, 1000, 500, { kind: 'sniper', cooldown: 0, ammo: 5, magSize: 5,
+    aimCharge: 1, aimTargetId: actor.id });
+  step(state, {}, 1 / 30);
+  const shot = state.bullets.find(b => b.owner === hostile.id);
+  assert.ok(shot); assert.equal(Math.round(shot.rangeRemaining + shot.travelled), 1120);
+  assert.equal(shot.weapon, 'sniper', 'existing weapon/audio identity is retained');
+  const distant = arena();
+  enemy(distant.state, 1800, 500, { kind: 'sniper', cooldown: 0, ammo: 5, magSize: 5 });
+  run(distant.state, 2);
+  assert.equal(distant.state.soundEvents.some(e => e.type === 'shot' && e.team === 'enemy'), false);
 });
 
 test('night vision adds a forward night view, narrows peripheral vision, and leaves daylight unchanged', () => {

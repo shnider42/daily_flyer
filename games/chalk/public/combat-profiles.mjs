@@ -12,7 +12,12 @@ export const BALLISTIC_PROFILES = freeze({
   'tank-cannon': freeze({ speedMps: 1150 / WORLD_UNITS_PER_METRE, range: 1100 }),
   'vehicle-mg': freeze({ speedMps: 900 / WORLD_UNITS_PER_METRE, range: 850 }),
 });
-export function ballisticProfile(weapon) {
+// Keep the original hostile projectile/safe-staging reach. Only the playable
+// squad's long rifle receives the extended range; weapon identity and speed
+// remain shared with its existing sound and impact presentation.
+const squadSniperBallistics = freeze({ ...BALLISTIC_PROFILES.sniper, range: 2400 });
+export function ballisticProfile(weapon, team) {
+  if (weapon === 'sniper' && team === 'squad') return squadSniperBallistics;
   return BALLISTIC_PROFILES[weapon] || BALLISTIC_PROFILES.rifle;
 }
 

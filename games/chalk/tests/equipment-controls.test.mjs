@@ -73,7 +73,7 @@ function fixture({ role = 'grenadier', bindings = createDefaultBindings(), onlin
     pointer: { x: 240, y: 180, valid: true, fire: false }, desktopPointerId: null,
     desktopWheelZoom: new DesktopWheelZoom(), equipmentWheelSteps: new EquipmentWheelSteps(), scopeWheelSteps: new EquipmentWheelSteps(), equipmentSelection: new EquipmentSelection(),
     equippedItem: 'primary', equipmentOwnerKey: '', equipmentFireBlocked: false, equipmentBlockedFireTokens: new Set(), equipmentWasObserving: false,
-    equipmentUiKey: '', equipmentPanelSize: { width: 432, height: 244 }, observing: false, scopeZoom: 2, nightVision: false, touchRocketLatched: false,
+    equipmentUiKey: '', equipmentPanelSize: { width: 432, height: 244 }, observing: false, scopeZoom: 2, scopeInputEpoch: 0, nightVision: false, touchRocketLatched: false,
     selectedThrowable: 'frag', throwableTypes: ['frag', 'flashbang', 'smoke'], throwAim: null, touchAim: null,
     actions: { reload: false, smoke: false, grenade: false, rocket: false, frag: false, flashbang: false },
     touchInput: { moveX: 0, moveY: 0, aimX: 0, aimY: 0, aimStrength: 0, wasFiring: false, interact: false },
@@ -418,4 +418,29 @@ test('ending Aid or a throw cannot rearm a rocket while the right thumb remains 
   assert.equal(f.frame().rocket, false, 'starting an outward gesture while aiding consumes it safely');
   f.state.touchInput.interact = false;
   assert.equal(f.frame().rocket, false);
+});
+
+
+test('scoped shots and pings follow the displayed eased aim on desktop and touch', () => {
+  for (const touch of [false,true]) {
+    const f=fixture({role:'sniper'}); f.state.touch=touch; f.state.ensureEquipmentActor(); f.state.toggleObservation();
+    const p=f.state.player(), target={x:p.x+1600,y:p.y-300};
+    f.state.renderer.scopeFrame={actorId:p.id,...target};
+    if(touch) Object.assign(f.state.touchInput,{aimX:1,aimY:0,aimStrength:.5});
+    let input=f.frame();
+    assert.equal(input.aimX,target.x); assert.equal(input.aimY,target.y); assert.equal(input.fire,false);
+    f.state.dispatchControl('ping');
+    assert.deepEqual(JSON.parse(JSON.stringify(f.calls.find(call=>call[0]==='ping')[1])),target);
+    if(touch) f.state.touchInput.aimStrength=.95; else f.mouseDown();
+    input=f.frame();assert.equal(input.fire,true);
+    assert.equal(input.aimX,target.x);assert.equal(input.aimY,target.y,'physical firing uses the actual reticle, not raw stick/cursor');
+    f.state.clearInput(); input=f.frame();assert.equal(input.observe,false);assert.equal(input.fire,false);
+    assert.ok(f.state.scopeInputEpoch>0,'clearing held input invalidates old scope context');
+  }
+});
+
+test('a scope frame from another soldier never redirects aim', () => {
+  const f=fixture({role:'sniper'}); f.state.toggleObservation();
+  f.state.renderer.scopeFrame={actorId:-1,x:2000,y:1700};
+  const input=f.frame(); assert.equal(input.aimX,640);assert.equal(input.aimY,680);
 });
