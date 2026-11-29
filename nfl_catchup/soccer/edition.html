@@ -8,7 +8,7 @@
 <title>HUDDLE / Soccer</title>
 <link rel="stylesheet" href="./fonts/fonts.css">
 <style>
-/* A matchday programme: expressive headlines, quiet surfaces, legible data. */
+/* A club photograph sets the scene; open layouts and distinct actions carry the content. */
 
 :root {
   color-scheme: dark;
@@ -23,14 +23,19 @@
 }
 * { box-sizing: border-box; }
 html { scroll-padding-top: 80px; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+body { position: relative; isolation: isolate; margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
 body.light { color-scheme: light; --bg: #f5f2e9; --surface: #fffdf7; --surface-hover: #ebece2; --ink: #202c24; --muted: #526052; --line: #cbd0c4; --paper: #e5e9dd; --paper-ink: #202d24; --paper-muted: #4b594b; --rail: #e7ecdf; --accent: #6b4919; }
+.club-backdrop { position: absolute; z-index: -1; pointer-events: none; inset: 0 0 auto; height: 900px; overflow: hidden; opacity: 0; transition: opacity 220ms ease; }
+body[data-club="ARS"] .club-backdrop { opacity: 1; }
+.club-backdrop img { width: 100%; height: 100%; object-fit: cover; object-position: 74% 40%; filter: saturate(.7); }
+.club-backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,#111713f5 0%,#111713d9 35%,#1117133d 70%,#11171333),linear-gradient(180deg,#11171366 0%,#1117131a 28%,#11171326 48%,#111713eb 76%,var(--bg) 100%); }
+.light .club-backdrop::after { background: linear-gradient(90deg,#f5f2e9fa 0%,#f5f2e9eb 35%,#f5f2e940 70%,#f5f2e933),linear-gradient(180deg,#f5f2e926 0%,#f5f2e91a 28%,#f5f2e926 48%,#f5f2e9eb 76%,var(--bg) 100%); }
 button, select, input, textarea { font: inherit; color: inherit; }
 button, select, input, textarea, summary { -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
-button, select, input, textarea { border: 1px solid var(--line); border-radius: 3px; background: var(--surface); }
+button, select, input, textarea { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 button, select { min-height: 44px; }
-button { padding: 10px 16px; font-size: .875rem; font-weight: 650; }
+button { padding: 10px 16px; font-size: .875rem; font-weight: 650; border-radius: 999px; }
 button:disabled { cursor: wait; opacity: .65; }
 select { appearance: none; padding: 9px 34px 9px 12px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23939d90' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 16px; }
 input, textarea { padding: 12px 14px; }
@@ -38,66 +43,80 @@ input[type='checkbox'] { width: 20px; height: 20px; margin: 0; accent-color: var
 a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 4px; }
 :where(button, a, select, input, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 h1, h2, h3, p, dl { margin: 0; }
-button, a, select, input, textarea { transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease; }
+button, a, select, input, textarea { transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 150ms ease; }
+button:active:not(:disabled), .featured .fixture-link:active { transform: translateY(1px); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .skip-link { position: absolute; top: 8px; left: 16px; z-index: 50; padding: 10px 16px; background: var(--paper); color: var(--paper-ink); transform: translateY(-150%); }
 .skip-link:focus { transform: none; }
-.masthead { background: #111713; color: #f3f0e6; border-top: 3px solid var(--club); border-bottom: 1px solid #354236; }
+.masthead { background: #111713db; color: #f3f0e6; border-top: 3px solid var(--club); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .masthead-inner { max-width: 1256px; margin: auto; padding: 18px 28px; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 24px; }
 .brand { display: flex; align-items: center; gap: 17px; min-width: 0; }
 .wordmark { font: 700 2.35rem/.9 var(--serif); letter-spacing: -.07em; }
 .brand-edition { max-width: 100px; border-left: 1px solid #596352; padding-left: 16px; font-size: .75rem; line-height: 1.4; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
 .edition-controls, .header-actions { display: flex; gap: 8px; align-items: center; }
-.masthead select, .masthead button { background-color: #111713; border-color: #44513f; color: #f3f0e6; font-size: .875rem; }
+.masthead select, .masthead button { background-color: #ffffff0a; border-color: #ffffff2b; color: #f3f0e6; font-size: .875rem; border-radius: 999px; }
+.masthead select { padding-left: 16px; }
+.masthead option { background: #111713; color: #f3f0e6; }
+.masthead #share { background: #eee8da; color: #202d24; border-color: transparent; }
 .masthead select { max-width: 192px; }
 .header-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.icon-button { width: 44px; padding: 10px; flex: 0 0 44px; }
+.icon-button { width: 44px; padding: 10px; flex: 0 0 44px; border-radius: 50%; }
 .icon { width: 18px; height: 18px; flex: 0 0 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .theme-sun { display: block; }
 .theme-moon { display: none; }
 .light .theme-sun { display: none; }
 .light .theme-moon { display: block; }
 main { max-width: 1256px; padding: 0 28px; margin: auto; }
-#controls { border-bottom: 1px solid var(--line); }
+#controls { padding: 16px 0 10px; }
+#controls > details > summary { width: fit-content; max-width: 100%; min-height: 44px; padding: 9px 16px; gap: 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); box-shadow: 0 3px 14px #00000012; }
+#controls > details > summary > .icon { color: var(--accent); }
+#controls > details > summary .chevron { margin-left: 10px; }
+#controls details[open] > summary { margin-bottom: 14px; }
 summary { display: flex; align-items: center; gap: 9px; list-style: none; cursor: pointer; min-height: 54px; font-size: .875rem; color: var(--muted); }
 summary::-webkit-details-marker { display: none; }
 summary .chevron { margin-left: auto; transition: transform 180ms var(--ease); }
 details[open] summary .chevron { transform: rotate(180deg); }
-.controls { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 20px; padding: 8px 0 24px; }
+.controls { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 20px; padding: 20px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
 .controls label, .field-label { display: flex; flex-direction: column; gap: 7px; font-size: .875rem; font-weight: 550; color: var(--muted); }
 .controls select { width: 100%; min-width: 0; font-size: 1rem; color: var(--ink); }
 .controls .spoiler-control { flex-direction: row; align-items: center; align-self: end; min-height: 46px; gap: 10px; cursor: pointer; }
-#nav { position: sticky; top: 0; z-index: 20; display: flex; gap: 30px; overflow-x: auto; background: var(--bg); border-bottom: 1px solid var(--line); scrollbar-width: none; }
+#nav { position: sticky; top: 0; z-index: 20; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; background: #111713ec; border-radius: 0 0 18px 18px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); scrollbar-width: none; }
+.light #nav { background: #f5f2e9ec; }
 #nav::-webkit-scrollbar { display: none; }
-#nav button { position: relative; padding: 18px 2px; flex: 0 0 auto; min-height: 58px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: .9375rem; font-weight: 600; white-space: nowrap; }
-#nav button::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: var(--club); transform: scaleX(0); transform-origin: left; transition: transform 190ms var(--ease); }
-#nav button.active { color: var(--ink); }
-#nav button.active::after { transform: scaleX(1); }
-#nav button:focus-visible { outline-offset: -5px; }
+#nav button { display: inline-flex; align-items: center; gap: 8px; padding: 11px 17px; flex: 0 0 auto; min-height: 46px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--muted); font-size: .9375rem; font-weight: 600; white-space: nowrap; }
+#nav button.active { background: var(--paper); color: var(--paper-ink); box-shadow: 0 3px 16px #00000014; }
+#nav button:focus-visible { outline-offset: -4px; }
+#nav button.active:focus-visible { outline-color: var(--paper-ink); }
+#nav .icon { width: 17px; height: 17px; flex-basis: 17px; }
 #view { padding-bottom: 12px; min-height: 55vh; }
-.club-hero { display: flex; align-items: center; gap: 24px; padding: 34px 0 30px; border-bottom: 1px solid var(--line); }
+.club-hero { position: relative; display: flex; align-items: center; min-height: 304px; padding: 40px 0 32px; }
 .crest { display: block; width: 42px; height: 42px; object-fit: contain; flex: 0 0 auto; }
-.club-hero > .crest { width: 92px; height: 92px; }
-.hero-copy { min-width: 0; }
+.hero-kicker { display: flex; align-items: center; gap: 12px; }
+.hero-kicker .crest { width: 38px; height: 38px; }
+.hero-copy { min-width: 0; max-width: 85%; }
+body[data-club="ARS"] .hero-copy { max-width: 60%; }
 .eyebrow { font-size: .75rem; font-weight: 600; line-height: 1.5; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-.club-hero h1 { margin: 7px 0 9px; font: 550 clamp(2.75rem,5.7vw,4.8rem)/1 var(--serif); letter-spacing: -.045em; overflow-wrap: break-word; }
+.club-hero h1 { margin: 18px 0 16px; font: 550 clamp(3.25rem,7.8vw,6.8rem)/.95 var(--serif); letter-spacing: -.05em; overflow-wrap: break-word; text-shadow: 0 2px 28px #11171333; }
+.light .club-hero h1 { text-shadow: 0 2px 24px #f5f2e9aa; }
 .hero-meta { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: .8125rem; color: var(--muted); }
-.hero-season { margin-left: auto; align-self: stretch; padding-left: 32px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; border-left: 1px solid var(--line); }
-.hero-season strong { font: 400 2rem/1.2 var(--mono); letter-spacing: -.1em; }
-.hero-season span { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.season-summary { display: flex; align-items: center; gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.hero-credit { position: absolute; right: 0; bottom: 20px; display: flex; flex-direction: column; justify-content: center; min-height: 44px; font-size: .75rem; color: var(--muted); text-decoration: none; text-align: right; }
+.hero-credit strong { font: 500 1.3rem/1.2 var(--serif); color: var(--ink); }
+.hero-credit span { text-decoration: underline; text-underline-offset: 3px; }
+.season-summary { display: flex; align-items: center; gap: 24px; padding: 14px 0 24px; }
 .season-summary h2 { min-width: 120px; font-size: .8125rem; font-weight: 600; color: var(--muted); }
 .season-summary dl { display: grid; grid-template-columns: repeat(3,1fr); flex: 1; }
-.season-summary dl > div { display: flex; align-items: baseline; gap: 12px; padding: 0 22px; border-left: 1px solid var(--line); }
+.season-summary dl > div { display: flex; align-items: baseline; gap: 12px; padding: 0 22px; }
 .season-summary dt { order: 2; font-size: .875rem; color: var(--muted); }
 .season-summary dd { margin: 0; font: 500 2rem/1.1 var(--mono); letter-spacing: -.075em; }
 .dashboard { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(260px,1fr); align-items: start; gap: 36px; padding-top: 28px; }
 .match-feed, .overview-rail { min-width: 0; }
-.section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-top: 10px; margin-bottom: 18px; border-top: 2px solid var(--ink); }
+.section-heading { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+.section-heading::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.section-heading small { order: 1; }
 .section-heading h2 { font-size: .875rem; font-weight: 650; letter-spacing: .065em; text-transform: uppercase; }
 .section-heading small { color: var(--muted); font: .75rem/1.4 var(--mono); white-space: nowrap; }
 .match-group + .match-group { margin-top: 32px; }
-.match-card { padding: 20px 0 18px; border-bottom: 1px solid var(--line); }
+.match-card { padding: 22px 8px 18px; border-bottom: 1px solid var(--line); }
 .match-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: .8125rem; color: var(--muted); }
 .match-meta time { font-weight: 550; font-size: .875rem; }
 .match-state { margin-left: auto; font-size: .75rem; letter-spacing: .035em; }
@@ -106,40 +125,50 @@ details[open] summary .chevron { transform: rotate(180deg); }
 .match-score { font: 500 1.85rem/1 var(--mono); letter-spacing: -.075em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .match-score.scheduled { font: 500 1.125rem/1 var(--serif); font-style: italic; letter-spacing: 0; color: var(--muted); }
 .match-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
-.text-link { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; font-weight: 600; text-decoration-color: color-mix(in srgb,currentColor 45%,transparent); }
+.text-link { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-size: .875rem; font-weight: 600; text-decoration-color: color-mix(in srgb,currentColor 45%,transparent); }
 .match-actions .text-link { min-height: 32px; }
-.match-card.featured { position: relative; overflow: hidden; padding: 24px 26px 16px; background: var(--paper); color: var(--paper-ink); border: 0; border-radius: 3px; }
-.featured::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--club); }
+.match-card.featured { position: relative; overflow: hidden; padding: 24px 28px 18px; background: var(--paper); color: var(--paper-ink); border: 0; border-radius: 24px; box-shadow: 0 14px 36px #0000001a; }
+.featured::before { content: ''; position: absolute; top: 0; left: 28px; width: 54px; height: 5px; border-radius: 0 0 4px 4px; background: var(--club); }
 .featured .match-meta, .featured .match-state, .featured .match-score.scheduled { color: var(--paper-muted); }
-.featured .match-meta { border-bottom: 1px solid #bac2b1; padding-bottom: 15px; }
+.featured .match-meta { padding-bottom: 8px; }
 .featured .match { padding: 28px 0 18px; }
 .featured .crest { width: 62px; height: 62px; }
 .featured .match-team { font-size: 1.0625rem; }
 .featured .match-score.scheduled { font-size: 1.5rem; }
-.featured .match-actions { border-top: 1px solid #bac2b1; padding-top: 8px; }
+.featured .match-actions { position: relative; border-top: 1px dashed #a8b19d; padding-top: 16px; }
+.featured .match-actions::before, .featured .match-actions::after { content: ''; position: absolute; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); }
+.featured .match-actions::before { left: -39px; }
+.featured .match-actions::after { right: -39px; }
 .featured a { color: var(--paper-ink); }
+.fixture-link .icon { width: 16px; height: 16px; flex-basis: 16px; }
+.featured .fixture-link { min-height: 44px; padding: 9px 17px; border-radius: 999px; background: var(--paper-ink); color: var(--paper); text-decoration: none; }
+.match-actions [data-reveal] { display: inline-flex; align-items: center; gap: 8px; background: transparent; color: var(--accent); border-color: var(--accent); }
 .featured :focus-visible { outline-color: var(--paper-ink); }
-.overview-rail { border-left: 1px solid var(--line); padding-left: 28px; }
-.club-news { padding: 24px; background: var(--rail); border-top: 3px solid var(--club); }
+.overview-rail { padding: 8px 0 0 20px; }
+.club-news { padding: 0 0 24px; }
 .club-news h2 { margin: 12px 0 14px; font: 500 clamp(1.8rem,2.2vw,2.35rem)/1.06 var(--serif); letter-spacing: -.025em; }
 .club-news p { font-size: .9375rem; line-height: 1.7; color: var(--muted); }
-.club-news .text-link { margin-top: 14px; }
-.rail-note { margin-top: 24px; padding: 20px 0 0; border-top: 1px solid var(--line); }
+.club-news .text-link { margin-top: 16px; padding: 10px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; color: var(--ink); text-decoration: none; }
+.rail-note { position: relative; margin-top: 18px; padding: 22px 44px 0 0; border-top: 1px solid var(--line); }
+.rail-note::after { content: '?'; position: absolute; top: 18px; right: 4px; font: italic 5rem/1 var(--serif); color: var(--muted); opacity: .35; }
 .rail-note h3 { margin-bottom: 8px; font: 500 1.6rem/1.1 var(--serif); }
 .rail-note p { color: var(--muted); font-size: .875rem; line-height: 1.6; }
-.rail-note button { margin-top: 14px; background: transparent; }
-.empty-state { display: flex; align-items: flex-start; gap: 12px; padding: 22px 20px; background: var(--surface); border-left: 2px solid var(--line); color: var(--muted); font-size: .9375rem; }
+.rail-note button { display: inline-flex; align-items: center; gap: 9px; margin-top: 16px; padding-inline: 18px; background: var(--paper); color: var(--paper-ink); border-color: transparent; }
+.empty-state { display: flex; align-items: flex-start; gap: 12px; padding: 20px 4px; color: var(--muted); font-size: .9375rem; }
 .empty-state .icon { margin-top: 3px; }
 .view-content { padding-top: 28px; }
 .search-field { max-width: 580px; margin-bottom: 28px; }
 .search-field input { width: 100%; color: var(--ink); }
-.club-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
-.club-tile { display: flex; gap: 16px; align-items: center; min-height: 104px; padding: 20px; text-align: left; font-size: 1rem; font-weight: 550; border: 1px solid var(--line); border-left: 3px solid var(--tile-club); transition: background-color 170ms ease, transform 170ms var(--ease), border-color 170ms ease; }
-.club-tile .crest { width: 46px; height: 46px; }
-.club-tile.active { background: var(--rail); border-color: var(--ink); }
+.club-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 20px 16px; }
+.club-tile { display: flex; flex-direction: column; gap: 15px; align-items: center; justify-content: flex-start; min-height: 176px; padding: 18px 12px; text-align: center; font-size: 1rem; font-weight: 550; border: 0; border-radius: 20px; background: transparent; }
+.crest-disc { position: relative; display: grid; place-items: center; width: 88px; height: 88px; flex: 0 0 88px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 7px 24px #00000012; transition: transform 180ms var(--ease), border-color 180ms ease, background-color 180ms ease; }
+.club-tile .crest { width: 54px; height: 54px; }
+.club-tile.active .crest-disc { border: 2px solid var(--tile-club); outline: 3px solid var(--line); outline-offset: 4px; background: var(--rail); }
+.selected-mark { position: absolute; bottom: -2px; right: -3px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--bg); border: 3px solid var(--bg); }
+.selected-mark .icon { width: 14px; height: 14px; }
 .club-tile-name { min-width: 0; }
 .club-tile small { display: block; margin-top: 5px; font-size: .75rem; color: var(--muted); }
-.tablewrap { overflow: auto; max-width: 100%; border: 1px solid var(--line); background: var(--surface); scrollbar-color: var(--line) transparent; }
+.tablewrap { overflow: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); scrollbar-color: var(--line) transparent; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; white-space: nowrap; font-size: .875rem; }
 th, td { padding: 14px 13px; border-bottom: 1px solid var(--line); text-align: right; }
 thead th { background: var(--rail); font-size: .8125rem; font-weight: 600; }
@@ -162,11 +191,11 @@ abbr[title] { text-decoration: none; cursor: help; }
 .column-key dt { min-width: 36px; font: 600 .8125rem/1.7 var(--mono); }
 .column-key dd { margin: 0; color: var(--muted); }
 .learn-layout { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap: 36px; align-items: start; }
-.research-panel { padding: 28px; background: var(--rail); border-top: 3px solid var(--club); }
+.research-panel { padding: 28px; background: var(--surface); border: 1px solid var(--line); border-radius: 24px; box-shadow: 0 12px 32px #00000012; }
 .research-panel h2 { margin: 12px 0 20px; font: 500 clamp(2rem,3vw,2.8rem)/1.05 var(--serif); letter-spacing: -.035em; }
 .research-panel label { margin-bottom: 8px; }
 textarea { width: 100%; min-height: 152px; resize: vertical; background: var(--bg); line-height: 1.6; }
-#ask button { margin-top: 12px; padding-inline: 22px; background: var(--ink); color: var(--bg); border-color: var(--ink); }
+#ask button { display: inline-flex; align-items: center; gap: 10px; margin-top: 12px; padding-inline: 22px; background: var(--ink); color: var(--bg); border-color: var(--ink); }
 #answer:not(:empty) { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
 #answer p + p { margin-top: 14px; }
 #answer h3 { margin-top: 22px; font-size: 1rem; }
@@ -179,17 +208,25 @@ textarea { width: 100%; min-height: 152px; resize: vertical; background: var(--b
 footer { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 20px 36px; margin-top: 44px; padding: 24px 0 30px; border-top: 3px double var(--line); color: var(--muted); font-size: .8125rem; }
 .footer-brand { font: 600 1.5rem/1 var(--serif); letter-spacing: -.06em; color: var(--ink); margin-bottom: 10px; }
 footer p { max-width: 68ch; }
+.photo-credit { grid-column: 1/-1; font-size: .75rem; color: var(--muted); }
+.photo-credit a { color: inherit; display: inline-block; padding-block: 7px; }
 .footer-actions { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
 footer button { padding: 8px 0; border: 0; background: transparent; color: var(--muted); font-size: .8125rem; text-decoration: underline; text-underline-offset: 4px; }
-.notice { position: fixed; z-index: 60; bottom: max(22px,env(safe-area-inset-bottom)); left: 50%; transform: translate(-50%,10px); padding: 12px 20px; max-width: calc(100% - 32px); background: var(--ink); color: var(--bg); border-radius: 3px; box-shadow: 0 6px 30px #0003; font-size: .875rem; opacity: 0; pointer-events: none; transition: opacity 170ms ease, transform 170ms var(--ease); }
+.notice { position: fixed; z-index: 60; bottom: max(22px,env(safe-area-inset-bottom)); left: 50%; transform: translate(-50%,10px); padding: 12px 20px; max-width: calc(100% - 32px); background: var(--ink); color: var(--bg); border-radius: 999px; box-shadow: 0 6px 30px #0003; font-size: .875rem; opacity: 0; pointer-events: none; transition: opacity 170ms ease, transform 170ms var(--ease); }
 .notice.visible { opacity: 1; transform: translate(-50%,0); }
 .view-motion { animation: page-enter 240ms var(--ease) both; }
 @keyframes page-enter { from { opacity: .5; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (hover:hover) {
   button:hover:not(:disabled), select:hover { border-color: var(--muted); background-color: var(--surface-hover); }
   .masthead button:hover, .masthead select:hover { background-color: #263126; }
-  #nav button:hover { color: var(--ink); background: transparent; }
-  .club-tile:hover { transform: translateY(-2px); }
+  .masthead #share:hover { background: #fffdf7; }
+  #nav button:hover:not(.active) { color: var(--ink); background: var(--surface); }
+  #nav button.active:hover { background: var(--paper); }
+  .club-tile:hover { background: transparent; }
+  .club-tile:hover .crest-disc { transform: translateY(-3px); border-color: var(--tile-club); background: var(--surface-hover); }
+  .featured .fixture-link:hover { background: #354b3c; box-shadow: 0 3px 12px #0002; }
+  .club-news .text-link:hover, #controls summary:hover { background: var(--surface-hover); border-color: var(--muted); }
+  .rail-note button:hover { background: var(--ink); color: var(--bg); }
   a:hover { text-decoration-color: currentColor; }
   #ask button:hover { background: var(--paper); color: var(--paper-ink); }
 }
@@ -198,13 +235,17 @@ footer button { padding: 8px 0; border: 0; background: transparent; color: var(-
   .brand-edition { display: none; }
   .dashboard { grid-template-columns: minmax(0,1.7fr) minmax(240px,1fr); gap: 24px; }
   .overview-rail { padding-left: 20px; }
-  .club-news { padding: 20px; }
-  .club-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .club-news { padding: 0 0 20px; }
+  .club-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .season-summary dl > div { padding: 0 16px; }
   .learn-layout { gap: 24px; }
 }
 @media (max-width: 700px) {
   html { scroll-padding-top: 68px; }
+  .club-backdrop { top: 132px; height: 650px; }
+  .club-backdrop img { object-position: 74% 50%; }
+  .club-backdrop::after { background: linear-gradient(90deg,#111713e6 0%,#111713aa 35%,#11171326 70%,#11171333),linear-gradient(180deg,#111713bb 0%,#11171326 22%,#11171333 52%,#111713f5 82%,var(--bg) 100%); }
+  .light .club-backdrop::after { background: linear-gradient(90deg,#f5f2e9f2 0%,#f5f2e9b3 35%,#f5f2e91a 70%,#f5f2e933),linear-gradient(180deg,#f5f2e9bb 0%,#f5f2e940 22%,#f5f2e933 52%,#f5f2e9f5 82%,var(--bg) 100%); }
   .masthead-inner { padding: 14px 18px 12px; grid-template-columns: minmax(0,1fr) auto; gap: 14px 10px; }
   .brand { grid-column: 1; grid-row: 1; }
   .wordmark { font-size: 2.15rem; }
@@ -215,20 +256,23 @@ footer button { padding: 8px 0; border: 0; background: transparent; color: var(-
   .masthead select { max-width: none; width: 100%; min-width: 0; font-size: 1rem; }
   main { padding: 0 18px; }
   summary { min-height: 50px; }
-  .controls { grid-template-columns: 1fr 1fr; gap: 18px 12px; padding: 6px 0 20px; }
-  #nav { gap: 24px; margin: 0 -18px; padding: 0 18px; scroll-padding-inline: 18px; }
-  #nav button { font-size: .875rem; min-height: 54px; padding-block: 15px; }
-  .club-hero { padding: 24px 0 22px; gap: 16px; }
-  .club-hero > .crest { width: 64px; height: 64px; }
-  .club-hero h1 { font-size: clamp(2.45rem,10vw,3.6rem); margin: 6px 0 8px; }
+  .controls { grid-template-columns: 1fr 1fr; gap: 18px 12px; padding: 16px; }
+  #nav { gap: 5px; margin: 0 -18px; padding: 8px 18px; scroll-padding-inline: 18px; border-radius: 0; }
+  #nav button { font-size: .875rem; min-height: 44px; padding: 10px 13px; }
+  #nav button:not(.active) .icon { display: none; }
+  .club-hero { padding: 26px 0 42px; min-height: 254px; }
+  .hero-kicker { gap: 10px; }
+  .hero-kicker .crest { width: 32px; height: 32px; }
+  .club-hero h1 { font-size: clamp(3rem,14vw,4.2rem); margin: 18px 0 14px; }
   .hero-meta { font-size: .75rem; gap: 3px 10px; }
   .hero-meta span { display: block; }
-  .hero-season { display: none; }
+  .hero-credit { bottom: 9px; font-size: .6875rem; }
+  .hero-credit strong { font-size: 1rem; }
   .eyebrow { font-size: .75rem; letter-spacing: .05em; }
-  .season-summary { display: block; padding: 16px 0; }
+  .season-summary { display: block; padding: 14px 0; }
   .season-summary h2 { margin-bottom: 14px; }
   .season-summary dl > div { flex-direction: column; gap: 5px; padding: 0 14px; }
-  .season-summary dl > div:first-child { padding-left: 0; border-left: 0; }
+  .season-summary dl > div:first-child { padding-left: 0; }
   .season-summary dt { font-size: .875rem; }
   .season-summary dd { font-size: 1.875rem; }
   .dashboard { display: block; padding-top: 24px; }
@@ -236,10 +280,12 @@ footer button { padding: 8px 0; border: 0; background: transparent; color: var(-
   .section-heading h2 { font-size: .8125rem; }
   .section-heading small { font-size: .75rem; }
   .overview-rail { border-left: 0; padding: 0; margin-top: 30px; }
-  .club-news { padding: 24px; }
+  .club-news { padding: 0 4px 12px; }
   .club-news h2 { font-size: 2rem; }
-  .match-card { padding: 18px 0; }
-  .match-card.featured { padding: 20px 18px 12px; }
+  .match-card { padding: 20px 4px 16px; }
+  .match-card.featured { padding: 22px 20px 16px; border-radius: 22px; }
+  .featured .match-actions::before { left: -31px; }
+  .featured .match-actions::after { right: -31px; }
   .match-meta { gap: 5px 12px; }
   .match-meta .competition { order: 3; width: 100%; font-size: .75rem; }
   .match-state { font-size: .75rem; }
@@ -252,9 +298,10 @@ footer button { padding: 8px 0; border: 0; background: transparent; color: var(-
   .text-link, .match-actions .text-link { min-height: 44px; }
   .match-group + .match-group { margin-top: 26px; }
   .view-content { padding-top: 24px; }
-  .club-grid { gap: 10px; }
-  .club-tile { flex-direction: column; align-items: flex-start; gap: 14px; min-height: 150px; padding: 16px 12px; font-size: .9375rem; }
-  .club-tile .crest { width: 42px; height: 42px; }
+  .club-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  .club-tile { min-height: 170px; padding: 14px 8px; font-size: .9375rem; }
+  .crest-disc { width: 80px; height: 80px; flex-basis: 80px; }
+  .club-tile .crest { width: 50px; height: 50px; }
   th, td { padding: 13px 11px; }
   td:nth-child(2), th:nth-child(2) { min-width: 156px; max-width: 180px; white-space: normal; }
   .table-club { gap: 9px; }
@@ -272,22 +319,26 @@ footer button { padding: 8px 0; border: 0; background: transparent; color: var(-
   #nav { margin-inline: -14px; padding-inline: 14px; }
   .wordmark { font-size: 1.9rem; }
   .header-actions #share { padding-inline: 8px; }
-  .club-hero { gap: 12px; }
-  .club-hero > .crest { width: 52px; height: 52px; }
-  .club-hero h1 { font-size: 2.35rem; }
+  .club-hero h1 { font-size: 2.8rem; }
+  .hero-kicker { gap: 7px; }
+  .hero-kicker .eyebrow { font-size: .6875rem; }
+  .hero-kicker .crest { width: 28px; height: 28px; }
   .controls { grid-template-columns: 1fr; gap: 14px; }
   .featured .match-team { font-size: .875rem; }
   .featured .crest { width: 44px; height: 44px; }
   .match-card.featured { padding-inline: 14px; }
+  .featured .match-actions::before { left: -25px; }
+  .featured .match-actions::after { right: -25px; }
   .match-state { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  .club-tile:hover { transform: none; }
+  .club-tile:hover .crest-disc { transform: none; }
 }
 </style>
 </head>
 <body>
+<div class="club-backdrop" aria-hidden="true"><img src="./images/thierry-henry-2012.jpg" width="1280" height="960" fetchpriority="high" decoding="async" alt=""></div>
 <a class="skip-link" id="skip" href="#view">Skip to content</a>
 <header class="masthead">
   <div class="masthead-inner">
@@ -405,7 +456,10 @@ const packs = {
     "questionPlaceholder": "What would you like to understand?",
     "leagueCup": "EFL Cup",
     "championsLeague": "UEFA Champions League",
-    "aek": "AEK Athens"
+    "aek": "AEK Athens",
+    "photo": "Photo",
+    "henryCaption": "Arsenal, 2012",
+    "photoTreatment": "Cropped and shaded for display."
   },
   "pl-PL": {
     "settings": "Dostosuj podsumowanie",
@@ -496,7 +550,10 @@ const packs = {
     "questionPlaceholder": "Co chcesz lepiej zrozumieć?",
     "leagueCup": "Puchar Ligi Angielskiej",
     "championsLeague": "Liga Mistrzów UEFA",
-    "aek": "AEK Ateny"
+    "aek": "AEK Ateny",
+    "photo": "Zdjęcie",
+    "henryCaption": "Arsenal, 2012",
+    "photoTreatment": "Zdjęcie wykadrowane i przyciemnione na potrzeby strony."
   }
 };
 const params = new URLSearchParams(location.search);
@@ -509,7 +566,15 @@ const icon = (name) => '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"
   settings: '<path d="M4 7h7m4 0h5M4 17h3m4 0h9"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/>',
-  shield: '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/>'
+  shield: '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/>',
+  overview: '<path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
+  clubs: '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/>',
+  table: '<path d="M4 5h16M4 12h16M4 19h16M9 3v18"/>',
+  book: '<path d="M12 6C9 3 5 3 3 4v15c3-1 6-1 9 2 3-3 6-3 9-2V4c-2-1-6-1-9 2Zm0 0v15"/>',
+  link: '<path d="m9 15 6-6m-6-1 2-2a4 4 0 0 1 6 6l-2 2m0 2-2 2a4 4 0 0 1-6-6l2-2"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .5-1.5 1-1.5 2M12 16h.01"/>'
 }[name] || '') + '</svg>';
 const tabs = {brief:'overview', games:'matches', teams:'clubs', league:'table', learn:'learn'};
 const key = 'dfe-huddle-soccer-v1:' + locale;
@@ -605,7 +670,7 @@ const club = id => esc(name(id));
 const color = id => /^#[0-9a-f]{6}$/i.test(teams[id]?.color || '') ? teams[id].color : '#c72d3d';
 const badge = id => teams[id]?.logo ? '<img class="crest" alt="" width="42" height="42" decoding="async" src="' + url(teams[id].logo) + '">' : '';
 const source = id => id === 'ARS' ? 'https://www.arsenal.com/' : id === 'MCI' ? 'https://www.mancity.com/' : 'https://www.premierleague.com/';
-const link = (href, label) => '<a class="text-link" target="_blank" rel="noopener noreferrer" href="' + url(href) + '">' + esc(label) + '</a>';
+const link = (href, label, treatment = '') => '<a class="text-link ' + treatment + '" target="_blank" rel="noopener noreferrer" href="' + url(href) + '">' + (treatment ? icon('link') : '') + '<span>' + esc(label) + '</span></a>';
 const competition = value => ({'Copa da Liga Inglesa':t('leagueCup'), 'Champions League':t('championsLeague')})[value] || value;
 const sectionHeading = (title, detail = '') => '<div class="section-heading"><h2>' + esc(title) + '</h2>' + (detail ? '<small>' + esc(detail) + '</small>' : '') + '</div>';
 function empty(message = t('empty'), hidden = false) { return '<p class="empty-state">' + icon(hidden ? 'shield' : 'calendar') + '<span>' + esc(message) + '</span></p>'; }
@@ -620,7 +685,7 @@ function card(g, featured = false) {
   return '<article class="match-card' + (featured ? ' featured' : '') + '" data-game-id="' + esc(g.id) + '" aria-label="' + esc(name(g.home.team) + ' · ' + name(g.away.team)) + '">'
     + '<div class="match-meta"><time datetime="' + esc(g.date) + '">' + esc(date(g.date)) + '</time><span class="competition">' + esc(competition(g.competition)) + '</span><span class="match-state">' + t(g.completed ? 'final' : 'scheduled') + '</span></div>'
     + '<div class="match"><span class="match-team">' + badge(g.home.team) + '<span>' + club(g.home.team) + '</span></span><strong class="match-score' + (g.completed ? '' : ' scheduled') + '"' + (hidden ? ' aria-label="' + t('hidden') + '"' : '') + '>' + score + '</strong><span class="match-team">' + badge(g.away.team) + '<span>' + club(g.away.team) + '</span></span></div>'
-    + '<div class="match-actions">' + link(g.source, t('details')) + (hidden ? '<button type="button" data-reveal="' + esc(g.id) + '">' + t('reveal') + '</button>' : '') + '</div></article>';
+    + '<div class="match-actions">' + link(g.source, t('details'), 'fixture-link') + (hidden ? '<button type="button" data-reveal="' + esc(g.id) + '">' + icon('eye') + t('reveal') + '</button>' : '') + '</div></article>';
 }
 function list(games, featured = false) { return games.length ? games.map((game, index) => card(game, featured && index === 0)).join('') : empty(); }
 function matchGroups(games, overview = false) {
@@ -640,7 +705,7 @@ function standings() {
     + '</tbody></table></div><p class="table-hint">' + t('tableHint') + '</p><details class="table-legend"><summary>' + t('columnGuide') + '<span class="chevron">' + icon('chevron') + '</span></summary><dl class="column-key">' + columns.filter(k => k !== 'clubColumn').map(k => '<div><dt>' + t(k + 'Short') + '</dt><dd>' + t(k) + '</dd></div>').join('') + '</dl></details>';
 }
 function hero() {
-  return '<div class="club-hero">' + (state.team === 'ALL' ? '' : badge(state.team)) + '<div class="hero-copy"><p class="eyebrow">Premier League · ' + esc(D.season) + '</p><h1 id="club-title" tabindex="-1">' + (state.team === 'ALL' ? t('all') : club(state.team)) + '</h1><p class="hero-meta"><span>' + t('date') + ': ' + esc(date(D.as_of)) + '</span><span>' + t('local') + '</span></p></div><div class="hero-season" aria-hidden="true"><span>' + t('season') + '</span><strong>' + esc(D.season) + '</strong></div></div>';
+  return '<div class="club-hero"><div class="hero-copy"><div class="hero-kicker">' + (state.team === 'ALL' ? '' : badge(state.team)) + '<p class="eyebrow">Premier League · ' + esc(D.season) + '</p></div><h1 id="club-title" tabindex="-1">' + (state.team === 'ALL' ? t('all') : club(state.team)) + '</h1><p class="hero-meta"><span>' + t('date') + ': ' + esc(date(D.as_of)) + '</span><span>' + t('local') + '</span></p></div>' + (state.team === 'ARS' ? '<a class="hero-credit" href="#photo-credit"><strong>Thierry Henry</strong><span>' + t('henryCaption') + ' · ' + t('photo') + '</span></a>' : '') + '</div>';
 }
 function summary() {
   const row = D.standings.find(r => r.team === state.team);
@@ -649,7 +714,7 @@ function summary() {
     + (state.spoilers ? '<p class="hero-meta">' + t('hidden') + '</p>' : '<dl>' + [['rank',row.rank],['points',row.points],['played',row.played]].map(([label, value]) => '<div><dt>' + t(label) + '</dt><dd>' + esc(value) + '</dd></div>').join('') + '</dl>') + '</section>';
 }
 function sidebar() {
-  return '<aside class="overview-rail"><section class="club-news"><div class="eyebrow">' + t('offPitch') + '</div><h2>' + t('news') + '</h2><p>' + t('newsnote') + '</p>' + link(source(state.team), t('source')) + '</section><section class="rail-note"><h3>' + t('learnMore') + '</h3><p>' + t('learnNote') + '</p><button type="button" data-open-learn>' + t('learn') + '</button></section></aside>';
+  return '<aside class="overview-rail"><section class="club-news"><div class="eyebrow">' + t('offPitch') + '</div><h2>' + t('news') + '</h2><p>' + t('newsnote') + '</p>' + link(source(state.team), t('source'), 'club-source') + '</section><section class="rail-note"><h3>' + t('learnMore') + '</h3><p>' + t('learnNote') + '</p><button type="button" data-open-learn>' + icon('book') + t('learn') + '</button></section></aside>';
 }
 function renderResearch() {
   if (!$('ask')) return;
@@ -657,7 +722,7 @@ function renderResearch() {
   $('answer').setAttribute('aria-busy', String(research.loading));
   const submit = $('ask').querySelector('button');
   submit.disabled = research.loading;
-  submit.textContent = t(research.loading ? 'loading' : 'submit');
+  submit.innerHTML = icon('question') + '<span>' + t(research.loading ? 'loading' : 'submit') + '</span>';
 }
 function clearResearch() {
   researchController?.abort();
@@ -675,7 +740,8 @@ function initializeControls() {
   $('period').onchange = e => { state.period = e.target.value; render(); };
   $('depth').onchange = e => { state.depth = e.target.value; persist(); };
   $('hide').onchange = e => { state.spoilers = e.target.checked; revealed.clear(); clearResearch(); render(); };
-  $('nav').innerHTML = Object.entries(tabs).map(([tab, label]) => '<button type="button" data-tab="' + tab + '" aria-controls="view">' + t(label) + '</button>').join('');
+  const navIcons = {brief:'overview',games:'calendar',teams:'clubs',league:'table',learn:'book'};
+  $('nav').innerHTML = Object.entries(tabs).map(([tab, label]) => '<button type="button" data-tab="' + tab + '" aria-controls="view">' + icon(navIcons[tab]) + '<span>' + t(label) + '</span></button>').join('');
   $('nav').querySelectorAll('[data-tab]').forEach(button => button.onclick = () => navigate(button.dataset.tab));
 }
 function navigate(tab, focusHeading = false) {
@@ -696,6 +762,7 @@ function navigate(tab, focusHeading = false) {
 }
 function render(animate = false) {
   persist();
+  document.body.dataset.club = state.team;
   document.documentElement.style.setProperty('--club', color(state.team));
   document.title = (state.team === 'ALL' ? t('all') : name(state.team)) + ' · HUDDLE';
   $('team').value = state.team;
@@ -711,11 +778,11 @@ function render(animate = false) {
   let out = hero();
   if (state.tab === 'brief') out += summary() + '<div class="dashboard"><div class="match-feed">' + matchGroups(matches(), true) + '</div>' + sidebar() + '</div>';
   if (state.tab === 'games') out += '<div class="view-content"><label class="field-label search-field" for="search">' + t('search') + '<input type="search" id="search" placeholder="' + t('searchPlaceholder') + '" value="' + esc(query) + '"></label><div id="match-results">' + matchGroups(matches()) + '</div></div>';
-  if (state.tab === 'teams') out += '<section class="view-content">' + sectionHeading(t('clubs'), 'Premier League') + '<div class="club-grid">' + D.teams.filter(team => team.league).map(team => '<button type="button" class="club-tile' + (team.id === state.team ? ' active' : '') + '" data-club="' + esc(team.id) + '" style="--tile-club:' + color(team.id) + '">' + badge(team.id) + '<span class="club-tile-name">' + club(team.id) + (team.id === state.team ? '<small>' + t('following') + '</small>' : '') + '</span></button>').join('') + '</div></section>';
+  if (state.tab === 'teams') out += '<section class="view-content">' + sectionHeading(t('clubs'), 'Premier League') + '<div class="club-grid">' + D.teams.filter(team => team.league).map(team => '<button type="button" class="club-tile' + (team.id === state.team ? ' active' : '') + '" aria-pressed="' + String(team.id === state.team) + '" data-club="' + esc(team.id) + '" style="--tile-club:' + color(team.id) + '"><span class="crest-disc">' + badge(team.id) + (team.id === state.team ? '<span class="selected-mark" aria-hidden="true">' + icon('check') + '</span>' : '') + '</span><span class="club-tile-name">' + club(team.id) + (team.id === state.team ? '<small>' + t('following') + '</small>' : '') + '</span></button>').join('') + '</div></section>';
   if (state.tab === 'league') out += '<section class="view-content">' + sectionHeading(t('table'), date(D.standings_as_of)) + standings() + '</section>';
   if (state.tab === 'learn') out += '<div class="view-content learn-layout"><section class="research-panel"><p class="eyebrow">' + t('learn') + '</p><h2>' + t('ask') + '</h2><form id="ask"><label class="field-label" for="question">' + t('question') + '</label><textarea id="question" required minlength="3" maxlength="500" placeholder="' + t('questionPlaceholder') + '">' + esc(research.draft) + '</textarea><button type="submit">' + t('submit') + '</button></form><div id="answer" aria-live="polite"></div></section><section>' + sectionHeading(t('rules')) + ['offside','league','cups'].map(k => '<article class="lesson"><h3>' + t(k) + '</h3><p>' + t(k + 'Body') + '</p>' + link('https://www.theifab.com/laws/latest/',t('source')) + '</article>').join('') + '</section></div>';
   $('view').innerHTML = '<div' + (animate ? ' class="view-motion"' : '') + '>' + out + '</div>';
-  $('footer').innerHTML = '<div><div class="footer-brand">HUDDLE</div><p>' + t('coverage') + '</p></div><div class="footer-actions">' + link(source(state.team),t('source')) + '<button id="reset" type="button">' + t('reset') + '</button></div>';
+  $('footer').innerHTML = '<div><div class="footer-brand">HUDDLE</div><p>' + t('coverage') + '</p></div><div class="footer-actions">' + link(source(state.team),t('source')) + '<button id="reset" type="button">' + t('reset') + '</button></div>' + (state.team === 'ARS' ? '<p class="photo-credit" id="photo-credit">' + t('photo') + ': <a href="https://commons.wikimedia.org/wiki/File:Thierry_Henry_(6820443721).jpg" target="_blank" rel="noopener noreferrer">Thierry Henry · wonker / Wikimedia Commons</a> · <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener noreferrer">CC BY 2.0</a>. ' + t('photoTreatment') + '</p>' : '');
   $('reset').onclick = () => {
     state = {...defaults}; query = ''; revealed.clear(); clearResearch(); research.draft = '';
     const clean = new URL(location.href);
