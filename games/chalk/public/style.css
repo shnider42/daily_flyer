@@ -984,3 +984,62 @@ body.field-hud:not(.touch) .context-hint:is([data-tone="danger"], [data-tone="wa
 }
 body.field-hud:not(.touch) .context-hint[data-tone="warning"] { border-color: #d6bc7c; }
 body.field-hud:not(.touch)[data-reduced-motion="true"] #hud * { transition: none; }
+
+/* Held desktop equipment selection stays beside the controlled soldier.
+   It is a readout: wheel and fire input continue to target the battlefield. */
+.equipment-selector {
+  position: absolute;
+  z-index: 9;
+  left: 16px;
+  top: 72px;
+  width: min(432px, calc(100vw - 32px));
+  padding: 11px 12px 10px;
+  border: 1px solid #bcaa78b3;
+  border-radius: 6px;
+  background: #111e18fa;
+  box-shadow: 0 5px 22px #0005;
+  color: #e3e7d7;
+  font: 13px/1.35 Arial, Helvetica, sans-serif;
+  pointer-events: none;
+  user-select: none;
+  text-shadow: none;
+}
+.equipment-selector * { pointer-events: none; }
+.equipment-selector > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+  font: 11px/1.4 var(--mono);
+}
+.equipment-selector > header > strong { color: #e0cb91; text-transform: uppercase; letter-spacing: .08em; }
+.equipment-selector > header > span { color: #b6c4ae; text-align: right; }
+.equipment-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.equipment-choice {
+  min-width: 0;
+  min-height: 54px;
+  padding: 7px 6px;
+  border: 1px solid #76836866;
+  border-radius: 3px;
+  background: #1b2b21;
+}
+.equipment-choice strong { display: block; font-size: 12px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+.equipment-choice small { display: block; margin-top: 4px; color: #aebfa3; font: 11px/1.3 var(--mono); overflow-wrap: anywhere; }
+.equipment-choice.empty { border-color: #64725b4d; background: #17221c; }
+.equipment-choice.empty strong, .equipment-choice.empty small { color: #909e89; }
+.equipment-choice.selected { border-color: #dfc685; background: #3a432a; box-shadow: inset 0 0 0 1px #dfc68540; }
+.equipment-choice.selected strong { color: #f2e4bb; }
+.equipment-choice.selected small { color: #dfd5b4; }
+.equipment-choice.selected.empty small { color: #e5b591; }
+.equipment-selection-name { margin: 9px 0 2px; color: #ecd8a2; font-size: 14px; line-height: 1.3; font-weight: 600; }
+.equipment-selection-detail { margin: 0; color: #d0d9c6; font-size: 12px; line-height: 1.4; }
+.equipment-selector > footer { margin-top: 8px; padding-top: 7px; border-top: 1px solid #8a997640; color: #aabda0; font: 11px/1.4 var(--mono); }
+.equipment-hint { margin: 8px 0; padding-top: 7px; border-top: 1px solid #a1b18b38; color: #e3d6b3; font: 12px/1.4 var(--mono); white-space: pre-line; }
+.equipment-hint:empty { display: none; }
+.touch .equipment-selector, .touch .equipment-hint, .in-menu .equipment-selector, .map-open .equipment-selector { display: none; }
+@media (max-width: 480px) {
+  .equipment-selector { padding: 9px; }
+  .equipment-choices { gap: 4px; }
+  .equipment-choice { padding: 6px 4px; }
+}

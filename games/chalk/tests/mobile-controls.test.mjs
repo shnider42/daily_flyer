@@ -6,6 +6,8 @@ import {stickVector,touchIntent,GroundOrderTap,ThrowableDrag,thumbOrigin,thumbDi
 import {renderDensity,normalizePreferences} from '../public/settings.mjs';
 import {touchControlLayout} from '../public/touch-layout.mjs';
 import {observationBlocksFire} from '../public/squad-roles.mjs';
+import {DesktopWheelZoom} from '../public/desktop-input.mjs';
+import {EquipmentSelection,EquipmentWheelSteps} from '../public/equipment.mjs';
 
 // Execute the shipped app listeners and resize cleanup with two separate
 // captured pointers. The fixture supplies geometry, not a second controller.
@@ -16,6 +18,7 @@ const section=(start,end)=>{
   return app.slice(from,to);
 };
 const listeners=section('function updateTouchIntent()','function screenPoint(event)');
+const blockEquipmentFire=section('function blockEquipmentFire()','function clearEquipmentUse()');
 const clear=section('function clearInput()','function startMission(');
 const resize=section('function syncTouchLayout(rect)','function measureSafeInsets()');
 const closeMenus=section('function closeGear()','function syncObjectiveDetails()');
@@ -48,13 +51,14 @@ function fixture(settings={}){
   const viewport=new Surface(rect(0,0,390,844)),move=new Surface(rect(4,690,128.7,140)),aim=new Surface(rect(257.3,690,128.7,140));
   for(const pad of [move,aim]){pad.base=new Surface(rect(0,0,100,100));pad.knob=new Surface(rect(0,0,42,42));}
   const nodes={battlefield:viewport,moveStick:move,aimStick:aim,touchControls:new Surface(),touchThrow:new Surface(),touchInteract:new Surface(),aimStickLabel:new Surface(),
-    squadRoster:new Surface(),touchSquadRosterHost:new Surface(),touchOrder:new Surface(),touchRegroup:new Surface(),orderClose:new Surface(),touchGear:new Surface(),touchGearTray:new Surface()};
+    squadRoster:new Surface(),touchSquadRosterHost:new Surface(),touchOrder:new Surface(),touchRegroup:new Surface(),orderClose:new Surface(),touchGear:new Surface(),touchGearTray:new Surface(),equipmentSelector:new Surface()};
   const squadRosterHome=new Surface();squadRosterHome.appendChild(nodes.squadRoster);
   const heldActions=new Set(),orders=[],savedSettings=[],appliedSettings=[];
   const state={
     $:id=>nodes[id],canvas:viewport,activeSticks:new Map(),stickVector,touchIntent,thumbOrigin,thumbDisplayOrigin,renderDensity,touchControlLayout,squadRosterHome,
     touchInput:{moveX:0,moveY:0,aimX:0,aimY:0,aimStrength:0,wasFiring:false,interact:false},
     pointer:{fire:false,valid:false},keys:new Set(),desktopPointerId:null,interactionPointer:null,
+    desktopWheelZoom:new DesktopWheelZoom(),equipmentSelection:new EquipmentSelection(),equipmentWheelSteps:new EquipmentWheelSteps(),equipmentUiKey:'',equipmentFireBlocked:false,equipmentBlockedFireTokens:new Set(),
     touchAim:null,throwAim:null,observing:false,touch:true,mode:'playing',viewportSize:'',canvasRect:viewport.bounds,
     devicePixelRatio:3,preferences:normalizePreferences(settings),defaults:normalizePreferences({}),
     normalizePreferences:(raw,defaults)=>normalizePreferences(JSON.parse(JSON.stringify(raw)),defaults),
@@ -72,7 +76,7 @@ function fixture(settings={}){
   };
   state.canAct=()=>state.enabled;
   state.player=()=>state.testPlayer;
-  vm.runInNewContext(clear+'\n'+resize+'\n'+listeners+'\n'+closeMenus+'\n'+menuListeners+'\n'+settingsChange,state);
+  vm.runInNewContext(blockEquipmentFire+'\n'+clear+'\n'+resize+'\n'+listeners+'\n'+closeMenus+'\n'+menuListeners+'\n'+settingsChange,state);
   state.fit();return{state,move,aim,viewport,nodes,heldActions,orders,savedSettings,appliedSettings};
 }
 function neutral(state){assert.equal(state.touchInput.moveX,0);assert.equal(state.touchInput.moveY,0);assert.equal(state.touchInput.aimX,0);assert.equal(state.touchInput.aimY,0);assert.equal(state.touchInput.aimStrength,0);assert.equal(state.touchInput.wasFiring,false);}

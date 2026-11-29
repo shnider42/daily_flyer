@@ -1,6 +1,6 @@
 {
   "game": "CHALK",
-  "version": "1.20.1",
+  "version": "1.21.0",
   "date": "2026-11-28",
   "missions": 14,
   "roles": [
@@ -102,6 +102,33 @@
       "input": "Cached screen rectangles preserve click-through passive HUD space; existing buttons stay interactive",
       "readability": "Text, health and ammunition keep full opacity with a shadow; casualties, urgent warnings, introduction and open radio decisions stay readable",
       "scope": "Desktop active mission only; pause/settings, overview map and touch presentation retain their existing behavior"
+    },
+    "wheelZoom": {
+      "direction": "Scroll up to zoom in; down to zoom out",
+      "focus": "Existing camera follows the controlled soldier, retaining nearby-squad HUD clearance and mouse/world mapping",
+      "range": [
+        0.8,
+        1.4
+      ],
+      "step": 0.05,
+      "input": "Desktop battlefield only; normalized pixel/line/page wheel input, accumulated fine gestures, bounded bursts and immediate reversal at limits",
+      "settings": "Shares saved Desktop camera zoom; slider/output update immediately and storage writes are debounced with page-hide flush",
+      "exclusions": "Menus, pause, modal dialogs, overview map, destination/ping placement, touch mode, browser shortcut chords and horizontal input"
+    },
+    "equipmentSelector": {
+      "defaultBinding": "V (rebindable; migrates the former launcher binding)",
+      "gesture": "Hold to open beside the controlled soldier; wheel up/down previews carried equipment; release equips; Escape cancels",
+      "use": "Existing Fire / use equipment binding: hold primary/scope/medical assistance; one fresh press per grenade, launcher round or binocular toggle",
+      "inventory": "Actual role and current stock only: primary, frag, flashbang, smoke, medical supplies, grenadier 40 mm launcher/binoculars or sniper scope",
+      "depletion": "Empty entries remain visible and are skipped by deliberate scrolling; spending the last item never changes the equipped item automatically",
+      "inputSafety": "Movement continues while selecting; fire/interact/reload/ordnance are suppressed; commit never uses an item; held fire must release before use; explicit co-op cancellation clears queued edges",
+      "zoom": "Normal wheel follows the controlled soldier; held equipment selection does not change camera zoom",
+      "notImplemented": [
+        "sidearm",
+        "rocket launcher",
+        "flare gun",
+        "separate rifle grenade"
+      ]
     }
   },
   "buildings": {
@@ -355,7 +382,7 @@
       "frag": 2,
       "flashbang": 2
     },
-    "desktop": "Default Y selects Frag/Flash/Smoke; N throws toward aim. G throws smoke, V fires the grenadier launcher. All shortcuts can be rebound.",
+    "desktop": "Hold the rebindable Equipment selector (default V) and scroll to choose gear; release equips; Fire / use (default left mouse) uses the selected item. Y/N/G grenade shortcuts remain available.",
     "mobile": "Tap type to select; drag Throw to aim and release; return to button to cancel.",
     "frag": "Timed thrown blast; walls shield actors; exposed allies/civilians can be harmed; no masonry breach.",
     "flashbang": "Nonlethal LOS and distance exposure; strong shared-room effect; smooth vision/hearing recovery; brief configurable ringing; blinded AI pauses firing and scouting.",
@@ -423,6 +450,21 @@
       ],
       "coverage": "Actual Cordon formation with all four selected soldiers; downed inclusion, distant/deceased exclusion, bounded cramped-layout fallback, no camera drift and unchanged prepared-frame aiming",
       "method": "Production renderer/camera with a stub Canvas context; no local browser or hardware performance claim"
+    },
+    "desktopControlsRelease": {
+      "version": "1.21.0",
+      "frontendBuildTests": 600,
+      "equipmentModelTests": 9,
+      "productionEquipmentControlTests": 11,
+      "desktopPointerWheelTests": 15,
+      "mobileControlTests": 13,
+      "rendererTests": 55,
+      "coverage": "Actual carried equipment, saved binding migration, hold/scroll/release and cancellation, physical trigger release, empty stock, queued co-op edge cancellation, desktop zoom and touch exclusions",
+      "cameraViewports": [
+        "1280x720",
+        "2560x1440"
+      ],
+      "method": "Shipped app listeners and frame input mapping on simulated event surfaces; production renderer with a stub Canvas context; no physical-device or hardware performance claim"
     }
   },
   "fogDensity": {

@@ -8,14 +8,14 @@ const definitions = [
   ['moveLeft', 'Move left', 'Movement', ['KeyA', 'ArrowLeft'], true, 'Move toward the left of the screen.'],
   ['moveRight', 'Move right', 'Movement', ['KeyD', 'ArrowRight'], true, 'Move toward the right of the screen.'],
   ['sprint', 'Sprint', 'Movement', ['ShiftLeft', 'ShiftRight'], true, 'Hold while moving to run.'],
-  ['fire', 'Fire', 'Equipment', ['Mouse0', null], true, 'Aim with the cursor and hold to shoot.'],
+  ['fire', 'Fire / use equipment', 'Equipment', ['Mouse0', null], true, 'Aim with the cursor. Hold to fire a gun or use an aid kit; press once to use the selected grenade, launcher or binoculars.'],
   ['interact', 'Help / interact', 'Equipment', ['KeyE', null], true, 'Hold near a wounded person or an objective that needs work.'],
   ['reload', 'Reload', 'Equipment', ['KeyR', null], false, 'Refill the weapon from your spare ammunition.'],
   ['cycleThrowable', 'Choose grenade', 'Equipment', ['KeyY', null], false, 'Cycle through frag, flashbang and smoke.'],
   ['throwThrowable', 'Throw selected grenade', 'Equipment', ['KeyN', null], false, 'Throw the selected grenade toward the cursor.'],
   ['smoke', 'Throw smoke', 'Equipment', ['KeyG', null], false, 'Throw smoke directly, without changing the selected grenade.'],
-  ['observe', 'Binoculars', 'Equipment', ['KeyB', null], false, 'Mercer can raise binoculars to look farther.'],
-  ['launcher', 'Fire 40 mm launcher', 'Equipment', ['KeyV', null], false, 'Mercer fires the separate grenade launcher toward the cursor.'],
+  ['observe', 'Binoculars / scope', 'Equipment', ['KeyB', null], false, 'Raise or lower this soldier’s binoculars or scope. Snipers can fire while scoped.'],
+  ['equipmentSelect', 'Equipment selector', 'Equipment', ['KeyV', null], true, 'Hold and scroll to choose carried equipment; release to equip it.'],
   ['ping', 'Ping a location', 'Squad', ['Mouse1', 'KeyP'], false, 'Mark a location for the squad without changing anyone’s orders.'],
   ['moveOrder', 'Order squad to move', 'Squad', ['Mouse2', 'KeyT'], false, 'As leader, send the squad to the cursor.'],
   ['regroup', 'Regroup / Ready', 'Squad', ['KeyQ', null], false, 'As leader, call the squad back. As a member, tell the leader you are ready.'],
@@ -39,6 +39,12 @@ export const DEFAULT_BINDINGS = Object.freeze(Object.fromEntries(CONTROL_ACTIONS
 const actionIds = new Set(CONTROL_ACTIONS.map(action => action.id));
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value) &&
   (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+// The former immediate launcher shortcut becomes the held equipment selector.
+// Saved primary/alternate slots, including explicit clears, remain the user's
+// choices. A new selector entry always takes precedence over the legacy name.
+const migrateEquipmentBinding = bindings => !Object.hasOwn(bindings, 'equipmentSelect') &&
+  Object.hasOwn(bindings, 'launcher') && Array.isArray(bindings.launcher)
+  ? { ...bindings, equipmentSelect: bindings.launcher } : bindings;
 
 // Tab and Escape retain keyboard navigation/cancellation. Browser and OS shortcuts
 // are intentionally excluded; unmodified F3 stays available for the FPS display.
@@ -67,8 +73,8 @@ export function createDefaultBindings() {
  * This runs when preferences change, never in the frame/input hot path.
  */
 export function normalizeBindings(raw, fallback = DEFAULT_BINDINGS) {
-  const input = isRecord(raw) ? raw : {};
-  const base = isRecord(fallback) ? fallback : DEFAULT_BINDINGS;
+  const input = migrateEquipmentBinding(isRecord(raw) ? raw : {});
+  const base = migrateEquipmentBinding(isRecord(fallback) ? fallback : DEFAULT_BINDINGS);
   const result = Object.fromEntries(CONTROL_ACTIONS.map(action => [action.id, [null, null]]));
   const candidates = [];
   for (const { id, defaults } of CONTROL_ACTIONS) {

@@ -1,4 +1,4 @@
-import { CONTROL_ACTIONS, createDefaultBindings, eventToken, bindingLabel, actionLabel, rebindControl } from './control-bindings.mjs';
+import { CONTROL_ACTIONS, createDefaultBindings, eventToken, bindingLabel, actionLabel, rebindControl } from './control-bindings.mjs?v=1.21.0';
 
 const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
 

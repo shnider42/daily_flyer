@@ -5,14 +5,15 @@ import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, Gro
 import { touchControlLayout } from './touch-layout.mjs?v=1.20.0';
 import { CoopClient } from './coop-client.mjs';
 import { coopServerURL } from './network-config.mjs';
-import { clientToCanvasPoint } from './desktop-input.mjs';
-import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs';
+import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.21.0';
+import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.21.0';
+import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.21.0';
 import { FramePacer, FrameMeter } from './performance.mjs';
 import { buildingAt } from './building-geometry.mjs';
 import { roleProfile, SQUAD_ROLES, DEFAULT_SQUAD_ROLES, normalizeSquadRoles, canObserve, observationBlocksFire, isSquadCommander } from './squad-roles.mjs';
 import { HAND_GRENADES, flashIntensity } from './hand-grenades.mjs';
-import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs';
-import { ControlsEditor } from './controls-editor.mjs';
+import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.21.0';
+import { ControlsEditor } from './controls-editor.mjs?v=1.21.0';
 import { GuidanceSession, guidanceDescription, explainObjective, contextualGuidance } from './guidance.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -105,6 +106,17 @@ const neutralInput = () => ({ moveX:0,moveY:0,aimX:null,aimY:null,fire:false,int
 const online = () => !!coop?.active || !!game?.coop;
 const keys = new Set();
 const pointer = { x: 0, y: 0, valid: false, fire: false };
+const desktopWheelZoom = new DesktopWheelZoom();
+const equipmentSelection = new EquipmentSelection();
+const equipmentWheelSteps = new EquipmentWheelSteps();
+let equippedItem = 'primary';
+let equipmentOwnerKey = '';
+let equipmentFireBlocked = false;
+const equipmentBlockedFireTokens = new Set();
+let equipmentWasObserving = false;
+let equipmentUiKey = '';
+let equipmentPanelSize = { width: 432, height: 244 };
+let cameraZoomSaveTimer = null;
 let desktopPointerId = null;
 const touchInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, aimStrength: 0, wasFiring: false, interact: false };
 const actions = { reload: false, smoke: false, grenade: false, frag: false, flashbang: false };
@@ -118,6 +130,20 @@ const clock = value => `${String(Math.floor(value / 60)).padStart(2, '0')}:${Str
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 function save() { try { localStorage.setItem(STORAGE, JSON.stringify(preferences)); } catch { /* Gameplay works without persistent storage. */ } }
+function flushCameraZoomSave() {
+  if (cameraZoomSaveTimer === null) return;
+  clearTimeout(cameraZoomSaveTimer); cameraZoomSaveTimer = null;
+  save();
+}
+function setDesktopCameraZoom(value) {
+  preferences.cameraZoom = value;
+  $('cameraZoom').value = String(value);
+  text('cameraZoomValue', `${Math.round(value * 100)}%`);
+  // A wheel burst only changes the camera. Avoid rebuilding settings, audio,
+  // loadouts and HUD geometry, or writing storage on every trackpad event.
+  clearTimeout(cameraZoomSaveTimer);
+  cameraZoomSaveTimer = setTimeout(flushCameraZoomSave, 250);
+}
 function saveOperation() { try { if (operationPlan) localStorage.setItem(OPERATION_STORAGE, JSON.stringify(operationPlan)); else localStorage.removeItem(OPERATION_STORAGE); } catch { /* Continue works for this session even without storage. */ } }
 function text(id, value) { const node = typeof id === 'string' ? $(id) : id, content = String(value ?? ''); if (node && node.textContent !== content) node.textContent = content; }
 function attr(node, name, value) { value = String(value); if (node.getAttribute(name) !== value) node.setAttribute(name, value); }
@@ -316,8 +342,8 @@ function changeSetting(key, value) {
 function syncControlHints() {
   for (const node of document.querySelectorAll('[data-control]')) text(node, bind(node.dataset.control));
   const movement = ['moveUp','moveLeft','moveDown','moveRight'].map(bind).join(' ');
-  text('desktopHint', `${movement} move · ${bind('fire')} fire · ${bind('interact')} help · ${bind('reload')} reload · ${bind('ping')} ping · ${bind('map')} map · ${bind('pause')} menu`);
-  attr(canvas, 'aria-label', `Battlefield. Move with ${movement}. Aim with the mouse. Hold ${bind('fire')} to fire, ${bind('interact')} to help. ${bind('ping')} places a marker without moving the squad. Escape opens the mission menu.`);
+  text('desktopHint', `${movement} move · ${bind('fire')} fire / use · Hold ${bind('equipmentSelect')} + wheel: equipment · Wheel: zoom · ${bind('interact')} help · ${bind('map')} map · ${bind('pause')} menu`);
+  attr(canvas, 'aria-label', `Battlefield. Move with ${movement}. Aim with the mouse. Scroll up to zoom in on your soldier; scroll down to zoom out. Hold ${bind('equipmentSelect')} and scroll to select carried equipment; release to equip it. ${bind('fire')} fires or uses the equipped item; ${bind('interact')} helps. ${bind('ping')} places a marker without moving the squad. Escape cancels equipment selection or opens the mission menu.`);
   attr($('mapToggle'), 'title', `Map (${actionLabel('map', preferences.keyBindings)})`);
   attr($('pauseButton'), 'title', `Mission menu (${actionLabel('pause', preferences.keyBindings)})`);
   syncMapControlHints();
@@ -454,6 +480,10 @@ function missionMenu() {
   if (continuing) text('deploy', `CONTINUE TO ${mission.title.toUpperCase()}`);
 }
 function clearInput() {
+  desktopWheelZoom.reset();
+  equipmentSelection.cancel(); equipmentWheelSteps.reset(); equipmentUiKey = '';
+  $('equipmentSelector').hidden = true;
+  blockEquipmentFire();
   keys.clear(); pointer.fire = false; pointer.valid = false;
   const capturedDesktop = desktopPointerId;
   desktopPointerId = null;
@@ -612,6 +642,100 @@ function toggleMap() {
 function cancelOrder() { clearInput(); placingOrder = false; placingPing = false; if (touch) showMap = false; syncMapUI(); }
 function canAct() { return mode === 'playing' && !paused && !soldierSelectionPending && !document.querySelector('dialog[open]') && (!online() || coop.connected) && !showMap && !placingOrder && !placingPing && !document.body.classList.contains('orders-open') && player()?.alive && !player()?.downed; }
 
+function blockEquipmentFire() {
+  for (const token of preferences.keyBindings.fire || []) if (token && keys.has(token)) equipmentBlockedFireTokens.add(token);
+  equipmentFireBlocked = equipmentBlockedFireTokens.size > 0;
+}
+function clearEquipmentUse() {
+  actions.reload = false; actions.smoke = false; actions.grenade = false; actions.frag = false; actions.flashbang = false;
+  throwAim = null; pointer.fire = false;
+  blockEquipmentFire();
+  // A neutral frame alone leaves co-op's queued projectile edges intact.
+  if (online()) coop.clearInput();
+}
+function ensureEquipmentActor() {
+  const p = player();
+  const owner = p ? `${game.seed}:${game.missionIndex}:${p.id}:${roleProfile(p).id}:${touch}` : '';
+  if (owner !== equipmentOwnerKey) {
+    equipmentOwnerKey = owner; equippedItem = 'primary'; observing = false;
+    equipmentSelection.cancel(); equipmentWheelSteps.reset(); desktopWheelZoom.reset(); equipmentUiKey = '';
+    $('equipmentSelector').hidden = true;
+    clearEquipmentUse();
+  }
+  if (equipmentSelection.active && (!equipmentSelection.validFor(p) || !canAct() || touch)) cancelEquipmentSelection();
+  equippedItem = normalizeEquipment(p, equippedItem);
+}
+function equipItem(id) {
+  equippedItem = normalizeEquipment(player(), id);
+  observing = ['binoculars', 'scope'].includes(equippedItem) && canObserve(player());
+  if (throwableTypes.includes(equippedItem)) selectedThrowable = equippedItem;
+}
+function beginEquipmentSelection() {
+  ensureEquipmentActor();
+  if (touch || !canAct() || !equipmentSelection.begin(player(), equippedItem)) return;
+  equipmentWasObserving = observing; observing = false;
+  clearEquipmentUse(); desktopWheelZoom.reset(); equipmentWheelSteps.reset();
+  syncEquipmentUI();
+}
+function finishEquipmentSelection(commit = true) {
+  if (!equipmentSelection.active) return;
+  const valid = equipmentSelection.validFor(player()) && canAct() && !touch;
+  const id = commit && valid ? equipmentSelection.commit(player()) : null;
+  equipmentSelection.cancel(); equipmentWheelSteps.reset(); desktopWheelZoom.reset(); equipmentUiKey = '';
+  if (id !== null) equipItem(id);
+  else observing = valid && equipmentWasObserving && canObserve(player());
+  clearEquipmentUse(); $('equipmentSelector').hidden = true;
+  if (id !== null) audio.click();
+  updateHUD();
+}
+function cancelEquipmentSelection() { finishEquipmentSelection(false); }
+function releaseEquipmentInput(token) {
+  // Physical releases re-arm only their own fire binding. Clearing keys for a
+  // menu must not let an unrelated keyup or keyboard repeat resume held fire.
+  equipmentBlockedFireTokens.delete(token);
+  equipmentFireBlocked = equipmentBlockedFireTokens.size > 0;
+  if (equipmentSelection.active && !held('equipmentSelect')) finishEquipmentSelection();
+}
+function useEquippedItem() {
+  if (touch || !canAct()) return;
+  ensureEquipmentActor();
+  if (equipmentSelection.active || equipmentFireBlocked) { blockEquipmentFire(); return; }
+  const item = equipmentFor(player()).find(item => item.id === equippedItem);
+  if (!item?.available) return;
+  if (equippedItem === 'launcher') launchGrenade();
+  else if (throwableTypes.includes(equippedItem)) throwSelected(equippedItem);
+  else if (equippedItem === 'binoculars') { observing = !observing; audio.click(); updateHUD(); }
+  else if (equippedItem === 'scope') observing = true;
+  // Primary fire and medical assistance are held actions, resolved by controls().
+}
+function syncEquipmentUI() {
+  const visible = equipmentSelection.active && !touch && canAct();
+  $('equipmentSelector').hidden = !visible;
+  if (!visible) { equipmentUiKey = ''; return; }
+  const items = equipmentFor(player()), selected = items.find(item => item.id === equipmentSelection.highlightedId);
+  const key = JSON.stringify([equipmentSelection.highlightedId, bind('equipmentSelect'), bind('fire'), items]);
+  if (key === equipmentUiKey) return;
+  equipmentUiKey = key;
+  text('equipmentSelectorBinding', `Hold ${bind('equipmentSelect')} + scroll`);
+  text('equipmentSelectorHint', `Release ${bind('equipmentSelect')} to equip · Esc cancels`);
+  $('equipmentChoices').innerHTML = items.map(item => `<div id="equipment-option-${item.id}" role="option" aria-selected="${item.id === equipmentSelection.highlightedId}" aria-disabled="${!item.available}" class="equipment-choice${item.id === equipmentSelection.highlightedId ? ' selected' : ''}${item.available ? '' : ' empty'}"><strong>${escape(item.label)}</strong><small>${escape(item.detail)}</small></div>`).join('');
+  attr($('equipmentChoices'), 'aria-activedescendant', `equipment-option-${equipmentSelection.highlightedId}`);
+  text('equipmentSelectionName', selected?.label || 'Equipment');
+  text('equipmentSelectionDetail', selected?.available ? `${bind('fire')}: ${selected.useHint}` : 'Empty · Scroll to choose another item');
+  const rect = $('equipmentSelector').getBoundingClientRect();
+  equipmentPanelSize = { width: rect.width || 432, height: rect.height || 244 };
+  positionEquipmentSelector();
+}
+function positionEquipmentSelector() {
+  if (!equipmentSelection.active || $('equipmentSelector').hidden || !player()) return;
+  const point = renderer.worldToScreen(player().x, player().y), { width, height } = equipmentPanelSize;
+  const minimumTop = Math.min(84, renderer.height * .18);
+  const above = point.y - height - 46;
+  const top = above >= minimumTop ? above : point.y + 46;
+  style($('equipmentSelector'), 'left', `${Math.round(clamp(point.x - width / 2, 16, Math.max(16, renderer.width - width - 16)))}px`);
+  style($('equipmentSelector'), 'top', `${Math.round(clamp(top, minimumTop, Math.max(minimumTop, renderer.height - height - 16)))}px`);
+}
+
 async function selectCoopSoldier(id) {
   if (!coop?.connected || soldierSelectionPending) return;
   const soldier = coop.room?.soldiers?.find(item => String(item.id) === String(id));
@@ -668,8 +792,12 @@ function switchSoldier(id) {
   // The selected card, equipment and radio line already identify the new soldier.
 }
 function toggleObservation() {
-  if (!canAct() || !canObserve(player())) return;
+  if (!canAct() || equipmentSelection.active || !canObserve(player())) return;
   observing = !observing; pointer.fire = false;
+  if (!touch) {
+    equippedItem = observing ? roleProfile(player()).observationMode : 'primary';
+    clearEquipmentUse();
+  }
   if (observing) actions.grenade = false;
   touchInput.wasFiring = false; updateTouchIntent();
   audio.click(); updateHUD();
@@ -686,8 +814,9 @@ function canThrow(type = selectedThrowable) {
     (type === 'smoke' || !(p?.handThrowCooldown > 0)) && throwableCount(p, type) > 0;
 }
 function selectThrowable(type) {
-  if (!canAct() || throwableDrag.pending) return;
+  if (!canAct() || equipmentSelection.active || throwableDrag.pending) return;
   selectedThrowable = throwableTypes.includes(type) ? type : throwableTypes[(throwableTypes.indexOf(selectedThrowable) + 1) % throwableTypes.length];
+  if (!touch) { equipItem(selectedThrowable); clearEquipmentUse(); }
   audio.click(); updateHUD();
 }
 function targetForThrow(vector, type = selectedThrowable) {
@@ -952,6 +1081,27 @@ function bindStick(element, kind) {
 bindStick($('moveStick'), 'move'); bindStick($('aimStick'), 'aim');
 
 function screenPoint(event) { return clientToCanvasPoint(event.clientX, event.clientY, canvasRect, { width: renderer.width, height: renderer.height }); }
+canvas.addEventListener('wheel', event => {
+  if (touch || mode !== 'playing' || paused || showMap || placingOrder || placingPing ||
+      soldierSelectionPending || !player() || document.querySelector('dialog[open]') ||
+      !$('coopOverlay').hidden || online() && !coop.connected) {
+    desktopWheelZoom.reset(); equipmentWheelSteps.reset(); return;
+  }
+  if (equipmentSelection.active || held('equipmentSelect')) {
+    desktopWheelZoom.reset();
+    if (!equipmentSelection.active) return;
+    const steps = equipmentWheelSteps.apply(event);
+    if (steps === null) return;
+    event.preventDefault();
+    if (steps) equipmentSelection.cycle(player(), steps);
+    syncEquipmentUI();
+    return;
+  }
+  const next = desktopWheelZoom.apply(event, preferences.cameraZoom);
+  if (next === null) return;
+  event.preventDefault();
+  if (next !== preferences.cameraZoom) setDesktopCameraZoom(next);
+}, { passive: false });
 canvas.addEventListener('pointermove', event => {
   groundOrderTap.move(event.pointerId,event.clientX,event.clientY);
   const point = screenPoint(event); if (!point) return;
@@ -976,6 +1126,7 @@ function dispatchControl(action) {
   if (mode !== 'playing') return;
   if (action === 'pause') {
     if (paused) { pause(false); return; }
+    if (equipmentSelection.active) { cancelEquipmentSelection(); return; }
     if (placingOrder || placingPing) { cancelOrder(); return; }
     if (showMap) { toggleMap(); return; }
     if (document.body.classList.contains('orders-open') || gearOpen) { clearInput(); closeOrders(); return; }
@@ -993,12 +1144,14 @@ function dispatchControl(action) {
   if (action === 'hold') { doOrder(game.role === 'leader' ? 'hold' : 'wait'); return; }
   if (action === 'assist') { doOrder(game.role === 'leader' ? 'assist' : 'help'); return; }
   if (!canAct()) return;
+  if (action === 'equipmentSelect') { beginEquipmentSelection(); return; }
+  if (equipmentSelection.active) { if (action === 'fire') blockEquipmentFire(); return; }
+  if (action === 'fire') useEquippedItem();
   if (action === 'reload') actions.reload = true;
   if (action === 'smoke') actions.smoke = true;
   if (action === 'cycleThrowable') selectThrowable();
   if (action === 'throwThrowable') throwSelected();
   if (action === 'observe') toggleObservation();
-  if (action === 'launcher') launchGrenade();
 }
 canvas.addEventListener('pointerdown', event => {
   const point = screenPoint(event); if (!point?.inside || mode !== 'playing' || paused || document.querySelector('dialog[open]')) return;
@@ -1048,12 +1201,22 @@ canvas.addEventListener('pointerup', event => {
 });
 // Mouse events describe every button transition. Pointer events only describe
 // the first press and last release, which would miss a ping while firing.
-window.addEventListener('mouseup', event => { keys.delete(`Mouse${event.button}`); pointer.fire = held('fire'); });
-window.addEventListener('pointerup', event => { if (event.pointerId === desktopPointerId) desktopPointerId = null; });
+window.addEventListener('mouseup', event => { const token = `Mouse${event.button}`; keys.delete(token); pointer.fire = held('fire'); releaseEquipmentInput(token); });
+window.addEventListener('pointerup', event => {
+  if (event.pointerId === desktopPointerId) {
+    desktopPointerId = null;
+    // A normal final pointer release can lose capture before mouseup arrives.
+    // Resolve that physical release now so a mouse-bound selector commits once.
+    const token = `Mouse${event.button}`; keys.delete(token); pointer.fire = held('fire'); releaseEquipmentInput(token);
+  }
+});
 for (const type of ['pointercancel','lostpointercapture']) canvas.addEventListener(type,event => {
   if (event.pointerType !== 'touch') {
     for (const key of [...keys]) if (key.startsWith('Mouse')) keys.delete(key);
+    for (const key of [...equipmentBlockedFireTokens]) if (key.startsWith('Mouse')) equipmentBlockedFireTokens.delete(key);
     desktopPointerId = null; pointer.fire = held('fire');
+    if (equipmentSelection.active && (type === 'pointercancel' || !held('equipmentSelect'))) cancelEquipmentSelection();
+    equipmentFireBlocked = equipmentBlockedFireTokens.size > 0;
   }
   groundOrderTap.cancel(event.pointerId);
 });
@@ -1080,20 +1243,24 @@ window.addEventListener('keydown', event => {
   if (!event.repeat) for (const action of mapped) dispatchControl(action);
 });
 // Clear physical tokens even if a modifier changed while they were held.
-window.addEventListener('keyup', event => keys.delete(event.code));
+window.addEventListener('keyup', event => { keys.delete(event.code); releaseEquipmentInput(event.code); });
 window.addEventListener('blur', () => { clearInput(); if (mode === 'playing' && !paused) pause(); });
-document.addEventListener('visibilitychange', () => { framePacer.reset(); frameMeter.reset(); if (document.hidden && mode === 'playing' && !paused) pause(); });
+document.addEventListener('visibilitychange', () => { framePacer.reset(); frameMeter.reset(); if (document.hidden) flushCameraZoomSave(); if (document.hidden && mode === 'playing' && !paused) pause(); });
+window.addEventListener('pagehide', flushCameraZoomSave);
 
 function controls() {
+  ensureEquipmentActor();
   const p = player();
   if (!canAct() && (activeSticks.size || touchInput.wasFiring || touchInput.interact)) clearInput();
   const intent = updateTouchIntent();
   if (!canAct()) { touchAim = null; return neutralInput(); }
-  const observe = observing && canObserve(p);
+  const selecting = !touch && equipmentSelection.active;
+  const observe = !selecting && observing && canObserve(p);
   let moveX = (held('moveRight') ? 1 : 0) - (held('moveLeft') ? 1 : 0) + intent.moveX;
   let moveY = (held('moveDown') ? 1 : 0) - (held('moveUp') ? 1 : 0) + intent.moveY;
   let aim = pointer.valid && !showMap ? renderer.screenToWorld(pointer.x, pointer.y) : null;
-  let fire = held('fire') && !showMap && !placingOrder;
+  const useHeld = held('fire') && !equipmentFireBlocked && !selecting;
+  let fire = useHeld && (touch || ['primary', 'scope'].includes(equippedItem)) && !showMap && !placingOrder;
   if (p && intent.aiming) {
     const stickLength = Math.hypot(touchInput.aimX,touchInput.aimY);
     aim = { x: p.x + touchInput.aimX/stickLength * 600, y: p.y + touchInput.aimY/stickLength * 600 }; fire = intent.firing;
@@ -1110,20 +1277,26 @@ function controls() {
       if (closest) aim = { x: closest.x, y: closest.y };
     }
   }
-  const throwing = actions.frag || actions.flashbang || actions.smoke;
+  const throwing = !selecting && (actions.frag || actions.flashbang || actions.smoke || actions.grenade);
   if (throwAim && throwing) aim = throwAim;
   if (observe && observationBlocksFire(p) || throwableDrag.pending || throwing) fire = false;
   touchAim = intent.aiming && aim ? { ...aim, firing: fire } : null;
   if (touchInput.interact && !assistAction()) { touchInput.interact = false; $('touchInteract').classList.remove('working'); }
-  const interact = held('interact') || touchInput.interact;
+  const medicalUse = !touch && equippedItem === 'medkit' && p.medkits > 0 && useHeld;
+  const interact = !selecting && (held('interact') || touchInput.interact || medicalUse);
   const sprint = !interact && !observe && !throwing && !throwableDrag.pending && (held('sprint') || intent.sprint);
   if (touch) flag($('moveStick'), 'sprinting', !!intent.sprint && !interact && !observe);
-  const autoReload = preferences.autoReload && p?.ammo === 0 && p.reserve > 0 && p.reloadTimer <= 0;
-  return { moveX, moveY, aimX: aim?.x ?? null, aimY: aim?.y ?? null, fire: fire && !interact, interact, reload: !throwing && (actions.reload || autoReload), smoke: actions.smoke, grenade: actions.grenade && !interact, frag: actions.frag && !interact, flashbang: actions.flashbang && !interact, observe, sprint };
+  const autoReload = preferences.autoReload && (touch || ['primary', 'scope'].includes(equippedItem)) && p?.ammo === 0 && p.reserve > 0 && p.reloadTimer <= 0;
+  return { moveX, moveY, aimX: aim?.x ?? null, aimY: aim?.y ?? null, fire: fire && !interact && !selecting, interact,
+    reload: !selecting && !throwing && (actions.reload || autoReload), smoke: !selecting && actions.smoke,
+    grenade: !selecting && actions.grenade && !interact, frag: !selecting && actions.frag && !interact,
+    flashbang: !selecting && actions.flashbang && !interact, observe, sprint };
 }
 
 function updateHUD() {
   if (!game) return;
+  ensureEquipmentActor();
+  syncEquipmentUI();
   const p = player(), objective = getObjective(game), shared = online();
   const support = fieldSupportState();
   $('fieldSupport').hidden = !support?.enabled;
@@ -1167,13 +1340,18 @@ function updateHUD() {
   });
   if (p) {
     const profile = roleProfile(p), launcher = profile.grenades > 0;
+    const selectedEquipment = equipmentFor(p).find(item => item.id === equippedItem);
+    const firearmEquipped = touch || ['primary', 'scope'].includes(equippedItem);
     const usingOptics = canObserve(p) && observing, usingBinos = usingOptics && observationBlocksFire(p), scoped = profile.observationMode === 'scope';
     const health = clamp(Math.round(p.hp / p.maxHp * 100), 0, 100), reloading = p.reloadTimer > 0;
     text('playerName', p.name.toUpperCase()); text('healthText', `${preferences.guidance === 'simple' ? 'Health ' : ''}${health}%`); style($('healthBar'), 'width', `${health}%`);
     style($('healthBar'), 'background', health < 35 ? 'var(--danger)' : '');
-    text('ammo', p.ammo ?? 0); text('reserve', preferences.guidance === 'expert' ? `/ ${p.reserve ?? 0}` : `${p.reserve ?? 0} spare`);
-    text('ammoExplanation', preferences.guidance === 'simple' ? 'Large number: bullets ready to fire. Spare: bullets for the next reload.' : 'Loaded / spare ammunition');
-    text('reloadLabel', reloading ? 'RELOADING' : p.ammo === 0 ? 'RELOAD' : '');
+    text('ammo', firearmEquipped ? p.ammo ?? 0 : selectedEquipment?.quantity ?? '—');
+    text('reserve', firearmEquipped ? preferences.guidance === 'expert' ? `/ ${p.reserve ?? 0}` : `${p.reserve ?? 0} spare` : equippedItem === 'binoculars' ? observing ? 'raised' : 'lowered' : 'remaining');
+    text('ammoExplanation', firearmEquipped ? preferences.guidance === 'simple' ? 'Large number: bullets ready to fire. Spare: bullets for the next reload.' : 'Loaded / spare ammunition' : selectedEquipment?.detail || '');
+    text('reloadLabel', firearmEquipped ? reloading ? 'RELOADING' : p.ammo === 0 ? 'RELOAD' : '' : equippedItem === 'launcher' && p.grenadeCooldown > 0 ? 'LOADING' : selectedEquipment?.available === false ? 'EMPTY' : '');
+    const useHint = equippedItem === 'medkit' && assistAction() ? assistAction().detail : selectedEquipment?.useHint;
+    text('equipmentHint', `Hold ${bind('equipmentSelect')} + scroll to choose · ${bind('fire')}: ${useHint || 'Use equipped item'}`);
     text('smokeCount', `${touch ? '' : bind('smoke') + ' · '}SMOKE × ${p.smokes ?? 0}`);
     const throwableHelp = { frag: 'Explodes and can hurt anyone nearby.', flashbang: 'Briefly blinds people who can see the burst, including your squad.', smoke: 'Hides movement for a short time. It does not stop bullets.' };
     text('throwableExplanation', throwableHelp[selectedThrowable]);
@@ -1192,10 +1370,10 @@ function updateHUD() {
     const flashed = flashIntensity(p, game.time);
     text('flashStatus', flashed > .05 ? 'VISION RECOVERING' : '');
     attr($('flashStatus'), 'data-strength', flashed.toFixed(2));
-    text('weaponName', profile.weaponLabel);
-    let specialty = launcher ? `${usingBinos ? 'BINOCULARS · ' : ''}40 mm × ${p.grenades ?? 0}${p.grenadeCooldown > 0 ? ' · Loading' : touch ? '' : ` · ${bind('observe')} scan / ${bind('launcher')} launch`}` : p.role === 'medic' ? `MEDIC · AID × ${p.medkits ?? 0}` : scoped ? `${usingOptics ? 'SCOPED' : touch ? 'GEAR → SCOPE' : `${bind('observe')} SCOPE`} · STEADY TO FIRE` : p.role === 'heavy' ? 'ARMORED ASSAULT · SLOW & PROTECTED' : p.role === 'support' ? 'SAW · SUSTAINED FIRE' : isSquadCommander(p) ? touch ? 'LEAD · TAP GROUND TO COMMAND' : `LEAD · ${bind('moveOrder')} TO COMMAND` : 'RIFLEMAN · FLEXIBLE SUPPORT';
+    text('weaponName', touch ? profile.weaponLabel : equippedItem === 'scope' ? `${profile.weaponLabel} · Scope` : selectedEquipment?.label || profile.weaponLabel);
+    let specialty = launcher ? `${usingBinos ? 'BINOCULARS · ' : ''}40 mm × ${p.grenades ?? 0}${p.grenadeCooldown > 0 ? ' · Loading' : touch ? '' : ` · ${bind('observe')} scan / hold ${bind('equipmentSelect')} to equip`}` : p.role === 'medic' ? `MEDIC · AID × ${p.medkits ?? 0}` : scoped ? `${usingOptics ? 'SCOPED' : touch ? 'GEAR → SCOPE' : `${bind('observe')} SCOPE`} · STEADY TO FIRE` : p.role === 'heavy' ? 'ARMORED ASSAULT · SLOW & PROTECTED' : p.role === 'support' ? 'SAW · SUSTAINED FIRE' : isSquadCommander(p) ? touch ? 'LEAD · TAP GROUND TO COMMAND' : `LEAD · ${bind('moveOrder')} TO COMMAND` : 'RIFLEMAN · FLEXIBLE SUPPORT';
     if (preferences.guidance === 'simple' && !touch) {
-      specialty = launcher ? `${bind('observe')}: binoculars · ${bind('launcher')}: launcher (${p.grenades ?? 0} rounds)` : p.role === 'medic' ? `Aid kits: ${p.medkits ?? 0}. Hold ${bind('interact')} to help.` : scoped ? `${bind('observe')}: scope. Stand still for accurate shots; firing stays available.` : p.role === 'heavy' ? 'Extra bullet protection. Slow movement and reload; blasts bypass armor.' : p.role === 'support' ? `Machine gun: ${p.magSize}-round belt; slower reload.` : isSquadCommander(p) ? `${bind('moveOrder')} sends the squad to a point.` : 'Balanced carbine with extra ammunition and smoke.';
+      specialty = launcher ? `${bind('observe')}: binoculars · Hold ${bind('equipmentSelect')} + scroll: launcher (${p.grenades ?? 0} rounds)` : p.role === 'medic' ? `Aid kits: ${p.medkits ?? 0}. Hold ${bind('interact')} to help.` : scoped ? `${bind('observe')}: scope. Stand still for accurate shots; firing stays available.` : p.role === 'heavy' ? 'Extra bullet protection. Slow movement and reload; blasts bypass armor.' : p.role === 'support' ? `Machine gun: ${p.magSize}-round belt; slower reload.` : isSquadCommander(p) ? `${bind('moveOrder')} sends the squad to a point.` : 'Balanced carbine with extra ammunition and smoke.';
     }
     text('specialtyText', specialty);
     $('touchSpecialty').hidden = !canObserve(p) && !launcher;
@@ -1521,6 +1699,7 @@ function updatePerformance(now) {
 function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden) return;
+  ensureEquipmentActor();
   const blocked = paused || !!document.querySelector('dialog[open]');
   const audioScene = mode === 'menu' ? 'menu' : mode === 'playing' && !blocked && (!online() || coop.connected) ? 'mission' : 'paused';
   if (audio.scene !== audioScene) audio.setScene(audioScene);
@@ -1533,6 +1712,7 @@ function frame(now) {
   const view = renderView(now);
   // Input and drawing share exactly one camera transform for this frame.
   renderer.updateCamera(game || menuScene, view);
+  positionEquipmentSelector();
   if (game?.coop && mode === 'playing') {
     coop.input(!blocked ? controls() : neutralInput());
     game = coop.getState(dt) || game;

@@ -1,4 +1,4 @@
-import { createDefaultBindings, normalizeBindings } from './control-bindings.mjs';
+import { createDefaultBindings, normalizeBindings } from './control-bindings.mjs?v=1.21.0';
 import { DEFAULT_SQUAD_ROLES, normalizeSquadRoles } from './squad-roles.mjs';
 import { DEFAULT_FOG_DENSITY } from './fog-appearance.mjs';
 

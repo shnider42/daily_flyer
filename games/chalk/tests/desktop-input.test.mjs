@@ -1,8 +1,68 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clientToCanvasPoint, traceAim } from '../public/desktop-input.mjs';
+import { clientToCanvasPoint, traceAim, DesktopWheelZoom } from '../public/desktop-input.mjs';
 import { createGame, step } from '../public/sim.mjs';
 import { ballisticProfile, WORLD_UNITS_PER_METRE } from '../public/combat-profiles.mjs';
+
+test('wheel up zooms in and wheel down zooms out equally for pixel, line and page devices', () => {
+  for (const [deltaMode, amount] of [[0, 100], [1, 3], [2, 1]]) {
+    const wheel = new DesktopWheelZoom();
+    const closer = wheel.apply({ deltaY: -amount, deltaMode }, 1);
+    assert.equal(closer, 1.05);
+    assert.equal(wheel.apply({ deltaY: amount, deltaMode }, closer), 1);
+  }
+  assert.equal(new DesktopWheelZoom().apply({ deltaY: -100, shiftKey: true }, 1), 1.05, 'vertical wheel still works while sprinting');
+});
+
+test('small trackpad deltas accumulate into the same zoom as a wheel notch', () => {
+  const wheel = new DesktopWheelZoom();
+  let zoom = 1;
+  for (let i = 0; i < 9; i++) zoom = wheel.apply({ deltaY: -10, timeStamp: i * 10 }, zoom);
+  assert.equal(zoom, 1, 'fine deltas do not become ten full zoom steps');
+  zoom = wheel.apply({ deltaY: -10, timeStamp: 90 }, zoom);
+  assert.equal(zoom, 1.05);
+  assert.equal(wheel.apply({ deltaY: -200, timeStamp: 100 }, zoom), 1.15);
+});
+
+test('zoom clamps to the existing desktop limits without banking excess scroll', () => {
+  const wheel = new DesktopWheelZoom();
+  let zoom = 1.35;
+  for (let i = 0; i < 12; i++) zoom = wheel.apply({ deltaY: -10000 }, zoom);
+  assert.equal(zoom, 1.4);
+  assert.equal(wheel.apply({ deltaY: 100 }, zoom), 1.35, 'one reverse notch immediately leaves the upper limit');
+  zoom = .85;
+  for (let i = 0; i < 12; i++) zoom = wheel.apply({ deltaY: 10000 }, zoom);
+  assert.equal(zoom, .8);
+  assert.equal(wheel.apply({ deltaY: -100 }, zoom), .85, 'one reverse notch immediately leaves the lower limit');
+  assert.equal(wheel.apply({ deltaY: -50000 }, 1), 1.3, 'one unusually large event has a bounded zoom change');
+});
+
+test('a new gesture, direction change or reset cannot inherit fractional zoom from an earlier gesture', () => {
+  const wheel = new DesktopWheelZoom();
+  assert.equal(wheel.apply({ deltaY: -80, timeStamp: 0 }, 1), 1);
+  assert.equal(wheel.apply({ deltaY: -30, timeStamp: 300 }, 1), 1, 'old residual expires');
+  assert.equal(wheel.apply({ deltaY: 80, timeStamp: 310 }, 1), 1, 'reversing starts a new direction');
+  assert.equal(wheel.apply({ deltaY: 20, timeStamp: 320 }, 1), .95);
+  wheel.apply({ deltaY: -90, timeStamp: 330 }, 1);
+  wheel.reset();
+  assert.equal(wheel.apply({ deltaY: -20, timeStamp: 340 }, 1), 1, 'mode changes clear partial gestures');
+});
+
+test('browser shortcuts, horizontal scrolling and invalid wheel data remain unconsumed', () => {
+  const excluded = [
+    { ctrlKey: true }, { metaKey: true }, { altKey: true }, { defaultPrevented: true },
+    { deltaX: 200 }, { deltaY: 0 }, { deltaY: NaN }, { deltaY: Infinity },
+    { deltaMode: 9 }, { deltaMode: 'length' },
+  ];
+  for (const event of excluded) {
+    const wheel = new DesktopWheelZoom();
+    wheel.apply({ deltaY: -90 }, 1);
+    assert.equal(wheel.apply({ deltaY: -100, ...event }, 1), null);
+    assert.equal(wheel.apply({ deltaY: -20 }, 1), 1, 'ignored input clears the partial gesture');
+  }
+  assert.equal(new DesktopWheelZoom().apply(null, 1), null);
+  assert.equal(new DesktopWheelZoom().apply({ deltaY: -100 }, NaN), null);
+});
 
 test('pointer coordinates use cached CSS geometry independently of the rendering buffer', () => {
   const rect = { left: 140, top: 80, width: 1280, height: 720 };

@@ -20,6 +20,14 @@ function fixture(ratio=1) {
   return {renderer,canvas,state,actor};
 }
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} differs from ${expected}`);
+const desktopHudObstacles=(width,height)=>[
+  {left:0,top:0,right:width,bottom:60},
+  {left:22,top:72,right:402,bottom:250},
+  {left:22,top:height-340,right:447,bottom:height-180},
+  {left:22,top:height-164,right:562,bottom:height-28},
+  {left:width-264,top:height-340,right:width-22,bottom:height-28},
+];
+const desktopZoomSweep=[...Array.from({length:13},(_,i)=>(80+i*5)/100),...Array.from({length:12},(_,i)=>(135-i*5)/100)];
 
 test('independent allies use player sight and never reveal their own or hostile rooms', () => {
   const { renderer, state, actor } = fixture(), drawn = [];
@@ -129,13 +137,7 @@ test('the complete Cordon insertion clears desktop HUD panels for every controll
     const {renderer,state}=fixture();
     renderer.resize(width,height,1);
     state.squad=insertion.map(actor=>({...actor})); state.playerId=selected.id;
-    const desktopObstacles=[
-      {left:0,top:0,right:width,bottom:60},
-      {left:22,top:72,right:402,bottom:250},
-      {left:22,top:height-340,right:447,bottom:height-180},
-      {left:22,top:height-164,right:562,bottom:height-28},
-      {left:width-264,top:height-340,right:width-22,bottom:height-28},
-    ];
+    const desktopObstacles=desktopHudObstacles(width,height);
     const view={zoom:1,lookahead:0,quality:'performance',desktopObstacles};
     renderer.updateCamera(state,view);
     for(const actor of state.squad) {
@@ -156,6 +158,57 @@ test('the complete Cordon insertion clears desktop HUD panels for every controll
     const halfW=width/camera.zoom/2,halfH=height/camera.zoom/2;
     assert.ok(Math.max(0,halfW-camera.x,camera.x+halfW-state.world.width)*camera.zoom<=Math.min(360,width*.35)+1e-7);
     assert.ok(Math.max(0,halfH-camera.y,camera.y+halfH-state.world.height)*camera.zoom<=Math.min(360,height*.35)+1e-7);
+  }
+});
+
+test('runtime desktop zoom stays on the controlled or followed soldier instead of an off-center mouse', () => {
+  for(const followActorId of [null,2]) {
+    const {renderer,state,actor}=fixture();
+    state.squad.push({...actor,id:2,x:1480,y:1050});
+    const target=state.squad.find(soldier=>soldier.id===(followActorId||state.playerId));
+    for(const zoom of desktopZoomSweep) {
+      const view={zoom,followActorId,lookahead:0,pointer:{x:35,y:renderer.height-25},quality:'performance'};
+      for(let frame=0;frame<4;frame++) {
+        const previousZoom=renderer.camera.zoom;
+        renderer.lastRender=performance.now()-1000/60;
+        renderer.updateCamera(state,view);
+        const point=renderer.worldToScreen(target.x,target.y), targetZoom=1.2*zoom;
+        near(point.x,renderer.width/2); near(point.y,renderer.height/2);
+        assert.ok(renderer.camera.zoom>=Math.min(previousZoom,targetZoom)-1e-8&&renderer.camera.zoom<=Math.max(previousZoom,targetZoom)+1e-8,'eased zoom stays between its previous and requested values');
+      }
+      const camera={...renderer.camera}, aim=renderer.screenToWorld(view.pointer.x,view.pointer.y);
+      const projectedAim=renderer.worldToScreen(aim.x,aim.y);
+      near(projectedAim.x,view.pointer.x); near(projectedAim.y,view.pointer.y);
+      renderer.render(state,{...view,cameraPrepared:true});
+      assert.deepEqual(renderer.camera,camera,'drawing preserves the prepared player-centered zoom');
+      assert.deepEqual(renderer.screenToWorld(view.pointer.x,view.pointer.y),aim);
+    }
+  }
+});
+
+test('runtime desktop zoom keeps every Cordon soldier clear of corner HUD panels throughout eased 80–140% zoom and back', () => {
+  const insertion=createGame({mission:0,seed:17}).squad;
+  for(const [width,height] of [[1280,720],[2560,1440]]) for(const selected of insertion) {
+    const {renderer,state}=fixture();
+    renderer.resize(width,height,1);
+    state.squad=insertion.map(actor=>({...actor})); state.playerId=selected.id;
+    const desktopObstacles=desktopHudObstacles(width,height);
+    for(const zoom of desktopZoomSweep) {
+      const view={zoom,lookahead:0,pointer:{x:width-30,y:20},quality:'performance',desktopObstacles};
+      for(let frame=0;frame<4;frame++) {
+        renderer.lastRender=performance.now()-1000/60;
+        renderer.updateCamera(state,view);
+        for(const actor of state.squad) {
+          const point=renderer.worldToScreen(actor.x,actor.y), context=`${width}×${height}, ${zoom*100}% target, controlling ${selected.name}, framing ${actor.name}`;
+          assert.ok(point.x>=32-1e-7&&point.x<=width-32+1e-7&&point.y>=32-1e-7&&point.y<=height-32+1e-7,`${context}: stays on screen`);
+          for(const rect of desktopObstacles) assert.ok(point.x<=rect.left-32+1e-7||point.x>=rect.right+32-1e-7||point.y<=rect.top-32+1e-7||point.y>=rect.bottom+32-1e-7,`${context}: clears HUD`);
+        }
+      }
+      const camera={...renderer.camera}, aim=renderer.screenToWorld(view.pointer.x,view.pointer.y);
+      renderer.render(state,{...view,cameraPrepared:true});
+      assert.deepEqual(renderer.camera,camera,'corner clearance cannot be recomputed after aim mapping');
+      assert.deepEqual(renderer.screenToWorld(view.pointer.x,view.pointer.y),aim);
+    }
   }
 });
 

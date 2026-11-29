@@ -16,6 +16,91 @@ test('default desktop controls keep firing, orders and pings on separate mouse b
   assert.equal(new Set(tokens).size, tokens.length, 'no default input may issue two actions');
 });
 
+test('V opens the held equipment selector and the old instant-launch action is no longer exposed', () => {
+  const bindings=createDefaultBindings(), action=CONTROL_ACTIONS.find(action=>action.id==='equipmentSelect');
+  assert.equal(action.held,true);
+  assert.deepEqual(bindings.equipmentSelect,['KeyV',null]);
+  assert.deepEqual(actionsForToken('KeyV',bindings),['equipmentSelect']);
+  assert.equal(actionHeld('equipmentSelect',new Set(['KeyV']),bindings),true);
+  assert.equal(actionLabel('equipmentSelect',bindings),'V');
+  assert.equal(Object.hasOwn(bindings,'launcher'),false);
+  assert.equal(CONTROL_ACTIONS.some(action=>action.id==='launcher'),false);
+  assert.equal(actionHeld('launcher',new Set(['KeyV']),bindings),false);
+  assert.deepEqual(actionsForToken('KeyB',bindings),['observe']);
+});
+
+test('legacy launcher defaults and custom primary and alternate slots migrate without mutating saved data', () => {
+  for(const slots of [['KeyV',null],['KeyL','Mouse4'],[null,'Mouse3'],[null,null],[]]) {
+    const raw={launcher:[...slots]}, before=structuredClone(raw);
+    const migrated=normalizeBindings(raw);
+    assert.deepEqual(migrated.equipmentSelect,[slots[0]??null,slots[1]??null]);
+    assert.equal(Object.hasOwn(migrated,'launcher'),false);
+    assert.deepEqual(raw,before);
+    for(const token of slots.filter(Boolean)) assert.deepEqual(actionsForToken(token,migrated),['equipmentSelect']);
+    assert.deepEqual(normalizeBindings(migrated),migrated,'migration is stable on the next settings update');
+  }
+});
+
+test('legacy fallback bindings migrate and explicit new selector slots take precedence over either legacy source', () => {
+  const fallback={launcher:['KeyL','Mouse4']};
+  assert.deepEqual(normalizeBindings({},fallback).equipmentSelect,['KeyL','Mouse4']);
+  assert.deepEqual(normalizeBindings({},{launcher:[]}).equipmentSelect,[null,null]);
+  assert.deepEqual(normalizeBindings({launcher:['Mouse3',null]},fallback).equipmentSelect,['Mouse3',null]);
+  assert.deepEqual(normalizeBindings({launcher:['KeyL','Mouse4'],equipmentSelect:['KeyO',null]},fallback).equipmentSelect,['KeyO',null]);
+  assert.deepEqual(normalizeBindings({launcher:['KeyL','Mouse4'],equipmentSelect:[]},fallback).equipmentSelect,[null,null]);
+  assert.deepEqual(normalizeBindings({}, {...fallback,equipmentSelect:[null,'Mouse3']}).equipmentSelect,[null,'Mouse3']);
+  assert.deepEqual(fallback,{launcher:['KeyL','Mouse4']});
+});
+
+test('migrated selector keys retain explicit binding priority without double-dispatch conflicts', () => {
+  const inheritedReload=normalizeBindings({launcher:['KeyR','Mouse4']});
+  assert.deepEqual(inheritedReload.equipmentSelect,['KeyR','Mouse4']);
+  assert.deepEqual(inheritedReload.reload,[null,null],'saved selector key wins over an inherited reload default');
+  const explicitReload=normalizeBindings({launcher:['KeyR','Mouse4'],reload:['KeyR',null]});
+  assert.deepEqual(explicitReload.equipmentSelect,[null,'Mouse4']);
+  assert.deepEqual(actionsForToken('KeyR',explicitReload),['reload'],'malformed explicit duplicates retain the existing deterministic conflict rule');
+  const reassignedV=normalizeBindings({launcher:['KeyL',null],fire:['KeyV',null]});
+  assert.deepEqual(actionsForToken('KeyV',reassignedV),['fire']);
+  assert.deepEqual(actionsForToken('KeyL',reassignedV),['equipmentSelect']);
+  const explicitMap=normalizeBindings({map:['KeyL',null]},{launcher:['KeyL','Mouse4']});
+  assert.deepEqual(explicitMap.equipmentSelect,[null,'Mouse4']);
+  for(const bindings of [inheritedReload,explicitReload,reassignedV,explicitMap]) {
+    const tokens=Object.values(bindings).flat().filter(Boolean);
+    assert.equal(tokens.length,new Set(tokens).size);
+  }
+});
+
+test('equipment selector rebinding supports keys or mouse buttons and remains held until both bound inputs release', () => {
+  const migrated=normalizeBindings({launcher:['KeyL','Mouse4']});
+  const rebound=rebindControl(migrated,'equipmentSelect',0,'Mouse3');
+  assert.equal(rebound.ok,true);
+  assert.deepEqual(actionsForToken('Mouse3',rebound.bindings),['equipmentSelect']);
+  assert.equal(actionLabel('equipmentSelect',rebound.bindings),'Mouse 4 / Mouse 5');
+  const held=new Set(['Mouse3','Mouse4']);
+  assert.equal(actionHeld('equipmentSelect',held,rebound.bindings),true);
+  held.delete('Mouse3');assert.equal(actionHeld('equipmentSelect',held,rebound.bindings),true);
+  held.delete('Mouse4');assert.equal(actionHeld('equipmentSelect',held,rebound.bindings),false);
+  const conflict=rebindControl(rebound.bindings,'equipmentSelect',0,'Mouse0');
+  assert.equal(conflict.ok,false);assert.equal(conflict.conflicts[0].action,'fire');
+  const accepted=rebindControl(rebound.bindings,'equipmentSelect',0,'Mouse0',{resolveConflict:true});
+  assert.equal(accepted.ok,true);
+  assert.deepEqual(actionsForToken('Mouse0',accepted.bindings),['equipmentSelect']);
+  assert.deepEqual(accepted.bindings.fire,[null,null]);
+  assert.equal(rebindControl(accepted.bindings,'launcher',0,'KeyV').ok,false);
+});
+
+test('equipment migration survives preference defaults and storage round trips without changing mission data', () => {
+  const old={keyBindings:{launcher:['KeyL','Mouse4']},cameraZoom:1.2,mobileCameraZoom:.75,completed:{cordon:true}};
+  const migrated=normalizePreferences(old);
+  assert.deepEqual(migrated.keyBindings.equipmentSelect,['KeyL','Mouse4']);
+  assert.equal(Object.hasOwn(migrated.keyBindings,'launcher'),false);
+  assert.equal(migrated.cameraZoom,1.2);assert.equal(migrated.mobileCameraZoom,.75);
+  assert.deepEqual(migrated.completed,old.completed);
+  assert.deepEqual(normalizePreferences(JSON.parse(JSON.stringify(migrated))),migrated);
+  assert.deepEqual(normalizePreferences({}, {keyBindings:{launcher:['KeyL','Mouse4']}}).keyBindings.equipmentSelect,['KeyL','Mouse4']);
+  assert.deepEqual(normalizePreferences({}, {keyBindings:{launcher:[]}}).keyBindings.equipmentSelect,[null,null]);
+});
+
 test('a mouse or keyboard rebind drives both held actions and current help labels', () => {
   const original = createDefaultBindings();
   const fire = rebindControl(original, 'fire', 0, 'Space');
