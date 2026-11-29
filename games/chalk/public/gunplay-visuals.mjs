@@ -10,6 +10,7 @@ const WEAPONS = Object.freeze({
   support: Object.freeze({ kick: 2.2, recover: .12, streak: 31, smoke: .37, shell: .42 }),
   hostile_support: Object.freeze({ kick: 2.6, recover: .13, streak: 31, smoke: .39, shell: .42 }),
   sniper: Object.freeze({ kick: 4.1, recover: .21, streak: 35, smoke: .4, shell: .46 }),
+  rocket: Object.freeze({ kick: 4, recover: .3, streak: 45, smoke: .5, shell: 0 }),
 });
 export function gunplayProfile(weapon) { return WEAPONS[weapon] || WEAPONS.rifle; }
 

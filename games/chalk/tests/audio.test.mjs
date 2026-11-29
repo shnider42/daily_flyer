@@ -1110,3 +1110,18 @@ test('additional dispatch performances use one radio-only source and share the e
   h.advance(.5);audio._updateSpeech(state,player);assert.equal(audio.activeSpeech,speech);
   assert.equal(speech.route.mode,'radio');
 });
+
+
+test('rocket launches reuse one spatial exhaust buffer and obey mute', async t => {
+  const h = setup(t), { audio } = h;
+  audio.setScene('mission'); await h.unlock();
+  const player = { id: 'hale', x: 200, y: 200 };
+  const before = audio.voices.size;
+  audio._event({ type: 'grenade_launch', weapon: 'rocket', actorId: 'hale', x: 200, y: 200 }, player);
+  const launches = [...audio.voices].filter(voice => voice.kind === 'rocket-launch');
+  assert.equal(launches.length, 1); assert.equal(audio.voices.size, before + 1);
+  assert.equal(launches[0].source.buffer, audio.fallbackReports.get('rocket'));
+  audio.setEnabled(false);
+  audio._event({ type: 'grenade_launch', weapon: 'rocket', actorId: 'hale', x: 200, y: 200 }, player);
+  assert.equal(audio.voices.size, 0);
+});

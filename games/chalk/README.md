@@ -1,6 +1,42 @@
 # CHALK
 
-Version 1.21.0 adds held-key equipment selection and mouse-wheel zoom around the controlled soldier, alongside transparent idle desktop HUD panels and nearby-squad camera clearance at map edges. CHALK is a standalone Daily Flyer top-down squad game inspired by the Battle of Mogadishu, 3–4 October 1993. The four-person squad, missions, dialogue, and outcomes are fictionalized; the ten standalone operations are explicitly fictional scenarios.
+Version 1.22.0 deepens sniper optics and adds anti-tank and night-specialist loadouts, while preserving the equipment selector, mobile sticks, and existing co-op. CHALK is a standalone Daily Flyer top-down squad game inspired by the Battle of Mogadishu, 3–4 October 1993. The four-person squad, missions, dialogue, and outcomes are fictionalized; the ten standalone operations are explicitly fictional scenarios.
+
+## Specialist loadouts and optics: version 1.22.0
+
+**Squad loadouts** now offers eight roles for each of the four named soldiers. The new anti-tank and night kits share the existing solo/co-op role configuration and inventory. Command still belongs to Hale independently of his kit. These are fictional balance profiles, not simulations of the real-world equipment's performance.
+
+### Sniper
+
+Raise the scope with **B** (or the rebound Optics / night vision action), the equipment selector, or **Gear → Scope** on mobile. The scope now magnifies the actual world at **2×, 4×, or 6×**. Scroll while scoped to change power; **hold V + scroll** still takes priority for equipment selection. Lowering the scope restores normal wheel zoom and the saved ordinary camera setting. Mobile shows a 44-pixel magnification button only while scoped; tap it to cycle power, and use the existing right stick to aim/fire. Changing power keeps the aimed world point under the reticle through the zoom transition, while ordinary desktop pointer aiming remains free.
+
+The reticle reports magnification, distance to the aimed ground point, and the authoritative **MOVING / SETTLING / STEADY / RELOADING** state. **BLOCKED** and a visible obstruction marker warn when cover stops the shot. It is not a target lock. Stationary aim settles; moving, turning quickly, changing power, reloading, or firing disturbs precision. Suppression prevents perfect steadiness. The five-round rifle has limited reserves, a slow shot cycle, poor moving/unscoped accuracy, and lower health/mobility than a rifleman. Higher power narrows the observation cone; walls, smoke, night range and flash blindness still apply. A small origin bearing helps when the scoped view leaves the soldier offscreen.
+
+### Anti-tank
+
+The **Anti-tank** loadout carries a carbine and **two rockets**, with slower movement and less rifle reserve ammunition. Rockets are physical projectiles that stop at the first obstruction; their blast respects cover and can harm friendly troops and vehicles. A direct hit can disable a tank's mobility, and multiple hits can destroy it. The launcher has a 4.6-second shot interval and no automatic ammunition refill. AI specialists use their finite rockets only against hostile armor with a clear firing lane and a safe blast area.
+
+On desktop, equip **Rocket launcher** through the held equipment selector, then use a fresh Fire press for each rocket. On mobile, **Gear → Rocket** equips it without firing; aim with the right stick and cross the outer firing ring to launch once. The thumb must actually move inward or release before another launch. Suppressed firing during Aid/throwing does not rearm the launcher. Gear returns to the carbine. An empty launcher stays selected, so a held trigger never unexpectedly becomes rifle fire.
+
+The launch has a separate cached ignition/exhaust sound. Its visible body and short exhaust stay on the actual projectile path and obey the usual visibility gates.
+
+### Night specialist
+
+The **Night specialist** carries a compact 24-round carbine and goggles, trading weapon range, reserve ammunition and peripheral awareness for useful directional night sight. Use **B**, the goggles in the equipment selector, or **Gear → NVG**. Selecting the goggles does not toggle them until used. Once on, they stay on when returning to the carbine. They have no daytime sight advantage and do not grant thermal vision, stealth, or wall penetration.
+
+At night, their forward sight reaches farther while peripheral sight is narrower. The green light gain uses the operator's existing sight polygon, clipped by walls, vehicles and smoke; actors still pass normal visibility checks. Flash blindness remains effective. AI night specialists use their goggles automatically on night missions.
+
+### Future crew and opposing teams
+
+Player-operated Abrams/Bradley vehicles and competitive play remain **design proposals**. No empty driver, gunner or spotter classes are offered in the live selector. The [crew design](docs/combined-arms-roles.md) defines driver/engineer, gunner and commander/spotter stations, existing squad actors as occupants, AI filling assigned living crew, safe boarding/exiting, and separate chassis identities. The [two-sided battle design](docs/squad-versus-squad-design.md) uses route pressure, finite NPC fireteams/reserves, a relay side objective, and contested recovery/extraction. It also specifies team-specific visibility/audio filtering before competitive deployment.
+
+### Freight Line opening and reconnaissance
+
+The disabled carrier now starts behind real warehouse cover instead of in the hostile patrol’s opening cannon lane. It remains vulnerable to damage and crosses the inner lane after repair. Reconnaissance can inspect the visible near face of a vehicle or wreck occupying the observation point. If a wreck blocks the authored viewpoint, an AI leader seeks a nearby reachable vantage with genuine line of sight; smoke and walls still prevent observation.
+
+### Validation
+
+Protocol **13** carries bounded scope power, desired night vision and latched rocket input. Clients must refresh together. Combat, inventory and precision stay authoritative. Regression coverage includes real projectiles/armor impacts, sight clipping and flash blindness, loadout migration, co-op input backpressure/cancellation, scope camera transforms, and production mobile/desktop input handlers. The final full suite passes **665/665 tests**; the frontend build passes syntax checks and **638/638 tests**, and the authoritative server gate passes **359/359 tests** (these suites overlap). Browser checks covered 375 × 667 portrait, 812 × 375 landscape and 1280 × 720 desktop, including magnification, normal wheel zoom after lowering the scope, NVG and safe mobile rocket selection. Physical-phone and speaker/headphone playtesting remain outside these checks.
 
 ## Desktop equipment and camera controls: version 1.21.0
 

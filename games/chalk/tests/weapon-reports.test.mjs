@@ -77,7 +77,7 @@ test('the SAW source decays before its next playable round instead of stacking l
 });
 
 test('cached fallback report data stays finite, bounded and decaying at low and common device rates', () => {
-  for (const rate of [8000, 44100, 48000]) for (const weapon of ['rifle', 'support', 'hostile', 'hostile_support', 'sniper']) {
+  for (const rate of [8000, 44100, 48000]) for (const weapon of ['rifle', 'support', 'hostile', 'hostile_support', 'sniper', 'rocket']) {
     const data = fallbackReportData(rate, weapon), duration = data.length / rate, loudest = peak(data);
     assert.ok(duration > .15 && duration < .5);
     assert.ok(data.every(value => Number.isFinite(value) && Math.abs(value) < .98));

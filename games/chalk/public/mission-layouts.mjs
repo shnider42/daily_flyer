@@ -125,8 +125,8 @@ const PROFILES = {
     id: 'freight-line', topology: 'parallel-freight-lanes',
     insertion: points([[2160, 1720], [2220, 1770], [2100, 1770], [2160, 1830]]),
     anchors: {
-      carrier: point(1160, 1720), observe: point(1140, 1400), lookAt: point(1140, 980),
-      part: point(1880, 1560), repair: point(1060, 1820), loading: point(2160, 160), extraction: point(2220, 160),
+      carrier: point(1700, 1720), observe: point(1140, 1400), lookAt: point(1140, 980),
+      part: point(1880, 1560), repair: point(1600, 1820), loading: point(2160, 160), extraction: point(2220, 160),
     },
     buildings: [
       rect('freight-west-warehouse', 420, 360, 220, 1000), rect('freight-north-warehouse', 820, 200, 260, 1000),
@@ -153,8 +153,11 @@ const PROFILES = {
     },
     scenery: points([[340, 1440], [760, 1400], [1160, 1640], [1620, 1560], [2040, 1380], [700, 240], [1580, 260], [340, 700]]),
     armor: [
-      { key: 'freight-recovery', name: 'Recovery carrier', kind: 'apc', team: 'ally', x: 1060, y: 1720, angle: Math.PI, active: false, disabled: true, convoy: true,
-        route: points([[1060, 1720], [220, 1720], [220, 160], [2160, 160]]), cannonAmmo: 0, mgAmmo: 100 },
+      // The disabled objective starts behind the middle warehouse, outside the
+      // patrol's direct lane. Once repaired it crosses that lane under escort;
+      // real walls protect the repair phase, never immunity or reduced damage.
+      { key: 'freight-recovery', name: 'Recovery carrier', kind: 'apc', team: 'ally', x: 1600, y: 1720, angle: Math.PI, active: false, disabled: true, convoy: true,
+        route: points([[1600, 1720], [220, 1720], [220, 160], [2160, 160]]), cannonAmmo: 0, mgAmmo: 100 },
       { key: 'freight-patrol', name: 'Freight patrol', kind: 'tank', team: 'enemy', x: 1140, y: 740, angle: Math.PI / 2, active: true,
         route: points([[1140, 1160], [1140, 440], [1140, 740]]), loop: true, cannonAmmo: 6, mgAmmo: 80 },
     ],

@@ -7,14 +7,14 @@
   <meta name="description" content="CHALK: a top-down squad game inspired by the Battle of Mogadishu. Lead four soldiers or follow an AI leader through four campaign chapters and ten fictional field operations, solo or with a friend.">
   <title>CHALK — Mogadishu, 1993</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=1.21.0">
+  <link rel="stylesheet" href="style.css?v=1.22.0">
 </head>
 <body class="in-menu" data-guidance="simple">
   <main id="game" aria-label="CHALK squad game">
     <div id="battlefield"><canvas id="world" tabindex="0" aria-label="Battlefield. Move with W A S D, aim with the mouse, hold left mouse to fire. E to assist, R to reload. Press Escape for controls."></canvas></div>
     <div class="film-grain" aria-hidden="true"></div>
     <div id="menu" class="menu-screen">
-      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">SQUAD CAMPAIGN / 1.21.0</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
+      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">SQUAD CAMPAIGN / 1.22.0</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
       <div class="menu-layout">
         <section class="title-block">
           <p class="eyebrow"><span class="small-cross" aria-hidden="true">+</span> MOGADISHU · 3–4 OCTOBER 1993</p>
@@ -35,7 +35,7 @@
           <div class="settings-row"><label>Difficulty<select id="difficulty"><option value="story">Story</option><option value="standard" selected>Standard</option><option value="veteran">Veteran</option></select></label><label>Guidance<select id="guidance" aria-describedby="guidanceSummary"><option value="simple">Simple</option><option value="moderate">Moderate</option><option value="expert">Expert</option></select></label></div>
           <p id="guidanceSummary" class="guidance-summary"></p>
           <p class="difficulty-explanation">Story is more forgiving. Standard balances the fighting. Veteran gives you less room for mistakes.</p>
-          <details class="squad-setup" id="squadSetup"><summary>Squad loadouts <span id="loadoutSummary">Four soldiers · six roles</span></summary><p>Choose each soldier’s equipment before deployment. Hale keeps command in any role.</p><div id="soloLoadouts" class="loadout-grid"></div></details>
+          <details class="squad-setup" id="squadSetup"><summary>Squad loadouts <span id="loadoutSummary">Four soldiers · eight roles</span></summary><p>Choose each soldier’s equipment before deployment. Hale keeps command in any role.</p><div id="soloLoadouts" class="loadout-grid"></div></details>
           <button id="deploy" disabled class="primary-button">DEPLOY TO CORDON</button>
           <div class="coop-entry" aria-label="Play with a friend"><button id="coopCreate" disabled class="coop-entry-button">Create co-op squad</button><button id="coopJoinOpen" disabled class="coop-entry-button">Join squad</button></div>
           <p class="start-hint">Solo or two-player co-op · Choose any of four soldiers</p>
@@ -67,7 +67,7 @@
           <p id="fieldSupportStatus">Relief reserve ready.</p>
         </div>
         <div id="armorSupport" class="armor-support" hidden><p id="armorSupportStatus"></p><div><button id="armorHold" type="button">Hold armor</button><button id="armorAdvance" type="button">Resume route</button></div></div>
-      </section><section class="weapon-panel" aria-label="Your equipment"><div><span id="playerName">HALE</span><span id="healthText">100%</span></div><div class="health-track"><span id="healthBar"></span></div><p id="weaponName" class="weapon-name">M4</p><p class="ammo"><strong id="ammo">30</strong><span id="reserve">/ 150</span><span id="reloadLabel"></span></p><p id="ammoExplanation" class="ammo-explanation guidance-copy"></p><p id="equipmentHint" class="equipment-hint"></p><p id="smokeCount">Smoke × 2</p><div class="throwable-picker" role="group" aria-label="Selected throwable"><button data-throwable="frag" aria-pressed="true">Frag <span>2</span></button><button data-throwable="flashbang" aria-pressed="false">Flash <span>2</span></button><button data-throwable="smoke" aria-pressed="false">Smoke <span>2</span></button></div><p class="throwable-keys"><kbd data-control="cycleThrowable">Y</kbd> select · <kbd data-control="throwThrowable">N</kbd> throw</p><p id="throwableExplanation" class="throwable-explanation guidance-copy"></p><p id="specialtyText" class="specialty-text"></p><p id="flashStatus" class="flash-status" role="status"></p></section></div>
+      </section><section class="weapon-panel" aria-label="Your equipment"><div><span id="playerName">HALE</span><span id="healthText">100%</span></div><div class="health-track"><span id="healthBar"></span></div><p id="weaponName" class="weapon-name">M4</p><p class="ammo"><strong id="ammo">30</strong><span id="reserve">/ 150</span><span id="reloadLabel"></span></p><p id="ammoExplanation" class="ammo-explanation guidance-copy"></p><p id="equipmentHint" class="equipment-hint"></p><p id="smokeCount">Smoke × 2</p><div class="throwable-picker" role="group" aria-label="Selected throwable"><button data-throwable="frag" aria-pressed="true">Frag <span>2</span></button><button data-throwable="flashbang" aria-pressed="false">Flash <span>2</span></button><button data-throwable="smoke" aria-pressed="false">Smoke <span>2</span></button></div><p class="throwable-keys"><kbd data-control="cycleThrowable">Y</kbd> select · <kbd data-control="throwThrowable">N</kbd> throw</p><p id="throwableExplanation" class="throwable-explanation guidance-copy"></p><p id="specialtyText" class="specialty-text"></p><p id="flashStatus" class="flash-status" role="status"></p><button id="touchScopeZoom" class="scope-zoom-button" type="button" aria-label="Scope magnification 2 times" hidden><strong id="touchScopeZoomValue">2×</strong><span>Zoom</span></button></section></div>
       <aside id="equipmentSelector" class="equipment-selector" aria-label="Carried equipment" aria-describedby="equipmentSelectorHint" hidden>
         <header><strong>Equipment</strong><span id="equipmentSelectorBinding">Hold V + scroll</span></header>
         <div id="equipmentChoices" class="equipment-choices" role="listbox" aria-label="Carried items" aria-describedby="equipmentSelectionDetail equipmentSelectorHint"></div>
@@ -100,6 +100,8 @@
           <p id="touchGearHint" class="touch-gear-hint">Drag Throw to aim. Release to throw; drag back to cancel.</p>
           <div id="touchSpecialty" class="specialty-actions" role="group" aria-label="Grenadier equipment" hidden>
             <button id="touchObserve" aria-label="Use binoculars" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5h4l2 13H2L4 5zm12 0h4l2 13h-8l2-13zM9 10h6M5 2h3m8 0h3"/><path d="M2 18a4 4 0 0 0 8 0m4 0a4 4 0 0 0 8 0"/></svg><span id="touchObserveLabel">Binos</span></button>
+            <button id="touchNightVision" type="button" aria-label="Toggle night vision goggles" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16v10H4zM2 11h2m16 0h2"/><circle cx="9" cy="12" r="2.5"/><circle cx="16" cy="12" r="2.5"/></svg><span id="touchNightVisionLabel">NVG on</span></button>
+            <button id="touchRocket" type="button" aria-label="Equip rocket launcher" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 17 14-14 4 4L7 21zM9 13l4 4m-3-3-4-4M17 3l4 4"/></svg><span id="touchRocketLabel">Rocket</span><span id="touchRocketQty" class="action-count">2</span></button>
             <button id="touchGrenade" aria-label="Fire a 40 millimeter grenade toward your aim"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 8h8v12H8zM8 8l2-5h4l2 5M6 20h12M8 14h8"/></svg><span>40 mm</span><span id="touchGrenadeQty" class="action-count">4</span></button>
           </div>
         </section>
@@ -245,6 +247,6 @@
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
   <noscript>This game needs JavaScript enabled.</noscript>
-  <script type="module" src="app.mjs?v=1.21.0"></script>
+  <script type="module" src="app.mjs?v=1.22.0"></script>
 </body>
 </html>

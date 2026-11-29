@@ -20,9 +20,9 @@
  * Shared play has no global pause: opening a local menu sends neutral input.
  * Explicit neutral frames carry cancelActions:true to discard pending one-shots.
  */
-// Version 12 adds configurable loadouts with command identity kept separate.
+// Version 13 adds scoped magnification, night vision and latched rocket use.
 // Both ends refresh together; combat statistics remain server authoritative.
-export const PROTOCOL = 12;
+export const PROTOCOL = 13;
 export const SIMULATION_HZ = 30;
 export const INPUT_HZ = 30;
 export const SNAPSHOT_HZ = 10;
@@ -30,7 +30,7 @@ export const INPUT_TIMEOUT_MS = 500;
 export const DISCONNECT_GRACE_MS = 30000;
 export const HOST_PROMOTION_MS = 5000;
 export const MAX_HUMANS = 2;
-export const THROW_ACTIONS = Object.freeze(['frag','flashbang','grenade','smoke']);
+export const THROW_ACTIONS = Object.freeze(['frag','flashbang','grenade','smoke','rocket']);
 export const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
 export const normalizeRoomCode = code => String(code || '').trim().toUpperCase().replace(/[\s-]/g, '');
 export const validRoomCode = code => ROOM_CODE_PATTERN.test(normalizeRoomCode(code));
@@ -52,6 +52,8 @@ export function cleanInput(raw = {}) {
     throwTargets,
     fire:raw.fire===true,interact:raw.interact===true,reload:raw.reload===true,
     smoke:raw.smoke===true,sprint:raw.sprint===true,grenade:raw.grenade===true,observe:raw.observe===true,
+    rocket:raw.rocket===true,nightVision:raw.nightVision===true,
+    scopeZoom:[2,4,6].includes(raw.scopeZoom)?raw.scopeZoom:null,
     frag:raw.frag===true,flashbang:raw.flashbang===true};
 }
 export const EMPTY_INPUT = Object.freeze(cleanInput());

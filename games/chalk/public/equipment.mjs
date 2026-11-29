@@ -24,6 +24,7 @@ export function equipmentFor(actor) {
       detail: quantity ? `${quantity} ${noun}` : 'Empty', useHint });
   };
   if (profile.grenades > 0) addSupply('launcher', '40 mm launcher', 'launcher', 'grenade', 'grenades', 'rounds', 'Press to launch one round');
+  if (profile.rockets > 0) addSupply('rocket', 'Rocket launcher', 'launcher', 'rocket', 'rockets', 'rockets', 'Press to launch once · Keep the blast clear of your squad');
   addSupply('frag', 'Frag grenade', 'throwable', 'frag', 'frags', 'grenades', 'Press to throw one grenade');
   addSupply('flashbang', 'Flashbang', 'throwable', 'flashbang', 'flashbangs', 'grenades', 'Press to throw one flashbang');
   addSupply('smoke', 'Smoke grenade', 'throwable', 'smoke', 'smokes', 'grenades', 'Press to throw one smoke grenade');
@@ -35,7 +36,12 @@ export function equipmentFor(actor) {
   if (profile.observationMode === 'scope') items.push({
     id: 'scope', label: 'Rifle scope', kind: 'optics', action: 'fire',
     observationMode: 'scope', quantity: null, available: true,
-    detail: 'Scoped rifle', useHint: 'Hold to fire through the scope',
+    detail: '2× / 4× / 6× optic', useHint: 'Hold to fire · Wheel changes magnification · Stop moving to settle',
+  });
+  if (profile.hasNightVision) items.push({
+    id: 'nightvision', label: 'Night vision goggles', kind: 'optics', action: 'nightVision',
+    quantity: null, available: true, detail: actor.nightVision ? 'Goggles on' : 'Night operations',
+    useHint: 'Press to toggle · Goggles stay on when you return to your carbine',
   });
   addSupply('medkit', profile.id === 'medic' ? 'Aid kit' : 'Medical supplies', 'medical', 'interact', 'medkits', 'supplies', 'Hold to bandage or help nearby wounded');
   return items;

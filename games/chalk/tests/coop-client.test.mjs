@@ -213,6 +213,26 @@ test('grenade edges survive coalescing once while clearing input cancels observa
   }finally{client.leave();}
 });
 
+test('rocket releases survive backpressure once with their own target and cancel with stale specialist controls', async()=>{
+  const {client,socket,setTime}=await connectedClient();
+  try {
+    client.input({rocket:true,throwTargets:{rocket:{x:650,y:500}},nightVision:true,scopeZoom:6});
+    socket.bufferedAmount=50;assert.equal(client._sendInput(),false);
+    client.input({aimX:900,aimY:1000,nightVision:true,scopeZoom:4});
+    setTime(30);socket.bufferedAmount=0;client._sendInput();
+    const input=socket.sent.at(-1).input;
+    assert.equal(input.rocket,true);assert.deepEqual(input.throwTargets.rocket,{x:650,y:500});
+    assert.equal(input.aimX,900);assert.equal(input.aimY,1000);assert.equal(input.nightVision,true);assert.equal(input.scopeZoom,4);
+    setTime(60);client._sendInput();assert.equal(socket.sent.at(-1).input.rocket,false);
+    client.input({rocket:true,nightVision:true,scopeZoom:6});socket.bufferedAmount=50;client.clearInput();
+    socket.bufferedAmount=0;client._sendInput();
+    assert.equal(socket.sent.at(-1).input.rocket,false);assert.equal(socket.sent.at(-1).input.nightVision,false);
+    assert.equal(socket.sent.at(-1).input.scopeZoom,null);
+    client.input({nightVision:true,observe:true,scopeZoom:6});setTime(1000);client._sendInput();
+    assert.equal(socket.sent.at(-1).input.nightVision,false);assert.equal(socket.sent.at(-1).input.observe,false);
+  } finally { client.leave(); }
+});
+
 test('frag and flashbang inputs survive backpressure once and expire instead of throwing after a pause',async()=>{
   const {client,socket,setTime}=await connectedClient();
   try{

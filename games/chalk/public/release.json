@@ -1,7 +1,7 @@
 {
   "game": "CHALK",
-  "version": "1.21.0",
-  "date": "2026-11-28",
+  "version": "1.22.0",
+  "date": "2026-11-29",
   "missions": 14,
   "roles": [
     "leader",
@@ -25,7 +25,7 @@
     "separateDesktopPreferences": true,
     "fullSizeTouchTargets": true,
     "directGroundOrders": true,
-    "camera": "Controlled soldier stays centered in the usable area between HUD and thumb controls, including world edges and zoom transitions",
+    "camera": "Ordinary view centers the controlled soldier in usable space; scoped view may look downrange with a YOU bearing, while sticks/HUD remain clear.",
     "guidance": "Healthy world names and roles appear in Simple only; Expert removes routine world labels and coaching while preserving target markers and critical casualty cues",
     "throwables": "Gear opens grenade types and drag-to-aim throw; tray clears during aiming and closes after a completed throw",
     "dock": "Independent smaller movement and larger aiming sticks; vertical Squad/Radio and Gear dock in portrait, horizontal in landscape; other controls follow actual pad geometry",
@@ -61,7 +61,8 @@
       "responsiveFit": "Requested sizes persist; pickup pads, central buttons and safe-area insets constrain effective sizes without overlap",
       "input": "Measured base diameter controls actual travel; default150px right circle requires44.88px drag to start firing at88percent"
     },
-    "scope": "Sniper uses the existing Gear > Scope control and right stick. Scope permits deliberate outer-ring firing; binoculars still prevent firing. Bounded lookahead respects usable touch space."
+    "scope": "Gear > Scope; actual 2x/4x/6x magnification preserves one downrange aim point, with a context-only 44px cycle button, right-stick aim/fire, blocked-shot cue and an origin bearing.",
+    "specialistGear": "Gear equips rockets or toggles night vision. Rocket right-stick launch is one-shot per physical outward gesture; Aid/throwing interruption cannot rearm it; empty launcher never becomes rifle fire."
   },
   "desktop": {
     "camera": "Controlled soldier and nearby living squadmates clear HUD panels at map edges when the formation fits; bounded framing falls back to the controlled soldier. Distant and lost members do not pull the view. Camera and mouse input share one transform.",
@@ -113,19 +114,19 @@
       "step": 0.05,
       "input": "Desktop battlefield only; normalized pixel/line/page wheel input, accumulated fine gestures, bounded bursts and immediate reversal at limits",
       "settings": "Shares saved Desktop camera zoom; slider/output update immediately and storage writes are debounced with page-hide flush",
-      "exclusions": "Menus, pause, modal dialogs, overview map, destination/ping placement, touch mode, browser shortcut chords and horizontal input"
+      "exclusions": "Menus, pause, modal dialogs, overview map, destination/ping placement, touch mode, browser shortcut chords and horizontal input",
+      "scope": "While scoped the wheel changes2x/4x/6x magnification independently of saved normal camera zoom. Held equipment selection keeps priority."
     },
     "equipmentSelector": {
       "defaultBinding": "V (rebindable; migrates the former launcher binding)",
       "gesture": "Hold to open beside the controlled soldier; wheel up/down previews carried equipment; release equips; Escape cancels",
-      "use": "Existing Fire / use equipment binding: hold primary/scope/medical assistance; one fresh press per grenade, launcher round or binocular toggle",
-      "inventory": "Actual role and current stock only: primary, frag, flashbang, smoke, medical supplies, grenadier 40 mm launcher/binoculars or sniper scope",
+      "use": "Existing Fire / use equipment binding: hold primary/scope/medical assistance; one fresh press per grenade, launcher round or binocular toggle; one fresh press per rocket or goggles toggle",
+      "inventory": "Actual role and current stock only: primary, frag, flashbang, smoke, medical supplies, grenadier 40 mm launcher/binoculars or sniper scope; anti-tank rockets and night-specialist goggles",
       "depletion": "Empty entries remain visible and are skipped by deliberate scrolling; spending the last item never changes the equipped item automatically",
       "inputSafety": "Movement continues while selecting; fire/interact/reload/ordnance are suppressed; commit never uses an item; held fire must release before use; explicit co-op cancellation clears queued edges",
       "zoom": "Normal wheel follows the controlled soldier; held equipment selection does not change camera zoom",
       "notImplemented": [
         "sidearm",
-        "rocket launcher",
         "flare gun",
         "separate rifle grenade"
       ]
@@ -159,18 +160,22 @@
     "medic",
     "machine gunner",
     "sniper",
+    "anti-tank",
+    "night specialist",
     "armored assault"
   ],
-  "protocol": 12,
+  "protocol": 13,
   "squad": {
     "soloSelection": "HUD cards or rebindable soldier shortcuts, retaining each soldier state",
     "formation": "Wider travel-oriented positions, staggered movement, individual cover, responsive explicit orders and doorway compression",
     "grenadier": "slower; four launcher rounds and directional binoculars",
     "medic": "faster revival and six supplies",
     "machineGunner": "M249 SAW with 100-round belt; AI fires bounded 12-round strings at weapon cadence with pauses and reloads",
-    "loadouts": "Each of four fixed soldier slots chooses any of six combat roles in the briefing. Command identity is independent of equipment. Host configures co-op loadouts before deployment.",
-    "sniper": "Five-shot scoped rifle, long sightline and precise stationary scoped fire; limited ammunition, slow cycling, reduced movement and health, weak moving/hip accuracy.",
-    "armoredAssault": "60-round automatic weapon, extra health and reduced bullet damage; slower movement, shorter practical range and long reload. Explosions ignore its bullet protection."
+    "loadouts": "Each of four fixed soldier slots chooses any of eight combat roles in the briefing. Command identity is independent of equipment. Host configures co-op loadouts before deployment.",
+    "sniper": "2x/4x/6x actual scope magnification with directional sight; authoritative settling disturbed by movement, quick turning, magnification changes, reload and firing; five-round rifle and limited reserves.",
+    "armoredAssault": "60-round automatic weapon, extra health and reduced bullet damage; slower movement, shorter practical range and long reload. Explosions ignore its bullet protection.",
+    "antiTank": "Two physical rockets; finite inventory, 4.6-second cycle, slower movement and reduced carbine reserves. Direct armor impact and shielded blast; friendly collateral remains possible.",
+    "nightSpecialist": "Compact 24-round carbine and separately toggleable goggles. Night-only directional sight gain, reduced peripheral sight, existing wall/smoke/vehicle/flash gates. AI uses the kit at night."
   },
   "worldVariation": "Six seeded district identities across the legacy street grid, plus four authored non-grid layouts: L-shaped waterfront, channel crossings, connected courtyards and parallel freight lanes. Route, doorway, rescue and vehicle clearances are reserved.",
   "visibility": "Shared current squad sight, remembered terrain and configurable unseen-ground density. Walls, smoke and physical vehicle hulls occlude contacts. Flash exposure reduces scouting. Fog preference never changes sight.",
@@ -305,7 +310,8 @@
       "global": 20,
       "soldier": 60,
       "group": 45
-    }
+    },
+    "rocketLaunch": "One cached procedural ignition/exhaust voice with spatial/distance processing; existing propagation and voice budgets remain in force."
   },
   "campaignMissions": 4,
   "standaloneOperations": 10,
@@ -387,7 +393,7 @@
     "frag": "Timed thrown blast; walls shield actors; exposed allies/civilians can be harmed; no masonry breach.",
     "flashbang": "Nonlethal LOS and distance exposure; strong shared-room effect; smooth vision/hearing recovery; brief configurable ringing; blinded AI pauses firing and scouting.",
     "flight": "Short arc, wall stop, ground fuse; no bounce/roll simulation.",
-    "coop": "Server-authoritative inventory/exposure, per-action aim latching and explicit pause/cancel; protocol12 also carries validated loadouts and visible public armor state."
+    "coop": "Server-authoritative inventory/exposure, per-action aim latching and explicit pause/cancel; protocol13 also carries validated loadouts and visible public armor state."
   },
   "independentSquads": {
     "alliedMaximum": 11,
@@ -425,21 +431,21 @@
   },
   "people": "Stable clothing, skin, headwear, load-bearing kit and small build differences; boots, shoulder seams, packs, radios, hands and readable specialties. Individual gait phases, restrained idle movement, reload gestures and reduced-motion support. Independent friendly squads use a distinct ring and leader callsign.",
   "validation": {
-    "fullTests": 585,
-    "frontendBuildTests": 558,
-    "authoritativeServerTests": 334,
+    "fullTests": 665,
+    "frontendBuildTests": 638,
+    "authoritativeServerTests": 359,
     "suitesOverlap": true,
     "browserLayoutChecks": [
       "375x667 portrait",
       "812x375 landscape",
       "1280x720 desktop"
     ],
-    "mobileControls": "Independent size preferences, geometry fitting with safe insets, actual larger-stick travel, separate pointers and cancellation before size changes are covered.",
-    "browserChecks": "375 × 667 portrait loadout/gear/settings review,812 × 375 landscape squad/armor commands and map,1280 × 720 desktop roster and nighttime fog settings. Fog extremes and Original restore exercised.",
+    "mobileControls": "Actual production event handlers cover independent sticks, fire hysteresis, one rocket per physical outward gesture, no rearm through Aid/throw suppression, pause/selection/resize cancellation and context-only scope zoom.",
+    "browserChecks": "375 × 667 portrait scope2/4/6 and stable aim distance;812 × 375 landscape NVG and safe rocket selection;1280 × 720 desktop scope wheel and restored ordinary camera wheel. Ammo remained unchanged during equipment/zoom operations.",
     "mobileLimit": "Viewport and automated gesture checks; no physical-phone multitouch or mobile Safari validation.",
-    "audioLimit": "Automated event/propagation/voice-budget checks; new cannon/shout balance still needs speaker/headphone playtesting.",
+    "audioLimit": "Automated event/propagation/voice-budget checks and one cached rocket-launch voice; speaker/headphone balance remains to be playtested.",
     "missionCompletion": "All14 missions complete with an AI leader and a human following, plus solo/two-human objective progression checks. Completion drivers use ordinary movement and interactions with combat disabled; weapon, damage, sight and combat-AI tests run separately.",
-    "baselineRelease": "1.20.0",
+    "baselineRelease": "1.22.0",
     "desktopVisibilityPatch": {
       "version": "1.20.1",
       "frontendBuildTests": 561,
@@ -465,6 +471,17 @@
         "2560x1440"
       ],
       "method": "Shipped app listeners and frame input mapping on simulated event surfaces; production renderer with a stub Canvas context; no physical-device or hardware performance claim"
+    },
+    "specialistsRelease": {
+      "version": "1.22.0",
+      "scopePowers": [
+        2,
+        4,
+        6
+      ],
+      "roleCount": 8,
+      "coverage": "Authoritative scope stability and zoom; genuine magnification with target-preserving transforms; physical finite rockets and armor impacts; night sight, flash and wall/smoke gating; production input handlers and protocol13 transport/cancellation.",
+      "freightLine": "Exact reported seed survives60sec idle with normal combat, all4standing and full carrierHP; actual AIrocket-created wreck still permits AI-led recon; required vehicles remain damageable."
     }
   },
   "fogDensity": {
@@ -484,11 +501,26 @@
     "weapons": "Finite cannon and mounted-machine-gun ammunition, physical projectiles, slow turrets, visible preparation, safe firing paths and civilian/friendly blast checks.",
     "damage": "Tanks resist rifle fire. Explosives damage armor and mobility; disabled vehicles can be repaired but destroyed required convoy vehicles fail the mission.",
     "repair": "Six seconds of nearby assistance restores mobility only. Authored component/restart objectives remain required.",
-    "routing": "Mission-authored support/hostile routes, objective gates, commander hold/resume, physical infantry detours around columns."
+    "routing": "Mission-authored support/hostile routes, objective gates, commander hold/resume, physical infantry detours around columns.",
+    "freightLineOpening": "Disabled recovery carrier starts behind real warehouse cover; it remains damageable and crosses the inner lane after repair. Recon can inspect a visible obstructing hull; an AI leader can find a nearby reachable vantage when its authored view is blocked."
   },
   "competitiveMultiplayer": {
     "implemented": false,
     "design": "docs/squad-versus-squad-design.md",
-    "proposal": "Two four-soldier squads, one or two humans per side, short objective/extraction rounds, team-specific server sight. Tanks deferred from the first competitive experiment."
+    "proposal": "Design only: two four-soldier squads, initially one human/team, two main routes plus lateral links, finite NPC fireteams and reserves, relay side objective, contested recovery/extraction and server-owned team visibility/audio."
+  },
+  "vehicleCrew": {
+    "implemented": false,
+    "design": "docs/combined-arms-roles.md",
+    "stations": [
+      "driver / crew engineer",
+      "gunner",
+      "commander / spotter"
+    ],
+    "plannedChassis": [
+      "Abrams",
+      "Bradley"
+    ],
+    "occupants": "Existing living squad actors, AI control for assigned nonhuman crew; no automatic replacement occupants."
   }
 }

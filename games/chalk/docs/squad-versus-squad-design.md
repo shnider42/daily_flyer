@@ -1,55 +1,115 @@
-# Squad versus squad: design proposal
+# Squad versus squad: streets, pressure, and objectives
 
-Status: discussion only. This release adds no competitive mode, matchmaking, opponent control, PvP damage rules, or additional network seats.
+Status: design proposal only. This release does not add a competitive mode, matchmaking, human opponents, additional network seats, or a lane-wave simulation. Numerical values below are starting points for a private prototype, not released balance promises. Vehicle crew plans are in [combined-arms-roles.md](combined-arms-roles.md).
 
-## Recommended first experiment
+## The game to test first
 
-Two opposing four-soldier squads, with one or two humans on each side and AI controlling unclaimed soldiers. Each human directly controls one soldier and can switch to a free standing teammate. This keeps the game's existing combination of direct fighting, orders, casualty care, and mobile controls. Four humans per side can follow if the smaller format proves readable and fair.
+Two opposing four-soldier squads recover a contested supply case and extract it. One human per side is enough to start; AI controls the other three squad members. Two humans per side is the next gate. Each person controls one soldier and can switch to an available standing teammate. Retain casualty care, smoke, infantry orders, deliberate aiming, and finite supplies.
 
-Use a short, purpose-built objective map rather than putting two teams into an existing campaign mission. Start with one contested supply case, an announced pickup window, and two extraction choices per team. A team must recover and carry the case to an extraction. Carrying slows that soldier and leaves the rest of the squad responsible for cover. Alternate initial sides between rounds. These are proposed rules to test, not a finalized game mode.
+Independent NPC fireteams fight along the streets on both sides. They create pressure, cover crossings, and react to actual contacts while the playable squads decide where to intervene. Their losses are not a score that players must farm. Lane control creates opportunities to reach the objective; it does not automatically complete the objective.
 
-A five-to-seven-minute round is a useful initial target. There should be a brief regroup period. An extraction should require a short uninterrupted interaction and announce its location to both teams. Exact carrier positions should remain subject to ordinary team sight. Overtime should apply only to an extraction already underway and have a hard deadline; simply hiding with the case must not extend the round indefinitely. Decide explicitly whether a dropped case is globally marked. Avoid a kill-count victory condition in the first experiment: casualty recovery and extraction should matter more than farming AI soldiers.
+The useful MOBA ingredients are understandable routes, persistent opposing pressure, opportunities to rotate, and objectives that change what the teams should do next. Start without hero levels, kill gold, shops, last-hit rewards, base towers, or endlessly respawning troops. Those systems would compete with the existing emphasis on ammunition, survival, and bringing people home.
 
-## Decisions worth testing before committing
+## First map and round rules
 
-- **Command:** designate one human commander per team, independently of loadout and match-host privileges. For the first prototype, command should remain with that player when they switch soldiers. The other human can request orders and ping. Specify predictable succession on disconnect and never seize another human's movement. Each team chooses and locks its own loadouts; the room host must not configure an opponent's composition unilaterally.
-- **Casualties:** start with one life per soldier, recovery and switching to a surviving free soldier. Current cooperative revives do not consume a medical kit, so a competitive mode needs an explicit finite revive cost or count. Choose downed protection, bleed-out duration and friendly-fire behavior consistently before the prototype. A single replacement wave could be a later test; it adds another supply economy and should not precede a working casualty loop.
-- **Composition:** start with the same six infantry choices and the same total squad size on both teams. Use an open briefing showing each team's own loadouts. Do not add class bans until playtests identify a specific imbalance.
-- **Snipers:** long sightlines need several covered crossings and flanking routes. Scope power, moving accuracy, ammunition, and shot recovery all need PvP-specific evaluation. A class that is fair against AI may be oppressive against a person.
-- **Armored infantry:** protection must remain readable and beatable; objective carrying plus armor should not produce an unstoppable courier. Tune movement and carry penalties together.
-- **Vehicles:** leave tanks out of the first competitive prototype. Their hull cover, cannon splash, repair economy, and limited approaches introduce several balance problems at once. Later test a neutral, finite support opportunity or symmetric armored support, not an unannounced tank spawn.
-- **Mobile aiming:** use the same deliberate outer-ring fire control. Current assistance against AI is not automatically appropriate against people. Compare transparent, limited assistance across input types; keep mouse/touch fairness separate from difficulty settings.
-- **End conditions:** handle disconnects, an entirely downed team, an abandoned case, tied time, and both carriers dying before building a public queue.
+Build a purpose-made standalone map, independent of the historical campaign. Use two main street approaches with a central infantry route and several lateral connections. That gives three ways into the contested area without asking a small team to defend three isolated fronts. Give both sides comparable travel times, cover, interior access, and alternative extraction approaches. Alternate initial sides between rounds.
 
-## Networking prerequisites
+Suggested first map: a market street on one side, a service road on the other, and connected courtyards through the middle. Main streets can later accommodate armor; the courtyard route remains useful to infantry. Every long sightline needs covered crossings and a route around it. The objective must not sit inside a single doorway that a stationary sniper can control indefinitely.
 
-Both sides need the same playable-soldier combat and casualty rules. Current `enemy` actors use different damage, weapons, targeting and immediate-death behavior, while the simulation stores one global squad, formation and aid state. The second team cannot be implemented by putting human-controlled actors in that existing collection. Introduce separate team ownership, command, formation, aid and objective state while retaining the same six playable profiles on each side. A competitive setup should explicitly exclude campaign encounters, reserve support, campaign carryover and unrelated ambient combatants.
+Proposed initial rules:
 
-The server must own movement validation, ammunition, damage, orders, objective state, and each team's visibility. Existing cooperative shared sight cannot simply be relabeled as two teams. Build two separate visibility sets and return only the opponent data the receiving team is allowed to know.
+| Rule | First private test |
+| --- | --- |
+| Main objective | One supply case becomes available at an announced central location after a short deployment period |
+| Carrying | A playable-squad soldier carries it, moves more slowly, and can drop it; independent lane NPCs cannot collect or extract it |
+| Extractions | Two known locations per team, with an eight-second uninterrupted interaction at either one |
+| Public information | Case state and carrying team are public; the exact carrier location requires ordinary team sight |
+| Dropped case | A stationary dropped case emits a public objective marker after eight seconds; the marker disappears on pickup |
+| Extraction warning | Starting extraction announces that site to both teams; moving, taking damage, or becoming downed interrupts the interaction |
+| Round clock | Seven minutes, followed by at most twelve seconds of overtime only if an extraction is already underway |
+| Win | First completed extraction; a team with no standing or recoverable playable soldier is eliminated |
+| Draw | Neither team extracts by the deadline, or both teams become unrecoverable in the same authoritative step |
 
-Hidden enemy sounds still need to be audible. Competitive clients should receive only the information required for plausible audio: a hearing-limited, coarse sound origin for unseen sources, timing, and a sound category. Do not transmit exact hidden actor positions, IDs, routes, aim, health, or targeting information just to play a shout. Client rendering must not be the security boundary.
+The delayed dropped-case marker is an explicit objective rule, not a hidden-position leak. It prevents a lost object from making the round a search for one pixel. A moving carrier never receives a global tracker. Simply carrying or hiding with the case cannot start overtime. Extraction ending during overtime ends the round; it cannot be restarted to extend the clock.
 
-Apply that rule to complete packets, not just actors: bullets, grenades, effects, bodies, bloodstains, near-pass trajectories, radio, statistics, rosters and objective events can all disclose hidden positions or ownership. Define a team-facing whitelist for each category and explicit exceptions for announced objective information. Decide which distance, delay and occlusion calculations remain on the server so coarse hidden sound origins preserve the established acoustic behavior without disclosing exact sources.
+Do not use damage dealt, AI kills, or time spent holding the case as tie-breakers initially. Those would reward behavior that competes with recovery and extraction. Measure actual round outcomes before introducing another scoring system.
 
-Maintain team-specific explored terrain and last-known contact rules. Personal fog-density preferences may change the overlay but must not change server sight. Pings cannot reveal actors or extend sight. Reconnects must recover only the reconnecting team's allowed state.
+## NPC pressure that can be understood and influenced
 
-Add fair spawn placement, duplicate-command rejection, bounded input rate, team ownership checks, and explicit match epochs. Evaluate latency using measured server input age and a bounded policy for shot reconciliation. Do not promise perfect parity or add unlimited lag compensation: the acceptable tradeoff needs playtests under real mobile connections.
+Start each side with two independent three-person fireteams, one on each main street. Cap each side at six living lane NPCs, including downed soldiers. Keep those actors separate from the four playable soldiers. The initial maximum is therefore twenty living combatants across both teams, with no ambient campaign combatants added behind the competitive director.
 
-## Map and presentation requirements
+Give each side two finite reserve fireteams for the entire round. Their earliest deployment times are ninety and one hundred eighty seconds. A reserve team enters only when all three places are available under the living-NPC cap, and walks from a known safe staging route. If space is unavailable, it waits. It never appears behind the opponent or around the player. These are proposed pressure budgets to measure, not an unlimited wave generator.
 
-A first map should offer at least three traversable approaches to the contested area, clear boundaries, short routes back into a round, and interiors that provide genuine cover. Symmetry of opportunity matters more than identical scenery. Test reachable objective and extraction locations for both teams, including squad and casualty navigation.
+Fireteams need a useful assignment: secure a junction, advance toward a cover line, protect a crossing, or withdraw to regroup. They use actual sight and heard contacts, finite ammunition, suppression, reloads, casualty recovery, and reachable cover. An NPC group losing contact returns to its assignment rather than tracking a hidden human across the map. Its commander may choose between authored adjacent routes, but it must not receive an omniscient opponent position.
 
-Keep the combat HUD minimal. Show team identity, the current objective state, time remaining, personal health/ammunition, and existing thumbsticks. Team roster and role details belong in the squad tray. A downed player needs an obvious route to a free soldier or a clear recovery timer. Avoid permanent enemy roster information.
+Human commanders can make a bounded lane-support request through the squad tray. It changes a fireteam's next assignment when safe; it does not override another human or create a new squad. Radio acknowledges acceptance, delay, or inability. The map shows the friendly team's last confirmed task state, rather than constant detailed NPC rosters.
 
-Use distinct, restrained team cues that are readable without relying only on red and green. Friendly and hostile voices must not become a constant sound bed. Directional combat audio remains grounded in actual events.
+### Side objectives
 
-## Prototype gates
+Prototype one side objective first: a relay in a lateral connector. Operating it once per team advances the next not-yet-eligible reserve by twenty seconds. It does not add reserve troops, bypass the living cap, delay the opponent, or repeatedly stack. If every remaining reserve is already eligible or no reserve remains, the action is unavailable and explains why. A team must decide whether the detour is worth leaving pressure on the main objective.
 
-1. A private one-human-per-team match completes with correct ownership, visibility, casualty, objective, and end rules.
-2. Two humans per team can join, switch soldiers, disconnect, reconnect, and finish without duplicating actors or supplies.
-3. Hidden state stays absent from complete opponent snapshots and event payloads; sound and projectile metadata cannot expose precise hidden units.
-4. Both sides can reach the objective and both extraction options with all valid loadouts.
-5. Small mobile portrait and landscape layouts remain usable through aiming, shooting, orders, aid, and soldier switching.
-6. Timed playtests reveal whether waiting, camping, sniper dominance, or replacement-wave snowballing outweigh the squad decisions.
+Possible later tasks should have similarly bounded effects:
 
-Only after those gates should public matchmaking, rankings, more maps, or competitive armor become part of the scope.
+| Task | Useful effect | Required limit |
+| --- | --- | --- |
+| Field supply crate | Replenish a small amount of carried ammunition or a medical charge | Finite stock; no kill-generated currency or unlimited launcher ammunition |
+| Gate or road obstruction | Open a different crossing or vehicle approach | Physical shared geometry and a route that remains usable by both teams |
+| Stranded NPC team | Recover survivors who rejoin a lane assignment | Reuses existing actors and the same population budget |
+| Vehicle recovery | Bring a disabled support vehicle into service | Later armor phase only; announced, finite, and counterable |
+
+Each task must visibly change the situation. Avoid several simultaneous capture circles whose only result is a hidden percentage bonus. Do not add all side tasks to the first prototype.
+
+## Playable squad, casualties, and roles
+
+Command belongs to a designated human player on each team, independently of loadout, selected soldier, and room-host privileges. It remains with that player when switching soldiers. Define predictable succession on disconnect. Each team chooses and locks its own loadouts; a room host cannot edit the opposing team's composition unilaterally.
+
+Start with one life per soldier and a thirty-second downed recovery window. Give each team three shared revival charges for the round, consumed only when a revival completes; ordinary treatment supplies remain separate. A medic improves recovery speed without creating unlimited lives. Independent lane medics initially assist their own fireteams, so an entirely downed playable squad does not wait indefinitely for an uncommandable rescue. A team is recoverable only while it has a standing playable soldier capable of completing an aid action in time. Replacement lives for the playable squad belong to a later experiment.
+
+Friendly fire should use one documented rule on both sides, with consistent treatment for guns, explosives, vehicles, downed soldiers, and reconnecting actors. For the first test, friendly bullets and explosives retain damage and deliberate friendly-fire incidents are logged for private review. Spawn protection ends on leaving the staging area or firing and cannot be used to shoot into the combat zone. Do not quietly give AI or one input method a different casualty rule.
+
+Use mechanically comparable infantry choices on both sides. Opposing appearances, names, and equipment can differ later, but access to precision fire, anti-armor tools, night observation, smoke, suppression, and medical aid should not depend on which side a new player joins. Validate compositions against the active role registry rather than hardcoding the old six roles.
+
+Specialist balance questions to measure:
+
+- **Sniper:** increased scope power trades peripheral awareness and close-range responsiveness for a clear distant sight picture. A sniper must still need a real line of sight. Test optic transition time, target readability, shot recovery, movement, and ammunition against human opponents.
+- **Anti-tank:** finite rockets must matter to vehicles without making this the best general-purpose infantry class. Armor-free maps still need ordinary infantry routes and a useful carried primary weapon. Objective survival must never require every squad to select a launcher.
+- **Night specialist:** better dark-scene readability must remain within authoritative sight and obstruction. Both sides need comparable access. Night vision is not thermal wall vision; bright flashes and day use should have readable tradeoffs without painful screen effects.
+- **Armored assault:** test the combination of bullet protection, carrying penalty, and extraction exposure. The case carrier must remain interceptable.
+- **Medic:** finite team revives must remain understandable while switching soldiers. Changing kits, reconnecting, or boarding a vehicle cannot replenish them.
+
+Aim assistance needs explicit competitive evaluation across touch and mouse. Preserve deliberate outer-ring firing on mobile. Co-op assistance and difficulty settings must not silently decide PvP accuracy; publish the match rule and measure outcomes under real mobile connections.
+
+## Armor comes after the infantry loop
+
+The first competitive experiment is infantry only. Then test one symmetric vehicle opportunity per side on a vehicle-safe map, with finite hulls, ammunition, and repairs. Introduce human crew positions in co-op before asking opposing humans to fight them. See the [crew plan](combined-arms-roles.md) for driver, gunner, and commander/spotter duties, vacant-controller AI, and the intended distinction between an Abrams and a Bradley.
+
+Do not make armor a reward for farming NPC deaths. A planned vehicle assignment, recovery objective, or limited team supply allocation is easier to read and less likely to let the leading team compound its advantage. A vehicle may influence a street but must not seal every route into the objective or park inside a protected staging area while firing.
+
+## Authoritative teams and hidden information
+
+The second human team cannot be placed in the current campaign `enemies` collection. Those actors have different weapon, damage, AI, and immediate-death behavior. The current simulation also has one global squad, formation, aid context, and campaign state. Introduce explicit team-owned playable squads, commanders, formation, casualty, supply, objective, and explored-terrain state. Keep independent lane NPCs under their team without promoting them into extra player-controlled slots.
+
+The server owns movement validation, ammunition, damage, orders, population budgets, reserve timing, objective actions, and each team's visibility. Replace the single cooperative shared-sight assumption with per-team perception. For the first prototype, playable squad members supply exact team contact visibility; distant independent fireteams produce ordinary sound and coarse radio reports, not unlimited scouting through the other lane. A later NPC-intelligence feature needs its own declared information rules.
+
+Apply team filtering to complete packets: actors, vehicles, bullets, grenades, effects, bodies, blood, near-pass trajectories, radio, statistics, rosters, and objective events. Hidden enemy sounds remain audible only through hearing-limited events: a coarse origin, arrival time, category, and enough server-computed obstruction information to preserve believable sound. Do not send exact hidden positions, actor IDs, aim, routes, health, or targets merely to play a shout. Client rendering is not the security boundary.
+
+Each objective exception must be explicit: the announced extraction site and stationary dropped-case marker are public, while the carrier's precise pose remains filtered. Fog-density preferences change presentation only. Scoped zoom and night-vision display settings cannot change server sight. Pings cannot reveal contacts, extend observation range, or attach a tracker to an enemy that has left view.
+
+Validate team ownership, input rates, duplicate actions, role changes, soldier switching, revival costs, and match epochs. Reconnect sends only the reconnecting team's permitted state and never resets ammunition, health, cooldowns, reserve counts, or objective progress. Observe server input age and test a bounded shot-reconciliation policy rather than promising perfect parity under any latency.
+
+## Presentation and sound
+
+Keep the existing mobile thumbsticks and compact combat HUD. Persistent information should be the current objective, time, player health/ammunition, and a clear team cue. Lane assignment, reserve availability, team composition, and future crew seats belong in the squad tray. A downed human needs an obvious way to switch to an available soldier or understand the recovery timer.
+
+Team cues must work without relying on red versus green. Avoid permanent enemy roster information or precise offscreen enemy counts. Keep narration and shouts attached to real events, subject to the existing throttles and audio budgets. Many actual NPC fights should produce distant, filtered sound without turning the entire match into maximum-volume automatic fire.
+
+## Order of implementation and exit gates
+
+1. **Private infantry match:** one human per team, four-soldier ownership, case recovery, two extractions, finite revives, strict clock, and complete end rules. No lane director yet.
+2. **Bounded NPC pressure:** two initial fireteams and two finite reserves per side, two main routes with connectors, and one relay task. Verify the population cap, safe entry, contact-limited behavior, and relevance to the objective.
+3. **Two humans per team:** join, switch, disconnect, reconnect, commander succession, team briefing, and supplies remain correct. A human never loses an occupied soldier to another player.
+4. **Information audit:** hidden actor and controller state stays absent from complete opponent packets, including audio, projectiles, objectives, vehicle occupants, and reconnects.
+5. **Balance and usability:** both starts and every valid composition can complete the round. Test mobile portrait and landscape, scope transitions, night readability, infantry congestion, idle time, sniper dominance, and reserve snowballing.
+6. **Crewed armor:** only after a vehicle completes its co-op crew gates; begin with one finite symmetric assignment per side and test counterplay and safe exits.
+
+Public matchmaking, ranks, four humans per side, larger teams, multiple armored vehicles, and a full lane-capture campaign come after these private gates. They are not implied by the current two-player cooperative server.

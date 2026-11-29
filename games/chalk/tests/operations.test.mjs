@@ -39,6 +39,21 @@ test('recon uses real line of sight and facing, accepts binoculars, and cannot b
   run(s,3.1,{observe:true,aimX:p.lookAt.x,aimY:p.lookAt.y});assert.ok(s.operation.observed.includes('cordon-observe'));
 });
 
+test('a wreck occupying a recon point can be inspected at its near face without bypassing smoke or walls',()=>{
+  const s=quiet({mission:13}),p=enterStage(s,'freight-observe'),hale=s.squad[0];
+  s.allies=[];s.civilians=[];for(const other of s.squad.slice(1))other.alive=false;
+  Object.assign(hale,{x:p.x,y:p.y,angle:-Math.PI/2});
+  const patrol=s.vehicles.find(vehicle=>vehicle.armorKey==='freight-patrol');
+  Object.assign(patrol,{x:p.lookAt.x,y:p.lookAt.y,hp:0,wreck:true,destroyed:true,disabled:true});
+  const input={interact:true,aimX:p.lookAt.x,aimY:p.lookAt.y};
+  s.smokes=[{x:1140,y:1200,radius:105,ttl:20}];run(s,.5,input);assert.equal(s.phaseTime,0);
+  s.smokes=[];const walls=s.world.walls;
+  s.world.walls=[...walls,{x:1100,y:1200,w:100,h:16}];run(s,.5,input);assert.equal(s.phaseTime,0);
+  s.world.walls=walls;run(s,4.1,input);
+  assert.ok(s.operation.observed.includes('freight-observe'));
+  assert.equal(patrol.wreck,true,'the objective does not clear or move the actual obstruction');
+});
+
 test('two humans cannot double pickup or delivery progress or duplicate a carried item',()=>{
   const s=quiet();setHumanPlayers(s,s.squad.slice(0,2).map(a=>a.id));const p=enterStage(s,'cordon-radio');
   for(const [i,a] of s.squad.slice(0,2).entries())Object.assign(a,{x:p.x+(i?20:-20),y:p.y});

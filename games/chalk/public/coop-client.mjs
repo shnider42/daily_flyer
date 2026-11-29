@@ -2,7 +2,8 @@ import { createGame, rebuildNavigationGrid } from './sim.mjs';
 import { syncBuildingDamage } from './destruction.mjs';
 import { getMovementSolids } from './building-geometry.mjs';
 import { pointBlockedByVehicle } from './armored-vehicles.mjs';
-import { movementSpeed, canObserve, isSquadCommander, normalizeSquadRoles } from './squad-roles.mjs';
+import { roleProfile, movementSpeed, canObserve, canUseNightVision, isSquadCommander, normalizeSquadRoles } from './squad-roles.mjs';
+import { normalizeScopeZoom } from './specialist-optics.mjs';
 import { PROTOCOL, INPUT_HZ, THROW_ACTIONS, cleanInput, EMPTY_INPUT, normalizeRoomCode, validRoomCode } from './coop-protocol.mjs';
 import { SnapshotDeltaDecoder } from './snapshot-delta.mjs';
 
@@ -51,6 +52,8 @@ export function predictMovement(actor, input, seconds, world, vehicles = []) {
     !getMovementSolids(world).some(b => x >= b.x-radius && x <= b.x+b.w+radius && y >= b.y-radius && y <= b.y+b.h+radius) &&
     !pointBlockedByVehicle({ vehicles }, x, y, radius);
   result.observing = canObserve(actor) && controls.observe;
+  result.nightVision = canUseNightVision(actor) && controls.nightVision;
+  result.scopeZoom = roleProfile(actor).observationMode === 'scope' ? normalizeScopeZoom(controls.scopeZoom ?? actor.scopeZoom) : 2;
   const speed = movementSpeed(result, controls.sprint);
   for (let remaining = duration; remaining > 0;) {
     const dt = Math.min(1/60, remaining); remaining -= dt;
@@ -63,6 +66,9 @@ export function predictMovement(actor, input, seconds, world, vehicles = []) {
     result.angle = Math.atan2(controls.aimY-result.y, controls.aimX-result.x);
   } else if (Math.hypot(controls.moveX, controls.moveY) > .05 && !controls.fire) result.angle = Math.atan2(controls.moveY, controls.moveX);
   result.moving = Math.hypot(controls.moveX, controls.moveY) > .05;
+  const turn = Math.abs(Math.atan2(Math.sin(result.angle-actor.angle), Math.cos(result.angle-actor.angle)));
+  if (!result.observing || result.moving || controls.reload || actor.reloadTimer > 0 ||
+      result.scopeZoom !== normalizeScopeZoom(actor.scopeZoom) || turn > Math.max(.025, duration * 1.2)) result.scopeStability = 0;
   return result;
 }
 
@@ -312,7 +318,7 @@ export class CoopClient {
   input(controls={}) {
     if (!controls || !Object.keys(controls).length) { this.clearInput(); return; }
     const now=this.now(), input=cleanInput(controls);
-    for (const type of ['reload','smoke','grenade','frag','flashbang']) if (input[type] && !this._edges[type]) this._edges[type]={at:now,
+    for (const type of ['reload',...THROW_ACTIONS]) if (input[type] && !this._edges[type]) this._edges[type]={at:now,
       aimX:input.throwTargets[type]?.x??input.throwAimX??input.aimX,aimY:input.throwTargets[type]?.y??input.throwAimY??input.aimY};
     this._input=input; this._lastInputAt=now;
   }
@@ -330,7 +336,7 @@ export class CoopClient {
     const cancelActions=this._cancelActionsPending||stale;
     const input=cancelActions ? {...EMPTY_INPUT} : {...this._input};
     input.throwTargets={};
-    for (const type of ['reload','smoke','grenade','frag','flashbang']) input[type]=!cancelActions&&!!this._edges[type]&&now-this._edges[type].at<EDGE_LIFETIME_MS;
+    for (const type of ['reload',...THROW_ACTIONS]) input[type]=!cancelActions&&!!this._edges[type]&&now-this._edges[type].at<EDGE_LIFETIME_MS;
     // A captured mobile throw must retain its release target while ordinary
     // look/movement updates are coalesced. Keep that point separate from rifle aim.
     for(const type of THROW_ACTIONS)if(input[type])input.throwTargets[type]={x:this._edges[type].aimX,y:this._edges[type].aimY};

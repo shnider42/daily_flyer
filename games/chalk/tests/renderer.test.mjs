@@ -5,6 +5,7 @@ import { prepareBuildingInteriors } from '../public/building-geometry.mjs';
 import { breachAtBlast, createDestructionState, syncBuildingDamage } from '../public/destruction.mjs';
 import { projectileStreak } from '../public/gunplay-visuals.mjs';
 import { createGame } from '../public/sim.mjs';
+import { SCOPE_FOCUS } from '../public/specialist-optics.mjs';
 
 function fixture(ratio=1) {
   const methods = { measureText: text => ({width:String(text).length*6}) };
@@ -1057,7 +1058,7 @@ test('Expert touch hides routine world text while retaining action markers and c
   assert.deepEqual(labels, ['CLEAR OF THE SOLDIER']);
 });
 
-test('mobile scope lookahead survives camera preparation and rendering while keeping the soldier inside the safe area', () => {
+test('mobile scope lookahead survives camera preparation and rendering while keeping its sight picture inside the safe area', () => {
   for (const [width, height, safeInsets] of [
     [390, 844, { top: 176, bottom: 196, left: 16, right: 16 }],
     [844, 390, { top: 86, bottom: 108, left: 14, right: 14 }],
@@ -1071,12 +1072,12 @@ test('mobile scope lookahead survives camera preparation and rendering while kee
       const forwardOffset = (safe.cx - prepared.x) * Math.cos(angle) + (safe.cy - prepared.y) * Math.sin(angle);
       assert.ok(forwardOffset > 10, 'looking through the scope frames more ground ahead');
       const inBounds = point => point.x > safe.left && point.x < safe.right && point.y > safe.top && point.y < safe.bottom;
-      assert.ok(inBounds(prepared));
+      assert.ok(inBounds(renderer.worldToScreen(renderer.scopeFrame.x,renderer.scopeFrame.y)));
       actor.x += 9;actor.y -= 5;
       renderer.render(state, { ...view, cameraPrepared: true });
       const drawn = renderer.worldToScreen(actor.x, actor.y);
       near(renderer.camera.zoom, zoom);near(drawn.x, prepared.x);near(drawn.y, prepared.y);
-      assert.ok(inBounds(drawn), 'post-step touch centering retains the scoped offset and safe framing');
+      assert.ok(inBounds(renderer.worldToScreen(renderer.scopeFrame.x,renderer.scopeFrame.y)), 'post-step touch centering retains the scoped offset and safe framing');
     }
     actor.observing = false;renderer.updateCamera(state, { ...view, observing: false });
     const ordinary = renderer.worldToScreen(actor.x, actor.y);
@@ -1099,4 +1100,238 @@ test('a hidden cannon blast draws no explosion circles while its spatial sound r
   renderer.drawEffects(renderer.ctx, state, 0, {});
   assert.ok(circles.length > 0, 'removing the obstruction makes the same active blast visible');
   assert.deepEqual(state.soundEvents, report, 'rendering never consumes or suppresses the audible event');
+});
+
+test('sniper magnification enlarges real world geometry by 2x, 4x and 6x on desktop and touch', () => {
+  for (const [width,height,touch,zoom] of [[1440,900,false,1.2],[390,844,true,.75],[844,390,true,.75]]) {
+    const {renderer,state,actor}=fixture();renderer.resize(width,height,1);
+    Object.assign(actor,{role:'sniper',observing:false,scopeZoom:2,scopeStability:1});
+    const baseView={touch,zoom,reducedMotion:true,quality:'performance'};
+    renderer.updateCamera(state,baseView);
+    const ordinary=renderer.camera.zoom;
+    for(const scopeZoom of [2,4,6]) {
+      actor.observing=true;actor.scopeZoom=scopeZoom;
+      const view={...baseView,observing:true,scopeZoom,scopeDirection:{x:1,y:0},pointer:touch?undefined:{x:width*.7,y:height/2}};
+      renderer.updateCamera(state,view);
+      near(renderer.camera.zoom,ordinary*scopeZoom);
+      const a=renderer.worldToScreen(actor.x,actor.y),b=renderer.worldToScreen(actor.x+10,actor.y);
+      near(b.x-a.x,10*ordinary*scopeZoom);
+      if(scopeZoom>2) {
+        const focus=renderer.worldToScreen(renderer.scopeFrame.x,renderer.scopeFrame.y);
+        near(focus.x,renderer.scopeFrame.reticle.x);near(focus.y,renderer.scopeFrame.reticle.y);
+        assert.ok(a.x<renderer.safeRect.left,'high power intentionally frames the distant sight picture instead of the soldier');
+      }
+      const prepared={...renderer.camera},aim=renderer.screenToWorld(width*.7,height/2);
+      renderer.render(state,{...view,cameraPrepared:true});
+      assert.deepEqual(renderer.camera,prepared);
+      assert.deepEqual(renderer.screenToWorld(width*.7,height/2),aim);
+    }
+    actor.observing=false;renderer.updateCamera(state,baseView);
+    near(renderer.camera.zoom,ordinary);
+    renderer.updateCamera(state,{...baseView,showMap:true,observing:true,scopeZoom:6});
+    assert.equal(renderer.scopeFrame,null,'overview maps never inherit scope magnification');
+  }
+});
+
+test('scoped desktop bearing cannot chase its own aim transform or flip at a neutral cursor', () => {
+  const {renderer,state,actor}=fixture();
+  Object.assign(actor,{role:'sniper',observing:true,scopeZoom:6,angle:.4});
+  const view={observing:true,scopeZoom:6,reducedMotion:true,quality:'performance',pointer:{x:900,y:500},lookahead:1};
+  renderer.updateCamera(state,view);
+  const camera={...renderer.camera},bearing=renderer.scopeFrame.bearing;
+  for(let i=0;i<30;i++) {
+    const aim=renderer.screenToWorld(view.pointer.x,view.pointer.y);
+    actor.angle=Math.atan2(aim.y-actor.y,aim.x-actor.x);
+    renderer.updateCamera(state,view);
+    assert.deepEqual(renderer.camera,camera);
+  }
+  for(const offset of [0,1,-4,6]) {
+    actor.angle=-2;
+    renderer.updateCamera(state,{...view,pointer:{x:renderer.width/2+offset,y:renderer.height/2}});
+    near(renderer.scopeFrame.bearing,bearing);
+    assert.ok(Object.values(renderer.camera).every(Number.isFinite));
+  }
+});
+
+test('high-power touch sight follows movement without dropping its distant focus or double-applying zoom', () => {
+  for(const [width,height] of [[390,844],[844,390]]) {
+    const {renderer,state,actor}=fixture();renderer.resize(width,height,1);
+    Object.assign(actor,{role:'sniper',observing:true,scopeZoom:6,angle:Math.PI/3});
+    const direction={x:Math.cos(actor.angle),y:Math.sin(actor.angle)};
+    const view={touch:true,zoom:.75,scopeZoom:6,scopeDirection:direction,observing:true,reducedMotion:true,quality:'performance'};
+    renderer.updateCamera(state,view);
+    const before={...renderer.camera},focus={...renderer.scopeFrame};
+    actor.x+=7;actor.y-=3;
+    renderer.render(state,{...view,cameraPrepared:true});
+    near(renderer.camera.zoom,before.zoom);near(renderer.camera.x-before.x,7);near(renderer.camera.y-before.y,-3);
+    near(renderer.scopeFrame.x-focus.x,7);near(renderer.scopeFrame.y-focus.y,-3);
+    const point=renderer.worldToScreen(renderer.scopeFrame.x,renderer.scopeFrame.y);
+    near(point.x,renderer.scopeFrame.reticle.x);near(point.y,renderer.scopeFrame.reticle.y);
+  }
+});
+
+test('scope status and origin cue reflect the controlled soldier without exposing an unseen contact', () => {
+  const {renderer,state,actor}=fixture(),labels=[],drawn=[];
+  Object.assign(actor,{role:'sniper',observing:true,scopeZoom:6,scopeStability:1});
+  state.world.walls=[{id:'opaque',x:1450,y:700,w:20,h:500}];
+  state.enemies=[{...actor,id:91,team:'enemy',role:'rifleman',x:1850,y:950,visible:true}];
+  const view={observing:true,scopeZoom:6,reducedMotion:true,quality:'performance',pointer:{x:920,y:450}};
+  renderer.ctx.fillText=text=>labels.push(text);renderer.drawActor=(_ctx,unit)=>drawn.push(unit.id);
+  const before=structuredClone(state);
+  renderer.updateCamera(state,view);const camera={...renderer.camera};
+  renderer.render(state,{...view,cameraPrepared:true});
+  assert.ok(labels.includes('6× SCOPE · STEADY'));assert.ok(labels.includes('YOU'));
+  assert.ok(labels.includes('BLOCKED'),'a clear scoped status does not imply the shot can pass the wall');
+  assert.ok(!drawn.includes(91),'a stale visible flag cannot bypass the wall at high magnification');
+  assert.deepEqual(state,before);assert.deepEqual(renderer.camera,camera);
+  labels.length=0;actor.moving=true;renderer.drawObservation(state,view);
+  assert.ok(labels.includes('6× SCOPE · MOVING'));
+  labels.length=0;actor.reloadTimer=1;renderer.drawObservation(state,view);
+  assert.ok(labels.includes('6× SCOPE · RELOADING'));
+});
+
+test('night vision gain uses only the operator clipped sight polygon and is absent in daylight, menus and casualties', () => {
+  const {renderer,state,actor}=fixture(),fills=[],clips=[];
+  Object.assign(actor,{role:'night',nightVision:true});state.missionIndex=2;renderer.mapMission=2;
+  state.world.walls=[{id:'opaque',x:1280,y:600,w:20,h:700}];
+  const view={nightVision:true,reducedMotion:true,quality:'performance'};
+  renderer.updateCamera(state,view);renderer.sharedSight.update(state,0);
+  let path=[];
+  renderer.ctx.beginPath=()=>{path=[];};renderer.ctx.moveTo=(x,y)=>path.push({x,y});renderer.ctx.lineTo=(x,y)=>path.push({x,y});
+  renderer.ctx.clip=()=>clips.push([...path]);
+  renderer.ctx.fillRect=(...rect)=>fills.push({rect,operation:renderer.ctx.globalCompositeOperation,color:renderer.ctx.fillStyle});
+  renderer.drawNightVision(state,view);
+  assert.equal(fills.filter(fill=>fill.operation==='screen').length,1);
+  assert.equal(clips.length,2,'both the lens and line-of-sight polygon constrain light gain');
+  const wall=renderer.worldToScreen(1280,950).x;
+  assert.ok(clips[1].every(point=>point.x<wall+.001),'the gain cannot extend past an intact wall');
+  const count=fills.length;
+  for(const mode of [{menu:true},{showMap:true},{nightVision:false}]) renderer.drawNightVision(state,{...view,...mode});
+  actor.downed=true;renderer.drawNightVision(state,view);actor.downed=false;
+  actor.alive=false;renderer.drawNightVision(state,view);actor.alive=true;
+  actor.role='rifleman';renderer.drawNightVision(state,view);actor.role='night';
+  state.missionIndex=0;renderer.drawNightVision(state,view);
+  assert.equal(fills.length,count,'render preferences cannot grant another role NVG or light a day/map/menu scene');
+});
+
+test('rocket artwork stays on the actual visible travel segment and cannot cross a hidden obstruction', () => {
+  const {renderer,state}=fixture(),segments=[];
+  renderer.updateCamera(state,{reducedMotion:true});
+  let start;
+  renderer.ctx.moveTo=(x,y)=>{start={x,y};};renderer.ctx.lineTo=(x,y)=>segments.push({from:start,to:{x,y}});
+  state.bullets=[{x:1260,y:950,px:1220,py:950,weapon:'rocket'}];
+  renderer.drawEffects(renderer.ctx,state,0,{});
+  assert.ok(segments.length>=3,'the missile has a body and bounded exhaust rather than a rifle core');
+  assert.ok(segments.every(segment=>[segment.from.x,segment.to.x].every(x=>x>=1220&&x<=1260)));
+  segments.length=0;state.world.walls=[{id:'barrier',x:1240,y:850,w:8,h:200}];
+  renderer.drawEffects(renderer.ctx,state,0,{});
+  assert.equal(segments.length,0,'the same missile is hidden when its travel segment crosses cover');
+});
+
+test('scoped desktop and touch warn about off-screen muzzle cover even when another soldier sees the target', () => {
+  for(const touch of [false,true]) {
+    const {renderer,state,actor}=fixture(),labels=[],drawn=[],arcs=[];
+    if(touch) renderer.resize(844,390,1);
+    Object.assign(actor,{role:'sniper',observing:true,scopeZoom:6,scopeStability:1});
+    state.squad.push({...actor,id:2,role:'rifleman',x:1810,y:1000,observing:false});
+    state.enemies=[{...actor,id:91,team:'enemy',role:'rifleman',x:1855,y:950,visible:true}];
+    state.world.walls=[{id:'near-muzzle',x:1230,y:800,w:12,h:300}];
+    const view={touch,scopeZoom:6,observing:true,reducedMotion:true,quality:'performance',
+      scopeDirection:{x:1,y:0},aim:{x:1800,y:950},pointer:touch?undefined:{x:920,y:450}};
+    renderer.ctx.fillText=text=>labels.push(text);renderer.drawActor=(_ctx,unit)=>drawn.push(unit.id);
+    renderer.ctx.arc=(x,y,r)=>arcs.push({x,y,r});
+    renderer.updateCamera(state,view);
+    assert.ok(renderer.worldToScreen(1230,950).x<renderer.safeRect.left,'fixture keeps muzzle cover out of the scoped picture');
+    const before=structuredClone(state),camera={...renderer.camera};
+    renderer.render(state,{...view,cameraPrepared:true});
+    assert.ok(drawn.includes(91),'shared squad sight can expose the downrange target');
+    assert.ok(labels.includes('BLOCKED'),'the controlled rifle still has no clear shot');
+    assert.ok(!arcs.some(arc=>arc.r===6),'off-screen cover receives a generic warning, not a misplaced surface marker');
+    assert.deepEqual(state,before);assert.deepEqual(renderer.camera,camera,'warning never steers aim or blocks input');
+    labels.length=0;state.world.walls=[];state.world.geometryRevision=1;
+    renderer.drawObservation(state,view);
+    assert.ok(!labels.includes('BLOCKED'),'an opened line of fire clears the warning without another gesture');
+    assert.ok(labels.some(text=>/^AIM \d+ m$/.test(text)));
+  }
+});
+
+test('scoped cover cue marks the first visible surface and treats hidden armor as undisclosed', () => {
+  const {renderer,state,actor}=fixture(),labels=[],arcs=[];
+  Object.assign(actor,{role:'sniper',observing:false,scopeZoom:2,scopeStability:1});
+  const view={observing:true,scopeZoom:2,reducedMotion:true,pointer:{x:1100,y:450}};
+  state.vehicles=[{id:801,kind:'tank',name:'Hidden armor identity',team:'enemy',x:1320,y:950,angle:Math.PI/2,visible:false}];
+  renderer.updateCamera(state,{...view,observing:false});actor.observing=true;
+  renderer.updateCamera(state,view);renderer.ctx.fillText=text=>labels.push(text);renderer.ctx.arc=(x,y,r)=>arcs.push({x,y,r});
+  renderer.drawObservation(state,view);
+  assert.ok(!labels.includes('BLOCKED'),'unseen armor cannot be discovered with a scoped ray scanner');
+  state.vehicles[0].team='ally';state.vehicles[0].visible=true;
+  renderer.drawObservation(state,view);
+  assert.ok(labels.includes('BLOCKED'));
+  const first=arcs.findLast(arc=>arc.r===6),expected=renderer.worldToScreen(1320-28,950);
+  assert.ok(first);near(first.x,expected.x);near(first.y,expected.y);
+  assert.ok(!labels.some(label=>label.includes('armor')||label.includes('tank')),'cover feedback never labels a vehicle identity');
+  labels.length=0;arcs.length=0;
+  state.world.walls=[{id:'closer-wall',x:1260,y:800,w:10,h:300}];state.world.geometryRevision=1;
+  renderer.drawObservation(state,view);
+  const wall=arcs.findLast(arc=>arc.r===6),wallPoint=renderer.worldToScreen(1260,950);
+  assert.ok(wall);near(wall.x,wallPoint.x);near(wall.y,wallPoint.y);
+  labels.length=0;arcs.length=0;state.world.walls=[];state.world.geometryRevision=2;state.vehicles[0].collidable=false;
+  renderer.drawObservation(state,view);
+  assert.ok(!labels.includes('BLOCKED'),'decorative vehicles cannot block a shot cue');
+});
+
+test('desktop scope entry and every eased magnification frame retain the world point beneath the cursor', () => {
+  for(const [x,y] of [[1200,950],[80,80],[2320,1820]]) {
+    const {renderer,state,actor}=fixture();
+    Object.assign(actor,{x,y,role:'sniper',observing:false,scopeZoom:2});
+    const view={scopeZoom:2,reducedMotion:true,quality:'performance',pointer:{x:990,y:495}};
+    renderer.updateCamera(state,view);
+    const target=renderer.screenToWorld(view.pointer.x,view.pointer.y);
+    actor.observing=true;renderer.updateCamera(state,{...view,observing:true});
+    let actual=renderer.screenToWorld(view.pointer.x,view.pointer.y);
+    near(actual.x,target.x);near(actual.y,target.y);
+    for(const scopeZoom of [4,6,4,2]) for(let i=0;i<20;i++) {
+      renderer.lastRender=(globalThis.performance?.now()??Date.now())-16;
+      const frame={...view,scopeZoom,observing:true,reducedMotion:false};
+      renderer.updateCamera(state,frame);
+      actual=renderer.screenToWorld(view.pointer.x,view.pointer.y);
+      near(actual.x,target.x);near(actual.y,target.y);
+      assert.ok(Object.values(renderer.camera).every(Number.isFinite));
+      const prepared={...renderer.camera};renderer.render(state,{...frame,cameraPrepared:true});
+      assert.deepEqual(renderer.camera,prepared);
+    }
+    renderer.updateCamera(state,{...view,scopeZoom:4,observing:true});
+    const before=renderer.screenToWorld(view.pointer.x,view.pointer.y),camera={...renderer.camera};
+    const radial={x:720+(view.pointer.x-720)*1.1,y:450+(view.pointer.y-450)*1.1};
+    renderer.updateCamera(state,{...view,scopeZoom:4,observing:true,pointer:radial});
+    const after=renderer.screenToWorld(radial.x,radial.y);
+    near(renderer.camera.x,camera.x);near(renderer.camera.y,camera.y);
+    assert.ok(Math.hypot(after.x-before.x,after.y-before.y)>1,'ordinary radial mouse movement still provides fine aiming');
+    renderer.updateCamera(state,{...view,menu:true});
+    assert.equal(renderer.scopeAimDistance,null);assert.equal(renderer.scopeFrame,null);
+    actor.role='rifleman';renderer.updateCamera(state,{...view,observing:true});
+    assert.equal(renderer.scopeFrame,null,'role changes cannot retain the previous sniper framing');
+  }
+});
+
+test('mobile 2x through 6x magnifies one downrange sight point through eased frames and world edges', () => {
+  for(const [width,height,x,y,angle] of [[390,844,1200,950,.4],[844,390,60,60,-Math.PI*.75],[844,390,2340,1840,Math.PI*.25]]) {
+    const {renderer,state,actor}=fixture();renderer.resize(width,height,1);
+    Object.assign(actor,{x,y,angle,role:'sniper',observing:true,scopeZoom:2});
+    const direction={x:Math.cos(angle),y:Math.sin(angle)};
+    const view={touch:true,zoom:.75,scopeDirection:direction,observing:true,reducedMotion:true,quality:'performance'};
+    renderer.updateCamera(state,{...view,scopeZoom:2});
+    const target={x:x+direction.x*SCOPE_FOCUS.defaultDistance,y:y+direction.y*SCOPE_FOCUS.defaultDistance};
+    const reticle={...renderer.scopeFrame.reticle};
+    for(const scopeZoom of [4,6,4,2]) for(let i=0;i<20;i++) {
+      renderer.lastRender=(globalThis.performance?.now()??Date.now())-16;
+      const frame={...view,scopeZoom,reducedMotion:false};
+      renderer.updateCamera(state,frame);
+      const actual=renderer.screenToWorld(reticle.x,reticle.y);
+      near(actual.x,target.x);near(actual.y,target.y);
+      assert.ok(Object.values(renderer.camera).every(Number.isFinite));
+      const camera={...renderer.camera};renderer.render(state,{...frame,cameraPrepared:true});
+      assert.deepEqual(renderer.camera,camera,'post-step preparation does not move the pinned sight point');
+    }
+  }
 });

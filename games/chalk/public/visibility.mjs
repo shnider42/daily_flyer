@@ -1,5 +1,5 @@
 import { getSolidWalls } from './building-geometry.mjs';
-import { canObserve, roleProfile, visionRange } from './squad-roles.mjs';
+import { observationHalfAngle, visionRange } from './squad-roles.mjs';
 import { flashIntensity } from './flash-status.mjs';
 import { DEFAULT_FOG_DENSITY, ORIGINAL_FOG_STYLE, fogAppearance, fogDrawStrength } from './fog-appearance.mjs';
 import { vehiclesBlockLine, vehicleHull, segmentVehicleEntry } from './armored-vehicles.mjs';
@@ -124,9 +124,10 @@ export function sightPolygon(state, observer) {
     const angle = Math.atan2(dy, dx);
     addAngle(angle - .00012); addAngle(angle); addAngle(angle + .00012);
   }
-  if (canObserve(observer) && observer.observing) {
+  const halfAngle = observationHalfAngle(observer, state.missionIndex);
+  if (halfAngle !== null) {
     for (const side of [-1, 1]) {
-      const angle = (observer.angle || 0) + side * roleProfile(observer).observeHalfAngle;
+      const angle = (observer.angle || 0) + side * halfAngle;
       addAngle(angle - .00012); addAngle(angle); addAngle(angle + .00012);
     }
   }

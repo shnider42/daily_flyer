@@ -14,7 +14,7 @@ Use genuinely connected field routes. Authored interior posts should remain clos
 
 ## Roles and command
 
-All four slots accept the six canonical role IDs from `squad-roles.mjs`: `rifleman`, `grenadier`, `medic`, `support`, `sniper`, `heavy`. Use `roleProfile`, movement/vision helpers and observation capability checks. Do not infer command from a weapon role: `commander` and stable soldier identity carry that authority.
+All four slots accept the eight canonical role IDs from `squad-roles.mjs`: `rifleman`, `grenadier`, `medic`, `support`, `sniper`, `anti_tank`, `night`, `heavy`. Use `roleProfile`, movement/vision helpers and observation capability checks. Derive selectors and composition validation from the current registry. Scope power, night goggles and rocket inventory use the shared role/input/sight helpers; they must not depend on a mission-specific patch. Do not infer command from a weapon role: `commander` and stable soldier identity carry that authority.
 
 Required mission work must remain possible with every valid composition. A specialist may perform an action better, but removing that specialist should not silently make an operation impossible. Changing the controlled soldier preserves the actor, inventory and exposure state.
 

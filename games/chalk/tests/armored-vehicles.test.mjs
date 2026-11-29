@@ -85,7 +85,7 @@ test('armor distinguishes small arms, fragments, 40mm and cannon; mobility repai
 
 test('initial carrier repair requires its physical component task, while later damage allows generic repair', () => {
   const game = state(13), carrier = findArmoredVehicle(game, 'freight-recovery');
-  const actor = { id: 900, x: 1060, y: 1820, alive: true, downed: false };
+  const actor = { id: 900, x: carrier.x, y: carrier.y + 100, alive: true, downed: false };
   assert.equal(carrier.disabled, true); assert.deepEqual(game.convoyCleared, []);
   assert.equal(vehicleRepairTarget(game, actor), null);
   assert.equal(issueArmorOrder(game, 'advance', carrier.id), false);

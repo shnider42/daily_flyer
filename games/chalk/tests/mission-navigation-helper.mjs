@@ -136,5 +136,8 @@ export function navigationInput(state, actor, objective = state.objective, { sto
 export function quietMission(state) {
   state.enemies = []; state.allies = []; state.maxEnemies = 0;
   for (const vehicle of state.vehicles) if (vehicle.ammo) vehicle.ammo = { cannon: 0, mg: 0 };
+  // Anti-tank AI can attack an otherwise disarmed enemy hull. Route tests
+  // disable that combat too, retaining movement and objective interactions.
+  for (const actor of state.squad) actor.rockets = 0;
   return state;
 }

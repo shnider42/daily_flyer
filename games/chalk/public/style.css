@@ -1043,3 +1043,13 @@ body.field-hud:not(.touch)[data-reduced-motion="true"] #hud * { transition: none
   .equipment-choices { gap: 4px; }
   .equipment-choice { padding: 6px 4px; }
 }
+
+/* Only an active mobile scope gets a magnification control. It shares the
+   compact equipment panel above the aim stick and never catches ground taps. */
+.scope-zoom-button[hidden]{display:none!important}
+.touch .weapon-panel .scope-zoom-button{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;width:100%;margin:4px 0 0;padding:7px 10px;border:1px solid #9caf8b80;border-radius:7px;background:#142219e8;color:#e2eccb;pointer-events:auto;touch-action:manipulation;font:14px/1.2 Arial,sans-serif}
+.touch .weapon-panel .scope-zoom-button strong{font-size:17px;font-variant-numeric:tabular-nums}
+.touch .weapon-panel .scope-zoom-button:active{background:#314530}
+.touch .weapon-panel .scope-zoom-button:focus-visible{outline:2px solid #d7e5b4;outline-offset:2px}
+.touch .touch-gear-tray .specialty-actions{flex-wrap:wrap}
+.touch .touch-gear-tray .specialty-actions button[aria-pressed="true"]{border-color:#d7e5b4;color:#ecf5dc;background:#30432c}

@@ -7,7 +7,8 @@ export const BALLISTIC_PROFILES = freeze({
   support: freeze({ speedMps: 800, range: 600 }),
   hostile: freeze({ speedMps: 700, range: 600 }),
   hostile_support: freeze({ speedMps: 750, range: 600 }),
-  sniper: freeze({ speedMps: 850, range: 900 }),
+  sniper: freeze({ speedMps: 850, range: 1120 }),
+  rocket: freeze({ speedMps: 90, range: 760 }),
   'tank-cannon': freeze({ speedMps: 1150 / WORLD_UNITS_PER_METRE, range: 1100 }),
   'vehicle-mg': freeze({ speedMps: 900 / WORLD_UNITS_PER_METRE, range: 850 }),
 });

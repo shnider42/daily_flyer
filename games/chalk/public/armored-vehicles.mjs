@@ -272,11 +272,11 @@ export function updateArmoredVehicles(state, dt, hooks = {}) {
 export function damageVehicle(state, vehicle, hit = {}) {
   const rejected = { accepted: false, damage: 0, mobilityDamage: 0, disabled: !!vehicle?.disabled, destroyed: !!vehicle?.wreck };
   if (!activeHull(vehicle) || vehicle.wreck || vehicle.hp <= 0 || !Number.isFinite(hit.damage) || hit.damage <= 0) return rejected;
-  const kind = hit.kind || (hit.weapon === '40mm' ? '40mm' : hit.weapon === 'tank-cannon' ? 'cannon' : 'bullet');
-  const factors = vehicle.armored ? { bullet: vehicle.kind === 'tank' ? 0 : .025, fragment: .04, '40mm': .48, cannon: 1, demolition: 1.3 } : { bullet: .45, fragment: .55, '40mm': .9, cannon: 1.2, demolition: 1.3 };
+  const kind = hit.kind || (hit.weapon === '40mm' ? '40mm' : hit.weapon === 'tank-cannon' ? 'cannon' : hit.weapon === 'rocket' ? 'rocket' : 'bullet');
+  const factors = vehicle.armored ? { bullet: vehicle.kind === 'tank' ? 0 : .025, fragment: .04, '40mm': .48, rocket: 1.2, cannon: 1, demolition: 1.3 } : { bullet: .45, fragment: .55, '40mm': .9, rocket: 1.3, cannon: 1.2, demolition: 1.3 };
   const factor = factors[kind]; if (factor === undefined) return rejected;
   const damage = Math.max(0, hit.damage * factor);
-  const mobilityDamage = ['40mm', 'cannon', 'demolition'].includes(kind) ? hit.damage * (kind === '40mm' ? .75 : .55) : kind === 'fragment' ? hit.damage * .08 : 0;
+  const mobilityDamage = ['40mm', 'cannon', 'demolition', 'rocket'].includes(kind) ? hit.damage * (kind === '40mm' ? .75 : kind === 'rocket' ? .48 : .55) : kind === 'fragment' ? hit.damage * .08 : 0;
   vehicle.hp = Math.max(0, vehicle.hp - damage); vehicle.mobility = Math.max(0, vehicle.mobility - mobilityDamage);
   vehicle.disabled = vehicle.mobility <= 0; vehicle.wreck = vehicle.hp <= 0; vehicle.destroyed = vehicle.wreck;
   vehicle.lastHitAt = state.time; vehicle.preparing = false;

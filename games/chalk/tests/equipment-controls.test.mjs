@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { createGame } from '../public/sim.mjs';
-import { roleProfile, canObserve, observationBlocksFire } from '../public/squad-roles.mjs';
+import { roleProfile, canObserve, canUseNightVision, observationBlocksFire } from '../public/squad-roles.mjs';
 import { HAND_GRENADES } from '../public/hand-grenades.mjs';
-import { GroundOrderTap, ThrowableDrag, touchGroundAction } from '../public/touch-input.mjs';
+import { GroundOrderTap, ThrowableDrag, touchGroundAction, touchIntent, touchFireThresholds } from '../public/touch-input.mjs';
 import { createDefaultBindings, rebindControl, eventToken, bindingLabel, actionsForToken, actionHeld } from '../public/control-bindings.mjs';
+import { normalizeScopeZoom } from '../public/specialist-optics.mjs';
 import { DesktopWheelZoom } from '../public/desktop-input.mjs';
 import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from '../public/equipment.mjs';
 
@@ -28,6 +29,7 @@ const production = [
   block('function clearInput()', 'function startMission('),
   block('function toggleMap()', 'async function selectCoopSoldier('),
   block('function toggleObservation()', 'function assistAction('),
+  block('function updateTouchIntent()', 'function bindStick('),
   block("canvas.addEventListener('wheel'", 'function pingLocation('),
   block('function dispatchControl(', 'function updateHUD()'),
 ].join('\n');
@@ -58,26 +60,26 @@ class Surface {
   }
 }
 
-function fixture({ role = 'grenadier', bindings = createDefaultBindings(), online = false } = {}) {
+function fixture({ role = 'grenadier', bindings = createDefaultBindings(), online = false, mission = 0 } = {}) {
   const canvas = new Surface(), window = new Surface(), document = new Surface(), elements = new Map(), calls = [];
   const element = id => { if (!elements.has(id)) elements.set(id, new Surface()); return elements.get(id); };
   for (const id of ['coopOverlay', 'pauseOverlay', 'resultOverlay', 'equipmentSelector']) element(id).hidden = true;
-  const game = createGame({ seed: 41, squadRoles: [role, 'rifleman', 'medic', 'support'] });
+  const game = createGame({ seed: 41, mission, squadRoles: [role, 'rifleman', 'medic', 'support'] });
   const state = {
     canvas, window, document, game, keys: new Set(),
     preferences: { keyBindings: bindings, cameraZoom: 1, mobileCameraZoom: .75, guidance: 'expert', autoReload: false },
     mode: 'playing', paused: false, showMap: false, placingOrder: false, placingPing: false, gearOpen: false,
     touch: false, soldierSelectionPending: false, storyCardOpen: false, dialogOpen: false, isOnline: online,
     pointer: { x: 240, y: 180, valid: true, fire: false }, desktopPointerId: null,
-    desktopWheelZoom: new DesktopWheelZoom(), equipmentWheelSteps: new EquipmentWheelSteps(), equipmentSelection: new EquipmentSelection(),
+    desktopWheelZoom: new DesktopWheelZoom(), equipmentWheelSteps: new EquipmentWheelSteps(), scopeWheelSteps: new EquipmentWheelSteps(), equipmentSelection: new EquipmentSelection(),
     equippedItem: 'primary', equipmentOwnerKey: '', equipmentFireBlocked: false, equipmentBlockedFireTokens: new Set(), equipmentWasObserving: false,
-    equipmentUiKey: '', equipmentPanelSize: { width: 432, height: 244 }, observing: false,
+    equipmentUiKey: '', equipmentPanelSize: { width: 432, height: 244 }, observing: false, scopeZoom: 2, nightVision: false, touchRocketLatched: false,
     selectedThrowable: 'frag', throwableTypes: ['frag', 'flashbang', 'smoke'], throwAim: null, touchAim: null,
-    actions: { reload: false, smoke: false, grenade: false, frag: false, flashbang: false },
+    actions: { reload: false, smoke: false, grenade: false, rocket: false, frag: false, flashbang: false },
     touchInput: { moveX: 0, moveY: 0, aimX: 0, aimY: 0, aimStrength: 0, wasFiring: false, interact: false },
     activeSticks: new Map(), interactionPointer: null, groundOrderTap: new GroundOrderTap(), throwableDrag: new ThrowableDrag(),
-    equipmentFor, normalizeEquipment, roleProfile, canObserve, observationBlocksFire, HAND_GRENADES,
-    eventToken, actionsForToken, touchGroundAction,
+    equipmentFor, normalizeEquipment, roleProfile, canObserve, canUseNightVision, observationBlocksFire, normalizeScopeZoom, HAND_GRENADES,
+    eventToken, actionsForToken, touchGroundAction, touchIntent, touchFireThresholds,
     renderer: { width: 1280, height: 720, screenToWorld: (x, y) => ({ x: x + 400, y: y + 500 }), worldToScreen: (x, y) => ({ x: x - 400, y: y - 500 }) },
     screenPoint: event => ({ x: event.clientX, y: event.clientY, inside: true }),
     $: element, text: (id, value) => { element(id).textContent = String(value); },
@@ -121,7 +123,7 @@ function fixture({ role = 'grenadier', bindings = createDefaultBindings(), onlin
   return { state, canvas, window, elements, calls, keydown, keyup, mouseDown, mouseUp, frame, choose };
 }
 
-const useFields = ['fire', 'interact', 'reload', 'smoke', 'grenade', 'frag', 'flashbang', 'observe'];
+const useFields = ['fire', 'interact', 'reload', 'smoke', 'grenade', 'rocket', 'frag', 'flashbang', 'observe'];
 function assertNoUse(input, message = 'no equipment activates') {
   for (const field of useFields) assert.equal(input[field], false, `${message}: ${field}`);
 }
@@ -313,4 +315,107 @@ test('browser wheel gestures remain untouched during equipment selection and can
   }
   assert.equal(f.canvas.emit('wheel', { deltaY: 100, shiftKey: true }).prevented, true, 'sprinting still permits vertical selection');
   assert.equal(f.state.equipmentSelection.highlightedId, 'launcher');
+});
+
+
+test('scoped wheel changes only magnification and the held equipment selector retains priority', () => {
+  const f = fixture({ role: 'sniper' });
+  f.keydown('KeyB'); f.keyup('KeyB');
+  assert.equal(f.frame().observe, true);
+  assert.equal(f.state.scopeZoom, 2);
+  assert.equal(f.canvas.emit('wheel', { deltaY: -100 }).prevented, true);
+  assert.equal(f.state.scopeZoom, 4);
+  f.canvas.emit('wheel', { deltaY: -100 });
+  assert.equal(f.state.scopeZoom, 6);
+  f.canvas.emit('wheel', { deltaY: -100 });
+  assert.equal(f.state.scopeZoom, 6, 'top magnification is bounded');
+  assert.equal(f.state.preferences.cameraZoom, 1, 'normal camera preference is untouched');
+  assert.equal(f.frame().fire, false, 'zoom does not fire');
+  assert.equal(f.canvas.emit('wheel', { deltaY: 100, ctrlKey: true }).prevented, false);
+  assert.equal(f.state.scopeZoom, 6, 'browser pinch gesture remains a browser gesture');
+  f.keydown('KeyV'); f.canvas.emit('wheel', { deltaY: 100 });
+  assert.notEqual(f.state.equipmentSelection.highlightedId, 'scope');
+  assert.equal(f.state.scopeZoom, 6, 'equipment selection takes precedence');
+  f.keydown('Escape'); f.keyup('KeyV'); f.keyup('Escape');
+  assert.equal(f.state.observing, true, 'cancel restores the scope');
+  f.keydown('KeyB'); f.keyup('KeyB');
+  f.canvas.emit('wheel', { deltaY: -100 });
+  assert.equal(f.state.preferences.cameraZoom, 1.05, 'ordinary wheel zoom returns after lowering the scope');
+});
+
+test('mobile scope cycling changes magnification without introducing a use action', () => {
+  const f = fixture({ role: 'sniper' }); f.state.touch = true; f.state.ensureEquipmentActor();
+  f.state.toggleObservation();
+  for (const expected of [4, 6, 2]) {
+    f.state.changeScopeZoom(1, true);
+    const input = f.frame();
+    assert.equal(input.scopeZoom, expected); assert.equal(input.observe, true);
+    assert.equal(input.fire, false); assert.equal(input.rocket, false);
+  }
+  f.state.clearInput(); f.state.changeScopeZoom(1, true);
+  assert.equal(f.state.scopeZoom, 2, 'a hidden/lowered scope cannot change magnification');
+});
+
+test('desktop rocket selection requires a fresh trigger and empty rockets never become carbine fire', () => {
+  const f = fixture({ role: 'anti_tank' });
+  f.choose('rocket'); assertNoUse(f.frame());
+  f.mouseDown(); let input = f.frame();
+  assert.equal(input.rocket, true); assert.equal(input.fire, false);
+  assert.equal(f.frame().rocket, false, 'holding the trigger does not spend another rocket');
+  f.mouseUp(); f.state.player().rockets = 0; f.mouseDown();
+  input = f.frame(); assert.equal(input.rocket, false); assert.equal(input.fire, false);
+  assert.equal(f.state.equippedItem, 'rocket');
+});
+
+test('mobile rockets launch once per outer-ring crossing and do not resume after a menu', () => {
+  const f = fixture({ role: 'anti_tank' }); f.state.touch = true; f.state.ensureEquipmentActor();
+  f.state.selectTouchRocket(); assert.equal(f.state.equippedItem, 'rocket');
+  assertNoUse(f.frame(), 'equipping the rocket does not use it');
+  f.state.touchInput.aimX = 1; f.state.touchInput.aimY = 0; f.state.touchInput.aimStrength = 1;
+  let input = f.frame(); assert.equal(input.rocket, true); assert.equal(input.fire, false);
+  assert.equal(f.frame().rocket, false, 'one rocket per held gesture');
+  f.state.touchInput.aimStrength = .5; f.frame(); f.state.touchInput.aimStrength = 1;
+  assert.equal(f.frame().rocket, true, 'a deliberate inward-and-outward gesture rearms');
+  f.state.touchInput.aimStrength = .5; f.frame(); f.state.player().rockets = 0; f.state.touchInput.aimStrength = 1;
+  input = f.frame(); assert.equal(input.rocket, false); assert.equal(input.fire, false);
+  f.state.clearInput();
+  assertNoUse(f.frame(), 'menu cancellation is neutral');
+});
+
+test('night vision is separately toggled, remains on with the primary, and cannot activate by selection', () => {
+  const f = fixture({ role: 'night', mission: 13 });
+  f.choose('nightvision'); assert.equal(f.frame().nightVision, false);
+  f.mouseDown(); f.mouseUp();
+  assert.equal(f.frame().nightVision, true); assert.equal(f.frame().observe, false);
+  f.choose('primary'); assert.equal(f.frame().nightVision, true, 'goggles remain on when returning to the carbine');
+  f.mouseDown(); assert.equal(f.frame().fire, true, 'night vision does not disarm the soldier');
+  f.mouseUp(); f.keydown('KeyB'); f.keyup('KeyB');
+  assert.equal(f.frame().nightVision, false);
+  const day = fixture({ role: 'night' }); day.keydown('KeyB'); day.keyup('KeyB');
+  assert.equal(day.frame().nightVision, false, 'goggles provide no daytime mode');
+});
+
+
+test('ending Aid or a throw cannot rearm a rocket while the right thumb remains outside', () => {
+  for (const blockedBy of ['aid', 'key', 'throw']) {
+    const f = fixture({ role: 'anti_tank' }); f.state.touch = true; f.state.ensureEquipmentActor(); f.state.selectTouchRocket();
+    f.state.touchInput.aimX = 1; f.state.touchInput.aimStrength = 1;
+    assert.equal(f.frame().rocket, true);
+    if (blockedBy === 'aid') f.state.touchInput.interact = true;
+    if (blockedBy === 'key') f.keydown('KeyE');
+    if (blockedBy === 'throw') f.state.actions.frag = true;
+    assert.equal(f.frame().rocket, false);
+    assert.equal(f.state.touchRocketLatched, true, 'suppressed firing is not a physical inward gesture');
+    f.state.touchInput.interact = false; f.keyup('KeyE'); f.state.player().rocketCooldown = 0;
+    assert.equal(f.frame().rocket, false, 'ending the interruption never launches');
+    f.state.touchInput.aimStrength = .82; f.frame(); f.state.touchInput.aimStrength = 1;
+    assert.equal(f.frame().rocket, false, 'thumb jitter above the release threshold does not rearm');
+    f.state.touchInput.aimStrength = .5; f.frame(); f.state.touchInput.aimStrength = 1;
+    assert.equal(f.frame().rocket, true, 'deliberate inward then outward movement does rearm');
+  }
+  const f = fixture({ role: 'anti_tank' }); f.state.touch = true; f.state.ensureEquipmentActor(); f.state.selectTouchRocket();
+  f.state.touchInput.interact = true; f.state.touchInput.aimX = 1; f.state.touchInput.aimStrength = 1;
+  assert.equal(f.frame().rocket, false, 'starting an outward gesture while aiding consumes it safely');
+  f.state.touchInput.interact = false;
+  assert.equal(f.frame().rocket, false);
 });

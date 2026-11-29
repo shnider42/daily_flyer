@@ -1,19 +1,20 @@
 import { MISSIONS, createGame, step, issueOrder, placePing, requestFieldSupport, getFieldSupportStatus, requestArmorOrder, selectSquadMember, getObjective, hasLineOfSight, chooseStoryOption, getStoryInteraction, getStoryLeaderId, getMissionInteraction, getNextCampaignMission, campaignOutcome, normalizeCampaignCarry } from './sim.mjs';
-import { Renderer } from './renderer.mjs?v=1.20.1';
+import { Renderer } from './renderer.mjs?v=1.22.0';
 import { GameAudio } from './audio.mjs';
-import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.20.0';
-import { touchControlLayout } from './touch-layout.mjs?v=1.20.0';
+import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.22.0';
+import { touchControlLayout } from './touch-layout.mjs?v=1.22.0';
 import { CoopClient } from './coop-client.mjs';
 import { coopServerURL } from './network-config.mjs';
-import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.21.0';
-import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.21.0';
-import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.21.0';
+import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.22.0';
+import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.22.0';
+import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.22.0';
 import { FramePacer, FrameMeter } from './performance.mjs';
 import { buildingAt } from './building-geometry.mjs';
-import { roleProfile, SQUAD_ROLES, DEFAULT_SQUAD_ROLES, normalizeSquadRoles, canObserve, observationBlocksFire, isSquadCommander } from './squad-roles.mjs';
+import { roleProfile, SQUAD_ROLES, DEFAULT_SQUAD_ROLES, normalizeSquadRoles, canObserve, canUseNightVision, observationBlocksFire, isSquadCommander } from './squad-roles.mjs';
+import { normalizeScopeZoom, scopeStatus } from './specialist-optics.mjs';
 import { HAND_GRENADES, flashIntensity } from './hand-grenades.mjs';
-import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.21.0';
-import { ControlsEditor } from './controls-editor.mjs?v=1.21.0';
+import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.22.0';
+import { ControlsEditor } from './controls-editor.mjs?v=1.22.0';
 import { GuidanceSession, guidanceDescription, explainObjective, contextualGuidance } from './guidance.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -81,6 +82,9 @@ let interactionPointer = null;
 let gearOpen = false;
 let objectiveExpanded = false;
 let observing = false;
+let scopeZoom = 2;
+let nightVision = false;
+let touchRocketLatched = false;
 let quickOrder = null;
 let storyDecisionId = '';
 let storyCardOpen = false;
@@ -102,13 +106,14 @@ let coopCommandEpoch = null;
 let soldierSelectionPending = false;
 let soldierSelectionCheck = null;
 let lastRoomRoster = '';
-const neutralInput = () => ({ moveX:0,moveY:0,aimX:null,aimY:null,fire:false,interact:false,reload:false,smoke:false,grenade:false,frag:false,flashbang:false,observe:false,sprint:false });
+const neutralInput = () => ({ moveX:0,moveY:0,aimX:null,aimY:null,fire:false,interact:false,reload:false,smoke:false,grenade:false,rocket:false,frag:false,flashbang:false,observe:false,scopeZoom:2,nightVision:false,sprint:false });
 const online = () => !!coop?.active || !!game?.coop;
 const keys = new Set();
 const pointer = { x: 0, y: 0, valid: false, fire: false };
 const desktopWheelZoom = new DesktopWheelZoom();
 const equipmentSelection = new EquipmentSelection();
 const equipmentWheelSteps = new EquipmentWheelSteps();
+const scopeWheelSteps = new EquipmentWheelSteps();
 let equippedItem = 'primary';
 let equipmentOwnerKey = '';
 let equipmentFireBlocked = false;
@@ -119,7 +124,7 @@ let equipmentPanelSize = { width: 432, height: 244 };
 let cameraZoomSaveTimer = null;
 let desktopPointerId = null;
 const touchInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, aimStrength: 0, wasFiring: false, interact: false };
-const actions = { reload: false, smoke: false, grenade: false, frag: false, flashbang: false };
+const actions = { reload: false, smoke: false, grenade: false, rocket: false, frag: false, flashbang: false };
 const activeSticks = new Map();
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const player = () => game?.squad.find(s => s.id === game.playerId);
@@ -342,7 +347,7 @@ function changeSetting(key, value) {
 function syncControlHints() {
   for (const node of document.querySelectorAll('[data-control]')) text(node, bind(node.dataset.control));
   const movement = ['moveUp','moveLeft','moveDown','moveRight'].map(bind).join(' ');
-  text('desktopHint', `${movement} move · ${bind('fire')} fire / use · Hold ${bind('equipmentSelect')} + wheel: equipment · Wheel: zoom · ${bind('interact')} help · ${bind('map')} map · ${bind('pause')} menu`);
+  text('desktopHint', `${movement} move · ${bind('fire')} fire / use · Hold ${bind('equipmentSelect')} + wheel: equipment · Wheel: zoom / scope power · ${bind('interact')} help · ${bind('map')} map · ${bind('pause')} menu`);
   attr(canvas, 'aria-label', `Battlefield. Move with ${movement}. Aim with the mouse. Scroll up to zoom in on your soldier; scroll down to zoom out. Hold ${bind('equipmentSelect')} and scroll to select carried equipment; release to equip it. ${bind('fire')} fires or uses the equipped item; ${bind('interact')} helps. ${bind('ping')} places a marker without moving the squad. Escape cancels equipment selection or opens the mission menu.`);
   attr($('mapToggle'), 'title', `Map (${actionLabel('map', preferences.keyBindings)})`);
   attr($('pauseButton'), 'title', `Mission menu (${actionLabel('pause', preferences.keyBindings)})`);
@@ -480,7 +485,7 @@ function missionMenu() {
   if (continuing) text('deploy', `CONTINUE TO ${mission.title.toUpperCase()}`);
 }
 function clearInput() {
-  desktopWheelZoom.reset();
+  desktopWheelZoom.reset(); scopeWheelSteps.reset();
   equipmentSelection.cancel(); equipmentWheelSteps.reset(); equipmentUiKey = '';
   $('equipmentSelector').hidden = true;
   blockEquipmentFire();
@@ -490,7 +495,7 @@ function clearInput() {
   if (capturedDesktop !== null) { try { canvas.releasePointerCapture(capturedDesktop); } catch {} }
   document.body.classList.remove('desktop-aim');
   touchInput.moveX = 0; touchInput.moveY = 0; touchInput.aimX = 0; touchInput.aimY = 0; touchInput.aimStrength = 0; touchInput.wasFiring = false; touchInput.interact = false; touchAim = null;
-  actions.reload = false; actions.smoke = false; actions.grenade = false; actions.frag = false; actions.flashbang = false; throwAim = null; observing = false;
+  actions.reload = false; actions.smoke = false; actions.grenade = false; actions.rocket = false; actions.frag = false; actions.flashbang = false; throwAim = null; observing = false; touchRocketLatched = false;
   const throwPointer = throwableDrag.pending?.id;
   throwableDrag.cancel();
   if (throwPointer !== undefined) { try { $('touchThrow').releasePointerCapture(throwPointer); } catch {} }
@@ -647,7 +652,7 @@ function blockEquipmentFire() {
   equipmentFireBlocked = equipmentBlockedFireTokens.size > 0;
 }
 function clearEquipmentUse() {
-  actions.reload = false; actions.smoke = false; actions.grenade = false; actions.frag = false; actions.flashbang = false;
+  actions.reload = false; actions.smoke = false; actions.grenade = false; actions.rocket = false; actions.frag = false; actions.flashbang = false;
   throwAim = null; pointer.fire = false;
   blockEquipmentFire();
   // A neutral frame alone leaves co-op's queued projectile edges intact.
@@ -657,8 +662,9 @@ function ensureEquipmentActor() {
   const p = player();
   const owner = p ? `${game.seed}:${game.missionIndex}:${p.id}:${roleProfile(p).id}:${touch}` : '';
   if (owner !== equipmentOwnerKey) {
-    equipmentOwnerKey = owner; equippedItem = 'primary'; observing = false;
-    equipmentSelection.cancel(); equipmentWheelSteps.reset(); desktopWheelZoom.reset(); equipmentUiKey = '';
+    equipmentOwnerKey = owner; equippedItem = 'primary'; observing = false; nightVision = false;
+    scopeZoom = normalizeScopeZoom(p?.scopeZoom); touchRocketLatched = false;
+    equipmentSelection.cancel(); equipmentWheelSteps.reset(); desktopWheelZoom.reset(); scopeWheelSteps.reset(); equipmentUiKey = '';
     $('equipmentSelector').hidden = true;
     clearEquipmentUse();
   }
@@ -669,6 +675,7 @@ function equipItem(id) {
   equippedItem = normalizeEquipment(player(), id);
   observing = ['binoculars', 'scope'].includes(equippedItem) && canObserve(player());
   if (throwableTypes.includes(equippedItem)) selectedThrowable = equippedItem;
+  touchRocketLatched = false;
 }
 function beginEquipmentSelection() {
   ensureEquipmentActor();
@@ -703,6 +710,8 @@ function useEquippedItem() {
   const item = equipmentFor(player()).find(item => item.id === equippedItem);
   if (!item?.available) return;
   if (equippedItem === 'launcher') launchGrenade();
+  else if (equippedItem === 'rocket') launchRocket();
+  else if (equippedItem === 'nightvision') toggleNightVision();
   else if (throwableTypes.includes(equippedItem)) throwSelected(equippedItem);
   else if (equippedItem === 'binoculars') { observing = !observing; audio.click(); updateHUD(); }
   else if (equippedItem === 'scope') observing = true;
@@ -792,15 +801,45 @@ function switchSoldier(id) {
   // The selected card, equipment and radio line already identify the new soldier.
 }
 function toggleObservation() {
+  if (canUseNightVision(player())) { toggleNightVision(); return; }
   if (!canAct() || equipmentSelection.active || !canObserve(player())) return;
   observing = !observing; pointer.fire = false;
   if (!touch) {
     equippedItem = observing ? roleProfile(player()).observationMode : 'primary';
     clearEquipmentUse();
   }
-  if (observing) actions.grenade = false;
+  if (observing) { actions.grenade = false; actions.rocket = false; }
+  scopeWheelSteps.reset(); desktopWheelZoom.reset();
   touchInput.wasFiring = false; updateTouchIntent();
   audio.click(); updateHUD();
+}
+function changeScopeZoom(steps = 1, wrap = false) {
+  if (!canAct() || equipmentSelection.active || !observing || roleProfile(player()).observationMode !== 'scope' || !Number.isFinite(steps)) return;
+  const levels = [2, 4, 6], index = levels.indexOf(normalizeScopeZoom(scopeZoom));
+  const next = wrap ? (index + Math.trunc(steps) % levels.length + levels.length) % levels.length : clamp(index + Math.trunc(steps), 0, levels.length - 1);
+  scopeZoom = levels[next];
+  // Changing magnification never counts as a trigger press or modifies the
+  // saved ordinary camera zoom. It is a separate optic on this soldier.
+  updateHUD();
+}
+function toggleNightVision() {
+  if (!canAct() || equipmentSelection.active || !canUseNightVision(player())) return;
+  if (game.mission.lighting !== 'night') { toast('Night vision is for night operations.'); return; }
+  nightVision = !nightVision; clearEquipmentUse();
+  audio.click(); updateHUD();
+}
+function launchRocket() {
+  const p = player();
+  if (canAct() && roleProfile(p).rockets > 0 && p.rockets > 0 && !(p.rocketCooldown > 0) && !(p.reloadTimer > 0) && !observing) actions.rocket = true;
+}
+function selectTouchRocket() {
+  if (!canAct() || !(roleProfile(player()).rockets > 0)) return;
+  // Equipping never fires. The next deliberate outer-ring gesture launches
+  // one rocket and remains on the empty launcher until the player switches.
+  equipItem(equippedItem === 'rocket' ? 'primary' : 'rocket');
+  clearEquipmentUse(); touchInput.wasFiring = false;
+  touchRocketLatched = Math.hypot(touchInput.aimX, touchInput.aimY) > 0;
+  closeGear(); updateHUD();
 }
 function launchGrenade() {
   const p = player();
@@ -969,7 +1008,7 @@ $('touchRegroup').addEventListener('click', () => {
 $('orderClose')?.addEventListener('click', closeOrders);
 $('touchGear').addEventListener('click', () => {
   if (mode !== 'playing' || paused || showMap || placingOrder || placingPing || !player()?.alive || player()?.downed) return;
-  const next = !gearOpen, wasObserving = observing; if (storyCardOpen) { storyCardOpen = false; updateStoryUI(); } clearInput(); observing = wasObserving; closeOrders(); gearOpen = next;
+  const next = !gearOpen, wasObserving = observing, hadNightVision = nightVision; if (storyCardOpen) { storyCardOpen = false; updateStoryUI(); } clearInput(); observing = wasObserving; nightVision = hadNightVision; closeOrders(); gearOpen = next;
   $('touchGearTray').hidden = !next; flag(document.body, 'gear-open', next); attr($('touchGear'), 'aria-expanded', next);
   updateHUD();
 });
@@ -1013,6 +1052,9 @@ for (const type of ['pointercancel', 'lostpointercapture']) $('touchThrow').addE
 // Keyboard and assistive button activation uses the soldier's current aim.
 $('touchThrow').addEventListener('click', event => { if (event.detail === 0) throwSelected(); });
 $('touchObserve').addEventListener('click', () => { toggleObservation(); closeGear(); measureSafeInsets(); });
+$('touchScopeZoom').addEventListener('click', () => { changeScopeZoom(1, true); });
+$('touchNightVision').addEventListener('click', () => { toggleNightVision(); closeGear(); measureSafeInsets(); });
+$('touchRocket').addEventListener('click', selectTouchRocket);
 $('touchGrenade').addEventListener('click', () => { launchGrenade(); closeGear(); measureSafeInsets(); });
 $('touchInteract').addEventListener('pointerdown', event => {
   if (!canAct() || !assistAction() || interactionPointer !== null) return;
@@ -1033,7 +1075,7 @@ function updateTouchIntent() {
   flag($('aimStick'), 'aiming', intent.aiming && !intent.firing);
   flag($('aimStick'), 'firing', intent.firing);
   flag($('moveStick'), 'sprinting', intent.sprint && !suppressFire);
-  text('aimStickLabel', scanning ? 'SCAN' : intent.firing ? 'FIRE' : intent.aiming ? 'AIM' : 'AIM / FIRE');
+  text('aimStickLabel', scanning ? 'SCAN' : touch && equippedItem === 'rocket' ? intent.firing ? 'LAUNCH' : 'AIM ROCKET' : intent.firing ? 'FIRE' : intent.aiming ? 'AIM' : 'AIM / FIRE');
   return intent;
 }
 function bindStick(element, kind) {
@@ -1085,10 +1127,10 @@ canvas.addEventListener('wheel', event => {
   if (touch || mode !== 'playing' || paused || showMap || placingOrder || placingPing ||
       soldierSelectionPending || !player() || document.querySelector('dialog[open]') ||
       !$('coopOverlay').hidden || online() && !coop.connected) {
-    desktopWheelZoom.reset(); equipmentWheelSteps.reset(); return;
+    desktopWheelZoom.reset(); equipmentWheelSteps.reset(); scopeWheelSteps.reset(); return;
   }
   if (equipmentSelection.active || held('equipmentSelect')) {
-    desktopWheelZoom.reset();
+    desktopWheelZoom.reset(); scopeWheelSteps.reset();
     if (!equipmentSelection.active) return;
     const steps = equipmentWheelSteps.apply(event);
     if (steps === null) return;
@@ -1097,6 +1139,15 @@ canvas.addEventListener('wheel', event => {
     syncEquipmentUI();
     return;
   }
+  if (observing && roleProfile(player()).observationMode === 'scope' && canAct()) {
+    desktopWheelZoom.reset();
+    const steps = scopeWheelSteps.apply(event);
+    if (steps === null) return;
+    event.preventDefault();
+    if (steps) changeScopeZoom(-steps);
+    return;
+  }
+  scopeWheelSteps.reset();
   const next = desktopWheelZoom.apply(event, preferences.cameraZoom);
   if (next === null) return;
   event.preventDefault();
@@ -1264,7 +1315,7 @@ function controls() {
   if (p && intent.aiming) {
     const stickLength = Math.hypot(touchInput.aimX,touchInput.aimY);
     aim = { x: p.x + touchInput.aimX/stickLength * 600, y: p.y + touchInput.aimY/stickLength * 600 }; fire = intent.firing;
-    if (preferences.guidance === 'simple' && !observe) {
+    if (preferences.guidance === 'simple' && !observe && equippedItem !== 'rocket') {
       const direction = Math.atan2(touchInput.aimY, touchInput.aimX);
       let closest = null, score = Infinity;
       for (const enemy of game.enemies) {
@@ -1277,7 +1328,20 @@ function controls() {
       if (closest) aim = { x: closest.x, y: closest.y };
     }
   }
-  const throwing = !selecting && (actions.frag || actions.flashbang || actions.smoke || actions.grenade);
+  if (touch && equippedItem === 'rocket') {
+    const thresholds = touchFireThresholds(preferences.touchFireThreshold);
+    const physicalStrength = Number.isFinite(touchInput.aimStrength) ? touchInput.aimStrength : 0;
+    // Aid/throwing can suppress firing without moving the thumb. Only an
+    // actual inward gesture or release rearms the launcher; a blocked outward
+    // gesture is also consumed so ending Aid cannot launch into the casualty.
+    if (physicalStrength < thresholds.release || !Math.hypot(touchInput.aimX, touchInput.aimY)) touchRocketLatched = false;
+    else if (physicalStrength >= thresholds.start && !touchRocketLatched) {
+      touchRocketLatched = true;
+      if (intent.firing) launchRocket();
+    }
+    fire = false;
+  } else touchRocketLatched = false;
+  const throwing = !selecting && (actions.frag || actions.flashbang || actions.smoke || actions.grenade || actions.rocket);
   if (throwAim && throwing) aim = throwAim;
   if (observe && observationBlocksFire(p) || throwableDrag.pending || throwing) fire = false;
   touchAim = intent.aiming && aim ? { ...aim, firing: fire } : null;
@@ -1286,11 +1350,12 @@ function controls() {
   const interact = !selecting && (held('interact') || touchInput.interact || medicalUse);
   const sprint = !interact && !observe && !throwing && !throwableDrag.pending && (held('sprint') || intent.sprint);
   if (touch) flag($('moveStick'), 'sprinting', !!intent.sprint && !interact && !observe);
-  const autoReload = preferences.autoReload && (touch || ['primary', 'scope'].includes(equippedItem)) && p?.ammo === 0 && p.reserve > 0 && p.reloadTimer <= 0;
+  const autoReload = preferences.autoReload && (touch ? equippedItem !== 'rocket' : ['primary', 'scope'].includes(equippedItem)) && p?.ammo === 0 && p.reserve > 0 && p.reloadTimer <= 0;
   return { moveX, moveY, aimX: aim?.x ?? null, aimY: aim?.y ?? null, fire: fire && !interact && !selecting, interact,
     reload: !selecting && !throwing && (actions.reload || autoReload), smoke: !selecting && actions.smoke,
-    grenade: !selecting && actions.grenade && !interact, frag: !selecting && actions.frag && !interact,
-    flashbang: !selecting && actions.flashbang && !interact, observe, sprint };
+    grenade: !selecting && actions.grenade && !interact, rocket: !selecting && actions.rocket && !interact,
+    frag: !selecting && actions.frag && !interact, flashbang: !selecting && actions.flashbang && !interact,
+    observe, scopeZoom: normalizeScopeZoom(scopeZoom), nightVision: nightVision && canUseNightVision(p), sprint };
 }
 
 function updateHUD() {
@@ -1339,9 +1404,9 @@ function updateHUD() {
     style(row.health, 'width', `${Math.round(clamp(soldier.hp / soldier.maxHp, 0, 1) * 100)}%`);
   });
   if (p) {
-    const profile = roleProfile(p), launcher = profile.grenades > 0;
+    const profile = roleProfile(p), launcher = profile.grenades > 0, antiTank = profile.rockets > 0, nightKit = canUseNightVision(p);
     const selectedEquipment = equipmentFor(p).find(item => item.id === equippedItem);
-    const firearmEquipped = touch || ['primary', 'scope'].includes(equippedItem);
+    const firearmEquipped = touch ? equippedItem !== 'rocket' : ['primary', 'scope'].includes(equippedItem);
     const usingOptics = canObserve(p) && observing, usingBinos = usingOptics && observationBlocksFire(p), scoped = profile.observationMode === 'scope';
     const health = clamp(Math.round(p.hp / p.maxHp * 100), 0, 100), reloading = p.reloadTimer > 0;
     text('playerName', p.name.toUpperCase()); text('healthText', `${preferences.guidance === 'simple' ? 'Health ' : ''}${health}%`); style($('healthBar'), 'width', `${health}%`);
@@ -1349,7 +1414,7 @@ function updateHUD() {
     text('ammo', firearmEquipped ? p.ammo ?? 0 : selectedEquipment?.quantity ?? '—');
     text('reserve', firearmEquipped ? preferences.guidance === 'expert' ? `/ ${p.reserve ?? 0}` : `${p.reserve ?? 0} spare` : equippedItem === 'binoculars' ? observing ? 'raised' : 'lowered' : 'remaining');
     text('ammoExplanation', firearmEquipped ? preferences.guidance === 'simple' ? 'Large number: bullets ready to fire. Spare: bullets for the next reload.' : 'Loaded / spare ammunition' : selectedEquipment?.detail || '');
-    text('reloadLabel', firearmEquipped ? reloading ? 'RELOADING' : p.ammo === 0 ? 'RELOAD' : '' : equippedItem === 'launcher' && p.grenadeCooldown > 0 ? 'LOADING' : selectedEquipment?.available === false ? 'EMPTY' : '');
+    text('reloadLabel', firearmEquipped ? reloading ? 'RELOADING' : p.ammo === 0 ? 'RELOAD' : '' : equippedItem === 'launcher' && p.grenadeCooldown > 0 || equippedItem === 'rocket' && p.rocketCooldown > 0 ? 'LOADING' : selectedEquipment?.available === false ? 'EMPTY' : '');
     const useHint = equippedItem === 'medkit' && assistAction() ? assistAction().detail : selectedEquipment?.useHint;
     text('equipmentHint', `Hold ${bind('equipmentSelect')} + scroll to choose · ${bind('fire')}: ${useHint || 'Use equipped item'}`);
     text('smokeCount', `${touch ? '' : bind('smoke') + ' · '}SMOKE × ${p.smokes ?? 0}`);
@@ -1370,21 +1435,36 @@ function updateHUD() {
     const flashed = flashIntensity(p, game.time);
     text('flashStatus', flashed > .05 ? 'VISION RECOVERING' : '');
     attr($('flashStatus'), 'data-strength', flashed.toFixed(2));
-    text('weaponName', touch ? profile.weaponLabel : equippedItem === 'scope' ? `${profile.weaponLabel} · Scope` : selectedEquipment?.label || profile.weaponLabel);
+    text('weaponName', touch ? equippedItem === 'rocket' ? 'Rocket launcher' : `${profile.weaponLabel}${nightVision && nightKit ? ' · NVG' : ''}` : equippedItem === 'scope' ? `${profile.weaponLabel} · ${scopeZoom}×` : selectedEquipment?.label || profile.weaponLabel);
     let specialty = launcher ? `${usingBinos ? 'BINOCULARS · ' : ''}40 mm × ${p.grenades ?? 0}${p.grenadeCooldown > 0 ? ' · Loading' : touch ? '' : ` · ${bind('observe')} scan / hold ${bind('equipmentSelect')} to equip`}` : p.role === 'medic' ? `MEDIC · AID × ${p.medkits ?? 0}` : scoped ? `${usingOptics ? 'SCOPED' : touch ? 'GEAR → SCOPE' : `${bind('observe')} SCOPE`} · STEADY TO FIRE` : p.role === 'heavy' ? 'ARMORED ASSAULT · SLOW & PROTECTED' : p.role === 'support' ? 'SAW · SUSTAINED FIRE' : isSquadCommander(p) ? touch ? 'LEAD · TAP GROUND TO COMMAND' : `LEAD · ${bind('moveOrder')} TO COMMAND` : 'RIFLEMAN · FLEXIBLE SUPPORT';
     if (preferences.guidance === 'simple' && !touch) {
       specialty = launcher ? `${bind('observe')}: binoculars · Hold ${bind('equipmentSelect')} + scroll: launcher (${p.grenades ?? 0} rounds)` : p.role === 'medic' ? `Aid kits: ${p.medkits ?? 0}. Hold ${bind('interact')} to help.` : scoped ? `${bind('observe')}: scope. Stand still for accurate shots; firing stays available.` : p.role === 'heavy' ? 'Extra bullet protection. Slow movement and reload; blasts bypass armor.' : p.role === 'support' ? `Machine gun: ${p.magSize}-round belt; slower reload.` : isSquadCommander(p) ? `${bind('moveOrder')} sends the squad to a point.` : 'Balanced carbine with extra ammunition and smoke.';
     }
+    if (scoped) specialty = usingOptics ? `${scopeZoom}× SCOPE · ${scopeStatus(p)}${touch ? '' : ' · Wheel: magnification'}` : touch ? 'GEAR → SCOPE · 2× / 4× / 6×' : `${bind('observe')}: scope · Wheel adjusts magnification while scoped`;
+    if (antiTank) specialty = `ROCKETS × ${p.rockets ?? 0}${p.rocketCooldown > 0 ? ' · LOADING' : ''} · ${touch ? 'Gear selects launcher; outer ring launches once' : `Hold ${bind('equipmentSelect')} + scroll to equip`}`;
+    if (nightKit) specialty = `${nightVision ? 'NIGHT VISION ON' : 'NIGHT VISION OFF'} · ${game.mission.lighting === 'night' ? touch ? 'Gear toggles goggles' : `${bind('observe')} toggles goggles` : 'For night operations'}`;
     text('specialtyText', specialty);
-    $('touchSpecialty').hidden = !canObserve(p) && !launcher;
+    $('touchSpecialty').hidden = !canObserve(p) && !launcher && !antiTank && !nightKit;
     attr($('touchSpecialty'), 'aria-label', scoped ? 'Sniper scope' : 'Specialist equipment');
     $('touchGrenade').hidden = !launcher;
     text('touchGrenadeQty', p.grenades ?? 0); $('touchGrenade').disabled = !p.grenades || p.grenadeCooldown > 0 || reloading || usingBinos || !p.alive || p.downed;
     attr($('touchGrenade'), 'aria-label', `Launch 40 mm grenade toward your aim, ${p.grenades ?? 0} remaining${p.grenadeCooldown > 0 ? ', reloading' : ''}`);
     $('touchObserve').hidden = !canObserve(p); $('touchObserve').disabled = !p.alive || p.downed;
     attr($('touchObserve'), 'aria-pressed', usingOptics); attr($('touchObserve'), 'aria-label', `${usingOptics ? 'Lower' : 'Use'} ${scoped ? 'sniper scope' : 'binoculars'}`); text('touchObserveLabel', usingOptics ? 'Lower' : scoped ? 'Scope' : 'Binos');
+    $('touchScopeZoom').hidden = !touch || !scoped || !usingOptics || !canAct();
+    text('touchScopeZoomValue', `${scopeZoom}×`);
+    attr($('touchScopeZoom'), 'aria-label', `Scope magnification ${scopeZoom} times. Tap to cycle 2, 4 and 6 times.`);
+    $('touchRocket').hidden = !antiTank;
+    $('touchRocket').disabled = !p.alive || p.downed;
+    text('touchRocketLabel', equippedItem === 'rocket' ? 'Carbine' : 'Rocket'); text('touchRocketQty', p.rockets ?? 0);
+    attr($('touchRocket'), 'aria-pressed', equippedItem === 'rocket');
+    attr($('touchRocket'), 'aria-label', equippedItem === 'rocket' ? 'Switch back to carbine' : `Equip rocket launcher, ${p.rockets ?? 0} remaining. Aim and cross the right stick outer ring to launch once.`);
+    $('touchNightVision').hidden = !nightKit;
+    $('touchNightVision').disabled = !p.alive || p.downed || game.mission.lighting !== 'night';
+    attr($('touchNightVision'), 'aria-pressed', nightVision && nightKit);
+    text('touchNightVisionLabel', game.mission.lighting !== 'night' ? 'Night only' : nightVision ? 'NVG off' : 'NVG on');
     updateTouchIntent();
-    attr($('aimStick'), 'aria-label', usingBinos ? 'Scan with binoculars thumbstick' : 'Aim thumbstick. Drag lightly to aim; cross the outer ring to fire.');
+    attr($('aimStick'), 'aria-label', usingBinos ? 'Scan with binoculars thumbstick' : equippedItem === 'rocket' ? 'Aim rocket thumbstick. Cross the outer ring to launch once. Return inward before another launch.' : 'Aim thumbstick. Drag lightly to aim; cross the outer ring to fire.');
     flag(document.body, 'observing', usingOptics);
     for (const id of ['touchGear','touchPing','touchRegroup']) $(id).disabled = !p.alive || p.downed || soldierSelectionPending || shared && !coop.connected;
     // Soldier selection remains reachable when the current soldier is wounded.
@@ -1415,7 +1495,7 @@ function updateHUD() {
   if (!hint && p && objective?.interaction && Math.hypot(p.x - objective.x, p.y - objective.y) < (objective.radius || 60) + 20 && hasLineOfSight(game, p, objective)) hint = touch ? 'Hold ASSIST to work on the objective.' : `Hold ${bind('interact')} to work on the objective.`;
   if (!hint && !touch && preferences.guidance === 'simple' && game.time < 13) hint = game.role === 'leader' ? `Follow the amber marker. ${bind('moveOrder')} sends the squad there.` : 'Stay near Hale. He will lead you to the objective.';
   if (touch) hint = minimalGuidance ? '' : assist ? assist.detail : preferences.guidance === 'simple' && game.role === 'leader' && game.time < 8 ? 'Tap ground to move the squad · Regroup brings them back' : '';
-  if (!hint && observing && !(touch && minimalGuidance)) hint = roleProfile(p).observationMode === 'scope' ? touch ? 'Scope · Aim with the right stick · Outer ring fires' : `Scope · Stand still for accuracy · ${bind('observe')} to lower` : touch ? 'Binoculars · Aim stick scans · Tap Lower to fight' : `Binoculars · Mouse to scan · ${bind('observe')} to lower`;
+  if (!hint && observing && !(touch && minimalGuidance)) hint = roleProfile(p).observationMode === 'scope' ? touch ? 'Scope · Tap magnification to change zoom · Outer ring fires' : `Scope · Wheel: magnification · Settle for accuracy · ${bind('observe')} to lower` : touch ? 'Binoculars · Aim stick scans · Tap Lower to fight' : `Binoculars · Mouse to scan · ${bind('observe')} to lower`;
   const house = p ? buildingAt(game.world, p) : null;
   const scene = `${game.seed}:${game.missionIndex}:${game.playerId}`;
   if (interiorNotice.scene !== scene || interiorNotice.id !== (house?.id || '')) interiorNotice = { scene, id: house?.id || '', at: game.time };
@@ -1433,7 +1513,7 @@ function updateHUD() {
   updateGuidance();
   text('contextHint', hint); style($('desktopHint'), 'visibility', preferences.guidance === 'expert' ? 'hidden' : 'visible');
   updateStoryUI();
-  for (const [key,value] of Object.entries({ stage: game.stageIndex, status: game.status, role: game.role, online: shared, room: shared ? coop.room?.code || '' : '', humans: shared ? game.humanIds?.length || 0 : 1, player: game.playerId, specialty: p?.role || '', observing: observing && canObserve(p), grenades: p?.grenades ?? 0, frags: p?.frags ?? 0, flashbangs: p?.flashbangs ?? 0, throwable: selectedThrowable, flash: flashIntensity(p, game.time).toFixed(2), seed: game.seed, order: game.order?.type || '', 'order-x': Math.round(game.order?.x || 0), 'order-y': Math.round(game.order?.y || 0) })) attr($('hud'), `data-${key}`, value);
+  for (const [key,value] of Object.entries({ stage: game.stageIndex, status: game.status, role: game.role, online: shared, room: shared ? coop.room?.code || '' : '', humans: shared ? game.humanIds?.length || 0 : 1, player: game.playerId, specialty: p?.role || '', observing: observing && canObserve(p), 'scope-zoom': scopeZoom, 'night-vision': nightVision && canUseNightVision(p), rockets: p?.rockets ?? 0, equipment: equippedItem, grenades: p?.grenades ?? 0, frags: p?.frags ?? 0, flashbangs: p?.flashbangs ?? 0, throwable: selectedThrowable, flash: flashIntensity(p, game.time).toFixed(2), seed: game.seed, order: game.order?.type || '', 'order-x': Math.round(game.order?.x || 0), 'order-y': Math.round(game.order?.y || 0) })) attr($('hud'), `data-${key}`, value);
   measureSafeInsets();
 }
 
@@ -1679,7 +1759,9 @@ function renderView(now) {
   return { time: now / 1000, menu: mode === 'menu', paused, pointer: aimActive ? pointer : null, showMap, placingOrder,
     throwableAim: canAct() && throwableDrag.pending ? { ...targetForThrow(throwableDrag.vector(), dragThrowable), type: dragThrowable } : null,
     effectEpoch: online() ? `${coop.room?.code || ''}:${coop.room?.epoch ?? ''}` : null,
-    observing: observing && canObserve(player()) && canAct(), quickOrder: quickOrder?.until > now ? { point: quickOrder.point, active: true } : null,
+    observing: observing && canObserve(player()) && canAct(), scopeZoom,
+    scopeDirection: touch && touchInput.aimStrength > 0 ? { x: touchInput.aimX, y: touchInput.aimY } : null,
+    nightVision: nightVision && canUseNightVision(player()) && canAct(), quickOrder: quickOrder?.until > now ? { point: quickOrder.point, active: true } : null,
     // The accessible map legend already presents the current bindings and action.
     mapHint: false,
     mapLegend: 'Bright: visible now · Dim: explored · Dark: unseen · Blue: ping',
@@ -1716,7 +1798,7 @@ function frame(now) {
   if (game?.coop && mode === 'playing') {
     coop.input(!blocked ? controls() : neutralInput());
     game = coop.getState(dt) || game;
-    actions.reload = false; actions.smoke = false; actions.grenade = false; actions.frag = false; actions.flashbang = false; throwAim = null;
+    actions.reload = false; actions.smoke = false; actions.grenade = false; actions.rocket = false; actions.frag = false; actions.flashbang = false; throwAim = null;
     if (!blocked && coop.connected) {
       const latency = coop.latency;
       audio.tick(game, dt, {
@@ -1739,8 +1821,8 @@ function frame(now) {
         syncMapUI(); updateOrders(); updateHUD();
         toast(`${player().name} selected · ${roleProfile(player()).label}`);
       }
-      input.reload = false; input.smoke = false; input.grenade = false; input.frag = false; input.flashbang = false;
-      actions.reload = false; actions.smoke = false; actions.grenade = false; actions.frag = false; actions.flashbang = false; throwAim = null;
+      input.reload = false; input.smoke = false; input.grenade = false; input.rocket = false; input.frag = false; input.flashbang = false;
+      actions.reload = false; actions.smoke = false; actions.grenade = false; actions.rocket = false; actions.frag = false; actions.flashbang = false; throwAim = null;
       accumulator -= 1 / 60;
       if (game.status !== 'playing') { finishMission(); break; }
     }

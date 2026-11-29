@@ -14,7 +14,7 @@ const definitions = [
   ['cycleThrowable', 'Choose grenade', 'Equipment', ['KeyY', null], false, 'Cycle through frag, flashbang and smoke.'],
   ['throwThrowable', 'Throw selected grenade', 'Equipment', ['KeyN', null], false, 'Throw the selected grenade toward the cursor.'],
   ['smoke', 'Throw smoke', 'Equipment', ['KeyG', null], false, 'Throw smoke directly, without changing the selected grenade.'],
-  ['observe', 'Binoculars / scope', 'Equipment', ['KeyB', null], false, 'Raise or lower this soldier’s binoculars or scope. Snipers can fire while scoped.'],
+  ['observe', 'Optics / night vision', 'Equipment', ['KeyB', null], false, 'Raise or lower binoculars or scope; toggle night vision with the night kit. While scoped, scroll to change magnification.'],
   ['equipmentSelect', 'Equipment selector', 'Equipment', ['KeyV', null], true, 'Hold and scroll to choose carried equipment; release to equip it.'],
   ['ping', 'Ping a location', 'Squad', ['Mouse1', 'KeyP'], false, 'Mark a location for the squad without changing anyone’s orders.'],
   ['moveOrder', 'Order squad to move', 'Squad', ['Mouse2', 'KeyT'], false, 'As leader, send the squad to the cursor.'],

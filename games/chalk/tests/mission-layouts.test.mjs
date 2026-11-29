@@ -6,6 +6,7 @@ import { getMovementSolids } from '../public/building-geometry.mjs';
 import { populateDistrictLife, streetPropBounds } from '../public/district-life.mjs';
 import { moveVehicleToward, vehiclePoseClear, findArmoredVehicle } from '../public/armored-vehicles.mjs';
 import { ENCOUNTERS } from '../public/encounters.mjs';
+import { SQUAD_ROLES } from '../public/squad-roles.mjs';
 import { quietMission } from './mission-navigation-helper.mjs';
 
 const missions = [10, 11, 12, 13];
@@ -108,7 +109,7 @@ test('every authored vehicle route physically fits its hull including full corne
 });
 
 test('the component delivery repairs and releases the actual carrier for every infantry class', () => {
-  for (const role of ['rifleman', 'grenadier', 'medic', 'support', 'sniper', 'heavy']) {
+  for (const role of Object.keys(SQUAD_ROLES)) {
     const state = quietMission(createGame({ mission: 13, seed: 17, squadRoles: [role, 'rifleman', 'rifleman', 'rifleman'] }));
     const carrier = findArmoredVehicle(state, 'freight-recovery'), actor = state.squad[0];
     const pickup = state.stages.find(stage => stage.id === 'freight-part');
@@ -124,4 +125,27 @@ test('the component delivery repairs and releases the actual carrier for every i
     assert.equal(carrier.repairLocked, false); assert.equal(carrier.active, true);
     assert.equal(state.stages[state.stageIndex].id, 'freight-convoy');
   }
+});
+
+test('Freight Line gives the disabled carrier real shelter while an idle Story squad prepares to move', () => {
+  const state = createGame({ mission: 13, seed: 638948011, difficulty: 'story', role: 'leader',
+    squadRoles: ['sniper', 'anti_tank', 'night', 'medic'] });
+  const carrier = findArmoredVehicle(state, 'freight-recovery'), patrol = findArmoredVehicle(state, 'freight-patrol');
+  const insertion = { x: state.squad[0].x, y: state.squad[0].y };
+  // Keep all ordinary combat, autonomous squads and patrol movement enabled.
+  for (let frame = 0; frame < 60 * 30 && state.status === 'playing'; frame++) step(state, {}, 1 / 30);
+  assert.equal(state.status, 'playing'); assert.equal(state.stageIndex, 0);
+  assert.equal(carrier.hp, carrier.maxHp); assert.equal(carrier.disabled, true);
+  assert.equal(patrol.active, true, 'the hostile patrol was never suspended');
+  assert.deepEqual({ x: state.squad[0].x, y: state.squad[0].y }, insertion);
+  assert.equal(state.squad.filter(actor => actor.alive && !actor.downed).length, 4);
+  assert.ok(distance(state.objective, insertion) < 500, 'the first regroup point remains a short walk from insertion');
+  assertRoute(state, state.squad[0], state.objective, 'sheltered carrier approach');
+  assert.equal(vehiclePoseClear(state, carrier, carrier), true);
+  // A direct shell still harms the sheltered vehicle; cover is geometric,
+  // with no protected-target flag, immunity or reduced-damage exception.
+  state.bullets.push({ id: ++state.nextId, x: carrier.x + 80, y: carrier.y, vx: -1150, vy: 0,
+    owner: patrol.id, team: 'enemy', weapon: 'tank-cannon', damage: 145, blastRadius: 112, ttl: 1, rangeRemaining: 1000 });
+  step(state, {}, .05);
+  assert.ok(carrier.hp < carrier.maxHp, 'a real shell retains its ordinary damage');
 });

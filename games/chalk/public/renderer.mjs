@@ -5,6 +5,8 @@ import { getSolidWalls } from './building-geometry.mjs';
 import { flashIntensity } from './hand-grenades.mjs';
 import { personAppearance } from './person-appearance.mjs';
 import { GunplayPresentation, GUNPLAY_LIMITS, flashVariation, projectileStreak } from './gunplay-visuals.mjs';
+import { SCOPE_FOCUS, scopeProfile, scopeStatus, opticsBearing } from './specialist-optics.mjs';
+import { segmentVehicleEntry } from './armored-vehicles.mjs';
 
 const TAU = Math.PI * 2;
 const COLORS = {
@@ -147,6 +149,13 @@ export class Renderer {
     this.lastPlayerId = null;
     this.lastRender = 0;
     this.cameraReady = false;
+    this.scopeBearing = null;
+    this.scopeContext = null;
+    this.scopeFrame = null;
+    this.scopeAimDistance = null;
+    this.scopeCenterDistance = null;
+    this.scopeLastZoom = null;
+    this.scopePointerOffset = 0;
     this.visibleEnemies = [];
     this.visibleAllies = [];
     this.actorBuffer = [];
@@ -375,6 +384,21 @@ export class Renderer {
   drawProjectileStreak(ctx, state, streak, view = {}, alpha = 1) {
     const tail = { x: streak.tailX, y: streak.tailY }, middle = { x: (tail.x + streak.x) / 2, y: (tail.y + streak.y) / 2 };
     if (!this.gunplayVisible(state, streak, view) || !this.gunplayVisible(state, tail, view) || !squadCanSeePoint(state, middle)) return false;
+    if (streak.weapon === 'rocket') {
+      // The missile and exhaust occupy only the last real travel segment.
+      // Reuse the ordinary visibility gates; no remote launch position or
+      // predicted continuation is introduced by the more readable artwork.
+      const body = Math.min(9, streak.length), bx = streak.x - streak.ux * body, by = streak.y - streak.uy * body;
+      ctx.save(); ctx.globalAlpha = alpha * (view.reducedMotion ? .75 : .95);
+      if (!view.reducedMotion) {
+        line(ctx, tail.x, tail.y, bx, by, 'rgba(196,193,169,.44)', 3 / this.camera.zoom);
+        const exhaust = Math.min(7, Math.max(0, streak.length - body));
+        line(ctx, bx - streak.ux * exhaust, by - streak.uy * exhaust, bx, by, '#d1a56d', 2.4 / this.camera.zoom);
+      }
+      line(ctx, bx, by, streak.x, streak.y, '#d0c6a3', Math.max(1.8, 2 / this.camera.zoom));
+      line(ctx, bx - streak.uy * 2, by + streak.ux * 2, bx + streak.uy * 2, by - streak.ux * 2, '#737e67', 1.3);
+      ctx.restore(); return true;
+    }
     const width = (view.reducedMotion ? .95 : 1.25) / this.camera.zoom;
     ctx.save(); ctx.globalAlpha = alpha * (view.reducedMotion ? .55 : .9);
     if (this.quality !== 'performance' && !view.reducedMotion) line(ctx, tail.x, tail.y, streak.x, streak.y, 'rgba(227,173,96,.24)', width * 2.6);
@@ -1293,6 +1317,11 @@ export class Renderer {
         if (profile?.id === 'grenadier') { ctx.fillStyle = '#596445'; ctx.fillRect(-11, -8, 7, 16); line(ctx, -9, -6, -9, 5, '#aaa37a', 2); }
         if (profile?.id === 'heavy') { roundRect(ctx, -7, -9, 12, 18, 2, '#59614d', '#9da485'); line(ctx, -4, -7, 3, -7, '#303b31', 1.8); line(ctx, -4, 7, 3, 7, '#303b31', 1.8); }
         if (profile?.id === 'sniper') { line(ctx, -11, -8, -4, -9, '#a2aa8a', 2); line(ctx, -11, 8, -4, 9, '#727f60', 2); }
+        if (profile?.id === 'anti_tank') {
+          line(ctx, -15, -12, -15, 11, '#303c31', 6);
+          line(ctx, -15, -9, -15, 8, '#899074', 2.4);
+          line(ctx, -19, -9, -11, -9, '#525f49', 2);
+        }
         ctx.fillStyle = '#b4ad83'; ctx.fillRect(-5, -5, 2, 3); ctx.fillRect(-5, 2, 2, 3);
         line(ctx, -5, -7, 5, 5, '#3f4635', 1.1);
         if (ally && (isSquadCommander(actor) || alliedPatrol && actor.role === 'leader')) {
@@ -1345,6 +1374,12 @@ export class Renderer {
       } else {
         circle(ctx, 1, 0, 4.6, appearance.headwear === 'cap' ? gear : appearance.hair);
         if (appearance.headwear === 'cap') line(ctx, 4, -3, 7, 3, gear, 2.3);
+      }
+      if (profile?.hasNightVision) {
+        const raised = !actor.nightVision;
+        line(ctx, raised ? 2 : 7, -4, raised ? 2 : 7, 4, '#2b3d2d', 2);
+        circle(ctx, raised ? 2 : 8, -3, 1.7, raised ? '#5d7154' : '#a4c393', '#2b3d2d', .7);
+        circle(ctx, raised ? 2 : 8, 3, 1.7, raised ? '#5d7154' : '#a4c393', '#2b3d2d', .7);
       }
       if (profile?.id === 'medic' || actor.kind === 'medic') {
         ctx.fillStyle = '#d6ddbd'; ctx.fillRect(-7, -9, 6, 6);
@@ -1570,6 +1605,7 @@ export class Renderer {
     if (!view.touch || !view.aim || view.menu || view.showMap) return;
     const player = (state.squad || []).find(a => a.id === state.playerId);
     if (!player || player.downed || player.alive === false || !Number.isFinite(view.aim.x) || !Number.isFinite(view.aim.y)) return;
+    if (this.isScoped(player, view)) return;
     const start = this.worldToScreen(player.x, player.y), target = this.worldToScreen(view.aim.x, view.aim.y);
     const dx = target.x - start.x, dy = target.y - start.y, distance = Math.hypot(dx, dy);
     if (distance < 30) return;
@@ -1594,6 +1630,7 @@ export class Renderer {
     if (view.touch || !view.pointer || view.menu || view.showMap || view.paused) return;
     const {x,y} = view.pointer, player = state.squad?.find(actor => actor.id === state.playerId);
     if (!Number.isFinite(x) || !Number.isFinite(y) || !player?.alive || player.downed) return;
+    if (this.isScoped(player, view)) return;
     const ctx = this.ctx, scale = clamp(finite(view.crosshairScale,1), .75, 1.5);
     const color = {white:'#eff2df', amber:'#edbd72', teal:'#9de4d5'}[view.aimColor] || '#eff2df';
     const spread = (player.moving ? 2 : 0) + clamp(finite(player.suppression),0,1) * 5;
@@ -1722,6 +1759,7 @@ export class Renderer {
       if (streaks >= GUNPLAY_LIMITS.streaks) break;
       if (!this.inView(b.x, b.y, 30)) continue;
       const streak = projectileStreak(b, view.reducedMotion);
+      if (streak) streak.weapon = b.weapon;
       if (streak && this.drawProjectileStreak(ctx, state, streak, view, freshness)) streaks++;
     }
     this.drawGunplay(ctx, state, time, view);
@@ -1811,6 +1849,7 @@ export class Renderer {
     } else if (lighting === 'late-afternoon') {
       ctx.fillStyle = 'rgba(133,75,35,.06)'; ctx.fillRect(0, 0, w, h);
     }
+    this.drawNightVision(state, view);
     if (!view.reducedMotion && this.quality !== 'performance') {
       // The particles retain their seeded appearance without hashing each frame.
       const count = this.quality === 'high' ? 32 : 12;
@@ -1839,15 +1878,64 @@ export class Renderer {
     }
   }
 
+  opticsActor(state, view = {}) {
+    return (state.squad || []).find(actor => actor.id === (view.followActorId || state.playerId));
+  }
+
+  isScoped(player, view = {}) {
+    return !view.menu && !view.showMap && player?.alive !== false && !player?.downed &&
+      roleProfile(player).observationMode === 'scope' && (player?.observing || view.observing);
+  }
+
+  nightVisionActive(state, view = {}) {
+    const player = this.opticsActor(state, view);
+    return !view.menu && !view.showMap && missionLighting(state) === 'night' &&
+      player?.alive !== false && !player?.downed && roleProfile(player).hasNightVision === true &&
+      (typeof view.nightVision === 'boolean' ? view.nightVision : player.nightVision) === true;
+  }
+
+  drawNightVision(state, view = {}) {
+    if (!this.nightVisionActive(state, view)) return;
+    const player = this.opticsActor(state, view), polygon = this.sharedSight.polygons.find(p => p.observerId === player.id);
+    // Reuse the bounded, wall/smoke/vehicle-clipped sight fan. Only terrain and
+    // already admitted actors receive light gain; NVG is never a second source
+    // of visibility, a thermal silhouette, or a full-screen brightness cheat.
+    if (!polygon?.points.length) return;
+    const ctx = this.ctx, safe = this.safeRect;
+    ctx.save(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.beginPath(); ctx.ellipse(safe.cx, safe.cy, Math.max(1, safe.width * .49), Math.max(1, safe.height * .53), 0, 0, TAU); ctx.clip();
+    ctx.beginPath();
+    for (let i = 0; i < polygon.points.length; i++) {
+      const point = this.worldToScreen(polygon.points[i].x, polygon.points[i].y);
+      if (!i) ctx.moveTo(point.x, point.y); else ctx.lineTo(point.x, point.y);
+    }
+    ctx.closePath(); ctx.clip();
+    ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = 'rgba(112,176,83,.34)'; ctx.fillRect(safe.left, safe.top, safe.width, safe.height);
+    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(36,68,29,.12)'; ctx.fillRect(safe.left, safe.top, safe.width, safe.height);
+    ctx.restore();
+    // Quiet lens corners and one state label remain stable with reduced motion.
+    ctx.save(); ctx.strokeStyle = 'rgba(169,207,144,.32)'; ctx.lineWidth = 1;
+    for (const side of [-1, 1]) {
+      const x = safe.cx + side * safe.width * .43, y = safe.cy;
+      ctx.beginPath(); ctx.moveTo(x - side * 8, y - 20); ctx.lineTo(x, y - 20); ctx.lineTo(x, y - 12);
+      ctx.moveTo(x, y + 12); ctx.lineTo(x, y + 20); ctx.lineTo(x - side * 8, y + 20); ctx.stroke();
+    }
+    ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillStyle = '#b9d6a8'; ctx.strokeStyle = '#132419'; ctx.lineWidth = 3;
+    const y = view.touch ? safe.top + 7 : 80;
+    ctx.strokeText('NVG · NIGHT VISION', safe.cx, y); ctx.fillText('NVG · NIGHT VISION', safe.cx, y); ctx.restore();
+  }
+
   drawObservation(state, view) {
     if (view.menu || view.showMap) return;
-    const player = (state.squad || []).find(actor => actor.id === (view.followActorId || state.playerId));
+    const player = this.opticsActor(state, view);
     if (!player || !canObserve(player) || player.downed || player.alive === false || !(player.observing || view.observing)) return;
-    const ctx = this.ctx, x = this.safeRect.cx, y = view.touch ? this.safeRect.top + (this.height > this.width ? 49 : 17) : 84;
+    const ctx = this.ctx, x = this.safeRect.cx, y = view.touch ? this.safeRect.top + 17 : 84;
     ctx.save(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.font = '600 10px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `600 ${view.touch ? 12 : 13}px ui-monospace, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const scope = roleProfile(player).observationMode === 'scope';
-    const label = scope ? 'SCOPE · FIRE READY' : 'BINOCULARS · SHARED SIGHT', width = ctx.measureText(label).width + 36;
+    const optics = scopeProfile(view.scopeZoom ?? player.scopeZoom);
+    const label = scope ? `${optics.zoom}× SCOPE · ${scopeStatus(player)}` : 'BINOCULARS · SHARED SIGHT', width = ctx.measureText(label).width + 36;
     roundRect(ctx, x - width / 2, y - 12, width, 24, 4, 'rgba(20,31,24,.72)', 'rgba(158,195,165,.28)');
     ctx.fillStyle = '#bfd1b7'; ctx.fillText(label, x + 9, y);
     const gx = x - width / 2 + 13;
@@ -1861,7 +1949,105 @@ export class Renderer {
       ctx.beginPath(); ctx.moveTo(bx - side * 12, cy - 42); ctx.lineTo(bx, cy - 42); ctx.lineTo(bx, cy - 29);
       ctx.moveTo(bx, cy + 29); ctx.lineTo(bx, cy + 42); ctx.lineTo(bx - side * 12, cy + 42); ctx.stroke();
     }
+    if (scope) this.drawScopeReticle(state, player, view, optics);
     ctx.restore();
+  }
+
+  drawScopeReticle(state, player, view, optics) {
+    const ctx = this.ctx, safe = this.safeRect, frame = this.scopeFrame;
+    let point;
+    if (!view.touch && Number.isFinite(view.pointer?.x) && Number.isFinite(view.pointer?.y)) point = view.pointer;
+    else if (frame?.reticle) point = frame.reticle;
+    else {
+      const bearing = frame?.bearing ?? finite(player.angle), forward = Math.min(safe.width, safe.height) * .1;
+      point = { x: safe.cx + Math.cos(bearing) * forward, y: safe.cy + Math.sin(bearing) * forward };
+    }
+    let target = this.screenToWorld(point.x, point.y);
+    if (view.touch) {
+      // The touch input's 600-unit point expresses a bearing, not the stopping
+      // distance of the projectile. Check that exact bearing through the
+      // farther sight picture shown at high magnification.
+      const direction = Number.isFinite(view.aim?.x) && Number.isFinite(view.aim?.y)
+        ? {x:view.aim.x-player.x,y:view.aim.y-player.y} : view.scopeDirection;
+      const bearing = opticsBearing(direction, finite(player.angle), .001), reach = distance(player, target);
+      target = {x:player.x+Math.cos(bearing)*reach,y:player.y+Math.sin(bearing)*reach};
+    }
+    const obstruction = this.scopeObstruction(state, player, target);
+    // The central point is the exact aim ray. Breathing/settling changes its
+    // surrounding brackets only; no cosmetic sway moves the actual shot.
+    const stability = clamp(finite(player.scopeStability), 0, 1), time = finite(view.time, state.time);
+    const breath = view.reducedMotion || view.paused ? 0 : Math.sin(time * 2.1) * (1 - stability) * .65;
+    const radius = 10 + (1 - stability) * 9 + breath;
+    const color = obstruction?.blocked ? '#e7ad82' : scopeStatus(player) === 'STEADY' ? '#d9ead1' : '#d7c29b';
+    ctx.save(); ctx.beginPath(); ctx.rect(safe.left, safe.top + 32, safe.width, Math.max(1, safe.height - 40)); ctx.clip();
+    circle(ctx, point.x, point.y, 1.2, color, '#15251a', 1.2);
+    for (const [dx, dy] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      line(ctx, point.x + dx * 5, point.y + dy * 5, point.x + dx * 34, point.y + dy * 34, 'rgba(10,20,14,.8)', 3);
+      line(ctx, point.x + dx * 5, point.y + dy * 5, point.x + dx * 34, point.y + dy * 34, color, 1);
+      for (const mark of [14, 24, 34]) {
+        const px = point.x + dx * mark, py = point.y + dy * mark;
+        line(ctx, px - dy * 2.5, py + dx * 2.5, px + dy * 2.5, py - dx * 2.5, color, 1);
+      }
+    }
+    ctx.strokeStyle = 'rgba(184,208,167,.45)'; ctx.lineWidth = 1;
+    for (const side of [-1,1]) {
+      ctx.beginPath(); ctx.arc(point.x, point.y, radius, side < 0 ? Math.PI * .65 : -Math.PI * .35, side < 0 ? Math.PI * 1.35 : Math.PI * .35); ctx.stroke();
+    }
+    const range = Math.round(distance(player, target) / 8);
+    ctx.font = '600 11px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.strokeStyle = '#15251a'; ctx.lineWidth = 3; ctx.fillStyle = obstruction?.blocked ? '#e7ad82' : '#bed1b4';
+    const label = obstruction?.blocked ? 'BLOCKED' : `AIM ${range} m`;
+    const labelX = clamp(point.x,safe.left+45,safe.right-45), labelY = clamp(point.y+42,safe.top+36,safe.bottom-21);
+    ctx.strokeText(label, labelX, labelY); ctx.fillText(label, labelX, labelY);
+    if (obstruction?.blocked && obstruction.markerVisible) {
+      const hit = this.worldToScreen(obstruction.point.x,obstruction.point.y);
+      if (hit.x>=safe.left+7 && hit.x<=safe.right-7 && hit.y>=safe.top+39 && hit.y<=safe.bottom-10 && Math.hypot(hit.x-point.x,hit.y-point.y)>12) {
+        circle(ctx,hit.x,hit.y,6,'rgba(24,29,22,.85)');
+        line(ctx,hit.x-3,hit.y-3,hit.x+3,hit.y+3,'#e7ad82',1.5);
+        line(ctx,hit.x+3,hit.y-3,hit.x-3,hit.y+3,'#e7ad82',1.5);
+      }
+    }
+    ctx.restore();
+    const origin = this.worldToScreen(player.x, player.y);
+    if (origin.x >= safe.left + 20 && origin.x <= safe.right - 20 && origin.y >= safe.top + 35 && origin.y <= safe.bottom - 20) return;
+    // At high magnification the optic looks downrange. A small bearing to your
+    // own body keeps that tradeoff legible without moving the thumb controls.
+    const bounds = { left:safe.left + 26, right:safe.right - 26, top:safe.top + 48, bottom:safe.bottom - 29, cx:safe.cx, cy:safe.cy };
+    if (bounds.top >= bounds.bottom) return;
+    const marker = this.edgePoint(origin, bounds), angle = Math.atan2(origin.y - marker.y, origin.x - marker.x);
+    ctx.save(); ctx.translate(marker.x, marker.y); ctx.rotate(angle);
+    circle(ctx, 0, 0, 11, 'rgba(16,30,21,.86)', '#8db79b', 1);
+    line(ctx, -3, -4, 3, 0, '#c4dec7', 1.5); line(ctx, 3, 0, -3, 4, '#c4dec7', 1.5); ctx.restore();
+    ctx.font = '600 10px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillStyle = '#c4dec7'; ctx.strokeStyle = '#15251a'; ctx.lineWidth = 3;
+    ctx.strokeText('YOU', marker.x, marker.y + 13); ctx.fillText('YOU', marker.x, marker.y + 13);
+  }
+
+  scopeObstruction(state, player, target) {
+    const previous = this.scopeTrace, revision = finite(state.world.geometryRevision);
+    if (!previous || previous.world !== state.world || previous.geometryRevision !== revision ||
+        distance(previous.from,player)+distance(previous.target,target)>.5) {
+      this.scopeTrace = {world:state.world,geometryRevision:revision,from:{x:player.x,y:player.y},target:{...target},result:traceAim(state.world,player,target)};
+    }
+    const wall = this.scopeTrace.result;
+    if (!wall) return null;
+    let fraction = wall.blocked ? wall.fraction : Infinity;
+    for (const vehicle of state.vehicles || []) {
+      // A hidden enemy hull is absent from authoritative co-op snapshots. The
+      // solo renderer must not turn a scope into a ray scanner for that data.
+      // Known friendly hulls and actually sighted hostiles can obstruct fire.
+      if (vehicle.team === 'enemy' && !enemyInSharedSight(state,vehicle)) continue;
+      if (segmentVehicleEntry(vehicle,player,player) === 0) continue;
+      const entry = segmentVehicleEntry(vehicle,player,target);
+      if (entry < fraction) fraction = entry;
+    }
+    if (!Number.isFinite(fraction)) return {blocked:false};
+    const point = {x:player.x+(target.x-player.x)*fraction,y:player.y+(target.y-player.y)*fraction};
+    const length = distance(player,target), inset = length ? .6/length : 0;
+    const nearSurface = {x:point.x-(target.x-player.x)*inset,y:point.y-(target.y-player.y)*inset};
+    // The warning stays generic when the first cover is off-screen or unseen.
+    // Never attach a vehicle name, silhouette, distance or hidden position.
+    return {blocked:true,point,markerVisible:squadCanSeePoint(state,nearSurface)};
   }
 
   drawThrowableAim(state, view) {
@@ -1960,6 +2146,63 @@ export class Renderer {
     this.camera.y += (point.y-clear.y) / zoom;
   }
 
+  scopeFraming(state, player, view, zoom, previousCamera = this.camera) {
+    if (!this.isScoped(player, view)) return null;
+    const profile = scopeProfile(view.scopeZoom ?? player.scopeZoom), safe = this.safeRect;
+    const context = `${state.seed}:${state.missionIndex}:${player.id}:${!!view.touch}`;
+    const pointerValid = Number.isFinite(view.pointer?.x) && Number.isFinite(view.pointer?.y);
+    const vector = pointerValid ? {x:view.pointer.x-safe.cx,y:view.pointer.y-safe.cy} : view.scopeDirection;
+    const entering = this.scopeContext !== context || !Number.isFinite(this.scopeBearing);
+    if (entering) {
+      this.scopeContext = context; this.scopeBearing = finite(player.angle);
+      this.scopeAimDistance = SCOPE_FOCUS.defaultDistance; this.scopePointerOffset = 0;
+    }
+    if (view.touch) {
+      this.scopeBearing = opticsBearing(view.scopeDirection, finite(player.angle), .001);
+      const reach = this.scopeAimDistance, x = player.x+Math.cos(this.scopeBearing)*reach, y = player.y+Math.sin(this.scopeBearing)*reach;
+      const forward = Math.min(safe.width,safe.height)*.1;
+      const reticle = {x:safe.cx+Math.cos(this.scopeBearing)*forward,y:safe.cy+Math.sin(this.scopeBearing)*forward};
+      return {actorId:player.id,zoom:profile.zoom,bearing:this.scopeBearing,reach,x,y,reticle,
+        cameraX:x-(reticle.x-this.width/2)/zoom,cameraY:y-(reticle.y-this.height/2)/zoom};
+    }
+    const reticle = pointerValid ? {x:view.pointer.x,y:view.pointer.y} : {x:safe.cx,y:safe.cy};
+    const pixel = {x:reticle.x-this.width/2,y:reticle.y-this.height/2};
+    let cameraX,cameraY;
+    if (entering) {
+      let target = {x:player.x+Math.cos(this.scopeBearing)*this.scopeAimDistance,y:player.y+Math.sin(this.scopeBearing)*this.scopeAimDistance};
+      if (pointerValid && this.cameraReady && previousCamera.zoom>0) {
+        const captured = {x:previousCamera.x+pixel.x/previousCamera.zoom,y:previousCamera.y+pixel.y/previousCamera.zoom};
+        const reach = distance(player,captured);
+        // Enter on the point already under the cursor, including HUD-adjusted
+        // and edge framing. A neutral cursor is not a request to scope your feet.
+        if (reach>=24) {
+          const scale = clamp(reach,SCOPE_FOCUS.minDistance,SCOPE_FOCUS.maxDistance)/reach;
+          target = {x:player.x+(captured.x-player.x)*scale,y:player.y+(captured.y-player.y)*scale};
+        }
+      }
+      cameraX=target.x-pixel.x/zoom;cameraY=target.y-pixel.y/zoom;
+    } else {
+      // Screen bearing pans the view without camera/aim feedback. Radial
+      // cursor movement still permits normal fine aim within that view.
+      this.scopeBearing=opticsBearing(vector,this.scopeBearing-this.scopePointerOffset,12)+this.scopePointerOffset;
+      cameraX=player.x+Math.cos(this.scopeBearing)*this.scopeCenterDistance;
+      cameraY=player.y+Math.sin(this.scopeBearing)*this.scopeCenterDistance;
+      const delta=1/this.scopeLastZoom-1/zoom;
+      cameraX+=pixel.x*delta;cameraY+=pixel.y*delta;
+    }
+    // Compensate just the change in magnification, including eased frames.
+    // Holding the aim point permanently at one mouse radius would suppress
+    // ordinary cursor aiming, so retain this center only until the next gesture.
+    this.scopeCenterDistance=Math.hypot(cameraX-player.x,cameraY-player.y);
+    this.scopeBearing=opticsBearing({x:cameraX-player.x,y:cameraY-player.y},this.scopeBearing,.001);
+    if (Number.isFinite(vector?.x)&&Number.isFinite(vector?.y)&&Math.hypot(vector.x,vector.y)>12)
+      this.scopePointerOffset=this.scopeBearing-Math.atan2(vector.y,vector.x);
+    this.scopeLastZoom=zoom;
+    const x=cameraX+pixel.x/zoom,y=cameraY+pixel.y/zoom;
+    this.scopeAimDistance=distance(player,{x,y});
+    return {actorId:player.id,zoom:profile.zoom,bearing:this.scopeBearing,reach:this.scopeAimDistance,x,y,reticle,cameraX,cameraY};
+  }
+
   centerTouchCamera(state, view) {
     if (!view.touch || view.menu || view.showMap || !this.safeRect) return;
     const squad = state.squad || [];
@@ -1967,10 +2210,10 @@ export class Renderer {
     if (!player) return;
     this.camera.x = player.x - (this.safeRect.cx - this.width / 2) / this.camera.zoom;
     this.camera.y = player.y - (this.safeRect.cy - this.height / 2) / this.camera.zoom;
-    if (roleProfile(player).observationMode === 'scope' && player.alive !== false && !player.downed && (player.observing || view.observing)) {
-      const ahead = Math.min(100, this.safeRect.width * .22 / this.camera.zoom, this.safeRect.height * .22 / this.camera.zoom);
-      this.camera.x += Math.cos(finite(player.angle)) * ahead;
-      this.camera.y += Math.sin(finite(player.angle)) * ahead;
+    const frame = this.scopeFraming(state, player, view, this.camera.zoom);
+    if (frame) {
+      this.scopeFrame = frame;
+      this.camera.x = frame.cameraX; this.camera.y = frame.cameraY;
     }
     this.focusScreen = this.worldToScreen(player.x, player.y);
   }
@@ -1990,7 +2233,9 @@ export class Renderer {
     const safe = this.safeRect;
     let zoom = (view.touch ? (this.height > this.width ? 1.1 : 1.04) : this.width < 600 ? 1.02 : this.width < 1000 ? 1.08 : 1.2) * clamp(finite(view.zoom, 1), view.touch ? .6 : .8, view.touch ? 1.25 : 1.4);
     const observing = canObserve(player) && !player.downed && player.alive !== false && (player.observing || view.observing) && !view.menu && !view.showMap;
-    if (observing) zoom *= .76;
+    const scoped = this.isScoped(player, view);
+    if (observing) zoom *= scoped ? scopeProfile(view.scopeZoom ?? player.scopeZoom).cameraMagnification : .76;
+    if (!scoped) { this.scopeFrame = null; this.scopeContext = null; this.scopeBearing = null; this.scopeAimDistance = null; this.scopeCenterDistance = null; this.scopeLastZoom = null; this.scopePointerOffset = 0; }
     let tx = player.x, ty = player.y;
     // Keep the soldier in the usable battlefield between the HUD and thumb controls.
     if (!view.menu && !view.showMap) {
@@ -2013,18 +2258,20 @@ export class Renderer {
       tx = world.width * .55 + (view.reducedMotion ? 0 : Math.sin(time * .025) * 140);
       ty = world.height * .48 + (view.reducedMotion ? 0 : Math.cos(time * .023) * 80);
     }
-    if (!view.touch && !view.menu && !view.showMap && view.pointer && finite(view.lookahead) > 0) {
+    if (!scoped && !view.touch && !view.menu && !view.showMap && view.pointer && finite(view.lookahead) > 0) {
       const amount = clamp(finite(view.lookahead), 0, 1);
       tx += clamp((view.pointer.x - this.width / 2) / this.width, -.5, .5) * 240 / zoom * amount;
       ty += clamp((view.pointer.y - this.height / 2) / this.height, -.5, .5) * 160 / zoom * amount;
     }
-    if (observing && (!view.touch || roleProfile(player).observationMode === 'scope')) {
-      const ahead = view.touch ? 100 : 190;
+    if (scoped) {
+      tx = this.camera.x; ty = this.camera.y;
+    } else if (observing && !view.touch) {
+      const ahead = 190;
       tx += Math.cos(finite(player.angle)) * ahead; ty += Math.sin(finite(player.angle)) * ahead;
     }
     const halfW = this.width / zoom / 2, halfH = this.height / zoom / 2;
     const centeredTouch = view.touch && !view.menu && !view.showMap;
-    if (!view.showMap && !centeredTouch) {
+    if (!view.showMap && !centeredTouch && !scoped) {
       // A small amount of outside-map framing prevents the boundary from pinning soldiers beneath HUD panels.
       const edgeAllowance = view.menu ? 0 : 40 / zoom;
       tx = world.width <= halfW * 2 ? world.width / 2 : clamp(tx, halfW - edgeAllowance, world.width - halfW + edgeAllowance);
@@ -2033,7 +2280,15 @@ export class Renderer {
     const layoutKey = `${this.width}:${this.height}:${safe.left}:${safe.top}:${safe.right}:${safe.bottom}:${!!view.touch}`;
     const snap = !this.cameraReady || this.lastPlayerId !== state.playerId || view.showMap || this.lastMapView !== !!view.showMap || this.lastMenuView !== !!view.menu || this.lastLayoutKey !== layoutKey;
     const smoothing = snap || view.reducedMotion ? 1 : 1 - Math.exp(-delta * (view.touch ? 12 : 18));
+    const previousCamera = scoped ? {...this.camera} : null;
     this.camera.x += (tx - this.camera.x) * smoothing; this.camera.y += (ty - this.camera.y) * smoothing; this.camera.zoom += (zoom - this.camera.zoom) * smoothing;
+    if (scoped) {
+      // Zoom can ease, but translation must use that exact eased zoom. This
+      // preserves the same world target beneath the reticle through every
+      // intermediate 2x/4x/6x frame, rather than panning to a different range.
+      this.scopeFrame = this.scopeFraming(state,player,view,this.camera.zoom,previousCamera);
+      this.camera.x = this.scopeFrame.cameraX; this.camera.y = this.scopeFrame.cameraY;
+    }
     if (centeredTouch) {
       // World edges do not pin the view. Derive translation from the actual
       // eased zoom so movement, observation, and zoom changes all retain the
@@ -2042,7 +2297,8 @@ export class Renderer {
     }
     // Apply the visibility constraint after smoothing so it cannot interpolate
     // through a HUD panel. Input mapping then uses this exact camera all frame.
-    if (!view.touch && !view.menu && !view.showMap) this.keepDesktopActorClear(player,world,view.desktopObstacles,state.squad);
+    if (!view.touch && !view.menu && !view.showMap && !scoped)
+      this.keepDesktopActorClear(player,world,view.desktopObstacles,state.squad);
     this.focusScreen = !view.menu && !view.showMap ? this.worldToScreen(player.x, player.y) : null;
     this.cameraReady = true; this.lastPlayerId = state.playerId; this.lastMapView = !!view.showMap; this.lastMenuView = !!view.menu;
     this.lastLayoutKey = layoutKey;

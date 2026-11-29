@@ -170,7 +170,7 @@ export class GameAudio {
 
   _makeReports() {
     const c = this.context;
-    for (const weapon of ['rifle', 'support', 'hostile', 'hostile_support', 'sniper', 'vehicle-mg', 'tank-cannon']) {
+    for (const weapon of ['rifle', 'support', 'hostile', 'hostile_support', 'sniper', 'vehicle-mg', 'tank-cannon', 'rocket']) {
       const data = fallbackReportData(c.sampleRate, weapon), buffer = c.createBuffer(1, data.length, c.sampleRate);
       buffer.getChannelData(0).set(data); this.fallbackReports.set(weapon, buffer);
     }
@@ -873,8 +873,14 @@ export class GameAudio {
       this._voice({ duration: .18, gain: .18 * s.gain, highpass: 100, lowpass: Math.min(2400, s.lowpass),
         pan: s.pan, wet: .34, space: s.space, delay: .025, priority: 2, kind: 'flashbang-body' });
     } else if (event.type === 'grenade_launch') {
-      this._voice({ duration: .12, gain: .23 * gain, highpass: 65, lowpass: 1000, pan: s.pan, wet: .32, space:s.space, priority: own ? 3 : 1 });
-      this._voice({ duration: .16, gain: .12 * gain, frequency: 145, endFrequency: 48, highpass: 30, lowpass: 480, pan: s.pan, priority: own ? 3 : 1 });
+      if (event.weapon === 'rocket') {
+        this._voice({ buffer: this.fallbackReports.get('rocket'), duration: .42, gain: .3 * gain,
+          highpass: 65, lowpass: Math.min(4400, s.lowpass), pan: s.pan, wet: .3, space:s.space,
+          priority: own ? 3 : 1, kind: 'rocket-launch' });
+      } else {
+        this._voice({ duration: .12, gain: .23 * gain, highpass: 65, lowpass: 1000, pan: s.pan, wet: .32, space:s.space, priority: own ? 3 : 1 });
+        this._voice({ duration: .16, gain: .12 * gain, frequency: 145, endFrequency: 48, highpass: 30, lowpass: 480, pan: s.pan, priority: own ? 3 : 1 });
+      }
     } else if (event.type === 'explosion') {
       this._voice({ duration: .17, gain: .48 * s.gain, highpass: 90, lowpass: Math.min(4200,s.lowpass), pan: s.pan, wet: .48, space:s.space, priority: 3 });
       this._voice({ duration: .65, gain: .25 * s.gain, highpass: 28, lowpass: 480, delay: .035, pan: s.pan, wet: .28, space:s.space, priority: 2 });

@@ -8,7 +8,7 @@ import {normalizeSquadRoles,validSquadRoles,isSquadCommander} from '../public/sq
 import {PROTOCOL,MAX_HUMANS,SIMULATION_HZ,SNAPSHOT_HZ,INPUT_TIMEOUT_MS,DISCONNECT_GRACE_MS,HOST_PROMOTION_MS,
   normalizeRoomCode,validRoomCode,cleanInput,EMPTY_INPUT,THROW_ACTIONS,newRoomCode,newPlayerId,newSecret,secretHash,verifySecret,cleanName} from './protocol.mjs';
 
-const emptyActions=()=>({reload:false,smoke:false,grenade:false,frag:false,flashbang:false,throwTargets:{}});
+const emptyActions=()=>({reload:false,smoke:false,grenade:false,frag:false,flashbang:false,rocket:false,throwTargets:{}});
 
 const actorView = actor => {
   const {path,pathTimer,pathTarget,target,senseTimer,sensedAt,perceivedTargetId,lastKnown,lastSeenAt,flankGoal,flankSide,nextFlankAt,flankExpiresAt,flankHoldUntil,flankReached,flankPlannedAt,settleTime,navStalled,lastDanger,nextShelterPlanAt,shelterRevision,shelterAssigned,wasAwaitingAid,shelterBlockedFor,lastThreatSoundId,coverPoint,coverShelter,nextCoverPlanAt,coverRevision,coverAnchor,formationGoal,formationOrderKey,nextFormationAt,fieldGoal,fieldHome,fieldPost,fieldWaiting,fieldCohesion,fieldSlot,fieldRetreat,fieldContactPoint,fieldAidTargetId,fieldAidAt,fieldBandageProgress,fieldCovering,fieldRecovered,home,...view}=actor;
@@ -124,7 +124,7 @@ export class CoopRooms {
         if(Number.isFinite(point.x)&&Number.isFinite(point.y))p.actions.throwTargets[action]={...point};
         p.actions[action]=true;
       }
-      p.input={...input,reload:false,smoke:false,grenade:false,frag:false,flashbang:false};return;
+      p.input={...input,reload:false,smoke:false,grenade:false,frag:false,flashbang:false,rocket:false};return;
     }
     if(message.id!==undefined&&(typeof message.id!=='string'||message.id.length<1||message.id.length>80))return this.reject(peer,'Invalid command identifier.','protocol');
     if(message.id&&p.commands.has(message.id)){peer.send(p.commands.get(message.id));return;}

@@ -1,6 +1,6 @@
 // Small, authoritative field tasks shared by the campaign and standalone operations.
 import { canObserve } from './squad-roles.mjs';
-import { findArmoredVehicle, repairVehicle, releaseVehicle } from './armored-vehicles.mjs';
+import { findArmoredVehicle, repairVehicle, releaseVehicle, segmentVehicleEntry } from './armored-vehicles.mjs';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const standing=a=>a&&a.alive&&!a.downed;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -65,11 +65,24 @@ export function updateOperations(s,dt,hooks){
 }
 function hasPriorityCasualty(s,a,hooks){return [...s.squad,...s.survivors.filter(c=>c.stabilized)].some(c=>c.alive&&c.downed&&distance(a,c)<70&&hooks.hasLineOfSight(s,a,c));}
 function reachable(s,a,target,radius,hooks){return standing(a)&&distance(a,target)<radius&&hooks.hasLineOfSight(s,a,target)&&!hasPriorityCasualty(s,a,hooks);}
+export function reconLookPoint(s,p,observer){
+  const point=p.lookAt;
+  if(!point)return point;
+  const hull=(s.vehicles||[]).find(vehicle=>segmentVehicleEntry(vehicle,point,point)===0);
+  if(!hull)return point;
+  // A parked vehicle or wreck occupying the marked approach is itself useful
+  // reconnaissance. Observe its near face, not an impossible ground point
+  // inside opaque armor. Ordinary walls, other hulls and smoke still gate it.
+  const length=Math.max(1,distance(observer,point)),entry=segmentVehicleEntry(hull,observer,point);
+  if(!Number.isFinite(entry))return point;
+  const t=Math.max(0,entry-2/length);
+  return{x:observer.x+(point.x-observer.x)*t,y:observer.y+(point.y-observer.y)*t};
+}
 export function missionInteraction(s,actorId,hooks){
   const a=s.squad.find(a=>a.id===actorId),p=current(s);
   if(s.status!=='playing'||!p||!standing(a)||!hooks.controlled(s,a))return null;
   if(p.kind==='recon'){
-    const target=p.lookAt;
+    const target=reconLookPoint(s,p,a);
     if(!reachable(s,a,target,p.observeRange||520,hooks)||!hooks.combatLOS(s,a,target))return null;
     return {id:p.id,label:'Observe approach',detail:'Hold to observe the marked approach while facing it · binoculars also work',progress:clamp(s.phaseTime/p.duration,0,1),x:target.x,y:target.y,radius:p.observeRange,available:true};
   }
@@ -98,10 +111,14 @@ export function operationWork(s,inputs,dt,hooks){
   const leader=hooks.currentLeader(s),target=missionActionTarget(s)||p.lookAt||p;
   const aiAllowed=standing(leader)&&!hooks.controlled(s,leader)&&s.waitUntil<=s.time&&s.squad.some(a=>hooks.controlled(s,a)&&standing(a)&&distance(a,leader)<260);
   if(p.kind==='recon'){
-    worker=s.squad.find(a=>standing(a)&&hooks.controlled(s,a)&&reachable(s,a,p.lookAt,p.observeRange||520,hooks)&&hooks.combatLOS(s,a,p.lookAt)&&
-      angularDifference(a.angle,Math.atan2(p.lookAt.y-a.y,p.lookAt.x-a.x))<.62&&
-      (hooks.inputFor(s,a,inputs).interact||canObserve(a)&&hooks.inputFor(s,a,inputs).observe));
-    if(!worker&&aiAllowed&&reachable(s,leader,p.lookAt,p.observeRange||520,hooks)&&hooks.combatLOS(s,leader,p.lookAt)){worker=leader;leader.angle=Math.atan2(p.lookAt.y-leader.y,p.lookAt.x-leader.x);}
+    worker=s.squad.find(a=>{
+      const lookAt=reconLookPoint(s,p,a);
+      return standing(a)&&hooks.controlled(s,a)&&reachable(s,a,lookAt,p.observeRange||520,hooks)&&hooks.combatLOS(s,a,lookAt)&&
+        angularDifference(a.angle,Math.atan2(lookAt.y-a.y,lookAt.x-a.x))<.62&&
+        (hooks.inputFor(s,a,inputs).interact||canObserve(a)&&hooks.inputFor(s,a,inputs).observe);
+    });
+    const lookAt=reconLookPoint(s,p,leader);
+    if(!worker&&aiAllowed&&reachable(s,leader,lookAt,p.observeRange||520,hooks)&&hooks.combatLOS(s,leader,lookAt)){worker=leader;leader.angle=Math.atan2(lookAt.y-leader.y,lookAt.x-leader.x);}
   }else if(!worker&&aiAllowed&&reachable(s,leader,target,p.radius||65,hooks)){
     const item=operationItem(s,p.itemId);
     if(p.kind!=='deliver'||target.recovery||item?.carrierId===leader.id)worker=leader;

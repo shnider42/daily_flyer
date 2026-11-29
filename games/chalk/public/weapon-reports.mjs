@@ -3,6 +3,25 @@
 // generation or stacked oscillators are needed during a firefight.
 export function fallbackReportData(sampleRate, weapon = 'rifle') {
   const rate = Math.max(8000, Math.min(96000, Number(sampleRate) || 44100));
+  if (weapon === 'rocket') {
+    // A compact, cached ignition and exhaust wash, separate from the launcher
+    // thump and rifle crack. It consumes one spatial voice, not a running loop.
+    const duration = .42, data = new Float32Array(Math.ceil(rate * duration));
+    let seed = 28031, low = 0, peak = 0;
+    const smooth = Math.exp(-2 * Math.PI * 760 / rate);
+    for (let i = 0; i < data.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const white = seed / 2147483648 - 1, time = i / rate;
+      low = low * smooth + white * (1 - smooth);
+      const ignition = Math.exp(-time / .023), wash = Math.exp(-time / .12);
+      data[i] = (low * (1.5 * ignition + 1.8 * wash) + white * .11 * wash) * Math.min(1, time / .0015) * Math.min(1, (duration - time) / .045);
+      peak = Math.max(peak, Math.abs(data[i]));
+    }
+    const scale = .78 / Math.max(.001, peak);
+    for (let i = 0; i < data.length; i++) data[i] *= scale;
+    data[0] = data[data.length - 1] = 0;
+    return data;
+  }
   const cannon = weapon === 'tank-cannon';
   const support = weapon === 'support' || weapon === 'hostile_support' || weapon === 'vehicle-mg', heavy = weapon === 'sniper';
   const duration = cannon ? .86 : heavy ? .36 : support ? .23 : .29;

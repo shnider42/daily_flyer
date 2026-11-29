@@ -1,4 +1,5 @@
 import { MISSIONS } from './mission-definitions.mjs';
+import { scopeProfile } from './specialist-optics.mjs';
 
 // Fictional gameplay loadouts, shared by simulation, prediction and presentation.
 // Combat equipment never grants command: Hale keeps that identity in every kit.
@@ -6,7 +7,7 @@ const base = {
   weapon: 'rifle', weaponLabel: 'Carbine', moveScale: 1, healthScale: 1,
   bulletDamageScale: 1, damage: 24, range: 600, magSize: 30, reserve: 150,
   fireInterval: .17, reloadDuration: 2.2, medkits: 2, reviveDuration: 4,
-  aidRate: 1, smokes: 2, grenades: 0, spread: .018, movingSpread: .02,
+  aidRate: 1, smokes: 2, grenades: 0, rockets: 0, hasNightVision: false, spread: .018, movingSpread: .02,
   aiSpread: .045, aiMovingSpread: .045, aiRange: 440, aiNightRange: 350,
   observationMode: null, observeMoveScale: .24, observeRange: 900,
   observeNightRange: 650, observeHalfAngle: .55,
@@ -39,15 +40,31 @@ export const SQUAD_ROLES = Object.freeze({
     reloadDuration: 4.1, movingSpread: .035, aiSpread: .065 }),
   sniper: profile({ id: 'sniper', label: 'Sniper', shortLabel: 'SNIPER',
     weapon: 'sniper', weaponLabel: 'Scoped rifle',
-    description: 'Precise, powerful long-range shots through a narrow scope. Small magazine and slow follow-up shots.',
-    advantage: 'Long-range scope and powerful, accurate stationary shots.',
-    tradeoff: 'Five rounds, slow follow-up shots, limited reserve and poor moving or unscoped accuracy.',
-    moveScale: .9, healthScale: .9, damage: 80, range: 900, magSize: 5,
+    description: 'A variable 2× / 4× / 6× scope. Stop moving and let the reticle settle for a precise shot. Magnification narrows awareness.',
+    advantage: 'Variable magnification, long-range observation and powerful settled shots.',
+    tradeoff: 'Five rounds, slow follow-up shots, limited reserve and poor moving or unscoped accuracy. Turning, firing and changing zoom disturb the sight.',
+    moveScale: .9, healthScale: .9, damage: 80, range: 1120, magSize: 5,
     reserve: 25, fireInterval: 1.25, reloadDuration: 3.2, spread: .065,
     scopedSpread: .004, movingSpread: .085, aiSpread: .008,
     aiMovingSpread: .09, aiRange: 760, aiNightRange: 520,
     observationMode: 'scope', observeMoveScale: .38, observeHalfAngle: .32,
     observeNightRange: 700 }),
+  anti_tank: profile({ id: 'anti_tank', label: 'Anti-tank', shortLabel: 'AT',
+    weaponLabel: 'Carbine + rocket launcher',
+    description: 'Two direct-fire anti-armor rockets. Physical flight, a long reload and dangerous blast demand a clear shot.',
+    advantage: 'Two rockets can break armor or immobilize a vehicle; the carbine stays available.',
+    tradeoff: 'Heavy equipment slows movement. Only two rockets, fewer rifle rounds and smoke, and no medical or optical specialization.',
+    moveScale: .79, reserve: 90, smokes: 1, rockets: 2, rocketCooldown: 4.6,
+    fireInterval: .18, reloadDuration: 2.5 }),
+  night: profile({ id: 'night', label: 'Night specialist', shortLabel: 'NIGHT',
+    weaponLabel: 'Compact carbine + night vision',
+    description: 'Toggle night vision to identify farther into a dark street. The narrow view still respects smoke, walls and flash exposure.',
+    advantage: 'Night vision extends forward sight after dark without blocking the weapon.',
+    tradeoff: 'Reduced peripheral sight with goggles on, a shorter-range carbine and less ammunition. Goggles add no daylight range.',
+    damage: 21, range: 440, magSize: 24, reserve: 96, fireInterval: .12,
+    reloadDuration: 2.1, spread: .024, movingSpread: .03, smokes: 2,
+    hasNightVision: true, nightVisionRange: 640, nightVisionHalfAngle: .85,
+    nightVisionPeripheralRange: 270, aiRange: 390, aiNightRange: 420 }),
   heavy: profile({ id: 'heavy', label: 'Armored assault', shortLabel: 'HEAVY',
     weapon: 'support', weaponLabel: 'Assault machine gun',
     description: 'Extra protection and a 60-round belt for close and medium-range fighting. Armor does not stop blast damage.',
@@ -67,6 +84,8 @@ export const AI_FIRE_DISCIPLINE = Object.freeze({
   medic: Object.freeze({ burst: 2, recovery: [1.3, 1.85] }),
   support: Object.freeze({ burst: 12, recovery: [.85, 1.35] }),
   sniper: Object.freeze({ burst: 1, recovery: [1.6, 2.2] }),
+  anti_tank: Object.freeze({ burst: 2, recovery: [1.25, 1.8] }),
+  night: Object.freeze({ burst: 3, recovery: [1.1, 1.5] }),
   heavy: Object.freeze({ burst: 6, recovery: [1.25, 1.7] }),
 });
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
@@ -94,6 +113,16 @@ export function isSquadCommander(actor) {
 }
 export function canObserve(actorOrRole) { return roleProfile(actorOrRole).observationMode !== null; }
 export function observationBlocksFire(actorOrRole) { return roleProfile(actorOrRole).observationMode === 'binoculars'; }
+export function canUseNightVision(actorOrRole) { return roleProfile(actorOrRole).hasNightVision === true; }
+
+/** The mask samples these boundaries as well as using the point-wise range. */
+export function observationHalfAngle(actor, missionIndex = 0) {
+  const loadout = roleProfile(actor);
+  if (actor?.observing && loadout.observationMode === 'scope') return scopeProfile(actor.scopeZoom).halfAngle;
+  if (actor?.observing && canObserve(actor)) return loadout.observeHalfAngle;
+  if (actor?.nightVision && loadout.hasNightVision && MISSIONS[missionIndex]?.lighting === 'night') return loadout.nightVisionHalfAngle;
+  return null;
+}
 
 export function movementSpeed(actor, sprint = false) {
   const loadout = roleProfile(actor), observing = canObserve(actor) && actor?.observing;
@@ -105,11 +134,16 @@ export function movementSpeed(actor, sprint = false) {
 export function visionRange(actor, missionIndex = 0, point) {
   const night = MISSIONS[missionIndex]?.lighting === 'night', loadout = roleProfile(actor);
   const baseRange = night ? 390 : 540;
-  if (!canObserve(actor) || !actor?.observing) return baseRange;
+  const goggles = night && loadout.hasNightVision && actor?.nightVision;
+  const scoped = actor?.observing && loadout.observationMode === 'scope';
+  const optics = scoped ? scopeProfile(actor.scopeZoom) : null;
+  if (!goggles && (!canObserve(actor) || !actor?.observing)) return baseRange;
+  const halfAngle = goggles ? loadout.nightVisionHalfAngle : optics?.halfAngle ?? loadout.observeHalfAngle;
   if (point) {
     const direction = Math.atan2(point.y - actor.y, point.x - actor.x);
     const difference = Math.atan2(Math.sin(direction - finite(actor.angle)), Math.cos(direction - finite(actor.angle)));
-    if (Math.abs(difference) > loadout.observeHalfAngle) return baseRange;
+    if (Math.abs(difference) > halfAngle) return goggles ? loadout.nightVisionPeripheralRange : baseRange;
   }
-  return night ? loadout.observeNightRange : loadout.observeRange;
+  if (goggles) return loadout.nightVisionRange;
+  return optics ? (night ? optics.nightRange : optics.visionRange) : night ? loadout.observeNightRange : loadout.observeRange;
 }
