@@ -441,8 +441,9 @@ implementation of professional disengagement/balk rules.
 
 **Tag-ups:** catching a fly or foul fly records the batter's out and keeps the
 play live for the remaining runners. A runner who left the bag returns to touch
-it after the catch. TAG & GO queues an advance after that retouch; TAG UP sends
-a runner who has already retouched. The defense can double off an early runner
+it after the catch. Tap a destination to queue an advance after that retouch;
+a runner who has already retouched can head straight toward the selected bag.
+The defense can double off an early runner
 at the original base. Legal scoring fly outs produce sacrifice-fly results.
 Third-out catches cancel the run; third-out retouch/tag plays use the appropriate
 time of the home crossing.
