@@ -567,35 +567,46 @@
   },
   {
     "id": "rlcs",
-    "title": "RLCS Catch Up",
-    "subtitle": "Return to the arena",
-    "description": "Follow Rocket League esports history and pick up the story from your own starting point.",
+    "title": "OverDem0",
+    "subtitle": "Rocket League esports, from OverZer0 to tomorrow",
+    "description": "A bilingual English and Polish guide to Rocket League esports, with the 2021 Spacestation Gaming era, historical results, evolving rosters and a forward-looking view of upcoming competition. Explore the archive or catch up on what comes next.",
     "type": "catch-up",
     "subtype": "Esports",
     "tags": [
       "Rocket League",
       "Spoiler controls",
-      "History"
+      "History",
+      "OverDem0",
+      "Polish",
+      "English",
+      "SSG",
+      "Retals",
+      "Rosters",
+      "Look ahead"
     ],
     "art": "rlcs",
     "url": "https://rlcs-catch-up.onrender.com/",
     "linkKind": "app",
-    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/rlcs-catch-up",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/overdem0/overdem0",
     "createdAt": "2026-10-26",
     "datePrecision": "day",
     "dateSource": "First Render service recorded; America/New_York calendar date.",
     "aliases": [
       "Rocket League Championship Series",
-      "Rocket League Catch-up"
+      "Rocket League Catch-up",
+      "OverDem0",
+      "RLCS Catch Up",
+      "2021 SSG",
+      "Retals"
     ],
     "device": {
       "best": "both",
-      "note": "Browse the esports timeline and choose where to resume on either screen."
+      "note": "English and Polish esports history and roster updates on mobile or desktop; the newest edition has a touch-first layout."
     },
     "featureWeight": 3,
-    "updatedAt": "2026-11-26",
-    "updateSummary": "November Club Open qualifier results and the upcoming London Kick-Off schedule, with 21 sourced milestones.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/7e1ff5ec28b211c4605f25093075606dd8bf27c2"
+    "updatedAt": "2026-11-29",
+    "updateSummary": "Added the OverDem0 English/Polish edition with historical rosters, a dated competitive snapshot, transfer watch, and separate touch-first and desktop layouts.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/fdd159d0d1fd3d65a53f3398e27c3639f3601ab8"
   },
   {
     "id": "skyward",
