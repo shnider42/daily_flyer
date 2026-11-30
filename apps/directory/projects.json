@@ -673,7 +673,7 @@
     "updateSummary": "Co-op and versus rooms, a larger rink, revised controls and more varied passes and shots.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/b2067c82307f01fcb4d4331b443e3d3a617a95fc",
     "device": {
-      "best": "both",
+      "best": "mobile",
       "note": "Touch movement and action buttons support phone play; keyboard and gamepad controls suit desktop."
     },
     "featureWeight": 3
@@ -707,7 +707,7 @@
     "updateSummary": "Pressure affects passes and shots; A switches defenders, with a separate contain control.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/b2067c82307f01fcb4d4331b443e3d3a617a95fc",
     "device": {
-      "best": "both",
+      "best": "mobile",
       "note": "Play with thumb controls on a phone or use keyboard and gamepad controls at a desk."
     },
     "featureWeight": 3
@@ -1053,8 +1053,8 @@
     "dateSource": "First game build and Render deployment verified; America/New_York calendar date.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/72e62021de150993d800048d447c48c98715fcaf",
     "device": {
-      "best": "desktop",
-      "note": "A larger field view helps with pitching, fielding and baserunning decisions."
+      "best": "mobile",
+      "note": "Mobile-first touch controls; a larger desktop field view can help with pitching, fielding and baserunning."
     },
     "featureWeight": 3
   },
@@ -1162,7 +1162,7 @@
     "dateSource": "First game build and Render deployment verified; America/New_York calendar date.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/4dd386863af0a12afc9bcfb95769ab635b0b4809",
     "device": {
-      "best": "both",
+      "best": "mobile",
       "note": "Aim by touch or mouse; the table turns vertically on phones and shots wait for you."
     },
     "featureWeight": 3
@@ -1390,7 +1390,7 @@
     "updateSummary": "First playable release, v0.1.0: solo doubles, same-screen versus and co-op, and private online versus or co-op for two devices. Touch, keyboard and gamepad controls; online reconnect pauses the match until both players are ready.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/dc6190071b03e0e85a1d14608746439657e83813",
     "device": {
-      "best": "both",
+      "best": "mobile",
       "note": "Touch controls suit solo or online play; local two-player play uses a shared keyboard or gamepads."
     },
     "featureWeight": 2
@@ -1823,7 +1823,7 @@
       "Pocket Sports Basketball"
     ],
     "device": {
-      "best": "both",
+      "best": "mobile",
       "note": "Use the left stick and action buttons on a phone, or keyboard movement and shooting on desktop. The court adapts to portrait and landscape."
     },
     "featureWeight": 0
