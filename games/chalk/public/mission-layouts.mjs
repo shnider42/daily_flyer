@@ -162,6 +162,41 @@ const PROFILES = {
         route: points([[1140, 1160], [1140, 440], [1140, 740]]), loop: true, cannonAmmo: 6, mgAmmo: 80 },
     ],
   },
+  14: {
+    id: 'motor-pool', topology: 'sheltered-service-yard',
+    insertion: points([[300, 1690], [340, 1725], [260, 1735], [300, 1785]]),
+    anchors: {
+      carrier: point(400, 1640), cover: point(1240, 1640), part: point(1020, 1300),
+      repair: point(1240, 1706), extraction: point(1800, 1640),
+    },
+    buildings: [
+      rect('motor-west-garage', 220, 1180, 460, 280), rect('motor-workshop', 900, 1180, 240, 240),
+      rect('motor-parts-depot', 1300, 900, 320, 340), rect('motor-loading-office', 1740, 1100, 280, 180),
+      rect('motor-north-store', 900, 380, 380, 300), rect('motor-north-houses', 1820, 380, 300, 320),
+    ],
+    roads: [road(140, 1500, 2000, 280), road(700, 720, 180, 940), road(1140, 740, 160, 900),
+      road(1640, 740, 160, 900), road(140, 720, 2000, 180)],
+    terrain: [rect('motor-service-apron', 140, 1460, 2000, 380, { kind: 'yard' })],
+    navigationSolids: [],
+    // The workshop's two 40px pedestrian thresholds admit a soldier, but not
+    // the carrier's 44px hull. They remain connected to the shared 40px nav grid.
+    structuralSolids: [
+      rect('motor-workshop-north-left', 980, 1180, 20, 10), rect('motor-workshop-north-right', 1040, 1180, 20, 10),
+      rect('motor-workshop-south-left', 980, 1410, 20, 10), rect('motor-workshop-south-right', 1040, 1410, 20, 10),
+    ],
+    civilianSpawns: points([[360, 1290], [500, 1370], [980, 500], [1160, 560], [1900, 500], [2020, 600]]),
+    resident: point(580, 1060),
+    fieldRoutes: {
+      raven: route([[2080, 860], [2120, 920], [2160, 980]], [[2080, 860], [1800, 860], [1680, 740]]),
+      hostile: route([[1420, 600], [1500, 600], [1580, 600]], [[1420, 600], [1420, 800], [1680, 800]]),
+      reserve: route([[160, 1780], [160, 1700], [160, 1620]], [[160, 1700], [700, 1700], [1050, 1760]]),
+    },
+    fieldTraffic: {},
+    scenery: points([[160, 1040], [740, 1080], [1200, 1080], [1700, 1040], [2200, 1360], [740, 520], [1660, 420]]),
+    armor: [{ key: 'motor-pool-carrier', name: 'Motor Pool carrier', kind: 'apc', team: 'ally',
+      x: 400, y: 1640, angle: 0, active: false, crewEnabled: true, hp: 220, maxHp: 260, mobility: 65, maxMobility: 100,
+      route: points([[400, 1640], [1240, 1640], [1800, 1640]]), cannonAmmo: 0, mgAmmo: 240 }],
+  },
 };
 
 /** Fresh metadata. Consumers may advance private routes without changing the registry. */
@@ -175,7 +210,7 @@ export function missionAnchor(missionIndex, name) {
 }
 
 /** Return a complete authored world before prepareBuildingInteriors; null selects
- * the existing grid generator. All four profiles retain the shared world bounds.
+ * the existing grid generator. All profiles retain the shared world bounds.
  * missionLayout and fieldTraffic are the route contracts for civilian/field AI.
  * navigationSolids prohibit walking/driving but remain transparent to gunfire. */
 export function buildMissionLayout({ seed = 1, missionIndex } = {}) {
@@ -183,7 +218,7 @@ export function buildMissionLayout({ seed = 1, missionIndex } = {}) {
   if (!profile) return null;
   let value = ((seed >>> 0) ^ Math.imul(missionIndex + 1, 0x9e3779b1)) >>> 0;
   const random = () => ((value = (Math.imul(value, 1664525) + 1013904223) >>> 0) / 4294967296);
-  const industrial = profile.id === 'freight-line' || profile.id === 'breakwater';
+  const industrial = ['freight-line', 'breakwater', 'motor-pool'].includes(profile.id);
   const buildings = profile.buildings.map((building, index) => ({ ...building, tone: random(), districtId: `${profile.id}:district:${index}`,
     districtKind: industrial ? 'workshop' : 'residential', style: industrial ? 'workshop' : index % 2 ? 'masonry' : 'plaster', variation: random() }));
   const world = {
@@ -193,7 +228,7 @@ export function buildMissionLayout({ seed = 1, missionIndex } = {}) {
     navigationSolids: profile.navigationSolids.map(solid => ({ ...solid, kind: 'impassable-ground' })),
     layoutVersion: 3, layoutSeed: seed >>> 0, layoutMission: missionIndex,
     districts: buildings.map((building, index) => ({ id: building.districtId, x: building.x - 35, y: building.y - 35,
-      w: building.w + 70, h: building.h + 70, kind: profile.id === 'freight-line' || profile.id === 'breakwater' ? 'workshop' : 'residential',
+      w: building.w + 70, h: building.h + 70, kind: industrial ? 'workshop' : 'residential',
       tone: building.tone, variant: 'authored', surface: index % 2 ? 'patched' : 'dust' })),
     missionLayout: { id: profile.id, topology: profile.topology, anchors: profile.anchors, insertion: profile.insertion,
       civilianSpawns: profile.civilianSpawns, resident: profile.resident, fieldRoutes: profile.fieldRoutes },

@@ -2,7 +2,7 @@ import { roleProfile } from './squad-roles.mjs';
 
 const count = value => Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const playable = actor => record(actor) && actor.id != null && actor.alive !== false && !actor.downed;
+const playable = actor => record(actor) && actor.id != null && actor.alive !== false && !actor.downed && !actor.vehicleId;
 const context = actor => playable(actor) ? `${typeof actor.id}:${actor.id}:${roleProfile(actor).id}` : null;
 
 /** The actor's existing loadout and stock, never a second inventory. Availability
@@ -10,7 +10,7 @@ const context = actor => playable(actor) ? `${typeof actor.id}:${actor.id}:${rol
  * simulation rules. An empty primary remains selectable so it can be reloaded.
  */
 export function equipmentFor(actor) {
-  if (!record(actor)) return [];
+  if (!record(actor) || actor.vehicleId) return [];
   const profile = roleProfile(actor), ammo = count(actor.ammo), reserve = count(actor.reserve);
   const primaryLabel = profile.weapon === 'rifle' ? 'Carbine' : profile.weaponLabel;
   const items = [{

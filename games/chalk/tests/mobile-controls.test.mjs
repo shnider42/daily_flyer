@@ -254,3 +254,15 @@ test('a mobile sniper scope keeps deliberate outer-ring firing while binoculars 
   aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});
   aimAt(aim,.94);assert.equal(state.touchInput.wasFiring,false);assert.equal(nodes.aimStickLabel.textContent,'SCAN');
 });
+
+test('mounted thumb controls only capture the active station and return to two-stick infantry control after dismount',()=>{
+  const {state,move,aim}=fixture();state.testPlayer.vehicleId='apc';state.testPlayer.vehicleSeat='driver';
+  aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});assert.equal(state.activeSticks.size,0,'driver cannot capture the gunner thumbstick');
+  move.emit('pointerdown',{pointerId:1,clientX:60,clientY:760});assert.equal(state.activeSticks.size,1);
+  state.clearInput();state.testPlayer.vehicleSeat='gunner';
+  move.emit('pointerdown',{pointerId:1,clientX:60,clientY:760});assert.equal(state.activeSticks.size,0,'gunner cannot capture driving controls');
+  aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});aimAt(aim,.98);assert.equal(state.touchInput.wasFiring,true);
+  state.clearInput();state.testPlayer.vehicleId=null;state.testPlayer.vehicleSeat=null;
+  move.emit('pointerdown',{pointerId:1,clientX:60,clientY:760});aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});
+  assert.equal(state.activeSticks.size,2);assert.equal(state.touchInput.wasFiring,false,'a new infantry gesture starts neutral');
+});

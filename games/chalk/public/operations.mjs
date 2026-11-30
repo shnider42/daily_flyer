@@ -1,6 +1,7 @@
 // Small, authoritative field tasks shared by the campaign and standalone operations.
 import { canObserve } from './squad-roles.mjs';
 import { findArmoredVehicle, repairVehicle, releaseVehicle, segmentVehicleEntry } from './armored-vehicles.mjs';
+import { buildingAt } from './building-geometry.mjs';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const standing=a=>a&&a.alive&&!a.downed;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -15,7 +16,7 @@ function insidePoint(s,near,hooks){
   return hooks.nearbyFree(s,near.x,near.y);
 }
 export function initializeOperations(s,hooks){
-  s.operation={version:1,items:[],objects:[],completed:[],observed:[],transmission:null};
+  s.operation={version:1,items:[],objects:[],completed:[],observed:[],transmission:null,crewPrompt:null};
   for(const stage of s.stages){
     if(stage.interior)Object.assign(stage,insidePoint(s,stage,hooks));
     if(stage.kind==='interact'||stage.kind==='deliver'){
@@ -41,6 +42,10 @@ export function initializeOperations(s,hooks){
 export function operationItem(s,id){return s.operation?.items.find(item=>item.id===id)||null;}
 export function missionActionTarget(s){
   const p=current(s);if(!p)return null;
+  if(p.crewTask==='board'){
+    const vehicle=findArmoredVehicle(s,p.vehicleId);
+    if(vehicle)return {id:p.id,kind:'vehicle-crew',label:'Crew carrier',x:vehicle.x,y:vehicle.y,vehicleId:vehicle.id};
+  }
   const item=operationItem(s,p.itemId);
   if(p.kind==='deliver'&&item?.status==='ground')return {id:item.id,kind:item.kind,label:`Recover ${item.label.toLowerCase()}`,x:item.x,y:item.y,recovery:true};
   if(['interact','deliver'].includes(p.kind))return {id:p.id,kind:p.objectKind||p.itemKind||'radio',label:p.interactionLabel||p.title,x:p.x,y:p.y};
@@ -48,6 +53,23 @@ export function missionActionTarget(s){
 }
 export function updateOperations(s,dt,hooks){
   if(!s.operation)return;
+  for(const id of s.mission?.requiredVehicleIds||[]){
+    const vehicle=findArmoredVehicle(s,id);
+    if(!vehicle||vehicle.wreck||vehicle.hp<=0){
+      s.status='lost';s.endReason=`Required carrier destroyed: ${vehicle?.name||'Motor Pool carrier'}. Keep the vehicle covered and repair it before moving on.`;
+      return;
+    }
+  }
+  // A repair item follows the real vehicle, including one parked somewhere
+  // other than the suggested cover point. The receiving marker stays outside
+  // the opaque hull, where a dismounted soldier can actually work.
+  for(const stage of s.stages.filter(stage=>stage.followVehicle)){
+    const vehicle=findArmoredVehicle(s,stage.vehicleId);if(!vehicle)continue;
+    const angle=vehicle.angle||0,offset=(vehicle.hullWidth||vehicle.h||44)/2+44;
+    stage.x=vehicle.x-Math.sin(angle)*offset;stage.y=vehicle.y+Math.cos(angle)*offset;
+    const object=s.operation.objects.find(object=>object.stageId===stage.id);
+    if(object){object.x=stage.x;object.y=stage.y;}
+  }
   for(const item of s.operation.items){
     if(item.status!=='carried')continue;
     const carrier=s.squad.find(a=>a.id===item.carrierId);
@@ -64,7 +86,7 @@ export function updateOperations(s,dt,hooks){
   }
 }
 function hasPriorityCasualty(s,a,hooks){return [...s.squad,...s.survivors.filter(c=>c.stabilized)].some(c=>c.alive&&c.downed&&distance(a,c)<70&&hooks.hasLineOfSight(s,a,c));}
-function reachable(s,a,target,radius,hooks){return standing(a)&&distance(a,target)<radius&&hooks.hasLineOfSight(s,a,target)&&!hasPriorityCasualty(s,a,hooks);}
+function reachable(s,a,target,radius,hooks){return standing(a)&&!a.vehicleId&&distance(a,target)<radius&&hooks.hasLineOfSight(s,a,target)&&!hasPriorityCasualty(s,a,hooks);}
 export function reconLookPoint(s,p,observer){
   const point=p.lookAt;
   if(!point)return point;
@@ -80,13 +102,14 @@ export function reconLookPoint(s,p,observer){
 }
 export function missionInteraction(s,actorId,hooks){
   const a=s.squad.find(a=>a.id===actorId),p=current(s);
-  if(s.status!=='playing'||!p||!standing(a)||!hooks.controlled(s,a))return null;
+  if(s.status!=='playing'||!p||!standing(a)||a.vehicleId||!hooks.controlled(s,a))return null;
   if(p.kind==='recon'){
     const target=reconLookPoint(s,p,a);
     if(!reachable(s,a,target,p.observeRange||520,hooks)||!hooks.combatLOS(s,a,target))return null;
     return {id:p.id,label:'Observe approach',detail:'Hold to observe the marked approach while facing it · binoculars also work',progress:clamp(s.phaseTime/p.duration,0,1),x:target.x,y:target.y,radius:p.observeRange,available:true};
   }
   if(!['interact','deliver'].includes(p.kind))return null;
+  if(p.requireInterior&&buildingAt(s.world,a)?.id!==p.buildingId)return null;
   const target=missionActionTarget(s),item=operationItem(s,p.itemId);
   if(!target)return null;
   if(p.kind==='deliver'&&!target.recovery&&item?.carrierId!==a.id){
@@ -105,11 +128,42 @@ function humanWorker(s,p,inputs,hooks){
   }
   return null;
 }
+function crewOperationWork(s,p,dt,hooks){
+  const vehicle=findArmoredVehicle(s,p.vehicleId);
+  if(!vehicle||vehicle.wreck)return true;
+  const occupant=seat=>s.squad.find(actor=>standing(actor)&&actor.id===vehicle.crew?.[seat]&&actor.vehicleId===vehicle.id&&actor.vehicleSeat===seat);
+  const driver=occupant('driver'),gunner=occupant('gunner'),crewed=!!driver&&!!gunner&&driver.id!==gunner.id;
+  const atDestination=distance(vehicle,p)<(p.vehicleRadius||p.radius);
+  const living=s.squad.filter(actor=>actor.alive);
+  let work=false;
+  if(p.crewTask==='board'){
+    work=crewed;
+    s.operation.crewPrompt=`Seats ${Number(!!driver)+Number(!!gunner)}/2 · Board with a nearby squadmate`;
+  }else if(p.crewTask==='drive'){
+    work=crewed&&atDestination;
+    s.operation.crewPrompt=!driver?'Driver seat empty · board or switch seats':!gunner?'Gunner seat empty · bring a nearby squadmate':'Drive along the service lane toward the marker';
+  }else if(p.crewTask==='cover'){
+    work=crewed&&atDestination&&Math.abs(vehicle.speed||0)<5;
+    s.operation.crewPrompt=!crewed?'Keep a driver and gunner in the carrier':!atDestination?'Return the carrier to the cover point':`Cover the workshop · ${Math.ceil(Math.max(0,p.duration-s.phaseTime))} sec`;
+  }else if(p.crewTask==='extract'){
+    const present=living.filter(actor=>!actor.downed&&distance(actor,p)<p.radius);
+    // Surviving infantry must physically arrive too. Empty seats never grant
+    // a free escort credit, and a parked carrier cannot remotely extract.
+    work=atDestination&&present.length===living.length;
+    s.operation.crewPrompt=`Carrier ${atDestination?'at pickup':'must reach pickup'} · Squad ${present.length}/${living.length}`;
+  }
+  if(work)s.phaseTime+=dt;
+  s.progress=clamp(s.phaseTime/(p.duration||1),0,1);
+  if(s.phaseTime>=p.duration){s.operation.completed.push(p.id);s.operation.crewPrompt=null;hooks.advance(s);}
+  return true;
+}
 export function operationWork(s,inputs,dt,hooks){
-  const p=current(s);if(!p||!['interact','deliver','recon'].includes(p.kind))return false;
+  const p=current(s);if(!p)return false;
+  if(p.crewTask)return crewOperationWork(s,p,dt,hooks);
+  if(!['interact','deliver','recon'].includes(p.kind))return false;
   let worker=humanWorker(s,p,inputs,hooks);
   const leader=hooks.currentLeader(s),target=missionActionTarget(s)||p.lookAt||p;
-  const aiAllowed=standing(leader)&&!hooks.controlled(s,leader)&&s.waitUntil<=s.time&&s.squad.some(a=>hooks.controlled(s,a)&&standing(a)&&distance(a,leader)<260);
+  const aiAllowed=standing(leader)&&!leader.vehicleId&&(!p.requireInterior||buildingAt(s.world,leader)?.id===p.buildingId)&&!hooks.controlled(s,leader)&&s.waitUntil<=s.time&&s.squad.some(a=>hooks.controlled(s,a)&&standing(a)&&distance(a,leader)<260);
   if(p.kind==='recon'){
     worker=s.squad.find(a=>{
       const lookAt=reconLookPoint(s,p,a);
@@ -142,8 +196,8 @@ export function operationWork(s,inputs,dt,hooks){
       s.interactionPrompt='The required carrier has been destroyed.';return true;
     }
     if(vehicle&&!vehicle.wreck){
-      if(p.vehicleAction==='repair-release')repairVehicle(s,vehicle.id);
-      releaseVehicle(s,vehicle.id);
+      if(['repair','repair-release'].includes(p.vehicleAction))repairVehicle(s,vehicle.id);
+      if(p.vehicleAction!=='repair')releaseVehicle(s,vehicle.id);
     }else hooks.radio(s,'RADIO','The armored guard is no longer available. The chalk must bring the group out on foot.');
   }
   if(p.action==='pickup'&&item){item.status='carried';item.carrierId=worker.id;hooks.radio(s,worker.name.toUpperCase(),`${item.label} secured. I am carrying it.`);}

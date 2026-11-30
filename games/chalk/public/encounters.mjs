@@ -49,6 +49,8 @@ export const ENCOUNTERS = [
   [group('freight-service-lane','freight-observe',[{x:1580,y:1320},{x:1580,y:1120},{x:1580,y:920}],['rifleman','rifleman','flanker']),
     group('freight-western-road','freight-convoy',[{x:220,y:940},{x:340,y:1420},{x:740,y:1300}],['gunner','rifleman','flanker'],8),
     group('freight-loading-apron','freight-loading',[{x:2140,y:420},{x:1980,y:160},{x:2300,y:380}],['rifleman','gunner','flanker'])],
+  [group('motor-workshop-approach','motor-drive',[{x:1240,y:1160},{x:1200,y:1040},{x:1380,y:1300}],['rifleman','flanker','rifleman']),
+    group('motor-eastern-yard','motor-part',[{x:1640,y:1340},{x:2100,y:1360}],['rifleman','rifleman'])],
 ];
 export function initializeEncounters(s,hooks){
   const definitions=ENCOUNTERS[s.missionIndex]||[];

@@ -14,8 +14,8 @@ function travel(s,target,maxSeconds=60){
   }return false;
 }
 
-test('all fourteen missions create isolated, deterministic states and objectives',()=>{
-  assert.equal(MISSIONS.length,14);
+test('all fifteen missions create isolated, deterministic states and objectives',()=>{
+  assert.equal(MISSIONS.length,15);
   for(let m=0;m<MISSIONS.length;m++){const a=createGame({mission:m,seed:42}),b=createGame({mission:m,seed:42});assert.deepEqual(a,b);assert.equal(a.squad.length,4);assert.ok(getObjective(a).title);assert.equal(a.status,'playing');step(a,{moveX:1},1/30);assert.notEqual(pl(a).x,pl(b).x);}
 });
 test('collision and pathfinding keep mission routes reachable',()=>{
@@ -68,6 +68,9 @@ test('the human test driver yields through legal input even inside its follow di
 });
 
 for(let mission=0;mission<MISSIONS.length;mission++){
+  // Crew missions exercise their actual seat actions and vehicle controls in
+  // crew-mission.test.mjs, rather than this infantry-following driver.
+  if(MISSIONS[mission].crewOperation)continue;
   test(`${MISSIONS[mission].title} progresses with an AI leader and a human keeping up`,()=>{
     const s=quietMission(createGame({mission,role:'member',seed:17}));
     for(let frame=0;frame<30*720&&s.status==='playing';frame++){

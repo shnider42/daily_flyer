@@ -160,7 +160,9 @@ test('either human can stabilize crew or clear barriers without doubling progres
   assert.ok(Math.abs(c.convoyClear-2/30)<1e-12);
 });
 
-for(const [mission,definition] of MISSIONS.entries())test(`two humans complete ${definition.title} with two AI squad mates`,()=>{
+// Motor Pool's real boarding/driving/dismount input loop is covered separately
+// in crew-mission.test.mjs; this helper supplies infantry movement only.
+for(const [mission,definition] of MISSIONS.entries())if(!definition.crewOperation)test(`two humans complete ${definition.title} with two AI squad mates`,()=>{
     const s=quietMission(createCoop({mission,difficulty:'story'}));
     for(let frame=0;frame<30*720&&s.status==='playing';frame++){
       const objective=getObjective(s),inputs={};

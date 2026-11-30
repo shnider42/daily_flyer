@@ -12,6 +12,10 @@
  *   tactical_ping {id,epoch,point}; any live assigned soldier may mark a location.
  *   field_support {id,epoch,point}; request the one finite relief commitment.
  *   select_soldier {id,epoch,actorId}; either player chooses any unclaimed soldier.
+ *   vehicle_action {id,epoch,action,vehicleId?,seat?,withCompanion?}; the authenticated player
+ *   acts through their assigned soldier. Crew changes advance the input epoch.
+ *   Driver movement and gunner aim/fire reuse ordinary controls; each station
+ *   accepts only its occupant's input. A station change requires a fresh trigger.
  * Room soldiers=[{id,slot,slotId,name,role,commander,alive,downed,claimedBy,connected}] includes all
  * four actors even in the briefing. Disconnected players reserve their selection
  * during reconnect grace. Changing selection advances the epoch without resetting
@@ -20,9 +24,9 @@
  * Shared play has no global pause: opening a local menu sends neutral input.
  * Explicit neutral frames carry cancelActions:true to discard pending one-shots.
  */
-// Version 13 adds scoped magnification, night vision and latched rocket use.
+// Version 14 adds authoritative APC crew actions and station input ownership.
 // Both ends refresh together; combat statistics remain server authoritative.
-export const PROTOCOL = 13;
+export const PROTOCOL = 14;
 export const SIMULATION_HZ = 30;
 export const INPUT_HZ = 30;
 export const SNAPSHOT_HZ = 10;
@@ -34,6 +38,16 @@ export const THROW_ACTIONS = Object.freeze(['frag','flashbang','grenade','smoke'
 export const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
 export const normalizeRoomCode = code => String(code || '').trim().toUpperCase().replace(/[\s-]/g, '');
 export const validRoomCode = code => ROOM_CODE_PATTERN.test(normalizeRoomCode(code));
+/** Discrete intent only: never accept an actor override or client vehicle stats. */
+export function cleanVehicleAction(raw) {
+  if (!raw || typeof raw!=='object' || Array.isArray(raw) || Object.hasOwn(raw,'actorId') ||
+      !['board','exit','seat'].includes(raw.action)) return null;
+  if (raw.vehicleId!==undefined && (!Number.isSafeInteger(raw.vehicleId) || raw.vehicleId<1)) return null;
+  if (raw.seat!==undefined && !['driver','gunner'].includes(raw.seat)) return null;
+  if (raw.withCompanion!==undefined && typeof raw.withCompanion!=='boolean') return null;
+  return {action:raw.action,...(raw.vehicleId!==undefined?{vehicleId:raw.vehicleId}:{}),
+    ...(raw.seat!==undefined?{seat:raw.seat}:{}),...(raw.action==='board'&&raw.withCompanion!==undefined?{withCompanion:raw.withCompanion}:{})};
+}
 const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
 const number = n => Number.isFinite(n) ? n : 0;
 export function cleanInput(raw = {}) {

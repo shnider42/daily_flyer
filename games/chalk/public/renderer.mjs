@@ -1298,12 +1298,17 @@ export class Renderer {
     }
   }
 
-  drawVehicle(ctx, v, time, simulationTime = time) {
+  drawVehicle(ctx, v, time, simulationTime = time, crewSeat = null) {
     if (v.kind === 'helicopter' || v.kind === 'crash') { this.drawHelicopter(ctx, v.x, v.y, finite(v.angle), false, time); return; }
     ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(finite(v.angle));
     const w = finite(v.hullLength, finite(v.w, 64)), h = finite(v.hullWidth, finite(v.h, 34)), tank = v.kind === 'tank', apc = v.kind === 'apc' || tank;
     const hostile = v.team === 'enemy', wrecked = v.destroyed || (v.hp ?? 1) <= 0;
     const paint = wrecked ? '#4a4d40' : hostile ? '#8c745c' : tank ? '#69785c' : apc ? '#818a70' : '#8e9277';
+    if (crewSeat && !wrecked) {
+      ctx.lineWidth = 1.7 / this.camera.zoom;
+      roundRect(ctx, -w / 2 - 7, -h / 2 - 7, w + 14, h + 14, 8, null, COLORS.player);
+      ctx.fillStyle = COLORS.player; ctx.beginPath(); ctx.moveTo(w / 2 + 16, 0); ctx.lineTo(w / 2 + 9, -5); ctx.lineTo(w / 2 + 9, 5); ctx.closePath(); ctx.fill();
+    }
     ctx.fillStyle = 'rgba(19,26,21,.37)'; ctx.fillRect(-w / 2 + 7, -h / 2 + 8, w, h);
     for (const yy of [-h / 2 - 4, h / 2 - 1]) {
       ctx.fillStyle = '#262d27'; ctx.fillRect(-w / 2 + 7, yy, apc ? w - 14 : 13, 6);
@@ -1318,6 +1323,7 @@ export class Renderer {
       if (tank) roundRect(ctx, -15, -13, 32, 26, 5, hostile ? '#7c624c' : '#657651', '#354331');
       else circle(ctx, -3, 0, 11, hostile ? '#80694f' : '#6a795e', '#3b4a38', 2);
       const barrel = tank ? w * .65 : 30;
+      if (crewSeat === 'gunner' && !wrecked) line(ctx, barrel + 8, 0, barrel + 42, 0, '#cae1bc88', 1.3 / this.camera.zoom);
       line(ctx, 0, 0, barrel, 0, '#334131', tank ? 7 : 5);
       line(ctx, 10, -1, barrel - 3, -1, '#a4aa87', 1.3);
       if (!wrecked && Number.isFinite(v.shotAt) && simulationTime >= v.shotAt && simulationTime - v.shotAt < (v.lastWeapon === 'tank-cannon' ? .17 : .08)) {
@@ -1335,6 +1341,7 @@ export class Renderer {
     ctx.fillStyle = '#d0c696'; ctx.fillRect(w / 2 - 2, -h / 2 + 3, 3, 6); ctx.fillRect(w / 2 - 2, h / 2 - 9, 3, 6);
     if ((v.hp ?? 1) <= 0) { ctx.globalAlpha = .8; circle(ctx, 0, 0, h * .65, '#343b2d'); }
     ctx.restore();
+    if (crewSeat && !wrecked && this.camera.zoom > .45) this.worldLabel(v.x, v.y + Math.max(w, h) / 2 + 20 / this.camera.zoom, crewSeat === 'driver' ? 'YOU · DRIVER' : 'YOU · GUNNER', COLORS.player, 10);
     if (v.disabled && !wrecked && this.camera.zoom > .55) this.worldLabel(v.x, v.y - h / 2 - 16, hostile ? 'IMMOBILIZED' : 'IMMOBILIZED · AID TO REPAIR', '#e1c798', 10);
     if (v.waiting && this.camera.zoom > .55) this.worldLabel(v.x, v.y - 34, typeof v.waiting === 'string' ? v.waiting : 'CONVOY WAITING', '#e1c798', 11);
   }
@@ -1344,7 +1351,7 @@ export class Renderer {
   }
 
   drawActor(ctx, actor, state, time, view) {
-    if (actor.alive === false) return;
+    if (actor.alive === false || actor.vehicleId != null) return;
     const isPlayer = actor.id === state.playerId, squadmate = actor.team === 'squad', alliedPatrol = actor.team === 'allied', ally = squadmate || alliedPatrol, civilian = actor.team === 'civilian', survivor = actor.team === 'survivor';
     const radius = Math.max(7, finite(actor.radius, 10)), profile = ally ? roleProfile(actor) : null;
     const appearance = personAppearance(actor);
@@ -1685,7 +1692,7 @@ export class Renderer {
   drawTouchAim(state, view) {
     if (!view.touch || !view.aim || view.menu || view.showMap) return;
     const player = (state.squad || []).find(a => a.id === state.playerId);
-    if (!player || player.downed || player.alive === false || !Number.isFinite(view.aim.x) || !Number.isFinite(view.aim.y)) return;
+    if (!player || player.downed || player.alive === false || player.vehicleSeat === 'driver' || !Number.isFinite(view.aim.x) || !Number.isFinite(view.aim.y)) return;
     if (this.isScoped(player, view)) return;
     const start = this.worldToScreen(player.x, player.y), target = this.worldToScreen(view.aim.x, view.aim.y);
     const dx = target.x - start.x, dy = target.y - start.y, distance = Math.hypot(dx, dy);
@@ -1710,7 +1717,7 @@ export class Renderer {
   drawDesktopAim(state, view) {
     if (view.touch || !view.pointer || view.menu || view.showMap || view.paused) return;
     const {x,y} = view.pointer, player = state.squad?.find(actor => actor.id === state.playerId);
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !player?.alive || player.downed) return;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !player?.alive || player.downed || player.vehicleSeat === 'driver') return;
     if (this.isScoped(player, view)) return;
     const ctx = this.ctx, scale = clamp(finite(view.crosshairScale,1), .5, 3);
     const color = {white:'#eff2df', amber:'#edbd72', teal:'#9de4d5'}[view.aimColor] || '#eff2df';
@@ -1973,14 +1980,14 @@ export class Renderer {
   }
 
   isScoped(player, view = {}) {
-    return !view.menu && !view.showMap && player?.alive !== false && !player?.downed &&
+    return !view.menu && !view.showMap && player?.alive !== false && !player?.downed && !player?.vehicleId &&
       roleProfile(player).observationMode === 'scope' && (player?.observing || view.observing);
   }
 
   nightVisionActive(state, view = {}) {
     const player = this.opticsActor(state, view);
     return !view.menu && !view.showMap && missionLighting(state) === 'night' &&
-      player?.alive !== false && !player?.downed && roleProfile(player).hasNightVision === true &&
+      player?.alive !== false && !player?.downed && !player?.vehicleId && roleProfile(player).hasNightVision === true &&
       (typeof view.nightVision === 'boolean' ? view.nightVision : player.nightVision) === true;
   }
 
@@ -2019,7 +2026,7 @@ export class Renderer {
   drawObservation(state, view) {
     if (view.menu || view.showMap) return;
     const player = this.opticsActor(state, view);
-    if (!player || !canObserve(player) || player.downed || player.alive === false || !(player.observing || view.observing)) return;
+    if (!player || player.vehicleId || !canObserve(player) || player.downed || player.alive === false || !(player.observing || view.observing)) return;
     const ctx = this.ctx, x = this.safeRect.cx, y = view.touch ? this.safeRect.top + 17 : 84;
     ctx.save(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.font = `600 ${view.touch ? 12 : 13}px ui-monospace, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2154,10 +2161,11 @@ export class Renderer {
 
   keepDesktopActorClear(player, world, obstacles, squad = []) {
     if (!Array.isArray(obstacles) || !obstacles.length) return;
-    const margin = 32, width = this.width, height = this.height, zoom = this.camera.zoom;
+    const margin = player?.vehicleId ? Math.max(50, 62 * this.camera.zoom) : 32, width = this.width, height = this.height, zoom = this.camera.zoom;
     // The app measures HUD geometry outside the rendering loop and replaces
     // this array when it changes. The renderer never asks the DOM for layout.
-    if (this.desktopObstacleSource !== obstacles || this.desktopObstacleWidth !== width || this.desktopObstacleHeight !== height) {
+    if (this.desktopObstacleSource !== obstacles || this.desktopObstacleWidth !== width || this.desktopObstacleHeight !== height || this.desktopObstacleMargin !== margin) {
+      this.desktopObstacleMargin = margin;
       this.desktopObstacleSource = obstacles; this.desktopObstacleWidth = width; this.desktopObstacleHeight = height;
       this.desktopObstacles = obstacles.filter(r => r && [r.left,r.top,r.right,r.bottom].every(Number.isFinite) && r.right > r.left && r.bottom > r.top && r.right > 0 && r.bottom > 0 && r.left < width && r.top < height)
         .map(r => ({left:Math.max(-margin,r.left-margin),top:Math.max(-margin,r.top-margin),right:Math.min(width+margin,r.right+margin),bottom:Math.min(height+margin,r.bottom+margin)}));
@@ -2431,7 +2439,8 @@ export class Renderer {
     for (const prop of world.props || []) if (this.isDynamicProp(prop) && this.inView(prop.x, prop.y, 150)) this.drawProp(ctx, prop, time, true);
     this.drawOperationObjects(ctx, state, view);
     this.drawObjective(state, time, view); this.drawStoryOpportunities(state, view); this.drawOrder(state, time, view);
-    for (const v of state.vehicles || []) if ((v.team !== 'enemy' || enemyInSharedSight(state, v)) && this.inView(v.x, v.y, 140)) this.drawVehicle(ctx, v, time, state.time || 0);
+    const crewPlayer = (state.squad || []).find(actor => actor.id === state.playerId);
+    for (const v of state.vehicles || []) if ((v.team !== 'enemy' || enemyInSharedSight(state, v)) && this.inView(v.x, v.y, 140)) this.drawVehicle(ctx, v, time, state.time || 0, crewPlayer?.vehicleId === v.id ? crewPlayer.vehicleSeat : null);
     this.visibleEnemies.length = 0;
     for (const actor of state.enemies || []) if (actor.alive !== false && this.inView(actor.x, actor.y, 65) && this.houseVisibility(actor, view) > .01 && this.actorVisible(state, actor)) this.visibleEnemies.push(actor);
     this.visibleAllies.length = 0;

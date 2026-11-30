@@ -14,6 +14,7 @@ const shapes = {
   truck: { hullLength: 76, hullWidth: 40, maxHp: 180, speed: 55, armored: false },
 };
 export const ARMOR_LIMITS = Object.freeze({ maxIndependent: 2, cannonRange: 820, mgRange: 580, repairDuration: 6, repairRange: 112 });
+export const CREW_LIMITS = Object.freeze({ boardRange: 112, stoppedSpeed: 3, forwardSpeed: 86, reverseSpeed: 43, acceleration: 68, brake: 155, turnRate: 1.05 });
 
 function localPoint(vehicle, point) {
   const dx = point.x - vehicle.x, dy = point.y - vehicle.y, angle = vehicle.angle || 0;
@@ -83,11 +84,15 @@ function normalizeVehicle(vehicle) {
   vehicle.preparing = false; vehicle.preparingUntil = 0; vehicle.holdPosition ||= false;
   vehicle.repairProgress = 0; vehicle.repairLocked ||= false;
   vehicle.visible = vehicle.team !== 'enemy';
+  if (vehicle.crewEnabled === true && vehicle.kind === 'apc' && vehicle.team !== 'enemy') {
+    vehicle.crew = { driver: vehicle.crew?.driver ?? null, gunner: vehicle.crew?.gunner ?? null };
+    vehicle.speed = 0; vehicle.moving = false; vehicle.engineRunning = false; vehicle.repairLocked = false;
+  }
 }
 
 function controller(vehicle, definition = {}) {
   return { vehicleId: vehicle.id, route: (definition.route || []).map(point => ({ ...point })), routeIndex: 0,
-    loop: !!definition.loop, active: definition.active !== false, locked: definition.active === false,
+    loop: !!definition.loop, active: vehicle.crewEnabled || definition.active !== false, locked: !vehicle.crewEnabled && definition.active === false,
     convoy: !!definition.convoy, targetId: null, targetType: null, planIn: .2 + (vehicle.id % 5) * .07,
     cannonIn: vehicle.team === 'enemy' ? 7 : 4, mgIn: 1.2, warmup: 0, burst: 0,
     speed: shapes[vehicle.kind]?.speed || 45 };
@@ -108,7 +113,8 @@ export function initializeArmoredVehicles(state) {
   for (const definition of definitions.slice(0, ARMOR_LIMITS.maxIndependent)) {
     const vehicle = { id: ++state.nextId, kind: definition.kind, armorKey: definition.key, name: definition.name,
       team: definition.team, x: definition.x, y: definition.y, angle: definition.angle || 0,
-      disabled: !!definition.disabled, active: definition.active !== false, hp: shapes[definition.kind].maxHp,
+      disabled: !!definition.disabled, active: definition.active !== false, hp: definition.hp ?? shapes[definition.kind].maxHp,
+      maxHp: definition.maxHp, mobility: definition.mobility, maxMobility: definition.maxMobility, crewEnabled: definition.crewEnabled === true,
       ammo: { cannon: definition.cannonAmmo || 0, mg: definition.mgAmmo || 0 }, convoy: !!definition.convoy };
     normalizeVehicle(vehicle); state.vehicles.push(vehicle);
     const control = controller(vehicle, definition);
@@ -160,7 +166,7 @@ export function vehiclePoseClear(state, vehicle, pose) {
   for (const actor of [...(state.squad || []), ...(state.allies || []), ...(state.enemies || []), ...(state.civilians || []), ...(state.survivors || [])]) {
     // Use the same physical radius as infantry collision. Extra invisible
     // padding here would deadlock a carrier beside a legally standing escort.
-    if (actor.alive && segmentVehicleEntry(proposed, actor, actor, actor.radius || 13) === 0) return false;
+    if (actor.alive && actor.vehicleId == null && segmentVehicleEntry(proposed, actor, actor, actor.radius || 13) === 0) return false;
   }
   return true;
 }
@@ -217,7 +223,7 @@ function visibleTarget(state, vehicle, target, hooks) {
   return !getSolidWalls(state.world).some(obstacle => Number.isFinite(segmentBoxEntry(vehicle, end, obstacle))) &&
     !vehiclesBlockLine(state, vehicle, end, vehicle.id) && (!hooks.combatLOS || hooks.combatLOS(state, vehicle, end));
 }
-function opposingActors(state, vehicle) { return vehicle.team === 'enemy' ? [...(state.squad || []), ...(state.allies || [])] : state.enemies || []; }
+function opposingActors(state, vehicle) { return (vehicle.team === 'enemy' ? [...(state.squad || []), ...(state.allies || [])] : state.enemies || []).filter(actor => actor.vehicleId == null); }
 function selectTarget(state, vehicle, hooks) {
   const candidates = [...opposingActors(state, vehicle).filter(standing), ...(state.vehicles || []).filter(other => activeHull(other) && !other.wreck && other.hp > 0 && (other.team === 'enemy') !== (vehicle.team === 'enemy'))];
   const range = vehicle.ammo.cannon > 0 ? ARMOR_LIMITS.cannonRange : ARMOR_LIMITS.mgRange;
@@ -231,6 +237,105 @@ function safeCannonTarget(state, vehicle, target) {
     !(state.vehicles || []).some(other => other !== vehicle && other.team === vehicle.team && !other.wreck && distance(other, target) < 165);
 }
 
+const crewActor = (state, vehicle, seat) => (state.squad || []).find(actor => actor.id === vehicle.crew?.[seat] &&
+  actor.vehicleId === vehicle.id && actor.vehicleSeat === seat && standing(actor));
+const humanCrew = (state, actor, hooks) => hooks.isControlled ? hooks.isControlled(state, actor) : state.coop ? (state.humanIds || []).includes(actor.id) : actor.id === state.playerId;
+const approach = (value, target, amount) => value < target ? Math.min(target, value + amount) : Math.max(target, value - amount);
+
+function crewDriveTarget(state, vehicle, control) {
+  const stage = state.stages?.[state.stageIndex];
+  if (stage?.crewTask && ['drive', 'cover', 'extract'].includes(stage.crewTask) &&
+      (!stage.vehicleId || stage.vehicleId === vehicle.id || stage.vehicleId === vehicle.armorKey)) {
+    return { x: stage.x, y: stage.y, stopRadius: stage.stopRadius || 30 };
+  }
+  // An authored crew operation parks for all infantry work. It must never
+  // drive away on its fallback route while the squad retrieves a component.
+  if (state.mission?.crewOperation || state.stages?.some(phase => phase.crewTask)) return null;
+  if (!control.active || control.locked || !control.route.length) return null;
+  let target = control.route[control.routeIndex];
+  if (distance(vehicle, target) < 12) {
+    if (control.routeIndex + 1 < control.route.length) control.routeIndex++;
+    else if (control.loop) control.routeIndex = 0;
+    else return null;
+    target = control.route[control.routeIndex];
+  }
+  return { ...target, stopRadius: 8 };
+}
+
+function driveCrewVehicle(state, vehicle, control, driver, dt, hooks) {
+  vehicle.engineRunning = !!driver && !vehicle.wreck;
+  control.driveTarget = null;
+  if (!driver || vehicle.disabled || vehicle.wreck) { vehicle.speed = 0; vehicle.moving = false; return; }
+  const human = humanCrew(state, driver, hooks), input = human ? hooks.inputFor?.(state, driver) || {} : {};
+  const target = !human && !vehicle.holdPosition ? crewDriveTarget(state, vehicle, control) : null;
+  let mx = human && Number.isFinite(input.moveX) ? input.moveX : 0, my = human && Number.isFinite(input.moveY) ? input.moveY : 0;
+  let throttle = Math.min(1, Math.hypot(mx, my));
+  if (target) {
+    const length = distance(vehicle, target);
+    if (length > target.stopRadius) { mx = (target.x - vehicle.x) / length; my = (target.y - vehicle.y) / length; throttle = Math.min(1, (length - target.stopRadius) / 32); }
+  }
+  const hasInput = throttle > .06;
+  let desiredSpeed = 0;
+  if (hasInput) {
+    const desired = Math.atan2(my, mx), reverse = Math.abs(angleDelta(vehicle.angle || 0, desired)) > Math.PI * .58;
+    const heading = reverse ? desired + Math.PI : desired;
+    const turn = clamp(angleDelta(vehicle.angle || 0, heading), -CREW_LIMITS.turnRate * dt, CREW_LIMITS.turnRate * dt);
+    const pose = { x: vehicle.x, y: vehicle.y, angle: (vehicle.angle || 0) + turn };
+    if (vehiclePoseClear(state, vehicle, pose)) vehicle.angle = pose.angle;
+    const alignment = Math.max(0, Math.cos(angleDelta(vehicle.angle, heading)));
+    desiredSpeed = (reverse ? -CREW_LIMITS.reverseSpeed : CREW_LIMITS.forwardSpeed) * throttle * alignment * alignment;
+    control.driveTarget = target || { x: vehicle.x + mx * 200, y: vehicle.y + my * 200 };
+  }
+  const speed = Number.isFinite(vehicle.speed) ? vehicle.speed : 0;
+  // Reversing always brakes through zero first; releasing the stick is a
+  // deliberate brake, not an indefinite coast. Mobility damage slows travel.
+  const limit = .45 + .55 * clamp(vehicle.mobility / (vehicle.maxMobility || 100), 0, 1);
+  desiredSpeed *= limit;
+  const opposite = speed * desiredSpeed < 0;
+  const rate = !hasInput || opposite || Math.abs(desiredSpeed) < Math.abs(speed) ? CREW_LIMITS.brake : CREW_LIMITS.acceleration;
+  vehicle.speed = approach(speed, opposite ? 0 : desiredSpeed, rate * dt);
+  if (Math.abs(vehicle.speed) < .05) vehicle.speed = 0;
+  vehicle.moving = false;
+  const travel = vehicle.speed * dt, steps = Math.max(1, Math.ceil(Math.abs(travel) / 3));
+  for (let index = 0; index < steps && travel; index++) {
+    const pose = { x: vehicle.x + Math.cos(vehicle.angle) * travel / steps, y: vehicle.y + Math.sin(vehicle.angle) * travel / steps, angle: vehicle.angle };
+    if (!vehiclePoseClear(state, vehicle, pose)) { vehicle.speed = 0; break; }
+    vehicle.x = pose.x; vehicle.y = pose.y; vehicle.moving = true;
+  }
+}
+
+function updateCrewVehicle(state, vehicle, control, dt, hooks) {
+  const driver = crewActor(state, vehicle, 'driver'), gunner = crewActor(state, vehicle, 'gunner');
+  driveCrewVehicle(state, vehicle, control, driver, dt, hooks);
+  vehicle.preparing = false; control.mgIn = Math.max(0, control.mgIn - dt); control.planIn -= dt;
+  const human = !!gunner && humanCrew(state, gunner, hooks), authority = gunner ? `${gunner.id}:${human ? 'human' : 'ai'}` : null;
+  if (authority !== control.gunnerAuthority) { control.gunnerAuthority = authority; control.triggerArmed = false; control.targetId = null; control.planIn = 0; control.mgIn = .15; }
+  if (!gunner || vehicle.ammo.mg <= 0) return;
+  let target = null, fire = false;
+  if (human) {
+    const input = hooks.inputFor?.(state, gunner) || {};
+    if (!input.fire) control.triggerArmed = true;
+    if (Number.isFinite(input.aimX) && Number.isFinite(input.aimY) && Math.hypot(input.aimX - vehicle.x, input.aimY - vehicle.y) > 2) target = { x: input.aimX, y: input.aimY };
+    fire = input.fire === true && control.triggerArmed;
+  } else {
+    if (control.planIn <= 0) {
+      const choice = selectTarget(state, vehicle, hooks);
+      control.targetId = choice && !activeHull(choice) ? choice.id : null; control.planIn = .35;
+    }
+    target = opposingActors(state, vehicle).find(actor => actor.id === control.targetId && standing(actor));
+    fire = !!target && distance(vehicle, target) <= ARMOR_LIMITS.mgRange && visibleTarget(state, vehicle, target, hooks);
+  }
+  if (!target) return;
+  const desired = Math.atan2(target.y - vehicle.y, target.x - vehicle.x), turnRate = human ? 2.4 : 1.4;
+  vehicle.turretAngle += clamp(angleDelta(vehicle.turretAngle, desired), -turnRate * dt, turnRate * dt);
+  if (!fire || control.mgIn > 0 || Math.abs(angleDelta(vehicle.turretAngle, desired)) > .09) return;
+  const origin = muzzle(vehicle, vehicle.turretAngle, 'vehicle-mg');
+  if (getSolidWalls(state.world).some(wall => Number.isFinite(segmentBoxEntry(vehicle, origin, wall))) || vehiclesBlockLine(state, vehicle, origin, vehicle.id)) return;
+  vehicle.ammo.mg--; vehicle.shotAt = state.time; vehicle.lastWeapon = 'vehicle-mg';
+  control.burst = (control.burst + 1) % 5; control.mgIn = human ? .12 : control.burst ? .15 : 1.1;
+  hooks.fire?.(state, vehicle, target, { weapon: 'vehicle-mg', ...origin, angle: vehicle.turretAngle, speed: 900, damage: 18, range: 850, blastRadius: 0, actorId: gunner.id });
+}
+
 /** Fire hook contract: fire(state, vehicle, target, {weapon,x,y,angle,speed,
  * damage,range,blastRadius}). It must create a real projectile in the common
  * combat pipeline; the controller never applies remote target damage. */
@@ -239,6 +344,7 @@ export function updateArmoredVehicles(state, dt, hooks = {}) {
   for (const control of state.armorControl.units) {
     const vehicle = findArmoredVehicle(state, control.vehicleId);
     if (!vehicle || vehicle.wreck || vehicle.hp <= 0) continue;
+    if (vehicle.crewEnabled) { updateCrewVehicle(state, vehicle, control, dt, hooks); continue; }
     moveAlongRoute(state, vehicle, control, dt);
     control.cannonIn = Math.max(0, control.cannonIn - dt); control.mgIn = Math.max(0, control.mgIn - dt); control.planIn -= dt;
     if (control.planIn <= 0) {
@@ -280,13 +386,14 @@ export function damageVehicle(state, vehicle, hit = {}) {
   vehicle.hp = Math.max(0, vehicle.hp - damage); vehicle.mobility = Math.max(0, vehicle.mobility - mobilityDamage);
   vehicle.disabled = vehicle.mobility <= 0; vehicle.wreck = vehicle.hp <= 0; vehicle.destroyed = vehicle.wreck;
   vehicle.lastHitAt = state.time; vehicle.preparing = false;
-  if (vehicle.disabled || vehicle.wreck) vehicle.moving = false;
+  if (vehicle.disabled || vehicle.wreck) { vehicle.moving = false; if (vehicle.crewEnabled) vehicle.speed = 0; }
+  if (vehicle.wreck && vehicle.crewEnabled) vehicle.engineRunning = false;
   if (vehicle.wreck) { vehicle.disabled = true; vehicle.mobility = 0; vehicle.active = false; }
   return { accepted: true, damage, mobilityDamage, disabled: vehicle.disabled, destroyed: vehicle.wreck };
 }
 
 export function vehicleRepairTarget(state, actor) {
-  if (!standing(actor)) return null;
+  if (!standing(actor) || actor.vehicleId != null) return null;
   const vehicle = (state.vehicles || []).filter(item => activeHull(item) && item.team !== 'enemy' && item.disabled && !item.wreck && !item.repairLocked && distance(actor, item) <= ARMOR_LIMITS.repairRange)
     .sort((a, b) => distance(actor, a) - distance(actor, b))[0];
   if (!vehicle) return null;
@@ -319,6 +426,8 @@ export function issueArmorOrder(state, order, id = null) {
   for (const control of state.armorControl?.units || []) {
     const vehicle = findArmoredVehicle(state, control.vehicleId);
     if (!vehicle || vehicle.team === 'enemy' || vehicle.wreck || id !== null && vehicle.id !== id && vehicle.armorKey !== id) continue;
+    const driver = vehicle.crewEnabled && crewActor(state, vehicle, 'driver');
+    if (driver && humanCrew(state, driver, {})) continue;
     if (order === 'advance' && control.locked) continue;
     vehicle.holdPosition = order === 'hold'; control.active = order === 'advance'; vehicle.active = control.active; changed = true;
   }
@@ -331,7 +440,9 @@ export function publicVehicleView(vehicle) {
   const view = {};
   for (const key of ['id', 'kind', 'armorKey', 'name', 'team', 'x', 'y', 'angle', 'turretAngle', 'hp', 'maxHp', 'mobility', 'maxMobility',
     'disabled', 'wreck', 'destroyed', 'armored', 'hullLength', 'hullWidth', 'w', 'h', 'collidable', 'active', 'convoy', 'holdPosition', 'moving', 'visible',
-    'waiting', 'preparing', 'preparingUntil', 'shotAt', 'lastWeapon', 'muzzleUntil', 'lastHitAt', 'repairedAt', 'repairProgress', 'repairLocked']) if (vehicle[key] !== undefined) view[key] = vehicle[key];
+    'waiting', 'preparing', 'preparingUntil', 'shotAt', 'lastWeapon', 'muzzleUntil', 'lastHitAt', 'repairedAt', 'repairProgress', 'repairLocked',
+    'crewEnabled', 'speed', 'engineRunning']) if (vehicle[key] !== undefined) view[key] = vehicle[key];
   if (vehicle.ammo) view.ammo = { cannon: vehicle.ammo.cannon, mg: vehicle.ammo.mg };
+  if (vehicle.crewEnabled) view.crew = { driver: vehicle.crew?.driver ?? null, gunner: vehicle.crew?.gunner ?? null };
   return view;
 }

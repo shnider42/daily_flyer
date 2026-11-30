@@ -7,14 +7,14 @@
   <meta name="description" content="CHALK: a top-down squad game inspired by the Battle of Mogadishu. Lead four soldiers or follow an AI leader through four campaign chapters and ten fictional field operations, solo or with a friend.">
   <title>CHALK — Mogadishu, 1993</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=1.23.0">
+  <link rel="stylesheet" href="style.css?v=1.24.0">
 </head>
 <body class="in-menu" data-guidance="simple">
   <main id="game" aria-label="CHALK squad game">
     <div id="battlefield"><canvas id="world" tabindex="0" aria-label="Battlefield. Move with W A S D, aim with the mouse, hold left mouse to fire. E to assist, R to reload. Press Escape for controls."></canvas></div>
     <div class="film-grain" aria-hidden="true"></div>
     <div id="menu" class="menu-screen">
-      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">SQUAD CAMPAIGN / 1.23.0</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
+      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">SQUAD CAMPAIGN / 1.24.0</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
       <div class="menu-layout">
         <section class="title-block">
           <p class="eyebrow"><span class="small-cross" aria-hidden="true">+</span> MOGADISHU · 3–4 OCTOBER 1993</p>
@@ -67,6 +67,13 @@
           <p id="fieldSupportStatus">Relief reserve ready.</p>
         </div>
         <div id="armorSupport" class="armor-support" hidden><p id="armorSupportStatus"></p><div><button id="armorHold" type="button">Hold armor</button><button id="armorAdvance" type="button">Resume route</button></div></div>
+        <section id="vehicleCrew" class="vehicle-crew" aria-label="APC crew" hidden>
+          <h3 id="crewTitle">APC crew</h3><p id="crewStatus"></p>
+          <div class="crew-stations"><button id="crewDriver" type="button">Take driver seat</button><button id="crewGunner" type="button">Take gunner seat</button></div>
+          <label id="crewCompanionOption" class="crew-companion"><input id="crewCompanion" type="checkbox" checked><span id="crewCompanionLabel">Bring a nearby squadmate</span></label>
+          <div class="crew-actions"><button id="crewHold" type="button">Hold here</button><button id="crewResume" type="button">Follow route</button><button id="crewExit" type="button">Dismount</button></div>
+          <p id="crewHint" class="crew-hint"></p>
+        </section>
       </section><section class="weapon-panel" aria-label="Your equipment"><div><span id="playerName">HALE</span><span id="healthText">100%</span></div><div class="health-track"><span id="healthBar"></span></div><p id="weaponName" class="weapon-name">M4</p><p class="ammo"><strong id="ammo">30</strong><span id="reserve">/ 150</span><span id="reloadLabel"></span></p><p id="ammoExplanation" class="ammo-explanation guidance-copy"></p><p id="equipmentHint" class="equipment-hint"></p><p id="smokeCount">Smoke × 2</p><div class="throwable-picker" role="group" aria-label="Selected throwable"><button data-throwable="frag" aria-pressed="true">Frag <span>2</span></button><button data-throwable="flashbang" aria-pressed="false">Flash <span>2</span></button><button data-throwable="smoke" aria-pressed="false">Smoke <span>2</span></button></div><p class="throwable-keys"><kbd data-control="cycleThrowable">Y</kbd> select · <kbd data-control="throwThrowable">N</kbd> throw</p><p id="throwableExplanation" class="throwable-explanation guidance-copy"></p><p id="specialtyText" class="specialty-text"></p><p id="flashStatus" class="flash-status" role="status"></p><button id="touchScopeZoom" class="scope-zoom-button" type="button" aria-label="Scope magnification 2 times" hidden><strong id="touchScopeZoomValue">2×</strong><span>Zoom</span></button></section></div>
       <aside id="equipmentSelector" class="equipment-selector" aria-label="Carried equipment" aria-describedby="equipmentSelectorHint" hidden>
         <header><strong>Equipment</strong><span id="equipmentSelectorBinding">Hold V + scroll</span></header>
@@ -81,17 +88,18 @@
     </div>
 
     <div id="touchControls" class="touch-controls" hidden>
-      <div id="moveStick" class="joystick" role="application" aria-label="Movement thumbstick"><div class="stick-base"><div class="stick-cross"></div><span class="stick-knob"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 3-3 3 3m-3-3v18m-3-3 3 3 3-3M6 9l-3 3 3 3m-3-3h18m-3-3 3 3-3 3"/></svg></span></div><span class="stick-label">MOVE</span></div>
+      <div id="moveStick" class="joystick" role="application" aria-label="Movement thumbstick"><div class="stick-base"><div class="stick-cross"></div><span class="stick-knob"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 3-3 3 3m-3-3v18m-3-3 3 3 3-3M6 9l-3 3 3 3m-3-3h18m-3-3 3 3-3 3"/></svg></span></div><span id="moveStickLabel" class="stick-label">MOVE</span></div>
       <div class="touch-actions">
         <button id="touchInteract" class="touch-assist" aria-label="Hold to assist"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg><span id="touchInteractLabel">Assist</span></button>
         <button id="touchReload" aria-label="Reload weapon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/></svg><span id="touchReloadLabel">Reload</span></button>
         <button id="touchRegroup" aria-label="Regroup squad"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M3 3l5 5M3 3v4m0-4h4m14 0-5 5m5-5h-4m4 0v4M3 21l5-5m-5 5v-4m0 4h4m14 0-5-5m5 5h-4m4 0v-4"/></svg><span id="touchRegroupLabel">Regroup</span></button>
         <div class="touch-dock">
           <button id="touchOrder" aria-label="Squad orders, support, and ping" aria-expanded="false" aria-controls="squadOrders"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="7" r="3"/><path d="M7 20v-3a5 5 0 0 1 10 0v3M5 7a2 2 0 0 0 0 4m14-4a2 2 0 0 1 0 4"/></svg><span id="touchOrderLabel">Squad</span></button>
-          <button id="touchGear" aria-label="Open equipment" aria-expanded="false" aria-controls="touchGearTray"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h14v14H5zM8 7V3h8v4M5 12h14M10 10v4h4v-4"/></svg><span>Gear</span></button>
+          <button id="touchGear" aria-label="Open equipment" aria-expanded="false" aria-controls="touchGearTray"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h14v14H5zM8 7V3h8v4M5 12h14M10 10v4h4v-4"/></svg><span id="touchGearLabel">Gear</span></button>
         </div>
         <section id="touchGearTray" class="touch-gear-tray" aria-label="Equipment" hidden>
-          <header><strong>Equipment</strong><button id="touchGearClose" type="button" aria-label="Close equipment">×</button></header>
+          <header><strong id="touchGearTitle">Equipment</strong><button id="touchGearClose" type="button" aria-label="Close equipment">×</button></header>
+          <div id="touchVehicleCrewHost"></div>
           <div class="utility-actions">
             <button id="touchSmoke" aria-label="Select grenade type"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 9h8l1 12H7L8 9zm2 0V6h4v3m-2-3V3h5"/></svg><span id="touchSmokeLabel">Frag</span><span class="throwable-cycle" aria-hidden="true">↻</span><span id="touchSmokeQty" class="action-count">2</span></button>
             <button id="touchThrow" aria-label="Drag to aim a grenade, release to throw"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 19c0-15 13-17 16-6m-4-2 4 2 1-4M3 20h4"/></svg><span id="touchThrowLabel">Drag throw</span></button>
@@ -256,6 +264,6 @@
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
   <noscript>This game needs JavaScript enabled.</noscript>
-  <script type="module" src="app.mjs?v=1.23.0"></script>
+  <script type="module" src="app.mjs?v=1.24.0"></script>
 </body>
 </html>

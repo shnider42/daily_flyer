@@ -1,6 +1,32 @@
 # CHALK
 
-Version 1.23.0 extends sniper reach, smooths scoped aiming, widens visual settings, strengthens nearby gunfire, and adds richer blast and armor effects. CHALK is a standalone Daily Flyer top-down squad game inspired by the Battle of Mogadishu, 3–4 October 1993. The four-person squad, missions, dialogue, and outcomes are fictionalized; the ten standalone operations are explicitly fictional scenarios.
+Version 1.24.0 adds the first playable APC crew and **Motor Pool**, the fifteenth mission. CHALK is a standalone Daily Flyer top-down squad game inspired by the Battle of Mogadishu, 3–4 October 1993. The four-person squad, missions, dialogue, and outcomes are fictionalized; the eleven standalone operations are explicitly fictional scenarios.
+
+## Playable APC crew: version 1.24.0
+
+**Motor Pool** puts two of the existing four soldiers into a generic APC. Board as driver or gunner, bring a named nearby AI companion or let a co-op partner take the other seat, then drive and cover a workshop. Dismount to recover a replacement component inside, carry it back to repair the carrier, and extract with the vehicle and every surviving soldier. The carrier is damageable throughout; destroying it fails the mission clearly. The other two squad members remain on foot.
+
+### Controls and mobile UI
+
+On mobile the existing **Gear** dock becomes **Board** near the APC and **Crew** while mounted. The smaller left stick drives; releasing it brakes and pulling behind the hull reverses. At the gunner station, the larger right stick aims and fires at the existing outer threshold; its aim-only region is unchanged. The gunner cannot steer and the driver cannot fire. Crew includes stopped dismount, station selection and Hold here / Follow route for an AI driver. There is no permanent mobile crew roster or added fire button.
+
+Desktop uses the existing movement and mouse aiming controls with a contextual Crew panel. Select an occupied AI station to control that soldier, or choose another soldier through the usual roster/shortcuts. Boarding, station changes, dismounting and reconnect clear stale inputs and require released fire before a new shot. The normal carried inventory, optics and grenade controls return on foot without replenishing supplies.
+
+### Physical crew and combat
+
+Stations contain original actors, preserving identity, health, equipment and squad command. No empty seat drives or fires, no remote companion teleports aboard, and no disconnect creates replacement crew. The full hull collides with walls, water, vehicles, people and casualties. Safe side/rear exits are checked against those same obstacles. The mounted MG has finite ammunition, a turning turret, physical projectiles and ordinary cover/damage/sound rules. Explosive hull hits injure actual occupants; wreck ejection preserves injuries and requires legal geometry.
+
+The controlled hull is outlined and shows a forward marker and station label. The HUD separates soldier health from driver hull condition or gunner ammunition. The engine follows actual driver occupancy; existing track and turret audio follows physical movement.
+
+### Co-op and rollout
+
+Protocol **14** authenticates vehicle actions, rejects stale or forged requests, deduplicates transitions and anchors rendered crew to the interpolated vehicle. Disconnect hands the same reserved actor to AI; reconnect returns to that actor and station. Solo human-driver/AI-gunner, solo human-gunner/AI-driver and two-human station play share the same simulation.
+
+Only Motor Pool opts into crew control in this release. Existing required convoys remain on their verified AI routes. The shared authoring contract and backport gates are documented in [Vehicle crew](docs/vehicle-crew.md). Named Abrams/Bradley vehicles, commander/spotter stations and competitive squad-versus-squad play remain future work.
+
+### Validation
+
+The frozen release passes **746/746 tests** overall, **719/719** in the frontend build and **392/392** in the server gate (these suites overlap). Browser checks cover 375 × 667 portrait, 812 × 375 landscape and 1024 × 768 desktop CSS viewports. Release details are recorded in `public/release.json`. New tests cover the actual input handlers, physical driving and gunfire, hatch geometry, crew injury, a full mission with ordinary controls and normal combat, and two real network clients including ownership, disconnect and reconnect. Browser viewport checks do not replace physical-phone multitouch or speaker/headphone playtesting.
 
 ## Scope, explosions and armor sound: version 1.23.0
 
@@ -42,13 +68,13 @@ Cosmetic smoke does not become tactical smoke or alter damage, cover, collision 
 
 ### Tank status
 
-Armor remains **AI-operated**. Existing vehicles have solid moving hulls, independent turrets, finite ammunition, physical shells, weapon-dependent damage, mobility failures, six-second mobility repairs, wreck cover and commander's Hold armor / Resume route orders. Night Relief has friendly APCs; Breakwater and Gatehouse have friendly tanks; Split Channel has a hostile tank; Freight Line has a recovery carrier and hostile tank. Cordon and Dead Engine use trucks. These scenarios share the same vehicle foundation.
+In version 1.23, armor was **AI-operated**. Existing vehicles have solid moving hulls, independent turrets, finite ammunition, physical shells, weapon-dependent damage, mobility failures, six-second mobility repairs, wreck cover and commander's Hold armor / Resume route orders. Night Relief has friendly APCs; Breakwater and Gatehouse have friendly tanks; Split Channel has a hostile tank; Freight Line has a recovery carrier and hostile tank. Cordon and Dead Engine use trucks. These scenarios share the same vehicle foundation.
 
-Named **Abrams / Bradley** chassis and player **driver, gunner and commander/spotter** stations are still proposals in [Combined-arms roles](docs/combined-arms-roles.md). They are not offered as empty loadouts. The next useful crew implementation is one controllable vehicle with safe boarding/exiting, seat ownership, AI filling assigned living crew and matching desktop/mobile controls, before adding the second chassis. Competitive squad play remains [design only](docs/squad-versus-squad-design.md).
+Named **Abrams / Bradley** chassis and a **commander/spotter** station remain proposals in [Combined-arms roles](docs/combined-arms-roles.md). They are not offered as empty loadouts. Version 1.24 now supplies a generic APC with driver/gunner stations; see the current release section above. Competitive squad play remains [design only](docs/squad-versus-squad-design.md).
 
 ### Validation
 
-The full suite passes **705/705 tests**; the frontend build passes syntax checks and **678/678 tests**; the authoritative server gate passes **365/365 tests** (these suites overlap). Release validation is recorded in `public/release.json`. Automated coverage exercises the actual input handlers, target/camera transforms, long-range physical projectile hits and cover, event visibility/deduplication, settings migration and slider endpoints, audio routing/budgets and repeated co-op snapshots. Browser layout checks include 375 × 667 portrait, 812 × 375 landscape and 1024 × 768 desktop, including enlarged panels and scoped Gear placement. A 1280 × 720 preview also verified an actual launcher wall strike and the persistent breach rubble through ordinary Gear controls. Physical-phone multitouch and speaker/headphone listening remain outside these checks.
+The version 1.23 suite passed **705/705 tests**; its frontend build passed syntax checks and **678/678 tests**; its authoritative server gate passed **365/365 tests** (these suites overlap). Release validation is recorded in `public/release.json`. Automated coverage exercises the actual input handlers, target/camera transforms, long-range physical projectile hits and cover, event visibility/deduplication, settings migration and slider endpoints, audio routing/budgets and repeated co-op snapshots. Browser layout checks include 375 × 667 portrait, 812 × 375 landscape and 1024 × 768 desktop, including enlarged panels and scoped Gear placement. A 1280 × 720 preview also verified an actual launcher wall strike and the persistent breach rubble through ordinary Gear controls. Physical-phone multitouch and speaker/headphone listening remain outside these checks.
 
 ## Specialist loadouts and optics: version 1.22.0
 

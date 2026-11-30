@@ -23,6 +23,9 @@ test('a human following an AI leader keeps that destination during a convoy stag
 });
 
 for (let mission = 6; mission < MISSIONS.length; mission++) {
+  // Crew operations have an input driver in crew-mission.test.mjs which uses
+  // real boarding, vehicle controls and dismount actions as well as walking.
+  if (MISSIONS[mission].crewOperation) continue;
   test(`${MISSIONS[mission].title} finishes through human movement and every authored stage`, () => {
     const state = quietMission(createGame({ mission, seed: 17, role: 'leader', difficulty: 'story' }));
     assert.equal(state.mission.category, 'side');

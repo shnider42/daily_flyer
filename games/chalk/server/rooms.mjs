@@ -1,12 +1,12 @@
 // Small invitation rooms using Farwake's single-authority, authenticated-session model.
 import {randomBytes} from 'node:crypto';
-import {createGame,stepCoop,setHumanPlayers,issueCoopOrder,placePing,requestFieldSupport,getFieldSupportStatus,requestArmorOrder,chooseStoryOption,campaignOutcome,getNextCampaignMission,MISSIONS,DIFFICULTIES} from '../public/sim.mjs';
+import {createGame,stepCoop,setHumanPlayers,issueCoopOrder,placePing,requestFieldSupport,getFieldSupportStatus,requestArmorOrder,requestVehicleAction,chooseStoryOption,campaignOutcome,getNextCampaignMission,MISSIONS,DIFFICULTIES} from '../public/sim.mjs';
 import {publicVehicleView} from '../public/armored-vehicles.mjs';
 import {squadCanSeePoint} from '../public/visibility.mjs';
 import {SnapshotDeltaEncoder} from '../public/snapshot-delta.mjs';
 import {normalizeSquadRoles,validSquadRoles,isSquadCommander} from '../public/squad-roles.mjs';
 import {PROTOCOL,MAX_HUMANS,SIMULATION_HZ,SNAPSHOT_HZ,INPUT_TIMEOUT_MS,DISCONNECT_GRACE_MS,HOST_PROMOTION_MS,
-  normalizeRoomCode,validRoomCode,cleanInput,EMPTY_INPUT,THROW_ACTIONS,newRoomCode,newPlayerId,newSecret,secretHash,verifySecret,cleanName} from './protocol.mjs';
+  normalizeRoomCode,validRoomCode,cleanInput,cleanVehicleAction,EMPTY_INPUT,THROW_ACTIONS,newRoomCode,newPlayerId,newSecret,secretHash,verifySecret,cleanName} from './protocol.mjs';
 
 const emptyActions=()=>({reload:false,smoke:false,grenade:false,frag:false,flashbang:false,rocket:false,throwTargets:{}});
 
@@ -37,7 +37,7 @@ export class CoopRooms {
     return packet;
   }
   _newPlayer(slot,name){const token=newSecret();return {player:{id:newPlayerId(),name:cleanName(name,slot===0?'Squad leader':'Squad mate'),slot,
-    tokenHash:secretHash(token),peer:null,seq:0,input:{...EMPTY_INPUT},actions:emptyActions(),lastInput:this.now(),disconnectedAt:null,commands:new Map()},token};}
+    tokenHash:secretHash(token),peer:null,seq:0,input:{...EMPTY_INPUT},actions:emptyActions(),fireNeedsRelease:false,lastInput:this.now(),disconnectedAt:null,commands:new Map()},token};}
   _newGame(room){
     room.seed=this.seed();room.epoch++;room.tick=0;
     room.game=createGame({mission:room.mission,difficulty:room.difficulty,role:'leader',seed:room.seed,campaign:room.campaign,squadRoles:room.squadRoles});
@@ -49,7 +49,7 @@ export class CoopRooms {
     // The physical squad stays intact. A fresh epoch discards controls that were
     // sent for the previous ownership layout, including queued grenade releases.
     room.epoch++;
-    for(const p of room.players){p.input={...EMPTY_INPUT};p.actions=emptyActions();p.lastInput=this.now();}
+    for(const p of room.players){p.input={...EMPTY_INPUT};p.actions=emptyActions();p.fireNeedsRelease=true;p.lastInput=this.now();}
     this._syncHumans(room);
   }
   _publicRoom(room){
@@ -59,12 +59,12 @@ export class CoopRooms {
         role:isSquadCommander(actor)?'leader':'member',soldierName:actor.name,specialty:actor.role,connected:!!p.peer,ready:!!p.peer};}),
       soldiers:room.game.squad.map((actor,slot)=>{const owner=room.players.find(p=>p.slot===slot);return{
         id:actor.id,slot,slotId:actor.slotId,name:actor.name,role:actor.role,commander:isSquadCommander(actor),alive:actor.alive,downed:actor.downed,
-        claimedBy:owner?.id||null,connected:!!owner?.peer};})};
+        claimedBy:owner?.id||null,connected:!!owner?.peer,vehicleId:actor.vehicleId??null,vehicleSeat:actor.vehicleSeat??null};})};
   }
   _attach(room,p,peer,token){
     if(p.peer&&p.peer!==peer){const old=p.peer;old.roomCode=null;old.playerId=null;
       old.send({type:'replaced',reason:'This player connected in another tab.'});old.close?.(4009,'Session replaced');}
-    p.peer=peer;p.disconnectedAt=null;p.seq=0;p.input={...EMPTY_INPUT};p.actions=emptyActions();p.lastInput=this.now();p.commands.clear();
+    p.peer=peer;p.disconnectedAt=null;p.seq=0;p.input={...EMPTY_INPUT};p.actions=emptyActions();p.fireNeedsRelease=room.game.squad[p.slot].vehicleId!=null;p.lastInput=this.now();p.commands.clear();
     peer.roomCode=room.code;peer.playerId=p.id;peer.deltaEncoder=new SnapshotDeltaEncoder();peer.lastFullAt=0;
     room.lastActivity=this.now();room.emptySince=null;this._syncHumans(room);
     peer.send({type:'joined',session:{code:room.code,playerId:p.id,token},room:this._publicRoom(room)});
@@ -116,6 +116,8 @@ export class CoopRooms {
       if(!Number.isSafeInteger(message.seq)||message.seq<=p.seq||message.epoch!==room.epoch)return;
       const input=cleanInput(message.input);p.seq=message.seq;p.lastInput=this.now();
       if(statusOf(room)!=='playing'||message.cancelActions===true){p.input={...EMPTY_INPUT};p.actions=emptyActions();return;}
+      if(!input.fire)p.fireNeedsRelease=false;
+      else if(p.fireNeedsRelease)input.fire=false;
       p.actions.reload ||= input.reload;
       for(const action of THROW_ACTIONS){
         if(!input[action]||p.actions[action])continue;
@@ -182,9 +184,19 @@ export class CoopRooms {
       const owner=room.game.squad[p.slot];
       if(!owner.alive||owner.downed)return finish(false,'Your soldier must be able to act to request support.');
       if(!requestFieldSupport(room.game,point,owner.id))return finish(false,getFieldSupportStatus(room.game).text||'The relief team cannot accept that request.');
+    }else if(type==='vehicle_action'){
+      if(statusOf(room)!=='playing')return finish(false,'Deploy before boarding or changing vehicle stations.');
+      const action=cleanVehicleAction(message);
+      if(!action)return finish(false,'Choose an available vehicle station or dismount action.');
+      // The packet never chooses a soldier. Room ownership supplies the one
+      // existing actor that this authenticated player can move between seats.
+      const result=requestVehicleAction(room.game,room.game.squad[p.slot].id,action);
+      if(!result.ok)return finish(false,result.reason||'That vehicle action is unavailable.');
+      this._refreshAssignments(room);
+      room.reason=result.reason||'Vehicle crew updated.';
     }else if(type==='armor_order'){
       if(statusOf(room)!=='playing')return finish(false,'Deploy before giving armor orders.');
-      if(!requestArmorOrder(room.game,message.order,room.game.squad[p.slot].id))return finish(false,'Only the acting squad commander can order available friendly armor.');
+      if(!requestArmorOrder(room.game,message.order,room.game.squad[p.slot].id))return finish(false,'The acting commander may order friendly armor; a mounted gunner may direct their own AI driver.');
     }else if(type==='order'){
       if(statusOf(room)!=='playing')return finish(false,'Deploy before giving squad orders.');
       const order=message.order;

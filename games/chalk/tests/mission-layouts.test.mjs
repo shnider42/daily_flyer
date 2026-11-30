@@ -25,7 +25,7 @@ function assertRoute(state, from, to, label) {
 }
 
 test('four appended fictional missions have different connected topologies and preserve existing identities', () => {
-  assert.deepEqual(MISSIONS.slice(10).map(mission => mission.id), ['breakwater', 'split-channel', 'gatehouse', 'freight-line']);
+  assert.deepEqual(MISSIONS.slice(10, 14).map(mission => mission.id), ['breakwater', 'split-channel', 'gatehouse', 'freight-line']);
   assert.equal(buildMissionLayout({ seed: 17, missionIndex: 9 }), null);
   const topologies = new Set(), rhythms = new Set();
   for (const mission of missions) {

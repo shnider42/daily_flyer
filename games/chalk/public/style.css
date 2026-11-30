@@ -1053,3 +1053,30 @@ body.field-hud:not(.touch)[data-reduced-motion="true"] #hud * { transition: none
 .touch .weapon-panel .scope-zoom-button:focus-visible{outline:2px solid #d7e5b4;outline-offset:2px}
 .touch .touch-gear-tray .specialty-actions{flex-wrap:wrap}
 .touch .touch-gear-tray .specialty-actions button[aria-pressed="true"]{border-color:#d7e5b4;color:#ecf5dc;background:#30432c}
+
+/* Stations live in the existing Gear tray on touch screens. No permanent crew
+   roster competes with the battlefield or the two independently sized sticks. */
+.vehicle-crew{max-width:340px;margin-top:10px;padding-top:10px;border-top:1px solid #879c7655}
+.vehicle-crew h3{margin:0 0 5px;font:600 13px/1.35 var(--mono);color:#e1e9cf}
+.vehicle-crew p{margin:0 0 8px;color:#b8c7b0;font:12px/1.45 Arial,sans-serif}
+.crew-stations,.crew-actions{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
+.vehicle-crew button{flex:1;min-width:106px;min-height:44px;padding:8px;border:1px solid #8fa77b77;border-radius:6px;background:#203522;color:#e5ecd9;font:12px/1.35 Arial,sans-serif;touch-action:manipulation}
+.vehicle-crew button[aria-pressed="true"]{border-color:#cfddab;background:#30492d;color:#edf4dc}
+.vehicle-crew button:disabled{opacity:.55}
+.vehicle-crew button:focus-visible,.crew-companion:has(input:focus-visible){outline:2px solid #e1d899;outline-offset:2px}
+.crew-companion{display:flex;align-items:center;gap:9px;min-height:44px;margin:3px 0;color:#cbd7bd;font:12px/1.4 Arial,sans-serif;cursor:pointer}
+.crew-companion input{width:20px;height:20px;flex:none;accent-color:#bccf91}
+.vehicle-crew .crew-hint{margin:8px 0 0;color:#a6baa0;font-size:11px;max-width:330px}
+#touchVehicleCrewHost:not(:has(.vehicle-crew:not([hidden]))){display:none}
+.touch .touch-gear-tray:has(#vehicleCrew:not([hidden])){display:block;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.touch .touch-gear-tray:has(#vehicleCrew:not([hidden]))>header{position:sticky;top:-9px;z-index:2;background:#14241c}
+.touch .vehicle-crew{max-width:none;margin:0 0 12px;padding:0 0 10px;border-top:0;border-bottom:1px solid #879c7655}
+.touch .vehicle-crew button{position:static;inset:auto;transform:none;width:auto;height:auto;min-width:106px;min-height:44px;display:block;flex:1;padding:8px;pointer-events:auto}
+.touch.mounted .vehicle-crew{padding:0;margin:0;border:0}
+.touch.mounted .touch-gear-tray :is(.utility-actions,.touch-grenade-types,.touch-gear-hint,.specialty-actions),
+.mounted .weapon-panel :is(#smokeCount,.throwable-picker,.throwable-keys,#throwableExplanation,#ammoExplanation),
+.touch.mounted :is(#touchReload,#touchInteract){display:none}
+.touch.vehicle-gunner #moveStick{opacity:.35}
+.touch.vehicle-driver #aimStick{opacity:.35}
+.touch.mounted .weapon-panel .weapon-name{font-size:10px}
+body:not(.touch) #squadOrders:has(#vehicleCrew:not([hidden])){max-height:calc(100dvh - 240px);overflow:auto;scrollbar-width:thin}

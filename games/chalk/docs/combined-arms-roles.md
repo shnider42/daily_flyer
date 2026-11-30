@@ -1,6 +1,6 @@
 # Infantry specialists and future vehicle crews
 
-Status: implementation plan. This document does not add player driving, vehicle occupancy, vehicle classes, crew seats, competitive teams, or new historical campaign deployments. Current armor remains AI-operated. Sniper, anti-tank, and night-specialist work belongs in the shared infantry loadout system; the crew roles below should enter the playable selector only when their equipment and vehicle interactions work.
+Status: staged design. Version 1.24 implements one generic APC with **driver and gunner** stations using the existing squad, in the fictional Motor Pool operation. See [the shipped crew contract](vehicle-crew.md). Named Abrams/Bradley chassis, commander/spotter, dedicated crew loadouts, competitive teams, and new historical campaign deployments remain proposals. Existing convoy missions retain their AI control until separately authored and verified.
 
 ## Keep loadout, seat, and command separate
 
@@ -8,7 +8,7 @@ A loadout defines what a soldier carries. A vehicle seat defines the controls th
 
 All living soldiers should be able to use a free friendly seat. A crew loadout makes the supporting tasks more effective; it should not be the only way to move a stranded vehicle or complete a required objective. Do not expose a tank-driver class on an infantry-only mission if its distinguishing equipment has no working use.
 
-For the first crew implementation, use the existing four playable soldiers as occupants. Boarding changes their location and control mode; it does not create extra crew members or remove a casualty from the squad. Assigning three soldiers to a vehicle therefore leaves one of the four available on foot. A future dedicated vehicle squad can have a separate, explicit roster instead of silently increasing manpower.
+The first crew implementation uses the existing four playable soldiers as occupants. Boarding changes their location and control mode; it does not create extra crew members or remove a casualty from the squad. The two current APC stations leave two soldiers on foot; a future three-station vehicle would leave one. A future dedicated vehicle squad can have a separate, explicit roster instead of silently increasing manpower.
 
 ## Three active stations
 
@@ -18,7 +18,7 @@ For the first crew implementation, use the existing four playable soldiers as oc
 | **Gunner** | Aims the turret, chooses the available mounted weapon, manages ammunition and shot recovery | Compact carbine and observation equipment | Turret view is directional; relying on a target mark does not bypass line of sight or turn the weapon instantly |
 | **Commander / spotter** | Looks independently of the gunner, marks observed contacts, requests movement or target priorities, coordinates dismounts | Binoculars and radio/marker tools | Can report only observed contacts; a mark expires and never tracks a hidden actor |
 
-Treat these as three human-controllable stations, with loading represented by the weapon cycle in the first game version. This is a deliberate game abstraction, not a claim that every real vehicle has an identical crew arrangement. Do not add a fourth player whose only interaction is repeatedly pressing a reload button before the other seats are enjoyable.
+The proposed expansion would treat these as three human-controllable stations, with loading represented by the weapon cycle. The shipped generic APC currently has only driver and gunner. This is a deliberate game abstraction, not a claim that every real vehicle has an identical crew arrangement. Do not add a fourth player whose only interaction is repeatedly pressing a reload button before the other seats are enjoyable.
 
 The observer should have useful decisions rather than simply granting a passive accuracy bonus. An independent viewing direction, terrain-based ranging, time-limited contact reports, route checks, and a request to turn the turret are enough for an initial kit. The gunner retains firing authority. A spotter cannot forcibly redirect a human gunner's aim or reveal actors behind walls, smoke, terrain, or an unobserved corner.
 

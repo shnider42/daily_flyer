@@ -1186,7 +1186,8 @@ export class GameAudio {
       motion.set(vehicle.id, now - previous.at <= .35 ? previous : { speed: 0, tracks: 0, traverse: 0 });
     }
     for (const id of this.armorMotion.keys()) if (!ids.has(id)) this.armorMotion.delete(id);
-    const audible = vehicles.filter(vehicle => vehicle.active || motion.get(vehicle.id).tracks > .02 || motion.get(vehicle.id).traverse > .03)
+    const engineRunning = vehicle => vehicle.crewEnabled ? vehicle.engineRunning : vehicle.active;
+    const audible = vehicles.filter(vehicle => engineRunning(vehicle) || motion.get(vehicle.id).tracks > .02 || motion.get(vehicle.id).traverse > .03)
       .sort((a, b) => distance(a, player) - distance(b, player)).slice(0, 2);
     for (const vehicle of audible) {
       const movement = motion.get(vehicle.id), s = this._spatial(vehicle, player, state.world), base = `armor:${vehicle.id}`;
@@ -1197,7 +1198,7 @@ export class GameAudio {
           gain: gain * s.gain * this.levels.armor, lowpass: Math.min(lowpass, s.lowpass), highpass: name === 'engine' ? 28 : name === 'track' ? 110 : 130,
           pan: s.pan, rate, bus: 'effects' });
       };
-      if (vehicle.active) layer('engine', (vehicle.kind === 'tank' ? .13 : .11) + load * .02, vehicle.kind === 'tank' ? 850 : 1100, .76 + load * .3);
+      if (engineRunning(vehicle)) layer('engine', (vehicle.kind === 'tank' ? .13 : .11) + load * .02, vehicle.kind === 'tank' ? 850 : 1100, .76 + load * .3);
       if (load > .02) layer('track', .085 * load, 3200, .68 + load * .65);
       if (traverse > .03) layer('turret', .036 * traverse, 1500, .8 + traverse * .25);
     }

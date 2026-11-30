@@ -161,6 +161,68 @@ test('movement prediction respects walls, diagonal speed, incapacitation, and se
   const bounded=predictMovement(actor,{moveX:1},10,clear); assert.ok(bounded.x<=124.65,'prediction cannot run indefinitely ahead');
 });
 
+test('mounted prediction cannot walk or turn a soldier out of an authoritative vehicle station', () => {
+  const actor={id:1,x:300,y:500,angle:0,alive:true,vehicleId:90,vehicleSeat:'gunner',ammo:22,hp:81,moving:false};
+  const predicted=predictMovement(actor,{moveX:1,moveY:1,aimX:300,aimY:100,fire:true,rocket:true},.2,{width:1200,height:1200,buildings:[]});
+  assert.deepEqual(predicted,actor);
+});
+
+test('crew interpolation keeps both local and remote occupants on the same interpolated hull', () => {
+  const interpolator=new SquadInterpolator({delayMs:80});
+  const first={squad:[{id:1,x:300,y:500,angle:0,alive:true,vehicleId:90,vehicleSeat:'driver'},
+    {id:2,x:300,y:500,angle:0,alive:true,vehicleId:90,vehicleSeat:'gunner'}],
+    vehicles:[{id:90,x:300,y:500,angle:0,turretAngle:0,crew:{driver:1,gunner:2}}]};
+  const second=structuredClone(first);second.vehicles[0].x=330;second.vehicles[0].turretAngle=.5;
+  for(const actor of second.squad)actor.x=330;
+  interpolator.push(first,0);interpolator.push(second,100);
+  const view=structuredClone(second);interpolator.apply(view,130,1);
+  assert.ok(view.vehicles[0].x>300&&view.vehicles[0].x<330);
+  for(const actor of view.squad)assert.equal(actor.x,view.vehicles[0].x);
+  assert.equal(view.squad[1].angle,view.vehicles[0].turretAngle);
+  assert.ok(view.vehicles[0].turretAngle>0&&view.vehicles[0].turretAngle<.5);
+  const dismounted=structuredClone(second);Object.assign(dismounted.squad[1],{x:350,y:550,vehicleId:null,vehicleSeat:null});
+  interpolator.push(dismounted,200);const exited=structuredClone(dismounted);interpolator.apply(exited,220,1);
+  assert.equal(exited.squad[1].x,350,'a dismount snaps to the safe exit instead of passing through the hull');
+  assert.equal(exited.squad[1].y,550);
+});
+
+test('vehicle commands cancel queued controls and held fire stays blocked until a fresh release',async()=>{
+  const {client,socket}=await connectedClient();
+  try{
+    client.input({moveX:1,fire:true,frag:true,rocket:true});
+    const pending=client.vehicleAction({action:'board',vehicleId:90,seat:'gunner',withCompanion:true,ammo:999}),command=socket.sent.at(-1);
+    assert.deepEqual(command,{type:'vehicle_action',id:command.id,epoch:1,action:'board',vehicleId:90,seat:'gunner',withCompanion:true});
+    const neutral=socket.sent.at(-2);assert.equal(neutral.cancelActions,true);assert.equal(neutral.input.fire,false);
+    assert.equal(client._input.moveX,0);assert.deepEqual(client._edges,{});
+    socket.receive({type:'result',id:command.id,ok:true});await pending;
+    client.input({fire:true,aimX:500,aimY:500});client._sendInput();assert.equal(socket.sent.at(-1).input.fire,false);
+    client.clearInput();client.input({fire:true});client._sendInput();assert.equal(socket.sent.at(-1).input.fire,false,'a menu cancellation does not release the physical trigger');
+    client.input({fire:false});client._sendInput();client.input({fire:true});client._sendInput();assert.equal(socket.sent.at(-1).input.fire,true);
+    await assert.rejects(client.vehicleAction({action:'board',vehicleId:90,seat:'gunner',actorId:client.game.squad[1].id}),/station/);
+    await assert.rejects(client.vehicleAction({action:'teleport',vehicleId:90}),/station/);
+  }finally{client.leave();}
+});
+
+test('crew hydration copies only public stations and a station change rearms only after release',async()=>{
+  const {client,socket,encoder,setTime}=await connectedClient();
+  try{
+    const packet=fixture({time:.1,epoch:2}),actor=packet.state.squad[0];
+    Object.assign(actor,{vehicleId:90,vehicleSeat:'gunner',x:300,y:500});
+    packet.state.vehicles=[{id:90,kind:'apc',team:'ally',x:300,y:500,angle:0,turretAngle:.5,crewEnabled:true,
+      crew:{driver:packet.state.squad[2].id,gunner:actor.id,privateAim:{x:1000,y:500}},speed:0,engineRunning:true,
+      ammo:{mg:120,cannon:0},privateRoute:[{x:900,y:500}],gunnerTrigger:true}];
+    packet.state.armorControl={units:[{id:90,targetId:9999,crewTriggerReady:true}]};
+    const prepared=encoder.prepare(packet,{reset:true});setTime(100);socket.receive(prepared.packet);encoder.commit(prepared);
+    const vehicle=client.game.vehicles[0];
+    assert.deepEqual(vehicle.crew,{driver:packet.state.squad[2].id,gunner:actor.id});
+    assert.equal(vehicle.crewEnabled,true);assert.equal('privateRoute' in vehicle,false);assert.equal('gunnerTrigger' in vehicle,false);
+    assert.equal('armorControl' in client.game,false);
+    client.input({fire:true,moveX:1});client._sendInput();assert.equal(socket.sent.at(-1).input.fire,false);
+    setTime(150);const view=client.getState(.05);assert.equal(view.squad[0].x,view.vehicles[0].x);assert.equal(view.squad[0].y,view.vehicles[0].y);
+    client.input({fire:false});client._sendInput();client.input({fire:true});client._sendInput();assert.equal(socket.sent.at(-1).input.fire,true);
+  }finally{client.leave();}
+});
+
 test('independent allies interpolate without resurrecting contacts after sight is lost', () => {
   const interpolator = new SquadInterpolator({ delayMs: 80 });
   const first = { squad: [], allies: [{ id: 701, team: 'allied', x: 300, y: 200, angle: 0, alive: true }] };

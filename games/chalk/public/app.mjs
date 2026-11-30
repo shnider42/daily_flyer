@@ -1,20 +1,21 @@
-import { MISSIONS, createGame, step, issueOrder, placePing, requestFieldSupport, getFieldSupportStatus, requestArmorOrder, selectSquadMember, getObjective, hasLineOfSight, chooseStoryOption, getStoryInteraction, getStoryLeaderId, getMissionInteraction, getNextCampaignMission, campaignOutcome, normalizeCampaignCarry } from './sim.mjs';
-import { Renderer } from './renderer.mjs?v=1.22.0';
+import { MISSIONS, createGame, step, issueOrder, placePing, requestFieldSupport, getFieldSupportStatus, requestArmorOrder, requestVehicleAction, selectSquadMember, getObjective, hasLineOfSight, chooseStoryOption, getStoryInteraction, getStoryLeaderId, getMissionInteraction, getNextCampaignMission, campaignOutcome, normalizeCampaignCarry } from './sim.mjs';
+import { getVehicleCrewStatus } from './vehicle-crew.mjs';
+import { Renderer } from './renderer.mjs?v=1.24.0';
 import { GameAudio } from './audio.mjs';
-import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.22.0';
-import { touchControlLayout } from './touch-layout.mjs?v=1.22.0';
+import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.24.0';
+import { touchControlLayout } from './touch-layout.mjs?v=1.24.0';
 import { CoopClient } from './coop-client.mjs';
 import { coopServerURL } from './network-config.mjs';
-import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.22.0';
-import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.22.0';
-import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.22.0';
+import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.24.0';
+import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.24.0';
+import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.24.0';
 import { FramePacer, FrameMeter } from './performance.mjs';
 import { buildingAt } from './building-geometry.mjs';
 import { roleProfile, SQUAD_ROLES, DEFAULT_SQUAD_ROLES, normalizeSquadRoles, canObserve, canUseNightVision, observationBlocksFire, isSquadCommander } from './squad-roles.mjs';
 import { normalizeScopeZoom, scopeStatus } from './specialist-optics.mjs';
 import { HAND_GRENADES, flashIntensity } from './hand-grenades.mjs';
-import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.22.0';
-import { ControlsEditor } from './controls-editor.mjs?v=1.22.0';
+import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.24.0';
+import { ControlsEditor } from './controls-editor.mjs?v=1.24.0';
 import { GuidanceSession, guidanceDescription, explainObjective, contextualGuidance } from './guidance.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -40,6 +41,7 @@ const frameMeter = new FrameMeter();
 const touchQuery = matchMedia('(pointer: coarse)');
 let touch = preferences.touchControls ?? (touchQuery.matches || navigator.maxTouchPoints > 0);
 const squadRosterHome = $('squadRoster').parentElement;
+const vehicleCrewHome = $('vehicleCrew').parentElement;
 const desktopHudPanels = [...document.querySelectorAll('.topbar, .objective-panel, .story-radio, .squad-status-stack, .orders, .weapon-panel, .context-hint, .performance-stats')];
 let desktopHudBounds = [];
 let desktopHudPointer = null;
@@ -80,6 +82,9 @@ let interiorNotice = { scene: '', id: '', at: 0 };
 let touchAim = null;
 let interactionPointer = null;
 let gearOpen = false;
+let vehicleActionPending = false;
+let vehicleTransition = null;
+let vehicleTransitionCheck = null;
 let objectiveExpanded = false;
 let observing = false;
 let scopeZoom = 2;
@@ -369,10 +374,17 @@ function changeSetting(key, value) {
   preferences = normalizePreferences({ ...preferences, [key]: value }, defaults);
   applySettings(key); save();
 }
+function desktopControlHint(p = player()) {
+  const movement = ['moveUp','moveLeft','moveDown','moveRight'].map(bind).join(' ');
+  if (p?.vehicleId) return p.vehicleSeat === 'driver'
+    ? `${movement} steer · Release movement: brake · Pull behind hull: reverse · Crew: stations / dismount · ${bind('pause')} menu`
+    : `Mouse aim · ${bind('fire')} mounted MG · Crew: driver / hold / dismount · ${bind('map')} map · ${bind('pause')} menu`;
+  return `${movement} move · ${bind('fire')} fire / use · Hold ${bind('equipmentSelect')} + wheel: equipment · Wheel: zoom / scope power · ${bind('interact')} help · ${bind('map')} map · ${bind('pause')} menu`;
+}
 function syncControlHints() {
   for (const node of document.querySelectorAll('[data-control]')) text(node, bind(node.dataset.control));
   const movement = ['moveUp','moveLeft','moveDown','moveRight'].map(bind).join(' ');
-  text('desktopHint', `${movement} move · ${bind('fire')} fire / use · Hold ${bind('equipmentSelect')} + wheel: equipment · Wheel: zoom / scope power · ${bind('interact')} help · ${bind('map')} map · ${bind('pause')} menu`);
+  text('desktopHint', desktopControlHint());
   attr(canvas, 'aria-label', `Battlefield. Move with ${movement}. Aim with the mouse. Scroll up to zoom in on your soldier; scroll down to zoom out. Hold ${bind('equipmentSelect')} and scroll to select carried equipment; release to equip it. ${bind('fire')} fires or uses the equipped item; ${bind('interact')} helps. ${bind('ping')} places a marker without moving the squad. Escape cancels equipment selection or opens the mission menu.`);
   attr($('mapToggle'), 'title', `Map (${actionLabel('map', preferences.keyBindings)})`);
   attr($('pauseButton'), 'title', `Mission menu (${actionLabel('pause', preferences.keyBindings)})`);
@@ -539,6 +551,7 @@ function clearInput() {
   if (online()) coop.clearInput();
 }
 function startMission(index = selectedMission, { restart = false, fresh = false } = {}) {
+  cancelVehicleTransition();
   if (online()) coop.leave();
   onlineEpoch = null; onlineRole = null; document.body.classList.remove('online'); $('coopBadge').hidden = true;
   selectedMission = clamp(index, 0, MISSIONS.length - 1);
@@ -560,6 +573,7 @@ function startMission(index = selectedMission, { restart = false, fresh = false 
   if (touch && preferences.guidance === 'simple') toast(`${game.role === 'leader' ? 'Tap ground to move the squad.' : 'Stay near Hale.'} Light drag: aim. Outer ring: fire.`);
 }
 function returnToMenu() {
+  cancelVehicleTransition();
   if (online()) coop.leave();
   coopCommandEpoch = null;
   onlineEpoch = null; onlineRole = null; $('coopOverlay').hidden = true; $('coopBadge').hidden = true;
@@ -671,7 +685,7 @@ function toggleMap() {
   clearInput(); closeOrders(); showMap = !showMap; placingOrder = false; placingPing = false; syncMapUI(); updateGuidance();
 }
 function cancelOrder() { clearInput(); placingOrder = false; placingPing = false; if (touch) showMap = false; syncMapUI(); }
-function canAct() { return mode === 'playing' && !paused && !soldierSelectionPending && !document.querySelector('dialog[open]') && (!online() || coop.connected) && !showMap && !placingOrder && !placingPing && !document.body.classList.contains('orders-open') && player()?.alive && !player()?.downed; }
+function canAct() { return mode === 'playing' && !paused && !soldierSelectionPending && !vehicleActionPending && !document.querySelector('dialog[open]') && (!online() || coop.connected) && !showMap && !placingOrder && !placingPing && !document.body.classList.contains('orders-open') && player()?.alive && !player()?.downed; }
 
 function blockEquipmentFire() {
   for (const token of preferences.keyBindings.fire || []) if (token && keys.has(token)) equipmentBlockedFireTokens.add(token);
@@ -686,7 +700,7 @@ function clearEquipmentUse() {
 }
 function ensureEquipmentActor() {
   const p = player();
-  const owner = p ? `${game.seed}:${game.missionIndex}:${p.id}:${roleProfile(p).id}:${touch}` : '';
+  const owner = p ? `${game.seed}:${game.missionIndex}:${p.id}:${roleProfile(p).id}:${touch}:${p.vehicleId || ''}:${p.vehicleSeat || ''}` : '';
   if (owner !== equipmentOwnerKey) {
     equipmentOwnerKey = owner; equippedItem = 'primary'; observing = false; nightVision = false;
     scopeZoom = normalizeScopeZoom(p?.scopeZoom); touchRocketLatched = false;
@@ -730,7 +744,7 @@ function releaseEquipmentInput(token) {
   if (equipmentSelection.active && !held('equipmentSelect')) finishEquipmentSelection();
 }
 function useEquippedItem() {
-  if (touch || !canAct()) return;
+  if (touch || !canAct() || player()?.vehicleId) return;
   ensureEquipmentActor();
   if (equipmentSelection.active || equipmentFireBlocked) { blockEquipmentFire(); return; }
   const item = equipmentFor(player()).find(item => item.id === equippedItem);
@@ -771,8 +785,147 @@ function positionEquipmentSelector() {
   style($('equipmentSelector'), 'top', `${Math.round(clamp(top, minimumTop, Math.max(minimumTop, renderer.height - height - 16)))}px`);
 }
 
+function cancelVehicleTransition(reason = 'The squad changed before the crew action was confirmed.') {
+  const transition = vehicleTransition;
+  if (!transition) return;
+  // Release this transaction synchronously, so a new session can accept input.
+  // Its later promise cleanup must not clear a newer boarding operation.
+  vehicleTransition = null;
+  if (vehicleTransitionCheck === transition.check) vehicleTransitionCheck = null;
+  vehicleActionPending = false;
+  transition.cancel?.(reason);
+}
+async function operateVehicle(payload) {
+  if (mode !== 'playing' || paused || vehicleActionPending || soldierSelectionPending || !player()?.alive || player()?.downed || online() && !coop.connected) return;
+  const actorId = game.playerId, seed = game.seed, mission = game.missionIndex;
+  const shared = online(), connection = coop, epoch = connection?.room?.epoch;
+  const roomCode = connection?.room?.code, sessionId = connection?.session?.playerId;
+  const transition = { check: null, cancel: null };
+  let timer;
+  const sameSession = () => shared ? online() && coop === connection && coop?.room?.code === roomCode && coop?.session?.playerId === sessionId : !online();
+  const sameScene = () => sameSession() && game?.seed === seed && game?.missionIndex === mission && game?.playerId === actorId;
+  vehicleTransition = transition;
+  vehicleActionPending = true; clearInput(); closeOrders(); updateHUD();
+  if (shared && connection.room) renderCoopRoom(connection.room);
+  try {
+    if (shared) {
+      // The acknowledgement can precede the authoritative seat snapshot.
+      const confirmed = new Promise((resolve, reject) => {
+        transition.cancel = reason => {
+          clearTimeout(timer);
+          reject(Object.assign(new Error(reason), { vehicleTransitionCancelled: true }));
+        };
+        transition.check = (state = connection.game) => {
+          if (vehicleTransition !== transition) return;
+          if (!sameScene() || !connection.connected || state?.seed !== seed || state?.missionIndex !== mission || state?.playerId !== actorId) {
+            cancelVehicleTransition(); return;
+          }
+          const actor = state?.squad?.find(person => person.id === actorId);
+          const matches = payload.action === 'exit' ? !actor?.vehicleId : actor?.vehicleId === payload.vehicleId && actor?.vehicleSeat === payload.seat;
+          if (actor && connection.room.epoch > epoch && matches) resolve();
+        };
+        vehicleTransitionCheck = transition.check;
+        timer = setTimeout(() => reject(new Error('The crew change is still awaiting confirmation. Check Crew before trying again.')), 6000);
+      });
+      await Promise.all([connection.vehicleAction(payload), confirmed]);
+    } else {
+      const result = requestVehicleAction(game, actorId, payload);
+      if (!result.ok) { toast(result.reason || 'That station is not available.'); return; }
+    }
+    if (vehicleTransition === transition && sameScene()) {
+      audio.click();
+      toast(payload.action === 'exit' ? 'Dismounted. Your equipment is ready.' : payload.seat === 'driver' ? 'Driver · Release movement to brake; pull behind the APC to reverse.' : 'Gunner · Aim, then fire. Crew controls the driver.');
+    }
+  } catch (error) {
+    if (!error.vehicleTransitionCancelled && vehicleTransition === transition && sameScene()) toast(error.message || 'The crew change could not be confirmed.');
+  } finally {
+    clearTimeout(timer);
+    if (vehicleTransition === transition) {
+      vehicleTransition = null;
+      if (vehicleTransitionCheck === transition.check) vehicleTransitionCheck = null;
+      vehicleActionPending = false;
+      if (sameScene()) {
+        clearInput(); ensureEquipmentActor(); updateHUD();
+        if (shared && connection.room) renderCoopRoom(connection.room);
+        if (paused) updatePauseUI(); else canvas.focus({ preventScroll: true });
+      }
+    }
+  }
+}
+function chooseVehicleStation(seat) {
+  const status = getVehicleCrewStatus(game, game?.playerId);
+  if (!status.vehicle || vehicleActionPending || soldierSelectionPending) return;
+  const occupant = status.stations[seat];
+  if (occupant) {
+    if (occupant.id !== game.playerId) switchSoldier(occupant.id);
+    return;
+  }
+  operateVehicle({ action: status.mounted ? 'seat' : 'board', vehicleId: status.vehicle.id, seat,
+    withCompanion: !status.mounted && !!status.nearbyCompanion && (game.humanIds?.length || 1) < 2 && $('crewCompanion').checked });
+}
+function updateVehicleUI() {
+  const p = player(), status = getVehicleCrewStatus(game, p?.id), v = status.vehicle;
+  const mounted = !!status.mounted, driver = mounted && status.seat === 'driver';
+  const host = touch ? $('touchVehicleCrewHost') : vehicleCrewHome;
+  if ($('vehicleCrew').parentElement !== host) host.appendChild($('vehicleCrew'));
+  $('vehicleCrew').hidden = !v;
+  flag(document.body, 'mounted', mounted); flag(document.body, 'vehicle-driver', driver); flag(document.body, 'vehicle-gunner', mounted && !driver);
+  text('desktopHint', desktopControlHint(p));
+  text('touchGearLabel', mounted ? 'Crew' : v ? 'Board' : 'Gear');
+  text('touchGearTitle', mounted ? 'APC crew' : v ? 'Board APC / equipment' : 'Equipment');
+  attr($('touchGear'), 'aria-label', mounted ? 'Open APC crew and dismount controls' : v ? 'Board a nearby APC or use equipment' : 'Open equipment');
+  text('moveStickLabel', mounted ? driver ? 'DRIVE' : 'CREW DRIVES' : 'MOVE');
+  attr($('moveStick'), 'aria-label', mounted ? driver ? 'Drive thumbstick. Release to brake. Pull behind the hull to reverse.' : 'Movement unavailable from gunner station. Open Crew to control the driver.' : 'Movement thumbstick');
+  attr($('moveStick'), 'aria-disabled', mounted && !driver);
+  attr($('aimStick'), 'aria-disabled', driver);
+  for (const [key, value] of Object.entries({ vehicle: mounted ? v?.id || '' : '', station: status.seat || '', 'vehicle-hp': mounted ? Math.ceil(v?.hp || 0) : '', 'vehicle-ammo': mounted ? v?.ammo?.mg ?? v?.mgAmmo ?? 0 : '' })) attr($('hud'), `data-${key}`, value);
+  if (!v) return status;
+  const peers = online() ? coop.room?.players || [] : [];
+  const available = mode === 'playing' && !paused && !vehicleActionPending && !soldierSelectionPending && p?.alive && !p?.downed && (!online() || coop.connected);
+  const owner = actor => {
+    if (!actor) return '';
+    if (actor.id === p.id) return 'you';
+    const peer = peers.find(peer => peer.actorId === actor.id);
+    return peer ? peer.connected ? peer.name : `${peer.name} · AI while reconnecting` : 'AI';
+  };
+  const ammo = v.ammo?.mg ?? v.mgAmmo ?? 0, health = Math.max(0, Math.round(v.hp / v.maxHp * 100));
+  text('crewTitle', v.name || 'APC crew');
+  text('crewStatus', `Hull ${health}% · MG ${ammo} · ${v.wreck ? 'Wrecked' : v.disabled ? 'Needs repair' : status.stopped ? 'Stopped' : (status.speed < 0 ? 'Reversing' : 'Moving')}`);
+  for (const seat of ['driver', 'gunner']) {
+    const actor = status.stations[seat], button = $(seat === 'driver' ? 'crewDriver' : 'crewGunner'), label = seat === 'driver' ? 'Driver' : 'Gunner';
+    const mine = actor?.id === p.id, taken = actor && peers.some(peer => peer.actorId === actor.id && actor.id !== p.id);
+    text(button, actor ? `${label}: ${actor.name} · ${owner(actor)}` : `Take ${seat} seat`);
+    button.disabled = !available || mine || !!taken || !!actor && (!actor.alive || actor.downed) || !actor && !(mounted ? status.canSwitch : status.canBoard);
+    attr(button, 'aria-pressed', mine);
+    attr(button, 'aria-label', actor ? mine ? `You are the ${seat}` : taken ? `${label} controlled by ${owner(actor)}` : `Control ${actor.name}, the APC ${seat}` : `Board as ${seat}`);
+  }
+  $('crewCompanionOption').hidden = mounted || !status.nearbyCompanion || (game.humanIds?.length || 1) > 1;
+  text('crewCompanionLabel', `Bring ${status.nearbyCompanion?.name || 'a nearby squadmate'} into the other seat`);
+  $('crewExit').hidden = !mounted;
+  $('crewExit').disabled = !available || !status.canExit;
+  attr($('crewExit'), 'title', status.exitReason || 'Leave the APC at a clear hatch');
+  const aiDriver = mounted && !driver && status.stations.driver && !(game.humanIds || [game.playerId]).includes(status.stations.driver.id);
+  $('crewHold').hidden = !aiDriver; $('crewResume').hidden = !aiDriver;
+  $('crewHold').disabled = !available || v.holdPosition;
+  $('crewResume').disabled = !available || v.disabled || v.repairLocked || !v.holdPosition;
+  const controlsHint = driver ? `${touch ? 'Left stick' : 'Movement keys'} steers. Release to brake; pull behind the hull to reverse. Gunner fires independently.` : `${touch ? 'Right stick: aim; outer ring: fire.' : 'Mouse: aim; hold fire to shoot.'} ${aiDriver ? 'Your AI driver follows the mission route; Hold here stops it.' : status.stations.driver ? 'Your partner controls movement.' : 'Driver seat empty: the APC stays still.'}`;
+  text('crewHint', mounted ? `${!status.canExit && status.exitReason ? status.exitReason : 'Dismount when stopped.'} Select an AI crew member to control them.` : `${status.boardReason || 'Choose a station; your health and equipment stay with your soldier.'}`);
+  if (mounted) {
+    text('weaponName', driver ? 'APC · Driver' : 'APC · Gunner');
+    text('ammo', driver ? `${health}%` : ammo);
+    text('reserve', driver ? 'hull' : 'MG rounds');
+    text('reloadLabel', v.wreck ? 'WRECKED' : v.disabled ? 'REPAIR' : !driver && !ammo ? 'EMPTY' : '');
+    text('ammoExplanation', driver ? 'Vehicle hull integrity. Soldier health remains above.' : 'Mounted machine-gun ammunition. Your carried ammunition is preserved.');
+    text('equipmentHint', controlsHint);
+    text('specialtyText', `${status.stopped ? 'STOPPED' : status.speed < 0 ? 'REVERSING' : 'MOVING'} · ${driver ? status.stations.gunner ? `${status.stations.gunner.name} on gun` : 'GUNNER EMPTY' : status.stations.driver ? `${status.stations.driver.name} driving` : 'DRIVER EMPTY'}`);
+    $('touchScopeZoom').hidden = true;
+    attr($('aimStick'), 'aria-label', driver ? 'The gunner controls aiming. Open Crew to control that station.' : 'Mounted gun aim thumbstick. Drag lightly to aim; cross the outer ring to fire.');
+  }
+  return status;
+}
+
 async function selectCoopSoldier(id) {
-  if (!coop?.connected || soldierSelectionPending) return;
+  if (!coop?.connected || soldierSelectionPending || vehicleActionPending) return;
   const soldier = coop.room?.soldiers?.find(item => String(item.id) === String(id));
   if (!soldier || soldier.claimedBy === coop.session?.playerId) return;
   if (soldier.claimedBy) { toast('That soldier is already assigned to your squad mate. Choose a free soldier.'); return; }
@@ -817,7 +970,7 @@ async function selectCoopSoldier(id) {
   }
 }
 function switchSoldier(id) {
-  if (mode !== 'playing' || !game) return;
+  if (mode !== 'playing' || !game || vehicleActionPending || soldierSelectionPending) return;
   if (online()) { selectCoopSoldier(id); return; }
   const next = game.squad.find(soldier => String(soldier.id) === String(id));
   if (!next || next.id === game.playerId || !selectSquadMember(game, next.id)) return;
@@ -827,6 +980,7 @@ function switchSoldier(id) {
   // The selected card, equipment and radio line already identify the new soldier.
 }
 function toggleObservation() {
+  if (player()?.vehicleId) return;
   if (canUseNightVision(player())) { toggleNightVision(); return; }
   if (!canAct() || equipmentSelection.active || !canObserve(player())) return;
   observing = !observing; pointer.fire = false;
@@ -849,14 +1003,14 @@ function changeScopeZoom(steps = 1, wrap = false) {
   updateHUD();
 }
 function toggleNightVision() {
-  if (!canAct() || equipmentSelection.active || !canUseNightVision(player())) return;
+  if (!canAct() || player()?.vehicleId || equipmentSelection.active || !canUseNightVision(player())) return;
   if (game.mission.lighting !== 'night') { toast('Night vision is for night operations.'); return; }
   nightVision = !nightVision; clearEquipmentUse();
   audio.click(); updateHUD();
 }
 function launchRocket() {
   const p = player();
-  if (canAct() && roleProfile(p).rockets > 0 && p.rockets > 0 && !(p.rocketCooldown > 0) && !(p.reloadTimer > 0) && !observing) actions.rocket = true;
+  if (canAct() && !p?.vehicleId && roleProfile(p).rockets > 0 && p.rockets > 0 && !(p.rocketCooldown > 0) && !(p.reloadTimer > 0) && !observing) actions.rocket = true;
 }
 function selectTouchRocket() {
   if (!canAct() || !(roleProfile(player()).rockets > 0)) return;
@@ -869,13 +1023,13 @@ function selectTouchRocket() {
 }
 function launchGrenade() {
   const p = player();
-  if (canAct() && roleProfile(p).grenades > 0 && p.grenades > 0 && !(p.grenadeCooldown > 0) && !(p.reloadTimer > 0) && !observing) actions.grenade = true;
+  if (canAct() && !p?.vehicleId && roleProfile(p).grenades > 0 && p.grenades > 0 && !(p.grenadeCooldown > 0) && !(p.reloadTimer > 0) && !observing) actions.grenade = true;
 }
 
 function throwableCount(p, type = selectedThrowable) { return p?.[type === 'smoke' ? 'smokes' : HAND_GRENADES[type]?.inventory] || 0; }
 function canThrow(type = selectedThrowable) {
   const p = player();
-  return canAct() && !observing && !touchInput.interact && !held('interact') && !(p?.reloadTimer > 0) &&
+  return canAct() && !p?.vehicleId && !observing && !touchInput.interact && !held('interact') && !(p?.reloadTimer > 0) &&
     (type === 'smoke' || !(p?.handThrowCooldown > 0)) && throwableCount(p, type) > 0;
 }
 function selectThrowable(type) {
@@ -895,7 +1049,7 @@ function throwSelected(type = selectedThrowable, aim = null) {
 }
 
 function assistAction() {
-  const p = player(); if (!p || !p.alive || p.downed || !game) return null;
+  const p = player(); if (!p || !p.alive || p.downed || p.vehicleId || !game) return null;
   const down = [...game.squad, ...(game.survivors || []).filter(s => s.stabilized), ...(game.allies || []).filter(s => s.visible && p.medkits > 0)].filter(s => s.alive && s.downed && s.id !== p.id && Math.hypot(s.x - p.x, s.y - p.y) < 70 && hasLineOfSight(game, p, s)).sort((a,b) => Math.hypot(a.x-p.x,a.y-p.y) - Math.hypot(b.x-p.x,b.y-p.y))[0];
   if (down) return { label: down.team === 'allied' ? 'Aid ally' : 'Revive', detail: `Hold to help ${down.name}`, progress: (down.reviveProgress || 0) / 4 };
   const objective = getObjective(game), distance = objective ? Math.hypot(p.x-objective.x,p.y-objective.y) : Infinity;
@@ -1009,6 +1163,7 @@ $('touchToggle').addEventListener('change', event => changeSetting('touchControl
 $('pauseButton').addEventListener('click', () => pause());
 $('resume').addEventListener('click', () => pause(false));
 $('switchRole').addEventListener('click', () => {
+  if (vehicleActionPending || soldierSelectionPending) return;
   if (online()) { clearInput(); runCoopAction(() => coop.swapRoles()); return; }
   const next = game.squad.find(s => s.alive && !s.downed && s.id !== game.playerId); if (next) switchSoldier(next.id);
 });
@@ -1036,9 +1191,20 @@ $('touchGear').addEventListener('click', () => {
   if (mode !== 'playing' || paused || showMap || placingOrder || placingPing || !player()?.alive || player()?.downed) return;
   const next = !gearOpen, wasObserving = observing, hadNightVision = nightVision; if (storyCardOpen) { storyCardOpen = false; updateStoryUI(); } clearInput(); observing = wasObserving; nightVision = hadNightVision; closeOrders(); gearOpen = next;
   $('touchGearTray').hidden = !next; flag(document.body, 'gear-open', next); attr($('touchGear'), 'aria-expanded', next);
+  if (next) $('touchGearTray').scrollTop = 0;
   updateHUD();
 });
 $('touchGearClose').addEventListener('click', () => { clearInput(); closeGear(); updateHUD(); });
+$('crewDriver').addEventListener('click', () => chooseVehicleStation('driver'));
+$('crewGunner').addEventListener('click', () => chooseVehicleStation('gunner'));
+$('crewExit').addEventListener('click', () => operateVehicle({ action: 'exit', vehicleId: player()?.vehicleId }));
+for (const [id, order] of [['crewHold', 'hold'], ['crewResume', 'advance']]) $(id).addEventListener('click', () => {
+  if (!canAct() || player()?.vehicleSeat !== 'gunner') return;
+  clearInput(); closeOrders();
+  if (online()) runCoopAction(() => coop.armorOrder(order));
+  else if (!requestArmorOrder(game, order, game.playerId)) toast('The driver is not available for that order.');
+  updateHUD();
+});
 $('touchPing').addEventListener('click', beginTouchPing);
 $('fieldSupportButton').addEventListener('click', beginFieldSupport);
 for (const [id, order] of [['armorHold', 'hold'], ['armorAdvance', 'advance']]) $(id).addEventListener('click', () => {
@@ -1094,14 +1260,15 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('touc
 
 function updateTouchIntent() {
   const intent = touchIntent({ ...touchInput, fireThreshold: preferences.touchFireThreshold, blocked: !canAct() });
+  const mounted = !!player()?.vehicleId, driving = mounted && player()?.vehicleSeat === 'driver';
   const scanning = observing && observationBlocksFire(player());
-  const suppressFire = scanning || !!throwableDrag.pending || actions.frag || actions.flashbang || actions.smoke || touchInput.interact || held('interact');
+  const suppressFire = driving || scanning || !!throwableDrag.pending || actions.frag || actions.flashbang || actions.smoke || touchInput.interact || held('interact');
   if (suppressFire) intent.firing = false;
   touchInput.wasFiring = intent.firing;
   flag($('aimStick'), 'aiming', intent.aiming && !intent.firing);
   flag($('aimStick'), 'firing', intent.firing);
-  flag($('moveStick'), 'sprinting', intent.sprint && !suppressFire);
-  text('aimStickLabel', scanning ? 'SCAN' : touch && equippedItem === 'rocket' ? intent.firing ? 'LAUNCH' : 'AIM ROCKET' : intent.firing ? 'FIRE' : intent.aiming ? 'AIM' : 'AIM / FIRE');
+  flag($('moveStick'), 'sprinting', intent.sprint && !suppressFire && !mounted);
+  text('aimStickLabel', driving ? 'GUNNER AIMS' : scanning ? 'SCAN' : touch && equippedItem === 'rocket' ? intent.firing ? 'LAUNCH' : 'AIM ROCKET' : intent.firing ? 'FIRE' : intent.aiming ? 'AIM' : 'AIM / FIRE');
   return intent;
 }
 function bindStick(element, kind) {
@@ -1119,6 +1286,8 @@ function bindStick(element, kind) {
   };
   element.addEventListener('pointerdown', event => {
     if (!canAct() || event.button > 0 || [...activeSticks.values()].some(record => record.kind === kind)) return;
+    const p = player();
+    if (p?.vehicleId && (kind === 'aim' && p.vehicleSeat === 'driver' || kind === 'move' && p.vehicleSeat === 'gunner')) return;
     event.preventDefault(); pointer.fire = false; pointer.valid = false;
     const rect = element.getBoundingClientRect(), base = element.querySelector('.stick-base')?.getBoundingClientRect() || rect;
     const knob = element.querySelector('.stick-knob').getBoundingClientRect();
@@ -1339,7 +1508,7 @@ function controls() {
   const intent = updateTouchIntent();
   if (!canAct()) { touchAim = null; return neutralInput(); }
   const selecting = !touch && equipmentSelection.active;
-  const observe = !selecting && observing && canObserve(p);
+  const observe = !p?.vehicleId && !selecting && observing && canObserve(p);
   let moveX = (held('moveRight') ? 1 : 0) - (held('moveLeft') ? 1 : 0) + intent.moveX;
   let moveY = (held('moveDown') ? 1 : 0) - (held('moveUp') ? 1 : 0) + intent.moveY;
   let aim = pointer.valid && !showMap ? renderer.screenToWorld(pointer.x, pointer.y) : null;
@@ -1383,6 +1552,13 @@ function controls() {
   if (throwAim && throwing) aim = throwAim;
   if (observe && observationBlocksFire(p) || throwableDrag.pending || throwing) fire = false;
   touchAim = intent.aiming && aim ? { ...aim, firing: fire } : null;
+  if (p.vehicleId) {
+    const driver = p.vehicleSeat === 'driver';
+    // Carried equipment never activates through a vehicle station. The gunner
+    // cannot steer, and a driver's held trigger cannot become infantry fire.
+    return { ...neutralInput(), moveX: driver ? moveX : 0, moveY: driver ? moveY : 0,
+      aimX: aim?.x ?? null, aimY: aim?.y ?? null, fire: !driver && fire && !selecting };
+  }
   if (touchInput.interact && !assistAction()) { touchInput.interact = false; $('touchInteract').classList.remove('working'); }
   const medicalUse = !touch && equippedItem === 'medkit' && p.medkits > 0 && useHeld;
   const interact = !selecting && (held('interact') || touchInput.interact || medicalUse);
@@ -1406,8 +1582,8 @@ function updateHUD() {
   $('fieldSupportButton').disabled = !support?.available || !!supportRequest || !p?.alive || p?.downed || shared && !coop.connected;
   text('fieldSupportStatus', support?.text || 'Relief reserve ready.');
   const armor = (game.vehicles || []).filter(v => v.team !== 'enemy' && v.armored && !v.wreck);
-  $('armorSupport').hidden = !armor.length;
-  const commandsArmor = mode === 'playing' && !paused && p?.alive && !p?.downed && !soldierSelectionPending && (!shared || coop.connected) && getStoryLeaderId(game) === p?.id;
+  $('armorSupport').hidden = !armor.length || !!p?.vehicleId;
+  const commandsArmor = mode === 'playing' && !paused && p?.alive && !p?.downed && !soldierSelectionPending && (!shared || coop.connected) && (getStoryLeaderId(game) === p?.id || p?.vehicleSeat === 'gunner');
   $('armorHold').disabled = !commandsArmor || armor.every(v => v.holdPosition);
   $('armorAdvance').disabled = !commandsArmor || armor.every(v => v.repairLocked || v.disabled);
   text('armorSupportStatus', armor.map(v => `${v.name}: ${v.repairLocked ? 'awaiting objective' : v.disabled ? 'needs repair' : v.holdPosition ? 'holding' : v.moving ? 'moving' : 'covering'} · ${Math.round(v.hp / v.maxHp * 100)}%`).join(' / '));
@@ -1432,13 +1608,13 @@ function updateHUD() {
     const row = squadRows[i], peer = peers.find(peer => peer.actorId === soldier.id), mine = soldier.id === game.playerId;
     const profile = roleProfile(soldier);
     flag(row.root, 'active', mine); flag(row.root, 'downed', soldier.downed || !soldier.alive);
-    row.root.disabled = !soldier.alive || soldier.downed || shared && (!coop.connected || soldierSelectionPending || !!peer && !mine);
+    row.root.disabled = !soldier.alive || soldier.downed || vehicleActionPending || soldierSelectionPending || shared && (!coop.connected || !!peer && !mine);
     attr(row.root, 'data-soldier', soldier.id); attr(row.root, 'aria-pressed', mine);
     const ownership = mine ? 'You' : peer ? `${peer.name}${peer.connected ? ' · Taken' : ' · Reconnecting'}` : touch ? 'Tap to switch' : `Select (${bind('soldier'+(i+1))})`;
     attr(row.root, 'data-human', !!peer?.connected); attr(row.root, 'title', `${soldier.name} · ${profile.label} · ${ownership}`);
     attr(row.root, 'aria-label', `${soldier.name}, ${profile.label}, ${ownership}${!soldier.alive ? ', lost' : soldier.downed ? ', down' : ''}`);
     text(row.name, soldier.name); text(row.owner, !soldier.alive ? 'Lost' : soldier.downed ? 'Needs help' : ownership);
-    text(row.role, !soldier.alive ? 'LOST' : soldier.downed ? 'DOWN' : (preferences.guidance === 'simple' ? ({leader:'Leader',grenadier:'Grenades',medic:'Medic',support:'Machine gun'}[soldier.role] || profile.label) : profile.shortLabel) + (shared && !peer && preferences.guidance !== 'simple' ? ' · AI' : ''));
+    text(row.role, !soldier.alive ? 'LOST' : soldier.downed ? 'DOWN' : soldier.vehicleId ? `APC ${soldier.vehicleSeat === 'driver' ? 'DRIVER' : 'GUNNER'}` : (preferences.guidance === 'simple' ? ({leader:'Leader',grenadier:'Grenades',medic:'Medic',support:'Machine gun'}[soldier.role] || profile.label) : profile.shortLabel) + (shared && !peer && preferences.guidance !== 'simple' ? ' · AI' : ''));
     style(row.health, 'width', `${Math.round(clamp(soldier.hp / soldier.maxHp, 0, 1) * 100)}%`);
   });
   if (p) {
@@ -1516,6 +1692,7 @@ function updateHUD() {
     text('downedDetail', freeStandingSoldier ? touch ? `Open ${game.role === 'leader' ? 'Squad' : 'Radio'} to choose a standing soldier.` : 'Click a free standing soldier above to take control.' : p.alive ? 'Your squad is coming to help. Stay with them.' : shared ? 'Your partner is still in the mission. Stay with the squad.' : 'Your squad could not recover you.');
     $('touchReload').disabled = !p.alive || p.downed || reloading || !p.reserve || p.ammo === p.magSize; $('touchSmoke').disabled = !p.alive || p.downed || !!throwableDrag.pending;
   }
+  const crew = updateVehicleUI();
   const assist = assistAction();
   $('touchInteract').disabled = !assist; flag($('touchInteract'), 'available', !!assist);
   const assistProgress = `${Math.round(clamp(assist?.progress || 0, 0, 1) * 100)}%`;
@@ -1542,8 +1719,10 @@ function updateHUD() {
     else if (!house && game.world.buildings.some(b => b.enterable && b.doors?.some(d => Math.hypot(p.x - d.x, p.y - d.y) < 65))) hint = 'Open doorway · Walk inside';
   }
   attr($('hud'), 'data-building', house?.id || '');
-  const coaching = contextualGuidance({ game, player: p, assist, objective, guidance: preferences.guidance, bind, observing, inside: !!house, touch });
+  const coaching = p?.vehicleId ? null : contextualGuidance({ game, player: p, assist, objective, guidance: preferences.guidance, bind, observing, inside: !!house, touch });
   if (!touch && !showMap && !placingOrder && coaching) hint = `${coaching.title}. ${coaching.body}`;
+  if (crew.vehicle && !crew.mounted && !assist && preferences.guidance !== 'expert') hint = touch ? 'APC nearby · Tap Board to choose driver or gunner.' : 'APC nearby · Choose a driver or gunner station in the Crew panel.';
+  if (crew.mounted && preferences.guidance !== 'expert') hint = crew.seat === 'driver' ? `${touch ? 'Left stick' : 'Movement keys'}: steer · Release: brake · Pull behind hull: reverse` : `${touch ? 'Right stick' : 'Mouse'}: aim and fire · ${touch ? 'Crew' : 'Crew panel'}: driver / dismount`;
   if (showMap || placingOrder || placingPing || gearOpen || document.body.classList.contains('orders-open')) hint = '';
   attr($('contextHint'), 'data-tone', coaching?.tone || 'info');
   text('objectiveExplanation', preferences.guidance === 'expert' ? '' : explainObjective(objective, { guidance: preferences.guidance, bind, role: game.role, touch }));
@@ -1595,13 +1774,13 @@ function updatePauseUI() {
   $('pauseTitle').textContent = shared ? 'Field menu.' : 'Paused.';
   $('pauseDescription').textContent = shared ? (coop.connected ? 'The online mission continues while this menu is open.' : onlineConnection === 'error' ? 'The connection ended. Leave this squad to create or join another.' : 'Reconnecting to your squad. Your soldier is covered by AI while disconnected.') : 'The squad is waiting.';
   $('switchRole').textContent = shared ? 'Swap our soldiers (host)' : game?.role === 'leader' ? 'Switch to squad member' : 'Take command of the squad';
-  $('switchRole').disabled = shared && (!coop.isHost || !coop.connected || coopCommandEpoch !== null);
+  $('switchRole').disabled = vehicleActionPending || soldierSelectionPending || shared && (!coop.isHost || !coop.connected || coopCommandEpoch !== null);
   $('switchRole').hidden = !shared;
   $('soloSquadPicker').hidden = !game; $('soloSwitchHint').hidden = !game;
   text('soloSwitchHint', shared ? 'Choose any free soldier. Your partner’s soldier stays assigned to them.' : 'Take control of any standing soldier. Your saved shortcuts work here too.');
   if (game) $('soloSquadPicker').innerHTML = game.squad.map((soldier,i) => {
     const peer = shared && coop.room?.players.find(item => item.actorId === soldier.id), mine = soldier.id === game.playerId;
-    const disabled = !soldier.alive || soldier.downed || shared && (!coop.connected || soldierSelectionPending || peer && !mine);
+    const disabled = !soldier.alive || soldier.downed || vehicleActionPending || soldierSelectionPending || shared && (!coop.connected || peer && !mine);
     const owner = mine ? 'You' : peer ? peer.name + (peer.connected ? ' · Taken' : ' · Reconnecting') : 'Select';
     return `<button type="button" data-soldier="${escape(soldier.id)}" aria-pressed="${mine}" ${disabled ? 'disabled' : ''}><strong>${escape(soldier.name)} · ${escape(owner)}</strong><small>${escape(roleProfile(soldier).label)}${!soldier.alive ? ' · Lost' : soldier.downed ? ' · Down' : !touch ? ' · '+escape(bind('soldier'+(i+1))) : ''}</small></button>`;
   }).join('');
@@ -1645,6 +1824,7 @@ async function runCoopAction(action) {
 }
 function updateCoopStatus(status) {
   onlineConnection = status.state;
+  if (status.state !== 'connected') cancelVehicleTransition('The connection changed before the crew action was confirmed.');
   if (status.state !== 'connected') coopCommandEpoch = null;
   $('coopBadge').classList.toggle('reconnecting', status.state !== 'connected');
   if (status.state === 'connecting') coopMessage('Connecting to the squad service… The first connection can take a moment.');
@@ -1677,6 +1857,7 @@ function openCoop(kind, code = '') {
 }
 function renderCoopRoom(room) {
   soldierSelectionCheck?.();
+  vehicleTransitionCheck?.();
   if (!room) return;
   if (coopCommandEpoch !== null && room.epoch !== coopCommandEpoch) coopCommandEpoch = null;
   const connected = room.players.filter(p => p.connected);
@@ -1684,11 +1865,11 @@ function renderCoopRoom(room) {
   $('coopBadge').textContent = onlineConnection === 'connected' ? `${connected.length}/2 CO-OP` : onlineConnection === 'error' ? 'OFFLINE' : 'REJOINING';
   $('coopBadge').setAttribute('aria-label', `Online squad ${room.code}, ${connected.length} player${connected.length === 1 ? '' : 's'}. Open squad details`);
   $('coopRoomCode').textContent = room.code;
-  const rosterKey = JSON.stringify([room.players,room.soldiers,coop.session?.playerId,coop.connected,soldierSelectionPending]);
+  const rosterKey = JSON.stringify([room.players,room.soldiers,coop.session?.playerId,coop.connected,soldierSelectionPending,vehicleActionPending]);
   if (lastRoomRoster !== rosterKey) {
     $('coopRoster').innerHTML = (room.soldiers || []).map(soldier => {
       const peer = room.players.find(p => p.id === soldier.claimedBy), mine = peer?.id === coop.session?.playerId;
-      const available = coop.connected && !soldierSelectionPending && (!peer || mine) && soldier.alive && !soldier.downed;
+      const available = coop.connected && !soldierSelectionPending && !vehicleActionPending && (!peer || mine) && soldier.alive && !soldier.downed;
       const role = `${roleProfile(soldier).label}${isSquadCommander(soldier) ? ' · Commander' : ''}`;
       const occupant = mine ? 'You control this soldier' : peer ? `${peer.name}${peer.connected ? ' is controlling' : ' · Reconnecting'}` : 'Free · computer controlled until selected';
       const badge = mine ? 'YOU' : peer ? peer.connected ? 'TAKEN' : 'RESERVED' : !soldier.alive ? 'LOST' : soldier.downed ? 'DOWN' : 'SELECT';
@@ -1700,7 +1881,7 @@ function renderCoopRoom(room) {
   const canManage = coop.connected && coop.isHost && coopCommandEpoch === null;
   renderLoadouts('coop', room.squadRoles, canManage && room.status === 'lobby');
   $('coopMission').disabled = !canManage; $('coopDifficulty').disabled = !canManage;
-  $('coopSwapLobby').disabled = !canManage; $('coopStart').disabled = !canManage;
+  $('coopSwapLobby').disabled = !canManage || vehicleActionPending || soldierSelectionPending; $('coopStart').disabled = !canManage;
   $('coopLobbyHint').textContent = coop.isHost ? `You host the room. ${connected.length === 1 ? 'Choose any free soldier. Your friend can join now or during play.' : 'Choose any free soldier above. Hale gives orders; other soldiers keep their own jobs.'}` : 'Choose any free soldier above. The host chooses the mission and deploys the squad.';
   if (room.status === 'lobby') {
     const entering = $('coopLobby').hidden || mode !== 'menu';
@@ -1717,6 +1898,7 @@ function renderCoopRoom(room) {
 }
 function receiveCoopState(state) {
   soldierSelectionCheck?.(state);
+  vehicleTransitionCheck?.(state);
   const room = coop?.room; if (!room || room.status === 'lobby' || !state) return;
   const fresh = onlineEpoch !== room.epoch || !game?.coop;
   const changedRole = onlineRole !== null && onlineRole !== state.role;
@@ -1770,7 +1952,7 @@ function initializeCoop() {
   for(const id of ['coopCopyLink','coopCopyPause']) $(id).addEventListener('click',copyCoopInvite);
   $('coopBadge').addEventListener('click',()=>pause(true));
   $('coopStart').addEventListener('click',()=>{ audio.unlock(); audio.setEnabled(preferences.sound); runCoopAction(()=>coop.start()); });
-  $('coopSwapLobby').addEventListener('click',()=>runCoopAction(()=>coop.swapRoles()));
+  $('coopSwapLobby').addEventListener('click',()=>{ if (!vehicleActionPending && !soldierSelectionPending) runCoopAction(()=>coop.swapRoles()); });
   $('coopLobbyButton').addEventListener('click',()=>runCoopAction(()=>coop.returnToLobby()));
   $('coopMission').addEventListener('change',event=>{ const mission=Number(event.target.value); runCoopAction(()=>coop.configure({mission})); });
   $('coopDifficulty').addEventListener('change',event=>{ const difficulty=event.target.value; runCoopAction(()=>coop.configure({difficulty})); });
@@ -1797,10 +1979,10 @@ function renderView(now) {
   return { time: now / 1000, menu: mode === 'menu', paused, pointer: aimActive ? pointer : null, showMap, placingOrder,
     throwableAim: canAct() && throwableDrag.pending ? { ...targetForThrow(throwableDrag.vector(), dragThrowable), type: dragThrowable } : null,
     effectEpoch: online() ? `${coop.room?.code || ''}:${coop.room?.epoch ?? ''}` : null,
-    observing: observing && canObserve(player()) && canAct(), scopeZoom, scopeInputEpoch,
+    observing: !player()?.vehicleId && observing && canObserve(player()) && canAct(), scopeZoom, scopeInputEpoch,
     scopeSensitivity: preferences.scopeSensitivity, scopeSmoothing: preferences.scopeSmoothing, scopeDistance: preferences.scopeDistance,
     scopeDirection: touch && touchInput.aimStrength > 0 ? { x: touchInput.aimX, y: touchInput.aimY } : null,
-    nightVision: nightVision && canUseNightVision(player()) && canAct(), quickOrder: quickOrder?.until > now ? { point: quickOrder.point, active: true } : null,
+    nightVision: !player()?.vehicleId && nightVision && canUseNightVision(player()) && canAct(), quickOrder: quickOrder?.until > now ? { point: quickOrder.point, active: true } : null,
     // The accessible map legend already presents the current bindings and action.
     mapHint: false,
     mapLegend: 'Bright: visible now · Dim: explored · Dark: unseen · Blue: ping',

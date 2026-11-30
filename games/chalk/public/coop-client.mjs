@@ -1,10 +1,10 @@
 import { createGame, rebuildNavigationGrid } from './sim.mjs';
 import { syncBuildingDamage } from './destruction.mjs';
 import { getMovementSolids } from './building-geometry.mjs';
-import { pointBlockedByVehicle } from './armored-vehicles.mjs';
+import { pointBlockedByVehicle, publicVehicleView } from './armored-vehicles.mjs';
 import { roleProfile, movementSpeed, canObserve, canUseNightVision, isSquadCommander, normalizeSquadRoles } from './squad-roles.mjs';
 import { normalizeScopeZoom } from './specialist-optics.mjs';
-import { PROTOCOL, INPUT_HZ, THROW_ACTIONS, cleanInput, EMPTY_INPUT, normalizeRoomCode, validRoomCode } from './coop-protocol.mjs';
+import { PROTOCOL, INPUT_HZ, THROW_ACTIONS, cleanInput, cleanVehicleAction, EMPTY_INPUT, normalizeRoomCode, validRoomCode } from './coop-protocol.mjs';
 import { SnapshotDeltaDecoder } from './snapshot-delta.mjs';
 
 // Adapted from Farwake's network.mjs transport: latest-input coalescing,
@@ -45,7 +45,7 @@ export function readCoopSession(storage = defaultStorage()) {
 /** Cosmetic movement only. Damage, ammunition, rescue, and mission work stay authoritative. */
 export function predictMovement(actor, input, seconds, world, vehicles = []) {
   const result = { ...actor };
-  if (!actor || actor.alive === false || actor.downed || !world || !Number.isFinite(seconds) || seconds <= 0) return result;
+  if (!actor || actor.alive === false || actor.downed || actor.vehicleId != null || !world || !Number.isFinite(seconds) || seconds <= 0) return result;
   const controls = cleanInput(input), duration = Math.min(seconds, MAX_PREDICTION_MS / 1000);
   const radius = finite(actor.radius, 13), width = finite(world.width, 2400), height = finite(world.height, 1900);
   const free = (x, y) => x >= radius && y >= radius && x <= width-radius && y <= height-radius &&
@@ -92,7 +92,8 @@ export class CoopStateHydrator {
       this.epoch = epoch;
     }
     const game = this.game;
-    for (const [key, value] of Object.entries(packet.state)) if (!staticKeys.has(key)) game[key] = clone(value);
+    for (const [key, value] of Object.entries(packet.state)) if (!staticKeys.has(key)) game[key] =
+      key==='vehicles' ? (Array.isArray(value)?value.map(publicVehicleView):[]) : clone(value);
     const changedGeometry=syncBuildingDamage(game.world,game.destruction).changed;
     if(changedGeometry)rebuildNavigationGrid(game);
     if (Array.isArray(packet.worldProps)) {
@@ -154,10 +155,23 @@ export class SquadInterpolator {
       const a = left.groups[key].find(a => a.id === actor.id) || current;
       const b = right.groups[key].find(a => a.id === actor.id) || a;
       const transition = a.alive !== current.alive || b.alive !== current.alive || a.downed !== current.downed || b.downed !== current.downed ||
+        a.vehicleId !== current.vehicleId || b.vehicleId !== current.vehicleId || a.vehicleSeat !== current.vehicleSeat || b.vehicleSeat !== current.vehicleSeat ||
         Math.hypot(a.x-current.x,a.y-current.y)>150 || Math.hypot(b.x-current.x,b.y-current.y)>150;
       actor.x = transition ? current.x : a.x+(b.x-a.x)*blend;
       actor.y = transition ? current.y : a.y+(b.y-a.y)*blend;
       actor.angle = transition ? current.angle : angleBetween(finite(a.angle),finite(b.angle),blend);
+      if (key==='vehicles' && Number.isFinite(current.turretAngle)) actor.turretAngle=transition?current.turretAngle:angleBetween(finite(a.turretAngle),finite(b.turretAngle),blend);
+    }
+    // Vehicle interpolation owns crew position, including the local player.
+    // Independent soldier interpolation/prediction would make occupants appear
+    // to slide out of a moving APC between snapshots.
+    for (const actor of game.squad || []) {
+      if (actor.vehicleId == null) continue;
+      const vehicle=game.vehicles?.find(item=>item.id===actor.vehicleId);
+      if (vehicle) {
+        actor.x=vehicle.x; actor.y=vehicle.y;
+        actor.angle=actor.vehicleSeat==='gunner'?finite(vehicle.turretAngle,vehicle.angle):vehicle.angle;
+      }
     }
   }
 }
@@ -171,7 +185,7 @@ export class CoopClient {
     this.autoReconnect=autoReconnect; this.autoTimers=autoTimers; this.connectTimeoutMs=connectTimeoutMs;
     this.connected=false; this._session=readCoopSession(storage); this._room=null; this.game=null;
     this.decoder=new SnapshotDeltaDecoder(); this.hydrator=new CoopStateHydrator(); this.interpolator=new SquadInterpolator();
-    this._input={...EMPTY_INPUT}; this._edges={}; this._cancelActionsPending=false; this._history=[]; this._pending=new Map(); this._unacknowledged=[];
+    this._input={...EMPTY_INPUT}; this._edges={}; this._cancelActionsPending=false; this._fireNeedsRelease=false; this._history=[]; this._pending=new Map(); this._unacknowledged=[];
     this._sequence=0; this._commandSequence=0; this._generation=0; this._connecting=false; this._manualClose=false;
     this._reconnectAttempt=0; this._reconnecting=false; this._request=null; this._status='idle'; this._roomSignature=''; this._cancelConnect=null;
     this._lastMessageAt=0; this._lastInputAt=0; this._renderAt=null; this._authorityAt=null; this._authorityPlayer=null;
@@ -318,11 +332,18 @@ export class CoopClient {
   input(controls={}) {
     if (!controls || !Object.keys(controls).length) { this.clearInput(); return; }
     const now=this.now(), input=cleanInput(controls);
+    // A held touch stick or mouse trigger must not carry across boarding,
+    // dismounting, seat changes or taking over a different soldier. Only a real
+    // controls update with the trigger released rearms it; menu neutral packets
+    // and network cancellation do not count as a fresh physical release.
+    if (!input.fire) this._fireNeedsRelease=false;
+    else if (this._fireNeedsRelease) input.fire=false;
     for (const type of ['reload',...THROW_ACTIONS]) if (input[type] && !this._edges[type]) this._edges[type]={at:now,
       aimX:input.throwTargets[type]?.x??input.throwAimX??input.aimX,aimY:input.throwTargets[type]?.y??input.throwAimY??input.aimY};
     this._input=input; this._lastInputAt=now;
   }
-  clearInput() {
+  clearInput({requireFreshFire=false}={}) {
+    if (requireFreshFire) this._fireNeedsRelease=true;
     this._input={...EMPTY_INPUT}; this._edges={}; this._lastInputAt=this.now(); this._history=[]; this._renderAt=this.now();
     this._cancelActionsPending=true;
     this._correction={x:0,y:0}; this._unacknowledged=[];
@@ -369,7 +390,9 @@ export class CoopClient {
     const wireAge=Number.isFinite(packet.serverTime) ? clamp(this.wallNow()+this._clockOffset-packet.serverTime,0,MAX_PREDICTION_MS) : this._rtt/2;
     this._authorityAt=now-wireAge;
     const authoritative=this.game.squad.find(actor => actor.id===this.game.playerId);
-    const transition=hydrated.changedEpoch||hydrated.changedActor||!this._authorityPlayer||this._authorityPlayer.downed!==authoritative?.downed||this._authorityPlayer.alive!==authoritative?.alive;
+    const changedStation=this._authorityPlayer?.vehicleId!==authoritative?.vehicleId||this._authorityPlayer?.vehicleSeat!==authoritative?.vehicleSeat;
+    const transition=hydrated.changedEpoch||hydrated.changedActor||changedStation||!this._authorityPlayer||this._authorityPlayer.downed!==authoritative?.downed||this._authorityPlayer.alive!==authoritative?.alive;
+    if ((this._authorityPlayer && (hydrated.changedEpoch||hydrated.changedActor||changedStation)) || (!this._authorityPlayer && authoritative?.vehicleId != null)) this._fireNeedsRelease=true;
     if (transition) { this._resetPrediction(); this._authorityAt=now; this.interpolator.reset(); }
     else if(hydrated.changedGeometry){this._history=[];this._unacknowledged=[];this._renderAt=now;this._authorityAt=now;}
     this._authorityPlayer=authoritative ? {...authoritative} : null;
@@ -407,7 +430,7 @@ export class CoopClient {
     if (this._history.length>90) this._history.splice(0,this._history.length-90);
     this.interpolator.apply(this.game,now,this.game.playerId);
     const local=this.game.squad.find(actor => actor.id===this.game.playerId), predicted=this._predictAt(now);
-    if (local && predicted) {
+    if (local && predicted && local.vehicleId == null) {
       const decay=Math.exp(-clamp(finite(dt),0,.1)*18); this._correction.x*=decay; this._correction.y*=decay;
       local.x=predicted.x+this._correction.x; local.y=predicted.y+this._correction.y; local.angle=predicted.angle; local.moving=predicted.moving;
     }
@@ -433,7 +456,7 @@ export class CoopClient {
   selectSoldier(actorId) {
     const id=typeof actorId==='string'&&/^\d+$/.test(actorId)?Number(actorId):actorId;
     if(!Number.isSafeInteger(id))return Promise.reject(this._report('Choose one of the four squad soldiers.'));
-    this.clearInput();
+    this.clearInput({requireFreshFire:true});
     return this._command('select_soldier',{actorId:id});
   }
   storyChoice(decisionId,optionId) { return this._command('story_choice',{decisionId,optionId}); }
@@ -442,7 +465,13 @@ export class CoopClient {
   restart() { return this._command('restart'); }
   configure({mission,difficulty,squadRoles}={}) { return this._command('configure',{...(mission!==undefined?{mission}:{}),...(difficulty?{difficulty}:{}),...(squadRoles!==undefined?{squadRoles}:{})}); }
   armorOrder(order) { return this._command('armor_order', { order }); }
-  swapRoles() { this.clearInput(); return this._command('swap_roles'); }
+  vehicleAction(action) {
+    const intent=cleanVehicleAction(action);
+    if (!intent) return Promise.reject(this._report('Choose an available vehicle station or dismount action.'));
+    this.clearInput({requireFreshFire:true});
+    return this._command('vehicle_action',intent);
+  }
+  swapRoles() { this.clearInput({requireFreshFire:true}); return this._command('swap_roles'); }
   returnToLobby() { this.clearInput(); return this._command('return_lobby'); }
   _rejectCommands(reason) { for (const pending of this._pending.values()) { clearTimeout(pending.timer); pending.reject(new Error(reason)); } this._pending.clear(); }
   _abandon() {

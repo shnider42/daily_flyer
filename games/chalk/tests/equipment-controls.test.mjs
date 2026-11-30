@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
-import { createGame } from '../public/sim.mjs';
-import { roleProfile, canObserve, canUseNightVision, observationBlocksFire } from '../public/squad-roles.mjs';
+import { createGame, requestVehicleAction, selectSquadMember } from '../public/sim.mjs';
+import { getVehicleCrewStatus } from '../public/vehicle-crew.mjs';
+import { roleProfile, canObserve, canUseNightVision, observationBlocksFire, isSquadCommander } from '../public/squad-roles.mjs';
 import { HAND_GRENADES } from '../public/hand-grenades.mjs';
 import { GroundOrderTap, ThrowableDrag, touchGroundAction, touchIntent, touchFireThresholds } from '../public/touch-input.mjs';
 import { createDefaultBindings, rebindControl, eventToken, bindingLabel, actionsForToken, actionHeld } from '../public/control-bindings.mjs';
@@ -28,10 +29,15 @@ const production = [
   declaration('neutralInput'), declaration('orderConfirmButton'),
   block('function clearInput()', 'function startMission('),
   block('function toggleMap()', 'async function selectCoopSoldier('),
+  block('async function selectCoopSoldier(', 'function toggleObservation('),
   block('function toggleObservation()', 'function assistAction('),
+  block("$('switchRole').addEventListener(", "$('restart').addEventListener("),
   block('function updateTouchIntent()', 'function bindStick('),
   block("canvas.addEventListener('wheel'", 'function pingLocation('),
   block('function dispatchControl(', 'function updateHUD()'),
+  block('function updatePauseUI()', 'function coopMessage('),
+  block('function updateCoopStatus(', 'function openCoop('),
+  block('function renderCoopRoom(', 'function receiveCoopState('),
 ].join('\n');
 
 class Surface {
@@ -46,6 +52,7 @@ class Surface {
   }
   addEventListener(type, handler) { this.handlers.set(type, [...this.handlers.get(type) || [], handler]); }
   setPointerCapture(id) { this.captured = id; }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
   releasePointerCapture() { this.captured = null; }
   getBoundingClientRect() { return { width: 432, height: 244 }; }
   querySelectorAll() { return []; }
@@ -69,7 +76,9 @@ function fixture({ role = 'grenadier', bindings = createDefaultBindings(), onlin
     canvas, window, document, game, keys: new Set(),
     preferences: { keyBindings: bindings, cameraZoom: 1, mobileCameraZoom: .75, guidance: 'expert', autoReload: false },
     mode: 'playing', paused: false, showMap: false, placingOrder: false, placingPing: false, gearOpen: false,
-    touch: false, soldierSelectionPending: false, storyCardOpen: false, dialogOpen: false, isOnline: online,
+    touch: false, soldierSelectionPending: false, soldierSelectionCheck: null, vehicleActionPending: false, vehicleTransition: null, vehicleTransitionCheck: null, storyCardOpen: false, dialogOpen: false, isOnline: online,
+    requestVehicleAction, getVehicleCrewStatus, selectSquadMember, isSquadCommander, setTimeout, clearTimeout,
+    coopCommandEpoch: null, onlineConnection: 'connected', lastRoomRoster: '', coopBusy: false,
     pointer: { x: 240, y: 180, valid: true, fire: false }, desktopPointerId: null,
     desktopWheelZoom: new DesktopWheelZoom(), equipmentWheelSteps: new EquipmentWheelSteps(), scopeWheelSteps: new EquipmentWheelSteps(), equipmentSelection: new EquipmentSelection(),
     equippedItem: 'primary', equipmentOwnerKey: '', equipmentFireBlocked: false, equipmentBlockedFireTokens: new Set(), equipmentWasObserving: false,
@@ -89,6 +98,8 @@ function fixture({ role = 'grenadier', bindings = createDefaultBindings(), onlin
     escape: value => String(value ?? ''), clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
     audio: { click: () => calls.push('click') }, coop: { connected: true, clearInput: () => calls.push('cancel-coop-input') },
     updateHUD() {}, updateGuidance() {}, updateStoryUI() {}, measureSafeInsets() {}, recordGuidance() {}, syncMapUI() {},
+    updateOrders() {}, renderLoadouts() {}, coopMessage() {}, chooseRole() {},
+    runCoopAction: action => action(),
     updateTouchIntent: () => ({ moveX: 0, moveY: 0, aiming: false, firing: false, sprint: false }),
     assistAction: () => ({ label: 'Bandage' }),
     closeOrders() { document.body.classList.remove('orders-open'); }, closeGear() { state.gearOpen = false; },
@@ -443,4 +454,139 @@ test('a scope frame from another soldier never redirects aim', () => {
   const f=fixture({role:'sniper'}); f.state.toggleObservation();
   f.state.renderer.scopeFrame={actorId:-1,x:2000,y:1700};
   const input=f.frame(); assert.equal(input.aimX,640);assert.equal(input.aimY,680);
+});
+
+test('the shipped boarding action clears held controls and preserves the soldier while driver input excludes every weapon', async () => {
+  const f = fixture({ mission: 14 }), p = f.state.player(), status = getVehicleCrewStatus(f.state.game, p.id);
+  assert.ok(status.canBoard);
+  const supplies = [p.ammo,p.reserve,p.frags,p.smokes,p.grenades,p.medkits];
+  f.keydown('KeyW'); f.mouseDown(); assert.equal(f.frame().fire, true);
+  await f.state.operateVehicle({ action: 'board', vehicleId: status.vehicle.id, seat: 'driver', withCompanion: true });
+  assert.equal(p.vehicleSeat, 'driver'); assert.equal(f.state.vehicleActionPending, false);
+  assert.equal(f.frame().moveY, 0, 'boarding discards the old held movement');
+  assertNoUse(f.frame(), 'boarding discards carried equipment triggers');
+  f.mouseUp(); f.keyup('KeyW'); f.keydown('KeyW'); f.mouseDown();
+  for (const key of ['KeyR','KeyG','KeyN','KeyE','KeyB']) f.keydown(key);
+  const driving = f.frame();
+  assert.equal(driving.moveY, -1); assertNoUse(driving, 'driver has no weapon or infantry assist');
+  assert.equal(driving.nightVision, false); assert.equal(driving.sprint, false);
+  assert.deepEqual([p.ammo,p.reserve,p.frags,p.smokes,p.grenades,p.medkits], supplies);
+});
+
+test('the actual gunner controls require a fresh trigger, cannot steer, and dismount restores the unchanged infantry kit', async () => {
+  const f = fixture({ mission: 14 }), p = f.state.player(), status = getVehicleCrewStatus(f.state.game, p.id);
+  const kit = equipmentFor(p), supplies = [p.ammo,p.reserve,p.frags,p.smokes,p.grenades,p.medkits];
+  f.mouseDown(); await f.state.operateVehicle({ action: 'board', vehicleId: status.vehicle.id, seat: 'gunner', withCompanion: true });
+  assert.equal(p.vehicleSeat, 'gunner'); assert.equal(f.frame().fire, false);
+  f.keydown('KeyV'); assert.equal(f.state.equipmentSelection.active, false, 'a station cannot open carried explosives');
+  f.keyup('KeyV'); f.mouseUp(); f.mouseDown(); f.keydown('KeyW');
+  const gunning = f.frame(); assert.equal(gunning.fire, true); assert.equal(gunning.moveX, 0); assert.equal(gunning.moveY, 0);
+  assert.equal(gunning.interact, false); assert.equal(gunning.reload, false);
+  await f.state.operateVehicle({ action: 'exit', vehicleId: status.vehicle.id });
+  assert.equal(p.vehicleId, null); assertNoUse(f.frame(), 'dismount never turns the held mounted trigger into rifle fire');
+  assert.deepEqual(equipmentFor(p), kit); assert.deepEqual([p.ammo,p.reserve,p.frags,p.smokes,p.grenades,p.medkits], supplies);
+  f.mouseUp(); f.mouseDown(); assert.equal(f.frame().fire, true, 'a new deliberate infantry trigger works');
+});
+
+function cooperativeFixture(options = {}) {
+  const f=fixture({mission:14,online:true,...options}),game=f.state.game;
+  game.coop=true;game.humanIds=game.squad.slice(0,2).map(actor=>actor.id);
+  const session={code:'ABCDEF',playerId:'test-host'},players=[
+    {id:'test-host',actorId:game.squad[0].id,name:'Host',connected:true,role:'leader'},
+    {id:'test-partner',actorId:game.squad[1].id,name:'Partner',connected:true,role:'member'}];
+  const room={...session,hostId:session.playerId,epoch:1,mission:14,difficulty:'story',status:'playing',players,squadRoles:game.squadRoles,
+    soldiers:game.squad.map((actor,index)=>({...actor,claimedBy:players[index]?.id||null}))};
+  f.state.coop={connected:true,isHost:true,game,room,session,localPlayer:players[0],clearInput:()=>f.calls.push('cancel-coop-input'),
+    vehicleAction:async payload=>{f.calls.push(['vehicle-action',payload]);return{ok:true};},
+    selectSoldier:async id=>{f.calls.push(['select-soldier',id]);return{ok:true};},
+    swapRoles:async()=>{f.calls.push('swap-soldiers');return{ok:true};}};
+  return f;
+}
+function confirmStation(f,payload) {
+  const state=structuredClone(f.state.game),actor=state.squad.find(actor=>actor.id===state.playerId);
+  actor.vehicleId=payload.vehicleId;actor.vehicleSeat=payload.seat;
+  const vehicle=state.vehicles.find(vehicle=>vehicle.id===payload.vehicleId);vehicle.crew[payload.seat]=actor.id;
+  actor.x=vehicle.x;actor.y=vehicle.y;
+  f.state.coop.game=state;
+  f.state.vehicleTransitionCheck?.(state);
+  // Match receiveCoopState ordering: confirmation first, UI state assignment
+  // second, then the promise continuation runs in the microtask queue.
+  f.state.game=state;
+}
+
+test('the production co-op boarding handler waits for both its receipt and matching new-epoch station before enabling input', async t=>{
+  for(const receiptFirst of [true,false]){
+    const bindings=rebindControl(createDefaultBindings(),'fire',0,'KeyF',{resolveConflict:true}).bindings;
+    const f=cooperativeFixture({bindings});t.after(()=>f.state.cancelVehicleTransition());
+    const payload={action:'board',vehicleId:getVehicleCrewStatus(f.state.game).vehicle.id,seat:'gunner'};
+    let acknowledge;f.state.coop.vehicleAction=()=>new Promise(resolve=>{acknowledge=resolve;});
+    f.keydown('KeyW');f.keydown('KeyF');assert.equal(f.frame().fire,true);
+    const pending=f.state.operateVehicle(payload);
+    assert.equal(f.state.vehicleActionPending,true);assertNoUse(f.frame());assert.equal(f.frame().moveY,0);
+    if(receiptFirst){acknowledge({ok:true});await Promise.resolve();await Promise.resolve();}
+    // A matching actor with the old ownership epoch cannot confirm the action.
+    confirmStation(f,payload);await Promise.resolve();assert.equal(f.state.vehicleActionPending,true);
+    f.state.coop.room.epoch++;
+    confirmStation(f,{...payload,seat:'driver'});await Promise.resolve();assert.equal(f.state.vehicleActionPending,true,'a different station cannot satisfy the confirmation');
+    confirmStation(f,payload);await Promise.resolve();
+    if(!receiptFirst){assert.equal(f.state.vehicleActionPending,true,'a snapshot cannot substitute for the command receipt');acknowledge({ok:true});}
+    await pending;
+    assert.equal(f.state.vehicleActionPending,false);assert.equal(f.state.vehicleTransition,null);assert.equal(f.state.vehicleTransitionCheck,null);
+    assert.equal(f.state.player().vehicleSeat,'gunner');
+    f.keydown('KeyF',{repeat:true});assertNoUse(f.frame(),'held keyboard fire remains blocked after the confirmed station change');
+    f.keyup('KeyF');f.keydown('KeyF');assert.equal(f.frame().fire,true,'a deliberate fresh trigger can fire');
+  }
+});
+
+test('disconnect cancels an acknowledged crew wait immediately and its old cleanup cannot cancel a newer transaction', async t=>{
+  const f=cooperativeFixture();t.after(()=>f.state.cancelVehicleTransition());
+  const payload={action:'board',vehicleId:getVehicleCrewStatus(f.state.game).vehicle.id,seat:'driver'};
+  const previous=f.state.operateVehicle(payload),previousCheck=f.state.vehicleTransitionCheck;
+  await Promise.resolve();assert.equal(f.state.vehicleActionPending,true,'the receipt arrived without a station snapshot');
+  f.state.coop.connected=false;
+  f.state.updateCoopStatus({state:'reconnecting'});
+  assert.equal(f.state.vehicleActionPending,false,'disconnect releases the UI synchronously, without a six-second timer');
+  assert.equal(f.state.vehicleTransitionCheck,null);
+  // Start a new session before the cancelled promise reaches its finally.
+  f.state.coop={...f.state.coop,connected:true,session:{code:'ABCDFG',playerId:'new-host'},
+    room:{...f.state.coop.room,code:'ABCDFG',epoch:10},vehicleAction:async()=>({ok:true})};
+  const current=f.state.operateVehicle(payload),currentCheck=f.state.vehicleTransitionCheck,currentTransition=f.state.vehicleTransition;
+  assert.equal(f.state.vehicleActionPending,true);assert.notEqual(currentCheck,previousCheck);
+  await previous;
+  previousCheck(f.state.game);
+  assert.equal(f.state.vehicleActionPending,true);assert.equal(f.state.vehicleTransitionCheck,currentCheck);assert.equal(f.state.vehicleTransition,currentTransition);
+  f.state.coop.room.epoch++;confirmStation(f,payload);await current;
+  assert.equal(f.state.vehicleActionPending,false);
+  assert.equal(f.calls.filter(call=>Array.isArray(call)&&call[0]==='toast'&&/Driver/.test(call[1])).length,1,'only the current transaction announces success');
+});
+
+test('leaving or replacing a session cancels the actual crew confirmation through the room callback',async t=>{
+  for(const replace of [false,true]){
+    const f=cooperativeFixture();t.after(()=>f.state.cancelVehicleTransition());
+    const payload={action:'board',vehicleId:getVehicleCrewStatus(f.state.game).vehicle.id,seat:'gunner'};
+    const pending=f.state.operateVehicle(payload);await Promise.resolve();assert.equal(f.state.vehicleActionPending,true);
+    if(replace){f.state.coop.session={code:'ABCDFG',playerId:'replacement'};f.state.coop.room={...f.state.coop.room,code:'ABCDFG'};}
+    else {f.state.coop.session=null;f.state.coop.room=null;}
+    f.state.renderCoopRoom(f.state.coop.room);
+    assert.equal(f.state.vehicleActionPending,false);assert.equal(f.state.vehicleTransitionCheck,null);
+    await pending;
+    assert.equal(f.calls.some(call=>Array.isArray(call)&&call[0]==='toast'&&/Gunner/.test(call[1])),false,'an abandoned session cannot show boarding success');
+  }
+});
+
+test('every shipped soldier selection route and both rosters stay locked during a crew transition',async()=>{
+  const f=cooperativeFixture(),other=f.state.game.squad[2];
+  f.state.vehicleActionPending=true;
+  await f.state.selectCoopSoldier(other.id);f.state.switchSoldier(other.id);f.state.dispatchControl('soldier3');
+  f.state.chooseVehicleStation('driver');f.state.$('switchRole').emit('click');
+  assert.equal(f.calls.some(call=>call==='swap-soldiers'||Array.isArray(call)&&['select-soldier','vehicle-action'].includes(call[0])),false);
+  f.state.updatePauseUI();f.state.renderCoopRoom(f.state.coop.room);
+  const buttonFor=(element,id)=>[...element.innerHTML.matchAll(/<button\b[^>]*>/g)].map(match=>match[0]).find(tag=>tag.includes(`="${id}"`));
+  assert.match(buttonFor(f.state.$('soloSquadPicker'),other.id),/\bdisabled\b/);
+  assert.match(buttonFor(f.state.$('coopRoster'),other.id),/\bdisabled\b/);
+  assert.equal(f.state.$('switchRole').disabled,true);
+  f.state.vehicleActionPending=false;f.state.updatePauseUI();f.state.renderCoopRoom(f.state.coop.room);
+  assert.doesNotMatch(buttonFor(f.state.$('soloSquadPicker'),other.id),/\bdisabled\b/);
+  assert.doesNotMatch(buttonFor(f.state.$('coopRoster'),other.id),/\bdisabled\b/,'the roster cache must notice that the transition ended');
+  assert.equal(f.state.$('switchRole').disabled,false);
 });

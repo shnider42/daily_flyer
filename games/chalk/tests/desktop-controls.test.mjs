@@ -72,7 +72,7 @@ function wheelFixture() {
     canvas,window,preferences:{cameraZoom:1,mobileCameraZoom:.75,guidance:'simple',keyBindings:createDefaultBindings()},
     desktopWheelZoom:new DesktopWheelZoom(),cameraZoomSaveTimer:null,
     equipmentSelection:new EquipmentSelection(),equipmentWheelSteps:new EquipmentWheelSteps(),scopeWheelSteps:new EquipmentWheelSteps(),observing:false,
-    touch:false,mode:'playing',paused:false,showMap:false,placingOrder:false,placingPing:false,soldierSelectionPending:false,
+    touch:false,mode:'playing',paused:false,showMap:false,placingOrder:false,placingPing:false,soldierSelectionPending:false,vehicleActionPending:false,
     controlledActor:{id:1,alive:true,downed:false},dialogOpen:false,isOnline:false,coop:{connected:true},
     keys:new Set(['KeyW','ShiftLeft','Mouse0']),pointer:{x:640,y:360,valid:true,fire:true},
     $:id=>elements.get(id),text:(id,value)=>{elements.get(id).textContent=String(value);},

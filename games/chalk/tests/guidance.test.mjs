@@ -204,3 +204,12 @@ test('expert has no teaching overlay; moderate avoids routine duplicate objectiv
   assert.match(FIELD_EXPLANATIONS.find(entry => entry.term === 'Smoke').meaning, /does not stop bullets/);
   assert.match(FIELD_EXPLANATIONS.find(entry => entry.term === 'Ping').meaning, /does not send the squad/);
 });
+
+test('crew phases explain vehicle requirements instead of suggesting infantry rally completion',()=>{
+  const base={kind:'rally',detail:'Current crew task'};
+  assert.match(explainObjective({...base,crewTask:'board'},{touch:true}),/Board.*driver and gunner/);
+  assert.match(explainObjective({...base,crewTask:'drive'},{role:'member'}),/Drive the APC.*stop/);
+  assert.doesNotMatch(explainObjective({...base,crewTask:'drive'},{role:'member'}),/Stay near Hale/);
+  assert.match(explainObjective({...base,crewTask:'cover',kind:'hold'}),/both stations occupied/);
+  assert.match(explainObjective({...base,crewTask:'extract',kind:'extract'}),/APC.*every surviving/);
+});

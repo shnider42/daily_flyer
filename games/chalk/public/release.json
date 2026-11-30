@@ -1,8 +1,8 @@
 {
   "game": "CHALK",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "date": "2026-11-29",
-  "missions": 14,
+  "missions": 15,
   "roles": [
     "leader",
     "member"
@@ -62,7 +62,8 @@
       "input": "Measured base diameter controls actual travel; default150px right circle requires44.88px drag to start firing at88percent"
     },
     "scope": "Gear > Scope; actual 2x/4x/6x magnification preserves one downrange aim point, with a context-only 44px cycle button, right-stick aim/fire, blocked-shot cue and an origin bearing.",
-    "specialistGear": "Gear equips rockets or toggles night vision. Rocket right-stick launch is one-shot per physical outward gesture; Aid/throwing interruption cannot rearm it; empty launcher never becomes rifle fire."
+    "specialistGear": "Gear equips rockets or toggles night vision. Rocket right-stick launch is one-shot per physical outward gesture; Aid/throwing interruption cannot rearm it; empty launcher never becomes rifle fire.",
+    "vehicleCrew": "Contextual Board/Crew uses the existing Gear dock. Small left stick drives; large right stick aims/fires only at gunner station. Crew panel selects stations, AI driver hold/resume and stopped dismount."
   },
   "desktop": {
     "camera": "Controlled soldier and nearby living squadmates clear HUD panels at map edges when the formation fits; bounded framing falls back to the controlled soldier. Distant and lost members do not pull the view. Camera and mouse input share one transform.",
@@ -171,7 +172,7 @@
     "night specialist",
     "armored assault"
   ],
-  "protocol": 13,
+  "protocol": 14,
   "squad": {
     "soloSelection": "HUD cards or rebindable soldier shortcuts, retaining each soldier state",
     "formation": "Wider travel-oriented positions, staggered movement, individual cover, responsive explicit orders and doorway compression",
@@ -331,7 +332,7 @@
     }
   },
   "campaignMissions": 4,
-  "standaloneOperations": 10,
+  "standaloneOperations": 11,
   "missionSelection": {
     "campaign": [
       "Cordon",
@@ -366,7 +367,11 @@
       "physical armored escort",
       "replacement-component repair",
       "six-second mobility repair",
-      "commander hold/resume armor route"
+      "commander hold/resume armor route",
+      "two real squad actors board an APC",
+      "physical crewed drive and mounted cover",
+      "on-foot workshop component recovery",
+      "crewed carrier and full squad extraction"
     ],
     "finiteAuthoredEncounters": true,
     "generalVehicleDamage": true
@@ -448,22 +453,19 @@
   },
   "people": "Stable clothing, skin, headwear, load-bearing kit and small build differences; boots, shoulder seams, packs, radios, hands and readable specialties. Individual gait phases, restrained idle movement, reload gestures and reduced-motion support. Independent friendly squads use a distinct ring and leader callsign.",
   "validation": {
-    "fullTests": 705,
-    "frontendBuildTests": 678,
-    "authoritativeServerTests": 365,
     "suitesOverlap": true,
     "browserLayoutChecks": [
-      "375x667 portrait",
-      "812x375 landscape",
-      "1024x768 desktop",
-      "1280x720 effects preview"
+      "375x667 portrait browser frame",
+      "812x375 landscape browser frame",
+      "1024x768 desktop browser frame",
+      "1363x936 full-window touch controls"
     ],
     "mobileControls": "Actual production event handlers cover independent sticks, fire hysteresis, one rocket per physical outward gesture, no rearm through Aid/throw suppression, pause/selection/resize cancellation and context-only scope zoom.",
-    "browserChecks": "New scope defaults and audio controls; maximum desktop HUD size with fitted panel separation; mobile HUD150% with scoped2/4/6 power and Gear tray separated from real status height in portrait/landscape. Actual 40mm wall detonation and later persistent breach rubble rendered through ordinary Gear controls; no page-origin JavaScript errors observed.",
-    "mobileLimit": "Viewport and automated gesture checks; no physical-phone multitouch or mobile Safari validation.",
+    "browserChecks": "Actual Board/Crew station buttons, companion boarding, driver/gunner selection, AI-driver hold, dismount and restored carried equipment. Read DOM geometry and rendered layouts in three CSS viewport sizes; no page-origin JavaScript errors observed. Follow-up checks verify the final compact crew copy and sticky mobile header.",
+    "mobileLimit": "CSS viewport frames and automated production gesture checks; no physical-phone multitouch or mobile Safari validation.",
     "audioLimit": "Automated production report routing and generated-waveform checks; exact unchanged distant firearm mix, bounded armor loops, snapshot continuity and teardown. Speaker/headphone balance remains to be playtested.",
-    "missionCompletion": "All14 missions complete with an AI leader and a human following, plus solo/two-human objective progression checks. Completion drivers use ordinary movement and interactions with combat disabled; weapon, damage, sight and combat-AI tests run separately.",
-    "baselineRelease": "1.23.0",
+    "missionCompletion": "Existing14 mission navigation/progression regressions remain. Motor Pool completes using real movement, boarding, gunning, dismounting, workshop interactions and extraction in solo driver, solo gunner and two-human scenarios; driver and two-human routes include normal standard combat.",
+    "baselineRelease": "1.24.0",
     "desktopVisibilityPatch": {
       "version": "1.20.1",
       "frontendBuildTests": 561,
@@ -504,7 +506,15 @@
     "scopeEffectsRelease": {
       "version": "1.23.0",
       "coverage": "Long-range authoritative sniper hit/cover checks, world-bound ray/zoom anchor, prepared scoped shot/reticle match, touch threshold independence, blast event history/visibility/material impacts, close-only firearm gain and bounded physical armor audio."
-    }
+    },
+    "vehicleCrewRelease": {
+      "version": "1.24.0",
+      "coverage": "14 focused crew simulation cases, 7 complete mission cases, authenticated two-WebSocket-client and reconnect checks, actual async app boarding/selection/trigger handlers, controlled-hull/optics rendering and occupied-driver audio.",
+      "localTwoClientSmoke": "Passed against the real authored Motor Pool spawn/terrain with movement, driver/gunner actions, disconnect/resume and fresh fire, without authority mutation."
+    },
+    "fullTests": 746,
+    "frontendBuildTests": 719,
+    "authoritativeServerTests": 392
   },
   "fogDensity": {
     "setting": "Settings > Video > Fog of war density",
@@ -517,7 +527,7 @@
     "visibility": "Only presentation changes; actual squad sight, occlusion, contacts and night lighting remain authoritative. At0%, terrain overlay is clear but unseen actors stay hidden."
   },
   "armor": {
-    "control": "AI-operated; no player driving",
+    "control": "AI-operated armor in existing operations; opt-in player/AI driver and gunner on the Motor Pool APC",
     "maximumIndependent": 2,
     "physics": "Oriented solid hulls stop people and shots, turn only where they fit and stop for living actors. AI pedestrians clear active lanes. Wrecks retain cover.",
     "weapons": "Finite cannon and mounted-machine-gun ammunition, physical projectiles, slow turrets, visible preparation, safe firing paths and civilian/friendly blast checks.",
@@ -532,18 +542,28 @@
     "proposal": "Design only: two four-soldier squads, initially one human/team, two main routes plus lateral links, finite NPC fireteams and reserves, relay side objective, contested recovery/extraction and server-owned team visibility/audio."
   },
   "vehicleCrew": {
-    "implemented": false,
-    "design": "docs/combined-arms-roles.md",
+    "implemented": true,
+    "version": "1.24.0",
+    "mission": "Motor Pool",
     "stations": [
-      "driver / crew engineer",
-      "gunner",
-      "commander / spotter"
+      "driver",
+      "gunner"
     ],
-    "plannedChassis": [
-      "Abrams",
-      "Bradley"
+    "chassis": "generic APC",
+    "occupants": "Existing living squad actors retain identity, health and equipment. Explicit nearby companion boarding; AI operates assigned nonhuman crew. Empty stations stay empty.",
+    "controls": "Movement vector steers and drives; pull behind hull to reverse; neutral brakes. Gunner uses existing aim/fire. Mobile Gear becomes Crew, using the same two sticks.",
+    "transitions": "Boarding and station changes require a stopped APC. Dismount uses a physically clear side or rear hatch. Transitions discard held inputs and require a fresh trigger.",
+    "combat": "Finite mounted MG with physical turret alignment, muzzle, projectiles and cover. Explosive hull hits injure original crew; wreck exits preserve injuries and use legal geometry.",
+    "cooperation": "Solo driver/AI gunner, solo gunner/AI driver, or two human stations. Authenticated discrete actions, epoch rejection, deduplication, disconnect AI takeover and same-soldier resume.",
+    "backport": "Shared opt-in crewEnabled foundation; existing required convoys remain AI-operated until specifically authored and verified.",
+    "notImplemented": [
+      "named Abrams or Bradley",
+      "commander/spotter station",
+      "crew-specific infantry loadouts",
+      "competitive multiplayer"
     ],
-    "occupants": "Existing living squad actors, AI control for assigned nonhuman crew; no automatic replacement occupants."
+    "design": "docs/combined-arms-roles.md",
+    "authoring": "docs/vehicle-crew.md"
   },
   "scopeFeel": {
     "sensitivity": {

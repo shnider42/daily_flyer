@@ -1312,3 +1312,15 @@ test('rocket launches reuse one spatial exhaust buffer and obey mute', async t =
   audio._event({ type: 'grenade_launch', weapon: 'rocket', actorId: 'hale', x: 200, y: 200 }, player);
   assert.equal(audio.voices.size, 0);
 });
+
+test('crew APC engine follows the occupied driver state even when its authored AI route is inactive', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ time: 10 }), player = state.squad[0];
+  const vehicle = { id:'crew-apc',kind:'apc',team:'ally',crewEnabled:true,engineRunning:false,active:true,hp:220,x:0,y:0,angle:0,turretAngle:0 };
+  state.vehicles = [vehicle]; audio._armorAmbience(state,player);
+  assert.equal(audio.loops.has('armor:crew-apc:engine'),false,'empty crew does not inherit an authored running engine');
+  vehicle.active=false;vehicle.engineRunning=true;audio._armorAmbience(state,player);
+  assert.ok(audio.loops.has('armor:crew-apc:engine'),'a seated driver can idle independently of the route');
+  vehicle.engineRunning=false;audio._armorAmbience(state,player);
+  assert.equal(audio.loops.has('armor:crew-apc:engine'),false,'leaving the driver station stops the engine bed');
+});

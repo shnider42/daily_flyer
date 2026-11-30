@@ -1490,3 +1490,21 @@ test('scope world-edge clipping preserves requested distance through turning and
   near(frame.reach,1800);near(frame.requestedReach,1800);
   assert.ok(frame.x>0&&frame.x<2400&&frame.y>0&&frame.y<1900);
 });
+
+test('mounted crew renders the controlled hull without an infantry body or inherited scope and keeps it clear of desktop HUD', () => {
+  const {renderer,state,actor}=fixture(),labels=[],bodies=[];
+  actor.vehicleId='crew-apc';actor.vehicleSeat='driver';actor.role='sniper';actor.observing=true;
+  state.vehicles=[{id:'crew-apc',kind:'apc',team:'ally',crewEnabled:true,crew:{driver:actor.id,gunner:null},x:actor.x,y:actor.y,angle:0,turretAngle:0,hp:220,maxHp:260,hullLength:82,hullWidth:44}];
+  assert.equal(renderer.isScoped(actor,{observing:true}),false);
+  renderer.worldLabel=(_x,_y,text)=>labels.push(text);
+  renderer.ctx.translate=(x,y)=>bodies.push([x,y]);
+  renderer.drawActor(renderer.ctx,actor,state,0,{});assert.equal(bodies.length,0,'no infantry silhouette is drawn through the hull');
+  const obstacles=desktopHudObstacles(renderer.width,renderer.height);
+  renderer.render(state,{quality:'performance',reducedMotion:true,desktopObstacles:obstacles});
+  assert.ok(labels.includes('YOU · DRIVER'));
+  const focus=renderer.worldToScreen(actor.x,actor.y),margin=renderer.desktopObstacleMargin;
+  assert.ok(margin>=50);
+  assert.ok(!obstacles.some(r=>focus.x>r.left-margin&&focus.x<r.right+margin&&focus.y>r.top-margin&&focus.y<r.bottom+margin));
+  actor.vehicleSeat='gunner';labels.length=0;renderer.render(state,{quality:'performance',reducedMotion:true});
+  assert.ok(labels.includes('YOU · GUNNER'));
+});

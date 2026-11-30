@@ -39,6 +39,15 @@ export function explainObjective(objective, { guidance = 'simple', bind, role = 
   const level = levelOf(guidance), hold = holdControl(bind, touch);
   if (level === 'expert') return cleanText(objective.detail || objective.description);
   const moderate = level === 'moderate';
+  if (objective.crewTask) {
+    const crew = {
+      board: `Open ${touch ? 'Board' : 'the Crew panel'} beside the stopped APC. Fill driver and gunner with two living squad members.`,
+      drive: 'Drive the APC to the amber marker, then release movement to stop. Your other soldiers follow on foot.',
+      cover: 'Keep the APC stopped in the amber area with both stations occupied while the timer runs. The gunner covers the approach.',
+      extract: 'Bring the APC to pickup and stop. Wait for every surviving squad member; help anyone who is down.',
+    };
+    if (crew[objective.crewTask]) return crew[objective.crewTask];
+  }
   if (objective.kind === 'deliver' && objective.actionTarget?.recovery) return moderate
     ? `Recover the dropped item at the amber marker. ${hold} nearby to pick it up.`
     : `The item was dropped. Go to the amber marker and ${hold.replace(/^Hold /, 'hold ')} to pick it up. The marker then shows where to deliver it.`;
