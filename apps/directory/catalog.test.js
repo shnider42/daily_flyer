@@ -180,3 +180,13 @@ test('the published catalog keeps three distinct categories and changes its week
     }
   }
 });
+
+
+test('OverDem0 retains RLCS historical search and one canonical card',()=>{
+  const entry=catalog.find(p=>p.id==='rlcs');
+  assert.equal(entry.title,'OverDem0');
+  assert.match(entry.description,/Polish/);
+  assert.equal(catalog.filter(p=>p.id==='rlcs').length,1);
+  assert.deepEqual(selectProjects(catalog,{query:'RLCS Catch Up'}).map(p=>p.id),['rlcs']);
+  assert.deepEqual(selectProjects(catalog,{query:'OverDem0'}).map(p=>p.id),['rlcs']);
+});
