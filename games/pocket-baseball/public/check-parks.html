@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pocket Baseball · Park Preview</title>
+  <style>
+    :root{font-family:Arial,Helvetica,sans-serif;color:#ece8dc;background:#0d1d19;color-scheme:dark}
+    *{box-sizing:border-box}body{margin:0;padding:16px}header{max-width:1280px;margin:0 auto 14px}
+    h1{font-size:20px;margin:0 0 8px}p{font-size:14px;line-height:1.45;color:#bdc7b8;margin:0 0 10px}
+    .controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:12px 0}
+    label{display:grid;gap:6px;font-size:14px}select,button{font:inherit;padding:9px 12px;min-height:44px;border:1px solid #728675;border-radius:4px;color:#eee8d8;background:#173d30}
+    input[type=range]{width:210px;height:28px;accent-color:#e4bd76;cursor:pointer}output{min-height:18px;font-size:13px;color:#e4bd76}
+    button{cursor:pointer}button[aria-pressed=true]{color:#132d21;background:#e9dec4}button:disabled,select:disabled{opacity:.55}
+    .checkbox{display:flex;align-items:center;min-height:44px}.checkbox input{width:20px;height:20px;accent-color:#e4bd76}
+    a{font-size:14px;color:#e4bd76;margin-left:auto;align-self:center;min-height:44px;display:flex;align-items:center}
+    .viewports{gap:8px}#state{font:13px/1.5 monospace;min-height:20px;color:#d6c398}
+    .device{width:1280px;height:720px;margin:auto;outline:1px solid #607a68;background:#142c24;overflow:hidden}
+    canvas{display:block;width:100%;height:100%}.caption{max-width:1280px;margin:8px auto;font:12px/1.5 monospace;color:#bdc7b8}
+    :focus-visible{outline:3px solid #f3d093;outline-offset:3px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Park and runner visibility preview</h1>
+    <p>The real park renderers, without the game HUD. Fielding and batting views use a paused fixture with three baserunners. No game results or saved preferences are changed.</p>
+    <div class="controls" aria-label="Scene controls">
+      <label>Ballpark<select id="park"></select></label>
+      <label>View<select id="view"><option value="overview">Park overview</option><option value="fielding">Fielding · paused</option><option value="batting">Batting · paused</option></select></label>
+      <label>Graphics quality<input id="quality" type="range" min="0" max="2" step="1" value="1" aria-describedby="quality-value"><output id="quality-value" for="quality">Balanced · auto</output></label>
+      <label>Runner visibility<input id="opacity" type="range" min="10" max="100" step="5" value="25" aria-describedby="opacity-value"><output id="opacity-value" for="opacity">25% · see-through</output></label>
+      <label class="checkbox"><input id="software" type="checkbox">Force compatibility picture</label>
+      <a href="./" target="_blank" rel="noopener">Open full game</a>
+    </div>
+    <nav class="controls viewports" aria-label="Viewport sizes">
+      <button type="button" data-width="375" data-height="667" aria-pressed="false">Small phone · 375 × 667</button>
+      <button type="button" data-width="430" data-height="932" aria-pressed="false">Tall phone · 430 × 932</button>
+      <button type="button" data-width="932" data-height="430" aria-pressed="false">Landscape · 932 × 430</button>
+      <button type="button" data-width="1280" data-height="720" aria-pressed="true">Desktop · 1280 × 720</button>
+    </nav>
+    <p id="state" role="status">Preparing the field…</p>
+  </header>
+  <div id="device" class="device"><canvas id="field" aria-label="Pocket Baseball ballpark preview"></canvas></div>
+  <p id="dimensions" class="caption">1280 × 720 CSS pixels · These sizes do not emulate device hardware, Safari, or device performance.</p>
+  <script type="module">
+    import { BaseballGame, BASES, PARKS } from './engine.mjs?v=0.10.0';
+    import { BallparkRenderer } from './renderer.mjs?v=0.10.0';
+    import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.10.0';
+    import { getRoster } from './rosters.mjs?v=0.10.0';
+    import { GRAPHICS_PRESETS, graphicsQualityAt, normalizeRunnerOpacity, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.10.0';
+
+    const $=id=>document.getElementById(id),park=$('park'),view=$('view'),quality=$('quality'),opacity=$('opacity'),software=$('software');
+    const status=$('state'),device=$('device'),controls=[park,view,quality,opacity,software,...document.querySelectorAll('button[data-width]')];
+    let game,renderer,kind='Compatibility',busy=false,failed=false,last=performance.now(),lastStatus=0;
+    for(const entry of Object.values(PARKS)){const option=document.createElement('option');option.value=entry.id;option.textContent=entry.label;park.append(option);}
+    park.value=new URLSearchParams(location.search).get('park')||'maple';if(!park.value)park.value='maple';
+    software.checked=new URLSearchParams(location.search).get('software')==='1';
+
+    function makeFixture(){
+      game=new BaseballGame({park:park.value,mode:'exhibition',seed:2003,team:'harbor',opponentTeam:'foundry'});
+      const state=game.state,fielding=view.value==='fielding',lineup=getRoster(0,state).lineup;
+      state.phase=fielding?'live':'ready';state.phaseTime=1.15;state.time=1.15;state.tick=138;
+      state.play=fielding?{stage:'flight',fielder:'SS'}:null;
+      state.runners=view.value==='overview'?[]:[1,2,3].map((base,index)=>{
+        const a=BASES[base],b=BASES[base+1],progress=[.17,.22,.25][index],x=a.x+(b.x-a.x)*progress,z=a.z+(b.z-a.z)*progress;
+        return {...lineup[index],id:`park-runner-${index}`,playerId:lineup[index].id,base,fromBase:base,targetBase:base+1,
+          pathPosition:base+progress,x,z,prevX:x-(b.x-a.x)*.002,prevZ:z-(b.z-a.z)*.002,speed:6.5,out:false,scored:false};
+      });
+      Object.assign(state.ball,{x:0,y:3,z:48,prevX:0,prevY:3,prevZ:48,visible:fielding});
+      renderer?.setPark(park.value);if(renderer)renderer.wasMenu=true;
+    }
+    function updateLabels(){
+      const preset=GRAPHICS_PRESETS[Number(quality.value)];
+      $('quality-value').textContent=preset.label;quality.setAttribute('aria-valuetext',preset.label);
+      const label=runnerVisibilityLabel(Number(opacity.value)/100);$('opacity-value').textContent=label;opacity.setAttribute('aria-valuetext',label);
+    }
+    function report(){
+      if(!renderer||busy||failed)return;
+      const diagnostics=renderer.getDiagnostics?.()||{},name=PARKS[park.value].label;
+      status.textContent=`${name} · ${kind} · ${view.selectedOptions[0].textContent} · ${diagnostics.width||$('field').width} × ${diagnostics.height||$('field').height} drawing pixels · runner visibility ${opacity.value}%`;
+    }
+    async function initialize(){
+      if(busy)return;busy=true;failed=false;controls.forEach(control=>control.disabled=true);status.textContent='Preparing the field…';
+      try{
+        renderer?.dispose();renderer=null;
+        let canvas=$('field'),replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;
+        if(!software.checked){
+          try{renderer=new BallparkRenderer(canvas,{onContextLost:()=>{failed=true;status.textContent='The 3D context was interrupted. Toggle compatibility picture to continue.';}});kind='3D';}
+          catch{replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement;}
+        }
+        if(!renderer){renderer=new CompatibilityRenderer(canvas);kind=software.checked?'Compatibility · forced':'Compatibility · WebGL unavailable';}
+        renderer.setPark(park.value);renderer.setQuality(graphicsQualityAt(quality.value));renderer.resize();
+        await renderer.prepare?.(game.options);last=performance.now();
+      }catch(error){failed=true;status.textContent=`Preview could not open: ${error.message}`;console.error(error);}
+      finally{busy=false;controls.forEach(control=>control.disabled=false);report();}
+    }
+    park.addEventListener('change',()=>{makeFixture();report();});
+    view.addEventListener('change',()=>{makeFixture();report();});
+    quality.addEventListener('input',()=>{updateLabels();renderer?.setQuality(graphicsQualityAt(quality.value));report();});
+    opacity.addEventListener('input',()=>{updateLabels();report();});
+    software.addEventListener('change',initialize);
+    for(const button of document.querySelectorAll('button[data-width]'))button.addEventListener('click',()=>{
+      device.style.width=button.dataset.width+'px';device.style.height=button.dataset.height+'px';
+      for(const preset of document.querySelectorAll('button[data-width]'))preset.setAttribute('aria-pressed',String(preset===button));
+      $('dimensions').textContent=`${button.dataset.width} × ${button.dataset.height} CSS pixels · These sizes do not emulate device hardware, Safari, or device performance.`;
+      renderer?.resize();if(renderer)renderer.wasMenu=true;report();
+    });
+    window.addEventListener('resize',()=>renderer?.resize());
+    makeFixture();updateLabels();await initialize();
+    function frame(now){
+      requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;
+      if(!renderer||busy||failed||document.hidden)return;
+      try{
+        renderer.render(game.state,dt,{menu:view.value==='overview',paused:true,guidance:'expert',batting:true,
+          quality:graphicsQualityAt(quality.value),runnerOpacity:normalizeRunnerOpacity(Number(opacity.value)/100),
+          interpolationAlpha:1,selectedRunnerId:view.value==='overview'?null:'park-runner-0'});
+        if(now-lastStatus>1000){report();lastStatus=now;}
+      }catch(error){failed=true;status.textContent=`Preview error: ${error.message}`;console.error(error);}
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

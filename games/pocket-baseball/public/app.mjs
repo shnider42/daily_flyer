@@ -1,22 +1,23 @@
-import { FrameStats } from './frame-stats.mjs?v=0.9.1';
-import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.9.1';
-import { BallparkRenderer } from './renderer.mjs?v=0.9.1';
-import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.9.1';
-import { BallparkAudio } from './audio.mjs?v=0.9.1';
-import { OnlineSession } from './online.mjs?v=0.9.1';
-import { ONLINE_API_BASE } from './online-config.mjs?v=0.9.1';
-import { DELIVERIES, TEAM_ROSTERS, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.9.1';
-import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.9.1';
-import { ReplayRecorder, ReplayController, homeRunPresentationActive } from './replay.mjs?v=0.9.1';
+import { FrameStats } from './frame-stats.mjs?v=0.10.0';
+import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.10.0';
+import { BallparkRenderer } from './renderer.mjs?v=0.10.0';
+import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.10.0';
+import { BallparkAudio } from './audio.mjs?v=0.10.0';
+import { OnlineSession } from './online.mjs?v=0.10.0';
+import { ONLINE_API_BASE } from './online-config.mjs?v=0.10.0';
+import { DELIVERIES, TEAM_ROSTERS, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.10.0';
+import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.10.0';
+import { ReplayRecorder, ReplayController, homeRunPresentationActive } from './replay.mjs?v=0.10.0';
+import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.10.0';
 
-const BUILD_VERSION = '0.9.1';
+const BUILD_VERSION = '0.10.0';
 const $ = id => document.getElementById(id);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const text = (element, value) => { const next = String(value); if (element.textContent !== next) element.textContent = next; };
 const attribute = (element, name, value) => { const next = String(value); if (element.getAttribute(name) !== next) element.setAttribute(name, next); };
 const setDisabled = (element, value) => { if (element.disabled !== !!value) element.disabled = !!value; };
 const visible = (element, show) => { if (element.hidden === show) element.hidden = !show; };
-const defaults = { innings: 3, difficulty: 'rookie', guidance: 'simple', sound: true, quality: 'auto', showPerformance: false, pitcher: 'balanced', opponentPitcher: 'balanced', park: 'fenway', team: 'harbor', opponentTeam: 'foundry' };
+const defaults = { innings: 3, difficulty: 'rookie', guidance: 'simple', sound: true, quality: 'auto', runnerOpacity: DEFAULT_RUNNER_OPACITY, showPerformance: false, pitcher: 'balanced', opponentPitcher: 'balanced', park: 'fenway', team: 'harbor', opponentTeam: 'foundry' };
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('dfe.baseball.preferences.v1') || '{}') || {}; } catch { /* Private browsing can decline persistence. */ }
 const prefs = {
@@ -27,7 +28,9 @@ const prefs = {
   difficulty: ['rookie', 'club', 'pro'].includes(saved.difficulty) ? saved.difficulty : defaults.difficulty,
   guidance: ['simple', 'moderate', 'expert'].includes(saved.guidance) ? saved.guidance : defaults.guidance,
   sound: typeof saved.sound === 'boolean' ? saved.sound : defaults.sound,
-  quality: ['auto', 'low', 'high'].includes(saved.quality) ? saved.quality : defaults.quality,
+  quality: normalizeGraphicsQuality(saved.quality),
+  runnerOpacity: normalizeRunnerOpacity(saved.runnerOpacity),
+  runnerPanelOpacity: normalizeRunnerPanelOpacity(saved.runnerPanelOpacity),
   showPerformance: saved.showPerformance === true,
   pitcher: PITCHERS[saved.pitcher] ? saved.pitcher : defaults.pitcher,
   opponentPitcher: PITCHERS[saved.opponentPitcher] ? saved.opponentPitcher : defaults.opponentPitcher,
@@ -36,6 +39,7 @@ function savePrefs() { try { localStorage.setItem('dfe.baseball.preferences.v1',
 
 const refs = Object.fromEntries([
   'home-version','home-update','pause-update','build-info','performance-summary','show-performance','performance-overlay',
+  'graphics-dialog','graphics-title','graphics-quality-value','graphics-quality-note','runner-opacity','runner-opacity-value','runner-panel-opacity','runner-panel-value','close-graphics','pause-graphics',
   'app','home-screen','game-ui','loading','error-panel','error-message','scorebug','practicebug','inning-label','away-score','home-score','away-bat','home-bat','count','outs',
   'practice-pitches','practice-hits','practice-hr','practice-best','role-banner','role-title','role-detail','pitch-readout','pitch-name','pitch-speed','timing-cue','timing-marker','timing-label',
   'status-tip','status-label','status-detail','controls','aim-label','aim-pad','aim-stick','pitch-picker-toggle','pitch-selection','pitch-meter','meter-marker','meter-label','power-button','bunt-button','bunt-warning','secondary-swings','defensive-tactics','tactics-summary','defense-alignment','defense-description','pitchout-button','pitchout-label','action-button','action-label','action-hint',
@@ -56,6 +60,7 @@ const frameStats = new FrameStats();
 const audio = new BallparkAudio(prefs.sound);
 let renderer, rendererKind = 'webgl', game = new BaseballGame({ ...prefs, mode: 'exhibition', seed: 2003 });
 let screen = 'menu', paused = false, helpOrigin = null, lastFrame = performance.now();
+let graphicsOrigin = null;
 let aim = { x: 0, y: 0 }, aimPointer = null, pitchType = 'fastball', meter = { active: false, startedAt: 0, value: 0 };
 let lastPhase = null, lastBattingSide = null, toastUntil = 0, frameError = false;
 let selectedRunnerId = null, selectedThrowBase = null, lastRepertoire = '', runnerPickerSignature = '';
@@ -94,7 +99,7 @@ const guidanceDescriptions = {
   expert: 'Just the essentials. Same baseball, fewer overlays.',
 };
 
-for (const id of ['innings','difficulty','guidance','quality']) refs[id].value = String(prefs[id]);
+for (const id of ['innings','difficulty','guidance']) refs[id].value = String(prefs[id]);
 refs['pause-guidance'].value = prefs.guidance;
 refs['show-performance'].checked = prefs.showPerformance;
 for (const [key, alignment] of Object.entries(DEFENSIVE_ALIGNMENTS)) {
@@ -205,6 +210,27 @@ function applyGuidance(value) {
   savePrefs();
 }
 applyGuidance(prefs.guidance);
+function updateGraphicsControls() {
+  const index = graphicsQualityIndex(prefs.quality), preset = GRAPHICS_PRESETS[index];
+  refs.quality.value = String(index);
+  text(refs['graphics-quality-value'], preset.label);
+  text(refs['graphics-quality-note'], preset.description);
+  attribute(refs.quality, 'aria-valuetext', preset.label);
+  refs['runner-opacity'].value = String(Math.round(prefs.runnerOpacity * 100));
+  const runnerLabel = runnerVisibilityLabel(prefs.runnerOpacity);
+  text(refs['runner-opacity-value'], runnerLabel);
+  attribute(refs['runner-opacity'], 'aria-valuetext', runnerLabel);
+  const panelPercent = Math.round(prefs.runnerPanelOpacity * 100);
+  refs['runner-panel-opacity'].value = String(panelPercent);
+  const panelLabel = panelPercent === 100 ? '100% · solid' : `${panelPercent}% · clear`;
+  text(refs['runner-panel-value'], panelLabel);
+  attribute(refs['runner-panel-opacity'], 'aria-valuetext', panelLabel);
+  refs.app.style.setProperty('--runner-panel-opacity', String(prefs.runnerPanelOpacity));
+  refs.app.style.setProperty('--runner-button-opacity', String(Math.min(1, prefs.runnerPanelOpacity + .15)));
+  refs.app.style.setProperty('--runner-selected-opacity', String(Math.min(1, prefs.runnerPanelOpacity + .25)));
+  text(refs['pause-graphics'], 'Picture & running visibility');
+}
+updateGraphicsControls();
 function updateSoundButton() {
   refs['sound-button'].classList.toggle('muted', !prefs.sound);
   refs['sound-button'].setAttribute('aria-pressed', String(prefs.sound));
@@ -507,12 +533,12 @@ function onlineChanged() {
   }
   if(hasRoom&&!rosterPreparing&&['playing','paused','finished'].includes(room.status)&&(online.connected||(screen==='game'&&game===online.game))){
     if(screen!=='game'||game!==online.game)startOnlineGame();
-    if(room.status==='playing'&&!onlinePauseRequested&&paused&&!refs['roster-dialog'].open){paused=false;if(refs['pause-dialog'].open)refs['pause-dialog'].close();resetFrameClock();unlockAudio();}
+    if(room.status==='playing'&&!onlinePauseRequested&&paused&&!refs['roster-dialog'].open&&!refs['graphics-dialog'].open){paused=false;if(refs['pause-dialog'].open)refs['pause-dialog'].close();resetFrameClock();unlockAudio();}
     if(room.status==='paused'){
       if(!paused){audio.suspend();updatePerformanceInfo(true);}
       paused=true;resetInput();
       text(refs['pause-reason'],onlinePauseRequested?'Time is called. Resume when you are ready.':room.reason||'The match is paused while your opponent returns.');
-      if(!refs['pause-dialog'].open&&!refs['help-dialog'].open&&!refs['roster-dialog'].open)refs['pause-dialog'].showModal();
+      if(!refs['pause-dialog'].open&&!refs['help-dialog'].open&&!refs['roster-dialog'].open&&!refs['graphics-dialog'].open)refs['pause-dialog'].showModal();
     }
     updateOnlineStatus();updateHUD({force:false});renderRoster();
   }
@@ -522,6 +548,7 @@ function onlineChanged() {
     if(screen==='game'){
       paused=true;resetInput();text(refs['pause-reason'],room.reason||'This room has closed. Return to the ballpark to start a new match.');
       if(refs['help-dialog'].open){helpOrigin=null;refs['help-dialog'].close();}
+      if(refs['graphics-dialog'].open){graphicsOrigin=null;refs['graphics-dialog'].close();}
       if(refs['roster-dialog'].open){rosterOrigin=null;rosterPauseAdded=false;rosterBusy=false;refs['roster-dialog'].close();}
       if(!refs['pause-dialog'].open){updatePerformanceInfo(true);refs['pause-dialog'].showModal();}
       updateOnlineStatus();
@@ -530,6 +557,7 @@ function onlineChanged() {
 }
 function startOnlineGame() {
   resetHighlights();
+  graphicsOrigin=null;if(refs['graphics-dialog'].open)refs['graphics-dialog'].close();
   audio.reset();fightBusy=false;chargeBusy=false;
   game=online.game;screen='game';paused=false;helpOrigin=null;lastPhase=null;lastBattingSide=null;
   updateTeamLabels();updateParkDisplay(game.options.park);renderer?.setPark?.(game.options.park);
@@ -615,6 +643,8 @@ async function startGame(mode = 'exhibition', scenario = null) {
   visible(refs['home-screen'], false); visible(refs['game-ui'], true); visible(refs['event-toast'], false);
   if (refs['pause-dialog'].open) refs['pause-dialog'].close();
   if (refs['help-dialog'].open) refs['help-dialog'].close();
+  graphicsOrigin = null;
+  if (refs['graphics-dialog'].open) refs['graphics-dialog'].close();
   if(refs['roster-dialog'].open){rosterOrigin=null;refs['roster-dialog'].close();}
   applyGuidance(prefs.guidance);updateTeamLabels();updateParkDisplay(prefs.park);renderer?.setPark?.(prefs.park);updatePitchButtons();updateHUD();
   unlockAudio().then(() => audio.organ());
@@ -628,6 +658,8 @@ function returnHome() {
   resetInput(); resetFrameClock();
   if (refs['pause-dialog'].open) refs['pause-dialog'].close();
   if (refs['help-dialog'].open) refs['help-dialog'].close();
+  graphicsOrigin = null;
+  if (refs['graphics-dialog'].open) refs['graphics-dialog'].close();
   if(refs['roster-dialog'].open){rosterOrigin=null;rosterPauseAdded=false;rosterBusy=false;refs['roster-dialog'].close();}
   visible(refs['home-screen'], true); visible(refs['game-ui'], false);
   refs.app.classList.add('is-menu'); refs.app.classList.remove('is-pitching','is-live','has-preplay','is-online','is-brawl');
@@ -645,7 +677,7 @@ function pauseGame(reason = 'Take your time. The next pitch can wait.', showDial
   if(online&&!onlinePauseRequested){onlinePauseRequested=true;online.pause().catch(onlineError);}
   updatePerformanceInfo(true); checkForUpdate();
   text(refs['pause-reason'], reason);
-  if (showDialog && !refs['pause-dialog'].open && !refs['help-dialog'].open && !refs['roster-dialog'].open) refs['pause-dialog'].showModal();
+  if (showDialog && !refs['pause-dialog'].open && !refs['help-dialog'].open && !refs['roster-dialog'].open && !refs['graphics-dialog'].open) refs['pause-dialog'].showModal();
 }
 function resumeGame() {
   if (screen !== 'game') return;
@@ -677,6 +709,25 @@ refs['help-dialog'].addEventListener('close', () => {
 });
 refs['pause-dialog'].addEventListener('cancel', event => { event.preventDefault(); resumeGame(); });
 
+function openGraphics(origin = 'menu') {
+  if (refs['graphics-dialog'].open) return;
+  graphicsOrigin = screen === 'menu' ? 'menu' : origin === 'pause' || paused ? 'pause' : 'game';
+  if (screen === 'game') pauseGame(undefined, false);
+  if (refs['pause-dialog'].open) refs['pause-dialog'].close();
+  updateGraphicsControls();
+  text(refs['close-graphics'], graphicsOrigin === 'pause' ? 'BACK TO PAUSE MENU' : graphicsOrigin === 'menu' ? 'DONE' : 'BACK TO THE GAME');
+  refs['graphics-dialog'].showModal();
+  refs['graphics-title'].focus({ preventScroll: true });
+  refs['graphics-dialog'].scrollTop = 0;
+}
+refs['graphics-dialog'].addEventListener('close', () => {
+  const origin = graphicsOrigin; graphicsOrigin = null;
+  resetFrameClock();
+  if (screen === 'game' && origin === 'pause') { pauseGame(); refs['pause-graphics'].focus({ preventScroll: true }); }
+  else if (screen === 'game' && origin === 'game') resumeGame();
+  else if (screen === 'menu' && origin === 'menu') $('home-graphics').focus({ preventScroll: true });
+});
+
 $('setup').addEventListener('submit', event => { event.preventDefault(); startGame('exhibition'); });
 $('start-practice').addEventListener('click', () => startGame('practice'));
 $('start-runners').addEventListener('click', () => startGame('practice','runners'));
@@ -688,7 +739,19 @@ refs.pitcher.addEventListener('change',updatePitcherNotes);
 refs['opponent-pitcher'].addEventListener('change',updatePitcherNotes);
 refs.guidance.addEventListener('change', () => applyGuidance(refs.guidance.value));
 refs['pause-guidance'].addEventListener('change', () => applyGuidance(refs['pause-guidance'].value));
-refs.quality.addEventListener('change', () => { prefs.quality=refs.quality.value;renderer?.setQuality(prefs.quality);savePrefs();updatePerformanceInfo(true); });
+refs.quality.addEventListener('input', () => {
+  const next = graphicsQualityAt(refs.quality.value);
+  if (next !== prefs.quality) { prefs.quality = next; renderer?.setQuality(next); resetFrameClock(); }
+  updateGraphicsControls(); savePrefs(); updatePerformanceInfo(true);
+});
+refs['runner-opacity'].addEventListener('input', () => {
+  prefs.runnerOpacity = normalizeRunnerOpacity(Number(refs['runner-opacity'].value) / 100);
+  updateGraphicsControls(); savePrefs();
+});
+refs['runner-panel-opacity'].addEventListener('input', () => {
+  prefs.runnerPanelOpacity = normalizeRunnerPanelOpacity(Number(refs['runner-panel-opacity'].value) / 100);
+  updateGraphicsControls(); savePrefs();
+});
 refs['show-performance'].addEventListener('change',()=>{prefs.showPerformance=refs['show-performance'].checked;savePrefs();updatePerformanceInfo(true);});
 refs['home-update'].addEventListener('click',()=>location.reload());
 refs['pause-update'].addEventListener('click',returnHome);
@@ -698,6 +761,8 @@ refs['pause-sound'].addEventListener('click', toggleSound);
 refs['pause-button'].addEventListener('click', () => pauseGame());
 refs['help-button'].addEventListener('click', () => openHelp());
 $('home-help').addEventListener('click', () => openHelp('menu'));
+$('home-graphics').addEventListener('click', () => openGraphics('menu'));
+refs['pause-graphics'].addEventListener('click', () => openGraphics('pause'));
 $('pause-help').addEventListener('click', () => openHelp('pause'));
 $('home-roster').addEventListener('click',()=>openRoster('menu'));
 refs['roster-button'].addEventListener('click',()=>openRoster('game','bullpen'));
@@ -1101,6 +1166,7 @@ refs['aim-pad'].addEventListener('contextmenu', event=>event.preventDefault());
 
 function isFormTarget(target) {return target instanceof Element && !!target.closest('input,select,textarea');}
 window.addEventListener('keydown', event => {
+  if (refs['graphics-dialog'].open) return;
   if(replay.active&&!refs['pause-dialog'].open&&!refs['help-dialog'].open&&!refs['roster-dialog'].open){
     if(event.code==='Escape'){event.preventDefault();closeReplay();return;}
     if(isFormTarget(event.target))return;
@@ -1383,7 +1449,7 @@ function frame(now){
     if(screen==='game'&&online&&(paused||isOnlineBlocked())){online.update(0);updateHighlights(0);processEvents();updateHUD({force:false,now});}
     audio.update(game.state,{active:screen==='game',paused:paused||isOnlineBlocked()||replay.active});
     const displayState=replay.sample()||game.state;
-    Object.assign(renderOptions,{menu:screen==='menu',paused:paused||isOnlineBlocked()||replay.active&&!replay.playing,guidance:prefs.guidance,aim,quality:prefs.quality,interpolationAlpha:replay.active?1:game.interpolationAlpha,batting:game.isBatting,selectedRunnerId:replay.active?null:selectedRunnerId,replay:replay.options,homeRunPresentation:replay.active||game.state.homeRun?.id!==skippedHomeRunId});
+    Object.assign(renderOptions,{menu:screen==='menu',paused:paused||isOnlineBlocked()||replay.active&&!replay.playing,guidance:prefs.guidance,aim,quality:prefs.quality,runnerOpacity:prefs.runnerOpacity,interpolationAlpha:replay.active?1:game.interpolationAlpha,batting:game.isBatting,selectedRunnerId:replay.active?null:selectedRunnerId,replay:replay.options,homeRunPresentation:replay.active||game.state.homeRun?.id!==skippedHomeRunId});
     renderer.render(displayState,dt,renderOptions);
     if(screen==='game'&&!paused&&!isOnlineBlocked())frameStats.record(intervalMs,performance.now()-workStarted);
     updatePerformanceInfo(false,now);

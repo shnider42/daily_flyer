@@ -1,8 +1,59 @@
-# Pocket Baseball — version 0.9.1
+# Pocket Baseball — version 0.10.0
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
 baseball games. Original fictional clubs Boston Harbor and Brooklyn Foundry, plus a selectable fan-made Backyard Kids roster.
+
+## Version 0.10: fuller parks and a clearer running view
+
+All six venues now have a shared scenery design used by the 3D and compatibility
+pictures. Fenway adds Monster-deck steelwork, city storefronts, roof details, and
+concourse stalls. Wrigley adds a scoreboard crown and clock, pennants, a red
+marquee, rooftop terraces, and a surrounding low-rise residential block. Harbor
+opens onto water, ferry docks, cranes, and a cable-supported bridge. Maple has
+pitched-roof homes, porches, hedged gardens, paths and driveways, a tree line,
+treehouse, picnic tables, and a tire swing. Railway Sandlot adds gravel and
+loading yards, detailed boxcars, a water tower, and a distant steel rail bridge.
+Schoolyard adds campus walks, paved playground space, court markings, a clock,
+a mural, playground equipment, and neighborhood greenery. These are stylized
+park interpretations. Shared dimensions, fences, and home-run collision volumes
+retain their existing gameplay geometry.
+
+Open **Graphics** from the home screen, or **Picture & running visibility** from
+the pause menu. Three native sliders apply immediately and save on the device:
+
+- **Graphics quality:** Performance, Balanced / auto, and Detailed. Identity
+  landmarks remain at every level; scenery density and picture resolution vary.
+- **Running panel:** 0–100% background opacity, starting at 20%. This affects the
+  live running controls and pre-pitch runner panel. Text, base labels, focus
+  outlines, selected destinations, and button hit areas remain readable.
+- **Runner visibility:** 10–100%, starting at 25%. Actual baserunners are
+  see-through, including during replays; batters, defenders, and celebrations
+  keep their normal appearance. The ball stays fully visible.
+
+The 3D scenery is batched by detail level, and changing the slider reuses its
+buffers. Runner materials are isolated per live model and reused; 100% restores
+original materials. The compatibility renderer composites each translucent
+runner once onto a reusable cropped layer, avoiding opacity accumulation from
+stacked body parts. Its stationary background remains cached. Settings stay
+local and do not alter scores, RNG, runner commands, or online authority.
+
+All 337 automated checks pass for this release. Regression coverage includes
+both menu-loading paths, material isolation and resource disposal, all six park
+quality tiers, shared collider alignment, immutable scenery budgets, and
+saved-value normalization. Browser checks confirmed saved sliders survive a
+reload, all settings fit a 375 × 667 viewport, and an actual two-seat private
+match keeps the graphics panel open during an online pause and closes it safely
+when the other player leaves. Browser QA uses the actual game and responsive
+iframe sizes; cloud WebGL is unavailable, so image
+checks cover the compatibility picture, while 3D scene/material behavior is
+covered by automated tests. Physical iPhone/Safari GPU performance is not
+measured by these checks.
+
+Developer visual checks: **check-parks.html** supplies unobstructed park,
+paused-fielding, and paused-batting views using the real renderers, three sample
+baserunners, opacity/quality controls, and four canvas sizes. **check-layout.html**
+checks the actual game UI at phone, landscape, and desktop viewports.
 
 ## Version 0.9.1: opening-menu crash fix
 

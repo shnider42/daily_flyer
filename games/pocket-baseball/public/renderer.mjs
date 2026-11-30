@@ -1,9 +1,11 @@
 import * as THREE from './vendor/three.module.js';
-import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.9.1';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.9.1';
-import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.9.1';
-import { getExteriorProps } from './home-run.mjs?v=0.9.1';
-import { broadcastShot, broadcastRevision, presentationCelebration } from './broadcast.mjs?v=0.9.1';
+import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.10.0';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.10.0';
+import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.10.0';
+import { getExteriorProps } from './home-run.mjs?v=0.10.0';
+import { broadcastShot, broadcastRevision, presentationCelebration } from './broadcast.mjs?v=0.10.0';
+import { getParkScenery } from './park-scenery.mjs?v=0.10.0';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.10.0';
 
 // The simulation uses +x toward first base. Mirror x in the view so first base
 // appears on the right from behind home, without changing authoritative state.
@@ -494,11 +496,12 @@ export class BallparkRenderer {
   // remain intact when the menu changes venues or an online snapshot arrives.
   buildParkScene() {
     const previous = new Set(this.scene.children);
-    this.wallMeshes = []; this.lastBoard = '';
+    this.wallMeshes = []; this.lastBoard = ''; this.crowd = null;
     const palette = getPark(this.parkId).palette;
     if(this.skyMaterial) { this.skyMaterial.uniforms.top.value.set(palette?.sky || '#101e36'); this.skyMaterial.uniforms.horizon.value.set(palette?.horizon || '#b89086'); }
-    if(this.skyline) this.skyline.visible = !getPark(this.parkId).neighborhood;
+    if(this.skyline) this.skyline.visible = this.parkId === 'fenway';
     this.buildField(); this.buildStadium(); this.buildParkDetails(); this.buildExteriorProps();
+    this.buildParkScenery();
     const group = new THREE.Group(); group.name = `park:${this.parkId}`;
     for (const child of [...this.scene.children]) if (!previous.has(child)) group.add(child);
     this.scene.add(group); this.parkGroup = group;
@@ -521,7 +524,7 @@ export class BallparkRenderer {
     for (const texture of textures) texture.dispose();
     for (const material of materials) material.dispose();
     for (const geometry of geometries) geometry.dispose();
-    this.parkGroup = null;
+    this.parkGroup = null; this.sceneryLayers = []; this.scenery = null;
   }
   setPark(id) {
     const parkId = resolveParkId(id);
@@ -680,7 +683,8 @@ export class BallparkRenderer {
       this.box(0xdecda6, 0, 18.7, 122, 32, .6, 2);
       const screen = new THREE.Mesh(new THREE.PlaneGeometry(28.7, 11.2), new THREE.MeshBasicMaterial({ map: this.board.texture }));
       screen.position.set(0, 12, 120.95); screen.rotation.y = Math.PI; this.scene.add(screen); this.boardScreen = screen;
-      this.sign(getPark(this.parkId).shortName, 0, 21.1, 122, 32, 3.2, '#e5d6af', '#223e35');
+      // Wrigley's stepped manual-board crown supplies its own fitted header.
+      if (this.parkId !== 'wrigley') this.sign(getPark(this.parkId).shortName, 0, 21.1, 122, 32, 3.2, '#e5d6af', '#223e35');
       this.sign('EST. 2003', 43, 4.6, 105, 13, 2.8, '#e8d8ae', '#264b3c', .45);
       this.sign('DFE SPORTS', -43, 4.6, 105, 17, 2.8, '#d8cfb3', '#264b3c', -.45);
     }
@@ -780,13 +784,15 @@ export class BallparkRenderer {
     }
     if(park.style==='backyard') {
       for(let i=0;i<5;i++){
-        const x=-70+i*34,z=108+(i%2)*9,h=5+(i%2)*1.7;
+        // Match the engine-space house row used by the shared facade details
+        // and the compatibility picture, reflecting x exactly once here.
+        const x=70-i*34,z=108+(i%2)*9,h=5+(i%2)*1.7;
         this.box([0xc1af8b,0x93a8a1,0xb8a391][i%3],x,h/2,z,19,h,13,rigid);
         const roof=this.box(0x59635d,x,h+.7,z,21,1.4,15,rigid);roof.rotation.z=(i%2?1:-1)*.04;
         for(const dx of[-6,6])this.box(0x4c6268,x+dx,3,z-6.6,2.4,2.1,.12,rigid);
         this.box(0x765f49,x,.2,z-9,12,.4,5,rigid);
       }
-      tree(-80,75,8);tree(70,75,8);tree(-18,108,6);tree(38,119,7);
+      tree(80,75,8);tree(-70,75,8);tree(18,108,6);tree(-38,119,7);
       // Shed and clothesline beyond the short fence.
       this.box(0x987747,-59,2.1,63,7,4.2,5,rigid);this.box(0x655848,-59,4.3,63,8,.35,6,rigid);
       for(const x of[-72,-57])this.box(0x8c8d78,x,2.5,90,.12,5,.12,rigid);
@@ -876,6 +882,80 @@ export class BallparkRenderer {
         prop.width * .94, prop.height * .72, '#eaddb9', prop.color);
     }
     this.exteriorMesh = this.batchWorld(rigid); this.exteriorMesh.name = 'home-run-exterior';
+  }
+
+  // Scenic detail is built once per venue. Each quality tier is one indexed,
+  // vertex-coloured draw plus its few signs; moving the slider only hides tiers.
+  // Physical walls and exterior landing surfaces remain in the permanent park.
+  buildParkScenery() {
+    const scenery = getParkScenery(this.parkId, 'high');
+    this.scenery = scenery; this.sceneryLayers = [];
+    const transform = new THREE.Object3D(), colours = new Map();
+    for (let detail = 0; detail < 3; detail++) {
+      const group = new THREE.Group(), positions = [], normals = [], colors = [], indices = [];
+      group.name = `scenery:${this.parkId}:${detail}`;
+      const items = scenery.items.filter(item => item.detail === detail);
+      group.userData.sceneryIds = items.map(item => item.id);
+      group.userData.detail = detail;
+      for (const item of items) {
+        if (item.kind === 'label') {
+          const label = this.sign(item.text, -item.x, item.y, item.z, item.width, item.height,
+            item.ink || '#f2e6c7', item.bg || item.color || '#294c3f', -(item.rotation || 0));
+          label.name = item.id; group.add(label); continue;
+        }
+        transform.position.set(-(item.x || 0), item.y || 0, item.z || 0);
+        transform.rotation.set(0, -(item.rotation || 0), 0); transform.scale.set(1, 1, 1);
+        let geometry;
+        if (item.kind === 'polygon') {
+          // Reverse winding after reflecting engine x into the view.
+          const points = item.points.flatMap(p => [-p.x, p.y, p.z]), triangles = [];
+          for (let i = 1; i < item.points.length - 1; i++) triangles.push(0, i + 1, i);
+          geometry = new THREE.BufferGeometry();
+          geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+          geometry.setIndex(triangles); geometry.computeVertexNormals();
+          transform.position.set(0, 0, 0); transform.rotation.set(0, 0, 0);
+        } else if (item.kind === 'line') {
+          const a = V(-item.a.x, item.a.y, item.a.z), b = V(-item.b.x, item.b.y, item.b.z), delta = b.clone().sub(a);
+          transform.position.copy(a).add(b).multiplyScalar(.5);
+          transform.quaternion.setFromUnitVectors(V(0, 1, 0), delta.clone().normalize());
+          transform.scale.set(item.radius || .045, delta.length(), item.radius || .045);
+          geometry = this.geometries.cylinder.clone();
+        } else {
+          const kind = item.kind === 'box' ? 'box' : item.kind === 'cylinder' ? 'cylinder' : 'sphere';
+          geometry = this.geometries[kind].clone();
+          if (kind === 'box') transform.scale.set(item.width, item.height, item.depth);
+          else if (kind === 'cylinder') transform.scale.set(item.radius, item.height, item.radius);
+          else transform.scale.setScalar(item.radius);
+        }
+        transform.updateMatrix(); geometry.applyMatrix4(transform.matrix);
+        if (!geometry.attributes.normal) geometry.computeVertexNormals();
+        const offset = positions.length / 3;
+        positions.push(...geometry.attributes.position.array); normals.push(...geometry.attributes.normal.array);
+        if (geometry.index) for (const index of geometry.index.array) indices.push(index + offset);
+        else for (let i = 0; i < geometry.attributes.position.count; i++) indices.push(i + offset);
+        if (!colours.has(item.color)) colours.set(item.color, new THREE.Color(item.color));
+        const colour = colours.get(item.color);
+        for (let i = 0; i < geometry.attributes.position.count; i++) colors.push(colour.r, colour.g, colour.b);
+        geometry.dispose();
+      }
+      if (positions.length) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        geometry.setIndex(indices); geometry.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+        mesh.name = `scenery-batch:${detail}`; group.add(mesh);
+      }
+      this.scene.add(group); this.sceneryLayers.push(group);
+    }
+    this.applySceneryQuality();
+  }
+
+  applySceneryQuality() {
+    const detail = this.quality === 'low' ? 0 : this.quality === 'high' ? 2 : 1;
+    for (const layer of this.sceneryLayers || []) layer.visible = layer.userData.detail <= detail;
+    if (this.crowd) this.crowd.count = Math.min(this.crowd.instanceMatrix.count, [850, 1600, 2300][detail]);
   }
 
   buildParkDetails() {
@@ -1072,6 +1152,7 @@ export class BallparkRenderer {
 
   releaseModel(model) {
     if (!model) return;
+    this.releaseRunnerMaterials(model);
     this.scene.remove(model.group);
     // Player geometry belongs to the prepared template cache. Throwing it away
     // here made a lefty at-bat or a new runner rebuild and re-upload every joint.
@@ -1080,9 +1161,48 @@ export class BallparkRenderer {
 
   numberPlayer(model, number) {
     if (model.number === number) return;
+    this.releaseRunnerMaterials(model);
     model.number = number;
     if (model.frontLabel) model.frontLabel.material = this.uniformMaterial(model.home, number, false,model.person);
     if (model.backLabel) model.backLabel.material = this.uniformMaterial(model.home, number, true,model.person);
+  }
+
+  // Fade only the actual baserunner instance. Templates, defenders and the
+  // celebration rig may share the same geometry and original uniform material.
+  setRunnerOpacity(model, value) {
+    const opacity = normalizeRunnerOpacity(value);
+    if (model.runnerOpacity === opacity) return;
+    if (!model.runnerMaterials && opacity < 1) {
+      model.runnerMaterials = new Map(); model.runnerBindings = [];
+      model.group.traverse(mesh => {
+        if (!mesh.isMesh || !mesh.material) return;
+        const originals = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const faded = originals.map(original => {
+          if (!model.runnerMaterials.has(original)) {
+            const material = original.clone();
+            material.transparent = true; material.depthWrite = false;
+            // One front-face blend avoids double-sided transparency passes.
+            material.forceSinglePass = true; material.side = THREE.FrontSide;
+            model.runnerMaterials.set(original, material);
+          }
+          return model.runnerMaterials.get(original);
+        });
+        model.runnerBindings.push({ mesh, original: mesh.material,
+          faded: Array.isArray(mesh.material) ? faded : faded[0] });
+      });
+      this.runnerMaterialModels ||= new Set(); this.runnerMaterialModels.add(model);
+    }
+    for (const [original, material] of model.runnerMaterials || []) material.opacity = original.opacity * opacity;
+    for (const binding of model.runnerBindings || []) binding.mesh.material = opacity < 1 ? binding.faded : binding.original;
+    model.runnerOpacity = opacity;
+  }
+
+  releaseRunnerMaterials(model) {
+    if (!model?.runnerMaterials) { if (model) delete model.runnerOpacity; return; }
+    for (const binding of model.runnerBindings) binding.mesh.material = binding.original;
+    for (const material of model.runnerMaterials.values()) material.dispose();
+    this.runnerMaterialModels?.delete(model);
+    delete model.runnerMaterials; delete model.runnerBindings; delete model.runnerOpacity;
   }
 
   playerKey(home, number, bat, role, handedness,person) {
@@ -1345,8 +1465,10 @@ export class BallparkRenderer {
     this.batter = this.player(false, 1, true, 'batter'); this.batter.group.position.set(1.02, 0, -.04); this.batter.group.rotation.y = -Math.PI / 2;
     this.catcher = this.player(true, 2, false, 'catcher'); this.catcher.group.position.set(0, 0, -2.1);
     this.umpire = this.player(true, 1, false, 'umpire'); this.umpire.group.position.set(.55, 0, -2.75);
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(.10, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff6dd })); this.scene.add(this.ball);
-    const seam = new THREE.Mesh(new THREE.TorusGeometry(.095, .008, 4, 18), new THREE.MeshBasicMaterial({ color: 0xad4939 })); this.ball.add(seam);
+    // Draw the solid ball after the ghost runners while retaining depth tests
+    // against the real field and defenders, so a runner cannot tint it away.
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(.10, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff6dd, transparent: true })); this.ball.renderOrder = 3; this.scene.add(this.ball);
+    const seam = new THREE.Mesh(new THREE.TorusGeometry(.095, .008, 4, 18), new THREE.MeshBasicMaterial({ color: 0xad4939, transparent: true })); seam.renderOrder = 4; this.ball.add(seam);
     this.ballShadow = new THREE.Mesh(this.geometries.disc, new THREE.MeshBasicMaterial({ color: 0x13251b, transparent: true, opacity: .3, depthWrite: false }));
     this.ballShadow.rotation.x = -Math.PI / 2; this.ballShadow.position.y = .025; this.scene.add(this.ballShadow);
     this.trailData = new Float32Array(18 * 3); const trailGeo = new THREE.BufferGeometry();
@@ -1385,7 +1507,7 @@ export class BallparkRenderer {
     this.runnerSelection.rotation.x = -Math.PI / 2; this.runnerSelection.visible = false; this.scene.add(this.runnerSelection);
   }
 
-  setQuality(quality) { this.quality = ['low', 'high', 'auto'].includes(quality) ? quality : 'auto'; this.adaptiveScale = 1; this.pendingScale = null; this.resize(true); }
+  setQuality(quality) { this.quality = normalizeGraphicsQuality(quality); this.applySceneryQuality(); this.adaptiveScale = 1; this.pendingScale = null; this.resize(true); }
   resize(force = false) {
     const w = Math.max(1, this.canvas.clientWidth || innerWidth), h = Math.max(1, this.canvas.clientHeight || innerHeight);
     const cap = this.quality === 'low' ? .85 : this.quality === 'high' ? 2 : this.touch ? 1.1 : 1.25;
@@ -1402,7 +1524,8 @@ export class BallparkRenderer {
 
   getDiagnostics() {
     return { kind: 'webgl', width: Math.floor(this.width * (this.dpr || 1)), height: Math.floor(this.height * (this.dpr || 1)),
-      scale: this.dpr || 1, drawCalls: this.renderer.info?.render?.calls || 0, triangles: this.renderer.info?.render?.triangles || 0 };
+      scale: this.dpr || 1, drawCalls: this.renderer.info?.render?.calls || 0, triangles: this.renderer.info?.render?.triangles || 0,
+      sceneryItems: (this.sceneryLayers || []).reduce((total, layer) => total + (layer.visible ? layer.userData.sceneryIds.length : 0), 0) };
   }
 
   pose(model, x, z, state, { moving = false, facing = model.facing || 0, role = model.role, actor = {}, index = 0 } = {}) {
@@ -1575,6 +1698,7 @@ export class BallparkRenderer {
       model.group.visible = !!runner && !runner.out && !runner.scored && !menu && !celebration && (!brawl || runner.playerId !== state.brawl.batter.id);
       if (runner) {
         this.numberPlayer(model, runner.number || 1);
+        this.setRunnerOpacity(model, options.runnerOpacity);
         const x = -mix(runner.prevX ?? runner.x, runner.x || 0, alpha), z = mix(runner.prevZ ?? runner.z, runner.z || 0, alpha);
         const dx = -(runner.x - (runner.prevX ?? runner.x)), dz = runner.z - (runner.prevZ ?? runner.z);
         const moving = Math.hypot(dx, dz) > .0005;
@@ -1670,6 +1794,7 @@ export class BallparkRenderer {
   dispose() {
     this.canvas.removeEventListener('webglcontextlost', this.onLost); this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     this.resizeObserver?.disconnect();
+    for (const model of [...(this.runnerMaterialModels || [])]) this.releaseRunnerMaterials(model);
     const geometries = new Set(), materials = new Set(), textures = new Set();
     const collect = o => { if (o.geometry) geometries.add(o.geometry); for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) { materials.add(m); if (m.map) textures.add(m.map); } };
     this.scene.traverse(collect);

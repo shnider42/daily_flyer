@@ -729,3 +729,45 @@ dialog{background:var(--ink-deep);color:var(--cream);border:1px solid rgba(238,2
   .replay-controls header{grid-column:1;grid-row:1}.replay-controls h2{font-size:21px}.replay-transport{grid-column:2;grid-row:1 / span 2;grid-template-columns:72px minmax(110px,1fr) 64px;gap:7px;align-self:center}.replay-timeline{grid-column:1;grid-row:2;margin:0}.replay-controls #replay-close{min-height:44px;padding:7px 9px;font-size:8px}
   #app .home-run-showcase{bottom:max(12px,env(safe-area-inset-bottom));width:360px;padding:8px 12px}.home-run-showcase p{font-size:25px}
 }
+
+
+/* Local graphics and runner visibility: roomy native sliders on touch screens. */
+.home-links{flex-wrap:wrap;column-gap:15px;row-gap:0}
+.picture-settings-button{align-self:end;min-height:44px;padding:10px 12px;border:1px solid #647a67;background:#193c30;color:#eee8d8;text-align:left;font-size:14px;font-weight:700;line-height:1.3}
+#graphics-dialog{position:fixed;inset:auto 0 max(16px,env(safe-area-inset-bottom));width:440px;max-width:calc(100% - 28px);max-height:calc(100dvh - max(20px,env(safe-area-inset-top)) - max(20px,env(safe-area-inset-bottom)));margin:0 auto;overflow:auto}
+#graphics-dialog::backdrop{background:rgba(3,12,10,.25);backdrop-filter:none}
+.graphics-content{padding:24px 26px 22px}
+.graphics-content h2{font-size:30px;margin-bottom:20px}
+.graphics-content .dialog-eyebrow{font-size:12px;margin-bottom:8px}
+.picture-setting+.picture-setting{margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}
+.picture-setting-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.picture-setting-heading label{font-size:16px;font-weight:700;letter-spacing:0;color:var(--cream,#eee8d8)}
+.picture-setting-heading output{font-size:14px;color:var(--gold);text-align:right;font-variant-numeric:tabular-nums}
+.picture-slider{display:block;width:100%;height:44px;margin:6px 0 0;padding:0;background:transparent;appearance:none;-webkit-appearance:none;touch-action:pan-y;cursor:pointer;accent-color:var(--gold);border:0}
+.picture-slider::-webkit-slider-runnable-track{height:6px;background:#718171;border:1px solid #96a18a;border-radius:4px}
+.picture-slider::-webkit-slider-thumb{height:26px;width:26px;margin-top:-11px;border:3px solid #192f24;border-radius:50%;background:var(--gold);box-shadow:0 0 0 1px var(--gold);appearance:none;-webkit-appearance:none}
+.picture-slider::-moz-range-track{height:6px;background:#718171;border:1px solid #96a18a;border-radius:4px}
+.picture-slider::-moz-range-thumb{height:22px;width:22px;border:3px solid #192f24;border-radius:50%;background:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.picture-slider:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px}
+.picture-slider-labels{display:flex;justify-content:space-between;gap:6px;color:#c0c9b7;font-size:12px;line-height:1.4}
+.picture-setting p{margin:10px 0 0;color:#c0c9b7;font-size:14px;line-height:1.45}
+.graphics-content .graphics-save-note{margin:20px 0 14px;color:#abbba5;font-size:12px;line-height:1.4}
+.graphics-content .dialog-primary{min-height:46px;margin-top:0;font-size:14px}
+@media(max-width:400px){.graphics-content{padding:21px 19px 18px}.graphics-content h2{font-size:27px}.picture-setting-heading{gap:8px}.picture-setting-heading label{font-size:15px}.picture-setting-heading output{font-size:13px}}
+@media(max-height:530px) and (orientation:landscape){#graphics-dialog{width:650px}.graphics-content{display:grid;grid-template-columns:1fr 1fr;column-gap:24px;padding:18px 22px}.graphics-content .dialog-eyebrow,.graphics-content h2{grid-column:1 / -1}.graphics-content h2{font-size:26px;margin-bottom:14px}.graphics-content .dialog-eyebrow{margin-bottom:4px}.picture-setting+.picture-setting{margin:0;padding:0;border:0}.graphics-content .graphics-save-note{grid-column:1;margin:17px 0 0;align-self:center}.graphics-content .dialog-primary{grid-column:2;margin:17px 0 0}}
+
+/* Fade backgrounds, never the entire control: text, focus and touch remain clear. */
+#app .runner-controls{background:rgba(12,31,27,var(--runner-panel-opacity,.2));box-shadow:none;border-top-color:rgba(211,180,112,.65);text-shadow:0 1px 3px #07130e,0 0 2px #07130e}
+#app .runner-controls .runner-diamond button,#app .runner-controls .runner-secondary button,#app .runner-controls .runner-picker button{background:rgba(17,43,33,var(--runner-button-opacity,.35));text-shadow:0 1px 2px #07130e,0 0 2px #07130e;border-color:#e6e4c8a6;color:#fff6df}
+#app .runner-controls .runner-diamond button.selected,#app .runner-controls .runner-picker button.selected{background:rgba(178,128,46,var(--runner-selected-opacity,.45));border:2px solid #ffe0a2;color:#fff4cc}
+#app .runner-controls .runner-diamond button:disabled{background:rgba(12,31,27,var(--runner-panel-opacity,.2));color:#dce3d4;opacity:.65}
+#app .runner-controls .runner-diamond button.selected:disabled{border-color:#ffe0a2;color:#fff4cc}
+@media(max-height:530px) and (orientation:landscape){#graphics-dialog{width:920px}.graphics-content{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:20px}.graphics-content .dialog-primary{grid-column:3}.graphics-content .graphics-save-note{grid-column:1 / 3}.picture-setting-heading{flex-wrap:wrap;gap:4px}.picture-setting-heading output{font-size:13px}.picture-setting p{font-size:13px}.picture-slider-labels{font-size:11px}}
+#app .preplay-controls{background:rgba(12,31,27,var(--runner-panel-opacity,.2));box-shadow:none;text-shadow:0 1px 3px #07130e,0 0 2px #07130e}
+#app .preplay-controls :is(.runner-picker,.lead-actions,.pickoff-actions) button{background:rgba(17,43,33,var(--runner-button-opacity,.35));color:#fff6df;text-shadow:0 1px 2px #07130e;border-color:#e6e4c8a6}
+#app .preplay-controls .runner-picker button.selected,#app .preplay-controls button[aria-pressed="true"]{background:rgba(178,128,46,var(--runner-selected-opacity,.45));border-color:#ffe0a2;color:#fff4cc}
+
+.graphics-content{position:relative}
+.graphics-close{position:absolute;top:6px;right:8px;display:grid;place-items:center;width:44px;min-height:44px;padding:10px;border:0;background:transparent;color:#e9e5d3}
+.graphics-close svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+@media(max-height:760px) and (orientation:portrait){.graphics-content{padding:17px 19px 16px}.graphics-content .dialog-eyebrow{margin-bottom:4px}.graphics-content h2{font-size:27px;margin-bottom:12px}.picture-setting+.picture-setting{margin-top:13px;padding-top:11px}.picture-setting p{margin-top:6px}.graphics-content .graphics-save-note{margin:12px 0 10px}}
