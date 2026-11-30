@@ -11,7 +11,10 @@ const cases = Object.keys(PARKS).flatMap(park => seeds.flatMap((seed,seedIndex) 
   park, seed, team, opponentTeam, pitcher:profiles[(pairIndex+seedIndex)%profiles.length], opponentPitcher:profiles[(pairIndex*3+seedIndex+2)%profiles.length],
   difficulty: ['rookie','club','pro','club'][seedIndex], innings: 3, humanSides: [],
 }))));
-const selected = process.argv.includes('--quick') ? cases.filter((_, i) => i % 8 === 0) : cases;
+const parkFilter=process.argv.find(arg=>arg.startsWith('--park='))?.slice(7);
+if(parkFilter)assert(Object.hasOwn(PARKS,parkFilter),`Unknown park: ${parkFilter}`);
+const parkCases=parkFilter?cases.filter(options=>options.park===parkFilter):cases;
+const selected = process.argv.includes('--quick') ? parkCases.filter((_, i) => i % 8 === 0) : parkCases;
 const summary = { games: 0, pitches: 0, runs: 0, hits: 0, errors: 0, simulatedSeconds: 0, longestLivePlay: 0, maxThrows: 0, maxInning: 0, bunts: 0, cutoffs: 0, relays: 0 };
 const began = performance.now();
 

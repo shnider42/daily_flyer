@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PARKS, fieldRadius } from '../public/parks.mjs';
 import { getExteriorProps } from '../public/home-run.mjs';
 import { getParkScenery } from '../public/park-scenery.mjs';
+import { SHEA_BOWL } from '../public/stadium-bowl.mjs';
 
 const qualities=['low','auto','high'];
 const landmarks={
@@ -16,6 +17,29 @@ const landmarks={
   pnc:['allegheny-river','clemente-bridge-top-rail','downtown-pyramid-crown','clemente-wall-number'],
   oracle:['mccovey-cove','arcade-brick-face-5','glove-web-top','bay-bridge-deck'],
 };
+
+test('Shea forms one continuous broad circular bowl with deep tiers and an open outfield',()=>{
+  const items=getParkScenery('shea','low').items;
+  for(const [level,d] of SHEA_BOWL.levels.entries()){
+    const decks=items.filter(item=>item.id.startsWith('shea-horseshoe-deck-')&&item.id.endsWith(`-${level}`));
+    assert(decks.length>=24,'the visible bowl must remain smoothly rounded');
+    let lowZ=Infinity;
+    for(const [i,deck] of decks.entries()){
+      const [a,b,c,e]=deck.points;
+      const radii=deck.points.map(p=>Math.hypot(p.x,p.z-SHEA_BOWL.centerZ));
+      assert(Math.abs(radii[0]-radii[1])<1e-8&&Math.abs(radii[2]-radii[3])<1e-8,'tiers must share a circular center rather than pinch behind home');
+      assert(radii[2]-radii[0]>=17-1e-8,'each tier must have substantial seating depth');
+      assert(c.y-a.y>=7,'the decks must rise clearly above the field');
+      if(i){assert.deepEqual(decks[i-1].points[1],a);assert.deepEqual(decks[i-1].points[2],e);}
+      lowZ=Math.min(lowZ,...deck.points.map(p=>p.z));
+    }
+    assert(lowZ<-24,'the bowl must wrap around behind the plate');
+    assert(decks[0].points[0].x>65&&decks.at(-1).points[1].x<-65,'the outfield opening must stay broad');
+  }
+  assert(items.some(item=>item.id==='shea-bowl-outer-shell-0'));
+  assert(items.some(item=>item.id==='shea-bowl-foul-apron-0'));
+  assert(!getExteriorProps('shea').some(item=>item.id.startsWith('shea-pavilion-')),'generic rooftop pavilions must not replace the Shea bowl');
+});
 
 test('each park retains its distinct identity landmarks at every graphics quality',()=>{
   const themes=new Set();

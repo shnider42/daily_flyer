@@ -1,5 +1,5 @@
 /** Shared post-fence presentation physics. It never awards runs or consumes RNG. */
-import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.11.1';
+import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.11.2';
 
 const BALL_RADIUS = .037;
 const GRAVITY = 9.81;
@@ -45,7 +45,7 @@ function makeRealParkExterior(park) {
   for(const side of[-1,1])box(`scoreboard-leg-${side}`,'Scoreboard support','post',board.x+side*board.width*.36,boardBottom/2,board.z,
     .65,boardBottom,1,'#626c62');
   const facade=park==='shea'?'#b7afa0':park==='pnc'?'#bba884':'#9e6048';
-  for(const [i,angle] of[-.51,.51].entries()){
+  for(const [i,angle] of(park==='shea'?[]:[-.51,.51]).entries()){
     const width=park==='oracle'?19:22,depth=11,height=park==='shea'?5.6:park==='pnc'?7.0:8.2;
     const p=exteriorPosition(park,angle,11,width+1,depth+1);
     box(`pavilion-${i}`,park==='shea'?'Outfield pavilion':park==='pnc'?'Limestone pavilion':'Brick pavilion','building',
@@ -59,6 +59,12 @@ function makeRealParkExterior(park) {
   const eyeZ=fieldRadius(0,park)+3.7;
   box('batter-eye','Center-field batter backdrop','backdrop',0,3.5,eyeZ,17,7,.8,'#1b3431',.33,.70);
   if(park==='shea'){
+    // Shea had a small left-center bleacher section and a low service concourse,
+    // rather than the paired rooftop pavilions used by the other real parks.
+    box('outfield-service','Outfield service concourse','building',-46,1.8,146,42,3.6,8,'#66838e');
+    box('outfield-service-roof','Concourse roof','roof',-46,3.85,146,43,.5,9,'#a3aa9b');
+    box('left-bleacher-base','Left-center bleacher platform','platform',-40,.65,133,26,1.3,11,'#8e9d94');
+    for(let row=0;row<6;row++)box(`left-bleachers-${row}`,'Left-center bleachers','bleachers',-40,1.45+row*.5,128.5+row*1.6,25,.6,1.65,'#bb8072',.34,.62);
     box('apple-hat','Home-run apple hat','pedestal',12,1.5,136,6.4,3,6.4,'#283a40');
     box('apple-brim','Home-run apple hat brim','pedestal',12,3.1,136,8,.35,8,'#344b4d');
     sphere('home-run-apple','Home-run apple','apple',12,5.1,136,2.5,'#b84434',.30,.64);

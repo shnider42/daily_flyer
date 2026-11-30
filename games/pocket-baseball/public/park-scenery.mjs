@@ -4,8 +4,9 @@
  * details, never game rules or RNG. Near-field facades dress existing buildings
  * and home-run collision volumes; large new silhouettes live in the distance.
  */
-import { getWallSegments, resolveParkId } from './parks.mjs?v=0.11.1';
-import { getExteriorProps } from './home-run.mjs?v=0.11.1';
+import { getWallSegments, resolveParkId } from './parks.mjs?v=0.11.2';
+import { getExteriorProps } from './home-run.mjs?v=0.11.2';
+import { SHEA_BOWL, sheaBowlPoint } from './stadium-bowl.mjs?v=0.11.2';
 
 const point = (x, y, z) => ({ x, y, z });
 const mix = (a, b, t) => a + (b - a) * t;
@@ -16,7 +17,7 @@ const THEMES = Object.freeze({
   maple: 'Porches, garden plots, a treehouse, and a backyard picnic',
   sandlot: 'Weathered rail cars, loading docks, a water tower, and a dusty lot',
   schoolyard: 'A brick campus, playground, court markings, and painted murals',
-  shea: 'Colored horseshoe decks, a skyline scoreboard, an apple, and Queens aviation',
+  shea: 'A broad circular bowl, four deep colored decks, and an open Queens outfield',
   pnc: 'Golden bridge cables, a limestone riverwalk, and the Pittsburgh skyline',
   oracle: 'Brick arches, the bay and sailboats, a giant glove, and the Fan Lot bottle',
 });
@@ -454,27 +455,46 @@ function shea(b) {
   b.ground('queens-parking',0,210,350,116,'#777f7f',0,.020);
   b.ground('outfield-concourse',0,150,240,12,'#adb09d',0,.025);
   for(let i=0;i<16;i++)b.ground(`parking-stripe-${i}`,-147+i*19,180,10,.20,'#d0ccad',1,.030);
-  // A four-color, open-ended horseshoe supplies Shea's tall silhouette. Decks
-  // stay beyond the foul lines; the open outfield keeps the apple and board in view.
-  const at=(a,y,extra=0)=>{
-    const t=Math.min(a,Math.PI*2-a),fade=Math.max(0,Math.min(1,(t-Math.PI/4)/(Math.PI*.53)));
-    const r=mix(108,39,fade)+extra;return point(Math.sin(a)*r,y,Math.cos(a)*r);
-  };
-  const colors=['#d99145','#3f76a5','#5b8d67','#c65f54'], count=24;
+  // The bowl has its own center forward of home. All decks share concentric
+  // circular arcs, rather than shrinking toward a second tiny circle at home.
+  // Broad orange field boxes and the steep red upper tier carry the silhouette.
+  const at=sheaBowlPoint,count=SHEA_BOWL.sections,upper=SHEA_BOWL.levels.at(-1);
+  const lower=SHEA_BOWL.levels[0];
+  const apronRadius=a=>Math.max(68,(SHEA_BOWL.centerZ+1.5)/(Math.abs(Math.sin(a))-Math.cos(a)));
   for(let section=0;section<count;section++){
-    const a=.89+section/count*(Math.PI*2-1.78),c=.89+(section+1)/count*(Math.PI*2-1.78),middle=(a+c)/2;
-    for(let level=0;level<4;level++){
-      const y=7.8+level*6.3,r=9+level*3;
-      b.polygon(`horseshoe-deck-${section}-${level}`,[at(a,y,r),at(c,y,r),at(c,y+2.5,r+9),at(a,y+2.5,r+9)],colors[level]);
-      b.polygon(`horseshoe-fascia-${section}-${level}`,[at(a,y-1.5,r),at(c,y-1.5,r),at(c,y,r),at(a,y,r)],level===3?'#6689a6':'#c1bda8');
-      b.line(`horseshoe-rail-${section}-${level}`,at(a,y+.8,r),at(c,y+.8,r),'#c9c9b6',.065,1);
-      for(let row=1;row<=2;row++)b.line(`horseshoe-seat-row-${section}-${level}-${row}`,at(a+.008,y+row*.8,r+row*2.8),at(c-.008,y+row*.8,r+row*2.8),colors[level],.25,2);
+    const span=Math.PI*2-lower.startAngle*2,a=lower.startAngle+section/count*span,c=lower.startAngle+(section+1)/count*span;
+    b.polygon(`bowl-foul-apron-${section}`,[at(a,apronRadius(a),.04),at(c,apronRadius(c),.04),at(c,lower.innerRadius,.04),at(a,lower.innerRadius,.04)],'#ac9074',0,true);
+  }
+  for(const [level,d] of SHEA_BOWL.levels.entries())for(let section=0;section<count;section++){
+    const span=Math.PI*2-d.startAngle*2,a=d.startAngle+section/count*span,c=d.startAngle+(section+1)/count*span;
+    const p=at(a,d.innerRadius,d.frontY),q=at(c,d.innerRadius,d.frontY),r=at(c,d.outerRadius,d.backY),s=at(a,d.outerRadius,d.backY);
+    b.polygon(`horseshoe-deck-${section}-${level}`,[p,q,r,s],d.color);
+    b.polygon(`horseshoe-fascia-${section}-${level}`,[at(a,d.innerRadius,d.frontY-1.65),at(c,d.innerRadius,d.frontY-1.65),q,p],'#2f6d9c');
+    if(level>0)b.polygon(`bowl-underside-${section}-${level}`,[at(a,d.innerRadius,d.frontY-1.68),at(c,d.innerRadius,d.frontY-1.68),at(c,d.outerRadius,d.frontY-1.1),at(a,d.outerRadius,d.frontY-1.1)],'#263c43');
+    if(level===3)b.line(`horseshoe-rail-${section}-${level}`,at(a,d.innerRadius,d.frontY+.65),at(c,d.innerRadius,d.frontY+.65),'#c4c6b5',.065,1);
+    for(let row=1;row<=2;row++){
+      const t=row/3,radius=mix(d.innerRadius,d.outerRadius,t),height=mix(d.frontY,d.backY,t)+.12;
+      b.line(`horseshoe-seat-row-${section}-${level}-${row}`,at(a+.002,radius,height),at(c-.002,radius,height),level===3?'#9b4037':level===0?'#b86323':'#284f57',.16,2);
     }
-    if(section%2===0){
-      b.line(`horseshoe-column-${section}`,at(middle,0,24),at(middle,31,24),'#9ca59e',.40,0);
-      const p=at(middle,34,26);
-      b.box(`rim-lamp-bank-${section}`,p.x,p.y,p.z,4.4,1.5,.7,'#d1d2bd');
-      for(let lamp=0;lamp<4;lamp++)b.box(`rim-lamp-${section}-${lamp}`,p.x-1.6+lamp*1.05,p.y,p.z-.4,.72,.8,.12,'#fff0c0',2);
+    if(section%4===0)b.line(`bowl-aisle-${section}-${level}`,at(a+.009,d.innerRadius+.2,d.frontY+.04),at(a+.009,d.outerRadius-.3,d.backY+.04),'#b8b7a7',.35,2);
+    if(section===0||section===count-1){
+      const edge=section===0?a:c;
+      b.polygon(`bowl-end-cap-${section}-${level}`,[at(edge,d.innerRadius,d.frontY-1.65),at(edge,d.outerRadius,d.frontY-1.1),at(edge,d.outerRadius,d.backY),at(edge,d.innerRadius,d.frontY)],'#9ca99f');
+    }
+  }
+  for(let section=0;section<count;section++){
+    const span=Math.PI*2-upper.startAngle*2,a=upper.startAngle+section/count*span,c=upper.startAngle+(section+1)/count*span,middle=(a+c)/2;
+    b.polygon(`bowl-outer-shell-${section}`,[at(a,132.4,0),at(c,132.4,0),at(c,132.4,49.7),at(a,132.4,49.7)],section%4?'#33749d':'#a2aea7');
+    b.polygon(`bowl-rim-${section}`,[at(a,129.5,49.8),at(c,129.5,49.8),at(c,135,49.8),at(a,135,49.8)],'#c5c9ba');
+    if(section%2===0)b.line(`bowl-concrete-rib-${section}`,at(a,132.7,.2),at(a,132.7,49.7),'#b6c0b4',.22,2);
+    if(section%4===0){
+      const p=at(middle,133,52);
+      b.line(`rim-lamp-post-${section}`,at(middle,133,49.8),at(middle,133,53.4),'#84958d',.23,0);
+      b.box(`rim-lamp-bank-${section}`,p.x,p.y,p.z,6.2,2.3,.8,'#d1d2bd',0,middle);
+      for(let lamp=0;lamp<4;lamp++){
+        const lampPoint=at(middle+(lamp-1.5)*.011,132.55,52);
+        b.box(`rim-lamp-${section}-${lamp}`,lampPoint.x,lampPoint.y,lampPoint.z,1.15,1.5,.15,'#fff0c0',2,middle);
+      }
     }
   }
   const board=getExteriorProps('shea').find(p=>p.kind==='scoreboard');

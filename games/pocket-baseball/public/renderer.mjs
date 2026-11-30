@@ -1,11 +1,12 @@
 import * as THREE from './vendor/three.module.js';
-import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.11.1';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.11.1';
-import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher, playerUniformName } from './rosters.mjs?v=0.11.1';
-import { getExteriorProps } from './home-run.mjs?v=0.11.1';
-import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.11.1';
-import { getParkScenery } from './park-scenery.mjs?v=0.11.1';
-import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.11.1';
+import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.11.2';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.11.2';
+import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher, playerUniformName } from './rosters.mjs?v=0.11.2';
+import { getExteriorProps } from './home-run.mjs?v=0.11.2';
+import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.11.2';
+import { getParkScenery } from './park-scenery.mjs?v=0.11.2';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.11.2';
+import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.11.2';
 
 // The simulation uses +x toward first base. Mirror x in the view so first base
 // appears on the right from behind home, without changing authoritative state.
@@ -506,7 +507,7 @@ export class BallparkRenderer {
   // remain intact when the menu changes venues or an online snapshot arrives.
   buildParkScene() {
     const previous = new Set(this.scene.children);
-    this.wallMeshes = []; this.lastBoard = ''; this.crowd = null;
+    this.wallMeshes = []; this.lastBoard = ''; this.crowd = null; this.crowdHeads = null; this.crowdSeats = null;
     const palette = getPark(this.parkId).palette;
     if(this.skyMaterial) { this.skyMaterial.uniforms.top.value.set(palette?.sky || '#101e36'); this.skyMaterial.uniforms.horizon.value.set(palette?.horizon || '#b89086'); }
     if(this.skyline) this.skyline.visible = this.parkId === 'fenway';
@@ -546,6 +547,7 @@ export class BallparkRenderer {
     return ['fenway','wrigley'].includes(this.parkId) && Math.abs(angle) <= Math.PI / 4 ? fenceHeight(-angle, this.parkId) + .25 : 1.6;
   }
   standRows(angle) {
+    if(this.parkId==='shea')return 0; // Shea's four complete decks come from shared scenery.
     if(getPark(this.parkId).stadium?.openOutfield && Math.abs(angle)<=Math.PI/4+.02)return 0;
     return this.parkId === 'fenway' && angle >= 8 * Math.PI / 180 && angle <= Math.PI / 4 ? 3 : 12;
   }
@@ -554,6 +556,14 @@ export class BallparkRenderer {
     if(!getPark(this.parkId).stadium?.openOutfield)return -Math.PI+fraction*TAU;
     const angle=Math.PI/4+.04+fraction*(TAU-Math.PI/2-.08);
     return angle>Math.PI?angle-TAU:angle;
+  }
+  crowdPosition(index) {
+    if(this.parkId==='shea'){
+      const p=sheaSpectator(index);
+      return {x:-p.x,y:p.y,z:p.z,angle:-p.angle,seatColor:p.seatColor};
+    }
+    const angle=this.crowdAngle(index),row=(index*7)%this.standRows(angle),r=this.standRadius(angle)+row*1.15+.52;
+    return {x:Math.sin(angle)*r,y:this.standBase(angle)+.45+row*.58,z:Math.cos(angle)*r,angle};
   }
 
   material(color, options = {}) {
@@ -656,17 +666,18 @@ export class BallparkRenderer {
           [Math.sin(b) * r1, y, Math.cos(b) * r1], [Math.sin(a) * r0, y, Math.cos(a) * r0], color);
       }
     }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); geo.computeVertexNormals();
-    this.scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    if(positions.length){
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); geo.computeVertexNormals();
+      this.scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    }
     // One instanced draw for a crowd: no individual spectator update loops.
     const count = 2300, crowd = new THREE.InstancedMesh(this.geometries.box, new THREE.MeshLambertMaterial(), count);
     const dummy = new THREE.Object3D(), palette = [0xb8ab93, 0x233c4b, 0x9c4944, 0xd1bd96, 0x55717a, 0x57705a];
     for (let i = 0; i < count; i++) {
-      const a = this.crowdAngle(i), row = (i * 7) % this.standRows(a);
-      const r = this.standRadius(a) + row * 1.15 + .52;
-      dummy.position.set(Math.sin(a) * r, this.standBase(a) + .45 + row * .58, Math.cos(a) * r);
-      dummy.scale.set(.44, .64 + (i % 3) * .07, .38); dummy.rotation.set(0, a, 0); dummy.updateMatrix();
+      const p=this.crowdPosition(i);
+      dummy.position.set(p.x,p.y,p.z);
+      dummy.scale.set(.44, .64 + (i % 3) * .07, .38); dummy.rotation.set(0, p.angle, 0); dummy.updateMatrix();
       crowd.setMatrixAt(i, dummy.matrix); crowd.setColorAt(i, new THREE.Color(palette[i % palette.length]));
     }
     this.scene.add(crowd); this.crowd = crowd;
@@ -980,6 +991,7 @@ export class BallparkRenderer {
     const detail = this.quality === 'low' ? 0 : this.quality === 'high' ? 2 : 1;
     for (const layer of this.sceneryLayers || []) layer.visible = layer.userData.detail <= detail;
     if (this.crowd) this.crowd.count = Math.min(this.crowd.instanceMatrix.count, [850, 1600, 2300][detail]);
+    if(this.parkId==='shea')for(const layer of [this.crowdHeads,this.crowdSeats])if(layer)layer.count=this.crowd.count;
   }
 
   buildParkDetails() {
@@ -988,7 +1000,7 @@ export class BallparkRenderer {
     const rigid = new THREE.Group(); this.scene.add(rigid);
     // Brick front walls, aisle portals, railings, and a covered home grandstand.
     // This permanent architecture is folded into a single rigid draw.
-    for (let i = 0; i < 72; i++) {
+    for (let i = 0; i < (this.parkId==='shea'?0:72); i++) {
       const a = -Math.PI + i / 72 * TAU, b = a + TAU / 72, middle = (a + b) / 2;
       if (Math.abs(middle) < Math.PI / 4) continue;
       const r = this.standRadius(middle) - 1, width = 2 * r * Math.sin(TAU / 144);
@@ -1038,14 +1050,15 @@ export class BallparkRenderer {
     const net=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(netPoints),new THREE.LineBasicMaterial({color:0x94a69b,transparent:true,opacity:.24,depthWrite:false}));this.scene.add(net);
     const crowdCount=2300,dummy=new THREE.Object3D();
     const heads=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1,0),new THREE.MeshLambertMaterial(),crowdCount);
-    const seats=new THREE.InstancedMesh(this.geometries.box,this.material(stadium?.seat||0x355e57),crowdCount);
+    const seats=new THREE.InstancedMesh(this.geometries.box,this.material(this.parkId==='shea'?0xffffff:stadium?.seat||0x355e57),crowdCount);
     const skins=[0xba8b63,0xd6b28e,0x8f674d,0xb99c7a];
     for(let i=0;i<crowdCount;i++) {
-      const a=this.crowdAngle(i),row=(i*7)%this.standRows(a),r=this.standRadius(a)+row*1.15+.52;
-      dummy.position.set(Math.sin(a)*r,this.standBase(a)+.88+row*.58,Math.cos(a)*r);dummy.scale.set(.14,.16,.14);dummy.rotation.set(0,a,0);dummy.updateMatrix();heads.setMatrixAt(i,dummy.matrix);heads.setColorAt(i,new THREE.Color(skins[i%4]));
-      dummy.position.set(Math.sin(a)*(r+.30),this.standBase(a)+.34+row*.58,Math.cos(a)*(r+.30));dummy.scale.set(.53,.40,.07);dummy.updateMatrix();seats.setMatrixAt(i,dummy.matrix);
+      const p=this.crowdPosition(i);
+      dummy.position.set(p.x,p.y+.43,p.z);dummy.scale.set(.14,.16,.14);dummy.rotation.set(0,p.angle,0);dummy.updateMatrix();heads.setMatrixAt(i,dummy.matrix);heads.setColorAt(i,new THREE.Color(skins[i%4]));
+      dummy.position.set(p.x+Math.sin(p.angle)*.30,p.y-.11,p.z+Math.cos(p.angle)*.30);dummy.scale.set(.53,.40,.07);dummy.updateMatrix();seats.setMatrixAt(i,dummy.matrix);
+      if(p.seatColor)seats.setColorAt(i,new THREE.Color(p.seatColor));
     }
-    this.scene.add(heads,seats);
+    this.scene.add(heads,seats);this.crowdHeads=heads;this.crowdSeats=seats;
     // Window lights and distant stars are deterministic, inexpensive instancing.
     const windows=new THREE.InstancedMesh(this.geometries.plane,new THREE.MeshBasicMaterial({color:0xe3bd7c}),480);
     for(let i=0;i<480;i++) {
@@ -1640,10 +1653,14 @@ export class BallparkRenderer {
     }
     const fielding = !menu && (phase === 'live' || (phase === 'result' && !!state?.play));
     const aim = options.aim || { x: 0, y: 0 }, guidance = options.guidance || state?.guidance || 'simple';
+    const overview=menu&&this.parkId==='shea'?sheaOverview(this.menuTime,this.width<this.height):null;
     if (menu) {
-      const a = .5 + Math.sin(this.menuTime * .035) * .12;
-      this.targetCamera.set(Math.sin(a) * 94, 42, -Math.cos(a) * 44);
-      this.targetLook.set(-4, 2, 40);
+      if(overview){this.targetCamera.set(overview.eye.x,overview.eye.y,overview.eye.z);this.targetLook.set(overview.look.x,overview.look.y,overview.look.z);}
+      else{
+        const a = .5 + Math.sin(this.menuTime * .035) * .12;
+        this.targetCamera.set(Math.sin(a) * 94, 42, -Math.cos(a) * 44);
+        this.targetLook.set(-4, 2, 40);
+      }
     } else if (shot) {
       this.targetCamera.set(shot.eye.x, shot.eye.y, shot.eye.z); this.targetLook.set(shot.look.x, shot.look.y, shot.look.z);
     } else if (brawl) {
@@ -1661,7 +1678,7 @@ export class BallparkRenderer {
     // Starting a game settles immediately; subsequent baseball camera cuts ease.
     if (cut || this.wasMenu && !menu) { this.camera.position.copy(this.targetCamera); this.look.copy(this.targetLook); }
     else { this.camera.position.lerp(this.targetCamera, ease); this.look.lerp(this.targetLook, ease); }
-    const fov = menu ? 52 : shot ? shot.fov : brawl ? brawlCamera(state, this.width < this.height).fov : fielding ? (this.width / this.height < 1 ? 71 : 58) : (this.width / this.height < .8 ? 61 : 51);
+    const fov = menu ? overview?.fov??52 : shot ? shot.fov : brawl ? brawlCamera(state, this.width < this.height).fov : fielding ? (this.width / this.height < 1 ? 71 : 58) : (this.width / this.height < .8 ? 61 : 51);
     this.camera.fov = cut ? fov : mix(this.camera.fov, fov, ease); this.camera.updateProjectionMatrix(); this.camera.lookAt(this.look); this.wasMenu = menu;
 
     const fallback = [ ['P',0,18.44],['1B',19,21],['2B',12,35],['SS',-12,35],['3B',-21,21],['LF',-48,73],['CF',0,88],['RF',48,73] ];

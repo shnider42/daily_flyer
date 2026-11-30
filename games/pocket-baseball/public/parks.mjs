@@ -67,7 +67,25 @@ const schoolyardSegments = outline([[-45,250,17],[-18,285,17],[0,305,9],[25,290,
 // Historical art reference: metsheritage.com/collection/a-day-at-shea/.
 // PNC: mlb.com/pirates/ballpark/ground-rules (including the 410-foot notch).
 // Oracle: mlb.com/giants/ballpark/information/guide (current 415-foot alley).
-const sheaSegments = outline([[-45,338,8],[-22.5,371,8],[0,410,8],[22.5,371,8],[45,338,8]], 'shea-blue');
+// Shea's outfield has a rounded crown and shoulders, not four straight faces
+// meeting at a pointed center. A symmetric convex arch fits the distance
+// markers; its intervening shape is a playable approximation of the aerial
+// field plan: commons.wikimedia.org/wiki/File:SheaStadiumBaseballFieldDimensions.svg.
+// The same short faces drive rendering, warning-track paint and wall contacts.
+const sheaSegments = (() => {
+  const corner = point(45,338), alley = point(22.5,371), centerZ = 410*FEET_TO_METRES;
+  const cornerX2 = corner.x*corner.x, alleyX2 = alley.x*alley.x;
+  const fourth = ((centerZ-corner.z)/cornerX2-(centerZ-alley.z)/alleyX2)/(cornerX2-alleyX2);
+  const second = (centerZ-alley.z)/alleyX2-fourth*alleyX2;
+  const arch = x => Object.freeze({x,z:centerZ-second*x*x-fourth*x*x*x*x});
+  const xAnchors = [-corner.x,-alley.x,0,alley.x,corner.x], points = [];
+  for(let span=0;span<xAnchors.length-1;span++)for(let step=0;step<24;step++) {
+    const x=xAnchors[span]+(xAnchors[span+1]-xAnchors[span])*step/24;
+    points.push(arch(x));
+  }
+  points.push(arch(corner.x));
+  return Object.freeze(points.slice(0,-1).map((a,i)=>segment(a,points[i+1],8*FEET_TO_METRES,'shea-blue')));
+})();
 const pncSegments = outline([[-45,325,6],[-24,389,6],[-11,410,10],[0,399,10],[15,385,21],[26,375,21],[45,320,21]], 'pnc');
 const oracleSegments = outline([[-45,339,8],[-28,354,8],[-11,399,8],[0,391,8],[15,415,8],[28,365,24],[45,309,24]], 'oracle');
 
@@ -125,12 +143,12 @@ export const PARKS = Object.freeze({
   }),
   shea: Object.freeze({
     id:'shea', label:'Old Shea Stadium', shortName:'SHEA STADIUM', style:'shea',
-    description:'A late-era Shea interpretation: colored horseshoe decks, skyline scoreboard, orange poles, and the home-run apple.',
+    description:'A broad circular bowl with orange field boxes, blue loge, green mezzanine, a steep red upper deck, and a rounded open outfield.',
     dimensionSummary:'LF 338 · LC 371 · CF 410 · RC 371 · RF 338 ft', maxRadius:410 * FEET_TO_METRES,
     dimensions:Object.freeze([anchor('Left field',338,-45),anchor('Left-center',371,-22.5),anchor('Center field',410,0),anchor('Right-center',371,22.5),anchor('Right field',338,45)]),
     palette:Object.freeze({grass:'#547e46',stripe:'#648b50',dirt:'#b88a5e',wall:'#285c98',sky:'#5986ad',horizon:'#d7c7aa'}),
     stadium:stadium({seat:'#e89943',deck:'#a5aaa3',rowColors:['#e69443','#3e6e9f','#5c8b63','#c85d50'],foulPole:'#ee8e35',lights:false},
-      {x:44,y:19,z:132,width:46,height:18}),
+      {x:43,y:19,z:132,width:53,height:25}),
   }),
   pnc: Object.freeze({
     id:'pnc', label:'PNC Park', shortName:'PNC PARK', style:'pnc',

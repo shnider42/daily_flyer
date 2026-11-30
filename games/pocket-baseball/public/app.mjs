@@ -1,16 +1,16 @@
-import { FrameStats } from './frame-stats.mjs?v=0.11.1';
-import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.11.1';
-import { BallparkRenderer } from './renderer.mjs?v=0.11.1';
-import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.11.1';
-import { BallparkAudio } from './audio.mjs?v=0.11.1';
-import { OnlineSession } from './online.mjs?v=0.11.1';
-import { ONLINE_API_BASE } from './online-config.mjs?v=0.11.1';
-import { DELIVERIES, TEAM_ROSTERS, clubStyle, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.11.1';
-import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.11.1';
-import { ReplayRecorder, ReplayController, homeRunPresentationActive } from './replay.mjs?v=0.11.1';
-import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.11.1';
+import { FrameStats } from './frame-stats.mjs?v=0.11.2';
+import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.11.2';
+import { BallparkRenderer } from './renderer.mjs?v=0.11.2';
+import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.11.2';
+import { BallparkAudio } from './audio.mjs?v=0.11.2';
+import { OnlineSession } from './online.mjs?v=0.11.2';
+import { ONLINE_API_BASE } from './online-config.mjs?v=0.11.2';
+import { DELIVERIES, TEAM_ROSTERS, clubStyle, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.11.2';
+import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.11.2';
+import { ReplayRecorder, ReplayController, homeRunPresentationActive } from './replay.mjs?v=0.11.2';
+import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.11.2';
 
-const BUILD_VERSION = '0.11.1';
+const BUILD_VERSION = '0.11.2';
 const $ = id => document.getElementById(id);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const text = (element, value) => { const next = String(value); if (element.textContent !== next) element.textContent = next; };

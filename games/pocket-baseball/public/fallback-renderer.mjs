@@ -1,11 +1,12 @@
-import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.11.1';
-import { samplePlayerMotion, playerAppearance, playerJerseyName, presentationBatter, presentationHand, presentationBrawl, brawlCamera } from './renderer.mjs?v=0.11.1';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.11.1';
-import { getPitcher, getRoster, playerUniformName } from './rosters.mjs?v=0.11.1';
-import { getExteriorProps } from './home-run.mjs?v=0.11.1';
-import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.11.1';
-import { getParkScenery } from './park-scenery.mjs?v=0.11.1';
-import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.11.1';
+import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.11.2';
+import { samplePlayerMotion, playerAppearance, playerJerseyName, presentationBatter, presentationHand, presentationBrawl, brawlCamera } from './renderer.mjs?v=0.11.2';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.11.2';
+import { getPitcher, getRoster, playerUniformName } from './rosters.mjs?v=0.11.2';
+import { getExteriorProps } from './home-run.mjs?v=0.11.2';
+import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.11.2';
+import { getParkScenery } from './park-scenery.mjs?v=0.11.2';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.11.2';
+import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.11.2';
 
 // Perspective software renderer. Geometry uses the same metres and boundaries
 // as the simulation; only presentation is simplified when WebGL is unavailable.
@@ -50,7 +51,7 @@ export class CompatibilityRenderer {
     return mix(corner,this.parkId!=='harbor'?31:36,clamp((Math.abs(a)-Math.PI/4)/(Math.PI*.53),0,1));
   }
   standBase(a){return ['fenway','wrigley'].includes(this.parkId)&&Math.abs(a)<=Math.PI/4?fenceHeight(a,this.parkId)+.25:1.7;}
-  standRows(a){if(getPark(this.parkId).stadium?.openOutfield&&Math.abs(a)<=Math.PI/4+.02)return 0;return this.parkId==='fenway'&&a<=-8*Math.PI/180&&a>=-Math.PI/4?3:8;}
+  standRows(a){if(this.parkId==='shea'||getPark(this.parkId).stadium?.openOutfield&&Math.abs(a)<=Math.PI/4+.02)return 0;return this.parkId==='fenway'&&a<=-8*Math.PI/180&&a>=-Math.PI/4?3:8;}
   setQuality(quality){
     const next=normalizeGraphicsQuality(quality),changed=next!==this.quality;this.quality=next;
     if(changed)this.rebuildPark();this.resize();return changed;
@@ -125,7 +126,7 @@ export class CompatibilityRenderer {
     }
     if(park.neighborhood){this.buildNeighborhood();this.buildExteriorProps();this.buildScenery();this.finalizePark();return;}
     const standRadius=a=>this.standRadius(a);
-    for(let j=0;j<64;j++){
+    for(let j=0;j<(this.parkId==='shea'?0:64);j++){
       const a=-Math.PI+j/64*TAU,b=a+TAU/64,mid=(a+b)/2;
       for(let row=0;row<this.standRows(mid);row++){
         const r=standRadius(a)+row*1.7,s=standRadius(b)+row*1.7,y=this.standBase(mid)+row*.8;
@@ -140,6 +141,9 @@ export class CompatibilityRenderer {
         if(j%4===0)this.box(Math.sin(mid)*(r+5),3,Math.cos(mid)*(r+5),2.3,3,1,'#122e28','#102821');
         if(Math.abs(mid)>(this.parkId==='fenway'?1.25:1.8)){const q=standRadius(mid)+8;this.polygon([vec(Math.sin(a)*(q-6),11.7,Math.cos(a)*(q-6)),vec(Math.sin(b)*(q-6),11.7,Math.cos(b)*(q-6)),vec(Math.sin(b)*(q+6),11.7,Math.cos(b)*(q+6)),vec(Math.sin(a)*(q+6),11.7,Math.cos(a)*(q+6))],'#294640');if(j%3===0)this.box(Math.sin(mid)*(q-6),1.7,Math.cos(mid)*(q-6),.2,10,.2,'#7b8b79');}
       }
+    }
+    if(this.parkId==='shea')for(let i=0,count=this.quality==='low'?850:this.quality==='high'?2300:1600;i<count;i++){
+      this.crowd.push({...sheaSpectator(i),color:['#c5b697','#657f8b','#a14c41','#bdb398','#31485c'][i%5],skin:['#cfa57e','#ad815e','#987051'][i%3]});
     }
     this.skyWindows=[];
     // Harbor's water and Wrigley's rooftops own their horizons. The old generic
@@ -407,7 +411,7 @@ export class CompatibilityRenderer {
       else this.drawPolygon(p.points,p.color,p.stroke);
     }
     for(const p of this.parkLines)this.line(p.a,p.b,p.color,p.width);
-    for(const p of this.crowd){const q=this.project(p.x,p.y,p.z);if(!q.visible)continue;const r=clamp(this.focal/q.depth*.28,.45,3.5);c.fillStyle='#23473f';c.fillRect(q.x-r*1.3,q.y-r*1.1,r*2.6,r*2.2);c.fillStyle=p.color;c.fillRect(q.x-r,q.y-r*1.4,r*2,r*2.5);c.fillStyle=p.skin;c.beginPath();c.arc(q.x,q.y-r*1.8,Math.max(.45,r*.60),0,TAU);c.fill();}
+    for(const p of this.crowd){const q=this.project(p.x,p.y,p.z);if(!q.visible)continue;const r=clamp(this.focal/q.depth*.28,.45,3.5);c.fillStyle=p.seatColor||'#23473f';c.fillRect(q.x-r*1.3,q.y-r*1.1,r*2.6,r*2.2);c.fillStyle=p.color;c.fillRect(q.x-r,q.y-r*1.4,r*2,r*2.5);c.fillStyle=p.skin;c.beginPath();c.arc(q.x,q.y-r*1.8,Math.max(.45,r*.60),0,TAU);c.fill();}
     for(const light of this.floodlights){const q=this.project(light.x,light.y,light.z);if(!q.visible)continue;const r=clamp(this.focal/q.depth*5,6,75),glow=c.createRadialGradient(q.x,q.y,0,q.x,q.y,r);glow.addColorStop(0,'rgba(255,239,194,.25)');glow.addColorStop(1,'rgba(255,239,194,0)');c.fillStyle=glow;c.fillRect(q.x-r,q.y-r,r*2,r*2);}
     this.drawParkSigns(state);
     const position=this.boardPosition||{x:0,y:12,z:122,width:27},board=this.project(position.x,position.y,position.z),boardWidth=this.focal*position.width/board.depth;
@@ -634,14 +638,15 @@ export class CompatibilityRenderer {
     const shot=!menu&&broadcastShot(state,portrait,options),revision=broadcastRevision(state,options,shot),cut=this.broadcastKey!=null&&this.broadcastKey!==revision;
     if(cut){this.trail=[];this.lastTick=-1;}this.broadcastKey=revision;
     let eye,look;
-    if(menu){const a=.50+Math.sin(this.time*.035)*.12;eye=vec(Math.sin(a)*94,42,-Math.cos(a)*44);look=vec(-4,2,40);}
+    const overview=menu&&this.parkId==='shea'?sheaOverview(this.time,portrait):null;
+    if(menu){if(overview){eye=overview.eye;look=overview.look;}else{const a=.50+Math.sin(this.time*.035)*.12;eye=vec(Math.sin(a)*94,42,-Math.cos(a)*44);look=vec(-4,2,40);}}
     else if(shot){eye=vec(shot.eye.x,shot.eye.y,shot.eye.z);look=vec(shot.look.x,shot.look.y,shot.look.z);}
     else if(brawl){const shot=brawlCamera(state,portrait);eye=vec(shot.eye.x,shot.eye.y,shot.eye.z);look=vec(shot.look.x,shot.look.y,shot.look.z);}
     else if(fielding){eye=vec(-(ball?.x||0)*.24,25+clamp((ball?.y||0)*.25,0,13),-18+clamp((ball?.z||0)*.18,0,20));look=vec(-(ball?.x||0)*.65,Math.max(2,(ball?.y||0)*.38),Math.max(27,(ball?.z||0)*.68));}
     else{eye=vec(0,portrait?3.5:2.9,portrait?-7.6:-6.8);look=vec(0,1.6,16);}
     const ease=cut||this.wasMenu&&!menu?1:1-Math.exp(-dt*(menu?1.5:fielding?5.5:7));
     for(const k of['x','y','z']){this.eye[k]=ease===1||Math.abs(this.eye[k]-eye[k])<.00005?eye[k]:mix(this.eye[k],eye[k],ease);this.look[k]=ease===1||Math.abs(this.look[k]-look[k])<.00005?look[k]:mix(this.look[k],look[k],ease);}
-    const targetFov=menu?52:shot?shot.fov:brawl?brawlCamera(state,portrait).fov:fielding?(portrait?71:58):(portrait?61:51);
+    const targetFov=menu?overview?.fov??52:shot?shot.fov:brawl?brawlCamera(state,portrait).fov:fielding?(portrait?71:58):(portrait?61:51);
     this.fov=ease===1||Math.abs(this.fov-targetFov)<.00005?targetFov:mix(this.fov,targetFov,ease);this.wasMenu=menu;this.cameraBasis();
     this.drawEnvironment(state);
     const c=this.ctx,runnerOpacity=normalizeRunnerOpacity(options.runnerOpacity);

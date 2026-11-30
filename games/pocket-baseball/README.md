@@ -1,8 +1,42 @@
-# Pocket Baseball — version 0.11.1
+# Pocket Baseball — version 0.11.2
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
 baseball games. Six original fictional clubs, plus a selectable fan-made Backyard Kids roster: seven clubs, 140 players, 17 pitch types, and nine parks.
+
+## Version 0.11.2: rebuilding Shea’s shape
+
+Shea now has one broad circular horseshoe, centered farther into the field,
+in place of the pinched grandstand centered on home plate. Four deep seating
+levels share that circle: orange field boxes, blue loge, green mezzanine and a
+steep red upper deck. Continuous blue fascias, dark undersides, a high outer
+shell, rim lights and staggered deck ends establish the stadium’s bowl. Detailed
+quality adds seat-row lines, aisles and concrete ribs. Spectators and seat colors
+follow the actual deck surfaces in both renderers and at every quality level.
+
+The outfield wall now follows 96 short, continuous curved faces with rounded
+shoulders and a smooth center-field cap. The existing 338 / 371 / 410 / 371 / 338
+foot anchors and eight-foot wall remain. Rendering, warning track, field queries
+and ball collisions all use that same outline. Generic outfield pavilions are
+replaced by low service buildings and stepped bleachers; the apple and larger
+scoreboard sit beyond the open outfield. A tan foul-territory apron connects the
+field and lower bowl. The park overview approaches through the open end so the
+entire horseshoe is visible on desktop and phone layouts. Playing cameras keep
+their existing framing.
+
+Geometry references include the official Mets’ [1976 seating plan, page 68](https://library.sfo2.cdn.digitaloceanspaces.com/publications/baseball/yearbooks/BNEWMMG-1976-new-york-mets-media-guide.pdf),
+[Mets Heritage aerial](https://www.metsheritage.com/item/birdseye-view-of-gameday-at-shea/),
+and [Jeffrey Hayes’ 2008 upper-deck panorama](https://commons.wikimedia.org/wiki/File:Shea_Stadium_(51069133137).jpg).
+The older seating plan informs the bowl topology, not the later fence dimensions.
+This remains a stylized playable interpretation, with Shea’s real open outfield.
+
+Release checks: all 374 automated tests pass. A targeted sweep of 32 complete
+Shea games finished across eight club pairings and four seeds: 1,615 pitches,
+50 bunts, 16 cutoff catches and 15 relay throws. No continuous live play exceeded
+14.72 seconds. Fence tests cover every curve joint and physical rebounds.
+Browser checks cover desktop, portrait and landscape views in the compatibility
+renderer; scene-graph tests cover 3D geometry, seats and quality transitions.
+Physical phone GPU performance is not measured by those checks.
 
 ## Version 0.11: a deeper roster and a more complete baseball game
 

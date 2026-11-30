@@ -217,6 +217,53 @@ test('a four-metre drive clears Shea but caroms off PNC and Oracle right-field w
   }
 });
 
+test('Shea forms a symmetric rounded outfield with a broad center and no inward corners',()=>{
+  const walls=getWallSegments('shea');
+  assert(walls.length>=64,'the rounded boundary needs short wall faces');
+  let previousSlope=Infinity;
+  for(const [index,wall] of walls.entries()){
+    assert(wall.length<3,'long faces would visibly flatten the round outfield');
+    const mirror=walls[walls.length-1-index];
+    near(wall.a.x,-mirror.b.x);near(wall.a.z,mirror.b.z);
+    const slope=(wall.b.z-wall.a.z)/(wall.b.x-wall.a.x);
+    assert(slope<=previousSlope+1e-10,'a smooth convex outfield must not fold into an inward notch');
+    previousSlope=slope;
+    if(index){
+      const turn=Math.acos(Math.max(-1,Math.min(1,dot(wall.normal,walls[index-1].normal))));
+      assert(turn<radians(3),'adjacent normals should turn gradually rather than meet at a pointed corner');
+    }
+  }
+  // Moving five metres sideways from the 410-foot center mark should remain
+  // near the crown, rather than drop along the old pair of diagonal faces.
+  const angle=Math.atan2(5,410*FEET_TO_METRES);
+  const radius=fieldRadius(angle,'shea');
+  assert(410*FEET_TO_METRES-Math.cos(angle)*radius<.4);
+  near(fieldRadius(-angle,'shea'),radius);
+});
+
+test('Shea radial queries, swept collisions and caroms agree along the rounded wall and its joins',()=>{
+  const walls=getWallSegments('shea');
+  for(const wall of walls){
+    const middle={x:(wall.a.x+wall.b.x)/2,z:(wall.a.z+wall.b.z)/2};
+    const angle=Math.atan2(middle.x,middle.z);
+    near(fieldRadius(angle,'shea'),Math.hypot(middle.x,middle.z));
+    const hit=sweptParkWall(scaled(middle,.98),scaled(middle,1.02),'shea');
+    assert(hit);near(hit.t,.5);near(hit.height,8*FEET_TO_METRES);
+    near(hit.normal.x,wall.normal.x);near(hit.normal.z,wall.normal.z);
+    const joint=sweptParkWall(scaled(wall.b,.98),scaled(wall.b,1.02),'shea');
+    assert(joint,'a ball must not escape through a tessellation join');near(joint.t,.5);
+  }
+  for(const degrees of[-42,-22.5,-5,0,5,22.5,42]){
+    const game=wallShot(live({park:'shea'}),degrees,1);
+    const before={x:game.state.ball.x,z:game.state.ball.z};
+    game.update(STEP);
+    assert.equal(game.state.phase,'live');assert.equal(game.state.ball.wallBounced,true);
+    const contact=sweptParkWall(before,scaled(before,1.03),'shea');
+    assert(contact);assert(dot(game.state.ball,contact.normal)>0);
+    assert(dot({x:game.state.ball.vx,z:game.state.ball.vz},contact.normal)<0,'a wall carom must return toward the playing field');
+  }
+});
+
 test('new real-park snapshots preserve rules and wall rebounds deterministically',()=>{
   for(const park of['shea','pnc','oracle']){
     const game=wallShot(live({park}),35,1.5),restored=new BaseballGame().restore(game.snapshot());

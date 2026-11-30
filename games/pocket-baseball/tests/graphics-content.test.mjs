@@ -7,6 +7,7 @@ import { BaseballGame } from '../public/engine.mjs';
 import { PARKS, getWallSegments, fieldRadius, fenceHeight, sweptParkWall, FEET_TO_METRES } from '../public/parks.mjs';
 import { getRoster, getBatter, getBatterBody } from '../public/rosters.mjs';
 import { getExteriorProps } from '../public/home-run.mjs';
+import { SHEA_BOWL } from '../public/stadium-bowl.mjs';
 
 const context=new Proxy({}, {get:(target,key)=>key==='createRadialGradient'||key==='createLinearGradient'?()=>({addColorStop(){}}):target[key]??(()=>{}),set:(target,key,value)=>(target[key]=value,true)});
 const canvas=()=>({width:1,height:1,clientWidth:1280,clientHeight:720,getContext:()=>context,removeEventListener(){}});
@@ -59,11 +60,55 @@ test('new stadium scoreboards face the field and open outfields never contain fl
     assert.equal(webgl.boardScreen.position.z,board.z-board.depth/2-.05);
     const [left,right]=software.boardSurface.map(p=>software.project(p.x,p.y,p.z));
     assert(left.x<right.x,`${id} scoreboard text is mirrored`);
-    for(const spectator of software.crowd)assert(Math.abs(Math.atan2(spectator.x,spectator.z))>Math.PI/4);
-    for(let i=0;i<2300;i++)assert(webgl.standRows(webgl.crowdAngle(i))>0);
+    if(id!=='shea'){
+      for(const spectator of software.crowd)assert(Math.abs(Math.atan2(spectator.x,spectator.z))>Math.PI/4);
+      for(let i=0;i<2300;i++)assert(webgl.standRows(webgl.crowdAngle(i))>0);
+    }
     webgl.scene.traverse(object=>{if(object.isInstancedMesh)assert(object.instanceMatrix.array.every(Number.isFinite),`${id} crowd matrix contains NaN`);});
     assert(software.wallLabels.length===PARKS[id].dimensions.length);
   }
+  webgl.dispose();software.dispose();
+});
+
+test('Shea spectators occupy all four circular decks with matching heads, seats, and quality limits',()=>{
+  const webgl=renderer(),software=new CompatibilityRenderer(canvas()),matrix=new THREE.Matrix4(),position=new THREE.Vector3();
+  webgl.setPark('shea');software.setPark('shea');
+  assert.equal(webgl.standRows(Math.PI),0,'the generic home-plate-centered grandstand must be suppressed');
+  assert.equal(software.standRows(Math.PI),0);
+  const seen=new Set();
+  for(let i=0;i<software.crowd.length;i++){
+    const p=software.crowd[i],level=SHEA_BOWL.levels.find(level=>level.id===p.level),radius=Math.hypot(p.x,p.z-SHEA_BOWL.centerZ);
+    assert(level);seen.add(level.id);
+    const seatColor=new THREE.Color();webgl.crowdSeats.getColorAt(i,seatColor);
+    const expectedColor=new THREE.Color(level.color);
+    for(const channel of ['r','g','b'])assert(Math.abs(seatColor[channel]-expectedColor[channel])<1e-5);
+    assert(radius>level.innerRadius&&radius<level.outerRadius);
+    assert(p.y>level.frontY&&p.y<level.backY+.5);
+    if(p.z>0&&Math.abs(p.x)<=p.z)assert(Math.hypot(p.x,p.z)>fieldRadius(Math.atan2(p.x,p.z),'shea'),'seating must remain beyond live fair territory');
+    webgl.crowd.getMatrixAt(i,matrix);position.setFromMatrixPosition(matrix);
+    assert(Math.abs(position.x+p.x)<1e-5&&Math.abs(position.y-p.y)<1e-5&&Math.abs(position.z-p.z)<1e-5);
+    webgl.crowdHeads.getMatrixAt(i,matrix);position.setFromMatrixPosition(matrix);
+    assert(Math.abs(position.x+p.x)<1e-5&&Math.abs(position.y-p.y-.43)<1e-5&&Math.abs(position.z-p.z)<1e-5,'heads must sit on the same spectator bodies');
+  }
+  assert.equal(seen.size,4);
+  for(const quality of ['low','auto','high']){
+    webgl.setQuality(quality);software.setQuality(quality);
+    assert.equal(webgl.crowd.count,software.crowd.length);
+    assert.equal(webgl.crowdHeads.count,webgl.crowd.count);
+    assert.equal(webgl.crowdSeats.count,webgl.crowd.count);
+  }
+  webgl.dispose();software.dispose();
+});
+
+test('Shea overview approaches through the open outfield and batting keeps its existing camera',()=>{
+  const webgl=renderer(),software=new CompatibilityRenderer(canvas());
+  const state=new BaseballGame({park:'shea',humanSides:[0,1]}).state;
+  for(let i=0;i<9;i++){webgl.render(state,.1,{menu:true});software.render(state,.1,{menu:true});}
+  assert(webgl.targetCamera.z>150&&webgl.targetCamera.y>100);
+  assert(software.eye.z>100&&software.eye.y>85,'the software overview must reveal the bowl from the open end');
+  webgl.render(state,1/60,{});software.render(state,1/60,{});
+  assert.deepEqual(webgl.targetCamera.toArray(),[0,2.9,-6.8]);
+  assert.deepEqual(software.eye,{x:0,y:2.9,z:-6.8});
   webgl.dispose();software.dispose();
 });
 
