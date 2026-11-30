@@ -1,12 +1,15 @@
 /** Deterministic end-to-end CPU game checks. Run with: node scripts/verify-full-games.mjs */
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { BaseballGame, PARKS } from '../public/engine.mjs';
+import { BaseballGame, PARKS, PITCHERS } from '../public/engine.mjs';
 
 const seeds = [1, 23, 412, 2003];
-const pairings = [['harbor', 'foundry'], ['backyard', 'foundry'], ['foundry', 'backyard'], ['backyard', 'backyard']];
-const cases = Object.keys(PARKS).flatMap(park => seeds.flatMap(seed => pairings.map(([team, opponentTeam]) => ({
-  park, seed, team, opponentTeam, difficulty: seed % 2 ? 'club' : 'pro', innings: 3, humanSides: [],
+const pairings = [['harbor', 'foundry'], ['backyard', 'foundry'], ['foundry', 'backyard'], ['backyard', 'backyard'],
+  ['queens','rivets'],['seals','outlaws'],['rivets','seals'],['outlaws','queens']];
+const profiles=Object.keys(PITCHERS);
+const cases = Object.keys(PARKS).flatMap(park => seeds.flatMap((seed,seedIndex) => pairings.map(([team, opponentTeam],pairIndex) => ({
+  park, seed, team, opponentTeam, pitcher:profiles[(pairIndex+seedIndex)%profiles.length], opponentPitcher:profiles[(pairIndex*3+seedIndex+2)%profiles.length],
+  difficulty: ['rookie','club','pro','club'][seedIndex], innings: 3, humanSides: [],
 }))));
 const selected = process.argv.includes('--quick') ? cases.filter((_, i) => i % 8 === 0) : cases;
 const summary = { games: 0, pitches: 0, runs: 0, hits: 0, errors: 0, simulatedSeconds: 0, longestLivePlay: 0, maxThrows: 0, maxInning: 0, bunts: 0, cutoffs: 0, relays: 0 };

@@ -31,6 +31,25 @@ export function planThrow(from, target, { arm = .6, accuracy = .75, rush = 0, la
     badThrow };
 }
 
+/** Arrival estimate includes the same loss on hops and rolling grass as stepThrow. */
+export function throwTravelTime(from, target, options = {}) {
+  const plan = planThrow(from, target, options);
+  let remaining = Math.hypot(plan.to.x - from.x, plan.to.z - from.z), horizontal = Math.hypot(plan.vx, plan.vz);
+  let vertical = plan.vy, height = Math.max(.037, from.y ?? 1.45), time = 0;
+  for (let hop = 0; hop < 16; hop++) {
+    const flight = (vertical + Math.sqrt(vertical * vertical + 2 * THROW_GRAVITY * (height - .037))) / THROW_GRAVITY;
+    if (horizontal * flight >= remaining) return time + remaining / Math.max(.01, horizontal);
+    remaining -= horizontal * flight; time += flight;
+    const impact = Math.abs(vertical - THROW_GRAVITY * flight);
+    horizontal *= .90; vertical = impact > .75 ? impact * .43 : 0; height = .037;
+    if (vertical < .10) {
+      const root = horizontal * horizontal - 2 * 2.65 * remaining;
+      return root >= 0 ? time + (horizontal - Math.sqrt(root)) / 2.65 : 99;
+    }
+  }
+  return 99;
+}
+
 /** One fixed tick with true gravity, energy loss and low grass hops. */
 export function stepThrow(ball, dt, radius = .037) {
   const grounded = ball.y <= radius + 1e-7 && Math.abs(ball.vy) < .10;

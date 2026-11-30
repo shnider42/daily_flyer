@@ -1,16 +1,16 @@
-import { FrameStats } from './frame-stats.mjs?v=0.10.0';
-import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.10.0';
-import { BallparkRenderer } from './renderer.mjs?v=0.10.0';
-import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.10.0';
-import { BallparkAudio } from './audio.mjs?v=0.10.0';
-import { OnlineSession } from './online.mjs?v=0.10.0';
-import { ONLINE_API_BASE } from './online-config.mjs?v=0.10.0';
-import { DELIVERIES, TEAM_ROSTERS, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.10.0';
-import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.10.0';
-import { ReplayRecorder, ReplayController, homeRunPresentationActive } from './replay.mjs?v=0.10.0';
-import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.10.0';
+import { FrameStats } from './frame-stats.mjs?v=0.11.0';
+import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.11.0';
+import { BallparkRenderer } from './renderer.mjs?v=0.11.0';
+import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.11.0';
+import { BallparkAudio } from './audio.mjs?v=0.11.0';
+import { OnlineSession } from './online.mjs?v=0.11.0';
+import { ONLINE_API_BASE } from './online-config.mjs?v=0.11.0';
+import { DELIVERIES, TEAM_ROSTERS, clubStyle, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.11.0';
+import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.11.0';
+import { ReplayRecorder, ReplayController, homeRunPresentationActive } from './replay.mjs?v=0.11.0';
+import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.11.0';
 
-const BUILD_VERSION = '0.10.0';
+const BUILD_VERSION = '0.11.0';
 const $ = id => document.getElementById(id);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const text = (element, value) => { const next = String(value); if (element.textContent !== next) element.textContent = next; };
@@ -130,15 +130,17 @@ for(const [id,key] of [['team','team'],['opponent-team','opponentTeam']]) {
 }
 function updateTeamLabels(options = game.options) {
   for(const [side,prefix] of [[0,'away'],[1,'home']]) {
-    const club=getRoster(side,options);
+    const club=getRoster(side,options),style=clubStyle(club.id);
     text(refs[`matchup-${prefix}`],club.name.toUpperCase());
     text(refs[`${prefix}-abbrev`],club.abbrev);
-    text(refs[`${prefix}-team-name`],club.id==='backyard'?'KIDS':club.name.split(' ').at(-1).toUpperCase());
+    text(refs[`${prefix}-team-name`],style.shortName);
     const rosterOption=refs['roster-side'].querySelector(`option[value="${side}"]`);if(rosterOption)text(rosterOption,club.name);
-    const mark=document.querySelector(`.club-mark.${side===0?'harbor':'foundry'}`);if(mark)text(mark,club.id==='harbor'?'H':club.id==='foundry'?'F':'B');
+    const mark=document.querySelector(`.club-mark.${side===0?'harbor':'foundry'}`);
+    if(mark){text(mark,style.mark);mark.style.background=style.cap;mark.style.color=style.trim;mark.title=club.name;}
   }
   const kids=[getRoster(0,options),getRoster(1,options)].some(club=>club.id==='backyard');
-  text(refs['team-note'],kids?'Backyard kids · recognizable characters with adapted playable ratings. See Rosters for the original four-ball strengths.':'Every fielder has a distinct arm, accuracy, glove, and running speed.');
+  const selected=getRoster(0,options);
+  text(refs['team-note'],selected.id==='backyard'?'Backyard kids · adapted playable ratings. See Rosters for the original four-ball strengths.':`${clubStyle(selected.id).description}${kids?' Facing the Backyard Kids.':''}`);
 }
 async function selectTeams() {
   if(screen!=='menu'||rosterPreparing)return;
@@ -182,10 +184,10 @@ selectPark();
 
 const pitcherNotes={
   balanced:'Four pitches. Reliable location, even mix.',
-  power:'97 mph fastball; less forgiving command.',
-  movement:'Sinker, curve and change. Vary shape and speed.',
-  knuckle:'3 pitches. Slow flutter; shakier command and hang risk.',
-  heat104:'Reaches 104. Short outings; tougher command.',
+  power:'Five pitches. 97 mph heat and a sharp knuckle curve.',
+  movement:'Sinker, circle change, curve, cutter and a tumbling forkball.',
+  knuckle:'Low-spin drift changes each pitch. Less command; some knucklers hang.',
+  heat104:'Reaches 104, with a gyro slider and splitter. Short outings.',
   southpaw:'Lefty with a high kick, arm-side run and a sweeper.',
   sidearm:'Sidearm release. A low slot and wide movement.',
   finesse:'Lefty submarine. Slow curves, screwball and eephus.',
@@ -364,6 +366,7 @@ function rosterChangeReason(side) {
 }
 const rosterNode = (tag,className,value) => {const element=document.createElement(tag);if(className)element.className=className;if(value!==undefined)element.textContent=value;return element;};
 const playerRating = value => clamp(Math.round((value||1)*80),1,99);
+const rosterTopSpeed = Math.max(...TEAM_ROSTERS.flatMap(club=>[...club.lineup,...club.bench]).map(player=>player.speed));
 function rosterPitchers(side) {
   if(game.getBullpen)return game.getBullpen(side);
   const selected=side===0?prefs.pitcher:prefs.opponentPitcher;
@@ -388,7 +391,7 @@ function renderRoster(force=false) {
       row.classList.toggle('at-bat',atBat);
       row.append(rosterNode('td','batting-order',String(index+1)));
       const name=rosterNode('th','roster-player');name.scope='row';name.append(rosterNode('b','',player.name),rosterNode('small','',`#${player.number}${atBat?' · AT BAT':player.replaces?' · REPLACEMENT':''}`));row.append(name);
-      row.append(rosterNode('td','',player.position),rosterNode('td','handedness',player.bats),rosterNode('td','rating',String(playerRating(player.contact))),rosterNode('td','rating',String(playerRating(player.power))),rosterNode('td','rating',String(clamp(Math.round(player.speed/8*99),1,99))));
+      row.append(rosterNode('td','',player.position),rosterNode('td','handedness',player.bats),rosterNode('td','rating',String(playerRating(player.contact))),rosterNode('td','rating',String(playerRating(player.power))),rosterNode('td','rating',String(clamp(Math.round(player.speed/rosterTopSpeed*99),1,99))));
       row.append(rosterNode('td','rating',String(Math.round((player.arm??.65)*99))),rosterNode('td','rating',String(Math.round((player.accuracy??.8)*99))),rosterNode('td','rating',String(Math.round((player.fielding??.8)*99))));
       if(player.classicRatings){const rating=player.classicRatings;name.append(rosterNode('small','classic-ratings',`’97 /4 · Bat ${rating.batting} · Run ${rating.running} · Pitch ${rating.pitching} · Field ${rating.fielding}`));}
       return row;
@@ -781,7 +784,7 @@ $('fullscreen-button').addEventListener('click', async () => {
 });
 document.addEventListener('fullscreenchange', () => {text($('fullscreen-button'),document.fullscreenElement?'Leave full screen':'Full screen');renderer?.resize();});
 
-const pitchLabels = {fastball:'4-SEAM',changeup:'CHANGE',curveball:'CURVE',slider:'SLIDER',sinker:'SINKER',cutter:'CUTTER',splitter:'SPLITTER',knuckleball:'KNUCKLE',twoSeam:'2-SEAM',twoseam:'2-SEAM',sweeper:'SWEEPER',slurve:'SLURVE',screwball:'SCREW',eephus:'EEPHUS'};
+const pitchLabels = {fastball:'4-SEAM',changeup:'CHANGE',curveball:'CURVE',slider:'SLIDER',sinker:'SINKER',cutter:'CUTTER',splitter:'SPLITTER',knuckleball:'KNUCKLE',twoSeam:'2-SEAM',twoseam:'2-SEAM',sweeper:'SWEEPER',slurve:'SLURVE',screwball:'SCREW',eephus:'EEPHUS',circleChange:'CIRCLE CH',knuckleCurve:'K-CURVE',gyroSlider:'GYRO',forkball:'FORKBALL'};
 function updatePitchButtons() {
   const keys=game.availablePitches||game.activePitcher?.pitches||PITCHERS.balanced.pitches;
   const signature=keys.join('|');
@@ -794,6 +797,7 @@ function updatePitchButtons() {
       const label=document.createElement('span');label.textContent=pitchLabels[key]||PITCHES[key].label.toUpperCase();
       const hotkey=document.createElement('small');hotkey.textContent=String(index+1);button.append(label,hotkey);
       button.setAttribute('aria-label',`${PITCHES[key].label}, key ${index+1}`);
+      button.title=`${PITCHES[key].label} · ${Math.round(game.activePitcher?.velocity?.[key]||PITCHES[key].mph)} mph`;
       refs['pitch-selection'].append(button);
     }
   }
@@ -1188,7 +1192,7 @@ window.addEventListener('keydown', event => {
   }
   // Let focused buttons and the tactics disclosure retain native activation.
   if(['Space','Enter'].includes(event.code)&&event.target instanceof Element&&event.target.closest('button,summary'))return;
-  const codes=['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Enter','Digit1','Digit2','Digit3','Digit4','KeyE','KeyQ','KeyR','KeyB','KeyZ','KeyX','KeyC','KeyF','KeyO'];
+  const codes=['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Enter','Digit1','Digit2','Digit3','Digit4','Digit5','KeyE','KeyQ','KeyR','KeyB','KeyZ','KeyX','KeyC','KeyF','KeyO'];
   if(!codes.includes(event.code))return;
   event.preventDefault();
   if(event.repeat)return;
@@ -1205,13 +1209,13 @@ window.addEventListener('keydown', event => {
     else if(event.code==='KeyR')cycleRunner();
   }
   else if(game.state.phase==='live'&&game.isBatting){
-    if(event.code.startsWith('Digit'))controlRunner(null,+event.code.slice(-1));
+    if(/^Digit[1-4]$/.test(event.code))controlRunner(null,+event.code.slice(-1));
     else if(event.code==='KeyE')controlRunner('advance');
     else if(event.code==='KeyQ')controlRunner('hold');
     else if(event.code==='KeyB')controlRunner('retreat');
     else if(event.code==='KeyR')cycleRunner();
   }
-  else if(event.code.startsWith('Digit')&&!game.isBatting&&game.state.phase==='live')throwToBase(+event.code.slice(-1));
+  else if(/^Digit[1-4]$/.test(event.code)&&!game.isBatting&&game.state.phase==='live')throwToBase(+event.code.slice(-1));
   else if(event.code.startsWith('Digit')&&!game.isBatting&&game.state.phase==='ready'){
     const key=(game.availablePitches||[])[+event.code.slice(-1)-1];if(key){pitchType=key;setSecondaryPanel();updatePitchButtons();updateTacticsControls();}
   }
@@ -1348,7 +1352,7 @@ function updateHUD({force=true,now=performance.now()}={}) {
       detail=`${bottomNext?'Bottom':'Top'} of inning ${s.inning+(bottomNext?0:1)}. ${willBat?'Read the pitch and find your timing.':'Choose a pitch and work the corners.'}`;
       kicker='THREE OUTS';next=willBat?'STEP IN':'START PITCHING';
     }else if(phase==='final'){
-      title=s.result?.winner===0?'HARBOR WINS':'FOUNDRY WINS';
+      title=`${clubStyle(getRoster(s.result?.winner===0?0:1,s).id).shortName} WINS`;
       kicker='FINAL SCORE';next=online?'BACK TO BALLPARK':'PLAY AGAIN';
     }else if(s.pending==='half')next=s.half==='top'?'CHANGE SIDES':'END THE INNING';
     else if(s.pending==='final')next='FINAL SCORE';
@@ -1378,7 +1382,7 @@ function processEvents() {
     // The authority stays current online; historical display frames never enter this path.
     if(replay.active)continue;
     audio.event(event,game.state);
-    if(event.type==='run')showToast(event.side===0?'HARBOR SCORES':'FOUNDRY SCORES',1.8);
+    if(event.type==='run')showToast(`${clubStyle(getRoster(event.side,game.state).id).shortName} SCORES`,1.8);
     if(event.type==='contact'&&event.bunt)showToast('BUNT IN PLAY · WATCH THE RUNNERS',1.1);
     else if(event.type==='contact'&&event.quality>.9)showToast('ON THE BARREL',1.1);
     if(event.type==='out'&&event.base)showToast(`OUT AT ${baseName(event.base)}`,1.5);
@@ -1462,6 +1466,12 @@ if(new URLSearchParams(location.search).has('debug'))window.__baseball={
   get game(){return game;},get renderer(){return renderer;},get rendererKind(){return rendererKind;},get paused(){return paused;},get screen(){return screen;},get aim(){return {...aim};},get selectedRunnerId(){return selectedRunnerId;},
   get replay(){return {active:replay.active,playing:replay.playing,automatic:replay.automatic,time:replay.elapsed,camera:replay.camera,frames:replayRecorder.clip?.frames.length||0,clip:replayRecorder.clip?.kind||null};},
   startGame,pauseGame,resumeGame,returnHome,updateHUD,triggerAction,controlRunner,throwToBase,
+  async loadPitchingDemo(profile='movement'){
+    await startGame('exhibition');
+    game=new BaseballGame({...game.options,seed:2011,localSide:1,humanSides:[1],opponentPitcher:Object.hasOwn(PITCHERS,profile)?profile:'movement'});
+    resetHighlights();lastPhase=null;lastBattingSide=null;lastRepertoire='';
+    game.drainEvents();resetInput();resetFrameClock();updatePitchButtons();updateHUD();
+  },
   stepHighlight(){if(paused){game.update(1/30);updateHighlights(0);processEvents();updateHUD();}},
   async loadHighlightDemo(kind='homeRun'){
     await startGame(kind==='practiceHomeRun'?'practice':'exhibition');

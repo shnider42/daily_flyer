@@ -12,6 +12,9 @@ const landmarks={
   maple:['treehouse-floor','tire-swing-rope','family-picnic--1-table'],
   sandlot:['water-tower-tank','rail-bridge-deck','boxcar-door-0'],
   schoolyard:['campus-clock','court-midline','playground-mural-panel'],
+  shea:['horseshoe-deck-0-3','apple-leaf','queens-airplane-wings','scoreboard-orange-crown'],
+  pnc:['allegheny-river','clemente-bridge-top-rail','downtown-pyramid-crown','clemente-wall-number'],
+  oracle:['mccovey-cove','arcade-brick-face-5','glove-web-top','bay-bridge-deck'],
 };
 
 test('each park retains its distinct identity landmarks at every graphics quality',()=>{
@@ -22,7 +25,7 @@ test('each park retains its distinct identity landmarks at every graphics qualit
     for(const name of landmarks[id])assert(ids.has(`${id}-${name}`),`${id} ${quality} lost ${name}`);
     assert.equal(ids.size,scene.items.length,`${id} has ambiguous descriptor IDs`);
   }
-  assert.equal(themes.size,6);
+  assert.equal(themes.size,Object.keys(PARKS).length);
 });
 
 test('graphics tiers reduce optional detail within a bounded reusable scenery budget',()=>{

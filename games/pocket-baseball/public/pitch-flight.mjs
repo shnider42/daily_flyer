@@ -3,6 +3,51 @@ const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const mix = (a, b, t) => a + (b - a) * t;
 
 /**
+ * A knuckler is low-spin air movement, not a repeatable breaking-ball wave.
+ * Generate the seam-wake forces once at release. Piecewise-linear force and
+ * its two integrals keep position, velocity and acceleration continuous. The
+ * irregular changes survive snapshots/replays; sampling never consumes RNG.
+ * Magnitudes are game tuning, not a fluid-dynamics model of a measured pitch.
+ */
+export function createKnuckleWake(random, { quality = 1, hanging = false, hand = 'R' } = {}) {
+  const amplitude = hanging ? .028 : .20 + clamp(quality, 0, 1) * .08;
+  const spinRps = hanging ? 3.5 + random() * 3 : .12 + random() * .46;
+  const times = [0, .16 + random() * .07, .36 + random() * .07,
+    .55 + random() * .07, .74 + random() * .07, 1];
+  const mirror = hand === 'L' ? -1 : 1;
+  const knots = times.map(t => ({ t, ax: (random() * 2 - 1) * mirror, ay: random() * 2 - 1,
+    x: 0, y: 0, vx: 0, vy: 0 }));
+  for (let i = 1; i < knots.length; i++) {
+    const a = knots[i - 1], b = knots[i], h = b.t - a.t;
+    for (const axis of ['x', 'y']) {
+      const velocity = `v${axis}`, acceleration = `a${axis}`;
+      // Later seam orientations can oppose an earlier drift. This avoids the
+      // uniform zigzag of a sine wave without making every knuckler dance.
+      if (i > 1) b[acceleration] -= a[velocity] * 5;
+      const slope = (b[acceleration] - a[acceleration]) / h;
+      b[axis] = a[axis] + a[velocity] * h + a[acceleration] * h * h / 2 + slope * h * h * h / 6;
+      b[velocity] = a[velocity] + a[acceleration] * h + slope * h * h / 2;
+    }
+  }
+  // Keep ordinary dance inside a hittable envelope while retaining naturally
+  // quiet pitches. Do not force every path to attain the maximum amplitude.
+  const furthest = Math.max(...knots.map(k => Math.hypot(k.x, k.y)));
+  const scale = amplitude * Math.min(7, 1 / Math.max(.001, furthest));
+  for (const knot of knots) for (const key of ['x', 'y', 'vx', 'vy', 'ax', 'ay']) knot[key] *= scale;
+  return { model: 'seam-wake', amplitude, spinRps, knots };
+}
+
+function wakePosition(flutter, progress) {
+  const knots = flutter.knots, t = clamp(progress, 0, 1);
+  const i = Math.min(knots.length - 2, Math.max(0, knots.findIndex((k, index) => index > 0 && k.t >= t) - 1));
+  const a = knots[i], b = knots[i + 1], h = t - a.t, span = b.t - a.t;
+  return {
+    x: a.x + a.vx * h + a.ax * h * h / 2 + (b.ax - a.ax) / span * h * h * h / 6,
+    y: a.y + a.vy * h + a.ay * h * h / 2 + (b.ay - a.ay) / span * h * h * h / 6,
+  };
+}
+
+/**
  * World +x is first-base/screen-right from the batting camera. Profiles describe
  * a righty: arm-side movement is negative, glove-side movement is positive.
  * Arm slot changes the amount, never silently reverses the pitch family.
@@ -23,10 +68,13 @@ export function pitcherMovement(profile, pitcher = {}) {
 
 export function pitchMovement(pitch, progress) {
   const t = clamp(progress, 0, 1);
-  const bend = Math.pow(t, pitch.shape === 'late' ? 3.4 : 2);
+  const power = pitch.shape === 'late' ? 3.4 : pitch.shape === 'drop' ? 2.7 : pitch.shape === 'sharp' ? 2.9 : 2;
+  const bend = Math.pow(t, power);
   const flutter = pitch.flutter, envelope = Math.sin(Math.PI * t / 2);
-  const dx = flutter ? envelope * flutter.amplitude * (Math.sin(t * 8 * Math.PI + flutter.phaseX) * .72 + Math.sin(t * 13 * Math.PI + flutter.phaseY) * .28) : 0;
-  const dy = flutter ? envelope * flutter.amplitude * (Math.sin(t * 7 * Math.PI + flutter.phaseY) * .55 + Math.sin(t * 11 * Math.PI + flutter.phaseX) * .25) : 0;
+  const wake = flutter?.model === 'seam-wake' ? wakePosition(flutter, t) : null;
+  // The old waveform remains readable for recorded pitches from older builds.
+  const dx = wake ? wake.x : flutter ? envelope * flutter.amplitude * (Math.sin(t * 8 * Math.PI + flutter.phaseX) * .72 + Math.sin(t * 13 * Math.PI + flutter.phaseY) * .28) : 0;
+  const dy = wake ? wake.y : flutter ? envelope * flutter.amplitude * (Math.sin(t * 7 * Math.PI + flutter.phaseY) * .55 + Math.sin(t * 11 * Math.PI + flutter.phaseX) * .25) : 0;
   return { x: bend * pitch.breakX + dx, y: -bend * pitch.breakY + dy + (pitch.lobArc || 0) * 4 * t * (1 - t) };
 }
 

@@ -67,6 +67,29 @@ test('short adjustment steps have a smaller stride and lower drive than sprintin
   assert.equal(JSON.stringify([state,slow,fast]),before);
 });
 
+test('four batting stances change the setup pose but share the timed contact pose',()=>{
+  const stances=['balanced','upright','crouched','open'],ready={time:2,phase:'ready'},contact={time:2,phase:'pitch',swing:{time:2}};
+  const poses=stances.map(battingStance=>samplePlayerMotion(ready,'batter',{actor:{appearance:{battingStance}}}));
+  assert.equal(new Set(poses.map(p=>JSON.stringify([p.hipY,p.twist,p.bat,p.leftKnee]))).size,4);
+  const swings=stances.map(battingStance=>samplePlayerMotion(contact,'batter',{actor:{appearance:{battingStance}}}));
+  for(const pose of swings)assert.deepEqual(pose,swings[0]);
+});
+
+test('new clubs retain their own wordmark and batched visual equipment across home and away',()=>{
+  const r=renderer();
+  const drawCount=model=>{let n=0;model.group.traverse(o=>{if(o.isMesh&&o.visible)n++;});return n;};
+  const baseline=r.player(false,7,true,'batter','R',{number:7,appearance:{}}),baselineDraws=drawCount(baseline);
+  for(const team of ['queens','rivets','seals','outlaws']){
+    const roster=getRoster(0,{team}),actor=roster.lineup.find(p=>p.appearance.facialHair==='beard');
+    labels.length=0;
+    const a=r.player(false,actor.number,true,'batter',actor.bats,actor),b=r.player(true,actor.number,true,'batter',actor.bats,actor);
+    assert(labels.some(l=>l.text===actor.appearance.wordmark));
+    assert.equal(a.appearance.facialHair,'beard');assert.deepEqual(a.appearance,b.appearance);
+    assert(drawCount(a)<=baselineDraws,'identity details add live draw calls beyond the standard batting rig');
+    r.releaseModel(a);r.releaseModel(b);
+  }
+});
+
 test('a fielding throw transfers weight and then returns to the ready pose',()=>{
   const actor={id:'RF',throws:'R'},play={stage:'throw',fielder:'RF',throw:{startedAt:1,duration:1.4,elapsed:.9,kind:'throw'}};
   const drive=samplePlayerMotion({time:1.12,phase:'live',play},'fielder',{actor});

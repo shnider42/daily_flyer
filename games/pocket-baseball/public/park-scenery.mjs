@@ -1,11 +1,11 @@
 /**
- * Shared art direction for the six parks. Coordinates are simulation metres:
+ * Shared art direction for every park. Coordinates are simulation metres:
  * +x is first base; renderers mirror x exactly once. These are static visual
  * details, never game rules or RNG. Near-field facades dress existing buildings
  * and home-run collision volumes; large new silhouettes live in the distance.
  */
-import { getWallSegments, resolveParkId } from './parks.mjs?v=0.10.0';
-import { getExteriorProps } from './home-run.mjs?v=0.10.0';
+import { getWallSegments, resolveParkId } from './parks.mjs?v=0.11.0';
+import { getExteriorProps } from './home-run.mjs?v=0.11.0';
 
 const point = (x, y, z) => ({ x, y, z });
 const mix = (a, b, t) => a + (b - a) * t;
@@ -16,6 +16,9 @@ const THEMES = Object.freeze({
   maple: 'Porches, garden plots, a treehouse, and a backyard picnic',
   sandlot: 'Weathered rail cars, loading docks, a water tower, and a dusty lot',
   schoolyard: 'A brick campus, playground, court markings, and painted murals',
+  shea: 'Colored horseshoe decks, a skyline scoreboard, an apple, and Queens aviation',
+  pnc: 'Golden bridge cables, a limestone riverwalk, and the Pittsburgh skyline',
+  oracle: 'Brick arches, the bay and sailboats, a giant glove, and the Fan Lot bottle',
 });
 
 function builder(park) {
@@ -447,7 +450,198 @@ function schoolyard(b) {
   }
 }
 
-const BUILDERS = { fenway, wrigley, harbor, maple, sandlot, schoolyard };
+function shea(b) {
+  b.ground('queens-parking',0,210,350,116,'#777f7f',0,.020);
+  b.ground('outfield-concourse',0,150,240,12,'#adb09d',0,.025);
+  for(let i=0;i<16;i++)b.ground(`parking-stripe-${i}`,-147+i*19,180,10,.20,'#d0ccad',1,.030);
+  // A four-color, open-ended horseshoe supplies Shea's tall silhouette. Decks
+  // stay beyond the foul lines; the open outfield keeps the apple and board in view.
+  const at=(a,y,extra=0)=>{
+    const t=Math.min(a,Math.PI*2-a),fade=Math.max(0,Math.min(1,(t-Math.PI/4)/(Math.PI*.53)));
+    const r=mix(108,39,fade)+extra;return point(Math.sin(a)*r,y,Math.cos(a)*r);
+  };
+  const colors=['#d99145','#3f76a5','#5b8d67','#c65f54'], count=24;
+  for(let section=0;section<count;section++){
+    const a=.89+section/count*(Math.PI*2-1.78),c=.89+(section+1)/count*(Math.PI*2-1.78),middle=(a+c)/2;
+    for(let level=0;level<4;level++){
+      const y=7.8+level*6.3,r=9+level*3;
+      b.polygon(`horseshoe-deck-${section}-${level}`,[at(a,y,r),at(c,y,r),at(c,y+2.5,r+9),at(a,y+2.5,r+9)],colors[level]);
+      b.polygon(`horseshoe-fascia-${section}-${level}`,[at(a,y-1.5,r),at(c,y-1.5,r),at(c,y,r),at(a,y,r)],level===3?'#6689a6':'#c1bda8');
+      b.line(`horseshoe-rail-${section}-${level}`,at(a,y+.8,r),at(c,y+.8,r),'#c9c9b6',.065,1);
+      for(let row=1;row<=2;row++)b.line(`horseshoe-seat-row-${section}-${level}-${row}`,at(a+.008,y+row*.8,r+row*2.8),at(c-.008,y+row*.8,r+row*2.8),colors[level],.25,2);
+    }
+    if(section%2===0){
+      b.line(`horseshoe-column-${section}`,at(middle,0,24),at(middle,31,24),'#9ca59e',.40,0);
+      const p=at(middle,34,26);
+      b.box(`rim-lamp-bank-${section}`,p.x,p.y,p.z,4.4,1.5,.7,'#d1d2bd');
+      for(let lamp=0;lamp<4;lamp++)b.box(`rim-lamp-${section}-${lamp}`,p.x-1.6+lamp*1.05,p.y,p.z-.4,.72,.8,.12,'#fff0c0',2);
+    }
+  }
+  const board=getExteriorProps('shea').find(p=>p.kind==='scoreboard');
+  b.box('scoreboard-orange-crown',board.x,board.y+board.height/2-.15,board.z-.67,board.width+.5,.42,.15,'#d68b42');
+  b.label('shea-name','SHEA STADIUM',board.x,board.y+board.height/2+1.1,board.z-.7,28,1.5,'#285985','#f2dec4');
+  for(const skyline of getExteriorProps('shea').filter(p=>p.kind==='skyline')){
+    const front=skyline.z-skyline.depth/2-.04;
+    b.line(`${skyline.id}-neon-left`,point(skyline.x-skyline.width/2+.2,skyline.y-skyline.height/2,front),
+      point(skyline.x-skyline.width/2+.2,skyline.y+skyline.height/2-.2,front),'#e4b66d',.06,1);
+    b.line(`${skyline.id}-neon-roof`,point(skyline.x-skyline.width/2+.2,skyline.y+skyline.height/2-.2,front),
+      point(skyline.x+skyline.width/2-.2,skyline.y+skyline.height/2-.2,front),'#d9a961',.06,1);
+  }
+  b.label('apple-hat-lettering','HOME RUN',12,1.7,132.76,5.5,1.2,'#283a40','#f1e4bd');
+  b.line('apple-stem',point(12,7.35,136),point(12.25,8.1,136),'#715840',.13,0);
+  b.polygon('apple-leaf',[point(12.1,7.8,136),point(13.8,8.3,136.1),point(13.2,7.5,136.15)],'#6b9251');
+  b.label('left-field-banner','1969  •  1986',-78,17,83,12,5.4,'#285c98','#ead9b4');
+  b.label('queens-sign','WELCOME TO QUEENS',-44,7.8,146,24,2,'#285c98','#edddbf');
+  for(const [index,x] of[-42,-29,-16,0,22].entries())b.poleFlag(`outfield-flag-${index}`,x,153,14+index%2*2,index%2?'#dfd8bb':'#3976a7',3.4,0);
+  b.ground('left-bullpen',-33,134,18,8,'#ae946d',0,.027);
+  for(let i=0;i<6;i++)b.line(`bullpen-fence-post-${i}`,point(-43+i*4,0,139),point(-43+i*4,2.2,139),'#728878',.075,1);
+  b.line('bullpen-fence-top',point(-43,2.2,139),point(-23,2.2,139),'#9ca994',.055,0);
+  b.box('bullpen-bench',-33,.55,137,12,.2,.6,'#647b78',1);
+  // Quiet airport context: one aircraft silhouette and a distant terminal,
+  // rather than moving scenery or a new per-frame animation workload.
+  b.box('airport-terminal',-94,7,263,80,14,22,'#899c9e');
+  b.box('airport-glass',-94,8,251.85,73,6,.15,'#506f81',1);
+  b.box('airport-control-tower',-141,19,264,4,38,4,'#acb5ae');
+  b.box('airport-control-cab',-141,38,264,10,5,8,'#5f7d89');
+  b.polygon('queens-airplane-wings',[point(-65,58,239),point(-49,58,233),point(-62,58,245),point(-81,58,244)],'#d5d7c8');
+  b.line('queens-airplane-body',point(-67,57.9,231),point(-62,57.9,252),'#d9ddcf',.60,0);
+  b.polygon('queens-airplane-tail',[point(-63,58,247),point(-63,63,251),point(-61.5,58,251)],'#557da1');
+  for(let i=0;i<8;i++){
+    const x=-133+i*35,z=174+i%2*17,color=['#b9b69f','#596c7c','#9e6955','#dad2b6'][i%4];
+    b.box(`parking-car-${i}`,x,.75,z,4.6,1.5,2.2,color,1);
+    b.box(`parking-car-roof-${i}`,x,1.65,z,2.4,.7,1.9,'#526c74',2);
+  }
+}
+
+function pnc(b) {
+  b.ground('allegheny-river',0,236,550,104,'#527e85',0,.018);
+  b.ground('north-shore-walk',0,160,285,18,'#b3a68a',0,.025);
+  b.ground('river-far-bank',0,300,490,28,'#84988b',0,.026);
+  for(let i=0;i<17;i++)b.box(`river-ripple-${i}`,-197+i*25,.027,208+i%4*16,13+i%3*4,.012,.65,'#8fa9a6',1);
+  b.label('riverwalk-name','ALLEGHENY RIVERWALK',63,3.3,162,25,1.6,'#776f53','#eee0ba');
+  b.line('riverwalk-rail-top',point(-139,1.3,171),point(139,1.3,171),'#344e49',.085,0);
+  for(let i=0;i<24;i++)b.line(`riverwalk-post-${i}`,point(-138+i*12,.05,171),point(-138+i*12,1.35,171),'#49655a',.07,1);
+  for(const x of[-21,80,174]){
+    b.box(`clemente-tower-cap-${x}`,x,36.5,205,4.3,1,5.2,'#e2c057');
+    for(const side of[-1,1])for(let i=1;i<=5;i++){
+      const dx=side*i*8.6;
+      b.line(`clemente-cable-${x}-${side}-${i}`,point(x,35,200.8),point(x+dx,13.5,200.8),'#d9b84a',.10,i%2?0:1);
+    }
+  }
+  b.line('clemente-bridge-top-rail',point(-60,14.2,200.7),point(200,14.2,200.7),'#e5c157',.12,0);
+  for(let i=0;i<23;i++)b.line(`bridge-rivet-post-${i}`,point(-57+i*11.5,13.3,200.6),point(-57+i*11.5,14.6,200.6),'#d7b957',.07,2);
+  // Distinct clustered tower profiles keep the river view recognizable even
+  // with fine windows disabled. These horizon silhouettes never cover play.
+  const towers=[[-178,28,17],[-151,39,20],[-120,66,20],[-91,42,22],[-61,55,21],[-30,29,16],[0,72,24],[33,43,19],[61,35,23],[93,58,21],[126,37,18],[155,48,23],[185,25,18]];
+  for(const [i,[x,h,w]] of towers.entries()){
+    const z=277+i%3*8,color=i%3===0?'#687e82':i%3===1?'#526b75':'#8f9690';
+    b.box(`downtown-tower-${i}`,x,h/2,z,w,h,18,color);
+    b.box(`downtown-crown-${i}`,x,h+.7,z,w+1,1.4,19,'#afafa0',i%2?1:0);
+    for(let row=0;row<4;row++)for(const dx of[-w*.30,0,w*.30])
+      b.box(`downtown-window-${i}-${row}-${dx}`,x+dx,h*(.18+row*.2),z-9.07,w*.17,2.8,.12,i%2?'#a8b8ae':'#bac4ae',1);
+    if(i%3===0)b.line(`downtown-mast-${i}`,point(x,h,z),point(x,h+8,z),'#b5bdb1',.14,2);
+  }
+  b.polygon('downtown-pyramid-crown',[point(-132,66,268),point(-120,80,277),point(-108,66,268)],'#c1c5b2');
+  b.polygon('downtown-pyramid-side',[point(-108,66,268),point(-120,80,277),point(-108,66,286)],'#8c9f9b');
+  const board=getExteriorProps('pnc').find(p=>p.kind==='scoreboard');
+  b.box('scoreboard-limestone-cap',board.x,board.y+board.height/2+.3,board.z,board.width+2,.7,2.2,'#bea985');
+  b.label('scoreboard-pnc-name','PNC PARK',board.x,board.y+board.height/2+2.2,board.z-.7,23,2.1,'#294c43','#e3bd58');
+  b.poleFlag('scoreboard-pennant',board.x+20,board.z,34,'#e1ba4d',3.4);
+  const right=getWallSegments('pnc').at(-1),cx=mix(right.a.x,right.b.x,.60),cz=mix(right.a.z,right.b.z,.60);
+  b.label('clemente-wall-number','21',cx-right.normal.x*.08,4.4,cz-right.normal.z*.08,3.5,2.7,'#244d42','#e1c26a',0,-Math.atan2(right.b.z-right.a.z,right.b.x-right.a.x));
+  // Limestone gatehouses, arched window graphics and ironwork are attached to
+  // the real exterior pavilions, so a deep drive still hits the visible building.
+  for(const [i,p] of getExteriorProps('pnc').filter(p=>p.kind==='building').entries()){
+    const z=p.z-p.depth/2-.11;
+    for(let col=-2;col<=2;col++){
+      const x=p.x+col*3.5;
+      b.box(`limestone-arch-door-${i}-${col}`,x,2.05,z,2.1,3.4,.08,'#34534c',1);
+      b.polygon(`limestone-arch-top-${i}-${col}`,Array.from({length:9},(_,j)=>point(x+Math.cos(j*Math.PI/8)*1.05,3.7+Math.sin(j*Math.PI/8)*1.05,z-.01)),'#34534c',1);
+      b.line(`limestone-arch-sill-${i}-${col}`,point(x-1.2,.35,z-.03),point(x+1.2,.35,z-.03),'#d1c09a',.07,2);
+    }
+  }
+  for(const [i,x] of[-104,125].entries()){
+    const z=222+i*15;
+    b.box(`riverboat-hull-${i}`,x,.65,z,22,1.3,6.5,'#d5d4bc');
+    b.box(`riverboat-cabin-${i}`,x,2.3,z,14,2.2,5,'#dcdac3');
+    b.box(`riverboat-roof-${i}`,x,3.6,z,16,.35,6,'#8a624b');
+    for(let j=0;j<5;j++)b.box(`riverboat-window-${i}-${j}`,x-5+j*2.5,2.4,z-2.55,1.6,1.1,.10,'#486d78',1);
+  }
+  for(const x of[-118,-88,102,133])b.tree(`riverwalk-tree-${x}`,x,168,3.4,1);
+  b.label('north-shore-sign','NORTH SHORE',-117,2.4,154,17,1.3,'#31564a','#dfcfa6',1);
+}
+
+function oracle(b) {
+  b.ground('san-francisco-bay',40,239,580,155,'#447b8c',0,.018);
+  b.polygon('mccovey-cove',[point(76,.021,73),point(150,.021,68),point(214,.021,165),point(38,.021,145)],'#4b8592',0,true);
+  b.ground('far-waterfront',0,333,560,24,'#a5b5a8',0,.024);
+  for(let i=0;i<17;i++)b.box(`bay-ripple-${i}`,-143+i*25,.030,184+i%5*20,10+i%4*4,.012,.6,'#83aeb2',1);
+  // The brick arcade follows the same right-field segments as collision. Its
+  // shallow arch shapes are paint/opening details on that wall, not new fences.
+  for(const [i,wall] of getWallSegments('oracle').entries()){
+    if(i<4)continue;
+    const n=wall.normal,t={x:(wall.b.x-wall.a.x)/wall.length,z:(wall.b.z-wall.a.z)/wall.length};
+    const face=(fraction,y,offset=-.045)=>point(mix(wall.a.x,wall.b.x,fraction)+n.x*offset,y,mix(wall.a.z,wall.b.z,fraction)+n.z*offset);
+    b.polygon(`arcade-brick-face-${i}`,[face(0,.06),face(1,.06),face(1,wall.height),face(0,wall.height)],'#9c644d');
+    const arches=Math.max(2,Math.floor(wall.length/7));
+    for(let col=0;col<arches;col++){
+      const c=face((col+.5)/arches,0,-.075),width=Math.min(3.8,wall.length/arches*.55),bottom=1.1,shoulder=wall.height-2.4;
+      if(shoulder<=bottom)continue;
+      const p=(x,y)=>point(c.x+t.x*x,y,c.z+t.z*x);
+      b.polygon(`arcade-arch-door-${i}-${col}`,[p(-width/2,bottom),p(width/2,bottom),p(width/2,shoulder),p(-width/2,shoulder)],'#304b49');
+      b.polygon(`arcade-arch-cap-${i}-${col}`,Array.from({length:11},(_,j)=>p(Math.cos(j*Math.PI/10)*width/2,shoulder+Math.sin(j*Math.PI/10)*width/2)),'#304b49');
+      for(let j=0;j<8;j++)b.line(`arcade-arch-stone-${i}-${col}-${j}`,p(Math.cos(j*Math.PI/8)*(width/2+.14),shoulder+Math.sin(j*Math.PI/8)*(width/2+.14)),
+        p(Math.cos((j+1)*Math.PI/8)*(width/2+.14),shoulder+Math.sin((j+1)*Math.PI/8)*(width/2+.14)),'#c8aa7e',.09,1);
+      b.line(`arcade-window-bar-${i}-${col}`,p(0,bottom),p(0,shoulder+width/2),'#9f9876',.035,2);
+    }
+    for(let row=1;row<wall.height/.55;row++)b.line(`arcade-brick-course-${i}-${row}`,face(.005,row*.55,-.09),face(.995,row*.55,-.09),'#b58b6a',.025,2);
+    b.line(`arcade-top-rail-${i}`,face(0,wall.height+.95,.35),face(1,wall.height+.95,.35),'#647d68',.075,0);
+    for(let col=0;col<=arches*2;col++)b.line(`arcade-rail-post-${i}-${col}`,face(col/(arches*2),wall.height,.35),face(col/(arches*2),wall.height+1,.35),'#597261',.045,1);
+    b.polygon(`portwalk-deck-${i}`,[face(0,.022,1),face(1,.022,1),face(1,.022,8),face(0,.022,8)],'#b8a580',0,true);
+  }
+  const board=getExteriorProps('oracle').find(p=>p.kind==='scoreboard');
+  b.box('scoreboard-copper-crown',board.x,board.y+board.height/2+.3,board.z,board.width+1.5,.6,2,'#a67e57');
+  b.label('oracle-name','ORACLE PARK',board.x,board.y+board.height/2+2.2,board.z-.7,26,2,'#354e46','#e4c6a0');
+  b.label('splash-sign','SPLASH HITS',63,8.5,93,17,1.5,'#395b52','#e1ccaa',0,.55);
+  b.label('cove-name','McCOVEY COVE',128,3.3,117,23,1.6,'#577e78','#e0d2b1',1);
+  b.label('fan-lot-name','FAN LOT',-72,6.4,126,16,1.6,'#76543e','#ead8b3');
+  b.label('bottle-label','SAN FRANCISCO',-87,15.0,115.23,6.7,2.8,'#a84938','#efe1c7');
+  for(const [id,x,z,width,height] of[['glove',-57,130.44,14.4,8.4],['bottle',-87,113.94,10.4,5.75]]){
+    b.box(`fan-${id}-terrace-coping`,x,height-.2,z,width,.3,.1,'#c6b38c');
+    for(let row=1;row<4;row++)b.box(`fan-${id}-terrace-course-${row}`,x,row*height/4,z,width,.05,.06,'#bea37c',1);
+    for(const side of[-1,1])b.box(`fan-${id}-terrace-pier-${side}`,x+side*(width/2-.7),height/2,z,.7,height,.1,'#a68c68',1);
+  }
+  for(let i=0;i<7;i++)b.line(`glove-lace-${i}`,point(-61+i*1.25,11.8,131.7),point(-60.3+i*1.25,14.7,132.15),'#d7b875',.09,1);
+  b.line('glove-web-top',point(-62,17.8,134.3),point(-59.5,20.3,134.3),'#d3b274',.11,0);
+  for(let i=0;i<4;i++)b.line(`glove-web-cross-${i}`,point(-62+i*.7,17.4+i*.5,134.4),point(-60.8+i*.7,16.5+i*.5,134.4),'#ceb17a',.07,2);
+  b.ground('fan-lot-plaza',-79,142,54,30,'#a99779',0,.025);
+  // Three boats and compact kayaks leave water around them; the cove reads as
+  // part of the ballpark instead of a solid backdrop wall.
+  for(const [i,[x,z]] of[[130,145],[177,190],[-70,238]].entries()){
+    b.line(`sailboat-mast-${i}`,point(x,1,z),point(x,14,z),'#c9c7ab',.10,0);
+    b.polygon(`sailboat-sail-${i}`,[point(x,13.4,z),point(x,2.6,z),point(x+6.1,2.6,z)],'#ece8d1');
+    b.polygon(`sailboat-jib-${i}`,[point(x-.4,11.6,z),point(x-.4,2.6,z),point(x-4,2.6,z)],'#c9d7ca',1);
+  }
+  for(let i=0;i<4;i++){
+    const x=96+i*8,z=114+i%2*9;
+    b.line(`cove-paddle-${i}`,point(x-1,.55,z-.75),point(x+1,.55,z+.75),'#d4c39d',.045,2);
+  }
+  // Silver bridge and low waterfront warehouses distinguish the bay from PNC's
+  // yellow river crossing and vertical downtown skyline.
+  b.box('bay-bridge-deck',112,17.4,286,340,1.1,7,'#94a8aa');
+  for(const x of[18,202]){
+    b.box(`bay-bridge-tower-${x}`,x,30,286,3.2,60,4,'#9fb1ad');
+    for(const side of[-1,1])for(let i=1;i<7;i++)b.line(`bay-bridge-cable-${x}-${side}-${i}`,point(x,55,283),point(x+side*i*12,18,283),'#c4ccc0',.08,i%2?1:0);
+  }
+  for(let i=0;i<7;i++){
+    const x=-215+i*30,h=11+i%3*3;
+    b.box(`waterfront-warehouse-${i}`,x,h/2,296,24,h,20,i%2?'#c2ad8e':'#a68c71');
+    b.box(`waterfront-window-${i}`,x,h*.6,285.9,17,3,.1,'#6a8990',1);
+    b.box(`waterfront-roof-${i}`,x,h+.4,296,25,.8,21,'#7b8c80',2);
+  }
+}
+
+const BUILDERS = { fenway, wrigley, harbor, maple, sandlot, schoolyard, shea, pnc, oracle };
 function freezeDeep(value) {
   if(value && typeof value==='object' && !Object.isFrozen(value)) {
     for(const child of Object.values(value))freezeDeep(child);

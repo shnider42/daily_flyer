@@ -15,9 +15,9 @@ function pick(source, keys) {
 }
 const point = source => pick(source, ['x', 'y', 'z']);
 const copyList = value => Array.isArray(value) ? value.map(item => Array.isArray(item) ? [...item] : item) : [];
-const actorKeys = ['id', 'playerId', 'side', 'number', 'name', 'position', 'role', 'bats', 'hand', 'throws', 'delivery'];
+const actorKeys = ['id', 'playerId', 'clubId', 'side', 'number', 'name', 'position', 'role', 'bats', 'hand', 'throws', 'delivery'];
 const motionKeys = ['x', 'y', 'z', 'prevX', 'prevY', 'prevZ', 'speed', 'base', 'fromBase', 'targetBase', 'pathPosition', 'leadDistance', 'lead', 'safe', 'out', 'scored', 'stealing', 'stealQueued', 'tagRequired', 'tagQueued', 'sliding', 'hasBall', 'action', 'actionStartedAt', 'actionUntil'];
-const appearanceKeys = ['skin', 'hair', 'hairStyle', 'facialHair', 'headShape', 'build', 'height', 'face', 'faceWidth', 'jaw', 'nose', 'brow', 'eyes', 'accessory', 'glasses', 'cap', 'capTrim', 'helmet', 'sleeves', 'socks', 'shoes', 'shirt', 'jersey', 'trim', 'pants', 'accent', 'scale', 'body', 'bodyType', 'freckles', 'hairBuns', 'pompadour', 'rainbow', 'ponytail', 'wheelchair', 'noCap'];
+const appearanceKeys = ['skin', 'hair', 'hairStyle', 'facialHair', 'headShape', 'build', 'height', 'face', 'faceWidth', 'jaw', 'nose', 'brow', 'eyes', 'accessory', 'glasses', 'cap', 'capTrim', 'helmet', 'sleeves', 'socks', 'shoes', 'shirt', 'jersey', 'trim', 'pants', 'accent', 'scale', 'body', 'bodyType', 'freckles', 'hairBuns', 'pompadour', 'rainbow', 'ponytail', 'wheelchair', 'noCap', 'wordmark', 'uniformStyle', 'pinstripe', 'eyeBlack', 'highSocks', 'sockColor', 'sleeveSide', 'sleeveColor', 'wristband', 'battingStance'];
 
 function actorIdentity(actor, cache) {
   if (!actor) return null;
@@ -47,6 +47,7 @@ function capture(state, context, cache) {
     ...pick(state.pitch, ['id', 'type', 'hand', 'delivery', 'windupAt', 'windupDuration', 'releaseAt', 'contactAt', 'elapsed', 'duration', 'mph', 'resolved', 'hitByPitch']),
     start: point(state.pitch.start), target: point(state.pitch.target),
     batter: actorIdentity(state.pitch.batter, cache),
+    flutter: Number.isFinite(state.pitch.flutter?.spinRps) ? {spinRps:state.pitch.flutter.spinRps} : undefined,
   } : null;
   const play = state.play ? {
     ...pick(state.play, ['stage', 'kind', 'ballKind', 'hitAt', 'contactAt', 'age', 'fair', 'fielder', 'receiver', 'heldAt', 'throwBase', 'queuedBase', 'catchAt', 'caught', 'catchFielder', 'maxDistance', 'bunt']),

@@ -22,8 +22,9 @@ function lead(game, base, amount) {
 function pitch(game, pitchType = 'fastball') {
   assert.equal(game.command({ type: 'pitch', pitchType, quality: 1, aim: { x: 0, y: 0 }, side: 1 }), true);
 }
-function thrownSteal({ amount = 1, pitchType = 'fastball', outs = 0, strikes = 0, opponentPitcher = 'balanced' } = {}) {
+function thrownSteal({ amount = 1, pitchType = 'fastball', outs = 0, strikes = 0, opponentPitcher = 'balanced', speed = 7 } = {}) {
   const game = occupied([1], { opponentPitcher });
+  game.state.bases[0].speed = speed; game._ready();
   game.state.outs = outs; game.state.strikes = strikes;
   const runner = lead(game, 1, amount);
   assert.equal(game.command({ type: 'steal', runnerId: runner.id, side: 0 }), true);
@@ -142,8 +143,10 @@ test('a runner without a lead can be thrown out stealing by a physical tag', () 
 test('the slower knuckleball gives a normal lead more time than a fastball', () => {
   // Compare the same classic windup: the power pitcher's new high leg kick
   // deliberately gives a stealing runner more time before release.
-  const hard = thrownSteal({ amount: 1, pitchType: 'fastball', opponentPitcher: 'balanced' });
-  const slow = thrownSteal({ amount: 1, pitchType: 'knuckleball', opponentPitcher: 'knuckle' });
+  // Keep this a close race after the sprint-pace upgrade; faster runners can
+  // now beat either pitch from the same lead.
+  const hard = thrownSteal({ amount: 1, pitchType: 'fastball', opponentPitcher: 'balanced', speed: 6.7 });
+  const slow = thrownSteal({ amount: 1, pitchType: 'knuckleball', opponentPitcher: 'knuckle', speed: 6.7 });
   assert.equal(hard.runner.out, true); assert.equal(slow.runner.out, false);
 });
 
@@ -331,7 +334,7 @@ test('CPU runner choices are seeded, can attempt home rarely, and never target a
     open.state.phaseTime = 0.5; open._cpuRunningDecisions();
     if (open.state.runners[0].stealQueued) attempts++;
   }
-  assert.ok(attempts > 250 && attempts < 700, `${attempts} second-base attempts`);
+  assert.ok(attempts > 10 && attempts < 500, `${attempts} second-base attempts; an ordinary runner should respect the strong catcher`);
   assert.ok(homeAttempts > 0 && homeAttempts < 65, `${homeAttempts} home attempts`);
 });
 

@@ -35,6 +35,11 @@
       <label><input id="software" type="checkbox" checked>Compatibility picture</label>
       <a href="./" target="_blank" rel="noopener">Open full game</a>
     </nav>
+    <nav aria-label="Gameplay fixtures" style="margin-top:10px">
+      <button id="five-pitches">Pitching · five pitches</button>
+      <button id="knuckle-pitching">Pitching · knuckleball</button>
+      <button id="back-menu">Back to menu</button>
+    </nav>
   </header>
   <div class="device" id="device"><iframe id="preview" title="Pocket Baseball responsive layout preview" src="./?software=1&amp;debug=1" allow="autoplay; fullscreen"></iframe></div>
   <p id="dimensions" class="dimensions">430 × 932 CSS pixels</p>
@@ -48,6 +53,9 @@
       for(const preset of presets)preset.setAttribute('aria-pressed',String(preset===button));
     });
     document.getElementById('software').addEventListener('change',event=>{frame.src='./?debug=1'+(event.target.checked?'&software=1':'');});
+    document.getElementById('five-pitches').addEventListener('click',()=>frame.contentWindow.__baseball?.loadPitchingDemo('movement'));
+    document.getElementById('knuckle-pitching').addEventListener('click',()=>frame.contentWindow.__baseball?.loadPitchingDemo('knuckle'));
+    document.getElementById('back-menu').addEventListener('click',()=>frame.contentWindow.__baseball?.returnHome());
   </script>
 </body>
 </html>

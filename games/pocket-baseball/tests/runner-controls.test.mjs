@@ -101,7 +101,9 @@ test('HOLD cancels a queued tag-up and practice keeps a manually selected destin
   const game = live({ occupied: [3], mode: 'practice' }), runner = game.state.runners.find(r => r.fromBase === 3);
   placeRunner(runner, 3.12);
   game.state.play.maxDistance = 100;
-  game._catchFly(game.state.fielders.find(f => f.id === 'CF'), game.state.time);
+  const catcher = game.state.fielders.find(f => f.id === 'CF');
+  Object.assign(catcher, { x: 0, prevX: 0, z: 100, prevZ: 100 });
+  game._catchFly(catcher, game.state.time);
   assert.equal(game.command({ type: 'run', runnerId: runner.id, base: 4 }), true);
   assert.equal(game.command({ type: 'run', runnerId: runner.id, action: 'hold' }), true);
   assert.equal(runner.tagQueued, false); assert.equal(controls(game, runner).destination, 3);

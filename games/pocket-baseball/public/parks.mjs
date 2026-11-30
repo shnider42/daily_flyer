@@ -61,6 +61,23 @@ const wrigleySegments = outline([[-45,355,11.5],[-22.5,368,11.5],[0,400,11.5],[2
 const mapleSegments = outline([[-45,250,5],[-22,280,5],[0,300,5],[24,255,4],[45,230,4]], 'wood');
 const sandlotSegments = outline([[-45,285,7],[-25,315,8],[-5,350,8],[9,335,6],[28,295,6],[45,265,6]], 'sandlot');
 const schoolyardSegments = outline([[-45,250,17],[-18,285,17],[0,305,9],[25,290,7],[45,278,7]], 'brick');
+// Real-park distances are measured anchors; the intervening angles and building
+// masses are compact, playable interpretations rather than architectural surveys.
+// Shea's late-era dimensions: andrewclem.com/Baseball/Dimensions.html.
+// Historical art reference: metsheritage.com/collection/a-day-at-shea/.
+// PNC: mlb.com/pirates/ballpark/ground-rules (including the 410-foot notch).
+// Oracle: mlb.com/giants/ballpark/information/guide (current 415-foot alley).
+const sheaSegments = outline([[-45,338,8],[-22.5,371,8],[0,410,8],[22.5,371,8],[45,338,8]], 'shea-blue');
+const pncSegments = outline([[-45,325,6],[-24,389,6],[-11,410,10],[0,399,10],[15,385,21],[26,375,21],[45,320,21]], 'pnc');
+const oracleSegments = outline([[-45,339,8],[-28,354,8],[-11,399,8],[0,391,8],[15,415,8],[28,365,24],[45,309,24]], 'oracle');
+
+const stadium = (values, board) => Object.freeze({
+  openOutfield:true, batterEye:false, ...values,
+  rowColors:Object.freeze(values.rowColors),
+  // Board center, including x, is in ENGINE coordinates. Both renderers mirror
+  // x once. The identical box is a post-fence home-run collision surface.
+  board:Object.freeze({depth:1.2, ...board}),
+});
 
 export const PARKS = Object.freeze({
   harbor: Object.freeze({
@@ -106,9 +123,36 @@ export const PARKS = Object.freeze({
     dimensions:Object.freeze([anchor('Left field',250,-45),anchor('Center field',305,0),anchor('Right field',278,45)]),
     palette:Object.freeze({grass:'#537e60',stripe:'#5e8b6b',dirt:'#b4936d',wall:'#9e6652',sky:'#608aab',horizon:'#d7c9ac'}),
   }),
+  shea: Object.freeze({
+    id:'shea', label:'Old Shea Stadium', shortName:'SHEA STADIUM', style:'shea',
+    description:'A late-era Shea interpretation: colored horseshoe decks, skyline scoreboard, orange poles, and the home-run apple.',
+    dimensionSummary:'LF 338 · LC 371 · CF 410 · RC 371 · RF 338 ft', maxRadius:410 * FEET_TO_METRES,
+    dimensions:Object.freeze([anchor('Left field',338,-45),anchor('Left-center',371,-22.5),anchor('Center field',410,0),anchor('Right-center',371,22.5),anchor('Right field',338,45)]),
+    palette:Object.freeze({grass:'#547e46',stripe:'#648b50',dirt:'#b88a5e',wall:'#285c98',sky:'#5986ad',horizon:'#d7c7aa'}),
+    stadium:stadium({seat:'#e89943',deck:'#a5aaa3',rowColors:['#e69443','#3e6e9f','#5c8b63','#c85d50'],foulPole:'#ee8e35',lights:false},
+      {x:44,y:19,z:132,width:46,height:18}),
+  }),
+  pnc: Object.freeze({
+    id:'pnc', label:'PNC Park', shortName:'PNC PARK', style:'pnc',
+    description:'A riverfront interpretation with the yellow Clemente Bridge, downtown towers, limestone arches, and a tall right-field wall.',
+    dimensionSummary:'LF 325 · LC 389 · Notch 410 · CF 399 · RC 375 · RF 320 ft', maxRadius:410 * FEET_TO_METRES,
+    dimensions:Object.freeze([anchor('Left field',325,-45),anchor('Left-center',389,-24),anchor('North Side Notch',410,-11),anchor('Center field',399,0),anchor('Right-center',375,26),anchor('Right field',320,45)]),
+    palette:Object.freeze({grass:'#4d7d50',stripe:'#5c8b59',dirt:'#b58a60',wall:'#244d42',sky:'#718da4',horizon:'#d9c5a6'}),
+    stadium:stadium({seat:'#345d58',deck:'#bbac8e',rowColors:['#345d58','#3b665d','#3e695c'],foulPole:'#e5bc41',lights:true},
+      {x:-50,y:20,z:132,width:35,height:17}),
+  }),
+  oracle: Object.freeze({
+    id:'oracle', label:'Oracle Park', shortName:'ORACLE PARK', style:'oracle',
+    description:'A bayside interpretation: brick right-field arcade, McCovey Cove, sailboats, and the oversized glove and bottle at the Fan Lot.',
+    dimensionSummary:'LF 339 · LC 399 · CF 391 · Alley 415 · RF 309 ft', maxRadius:415 * FEET_TO_METRES,
+    dimensions:Object.freeze([anchor('Left field',339,-45),anchor('Left power alley',354,-28),anchor('Left-center',399,-11),anchor('Center field',391,0),anchor('Triples alley',415,15),anchor('Right power alley',365,28),anchor('Right field',309,45)]),
+    palette:Object.freeze({grass:'#4f7d57',stripe:'#5e8c61',dirt:'#b89068',wall:'#4a655a',sky:'#5b88a6',horizon:'#dcc4a0'}),
+    stadium:stadium({seat:'#385e50',deck:'#b79a78',rowColors:['#355a4d','#426653','#365b51'],foulPole:'#dfb542',lights:true},
+      {x:-14,y:21,z:146,width:40,height:18}),
+  }),
 });
 
-const SEGMENTS = Object.freeze({harbor:harborSegments,fenway:fenwaySegments,wrigley:wrigleySegments,maple:mapleSegments,sandlot:sandlotSegments,schoolyard:schoolyardSegments});
+const SEGMENTS = Object.freeze({harbor:harborSegments,fenway:fenwaySegments,wrigley:wrigleySegments,maple:mapleSegments,sandlot:sandlotSegments,schoolyard:schoolyardSegments,shea:sheaSegments,pnc:pncSegments,oracle:oracleSegments});
 
 export function resolveParkId(id) {
   const candidate = typeof id === 'object' && id !== null ? id.id : id;

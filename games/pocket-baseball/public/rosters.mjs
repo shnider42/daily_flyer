@@ -16,37 +16,59 @@ export const DELIVERIES = deepFreeze({
 const CLUB_DEFENSE = {
   harbor: [[.68,.86,.87],[.56,.77,.85],[.94,.79,.81],[.58,.81,.86],[.84,.74,.79],[.45,.52,.52],[.82,.85,.84],[.28,.60,.71],[.59,.87,.90]],
   foundry: [[.74,.84,.84],[.78,.66,.82],[.53,.78,.83],[.39,.57,.53],[.61,.91,.88],[.90,.72,.79],[.85,.82,.86],[.56,.83,.87],[.32,.71,.76]],
+  queens: [[.64,.88,.91],[.72,.82,.89],[.83,.79,.80],[.47,.82,.85],[.77,.86,.87],[.43,.57,.59],[.87,.84,.86],[.39,.76,.78],[.60,.90,.92]],
+  rivets: [[.79,.92,.94],[.87,.84,.91],[.58,.89,.91],[.41,.64,.62],[.95,.79,.85],[.88,.88,.91],[.91,.90,.93],[.66,.84,.87],[.69,.93,.95]],
+  seals: [[.64,.86,.89],[.77,.84,.93],[.69,.82,.83],[.49,.83,.84],[.81,.77,.82],[.40,.56,.55],[.79,.86,.85],[.50,.82,.88],[.57,.89,.91]],
+  outlaws: [[.85,.73,.83],[.92,.68,.85],[.64,.78,.82],[.48,.54,.52],[.97,.70,.80],[.93,.69,.81],[.96,.74,.87],[.75,.62,.76],[.72,.83,.86]],
 };
+// These are original clubs. Team colors, styles and ratings are game designs.
+export const CLUB_STYLES = deepFreeze({
+  harbor:{shortName:'HARBOR',mark:'H',cap:'#173f62',jersey:'#dfebf0',trim:'#b43a43',pants:'#e4e7e2',uniformStyle:'piping',offset:0,description:'Contact and balance, with a powerful right-field arm.'},
+  foundry:{shortName:'FOUNDRY',mark:'F',cap:'#542f35',jersey:'#a83f48',trim:'#f3e4cb',pants:'#d9d4ca',uniformStyle:'shoulders',offset:3,description:'Middle-order power with a deep, varied bullpen.'},
+  backyard:{shortName:'KIDS',mark:'B',cap:'#345b8c',jersey:'#ead05d',trim:'#f6ecd4',description:'The Backyard cast, with adapted playable ratings.'},
+  queens:{shortName:'COMETS',mark:'Q',cap:'#174997',jersey:'#f0eee4',trim:'#e87936',pants:'#e9e8e0',uniformStyle:'pinstripes',offset:5,description:'Quick contact hitters, sure middle infielders, and patient pitching.'},
+  rivets:{shortName:'RIVETS',mark:'P',cap:'#24272a',jersey:'#272b2d',trim:'#e9bd49',pants:'#deded8',uniformStyle:'shoulders',offset:7,description:'Strong gloves, accurate throws, and a heavy-hitting heart of the order.'},
+  seals:{shortName:'SEALS',mark:'S',cap:'#153d44',jersey:'#eee2c9',trim:'#dc693b',pants:'#e8dfce',uniformStyle:'chestband',offset:2,description:'The fastest club: gap hitters and rangy outfielders, with less home-run power.'},
+  outlaws:{shortName:'OUTLAWS',mark:'A',cap:'#492d49',jersey:'#d6b77a',trim:'#492d49',pants:'#e0d6c0',uniformStyle:'piping',offset:8,description:'Big swings and big outfield arms; command and accuracy take more care.'},
+});
 const SKINS = ['#e3b58e','#b67d54','#70482f','#c58d66','#a76d48','#efc5a3','#8d593c','#cd9b78','#d5ad86'];
 const HAIR = ['#342820','#1d1714','#171412','#7c492e','#26201d','#a5683d','#3c2a21','#24211f','#201b18'];
 function fictionalAppearance(club, index, position) {
-  const i = (index + (club === 'foundry' ? 3 : 0)) % SKINS.length;
+  const style=CLUB_STYLES[club] || CLUB_STYLES.harbor, i = (index + style.offset) % SKINS.length;
   return {
     skin: SKINS[i], hair: HAIR[i], height: [.98,1.04,1.08,1.05,.99,1.02,.96,1.01,.94][i],
     build: position === 'C' || position === '1B' ? 1.10 : [.96,.91,1.03,1.07,1,.98,1.06,.95,.90][i],
-    hairStyle: i === 2 || i === 6 ? 'curly' : i === 7 ? 'long' : 'short',
-    cap: club === 'harbor' ? '#173f62' : '#542f35',
-    jersey: club === 'harbor' ? '#dfebf0' : '#a83f48',
-    trim: club === 'harbor' ? '#b43a43' : '#f3e4cb', glasses: i === 8,
+    hairStyle: i === 2 || i === 6 ? 'curly' : i === 7 ? 'long' : i === 4 ? 'braids' : 'short',
+    cap:style.cap, jersey:style.jersey, trim:style.trim, pants:style.pants,
+    wordmark:style.shortName, uniformStyle:style.uniformStyle, pinstripe:style.cap,
+    glasses:i === 8, facialHair:['none','stubble','beard','none','goatee','mustache','none','stubble','none'][i],
+    eyeBlack:[1,4,6].includes(i), highSocks:i%3 !== 1, sockColor:style.cap,
+    sleeveSide:i%3===0?'left':i%3===1?'right':null, sleeveColor:style.cap,
+    wristband:style.trim, battingStance:['balanced','upright','crouched','open'][index%4],
   };
 }
 const lineup = (club, rows, bench = false) => rows.map(([name, number, position, bats, speed, contact, power], i) => {
   const [arm, accuracy, fielding] = bench ? [[.62,.74,.76],[.55,.80,.79],[.68,.70,.77]][i % 3] : CLUB_DEFENSE[club][i];
   return {
-  id: `${club}-${name.toLowerCase().replaceAll(' ', '-')}`, name, number, position, bats,
+  id: `${club}-${name.toLowerCase().replaceAll(' ', '-')}`, clubId:club, name, number, position, bats,
   throws: ['1B','LF','CF','RF'].includes(position) && bats === 'L' ? 'L' : 'R', speed, contact, power,
   arm, accuracy, fielding, appearance: fictionalAppearance(club, i + (bench ? 4 : 0), position),
 }; });
+const STAFF_STYLE={queens:[1.07,1.04],rivets:[1.02,1.08],seals:[1.03,.96],outlaws:[.91,.95]};
+function clubPitching(club,index){
+  const style=STAFF_STYLE[club];if(!style)return {};
+  return {control:+([1,.88,.96,.83,.74,.98,.94,1.04][index]*style[0]).toFixed(3),stamina:Math.round([60,50,55,70,24,55,28,35][index]*style[1])};
+}
 const staff = (club, names) => [
   ['balanced', 'R', 'classic', 21], ['power', 'R', 'highKick', 44],
   ['movement', 'R', 'compact', 31], ['knuckle', 'R', 'classic', 49],
   ['heat104', 'R', 'compact', 99], ['southpaw', 'L', 'highKick', 32],
   ['sidearm', 'R', 'sidearm', 56], ['finesse', 'L', 'submarine', 60],
 ].map(([profileId, throws, delivery, number], i) => ({
-  id: `${club}-${profileId}`, name: names[i], number, profileId, throws, delivery, position: 'P', bats: throws,
+  id: `${club}-${profileId}`, clubId:club, name: names[i], number, profileId, throws, delivery, position: 'P', bats: throws,
   speed: 6.1 + (i % 3) * .18, contact: .84, power: .82,
   arm: [.62,.85,.64,.45,.96,.72,.61,.48][i], accuracy: [.80,.67,.86,.81,.59,.78,.82,.89][i],
-  fielding: [.72,.63,.77,.71,.56,.75,.78,.82][i], appearance: fictionalAppearance(club, i + 2, 'P'),
+  fielding: [.72,.63,.77,.71,.56,.75,.78,.82][i], appearance: fictionalAppearance(club, i + 2, 'P'),...clubPitching(club,i),
 }));
 
 /**
@@ -205,7 +227,71 @@ export const TEAM_ROSTERS = deepFreeze([
       backyardPlayer('Marky Dubois',23,'P','L',{profileId:'finesse',throws:'L',delivery:'submarine'}),
     ],
   },
+  {
+    id:'queens', name:'Queens Comets', abbrev:'QUE',
+    lineup:lineup('queens',[
+      ['Jalen Price',2,'SS','S',8.1,1.12,.88],['Rafael Marín',8,'CF','L',8.4,1.08,.90],
+      ['Adrian Flores',17,'RF','R',7.2,1.10,1.04],['Vincent Russo',34,'1B','L',6.6,1.02,1.13],
+      ['Dev Malik',13,'3B','R',7.1,1.08,1.03],['Isaiah Ford',28,'DH','L',6.9,1.09,1.08],
+      ['Hector Peña',5,'C','R',6.5,1.05,.96],['Elliot Chen',9,'LF','L',7.8,1.10,.89],
+      ['Luca Moretti',4,'2B','S',7.9,1.12,.86],
+    ]),
+    bench:lineup('queens',[
+      ['Aaron Fields',22,'UTIL','R',7.7,1.01,.91],['Kai Nakamura',26,'UTIL','L',7.5,1.04,.90],['Diego Solis',15,'UTIL','S',7.2,1.02,.95],
+    ],true),
+    pitchers:staff('queens',['Patrick Doyle','Javier Santos','Min Park','Oscar Bellamy','Zane Mercer','Nate Cabrera','Omar Hayes','Shane Ocampo']),
+  },
+  {
+    id:'rivets', name:'Pittsburgh Rivets', abbrev:'PIT',
+    lineup:lineup('rivets',[
+      ['Malik Jefferson',3,'SS','R',7.3,1.06,.97],['Wesley Knox',10,'CF','L',7.6,1.04,1.00],
+      ['Caleb Barrett',25,'1B','L',6.3,1.01,1.16],['Dominic Voss',40,'DH','R',6.2,.94,1.22],
+      ['Enrique Vidal',18,'RF','R',7.0,1.00,1.15],['Brendan Walsh',12,'3B','R',6.7,1.04,1.11],
+      ['Micah Ellis',7,'C','S',6.4,1.06,1.04],['Tommy Grady',16,'LF','L',6.9,1.02,1.08],
+      ['Sergio Costa',6,'2B','R',7.2,1.08,.94],
+    ]),
+    bench:lineup('rivets',[
+      ['Leo Dempsey',23,'UTIL','L',7.1,1.00,.97],['Darnell James',29,'UTIL','R',6.8,.97,1.05],['Mason Cho',14,'UTIL','S',7.4,.99,.94],
+    ],true),
+    pitchers:staff('rivets',['Graham Bishop','Desmond King','Tomas Beltran','Walter Quinn','Cole Maddox','Felix Vega','Reggie Tate','Jonah Miles']),
+  },
+  {
+    id:'seals', name:'Bay City Seals', abbrev:'BAY',
+    lineup:lineup('seals',[
+      ['Taj Williams',1,'SS','S',8.3,1.12,.86],['Nolan Pacifico',11,'CF','L',8.6,1.09,.89],
+      ['Daniel Aoki',19,'RF','L',7.8,1.13,.99],['Jorge Acosta',36,'1B','R',7.0,1.08,1.07],
+      ['Quentin Reed',15,'3B','R',7.6,1.07,1.02],['Rory Ochoa',27,'DH','L',7.5,1.10,1.03],
+      ['Emilio West',6,'C','R',6.8,1.06,.92],['Asa Robinson',24,'LF','L',8.2,1.05,.91],
+      ['Kieran Wu',4,'2B','S',8.0,1.14,.84],
+    ]),
+    bench:lineup('seals',[
+      ['Santi Moreno',22,'UTIL','R',8.0,1.01,.88],['Reed Campbell',28,'UTIL','L',7.7,1.03,.91],['Kobe Diaz',13,'UTIL','S',7.9,1.00,.90],
+    ],true),
+    pitchers:staff('seals',['Theo Castillo','Damon Burke','Hiro Tanaka','Remy Laurent','Trey Sandoval','Austin Hale','Nikhil Shah','Elias Dunn']),
+  },
+  {
+    id:'outlaws', name:'Austin Outlaws', abbrev:'AUS',
+    lineup:lineup('outlaws',[
+      ['Cameron Redd',2,'SS','R',7.4,1.02,1.05],['Dante Rivers',9,'CF','S',7.9,.99,1.05],
+      ['Mateo Salazar',33,'1B','L',6.5,.98,1.20],['Beau Callahan',45,'DH','R',6.1,.92,1.26],
+      ['Xavier Boone',20,'RF','R',7.2,.96,1.18],['Andres Mendez',17,'3B','L',6.8,1.00,1.15],
+      ['Colton Banks',8,'C','R',6.4,.98,1.09],['Jules St Pierre',12,'LF','L',7.3,1.01,1.11],
+      ['Drew Navarro',5,'2B','S',7.5,1.05,.99],
+    ]),
+    bench:lineup('outlaws',[
+      ['Wyatt Keane',23,'UTIL','L',6.9,.96,1.08],['Marcel Harris',30,'UTIL','R',7.5,.97,1.03],['Evan Kimura',14,'UTIL','S',7.2,1.01,.97],
+    ],true),
+    pitchers:staff('outlaws',['Cody Barrett','Marcos Delgado','Ruben Shaw','Arlo Finch','Jett McCoy','Seth Alvarez','Tariq Moss','Owen Serrano']),
+  },
 ]);
+
+export function clubStyle(id) { return CLUB_STYLES[resolveTeamId(id)]; }
+export function playerUniformName(actor, home = false) {
+  if (actor?.appearance?.wordmark) return actor.appearance.wordmark;
+  const identity=String(actor?.playerId || actor?.id || '');
+  const club=TEAM_ROSTERS.find(team=>team.id===actor?.clubId || identity.startsWith(`${team.id}-`));
+  return club?.id==='backyard'?'BACKYARD':CLUB_STYLES[club?.id || (home?'foundry':'harbor')].shortName;
+}
 
 /** Unknown or inherited-object keys always fall back to a real catalog entry. */
 export function resolveTeamId(id, fallback = 'harbor') {

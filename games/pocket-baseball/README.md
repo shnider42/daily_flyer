@@ -1,8 +1,117 @@
-# Pocket Baseball — version 0.10.0
+# Pocket Baseball — version 0.11.0
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
-baseball games. Original fictional clubs Boston Harbor and Brooklyn Foundry, plus a selectable fan-made Backyard Kids roster.
+baseball games. Six original fictional clubs, plus a selectable fan-made Backyard Kids roster: seven clubs, 140 players, 17 pitch types, and nine parks.
+
+## Version 0.11: a deeper roster and a more complete baseball game
+
+### Seven clubs and individual player identity
+
+Four new original teams join Boston Harbor, Brooklyn Foundry and the Backyard Kids.
+Every club has nine batting slots, three reserves and eight pitchers. The roster
+now contains 140 named players, including 80 new players.
+
+| Club | Playing identity | Uniform identity |
+| --- | --- | --- |
+| Queens Comets | Contact, speed, strong middle infield and better command | Blue caps, cream pinstripes and orange trim |
+| Pittsburgh Rivets | Sure gloves, accurate throws and middle-order power | Black and gold shoulder trim |
+| Bay City Seals | Fast runners, gap contact and outfield range; less home-run power | Cream with teal caps and orange chest bands |
+| Austin Outlaws | Big swings and outfield arms; more demanding command and accuracy | Sand jerseys, plum caps and piping |
+
+The original fictional clubs also gain more visible individuality: beards,
+stubble, mustaches, eye black, braided hair, compression sleeves, high socks,
+and four batting setups. Those setups converge on the same timed contact pose.
+Equipment is batched into the existing animated joints; it adds no extra draw
+calls to an otherwise equivalent player rig. Team wordmarks, surnames and visual
+traits follow players through fielding, batting, substitutions and replays.
+Browsing clubs evicts unused model templates instead of retaining all 140 players.
+
+### Seventeen pitches and a rebuilt knuckleball
+
+Four distinct pitch types extend the catalog:
+
+- **Circle change:** slower arm-side fade and drop.
+- **Knuckle curve:** a sharper spinning curve, separate from the low-spin knuckler.
+- **Gyro slider:** compact sideways movement with late downward break.
+- **Forkball:** slower and deeper downward movement than the splitter.
+
+Power and Movement pitchers now carry five pitches. The flamethrower adds the
+hard gyro slider; the southpaw adds the circle change. Desktop shortcuts support
+1–5, and the mobile picker keeps each option on a 44-pixel tap target.
+
+Knuckleballs no longer use a repeating sine wave. Six seeded irregular force
+changes create a smooth path that can drift, reverse or stay comparatively quiet.
+The pitch is generated once, so authority, prediction and snapshot restoration
+see the same trajectory. Hangers have more spin and much less movement; better
+knucklers visibly rotate slowly. Velocity varies more naturally. The CPU still
+estimates from observed ball positions and commits without reading the hidden
+endpoint or future force changes. Replay stores recorded positions and the seam
+spin only. Pitch speeds, spin rates and movement strengths are game tuning.
+
+### Running, throwing and cutoff play
+
+Runners accelerate into a sustained sprint 14% faster than their former rated
+pace, gather slightly around a bag and plant before reversing. Player speed
+differences remain. The same movement model informs advancement, retreat,
+tag-up, steal and hit-versus-error estimates.
+
+Automatic runners keep their lead while reading airborne contact. They return
+for reachable catches, but can break before the bounce when a descending ball
+has no reachable air catch. Two-out running, force requirements, physical bag
+touches, traffic separation and manual HOLD/RETURN keep their existing authority.
+A brief commitment interval prevents automatic retreat decisions from oscillating.
+Steal choices consider the runner, lead, delivery, catcher arm and score deficit.
+
+Cutoff men line up toward the lead threat early in deep outfield plays. With only
+the batter running, they prepare toward second. Relay selection weighs actual
+throw hops, rolling friction, setup time and both legs; a strong arm can still
+throw directly. An AI cutman reassesses the baserunner after the catch. Human
+queued destinations remain authoritative. Infield decisions and bunt transfers
+are quicker enough to preserve both successful bunts and defensive outs.
+
+### Three detailed real-park interpretations
+
+| Park | Main distance anchors | Distinctive features |
+| --- | --- | --- |
+| Old Shea Stadium | LF 338 / CF 410 / RF 338 ft | Four colored horseshoe decks, rim lights, orange foul poles, skyline scoreboard, apple and hat, bullpens, parking and airport backdrop |
+| PNC Park | LF 325 / CF 399 / RF 320 ft; 410 ft notch | Yellow Clemente Bridge, riverwalk, Allegheny River, Pittsburgh skyline, limestone pavilions and 21 ft right-field wall |
+| Oracle Park | LF 339 / CF 391 / RF 309 ft; 415 ft alley | Brick arcade, Portwalk, McCovey Cove, boats and kayaks, supported giant glove and bottle, bay bridge and waterfront buildings |
+
+Distance markers, physical wall heights, live scoreboards, scenery and exterior
+home-run collision targets use shared geometry. Large landmarks have matching
+hitboxes, so home runs continue into the setting. Open outfields remain open,
+with spectators confined to stands. Each venue retains its key landmarks at
+Performance quality and adds detail at Balanced and Detailed. These are stylized
+playable interpretations, not architectural surveys or complete ground-rule replicas.
+
+Primary references: [PNC ground rules and dimensions](https://www.mlb.com/pirates/ballpark/ground-rules),
+[Oracle ballpark guide](https://www.mlb.com/giants/ballpark/information/guide),
+[Mets Shea history collection](https://www.metsheritage.com/collection/a-day-at-shea/),
+and MLB's [knuckleball](https://www.mlb.com/glossary/pitch-types/knuckleball),
+[knuckle curve](https://www.mlb.com/glossary/pitch-types/knuckle-curve), and
+[forkball](https://www.mlb.com/glossary/pitch-types/forkball) glossary entries.
+Historical Shea distance anchors are cross-checked in the sources documented in
+parks.mjs. The existing Fenway, Wrigley, Harbor, Maple, Railway and Schoolyard
+venues, opacity sliders, replays, home-run celebrations and online rooms remain
+part of the same game.
+
+Validation covers complete club catalogs, pitch handedness, knuckleball continuity
+and determinism, runner decisions, cutoffs, real HTTP room creation/reconnection,
+new park hitboxes, board orientation and finite rendering geometry. The expanded
+full-game sweep uses all nine parks, eight club pairings, four seeds, all eight
+pitcher profiles and all three difficulty levels. check-layout.html includes
+visible five-pitch and knuckleball fixtures for checking the actual game controls
+at phone, landscape and desktop sizes.
+
+Release checks: all 367 automated tests pass. All 288 full simulated games
+finished, spanning 14,942 pitches, 494 bunts, 128 cutoff catches and 123 relay
+throws. The longest continuous live play was 14.72 seconds. Browser checks
+covered the actual five-pitch controls at 375×667, 430×932 and 932×430, forkball
+and knuckleball deliveries, new club rosters, and all three new park scenes.
+The cloud browser used the compatibility renderer; automated scene-graph checks
+cover the 3D models, instance geometry, orientation, batching and disposal.
+Physical iPhone GPU performance still needs playtesting on the device.
 
 ## Version 0.10: fuller parks and a clearer running view
 
@@ -250,7 +359,7 @@ immediately. Choose **Play a friend** for an online match.
 | Contact swing | SWING | Space |
 | Power swing | POWER | Shift |
 | Bunt | BUNT | F |
-| Choose pitch | Current pitcher's repertoire buttons | 1–4 |
+| Choose pitch | Current pitcher's repertoire buttons | 1–5 |
 | Select a pitchout | PITCHOUT in pitching tactics | O |
 | Position the defense | Defensive alignment selector before pitching | Mouse / touch |
 | Pitch meter | Tap PITCH, then RELEASE in gold | Space twice |

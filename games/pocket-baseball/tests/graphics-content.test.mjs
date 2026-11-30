@@ -6,6 +6,7 @@ import { CompatibilityRenderer } from '../public/fallback-renderer.mjs';
 import { BaseballGame } from '../public/engine.mjs';
 import { PARKS, getWallSegments, fieldRadius, fenceHeight, sweptParkWall, FEET_TO_METRES } from '../public/parks.mjs';
 import { getRoster, getBatter, getBatterBody } from '../public/rosters.mjs';
+import { getExteriorProps } from '../public/home-run.mjs';
 
 const context=new Proxy({}, {get:(target,key)=>key==='createRadialGradient'||key==='createLinearGradient'?()=>({addColorStop(){}}):target[key]??(()=>{}),set:(target,key,value)=>(target[key]=value,true)});
 const canvas=()=>({width:1,height:1,clientWidth:1280,clientHeight:720,getContext:()=>context,removeEventListener(){}});
@@ -20,10 +21,10 @@ function renderer(){
   r.parkId='harbor';r.buildActors();r.buildGuides();r.buildEffects();return r;
 }
 
-test('four added parks share their exact playable outline with both rendering backends',()=>{
+test('all nine parks share their exact playable outline with both rendering backends',()=>{
   const webgl=renderer(),software=new CompatibilityRenderer(canvas());
-  assert.equal(Object.keys(PARKS).length,6);
-  for(const id of ['wrigley','maple','sandlot','schoolyard']){
+  assert.equal(Object.keys(PARKS).length,9);
+  for(const id of Object.keys(PARKS).sort()){
     webgl.setPark(id);software.setPark(id);
     const walls=getWallSegments(id);
     assert.equal(webgl.wallMeshes.length,walls.length);assert.equal(software.wallSurfaces.length,walls.length);
@@ -31,7 +32,8 @@ test('four added parks share their exact playable outline with both rendering ba
       assert.deepEqual(webgl.wallMeshes[i].userData.wallSegment,wall);
       assert.deepEqual(software.wallSurfaces[i].segment,wall);
       const x=(wall.a.x+wall.b.x)/2,z=(wall.a.z+wall.b.z)/2,a=Math.atan2(x,z);
-      assert(Math.abs(fieldRadius(a,id)-Math.hypot(x,z))<1e-7);
+      // Harbor's smooth oval is tessellated into short chords for the picture.
+      assert(Math.abs(fieldRadius(a,id)-Math.hypot(x,z))<(id==='harbor'?.01:1e-7));
       assert.equal(fenceHeight(a,id),wall.height);
       const crossing=sweptParkWall({x:x*.99,z:z*.99},{x:x*1.01,z:z*1.01},id);
       assert(crossing&&Math.abs(crossing.t-.5)<1e-7);
@@ -45,6 +47,24 @@ test('four added parks share their exact playable outline with both rendering ba
   assert(fenceHeight(-.6,'schoolyard')>fenceHeight(.6,'schoolyard'));
   assert(fieldRadius(-Math.PI/4,'maple')>fieldRadius(Math.PI/4,'maple'));
   webgl.dispose();
+});
+
+test('new stadium scoreboards face the field and open outfields never contain floating spectators',()=>{
+  const webgl=renderer(),software=new CompatibilityRenderer(canvas());
+  for(const id of ['shea','pnc','oracle']){
+    webgl.setPark(id);software.setPark(id);
+    const board=PARKS[id].stadium.board,prop=getExteriorProps(id).find(p=>p.id===`${id}-scoreboard`);
+    assert(prop);for(const key of ['x','y','z','width','height','depth'])assert.equal(prop[key],board[key]);
+    assert.equal(webgl.boardScreen.position.x,-board.x);
+    assert.equal(webgl.boardScreen.position.z,board.z-board.depth/2-.05);
+    const [left,right]=software.boardSurface.map(p=>software.project(p.x,p.y,p.z));
+    assert(left.x<right.x,`${id} scoreboard text is mirrored`);
+    for(const spectator of software.crowd)assert(Math.abs(Math.atan2(spectator.x,spectator.z))>Math.PI/4);
+    for(let i=0;i<2300;i++)assert(webgl.standRows(webgl.crowdAngle(i))>0);
+    webgl.scene.traverse(object=>{if(object.isInstancedMesh)assert(object.instanceMatrix.array.every(Number.isFinite),`${id} crowd matrix contains NaN`);});
+    assert(software.wallLabels.length===PARKS[id].dimensions.length);
+  }
+  webgl.dispose();software.dispose();
 });
 
 test('Backyard roster keeps its appearance across batting, fielding, and seated pitching without live rig builds',async()=>{
@@ -94,7 +114,7 @@ test('HBP capsule scales with the rendered player and keeps the delivered pitch 
 
 test('browsing team pairings bounds cached buffers and still prewarms replacement catchers',async()=>{
   const r=renderer();let peakBytes=0,peakTemplates=0;
-  for(const team of ['harbor','foundry','backyard'])for(const opponentTeam of ['harbor','foundry','backyard']){
+  for(const [team,opponentTeam] of [['harbor','foundry'],['backyard','backyard'],['foundry','backyard'],['queens','rivets'],['seals','outlaws'],['outlaws','queens'],['rivets','seals'],['harbor','foundry']]){
     const game=new BaseballGame({team,opponentTeam,humanSides:[0,1]});await r.prepare(game.options);
     const build=r.buildPlayer;r.buildPlayer=()=>{throw new Error('selected club built an unprepared live rig');};
     try{

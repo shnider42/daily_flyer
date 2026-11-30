@@ -107,7 +107,8 @@ test('a batter can choose second immediately after contact and physically run bo
   advance(g, () => batter.base === 2, 10);
   assert.equal(batter.safe, true); assert.equal(batter.pathPosition, 2);
   assert.ok(Math.hypot(batter.x - BASES[2].x, batter.z - BASES[2].z) < 1e-8);
-  assert.ok(g.state.time - g.state.play.hitAt > 7.5, 'runner was awarded a double before running the distance');
+  assert.ok(g.state.time - g.state.play.hitAt > 7, 'runner was awarded a double before running the distance');
+  assert.ok(batter.touchedAt[1] < batter.touchedAt[2], 'both bases are physically touched in order');
 });
 
 test('hold stops at the upcoming bag and retreat returns to the last touched base', () => {

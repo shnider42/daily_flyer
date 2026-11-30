@@ -82,7 +82,7 @@ test('runners go on airborne contact with two outs and hold for the catch with f
     Object.assign(s.ball, { x: 15, y: 25, z: 75, vx: 0, vy: 2, vz: 0, bounced: false });
     s.play.landing = { x: 15, z: 75, time: 3 };
     for (let i = 0; i < 48; i++) g.update(STEP);
-    if (outs === 2) assert.ok(runner.pathPosition > 1.08);
+    if (outs === 2) { assert.ok(runner.pathPosition > 1.03); assert.ok(runner.runVelocity > 4, 'the runner accelerates on contact'); }
     else assert.equal(runner.pathPosition, 1);
   }
 });

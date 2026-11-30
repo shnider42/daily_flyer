@@ -65,6 +65,21 @@ test('recording is bounded at every frame rate and shares only detached static c
   assert.ok(recorder.identities.size <= state.fielders.length);
 });
 
+test('new uniform details and low-spin seams survive replay without copying hidden wake forces',()=>{
+  const game=new BaseballGame({seed:71,team:'queens',opponentTeam:'rivets',opponentPitcher:'knuckle',humanSides:[0,1]}),recorder=new ReplayRecorder();
+  assert(game.command({type:'pitch',side:1,pitchType:'knuckleball',quality:.9,aim:{x:0,y:0}}));
+  recorder.observe(game.state);
+  const frame=recorder.frames.at(-1);
+  assert.equal(frame.pitch.flutter.spinRps,game.state.pitch.flutter.spinRps);
+  assert.deepEqual(Object.keys(frame.pitch.flutter),['spinRps']);
+  assert.deepEqual(frame.pitch.batter.appearance,game.state.pitch.batter.appearance);
+  for(const person of frame.fielders){
+    const original=game.state.fielders.find(p=>p.playerId===person.playerId);
+    assert.deepEqual(person.appearance,original.appearance);
+  }
+  assert(!JSON.stringify(frame).includes('knots'));
+});
+
 test('short online clock corrections replace predicted frames instead of breaking seek order', () => {
   const game = new BaseballGame({ seed: 5 }), recorder = new ReplayRecorder();
   const state = game.state;

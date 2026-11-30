@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TEAM_ROSTERS, DELIVERIES, resolveTeamId, getRoster, getLineup, getBatter, getPitcher } from '../public/rosters.mjs';
+import { TEAM_ROSTERS, DELIVERIES, clubStyle, playerUniformName, resolveTeamId, getRoster, getLineup, getBatter, getPitcher } from '../public/rosters.mjs';
 
 test('team selection follows the match options while old matches retain their original clubs', () => {
   assert.equal(getRoster(0).id, 'harbor');
@@ -33,6 +33,29 @@ test('each selectable team has a complete diamond, unique people and a full bull
       assert.ok(Object.isFrozen(player.appearance));
     }
   }
+});
+
+test('seven clubs offer distinct strengths and keep their uniform identity in every role',()=>{
+  assert.equal(TEAM_ROSTERS.length,7);
+  assert.equal(TEAM_ROSTERS.reduce((n,t)=>n+t.lineup.length+t.bench.length+t.pitchers.length,0),140);
+  const average=(team,rating)=>getRoster(0,{team}).lineup.reduce((n,p)=>n+p[rating],0)/9;
+  assert(average('seals','speed')>average('rivets','speed')+.7);
+  assert(average('outlaws','power')>average('seals','power')+.12);
+  assert(average('rivets','fielding')>average('outlaws','fielding')+.05);
+  assert(average('queens','contact')>average('outlaws','contact')+.06);
+  assert(getRoster(0,{team:'queens'}).pitchers[0].control>getRoster(0,{team:'outlaws'}).pitchers[0].control);
+  const uniforms=new Set();
+  for(const club of TEAM_ROSTERS){
+    const style=clubStyle(club.id);uniforms.add(`${style.cap}/${style.jersey}/${style.trim}`);
+    for(const player of [...club.lineup,...club.bench,...club.pitchers]){
+      assert.equal(resolveTeamId(club.id),club.id);
+      const expected=club.id==='backyard'?'BACKYARD':style.shortName;
+      assert.equal(playerUniformName(player,false),expected);
+      assert.equal(playerUniformName({...player,id:'RF',playerId:player.id},true),expected);
+      assert.equal(playerUniformName({id:'runner-4',playerId:player.id},false),expected);
+    }
+  }
+  assert.equal(uniforms.size,7);
 });
 
 test('substituting a Backyard reserve keeps the slot and its new identity across roster reads', () => {

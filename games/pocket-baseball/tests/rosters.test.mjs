@@ -37,9 +37,9 @@ test('all selectable clubs have unique named lineups and eight usable pitchers w
       assert.ok(DELIVERIES[person.delivery]);
     }
   }
-  assert.equal(Object.keys(PITCHES).length, 13);
+  assert.equal(Object.keys(PITCHES).length, 17);
   for (const profile of Object.values(PITCHERS)) {
-    assert.ok(profile.pitches.length >= 3 && profile.pitches.length <= 4);
+    assert.ok(profile.pitches.length >= 3 && profile.pitches.length <= 5);
     assert.equal(profile.pitches.every(id => Object.hasOwn(PITCHES, id)), true);
     assert.ok(Math.abs(Object.values(profile.weights).reduce((a, b) => a + b, 0) - 1) < 1e-9);
   }

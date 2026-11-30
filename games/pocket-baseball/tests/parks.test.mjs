@@ -183,3 +183,44 @@ test('a practice ground-rule double records a hit without scoring or recording a
   assert.equal(game.state.result.kind, 'groundRuleDouble'); assert.equal(game.state.practice.hits, 1);
   assert.equal(game.state.practice.homeRuns, 0); assert.deepEqual(game.state.score, [0, 0]);
 });
+
+test('Shea, PNC and Oracle retain their published distance anchors and continuous playable walls',()=>{
+  const expected={shea:[338,371,410,371,338],pnc:[325,389,410,399,375,320],oracle:[339,354,399,391,415,365,309]};
+  for(const [id,distances] of Object.entries(expected)){
+    assert.deepEqual(PARKS[id].dimensions.map(d=>d.feet),distances);
+    assert.equal(resolveParkId(id),id);
+    assert.equal(new BaseballGame({park:id}).options.park,id);
+    for(const d of PARKS[id].dimensions)near(fieldRadius(d.angle,id),d.feet*FEET_TO_METRES);
+    const walls=getWallSegments(id);
+    for(const [i,wall] of walls.entries()){
+      if(i)assert.deepEqual(walls[i-1].b,wall.a);
+      const middle={x:(wall.a.x+wall.b.x)/2,z:(wall.a.z+wall.b.z)/2};
+      near(fieldRadius(Math.atan2(middle.x,middle.z),id),Math.hypot(middle.x,middle.z));
+      near(dot(wall.normal,wall.normal),1);
+      assert(dot(middle,wall.normal)>0);
+    }
+  }
+  near(fenceHeight(radians(35),'pnc')/FEET_TO_METRES,21);
+  near(fenceHeight(radians(-35),'pnc')/FEET_TO_METRES,6);
+  near(fenceHeight(radians(35),'oracle')/FEET_TO_METRES,24);
+  near(fenceHeight(0,'shea')/FEET_TO_METRES,8);
+});
+
+test('a four-metre drive clears Shea but caroms off PNC and Oracle right-field walls',()=>{
+  for(const park of['shea','pnc','oracle']){
+    const game=wallShot(live({park}),35,4);game.update(STEP);
+    if(park==='shea')assert.equal(game.state.result.kind,'homeRun');
+    else{
+      assert.equal(game.state.phase,'live');assert.equal(game.state.ball.wallBounced,true);
+      assert.equal(game.state.score[0],0);
+    }
+  }
+});
+
+test('new real-park snapshots preserve rules and wall rebounds deterministically',()=>{
+  for(const park of['shea','pnc','oracle']){
+    const game=wallShot(live({park}),35,1.5),restored=new BaseballGame().restore(game.snapshot());
+    for(let tick=0;tick<90;tick++){game.update(STEP);restored.update(STEP);}
+    assert.deepEqual(restored.snapshot(),game.snapshot());
+  }
+});

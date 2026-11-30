@@ -1,11 +1,11 @@
 /** Shared post-fence presentation physics. It never awards runs or consumes RNG. */
-import { fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.10.0';
+import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.11.0';
 
 const BALL_RADIUS = .037;
 const GRAVITY = 9.81;
 const EPSILON = .0015;
 const WALL_THICKNESS = .6; // The visible wall extends outward from its rule boundary.
-const PARK_IDS = ['harbor', 'fenway', 'wrigley', 'maple', 'sandlot', 'schoolyard'];
+const PARK_IDS = Object.keys(PARKS);
 export const HOME_RUN_MAX_DURATION = 12;
 export const HOME_RUN_CELEBRATIONS = Object.freeze(['salute', 'point', 'teammates']);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
@@ -33,7 +33,79 @@ function exteriorPosition(park, angle, offset, width, depth) {
   return { x: direction.x * radius, z: direction.z * radius };
 }
 
+function makeRealParkExterior(park) {
+  const props=[], meta=PARKS[park].stadium;
+  const box=(name,label,kind,x,y,z,width,height,depth,color,restitution=.40,friction=.70)=>
+    props.push(frozen({id:`${park}-${name}`,label,kind,shape:'box',x,y,z,width,height,depth,color,restitution,friction}));
+  const sphere=(name,label,kind,x,y,z,radius,color,restitution=.35,friction=.65)=>
+    props.push(frozen({id:`${park}-${name}`,label,kind,shape:'sphere',x,y,z,radius,color,restitution,friction}));
+  const board=meta.board, boardBottom=board.y-board.height/2;
+  box('scoreboard','Scoreboard','scoreboard',board.x,board.y,board.z,board.width,board.height,board.depth,
+    park==='shea'?'#254c83':park==='pnc'?'#253e37':'#394941',.50,.78);
+  for(const side of[-1,1])box(`scoreboard-leg-${side}`,'Scoreboard support','post',board.x+side*board.width*.36,boardBottom/2,board.z,
+    .65,boardBottom,1,'#626c62');
+  const facade=park==='shea'?'#b7afa0':park==='pnc'?'#bba884':'#9e6048';
+  for(const [i,angle] of[-.51,.51].entries()){
+    const width=park==='oracle'?19:22,depth=11,height=park==='shea'?5.6:park==='pnc'?7.0:8.2;
+    const p=exteriorPosition(park,angle,11,width+1,depth+1);
+    box(`pavilion-${i}`,park==='shea'?'Outfield pavilion':park==='pnc'?'Limestone pavilion':'Brick pavilion','building',
+      p.x,height/2,p.z,width,height,depth,facade,.36,.72);
+    box(`pavilion-roof-${i}`,'Pavilion roof','roof',p.x,height+.20,p.z,width+1,.4,depth+1,park==='oracle'?'#496257':'#7e8473',.43,.72);
+    for(let row=0;row<3;row++)box(`pavilion-seat-${i}-${row}`,'Outfield seating','bleachers',p.x,height+.7+row*.65,p.z-2+row*2,
+      width-1,.5,1.8,park==='shea'?'#3f779b':'#56766a',.34,.62);
+  }
+  // The batter's eye is deliberately away from the live scoreboard, and beyond
+  // the actual center-field fence rather than the old shared z=122 location.
+  const eyeZ=fieldRadius(0,park)+3.7;
+  box('batter-eye','Center-field batter backdrop','backdrop',0,3.5,eyeZ,17,7,.8,'#1b3431',.33,.70);
+  if(park==='shea'){
+    box('apple-hat','Home-run apple hat','pedestal',12,1.5,136,6.4,3,6.4,'#283a40');
+    box('apple-brim','Home-run apple hat brim','pedestal',12,3.1,136,8,.35,8,'#344b4d');
+    sphere('home-run-apple','Home-run apple','apple',12,5.1,136,2.5,'#b84434',.30,.64);
+    for(let i=0;i<13;i++){
+      const h=[3,5,2.8,6.8,4,8.4,5.7,3.5,7,5,3,6,4][i];
+      box(`scoreboard-skyline-${i}`,'Scoreboard skyline','skyline',board.x-board.width/2+2+i*3.45,board.y+board.height/2+h/2,
+        board.z,2.9,h,.75,'#285985',.44,.70);
+    }
+  }else if(park==='pnc'){
+    // The real riverwalk and bridge are compressed into the scenic view. The
+    // broad deck and piers are also solid landing/impact targets for long shots.
+    box('clemente-bridge-deck','Clemente Bridge deck','bridge',70,12.5,205,260,1.5,8,'#c8aa49',.42,.75);
+    for(const x of[-21,80,174]){
+      box(`bridge-pier-${x}`,'Bridge pier','bridge',x,5.7,205,5.5,11.4,10,'#817e69');
+      box(`bridge-tower-${x}`,'Bridge tower','bridge',x,24,205,2.8,24,4,'#d3b548');
+    }
+  }else{
+    // Rounded solids form the bottle and glove; the visible silhouette uses
+    // precisely these boxes/spheres, not a larger invisible bounding box.
+    for(let i=0;i<3;i++)sphere(`fan-bottle-body-${i}`,'Fan Lot bottle','bottle',-87,10.2+i*3.2,119,3.7,'#699478',.37,.70);
+    box('fan-bottle-neck','Fan Lot bottle neck','bottle',-87,22,119,3.2,6,3.2,'#699478');
+    box('fan-bottle-cap','Fan Lot bottle cap','bottle',-87,25.25,119,4,.6,4,'#a74738');
+    box('fan-bottle-foundation','Bottle terrace','platform',-87,2.875,119,11,5.75,10,'#8a816b');
+    box('fan-bottle-plinth','Bottle platform','roof',-87,6.25,119,12,1,11,'#a39b7e');
+    sphere('fan-glove-palm','Giant glove palm','glove',-57,13,136,4.6,'#a96f3d');
+    sphere('fan-glove-thumb','Giant glove thumb','glove',-62,15,136,2.3,'#b98249');
+    for(let i=0;i<4;i++){
+      const x=-60+i*2.1,top=[20,22,22.5,21][i];
+      box(`fan-glove-finger-${i}`,'Giant glove finger','glove',x,(top+14)/2,137,1.8,top-14,2.6,'#a96f3d');
+      sphere(`fan-glove-tip-${i}`,'Giant glove fingertip','glove',x,top,137,1.1,'#b77b44');
+    }
+    box('fan-glove-foundation','Glove terrace','platform',-57,4.2,136,15,8.4,11,'#8c775c');
+    box('fan-glove-plinth','Glove platform','roof',-57,8.9,136,16,1,12,'#b09b79');
+    box('fan-lot-terrace','Fan Lot terrace','platform',-73,1.8,128,39,3.6,12,'#a18b6d');
+    for(const [i,[x,z]] of[[130,145],[177,190],[-70,238]].entries())
+      box(`sailboat-hull-${i}`,'Boat hull','boat',x,.6,z,10,1.2,3,'#d5d6c1',.27,.58);
+    for(let i=0;i<4;i++){
+      const x=96+i*8,z=114+i%2*9;
+      box(`cove-kayak-${i}`,'Cove kayak','boat',x,.23,z,3.4,.45,.7,['#bb6742','#e0bb5b','#708a52','#d3a16b'][i],.23,.52);
+      sphere(`cove-kayaker-${i}`,'Kayaker','spectator',x,.7,z,.33,'#405865',.15,.45);
+    }
+  }
+  return frozen(props);
+}
+
 function makeExteriorProps(park) {
+  if(PARKS[park].stadium)return makeRealParkExterior(park);
   const props = [], neighborhood = ['maple', 'sandlot', 'schoolyard'].includes(park);
   const addBox = (id, label, kind, position, y, width, height, depth, color, restitution = .40, friction = .70) =>
     props.push(frozen({ id, label, kind, shape: 'box', ...position, y, width, height, depth, color, restitution, friction }));

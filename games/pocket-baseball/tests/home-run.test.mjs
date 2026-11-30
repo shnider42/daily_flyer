@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BaseballGame, STEP, BALL_RADIUS, fieldRadius, fenceHeight } from '../public/engine.mjs';
 import { beginHomeRun, canCelebrateHomeRun, getExteriorProps, homeRunCollision, stepHomeRun, HOME_RUN_MAX_DURATION } from '../public/home-run.mjs';
-import { getWallSegments } from '../public/parks.mjs';
+import { PARKS, getWallSegments } from '../public/parks.mjs';
 import { OnlineSession } from '../public/online.mjs';
 
-const PARK_IDS = ['harbor', 'fenway', 'wrigley', 'maple', 'sandlot', 'schoolyard'];
+const PARK_IDS = Object.keys(PARKS);
 const near = (actual, expected, tolerance = 1e-8) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 function atFence({ park = 'harbor', angle = 0, occupied = [], mode = 'exhibition', walkoff = false } = {}) {
   const game = new BaseballGame({ park, mode, seed: 7143, humanSides: [0, 1], innings: 3 }), s = game.state;
@@ -34,7 +34,7 @@ function flightFor(ball, park = 'harbor') {
   return beginHomeRun({ options: { mode: 'exhibition', park }, ball, tick: 0, time: 0, battingSide: 0, nextPitchId: 1 }, { name: 'Test Batter', id: 1 }, 1);
 }
 
-test('all six parks score at the fence and preserve the outgoing velocity for the continued flight', () => {
+test('all parks score at the fence and preserve the outgoing velocity for the continued flight', () => {
   for (const park of PARK_IDS) {
     const game = atFence({ park }), s = game.state, initial = { ...s.ball }, drag = .0038 * Math.hypot(initial.vx, initial.vy, initial.vz);
     game.update(STEP);
@@ -110,6 +110,36 @@ test('swept collision catches a thin scoreboard even when both sampled endpoints
   stepHomeRun(ball, flight, 'harbor', STEP, STEP);
   assert.ok(ball.vz < 0); assert.ok(ball.z < sign.z - sign.depth / 2);
   assert.equal(flight.lastImpact.kind, 'sign');
+});
+
+test('new park scoreboards use their exact metadata box as a physical impact surface',()=>{
+  for(const id of['shea','pnc','oracle']){
+    const board=PARKS[id].stadium.board,prop=getExteriorProps(id).find(p=>p.kind==='scoreboard');
+    for(const key of['x','y','z','width','height','depth'])assert.equal(prop[key],board[key]);
+    const hit=homeRunCollision({x:board.x,y:board.y,z:board.z-4},{x:board.x,y:board.y,z:board.z+4},id);
+    assert.equal(hit.prop.id,prop.id);assert.deepEqual(hit.normal,{x:0,y:0,z:-1});
+    const ball={x:board.x,y:board.y,z:board.z-1,vx:0,vy:0,vz:180},flight=flightFor(ball,id);
+    stepHomeRun(ball,flight,id,STEP,STEP);
+    assert(ball.vz<0);assert.equal(flight.lastImpact.id,prop.id);
+  }
+});
+
+test('Shea apple and Oracle glove, bottle and cove boats are tangible post-fence targets',()=>{
+  for(const [id,name] of[['shea','home-run-apple'],['oracle','fan-glove-tip-1'],['oracle','fan-bottle-cap'],['oracle','cove-kayak-0']]){
+    const prop=getExteriorProps(id).find(p=>p.id===`${id}-${name}`),top=prop.y+(prop.radius||prop.height/2);
+    const hit=homeRunCollision({x:prop.x,y:top+.2,z:prop.z},{x:prop.x,y:top-.1,z:prop.z},id);
+    assert.equal(hit.prop.id,prop.id);assert(hit.normal.y>.99);
+  }
+  for(const [landmark,foundation,plinth] of[
+    ['fan-glove-palm','fan-glove-foundation','fan-glove-plinth'],
+    ['fan-bottle-body-0','fan-bottle-foundation','fan-bottle-plinth'],
+  ]){
+    const props=getExteriorProps('oracle'),find=name=>props.find(p=>p.id===`oracle-${name}`);
+    const figure=find(landmark),base=find(foundation),cap=find(plinth);
+    assert.equal(base.y-base.height/2,0);
+    assert(base.y+base.height/2>=cap.y-cap.height/2-1e-8);
+    assert(cap.y+cap.height/2>=figure.y-figure.radius,'landmark must be supported by its visible terrace');
+  }
 });
 
 test('tree canopy uses its visible sphere and a softer rebound than a hard rooftop', () => {
