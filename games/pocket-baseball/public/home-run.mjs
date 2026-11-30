@@ -1,5 +1,5 @@
 /** Shared post-fence presentation physics. It never awards runs or consumes RNG. */
-import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.11.0';
+import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.11.1';
 
 const BALL_RADIUS = .037;
 const GRAVITY = 9.81;

@@ -1,4 +1,4 @@
-# Pocket Baseball — version 0.11.0
+# Pocket Baseball — version 0.11.1
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
@@ -104,7 +104,7 @@ pitcher profiles and all three difficulty levels. check-layout.html includes
 visible five-pitch and knuckleball fixtures for checking the actual game controls
 at phone, landscape and desktop sizes.
 
-Release checks: all 367 automated tests pass. All 288 full simulated games
+Release checks: all 369 automated tests pass. All 288 full simulated games
 finished, spanning 14,942 pitches, 494 bunts, 128 cutoff catches and 123 relay
 throws. The longest continuous live play was 14.72 seconds. Browser checks
 covered the actual five-pitch controls at 375×667, 430×932 and 932×430, forkball
@@ -112,6 +112,10 @@ and knuckleball deliveries, new club rosters, and all three new park scenes.
 The cloud browser used the compatibility renderer; automated scene-graph checks
 cover the 3D models, instance geometry, orientation, batching and disposal.
 Physical iPhone GPU performance still needs playtesting on the device.
+
+The 0.11.1 release also fixes stadium scoreboard caching when changing clubs
+at an unchanged score. Both renderers refresh the team abbreviations, then
+resume reusing the unchanged board and stadium background.
 
 ## Version 0.10: fuller parks and a clearer running view
 

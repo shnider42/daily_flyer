@@ -4,8 +4,8 @@
  * details, never game rules or RNG. Near-field facades dress existing buildings
  * and home-run collision volumes; large new silhouettes live in the distance.
  */
-import { getWallSegments, resolveParkId } from './parks.mjs?v=0.11.0';
-import { getExteriorProps } from './home-run.mjs?v=0.11.0';
+import { getWallSegments, resolveParkId } from './parks.mjs?v=0.11.1';
+import { getExteriorProps } from './home-run.mjs?v=0.11.1';
 
 const point = (x, y, z) => ({ x, y, z });
 const mix = (a, b, t) => a + (b - a) * t;

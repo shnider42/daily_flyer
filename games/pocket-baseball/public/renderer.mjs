@@ -1,11 +1,11 @@
 import * as THREE from './vendor/three.module.js';
-import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.11.0';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.11.0';
-import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher, playerUniformName } from './rosters.mjs?v=0.11.0';
-import { getExteriorProps } from './home-run.mjs?v=0.11.0';
-import { broadcastShot, broadcastRevision, presentationCelebration } from './broadcast.mjs?v=0.11.0';
-import { getParkScenery } from './park-scenery.mjs?v=0.11.0';
-import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.11.0';
+import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.11.1';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.11.1';
+import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher, playerUniformName } from './rosters.mjs?v=0.11.1';
+import { getExteriorProps } from './home-run.mjs?v=0.11.1';
+import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.11.1';
+import { getParkScenery } from './park-scenery.mjs?v=0.11.1';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.11.1';
 
 // The simulation uses +x toward first base. Mirror x in the view so first base
 // appears on the right from behind home, without changing authoritative state.
@@ -1109,7 +1109,7 @@ export class BallparkRenderer {
   }
 
   updateBoard(state) {
-    const key = state ? `${state.score}/${state.hits}/${state.lineScore}/${state.inning}/${state.half}/${state.balls}/${state.strikes}/${state.outs}` : 'menu';
+    const key = scoreboardRevision(state);
     if (key === this.lastBoard) return; this.lastBoard = key;
     const { ctx: c } = this.board; c.fillStyle = '#112c28'; c.fillRect(0, 0, 1024, 400);
     c.strokeStyle = '#bda975'; c.lineWidth = 4; c.strokeRect(16, 16, 992, 368);

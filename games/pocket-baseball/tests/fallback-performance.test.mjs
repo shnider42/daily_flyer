@@ -5,12 +5,12 @@ import { BaseballGame } from '../public/engine.mjs';
 
 // Count real renderer work without claiming that an inert canvas measures FPS.
 function setup() {
-  const calls = new Map();
+  const calls = new Map(), texts = [];
   const makeCanvas = (width = 430, height = 932) => {
     const context = new Proxy({}, {
       get(target, key) {
         if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
-        return target[key] ?? ((...args) => { calls.set(key, (calls.get(key) || 0) + 1); });
+        return target[key] ?? ((...args) => { calls.set(key, (calls.get(key) || 0) + 1); if (key === 'fillText') texts.push(String(args[0])); });
       },
       set(target, key, value) { target[key] = value; return true; },
     });
@@ -20,8 +20,24 @@ function setup() {
   globalThis.devicePixelRatio = 1;
   const canvas = makeCanvas(), renderer = new CompatibilityRenderer(canvas);
   const game = new BaseballGame({ mode: 'practice', park: 'fenway', seed: 2003 });
-  return { renderer, canvas, game, calls };
+  return { renderer, canvas, game, calls, texts };
 }
+
+test('changing clubs at 0–0 refreshes the software scoreboard and cached background together', () => {
+  const { renderer, game, texts } = setup();
+  game.state.options.team = 'backyard'; game.state.options.opponentTeam = 'foundry';
+  renderer.render(game.state, 1/60, {});
+  const builds = renderer.getDiagnostics().backgroundBuilds, score = [...game.state.score];
+  game.state.options.team = 'queens'; game.state.options.opponentTeam = 'rivets'; texts.length = 0;
+  renderer.render(game.state, 1/60, {});
+  assert.deepEqual(game.state.score, score);
+  assert.equal(renderer.getDiagnostics().backgroundBuilds, builds + 1);
+  assert(texts.includes('QUE')); assert(texts.includes('PIT'));
+  texts.length = 0; renderer.render(game.state, 1/60, {});
+  assert.equal(renderer.getDiagnostics().backgroundBuilds, builds + 1);
+  assert.equal(renderer.getDiagnostics().backgroundReused, true);
+  assert(!texts.includes('QUE') && !texts.includes('PIT'), 'the next stationary frame should reuse both scoreboard and stadium painting');
+});
 
 test('stationary batting view reuses stadium painting while players continue animating', () => {
   const { renderer, game } = setup();

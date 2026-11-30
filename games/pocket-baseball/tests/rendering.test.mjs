@@ -37,6 +37,30 @@ function pitchState() {
   state.ball={...state.ball,...pitchPosition(state.pitch,1),visible:true}; return state;
 }
 
+test('3D scoreboard repaints new club names at an unchanged score and then reuses the texture', () => {
+  const labels = [], context = new Proxy({}, { get(target, key) {
+    if (key === 'fillText') return value => labels.push(String(value));
+    return target[key] ?? (() => {});
+  }, set(target, key, value) { target[key] = value; return true; } });
+  let uploads = 0;
+  const renderer = Object.create(BallparkRenderer.prototype);
+  Object.assign(renderer, { parkId: 'shea', lastBoard: '', board: { ctx: context,
+    texture: { set needsUpdate(value) { if (value) uploads++; } } } });
+  const state = new BaseballGame({ team: 'backyard', opponentTeam: 'foundry', park: 'shea' }).state;
+  renderer.updateBoard(state);
+  assert(labels.includes(getRoster(0, state).abbrev));
+  assert(labels.includes(getRoster(1, state).abbrev));
+  assert.equal(uploads, 1);
+  const score = [...state.score];
+  state.options.team = 'queens'; state.options.opponentTeam = 'rivets'; labels.length = 0;
+  renderer.updateBoard(state);
+  assert.deepEqual(state.score, score);
+  assert(labels.includes('QUE')); assert(labels.includes('PIT'));
+  assert.equal(uploads, 2, 'changing clubs must upload the new scoreboard even at 0–0');
+  labels.length = 0; renderer.updateBoard(state);
+  assert.equal(uploads, 2); assert.equal(labels.length, 0, 'an unchanged board should retain its texture');
+});
+
 test('the 3D home screen renders its first frame without a celebration', () => {
   const renderer = scene(), state = new BaseballGame({ mode: 'exhibition', seed: 2003 }).state;
   const before = JSON.stringify(state);

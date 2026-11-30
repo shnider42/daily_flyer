@@ -1,11 +1,11 @@
-import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.11.0';
-import { samplePlayerMotion, playerAppearance, playerJerseyName, presentationBatter, presentationHand, presentationBrawl, brawlCamera } from './renderer.mjs?v=0.11.0';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.11.0';
-import { getPitcher, getRoster, playerUniformName } from './rosters.mjs?v=0.11.0';
-import { getExteriorProps } from './home-run.mjs?v=0.11.0';
-import { broadcastShot, broadcastRevision, presentationCelebration } from './broadcast.mjs?v=0.11.0';
-import { getParkScenery } from './park-scenery.mjs?v=0.11.0';
-import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.11.0';
+import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.11.1';
+import { samplePlayerMotion, playerAppearance, playerJerseyName, presentationBatter, presentationHand, presentationBrawl, brawlCamera } from './renderer.mjs?v=0.11.1';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.11.1';
+import { getPitcher, getRoster, playerUniformName } from './rosters.mjs?v=0.11.1';
+import { getExteriorProps } from './home-run.mjs?v=0.11.1';
+import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.11.1';
+import { getParkScenery } from './park-scenery.mjs?v=0.11.1';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.11.1';
 
 // Perspective software renderer. Geometry uses the same metres and boundaries
 // as the simulation; only presentation is simplified when WebGL is unavailable.
@@ -343,7 +343,7 @@ export class CompatibilityRenderer {
     this.boardCanvas ||= document.createElement('canvas');this.boardCanvas.width=1024;this.boardCanvas.height=400;this.lastBoard='';
   }
   updateManualBoard(state){
-    const key=state?`${state.score}/${state.lineScore}/${state.hits}/${state.balls}/${state.strikes}/${state.outs}`:'menu';
+    const key=scoreboardRevision(state);
     if(this.lastBoard===key)return;this.lastBoard=key;
     const c=this.boardCanvas.getContext('2d');c.fillStyle='#183e30';c.fillRect(0,0,1024,400);c.strokeStyle='#d0cfa6';c.lineWidth=3;c.strokeRect(9,9,1006,382);
     c.fillStyle='#e7e3bc';c.font='bold 35px Georgia';c.textAlign='center';c.fillText(this.parkId==='fenway'?'FENWAY PARK  ·  BOSTON':getPark(this.parkId).shortName,512,61);
@@ -415,7 +415,7 @@ export class CompatibilityRenderer {
   }
   drawEnvironment(state){
     const view=[this.eye.x,this.eye.y,this.eye.z,this.look.x,this.look.y,this.look.z,this.fov,this.width,this.height,this.dpr];
-    const boardKey=state?`${state.score}/${state.lineScore}/${state.hits}/${state.balls}/${state.strikes}/${state.outs}`:'menu';
+    const boardKey=scoreboardRevision(state);
     const moved=!!this.backgroundView&&view.some((value,index)=>value!==this.backgroundView[index]);
     if(moved){
       // Moving cameras draw directly. Copying a freshly repainted full-size
