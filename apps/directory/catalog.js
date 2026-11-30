@@ -96,7 +96,7 @@ export function featureEdition(projects,now=new Date()) {
 }
 export function featuredProjects(projects,now=new Date()) {return featureEdition(projects,now).projects;}
 export function normalize(value) { return String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
-export function selectProjects(projects, {query='',type='all',sort='newest',favoritesOnly=false,kind='',device='all'}={}, favorites=new Set()) {
+export function selectProjects(projects, {query='',type='all',sort='updated',favoritesOnly=false,kind='',device='all'}={}, favorites=new Set()) {
   const tokens = normalize(query).trim().split(/\s+/).filter(Boolean);
   const selected = projects.filter(p => {
     if(type!=='all' && p.type!==type) return false;

@@ -567,35 +567,46 @@
   },
   {
     "id": "rlcs",
-    "title": "RLCS Catch Up",
-    "subtitle": "Return to the arena",
-    "description": "Follow Rocket League esports history and pick up the story from your own starting point.",
+    "title": "OverDem0",
+    "subtitle": "Rocket League esports, from OverZer0 to tomorrow",
+    "description": "A bilingual English and Polish guide to Rocket League esports, with the 2021 Spacestation Gaming era, historical results, evolving rosters and a forward-looking view of upcoming competition. Explore the archive or catch up on what comes next.",
     "type": "catch-up",
     "subtype": "Esports",
     "tags": [
       "Rocket League",
       "Spoiler controls",
-      "History"
+      "History",
+      "OverDem0",
+      "Polish",
+      "English",
+      "SSG",
+      "Retals",
+      "Rosters",
+      "Look ahead"
     ],
     "art": "rlcs",
     "url": "https://rlcs-catch-up.onrender.com/",
     "linkKind": "app",
-    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/rlcs-catch-up",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/overdem0/overdem0",
     "createdAt": "2026-10-26",
     "datePrecision": "day",
     "dateSource": "First Render service recorded; America/New_York calendar date.",
     "aliases": [
       "Rocket League Championship Series",
-      "Rocket League Catch-up"
+      "Rocket League Catch-up",
+      "OverDem0",
+      "RLCS Catch Up",
+      "2021 SSG",
+      "Retals"
     ],
     "device": {
       "best": "both",
-      "note": "Browse the esports timeline and choose where to resume on either screen."
+      "note": "English and Polish esports history and roster updates on mobile or desktop; the newest edition has a touch-first layout."
     },
     "featureWeight": 3,
-    "updatedAt": "2026-11-26",
-    "updateSummary": "November Club Open qualifier results and the upcoming London Kick-Off schedule, with 21 sourced milestones.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/7e1ff5ec28b211c4605f25093075606dd8bf27c2"
+    "updatedAt": "2026-11-29",
+    "updateSummary": "Added the OverDem0 English/Polish edition with historical rosters, a dated competitive snapshot, transfer watch, and separate touch-first and desktop layouts.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/fdd159d0d1fd3d65a53f3398e27c3639f3601ab8"
   },
   {
     "id": "skyward",
@@ -662,7 +673,7 @@
     "updateSummary": "Co-op and versus rooms, a larger rink, revised controls and more varied passes and shots.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/b2067c82307f01fcb4d4331b443e3d3a617a95fc",
     "device": {
-      "best": "both",
+      "best": "mobile",
       "note": "Touch movement and action buttons support phone play; keyboard and gamepad controls suit desktop."
     },
     "featureWeight": 3
@@ -696,7 +707,7 @@
     "updateSummary": "Pressure affects passes and shots; A switches defenders, with a separate contain control.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/b2067c82307f01fcb4d4331b443e3d3a617a95fc",
     "device": {
-      "best": "both",
+      "best": "mobile",
       "note": "Play with thumb controls on a phone or use keyboard and gamepad controls at a desk."
     },
     "featureWeight": 3
@@ -1042,8 +1053,8 @@
     "dateSource": "First game build and Render deployment verified; America/New_York calendar date.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/72e62021de150993d800048d447c48c98715fcaf",
     "device": {
-      "best": "desktop",
-      "note": "A larger field view helps with pitching, fielding and baserunning decisions."
+      "best": "mobile",
+      "note": "Mobile-first touch controls; a larger desktop field view can help with pitching, fielding and baserunning."
     },
     "featureWeight": 3
   },
@@ -1151,7 +1162,7 @@
     "dateSource": "First game build and Render deployment verified; America/New_York calendar date.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/4dd386863af0a12afc9bcfb95769ab635b0b4809",
     "device": {
-      "best": "both",
+      "best": "mobile",
       "note": "Aim by touch or mouse; the table turns vertically on phones and shots wait for you."
     },
     "featureWeight": 3
@@ -1379,7 +1390,7 @@
     "updateSummary": "First playable release, v0.1.0: solo doubles, same-screen versus and co-op, and private online versus or co-op for two devices. Touch, keyboard and gamepad controls; online reconnect pauses the match until both players are ready.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/dc6190071b03e0e85a1d14608746439657e83813",
     "device": {
-      "best": "both",
+      "best": "mobile",
       "note": "Touch controls suit solo or online play; local two-player play uses a shared keyboard or gamepads."
     },
     "featureWeight": 2
@@ -1812,7 +1823,7 @@
       "Pocket Sports Basketball"
     ],
     "device": {
-      "best": "both",
+      "best": "mobile",
       "note": "Use the left stick and action buttons on a phone, or keyboard movement and shooting on desktop. The court adapts to portrait and landscape."
     },
     "featureWeight": 0

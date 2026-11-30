@@ -180,3 +180,18 @@ test('the published catalog keeps three distinct categories and changes its week
     }
   }
 });
+
+
+test('OverDem0 retains RLCS historical search and one canonical card',()=>{
+  const entry=catalog.find(p=>p.id==='rlcs');
+  assert.equal(entry.title,'OverDem0');
+  assert.match(entry.description,/Polish/);
+  assert.equal(catalog.filter(p=>p.id==='rlcs').length,1);
+  assert.deepEqual(selectProjects(catalog,{query:'RLCS Catch Up'}).map(p=>p.id),['rlcs']);
+  assert.deepEqual(selectProjects(catalog,{query:'OverDem0'}).map(p=>p.id),['rlcs']);
+});
+
+ test('default sort is recently updated and Pocket titles are mobile-first',()=>{
+  assert.deepEqual(selectProjects(catalog).map(p=>p.id),selectProjects(catalog,{sort:'updated'}).map(p=>p.id));
+  for(const p of catalog.filter(p=>/pocket/i.test(p.title))) assert.equal(p.device.best,'mobile',p.title);
+});

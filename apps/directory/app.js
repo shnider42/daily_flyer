@@ -12,8 +12,8 @@ const fromURL=['q','type','sort','saved','kind','device'].some(k=>params.has(k))
 // Unfiltered and older shared links open the complete collection.
 const initialType=params.get('type')||'all';
 const initialDevice=params.get('device')||'all';
-const initialSort=params.get('sort')||'newest';
-const state={query:fromURL?(params.get('q')||''):'',type:initialType==='all'||Object.hasOwn(TYPE_LABELS,initialType)?initialType:'all',device:Object.hasOwn(DEVICE_LABELS,initialDevice)?initialDevice:'all',sort:SORTS.includes(initialSort)?initialSort:'newest',favoritesOnly:fromURL?params.get('saved')==='1':false,view:stored.view==='list'?'list':'grid',kind:fromURL?(params.get('kind')||''):''};
+const initialSort=params.get('sort')||'updated';
+const state={query:fromURL?(params.get('q')||''):'',type:initialType==='all'||Object.hasOwn(TYPE_LABELS,initialType)?initialType:'all',device:Object.hasOwn(DEVICE_LABELS,initialDevice)?initialDevice:'all',sort:SORTS.includes(initialSort)?initialSort:'updated',favoritesOnly:fromURL?params.get('saved')==='1':false,view:stored.view==='list'?'list':'grid',kind:fromURL?(params.get('kind')||''):''};
 const favorites=new Set(Array.isArray(stored.favorites)?stored.favorites.filter(x=>typeof x==='string'):[]);
 let projects=[],visible=[],featured=[],featuredIds=new Set(),featuredWeek='',toastTimer,catalogReady=false;
 const mobileDevice=matchMedia('(pointer: coarse) and (max-width: 1100px)');
@@ -24,7 +24,7 @@ const deviceIcons={
 };
 function setBrowseEnabled(enabled){document.querySelectorAll('.browse-controls input,.browse-controls select,.browse-controls button,#clear-filters,#empty-reset,#explore-all').forEach(control=>control.disabled=!enabled);$('copy-visible').disabled=!enabled||!visible.length;}
 function save(){try{localStorage.setItem(STORE,JSON.stringify({view:state.view,favorites:[...favorites]}));}catch{}}
-function updateURL(){const url=new URL(location.href);url.search='';if(state.query)url.searchParams.set('q',state.query);if(state.type!=='all')url.searchParams.set('type',state.type);if(state.device!=='all')url.searchParams.set('device',state.device);if(state.sort!=='newest')url.searchParams.set('sort',state.sort);if(state.favoritesOnly)url.searchParams.set('saved','1');if(state.kind)url.searchParams.set('kind',state.kind);history.replaceState(null,'',url);}
+function updateURL(){const url=new URL(location.href);url.search='';if(state.query)url.searchParams.set('q',state.query);if(state.type!=='all')url.searchParams.set('type',state.type);if(state.device!=='all')url.searchParams.set('device',state.device);if(state.sort!=='updated')url.searchParams.set('sort',state.sort);if(state.favoritesOnly)url.searchParams.set('saved','1');if(state.kind)url.searchParams.set('kind',state.kind);history.replaceState(null,'',url);}
 function toast(message){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').classList.add('show');toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2500);}
 async function copy(text,message){try{await navigator.clipboard.writeText(text);toast(message);}catch{$('copy-text').value=text;$('copy-dialog').showModal();$('copy-text').focus();$('copy-text').select();}}
 function displayURL(link){const url=new URL(link);return {host:url.hostname,path:(url.pathname==='/'?'':url.pathname)+url.search+url.hash};}
