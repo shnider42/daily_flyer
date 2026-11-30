@@ -1,9 +1,9 @@
-import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.9.0';
-import { samplePlayerMotion, playerAppearance, playerJerseyName, presentationBatter, presentationHand, presentationBrawl, brawlCamera } from './renderer.mjs?v=0.9.0';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.9.0';
-import { getPitcher, getRoster } from './rosters.mjs?v=0.9.0';
-import { getExteriorProps } from './home-run.mjs?v=0.9.0';
-import { broadcastShot, broadcastRevision, presentationCelebration } from './broadcast.mjs?v=0.9.0';
+import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.9.1';
+import { samplePlayerMotion, playerAppearance, playerJerseyName, presentationBatter, presentationHand, presentationBrawl, brawlCamera } from './renderer.mjs?v=0.9.1';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.9.1';
+import { getPitcher, getRoster } from './rosters.mjs?v=0.9.1';
+import { getExteriorProps } from './home-run.mjs?v=0.9.1';
+import { broadcastShot, broadcastRevision, presentationCelebration } from './broadcast.mjs?v=0.9.1';
 
 // Perspective software renderer. Geometry uses the same metres and boundaries
 // as the simulation; only presentation is simplified when WebGL is unavailable.
@@ -515,7 +515,7 @@ export class CompatibilityRenderer {
     dt=clamp(dt||0,0,.1);this.time+=dt;
     const menu=!!options.menu||!state,phase=state?.phase||'ready',fielding=!menu&&(phase==='live'||(phase==='result'&&state?.play));
     const ball=state?.ball,portrait=this.width<this.height,brawl=!menu&&presentationBrawl(state);
-    const celebration=!menu&&presentationCelebration(state,options),replay=!!options.replay?.active;
+    const celebration=menu?null:presentationCelebration(state,options),replay=!!options.replay?.active;
     const shot=!menu&&broadcastShot(state,portrait,options),revision=broadcastRevision(state,options,shot),cut=this.broadcastKey!=null&&this.broadcastKey!==revision;
     if(cut){this.trail=[];this.lastTick=-1;}this.broadcastKey=revision;
     let eye,look;

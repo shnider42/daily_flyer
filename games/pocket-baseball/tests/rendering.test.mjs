@@ -37,6 +37,44 @@ function pitchState() {
   state.ball={...state.ball,...pitchPosition(state.pitch,1),visible:true}; return state;
 }
 
+test('the 3D home screen renders its first frame without a celebration', () => {
+  const renderer = scene(), state = new BaseballGame({ mode: 'exhibition', seed: 2003 }).state;
+  const before = JSON.stringify(state);
+  assert.doesNotThrow(() => renderer.render(state, 1/60, { menu: true }));
+  assert.equal(renderer.wasMenu, true);
+  assert.equal(renderer.celebrationModels.length, 0);
+  assert.equal(renderer.ball.visible, false);
+  assert.equal(renderer.zone.visible, false);
+  assert.equal(JSON.stringify(state), before);
+  // The renderer also supports a menu before the simulation has been attached.
+  assert.doesNotThrow(() => renderer.render(null, 1/60, { menu: true }));
+});
+
+test('returning to either home-screen picture hides an existing celebration', () => {
+  const state = new BaseballGame({ mode: 'exhibition', seed: 2003 }).state;
+  Object.assign(state, { phase: 'result', time: 2, play: { stage: 'settled' },
+    homeRun: { id: 'menu-return', active: false, settledAt: 1, battingSide: 0,
+      batter: getRoster(0, state).lineup[0], celebrationAllowed: true,
+      celebrationStyle: 'salute', celebrationDuration: 3 } });
+  const renderer = scene(), software = new CompatibilityRenderer(canvas());
+  renderer.render(state, 1/60, {});
+  assert.equal(renderer.celebrationModels.filter(model => model.group.visible).length, 3);
+  let softwareCelebrations = 0;
+  const person = software.person.bind(software);
+  software.person = (actor, ...rest) => { if (actor.celebration) softwareCelebrations++; return person(actor, ...rest); };
+  software.render(state, 1/60, {});
+  assert.equal(softwareCelebrations, 3);
+  softwareCelebrations = 0;
+  const before = JSON.stringify(state);
+  assert.doesNotThrow(() => renderer.render(state, 1/60, { menu: true }));
+  assert.doesNotThrow(() => software.render(state, 1/60, { menu: true }));
+  assert(renderer.celebrationModels.every(model => !model.group.visible));
+  assert.equal(softwareCelebrations, 0);
+  assert.equal(renderer.wasMenu, true);
+  assert.equal(software.wasMenu, true);
+  assert.equal(JSON.stringify(state), before);
+});
+
 test('visual pitching hand meets the authoritative release point', () => {
   const renderer=scene(),state=pitchState(); renderer.render(state,1/60,{});
   const hand=renderer.models.get('P').rightHand.getWorldPosition(new THREE.Vector3());

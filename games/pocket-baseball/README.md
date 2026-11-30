@@ -1,8 +1,24 @@
-# Pocket Baseball — version 0.9.0
+# Pocket Baseball — version 0.9.1
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
 baseball games. Original fictional clubs Boston Harbor and Brooklyn Foundry, plus a selectable fan-made Backyard Kids roster.
+
+## Version 0.9.1: opening-menu crash fix
+
+The WebGL renderer now represents an absent celebration as `null` while the
+menu is open. In 0.9.0 it used `false`, which did not short-circuit the optional
+access to the celebration's actor list. The first menu frame could therefore
+throw and show **The field couldn't open** before a game started. The same
+failure could occur when returning to the menu after a celebration.
+
+Renderer regressions cover initial menus with and without game state, active
+celebrations, and returning to the menu with already-created celebration models.
+These exercise the actual 3D render method and scene graph while stubbing the
+GPU draw; the earlier compatibility-browser checks did not exercise this path.
+The release also updates the asset versions so a reload requests the fixed code.
+Both new regressions failed on 0.9.0 and pass with the correction; all 318
+automated checks pass for 0.9.1.
 
 ## Version 0.9: players, animation, replays, and home runs
 

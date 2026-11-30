@@ -3,15 +3,15 @@
  * World units are metres. Home is (0, 0, 0), +z is centre field, +x is first.
  * Input and snapshots are deliberately independent from the browser renderer.
  */
-import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.9.0';
-import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.9.0';
-import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch } from './pitch-flight.mjs?v=0.9.0';
-export { pitchPosition } from './pitch-flight.mjs?v=0.9.0';
-import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow } from './throwing.mjs?v=0.9.0';
-import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.9.0';
-import { beginHomeRun, stepHomeRun } from './home-run.mjs?v=0.9.0';
-export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.9.0';
-export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.9.0';
+import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.9.1';
+import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.9.1';
+import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch } from './pitch-flight.mjs?v=0.9.1';
+export { pitchPosition } from './pitch-flight.mjs?v=0.9.1';
+import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow } from './throwing.mjs?v=0.9.1';
+import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.9.1';
+import { beginHomeRun, stepHomeRun } from './home-run.mjs?v=0.9.1';
+export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.9.1';
+export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.9.1';
 export const MOUND_RULES = Object.freeze({ hitsToOffer: 2, chargeDuration: 1.5, fightDuration: 10, separateDuration: 1.5 });
 export const FIGHT_ACTIONS = Object.freeze({
   jab: Object.freeze({ label: 'Jab', cost: 23, duration: .66, cooldown: .90, impact: .42 }),

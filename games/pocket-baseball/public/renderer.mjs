@@ -1,9 +1,9 @@
 import * as THREE from './vendor/three.module.js';
-import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.9.0';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.9.0';
-import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.9.0';
-import { getExteriorProps } from './home-run.mjs?v=0.9.0';
-import { broadcastShot, broadcastRevision, presentationCelebration } from './broadcast.mjs?v=0.9.0';
+import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.9.1';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.9.1';
+import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.9.1';
+import { getExteriorProps } from './home-run.mjs?v=0.9.1';
+import { broadcastShot, broadcastRevision, presentationCelebration } from './broadcast.mjs?v=0.9.1';
 
 // The simulation uses +x toward first base. Mirror x in the view so first base
 // appears on the right from behind home, without changing authoritative state.
@@ -1453,7 +1453,8 @@ export class BallparkRenderer {
     const menu = Boolean(options.menu || !state), t = state?.time || 0;
     this.menuTime += dt;
     const phase = state?.phase || 'ready', brawl = !menu && presentationBrawl(state);
-    const celebration = !menu && presentationCelebration(state, options), replay = !!options.replay?.active;
+    // Optional property chains require a null absent scene, not boolean false.
+    const celebration = menu ? null : presentationCelebration(state, options), replay = !!options.replay?.active;
     const shot = !menu && broadcastShot(state, this.width < this.height, options);
     const revision = broadcastRevision(state, options, shot), cut = this.broadcastKey != null && this.broadcastKey !== revision;
     if (cut) { this.trailLength = 0; this.lastTick = -1; }

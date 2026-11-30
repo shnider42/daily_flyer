@@ -1,5 +1,5 @@
-import { getLineup } from './rosters.mjs?v=0.9.0';
-import { canCelebrateHomeRun } from './home-run.mjs?v=0.9.0';
+import { getLineup } from './rosters.mjs?v=0.9.1';
+import { canCelebrateHomeRun } from './home-run.mjs?v=0.9.1';
 
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const point = (x, y, z) => ({ x, y, z });
