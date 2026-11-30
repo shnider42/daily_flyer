@@ -180,7 +180,7 @@ function view(game,definition,record){
  }
  target.label=target.label||locationName(game,target);
  const result={id:definition.id,title:definition.title,category:definition.category,summary:definition.summary,status,stageId:step?.id||null,stageTitle:step?.title||'Recorded',text:status==='completed'?(record.outcome||'This part of your voyage is recorded.'):campaignStageText(game,definition,record,step),objective:step?.objective||'Complete',target,actions:[],reward:record?.rewardQuote??Math.round(definition.reward*(game.characterEffects?.jobRewards||1)),contactId:definition.offeredBy};
- if(definition.earthOperations){result.campaign=earthCampaignStatus(game,definition.id);if(status!=='completed')result.text=earthStageText(game,record,step)||result.text;}
+ if(definition.earthOperations){result.campaign=earthCampaignStatus(game,definition.id);if(status!=='completed'){result.text=earthStageText(game,record,step)||result.text;result.objective=result.campaign.objective||result.objective;result.stageTitle=result.campaign.stageTitle||result.stageTitle;}}
  if(definition.localCampaign&&!definition.earthOperations)result.localCampaign=localCampaignPresentation(definition,record);
  if(definition.id==='paper_bounty'&&step?.id==='judgment'&&record?.huntOutcome==='destroyed')result.text='Rook is dead. Orin puts the forged warrant beside the wreck record. You cannot undo the encounter, but you can still decide whether the employer gets to write its only public account.';
  if(definition.id==='borrowed_voice'&&step?.id==='intercom'){
@@ -207,10 +207,10 @@ function view(game,definition,record){
  return result;
 }
 function finishStep(game,definition,record,text){
- if(definition.earthOperations)finishEarthCampaignStage(game,record,definition.stages[record.stage],definition);
+ const resumedStage=definition.earthOperations?finishEarthCampaignStage(game,record,definition.stages[record.stage],definition):null;
  const completedStep=definition.stages[record.stage];
  if(definition.localCampaign&&completedStep.completionFlag)game._flag(`thread:${completedStep.completionFlag}`);
- record.stage++;
+ record.stage=Number.isInteger(resumedStage)?resumedStage:record.stage+1;
  if(record.stage>=definition.stages.length){
   record.status='completed';record.finishedAt=time(game);record.outcome=record.outcome||text||definition.summary;
   if(definition.localCampaign){record.outcome=localCampaignConsequence(definition.id,record.choices)||record.outcome;remember(game,definition.offeredBy,record.outcome,0);if(completedStep.at.contactId&&completedStep.at.contactId!==definition.offeredBy)remember(game,completedStep.at.contactId,record.outcome,0);}
@@ -219,7 +219,7 @@ function finishStep(game,definition,record,text){
   game._log(definition.title,`${record.outcome}${record.rewardQuote?` · ${record.rewardQuote} cr paid.`:''}`,'thread');
   game._event('thread-complete',{threadId:definition.id,text:`${definition.title}${record.rewardQuote?` · +${record.rewardQuote} cr`:''}`});
  }else{
-  game._event('thread-progress',{threadId:definition.id,text:definition.stages[record.stage].objective});
+  game._event('thread-progress',{threadId:definition.id,text:definition.earthOperations?earthCampaignStatus(game,definition.id).objective||definition.stages[record.stage].objective:definition.stages[record.stage].objective});
  }
  game._refreshJobs?.();game.syncNarrativeWorld();
  return game._ok({text:text||definition.stages[Math.min(record.stage,definition.stages.length-1)].text,thread:view(game,definition,record),completed:record.status==='completed',paid:record.status==='completed'?record.rewardQuote:0});

@@ -1,8 +1,20 @@
 # FARWAKE — The Quiet Earth
 
-**Version 0.41.0 · DailyFlyer · Solo voyages and persistent shared galaxies for up to 10 online captains**
+**Version 0.42.0 · DailyFlyer · Solo voyages and persistent shared galaxies for up to 10 online captains**
 
 [Play Farwake](https://dfe-farwake.onrender.com/) · [Multiplayer service and direct game](https://dfe-farwake-universe.onrender.com/)
+
+## 0.42.0 — Situations, consequences and continuity
+
+Flagship radio now follows the physical encounter: each faction has its own greeting, and Last Accord acknowledges a challenge, tractor, inspection, unresolved attack, recognized route or pending departure check. Destroyed contacts give no live reply. Leaving the firing perimeter ends pursuit while retaining this hull's attack history. A completed inspection at Threshold closes its current conduct review without erasing the record or granting investigation evidence.
+
+Earth contact and explicit physical transfers create a **departure check on the actual ship**. Routine surface visits need a quick free check at a Threshold port service counter. Transfers that need containment receive a 15-second inspection, followed by collection of the result. Route permission and departure screening are separate; standing does not skip the containment check. Crew & comms and the situation control show the remaining step. Early visitors who have made no such contact can still retreat normally. Physically destroying the orbital screen can open an unscreened escape, with the outstanding inspection retained. Emergency evacuation from a destroyed flagship does not count as a passed inspection.
+
+Named Earth-campaign survivors now have **one physical custody record per shared galaxy**. Another captain can verify the current rescue or arrival with the receiving contact, preserving their own investigation without creating another person or claiming an unperformed rescue stipend. A lost carrier leaves a reachable recovery rendezvous in the system where the loss occurred. Recovery resumes the saved mission leg instead of sending the survivor back to the original disaster. The registry, berth reservations and recovery route survive reconnects and restarts.
+
+The opening explains what the Silence interrupted and why the newly checked signal matters now. The later investigation displays its survey, verification, findings and commitments as separate missions, bringing the visible campaign to twenty numbered missions without moving saved stage indices. Public accounts acknowledge observable hazards; disputed responsibility remains a consequential choice. The false-return branch identifies an unauthorized broker diversion and the local official's opposition. A later optional request tests the terms of a continuing alliance through a concrete privacy choice.
+
+The chart remains **26 systems**, and supported solo saves and shared invitations continue on **`quiet-earth-v2`**. This release uses world content revision **18**; refresh existing clients before reconnecting. Existing music is unchanged.
 
 ## 0.41.0 — Flagships, tractor custody and people with lives
 

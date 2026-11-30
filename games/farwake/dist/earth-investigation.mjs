@@ -2,7 +2,7 @@
 export const EARTH_EVIDENCE = Object.freeze({
   'earth-deep-observation': {
     id: 'earth-deep-observation', title: 'Earth survey · Outside the shelters',
-    text: 'Sirius Transfer has ninety-three years of independent observations. The improved air readings all follow the same inhabited districts. Beyond their sealed boundaries, the old seasonal exchange of carbon and water has stopped. This proves that the shelter measurements are local; it does not yet explain what replaced the missing cycles.'
+    text: 'Sirius Transfer has ninety-three years of independent observations. The councils’ newly supplied district boundaries and checked dates let the team compare that record with the Witness readings directly. The improvements follow the same inhabited shelters. Beyond their sealed boundaries, the old seasonal exchange of carbon and water has stopped. The local measurements were real; the wider survey measures a different condition. It does not yet explain what replaced the missing cycles.'
   },
   'earth-breakwater-order': {
     id: 'earth-breakwater-order', title: 'Breakwater · Trial and emergency order',
@@ -14,7 +14,7 @@ export const EARTH_EVIDENCE = Object.freeze({
   },
   'earth-limits-of-repair': {
     id: 'earth-limits-of-repair', title: 'Earth survey · What cannot be restored',
-    text: 'Nacre tested living samples, dead samples and untouched controls. Tau Ceti compared those results with the deep survey and the original design. Breakwater has consumed the soils, marine nursery beds and shallow carbon stores that the old biosphere depended on. Removing a growth stops its activity; it does not turn the consumed material back into an ecosystem. At planetary scale, killing the network would also remove the processes now holding the remaining air and water in balance. The independently checked removal models leave no self-sustaining human environment. Sealed shelters can buy people time. They cannot restore Earth. There is no uninfected planetary system underneath waiting to restart.'
+    text: 'Nacre tested living samples, dead samples and untouched controls. Tau Ceti compared those results with the deep survey and the original design. Breakwater has consumed the soils, marine nursery beds and shallow carbon stores that the old biosphere depended on. Removing growth stops its activity; it does not recreate those lost systems. Killing the planetary network would also remove the processes now holding the remaining air and water in balance. The independently checked removal models leave no self-sustaining human environment. The team also tested replacement soil and enclosed-habitat proposals. New plots survive behind maintained barriers with imported filters and supplies; exposed plots reconnect to the planetary growth before an independent ecology can establish. A ring habitat begins with a bounded volume its builders can isolate. Earth’s coupled air, water and living network cannot be separated that way while retaining an open human environment. Building more shelters would create more enclosed settlements dependent on the civilization outside Sol. It would not restore the planet people hoped to return to. The existing communities and their rescues are real. There is no intact Earth underneath waiting to restart, and none of the tested repairs provides a route back to that home.'
   },
   'earth-reservoir-account': {
     id: 'earth-reservoir-account', title: 'Recorded contact · The Reservoir',

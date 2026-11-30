@@ -1,6 +1,8 @@
 /** Physical quarantine capture and a bounded, playable stay aboard its actual flagship. */
 import {getShipClass} from './fleet.mjs';
 import {findFactionSupercapital,supercapitalTractorAnchor,supercapitalBrig} from './faction-supercapitals.mjs';
+import {solCordonReview} from './sol-conduct.mjs';
+import {completeSolDepartureScreen} from './sol-screening.mjs';
 
 export const SOL_TRACTOR_RANGE=2600;
 export const SOL_INSPECTION_SECONDS=120;
@@ -23,10 +25,11 @@ export function solCaptureProfile(game){
  const engineGrade=(upgrades.thrusters_1?1:0)+(upgrades.thrusters_2?2:0),shieldGrade=(upgrades.shield_1?1:0)+(upgrades.shield_2?2:0);
  const shieldFraction=ship.maxShield>0?clamp(ship.shield/ship.maxShield,0,1):0;
  const resistance=clamp(engineGrade*12+engineers*10+navigators*5+shieldGrade*3*shieldFraction+(ship.powerPriority==='thrusters'?15:0)+Math.min(12,mass*2),0,85);
- const aggressive=visitFor(game)?.aggressive===true||context.aggressive===true||findFactionSupercapital(game.system,'concord')?.supercapitalState.hostileVesselIds.includes(vesselId(game))===true;
+ const aggressive=visitFor(game)?.aggressive===true||context.aggressive===true;
+ const reviewRequired=solCordonReview(game.system,vesselId(game)).required;
  const eligible=hull.stats.renderLength<=160&&mass<=7&&!aggressive&&context.captureSafe!==false;
  const inspectionSeconds=clamp(SOL_INSPECTION_SECONDS+(standing< -20?60:0)-(affiliated?30:0)-(standing>=30?20:0),60,180);
- return{eligible,aggressive,resistance,mass,engineers,navigators,standing,affiliated,inspectionSeconds,
+ return{eligible,aggressive,reviewRequired,resistance,mass,engineers,navigators,standing,affiliated,inspectionSeconds,
   lockSeconds:5+resistance*.035,towSpeed:225-resistance*.65,breakSeconds:3+resistance*.085,counterCost:60,
   factors:[{label:'Hull',value:eligible?`${hull.name} fits the secure hangar`:`${hull.name}${aggressive?' · armed resistance':' · armed interception'}`},
    {label:'Drive and power',value:`${engineGrade?`Drive grade ${engineGrade}`:'Standard drive'} · ${ship.powerPriority==='thrusters'?'thruster priority':'balanced or other priority'}`},
@@ -176,6 +179,7 @@ export const SolCustodyRules={
   const record=this.state.custody;if(record?.phase!=='detained')return fail('No inspection is active.');
   if(record.remainingSeconds>0)return fail('Inspection has not finished.');
   const body=this.system.bodies.find(b=>b.id==='threshold');if(!body)return fail('The screened transfer berth is unavailable.');
+  if(!record.emergencyTransfer)completeSolDepartureScreen(this);
   const ship=this.state.ship;delete ship.impoundedBy;Object.assign(ship,{x:body.x,y:body.y+body.radius+70,vx:0,vy:0,dockedAt:body.id});
   this.state.custody=null;this.state.interior=null;this.state.mode='person';this.state.locationId=body.id;this.state.lastBodyId=body.id;
   this.state.livelihoods||={};this.state.livelihoods.parkedShip={vesselId:ship.id,systemId:this.state.systemId,bodyId:body.id};

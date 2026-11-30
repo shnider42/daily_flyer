@@ -10,7 +10,13 @@ This is a small-group authoritative multiplayer implementation. It is not a dist
 
 ## Playing together
 
-Version 0.41.0 retains the compact 26-system chart and galaxy epoch `quiet-earth-v2`. Supported Quiet Earth voyages and invitation codes continue; this release does not require a new galaxy. Incompatible records from older epochs are rejected clearly before captain or world state is restored, without deleting historical records. Client and server world content revision 17 must match, so a browser with older game content must refresh.
+Version 0.42.0 retains the compact 26-system chart and galaxy epoch `quiet-earth-v2`. Supported Quiet Earth voyages and invitation codes continue; this release does not require a new galaxy. Incompatible records from older epochs are rejected clearly before captain or world state is restored, without deleting historical records. Client and server world content revision 18 must match, so a browser with older game content must refresh.
+
+### Physical continuity and personal investigation
+
+Sol conduct incidents belong to one vessel ID and remain after pursuit ends. Projection includes only the viewing crew's authorized hull record. A genuine completed Threshold inspection reviews that hull without changing private evidence; an emergency flagship evacuation does not. Departure screening is stored on the physical ship, carried through ownership/helm changes and durable snapshots. Earth landings and explicitly flagged physical transfers create the check; the authority advances a contained transfer's 15-second procedure once per hull while someone is present at Threshold, and validates the controlling role and service-counter location when collecting its result. Unrelated hulls and absent owners do not receive clearance or spend resources.
+
+The realm also persists `earthSurvivors`, a small registry for the authored named rescue passengers. Their physical carrier or receiving contact is shared, while each captain retains independent mission progress, evidence, choices and performed-delivery receipts. A later captain verifies current custody or arrival on foot instead of spawning a duplicate. Berth calculations include each physically carried named survivor once, even if several personal missions refer to the same person. A lost hull creates a recovery rendezvous in the actual loss system and preserves the interrupted leg. Compatible older records are reconciled deterministically; already earned personal receipts remain earned.
 
 Open **Play together** from the game menu or **Crew & comms**, create a realm, and share its invitation code. A joining player receives a separate captain and starter ship. Joining does not import or overwrite a solo save.
 

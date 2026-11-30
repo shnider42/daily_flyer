@@ -39,6 +39,7 @@ export const ShipRecoveryRules={
   this.professionRescue?.();
   s.fleet.history.push({type:'loss',reason,vesselId:ship.id,name:ship.name,classId:ship.classId,time:s.stats.time,systemId:s.systemId,x:ship.x,y:ship.y});
   s.fleet.owned=[];
+  this.earthCarrierLost?.(ship.id);
   s.ship=unownedShipRecord(`${this.playerId}:${s.fleet.history.length}`);
   s.cargo={ore:0,crystal:0};s.upgrades={};s.crew=[];s.boarding=null;
   if(s.livelihoods)s.livelihoods.parkedShip=null;

@@ -2,6 +2,8 @@ import { Game, buildGalaxy, distance, seededRandom } from '../dist/engine.mjs';
 import { GALAXY_EPOCH, requireCurrentGalaxy } from '../dist/galaxy-epoch.mjs';
 import { personalSolClearance } from '../dist/sol-access.mjs';
 import { beginSolVisit, solCordonRetreat } from '../dist/sol-cordon.mjs';
+import {solCordonReview} from '../dist/sol-conduct.mjs';
+import {normalizeSolScreening,markSolExposure,stepSolDepartureScreen} from '../dist/sol-screening.mjs';
 import { bossMusicContext } from '../dist/ship-bosses.mjs';
 import { advanceWorldDirector, syncDirectorWorld, recordDirectorDamage } from '../dist/world-director.mjs';
 import { questThread } from '../dist/quest-content.mjs';
@@ -15,6 +17,7 @@ import { LivelihoodAuthority } from './livelihoods.mjs';
 import { MilitaryOperationsAuthority } from './military-operations.mjs';
 import { MilitaryRecoveryAuthority } from './military-recovery.mjs';
 import {SolCustodyAuthority} from './sol-custody.mjs';
+import {EarthSurvivorAuthority} from './earth-survivors.mjs';
 import { normalizeCameraPreferences } from '../dist/camera-preferences.mjs';
 import { explorationLocation, createSiteState, stepSiteEncounter, isBellwether, resetSiteBoss } from '../dist/exploration.mjs';
 import { militarySiteLocation } from '../dist/military-sites.mjs';
@@ -62,8 +65,8 @@ const usable = result => result && result.ok !== false;
 const smallId = value => typeof value === 'string' && value.length > 0 && value.length < 160;
 const solCordonView = (cordon, vesselId) => {
   if (!cordon) return null;
-  const { visits, ...geometry } = cordon;
-  return { ...clone(geometry), visits: vesselId && visits?.[vesselId] ? { [vesselId]: clone(visits[vesselId]) } : {} };
+  const { visits, incidents, ...geometry } = cordon;
+  return { ...clone(geometry), visits: vesselId && visits?.[vesselId] ? { [vesselId]: clone(visits[vesselId]) } : {}, incidents:vesselId&&incidents?.[vesselId]?{[vesselId]:clone(incidents[vesselId])}:{} };
 };
 const DOCK_EXIT_ALIASES = new Set(['leaveCrew', 'leaveInterior', 'exitCabin', 'leaveDerelict', 'returnToOwnShip', 'retreatBoarding']);
 const helmPoints = new Map();
@@ -131,6 +134,7 @@ export class Realm extends BoardingAuthority {
       vessel.ship = data.ship || (data.id === owner.ownedVesselId ? owner.game.state.ship : null); if (!vessel.ship) continue;
       if(vessel.destroyed||vessel.ship.destroyed||vessel.ship.hull<=0){vessel.destroyed=true;vessel.ship.destroyed=true;vessel.ship.hull=0;vessel.ship.shield=0;vessel.helmOwner=null;}
       vessel.ship.id = vessel.id; vessel.boarding = data.boarding ?? (data.id === owner.ownedVesselId ? owner.game.state.boarding : null);
+      const screening=normalizeSolScreening(vessel.ship.solScreening);if(screening)vessel.ship.solScreening=screening;else{delete vessel.ship.solScreening;if(vessel.systemId==='sol'&&vessel.dockedAt==='earth')markSolExposure({state:{ship:vessel.ship,systemId:'sol'},netVesselId:vessel.id});}
       if (vessel.ship.rescueGroups !== undefined || vessel.ship.rescueHistory !== undefined) normalizeRescueShip(vessel.ship);
       ensureDamageControl(vessel.ship);
       relocateHullOccupants(vessel.ship);
@@ -146,6 +150,7 @@ export class Realm extends BoardingAuthority {
     for (const captain of this.captains.values()) if (captain.game.ownsShip && !this.vessels.has(captain.ownedVesselId)) this._createVessel(captain);
     this._migrateLegacyBoarding();
     this._initializeMilitaryOperations(snapshot?.militaryOperations);
+    this._initializeEarthSurvivors(snapshot?.earthSurvivors);
     for (const captain of this.captains.values()) {
       captain.game.openingOwnShipHere = () => this._openingOwnShipHere(captain);
       captain.game._surfaceForInteraction = () => this._surface(captain);
@@ -415,9 +420,11 @@ export class Realm extends BoardingAuthority {
     this.worlds[room.systemId] = { spaceVersion: SYSTEM_SPACE_VERSION, record: clone(room.record), enemies: room.runtime.enemies.map(fields), traffic: captureTraffic(room.runtime.traffic), savedAt: now() };
   }
   _bindCaptain(captain) {
+    captain.game._earthSurvivors=this.earthSurvivors;
     captain.game._quarantineAction=action=>this._quarantineAction(captain,action);
     captain.game._solInterceptionContext=()=>this._quarantineContext(this.vessels.get(captain.aboard));
     captain.game._solExpeditionClearance=()=>this._solClearanceFor(captain);
+    captain.game._solConductReview=()=>solCordonReview(this.rooms.get('sol')?.runtime||this.worlds.sol?.record,captain.game.state.ship.id);
     captain.game._directorShared=this.director;
     captain.game._warzoneCeasefireContext=()=>this._warzoneCeasefireContext(captain);
     captain.game._voyagePersonalContext=()=>{
@@ -430,7 +437,7 @@ export class Realm extends BoardingAuthority {
     };
     captain.game._earthFlightContext = shipId => {
       const physical = this.vessels.get(shipId || captain.aboard);
-      return { ship: physical?.ship || null, operating: !!physical && captain.aboard === physical.id && this._helm(captain, physical) && physical.systemId === captain.game.state.systemId };
+      return { ship: physical?.ship || null, systemId:physical?.systemId, dockedAt:physical?.dockedAt||null, operating: !!physical && captain.aboard === physical.id && this._helm(captain, physical) && physical.systemId === captain.game.state.systemId };
     };
     captain.game._warzoneDutyContext = () => {
       const physical=this.vessels.get(captain.aboard);
@@ -545,6 +552,7 @@ export class Realm extends BoardingAuthority {
     // A physical hull is screened using its own permit and people actually
     // aboard. An absent owner's personal investigation cannot clear it.
     actor._solExpeditionClearance=()=>({...this._solClearanceForVessel(vessel),authoritative:true});
+    actor._solConductReview=()=>solCordonReview(this.rooms.get('sol')?.runtime||this.worlds.sol?.record,vessel.id);
     actor.state.npcContract = this._militaryContract(vessel) || (vessel.npcContractId === owner.game.state.npcContract?.id ? owner.game.state.npcContract : null);
     actor.state.npcContractHistory = owner.game.state.npcContractHistory;
     actor._directorShared=this.director;
@@ -750,12 +758,13 @@ export class Realm extends BoardingAuthority {
   _passengerBerths(vessel) {
     const counts = { narrative: 0, professions: 0 };
     for (const captain of this.captains.values()) {
-      const view = { state: { ship: vessel.ship, narrative: captain.game.state.narrative, professions: captain.game.state.professions } };
+      const view = { _earthSurvivors:this.earthSurvivors, state: { ship: vessel.ship, narrative: captain.game.state.narrative, professions: captain.game.state.professions } };
       // Use the unbound rules so an active _withShip scope cannot count the
       // aggregate again for another captain or move passengers between hulls.
       counts.narrative += Game.prototype.narrativeBerths.call(view);
       counts.professions += Game.prototype.professionBerths.call(view);
     }
+    counts.narrative+=this._earthSurvivorBerths(vessel);
     return counts;
   }
   _syncCasualCrew(vessel) {
@@ -1199,6 +1208,7 @@ export class Realm extends BoardingAuthority {
         return this._withShip(c, active, () => game.threadAction(a));
       }
       const definition=questThread(a.threadId),quest=game.state.narrative?.quests?.[a.threadId],step=quest&&definition?.stages[quest.stage];
+      const survivorAction=this._earthSurvivorThreadAction(c,definition,quest,step,a);if(survivorAction)return survivorAction;
       const supplyCost=definition?.localCampaign&&a.action==='choose'&&step?.kind==='choice'?step.options?.find(option=>option.id===a.choiceId)?.cost:null;
       if((supplyCost?.ore>0||supplyCost?.fuel>0)&&(!owned||owned.destroyed||owned.systemId!==game.state.systemId||owned.dockedAt!==game.state.locationId||game.state.interior))return fail('Dock your own supply ship at this port before committing its ore or fuel to the repair. A nearby or borrowed vessel cannot supply your personal cargo.','vessel');
       if ((definition?.earthOperations === true || a.threadId === 'earth_long_silence') && ['earth-scan', 'earth-rescue', 'earth-defense'].includes(step?.kind)) {
@@ -1619,6 +1629,13 @@ export class Realm extends BoardingAuthority {
     if (this.failed || this.conflicted || this.storageError) return;
     this.tick = tick; this.simulatedAt = simulatedAt;
     this._stepSolCustody(dt);
+    for(const vessel of this.vessels.values()){
+      if(vessel.systemId!=='sol'||vessel.dockedAt!=='threshold'||vessel.destroyed||vessel.impound||!vessel.ship.solScreening?.pending||vessel.ship.solScreening.phase!=='processing'||!(vessel.ship.solScreening.remainingSeconds>0))continue;
+      const present=[...this.captains.values()].filter(c=>c.session&&(c.aboard===vessel.id||c.portVesselId===vessel.id&&c.game.state.systemId==='sol'&&c.game.state.locationId==='threshold'));
+      if(!present.length)continue;
+      if(stepSolDepartureScreen(vessel.ship,dt,{atThreshold:true}))for(const c of present)c.game._event('sol-screening-ready',{targetVesselId:vessel.id,targetCaptainId:c.id,text:'Threshold checks are complete. Collect your departure result at a port service counter.'});
+      this.markDirty();
+    }
     this._advanceDirector(timestamp);
     const activeCaptains = [...this.captains.values()].filter(c => !this._isGroupWaiting(c) && (c.session || c.disconnectUntil > timestamp));
     const activeVessels = new Map(), occupiedSystems = new Set(), timeBefore = new Map([...this.captains.values()].map(c => [c.id, c.game.state.stats.time]));
@@ -1769,7 +1786,8 @@ export class Realm extends BoardingAuthority {
     else if (state.interior?.kind === 'derelict') state.interior.location = clone(this._location(c));
     const currentDock = c.aboard ? this._dockedBody(vessel) : null;
     state.multiplayer = { groupStartStatus: c.launchStatus || null, waitingForGroupStart: this._isGroupWaiting(c), captainId: c.id, name: c.name, realmCode: this.id, ownedVesselId: c.ownedVesselId, aboardVesselId: c.aboard || null, crewRole: c.crewRole, weaponsAllowed:!!c.aboard&&this._canRole(c,vessel,'weapons'),powerAllowed:!!c.aboard&&((ownState.mode==='ship'&&vessel?.helmOwner===c.id&&this._canRole(c,vessel,'helm'))||(ownState.interior?.kind==='ship'&&this._canRole(c,vessel,'engineering')&&this._atStation(c,'engineering'))), home: clone(c.home), serverAuthoritative: true,
-      dockedAt: currentDock?.id || null, dockedName: currentDock?.name || null, dockedKind: currentDock?.kind || null, solClearance:this._solClearanceFor(c),
+      dockedAt: currentDock?.id || null, dockedName: currentDock?.name || null, dockedKind: currentDock?.kind || null, solClearance:this._solClearanceFor(c),solReview:solCordonReview(this.rooms.get('sol')?.runtime||this.worlds.sol?.record,ship.id),
+      solScreeningAllowed:!!vessel&&!vessel.destroyed&&vessel.systemId==='sol'&&vessel.dockedAt==='threshold'&&state.systemId==='sol'&&state.locationId==='threshold'&&!state.interior&&[c.portVesselId,c.ownedVesselId].includes(vessel.id)&&this._canRole(c,vessel,'helm')&&this._nearTypes(c,['mechanic','merchant','jobboard','npc']),
       canUseBoardingAirlock: this._canUseBoardingAirlock(c), boardingTargets: this._boardingTargets(c),
       returnVesselId: c.returnVesselId || null, portVesselId: c.portVesselId || null, hostileBoarding: !!(c.aboard && (vessel.npcHostile || c.boardingTeam && c.boardingTeam !== vessel.ownerId)), canReturn: this._canReturn(c), canTakeHelm: this._canTakeCapturedHelm(c, vessel) };
     const opening = c.game.openingMissionStatus();
@@ -1816,7 +1834,7 @@ export class Realm extends BoardingAuthority {
     // Captain-specific signal progress and allegiance never enter the shared
     // projection. The common tree is already detached from authority state.
     const world = { ...commonWorld, signals: commonWorld.signals.map(signal => signal.id === 'hearth:story:tinbell' ? { ...signal, resolved: c.game.hasFlag('belt_signal_scanned') } : signal) };
-    world.solCordon=solCordonView(relevantWorld.solCordon,c.aboard&&vessel?.systemId===state.systemId?vessel.id:null);
+    world.solCordon=solCordonView(relevantWorld.solCordon,aboardOwner&&vessel?.systemId===state.systemId?vessel.id:null);
     const fleetController=c.aboard&&vessel?(this.captains.get(vessel.helmOwner)||this.captains.get(vessel.occupation?.controllerId)||this.captains.get(vessel.ownerId)):c;
     world.warzone=warzoneSpaceView(relevantWorld,{factionId:fleetController?.game.warzoneFaction(),hostileFactions:[...(vessel?.warzoneHostileFactions||[]),...(fleetController?.game.warzoneHostilities()||[])]});
     if(!inSpace&&world.warzone){world.warzone.projectiles=[];world.warzone.effects=[];}
@@ -1848,7 +1866,7 @@ export class Realm extends BoardingAuthority {
       captains[c.id] = { id: c.id, name: c.name, launchStatus: c.launchStatus || null, launchReady: c.launchReady === true, tokenHash: c.tokenHash, createdAt: c.createdAt, lastSeen: c.lastSeen, home: clone(c.home), cameraPreferences: clone(c.cameraPreferences), cameraRevision: c.cameraRevision, ownedVesselId: c.ownedVesselId, aboard: c.aboard, crewRole: c.crewRole, returnVesselId: c.returnVesselId || null, portVesselId: c.portVesselId || null, boardingTeam: c.boardingTeam || null, combatAtDisconnect: c.combatAtDisconnect || false, recentCommands: clone(c.recentCommands), game };
     }
     const vessels = Object.fromEntries([...this.vessels].map(([id, vessel]) => { const { actor, ...data } = vessel; return [id, clone(data)]; }));
-    return { format: 1, galaxyEpoch: GALAXY_EPOCH, spaceVersion: SYSTEM_SPACE_VERSION, worldTypesVersion: WORLD_TYPES_VERSION, stationGeographyVersion: STATION_GEOGRAPHY_VERSION, planetLayoutVersion: PLANET_LAYOUT_MIGRATION_VERSION, realmId: this.id, name: this.name, seed: this.seed, settings: clone(this.settings), groupStart: clone(this.groupStart), militaryOperations:clone(this.militaryOperations), ownerId: this.ownerId, createdAt: this.createdAt, socialEpochAt: this.socialEpochAt, updatedAt: now(), director:clone(this.director), npcHolds: Object.fromEntries([...this.npcHolds].map(([id, holds]) => [id, clone(holds)])), captains, vessels, worlds: clone(this.worlds), sites: clone(this.sites), leases: clone(this.leases) };
+    return { format: 1, galaxyEpoch: GALAXY_EPOCH, spaceVersion: SYSTEM_SPACE_VERSION, worldTypesVersion: WORLD_TYPES_VERSION, stationGeographyVersion: STATION_GEOGRAPHY_VERSION, planetLayoutVersion: PLANET_LAYOUT_MIGRATION_VERSION, realmId: this.id, name: this.name, seed: this.seed, settings: clone(this.settings), groupStart: clone(this.groupStart), militaryOperations:clone(this.militaryOperations),earthSurvivors:clone(this.earthSurvivors), ownerId: this.ownerId, createdAt: this.createdAt, socialEpochAt: this.socialEpochAt, updatedAt: now(), director:clone(this.director), npcHolds: Object.fromEntries([...this.npcHolds].map(([id, holds]) => [id, clone(holds)])), captains, vessels, worlds: clone(this.worlds), sites: clone(this.sites), leases: clone(this.leases) };
   }
   async flush(targetRevision = this.revision) {
     if (this.failed) throw new Error('This realm must be reloaded from its last durable state.');
@@ -1873,3 +1891,4 @@ Object.assign(Realm.prototype,LivelihoodAuthority);
 Object.assign(Realm.prototype,MilitaryOperationsAuthority);
 Object.assign(Realm.prototype,MilitaryRecoveryAuthority);
 Object.assign(Realm.prototype,SolCustodyAuthority);
+Object.assign(Realm.prototype,EarthSurvivorAuthority);

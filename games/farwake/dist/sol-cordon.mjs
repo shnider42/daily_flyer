@@ -2,6 +2,8 @@
 import {enemyHullProfile} from './fleet.mjs';
 import {solClearance} from './sol-access.mjs';
 import {restoreSolTractor,stepSolTractor} from './sol-custody.mjs';
+import {restoreSolIncidents,recordSolCordonIncident,solCordonReview} from './sol-conduct.mjs';
+export {solCordonReview,completeSolCordonReview} from './sol-conduct.mjs';
 
 export const SOL_CORDON_VERSION=1;
 export const SOL_CHALLENGE_SECONDS=8;
@@ -12,7 +14,7 @@ const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const copy=value=>JSON.parse(JSON.stringify(value));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-const safeId=value=>typeof value==='string'&&value.length<=160?value:null;
+const safeId=value=>typeof value==='string'&&value.length>0&&value.length<=160&&!['__proto__','constructor','prototype'].includes(value)?value:null;
 export const solCordonVesselId=game=>game?.netVesselId||game?.state?.multiplayer?.aboardVesselId||game?.state?.ship?.id;
 
 export function installSolCordon(world,record={}) {
@@ -26,8 +28,10 @@ export function installSolCordon(world,record={}) {
     if(!safeId(id)||!visit||typeof visit!=='object')continue;
     visits[id]={originSystemId:safeId(visit.originSystemId),elapsed:clamp(finite(visit.elapsed),0,3600),approach:visit.approach===true,aggressive:visit.aggressive===true,tractor:restoreSolTractor(visit.tractor),counterUsed:visit.counterUsed===true,tractorSuppressed:clamp(finite(visit.tractorSuppressed),0,12)};
   }
+  const incidents=restoreSolIncidents(saved.incidents);
+  for(const [id,visit] of Object.entries(visits))if(visit.aggressive&&!incidents[id])incidents[id]={attacks:1,reviewedAttacks:0,lastTargetId:null};
   const batteryIds=Array.from({length:6},(_,index)=>`sol:cordon:battery:${index+2}`);
-  world.solCordon={version:SOL_CORDON_VERSION,earthId:'earth',arrival:{x:earth.x,y:earth.y+640},outerRadius:1450,innerRadius:480,visits,
+  world.solCordon={version:SOL_CORDON_VERSION,earthId:'earth',arrival:{x:earth.x,y:earth.y+640},outerRadius:1450,innerRadius:480,visits,incidents,
     destroyedBatteryIds:batteryIds.filter(id=>(record.defeated||[]).includes(id))};
   world.enemies||=[];world.bullets||=[];
   const defeated=new Set(record.defeated||[]);
@@ -75,12 +79,14 @@ export function beginSolVisit(game,originSystemId) {
   if(game?.state?.systemId!=='sol')return null;
   const visit=visitFor(game,true,originSystemId);
   if(!visit)return null;
-  // A real fold breaks a physical tether. The remembered quarantine challenge
-  // remains spent, but a new visit has a fresh, energy-funded counterpulse.
-  visit.tractor=null;visit.tractorSuppressed=0;visit.counterUsed=false;
-  if(!solClearance(game).entry){
+  // A real fold breaks pursuit, not the recorded attack. The challenge stays
+  // spent, but this arrival has a fresh energy-funded counterpulse.
+  if(visit.aggressive&&!solCordonReview(game.system,solCordonVesselId(game)).required)recordSolCordonIncident(game.system,solCordonVesselId(game));
+  visit.tractor=null;visit.tractorSuppressed=0;visit.counterUsed=false;visit.aggressive=false;visit.approach=false;
+  const review=solCordonReview(game.system,solCordonVesselId(game));
+  if(!solClearance(game).entry||review.required){
     game._event?.('sol-cordon-warning',{systemId:'sol',targetVesselId:solCordonVesselId(game),
-      text:visit.elapsed>=SOL_CHALLENGE_SECONDS?'Sol cordon: your ship is still unauthorized. Turn away or jump back now.':`Sol cordon: unidentified ship. Turn away now. Interception begins in ${Math.ceil(SOL_CHALLENGE_SECONDS-visit.elapsed)} seconds. Small ships may be tractored aboard the flagship; large or aggressive hulls draw fire.`});
+      text:review.required?'Sol cordon: your hull has an unresolved attack record. Keep clear of Earth and report to Threshold for inspection; your expedition evidence is unchanged.':visit.elapsed>=SOL_CHALLENGE_SECONDS?'Sol cordon: your ship is still unauthorized. Turn away or jump back now.':`Sol cordon: unidentified ship. Turn away now. Interception begins in ${Math.ceil(SOL_CHALLENGE_SECONDS-visit.elapsed)} seconds. Small ships may be tractored aboard the flagship; large or aggressive hulls draw fire.`});
     if(!game.hasFlag?.('observed_sol_cordon')){
       game._flag?.('observed_sol_cordon');
       game._log?.('Earth from the quarantine line','Dark bands cross Earth beneath broken orbital traffic. A few isolated landing lights remain. The cordon orders your ship to withdraw. These are observations from orbit; the cause and the condition of individual settlements are still unknown.','discovery');
@@ -101,28 +107,32 @@ export function beginEarthApproach(game) {
 
 export function solCordonRetreat(game,destinationId) {
   const visit=visitFor(game);
-  return game?.state?.systemId==='sol'&&!!visit?.originSystemId&&visit.originSystemId===destinationId&&(!solClearance(game).entry||visit.approach||visit.aggressive);
+  return game?.state?.systemId==='sol'&&!!visit?.originSystemId&&visit.originSystemId===destinationId&&(!solClearance(game).entry||visit.approach||visit.aggressive||solCordonReview(game.system,solCordonVesselId(game)).required);
 }
 
 export function solCordonStatus(game) {
   const world=game?.system,cordon=world?.solCordon,ship=game?.state?.ship;
   if(game?.state?.systemId!=='sol'||!cordon||!ship||ship.unowned||ship.destroyed||ship.dockedAt||game.state.mode!=='ship'&&!['ship','eva'].includes(game.state.interior?.kind))return {active:false};
   const earth=world.bodies.find(body=>body.id==='earth'),permission=solClearance(game),visit=visitFor(game);
-  const approach=!!visit?.approach&&!permission.landing,cleared=permission.entry&&!approach&&!visit?.aggressive;
+  const reviewRequired=solCordonReview(world,solCordonVesselId(game)).required;
+  const approach=!!visit?.approach&&(!permission.landing||reviewRequired),cleared=permission.entry&&!approach&&!visit?.aggressive&&!reviewRequired;
   const outside=!earth||distance(ship,earth)>cordon.outerRadius;
   const seconds=Math.max(0,SOL_CHALLENGE_SECONDS-finite(visit?.elapsed));
   const phase=visit?.tractor?.phase||(cleared?'cleared':outside?'outside':approach?'approach':seconds>0?'warning':'interdiction');
   const origin=visit?.originSystemId;
   const returnName=game.galaxy?.find(system=>system.id===origin)?.name||'your previous system';
-  const text=visit?.tractor?`${visit.tractor.phase==='locking'?'Tractor lock acquiring':'Being towed to the flagship'}. Burn away, counterpulse, or jump back to ${returnName}.`:cleared?'Cordon clearance recognized. Follow Threshold’s screened landing route.':outside?'Outside the firing perimeter. Keep clear of Earth; Threshold is the screened refuge.':
+  const text=visit?.tractor?`${visit.tractor.phase==='locking'?'Tractor lock acquiring':'Being towed to the flagship'}. Burn away, counterpulse, or jump back to ${returnName}.`:cleared?'Cordon clearance recognized. Follow Threshold’s screened landing route.':reviewRequired?`Your hull’s attack record requires inspection at Threshold. ${outside?'Pursuit has stopped; keep clear of Earth.':`Break away from Earth or jump back to ${returnName}.`}`:outside?'Outside the firing perimeter. Keep clear of Earth; Threshold is the screened refuge.':
     seconds>0?`Cordon warning · ${Math.ceil(seconds)}s. Turn away from Earth or jump back to ${returnName}.`:
     approach?`Orbital batteries block descent. Break away or jump back to ${returnName}.`:`Cordon interception active. Turn away from Earth or jump back to ${returnName}.`;
-  return {active:!!visit?.tractor||!cleared&&!outside,phase,seconds,originSystemId:origin||null,text,cleared,approach,tractor:visit?.tractor||null};
+  return {active:!!visit?.tractor||!cleared&&!outside,phase,seconds,originSystemId:origin||null,text,cleared,approach,reviewRequired,tractor:visit?.tractor||null};
 }
 
 export function recordSolCordonAggression(world,enemy,game) {
   if(!enemy?.solCordon||!game)return;
+  const id=solCordonVesselId(game),prior=world?.solCordon?.incidents?.[id],wasPending=prior&&prior.attacks>prior.reviewedAttacks;
+  recordSolCordonIncident(world,id,enemy.id);
   const visit=visitFor(game,true);if(visit){visit.aggressive=true;visit.elapsed=SOL_CHALLENGE_SECONDS;}
+  if(!wasPending)game._event?.('sol-cordon-warning',{systemId:'sol',targetVesselId:id,text:'The cordon recorded your attack. Withdrawing ends pursuit; an inspection at Threshold resolves the incident without changing your investigation.'});
 }
 
 export function recordSolCordonDefeat(world,enemy) {
@@ -155,24 +165,24 @@ export function stepSolCordon(world,delta,{participants=[],onEvent,onCapture}={}
   const present=new Set(targets.map(target=>target.vesselId));
   for(const [id,visit] of Object.entries(cordon.visits))if(visit.tractor&&!present.has(id))visit.tractor=null;
   for(const participant of targets){
-    const permission=solClearance(participant.game),visit=visitFor(participant.game,true);
+    const permission=solClearance(participant.game),visit=visitFor(participant.game,true),reviewRequired=solCordonReview(world,participant.vesselId).required;
     if(!visit)continue;
-    const gap=distance(participant.ship,earth),breach=!permission.landing&&gap<cordon.innerRadius&&(!permission.entry||visit.approach);
+    const gap=distance(participant.ship,earth),breach=(!permission.landing||reviewRequired)&&gap<cordon.innerRadius&&(!permission.entry||visit.approach||reviewRequired);
     if(breach)visit.approach=true;
-    if(permission.landing)visit.approach=false;
+    if(permission.landing&&!reviewRequired)visit.approach=false;
     if(gap>cordon.outerRadius&&!visit.tractor&&!visit.tractorSuppressed){visit.approach=false;visit.aggressive=false;continue;}
-    if(permission.entry&&!visit.approach&&!visit.aggressive){visit.tractor=null;continue;}
+    if(permission.entry&&!visit.approach&&!visit.aggressive&&!reviewRequired){visit.tractor=null;continue;}
     const before=visit.elapsed;visit.elapsed=Math.min(3600,visit.elapsed+dt);
     if(before<SOL_CHALLENGE_SECONDS&&visit.elapsed>=SOL_CHALLENGE_SECONDS)onEvent?.('sol-cordon-warning',{
       systemId:'sol',targetVesselId:participant.vesselId,targetId:participant.id,text:'Cordon interception active. Turn away from Earth or jump back now.'});
     if(visit.elapsed>=SOL_CHALLENGE_SECONDS){
       if(stepSolTractor(world,participant,visit,dt,{onEvent,onCapture}))continue;
-      if(gap<=cordon.outerRadius)intruders.push({...participant,visit,permission,gap});
+      if(gap<=cordon.outerRadius)intruders.push({...participant,visit,permission,reviewRequired,gap});
     }
   }
   for(const enemy of world.enemies.filter(actor=>actor.solCordon&&actor.hp>0)){
     const state=enemy.cordonState;state.clock+=dt;
-    const eligible=intruders.filter(target=>(!target.permission.entry||target.visit.aggressive||enemy.cordonRole==='battery'&&target.visit.approach)&&distance(enemy,target.ship)<enemy.cordonRange);
+    const eligible=intruders.filter(target=>(!target.permission.entry||target.reviewRequired||target.visit.aggressive||enemy.cordonRole==='battery'&&target.visit.approach)&&distance(enemy,target.ship)<enemy.cordonRange);
     const target=eligible.find(value=>value.vesselId===state.targetVesselId)||eligible.sort((a,b)=>distance(enemy,a.ship)-distance(enemy,b.ship))[0];
     if(!target){
       state.phase='idle';state.remaining=0;state.targetVesselId=null;state.targetId=null;enemy.active=false;enemy.targetVesselId=null;enemy.targetId=null;

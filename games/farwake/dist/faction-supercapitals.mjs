@@ -132,7 +132,10 @@ export function stepFactionSupercapitals(world,delta,{participants=[],onEvent}={
  for(const actor of (world?.traffic||[]).filter(isFactionSupercapital)){
   if(actor.hp<=0)continue;const state=actor.supercapitalState;state.clock+=dt;state.hitRemaining=Math.max(0,state.hitRemaining-dt);
   if(!state.hitRemaining)actor.shield=Math.min(actor.maxShield,actor.shield+getShipClass(actor.classId).systems.shieldRecharge*dt);
-  const eligible=[...byHull.values()].filter(p=>state.hostileVesselIds.includes(p.vesselId)&&distance(actor,p.ship)<3200),target=eligible.find(p=>p.vesselId===state.targetVesselId)||eligible.sort((a,b)=>distance(actor,a.ship)-distance(actor,b.ship))[0];
+  // Last Accord keeps the incident for inspection after pursuit ends. A prior
+  // attack is not an order to shoot a surrendered or returning hull forever.
+  const pursuing=p=>actor.id!==SOL_FLAGSHIP_ID||!world.solCordon||world.solCordon.visits?.[p.vesselId]?.aggressive===true;
+  const eligible=[...byHull.values()].filter(p=>state.hostileVesselIds.includes(p.vesselId)&&pursuing(p)&&distance(actor,p.ship)<3200),target=eligible.find(p=>p.vesselId===state.targetVesselId)||eligible.sort((a,b)=>distance(actor,a.ship)-distance(actor,b.ship))[0];
   if(!target){state.phase='idle';state.remaining=0;state.targetVesselId=null;state.targetId=null;actor.targetVesselId=null;actor.targetId=null;actor.active=false;continue;}
   if(state.targetVesselId&&state.targetVesselId!==target.vesselId&&state.phase==='windup'){state.phase='idle';state.remaining=0;}
   actor.active=true;actor.targetVesselId=state.targetVesselId=target.vesselId;actor.targetId=state.targetId=target.id||target.vesselId;

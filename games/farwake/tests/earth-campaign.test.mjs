@@ -41,14 +41,28 @@ function winDefense(game){
  assert.equal(game.earthCampaignStatus().status,'ready');return ok(act(game));
 }
 
-test('sixteen numbered missions are discoverable remotely without inventing existing Earth clearance',()=>{
+test('twenty numbered missions are discoverable remotely without inventing existing Earth clearance',()=>{
  const game=fresh('earth-remote-lead');go(game,{systemId:'nacre',x:600,y:300});
- const lead=game.narrativeBoard().available.find(thread=>thread.id===id);assert.ok(lead);assert.equal(lead.actions[0].available,true);assert.equal(lead.campaign.missionCount,16);
+ const lead=game.narrativeBoard().available.find(thread=>thread.id===id);assert.ok(lead);assert.equal(lead.actions[0].available,true);assert.equal(lead.campaign.missionCount,20);
  const before=[...game.state.flags];accept(game);assert.equal(current(game).id,'tinbell-reading');assert.deepEqual(game.state.flags,before);
  toCurrent(game);assert.equal(act(game).code,'requirements');assert.equal(record(game).stage,1);
- assert.deepEqual([...new Set(EARTH_CAMPAIGN.stages.map(step=>step.mission))],Array.from({length:16},(_,index)=>index+1));
+ assert.deepEqual([...new Set(EARTH_CAMPAIGN.stages.map(step=>step.mission))],Array.from({length:20},(_,index)=>index+1));
  go(game,{systemId:'sol',x:0,y:0});const earth=game.system.bodies.find(body=>body.id==='earth');Object.assign(game.state.ship,{x:earth.x,y:earth.y+earth.radius+60});assert.equal(game.dock('earth').approach,true);assert.equal(game.state.mode,'ship');assert.equal(game.hasFlag('landed_earth'),false);
  for(const contactId of ['earth-ines','earth-vale']){const contact=questContact(contactId);go(game,{...contact,entityId:`quest:${contactId}`});assert.ok(ok(game.inspectContact(`quest:${contactId}`)).contact);}
+});
+
+test('existing final-act save positions retain their pending action while showing distinct progress phases',()=>{
+ // These numeric positions are from the released 0.41 save layout, before the
+ // final inquiry was split into visible missions. Do not derive them from the new catalog.
+ for(const[index,stageId,mission]of[[28,'sirius-baseline',17],[31,'nacre-controls',18],[34,'earth-final-proof',19],[37,'earth-allegiance',20]]){
+  const game=fresh(`earth-existing-checkpoint-${index}`);allowExistingStory(game);accept(game);
+  record(game).stage=index;record(game).choices['manifest-choice']='public';
+  const restored=Game.fromSave(game.save());
+  assert.equal(record(restored).stage,index);assert.equal(current(restored).id,stageId);
+  assert.equal(restored.earthCampaignStatus().missionNumber,mission);assert.equal(restored.earthCampaignStatus().missionCount,20);
+  assert.equal(record(restored).status,'active');assert.equal(record(restored).choices['manifest-choice'],'public');
+  assert.ok(!restored.hasFlag('thread:earth_truth_verified'),'Re-labeling progress must not manufacture the final evidence.');
+ }
 });
 
 test('campaign rescue needs physical range, one genuinely spare berth, and the same hull at the drop zone',()=>{

@@ -66,6 +66,17 @@ function finale(account = 'public', allegiance = 'rogue', seed = 'earth-final-de
   finishThread(game, EARTH_CAMPAIGN_ID, { 'earth-account': account, 'earth-allegiance': allegiance });
   return game;
 }
+function departScreened(game, destination = 'alpha-centauri') {
+  ok(game.launch()); game.state.ship.fuel = game.state.ship.maxFuel;
+  assert.equal(game.travel(destination).code, 'sol-screening', 'Story clearance cannot substitute for a current departure check.');
+  reach(game, { systemId: 'sol', bodyId: 'threshold', entityId: 'quest:earth-sol' });
+  const started = ok(game.service('sol-screen'));
+  if (started.processing) {
+    for (let tick = 0; tick < 151; tick++) game.stepSolScreening(.1);
+    ok(game.service('sol-screen'));
+  }
+  ok(game.launch()); game.state.ship.fuel = game.state.ship.maxFuel; ok(game.travel(destination));
+}
 
 test('late evidence is earned at its physical source and the final decisions cannot precede it', () => {
   const game = fresh('late-evidence-guard'); ok(game.threadAction({ threadId: EARTH_CAMPAIGN_ID, action: 'accept' }));
@@ -89,7 +100,7 @@ test('all account and allegiance combinations preserve the same truth and permit
     assert.equal(status.completed, true); assert.equal(status.continuing, true); assert.ok(!game.state.person.down);
     assert.ok(status.nextThreads.some(thread => thread.id.startsWith('earth_service_'))); assert.ok(status.nextThreads.some(thread => !thread.id.startsWith('earth_service_')));
     const credits = game.state.credits; assert.equal(game.threadAction({ threadId: EARTH_CAMPAIGN_ID, action: 'advance' }).code, 'duplicate'); assert.equal(game.state.credits, credits);
-    ok(game.launch()); game.state.ship.fuel = game.state.ship.maxFuel; ok(game.travel('alpha-centauri'));
+    departScreened(game);
     const restored = Game.fromSave(game.save()); assert.equal(restored.state.systemId, 'alpha-centauri'); assert.deepEqual(restored.state.knownLore, known);
     assert.equal(restored.earthAftermathStatus().account.id, account); assert.equal(restored.earthAftermathStatus().allegiance.id, allegiance);
   }
@@ -151,7 +162,44 @@ test('contact affiliation supplies paid repeatable field work, enforces a fresh 
   assert.equal(record(game).choices['earth-allegiance'], 'reservoir'); assert.equal(game.earthAftermathStatus().allegiance.id, 'rogue');
   assert.equal(game.narrativeServiceBenefit('repair'), null); game.state.stats.time += 181;
   assert.equal(game.threadAction({ threadId: id, action: 'accept', entityId: 'quest:earth-hale' }).code, 'requirements');
-  ok(game.launch()); game.state.ship.fuel = game.state.ship.maxFuel; ok(game.travel('alpha-centauri'));
+  departScreened(game);
+});
+
+test('the contact’s private-data request needs actual field work and preserves refusal, payment and trust consequences', () => {
+  for (const [disclosure, fee, trustChange] of [['full', 320, -4], ['limited', 140, 0], ['withhold', 0, 0], ['leave', 0, 0]]) {
+    let game = finale('custody', 'reservoir', `contact-consent-${disclosure}`);
+    finishThread(game, 'earth_service_reservoir');
+    const id = 'earth_reservoir_request', definition = questThread(id);
+    reach(game, definition.stages[0].at);
+    assert.equal(game.threadAction({ threadId: id, action: 'accept', entityId: 'quest:earth-hale' }).code, 'requirements');
+    finishThread(game, 'earth_reservoir_watch', { submission: 'share' });
+    reach(game, definition.stages[0].at); ok(game.threadAction({ threadId: id, action: 'accept', entityId: 'quest:earth-hale' }));
+    const before = game.state.credits, trust = game.state.narrative.relations['earth-hale'].trust;
+    assert.equal(act(game, id, 'choose', { choiceId: disclosure }).ok, false);
+    assert.equal(game.state.credits, before); assert.equal(record(game, id).choices.disclosure, undefined);
+    reachStep(game, id); ok(act(game, id));
+    reachStep(game, id); game.state.ship.energy = 7;
+    assert.equal(act(game, id).code, 'energy'); assert.equal(record(game, id).stage, 2);
+    game.state.ship.energy = 8; ok(act(game, id));
+    game = Game.fromSave(game.save());
+    assert.equal(stepFor(game, id).id, 'disclosure');
+    finishThread(game, id, { disclosure });
+    assert.equal(game.state.credits, before + fee);
+    assert.equal(game.state.narrative.relations['earth-hale'].trust, trust + trustChange);
+    assert.equal(record(game, 'earth_reservoir_watch').choices.submission, 'share', 'The new request must not rewrite the earlier field-work choice.');
+    assert.equal(record(game).choices['earth-allegiance'], 'reservoir');
+    assert.equal(game.earthAftermathStatus().allegiance.id, disclosure === 'leave' ? 'rogue' : 'reservoir');
+    assert.equal(game.narrativeServiceBenefit('repair')?.multiplier ?? null, disclosure === 'leave' ? null : .6);
+    reach(game, { systemId: 'sol', bodyId: 'earth', entityId: 'quest:earth-isolated-link' });
+    const receipt = ok(game.inspectQuestObject('quest:earth-isolated-link')).object.text;
+    assert.match(receipt, disclosure === 'full' ? /objection.*cannot be recalled/ : disclosure === 'limited' ? /private crew and access schedule was withheld/ : /no transmission/);
+    const savedTrust = game.state.narrative.relations['earth-hale'].trust;
+    game = Game.fromSave(game.save()); assert.equal(record(game, id).choices.disclosure, disclosure);
+    assert.equal(game.state.narrative.relations['earth-hale'].trust, savedTrust);
+    assert.equal(game.threadAction({ threadId: id, action: 'choose', choiceId: disclosure, entityId: 'quest:earth-hale' }).code, 'duplicate');
+    assert.equal(game.state.credits, before + fee, 'The one-time request cannot repeat its payment or relationship effect.');
+    assert.equal(game.earthAftermathStatus().continuing, true);
+  }
 });
 
 test('one captain’s final lie and allegiance do not grant another captain evidence, choices or obligations', () => {

@@ -2,13 +2,23 @@
 
 Authoring direction recorded 2026-11-26 and implemented in Farwake 0.39.0 / Nightglass 0.4.0. The earlier source audit remains below as implementation history.
 
-## Current Sol approach · 0.41.0
+## Current Sol approach · 0.42.0
 
 The user replaced the menu lock with a physical cordon. Any ship with ordinary fold range and fuel can attempt Sol. An unscreened arrival sees damaged Earth and orbital wreckage while a short radio challenge leaves the controls free. Small, nonaggressive hulls can be caught by TCS Last Accord's tractor and towed into its secure hangar. Larger or aggressive hulls face armed interdiction from the defenses. Ship mass, fittings, working crew, power routing and faction standing affect the encounter. The visible damage is an observation, not the late explanation.
 
 Before capture, the captain can burn out of tractor range, use the available engine counterpulse, comply or make the ordinary return jump. Physical capture puts the captain and any human crewmates in the flagship's brig, with the original hull, cargo and hired crew secured in its hangar. Inspection starts from a 120-second base, bounded to 30–180 seconds after standing, affiliation and compliance. A nearby liaison petition and a supervised ventilation task can each remove 45 seconds once per captured vessel. When the timer ends, the party and original ship return to Threshold. Release creates neither Earth landing permission nor private investigation evidence.
 
 In shared play, one canonical vessel record owns the inspection clock and both reductions. Adding crewmates cannot accelerate the clock or repeat a benefit. The timer advances once while a detained party member is connected, and custody, remaining time and used reductions survive restart. The actual occupants are detained together; an absent owner's skills, standing or private flags do not substitute for those aboard.
+
+### Conduct, route permission and departure screening
+
+These are separate facts. Earned route and landing permission remain personal evidence or the recognized expedition's physical permit. An attack belongs to the hull that fired it: a durable incident record retains the attack count and the count reviewed. Leaving the firing perimeter or making a genuine return jump ends pursuit, but does not erase the incident. On return, a nonaggressive small hull may be inspected; a large hull can complete review at a Threshold service counter. A completed inspection closes the current restriction and clears only that hull's targeted cordon fire. A destroyed holding ship evacuates people without completing their review.
+
+Earth landing marks that actual hull for a quick, free outbound check. An authored physical transfer that requires containment marks a 15-second procedure at Threshold: isolate, verify, collect the release. Remote transmissions and reading sealed evidence do not create exposure. Standing may affect custody paperwork but does not remove a current containment check. The ship, its cargo and its passengers share one procedure; a guest's personal ship is unaffected. The shared clock advances once per hull while a participant is connected at its Threshold berth. Moving the ship pauses the check. New contact invalidates a previous result.
+
+An ordinary early look and retreat remains available with normal fuel and range. After physical contact, protected departure requires the visible Threshold service. Destroying the entire orbital battery screen permits an exceptional unscreened escape while retaining the outstanding check; it grants no legal permission or inspection result. The actual return route ignores cordon fire in both solo and shared play, but independent attacks and boarding still prevent that escape.
+
+Flagship radio reports the current physical state, including pending conduct and departure review. A destroyed contact does not transmit. Current custody and armed danger take precedence over routine screening guidance. Use the existing situation control, Crew & comms and port services for the next step.
 
 Five physical faction flagships use distinct 48-berth supercapital classes:
 

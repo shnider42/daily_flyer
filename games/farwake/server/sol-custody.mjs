@@ -1,6 +1,7 @@
 /** One impound record per physical hull; personal prisoners never replace ownership. */
 import {makeQuarantineRecord,enterQuarantineCell} from '../dist/sol-custody.mjs';
 import {findFactionSupercapital} from '../dist/faction-supercapitals.mjs';
+import {completeSolDepartureScreen} from '../dist/sol-screening.mjs';
 import {clone,EMPTY_INPUT,fail,ok} from './protocol.mjs';
 
 export const SolCustodyAuthority={
@@ -65,6 +66,7 @@ export const SolCustodyAuthority={
   const record=vessel.impound;if(!record||record.remainingSeconds>0)return fail('Inspection has not finished.','custody');
   const body=this._room(vessel.systemId).runtime.bodies.find(body=>body.id==='threshold');
   if(!body)return fail('The screened transfer berth is unavailable.','custody');
+  if(!record.emergencyTransfer)completeSolDepartureScreen({state:{ship:vessel.ship},netVesselId:vessel.id,system:this._room(vessel.systemId).runtime});
   vessel.dockedAt=body.id;delete vessel.ship.impoundedBy;Object.assign(vessel.ship,{dockedAt:body.id,x:body.x,y:body.y+body.radius+70,vx:0,vy:0});
   vessel.impound=null;vessel.actor=null;
   const owner=this.captains.get(vessel.ownerId);

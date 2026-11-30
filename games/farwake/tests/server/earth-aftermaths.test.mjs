@@ -77,6 +77,28 @@ test('a continuing convoy defense projects its own live counters without replaci
   assert.equal(quest(b, id), undefined);
 });
 
+test('the false onward authorization is a private broker dispatch at the refusal record, not an order from Suri', async () => {
+  const { realm, a, b } = await fixture('shared-broker-diversion'); completed(a); const id = 'earth_return_followup';
+  land(realm, a, 'hearth', 'kettle', 'quest:silas-voss'); ok(await command(realm, a, id, 'accept', { entityId: 'quest:silas-voss' }));
+  fly(realm, a, id); ok(await command(realm, a, id));
+  const credits = a.game.state.credits, known = [...a.game.state.knownLore], other = JSON.stringify(b.game.state.narrative);
+  land(realm, a, 'sol', 'threshold', 'quest:earth-sol');
+  assert.equal((await command(realm, a, id, 'choose', { entityId: 'quest:earth-sol', choiceId: 'continue' })).ok, false);
+  assert.equal(a.game.state.credits, credits); assert.equal(quest(a, id).choices.route, undefined);
+  walk(realm, a, 'quest:earth-recall-console');
+  const trust = a.game.state.narrative.relations['earth-sol']?.trust || 0;
+  ok(await command(realm, a, id, 'choose', { entityId: 'quest:earth-recall-console', choiceId: 'continue' }));
+  assert.equal(a.game.state.credits, credits + 350); assert.equal(a.game.state.narrative.relations['earth-sol'].trust, trust - 4);
+  assert.equal(quest(a, id).choices.route, 'continue'); assert.equal(quest(a, id).stage, 3);
+  assert.deepEqual(a.game.state.knownLore, known); assert.equal(JSON.stringify(b.game.state.narrative), other);
+  assert.equal(b.game.hasFlag('thread:earth_false_return_reaffirmed'), false);
+  assert.equal((await command(realm, a, id, 'choose', { entityId: 'quest:earth-recall-console', choiceId: 'continue' })).ok, false);
+  assert.equal(a.game.state.credits, credits + 350);
+  const restored = new Realm({ id: realm.id, snapshot: realm.document(), persistence });
+  assert.equal(quest(restored.captains.get(a.id), id).choices.route, 'continue');
+  assert.equal(quest(restored.captains.get(b.id), id), undefined);
+});
+
 test('post-finale convoy scanning and rescue use actual helm authority, berths, carrier identity and durable delivery', async () => {
   let { realm, a, b } = await fixture('shared-aftermath-convoy'); completed(a); const id = 'earth_return_followup';
   land(realm, a, 'hearth', 'kettle', 'quest:silas-voss'); ok(await command(realm, a, id, 'accept', { entityId: 'quest:silas-voss' }));

@@ -20,6 +20,16 @@ export function custodyGuidePrompt(game){
   body:status.detail||status.compact,compactBody:status.compact,controlTarget:'situationButton',highlight:false};
 }
 
+export function screeningPresentation(game){
+ const status=game?.solScreeningStatus?.();if(!status?.required||game?.custodyStatus?.())return null;
+ return{...status,visible:true,identity:status.title,compact:status.phase==='processing'?(status.remainingSeconds?`${clock(status.remainingSeconds)} · Keep this ship at Threshold.`:'Collect the result at a Threshold service counter.'):'Visit Threshold’s port services. Tap for inspection details.',tone:'warning'};
+}
+
+export function screeningGuidePrompt(game){
+ const status=screeningPresentation(game);if(!status)return null;
+ return{id:`route:sol-screening:${status.phase}`,topicId:'sol-screening',flow:'route',critical:true,title:status.title,body:status.detail,compactBody:status.compact,controlTarget:'situationButton',highlight:false};
+}
+
 /** Nearby entries are supplied by the same proximity/visibility rule as E/Use. */
 export function createCrewCommsUI({getGame,getNetwork=()=>null,getAwareness=()=>null,getContacts=()=>[],dialog,invoke,acceptResult,
  openCrew,openOnline,openRecentMessages,onChange=()=>{}}){
@@ -29,7 +39,7 @@ export function createCrewCommsUI({getGame,getNetwork=()=>null,getAwareness=()=>
  const context=()=>({game:getGame(),captainId:getGame()?.state?.multiplayer?.captainId,revision,kind:dialog.kind});
  const current=owner=>owner.game===getGame()&&owner.captainId===getGame()?.state?.multiplayer?.captainId&&owner.revision===revision&&dialog.opened&&owner.kind===dialog.kind;
  const publicContacts=()=>(getContacts()||[]).filter(contact=>contact?.id&&contact.available!==false&&typeof contact.open==='function').slice(0,4);
- const snapshot=()=>{const status=custodyPresentation(getGame());return JSON.stringify({custody:status&&{phase:status.phase,title:status.title,countdown:status.countdown,detail:status.detail,captorName:status.captorName,vesselName:status.vesselName,factors:status.factors,actions:status.actions},contacts:publicContacts().map(({id,label,detail})=>({id,label,detail})),crew:getGame()?.livingCrew?.map(({id,name,health,status})=>({id,name,health,status})),awareness:getAwareness(),connected:getNetwork()?.connected});};
+ const snapshot=()=>{const status=custodyPresentation(getGame());return JSON.stringify({screening:screeningPresentation(getGame()),custody:status&&{phase:status.phase,title:status.title,countdown:status.countdown,detail:status.detail,captorName:status.captorName,vesselName:status.vesselName,factors:status.factors,actions:status.actions},contacts:publicContacts().map(({id,label,detail})=>({id,label,detail})),crew:getGame()?.livingCrew?.map(({id,name,health,status})=>({id,name,health,status})),awareness:getAwareness(),connected:getNetwork()?.connected});};
  function begin(title,kind,eyebrow){revision++;dialog.open(title,kind,{eyebrow});const root=append(dialog.body,'div','crew-comms');view=kind;return root;}
  function message(root,heading,detail,{warning=false}={}){
   const card=append(root,'section',`comms-status${warning?' comms-warning':''}`);append(card,'strong','',heading);if(detail)append(card,'p','',detail);return card;
@@ -43,6 +53,7 @@ export function createCrewCommsUI({getGame,getNetwork=()=>null,getAwareness=()=>
   const game=getGame(),network=getNetwork(),awareness=getAwareness(),status=custodyPresentation(game),contacts=publicContacts();
   const root=begin('Crew & comms','crew-comms',network?'SHARED GALAXY · LIVE COMMUNICATIONS':'SHIP COMPUTER · PEOPLE & MESSAGES');
   if(status)row(root,{id:'custody',label:status.identity,detail:status.compact,action:openCustody});
+  const screening=screeningPresentation(game);if(screening)row(root,{id:'sol-screening',label:screening.identity,detail:screening.compact,action:openScreening});
   const crew=game?.livingCrew||[],names=crew.slice(0,2).map(member=>member.name).filter(Boolean).join(', ');
   row(root,{id:'manifest',label:'Crew manifest',detail:crew.length?`${crew.length} living crewmate${crew.length===1?'':'s'}${names?' · '+names:''}${crew.length>2?' +'+(crew.length-2):''}`:'Crew, berths, health and hiring',action:openCrew});
   row(root,{id:'shared-crew',label:network?'Shared crew & boarding':'Play together',detail:network?.connected?awareness?.detail||'Captains, invitations and ship permissions':network?'Reconnecting to your galaxy':'Create or join a shared galaxy',action:openOnline});
@@ -74,10 +85,25 @@ export function createCrewCommsUI({getGame,getNetwork=()=>null,getAwareness=()=>
   try{const answer=await invoke('custodyAction',{action:id});if(!current(waiting))return;acceptResult(answer);if(answer?.ok)onChange(answer);}
   finally{pending=false;if(current(waiting))openCustody();}
  }
- function refresh(){
-  if(pending||!dialog.opened||dialog.kind!==view||!['crew-comms','custody'].includes(view))return false;
-  const next=snapshot();if(next===signature)return false;
-  if(view==='custody')openCustody();else open();return true;
+ function openScreening(){
+  const status=screeningPresentation(getGame()),root=begin('Threshold inspection','sol-screening','SHIP, CARGO & PASSENGERS');
+  if(!status){message(root,'No pending inspection','This hull has no pending departure screen or cordon conduct review.');}
+  else{
+   message(root,status.title,status.detail,{warning:true});
+   if(status.atThreshold)append(root,'p','comms-location','Stand near a port service counter to submit or collect the result.');
+   const owner=context();
+   dialog.choices([{id:'sol-screen',label:status.actionLabel,detail:status.enabled?'Threshold port service · no fee':status.reason,disabled:pending||!status.enabled,action:async()=>{
+    if(pending||!current(owner))return;pending=true;openScreening();const waiting=context();
+    try{const answer=await invoke('service',{action:'sol-screen'});if(!current(waiting))return;acceptResult(answer);if(answer?.ok)onChange(answer);}
+    finally{pending=false;if(current(waiting))openScreening();}
+   }}]);
+  }
+  dialog.choices([{label:'Return to the world',action:()=>dialog.close()},{label:'Crew & comms',action:open}]);signature=snapshot();return root;
  }
- return{open,openCustody,refresh};
+ function refresh(){
+  if(pending||!dialog.opened||dialog.kind!==view||!['crew-comms','custody','sol-screening'].includes(view))return false;
+  const next=snapshot();if(next===signature)return false;
+  if(view==='custody')openCustody();else if(view==='sol-screening')openScreening();else open();return true;
+ }
+ return{open,openCustody,openScreening,refresh};
 }

@@ -77,6 +77,9 @@ import { GALAXY_EPOCH, requireCurrentGalaxy } from './galaxy-epoch.mjs';
 import { isPublicOrigin, solEntryAccess, solLandingAccess } from './sol-access.mjs';
 import {installSolCordon,captureSolCordon,stepSolCordon,beginSolVisit,beginEarthApproach,recordSolCordonAggression,recordSolCordonDefeat} from './sol-cordon.mjs';
 import {SolCustodyRules} from './sol-custody.mjs';
+import {SolScreeningRules,markSolExposure,solDepartureAccess} from './sol-screening.mjs';
+import {trafficRadioReply} from './traffic-dialogue.mjs';
+import {solCordonRetreat} from './sol-cordon.mjs';
 import {installFactionSupercapitals,captureFactionSupercapitals,stepFactionSupercapitals,damageFactionSupercapital,factionSupercapitalHit,supercapitalHullHit} from './faction-supercapitals.mjs';
 import {peopleEventSource,recordPeopleEvent} from './people-event-rules.mjs';
 import { applySystemIdentityContext } from './system-identity.mjs';
@@ -234,6 +237,7 @@ export class Game {
     this.issueServiceWeapon();
     this.initializeMilitaryRecovery();
     this.initializeSolCustody();
+    this.initializeSolScreening();
     this.initializeWarzone();
     if(this.state.interior?.location?.site?.military)this._restoreExploration();
     this.initializeRescueOccupants();
@@ -656,7 +660,8 @@ export class Game {
     this.state.stats.time+=dt;
     if(!this._sharedWorld&&this.medicalRecoveryActive())input={};
     if(!this._sharedWorld){this.stepMilitaryRecovery(dt);this.stepSolCustody(dt);if(this.militaryRecoveryStatus()?.detained||this.state.custody?.phase==='detained')input={...input,fire:false,mine:false,boost:false};}
-    for(const key of ['_shotTimer','_hitTimer','_recoveryTimer','_boardingShotTimer','_repairTimer','_crewHealTimer','_damageControlTimer'])this[key]=Math.max(0,finite(this[key])-dt);
+    for(const key of ['_shotTimer','_hitTimer','_solCordonHitRemaining','_solIndependentHitRemaining','_recoveryTimer','_boardingShotTimer','_repairTimer','_crewHealTimer','_damageControlTimer'])this[key]=Math.max(0,finite(this[key])-dt);
+    this.stepSolScreening(dt);
     advanceGunneryCooldowns(this.state.ship,dt);
     this.stepNpcContract(dt,input);
     const sh=this.state.ship;
@@ -952,7 +957,7 @@ export class Game {
         const collision=hits[0];if(!collision)continue;b.ttl=0;
         if(collision.supercapital){
           const capital=collision.supercapital,result=damageFactionSupercapital(capital,b.damage,{sourceVesselId:b.vesselId});
-          if(this.system.solCordon&&shooter)recordSolCordonAggression(this.system,{solCordon:true},shooter);
+          if(this.system.solCordon&&shooter)recordSolCordonAggression(this.system,{solCordon:true,id:capital.id},shooter);
           this._worldEvent('hit',{id:`${b.id}:hit`,systemId:this.state.systemId,attackerId:b.ownerId,sourceVesselId:b.vesselId,x:b.x,y:b.y,target:'enemy',targetId:capital.id,vesselId:capital.id,damage:result.damage});
           if(result.destroyed&&!this._record().defeated.includes(capital.id))this._record().defeated.push(capital.id);
           continue;
@@ -1005,6 +1010,10 @@ export class Game {
     this.recordPassengerDamage(hullDamage);
     if(hullDamage>0)this.netOnHullDamaged?.({...details,hullDamage});
     this._hitTimer = getHullSystems(sh.classId).shieldDelay;
+    if(this.state.systemId==='sol'&&absorbed+hullDamage>0){
+      const cordon=details.solCordon===true||details.bullet?.solCordon===true||this.system.enemies.some(enemy=>enemy.solCordon&&[details.sourceId,details.sourceVesselId].includes(enemy.id));
+      const timer=cordon?'_solCordonHitRemaining':'_solIndependentHitRemaining';this[timer]=Math.max(finite(this[timer]),this._hitTimer);
+    }
     if(sh.hull<=0){
       this._worldEvent('vessel-destroyed',{vesselId:this.netVesselId||sh.id,name:sh.name,...details});
       if(this.netOnShipDestroyed?.({vesselId:this.netVesselId||sh.id,...details})===true)return;
@@ -1081,13 +1090,8 @@ export class Game {
     if(trafficHailDistance(contact,this.state.ship)>PEACEKEEPER_HAIL_DISTANCE)return this._fail('Move within local radio range of the vessel.','distance');
     const hull=getShipClass(contact.classId),faction=FACTIONS.find(f=>f.id===contact.faction)?.name||'Independent';
     const keeper=isPeacekeeper(contact),permission=keeper?militaryPortAccess(this,contact.faction):null;
-    const clearance=keeper&&permission.ok;
-    const message=keeper?(clearance?
-      '“Service identity confirmed. Resolute operations. You may use the duty channel for fleet traffic. Keep the civilian approach clear and maintain separation. Docking is not authorized.”':
-      permission.code==='military-standing'?'“Vessel calling Resolute: your service clearance is suspended. Withdraw from our patrol envelope. Do not approach this ship. Resolute out.”':
-      '“Unidentified civilian vessel, this is Freewake warship Resolute. This is a restricted fleet channel. Alter course, maintain separation, and clear our patrol envelope. No boarding or docking is authorized. Resolute out.”'):
-      '“Quiet on our route. Safe travels, captain.”';
-    return this._ok({id:contact.id,name:contact.name,role:TRAFFIC_ROLE_LABELS[contact.trafficRole]||'Local traffic',factionId:contact.faction,faction,classId:hull.id,hull:hull.name,message,clearance,restricted:keeper,status:contact.trafficStatus||'In transit',route:contact.originName&&contact.destinationName?`${contact.originName} → ${contact.destinationName}`:this.currentSystem.name});
+    const reply=trafficRadioReply(this,contact,{peacekeeperPermission:permission});
+    return this._ok({id:contact.id,name:contact.name,role:TRAFFIC_ROLE_LABELS[contact.trafficRole]||'Local traffic',factionId:contact.faction,faction,classId:hull.id,hull:hull.name,status:contact.trafficStatus||'In transit',...reply,route:contact.originName&&contact.destinationName?`${contact.originName} → ${contact.destinationName}`:this.currentSystem.name});
   }
 
   portAccess(body, system = this.currentSystem) {
@@ -1118,6 +1122,7 @@ export class Game {
     this.state.stationView=null;
     this.state.ship.vx = 0; this.state.ship.vy = 0; this.state.ship.angularVelocity=0;
     this.state.ship.dockedAt=body.id;
+    if(body.id==='earth')markSolExposure(this);
     this.state.livelihoods.parkedShip=null;
     this.state.person = { ...this.state.person, x: 480, y: 570, facing: 'up' };
     this.state.stats.dockings++;
@@ -1193,13 +1198,22 @@ export class Game {
     if (dist > this.state.ship.warpRange) return { ...this._fail('Beyond your drive range. Follow nearer stars or upgrade the drive.', 'range'), ...base };
     if (this.state.ship.fuel < fuelCost) return { ...this._fail(`This jump needs ${fuelCost} fuel. Refuel at a port.`, 'fuel'), ...base };
     if (this.state.pendingEncounter) return { ...this._fail('Resolve the open transmission before jumping.', 'encounter'), ...base };
-    return this._ok(base);
+    const departure=solDepartureAccess(this,id);if(!departure.ok)return{...departure,...base};
+    if(!this._sharedWorld&&current.id==='sol'){
+      const retreat=solCordonRetreat(this,id),ship=this.state.ship;
+      const independentHit=finite(this._solIndependentHitRemaining)>0;
+      const hit=this._hitTimer>0&&(!retreat||finite(this._solCordonHitRemaining)<=0||independentHit);
+      const enemy=this.system.enemies.some(enemy=>enemy.hp>0&&enemy.active&&distance(enemy,ship)<700&&(!enemy.solCordon||!retreat&&enemy.targetVesselId===ship.id)&&(!enemy.warzone||enemy.warzoneTargetKind==='player'&&enemy.targetVesselId===ship.id));
+      if(this.state.boarding?.phase==='active'||hit||enemy)return{...this._fail('Clear the immediate attack before jumping. The marked return route remains available through quarantine fire.','combat'),...base};
+    }
+    return this._ok({...base,...(departure.unscreened?{unscreened:true,warning:departure.warning}:{})});
   }
   travel(id) {
     const info = this.travelInfo(id);
     if (!info.ok) return info;
     this._persistRuntime();
     const originSystemId=this.state.systemId;
+    if(info.unscreened)this._log('Unscreened departure',info.warning,'activity');
     this.state.ship.fuel -= info.fuelCost;
     this.state.systemId = id;
     this.state.stats.jumps++;
@@ -2323,6 +2337,7 @@ export class Game {
   }
 
   serviceQuote(action) {
+    if(action==='sol-screen'){const status=this.solScreeningStatus();return status?{action,cost:0,label:status.actionLabel,detail:status.detail,unavailable:!status.enabled,reason:status.reason}:null;}
     if(['repair','refuel','emergency'].includes(action)){
       const access=this.ownShipAccess({atPort:true});if(!access.ok)return {action,cost:0,label:{repair:'Repair hull',refuel:'Fill fuel tanks',emergency:'Emergency port assistance'}[action],unavailable:true,...access};
     }
@@ -2342,6 +2357,7 @@ export class Game {
     return null;
   }
   service(action) {
+    if(action==='sol-screen')return this.solScreeningService();
     if (!this.atInhabitedPort&&!(action==='rest'&&this.atFieldHospital())) return this._fail('Services and trading are available at inhabited ports.', 'mode');
     if(['repair','refuel','emergency'].includes(action)||this.ownsShip&&action.startsWith('sell')){const access=this.ownShipAccess({atPort:true});if(!access.ok)return access;}
     const quote = this.serviceQuote(action);
@@ -2412,5 +2428,5 @@ export class Game {
 
 Object.assign(Game.prototype, ExpeditionRules, NarrativeRules, ProfessionRules, MilitaryCareerRules, RescueRules, ShipRecoveryRules, InteriorDamageRules, LivelihoodRules, NpcContractRules, OpeningMissionRules, PersonalGearRules);
 Object.assign(Game.prototype,GunneryRules,GamblingRules,FieldWorkRules,PersonalFireRules);
-Object.assign(Game.prototype,MilitaryRecoveryRules,WarzoneRules,MedicalRecoveryRules,VoyageMemoryRules,SolCustodyRules);
+Object.assign(Game.prototype,MilitaryRecoveryRules,WarzoneRules,MedicalRecoveryRules,VoyageMemoryRules,SolCustodyRules,SolScreeningRules);
 export default Game;

@@ -35,11 +35,17 @@ const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('h
 // morrow:courier [1], and morrow:military-recruiter [2] now explain Sol's physical
 // cordon. Bodies, entity identities/order, geometry, services, every site catalog
 // and interior, and Tinbell's complete surface match. Only Kettle/Morrow hashes change.
+// 0.42 independently imports read-only 5e7da50 modules for raw and built Hearth
+// in farwake, hearth-preservation and floodworks. Only Morrow prose changes:
+// morrow:story data.rumors[2], quest:earth-ines text/data.greeting, and the
+// service-rescue driver's data.rumors[2]. Replacing those exact strings reproduces
+// the baseline hashes of all 18 outdoor surfaces and 84 site interiors; bodies,
+// geometry, entity identities/order, services and site catalogs are unchanged.
 const baseline={
   "farwake": {
     "surfaces": {
       "kettle": "95c8dc18fb629037135eabc078918b70926e3e8559c05ffbf41570678f9b7090",
-      "morrow": "974b3b94f5f326a8f76512894872f4a4edbfd720a8e2a19ebed9fa49aff3eef4",
+      "morrow": "c84fc93f0d8bb5c4e83f903cb56cc0bae92170bb6bffec7050aac1f90d44b375",
       "tinbell": "024de84b793eabd1bd054e25ef48b8ab7e4291ea20e5695f106737e3682efd3b"
     },
     "sites": "843e25fc95e1cfb9cc73e43b601da478e84a59a82af02a37a5c9ad41a884c3a2"
@@ -47,7 +53,7 @@ const baseline={
   "hearth-preservation": {
     "surfaces": {
       "kettle": "c38e5fc10d9fdbecb5bae28bbbf4e64b0c2ba8c0b8187b18263c599ed70f8b12",
-      "morrow": "91dd535422589135749ad7764bdb579adb21e82bd0cdd7eec9d0bbfbb66b2ab0",
+      "morrow": "30eac7249f066b404bf4a0fc31b1084c5a41f2bba472533981cc30319937fd1c",
       "tinbell": "fb31e0e0278d52e9b020513382af2846ac4048bae5fe22a058334979f9951907"
     },
     "sites": "eb9e5d3d1ef8ce03a90105d9a226381d77e5782a4cc9f5a3fb1a9f249d9308b8"

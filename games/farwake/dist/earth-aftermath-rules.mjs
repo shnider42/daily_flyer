@@ -4,7 +4,7 @@ import { earthAftermathDefinitions } from './earth-aftermath-content.mjs';
 const done = (game, id) => game.state.narrative?.quests?.[id]?.status === 'completed';
 const answers = game => game.state.narrative?.quests?.earth_long_silence?.choices || {};
 const has = (game, flag) => game.hasFlag?.(flag) || game.state.flags?.includes(flag);
-const accounts = { public: 'Verified public findings', sanitized: 'Infrastructure cover story', 'false-return': 'Knowingly false all-clear', custody: 'Independent evidence custody' };
+const accounts = { public: 'Verified public findings', sanitized: 'Cover story retaining the danger warning', 'false-return': 'Knowingly false all-clear', custody: 'Independent evidence custody' };
 const allegiances = { concord: 'Continuity containment crews', freewake: 'Freewake relief network', meridian: 'Audited Meridian carriers', lantern: 'Lantern independent observers', cinder: 'Cinder rescue compact', rogue: 'Independent captain', reservoir: 'Reservoir field contact' };
 const agreements = [
   { thread: 'earth_public_followup', label: 'Listening House verification desk', systemId: 'vesper', bodyId: 'listening', rest: .8 },
@@ -59,13 +59,23 @@ export function earthAftermathObjectText(game, id) {
     const route = game.state.narrative.quests.earth_return_followup.choices.route;
     return route === 'recall'
       ? 'Ira Fen’s signed account records your false all-clear, its later retraction and the passenger transports returned to screened berths. Her actual rescue and delivery are recorded separately. The original lie has not been deleted.'
-      : 'Ira Fen’s signed account records your repeated false all-clear, the two transports lost beyond the screened route and the one that turned back. Your convoy’s losses remain attributable to your message. Other captains retain their own missions and choices.';
+      : 'Ira Fen’s signed account records your repeated false all-clear, the two transports lost on the broker’s unauthorized route and the one that turned back. Suri’s refusal and hold order remain in the record beside your private authorization. Your convoy’s losses remain attributable to your message. Other captains retain their own missions and choices.';
   }
   if (id === 'earth-ledger-contract' && done(game, 'earth_cover_followup')) return game.state.narrative.quests.earth_cover_followup.choices.reply === 'correct'
-    ? 'Your false infrastructure explanation remains in the file beside your signed correction and the biological evidence it now acknowledges.'
-    : 'Your infrastructure explanation remains beside the witness report it contradicts. You signed a second statement maintaining the false explanation.';
-  if (id === 'earth-isolated-link' && done(game, 'earth_service_reservoir')) return has(game, 'thread:earth_reservoir_left')
-    ? 'The physical break remains closed. Your old cooperation agreement is preserved beside your refusal. No continuing service discount or obligation is active.'
-    : 'Your contained contact agreement is filed here. You retain your ship and initiative. Only the observations you choose to submit leave the isolated recorder; living material cannot cross into the shelter.';
+    ? 'Your original cover story remains in the file beside your signed correction, the acknowledged warning and the documented authorization.'
+    : 'Your original cover story remains beside the witness’s warning acknowledgement. Your second statement acknowledges the hazard but maintains that the infrastructure catastrophe was unavoidable, concealing the documented decision.';
+  if (id === 'earth-isolated-link' && done(game, 'earth_service_reservoir')) {
+    const agreement = has(game, 'thread:earth_reservoir_left')
+      ? 'The physical break remains closed. Your old cooperation agreement is preserved beside your refusal. No continuing service discount or obligation is active.'
+      : 'Your contained contact agreement is filed here. You retain your ship and initiative. Only the observations you choose to submit leave the isolated recorder; living material cannot cross into the shelter.';
+    const disclosure = game.state.narrative?.quests?.earth_reservoir_request?.choices?.disclosure;
+    const receipt = {
+      full: ' Your transmission receipt lists the Eridani crews’ private names and maintenance schedule. Their refusal and Hale’s objection are attached; the transmitted copy cannot be recalled.',
+      limited: ' Your Eridani transmission contains only the permitted equipment readings. The private crew and access schedule was withheld.',
+      withhold: ' Your Eridani request receipt records no transmission and no payment. You refused this request while retaining the working agreement.',
+      leave: ' Your Eridani request receipt records no transmission and your decision to end the contact agreement.'
+    }[disclosure] || '';
+    return agreement + receipt;
+  }
   return null;
 }

@@ -1,4 +1,4 @@
-import {createCrewCommsUI,custodyPresentation,custodyGuidePrompt} from './crew-comms-ui.mjs';
+import {createCrewCommsUI,custodyPresentation,custodyGuidePrompt,screeningPresentation,screeningGuidePrompt} from './crew-comms-ui.mjs';
 import {touchControlLayout} from './touch-control-layout.mjs';
 import {solCordonStatus} from './sol-cordon.mjs';
 import {systemActivitiesMarkup,appendAftermathStatus,appendShipBossContacts} from './universe-direction-ui.mjs';
@@ -166,7 +166,7 @@ $('welcomeGuidance').onclick=()=>openHelp();
 $('welcomeGuidance').textContent='Guidance · '+guidancePolicy(settings.guidance).label;
 $('objectiveDetails').onclick=async()=>game.state.mode==='ship'&&game.state.systemId==='sol'&&solCordonStatus(game)?.active?openMap(solCordonStatus(game).originSystemId||'sol'):game.militaryRecoveryStatus?.()&&!game.militaryRecoveryStatus().arrived?openRecoveryStatus():game.state.systemId==='crosswind'?warzoneUI.open():game.state.npcContract?.military?.branchId==='navy'?navyDutyUI.open():activeMilitaryCareer()?militaryCareerUI.open():game.state.npcContract?.active?livelihoodUI.openDuty():game.openingMissionStatus?.().active?openingUI.openLog():trackedThreadId==='@field-work'?fieldWorkUI.open():trackedThreadId==='@profession'?narrativeUI.openProfessions():trackedThreadId==='@passenger'?narrativeUI.openBoard():trackedThreadId?narrativeUI.openThread(trackedThreadId):openJournal('missions');
 $('mobileReadout').onclick=()=>playing?openShip():openSettings();
-$('situationButton').onclick=()=>{if(!playing)return;if(game.custodyStatus?.())crewCommsUI.openCustody();else if(game.state.systemId==='crosswind')warzoneUI.open();else militaryCareerUI.open();};
+$('situationButton').onclick=()=>{if(!playing)return;if(game.custodyStatus?.())crewCommsUI.openCustody();else if(game.solScreeningStatus?.())crewCommsUI.openScreening();else if(game.state.systemId==='crosswind')warzoneUI.open();else militaryCareerUI.open();};
 hudText($('menuThemeCredit'),MENU_THEME.credit);
 if(typeof ResizeObserver==='function'){
  new ResizeObserver(entries=>{const height=Math.ceil(entries[0]?.borderBoxSize?.[0]?.blockSize||$('situationButton').getBoundingClientRect().height);if(height>0){document.body.style.setProperty('--situation-height',height+'px');labelLayoutDirty=true;}}).observe($('situationButton'));
@@ -900,6 +900,8 @@ function openMarket(){
 function renderPortServices(onComplete){
  dialog.body.insertAdjacentHTML('beforeend',`<div class="stat-grid"><div class="stat-cell"><small>ORE</small><strong>${game.state.cargo.ore}</strong></div><div class="stat-cell"><small>CRYSTAL</small><strong>${game.state.cargo.crystal}</strong></div><div class="stat-cell"><small>HOLD USED</small><strong>${game.cargoUsed}/${game.state.ship.cargoCap}</strong></div></div><p>Keep enough ore for your next upgrade. Local prices include your standing with the port’s faction and any support you have earned.</p>`);
  const items=[];
+ const screening=game.serviceQuote('sol-screen');
+ if(screening&&game.state.locationId==='threshold')items.push({id:'service:sol-screen',label:screening.label,detail:screening.detail,disabled:screening.unavailable,action:()=>runMenuAction('service',{action:'sol-screen'},onComplete)});
  for(const key of ['sellOre','sellCrystal','refuel','repair','emergency']){
   const q=game.serviceQuote(key),detail=key==='emergency'?`Cost 0 cr · You have ${fmt(game.state.credits)} cr. Enough fuel to leave, in exchange for Freewake standing.`:key.startsWith('sell')?`Sell ${q.ore||q.crystal} ${key==='sellOre'?'ore':'crystal'} from your hold. You have ${fmt(game.state.credits)} cr · After: ${fmt(game.state.credits+q.value)} cr`:costDetail(q.cost);
   items.push({id:'service:'+key,label:key==='sellOre'?`Sell all ore · ${q.value} cr`:key==='sellCrystal'?`Sell all crystal · ${q.value} cr`:q.label+(q.cost?` · ${q.cost} cr`:''),detail:[detail,q.support].filter(Boolean).join(' · '),disabled:key.startsWith('sell')?!q.value:key==='emergency'?game.state.credits>=24||game.state.ship.fuel>=10:!q.cost||q.cost>game.state.credits,action:()=>runMenuAction('service',{action:key},onComplete)});
@@ -1136,18 +1138,18 @@ function nearbyCommsContacts(){
  return[{id:target.id,label:(target.type==='hail'?'Hail ':'Talk with ')+(target.name||'nearby contact'),detail:target.type==='hail'?'Local ship channel':'A conversation within reach',open:()=>{const current=nearby();if(current?.id!==target.id||current.type!==target.type){toast('That contact has moved out of reach.','info');crewCommsUI.open();return;}dialog.close();interact();}}];
 }
 function updateSituationHUD(){
- const custody=game.custodyStatus?.()?custodyPresentation(game):null,view=custody?{...custody,visible:true,detail:custody.compact}:situationView(game),button=$('situationButton'),visible=playing&&!testSession&&view.visible;
+ const custody=game.custodyStatus?.()?custodyPresentation(game):null,screening=!custody&&game.solScreeningStatus?.()?screeningPresentation(game):null,localStatus=custody||screening,view=localStatus?{...localStatus,visible:true,detail:localStatus.compact}:situationView(game),button=$('situationButton'),visible=playing&&!testSession&&view.visible;
  if(button.hidden===visible){button.hidden=!visible;labelLayoutDirty=true;}
  document.body.classList.toggle('situation-visible',visible);
  if(!visible)return;
- const identityChanged=hudText($('situationIdentity'),(custody?'':'Your side: ')+view.identity),detailChanged=hudText($('situationDetail'),view.detail);
+ const identityChanged=hudText($('situationIdentity'),(localStatus?'':'Your side: ')+view.identity),detailChanged=hudText($('situationDetail'),view.detail);
  button.dataset.custody=String(!!custody);
  if(identityChanged||detailChanged)labelLayoutDirty=true;button.dataset.tone=view.tone;
- button.setAttribute('aria-label',(custody?'':'Your side: ')+view.identity+'. '+view.detail+'. Open your situation and choices.');
+ button.setAttribute('aria-label',(localStatus?'':'Your side: ')+view.identity+'. '+view.detail+'. Open your situation and choices.');
 }
 function updateHUD(){
  hudDirty=false;
- if(dialog.opened){narrativeUI.refreshCampaign();warzoneUI.refresh();if(['crew-comms','custody'].includes(dialog.kind))crewCommsUI.refresh();}
+ if(dialog.opened){narrativeUI.refreshCampaign();warzoneUI.refresh();if(['crew-comms','custody','sol-screening'].includes(dialog.kind))crewCommsUI.refresh();}
  syncFoldDriveTarget();
  updateSituationHUD();
  updateRecoveryHUD();
@@ -1709,6 +1711,7 @@ function chooseGuidancePrompt(context,prompt,{requested=false,target=nearby()}={
  if(game.custodyStatus?.())return custodyGuidePrompt(game);
  const cordon=game.state.mode==='ship'&&game.state.systemId==='sol'?solCordonStatus(game):null;
  if(cordon?.active){const origin=game.galaxy?.find(system=>system.id===cordon.originSystemId)?.name;return{id:'route:sol-cordon:'+cordon.phase,topicId:'sol-cordon',flow:'route',critical:true,title:cordon.phase==='warning'?'Quarantine challenge':'Withdraw from the cordon',body:cordon.text||'Boost away from Earth. Use the Galaxy chart to withdraw.',compactBody:`${cordon.phase==='warning'?Math.ceil(cordon.seconds)+'s · ':''}Boost away from Earth. MAP${origin?' · '+origin:''} to withdraw.`,controlTarget:'mapButton',highlight:false};}
+ const screening=game.solScreeningStatus?.()?screeningGuidePrompt(game):null;if(screening&&!context.combat?.active&&!context.ship?.threat&&!nearbyShipThreat(game))return screening;
  if(settings.guidance==='expert'&&!requested)return null;
  const recovery=game.militaryRecoveryStatus?.(),military=activeMilitaryCareer(),opening=game.openingMissionStatus?.();
  const site=game.state.interior?.location?.site;
@@ -1757,6 +1760,7 @@ function openFlightMenu(){
  dialog.html(`<div class="flight-menu-goal"><small>${esc($('objectiveKind').textContent)}</small><strong>${esc($('objectiveTitle').textContent)}</strong><p>${esc($('objectiveText').textContent)}</p></div><div id="flightMenuGrid" class="flight-menu-grid"></div>`);
  const entries=[['Power',`${POWER_LABELS[powerProfile(game.state.ship).mode]} reactor routing`,openPowerRouting],['Personal gear',getPersonalWeapon(game.state.person).name,()=>personalGearUI.open()],['Map',game.state.mode==='person'?'Find a person or place':'Set your next course',()=>openMap(game.state.systemId,game.state.mode==='person'?'local':'galaxy')],['Log','Stories, campaigns & current jobs',()=>openJournal()],['Crew & comms','Crew, nearby channels & recent messages',()=>crewCommsUI.open()],[game.ownsShip?'Ship':'Captain',game.ownsShip?'Cargo, systems & crew':'Work, travel & your first ship',()=>openShip()],['Port services','Paid passage & crew work',()=>livelihoodUI.openPort()],['Play together','Friends, boarding & shared service',()=>openOnline()],['Nightlife & tables','Poker, pool & the city of Glimmer',()=>gamblingUI.openGuide()],['Guidance',guidancePolicy(settings.guidance).label+' · next step & field guide',()=>openHelp()],['Settings','Text, controls & guidance',()=>openSettings()],['View','Camera zoom & screen layout',()=>{dialog.close();setViewPanel(true);}]];
  if(!testSession&&game.custodyStatus?.())entries.unshift(['Custody & tractor',game.custodyStatus().title,()=>crewCommsUI.openCustody()]);
+ else if(!testSession&&game.solScreeningStatus?.())entries.unshift(['Threshold inspection',game.solScreeningStatus().title,()=>crewCommsUI.openScreening()]);
  if(!testSession&&game.state.mode==='ship'&&game.state.systemId==='sol'){const cordon=solCordonStatus(game);if(cordon?.active&&cordon.originSystemId)entries.unshift(['Withdraw from Sol','Plot your arrival route out of the cordon',()=>openMap(cordon.originSystemId)]);}
  if(!testSession&&situationView(game).visible)entries.unshift(['Your side & permissions',situationView(game).identity,()=>game.state.systemId==='crosswind'?warzoneUI.open():militaryCareerUI.open()]);
  if(!testSession)entries.unshift(['Quiet Earth','Relay Nine · guided opening on Morrow',openQuietEarthLead]);
