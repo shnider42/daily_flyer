@@ -510,10 +510,11 @@
     "vehicleCrewRelease": {
       "version": "1.24.0",
       "coverage": "14 focused crew simulation cases, 7 complete mission cases, authenticated two-WebSocket-client and reconnect checks, actual async app boarding/selection/trigger handlers, controlled-hull/optics rendering and occupied-driver audio.",
-      "localTwoClientSmoke": "Passed against the real authored Motor Pool spawn/terrain with movement, driver/gunner actions, disconnect/resume and fresh fire, without authority mutation."
+      "localTwoClientSmoke": "Passed against the real authored Motor Pool spawn/terrain with movement, driver/gunner actions, disconnect/resume and fresh fire, without authority mutation.",
+      "productionTwoClientSmoke": "Passed against the live 1.24.0/protocol14 server: real Motor Pool boarding, independent driving and finite-ammo gunfire, ownership/stale-command rejection, disconnect/resume, fresh-trigger gate and safe station transitions; all four original actors retained."
     },
     "fullTests": 746,
-    "frontendBuildTests": 719,
+    "frontendBuildTests": 713,
     "authoritativeServerTests": 392
   },
   "fogDensity": {
