@@ -67,8 +67,9 @@ export const SolScreeningRules={
   const access=this._permittedVessel===this.state.ship?this.ownShipAccess({atPort:true}):this.state.multiplayer?.serverAuthoritative?{ok:this.state.multiplayer.solScreeningAllowed===true}:this.ownShipAccess({atPort:true});
   const atThreshold=this.state.mode==='person'&&!this.state.interior&&this.state.locationId==='threshold'&&access.ok;
   const processing=record?.pending&&record.phase==='processing',seconds=processing?Math.ceil(record.remainingSeconds):0;
+  const runHint=this._sharedWorld||this.state.multiplayer?.serverAuthoritative?'':' Return to the world while the inspection runs; solo menus pause it.';
   const title=processing?(seconds?'Departure inspection in progress':'Departure result ready'):record?.pending?'Departure screening needed':'Cordon conduct review needed';
-  const detail=processing?(seconds?`The sealed transfer is under inspection: ${seconds}s remain. Keep this ship at Threshold. Collect the result from a port service counter.`:'The checks are complete. Collect the departure result from a Threshold port service counter.'):
+  const detail=processing?(seconds?`The sealed transfer is under inspection: ${seconds}s remain. Keep this ship at Threshold.${runHint} Collect the result from a port service counter.`:'The checks are complete. Collect the departure result from a Threshold port service counter.'):
    record?.contained?'Threshold must isolate the transferred people or material, verify containment, then release this ship. The procedure takes 15 seconds and grants no new landing permission.':
    record?.pending?'Earth surface contact needs a quick hull, cargo and passenger check at Threshold. This is separate from your route and landing permission.':
    'This hull has an unresolved attack record. Threshold can review the incident once you reach the refuge. Review closes the current restriction and retains the history.';
