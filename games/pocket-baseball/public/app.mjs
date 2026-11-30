@@ -1,14 +1,15 @@
-import { FrameStats } from './frame-stats.mjs?v=0.8.1';
-import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.8.1';
-import { BallparkRenderer } from './renderer.mjs?v=0.8.1';
-import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.8.1';
-import { BallparkAudio } from './audio.mjs?v=0.8.1';
-import { OnlineSession } from './online.mjs?v=0.8.1';
-import { ONLINE_API_BASE } from './online-config.mjs?v=0.8.1';
-import { DELIVERIES, TEAM_ROSTERS, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.8.1';
-import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.8.1';
+import { FrameStats } from './frame-stats.mjs?v=0.9.0';
+import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.9.0';
+import { BallparkRenderer } from './renderer.mjs?v=0.9.0';
+import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.9.0';
+import { BallparkAudio } from './audio.mjs?v=0.9.0';
+import { OnlineSession } from './online.mjs?v=0.9.0';
+import { ONLINE_API_BASE } from './online-config.mjs?v=0.9.0';
+import { DELIVERIES, TEAM_ROSTERS, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.9.0';
+import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.9.0';
+import { ReplayRecorder, ReplayController, homeRunPresentationActive } from './replay.mjs?v=0.9.0';
 
-const BUILD_VERSION = '0.8.1';
+const BUILD_VERSION = '0.9.0';
 const $ = id => document.getElementById(id);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const text = (element, value) => { const next = String(value); if (element.textContent !== next) element.textContent = next; };
@@ -39,6 +40,7 @@ const refs = Object.fromEntries([
   'practice-pitches','practice-hits','practice-hr','practice-best','role-banner','role-title','role-detail','pitch-readout','pitch-name','pitch-speed','timing-cue','timing-marker','timing-label',
   'status-tip','status-label','status-detail','controls','aim-label','aim-pad','aim-stick','pitch-picker-toggle','pitch-selection','pitch-meter','meter-marker','meter-label','power-button','bunt-button','bunt-warning','secondary-swings','defensive-tactics','tactics-summary','defense-alignment','defense-description','pitchout-button','pitchout-label','action-button','action-label','action-hint',
   'result-card','result-kicker','result-title','result-detail','contact-feedback','next-button','final-menu','line-score','event-toast','pause-dialog','pause-reason','help-dialog',
+  'replay-button','replay-controls','replay-title','replay-play','replay-camera','replay-speed','replay-auto-speed','replay-scrub','replay-time','replay-close','home-run-showcase','home-run-title','home-run-detail','home-run-skip',
   'sound-button','pause-sound','pause-button','help-button','innings','difficulty','guidance','pause-guidance','quality','setup-note',
   'pitcher','opponent-pitcher','pitcher-note','opponent-note','team','opponent-team','team-note','matchup-away','matchup-home','away-abbrev','home-abbrev','away-team-name','home-team-name','roster-ratings-note','field-controls','throw-status','field-control-hint',
   'runner-controls','runner-name','runner-position','runner-target','runner-picker','runner-diamond','runner-route','runner-marker','run-hold','run-hold-label','run-return','run-return-label','runner-control-hint',
@@ -63,6 +65,8 @@ let fightBusy = false, chargeBusy = false, lastHudAt = -Infinity, lastPerformanc
 let lastUpdateCheck = -Infinity, updateAvailable = false;
 let rosterPreparing = false, onlineRosterKey = '', onlineWarmup = null;
 const renderOptions = {};
+const replayRecorder = new ReplayRecorder(), replay = new ReplayController();
+let skippedHomeRunId = null, handledHomeRunId = null, replayScrubbing = false, resumeAfterScrub = false;
 const pressed = new Set();
 let touchMode = matchMedia('(pointer: coarse)').matches;
 refs.app.classList.toggle('touch-mode', touchMode);
@@ -252,6 +256,77 @@ function resetInput() {
 function resetFrameClock() { lastFrame = performance.now(); game.resetClock?.(); }
 function showToast(message, seconds = 2) { text(refs['event-toast'], message); toastUntil = performance.now() + seconds * 1000; visible(refs['event-toast'], true); }
 
+function resetHighlights() {
+  replay.stop(); replayRecorder.reset(); skippedHomeRunId=null; handledHomeRunId=null; replayScrubbing=false;
+  refs.app.classList.remove('replay-active','highlight-active');
+  visible(refs['replay-controls'],false);visible(refs['home-run-showcase'],false);visible(refs['replay-button'],false);
+}
+function startReplay({automatic=false}={}) {
+  const clip=replayRecorder.availableFor(game.state);
+  if(screen!=='game'||paused||isOnlineBlocked()||!clip||refs['roster-dialog'].open||refs['help-dialog'].open)return false;
+  resetInput();meter.active=false;toastUntil=0;visible(refs['event-toast'],false);
+  replay.start(clip,{automatic,camera:clip.kind==='homeRun'?'ball':'broadcast'});
+  updateHighlightHUD();updateHUD();
+  refs['replay-close'].focus({preventScroll:true});
+  return true;
+}
+function closeReplay({focus=true}={}) {
+  const wasActive=replay.active;
+  replay.stop();replayScrubbing=false;resetInput();lastFrame=performance.now();
+  updateHighlightHUD();updateHUD();
+  if(wasActive&&focus)refs['replay-button'].focus({preventScroll:true});
+}
+function skipHomeRun() {
+  if(!game.state.homeRun)return;
+  skippedHomeRunId=game.state.homeRun.id;handledHomeRunId=skippedHomeRunId;
+  updateHighlightHUD();updateHUD();refs['next-button'].focus({preventScroll:true});
+}
+function updateHighlights(dt=0,wallDt=dt) {
+  if(replay.active&&!replay.currentFor(game.state))closeReplay({focus:false});
+  if(!replay.active)replayRecorder.observe(game.state);
+  const hr=game.state.homeRun;
+  if(!replay.active&&!paused&&!isOnlineBlocked()&&hr?.celebrationAllowed&&hr.id!==handledHomeRunId&&hr.id!==skippedHomeRunId&&!homeRunPresentationActive(game.state)&&replayRecorder.availableFor(game.state)) {
+    if(startReplay({automatic:true}))handledHomeRunId=hr.id;
+  }
+  const ended=replay.update(dt,{paused:paused||isOnlineBlocked()||replayScrubbing,wallDt});
+  if(ended){updateHUD();refs['replay-button'].focus({preventScroll:true});}
+  updateHighlightHUD();
+}
+function replayTime(seconds) { const total=Math.floor(Math.max(0,seconds));return `${Math.floor(total/60)}:${String(total%60).padStart(2,'0')}`; }
+function updateHighlightHUD() {
+  const state=game.state,show=screen==='game'&&homeRunPresentationActive(state,skippedHomeRunId)&&!replay.active;
+  refs.app.classList.toggle('replay-active',replay.active);refs.app.classList.toggle('highlight-active',show);
+  visible(refs['replay-controls'],screen==='game'&&replay.active);
+  visible(refs['home-run-showcase'],show);
+  visible(refs['replay-button'],state.phase==='result'&&!!replayRecorder.availableFor(state));
+  if(show){
+    const hr=state.homeRun,celebrating=!hr.active;
+    text(refs['home-run-title'],celebrating?'TOUCH ’EM ALL':'HOME RUN!');
+    const distance=hr.carryDistance??hr.distance??state.result?.distance;
+    text(refs['home-run-detail'],[distance?`${Math.round(distance)} FT`:'',celebrating?hr.batter?.name:hr.lastImpact?.label].filter(Boolean).join(' · '));
+  }
+  if(!replay.active)return;
+  text(refs['replay-title'],replay.clip.title||'The last play');
+  text(refs['replay-play'],replay.playing?'PAUSE':'PLAY');attribute(refs['replay-play'],'aria-label',replay.playing?'Pause replay':'Play replay');
+  if(refs['replay-camera'].value!==replay.camera)refs['replay-camera'].value=replay.camera;
+  const autoSpeed=replay.automatic&&!([.5,1,2].includes(replay.speed));
+  visible(refs['replay-auto-speed'],autoSpeed);
+  if(autoSpeed)text(refs['replay-auto-speed'],`${replay.speed.toFixed(1)}×`);
+  refs['replay-speed'].value=autoSpeed?'auto':String(replay.speed);
+  if(!replayScrubbing)refs['replay-scrub'].value=String(Math.round(replay.elapsed/replay.clip.duration*1000));
+  const position=`${replayTime(replay.elapsed)} / ${replayTime(replay.clip.duration)}`;
+  text(refs['replay-time'],position);attribute(refs['replay-scrub'],'aria-valuetext',position);
+}
+refs['replay-button'].addEventListener('click',()=>startReplay());
+refs['replay-close'].addEventListener('click',()=>closeReplay());
+refs['home-run-skip'].addEventListener('click',skipHomeRun);
+refs['replay-play'].addEventListener('click',()=>{replay.toggle();updateHighlightHUD();});
+refs['replay-camera'].addEventListener('change',event=>{replay.setCamera(event.target.value);updateHighlightHUD();});
+refs['replay-speed'].addEventListener('change',event=>{replay.setSpeed(Number(event.target.value));updateHighlightHUD();});
+refs['replay-scrub'].addEventListener('input',event=>{if(replay.active){replay.seek(Number(event.target.value)/1000*replay.clip.duration);updateHighlightHUD();}});
+refs['replay-scrub'].addEventListener('pointerdown',()=>{if(replay.active){replayScrubbing=true;resumeAfterScrub=replay.playing;replay.playing=false;}});
+for(const name of ['pointerup','pointercancel'])window.addEventListener(name,()=>{if(replayScrubbing){replayScrubbing=false;if(replay.active)replay.playing=resumeAfterScrub;updateHighlightHUD();}});
+
 function rosterChangeReason(side) {
   if(screen==='menu')return '';
   if(game.options.mode==='practice')return 'Choose the practice opponent on the home screen.';
@@ -327,6 +402,7 @@ function renderRoster(force=false) {
 }
 function openRoster(origin='game',section='lineup') {
   if(refs['roster-dialog'].open)return;
+  if(replay.active)closeReplay({focus:false});
   rosterOrigin=screen==='menu'?'menu':(origin==='pause'||paused?'pause':'game');
   rosterPauseAdded=!!online&&!onlinePauseRequested;
   rosterSection=section;rosterBusy=false;rosterSignature='';
@@ -376,7 +452,7 @@ function onlineBase() {
   return ['localhost','127.0.0.1','[::1]'].includes(location.hostname) ? location.origin : (ONLINE_API_BASE || location.origin);
 }
 function isOnlineBlocked() { return !!online && (!online.connected || online.room?.status !== 'playing'); }
-function dispatch(input) { return online ? (!isOnlineBlocked() && online.command(input)) : game.command(input); }
+function dispatch(input) { if(replay.active)return false;return online ? (!isOnlineBlocked() && online.command(input)) : game.command(input); }
 function onlineError(error) {
   const message=typeof error==='string'?error:error?.message||'The room could not be reached. Try again.';
   text(refs['online-status'],message);
@@ -453,6 +529,7 @@ function onlineChanged() {
   }
 }
 function startOnlineGame() {
+  resetHighlights();
   audio.reset();fightBusy=false;chargeBusy=false;
   game=online.game;screen='game';paused=false;helpOrigin=null;lastPhase=null;lastBattingSide=null;
   updateTeamLabels();updateParkDisplay(game.options.park);renderer?.setPark?.(game.options.park);
@@ -522,6 +599,7 @@ async function startGame(mode = 'exhibition', scenario = null) {
   rosterPreparing=true;visible(refs.loading,true);
   try { await renderer?.prepare?.(prefs); } catch(error) { fail(error); return; } finally { rosterPreparing=false;visible(refs.loading,false); }
   disconnectOnline();
+  resetHighlights();
   audio.reset();fightBusy=false;chargeBusy=false;
   frameStats.reset();lastHudAt=-Infinity;
   const seed = (Date.now() ^ Math.floor(performance.now()*1000)) >>> 0;
@@ -543,6 +621,7 @@ async function startGame(mode = 'exhibition', scenario = null) {
   refs.app.focus({ preventScroll: true });
 }
 function returnHome() {
+  resetHighlights();
   disconnectOnline();
   audio.reset();fightBusy=false;chargeBusy=false;
   screen = 'menu'; paused = false; helpOrigin = null; meter.active = false;
@@ -906,7 +985,8 @@ function eventSimulationTime(event) {
   return Math.max(0,game.state.time-interpolation-age);
 }
 function triggerAction(event, power = false, bunt = false) {
-  if(screen!=='game'||paused||isOnlineBlocked()||refs['help-dialog'].open||refs['pause-dialog'].open)return;
+  if(screen!=='game'||paused||replay.active||isOnlineBlocked()||refs['help-dialog'].open||refs['pause-dialog'].open)return;
+  if(homeRunPresentationActive(game.state,skippedHomeRunId)){skipHomeRun();return;}
   unlockAudio();
   const s=game.state;
   if(bunt&&(!game.isBatting||!['windup','pitch'].includes(s.phase)))return;
@@ -936,7 +1016,8 @@ function triggerAction(event, power = false, bunt = false) {
   updateHUD();
 }
 function nextPlay() {
-  if(screen!=='game'||paused||chargeBusy)return;
+  if(screen!=='game'||paused||replay.active||chargeBusy)return;
+  if(homeRunPresentationActive(game.state,skippedHomeRunId)){skipHomeRun();return;}
   unlockAudio();
   if(game.state.phase==='final'){if(online)returnHome();else startGame(game.options.mode,game.options.scenario);return;}
   if(isOnlineBlocked())return;
@@ -1020,6 +1101,14 @@ refs['aim-pad'].addEventListener('contextmenu', event=>event.preventDefault());
 
 function isFormTarget(target) {return target instanceof Element && !!target.closest('input,select,textarea');}
 window.addEventListener('keydown', event => {
+  if(replay.active&&!refs['pause-dialog'].open&&!refs['help-dialog'].open&&!refs['roster-dialog'].open){
+    if(event.code==='Escape'){event.preventDefault();closeReplay();return;}
+    if(isFormTarget(event.target))return;
+    if(['Space','Enter'].includes(event.code)&&event.target instanceof Element&&event.target.closest('button'))return;
+    if(event.code==='Space'){event.preventDefault();if(!event.repeat){replay.toggle();updateHighlightHUD();}}
+    else if(['ArrowLeft','ArrowRight'].includes(event.code)){event.preventDefault();replay.seek(replay.elapsed+(event.code==='ArrowRight'?1:-1));updateHighlightHUD();}
+    return;
+  }
   if (isFormTarget(event.target)) return;
   if (event.code==='Escape') {
     if(refs['help-dialog'].open||refs['roster-dialog'].open)return;
@@ -1177,7 +1266,7 @@ function updateHUD({force=true,now=performance.now()}={}) {
   }
 
   const showResult=['result','half','final'].includes(phase);
-  visible(refs['result-card'],showResult);
+  visible(refs['result-card'],showResult&&!replay.active&&!homeRunPresentationActive(s,skippedHomeRunId));
   const offer=phase==='result'?s.confrontation:null,canChoose=offer?.battingSide===(online?.side??game.options.localSide);
   visible(refs['mound-choice'],!!offer);visible(refs['charge-mound'],!!offer&&canChoose);
   refs['result-card'].classList.toggle('has-mound-choice',!!offer);
@@ -1220,6 +1309,8 @@ function updateHUD({force=true,now=performance.now()}={}) {
 
 function processEvents() {
   for(const event of game.drainEvents()){
+    // The authority stays current online; historical display frames never enter this path.
+    if(replay.active)continue;
     audio.event(event,game.state);
     if(event.type==='run')showToast(event.side===0?'HARBOR SCORES':'FOUNDRY SCORES',1.8);
     if(event.type==='contact'&&event.bunt)showToast('BUNT IN PLAY · WATCH THE RUNNERS',1.1);
@@ -1281,18 +1372,19 @@ function frame(now){
   const workStarted=performance.now();
   try{
     if(screen==='game'&&!paused&&!isOnlineBlocked()){
-      if(aimPointer===null&&game.state.phase!=='brawl'){
+      if(!replay.active&&aimPointer===null&&game.state.phase!=='brawl'){
         const dx=(pressed.has('ArrowRight')||pressed.has('KeyD')?1:0)-(pressed.has('ArrowLeft')||pressed.has('KeyA')?1:0);
         const dy=(pressed.has('ArrowUp')||pressed.has('KeyW')?1:0)-(pressed.has('ArrowDown')||pressed.has('KeyS')?1:0);
         if(dx||dy){aim.x=clamp(aim.x+dx*dt*1.8,-1,1);aim.y=clamp(aim.y+dy*dt*1.8,-1,1);drawAimStick();}
       }
-      if(online)online.update(dt);else game.update(dt);
-      processEvents();updateHUD({force:false,now});
+      if(online)online.update(dt);else if(!replay.active)game.update(dt);
+      updateHighlights(dt,intervalMs/1000);processEvents();updateHUD({force:false,now});
     }
-    if(screen==='game'&&online&&(paused||isOnlineBlocked())){online.update(0);processEvents();updateHUD({force:false,now});}
-    audio.update(game.state,{active:screen==='game',paused:paused||isOnlineBlocked()});
-    Object.assign(renderOptions,{menu:screen==='menu',paused:paused||isOnlineBlocked(),guidance:prefs.guidance,aim,quality:prefs.quality,interpolationAlpha:game.interpolationAlpha,batting:game.isBatting,selectedRunnerId});
-    renderer.render(game.state,dt,renderOptions);
+    if(screen==='game'&&online&&(paused||isOnlineBlocked())){online.update(0);updateHighlights(0);processEvents();updateHUD({force:false,now});}
+    audio.update(game.state,{active:screen==='game',paused:paused||isOnlineBlocked()||replay.active});
+    const displayState=replay.sample()||game.state;
+    Object.assign(renderOptions,{menu:screen==='menu',paused:paused||isOnlineBlocked()||replay.active&&!replay.playing,guidance:prefs.guidance,aim,quality:prefs.quality,interpolationAlpha:replay.active?1:game.interpolationAlpha,batting:game.isBatting,selectedRunnerId:replay.active?null:selectedRunnerId,replay:replay.options,homeRunPresentation:replay.active||game.state.homeRun?.id!==skippedHomeRunId});
+    renderer.render(displayState,dt,renderOptions);
     if(screen==='game'&&!paused&&!isOnlineBlocked())frameStats.record(intervalMs,performance.now()-workStarted);
     updatePerformanceInfo(false,now);
   }catch(error){fail(error);}
@@ -1302,5 +1394,30 @@ requestAnimationFrame(frame);
 // Explicit local inspection hook; it is absent in an ordinary player session.
 if(new URLSearchParams(location.search).has('debug'))window.__baseball={
   get game(){return game;},get renderer(){return renderer;},get rendererKind(){return rendererKind;},get paused(){return paused;},get screen(){return screen;},get aim(){return {...aim};},get selectedRunnerId(){return selectedRunnerId;},
+  get replay(){return {active:replay.active,playing:replay.playing,automatic:replay.automatic,time:replay.elapsed,camera:replay.camera,frames:replayRecorder.clip?.frames.length||0,clip:replayRecorder.clip?.kind||null};},
   startGame,pauseGame,resumeGame,returnHome,updateHUD,triggerAction,controlRunner,throwToBase,
+  stepHighlight(){if(paused){game.update(1/30);updateHighlights(0);processEvents();updateHUD();}},
+  async loadHighlightDemo(kind='homeRun'){
+    await startGame(kind==='practiceHomeRun'?'practice':'exhibition');
+    // Fixture preparation only: normal commands make contact, then a known launch
+    // reaches a real exterior roof. Every subsequent bounce and call is simulated.
+    game=new BaseballGame({...game.options,seed:2003,park:'fenway'});
+    resetHighlights();lastPhase=null;lastBattingSide=null;
+    renderer?.setPark?.('fenway');updateParkDisplay('fenway');
+    const advance=predicate=>{for(let i=0;i<3600&&!predicate(game.state);i++){game.update(STEP);replayRecorder.observe(game.state);}};
+    advance(s=>s.phase==='pitch');
+    Object.assign(game.state.pitch,{target:{x:0,y:1,z:0},aimTarget:null,aiSwing:null,aiRead:null});
+    advance(s=>s.time>=s.pitch.contactAt-.01);
+    game.command({type:'swing',aim:{x:0,y:0},time:game.state.time});
+    advance(s=>s.phase==='live'||s.phase==='result');
+    if(kind!=='fielding'){
+      Object.assign(game.state.ball,{vx:Math.sin(-.49)*40,vy:24,vz:Math.cos(-.49)*40});
+      game.state.lastContact.exitVelocity=104;game.state.lastContact.launchAngle=31;
+    }
+    if(kind==='fielding')advance(s=>s.phase==='result');
+    if(kind==='homeRunResult')advance(s=>s.phase==='result'&&s.homeRun&&!homeRunPresentationActive(s));
+    if(kind==='celebration'){advance(s=>s.phase==='result'&&s.homeRun&&!s.homeRun.active&&s.time>=s.homeRun.settledAt+1.1);pauseGame('Reviewing the home run celebration.',false);}
+    game.drainEvents();resetInput();resetFrameClock();updateHighlights(0);updateHUD();
+    return {kind,phase:game.state.phase};
+  },
 };

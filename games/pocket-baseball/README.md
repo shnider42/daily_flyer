@@ -1,8 +1,47 @@
-# Pocket Baseball — version 0.8.1
+# Pocket Baseball — version 0.9.0
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
 baseball games. Original fictional clubs Boston Harbor and Brooklyn Foundry, plus a selectable fan-made Backyard Kids roster.
+
+## Version 0.9: players, animation, replays, and home runs
+
+This is the second combined patch in the three-release sequence: priorities 3
+and 4. The gameplay changes from 0.8.1 remain in place.
+
+Players have tapered jerseys and limbs, shaped faces and jaws, curved cap bills,
+helmet flaps, smaller facial features, rounded cleats, and articulated gloves.
+Stable facial differences, uniform names and numbers, Backyard accessories, and
+Kenny's seated rig retain each player's identity. The compatibility picture uses
+the same proportions and poses. Running strides respond to actual movement
+speed; batting includes weight transfer and recovery; fielders gather, transfer,
+throw, and recover; feet-first slides ease into their extended pose. Both-handed
+pitch releases and bunt grips still meet their simulated targets.
+
+Meaningful completed plays offer **REPLAY**. **Broadcast**, **Ball cam**, and
+**Field angle** show the same recorded play; use the timeline, **PLAY/PAUSE**,
+and **½× / 1× / 2×** speed controls, then **BACK TO GAME**. Playback is detached
+from scoring, input, RNG, and event audio. One local clip is retained, with a
+bounded 20 Hz recording buffer. Online authority continues receiving updates;
+the replay closes if the match advances to another play.
+
+A legal home run scores once when it clears the fence. The ball then continues
+with gravity and drag, rebounds off shared visible exterior roofs, signs,
+terraces, and tree canopies, and rolls or settles on the ground or a roof.
+Returning caroms can strike the fence from outside. These objects use the same
+positions and dimensions in physics and both pictures. The post-fence flight
+has a 12-second simulation limit, and **SKIP** immediately returns to the result
+controls. **NEXT** starts the next play and clears the old ball.
+
+Exhibition home runs finish with one of three short celebrations: salute, point,
+or a teammate greeting. A brief automatic replay follows and ends within eight
+active wall-clock seconds unless the player takes over its controls. Batting
+practice keeps the full flight and carry-distance record, without celebrations
+or automatic home-run replays. Future modes must explicitly qualify for
+celebrations; adding derby itself belongs to the next patch.
+
+The final paired patch, priorities 5 and 6, remains expanded mound showdowns,
+manager arguments and ejections, and the additional practice/derby modes.
 
 ## Version 0.8.1: defensive decisions, pitch movement, bunts, and running controls
 
@@ -39,9 +78,8 @@ selected, their current movement, and their destination. **HOLD** and **RETURN**
 remain separate actions; occupied bases, forces, and required retouching explain
 when a command is unavailable. The same commands serve solo and private 1v1.
 
-The next paired release covers player models, animations, replays, and home-run
-presentation. The final pair covers expanded mound showdowns, manager arguments
-and ejections, and practice/derby modes.
+The player models, animation, replay, and home-run presentation follow-up is
+included in 0.9 above.
 
 ## Version 0.8: fielding, runners, pitch reads, and player identity
 
@@ -620,6 +658,21 @@ node --test games/pocket-baseball/tests/*.test.mjs
 node games/pocket-baseball/scripts/verify-full-games.mjs
 ```
 
+The 0.9 checks add post-fence velocity continuity, swept roof/sign/tree/fence
+collisions, roof support, bounded settlement, single scoring and walkoffs,
+practice celebration exclusion, carry distance, deterministic restores, and
+online prediction/event deduplication. Replay checks cover bounded recording,
+data isolation, interpolation, backward authority corrections, camera/seek
+controls, wall-clock automatic playback limits, and clearing on the next play.
+Model checks cover body proportions, mesh batching, cached identity, strides,
+recovery, slides, seated celebrations, and both pictures' shared exterior sizes.
+
+`public/check-highlights.html` provides explicit developer buttons for an actual
+home-run flight, a practice homer, a fielding play, a replay, and a paused
+celebration. The fixtures use the real engine, recorder, and normal game controls.
+It is separate from the player menus. The responsive preview also includes
+375 × 667, 430 × 932, 932 × 430, and 1280 × 720 viewports.
+
 The tests cover deterministic 30/60/120 Hz frame partitioning, snapshot replay,
 count rules, forced walks, two-strike fouls, inning endings, walkoffs, home runs,
 fence rebounds, swept collision, rolling friction, physical base arrival,
@@ -640,7 +693,7 @@ contract is also checked against recorded contact results. A browser check is ne
 sound unlock and responsive layout; headless simulation tests do not measure
 real iPhone GPU performance or real network multiplayer behavior.
 
-The 0.8.1 release passed **276 automated checks** and an independent **96-game
+The 0.9 release passed **316 automated checks** and an independent **96-game
 CPU sweep** across all six parks, four seeds, and four club pairings. That sweep
 covered 4,714 pitches, 140 bunt contacts, and 131 successful intermediate relay
 catches from 133 cutoff attempts. Every game finished, including extra innings;
@@ -648,7 +701,7 @@ the longest live play lasted 12.433 simulated seconds. Checks cover runner
 spacing and base occupancy, inning transitions, finite positions, and agreement
 between score and line score. The reproducible sweep is included in `scripts/`.
 
-New regressions check actual pitch projection through both rendering paths,
+The retained gameplay regressions check actual pitch projection through both rendering paths,
 both throwing hands and all delivery slots; visible-only CPU bunt decisions;
 physical bunt hits and sacrifices; outfield interception and distinct roles;
 weak-arm cutoff legs, redirects and snapshot recovery; and direct runner
@@ -661,6 +714,15 @@ runners, and its live destination and action targets were at least 44 pixels
 high. Layout checks used the compatibility renderer; projection, mesh, pose,
 and cache checks also cover the 3D renderer. Physical iPhones and their GPU
 performance were not measured by these checks.
+
+For 0.9, browser review also covered 1280 × 720 desktop framing, the tracked
+rooftop landing, separated celebration actors, a defensive groundout replay,
+camera changes, seeking, speed selection, returning to the unchanged result,
+and skipping a practice homer directly to the next hitter. The replay panel was
+175 pixels tall at 375 × 667 and 106 pixels tall at 932 × 430; its controls were
+at least 44 pixels high. The cloud browser used the compatibility picture, so
+visual QA does not establish WebGL or physical iPhone performance. Automated
+3D mesh, pose, hand-placement, cache, and geometry checks passed separately.
 
 `?debug=1` enables the explicit developer inspection hook. It is absent from
 ordinary sessions and is not an authorization boundary. Online commands are

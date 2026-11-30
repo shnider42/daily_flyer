@@ -3,14 +3,15 @@
  * World units are metres. Home is (0, 0, 0), +z is centre field, +x is first.
  * Input and snapshots are deliberately independent from the browser renderer.
  */
-import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.8.1';
-import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.8.1';
-import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch } from './pitch-flight.mjs?v=0.8.1';
-export { pitchPosition } from './pitch-flight.mjs?v=0.8.1';
-import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow } from './throwing.mjs?v=0.8.1';
-import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.8.1';
-export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.8.1';
-export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.8.1';
+import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.9.0';
+import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.9.0';
+import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch } from './pitch-flight.mjs?v=0.9.0';
+export { pitchPosition } from './pitch-flight.mjs?v=0.9.0';
+import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow } from './throwing.mjs?v=0.9.0';
+import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.9.0';
+import { beginHomeRun, stepHomeRun } from './home-run.mjs?v=0.9.0';
+export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.9.0';
+export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.9.0';
 export const MOUND_RULES = Object.freeze({ hitsToOffer: 2, chargeDuration: 1.5, fightDuration: 10, separateDuration: 1.5 });
 export const FIGHT_ACTIONS = Object.freeze({
   jab: Object.freeze({ label: 'Jab', cost: 23, duration: .66, cooldown: .90, impact: .42 }),
@@ -162,7 +163,7 @@ export class BaseballGame {
       outs: 0, balls: 0, strikes: 0, bases: [null, null, null], score: [0, 0], hits: [0, 0], errors: [0, 0], hitByPitches: [0, 0],
       lineScore: [[0], [0]], battingSide: 0, batterIndex: [0, 0], nextRunnerId: 1, nextPitchId: 1,
       ball: { x: 0, y: 1.85, z: 18.44, prevX: 0, prevY: 1.85, prevZ: 18.44, vx: 0, vy: 0, vz: 0, visible: false, bounced: false, groundBounced: false, wallBounced: false, wallImpactY: null },
-      pitch: null, swing: null, play: null, result: null, lastContact: null,
+      pitch: null, swing: null, play: null, result: null, lastContact: null, homeRun: null,
       fielders: [], runners: [], pending: null,
       defensiveAlignment: ['normal', 'normal'],
       hitterReads: [null, null],
@@ -714,7 +715,7 @@ export class BaseballGame {
       return [...new Set((this.state.ejections?.[side] || []).filter(id => ids.has(id)))];
     });
     this.state.temper = [0, 1].map(side => Math.max(0, Math.floor(finite(this.state.temper?.[side]))));
-    this.state.confrontation ??= null; this.state.brawl ??= null;
+    this.state.confrontation ??= null; this.state.brawl ??= null; this.state.homeRun ??= null;
     if (this.state.fielders.some(f => !f.playerId)) this._syncFielderRoster();
     this._accumulator = clamp(finite(snapshot.accumulator), 0, STEP);
     this._events = [];
@@ -746,7 +747,7 @@ export class BaseballGame {
     if (input.type === 'next') {
       if (s.phase === 'result') {
         if (s.confrontation && !this.isHumanBatting) return this._reject('The hit batter is deciding whether to charge.');
-        s.confrontation = null;
+        s.confrontation = null; s.homeRun = null;
         if (s.pending === 'half') { this._phase('half'); this._event('half', { inning: s.inning, half: s.half }); }
         else if (s.pending === 'final') this._final();
         else this._ready();
@@ -818,7 +819,17 @@ export class BaseballGame {
     } else if (s.phase === 'pitch') this._tickPitch();
     else if (s.phase === 'live') this._tickLive();
     else if (s.phase === 'brawl') this._tickBrawl();
-    else if (s.phase === 'result' && s.confrontation && !this.isHumanBatting && s.phaseTime >= 1.0) this._chargeMound({ side: s.battingSide }, true);
+    else if (s.phase === 'result') {
+      if (s.homeRun?.active) {
+        for (const impact of stepHomeRun(b, s.homeRun, this.options.park, STEP, s.time)) this._event('home-run-impact', impact);
+        if (s.result) s.result.flightDistance = s.homeRun.distance;
+        if (this.options.mode === 'practice') {
+          const carry = s.homeRun.carryDistance === null ? s.homeRun.maxDistance : s.homeRun.carryDistance / 3.28084;
+          s.practice.bestDistance = Math.max(s.practice.bestDistance, carry);
+        }
+      }
+      if (s.confrontation && !this.isHumanBatting && s.phaseTime >= 1.0) this._chargeMound({ side: s.battingSide }, true);
+    }
   }
 
   _cpuPitch() {
@@ -1988,6 +1999,7 @@ export class BaseballGame {
     }
     const title = groundRule ? 'Ground-rule double' : homeRun ? 'Home run!' : bases === 3 ? 'Triple' : bases === 2 ? 'Double' : 'Single';
     const runs = s.score[s.battingSide] - scoredBefore;
+    if (homeRun) { s.homeRun = beginHomeRun(s, batter, runs); s.ball.visible = true; }
     const feet = Math.round((s.play?.maxDistance || 0) * 3.28084);
     const detail = `${groundRule ? `${groundRule === 'carom' ? 'Caromed out of play' : 'Bounced over the fence'} · Two bases from the time of the pitch` : `${s.lastContact?.exitVelocity || 0} mph off the bat`}${homeRun ? ` · ${feet} ft to the wall` : ''}${runs ? ` · ${runs} run${runs === 1 ? '' : 's'} score` : ''}`;
     this._advanceBatter(); this._event('hit', { bases, homeRun, runs });
@@ -2005,7 +2017,7 @@ export class BaseballGame {
   _ready() {
     const s = this.state, newBatter = s.pending === 'batter';
     if (newBatter) { s.balls = 0; s.strikes = 0; s.pickoffAttempts = 0; }
-    s.pending = null; s.pitch = null; s.swing = null; s.play = null; s.result = null; s.confrontation = null; s.brawl = null; s.readyActionChecked = false; s.cpuRunnerChecked = false;
+    s.pending = null; s.pitch = null; s.swing = null; s.play = null; s.result = null; s.homeRun = null; s.confrontation = null; s.brawl = null; s.readyActionChecked = false; s.cpuRunnerChecked = false;
     this._cpuDefense(); s.fielders = this._newFielders();
     Object.assign(s.ball, { visible: false, x: 0, y: 1.85, z: 18.44, prevX: 0, prevY: 1.85, prevZ: 18.44, bounced: false, groundBounced: false, wallBounced: false, wallImpactY: null });
     s.runners = s.bases.flatMap((runner, i) => runner ? [this._liveRunner(runner, i + 1)] : []);

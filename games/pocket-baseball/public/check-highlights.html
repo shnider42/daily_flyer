@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pocket Baseball · Highlight Preview</title>
+  <style>
+    :root{font-family:Arial,Helvetica,sans-serif;color:#ece8dc;background:#0d1d19;color-scheme:dark}body{margin:0;padding:16px;min-width:410px}header{max-width:1100px;margin:0 auto 14px}h1{font-size:19px;margin:0 0 8px}p{font-size:12px;line-height:1.5;color:#b6c1b0;margin:0 0 10px}nav{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:8px 0}button,a,label,select{font-size:12px}button,select{padding:9px 11px;min-height:40px;border:1px solid #728675;color:#eee8d8;background:#173d30;cursor:pointer}button:disabled{opacity:.5}label{display:flex;gap:6px;align-items:center}a{color:#d8b66f;margin-left:auto}.device{width:430px;margin:auto;border:2px solid #526d5a;box-shadow:0 8px 35px #0006;background:#142c24}iframe{display:block;width:430px;height:932px;border:0}#state{font:11px/1.5 monospace;margin:8px 0;color:#d8b66f;min-height:34px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Highlight preview</h1>
+    <p>These local fixtures use the real game, recording, and home run physics. The home run launch reaches an exterior terrace. Replay and skip use the game’s ordinary controls.</p>
+    <nav aria-label="Highlight fixtures"><button data-demo="homeRun">Game home run</button><button data-demo="practiceHomeRun">Practice home run</button><button data-demo="fielding">Fielding replay</button><button data-demo="homeRunResult">Home run replay ready</button><button data-demo="celebration">Celebration ready · paused</button><button id="pause">Pause presentation</button><button id="resume">Resume presentation</button><button id="step">Step frame</button><button id="reset">Back to ballpark</button></nav>
+    <nav aria-label="Preview settings"><label>Viewport <select id="size"><option value="430,932">Tall phone · 430 × 932</option><option value="375,667">Small phone · 375 × 667</option><option value="932,430">Landscape · 932 × 430</option><option value="1280,720">Desktop · 1280 × 720</option></select></label><label><input id="software" type="checkbox">Compatibility picture</label><a href="./" target="_blank" rel="noopener">Open full game</a></nav>
+    <p id="state" role="status">Waiting for the field…</p>
+  </header>
+  <div class="device" id="device"><iframe id="preview" title="Pocket Baseball highlight preview" src="./?debug=1" allow="autoplay; fullscreen"></iframe></div>
+  <script>
+    const frame=document.getElementById('preview'),device=document.getElementById('device'),status=document.getElementById('state'),buttons=[...document.querySelectorAll('[data-demo]')];
+    let busy=false;
+    for(const button of buttons)button.addEventListener('click',async()=>{
+      const game=frame.contentWindow.__baseball;if(!game||busy)return;
+      busy=true;for(const item of buttons)item.disabled=true;
+      try{await game.loadHighlightDemo(button.dataset.demo);}catch(error){status.textContent=error.message;}
+      finally{busy=false;for(const item of buttons)item.disabled=false;}
+    });
+    document.getElementById('reset').addEventListener('click',()=>frame.contentWindow.__baseball?.returnHome());
+    document.getElementById('pause').addEventListener('click',()=>frame.contentWindow.__baseball?.pauseGame('Reviewing the highlight.',false));
+    document.getElementById('resume').addEventListener('click',()=>frame.contentWindow.__baseball?.resumeGame());
+    document.getElementById('step').addEventListener('click',()=>frame.contentWindow.__baseball?.stepHighlight());
+    document.getElementById('size').addEventListener('change',event=>{const [width,height]=event.target.value.split(',');device.style.width=width+'px';frame.style.width=width+'px';frame.style.height=height+'px';});
+    document.getElementById('software').addEventListener('change',event=>{frame.src='./?debug=1'+(event.target.checked?'&software=1':'');});
+    setInterval(()=>{
+      const game=frame.contentWindow.__baseball;if(!game)return;
+      const state=game.game.state,hr=state.homeRun,replay=game.replay;
+      status.textContent=`${game.rendererKind} · ${state.options.mode} · ${state.phase} · score ${state.score.join('–')} · ${replay.frames} recorded frames`+(hr?` · ball ${hr.active?'flying':'settled'} · celebrations ${hr.celebrationAllowed?'on':'off'} · ${hr.lastImpact?.label||'no impact yet'}`:'')+(replay.active?` · REPLAY ${replay.camera} ${replay.time.toFixed(1)}s${replay.automatic?' auto':''}`:'');
+    },250);
+  </script>
+</body>
+</html>

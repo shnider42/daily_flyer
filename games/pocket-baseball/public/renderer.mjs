@@ -1,7 +1,9 @@
 import * as THREE from './vendor/three.module.js';
-import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.8.1';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.8.1';
-import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.8.1';
+import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.9.0';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.9.0';
+import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.9.0';
+import { getExteriorProps } from './home-run.mjs?v=0.9.0';
+import { broadcastShot, broadcastRevision, presentationCelebration } from './broadcast.mjs?v=0.9.0';
 
 // The simulation uses +x toward first base. Mirror x in the view so first base
 // appears on the right from behind home, without changing authoritative state.
@@ -15,14 +17,22 @@ const COLORS = { dirt: 0xb88258, chalk: 0xf1ebd6, wall: 0x173d35,
 
 export function playerAppearance(actor = {}, number = actor.number || 1) {
   const a=actor.appearance || {};
+  // These small, stable facial differences survive a role/hand change. Keep
+  // anonymous reserve rigs in the same four shared geometry families.
+  const identity=String(actor.playerId||actor.id||number%4);
+  let face=0;for(let i=0;i<identity.length;i++)face=(face*31+identity.charCodeAt(i))>>>0;
   return { ...a, skin:a.skin || ['#c68e62','#986444','#d6aa80','#b57a51'][number%4],
     hair:a.hair || '#352b25', height:clamp(a.height || 1,.78,1.16), build:clamp(a.build || 1,.80,1.25),
-    hairStyle:a.hairStyle || 'short', wheelchair:!!a.wheelchair };
+    hairStyle:a.hairStyle || 'short', wheelchair:!!a.wheelchair,
+    faceWidth:clamp(a.faceWidth??(.96+(face%5)*.02),.91,1.08),
+    jaw:clamp(a.jaw??(.92+((face>>>3)%5)*.035),.88,1.10),
+    nose:clamp(a.nose??(.88+((face>>>6)%4)*.07),.85,1.15) };
 }
 const personIdentity = (actor,number) => actor?.appearance ? actor.playerId || actor.id || JSON.stringify(actor.appearance) : `shared-${number%4}`;
 const uniformName = (actor,home) => String(actor?.playerId || actor?.id || '').startsWith('backyard-') ? 'BACKYARD'
   : String(actor?.playerId || actor?.id || '').startsWith('harbor-') ? 'HARBOR'
     : String(actor?.playerId || actor?.id || '').startsWith('foundry-') ? 'FOUNDRY' : home ? 'FOUNDRY' : 'HARBOR';
+export const playerJerseyName = actor => String(actor?.name||'').trim().split(/\s+/).at(-1)?.toUpperCase() || '';
 
 // A resolved pitch still belongs to the batter who saw it. The rules may have
 // advanced the lineup already; retain this player for the follow-through/recoil.
@@ -149,16 +159,23 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     batHeight: .42, batReach: .27, batTopGrip: .145, slide: 0 };
   if (state?.brawl && ['brawl', 'result'].includes(phase) && actor.brawlSide !== undefined) return sampleBrawlMotion(state, actor, p) || p;
   if (moving) {
-    const cycle = Math.sin(time * 15 + index * .73), opposite = Math.sin(time * 15 + index * .73 + Math.PI);
-    p.hipY = Math.abs(cycle) * .046; p.hipX = cycle * .014; p.roll = cycle * .032; p.lean = .16; p.stride = cycle;
-    p.leftHip = cycle * .72; p.rightHip = -cycle * .72;
-    p.leftKnee = .17 + Math.max(0, -cycle) * 1.05; p.rightKnee = .17 + Math.max(0, -opposite) * 1.05;
-    p.leftArm = -.20 - cycle * .74; p.rightArm = -.20 + cycle * .74;
-    p.leftElbow = -1.10 - Math.max(0, cycle) * .16; p.rightElbow = -1.10 - Math.max(0, -cycle) * .16;
-    p.twist = -cycle * .11; p.head = cycle * .035; p.hipZ = Math.cos(time * 30 + index * 1.46) * .014;
+    const observed=Number.isFinite(actor.prevX)&&Number.isFinite(actor.prevZ)
+      ? Math.hypot(actor.x-actor.prevX,actor.z-actor.prevZ)/STEP : actor.speed||6.8;
+    const effort=clamp(observed/7.6,.08,1),cycle=Math.sin(time*15+index*.73),opposite=-cycle;
+    // The feet gather beneath the hips before the next drive. A player taking
+    // a short adjustment step no longer uses the same stride as a full sprint.
+    p.hipY = -.025+Math.abs(cycle)*.061*effort;p.hipX=cycle*.018*effort;p.roll=cycle*.027*effort;
+    p.lean=.04+.19*effort;p.stride=cycle*effort;
+    p.leftHip=-.10+cycle*(.22+.57*effort);p.rightHip=-.10-cycle*(.22+.57*effort);
+    p.leftKnee=.18+Math.max(0,-cycle)*(.35+.90*effort);p.rightKnee=.18+Math.max(0,-opposite)*(.35+.90*effort);
+    p.leftArm=-.15-cycle*(.18+.52*effort);p.rightArm=-.15+cycle*(.18+.52*effort);
+    p.leftElbow=-.75-.32*effort-Math.max(0,cycle)*.20;p.rightElbow=-.75-.32*effort-Math.max(0,-cycle)*.20;
+    p.twist=-cycle*.13*effort;p.head=cycle*.06*effort;p.hipZ=Math.cos(time*30+index*1.46)*.018*effort;
   } else if (role === 'fielder') {
-    p.hipY = -.065; p.lean = .10; p.leftHip = p.rightHip = -.12;
-    p.leftKnee = p.rightKnee = .30; p.leftElbow = -.55; p.rightElbow = -.35;
+    const ready=phase==='pitch'||phase==='windup'||phase==='live';
+    p.hipY=ready?-.09:-.035;p.lean=ready?.13:.035;p.leftHip=p.rightHip=ready?-.19:-.08;
+    p.leftKnee=p.rightKnee=ready?.36:.20;p.leftElbow=ready?-.72:-.42;p.rightElbow=ready?-.58:-.30;
+    p.leftArm=ready?-.23:-.08;p.rightArm=ready?-.18:-.08;
   }
   if (role === 'pitcher' && pitch && ['windup', 'pitch'].includes(phase)) {
     const release = time - pitch.releaseAt, delivery = pitch.delivery || 'classic';
@@ -233,14 +250,15 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
       p.leftArm = mix(-1.5 + u * .65, -1.05, recover); p.rightArm = mix(-1.5 - u * .4, -1.42, recover);
       p.leftElbow = mix(-.12 - u * .9, -1.28, recover); p.rightElbow = mix(-.30 - u * 1.3, -1.38, recover);
       p.bat = [mix(1.48 - u * 1.35, -.25, recover), mix(-u * 1.3, 0, recover), mix(.08 - u * .75, -.32, recover)];
-      p.rightHip = .24 + u * .16; p.rightKnee = .25; p.head = -.1; p.hipX = -.075 * Math.sin(u * Math.PI) * (1 - recover); p.roll = -.045 * (1 - recover);
+      p.rightHip = mix(.24 + u * .16,.12,recover); p.rightKnee = mix(.25,.22,recover); p.head = mix(-.1-u*.15,-.22,recover);
+      p.hipX = (-.055-.055*Math.sin(u*Math.PI))*(1-recover); p.roll = -.045 * (1 - recover);
       p.hipZ = .065 * Math.sin(u * Math.PI) * (1 - recover); p.leftKnee = .19 + recover * .09;
       p.hipY += .025 * Math.sin(u * Math.PI); p.leftHip -= .07 * Math.sin(u * Math.PI);
     } else if (pitch && ['windup', 'pitch'].includes(phase)) {
       const load = clamp((time - (pitch.releaseAt - .4)) / .6, 0, 1);
       const coil = Math.sin(load * Math.PI);
       p.twist = -.17 - coil * .24; p.leftHip -= coil * .22; p.leftKnee += coil * .27;
-      p.hipX = coil * .035; p.hipY += coil * .018; p.bat[0] -= coil * .10;
+      p.hipX = coil * .055; p.hipY += coil * .018; p.bat[0] -= coil * .10;
     }
     const hit = pitch?.hitByPitch, hitAge = hit ? time - hit.at : -1;
     if (hitAge >= 0 && !state?.swing) {
@@ -280,11 +298,15 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     const thrown = play.stage === 'throw', age = thrown ? time - (play.throw?.startedAt ?? time - (play.throw?.elapsed || 0)) : time - (play.heldAt ?? time);
     if (play.throw?.kind !== 'carry') {
       const u = thrown ? clamp(age / .24, 0, 1) : clamp(age / .32, 0, 1);
-      p.hipY = thrown ? -.02 : -.16 * (1 - u); p.lean = thrown ? .25 * Math.sin(u * Math.PI) : .25 * (1 - u);
-      p.twist = thrown ? -.32 + u * .72 : -u * .32;
-      p.leftArm = thrown ? -.85 + u * .5 : -1.25; p.leftElbow = -1.1;
-      p.rightArm = thrown ? -2.4 + u * 2.9 : -.8 - u * 1.6;
-      p.rightElbow = thrown ? -.45 + u * .25 : -1.25 + u * .8;
+      const settle=thrown?smooth((age-.28)/.50):0;
+      p.hipY=mix(thrown?-.02:-.16*(1-u),p.hipY,settle);
+      p.lean=mix(thrown?.25*Math.sin(u*Math.PI):.25*(1-u),p.lean,settle);
+      p.twist=mix(thrown?-.32+u*.72:-u*.32,p.twist,settle);
+      p.leftArm=mix(thrown?-.85+u*.5:-1.25,p.leftArm,settle);p.leftElbow=mix(-1.1,p.leftElbow,settle);
+      p.rightArm=mix(thrown?-2.4+u*2.9:-.8-u*1.6,p.rightArm,settle);
+      p.rightElbow=mix(thrown?-.45+u*.25:-1.25+u*.8,p.rightElbow,settle);
+      p.hipZ+= (thrown?.085*Math.sin(u*Math.PI):-.025*u)*(1-settle);
+      if(thrown){p.leftKnee=mix(.18,p.leftKnee,settle);p.rightKnee=mix(.38,p.rightKnee,settle);}
     }
   }
   if (role === 'runner' && !moving && (actor.leadDistance > .1 || actor.stealQueued || actor.tagQueued)) {
@@ -303,8 +325,11 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     p.leftArm = -.5 - receive * 1.1; p.leftElbow = -.7; p.lean = .12;
   }
   if (role === 'runner' && (actor.sliding || (moving && actor.targetBase > 1 && actor.pathPosition < actor.targetBase && actor.pathPosition > actor.targetBase - .065))) {
-    p.slide = 1; p.hipY = -.56; p.lean = -.95; p.leftHip = -.16; p.rightHip = -.55;
-    p.leftKnee = .06; p.rightKnee = 1.25; p.leftArm = .55; p.rightArm = .65; p.leftElbow = p.rightElbow = -.6;
+    const remaining=Math.abs(actor.targetBase-actor.pathPosition),drop=Number.isFinite(remaining)?smooth((.075-remaining)/.05):1;
+    p.slide=drop;p.hipY=mix(p.hipY,-.56,drop);p.lean=mix(p.lean,-.95,drop);p.roll=mix(p.roll,.06,drop);
+    p.leftHip=mix(p.leftHip,-.16,drop);p.rightHip=mix(p.rightHip,-.55,drop);
+    p.leftKnee=mix(p.leftKnee,.06,drop);p.rightKnee=mix(p.rightKnee,1.25,drop);
+    p.leftArm=mix(p.leftArm,.55,drop);p.rightArm=mix(p.rightArm,.65,drop);p.leftElbow=mix(p.leftElbow,-.6,drop);p.rightElbow=mix(p.rightElbow,-.6,drop);
   }
   if (state?.brawl && ['brawl', 'result'].includes(phase) && ['catcher', 'umpire'].includes(role)) {
     p.hipY = -.025; p.lean = .04; p.leftHip = -.10; p.rightHip = .10; p.leftKnee = p.rightKnee = .18;
@@ -326,6 +351,28 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     } else if(actor.action==='tag') {
       p.hipY-=.24*pulse;p.lean=.48*pulse;p.leftArm=-.72;p.leftElbow=-.12;p.leftSpread=-.28*pulse;p.leftKnee+=.42*pulse;p.rightKnee+=.25*pulse;
     }
+  }
+  // Only detached presentation actors receive this flag. A home-run state on
+  // its own never changes a live fielder, runner, pitch, or batting-practice pose.
+  if(['salute','point','teammates'].includes(actor.celebration)){
+    const age=Math.max(0,actor.celebrationAge||0),weight=smooth(age/.22)*(1-smooth((age-2.5)/.5));
+    const pulse=Math.sin(clamp((age-.2)/1.6,0,1)*Math.PI),lead=actor.celebrationLead!==false;
+    const pose={hipY:-.025,hipX:0,hipZ:0,lean:0,roll:0,twist:0,head:0,leftHip:-.08,rightHip:.04,leftKnee:.18,rightKnee:.18,
+      leftArm:-.18,rightArm:-.18,leftElbow:-.6,rightElbow:-.6,leftSpread:.1,rightSpread:-.1};
+    if(actor.celebration==='salute'){
+      pose.rightArm=-1.75;pose.rightElbow=-1.50;pose.rightSpread=.50;pose.head=-.15;
+      pose.hipX=-.035;pose.twist=.12;pose.leftArm=-.30;pose.leftElbow=-.9;
+    }else if(actor.celebration==='point'){
+      pose.rightArm=-2.75;pose.rightElbow=-.10;pose.rightSpread=-.24;pose.head=.16;
+      pose.lean=-.045;pose.twist=.18;pose.hipX=-.04;pose.leftArm=-.50;pose.leftElbow=-1.2;
+    }else{
+      pose.leftArm=lead?-2.05:-1.65;pose.rightArm=lead?-1.65:-2.05;
+      pose.leftElbow=pose.rightElbow=-.42;pose.leftSpread=-.30;pose.rightSpread=.30;
+      pose.hipY+=.045*pulse;pose.leftKnee=.14+.14*(1-pulse);pose.rightKnee=.22;
+      pose.twist=(lead?1:-1)*.22;pose.head=(lead?-1:1)*.22;pose.hipX=(lead?-1:1)*.035;
+    }
+    for(const key of Object.keys(pose))p[key]=mix(p[key],pose[key],weight);
+    p.batVisible=false;p.slide=0;p.stride=0;
   }
   if(actor.appearance?.wheelchair || (role==='pitcher' && pitch?.delivery==='seated')) {
     p.hipY=-.35;p.leftHip=p.rightHip=-Math.PI/2;p.leftKnee=p.rightKnee=Math.PI/2;
@@ -451,7 +498,7 @@ export class BallparkRenderer {
     const palette = getPark(this.parkId).palette;
     if(this.skyMaterial) { this.skyMaterial.uniforms.top.value.set(palette?.sky || '#101e36'); this.skyMaterial.uniforms.horizon.value.set(palette?.horizon || '#b89086'); }
     if(this.skyline) this.skyline.visible = !getPark(this.parkId).neighborhood;
-    this.buildField(); this.buildStadium(); this.buildParkDetails();
+    this.buildField(); this.buildStadium(); this.buildParkDetails(); this.buildExteriorProps();
     const group = new THREE.Group(); group.name = `park:${this.parkId}`;
     for (const child of [...this.scene.children]) if (!previous.has(child)) group.add(child);
     this.scene.add(group); this.parkGroup = group;
@@ -803,6 +850,34 @@ export class BallparkRenderer {
     this.scene.add(mesh); return mesh;
   }
 
+  buildExteriorProps() {
+    const rigid = new THREE.Group(); this.scene.add(rigid);
+    this.exteriorProps = getExteriorProps(this.parkId);
+    for (const prop of this.exteriorProps) {
+      const x = -prop.x;
+      if (prop.shape === 'sphere') {
+        this.mesh('sphere', prop.color, x, prop.y, prop.z, prop.radius, prop.radius, prop.radius, rigid);
+        continue;
+      }
+      // These are the exact collision volumes, with only the normal view mirror.
+      this.box(prop.color, x, prop.y, prop.z, prop.width, prop.height, prop.depth, rigid);
+      if (prop.kind === 'building') {
+        const front = prop.z - prop.depth / 2 - .025, bottom = prop.y - prop.height / 2;
+        for (let row = 0; row < Math.max(1, Math.floor(prop.height / 2.7)); row++) for (let col = -2; col <= 2; col++) {
+          this.box(0xd0b783, x + col * prop.width / 6, bottom + 1.5 + row * 2.5, front, .85, 1.12, .035, rigid);
+          this.box(0x4a5650, x + col * prop.width / 6, bottom + 1.5 + row * 2.5, front - .022, .09, 1.12, .018, rigid);
+        }
+        this.box(0x525f55, x, bottom + .55, front, 1.1, 1.1, .04, rigid);
+      }
+      if (prop.kind === 'bleachers') for (let col = -5; col <= 5; col++) {
+        this.box(0xb5b6a1, x + col * 1.9, prop.y + prop.height / 2 + .015, prop.z, 1.55, .025, 1.4, rigid);
+      }
+      if (prop.kind === 'sign') this.sign(getPark(this.parkId).shortName.toUpperCase(), x, prop.y, prop.z - prop.depth / 2 - .025,
+        prop.width * .94, prop.height * .72, '#eaddb9', prop.color);
+    }
+    this.exteriorMesh = this.batchWorld(rigid); this.exteriorMesh.name = 'home-run-exterior';
+  }
+
   buildParkDetails() {
     if(getPark(this.parkId).neighborhood) return;
     const rigid = new THREE.Group(); this.scene.add(rigid);
@@ -946,14 +1021,14 @@ export class BallparkRenderer {
 
   uniformMaterial(home, number, back = false,person) {
     this.uniformMaterials ||= new Map();
-    const label=uniformName(person,home),ink=person?.appearance?.trim || (home?'#1b4435':'#f4e9ce');
+    const label=(back&&playerJerseyName(person))||uniformName(person,home),ink=person?.appearance?.trim || (home?'#1b4435':'#f4e9ce');
     const key = `${home}:${number}:${back}:${label}:${ink}`;
     if (!this.uniformMaterials.has(key)) {
       const { texture } = canvasTexture(128, 128, c => {
         c.scale(.5,.5);
         c.clearRect(0, 0, 256, 256); c.fillStyle = ink; c.textAlign = 'center';
-        c.font = `bold ${back ? 35 : 36}px Georgia`; c.fillText(label, 128, 49);
-        c.font = `bold ${back ? 154 : 125}px Arial`; c.fillText(String(number), 128, back ? 218 : 205);
+        c.font = `bold ${back ? 32 : 34}px ${back?'Arial':'Georgia'}`; c.fillText(label, 128, 49, 232);
+        c.font = `bold ${back ? 158 : 125}px Arial`; c.fillText(String(number), 128, back ? 222 : 205, 234);
       });
       this.uniformMaterials.set(key, new THREE.MeshLambertMaterial({ map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
     }
@@ -1068,7 +1143,7 @@ export class BallparkRenderer {
     }
     // A selection change keeps only the requested clubs plus anything still
     // visible during the menu/lobby handoff. Never dispose a live model's buffers.
-    const activeModels=[this.batter,this.catcher,this.umpire,...(this.models?.values()||[]),...(this.runnerModels||[])];
+    const activeModels=[this.batter,this.catcher,this.umpire,...(this.models?.values()||[]),...(this.runnerModels||[]),...(this.celebrationModels||[])];
     for(const model of activeModels)if(model?.identityKey)wantedKeys.add(model.identityKey);
     for(const [key,template] of this.playerTemplates)if(!wantedKeys.has(key)){
       for(const geometry of template.ownedGeometries||[])geometry.dispose();
@@ -1105,7 +1180,21 @@ export class BallparkRenderer {
   }
 
   buildPlayer(home, number = 1, bat = false, role = 'fielder', handedness = 'R',person) {
-    this.geometries.jersey ||= new THREE.LatheGeometry([new THREE.Vector2(.200,-.25),new THREE.Vector2(.225,-.15),new THREE.Vector2(.245,.07),new THREE.Vector2(.26,.19),new THREE.Vector2(.20,.25)],12);
+    const lathe=(name,points,segments=10)=>this.geometries[name] ||= new THREE.LatheGeometry(points.map(([r,y])=>new THREE.Vector2(r,y)),segments);
+    lathe('jersey',[[.184,-.25],[.184,-.16],[.213,.04],[.243,.15],[.228,.20],[.115,.27]],12);
+    lathe('face',[[.018,-.143],[.062,-.132],[.089,-.103],[.112,-.045],[.119,.018],[.112,.076],[.078,.121],[.008,.143]],12);
+    lathe('cap',[[.126,.055],[.133,.087],[.124,.133],[.086,.166],[.002,.181]],12);
+    // Shared shaped limb meshes retain the same joint lengths as release IK.
+    lathe('thigh',[[.092,-.42],[.105,-.34],[.118,-.16],[.117,-.045],[.100,.015]]);
+    lathe('calf',[[.063,-.34],[.066,-.28],[.084,-.16],[.092,-.065],[.092,.015]]);
+    lathe('sleeve',[[.081,-.205],[.089,-.13],[.103,-.035],[.070,.035]]);
+    lathe('forearm',[[.045,-.267],[.050,-.205],[.065,-.09],[.059,-.015],[.043,.015]]);
+    if(!this.geometries.bill){
+      const bill=new THREE.Shape();bill.moveTo(-.117,0);bill.quadraticCurveTo(-.145,.085,-.105,.135);
+      bill.quadraticCurveTo(0,.175,.105,.135);bill.quadraticCurveTo(.145,.085,.117,0);bill.quadraticCurveTo(0,-.025,-.117,0);
+      this.geometries.bill=new THREE.ExtrudeGeometry(bill,{depth:.013,bevelEnabled:false,curveSegments:4,steps:1});
+      this.geometries.bill.rotateX(Math.PI/2);
+    }
     this.geometries.label ||= new THREE.PlaneGeometry(.35, .30);
     this.shadowMaterial ||= new THREE.MeshBasicMaterial({ color: 0x10271b, transparent: true, opacity: .23, depthWrite: false });
     const group = new THREE.Group(), body = new THREE.Group(), torso = new THREE.Group(), head = new THREE.Group();
@@ -1116,35 +1205,35 @@ export class BallparkRenderer {
     const skin = appearance.skin,pants=appearance.pants || (home ? 0xe6dfcc : 0xd4d6d0);
     body.scale.set(appearance.build,appearance.height,appearance.build);
     this.mesh('jersey', jersey, 0, .29, 0, 1, 1, .67, torso);
-    this.mesh('sphere', pants, 0, .035, 0, .225, .135, .145, body);
-    for (const side of [-1,1]) this.mesh('sphere', jersey, side*.225, .44, 0, .105, .105, .115, torso);
-    this.mesh('cylinder', cap, 0, .075, 0, .218, .055, .145, body);
-    this.box(0xd4b578, 0, .08, .151, .06, .045, .018, body);
+    this.mesh('sphere', pants, 0, .015, -.004, .199, .125, .142, body);
+    for (const side of [-1,1]) this.mesh('sphere', jersey, side*.212, .44, 0, .084, .098, .105, torso);
+    this.mesh('cylinder', cap, 0, .075, 0, .193, .042, .137, body);
+    this.box(0xbba06c, 0, .078, .140, .043, .034, .014, body);
     // Collar, placket, sleeve bands and restrained pinstripes.
-    this.mesh('cylinder', skin, 0, .61, .01, .067, .12, .065, torso);
-    this.box(cap, 0, .52, .126, .14, .025, .022, torso);
+    this.mesh('cylinder', skin, 0, .60, .004, .059, .13, .059, torso);
+    for(const side of [-1,1]){const collar=this.box(cap,side*.047,.528,.089,.096,.018,.018,torso);collar.rotation.z=side*.32;}
     this.box(home ? 0xc0bca7 : 0x913a37, 0, .30, .173, .014, .40, .008, torso);
     for (let i = 0; i < 4; i++) this.mesh('sphere', home ? 0xb9af95 : 0xeadbc4, .017, .40 - i * .075, .18, .012, .012, .008, torso);
     if (home) for (const x of [-.14, -.075, .075, .14]) {
       this.box(0xc9c4af, x, .29, .158, .007, .40, .006, torso);
       this.box(0xc9c4af, x, .29, -.158, .007, .40, .006, torso);
     }
-    this.mesh('sphere', skin, 0, 0, 0, .125, .159, .124, head);
-    this.mesh('sphere', skin, 0, -.079, .034, .101, .088, .101, head);
-    this.mesh('sphere', appearance.hair, 0, .055, -.084, .116, .107, .056, head);
-    this.mesh('sphere', skin, -.135, -.007, -.005, .031, .052, .032, head);
-    this.mesh('sphere', skin, .135, -.007, -.005, .031, .052, .032, head);
-    this.mesh('sphere', skin, 0, -.018, .129, .031, .043, .043, head);
-    this.box(0x4e382b, 0, -.083, .117, .048, .009, .012, head);
+    this.mesh('face', skin, 0, 0, .009, appearance.faceWidth,1,.94,head);
+    this.mesh('sphere', skin, 0,-.102,.041,.071*appearance.jaw,.034,.053,head);
+    this.mesh('sphere', appearance.hair, 0, .045, -.074, .108*appearance.faceWidth, .094, .045, head);
+    for(const side of [-1,1])this.mesh('sphere',skin,side*.119*appearance.faceWidth,-.014,-.004,.022,.036,.024,head);
+    this.mesh('sphere', skin, 0, -.018, .120, .021*appearance.nose, .032, .027*appearance.nose, head);
+    this.box(0x785240, 0, -.076, .103, .042, .006, .008, head);
     for (const side of [-1, 1]) {
-      this.box(0x382b23, side * .053, .029, .118, .026, .012, .012, head);
-      this.box(0x322820, side * .053, .054, .110, .040, .010, .013, head);
+      this.mesh('sphere', 0x302923, side*.047, .023, .110, .010, .0065, .005, head);
+      const brow=this.box(appearance.hair,side*.047,.048,.104,.031,.006,.009,head);brow.rotation.z=-side*.08;
     }
     if(!appearance.noCap || role==='catcher'){
-      this.mesh('sphere', cap, 0, .123, -.008, .148, .087, .148, head);
-      this.box(appearance.capTrim||cap, 0, .111, .144, .235, .022, .152, head);
-      this.box(home ? 0xe6d9b7 : 0xe6d8be, 0, .16, .134, .04, .043, .008, head);
-    } else this.mesh('sphere',appearance.hair,0,.10,-.018,.142,.11,.14,head);
+      this.mesh('cap',cap,0,0,-.009,1,1,1.01,head);
+      this.mesh('bill',appearance.capTrim||cap,0,.083,.068,1,1,1,head);
+      this.mesh('sphere',cap,0,.182,-.009,.018,.009,.018,head);
+      this.box(home ? 0xe6d9b7 : 0xe6d8be, 0, .119, .122, .027, .032, .008, head);
+    } else this.mesh('sphere',appearance.hair,0,.085,-.020,.127,.090,.124,head);
     if(appearance.hairStyle==='curly')for(let i=0;i<7;i++){
       const a=i/7*TAU;this.mesh('sphere',appearance.hair,Math.sin(a)*.12,.075,Math.cos(a)*.095-.03,.066,.069,.061,head);
     }
@@ -1161,8 +1250,9 @@ export class BallparkRenderer {
     if(appearance.rainbow)for(let i=0;i<4;i++)this.box([0xc96555,0xd6b35f,0x648754,0x748fac][i],0,.35+i*.026,.175,.27,.02,.008,torso);
     const helmet = (!appearance.noCap && (bat || role === 'runner')) || role === 'catcher';
     if (helmet) {
-      this.mesh('sphere', cap, handedness === 'L' && bat ? .135 : -.135, .004, -.014, .035, .113, .115, head);
-      if (role === 'catcher') this.mesh('sphere', cap, .135, .004, -.014, .035, .113, .115, head);
+      this.mesh('sphere', cap, handedness === 'L' && bat ? .123 : -.123, -.012, -.010, .026, .085, .087, head);
+      if (role === 'catcher') this.mesh('sphere', cap, .123, -.012, -.010, .026, .085, .087, head);
+      for(const side of [-1,1])this.box(0x202b2b,side*.124,.107,-.015,.008,.014,.034,head);
     }
     const limbs = {};
     for (const side of [-1, 1]) {
@@ -1170,31 +1260,40 @@ export class BallparkRenderer {
       // scene +x, matching the mirrored engine release at x=-0.32.
       const name = side < 0 ? 'right' : 'left';
       const leg = new THREE.Group(), shin = new THREE.Group(); leg.position.set(side * .125, 0, bat ? side * .06 * (handedness === 'L' ? -1 : 1) : 0); body.add(leg);
-      this.mesh('cylinder', pants, 0, -.205, 0, .113, .41, .115, leg);
-      this.mesh('sphere', pants, 0, -.415, .008, .105, .10, .105, leg);
+      this.mesh('thigh',pants,0,0,-.005,1,1,.96,leg);
+      this.mesh('sphere', pants, 0, -.414, .004, .091, .084, .087, leg);
       shin.position.set(0, -.43, 0); leg.add(shin);
-      this.mesh('cylinder', pants, 0, -.16, .005, .090, .32, .09, shin);
-      this.mesh('cylinder', cap, 0, -.345, .005, .077, .09, .077, shin);
-      this.box(0x26302e, 0, -.42, .078, .17, .11, .30, shin);
-      this.box(0x848c81, 0, -.405, .12, .11, .018, .07, shin);
-      this.box(0x151e1b, 0, -.476, .08, .17, .018, .29, shin);
+      this.mesh('calf',pants,0,0,.004,1,1,.94,shin);
+      this.mesh('cylinder', cap, 0, -.345, .005, .064, .09, .061, shin);
+      this.mesh('sphere',0x26302e,0,-.423,.083,.080,.054,.163,shin);
+      this.mesh('sphere',0x26302e,0,-.392,-.018,.068,.070,.072,shin);
+      this.mesh('sphere',0x151e1b,0,-.470,.085,.082,.017,.163,shin);
+      for(let lace=0;lace<3;lace++)this.box(0xb7baaa,0,-.373-lace*.005,.074+lace*.025,.075,.007,.009,shin);
+      for(const x of[-.046,.046])for(const z of[-.025,.16])this.box(0x48534b,x,-.484,z,.023,.020,.026,shin);
       this.box(home ? 0xbfbba9 : 0xabb5b2, side*.082, -.15, .006, .012, .29, .014, shin);
       this.box(cap, side*.10, -.20, .005, .014, .36, .017, leg);
       const arm = new THREE.Group(), forearm = new THREE.Group(), hand = new THREE.Group();
       arm.position.set(side * .255, .46, 0); torso.add(arm);
-      this.mesh('cylinder', jersey, 0, -.10, 0, .10, .20, .10, arm);
-      this.mesh('cylinder', cap, 0, -.19, 0, .101, .035, .101, arm);
-      this.mesh('cylinder', skin, 0, -.245, 0, .071, .085, .071, arm);
+      this.mesh('sleeve',jersey,0,0,0,1,1,1,arm);
+      this.mesh('cylinder', cap, 0, -.192, 0, .084, .025, .084, arm);
+      this.mesh('cylinder', skin, 0, -.245, 0, .058, .10, .057, arm);
+      this.mesh('sphere',skin,0,-.288,.002,.053,.052,.052,arm);
       forearm.position.set(0, -.29, 0); arm.add(forearm);
-      this.mesh('cylinder', skin, 0, -.12, 0, .066, .24, .065, forearm);
-      this.mesh('sphere', skin, 0, -.07, -.005, .070, .105, .066, forearm);
-      if (bat || role === 'runner') this.mesh('cylinder', cap, 0, -.235, 0, .069, .055, .068, forearm);
+      this.mesh('forearm',skin,0,0,0,1,1,.94,forearm);
+      if (bat || role === 'runner') this.mesh('cylinder', cap, 0, -.242, 0, .049, .042, .047, forearm);
       hand.position.set(0, -.285, 0); forearm.add(hand);
-      this.mesh('sphere', bat ? 0xe8e5d7 : skin, 0, 0, .004, .067, .082, .060, hand);
+      this.mesh('sphere', bat ? 0xe8e5d7 : skin, 0, -.006, .004, .051, .066, .043, hand);
+      this.mesh('sphere', bat ? 0xe8e5d7 : skin, -side*.043, -.003, .015, .023, .036, .025, hand);
       if (name === (handedness === 'L' ? 'right' : 'left') && !bat && role !== 'runner' && role !== 'umpire') {
-        this.mesh('sphere', 0x8e5a30, 0, -.025, .045, .135, .165, .08, hand);
-        this.mesh('sphere', 0xbc8853, 0, -.018, .092, .10, .125, .024, hand);
-        for (let i = 0; i < 3; i++) this.box(0x6c4829, -.06 + i * .06, .015, .114, .013, .13, .014, hand);
+        this.mesh('sphere', 0x86552f, 0, -.026, .044, .102, .125, .063, hand);
+        this.mesh('sphere', 0xb7804b, 0, -.022, .093, .074, .088, .022, hand);
+        for(let finger=0;finger<4;finger++){
+          const x=-.074+finger*.044,y=-.102+Math.abs(finger-1.5)*.010;
+          this.mesh('sphere',0x9d693c,x,y,.047,.028,.084,.044,hand);
+          this.box(0x64452b,x,y,.089,.008,.105,.010,hand);
+        }
+        const thumb=this.mesh('sphere',0x9d693c,-side*.107,-.008,.058,.041,.083,.045,hand);thumb.rotation.z=side*.52;
+        this.box(0xd0a66d,-side*.078,.033,.087,.042,.058,.012,hand);
       }
       if (role === 'catcher') {
         this.box(cap, 0, -.16, .091, .17, .30, .05, shin);
@@ -1354,6 +1453,11 @@ export class BallparkRenderer {
     const menu = Boolean(options.menu || !state), t = state?.time || 0;
     this.menuTime += dt;
     const phase = state?.phase || 'ready', brawl = !menu && presentationBrawl(state);
+    const celebration = !menu && presentationCelebration(state, options), replay = !!options.replay?.active;
+    const shot = !menu && broadcastShot(state, this.width < this.height, options);
+    const revision = broadcastRevision(state, options, shot), cut = this.broadcastKey != null && this.broadcastKey !== revision;
+    if (cut) { this.trailLength = 0; this.lastTick = -1; }
+    this.broadcastKey = revision;
     this.qualityAge = (this.qualityAge || 0) + dt;
     if (this.quality === 'auto' && this.qualityAge >= 2) {
       if (this.frameAverage > .025) this.pendingScale = Math.max(.60, this.adaptiveScale - .12);
@@ -1372,6 +1476,8 @@ export class BallparkRenderer {
       const a = .5 + Math.sin(this.menuTime * .035) * .12;
       this.targetCamera.set(Math.sin(a) * 94, 42, -Math.cos(a) * 44);
       this.targetLook.set(-4, 2, 40);
+    } else if (shot) {
+      this.targetCamera.set(shot.eye.x, shot.eye.y, shot.eye.z); this.targetLook.set(shot.look.x, shot.look.y, shot.look.z);
     } else if (brawl) {
       const shot = brawlCamera(state, this.width < this.height);
       this.targetCamera.set(shot.eye.x, shot.eye.y, shot.eye.z); this.targetLook.set(shot.look.x, shot.look.y, shot.look.z);
@@ -1385,10 +1491,10 @@ export class BallparkRenderer {
     }
     const ease = 1 - Math.exp(-dt * (menu ? 1.5 : fielding ? 5.5 : 7));
     // Starting a game settles immediately; subsequent baseball camera cuts ease.
-    if (this.wasMenu && !menu) { this.camera.position.copy(this.targetCamera); this.look.copy(this.targetLook); }
+    if (cut || this.wasMenu && !menu) { this.camera.position.copy(this.targetCamera); this.look.copy(this.targetLook); }
     else { this.camera.position.lerp(this.targetCamera, ease); this.look.lerp(this.targetLook, ease); }
-    const fov = menu ? 52 : brawl ? brawlCamera(state, this.width < this.height).fov : fielding ? (this.width / this.height < 1 ? 71 : 58) : (this.width / this.height < .8 ? 61 : 51);
-    this.camera.fov = mix(this.camera.fov, fov, ease); this.camera.updateProjectionMatrix(); this.camera.lookAt(this.look); this.wasMenu = menu;
+    const fov = menu ? 52 : shot ? shot.fov : brawl ? brawlCamera(state, this.width < this.height).fov : fielding ? (this.width / this.height < 1 ? 71 : 58) : (this.width / this.height < .8 ? 61 : 51);
+    this.camera.fov = cut ? fov : mix(this.camera.fov, fov, ease); this.camera.updateProjectionMatrix(); this.camera.lookAt(this.look); this.wasMenu = menu;
 
     const fallback = [ ['P',0,18.44],['1B',19,21],['2B',12,35],['SS',-12,35],['3B',-21,21],['LF',-48,73],['CF',0,88],['RF',48,73] ];
     const fielders = state?.fielders?.length ? state.fielders : fallback.map(([role,x,z], id) => ({ id, role, x, z }));
@@ -1403,6 +1509,7 @@ export class BallparkRenderer {
       const catcherPerson=state?.fielders?.find(f=>f.id==='C');
       this.releaseModel(this.catcher); this.catcher = this.player(homeDefense, catcherPerson?.number || 2, false, 'catcher',catcherPerson?.throws||'R',catcherPerson);
       for (const model of this.runnerModels) this.releaseModel(model); this.runnerModels = [];
+      for (const model of this.celebrationModels || []) this.releaseModel(model); this.celebrationModels = [];
     }
     const currentCatcher=fielders.find(f=>f.id==='C'||f.role==='C');
     if(currentCatcher && this.catcher.identityKey!==this.playerKey(homeDefense,currentCatcher.number||2,false,'catcher',currentCatcher.throws||'R',currentCatcher)){this.releaseModel(this.catcher);this.catcher=this.player(homeDefense,currentCatcher.number||2,false,'catcher',currentCatcher.throws||'R',currentCatcher);}
@@ -1447,12 +1554,12 @@ export class BallparkRenderer {
     this.numberPlayer(this.batter, state?.play?.batter?.number || batterActor.number || 1);
     const battingActor = brawl ? brawl.fighters[0] : batterActor;
     this.pose(this.batter, brawl ? -battingActor.x : batterHand === 'L' ? -1.02 : 1.02, brawl ? battingActor.z : -.04, state, { moving: !!brawl && battingActor.moving, facing: brawl ? battingActor.displayFacing : (batterHand === 'L' ? 1 : -1) * Math.PI / 2, role: 'batter', actor: battingActor });
-    this.batter.group.visible = !fielding || (state?.phaseTime || 0) < .08;
+    this.batter.group.visible = !celebration && (!fielding || (state?.phaseTime || 0) < .08);
     if (brawl) {
       const enter = brawl.charge, separate = brawl.separate;
       this.pose(this.catcher, mix(0, -1.65 + separate * .55, enter), mix(-2.1, 17.1, enter), state, { moving: brawl.stage === 'charge', facing: .35, role: 'catcher' });
     } else if (!fielding) this.pose(this.catcher, 0, -2.1, state, { facing: 0, role: 'catcher' });
-    this.catcher.group.visible = true;
+    this.catcher.group.visible = !celebration;
     // The broadcast camera occupies the umpire's view; his model is shown in the
     // establishing shot, without placing his head across the live strike zone.
     this.umpire.group.visible = menu || !!brawl;
@@ -1464,7 +1571,7 @@ export class BallparkRenderer {
       const runner = runners[i];
       if (runner && this.runnerModels[i]?.identityKey !== this.playerKey(!homeDefense,runner.number||1,false,'runner','R',runner)) { this.releaseModel(this.runnerModels[i]); this.runnerModels[i] = this.player(!homeDefense,runner.number||1,false,'runner','R',runner); }
       const model = this.runnerModels[i]; if (!model) continue;
-      model.group.visible = !!runner && !runner.out && !runner.scored && !menu && (!brawl || runner.playerId !== state.brawl.batter.id);
+      model.group.visible = !!runner && !runner.out && !runner.scored && !menu && !celebration && (!brawl || runner.playerId !== state.brawl.batter.id);
       if (runner) {
         this.numberPlayer(model, runner.number || 1);
         const x = -mix(runner.prevX ?? runner.x, runner.x || 0, alpha), z = mix(runner.prevZ ?? runner.z, runner.z || 0, alpha);
@@ -1477,12 +1584,24 @@ export class BallparkRenderer {
       }
     }
     const selectedRunner = runners.find(r => r.id === options.selectedRunnerId && !r.out && !r.scored);
-    this.runnerSelection.visible = !!selectedRunner && !menu && !brawl;
+    this.runnerSelection.visible = !!selectedRunner && !menu && !brawl && !celebration && !replay;
     if (selectedRunner) this.runnerSelection.position.set(-selectedRunner.x, .035, selectedRunner.z);
 
+    this.celebrationModels ||= [];
+    for (let i = 0; i < Math.max(celebration?.actors.length || 0, this.celebrationModels.length); i++) {
+      const actor = celebration?.actors[i];
+      if (actor && this.celebrationModels[i]?.identityKey !== this.playerKey(!homeDefense, actor.number || 1, false, 'runner', 'R', actor)) {
+        this.releaseModel(this.celebrationModels[i]); this.celebrationModels[i] = this.player(!homeDefense, actor.number || 1, false, 'runner', 'R', actor);
+      }
+      const model = this.celebrationModels[i]; if (!model) continue;
+      model.group.visible = !!actor;
+      if (actor) this.pose(model, -actor.x, actor.z, state, { role: 'runner', actor, facing: actor.displayFacing, index: i });
+    }
+
     const ball = state?.ball;
-    this.ball.visible = !menu && !brawl && !!ball?.visible;
-    this.ballShadow.visible = this.ball.visible; this.ballMark.visible = this.ball.visible && fielding && guidance !== 'expert';
+    const ballInMotion = ['pitch', 'live'].includes(phase) || !!state?.homeRun?.active;
+    this.ball.visible = !menu && !brawl && !celebration && !!ball?.visible;
+    this.ballShadow.visible = this.ball.visible; this.ballMark.visible = this.ball.visible && fielding && !state?.homeRun && !replay && guidance !== 'expert';
     if (ball) {
       const alpha = clamp(options.interpolationAlpha ?? 1, 0, 1);
       const x = mix(ball.prevX ?? ball.x, ball.x, alpha), y = mix(ball.prevY ?? ball.y, ball.y, alpha), z = mix(ball.prevZ ?? ball.z, ball.z, alpha);
@@ -1499,19 +1618,19 @@ export class BallparkRenderer {
       this.ball.scale.setScalar(fielding ? clamp(this.camera.position.distanceTo(this.ball.position) / 45, 1.2, 3) : 1.15);
       this.ballShadow.position.set(-x, .028, z); this.ballShadow.scale.setScalar(.18 + Math.min(y, 20) * .018);
       this.ballMark.position.set(-x, .035, z);
-      if (state.tick !== this.lastTick && this.ball.visible && ['pitch', 'live'].includes(phase)) {
+      if (state.tick !== this.lastTick && this.ball.visible && ballInMotion) {
         this.trailData.copyWithin(3, 0, 51); this.trailData[0] = -x; this.trailData[1] = y; this.trailData[2] = z;
         this.trailLength = Math.min(18, this.trailLength + 1);
         this.trail.geometry.attributes.position.needsUpdate = true; this.trail.geometry.setDrawRange(0, this.trailLength);
       }
     }
-    if (!['pitch', 'live'].includes(phase)) this.trailLength = 0;
+    if (!ballInMotion) this.trailLength = 0;
     this.trail.visible = !menu && this.ball.visible && this.trailLength > 1;
     this.lastTick = state?.tick;
-    this.zone.visible = !menu && !brawl && !fielding && guidance !== 'expert' && !['half', 'final'].includes(phase);
+    this.zone.visible = !menu && !brawl && !fielding && !replay && guidance !== 'expert' && !['half', 'final'].includes(phase);
     // A completed pitch may be reviewed; an active pitch never exposes its
     // destination or a live ball/strike classification.
-    this.pitchMark.visible = !menu && phase === 'result' && !!state?.pitch?.resolved && !state.pitch.hitByPitch && guidance !== 'expert';
+    this.pitchMark.visible = !menu && !replay && !state?.homeRun && phase === 'result' && !!state?.pitch?.resolved && !state.pitch.hitByPitch && guidance !== 'expert';
     if (this.pitchMark.visible) {
       const crossing = state.pitch.target;
       this.pitchMark.position.set(-crossing.x, crossing.y, -.04);
@@ -1532,11 +1651,11 @@ export class BallparkRenderer {
         this.bodyImpact.quaternion.copy(this.camera.quaternion); this.bodyImpact.scale.setScalar(1 + age * 9); this.bodyImpact.material.opacity = .65 * (1 - age / .18);
       }
     }
-    this.aimRing.visible = !menu && !brawl && !fielding && !['half', 'final', 'result'].includes(phase);
+    this.aimRing.visible = !menu && !brawl && !fielding && !replay && !['half', 'final', 'result'].includes(phase);
     const aimArea = options.batting === false ? PITCH_AIM_AREA : AIM_AREA;
     this.aimRing.position.set(-(aim.x || 0) * aimArea.x, aimArea.centerY + (aim.y || 0) * aimArea.y, -.045);
     const fielder = fielders.find(p => p.hasBall) || fielders.find(p => p.id === state?.play?.fielder);
-    this.selection.visible = !menu && fielding && !!fielder;
+    this.selection.visible = !menu && fielding && !replay && !state?.homeRun && !!fielder;
     if (fielder) this.selection.position.set(-fielder.x, .035, fielder.z);
     if (!menu) this.updateBoard(state);
     this.updateEffects(state, menu, t);
