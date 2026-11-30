@@ -236,3 +236,84 @@ test('service-floor cues are transient and a restart cannot leave a drain or ins
   audio.event('inspection',state);
   assert.equal(audio.nodes.size,0);
 });
+
+test('steady ambience does not reschedule identical targets on a high-refresh display',async()=>{
+  const state=makeState(1),audio=await soundFor(state);
+  for(let frame=0;frame<1440;frame++){
+    state.time=frame/144;
+    audio.update(state,1/144);
+    audio.ctx.advance(1/144);
+  }
+  for(const node of[audio.hum,audio.air,audio.whispers]){
+    assert.equal(node.gain.events.filter(e=>e.kind==='target').length,1);
+  }
+  assert.equal(audio.hum.gain.value,.025);
+  assert.equal(audio.air.gain.value,.05);
+});
+
+test('changing ambience remains modulated while gain scheduling is bounded to 20 Hz',async()=>{
+  const state=makeState(2),audio=await soundFor(state);
+  for(let frame=0;frame<1440;frame++){
+    state.time=frame/144;
+    audio.update(state,1/144);
+    audio.ctx.advance(1/144);
+  }
+  const events=audio.hum.gain.events.filter(e=>e.kind==='target');
+  assert(events.length>=150&&events.length<=201,'ten seconds of modulation stays near 20 Hz');
+  for(let i=1;i<events.length;i++)assert(events[i].time-events[i-1].time>=.05-1e-9);
+  assert(Math.max(...events.map(e=>e.value))-Math.min(...events.map(e=>e.value))>.011);
+  assert.equal(audio.air.gain.events.filter(e=>e.kind==='target').length,1);
+  assert.equal(audio.whispers.gain.events.filter(e=>e.kind==='target').length,1);
+});
+
+test('generator, phase, status, reset and resume changes bypass the ambience update interval',async()=>{
+  const state=makeState(5),audio=await soundFor(state);
+  state.puzzle={hum:true};
+  audio.update(state,1/144);
+  audio.ctx.advance(.001);
+  state.puzzle.hum=false;
+  audio.update(state,1/144);
+  assert.equal(audio.hum.gain.value,.001,'the quiet phase is audible immediately');
+  state.status='lost';
+  audio.update(state,1/144);
+  assert.equal(audio.hum.gain.value,0);
+  assert.equal(audio.air.gain.value,0);
+  assert.equal(audio.whispers.gain.value,0);
+
+  const finale=makeState(3,'doors');
+  audio.reset(finale);
+  audio.update(finale,1/144);
+  assert.equal(audio.air.gain.value,.04,'reset applies the new ambience before the interval expires');
+  finale.phase='ghost';
+  audio.update(finale,1/144);
+  assert.equal(audio.air.gain.value,.1,'phase changes bypass the interval');
+  finale.stare=4.5;
+  audio.update(finale,1/144);
+  assert.equal(audio.whispers.gain.value,0,'the successful stare reaches silence immediately');
+
+  audio.setPaused(true);
+  finale.stare=2.25;
+  audio.update(finale,1/144);
+  assert.equal(audio.whispers.gain.value,0,'muted updates do not schedule automation');
+  audio.setPaused(false);
+  audio.update(finale,1/144);
+  assert.equal(audio.whispers.gain.value,.5,'unpausing applies the current target immediately');
+  audio.ctx.state='suspended';
+  finale.stare=1.125;
+  audio.update(finale,1/144);
+  assert.equal(audio.whispers.gain.value,.5);
+  await audio.unlock();
+  audio.update(finale,1/144);
+  assert.equal(audio.whispers.gain.value,.75,'unlocking applies changes made while audio was suspended');
+});
+
+test('ambient scheduling never delays distance-driven footsteps between gain updates',async()=>{
+  const state=makeState(1),audio=await soundFor(state);
+  state.moving=2.8;
+  for(let frame=1;frame<=12;frame++){
+    state.step=frame*.5;
+    audio.update(state,1/144);
+    audio.ctx.advance(1/144);
+  }
+  assert.equal(voices(audio,'footstep').length,8,'four steps still emit both voices without waiting for ambience');
+});

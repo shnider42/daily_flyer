@@ -14,6 +14,11 @@ export class Sound{
     this.lastChoices=0;
     this.gardenStarted=false;
     this.serviceClock=4.5;
+    this.ambientTargets=null;
+    this.ambientNextAt=0;
+    this.ambientDirty=true;
+    this.ambientStatus=null;
+    this.ambientGenerator=null;
   }
 
   async unlock(){
@@ -41,7 +46,10 @@ export class Sound{
       }
       this.setupBed();
     }
-    if(this.ctx.state!=='running')await this.ctx.resume();
+    if(this.ctx.state!=='running'){
+      this.ambientDirty=true;
+      await this.ctx.resume();
+    }
   }
 
   setupBed(){
@@ -81,6 +89,11 @@ export class Sound{
     this.lastChoices=state?.choices||0;
     this.gardenStarted=false;
     this.serviceClock=4.5;
+    this.ambientTargets=null;
+    this.ambientNextAt=0;
+    this.ambientDirty=true;
+    this.ambientStatus=null;
+    this.ambientGenerator=null;
     if(this.ctx){
       const t=this.ctx.currentTime;
       for(const node of[this.hum,this.air,this.whispers]){
@@ -95,6 +108,8 @@ export class Sound{
     if(state!==this.state)this.reset(state);
     if(state.phase===this.phase)return;
     this.phase=state.phase;
+    this.ambientTargets=null;
+    this.ambientDirty=true;
     // The beautiful room must end with the blackout, including its sustained tones.
     if(state.phase!=='garden')this.stopVoices('garden');
     if(state.phase==='blackout'||state.phase==='ghost'){
@@ -111,6 +126,7 @@ export class Sound{
   }
 
   setPaused(paused){
+    if(this.muted!==paused)this.ambientDirty=true;
     this.muted=paused;
     if(this.ctx)this.master.gain.setTargetAtTime(paused?0:this.volume,this.ctx.currentTime,.08);
   }
@@ -118,6 +134,26 @@ export class Sound{
   setVolume(volume){
     this.volume=clamp(Number(volume)||0,0,1);
     if(this.ctx&&!this.muted)this.master.gain.setTargetAtTime(this.volume,this.ctx.currentTime,.1);
+  }
+
+  // Gain envelopes smooth these targets. Updating their modulation at 20 Hz is
+  // enough; footsteps and other timed cues still run on every simulation update.
+  scheduleAmbient(s,t,hum,air,whisperGain){
+    const previous=this.ambientTargets,generator=s.level===5?!!s.puzzle?.hum:null;
+    const immediate=this.ambientDirty||s.status!==this.ambientStatus||generator!==this.ambientGenerator||
+      (whisperGain===0&&previous?.whisperGain!==0);
+    if(!immediate&&t<this.ambientNextAt)return;
+    this.ambientDirty=false;
+    this.ambientStatus=s.status;
+    this.ambientGenerator=generator;
+    this.ambientNextAt=t+.05;
+    const stopped=s.status!=='playing';
+    if(!previous||previous.hum!==hum)this.hum.gain.setTargetAtTime(hum,t,stopped?.08:.15);
+    if(!previous||previous.air!==air)this.air.gain.setTargetAtTime(air,t,stopped?.08:.18);
+    // This bus fades already-playing whispers as well as newly scheduled ones.
+    if(!previous||previous.whisperGain!==whisperGain)this.whispers.gain.setTargetAtTime(whisperGain,t,stopped?.08:.12);
+    if(!previous)this.ambientTargets={hum,air,whisperGain};
+    else{previous.hum=hum;previous.air=air;previous.whisperGain=whisperGain;}
   }
 
   track(source,gain,nodes,tag){
@@ -275,9 +311,7 @@ export class Sound{
     if(!this.ctx||this.ctx.state!=='running'||this.muted)return;
     const dt=clamp(Number(rawDt)||0,0,.1),t=this.ctx.currentTime;
     if(s.status!=='playing'){
-      this.hum.gain.setTargetAtTime(0,t,.08);
-      this.air.gain.setTargetAtTime(0,t,.08);
-      this.whispers.gain.setTargetAtTime(0,t,.08);
+      this.scheduleAmbient(s,t,0,0,0);
       return;
     }
     let hum=0,air=.04,whisperGain=1;
@@ -337,10 +371,7 @@ export class Sound{
         this.breath(.75,.35,1600,Math.sin(s.time),'whisper');
       }
     }
-    this.hum.gain.setTargetAtTime(hum,t,.15);
-    this.air.gain.setTargetAtTime(air,t,.18);
-    // A separate bus fades already-playing whispers as well as newly scheduled ones.
-    this.whispers.gain.setTargetAtTime(whisperGain,t,.12);
+    this.scheduleAmbient(s,t,hum,air,whisperGain);
     const footsteps=s.phase!=='garden'&&s.phase!=='blackout'&&!(s.level===2&&!s.chasing)&&!s.transition;
     if(!footsteps||s.moving<.075||s.step<this.lastStep)this.lastStep=s.step;
     else if(s.step-this.lastStep>1.45){

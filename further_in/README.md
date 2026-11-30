@@ -1,6 +1,6 @@
 # FURTHER IN — DailyFlyer
 
-A six-floor first-person psychological horror game. Version 0.2 expands the descent before the original finale, gives the title screen a restrained survival-horror identity, and saves progress within floors.
+A six-floor first-person psychological horror game. Version 0.2 expands the descent before the original finale, gives the title screen a restrained survival-horror identity, and saves progress within floors. Version 0.2.1 adds rendering budgets, automatic resolution adjustment, and performance diagnostics for desktop frame skips.
 
 ## Run and publish
 
@@ -22,6 +22,17 @@ The vendored Three.js runtime and self-hosted Open Sans Condensed title font are
 ## Progress and retries
 
 The campaign saves the current seed, map, puzzle steps, gates, equipment, position, and random-generator state every eight seconds, at puzzle/refuge checkpoints, and when pausing or leaving. Continue restores a validated snapshot; old floor-only saves still start the corresponding floor. Invalid snapshots fall back to a fresh copy of the saved floor. The final encounter retries at the encounter entrance rather than repeating its preceding doors. The earlier chase grants three seconds to regain your bearings after resuming. Restart floor keeps the current layout seed and collected equipment. A new descent begins fresh. Campaign and admin progress remain separate.
+
+## Performance and reporting skips
+
+The simulation runs locally after the static assets load. Gameplay does not stream over the network. Settings include **Automatically adjust resolution** (on by default), **Show performance** (off by default), and **Copy performance details**. The copied text includes the game version, graphics renderer and available adapter name, window and drawing-buffer sizes, recent FPS, frame timings, and measured save duration. It is copied locally only; the game does not upload a report or collect analytics. The public readout contains no puzzle solutions or admin shortcuts.
+
+- WebGL resolution is limited by both device scale and total pixels: Low has a 960×540 pixel budget, Balanced 1920×1080, and High 2560×1440. These are area limits; the window's aspect ratio is preserved. Resolution can adapt between 50% and 100% of the selected preset without changing movement, collision, or puzzles.
+- Sustained slow frames lower resolution after a startup grace period; isolated hitches do not. Repeated severe foreground stalls also trigger adjustment. Recovery is gradual, with cooldowns to avoid repeated buffer resizing. Pause, resume, chapter starts, and window resizing reset the timing baseline.
+- The Canvas compatibility renderer draws at up to 30 FPS, including on high-refresh monitors. Simulation and input still update independently on each animation callback. Menus draw at up to 30 FPS; paused scenes redraw only when needed.
+- Unchanged HUD content no longer gets recreated every frame, and ambient audio avoids repeated identical gain targets. Save format, checkpoint frequency, and gameplay rules are unchanged.
+
+To investigate a report, have the player turn on Show performance, play until a skip occurs, then pause and copy performance details **before changing quality or resuming**. FPS and p95 include foreground stalls; worst frame and hitch counts cover the current uninterrupted play segment. The CPU draw measurement is JavaScript time, not total GPU time. Graphics timing on a cloud browser does not establish Windows/Chrome/Opera hardware performance.
 
 ## Expanded descent (design notes; spoilers)
 
@@ -49,6 +60,8 @@ The code gate is a client-side, per-tab convenience to prevent accidental spoile
 - `dist/admin-session.mjs` — session gate, validated test links, and separate campaign/test persistence.
 - `dist/renderer.mjs` — Three.js rendering with instanced rooms and procedural textures.
 - `dist/software.mjs` — Canvas ray-casting fallback sharing the simulation and map.
+- `dist/graphics-policy.mjs` — bounded resolution presets shared by both renderers.
+- `dist/performance.mjs` — drawing cadence, foreground frame statistics, and automatic resolution policy.
 - `dist/audio.mjs` — original synthesized ambience and effects; tracks/stops transient voices on chapter reset.
 - `tests/` — deterministic Node tests for gameplay and audio lifecycle.
 
@@ -65,4 +78,4 @@ node --check dist/renderer.mjs
 node --check dist/software.mjs
 ```
 
-The 52 tests cover admin gating, legacy URL handling, shortcut validation, campaign/test save isolation, spoiler-free initial markup, pattern progress, one-off glimpse behavior, connectivity and drop-test placement across 200 maze seeds, pursuit timing and collision, resonator behavior, door progression, every ending, stale transition interruption, audio reset/suspension/cleanup, actual walking routes through the new floors, nonlethal retreats, physical gate integrity, exact seeded save restoration, corrupt saves, equipment, and encounter retries. The cloud browser uses the software renderer; this does not verify real iPhone Safari/WebGL frame rate or the subjective sound mix. Test those on the target device before describing them as verified.
+The 80 tests cover admin gating, legacy URL handling, shortcut validation, campaign/test save isolation, spoiler-free initial markup, pattern progress, one-off glimpse behavior, connectivity and drop-test placement across 200 maze seeds, pursuit timing and collision, resonator behavior, door progression, every ending, stale transition interruption, audio reset/suspension/cleanup and bounded ambient updates, actual walking routes through the new floors, nonlethal retreats, physical gate integrity, exact seeded save restoration, corrupt saves, equipment, and encounter retries. Performance checks cover pixel budgets, buffer reuse, guarded graphics diagnostics, slow-frame adaptation, single-hitch immunity, severe stalls, recovery, and 30 FPS pacing at 60/144/240 Hz. The cloud browser uses the software renderer; this does not verify real Windows Chrome/Opera or iPhone Safari/WebGL frame rate or the subjective sound mix. Test those on the target device before describing them as verified.

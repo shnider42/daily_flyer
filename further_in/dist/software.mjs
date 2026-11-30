@@ -1,5 +1,6 @@
 // Canvas renderer for devices without WebGL. Uses the same simulation and collision map.
 import {CELL,clamp} from './core.mjs';
+import {softwareResolution,resolutionScale} from './graphics-policy.mjs';
 const colors={
   1:{wall:[114,126,109],floor:[56,64,51],ceiling:[92,100,87]},
   2:{wall:[181,164,100],floor:[102,91,58],ceiling:[170,168,139]},
@@ -77,9 +78,28 @@ function serviceSprite(kind,text=''){
 function wallTexture(level){const c=canvas(128,128),x=c.getContext('2d'),base=colors[level].wall;x.fillStyle=`rgb(${base})`;x.fillRect(0,0,128,128);let seed=8104;const r=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};for(let i=0;i<8000;i++){x.fillStyle=r()>.5?'#ffffff0a':'#0000000a';x.fillRect(r()*128,r()*128,1,1);}x.strokeStyle='#141b1624';for(let i=0;i<128;i+=8){x.beginPath();x.moveTo(i,0);x.lineTo(i,128);x.stroke();}for(let y=7;y<115;y+=18)for(let i=6;i<128;i+=18){x.beginPath();x.ellipse(i,y,2,4,0,0,Math.PI*2);x.stroke();}x.fillStyle='#20302388';x.fillRect(0,117,128,11);x.fillStyle='#c6d6a322';x.fillRect(0,116,128,1);return c;}
 function sprite(kind,text=''){if(['control','exit','signal','bench','pipe','shelf','shutter'].includes(kind))return serviceSprite(kind,text);const c=canvas(192,320),x=c.getContext('2d');if(kind==='door'){x.fillStyle='#263b2d';x.fillRect(13,0,166,320);x.fillStyle='#66745b';x.fillRect(22,8,148,312);x.strokeStyle='#27372a';x.lineWidth=5;x.strokeRect(35,72,122,90);x.strokeRect(35,185,122,110);x.fillStyle='#bab498';x.fillRect(65,29,62,29);x.fillStyle='#263526';x.textAlign='center';x.font='19px Georgia';x.fillText(text,96,50);x.fillStyle='#cab994';x.fillRect(145,165,8,14);}else if(kind==='note'||kind==='tool'){x.fillStyle='#494c3b';x.fillRect(29,150,135,170);x.fillStyle=kind==='note'?'#cac5a7':'#314d3f';x.fillRect(50,129,92,33);x.fillStyle=kind==='note'?'#454c34':'#a8d0a0';for(let i=0;i<3;i++)x.fillRect(65,136+i*6,61,2);}else if(kind==='chair'){x.fillStyle='#725e43';x.fillRect(32,50,125,150);x.fillRect(30,200,132,25);for(const dx of[38,145]){x.fillStyle='#3b4131';x.fillRect(dx,220,8,100);}x.fillStyle='#b1a28220';x.fillRect(40,65,105,120);}else if(kind==='cabinet'){x.fillStyle='#61674f';x.fillRect(30,35,132,285);for(let i=0;i<3;i++){x.strokeStyle='#333e2b';x.strokeRect(35,45+i*90,122,80);x.fillStyle='#bdb08c';x.fillRect(80,75+i*90,35,4);}}else if(kind==='ghost'){const g=x.createLinearGradient(0,30,0,320);g.addColorStop(0,'#c3d9d1dd');g.addColorStop(.7,'#a0c8b887');g.addColorStop(1,'#b2d6c500');x.fillStyle=g;x.shadowBlur=15;x.shadowColor='#93b4a955';x.beginPath();x.ellipse(96,56,26,38,0,0,Math.PI*2);x.fill();x.beginPath();x.moveTo(83,75);x.bezierCurveTo(38,116,49,213,21,310);x.lineTo(171,310);x.bezierCurveTo(139,203,149,117,111,75);x.fill();x.shadowBlur=0;x.fillStyle='#12291fbb';x.beginPath();x.ellipse(96,60,12,20,0,0,Math.PI*2);x.fill();for(let i=0;i<6;i++){x.strokeStyle='#dbebe522';x.beginPath();x.moveTo(80+i*7,101);x.lineTo(30+i*28,299);x.stroke();}}else if(kind==='entity'){x.strokeStyle='#121d13';x.lineWidth=10;x.beginPath();x.moveTo(98,60);x.lineTo(84,205);x.moveTo(87,132);x.lineTo(37,182);x.lineTo(15,250);x.moveTo(94,111);x.lineTo(149,168);x.lineTo(182,250);x.moveTo(83,194);x.lineTo(54,251);x.lineTo(33,320);x.moveTo(86,198);x.lineTo(128,250);x.lineTo(147,320);x.stroke();x.fillStyle='#101a12';x.beginPath();x.ellipse(102,45,17,36,.15,0,Math.PI*2);x.fill();x.fillStyle='#7d8a54';x.fillRect(94,39,17,3);}else if(kind==='sign'){c.width=384;c.height=128;x.fillStyle='#263b2e';x.fillRect(0,0,384,128);x.strokeStyle='#bbc9a650';x.strokeRect(4,4,376,120);x.textAlign='center';x.fillStyle='#d0dbc0';const lines=text.split('\n');x.font=lines.length>2?'21px Arial':'27px Arial';lines.forEach((line,i)=>x.fillText(line,192,64+(i-(lines.length-1)/2)*(lines.length>2?30:39),360));}return c;}
 export class SoftwareRenderer{
-constructor(surface){this.surface=surface;this.ctx=surface.getContext('2d',{alpha:false});if(!this.ctx)throw Error('No graphics context is available.');this.buf=canvas(420,240);this.b=this.buf.getContext('2d',{alpha:false});this.wall=Object.fromEntries(Object.keys(colors).map(level=>[level,Number(level)>3?serviceWallTexture(Number(level)):wallTexture(Number(level))]));this.sprites=new Map();this.lastRevision=-1;this.renderer={info:{render:{calls:0},memory:{geometries:0,textures:3}}};this.resize();}
-resize(){this.surface.width=innerWidth;this.surface.height=innerHeight;let h=Math.min(440,innerHeight),w=h*innerWidth/innerHeight;const max=this.q==='high'?640:this.q==='low'?320:440;if(w>max){h*=max/w;w=max;}this.buf.width=Math.round(w);this.buf.height=Math.round(h);this.data=this.b.createImageData(this.buf.width,this.buf.height);this.depth=new Float32Array(this.buf.width);}
-quality(q){this.q=q;this.resize();}
+constructor(surface){this.surface=surface;this.ctx=surface.getContext('2d',{alpha:false});if(!this.ctx)throw Error('No graphics context is available.');this.buf=canvas(420,240);this.b=this.buf.getContext('2d',{alpha:false});this.wall=Object.fromEntries(Object.keys(colors).map(level=>[level,Number(level)>3?serviceWallTexture(Number(level)):wallTexture(Number(level))]));this.sprites=new Map();this.lastRevision=-1;this.q='medium';this.resolutionScale=1;this.renderer={info:{render:{calls:0},memory:{geometries:0,textures:3}}};this.resize();}
+resize(){
+  const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
+  if(this.surface.width!==w)this.surface.width=w;
+  if(this.surface.height!==h)this.surface.height=h;
+  const size=softwareResolution(w,h,this.q,this.resolutionScale);
+  if(this.buf.width!==size.width)this.buf.width=size.width;
+  if(this.buf.height!==size.height)this.buf.height=size.height;
+  if(!this.data||this.data.width!==size.width||this.data.height!==size.height){
+    this.data=this.b.createImageData(size.width,size.height);
+    this.depth=new Float32Array(size.width);
+  }
+  this.resolution=size;
+}
+quality(q){this.q=['low','medium','high'].includes(q)?q:'medium';this.resolutionScale=1;this.resize();}
+setResolutionScale(value){
+  const scale=resolutionScale(value);
+  if(scale===this.resolutionScale)return false;
+  this.resolutionScale=scale;this.resize();return true;
+}
+getResolution(){return {...this.resolution};}
+getDeviceInfo(){return {type:'software',label:'Canvas compatibility'};}
 asset(kind,text=''){const key=kind+text;if(!this.sprites.has(key))this.sprites.set(key,sprite(kind,text));return this.sprites.get(key);}
 build(s){
   this.state=s;this.lastRevision=s.revision;this.sprites.clear();

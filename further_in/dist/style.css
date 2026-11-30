@@ -62,6 +62,15 @@ h2{font:700 clamp(36px,5vw,54px)/1.1 'Service Gothic','Arial Narrow',Arial,sans-
 .controls-description,.fine{font-size:12px;line-height:1.8;color:#a2a693}
 .controls-description{margin-bottom:24px}
 .fine{font-size:11px}
+.performance-settings{border-top:1px solid var(--line);padding-top:20px;margin-bottom:28px;font-size:14px;line-height:1.6}
+.performance-settings h3{margin:0 0 12px;font-size:16px;font-weight:500}
+.performance-settings p{margin:10px 0;color:#bdc2b1}
+#performance-summary{white-space:pre-line;font-variant-numeric:tabular-nums;color:var(--paper)}
+#graphics-device{font-size:12px;overflow-wrap:anywhere}
+#copy-performance{font-size:14px;min-height:44px;margin-top:6px}
+#performance-copy-status:empty{display:none}
+#performance-report{display:block;width:100%;max-width:100%;background:#141b15;color:var(--paper);border:1px solid var(--line);padding:12px;font:12px/1.6 monospace;user-select:text;-webkit-user-select:text}
+#performance-hud{position:fixed;top:max(78px,calc(env(safe-area-inset-top) + 58px));right:max(24px,env(safe-area-inset-right));z-index:5;pointer-events:none;white-space:pre-line;text-align:right;background:#101a15d9;color:#dde6d4;padding:6px 9px;font:12px/1.5 monospace;font-variant-numeric:tabular-nums}
 .note{background:#cdc9b2;color:#292e24;padding:34px;max-width:470px;width:100%;margin-top:7vh;box-shadow:0 20px 50px #0006;border-top:4px solid #aaa68f}
 .note .eyebrow{color:#5a604e}
 .note>p:nth-child(2){font:17px/1.8 'Courier New',Courier,monospace;white-space:pre-line}

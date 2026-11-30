@@ -1,5 +1,5 @@
 // FURTHER IN — deterministic simulation; rendering, input and sound are adapters.
-export const VERSION='0.2.0';
+export const VERSION='0.2.1';
 export const CELL=2.4;
 // IDs are persistent save identities. The original final floor deliberately stays 3.
 export const LEVEL_ORDER=Object.freeze([1,2,4,5,6,3]);

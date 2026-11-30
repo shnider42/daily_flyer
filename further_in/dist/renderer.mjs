@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {CELL,clamp} from './core.mjs';
+import {webglResolution,resolutionScale} from './graphics-policy.mjs';
 const temp=new THREE.Object3D();
 const palettes={
   1:{wall:'#7e8676',floor:'#484d40',trim:0x3e4c43,fog:0x121914,ambient:.8},
@@ -48,9 +49,36 @@ function serviceTexture(kind,color,finish){
 function texture(kind,color){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle=color;x.fillRect(0,0,256,256);let rand=1709;const r=()=>{rand=(rand*1664525+1013904223)>>>0;return rand/4294967296;};for(let i=0;i<19000;i++){const a=r()*.085;x.fillStyle=r()>.5?`rgba(255,255,240,${a})`:`rgba(0,0,0,${a})`;x.fillRect(r()*256,r()*256,1+r()*2,1+r()*2);}if(kind==='wall'){x.strokeStyle='rgba(32,30,17,.11)';x.lineWidth=1;for(let i=0;i<256;i+=16){x.beginPath();x.moveTo(i,0);x.lineTo(i,256);x.stroke();}for(let y=12;y<220;y+=30)for(let i=8;i<256;i+=32){x.strokeStyle='rgba(50,48,17,.12)';x.beginPath();x.ellipse(i,y,4,8,0,0,Math.PI*2);x.stroke();}x.fillStyle='rgba(10,18,12,.38)';x.fillRect(0,231,256,25);x.fillStyle='rgba(255,255,225,.07)';x.fillRect(0,230,256,2);for(let i=0;i<12;i++){x.fillStyle=`rgba(22,19,6,${r()*.06})`;x.fillRect(r()*256,90+r()*120,4+r()*20,r()*50);}}else if(kind==='floor'){x.strokeStyle='rgba(0,0,0,.15)';for(let i=0;i<256;i+=64){x.beginPath();x.moveTo(i,0);x.lineTo(i,256);x.stroke();}}else{x.strokeStyle='rgba(0,0,0,.18)';x.lineWidth=3;x.strokeRect(0,0,256,256);x.strokeRect(128,0,128,256);}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.LinearFilter;t.anisotropy=2;return t;}
 function textMap(lines,bg='#252e28',fg='#d9deca',w=512,h=256){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle=bg;x.fillRect(0,0,w,h);x.strokeStyle=fg;x.globalAlpha=.22;x.strokeRect(7,7,w-14,h-14);x.globalAlpha=1;x.textAlign='center';x.textBaseline='middle';const list=lines.split('\n');list.forEach((s,i)=>{x.font=`${i===0?'500':'400'} ${list.length>2?29:42}px ${i===0?'Georgia':'monospace'}`;x.fillStyle=fg;x.fillText(s,w/2,h/2+(i-(list.length-1)/2)*54,w-35);});const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
 export class Renderer{
-constructor(canvas){this.canvas=canvas;this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false});this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.scene=new THREE.Scene();this.camera=new THREE.PerspectiveCamera(73,1,.045,380);this.camera.rotation.order='YXZ';this.scene.add(this.camera);this.world=new THREE.Group();this.scene.add(this.world);this.textures={};this.temporaryTextures=[];for(const [id,pal] of Object.entries(palettes)){const make=pal.finish?(kind,color)=>serviceTexture(kind,color,pal.finish):texture;this.textures[id]={wall:make('wall',pal.wall),floor:make('floor',pal.floor),ceiling:texture('ceiling',pal.ceiling||(Number(id)===2?'#b2af8f':'#72766b'))};}this.ambient=new THREE.HemisphereLight(0xe7ebc4,0x141d18,.8);this.scene.add(this.ambient);this.flashlight=new THREE.SpotLight(0xe4ebda,36,32,.68,.8,1.5);this.flashlight.position.set(.14,-.12,.03);this.camera.add(this.flashlight);this.flashTarget=new THREE.Object3D();this.flashTarget.position.set(0,0,-10);this.camera.add(this.flashTarget);this.flashlight.target=this.flashTarget;this.lamp=new THREE.PointLight(0xe9e2ba,10,18,1.6);this.scene.add(this.lamp);this.entity=null;this.lastRevision=-1;this.resize();}
-resize(){const w=innerWidth,h=innerHeight;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
-quality(q){this.renderer.setPixelRatio(Math.min(devicePixelRatio,q==='low'?.8:q==='high'?2:1.25));this.resize();}
+constructor(canvas){this.canvas=canvas;this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false});this.q='medium';this.resolutionScale=1;this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.scene=new THREE.Scene();this.camera=new THREE.PerspectiveCamera(73,1,.045,380);this.camera.rotation.order='YXZ';this.scene.add(this.camera);this.world=new THREE.Group();this.scene.add(this.world);this.textures={};this.temporaryTextures=[];for(const [id,pal] of Object.entries(palettes)){const make=pal.finish?(kind,color)=>serviceTexture(kind,color,pal.finish):texture;this.textures[id]={wall:make('wall',pal.wall),floor:make('floor',pal.floor),ceiling:texture('ceiling',pal.ceiling||(Number(id)===2?'#b2af8f':'#72766b'))};}this.ambient=new THREE.HemisphereLight(0xe7ebc4,0x141d18,.8);this.scene.add(this.ambient);this.flashlight=new THREE.SpotLight(0xe4ebda,36,32,.68,.8,1.5);this.flashlight.position.set(.14,-.12,.03);this.camera.add(this.flashlight);this.flashTarget=new THREE.Object3D();this.flashTarget.position.set(0,0,-10);this.camera.add(this.flashTarget);this.flashlight.target=this.flashTarget;this.lamp=new THREE.PointLight(0xe9e2ba,10,18,1.6);this.scene.add(this.lamp);this.entity=null;this.lastRevision=-1;this.resize();}
+resize(){
+  const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
+  const size=webglResolution(w,h,globalThis.devicePixelRatio||1,this.q,this.resolutionScale);
+  // CSS owns the display dimensions; keep Three's internal pixel ratio at one
+  // and set the drawing buffer directly so changing quality resizes only once.
+  if(this.canvas.width!==size.width||this.canvas.height!==size.height){
+    this.renderer.setSize(size.width,size.height,false);
+  }
+  this.resolution=size;
+  if(this.camera.aspect!==w/h){this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
+}
+quality(q){this.q=['low','medium','high'].includes(q)?q:'medium';this.resolutionScale=1;this.resize();}
+setResolutionScale(value){
+  const scale=resolutionScale(value);
+  if(scale===this.resolutionScale)return false;
+  this.resolutionScale=scale;this.resize();return true;
+}
+getResolution(){return {...this.resolution};}
+getDeviceInfo(){
+  if(!this.deviceInfo){
+    this.deviceInfo={type:'webgl',label:'WebGL'};
+    try{
+      const gl=this.renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
+      const label=gl.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
+      if(typeof label==='string'&&label)this.deviceInfo.label=label;
+    }catch{}
+  }
+  return {...this.deviceInfo};
+}
 mat(color,extra={}){return new THREE.MeshStandardMaterial({color,roughness:.88,...extra});}
 box(w,h,d,x,y,z,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);this.world.add(m);return m;}
 plane(w,h,x,y,z,mat,yaw=0){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);m.position.set(x,y,z);m.rotation.y=yaw;this.world.add(m);return m;}
