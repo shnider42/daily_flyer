@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  downsight:{background:'#1d3430',foreground:'#eee7d1',accent:'#cd864b'},
   'ball-knowledge':{background:'#f7f5ee',foreground:'#17191a',accent:'#db412d'},
   dsl:{background:'#5c6746',foreground:'#f0edd8',accent:'#e58b53'},
   gridiron:{background:'#202631',foreground:'#fff0c8',accent:'#efac32'},
@@ -72,6 +73,20 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  downsight:u=>({
+    defs:`<linearGradient id="${u}-sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#577979"/><stop offset="1" stop-color="#b8b9a1"/></linearGradient>`,
+    body:`${rect(0,0,640,420,'#1d3430')}${rect(24,24,592,372,'none','stroke="#d2d0b5" stroke-width="1"')}
+      ${note('D F E  /  FIELD RANGE',39,54,'#c6c8ad',{size:13,spacing:1.8})}${note('15 FIREARMS',601,54,'#cd864b',{size:12,spacing:1.3,anchor:'end'})}
+      ${type('DOWNSIGHT',32,153,89,'#eee7d1',{width:574,family:'sans',weight:900})}${line('M39 176H601','#73897a',1)}
+      ${note('FIRST-PERSON RANGE SIMULATOR',40,204,'#c6c8ad',{size:12,spacing:1.6})}
+      ${rect(40,230,330,142,`url(#${u}-sky)`)}<path d="M40 284 64 268 83 278 107 258 136 278 165 264 191 282 220 267 244 279 266 263 294 276 322 264 370 286V372H40Z" fill="#637e6d"/>
+      <path d="M40 306 67 295 92 307 126 287 156 303 189 292 213 310 244 293 278 303 318 289 370 310V372H40Z" fill="#354e42"/>
+      <path d="M40 372 169 297H239L370 372Z" fill="#9e9f83"/>${line('M71 372 180 299M339 372 228 299','#d1c7a4',1)}
+      <path d="M193 316V291H215V316M198 316V330M210 316V330" fill="#ece7d0" stroke="#33483f" stroke-width="2"/><circle cx="204" cy="303" r="7" fill="#2c3e35"/><circle cx="204" cy="303" r="2" fill="#cd864b"/>
+      <path d="M40 230H370V243H40ZM49 243H60V372H49ZM350 243H361V372H350Z" fill="#463d30"/>
+      <g transform="translate(490 292)"><circle r="85" fill="#ede6ce" stroke="#cd864b" stroke-width="6"/><circle r="68" fill="none" stroke="#33463c" stroke-width="1.5"/><circle r="50" fill="#263d34"/><circle r="33" fill="none" stroke="#d6d5b8" stroke-width="1"/><circle r="16" fill="#cd864b"/>${line('M-101 0H-58M58 0H101M0-101V-58M0 58V101','#d6d5b8',2)}<circle cx="-5" cy="-9" r="5" fill="#151f1b" stroke="#f5eaca" stroke-width="2"/><circle cx="9" cy="3" r="5" fill="#151f1b" stroke="#f5eaca" stroke-width="2"/><circle cx="-7" cy="10" r="4" fill="#151f1b" stroke="#f5eaca" stroke-width="2"/></g>
+      ${note('AIM. OPERATE. OBSERVE.',41,393,'#c6c8ad',{size:11,spacing:1.4})}${paper(u,.12)}`,
+  }),
   'ball-knowledge':u=>({
     body:`${rect(0,0,640,420,'#f7f5ee')}${rect(24,24,592,372,'none','stroke="#17191a" stroke-width="2"')}
       ${note('EVERY SUBJECT. EVERY SECOND.',43,56,'#17191a',{size:13,spacing:2})}

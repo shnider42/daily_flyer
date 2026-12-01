@@ -1827,5 +1827,42 @@
       "note": "Use the left stick and action buttons on a phone, or keyboard movement and shooting on desktop. The court adapts to portrait and landscape."
     },
     "featureWeight": 0
+  },
+  {
+    "id": "downsight",
+    "featureEligible": false,
+    "title": "DownSight",
+    "subtitle": "A deliberate first-person range simulator",
+    "description": "Practice target shooting with 15 firearm simulations, independent loading and action controls, adjustable distances, and scored challenges in a detailed outdoor range.",
+    "type": "games",
+    "subtype": "Simulation",
+    "tags": [
+      "First-person",
+      "Target shooting",
+      "Simulation",
+      "Practice",
+      "Solo",
+      "Keyboard",
+      "Touch"
+    ],
+    "art": "downsight",
+    "url": "https://dfe-downsight.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/downsight/games/downsight",
+    "createdAt": "2026-12-01",
+    "datePrecision": "day",
+    "dateSource": "First DownSight build in its DFE project thread; America/New_York calendar date.",
+    "aliases": [
+      "Down Sight",
+      "DFE DownSight",
+      "Shooting range",
+      "Target range",
+      "Firearm simulator"
+    ],
+    "device": {
+      "best": "desktop",
+      "note": "Mouse aiming and separate keyboard actions are the primary experience; mobile has dedicated touch controls and an adjustable interface."
+    },
+    "featureWeight": 2
   }
 ]
