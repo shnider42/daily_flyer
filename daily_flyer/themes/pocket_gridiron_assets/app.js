@@ -1,4 +1,6 @@
 import {GridironCamera,cameraPreferences,gridironBall,edgeMarker,minimapLayout} from './camera.js?v=35';
+import {uiPreferences,gridironStickInput} from './ui-settings.js?v=36';
+import {bindInterfacePanel} from './ui-panel.js?v=36';
 import {bindMinimapInput} from '../pocket_sports_assets/core/minimap-input.js?v=1';
 import {roleFor,defenseBoard,offenseBoard} from './huddle.js?v=33';
 import {bindHuddleSwipe} from './huddle-input.js?v=33';
@@ -29,7 +31,7 @@ import {teamStrengths,withOffensiveSystem} from './teams.js?v=33';
 import {RATING_LABELS,visibleRatings} from './ratings.js?v=33';
 import {bindAudioActivation} from './device-audio.js?v=33';
 import {StadiumAudio} from './audio.js?v=33';
-import {bindGameButton, protectGameSurface, setGameButtonEnabled,primaryCommand,stickInput,movementInput} from './controls.js?v=33';
+import {bindGameButton, protectGameSurface, setGameButtonEnabled,primaryCommand,movementInput} from './controls.js?v=33';
 import {Game,PLAYS,DEFENSE,clamp} from './engine.js?v=33';
 import {TEAMS,buildTeam,fetchFreshRoster,validateRoster} from './roster.js?v=33';
 const $=id=>document.getElementById(id);const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
@@ -48,6 +50,13 @@ let roster,game=null,custom=safeRead('pg-lineups',{}),rafTime=0,toastUntil=0,key
 const field=$('field'),ctx=field.getContext('2d'),attract=$('attract'),atx=attract.getContext('2d');
 const fieldSurface={width:360,height:460},liveCamera=new GridironCamera(),replayCamera=new GridironCamera();
 let cameraSettings=cameraPreferences(safeRead('pg-camera',{}),window.matchMedia('(pointer:coarse)').matches),cameraOffense=null,duelCameraSession={};
+let interfaceSettings=uiPreferences(safeRead('pg-interface',{}));
+bindInterfacePanel(interfaceSettings,settings=>{
+ interfaceSettings=settings;keys={};resetStick();
+ const saved=safeWrite('pg-interface',settings);
+ $('ui-save-status').textContent=saved?'Saved automatically on this device.':'Applied for this visit. This browser could not save your settings.';
+ resizeField();
+});
 const quick=el('div',undefined,'quickcall');quick.append(el('span','CALL YOUR PLAY','eyebrow'));const quickButtons=el('div',undefined,'plays');const quickHelp=el('p',undefined,'quickhelp');quick.append(quickHelp,quickButtons);document.querySelector('.fieldwrap').append(quick);
 const quickKicks=el('div',undefined,'kicks');quickKicks.hidden=true;
 const quickPunt=el('button','Punt'),quickFieldGoal=el('button','Field goal');quickKicks.append(quickPunt,quickFieldGoal);quick.append(quickKicks);
@@ -89,7 +98,7 @@ const desktopInput=window.matchMedia('(min-width:901px) and (pointer:fine)');
 function resizeField(){
  const r=fieldWrap.getBoundingClientRect();if(!r.width||!r.height)return;
  const h=Math.max(1,360*r.height/r.width),dpr=Math.min(window.devicePixelRatio||1,2),w=Math.round(r.width*dpr),bh=Math.round(r.height*dpr);
- if(field.width!==w||field.height!==bh){minimapInput.cancel();fieldSurface.height=h;field.width=w;field.height=bh;liveCamera.reset();replayCamera.reset();}
+ if(field.width!==w||field.height!==bh){minimapInput.cancel();if(joyPointer!==null)resetStick();fieldSurface.height=h;field.width=w;field.height=bh;liveCamera.reset();replayCamera.reset();}
 }
 function syncCameraSettings(){
  for(const prefix of ['setup','pause']){
@@ -168,6 +177,8 @@ function ensureDifferent(changed){if($('homeTeam').value===$('awayTeam').value){
 function updateLobby(){if(!roster)return;for(const side of ['home','away']){const t=teamFor($(side+'Team').value);const a=t.offense;$(`${side}Stars`).replaceChildren(el('div',`QB ${a[0].name}`),el('div',`RB ${a[1].name}`));}const when=new Date(roster.fetchedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});renderIdentity();$('rosterStamp').textContent=`${roster.season} roster · ${roster.players.length.toLocaleString()} active players · checked ${when}. Refresh in the locker room.`;$('start').disabled=false;$('start').replaceChildren(document.createTextNode(window.PGI_DUEL?'CREATE A 1V1 ROOM':'LET’S PLAY FOOTBALL'),el('span','↗'));safeWrite('pg-prefs',{home:$('homeTeam').value,away:$('awayTeam').value});if(teamFor($('homeTeam').value).decade)$('rosterStamp').textContent='PGI All-Decade selections · individual arcade ratings · era-inspired books. 2020s is a selection so far.';if(teamFor($('homeTeam').value).historic)$('rosterStamp').textContent='Throwback vault · curated real game-day players · arcade ratings. Open the locker room to see the lineup.';if(teamFor($('homeTeam').value).college)$('rosterStamp').textContent=mode==='college'?'College Classics · original key players · playable recreations.':'College Classics · PGI all-time selections · college-relative arcade ratings. Change starters in the locker room.';if(mode==='exhibition'){eraSelections[$('rosterEra').value]=[$('homeTeam').value,$('awayTeam').value];safeWrite('pg-era-teams',eraSelections);}renderMode();}
 $('homeTeam').onchange=()=>{ensureDifferent('homeTeam');updateLobby();};$('awayTeam').onchange=()=>{ensureDifferent('awayTeam');updateLobby();};
 function showDialog(id){$(id).showModal();}document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('setupInterface').onclick=()=>showDialog('interfaceDialog');
+$('pauseInterface').onclick=()=>{keys={};resetStick();showDialog('interfaceDialog');};
 $('pauseHelp').onclick=()=>showDialog('helpDialog');
 $('showHelp').onclick=()=>showDialog('helpDialog');$('gameHelp').onclick=()=>{pause();showDialog('helpDialog');};
 $('showRoster').onclick=()=>{if(roster){renderRoster();showDialog('rosterDialog');}};
@@ -273,7 +284,7 @@ function renderPlaybook(){
 }
 function start(){if(!roster)return;if(!duel&&['training','campaign','college'].includes(mode)){startChallenge();return;}if(duel){audioUnlock();if(duel.room?.status==='final'){duel.ready();$('resultTitle').textContent='Rematch requested · waiting for your friend';return;}duel.create({home:$('homeTeam').value,away:$('awayTeam').value,length:$('gameLength').value});return;}replay.reset();stadium.soundtrack.stopScore();audioUnlock().then(()=>stadium.soundtrack.warmScores([$('homeTeam').value,$('awayTeam').value]));ensureDifferent('homeTeam');game=new Game(teamFor($('homeTeam').value),teamFor($('awayTeam').value),$('difficulty').value,Math.random,{length:$('gameLength').value,defensePackage:$('defensePackage').value,format:Number($('fieldFormat').value),playClock:$('playClockSetting').checked,tvTimeouts:$('tvTimeoutSetting').checked,weather:forecast,ruleset:teamFor($('homeTeam').value).college?'college':'pro'});resetPlaybook();bookSide='';endShown=false;lastPhase=game.phase;keys={};resetStick();$('lobby').hidden=true;$('game').hidden=false;document.body.classList.add('playing');$('footer').hidden=true;for(const d of document.querySelectorAll('dialog'))d.close();$('lastPlay').textContent='Opening kickoff. Get ready to return.';renderPlaybook();updateHUD();resizeField();window.scrollTo(0,0);game.paused=true;openBroadcast(pregameReport(game.teams,game.match,game.weather));}
 $('start').onclick=start;$('rematch').onclick=start;
-function menu(){minimapInput.cancel();cameraMap.hidden=true;currentMapFrame=currentMapCamera=null;if(duel?.room)duel.leave();replay.reset();stadium.soundtrack.stopScore();game=null;keys={};resetStick();document.body.classList.remove('playing');$('lobby').hidden=false;$('game').hidden=true;$('footer').hidden=false;for(const d of document.querySelectorAll('dialog'))d.close();updateLobby();renderMode();window.scrollTo(0,0);}
+function menu(){minimapInput.cancel();cameraMap.hidden=true;currentMapFrame=currentMapCamera=null;if(duel?.room)duel.leave();replay.reset();stadium.soundtrack.stopScore();game=null;keys={};resetStick();document.body.classList.remove('playing','play-live');$('lobby').hidden=false;$('game').hidden=true;$('footer').hidden=false;for(const d of document.querySelectorAll('dialog'))d.close();updateLobby();renderMode();window.scrollTo(0,0);}
 $('quit').onclick=menu;$('newTeams').onclick=menu;
 function pause(){minimapInput.cancel();if(!game||game.phase==='final')return;if(halftimeShow.openNow||game.phase==='halftime'||$('challengeBrief').open||$('challengeResult').open){keys={};resetStick();return;}for(const id of ['defenderDialog','lessonDialog'])if($(id).open)$(id).close();if(duel)duel.pause();else game.paused=true;keys={};resetStick();if(!$('pauseDialog').open)showDialog('pauseDialog');}
 $('pause').onclick=pause;$('resume').onclick=()=>{if(duel){duel.resume();$('resume').textContent='READY · WAITING FOR FRIEND';return;}game.paused=false;$('pauseDialog').close();updateHUD();field.focus({preventScroll:true});audioUnlock();};$('pauseDialog').addEventListener('cancel',e=>{e.preventDefault();$('resume').click();});
@@ -328,11 +339,19 @@ window.addEventListener('keydown',e=>{
  if(key===' '||key==='enter')primaryAction();else if(/^[1-3]$/.test(key))receiverAction(Number(key)-1);
 });
 window.addEventListener('keyup',e=>{delete keys[e.key.toLowerCase()];});
-const joy=$('joystick'),moveZone=$('moveZone');function resetStick(){stick={x:0,y:0};joyPointer=null;$('stick').style.transform='translate(0px, 0px)';}
-function joyMove(e){if(e.pointerId!==joyPointer)return;e.preventDefault();const r=joy.getBoundingClientRect(),v=stickInput(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2,r.width*.32);stick={x:v.x,y:v.y};$('stick').style.transform=`translate(${v.px}px, ${v.py}px)`;}
-moveZone.onpointerdown=e=>{if(replay.active||joyPointer!==null||e.pointerType==='mouse'&&e.button!==0)return;joyPointer=e.pointerId;moveZone.setPointerCapture(e.pointerId);joyMove(e);};moveZone.onpointermove=joyMove;moveZone.onpointerup=e=>{if(e.pointerId===joyPointer)resetStick();};moveZone.onpointercancel=moveZone.onlostpointercapture=()=>resetStick();
+const joy=$('joystick'),moveZone=$('moveZone');
+function resetStick(){
+ const pointer=joyPointer;joyPointer=null;stick={x:0,y:0};
+ $('stick').style.transform='translate(0px, 0px)';moveZone.classList.remove('is-active');
+ if(pointer!==null&&moveZone.hasPointerCapture?.(pointer))moveZone.releasePointerCapture(pointer);
+}
+function joyMove(e){if(e.pointerId!==joyPointer)return;e.preventDefault();const r=joy.getBoundingClientRect(),v=gridironStickInput(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2,r.width*.32,interfaceSettings.deadZone);stick={x:v.x,y:v.y};$('stick').style.transform=`translate(${v.px}px, ${v.py}px)`;}
+moveZone.onpointerdown=e=>{if(!game||game.paused||document.querySelector('dialog[open]')||replay.active||joyPointer!==null||e.pointerType==='mouse'&&e.button!==0)return;joyPointer=e.pointerId;moveZone.setPointerCapture(e.pointerId);moveZone.classList.add('is-active');joyMove(e);};
+moveZone.onpointermove=joyMove;
+moveZone.onpointerup=moveZone.onpointercancel=moveZone.onlostpointercapture=e=>{if(e.pointerId===joyPointer)resetStick();};
 window.addEventListener('orientationchange',resetStick);
 function updateHUD(){
+ document.body.classList.toggle('play-live',!!game&&!game.paused&&!replay.active&&(game.isLive||['kick_flight','kick_loose'].includes(game.phase)));
  if(!game)return;
  if(replay.active){aimCue.hidden=true;replayHUD();return;}$('replayBar').hidden=true;
  const g=game;updateExtrasHUD();updateWeatherHUD();$('tryChoice').hidden=g.phase!=='try_choice';$('rulesTag').textContent=g.ruleset==='college'?'COLLEGE':'PRO ARCADE';document.body.dataset.phase=g.phase;const ready=['call','ready'].includes(g.phase),s=g.special,kickSetup=['kick_ready','kick_charge','kick_accuracy'].includes(g.phase),flight=['kick_flight','kick_loose'].includes(g.phase);
