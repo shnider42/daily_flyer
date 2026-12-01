@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#172020"><meta name="description" content="DownSight. An independent-action first-person target range, from a lever-action BB gun to historic rifles. A Daily Flyer game.">
+  <title>DownSight — Blackpine Range</title><link rel="icon" type="image/svg+xml" href="./icon.svg"><link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <canvas id="scene" aria-label="DownSight three-dimensional shooting range" tabindex="0"></canvas>
+  <div id="loading"><div class="wordmark">Down<span>Sight</span></div><span id="loading-message">Opening Blackpine Range…</span></div>
+  <div id="scope" aria-hidden="true"><div class="scope-reticle"><i></i><b></b><span class="scope-center"></span><span class="mil left"></span><span class="mil right"></span><span class="mil bottom"></span></div><div id="scope-readout">6× · 50 m zero</div></div>
+  <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div id="hitmarker" aria-hidden="true"></div>
+  <div id="hud" hidden>
+    <header class="range-bar"><div class="mini-brand">DOWN<span>SIGHT</span><small>BLACKPINE RANGE</small></div><div id="session-tag">OPEN PRACTICE <span>50 m</span></div><div class="top-actions"><button id="target-view" title="Spotting view (G)">Target <kbd>G</kbd></button><button id="pause-button" title="Range desk (Tab)">Range desk <kbd>Tab</kbd></button></div></header>
+    <aside id="score-strip"><span id="score-value">0</span><small>POINTS</small><div><strong id="shot-count">0</strong><small>SHOTS</small></div><div><strong id="hit-count">0</strong><small>HITS</small></div><div id="clock-wrap" hidden><strong id="clock">60</strong><small>SECONDS</small></div></aside>
+    <div id="freelook-indicator" hidden>FREELOOK <span>Release to return to your sights</span></div>
+    <div id="shot-message" role="status"></div>
+    <div id="state-block"><div class="gun-label"><h2 id="gun-name">Remington 700</h2><span id="gun-caliber">.308 WIN · BOLT ACTION</span></div><div class="state-line"><strong id="state-status">READY</strong><span id="chamber-status">LIVE CHAMBER</span><span id="feed-status">5 / 5</span></div><div class="state-details"><span id="safety-state">SAFETY OFF</span><span id="condition-state">CONDITION 96%</span><span id="action-state">ACTION CLOSED</span></div><div id="musket-state" hidden></div></div>
+    <div id="action-dock" aria-label="Independent firearm actions"></div>
+    <div id="control-hint">Mouse look <span>·</span> WASD move <span>·</span> Alt freelook <span>·</span> Shift steady <span>·</span> Wheel magnification</div>
+    <div id="performance" hidden></div>
+  </div>
+  <div id="touch-controls" hidden>
+    <div id="move-pad" aria-label="Movement joystick"><span></span><small>MOVE</small></div>
+    <div id="look-pad" aria-label="Look area"><span>LOOK</span></div>
+    <div class="touch-actions"><button id="touch-aim" aria-label="Toggle aim">AIM</button><button id="touch-fire" aria-label="Fire firearm">FIRE</button><button id="touch-cycle" aria-label="Cycle action">CYCLE</button><button id="touch-free" aria-label="Hold freelook">LOOK</button></div>
+    <div class="touch-sight-controls"><button id="touch-steady" aria-label="Hold steady aim">STEADY</button><button id="touch-zoom-out" aria-label="Reduce magnification">−</button><span id="touch-zoom-value">6×</span><button id="touch-zoom-in" aria-label="Increase magnification">+</button></div>
+    <button id="touch-tools" aria-expanded="false">ACTIONS</button>
+  </div>
+  <main id="desk" class="desk" hidden>
+    <div class="desk-shade"></div>
+    <div class="desk-content">
+      <header class="desk-header"><a href="https://dfe-directory.onrender.com" class="dfe-link">DFE / GAMES</a><span class="range-location">BLACKPINE RANGE · EST. 2026</span><button class="close-button" id="close-desk" hidden aria-label="Return to range">×</button></header>
+      <section class="intro"><p class="eyebrow">A FIRST-PERSON RANGE SIMULATOR</p><h1>Down<span>Sight</span><span class="sight-mark" aria-hidden="true">⊕</span></h1><p class="tagline">Slow down. Settle in. Make the shot.</p><p class="intro-copy">Fifteen firearms. A quiet stretch of woods.<br>Every action is yours.</p></section>
+      <nav id="desk-tabs" aria-label="Range desk"><button data-tab="range" class="active">The range</button><button data-tab="armory">The rack <span>15</span></button><button data-tab="controls">Controls</button><button data-tab="settings">Settings</button></nav>
+      <section id="range-panel" class="desk-panel">
+        <div class="range-options"><label>SESSION<select id="mode-select"><option value="practice">Open practice</option><option value="grouping">Five-shot group</option><option value="ladder">Distance ladder</option><option value="steel">Steel clean sweep</option><option value="timed">One-minute challenge</option></select></label><label>DISTANCE<select id="distance-select"><option>10</option><option>25</option><option selected>50</option><option>100</option><option>200</option><option>300</option><option>500</option></select></label><label>TARGET<select id="target-select"><option value="paper">Paper bullseye</option><option value="steel">Steel plates</option><option value="bottles">Glass bottles</option></select></label></div>
+        <p id="mode-description" class="muted">No timer. No required order. Work the action, inspect the rifle, and shoot at your own pace.</p>
+        <div class="bench-selection"><div><small>ON YOUR BENCH</small><h2 id="bench-name">Remington 700</h2><span id="bench-detail">.308 Winchester · Bolt action</span></div><button id="choose-weapon">Change firearm</button></div>
+        <div class="start-row"><button id="start-button" class="primary">Step to the line</button><button id="new-session" class="secondary" hidden>New scorecard</button><label class="compact-check"><input type="checkbox" id="prepared" checked> Start prepared</label></div>
+        <p class="desk-footnote">Prepared starts with a loaded firearm. Switch it off to start empty.<br>Actions always remain independent. <span id="best-score"></span></p>
+      </section>
+      <section id="armory-panel" class="desk-panel" hidden><div class="armory-toolbar"><span>THE COLLECTION</span><input id="weapon-search" type="search" placeholder="Find a firearm or caliber" aria-label="Search firearms"></div><div id="weapon-list"></div><p class="desk-footnote">Distinct actions, feed systems, models, recoil, report, smoke, and impact effects.</p></section>
+      <section id="controls-panel" class="desk-panel" hidden><p class="muted">Each action has its own control. Select a binding to change it. Assigned keys swap to keep actions distinct.</p><div id="binding-list"></div><div class="controls-note"><strong>Look without moving the firearm</strong><p>Hold Alt on desktop, or hold LOOK on touch. Release to return to your sights. Shift steadies your aim. WASD moves around your shooting bay.</p></div><button id="reset-bindings" class="secondary">Restore controls</button></section>
+      <section id="settings-panel" class="desk-panel" hidden><div class="settings-grid">
+        <label>Mouse sensitivity <output id="sensitivity-value"></output><input id="sensitivity" type="range" min="0.2" max="2" step="0.05"></label>
+        <label>Aimed sensitivity <output id="adsSensitivity-value"></output><input id="adsSensitivity" type="range" min="0.1" max="1" step="0.01"></label>
+        <label>Field of view <output id="fov-value"></output><input id="fov" type="range" min="60" max="95" step="1"></label>
+        <label>Motion / recoil <output id="motion-value"></output><input id="motion" type="range" min="0" max="1" step="0.05"></label>
+        <label>Control opacity <output id="opacity-value"></output><input id="opacity" type="range" min="0.12" max="1" step="0.02"></label>
+        <label>Interface size <output id="hudScale-value"></output><input id="hudScale" type="range" min="0.85" max="1.3" step="0.05"></label>
+        <label>Master volume <output id="volume-value"></output><input id="volume" type="range" min="0" max="1" step="0.05"></label>
+        <label>Other shooters <output id="ambientVolume-value"></output><input id="ambientVolume" type="range" min="0" max="1" step="0.01"></label>
+        <label>Firearm condition <output id="condition-value"></output><input id="condition" type="range" min="0.2" max="1" step="0.01"></label>
+        <label>Sight zero <select id="zero"><option value="10">10 m</option><option value="25">25 m</option><option value="50">50 m</option><option value="100">100 m</option><option value="200">200 m</option><option value="300">300 m</option></select></label>
+        <label>Graphics <select id="quality"><option value="auto">Auto · adaptive resolution</option><option value="low">Performance</option><option value="high">High detail</option></select></label>
+        <label class="check-label"><input id="jams" type="checkbox"> Condition-based malfunctions</label>
+        <label class="check-label"><input id="showFps" type="checkbox"> Graphics readout</label>
+        <label class="check-label"><input id="touchMode" type="checkbox"> Show touch controls</label>
+      </div><div class="settings-footer"><button id="clean-weapon" class="secondary">Clean firearm</button><button id="reset-settings" class="secondary">Reset settings</button><button id="measure-graphics" class="secondary">Measure 30 seconds</button><button id="copy-report" class="secondary">Copy graphics report</button></div><p id="graphics-summary" class="desk-footnote"></p><p class="desk-footnote">Ballistics and mechanisms are approximated for play. DownSight is an entertainment simulation, not firearm instruction.</p></section>
+      <footer class="desk-footer"><span>DFE ORIGINAL</span><span>v0.1 · FIRST LIGHT</span></footer>
+    </div>
+    <aside class="desk-caption"><span class="caption-rule"></span><p>THE LINE IS OPEN.</p><span>Timber, cold steel, and a little patience.</span></aside>
+  </main>
+  <section id="spotting" class="modal" hidden aria-labelledby="spot-title"><div class="modal-sheet"><header><div><p class="eyebrow">DOWNRANGE</p><h2 id="spot-title">Your scorecard</h2></div><button id="close-spotting" class="close-button" aria-label="Close scorecard">×</button></header><canvas id="scorecard" width="720" height="720"></canvas><div class="scorecard-stats"><div><strong id="card-score">0</strong><span>POINTS</span></div><div><strong id="card-hits">0 / 0</strong><span>HITS / SHOTS</span></div><div><strong id="card-group">—</strong><span>GROUP SIZE</span></div></div><p id="card-summary"></p><div class="modal-actions"><button id="fresh-target" class="secondary">Fresh target</button><button id="return-line" class="primary">Back to the line</button></div></div></section>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.mjs"></script>
+</body></html>

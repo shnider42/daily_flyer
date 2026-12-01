@@ -1,0 +1,323 @@
+import * as THREE from './vendor/three.module.js';
+import {WEAPONS,MODES,getWeapon} from './content.mjs';
+import {Firearm} from './sim.mjs';
+import {createWeaponModel} from './weapons.mjs';
+import {createRange} from './range.mjs';
+import {RangeAudio} from './audio.mjs';
+import {RangeEffects} from './effects.mjs';
+import {ShotSimulation,groupSize} from './ballistics.mjs';
+import {GraphicsPolicy} from './graphics.mjs';
+import {CompatibilityRenderer} from './compat-renderer.mjs';
+
+const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
+const coarse=matchMedia('(pointer: coarse)').matches;
+const DEFAULTS={sensitivity:.85,adsSensitivity:.42,fov:76,motion:.55,opacity:.64,hudScale:1,volume:.65,ambientVolume:.38,condition:.96,zero:50,quality:'auto',jams:true,showFps:false,touchMode:coarse};
+const DEFAULT_KEYS={fire:'Mouse0',aim:'Mouse2',cycle:'KeyR',load:'KeyE',unload:'KeyQ',eject:'KeyX',clear:'KeyJ',inspect:'KeyI',safety:'KeyB',open:'KeyO',close:'KeyC',single:'KeyF',powder:'KeyP',ram:'KeyT',prime:'KeyV',freelook:'AltLeft',steady:'ShiftLeft',target:'KeyG',reset:'KeyN'};
+const LABELS={fire:'Fire',aim:'Aim',cycle:'Cycle',load:'Load',unload:'Unload',eject:'Eject round',clear:'Clear jam',inspect:'Inspect',safety:'Virtual safety',open:'Open action',close:'Close action',single:'Load one',powder:'Charge',ram:'Ram',prime:'Prime',freelook:'Freelook',steady:'Steady aim',target:'Target view',reset:'Fresh target'};
+function readSaved(key,fallback){try{return {...fallback,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{return {...fallback}}}
+const settings=readSaved('downsight.settings.v1',DEFAULTS),bindings=readSaved('downsight.bindings.v1',DEFAULT_KEYS);
+for(const k of Object.keys(DEFAULTS)){if(typeof DEFAULTS[k]==='number'&&(!Number.isFinite(settings[k])))settings[k]=DEFAULTS[k];}
+if(!['auto','low','high'].includes(settings.quality))settings.quality='auto';
+function save(){try{localStorage.setItem('downsight.settings.v1',JSON.stringify(settings));localStorage.setItem('downsight.bindings.v1',JSON.stringify(bindings));}catch{}}
+const canvas=$('scene'),scene=new THREE.Scene(),viewScene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(settings.fov,innerWidth/innerHeight,.055,1500),viewCamera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.012,12);
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'});}catch(error){
+  renderer=new CompatibilityRenderer({canvas});
+  $('loading-message').textContent='Opening the compatibility renderer…';
+}
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.autoClear=false;renderer.info.autoReset=false;
+const graphics=new GraphicsPolicy(renderer,settings);graphics.resize();
+const world=createRange(scene,{quality:settings.quality}),effects=new RangeEffects(scene),audio=new RangeAudio(settings);
+camera.position.set(world.spawn.x,world.spawn.y,world.spawn.z);
+viewScene.add(new THREE.HemisphereLight(0xf8f0d7,0x3e4f4a,2.4));
+const keyLight=new THREE.DirectionalLight(0xffdbab,3.2);keyLight.position.set(-3,5,2);viewScene.add(keyLight);
+const rimLight=new THREE.DirectionalLight(0x89adb5,1.2);rimLight.position.set(2,1,-2);viewScene.add(rimLight);
+const gunRoot=new THREE.Group();viewScene.add(gunRoot);
+const states=new Map();let weapon=getWeapon('remington700'),firearm,model;
+let started=false,deskTab='range',isPlaying=false,recordingBinding=null,fireHeld=false,lookPointer=null,movePointer=null;
+let yaw=0,pitch=-.002,freeYaw=0,freePitch=0,aimBlend=0,sightBlend=0,inspectBlend=0,recoil=0,cycleAnimation=0,loadAnimation=0,zoom=weapon.zoom||1;
+let time=0,lastFrame=performance.now(),hudClock=0,perfClock=0,toastTimer=0,shotMessageTimer=0,hitTimer=0,pendingLadder=0,simAccumulator=0;
+const keys=new Set(),move={x:0,y:0},position=new THREE.Vector3(world.spawn.x,world.spawn.y,world.spawn.z),baseQuat=new THREE.Quaternion(),headQuat=new THREE.Quaternion(),relativeQuat=new THREE.Quaternion(),heldQuat=new THREE.Quaternion(),direction=new THREE.Vector3(),muzzle=new THREE.Vector3(),temp=new THREE.Vector3();
+const euler=new THREE.Euler(0,0,0,'YXZ');let freeTouch=false,steadyTouch=false;
+let distance=50,targetType='paper',mode='practice',session;
+function freshSession(){return {shots:0,hits:0,score:0,elapsed:0,impacts:[],completed:false,closing:false,startedClock:false,ladder:0,stageHits:0,steel:new Set(),lastFlight:0};}
+session=freshSession();
+const ballistics=new ShotSimulation({onImpact, onComplete:completeShot});
+
+function keyName(code){return ({Mouse0:'LMB',Mouse1:'MMB',Mouse2:'RMB',AltLeft:'Alt',AltRight:'R Alt',ShiftLeft:'Shift',ShiftRight:'R Shift',Space:'Space',Backquote:'`'})[code]||code.replace(/^Key|^Digit/,'');}
+function toast(message){$('toast').textContent=message;$('toast').classList.add('show');toastTimer=3.5;}
+function shotMessage(message){$('shot-message').textContent=message;$('shot-message').classList.add('show');shotMessageTimer=2.1;}
+function isFreelook(){return freeTouch||keys.has(bindings.freelook);}
+function isSteady(){return steadyTouch||keys.has(bindings.steady);}
+function setPlaying(value){isPlaying=value;fireHeld=false;keys.clear();move.x=move.y=0;simAccumulator=0;audio.setActive(value&&!document.hidden);lastFrame=performance.now();}
+function captureMouse(){if(!settings.touchMode&&isPlaying&&document.pointerLockElement!==canvas)canvas.requestPointerLock?.()?.catch?.(()=>toast('Click the range to capture the mouse.'));}
+function toggleDesk(force){
+  const open=force??$('desk').hidden;
+  $('desk').hidden=!open;$('hud').hidden=open||!started;$('touch-controls').hidden=open||!started||!settings.touchMode;
+  document.body.classList.toggle('is-scoped',false);$('crosshair').style.opacity=0;
+  if(open){document.exitPointerLock?.();setPlaying(false);$('close-desk').hidden=!started;$('start-button').textContent=started?'Return to the line':'Step to the line';$('new-session').hidden=!started;updateDesk();}
+  else{setPlaying(true);audio.unlock();captureMouse();}
+}
+function setTab(tab){deskTab=tab;for(const name of ['range','armory','controls','settings'])$(name+'-panel').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));}
+function equip(id,{reset=false}={}){
+  const changed=weapon.id!==id;weapon=getWeapon(id);if(model){gunRoot.remove(model.group);model.dispose();}
+  if(reset)states.delete(id);
+  if(!states.has(id))states.set(id,new Firearm(weapon,{condition:settings.condition,jams:settings.jams,prepared:$('prepared').checked}));
+  firearm=states.get(id);firearm.aiming=false;firearm.inspecting=false;model=createWeaponModel(weapon);gunRoot.add(model.group);zoom=weapon.zoom||1;aimBlend=inspectBlend=cycleAnimation=loadAnimation=recoil=0;
+  if(changed&&started)resetSession();updateDesk();renderArmory();renderActions();updateHud();
+}
+function updateDesk(){
+  $('bench-name').textContent=weapon.name;$('bench-detail').textContent=`${weapon.caliber} · ${actionName(weapon.action)}`;
+  $('mode-description').textContent=MODES.find(m=>m.id===mode)?.description||'';
+  $('mode-select').value=mode;$('distance-select').value=String(distance);$('target-select').value=targetType;
+  $('distance-select').disabled=mode==='ladder';$('target-select').disabled=['grouping','ladder','steel'].includes(mode);
+  const key=`downsight.best.${mode}.${weapon.id}.${distance}`;let best;try{best=localStorage.getItem(key);}catch{}$('best-score').textContent=best?`Personal best at this distance: ${best} points.`:'';
+}
+function actionName(action){return ({bolt:'Bolt action',lever:'Lever action',semi:'Semi-automatic',auto:'Belt-fed automatic',pump:'Pump action',muzzle:'Flintlock'})[action]||action;}
+function resetSession({target=true}={}){ballistics.clear();session=freshSession();pendingLadder=0;if(mode==='ladder'){distance=25;world.setDistance(distance);}if(target)world.resetTargets();updateHud();updateDesk();}
+function changeMode(value){mode=value;const m=MODES.find(x=>x.id===mode);if(['grouping','ladder','steel'].includes(mode)){targetType=m.targetType;world.setTargetType(targetType);}if(mode==='ladder'){distance=25;world.setDistance(distance);}resetSession();}
+function changeDistance(value){distance=Number(value);world.setDistance(distance);resetSession();}
+function setTarget(type){targetType=type;world.setTargetType(type);resetSession();}
+function start(){
+  if(!started){equip(weapon.id,{reset:true});resetSession();started=true;yaw=0;pitch=Math.atan2(1.55-position.y,distance+position.z);}
+  toggleDesk(false);
+}
+function invoke(action){
+  if(action==='target'){showScorecard();return;}
+  if(action==='reset'){world.resetTargets();session.impacts=[];toast('Fresh target. Session totals retained.');return;}
+  if(['freelook','steady'].includes(action))return;
+  if(action==='fire'&&(session.completed||session.closing)){shotMessage(session.completed?'Session complete. Start a new scorecard at the range desk.':'Time is up. Letting the final shots land.');return;}
+  if(action==='fire'&&pendingLadder){shotMessage('Stage complete. Waiting for the range to advance.');return;}
+  if(action==='fire'&&mode==='grouping'&&session.shots>=5){shotMessage('Five shots fired. Waiting for the last impact.');return;}
+  const result=firearm.perform(action);processEvents();
+  if(result.ok&&['cycle','open','close','eject','clear'].includes(action))cycleAnimation=1;
+  if(result.ok&&['load','unload','single','powder','ram','prime'].includes(action))loadAnimation=1;
+  if(action==='fire'&&result.type==='blocked')return;
+  if(!['shot','aim','inspect'].includes(result.type))shotMessage(result.message);
+  updateHud();
+}
+function processEvents(){
+  for(const event of firearm.drainEvents()){
+    if(event.type==='shot'){
+      session.shots++;session.startedClock=true;
+      camera.updateMatrixWorld();gunRoot.updateMatrixWorld(true);model.muzzle.getWorldPosition(muzzle);muzzle.applyQuaternion(camera.quaternion).add(position);
+      direction.set(0,0,-1).applyQuaternion(baseQuat).multiplyScalar(settings.zero).add(position).sub(muzzle).normalize();const snapshot=firearm.snapshot;
+      if(inspectBlend>.1){model.group.getWorldQuaternion(headQuat);direction.set(0,0,-1).applyQuaternion(headQuat).applyQuaternion(camera.quaternion).normalize();}
+      ballistics.fire(muzzle,direction,weapon,{aimed:snapshot.aiming,steady:isSteady(),zero:inspectBlend>.1?0:settings.zero,heat:snapshot.heat});
+      effects.shot(muzzle,direction,weapon);audio.shot(weapon);recoil=Math.min(3,recoil+weapon.recoil);hitTimer=0;
+      if(event.ejected)effects.eject(ejectionPosition(),new THREE.Vector3(0,0,-1).applyQuaternion(baseQuat),weapon);
+    }else if(event.type==='dryfire'||event.type==='jam'){audio.mechanical(event.type);shotMessage(event.message);}
+    else if(event.type==='mechanical'){audio.mechanical(event.action);if(event.ejected&&event.ejected!=='empty')effects.eject(ejectionPosition(),new THREE.Vector3(0,0,-1).applyQuaternion(baseQuat),weapon);}
+    else if(event.type==='clip')audio.mechanical('clip');
+    else if(event.type==='inspect')audio.mechanical('inspect');
+  }
+}
+function ejectionPosition(){const p=new THREE.Vector3();if(model.parts.ejection)model.parts.ejection.getWorldPosition(p);else{p.set(.065,.015,-.08);model.group.localToWorld(p);}return p.applyQuaternion(camera.quaternion).add(position);}
+function onImpact(hit,shot){
+  effects.impact(hit,shot.weapon);audio.impact(hit.material,Math.abs(hit.point?.z||distance),hit.score||0);
+  if(hit.targetHit){hitTimer=.16;session.lastFlight=hit.flightTime;const center=hit.target?.center||hit.center||{x:0,y:1.55};const point=hit.point||hit.hitPoint;session.impacts.push({x:hit.localX??(point.x-center.x),y:hit.localY??(point.y-center.y),score:hit.score||0,caliber:shot.weapon.impact,shotId:shot.id,targetType:hit.target?.type||targetType});if(session.impacts.length>250)session.impacts.shift();if(hit.targetId)session.steel.add(hit.targetId);else if(hit.target?.id)session.steel.add(hit.target.id);}
+}
+function completeShot(shot){
+  if(shot.hit){session.hits++;session.score+=shot.score;session.stageHits++;shotMessage(`${shot.score} POINTS · ${distance} m · ${(shot.elapsed*1000).toFixed(0)} ms flight`);}
+  else shotMessage('Off target');
+  if(mode==='grouping'&&session.shots>=5&&ballistics.shots.size===0)finishSession();
+  if(mode==='ladder'&&session.stageHits>=3&&!pendingLadder){if(session.ladder>=4)finishSession();else pendingLadder=.8;}
+  if(mode==='steel'&&session.steel.size>=5)finishSession();
+  updateHud();
+}
+function finishSession(){
+  if(session.completed)return;session.completed=true;fireHeld=false;
+  const key=`downsight.best.${mode}.${weapon.id}.${distance}`;try{const old=Number(localStorage.getItem(key)||0);if(session.score>old)localStorage.setItem(key,String(session.score));}catch{}
+  shotMessage(`SESSION COMPLETE · ${session.score} POINTS`);showScorecard();
+}
+function showScorecard(){
+  if(!started)return;$('spotting').hidden=false;document.exitPointerLock?.();setPlaying(false);document.body.classList.remove('is-scoped');renderScorecard();
+}
+function closeScorecard(){
+  $('spotting').hidden=true;if($('desk').hidden){setPlaying(true);audio.unlock();captureMouse();}
+}
+function renderScorecard(){
+  const c=$('scorecard'),ctx=c.getContext('2d'),s=c.width;ctx.fillStyle='#e4ddc6';ctx.fillRect(0,0,s,s);
+  ctx.fillStyle='#ddd3b9';for(let i=0;i<700;i++){const x=(i*173)%s,y=(i*397)%s;ctx.fillRect(x,y,1,2);}
+  const scale=s*.43/.46625;
+  for(let ring=10;ring>=1;ring--){ctx.beginPath();ctx.arc(s/2,s/2,s*.43*ring/10,0,Math.PI*2);ctx.fillStyle=ring<=3?'#28362d':'#ece4cc';ctx.fill();ctx.strokeStyle=ring<=3?'#bfc5ac':'#4d5a48';ctx.lineWidth=1.2;ctx.stroke();}
+  ctx.beginPath();ctx.arc(s/2,s/2,s*.043,0,Math.PI*2);ctx.fillStyle='#ce7043';ctx.fill();
+  ctx.font='17px Arial';ctx.fillStyle='#40513e';ctx.fillText('DOWNSIGHT  /  BLACKPINE RANGE',25,35);ctx.font='14px Arial';ctx.fillText(`${weapon.shortName||weapon.name}   ·   ${distance} m`,25,s-25);
+  for(const p of session.impacts){const x=s/2+p.x*scale,y=s/2-p.y*scale;if(x<0||x>s||y<0||y>s)continue;const r=Math.max(2.5,4*p.caliber);ctx.beginPath();ctx.arc(x,y,r+2.8,0,Math.PI*2);ctx.fillStyle='#b9ab85';ctx.fill();ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='#1d231c';ctx.fill();}
+  if(session.impacts.length){const p=session.impacts.at(-1),x=s/2+p.x*scale,y=s/2-p.y*scale;ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.strokeStyle='#e07642';ctx.lineWidth=2;ctx.stroke();}
+  $('card-score').textContent=session.score;$('card-hits').textContent=`${session.hits} / ${session.shots}`;
+  $('card-group').textContent=session.impacts.length>1?`${(groupSize(session.impacts)*1000).toFixed(0)} mm`:'—';
+  $('card-summary').textContent=`${MODES.find(x=>x.id===mode)?.name} · ${distance} m · ${weapon.name}${session.completed?' · Complete':''}. ${targetType==='paper'?'Latest impact outlined in orange.':`Scorecard plots recorded ${targetType} impacts relative to each target.`}`;
+}
+function updateHud(){
+  if(!firearm)return;const s=firearm.snapshot;
+  $('gun-name').textContent=weapon.name;$('gun-caliber').textContent=`${weapon.caliber} · ${actionName(weapon.action).toUpperCase()}`;
+  $('state-status').textContent=s.status.toUpperCase();$('state-status').className=s.jammed?'jammed':s.ready?'':'empty';
+  $('chamber-status').textContent=weapon.openBolt?'OPEN-BOLT SYSTEM':weapon.action==='muzzle'?(s.projectile?'PROJECTILE LOADED':'BARREL EMPTY'):`${s.chamber.toUpperCase()} CHAMBER`;
+  $('feed-status').textContent=weapon.action==='muzzle'?'SINGLE SHOT':s.feedInserted?`${s.rounds} / ${s.capacity} ${s.feedLabel.toUpperCase()}`:`NO ${s.feedLabel.toUpperCase()}`;
+  $('safety-state').textContent=`VIRTUAL SAFETY ${s.safety?'ON':'OFF'}`;$('condition-state').textContent=`CONDITION ${Math.round(s.condition*100)}%`;$('action-state').textContent=weapon.action==='muzzle'?'FLINTLOCK':`ACTION ${s.actionOpen?'OPEN':'CLOSED'}`;
+  $('musket-state').hidden=weapon.action!=='muzzle';$('musket-state').textContent=`CHARGE ${s.powder?'●':'○'}  ·  PROJECTILE ${s.projectile?'●':'○'}  ·  SEATED ${s.rammed?'●':'○'}  ·  PRIME ${s.primed?'●':'○'}`;
+  $('score-value').textContent=session.score;$('shot-count').textContent=session.shots;$('hit-count').textContent=session.hits;
+  $('clock-wrap').hidden=mode!=='timed';$('clock').textContent=Math.max(0,Math.ceil(60-session.elapsed));
+  $('session-tag').innerHTML=`${MODES.find(m=>m.id===mode)?.name.toUpperCase()} <span>${distance} m${mode==='ladder'?` · ${session.stageHits}/3`:''}</span>`;
+  document.querySelectorAll('.action-button').forEach(b=>b.classList.toggle('active',(b.dataset.action==='aim'&&s.aiming)||(b.dataset.action==='inspect'&&s.inspecting)||(b.dataset.action==='safety'&&s.safety)));
+  $('touch-aim').classList.toggle('active',s.aiming);
+}
+function renderActions(){
+  const ids=weapon.action==='muzzle'?['fire','aim','powder','load','ram','prime','unload','clear','inspect','safety']:['fire','aim','cycle','load','unload','eject','single','open','close','clear','inspect','safety'];
+  $('action-dock').replaceChildren(...ids.map(action=>{const b=document.createElement('button');b.className='action-button';b.dataset.action=action;const label=action==='load'?({magazine:'Insert mag',clip:'Insert clip',stripper:'Load clip',belt:'Load belt',muzzle:'Projectile',reservoir:'Load BBs',tube:'Load round'}[weapon.feed]):action==='unload'?({magazine:'Remove mag',clip:'Remove clip',belt:'Remove belt'}[weapon.feed]||'Unload'):LABELS[action];b.innerHTML=`<kbd>${keyName(bindings[action])}</kbd><span>${label}</span>`;b.addEventListener('pointerdown',e=>{e.preventDefault();if(!isPlaying)return;audio.unlock();invoke(action);});return b;}));
+}
+function silhouette(w){const pistol=w.category==='Pistol';return `<svg viewBox="0 0 80 42" fill="currentColor" aria-hidden="true">${pistol?'<path d="M9 8h59v10H40l-6 22H19l4-22H9z"/><path d="M40 17v9H28v-3h9v-6z"/>':`<path d="M2 23l15-6h15v-4h12v4h31v4H45l-5 8H24L9 37H2z"/>${w.scope?'<path d="M31 6h26v5H31zM34 9v6h3V9m15 0v6h3V9"/>':''}${w.feed==='belt'?'<path d="M28 26h16v13H28z"/>':''}`}</svg>`;}
+function renderArmory(){
+  const term=$('weapon-search').value.toLowerCase();const list=WEAPONS.filter(w=>`${w.name} ${w.caliber} ${w.category} ${w.action}`.toLowerCase().includes(term));
+  $('weapon-list').replaceChildren(...list.map(w=>{const b=document.createElement('button');b.className=`weapon-option ${w.id===weapon.id?'selected':''}`;b.innerHTML=`${silhouette(w)}<span><strong>${w.name}</strong><small>${w.caliber}</small><em>${actionName(w.action)}</em></span>`;b.title=w.description;b.addEventListener('click',()=>{equip(w.id);toast(`${w.name} placed on the bench.`)});return b;}));
+}
+function renderBindings(){
+  $('binding-list').replaceChildren(...Object.keys(DEFAULT_KEYS).map(action=>{const row=document.createElement('div');row.className='binding-row';const label=document.createElement('span');label.textContent=LABELS[action];const button=document.createElement('button');button.textContent=keyName(bindings[action]);button.classList.toggle('recording',recordingBinding===action);button.addEventListener('click',()=>{recordingBinding=action;renderBindings();toast('Press a key or mouse button. Escape cancels.');});row.append(label,button);return row;}));
+}
+function bindKey(code){
+  if(!recordingBinding)return false;if(code==='Escape'){recordingBinding=null;renderBindings();return true;}
+  if(['KeyW','KeyA','KeyS','KeyD','Tab'].includes(code)){toast('That key is reserved for movement or the range desk.');return true;}
+  const other=Object.keys(bindings).find(a=>a!==recordingBinding&&bindings[a]===code);if(other)bindings[other]=bindings[recordingBinding];bindings[recordingBinding]=code;recordingBinding=null;save();renderBindings();renderActions();return true;
+}
+function applySettings(){
+  document.documentElement.style.setProperty('--control-opacity',settings.opacity);document.documentElement.style.setProperty('--hud-scale',settings.hudScale);document.body.classList.toggle('touch',settings.touchMode);
+  $('touch-controls').hidden=!settings.touchMode||!isPlaying;$('performance').hidden=!settings.showFps;
+  for(const k of Object.keys(DEFAULTS)){const input=$(k);if(!input)continue;if(input.type==='checkbox')input.checked=settings[k];else input.value=settings[k];const out=$(k+'-value');if(out)out.textContent=k==='fov'?`${settings[k]}°`:k==='sensitivity'?`${settings[k].toFixed(2)}×`:`${Math.round(settings[k]*100)}%`;}
+  for(const f of states.values())f.jamsEnabled=settings.jams;audio.updateSettings(settings);graphics.resize();save();
+}
+
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+$('choose-weapon').addEventListener('click',()=>setTab('armory'));
+$('weapon-search').addEventListener('input',renderArmory);
+$('start-button').addEventListener('click',start);
+$('close-desk').addEventListener('click',()=>toggleDesk(false));
+$('pause-button').addEventListener('click',()=>toggleDesk(true));
+$('new-session').addEventListener('click',()=>{resetSession();toast('New scorecard. Firearm state retained.');});
+$('mode-select').addEventListener('change',e=>changeMode(e.target.value));
+$('distance-select').addEventListener('change',e=>changeDistance(e.target.value));
+$('target-select').addEventListener('change',e=>setTarget(e.target.value));
+$('prepared').addEventListener('change',()=>{if(!started)equip(weapon.id,{reset:true});});
+$('target-view').addEventListener('click',showScorecard);
+$('close-spotting').addEventListener('click',closeScorecard);
+$('return-line').addEventListener('click',closeScorecard);
+$('fresh-target').addEventListener('click',()=>{resetSession();renderScorecard();});
+$('reset-bindings').addEventListener('click',()=>{Object.assign(bindings,DEFAULT_KEYS);recordingBinding=null;save();renderBindings();renderActions();toast('Controls restored.');});
+$('reset-settings').addEventListener('click',()=>{Object.assign(settings,DEFAULTS);applySettings();toast('Settings restored.');});
+$('clean-weapon').addEventListener('click',()=>{const r=firearm.perform('maintain');processEvents();if(r.ok){settings.condition=firearm.condition;applySettings();}toast(r.message);});
+$('measure-graphics').addEventListener('click',()=>{graphics.startMeasurement();settings.showFps=true;applySettings();if(!started)start();else toggleDesk(false);toast('Recording 30 foreground seconds. Play normally.');});
+$('copy-report').addEventListener('click',async()=>{const report=graphics.report();const value=JSON.stringify({version:'DownSight 0.1.0',...report},null,2);try{await navigator.clipboard.writeText(value);toast('Graphics report copied.');}catch{toast(`${report.backend} · ${report.buffer} buffer · ${report.fps.toFixed(1)} FPS · ${report.p95.toFixed(1)} ms p95`);}});
+for(const k of Object.keys(DEFAULTS)){const input=$(k);if(!input)continue;input.addEventListener(input.type==='range'?'input':'change',()=>{settings[k]=input.type==='checkbox'?input.checked:typeof DEFAULTS[k]==='number'?Number(input.value):input.value;if(k==='condition')firearm.setCondition(settings.condition);applySettings();});}
+
+window.addEventListener('keydown',event=>{
+  if(bindKey(event.code)){event.preventDefault();return;}
+  if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&event.code!=='Escape')return;
+  if(event.code==='Escape'){
+    if(!$('spotting').hidden){event.preventDefault();closeScorecard();return;}
+    if(started){event.preventDefault();toggleDesk($('desk').hidden);}return;
+  }
+  if(event.code==='Tab'&&started){event.preventDefault();toggleDesk($('desk').hidden);return;}
+  if(!isPlaying)return;keys.add(event.code);
+  const action=Object.keys(bindings).find(key=>bindings[key]===event.code);
+  if(action){event.preventDefault();if(event.repeat)return;if(action==='fire')fireHeld=true;invoke(action);}
+  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code))event.preventDefault();
+});
+window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code===bindings.fire)fireHeld=false;});
+window.addEventListener('blur',()=>{keys.clear();fireHeld=false;move.x=move.y=0;freeTouch=false;if(isPlaying&&!settings.touchMode)toggleDesk(true);});
+document.addEventListener('visibilitychange',()=>{lastFrame=performance.now();keys.clear();fireHeld=false;move.x=move.y=0;audio.setActive(isPlaying&&!document.hidden);});
+document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&isPlaying&&!settings.touchMode)toggleDesk(true);});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('pointerdown',e=>{if(recordingBinding){e.preventDefault();e.stopPropagation();bindKey(`Mouse${e.button}`);}},true);
+canvas.addEventListener('pointerdown',event=>{
+  if(!isPlaying||event.pointerType==='touch')return;
+  if(document.pointerLockElement!==canvas){captureMouse();return;}
+  keys.add(`Mouse${event.button}`);const action=Object.keys(bindings).find(key=>bindings[key]===`Mouse${event.button}`);
+  if(action){event.preventDefault();if(action==='fire')fireHeld=true;invoke(action);}
+});
+window.addEventListener('pointerup',event=>{if(event.pointerType==='touch')return;keys.delete(`Mouse${event.button}`);if(bindings.fire===`Mouse${event.button}`)fireHeld=false;});
+document.addEventListener('mousemove',event=>{if(isPlaying&&document.pointerLockElement===canvas)look(event.movementX,event.movementY);});
+canvas.addEventListener('wheel',event=>{if(!isPlaying)return;event.preventDefault();if(model.scoped){zoom=clamp(zoom+(event.deltaY>0?-.5:.5),2,12);shotMessage(`${zoom.toFixed(1)}× magnification`);}}, {passive:false});
+function look(dx,dy){
+  const s=.00165*settings.sensitivity*(firearm.aiming&&!isFreelook()?settings.adsSensitivity/(model.scoped?Math.max(1,zoom*.25):1):1);
+  if(isFreelook()){freeYaw=clamp(freeYaw-dx*s,-1.55,1.55);freePitch=clamp(freePitch-dy*s,-.95,1.0);}
+  else{yaw-=dx*s;pitch=clamp(pitch-dy*s,-1.18,1.18);}
+}
+function heldButton(id,down,up){const el=$(id);el.addEventListener('pointerdown',e=>{if(!isPlaying)return;e.preventDefault();e.stopPropagation();el.setPointerCapture(e.pointerId);audio.unlock();down();});for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,e=>{e.preventDefault();up();});}
+heldButton('touch-fire',()=>{fireHeld=true;invoke('fire');},()=>{fireHeld=false;});
+heldButton('touch-aim',()=>invoke('aim'),()=>{});
+heldButton('touch-cycle',()=>invoke('cycle'),()=>{});
+heldButton('touch-free',()=>{freeTouch=true;$('touch-free').classList.add('active');},()=>{freeTouch=false;$('touch-free').classList.remove('active');});
+heldButton('touch-steady',()=>{steadyTouch=true;$('touch-steady').classList.add('active');},()=>{steadyTouch=false;$('touch-steady').classList.remove('active');});
+heldButton('touch-zoom-in',()=>{if(model.scoped)zoom=clamp(zoom+.5,2,12);},()=>{});
+heldButton('touch-zoom-out',()=>{if(model.scoped)zoom=clamp(zoom-.5,2,12);},()=>{});
+$('touch-tools').addEventListener('click',()=>{const on=document.body.classList.toggle('tools');$('touch-tools').setAttribute('aria-expanded',String(on));});
+$('move-pad').addEventListener('pointerdown',e=>{e.preventDefault();movePointer=e.pointerId;$('move-pad').setPointerCapture(e.pointerId);moveStick(e);});
+$('move-pad').addEventListener('pointermove',e=>{if(e.pointerId===movePointer)moveStick(e);});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])$('move-pad').addEventListener(type,()=>{movePointer=null;move.x=move.y=0;$('move-pad').firstElementChild.style.transform='translate(0,0)';});
+function moveStick(e){const b=$('move-pad').getBoundingClientRect(),dx=(e.clientX-b.left-b.width/2)/(b.width*.36),dy=(e.clientY-b.top-b.height/2)/(b.height*.36),len=Math.hypot(dx,dy),f=len>1?1/len:1;move.x=len<.14?0:dx*f;move.y=len<.14?0:dy*f;$('move-pad').firstElementChild.style.transform=`translate(${move.x*b.width*.3}px,${move.y*b.height*.3}px)`;}
+$('look-pad').addEventListener('pointerdown',e=>{e.preventDefault();lookPointer={id:e.pointerId,x:e.clientX,y:e.clientY};$('look-pad').setPointerCapture(e.pointerId);});
+$('look-pad').addEventListener('pointermove',e=>{if(lookPointer?.id!==e.pointerId)return;look((e.clientX-lookPointer.x)*1.5,(e.clientY-lookPointer.y)*1.5);lookPointer.x=e.clientX;lookPointer.y=e.clientY;});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])$('look-pad').addEventListener(type,()=>lookPointer=null);
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;viewCamera.aspect=camera.aspect;camera.updateProjectionMatrix();viewCamera.updateProjectionMatrix();graphics.resize();});
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();setPlaying(false);$('loading').hidden=false;$('loading-message').textContent='Graphics context interrupted. Reload the page to return to the range.';});
+
+function updateCamera(dt,movementDt=dt){
+  const moving=Math.abs(move.x)+Math.abs(move.y)+Number(keys.has('KeyW')||keys.has('KeyS')||keys.has('KeyA')||keys.has('KeyD'));
+  if(isPlaying){
+    let mx=move.x+(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),mz=move.y+(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0);const len=Math.hypot(mx,mz);if(len>1){mx/=len;mz/=len;}
+    position.x=clamp(position.x+(mx*Math.cos(yaw)+mz*Math.sin(yaw))*movementDt*1.6,-1.9,1.9);
+    position.z=clamp(position.z+(-mx*Math.sin(yaw)+mz*Math.cos(yaw))*movementDt*1.6,1.25,7.7);
+    const turn=movementDt*(firearm.aiming?.23:.8);yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*turn;pitch=clamp(pitch+((keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0))*turn,-1.18,1.18);
+  }
+  if(!isFreelook()){freeYaw=lerp(freeYaw,0,1-Math.exp(-dt*13));freePitch=lerp(freePitch,0,1-Math.exp(-dt*13));}
+  const s=firearm.snapshot;aimBlend=lerp(aimBlend,isPlaying&&s.aiming?1:0,1-Math.exp(-dt*11));inspectBlend=lerp(inspectBlend,isPlaying&&s.inspecting?1:0,1-Math.exp(-dt*8));
+  const headAligned=!isFreelook()&&Math.abs(freeYaw)+Math.abs(freePitch)<.025;sightBlend=lerp(sightBlend,isPlaying&&s.aiming&&headAligned&&!s.inspecting?1:0,1-Math.exp(-dt*10));
+  const sway=(isPlaying?1:0)*(isSteady()?.00008:.00045)*(aimBlend>.9?1:.25)*settings.motion;
+  euler.set(pitch+Math.sin(time*1.7)*sway,yaw+Math.sin(time*.9)*sway,0);baseQuat.setFromEuler(euler);
+  const viewPitch=pitch+freePitch+Math.sin(time*1.7)*sway+recoil*.012*settings.motion;
+  euler.set(viewPitch,yaw+freeYaw+Math.sin(time*.9)*sway,0);camera.quaternion.setFromEuler(euler);camera.position.copy(position);camera.position.y+=moving&&isPlaying?Math.sin(time*9)*.012*settings.motion:0;
+  const desiredFov=settings.fov+(model.scoped?(2*Math.atan(Math.tan(settings.fov*Math.PI/360)/zoom)*180/Math.PI-settings.fov)*sightBlend:-18*sightBlend);
+  if(Math.abs(camera.fov-desiredFov)>.015){camera.fov=desiredFov;camera.updateProjectionMatrix();}
+  const narrow=innerWidth/innerHeight<.8,ads=model.adsOffset||new THREE.Vector3(0,-model.sightHeight,-.24),hipX=narrow?(model.pistol?.07:.09):(model.pistol?.22:.28),hipY=narrow?-.20:(model.pistol?-.25:-.29);
+  gunRoot.position.set(lerp(hipX,ads.x,aimBlend),lerp(hipY,ads.y,aimBlend),lerp(narrow?-.62:-.43,ads.z,aimBlend));
+  gunRoot.position.x+=inspectBlend*.03;gunRoot.position.y+=inspectBlend*.08-loadAnimation*.04;gunRoot.position.z+=recoil*.045*settings.motion+inspectBlend*.1;
+  relativeQuat.copy(camera.quaternion).invert().multiply(baseQuat);gunRoot.position.applyQuaternion(relativeQuat);
+  euler.set(-recoil*.065*settings.motion+inspectBlend*.15,inspectBlend*.73,inspectBlend*-.48-Math.sin(loadAnimation*Math.PI)*.13);heldQuat.setFromEuler(euler);gunRoot.quaternion.copy(relativeQuat).multiply(heldQuat);
+  if(!started){gunRoot.position.set(.34,-.23,-.55);gunRoot.rotation.set(.08,-.30,-.10);}
+  else if(!isPlaying&&$('desk').hidden===false){gunRoot.position.set(.34,-.23,-.55);gunRoot.rotation.set(.08,-.30,-.10);}
+  if(moving&&isPlaying){gunRoot.position.y+=Math.sin(time*9)*.008*settings.motion;gunRoot.position.x+=Math.cos(time*4.5)*.006*settings.motion;}
+  model.update(dt,{time,recoil:clamp(recoil,0,1),aiming:sightBlend,inspecting:inspectBlend,cycle:cycleAnimation,loading:loadAnimation,jammed:s.jammed,condition:s.condition*100,actionOpen:s.actionOpen,feedAttached:s.feedInserted});
+  recoil=Math.max(0,recoil-dt*6);cycleAnimation=Math.max(0,cycleAnimation-dt*1.7);loadAnimation=Math.max(0,loadAnimation-dt*1.65);
+  const scoped=isPlaying&&sightBlend>.92&&model.scoped&&headAligned&&inspectBlend<.1;
+  document.body.classList.toggle('is-scoped',scoped);gunRoot.visible=!scoped;
+  $('crosshair').style.opacity=isPlaying&&!scoped&&!isFreelook()&&inspectBlend<.1?(aimBlend>.5?.22:.65):0;
+  $('freelook-indicator').hidden=!isPlaying||!isFreelook();$('scope-readout').textContent=`${zoom.toFixed(1)}× · ${settings.zero} m zero${isSteady()?' · STEADY':''}`;
+  $('touch-zoom-value').textContent=model.scoped?`${zoom.toFixed(1)}×`:'IRON';$('touch-zoom-in').hidden=$('touch-zoom-out').hidden=!model.scoped;
+}
+function frame(now){
+  requestAnimationFrame(frame);const frameMs=now-lastFrame;lastFrame=now;if(document.hidden)return;
+  const realDt=frameMs/1000,dt=Math.min(.05,realDt),simDt=Math.min(.2,realDt);time+=simDt;graphics.sample(frameMs,isPlaying);hudClock+=dt;perfClock+=dt;
+  if(isPlaying){
+    if(session.startedClock&&!session.completed&&!session.closing)session.elapsed+=realDt;
+    if(mode==='timed'&&session.elapsed>=60&&!session.completed){session.elapsed=60;session.closing=true;fireHeld=false;}
+    simAccumulator+=simDt;
+    while(simAccumulator>=1/120&&isPlaying){
+      firearm.tick(1/120);if(fireHeld&&weapon.action==='auto'&&firearm.cooldown<=0&&!session.completed&&!session.closing&&!pendingLadder){if(mode==='grouping'&&session.shots>=5)fireHeld=false;else{const r=firearm.perform('fire');processEvents();if(!r.ok){fireHeld=false;shotMessage(r.message);}}}
+      ballistics.step(1/120,world);simAccumulator-=1/120;
+    }
+    if(session.closing&&ballistics.shots.size===0&&!session.completed)finishSession();
+    if(pendingLadder){pendingLadder=Math.max(.001,pendingLadder-dt);if(pendingLadder<=.001&&ballistics.shots.size===0){pendingLadder=0;session.ladder++;session.stageHits=0;session.impacts=[];distance=[25,50,100,200,300][session.ladder];world.setDistance(distance);world.resetTargets();shotMessage(`NEXT DISTANCE · ${distance} m`);updateDesk();}}
+  }
+  world.update(simDt,time);effects.update(simDt);updateCamera(dt,simDt);
+  for(const event of world.drainEvents()){if(event.type==='npc-shot'&&isPlaying){const delta=temp.copy(event.position).sub(position);audio.shot(getWeapon(event.weaponId),{distance:delta.length(),pan:clamp(delta.x/15,-.95,.95),npc:true});}}
+  if(hudClock>.1){hudClock=0;updateHud();}
+  if(perfClock>1){perfClock=0;if(graphics.lastMeasurement){const m=graphics.lastMeasurement;$('graphics-summary').textContent=`30-second sample · ${m.viewport} CSS · ${m.endBuffer} buffer · ${m.fps.toFixed(1)} FPS · ${m.p50.toFixed(1)} ms p50 · ${m.p95.toFixed(1)} ms p95 · ${m.max.toFixed(1)} ms largest stall`;}if(settings.showFps){const report=graphics.report();$('performance').textContent=`${report.backend} · ${report.buffer} · ${report.fps.toFixed(0)} FPS · ${report.p95.toFixed(1)} ms p95`;}}
+  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').classList.remove('show');}if(shotMessageTimer>0){shotMessageTimer-=dt;if(shotMessageTimer<=0)$('shot-message').classList.remove('show');}hitTimer=Math.max(0,hitTimer-dt);$('hitmarker').style.opacity=hitTimer>0?.8:0;
+  renderer.info.reset();renderer.clear();renderer.render(scene,camera);if(gunRoot.visible){renderer.clearDepth();renderer.render(viewScene,viewCamera);}
+}
+equip('remington700');renderBindings();applySettings();updateDesk();setTab('range');toggleDesk(true);
+if(renderer.isCompatibilityRenderer)toast('Compatibility graphics active. WebGL adds detailed materials, shadows, and richer effects.');
+$('loading').hidden=true;requestAnimationFrame(frame);
+// Read-only QA report: useful for diagnostics without changing game state.
+window.downsight={get state(){return {weapon:weapon.id,firearm:firearm.snapshot,playing:isPlaying,mode,distance,targetType,session:{...session,steel:[...session.steel]},graphics:graphics.report()};},version:'0.1.0'};
