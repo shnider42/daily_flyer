@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {WEAPONS} from '../public/content.mjs';
+import {WEAPON_AUDIO_PROFILES, getWeaponAudioProfile, createShotPlan, createMechanicalPlan} from '../public/audio-profiles.mjs';
+
+const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} != ${expected}`);
+function validPlan(plan) {
+  assert.ok(plan && plan.layers.length > 0 && plan.layers.length <= 10);
+  assert.ok(plan.echo >= 0 && plan.echo <= .4);
+  assert.ok(plan.duration > 0 && plan.duration <= 1.5);
+  for (const layer of plan.layers) {
+    assert.ok(['noise', 'tone'].includes(layer.kind));
+    for (const key of ['at', 'duration', 'gain', 'frequency', 'endFrequency']) assert.ok(Number.isFinite(layer[key]), `${plan.weaponId}: ${key}`);
+    assert.ok(layer.at >= 0 && layer.duration >= .005 && layer.duration <= 1.5);
+    assert.ok(layer.gain > 0 && layer.gain <= .6);
+    assert.ok(layer.frequency >= 20 && layer.frequency <= 12000);
+    assert.ok(layer.endFrequency >= 20 && layer.endFrequency <= 12000);
+    assert.ok(layer.at + layer.duration <= plan.duration + 1e-10);
+    if (layer.kind === 'noise') {
+      assert.ok(['bandpass', 'lowpass', 'highpass'].includes(layer.filter));
+      assert.ok(layer.q > 0 && layer.q <= 3);
+    } else assert.ok(['sine', 'triangle'].includes(layer.wave));
+  }
+}
+
+test('every firearm has an explicit, frozen sound identity with no family fallback', () => {
+  assert.equal(WEAPONS.length, 15);
+  assert.deepEqual(Object.keys(WEAPON_AUDIO_PROFILES).sort(), WEAPONS.map(weapon => weapon.id).sort());
+  assert.ok(Object.isFrozen(WEAPON_AUDIO_PROFILES));
+  for (const weapon of WEAPONS) {
+    const profile = getWeaponAudioProfile(weapon);
+    assert.equal(profile, getWeaponAudioProfile(weapon.id));
+    assert.equal(profile.mechanical.action, weapon.action);
+    assert.equal(profile.mechanical.feed, weapon.feed);
+    assert.ok(profile.description.length > 30);
+    assert.ok(profile.mechanical.material.length > 5);
+    assert.ok(Object.isFrozen(profile.shot) && Object.isFrozen(profile.shot[0]));
+  }
+  for (const unknown of [null, undefined, 'rifle', 'heavy', 'not-a-gun', 'toString', 'constructor', {sound: 'rifle'}]) {
+    assert.equal(getWeaponAudioProfile(unknown), null);
+    assert.equal(createShotPlan(unknown), null);
+    assert.equal(createMechanicalPlan(unknown, 'cycle'), null);
+  }
+});
+
+test('all report variants fit the source, time, gain and frequency budget', () => {
+  for (const weapon of WEAPONS) for (let variation = 0; variation < 4; variation++) {
+    const plan = createShotPlan(weapon, {variation});
+    assert.equal(plan.weaponId, weapon.id);
+    validPlan(plan);
+  }
+});
+
+test('same-family reports have separate temporal structures even after removing volume and pitch', () => {
+  const structure = plan => JSON.stringify(plan.layers.map(layer => ({
+    kind: layer.kind, role: layer.role, filter: layer.filter, wave: layer.wave,
+    at: Math.round(layer.at / plan.duration * 1000), duration: Math.round(layer.duration / plan.duration * 1000),
+  })));
+  const plans = WEAPONS.map(weapon => createShotPlan(weapon));
+  assert.equal(new Set(plans.map(structure)).size, WEAPONS.length);
+  for (const family of [
+    ['ruger-1022', 'cz457'],
+    ['glock17', 'glock22', 'm1911'],
+    ['remington700', 'winchester94', 'garand'],
+    ['barrett', 'boys'],
+  ]) {
+    for (let i = 0; i < family.length; i++) for (let j = i + 1; j < family.length; j++) {
+      const a = createShotPlan(family[i]), b = createShotPlan(family[j]);
+      assert.notEqual(structure(a), structure(b));
+      assert.ok(Math.abs(a.duration - b.duration) / Math.min(a.duration, b.duration) > .1, `${family[i]} / ${family[j]} need distinct envelopes`);
+    }
+  }
+});
+
+test('the BB stays light, the automatic stays clipped, and heavy/musket tails remain spacious', () => {
+  const power = plan => plan.layers.reduce((sum, layer) => sum + layer.gain ** 2 * layer.duration, 0);
+  const bb = createShotPlan('red-ryder'), automatic = createShotPlan('m249');
+  assert.ok(power(bb) < power(createShotPlan('ruger-1022')) / 5);
+  assert.ok(automatic.duration <= .12, 'an automatic burst must not build a long generic rifle tail');
+  for (const id of ['barrett', 'boys', 'brown-bess']) assert.ok(createShotPlan(id).duration >= .5);
+  for (const id of ['cz457', 'remington700', 'winchester94', 'mosin', 'boys', 'remington870']) {
+    assert.ok(createShotPlan(id).layers.every(layer => layer.role !== 'mechanism'), `${id}: manual cycling belongs to a separate event`);
+  }
+  for (const id of ['ruger-1022', 'glock17', 'glock22', 'm1911', 'garand', 'barrett', 'm249']) {
+    assert.ok(createShotPlan(id).layers.some(layer => layer.role === 'mechanism' && layer.at > .02), `${id}: missing action character`);
+  }
+});
+
+test('four variations repeat deterministically and cannot erase the authored identity', () => {
+  for (const weapon of WEAPONS) {
+    const base = createShotPlan(weapon);
+    const variants = Array.from({length: 4}, (_, variation) => createShotPlan(weapon, {variation}));
+    assert.equal(new Set(variants.map(plan => JSON.stringify(plan.layers))).size, 4);
+    for (let variation = 0; variation < 4; variation++) {
+      const varied = variants[variation];
+      assert.deepEqual(varied, createShotPlan(weapon, {variation: variation + 4}));
+      assert.equal(varied.description, base.description);
+      assert.equal(varied.echo, base.echo);
+      assert.equal(varied.layers.length, base.layers.length);
+      for (let i = 0; i < base.layers.length; i++) {
+        const before = base.layers[i], after = varied.layers[i];
+        assert.equal(after.kind, before.kind);
+        assert.equal(after.role, before.role);
+        assert.ok(Math.abs(after.frequency / before.frequency - 1) <= .03);
+        assert.ok(Math.abs(after.duration / before.duration - 1) <= .03);
+        assert.ok(Math.abs(after.gain / before.gain - 1) <= .05);
+      }
+    }
+    assert.deepEqual(createShotPlan(weapon, {variation: -1}), variants[3]);
+    assert.deepEqual(createShotPlan(weapon, {variation: Infinity}), base);
+    assert.deepEqual(createShotPlan(weapon, {variation: NaN}), base);
+    // A caller may modify a playback plan without corrupting future reports.
+    variants[0].layers[0].gain = 0;
+    close(createShotPlan(weapon).layers[0].gain, base.layers[0].gain);
+  }
+});
+
+test('every valid action family has bounded mechanical plans with independent open and close gestures', () => {
+  for (const weapon of WEAPONS) {
+    for (const action of ['load', 'unload', 'eject', 'single', 'clear', 'dryfire', 'jam', 'blocked', 'maintain', 'inspect', 'safety']) {
+      for (let variation = 0; variation < 4; variation++) validPlan(createMechanicalPlan(weapon, action, {variation}));
+    }
+    if (weapon.action === 'muzzle') {
+      for (const action of ['cycle', 'open', 'close']) assert.equal(createMechanicalPlan(weapon, action), null);
+      for (const action of ['powder', 'ram', 'prime']) validPlan(createMechanicalPlan(weapon, action));
+    } else {
+      const cycle = createMechanicalPlan(weapon, 'cycle'), open = createMechanicalPlan(weapon, 'open'), close = createMechanicalPlan(weapon, 'close');
+      for (const plan of [cycle, open, close]) validPlan(plan);
+      assert.ok(open.duration < cycle.duration && close.duration < cycle.duration);
+      assert.notDeepEqual(open.layers, close.layers);
+      for (const action of ['powder', 'ram', 'prime']) assert.equal(createMechanicalPlan(weapon, action), null);
+    }
+    assert.equal(createMechanicalPlan(weapon, 'nonexistent'), null);
+    assert.deepEqual(createMechanicalPlan(weapon, {action: 'dryfire'}), createMechanicalPlan(weapon, 'dryfire'));
+  }
+});
+
+test('loading and dry-fire identities remain weapon-specific', () => {
+  for (const type of ['load', 'dryfire']) {
+    const plans = WEAPONS.map(weapon => createMechanicalPlan(weapon, type));
+    assert.equal(new Set(plans.map(plan => JSON.stringify(plan.layers))).size, WEAPONS.length);
+  }
+  const pump = createMechanicalPlan('remington870', 'cycle');
+  const lever = createMechanicalPlan('winchester94', 'cycle');
+  const bolt = createMechanicalPlan('remington700', 'cycle');
+  assert.ok(pump.layers.some(layer => layer.kind === 'noise' && layer.duration > .13));
+  assert.notEqual(pump.duration, lever.duration);
+  assert.ok(bolt.duration > lever.duration);
+});
+
+test('the Garand ping is a separate clip event rather than part of every shot', () => {
+  const clip = createMechanicalPlan('garand', 'clip');
+  validPlan(clip);
+  assert.ok(clip.duration > .45);
+  assert.ok(clip.layers.filter(layer => layer.kind === 'tone' && layer.frequency > 1700).length >= 3);
+  assert.ok(createShotPlan('garand').layers.every(layer => layer.kind !== 'tone' || layer.frequency < 1700));
+  for (const weapon of WEAPONS.filter(weapon => weapon.id !== 'garand')) assert.equal(createMechanicalPlan(weapon, 'clip'), null);
+});

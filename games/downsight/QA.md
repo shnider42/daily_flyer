@@ -1,5 +1,22 @@
 # DownSight verification record
 
+## 0.1.2 — individual firearm sound design (2026-12-01)
+
+All 15 firearms now have explicit, original procedural sound profiles and weapon-specific mechanical feedback. Four small variations preserve each identity. The rack can audition the actual shot or action sound without changing ammunition or scoring. The renderer, simulation algorithms and mobile gameplay layout are unchanged.
+
+- **103 automated tests passed, zero failures**: the previous 83 checks plus 8 profile-contract checks and 12 audio runtime checks. Coverage includes complete roster identity, bounded sound layers and variations, independent mechanical events, whole-voice/source budgets, player-over-NPC priority, initialization retry, late-resume cancellation, mute, visibility, preview isolation, deterministic source data and disposal.
+- `npm run check --prefix games/downsight` and `git diff --check` passed. The deployment's existing test command discovers the audio tests automatically.
+- **7 browser audio checks passed, zero failures** in cloud Chromium 156 on Linux. The actual scheduler and output stage rendered all 15 reports and 15 action sounds with `OfflineAudioContext` at 24 kHz. Every output was finite and audible; report peaks at the 65% master setting ranged from -24.3 to -10.4 dBFS in this deterministic test.
+- Eight related-weapon comparisons used identical noise, identical source offsets and normalized overall layer gain. Both normalized waveforms and 10 ms RMS envelopes differed: envelope distances ranged from 0.138 to 0.380. This rules out merely renaming, reseeding or rescaling a shared preset; it does not establish perceptual recognition by a listener.
+- The separate Garand clip event rendered a 0.338-second audible decay. A 96-shot M249 sequence at its game cadence of 9.52 shots/second remained finite, peaked at -8.1 dBFS at full master volume, and ended with a silent half-second. Master mute rendered exact zero; quarter-volume output had a 0.2500 peak ratio to full volume.
+- A real AudioContext stress check, routed to a silent QA destination, observed at most 60 one-shot sources and 9 complete voices against caps of 64 and 16. Pause and preview cancellation emptied both collections. The output path and event scheduler are shared with the game.
+- **20 actual-game browser checks passed, zero failures** at a 390 × 844 CSS viewport. All 15 guns routed both rack previews to the correct sound with unchanged ammunition and scorecard state. Additional checks covered 161 × 44px preview targets, selection/tab/return-to-play cancellation, master mute through the native slider, and gameplay Fire/Cycle event routing. Prior settings were restored. The harness scrolls its iframe into view before simulation-time checks to avoid offscreen animation throttling.
+- Visually inspected the rack sound controls on desktop and in the 390px phone viewport. QA assets were removed from the published directory after verification.
+
+The browser game used the Canvas compatibility renderer because WebGL was unavailable. No new graphics or physical-device performance claim is made. These checks establish functioning, bounded and distinct audio output. Headphone/phone-speaker tonal balance, subjective realism, physical iPhone Safari playback and perceptual blind identification remain unverified. These are authored game sounds, not firearm field recordings or measured acoustic replicas.
+
+For browser verification, temporarily copy `tests/audio-qa.html` and `tests/audio-qa.mjs` beside `public/index.html`, use the visible check buttons, then remove those public copies before committing. The tracked harness belongs under `tests/` and does not ship as a player-facing page.
+
 ## 0.1.1 — mobile control consistency (2026-12-01)
 
 Implemented the CHALK-inspired two-stick profile with intentional Fire-and-drag, a separated Actions sheet, saved touch geometry and sensitivity, a passive settings preview, and shared DFE pointer/geometry/style primitives. The 3D renderer and simulation algorithms are unchanged.

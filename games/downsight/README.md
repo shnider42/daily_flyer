@@ -79,6 +79,36 @@ The simulation advances on a fixed step independently of display resolution. Gra
 
 Handling, ballistics, ammunition capacities in selected configurations, wear, timing, and malfunction behavior are simplified for play. The universal safety control is explicitly a **virtual safety**. DownSight is an entertainment simulation, not real-world firearm instruction or a verified ballistics tool.
 
+## Sound design
+
+Version 0.1.2 gives all 15 firearms an explicit sound identity in `public/audio-profiles.mjs`. The runtime selects by weapon ID; it never substitutes a broad caliber preset. Each report layers an onset, body, decay and appropriate receiver detail, with four restrained variations. The designs are original procedural game impressions, not field recordings or acoustically verified replicas.
+
+| Firearm | Authored character |
+| --- | --- |
+| Daisy Red Ryder | Spring snap, woody knock, brief air puff |
+| Ruger 10/22 | Dry compact pop, two light receiver ticks |
+| CZ 457 | Fine bright crack, clean airy decay |
+| Glock 17 | Tight bright snap, compact body, quick slide tap |
+| Colt M1911A1 | Warm low bark, rounded thump, weighty steel clack |
+| Glock 22 | Abrasive crack, firm mid-low thump, brisk slide knock |
+| Remington 700 | Cutting front crack, focused low punch, long clean tail |
+| Winchester 1894 | Woody midrange bark, short rounded roll |
+| M1 Garand | Broad chesty report, receiver chatter, separate clip ping |
+| Mosin-Nagant M91/30 | Tearing crack, hollow low boom, coarse decay |
+| Barrett M82A1 | Pressure slap, rolling concussion, heavy action clunk |
+| Boys Mk I | Hard metallic onset, broad low bellow, slow decay |
+| FN M249 | Clipped bright crack, dry bolt chatter, short burst tail |
+| Brown Bess | Coarse blast, grainy rush, uneven crackling decay |
+| Remington 870 | Wide chesty boom, ragged edge, quick bass roll-off |
+
+Mechanical events use the same weapon's material, action and feed identity. Open and close remain separate gestures. Manual bolt, lever and pump cycles occur only on their game actions; they are not silently added to every shot. The Garand clip ping occurs on its separate clip event. Neighboring range shooters use the same sound identity with distance, attenuation and panning.
+
+**The rack → select a firearm → Hear shot / Hear action** auditions the actual game sound without changing ammunition, score or the running session. Previews stop when switching firearms, leaving the rack or returning to play. The existing Master volume controls every path; Other shooters controls neighboring shots and range ambience. A master value of zero is silent.
+
+The audio graph reuses one noise buffer, caps one-shots at 64 sources and 16 complete voices, gives player actions priority over neighboring shooters, and clears voices and echo when paused or hidden. A shared compressor and soft output ceiling contain overlapping reports. There are no network audio assets or additional dependencies.
+
+The profile-coverage test requires every roster entry to have an explicit design. Adding a firearm therefore requires adding its sound plan as well. Browser render and integration checks live outside the published directory in `tests/audio-qa.html` and `tests/audio-qa.mjs`; see [QA.md](QA.md) for results and listening limits.
+
 ## Development and deployment
 
 No frontend dependency install or build is needed; Three.js is vendored with its license header. From the repository root, use Node.js 20 or newer:

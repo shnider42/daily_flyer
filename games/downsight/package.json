@@ -1,11 +1,11 @@
 {
   "name": "dfe-downsight",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check public/app.mjs && node --check public/range.mjs && node --check public/weapons.mjs && node ../../scripts/sync-mobile-controls.mjs --check games/downsight"
+    "check": "node --check public/app.mjs && node --check public/audio.mjs && node --check public/audio-profiles.mjs && node --check public/range.mjs && node --check public/weapons.mjs && node ../../scripts/sync-mobile-controls.mjs --check games/downsight"
   },
   "engines": {
     "node": ">=20"

@@ -1,0 +1,363 @@
+/** Original, procedural game sound designs. These are deliberately authored
+ * impressions, not recordings or acoustically measured models of the firearms.
+ * Every roster entry has its own report; a caliber family is never a fallback.
+ * Times are seconds relative to the event. No game state changes happen here. */
+
+const noise = (at, duration, gain, frequency, filter = 'bandpass', q = .65, role = 'report', endFrequency = frequency) =>
+  ({kind: 'noise', at, duration, gain, frequency, endFrequency, filter, q, role});
+const tone = (at, duration, gain, frequency, endFrequency, role = 'body', wave = 'sine') =>
+  ({kind: 'tone', at, duration, gain, frequency, endFrequency, wave, role});
+const mechanism = (action, feed, material, clickFrequency, scrapeFrequency, bodyFrequency, gain, rate = 1) =>
+  ({action, feed, material, clickFrequency, scrapeFrequency, bodyFrequency, gain, rate});
+const freeze = value => {
+  if (value && typeof value === 'object') {
+    Object.values(value).forEach(freeze);
+    Object.freeze(value);
+  }
+  return value;
+};
+
+export const WEAPON_AUDIO_PROFILES = freeze({
+  'red-ryder': {
+    description: 'A small spring snap, a woody knock and a brief puff of air.',
+    echo: .035,
+    mechanical: mechanism('lever', 'reservoir', 'light wood and spring steel', 3200, 1750, 480, .62, .85),
+    shot: [
+      noise(0, .012, .075, 3300, 'bandpass', 1.2),
+      tone(.001, .048, .043, 410, 300, 'mechanism', 'triangle'),
+      noise(.006, .045, .055, 1250, 'highpass', .5, 'tail', 800),
+      tone(.008, .034, .028, 185, 145),
+      tone(.019, .057, .012, 920, 850, 'mechanism'),
+    ],
+  },
+  'ruger-1022': {
+    description: 'A dry, compact pop followed by two light receiver ticks.',
+    echo: .11,
+    mechanical: mechanism('semi', 'magazine', 'light receiver and rotary magazine', 2900, 1550, 640, .8, .82),
+    shot: [
+      noise(0, .037, .245, 2600, 'bandpass', .58, 'report', 1750),
+      noise(.002, .012, .085, 4800, 'highpass', .5),
+      tone(.002, .073, .073, 220, 125),
+      noise(.008, .089, .09, 1150, 'lowpass', .7, 'tail', 620),
+      noise(.032, .012, .056, 3100, 'bandpass', 2.1, 'mechanism'),
+      tone(.047, .021, .017, 1050, 990, 'mechanism'),
+    ],
+  },
+  cz457: {
+    description: 'A fine, bright crack with a clean airy decay and no cycling rattle.',
+    echo: .14,
+    mechanical: mechanism('bolt', 'magazine', 'small polished steel bolt', 3750, 2100, 790, .76, .88),
+    shot: [
+      noise(0, .019, .225, 3900, 'highpass', .5),
+      noise(.001, .043, .13, 1900, 'bandpass', 1.1, 'report', 2600),
+      tone(.003, .055, .052, 280, 160),
+      noise(.014, .17, .092, 2200, 'bandpass', .48, 'tail', 950),
+    ],
+  },
+  glock17: {
+    description: 'A tight, bright snap with a compact body and a quick slide tap.',
+    echo: .16,
+    mechanical: mechanism('semi', 'magazine', 'polymer frame and light slide', 3100, 1900, 580, .94, .86),
+    shot: [
+      noise(0, .042, .35, 3200, 'bandpass', .62, 'report', 2100),
+      noise(.001, .014, .12, 5100, 'highpass', .5),
+      tone(.003, .103, .12, 195, 93),
+      noise(.007, .115, .17, 1250, 'lowpass', .65, 'tail', 650),
+      noise(.026, .016, .07, 2800, 'bandpass', 1.8, 'mechanism'),
+      tone(.047, .024, .024, 920, 820, 'mechanism'),
+    ],
+  },
+  m1911: {
+    description: 'A warm low bark, a rounded thump and a weighty steel slide clack.',
+    echo: .19,
+    mechanical: mechanism('semi', 'magazine', 'heavy blued steel', 2100, 980, 360, 1.14, 1.13),
+    shot: [
+      noise(0, .061, .34, 1550, 'bandpass', .58, 'report', 1050),
+      noise(.002, .026, .09, 3500, 'highpass', .55),
+      tone(.004, .195, .17, 135, 62),
+      noise(.008, .21, .22, 780, 'lowpass', .7, 'tail', 360),
+      noise(.054, .029, .10, 1650, 'bandpass', 1.65, 'mechanism'),
+      tone(.068, .048, .035, 490, 390, 'mechanism', 'triangle'),
+    ],
+  },
+  glock22: {
+    description: 'An abrupt, abrasive crack over a firm mid-low thump and a brisk slide knock.',
+    echo: .17,
+    mechanical: mechanism('semi', 'magazine', 'polymer frame and firm slide', 2650, 1550, 470, 1.04, .95),
+    shot: [
+      noise(0, .019, .24, 4500, 'highpass', .5),
+      noise(.003, .073, .36, 2350, 'bandpass', .48, 'report', 1400),
+      tone(.004, .145, .15, 165, 69),
+      noise(.008, .125, .19, 950, 'lowpass', .7, 'tail', 510),
+      noise(.013, .041, .065, 3800, 'bandpass', 1.4),
+      noise(.037, .02, .082, 2450, 'bandpass', 1.5, 'mechanism'),
+      tone(.057, .031, .027, 740, 620, 'mechanism'),
+    ],
+  },
+  remington700: {
+    description: 'A cutting front crack, a focused low punch and a long, clean outdoor tail.',
+    echo: .28,
+    mechanical: mechanism('bolt', 'magazine', 'smooth steel bolt and composite stock', 2850, 1250, 420, 1.02, 1.02),
+    shot: [
+      noise(0, .018, .22, 5200, 'highpass', .5),
+      noise(.002, .071, .43, 3200, 'bandpass', .63, 'report', 1900),
+      tone(.004, .25, .19, 128, 49),
+      noise(.012, .34, .23, 1100, 'lowpass', .62, 'tail', 280),
+      noise(.021, .13, .08, 2700, 'bandpass', .5, 'tail', 1100),
+    ],
+  },
+  winchester94: {
+    description: 'A woody midrange bark with a short, rounded rolling finish.',
+    echo: .21,
+    mechanical: mechanism('lever', 'tube', 'walnut and linked steel lever', 1850, 1050, 340, 1.03, 1.03),
+    shot: [
+      noise(0, .06, .36, 1450, 'bandpass', .65, 'report', 1050),
+      noise(.001, .015, .105, 3700, 'highpass', .55),
+      tone(.005, .17, .18, 174, 72),
+      noise(.009, .23, .24, 720, 'lowpass', .8, 'tail', 350),
+      noise(.018, .073, .105, 980, 'bandpass', 1.15, 'body', 680),
+    ],
+  },
+  garand: {
+    description: 'A broad, chesty report with a metallic receiver chatter after the crack.',
+    echo: .27,
+    mechanical: mechanism('semi', 'clip', 'long steel receiver and walnut', 2300, 1120, 390, 1.14, 1.1),
+    shot: [
+      noise(0, .08, .42, 2200, 'bandpass', .54, 'report', 1350),
+      noise(.001, .024, .14, 4200, 'highpass', .55),
+      tone(.004, .235, .20, 146, 52),
+      noise(.01, .29, .22, 950, 'lowpass', .65, 'tail', 310),
+      noise(.036, .033, .105, 1900, 'bandpass', 1.8, 'mechanism'),
+      tone(.055, .049, .033, 630, 545, 'mechanism', 'triangle'),
+      noise(.078, .02, .064, 2800, 'bandpass', 2.0, 'mechanism'),
+    ],
+  },
+  mosin: {
+    description: 'A hard tearing crack with a hollow low boom and a rough, lingering tail.',
+    echo: .31,
+    mechanical: mechanism('bolt', 'stripper', 'long rough steel action', 1680, 780, 280, 1.19, 1.23),
+    shot: [
+      noise(0, .023, .23, 4600, 'highpass', .5),
+      noise(.003, .126, .45, 1850, 'bandpass', .53, 'report', 780),
+      tone(.004, .37, .205, 99, 39),
+      noise(.012, .43, .25, 650, 'lowpass', .9, 'tail', 200),
+      noise(.024, .063, .12, 3200, 'bandpass', 1.15, 'report', 1550),
+      tone(.018, .11, .045, 255, 175, 'body', 'triangle'),
+    ],
+  },
+  barrett: {
+    description: 'A sharp pressure slap, a deep rolling concussion and a heavy action clunk.',
+    echo: .34,
+    mechanical: mechanism('semi', 'magazine', 'large reciprocating steel action', 1420, 680, 235, 1.36, 1.18),
+    shot: [
+      noise(0, .038, .31, 3800, 'highpass', .48),
+      noise(.003, .105, .48, 1900, 'bandpass', .5, 'report', 950),
+      tone(.006, .49, .25, 80, 29),
+      noise(.012, .51, .31, 640, 'lowpass', .7, 'tail', 160),
+      noise(.026, .185, .16, 1250, 'bandpass', .6, 'body', 430),
+      noise(.092, .058, .12, 1250, 'bandpass', 1.1, 'mechanism'),
+      tone(.119, .08, .048, 310, 205, 'mechanism', 'triangle'),
+      noise(.065, .29, .12, 180, 'lowpass', .75, 'tail', 80),
+    ],
+  },
+  boys: {
+    description: 'A hard metallic onset over a broad low bellow and a slow coarse decay.',
+    echo: .38,
+    mechanical: mechanism('bolt', 'magazine', 'massive steel bolt', 1150, 530, 170, 1.44, 1.32),
+    shot: [
+      noise(0, .013, .27, 5100, 'highpass', .5),
+      noise(.002, .165, .49, 1200, 'bandpass', .6, 'report', 620),
+      tone(.007, .64, .265, 61, 25),
+      noise(.009, .67, .34, 420, 'lowpass', .82, 'tail', 125),
+      noise(.019, .071, .165, 2700, 'bandpass', 1.2, 'body', 1550),
+      tone(.013, .17, .06, 205, 105, 'body', 'triangle'),
+      noise(.045, .36, .135, 760, 'bandpass', .55, 'tail', 220),
+    ],
+  },
+  m249: {
+    description: 'A clipped, bright crack and a dry bolt chatter that stay separate in a burst.',
+    echo: .13,
+    mechanical: mechanism('auto', 'belt', 'stamped steel receiver and linked belt', 3400, 1400, 520, 1.13, .94),
+    shot: [
+      noise(0, .027, .345, 4100, 'bandpass', .55, 'report', 2400),
+      noise(.001, .011, .105, 5800, 'highpass', .5),
+      tone(.003, .069, .11, 200, 90),
+      noise(.007, .1, .13, 1200, 'lowpass', .65, 'tail', 440),
+      noise(.031, .015, .09, 2800, 'bandpass', 1.8, 'mechanism'),
+      tone(.052, .018, .027, 1180, 1040, 'mechanism', 'triangle'),
+    ],
+  },
+  'brown-bess': {
+    description: 'A coarse low blast with a grainy rush and uneven crackling decay.',
+    echo: .26,
+    mechanical: mechanism('muzzle', 'muzzle', 'flint lock, brass and long wood', 2850, 750, 320, .88, 1.2),
+    shot: [
+      noise(0, .024, .08, 3400, 'bandpass', 1.6, 'mechanism'),
+      noise(.002, .28, .43, 850, 'bandpass', .55, 'report', 390),
+      tone(.006, .34, .19, 121, 37),
+      noise(.008, .56, .28, 520, 'lowpass', .68, 'tail', 170),
+      noise(.034, .115, .12, 1900, 'bandpass', .6, 'report', 820),
+      noise(.073, .056, .065, 2500, 'bandpass', 1.2, 'tail', 1400),
+      noise(.147, .079, .048, 1400, 'highpass', .5, 'tail', 900),
+      noise(.215, .12, .035, 1150, 'bandpass', .6, 'tail', 530),
+    ],
+  },
+  remington870: {
+    description: 'A wide, chesty boom with a ragged front edge and a fast bass roll-off.',
+    echo: .24,
+    mechanical: mechanism('pump', 'tube', 'ribbed wood fore-end and steel bars', 1750, 950, 310, 1.2, 1.08),
+    shot: [
+      noise(0, .041, .20, 2900, 'highpass', .55),
+      noise(.003, .14, .43, 1120, 'bandpass', .48, 'report', 510),
+      tone(.004, .24, .205, 138, 45),
+      noise(.009, .285, .28, 780, 'lowpass', .82, 'tail', 210),
+      noise(.014, .073, .13, 2300, 'bandpass', .7, 'body', 1000),
+      tone(.011, .095, .04, 290, 180, 'body', 'triangle'),
+    ],
+  },
+});
+
+const VARIATIONS = freeze([
+  {pitch: 1, gain: 1, time: 1},
+  {pitch: .982, gain: .96, time: 1.025},
+  {pitch: 1.021, gain: 1.025, time: .985},
+  {pitch: .991, gain: 1.012, time: 1.012},
+]);
+function variant(value) {
+  const number = Number(value);
+  const index = Number.isFinite(number) ? Math.trunc(number) : 0;
+  return VARIATIONS[((index % VARIATIONS.length) + VARIATIONS.length) % VARIATIONS.length];
+}
+export function getWeaponAudioProfile(weaponOrId) {
+  const id = typeof weaponOrId === 'string' ? weaponOrId : weaponOrId?.id;
+  return Object.hasOwn(WEAPON_AUDIO_PROFILES, id) ? WEAPON_AUDIO_PROFILES[id] : null;
+}
+function makePlan(weaponOrId, layers, echo, description, variation) {
+  const v = variant(variation);
+  const varied = layers.map(layer => ({
+    ...layer,
+    at: layer.at * v.time,
+    duration: layer.duration * v.time,
+    gain: layer.gain * v.gain,
+    frequency: layer.frequency * v.pitch,
+    endFrequency: layer.endFrequency * v.pitch,
+  }));
+  return {
+    weaponId: typeof weaponOrId === 'string' ? weaponOrId : weaponOrId.id,
+    layers: varied,
+    echo,
+    duration: Math.max(...varied.map(layer => layer.at + layer.duration)),
+    description,
+  };
+}
+export function createShotPlan(weaponOrId, {variation = 0} = {}) {
+  const profile = getWeaponAudioProfile(weaponOrId);
+  return profile ? makePlan(weaponOrId, profile.shot, profile.echo, profile.description, variation) : null;
+}
+
+/** A mechanical sound belongs to the weapon that emitted the event. Partial
+ * actions have partial sound gestures: opening never includes the closing clack,
+ * and a manual firearm report never silently adds a pump/bolt/lever cycle. */
+export function createMechanicalPlan(weaponOrId, type, {variation = 0} = {}) {
+  const profile = getWeaponAudioProfile(weaponOrId);
+  if (!profile) return null;
+  if (type && typeof type === 'object') type = type.action || type.type;
+  const m = profile.mechanical;
+  const layers = [];
+  const click = (at, gain = .09, frequency = m.clickFrequency, body = true) => {
+    layers.push(noise(at, .019 * m.rate, gain * m.gain, frequency, 'bandpass', 1.6, 'mechanism'));
+    if (body) layers.push(tone(at + .002, .029 * m.rate, gain * .22 * m.gain, m.bodyFrequency, m.bodyFrequency * .78, 'mechanism', 'triangle'));
+  };
+  const scrape = (at, duration, gain = .055, frequency = m.scrapeFrequency) =>
+    layers.push(noise(at, duration, gain * m.gain, frequency, 'bandpass', .85, 'mechanism', frequency * .7));
+  const open = (at, pace = 1) => {
+    if (m.action === 'bolt') {
+      click(at, .075); scrape(at + .034 * pace, .105 * pace); click(at + .145 * pace, .052, m.clickFrequency * .73, false);
+    } else if (m.action === 'pump') {
+      click(at, .092, m.clickFrequency * .82); scrape(at + .017 * pace, .13 * pace, .095); click(at + .151 * pace, .073, m.clickFrequency * 1.3, false);
+    } else if (m.action === 'lever') {
+      click(at, .072); scrape(at + .027 * pace, .1 * pace, .055); click(at + .119 * pace, .055, m.clickFrequency * 1.45, false);
+    } else {
+      click(at, .07); scrape(at + .014 * pace, .078 * pace, .06); click(at + .095 * pace, .055, m.clickFrequency * .8, false);
+    }
+  };
+  const close = (at, pace = 1) => {
+    scrape(at, (m.action === 'pump' ? .105 : m.action === 'bolt' ? .085 : .057) * pace, m.action === 'pump' ? .08 : .048);
+    click(at + (m.action === 'pump' ? .109 : m.action === 'bolt' ? .093 : .065) * pace, .12, m.clickFrequency * 1.11);
+  };
+  switch (type) {
+    case 'clip':
+      if (m.feed !== 'clip') return null;
+      click(0, .055, 3400, false);
+      layers.push(tone(.004, .48, .092, 1780, 1740, 'mechanism'));
+      layers.push(tone(.006, .29, .047, 2680, 2620, 'mechanism'));
+      layers.push(tone(.012, .16, .018, 3910, 3850, 'mechanism'));
+      break;
+    case 'open':
+      if (m.action === 'muzzle') return null;
+      open(0, .88); break;
+    case 'close':
+      if (m.action === 'muzzle') return null;
+      close(0, 1); break;
+    case 'cycle':
+      if (m.action === 'muzzle') return null;
+      open(0, m.rate);
+      close((m.action === 'bolt' ? .235 : m.action === 'pump' ? .195 : m.action === 'lever' ? .175 : .115) * m.rate, m.rate);
+      break;
+    case 'load':
+      if (m.feed === 'reservoir') {
+        click(0, .035, 3100, false);
+        for (const [at, frequency] of [[.035, 3900], [.076, 2700], [.123, 4500], [.169, 3200]]) click(at, .035, frequency, false);
+        scrape(.02, .19, .022, 2700);
+      } else if (m.feed === 'belt') {
+        scrape(0, .13, .07, 1850); click(.075, .06, 3100, false); click(.15, .06, 2500, false); click(.26, .11, 1200); scrape(.31, .12, .04, 2200);
+      } else if (m.feed === 'stripper') {
+        scrape(0, .15, .06, 1950); click(.08, .045, 2800, false); click(.145, .045, 2300, false); click(.225, .07, 3200);
+      } else if (m.feed === 'clip') {
+        scrape(0, .095, .06); click(.08, .075, 2400); click(.145, .10, 1850);
+      } else if (m.feed === 'tube') {
+        scrape(0, .11, .045); click(.115, .072, m.clickFrequency * 1.35); layers.push(tone(.128, .045, .012, 1400, 1310, 'mechanism'));
+      } else if (m.feed === 'muzzle') {
+        scrape(0, .19, .032, 690); click(.16, .045, 950);
+      } else {
+        scrape(0, .09 * m.rate, .045, m.scrapeFrequency * .75); click(.095 * m.rate, .10, m.clickFrequency * .85);
+        click(.137 * m.rate, .033, m.clickFrequency * 1.35, false);
+      }
+      break;
+    case 'unload':
+      click(0, .061, m.clickFrequency * 1.2); scrape(.023, m.feed === 'belt' ? .19 : .105, .043);
+      if (m.feed === 'reservoir') {click(.06, .025, 3400, false); click(.12, .026, 4200, false);}
+      else if (m.feed === 'stripper' || m.feed === 'tube') click(.115, .034, 2450, false);
+      break;
+    case 'eject':
+      scrape(0, .075, .038); click(.079, .058, m.clickFrequency * 1.2); click(.14, .025, 3200, false); break;
+    case 'single':
+      scrape(0, .052, .026, m.scrapeFrequency * 1.3); click(.059, .056, m.clickFrequency * 1.35); break;
+    case 'clear':
+      click(0, .074); scrape(.045, .13, .07); click(.20, .07, m.clickFrequency * .76); click(.35, .105, m.clickFrequency * 1.13); break;
+    case 'dryfire':
+    case 'jam':
+    case 'blocked':
+      click(0, type === 'blocked' ? .042 : .074, m.clickFrequency * 1.22);
+      if (m.action === 'muzzle') scrape(.015, .065, .031, 2750);
+      break;
+    case 'powder':
+      if (m.action !== 'muzzle') return null;
+      scrape(0, .27, .029, 2100); scrape(.036, .18, .018, 3700); break;
+    case 'ram':
+      if (m.action !== 'muzzle') return null;
+      scrape(0, .21, .047, 530); click(.215, .071, 780); scrape(.25, .19, .033, 900); break;
+    case 'prime':
+      if (m.action !== 'muzzle') return null;
+      click(0, .043, 3250); scrape(.037, .13, .026, 2300); click(.18, .052, 2850, false); break;
+    case 'maintain':
+      scrape(0, .18, .023, 1800); scrape(.22, .17, .02, 1350); break;
+    case 'inspect':
+      scrape(0, .13, .017, 1350); click(.09, .022, m.clickFrequency * .72, false); break;
+    case 'safety':
+      click(0, .045, m.clickFrequency * 1.44); break;
+    default:
+      return null;
+  }
+  return makePlan(weaponOrId, layers, type === 'clip' ? .07 : .012, `${profile.description} ${type} gesture.`, variation);
+}

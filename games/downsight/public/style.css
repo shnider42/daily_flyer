@@ -2,3 +2,9 @@
 #scope{--lens:min(70vw,74vh);background:radial-gradient(circle at 50% 50%,transparent 0,transparent calc(var(--lens)/2 - 20px),#080d0d calc(var(--lens)/2 + 2px),#080d0d 100%)}#scope .scope-reticle{width:var(--lens);height:var(--lens)}body.is-scoped #state-block{opacity:.8}
 @media(max-width:700px){#scope{--lens:min(88vw,70vh)}.gun-label h2{font-size:20px}.gun-label>span{font-size:12px}.state-line{font-size:12px;gap:9px;flex-wrap:wrap;margin-top:10px}.state-details{font-size:11px;gap:9px;flex-wrap:wrap}.touch-actions button{font-size:12px}.action-button{font-size:12px}}
 @media(max-height:550px) and (orientation:landscape){.gun-label h2{font-size:17px}.gun-label>span{font-size:12px}.state-line{font-size:12px;gap:9px;margin-top:8px}.state-details{font-size:11px;gap:9px;flex-wrap:wrap}}
+
+/* Sound audition stays on the rack, outside the gameplay controls. */
+.sound-preview{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sound-preview strong{font-size:1rem;line-height:1.4}.sound-preview p{font-size:.875rem;line-height:1.5;color:#b9c5b6;margin:5px 0 0;max-width:42ch}
+.sound-preview-buttons{display:flex;gap:8px;flex-shrink:0}.sound-preview-buttons button{min-height:44px;min-width:84px;padding:9px 12px;font-size:.875rem;background:#d3dac409}
+@media(max-width:700px){.sound-preview{align-items:flex-start;flex-direction:column;gap:12px}.sound-preview-buttons{width:100%}.sound-preview-buttons button{flex:1}.desk-footer{flex-wrap:wrap;gap:10px}}

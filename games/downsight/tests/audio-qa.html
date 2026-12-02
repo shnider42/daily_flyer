@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DownSight sound verification</title>
+  <style>
+    :root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;color:#e8eee6;background:#14201e}*{box-sizing:border-box}body{margin:0}header,main{padding:20px;max-width:1180px;margin:auto}header{border-bottom:1px solid #52655c}h1{font-size:26px;margin:0 0 10px}h2{font-size:20px}p{max-width:850px;margin:8px 0}.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}button,select{font:inherit;min-height:44px;color:inherit;background:#263b33;border:1px solid #8da391;border-radius:4px;padding:8px 12px}button{cursor:pointer}button:disabled{opacity:.4;cursor:wait}button:focus-visible,select:focus-visible{outline:3px solid #ffcf96;outline-offset:3px}#run-audio{background:#476e49}#summary{font-weight:700;padding:12px;background:#20382d;border:1px solid #799579;white-space:pre-wrap}.note{color:#bccbc0;font-size:13px}#results{padding:0;list-style:none}#results li{margin:7px 0;padding:9px 12px;background:#20302a;border-left:4px solid #86b975}#results li.fail{border-color:#e28d74;background:#422d29}#results strong{display:block}#results small{display:block;white-space:pre-wrap;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:8px;border-bottom:1px solid #3f5949}th{color:#b9d1bd}td:nth-last-child(-n+3){font-variant-numeric:tabular-nums}td small{display:block;color:#b7c8bb}.scroll{overflow:auto}label{display:flex;gap:8px;align-items:center}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DownSight sound verification</h1>
+    <p>Render the actual game sound plans through the shared audio graph, with the same noise seed for comparison. Checks are silent; listening controls play only when selected.</p>
+    <div class="toolbar"><button id="run-audio">Run audio checks</button><button id="run-game" disabled>Check game audio</button><label>Compare firearm <select id="weapon"></select></label><button id="listen-shot">Hear shot</button><button id="listen-mechanical">Hear mechanism</button><button id="stop">Stop sound</button></div>
+    <p class="note">These checks verify PCM output, distinct waveforms, mix bounds and lifecycle behavior. They do not establish recording authenticity, subjective sound quality or physical phone speaker performance.</p>
+  </header>
+  <main>
+    <div id="summary" role="status">Ready to render all 15 firearms.</div>
+    <h2>Rendered reports</h2>
+    <div class="scroll"><table><thead><tr><th>Firearm</th><th>Peak</th><th>RMS</th><th>Audible duration</th></tr></thead><tbody id="reports"></tbody></table></div>
+    <h2>Checks</h2><ol id="results" aria-live="polite"></ol>
+    <h2>Game integration at 390 × 844</h2>
+    <p class="note">The separate game check uses the real rack, settings and gameplay controls. It plays brief previews at 25% master volume, restores the prior settings and returns to the paused range desk. The iframe has a real 390 × 844 CSS viewport.</p>
+    <div id="game-summary" role="status">Waiting for the game to initialize…</div>
+    <ol id="game-results" aria-live="polite"></ol>
+    <div style="max-height:680px;overflow:auto;border:1px solid #52655c"><iframe id="game-frame" src="./index.html?audioQA=1" title="DownSight audio integration viewport" width="390" height="844" style="display:block;border:0;width:390px;height:844px" allow="autoplay"></iframe></div>
+  </main>
+  <script type="module" src="./audio-qa.mjs"></script>
+</body>
+</html>
