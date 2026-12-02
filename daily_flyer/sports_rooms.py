@@ -1,6 +1,6 @@
-"""Private hockey rooms backed by the shared JavaScript match authority.
+"""Private hockey and soccer rooms backed by the shared JavaScript match authority.
 
-The existing one-worker Flask deployment lazily starts one Node subprocess.
+The existing one-worker Flask deployment lazily starts one Node subprocess per sport.
 No browser is an authority, no additional public port or paid service is needed.
 Rooms are transient and end when this process is redeployed or restarted.
 """
@@ -24,7 +24,10 @@ class AuthorityUnavailable(RuntimeError):
 
 
 class HockeyAuthority:
-    def __init__(self, repo_root: Path, *, node_binary: str | None = None):
+    def __init__(self, repo_root: Path, *, node_binary: str | None = None, sport: str = "hockey"):
+        if sport not in {"hockey", "soccer"}:
+            raise ValueError("Unsupported room sport")
+        self.sport = sport
         self.repo_root = Path(repo_root).resolve()
         self.node_binary = node_binary
         self.process = None
@@ -43,16 +46,16 @@ class HockeyAuthority:
             return
         executable = self.node_binary or shutil.which("node")
         if not executable:
-            raise AuthorityUnavailable("Online hockey is unavailable on this server. Solo still works.")
+            raise AuthorityUnavailable(f"Online {self.sport} is unavailable on this server. Solo still works.")
         worker = self.repo_root / "server" / "pocket-sports" / "worker.mjs"
         try:
             self.process = subprocess.Popen(
-                [executable, str(worker)], cwd=self.repo_root,
+                [executable, str(worker), self.sport], cwd=self.repo_root,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1,
             )
         except OSError as exc:
-            raise AuthorityUnavailable("The hockey authority could not start. Solo still works.") from exc
+            raise AuthorityUnavailable(f"The {self.sport} authority could not start. Solo still works.") from exc
 
     def call(self, payload: dict):
         with self.lock:
@@ -72,17 +75,17 @@ class HockeyAuthority:
                 with selectors.DefaultSelector() as selector:
                     selector.register(self.process.stdout, selectors.EVENT_READ)
                     if not selector.select(timeout=4):
-                        raise TimeoutError("Hockey authority timed out")
+                        raise TimeoutError(f"{self.sport} authority timed out")
                 line = self.process.stdout.readline()
                 if not line:
-                    raise RuntimeError("Hockey authority exited")
+                    raise RuntimeError(f"{self.sport} authority exited")
                 response = json.loads(line)
                 if response.get("id") != message_id:
-                    raise RuntimeError("Hockey authority response mismatch")
+                    raise RuntimeError(f"{self.sport} authority response mismatch")
                 return response
             except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
                 self.close()
-                raise AuthorityUnavailable("The hockey room service restarted. Reconnect or create a new room; solo still works.") from exc
+                raise AuthorityUnavailable(f"The {self.sport} room service restarted. Reconnect or create a new room; solo still works.") from exc
 
     def close(self):
         with self.lock:
@@ -106,9 +109,22 @@ class HockeyAuthority:
                     process.stdout.close()
 
 
+class SoccerAuthority(HockeyAuthority):
+    def __init__(self, repo_root: Path, *, node_binary: str | None = None):
+        super().__init__(repo_root, node_binary=node_binary, sport="soccer")
+
+
 def create_hockey_rooms_blueprint(repo_root: Path, *, authority=None) -> Blueprint:
-    bp = Blueprint("hockey_rooms", __name__, url_prefix="/api/v1/hockey/rooms")
-    bridge = authority or HockeyAuthority(repo_root)
+    return _create_sports_rooms_blueprint(repo_root, sport="hockey", authority=authority)
+
+
+def create_soccer_rooms_blueprint(repo_root: Path, *, authority=None) -> Blueprint:
+    return _create_sports_rooms_blueprint(repo_root, sport="soccer", authority=authority)
+
+
+def _create_sports_rooms_blueprint(repo_root: Path, *, sport: str, authority=None) -> Blueprint:
+    bp = Blueprint(f"{sport}_rooms", __name__, url_prefix=f"/api/v1/{sport}/rooms")
+    bridge = authority or HockeyAuthority(repo_root, sport=sport)
 
     def perform(payload):
         try:
@@ -141,7 +157,7 @@ def create_hockey_rooms_blueprint(repo_root: Path, *, authority=None) -> Bluepri
             except ValueError:
                 same_site = False
             if not same_site:
-                return jsonify({"ok": False, "error": "Open this room from the Pocket Hockey site."}), 403
+                return jsonify({"ok": False, "error": f"Open this room from the Pocket {sport.title()} site."}), 403
         # Bound chunked bodies too. Reject non-standard NaN/Infinity before they
         # can reach JSON-line RPC and interrupt the shared match authority.
         raw = request.stream.read(16385)
@@ -160,11 +176,11 @@ def create_hockey_rooms_blueprint(repo_root: Path, *, authority=None) -> Bluepri
             return jsonify({"ok": False, "error": "Invalid room request."}), 400
         if not isinstance(value, dict):
             return jsonify({"ok": False, "error": "Invalid room request."}), 400
-        g.hockey_room_payload = value
+        g.sports_room_payload = value
         return None
 
     def body():
-        return getattr(g, "hockey_room_payload", None)
+        return getattr(g, "sports_room_payload", None)
 
     @bp.get("/health")
     def health():

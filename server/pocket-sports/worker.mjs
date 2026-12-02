@@ -1,8 +1,12 @@
 import readline from "node:readline";
 import { performance } from "node:perf_hooks";
-import { HockeyRooms, RoomError } from "./rooms.mjs";
+import { HockeyRooms, SoccerRooms, RoomError } from "./rooms.mjs";
 
-const rooms = new HockeyRooms({ maxRooms: Math.max(1, Math.min(16, Number(process.env.HOCKEY_MAX_ROOMS) || 8)) });
+// A bridge owns one sport only. Room codes and tokens never cross APIs.
+const sport = process.argv[2] === "soccer" ? "soccer" : "hockey";
+const RoomAuthority = sport === "soccer" ? SoccerRooms : HockeyRooms;
+const configuredLimit = process.env[sport === "soccer" ? "SOCCER_MAX_ROOMS" : "HOCKEY_MAX_ROOMS"];
+const rooms = new RoomAuthority({ maxRooms: Math.max(1, Math.min(16, Number(configuredLimit) || 8)) });
 const lines = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 let last = performance.now(), accumulator = 0;
 const timer = setInterval(() => {
@@ -27,7 +31,7 @@ lines.on("line", line => {
     process.stdout.write(JSON.stringify({ id: request?.id ?? null, error: {
       status: known ? error.status : 503,
       code: known ? error.code : "AUTHORITY_ERROR",
-      message: known ? error.message : "The hockey authority could not complete that request. Reconnect or create a new room.",
+      message: known ? error.message : `The ${sport} authority could not complete that request. Reconnect or create a new room.`,
     } }) + "\n");
   }
 });

@@ -159,7 +159,7 @@ Use the existing Flask application on branch `feat/pocket-hockey-soccer`:
 - Environment: `DEFAULT_THEME=pocket_soccer`
 - Auto-deploy the branch. `/` opens football; `/hockey/` opens hockey.
 
-Verify `/api/v1/sports` reports engine `1.7.1`, both catalogue routes return
+Verify `/api/v1/sports` reports engine `1.8.0`, both catalogue routes return
 teams, and the browser can start a match after a successful deploy. The service
 needs no database, secrets, persistent disk or scheduled roster scraping.
 
@@ -225,3 +225,41 @@ does not tackle. The default keyboard bindings are J for A (pass/switch) and
 Q for hold contain, and both remain remappable. The on-screen labels, restart
 prompt, controls help and settings reflect these jobs. Hockey's controls and
 soccer's attacking A pass, B tackle, X slide and Y keeper rush are unchanged.
+
+
+## Soccer online 1v1 — engine 1.8.0
+
+On the canonical Soccer service, choose **ONLINE 1v1**. The creator picks the
+clubs and match settings, creates a private room, and shares the invite link
+or six-character code. The two players control opposing full teams; unselected
+footballers stay under CPU control. Both players mark ready, then the creator
+kicks off. Mobile and desktop use the existing controls.
+
+The Node authority runs the same Soccer match engine at 60 Hz through
+`/api/v1/soccer/rooms`, isolated from Hockey rooms. Clients send bounded input
+and sequenced actions; the authority owns shots, possession, restarts, score
+and the clock. Local movement prediction and reconciliation keep controls
+responsive. Neither browser is the match host. See
+`server/pocket-sports/README.md` for limits and the full protocol.
+
+Human control works for either side, including all restarts and goalkeeper
+distribution. The away player gets their own selection marker, possession
+labels, attack direction and goal-side containment. Solo home-side touch
+bonuses are disabled online so both teams use equal rules and accuracy.
+
+Either player may pause. Both choose Resume to continue. Inputs expire after
+350 ms without an update; a stalled connection pauses the match and reserves
+the player's seat for 60 seconds. Reloading the same tab and joining the same
+code uses its private reconnect token. Full time offers a same-room rematch.
+Leaving an active match ends its room; deploys and service restarts also end
+rooms. No account, new dependency, persistent database or added service is
+required. Keep the existing single worker / single instance deployment.
+
+This release targets `feat/pocket-hockey-soccer` and its existing Render service
+only. It does not update DFE master or the Gridiron deployment branch.
+
+Verification covers Soccer authority, Flask/Node API integration, both client
+views, input edge cases, and the existing Pocket Sports and Gridiron suites.
+Browser checks use two independent tabs for invite/join, readiness, kick-off,
+shared play, pauses/resumes, and mobile-sized layouts. A physical two-phone
+latency/play-feel check remains useful after deployment.

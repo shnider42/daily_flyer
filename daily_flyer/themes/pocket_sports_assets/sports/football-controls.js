@@ -15,11 +15,13 @@ export function resetFootballFlight(ball) {
 }
 
 export function clearFootballActions(g) {
-  const held = g.defensiveHeld || {};
-  g.blockedDefensiveHolds = {
-    contain: Boolean(held.contain),
-    keeperRush: Boolean(held.keeperRush),
-  };
+  for (const state of [g, ...(g.controllers || [])]) {
+    const held = state.defensiveHeld || {};
+    state.blockedDefensiveHolds = {
+      contain: Boolean(held.contain),
+      keeperRush: Boolean(held.keeperRush),
+    };
+  }
   for (const p of g.players) {
     if (p.slideTimer > 0) p.vx = p.vy = 0;
     p.slideTimer = 0;
@@ -32,19 +34,20 @@ export function clearFootballActions(g) {
   }
 }
 
-export function footballDefensiveHolds(g, input) {
-  const defending = g.phase === "play" && !g.hasBall && !g.autoplay;
-  const blocked = g.blockedDefensiveHolds || {};
+export function footballDefensiveHolds(g, input, seat = null) {
+  const state = seat || g, side = seat?.side ?? 0;
+  const defending = g.phase === "play" && g.owner?.side !== side && !g.autoplay;
+  const blocked = state.blockedDefensiveHolds || {};
   const active = {};
-  g.defensiveHeld = {};
+  state.defensiveHeld = {};
   for (const name of ["contain", "keeperRush"]) {
     const held = Boolean(input[name]);
-    g.defensiveHeld[name] = held;
+    state.defensiveHeld[name] = held;
     if (!held) blocked[name] = false;
     else if (!defending) blocked[name] = true;
     active[name] = defending && held && !blocked[name];
   }
-  g.blockedDefensiveHolds = blocked;
+  state.blockedDefensiveHolds = blocked;
   return active;
 }
 
@@ -158,7 +161,7 @@ export function footballReachable(p, old, ball) {
 
 export function footballContainAxes(g, p, axes) {
   const threat = g.owner || g.ball;
-  const goal = { x: g.rules.width / 2, y: g.rules.height - 25 };
+  const goal = { x: g.rules.width / 2, y: p.side ? 25 : g.rules.height - 25 };
   const goalSide = norm(goal.x - threat.x, goal.y - threat.y);
   const target = {
     x: clamp(threat.x + goalSide.x * 64 + (threat.vx || 0) * 0.12, 18, g.rules.width - 18),
@@ -173,17 +176,19 @@ export function footballContainAxes(g, p, axes) {
   return { x: x / n, y: y / n };
 }
 
-export function footballRushTarget(g) {
+export function footballRushTarget(g, side = 0) {
   const { width, height } = g.rules;
   return {
     x: clamp(g.ball.x + g.ball.vx * 0.16, width * 143 / 680 + 12, width * 537 / 680 - 12),
-    y: clamp(g.ball.y + g.ball.vy * 0.16, height - height * 170 / 1080 + 22, height - 26),
+    y: side
+      ? clamp(g.ball.y + g.ball.vy * 0.16, 26, height * 170 / 1080 - 22)
+      : clamp(g.ball.y + g.ball.vy * 0.16, height - height * 170 / 1080 + 22, height - 26),
   };
 }
 
 export function startFootballSlide(g, p = g.user, input = { x: 0, y: 0 }) {
   if (g.sport !== "soccer" || !p || p.keeper || g.phase !== "play" ||
-      g.hasBall || p.stun > 0 || p.slideTimer > 0 || p.tackleCooldown > 0) return false;
+      g.owner?.side === p.side || p.stun > 0 || p.slideTimer > 0 || p.tackleCooldown > 0) return false;
   const target = g.owner || g.ball;
   const x = Number.isFinite(input.x) ? input.x : 0, y = Number.isFinite(input.y) ? input.y : 0;
   let direction = Math.hypot(x, y) > 0.2 ? norm(x, y) : norm(target.x - p.x, target.y - p.y);
@@ -232,6 +237,7 @@ export function stepFootballSlide(g, p, dt) {
         g.emit("tackle", { side: p.side, style: "slide" });
       }
       resetFootballFlight(g.ball);
+      g.soccerBallEpoch = (g.soccerBallEpoch || 0) + 1;
       Object.assign(g.ball, {
         owner: null, receiver: null, passTarget: null, passType: null,
         firstTouch: 0, firstTouchOwner: null, shot: false,

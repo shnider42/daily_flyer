@@ -1,21 +1,23 @@
 import { Match } from "./engine.js";
 import { SPORTS } from "../sports/rules.js";
 import { movePlayer } from "./movement.js";
+import { footballContainAxes } from "../sports/football-controls.js";
 
 export const HOCKEY_PROTOCOL = 1;
-const PREFIX = "/api/v1/hockey/rooms";
 const POLL_MS = 75;
 const MAX_HISTORY_SECONDS = 1.2;
-const neutral = () => ({ x: 0, y: 0, sprint: false, shotHeld: false, dumpHeld: false, fightHeld: false });
+const neutral = (sport = "hockey") => networkVector({}, sport);
 const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-export function networkVector(value = {}) {
+export function networkVector(value = {}, sport = "hockey") {
   if (!value || typeof value !== "object" || Array.isArray(value)) value = {};
   const x = clamp(finite(value.x), -1, 1), y = clamp(finite(value.y), -1, 1);
   const n = Math.max(1, Math.hypot(x, y));
   return { x: x / n, y: y / n, sprint: value.sprint === true,
-    shotHeld: value.shotHeld === true, dumpHeld: value.dumpHeld === true,
-    fightHeld: value.fightHeld === true };
+    shotHeld: value.shotHeld === true,
+    ...(sport === "soccer"
+      ? { contain: value.contain === true, keeperRush: value.keeperRush === true }
+      : { dumpHeld: value.dumpHeld === true, fightHeld: value.fightHeld === true }) };
 }
 export class HockeyNetworkError extends Error {
   constructor(message, code = "NETWORK_ERROR", status = 0) {
@@ -28,11 +30,13 @@ export class HockeyNetworkError extends Error {
 // ease toward the latest server positions without advancing their game logic.
 export class HockeyNetwork {
   constructor({ onUpdate = () => {}, onError = () => {}, fetchImpl = (...args) => fetch(...args),
-    now = () => performance.now(), storage = null } = {}) {
+    now = () => performance.now(), storage = null, sport = "hockey" } = {}) {
+    this.sport = sport === "soccer" ? "soccer" : "hockey";
+    this.prefix = `/api/v1/${this.sport}/rooms`;
     this.onUpdate = onUpdate; this.onError = onError; this.fetchImpl = fetchImpl; this.now = now;
     try { this.storage = storage || globalThis.sessionStorage; } catch { this.storage = null; }
     this.room = null; this.game = null; this.seatId = null; this.token = null;
-    this.connected = false; this.rtt = null; this.input = neutral();
+    this.connected = false; this.rtt = null; this.input = neutral(this.sport);
     this.inputSeq = 0; this.actionSeq = 0; this.actions = []; this.history = [];
     this.targets = new Map(); this.ballTarget = null; this.correction = null;
     this.lastReply = -1; this.lastReceived = 0; this.matchId = null;
@@ -43,22 +47,22 @@ export class HockeyNetwork {
     rtt: this.rtt == null ? null : Math.round(this.rtt), connected: this.connected }; }
   notify() { this.onUpdate(this.state()); }
   saved(code) {
-    try { return JSON.parse(this.storage?.getItem(`dfe.hockey.room.${code}`) || "null"); } catch { return null; }
+    try { return JSON.parse(this.storage?.getItem(`dfe.${this.sport}.room.${code}`) || "null"); } catch { return null; }
   }
-  static savedRoom(storage = null) {
-    try { return (storage || globalThis.sessionStorage)?.getItem("dfe.hockey.room.active") || null; } catch { return null; }
+  static savedRoom(storage = null, sport = "hockey") {
+    try { return (storage || globalThis.sessionStorage)?.getItem(`dfe.${sport}.room.active`) || null; } catch { return null; }
   }
   save() {
     if (!this.room || !this.token) return;
     try {
-      this.storage?.setItem(`dfe.hockey.room.${this.room.code}`, JSON.stringify({ token: this.token, seatId: this.seatId }));
-      this.storage?.setItem("dfe.hockey.room.active", this.room.code);
+      this.storage?.setItem(`dfe.${this.sport}.room.${this.room.code}`, JSON.stringify({ token: this.token, seatId: this.seatId }));
+      this.storage?.setItem(`dfe.${this.sport}.room.active`, this.room.code);
     } catch {}
   }
   forget(code = this.room?.code) {
     try {
-      this.storage?.removeItem(`dfe.hockey.room.${code}`);
-      if (this.storage?.getItem("dfe.hockey.room.active") === code) this.storage.removeItem("dfe.hockey.room.active");
+      this.storage?.removeItem(`dfe.${this.sport}.room.${code}`);
+      if (this.storage?.getItem(`dfe.${this.sport}.room.active`) === code) this.storage.removeItem(`dfe.${this.sport}.room.active`);
     } catch {}
   }
   async request(path, payload) {
@@ -66,14 +70,14 @@ export class HockeyNetwork {
     const controller = typeof AbortController === "function" ? new AbortController() : null;
     const timer = setTimeout(() => controller?.abort(), 6500);
     try {
-      const response = await this.fetchImpl(PREFIX + path, {
+      const response = await this.fetchImpl(this.prefix + path, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ protocol: HOCKEY_PROTOCOL, ...payload }),
         cache: "no-store", credentials: "same-origin", signal: controller?.signal,
       });
       let data;
-      try { data = await response.json(); } catch { throw new HockeyNetworkError("The hockey server did not answer. Try reconnecting."); }
-      if (!response.ok || !data.ok) throw new HockeyNetworkError(data.error || "The hockey room could not complete that action.", data.code, response.status);
+      try { data = await response.json(); } catch { throw new HockeyNetworkError(`The ${this.sport} server did not answer. Try reconnecting.`); }
+      if (!response.ok || !data.ok) throw new HockeyNetworkError(data.error || `The ${this.sport} room could not complete that action.`, data.code, response.status);
       const roundTrip = this.now() - begin;
       this.rtt = this.rtt == null ? roundTrip : this.rtt * 0.8 + roundTrip * 0.2;
       return data;
@@ -101,7 +105,7 @@ export class HockeyNetwork {
     this.accept(result); this.save(); this.schedule(0);
   }
   async command(op, options = {}) {
-    if (!this.room || !this.token) throw new HockeyNetworkError("Join a hockey room first.");
+    if (!this.room || !this.token) throw new HockeyNetworkError(`Join a ${this.sport} room first.`);
     const generation = this.generation;
     const result = await this.request(`/${this.room.code}`, { ...options, op, token: this.token });
     if (generation === this.generation && this.running) this.accept(result);
@@ -126,12 +130,12 @@ export class HockeyNetwork {
     this.clearInput();
   }
   clearInput() {
-    this.input = neutral(); this.actions = []; this.history = []; this.correction = null;
+    this.input = neutral(this.sport); this.actions = []; this.history = []; this.correction = null;
     if (this.running) this.schedule(0);
   }
   setInput(vector) {
-    const next = networkVector(vector);
-    const holdChanged = ["shotHeld", "dumpHeld", "fightHeld"].some(key => next[key] !== this.input[key]);
+    const next = networkVector(vector, this.sport);
+    const holdChanged = ["shotHeld", "dumpHeld", "fightHeld", "contain", "keeperRush"].some(key => next[key] !== this.input[key]);
     this.input = next;
     if (holdChanged && this.running && this.room?.status === "playing") this.schedule(0);
   }
@@ -139,7 +143,7 @@ export class HockeyNetwork {
     if (!this.running || this.room?.status !== "playing") return;
     if (name === "hockey-fight") return; // Fight intent is the server-timed held Y input.
     this.setInput(vector); // Release edges must travel with their action, not a later render frame.
-    this.actions.push({ seq: this.actionSeq++, name, input: networkVector(vector),
+    this.actions.push({ seq: this.actionSeq++, name, input: networkVector(vector, this.sport),
       power: clamp(finite(power, 0.22), 0, 1), details: { heldSeconds: clamp(finite(details.heldSeconds), 0, 4) } });
     if (this.actions.length > 12) this.actions.splice(0, this.actions.length - 12);
     this.schedule(0);
@@ -183,7 +187,16 @@ export class HockeyNetwork {
     if (result.token) this.token = result.token;
     this.actions = this.actions.filter(action => action.seq > result.actionAck);
     const changedMatch = result.matchId !== this.matchId;
-    if (changedMatch) { this.matchId = result.matchId; this.game = null; this.history = []; this.targets.clear(); this.correction = null; }
+    if (changedMatch) {
+      this.matchId = result.matchId; this.game = null; this.history = [];
+      this.targets.clear(); this.correction = null;
+      this.input = neutral(this.sport); this.actions = [];
+    }
+    // A delayed release must never become the first action after a pause or
+    // rematch. Sequence numbers remain monotonic for authenticated reconnects.
+    if (this.room?.status !== "playing") {
+      this.input = neutral(this.sport); this.actions = []; this.history = [];
+    }
     if (result.state) this.hydrate(result.state, result.ack);
     else this.game = null;
     this.notify();
@@ -195,12 +208,14 @@ export class HockeyNetwork {
     const oldPlayers = game.players || [], oldBall = game.ball || {};
     const { players, ball, ...rest } = state;
     Object.assign(game, rest);
-    game.rules = SPORTS.hockey; game.network = true; game.localControllerId = this.seatId;
+    game.rules = SPORTS[this.sport]; game.network = true; game.localControllerId = this.seatId;
     const controller = game.controllers?.find(c => c.id === this.seatId);
     game.controlled = controller?.playerId ?? -1;
     game.localSide = controller?.side ?? this.room?.players.find(p => p.id === this.seatId)?.side ?? 0;
     game.step = () => {}; // Only the Node authority advances a network Match.
-    const reset = first || priorControlled !== game.controlled || priorPhase !== state.phase || priorOwner !== ball.owner || this.room.status !== "playing";
+    // Prediction/interpolation only runs in live play. Dead-ball snapshots
+    // must apply their positions immediately so takers and markers keep moving.
+    const reset = first || state.phase !== "play" || priorControlled !== game.controlled || priorPhase !== state.phase || priorOwner !== ball.owner || this.room.status !== "playing";
     this.history = reset ? [] : this.history.filter(frame => frame.seq > ack);
     this.targets.clear();
     game.players = players.map(snapshot => {
@@ -239,9 +254,11 @@ export class HockeyNetwork {
     for (const p of game.players) {
       const target = this.targets.get(p.id);
       if (!target) continue;
-      if (p === actor && live && !p.keeper && game.isPlayerActive(p) && !p.fighting) {
-        movePlayer(p, game.rules, seconds, this.input, game.ball.owner === p.id);
-        this.history.push({ seq: this.inputSeq, dt: seconds, input: { ...this.input } });
+      if (p === actor && live && !p.keeper && game.isPlayerActive(p) && !p.fighting && !(p.slideTimer > 0)) {
+        const movement = this.sport === "soccer" && this.input.contain && !game.hasBall
+          ? { ...this.input, ...footballContainAxes(game, p, this.input) } : this.input;
+        movePlayer(p, game.rules, seconds, movement, game.ball.owner === p.id);
+        this.history.push({ seq: this.inputSeq, dt: seconds, input: { ...movement } });
         let total = this.history.reduce((sum, frame) => sum + frame.dt, 0);
         while (total > MAX_HISTORY_SECONDS && this.history.length) total -= this.history.shift().dt;
         if (this.correction) {

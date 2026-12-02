@@ -28,7 +28,11 @@ import {
   hockeyReachable, hockeyBoundary, hockeyGoalPenalties,
 } from "../sports/hockey.js";
 import { clamp, norm, distance, seeded, segmentDistance } from "./math.js";
-export const ENGINE_VERSION = "1.7.1";
+import {
+  setSoccerControllers, soccerHumanInputs, soccerSwitchPlayer,
+  soccerPossessionControl, soccerControlContext,
+} from "../sports/soccer-controllers.js";
+export const ENGINE_VERSION = "1.8.0";
 export class Match {
   constructor({
     sport = "hockey",
@@ -73,6 +77,11 @@ export class Match {
     this.message = "";
     this.lastTouch = 0;
     this.players = [];
+    if (sport === "soccer") {
+      this.controllers = [];
+      this.localControllerId = null;
+      this.soccerBallEpoch = 0;
+    }
     if (sport === "hockey") {
       this.puckEpoch = 0;
       this.penalties = [];
@@ -148,7 +157,7 @@ export class Match {
     return this.ball.owner === null ? null : this.players[this.ball.owner];
   }
   get hasBall() {
-    return this.owner?.side === (this.sport === "hockey" ? this.user?.side ?? 0 : 0);
+    return this.owner?.side === (this.user?.side ?? 0);
   }
   canPlayPuck(p = this.user) {
     return canPlayHockeyPuck(this, p);
@@ -160,11 +169,16 @@ export class Match {
     return this.sport !== "hockey" || hockeyActive(p);
   }
   setControllers(seats, localSeatId = null) {
+    if (this.sport === "soccer") return setSoccerControllers(this, seats, localSeatId);
     return setHockeyControllers(this, seats, localSeatId);
+  }
+  soccerControlContext(p = this.user) {
+    return soccerControlContext(this, p);
   }
   controllerAction(id, name, input = {}, power = 0.65, details = {}) {
     const seat = this.controllers?.find((s) => s.id === id);
     if (!seat) return false;
+    if (this.sport === "soccer") return this.soccerAction(name, input, power, seat);
     return hockeyAction(this, name, input, power, details, seat);
   }
   get manpower() {
@@ -172,6 +186,7 @@ export class Match {
   }
   get touchProfile() {
     return this.sport === "soccer" &&
+      !this.controllers?.length &&
       this.controlMode === "touch" &&
       this.touchAssist &&
       !this.autoplay
@@ -256,6 +271,10 @@ export class Match {
   switchPlayer() {
     if (this.sport === "hockey")
       return hockeySwitchPlayer(this, this.controllers?.find((s) => s.id === this.localControllerId) || null);
+    if (this.controllers?.length) {
+      const seat = this.controllers.find((s) => s.id === this.localControllerId);
+      return seat ? soccerSwitchPlayer(this, seat) : false;
+    }
     if (this.hasBall) {
       this.controlled = this.owner.id;
       return;
@@ -294,6 +313,7 @@ export class Match {
     this.ball.accuracyRadius = 0;
     this.ball.actionKey = null;
     if (this.sport === "soccer") {
+      this.soccerBallEpoch++;
       resetFootballFlight(this.ball);
       this.ball.receiver = null;
       this.ball.passTarget = null;
@@ -354,9 +374,10 @@ export class Match {
     if (!p || this.phase !== "play" || p.stun > 0 || p.slideTimer > 0) return false;
     const profile = this.touchProfile;
     const manualTouch = profile && p.id === this.controlled && p.side === 0;
+    const onlineHuman = this.sport === "soccer" && this.controllers?.some((seat) => seat.playerId === p.id);
     // An AI thinking/pass timer must not swallow the user's tackle after a
     // switch. Manual touch tackles instead have their own anti-spam cooldown.
-    if (manualTouch ? p.tackleCooldown > 0 : p.decision > 0.05) return false;
+    if (manualTouch || onlineHuman ? p.tackleCooldown > 0 : p.decision > 0.05) return false;
     const o = this.owner;
     if (
       profile &&
@@ -386,6 +407,7 @@ export class Match {
         if (this.ball.launch) this.ball.launch.deflected = true;
       }
       if (this.sport === "soccer") {
+        this.soccerBallEpoch++;
         resetFootballFlight(this.ball);
         this.ball.receiver = null;
         this.ball.passTarget = null;
@@ -406,12 +428,21 @@ export class Match {
       const seat = this.controllers?.find((s) => s.id === this.localControllerId) || null;
       return hockeyAction(this, name, input, power, details, seat);
     }
+    const seat = this.controllers?.find((s) => s.id === this.localControllerId) || null;
+    if (this.controllers?.length && !seat) return false;
+    return this.soccerAction(name, input, power, seat);
+  }
+  soccerAction(name, input = { x: 0, y: 0 }, power = 0.65, seat = null) {
+    const actor = seat ? this.players[seat.playerId] : this.user;
+    const side = seat?.side ?? 0;
+    const hasBall = this.owner?.side === side;
+    const switchPlayer = () => seat ? soccerSwitchPlayer(this, seat) : this.switchPlayer();
     if (
       this.sport === "soccer" &&
       ["restart", "restart_ready"].includes(this.phase)
     ) {
-      if (this.restartData.side === 1) {
-        if (name === "switch" || name === "pass") this.switchPlayer();
+      if (this.restartData.side !== side) {
+        if (name === "switch" || name === "pass") return switchPlayer();
       } else if (["pass", "ground", "lob", "through", "shoot"].includes(name)) {
         if (this.phase === "restart_ready")
           return takeFootballRestart(this, name, input, power);
@@ -420,20 +451,20 @@ export class Match {
       return;
     }
     if (this.phase !== "play") return;
-    if (name === "switch") return this.switchPlayer();
+    if (name === "switch") return switchPlayer();
     if (this.sport === "soccer") {
-      if (name === "ground") return this.hasBall ? this.pass(this.user, input) : false;
-      if (name === "through") return this.hasBall ? this.throughPass(this.user, input) : false;
-      if (name === "lob") return this.hasBall ? this.lobPass(this.user, input, power) : false;
-      if (name === "slide") return this.slide(this.user, input);
+      if (name === "ground") return hasBall ? this.pass(actor, input) : false;
+      if (name === "through") return hasBall ? this.throughPass(actor, input) : false;
+      if (name === "lob") return hasBall ? this.lobPass(actor, input, power) : false;
+      if (name === "slide") return this.slide(actor, input);
     }
     if (name === "pass") {
-      if (this.hasBall) return this.pass(this.user, input);
-      return this.switchPlayer();
+      if (hasBall) return this.pass(actor, input);
+      return switchPlayer();
     }
     if (name === "shoot") {
-      if (this.hasBall) return this.shoot(this.user, power, input);
-      return this.tackle(this.user);
+      if (hasBall) return this.shoot(actor, power, input);
+      return this.tackle(actor);
     }
   }
   restart(type, side, x, y) {
@@ -506,15 +537,20 @@ export class Match {
     if (this.phase === "finished") return;
     this.time += dt;
     const hockeyInputs = this.sport === "hockey" ? hockeyHumanInputs(this, input, controllerInputs) : null;
+    const soccerInputs = this.sport === "soccer" ? soccerHumanInputs(this, input, controllerInputs) : null;
     if (this.sport === "hockey" && stepHockeyDiscipline(this, dt, hockeyInputs)) return;
-    const defensiveHolds = this.sport === "soccer"
-      ? footballDefensiveHolds(this, input)
-      : { contain: false, keeperRush: false };
+    const defensiveHoldsBySide = [{ contain: false, keeperRush: false }, { contain: false, keeperRush: false }];
+    if (this.sport === "soccer") {
+      if (this.controllers?.length) {
+        for (const seat of this.controllers)
+          defensiveHoldsBySide[seat.side] = footballDefensiveHolds(this, soccerInputs.get(seat.playerId) || {}, seat);
+      } else defensiveHoldsBySide[0] = footballDefensiveHolds(this, input);
+    }
     if (
       this.sport === "soccer" &&
       ["restart", "restart_ready"].includes(this.phase)
     ) {
-      stepFootballRestart(this, dt, input);
+      stepFootballRestart(this, dt, input, soccerInputs);
       return;
     }
     if (this.phase !== "play") {
@@ -595,7 +631,8 @@ export class Match {
       let tx = 0,
         ty = 0,
         burst = false;
-      const humanInput = this.sport === "hockey" ? hockeyInputs.get(p.id) : p.id === this.controlled ? input : null;
+      const humanInput = this.sport === "hockey" ? hockeyInputs.get(p.id) : soccerInputs.get(p.id);
+      const defensiveHolds = defensiveHoldsBySide[p.side];
       if (humanInput) {
         tx = Number.isFinite(humanInput.x) ? humanInput.x : 0;
         ty = Number.isFinite(humanInput.y) ? humanInput.y : 0;
@@ -617,9 +654,9 @@ export class Match {
           this.rules.width / 2 + this.rules.goal * 0.42,
         );
         let targetY = homeY + (this.ball.y - homeY) * 0.018;
-        if (p.side === 0 && defensiveHolds.keeperRush) {
+        if (defensiveHolds.keeperRush) {
           p.keeperRushing = true;
-          const target = footballRushTarget(this);
+          const target = footballRushTarget(this, p.side);
           targetX = target.x;
           targetY = target.y;
         }
@@ -739,11 +776,11 @@ export class Match {
         if (d > 0 && d < 24) {
           const n = norm(a.x - b.x, a.y - b.y),
             s = (24 - d) * 0.25;
-          if (this.sport === "hockey" ? !hockeyInputs.has(a.id) : a.id !== this.controlled) {
+          if (this.sport === "hockey" ? !hockeyInputs.has(a.id) : !soccerInputs.has(a.id)) {
             a.x += n.x * s;
             a.y += n.y * s;
           }
-          if (this.sport === "hockey" ? !hockeyInputs.has(b.id) : b.id !== this.controlled) {
+          if (this.sport === "hockey" ? !hockeyInputs.has(b.id) : !soccerInputs.has(b.id)) {
             b.x -= n.x * s;
             b.y -= n.y * s;
           }
@@ -760,12 +797,14 @@ export class Match {
         this.ball.z = 0;
         // A rushing keeper can claim a carried ball too; the loose-ball loop
         // below is never reached while an attacker still owns it.
-        const keeper = this.players.find((q) => q.keeper && q.side === 0);
-        if (defensiveHolds.keeperRush && p.side === 1 && keeper?.stun <= 0 &&
-            distance(keeper, this.ball) < 29) {
-          this.emit("keeper-claim", { side: 0 });
-          setupFootballRestart(this, "KEEPER BALL", 0, keeper.x, keeper.y);
-          return;
+        for (const side of [0, 1]) {
+          const keeper = this.players.find((q) => q.keeper && q.side === side);
+          if (defensiveHoldsBySide[side].keeperRush && p.side !== side && keeper?.stun <= 0 &&
+              distance(keeper, this.ball) < 29) {
+            this.emit("keeper-claim", { side });
+            setupFootballRestart(this, "KEEPER BALL", side, keeper.x, keeper.y);
+            return;
+          }
         }
         footballBoundary(this, { x: p.x, y: p.y, z: 0 });
       }
@@ -809,6 +848,7 @@ export class Match {
           b.vy *= -0.35;
           b.shot = false;
           if (this.sport === "soccer") {
+            this.soccerBallEpoch++;
             resetFootballFlight(b);
             b.passTarget = null;
             b.receiver = null;
@@ -830,6 +870,7 @@ export class Match {
             break;
           }
           if (this.sport === "soccer") {
+            this.soccerBallEpoch++;
             resetFootballFlight(b);
             b.passTarget = null;
             b.receiver = null;
@@ -848,6 +889,7 @@ export class Match {
         if (!p.keeper) {
           b.owner = p.id;
           if (this.sport === "soccer") {
+            this.soccerBallEpoch++;
             resetFootballFlight(b);
             b.receiver = null;
             b.passTarget = null;
@@ -865,7 +907,7 @@ export class Match {
           b.shot = false;
           this.lastTouch = p.side;
           if (this.sport === "hockey") hockeyPossessionControl(this, p);
-          else if (p.side === 0 && !this.autoplay) this.controlled = p.id;
+          else soccerPossessionControl(this, p);
           p.decision = this.difficulty.reaction;
           break;
         } else {
@@ -906,6 +948,17 @@ export class Match {
       },
       controlled: this.controlled,
       sport: this.sport,
+      ...(this.sport === "soccer" && this.controllers.length ? {
+        controllers: this.controllers.map((seat) => ({ ...seat,
+          defensiveHeld: { ...seat.defensiveHeld },
+          blockedDefensiveHolds: { ...seat.blockedDefensiveHolds } })),
+        localControllerId: this.localControllerId,
+        soccerBallEpoch: this.soccerBallEpoch,
+        restartData: this.restartData ? { ...this.restartData,
+          pending: this.restartData.pending ? { ...this.restartData.pending,
+            input: { ...this.restartData.pending.input } } : null,
+          targets: Object.fromEntries(Object.entries(this.restartData.targets).map(([id, target]) => [id, { ...target }])) } : null,
+      } : {}),
       ...(this.sport === "hockey" ? {
         controllers: this.controllers.map((seat) => ({ ...seat })),
         localControllerId: this.localControllerId,

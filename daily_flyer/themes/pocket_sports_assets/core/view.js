@@ -199,7 +199,7 @@ export class Arena {
       ctx.fill();
       ctx.fillStyle = hockey ? "#c9e4f1" : "#e0eccb";
       ctx.font = "600 10px system-ui";
-      const away = hockey && game.localSide === 1;
+      const away = game.localSide === 1;
       ctx.fillText(this.rotated ? (away ? "ATTACK ←" : "ATTACK →") : (away ? "ATTACK ↓" : "ATTACK ↑"), w / 2, 13);
     }
   }

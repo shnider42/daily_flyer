@@ -9,6 +9,7 @@ import { bindMinimapInput } from "./core/minimap-input.js";
 import { Input, matchControlsActive } from "./core/input.js";
 import { Sound } from "./core/sound.js";
 import { HockeyNetwork } from "./core/hockey-network.js";
+import { SoccerNetwork, soccerShotContext } from "./core/soccer-network.js";
 import { HockeyRoomUI } from "./core/hockey-room-ui.js";
 import {
   DEFAULT_SETTINGS,
@@ -57,7 +58,8 @@ let data = {},
   minimapPlacementKey = null,
   minimapGame = null,
   networkState = { room: null, game: null, seatId: null, connected: false, rtt: null },
-  roomUI = null;
+  roomUI = null,
+  rematchLobby = false;
 const field = new Arena($("field")),
   preview = new Arena($("preview"));
 const cameraMap = $("camera-map"),
@@ -88,16 +90,14 @@ const input = new Input({
     game?.sport !== "soccer" ||
     (game.phase === "play" && game.hasBall) ||
     (["restart", "restart_ready"].includes(game.phase) &&
-      game.restartData?.side === 0),
+      game.restartData?.side === (game.localSide ?? 0)),
   shotContext: () =>
     game?.sport === "soccer"
-      ? game.phase === "play"
-        ? game.owner
-        : game.restartData
+      ? soccerShotContext(game)
       : game?.puckControlContext(),
   active: () => matchControlsActive(game, paused || (game?.network && (networkState.room?.status !== "playing" || !networkState.connected)), $("dialog").open),
   onAction: (a, v, p, details) => {
-    if (game?.network) hockeyNetwork.action(a, field.toWorld(v), p, details);
+    if (game?.network) matchNetwork.action(a, field.toWorld(v), p, details);
     else game?.action(a, field.toWorld(v), p, details);
     input.syncShotContext();
   },
@@ -195,12 +195,14 @@ const clock = new FixedClock((dt) => {
   }
   if (game.phase === "goal") replayTime += dt;
 });
-const hockeyNetwork = new HockeyNetwork({
+const networks = Object.fromEntries(["hockey", "soccer"].map((kind) => [kind, new (kind === "soccer" ? SoccerNetwork : HockeyNetwork)({
   onError: (error) => toast(error.message),
   onUpdate: (state) => {
+    if (kind !== sport) return;
+    const showRoom = rematchLobby && state.room?.status === "finished";
     const wasOnline = !!game?.network;
     networkState = state;
-    if (state.room && !state.game && data.hockey) {
+    if (state.room && (!state.game || showRoom) && data[sport]) {
       const config = state.room.config;
       if ($("home").value !== config.homeTeamId || $("away").value !== config.awayTeamId) {
         $("home").value = config.homeTeamId;
@@ -210,23 +212,26 @@ const hockeyNetwork = new HockeyNetwork({
       $("difficulty").value = config.difficulty;
       $("duration").value = config.duration;
     }
-    if (!state.game || state.room?.status === "closed") roomUI?.render(state);
-    if (state.game && state.room?.status !== "closed") {
+    if (!state.game || state.room?.status === "closed" || showRoom) roomUI?.render(state);
+    if (state.game && state.room?.status !== "closed" && !showRoom) {
       if (game !== state.game) {
         cup = null;
+        rematchLobby = false;
         enterMatchView(state.game);
-        toast("Match connected. Your highlighted skater is yours to control.");
+        toast(kind === "soccer" ? `You control ${state.game.teams[state.game.localSide].name}. Follow your highlighted player.` : "Match connected. Your highlighted skater is yours to control.");
       }
       if (state.room.status !== "playing" || !state.connected) input.clear();
-    } else if (wasOnline) {
+    } else if (wasOnline && !showRoom) {
       leaveGame(false);
       if (state.room?.reason) toast(state.room.reason);
     }
   },
-});
+})]));
+let matchNetwork = networks[sport];
 roomUI = new HockeyRoomUI({
-  network: hockeyNetwork,
-  resumeCode: HockeyNetwork.savedRoom(),
+  network: matchNetwork,
+  sport,
+  resumeCode: HockeyNetwork.savedRoom(null, sport),
   getOptions: () => ({ homeTeamId: $("home").value, awayTeamId: $("away").value,
     difficulty: $("difficulty").value, duration: Number($("duration").value) }),
   onNotice: toast,
@@ -308,18 +313,28 @@ function keyLabel(code) {
 applySettings();
 window.addEventListener("resize", applySettings);
 function selectSport(next) {
-  if (next !== sport && hockeyNetwork.room) hockeyNetwork.leave();
-  if (next !== "hockey" && mode === "online") mode = "quick";
+  if (next !== sport) {
+    if (matchNetwork.room) matchNetwork.leave();
+    rematchLobby = false;
+    const clean = new URL(location.href);
+    clean.searchParams.delete("room");
+    history.replaceState(null, "", clean);
+  }
   minimapInput?.cancel();
   field.camera.clearManualViews();
   cameraMap.hidden = true;
   sport = next;
+  matchNetwork = networks[sport];
+  networkState = matchNetwork.state();
   document.body.dataset.sport = sport;
+  roomUI.setSport(sport, matchNetwork, HockeyNetwork.savedRoom(null, sport));
   const soccer = sport === "soccer";
   document.querySelector(".center-control").append($("sprint"));
   for (const id of ["lob", "through"]) $(id).hidden = false;
-  $("online-tab").hidden = soccer;
-  $("hockey-status").hidden = soccer;
+  $("online-tab").hidden = false;
+  $("online-tab").textContent = soccer ? "ONLINE 1v1" : "ONLINE";
+  $("hockey-status").hidden = false;
+  $("hockey-network-status").textContent = "";
   $("hockey-hold-status").hidden = soccer;
   $("control-preview-actions").textContent = soccer
     ? "Pass · loft · through · shoot"
@@ -422,9 +437,13 @@ function updateMode() {
     b.classList.toggle("selected", b.dataset.mode === mode);
     b.setAttribute("aria-selected", b.dataset.mode === mode);
   });
-  const online = sport === "hockey" && mode === "online";
+  const online = mode === "online";
   const inRoom = !!networkState.room && networkState.room.status !== "closed";
   $("hockey-online").hidden = !online;
+  document.querySelector('label[for="home"]').firstChild.textContent = online ? "HOME TEAM " : "YOUR TEAM ";
+  document.querySelector('label[for="away"]').firstChild.textContent = online ? "AWAY TEAM " : "OPPONENT ";
+  $("home").setAttribute("aria-label", online ? "Home team" : "Your team");
+  $("away").setAttribute("aria-label", online ? "Away team" : "Opponent");
   $("hockey-control-options").hidden = sport !== "hockey" || online;
   $("start").hidden = online;
   $("home").disabled = inRoom;
@@ -432,7 +451,7 @@ function updateMode() {
   $("duration").disabled = mode === "practice" || inRoom;
   $("difficulty").disabled = inRoom;
   $("mode-note").textContent =
-    online ? "Private hockey · Up to four players · Any mix of sides and locked skaters"
+    online ? sport === "soccer" ? "Online 1v1 · One team each · Mobile and desktop" : "Private hockey · Up to four players · Any mix of sides and locked skaters"
       : mode === "cup"
       ? "Four wins to the cup · Single-match ties · Saved between rounds"
       : mode === "practice"
@@ -462,7 +481,7 @@ for (const b of document.querySelectorAll(".sport-switch button"))
   b.onclick = () => selectSport(b.dataset.sport);
 for (const b of document.querySelectorAll("[data-mode]"))
   b.onclick = () => {
-    if (b.dataset.mode !== "online" && hockeyNetwork.room) hockeyNetwork.leave();
+    if (b.dataset.mode !== "online" && matchNetwork.room) matchNetwork.leave();
     mode = b.dataset.mode;
     updateMode();
   };
@@ -471,7 +490,7 @@ $("away").onchange = () => updateTeams("away");
 function modal(title, subtitle, html) {
   minimapInput?.cancel();
   input.clear();
-  if (game?.network) hockeyNetwork.clearInput();
+  if (game?.network) matchNetwork.clearInput();
   if (game) paused = true;
   $("dialog-content").innerHTML =
     `<div class="dialog-top"><h2>${title}</h2><button class="close" aria-label="Close dialog">×</button></div>${subtitle ? `<p class="dialog-subtitle">${subtitle}</p>` : ""}${html}`;
@@ -486,7 +505,7 @@ function closeModal() {
     paused = false;
     clock.reset();
     lastNow = performance.now();
-    if (game.network && networkState.room?.status === "paused") hockeyNetwork.resume().catch((error) => toast(error.message));
+    if (game.network && networkState.room?.status === "paused") matchNetwork.resume().catch((error) => toast(error.message));
   }
 }
 $("dialog").addEventListener("cancel", (e) => {
@@ -514,7 +533,7 @@ function showAbout() {
   modal(
     "ROSTERS & RULES",
     `Pocket Sports · DailyFlyer · ${ENGINE_VERSION}`,
-    `<div class="settings-group"><h3>THE GAME</h3><p class="dialog-subtitle">${SPORTS[sport].rules}</p></div><div class="settings-group"><h3>THE TEAMS</h3><p class="dialog-subtitle">${esc(data[sport]?.notes || "Loading roster information.")}</p><p class="settings-tip">Player names and numbers are roster facts. Action ratings are balanced by playing position, with the same role values across clubs. They are arcade ratings, not official player rankings. Your direction sets the intended placement; ability and the difficulty of the attempt affect execution. The away team wears a light kit for readability. This is an independent fan-made game.${sport === "hockey" ? " Matching fighting penalties bring generic bench skaters onto the ice." : ""}</p></div><div class="settings-group"><h3>YOUR PROGRESS</h3><p class="dialog-subtitle">Settings, completed matches and your cup are saved in this browser. ${sport === "hockey" ? "Private online matches support up to four players on either side, switching skaters or locking one player. Rooms are temporary; use the invite link to play on the same server." : "Soccer is solo play."}</p></div>`,
+    `<div class="settings-group"><h3>THE GAME</h3><p class="dialog-subtitle">${SPORTS[sport].rules}</p></div><div class="settings-group"><h3>THE TEAMS</h3><p class="dialog-subtitle">${esc(data[sport]?.notes || "Loading roster information.")}</p><p class="settings-tip">Player names and numbers are roster facts. Action ratings are balanced by playing position, with the same role values across clubs. They are arcade ratings, not official player rankings. Your direction sets the intended placement; ability and the difficulty of the attempt affect execution. The away team wears a light kit for readability. This is an independent fan-made game.${sport === "hockey" ? " Matching fighting penalties bring generic bench skaters onto the ice." : ""}</p></div><div class="settings-group"><h3>YOUR PROGRESS</h3><p class="dialog-subtitle">Settings, completed matches and your cup are saved in this browser. ${sport === "hockey" ? "Private online matches support up to four players on either side, switching skaters or locking one player. Rooms are temporary; use the invite link to play on the same server." : "Online 1v1 lets two people control opposing teams. Create a room and share its invite; both players mark ready before kick-off. Rooms are temporary and reconnect credentials stay in your browser tab."}</p></div>`,
   );
 }
 $("about-open").onclick = showAbout;
@@ -705,7 +724,7 @@ async function togglePause() {
   if ($("dialog").open) return closeModal();
   if (game.network && networkState.room?.status === "playing") {
     input.clear();
-    try { await hockeyNetwork.pause(); }
+    try { await matchNetwork.pause(); }
     catch (error) { toast(error.message); }
     if (!game) return;
   }
@@ -778,6 +797,7 @@ function startMatch(resume = false) {
 }
 function enterMatchView(match) {
   game = match;
+  if ($("dialog").open) $("dialog").close();
   sport = game.sport;
   document.body.dataset.sport = sport;
   minimapInput?.cancel();
@@ -795,6 +815,10 @@ function enterMatchView(match) {
   $("game").classList.remove("hidden");
   $("score-home").textContent = game.teams[0].short;
   $("score-away").textContent = game.teams[1].short;
+  $("score-home").parentElement.classList.toggle("your-team", !!game.network && game.localSide === 0);
+  $("score-away").parentElement.classList.toggle("your-team", !!game.network && game.localSide === 1);
+  $("score-home").setAttribute("aria-label", game.teams[0].name + (game.network && game.localSide === 0 ? " — your team" : ""));
+  $("score-away").setAttribute("aria-label", game.teams[1].name + (game.network && game.localSide === 1 ? " — your team" : ""));
   field.resize();
   input.clear();
   clock.reset();
@@ -815,7 +839,8 @@ $("resume-cup").onclick = () => {
   startMatch(true);
 };
 function leaveGame(leaveRoom = true) {
-  if (leaveRoom && hockeyNetwork.room) hockeyNetwork.leave();
+  if (leaveRoom) rematchLobby = false;
+  if (leaveRoom && matchNetwork.room) matchNetwork.leave();
   minimapInput?.cancel();
   field.camera.clearManualViews();
   cameraMap.hidden = true;
@@ -866,11 +891,15 @@ function result() {
   modal(
     title,
     `${game.teams[0].name} vs ${game.teams[1].name}`,
-    `<div class="result-score">${game.score[0]} — ${game.score[1]}</div>${["shots", "saves", "passes", "tackles"].map((key) => `<div class="stat-row"><b>${game.stats[0][key]}</b><span>${key.toUpperCase()}</span><b>${game.stats[1][key]}</b></div>`).join("")}<div class="stat-row"><b>${Math.round((game.stats[0].possession / total) * 100)}%</b><span>POSSESSION</span><b>${Math.round((game.stats[1].possession / total) * 100)}%</b></div><button class="start-button" style="margin-top:22px" id="result-next"><span>${game.network ? "BACK TO MULTIPLAYER" : advance ? "NEXT ROUND" : cup ? "BACK TO CLUBHOUSE" : "PLAY AGAIN"}</span><span>→</span></button><button class="secondary" id="result-home">BACK TO CLUBHOUSE</button>`,
+    `<div class="result-score">${game.score[0]} — ${game.score[1]}</div>${["shots", "saves", "passes", "tackles"].map((key) => `<div class="stat-row"><b>${game.stats[0][key]}</b><span>${key.toUpperCase()}</span><b>${game.stats[1][key]}</b></div>`).join("")}<div class="stat-row"><b>${Math.round((game.stats[0].possession / total) * 100)}%</b><span>POSSESSION</span><b>${Math.round((game.stats[1].possession / total) * 100)}%</b></div><button class="start-button" style="margin-top:22px" id="result-next"><span>${game.network ? sport === "soccer" ? "REMATCH LOBBY" : "BACK TO MULTIPLAYER" : advance ? "NEXT ROUND" : cup ? "BACK TO CLUBHOUSE" : "PLAY AGAIN"}</span><span>→</span></button><button class="secondary" id="result-home">BACK TO CLUBHOUSE</button>`,
   );
   $("result-next").onclick = () => {
     closeModal();
-    if (game.network) leaveGame();
+    if (game.network && sport === "soccer") {
+      rematchLobby = true;
+      leaveGame(false);
+      roomUI.render(networkState);
+    } else if (game.network) leaveGame();
     else if (advance) startMatch(true);
     else if (cup) leaveGame();
     else startMatch();
@@ -925,12 +954,17 @@ function hud() {
     : "";
   $("stamina").style.width = (game.user?.stamina || 0) * 100 + "%";
   if (sport === "soccer") {
+    $("hockey-network-status").textContent = game.network
+      ? !networkState.connected || performance.now() - matchNetwork.lastReceived > 1000 ? "Reconnecting… Play stops while your connection recovers."
+        : networkState.room?.status === "paused" ? networkState.room.players.find((seat) => seat.id === networkState.seatId)?.ready ? "PAUSED · Waiting for your opponent to resume" : "PAUSED · Open pause and choose Resume"
+        : `YOU: ${game.teams[game.localSide].short} · ${game.localSide ? "AWAY" : "HOME"}${networkState.rtt == null ? "" : ` · ${networkState.rtt}ms`}`
+      : "";
     if ($("switch").dataset.label !== "CONTAIN") {
       $("switch").dataset.label = "CONTAIN";
       $("switch").innerHTML = `CONTAIN <kbd>${keyLabel(settings.keys.switch)}</kbd>`;
       $("switch").setAttribute("aria-label", "Hold to contain while defending");
     }
-    const ownRestart = restart?.side === 0,
+    const ownRestart = restart?.side === (game.localSide ?? 0),
       attacking = ownRestart || (!restart && game.hasBall),
       available = game.phase === "play" || ownRestart,
       throwIn = ownRestart && restart.type === "THROW-IN",
@@ -1033,7 +1067,7 @@ function hud() {
       ? (game.nextSide === 1 ? game.teams[0].short : game.teams[1].short) +
         " GOAL!"
       : restart
-        ? `${restart.type} · ${game.teams[restart.side].short}\n${restart.side === 1 ? "Move to mark · A switches player" : restart.pending ? "Restart queued · Keep aiming" : game.phase === "restart" ? "Getting set · Tap A to queue" : "Aim with the stick · Tap A to " + (restart.type === "THROW-IN" ? "throw" : "pass")}`
+        ? `${restart.type} · ${game.teams[restart.side].short}\n${restart.side !== (game.localSide ?? 0) ? "Move to mark · A switches player" : restart.pending ? "Restart queued · Keep aiming" : game.phase === "restart" ? "Getting set · Tap A to queue" : "Aim with the stick · Tap A to " + (restart.type === "THROW-IN" ? "throw" : "pass")}`
         : game.message;
   const ev = game.events.filter((e) => (game.network ? e.networkId : e.time) > lastEvent);
   for (const e of ev) {
@@ -1081,8 +1115,8 @@ function frame(now) {
     if (game.network) {
       input.syncShotContext();
       const active = input.active() && !document.hidden;
-      hockeyNetwork.setInput(active ? field.toWorld(input.vector()) : {});
-      hockeyNetwork.step(dt);
+      matchNetwork.setInput(active ? field.toWorld(input.vector()) : {});
+      matchNetwork.step(dt);
       if (networkState.room?.status === "playing") {
         if (game.phase === "play") { frames.push(game.snapshot()); if (frames.length > 130) frames.shift(); }
         if (game.phase === "goal") replayTime += dt;
@@ -1126,7 +1160,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && game && !paused && game.phase !== "finished")
     togglePause();
 });
-if (sport === "hockey" && (new URLSearchParams(location.search).has("room") || HockeyNetwork.savedRoom())) mode = "online";
+if (new URLSearchParams(location.search).has("room") || HockeyNetwork.savedRoom(null, sport)) mode = "online";
 selectSport(sport);
 requestAnimationFrame(frame);
 try {

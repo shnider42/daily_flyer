@@ -125,8 +125,8 @@ function accuracy(g, p, target, kind, action, power, input) {
     lateralRadius = g.rules.goal * rangeScale * technique *
       (0.006 + 0.36 * skillGap + pressure * 0.11 + fatigue * 0.045 + sprint * 0.045 + balance * 0.065 + force * 0.075);
     // Preserve the solo difficulty handicap as added uncertainty, never as an
-    // advantage for an away human in team-versus-team hockey.
-    const humansAway = g.sport === "hockey" && g.controllers?.some((seat) => seat.side === 1);
+    // advantage for an away human in an online team-versus-team match.
+    const humansAway = g.controllers?.some((seat) => seat.side === 1);
     const human = humanControlled(g, p);
     if (!human && (p.side || humansAway)) lateralRadius += g.difficulty.accuracy * 65;
     depthRadius = 0;

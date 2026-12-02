@@ -64,8 +64,8 @@ body:is([data-sport=soccer],[data-sport=hockey]) .center-control kbd{margin-top:
 body[data-sport=hockey] .action-controls .action{background:radial-gradient(circle at 35% 22%,#2a4658,#101c27 80%)}
 body[data-sport=soccer] .hockey-only{display:none!important}
 [hidden]{display:none!important}
-body[data-sport=hockey] .lobby-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-body[data-sport=hockey] .lobby-tabs button{min-height:36px;font-size:9px;white-space:nowrap;letter-spacing:.7px}
+.lobby-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.lobby-tabs button{min-height:40px;font-size:10px;white-space:nowrap;letter-spacing:.5px}
 .action-controls #dump-charge{position:absolute;left:0;bottom:0;width:100%;height:0;z-index:1;background:#f8d86a45;pointer-events:none}
 .action-controls .hockey-hold-status{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:calc(var(--button) * .53);font:800 clamp(7px,calc(var(--button) * .12),9px)/1.15 system-ui,sans-serif;text-align:center;color:var(--accent);white-space:pre-line;pointer-events:none;letter-spacing:0}
 .hockey-hold-status:empty{display:none}
@@ -111,3 +111,22 @@ body[data-sport=hockey] .lobby-tabs button{min-height:36px;font-size:9px;white-s
 .action-ratings tbody td:not(:first-child){width:38px;text-align:right;font-size:12px;color:var(--fg);font-variant-numeric:tabular-nums}
 .action-ratings tbody td:first-child{width:29px;font-size:11px}
 @media(max-width:440px){.action-ratings tbody th{font-size:11px}.action-ratings tbody td:not(:first-child){width:32px;font-size:11px}}
+
+/* Shared online lobby; Soccer keeps its established pitch colours and controls. */
+.online-panel [hidden]{display:none!important}
+.online-invite-field{margin:0 0 16px}
+.online-invite-field input{font-size:16px;min-width:0;text-overflow:ellipsis}
+.online-panel .start-button>span:last-child{font-size:inherit}
+.online-field input{font-size:16px}
+.online-heading>p,.online-help,.online-status{font-size:14px}
+.online-panel .online-field{font-size:12px}
+.online-panel .online-label{font-size:12px}
+.online-panel .online-seat{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.online-panel .secondary,.online-panel .start-button,#online-leave{font-size:13px}
+.online-panel .seat-status{font-size:12px}
+body[data-sport=soccer] .online-panel{background:#122b22}
+body[data-sport=soccer] .online-seat{background:#10251e;border-left-color:var(--accent)}
+body[data-sport=soccer] .online-seat[data-side="1"]{border-left-color:#f0eee5}
+body[data-sport=soccer] .hockey-status .hockey-network-status{border-color:var(--accent);background:#0d231cdb;color:#edf5db;font-size:11px}
+.score-team.your-team{box-shadow:0 3px 0 var(--accent)}
+@media(max-width:440px){.online-panel{padding:15px}.lobby-tabs{gap:5px}.lobby-tabs button{font-size:10px;letter-spacing:0}.online-panel .online-seat{grid-template-columns:minmax(0,1fr);gap:5px}.online-panel .seat-status{justify-self:start}}

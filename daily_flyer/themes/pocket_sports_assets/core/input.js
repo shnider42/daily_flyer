@@ -258,6 +258,7 @@ export class Input {
     if (this.footballControls()) {
       vector.contain = this.defensiveHolds.contain.size > 0;
       vector.keeperRush = this.defensiveHolds.keeperRush.size > 0;
+      vector.shotHeld = this.chargeSource !== null && this.chargeKind === "shoot";
     }
     if (this.hockeyControls()) {
       vector.shotHeld = this.chargeSource !== null && this.chargeKind === "hockey-shot";

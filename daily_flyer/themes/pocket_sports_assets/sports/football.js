@@ -1,9 +1,11 @@
 import { movePlayer } from "../core/movement.js";
 import { clamp, distance, norm } from "../core/math.js";
 import { FOOTBALL_HEIGHT, clearFootballActions, footballHeightAt } from "./football-controls.js";
+import { soccerSeatForSide, soccerSwitchPlayer, syncSoccerLocalPlayer } from "./soccer-controllers.js";
 // Restarts use match coordinates and normal player movement; no magic possession reset.
 export function setupFootballRestart(g, type, side, x, y) {
   clearFootballActions(g);
+  g.soccerBallEpoch = (g.soccerBallEpoch || 0) + 1;
   const { width: w, height: h } = g.rules;
   if (type === "THROW-IN") x = x < w / 2 ? 0 : w;
   if (type === "GOAL KICK") {
@@ -60,9 +62,19 @@ export function setupFootballRestart(g, type, side, x, y) {
     z: 0, vz: 0, airTime: 0, airTarget: null, passTarget: null,
   };
   g.lastTouch = side;
-  if (side === 0 && !g.autoplay) g.controlled = taker.id;
-  // Recover an outfield defender if a previous goalkeeper distribution held control.
-  if (side === 1 && !g.autoplay && (!g.user || g.user.keeper)) g.switchPlayer();
+  if (g.controllers?.length) {
+    const seat = soccerSeatForSide(g, side);
+    if (seat) seat.playerId = taker.id;
+    for (const defender of g.controllers.filter((s) => s.side !== side)) {
+      if (!g.players[defender.playerId] || g.players[defender.playerId].keeper)
+        soccerSwitchPlayer(g, defender);
+    }
+    syncSoccerLocalPlayer(g);
+  } else {
+    if (side === 0 && !g.autoplay) g.controlled = taker.id;
+    // Recover an outfield defender if a previous goalkeeper distribution held control.
+    if (side === 1 && !g.autoplay && (!g.user || g.user.keeper)) g.switchPlayer();
+  }
   const mates = g.players
     .filter((p) => p.side === side && !p.keeper && p.id !== taker.id)
     .sort((a, b) => distance(a, { x, y }) - distance(b, { x, y }));
@@ -105,7 +117,10 @@ export function setupFootballRestart(g, type, side, x, y) {
     }
     if (p.id === taker.id) target = { x, y };
     g.restartData.targets[p.id] = target;
-    if (p.id !== g.controlled || side === 0) p.vx = p.vy = 0;
+    const preserveDefender = g.controllers?.length
+      ? g.controllers.some((seat) => seat.side !== side && seat.playerId === p.id)
+      : p.id === g.controlled && side === 1;
+    if (!preserveDefender) p.vx = p.vy = 0;
     p.decision = Math.max(0.3, p.decision);
   }
   // Opening positions are assigned before a match starts; subsequent restarts walk to shape.
@@ -153,17 +168,21 @@ export function stepFootballRestart(
   g,
   dt,
   input = { x: 0, y: 0, sprint: false },
+  humanInputs = null,
 ) {
   const r = g.restartData;
   r.elapsed += dt;
   g.timer = Math.max(0, r.wait - r.elapsed);
   for (const p of g.players) {
     p.stun = 0;
-    if (r.side === 1 && p.id === g.controlled && !g.autoplay) {
-      const x = Number.isFinite(input.x) ? input.x : 0,
-        y = Number.isFinite(input.y) ? input.y : 0,
+    const defenderInput = humanInputs
+      ? humanInputs.get(p.id)
+      : !g.autoplay && p.id === g.controlled ? input : null;
+    if (p.side !== r.side && defenderInput) {
+      const x = Number.isFinite(defenderInput.x) ? defenderInput.x : 0,
+        y = Number.isFinite(defenderInput.y) ? defenderInput.y : 0,
         n = Math.max(1, Math.hypot(x, y));
-      movePlayer(p, g.rules, dt, { x: x / n, y: y / n, sprint: input.sprint });
+      movePlayer(p, g.rules, dt, { x: x / n, y: y / n, sprint: defenderInput.sprint });
     } else {
       const target = r.targets[p.id],
         d = distance(p, target);
@@ -194,9 +213,11 @@ export function stepFootballRestart(
   }
   if (g.phase === "restart_ready") {
     r.readyElapsed += dt;
-    if (r.side === 0 && !g.autoplay && r.pending)
-      takeFootballRestart(g, r.pending.name, input, r.pending.power);
-    else if ((r.side === 1 || g.autoplay) && r.readyElapsed >= 0.25)
+    const humanRestart = g.controllers?.length
+      ? Boolean(soccerSeatForSide(g, r.side)) : r.side === 0 && !g.autoplay;
+    if (humanRestart && r.pending)
+      takeFootballRestart(g, r.pending.name, humanInputs?.get(r.taker) || input, r.pending.power);
+    else if (!humanRestart && r.readyElapsed >= 0.25)
       takeFootballRestart(g, "pass");
   }
 }
@@ -245,13 +266,15 @@ export function takeFootballRestart(
       g.ball.vy *= 0.75;
     }
   }
-  if (r.side === 0 && !g.autoplay) {
+  const seat = soccerSeatForSide(g, r.side);
+  if (seat || (!g.controllers?.length && r.side === 0 && !g.autoplay)) {
     const next =
       (Number.isInteger(g.ball.receiver) ? g.players[g.ball.receiver] : null) ||
       g.players
-        .filter((q) => q.side === 0 && !q.keeper && q.id !== p.id)
+        .filter((q) => q.side === r.side && !q.keeper && q.id !== p.id)
         .sort((a, b) => distance(a, g.ball) - distance(b, g.ball))[0];
-    g.controlled = next.id;
+    if (seat) { seat.playerId = next.id; syncSoccerLocalPlayer(g); }
+    else g.controlled = next.id;
   }
   g.restartData = null;
   g.message = "";

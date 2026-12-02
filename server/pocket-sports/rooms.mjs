@@ -10,8 +10,11 @@ const ACTIONS = new Set([
   "hockey-pass", "hockey-shot", "hockey-dump", "hockey-saucer",
   "hockey-poke", "hockey-hit", "switch",
 ]);
-const catalogue = JSON.parse(readFileSync(new URL("../../daily_flyer/themes/pocket_sports_assets/data/teams-hockey.json", import.meta.url), "utf8"));
-const teamById = new Map(catalogue.teams.map(team => [team.id, team]));
+const teamCatalogues = new Map(["hockey", "soccer"].map(sport => {
+  const catalogue = JSON.parse(readFileSync(new URL(`../../daily_flyer/themes/pocket_sports_assets/data/teams-${sport}.json`, import.meta.url), "utf8"));
+  return [sport, new Map(catalogue.teams.map(team => [team.id, team]))];
+}));
+const SOCCER_ACTIONS = new Set(["pass", "ground", "shoot", "lob", "through", "slide", "switch"]);
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const tokenMatches = (a, b) => {
@@ -19,7 +22,7 @@ const tokenMatches = (a, b) => {
   const left = Buffer.from(a), right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
 };
-const cleanName = value => (typeof value === "string" ? value : "Skater").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 24) || "Skater";
+const cleanName = (value, fallback = "Skater") => (typeof value === "string" ? value : fallback).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 24) || fallback;
 const neutral = () => ({ x: 0, y: 0, sprint: false, shotHeld: false, dumpHeld: false, fightHeld: false });
 export function safeInput(value = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value)) value = {};
@@ -28,6 +31,12 @@ export function safeInput(value = {}) {
   return { x: x / n, y: y / n, sprint: value.sprint === true,
     shotHeld: value.shotHeld === true, dumpHeld: value.dumpHeld === true,
     fightHeld: value.fightHeld === true };
+}
+const soccerNeutral = () => ({ x: 0, y: 0, sprint: false, shotHeld: false, contain: false, keeperRush: false });
+export function safeSoccerInput(value = {}) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) value = {};
+  const { x, y, sprint, shotHeld } = safeInput(value);
+  return { x, y, sprint, shotHeld, contain: value.contain === true, keeperRush: value.keeperRush === true };
 }
 export class RoomError extends Error {
   constructor(message, status = 400, code = "INVALID_REQUEST") {
@@ -38,18 +47,28 @@ export class RoomError extends Error {
 // One authority owns all clocks, movement, puck contact, penalties and scoring.
 // Clients submit bounded inputs, never player positions or scores.
 export class HockeyRooms {
-  constructor({ now = () => Date.now(), maxRooms = 8, matchClass = Match } = {}) {
+  constructor({ now = () => Date.now(), maxRooms = 8, matchClass = Match, sport = "hockey" } = {}) {
+    if (!teamCatalogues.has(sport)) throw new RoomError("Unknown sport.");
+    this.sport = sport;
+    this.teamById = teamCatalogues.get(sport);
+    this.maxPlayers = sport === "soccer" ? 2 : 4;
+    this.neutral = sport === "soccer" ? soccerNeutral : neutral;
+    this.safeInput = sport === "soccer" ? safeSoccerInput : safeInput;
+    this.actions = sport === "soccer" ? SOCCER_ACTIONS : ACTIONS;
     this.now = now; this.maxRooms = maxRooms; this.Match = matchClass;
     this.rooms = new Map(); this.shuttingDown = false; this.replySequence = 0;
+  }
+  controlContext(game, actor) {
+    return this.sport === "soccer" ? game.soccerControlContext(actor) : game.puckControlContext(actor);
   }
   newSeat(room, options = {}) {
     const seat = {
       id: randomBytes(6).toString("hex"), token: randomBytes(24).toString("base64url"),
-      name: cleanName(options.name), side: options.side === 1 ? 1 : 0,
-      mode: options.mode === "skater" ? "skater" : "team", playerId: null,
+      name: cleanName(options.name, this.sport === "soccer" ? "Player" : "Skater"), side: options.side === 1 ? 1 : 0,
+      mode: this.sport === "hockey" && options.mode === "skater" ? "skater" : "team", playerId: null,
       ready: false, lastSeen: this.now(), disconnectedAt: null,
       seq: -1, appliedSeq: -1, actionSeq: -1, lastInput: 0,
-      input: neutral(), commands: [], holds: {}, released: {},
+      input: this.neutral(), commands: [], holds: {}, released: {},
       actionWindow: 0, actionCount: 0,
     };
     this.assignPlayer(room, seat, options.playerId);
@@ -57,7 +76,7 @@ export class HockeyRooms {
   }
   assignPlayer(room, seat, requested) {
     if (seat.mode === "team" && room.players.some(p => p.id !== seat.id && p.side === seat.side && p.mode === "team"))
-      throw new RoomError("That side already has a team controller. Choose Skater to play alongside them.", 409, "TEAM_CONTROLLER_TAKEN");
+      throw new RoomError(this.sport === "soccer" ? "Each player controls a different team in online 1v1." : "That side already has a team controller. Choose Skater to play alongside them.", 409, "TEAM_CONTROLLER_TAKEN");
     const used = new Set(room.players.filter(p => p.id !== seat.id).map(p => p.playerId));
     const choices = room.lineups.filter(p => p.side === seat.side && !p.keeper && !used.has(p.id));
     if (!choices.length) throw new RoomError("That team has no available skater. Choose the other side.", 409);
@@ -69,31 +88,31 @@ export class HockeyRooms {
   create(options = {}) {
     this.prune();
     if (this.shuttingDown || this.rooms.size >= this.maxRooms)
-      throw new RoomError("All hockey rooms are busy. Try again shortly.", 503, "ROOMS_BUSY");
+      throw new RoomError(`All ${this.sport} rooms are busy. Try again shortly.`, 503, "ROOMS_BUSY");
     const homeTeamId = options.homeTeamId ?? options.home;
     const awayTeamId = options.awayTeamId ?? options.away;
-    if (!teamById.has(homeTeamId) || !teamById.has(awayTeamId) || homeTeamId === awayTeamId)
-      throw new RoomError("Choose two different NHL teams.");
+    if (!this.teamById.has(homeTeamId) || !this.teamById.has(awayTeamId) || homeTeamId === awayTeamId)
+      throw new RoomError(this.sport === "soccer" ? "Choose two different soccer teams." : "Choose two different NHL teams.");
     const config = { homeTeamId, awayTeamId,
       difficulty: ["casual", "club", "pro"].includes(options.difficulty) ? options.difficulty : "club",
       duration: [45, 90, 180].includes(Number(options.duration)) ? Number(options.duration) : 45 };
-    const teams = [teamById.get(homeTeamId), teamById.get(awayTeamId)];
-    const preview = new this.Match({ sport: "hockey", home: teams[0], away: teams[1] });
+    const teams = [this.teamById.get(homeTeamId), this.teamById.get(awayTeamId)];
+    const preview = new this.Match({ sport: this.sport, home: teams[0], away: teams[1] });
     let code;
     do { code = randomBytes(4).toString("hex").slice(0, 6).toUpperCase(); } while (this.rooms.has(code));
     const room = { code, config, teams, hostId: null, players: [], game: null,
       lineups: preview.players.map(({ id, side, slot, name, number, role, keeper }) => ({ id, side, slot, name, number, role, keeper })),
-      status: "lobby", reason: "Choose sides and control styles, then mark ready.",
+      status: "lobby", reason: this.sport === "soccer" ? "Share the code with a friend. Both players mark ready, then the host kicks off." : "Choose sides and control styles, then mark ready.",
       created: this.now(), lastActivity: this.now(), changed: this.now(), tick: 0,
       matchId: null, eventId: 0, events: [], seenEvents: new WeakSet() };
-    const seat = this.newSeat(room, options);
+    const seat = this.newSeat(room, this.sport === "soccer" ? { ...options, side: 0, mode: "team" } : options);
     room.hostId = seat.id; room.players.push(seat); this.rooms.set(code, room);
     return this.reply(room, seat, true);
   }
   find(code) {
     const key = typeof code === "string" ? code.trim().toUpperCase() : "";
     const room = this.rooms.get(key);
-    if (!room) throw new RoomError("That hockey room has ended or does not exist. Ask for a new code.", 404, "ROOM_ENDED");
+    if (!room) throw new RoomError(`That ${this.sport} room has ended or does not exist. Ask for a new code.`, 404, "ROOM_ENDED");
     return room;
   }
   authenticate(room, token) {
@@ -108,24 +127,28 @@ export class HockeyRooms {
     const room = this.find(code);
     if (typeof options.token === "string") {
       const seat = this.authenticate(room, options.token);
-      seat.input = neutral(); seat.commands = []; seat.holds = {}; seat.released = {};
+      seat.input = this.neutral(); seat.commands = []; seat.holds = {}; seat.released = {};
       if (room.game && room.status === "playing") this.pause(room, "A player reconnected. Everyone chooses Resume when ready.");
       return this.reply(room, seat, true);
     }
-    if (room.status !== "lobby" || room.players.length >= 4)
-      throw new RoomError(room.status === "lobby" ? "This room already has four players." : "This match has already started. Use your reconnect pass or create another room.", 409);
-    const side = options.side === 0 || options.side === 1 ? options.side
+    if (room.status !== "lobby" || room.players.length >= this.maxPlayers)
+      throw new RoomError(room.status === "lobby" ? (this.sport === "soccer" ? "This 1v1 room already has two players." : "This room already has four players.") : "This match has already started. Use your reconnect pass or create another room.", 409);
+    const side = this.sport === "soccer" ? (room.players.some(p => p.side === 0) ? 1 : 0)
+      : options.side === 0 || options.side === 1 ? options.side
       : room.players.filter(p => p.side === 0).length <= room.players.filter(p => p.side === 1).length ? 0 : 1;
-    const mode = options.mode ?? (room.players.some(p => p.side === side && p.mode === "team") ? "skater" : "team");
+    const mode = this.sport === "soccer" ? "team" : options.mode ?? (room.players.some(p => p.side === side && p.mode === "team") ? "skater" : "team");
     const seat = this.newSeat(room, { ...options, side, mode });
     room.players.push(seat); room.players.forEach(p => { p.ready = false; });
     return this.reply(room, seat, true);
   }
   configure(room, seat, options) {
     if (room.status !== "lobby") throw new RoomError("Choose your side and control style before the match starts.", 409);
+    if (this.sport === "soccer" && ((options.side != null && options.side !== seat.side) ||
+        (options.mode != null && options.mode !== "team") || options.playerId != null))
+      throw new RoomError("Online 1v1 assigns one team to each player. Use Switch during play to change footballer.", 409, "FIXED_TEAM");
     const next = { ...seat, side: options.side === 0 || options.side === 1 ? options.side : seat.side,
       mode: ["team", "skater"].includes(options.mode) ? options.mode : seat.mode,
-      name: options.name == null ? seat.name : cleanName(options.name) };
+      name: options.name == null ? seat.name : cleanName(options.name, this.sport === "soccer" ? "Player" : "Skater") };
     this.assignPlayer(room, next, options.playerId);
     Object.assign(seat, { side: next.side, mode: next.mode, playerId: next.playerId, name: next.name });
     room.players.forEach(p => { p.ready = false; });
@@ -136,8 +159,8 @@ export class HockeyRooms {
     if (room.players.length < 2) throw new RoomError("A friend needs to join before this private match starts.", 409);
     if (!room.players.every(p => p.ready && this.connected(p))) throw new RoomError("Every player must be connected and ready.", 409);
     const c = room.config;
-    const game = new this.Match({ sport: "hockey", home: room.teams[0], away: room.teams[1],
-      difficulty: c.difficulty, seconds: c.duration, seed: randomBytes(4).readUInt32LE(), controlMode: "touch" });
+    const game = new this.Match({ sport: this.sport, home: room.teams[0], away: room.teams[1],
+      difficulty: c.difficulty, seconds: c.duration, seed: randomBytes(4).readUInt32LE(), controlMode: "touch", touchAssist: this.sport !== "soccer" });
     game.setControllers(room.players.map(p => ({ id: p.id, side: p.side, mode: p.mode, playerId: p.playerId })), null);
     room.game = game; room.status = "playing"; room.reason = ""; room.changed = this.now();
     room.tick = 0; room.matchId = randomBytes(8).toString("hex");
@@ -145,7 +168,7 @@ export class HockeyRooms {
     for (const p of room.players) this.clearSeatInput(p);
   }
   clearSeatInput(seat) {
-    seat.ready = false; seat.input = neutral(); seat.commands = [];
+    seat.ready = false; seat.input = this.neutral(); seat.commands = [];
     seat.holds = {}; seat.released = {}; seat.lastInput = this.now();
   }
   pause(room, reason = "Match paused. Everyone chooses Resume when ready.") {
@@ -165,12 +188,12 @@ export class HockeyRooms {
   receiveInput(room, seat, message) {
     if (!Number.isSafeInteger(message.seq) || message.seq <= seat.seq) return;
     seat.seq = message.seq; seat.lastInput = this.now();
-    const value = room.status === "playing" ? safeInput(message.input) : neutral();
+    const value = room.status === "playing" ? this.safeInput(message.input) : this.neutral();
     const actorId = room.game?.controllers?.find(p => p.id === seat.id)?.playerId;
     const actor = room.game?.players[actorId];
-    const context = actor ? room.game.puckControlContext(actor) : null;
-    for (const name of ["shot", "dump"]) {
-      const held = value[`${name}Held`] && actor && room.game.canPlayPuck(actor);
+    const context = actor ? this.controlContext(room.game, actor) : null;
+    for (const name of (this.sport === "soccer" ? ["shot"] : ["shot", "dump"])) {
+      const held = value[`${name}Held`] && actor && (this.sport === "soccer" ? context !== null : room.game.canPlayPuck(actor));
       if (held && (!seat.holds[name] || seat.holds[name].context !== context))
         seat.holds[name] = { started: this.now(), actorId, context };
       else if (!held && seat.holds[name]) {
@@ -188,26 +211,26 @@ export class HockeyRooms {
     for (const action of actions) {
       if (!action || !Number.isSafeInteger(action.seq) || action.seq <= seat.actionSeq) continue;
       seat.actionSeq = action.seq;
-      if (!ACTIONS.has(action.name) || ++seat.actionCount > 18 || seat.commands.length >= 8) continue;
+      if (!this.actions.has(action.name) || ++seat.actionCount > 18 || seat.commands.length >= 8) continue;
       const actorId = room.game.controllers.find(c => c.id === seat.id)?.playerId;
-      const context = room.game.puckControlContext(room.game.players[actorId]);
+      const context = this.controlContext(room.game, room.game.players[actorId]);
       let heldSeconds = 0;
-      const charge = action.name === "hockey-shot" ? "shot" : action.name === "hockey-dump" ? "dump" : null;
+      const charge = action.name === "hockey-shot" || action.name === "shoot" ? "shot" : action.name === "hockey-dump" ? "dump" : null;
       if (charge) {
         const held = seat.holds[charge], released = seat.released[charge];
         if (context && held?.context === context) heldSeconds = (this.now() - held.started) / 1000;
         else if (context && released?.context === context && this.now() - released.at < 500) heldSeconds = released.seconds;
         delete seat.holds[charge]; delete seat.released[charge];
       }
-      seat.commands.push({ name: action.name, charge, context, input: safeInput(action.input || seat.input),
-        power: clamp(heldSeconds / (charge === "dump" ? 1.4 : 0.85), charge === "dump" ? 0.08 : 0.22, 1),
+      seat.commands.push({ name: action.name, charge, context, input: this.safeInput(action.input || seat.input),
+        power: this.sport === "soccer" && !charge ? 0.65 : clamp(heldSeconds / (charge === "dump" ? 1.4 : 0.85), charge === "dump" ? 0.08 : 0.22, 1),
         details: { heldSeconds: clamp(heldSeconds, 0, 4) } });
     }
   }
   request(message) {
     if (!message || typeof message !== "object" || Array.isArray(message)) throw new RoomError("Invalid room request.");
     if (message.op === "health") return { ok: true, protocol: PROTOCOL, engineVersion: ENGINE_VERSION,
-      activeRooms: this.rooms.size, maxRooms: this.maxRooms, maxPlayers: 4, authority: "server" };
+      activeRooms: this.rooms.size, maxRooms: this.maxRooms, maxPlayers: this.maxPlayers, sport: this.sport, authority: "server" };
     if (message.protocol != null && message.protocol !== PROTOCOL) throw new RoomError("Refresh the game to use the current multiplayer version.", 409, "VERSION_MISMATCH");
     if (message.op === "create") return this.create(message);
     if (message.op === "join") return this.join(message.code, message);
@@ -226,7 +249,7 @@ export class HockeyRooms {
         if (!room.players.length) this.rooms.delete(room.code);
         else { room.hostId = room.players[0].id; room.players.forEach(p => { p.ready = false; }); }
       }
-      return { ok: true, closed: true, reason: "You left the hockey room." };
+      return { ok: true, closed: true, reason: `You left the ${this.sport} room.` };
     } else if (message.op !== "poll") throw new RoomError("Unknown room action.");
     if (message.op === "poll") {
       this.receiveInput(room, seat, message);
@@ -243,25 +266,25 @@ export class HockeyRooms {
   step(dt) {
     for (const room of this.rooms.values()) {
       for (const p of room.players) if (!this.connected(p) && p.disconnectedAt == null) {
-        p.disconnectedAt = this.now(); p.input = neutral(); p.holds = {}; p.released = {};
+        p.disconnectedAt = this.now(); p.input = this.neutral(); p.holds = {}; p.released = {};
         if (room.status === "playing") this.pause(room, "A connection stalled. Places are held for 60 seconds; everyone chooses Resume after reconnecting.");
       }
       if (room.status !== "playing") continue;
       const inputs = {};
       for (const p of room.players) {
         if (this.now() - p.lastInput > INPUT_TTL) {
-          p.input = neutral(); p.commands = []; p.holds = {}; p.released = {};
+          p.input = this.neutral(); p.commands = []; p.holds = {}; p.released = {};
         }
         inputs[p.id] = p.input;
         for (const command of p.commands.splice(0)) {
           if (command.charge) {
             const actorId = room.game.controllers.find(c => c.id === p.id)?.playerId;
-            if (room.game.puckControlContext(room.game.players[actorId]) !== command.context) continue;
+            if (this.controlContext(room.game, room.game.players[actorId]) !== command.context) continue;
           }
           room.game.controllerAction(p.id, command.name, command.input, command.power, command.details);
         }
       }
-      room.game.step(dt, neutral(), inputs);
+      room.game.step(dt, this.neutral(), inputs);
       room.tick++;
       for (const p of room.players) {
         p.appliedSeq = p.seq;
@@ -270,7 +293,7 @@ export class HockeyRooms {
       }
       this.collectEvents(room);
       if (room.game.phase === "finished") {
-        room.status = "finished"; room.reason = "Final. Leave this room to create another match.";
+        room.status = "finished"; room.reason = this.sport === "soccer" ? "Full time. Both players mark ready for a rematch." : "Final. Leave this room to create another match.";
         room.changed = this.now(); room.players.forEach(p => this.clearSeatInput(p));
       }
     }
@@ -287,7 +310,7 @@ export class HockeyRooms {
     }
   }
   reply(room, seat, includeToken = false) {
-    const roomData = { code: room.code, status: room.status, hostId: room.hostId, reason: room.reason,
+    const roomData = { code: room.code, sport: this.sport, status: room.status, hostId: room.hostId, reason: room.reason,
       config: { ...room.config }, teams: room.teams, lineups: room.lineups,
       players: room.players.map(p => ({ id: p.id, name: p.name, side: p.side, mode: p.mode,
         playerId: p.playerId, ready: p.ready, connected: this.connected(p) })) };
@@ -297,4 +320,10 @@ export class HockeyRooms {
       ...(includeToken ? { token: seat.token } : {}), matchId: room.matchId,
       state, ack: seat.appliedSeq, inputSeq: seat.seq, actionAck: seat.actionSeq, replySeq: ++this.replySequence, tick: room.tick, serverTime: this.now() };
   }
+}
+
+// Soccer uses the same bounded room lifecycle and private-seat protocol, with
+// its own authority process, catalogue and exactly one team per player.
+export class SoccerRooms extends HockeyRooms {
+  constructor(options = {}) { super({ ...options, sport: "soccer" }); }
 }
