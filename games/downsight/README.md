@@ -1,6 +1,6 @@
 # DownSight
 
-A desktop-first, first-person target range for Daily Flyer. Blackpine Range has timber shooting bays, wooded terrain, neighboring shooters, paper targets, steel plates, and bottles. The player controls each firearm action independently; the interface reports state instead of prescribing the next action.
+A first-person target range for Daily Flyer, with desktop and mobile controls. Blackpine Range has timber shooting bays, wooded terrain, neighboring shooters, paper targets, steel plates, and bottles. The player controls each firearm action independently; the interface reports state instead of prescribing the next action.
 
 ## Play
 
@@ -27,7 +27,17 @@ Removing a magazine does not remove a chambered round. Cycling early can eject a
 
 Bindings are editable under **Controls**. Reusing an assigned control swaps its existing assignment to preserve distinct bindings. WASD and Tab remain reserved. The action dock also exposes firearm controls as buttons.
 
-Touch controls provide a movement joystick, look surface, fire, aim, cycle, hold-to-freelook, steady aim, magnification buttons, and an expandable actions panel. Control opacity, interface size, sensitivity, aimed sensitivity, field of view, motion, sound, condition, and graphics settings are adjustable.
+### Mobile controls
+
+The mobile layout follows CHALK's two-stick organization. The lower-left stick moves; the lower-right stick turns the camera with a neutral dead zone. Its logical origin starts at touchdown, so pressing the stick does not jump the view. Let go to stop turning.
+
+**Fire** sits beside the look stick and also accepts aim dragging while held, enabling movement, aiming, and intentional firing with two thumbs. Ordinary look-stick movement does not fire. **Sights** toggles aiming; **Cycle** remains independent. A small ordered row opens **Actions**, cycles the action, or toggles sights.
+
+**Actions** opens a separate, scrollable sheet above all gameplay touch surfaces. Every loading, unloading, inspection, opening, closing, clearing, and firearm-specific operation remains independently selectable. Freelook and steady aim are explicit toggles that survive closing this sheet, with a visible control to clear them. Pause, backgrounding, or rotation clears transient input and modes. Scoped magnification stays in the sheet.
+
+**Actions → Adjust touch controls**, or **Range desk → Settings → Touch controls**, provides a passive right-thumb preview and saved control opacity, separate stick and button sizes, right edge distance and height, separate stick dead zones, and touch look sensitivity. The existing aimed-sensitivity multiplier also applies. Size outputs report the fitted on-screen size when space is limited while retaining the preferred size for larger viewports. **Use these controls** returns directly to play; **Restore touch defaults** resets this section only. Existing valid saved preferences are preserved.
+
+Shared input, geometry, and visual primitives live in `shared/mobile-controls/`; the published game contains a verified copy in `public/dfe-controls/`. Run `node scripts/sync-mobile-controls.mjs games/downsight` after editing shared files. The game's build tests check these copies and run the shared behavioral contract. See the [DFE mobile controls standard](../../docs/mobile-game-controls.md).
 
 ## The initial collection
 

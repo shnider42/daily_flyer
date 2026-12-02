@@ -8,16 +8,19 @@ import {RangeEffects} from './effects.mjs';
 import {ShotSimulation,groupSize} from './ballistics.mjs';
 import {GraphicsPolicy} from './graphics.mjs';
 import {CompatibilityRenderer} from './compat-renderer.mjs';
+import {TouchController} from './dfe-controls/input.mjs';
+import {TOUCH_DEFAULTS,normalizeTouchSettings,fitShooterLayout} from './dfe-controls/layout.mjs';
 
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
 const coarse=matchMedia('(pointer: coarse)').matches;
-const DEFAULTS={sensitivity:.85,adsSensitivity:.42,fov:76,motion:.55,opacity:.64,hudScale:1,volume:.65,ambientVolume:.38,condition:.96,zero:50,quality:'auto',jams:true,showFps:false,touchMode:coarse};
+const DEFAULTS={...TOUCH_DEFAULTS,sensitivity:.85,adsSensitivity:.42,fov:76,motion:.55,hudScale:1,volume:.65,ambientVolume:.38,condition:.96,zero:50,quality:'auto',jams:true,showFps:false,touchMode:coarse};
 const DEFAULT_KEYS={fire:'Mouse0',aim:'Mouse2',cycle:'KeyR',load:'KeyE',unload:'KeyQ',eject:'KeyX',clear:'KeyJ',inspect:'KeyI',safety:'KeyB',open:'KeyO',close:'KeyC',single:'KeyF',powder:'KeyP',ram:'KeyT',prime:'KeyV',freelook:'AltLeft',steady:'ShiftLeft',target:'KeyG',reset:'KeyN'};
 const LABELS={fire:'Fire',aim:'Aim',cycle:'Cycle',load:'Load',unload:'Unload',eject:'Eject round',clear:'Clear jam',inspect:'Inspect',safety:'Virtual safety',open:'Open action',close:'Close action',single:'Load one',powder:'Charge',ram:'Ram',prime:'Prime',freelook:'Freelook',steady:'Steady aim',target:'Target view',reset:'Fresh target'};
 function readSaved(key,fallback){try{return {...fallback,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{return {...fallback}}}
 const settings=readSaved('downsight.settings.v1',DEFAULTS),bindings=readSaved('downsight.bindings.v1',DEFAULT_KEYS);
 for(const k of Object.keys(DEFAULTS)){if(typeof DEFAULTS[k]==='number'&&(!Number.isFinite(settings[k])))settings[k]=DEFAULTS[k];}
 if(!['auto','low','high'].includes(settings.quality))settings.quality='auto';
+Object.assign(settings,normalizeTouchSettings(settings));
 function save(){try{localStorage.setItem('downsight.settings.v1',JSON.stringify(settings));localStorage.setItem('downsight.bindings.v1',JSON.stringify(bindings));}catch{}}
 const canvas=$('scene'),scene=new THREE.Scene(),viewScene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(settings.fov,innerWidth/innerHeight,.055,1500),viewCamera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.012,12);
@@ -35,7 +38,9 @@ const keyLight=new THREE.DirectionalLight(0xffdbab,3.2);keyLight.position.set(-3
 const rimLight=new THREE.DirectionalLight(0x89adb5,1.2);rimLight.position.set(2,1,-2);viewScene.add(rimLight);
 const gunRoot=new THREE.Group();viewScene.add(gunRoot);
 const states=new Map();let weapon=getWeapon('remington700'),firearm,model;
-let started=false,deskTab='range',isPlaying=false,recordingBinding=null,fireHeld=false,lookPointer=null,movePointer=null;
+let started=false,deskTab='range',isPlaying=false,recordingBinding=null,fireHeld=false;
+let touchInput=null,touchFireHeld=false,toolsOpen=false,touchLayout=null;
+const touchLook={x:0,y:0};
 let yaw=0,pitch=-.002,freeYaw=0,freePitch=0,aimBlend=0,sightBlend=0,inspectBlend=0,recoil=0,cycleAnimation=0,loadAnimation=0,zoom=weapon.zoom||1;
 let time=0,lastFrame=performance.now(),hudClock=0,perfClock=0,toastTimer=0,shotMessageTimer=0,hitTimer=0,pendingLadder=0,simAccumulator=0;
 const keys=new Set(),move={x:0,y:0},position=new THREE.Vector3(world.spawn.x,world.spawn.y,world.spawn.z),baseQuat=new THREE.Quaternion(),headQuat=new THREE.Quaternion(),relativeQuat=new THREE.Quaternion(),heldQuat=new THREE.Quaternion(),direction=new THREE.Vector3(),muzzle=new THREE.Vector3(),temp=new THREE.Vector3();
@@ -50,7 +55,7 @@ function toast(message){$('toast').textContent=message;$('toast').classList.add(
 function shotMessage(message){$('shot-message').textContent=message;$('shot-message').classList.add('show');shotMessageTimer=2.1;}
 function isFreelook(){return freeTouch||keys.has(bindings.freelook);}
 function isSteady(){return steadyTouch||keys.has(bindings.steady);}
-function setPlaying(value){isPlaying=value;fireHeld=false;keys.clear();move.x=move.y=0;simAccumulator=0;audio.setActive(value&&!document.hidden);lastFrame=performance.now();}
+function setPlaying(value){isPlaying=value;fireHeld=false;keys.clear();resetTouch({clearModes:true});if(!value)setToolsOpen(false);$('touch-controls').hidden=!value||!settings.touchMode;simAccumulator=0;audio.setActive(value&&!document.hidden);lastFrame=performance.now();}
 function captureMouse(){if(!settings.touchMode&&isPlaying&&document.pointerLockElement!==canvas)canvas.requestPointerLock?.()?.catch?.(()=>toast('Click the range to capture the mouse.'));}
 function toggleDesk(force){
   const open=force??$('desk').hidden;
@@ -59,7 +64,7 @@ function toggleDesk(force){
   if(open){document.exitPointerLock?.();setPlaying(false);$('close-desk').hidden=!started;$('start-button').textContent=started?'Return to the line':'Step to the line';$('new-session').hidden=!started;updateDesk();}
   else{setPlaying(true);audio.unlock();captureMouse();}
 }
-function setTab(tab){deskTab=tab;for(const name of ['range','armory','controls','settings'])$(name+'-panel').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));}
+function setTab(tab){if(tab==='settings')requestAnimationFrame(refreshTouchLayout);deskTab=tab;for(const name of ['range','armory','controls','settings'])$(name+'-panel').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));}
 function equip(id,{reset=false}={}){
   const changed=weapon.id!==id;weapon=getWeapon(id);if(model){gunRoot.remove(model.group);model.dispose();}
   if(reset)states.delete(id);
@@ -162,12 +167,21 @@ function updateHud(){
   $('clock-wrap').hidden=mode!=='timed';$('clock').textContent=Math.max(0,Math.ceil(60-session.elapsed));
   $('session-tag').innerHTML=`${MODES.find(m=>m.id===mode)?.name.toUpperCase()} <span>${distance} m${mode==='ladder'?` · ${session.stageHits}/3`:''}</span>`;
   document.querySelectorAll('.action-button').forEach(b=>b.classList.toggle('active',(b.dataset.action==='aim'&&s.aiming)||(b.dataset.action==='inspect'&&s.inspecting)||(b.dataset.action==='safety'&&s.safety)));
-  $('touch-aim').classList.toggle('active',s.aiming);
+  $('touch-aim').classList.toggle('active',s.aiming);$('touch-aim').setAttribute('aria-pressed',String(s.aiming));
 }
 function renderActions(){
   const ids=weapon.action==='muzzle'?['fire','aim','powder','load','ram','prime','unload','clear','inspect','safety']:['fire','aim','cycle','load','unload','eject','single','open','close','clear','inspect','safety'];
-  $('action-dock').replaceChildren(...ids.map(action=>{const b=document.createElement('button');b.className='action-button';b.dataset.action=action;const label=action==='load'?({magazine:'Insert mag',clip:'Insert clip',stripper:'Load clip',belt:'Load belt',muzzle:'Projectile',reservoir:'Load BBs',tube:'Load round'}[weapon.feed]):action==='unload'?({magazine:'Remove mag',clip:'Remove clip',belt:'Remove belt'}[weapon.feed]||'Unload'):LABELS[action];b.innerHTML=`<kbd>${keyName(bindings[action])}</kbd><span>${label}</span>`;b.addEventListener('pointerdown',e=>{e.preventDefault();if(!isPlaying)return;audio.unlock();invoke(action);});return b;}));
+  const createAction=action=>{
+    const b=document.createElement('button');b.className='action-button';b.dataset.action=action;
+    const label=action==='load'?({magazine:'Insert mag',clip:'Insert clip',stripper:'Load clip',belt:'Load belt',muzzle:'Projectile',reservoir:'Load BBs',tube:'Load round'}[weapon.feed]):action==='unload'?({magazine:'Remove mag',clip:'Remove clip',belt:'Remove belt'}[weapon.feed]||'Unload'):LABELS[action];
+    b.innerHTML=`<kbd>${keyName(bindings[action])}</kbd><span>${label}</span>`;
+    b.addEventListener('click',()=>{if(!isPlaying)return;audio.unlock();invoke(action);});
+    return b;
+  };
+  $('action-dock').replaceChildren(...ids.map(createAction));
+  $('touch-action-list').replaceChildren(...ids.map(createAction));
 }
+
 function silhouette(w){const pistol=w.category==='Pistol';return `<svg viewBox="0 0 80 42" fill="currentColor" aria-hidden="true">${pistol?'<path d="M9 8h59v10H40l-6 22H19l4-22H9z"/><path d="M40 17v9H28v-3h9v-6z"/>':`<path d="M2 23l15-6h15v-4h12v4h31v4H45l-5 8H24L9 37H2z"/>${w.scope?'<path d="M31 6h26v5H31zM34 9v6h3V9m15 0v6h3V9"/>':''}${w.feed==='belt'?'<path d="M28 26h16v13H28z"/>':''}`}</svg>`;}
 function renderArmory(){
   const term=$('weapon-search').value.toLowerCase();const list=WEAPONS.filter(w=>`${w.name} ${w.caliber} ${w.category} ${w.action}`.toLowerCase().includes(term));
@@ -182,10 +196,74 @@ function bindKey(code){
   const other=Object.keys(bindings).find(a=>a!==recordingBinding&&bindings[a]===code);if(other)bindings[other]=bindings[recordingBinding];bindings[recordingBinding]=code;recordingBinding=null;save();renderBindings();renderActions();return true;
 }
 function applySettings(){
-  document.documentElement.style.setProperty('--control-opacity',settings.opacity);document.documentElement.style.setProperty('--hud-scale',settings.hudScale);document.body.classList.toggle('touch',settings.touchMode);
+  Object.assign(settings,normalizeTouchSettings(settings));
+  resetTouch();
+  document.documentElement.style.setProperty('--control-opacity',settings.opacity);
+  document.documentElement.style.setProperty('--dfe-touch-opacity',settings.opacity);
+  document.documentElement.style.setProperty('--hud-scale',settings.hudScale);
+  document.body.classList.toggle('touch',settings.touchMode);
+  if(!settings.touchMode)setToolsOpen(false);
   $('touch-controls').hidden=!settings.touchMode||!isPlaying;$('performance').hidden=!settings.showFps;
-  for(const k of Object.keys(DEFAULTS)){const input=$(k);if(!input)continue;if(input.type==='checkbox')input.checked=settings[k];else input.value=settings[k];const out=$(k+'-value');if(out)out.textContent=k==='fov'?`${settings[k]}°`:k==='sensitivity'?`${settings[k].toFixed(2)}×`:`${Math.round(settings[k]*100)}%`;}
+  const pixelSettings=['moveSize','lookSize','buttonSize','rightInset','rightLift'];
+  for(const k of Object.keys(DEFAULTS)){
+    const input=$(k);if(!input)continue;if(input.type==='checkbox')input.checked=settings[k];else input.value=settings[k];
+    const out=$(k+'-value');if(out)out.textContent=pixelSettings.includes(k)?`${Math.round(settings[k])} px`:k==='fov'?`${settings[k]}°`:['sensitivity','touchSensitivity'].includes(k)?`${settings[k].toFixed(2)}×`:`${Math.round(settings[k]*100)}%`;
+  }
+  refreshTouchLayout();
   for(const f of states.values())f.jamsEnabled=settings.jams;audio.updateSettings(settings);graphics.resize();save();
+}
+function refreshTouchLayout(){
+  const css=getComputedStyle($('touch-controls'));
+  const safe={top:parseFloat(css.paddingTop)||0,right:parseFloat(css.paddingRight)||0,bottom:parseFloat(css.paddingBottom)||0,left:parseFloat(css.paddingLeft)||0};
+  touchLayout=fitShooterLayout({width:innerWidth,height:innerHeight,safe,settings});
+  const ids={move:'move-pad',look:'look-pad',fire:'touch-fire',aim:'touch-aim',cycle:'touch-cycle',tools:'touch-tools'};
+  const actual={moveSize:touchLayout.controls.move.width,lookSize:touchLayout.controls.look.width,buttonSize:touchLayout.controls.aim.width,...touchLayout.applied};
+  for(const [key,value] of Object.entries(actual)){
+    const fitted=Math.abs(value-settings[key])>.5;
+    $(key+'-value').textContent=`${Math.round(value)} px${fitted?' · fit':''}`;
+    $(key).setAttribute('aria-valuetext',fitted?`${Math.round(settings[key])} pixels preferred, ${Math.round(value)} pixels fitted to this screen`:`${Math.round(value)} pixels`);
+  }
+
+  for(const [key,id] of Object.entries(ids))for(const [property,value] of Object.entries(touchLayout.controls[key]))$(id).style[property]=`${value}px`;
+  const preview=$('touch-preview'), previewControls=$('touch-preview-controls');
+  if(preview.clientWidth){
+    const previewKeys=['look','fire','tools','cycle','aim'];
+    if(!previewControls.children.length)for(const key of previewKeys){
+      const clone=$(ids[key]).cloneNode(true);clone.removeAttribute('id');clone.removeAttribute('aria-controls');clone.removeAttribute('aria-expanded');clone.removeAttribute('aria-pressed');clone.tabIndex=-1;clone.dataset.preview=key;previewControls.append(clone);
+    }
+    const boxes=previewKeys.map(key=>touchLayout.controls[key]);
+    const left=Math.min(...boxes.map(b=>b.left)),top=Math.min(...boxes.map(b=>b.top));
+    const width=Math.max(...boxes.map(b=>b.left+b.width))-left,height=Math.max(...boxes.map(b=>b.top+b.height))-top;
+    const scale=Math.min(1,(preview.clientWidth-24)/width,(preview.clientHeight-24)/height);
+    previewControls.style.left=`${(preview.clientWidth-width*scale)/2}px`;previewControls.style.top=`${(preview.clientHeight-height*scale)/2}px`;previewControls.style.transform=`scale(${scale})`;
+    for(const clone of previewControls.children){const box=touchLayout.controls[clone.dataset.preview];Object.assign(clone.style,{left:`${box.left-left}px`,top:`${box.top-top}px`,width:`${box.width}px`,height:`${box.height}px`});}
+  }
+
+  $('touch-fit-note').textContent=touchLayout.fitted
+    ?'Controls are fitted to this screen. Your preferred sizes stay saved for larger viewports. Opacity fades the whole control; pressed controls brighten.'
+    :'Opacity fades the whole control; pressed controls brighten. Sizes are measured in screen pixels.';
+}
+function resetTouch({clearModes=false}={}){
+  touchInput?.reset();fireHeld=touchFireHeld=false;keys.clear();move.x=move.y=touchLook.x=touchLook.y=0;
+  if(clearModes){freeTouch=false;steadyTouch=false;updateTouchModes();}
+}
+function updateTouchModes(){
+  for(const [id,on] of [['touch-free',freeTouch],['touch-steady',steadyTouch]]){
+    $(id).setAttribute('aria-pressed',String(on));$(id).querySelector('span').textContent=on?'On':'Off';
+  }
+  const modes=[freeTouch?'Freelook':null,steadyTouch?'Steady aim':null].filter(Boolean);
+  $('touch-mode-note').hidden=!modes.length;
+  $('touch-mode-note').textContent=modes.length?`${modes.join(' · ')} · tap to clear`:'';
+}
+function setToolsOpen(value){
+  toolsOpen=Boolean(value&&isPlaying&&settings.touchMode);resetTouch();
+  $('touch-sheet').hidden=!toolsOpen;document.body.classList.toggle('actions-open',toolsOpen);
+  $('touch-tools').setAttribute('aria-expanded',String(toolsOpen));
+  if(toolsOpen){renderActions();updateHud();$('touch-sheet-close').focus({preventScroll:true});}
+}
+function openTouchSettings(){
+  setToolsOpen(false);toggleDesk(true);setTab('settings');
+  requestAnimationFrame(()=>$('touch-settings').scrollIntoView({block:'start',behavior:'instant'}));
 }
 
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
@@ -205,27 +283,32 @@ $('return-line').addEventListener('click',closeScorecard);
 $('fresh-target').addEventListener('click',()=>{resetSession();renderScorecard();});
 $('reset-bindings').addEventListener('click',()=>{Object.assign(bindings,DEFAULT_KEYS);recordingBinding=null;save();renderBindings();renderActions();toast('Controls restored.');});
 $('reset-settings').addEventListener('click',()=>{Object.assign(settings,DEFAULTS);applySettings();toast('Settings restored.');});
+$('reset-touch-settings').addEventListener('click',()=>{Object.assign(settings,TOUCH_DEFAULTS);applySettings();toast('Touch defaults restored.');});
+$('open-touch-settings').addEventListener('click',openTouchSettings);
+$('touch-settings-done').addEventListener('click',start);
+$('touch-customize').addEventListener('click',openTouchSettings);
 $('clean-weapon').addEventListener('click',()=>{const r=firearm.perform('maintain');processEvents();if(r.ok){settings.condition=firearm.condition;applySettings();}toast(r.message);});
 $('measure-graphics').addEventListener('click',()=>{graphics.startMeasurement();settings.showFps=true;applySettings();if(!started)start();else toggleDesk(false);toast('Recording 30 foreground seconds. Play normally.');});
-$('copy-report').addEventListener('click',async()=>{const report=graphics.report();const value=JSON.stringify({version:'DownSight 0.1.0',...report},null,2);try{await navigator.clipboard.writeText(value);toast('Graphics report copied.');}catch{toast(`${report.backend} · ${report.buffer} buffer · ${report.fps.toFixed(1)} FPS · ${report.p95.toFixed(1)} ms p95`);}});
+$('copy-report').addEventListener('click',async()=>{const report=graphics.report();const value=JSON.stringify({version:'DownSight 0.1.1',...report},null,2);try{await navigator.clipboard.writeText(value);toast('Graphics report copied.');}catch{toast(`${report.backend} · ${report.buffer} buffer · ${report.fps.toFixed(1)} FPS · ${report.p95.toFixed(1)} ms p95`);}});
 for(const k of Object.keys(DEFAULTS)){const input=$(k);if(!input)continue;input.addEventListener(input.type==='range'?'input':'change',()=>{settings[k]=input.type==='checkbox'?input.checked:typeof DEFAULTS[k]==='number'?Number(input.value):input.value;if(k==='condition')firearm.setCondition(settings.condition);applySettings();});}
 
 window.addEventListener('keydown',event=>{
   if(bindKey(event.code)){event.preventDefault();return;}
   if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&event.code!=='Escape')return;
   if(event.code==='Escape'){
+    if(toolsOpen){event.preventDefault();setToolsOpen(false);return;}
     if(!$('spotting').hidden){event.preventDefault();closeScorecard();return;}
     if(started){event.preventDefault();toggleDesk($('desk').hidden);}return;
   }
   if(event.code==='Tab'&&started){event.preventDefault();toggleDesk($('desk').hidden);return;}
-  if(!isPlaying)return;keys.add(event.code);
+  if(!isPlaying||toolsOpen)return;keys.add(event.code);
   const action=Object.keys(bindings).find(key=>bindings[key]===event.code);
   if(action){event.preventDefault();if(event.repeat)return;if(action==='fire')fireHeld=true;invoke(action);}
   if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code))event.preventDefault();
 });
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code===bindings.fire)fireHeld=false;});
-window.addEventListener('blur',()=>{keys.clear();fireHeld=false;move.x=move.y=0;freeTouch=false;if(isPlaying&&!settings.touchMode)toggleDesk(true);});
-document.addEventListener('visibilitychange',()=>{lastFrame=performance.now();keys.clear();fireHeld=false;move.x=move.y=0;audio.setActive(isPlaying&&!document.hidden);});
+window.addEventListener('blur',()=>{keys.clear();fireHeld=false;resetTouch({clearModes:true});if(isPlaying&&!settings.touchMode)toggleDesk(true);});
+document.addEventListener('visibilitychange',()=>{lastFrame=performance.now();keys.clear();fireHeld=false;resetTouch({clearModes:true});audio.setActive(isPlaying&&!document.hidden);});
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&isPlaying&&!settings.touchMode)toggleDesk(true);});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('pointerdown',e=>{if(recordingBinding){e.preventDefault();e.stopPropagation();bindKey(`Mouse${e.button}`);}},true);
@@ -238,33 +321,44 @@ canvas.addEventListener('pointerdown',event=>{
 window.addEventListener('pointerup',event=>{if(event.pointerType==='touch')return;keys.delete(`Mouse${event.button}`);if(bindings.fire===`Mouse${event.button}`)fireHeld=false;});
 document.addEventListener('mousemove',event=>{if(isPlaying&&document.pointerLockElement===canvas)look(event.movementX,event.movementY);});
 canvas.addEventListener('wheel',event=>{if(!isPlaying)return;event.preventDefault();if(model.scoped){zoom=clamp(zoom+(event.deltaY>0?-.5:.5),2,12);shotMessage(`${zoom.toFixed(1)}× magnification`);}}, {passive:false});
-function look(dx,dy){
-  const s=.00165*settings.sensitivity*(firearm.aiming&&!isFreelook()?settings.adsSensitivity/(model.scoped?Math.max(1,zoom*.25):1):1);
+function look(dx,dy,touch=false){
+  if(!isPlaying||toolsOpen)return;
+  const s=.00165*(touch?settings.touchSensitivity:settings.sensitivity)*(firearm.aiming&&!isFreelook()?settings.adsSensitivity/(model.scoped?Math.max(1,zoom*.25):1):1);
   if(isFreelook()){freeYaw=clamp(freeYaw-dx*s,-1.55,1.55);freePitch=clamp(freePitch-dy*s,-.95,1.0);}
   else{yaw-=dx*s;pitch=clamp(pitch-dy*s,-1.18,1.18);}
 }
-function heldButton(id,down,up){const el=$(id);el.addEventListener('pointerdown',e=>{if(!isPlaying)return;e.preventDefault();e.stopPropagation();el.setPointerCapture(e.pointerId);audio.unlock();down();});for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,e=>{e.preventDefault();up();});}
-heldButton('touch-fire',()=>{fireHeld=true;invoke('fire');},()=>{fireHeld=false;});
-heldButton('touch-aim',()=>invoke('aim'),()=>{});
-heldButton('touch-cycle',()=>invoke('cycle'),()=>{});
-heldButton('touch-free',()=>{freeTouch=true;$('touch-free').classList.add('active');},()=>{freeTouch=false;$('touch-free').classList.remove('active');});
-heldButton('touch-steady',()=>{steadyTouch=true;$('touch-steady').classList.add('active');},()=>{steadyTouch=false;$('touch-steady').classList.remove('active');});
-heldButton('touch-zoom-in',()=>{if(model.scoped)zoom=clamp(zoom+.5,2,12);},()=>{});
-heldButton('touch-zoom-out',()=>{if(model.scoped)zoom=clamp(zoom-.5,2,12);},()=>{});
-$('touch-tools').addEventListener('click',()=>{const on=document.body.classList.toggle('tools');$('touch-tools').setAttribute('aria-expanded',String(on));});
-$('move-pad').addEventListener('pointerdown',e=>{e.preventDefault();movePointer=e.pointerId;$('move-pad').setPointerCapture(e.pointerId);moveStick(e);});
-$('move-pad').addEventListener('pointermove',e=>{if(e.pointerId===movePointer)moveStick(e);});
-for(const type of ['pointerup','pointercancel','lostpointercapture'])$('move-pad').addEventListener(type,()=>{movePointer=null;move.x=move.y=0;$('move-pad').firstElementChild.style.transform='translate(0,0)';});
-function moveStick(e){const b=$('move-pad').getBoundingClientRect(),dx=(e.clientX-b.left-b.width/2)/(b.width*.36),dy=(e.clientY-b.top-b.height/2)/(b.height*.36),len=Math.hypot(dx,dy),f=len>1?1/len:1;move.x=len<.14?0:dx*f;move.y=len<.14?0:dy*f;$('move-pad').firstElementChild.style.transform=`translate(${move.x*b.width*.3}px,${move.y*b.height*.3}px)`;}
-$('look-pad').addEventListener('pointerdown',e=>{e.preventDefault();lookPointer={id:e.pointerId,x:e.clientX,y:e.clientY};$('look-pad').setPointerCapture(e.pointerId);});
-$('look-pad').addEventListener('pointermove',e=>{if(lookPointer?.id!==e.pointerId)return;look((e.clientX-lookPointer.x)*1.5,(e.clientY-lookPointer.y)*1.5);lookPointer.x=e.clientX;lookPointer.y=e.clientY;});
-for(const type of ['pointerup','pointercancel','lostpointercapture'])$('look-pad').addEventListener(type,()=>lookPointer=null);
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;viewCamera.aspect=camera.aspect;camera.updateProjectionMatrix();viewCamera.updateProjectionMatrix();graphics.resize();});
+touchInput=new TouchController({
+  enabled:()=>isPlaying&&settings.touchMode&&!toolsOpen&&!document.hidden,
+  onMove:(x,y)=>{move.x=x;move.y=y;},
+  onLook:(dx,dy)=>look(dx*1.5,dy*1.5,true),
+  onAction:action=>action==='tools'?setToolsOpen(true):invoke(action),
+  onHold:(action,on)=>{if(action==='fire')touchFireHeld=on;},
+  onUnlock:()=>audio.unlock(),
+  getDeadZone:kind=>kind==='aim'?settings.lookDeadZone:settings.moveDeadZone,
+  getLookThreshold:()=>2,
+});
+function positionKnob(id,x,y){const el=$(id),knob=el.querySelector('.dfe-touch-knob');knob.style.transform=`translate(${x*el.clientWidth*.28}px,${y*el.clientHeight*.28}px)`;}
+touchInput.bindMove($('move-pad'),{onPosition:(x,y)=>positionKnob('move-pad',x,y)});
+touchInput.bindAim($('look-pad'),{onVector:(x,y)=>{touchLook.x=x;touchLook.y=y;},onPosition:(x,y)=>positionKnob('look-pad',x,y)});
+touchInput.bindLook($('touch-fire'),{fire:true});
+touchInput.bindAction($('touch-aim'),'aim');touchInput.bindAction($('touch-cycle'),'cycle');touchInput.bindAction($('touch-tools'),'tools');
+$('touch-sheet-close').addEventListener('click',()=>setToolsOpen(false));
+$('touch-sheet-backdrop').addEventListener('click',()=>setToolsOpen(false));
+$('touch-free').addEventListener('click',()=>{freeTouch=!freeTouch;updateTouchModes();});
+$('touch-steady').addEventListener('click',()=>{steadyTouch=!steadyTouch;updateTouchModes();});
+$('touch-mode-note').addEventListener('click',()=>{freeTouch=steadyTouch=false;updateTouchModes();});
+$('touch-zoom-in').addEventListener('click',()=>{if(model.scoped)zoom=clamp(zoom+.5,2,12);});
+$('touch-zoom-out').addEventListener('click',()=>{if(model.scoped)zoom=clamp(zoom-.5,2,12);});
+window.addEventListener('resize',()=>{resetTouch({clearModes:true});refreshTouchLayout();camera.aspect=innerWidth/innerHeight;viewCamera.aspect=camera.aspect;camera.updateProjectionMatrix();viewCamera.updateProjectionMatrix();graphics.resize();});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();setPlaying(false);$('loading').hidden=false;$('loading-message').textContent='Graphics context interrupted. Reload the page to return to the range.';});
 
 function updateCamera(dt,movementDt=dt){
   const moving=Math.abs(move.x)+Math.abs(move.y)+Number(keys.has('KeyW')||keys.has('KeyS')||keys.has('KeyA')||keys.has('KeyD'));
   if(isPlaying){
+    if(settings.touchMode&&!toolsOpen){
+      const curve=v=>v*(.3+.7*v*v);
+      look(curve(touchLook.x)*movementDt*900,curve(touchLook.y)*movementDt*900,true);
+    }
     let mx=move.x+(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),mz=move.y+(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0);const len=Math.hypot(mx,mz);if(len>1){mx/=len;mz/=len;}
     position.x=clamp(position.x+(mx*Math.cos(yaw)+mz*Math.sin(yaw))*movementDt*1.6,-1.9,1.9);
     position.z=clamp(position.z+(-mx*Math.sin(yaw)+mz*Math.cos(yaw))*movementDt*1.6,1.25,7.7);
@@ -292,7 +386,7 @@ function updateCamera(dt,movementDt=dt){
   const scoped=isPlaying&&sightBlend>.92&&model.scoped&&headAligned&&inspectBlend<.1;
   document.body.classList.toggle('is-scoped',scoped);gunRoot.visible=!scoped;
   $('crosshair').style.opacity=isPlaying&&!scoped&&!isFreelook()&&inspectBlend<.1?(aimBlend>.5?.22:.65):0;
-  $('freelook-indicator').hidden=!isPlaying||!isFreelook();$('scope-readout').textContent=`${zoom.toFixed(1)}× · ${settings.zero} m zero${isSteady()?' · STEADY':''}`;
+  $('freelook-indicator').hidden=!isPlaying||!isFreelook();$('freelook-indicator').querySelector('span').textContent=settings.touchMode?'Tap the mode indicator below to return to your sights.':'Release to return to your sights';$('scope-readout').textContent=`${zoom.toFixed(1)}× · ${settings.zero} m zero${isSteady()?' · STEADY':''}`;
   $('touch-zoom-value').textContent=model.scoped?`${zoom.toFixed(1)}×`:'IRON';$('touch-zoom-in').hidden=$('touch-zoom-out').hidden=!model.scoped;
 }
 function frame(now){
@@ -300,10 +394,10 @@ function frame(now){
   const realDt=frameMs/1000,dt=Math.min(.05,realDt),simDt=Math.min(.2,realDt);time+=simDt;graphics.sample(frameMs,isPlaying);hudClock+=dt;perfClock+=dt;
   if(isPlaying){
     if(session.startedClock&&!session.completed&&!session.closing)session.elapsed+=realDt;
-    if(mode==='timed'&&session.elapsed>=60&&!session.completed){session.elapsed=60;session.closing=true;fireHeld=false;}
+    if(mode==='timed'&&session.elapsed>=60&&!session.completed){session.elapsed=60;session.closing=true;fireHeld=touchFireHeld=false;}
     simAccumulator+=simDt;
     while(simAccumulator>=1/120&&isPlaying){
-      firearm.tick(1/120);if(fireHeld&&weapon.action==='auto'&&firearm.cooldown<=0&&!session.completed&&!session.closing&&!pendingLadder){if(mode==='grouping'&&session.shots>=5)fireHeld=false;else{const r=firearm.perform('fire');processEvents();if(!r.ok){fireHeld=false;shotMessage(r.message);}}}
+      firearm.tick(1/120);if((fireHeld||touchFireHeld)&&weapon.action==='auto'&&firearm.cooldown<=0&&!session.completed&&!session.closing&&!pendingLadder){if(mode==='grouping'&&session.shots>=5)fireHeld=touchFireHeld=false;else{const r=firearm.perform('fire');processEvents();if(!r.ok){fireHeld=touchFireHeld=false;shotMessage(r.message);}}}
       ballistics.step(1/120,world);simAccumulator-=1/120;
     }
     if(session.closing&&ballistics.shots.size===0&&!session.completed)finishSession();
@@ -320,4 +414,4 @@ equip('remington700');renderBindings();applySettings();updateDesk();setTab('rang
 if(renderer.isCompatibilityRenderer)toast('Compatibility graphics active. WebGL adds detailed materials, shadows, and richer effects.');
 $('loading').hidden=true;requestAnimationFrame(frame);
 // Read-only QA report: useful for diagnostics without changing game state.
-window.downsight={get state(){return {weapon:weapon.id,firearm:firearm.snapshot,playing:isPlaying,mode,distance,targetType,session:{...session,steel:[...session.steel]},graphics:graphics.report()};},version:'0.1.0'};
+window.downsight={get state(){return {weapon:weapon.id,firearm:firearm.snapshot,playing:isPlaying,mode,distance,targetType,session:{...session,steel:[...session.steel]},graphics:graphics.report(),camera:{yaw,pitch},input:{...touchInput.snapshot,move:{...move},look:{...touchLook},fireHeld:touchFireHeld,freeTouch,steadyTouch},settings:{...settings},touchLayout:structuredClone(touchLayout),toolsOpen};},version:'0.1.1'};

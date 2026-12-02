@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#172020"><meta name="description" content="DownSight. An independent-action first-person target range, from a lever-action BB gun to historic rifles. A Daily Flyer game.">
-  <title>DownSight — Blackpine Range</title><link rel="icon" type="image/svg+xml" href="./icon.svg"><link rel="stylesheet" href="./style.css">
+  <title>DownSight — Blackpine Range</title><link rel="icon" type="image/svg+xml" href="./icon.svg"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./dfe-controls/controls.css"><link rel="stylesheet" href="./mobile.css">
 </head>
 <body>
   <canvas id="scene" aria-label="DownSight three-dimensional shooting range" tabindex="0"></canvas>
@@ -21,13 +21,29 @@
     <div id="control-hint">Mouse look <span>·</span> WASD move <span>·</span> Alt freelook <span>·</span> Shift steady <span>·</span> Wheel magnification</div>
     <div id="performance" hidden></div>
   </div>
-  <div id="touch-controls" hidden>
-    <div id="move-pad" aria-label="Movement joystick"><span></span><small>MOVE</small></div>
-    <div id="look-pad" aria-label="Look area"><span>LOOK</span></div>
-    <div class="touch-actions"><button id="touch-aim" aria-label="Toggle aim">AIM</button><button id="touch-fire" aria-label="Fire firearm">FIRE</button><button id="touch-cycle" aria-label="Cycle action">CYCLE</button><button id="touch-free" aria-label="Hold freelook">LOOK</button></div>
-    <div class="touch-sight-controls"><button id="touch-steady" aria-label="Hold steady aim">STEADY</button><button id="touch-zoom-out" aria-label="Reduce magnification">−</button><span id="touch-zoom-value">6×</span><button id="touch-zoom-in" aria-label="Increase magnification">+</button></div>
-    <button id="touch-tools" aria-expanded="false">ACTIONS</button>
+  <div id="touch-controls" data-dfe-controls="shooter-v1" hidden>
+    <div id="move-pad" class="dfe-touch-stick" role="application" aria-label="Movement thumbstick">
+      <span class="dfe-touch-knob"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18m-12-6 3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg></span><span class="dfe-touch-label">MOVE</span>
+    </div>
+    <div id="look-pad" class="dfe-touch-stick" role="application" aria-label="Look thumbstick. Push to turn; release to stop.">
+      <span class="dfe-touch-knob"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg></span><span class="dfe-touch-label">LOOK</span>
+    </div>
+    <button id="touch-fire" class="dfe-touch-button dfe-touch-primary" aria-label="Fire. Hold and drag to adjust aim."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>Fire</span></button>
+    <button id="touch-aim" class="dfe-touch-button" aria-label="Toggle sights" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M12 8v8m-4-4h8"/></svg><span>Sights</span></button>
+    <button id="touch-cycle" class="dfe-touch-button" aria-label="Cycle action"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4m5 12H5l4 4"/></svg><span>Cycle</span></button>
+    <button id="touch-tools" class="dfe-touch-button" aria-expanded="false" aria-controls="touch-sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Actions</span></button>
+    <button id="touch-mode-note" hidden aria-label="Clear freelook and steady aim modes"></button>
   </div>
+  <section id="touch-sheet" class="touch-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="touch-sheet-title">
+    <button id="touch-sheet-backdrop" class="touch-sheet-backdrop" aria-label="Close actions"></button>
+    <div class="touch-sheet-panel">
+      <header><div><h2 id="touch-sheet-title">Firearm actions</h2><p>Every action stays independent.</p></div><button id="touch-sheet-close" aria-label="Close actions">×</button></header>
+      <div id="touch-action-list" aria-label="Independent firearm actions"></div>
+      <div class="touch-utility-row"><button id="touch-free" aria-pressed="false">Freelook <span>Off</span></button><button id="touch-steady" aria-pressed="false">Steady aim <span>Off</span></button></div>
+      <div class="touch-sight-controls"><span>Magnification</span><button id="touch-zoom-out" aria-label="Reduce magnification">−</button><output id="touch-zoom-value">6×</output><button id="touch-zoom-in" aria-label="Increase magnification">+</button></div>
+      <button id="touch-customize" class="touch-customize">Adjust touch controls</button>
+    </div>
+  </section>
   <main id="desk" class="desk" hidden>
     <div class="desk-shade"></div>
     <div class="desk-content">
@@ -42,13 +58,15 @@
         <p class="desk-footnote">Prepared starts with a loaded firearm. Switch it off to start empty.<br>Actions always remain independent. <span id="best-score"></span></p>
       </section>
       <section id="armory-panel" class="desk-panel" hidden><div class="armory-toolbar"><span>THE COLLECTION</span><input id="weapon-search" type="search" placeholder="Find a firearm or caliber" aria-label="Search firearms"></div><div id="weapon-list"></div><p class="desk-footnote">Distinct actions, feed systems, models, recoil, report, smoke, and impact effects.</p></section>
-      <section id="controls-panel" class="desk-panel" hidden><p class="muted">Each action has its own control. Select a binding to change it. Assigned keys swap to keep actions distinct.</p><div id="binding-list"></div><div class="controls-note"><strong>Look without moving the firearm</strong><p>Hold Alt on desktop, or hold LOOK on touch. Release to return to your sights. Shift steadies your aim. WASD moves around your shooting bay.</p></div><button id="reset-bindings" class="secondary">Restore controls</button></section>
+      <section id="controls-panel" class="desk-panel" hidden>
+        <div class="controls-note touch-guide"><strong>Two thumbs. One familiar layout.</strong><p>Left stick moves. Right stick turns your view; release to stop. Tap Sights to aim. Hold Fire and drag to adjust your aim while firing. Cycle stays separate. Open Actions for loading, inspection, freelook, and steady aim.</p><button id="open-touch-settings" class="secondary">Adjust touch controls</button></div>
+        <p class="muted">Desktop: each action has its own control. Select a binding to change it. Assigned keys swap to keep actions distinct.</p><div id="binding-list"></div><div class="controls-note"><strong>Look without moving the firearm</strong><p>Hold Alt on desktop, or turn on Freelook under Actions on touch. Turn it off to return to your sights. Shift or the Steady aim toggle steadies your aim. WASD moves around your shooting bay.</p></div><button id="reset-bindings" class="secondary">Restore desktop controls</button>
+      </section>
       <section id="settings-panel" class="desk-panel" hidden><div class="settings-grid">
         <label>Mouse sensitivity <output id="sensitivity-value"></output><input id="sensitivity" type="range" min="0.2" max="2" step="0.05"></label>
         <label>Aimed sensitivity <output id="adsSensitivity-value"></output><input id="adsSensitivity" type="range" min="0.1" max="1" step="0.01"></label>
         <label>Field of view <output id="fov-value"></output><input id="fov" type="range" min="60" max="95" step="1"></label>
         <label>Motion / recoil <output id="motion-value"></output><input id="motion" type="range" min="0" max="1" step="0.05"></label>
-        <label>Control opacity <output id="opacity-value"></output><input id="opacity" type="range" min="0.12" max="1" step="0.02"></label>
         <label>Interface size <output id="hudScale-value"></output><input id="hudScale" type="range" min="0.85" max="1.3" step="0.05"></label>
         <label>Master volume <output id="volume-value"></output><input id="volume" type="range" min="0" max="1" step="0.05"></label>
         <label>Other shooters <output id="ambientVolume-value"></output><input id="ambientVolume" type="range" min="0" max="1" step="0.01"></label>
@@ -58,8 +76,20 @@
         <label class="check-label"><input id="jams" type="checkbox"> Condition-based malfunctions</label>
         <label class="check-label"><input id="showFps" type="checkbox"> Graphics readout</label>
         <label class="check-label"><input id="touchMode" type="checkbox"> Show touch controls</label>
-      </div><div class="settings-footer"><button id="clean-weapon" class="secondary">Clean firearm</button><button id="reset-settings" class="secondary">Reset settings</button><button id="measure-graphics" class="secondary">Measure 30 seconds</button><button id="copy-report" class="secondary">Copy graphics report</button></div><p id="graphics-summary" class="desk-footnote"></p><p class="desk-footnote">Ballistics and mechanisms are approximated for play. DownSight is an entertainment simulation, not firearm instruction.</p></section>
-      <footer class="desk-footer"><span>DFE ORIGINAL</span><span>v0.1 · FIRST LIGHT</span></footer>
+      </div>
+      <fieldset id="touch-settings"><legend>Touch controls</legend><p>Left thumb moves. Right thumb looks. Your sizes and placement are saved; controls fit the screen when you rotate.</p><span class="touch-preview-caption">Right-thumb preview</span><div id="touch-preview" aria-hidden="true"><div id="touch-preview-controls"></div></div><div class="settings-grid">
+        <label>Control opacity <output id="opacity-value"></output><input id="opacity" type="range" min="0.1" max="1" step="0.01"></label>
+        <label>Look sensitivity <output id="touchSensitivity-value"></output><input id="touchSensitivity" type="range" min="0.2" max="2" step="0.05"></label>
+        <label>Left stick size <output id="moveSize-value"></output><input id="moveSize" type="range" min="84" max="160" step="2"></label>
+        <label>Right stick size <output id="lookSize-value"></output><input id="lookSize" type="range" min="84" max="168" step="2"></label>
+        <label>Button size <output id="buttonSize-value"></output><input id="buttonSize" type="range" min="44" max="80" step="2"></label>
+        <label>Right edge distance <output id="rightInset-value"></output><input id="rightInset" type="range" min="0" max="64" step="2"></label>
+        <label>Right control height <output id="rightLift-value"></output><input id="rightLift" type="range" min="8" max="120" step="2"></label>
+        <label>Left stick dead zone <output id="moveDeadZone-value"></output><input id="moveDeadZone" type="range" min="0.04" max="0.4" step="0.01"></label>
+        <label>Right stick dead zone <output id="lookDeadZone-value"></output><input id="lookDeadZone" type="range" min="0.04" max="0.4" step="0.01"></label>
+      </div><p id="touch-fit-note">Opacity fades the whole control. Pressed controls brighten. Sizes are measured in screen pixels.</p><div class="touch-settings-footer"><button id="reset-touch-settings" class="secondary">Restore touch defaults</button><button id="touch-settings-done" class="primary">Use these controls</button></div></fieldset>
+      <div class="settings-footer"><button id="clean-weapon" class="secondary">Clean firearm</button><button id="reset-settings" class="secondary">Reset settings</button><button id="measure-graphics" class="secondary">Measure 30 seconds</button><button id="copy-report" class="secondary">Copy graphics report</button></div><p id="graphics-summary" class="desk-footnote"></p><p class="desk-footnote">Ballistics and mechanisms are approximated for play. DownSight is an entertainment simulation, not firearm instruction.</p></section>
+      <footer class="desk-footer"><span>DFE ORIGINAL</span><span>v0.1.1 · TWO THUMBS</span></footer>
     </div>
     <aside class="desk-caption"><span class="caption-rule"></span><p>THE LINE IS OPEN.</p><span>Timber, cold steel, and a little patience.</span></aside>
   </main>

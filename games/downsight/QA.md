@@ -1,5 +1,22 @@
 # DownSight verification record
 
+## 0.1.1 — mobile control consistency (2026-12-01)
+
+Implemented the CHALK-inspired two-stick profile with intentional Fire-and-drag, a separated Actions sheet, saved touch geometry and sensitivity, a passive settings preview, and shared DFE pointer/geometry/style primitives. The 3D renderer and simulation algorithms are unchanged.
+
+- **83 automated tests passed, zero failures** via `npm test --prefix games/downsight`: 45 existing simulation/model/ballistics checks, 19 shared input checks, 18 geometry/settings checks, and one published-source consistency check. Geometry assertions cover 396 combinations across 12 viewport configurations, including safe-area insets and mixed size/position extrema.
+- `npm run check --prefix games/downsight` and `git diff --check` passed. The existing Render build command discovers the new `mobile-controls.test.mjs` test automatically; no build-setting change is required.
+- **11 actual-page browser checks passed, zero failures** through `tests/mobile-qa.html` and `tests/mobile-qa.mjs`. These dispatched independent synthetic touch pointers through the real input handlers: movement plus fire-drag, camera response, look without firing, ownership and unrelated cancellation, pause cleanup, Actions cleanup and all 12 action hit targets, utility toggle persistence, control-size extremes, orientation cleanup, and settings persistence after reload.
+- **21 browser layout cases passed, zero failures**: default/minimum/maximum settings at 320×568, 390×844, 430×932, 844×390, 932×430, 2560×1440, and 1280×720 CSS pixels. Checks inspect actual rendered bounds, ≥44px targets, pairwise separation, and `elementFromPoint` hits. These are actual iframe CSS dimensions, scaled only for viewing in the cloud browser.
+- Visually inspected the portrait and landscape controls, the complete Actions sheet, and the passive settings preview. Sights/Cycle/Actions retain their order across sizes. The look area is now a visible lower-right stick; no full-width invisible camera overlay covers the action panel.
+- The browser used the **Canvas compatibility renderer** because WebGL is unavailable in this environment. No new GPU or FPS performance claim is made. The existing rendering measurements below describe the earlier release and retain their stated limits.
+
+Physical iPhone Safari pointer capture, thumb comfort, safe-area behavior with actual browser chrome, and GPU performance remain unverified. Synthetic independent-pointer tests prove event behavior and hit geometry, not real-device ergonomics. Follow the repository performance guide for any future measured frame-rate claim.
+
+The browser harness is kept under `tests/`, outside the published directory. For local QA, temporarily copy both harness files beside `public/index.html`; remove those copies before committing a release. Test runs restore their original settings.
+
+## 0.1.0 — initial release record
+
 Version: **0.1.0**. Initial checks: **2026-12-01**. Source branch: `feat/downsight`.
 
 ## Automated checks

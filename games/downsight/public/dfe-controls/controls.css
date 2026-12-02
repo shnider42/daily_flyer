@@ -1,0 +1,18 @@
+/* DFE mobile controls v1: shared touch styling. Game themes supply the accent. */
+:root{--dfe-touch-opacity:.45;--dfe-touch-ink:#eef2e7;--dfe-touch-accent:#edbc8e;--dfe-touch-fill:#14231b72;--dfe-touch-line:#dae6d896}
+.dfe-touch-stick,.dfe-touch-button{box-sizing:border-box;position:absolute;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;opacity:var(--dfe-touch-opacity);color:var(--dfe-touch-ink)}
+.dfe-touch-stick{border:1px solid var(--dfe-touch-line);border-radius:50%;background:radial-gradient(circle,#1d30252b 35%,#10201766 100%);box-shadow:inset 0 0 0 7px #cce6d007;display:grid;place-items:center}
+.dfe-touch-stick::before,.dfe-touch-stick::after{content:"";position:absolute;background:#e0ebd52b;pointer-events:none}
+.dfe-touch-stick::before{width:48%;height:1px}.dfe-touch-stick::after{width:1px;height:48%}
+.dfe-touch-knob{position:absolute;left:32%;top:32%;width:36%;height:36%;border:1px solid #d6e5d5b5;border-radius:50%;background:#b7d0be45;display:grid;place-items:center;pointer-events:none;z-index:1}
+.dfe-touch-knob svg{width:65%;height:65%;fill:none;stroke:currentColor;stroke-width:1.6}
+.dfe-touch-stick .dfe-touch-label{position:absolute;bottom:6px;left:0;right:0;text-align:center;font:600 14px/1.2 Arial,sans-serif;letter-spacing:.035em;text-shadow:0 1px 3px #000;pointer-events:none}
+.dfe-touch-button{padding:5px;border:1px solid var(--dfe-touch-line);border-radius:12px;background:var(--dfe-touch-fill);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 14px/1.1 Arial,sans-serif;text-shadow:0 1px 2px #000;min-width:44px;min-height:44px;transition:opacity .12s,background .12s,border-color .12s}
+.dfe-touch-button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;pointer-events:none}
+.dfe-touch-button:active{transform:none}
+.dfe-touch-button:hover{background:var(--dfe-touch-fill);border-color:var(--dfe-touch-line)}
+.dfe-touch-button.pressed,.dfe-touch-stick.pressed{opacity:1;border-color:var(--dfe-touch-accent);background:#51634d55}
+.dfe-touch-button.active{opacity:1;border-color:var(--dfe-touch-accent);color:var(--dfe-touch-accent);background:#6a50383d}
+.dfe-touch-button.dfe-touch-primary{border-radius:50%;color:#ffdbb3;border-color:var(--dfe-touch-accent);font-weight:800;background:#684b303b}
+.dfe-touch-button.dfe-touch-primary.pressed{background:#b9774570}
+@media(prefers-reduced-motion:reduce){.dfe-touch-button{transition:none}}
