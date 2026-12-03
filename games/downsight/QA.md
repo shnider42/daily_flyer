@@ -1,5 +1,136 @@
 # DownSight verification record
 
+## 0.5.0 — twenty firearms, heavy plate movement and longer rifle returns (2026-12-03)
+
+This release adds the AKM, MP5A3, FN FAL, Sako TRG-42 and Marlin 1895 SBL. Each has a distinct model, handling profile, report and projectile-response family. AKM/MP5 are magazine-fed automatics; the FAL uses a semiautomatic range configuration; TRG and Marlin retain manual bolt/lever cycling. Independent charging handles, rocking magazines and visible feeding gestures are represented in the models. The TRG brake plume, Marlin muzzle cloud and MP5 casing/smoke scale also differ.
+
+Hanging steel now has a suspension pivot and separate plate twist/vibration. Both lower cable attachments and the actual hit plane follow the animated plate. Retained impulse, thickness, area and hit location affect motion; reset clears it, and pause freezes it. Heavy contact can schedule at most three short spatial suspension rattles. The Boys has a wider opening and a broader ragged metal tear on thin mild steel; existing steel resistance thresholds remain unchanged.
+
+The sound graph retains two shared reflection banks per category, extending the canopy response to 1.12 seconds and the landscape response to 2.65 seconds. Landscape mixing remains at 72% under the firing-line roof. Twenty explicit report profiles set their canopy/outdoor send independently; the Boys, Barrett, TRG, Mosin and FAL drive pronounced returns. This is authored acoustic design, not measured sound-wave propagation. The five new guns have authored reports and mechanisms; all 69 existing recording assets and their source provenance are retained.
+
+### Automated verification
+
+The full automated suite passes **237 tests**, with zero failures. Coverage includes all twenty firearm state machines and models; visible nonreciprocating charging handles and rocking magazines; staged audio/handling; delayed preview cleanup; moving hit planes and existing holes; suspension endpoints; off-center twist, plate-mass response, motion bounds, settling and pause/reset; detached diagnostics; per-gun reflection sends; rattle routing and budgets; and existing target, optics and shared-touch behavior. Syntax checks, shared mobile-control source checks and whitespace checks pass.
+
+A deterministic model comparison on a fresh central 3 mm mild plate at each authored projectile's reference speed produced the following results over two simulated seconds. These are measurements of the game model, not real ammunition performance or armor ratings:
+
+| Projectile | Clear opening diameter | Torn-zone diameter | Peak swing | Maximum center displacement |
+| --- | ---: | ---: | ---: | ---: |
+| BB | None | None | 0.77° | 6.4 mm |
+| Barrett | 31.75 mm | 46.70 mm | 24.51° | 0.204 m |
+| Boys | 42.20 mm | 81.45 mm | 27.13° | 0.225 m |
+
+The Boys opening is about 1.33× the Barrett diameter, while its surrounding tear is about 1.74×. A separate off-center Boys strike at local x=0.18, y=−0.12 produced 34.07° swing and 12.56° twist. The internal plate integration gives matching sampled poses at 30 Hz and 120 Hz within the tested tolerance; bounded catch-up still applies during unusually long display stalls.
+
+### Live browser integration
+
+**27 actual-game checks passed, zero failures**, in cloud Chrome 156/Linux using Canvas compatibility graphics. The test driver uses the real range desk, rack, sound-preview buttons, touch gestures, firearm actions and scorecard; game diagnostics are read-only. Original DownSight preferences were restored byte-for-byte afterward. The complete test iframe remained visible at its actual stated CSS dimensions, scaled only for presentation.
+
+All nine target materials retain the expected contact, damage, sound and destruction behavior. The same heavy rifle perforates thin mild steel and dents the thick hardened setting; weak strikes do not receive that penetration. The 24×→48× binocular magnification, blocked firing while spotting, fresh-target repair, and both 390×844 and 844×390 plate-selector layouts also pass.
+
+All twenty rack entries are unique and correctly counted. The five additions each passed report and action previews without changing ammunition or score, followed by an actual 25 m paper hit with the matching report identity. TRG and Marlin leave a spent chamber requiring manual cycling; AKM, MP5 and FAL feed themselves. The magazine-fed automatic labels correctly differ from the M249 belt-fed label.
+
+Fresh central 3 mm mild-steel plates, actual aimed shots at 25 m, followed by nine observed game frames:
+
+| Firearm | Clear opening diameter | Torn-zone diameter | Observed peak swing | Suspension sounds |
+| --- | ---: | ---: | ---: | ---: |
+| BB | None | None | 0.81° | 0 |
+| Barrett | 31.73 mm | 46.67 mm | 23.89° | 3 |
+| Boys | 42.16 mm | 81.37 mm | 27.88° | 3 |
+
+The observed Boys-to-Barrett opening ratio is **1.328749**. A separate aimed off-center Boys hit produced **6.35° of sampled twist**, with the reported face center moving alongside the plate. During a further heavy strike, three rendered paused frames retained exactly the same pose, center, hole and hit count, with zero active sound sources; two resumed frames advanced the motion again.
+
+Manual visual review of all five new first-person models confirmed their distinct visible silhouettes, furniture, sight arrangements and readable HUD state in the compatibility renderer. This was a presentation check, not a primary-WebGL assessment.
+
+The all-target integration run used `b031ccb`; the five model implementations were also viewed in the browser from the original candidate `b9c1553`. Final follow-up `bf9cf023` only raises the AKM/MP5 authored report mix, expands native audio checks, and updates source documentation/credits; it does not change models, firearm state, targets, handling or controls. The final native audio and performance runs use that follow-up.
+
+### Native audio verification
+
+**Native audio verification: 21/21 checks passed on final build `bf9cf023`**, using Chrome 156 on Linux. All **69 bundled recordings** decoded successfully. The release unit suite passed **237 tests**; the focused audio suite also passed **74/74** after the final report-gain adjustment.
+
+The initial native run on `b9c1553` passed its 21 checks, but comparison of the rendered output exposed a balance problem: the new AKM and MP5 reports were too close to the BB gun. Their report gains were increased by **2.2× and 3×**, respectively, with handling levels and report timing preserved. Broad relative-presence checks were added to the existing native case, and all 21 checks passed again on the final build.
+
+#### Report presence after the balance correction
+
+These single-shot measurements use the same **full-master, Standard, unprotected, covered-line mix**, with reverb 0.35 and the recorded source route wherever mapped. RMS covers the same 3.5-second output window for every firearm.
+
+| Firearm | Output peak | Whole-window RMS | Peak / BB | RMS / BB |
+|---|---:|---:|---:|---:|
+| BB gun | 0.0296770 | 0.000449108 | 1.00× | 1.00× |
+| AKM | 0.209379 | 0.00549700 | 7.06× | 12.24× |
+| MP5 | 0.172774 | 0.00323520 | 5.82× | 7.20× |
+| M249 reference | 0.263337 | 0.00635217 | — | — |
+
+The AKM retains its broader service-rifle report and stronger landscape send; the MP5 retains its shorter, compact envelope. The five new firearms use authored report and handling profiles; no exact field-recording claim is made for them.
+
+#### Rifle echoes at the default mix
+
+The native renderer tested the covered firing line with **reverb 0.35, master 0.65, and Standard mix**. Each rifle retained measurable late return energy above its matched dry render; the harness also checked distinct early canopy reflections, rifle-specific late waveforms, finite output, bounded peaks, and eventual silence.
+
+| Rifle | Late RMS with reflections | Matched dry late RMS |
+|---|---:|---:|
+| Boys | 0.00638860 | 0.0000104805 |
+| Barrett | 0.00476979 | 0.000000903308 |
+| Sako TRG 42 | 0.00171845 | 0.000000591726 |
+| Mosin | 0.00164563 | 0.00000000426978 |
+| FN FAL | 0.000976246 | 0 |
+
+Late RMS was measured from **0.85–2.30 seconds** in the rendered output. These checks exercise the landscape returns while the listener remains under the canopy.
+
+#### Hearing protection, controls, and automatic fire
+
+The long-tail protection check measured a protected-to-unprotected RMS ratio of **0.203152**. Muting master volume, muting the shot category, and pausing each left a measured post-control residue peak of **0** in their verification windows.
+
+The final burst checks used **master 0.65, Standard mix, and reverb 0.35**:
+
+| Automatic-fire render | Shots | Interval | Output peak | Whole-window RMS | Return RMS | Maximum sources / voices |
+|---|---:|---:|---:|---:|---:|---:|
+| AKM | 24 | 0.100 s | 0.537414 | 0.0451764 | 0.00321668 | 12 / 2 |
+| MP5 | 24 | 0.075 s | 0.557159 | 0.0326893 | 0.00101014 | 12 / 2 |
+
+Both cadence tests stayed within the **64-source / 16-voice** limits, preserved the expected shot count, produced finite bounded output, and settled to silence after their returns. The separate real-context stress case reached **62 sources / 9 voices**, also within budget.
+
+#### Target suspension rattle
+
+At **25 m**, the rattle render measured an unprotected peak of **0.0113653** and RMS of **0.000324474**. With protection, these fell to **0.0030988** and **0.0000987837**. Muting the impact category produced **0** output. The rattle is counted separately from shots and target impacts.
+
+#### Rack-preview lifetime and cancellation
+
+The final native-context check verified the preview-timer fix with a Boys report. Its authored source lasts **1.277 s**; the old preview cutoff was **2.327 s**. The corrected lifetime is **4.047 s**, allowing the source duration, the complete **2.65 s** landscape response, and a **0.12 s** drain margin.
+
+At **2.464 s** of native context time, the preview was still active and the context was running with **0 sources / 0 voices**: the shared reflection banks remained available after the original sources ended. The preview then ended automatically and suspended the context at **4.063 s** of native context time (**4.147 s** wall time). Immediate preview cancellation, pause cleanup, and disposal checks also passed. The preview lifetime is now covered by both the focused timer regression and the final native-context run.
+
+All amplitudes here are normalized digital PCM measurements. They establish rendered signal behavior and control/budget checks; they do not measure physical sound pressure or constitute a subjective listening assessment.
+
+
+### Four foreground frame samples
+
+All four 30-second samples completed on `bf9cf023` using cloud Chrome 156/Linux, **Canvas compatibility / CPU rasterization**, DPR 1, Auto quality, the M249 at 25 m, a fixed starting view, and active recorded reports, neighboring shooters, impacts, cases, smoke and reverberation. The fully visible iframe was scaled only for presentation; the dimensions below are actual game CSS pixels. These measurements use the existing representative scene and are not a controlled physical-device before/after benchmark.
+
+| CSS viewport | Duration | Frames | Average FPS | p50 frame time | p95 frame time | Largest stall | Final drawing buffer |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1280 × 720 | 30.0234 s | 30 | 0.9992 | 1016.5 ms | 1016.5 ms | 1066.3 ms | 884 × 497 |
+| 2560 × 1440 | 30.2135 s | 34 | 1.1253 | 1016.4 ms | 1016.5 ms | 1033.1 ms | 884 × 497 |
+| 390 × 844 | 30.8805 s | 35 | 1.1334 | 1016.4 ms | 1016.5 ms | 1033.1 ms | 390 × 844 |
+| 844 × 390 | 30.8621 s | 38 | 1.2313 | 1016.4 ms | 1033.1 ms | 1049.8 ms | 844 × 390 |
+
+| CSS viewport | Player shots | Recorded events | Peak sources / voices | Intended workload |
+| --- | ---: | ---: | ---: | --- |
+| 1280 × 720 | 56 | 56 | 20 / 8 | 150 shots not attained |
+| 2560 × 1440 | 58 | 58 | 33 / 10 | 150 shots not attained |
+| 390 × 844 | 59 | 59 | 30 / 10 | 150 shots not attained |
+| 844 × 390 | 63 | 63 | 41 / 14 | 150 shots not attained |
+
+**None meets the desktop 60 FPS or phone 30 FPS target.** As in the previous cloud fallback samples, approximately one-second intervals dominate; their cause remains unestablished. The data supports no WebGL, physical-phone, performance-improvement or full-cadence 150-shot stress claim. All observed source/voice peaks remained within the 64/16 limits. Settings and bindings were restored exactly after measurement.
+
+### Final visual review and limits
+
+A further actual Boys shot at 25 m into 3 mm mild steel scored one perforation. Manual inspection through the full **48× binocular view** confirmed a transparent clear opening with its broader ragged perimeter and retained plate artwork; no new cutout seam defect was observed. The original 8 mm hardened-steel review preference was restored afterward.
+
+The target response, plate motion, hole dimensions, material sounds and echo kernels are authored game behavior, not measured ammunition, armor or acoustic performance. Newly perforating shots still end at their first contact; residual exit flight, secondary impacts and ricochet paths remain outside this model. Subjective listening on physical headphones/speakers, primary WebGL visuals/performance, and physical iPhone Safari interaction remain unverified.
+
+Reusable target, acoustic and immersion harnesses remain under `tests/`. Temporary public QA pages redirect to the game after release, with inert public harness scripts. The final publication contains the verified game source, release metadata and this evidence; it does not merge the feature branch into `master`.
+
 ## 0.4.0 — material targets, impact sounds and 48× optics (2026-12-03)
 
 The release expands target selection from three sets to nine, connects retained projectile speed and incidence to an authored material-response model, preserves visible damage and physical openings, gives impact outcomes their own audio plans, and doubles maximum binocular magnification from 24× to 48×. Steel offers 3 / 8 / 16 mm thickness and mild/hardened grades. Open-practice weapon changes preserve the target while resetting the selected weapon’s scorecard.
