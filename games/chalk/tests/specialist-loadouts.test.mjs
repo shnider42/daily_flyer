@@ -49,7 +49,7 @@ function enemy(state, x, y, extra = {}) {
 }
 
 test('specialist inputs are strict, finite and bounded without trusting loadout or stability claims', () => {
-  assert.equal(PROTOCOL, 15); assert.ok(THROW_ACTIONS.includes('rocket'));
+  assert.equal(PROTOCOL, 16); assert.ok(THROW_ACTIONS.includes('rocket'));
   for (const scopeZoom of [2, 4, 6]) assert.equal(cleanInput({ scopeZoom }).scopeZoom, scopeZoom);
   for (const scopeZoom of [null, undefined, '6', 8, -2, Infinity, NaN, {}, []]) assert.equal(cleanInput({ scopeZoom }).scopeZoom, null);
   const clean = cleanInput({ rocket: 1, nightVision: 'yes', observe: true, scopeStability: 1,

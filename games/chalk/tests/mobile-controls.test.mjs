@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-import {stickVector,touchIntent,GroundOrderTap,ThrowableDrag,thumbOrigin,thumbDisplayOrigin} from '../public/touch-input.mjs';
+import {stickVector,touchIntent,touchFireThresholds,GroundOrderTap,ThrowableDrag,thumbOrigin,thumbDisplayOrigin} from '../public/touch-input.mjs';
 import {renderDensity,normalizePreferences} from '../public/settings.mjs';
 import {touchControlLayout} from '../public/touch-layout.mjs';
 import {observationBlocksFire} from '../public/squad-roles.mjs';
 import {DesktopWheelZoom} from '../public/desktop-input.mjs';
 import {EquipmentSelection,EquipmentWheelSteps} from '../public/equipment.mjs';
+import {tankCapabilities,initializeTankDamage} from '../public/tank-damage.mjs';
 
 // Execute the shipped app listeners and resize cleanup with two separate
 // captured pointers. The fixture supplies geometry, not a second controller.
@@ -19,6 +20,7 @@ const section=(start,end)=>{
 };
 const listeners=section('function updateTouchIntent()','function screenPoint(event)');
 const blockEquipmentFire=section('function blockEquipmentFire()','function clearEquipmentUse()');
+const tankWeaponInput=section('function syncTankWeaponInput(','function controls()');
 const clear=section('function clearInput()','function startMission(');
 const resize=section('function syncTouchLayout(rect)','function measureSafeInsets()');
 const closeMenus=section('function closeGear()','function syncObjectiveDetails()');
@@ -55,9 +57,9 @@ function fixture(settings={}){
   const squadRosterHome=new Surface();squadRosterHome.appendChild(nodes.squadRoster);
   const heldActions=new Set(),orders=[],savedSettings=[],appliedSettings=[];
   const state={
-    $:id=>nodes[id],canvas:viewport,activeSticks:new Map(),stickVector,touchIntent,thumbOrigin,thumbDisplayOrigin,renderDensity,touchControlLayout,squadRosterHome,
+    $:id=>nodes[id],canvas:viewport,activeSticks:new Map(),stickVector,touchIntent,touchFireThresholds,tankCapabilities,thumbOrigin,thumbDisplayOrigin,renderDensity,touchControlLayout,squadRosterHome,
     touchInput:{moveX:0,moveY:0,aimX:0,aimY:0,aimStrength:0,wasFiring:false,interact:false},
-    pointer:{fire:false,valid:false},keys:new Set(),desktopPointerId:null,interactionPointer:null,
+    pointer:{fire:false,valid:false},keys:new Set(),desktopPointerId:null,interactionPointer:null,vehicleWeaponState:null,
     desktopWheelZoom:new DesktopWheelZoom(),equipmentSelection:new EquipmentSelection(),equipmentWheelSteps:new EquipmentWheelSteps(),scopeWheelSteps:new EquipmentWheelSteps(),equipmentUiKey:'',equipmentFireBlocked:false,equipmentBlockedFireTokens:new Set(),
     touchAim:null,throwAim:null,observing:false,nightVision:false,scopeZoom:2,scopeInputEpoch:0,touchRocketLatched:false,equippedItem:'primary',touch:true,mode:'playing',viewportSize:'',canvasRect:viewport.bounds,
     devicePixelRatio:3,preferences:normalizePreferences(settings),defaults:normalizePreferences({}),
@@ -69,18 +71,33 @@ function fixture(settings={}){
     renderer:{width:390,height:844,resize(width,height){this.width=width;this.height=height;}},
     online:()=>false,audio:{unlock(){}},text(id,value){const node=typeof id==='string'?nodes[id]:id;if(node)node.textContent=String(value);},
     flag(node,name,value){node.classList.toggle(name,!!value);},attr(node,name,value){node.setAttribute(name,value);},held:action=>heldActions.has(action),measureSafeInsets(){},enabled:true,
-    game:{role:'leader'},paused:false,showMap:false,placingOrder:false,placingPing:false,storyCardOpen:false,gearOpen:false,dialogOpen:false,
+    game:{role:'leader',vehicles:[]},paused:false,showMap:false,placingOrder:false,placingPing:false,storyCardOpen:false,gearOpen:false,dialogOpen:false,
     updateHUD(){},updateStoryUI(){},doOrder:type=>orders.push(type),
     applySettings(key){appliedSettings.push({key,heldPointers:state.activeSticks.size});state.fit();},save(){savedSettings.push({...state.preferences});},
     storyRenderKey:'',tutorialManual:false,observationBlocksFire,testPlayer:{role:'grenadier'},
   };
   state.canAct=()=>state.enabled;
   state.player=()=>state.testPlayer;
-  vm.runInNewContext(blockEquipmentFire+'\n'+clear+'\n'+resize+'\n'+listeners+'\n'+closeMenus+'\n'+menuListeners+'\n'+settingsChange,state);
+  vm.runInNewContext(blockEquipmentFire+'\n'+tankWeaponInput+'\n'+clear+'\n'+resize+'\n'+listeners+'\n'+closeMenus+'\n'+menuListeners+'\n'+settingsChange,state);
   state.fit();return{state,move,aim,viewport,nodes,heldActions,orders,savedSettings,appliedSettings};
 }
 function neutral(state){assert.equal(state.touchInput.moveX,0);assert.equal(state.touchInput.moveY,0);assert.equal(state.touchInput.aimX,0);assert.equal(state.touchInput.aimY,0);assert.equal(state.touchInput.aimStrength,0);assert.equal(state.touchInput.wasFiring,false);}
 function aimAt(aim,strength,pointerId=2){aim.emit('pointermove',{pointerId,clientX:320+34*strength,clientY:760});}
+
+test('the captured gunner thumb cannot resume a repaired cannon until it physically returns inside the firing ring',()=>{
+  const {state,aim,nodes}=fixture();
+  const tank={id:900,kind:'tank',hp:420,ammo:{cannon:10,mg:100}};
+  const damage=initializeTankDamage(tank);
+  state.game.vehicles=[tank];Object.assign(state.testPlayer,{id:1,vehicleId:tank.id,vehicleSeat:'gunner'});
+  aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});aimAt(aim,1);
+  assert.equal(state.updateTouchIntent().firing,true);
+  damage.components.gun=0;damage.weaponRevision++;
+  assert.equal(state.updateTouchIntent().firing,false);assert.equal(aim.classes.has('firing'),false);
+  damage.components.gun=100;damage.weaponRevision++;
+  assert.equal(state.updateTouchIntent().firing,false);assert.equal(nodes.aimStickLabel.textContent,'RELEASE TO REARM');
+  aimAt(aim,1);assert.equal(state.updateTouchIntent().firing,false);
+  aimAt(aim,.4);aimAt(aim,1);assert.equal(state.updateTouchIntent().firing,true);
+});
 
 test('actual move and aim handlers start neutral at pad edges and follow deliberate drag from touchdown',()=>{
   const {state,move,aim}=fixture();

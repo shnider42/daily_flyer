@@ -10,6 +10,8 @@ import { createVoiceDirector, chooseVoiceLine, squadVoiceCategory, findVoiceSpea
   FIELD_RADIO_SPEAKER, createFieldRadioDirector, fieldRadioCue, voicePolicy } from './squad-voice.mjs';
 import { flashIntensity } from './hand-grenades.mjs';
 import { roleProfile } from './squad-roles.mjs';
+import { tankCapabilities } from './tank-damage.mjs';
+import { TANK_AUDIO_PROFILES, tankAudioKey, tankAudioProfile, tankDamageAudioData } from './tank-audio.mjs';
 import { SOUND_SPEED_MPS, WORLD_UNITS_PER_METRE, MAX_PENDING_ARRIVALS, ARRIVAL_LOOKAHEAD,
   ARRIVAL_LATE_TOLERANCE, acousticSourceTime, acousticArrivalTime, acousticTravelDelay, acousticHearingRange,
   distantCombatMix, reportProfile, reportBurstMix } from './acoustics.mjs';
@@ -36,7 +38,7 @@ export class GameAudio {
     this.voices = new Set(); this.loops = new Map(); this.samples = new Map(); this.sampleStatus = {};
     this.fallbackReports = new Map(); this.reportTurns = new Map(); this.reportBursts = new Map(); this.earlyReflectionBus = null; this.lastReport = null;
     this.impactBuffers = new Map(); this.impactTurn = 0;
-    this.armorBuffers = new Map(); this.armorMotion = new Map();
+    this.armorBuffers = new Map(); this.armorMotion = new Map(); this.tankDamageBuffers = new Map(); this.tankAftermath = null; this.heardTankEvents = new Set();
     this.unavailable = false; this.lastState = null; this.lastPlayerId = null; this.lastHealth = null;
     this.lastEventId = 0; this.seenEffects = new WeakSet(); this.effectIds = new Set();
     this.lastShots = 0; this.lastRadio = null; this.shotBudget = 8;
@@ -186,6 +188,10 @@ export class GameAudio {
     for (let variant = 0; variant < 3; variant++) {
       const data = armorImpactData(c.sampleRate, variant), buffer = c.createBuffer(1, data.length, c.sampleRate);
       buffer.getChannelData(0).set(data); this.impactBuffers.set(`armor:${variant}`, buffer);
+    }
+    for (const key of Object.keys(TANK_AUDIO_PROFILES)) {
+      const data = tankDamageAudioData(c.sampleRate, key), buffer = c.createBuffer(1, data.length, c.sampleRate);
+      buffer.getChannelData(0).set(data); this.tankDamageBuffers.set(key, buffer);
     }
   }
 
@@ -345,6 +351,7 @@ export class GameAudio {
   // Scene selection never unlocks audio. Call unlock() from a user gesture first.
   setScene(scene) {
     if (!SCENES.has(scene)) return this.scene;
+    if (scene !== 'mission' && this.tankAftermath) this._stopMission();
     if (this.scene === scene) return this.scene;
     this._cancelMenuScheduler(); this.scene = scene;
     this._syncScene(); this._diagnostics(); return this.scene;
@@ -463,6 +470,7 @@ export class GameAudio {
     this.environmentKey='';
     if (this.levels.master === 0 || this.levels.effects === 0) this._stopVoices(voice => voice.bus !== 'menu' && voice.bus !== 'ambience');
     if (this.levels.master === 0 || this.levels.effects === 0 || this.levels.armor === 0) {
+      if (this.tankAftermath) this._stopMission();
       for (const key of [...this.loops.keys()]) if (key.startsWith('armor:')) this._stopLoop(key);
       this._stopVoices(voice => voice.armor); this.armorMotion.clear();
     }
@@ -635,7 +643,8 @@ export class GameAudio {
   _queueEvent(event, player, state, presentationTime) {
     const point = event.type === 'near_pass' ? { ...event, x: event.closestX ?? event.x, y: event.closestY ?? event.y } : event;
     const d = distance({ x: point.x ?? player.x, y: point.y ?? player.y }, player);
-    if (!Number.isFinite(d) || d > acousticHearingRange(event.type, state.world)) return;
+    const hearingRange = event.type === 'tank_damage' ? tankAudioProfile(event)?.range || 0 : acousticHearingRange(event.type, state.world);
+    if (!Number.isFinite(d) || d > hearingRange) return;
     if (event.type === 'near_pass' && (event.victimId !== player.id || !Number.isFinite(event.speedMps) ||
       !Number.isFinite(event.missDistance) || event.missDistance < 0 || event.missDistance > 100)) return;
     const own = event.type === 'victim_hit' ? (event.victimId ?? event.actorId) === player.id
@@ -645,12 +654,12 @@ export class GameAudio {
     const arrival = local ? sourceTime : acousticArrivalTime(point, player, state.time);
     const remaining = arrival - presentationTime;
     const lateTolerance = local ? .3 : ARRIVAL_LATE_TOLERANCE;
-    if (!Number.isFinite(remaining) || sourceTime > presentationTime + .1 || remaining > acousticTravelDelay(acousticHearingRange(event.type, state.world)) + .12 ||
+    if (!Number.isFinite(remaining) || sourceTime > presentationTime + .1 || remaining > acousticTravelDelay(hearingRange) + .12 ||
       remaining < -lateTolerance) {
       this.propagationStats.late++; return;
     }
     const priority = event.type === 'near_pass' || own && event.type === 'victim_hit' ? 5
-      : own && event.type === 'shot' ? 4 : ['explosion', 'flashbang'].includes(event.type) || event.type === 'shot' && event.weapon === 'tank-cannon' ||
+      : own && event.type === 'shot' ? 4 : ['explosion', 'flashbang', 'tank_damage'].includes(event.type) || event.type === 'shot' && event.weapon === 'tank-cannon' ||
         event.type === 'shot' && event.team === 'enemy' && d < 360 || event.type === 'impact' && d < 140 ? 3
         : event.team === 'squad' ? 2 : 1;
     const pending = { event: { ...point, sourceTime }, at: (this.context?.currentTime || 0) + remaining,
@@ -874,6 +883,24 @@ export class GameAudio {
       wet: .16, space: s.space, bus: 'distress', priority: 1, actorId: event.actorId, kind: 'hostile-shout' });
   }
 
+  _tankDamage(event, player, state) {
+    const eventKey = event.tankEventId || (event.id != null ? `${event.id}:${event.tankEventType}` : null);
+    if (eventKey && this.heardTankEvents.has(eventKey)) return;
+    const key = tankAudioKey(event), profile = tankAudioProfile(event), buffer = this.tankDamageBuffers.get(key);
+    if (!profile || !buffer || this.levels.armor <= 0 || !player) return;
+    const explosive = ['detonation', 'burst', 'cookoff'].includes(key);
+    const spatial = this._spatial(explosive ? { ...event, type: 'explosion' } : event, player, state?.world);
+    if (spatial.d > profile.range) return;
+    const voice = this._voice({ buffer, duration: profile.duration, gain: profile.gain * spatial.gain * this.levels.armor,
+      lowpass: Math.min(profile.lowpass, spatial.lowpass), highpass: profile.highpass, pan: spatial.pan,
+      wet: profile.wet, space: spatial.space, priority: explosive ? 3 : 2, actorId: event.vehicleId ?? event.actorId, kind: `tank-${key}` });
+    if (voice) {
+      voice.armor = true;
+      if (eventKey) this.heardTankEvents.add(eventKey);
+      if (this.heardTankEvents.size > 256) this.heardTankEvents = new Set([...this.heardTankEvents].slice(-128));
+    }
+  }
+
   _event(event, player, state = this.lastState) {
     if (event.type === 'field_voice') {
       const speaker = state?.allies?.find(actor => actor.id === event.actorId);
@@ -882,6 +909,7 @@ export class GameAudio {
       return;
     }
     if (!player) return;
+    if (event.type === 'tank_damage') { this._tankDamage(event, player, state); return; }
     if (event.type === 'shot') { this._shot(event, player, state); this._combatSpeech(event, player, state); return; }
     if (event.type === 'near_pass') { this._nearPass(event, player, state); this._combatSpeech(event, player, state); return; }
     if (event.type === 'impact') { this._impact(event, player, state); return; }
@@ -1164,8 +1192,9 @@ export class GameAudio {
     const available = this.levels.master > 0 && this.levels.effects > 0 && this.levels.armor > 0;
     // Only public, currently known hulls supply these mechanical sounds. A
     // hidden enemy still contributes its real, hearing-filtered shot events.
-    const vehicles = available ? (state.vehicles || []).filter(vehicle => ['tank', 'apc'].includes(vehicle.kind) &&
-      !vehicle.wreck && !vehicle.destroyed && vehicle.hp !== 0 && (vehicle.team !== 'enemy' || vehicle.visible === true) && distance(vehicle, player) < 650) : [];
+    const known = available ? (state.vehicles || []).filter(vehicle => ['tank', 'apc'].includes(vehicle.kind) &&
+      (vehicle.team !== 'enemy' || vehicle.visible === true) && distance(vehicle, player) < 650) : [];
+    const vehicles = known.filter(vehicle => !vehicle.wreck && !vehicle.destroyed && vehicle.hp !== 0);
     const ids = new Set(vehicles.map(vehicle => vehicle.id)), motion = new Map();
     const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
     for (const vehicle of vehicles) {
@@ -1186,12 +1215,13 @@ export class GameAudio {
       motion.set(vehicle.id, now - previous.at <= .35 ? previous : { speed: 0, tracks: 0, traverse: 0 });
     }
     for (const id of this.armorMotion.keys()) if (!ids.has(id)) this.armorMotion.delete(id);
-    const engineRunning = vehicle => vehicle.crewEnabled ? vehicle.engineRunning : vehicle.active;
+    const engineRunning = vehicle => tankCapabilities(vehicle).engineRunning && (vehicle.crewEnabled ? vehicle.engineRunning : vehicle.active);
     const audible = vehicles.filter(vehicle => engineRunning(vehicle) || motion.get(vehicle.id).tracks > .02 || motion.get(vehicle.id).traverse > .03)
       .sort((a, b) => distance(a, player) - distance(b, player)).slice(0, 2);
     for (const vehicle of audible) {
       const movement = motion.get(vehicle.id), s = this._spatial(vehicle, player, state.world), base = `armor:${vehicle.id}`;
-      const load = vehicle.disabled ? 0 : clamp(movement.tracks, 0, 1), traverse = clamp(movement.traverse / 1.05, 0, 1);
+      const capability = tankCapabilities(vehicle);
+      const load = capability.canMove ? clamp(movement.tracks, 0, 1) : 0, traverse = capability.canTraverse ? clamp(movement.traverse / 1.05, 0, 1) : 0;
       const layer = (name, gain, lowpass, rate) => {
         const key = `${base}:${name}`; keep.add(key);
         this._loop(key, this.armorBuffers.get(name === 'engine' ? vehicle.kind : name), {
@@ -1201,6 +1231,11 @@ export class GameAudio {
       if (engineRunning(vehicle)) layer('engine', (vehicle.kind === 'tank' ? .13 : .11) + load * .02, vehicle.kind === 'tank' ? 850 : 1100, .76 + load * .3);
       if (load > .02) layer('track', .085 * load, 3200, .68 + load * .65);
       if (traverse > .03) layer('turret', .036 * traverse, 1500, .8 + traverse * .25);
+    }
+    for (const vehicle of known.filter(vehicle => ['burning', 'cookoff'].includes(vehicle.tankDamage?.fire)).sort((a, b) => distance(a, player) - distance(b, player)).slice(0, 2)) {
+      const spatial = this._spatial(vehicle, player, state.world), key = `armor:${vehicle.id}:fire`;
+      keep.add(key); this._loop(key, this.fire, { gain: .095 * spatial.gain * this.levels.armor,
+        lowpass: Math.min(2800, spatial.lowpass), highpass: 110, pan: spatial.pan, rate: vehicle.tankDamage.fire === 'cookoff' ? 1.12 : .9, bus: 'effects' });
     }
     for (const key of [...this.loops.keys()]) if (key.startsWith('armor:') && !keep.has(key)) this._stopLoop(key);
   }
@@ -1270,6 +1305,7 @@ export class GameAudio {
       this.distantShotBudget = 4; this.threatShotBudget = 4; this.distantShooters.clear(); this.fieldRadioDirector = createFieldRadioDirector(state.time);
       this.lastSpeech = null; this.lastCarrierAt = -Infinity; this.lastFlashKey = null;
       this.reportTurns.clear(); this.reportBursts.clear(); this.impactTurn = 0; this.lastReport = null;
+      this.heardTankEvents.clear();
       this.cityDirector = createCityAmbience(state.seed, state.missionIndex, state.time); this.cityPasses.length = 0;
       this.hitTimes.clear(); this.painTimes.clear(); this.fearTimes.clear(); this.hostileVoiceTimes.clear();
       this.lastPainTime = -Infinity; this.lastFearTime = -Infinity; this.lastHostileVoiceTime = -Infinity; this.foregroundUntil = 0;
@@ -1365,7 +1401,49 @@ export class GameAudio {
     }
   }
 
+  /** Finish a witnessed terminal destruction without advancing the mission.
+   * Menu, pause, mute and visibility changes use the ordinary cancellation. */
+  finishTankDestruction(state) {
+    const sceneKey = `${state?.seed}:${state?.missionIndex}:${state?.time}`;
+    if (this.tankAftermath?.sceneKey === sceneKey) return true;
+    const player = state?.squad?.find(actor => actor.id === state.playerId);
+    const events = (state?.soundEvents || []).filter(event => event.type === 'tank_damage' &&
+      ['ammo-detonation', 'cookoff-started', 'hull-destroyed'].includes(event.tankEventType) && state.time - (event.sourceTime ?? event.time) <= .2 &&
+      !this.heardTankEvents.has(event.tankEventId || `${event.id}:${event.tankEventType}`));
+    if (!player || !events.length || !this._ready() || !this.levels.master || !this.levels.effects || !this.levels.armor) return false;
+    this._stopMission(); this.scene = 'mission';
+    const pending = [];
+    for (const event of events) {
+      this._queueEvent(event, player, state, state.time);
+      this.lastEventId = Math.max(this.lastEventId, event.id);
+      if (event.tankEventType === 'cookoff-started') {
+        const vehicle = state.vehicles?.find(item => item.id === event.vehicleId);
+        const count = Math.min(4, Math.max(vehicle?.ammo?.cannon || 0, Math.ceil((vehicle?.ammo?.mg || 0) / 8)));
+        for (let i = 0; i < count; i++) pending.push({ ...event, tankEventId: `${event.tankEventId || event.id}:terminal:${i}`, tankEventType: 'cookoff-burst', sourceTime: state.time + .35 + i * 1.2, due: .35 + i * 1.2 });
+      }
+    }
+    this.tankAftermath = { sceneKey, elapsed: 0, playerId: player.id, pending: pending.sort((a, b) => a.due - b.due) };
+    this._drainArrivals(state, player); return true;
+  }
+
+  tickTankAftermath(state, dt = 0) {
+    const aftermath = this.tankAftermath;
+    if (!aftermath) return false;
+    if (aftermath.sceneKey !== `${state.seed}:${state.missionIndex}:${state.time}` || aftermath.playerId !== state.playerId || this.scene !== 'mission' || !this._ready() ||
+      !this.levels.master || !this.levels.effects || !this.levels.armor) { this.setScene('paused'); return false; }
+    aftermath.elapsed += clamp(Number(dt) || 0, 0, .25);
+    if (aftermath.elapsed >= 8) { this.setScene('paused'); return false; }
+    const player = state.squad.find(actor => actor.id === state.playerId), presentationTime = state.time + aftermath.elapsed;
+    while (aftermath.pending.length && aftermath.pending[0].due <= aftermath.elapsed) {
+      const event = aftermath.pending.shift(); this._queueEvent(event, player, state, presentationTime);
+    }
+    this._drainArrivals(state, player); this._armorAmbience({ ...state, time: presentationTime,
+      vehicles: (state.vehicles || []).filter(vehicle => ['burning', 'cookoff'].includes(vehicle.tankDamage?.fire)) }, player);
+    return true;
+  }
+
   _stopMission() {
+    this.tankAftermath = null;
     this._cancelArrivals();
     this.reportBursts.clear();
     this.armorMotion.clear();

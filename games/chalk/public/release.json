@@ -1,6 +1,6 @@
 {
   "game": "CHALK",
-  "version": "1.25.1",
+  "version": "1.26.0",
   "date": "2026-12-03",
   "missions": 19,
   "roles": [
@@ -186,7 +186,7 @@
     "night specialist",
     "armored assault"
   ],
-  "protocol": 15,
+  "protocol": 16,
   "squad": {
     "soloSelection": "HUD cards or rebindable soldier shortcuts, retaining each soldier state",
     "formation": "Wider travel-oriented positions, staggered movement, individual cover, responsive explicit orders and doorway compression",
@@ -487,9 +487,9 @@
     "mobileControls": "Actual production event handlers cover independent sticks, fire hysteresis, one rocket per physical outward gesture, no rearm through Aid/throw suppression, pause/selection/resize cancellation and context-only scope zoom.",
     "browserChecks": "Prior1.24 browser checks covered Board/Crew, companion boarding, station selection, AI driver hold, dismount and restored carried equipment in three CSS viewport sizes. Current1.25 browser checks are recorded separately below.",
     "mobileLimit": "CSS viewport frames and automated production gesture checks; no physical-phone multitouch or mobile Safari validation.",
-    "audioLimit": "Automated production report routing and generated-waveform checks; exact unchanged distant firearm mix, bounded armor loops, snapshot continuity and teardown. Speaker/headphone balance remains to be playtested.",
+    "audioLimit": "Automated routing, cached waveform bounds, component-gated machinery, propagation, terminal event deduplication, finite cosmetic cookoff and pause/mute teardown. Speaker/headphone balance remains to be playtested.",
     "missionCompletion": "All19 operation regressions use real navigation and interactions. Four large battlefields have separate quiet progression checks, original AI-crew infantry completion probes, and bounded Standard combat checks; no teleports, skipped stages, immunity or ammo refill in combat probes.",
-    "baselineRelease": "1.24.0",
+    "baselineRelease": "1.25.1",
     "desktopVisibilityPatch": {
       "version": "1.20.1",
       "frontendBuildTests": 561,
@@ -537,9 +537,9 @@
       "localTwoClientSmoke": "Passed against the real authored Motor Pool spawn/terrain with movement, driver/gunner actions, disconnect/resume and fresh fire, without authority mutation.",
       "productionTwoClientSmoke": "Passed against the live 1.24.0/protocol14 server: real Motor Pool boarding, independent driving and finite-ammo gunfire, ownership/stale-command rejection, disconnect/resume, fresh-trigger gate and safe station transitions; all four original actors retained."
     },
-    "fullTests": 820,
-    "frontendBuildTests": 786,
-    "authoritativeServerTests": 446,
+    "fullTests": 871,
+    "frontendBuildTests": 837,
+    "authoritativeServerTests": 464,
     "browserLayoutChecksVersion": "1.24.0; retained prior-release checks",
     "battlefieldsRelease": {
       "version": "1.25.0",
@@ -565,6 +565,21 @@
       "frontendBuildTests": 786,
       "authoritativeServerTests": 446,
       "localTwoClientSmoke": "Passed with real WebSocket clients and normal timing: two human tank stations, physical driving, finite cannon fire/reload, ownership and stale-input rejection, reserved-slot reconnect with a fresh authoritative snapshot, fresh-trigger protection, and four battlefield lobby selections. Original actors and infantry inventory remain intact; test room cleaned up."
+    },
+    "tankSystemsRelease": {
+      "version": "1.26.0",
+      "protocol": 16,
+      "coverage": "Physical projectiles, all distinct component faults on both sides, independent movement/traverse/cannon/sight, real secondary damage and cover, finite ammunition, staged repairs, legal AI bailout and ownership, snapshot reconstruction, held-trigger recovery, clipped bounded visuals and terminal sound/animation.",
+      "standardCombat": "All four larger battlefields complete through normal controls, current crew identities, Hold/route orders, finite cannon fire, full sequential component repairs and actual casualty Aid.",
+      "nativeCanvasChecks": [
+        "1280×720 model and damage sequence sheets",
+        "2560×1440 model and damage sequence sheets",
+        "in-level playable camera views"
+      ],
+      "localTwoClientSmoke": "Passed with two actual WebSocket clients and normal server timing using protocol16: large-map aim, physical tank driving, finite cannon fire, current station ownership, stale-input rejection, same-actor reconnect with reload persistence, fresh-trigger behavior and all four battlefield lobby selections. Test room cleaned up.",
+      "fullTests": 871,
+      "frontendBuildTests": 837,
+      "authoritativeServerTests": 464
     }
   },
   "fogDensity": {
@@ -582,8 +597,8 @@
     "maximumIndependent": 5,
     "physics": "Oriented solid hulls stop people and shots, turn only where they fit and stop for living actors. AI pedestrians clear active lanes. Wrecks retain cover.",
     "weapons": "Finite cannon and mounted-machine-gun ammunition, physical projectiles, slow turrets, visible preparation, safe firing paths and civilian/friendly blast checks.",
-    "damage": "Tanks resist rifle fire. New battlefield tanks opt into frontal0.65, side1.0 and rear1.4 explosive-damage multipliers from actual impact geometry, with greater side-track vulnerability. Direct cannon hits retain full shell damage before armor; near misses retain blast falloff.",
-    "repair": "Six seconds of nearby assistance restores mobility only. Authored component/restart objectives remain required.",
+    "damage": "All tanks share seven authoritative components: left/right track, engine, turret traverse, main gun, optics and ammunition stowage. Actual oriented-hull contacts determine game zones; splash cannot create an internal precision hit. Broken mobility, firing, traverse and optics act independently. Existing frontal0.65, side1.0 and rear1.4 hull protection remains on directional tanks.",
+    "repair": "Hold Aid outside a stopped tank: four seconds extinguishes an engine fire, then six seconds repairs each selected component. No hull health or ammunition restoration. APC/truck mobility and authored repair gates retain their existing rules.",
     "routing": "Physical authored routes, objective support gates, player steering and crew AI task stops; commander hold/resume and infantry detours around hulls.",
     "freightLineOpening": "Disabled recovery carrier starts behind real warehouse cover; it remains damageable and crosses the inner lane after repair. Recon can inspect a visible obstructing hull; an AI leader can find a nearby reachable vantage when its authored view is blocked.",
     "legacyMaximumIndependent": 2
@@ -595,7 +610,7 @@
   },
   "vehicleCrew": {
     "implemented": true,
-    "version": "1.25.1",
+    "version": "1.26.0",
     "mission": "Motor Pool and four larger battlefields",
     "stations": [
       "driver",
@@ -765,5 +780,43 @@
     "terrain": "Hedges and dense copses block sight and movement; water blocks travel but permits sight; one river causeway fits tanks while two narrow footbridges fit infantry; ruined buildings and freight cars form physical cover.",
     "support": "Finite allied tanks move from staging when their authored task is completed and fight using physical shells and real ammunition.",
     "completion": "Every operation requires its actual squad tank and surviving squad at extraction. Pine Line also requires the living, treated forester to arrive."
+  },
+  "tankSystems": {
+    "version": 1,
+    "protocol": 16,
+    "components": [
+      "leftTrack",
+      "rightTrack",
+      "engine",
+      "turret",
+      "gun",
+      "optics",
+      "ammoRack"
+    ],
+    "bothSides": true,
+    "damageModes": [
+      "repairable component failure",
+      "engine fire",
+      "delayed ammunition cookoff",
+      "immediate ammunition detonation",
+      "inert hull wreck"
+    ],
+    "cookoff": {
+      "heatingSeconds": 8,
+      "maximumBursts": 4,
+      "burstIntervalSeconds": 1.2,
+      "finiteAmmunition": true,
+      "physicalBlastDamage": true,
+      "wallAndHullCover": true,
+      "emptyTankCannotCookOff": true
+    },
+    "crew": "Unowned AI stop, leave through physical clear hatches and walk away from burning armor. Human and reconnect-reserved seats retain ownership. Unsafe boarding/station changes are rejected; stopped legal exits remain available.",
+    "repair": "Four seconds extinguishes fire; six seconds repairs one prioritized component. Progress resets on a new component; hull health and ammunition persist. Repaired human cannon needs a fresh trigger release.",
+    "models": "Fictional allied angular-bustle and hostile rounded turret silhouettes, animated running gear, recoil sleeve, optics, hatches, engine grilles, stowage and persistent component damage.",
+    "effects": "Localized engine smoke/flame, mechanical failure sparks and debris, timed cookoff jets and bursts, immediate ammunition blast with detached turret, and inert hull collapse. Current fog/roof/wall clipping; late-join state and stable event deduplication.",
+    "audio": "Thirteen bounded cached damage reports; component-gated machinery and fire loops; ordinary hearing propagation, cover, effects/armor volume and limiter.",
+    "terminalPresentationSeconds": 8,
+    "terminalPresentationChangesSimulation": false,
+    "privateState": "Heating deadlines, future burst times/budgets and controller targets remain authoritative and absent from public vehicle state."
   }
 }

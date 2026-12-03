@@ -1,4 +1,4 @@
-# Playable vehicle crews — 1.25.1
+# Playable vehicle crews — 1.26.0
 
 Motor Pool opts into generic APC stations; Hedgerow, Pine Line, River Hammer and Iron Junction opt into tank stations. The shared foundation supports two original squad soldiers: driver and gunner. It preserves the four-person roster and two human co-op seats. Passengers, a commander/spotter station, named Abrams/Bradley chassis and competitive teams are not implemented.
 
@@ -61,7 +61,7 @@ Do not require a specialist loadout to board or finish a required mission. Prese
 
 Vehicle public state contains `crewEnabled`, `crew.driver`, `crew.gunner`, signed `speed`, `engineRunning`, `directionalArmor` and the tank's visible `cannonReload`. Mounted soldiers have `vehicleId` and `vehicleSeat`; they remain in the original squad with their original health, supplies and command identity. Empty driver/gunner stations cannot move/fire. Private navigation, targeting and trigger state stays in `armorControl`. The authoritative cannon timer persists across station changes and reconnects; its public countdown is presentation state, not client authority.
 
-Protocol 15 retains the authenticated `vehicle_action` command and expands finite aim/throw coordinates for the larger worlds. The room supplies the caller's assigned actor, rejects extra/forged actor fields, checks the room epoch and deduplicates commands. Successful transitions advance the epoch and neutralize both peers' queued inputs. The client waits for the matching authoritative state before re-enabling control. Seated prediction cannot walk an actor out of the hull; rendered occupants share the vehicle's interpolation. Disconnect hands the same reserved actor to AI and reconnect resumes that actor without creating another occupant. Hydration reconstructs the mission-sized navigation grid locally; snapshots cannot replace its dimensions or private routes.
+Protocol 16 retains the authenticated `vehicle_action` command and expanded aim/throw coordinates, and adds public tank component state and stable damage events. The room supplies the caller's assigned actor, rejects extra/forged actor fields, checks the room epoch and deduplicates commands. Successful transitions advance the epoch and neutralize both peers' queued inputs. The client waits for the matching authoritative state before re-enabling control. Seated prediction cannot walk an actor out of the hull; rendered occupants share the vehicle's interpolation. Disconnect hands the same reserved actor to AI and reconnect resumes that actor without creating another occupant. Hydration reconstructs the mission-sized navigation grid locally; snapshots cannot replace its dimensions or private routes.
 
 ## Combat and presentation
 
@@ -70,6 +70,18 @@ Mounted MG fire uses finite rounds, actual turret alignment, a physical muzzle a
 The human tank gunner fires cannon shells with the existing fire control and a six-second reload. An AI gunner uses the cannon against armor and suitable distant targets, or the mounted MG against suitable infantry. Finite ammunition, turret alignment, physical projectile paths and friendly-blast checks remain active. An opt-in tank's frontal explosive damage multiplier is 0.65, side 1.0 and rear 1.4, measured from the actual impact point relative to its hull. Side hits inflict the greatest track damage. A direct cannon impact applies its full shell damage before the facing modifier; blast near misses retain falloff.
 
 The controlled vehicle has an outline, a forward direction marker and a driver/gunner label. Driver HUD shows hull condition; gunner HUD shows remaining MG rounds or cannon shells and reload time. Soldier health remains visible separately. Engines follow occupied driver state; movement and turret motion drive the existing bounded track and servo layers. Handheld gear remains available after dismount.
+
+### Tank damage and recovery
+
+`tank-damage.mjs` owns seven components on every tank: left/right track, engine, turret traverse, main gun, optics and ammunition stowage. They use fictional normalized zones on the real oriented hull. Main-gun loss does not jam intact traverse, and a jammed turret keeps its relative hull bearing so a mobile driver can aim by turning. Mounted vision and AI acquisition use the damaged optics scale; actual foot observers retain independent shared sight. APCs and trucks retain their existing mobility model.
+
+Only precise penetrating cannon, rocket or demolition contacts can damage internal components. Ordinary splash cannot invent an ammunition or optics hit. An engine fire is recoverable before its eight-second heating deadline; a loaded untreated tank becomes a wreck and consumes its rounds through up to four secondary bursts. An empty tank cannot cook off. A destructive ammunition-stowage contact detonates immediately; ordinary hull loss is an inert wreck. Real secondary damage starts within the source hull, respects walls and other hulls, excludes mounted actors and never damages its own origin. Immediate crew injury/ejection happens once after that outward blast; subsequent timed bursts can harm anyone still exposed nearby.
+
+`updateTankCrewSafety` uses existing hatch checks to release unowned AI from burning tanks and asks normal navigation to take them away. Human and reconnect-reserved stations are excluded. Boarding and physical station changes reject burning/cooking hulls; an eligible stopped dismount remains available. Control selection can still choose an existing AI occupant.
+
+Aid uses `tankRepairPlan`: extinguish for four seconds, then repair one prioritized component for six seconds. `repairComponent` is public current work identity; a different target resets progress. Hull health and ammunition never refill. `weaponRevision` changes on relevant failures and repairs so both the server trigger latch and client desktop/touch controls require a fresh release even if a failure and repair occur between snapshots.
+
+Public `tankDamage` contains component values, observed fire/destruction state, transition timestamps, revisions and sanitized last impact/event records. The private WeakMap keeps heating deadlines, remaining burst schedules and queued repair events. Actual transitions produce stable `tank:<vehicleId>:<revision>` IDs; the simulation emits bounded `tank-damage` visual history and `tank_damage` sounds. Clients never advance the damage model. Cosmetic terminal continuation is capped at eight seconds and cannot alter health, ammunition or mission status. Both regular and terminal presentation deduplicate delivered events, respect fog/roofs/walls and stop on the appropriate pause/menu transitions.
 
 ## Required verification before backporting
 

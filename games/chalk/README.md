@@ -1,6 +1,39 @@
 # CHALK
 
-Version **1.25.1** fixes squad regrouping around tank crews, adds rebindable crew shortcuts and makes objective requirements explicit. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, and outcomes are fictionalized.
+Version **1.26.0** gives both sides detailed tank models, independent component failures and distinct destruction sequences. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, and outcomes are fictionalized.
+
+## Tank systems and destruction: version 1.26.0
+
+All tanks use the same authoritative component model, including the squad tank, allied support and hostile armor. Actual shell contact on the oriented hull determines the affected game zone. Directional hull armor, real projectiles, finite ammunition and physical wreck cover remain part of combat. These are fictional vehicle silhouettes and damage zones, not specifications for a named real tank.
+
+| Damage | What changes in play | What the player sees and hears |
+| --- | --- | --- |
+| Left or right track | The tank stops moving; intact weapons still work | Broken tread, hanging links, an exposed running wheel and a mechanical tear |
+| Engine | Mobility and engine sound stop; a penetrating rear hit can start a fire | Damaged rear deck, localized exhaust and smoke, engine seizure and fire |
+| Main gun | Cannon fire stops; intact turret traverse still works; AI can use its intact MG against infantry | Ruptured barrel and a distinct metal report, with the cannon fault in the HUD |
+| Turret traverse | The turret stays fixed relative to the hull; a working driver can turn the hull to aim | Damaged turret ring, stopped traverse and grinding metal |
+| Optics | Mounted sight, fog reveal and AI acquisition shrink; independent soldiers on foot keep their own sight | Shattered sight head, dead glass and a restrained damaged-sight border |
+| Ammunition stowage | A destructive direct hit can detonate the ammunition that is actually aboard | Abrupt internal blast, debris, displaced turret and a heavy report |
+
+### Three different ways to lose a tank
+
+An ordinary **hull loss** leaves a heavy, inert wreck without inventing an ammunition explosion. An **engine fire** develops at the rear deck; after eight seconds an untreated loaded tank begins a **cookoff**, with separate venting flashes and up to four ammunition bursts. Those bursts consume the remaining cannon and MG ammunition and can injure exposed people nearby; walls and other hulls remain cover. A direct **ammunition detonation** is immediate, with a larger pressure/dust event and displaced turret. Empty tanks cannot detonate ammunition they do not carry.
+
+The allied angular turret and hostile rounded turret now have distinct silhouettes, detailed running gear, recoil sleeves, engine grilles, hatches, stowage, sight heads and coax housings. Failures remain visible on the vehicle after the initial impact. Damage reports use separate cached sounds for tracks, engine, gun, traverse, optics, fire, cookoff and detonation. Effects use the existing blast-strength, armor-volume and reduced-motion settings, with bounded particles and active sounds.
+
+### Escape and repair
+
+Unowned AI crew stop and leave a burning tank through legal exits, then walk clear of its ammunition. Human and reconnect-reserved soldiers retain control of their own stations. Burning tanks reject new boarding and station changes while allowing a stopped safe exit. **J**, **K**, **L**, **O**, **U**, **1–4** and **Q** retain their rebindable crew functions.
+
+Hold **Aid** beside a stopped tank to work on the component named in the prompt. Extinguishing takes **four seconds**; each component repair takes **six seconds**. Putting out a fire and repairing the engine are separate jobs. Repair progress resets when the component changes, and repairs never restore hull health or replenish ammunition. A repaired cannon requires a fresh trigger release before firing. The compact fault label stays visible even in Expert guidance; Crew shows the individual faults and next repair.
+
+Mission-ending destruction gets a bounded eight-second visual and sound continuation. This presentation does not advance the world, apply extra damage or change the mission outcome. Menu, pause, focus and sound controls retain their normal cancellation behavior.
+
+### Co-op and verification
+
+Co-op **protocol 16** shares public component health, repair identity and stable damage-event IDs. Fire deadlines, burst budgets, AI routes and targets remain private. Repeated snapshots do not replay the same damage effect or sound. Refresh both players' tabs for this version.
+
+Focused checks cover real projectile hits, component independence, mounted optics and shared sight, legal AI bailout, human/reconnect ownership, one-component repairs, finite cookoff damage and physical cover, direct detonation versus inert wrecks, snapshot reconstruction, held-trigger recovery and terminal presentation. All four large battlefields complete under Standard combat using normal controls, finite ammunition, component repairs and casualty aid. Native Canvas views are inspected at 1280 × 720 and 2560 × 1440; these are visual checks, not physical-phone performance measurements. The release gates pass **871/871 tests** overall, **837/837** in the frontend build and **464/464** on the authoritative server; these suites overlap. A real two-client WebSocket check passes physical driving, finite cannon fire, ownership, reconnect and fresh-trigger behavior under protocol 16. Results are recorded in `public/release.json`.
 
 ## Crew regrouping and keyboard controls: version 1.25.1
 

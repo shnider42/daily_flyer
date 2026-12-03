@@ -8,6 +8,7 @@ import { reverbImpulseData, environmentAt, eventEnvironment, acousticLineBlocked
 import { prepareBuildingInteriors } from '../public/building-geometry.mjs';
 import { SQUAD_ROLES } from '../public/squad-roles.mjs';
 import { nearGunfireGain } from '../public/weapon-reports.mjs';
+import { initializeTankDamage } from '../public/tank-damage.mjs';
 import { WORLD_UNITS_PER_METRE, SOUND_SPEED_MPS, MAX_PENDING_ARRIVALS, acousticTravelDelay,
   acousticSourceTime, acousticArrivalTime, acousticHearingRange, reportProfile } from '../public/acoustics.mjs';
 
@@ -1323,4 +1324,75 @@ test('crew APC engine follows the occupied driver state even when its authored A
   assert.ok(audio.loops.has('armor:crew-apc:engine'),'a seated driver can idle independently of the route');
   vehicle.engineRunning=false;audio._armorAmbience(state,player);
   assert.equal(audio.loops.has('armor:crew-apc:engine'),false,'leaving the driver station stops the engine bed');
+});
+
+test('authoritative tank damage uses cached distinct reports once and obeys armor mute', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ time: 10 }); audio.tick(state, .016);
+  const types = ['component-failed', 'fire-started', 'cookoff-started', 'cookoff-burst', 'ammo-detonation', 'hull-destroyed'];
+  state.soundEvents = types.map((tankEventType, index) => ({ id: index + 1, type: 'tank_damage', tankEventType,
+    component: 'optics', vehicleId: 7, actorId: 7, tankEventId: `tank:7:${index}`, x: 0, y: 0, time: 10, sourceTime: 10 }));
+  audio.tick(state, .016);
+  const voices = [...audio.voices].filter(voice => voice.kind?.startsWith('tank-'));
+  assert.equal(voices.length, types.length); assert.equal(new Set(voices.map(voice => voice.source.buffer)).size, types.length);
+  assert.ok(voices.every(voice => voice.armor && voice.bus === 'effects'));
+  const count = audio.context.sources.length; audio.tick(structuredClone(state), .016);
+  assert.equal(audio.context.sources.length, count, 'repeated co-op event history cannot replay reports');
+  audio.setLevels({ armor: 0 }); assert.equal([...audio.voices].some(voice => voice.armor), false);
+  audio._event({ ...state.soundEvents[4], id: 90 }, state.squad[0], state);
+  assert.equal([...audio.voices].some(voice => voice.kind?.startsWith('tank-')), false);
+});
+
+test('failed components silence their machinery while localized fire replaces the engine bed', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ time: 10 }), player = state.squad[0];
+  const vehicle = { id: 7, kind: 'tank', x: 0, y: 0, hp: 300, angle: 0, turretAngle: 0, active: true, team: 'ally' };
+  initializeTankDamage(vehicle); state.vehicles = [vehicle]; audio._armorAmbience(state, player);
+  assert.ok(audio.loops.has('armor:7:engine'));
+  vehicle.tankDamage.components.engine = 0; audio._armorAmbience(state, player);
+  assert.equal(audio.loops.has('armor:7:engine'), false);
+  vehicle.tankDamage.fire = 'burning'; audio._armorAmbience(state, player);
+  assert.ok(audio.loops.has('armor:7:fire')); assert.equal(audio.loops.has('armor:7:engine'), false);
+  vehicle.wreck = true; vehicle.hp = 0; vehicle.tankDamage.fire = 'cookoff'; audio._armorAmbience(state, player);
+  assert.ok(audio.loops.has('armor:7:fire'), 'a burning wreck is audible after the engine has stopped');
+  vehicle.tankDamage.fire = 'burned-out'; audio._armorAmbience(state, player);
+  assert.equal(audio.loops.has('armor:7:fire'), false);
+  vehicle.tankDamage.fire = 'burning'; vehicle.team = 'enemy'; vehicle.visible = false; audio._armorAmbience(state, player);
+  assert.equal(audio.loops.has('armor:7:fire'), false, 'continuous machinery never reveals a hidden vehicle');
+});
+
+test('mission-ending tank loss has bounded finite-ammunition sound without advancing or replaying the world', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ status: 'lost', time: 10 });
+  state.vehicles = [{ id: 7, kind: 'tank', x: 0, y: 0, hp: 0, wreck: true, team: 'ally', ammo: { cannon: 1, mg: 0 }, tankDamage: { fire: 'cookoff' } }];
+  state.soundEvents = [{ id: 1, type: 'tank_damage', tankEventType: 'cookoff-started', vehicleId: 7, x: 0, y: 0, time: 10, sourceTime: 10 }];
+  const before = JSON.stringify(state);
+  assert.equal(audio.finishTankDestruction(state), true); const sources = audio.context.sources.length;
+  assert.equal(audio.finishTankDestruction(structuredClone(state)), true); assert.equal(audio.context.sources.length, sources);
+  assert.equal(audio.tankAftermath.pending.length, 1, 'one remaining round yields one cosmetic terminal burst');
+  for (let i = 0; i < 33; i++) { h.advance(.25); audio.tickTankAftermath(structuredClone(state), .25); }
+  assert.equal(audio.tankAftermath, null); assert.equal(audio.scene, 'paused');
+  assert.equal([...audio.loops.keys()].some(key => key.startsWith('armor:')), false);
+  assert.equal(JSON.stringify(state), before, 'terminal presentation cannot mutate ammunition, clock, actor health or mission status');
+  audio.setScene('mission'); assert.equal(audio.finishTankDestruction(state), false, 'the delivered final impact cannot be started again');
+  state.soundEvents[0].id++; assert.equal(audio.finishTankDestruction(state), true);
+  audio.setScene('menu'); assert.equal(audio.tankAftermath, null);
+  audio.setScene('mission'); state.soundEvents[0].id++; assert.equal(audio.finishTankDestruction(state), true);
+  audio.setEnabled(false); assert.equal(audio.tankAftermath, null); assert.equal(audio.voices.size, 0);
+});
+
+test('terminal tank audio distinguishes a delivered impact from a co-op cursor that consumed an unheard final event', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState({ time: 10 }); audio.tick(state, .016);
+  const event = { id: 1, type: 'tank_damage', tankEventType: 'hull-destroyed', tankEventId: 'tank:7:1', vehicleId: 7, x: 0, y: 0, time: 10, sourceTime: 10 };
+  state.soundEvents = [event]; audio.tick(state, .016);
+  assert.ok(audio.heardTankEvents.has(event.tankEventId));
+  state.status = 'lost'; const before = audio.context.sources.length;
+  assert.equal(audio.finishTankDestruction(state), false);
+  assert.equal(audio.context.sources.length, before, 'a different mission loss just after an audible impact does not replay it');
+  state.soundEvents = [{ ...event, id: 2, tankEventId: 'tank:8:1', vehicleId: 8 }];
+  audio.tick(state, .016); assert.equal(audio.lastEventId, 2);
+  assert.equal(audio.heardTankEvents.has('tank:8:1'), false);
+  assert.equal(audio.finishTankDestruction(state), true, 'the lost co-op frame did not emit its new destruction report');
+  assert.ok(audio.heardTankEvents.has('tank:8:1'));
 });

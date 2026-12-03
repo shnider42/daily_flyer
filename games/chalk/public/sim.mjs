@@ -1,13 +1,13 @@
 // CHALK — deterministic, browser-independent solo and authoritative co-op simulation.
 // Fictional squad and compressed mission geography inspired by October 1993.
 import { getSolidWalls, getMovementSolids, prepareBuildingInteriors, buildingAt } from './building-geometry.mjs';
-import { roleProfile, movementSpeed, visionRange, AI_FIRE_DISCIPLINE, normalizeSquadRoles, isSquadCommander, canObserve, canUseNightVision, observationBlocksFire } from './squad-roles.mjs';
+import { roleProfile, movementSpeed, AI_FIRE_DISCIPLINE, normalizeSquadRoles, isSquadCommander, canObserve, canUseNightVision, observationBlocksFire } from './squad-roles.mjs';
 import { normalizeScopeZoom } from './specialist-optics.mjs';
 import { varyWorldLayout } from './world-variation.mjs';
 import { recordDeadActors, recordBloodHit } from './bodies.mjs';
 import { initializeStory, updateStory, finalizeStory, chooseOption, storyInteraction } from './story.mjs';
 import { WORLD_UNITS_PER_METRE, ballisticProfile, enemyProfile, encounterBudget, canAddEnemy, withInitialFieldReserve } from './combat-profiles.mjs';
-import { squadCanSeePoint } from './visibility.mjs';
+import { squadCanSeePoint, observerVisionRange, observerVisionScale } from './visibility.mjs';
 import { createDestructionState, breachAtBlast } from './destruction.mjs';
 import { seedCivilianShelters, updateCivilianBehavior } from './civilian-behavior.mjs';
 export { campaignOutcome, normalizeCampaignCarry } from './story.mjs';
@@ -21,7 +21,8 @@ import { beginFieldSupport, fieldSupportStatus, advanceFieldCasualties, treatFie
 import { buildMissionLayout } from './mission-layouts.mjs';
 import { initializeArmoredVehicles, updateArmoredVehicles, damageVehicle, repairVehicle, vehicleRepairTarget, segmentVehicleEntry, pointBlockedByVehicle, vehiclesBlockLine, convoyVehicles, convoyLead, issueArmorOrder, moveVehicleToward } from './armored-vehicles.mjs';
 import { updateHostileShouts } from './hostile-shouts.mjs';
-import { requestVehicleAction as transitionVehicleCrew, vehicleForActor, syncVehicleCrew, applyVehicleCrewDamage, requestCrewRegroup, updateCrewRegroup, crewBoardTarget } from './vehicle-crew.mjs';
+import { requestVehicleAction as transitionVehicleCrew, vehicleForActor, syncVehicleCrew, applyVehicleCrewDamage, requestCrewRegroup, updateCrewRegroup, crewBoardTarget, updateTankCrewSafety } from './vehicle-crew.mjs';
+import { TANK_COMPONENTS } from './tank-damage.mjs';
 export { MISSIONS, getNextCampaignMission } from './mission-definitions.mjs';
 
 export const DIFFICULTIES = { story:{enemyDamage:7,enemyHp:54,maxEnemies:13,spawnDelay:17,playerHp:140}, standard:{enemyDamage:10,enemyHp:72,maxEnemies:19,spawnDelay:18,playerHp:120}, veteran:{enemyDamage:15,enemyHp:92,maxEnemies:23,spawnDelay:14,playerHp:100} };
@@ -544,6 +545,26 @@ function currentLeader(s){return s.squad.find(a=>isSquadCommander(a)&&a.alive&&!
 // Command identity stays with Hale. Infantry can follow the human working on
 // foot while their commander is crewing armor; this never grants new orders.
 const crewRendezvous=new WeakMap();
+const tankEvacuations=new WeakMap();
+function onTankEvacuate(s,a,vehicle){
+  const bearing=Math.atan2(a.y-vehicle.y,a.x-vehicle.x),radius=a.radius||13;
+  for(const reach of [220,170,280])for(const offset of [0,.4,-.4,.8,-.8,1.3,-1.3,Math.PI]){
+    const target={x:vehicle.x+Math.cos(bearing+offset)*reach,y:vehicle.y+Math.sin(bearing+offset)*reach};
+    if(!free(s,target.x,target.y,radius)||pointBlockedByVehicle(s,target.x,target.y,radius)||!findPath(s,a,target).length)continue;
+    tankEvacuations.set(a,{vehicleId:vehicle.id,target});return;
+  }
+  // An enclosed exit is never a reason to move the actor through a wall.
+  tankEvacuations.set(a,{vehicleId:vehicle.id,target:{x:a.x,y:a.y}});
+}
+function tankEvacuationTarget(s,a){
+  const evacuation=tankEvacuations.get(a);if(!evacuation)return null;
+  const vehicle=s.vehicles.find(item=>item.id===evacuation.vehicleId);
+  if(!a.alive||a.downed||a.vehicleId!=null||controlled(s,a)||!vehicle||!['burning','cookoff'].includes(vehicle.tankDamage?.fire)){
+    tankEvacuations.delete(a);return null;
+  }
+  const partner=activeFootHuman(s);
+  return partner&&distance(partner,vehicle)>200?partner:evacuation.target;
+}
 function activeFootHuman(s,preferredId=s.playerId){
   const foot=humans(s).filter(a=>a.alive&&!a.downed&&a.vehicleId==null);
   return foot.find(a=>a.id===preferredId)||foot[0]||null;
@@ -575,7 +596,7 @@ export function getMissionInteraction(s,actorId=s.playerId){
   const repair=vehicleRepairTarget(s,a);
   if(repair&&controlled(s,a)&&hasLineOfSight(s,a,repair)){
     const vehicle=s.vehicles.find(v=>v.id===repair.vehicleId);
-    return{...repair,id:`vehicle-repair-${repair.vehicleId}`,kind:'vehicle-repair',detail:'Hold Aid to repair mobility · 6 seconds',progress:(vehicle?.repairProgress||0)/repair.duration};
+    return{...repair,id:`vehicle-repair-${repair.vehicleId}-${repair.component||'mobility'}`,kind:'vehicle-repair',detail:`Hold to ${repair.component?repair.label.toLowerCase():'repair mobility'} · ${repair.duration} seconds`,progress:(vehicle?.repairProgress||0)/repair.duration};
   }
   return null;
 }
@@ -617,10 +638,14 @@ function updateVehicleRepairs(s,inputs,dt){
   }
   for(const vehicle of s.vehicles){
     const target=pending.get(vehicle.id);
-    if(!target){vehicle.repairProgress=0;continue;}
+    if(!target){vehicle.repairProgress=0;if(vehicle.tankDamage)vehicle.tankDamage.repairComponent=null;continue;}
+    if(vehicle.tankDamage&&vehicle.tankDamage.repairComponent!==target.component){vehicle.repairProgress=0;vehicle.tankDamage.repairComponent=target.component;}
     vehicle.repairProgress=(vehicle.repairProgress||0)+dt;
-    s.interactionPrompt=`Repairing ${vehicle.name.toLowerCase()} · ${Math.round(vehicle.repairProgress/target.duration*100)}%`;
-    if(vehicle.repairProgress>=target.duration&&repairVehicle(s,vehicle.id)){vehicle.repairProgress=0;radio(s,'DRIVER',`${vehicle.name} can move again.`);}
+    s.interactionPrompt=`${target.label} · ${Math.min(100,Math.round(vehicle.repairProgress/target.duration*100))}%`;
+    if(vehicle.repairProgress>=target.duration&&repairVehicle(s,vehicle.id,target.component)){
+      vehicle.repairProgress=0;
+      radio(s,'CREW',target.component==='fire'?`${vehicle.name}: fire extinguished. Check the damaged components before boarding.`:target.component?`${vehicle.name}: ${TANK_COMPONENTS[target.component].toLowerCase()} repaired.`:`${vehicle.name} can move again.`);
+    }
   }
 }
 /** A member recommends; the current human squad leader keeps the final order. */
@@ -764,6 +789,7 @@ export function setRole(s,role){
   return desired?selectSquadMember(s,desired.id):false;
 }
 export function combatLOS(s,a,b){
+  if(a.vehicleId!=null&&observerVisionScale(s,a)<1&&distance(a,b)>observerVisionRange(s,a,b))return false;
   if(!hasLineOfSight(s,a,b))return false;
   for(const smoke of s.smokes){if(smoke.ttl<1)continue;const len=distance(a,b),steps=Math.ceil(len/40);let inside=0;for(let i=0;i<=steps;i++){const t=i/Math.max(1,steps);if(Math.hypot(a.x+(b.x-a.x)*t-smoke.x,a.y+(b.y-a.y)*t-smoke.y)<smoke.radius)inside++;}if(inside>2)return false;}
   return true;
@@ -905,7 +931,7 @@ function explodeGrenade(s,g,sourceTime=s.time){
     const edgeDistance=Math.max(0,d-Math.min(vehicle.hullLength||vehicle.w||60,vehicle.hullWidth||vehicle.h||36)/2);
     const directRocket=weapon==='rocket'&&g.impactVehicleId===vehicle.id,directCannon=weapon==='tank-cannon'&&g.impactVehicleId===vehicle.id;
     const amount=directRocket?(g.armorDamage||240):directCannon?(g.damage||145):Math.max(0,(weapon==='frag'?96:weapon==='tank-cannon'?(g.damage||145):weapon==='rocket'?76:88)*(1-edgeDistance/radius));
-    if(amount>0)applyVehicleDamage(s,vehicle,{kind:weapon==='frag'?'fragment':weapon==='tank-cannon'?'cannon':weapon==='rocket'?'rocket':'40mm',damage:amount,x:g.x,y:g.y,sourceId:g.owner,sourceTeam:g.team});
+    if(amount>0)applyVehicleDamage(s,vehicle,{kind:weapon==='frag'?'fragment':weapon==='tank-cannon'?'cannon':weapon==='rocket'?'rocket':'40mm',damage:amount,x:g.x,y:g.y,angle:g.impactAngle,direct:g.impactVehicleId===vehicle.id,sourceId:g.sourceActorId??g.owner,sourceTeam:g.team});
   }
   // The original wall shields this blast. The resulting opening changes only
   // subsequent sight, movement and projectiles.
@@ -937,6 +963,7 @@ function updateGrenades(s,dt,frameStart=s.time-dt){
       // grenades settle here until their fuse; 40 mm rounds explode on impact.
       const length=distance(origin,next),t=Math.max(0,collision-.75/Math.max(1,length));
       g.impact=explosiveImpact({x:origin.x+(next.x-origin.x)*collision,y:origin.y+(next.y-origin.y)*collision},hitWall,hitVehicle,next.x-origin.x,next.y-origin.y);
+      g.impactVehicleId=hitVehicle?.id;g.impactAngle=Math.atan2(next.y-origin.y,next.x-origin.x);
       g.x=origin.x+(next.x-origin.x)*t;g.y=origin.y+(next.y-origin.y)*t;g.progress=1;
     }else{g.x=next.x;g.y=next.y;}
     if(g.progress>=1){
@@ -1032,10 +1059,10 @@ function updateBullets(s,dt,frameStart=s.time-dt){
       b.x=origin.x+(end.x-origin.x)*hitTime;b.y=origin.y+(end.y-origin.y)*hitTime;
       const sourceTime=frameStart+travelTime*hitTime;
       if(b.blastRadius>0){
-        explodeGrenade(s,{x:b.x-b.vx/speed*.75,y:b.y-b.vy/speed*.75,owner:b.owner,team:b.team,weapon:b.weapon,radius:b.blastRadius,damage:b.damage,armorDamage:b.armorDamage,impactVehicleId:hitVehicle?.id,impactWallId:hitWall?.id,impact:explosiveImpact(b,hitWall,hitVehicle,b.vx,b.vy)},sourceTime);
+        explodeGrenade(s,{x:b.x-b.vx/speed*.75,y:b.y-b.vy/speed*.75,owner:b.owner,sourceActorId:b.sourceActorId,team:b.team,weapon:b.weapon,radius:b.blastRadius,damage:b.damage,armorDamage:b.armorDamage,impactVehicleId:hitVehicle?.id,impactWallId:hitWall?.id,impactAngle:Math.atan2(b.vy,b.vx),impact:explosiveImpact(b,hitWall,hitVehicle,b.vx,b.vy)},sourceTime);
       }else if(hitActor)damage(s,hitActor,b.damage,b.sourceActorId??b.owner,'bullet',Math.atan2(b.vy,b.vx),sourceTime);
       else{
-        if(hitVehicle)applyVehicleDamage(s,hitVehicle,{kind:'bullet',damage:b.damage,x:b.x,y:b.y,sourceId:b.sourceActorId??b.owner,sourceTeam:b.team});
+        if(hitVehicle)applyVehicleDamage(s,hitVehicle,{kind:'bullet',damage:b.damage,x:b.x,y:b.y,angle:Math.atan2(b.vy,b.vx),direct:true,sourceId:b.sourceActorId??b.owner,sourceTeam:b.team});
         const edges=hitWall?[[Math.abs(b.x-hitWall.x),-1,0],[Math.abs(b.x-hitWall.x-hitWall.w),1,0],
           [Math.abs(b.y-hitWall.y),0,-1],[Math.abs(b.y-hitWall.y-hitWall.h),0,1]].sort((a,b)=>a[0]-b[0]):[[0,0,0]];
         effect(s,'dust',b.x,b.y,.25);
@@ -1058,11 +1085,52 @@ function updateBullets(s,dt,frameStart=s.time-dt){
   }s.bullets=s.bullets.filter(b=>b.ttl>0&&b.x>0&&b.y>0&&b.x<worldWidth(s)&&b.y<worldHeight(s));
 }
 
+// Secondary ammunition blasts are real radial damage. Starting inside the
+// source hull lets its own wreck vent outward; other hulls and walls shield
+// people normally. The origin cannot damage itself or schedule another burst.
+function tankSecondaryBlast(s,vehicle,event){
+  const blast=event.blast;if(!(blast?.radius>0)||!(blast.damage>0))return;
+  const origin={x:vehicle.x,y:vehicle.y},source=event.sourceId??vehicle.id;
+  for(const a of [...s.enemies,...s.squad,...(s.allies||[]),...s.civilians,...s.survivors]){
+    if(!a.alive||a.downed||a.evacuated||a.vehicleId!=null)continue;
+    const d=distance(a,origin);if(d>=blast.radius||!hasLineOfSight(s,origin,a))continue;
+    damage(s,a,Math.round(blast.damage*(1-d/blast.radius)),source,'blast',Math.atan2(a.y-origin.y,a.x-origin.x),event.at);
+  }
+  for(const other of s.vehicles){
+    if(other===vehicle||other.wreck||!hasLineOfSight(s,origin,other))continue;
+    const edge=Math.max(0,distance(other,origin)-Math.min(other.hullLength||other.w||60,other.hullWidth||other.h||36)/2);
+    if(edge>=blast.radius)continue;
+    applyVehicleDamage(s,other,{kind:'demolition',damage:blast.damage*(1-edge/blast.radius),x:origin.x,y:origin.y,direct:false,sourceId:source,sourceTeam:vehicle.team});
+  }
+}
+function tankDamageEvent(s,vehicle,event,timed=true){
+  if(!event?.id)return;
+  const ttl=event.type==='ammo-detonation'?6:event.type==='cookoff-started'?8:event.type==='hull-destroyed'?4:event.type==='impact'?.65:2;
+  const metadata={eventId:event.id,tankEventType:event.type,vehicleId:vehicle.id,actorId:vehicle.id,team:vehicle.team,at:event.at};
+  for(const key of ['component','zone','penetrated','localX','localY','kind'])if(event[key]!==undefined)metadata[key]=event[key];
+  effect(s,'tank-damage',event.x,event.y,ttl,event.angle??vehicle.angle??0,metadata);
+  if(event.type!=='impact')soundEvent(s,'tank_damage',{id:vehicle.id,x:event.x,y:event.y,team:vehicle.team},{weapon:'tank-cannon',tankEventType:event.type,component:event.component,vehicleId:vehicle.id,tankEventId:event.id,sourceTime:event.at});
+  if(timed&&event.destroyed)applyVehicleCrewDamage(s,vehicle,{kind:'demolition',sourceId:event.sourceId},{accepted:true,damage:event.damage||1,destroyed:true},{damage,radio});
+  if(vehicle.team!=='enemy'){
+    if(event.type==='component-failed'){
+      const instruction=event.component==='gun'?'Cannon offline. Dismount and hold Aid nearby to repair.':event.component==='turret'?'Traverse jammed; turn the hull to aim once it can move.':event.component==='optics'?'Sight severely reduced. Dismount to observe or repair.':['engine','leftTrack','rightTrack'].includes(event.component)?'Mobility lost. Cover the crew while they repair.':'Ammunition stowage damaged.';
+      radio(s,'CREW',`${vehicle.name}: ${TANK_COMPONENTS[event.component]||'component'} failed. ${instruction}`);
+    }else if(event.type==='fire-started')radio(s,'CREW',`${vehicle.name} is burning! Bail out. Hold Aid outside to fight the fire before ammunition cooks off.`);
+    else if(event.type==='cookoff-started')radio(s,'CREW',`${vehicle.name}: ammunition cooking off! Keep clear of the wreck.`);
+  }
+  if(event.destroyed&&(s.convoyVehicleIds||[]).includes(vehicle.id)){s.status='lost';s.endReason=`Required transport destroyed: ${vehicle.name}. Protect the convoy and repair damaged vehicles.`;}
+  s.visibilityTimer=0;
+  tankSecondaryBlast(s,vehicle,event);
+}
 function applyVehicleDamage(s,vehicle,hit){
   const beforeDisabled=vehicle.disabled,beforeDestroyed=vehicle.wreck,result=damageVehicle(s,vehicle,hit);
+  // Mounted people take the single crew consequence for this direct hit.
+  // Resolve its outward blast before ejecting survivors, so the same blast
+  // does not strike them a second time at their freshly chosen hatch point.
+  for(const event of result.events||[])tankDamageEvent(s,vehicle,event,false);
   applyVehicleCrewDamage(s,vehicle,hit,result,{damage,radio});
-  if(result.disabled&&!beforeDisabled&&vehicle.team!=='enemy')radio(s,'DRIVER',`${vehicle.name} immobilized. Cover the crew and hold Aid nearby to repair.`);
-  if(result.destroyed&&!beforeDestroyed){
+  if(!vehicle.tankDamage&&result.disabled&&!beforeDisabled&&vehicle.team!=='enemy')radio(s,'DRIVER',`${vehicle.name} immobilized. Cover the crew and hold Aid nearby to repair.`);
+  if(!vehicle.tankDamage&&result.destroyed&&!beforeDestroyed){
     const visual=effect(s,'explosion',vehicle.x,vehicle.y,.65,0,{radius:90,team:vehicle.team,weapon:'tank-cannon'});
     visual.eventId=soundEvent(s,'explosion',vehicle,{weapon:'tank-cannon',radius:90}).id;
     if((s.convoyVehicleIds||[]).includes(vehicle.id)){s.status='lost';s.endReason=`Required transport destroyed: ${vehicle.name}. Protect the convoy and repair immobilized vehicles.`;}
@@ -1112,6 +1180,8 @@ function aiReconApproach(s,leader,p){
 function aiTarget(s){
   const p=phase(s),leader=currentLeader(s);
   if(!p)return{x:leader.x,y:leader.y};
+  const evacuation=tankEvacuationTarget(s,leader);
+  if(evacuation){describeLeader(s,'Clearing the burning tank · keep away from the ammunition');return evacuation;}
   if(leader.vehicleId!=null){
     const foot=activeFootHuman(s);
     describeLeader(s,foot?`Infantry with ${foot.name} · ${leader.name} crews the vehicle`:p.crewTask?'Crew follows the marked vehicle route':'Vehicle stopped · use a soldier on foot for this task');
@@ -1207,6 +1277,8 @@ function updateSquad(s,inputs,dt,frameStart=s.time-dt){
     a.observing=false;
     a.nightVision=canUseNightVision(a)&&nightMission(s);
     const previousAngle=a.angle;
+    const evacuation=tankEvacuationTarget(s,a);
+    if(evacuation){navigate(s,a,evacuation,movementSpeed(a)*1.12,dt,18);a.tactic='evacuating';continue;}
     if(yieldToFriendlyVehicle(s,a,dt))continue;
     if(flashIntensity(a,s.time)>.25){a.moving=false;a.tactic='disoriented';continue;}
     const loadout=roleProfile(a),enemy=targetFor(s,a,s.enemies,nightMission(s)?loadout.aiNightRange:loadout.aiRange);a.target=enemy?.id||null;
@@ -1568,7 +1640,7 @@ function updateMission(s,inputs,dt){
 function updateVisibility(s,dt){
   s.visibilityTimer-=dt;if(s.visibilityTimer>0)return;s.visibilityTimer=.12;const eyes=aliveSquad(s).filter(a=>flashIntensity(a,s.time)<.8);
   for(const e of [...s.enemies,...(s.allies||[]),...s.vehicles.filter(v=>v.team==='enemy')])e.visible=eyes.some(a=>{
-    const recovery=1-flashIntensity(a,s.time)*.8,range=visionRange(a,s.missionIndex,e)*recovery,glint=e.kind==='sniper'&&e.aimCharge>0?(nightMission(s)?520:760)*recovery:0;
+    const recovery=1-flashIntensity(a,s.time)*.8,range=observerVisionRange(s,a,e)*recovery,glint=e.kind==='sniper'&&e.aimCharge>0?(nightMission(s)?520:760)*recovery*observerVisionScale(s,a):0;
     return distance(a,e)<Math.max(range,glint)&&combatLOS(s,a,e);
   });
 }
@@ -1584,13 +1656,14 @@ function advanceSimulation(s,input,dt){
   if(s.status!=='playing')return s;dt=clamp(finite(dt),0,.05);if(!dt)return s;const frameStart=s.time;s.time+=dt;s.stats.elapsed=s.time;s.interactionPrompt='';
   if(s.coop)syncCoopControl(s);
   syncVehicleCrew(s);
+  updateTankCrewSafety(s,{radio,onEvacuate:onTankEvacuate});
   updateCrewRegroup(s,{radio,onDismount:onCrewDismount});
   for(const a of [...s.squad,...(s.allies||[]),...s.enemies]){a.cooldown=Math.max(0,(a.cooldown||0)-dt);a.grenadeCooldown=Math.max(0,(a.grenadeCooldown||0)-dt);a.rocketCooldown=Math.max(0,(a.rocketCooldown||0)-dt);a.handThrowCooldown=Math.max(0,(a.handThrowCooldown||0)-dt);a.suppression=Math.max(0,(a.suppression||0)-dt*.22);if(a.reloadTimer>0){a.reloadTimer-=dt;if(a.reloadTimer<=0){const add=Math.min(a.magSize-a.ammo,a.reserve);a.ammo+=add;a.reserve-=add;a.reloadTimer=0;soundEvent(s,'reload_end',a);}}}
   updateIndependentOrders(s,dt,fieldHooks);
   advanceFieldCasualties(s,dt,fieldHooks);
   updateSquad(s,input,dt,frameStart);updateAllies(s,dt,frameStart);updateEnemies(s,dt,frameStart);
   updateHostileShouts(s,dt,{soundEvent});
-  updateArmoredVehicles(s,dt,{combatLOS,isControlled:controlled,inputFor:(state,actor)=>inputFor(state,actor,input),fire:(state,vehicle,target,shot)=>fireVehicle(state,vehicle,target,shot,frameStart),radio});
+  updateArmoredVehicles(s,dt,{combatLOS,isControlled:controlled,inputFor:(state,actor)=>inputFor(state,actor,input),fire:(state,vehicle,target,shot)=>fireVehicle(state,vehicle,target,shot,frameStart),tankEvent:tankDamageEvent,radio});
   syncVehicleCrew(s);
   updateBullets(s,dt,frameStart);updateGrenades(s,dt,frameStart);updateCivilians(s,dt);
   updateVehicleRepairs(s,input,dt);

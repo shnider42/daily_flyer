@@ -1,4 +1,5 @@
 import { isSquadCommander, roleProfile } from './squad-roles.mjs';
+import { tankCapabilities, tankDamageStatus, tankRepairPlan } from './tank-damage.mjs';
 
 // Plain-language help uses only the current objective and the player's known state.
 // It never reads future stages, hidden enemies, or changes simulation behavior.
@@ -12,6 +13,37 @@ const controlName = (bind, action, fallback) => {
   return label && label !== 'Unbound' ? label : fallback;
 };
 const holdControl = (bind, touch) => touch ? 'Hold Assist' : `Hold ${controlName(bind, 'interact', 'the Assist control')}`;
+
+/** Readable component feedback comes from the same public condition used by
+ * both crews and AI. No hidden damage schedules or enemy targeting are read. */
+export function tankConditionGuidance(vehicle, { bind, touch = false, seat = null } = {}) {
+  if (vehicle?.kind !== 'tank' || !vehicle.tankDamage) return null;
+  const condition = vehicle.tankDamage, components = condition.components || {};
+  const capabilities = tankCapabilities(vehicle), faults = tankDamageStatus(vehicle), repair = tankRepairPlan(vehicle);
+  const burning = condition.fire === 'burning', cooking = condition.fire === 'cookoff';
+  const wrecked = !!vehicle.wreck || vehicle.hp <= 0;
+  const labels = { leftTrack: 'LEFT TRACK OUT', rightTrack: 'RIGHT TRACK OUT', engine: 'ENGINE OUT', turret: 'TURRET JAMMED', gun: 'CANNON OUT', optics: 'OPTICS OUT', ammoRack: 'AMMO RACK HIT' };
+  const priority = seat === 'driver' ? ['engine', 'leftTrack', 'rightTrack', 'optics', 'turret', 'gun', 'ammoRack'] : ['gun', 'turret', 'optics', 'engine', 'leftTrack', 'rightTrack', 'ammoRack'];
+  const failed = priority.filter(id => Number.isFinite(components[id]) && components[id] <= 0);
+  const urgent = burning || cooking;
+  const summary = faults.map(fault => fault.label).join(' · ');
+  const compact = cooking ? 'AMMO COOKOFF · BAIL OUT' : burning ? 'ENGINE FIRE · BAIL OUT' : wrecked ? condition.destruction === 'ammo-detonation' ? 'AMMO DETONATED' : 'TANK WRECKED'
+    : failed.length ? labels[failed[0]] + (failed.length > 1 ? ` · +${failed.length - 1} fault${failed.length > 2 ? 's' : ''}` : '') : faults.length ? faults[0].label : '';
+  const progress = repair && vehicle.repairProgress > 0 ? ` · ${Math.min(100, Math.floor(vehicle.repairProgress / repair.duration * 100))}%` : '';
+  const hold = holdControl(bind, touch), dismount = touch ? 'Open Crew and dismount' : `${controlName(bind, 'crewInteract', 'Dismount')}: dismount`;
+  const repairText = repair ? `${repair.label}${progress}. On foot, ${hold.replace(/^Hold /, 'hold ')} beside the stopped tank for ${repair.duration} seconds. Repairs do not restore hull health or ammunition.` : '';
+  const warning = cooking ? `${seat ? `${dismount} and get clear` : 'Keep clear'}. Ammunition is cooking off; this tank cannot be repaired.`
+    : burning ? `${seat ? `${dismount}. ` : ''}${hold} beside the tank to extinguish the fire${(vehicle.ammo?.cannon || 0) + (vehicle.ammo?.mg || 0) > 0 ? ' before ammunition ignites' : ''}.` : '';
+  const driverHint = !capabilities.canMove && !wrecked ? 'Movement disabled. Check the failed track or engine in Crew.' : '';
+  const gunnerHint = !capabilities.canFireCannon && !wrecked ? 'Cannon disabled. Dismount for repairs; stored shells are still shown.'
+    : !capabilities.canTraverse && !wrecked ? capabilities.canMove ? 'Turret jammed. Turn the hull to aim; the cannon stays at its fixed bearing.'
+      : 'Turret jammed. The cannon is fixed at its current bearing; repair mobility to turn the hull and aim.' : '';
+  const sightHint = capabilities.visionScale < 1 && !wrecked ? 'Optics damaged. Crew sight is reduced; nearby squadmates can still spot.' : '';
+  const status = cooking ? 'COOKOFF' : burning ? 'FIRE' : wrecked ? 'WRECKED' : seat === 'driver' && !capabilities.canMove ? 'IMMOBILIZED'
+    : seat === 'gunner' && !capabilities.canFireCannon ? 'CANNON OUT' : !capabilities.canTraverse ? 'TURRET JAM' : capabilities.visionScale < 1 ? 'OPTICS' : '';
+  return { faults, capabilities, repair, summary, compact, urgent, warning, repairText, driverHint, gunnerHint, sightHint, status,
+    tone: urgent || wrecked || faults.some(fault => fault.severity === 'danger') ? 'danger' : faults.some(fault => fault.severity === 'warning') ? 'warning' : 'info' };
+}
 
 export function guidanceDescription(level) {
   if (levelOf(level) === 'simple') return 'Larger text, plain explanations, and a short hands-on introduction. Learn one thing at a time. Combat difficulty is a separate setting.';

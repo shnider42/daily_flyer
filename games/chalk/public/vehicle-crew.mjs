@@ -40,10 +40,18 @@ export function vehicleForActor(state, actorOrId) {
 }
 export function vehicleStopped(vehicle) { return Math.abs(vehicle?.speed || 0) <= CREW_LIMITS.stoppedSpeed && !vehicle?.moving; }
 
+function unsafeTankBoardingReason(vehicle) {
+  if (vehicle?.kind !== 'tank') return null;
+  if (vehicle.tankDamage?.fire === 'cookoff') return 'Ammunition is cooking off. Keep clear of this tank.';
+  if (vehicle.tankDamage?.fire === 'burning') return 'This tank is burning. Extinguish the fire from outside before boarding.';
+  return null;
+}
+
 function boardReason(state, actor, vehicle, seat) {
   if (!standing(actor)) return 'Only a standing squad member can board.';
   if (actor.vehicleId != null) return 'Already in a vehicle.';
   if (!vehicle?.crewEnabled || !['apc', 'tank'].includes(vehicle.kind) || vehicle.team === 'enemy') return 'No friendly crewable vehicle nearby.';
+  const unsafe = unsafeTankBoardingReason(vehicle); if (unsafe) return unsafe;
   if (vehicle.wreck || vehicle.hp <= 0) return 'This vehicle is wrecked.';
   if (!vehicleStopped(vehicle)) return 'Wait for the vehicle to stop.';
   if (distance(actor, vehicle) > CREW_LIMITS.boardRange) return 'Move closer to the vehicle.';
@@ -104,7 +112,7 @@ function activeCompanionRequests(state) {
     const requester = actorById(state, request.requesterId), companion = actorById(state, request.actorId);
     const vehicle = findArmoredVehicle(state, vehicleId);
     if (state.status !== 'playing' || state.time >= request.until || !standing(requester) || !human(state, requester) ||
-      !vehicle?.crewEnabled || vehicle.wreck || vehicle.hp <= 0 || vehicle.team === 'enemy' ||
+      !vehicle?.crewEnabled || vehicle.wreck || vehicle.hp <= 0 || vehicle.team === 'enemy' || unsafeTankBoardingReason(vehicle) ||
       requester.vehicleId !== vehicle.id || requester.vehicleSeat !== request.requesterSeat ||
       vehicle.crew?.[request.requesterSeat] !== requester.id || vehicle.crew?.[request.seat] != null ||
       !standing(companion) || human(state, companion) || reconnectReserved(state, companion) || companion.vehicleId != null) requests.delete(vehicleId);
@@ -235,6 +243,33 @@ export function updateCrewRegroup(state, hooks = {}) {
   return released;
 }
 
+/** AI crew abandon a burning tank through the same physical hatches used by
+ * players. Human and reconnect-reserved occupants retain their own decisions. */
+export function updateTankCrewSafety(state, hooks = {}) {
+  if (state?.status !== 'playing') return [];
+  const released = [];
+  for (const vehicle of state.vehicles || []) {
+    if (!vehicle.crewEnabled || vehicle.kind !== 'tank' || vehicle.wreck || vehicle.tankDamage?.fire !== 'burning') continue;
+    const driver = actorById(state, vehicle.crew?.driver);
+    if (standing(driver) && !human(state, driver) && !reconnectReserved(state, driver)) {
+      vehicle.speed = 0; vehicle.moving = false; vehicle.engineRunning = false;
+    }
+    if (!vehicleStopped(vehicle)) continue;
+    let changed = false;
+    for (const seat of CREW_SEATS) {
+      const actor = actorById(state, vehicle.crew?.[seat]);
+      if (!standing(actor) || human(state, actor) || reconnectReserved(state, actor)) continue;
+      const point = vehicleExitPoint(state, vehicle, actor);
+      if (!point) continue;
+      leave(vehicle, actor, point); resetCrewControl(state, vehicle);
+      hooks.onEvacuate?.(state, actor, vehicle);
+      released.push(actor.id); changed = true;
+    }
+    if (changed) hooks.radio?.(state, 'CREW', 'Fire in the tank! Bailing out. Keep clear of the ammunition.');
+  }
+  return released;
+}
+
 /** The same validation supplies UI reasons and authoritative transition rules. */
 export function getVehicleCrewStatus(state, actorId = state?.playerId) {
   const actor = actorById(state || {}, actorId), mountedVehicle = vehicleForActor(state || {}, actor);
@@ -250,7 +285,8 @@ export function getVehicleCrewStatus(state, actorId = state?.playerId) {
     canBoard: !mountedVehicle && !reason, boardReason: reason,
     canExit: !!mountedVehicle && standing(actor) && stopped && !!exitPoint,
     exitReason: !mountedVehicle ? null : !standing(actor) ? 'This crew member needs assistance.' : !stopped ? 'Stop the vehicle before dismounting.' : !exitPoint ? 'All exits are blocked. Move to open ground.' : null,
-    canSwitch: !!mountedVehicle && standing(actor) && stopped && !candidate.wreck && candidate.crew?.[opposite] == null,
+    canSwitch: !!mountedVehicle && standing(actor) && stopped && !candidate.wreck && !unsafeTankBoardingReason(candidate) && candidate.crew?.[opposite] == null,
+    switchReason: mountedVehicle ? unsafeTankBoardingReason(candidate) : null,
     nearbyCompanion, boardingCompanion };
 }
 
@@ -279,6 +315,7 @@ export function requestVehicleAction(state, actorId, payload = {}) {
   if (payload.action === 'seat') {
     const seat = payload.seat || (actor.vehicleSeat === 'driver' ? 'gunner' : 'driver');
     if (mounted.wreck) return reject('This vehicle is wrecked. Dismount when an exit is clear.');
+    if (unsafeTankBoardingReason(mounted)) return reject('Fire aboard. Dismount through a clear hatch instead of changing stations.');
     if (seat === actor.vehicleSeat) return reject('Already at that station.');
     if (mounted.crew[seat] != null) return reject('That station is occupied.');
     mounted.crew[actor.vehicleSeat] = null; occupy(mounted, actor, seat);

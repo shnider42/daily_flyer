@@ -1069,6 +1069,14 @@ body.field-hud:not(.touch)[data-reduced-motion="true"] #hud * { transition: none
 .crew-companion{display:flex;align-items:center;gap:9px;min-height:44px;margin:3px 0;color:#cbd7bd;font:12px/1.4 Arial,sans-serif;cursor:pointer}
 .crew-companion input{width:20px;height:20px;flex:none;accent-color:#bccf91}
 .vehicle-crew .crew-hint{margin:8px 0 0;color:#a6baa0;font-size:11px;max-width:330px}
+.vehicle-crew .crew-systems{padding:7px 9px;border-left:2px solid #c8af75;background:#bd9e4e0f;color:#ead6a1;font-size:13px;line-height:1.45}
+.vehicle-crew .crew-systems[data-tone="danger"]{border-color:#e6a27d;background:#642b1f38;color:#ffdbba}
+.vehicle-crew .crew-repair{margin-top:9px;color:#d0d7bc;font-size:12px;line-height:1.45}
+.vehicle-fault{margin:7px 0 0;border-left:2px solid #d4b574;padding:4px 6px;color:#f0dbad;font:600 12px/1.35 var(--mono);overflow-wrap:anywhere}
+.vehicle-fault[data-tone="danger"]{border-color:#ef9d76;color:#ffe1c8;background:#53271fc9}
+.vehicle-fault[hidden]{display:none}
+.touch .weapon-panel .vehicle-fault{grid-column:1/-1;margin:3px 0 0;padding:3px 5px;font:600 12px/1.3 Arial,sans-serif}
+.touch[data-guidance="expert"] .context-hint[data-tone="danger"]{display:block}
 #touchVehicleCrewHost:not(:has(.vehicle-crew:not([hidden]))){display:none}
 .touch .touch-gear-tray:has(#vehicleCrew:not([hidden])){display:block;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
 .touch .touch-gear-tray:has(#vehicleCrew:not([hidden]))>header{position:sticky;top:-9px;z-index:2;background:#14241c}

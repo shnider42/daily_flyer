@@ -3,6 +3,7 @@ import { observationHalfAngle, visionRange } from './squad-roles.mjs';
 import { flashIntensity } from './flash-status.mjs';
 import { DEFAULT_FOG_DENSITY, ORIGINAL_FOG_STYLE, fogAppearance, fogDrawStrength } from './fog-appearance.mjs';
 import { vehiclesBlockLine, vehicleHull, segmentVehicleEntry } from './armored-vehicles.mjs';
+import { tankVisionScale } from './tank-damage.mjs';
 
 const TAU = Math.PI * 2;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -12,6 +13,16 @@ export const FOG_STYLE = ORIGINAL_FOG_STYLE;
 /** Living, seeing eyes only. A casualty or blinded soldier cannot scout. */
 export function sightObservers(state) {
   return (state.squad || []).filter(actor => actor.alive !== false && !actor.downed && flashIntensity(actor, state.time) < .8 && Number.isFinite(actor.x) && Number.isFinite(actor.y));
+}
+
+/** Mounted eyes use their vehicle's damaged sights. Other soldiers can still
+ * share what they actually see; an authoritative contact never repairs a lens. */
+export function observerVisionScale(state, observer) {
+  const vehicle = observer?.vehicleId == null ? null : (state.vehicles || []).find(item => item.id === observer.vehicleId);
+  return vehicle ? tankVisionScale(vehicle, observer.vehicleSeat) : 1;
+}
+export function observerVisionRange(state, observer, point) {
+  return visionRange(observer, state.missionIndex, point) * observerVisionScale(state, observer);
 }
 
 /** First intersection of a unit direction with a solid rectangle, without allocations. */
@@ -57,12 +68,13 @@ function smokeBlocks(state, observer, point, length) {
 export function squadCanSeePoint(state, point, { ignoreRange = false } = {}) {
   if (!state?.world || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return false;
   const walls = getSolidWalls(state.world);
-  for (const observer of sightObservers(state)) {
+  const observers = sightObservers(state), damagedSights = observers.some(observer => observerVisionScale(state, observer) < 1);
+  for (const observer of observers) {
     const dx = point.x - observer.x, dy = point.y - observer.y, length = Math.hypot(dx, dy);
     const dazzle = flashIntensity(observer, state.time);
     // A stale authoritative contact or a distant report cannot bypass the
     // current listener's impairment. Unaffected squad eyes still share sight.
-    if ((!ignoreRange || dazzle > 0) && length > visionRange(observer, state.missionIndex, point) * (1 - dazzle * .8)) continue;
+    if ((!ignoreRange || dazzle > 0 || damagedSights) && length > observerVisionRange(state, observer, point) * (1 - dazzle * .8)) continue;
     if (length < .001) return true;
     let blocked = false;
     for (const wall of walls) {
@@ -94,7 +106,7 @@ function smokeRayLimit(observer, dx, dy, smoke, limit) {
 export function sightPolygon(state, observer) {
   const dazzle = flashIntensity(observer, state.time), recovery = 1 - dazzle * .8;
   if (dazzle >= .8) return { observerId: observer.id, origin: { x: observer.x, y: observer.y }, points: [] };
-  const world = state.world, maxRange = visionRange(observer, state.missionIndex) * recovery;
+  const world = state.world, maxRange = observerVisionRange(state, observer) * recovery;
   const hulls = (state.vehicles || []).filter(v => Number.isFinite(segmentVehicleEntry(v, { x: v.x - 200, y: v.y }, v)) && segmentVehicleEntry(v, observer, observer) !== 0).map(vehicleHull);
   const walls = [...getSolidWalls(world), ...hulls].filter(wall => {
     const x = clamp(observer.x, wall.x, wall.x + (wall.w ?? wall.width));
@@ -115,7 +127,7 @@ export function sightPolygon(state, observer) {
   // Shared masonry endpoints are also deduplicated before this bounded pass.
   for (const point of corners.values()) {
     const dx = point.x - observer.x, dy = point.y - observer.y, distance = Math.hypot(dx, dy);
-    if (distance < .001 || distance > visionRange(observer, state.missionIndex, point) * recovery + .01) continue;
+    if (distance < .001 || distance > observerVisionRange(state, observer, point) * recovery + .01) continue;
     let blocked = false;
     for (const wall of walls) {
       if (rayWallDistance(observer.x, observer.y, dx / distance, dy / distance, wall, distance) < distance - .01) { blocked = true; break; }
@@ -135,7 +147,7 @@ export function sightPolygon(state, observer) {
   const points = [];
   for (const angle of [...angles].sort((a, b) => a - b)) {
     const dx = Math.cos(angle), dy = Math.sin(angle);
-    let length = visionRange(observer, state.missionIndex, { x: observer.x + dx * maxRange, y: observer.y + dy * maxRange }) * recovery;
+    let length = observerVisionRange(state, observer, { x: observer.x + dx * maxRange, y: observer.y + dy * maxRange }) * recovery;
     // Keep the mask inside the district; overscan remains an unobtrusive border.
     if (dx > .000001) length = Math.min(length, (world.width - observer.x) / dx);
     else if (dx < -.000001) length = Math.min(length, -observer.x / dx);

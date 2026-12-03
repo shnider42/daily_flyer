@@ -9,6 +9,7 @@ import { BlastPresentation, BLAST_LIMITS, blastStrength, sampleBlast, breachRubb
 import { SCOPE_FOCUS, scopeProfile, scopeStatus, opticsBearing, scopeControls, scopeAngleDelta, followScopeAngle, scopeRayTarget } from './specialist-optics.mjs';
 import { segmentVehicleEntry } from './armored-vehicles.mjs';
 import { battlefieldCacheSize, battlefieldPalette, drawBattlefieldTerrain, drawBattlefieldRoad, terrainMapColor } from './battlefield-rendering.mjs';
+import { TankPresentation, TANK_VISUAL_LIMITS, drawTankModel, sampleTankDamage, sampleTankEvent, drawTankDamage } from './tank-rendering.mjs';
 
 const TAU = Math.PI * 2;
 const COLORS = {
@@ -173,6 +174,8 @@ export class Renderer {
     this.muzzleStateTime = null;
     this.gunplay = new GunplayPresentation();
     this.blasts = new BlastPresentation();
+    this.tanks = new TankPresentation();
+    this.tankMasks = new Map();
     this.projectileStateTime = null; this.projectileFrameAt = null;
     this.flashMasks = new Map(); this.flashWorld = null;
     this.dust = Array.from({length:32}, (_, i) => ({x:hash(i+2), y:hash(i+23), speed:4+hash(i+99)*8, alpha:.07+hash(i+35)*.08, size:1+hash(i+56)*2, phase:i}));
@@ -380,6 +383,83 @@ export class Renderer {
 
   updateBlasts(state, view = {}) {
     this.blasts.update(state, view, (point, event) => this.blastVisible(state, point, view, event));
+  }
+
+  tankVisible(state, vehicle, view = {}, point = vehicle) {
+    if (view.menu || view.showMap || !this.inView(point.x, point.y, 190) || this.houseVisibility(point, view) <= .9) return false;
+    // Freeze only already witnessed armor when mission loss removes the final
+    // living observer. This never discovers another hostile behind the fog.
+    if (state.status && state.status !== 'playing' && this.tanks.terminalWitness(vehicle.id)) return true;
+    if (vehicle.team === 'enemy' && !enemyInSharedSight(state, vehicle)) return false;
+    // A component's own hull must not block its sparks, smoke or detached roof.
+    return squadCanSeePoint(state, { ...point, id: vehicle.id });
+  }
+
+  updateTanks(state, view = {}) {
+    const previous = this.tanks.scene;
+    this.tanks.update(state, view, vehicle => this.tankVisible(state, vehicle, view));
+    if (previous !== this.tanks.scene) this.tankMasks.clear();
+    const ids = new Set((state.vehicles || []).filter(v => v.kind === 'tank').map(v => v.id));
+    for (const id of this.tankMasks.keys()) if (!ids.has(id)) this.tankMasks.delete(id);
+  }
+
+  tankMask(vehicle) {
+    let mask = this.tankMasks.get(vehicle.id);
+    if (!mask || mask.x !== vehicle.x || mask.y !== vehicle.y) {
+      mask = { x: vehicle.x, y: vehicle.y }; this.tankMasks.set(vehicle.id, mask);
+    }
+    return mask;
+  }
+
+  tankSprite(name) {
+    const stops = name === 'tank-internal-heat' ? [[0, 'rgba(255,247,204,.98)'], [.22, 'rgba(255,209,115,.92)'], [.56, 'rgba(217,120,49,.65)'], [1, 'rgba(170,79,32,0)']] :
+      name === 'tank-ground-dust' ? [[0, 'rgba(178,162,128,.88)'], [.4, 'rgba(151,141,111,.62)'], [1, 'rgba(125,121,99,0)']] :
+      name === 'tank-engine-smoke' ? [[0, 'rgba(143,151,132,.76)'], [.46, 'rgba(115,125,108,.5)'], [1, 'rgba(105,116,99,0)']] :
+      [[0, 'rgba(25,31,24,.95)'], [.45, 'rgba(45,49,37,.78)'], [1, 'rgba(60,62,47,0)']];
+    return this.radialSprite(name, stops);
+  }
+
+  drawTankEffects(ctx, state, view = {}) {
+    if (view.menu || view.showMap || !blastStrength(view)) return;
+    const tanks = (state.vehicles || []).filter(v => v.kind === 'tank');
+    const terminal = this.tanks.finishTime !== null;
+    const options = { ...view, terminal, terminalAt: this.tanks.finishTime };
+    const paint = (vehicle, sample, mask) => {
+      if (!sample || !this.tankVisible(state, vehicle, view)) return;
+      ctx.save(); this.clipGunplay(ctx, mask, state, 190);
+      drawTankDamage(ctx, sample, { sprite: name => this.tankSprite(name), visible: point => this.tankVisible(state, vehicle, view, point) });
+      ctx.restore();
+    };
+    // The immutable state supplies all continuing failures, including late join.
+    const visibleTanks = tanks.filter(v => this.tankVisible(state, v, view)).sort((a, b) => distance(a, this.camera) - distance(b, this.camera));
+    const limit = view.quality === 'performance' ? TANK_VISUAL_LIMITS.performanceVehicles : TANK_VISUAL_LIMITS.vehicles;
+    for (const vehicle of visibleTanks.slice(0, limit))
+      paint(vehicle, sampleTankDamage(vehicle, this.tanks.clock, options), this.tankMask(vehicle));
+    for (const event of this.tanks.active) {
+      const vehicle = tanks.find(v => v.id === event.vehicleId); if (!vehicle) continue;
+      event.mask ||= { x: event.x, y: event.y };
+      paint(vehicle, sampleTankEvent(event, this.tanks.clock, options), event.mask);
+    }
+  }
+
+  drawTankOptics(state, view = {}) {
+    if (view.menu || view.showMap) return;
+    const player = (state.squad || []).find(actor => actor.id === (view.followActorId || state.playerId));
+    const tank = player?.vehicleId == null ? null : (state.vehicles || []).find(v => v.id === player.vehicleId && v.kind === 'tank');
+    if (!tank || tank.wreck || player.alive === false || !(tank.tankDamage?.components?.optics <= 0)) return;
+    const ctx = this.ctx, width = this.width, height = this.height;
+    ctx.save();
+    // A damaged periscope has a dead border and fixed glass fractures. The
+    // simulation's actual sight range still decides every visible contact.
+    ctx.fillStyle = 'rgba(10,22,18,.26)'; ctx.fillRect(0, 0, width, 19); ctx.fillRect(0, height - 19, width, 19);
+    ctx.fillRect(0, 19, 22, height - 38); ctx.fillRect(width - 22, 19, 22, height - 38);
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? 17 : width - 17, d = -side;
+      line(ctx, x, height * .25, x + d * 33, height * .25 + 18, 'rgba(195,215,192,.32)', 1);
+      line(ctx, x + d * 33, height * .25 + 18, x + d * 21, height * .25 + 45, 'rgba(195,215,192,.25)', .8);
+      line(ctx, x + d * 33, height * .25 + 18, x + d * 62, height * .25 + 29, 'rgba(14,26,20,.56)', 1.1);
+    }
+    ctx.restore();
   }
 
   drawBlastChip(ctx, chip, alpha = 1) {
@@ -1351,8 +1431,25 @@ export class Renderer {
     }
   }
 
-  drawVehicle(ctx, v, time, simulationTime = time, crewSeat = null) {
+  drawVehicle(ctx, v, time, simulationTime = time, crewSeat = null, view = {}, state = null) {
     if (v.kind === 'helicopter' || v.kind === 'crash') { this.drawHelicopter(ctx, v.x, v.y, finite(v.angle), false, time); return; }
+    if (v.kind === 'tank') {
+      const wrecked = v.wreck || v.destroyed || (v.hp ?? 1) <= 0;
+      ctx.save();
+      if (state && !view.showMap) this.clipGunplay(ctx, this.tankMask(v), state, 190);
+      drawTankModel(ctx, v, { time, simulationTime, damageTime: this.tanks.clock, zoom: this.camera.zoom, crewSeat,
+        reducedMotion: view.reducedMotion, visible: state ? point => this.tankVisible(state, v, view, point) : undefined });
+      ctx.restore();
+      if (crewSeat && !wrecked && this.camera.zoom > .45) this.worldLabel(v.x, v.y + finite(v.hullLength, 94) / 2 + 20 / this.camera.zoom, crewSeat === 'driver' ? 'YOU · DRIVER' : 'YOU · GUNNER', COLORS.player, 10);
+      const fire = v.tankDamage?.fire, hostile = v.team === 'enemy';
+      const warning = fire === 'cookoff' ? 'AMMO COOKOFF · KEEP CLEAR' :
+        fire === 'burning' ? wrecked ? 'WRECK FIRE · KEEP CLEAR' : hostile ? 'ENGINE FIRE' : 'ENGINE FIRE · BAIL OUT' :
+        wrecked ? v.tankDamage?.destruction === 'cookoff' ? 'BURNED-OUT WRECK' : 'WRECK' :
+        v.disabled ? hostile ? 'IMMOBILIZED' : 'IMMOBILIZED · AID TO REPAIR' : null;
+      if (warning && this.camera.zoom > .55) this.worldLabel(v.x, v.y - finite(v.hullWidth, 56) / 2 - 16, warning, fire === 'burning' || fire === 'cookoff' ? '#efb284' : wrecked ? '#a4ae96' : '#e1c798', 10);
+      else if (v.waiting && this.camera.zoom > .55) this.worldLabel(v.x, v.y - 34, typeof v.waiting === 'string' ? v.waiting : 'CONVOY WAITING', '#e1c798', 11);
+      return;
+    }
     ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(finite(v.angle));
     const w = finite(v.hullLength, finite(v.w, 64)), h = finite(v.hullWidth, finite(v.h, 34)), tank = v.kind === 'tank', apc = v.kind === 'apc' || tank;
     const hostile = v.team === 'enemy', wrecked = v.destroyed || (v.hp ?? 1) <= 0;
@@ -2461,6 +2558,7 @@ export class Renderer {
     this.updateMuzzleFlashes(state, view);
     this.updateGunplay(state, view);
     this.updateBlasts(state, view);
+    this.updateTanks(state, view);
     const ctx = this.ctx;
     ctx.imageSmoothingQuality = this.quality === 'high' ? 'high' : 'low';
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); ctx.fillStyle = view.showMap ? '#101b17' : '#252f28'; ctx.fillRect(0, 0, this.width, this.height);
@@ -2497,7 +2595,11 @@ export class Renderer {
     this.drawOperationObjects(ctx, state, view);
     this.drawObjective(state, time, view); this.drawStoryOpportunities(state, view); this.drawOrder(state, time, view);
     const crewPlayer = (state.squad || []).find(actor => actor.id === state.playerId);
-    for (const v of state.vehicles || []) if ((v.team !== 'enemy' || enemyInSharedSight(state, v)) && this.inView(v.x, v.y, 140)) this.drawVehicle(ctx, v, time, state.time || 0, crewPlayer?.vehicleId === v.id ? crewPlayer.vehicleSeat : null);
+    for (const v of state.vehicles || []) {
+      const witnessedEnd = v.kind === 'tank' && !view.showMap && !view.menu && state.status !== 'playing' && this.tanks.terminalWitness(v.id);
+      if ((v.team !== 'enemy' || enemyInSharedSight(state, v) || witnessedEnd) && this.inView(v.x, v.y, 140) && (v.kind !== 'tank' || this.houseVisibility(v, view) > .9))
+        this.drawVehicle(ctx, v, time, state.time || 0, crewPlayer?.vehicleId === v.id ? crewPlayer.vehicleSeat : null, view, state);
+    }
     this.visibleEnemies.length = 0;
     for (const actor of state.enemies || []) if (actor.alive !== false && this.inView(actor.x, actor.y, 65) && this.houseVisibility(actor, view) > .01 && this.actorVisible(state, actor)) this.visibleEnemies.push(actor);
     this.visibleAllies.length = 0;
@@ -2512,6 +2614,7 @@ export class Renderer {
       this.drawActor(ctx, actor, state, time, view); ctx.restore();
     }
     this.drawEffects(ctx, state, time, view);
+    this.drawTankEffects(ctx, state, view);
     for (const smoke of state.smokes || []) if (this.inView(smoke.x, smoke.y, finite(smoke.radius, 90) * 1.5)) this.drawSmoke(ctx, smoke, time);
     // The wreck's rising plume stays separate from gameplay smoke and drifts with the wind.
     const wrecks = (state.vehicles || []).filter(v => v.kind === 'helicopter' || v.kind === 'crash');
@@ -2543,6 +2646,7 @@ export class Renderer {
         ctx.fillText(view.mapLegend || 'Bright: squad sight · Dim: explored · Dark: unseen · Blue: ping', safe.cx, view.touch ? safe.top + 21 : 39, Math.max(1, safe.width - 12));
       }
     }
+    this.drawTankOptics(state, view);
     this.drawFlashExposure(state, view);
   }
 

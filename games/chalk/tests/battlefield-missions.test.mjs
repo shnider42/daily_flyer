@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, step, requestVehicleAction, requestArmorOrder, selectSquadMember, hasLineOfSight } from '../public/sim.mjs';
 import { getVehicleCrewStatus } from '../public/vehicle-crew.mjs';
 import { pointBlockedByVehicle, vehicleRepairTarget } from '../public/armored-vehicles.mjs';
+import { tankRepairPlan } from '../public/tank-damage.mjs';
 import { getMovementSolids } from '../public/building-geometry.mjs';
 import { quietMission, navigationInput } from './mission-navigation-helper.mjs';
 
@@ -15,7 +16,6 @@ const standing = actor => actor.alive && !actor.downed;
 // remove combat actors/ammunition; Standard cases retain normal combat.
 function playBattlefield(state, { seconds = 480, combat = false } = {}) {
   let actor = state.squad.find(soldier => soldier.id === state.playerId);
-  const originalGunner = actor;
   const tank = state.vehicles.find(vehicle => vehicle.crewEnabled && vehicle.kind === 'tank');
   const identities = state.squad.map(soldier => soldier.id), reached = new Set(), trace = [];
   let previousStage = -1, boarded = 0, dismounted = 0, shots = 0, footWorker = null;
@@ -29,18 +29,38 @@ function playBattlefield(state, { seconds = 480, combat = false } = {}) {
     // In live fire a two-person tank needs its gunner while another squad
     // member does the foot task. Use the game's ordinary squad selection;
     // the abandoned gunner remains the same living AI crew member.
-    if (combat && originalGunner.vehicleId != null) {
-      if (!phase.crewTask || tank.disabled) {
-        footWorker ||= state.squad.find(soldier => soldier.vehicleId == null && standing(soldier));
+    const repair = combat && tankRepairPlan(tank);
+    const gunner = state.squad.find(soldier => soldier.id === tank.crew?.gunner && standing(soldier));
+    const footAvailable = state.squad.some(soldier => soldier.vehicleId == null && standing(soldier));
+    const armorThreat = state.vehicles.some(vehicle => vehicle.team === 'enemy' && !vehicle.wreck && vehicle.visible && distance(vehicle, tank) < 1150);
+    const casualty = combat && (footAvailable || !armorThreat) && [...state.squad, ...state.survivors.filter(person => person.stabilized)]
+      .find(person => person.alive && person.downed && person.vehicleId == null);
+    // A stopped tank can need several separate repairs even after its tracks
+    // work again. Hold through the full Aid plan, then use the actual current
+    // crew stations: a bailout and reboarding can swap the original roles.
+    if ((repair || casualty) && !tank.holdPosition) {
+      if (gunner && actor !== gunner && selectSquadMember(state, gunner.id)) actor = gunner;
+      requestArmorOrder(state, 'hold', actor.id);
+    }
+    if (combat && gunner) {
+      if (!phase.crewTask || repair || casualty) {
+        if (!footWorker || !standing(footWorker) || footWorker.vehicleId != null) footWorker = state.squad.find(soldier => soldier.vehicleId == null && standing(soldier));
         if (footWorker && standing(footWorker) && actor !== footWorker && selectSquadMember(state, footWorker.id)) actor = footWorker;
-      } else if (actor !== originalGunner && selectSquadMember(state, originalGunner.id)) actor = originalGunner;
+      } else if (actor !== gunner && selectSquadMember(state, gunner.id)) actor = gunner;
     }
     let input = {};
-    if (combat && tank.disabled && !tank.wreck) {
+    if (repair) {
       if (actor.vehicleId != null && getVehicleCrewStatus(state, actor.id).canExit) {
         requestVehicleAction(state, actor.id, { action: 'exit', vehicleId: tank.id }); dismounted++;
       }
       if (actor.vehicleId == null) input = navigationInput(state, actor, vehicleRepairTarget(state, actor) || { ...tank, kind: 'repair' });
+    } else if (casualty) {
+      // Recover the real casualty through Aid. If both foot soldiers are down,
+      // the gunner waits for the armor contact to clear before dismounting.
+      if (actor.vehicleId != null && getVehicleCrewStatus(state, actor.id).canExit) {
+        if (requestVehicleAction(state, actor.id, { action: 'exit', vehicleId: tank.id }).ok) dismounted++;
+      }
+      if (actor.vehicleId == null) input = navigationInput(state, actor, casualty, { stopDistance: 35 });
     } else if (phase.crewTask) {
       if (actor.vehicleId == null) {
         if (distance(actor, tank) <= 111) {
@@ -62,9 +82,16 @@ function playBattlefield(state, { seconds = 480, combat = false } = {}) {
       const target = targets.filter(enemy => enemy.visible && distance(actor, enemy) < (actor.vehicleId ? 1150 : 560) && hasLineOfSight(state, actor, enemy) &&
         (actor.vehicleId == null || distance(actor, enemy) > 220 && [...state.squad, ...state.allies, ...state.survivors, ...state.civilians].every(friendly => !friendly.alive || distance(friendly, enemy) > 150)))
         .sort((a, b) => (a.kind === 'tank' ? -600 : 0) - (b.kind === 'tank' ? -600 : 0) + distance(actor, a) - distance(actor, b))[0];
-      if (target) input = { ...input, aimX: target.x, aimY: target.y, fire: frame % 20 !== 0, reload: !actor.ammo && actor.reserve > 0 };
+      if (target) {
+        const desired = Math.atan2(target.y - tank.y, target.x - tank.x);
+        const aimError = Math.abs(Math.atan2(Math.sin(desired - tank.turretAngle), Math.cos(desired - tank.turretAngle)));
+        // Wait for the reticle to settle on the target rather than spending a
+        // finite shell at the edge of the controller's permissive aim cone.
+        // Periodic releases also re-arm the trigger after a repaired weapon.
+        input = { ...input, aimX: target.x, aimY: target.y, fire: frame % 20 !== 0 && (actor.vehicleId == null || aimError < .018), reload: !actor.ammo && actor.reserve > 0 };
+      }
       if (actor.vehicleSeat === 'gunner') {
-        const stopForArmor = target?.kind === 'tank';
+        const stopForArmor = repair || casualty || target?.kind === 'tank';
         if (tank.holdPosition !== !!stopForArmor) requestArmorOrder(state, stopForArmor ? 'hold' : 'advance', actor.id);
       }
     }

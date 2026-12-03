@@ -24,9 +24,10 @@
  * Shared play has no global pause: opening a local menu sends neutral input.
  * Explicit neutral frames carry cancelActions:true to discard pending one-shots.
  */
-// Version 15 adds large battlefields, tank crews, and full-world aim coordinates.
+// Version 16 adds authoritative tank components, repair identity and timed
+// damage events. Private fire deadlines and burst schedules stay on the server.
 // Both ends refresh together; combat statistics remain server authoritative.
-export const PROTOCOL = 15;
+export const PROTOCOL = 16;
 export const SIMULATION_HZ = 30;
 export const INPUT_HZ = 30;
 export const SNAPSHOT_HZ = 10;

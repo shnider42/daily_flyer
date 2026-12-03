@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { createGame, step, requestVehicleAction, requestArmorOrder, selectSquadMember, getStoryLeaderId } from '../public/sim.mjs';
-import { getVehicleCrewStatus } from '../public/vehicle-crew.mjs';
+import { getVehicleCrewStatus, crewBoardTarget } from '../public/vehicle-crew.mjs';
+import { tankCapabilities, initializeTankDamage } from '../public/tank-damage.mjs';
+import { tankConditionGuidance } from '../public/guidance.mjs';
+import { publicVehicleView } from '../public/armored-vehicles.mjs';
+import { CoopStateHydrator } from '../public/coop-client.mjs';
 import { roleProfile, canObserve, canUseNightVision, observationBlocksFire, isSquadCommander } from '../public/squad-roles.mjs';
 import { HAND_GRENADES } from '../public/hand-grenades.mjs';
 import { GroundOrderTap, ThrowableDrag, touchGroundAction, touchIntent, touchFireThresholds } from '../public/touch-input.mjs';
@@ -80,8 +84,8 @@ function fixture({ role = 'grenadier', bindings = createDefaultBindings(), onlin
     canvas, window, document, game, keys: new Set(),
     preferences: { keyBindings: bindings, cameraZoom: 1, mobileCameraZoom: .75, guidance: 'expert', autoReload: false },
     mode: 'playing', paused: false, showMap: false, placingOrder: false, placingPing: false, gearOpen: false, crewPanelOpen: true, crewRegroupMode: false,
-    touch: false, soldierSelectionPending: false, soldierSelectionCheck: null, vehicleActionPending: false, vehicleTransition: null, vehicleTransitionCheck: null, storyCardOpen: false, dialogOpen: false, isOnline: online,
-    requestVehicleAction, requestArmorOrder, getVehicleCrewStatus, selectSquadMember, getStoryLeaderId, isSquadCommander, setTimeout, clearTimeout,
+    touch: false, soldierSelectionPending: false, soldierSelectionCheck: null, vehicleActionPending: false, vehicleTransition: null, vehicleTransitionCheck: null, vehicleWeaponState: null, storyCardOpen: false, dialogOpen: false, isOnline: online,
+    requestVehicleAction, requestArmorOrder, getVehicleCrewStatus, selectSquadMember, getStoryLeaderId, isSquadCommander, tankCapabilities, tankConditionGuidance, setTimeout, clearTimeout,
     coopCommandEpoch: null, onlineConnection: 'connected', lastRoomRoster: '', coopBusy: false,
     pointer: { x: 240, y: 180, valid: true, fire: false }, desktopPointerId: null,
     desktopWheelZoom: new DesktopWheelZoom(), equipmentWheelSteps: new EquipmentWheelSteps(), scopeWheelSteps: new EquipmentWheelSteps(), equipmentSelection: new EquipmentSelection(),
@@ -841,4 +845,148 @@ test('the companion option excludes a reconnect-reserved partner using the hydra
   assert.equal(f.state.$('crewCompanionOption').hidden, false);
   assert.ok(f.state.$('crewCompanionLabel').textContent.includes(status.boardingCompanion.name));
   assert.ok(!f.state.$('crewCompanionLabel').textContent.includes(game.squad.find(actor => actor.id === reservedId).name));
+});
+
+test('the production tank HUD distinguishes immobilization, cannon failure, turret jam and optics while keeping usable ammunition readable', () => {
+  const f = fixture({ mission: 15 });
+  f.state.updateHUD = () => f.state.updateVehicleUI();
+  f.keydown('KeyL');
+  const tank = getVehicleCrewStatus(f.state.game).vehicle, damage = initializeTankDamage(tank);
+  damage.components.leftTrack = 0; tank.disabled = true; tank.mobility = 0;
+  f.state.updateHUD();
+  assert.match(f.state.$('vehicleFault').textContent, /LEFT TRACK OUT/);
+  assert.match(f.state.$('crewSystems').textContent, /Left track disabled/);
+  assert.equal(f.state.$('vehicleFault').hidden, false);
+  assert.notEqual(f.state.$('reloadLabel').textContent, 'REPAIR');
+  f.mouseDown(); assert.equal(f.frame().fire, true, 'a track failure does not disable a working cannon');
+  damage.components.turret = 0; damage.weaponRevision++;
+  tank.cannonReload = 2.1;
+  f.state.updateHUD();
+  assert.match(f.state.$('equipmentHint').textContent, /repair mobility to turn the hull and aim/);
+  assert.equal(f.state.$('reloadLabel').textContent, 'RELOAD 2.1s', 'a jam does not hide the actual cannon reload');
+  f.frame(); f.mouseUp(); f.mouseDown(); assert.equal(f.frame().fire, true);
+  damage.components.gun = 0; damage.components.optics = 0; damage.weaponRevision++;
+  f.state.updateHUD();
+  assert.match(f.state.$('vehicleFault').textContent, /CANNON OUT/);
+  assert.match(f.state.$('crewSystems').textContent, /Main gun disabled/);
+  assert.match(f.state.$('crewSystems').textContent, /Optics shattered/);
+  assert.equal(f.state.$('reloadLabel').textContent, 'CANNON OUT');
+  assert.equal(f.state.$('ammo').textContent, String(tank.ammo.cannon));
+  assert.match(f.state.$('crewHint').textContent, /Crew sight is reduced/);
+  assert.equal(f.frame().fire, false);
+  f.keydown('KeyK');
+  f.state.updateHUD();
+  assert.match(f.state.$('vehicleFault').textContent, /^LEFT TRACK OUT/);
+  assert.equal(f.state.$('moveStickLabel').textContent, 'IMMOBILIZED');
+  assert.equal(f.state.$('moveStick').attributes['aria-disabled'], 'true');
+});
+
+test('tank failure and repair never rearm a held desktop trigger, including damage repaired between snapshots', () => {
+  for (const keyboard of [false, true]) {
+    const bindings = keyboard ? rebindControl(createDefaultBindings(), 'fire', 0, 'KeyF', { resolveConflict: true }).bindings : createDefaultBindings();
+    const f = fixture({ mission: 15, bindings }); f.keydown('KeyL');
+    const damage = initializeTankDamage(getVehicleCrewStatus(f.state.game).vehicle);
+    const press = () => keyboard ? f.keydown('KeyF') : f.mouseDown();
+    const release = () => keyboard ? f.keyup('KeyF') : f.mouseUp();
+    press(); assert.equal(f.frame().fire, true);
+    damage.components.gun = 0; damage.weaponRevision++;
+    assert.equal(f.frame().fire, false);
+    damage.components.gun = 100; damage.weaponRevision++;
+    assert.equal(f.frame().fire, false, 'repair does not inherit a held trigger');
+    if (keyboard) f.keydown('KeyF', { repeat: true });
+    f.keyup('KeyW'); assert.equal(f.frame().fire, false, 'only the actual trigger release rearms');
+    release(); press(); assert.equal(f.frame().fire, true);
+    damage.weaponRevision += 2;
+    assert.equal(f.frame().fire, false, 'a healthy-to-healthy revision jump still invalidates the old trigger');
+    release(); press(); assert.equal(f.frame().fire, true);
+  }
+});
+
+test('touch cannon repair requires a real inward gesture and never displays a false firing state', () => {
+  const f = fixture({ mission: 15 }); f.keydown('KeyL');
+  f.state.touch = true; f.state.ensureEquipmentActor();
+  const damage = initializeTankDamage(getVehicleCrewStatus(f.state.game).vehicle);
+  Object.assign(f.state.touchInput, { aimX: 1, aimY: 0, aimStrength: 1 });
+  assert.equal(f.frame().fire, true);
+  damage.components.gun = 0; damage.weaponRevision++;
+  assert.equal(f.frame().fire, false);
+  assert.equal(f.state.$('aimStick').classList.contains('firing'), false);
+  assert.equal(f.state.touchAim.firing, false);
+  assert.equal(f.state.$('aimStickLabel').textContent, 'CANNON OUT');
+  damage.components.gun = 100; damage.weaponRevision++;
+  assert.equal(f.frame().fire, false);
+  assert.equal(f.state.$('aimStickLabel').textContent, 'RELEASE TO REARM');
+  f.state.touchInput.interact = true; f.frame(); f.state.touchInput.interact = false;
+  assert.equal(f.frame().fire, false, 'temporary suppression does not release a physical gesture');
+  f.state.touchInput.aimStrength = .82; assert.equal(f.frame().fire, false, 'thumb jitter remains latched');
+  f.state.touchInput.aimStrength = .5; assert.equal(f.frame().fire, false);
+  f.state.touchInput.aimStrength = 1; assert.equal(f.frame().fire, true);
+});
+
+test('real crew hotkeys reject unsafe boarding and station changes while keeping emergency dismount available', () => {
+  const f = fixture({ mission: 15 }), tank = getVehicleCrewStatus(f.state.game).vehicle;
+  const damage = initializeTankDamage(tank);
+  damage.fire = 'burning';
+  f.state.updateVehicleUI();
+  assert.equal(f.state.$('crewGunner').disabled, true);
+  assert.match(f.state.$('crewGunner').attributes.title, /burning/);
+  f.keydown('KeyJ');
+  assert.equal(f.state.player().vehicleId ?? null, null);
+  assert.ok(f.calls.some(call => Array.isArray(call) && call[0] === 'toast' && /burning/.test(call[1])));
+  assert.doesNotMatch(f.state.$('crewHint').textContent, /dismount/i, 'on-foot repair advice does not tell the player to dismount again');
+  damage.fire = 'none'; f.state.$('crewCompanion').checked = false;
+  f.keydown('KeyL'); assert.equal(f.state.player().vehicleSeat, 'gunner');
+  damage.fire = 'burning'; damage.weaponRevision++;
+  f.state.updateVehicleUI();
+  assert.match(f.state.$('vehicleFault').textContent, /BAIL OUT/);
+  assert.equal(f.state.$('vehicleFault').attributes['data-tone'], 'danger');
+  assert.equal(f.state.$('crewDriver').disabled, true);
+  assert.equal(f.state.$('crewExit').disabled, false);
+  f.keydown('KeyK'); assert.equal(f.state.player().vehicleSeat, 'gunner');
+  f.keyup('KeyJ'); f.keydown('KeyJ'); assert.equal(f.state.player().vehicleId, null);
+  damage.fire = 'cookoff'; tank.wreck = true; tank.hp = 0;
+  f.state.updateVehicleUI();
+  assert.match(f.state.$('crewGunner').attributes.title, /cooking off/);
+  assert.match(f.state.$('crewHint').textContent, /Keep clear/);
+  assert.equal(f.state.$('crewRepair').hidden, true);
+  f.keyup('KeyJ'); f.keydown('KeyJ'); assert.equal(f.state.player().vehicleId, null);
+});
+
+test('a companion requested by the real boarding handler stops approaching an unsafe hull and does not silently rejoin after extinguishing', () => {
+  const f = fixture({ mission: 15 }), game = f.state.game;
+  const tank = getVehicleCrewStatus(game).vehicle;
+  game.squad.slice(1).forEach((actor, index) => { actor.x = tank.x + 360 + index * 50; actor.y = tank.y + (index % 2 ? 40 : -40); });
+  const companion = getVehicleCrewStatus(game).boardingCompanion;
+  f.keydown('KeyJ');
+  const hatch = crewBoardTarget(game, companion); assert.ok(hatch);
+  initializeTankDamage(tank).fire = 'burning';
+  assert.equal(crewBoardTarget(game, companion), null);
+  tank.tankDamage.fire = 'none';
+  assert.equal(crewBoardTarget(game, companion), null, 'extinguishing never resurrects a cancelled boarding request');
+  Object.assign(companion, hatch); step(game, {}, 1 / 30);
+  assert.equal(companion.vehicleId ?? null, null); assert.equal(tank.crew.gunner, null);
+});
+
+test('hydrated cooperative tank condition drives the same HUD, repair progress and fresh-trigger gate', () => {
+  const f = cooperativeFixture({ mission: 15 }), authority = f.state.game;
+  const tank = getVehicleCrewStatus(authority).vehicle, damage = initializeTankDamage(tank);
+  assert.equal(requestVehicleAction(authority, authority.playerId, { action: 'board', vehicleId: tank.id, seat: 'gunner' }).ok, true);
+  const hydrator = new CoopStateHydrator();
+  const receive = () => {
+    const packet = { init: { epoch: 1, seed: authority.seed, mission: authority.missionIndex, squadRoles: authority.squadRoles }, room: f.state.coop.room,
+      state: { squad: authority.squad, vehicles: authority.vehicles.map(publicVehicleView), humanIds: authority.humanIds, status: authority.status, destruction: authority.destruction } };
+    f.state.game = f.state.coop.game = hydrator.apply(packet, f.state.coop.session.playerId).game;
+    f.state.updateVehicleUI();
+  };
+  receive(); f.state.ensureEquipmentActor(); f.mouseDown(); assert.equal(f.frame().fire, true);
+  damage.components.gun = 0; damage.weaponRevision++; tank.repairProgress = 3; receive();
+  assert.equal(f.frame().fire, false);
+  assert.equal(f.state.$('reloadLabel').textContent, 'CANNON OUT');
+  assert.match(f.state.$('crewRepair').textContent, /Repair main gun · 50%/);
+  assert.match(f.state.$('crewRepair').textContent, /do not restore hull health or ammunition/);
+  damage.components.gun = 100; damage.weaponRevision++; tank.repairProgress = 0; receive();
+  assert.equal(f.state.$('vehicleFault').hidden, true);
+  assert.equal(f.state.$('crewRepair').hidden, true);
+  assert.equal(f.frame().fire, false);
+  f.mouseUp(); f.mouseDown(); assert.equal(f.frame().fire, true);
 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GuidanceSession, normalizeTutorialProgress, guidanceDescription, explainObjective, contextualGuidance, FIELD_EXPLANATIONS } from '../public/guidance.mjs';
+import { GuidanceSession, normalizeTutorialProgress, guidanceDescription, explainObjective, contextualGuidance, tankConditionGuidance, FIELD_EXPLANATIONS } from '../public/guidance.mjs';
+import { initializeTankDamage, publicTankDamage } from '../public/tank-damage.mjs';
 
 const soldier = (changes = {}) => ({ id: 1, x: 100, y: 100, alive: true, downed: false, hp: 100, maxHp: 100, ammo: 30, magSize: 30, reserve: 90, medkits: 1, suppression: 0, reloadTimer: 0, ...changes });
 const game = (changes = {}) => ({ status: 'playing', time: 0, role: 'leader', squad: [soldier(), soldier({ id: 2 })], ...changes });
@@ -10,6 +11,75 @@ const tutorialAt = (step, role = 'leader') => {
   return session;
 };
 const bind = action => ({ moveUp: 'I', moveLeft: 'J', moveDown: 'K', moveRight: 'L', fire: 'Mouse 5', interact: 'Enter', ping: 'Mouse 4', map: 'Tab', regroup: 'U', hold: 'O', radio: 'Comma', reload: 'Backspace', observe: 'Period' })[action];
+
+function tankCondition(changes = {}) {
+  const tank = { kind: 'tank', hp: 240, maxHp: 420, mobility: 100, ammo: { cannon: 8, mg: 120 }, ...changes };
+  initializeTankDamage(tank);
+  return tank;
+}
+
+test('tank guidance separates component capability, carried shells and one-component repair without inventing damage', () => {
+  const tank = tankCondition();
+  let view = tankConditionGuidance(tank, { seat: 'gunner', bind });
+  assert.equal(view.compact, ''); assert.equal(view.repairText, ''); assert.equal(view.status, '');
+  tank.ammo.cannon = 0;
+  view = tankConditionGuidance(tank, { seat: 'gunner', bind });
+  assert.equal(view.capabilities.canFireCannon, true, 'the component is sound even with no shells');
+  assert.equal(view.compact, ''); assert.equal(view.gunnerHint, '');
+  Object.assign(tank.tankDamage.components, { rightTrack: 0, gun: 0, optics: 0 });
+  tank.repairProgress = 3;
+  const gunner = tankConditionGuidance(tank, { seat: 'gunner', bind });
+  const driver = tankConditionGuidance(tank, { seat: 'driver', bind });
+  assert.match(gunner.compact, /^CANNON OUT/); assert.match(driver.compact, /^RIGHT TRACK OUT/);
+  assert.match(gunner.summary, /Right track disabled/); assert.match(gunner.summary, /Optics shattered/);
+  assert.equal(gunner.status, 'CANNON OUT'); assert.equal(driver.status, 'IMMOBILIZED');
+  assert.match(gunner.repairText, /^Repair right track · 50%/);
+  assert.match(gunner.repairText, /hold Enter beside the stopped tank for 6 seconds/);
+  assert.match(gunner.repairText, /do not restore hull health or ammunition/);
+  assert.match(gunner.sightHint, /sight is reduced/);
+  assert.equal(tankConditionGuidance({ kind: 'apc', disabled: true }), null, 'APCs retain their established repair model');
+});
+
+test('fire, delayed cookoff and immediate ammunition destruction receive different actionable guidance', () => {
+  const tank = tankCondition({ ammo: { cannon: 0, mg: 40 } });
+  const rebound = action => action === 'crewInteract' ? 'Mouse 4' : bind(action);
+  tank.tankDamage.fire = 'burning'; tank.repairProgress = 2;
+  let view = tankConditionGuidance(tank, { seat: 'driver', bind: rebound });
+  assert.equal(view.status, 'FIRE'); assert.equal(view.urgent, true); assert.equal(view.tone, 'danger');
+  assert.match(view.warning, /Mouse 4: dismount/);
+  assert.match(view.warning, /Hold Enter.*before ammunition ignites/);
+  assert.match(view.repairText, /^Extinguish engine fire · 50%/);
+  assert.match(view.repairText, /4 seconds/);
+  view = tankConditionGuidance(tank, { touch: true });
+  assert.match(view.warning, /^Hold Assist/); assert.doesNotMatch(view.warning, /dismount/i);
+  tank.tankDamage.fire = 'cookoff'; tank.tankDamage.destruction = 'cookoff'; tank.wreck = true; tank.hp = 0;
+  view = tankConditionGuidance(tank, { touch: true, seat: 'gunner' });
+  assert.equal(view.status, 'COOKOFF'); assert.equal(view.repair, null); assert.equal(view.repairText, '');
+  assert.match(view.warning, /Open Crew and dismount and get clear/);
+  assert.match(view.warning, /cannot be repaired/);
+  view = tankConditionGuidance(tank, { touch: true });
+  assert.match(view.warning, /^Keep clear/);
+  tank.tankDamage.fire = 'burned-out'; tank.tankDamage.destruction = 'ammo-detonation';
+  view = tankConditionGuidance(tank);
+  assert.equal(view.compact, 'AMMO DETONATED'); assert.equal(view.status, 'WRECKED');
+  assert.equal(view.urgent, false); assert.equal(view.repair, null);
+});
+
+test('public tank condition supplies jammed-turret and partial-optics help without hidden scheduling data', () => {
+  const tank = tankCondition();
+  tank.tankDamage.components.turret = 0; tank.tankDamage.components.optics = 82;
+  const wire = { ...tank, tankDamage: publicTankDamage(tank) };
+  Object.defineProperty(wire, 'heatingUntil', { get() { throw Error('private schedule read'); } });
+  const view = tankConditionGuidance(wire, { seat: 'gunner', bind });
+  assert.equal(view.capabilities.canFireCannon, true); assert.equal(view.capabilities.canTraverse, false);
+  assert.match(view.gunnerHint, /Turn the hull to aim/);
+  assert.match(view.summary, /Optics damaged/);
+  assert.ok(view.capabilities.visionScale < 1);
+  wire.tankDamage.components.turret = 100;
+  const optics = tankConditionGuidance(wire, { seat: 'gunner', bind });
+  assert.equal(optics.repair.component, 'optics'); assert.equal(optics.tone, 'info');
+  assert.match(optics.compact, /Optics damaged/);
+});
 
 test('tutorial progress survives reload while completion, dismissal, and skips remain distinct', () => {
   const session = new GuidanceSession();
