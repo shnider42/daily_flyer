@@ -125,6 +125,8 @@ The following substitutions are explicit in the weapon rack and JS manifest:
 - M249: recorded firing; its unsampled handling remains authored.
 - Red Ryder, Boys rifle and Brown Bess: authored sound designs; no matching
   field recording is claimed or bundled for these guns.
+- AKM, MP5A3, FN FAL, Sako TRG-42 and Marlin 1895 SBL: distinct authored
+  report and handling designs. No matching field recording is claimed.
 
 Other playback level, stereo placement, distance filtering, reflections and
 subtle variation are game mixing choices, not measured acoustic data. No sound

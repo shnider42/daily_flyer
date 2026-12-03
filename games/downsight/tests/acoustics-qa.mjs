@@ -3,6 +3,7 @@
  * for OfflineAudioContext. Tests render silently; real-context QA uses mute. */
 import {RangeAudio,RecordedSampleBank,createOutputStage,createNoiseBuffer,scheduleAudioPlan} from './audio.mjs';
 import {createShotPlan} from './audio-profiles.mjs';
+import {RANGE_ACOUSTICS} from './audio-environments.mjs';
 import {WEAPONS,getWeapon} from './content.mjs';
 
 const RATE=24000,results=[];
@@ -76,7 +77,16 @@ export async function runAcousticChecks(){
           assert(r.snapshot.playedRecorded===(mapped?1:0),`${weapon.id}: wrong recorded/fallback route`);
           rows.push({weapon:weapon.id,mapped,...r.metrics});
         }
-        return {loaded,rows};
+        // Compare the live recorded/authored routes at one identical mix. Broad
+        // relative floors catch a firearm collapsing toward the BB report while
+        // leaving room to tune envelopes without pinning exact PCM samples.
+        const bb=rows.find(row=>row.weapon==='red-ryder'),presence=[];
+        for(const [id,minPeakRatio,minRmsRatio]of [['akm',6,9],['mp5',4,5]]){
+          const row=rows.find(row=>row.weapon===id),peakRatio=row.peak/bb.peak,rmsRatio=row.rms/bb.rms;
+          assert(peakRatio>minPeakRatio&&rmsRatio>minRmsRatio,`${id}: report lacks separation from BB ${JSON.stringify({peakRatio,rmsRatio})}`);
+          presence.push({weapon:id,peakRatio,rmsRatio});
+        }
+        return {loaded,rows,presence};
       }
     });
     await check('Unprotected rimfire cracks are substantial and heavy reports carry greater sustained energy',async()=>{
@@ -303,14 +313,28 @@ export async function runAcousticChecks(){
       for(let i=0;i<96;i++)scheduleAudioPlan(native,output.input,createShotPlan('m249',{variation:i%4}),{at:.04+i*getWeapon('m249').interval,noiseBuffer:noise});
       const buffer=await native.startRendering(),m=metrics(buffer);output.disconnect();assert(m.finite&&m.rms>1e-5&&m.peak<.951,'burst invalid or clips');assert(metrics(buffer,11.5).peak<1e-7,'burst did not settle');return m;
     });
-    await check('Real context keeps bounded voices and cancels pause, preview and dispose',async()=>{
+    await check('Real context keeps bounded voices, completes long rack previews and cancels pause, preview and dispose',async()=>{
       const audio=runtime;
       try{
         assert(await Promise.race([runtimeUnlocked,delay(3000).then(()=>false)]),'context unlock failed');let maximumSources=0,maximumVoices=0;
         for(let i=0;i<180;i++){audio.shot(getWeapon(i%3?'m249':'barrett'),{npc:i%4===0,distance:i%4===0?50:0});const s=audio.snapshot;maximumSources=Math.max(maximumSources,s.sources);maximumVoices=Math.max(maximumVoices,s.voices);assert(s.sources<=s.maxSources&&s.voices<=s.maxVoices,'voice budget exceeded');}
         audio.setActive(false);await delay(20);assert(audio.snapshot.sources===0&&audio.snapshot.voices===0,'pause leaked sources');
         assert(await audio.preview(getWeapon('glock17')),'preview failed');audio.stopPreview();await delay(20);assert(!audio.snapshot.previewing&&audio.snapshot.sources===0,'preview cancellation leaked');
-        audio.dispose();assert(!audio.snapshot.active&&audio.snapshot.sources===0,'dispose leaked');return {maximumSources,maximumVoices};
+        const sourceDuration=createShotPlan('boys').duration,oldCutoff=sourceDuration+1.05,expectedDuration=sourceDuration+RANGE_ACOUSTICS.openDuration+.12;
+        assert(await audio.preview(getWeapon('boys')),'long rack preview failed');
+        const previewStarted=performance.now(),contextStarted=audio.context.currentTime;
+        await delay((oldCutoff+.16)*1000);
+        const held=audio.snapshot,afterOldCutoff={elapsedSeconds:audio.context.currentTime-contextStarted,previewing:held.previewing,state:held.state,sources:held.sources,voices:held.voices};
+        assert(held.previewing&&held.state==='running','long rack preview stopped at the former short-tail cutoff');
+        assert(held.sources===0&&held.voices===0,'long preview must retain reflection banks after its authored sources end');
+        await delay(Math.max(0,expectedDuration*1000-(performance.now()-previewStarted))+100);
+        const finishDeadline=performance.now()+2000;
+        while((audio.snapshot.previewing||audio.snapshot.state!=='suspended')&&performance.now()<finishDeadline)await delay(25);
+        const finished=audio.snapshot,finishedAfterSeconds=audio.context.currentTime-contextStarted;
+        assert(!finished.previewing&&finished.state==='suspended'&&finished.sources===0&&finished.voices===0,'long rack preview did not finish and suspend automatically');
+        assert(finishedAfterSeconds>=expectedDuration-.08,'long rack preview suspended before its complete landscape drain');
+        const preview={sourceDuration,oldCutoff,expectedDuration,afterOldCutoff,finishedAfterSeconds,wallSeconds:(performance.now()-previewStarted)/1000};
+        audio.dispose();assert(!audio.snapshot.active&&audio.snapshot.sources===0,'dispose leaked');return {maximumSources,maximumVoices,preview};
       }finally{audio.dispose();}
     });
   }finally{recordedBank?.dispose();runtime.dispose();busy=false;controlsDisabled(false);const s=summary();document.getElementById('summary').textContent=`${s.passed} passed; ${s.failed} failed.\n${navigator.userAgent}\nTechnical output checks only. Final mix balance and physical Safari/phone playback need hardware listening.`;}

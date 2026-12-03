@@ -335,7 +335,7 @@ export function createShotPlan(weaponOrId, {variation = 0} = {}) {
   const id = typeof weaponOrId === 'string' ? weaponOrId : weaponOrId.id;
   // The old mix placed even an unprotected rimfire near its handling sounds.
   // These are relative game-mix gains, never a real SPL or equipment rating.
-  const gain = ({'red-ryder':1,'ruger-1022':2.5,cz457:2.5,glock17:1.45,m1911:1.6,glock22:1.55,remington700:1.65,winchester94:1.6,garand:1.65,mosin:1.7,barrett:2.15,boys:3.1,m249:1.6,'brown-bess':3.25,remington870:1.65,akm:1.65,mp5:1.55,fal:1.75,trg42:1.95,marlin1895:1.75})[id];
+  const gain = ({'red-ryder':1,'ruger-1022':2.5,cz457:2.5,glock17:1.45,m1911:1.6,glock22:1.55,remington700:1.65,winchester94:1.6,garand:1.65,mosin:1.7,barrett:2.15,boys:3.1,m249:1.6,'brown-bess':3.25,remington870:1.65,akm:3.63,mp5:4.65,fal:1.75,trg42:1.95,marlin1895:1.75})[id];
   const layers = profile.shot.map(layer => ({...layer, gain:layer.gain * (layer.role === 'mechanism' ? 1.18 : gain)}));
   // A low pressure body adds weight below a recorded report. It is deliberately
   // not another broadband gunshot or a second copy of the original transient.
