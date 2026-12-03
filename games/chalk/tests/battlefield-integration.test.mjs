@@ -141,3 +141,37 @@ test('Pine Line cannot extract without the living treated forester physically pr
   assert.equal(state.status, 'lost');
   assert.match(state.endReason, /Forester could not be brought to safety/);
 });
+
+test('extraction progress separates the tank marker from squad arrival and counts mounted soldiers', () => {
+  const state = createGame({ mission: 15, seed: 41, difficulty: 'story' });
+  const phase = state.stages.at(-1), tank = state.vehicles.find(vehicle => vehicle.crewEnabled);
+  state.stageIndex = state.stages.length - 1;
+  state.phaseTime = 0;
+  Object.assign(tank, { x: phase.x + phase.vehicleRadius + 5, y: phase.y, speed: 0 });
+  for (const actor of state.squad) Object.assign(actor, { x: phase.x, y: phase.y, alive: true, downed: false });
+  for (const [index, seat] of ['driver', 'gunner'].entries()) {
+    const actor = state.squad[index];
+    tank.crew[seat] = actor.id;
+    Object.assign(actor, { vehicleId: tank.id, vehicleSeat: seat, x: tank.x, y: tank.y });
+  }
+  let advances = 0;
+  const hooks = { advance: () => { advances++; } };
+  operationWork(state, {}, 0.1, hooks);
+  assert.match(state.operation.crewPrompt, /Tank must move closer to pickup/);
+  assert.match(state.operation.crewPrompt, /Squad 4\/4 · 2 counted aboard/);
+  assert.equal(advances, 0, 'squad arrival does not bypass the vehicle arrival marker');
+
+  tank.x = phase.x;
+  state.squad[0].x = state.squad[1].x = tank.x;
+  const missing = state.squad[3];
+  missing.x = phase.x + phase.radius + 40;
+  operationWork(state, {}, 0.1, hooks);
+  assert.match(state.operation.crewPrompt, /Tank at pickup · Squad 3\/4 · 2 counted aboard/);
+  assert.ok(state.operation.crewPrompt.includes(`Waiting: ${missing.name}`), 'the player can identify the absent infantry soldier');
+  assert.equal(advances, 0);
+
+  missing.x = phase.x;
+  operationWork(state, {}, phase.duration + 0.1, hooks);
+  assert.equal(advances, 1, 'the complete squad can extract with the original crew still aboard');
+  assert.equal(state.squad.filter(actor => actor.vehicleId === tank.id).length, 2);
+});

@@ -153,9 +153,13 @@ function hullOverlapsHull(vehicle, other, padding = 0) {
   const alongB = { x: Math.cos(angleB), y: Math.sin(angleB) }, acrossB = { x: -alongB.y, y: alongB.x };
   const dx = other.x - vehicle.x, dy = other.y - vehicle.y;
   const dot = (axis, basis) => Math.abs(axis.x * basis.x + axis.y * basis.y);
+  // Share the safety gap between the two hulls. Padding only the proposed
+  // hull makes clearance asymmetric at different headings: one tank can
+  // legally move into a pose from which the other cannot take any short step.
+  const margin = padding / 2;
   return [alongA, acrossA, alongB, acrossB].every(axis => {
-    const radiusA = dot(axis, alongA) * (a.length / 2 + padding) + dot(axis, acrossA) * (a.width / 2 + padding);
-    const radiusB = dot(axis, alongB) * b.length / 2 + dot(axis, acrossB) * b.width / 2;
+    const radiusA = dot(axis, alongA) * (a.length / 2 + margin) + dot(axis, acrossA) * (a.width / 2 + margin);
+    const radiusB = dot(axis, alongB) * (b.length / 2 + margin) + dot(axis, acrossB) * (b.width / 2 + margin);
     return Math.abs(dx * axis.x + dy * axis.y) < radiusA + radiusB;
   });
 }

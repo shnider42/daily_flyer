@@ -21,7 +21,7 @@ import { beginFieldSupport, fieldSupportStatus, advanceFieldCasualties, treatFie
 import { buildMissionLayout } from './mission-layouts.mjs';
 import { initializeArmoredVehicles, updateArmoredVehicles, damageVehicle, repairVehicle, vehicleRepairTarget, segmentVehicleEntry, pointBlockedByVehicle, vehiclesBlockLine, convoyVehicles, convoyLead, issueArmorOrder, moveVehicleToward } from './armored-vehicles.mjs';
 import { updateHostileShouts } from './hostile-shouts.mjs';
-import { requestVehicleAction as transitionVehicleCrew, vehicleForActor, syncVehicleCrew, applyVehicleCrewDamage } from './vehicle-crew.mjs';
+import { requestVehicleAction as transitionVehicleCrew, vehicleForActor, syncVehicleCrew, applyVehicleCrewDamage, requestCrewRegroup, updateCrewRegroup, crewBoardTarget } from './vehicle-crew.mjs';
 export { MISSIONS, getNextCampaignMission } from './mission-definitions.mjs';
 
 export const DIFFICULTIES = { story:{enemyDamage:7,enemyHp:54,maxEnemies:13,spawnDelay:17,playerHp:140}, standard:{enemyDamage:10,enemyHp:72,maxEnemies:19,spawnDelay:18,playerHp:120}, veteran:{enemyDamage:15,enemyHp:92,maxEnemies:23,spawnDelay:14,playerHp:100} };
@@ -184,6 +184,15 @@ function move(s,a,dx,dy){
   const r=a.radius||13;const nx=clamp(a.x+dx,r,worldWidth(s)-r),ny=clamp(a.y+dy,r,worldHeight(s)-r);
   if(free(s,nx,a.y,r)&&!pointBlockedByVehicle(s,nx,a.y,r))a.x=nx;
   if(free(s,a.x,ny,r)&&!pointBlockedByVehicle(s,a.x,ny,r))a.y=ny;
+}
+function separateSquadMember(s,a,dx,dy){
+  if(controlled(s,a))return;
+  // Two followers can share a narrow doorway approach. Cosmetic separation
+  // must not repeatedly push either soldier behind its jamb after navigation
+  // has lined up a clear route through it.
+  const next=a.path?.[0],radius=a.radius||13;
+  if(a.moving&&next&&walkLine(s,a,next,radius)&&!walkLine(s,{x:a.x+dx,y:a.y+dy},next,radius))return;
+  move(s,a,dx,dy);
 }
 
 // Keep complete dynamic-hull detours outside actor snapshots. Static grids and
@@ -532,6 +541,30 @@ function aiAidHelper(s,requiresSupplies=false){
     .sort((a,b)=>roleProfile(b).aidRate-roleProfile(a).aidRate)[0];
 }
 function currentLeader(s){return s.squad.find(a=>isSquadCommander(a)&&a.alive&&!a.downed)||(s.coop?humans(s).find(a=>a.alive&&!a.downed):null)||s.squad.find(a=>a.alive&&!a.downed&&a.id!==s.playerId)||player(s);}
+// Command identity stays with Hale. Infantry can follow the human working on
+// foot while their commander is crewing armor; this never grants new orders.
+const crewRendezvous=new WeakMap();
+function activeFootHuman(s,preferredId=s.playerId){
+  const foot=humans(s).filter(a=>a.alive&&!a.downed&&a.vehicleId==null);
+  return foot.find(a=>a.id===preferredId)||foot[0]||null;
+}
+function onCrewDismount(s,a,target){
+  if(!target)return;
+  let requests=crewRendezvous.get(s);if(!requests){requests=new Map();crewRendezvous.set(s,requests);}
+  requests.set(a.id,{actorId:target.id});
+}
+function crewRendezvousTarget(s,a){
+  const requests=crewRendezvous.get(s),request=requests?.get(a?.id);if(!request)return null;
+  const target=activeFootHuman(s,request.actorId);
+  // Keep the former crew with their foot partner through the return to the
+  // vehicle. Ending this as soon as they catch up strands the driver again
+  // when the human walks back to board. Boarding/control changes end the link.
+  if(!a.alive||a.downed||a.vehicleId!=null||controlled(s,a)||!target){requests.delete(a.id);return null;}
+  return target;
+}
+function infantryAnchor(s,leader=currentLeader(s)){
+  return leader?.vehicleId!=null?activeFootHuman(s)||leader:crewRendezvousTarget(s,leader)||leader;
+}
 const storyHooks={radio,controlled,currentLeader,hasLineOfSight,combatLOS,nearbyFree,soundEvent,inputFor:(s,a,inputs)=>a?.vehicleId==null?inputFor(s,a,inputs):{}};
 const operationHooks={...storyHooks,free,findPath,actor,advance};
 export function getMissionInteraction(s,actorId=s.playerId){
@@ -567,6 +600,7 @@ export function requestVehicleAction(s,actorId,payload){
   syncVehicleCrew(s);s.visibilityTimer=0;
   const detail=payload.action==='exit'?`Dismounted from ${vehicle.name}.`:`${result.seat==='driver'?'Driving':'Gunning'} ${vehicle.name}.${result.companionId!=null?' Crew aboard.':''}`;
   radio(s,a.name.toUpperCase(),detail);
+  if(result.pendingCompanionId!=null){const companion=s.squad.find(actor=>actor.id===result.pendingCompanionId);if(companion)radio(s,companion.name.toUpperCase(),'Coming to the vehicle. Hold position while I board.');}
   soundEvent(s,'command',a,{command:payload.action==='exit'?'move':'hold'});
   return result;
 }
@@ -638,6 +672,7 @@ function updateObjective(s){
   else if(kind==='deliver'){
     const item=operationItem(s,p.itemId),carrier=s.squad.find(a=>a.id===item?.carrierId);
     detail=item?.status==='ground'?`Recover the dropped ${item.label.toLowerCase()} · hold Assist nearby`:`${carrier?.name||'Squad'} carries ${item?.label?.toLowerCase()||'the item'} · hand it over nearby`;
+    if(carrier?.vehicleId!=null)detail=`${carrier.name} has ${item?.label?.toLowerCase()||'the item'} aboard · ${carrier.name} must dismount to deliver it`;
   }else if(kind==='hold'){
     detail=`${p.holdLabel||'Cover loading'} · ${Math.ceil(Math.max(0,p.duration-s.phaseTime))} sec`;
     if(s.stageIndex===s.stages.length-1){const living=s.squad.filter(a=>a.alive),present=living.filter(a=>!a.downed&&distance(a,p)<p.radius).length;detail+=` · Squad ${present}/${living.length}`;}
@@ -672,7 +707,7 @@ export function issueOrder(s,type,point){
   if(s.status!=='playing')return false;const pl=player(s);
   if(s.role==='member'){
     if(type==='wait'){s.waitUntil=s.time+12;radio(s,pl.name.toUpperCase(),'Hold up. Give me a moment.');describeLeader(s,'Holding for you · 12 seconds');return true;}
-    if(type==='ready'){s.waitUntil=0;radio(s,pl.name.toUpperCase(),'Ready. Moving with you.');return true;}
+    if(type==='ready'){s.waitUntil=0;const recall=!controlled(s,currentLeader(s))&&requestCrewRegroup(s,pl.id);radio(s,pl.name.toUpperCase(),recall?'Crew, regroup with us on foot.':'Ready. Moving with you.');return true;}
     if(type==='help'||type==='assist'){s.helpRequested=true;s.helpTargetId=pl.id;s.aidTimer=0;radio(s,pl.name.toUpperCase(),'Medic, I need help.');return true;}
     return false;
   }
@@ -681,6 +716,7 @@ export function issueOrder(s,type,point){
   if(type==='assist'){const wounded=[...s.squad,...s.survivors.filter(a=>a.stabilized),...(s.allies||[]).filter(a=>squadCanSeePoint(s,a)&&distance(pl,a)<260)].find(a=>a.alive&&a.downed);if(wounded)dest={x:wounded.x,y:wounded.y};}
   const labels={follow:'Regroup on you',move:'Move to your marker',hold:'Hold this position',assist:'Help the wounded'};
   s.order={type,x:dest.x,y:dest.y,label:labels[type]};for(const a of s.squad){a.path=[];a.pathTimer=0;}
+  if(type==='follow')requestCrewRegroup(s,pl.id);
   if(s.time-s.lastCommand>.7){radio(s,'HALE',labels[type]+'.');s.lastCommand=s.time;}return true;
 }
 /** A peer may command only its assigned actor; room ownership does not grant command. */
@@ -689,7 +725,7 @@ export function issueCoopOrder(s,actorId,type,point){
   if(!s.coop||s.status!=='playing'||!controlled(s,actor)||!actor.alive)return false;
   if(!isSquadCommander(actor)){
     if(type==='wait'){s.waitUntil=s.time+12;radio(s,actor.name.toUpperCase(),'Hold up. Give me a moment.');describeLeader(s,s.role==='member'?'Holding for the squad · 12 seconds':`${actor.name} requests a hold`);return true;}
-    if(type==='ready'){s.waitUntil=0;radio(s,actor.name.toUpperCase(),'Ready. Moving with you.');if(s.role==='leader')describeLeader(s,s.order.label);return true;}
+    if(type==='ready'){s.waitUntil=0;const recall=!controlled(s,currentLeader(s))&&requestCrewRegroup(s,actor.id);radio(s,actor.name.toUpperCase(),recall?'Crew, regroup with us on foot.':'Ready. Moving with you.');if(s.role==='leader')describeLeader(s,s.order.label);return true;}
     if(type==='help'){s.helpRequested=true;s.helpTargetId=actor.id;s.aidTimer=0;radio(s,actor.name.toUpperCase(),'Medic, I need help.');return true;}
     return false;
   }
@@ -702,6 +738,7 @@ export function issueCoopOrder(s,actorId,type,point){
   }
   const labels={follow:'Regroup on the leader',move:'Move to the marker',hold:'Hold this position',assist:'Help the wounded'};
   s.order={type,x:dest.x,y:dest.y,label:labels[type]};
+  if(type==='follow')requestCrewRegroup(s,actor.id);
   describeLeader(s,labels[type]);
   for(const a of s.squad)if(!controlled(s,a)){a.path=[];a.pathTimer=0;}
   if(s.time-s.lastCommand>.7){radio(s,actor.name.toUpperCase(),labels[type]+'.');s.lastCommand=s.time;}
@@ -1075,9 +1112,18 @@ function aiReconApproach(s,leader,p){
 function aiTarget(s){
   const p=phase(s),leader=currentLeader(s);
   if(!p)return{x:leader.x,y:leader.y};
+  if(leader.vehicleId!=null){
+    const foot=activeFootHuman(s);
+    describeLeader(s,foot?`Infantry with ${foot.name} · ${leader.name} crews the vehicle`:p.crewTask?'Crew follows the marked vehicle route':'Vehicle stopped · use a soldier on foot for this task');
+    return{x:leader.x,y:leader.y};
+  }
   const down=[...s.squad,...s.survivors.filter(a=>a.stabilized)].find(a=>a.alive&&a.downed);
   if(down){describeLeader(s,`Helping ${down.name} · hold the squad together`);return{x:down.x,y:down.y};}
+  const boarding=crewBoardTarget(s,leader);
+  if(boarding){describeLeader(s,'Returning to the vehicle · boarding the requested station');return boarding;}
   if(s.waitUntil>s.time){describeLeader(s,`Holding for you · ${Math.ceil(s.waitUntil-s.time)} seconds`);return{x:leader.x,y:leader.y};}
+  const regroup=crewRendezvousTarget(s,leader);
+  if(regroup){describeLeader(s,`Regrouping on foot with ${regroup.name}`);return{x:regroup.x,y:regroup.y};}
   const lagging=s.survivors.find(c=>c.alive&&c.stabilized&&!c.downed&&!c.missionWait&&distance(leader,c)>210);
   if(lagging){describeLeader(s,`Waiting for ${lagging.name} · keep the escort together`);return{x:leader.x,y:leader.y};}
   if(humans(s).some(a=>a.alive&&!a.downed&&distance(leader,a)>290)){describeLeader(s,'Waiting for you · regroup on Hale');return{x:leader.x,y:leader.y};}
@@ -1123,8 +1169,8 @@ function formationPoint(s,anchor,offset,heading=-Math.PI/2){
   return nearbyFree(s,x,y);
 }
 function updateSquad(s,inputs,dt,frameStart=s.time-dt){
-  const pl=player(s),leader=currentLeader(s),dest=s.role==='member'?aiTarget(s):null,anchorPlayer=s.coop?leader:pl;
-  const followAnchor=s.role==='member'?leader:anchorPlayer,previous=s.formationAnchor;
+  const pl=player(s),leader=currentLeader(s),footLeader=infantryAnchor(s,leader),dest=s.role==='member'?aiTarget(s):null,anchorPlayer=s.coop?footLeader:pl;
+  const followAnchor=s.role==='member'?footLeader:anchorPlayer,previous=s.formationAnchor;
   if(previous?.id===followAnchor.id&&distance(previous,followAnchor)>1){
     const direction=Math.atan2(followAnchor.y-previous.y,followAnchor.x-previous.x),old=s.formationHeading??-Math.PI/2;
     s.formationHeading=old+Math.atan2(Math.sin(direction-old),Math.cos(direction-old))*Math.min(1,dt*7);
@@ -1164,15 +1210,18 @@ function updateSquad(s,inputs,dt,frameStart=s.time-dt){
     if(yieldToFriendlyVehicle(s,a,dt))continue;
     if(flashIntensity(a,s.time)>.25){a.moving=false;a.tactic='disoriented';continue;}
     const loadout=roleProfile(a),enemy=targetFor(s,a,s.enemies,nightMission(s)?loadout.aiNightRange:loadout.aiRange);a.target=enemy?.id||null;
-    let work=false;
+    let work=false;const boarding=crewBoardTarget(s,a);
     if(a===helper&&casualties.length){const wounded=casualties.sort((b,c)=>distance(a,b)-distance(a,c))[0];navigate(s,a,wounded,movementSpeed(a)*128/112,dt,40);if(distance(a,wounded)<65&&hasLineOfSight(s,a,wounded)){revive(s,wounded,a,dt);work=true;}a.medicTarget=wounded.id;}
     else if(a===aidHelper&&s.helpRequested&&aidTarget.alive&&!aidTarget.downed&&aidTarget.vehicleId==null&&aidTarget.hp<aidTarget.maxHp){navigate(s,a,aidTarget,movementSpeed(a)*128/112,dt,55);if(distance(a,aidTarget)<72&&hasLineOfSight(s,a,aidTarget)){s.aidTimer+=dt*loadout.aidRate;work=true;if(s.aidTimer>3){aidTarget.hp=Math.min(aidTarget.maxHp,aidTarget.hp+55);a.medkits--;s.helpRequested=false;s.helpTargetId=null;s.aidTimer=0;radio(s,a.name.toUpperCase(),'You are patched. Stay with us.');}}}
     else if(phase(s)?.kind==='deliver'&&operationItem(s,phase(s).itemId)?.carrierId===a.id){navigate(s,a,phase(s),movementSpeed(a),dt,22);work=distance(a,phase(s))<phase(s).radius;}
     else if(a===helper&&phase(s)?.kind==='rescue'&&humanNear(s,s.survivors[phase(s).crew],220)){const crew=s.survivors[phase(s).crew];navigate(s,a,crew,movementSpeed(a)*122/112,dt,42);work=distance(a,crew)<70&&hasLineOfSight(s,a,crew);}
+    else if(boarding){navigate(s,a,boarding,movementSpeed(a)*116/112,dt,12);a.tactic='boarding';}
     else{
       let target;
-      if(s.role==='member'&&a===leader)target=dest;
-      else if(s.role==='member'){const idx=s.squad.indexOf(a),off=[[0,0],[92,76],[-102,62],[12,148]][idx],p=phase(s),anchor=p&&p.kind!=='convoy'&&distance(leader,p)<p.radius+15?p:leader;target=formationPoint(s,anchor,off,s.formationHeading);}
+      const rendezvous=(s.role==='member'?s.waitUntil<=s.time:s.order.type==='follow')?crewRendezvousTarget(s,a):null;
+      if(rendezvous)target=rendezvous;
+      else if(s.role==='member'&&a===leader)target=dest;
+      else if(s.role==='member'){const idx=s.squad.indexOf(a),off=[[0,0],[92,76],[-102,62],[12,148]][idx],p=phase(s),anchor=p&&p.kind!=='convoy'&&distance(footLeader,p)<p.radius+15?p:footLeader;target=formationPoint(s,anchor,off,s.formationHeading);}
       else if(s.order.type==='follow'){const idx=s.squad.indexOf(a),off=[[0,0],[92,76],[-102,62],[12,148]][idx],p=phase(s),anchor=p&&p.kind!=='convoy'&&distance(anchorPlayer,p)<p.radius+15?p:anchorPlayer;target=formationPoint(s,anchor,off,s.formationHeading);}
       else{const idx=s.squad.indexOf(a),off=[[-78,-70],[78,-70],[-78,70],[78,70]][idx];target=formationPoint(s,s.order,off);}
       if(a!==leader){
@@ -1209,7 +1258,7 @@ function updateSquad(s,inputs,dt,frameStart=s.time-dt){
   const units=s.squad.filter(a=>a.alive&&!a.downed&&a.vehicleId==null);
   for(let i=0;i<units.length;i++)for(let j=i+1;j<units.length;j++){
     const a=units[i],b=units[j],d=distance(a,b),gap=buildingAt(s.world,a)||buildingAt(s.world,b)?28:40;
-    if(d>0&&d<gap){const n=(gap-d)*.25,dx=(a.x-b.x)/d*n,dy=(a.y-b.y)/d*n;if(!controlled(s,a))move(s,a,dx,dy);if(!controlled(s,b))move(s,b,-dx,-dy);}
+    if(d>0&&d<gap){const n=(gap-d)*.25,dx=(a.x-b.x)/d*n,dy=(a.y-b.y)/d*n;separateSquadMember(s,a,dx,dy);separateSquadMember(s,b,-dx,-dy);}
   }
 }
 function updateAllies(s,dt,frameStart=s.time-dt){
@@ -1441,7 +1490,7 @@ function survivorFollowPoint(s,c,lead,index){
 function updateCivilians(s,dt){
   const yielding=new Set();for(const c of s.civilians)if(yieldToFriendlyVehicle(s,c,dt))yielding.add(c.id);
   updateCivilianBehavior(s,dt,{free,hasLineOfSight,findPath,walkLine,navigate:(state,c,...args)=>yielding.has(c.id)?false:navigate(state,c,...args),soundEvent});
-  const lead=currentLeader(s),p=phase(s),extracting=p&&['extract','escort'].includes(p.kind)&&distance(lead,p)<p.radius*.85;
+  const lead=infantryAnchor(s),p=phase(s),extracting=p&&['extract','escort'].includes(p.kind)&&distance(lead,p)<p.radius*.85;
   for(let i=0;i<s.survivors.length;i++){const c=s.survivors[i];if(c.alive&&c.stabilized&&!c.downed&&!c.missionWait){if(yieldToFriendlyVehicle(s,c,dt))continue;const target=survivorFollowPoint(s,c,lead,i);navigate(s,c,target,c.escortSpeed||119,dt,extracting?12:24);}}
 }
 function humanNear(s,p,range=p.radius){return humans(s).some(a=>a.alive&&!a.downed&&distance(a,p)<range);}
@@ -1535,6 +1584,7 @@ function advanceSimulation(s,input,dt){
   if(s.status!=='playing')return s;dt=clamp(finite(dt),0,.05);if(!dt)return s;const frameStart=s.time;s.time+=dt;s.stats.elapsed=s.time;s.interactionPrompt='';
   if(s.coop)syncCoopControl(s);
   syncVehicleCrew(s);
+  updateCrewRegroup(s,{radio,onDismount:onCrewDismount});
   for(const a of [...s.squad,...(s.allies||[]),...s.enemies]){a.cooldown=Math.max(0,(a.cooldown||0)-dt);a.grenadeCooldown=Math.max(0,(a.grenadeCooldown||0)-dt);a.rocketCooldown=Math.max(0,(a.rocketCooldown||0)-dt);a.handThrowCooldown=Math.max(0,(a.handThrowCooldown||0)-dt);a.suppression=Math.max(0,(a.suppression||0)-dt*.22);if(a.reloadTimer>0){a.reloadTimer-=dt;if(a.reloadTimer<=0){const add=Math.min(a.magSize-a.ammo,a.reserve);a.ammo+=add;a.reserve-=add;a.reloadTimer=0;soundEvent(s,'reload_end',a);}}}
   updateIndependentOrders(s,dt,fieldHooks);
   advanceFieldCasualties(s,dt,fieldHooks);

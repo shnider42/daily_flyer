@@ -137,6 +137,7 @@ function crewOperationWork(s,p,dt,hooks){
   if(!vehicle||vehicle.wreck)return true;
   const occupant=seat=>s.squad.find(actor=>standing(actor)&&actor.id===vehicle.crew?.[seat]&&actor.vehicleId===vehicle.id&&actor.vehicleSeat===seat);
   const driver=occupant('driver'),gunner=occupant('gunner'),crewed=!!driver&&!!gunner&&driver.id!==gunner.id;
+  const seats=Number(!!driver)+Number(!!gunner),vehicleLabel=vehicle.kind==='tank'?'Tank':'APC';
   const atDestination=distance(vehicle,p)<(p.vehicleRadius||p.radius);
   const living=s.squad.filter(actor=>actor.alive);
   const survivors=p.requiresSurvivors?s.survivors.filter(actor=>!actor.missionWait):[];
@@ -144,19 +145,21 @@ function crewOperationWork(s,p,dt,hooks){
   let work=false;
   if(p.crewTask==='board'){
     work=crewed;
-    s.operation.crewPrompt=`Seats ${Number(!!driver)+Number(!!gunner)}/2 · Board with a nearby squadmate`;
+    s.operation.crewPrompt=`Crew ${seats}/2 · Board with a nearby squadmate`;
   }else if(p.crewTask==='drive'){
     work=crewed&&atDestination;
-    s.operation.crewPrompt=!driver?'Driver seat empty · board or switch seats':!gunner?'Gunner seat empty · bring a nearby squadmate':'Follow the marked route to the next position';
+    s.operation.crewPrompt=!driver?'Driver seat empty · board or call a companion':!gunner?'Gunner seat empty · bring a nearby squadmate':`Crew 2/2 · Bring the ${vehicleLabel.toLowerCase()} to its marker`;
   }else if(p.crewTask==='cover'){
     work=crewed&&atDestination&&Math.abs(vehicle.speed||0)<5&&evacuees.length===survivors.length;
-    s.operation.crewPrompt=!crewed?'Keep a driver and gunner in the vehicle':!atDestination?'Return the vehicle to the cover point':`${p.holdLabel||'Cover the position'} · ${Math.ceil(Math.max(0,p.duration-s.phaseTime))} sec${p.requiresSurvivors?` · People ${evacuees.length}/${survivors.length}`:''}`;
+    s.operation.crewPrompt=!crewed?`Crew ${seats}/2 · Keep both stations occupied`:!atDestination?`${vehicleLabel} must reach the cover point`:Math.abs(vehicle.speed||0)>=5?`Stop the ${vehicleLabel.toLowerCase()} to cover the position`:`Crew 2/2 · ${p.holdLabel||'Cover the position'} · ${Math.ceil(Math.max(0,p.duration-s.phaseTime))} sec${p.requiresSurvivors?` · People ${evacuees.length}/${survivors.length}`:''}`;
   }else if(p.crewTask==='extract'){
     const present=living.filter(actor=>!actor.downed&&distance(actor,p)<p.radius);
+    const aboard=present.filter(actor=>actor.vehicleId!=null).length;
+    const missing=living.filter(actor=>!present.includes(actor)).map(actor=>`${actor.name}${actor.downed?' (down)':''}`);
     // Surviving infantry must physically arrive too. Empty seats never grant
     // a free escort credit, and a parked carrier cannot remotely extract.
     work=atDestination&&present.length===living.length&&evacuees.length===survivors.length;
-    s.operation.crewPrompt=`Vehicle ${atDestination?'at pickup':'must reach pickup'} · Squad ${present.length}/${living.length}${p.requiresSurvivors?` · People ${evacuees.length}/${survivors.length}`:''}`;
+    s.operation.crewPrompt=`${vehicleLabel} ${atDestination?'at pickup':'must move closer to pickup'} · Squad ${present.length}/${living.length}${aboard?` · ${aboard} counted aboard`:''}${missing.length?` · Waiting: ${missing.join(', ')}`:''}${p.requiresSurvivors?` · People ${evacuees.length}/${survivors.length}`:''}`;
   }
   if(work)s.phaseTime+=dt;
   s.progress=clamp(s.phaseTime/(p.duration||1),0,1);

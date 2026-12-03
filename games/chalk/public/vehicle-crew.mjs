@@ -2,6 +2,7 @@
 // control stays in the armor controller; this module owns discrete transitions.
 import { getMovementSolids } from './building-geometry.mjs';
 import { CREW_LIMITS, findArmoredVehicle, pointBlockedByVehicle, segmentVehicleEntry } from './armored-vehicles.mjs';
+import { missionActionTarget, operationItem } from './operations.mjs';
 
 export { CREW_LIMITS } from './armored-vehicles.mjs';
 export const CREW_SEATS = Object.freeze(['driver', 'gunner']);
@@ -10,6 +11,13 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const human = (state, actor) => state.coop ? (state.humanIds || []).includes(actor.id) : actor.id === state.playerId;
 const actorById = (state, id) => (state.squad || []).find(actor => actor.id === id);
 const people = state => [...(state.squad || []), ...(state.allies || []), ...(state.enemies || []), ...(state.civilians || []), ...(state.survivors || [])];
+const regroupRequests = new WeakMap();
+const companionRequests = new WeakMap();
+const REGROUP_DISTANCE = 150;
+const REGROUP_REQUEST_SECONDS = 12;
+const COMPANION_REQUEST_SECONDS = 30;
+const reconnectReserved = (state, actor) => (state.reservedHumanIds || []).includes(actor.id) ||
+  (state.multiplayer?.players || []).some(player => player.actorId === actor.id);
 
 function rayHitsBox(from, to, box, radius = 0) {
   let near = 0, far = 1;
@@ -65,7 +73,7 @@ export function vehicleExitPoint(state, vehicle, actor) {
   return null;
 }
 function companionFor(state, actor, vehicle, seat) {
-  return (state.squad || []).filter(other => other !== actor && !human(state, other) && !boardReason(state, other, vehicle, seat))
+  return (state.squad || []).filter(other => other !== actor && !human(state, other) && !reconnectReserved(state, other) && !boardReason(state, other, vehicle, seat))
     .sort((a, b) => distance(a, vehicle) - distance(b, vehicle) || a.id - b.id)[0] || null;
 }
 function resetInfantry(actor) {
@@ -89,6 +97,144 @@ function resetCrewControl(state, vehicle) {
   if (control) { control.gunnerAuthority = null; control.triggerArmed = false; control.driveTarget = null; }
 }
 
+function activeCompanionRequests(state) {
+  const requests = companionRequests.get(state);
+  if (!requests) return [];
+  for (const [vehicleId, request] of requests) {
+    const requester = actorById(state, request.requesterId), companion = actorById(state, request.actorId);
+    const vehicle = findArmoredVehicle(state, vehicleId);
+    if (state.status !== 'playing' || state.time >= request.until || !standing(requester) || !human(state, requester) ||
+      !vehicle?.crewEnabled || vehicle.wreck || vehicle.hp <= 0 || vehicle.team === 'enemy' ||
+      requester.vehicleId !== vehicle.id || requester.vehicleSeat !== request.requesterSeat ||
+      vehicle.crew?.[request.requesterSeat] !== requester.id || vehicle.crew?.[request.seat] != null ||
+      !standing(companion) || human(state, companion) || reconnectReserved(state, companion) || companion.vehicleId != null) requests.delete(vehicleId);
+  }
+  if (!requests.size) companionRequests.delete(state);
+  return [...requests.values()];
+}
+function approachingCompanionFor(state, requester, vehicle) {
+  const pending = activeCompanionRequests(state);
+  return (state.squad || []).filter(actor => actor !== requester && standing(actor) && !human(state, actor) &&
+    !reconnectReserved(state, actor) && actor.vehicleId == null && !pending.some(request => request.actorId === actor.id))
+    .sort((a, b) => distance(a, vehicle) - distance(b, vehicle) || a.id - b.id)[0] || null;
+}
+function requestCompanionBoarding(state, requester, vehicle, seat) {
+  const companion = approachingCompanionFor(state, requester, vehicle);
+  if (!companion) return null;
+  let requests = companionRequests.get(state);
+  if (!requests) { requests = new Map(); companionRequests.set(state, requests); }
+  requests.set(vehicle.id, { vehicleId: vehicle.id, actorId: companion.id, requesterId: requester.id,
+    requesterSeat: requester.vehicleSeat, seat, until: state.time + COMPANION_REQUEST_SECONDS });
+  return companion;
+}
+
+/** An explicitly requested companion walks to a real hatch. Arrival is still
+ * checked by the ordinary board rules; this point never grants a remote seat. */
+export function crewBoardTarget(state, actor) {
+  const request = activeCompanionRequests(state).find(request => request.actorId === actor?.id);
+  if (!request) return null;
+  const vehicle = findArmoredVehicle(state, request.vehicleId);
+  return vehicleStopped(vehicle) ? vehicleExitPoint(state, vehicle, { ...actor, vehicleSeat: request.seat }) : null;
+}
+function updateCompanionBoarding(state, hooks) {
+  for (const request of activeCompanionRequests(state)) {
+    const vehicle = findArmoredVehicle(state, request.vehicleId), actor = actorById(state, request.actorId);
+    if (hooks.isReserved?.(state, actor) === true || boardReason(state, actor, vehicle, request.seat)) continue;
+    occupy(vehicle, actor, request.seat); resetCrewControl(state, vehicle);
+    companionRequests.get(state)?.delete(vehicle.id);
+    hooks.radio?.(state, actor.name.toUpperCase(), `Aboard as ${request.seat}. Ready.`);
+  }
+}
+
+/** An explicit on-foot Regroup/Ready request may call AI crew out of a held
+ * vehicle. It never takes control from a human or a reconnect reservation. */
+export function requestCrewRegroup(state, actorId = state?.playerId) {
+  const actor = actorById(state || {}, actorId), phase = state?.stages?.[state.stageIndex];
+  if (state?.status !== 'playing' || !standing(actor) || !human(state, actor) || actor.vehicleId != null || !phase || phase.crewTask) return false;
+  const activeHumans = (state.squad || []).filter(person => human(state, person) && standing(person));
+  if (activeHumans.some(person => person.vehicleId != null)) return false;
+  const targets = [];
+  for (const vehicle of state.vehicles || []) {
+    if (!vehicle.crewEnabled || vehicle.team === 'enemy' || vehicle.wreck) continue;
+    const occupants = CREW_SEATS.map(seat => actorById(state, vehicle.crew?.[seat])).filter(person => person?.alive && person.vehicleId === vehicle.id);
+    if (!occupants.some(standing) || occupants.some(person => human(state, person) || reconnectReserved(state, person))) continue;
+    targets.push({ vehicleId: vehicle.id, actorIds: occupants.map(person => person.id) });
+  }
+  if (!targets.length) { regroupRequests.delete(state); return false; }
+  regroupRequests.set(state, { actorId, targets, stageId: phase.id ?? state.stageIndex, until: state.time + REGROUP_REQUEST_SECONDS });
+  return true;
+}
+
+/** Mounted actors deliberately skip infantry AI. A stranded single AI crew
+ * member therefore needs an explicit, physically safe return to foot duty.
+ * Complete AI crews keep covering routine infantry work; crew objectives keep
+ * their mounted requirements and already-present mounted people still count. */
+export function updateCrewRegroup(state, hooks = {}) {
+  const phase = state?.stages?.[state.stageIndex];
+  if (state?.status !== 'playing' || !phase) return [];
+  updateCompanionBoarding(state, hooks);
+  let request = regroupRequests.get(state);
+  if (request && (request.until < state.time || request.stageId !== (phase.id ?? state.stageIndex))) {
+    regroupRequests.delete(state); request = null;
+  }
+  const requester = request && actorById(state, request.actorId);
+  if (request && (!standing(requester) || !human(state, requester) || requester.vehicleId != null)) {
+    regroupRequests.delete(state); request = null;
+  }
+  if (phase.crewTask) return [];
+  const activeHumans = (state.squad || []).filter(actor => human(state, actor) && standing(actor));
+  const footHumans = activeHumans.filter(actor => actor.vehicleId == null);
+  if (!footHumans.length || footHumans.length !== activeHumans.length) return [];
+  const requestedBy = request && footHumans.find(actor => actor.id === request.actorId);
+  const wholeSquad = phase.requireSquadOnFoot === true || ['rally', 'escort', 'extract'].includes(phase.kind) ||
+    phase.kind === 'hold' && state.stageIndex === state.stages.length - 1;
+  const radius = Number.isFinite(phase.radius) ? phase.radius : 0;
+  const humansAtRendezvous = wholeSquad && radius > 0 && footHumans.every(actor => distance(actor, phase) < radius);
+  const deliveryItem = phase.kind === 'deliver' ? operationItem(state, phase.itemId) : null;
+  const deliveryPoint = deliveryItem?.status === 'carried' ? missionActionTarget(state) : null;
+  const deliveryHuman = deliveryPoint && footHumans.find(actor => distance(actor, deliveryPoint) < (radius || 65) + 160);
+  const reserved = actor => reconnectReserved(state, actor) || hooks.isReserved?.(state, actor) === true;
+  const released = [];
+  for (const vehicle of state.vehicles || []) {
+    if (!vehicle.crewEnabled || vehicle.team === 'enemy' || vehicle.wreck || !vehicleStopped(vehicle)) continue;
+    const seated = CREW_SEATS.map(seat => actorById(state, vehicle.crew?.[seat]))
+      .filter(actor => actor?.alive && actor.vehicleId === vehicle.id);
+    const requestedVehicle = request?.targets.find(target => target.vehicleId === vehicle.id);
+    if (seated.some(actor => human(state, actor) || reserved(actor)) || requestedVehicle && seated.some(actor => !requestedVehicle.actorIds.includes(actor.id))) {
+      if (request) request.targets = request.targets.filter(target => target.vehicleId !== vehicle.id);
+      continue;
+    }
+    if (!seated.length) continue;
+    const occupants = seated.filter(standing);
+    if (!occupants.length) continue;
+    const explicitlyRequested = !!requestedBy && !!requestedVehicle;
+    const target = explicitlyRequested ? requestedBy : footHumans.reduce((closest, actor) => !closest || distance(actor, vehicle) < distance(closest, vehicle) ? actor : closest, null);
+    const mountedAlreadyPresent = phase.requireSquadOnFoot !== true && distance(vehicle, phase) < radius;
+    const rendezvous = humansAtRendezvous && !mountedAlreadyPresent;
+    const stranded = occupants.length === 1 && !vehicle.holdPosition && ['follow', 'move'].includes(state.order?.type) && distance(target, vehicle) > REGROUP_DISTANCE;
+    // Item ownership stays with the actual soldier when control changes. If
+    // that AI is still aboard, it cannot walk to or hand over the item. A
+    // human reaching the receiving point calls only its carrier onto foot
+    // duty; an explicit vehicle Hold can keep the other station covering.
+    const requiredCarrier = deliveryHuman && occupants.find(actor => actor.id === deliveryItem.carrierId);
+    const recallCrew = explicitlyRequested || rendezvous || stranded && !(humansAtRendezvous && mountedAlreadyPresent);
+    const departing = recallCrew ? occupants : requiredCarrier ? [requiredCarrier] : [];
+    if (!departing.length) continue;
+    let changed = false;
+    for (const actor of departing) {
+      const point = vehicleExitPoint(state, vehicle, actor);
+      if (!point) continue;
+      leave(vehicle, actor, point); resetCrewControl(state, vehicle);
+      hooks.onDismount?.(state, actor, actor === requiredCarrier ? deliveryHuman : target);
+      released.push(actor.id); changed = true;
+    }
+    if (changed) hooks.radio?.(state, 'CREW', rendezvous ? 'Dismounting. Regrouping at the rendezvous.' : 'Dismounting. Regrouping on foot.');
+    if (request && !occupants.some(actor => actor.vehicleId === vehicle.id)) request.targets = request.targets.filter(target => target.vehicleId !== vehicle.id);
+  }
+  if (request && !request.targets.length) regroupRequests.delete(state);
+  return released;
+}
+
 /** The same validation supplies UI reasons and authoritative transition rules. */
 export function getVehicleCrewStatus(state, actorId = state?.playerId) {
   const actor = actorById(state || {}, actorId), mountedVehicle = vehicleForActor(state || {}, actor);
@@ -97,13 +243,15 @@ export function getVehicleCrewStatus(state, actorId = state?.playerId) {
   const seat = mountedVehicle ? actor.vehicleSeat : null, opposite = seat === 'driver' ? 'gunner' : 'driver';
   const stopped = !!candidate && vehicleStopped(candidate), exitPoint = mountedVehicle && stopped ? vehicleExitPoint(state, candidate, actor) : null;
   const reason = boardReason(state, actor, candidate), freeSeat = CREW_SEATS.find(key => candidate?.crew?.[key] == null);
+  const nearbyCompanion = !mountedVehicle && !reason && freeSeat ? companionFor(state, actor, candidate, freeSeat === 'driver' ? 'gunner' : 'driver') : null;
+  const boardingCompanion = nearbyCompanion || (!mountedVehicle && !reason && CREW_SEATS.every(key => candidate?.crew?.[key] == null) ? approachingCompanionFor(state, actor, candidate) : null);
   return { mounted: !!mountedVehicle, vehicle: candidate, seat, speed: candidate?.speed || 0, stopped,
     stations: { driver: actorById(state || {}, candidate?.crew?.driver) || null, gunner: actorById(state || {}, candidate?.crew?.gunner) || null },
     canBoard: !mountedVehicle && !reason, boardReason: reason,
     canExit: !!mountedVehicle && standing(actor) && stopped && !!exitPoint,
     exitReason: !mountedVehicle ? null : !standing(actor) ? 'This crew member needs assistance.' : !stopped ? 'Stop the vehicle before dismounting.' : !exitPoint ? 'All exits are blocked. Move to open ground.' : null,
     canSwitch: !!mountedVehicle && standing(actor) && stopped && !candidate.wreck && candidate.crew?.[opposite] == null,
-    nearbyCompanion: !mountedVehicle && !reason && freeSeat ? companionFor(state, actor, candidate, freeSeat === 'driver' ? 'gunner' : 'driver') : null };
+    nearbyCompanion, boardingCompanion };
 }
 
 /** Only an authenticated current human actor may request a discrete action.
@@ -122,8 +270,9 @@ export function requestVehicleAction(state, actorId, payload = {}) {
     const companionSeat = seat === 'driver' ? 'gunner' : 'driver';
     const companion = payload.withCompanion === true && vehicle.crew?.[companionSeat] == null ? companionFor(state, actor, vehicle, companionSeat) : null;
     occupy(vehicle, actor, seat); if (companion) occupy(vehicle, companion, companionSeat);
+    const pendingCompanion = payload.withCompanion === true && !companion && vehicle.crew?.[companionSeat] == null ? requestCompanionBoarding(state, actor, vehicle, companionSeat) : null;
     resetCrewControl(state, vehicle);
-    return { ok: true, reason: null, vehicleId: vehicle.id, seat, companionId: companion?.id ?? null };
+    return { ok: true, reason: null, vehicleId: vehicle.id, seat, companionId: companion?.id ?? null, pendingCompanionId: pendingCompanion?.id ?? null };
   }
   if (!mounted || payload.vehicleId !== undefined && payload.vehicleId !== mounted.id && payload.vehicleId !== mounted.armorKey) return reject('You are not in that vehicle.');
   if (!vehicleStopped(mounted)) return reject('Stop the vehicle before changing stations or dismounting.');

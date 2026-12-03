@@ -1058,6 +1058,8 @@ body.field-hud:not(.touch)[data-reduced-motion="true"] #hud * { transition: none
    roster competes with the battlefield or the two independently sized sticks. */
 .vehicle-crew{max-width:340px;margin-top:10px;padding-top:10px;border-top:1px solid #879c7655}
 .vehicle-crew h3{margin:0 0 5px;font:600 13px/1.35 var(--mono);color:#e1e9cf}
+.crew-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+.vehicle-crew .crew-heading button{flex:none;min-width:80px;min-height:36px;padding:5px 8px}
 .vehicle-crew p{margin:0 0 8px;color:#b8c7b0;font:12px/1.45 Arial,sans-serif}
 .crew-stations,.crew-actions{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
 .vehicle-crew button{flex:1;min-width:106px;min-height:44px;padding:8px;border:1px solid #8fa77b77;border-radius:6px;background:#203522;color:#e5ecd9;font:12px/1.35 Arial,sans-serif;touch-action:manipulation}

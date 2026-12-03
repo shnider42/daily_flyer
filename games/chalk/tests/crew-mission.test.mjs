@@ -38,7 +38,7 @@ function playOperation(state, { duo = false, humanSeat = 'driver', combat = fals
         if (distance(actor, vehicle) <= 111) {
           requestVehicleAction(state, actor.id, { action: 'board', vehicleId: vehicle.id, seat, withCompanion: !duo });
         }
-        if (!actor.vehicleId) input = navigationInput(state, actor, { ...vehicle, kind: 'vehicle-crew' }, { stopDistance: 30 });
+        if (!actor.vehicleId) input = navigationInput(state, actor, { ...vehicle, kind: 'vehicle-crew' }, { stopDistance: 10 });
       }
       if (worker && actor.vehicleId && !phase.crewTask) {
         const status = getVehicleCrewStatus(state, actor.id);

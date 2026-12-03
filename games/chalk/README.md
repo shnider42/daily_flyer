@@ -1,6 +1,30 @@
 # CHALK
 
-Version **1.25.0** adds four larger battlefields and playable tank crews. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, and outcomes are fictionalized.
+Version **1.25.1** fixes squad regrouping around tank crews, adds rebindable crew shortcuts and makes objective requirements explicit. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, and outcomes are fictionalized.
+
+## Crew regrouping and keyboard controls: version 1.25.1
+
+Mounted crew now have a complete return to infantry duty. When the player leaves a stopped vehicle and walks away on a foot task, a lone AI crewman can dismount through a clear hatch and rejoin. Infantry and rescued people follow the active foot group instead of waiting beside a parked, mounted AI commander. An explicit **Regroup / Ready** call can recall a full AI crew for infantry work; a complete crew otherwise stays aboard to provide cover. Vehicle Hold remains deliberate, and human or reconnect-reserved stations remain protected. A required item stays with its actual carrier; an AI carrying it aboard can dismount and walk to the handover when the foot team reaches the receiving point.
+
+### Crew controls
+
+| Action | Default key |
+| --- | --- |
+| Board / dismount | **J** |
+| Driver station or its current AI occupant | **K** |
+| Gunner station or its current AI occupant | **L** |
+| AI driver Hold / Follow route | **O** |
+| Expand / collapse crew controls | **U** |
+| Select the four original soldiers | **1–4** |
+| Regroup / Ready; contextually Regroup crew | **Q** |
+
+The new actions use the existing two-slot rebinding under **Settings → Aim & controls → Vehicle crew**. Saved custom controls retain priority, and button hints reflect rebound keys. Clicking the companion checkbox no longer prevents gameplay shortcuts from working. Bringing an approaching companion makes that soldier walk to the stopped vehicle and board through the normal physical checks; no extra actor or remote boarding is created.
+
+### What completes a point
+
+Foot recovery, delivery, recon and rescue use an eligible soldier on foot. The tank's drive and cover stages require the appropriate crew and vehicle position. Final extraction requires the actual vehicle at its pickup marker and every surviving squad member nearby; **mounted soldiers count**. Pine Line also needs its living, treated forester. Progress now separates the tank's arrival from the squad count, shows how many are counted aboard and names missing soldiers.
+
+The return trip also fixes two physical navigation stalls: squad spacing no longer pushes followers off a clear doorway path, and vehicle clearance is reciprocal for hulls at different angles. The new regressions exercise the five crew missions through normal movement and station actions, item delivery after switching soldiers, physical companion boarding, held and reserved crews, foot-team and survivor following, and extraction with two aboard and two on foot. Existing complete mission and combat checks remain release gates. Version 1.25.1 passes **820/820 tests** overall, **786/786** in the frontend build and **446/446** on the authoritative server; these suites overlap. A real two-client WebSocket check also passes driving, finite cannon fire, ownership, reconnect and fresh-trigger behavior. Protocol **15** is unchanged.
 
 ## Larger battlefields and tank crews: version 1.25.0
 

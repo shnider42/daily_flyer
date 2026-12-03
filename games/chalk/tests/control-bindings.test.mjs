@@ -16,6 +16,28 @@ test('default desktop controls keep firing, orders and pings on separate mouse b
   assert.equal(new Set(tokens).size, tokens.length, 'no default input may issue two actions');
 });
 
+test('crew actions have separate editable keys and old saved choices keep priority over the new defaults', () => {
+  const expected = { crewPanel: 'KeyU', crewInteract: 'KeyJ', crewDriver: 'KeyK', crewGunner: 'KeyL', crewHold: 'KeyO' };
+  const bindings = createDefaultBindings();
+  for (const [id, token] of Object.entries(expected)) {
+    const definition = CONTROL_ACTIONS.find(action => action.id === id);
+    assert.equal(definition.group, 'Vehicle crew'); assert.equal(definition.held, false);
+    assert.deepEqual(actionsForToken(token, bindings), [id]);
+  }
+  const old = { fire: ['KeyJ', null], reload: ['KeyK', null], map: ['KeyU', null], ping: ['KeyL', null], pause: ['KeyO', null] };
+  const migrated = normalizePreferences({ keyBindings: old });
+  for (const [action, slots] of Object.entries(old)) assert.deepEqual(migrated.keyBindings[action], slots);
+  for (const id of Object.keys(expected)) assert.deepEqual(migrated.keyBindings[id], [null, null], 'new defaults cannot steal an existing saved key');
+  assert.deepEqual(normalizePreferences(JSON.parse(JSON.stringify(migrated))), migrated);
+  const conflict = rebindControl(bindings, 'crewInteract', 1, 'Mouse0');
+  assert.equal(conflict.ok, false); assert.equal(conflict.conflicts[0].action, 'fire');
+  const moved = rebindControl(bindings, 'crewInteract', 1, 'Mouse0', { resolveConflict: true });
+  assert.equal(moved.ok, true); assert.deepEqual(actionsForToken('Mouse0', moved.bindings), ['crewInteract']);
+  assert.deepEqual(moved.bindings.fire, [null, null]);
+  const cleared = normalizeBindings({ ...bindings, crewPanel: [null, null] });
+  assert.deepEqual(cleared.crewPanel, [null, null]);
+});
+
 test('V opens the held equipment selector and the old instant-launch action is no longer exposed', () => {
   const bindings=createDefaultBindings(), action=CONTROL_ACTIONS.find(action=>action.id==='equipmentSelect');
   assert.equal(action.held,true);
@@ -142,7 +164,7 @@ test('moving an alternate into the primary slot does not duplicate it, and expli
 });
 
 test('Escape stays a safe menu route even when the menu is rebound or all its slots are cleared', () => {
-  const rebound = rebindControl(createDefaultBindings(), 'pause', 0, 'KeyO');
+  const rebound = rebindControl(createDefaultBindings(), 'pause', 0, 'KeyO', { resolveConflict: true });
   assert.equal(rebound.ok, true);
   assert.deepEqual(actionsForToken('Escape', rebound.bindings), ['pause']);
   assert.deepEqual(actionsForToken('KeyO', rebound.bindings), ['pause']);

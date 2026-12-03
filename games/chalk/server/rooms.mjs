@@ -44,7 +44,12 @@ export class CoopRooms {
     for(const p of room.players){p.input={...EMPTY_INPUT};p.actions=emptyActions();p.lastInput=this.now();}
     this._syncHumans(room);
   }
-  _syncHumans(room){setHumanPlayers(room.game,room.players.filter(p=>p.peer).map(p=>room.game.squad[p.slot].id));}
+  _syncHumans(room){
+    // Disconnected peers retain their real crew station during the reconnect
+    // grace period. This private reservation never enters public snapshots.
+    room.game.reservedHumanIds=room.players.map(p=>room.game.squad[p.slot].id);
+    setHumanPlayers(room.game,room.players.filter(p=>p.peer).map(p=>room.game.squad[p.slot].id));
+  }
   _refreshAssignments(room){
     // The physical squad stays intact. A fresh epoch discards controls that were
     // sent for the previous ownership layout, including queued grenade releases.

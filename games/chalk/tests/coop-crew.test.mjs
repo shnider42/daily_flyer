@@ -43,7 +43,8 @@ function setup() {
   const command=(peer,type,fields={})=>rooms.handle(peer,{type,id:`crew-${++commandId}`,epoch:room.epoch,...fields});
   command(host,'start');const vehicle=arena(room.game);rooms.snapshot(room,{reset:true});
   const step=()=>{now+=1000/30;rooms.step();};
-  return {rooms,room,host,guest,vehicle,command,step};
+  const advance=milliseconds=>{now+=milliseconds;rooms.step();};
+  return {rooms,room,host,guest,vehicle,command,step,advance};
 }
 const inventory=actor=>Object.fromEntries(['id','hp','ammo','reserve','frags','flashbangs','smokes','medkits','rockets'].map(key=>[key,actor[key]]));
 
@@ -118,6 +119,60 @@ test('disconnect transfers the same reserved crew actor to AI and resume restore
   assert.equal(resumed.latest.actorId,gunner.id);assert.equal(gunner.human,true);assert.equal(vehicle.crew.gunner,gunner.id);
   assert.equal(vehicle.crew.driver,driver.id);assert.deepEqual(inventory(gunner),before);assert.equal(room.game.squad.length,4);
   assert.equal(new Set(room.game.humanIds).size,2);assert.equal(room.players[1].fireNeedsRelease,true);
+});
+
+test('room regroup protects a disconnected crew station until grace expiry or authenticated leave without publishing private requests',()=>{
+  for(const release of ['expiry','leave']){
+    const {rooms,room,host,guest,vehicle,command,step,advance}=setup();
+    const [commander,gunner]=room.game.squad,ids=room.game.squad.map(actor=>actor.id);
+    // A human commander on foot may explicitly recall an AI crew during this
+    // infantry task. The held vehicle prevents automatic stranded-crew exit
+    // from being mistaken for the command's behavior.
+    room.game.stages=[{id:'crew-reservation-footwork',kind:'interact',title:'Infantry work',description:'',x:1100,y:500,radius:70,duration:60}];
+    room.game.stageIndex=0;room.game.stageCount=1;room.game.phaseTime=0;
+    command(guest,'vehicle_action',{action:'board',vehicleId:vehicle.id,seat:'gunner'});
+    assert.equal(guest.messages.at(-1).ok,true);assert.equal(commander.vehicleId,null);
+    assert.equal(vehicle.holdPosition,true);const before=inventory(gunner),session=guest.session;
+    rooms.disconnect(guest);
+    assert.equal(gunner.human,false);assert.ok(room.game.reservedHumanIds.includes(gunner.id));
+    command(host,'order',{order:'follow'});assert.equal(host.messages.at(-1).ok,true);
+    for(let i=0;i<12;i++)step();
+    assert.equal(vehicle.crew.gunner,gunner.id,`${release}: Regroup cannot dismiss the disconnected partner`);
+    assert.equal(gunner.vehicleId,vehicle.id);assert.deepEqual(inventory(gunner),before);
+    const privateKeys=['reservedHumanIds','regroupRequests','companionRequests','crewRegroupRequests','armorControl'];
+    const publicSnapshot=()=>{
+      const snapshot=host.latest;
+      for(const key of privateKeys)assert.equal(Object.hasOwn(snapshot.state,key),false,`${key} stays on the authority`);
+      assert.doesNotMatch(JSON.stringify(snapshot),/"(?:reservedHumanIds|regroupRequests|companionRequests|crewRegroupRequests)"\s*:/);
+      const view=snapshot.state.vehicles.find(item=>item.id===vehicle.id);
+      assert.equal(Object.hasOwn(view,'route'),false);assert.equal(Object.hasOwn(view,'driveTarget'),false);
+      return snapshot;
+    };
+    const reserved=publicSnapshot().room.soldiers.find(actor=>actor.id===gunner.id);
+    assert.equal(reserved.claimedBy,session.playerId);assert.equal(reserved.connected,false);
+    if(release==='expiry'){
+      advance(rooms.graceMs-1000);
+      assert.ok(room.game.reservedHumanIds.includes(gunner.id),'the station remains reserved before the grace deadline');
+      assert.equal(gunner.vehicleId,vehicle.id);
+      advance(1100);
+    }else{
+      const resumed=new Peer();rooms.handle(resumed,{type:'resume',protocol:PROTOCOL,...session});
+      assert.equal(resumed.latest.actorId,gunner.id);assert.equal(gunner.vehicleId,vehicle.id);
+      rooms.handle(resumed,{type:'leave'});
+    }
+    assert.equal(room.players.some(player=>player.id===session.playerId),false);
+    assert.equal(room.game.reservedHumanIds.includes(gunner.id),false);
+    assert.equal(gunner.vehicleId,vehicle.id,'releasing ownership does not itself teleport or dismount the actor');
+    command(host,'order',{order:'follow'});assert.equal(host.messages.at(-1).ok,true);
+    // This snapshot is sent while the new regroup request is pending, before
+    // its real simulation step can move the AI through a clear hatch.
+    assert.equal(publicSnapshot().room.soldiers.find(actor=>actor.id===gunner.id).claimedBy,null);
+    assert.equal(gunner.vehicleId,vehicle.id);
+    step();
+    assert.equal(gunner.vehicleId,null,`${release}: released AI can now answer the explicit regroup`);
+    assert.equal(vehicle.crew.gunner,null);assert.deepEqual(inventory(gunner),before);
+    assert.deepEqual(room.game.squad.map(actor=>actor.id),ids,'ownership changes preserve the original four actors');
+  }
 });
 
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));

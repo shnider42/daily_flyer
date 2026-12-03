@@ -47,7 +47,7 @@ function playBattlefield(state, { seconds = 480, combat = false } = {}) {
           const result = requestVehicleAction(state, actor.id, { action: 'board', vehicleId: tank.id, seat: 'gunner', withCompanion: true });
           if (result.ok) boarded++;
         }
-        if (actor.vehicleId == null) input = navigationInput(state, actor, { ...tank, kind: 'vehicle-crew' }, { stopDistance: 30 });
+        if (actor.vehicleId == null) input = navigationInput(state, actor, { ...tank, kind: 'vehicle-crew' }, { stopDistance: 10 });
       }
     } else {
       if (actor.vehicleId != null && getVehicleCrewStatus(state, actor.id).canExit) {

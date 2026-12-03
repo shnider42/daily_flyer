@@ -34,7 +34,7 @@ export const FIELD_EXPLANATIONS = Object.freeze([
 ].map(Object.freeze));
 
 /** Explain only the current task. Existing detail carries its exact progress/status. */
-export function explainObjective(objective, { guidance = 'simple', bind, role = 'leader', touch = false } = {}) {
+export function explainObjective(objective, { guidance = 'simple', bind, role = 'leader', touch = false, crewMission = false } = {}) {
   if (!objective) return 'Your next task will appear here.';
   const level = levelOf(guidance), hold = holdControl(bind, touch);
   if (level === 'expert') return cleanText(objective.detail || objective.description);
@@ -42,16 +42,18 @@ export function explainObjective(objective, { guidance = 'simple', bind, role = 
   if (objective.crewTask) {
     const vehicle = objective.vehicleKind === 'tank' ? 'tank' : 'APC';
     const crew = {
-      board: `Open ${touch ? 'Board' : 'the Crew panel'} beside the stopped ${vehicle}. Fill driver and gunner with two living squad members.`,
+      board: touch ? `Open Board beside the stopped ${vehicle}. Fill driver and gunner with two living squad members.` : `Beside the stopped ${vehicle}, use ${controlName(bind, 'crewInteract', 'Board')} to board, or ${controlName(bind, 'crewDriver', 'Driver')} / ${controlName(bind, 'crewGunner', 'Gunner')} to choose a station. ${controlName(bind, 'crewPanel', 'Crew')} opens crew controls. Fill both stations with living squad members.`,
       drive: `Drive the ${vehicle} to the amber marker, then release movement to stop. Your other soldiers follow on foot.`,
       cover: `Keep the ${vehicle} stopped in the amber area with both stations occupied while the timer runs. The gunner covers the approach.`,
-      extract: `Bring the ${vehicle} to pickup and stop. Wait for every surviving squad member; help anyone who is down.`,
+      extract: `Bring the ${vehicle} to its own pickup marker and stop. Crew members count while aboard. Bring every surviving squad member and anyone you are escorting into pickup; help anyone who is down.`,
     };
     if (crew[objective.crewTask]) return crew[objective.crewTask];
   }
-  if (objective.kind === 'deliver' && objective.actionTarget?.recovery) return moderate
+  const workerHint = crewMission && ['recon','rescue','interact','deliver','repair','barricade'].includes(objective.kind)
+    ? 'Use one soldier on foot for this task; other crew members may stay aboard. ' : '';
+  if (objective.kind === 'deliver' && objective.actionTarget?.recovery) return workerHint + (moderate
     ? `Recover the dropped item at the amber marker. ${hold} nearby to pick it up.`
-    : `The item was dropped. Go to the amber marker and ${hold.replace(/^Hold /, 'hold ')} to pick it up. The marker then shows where to deliver it.`;
+    : `The item was dropped. Go to the amber marker and ${hold.replace(/^Hold /, 'hold ')} to pick it up. The marker then shows where to deliver it.`);
   const explanations = {
     rally: moderate ? 'Bring the squad into the amber area.' : 'Move to the amber area and bring the squad with you. The task finishes when enough of you arrive.',
     hold: moderate ? 'Keep the squad in the amber area while the timer runs.' : 'Stay near the amber marker with your squad while the timer runs. Nearby walls can protect you from gunfire.',
@@ -67,7 +69,7 @@ export function explainObjective(objective, { guidance = 'simple', bind, role = 
   };
   let explanation = explanations[objective.kind] || cleanText(objective.description) || 'Move toward the amber marker and follow the current task.';
   if (role === 'member' && level === 'simple' && ['rally', 'convoy', 'escort', 'extract'].includes(objective.kind)) explanation += ' Stay near Hale while he leads.';
-  return explanation;
+  return workerHint + explanation;
 }
 
 const context = (id, title, body, tone = 'info') => ({ id, title, body, tone });

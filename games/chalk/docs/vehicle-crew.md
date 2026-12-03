@@ -1,14 +1,36 @@
-# Playable vehicle crews — 1.25
+# Playable vehicle crews — 1.25.1
 
 Motor Pool opts into generic APC stations; Hedgerow, Pine Line, River Hammer and Iron Junction opt into tank stations. The shared foundation supports two original squad soldiers: driver and gunner. It preserves the four-person roster and two human co-op seats. Passengers, a commander/spotter station, named Abrams/Bradley chassis and competitive teams are not implemented.
 
 ## Player loop
 
-Near a stopped crewable tank or APC, choose driver or gunner in the Crew panel. On mobile the existing Gear button reads Board; aboard, it reads Crew. An explicit companion checkbox names the nearby AI soldier who will fill the other station. Two connected humans board individually. A station occupied by an available AI soldier can be selected to take control of that existing soldier, using the normal soldier-selection rules. Selecting an infantry soldier leaves both existing crew under AI control, so on-foot objectives can be completed while the tank remains crewed.
+Near a stopped crewable tank or APC, choose driver or gunner in the Crew panel. On mobile the existing Gear button reads Board; aboard, it reads Crew. An explicit companion checkbox names the AI soldier who will fill the other station. A companion already at a clear hatch boards immediately; an approaching companion walks to the stopped hull and must pass the same range and geometry checks. The pending approach expires after 30 seconds and cancels if the requesting human leaves, changes control, loses the station, or the companion becomes unavailable. Two connected humans board individually. A station occupied by an available AI soldier can be selected to take control of that existing soldier, using the normal soldier-selection rules. Selecting an infantry soldier leaves both existing crew under AI control, so on-foot objectives can be completed while the tank remains crewed.
 
 The driver uses ordinary movement input to steer and drive. Pulling behind the hull reverses; neutral input brakes. Driver fire is ignored. The gunner uses the existing aim/fire controls and cannot drive. Mobile retains independently sized movement and aiming sticks, including the existing aim-only region and outer firing threshold. The gunner can hold/resume their own AI driver's authored route. A real human driver owns their movement independently of global armor orders.
 
 Dismount requires a stopped vehicle and a clear side or rear hatch. The UI reports movement or blocked-exit reasons. Boarding, seat changes and exit clear stale movement, fire and queued equipment. A new trigger gesture is required. On foot, the same soldier's health and remaining equipment are restored without replenishment.
+
+### Keyboard controls
+
+| Action | Default | Result |
+| --- | --- | --- |
+| Board / dismount | J | Uses the same stopped-vehicle, station and hatch checks as the panel |
+| Driver station | K | Takes an empty station or selects its available AI occupant |
+| Gunner station | L | Takes an empty station or selects its available AI occupant |
+| AI driver Hold / Follow route | O | Toggles the AI driver's route from the gunner station |
+| Crew panel | U | Collapses or expands controls while retaining the status header |
+| Soldier selection | 1–4 | Selects an available original soldier, mounted or on foot |
+| Regroup / Ready | Q | Recalls eligible AI crew during infantry work when command ownership permits |
+
+Vehicle actions use the existing two-slot keyboard rebinding in Settings → Aim & controls → Vehicle crew. Hints follow saved bindings. Clicking the companion checkbox must not suppress subsequent gameplay shortcuts; actual text fields, dialogs and native checkbox Space/Enter keep their existing input protections.
+
+### Foot team and objective requirements
+
+A mounted commander keeps command authority, while unmounted AI and rescued people anchor to an active human on foot. If the human dismounts and walks more than 150 world units away during a foot task, a stopped, unheld vehicle's lone AI crewman can leave through a legal hatch and rejoin. A complete AI crew normally remains aboard to provide cover. An explicit Regroup/Ready can recall both; a foot rendezvous outside the parked hull also recalls eligible crew. Requests expire or cancel with ownership and phase changes, and blocked hatches retry without moving actors through obstacles.
+
+An item remains with its actual soldier through boarding and control changes. When the foot team reaches a delivery point, an AI carrying the required item aboard can dismount and physically walk it to the handover. A held noncarrier may remain aboard. A human occupant or a disconnected player's retained ownership protects the entire vehicle from automatic recall. Crew board, drive, cover and vehicle-extraction stages do not trigger an automatic foot recall.
+
+Foot recovery, delivery, recon and rescue need an eligible worker on foot. Crew stages show their station and vehicle-arrival requirements. Extraction needs the actual tank/APC inside its own pickup radius and all surviving squad members inside the squad radius. Mounted soldiers count at their hull position, without dismounting. Progress reports vehicle arrival, squad count, mounted count and missing names separately. Required survivors must also arrive alive and treated.
 
 ## Authoring a mission
 
@@ -33,7 +55,9 @@ Do not require a specialist loadout to board or finish a required mission. Prese
 
 ## Authority and public state
 
-`requestVehicleAction(state, actorId, payload)` validates the current controlled actor and handles `board`, `seat`, or `exit`. `withCompanion` can fill a complementary empty station only with a living, physically nearby, unclaimed AI squadmate whose approach is clear. No remote teleporting or generated replacement crew is allowed.
+`requestVehicleAction(state, actorId, payload)` validates the current controlled actor and handles `board`, `seat`, or `exit`. `withCompanion` either fills the complementary empty station with a living, physically nearby, unclaimed AI squadmate whose approach is clear, or records a bounded request for that actor to walk into boarding range. `crewBoardTarget` supplies a legal hatch approach; the ordinary boarding validator still authorizes arrival. No remote teleporting or generated replacement crew is allowed.
+
+`requestCrewRegroup` and `updateCrewRegroup` manage physical return to foot duty. Regroup and companion requests use private per-state maps. The room supplies `reservedHumanIds` from retained player slots before updating active human control; it is not a public snapshot field. Explicit requests cannot displace a human or a reconnect-reserved soldier.
 
 Vehicle public state contains `crewEnabled`, `crew.driver`, `crew.gunner`, signed `speed`, `engineRunning`, `directionalArmor` and the tank's visible `cannonReload`. Mounted soldiers have `vehicleId` and `vehicleSeat`; they remain in the original squad with their original health, supplies and command identity. Empty driver/gunner stations cannot move/fire. Private navigation, targeting and trigger state stays in `armorControl`. The authoritative cannon timer persists across station changes and reconnects; its public countdown is presentation state, not client authority.
 
@@ -51,4 +75,4 @@ The controlled vehicle has an outline, a forward direction marker and a driver/g
 
 Use the production simulation and controls to prove solo driver/AI gunner, solo gunner/AI driver, and two-human driver/gunner completion. Test normal opposition, physical dismount and building access, carrier repair and full squad extraction. Preserve existing mission regressions. Exercise blocked exits, empty seats, finite ammunition, actual hits and walls, explosives/crew casualties, human-driver ownership, reconnect, stale/duplicate commands, and release-before-fire transitions.
 
-Current focused coverage lives in `tests/vehicle-crew.test.mjs`, `tests/tank-crew.test.mjs`, `tests/crew-mission.test.mjs`, `tests/battlefield-missions.test.mjs`, `tests/coop-crew.test.mjs`, the battlefield geometry/integration/rendering suites, and the production-handler equipment, renderer and audio tests. Complete quiet missions validate physical navigation and task progression separately from normal-combat checks. Real two-client smoke tests remain distinct from physical-phone or human co-op playtesting.
+Current focused coverage lives in `tests/vehicle-crew.test.mjs`, `tests/tank-crew.test.mjs`, `tests/crew-mission.test.mjs`, `tests/battlefield-missions.test.mjs`, `tests/crew-regroup.test.mjs`, `tests/crew-formation.test.mjs`, `tests/coop-crew.test.mjs`, the battlefield geometry/integration/rendering suites, and the production-handler equipment, renderer and audio tests. Complete quiet missions validate physical navigation and task progression separately from normal-combat checks. Include a return trip with specialist walking speeds, actual item handover after switching soldiers, two crew aboard at extraction, survivor following, a distant requested companion and disconnected-slot ownership. Real two-client smoke tests remain distinct from physical-phone or human co-op playtesting.

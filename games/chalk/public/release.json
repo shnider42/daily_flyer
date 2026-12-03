@@ -1,6 +1,6 @@
 {
   "game": "CHALK",
-  "version": "1.25.0",
+  "version": "1.25.1",
   "date": "2026-12-03",
   "missions": 19,
   "roles": [
@@ -138,6 +138,20 @@
         "flare gun",
         "separate rifle grenade"
       ]
+    },
+    "vehicleCrewControls": {
+      "defaults": {
+        "crewPanel": "U",
+        "boardDismount": "J",
+        "driverStation": "K",
+        "gunnerStation": "L",
+        "aiDriverHoldFollow": "O",
+        "soldierSelection": "1–4",
+        "regroupReady": "Q"
+      },
+      "settings": "Settings > Aim & controls > Vehicle crew; two bindings per action, conflict handling and saved preferences.",
+      "focus": "Companion checkbox focus no longer swallows gameplay shortcuts; text inputs and native checkbox Space/Enter remain protected.",
+      "regroup": "Q shows Regroup crew only when an on-foot recall is valid and human command or reconnect ownership permits it."
     }
   },
   "buildings": {
@@ -523,9 +537,9 @@
       "localTwoClientSmoke": "Passed against the real authored Motor Pool spawn/terrain with movement, driver/gunner actions, disconnect/resume and fresh fire, without authority mutation.",
       "productionTwoClientSmoke": "Passed against the live 1.24.0/protocol14 server: real Motor Pool boarding, independent driving and finite-ammo gunfire, ownership/stale-command rejection, disconnect/resume, fresh-trigger gate and safe station transitions; all four original actors retained."
     },
-    "fullTests": 780,
-    "frontendBuildTests": 747,
-    "authoritativeServerTests": 420,
+    "fullTests": 820,
+    "frontendBuildTests": 786,
+    "authoritativeServerTests": 446,
     "browserLayoutChecksVersion": "1.24.0; retained prior-release checks",
     "battlefieldsRelease": {
       "version": "1.25.0",
@@ -541,6 +555,16 @@
       "authoritativeServerTests": 420,
       "standardCombat": "All four complete on Standard with normal opposition, finite shell fire, ordinary Hold/Follow route, squad selection and physical mobility repairs. Separate quiet paths and infantry-with-two-AI-crew probes complete all four.",
       "localTwoClientSmoke": "Passed with two real WebSocket clients and normal server timing at the authored Hedgerow spawn: human driving and finite cannon fire, large-world aim/pings, ownership/stale-command rejection, same-actor reconnect with persistent reload, fresh-trigger protection and all four battlefield lobby selections."
+    },
+    "crewRegroupRelease": {
+      "version": "1.25.1",
+      "coverage": "Normal-input foot-team transitions across Motor Pool and all four battlefields; complete mixed crew/infantry extraction, rescued-person follow, required item delivery after control changes, physical pending companion boarding, actual crew hotkey handlers, legal hatches and human/reconnect ownership.",
+      "protocol": 15,
+      "navigation": "Motor Pool specialist Follow completes its workshop return without doorway separation stalls. Pine Line completes its crossing with reciprocal safety clearance between angled hulls; total parallel clearance and physical hull sizes are unchanged.",
+      "fullTests": 820,
+      "frontendBuildTests": 786,
+      "authoritativeServerTests": 446,
+      "localTwoClientSmoke": "Passed with real WebSocket clients and normal timing: two human tank stations, physical driving, finite cannon fire/reload, ownership and stale-input rejection, reserved-slot reconnect with a fresh authoritative snapshot, fresh-trigger protection, and four battlefield lobby selections. Original actors and infantry inventory remain intact; test room cleaned up."
     }
   },
   "fogDensity": {
@@ -571,14 +595,14 @@
   },
   "vehicleCrew": {
     "implemented": true,
-    "version": "1.25.0",
+    "version": "1.25.1",
     "mission": "Motor Pool and four larger battlefields",
     "stations": [
       "driver",
       "gunner"
     ],
     "chassis": "generic APC and generic tank",
-    "occupants": "Existing living squad actors retain identity, health and equipment. Explicit nearby companion boarding; AI operates assigned nonhuman crew. Empty stations stay empty.",
+    "occupants": "Existing living squad actors retain identity, health and equipment. Explicit companion boarding uses an immediately eligible nearby AI or a bounded physical approach to a stopped hull; human and reconnect-reserved actors are excluded. Empty stations stay empty.",
     "controls": "Movement vector steers and drives; pull behind hull to reverse; neutral brakes. Gunner uses existing aim/fire. Mobile Gear becomes Crew, using the same two sticks.",
     "transitions": "Boarding and station changes require a stopped vehicle. Dismount uses a clear physical hatch. Transitions discard held inputs and require a fresh trigger; switching control to infantry retains both original AI crew.",
     "combat": "Human tank gunner: finite cannon shells, six-second reload, real turret alignment and physical hits. AI gunner: cannon or mounted MG as appropriate. APC retains finite MG. Public reload survives seat changes and reconnects; hull hits can injure actual crew.",
@@ -598,7 +622,10 @@
       "Pine Line",
       "River Hammer",
       "Iron Junction"
-    ]
+    ],
+    "regroup": "On infantry tasks, an unheld lone AI crewman can leave a stopped vehicle to rejoin the foot team. Complete AI crews keep covering unless explicitly recalled or needed for a foot rendezvous. A required AI item carrier can dismount to deliver near the receiving team. Legal hatches, human crew ownership and reconnect reservations remain authoritative.",
+    "footFormation": "Infantry and rescued people follow the active foot team while the commander remains mounted. Command ownership is unchanged; returning AI crew physically rejoin and can walk back to board.",
+    "objectiveProgress": "Crew stages show station requirements. Extraction separates actual vehicle arrival from surviving squad arrival, counts mounted actors and names missing soldiers. Ordinary foot tasks require an eligible worker rather than all four dismounted."
   },
   "scopeFeel": {
     "sensitivity": {

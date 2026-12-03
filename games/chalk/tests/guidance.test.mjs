@@ -213,3 +213,18 @@ test('crew phases explain vehicle requirements instead of suggesting infantry ra
   assert.match(explainObjective({...base,crewTask:'cover',kind:'hold'}),/both stations occupied/);
   assert.match(explainObjective({...base,crewTask:'extract',kind:'extract'}),/APC.*every surviving/);
 });
+
+test('crew guidance follows rebound controls, keeps extraction crew aboard and needs only one worker on foot', () => {
+  const labels = { crewInteract: 'Mouse 4', crewDriver: 'I', crewGunner: '9', crewPanel: 'F7', interact: 'Space' };
+  const options = { bind: action => labels[action], crewMission: true };
+  const board = explainObjective({ kind: 'rally', crewTask: 'board', vehicleKind: 'tank' }, options);
+  for (const text of ['Mouse 4', 'I / 9', 'F7', 'tank']) assert.ok(board.includes(text));
+  const extract = explainObjective({ kind: 'extract', crewTask: 'extract', vehicleKind: 'tank' }, options);
+  assert.match(extract, /own pickup marker/); assert.match(extract, /count while aboard/);
+  for (const kind of ['recon','interact','deliver','rescue']) {
+    const guidance = explainObjective({ kind }, options);
+    assert.match(guidance, /one soldier on foot/); assert.match(guidance, /other crew members may stay aboard/);
+    assert.match(guidance, /Space/);
+  }
+  assert.doesNotMatch(explainObjective({ kind: 'interact' }), /crew members/);
+});
