@@ -1,0 +1,11 @@
+{
+  "name": "dfe-northline",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Northline \u2014 Street & Circuit. An original DailyFlyer driving game.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check public/app.mjs && node --check public/controls.mjs && node --check public/world.mjs && node --check public/physics.mjs && node --check public/career.mjs && node --check public/audio.mjs && node --check public/race-rules.mjs && node --check public/pursuit.mjs"
+  }
+}

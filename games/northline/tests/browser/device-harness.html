@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>Northline local device checks</title>
+<style>body{background:#071218;color:#e4e9e3;font:15px Arial;margin:16px}button{padding:12px;margin:3px;background:#e8c66a;color:#11242b;border:0;border-radius:3px;font-weight:bold}#device{border:1px solid #5c7379;display:block;box-shadow:0 10px 40px #0005;margin-top:16px}pre{white-space:pre-wrap}#bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#report{min-height:35px;max-width:900px}span{color:#adc2c5}</style>
+<div id="bar"><button data-size="390,844">Phone 390×844</button><button data-size="320,568">Small 320×568</button><button data-size="844,390">Landscape 844×390</button><button data-size="1360,850">Desktop</button><button id="touch">Run touch input checks</button><button id="bounds">Check touch bounds</button><button id="reload">Reload game</button></div><pre id="report">Local QA. Device viewport: 390×844.</pre><iframe id="device" title="Northline device preview" src="/index.html" width="390" height="844"></iframe>
+<script>
+const frame=document.getElementById('device'),report=document.getElementById('report');
+for(const b of document.querySelectorAll('[data-size]'))b.onclick=()=>{const[w,h]=b.dataset.size.split(',');frame.width=w;frame.height=h;report.textContent=`Device viewport: ${w}×${h}.`;};
+document.getElementById('reload').onclick=()=>frame.contentWindow.location.reload();
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function info(){const d=frame.contentDocument,w=frame.contentWindow,ids=['steerStick','touchGas','touchBrake','touchSlide','touchReset'];return ids.map(id=>{const el=d.getElementById(id),r=el.getBoundingClientRect();return {id,x:r.x,y:r.y,width:r.width,height:r.height,onScreen:r.x>=0&&r.y>=0&&r.right<=w.innerWidth&&r.bottom<=w.innerHeight,hit:d.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.touch-control')===el,visible:getComputedStyle(el).display!=='none'};});}
+document.getElementById('bounds').onclick=()=>{const v=info();report.textContent=JSON.stringify(v,null,2);};
+document.getElementById('touch').onclick=async()=>{
+ const d=frame.contentDocument,w=frame.contentWindow,out=[];const assert=(ok,text)=>{out.push(`${ok?'PASS':'FAIL'} ${text}`);report.textContent=out.join('\n');};
+ try{
+  d.querySelector('[data-nav="home"]').click();d.getElementById('settingsButton').click();const select=d.getElementById('setting-touchMode');select.value='on';select.dispatchEvent(new w.Event('input',{bubbles:true}));d.getElementById('closeSettings').click();d.getElementById('driveCity').click();w.focus();await wait(200);
+  const stick=d.getElementById('steerStick'),gas=d.getElementById('touchGas');const a=stick.getBoundingClientRect(),b=gas.getBoundingClientRect();
+  const dispatch=(el,type,id,x,y)=>el.dispatchEvent(new w.PointerEvent(type,{bubbles:true,cancelable:true,pointerId:id,pointerType:'touch',clientX:x,clientY:y,button:0,buttons:type==='pointerup'?0:1}));
+  dispatch(stick,'pointerdown',41,a.x+a.width*.65,a.y+a.height/2);dispatch(gas,'pointerdown',42,b.x+b.width/2,b.y+b.height/2);await wait(650);
+  assert(stick.classList.contains('pressed')&&gas.classList.contains('pressed'),'Simultaneous steering and throttle retain both pointers');
+  assert(Number(d.getElementById('speed').textContent)>0,'Two-thumb input moves the actual game car');
+  dispatch(stick,'pointerdown',43,a.x,a.y);dispatch(stick,'pointercancel',43,a.x,a.y);
+  assert(stick.classList.contains('pressed')&&gas.classList.contains('pressed'),'Unrelated third pointer cannot steal or cancel input');
+  dispatch(gas,'pointerup',42,b.x,b.y);assert(stick.classList.contains('pressed')&&!gas.classList.contains('pressed'),'Releasing throttle preserves steering');
+  dispatch(gas,'pointerdown',44,b.x+b.width/2,b.y+b.height/2);d.getElementById('pauseButton').click();
+  assert(!stick.classList.contains('pressed')&&!gas.classList.contains('pressed'),'Pause clears both held gestures');
+  d.getElementById('resumeButton').click();await wait(100);
+  assert(info().every(r=>r.width>=44&&r.height>=44&&r.onScreen&&r.hit),'Rendered controls are at least44px, on screen, and hit-test correctly');
+  report.textContent=out.join('\n');
+ }catch(e){report.textContent=out.join('\n')+'\nERROR '+e.stack;}
+};
+</script>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111b20">
+  <meta name="description" content="Start with a used hatchback. Work the harbor streets, learn the racing line, and build your garage. A DailyFlyer top-down driving game.">
+  <title>Northline — Street & Circuit</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="Northline driving game"></canvas>
+  <div id="shade" class="shade"></div>
+  <div id="loading" role="status"><span class="wordmark">NORTHLINE</span><p>Warming up the engine…</p></div>
+  <header id="masthead">
+    <button class="brand" data-nav="home" aria-label="Northline home"><svg viewBox="0 0 40 34" aria-hidden="true"><path d="M2 29 11 5h8L10 29zm15 0L26 5h12l-9 24h-8l6-16h-3l-6 16z" fill="currentColor"/></svg><span>NORTHLINE<small>STREET & CIRCUIT</small></span></button>
+    <nav aria-label="Main menu"><button data-nav="home">Drive</button><button data-nav="events">Events</button><button data-nav="garage">Garage</button></nav>
+    <div class="header-right"><span class="bank"><small>CR</small> <strong id="credits">5,000</strong></span><button id="soundButton" class="icon-button" aria-label="Toggle sound" title="Sound">♪</button><button id="settingsButton" class="icon-button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-7 0v6"/></svg></button></div>
+  </header>
+  <main id="screens">
+    <section id="home" class="screen home active" aria-label="Drive menu">
+      <div class="home-copy"><p class="eyebrow"><span class="dash"></span> A DAILYFLYER DRIVING GAME</p><h1>NORTH<br>LINE<span class="title-dot">.</span></h1><p class="tagline">Built in the streets.<br>Proven on the circuit.</p><p class="intro">One used car. A whole city.<br>Make your way to the starting grid.</p><div class="home-actions"><button class="button primary large" id="driveCity">Drive the city <span>FREE DRIVE</span></button><button class="button glass" data-nav="events">Find an event</button></div><div class="home-controls"><span><kbd>W A S D</kbd> drive</span><span><kbd>SPACE</kbd> handbrake</span><span><kbd>ESC</kbd> pause</span></div></div>
+      <aside class="scene-caption"><span class="location-line"></span><p>NORTHLINE HARBOR</p><span>Industrial roads. Unfinished business.</span></aside>
+      <button class="current-car" data-nav="garage"><span class="car-label">YOUR GARAGE</span><div id="homeCarArt"></div><span><strong id="homeCarName">Metro 1.4</strong><small id="homeCarDetail">A good place to start.</small></span><span class="garage-link">VIEW GARAGE</span></button>
+      <footer class="home-footer"><span>STREETS / CIRCUITS / DRIVING SCHOOL</span><span>FIRST BUILD · 0.1</span></footer>
+    </section>
+    <section id="events" class="screen sheet" aria-label="Events">
+      <div class="section-heading"><div><p class="eyebrow">PICK YOUR NEXT DRIVE</p><h2>The event board<span>.</span></h2></div><p>Earn your upgrades.<br>Then earn your place.</p></div>
+      <div class="filters" role="group" aria-label="Event categories"><button class="active" data-filter="all">All events</button><button data-filter="city">City jobs</button><button data-filter="race">Circuits</button><button data-filter="license">Driving school</button></div>
+      <div id="eventGrid" class="event-grid"></div>
+    </section>
+    <section id="garage" class="screen sheet" aria-label="Garage">
+      <div class="section-heading"><div><p class="eyebrow">MAKE IT YOUR OWN</p><h2>The garage<span>.</span></h2></div><p id="garageCount">1 / 6 cars owned</p></div>
+      <div id="garageHero" class="garage-hero"></div>
+      <div class="garage-tabs" role="group" aria-label="Garage views"><button data-garage-tab="cars" class="active">Cars</button><button data-garage-tab="upgrades">Workshop</button><button data-garage-tab="tuning">Tuning</button></div>
+      <div id="garageContent"></div>
+    </section>
+  </main>
+  <div id="hud" class="hud hidden">
+    <div class="hud-top"><div class="event-hud"><span id="hudMode">FREE DRIVE</span><strong id="hudTitle">Northline Harbor</strong><small id="hudObjective">Explore the city. Get a feel for the car.</small></div><button id="pauseButton" class="hud-button" aria-label="Pause game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6v12M16 6v12" stroke-width="4"/></svg></button></div>
+    <div class="race-info"><div id="positionInfo" class="race-stat hidden"><strong id="position">1<span>/ 6</span></strong><small>POSITION</small></div><div id="lapInfo" class="race-stat hidden"><strong id="lap">1<span>/ 3</span></strong><small>LAP</small></div><div id="timeInfo" class="race-stat"><strong id="timer">0:00.00</strong><small id="timeLabel">DRIVE TIME</small></div></div>
+    <div id="centerMessage" class="center-message" role="status"></div>
+    <div class="minimap-wrap"><canvas id="minimap" width="300" height="250" aria-label="Route map"></canvas><span id="mapLabel">NORTHLINE HARBOR</span></div>
+    <div id="speedometer" class="speedometer"><div class="gear"><span id="gear">1</span><small>GEAR</small></div><div><strong id="speed">0</strong><span id="speedUnit">KM/H</span></div><div class="rpm-track"><i id="rpmBar"></i></div><small id="drivingStatus">READY WHEN YOU ARE</small></div>
+    <div id="desktopHelp" class="desktop-help"><span><kbd>WASD / ↑↓←→</kbd> drive</span><span><kbd>SPACE</kbd> handbrake</span><span><kbd>R</kbd> recover</span><span><kbd>C</kbd> camera</span></div>
+    <div id="touchControls" class="touch-controls hidden" aria-label="Touch driving controls"><div id="steerStick" class="touch-control steer-stick" role="button" aria-label="Steering stick"><div class="stick-ring"></div><span class="stick-label">STEER</span><div id="steerKnob" class="steer-knob"></div></div><button id="touchGas" class="touch-control face-button gas" aria-label="B accelerate"><b>B</b><span>GAS</span></button><button id="touchBrake" class="touch-control face-button" aria-label="A brake and reverse"><b>A</b><span>BRAKE</span></button><button id="touchSlide" class="touch-control face-button" aria-label="X handbrake"><b>X</b><span>SLIDE</span></button><button id="touchReset" class="touch-control face-button utility" aria-label="Y recover car"><b>Y</b><span>RESET</span></button></div>
+  </div>
+  <div id="modalLayer" class="modal-layer hidden">
+    <section id="pausePanel" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pauseHeading"><p class="eyebrow">TAKE A BREATHER</p><h2 id="pauseHeading">Parked up<span>.</span></h2><p id="pauseContext">Your drive is paused.</p><div class="modal-actions"><button id="resumeButton" class="button primary">Resume driving</button><button id="restartButton" class="button secondary">Restart event</button><button id="pauseSettings" class="button secondary">Controls & settings</button><button id="leaveButton" class="button quiet">Return to event board</button></div><p class="small-note">Garage progress saves automatically on this device.</p></section>
+    <section id="settingsPanel" class="modal settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsHeading"><div class="modal-heading"><div><p class="eyebrow">YOUR DRIVE, YOUR WAY</p><h2 id="settingsHeading">Settings<span>.</span></h2></div><button id="closeSettings" class="icon-button" aria-label="Close settings">×</button></div><div id="settingsContent"></div></section>
+    <section id="resultPanel" class="modal results-modal hidden" role="dialog" aria-modal="true" aria-labelledby="resultHeading"><p class="eyebrow" id="resultEyebrow">EVENT COMPLETE</p><h2 id="resultHeading">That's a finish<span>.</span></h2><div id="resultContent"></div><div class="modal-actions"><button id="againButton" class="button primary">Drive it again</button><button id="resultGarage" class="button secondary">Go to garage</button><button id="resultEvents" class="button quiet">Event board</button></div></section>
+  </div>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <div id="fatal" class="fatal hidden" role="alert"><h2>The engine didn't start.</h2><p id="fatalMessage">Refresh to try again.</p><button onclick="location.reload()" class="button primary">Try again</button></div>
+  <script>window.addEventListener('error',function(e){if(e.message){document.getElementById('fatal').classList.remove('hidden');document.getElementById('fatalMessage').textContent=e.message;document.getElementById('loading').classList.add('hidden');}});</script>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>
