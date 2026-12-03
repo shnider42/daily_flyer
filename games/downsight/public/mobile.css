@@ -107,6 +107,9 @@ body.touch #toast{bottom:calc(env(safe-area-inset-bottom) + 250px);font-size:14p
   #touch-action-list{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
+body.touch.is-musket #player-status{top:calc(env(safe-area-inset-top) + 239px)}
+@media(max-width:360px){body.touch.is-musket #player-status{top:calc(env(safe-area-inset-top) + 266px)}}
+@media(max-height:550px) and (orientation:landscape){body.touch.is-musket #player-status{top:calc(env(safe-area-inset-top) + 65px)}}
 /* Keep the musket's powder, ball and ramrod unobscured while the hands work. */
 body.touch.is-muzzle-handling #state-block{visibility:hidden}
 body.touch.is-muzzle-handling #player-status{left:max(14px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top) + 104px);width:min(170px,40vw)}

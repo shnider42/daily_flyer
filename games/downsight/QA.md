@@ -1,5 +1,64 @@
 # DownSight verification record
 
+## 0.3.0 — timed handling, hearing, breath and optics (2026-12-03)
+
+The release adds shared operation timelines for firearm state, visible hands/mechanisms, and contact audio; a louder authored open-ear mix with manually worn hearing protection; finite breath control; actual camera-magnifying binoculars; bounded smoke visible in both renderers; and corrected target depth separation/order. Existing source attribution remains unchanged. Boys and Brown Bess reports remain authored; disclosed recording substitutes remain disclosed.
+
+### Automated verification
+
+- **178 automated tests passed, zero failures.** Coverage includes all 15 firearm models and simulation states; delayed contact milestones and interruption; exactly one ejection; explicit eject leaving the action open; visible hands, feed objects, ramrod and equipment; finite breath and recovery; protection/world-mix independence; input-binding migration; bounded smoke/case pools; target face/hit-plane agreement; and stable Canvas artwork at 500 m.
+- `npm run check --prefix games/downsight` and `git diff --check` passed. Shared mobile-control primitives remain unchanged and their published copies are verified.
+- Existing saved H/Z bindings retain their assignments; new equipment actions choose unused controls. Movement, camera arrows, Tab and Escape remain reserved.
+
+### Live browser integration
+
+The candidate was exercised in **cloud Chromium 156/Linux**, using the **Canvas compatibility renderer** because WebGL was unavailable. The complete game iframe remained visible, scaled only for presentation; its actual CSS viewport matched the tested dimensions. These are browser checks, not physical GPU/phone measurements.
+
+**13 actual-game integration checks passed, zero failures**, through `tests/immersion-qa.html` and `tests/immersion-qa.mjs`:
+
+- Hearing protection starts off, equips with a delayed contact, changes the audio filter at contact, restores the open-ear mix when removed, and never changes the saved master slider.
+- Manual cycling exposes extraction and chambering phases, moves the hand and bolt, and emits exactly one case. Magazine removal/insertion delays feed changes and moves the carried magazine and hand.
+- Musket smoke appears without a cartridge casing. Powder, ball, ram and prime each take their own timed action with visible hand/prop movement and a readable phase/countdown.
+- Breath settles to reduced sway, exhausts after a finite reserve, stays released while the key remains held, and recovers after release. One observed settled hold had a sway multiplier of 0.24; exhaustion produced a recovery penalty; full recovery returned it to 1.
+- Binoculars visibly raise, change actual camera FOV, permit scanning and zoom, retain shot impacts, block firing, and restore the weapon when lowered. An observed 8× view used an 11.156° FOV; raising magnification to 9× reduced it to 9.923°.
+- Pause clears transient breath, optics and held input while keeping worn hearing protection. A new page visit resets equipment to protection off.
+- Both **390 × 844** and **844 × 390** passed actual touch-target geometry and independent-pointer checks: move plus look, third-pointer isolation, crossing Fire without firing, deliberate Fire plus drag, owner cancellation and menu cleanup. The four equipment/mode utility buttons were **48 CSS pixels high**; all tested primary targets were at least 44 pixels.
+- A saved H/Z collision retained the existing firearm bindings and assigned distinct alternatives for the new equipment controls. Settings and bindings were restored byte-for-byte after the run.
+
+Visual inspection confirmed the visible musket smoke plume, upright loading pose, hand/prop movement and unobstructed progress display. The review caught and corrected mobile status/banner overlap, musket inventory obstruction during loading, priming crop, and the idle musket’s extra status-line overlap. The source tests cover target depth/order corrections; primary WebGL appearance remains unverified.
+
+### Rendered audio verification
+
+**14 native PCM/runtime checks passed, zero failures**, through the updated acoustic harness. All 69 recordings decoded. All 15 authored profiles rendered finite output, and mapped recorded reports, asset failure fallback, shelter/open responses, category mute, pending sound cancellation, dynamics, automatic fire and voice cleanup passed.
+
+The new checks measure substantial rimfire transients, the sustained low body of heavy reports, distinct bounded breath/equipment/contact foley, and hearing filtering applied to sound already playing. In the tested protected/unprotected comparison, output RMS ratios were **0.164** for the Ruger 10/22, **0.220** for the Barrett and **0.200** for the musket. Close-handling output retained a **0.846** RMS ratio. Applying protection during an existing reflection tail reduced its remaining RMS to **0.200** without replaying the shot. These are relative digital output measurements under controlled engine settings, not real-world sound-pressure levels or hearing-protection ratings.
+
+A 96-shot authored M249 burst remained finite with a peak of **0.630511**, then settled to silence. The separate real-context stress check observed at most **62 sources and 9 voices**, within the 64/16 limits.
+
+### Four foreground frame samples
+
+All four 30-second samples completed with actual player shots and bounded audio sources. Conditions were cloud Chromium 156/Linux, **Canvas compatibility / CPU rasterization**, DPR 1, Auto quality, the M249 at 25 m, fixed camera, recorded reports, neighboring shooters, impacts, cases, smoke and reverberation active. The iframe was fully visible throughout and was scaled only for presentation. The harness retains actual workload and metrics separately from target attainment.
+
+| CSS viewport | Duration | Frames | Average FPS | p50 frame time | p95 frame time | Largest stall | Final drawing buffer |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1280 × 720 | 30.9398 s | 113 | 3.6523 | 33.4 ms | 1049.7 ms | 1049.8 ms | 884 × 497 |
+| 2560 × 1440 | 30.4266 s | 96 | 3.1551 | 49.9 ms | 1049.8 ms | 1083.1 ms | 884 × 497 |
+| 390 × 844 | 30.3563 s | 76 | 2.5036 | 50.1 ms | 1049.8 ms | 1066.3 ms | 390 × 844 |
+| 844 × 390 | 30.3362 s | 135 | 4.4501 | 33.4 ms | 1049.8 ms | 1066.5 ms | 609 × 281 |
+
+| CSS viewport | Player shots | Recorded events | Peak sources / voices | Intended workload |
+| --- | ---: | ---: | ---: | --- |
+| 1280 × 720 | 83 | 86 | 39 / 11 | 150 shots not attained |
+| 2560 × 1440 | 76 | 77 | 47 / 12 | 150 shots not attained |
+| 390 × 844 | 71 | 72 | 34 / 10 | 150 shots not attained |
+| 844 × 390 | 89 | 91 | 53 / 13 | 150 shots not attained |
+
+**None meets the desktop 60 FPS or phone 30 FPS target.** Approximately one-second intervals persist despite the fully visible iframe; their cause has not been established. These results document the observed fallback workload, not a primary WebGL benchmark, full-cadence automatic-fire stress pass, or expected physical-device performance. They must not be used to claim a before/after performance improvement over earlier harness runs. All recorded source/voice peaks remained within their budgets.
+
+The audio still uses a bounded game output stage; the equipment mix represents the contrast and filtering of protection without controlling the device’s speaker level. Durations, breath behavior, acoustic reflections and procedural smoke are authored for play. Subjective listening on physical headphones/phone speakers, primary WebGL visual quality/performance, and physical iPhone Safari ergonomics remain unverified.
+
+The reusable browser harnesses remain under `tests/`. Temporary public QA routes are retired to a game redirect and inert script after verification, rather than relying on cached routes disappearing when deleted.
+
 ## 0.2.0 — recorded audio and range acoustics (2026-12-03)
 
 Adds 69 credited recorded clips (27 reports, 42 handling gestures; 1,793,494 WAV bytes), event-aware close handling, stereo shelter/open-apron responses, listener-relative neighboring shots and target impacts, independent sound buses, and persistent dynamics/mix settings. Seven firearm/model families have matching recorded reports; five have explicitly named recorded substitutes; three remain authored.

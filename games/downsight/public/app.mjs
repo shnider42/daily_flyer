@@ -517,6 +517,7 @@ function updateCamera(dt,movementDt=dt){
   operationBlend=op?Math.min(smooth(op.progress/.18),smooth((1-op.progress)/.14)):0;
   const muzzleWork=Boolean(op&&weapon.action==='muzzle'&&['powder','load','single','ram','unload'].includes(op.action));
   const lockWork=Boolean(op&&weapon.action==='muzzle'&&['prime','clear'].includes(op.action));
+  document.body.classList.toggle('is-musket',weapon.action==='muzzle');
   document.body.classList.toggle('is-muzzle-handling',isPlaying&&(muzzleWork||lockWork));
   const hearingEquip=e.hearingOperation?Math.sin(Math.PI*e.hearingOperation.progress):0;
   const narrow=innerWidth/innerHeight<.8,ads=model.adsOffset||new THREE.Vector3(0,-model.sightHeight,-.24),hipX=narrow?(model.pistol?.07:.09):(model.pistol?.22:.28),hipY=narrow?-.20:(model.pistol?-.25:-.29);
