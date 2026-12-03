@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { ACTIONS, ActionInput, normalizeBindings, keyLabel } from '../public/input.js';
+import { ACTIONS, ActionInput, normalizeBindings, keyLabel, isValidBinding } from '../public/input.js';
 import { TouchController } from '../public/dfe-controls/input.mjs';
 import { TOUCH_DEFAULTS, TOUCH_LIMITS, fitShooterLayout, normalizeTouchSettings } from '../public/dfe-controls/layout.mjs';
 
@@ -123,6 +123,39 @@ test('Control hints follow saved bindings, including mouse and wheel controls', 
   assert.equal(input.hint('fire'), 'Mouse 5');
   assert.equal(keyLabel('WheelDown'), 'Wheel −');
   assert.equal(keyLabel(null), '—');
+});
+
+test('Wheel bindings are rejected for held actions and retained for one-shot actions', () => {
+  for (const action of ACTIONS) {
+    for (const code of ['WheelUp', 'WheelDown']) {
+      assert.equal(isValidBinding(code, action.id), !action.held, `${action.id}: ${code}`);
+      const normalized = normalizeBindings({ [action.id]: [code, null] });
+      assert.equal(normalized[action.id][0], action.held ? action.keys[0] : code);
+      if (!action.held) {
+        const input = new ActionInput(normalized);
+        input.down(code); input.up(code);
+        assert.ok(input.consume().has(action.id), `${action.id} must survive a wheel pulse`);
+      }
+    }
+  }
+});
+
+test('Unsupported codes cannot survive binding persistence while Control and Alt remain usable', () => {
+  for (const code of ['IntlBackslash', 'F90', 'Unidentified', 'NotAKeyboardCode', undefined, {}]) {
+    assert.equal(isValidBinding(code, 'reload'), false);
+    const persisted = JSON.parse(JSON.stringify(normalizeBindings({ reload: [code, null] })));
+    assert.deepEqual(persisted.reload, ['KeyR', null]);
+  }
+  for (const code of ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight']) {
+    assert.equal(isValidBinding(code, 'fire'), true);
+    const persisted = JSON.parse(JSON.stringify(normalizeBindings({ fire: [code, null] })));
+    const input = new ActionInput(persisted);
+    assert.deepEqual(input.bindings.fire, [code, null]);
+    assert.deepEqual(input.down(code), ['fire']);
+    assert.equal(input.held('fire'), true);
+    input.up(code);
+    assert.equal(input.held('fire'), false);
+  }
 });
 
 // DOM-like event harness. It exercises the shipped pointer listeners and their

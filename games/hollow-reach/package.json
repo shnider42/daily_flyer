@@ -1,6 +1,6 @@
 {
   "name": "dfe-hollow-reach",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "A DFE top-down survival horror chapter",

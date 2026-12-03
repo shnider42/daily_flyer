@@ -1,7 +1,7 @@
-import {Game,WEAPONS} from './world.js';
-import {Renderer} from './render.js';
-import {Soundscape} from './audio.js';
-import {ACTIONS,ActionInput,normalizeBindings,keyLabel,isValidBinding} from './input.js';
+import {Game,WEAPONS} from './world.js?v=0.1.1';
+import {Renderer} from './render.js?v=0.1.1';
+import {Soundscape} from './audio.js?v=0.1.1';
+import {ACTIONS,ActionInput,normalizeBindings,keyLabel,isValidBinding} from './input.js?v=0.1.1';
 import {TouchController} from './dfe-controls/input.mjs';
 import {normalizeTouchSettings,fitShooterLayout} from './dfe-controls/layout.mjs';
 
@@ -324,5 +324,5 @@ $('error-reload').addEventListener('click',()=>location.reload());
 $('difficulty').addEventListener('change',()=>{$('difficulty-note').textContent=({story:'More supplies. Less pressure.',standard:'Every shot matters.',nightmare:'The station is unforgiving.'})[$('difficulty').value];});
 
 // Read-only diagnostics. No game-state mutations or hidden input aliases.
-Object.defineProperty(window,'HollowReach',{value:Object.freeze({version:'0.1.0',get phase(){return mode;},get summary(){return{phase:game.phase,objective:game.objective?.title,health:game.player.hp,position:{x:game.player.x,y:game.player.y},touch:touch.snapshot,map:mapOpen,modal:modalKind,errors:fatal};}})});
+Object.defineProperty(window,'HollowReach',{value:Object.freeze({version:'0.1.1',get phase(){return mode;},get summary(){return{phase:game.phase,objective:game.objective?.title,health:game.player.hp,position:{x:game.player.x,y:game.player.y},touch:touch.snapshot,map:mapOpen,modal:modalKind,errors:fatal};}})});
 resize();showTitle();$('loading').hidden=true;lastTime=performance.now();frameId=requestAnimationFrame(frame);

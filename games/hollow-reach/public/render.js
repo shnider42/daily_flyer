@@ -1,4 +1,4 @@
-import { getLimbPoints, MAP_BOUNDS } from './world.js';
+import { getLimbPoints, MAP_BOUNDS } from './world.js?v=0.1.1';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -40,7 +40,7 @@ export class Renderer {
     this.canvas.width = Math.ceil(this.width * this.dpr); this.canvas.height = Math.ceil(this.height * this.dpr);
     this.canvas.style.width = `${this.width}px`; this.canvas.style.height = `${this.height}px`;
     // Lighting is deliberately lower resolution; its soft gradients do not need retina detail.
-    this.lightScale = Math.min(1, this.dpr);
+    this.lightScale = Math.min(.7, this.dpr);
     this.lightCanvas.width = Math.ceil(this.width * this.lightScale);
     this.lightCanvas.height = Math.ceil(this.height * this.lightScale);
     this.buildScreenCache();
@@ -187,7 +187,8 @@ export class Renderer {
     const cached = performance.now();this.stats.cacheMs=cached-started;
     const p = game.player;
     const compact = this.width < 820;
-    const targetZoom = clamp((this.settings.zoom || 1) * (compact ? .78 : 1), .52, 1.7);
+    const displayScale = compact ? .78 : clamp(Math.min(this.width / 1360, this.height / 900), .9, 1.6);
+    const targetZoom = clamp((this.settings.zoom || 1) * displayScale, .52, 2.4);
     this.camera.zoom += (targetZoom - this.camera.zoom) * Math.min(1, dt * 8);
     const lookAhead = options.menu ? -this.width * .13 / this.camera.zoom : 65;
     const tx = options.menu ? p.x + lookAhead : p.x + Math.cos(p.a || 0) * lookAhead;

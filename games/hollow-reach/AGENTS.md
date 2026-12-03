@@ -1,21 +1,15 @@
 # HOLLOW REACH
 
-This is a standalone Daily Flyer Engine game. Keep changes scoped to HOLLOW REACH. Its DFE repository home is `games/hollow-reach/` on `feat/hollow-reach`; do not merge into master or modify unrelated games as part of routine updates.
+This is a standalone Daily Flyer Engine game in `games/hollow-reach/`, released from `feat/hollow-reach`. Keep routine changes scoped to this game; do not merge master or modify unrelated games and services.
 
-The Sites checkout is buildless with served source in `public/`. Preserve `.openai/hosting.json`. The DFE mirror serves identical browser assets from `games/hollow-reach/public/`. Tests in the mirror import `public/` instead of `public/`. Public hosting is a Render Static Site; do not add paid compute or a backend for local gameplay.
+Public hosting: https://dfe-hollow-reach.onrender.com/ (Render Static Site `srv-dc8trfutlv9c739e5qkg`). The service publishes this game’s `public/` directory. Do not add paid compute or account infrastructure for local gameplay. A separate Sites checkout mirrors these assets under `dist/`; preserve that checkout’s existing identity if using it.
 
-## Controls
+Read ../../docs/mobile-game-controls.md before editing touch controls. The shared primitives live in ../../shared/mobile-controls/ and are packaged unchanged into public/dfe-controls. From the repository root, run `node scripts/sync-mobile-controls.mjs --check games/hollow-reach`. The adopted baseline is `2a1eba314ef06e3aaaa63c11d708ab4dcbb0ad33`.
 
-All gameplay and interface actions use the central action registry in `public/input.js`, with primary and secondary slots, explicit conflict handling, and persistent preferences. Native Escape can always release browser pointer capture. Browser/OS shortcuts remain browser-owned. Wheel directions only bind to single-press actions.
+Keep every gameplay/interface action in public/input.js with two editable binding slots, explicit conflicts and persistent preferences. Mouse buttons are bindable; wheel directions only bind to single-press actions. Native Escape always releases browser capture. Reset held input on menus, focus/capture loss, geometry changes and page hiding. Execute deliberate Equipment selections before asynchronous recapture can clear stale inputs.
 
-Use the shared DFE mobile primitives in `shared/mobile-controls/`, packaged unchanged into `public/dfe-controls/`. These were adopted from `chore/dfe-mobile-controls-standard` revision `2a1eba314ef06e3aaaa63c11d708ab4dcbb0ad33`. Read the DFE mobile control guide in the parent DFE repository when changing the profile. Preserve its two-stick shooter layout, independent pointer ownership, deliberate fire-drag behavior, whole-control opacity, minimum 44px targets, persistent settings and safe-area fitting. Reset transient input on menus, focus/capture loss, geometry changes and page hiding. Perform a selected equipment action before asynchronous pointer recapture can clear old inputs.
+Mobile uses DFE’s two-stick shooter profile: ordinary aim never fires; deliberate Fire-drag can aim and fire with one thumb. Preserve whole-control opacity, configurable geometry/dead zones, independent pointer ownership, minimum 44px hit targets, and safe-area fitting.
 
-## Game architecture
+The pure world.js simulation owns collision, limb hitboxes, AI, progression and checkpoint state. render.js owns Canvas presentation; audio.js owns original WebAudio; main.js owns DOM/input/persistence. Use bounded simulation substeps through frame stalls. Keep light occlusion and collision before damage, meaningful limb effects, progression order, local save compatibility and the finite escape ending. Cache static artwork and bound effects.
 
-`world.js` is deterministic simulation with no browser dependency. `render.js` is Canvas presentation and reads real limb geometry. `audio.js` is original WebAudio synthesis, unlocked by user gesture. `main.js` owns UI, saves, input adaptation and the frame loop. Do not couple rendering to simulation timing or discard substantial elapsed gameplay time just to report a higher frame rate.
-
-Preserve collision and line-of-sight before applying damage, required progression order, checkpoint state, and finite tram departure. Do not use body-hit multipliers as a substitute for real limb hitboxes. Bound effects and cache static artwork. Check the most expensive draw passes before reducing visual quality.
-
-## Validation and release
-
-Run syntax checks and `node --test tests/*.test.mjs`. Inspect a running browser for visible layout, menus, input and rendering. Record verification and limits in QA.md. Mocked touch and Canvas tests do not prove physical iPhone behavior or graphics performance. Keep temporary test harnesses outside served assets. Publish the exact reviewed commit. Reuse existing host identities and audiences.
+Run this game’s `npm run check` and `npm test`. Inspect actual rendered UI and record evidence and limits in QA.md. Mocked pointer/Canvas tests do not prove physical iPhone behavior. Bump the asset version query when publishing changed browser modules/styles, and update internal module URLs together. Keep temporary QA pages outside the final public assets.
