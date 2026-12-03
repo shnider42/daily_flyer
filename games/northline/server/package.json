@@ -1,0 +1,10 @@
+{
+  "name": "northline-online",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Authoritative room server for Northline racing",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node index.mjs", "test": "node --test ../tests/server*.test.mjs" },
+  "dependencies": { "ws": "8.23.1" }
+}
