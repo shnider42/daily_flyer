@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WEAPONS} from '../public/content.mjs';
-import {WEAPON_AUDIO_PROFILES, getWeaponAudioProfile, createShotPlan, createMechanicalPlan} from '../public/audio-profiles.mjs';
+import {WEAPON_AUDIO_PROFILES, getWeaponAudioProfile, createShotPlan, createMechanicalPlan, createHandlingCuePlan} from '../public/audio-profiles.mjs';
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} != ${expected}`);
 function validPlan(plan) {
@@ -12,7 +12,7 @@ function validPlan(plan) {
     assert.ok(['noise', 'tone'].includes(layer.kind));
     for (const key of ['at', 'duration', 'gain', 'frequency', 'endFrequency']) assert.ok(Number.isFinite(layer[key]), `${plan.weaponId}: ${key}`);
     assert.ok(layer.at >= 0 && layer.duration >= .005 && layer.duration <= 1.5);
-    assert.ok(layer.gain > 0 && layer.gain <= .6);
+    assert.ok(layer.gain > 0 && layer.gain <= 1.8, 'authored layer stays below the scheduler input budget');
     assert.ok(layer.frequency >= 20 && layer.frequency <= 12000);
     assert.ok(layer.endFrequency >= 20 && layer.endFrequency <= 12000);
     assert.ok(layer.at + layer.duration <= plan.duration + 1e-10);
@@ -211,4 +211,44 @@ test('small movement sounds remain bounded and quieter than firearm handling', (
       assert.ok(Math.max(...plan.layers.map(layer => layer.gain)) < .055);
     }
   }
+});
+
+test('rimfire has a firm report and heavy guns retain a long low pressure body', () => {
+  const energy = plan => plan.layers.reduce((sum,layer)=>sum+layer.gain**2*layer.duration,0);
+  const bb = energy(createShotPlan('red-ryder'));
+  for (const id of ['ruger-1022','cz457']) assert.ok(energy(createShotPlan(id))>bb*25, `${id} is too close to the BB mix`);
+  for (const id of ['barrett','boys','brown-bess']) {
+    const plan=createShotPlan(id),body=plan.layers.filter(layer=>layer.role==='concussion');
+    assert.equal(body.length,2);
+    assert.ok(body.every(layer=>layer.frequency<=360&&layer.duration>.6), `${id}: pressure body must stay below the shot crack`);
+    assert.ok(energy(plan)>energy(createShotPlan('ruger-1022'))*3);
+  }
+});
+
+test('hearing, breath and binocular handling have separate bounded gestures', () => {
+  const plans=[];
+  for (const [type,event] of [
+    ['hearing',{worn:true}],['hearing',{worn:false}],
+    ['breath',{phase:'hold'}],['breath',{phase:'release'}],['breath',{phase:'exhausted'}],['breath',{phase:'recovered'}],
+    ['binoculars',{raising:true}],['binoculars',{raising:false}],['binocular-zoom',{}],['movement',{}],
+  ]) {
+    const plan=createMechanicalPlan('remington700',type,{event});validPlan(plan);plans.push(plan);
+    assert.ok(plan.layers.every(layer=>layer.gain<.07), `${type}: close gesture overwhelms the report`);
+  }
+  assert.equal(new Set(plans.map(plan=>JSON.stringify(plan.layers))).size,plans.length);
+  const exhausted=createMechanicalPlan('remington700','breath',{event:{phase:'exhausted'}});
+  assert.ok(exhausted.layers.every(layer=>layer.kind==='noise'),'recovery is a breath, not a ringing tone');
+});
+
+test('timed handling cues describe only the current contact and do not add a whole cycle', () => {
+  for (const weapon of WEAPONS) for (const cue of ['grip','reach','align','withdraw','feed']) {
+    const plan=createHandlingCuePlan(weapon,{action:'load',cue});validPlan(plan);
+    assert.ok(plan.duration<.35&&plan.layers.length<=3);
+    assert.ok(plan.layers.every(layer=>layer.role==='foley'));
+  }
+  for (const cue of ['ram','pour','prime']) {
+    validPlan(createHandlingCuePlan('brown-bess',{action:cue,cue}));
+    assert.equal(createHandlingCuePlan('glock17',{action:cue,cue}),null);
+  }
+  assert.equal(createHandlingCuePlan('glock17',{cue:'unknown'}),null);
 });

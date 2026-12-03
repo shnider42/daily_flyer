@@ -86,7 +86,8 @@ export function createWeaponModel(weapon) {
   const id = weapon.id;
   const group = new THREE.Group(); group.name = `DownSight/${weapon.name || id}`;
   const parts = {}, ownedGeometries = new Set(), ownedMaterials = new Set(), ownedTextures = new Set();
-  const dynamic = new Set();
+  const dynamic = new Set(), armRigs = [];
+  const armWrist = new THREE.Vector3(), armDirection = new THREE.Vector3();
   let sightHeight = .107, sightOffsetX = 0, scoped = false, pistol = false, barrelLength = .8;
   const wear = new THREE.MeshStandardMaterial({ color: 0xb6aea0, metalness: .64, roughness: .63, transparent: true, opacity: .28, polygonOffset: true, polygonOffsetFactor: -1 });
   ownedMaterials.add(wear);
@@ -271,32 +272,34 @@ export function createWeaponModel(weapon) {
   }
   function hands(frontZ = -.26, pistolGrip = false) {
     const handGroup = new THREE.Group(); handGroup.name = 'hands'; group.add(handGroup); parts.hands = handGroup;
-    const gripY = pistolGrip ? -.07 : -.08, gripZ = pistolGrip ? .025 : .16;
-    sphere(handGroup, .036, 'glove', .027, gripY - .012, gripZ, .72, 1.15, 1.05);
-    sphere(handGroup, .026, 'glovePanel', .049, gripY -.003, gripZ + .005, .25, .92, 1.1);
+    const gripY = pistolGrip ? -.082 : -.092, gripZ = pistolGrip ? .025 : .16;
+    const right = movable('rightHand', handGroup, .027, gripY, gripZ);
+    sphere(right, .036, 'glove', 0, 0, 0, .72, 1.15, 1.05);
+    sphere(right, .026, 'glovePanel', .022, .009, .005, .25, .92, 1.1);
     for (let i = 0; i < 3; i++) {
-      const yy = gripY - .022 - i * .013;
-      segment(handGroup, [.021, yy, gripZ - .025], [-.022, yy, gripZ - .027], .008, 'glove');
-      sphere(handGroup, .0083, 'glovePanel', .028, yy, gripZ - .023);
+      const yy = -.01 - i * .013;
+      segment(right, [-.006, yy, -.025], [-.049, yy, -.027], .008, 'glove');
+      sphere(right, .0083, 'glovePanel', .001, yy, -.023);
     }
-    segment(handGroup, [.042, gripY + .016, gripZ + .013], [.016, gripY + .028, gripZ - .023], .010, 'glove');
-    // Index finger rests along the frame until the firing pose animates the tiny trigger.
-    segment(handGroup, [.041, gripY + .027, gripZ - .005], [.036, gripY + .031, gripZ - .057], .008, 'glove');
-    segment(handGroup, [.034, gripY - .036, gripZ + .012], [.13, -.205, .48], .035, 'sleeve', .05);
-    cylinder(handGroup, .037, .025, 'glovePanel', .047, gripY - .061, gripZ + .063, 'z');
-    if (!pistolGrip) {
-      sphere(handGroup, .033, 'glove', -.015, -.059, frontZ, 1.05, .75, 1.4);
-      for (let i = 0; i < 4; i++) {
-        const zz = frontZ - .025 + i * .015;
-        loop(handGroup, [[-.044, -.051, zz], [-.035, -.024, zz], [.006, -.022, zz]], .008, 'glove');
-      }
-      segment(handGroup, [-.034, -.055, frontZ + .025], [-.20, -.18, .22], .035, 'sleeve', .047);
-      sphere(handGroup, .025, 'glovePanel', -.04, -.064, frontZ + .04, .8, .6, 1);
-    } else {
-      sphere(handGroup, .031, 'glove', -.024, gripY - .02, gripZ + .015, .7, 1.05, 1);
-      segment(handGroup, [-.035, gripY - .035, gripZ + .034], [-.14, -.20, .45], .034, 'sleeve', .048);
+    segment(right, [.015, .028, .013], [-.011, .04, -.023], .010, 'glove');
+    const finger = movable('triggerFinger', right, .014, .039, -.005);
+    segment(finger, [0, 0, 0], [-.005, .004, -.052], .008, 'glove');
+    const left = movable('leftHand', handGroup, pistolGrip ? -.024 : -.015, pistolGrip ? gripY - .008 : -.059, pistolGrip ? gripZ + .015 : frontZ);
+    sphere(left, .033, 'glove', 0, 0, 0, pistolGrip ? .7 : 1.05, pistolGrip ? 1.05 : .75, pistolGrip ? 1 : 1.4);
+    for (let i = 0; i < 4; i++) {
+      const zz = -.025 + i * .015;
+      loop(left, [[-.029, .008, zz], [-.020, .035, zz], [.021, .037, zz]], .008, 'glove');
+    }
+    sphere(left, .025, 'glovePanel', -.025, -.005, .04, .8, .6, 1);
+    for (const [name, hand, anchor] of [['rightForearm', right, [.13, -.22, .48]], ['leftForearm', left, [-.20, -.20, .28]]]) {
+      const arm = movable(name, handGroup), elbow = new THREE.Vector3(...anchor), wristOffset = new THREE.Vector3(0, -.026, .033);
+      mesh(arm, geoCylinder(.033, .047, 1, 10), 'sleeve');
+      const wrist = hand.position.clone().add(wristOffset), delta = wrist.clone().sub(elbow);
+      arm.position.copy(elbow).add(wrist).multiplyScalar(.5); arm.quaternion.setFromUnitVectors(_y, delta.clone().normalize()); arm.scale.y = delta.length();
+      armRigs.push({ arm, hand, elbow, wristOffset });
     }
   }
+
 
   // Every family is built separately: receiver profile, feed system, furniture,
   // sights and operating mechanism are visible differences, not color swaps.
@@ -416,8 +419,9 @@ export function createWeaponModel(weapon) {
       cylinder(group, .030, .023, 'brass', 0, .032, z, 'z', .03, 20);
       cylinder(group, .0065, .05, 'brass', 0, -.012, z, 'z');
     }
-    cylinder(group, .0039, .89, 'steel', 0, -.015, -.485, 'z');
-    cylinder(group, .006, .035, 'steel', 0, -.015, -.925, 'z');
+    const ramrod = movable('ramrod', group, 0, -.015, -.485);
+    cylinder(ramrod, .0039, .89, 'steel', 0, 0, 0, 'z');
+    cylinder(ramrod, .006, .035, 'steel', 0, 0, -.44, 'z');
     // Separate flintlock hammer, pan and frizzen provide a recognizable historic lock.
     profile(group, [[.10, .022], [.08, .051], [-.08, .049], [-.1, .022], [-.075, .008], [.078, .005]], .007, 'steel', .034, 0, 0, .002);
     const hammer = movable('hammer', group, .043, .027, .052);
@@ -508,6 +512,30 @@ export function createWeaponModel(weapon) {
     engraving(rimfire ? 'RUGER 10/22' : cz ? 'CZ 457' : 'MODEL 700', rimfire ? .032 : .038, .028, -.022, .12); hands(-.28);
   }
 
+  // These small held objects are distinct from the persistent feed device.
+  // Their visibility follows an operation, so a loaded chamber never floats
+  // outside the receiver just because the player is inspecting it.
+  const heldRound = movable('heldRound', group, -.10, -.11, .02);
+  if (weapon.action === 'muzzle') sphere(heldRound, .012, 'steel', 0, 0, 0);
+  else if (weapon.feed === 'reservoir') sphere(heldRound, .005, 'copper', 0, 0, 0);
+  else {
+    const heavy = id === 'boys' || id === 'barrett', shell = weapon.category === 'Shotgun';
+    cylinder(heldRound, shell ? .009 : heavy ? .007 : .0047, shell ? .064 : heavy ? .094 : .047, shell ? 'red' : 'brass', 0, 0, 0, 'z');
+    if (!shell) cylinder(heldRound, .001, heavy ? .03 : .018, 'copper', 0, 0, heavy ? -.061 : -.031, 'z', heavy ? .006 : .004, 10);
+  }
+  heldRound.visible = false;
+  if (weapon.feed === 'stripper') {
+    const strip = movable('stripperClip', group, 0, .19, -.025);
+    box(strip, .08, .007, .009, 'steel');
+    for (let i = 0; i < 5; i++) { cylinder(strip, .0047, .052, 'brass', -.031 + i * .0155, -.026, 0, 'y'); sphere(strip, .0045, 'copper', -.031 + i * .0155, -.056, 0, 1, 1.7, 1); }
+    strip.visible = false;
+  }
+  if (weapon.action === 'muzzle') {
+    const charge = movable('chargePacket', group, -.08, .06, -.89);
+    cylinder(charge, .014, .072, 'white', 0, 0, 0, 'y', .011, 10);
+    charge.visible = false;
+  }
+
   // A few shallow machining lines become more visible as condition degrades.
   for (let i = 0; i < 14; i++) {
     const side = i % 2 ? 1 : -1, z = -.105 + hash(i + 38) * .18, y = .017 + hash(i + 11) * .03;
@@ -550,46 +578,171 @@ export function createWeaponModel(weapon) {
   for (const part of dynamic) { part.userData.restPosition = part.position.clone(); part.userData.restRotation = part.rotation.clone(); }
   const bounds = new THREE.Box3().setFromObject(group);
   let disposed = false, openBlend = 0, previousActionOpen = false, stateTransition = false;
+  const operationPresentation = { action: '', progress: 0, phase: '', mechanism: 0 };
+  const smooth = value => { const u = THREE.MathUtils.clamp(value, 0, 1); return u * u * (3 - 2 * u); };
+  const ramp = (p, a, b) => smooth((p - a) / Math.max(.001, b - a));
+  const window = (p, a, b, c, d) => ramp(p, a, b) * (1 - ramp(p, c, d));
+  function handTo(hand, x, y, z, amount, rx = 0, ry = 0, rz = 0) {
+    if (!hand) return; const rest = hand.userData.restPosition;
+    hand.position.set(THREE.MathUtils.lerp(rest.x, x, amount), THREE.MathUtils.lerp(rest.y, y, amount), THREE.MathUtils.lerp(rest.z, z, amount));
+    hand.rotation.set(rx * amount, ry * amount, rz * amount);
+  }
   function update(dt, pose = {}) {
     if (disposed) return;
-    const cyclePhase = THREE.MathUtils.clamp(pose.cycle || 0, 0, 1);
-    const actionOpen = !!pose.actionOpen;
+    const state = pose.state || pose, operation = pose.operation || state.operation;
+    const p = operation ? THREE.MathUtils.clamp(Number(operation.progress) || 0, 0, 1) : 0;
+    const action = operation?.action, from = operation?.from || {}, commit = operation?.commitAt ?? .62;
+    const ejectAt = operation?.ejectAt ?? .34, closeAt = operation?.closeAt ?? (action === 'clear' ? commit : .76);
+    const cyclePhase = THREE.MathUtils.clamp(pose.cycle || 0, 0, 1), actionOpen = !!(state.actionOpen ?? pose.actionOpen);
     if (actionOpen !== previousActionOpen) { previousActionOpen = actionOpen; stateTransition = true; }
-    // Open/close commands change the resting pose. They must not also run the
-    // closed-to-closed cycling pulse, which would reopen a closing mechanism.
     if (cyclePhase <= .0001) stateTransition = false;
     const cycle = stateTransition ? 0 : Math.sin(PI * cyclePhase);
     const blendDelta = Number.isFinite(dt) ? THREE.MathUtils.clamp(dt, 0, .1) : 1 / 60;
     openBlend += (Number(actionOpen) - openBlend) * (1 - Math.exp(-blendDelta * 18));
     if (Math.abs(Number(actionOpen) - openBlend) < .0001) openBlend = Number(actionOpen);
-    const mechanism = Math.max(openBlend, cycle);
-    const load = Math.sin(PI * THREE.MathUtils.clamp(pose.loading || 0, 0, 1));
+    let mechanism = Math.max(openBlend, cycle);
+    const legacyLoad = Math.sin(PI * THREE.MathUtils.clamp(pose.loading || 0, 0, 1));
     const recoil = THREE.MathUtils.clamp(pose.recoil || 0, 0, 1);
     for (const part of dynamic) { part.position.copy(part.userData.restPosition); part.rotation.copy(part.userData.restRotation); }
+    if (operation) {
+      // Pose follows the authored operation clock, not a second decay timer.
+      // from remains stable when the simulation crosses a physical milestone.
+      mechanism = Number(!!from.actionOpen);
+      if (action === 'open' || action === 'eject') mechanism = Math.max(mechanism, ramp(p, .16, commit));
+      else if (action === 'close') mechanism *= 1 - ramp(p, .15, commit);
+      else if (action === 'cycle' || action === 'clear') {
+        const opens = from.actionOpen ? 1 : ramp(p, .14, ejectAt);
+        mechanism = opens * (1 - ramp(p, closeAt - .18, closeAt));
+      }
+      openBlend = mechanism;
+    }
     if (parts.bolt) {
-      const boltStroke = pistol ? .042 : id === 'barrett' ? .065 : .105;
+      const stroke = pistol ? .042 : id === 'barrett' ? .065 : .105;
       const automaticStroke = pistol || weapon.action === 'semi' || weapon.action === 'auto' ? recoil : 0;
-      parts.bolt.position.z += boltStroke * Math.max(mechanism, automaticStroke);
-      if (weapon.action === 'bolt') parts.bolt.rotation.z += mechanism * .60;
+      parts.bolt.position.z += stroke * Math.max(mechanism, automaticStroke);
+      if (weapon.action === 'bolt') {
+        // Lift before pulling; rotate down only once the bolt travels forward.
+        const lift = operation && ['cycle', 'open', 'close', 'eject', 'clear'].includes(action)
+          ? action === 'close' ? 1 - ramp(p, commit - .12, commit + .07)
+          : action === 'open' || action === 'eject' ? ramp(p, .08, .22)
+          : ramp(p, .08, .22) * (1 - ramp(p, closeAt - .03, closeAt + .1)) : mechanism;
+        parts.bolt.rotation.z += lift * .60;
+      }
     }
     if (parts.lever) parts.lever.rotation.x -= mechanism * .92;
     if (parts.pump) parts.pump.position.z += mechanism * .13;
+    const feedAttached = state.feedInserted ?? pose.feedAttached ?? true;
     if (parts.magazine) {
-      if (typeof pose.feedAttached === 'boolean') parts.magazine.visible = pose.feedAttached || load > .03;
-      if (id === 'boys') { parts.magazine.position.y += load * .19; parts.magazine.rotation.z = -load * .14; }
-      else if (id === 'garand') parts.magazine.position.y += load * .10;
-      else { parts.magazine.position.y -= load * (pistol ? .12 : .17); parts.magazine.rotation.x += load * .12; }
+      parts.magazine.visible = weapon.feed === 'stripper' || feedAttached || !operation && legacyLoad > .03;
+      if (!operation) {
+        if (id === 'boys') { parts.magazine.position.y += legacyLoad * .19; parts.magazine.rotation.z = -legacyLoad * .14; }
+        else if (id === 'garand') parts.magazine.position.y += legacyLoad * .10;
+        else { parts.magazine.position.y -= legacyLoad * (pistol ? .12 : .17); parts.magazine.rotation.x += legacyLoad * .12; }
+      }
     }
-    if (parts.cover) parts.cover.rotation.x = -load * 1.05;
-    if (parts.belt) { parts.belt.position.x += recoil * .011; if (typeof pose.feedAttached === 'boolean') parts.belt.visible = pose.feedAttached || load > .03; }
-    if (parts.hammer) parts.hammer.rotation.x = -.55 * recoil + cycle * .35;
+    if (parts.cover) parts.cover.rotation.x = -legacyLoad * 1.05;
+    if (parts.belt) { parts.belt.position.x += recoil * .011; parts.belt.visible = feedAttached || !operation && legacyLoad > .03; }
+    if (parts.hammer) parts.hammer.rotation.x = (state.cocked === false ? -.48 : 0) - .55 * recoil + cycle * .35;
     if (parts.frizzen) parts.frizzen.rotation.x = -.8 * recoil;
+    parts.heldRound.visible = false;
+    if (parts.stripperClip) parts.stripperClip.visible = false;
+    if (parts.chargePacket) parts.chargePacket.visible = false;
+    if (parts.triggerFinger) parts.triggerFinger.rotation.y = -.32 * recoil;
+
+    if (operation) {
+      const reach = window(p, 0, .16, .83, 1), left = parts.leftHand, right = parts.rightHand;
+      const cycles = ['cycle', 'open', 'close', 'eject', 'clear'].includes(action);
+      if (cycles) {
+        if (weapon.action === 'pump') {
+          const rest = left.userData.restPosition;
+          handTo(left, rest.x, rest.y, rest.z + mechanism * .13, reach, 0, 0, -.08);
+        } else if (weapon.action === 'lever') {
+          handTo(right, .032, -.09 - mechanism * .09, .15 + mechanism * .08, reach, -.70 * mechanism, 0, .1);
+        } else if (weapon.action === 'bolt') {
+          const bolt = parts.bolt;
+          handTo(right, .081, .043 + Math.sin(bolt.rotation.z) * .035, bolt.position.z + .03, reach, .3, -.2, -.28);
+        } else if (pistol) {
+          handTo(left, -.007, .075, -.014 + mechanism * .042, reach, -.38, .1, -.30);
+        } else {
+          const bolt = parts.bolt;
+          handTo(right, .087, .028, (bolt?.position.z ?? .02) + .025, reach, .25, -.25, -.28);
+        }
+      }
+      const detachable = ['magazine', 'clip', 'belt'].includes(weapon.feed);
+      if ((action === 'load' || action === 'unload') && detachable && parts.magazine) {
+        const insert = action === 'load', displacement = insert ? 1 - ramp(p, .15, commit) : ramp(p, .16, commit);
+        const mag = parts.magazine;
+        mag.visible = insert ? p > .08 : p < .89;
+        if (id === 'boys' || weapon.feed === 'clip') {
+          mag.position.y += displacement * (id === 'boys' ? .28 : .22); mag.position.x -= displacement * .045;
+          mag.rotation.z -= displacement * .12;
+          handTo(left, mag.position.x - .03, mag.position.y + .055, mag.position.z + .008, reach, -.4, .12, -.2);
+        } else {
+          mag.position.y -= displacement * (pistol ? .24 : .30); mag.position.x -= displacement * .08;
+          mag.rotation.x += displacement * .2;
+          handTo(left, mag.position.x - .023, mag.position.y - .015, mag.position.z + .035, reach, .2, 0, -.22);
+        }
+        if (parts.cover) {
+          const open = window(p, .05, .26, .73, .94);
+          parts.cover.rotation.x = -1.2 * open;
+          handTo(right, -.01, .11 + open * .10, -.13, window(p, 0, .15, .32, .45) + window(p, .65, .75, .9, 1), -.4, 0, .1);
+          if (parts.belt) { parts.belt.visible = mag.visible; parts.belt.position.y += displacement * .10; parts.belt.position.x -= displacement * .14; }
+        }
+      } else if (action === 'load' && weapon.feed === 'stripper') {
+        const strip = parts.stripperClip, press = ramp(p, .30, commit);
+        strip.visible = p > .10 && p < .85; strip.position.y -= press * .073;
+        strip.position.x -= ramp(p, .72, .90) * .15;
+        handTo(left, -.045, strip.position.y + .02, -.02, reach, -.4, .1, -.2);
+        handTo(right, .033, .21 - press * .10, -.025, window(p, .16, .30, .74, .95), -.6, -.2, .1);
+      } else if (weapon.action !== 'muzzle' && ['single', 'load', 'unload'].includes(action)) {
+        const shell = weapon.action === 'pump', tube = weapon.feed === 'tube', dropping = action === 'unload';
+        const transfer = ramp(p, .18, commit), x = tube && !shell ? .045 : 0, y = tube ? (shell ? -.046 : .018) : .080, z = tube ? -.040 : -.015;
+        const handBlend = dropping ? 1 - transfer : transfer;
+        parts.heldRound.position.set(THREE.MathUtils.lerp(-.13, x, handBlend), THREE.MathUtils.lerp(-.13, y, handBlend), THREE.MathUtils.lerp(.12, z, handBlend));
+        parts.heldRound.visible = dropping ? p > .22 && p < .85 : p > .10 && p < commit;
+        handTo(left, parts.heldRound.position.x - .022, parts.heldRound.position.y - .023, parts.heldRound.position.z + .02, reach, .1, -.2, -.25);
+      }
+      if (weapon.action === 'muzzle') {
+        if (action === 'powder' || action === 'load' || action === 'single' || action === 'unload') {
+          const pour = ramp(p, .23, commit), atMuzzle = window(p, .08, .30, .72, .94);
+          handTo(right, .055, .115, -barrelLength + .005, atMuzzle, .25, -.2, -.6);
+          if (action === 'powder') {
+            const packet = parts.chargePacket; packet.visible = p > .15 && p < .76;
+            packet.position.set(.025, .12, -barrelLength - .01); packet.rotation.z = -.5 - pour * .5;
+          } else {
+            parts.heldRound.visible = p > .15 && p < commit;
+            parts.heldRound.position.set(.005, .058, -barrelLength - .06 + pour * .085);
+          }
+        } else if (action === 'ram') {
+          const rod = parts.ramrod, lift = window(p, .06, .28, .80, .97);
+          const strokes = p >= .30 && p <= .78 ? Math.pow(Math.sin((p - .30) / .48 * PI * 2), 2) : 0;
+          rod.position.y += lift * .070;
+          rod.position.z = THREE.MathUtils.lerp(rod.userData.restPosition.z, -barrelLength - .40 + strokes * .34, lift);
+          handTo(right, .035, rod.position.y + .027, rod.position.z - .20, window(p, 0, .13, .87, 1), .14, -.08, -.35);
+        } else if (action === 'prime' || action === 'clear') {
+          const lockReach = window(p, .02, .25, .76, .98);
+          handTo(right, .065, .079, -.053, lockReach, .15, -.15, -.3);
+          parts.frizzen.rotation.x = -1.08 * window(p, .18, .36, .61, .82);
+          parts.hammer.rotation.x = -.38 * (1 - ramp(p, .15, .44));
+        }
+      }
+    }
+    const equipment = THREE.MathUtils.clamp(pose.hearingEquip || 0, 0, 1);
+    if (equipment > 0) handTo(parts.leftHand, -.19, .24, .38, equipment, -.55, .25, -.75);
+    for (const { arm, hand, elbow, wristOffset } of armRigs) {
+      armWrist.copy(wristOffset).applyQuaternion(hand.quaternion).add(hand.position);
+      armDirection.copy(armWrist).sub(elbow);
+      arm.position.copy(elbow).add(armWrist).multiplyScalar(.5);
+      arm.scale.y = Math.max(.02, armDirection.length()); arm.quaternion.setFromUnitVectors(_y, armDirection.normalize());
+    }
     if (parts.rearLens) parts.rearLens.visible = (pose.aiming || 0) < .82;
-    const rawCondition = pose.condition ?? 100;
-    const normalizedCondition = rawCondition <= 1 ? rawCondition : rawCondition / 100;
+    const rawCondition = pose.condition ?? 100, normalizedCondition = rawCondition <= 1 ? rawCondition : rawCondition / 100;
     wear.opacity = THREE.MathUtils.lerp(.10, .72, 1 - THREE.MathUtils.clamp(normalizedCondition, 0, 1));
-    group.userData.jammed = !!pose.jammed;
+    group.userData.jammed = !!state.jammed;
+    if (operation) { operationPresentation.action = action; operationPresentation.progress = p; operationPresentation.phase = operation.phase; operationPresentation.mechanism = mechanism; }
+    group.userData.operation = operation ? operationPresentation : null;
   }
+
   function dispose() {
     if (disposed) return; disposed = true;
     for (const g of ownedGeometries) g.dispose();
@@ -599,4 +752,36 @@ export function createWeaponModel(weapon) {
   }
   const adsOffset = new THREE.Vector3(-sightOffsetX, -sightHeight, pistol ? -.42 : scoped ? -.30 : -.29);
   return { group, muzzle, parts, sightHeight, sightOffsetX, adsOffset, scoped, pistol, barrelLength, bounds, update, dispose };
+}
+
+// Independent view object: the firearm can lower while the binoculars rise.
+// Place group at suggestedPosition in the view scene, then supply raise 0..1.
+export function createBinocularModel() {
+  const group = new THREE.Group(), assembly = new THREE.Group();
+  group.name = 'DownSight/binoculars'; assembly.name = 'binocular assembly'; group.add(assembly);
+  let disposed = false;
+  const put = (geometry, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0) => {
+    const mesh = new THREE.Mesh(geometry, material(mat)); mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz); mesh.rotation.x = rx; assembly.add(mesh); return mesh;
+  };
+  for (const side of [-1, 1]) {
+    const x = side * .055;
+    put(geoCylinder(.029, .034, .14, 16), 'olive', x, 0, -.06, 1, 1, 1, PI / 2);
+    put(geoCylinder(.035, .035, .019, 16), 'rubber', x, 0, -.13, 1, 1, 1, PI / 2);
+    put(geoCylinder(.024, .026, .035, 16), 'black', x, 0, .025, 1, 1, 1, PI / 2);
+    put(cached('binocularLens', () => new THREE.CircleGeometry(.021, 20)), 'lens', x, 0, .044);
+    put(geoSphere(), 'glove', side * .091, -.018, -.019, .028, .038, .045);
+    for (let i = 0; i < 3; i++) put(geoCylinder(.007, .008, .055, 8), 'glovePanel', side * .074, -.026 + i * .014, -.053, 1, 1, 1, PI / 2);
+    const arm = put(geoCylinder(.032, .044, .24, 10), 'sleeve', side * .136, -.12, .10);
+    arm.rotation.set(-.64, 0, -side * .35);
+  }
+  put(geoBox(), 'black', 0, .007, -.046, .075, .024, .039);
+  put(geoCylinder(.015, .015, .042, 12), 'rubber', 0, .025, -.045, 1, 1, 1, PI / 2);
+  function update(dt, { raise = 0 } = {}) {
+    if (disposed) return;
+    const p = THREE.MathUtils.clamp(Number(raise) || 0, 0, 1), u = p * p * (3 - 2 * p);
+    assembly.position.set(0, -.38 * (1 - u), .10 * (1 - u)); assembly.rotation.x = -.35 * (1 - u);
+    group.visible = p > .001; group.userData.raise = p;
+  }
+  update(0, { raise: 0 });
+  return { group, suggestedPosition: new THREE.Vector3(0, -.055, -.28), update, dispose() { if (disposed) return; disposed = true; group.removeFromParent(); group.clear(); } };
 }

@@ -1,9 +1,11 @@
 /* DownSight's shooter profile. Shared geometry comes from dfe-controls/layout.mjs. */
 #touch-controls{position:fixed;inset:0;z-index:4;pointer-events:none;--dfe-touch-accent:#efb68a;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #touch-controls .dfe-touch-stick,#touch-controls .dfe-touch-button{margin:0}
-#touch-mode-note{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 220px);transform:translateX(-50%);max-width:calc(100% - 28px);min-height:44px;font-size:14px;line-height:1.3;padding:8px 12px;border-radius:8px;border:1px solid #e3bb7f77;background:#17231dee;color:#f1ce9f;text-align:center;pointer-events:auto}
+#touch-mode-note{display:none}
+body.touch #touch-mode-note{display:block;position:static;transform:none;width:100%;max-width:280px;margin:7px 0 0;min-height:44px;font-size:12px;line-height:1.3;padding:8px 10px;border-radius:5px;border:1px solid #e3bb7f77;background:#17231dee;color:#f1ce9f;text-align:left;pointer-events:auto}
 body.touch #action-dock,body.touch #control-hint{display:none}
 body.touch .top-actions kbd{display:none}
+body.touch .top-actions .desktop-equipment{display:none}
 body.touch .range-bar{padding:calc(env(safe-area-inset-top) + 10px) max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));gap:10px}
 body.touch .top-actions button{min-height:44px;font-size:14px;padding:9px}
 body.touch .mini-brand{font-size:19px}
@@ -22,13 +24,23 @@ body.touch .state-line{font-size:12px;gap:8px;flex-wrap:wrap;white-space:normal;
 body.touch .state-details{font-size:11px;gap:8px;flex-wrap:wrap;margin-top:7px}
 body.touch #musket-state{font-size:12px}
 body.touch #performance{top:calc(env(safe-area-inset-top) + 224px);right:max(14px,env(safe-area-inset-right));bottom:auto;font-size:10px;max-width:60%}
-body.touch #shot-message{top:29%;font-size:14px;max-width:90%;width:max-content}
+body.touch #shot-message{display:none;position:static;transform:none;margin-top:7px;font-size:12px;max-width:100%;width:fit-content;padding:7px 9px;text-align:left}
+body.touch #shot-message.show{display:block}
 body.touch #freelook-indicator{display:none}
 body.touch #freelook-indicator span{font-size:12px}
 body.is-scoped #hud{z-index:3}
 body.is-scoped #touch-controls{z-index:4}
 body.touch.is-scoped #state-block{opacity:.75}
 body.touch.actions-open #touch-controls{visibility:hidden}
+body.touch #player-status{left:max(14px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top) + 212px);width:min(300px,calc(100% - 28px));font-size:10px}
+body.touch #hearing-status{padding:4px 6px;letter-spacing:.035em}
+body.touch #action-progress{padding:7px 9px;margin-top:7px;width:min(280px,100%)}
+body.touch #action-label{font-size:12px}body.touch #action-phase{font-size:11px}
+body.touch #breath-status{width:184px;top:calc(50% + 55px);padding:6px 8px}
+body.touch #breath-label{font-size:12px}body.touch #breath-hint{font-size:10px}
+body.touch.is-binoculars #state-block{opacity:.2}body.touch.is-binoculars #touch-controls{z-index:4}
+body.touch #binocular-readout{top:calc(env(safe-area-inset-top) + 94px);font-size:11px}
+body.touch #binocular-help{bottom:calc(env(safe-area-inset-bottom) + 245px);font-size:11px;width:70%}
 
 .touch-sheet{position:fixed;inset:0;z-index:20;pointer-events:auto;touch-action:pan-y}
 .touch-sheet-backdrop{position:absolute;inset:0;border:0;border-radius:0;padding:0;background:#07100b77;width:100%;height:100%}
@@ -69,6 +81,7 @@ body.touch.actions-open #touch-controls{visibility:hidden}
 #touch-preview *,#touch-preview .dfe-touch-button,#touch-preview .dfe-touch-stick{pointer-events:none!important}
 body.touch #toast{bottom:calc(env(safe-area-inset-bottom) + 250px);font-size:14px;z-index:26}
 @media(max-width:360px){
+  body.touch #player-status{top:calc(env(safe-area-inset-top) + 239px);font-size:10px}
   body.touch .mini-brand{font-size:16px}body.touch .mini-brand small{font-size:9px}
   body.touch .top-actions{gap:5px}body.touch .top-actions button{font-size:13px;padding:8px}
   body.touch #score-strip{top:calc(env(safe-area-inset-top) + 86px)!important}
@@ -77,15 +90,26 @@ body.touch #toast{bottom:calc(env(safe-area-inset-bottom) + 250px);font-size:14p
   .touch-sheet-panel{padding:12px}#touch-settings .settings-grid{grid-template-columns:1fr}
 }
 @media(max-height:550px) and (orientation:landscape){
+  body.touch #player-status{top:calc(env(safe-area-inset-top) + 65px);left:44%;width:26vw;max-width:230px;font-size:10px}
+  body.touch #action-progress{padding:5px 7px;margin-top:5px}body.touch #action-label{font-size:11px}body.touch #action-phase{font-size:10px}
+  body.touch #breath-status{top:calc(50% + 42px);width:170px;font-size:10px}
+  body.touch #binocular-readout{top:calc(env(safe-area-inset-top) + 39px)}body.touch #binocular-help{bottom:20px;width:40%;font-size:10px}
   body.touch .mini-brand small{display:none}
   body.touch #session-tag{position:static;font-size:13px}
   body.touch #score-strip{top:calc(env(safe-area-inset-top) + 62px)!important}
   body.touch #state-block{top:calc(env(safe-area-inset-top) + 66px);left:max(20px,env(safe-area-inset-left));width:min(330px,43%);padding-top:5px}
   body.touch .gun-label h2{font-size:18px}
-  body.touch #shot-message{top:24%}
-  #touch-mode-note{top:calc(env(safe-area-inset-top) + 66px);font-size:13px;max-width:32%}
+  body.touch #shot-message{font-size:11px}
+  body.touch #touch-mode-note{font-size:11px}
   body.touch #performance{top:100px}
   body.touch #toast{bottom:calc(env(safe-area-inset-bottom) + 175px)}
   .touch-sheet-panel{width:min(640px,calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)))}
   #touch-action-list{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+/* Keep the musket's powder, ball and ramrod unobscured while the hands work. */
+body.touch.is-muzzle-handling #state-block{visibility:hidden}
+body.touch.is-muzzle-handling #player-status{left:max(14px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top) + 104px);width:min(170px,40vw)}
+@media(max-height:550px) and (orientation:landscape){
+  body.touch.is-muzzle-handling #player-status{left:max(20px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top) + 66px);width:min(230px,30vw)}
 }

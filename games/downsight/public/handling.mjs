@@ -1,0 +1,65 @@
+/** Authored game animation timings, not real-world operating instructions. */
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const labels = {cycle:'Cycling action',open:'Opening action',close:'Closing action',eject:'Removing chamber contents',load:'Loading',unload:'Unloading',single:'Placing one round',clear:'Clearing stoppage',powder:'Handling charge',ram:'Seating projectile',prime:'Preparing ignition',maintain:'Bench maintenance'};
+const phase = (at, id, label) => Object.freeze({at, id, label});
+const cue = (at, name, phaseName = name) => Object.freeze({at, cue:name, phase:phaseName});
+
+export function getHandlingProfile(weapon, action) {
+  const heavy = weapon.id === 'boys' || weapon.id === 'barrett';
+  const muzzle = weapon.action === 'muzzle';
+  let duration = 1, commitAt = .62, ejectAt = null, closeAt = null;
+  let phases = [phase(0,'reach','Reach and grip'),phase(.23,'position','Position'),phase(.62,'contact','Seat and secure'),phase(.88,'return','Return to grip')];
+  let cues = [cue(.12,'reach'),cue(.38,'align'),cue(.88,'withdraw','return')];
+  if (action === 'cycle') {
+    duration = weapon.action === 'bolt' ? (heavy ? 1.85 : weapon.id === 'mosin' ? 1.30 : weapon.id === 'cz457' ? .88 : 1.10) : weapon.action === 'lever' ? (weapon.feed === 'reservoir' ? .66 : .80) : weapon.action === 'pump' ? .88 : weapon.action === 'auto' ? 1.15 : heavy ? 1.32 : .78;
+    ejectAt = .34; closeAt = commitAt = .76;
+    phases = [phase(0,'reach','Grip action'),phase(.16,'unlock','Unlock and draw back'),phase(.34,'extract','Extract'),phase(.53,'forward','Return forward'),phase(.76,'lock','Close and lock'),phase(.88,'return','Return to grip')];
+    cues = [cue(.12,'reach','unlock'),cue(.55,'align','forward'),cue(.88,'withdraw','return')];
+  } else if (action === 'open' || action === 'eject') {
+    duration = action === 'open' ? (heavy ? 1.02 : .72) : (heavy ? 1.25 : .94); commitAt = .60;
+    phases = [phase(0,'reach','Grip action'),phase(.20,'unlock','Unlock and draw back'),phase(.60,'extract','Extract'),phase(.88,'return','Release grip')];
+  } else if (action === 'close') {
+    duration = heavy ? .92 : .62; commitAt = .66;
+    phases = [phase(0,'reach','Grip action'),phase(.24,'forward','Return forward'),phase(.66,'lock','Close and lock'),phase(.88,'return','Return to grip')];
+  } else if (action === 'load') {
+    duration = muzzle ? 2.15 : weapon.feed === 'belt' ? 5.20 : weapon.feed === 'stripper' ? 2.65 : weapon.feed === 'clip' ? 2.40 : weapon.feed === 'reservoir' ? 2.70 : weapon.feed === 'tube' ? 1.05 : heavy ? 2.85 : weapon.category === 'Pistol' ? 1.85 : 2.15;
+    if (weapon.feed === 'belt') {
+      phases = [phase(0,'reach','Reach feed'),phase(.18,'open-cover','Open feed cover'),phase(.42,'feed','Position belt'),phase(.62,'seat','Seat feed'),phase(.78,'close-cover','Close feed cover'),phase(.90,'return','Return to grip')];
+      cues = [cue(.12,'reach'),cue(.28,'align'),cue(.42,'feed'),cue(.83,'align','close-cover'),cue(.91,'withdraw','return')];
+    } else phases = [phase(0,'reach',muzzle?'Reach projectile':'Reach ammunition'),phase(.27,'position',muzzle?'Position at muzzle':'Position feed'),phase(.62,'seat',muzzle?'Place projectile':'Seat ammunition'),phase(.88,'return','Return to grip')];
+  } else if (action === 'unload') {
+    duration = muzzle ? 5.20 : weapon.feed === 'belt' ? 3.30 : weapon.feed === 'reservoir' ? 2.30 : weapon.feed === 'tube' || weapon.feed === 'stripper' ? 1.05 : heavy ? 1.85 : 1.30;
+    phases = [phase(0,'reach','Reach feed'),phase(.24,'release','Release'),phase(.62,'remove','Remove contents'),phase(.88,'return','Return to grip')];
+  } else if (action === 'single') {
+    duration = muzzle ? 2.15 : heavy ? 1.85 : 1.35;
+    phases = [phase(0,'reach','Reach cartridge'),phase(.26,'position','Position cartridge'),phase(.62,'seat','Place cartridge'),phase(.88,'return','Return to grip')];
+  } else if (action === 'clear') {
+    duration = muzzle ? 2.85 : heavy ? 3.20 : weapon.feed === 'belt' ? 3.60 : 2.35; commitAt = .72; ejectAt = muzzle ? null : .44;
+    phases = [phase(0,'reach','Grip mechanism'),phase(.22,'work','Work mechanism'),phase(.44,'extract',muzzle?'Attend ignition':'Remove obstruction'),phase(.72,'clear','Finish clearing'),phase(.88,'return','Return to grip')];
+    cues = [cue(.12,'reach'),cue(.30,'align','work'),cue(.58,'align','work'),cue(.88,'withdraw','return')];
+  } else if (action === 'powder') {
+    duration = 3.20; commitAt = .68;
+    phases = [phase(0,'reach','Reach charge'),phase(.22,'position','Position at muzzle'),phase(.40,'pour','Handle charge'),phase(.68,'complete','Charge placed'),phase(.88,'return','Return to grip')];
+    cues = [cue(.12,'reach'),cue(.32,'pour'),cue(.52,'pour'),cue(.88,'withdraw','return')];
+  } else if (action === 'ram') {
+    duration = 3.65; commitAt = .74;
+    phases = [phase(0,'reach','Take ramrod'),phase(.18,'position','Position ramrod'),phase(.28,'ram','Seat projectile'),phase(.74,'stow','Stow ramrod'),phase(.90,'return','Return to grip')];
+    cues = [cue(.12,'reach'),cue(.28,'ram'),cue(.49,'ram'),cue(.70,'ram'),cue(.90,'withdraw','return')];
+  } else if (action === 'prime') {
+    duration = 1.85; commitAt = .64;
+    phases = [phase(0,'reach','Reach lock'),phase(.24,'position','Position hand'),phase(.38,'prime','Prepare ignition'),phase(.64,'complete','Ignition prepared'),phase(.88,'return','Return to grip')];
+    cues = [cue(.12,'reach'),cue(.38,'prime'),cue(.88,'withdraw','return')];
+  } else if (action === 'maintain') {
+    duration = 4.00; commitAt = .80;
+    phases = [phase(0,'reach','Set firearm on bench'),phase(.22,'work','Bench maintenance'),phase(.80,'complete','Maintenance finished'),phase(.91,'return','Return to grip')];
+    cues = [cue(.12,'reach'),cue(.32,'align','work'),cue(.58,'align','work'),cue(.91,'withdraw','return')];
+  }
+  return Object.freeze({action,label:labels[action] || 'Handling',duration,commitAt,ejectAt,closeAt,phases:Object.freeze(phases),cues:Object.freeze(cues)});
+}
+
+export function getHandlingPhase(profile, progress) {
+  const p = clamp(Number(progress) || 0, 0, 1);
+  let current = profile.phases[0];
+  for (const item of profile.phases) { if (item.at > p + 1e-9) break; current = item; }
+  return current;
+}

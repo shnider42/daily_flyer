@@ -6,7 +6,7 @@ A first-person target range for Daily Flyer, with desktop and mobile controls. B
 
 Choose a session, distance, target, and firearm at the range desk, then select **Step to the line**. **Start prepared** begins with a loaded firearm; turn it off for an empty start. Aiming, inspection, cycling, loading, unloading, and clearing remain independent in either case. Actions can be attempted out of order, with their result determined by the current state.
 
-Removing a magazine does not remove a chambered round. Cycling early can eject a live round. Manual actions need cycling between shots. Firearm states remain intact when switching within the current page session; settings, control bindings, and personal bests use browser-local storage.
+Removing a magazine does not remove a chambered round. Cycling early can eject a live round. Manual actions need cycling between shots. Firearm states remain intact when switching within the current page session; settings, control bindings, and personal bests use browser-local storage. Physical actions take time: their hand movements, contact sounds, extraction, and ammunition changes share one operation clock. A progress strip names the current stage. Starting another physical operation or firing is blocked until the current one finishes; pausing freezes it.
 
 ### Default desktop controls
 
@@ -20,12 +20,14 @@ Removing a magazine does not remove a chambered round. Cycling early can eject a
 | Clear jam / inspect | J / I |
 | Virtual safety | B |
 | Musket charge / ram / prime | P / T / V |
-| Hold freelook / steady aim | Left Alt / Left Shift |
-| Scope magnification | Mouse wheel |
+| Hold freelook / hold breath | Left Alt / Left Shift |
+| Put on / remove hearing protection | H |
+| Raise / lower binoculars | Z |
+| Scope or binocular magnification | Mouse wheel |
 | Scorecard / fresh target | G / N |
 | Range desk / pause | Tab or Escape |
 
-Bindings are editable under **Controls**. Reusing an assigned control swaps its existing assignment to preserve distinct bindings. WASD and Tab remain reserved. The action dock also exposes firearm controls as buttons.
+Bindings are editable under **Controls**. Reusing an assigned control swaps its existing assignment to preserve distinct bindings. WASD, the arrow keys, Tab, and Escape remain reserved. Existing custom bindings are retained when new equipment controls are introduced; occupied H/Z keys receive unused alternatives. The action dock also exposes firearm controls as buttons.
 
 ### Mobile controls
 
@@ -33,7 +35,7 @@ The mobile layout follows CHALK's two-stick organization. The lower-left stick m
 
 **Fire** sits beside the look stick and also accepts aim dragging while held, enabling movement, aiming, and intentional firing with two thumbs. Ordinary look-stick movement does not fire. **Sights** toggles aiming; **Cycle** remains independent. A small ordered row opens **Actions**, cycles the action, or toggles sights.
 
-**Actions** opens a separate, scrollable sheet above all gameplay touch surfaces. Every loading, unloading, inspection, opening, closing, clearing, and firearm-specific operation remains independently selectable. Freelook and steady aim are explicit toggles that survive closing this sheet, with a visible control to clear them. Pause, backgrounding, or rotation clears transient input and modes. Scoped magnification stays in the sheet.
+**Actions** opens a separate, scrollable sheet above all gameplay touch surfaces. Every loading, unloading, inspection, opening, closing, clearing, and firearm-specific operation remains independently selectable. Freelook and Hold breath are explicit toggles that survive closing this sheet, with a visible control to clear them. Hearing protection and binoculars are also available here. Choosing a physical action or equipment gesture closes the sheet so the movement is visible. Pause, backgrounding, or rotation clears transient input and modes. Magnification buttons control the scope or the raised binoculars.
 
 **Actions → Adjust touch controls**, or **Range desk → Settings → Touch controls**, provides a passive right-thumb preview and saved control opacity, separate stick and button sizes, right edge distance and height, separate stick dead zones, and touch look sensitivity. The existing aimed-sensitivity multiplier also applies. Size outputs report the fitted on-screen size when space is limited while retaining the preferred size for larger viewports. **Use these controls** returns directly to play; **Restore touch defaults** resets this section only. Existing valid saved preferences are preserved.
 
@@ -59,7 +61,7 @@ Shared input, geometry, and visual primitives live in `shared/mobile-controls/`;
 | Brown Bess | .75 round ball | Flintlock muzzle-loader | Separate abstract charge states |
 | Remington 870 | 12 gauge | Pump | Tube |
 
-The models are original procedural geometry with distinct proportions, materials, fittings, and moving mechanisms. Audio combines credited field recordings with original procedural handling, effects, and acoustic responses. Manufacturer and museum identification references are recorded in `public/content.mjs`.
+The models are original procedural geometry with distinct proportions, materials, fittings, and moving mechanisms. Hands follow bolt, slide, pump, lever, magazine, clip, belt, and loose-cartridge gestures. The musket has separate powder, ball, ramrod, and priming movements; loading raises its muzzle into a working pose. Audio combines credited field recordings with original procedural handling, effects, and acoustic responses. Manufacturer and museum identification references are recorded in `public/content.mjs`.
 
 ## Sessions and targets
 
@@ -71,9 +73,17 @@ The models are original procedural geometry with distinct proportions, materials
 
 Selectable practice distances are 10, 25, 50, 100, 200, 300, and 500 meters. Shots have flight time, gravity, drag, dispersion, and adjustable sight zero. Shotgun pellets create individual impacts while counting as one scored shot. The scorecard shows hit locations, points, hits versus shots, and group size. **Fresh target** clears impact marks while retaining session totals; **New scorecard** starts a new session.
 
+## Hearing, breath, and spotting
+
+Hearing protection starts **off** when the page session begins. **H**, or **Actions → Hearing protection**, starts a visible 0.85-second reach. The filtered mix changes when the cups reach the ears, not when the button is pressed. Worn protection strongly attenuates world reports and reflections and rolls off their high frequencies while retaining close handling detail. Removing it restores the open-ear mix. The equipment state persists through pausing, changing firearms, and starting another scorecard; it is not a saved sound preference. Master volume and category sliders remain under player control.
+
+Hold **Left Shift**, or toggle **Actions → Hold breath**, to reduce aim sway after a short settling period. The on-screen reserve lasts up to 5.5 seconds, drains faster while moving, and takes time to recover. Movement still leaves sway. Exhaustion releases the breath, adds a temporary recovery penalty, and requires releasing the input before another hold. A held key cannot maintain indefinite steady aim. These durations and effects are authored game behavior.
+
+**Z**, or **Actions → Binoculars**, visibly raises binoculars. Their 6–24× magnification changes the actual world camera, so the target, shot holes, and surroundings stay in the same scene. Pan to inspect the target; the wheel or touch magnification buttons change power. Firing and firearm manipulation are blocked while the binoculars are raised. Press Z, Escape, or Sights to lower them. **G** remains the separate plotted scorecard.
+
 ## Rendering and simulation
 
-Three.js WebGL is the primary renderer. A CPU Canvas compatibility renderer keeps controls, target scoring, and basic 3D presentation available when WebGL cannot start; its appearance and performance are reduced. World rendering and the firearm view use separate scenes. The HTML interface remains at screen resolution while the 3D drawing buffer follows a pixel budget; **Auto** adapts that budget after sustained slow frames. **Performance** and **High detail** are explicit alternatives. Particle pools, shell cases, muzzle lights, and audio sources are bounded.
+Three.js WebGL is the primary renderer. A CPU Canvas compatibility renderer keeps controls, target scoring, and basic 3D presentation available when WebGL cannot start; its appearance and performance are reduced. World rendering and the firearm view use separate scenes. The HTML interface remains at screen resolution while the 3D drawing buffer follows a pixel budget; **Auto** adapts that budget after sustained slow frames. **Performance** and **High detail** are explicit alternatives. Particle pools, shell cases, muzzle lights, and audio sources are bounded. Smoke uses expanding, drifting billows with separate rimfire, pistol, rifle, heavy-rifle, and black-powder profiles; the Canvas fallback now draws these particles too. Live rounds, spent cases, and the Garand’s empty clip are visibly distinct. Paper and steel faces have explicit depth separation and stable fallback ordering to remove competing target surfaces.
 
 The simulation advances on a fixed step independently of display resolution. Graphics reporting includes backend, viewport, internal buffer, frame times, and browser information. See the repository's [3D game performance requirements](../../docs/3d-game-performance.md) and [current verification record](QA.md).
 
@@ -81,7 +91,7 @@ Handling, ballistics, ammunition capacities in selected configurations, wear, ti
 
 ## Sound design
 
-Version 0.2.0 adds locally bundled firearm recordings, a complete handling mix, and a spatial response for Blackpine's existing timber canopy and open apron. The browser loads the small recording bank from the same site and caches decoded buffers for the session. Live play always has an immediate authored fallback if a file is still loading or fails. Rack previews briefly wait for their selected recording, with cancellation preventing delayed playback after leaving the rack.
+Version 0.3.0 builds on the locally bundled recordings and Blackpine’s timber-canopy/open-apron responses with firmer rimfire reports, a deeper body for the Boys, Barrett, and musket, and hearing protection integrated into the world-audio graph. Granular hand contacts, fabric and gear movement, breath transitions, and binocular handling are distinct cues, synchronized to the corresponding visible actions. The browser loads the small recording bank from the same site and caches decoded buffers for the session. Live play always has an immediate authored fallback if a file is still loading or fails. Rack previews briefly wait for their selected recording, with cancellation preventing delayed playback after leaving the rack.
 
 | Firearm | Recorded report / handling source |
 | --- | --- |
@@ -103,7 +113,7 @@ Version 0.2.0 adds locally bundled firearm recordings, a complete handling mix, 
 
 The rack shows source information for the selected firearm. Full authors, licenses, source URLs, edits, and hashes are in [`public/audio/CREDITS.txt`](public/audio/CREDITS.txt) and [`public/audio/provenance.json`](public/audio/provenance.json). Recordings are edited for play and are not measured acoustic replicas; substitutions are explicitly identified. `public/audio-samples.mjs` owns the source manifest and mappings, while `public/audio-profiles.mjs` retains a distinct authored fallback for every roster entry.
 
-Opening, closing and a complete cycle remain separate events. A manual firearm does not cycle or drop a case just because it fired. Case landing follows an actual spent/live ejection; BBs and muskets never produce cartridge-case sounds. The Garand's final report is ordered before its clip ping. Trigger reasons distinguish a blocked or uncocked action from an empty cocked action, so a prevented action cannot invent a full striker drop. Quiet sight raising/lowering, inspection, scope adjustment, steady-aim transitions and distance-driven footsteps fill out close handling.
+Opening, closing and a complete cycle remain separate events. A manual firearm does not cycle or drop a case just because it fired. Case landing follows an actual spent/live ejection; BBs and muskets never produce cartridge-case sounds. The Garand's final report is ordered before its clip ping. Trigger reasons distinguish a blocked or uncocked action from an empty cocked action, so a prevented action cannot invent a full striker drop. Quiet sight raising/lowering, inspection, scope adjustment, breath transitions, hearing-protection movement, binocular handling and distance-driven footsteps fill out close handling. A timed action emits each contact once; completion does not replay the whole mechanism or create a second ejected case.
 
 The covered firing line uses short stereo reflections and a restrained diffuse tail; walking beyond the actual roof edge crossfades toward a sparse outdoor response. These are reusable authored response kernels, not sound-wave tracing or measured impulse responses. Neighboring reports and target impacts use listener-relative direction, 3D distance, high-frequency loss and propagation time. Steel rings, paper tears, glass breaks and earth/wood impacts have distinct responses.
 
@@ -137,4 +147,4 @@ Render static deployment settings:
 | Publish directory | `games/downsight/public` |
 | Runtime server / database | None |
 
-Source modules separate firearm state (`sim.mjs`), content, ballistic flight, range construction, firearm models, graphics policy, audio, effects, and the application controller. Keep future feature work aligned with the shared performance guide.
+Source modules separate firearm state (`sim.mjs`), handling timelines (`handling.mjs`), breath (`breath.mjs`), equipment (`equipment.mjs`), binding migration (`bindings.mjs`), content, ballistic flight, range construction, firearm models, graphics policy, audio, effects, and the application controller. Keep future feature work aligned with the shared performance guide.

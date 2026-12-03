@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WEAPONS, MODES, getWeapon} from '../public/content.mjs';
 import {Firearm} from '../public/sim.mjs';
-const act=(gun,action)=>{gun.tick(10);return gun.perform(action);};
+const act=(gun,action)=>{
+  gun.tick(10);const result=gun.perform(action);
+  if(result.type!=='actionstart')return result;
+  gun.tick(result.duration);
+  return gun.drainEvents().findLast(event=>event.type==='actionend'&&event.operationId===result.operationId);
+};
 function loadAndReady(gun){
   if(gun.weapon.action==='muzzle'){for(const a of ['powder','load','ram','prime'])assert.equal(act(gun,a).ok,true);}
   else {assert.equal(act(gun,'load').ok,true);assert.equal(act(gun,'cycle').ok,true);}

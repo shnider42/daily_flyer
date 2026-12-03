@@ -31,7 +31,7 @@ export const WEAPON_AUDIO_PROFILES = freeze({
     ],
   },
   'ruger-1022': {
-    description: 'A dry, compact pop followed by two light receiver ticks.',
+    description: 'A firm, sharp rimfire crack followed by two light receiver ticks.',
     echo: .11,
     mechanical: mechanism('semi', 'magazine', 'light receiver and rotary magazine', 2900, 1550, 640, .8, .82),
     shot: [
@@ -253,7 +253,23 @@ function makePlan(weaponOrId, layers, echo, description, variation) {
 }
 export function createShotPlan(weaponOrId, {variation = 0} = {}) {
   const profile = getWeaponAudioProfile(weaponOrId);
-  return profile ? makePlan(weaponOrId, profile.shot, profile.echo, profile.description, variation) : null;
+  if (!profile) return null;
+  const id = typeof weaponOrId === 'string' ? weaponOrId : weaponOrId.id;
+  // The old mix placed even an unprotected rimfire near its handling sounds.
+  // These are relative game-mix gains, never a real SPL or equipment rating.
+  const gain = ({'red-ryder':1,'ruger-1022':2.5,cz457:2.5,glock17:1.45,m1911:1.6,glock22:1.55,remington700:1.65,winchester94:1.6,garand:1.65,mosin:1.7,barrett:2.15,boys:3.1,m249:1.6,'brown-bess':3.25,remington870:1.65})[id];
+  const layers = profile.shot.map(layer => ({...layer, gain:layer.gain * (layer.role === 'mechanism' ? 1.18 : gain)}));
+  // A low pressure body adds weight below a recorded report. It is deliberately
+  // not another broadband gunshot or a second copy of the original transient.
+  const concussion = ({barrett:[.82,.15,74,29,.10,230],boys:[1.12,.22,59,24,.15,185],'brown-bess':[.98,.18,112,34,.15,360]})[id];
+  if (concussion) {
+    const [duration,body,start,end,air,cutoff] = concussion;
+    layers.push(tone(.007,duration,body,start,end,'concussion'));
+    layers.push(noise(.016,duration*.82,air,cutoff,'lowpass',.62,'concussion',cutoff*.38));
+  }
+  const plan = makePlan(weaponOrId,layers,profile.echo,profile.description,variation);
+  plan.reportGain = gain;
+  return plan;
 }
 
 /** A mechanical sound belongs to the weapon that emitted the event. Partial
@@ -387,6 +403,34 @@ export function createMechanicalPlan(weaponOrId, type, {variation = 0, event = {
     case 'steady':
       layers.push(noise(0, event.steady ? .17 : .29, .008, event.steady ? 950 : 650, 'bandpass', .55, 'foley', 480));
       break;
+    case 'breath': {
+      const phase = event.phase || 'hold', exhausted = phase === 'exhausted', release = phase === 'release' || exhausted, recovered = phase === 'recovered' || phase === 'recover';
+      const duration = exhausted ? .72 : release ? .43 : recovered ? .29 : .32;
+      const gain = exhausted ? .033 : release ? .019 : recovered ? .011 : .016;
+      layers.push(noise(0,duration,gain,release?820:1250,'bandpass',.45,'breath',release?380:700));
+      layers.push(noise(exhausted?.15:.045,duration*.62,gain*.38,release?380:2100,'lowpass',.5,'breath',release?190:1050));
+      break;
+    }
+    case 'hearing': {
+      // Cushions, headband flex and clothing movement; no artificial tinnitus.
+      const on = event.worn !== false, duration = Math.max(.35,Math.min(1.25,Number(event.duration)||.75)), contact=duration*.65;
+      layers.push(noise(0,on?.24:.20,.038,1150,'bandpass',.6,'foley',580));
+      layers.push(noise(Math.max(.08,contact-.07),on?.17:.14,.026,on?480:1450,'lowpass',.65,'foley',on?210:700));
+      layers.push(tone(contact,.055,.019,235,150,'foley','triangle'));
+      click(contact+.035,.024,1800,false);
+      break;
+    }
+    case 'binoculars': {
+      const raising = event.raising !== false;
+      layers.push(noise(0,raising?.21:.28,.025,raising?1100:720,'bandpass',.6,'foley',470));
+      click(raising?.13:.20,.022,1450,false);
+      layers.push(noise(raising?.22:.09,.12,.012,1700,'highpass',.55,'foley',900));
+      break;
+    }
+    case 'binocular-zoom':
+      scrape(0,.075,.017,1550);click(.034,.021,2250,false);break;
+    case 'movement':
+      layers.push(noise(0,.18,.018,850,'bandpass',.65,'foley',410));break;
     case 'step': {
       const gravel = event.surface === 'gravel';
       layers.push(noise(0, gravel ? .105 : .047, gravel ? .037 : .025, gravel ? 1750 : 1150, 'bandpass', .65, 'foley', gravel ? 800 : 700));
@@ -411,4 +455,34 @@ export function createMechanicalPlan(weaponOrId, type, {variation = 0, event = {
       return null;
   }
   return makePlan(weaponOrId, layers, type === 'clip' ? .07 : .012, `${profile.description} ${type} gesture.`, variation);
+}
+
+/** Small contacts between the operation's recorded mechanical milestones.
+ * Cues are emitted by the simulation as the hands reach, align and withdraw;
+ * this function never schedules the rest of an operation ahead of game time. */
+export function createHandlingCuePlan(weaponOrId, event = {}, {variation = 0} = {}) {
+  const profile = getWeaponAudioProfile(weaponOrId);
+  if (!profile) return null;
+  const m = profile.mechanical, cue = event.cue || event.phase;
+  const cloth = (duration, gain = .022, frequency = 900) => noise(0,duration,gain,frequency,'bandpass',.58,'foley',frequency*.48);
+  const contact = (at = 0, gain = .03, frequency = m.clickFrequency*.75) => noise(at,.018,gain*m.gain,frequency,'bandpass',1.1,'foley',frequency*.82);
+  let layers;
+  switch (cue) {
+    case 'grip': layers = [cloth(.10,.023,720),contact(.032,.018)]; break;
+    case 'reach': layers = [cloth(.23,.022,1050)]; break;
+    case 'align': layers = [cloth(.11,.012,620),contact(.055,.026,m.scrapeFrequency*1.45)]; break;
+    case 'withdraw': layers = [cloth(.18,.019,850),contact(.09,.012,1500)]; break;
+    case 'ram':
+      if (m.action !== 'muzzle') return null;
+      layers = [noise(0,.18,.043,520,'bandpass',.65,'foley',270),tone(.15,.07,.025,190,95,'foley')]; break;
+    case 'feed': layers = [noise(0,.18,.035,1700,'bandpass',.8,'foley',950),contact(.05,.031,2600),contact(.13,.024,2050)]; break;
+    case 'pour':
+      if (m.action !== 'muzzle') return null;
+      layers = [noise(0,.30,.031,2400,'bandpass',.6,'foley',1500),noise(.065,.24,.012,3900,'highpass',.6,'foley',2100)]; break;
+    case 'prime':
+      if (m.action !== 'muzzle') return null;
+      layers = [contact(0,.022,3100),noise(.03,.13,.022,2300,'bandpass',.6,'foley',1600)]; break;
+    default: return null;
+  }
+  return makePlan(weaponOrId,layers,.008,`${cue} contact during ${event.operationAction || event.action || 'handling'}.`,variation);
 }

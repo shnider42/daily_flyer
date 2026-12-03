@@ -3,6 +3,7 @@ import * as THREE from './vendor/three.module.js';
 // The range is intentionally self-contained: all scenery, material detail and
 // target damage are generated locally, with no asset/CDN dependencies.
 const TAU = Math.PI * 2;
+export const TARGET_FACE_DEPTH = Object.freeze({ paper: .035, steel: .024 });
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function randomGenerator(seed = 50491) {
   return () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
@@ -299,12 +300,14 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   function targetMesh(geo, mat, group, pos = [0, 0, 0], scale = [1, 1, 1]) { return mesh(geo, mat, group, pos, scale); }
   const paperRig = makeRig('paper');
   const paperArt = texture(1024, 1024, ctx => ctx.drawImage(paperBase.canvas, 0, 0));
-  const paperMaterial = material({ map: paperArt.texture, roughness: 1, side: THREE.DoubleSide });
+  const paperMaterial = material({ map: paperArt.texture, roughness: 1, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  paperRig.userData.compatDepthGroup = true; paperRig.userData.compatDepthAnchor = new THREE.Vector3(0, 1.55, TARGET_FACE_DEPTH.paper);
   targetMesh(cube, woodFresh, paperRig, [0, 1.55, -.045], [1.40, 1.40, .085]);
   for (const x of [-.49, .49]) targetMesh(cube, woodDark, paperRig, [x, .72, -.08], [.065, 1.45, .065]);
-  const paperPlane = targetMesh(track(new THREE.PlaneGeometry(1.28, 1.28)), paperMaterial, paperRig, [0, 1.55, .006]);
-  paperPlane.castShadow = false;
-  for (const x of [-.58, .58]) for (const y of [.91, 2.19]) targetMesh(sphere, steel, paperRig, [x, y, .016], [.008, .008, .004]);
+  const paperPlane = targetMesh(track(new THREE.PlaneGeometry(1.28, 1.28)), paperMaterial, paperRig, [0, 1.55, TARGET_FACE_DEPTH.paper]);
+  paperPlane.name = 'paper target face'; paperPlane.castShadow = false; paperPlane.receiveShadow = false; paperPlane.renderOrder = 1;
+  paperPlane.userData.rangeTarget = true; paperPlane.userData.compatTargetLayer = 1;
+  for (const x of [-.58, .58]) for (const y of [.91, 2.19]) { const pin = targetMesh(sphere, steel, paperRig, [x, y, TARGET_FACE_DEPTH.paper + .008], [.008, .008, .004]); pin.userData.compatTargetLayer = 2; }
   const paper = { id: 'paper-main', type: 'paper', center: new THREE.Vector3(0, 1.55, -distance), width: 1.28, height: 1.28, active: true, hits: [], mesh: paperPlane, art: paperArt, radius: 373 / 1024 * 1.28 };
   targetLists.paper.push(paper);
 
@@ -320,9 +323,13 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     const swing = new THREE.Group(); swing.position.set(x, 2.13, 0); steelRig.add(swing);
     const length = 2.13 - y;
     for (const sx of [-.13, .13]) targetMesh(cylinder, dullSteel, swing, [sx, -length / 2, -.025], [.009, length, .009]);
-    const disk = targetMesh(track(new THREE.CylinderGeometry(radius, radius, .035, 32)), material({ map: art.texture, color: '#d6d9c5', roughness: .64, metalness: .25 }), swing, [0, -length, 0]); disk.rotation.x = Math.PI / 2;
+    // An open rim has no competing front cap under the damage texture.
+    const disk = targetMesh(track(new THREE.CylinderGeometry(radius, radius, .035, 32, 1, true)), material({ color: '#b5bdae', roughness: .64, metalness: .25 }), swing, [0, -length, 0]); disk.rotation.x = Math.PI / 2;
+    const back = targetMesh(track(new THREE.CircleGeometry(radius, 32)), dullSteel, swing, [0, -length, -.018]); back.rotation.y = Math.PI;
+    swing.userData.compatDepthGroup = true; swing.userData.compatDepthAnchor = new THREE.Vector3(0, -length, TARGET_FACE_DEPTH.steel);
     // A front-facing disk makes texture orientation predictable for damage.
-    const face = targetMesh(track(new THREE.CircleGeometry(radius, 40)), material({ map: art.texture, roughness: .88 }), swing, [0, -length, .02]); face.castShadow = false;
+    const face = targetMesh(track(new THREE.CircleGeometry(radius, 40)), material({ map: art.texture, roughness: .88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), swing, [0, -length, TARGET_FACE_DEPTH.steel]); face.castShadow = false; face.receiveShadow = false; face.renderOrder = 1;
+    face.name = `steel target face ${i}`; face.userData.rangeTarget = true; face.userData.compatTargetLayer = 1;
     targetLists.steel.push({ id: `steel-${i}`, type: 'steel', center: new THREE.Vector3(x, y, -distance), width: radius * 2, height: radius * 2, radius, active: true, hits: [], mesh: face, art, swing, swingAngle: 0, swingVelocity: 0 });
   }
 
@@ -337,10 +344,10 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     targetLists.bottles.push({ id: `bottle-${i}`, type: 'bottles', center: new THREE.Vector3(x, 1.385, -distance + .02), width: .155, height: .43, active: true, hits: [], mesh: group, group });
   }
   // Other lanes remain active scenery, without stealing player scores.
-  const npcPaperMaterial = material({ map: paperBase.texture, roughness: 1, side: THREE.DoubleSide });
+  const npcPaperMaterial = material({ map: paperBase.texture, roughness: 1, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   for (const [x, z] of [[-10, -38], [-5, -85], [5, -28], [10, -120]]) {
     box(woodDark, x - .43, .75, z, .07, 1.5, .07); box(woodDark, x + .43, .75, z, .07, 1.5, .07);
-    const target = mesh(track(new THREE.PlaneGeometry(1.2, 1.36)), npcPaperMaterial, root, [x, 1.55, z]); target.castShadow = false;
+    const target = mesh(track(new THREE.PlaneGeometry(1.2, 1.36)), npcPaperMaterial, root, [x, 1.55, z]); target.castShadow = false; target.receiveShadow = false; target.userData.rangeTarget = true;
   }
 
   // Reusable particle pools keep shot effects bounded even with belt-fed fire.
@@ -413,7 +420,7 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   function setDistance(meters) {
     distance = clamp(Number(meters) || 50, 5, 500);
     for (const group of Object.values(targetRigs)) group.position.z = -distance;
-    for (const list of Object.values(targetLists)) for (const target of list) target.center.z = -distance + (target.type === 'bottles' ? .02 : target.type === 'paper' ? .006 : .02);
+    for (const list of Object.values(targetLists)) for (const target of list) target.center.z = -distance + (target.type === 'bottles' ? .02 : target.type === 'paper' ? TARGET_FACE_DEPTH.paper : TARGET_FACE_DEPTH.steel);
     return distance;
   }
   function setTargetType(type) {
@@ -426,7 +433,7 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     for (const [type, list] of Object.entries(targetLists)) for (const target of list) {
       target.hits.length = 0; target.active = true; target.mesh.visible = true;
       if (target.art) { target.art.ctx.clearRect(0, 0, target.art.canvas.width, target.art.canvas.height); target.art.ctx.drawImage(type === 'paper' ? paperBase.canvas : steelBase.canvas, 0, 0); target.art.texture.needsUpdate = true; }
-      if (target.swing) { target.swing.rotation.x = 0; target.swingAngle = target.swingVelocity = 0; target.center.y = 2.13 + target.mesh.position.y; target.center.z = -distance + .02; }
+      if (target.swing) { target.swing.rotation.x = 0; target.swingAngle = target.swingVelocity = 0; target.center.y = 2.13 + target.mesh.position.y; target.center.z = -distance + TARGET_FACE_DEPTH.steel; }
     }
   }
   const segmentVector = new THREE.Vector3();
@@ -501,8 +508,8 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     for (const target of targetLists.steel) {
       target.swingVelocity += (-target.swingAngle * 15 - target.swingVelocity * 1.8) * dt; target.swingAngle += target.swingVelocity * dt; target.swing.rotation.x = target.swingAngle;
       const length = -target.mesh.position.y, a = target.swingAngle;
-      target.center.y = 2.13 - length * Math.cos(a) - .02 * Math.sin(a);
-      target.center.z = -distance - length * Math.sin(a) + .02 * Math.cos(a);
+      target.center.y = 2.13 - length * Math.cos(a) - TARGET_FACE_DEPTH.steel * Math.sin(a);
+      target.center.z = -distance - length * Math.sin(a) + TARGET_FACE_DEPTH.steel * Math.cos(a);
     }
     for (const p of dustPool) if (p.life > 0) {
       p.life -= dt; const age = 1 - p.life / p.max;

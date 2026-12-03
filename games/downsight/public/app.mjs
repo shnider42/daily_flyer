@@ -1,7 +1,10 @@
 import * as THREE from './vendor/three.module.js';
 import {WEAPONS,MODES,getWeapon} from './content.mjs';
 import {Firearm} from './sim.mjs';
-import {createWeaponModel} from './weapons.mjs';
+import {BreathControl} from './breath.mjs';
+import {RangeEquipment,opticalFov} from './equipment.mjs';
+import {restoreBindings} from './bindings.mjs';
+import {createWeaponModel,createBinocularModel} from './weapons.mjs';
 import {createRange} from './range.mjs';
 import {RangeAudio,RecordedSampleBank} from './audio.mjs';
 import {getWeaponAudioProfile} from './audio-profiles.mjs';
@@ -16,10 +19,10 @@ import {TOUCH_DEFAULTS,normalizeTouchSettings,fitShooterLayout} from './dfe-cont
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
 const coarse=matchMedia('(pointer: coarse)').matches;
 const DEFAULTS={...TOUCH_DEFAULTS,sensitivity:.85,adsSensitivity:.42,fov:76,motion:.55,hudScale:1,volume:.65,shotVolume:1,handlingVolume:1,impactVolume:.85,ambientVolume:.38,ambienceVolume:.25,reverbVolume:.35,dynamicRange:'standard',condition:.96,zero:50,quality:'auto',jams:true,showFps:false,touchMode:coarse};
-const DEFAULT_KEYS={fire:'Mouse0',aim:'Mouse2',cycle:'KeyR',load:'KeyE',unload:'KeyQ',eject:'KeyX',clear:'KeyJ',inspect:'KeyI',safety:'KeyB',open:'KeyO',close:'KeyC',single:'KeyF',powder:'KeyP',ram:'KeyT',prime:'KeyV',freelook:'AltLeft',steady:'ShiftLeft',target:'KeyG',reset:'KeyN'};
-const LABELS={fire:'Fire',aim:'Aim',cycle:'Cycle',load:'Load',unload:'Unload',eject:'Eject round',clear:'Clear jam',inspect:'Inspect',safety:'Virtual safety',open:'Open action',close:'Close action',single:'Load one',powder:'Charge',ram:'Ram',prime:'Prime',freelook:'Freelook',steady:'Steady aim',target:'Target view',reset:'Fresh target'};
+const DEFAULT_KEYS={fire:'Mouse0',aim:'Mouse2',cycle:'KeyR',load:'KeyE',unload:'KeyQ',eject:'KeyX',clear:'KeyJ',inspect:'KeyI',safety:'KeyB',open:'KeyO',close:'KeyC',single:'KeyF',powder:'KeyP',ram:'KeyT',prime:'KeyV',freelook:'AltLeft',steady:'ShiftLeft',hearing:'KeyH',binoculars:'KeyZ',target:'KeyG',reset:'KeyN'};
+const LABELS={fire:'Fire',aim:'Aim',cycle:'Cycle',load:'Load',unload:'Unload',eject:'Eject round',clear:'Clear jam',inspect:'Inspect',safety:'Virtual safety',open:'Open action',close:'Close action',single:'Load one',powder:'Charge',ram:'Ram',prime:'Prime',freelook:'Freelook',steady:'Hold breath',hearing:'Hearing protection',binoculars:'Binoculars',target:'Scorecard',reset:'Fresh target'};
 function readSaved(key,fallback){try{return {...fallback,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{return {...fallback}}}
-const settings=readSaved('downsight.settings.v1',DEFAULTS),bindings=readSaved('downsight.bindings.v1',DEFAULT_KEYS);
+const settings=readSaved('downsight.settings.v1',DEFAULTS),bindings=restoreBindings(DEFAULT_KEYS,readSaved('downsight.bindings.v1',{}));
 for(const k of Object.keys(DEFAULTS)){if(typeof DEFAULTS[k]==='number'&&(!Number.isFinite(settings[k])))settings[k]=DEFAULTS[k];}
 if(!['auto','low','high'].includes(settings.quality))settings.quality='auto';
 if(!['standard','wide','night'].includes(settings.dynamicRange))settings.dynamicRange='standard';
@@ -27,7 +30,7 @@ for(const k of ['volume','shotVolume','handlingVolume','impactVolume','ambientVo
 Object.assign(settings,normalizeTouchSettings(settings));
 function save(){try{localStorage.setItem('downsight.settings.v1',JSON.stringify(settings));localStorage.setItem('downsight.bindings.v1',JSON.stringify(bindings));}catch{}}
 const canvas=$('scene'),scene=new THREE.Scene(),viewScene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(settings.fov,innerWidth/innerHeight,.055,1500),viewCamera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.012,12);
+const camera=new THREE.PerspectiveCamera(settings.fov,innerWidth/innerHeight,.12,1500),viewCamera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.012,12);
 let renderer;
 try{renderer=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'});}catch(error){
   renderer=new CompatibilityRenderer({canvas});
@@ -43,13 +46,17 @@ viewScene.add(new THREE.HemisphereLight(0xf8f0d7,0x3e4f4a,2.4));
 const keyLight=new THREE.DirectionalLight(0xffdbab,3.2);keyLight.position.set(-3,5,2);viewScene.add(keyLight);
 const rimLight=new THREE.DirectionalLight(0x89adb5,1.2);rimLight.position.set(2,1,-2);viewScene.add(rimLight);
 const gunRoot=new THREE.Group();viewScene.add(gunRoot);
+const equipment=new RangeEquipment(),breath=new BreathControl();
+const binocularModel=createBinocularModel(),binocularRoot=new THREE.Group();
+binocularRoot.position.copy(binocularModel.suggestedPosition);binocularRoot.add(binocularModel.group);binocularRoot.visible=false;viewScene.add(binocularRoot);
+audio.setHearingProtection(false,{immediate:true});
 const states=new Map();let weapon=getWeapon('remington700'),firearm,model;
 let started=false,deskTab='range',isPlaying=false,recordingBinding=null,fireHeld=false,soundPreviewRequest=0;
 let touchInput=null,touchFireHeld=false,toolsOpen=false,touchLayout=null;
 const touchLook={x:0,y:0};
 let yaw=0,pitch=-.002,freeYaw=0,freePitch=0,aimBlend=0,sightBlend=0,inspectBlend=0,recoil=0,cycleAnimation=0,loadAnimation=0,zoom=weapon.zoom||1;
 let time=0,lastFrame=performance.now(),hudClock=0,perfClock=0,toastTimer=0,shotMessageTimer=0,hitTimer=0,pendingLadder=0,simAccumulator=0;
-let stepTravel=0,stepPhase=0,previousSteady=false,lastSteadySound=-1;
+let stepTravel=0,stepPhase=0,operationBlend=0;
 const keys=new Set(),move={x:0,y:0},position=new THREE.Vector3(world.spawn.x,world.spawn.y,world.spawn.z),baseQuat=new THREE.Quaternion(),headQuat=new THREE.Quaternion(),relativeQuat=new THREE.Quaternion(),heldQuat=new THREE.Quaternion(),direction=new THREE.Vector3(),muzzle=new THREE.Vector3(),temp=new THREE.Vector3();
 const euler=new THREE.Euler(0,0,0,'YXZ');let freeTouch=false,steadyTouch=false;
 let distance=50,targetType='paper',mode='practice',session;
@@ -62,7 +69,12 @@ function toast(message){$('toast').textContent=message;$('toast').classList.add(
 function shotMessage(message){$('shot-message').textContent=message;$('shot-message').classList.add('show');shotMessageTimer=2.1;}
 function isFreelook(){return freeTouch||keys.has(bindings.freelook);}
 function isSteady(){return steadyTouch||keys.has(bindings.steady);}
-function setPlaying(value){isPlaying=value;fireHeld=false;keys.clear();resetTouch({clearModes:true});if(!value)setToolsOpen(false);$('touch-controls').hidden=!value||!settings.touchMode;simAccumulator=0;stepTravel=0;previousSteady=false;audio.setActive(value&&!document.hidden);lastFrame=performance.now();}
+function releasePlayerModes(){
+  breath.release();breath.drainEvents();equipment.pause();
+  audio.setHearingProtection(equipment.hearingProtection,{immediate:true});
+  document.body.classList.remove('is-binoculars');binocularRoot.visible=false;
+}
+function setPlaying(value){isPlaying=value;fireHeld=false;keys.clear();resetTouch({clearModes:true});if(!value){setToolsOpen(false);releasePlayerModes();}$('touch-controls').hidden=!value||!settings.touchMode;simAccumulator=0;stepTravel=0;audio.setActive(value&&!document.hidden);lastFrame=performance.now();}
 function captureMouse(){if(!settings.touchMode&&isPlaying&&document.pointerLockElement!==canvas)canvas.requestPointerLock?.()?.catch?.(()=>toast('Click the range to capture the mouse.'));}
 function toggleDesk(force){
   const open=force??$('desk').hidden;
@@ -74,6 +86,7 @@ function toggleDesk(force){
 function setTab(tab){soundPreviewRequest++;audio.stopPreview();$('sound-preview-status').textContent='';if(tab==='settings')requestAnimationFrame(refreshTouchLayout);deskTab=tab;for(const name of ['range','armory','controls','settings'])$(name+'-panel').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));}
 function equip(id,{reset=false}={}){
   soundPreviewRequest++;audio.stopPreview();$('sound-preview-status').textContent='';
+  firearm?.cancelOperation('Firearm set down.');firearm?.drainEvents();breath.release();equipment.pause();
   const changed=weapon.id!==id;weapon=getWeapon(id);if(model){gunRoot.remove(model.group);model.dispose();}
   if(reset)states.delete(id);
   if(!states.has(id))states.set(id,new Firearm(weapon,{condition:settings.condition,jams:settings.jams,prepared:$('prepared').checked}));
@@ -88,26 +101,55 @@ function updateDesk(){
   const key=`downsight.best.${mode}.${weapon.id}.${distance}`;let best;try{best=localStorage.getItem(key);}catch{}$('best-score').textContent=best?`Personal best at this distance: ${best} points.`:'';
 }
 function actionName(action){return ({bolt:'Bolt action',lever:'Lever action',semi:'Semi-automatic',auto:'Belt-fed automatic',pump:'Pump action',muzzle:'Flintlock'})[action]||action;}
-function resetSession({target=true}={}){ballistics.clear();session=freshSession();pendingLadder=0;if(mode==='ladder'){distance=25;world.setDistance(distance);}if(target)world.resetTargets();updateHud();updateDesk();}
+function resetSession({target=true}={}){ballistics.clear();effects.reset();session=freshSession();pendingLadder=0;if(mode==='ladder'){distance=25;world.setDistance(distance);}if(target)world.resetTargets();updateHud();updateDesk();}
 function changeMode(value){mode=value;const m=MODES.find(x=>x.id===mode);if(['grouping','ladder','steel'].includes(mode)){targetType=m.targetType;world.setTargetType(targetType);}if(mode==='ladder'){distance=25;world.setDistance(distance);}resetSession();}
 function changeDistance(value){distance=Number(value);world.setDistance(distance);resetSession();}
 function setTarget(type){targetType=type;world.setTargetType(type);resetSession();}
 function start(){
-  if(!started){equip(weapon.id,{reset:true});resetSession();started=true;yaw=0;pitch=Math.atan2(1.55-position.y,distance+position.z);}
+  if(!started){equipment.reset();breath.reset();audio.setHearingProtection(false,{immediate:true});equip(weapon.id,{reset:true});resetSession();started=true;yaw=0;pitch=Math.atan2(1.55-position.y,distance+position.z);}
   toggleDesk(false);
+}
+function processPlayerEvents(){
+  for(const event of equipment.drainEvents()){
+    if(event.type==='hearing-start')audio.foley('hearing',weapon,event);
+    if(event.type==='hearing-contact')audio.setHearingProtection(event.worn);
+    if(event.type==='hearing-end')shotMessage(event.worn?'Hearing protection on.':'Hearing protection off.');
+    if(event.type==='binoculars')audio.foley('binoculars',weapon,event);
+    if(event.type==='binocular-zoom')audio.foley('binocular-zoom',weapon,event);
+  }
+  for(const event of breath.drainEvents()){
+    audio.foley('breath',weapon,event);
+    if(event.phase==='exhausted'){
+      steadyTouch=false;updateTouchModes();
+      shotMessage('Breath released. Let your breathing settle.');
+    }
+  }
+}
+function useEquipment(action){
+  if(firearm.operation){shotMessage('Finish the current handling action first.');return;}
+  const result=action==='hearing'?equipment.toggleHearingProtection():equipment.setBinoculars(!equipment.binoculars);
+  if(result.ok){fireHeld=touchFireHeld=false;keys.delete(bindings.fire);if(action==='binoculars'&&equipment.binoculars){freeTouch=false;keys.delete(bindings.freelook);updateTouchModes();}if(toolsOpen)setToolsOpen(false);processPlayerEvents();}
+  shotMessage(result.message);updateHud();
 }
 function invoke(action){
   if(action==='target'){showScorecard();return;}
   if(action==='reset'){world.resetTargets();session.impacts=[];toast('Fresh target. Session totals retained.');return;}
   if(['freelook','steady'].includes(action))return;
+  if(action==='hearing'||action==='binoculars'){useEquipment(action);return;}
+  if(equipment.snapshot.firearmBlocked){
+    fireHeld=touchFireHeld=false;
+    if(action==='aim'&&equipment.binoculars){equipment.setBinoculars(false);processPlayerEvents();}
+    else shotMessage(equipment.hearingOperation?'Finish adjusting hearing protection first.':'Lower the binoculars to use the firearm.');
+    return;
+  }
   if(action==='fire'&&(session.completed||session.closing)){shotMessage(session.completed?'Session complete. Start a new scorecard at the range desk.':'Time is up. Letting the final shots land.');return;}
   if(action==='fire'&&pendingLadder){shotMessage('Stage complete. Waiting for the range to advance.');return;}
   if(action==='fire'&&mode==='grouping'&&session.shots>=5){shotMessage('Five shots fired. Waiting for the last impact.');return;}
   const result=firearm.perform(action);processEvents();
-  if(result.ok&&['cycle','open','close','eject','clear'].includes(action))cycleAnimation=1;
-  if(result.ok&&['load','unload','single','powder','ram','prime'].includes(action))loadAnimation=1;
+  if(result.ok&&toolsOpen)setToolsOpen(false);
   if(action==='fire'&&result.type==='blocked')return;
-  if(!['shot','aim','inspect'].includes(result.type))shotMessage(result.message);
+  if(result.type==='actionstart'){shotMessageTimer=0;$('shot-message').classList.remove('show');}
+  else if(!['shot','aim','inspect'].includes(result.type))shotMessage(result.message);
   updateHud();
 }
 function processEvents(){
@@ -117,12 +159,19 @@ function processEvents(){
       camera.updateMatrixWorld();gunRoot.updateMatrixWorld(true);model.muzzle.getWorldPosition(muzzle);muzzle.applyQuaternion(camera.quaternion).add(position);
       direction.set(0,0,-1).applyQuaternion(baseQuat).multiplyScalar(settings.zero).add(position).sub(muzzle).normalize();const snapshot=firearm.snapshot;
       if(inspectBlend>.1){model.group.getWorldQuaternion(headQuat);direction.set(0,0,-1).applyQuaternion(headQuat).applyQuaternion(camera.quaternion).normalize();}
-      ballistics.fire(muzzle,direction,weapon,{aimed:snapshot.aiming,steady:isSteady(),zero:inspectBlend>.1?0:settings.zero,heat:snapshot.heat});
+      const breathState=breath.snapshot;
+      ballistics.fire(muzzle,direction,weapon,{aimed:snapshot.aiming,steady:breathState.holding&&breathState.settleProgress>.7,zero:inspectBlend>.1?0:settings.zero,heat:snapshot.heat});
       effects.shot(muzzle,direction,weapon);audio.shot(weapon,{event});recoil=Math.min(3,recoil+weapon.recoil);hitTimer=0;
       if(event.ejected)playEjection(event,.025);
     }else if(event.type==='dryfire'||event.type==='jam'){audio.mechanical(event,weapon);shotMessage(event.message);}
-    else if(event.type==='mechanical'){audio.mechanical(event,weapon);if(event.ejected&&event.ejected!=='empty')playEjection(event,event.action==='clear'?.22:.10);}
-    else if(event.type==='clip')audio.mechanical(event,weapon);
+    else if(event.type==='mechanical'){audio.mechanical(event,weapon);if(event.ejected&&event.ejected!=='empty')playEjection(event,event.operationId?0:event.action==='clear'?.22:.10);}
+    else if(event.type==='handling')audio.handling(event,weapon);
+    else if(event.type==='actionstart'){fireHeld=touchFireHeld=false;}
+    else if(event.type==='actionend'){
+      if(event.action==='maintain'){settings.condition=firearm.condition;$('condition').value=settings.condition;$('condition-value').textContent=`${Math.round(settings.condition*100)}%`;save();}
+      if(isPlaying)shotMessage(event.message);else if(event.action==='maintain')toast(event.message);
+    }
+    else if(event.type==='clip'){audio.mechanical(event,weapon);effects.eject(ejectionPosition(),new THREE.Vector3(0,0,-1).applyQuaternion(baseQuat),weapon,{kind:'clip'});}
     else if(event.type==='inspect')audio.mechanical(event,weapon);
     else if(event.type==='aim')audio.foley('aim',weapon,event);
   }
@@ -130,7 +179,7 @@ function processEvents(){
 function walkingSurface(){return Math.abs(position.x)<=14.5&&position.z>=-.85&&position.z<=8.65?'concrete':'gravel';}
 function playEjection(event,ejectionDelay){
   if(weapon.feed==='reservoir'||weapon.action==='muzzle')return;
-  effects.eject(ejectionPosition(),new THREE.Vector3(0,0,-1).applyQuaternion(baseQuat),weapon);
+  effects.eject(ejectionPosition(),new THREE.Vector3(0,0,-1).applyQuaternion(baseQuat),weapon,{kind:event.ejected==='live'?'live':'spent'});
   audio.foley('casing',weapon,{ejected:event.ejected,ejectionDelay,surface:walkingSurface()});
 }
 function ejectionPosition(){const p=new THREE.Vector3();if(model.parts.ejection)model.parts.ejection.getWorldPosition(p);else{p.set(.065,.015,-.08);model.group.localToWorld(p);}return p.applyQuaternion(camera.quaternion).add(position);}
@@ -186,6 +235,35 @@ function updateHud(){
   $('session-tag').innerHTML=`${MODES.find(m=>m.id===mode)?.name.toUpperCase()} <span>${distance} m${mode==='ladder'?` · ${session.stageHits}/3`:''}</span>`;
   document.querySelectorAll('.action-button').forEach(b=>b.classList.toggle('active',(b.dataset.action==='aim'&&s.aiming)||(b.dataset.action==='inspect'&&s.inspecting)||(b.dataset.action==='safety'&&s.safety)));
   $('touch-aim').classList.toggle('active',s.aiming);$('touch-aim').setAttribute('aria-pressed',String(s.aiming));
+  renderPlayerStatus(s,equipment.snapshot,breath.snapshot);
+}
+function renderPlayerStatus(s,e,b){
+  const worn=e.hearingProtection;
+  $('hearing-toggle').firstChild.textContent=worn?'Ears on ':'Ears off ';
+  $('hearing-toggle').querySelector('kbd').textContent=keyName(bindings.hearing);
+  $('binocular-toggle').querySelector('kbd').textContent=keyName(bindings.binoculars);
+  for(const [id,on] of [['hearing-toggle',worn],['touch-hearing',worn],['binocular-toggle',e.binoculars],['touch-binoculars',e.binoculars]]){
+    $(id).setAttribute('aria-pressed',String(on));$(id).classList.toggle('active',on);
+  }
+  $('touch-hearing').querySelector('span').textContent=e.hearingOperation?'Moving':worn?'On':'Off';
+  $('touch-binoculars').querySelector('span').textContent=e.binoculars?`${e.binocularZoom}×`:'Down';
+  $('hearing-status').textContent=worn?'HEARING PROTECTION ON':`HEARING PROTECTION OFF · ${settings.touchMode?'ACTIONS':keyName(bindings.hearing)}`;
+  $('hearing-status').dataset.worn=String(worn);
+  const op=e.hearingOperation||s.operation;
+  $('action-progress').hidden=!op;
+  if(op){
+    $('action-label').textContent=op.label;
+    $('action-phase').textContent=op.phaseLabel||(op.committed?'Return to grip':'Lift and position');
+    $('action-time').textContent=`${Math.max(0,op.duration-op.elapsed).toFixed(1)} s`;
+    $('action-fill').style.transform=`scaleX(${op.progress})`;
+  }
+  const showBreath=isPlaying&&(s.aiming||e.binoculars||b.holding||b.phase==='recovering'||b.phase==='exhausted');
+  $('breath-status').hidden=!showBreath;
+  $('breath-status').dataset.phase=b.phase;
+  $('breath-label').textContent=b.holding?(b.settleProgress<1?'Settling breath':'BREATH HELD'):b.phase==='exhausted'?'Breath released':b.phase==='recovering'?'Recovering breath':'Breathing normally';
+  $('breath-hint').textContent=b.holding?`${(b.reserve*b.maxHoldSeconds).toFixed(1)} s reserve`:b.requiresRelease?`Release ${settings.touchMode?'Hold breath':keyName(bindings.steady)} to recover`:b.phase==='recovering'?'Let your breathing settle':settings.touchMode?'Actions → Hold breath':`Hold ${keyName(bindings.steady)} to steady`;
+  $('breath-fill').style.transform=`scaleX(${b.reserve})`;
+  $('breath-status').querySelector('[role="meter"]').setAttribute('aria-valuenow',String(Math.round(b.reserve*100)));
 }
 function renderActions(){
   const ids=weapon.action==='muzzle'?['fire','aim','powder','load','ram','prime','unload','clear','inspect','safety']:['fire','aim','cycle','load','unload','eject','single','open','close','clear','inspect','safety'];
@@ -216,10 +294,14 @@ function renderArmory(){
 }
 function renderBindings(){
   $('binding-list').replaceChildren(...Object.keys(DEFAULT_KEYS).map(action=>{const row=document.createElement('div');row.className='binding-row';const label=document.createElement('span');label.textContent=LABELS[action];const button=document.createElement('button');button.textContent=keyName(bindings[action]);button.classList.toggle('recording',recordingBinding===action);button.addEventListener('click',()=>{recordingBinding=action;renderBindings();toast('Press a key or mouse button. Escape cancels.');});row.append(label,button);return row;}));
+  $('control-hint').textContent=`Mouse look · WASD move · ${keyName(bindings.freelook)} freelook · ${keyName(bindings.steady)} hold breath · ${keyName(bindings.hearing)} hearing protection · ${keyName(bindings.binoculars)} binoculars`;
+  $('range-equipment-hint').textContent=`Hearing protection starts off. ${keyName(bindings.hearing)} puts it on; hold ${keyName(bindings.steady)} to steady a breath; ${keyName(bindings.binoculars)} raises binoculars. On touch, use Actions. Each control can be reassigned.`;
+  $('target-view').querySelector('kbd').textContent=keyName(bindings.target);
+  $('target-view').title=`Scorecard (${keyName(bindings.target)})`;
 }
 function bindKey(code){
   if(!recordingBinding)return false;if(code==='Escape'){recordingBinding=null;renderBindings();return true;}
-  if(['KeyW','KeyA','KeyS','KeyD','Tab'].includes(code)){toast('That key is reserved for movement or the range desk.');return true;}
+  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Tab'].includes(code)){toast('That key is reserved for movement or the range desk.');return true;}
   const other=Object.keys(bindings).find(a=>a!==recordingBinding&&bindings[a]===code);if(other)bindings[other]=bindings[recordingBinding];bindings[recordingBinding]=code;recordingBinding=null;save();renderBindings();renderActions();return true;
 }
 function applySettings(){
@@ -278,7 +360,7 @@ function updateTouchModes(){
   for(const [id,on] of [['touch-free',freeTouch],['touch-steady',steadyTouch]]){
     $(id).setAttribute('aria-pressed',String(on));$(id).querySelector('span').textContent=on?'On':'Off';
   }
-  const modes=[freeTouch?'Freelook':null,steadyTouch?'Steady aim':null].filter(Boolean);
+  const modes=[freeTouch?'Freelook':null,steadyTouch?'Holding breath':null].filter(Boolean);
   $('touch-mode-note').hidden=!modes.length;
   $('touch-mode-note').textContent=modes.length?`${modes.join(' · ')} · tap to clear`:'';
 }
@@ -319,6 +401,8 @@ $('distance-select').addEventListener('change',e=>changeDistance(e.target.value)
 $('target-select').addEventListener('change',e=>setTarget(e.target.value));
 $('prepared').addEventListener('change',()=>{if(!started)equip(weapon.id,{reset:true});});
 $('target-view').addEventListener('click',showScorecard);
+$('hearing-toggle').addEventListener('click',()=>{audio.unlock();invoke('hearing');});
+$('binocular-toggle').addEventListener('click',()=>{audio.unlock();invoke('binoculars');});
 $('close-spotting').addEventListener('click',closeScorecard);
 $('return-line').addEventListener('click',closeScorecard);
 $('fresh-target').addEventListener('click',()=>{resetSession();renderScorecard();});
@@ -328,9 +412,9 @@ $('reset-touch-settings').addEventListener('click',()=>{Object.assign(settings,T
 $('open-touch-settings').addEventListener('click',openTouchSettings);
 $('touch-settings-done').addEventListener('click',start);
 $('touch-customize').addEventListener('click',openTouchSettings);
-$('clean-weapon').addEventListener('click',()=>{const r=firearm.perform('maintain');processEvents();if(r.ok){settings.condition=firearm.condition;applySettings();}toast(r.message);});
+$('clean-weapon').addEventListener('click',()=>{const r=firearm.perform('maintain');processEvents();toast(r.message);});
 $('measure-graphics').addEventListener('click',()=>{graphics.startMeasurement();settings.showFps=true;applySettings();if(!started)start();else toggleDesk(false);toast('Recording 30 foreground seconds. Play normally.');});
-$('copy-report').addEventListener('click',async()=>{const report=graphics.report();const value=JSON.stringify({version:'DownSight 0.2.0',...report},null,2);try{await navigator.clipboard.writeText(value);toast('Graphics report copied.');}catch{toast(`${report.backend} · ${report.buffer} buffer · ${report.fps.toFixed(1)} FPS · ${report.p95.toFixed(1)} ms p95`);}});
+$('copy-report').addEventListener('click',async()=>{const report=graphics.report();const value=JSON.stringify({version:'DownSight 0.3.0',...report},null,2);try{await navigator.clipboard.writeText(value);toast('Graphics report copied.');}catch{toast(`${report.backend} · ${report.buffer} buffer · ${report.fps.toFixed(1)} FPS · ${report.p95.toFixed(1)} ms p95`);}});
 for(const k of Object.keys(DEFAULTS)){const input=$(k);if(!input)continue;input.addEventListener(input.type==='range'?'input':'change',()=>{settings[k]=input.type==='checkbox'?input.checked:typeof DEFAULTS[k]==='number'?Number(input.value):input.value;if(k==='condition')firearm.setCondition(settings.condition);applySettings();});}
 
 window.addEventListener('keydown',event=>{
@@ -338,6 +422,7 @@ window.addEventListener('keydown',event=>{
   if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&event.code!=='Escape')return;
   if(event.code==='Escape'){
     if(toolsOpen){event.preventDefault();setToolsOpen(false);return;}
+    if(isPlaying&&equipment.binoculars){event.preventDefault();equipment.setBinoculars(false);processPlayerEvents();return;}
     if(!$('spotting').hidden){event.preventDefault();closeScorecard();return;}
     if(started){event.preventDefault();toggleDesk($('desk').hidden);}return;
   }
@@ -348,8 +433,8 @@ window.addEventListener('keydown',event=>{
   if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code))event.preventDefault();
 });
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code===bindings.fire)fireHeld=false;});
-window.addEventListener('blur',()=>{keys.clear();fireHeld=false;resetTouch({clearModes:true});if(isPlaying&&!settings.touchMode)toggleDesk(true);});
-document.addEventListener('visibilitychange',()=>{lastFrame=performance.now();keys.clear();fireHeld=false;resetTouch({clearModes:true});audio.setActive(isPlaying&&!document.hidden);});
+window.addEventListener('blur',()=>{keys.clear();fireHeld=false;resetTouch({clearModes:true});releasePlayerModes();if(isPlaying&&!settings.touchMode)toggleDesk(true);});
+document.addEventListener('visibilitychange',()=>{lastFrame=performance.now();keys.clear();fireHeld=false;resetTouch({clearModes:true});if(document.hidden)releasePlayerModes();audio.setActive(isPlaying&&!document.hidden);});
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&isPlaying&&!settings.touchMode)toggleDesk(true);});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('pointerdown',e=>{if(recordingBinding){e.preventDefault();e.stopPropagation();bindKey(`Mouse${e.button}`);}},true);
@@ -361,11 +446,12 @@ canvas.addEventListener('pointerdown',event=>{
 });
 window.addEventListener('pointerup',event=>{if(event.pointerType==='touch')return;keys.delete(`Mouse${event.button}`);if(bindings.fire===`Mouse${event.button}`)fireHeld=false;});
 document.addEventListener('mousemove',event=>{if(isPlaying&&document.pointerLockElement===canvas)look(event.movementX,event.movementY);});
-function changeZoom(amount){if(!model.scoped)return;const next=clamp(zoom+amount,2,12);if(next!==zoom){zoom=next;audio.foley('zoom',weapon);}}
-canvas.addEventListener('wheel',event=>{if(!isPlaying)return;event.preventDefault();if(model.scoped){changeZoom(event.deltaY>0?-.5:.5);shotMessage(`${zoom.toFixed(1)}× magnification`);}}, {passive:false});
+function changeZoom(amount){if(equipment.binoculars){equipment.changeZoom(amount*2);processPlayerEvents();return;}if(!model.scoped)return;const next=clamp(zoom+amount,2,12);if(next!==zoom){zoom=next;audio.foley('zoom',weapon);}}
+canvas.addEventListener('wheel',event=>{if(!isPlaying)return;event.preventDefault();if(model.scoped||equipment.binoculars){changeZoom(event.deltaY>0?-.5:.5);shotMessage(`${(equipment.binoculars?equipment.binocularZoom:zoom).toFixed(1)}× magnification`);}}, {passive:false});
 function look(dx,dy,touch=false){
   if(!isPlaying||toolsOpen)return;
-  const s=.00165*(touch?settings.touchSensitivity:settings.sensitivity)*(firearm.aiming&&!isFreelook()?settings.adsSensitivity/(model.scoped?Math.max(1,zoom*.25):1):1);
+  const opticalSensitivity=equipment.binoculars?settings.adsSensitivity/Math.max(1,equipment.binocularZoom*.28):firearm.aiming&&!isFreelook()?settings.adsSensitivity/(model.scoped?Math.max(1,zoom*.25):1):1;
+  const s=.00165*(touch?settings.touchSensitivity:settings.sensitivity)*opticalSensitivity;
   if(isFreelook()){freeYaw=clamp(freeYaw-dx*s,-1.55,1.55);freePitch=clamp(freePitch-dy*s,-.95,1.0);}
   else{yaw-=dx*s;pitch=clamp(pitch-dy*s,-1.18,1.18);}
 }
@@ -387,7 +473,9 @@ touchInput.bindAction($('touch-aim'),'aim');touchInput.bindAction($('touch-cycle
 $('touch-sheet-close').addEventListener('click',()=>setToolsOpen(false));
 $('touch-sheet-backdrop').addEventListener('click',()=>setToolsOpen(false));
 $('touch-free').addEventListener('click',()=>{freeTouch=!freeTouch;updateTouchModes();});
-$('touch-steady').addEventListener('click',()=>{steadyTouch=!steadyTouch;updateTouchModes();});
+$('touch-steady').addEventListener('click',()=>{steadyTouch=!steadyTouch;updateTouchModes();setToolsOpen(false);});
+$('touch-hearing').addEventListener('click',()=>{audio.unlock();invoke('hearing');});
+$('touch-binoculars').addEventListener('click',()=>{audio.unlock();invoke('binoculars');});
 $('touch-mode-note').addEventListener('click',()=>{freeTouch=steadyTouch=false;updateTouchModes();});
 $('touch-zoom-in').addEventListener('click',()=>changeZoom(.5));
 $('touch-zoom-out').addEventListener('click',()=>changeZoom(-.5));
@@ -405,38 +493,54 @@ function updateCamera(dt,movementDt=dt){
     let mx=move.x+(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),mz=move.y+(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0);const len=Math.hypot(mx,mz);if(len>1){mx/=len;mz/=len;}
     position.x=clamp(position.x+(mx*Math.cos(yaw)+mz*Math.sin(yaw))*movementDt*1.6,-1.9,1.9);
     position.z=clamp(position.z+(-mx*Math.sin(yaw)+mz*Math.cos(yaw))*movementDt*1.6,1.25,7.7);
-    const turn=movementDt*(firearm.aiming?.23:.8);yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*turn;pitch=clamp(pitch+((keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0))*turn,-1.18,1.18);
+    const turn=movementDt*(equipment.binoculars?.32/Math.max(1,equipment.binocularZoom*.25):firearm.aiming?.23:.8);yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*turn;pitch=clamp(pitch+((keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0))*turn,-1.18,1.18);
     // Distance, not keyboard state, drives steps: pushing into a bay boundary
     // or holding a menu never produces walking sounds.
     const travelled=Math.hypot(position.x-previousX,position.z-previousZ);
     if(travelled>.0001){stepTravel+=travelled;if(stepTravel>=.68){stepTravel%=.68;audio.foley('step',weapon,{surface:walkingSurface(),phase:stepPhase++%2});}}else stepTravel=0;
-    const steady=isSteady();if(steady!==previousSteady){if(time-lastSteadySound>.35){audio.foley('steady',weapon,{steady});lastSteadySound=time;}previousSteady=steady;}
   }
   if(!isFreelook()){freeYaw=lerp(freeYaw,0,1-Math.exp(-dt*13));freePitch=lerp(freePitch,0,1-Math.exp(-dt*13));}
-  const s=firearm.snapshot;aimBlend=lerp(aimBlend,isPlaying&&s.aiming?1:0,1-Math.exp(-dt*11));inspectBlend=lerp(inspectBlend,isPlaying&&s.inspecting?1:0,1-Math.exp(-dt*8));
-  const headAligned=!isFreelook()&&Math.abs(freeYaw)+Math.abs(freePitch)<.025;sightBlend=lerp(sightBlend,isPlaying&&s.aiming&&headAligned&&!s.inspecting?1:0,1-Math.exp(-dt*10));
-  const sway=(isPlaying?1:0)*(isSteady()?.00008:.00045)*(aimBlend>.9?1:.25)*settings.motion;
-  euler.set(pitch+Math.sin(time*1.7)*sway,yaw+Math.sin(time*.9)*sway,0);baseQuat.setFromEuler(euler);
-  const viewPitch=pitch+freePitch+Math.sin(time*1.7)*sway+recoil*.012*settings.motion;
-  euler.set(viewPitch,yaw+freeYaw+Math.sin(time*.9)*sway,0);camera.quaternion.setFromEuler(euler);camera.position.copy(position);camera.position.y+=moving&&isPlaying?Math.sin(time*9)*.012*settings.motion:0;
+  const s=firearm.snapshot,e=equipment.snapshot,b=breath.snapshot,op=s.operation;
+  const handsBusy=Boolean(op||e.firearmBlocked);
+  aimBlend=lerp(aimBlend,isPlaying&&s.aiming&&!handsBusy?1:0,1-Math.exp(-dt*11));inspectBlend=lerp(inspectBlend,isPlaying&&s.inspecting&&!handsBusy?1:0,1-Math.exp(-dt*8));
+  const headAligned=!isFreelook()&&Math.abs(freeYaw)+Math.abs(freePitch)<.025;sightBlend=lerp(sightBlend,isPlaying&&s.aiming&&headAligned&&!s.inspecting&&!handsBusy?1:0,1-Math.exp(-dt*10));
+  const sway=(isPlaying?1:0)*.0009*b.swayMultiplier*(aimBlend>.8||e.binoculars?1:.3)*settings.motion;
+  const swayY=(Math.sin(time*1.35)+Math.sin(time*4.2)*.12)*sway,swayX=(Math.sin(time*.86)+Math.cos(time*3.7)*.14)*sway;
+  euler.set(pitch+swayY,yaw+swayX,0);baseQuat.setFromEuler(euler);
+  const viewPitch=pitch+freePitch+swayY+recoil*.012*settings.motion;
+  euler.set(viewPitch,yaw+freeYaw+swayX,0);camera.quaternion.setFromEuler(euler);camera.position.copy(position);camera.position.y+=moving&&isPlaying?Math.sin(time*9)*.012*settings.motion:0;
   audio.setListener({x:position.x,y:position.y,z:position.z,yaw:yaw+freeYaw});
-  const desiredFov=settings.fov+(model.scoped?(2*Math.atan(Math.tan(settings.fov*Math.PI/360)/zoom)*180/Math.PI-settings.fov)*sightBlend:-18*sightBlend);
-  if(Math.abs(camera.fov-desiredFov)>.015){camera.fov=desiredFov;camera.updateProjectionMatrix();}
+  const firearmFov=settings.fov+(model.scoped?(opticalFov(settings.fov,zoom)-settings.fov)*sightBlend:-18*sightBlend);
+  const desiredFov=lerp(firearmFov,opticalFov(settings.fov,e.binocularZoom),e.binocularBlend),desiredNear=e.binocularBlend>.5||(model.scoped&&sightBlend>.8)?.35:.12;
+  if(Math.abs(camera.fov-desiredFov)>.015||camera.near!==desiredNear){camera.fov=desiredFov;camera.near=desiredNear;camera.updateProjectionMatrix();}
+  const smooth=value=>{const t=clamp(value,0,1);return t*t*(3-2*t);};
+  operationBlend=op?Math.min(smooth(op.progress/.18),smooth((1-op.progress)/.14)):0;
+  const muzzleWork=Boolean(op&&weapon.action==='muzzle'&&['powder','load','single','ram','unload'].includes(op.action));
+  const lockWork=Boolean(op&&weapon.action==='muzzle'&&['prime','clear'].includes(op.action));
+  document.body.classList.toggle('is-muzzle-handling',isPlaying&&(muzzleWork||lockWork));
+  const hearingEquip=e.hearingOperation?Math.sin(Math.PI*e.hearingOperation.progress):0;
   const narrow=innerWidth/innerHeight<.8,ads=model.adsOffset||new THREE.Vector3(0,-model.sightHeight,-.24),hipX=narrow?(model.pistol?.07:.09):(model.pistol?.22:.28),hipY=narrow?-.20:(model.pistol?-.25:-.29);
   gunRoot.position.set(lerp(hipX,ads.x,aimBlend),lerp(hipY,ads.y,aimBlend),lerp(narrow?-.62:-.43,ads.z,aimBlend));
-  gunRoot.position.x+=inspectBlend*.03;gunRoot.position.y+=inspectBlend*.08-loadAnimation*.04;gunRoot.position.z+=recoil*.045*settings.motion+inspectBlend*.1;
+  gunRoot.position.x+=inspectBlend*.03+operationBlend*.035;gunRoot.position.y+=inspectBlend*.08-(muzzleWork?.07:.025)*operationBlend-hearingEquip*.16-e.binocularBlend*.65;gunRoot.position.z+=recoil*.045*settings.motion+inspectBlend*.1-operationBlend*(muzzleWork?.32:.04);
+  if(lockWork){gunRoot.position.x-=operationBlend*.04;gunRoot.position.y+=operationBlend*.05;gunRoot.position.z-=operationBlend*.10;}
   relativeQuat.copy(camera.quaternion).invert().multiply(baseQuat);gunRoot.position.applyQuaternion(relativeQuat);
-  euler.set(-recoil*.065*settings.motion+inspectBlend*.15,inspectBlend*.73,inspectBlend*-.48-Math.sin(loadAnimation*Math.PI)*.13);heldQuat.setFromEuler(euler);gunRoot.quaternion.copy(relativeQuat).multiply(heldQuat);
+  euler.set(-recoil*.065*settings.motion+inspectBlend*.15+operationBlend*(muzzleWork?.82:.06)+hearingEquip*.08,inspectBlend*.73+operationBlend*.10,inspectBlend*-.48-operationBlend*.18);heldQuat.setFromEuler(euler);gunRoot.quaternion.copy(relativeQuat).multiply(heldQuat);
   if(!started){gunRoot.position.set(.34,-.23,-.55);gunRoot.rotation.set(.08,-.30,-.10);}
   else if(!isPlaying&&$('desk').hidden===false){gunRoot.position.set(.34,-.23,-.55);gunRoot.rotation.set(.08,-.30,-.10);}
   if(moving&&isPlaying){gunRoot.position.y+=Math.sin(time*9)*.008*settings.motion;gunRoot.position.x+=Math.cos(time*4.5)*.006*settings.motion;}
-  model.update(dt,{time,recoil:clamp(recoil,0,1),aiming:sightBlend,inspecting:inspectBlend,cycle:cycleAnimation,loading:loadAnimation,jammed:s.jammed,condition:s.condition*100,actionOpen:s.actionOpen,feedAttached:s.feedInserted});
+  model.update(dt,{time,recoil:clamp(recoil,0,1),aiming:sightBlend,inspecting:inspectBlend,cycle:cycleAnimation,loading:loadAnimation,operation:op,state:s,hearingEquip,jammed:s.jammed,condition:s.condition*100,actionOpen:s.actionOpen,feedAttached:s.feedInserted});
+  binocularModel.update(dt,{raise:e.binocularBlend});binocularRoot.visible=isPlaying&&e.binocularBlend>.001&&e.binocularBlend<.97;
   recoil=Math.max(0,recoil-dt*6);cycleAnimation=Math.max(0,cycleAnimation-dt*1.7);loadAnimation=Math.max(0,loadAnimation-dt*1.65);
-  const scoped=isPlaying&&sightBlend>.92&&model.scoped&&headAligned&&inspectBlend<.1;
-  document.body.classList.toggle('is-scoped',scoped);gunRoot.visible=!scoped;
-  $('crosshair').style.opacity=isPlaying&&!scoped&&!isFreelook()&&inspectBlend<.1?(aimBlend>.5?.22:.65):0;
-  $('freelook-indicator').hidden=!isPlaying||!isFreelook();$('freelook-indicator').querySelector('span').textContent=settings.touchMode?'Tap the mode indicator below to return to your sights.':'Release to return to your sights';$('scope-readout').textContent=`${zoom.toFixed(1)}× · ${settings.zero} m zero${isSteady()?' · STEADY':''}`;
-  $('touch-zoom-value').textContent=model.scoped?`${zoom.toFixed(1)}×`:'IRON';$('touch-zoom-in').hidden=$('touch-zoom-out').hidden=!model.scoped;
+  const scoped=isPlaying&&sightBlend>.92&&model.scoped&&headAligned&&inspectBlend<.1&&!handsBusy;
+  const binocularView=isPlaying&&e.binocularBlend>.82;
+  document.body.classList.toggle('is-scoped',scoped);document.body.classList.toggle('is-binoculars',binocularView);gunRoot.visible=!scoped&&e.binocularBlend<.97;
+  $('binocular-view').style.opacity=clamp((e.binocularBlend-.82)/.14,0,1);
+  $('binocular-readout').textContent=`BINOCULARS · ${e.binocularZoom}× · ${distance} m`;
+  $('binocular-help').textContent=settings.touchMode?'Look stick to scan · Actions for zoom or lowering':`Wheel to magnify · ${keyName(bindings.binoculars)} or Esc to lower · ${keyName(bindings.target)} scorecard`;
+  $('crosshair').style.opacity=isPlaying&&!scoped&&!e.firearmBlocked&&!isFreelook()&&inspectBlend<.1?(aimBlend>.5?.22:.65):0;
+  $('freelook-indicator').hidden=!isPlaying||!isFreelook();$('freelook-indicator').querySelector('span').textContent=settings.touchMode?'Tap the mode indicator below to return to your sights.':'Release to return to your sights';$('scope-readout').textContent=`${zoom.toFixed(1)}× · ${settings.zero} m zero${b.holding?' · BREATH HELD':''}`;
+  $('touch-zoom-value').textContent=e.binoculars?`${e.binocularZoom}×`:model.scoped?`${zoom.toFixed(1)}×`:'IRON';$('touch-zoom-in').hidden=$('touch-zoom-out').hidden=!model.scoped&&!e.binoculars;
+  renderPlayerStatus(s,e,b);
 }
 function frame(now){
   requestAnimationFrame(frame);const frameMs=now-lastFrame;lastFrame=now;if(document.hidden)return;
@@ -446,21 +550,22 @@ function frame(now){
     if(mode==='timed'&&session.elapsed>=60&&!session.completed){session.elapsed=60;session.closing=true;fireHeld=touchFireHeld=false;}
     simAccumulator+=simDt;
     while(simAccumulator>=1/120&&isPlaying){
-      firearm.tick(1/120);if((fireHeld||touchFireHeld)&&weapon.action==='auto'&&firearm.cooldown<=0&&!session.completed&&!session.closing&&!pendingLadder){if(mode==='grouping'&&session.shots>=5)fireHeld=touchFireHeld=false;else{const r=firearm.perform('fire');processEvents();if(!r.ok){fireHeld=touchFireHeld=false;shotMessage(r.message);}}}
+      equipment.tick(1/120);breath.setRequested(isSteady());breath.tick(1/120,{moving:Math.hypot(move.x,move.y)>.1||['KeyW','KeyA','KeyS','KeyD'].some(key=>keys.has(key)),aiming:firearm.aiming||equipment.binoculars});processPlayerEvents();
+      firearm.tick(1/120);processEvents();if((fireHeld||touchFireHeld)&&weapon.action==='auto'&&firearm.cooldown<=0&&!firearm.operation&&!equipment.snapshot.firearmBlocked&&!session.completed&&!session.closing&&!pendingLadder){if(mode==='grouping'&&session.shots>=5)fireHeld=touchFireHeld=false;else{const r=firearm.perform('fire');processEvents();if(!r.ok){fireHeld=touchFireHeld=false;shotMessage(r.message);}}}
       ballistics.step(1/120,world);simAccumulator-=1/120;
     }
     if(session.closing&&ballistics.shots.size===0&&!session.completed)finishSession();
     if(pendingLadder){pendingLadder=Math.max(.001,pendingLadder-dt);if(pendingLadder<=.001&&ballistics.shots.size===0){pendingLadder=0;session.ladder++;session.stageHits=0;session.impacts=[];distance=[25,50,100,200,300][session.ladder];world.setDistance(distance);world.resetTargets();shotMessage(`NEXT DISTANCE · ${distance} m`);updateDesk();}}
-  }
+  }else if(firearm.operation?.action==='maintain'){firearm.tick(simDt);processEvents();}
   world.update(simDt,time);effects.update(simDt);updateCamera(dt,simDt);
   for(const event of world.drainEvents()){if(event.type==='npc-shot'&&isPlaying)audio.shot(getWeapon(event.weaponId),{position:event.position,npc:true});}
   if(hudClock>.1){hudClock=0;updateHud();}
   if(perfClock>1){perfClock=0;if(graphics.lastMeasurement){const m=graphics.lastMeasurement;$('graphics-summary').textContent=`30-second sample · ${m.viewport} CSS · ${m.endBuffer} buffer · ${m.fps.toFixed(1)} FPS · ${m.p50.toFixed(1)} ms p50 · ${m.p95.toFixed(1)} ms p95 · ${m.max.toFixed(1)} ms largest stall`;}if(settings.showFps){const report=graphics.report();$('performance').textContent=`${report.backend} · ${report.buffer} · ${report.fps.toFixed(0)} FPS · ${report.p95.toFixed(1)} ms p95`;}}
   if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').classList.remove('show');}if(shotMessageTimer>0){shotMessageTimer-=dt;if(shotMessageTimer<=0)$('shot-message').classList.remove('show');}hitTimer=Math.max(0,hitTimer-dt);$('hitmarker').style.opacity=hitTimer>0?.8:0;
-  renderer.info.reset();renderer.clear();renderer.render(scene,camera);if(gunRoot.visible){renderer.clearDepth();renderer.render(viewScene,viewCamera);}
+  renderer.info.reset();renderer.clear();renderer.render(scene,camera);if(gunRoot.visible||binocularRoot.visible){renderer.clearDepth();renderer.render(viewScene,viewCamera);}
 }
 equip('remington700');renderBindings();applySettings();updateDesk();setTab('range');toggleDesk(true);
 if(renderer.isCompatibilityRenderer)toast('Compatibility graphics active. WebGL adds detailed materials, shadows, and richer effects.');
 $('loading').hidden=true;requestAnimationFrame(frame);
 // Read-only QA report: useful for diagnostics without changing game state.
-window.downsight={get state(){return {weapon:weapon.id,firearm:firearm.snapshot,playing:isPlaying,mode,distance,targetType,session:{...session,steel:[...session.steel]},graphics:graphics.report(),audio:audio.snapshot,camera:{yaw,pitch,freeYaw},position:{x:position.x,y:position.y,z:position.z},input:{...touchInput.snapshot,move:{...move},look:{...touchLook},fireHeld:touchFireHeld,freeTouch,steadyTouch},settings:{...settings},touchLayout:structuredClone(touchLayout),toolsOpen};},version:'0.2.0'};
+window.downsight={get state(){return {weapon:weapon.id,firearm:firearm.snapshot,playing:isPlaying,mode,distance,targetType,session:{...session,steel:[...session.steel]},graphics:graphics.report(),audio:audio.snapshot,equipment:equipment.snapshot,breath:breath.snapshot,effects:effects.snapshot,bindings:{...bindings},camera:{yaw,pitch,freeYaw,fov:camera.fov,near:camera.near},presentation:{gunVisible:gunRoot.visible,binocularModelVisible:binocularRoot.visible,scoped:document.body.classList.contains('is-scoped'),binocularView:document.body.classList.contains('is-binoculars'),operationBlend,parts:Object.fromEntries(['leftHand','rightHand','bolt','slide','pump','lever','magazine','ramrod'].filter(name=>model.parts[name]).map(name=>[name,{visible:model.parts[name].visible,position:model.parts[name].position.toArray(),rotation:model.parts[name].rotation.toArray().slice(0,3)}]))},position:{x:position.x,y:position.y,z:position.z},input:{...touchInput.snapshot,move:{...move},look:{...touchLook},fireHeld:touchFireHeld,freeTouch,steadyTouch},settings:{...settings},touchLayout:structuredClone(touchLayout),toolsOpen};},version:'0.3.0'};

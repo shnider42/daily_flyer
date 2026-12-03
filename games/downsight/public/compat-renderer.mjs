@@ -24,7 +24,7 @@ export class CompatibilityRenderer {
     this.toneMappingExposure = 1;
     this.info = { autoReset: false, render: { calls: 0, triangles: 0 }, reset() { this.render.calls = 0; this.render.triangles = 0; } };
     this._overlay = false; this._pixelRatio = 1;
-    this._geometry = new WeakMap(); this._textures = new WeakMap();
+    this._geometry = new WeakMap(); this._textures = new WeakMap(); this._particles = new WeakMap();
     this._modelView = new THREE.Matrix4(); this._instance = new THREE.Matrix4(); this._world = new THREE.Matrix4();
     this._projectionView = new THREE.Matrix4(); this._frustum = new THREE.Frustum(); this._sphere = new THREE.Sphere();
     this._point = new THREE.Vector3(); this._direction = new THREE.Vector3();
@@ -53,7 +53,7 @@ export class CompatibilityRenderer {
     ctx.clearRect(0, 0, this.domElement.width, this.domElement.height);
   }
   clearDepth() { this._overlay = true; }
-  dispose() { this._geometry = new WeakMap(); this._textures = new WeakMap(); this._triangles.length = this._sprites.length = 0; }
+  dispose() { this._geometry = new WeakMap(); this._textures = new WeakMap(); this._particles = new WeakMap(); this._triangles.length = this._sprites.length = 0; }
 
   _geometryData(geometry) {
     let entry = this._geometry.get(geometry);
@@ -135,6 +135,10 @@ export class CompatibilityRenderer {
     const px = camera.projectionMatrix.elements[0] * w * .5, py = camera.projectionMatrix.elements[5] * h * .5;
     const near = camera.near, far = camera.far, groups = geometry.groups;
     const textureSurface = !this._overlay && (geometry.type === 'PlaneGeometry' || geometry.type === 'CircleGeometry');
+    const rangeTarget = !!mesh.userData.rangeTarget;
+    let depthGroup = mesh; while (depthGroup && !depthGroup.userData.compatDepthGroup) depthGroup = depthGroup.parent;
+    let anchoredDepth = null;
+    if (depthGroup) { this._point.copy(depthGroup.userData.compatDepthAnchor || depthGroup.position).applyMatrix4(depthGroup.matrixWorld).applyMatrix4(camera.matrixWorldInverse); anchoredDepth = -this._point.z; }
     const prepared = materials.map(material => {
       if (!material) return null;
       const color = material.color || { r: .5, g: .5, b: .5 }, ic = instanceColor || [1, 1, 1];
@@ -177,16 +181,41 @@ export class CompatibilityRenderer {
         const a = clipped[0], bb = clipped[k], c = clipped[k + 1];
         const x0 = w * .5 + a.x / -a.z * px, y0 = h * .5 - a.y / -a.z * py, x1 = w * .5 + bb.x / -bb.z * px, y1 = h * .5 - bb.y / -bb.z * py, x2 = w * .5 + c.x / -c.z * px, y2 = h * .5 - c.y / -c.z * py;
         if (Math.max(x0, x1, x2) < 0 || Math.min(x0, x1, x2) > w || Math.max(y0, y1, y2) < 0 || Math.min(y0, y1, y2) > h) continue;
-        const area = Math.abs((x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0)); if (area < (this._overlay ? .20 : .45)) continue;
+        const area = Math.abs((x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0)); if (area < (rangeTarget ? .012 : this._overlay ? .20 : .45)) continue;
         const depth = -(a.z + bb.z + c.z) / 3;
         const fog = this._fog ? clamp((depth - this._fog.near) / (this._fog.far - this._fog.near), 0, .96) : 0;
         // Preserve the target face and readable range signs. Hundreds of tiny
         // textured wood/metal triangles would dominate Canvas raster time;
         // those keep their sampled material color and geometric detail.
-        const texture = tex && uv && textureSurface && area > 5 && (!tex.repeat || tex.repeat.x <= 1.01 && tex.repeat.y <= 1.01) ? tex : null;
+        const texture = tex && uv && textureSurface && (rangeTarget || area > 5) && (!tex.repeat || tex.repeat.x <= 1.01 && tex.repeat.y <= 1.01) ? tex : null;
         const fr = r * light, fg = g * light, fb = b * light;
-        this._triangles.push({ x0, y0, x1, y1, x2, y2, depth, fill: css(fr * (1 - fog) + .74 * fog, fg * (1 - fog) + .77 * fog, fb * (1 - fog) + .73 * fog, material.opacity ?? 1), opacity: material.opacity ?? 1, texture, u0: a.u, v0: a.v, u1: bb.u, v1: bb.v, u2: c.u, v2: c.v, light, fog, tint: [r, g, b] });
+        this._triangles.push({ x0, y0, x1, y1, x2, y2, depth, sortDepth: anchoredDepth ?? depth, targetLayer: mesh.userData.compatTargetLayer || 0, rangeTarget, fill: css(fr * (1 - fog) + .74 * fog, fg * (1 - fog) + .77 * fog, fb * (1 - fog) + .73 * fog, material.opacity ?? 1), opacity: material.opacity ?? 1, texture, u0: a.u, v0: a.v, u1: bb.u, v1: bb.v, u2: c.u, v2: c.v, light, fog, tint: [r, g, b] });
       }
+    }
+  }
+  _collectParticles(object, camera) {
+    const description = object.userData.rangeParticles, attributes = object.geometry.attributes;
+    if (!description || !attributes.position || !attributes.particleAlpha) return;
+    const count = Math.min(128, attributes.position.count);
+    let records = this._particles.get(object);
+    if (!records || records.length !== count) {
+      records = Array.from({ length: count }, () => ({ x:0,y:0,width:0,height:0,depth:0,rotation:0,material:{map:description.map,opacity:0,blending:description.additive?THREE.AdditiveBlending:THREE.NormalBlending,color:new THREE.Color()} }));
+      this._particles.set(object, records);
+    }
+    this._modelView.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
+    const w = this.domElement.width, h = this.domElement.height, px = camera.projectionMatrix.elements[0] * w * .5, py = camera.projectionMatrix.elements[5] * h * .5;
+    for (let i = 0; i < count; i++) {
+      const alpha = attributes.particleAlpha.getX(i); if (alpha <= .005) continue;
+      this._point.fromBufferAttribute(attributes.position, i).applyMatrix4(this._modelView);
+      const depth = -this._point.z; if (depth <= camera.near || depth >= camera.far) continue;
+      const size = clamp(attributes.particleSize.getX(i) * py / Math.max(.2, depth), 1, description.maxPixels || 240);
+      const x = w * .5 + this._point.x / depth * px, y = h * .5 - this._point.y / depth * py;
+      if (x + size < 0 || x - size > w || y + size < 0 || y - size > h) continue;
+      const item = records[i]; item.x = x; item.y = y; item.depth = depth; item.width = item.height = size;
+      item.rotation = attributes.particleRotation?.getX(i) || 0;
+      item.material.opacity = alpha * clamp((depth - .10) / .38, 0, 1);
+      if (attributes.particleColor) item.material.color.fromBufferAttribute(attributes.particleColor, i);
+      this._sprites.push(item);
     }
   }
   _texturedTriangle(t) {
@@ -229,19 +258,22 @@ export class CompatibilityRenderer {
           this._collectMesh(object, this._world, camera, color);
         }
       } else if (object.isMesh) this._collectMesh(object, object.matrixWorld, camera);
+      else if (object.isPoints && object.userData.rangeParticles) this._collectParticles(object, camera);
       else if (object.isSprite && object.material?.opacity > .005) {
         this._point.setFromMatrixPosition(object.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
         const depth = -this._point.z;
         if (depth > camera.near && depth < camera.far) {
           const w = this.domElement.width, h = this.domElement.height, scale = object.getWorldScale(this._direction), factor = camera.projectionMatrix.elements[5] * h * .5 / depth;
           const x = w * .5 + this._point.x / depth * camera.projectionMatrix.elements[0] * w * .5, y = h * .5 - this._point.y * factor;
-          if (x > -200 && x < w + 200 && y > -200 && y < h + 200) this._sprites.push({ x, y, width: scale.x * factor, height: scale.y * factor, material: object.material, depth });
+          if (x > -200 && x < w + 200 && y > -200 && y < h + 200) this._sprites.push({ x, y, width: scale.x * factor, height: scale.y * factor, material: object.material, rotation: object.material.rotation || 0, depth });
         }
       }
       for (const child of object.children) visit(child);
     };
     visit(scene);
-    this._triangles.sort((a, b) => b.depth - a.depth);
+    // Backing and face share one target-depth anchor. Their two triangles
+    // cannot swap painter order as the camera sways a fraction of a degree.
+    this._triangles.sort((a, b) => b.sortDepth - a.sortDepth || a.targetLayer - b.targetLayer || b.depth - a.depth);
     const ctx = this.context; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     for (const t of this._triangles) {
       // A fractional-pixel expansion closes antialiasing seams without a
@@ -256,7 +288,9 @@ export class CompatibilityRenderer {
     for (const s of this._sprites) {
       const mat = s.material, texture = this._textureData(mat.map); ctx.globalAlpha = mat.opacity;
       if (mat.blending === THREE.AdditiveBlending) ctx.globalCompositeOperation = 'lighter';
-      if (texture) ctx.drawImage(texture.image, s.x - s.width / 2, s.y - s.height / 2, s.width, s.height);
+      if (texture) {
+        ctx.save();ctx.translate(s.x,s.y);if(s.rotation)ctx.rotate(s.rotation);ctx.drawImage(texture.image,-s.width/2,-s.height/2,s.width,s.height);ctx.restore();
+      }
       else { ctx.fillStyle = mat.color?.getStyle() || '#ead1a1'; ctx.beginPath(); ctx.ellipse(s.x, s.y, s.width / 2, s.height / 2, 0, 0, Math.PI * 2); ctx.fill(); }
       ctx.globalCompositeOperation = 'source-over';
     }

@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Firearm} from '../public/sim.mjs';
 
-const act=(gun,action)=>{gun.tick(10);gun.drainEvents();const result=gun.perform(action);return {result,events:gun.drainEvents()};};
+const act=(gun,action)=>{
+  gun.tick(10);gun.drainEvents();let result=gun.perform(action);
+  if(result.type==='actionstart')gun.tick(result.duration);
+  const events=gun.drainEvents();
+  if(result.type==='actionstart')result=events.findLast(event=>event.type==='actionend'&&event.operationId===result.operationId);
+  return {result,events};
+};
 const prepared=id=>new Firearm(id,{prepared:true,jams:false});
 
 test('Garand final report precedes its one and only clip-ejection cue',()=>{
@@ -32,7 +38,8 @@ test('manual firearms retain a spent case until the actual operating gesture',()
     const cycle=act(gun,'cycle');
     assert.equal(cycle.result.ejected,'spent');
     assert.equal(cycle.result.chambered,true);
-    assert.deepEqual(cycle.events.map(e=>e.type),['mechanical']);
+    assert.deepEqual(cycle.events.filter(e=>e.type==='mechanical').map(e=>e.action),['open','close']);
+    assert.equal(cycle.events.filter(e=>e.type==='mechanical'&&e.ejected==='spent').length,1);
   }
 });
 

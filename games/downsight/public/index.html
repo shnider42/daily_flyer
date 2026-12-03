@@ -3,23 +3,28 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#172020"><meta name="description" content="DownSight. Fifteen firearms, independent handling, recorded gunshots and a responsive outdoor soundscape at Blackpine Range. A Daily Flyer game.">
-  <meta name="application-version" content="0.2.0"><meta name="downsight-release" content="recorded-range-audio-final">
+  <meta name="application-version" content="0.3.0"><meta name="downsight-release" content="handling-breath-optics">
   <title>DownSight — Blackpine Range</title><link rel="icon" type="image/svg+xml" href="./icon.svg"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./dfe-controls/controls.css"><link rel="stylesheet" href="./mobile.css">
 </head>
 <body>
   <canvas id="scene" aria-label="DownSight three-dimensional shooting range" tabindex="0"></canvas>
   <div id="loading"><div class="wordmark">Down<span>Sight</span></div><span id="loading-message">Opening Blackpine Range…</span></div>
   <div id="scope" aria-hidden="true"><div class="scope-reticle"><i></i><b></b><span class="scope-center"></span><span class="mil left"></span><span class="mil right"></span><span class="mil bottom"></span></div><div id="scope-readout">6× · 50 m zero</div></div>
+  <div id="binocular-view" aria-hidden="true">
+    <svg class="binocular-mask" viewBox="0 0 1000 700" preserveAspectRatio="none"><defs><mask id="binocular-lenses"><rect width="1000" height="700" fill="white"/><ellipse cx="394" cy="350" rx="294" ry="280" fill="black"/><ellipse cx="606" cy="350" rx="294" ry="280" fill="black"/></mask></defs><rect width="1000" height="700" fill="#060b09" mask="url(#binocular-lenses)"/></svg>
+    <div class="binocular-reticle"><i></i><b></b></div><div id="binocular-readout">BINOCULARS · 8×</div><p id="binocular-help">Wheel to focus · Z to lower</p>
+  </div>
   <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <div id="hitmarker" aria-hidden="true"></div>
   <div id="hud" hidden>
-    <header class="range-bar"><div class="mini-brand">DOWN<span>SIGHT</span><small>BLACKPINE RANGE</small></div><div id="session-tag">OPEN PRACTICE <span>50 m</span></div><div class="top-actions"><button id="target-view" title="Spotting view (G)">Target <kbd>G</kbd></button><button id="pause-button" title="Range desk (Tab)">Range desk <kbd>Tab</kbd></button></div></header>
+    <header class="range-bar"><div class="mini-brand">DOWN<span>SIGHT</span><small>BLACKPINE RANGE</small></div><div id="session-tag">OPEN PRACTICE <span>50 m</span></div><div class="top-actions"><button id="hearing-toggle" class="desktop-equipment" aria-pressed="false">Ears off <kbd>H</kbd></button><button id="binocular-toggle" class="desktop-equipment" aria-pressed="false">Binoculars <kbd>Z</kbd></button><button id="target-view" title="Scorecard (G)">Scorecard <kbd>G</kbd></button><button id="pause-button" title="Range desk (Tab)">Range desk <kbd>Tab</kbd></button></div></header>
     <aside id="score-strip"><span id="score-value">0</span><small>POINTS</small><div><strong id="shot-count">0</strong><small>SHOTS</small></div><div><strong id="hit-count">0</strong><small>HITS</small></div><div id="clock-wrap" hidden><strong id="clock">60</strong><small>SECONDS</small></div></aside>
     <div id="freelook-indicator" hidden>FREELOOK <span>Release to return to your sights</span></div>
-    <div id="shot-message" role="status"></div>
     <div id="state-block"><div class="gun-label"><h2 id="gun-name">Remington 700</h2><span id="gun-caliber">.308 WIN · BOLT ACTION</span></div><div class="state-line"><strong id="state-status">READY</strong><span id="chamber-status">LIVE CHAMBER</span><span id="feed-status">5 / 5</span></div><div class="state-details"><span id="safety-state">SAFETY OFF</span><span id="condition-state">CONDITION 96%</span><span id="action-state">ACTION CLOSED</span></div><div id="musket-state" hidden></div></div>
     <div id="action-dock" aria-label="Independent firearm actions"></div>
-    <div id="control-hint">Mouse look <span>·</span> WASD move <span>·</span> Alt freelook <span>·</span> Shift steady <span>·</span> Wheel magnification</div>
+    <div id="player-status"><span id="hearing-status">HEARING PROTECTION OFF</span><div id="action-progress" hidden><div class="action-progress-heading"><strong id="action-label"></strong><span id="action-time"></span></div><span id="action-phase"></span><div class="action-track"><i id="action-fill"></i></div></div><button id="touch-mode-note" hidden aria-label="Release held breath and clear freelook"></button><div id="shot-message" role="status"></div></div>
+    <div id="breath-status" hidden><span id="breath-label">Breathe normally</span><span id="breath-hint">Hold Shift to steady</span><div class="breath-track" role="meter" aria-label="Breath reserve" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="breath-fill"></i></div></div>
+    <div id="control-hint">Mouse look <span>·</span> WASD move <span>·</span> Alt freelook <span>·</span> Shift hold breath <span>·</span> H hearing protection <span>·</span> Z binoculars</div>
     <div id="performance" hidden></div>
   </div>
   <div id="touch-controls" data-dfe-controls="shooter-v1" hidden>
@@ -33,14 +38,13 @@
     <button id="touch-aim" class="dfe-touch-button" aria-label="Toggle sights" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M12 8v8m-4-4h8"/></svg><span>Sights</span></button>
     <button id="touch-cycle" class="dfe-touch-button" aria-label="Cycle action"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4m5 12H5l4 4"/></svg><span>Cycle</span></button>
     <button id="touch-tools" class="dfe-touch-button" aria-expanded="false" aria-controls="touch-sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Actions</span></button>
-    <button id="touch-mode-note" hidden aria-label="Clear freelook and steady aim modes"></button>
   </div>
   <section id="touch-sheet" class="touch-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="touch-sheet-title">
     <button id="touch-sheet-backdrop" class="touch-sheet-backdrop" aria-label="Close actions"></button>
     <div class="touch-sheet-panel">
       <header><div><h2 id="touch-sheet-title">Firearm actions</h2><p>Every action stays independent.</p></div><button id="touch-sheet-close" aria-label="Close actions">×</button></header>
       <div id="touch-action-list" aria-label="Independent firearm actions"></div>
-      <div class="touch-utility-row"><button id="touch-free" aria-pressed="false">Freelook <span>Off</span></button><button id="touch-steady" aria-pressed="false">Steady aim <span>Off</span></button></div>
+      <div class="touch-utility-row"><button id="touch-free" aria-pressed="false">Freelook <span>Off</span></button><button id="touch-steady" aria-pressed="false">Hold breath <span>Off</span></button><button id="touch-hearing" aria-pressed="false">Hearing protection <span>Off</span></button><button id="touch-binoculars" aria-pressed="false">Binoculars <span>Down</span></button></div>
       <div class="touch-sight-controls"><span>Magnification</span><button id="touch-zoom-out" aria-label="Reduce magnification">−</button><output id="touch-zoom-value">6×</output><button id="touch-zoom-in" aria-label="Increase magnification">+</button></div>
       <button id="touch-customize" class="touch-customize">Adjust touch controls</button>
     </div>
@@ -56,12 +60,12 @@
         <p id="mode-description" class="muted">No timer. No required order. Work the action, inspect the rifle, and shoot at your own pace.</p>
         <div class="bench-selection"><div><small>ON YOUR BENCH</small><h2 id="bench-name">Remington 700</h2><span id="bench-detail">.308 Winchester · Bolt action</span></div><button id="choose-weapon">Change firearm</button></div>
         <div class="start-row"><button id="start-button" class="primary">Step to the line</button><button id="new-session" class="secondary" hidden>New scorecard</button><label class="compact-check"><input type="checkbox" id="prepared" checked> Start prepared</label></div>
-        <p class="desk-footnote">Prepared starts with a loaded firearm. Switch it off to start empty.<br>Actions always remain independent. <span id="best-score"></span></p>
+        <p class="desk-footnote">Prepared starts with a loaded firearm. Switch it off to start empty.<br><span id="range-equipment-hint">Hearing protection starts off. H puts it on; hold Shift to steady a breath; Z raises binoculars. On touch, use Actions.</span><br>Actions always remain independent. <span id="best-score"></span></p>
       </section>
       <section id="armory-panel" class="desk-panel" hidden><div class="armory-toolbar"><span>THE COLLECTION</span><input id="weapon-search" type="search" placeholder="Find a firearm or caliber" aria-label="Search firearms"></div><div class="sound-preview" aria-label="Selected firearm sound"><div><strong id="sound-weapon">Remington 700</strong><p id="sound-character"></p><p id="sound-source" class="sound-source"></p></div><div class="sound-preview-controls"><label for="preview-action-select">Handling sound</label><select id="preview-action-select" aria-label="Handling sound to preview"></select><div class="sound-preview-buttons"><button id="preview-shot" type="button">Hear shot</button><button id="preview-action" type="button">Hear action</button><button id="preview-stop" type="button" aria-label="Stop sound preview">Stop</button></div><span id="sound-preview-status" role="status" aria-live="polite"></span></div></div><div id="weapon-list"></div><p class="desk-footnote">Previewing a sound leaves ammunition and your scorecard unchanged. <a href="audio/CREDITS.txt" target="_blank" rel="noopener">Sound sources and credits</a>.</p></section>
       <section id="controls-panel" class="desk-panel" hidden>
-        <div class="controls-note touch-guide"><strong>Two thumbs. One familiar layout.</strong><p>Left stick moves. Right stick turns your view; release to stop. Tap Sights to aim. Hold Fire and drag to adjust your aim while firing. Cycle stays separate. Open Actions for loading, inspection, freelook, and steady aim.</p><button id="open-touch-settings" class="secondary">Adjust touch controls</button></div>
-        <p class="muted">Desktop: each action has its own control. Select a binding to change it. Assigned keys swap to keep actions distinct.</p><div id="binding-list"></div><div class="controls-note"><strong>Look without moving the firearm</strong><p>Hold Alt on desktop, or turn on Freelook under Actions on touch. Turn it off to return to your sights. Shift or the Steady aim toggle steadies your aim. WASD moves around your shooting bay.</p></div><button id="reset-bindings" class="secondary">Restore desktop controls</button>
+        <div class="controls-note touch-guide"><strong>Two thumbs. One familiar layout.</strong><p>Left stick moves. Right stick turns your view; release to stop. Tap Sights to aim. Hold Fire and drag to adjust your aim while firing. Cycle stays separate. Open Actions for loading, inspection, hearing protection, binoculars, and Hold breath. Selecting a handling action closes the sheet so you can watch it.</p><button id="open-touch-settings" class="secondary">Adjust touch controls</button></div>
+        <p class="muted">Desktop: each action has its own control. Select a binding to change it. Assigned keys swap to keep actions distinct.</p><div id="binding-list"></div><div class="controls-note"><strong>Settle, observe, and work the action</strong><p>Hold Shift to settle your breath. The reserve empties after a few seconds; release and recover before holding again. H puts on or removes hearing protection. Z raises binoculars; use the wheel to change magnification while looking around the actual range. G opens the separate scorecard. All of these controls are available under Actions on touch. Alt is freelook; WASD moves around your bay.</p></div><button id="reset-bindings" class="secondary">Restore desktop controls</button>
       </section>
       <section id="settings-panel" class="desk-panel" hidden><div class="settings-grid">
         <label>Mouse sensitivity <output id="sensitivity-value"></output><input id="sensitivity" type="range" min="0.2" max="2" step="0.05"></label>
@@ -76,7 +80,7 @@
         <label class="check-label"><input id="showFps" type="checkbox"> Graphics readout</label>
         <label class="check-label"><input id="touchMode" type="checkbox"> Show touch controls</label>
       </div>
-      <fieldset id="sound-settings"><legend>Sound &amp; space</legend><p>Keep the report close and sharp, with a softer return from the range. Moving out from under the canopy opens up the sound.</p><div class="settings-grid">
+      <fieldset id="sound-settings"><legend>Sound &amp; space</legend><p>Unprotected shots are forceful and bright. Wearing hearing protection in the game muffles the range while close handling remains clear. Your master volume always sets the output level. Moving out from under the canopy opens up the reflections.</p><div class="settings-grid">
         <label>Master volume <output id="volume-value"></output><input id="volume" type="range" min="0" max="1" step="0.01"></label>
         <label>Your shots <output id="shotVolume-value"></output><input id="shotVolume" type="range" min="0" max="1" step="0.01"></label>
         <label>Handling &amp; footsteps <output id="handlingVolume-value"></output><input id="handlingVolume" type="range" min="0" max="1" step="0.01"></label>
@@ -98,7 +102,7 @@
         <label>Right stick dead zone <output id="lookDeadZone-value"></output><input id="lookDeadZone" type="range" min="0.04" max="0.4" step="0.01"></label>
       </div><p id="touch-fit-note">Opacity fades the whole control. Pressed controls brighten. Sizes are measured in screen pixels.</p><div class="touch-settings-footer"><button id="reset-touch-settings" class="secondary">Restore touch defaults</button><button id="touch-settings-done" class="primary">Use these controls</button></div></fieldset>
       <div class="settings-footer"><button id="clean-weapon" class="secondary">Clean firearm</button><button id="reset-settings" class="secondary">Reset settings</button><button id="measure-graphics" class="secondary">Measure 30 seconds</button><button id="copy-report" class="secondary">Copy graphics report</button></div><p id="graphics-summary" class="desk-footnote"></p><p class="desk-footnote">Ballistics and mechanisms are approximated for play. DownSight is an entertainment simulation, not firearm instruction.</p></section>
-      <footer class="desk-footer"><span>DFE ORIGINAL</span><span>v0.2.0 · THE SOUND OF THE RANGE</span></footer>
+      <footer class="desk-footer"><span>DFE ORIGINAL</span><span>v0.3.0 · EVERY ACTION HAS WEIGHT</span></footer>
     </div>
     <aside class="desk-caption"><span class="caption-rule"></span><p>THE LINE IS OPEN.</p><span>Timber, cold steel, and a little patience.</span></aside>
   </main>

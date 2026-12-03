@@ -1,8 +1,12 @@
 import { getWeapon } from './content.mjs';
+import { getHandlingProfile, getHandlingPhase } from './handling.mjs';
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const detached = new Set(['magazine','clip','belt']);
 const manual = new Set(['bolt','lever','pump']);
 const feedNames = {magazine:'magazine',clip:'clip',belt:'belt',tube:'tube',stripper:'internal magazine',reservoir:'BB reservoir',muzzle:'barrel'};
+const operationFields = ['chamber','rounds','feedInserted','actionOpen','needsCycle','jammed','powder','projectile','rammed','primed','condition','heat'];
+const immediateActions = new Set(['aim','inspect','safety','fire']);
+const timedActions = new Set(['load','unload','cycle','open','close','eject','single','clear','maintain','powder','ram','prime']);
 function seeded(seed){let s=(seed>>>0)||1;return()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return(s>>>0)/4294967296;};}
 /** Independent, persistent firearm game state. UI may invoke every action at any time. */
 export class Firearm {
@@ -16,25 +20,46 @@ export class Firearm {
     this.actionOpen=false;this.needsCycle=true;this.safety=false;this.jammed=false;
     this.aiming=false;this.inspecting=false;this.cooldown=0;this.shots=0;this.heat=0;
     this.powder=false;this.projectile=false;this.rammed=false;this.primed=false;
-    this._events=[];
+    this._events=[];this.operation=null;this._operationSerial=0;
     if(options.prepared) this.prepare();
   }
   get ready(){
-    if(this.safety||this.jammed||this.actionOpen||this.cooldown>0) return false;
+    if(this.operation||this.safety||this.jammed||this.actionOpen||this.cooldown>0) return false;
     if(this.weapon.action==='muzzle') return this.powder&&this.projectile&&this.rammed&&this.primed;
     return !this.needsCycle&&(this.weapon.openBolt?this.feedInserted&&this.rounds>0:this.chamber==='live');
   }
   get snapshot(){
-    let status=this.jammed?'Jammed':this.safety?'Safety on':this.actionOpen?'Action open':this.ready?'Ready':this.weapon.action==='muzzle'?(this.projectile?'Projectile loaded':'Barrel empty'):this.chamber==='spent'?'Spent case':this.needsCycle?'Action uncocked':this.chamber==='live'?'Round chambered':'Chamber empty';
-    return {weaponId:this.weapon.id,chamber:this.chamber,rounds:this.rounds,capacity:this.weapon.capacity,feedInserted:this.feedInserted,actionOpen:this.actionOpen,needsCycle:this.needsCycle,safety:this.safety,jammed:this.jammed,aiming:this.aiming,inspecting:this.inspecting,condition:this.condition,cooldown:this.cooldown,shots:this.shots,heat:this.heat,powder:this.powder,projectile:this.projectile,rammed:this.rammed,primed:this.primed,ready:this.ready,feedLabel:feedNames[this.weapon.feed],status};
+    const operation=this.operationSnapshot;
+    let status=operation?operation.phaseLabel:this.jammed?'Jammed':this.safety?'Safety on':this.actionOpen?'Action open':this.ready?'Ready':this.weapon.action==='muzzle'?(this.projectile?'Projectile loaded':'Barrel empty'):this.chamber==='spent'?'Spent case':this.needsCycle?'Action uncocked':this.chamber==='live'?'Round chambered':'Chamber empty';
+    return {weaponId:this.weapon.id,chamber:this.chamber,rounds:this.rounds,capacity:this.weapon.capacity,feedInserted:this.feedInserted,actionOpen:this.actionOpen,needsCycle:this.needsCycle,safety:this.safety,jammed:this.jammed,aiming:this.aiming,inspecting:this.inspecting,condition:this.condition,cooldown:this.cooldown,shots:this.shots,heat:this.heat,powder:this.powder,projectile:this.projectile,rammed:this.rammed,primed:this.primed,ready:this.ready,feedLabel:feedNames[this.weapon.feed],status,operation};
   }
-  tick(dt){if(!Number.isFinite(dt)||dt<=0)return;this.cooldown=Math.max(0,this.cooldown-dt);this.heat=Math.max(0,this.heat-dt*.065);}
+  get operationSnapshot(){
+    const op=this.operation;if(!op)return null;
+    const progress=clamp(op.elapsed/op.profile.duration,0,1),phase=getHandlingPhase(op.profile,progress);
+    return {id:op.id,action:op.action,label:op.profile.label,elapsed:op.elapsed,duration:op.profile.duration,progress,phase:phase.id,phaseLabel:phase.label,commitAt:op.profile.commitAt,ejectAt:op.profile.ejectAt,closeAt:op.profile.closeAt,before:op.before,from:op.before};
+  }
+  tick(dt){
+    if(!Number.isFinite(dt)||dt<=0)return;
+    this.cooldown=Math.max(0,this.cooldown-dt);this.heat=Math.max(0,this.heat-dt*.065);
+    const op=this.operation;if(!op)return;
+    op.elapsed=Math.min(op.profile.duration,op.elapsed+dt);
+    const progress=op.elapsed/op.profile.duration;
+    while(op.next<op.milestones.length&&op.milestones[op.next].at<=progress+1e-9){
+      const milestone=op.milestones[op.next++];this._advanceOperation(op,milestone);
+    }
+    if(progress>=1-1e-9){
+      this.operation=null;this.cooldown=0;
+      const {ok,type,message,...data}=op.result;
+      this._event(true,'actionend',message,{...data,action:op.action,operationId:op.id,duration:op.profile.duration});
+    }else this.cooldown=Math.max(0,op.profile.duration-op.elapsed);
+  }
   drainEvents(){return this._events.splice(0);}
   _event(ok,type,message,data={}){const e={ok,type,message,weaponId:this.weapon.id,...data};this._events.push(e);if(this._events.length>128)this._events.shift();return e;}
   _mechanical(message,action,data={}){return this._event(true,'mechanical',message,{action,...data});}
   _reject(message,action){return this._event(false,'blocked',message,{action});}
   setCondition(value){this.condition=clamp(Number(value)||0,0,1);return this.snapshot;}
   prepare(){
+    this.operation=null;this._events.length=0;
     this.rounds=this.weapon.capacity;this.feedInserted=true;this.actionOpen=false;this.needsCycle=false;this.jammed=false;this.safety=false;this.cooldown=0;
     if(this.weapon.action==='muzzle'){this.rounds=0;this.chamber='live';this.powder=this.projectile=this.rammed=this.primed=true;}
     else if(this.weapon.openBolt){this.chamber='empty';}
@@ -42,6 +67,50 @@ export class Firearm {
     return this.snapshot;
   }
   perform(action){
+    if(this.operation&&!['aim','inspect','safety'].includes(action))return this._reject('Finish the current handling action first.',action);
+    if(immediateActions.has(action)||!timedActions.has(action)||this.cooldown>0)return this._performImmediate(action);
+    // Validate and plan against an isolated state. No ammunition, pose, or
+    // mechanical cue changes in the live simulation until its milestone.
+    const draft=Object.assign(Object.create(Firearm.prototype),this,{_events:[],operation:null});
+    const result=draft._performImmediate(action);
+    if(!result.ok)return this._event(result.ok,result.type,result.message,{...result});
+    const profile=getHandlingProfile(this.weapon,action),before=Object.freeze(Object.fromEntries(operationFields.map(key=>[key,this[key]])));
+    const patch=Object.fromEntries(operationFields.filter(key=>draft[key]!==this[key]).map(key=>[key,draft[key]]));
+    // The extract milestone temporarily opens/uncocks the action, even when
+    // its start and end values are equal; restoring these fields is required.
+    if(action==='cycle')for(const key of ['chamber','rounds','actionOpen','needsCycle'])patch[key]=draft[key];
+    if(action==='clear'&&this.weapon.action!=='muzzle')for(const key of ['chamber','actionOpen','needsCycle','jammed'])patch[key]=draft[key];
+    const milestones=profile.cues.map(c=>({...c,kind:'cue'}));
+    if(action==='cycle')milestones.push({at:profile.ejectAt,kind:'extract'},{at:profile.closeAt,kind:'cycle-close'});
+    else if(action==='clear'&&profile.ejectAt!==null)milestones.push({at:profile.ejectAt,kind:'extract'},{at:profile.commitAt,kind:'commit'});
+    else milestones.push({at:profile.commitAt,kind:'commit'});
+    milestones.sort((a,b)=>a.at-b.at);
+    const op={id:++this._operationSerial,action,elapsed:0,profile,before,patch,result,milestones,next:0};
+    this.operation=op;this.cooldown=profile.duration;
+    const started=this._event(true,'actionstart',`${profile.label}…`,{action,duration:profile.duration,operationId:op.id});
+    this._event(true,'handling','',{action,operationAction:action,operationId:op.id,cue:'grip',phase:'reach',progress:0});
+    return started;
+  }
+  _advanceOperation(op,milestone){
+    const common={operationAction:op.action,operationId:op.id,progress:milestone.at,duration:op.profile.duration};
+    if(milestone.kind==='cue'){
+      this._event(true,'handling','',{...common,action:op.action,cue:milestone.cue,phase:milestone.phase});return;
+    }
+    if(milestone.kind==='extract'){
+      const ejected=this.chamber;this.chamber='empty';this.actionOpen=true;this.needsCycle=true;
+      this._mechanical(op.action==='clear'?'Chamber contents removed while clearing.':'Action drawn back.', 'open',{...common,phase:'extract',ejected});return;
+    }
+    Object.assign(this,op.patch);
+    const {ok,type,message,...data}=op.result;
+    if(milestone.kind==='cycle-close')this._mechanical(message,'close',{...common,phase:'chamber',chambered:this.chamber==='live'});
+    else this._mechanical(message,op.action,{...data,...common,phase:getHandlingPhase(op.profile,milestone.at).id,...(op.action==='clear'&&op.profile.ejectAt!==null?{ejected:null}:{})});
+  }
+  cancelOperation(reason='Handling interrupted.'){
+    const op=this.operation;if(!op)return null;
+    this.operation=null;this.cooldown=0;
+    return this._event(true,'actioncancel',reason,{action:op.action,operationId:op.id,progress:op.elapsed/op.profile.duration});
+  }
+  _performImmediate(action){
     // View and safety actions do not wait for another action or change ammunition.
     if(action==='aim'){this.aiming=!this.aiming;return this._event(true,'aim',this.aiming?'Aiming':'Lowered',{aiming:this.aiming});}
     if(action==='inspect'){this.inspecting=!this.inspecting;return this._event(true,'inspect',this.inspecting?'Inspecting':'Inspection ended',{inspecting:this.inspecting});}
@@ -134,7 +203,7 @@ export class Firearm {
     if(this.weapon.action==='muzzle')return this._unload();
     if(this.jammed)return this._reject('The stoppage traps the chamber contents.','eject');
     if(this.chamber==='empty')return this._reject('The chamber is already empty.','eject');
-    const ejected=this.chamber;this.chamber='empty';this.needsCycle=true;this.cooldown=.3;
+    const ejected=this.chamber;this.chamber='empty';this.actionOpen=true;this.needsCycle=true;this.cooldown=.3;
     return this._mechanical(ejected==='live'?'Live round removed; feed unchanged.':'Spent case removed; feed unchanged.','eject',{ejected});
   }
   _single(){

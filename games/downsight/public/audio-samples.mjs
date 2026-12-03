@@ -641,61 +641,61 @@ const actions = (prefix, {load=true,unload=true,open=true,close=true,cycle=true,
 });
 export const WEAPON_SAMPLE_MAP = freeze({
   'ruger-1022': {
-    shot:{samples:['shot-1022-1','shot-1022-2','shot-1022-b-1'],gain:.55,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-1022-1','shot-1022-2','shot-1022-b-1'],gain:1.25,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'model recording',note:'Recorded Ruger 10/22 reports and action sounds; trimmed and mixed for the range.',
     mechanical:actions('1022'),
   },
   cz457: {
-    shot:{samples:['shot-rimfire-1','shot-rimfire-2'],gain:.42,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-rimfire-1','shot-rimfire-2'],gain:1.10,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'recorded stand-in',note:'Recorded .22 report from a Ruger Single Six; smaller Tikka bolt gestures stand in for the CZ 457. No exact CZ recording is claimed.',
     mechanical:Object.fromEntries(Object.entries(actions('tikka')).map(([action,entry]) => [action,{...entry,gain:.72,playbackRate:1.06}])),
   },
   glock17: {
-    shot:{samples:['shot-glock17-1','shot-glock17-2','shot-glock17-3'],gain:.58,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-glock17-1','shot-glock17-2','shot-glock17-3'],gain:.84,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'model report; handling stand-in',note:'Recorded Glock 17 reports. Recorded Walther PPQ magazine and slide gestures provide the handling stand-in.',
     mechanical:actions('ppq'),
   },
   m1911: {
-    shot:{samples:['shot-1911-1','shot-1911-2'],gain:1.05,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-1911-1','shot-1911-2'],gain:1.35,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'model recording',note:'Recorded .45 1911 reports, magazine movements, slide actions, dry trigger and safety.',
     mechanical:{...actions('1911'),safety:recordedAction('1911-safety')},
   },
   glock22: {
-    shot:{samples:['shot-ppq-1','shot-ppq-2','shot-ppq-3'],gain:1.10,playbackRate:.95},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-ppq-1','shot-ppq-2','shot-ppq-3'],gain:1.38,playbackRate:.95},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'recorded stand-in',note:'Walther PPQ 9mm recordings with a modest lower pitch stand in for this .40 pistol; not a recording of a Glock 22.',
     mechanical:actions('ppq'),
   },
   remington700: {
-    shot:{samples:['shot-tikka-1','shot-tikka-2'],gain:1.25,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-tikka-1','shot-tikka-2'],gain:1.52,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'recorded stand-in',note:'Recorded Tikka T3 .30-06 report and bolt gestures stand in for the Remington 700 .308.',
     mechanical:actions('tikka'),
   },
   winchester94: {
-    shot:{samples:['shot-marlin-1','shot-marlin-2'],gain:1.15,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-marlin-1','shot-marlin-2'],gain:1.42,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'caliber report; model handling',note:'Marlin 336 .30-30 report; Winchester Model 1894 mechanics recorded from a .32 Winchester Special variant.',
     mechanical:actions('1894',{unload:false}),
   },
   garand: {
-    shot:{samples:['shot-1917-1','shot-1917-2'],gain:1.25,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:1,
+    shot:{samples:['shot-1917-1','shot-1917-2'],gain:1.52,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:1,
     category:'caliber stand-in; recorded clip',note:'Springfield 1917 .30-06 report stands in for the Garand; the empty-clip ejection is an actual M1 Garand recording.',
     mechanical:{clip:recordedAction('garand-clip')},
   },
   mosin: {
-    shot:{samples:['shot-mosin-1','shot-mosin-2','shot-mosin-3'],gain:1.35,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-mosin-1','shot-mosin-2','shot-mosin-3'],gain:1.62,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'model recording',note:'Recorded Mosin-Nagant 7.62×54R reports and bolt, trigger and single-cartridge gestures.',
     mechanical:{...actions('mosin',{load:false,unload:false}),single:recordedAction('mosin-single')},
   },
   barrett: {
-    shot:{samples:['shot-barrett-1'],gain:1.16,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-barrett-1'],gain:1.48,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'model recording',note:'Recorded Barrett M82A1 report and charging handle, extracted from credited range footage.',
     mechanical:{cycle:recordedAction('barrett-cycle')},
   },
   m249: {
-    shot:{samples:['shot-m249-1','shot-m249-2','shot-m249-3'],gain:1.30,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-m249-1','shot-m249-2','shot-m249-3'],gain:1.58,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'model report',note:'Three recorded M249 single shots; feed and handling details remain authored.',
   },
   remington870: {
-    shot:{samples:['shot-870-1'],gain:1.08,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
+    shot:{samples:['shot-870-1'],gain:1.34,playbackRate:1},gain:1,playbackRate:1,proceduralGain:0,mechanismGain:0,
     category:'model report and cycle; some stand-ins',note:'Recorded Remington 870 report and pump cycle. Benelli Nova shell-loading and trigger gestures supply the remaining recorded handling.',
     mechanical:{...actions('870',{load:false,unload:false,dry:false}),load:recordedAction('nova-load'),dryfire:recordedAction('nova-dry')},
   },

@@ -451,3 +451,82 @@ test('a rack audition waits for its selected recording and cancellation cannot r
   assert.equal(await next, true); assert.equal(audio.snapshot.previewCount, 1); assert.equal(audio.snapshot.playedRecorded, 1);
   audio.dispose();
 });
+
+test('hearing protection starts off and attenuates world sound without changing saved levels', async () => {
+  const settings={volume:.37,shotVolume:.72,handlingVolume:.63,ambientVolume:.58,hearingProtection:true};
+  const {audio,context}=audioWith(settings);
+  assert.equal(audio.snapshot.hearingProtection.worn,false,'equipment is a new-session state, not an old preference');
+  await audio.unlock();const count=context.nodes.length;
+  audio.shot(getWeapon('barrett'));const voices=audio.snapshot.voices;
+  audio.setHearingProtection(true,{transitionSeconds:.3});
+  assert.equal(audio.snapshot.hearingProtection.worn,true);
+  assert.equal(audio.master.gain.value,.37);
+  assert.equal(audio.channels.shot.output.gain.value,.72);
+  assert.equal(audio.channels.handling.output.gain.value,.63);
+  assert.deepEqual(audio.settings,settings);
+  for(const name of ['shot','npc','impact']){
+    const channel=audio.channels[name];
+    assert.ok(channel.hearingGain.gain.value<.4);
+    assert.ok(channel.hearingFilter.frequency.value<3000);
+    assert.ok(channel.output.connections.has(channel.hearingFilter));
+    for(const bank of Object.values(channel.banks))assert.ok(bank.output.connections.has(channel.output),'stored reflections also pass through equipment');
+  }
+  assert.ok(audio.channels.handling.hearingGain.gain.value>.85,'close handling remains legible');
+  assert.equal(audio.snapshot.voices,voices,'wearing equipment does not restart or replay the current shot');
+  const countAfterShot=context.nodes.length;
+  for(let i=0;i<20;i++)audio.setHearingProtection(i%2===0);
+  assert.equal(context.nodes.length,countAfterShot,'equipment toggles reuse the fixed graph');
+  assert.ok(countAfterShot>count);
+  assert.equal(audio.channels.shot.hearingGain.gain.value,1);
+  audio.dispose();
+});
+
+test('equipment selected before unlock is applied immediately to the first sound', async () => {
+  const {audio}=audioWith({volume:.5});
+  audio.setHearingProtection(true,{immediate:true});
+  await audio.unlock();
+  assert.equal(audio.snapshot.hearingProtection.worn,true);
+  assert.ok(audio.channels.shot.hearingGain.gain.value<.3);
+  assert.ok(audio.windHearing.hearingGain.gain.value<.5);
+  assert.equal(audio.shot(getWeapon('ruger-1022')),true);
+  audio.updateSettings({shotVolume:0});
+  audio.setHearingProtection(false);
+  assert.equal(audio.shot(getWeapon('ruger-1022')),false,'removing equipment cannot bypass a category mute');
+  assert.equal(audio.master.gain.value,.5);
+  audio.dispose();
+});
+
+test('recorded heavy shots retain only low concussion support alongside the original report', async () => {
+  const {audio,context}=audioWith();
+  const buffer=context.createBuffer(1,12000,24000);
+  audio.setSampleBank({load:()=>Promise.resolve(),getLayer:()=>({buffer,duration:.5,gain:1,rate:1,proceduralGain:0,mechanismGain:0})});
+  const plan=audio._recordedPlan(createShotPlan('barrett'),'shot',0,{});
+  assert.equal(plan.layers.filter(layer=>layer.kind==='sample').length,1);
+  const support=plan.layers.filter(layer=>layer.kind!=='sample');
+  assert.equal(support.length,2);
+  assert.ok(support.every(layer=>layer.role==='concussion'&&layer.frequency<250));
+  assert.ok(plan.duration>.8);
+  audio.dispose();
+});
+
+test('operation cues and breathing/optics foley route without replaying recorded actions', async () => {
+  let recordedRequests=0;
+  const {audio,context}=audioWith();
+  audio.setSampleBank({load:()=>Promise.resolve(),getLayer:()=>{recordedRequests++;return null;}});
+  await audio.unlock();
+  for(const cue of ['grip','reach','align','withdraw']){
+    assert.equal(audio.handling({action:'cycle',cue,operationId:3},getWeapon('remington700')),true);
+    assert.equal(audio.snapshot.lastHandlingCue,cue);
+  }
+  assert.equal(recordedRequests,0,'reach/grip cues cannot audition a complete recorded cycle');
+  assert.equal(audio.snapshot.playedMechanical,0);
+  assert.equal(audio.snapshot.playedHandlingCues,4);
+  for(const[type,event]of [['breath',{phase:'hold'}],['breath',{phase:'exhausted'}],['hearing',{worn:true}],['binoculars',{raising:true}],['binocular-zoom',{}]]){
+    context.finishSources();assert.equal(audio.foley(type,getWeapon('remington700'),event),true);
+    assert.equal(audio.snapshot.lastFoley,type);
+  }
+  audio.setActive(false);
+  assert.equal(audio.handling({cue:'reach'},getWeapon('remington700')),false);
+  assert.equal(audio.snapshot.sources,0);
+  audio.dispose();
+});

@@ -50,6 +50,7 @@ export async function runAcousticChecks(){
   if(busy)return summary();busy=true;results.length=0;document.getElementById('results')?.replaceChildren();controlsDisabled(true);
   // Resume the real context while the Run click still has user activation.
   const runtime=new RangeAudio({volume:.001,ambienceVolume:0,ambientVolume:1}),runtimeUnlocked=runtime.unlock();
+  let recordedBank;
   try{
     await check('All 15 authored reports render through the full graph with finite output and headroom',async()=>{
       const rows=[];
@@ -64,8 +65,8 @@ export async function runAcousticChecks(){
     });
     await check('Every bundled recording decodes and mapped firearms produce recorded output',async()=>{
       const {AUDIO_SAMPLE_MANIFEST,WEAPON_SAMPLE_MAP}=await import('./audio-samples.mjs');
-      const bank=new RecordedSampleBank(AUDIO_SAMPLE_MANIFEST,WEAPON_SAMPLE_MAP);
-      try{
+      const bank=recordedBank=new RecordedSampleBank(AUDIO_SAMPLE_MANIFEST,WEAPON_SAMPLE_MAP);
+      {
         const loaded=await bank.load(new OfflineAudioContext(2,RATE*3,RATE));
         assert(loaded.total>0&&loaded.loaded===loaded.total&&loaded.failed===0,`asset load failed: ${JSON.stringify(loaded)}`);
         const rows=[];
@@ -77,7 +78,70 @@ export async function runAcousticChecks(){
           rows.push({weapon:weapon.id,mapped,...r.metrics});
         }
         return {loaded,rows};
-      }finally{bank.dispose();}
+      }
+    });
+    await check('Unprotected rimfire cracks are substantial and heavy reports carry greater sustained energy',async()=>{
+      assert(recordedBank?.snapshot.loaded===recordedBank?.snapshot.total,'recordings must decode before strength comparisons');
+      const rows=[];
+      for(const id of ['red-ryder','ruger-1022','cz457','glock17','barrett','boys','brown-bess']){
+        const r=await render({dynamicRange:'wide'},audio=>audio.shot(getWeapon(id)),{sampleBank:recordedBank,seconds:3.5});
+        rows.push({weapon:id,...r.metrics,bodyRms:metrics(r.buffer,.08,.7).rms});
+      }
+      const byId=Object.fromEntries(rows.map(row=>[row.weapon,row])),bb=byId['red-ryder'];
+      for(const id of ['ruger-1022','cz457']){
+        assert(byId[id].peak>bb.peak*6&&byId[id].rms>bb.rms*4,`${id}: rimfire collapsed toward BB loudness`);
+        assert(byId[id].peak>.14,`${id}: unprotected crack lacks level ${byId[id].peak}`);
+      }
+      for(const id of ['barrett','boys','brown-bess']){
+        assert(byId[id].rms>byId['ruger-1022'].rms*3,`${id}: heavy report lacks sustained weight`);
+        assert(byId[id].bodyRms>byId['ruger-1022'].bodyRms*3,`${id}: low body is too short or weak`);
+      }
+      assert(rows.every(row=>row.finite&&row.peak<.951),'strength mix exceeds bounded output');
+      return {conditions:'Full master, Wide mode, same covered listener, recorded reports when available; relative PCM levels are not real-world SPL.',rows};
+    });
+    await check('Worn hearing protection attenuates the actual world mix while preserving close handling and master level',async()=>{
+      assert(recordedBank?.snapshot.loaded===recordedBank?.snapshot.total,'recordings must decode before equipment comparisons');
+      const rows=[];
+      for(const id of ['ruger-1022','barrett','brown-bess']){
+        const schedule=worn=>audio=>{audio.setHearingProtection(worn,{immediate:true});audio.shot(getWeapon(id));};
+        const open=await render({volume:.65,dynamicRange:'wide',reverbVolume:1},schedule(false),{sampleBank:recordedBank,seconds:3.5});
+        const protectedMix=await render({volume:.65,dynamicRange:'wide',reverbVolume:1},schedule(true),{sampleBank:recordedBank,seconds:3.5});
+        const ratio=protectedMix.metrics.rms/open.metrics.rms;
+        assert(ratio<.4&&ratio>.01,`${id}: equipment ratio ${ratio} is not a clear attenuation`);
+        assert(protectedMix.metrics.finite&&protectedMix.metrics.peak<open.metrics.peak,`${id}: equipment increases report peak`);
+        rows.push({weapon:id,unprotected:open.metrics,protected:protectedMix.metrics,rmsRatio:ratio});
+      }
+      const action=worn=>audio=>{audio.setHearingProtection(worn,{immediate:true});audio.mechanical('open',getWeapon('mosin'));};
+      const openHandling=await render({},action(false),{sampleBank:recordedBank}),protectedHandling=await render({},action(true),{sampleBank:recordedBank});
+      const handlingRatio=protectedHandling.metrics.rms/openHandling.metrics.rms;
+      assert(handlingRatio>.65&&handlingRatio<=1.02,`close handling became inaudible or louder ${handlingRatio}`);
+      const muted=await render({volume:0},audio=>{audio.setHearingProtection(true);audio.setHearingProtection(false);audio.shot(getWeapon('barrett'));});
+      assert(muted.metrics.peak===0,'equipment transition bypassed zero master');
+      return {rows,handlingRatio,mutedPeak:muted.metrics.peak};
+    });
+    await check('Equipment transitions affect existing reflections without replaying the shot',async()=>{
+      const shot=audio=>audio.shot(getWeapon('boys'));
+      const open=await render({dynamicRange:'wide',reverbVolume:1},shot,{seconds:3.5});
+      const changing=await render({dynamicRange:'wide',reverbVolume:1},shot,{seconds:3.5,atTime:{at:.12,change:audio=>audio.setHearingProtection(true,{transitionSeconds:.12})}});
+      const ratio=metrics(changing.buffer,.45,1.6).rms/metrics(open.buffer,.45,1.6).rms;
+      assert(changing.snapshot.playedShots===1,'wearing equipment replayed a report');
+      assert(ratio<.4,'existing report and reflective tail bypassed the protector');
+      assert(changing.metrics.finite&&changing.metrics.peak<.951,'transition generated invalid output');
+      return {remainingTailRmsRatio:ratio,playedShots:changing.snapshot.playedShots,hearing:changing.snapshot.hearingProtection};
+    });
+    await check('Breathing, equipment, binoculars and staged handling contacts render as bounded distinct sounds',async()=>{
+      const rows=[];
+      for(const[type,event]of [['breath',{phase:'hold'}],['breath',{phase:'release'}],['breath',{phase:'exhausted'}],['hearing',{worn:true}],['hearing',{worn:false}],['binoculars',{raising:true}],['binoculars',{raising:false}],['binocular-zoom',{}]]){
+        const r=await render({},audio=>assert(audio.foley(type,getWeapon('remington700'),event),`missing ${type}`));
+        assert(r.metrics.finite&&r.metrics.rms>1e-6&&r.metrics.peak<.15,`invalid close foley ${type}/${JSON.stringify(event)}`);
+        rows.push({type,event,...r.metrics});
+      }
+      const cues=await render({},(audio,context)=>{
+        for(const cue of ['grip','reach','align','withdraw'])assert(audio.handling({action:'load',cue},getWeapon('m1911')),`missing ${cue}`);
+      });
+      assert(cues.snapshot.playedHandlingCues===4&&cues.snapshot.playedMechanical===0,'phase cues invented a committed full action');
+      assert(cues.metrics.finite&&cues.metrics.rms>1e-6&&cues.metrics.peak<.3,'staged contacts invalid');
+      return {rows,handlingCues:cues.snapshot.playedHandlingCues};
     });
     await check('Missing audio assets retain immediate authored sound without late replay',async()=>{
       const {AUDIO_SAMPLE_MANIFEST,WEAPON_SAMPLE_MAP}=await import('./audio-samples.mjs');
@@ -138,7 +202,7 @@ export async function runAcousticChecks(){
         audio.dispose();assert(!audio.snapshot.active&&audio.snapshot.sources===0,'dispose leaked');return {maximumSources,maximumVoices};
       }finally{audio.dispose();}
     });
-  }finally{runtime.dispose();busy=false;controlsDisabled(false);const s=summary();document.getElementById('summary').textContent=`${s.passed} passed; ${s.failed} failed.\n${navigator.userAgent}\nTechnical output checks only. Final mix balance and physical Safari/phone playback need hardware listening.`;}
+  }finally{recordedBank?.dispose();runtime.dispose();busy=false;controlsDisabled(false);const s=summary();document.getElementById('summary').textContent=`${s.passed} passed; ${s.failed} failed.\n${navigator.userAgent}\nTechnical output checks only. Final mix balance and physical Safari/phone playback need hardware listening.`;}
   return summary();
 }
 document.getElementById('run')?.addEventListener('click',runAcousticChecks);

@@ -1,4 +1,4 @@
-import {createShotPlan, createMechanicalPlan, getWeaponAudioProfile} from './audio-profiles.mjs';
+import {createShotPlan, createMechanicalPlan, createHandlingCuePlan, getWeaponAudioProfile} from './audio-profiles.mjs';
 import {createReverbImpulse, rangeEnvironment, sourceSpatial} from './audio-environments.mjs';
 
 // Authored layers and locally bundled recordings share one bounded audio graph.
@@ -18,6 +18,15 @@ const DYNAMICS = Object.freeze({
   night: {threshold: -24, knee: 20, ratio: 9, attack: .001, release: .23, makeup: 1.22},
 });
 const dynamicsName = value => Object.hasOwn(DYNAMICS, value) ? value : 'standard';
+// Perceptual game treatment, not a hearing-protector attenuation rating. Keeping
+// this after the category's direct/reflective sum also muffles existing echoes.
+export const HEARING_PROTECTION_MIX = Object.freeze({
+  shot:Object.freeze({gain:.20,cutoff:2100}),
+  npc:Object.freeze({gain:.23,cutoff:1950}),
+  impact:Object.freeze({gain:.34,cutoff:2600}),
+  handling:Object.freeze({gain:.90,cutoff:7200}),
+  wind:Object.freeze({gain:.42,cutoff:1800}),
+});
 function setParam(param, value, at, immediate = false) {
   param.cancelScheduledValues(at);
   if (immediate || value === 0) param.setValueAtTime(value, at);
@@ -190,11 +199,12 @@ export class RangeAudio {
     this.settings = {...settings}; this.contextFactory = contextFactory; this.context = null; this.active = false; this.previewing = false; this.disposed = false;
     this.sources = new Set(); this.voices = new Set(); this.maxSources = 64; this.maxVoices = 16; this.variations = new Map();
     this.playedShots = 0; this.playedMechanical = 0; this.playedFoley = 0; this.playedRecorded = 0; this.previewCount = 0; this.lastWeaponId = null; this.lastAction = null; this.lastFoley = null; this.previewSerial = 0;
+    this.hearingProtection = false; this.hearingTransitionSeconds = .28; this.hearingTransitionUntil = 0; this.playedHandlingCues = 0; this.lastHandlingCue = null;
     this.listener = {x: 0, y: 1.65, z: 3.5, yaw: 0}; this.environment = rangeEnvironment(this.listener); this.acousticMix = -1; this.channels = {}; this.impulses = {}; this.sampleBank = sampleBank || null;
     this._visibility = () => { if (hidden()) { this.stopPreview(); this._suspend(); } else if (this.active) this._resume(); };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this._visibility);
   }
-  get snapshot() { return {state: this.context?.state || 'unavailable', active: this.active, previewing: this.previewing, voices: this.voices.size, sources: this.sources.size, maxSources: this.maxSources, maxVoices: this.maxVoices, playedShots: this.playedShots, playedMechanical: this.playedMechanical, playedFoley: this.playedFoley, playedRecorded: this.playedRecorded, previewCount: this.previewCount, lastWeaponId: this.lastWeaponId, lastAction: this.lastAction, lastFoley: this.lastFoley, environment: {...this.environment}, dynamicRange: dynamicsName(this.settings.dynamicRange), samples: this.sampleBank?.snapshot || {loaded: 0, total: 0, failed: 0, loading: false}, lastSpatial: this.lastSpatial ? {...this.lastSpatial} : null}; }
+  get snapshot() { return {state: this.context?.state || 'unavailable', active: this.active, previewing: this.previewing, voices: this.voices.size, sources: this.sources.size, maxSources: this.maxSources, maxVoices: this.maxVoices, playedShots: this.playedShots, playedMechanical: this.playedMechanical, playedFoley: this.playedFoley, playedRecorded: this.playedRecorded, playedHandlingCues:this.playedHandlingCues, lastHandlingCue:this.lastHandlingCue, previewCount: this.previewCount, lastWeaponId: this.lastWeaponId, lastAction: this.lastAction, lastFoley: this.lastFoley, environment: {...this.environment}, dynamicRange: dynamicsName(this.settings.dynamicRange), hearingProtection:{worn:this.hearingProtection,worldGain:this.hearingProtection?HEARING_PROTECTION_MIX.shot.gain:1,worldCutoffHz:this.hearingProtection?HEARING_PROTECTION_MIX.shot.cutoff:18000,transitionSeconds:this.hearingTransitionSeconds,transitioning:!!this.context&&this.context.currentTime<this.hearingTransitionUntil}, samples: this.sampleBank?.snapshot || {loaded: 0, total: 0, failed: 0, loading: false}, lastSpatial: this.lastSpatial ? {...this.lastSpatial} : null}; }
   setSampleBank(bank) { this.sampleBank = bank; if (this.context) this._loadSamples(); return this; }
   _loadSamples() { if (this.sampleBank?.load && this.context) try { Promise.resolve(this.sampleBank.load(this.context)).catch(() => {}); } catch {} }
   setListener(position = {}) {
@@ -202,6 +212,27 @@ export class RangeAudio {
     this.environment = rangeEnvironment(this.listener);
     const mix = Math.round(this.environment.covered * 100) / 100;
     if (mix !== this.acousticMix) { this.acousticMix = mix; this._updateReflections(); this._updateWind(); }
+  }
+  setHearingProtection(worn, {transitionSeconds = .28, immediate = false} = {}) {
+    this.hearingProtection = !!worn; this.hearingTransitionSeconds = clamp(number(transitionSeconds,.28),0,1);
+    this.hearingTransitionUntil = this.context ? this.context.currentTime + (immediate?0:this.hearingTransitionSeconds) : 0;
+    this._updateHearing(immediate); return this.hearingProtection;
+  }
+  _updateHearing(immediate = false) {
+    if (!this.context) return;
+    const t = this.context.currentTime, duration = immediate?0:this.hearingTransitionSeconds;
+    const update = (param,target) => {
+      if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(t);
+      else { const value=param.value; param.cancelScheduledValues(t); param.setValueAtTime(value,t); }
+      if (!duration) param.setValueAtTime(target,t);
+      else param.linearRampToValueAtTime(target,t+duration);
+    };
+    for (const [name,channel] of [...Object.entries(this.channels),['wind',this.windHearing]]) {
+      if (!channel?.hearingGain || !channel?.hearingFilter) continue;
+      const mix = HEARING_PROTECTION_MIX[name];
+      update(channel.hearingGain.gain,this.hearingProtection?mix.gain:1);
+      update(channel.hearingFilter.frequency,this.hearingProtection?mix.cutoff:Math.min(18000,this.context.sampleRate*.45));
+    }
   }
   async unlock({activate = true} = {}) {
     if (this.disposed) return false;
@@ -215,14 +246,18 @@ export class RangeAudio {
         this.noise = createNoiseBuffer(c);
         if (c.createConvolver) for (const kind of ['covered', 'open']) this.impulses[kind] = createReverbImpulse(c, kind);
         for (const name of CHANNELS) {
-          const output = c.createGain(); output.gain.value = this._channelLevel(name); output.connect(this.output.input);
-          this.channels[name] = {output, banks: {}}; this._createReflections(name);
+          const output = c.createGain(), hearingFilter = c.createBiquadFilter(), hearingGain = c.createGain();
+          output.gain.value = this._channelLevel(name); hearingFilter.type = 'lowpass'; hearingFilter.Q.value = .5;
+          output.connect(hearingFilter); hearingFilter.connect(hearingGain); hearingGain.connect(this.output.input);
+          this.channels[name] = {output, hearingFilter, hearingGain, banks: {}}; this._createReflections(name);
         }
         this.wind = c.createBufferSource(); this.wind.buffer = this.noise; this.wind.loop = true;
         const low = c.createBiquadFilter(), high = c.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 420; high.type = 'highpass'; high.frequency.value = 75;
         this.windGain = c.createGain(); this.windGain.gain.value = 0;
-        this.wind.connect(low); low.connect(high); high.connect(this.windGain); this.windGain.connect(this.output.input); this.wind.start();
-        this.windNodes = [this.wind, low, high, this.windGain]; this._loadSamples();
+        const hearingFilter = c.createBiquadFilter(), hearingGain = c.createGain(); hearingFilter.type = 'lowpass'; hearingFilter.Q.value = .5;
+        this.windHearing = {hearingFilter,hearingGain};
+        this.wind.connect(low); low.connect(high); high.connect(this.windGain); this.windGain.connect(hearingFilter); hearingFilter.connect(hearingGain); hearingGain.connect(this.output.input); this.wind.start();
+        this.windNodes = [this.wind, low, high, this.windGain, hearingFilter, hearingGain]; this._updateHearing(true); this._loadSamples();
       } catch { this._destroyGraph(); return false; }
     }
     this._updateWind(); await this._resume();
@@ -315,7 +350,7 @@ export class RangeAudio {
     const samples = (Array.isArray(found) ? found : [found]).filter(layer => layer?.buffer && number(layer.duration, layer.buffer.duration) > 0);
     if (!samples.length) return plan;
     const first = samples[0], procedural = clamp(number(first.proceduralGain, 0), 0, 1), mechanism = clamp(number(first.mechanismGain, action === 'shot' ? 1 : procedural), 0, 1);
-    const layers = plan.layers.map(layer => ({...layer, gain: layer.gain * (layer.role === 'mechanism' ? mechanism : procedural)})).filter(layer => layer.gain > .000001);
+    const layers = plan.layers.map(layer => ({...layer, gain: layer.gain * (layer.role === 'concussion' ? 1 : layer.role === 'mechanism' ? mechanism : procedural)})).filter(layer => layer.gain > .000001);
     for (const sample of samples) layers.push({...sample, kind: 'sample', role: action === 'shot' ? 'recorded-report' : 'recorded-mechanism', duration: number(sample.duration, sample.buffer.duration), gain: number(sample.gain, 1), at: Math.max(0, number(sample.at))});
     return {...plan, layers, recorded: true, duration: Math.max(...layers.map(layer => layer.at + layer.duration))};
   }
@@ -356,6 +391,13 @@ export class RangeAudio {
     if (!this._play(plan, {priority: 1, category: 'handling'})) return false;
     this.playedMechanical++; this.lastWeaponId = plan.weaponId; this.lastAction = type; return true;
   }
+  handling(event, weapon) {
+    if (!this._ready() || !event || typeof event !== 'object') return false;
+    weapon = weapon || event.weaponId;
+    const variation = this._variation(weapon,`handling:${event.cue || event.phase}`), plan = createHandlingCuePlan(weapon,event,{variation});
+    if (!this._play(plan,{priority:0,category:'handling'})) return false;
+    this.playedHandlingCues++; this.lastHandlingCue = event.cue || event.phase; return true;
+  }
   foley(type, weapon, event = {}) {
     if (!this._ready()) return false;
     const variation = this._variation(weapon, type), plan = this._recordedPlan(createMechanicalPlan(weapon, type, {variation, event}), type, variation, event);
@@ -395,9 +437,9 @@ export class RangeAudio {
   _destroyGraph() {
     const c = this.context; for (const voice of [...this.voices]) voice.handle.stop(); this.voices.clear(); this.sources.clear();
     try { this.wind?.stop(); } catch {} this.windNodes?.forEach(disconnect);
-    for (const channel of Object.values(this.channels)) { for (const bank of Object.values(channel.banks)) bank.nodes.forEach(disconnect); disconnect(channel.output); }
+    for (const channel of Object.values(this.channels)) { for (const bank of Object.values(channel.banks)) bank.nodes.forEach(disconnect); [channel.output,channel.hearingFilter,channel.hearingGain].forEach(disconnect); }
     this.output?.disconnect(); this.channels = {}; this.impulses = {};
-    this.context = null; this.output = null; this.master = null; this.compressor = null; this.wind = null; this.windGain = null; this.noise = null; this.windNodes = [];
+    this.context = null; this.output = null; this.master = null; this.compressor = null; this.wind = null; this.windGain = null; this.windHearing = null; this.noise = null; this.windNodes = [];
     if (c) try { c.close().catch(() => {}); } catch {}
   }
   dispose() {
