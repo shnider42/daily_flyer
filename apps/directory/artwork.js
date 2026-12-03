@@ -2,6 +2,8 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'rising-earth':{background:'#173d3d',foreground:'#fff0cf',accent:'#f3b845'},
+  'hollow-reach':{background:'#101c23',foreground:'#e5ece6',accent:'#71cfd1'},
   riftline:{background:'#132720',foreground:'#f0e9d6',accent:'#63d6db'},
   northline:{background:'#111b20',foreground:'#f4f0e3',accent:'#f1ce68'},
   'tight-lines':{background:'#102c2e',foreground:'#f1f0df',accent:'#edc882'},
@@ -77,6 +79,62 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'rising-earth':u=>({
+    defs:`<linearGradient id="${u}-sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#70bac0"/><stop offset="1" stop-color="#d5e0aa"/></linearGradient><radialGradient id="${u}-ki"><stop stop-color="#fff8cf" stop-opacity=".65"/><stop offset=".45" stop-color="#f3b845" stop-opacity=".2"/><stop offset="1" stop-color="#f3b845" stop-opacity="0"/></radialGradient>`,
+    body:`${rect(0,0,640,420,'#173d3d')}${rect(20,20,600,380,'none','stroke="#79a19a" stroke-width="1"')}
+      ${note('TRAIN. TAKE FLIGHT. GROW STRONGER.',34,50,'#b9d3b5',{size:11,spacing:1.6})}
+      ${type('RISING EARTH',27,145,75,'#fff0cf',{width:584,family:'sans',weight:900})}${line('M33 167H607','#f3b845',3)}
+      ${rect(33,188,574,183,`url(#${u}-sky)`)}<circle cx="470" cy="233" r="28" fill="#fff0cf"/>
+      <path d="M33 293 104 217 150 262 215 207 284 276 322 237 379 286 436 224 490 275 554 232 607 276V371H33Z" fill="#769c86"/>
+      <path d="m104 217-30 34 27-12 13 9 10-6Zm111-10-33 35 27-11 17 12 14-6Zm221 17-27 32 27-12 20 12Z" fill="#e5e7be"/>
+      <path d="M33 317Q75 291 131 307T243 295Q281 280 323 305T442 306Q513 279 607 310V371H33Z" fill="#3f805b"/>
+      <path d="M33 347Q97 327 143 345T256 329Q314 311 369 338T479 332Q545 314 607 330V371H33Z" fill="#275a45"/>
+      <path d="M371 371 402 345 421 329 438 320 461 314 479 312 489 315 467 325 454 339 447 354 444 371Z" fill="#b2d8b8"/>
+      <path d="M33 371V314L78 300 147 310 176 324 207 327 215 371Z" fill="#b77e4d"/><path d="M33 314 78 300 147 310 176 324 207 327 197 338 150 333 127 321 75 315 33 328Z" fill="#88ae64"/>
+      ${line('M60 326 51 365M111 326 105 370M165 340 172 370M187 341 194 370','#805c3f',3)}
+      <path d="M509 371 525 321 547 310 577 315 607 307V371Z" fill="#bb905b"/><path d="m525 321 22-11 30 5 30-8v15l-29 9-34-7-24 11Z" fill="#8eae69"/>
+      ${line('M549 333 543 369M582 338 586 371','#8b6948',3)}
+      <ellipse cx="309" cy="287" rx="83" ry="81" fill="url(#${u}-ki)"/>
+      <path d="M284 310Q260 276 284 247L278 268 291 251 294 235 307 253 319 235 322 257 339 246 335 269Q357 289 334 313L330 290 321 320 312 300 299 326 297 297Z" fill="#fff0a1" opacity=".55"/>
+      <g transform="translate(309 274) rotate(-16)"><path d="m-11-9 5-10 14 1 5 10-4 12-16-1Z" fill="#dba979"/><path d="m-11-13-7-5 7-2-3-7 9 4 6-7 3 7 9-4-2 10-4 6Z" fill="#17343a"/>
+        <path d="M-12 3 10 3 17 29-30 4-16 10Z" fill="#f3b845"/><path d="m-12 4-7 23 9 12 23-6 1-23-9 16-9-3Z" fill="#de7e35"/><path d="m-9 3 9 12 8-11-3 20-13-2Z" fill="#2e747d"/>
+        <path d="m-12 32 13 4-7 23-14 13-8-4 12-19Zm16 3 12-4 9 16 15 7-3 9-24-7Z" fill="#e58d3b"/><path d="m-22 61 8 8-9 9-15 1-1-7Zm58-7 8 6 5 11-8 3-9-12Z" fill="#25616c"/>
+        <path d="m-16 6-13-9-11-17-7 4 10 24 17 12Zm28 3 10-14 18-4-2-8-23 5-13 13Z" fill="#e5b07b"/><path d="m-39-22-9 3-4-7 3-4 8 2Zm76-3 7-1 5 6-3 7-9-3Z" fill="#e5b07b"/>
+        ${line('M-14 30 15 30','#25616c',5)}
+      </g>
+      <ellipse cx="366" cy="234" rx="38" ry="6" transform="rotate(-16 366 234)" fill="#fff8cf" stroke="#f3b845" stroke-width="3"/><ellipse cx="366" cy="234" rx="49" ry="11" transform="rotate(-16 366 234)" fill="none" stroke="#fff0cf" stroke-width="1.5" opacity=".7"/>
+      ${line('M269 331 242 353M279 338 257 361M336 302 359 288M226 253 254 259M388 269 407 263','#e5f4d8',2,'stroke-linecap="round"')}
+      ${note('A SMALL BEGINNING. A WIDER WORLD.',34,393,'#fff0cf',{size:11,spacing:1.5})}${paper(u,.1)}`,
+  }),
+  'hollow-reach':u=>({
+    defs:`<linearGradient id="${u}-corridor" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#34575d"/><stop offset="1" stop-color="#15262e"/></linearGradient><radialGradient id="${u}-lamp"><stop stop-color="#9fe9df" stop-opacity=".24"/><stop offset="1" stop-color="#71cfd1" stop-opacity="0"/></radialGradient>`,
+    body:`${rect(0,0,640,420,'#101c23')}${rect(20,20,600,380,'none','stroke="#3c5960" stroke-width="1"')}
+      ${note('SIGNAL LOST / SURVIVAL HORROR',34,49,'#8baaaa',{size:11,spacing:1.8})}${rect(580,37,25,5,'#d9784f')}
+      ${type('HOLLOW REACH',27,144,69,'#e5ece6',{width:583,family:'sans',weight:900})}${line('M33 166H607','#45676e',1.5)}
+      ${rect(33,187,574,184,'#172a32')}${rect(245,187,150,184,`url(#${u}-corridor)`)}
+      <path d="M33 187H231V241H180V273H231V315H139V371H33ZM607 187H409V241H460V273H409V315H501V371H607Z" fill="#0b151c"/>
+      <path d="M33 201H216V228H166V285H216V301H126V371M607 201H424V228H474V285H424V301H514V371" fill="none" stroke="#365159" stroke-width="8"/>
+      <path d="M33 199H216V226M607 199H424V226M166 246V282H212M474 246V282H428M126 319V371M514 319V371" fill="none" stroke="#6a8486" stroke-width="1.5"/>
+      ${line('M245 187V371M395 187V371M245 221H395M245 258H395M245 295H395M245 332H395M268 187V371M372 187V371','#54767a',1,'stroke-opacity=".36"')}
+      ${rect(282,190,76,12,'#101c23','stroke="#7b9a98" stroke-width="1.5"')}${rect(288,193,64,4,'#a3e8dc')}
+      <path d="m288 201-48 119h160l-48-119Z" fill="#71cfd1" opacity=".045"/><ellipse cx="320" cy="251" rx="106" ry="89" fill="url(#${u}-lamp)"/>
+      ${rect(237,211,4,35,'#71cfd1')}${rect(399,211,4,35,'#71cfd1')}${rect(237,294,4,34,'#d9784f')}${rect(399,294,4,34,'#71cfd1')}
+      ${rect(49,218,70,41,'#1c3038','stroke="#3c5960" stroke-width="2"')}${rect(56,224,40,20,'#153f48')}${line('M60 233H71L76 228 81 238 86 232H91','#71cfd1',1)}${rect(102,225,9,9,'#d9784f')}${line('M56 251H110','#536c72',2)}
+      ${rect(527,218,63,51,'#172a32','stroke="#3c5960" stroke-width="2"')}${line('M535 228H582M535 237H582M535 246H582M535 255H582','#45676e',2)}
+      ${line('M44 287H111V310H87M596 287H552V324H579','#45676e',5,'stroke-linejoin="round"')}${line('M44 287H111V310H87M596 287H552V324H579','#8baaaa',1)}
+      <g fill="#344b51" stroke="#557076" stroke-width="1"><path d="m182 330 24-7 14 13-24 9Z"/><path d="m427 347 17-6 10 11-18 6Z"/><path d="m357 286 8-9 8 3-9 11Z"/></g>
+      <path d="M289 238 276 224 263 221 260 216M289 238 308 227 319 222 328 226M290 238 297 253 310 264 306 272M288 238 280 254 265 258 258 269" fill="none" stroke="#74817a" stroke-width="5" stroke-linecap="round"/>
+      <path d="m283 227 11-2 11 11-9 14-11-4-7-9Z" fill="#4d5e5c"/><path d="m287 224 9-7 7 5-1 8-10 6Z" fill="#849087"/>
+      <path d="M305 242 320 245 330 251M332 252 341 256" fill="none" stroke="#b58369" stroke-width="3"/>
+      <path d="M334 316l-35-66M338 316l-27-71" fill="none" stroke="#f1af79" stroke-width="1.5" opacity=".8"/>
+      <g transform="translate(332 332) rotate(-21)"><ellipse cx="0" cy="6" rx="20" ry="24" fill="#071117" opacity=".7"/><path d="M-12-10 11-10 16 11 7 19-10 15-15 3Z" fill="#746b59" stroke="#a99c79" stroke-width="1.5"/><path d="M-7-13 5-16 11-8 7 1-7 2-11-6Z" fill="#a7ada1" stroke="#263e44" stroke-width="2"/>
+        ${line('M-6-8H7M-6-4H7','#71e5da',2)}<path d="M-12 1-21-9-16-22-10-18-13-8-5-3M10 2 19-11 12-23 6-18 10-10 5-4Z" fill="#85826c" stroke="#263e44" stroke-width="1.5"/>
+        <path d="M-6-23H16V-32H-6Z" fill="#879c98" stroke="#14262e" stroke-width="2"/>${rect(-4,-35,19,5,'#ecb27b')}${rect(-1,-34,3,4,'#ffe1ad')}${rect(8,-34,3,4,'#ffe1ad')}
+        <path d="M-9 12-12 29-5 33 1 15M7 14 10 28 17 28 16 10Z" fill="#54594f" stroke="#94a092" stroke-width="1.5"/>${line('M-2 5V16','#71cfd1',3)}
+      </g>
+      ${line('M275 297H283M370 342H382M275 352H281','#b8966f',2)}${rect(33,376,574,1,'#45676e')}
+      ${note('WATCH THE LIMBS. WATCH YOUR BACK.',34,393,'#c2d3cd',{size:11,spacing:1.7})}${paper(u,.18)}`,
+  }),
   riftline:u=>({
     body:`${rect(0,0,640,420,'#132720')}${rect(18,18,604,384,'none','stroke="#486252" stroke-width="1"')}
       ${note('SIX HEROES / THREE LANES',31,48,'#a2b69d',{size:13,spacing:2})}${note('3v3',607,49,'#eebc68',{size:23,spacing:1,anchor:'end'})}
@@ -143,7 +201,7 @@ const covers={
   downsight:u=>({
     defs:`<linearGradient id="${u}-sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#577979"/><stop offset="1" stop-color="#b8b9a1"/></linearGradient>`,
     body:`${rect(0,0,640,420,'#1d3430')}${rect(24,24,592,372,'none','stroke="#d2d0b5" stroke-width="1"')}
-      ${note('D F E  /  FIELD RANGE',39,54,'#c6c8ad',{size:13,spacing:1.8})}${note('15 FIREARMS',601,54,'#cd864b',{size:12,spacing:1.3,anchor:'end'})}
+      ${note('D F E  /  FIELD RANGE',39,54,'#c6c8ad',{size:13,spacing:1.8})}${note('20 FIREARMS',601,54,'#cd864b',{size:12,spacing:1.3,anchor:'end'})}
       ${type('DOWNSIGHT',32,153,89,'#eee7d1',{width:574,family:'sans',weight:900})}${line('M39 176H601','#73897a',1)}
       ${note('FIRST-PERSON RANGE SIMULATOR',40,204,'#c6c8ad',{size:12,spacing:1.6})}
       ${rect(40,230,330,142,`url(#${u}-sky)`)}<path d="M40 284 64 268 83 278 107 258 136 278 165 264 191 282 220 267 244 279 266 263 294 276 322 264 370 286V372H40Z" fill="#637e6d"/>

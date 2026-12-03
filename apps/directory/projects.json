@@ -622,7 +622,7 @@
     "featureEligible": true,
     "title": "SKYWARD",
     "subtitle": "A century of flight",
-    "description": "Fly 20 aircraft through 15 operations, passenger routes, multiplayer dogfights and co-op, with reactive ground battles, specialized loadouts and airborne bosses.",
+    "description": "Fly 20 aircraft through combat operations, flying challenges, passenger routes and multiplayer dogfights, or share a B-17, AC-130, C-47 or F-14 with human or AI crew in four Crew Flights.",
     "type": "games",
     "subtype": "Flight",
     "tags": [
@@ -636,7 +636,13 @@
       "Operations",
       "Ground battles",
       "Countermeasures",
-      "Boss battles"
+      "Boss battles",
+      "Crew Flight",
+      "AI pilots",
+      "B-17",
+      "AC-130",
+      "C-47",
+      "F-14"
     ],
     "art": "skyward",
     "url": "https://dfe-skyward.onrender.com/",
@@ -649,8 +655,8 @@
       "Skyward Flight"
     ],
     "updatedAt": "2026-12-03",
-    "updateSummary": "Six new reactive operations add allied and hostile ground battles, role loadouts, component damage, flare/chaff/ECM defenses, five regional landscapes and three airborne bosses.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/db0db75afe09e444918358a8a0ea191c704fa3e8",
+    "updateSummary": "Four extended Crew Flights add staged objectives, three difficulties and Safe, Balanced or Reckless AI pilots, with separate crew stations, mouse capture, and return and extraction objectives.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/72c49368a154f5506a1189ef5f6a7cba12662f22",
     "device": {
       "best": "desktop",
       "note": "Separate flight controls, mouse look and cockpit detail suit a keyboard and larger display."
@@ -1333,9 +1339,9 @@
       "Party playlist",
       "ds-ls-1"
     ],
-    "updatedAt": "2026-11-14",
-    "updateSummary": "Simpler guest voting, separate song requests, asynchronous trivia and polls, and clearer Spotify host controls.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/4cf65a1bdd7fb5429b26f74b8eceb2834ec9fe19",
+    "updatedAt": "2026-11-27",
+    "updateSummary": "Hosts explicitly start and end Spotify control; sessions expire after 12 hours without host Spotify actions, respect paused playback and stop inactive background requests.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/ced4ec650e66ffdb91a4d6e3025bde98c55deda6",
     "device": {
       "best": "mobile",
       "note": "Guests vote and request songs from phones; a desktop suits the host controls."
@@ -1430,7 +1436,7 @@
     "featureEligible": true,
     "title": "CHALK",
     "subtitle": "Stay with your squad",
-    "description": "Lead a four-person squad through 15 top-down missions, solo or in two-player online co-op with AI teammates. Choose specialist loadouts, rescue survivors and protect civilians; the Motor Pool mission adds playable APC driver and gunner stations.",
+    "description": "Lead a four-person squad through 19 top-down missions, solo or in two-player online co-op. Fight on foot or crew tanks and APCs with AI teammates, component damage, repairs and distinct destruction effects.",
     "type": "games",
     "subtype": "Squad action",
     "tags": [
@@ -1447,7 +1453,10 @@
       "Keyboard",
       "APC",
       "Sniper",
-      "Motor Pool"
+      "Motor Pool",
+      "Tanks",
+      "Combined arms",
+      "Crew repairs"
     ],
     "art": "chalk",
     "url": "https://dfe-chalk.onrender.com/",
@@ -1467,9 +1476,9 @@
       "note": "Mouse aiming, squad orders, map pings and rebindable shortcuts suit desktop play."
     },
     "featureWeight": 4,
-    "updatedAt": "2026-11-29",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/67463ea84975dc51d20fb19a3ea5839a5a3d1788",
-    "updateSummary": "Motor Pool adds playable APC driver and gunner stations with AI handover and co-op crew control, joining specialist loadouts, longer scoped aim and stronger combat effects."
+    "updatedAt": "2026-12-03",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/c99f570253733b39ff796f929791037c5658322a",
+    "updateSummary": "Four larger battlefields add playable tank crews; separate track, engine, gun and optics damage can disable vehicles or lead to fires, cookoffs and ammunition detonations, with crew bailout and repairs."
   },
   {
     "id": "lmw",
@@ -1512,7 +1521,7 @@
     "id": "suncoast",
     "title": "SUNCOAST",
     "subtitle": "Three islands. Your way through the city.",
-    "description": "Play Lucía Reyes in a coastal city story with three islands, eighteen missions, vehicles, enterable buildings and lasting choices.",
+    "description": "Explore three islands and eighteen story missions, solo or in a separate co-op campaign for up to four players, with shared vehicles, enterable buildings and lasting choices.",
     "type": "games",
     "subtype": "Adventure",
     "tags": [
@@ -1520,7 +1529,10 @@
       "Open world",
       "Driving",
       "Story",
-      "Solo"
+      "Solo",
+      "Co-op",
+      "Multiplayer",
+      "4 players"
     ],
     "art": "suncoast",
     "url": "https://dfe-suncoast.onrender.com/",
@@ -1538,9 +1550,9 @@
       "Miami",
       "GTA"
     ],
-    "updatedAt": "2026-11-19",
-    "updateSummary": "Sharper phone rendering, clearer portrait and landscape controls, and touch braking and reverse.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/3399934e66672f49fabe0afc0f601e517f3fdfc8",
+    "updatedAt": "2026-11-24",
+    "updateSummary": "Private co-op crews share one city, missions and vehicle seats, with invite codes, reconnect support, host transfer and separate crew checkpoints that preserve solo saves.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/20b76f50b972e9f35cbd00f58c33156f96e2bb94",
     "device": {
       "best": "desktop",
       "note": "Driving, aiming and city navigation benefit from a keyboard and a wider view."
@@ -1881,7 +1893,7 @@
     "featureEligible": false,
     "title": "DownSight",
     "subtitle": "A deliberate first-person range simulator",
-    "description": "Practice target shooting with 15 firearm simulations, independent loading and action controls, adjustable distances, and scored challenges in a detailed outdoor range.",
+    "description": "Practice with 20 firearm simulations, independent loading and action controls, nine material-specific target sets and scored challenges in a detailed outdoor range.",
     "type": "games",
     "subtype": "Simulation",
     "tags": [
@@ -1891,7 +1903,10 @@
       "Practice",
       "Solo",
       "Keyboard",
-      "Touch"
+      "Touch",
+      "Target materials",
+      "Binoculars",
+      "Sound design"
     ],
     "art": "downsight",
     "url": "https://dfe-downsight.onrender.com/",
@@ -1912,9 +1927,9 @@
       "note": "Mouse aiming and separate keyboard actions suit desktop; mobile offers adjustable movement and look sticks with a separate Actions sheet."
     },
     "featureWeight": 2,
-    "updatedAt": "2026-12-01",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/c3d8ef75628caecce3839ea1844193df9f20c401",
-    "updateSummary": "Each of the 15 firearms has distinct firing and mechanical sounds. Adjustable movement/look sticks, deliberate firing controls and an Actions sheet improve mobile operation."
+    "updatedAt": "2026-12-03",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/5409dba43923e70dbca245de2e267c0e6085fcc8",
+    "updateSummary": "Five new firearms bring the collection to 20, with stronger rifle echoes, larger heavy-round impacts, swinging steel plates and 6–48× binoculars for inspecting target damage."
   },
   {
     "id": "northline",
@@ -2073,6 +2088,93 @@
     "device": {
       "best": "desktop",
       "note": "WASD movement, mouse aiming and rebindable abilities suit desktop; adjustable twin-stick controls also support touchscreens."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "rising-earth",
+    "featureEligible": false,
+    "title": "Rising Earth",
+    "subtitle": "A Dragon Ball Z fan adventure",
+    "description": "Train, fly and battle through an early Dragon Ball Z action RPG, with Earth as the main chapter, smaller Namek and King Kai areas, mentor requests, ki techniques and destructible scenery.",
+    "type": "games",
+    "subtype": "Action RPG",
+    "tags": [
+      "3D",
+      "Action RPG",
+      "Solo",
+      "Exploration",
+      "Flight",
+      "Training",
+      "Ki",
+      "Destruction",
+      "Keyboard",
+      "Touch"
+    ],
+    "art": "rising-earth",
+    "url": "https://dfe-rising-earth.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/rising-earth/games/rising-earth",
+    "createdAt": "2026-12-03",
+    "datePrecision": "day",
+    "dateSource": "First public Rising Earth Render service recorded on 3 Dec 2026; America/New_York calendar date.",
+    "aliases": [
+      "RisingEarth",
+      "DFE Dragon Ball",
+      "Dragon Ball Z",
+      "DBZ",
+      "Saiyan",
+      "Krillin",
+      "Destructo Disc"
+    ],
+    "updatedAt": "2026-12-03",
+    "updateSummary": "The early single-player build adds distinct characters, six optional mentor requests, Dragon Radar and Bulma’s Capsule workshop, alongside rebindable actions, flight and scenery destruction.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/817d5e888965ef35d7898dcfb4fb2ca32b3e8c01",
+    "device": {
+      "best": "desktop",
+      "note": "Keyboard movement, mouse camera control and rebindable actions suit 3D flight and combat; adjustable twin-stick touch controls are also available."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "hollow-reach",
+    "featureEligible": false,
+    "title": "Hollow Reach",
+    "subtitle": "A station gone silent.",
+    "description": "Survive an abandoned station in an original top-down sci-fi horror chapter. Explore nine connected spaces, target enemy limbs, and use stasis, kinesis and stomps while managing ammunition and supplies.",
+    "type": "games",
+    "subtype": "Survival horror",
+    "tags": [
+      "Top-down",
+      "Survival horror",
+      "Sci-fi",
+      "Solo",
+      "Exploration",
+      "Limb targeting",
+      "Stasis",
+      "Kinesis",
+      "Keyboard",
+      "Touch"
+    ],
+    "art": "hollow-reach",
+    "url": "https://dfe-hollow-reach.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/hollow-reach/games/hollow-reach",
+    "createdAt": "2026-12-03",
+    "datePrecision": "day",
+    "dateSource": "First public Hollow Reach Render service recorded on 3 Dec 2026; America/New_York calendar date.",
+    "aliases": [
+      "HollowReach",
+      "DFE horror",
+      "DFE space horror",
+      "Dead Space inspired"
+    ],
+    "updatedAt": "2026-12-03",
+    "updateSummary": "The first single-player chapter includes checkpoint saves, Story/Survival/Nightmare difficulty, tactical limb damage, rebindable desktop actions and adjustable twin-stick touch controls.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e308a49e07f9162875c74a82fe1c5dbca548c45a",
+    "device": {
+      "best": "desktop",
+      "note": "Mouse aiming and rebindable keys suit precise combat; adjustable twin-stick touch controls also support phones and tablets."
     },
     "featureWeight": 2
   }
