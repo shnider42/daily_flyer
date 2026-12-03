@@ -244,7 +244,7 @@ function consumeEvents(){
 function frame(now){
   if(fatal)return;
   try{
-    const dt=Math.min(.033,Math.max(.001,(now-lastTime)/1000));lastTime=now;uiTime+=dt;perfFrames++;
+    const elapsed=Math.min(.25,Math.max(.001,(now-lastTime)/1000)),dt=Math.min(.05,elapsed);lastTime=now;uiTime+=elapsed;perfFrames++;
     if(now-perfStamp>1500){$('performance').textContent=`${Math.round(perfFrames*1000/(now-perfStamp))} FPS · ${canvas.width} × ${canvas.height} · Canvas 2D · ${(renderer.stats?.avgFrameMs??0).toFixed(1)}ms draw`;$('performance').hidden=!settings.showPerformance;if(settings.showPerformance)console.debug('HOLLOW render timing',JSON.stringify(renderer.stats??{}));perfStamp=now;perfFrames=0;}
     if(mode==='playing'){
       const actions=input.consume();for(const a of touchActions)actions.add(a);touchActions.clear();doInterfaceActions(actions);
@@ -254,7 +254,9 @@ function frame(now){
         let angle=game.player.a;
         if(!touchMode){const point=renderer.screenToWorld(mouse.x,mouse.y);angle=Math.atan2(point.y-game.player.y,point.x-game.player.x);}
         else if(Math.hypot(touchAim.x,touchAim.y)>.08)angle=Math.atan2(touchAim.y,touchAim.x);
-        game.update(dt,{moveX:mx,moveY:my,aimAngle:angle,fire:input.held('fire')||touchFire,sprint:input.held('sprint')||sprintToggle,actions});
+        const steps=Math.max(1,Math.ceil(elapsed/(1/60))),step=elapsed/steps;
+        const controls={moveX:mx,moveY:my,aimAngle:angle,fire:input.held('fire')||touchFire,sprint:input.held('sprint')||sprintToggle,actions};
+        for(let i=0;i<steps&&game.phase==='playing';i++){game.update(step,controls);if(i===0)controls.actions=new Set();}
         consumeEvents();
         if(game.phase!=='playing'&&lastPhase!==game.phase){lastPhase=game.phase;finishGame(game.phase==='dead');}
       }
@@ -262,7 +264,8 @@ function frame(now){
     const danger=game.danger??0;
     const ending=mode==='dead'||mode==='complete';
     audio.update(dt,{danger,health:game.player.hp/(game.player.maxHp||100),power:game.power,paused:document.hidden||(now>audioPreviewUntil&&(mode==='title'||(!ending&&(modal.open||mapOpen)))),player:game.player});
-    renderer.render(game,dt,{menu:mode==='title',map:mapOpen,aim:mouse,pointerLocked:!!document.pointerLockElement,locator:now<locatorUntil,paused:modal.open,minimap:$('tutorial').hidden,mapChrome:false});
+    if(touchMode){const p=renderer.worldToScreen(game.player.x,game.player.y),range=clamp(Math.hypot(virtualAim.x,virtualAim.y),80,Math.min(innerWidth,innerHeight)*.38);mouse={x:p.x+Math.cos(game.player.a)*range,y:p.y+Math.sin(game.player.a)*range};}
+    renderer.render(game,dt,{menu:mode==='title',map:mapOpen,aim:mouse,pointerLocked:!!document.pointerLockElement,locator:now<locatorUntil,paused:modal.open,minimap:$('tutorial').hidden&&!touchMode,mapChrome:false});
     if(mode==='playing'&&uiTime>.08){updateHUD();uiTime=0;}
     if(now>toastUntil)$('toast').hidden=true;if(now>subtitleUntil)$('subtitle').hidden=true;if(now>tutorialUntil)$('tutorial').hidden=true;
     frameId=requestAnimationFrame(frame);
