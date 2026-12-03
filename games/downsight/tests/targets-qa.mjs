@@ -163,10 +163,10 @@ async function runHeavyCases(){
     }
     const [bb,barrett,boys]=observations;
     assert(bb.hit.target.holes===0&&bb.rattleEvents===0,'BB strike perforated or rattled the heavy suspension');
-    assert(boys.hit.impact.response.holeRadius>barrett.hit.impact.response.holeRadius*1.15,'Boys tear is not visibly larger on this thin mild plate');
+    assert(boys.hit.impact.holeRadius>barrett.hit.impact.holeRadius*1.15,'Boys tear is not visibly larger on this thin mild plate');
     assert(boys.motion.peakSwing>.03&&boys.motion.peakSwing>bb.motion.peakSwing*4,'Heavy strike has no visible swing contrast');
     assert(boys.rattleEvents>0&&boys.rattleEvents<=3&&barrett.rattleEvents<=3,'Suspension rattle is missing or unbounded');
-    return {observations,holeDiameterRatio:boys.hit.impact.response.holeRadius/barrett.hit.impact.response.holeRadius};
+    return {observations,holeDiameterRatio:boys.hit.impact.holeRadius/barrett.hit.impact.holeRadius};
   });
   await check('An off-center heavy hit twists the actual plate and moves its reported face center',async()=>{
     const hit=await shotCase({weapon:'boys',type:'steel',distance:25,thickness:3,grade:'mild',offset:{x:.12,y:.035}});

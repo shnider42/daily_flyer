@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {RangeAudio, RecordedSampleBank, createNoiseBuffer, createOutputStage, scheduleAudioPlan} from '../public/audio.mjs';
 import {WEAPONS, getWeapon} from '../public/content.mjs';
 import {createShotPlan} from '../public/audio-profiles.mjs';
+import {RANGE_ACOUSTICS} from '../public/audio-environments.mjs';
 
 // A small Web Audio contract double, not a DSP substitute. Real PCM rendering is
 // covered by audio-qa.html in a browser with OfflineAudioContext.
@@ -194,6 +195,22 @@ test('rack previews do not activate gameplay and can be cancelled immediately', 
   assert.equal(await audio.preview(getWeapon('brown-bess'), {action: 'prime'}), true);
   audio.dispose();
   assert.equal(audio.snapshot.sources, 0);
+});
+
+test('rack report auditions retain the complete landscape return after their source ends',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});const {audio,context}=audioWith({reverbVolume:.35});
+  try{
+    assert.ok(await audio.preview(getWeapon('barrett'),{action:'shot'}));
+    const duration=createShotPlan('barrett').duration,banks=Object.values(audio.channels.shot.banks);
+    context.finishSources();assert.equal(audio.snapshot.sources,0);
+    t.mock.timers.tick(Math.ceil((duration+1.06)*1000));
+    assert.equal(audio.snapshot.previewing,true,'the old one-second cutoff truncated the outdoor return');
+    assert.equal(context.state,'running');assert.ok(banks.every(bank=>!bank.output.disconnected),'bank history was cleared while the report still echoes');
+    t.mock.timers.tick(Math.ceil((RANGE_ACOUSTICS.openDuration+.13-1.06)*1000));
+    assert.equal(audio.snapshot.previewing,false);assert.equal(context.state,'suspended');
+    assert.ok(await audio.preview(getWeapon('barrett'),{action:'cycle'}));
+    t.mock.timers.tick(2200);assert.equal(audio.snapshot.previewing,false,'close handling should not keep the long report audition window');
+  }finally{audio.dispose();t.mock.timers.reset();}
 });
 
 test('document visibility stops active sounds and resumes only an active range', async () => {

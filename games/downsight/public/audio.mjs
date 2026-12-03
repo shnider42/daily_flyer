@@ -423,7 +423,8 @@ export class RangeAudio {
     const plan = this._recordedPlan(authored, action, variation, event);
     if (!this._play(plan, {category: action === 'shot' ? 'shot' : 'handling'})) { this.stopPreview(); return false; }
     this.previewCount++; this.lastWeaponId = plan.weaponId; this.lastAction = action;
-    this.previewTimer = setTimeout(() => { if (serial === this.previewSerial) this.stopPreview(); }, (plan.duration + 1.05) * 1000); return true;
+    const drain=action==='shot'?RANGE_ACOUSTICS.openDuration+.12:1.05;
+    this.previewTimer = setTimeout(() => { if (serial === this.previewSerial) this.stopPreview(); }, (plan.duration + drain) * 1000); return true;
   }
   stopPreview() {
     this.previewSerial++; clearTimeout(this.previewTimer); this.previewTimer = null;
