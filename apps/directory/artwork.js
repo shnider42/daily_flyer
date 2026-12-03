@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  riftline:{background:'#132720',foreground:'#f0e9d6',accent:'#63d6db'},
   northline:{background:'#111b20',foreground:'#f4f0e3',accent:'#f1ce68'},
   'tight-lines':{background:'#102c2e',foreground:'#f1f0df',accent:'#edc882'},
   'rift-city':{background:'#151e24',foreground:'#f4e4ce',accent:'#55d6df'},
@@ -76,6 +77,24 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  riftline:u=>({
+    body:`${rect(0,0,640,420,'#132720')}${rect(18,18,604,384,'none','stroke="#486252" stroke-width="1"')}
+      ${note('SIX HEROES / THREE LANES',31,48,'#a2b69d',{size:13,spacing:2})}${note('3v3',607,49,'#eebc68',{size:23,spacing:1,anchor:'end'})}
+      ${type('RIFTLINE',25,160,128,'#f0e9d6',{width:588})}${line('M32 182H608','#486252',1.5)}
+      <path d="M86 350 113 240 222 211 553 226 525 335 409 363Z" fill="#1c382b" stroke="#45664d" stroke-width="2"/>
+      <g fill="none" stroke="#405843" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"><path d="M94 349 114 242 224 222 546 228"/><path d="M94 349 319 287 546 228"/><path d="M94 349 406 352 523 330 546 228"/></g>
+      ${line('M94 349 114 242 224 222 546 228M94 349 319 287 546 228M94 349 406 352 523 330 546 228','#bcb28d',2,'stroke-opacity=".62" stroke-linecap="round" stroke-linejoin="round"')}
+      <path d="M218 242 265 247 281 264 222 280 177 268ZM369 295 423 280 468 296 454 323 392 331Z" fill="#10231c"/>
+      <g fill="#668c65" stroke="#294d36" stroke-width="2"><path d="m218 233 13 22h-26Z"/><path d="m242 244 13 22h-26Z"/><path d="m204 259 13 22h-26Z"/><path d="m412 286 13 22h-26Z"/><path d="m437 298 13 22h-26Z"/><path d="m393 307 13 22h-26Z"/></g>
+      <g fill="#132720" stroke="#63d6db" stroke-width="3"><rect x="135" y="228" width="17" height="22"/><rect x="205" y="307" width="17" height="22"/><rect x="236" y="340" width="17" height="22"/></g>
+      <g fill="#132720" stroke="#e17f72" stroke-width="3"><rect x="388" y="216" width="17" height="22"/><rect x="410" y="250" width="17" height="22"/><rect x="500" y="316" width="17" height="22"/></g>
+      <g transform="translate(94 349)"><circle r="25" fill="#153e3b" stroke="#63d6db" stroke-width="3"/><path d="m0-19 13 19L0 19-13 0Z" fill="#63d6db"/><path d="M0-12V12" stroke="#f0e9d6" stroke-width="2"/></g>
+      <g transform="translate(546 228)"><circle r="25" fill="#432f29" stroke="#e17f72" stroke-width="3"/><path d="m0-19 13 19L0 19-13 0Z" fill="#e17f72"/><path d="M0-12V12" stroke="#f0e9d6" stroke-width="2"/></g>
+      <g fill="#63d6db" stroke="#132720" stroke-width="2"><circle cx="282" cy="303" r="9"/><path d="m281 268 10 16h-20Z"/><rect x="314" y="319" width="16" height="16" transform="rotate(20 322 327)"/></g>
+      <g fill="#e17f72" stroke="#132720" stroke-width="2"><circle cx="349" cy="274" r="9"/><path d="m369 235 10 16h-20Z"/><rect x="365" y="300" width="16" height="16" transform="rotate(-20 373 308)"/></g>
+      ${line('M299 299 337 280','#f0e9d6',2,'stroke-dasharray="6 5"')}<path d="m324 268 6 13 14 3-11 8 1 14-11-9-13 6 5-13-8-11 14 1Z" fill="#eebc68"/>
+      ${note('PUSH THE LANE. BREAK THE CORE.',31,393,'#f0e9d6',{size:12,spacing:1.6})}${paper(u,.12)}`,
+  }),
   northline:u=>({
     body:`${rect(0,0,640,420,'#111b20')}${rect(24,24,592,372,'none','stroke="#536167" stroke-width="1"')}
       ${note('STREET & CIRCUIT',39,55,'#f1ce68',{size:13,spacing:2.4})}${note('DFE MOTOR CLUB',601,55,'#9eafb2',{size:11,spacing:1.2,anchor:'end'})}

@@ -2037,5 +2037,43 @@
       "note": "Keyboard movement and mouse camera control suit this early 3D prototype; dual-stick touch and gamepad controls are also available."
     },
     "featureWeight": 1
+  },
+  {
+    "id": "riftline",
+    "featureEligible": false,
+    "title": "Riftline",
+    "subtitle": "Three lanes. Six heroes. One objective.",
+    "description": "Choose one of six heroes, push three lanes, clear jungle camps and destroy the enemy core in 3v3 matches with bots or up to six online players.",
+    "type": "games",
+    "subtype": "MOBA",
+    "tags": [
+      "MOBA",
+      "Top-down",
+      "3v3",
+      "Multiplayer",
+      "6 players",
+      "Heroes",
+      "Jungle",
+      "Solo",
+      "Keyboard",
+      "Touch"
+    ],
+    "art": "riftline",
+    "url": "https://dfe-riftline.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/riftline/games/riftline",
+    "createdAt": "2026-12-03",
+    "datePrecision": "day",
+    "dateSource": "First Riftline build, 3 Dec 2026 in America/New_York; source commit 082423c8f6b893fc65b3efa592846dd3f8376d9d.",
+    "aliases": [
+      "Rift Line",
+      "DFE MOBA",
+      "DFE 3v3"
+    ],
+    "device": {
+      "best": "desktop",
+      "note": "WASD movement, mouse aiming and rebindable abilities suit desktop; adjustable twin-stick controls also support touchscreens."
+    },
+    "featureWeight": 2
   }
 ]
