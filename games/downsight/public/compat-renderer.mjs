@@ -218,6 +218,22 @@ export class CompatibilityRenderer {
       this._sprites.push(item);
     }
   }
+  _cutoutTrianglePath(t) {
+    // Offset each edge, not each vertex away from the centroid: the latter
+    // barely widens the long edges of a thin CircleGeometry fan triangle.
+    // Bevel joins bound every new corner to .55 px from its original vertex,
+    // avoiding arbitrarily long miters on small or nearly edge-on targets.
+    const ctx = this.context, dx01 = t.x1 - t.x0, dy01 = t.y1 - t.y0;
+    const dx12 = t.x2 - t.x1, dy12 = t.y2 - t.y1, dx20 = t.x0 - t.x2, dy20 = t.y0 - t.y2;
+    const pad = dx01 * (t.y2 - t.y0) - dy01 * (t.x2 - t.x0) >= 0 ? .55 : -.55;
+    const e01 = pad / (Math.hypot(dx01, dy01) || 1), e12 = pad / (Math.hypot(dx12, dy12) || 1), e20 = pad / (Math.hypot(dx20, dy20) || 1);
+    const nx01 = dy01 * e01, ny01 = -dx01 * e01, nx12 = dy12 * e12, ny12 = -dx12 * e12, nx20 = dy20 * e20, ny20 = -dx20 * e20;
+    ctx.beginPath();
+    ctx.moveTo(t.x0 + nx20, t.y0 + ny20); ctx.lineTo(t.x0 + nx01, t.y0 + ny01);
+    ctx.lineTo(t.x1 + nx01, t.y1 + ny01); ctx.lineTo(t.x1 + nx12, t.y1 + ny12);
+    ctx.lineTo(t.x2 + nx12, t.y2 + ny12); ctx.lineTo(t.x2 + nx20, t.y2 + ny20);
+    ctx.closePath();
+  }
   _texturedTriangle(t) {
     const ctx = this.context, image = t.texture.image, w = image.width, h = image.height;
     const u0 = t.u0 * w, u1 = t.u1 * w, u2 = t.u2 * w;
@@ -282,11 +298,13 @@ export class CompatibilityRenderer {
     this._triangles.sort((a, b) => b.sortDepth - a.sortDepth || a.targetLayer - b.targetLayer || b.depth - a.depth);
     const ctx = this.context; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     for (const t of this._triangles) {
-      // A fractional-pixel expansion closes antialiasing seams without a
-      // second stroked path for every face (expensive in software Canvas).
-      const cx = (t.x0 + t.x1 + t.x2) / 3, cy = (t.y0 + t.y1 + t.y2) / 3, pad = t.opacity > .98 && !t.texture ? .24 : 0;
-      const e0 = pad / (Math.hypot(t.x0 - cx, t.y0 - cy) || 1), e1 = pad / (Math.hypot(t.x1 - cx, t.y1 - cy) || 1), e2 = pad / (Math.hypot(t.x2 - cx, t.y2 - cy) || 1);
-      ctx.beginPath(); ctx.moveTo(t.x0 + (t.x0 - cx) * e0, t.y0 + (t.y0 - cy) * e0); ctx.lineTo(t.x1 + (t.x1 - cx) * e1, t.y1 + (t.y1 - cy) * e1); ctx.lineTo(t.x2 + (t.x2 - cx) * e2, t.y2 + (t.y2 - cy) * e2); ctx.closePath();
+      if (t.texture && t.cutout && t.rangeTarget) this._cutoutTrianglePath(t);
+      else {
+        // Ordinary opaque geometry keeps the existing inexpensive seam pad.
+        const cx = (t.x0 + t.x1 + t.x2) / 3, cy = (t.y0 + t.y1 + t.y2) / 3, pad = t.opacity > .98 && !t.texture ? .24 : 0;
+        const e0 = pad / (Math.hypot(t.x0 - cx, t.y0 - cy) || 1), e1 = pad / (Math.hypot(t.x1 - cx, t.y1 - cy) || 1), e2 = pad / (Math.hypot(t.x2 - cx, t.y2 - cy) || 1);
+        ctx.beginPath(); ctx.moveTo(t.x0 + (t.x0 - cx) * e0, t.y0 + (t.y0 - cy) * e0); ctx.lineTo(t.x1 + (t.x1 - cx) * e1, t.y1 + (t.y1 - cy) * e1); ctx.lineTo(t.x2 + (t.x2 - cx) * e2, t.y2 + (t.y2 - cy) * e2); ctx.closePath();
+      }
       if (!(t.texture && t.cutout)) { ctx.fillStyle = t.fill; ctx.fill(); }
       if (t.texture) this._texturedTriangle(t);
     }

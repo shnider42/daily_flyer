@@ -1,5 +1,73 @@
 # DownSight verification record
 
+## 0.4.0 — material targets, impact sounds and 48× optics (2026-12-03)
+
+The release expands target selection from three sets to nine, connects retained projectile speed and incidence to an authored material-response model, preserves visible damage and physical openings, gives impact outcomes their own audio plans, and doubles maximum binocular magnification from 24× to 48×. Steel offers 3 / 8 / 16 mm thickness and mild/hardened grades. Open-practice weapon changes preserve the target while resetting the selected weapon’s scorecard.
+
+### Automated verification
+
+**218 automated tests passed, zero failures.** The added coverage exercises all nine actual range rigs and their face planes; BB versus heavy-rifle response; thickness, grade, retained speed and incidence; separate shotgun pellets; musket round-ball behavior; no weak-strike attrition through hardened plates; bounded exact hole unions; hole/destruction collision rejection; front/back UV alignment; material destruction and reset; water leakage; Canvas alpha cutouts with existing target filtering; bounded effects; spatial impact routing and audio budgets; and 24×→48× projection. A defensive no-contact result also continues flight without creating a phantom hit, score or audio event.
+
+`npm run check --prefix games/downsight` and `git diff --check` passed. Shared mobile-control source and its published copy remain unchanged and verified. Candidate game source is commit `5e16bb24eb03fed812ad4c2ecb77bc635ac3fed7`; the subsequent `bfc13b557aeccc87a4351ac7f4b362c42ebeecd6` changes browser-check timing/comparison only.
+
+### Live browser integration
+
+**18 actual-game integration checks passed, zero failures**, in cloud Chromium 156/Linux with the Canvas compatibility renderer. The harness uses the real range desk, rack, action controls and scorecard; diagnostics are read-only. Saved settings and bindings were restored byte-for-byte after the run.
+
+- All nine target sets build the expected material, count and description. Steel grade/thickness persist across a reload, and changing them resets the appropriate target setup.
+- At 25 m on 3 mm mild steel, a BB produces one scuff, zero holes and a light plink. Changing to the Barrett in open practice preserves that mark; the subsequent heavy strike perforates the same plate. Observed response strengths were 0.05010 and 0.95914. Each actual contact schedules exactly one matching impact sound.
+- The same authored Barrett case perforates 3 mm mild steel and dents 16 mm hardened steel. The thicker plate retains zero holes and a longer ring. These are verified game outcomes, not measured real-world penetration ratings.
+- Actual hits on paper, cardboard, cans, clays, wood and concrete produce the expected tear, puncture, break or chip response and matching audio event. Glass cracks under the BB and shatters under the heavy strike; a water jug leaks under the BB and bursts under the heavy strike.
+- Binocular FOV changes from **3.729047° at 24×** to **1.865017° at 48×**. The tangent-based scene magnification ratio is **2.0000000000000027**. The broken target remains visible in the optics summary, and firing cannot consume ammunition or add a shot while binoculars are raised.
+- Fresh target resets an actually perforated steel set to five standing targets with full integrity, zero hits and zero holes, preserving the selected 3 mm mild specification.
+- At actual **390 × 844** and **844 × 390** CSS viewports, the target, grade and thickness selectors are **46 CSS pixels high**, remain uncovered in browser hit tests, and introduce no horizontal overflow. Target-select widths are 329 px and 150.47 px; grade/thickness controls are 148.5 px and 225 px respectively.
+
+The first run passed 17 cases but its reset setup fired before the camera finished settling from 48×, missing the plate before a reset was attempted. The corrected harness waits for the selected weapon FOV and lowered optics, then two actual game animation frames. It does not retry shots or change game code. All 18 cases passed on the rerun.
+
+Manual inspection at 48× confirmed the visible perforation and exposed radial triangle seams in the Canvas cutout rendering. The final renderer expands only the textured target clipping edges by 0.55 drawing-buffer pixels with bounded bevel joins; the original UV transform and transparent texture remain unchanged. All 17 focused range tests passed, including a new regression for spotting magnification, grazing angles and tiny 500 m projections. It verifies overlap along every triangle edge, bounded finite clipping, unchanged UV mapping, zero opaque fills and high-quality sampling. The full final suite then passed all 218 tests.
+
+### Rendered audio verification
+
+**17 native PCM/runtime checks passed, zero failures**, in cloud Chromium 156/Linux. The full graph still decodes all 69 recordings, handles failed assets, preserves hearing protection and category mute, clears paused sound/reflections, and stays bounded under automatic fire. The new impact sounds are authored; no new field recordings or measured-material claims were introduced.
+
+| Steel outcome | Peak amplitude | Whole-output RMS | Late-tail RMS |
+| --- | ---: | ---: | ---: |
+| Light plink | 0.00588553 | 0.00060459 | 0.00000472 |
+| Dent | 0.03904381 | 0.00556683 | 0.00039749 |
+| Perforation | 0.08774249 | 0.00331304 | 0 |
+
+These are relative digital amplitudes under a controlled dry Wide mix, not sound-pressure measurements. The perforation has the sharper transient and shorter, damped ring; the dent sustains more resonance. Paper, cardboard, tin, glass, clay, wood, concrete and water remained distinct after normalization, with the smallest tested pairwise normalized PCM difference 0.03928.
+
+The impact protection test produced an RMS ratio of 0.27997; master and impact mute both produced zero peak. A 100 m impact remained silent before the propagation interval, scheduled exactly once, and rendered a peak of 0.13529 and RMS 0.00259988, below the matched dry near impact’s 0.33441/0.00694952. Passage through an existing hole produced zero output. The real-context stress check observed 62 sources / 9 voices, within 64 / 16 limits.
+
+The first propagation assertion mixed a near wet contact during graph startup with a later dry contact, so its peak comparison was not a valid distance control. The corrected check uses the same dry mix after comparable graph startup, requires both lower peak and lower RMS, preserves the pre-arrival silence gate and 100 m/exactly-one-event assertions, and records both measured outputs. All 17 checks passed after that harness-only correction.
+
+### Four foreground frame samples
+
+All four 30-second samples completed using the same candidate game source, before the final Canvas seam correction, cloud Chromium 156/Linux, **Canvas compatibility / CPU rasterization**, DPR 1, Auto quality, M249 at 25 m, fixed camera, and active reports, neighboring shooters, impacts, cases, smoke and reverberation. The complete iframe stayed visible and was scaled only for presentation; the stated dimensions are actual game CSS viewport dimensions. Existing paper now retains damage and can be destroyed during the run, so these are not equivalent-workload before/after benchmarks.
+
+| CSS viewport | Duration | Frames | Average FPS | p50 frame time | p95 frame time | Largest stall | Final drawing buffer |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1280 × 720 | 30.5509 s | 39 | 1.2766 | 1016.4 ms | 1016.6 ms | 1033.0 ms | 884 × 497 |
+| 2560 × 1440 | 30.1283 s | 35 | 1.1617 | 1016.4 ms | 1016.5 ms | 1016.5 ms | 884 × 497 |
+| 390 × 844 | 30.9532 s | 36 | 1.1630 | 1016.4 ms | 1016.6 ms | 1033.0 ms | 390 × 844 |
+| 844 × 390 | 30.6991 s | 33 | 1.0750 | 1016.4 ms | 1016.6 ms | 1033.0 ms | 844 × 390 |
+
+| CSS viewport | Player shots | Recorded events | Peak sources / voices | Intended workload |
+| --- | ---: | ---: | ---: | --- |
+| 1280 × 720 | 61 | 61 | 38 / 13 | 150 shots not attained |
+| 2560 × 1440 | 58 | 58 | 33 / 10 | 150 shots not attained |
+| 390 × 844 | 60 | 60 | 33 / 10 | 150 shots not attained |
+| 844 × 390 | 58 | 58 | 30 / 10 | 150 shots not attained |
+
+**None meets the desktop 60 FPS or phone 30 FPS target.** Approximately one-second intervals dominate this cloud fallback sample; their cause remains unestablished. These results do not validate primary WebGL performance, a full-cadence 150-shot stress workload, or physical-phone ergonomics. They support no performance-improvement claim. All observed source and voice peaks stayed within budget; saved settings and bindings were restored exactly after measurement.
+
+### Limits
+
+The damage thresholds, nominal plate thicknesses, hole sizes, material sounds, fragments and deformation are authored game approximations. A newly puncturing projectile still finishes its simulation at the first contact; residual exit flight, secondary hits behind that newly opened plate and ricochet paths are not simulated. Later shots through an existing opening skip that target. Subjective listening on physical headphones/phone speakers, primary WebGL visuals/performance and physical iPhone Safari interaction remain unverified.
+
+Reusable target, acoustic and immersion harnesses remain under `tests/`. Temporary public QA routes are retired to game redirects and inert scripts after verification.
+
 ## 0.3.0 — timed handling, hearing, breath and optics (2026-12-03)
 
 The release adds shared operation timelines for firearm state, visible hands/mechanisms, and contact audio; a louder authored open-ear mix with manually worn hearing protection; finite breath control; actual camera-magnifying binoculars; bounded smoke visible in both renderers; and corrected target depth separation/order. Existing source attribution remains unchanged. Boys and Brown Bess reports remain authored; disclosed recording substitutes remain disclosed.

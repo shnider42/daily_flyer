@@ -2,26 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>DownSight 0.4 · Targets and optics QA</title>
-  <style>
-    :root{color-scheme:dark;font:14px/1.45 system-ui,sans-serif;--header:110px;background:#101713;color:#e4eadf}*{box-sizing:border-box}body{margin:0;overflow:hidden}h1{font-size:18px;margin:0}h2{font-size:16px;margin:16px 0 8px}p{margin:6px 0}button{font:inherit;color:inherit;background:#446343;border:1px solid #69826b;border-radius:5px;min-height:38px;padding:7px 11px;cursor:pointer}button:disabled{opacity:.45;cursor:default}#stop{background:#633f31}.muted{color:#b4c4b0;font-size:12px}#toolbar{padding:12px 16px;border-bottom:1px solid #52614c;display:grid;gap:6px}.row{display:flex;flex-wrap:wrap;align-items:center;gap:7px}#workspace{height:calc(100dvh - var(--header));display:grid;grid-template-columns:minmax(260px,1fr) minmax(320px,430px);gap:12px;padding:12px}.stage-panel{min-width:0;min-height:0;display:flex;flex-direction:column}#viewport-label{margin:0 0 5px;font-variant-numeric:tabular-nums}#viewbox{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;background:#050906;border:1px solid #53694e;border-radius:6px;overflow:hidden}#frame-shell{position:relative;flex:none}iframe{position:absolute;left:0;top:0;border:0;display:block;transform-origin:top left;background:#101713}#results-panel{overflow:auto;min-width:0;padding:0 8px 20px 0}#current{position:sticky;top:0;background:#101713f5;border:1px solid #52614c;border-radius:5px;padding:9px;z-index:1}#live{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.4 ui-monospace,monospace;color:#b6c7b1;margin:5px 0 0}ol{padding-left:23px}li{padding:8px 4px;border-bottom:1px solid #344330;overflow-wrap:anywhere}li[data-pass=true]>strong{color:#b2dda5}li[data-pass=false]>strong{color:#ffb89b}details{margin-top:5px}summary{cursor:pointer;font-size:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 ui-monospace,monospace;margin:6px 0}#game-summary{white-space:pre-line}#restore-status{color:#d4c7a7}@media(max-width:760px){:root{font-size:12px}#workspace{grid-template-columns:minmax(140px,1fr) minmax(200px,1fr);padding:6px;gap:6px}#toolbar{padding:8px}h1{font-size:16px}button{font-size:12px;padding:5px 7px}}
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="refresh" content="0; url=./">
+  <title>DownSight — Blackpine Range</title>
 </head>
-<body>
-  <header id="toolbar">
-    <h1>DownSight 0.4 · Material targets and 48× binoculars</h1>
-    <div class="row"><button id="run" disabled>Check targets and optics</button><button id="stop" disabled>Stop and restore</button><span id="ready" role="status">Loading the actual game…</span></div>
-    <p class="muted">Actual controls, single shots and read-only diagnostics. The complete game iframe stays visible. Quiet QA mix; original DownSight preferences restored. Failed aiming retains its evidence and never invents a hit.</p>
-  </header>
-  <main id="workspace">
-    <section class="stage-panel" aria-label="Visible game under test"><p id="viewport-label">390 × 844 CSS pixels</p><div id="viewbox"><div id="frame-shell"><iframe id="game-frame" title="DownSight game under test" width="390" height="844" allow="autoplay" src="about:blank"></iframe></div></div></section>
-    <section id="results-panel" aria-label="Incremental test evidence">
-      <div id="current" role="status"><strong id="current-label">Waiting for the game</strong><pre id="live"></pre></div>
-      <h2>Target integration</h2><p id="game-summary">Ready when the game has visibly loaded.</p><ol id="game-results" aria-live="polite"></ol>
-      <p id="restore-status"></p>
-    </section>
-  </main>
-  <script type="module" src="./targets-qa.mjs"></script>
-</body>
+<body><p><a href="./">Return to DownSight</a></p></body>
 </html>
