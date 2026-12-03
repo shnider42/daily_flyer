@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Rising Earth · Development QA</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#10171e;color:#ecf3f7;font:15px/1.4 system-ui,sans-serif}button,select,input{font:inherit}button,select{min-height:38px;border:1px solid #506174;border-radius:6px;background:#233344;color:#f1f7fb;padding:7px 11px}button{cursor:pointer}button:hover{background:#36516a}button:disabled{opacity:.45;cursor:wait}button.primary{background:#d8b66c;color:#12202d;font-weight:700;border-color:#f0d28d}header{padding:12px 16px;border-bottom:1px solid #344453;display:flex;align-items:center;gap:14px;flex-wrap:wrap}header h1{font-size:20px;line-height:1.1;margin:0}header p{margin:3px 0 0;color:#a7bbc9;font-size:12px}.toolbar{display:flex;flex-wrap:wrap;gap:7px;align-items:center}.toolbar label{display:flex;align-items:center;gap:7px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:12px;padding:12px}section.panel{background:#16222d;border:1px solid #344453;border-radius:8px;padding:12px}.preview-panel{min-width:0}h2{font-size:15px;margin:0 0 10px;color:#d6e8f3}.preview-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:10px;color:#a7bbc9;font-size:13px}.preview-box{display:flex;justify-content:center;align-items:flex-start;min-height:220px;overflow:hidden;background:#070b10;border-radius:5px;padding:8px}.frame-stage{position:relative;flex:none}iframe{position:absolute;left:0;top:0;border:0;transform-origin:top left;background:#071a20;max-width:none}aside{display:flex;flex-direction:column;gap:10px;min-width:0}.buttons{display:flex;flex-wrap:wrap;gap:6px}.buttons button{flex-grow:1}.buttons .wide{flex-basis:100%}.control-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.control-grid button{padding:7px 2px}.small{font-size:12px;color:#9fb5c6;margin:7px 0}.status{padding:8px 12px;border:1px solid #4f6f84;background:#203648;border-radius:6px;color:#d5ebf7;margin-bottom:10px;min-height:38px}.results{list-style:none;margin:0;padding:0;max-height:245px;overflow:auto}.results li{font-size:13px;border-bottom:1px solid #2a3b48;padding:7px 1px;overflow-wrap:anywhere}.pass{color:#a7e1ac}.fail{color:#ffb3a6}.info{color:#c3d5e5}.results b{display:inline-block;width:42px;font-size:11px}.results small{display:block;color:#a2b7c6;font-size:12px;padding-left:42px}pre{font:12px/1.4 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:265px;overflow:auto;margin:0;color:#c6dfed}.diagnostics{display:grid;grid-template-columns:1fr;gap:7px}.errors{color:#ffb8ac;max-height:110px}.action-controls{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.action-controls button{font-size:12px;padding:7px 3px}.select-short{max-width:95px}.summary{font-size:12px;color:#99b2c4;min-height:18px;margin-top:7px}.footer{font-size:12px;padding:0 16px 12px;color:#9bb2c4}@media(max-width:950px){.layout{grid-template-columns:minmax(0,1fr)}aside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.preview-box{min-height:180px}}@media(max-width:580px){aside{grid-template-columns:1fr}header{align-items:flex-start}.toolbar{width:100%}}
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>Rising Earth · QA</h1><p>Temporary development harness · excluded from deployment</p></div>
+    <div class="toolbar">
+      <label>Viewport <select id="viewport"><option value="1280,720">1280 × 720</option><option value="2560,1440">2560 × 1440</option><option value="390,844">390 × 844</option><option value="844,390">844 × 390</option><option value="320,568">320 × 568</option></select></label>
+      <button id="start" class="primary">Start / inspect</button>
+      <button id="new-game">New QA journey</button>
+      <button id="reload">Reload game</button>
+    </div>
+  </header>
+  <div class="layout">
+    <section class="panel preview-panel">
+      <div id="status" class="status">Loading game…</div>
+      <div class="preview-head"><span id="viewport-label">1280 × 720 CSS pixels</span><span id="scale-label">Visual scale only</span></div>
+      <div id="preview-box" class="preview-box"><div id="frame-stage" class="frame-stage"><iframe id="game-frame" title="Rising Earth game under test" src="./index.html" allow="autoplay; fullscreen" width="1280" height="720"></iframe></div></div>
+      <div class="summary" id="position-summary">Waiting for read-only game diagnostics.</div>
+      <section style="margin-top:12px"><h2>Test results</h2><ol id="results" class="results"></ol></section>
+    </section>
+    <aside>
+      <section class="panel">
+        <h2>Input & layout verification</h2>
+        <div class="buttons">
+          <button id="touch-suite" class="primary wide">Run touch suite</button>
+          <button id="layout-check">Check this layout</button><button id="all-layouts">All viewport layouts</button>
+          <button id="slider-check">Slider save & reload</button><button id="extreme-layouts">Maximum touch sizes</button>
+          <button id="binding-suite" class="wide">Complete binding suite</button>
+          <button id="render-sample" class="wide">30 s render samples · both desktop sizes</button>
+          <button id="touch-on">Touch controls on</button><button id="touch-off">Touch controls off</button>
+          <button id="inspect">Refresh diagnostics</button><button id="clear-results">Clear results</button>
+        </div>
+        <p class="small">Synthetic pointer events exercise the actual input handlers. Render samples measure 30 seconds per fixed view and report the active backend. Cloud Canvas compatibility results do not verify native WebGL or physical-device performance.</p>
+      </section>
+      <section class="panel">
+        <h2>Play using actual game inputs</h2>
+        <label>Hold duration <select id="duration" class="select-short"><option value="300">300 ms</option><option value="700">700 ms</option><option value="1000" selected>1000 ms</option><option value="1500">1500 ms</option></select></label>
+        <div class="control-grid"><button data-hold="forward,left">W + A</button><button data-hold="forward">W · Forward</button><button data-hold="forward,right">W + D</button><button data-hold="left">A · Left</button><button data-hold="back">S · Back</button><button data-hold="right">D · Right</button><button data-look="-1">Look left</button><button id="stop-input">Release inputs</button><button data-look="1">Look right</button></div>
+        <div class="action-controls"><button data-hold="attack">J · Strike</button><button data-tap="blast">K · Ki</button><button data-tap="dodge">L · Dodge</button><button data-hold="charge">Q · Charge</button><button data-hold="block">C · Guard</button><button data-tap="lock">R · Lock</button><button data-tap="jump">Jump</button><button data-tap="fly">F · Fly</button><button data-tap="interact">E · Talk</button><button id="dialogue-next">Continue talk</button><button data-tap="beam">V · Beam</button><button data-tap="senzu">H · Senzu</button><button data-hold="forward,sprint">Sprint</button><button data-hold="descend">Descend</button><button id="pause">Pause/menu</button><button id="ki-three">Ki × 3</button></div>
+        <p class="small">Movement is relative to the current game camera. Buttons honor both saved binding slots. These buttons use ordinary gameplay inputs.</p>
+      </section>
+      <section class="panel">
+        <h2>Imported fixture test · flight & techniques</h2>
+        <div class="buttons"><button id="technique-suite" class="primary wide">Run imported fixture suite</button><button id="restore-adventure" disabled>Restore original adventure</button></div>
+        <p class="small">Explicit test fixture: creates a post-Piccolo save with the normal progression module and loads it through the game’s Import save control. Tests flight, height control, Destructo Disc and cooldowns, then imports the original adventure again. This is not a manual campaign playthrough. No game state or localStorage is written directly.</p>
+      </section>
+      <section class="panel diagnostics"><h2>Read-only diagnostics</h2><pre id="diagnostics">Loading…</pre><h2>Observed errors</h2><pre id="errors" class="errors">None observed.</pre></section>
+    </aside>
+  </div>
+  <p class="footer">The game runs at the selected inner viewport. CSS scales only its displayed iframe, keeping target-size and layout assertions in the game’s own CSS pixels. Native GPU/device performance still requires real-device verification.</p>
+  <script type="module" src="./qa.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+.sites/
+.codex/
+node_modules/
+*.tar.gz
+dist/qa.html
+dist/qa.mjs
+tests/qa-output/

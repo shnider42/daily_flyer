@@ -1,0 +1,11 @@
+{
+  "name": "dfe-dragon-ball-rising-earth",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "DFE single-player Dragon Ball Z action RPG with three explorable worlds.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check dist/app.mjs"
+  }
+}
