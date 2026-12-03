@@ -38,13 +38,16 @@ export const GUNNER_BINDING_ACTIONS = Object.freeze([
   {id:'aimDown',label:'Aim down',group:'Gunner aiming',defaultCode:'ArrowDown'},
   {id:'aimLeft',label:'Aim left',group:'Gunner aiming',defaultCode:'ArrowLeft'},
   {id:'aimRight',label:'Aim right',group:'Gunner aiming',defaultCode:'ArrowRight'},
-  {id:'fire',label:'Fire station gun',group:'Gunner stations',defaultCode:'Space'},
+  {id:'fire',label:'Station action (fire / release / launch)',group:'Crew stations',defaultCode:'Space'},
   {id:'seat25',label:'25 mm station',group:'Gunner stations',defaultCode:'Digit1'},
   {id:'seat40',label:'40 mm station',group:'Gunner stations',defaultCode:'Digit2'},
   {id:'seat105',label:'105 mm station',group:'Gunner stations',defaultCode:'Digit3'},
   {id:'zoom',label:'Toggle sight zoom',group:'Gunner stations',defaultCode:'KeyZ'},
   {id:'recenter',label:'Centre gun sight',group:'Gunner stations',defaultCode:'KeyC'},
-  {id:'target',label:'Mark next target',group:'Gunner stations',defaultCode:'KeyT'},
+  {id:'target',label:'Next contact',group:'Crew stations',defaultCode:'KeyT'},
+  {id:'secondary',label:'Mark contact / station secondary action',group:'Crew stations',defaultCode:'KeyV'},
+  {id:'radar',label:'Toggle station radar',group:'Crew stations',defaultCode:'KeyR'},
+  {id:'countermeasure',label:'Station countermeasure',group:'Crew stations',defaultCode:'KeyX'},
   {id:'pause',label:'Pause gun station',group:'Gunner stations',defaultCode:'KeyP'},
 ].map(action=>Object.freeze(action)));
 export const DEFAULT_GUNNER_BINDINGS = Object.freeze(Object.fromEntries(GUNNER_BINDING_ACTIONS.map(({id,defaultCode})=>[id,defaultCode])));

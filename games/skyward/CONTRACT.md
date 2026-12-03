@@ -1,4 +1,4 @@
-# SKYWARD module contract · v0.13.0
+# SKYWARD module contract · v0.14.0
 
 Shared source: `games/skyward/public`. ES modules (`.mjs`), no build step; Three.js r160.1 is vendored at `vendor/three.module.js`. Units are meters, seconds, radians and meters/second. All ranges and flight performance are game abstractions.
 
@@ -9,6 +9,8 @@ Aircraft models use **+Z forward, +Y up, pilot-right −X and port/left +X**. He
 `campaign.mjs` exports `AIRCRAFT` (keyed object), `MISSIONS` (ordered 18-sortie campaign), `SPECIAL_MISSIONS`, `getMission(id)` and `getAircraft(id)`. `getMission` resolves special-operation IDs as well as campaign IDs/numbers. Mission shape: `{id,number?,title,year,era,location,aircraft,kind,biome,description,briefing:[strings],lesson,duration,weather:{wind,cloudBase,cloudTop,fog,timeOfDay},start:{x,y,z,heading,speed,airborne},runways:[{x,z,y,length,width,heading,label,carrier}],waypoints:[{x,y,z,radius,label}],enemies:[{id,type,aircraft,x,y,z,heading,speed,health}],targets:[{id,type,x,y,z,health,label}],goal:{...},historicalNote,sources:[urls]}`.
 
 `gunship-nightwatch` is Nightwatch Basin: `kind:'gunship'`, `aircraft:'ac130'`, one pilot and one gunner, eight ground objectives, night weather. Its `orbit:{x,z,radius,altitude,direction}` supplies the basin marker. Special missions have no campaign number and do not alter campaign progress. The AC-130 also supports ordinary free-flight handling; its shared weapon stations belong to the crew operation.
+
+`crew-missions.mjs` exports `CREW_MISSIONS`, `getCrewMission(id)` and `createCrewMission(aircraft,pilotMode='ai')`. The four additional mission IDs are `crew-ac130`, `crew-b17`, `crew-c47` and `crew-f14`, each `kind:'crew'` with `crewAircraft`, `crewPilotMode` and `goal:{type:'crew',task,duration:180,count,egress:5,...}`. `getCrewMission` returns `null` for unknown IDs. The app resolves these before campaign/operation lookup. They do not add campaign numbers or operation medals. The old `gunship-nightwatch` mission remains unchanged for legacy clients.
 
 Aircraft shape: {id,name,shortName,era,model,color,accent,maxSpeed,cruise,stallSpeed,acceleration,turnRate,climbRate,rollRate,health,gun,missiles,bombs,radar,stealth,vtol,role,summary}. Numeric speeds are simulation m/s. All twenty flyable profiles keep their own equipment and performance in independent multiplayer. The AC-130's three gun stations require crew mode.
 
@@ -51,7 +53,7 @@ Runways may set `airport:true` or `airfieldType:'airport'` for passenger-airport
 | `carrierCompatibility(aircraft,runway={width:40,length:310})` | Warning metadata, including `{level,label,warning,supported,allowed:true,assisted,takeoffSpeed,deckLength,halfSpan,laneClearance,wingClearance,oversized}`; never an aircraft-selection gate |
 | `aircraftChoice(id)` | A known flyable aircraft ID, with the arena fallback for an unknown value |
 
-Room modes are `squadron`, `crew`, `freeflight`, `dogfight`, `team-dogfight` and `coop`. Team dogfight and co-op require exactly four connected, ready pilots. Crew requires two. Other modes support two to four. `mapId` is `canyon` or `islands`. Both dogfight modes use durations of 180, 300, 600 or 1200 seconds, while co-op and mission squadron allow 1, 3 or 5 lives. A team dogfight assigns two pilots each to `blue` and `red`, allows the host to pick a wingmate in the lobby, and publishes the winning side at round end. Co-op maps use `coop-canyon` and `coop-islands` and share PvE objectives across the group.
+Room modes are `squadron`, `crew`, `freeflight`, `dogfight`, `team-dogfight` and `coop`. Team dogfight and co-op require exactly four connected, ready pilots. Generalized crew rooms add accepted `config:{crewAircraft,pilotMode:'human'|'ai'}` and support one to four humans subject to aircraft/station capacity. Human mode requires a connected pilot seat; AI mode excludes that seat from human selection. The legacy crew room without `crewAircraft` still requires two people. Other modes support two to four. `mapId` is `canyon` or `islands`. Both dogfight modes use durations of 180, 300, 600 or 1200 seconds, while co-op and mission squadron allow 1, 3 or 5 lives. A team dogfight assigns two pilots each to `blue` and `red`, allows the host to pick a wingmate in the lobby, and publishes the winning side at round end. Co-op maps use `coop-canyon` and `coop-islands` and share PvE objectives across the group.
 
 Each independent roster entry carries `aircraft`, supported `loadout:'balanced'|'intercept'|'strike'|'recon'` and `startMode:'airborne'|'high'|'runway'|'carrier'`, and `payload:'conventional'|'atomic'|'hydrogen'|'tsar'`. The accepted choices apply to ordinary missions as well as arena modes and remain fixed until another sortie. High starts are 6,500 game metres AGL at the normal airborne horizontal spawn. Multiplayer runway starts are hot; solo free-flight setup can request a cold runway start. `lifeId` changes deterministic respawn placement and separates a replacement from its predecessor. All twenty aircraft can attempt a carrier departure under the modeled assistance and risk.
 
@@ -159,9 +161,42 @@ New carrier infrastructure uses a 310-by-40-metre deck with `launchLaneX:-4.8`; 
 
 `airframes.mjs` exports `AIRFRAME_BOUNDS` and `modeledAirframeBounds(aircraft)`. These `{min,max}` records describe the generated game models in their aircraft-local frame, not operational aircraft measurements. `carrierObstacleTime` transforms that envelope through the aircraft attitude into the runway frame, expands the shared solid boxes by the envelope, and returns the earliest swept hit fraction or `null`. It is a conservative envelope collision, not a per-triangle airframe simulation. A stationary spawn does not fail merely because the chosen plane is large; an actual intersection on a roll, taxi or flight path causes the collision. The normal performance profile remains unchanged, with Hellcat launch assistance and Harrier hover handled by their existing flight rules.
 
-## Shared crew state
+## Shared aircraft crew
 
-Gunship missions add `.crew`:
+`crew-aircraft.mjs` exports `CREW_AIRCRAFT`, `CREW_STATIONS`, `getCrewAircraft(id)` (`getCrewProfile` alias), `getCrewSeat(aircraft,seat)`, `getCrewStation(id)`, `getCrewStations(aircraft)`, `crewMissionId(aircraft)`, `crewAircraftFromMission(id)`, `validateCrewInput(input,aircraft,ownedSeat)` and `validateCrewAction(action,aircraft,ownedSeat)`. Unknown aircraft/stations return `null`; invalid controls/actions return `null`. The validators strip unrelated fields and reject values outside a station's permitted shape and bounds. Roles describe fictional game duties, not a complete historical crew manifest.
+
+| Aircraft | Station IDs | Human capacity / AI-pilot human capacity |
+| --- | --- | --- |
+| `ac130` | `pilot`, `25mm`, `40mm`, `105mm`, `ac130-observer` | 4 / 4 |
+| `b17` | `pilot`, `b17-top`, `b17-tail`, `b17-bombardier`, `b17-observer` | 4 / 4 |
+| `c47` | `pilot`, `c47-navigator`, `c47-loadmaster` | 3 / 2 |
+| `f14` | `pilot`, `f14-rio` | 2 / 1 |
+
+The profile shape is `{id,aircraft,name,description,missionId,maxPlayers,seats}`. Every seat has an `id`, gameplay `role`, label, description and allowed `actions`. Nonpilot station definitions add `kind`, aim limits, aircraft-local mount, base azimuth/elevation, normal/zoom FOV and weapon/duty metadata. The top and tail B-17 turrets have different origins and firing arcs. AC-130 stations remain port-facing. Empty stations receive no automatic gunner or specialist actions.
+
+`sim.configureCrew({players,playerId,hostId,pilotMode})` builds the accepted crew. Roster members are `{id,name,seat,role,connected}` and station IDs are unique. `.worldAuthority` follows `playerId === hostId`, independently of the local seat; `.localCrewId` retains that browser's identity while `.player.id` is the world host's shared-aircraft identity. Local solo setup uses one member with ID `local` and `pilotMode:'ai'`. `configureMultiplayer` routes a `kind:'crew'` mission through the same crew setup. Only the authority advances the shared aircraft, weapons, AI and objective; replicas apply snapshots without predicting an additional plane.
+
+Generalized `.crew` extends the compatible station state with `{profile,pilotMode,pilotId,members,seats,mark,markedTargets,marks,ai,pilotStatus,taskComplete,releaseReady,bombAim,lockProgress,targetId}`. `stations[stationId]` holds independent `{ammo,cooldown,shots}`. `seats[seatId]` records that occupant's bounded input and `memberId`. `mark` is a temporary shared world point/contact with `{x,y,z,targetId,label,by,seat,at,expiresAt}`; `marks` counts distinct contacts. The latest gunner compatibility fields do not grant a different occupant control over that station.
+
+`sim.applyCrewInput(input,playerId,{reset:false})` validates the member's owned seat. Pilot shape is `{seat:'pilot',roll,pitch,yaw,throttle,fire}` with axes in `[-1,1]` and throttle in `[0,1]`. Other seats use `{seat,yaw,pitch,fire}` with their own traverse bounds. Independent per-member leases expire after 0.35 simulation seconds; each station keeps a bounded pending trigger press so a brief click between ticks survives. Guns support held fire. Bomb, drop, missile and observation duties act on a fresh press, not repeated held input. `sim.clearCrewInputs(playerId=null)` cancels held and pending intent. `sim.updateRoster(players)` updates connectivity and clears disconnected members.
+
+`sim.applyCrewAction(action,playerId)` accepts only the assigned role's commands. `target` selects a valid contact; `mark` projects the current sight onto a visible contact or terrain and shares it with the crew. The host performs damage, payload motion and inventory changes rather than accepting those claims from clients.
+
+| Role | Permitted discrete actions |
+| --- | --- |
+| Pilot | `startup`, `gear`, `flaps`, `brake`, `level`, `target`, `radar`, `missile`, `payload`, `fire`, `countermeasure`, `flare`, `chaff`, `ecm` |
+| Gunner | `target`, `fire` |
+| Bombardier / loadmaster | `target`, `payload`, `mark` |
+| Observer / navigator | `target`, `mark` |
+| Radar intercept officer (`rio`) | `target`, `mark`, `radar`, `missile`, `countermeasure`, `flare`, `chaff`, `ecm` |
+
+A connected bombardier/loadmaster owns payload release, and a connected RIO owns missile release; the human pilot cannot override those occupied duties. The AI pilot only flies. It follows the mission orbit/route or intercept while maintaining bounded bank, pitch and terrain clearance. Missing human-pilot input activates AI holding behavior until fresh pilot controls arrive.
+
+Crew objectives use simulation time: survive the 180-second circuit for completion, or achieve the optional crew objective and finish after five seconds of extraction. B-17 bombing, AC-130 ground targets, C-47 drop deliveries and F-14 air kills supply the optional count. Unoccupied specialist stations therefore do not make a partially filled crew unwinnable. Destruction still fails the shared sortie. `crew.releaseReady` is role guidance derived from the actual predicted bomb impact or drop envelope. Crew snapshots include the shared player, all station stores/aim state, marks, targeting and results. Crew flights are excluded from operation medals and the solo logbook by `buildSortieReport`.
+
+### Legacy Nightwatch state
+
+The original `kind:'gunship'` mission retains this `.crew` shape when no generalized profile is configured:
 
 ```js
 {
@@ -182,9 +217,11 @@ Gunship snapshots additionally contain the canonical `player` and `crew`. The gu
 
 ## Gun stations and rendering
 
-`gunship.mjs` exports `GUNSHIP_SEATS`, `GUNSHIP_STATIONS`, `GUNSHIP_AIM_LIMITS`, `GUNSHIP_INPUT_TIMEOUT`, `GUNSHIP_BASE_ELEVATION`, `getGunshipStation(id)`, `clampCrewInput(input)`, `createGunshipCrewState()` and `gunshipStationPose(plane,seat,aim,groundOffset=0)`.
+`gunship.mjs` exports `GUNSHIP_SEATS`, `GUNSHIP_STATIONS`, `GUNSHIP_AIM_LIMITS`, `GUNSHIP_INPUT_TIMEOUT`, `GUNSHIP_BASE_ELEVATION`, `getGunshipStation(id)`, `clampCrewInput(input)`, `createGunshipCrewState(aircraft=null)` and `gunshipStationPose(plane,seat,aim,groundOffset=0)`. The constants retain the three legacy AC-130 guns. `getGunshipStation` and the pose/clamping helpers resolve all defined nonpilot stations; a configured aircraft creates stores for its own stations. Passing no aircraft preserves legacy initialization.
 
 Station IDs are `'25mm'`, `'40mm'`, `'105mm'`. Definitions hold labels, role, local mount, barrel length, normal/zoom FOV and game ammunition/cadence/damage/splash/ballistic values. Local input clamps yaw to `[-0.6,0.6]` and pitch to `[-0.6,0.55]` radians. Positive sight yaw moves screen-right toward the nose; positive pitch raises the sight above its default −0.43-radian local elevation. Network validation rejects malformed or out-of-range values instead of clamping them.
+
+Those limits apply to the legacy AC-130 stations. New stations use their own `aimLimits`, `baseAzimuth` and `baseElevation`. The same quaternion-based pose supplies camera, muzzle and sight directions for top/rear turrets, downward bombsights, optical stations and the F-14 rear cockpit. The new renderer panels are selected by station kind and do not add simulation authority.
 
 `gunshipStationPose` returns `{station,mount,origin,eye,position,target,direction,up,fov,yaw,pitch}`. `position` aliases the eye; `origin` is the muzzle. Both follow the aircraft quaternion. `aim.zoom` selects the configured FOV. The optional visual ground offset matches model/camera placement; authoritative shells omit it.
 
@@ -234,60 +271,63 @@ If destruction ends the local sortie (`status:'failed'` and a crashed/dead playe
 
 ## Input and room transport
 
-`controls.mjs` owns pilot input. `gunner-controls.mjs` exports `GunnerControls`; `.read(dt)` returns `{seat,yaw,pitch,fire,zoom}`. Only the role's controller is active. `setActive`, `clear`, `reset`, `selectSeat`, `toggleZoom` and `recenter` manage state. Zoom stays local.
+`controls.mjs` owns pilot input. `gunner-controls.mjs` exports `GunnerControls`; `.read(dt)` returns `{seat,yaw,pitch,fire,zoom}`. Only the role's controller is active. `configure({seats,seat})` restricts available stations; generalized crew flights supply only the member's assigned seat. `setActive`, `clear`, `reset`, `selectSeat`, `toggleZoom` and `recenter` manage state. Zoom stays local.
 
-Desktop gunner defaults: mouse or arrows aim, primary mouse button/Space fire, 1/2/3 select stations, Z zooms, C centres, T marks the next target, Escape/P pauses. `settings.gunnerBindings` is independently remappable from pilot `keyBindings` in Setup → Keyboard. Touch defaults: left AIM, right FIRE; releasing AIM holds the sight. Swap thumbs reverses those sides. Visible tools are `25 MM`, `40 MM`, `105 MM`, `ZOOM`, `CENTRE`, `NEXT TARGET`. Pointer cancellation, blur, resize, visibility loss and pause clear held input.
+Desktop crew defaults: mouse or arrows aim; primary mouse button/Space performs the station's primary duty (held turret fire, a fresh press to mark or release a bomb, drop or missile). Z zooms, C centres, T selects the next contact, V marks where allowed, R toggles RIO radar, X deploys RIO countermeasures, and Escape/P pauses. The 1/2/3 station shortcuts remain available only in legacy Nightwatch. `settings.gunnerBindings` is independently remappable from pilot `keyBindings` in Setup → Keyboard → Aircraft crew controls. Touch defaults to left AIM and a right station-action button; releasing AIM holds the sight. Swap thumbs reverses those sides. Zoom, centre, next contact and permitted specialist actions remain visible. Pointer cancellation, blur, resize, visibility loss and pause clear held input.
 
-`network.mjs` exports `SquadronClient({onStatus,onRoster,onStart,onWorld,onAction,onCrewInput,onLobby,onEnd,url?})`.
+`network.mjs` exports `SquadronClient({onStatus,onRoster,onStart,onWorld,onAction,onCrewInput,onCrewAction,onLobby,onEnd,url?})`.
 
 | Method | Purpose |
 | --- | --- |
-| `create(name,missionId,options={})` | Creates a room; options accept `{mode,mapId,durationSeconds,lives,aircraft,startMode,payload}` or a nested `config` plus loadout |
-| `join(code,name,options={})` | Joins a lobby with optional `{aircraft,startMode,payload}` |
+| `create(name,missionId,options={})` | Creates a room; config accepts `{mode,mapId,durationSeconds,lives,crewAircraft,pilotMode}` directly or nested under `config`; options also accept loadout fields and an initial crew `seat` |
+| `join(code,name,options={})` | Joins a lobby with optional `{aircraft,startMode,payload,loadout,seat}`; omitted crew seat chooses the first available station |
 | `configure(config)` | Host-only lobby configuration; include `missionId` for an atomic mode/mission change |
 | `setMission(id)` | Legacy host lobby mission selection |
 | `setLoadout(aircraft,startMode,payload,loadout)` | Changes the caller's lobby selection; an equivalent object argument is accepted |
+| `selectCrewSeat(seat)` | Reserves a unique available station in a generalized crew lobby; AI mode excludes the pilot seat |
 | `ready(bool=true)` | Guest readiness in the lobby; the host remains ready |
 | `start(id=this.missionId)` | Host starts/replays a sortie with a new run ID |
 | `returnToLobby()` | Host returns all members to the same lobby without closing the room |
 | `sendPose(player)`, `sendWorld(snapshot)` | Bounded pose and host snapshot publishing |
 | `sendAction(action)` | Guest independent-aircraft intent; accepts a name string or `{name,targetId}` |
-| `sendCrewInput(input,{reset:false})` | Guest gunner intent; options are optional |
+| `sendCrewInput(input,{reset:false})` | Guest pilot or assigned-station intent; the host applies its own controls locally |
+| `sendCrewAction(action)` | Guest role-permitted command, as a name string or `{name,targetId}`; the host applies its own actions locally |
 | `samplePlayers()`, `samplePilot()` | Interpolated independent aircraft or the crew's shared pilot pose |
 | `leave()` | Leaves the room; explicit host departure ends it |
 
-Properties include `code`, `id`, `isHost`, `connected`, `latency`, `roster`, `mode`, `role` (`pilot`/`gunner`), `maxPlayers`, `hostId`, `missionId`, `config`, `aircraft`, `startMode`, `payload`, `loadout`, `roomState`, `paused` and `hostStale`. A roster entry is `{id,name,isHost,role,ready,connected,aircraft,startMode,payload,loadout?}`; the standard loadout may be omitted for legacy compatibility. Private reconnect tokens never appear in the roster.
+Properties include `code`, `id`, `isHost`, `connected`, `latency`, `roster`, `mode`, `role`, `seat`, `maxPlayers`, `hostId`, `missionId`, `config`, `aircraft`, `startMode`, `payload`, `loadout`, `roomState`, `paused` and `hostStale`. A roster entry is `{id,name,isHost,role,seat?,ready,connected,aircraft,startMode,payload,loadout?}`; the standard loadout and generalized seat may be omitted for legacy compatibility. Generalized `role` derives from the accepted station (`pilot`, `gunner`, `bombardier`, `observer`, `loadmaster` or `rio`). `maxPlayers` is the accepted human capacity, including the reduction when AI occupies a limited-seat aircraft's pilot position. Private reconnect tokens never appear in the roster.
 
 Callbacks are:
 
 ```js
-onStart({ missionId, seed, runId, mode, role, config, players, hostId })
+onStart({ missionId, seed, runId, mode, role, seat, config, players, hostId })
 onRoster(players)
 onWorld(snapshot)
 onAction({ action, playerId, player, runId, lifeId, actionId, seq })
 onCrewInput({ playerId, input, seq, reset })
+onCrewAction({ playerId, seat, action, seq, actionId })
 onLobby({ missionId, mode, config, players, hostId })
 onEnd(message)
 onStatus(status, message)
 ```
 
-Read local identity from `team.id`. On the host, forward `onAction` as `sim.applyRemoteAction(data.action,data.player,data)`; spreading `data.action` is incorrect because a valid action can be a string. Guests apply host snapshots. `onLobby` tears down the current simulation/UI and displays the room; `onStart` builds a fresh simulation from accepted config and roster. Use `configure({...config,missionId})` when switching into or out of the fixed AC-130 operation.
+Read local identity from `team.id`. On the host, forward `onAction` as `sim.applyRemoteAction(data.action,data.player,data)`; spreading `data.action` is incorrect because a valid action can be a string. Forward `onCrewInput` to `sim.applyCrewInput(data.input,data.playerId,{reset:data.reset})` and `onCrewAction` to `sim.applyCrewAction(data.action,data.playerId)`. Guests apply host snapshots. `onRoster` updates accepted local role/seat before the callback; the app updates the lobby selection or calls `sim.updateRoster(players)` during flight. `onLobby` tears down the current simulation/UI and displays the room; `onStart` builds a fresh simulation from accepted config and roster. Use `configure({...config,missionId})` for an atomic mode/aircraft change.
 
-All independent rooms need 2–4 connected, ready pilots to start. Crew rooms need exactly two: creator pilots, guest guns. The server derives crew roles and fixed AC-130 loadout from mission/membership; only the host starts a sortie or supplies world updates. Crew guests cannot send aircraft poses or independent combat actions. `samplePlayers()` returns no extra aircraft in crew mode; the guest uses `samplePilot()` for its shared rendered pose.
+Independent rooms need 2–4 connected, ready pilots to start, with exactly four required by team dogfight and co-op. Generalized crew rooms start with 1–4 ready humans according to profile capacity. Human pilot mode requires a connected member assigned `pilot`; AI mode reserves that position for the NPC. Station reservations remain unique, including during reconnect grace, and cannot change during flight. Changing aircraft/pilot configuration clears guest readiness; changing one's station clears that guest's readiness, and a host station change clears guest readiness. The server derives roles and the common aircraft/loadout from accepted config and stations. Only the host starts a sortie, sends the shared pose or supplies world updates, even if a guest is the human pilot. Every guest uses role-owned inputs/actions and cannot submit an independent aircraft pose or combat claim. `samplePlayers()` returns no extra aircraft in crew mode; `samplePilot()` samples the host-identified shared aircraft. Legacy rooms without `crewAircraft` retain exactly two people: creator pilot and guest switching the three AC-130 guns.
 
 Poses and sustained crew inputs send at up to 15 Hz; crew trigger edges send promptly. Host worlds send at up to 10 Hz, with a queued final update flushed even when the render loop stops publishing. Pose sampling uses 100 ms interpolation delay and at most 150 ms extrapolation. Quaternion reconstruction keeps interpolation and bounded angular prediction continuous through vertical attitudes. Pose fields include `lifeId`, target/radar state, ground/gear/hover/brake state and the validated movement/store shape; identity and accepted aircraft come from the connection/roster, not the pose.
 
-Modern clients advertise `flightProtocol:2` alongside the existing hello protocol version. A modern/configured room requires its `runId`, per-pilot `lifeId` and monotonic pose/action/world sequences regardless of a guest's claimed capabilities. Compatibility omission is restricted to old, unconfigured rooms. Crew input always requires its current run ID and sequence. The relay assigns each accepted independent action a unique `actionId` derived from the run and server counter, strips unrelated fields and never accepts guest world/score updates. Host participant snapshots validate roster identity and nondecreasing life/damage/score state; a new generation clears the previous stored pose. Client interpolation also drops old-generation history.
+Modern clients advertise `flightProtocol:2` alongside the existing hello protocol version. A modern/configured room requires its `runId`, per-pilot `lifeId` and monotonic pose/action/world sequences regardless of a guest's claimed capabilities. Generalized crew rooms always enforce modern run validation. Compatibility omission is restricted to old, unconfigured rooms. Crew input and crew actions require the current run ID and separate monotonic sequences; reconnect preserves both sequence floors. The relay derives station ownership from the authenticated member and validates actions against that role. It assigns accepted actions an `actionId`, strips unrelated fields and never accepts guest world/score updates. Host participant snapshots validate roster identity and nondecreasing life/damage/score state; a new generation clears the previous stored pose. Client interpolation also drops old-generation history.
 
-Ordinary trigger release sends `fire:false` without reset, preserving one brief click until the next host physics tick. Pause, blur, pointer cancellation and controller deactivation send `sendCrewInput({...input,fire:false},{reset:true})`; reset is valid only with `fire:false`. Cancellation bypasses client aim coalescing. The relay prioritizes one cancellation after an accepted press, including after its normal release, and rate-limits repeated resets. The host forwards the callback flag through `sim.applyCrewInput(input,playerId,{reset})`, cancelling both held fire and an unticked click. Server-originated disconnect, replacement and pilot-pause stops also set `reset:true`.
+Ordinary trigger release sends `fire:false` without reset, preserving one brief click until the next host physics tick. Pause, blur, pointer cancellation and controller deactivation send `sendCrewInput({...input,fire:false},{reset:true})`; reset is valid only with `fire:false`, and pilot resets zero roll/pitch/yaw. Cancellation bypasses client aim coalescing. The relay prioritizes one cancellation after an accepted press, including after its normal release, and rate-limits repeated resets. The host forwards the callback flag through `sim.applyCrewInput(input,playerId,{reset})`, cancelling both held fire and an unticked click. Server-originated disconnect, replacement and host-pause stops also set `reset:true`.
 
 ### Room lifecycle and pause
 
-Pilot pause pauses both crew members; gunner pause stops their guns while the pilot continues. Independent arena menus do not pause flight or the dogfight timer. An ordinary mission's living host can pause the shared world, while a dead/spectating host keeps ticking. Local aircraft death is a participant state change, never a transport leave or room-end operation. Guests with no remaining lives stay connected and can spectate another living, connected pilot.
+Local solo crew pause stops the simulation. In a shared-aircraft room, host pause stops the whole aircraft/world regardless of the host's seat; guest pause releases only that member's station. A guest pilot's expired input lease activates AI holding behavior until fresh controls arrive. In legacy Nightwatch the host is always the pilot, preserving the original pause behavior. Independent arena menus do not pause flight or the dogfight timer. An ordinary mission's living host can pause the shared world, while a dead/spectating host keeps ticking. Local aircraft death is a participant state change, never a transport leave or room-end operation. Guests with no remaining lives stay connected and can spectate another living, connected pilot.
 
 Host replay creates a fresh `runId`, clears previous poses/world/action state and resets lives/score through the new simulation. `returnToLobby()` clears the active run and world, preserves room membership and loadout choices, keeps the host ready and makes guests unready. The client suspends flight traffic and cancels pending old-world sends during an outbound replay/lobby transition. A successful `start`/`lobby` acknowledgment, or an error, resolves the transition. Late fresh joins are rejected while flying; return to the lobby before adding another pilot.
 
-The host can regroup during any mode through **Regroup in squadron room** in the pause menu, including untimed free flight. After the result screen it can replay or return the squadron to the lobby. During an active independent-aircraft sortie, guests stay in the flight/spectator flow until the host regroups them; changing to a lobby screen must not leave a frozen guest aircraft behind. The existing crew gunner's return-to-room view remains available because that role does not own an independent aircraft.
+The host can regroup during any mode through **Regroup in squadron room** in the pause menu, including untimed free flight. After the result screen it can replay or return the squadron to the lobby. During an active independent-aircraft sortie, guests stay in the flight/spectator flow until the host regroups them; changing to a lobby screen must not leave a frozen guest aircraft behind. A crew guest's return-to-room view releases their controls while preserving the assigned station and shared sortie; seat/config changes still require the host to regroup.
 
 Authenticated reconnect retains accepted loadout, life generation, sequence floors and the latest host world. The default grace period is 20 seconds. A host disconnect pauses the room; failed host recovery ends it. A guest disconnect stops crew fire where applicable and updates connected state. A replacement connection closes the older connection. Crew pause/disconnect/replacement resets fire, and interruption requires a released trigger before shooting resumes. There is no host migration or public room listing.
 
@@ -297,8 +337,12 @@ Rooms live in one server process's memory, expire after 90 minutes and disappear
 
 `multiplayer-ui.mjs` exports `formatRoundTime`, `formatKD`, `rankedPilots`, `scoreboardMarkup`, `spectatorCandidates`, `chooseSpectator` and `aircraftLoadoutNote`. Standings sort by kills descending, deaths ascending, then callsign; the displayed K/D is a dash for zero deaths. HTML score rows escape pilot-supplied text. Spectator candidates exclude self, disconnected pilots and dead aircraft. Equipment notes describe each profile's actual weapons and warn about mission payload requirements without forbidding a selection. Carrier warning text likewise does not disable launch or modify a selected profile.
 
+`crew-ui.mjs` exports `crewAircraftOptions`, `availableCrewSeats`, `crewSeatOptions`, `crewAircraftCards`, `crewStationList`, `crewSeatDescription`, `crewPrimaryLabel` and `crewOccupancyMarkup`. These helpers render solo/room choices, exclude the AI pilot seat and label occupied or reserved stations. The accepted roster is authoritative; disabled options and local validation do not replace relay validation. `crew-flight.css` styles the role-specific HUD/tools while the app reads shared stores, marks, bomb impact and lock/drop guidance from simulation state.
+
 ## Verification boundary
 
 Run `node --test games/skyward/tests/*.test.mjs` from the repository root. The suites cover the campaign and crew regressions alongside arena equipment, terrain cover, collision, elapsed round time, lives/respawns, model and effect geometry, worker behavior, and input/UI contracts. Combat coverage includes addressed receipts, event-tail fallback, life/run deduplication, camera-relative directions, reduced-motion reactions, effect/smoke budgets, audio synthesis/mixing limits and the actual app's fatal-destruction display before debrief. Real WebSocket tests include actual host/guest simulations, weapon attribution, host death, authenticated recovery, room replay and old-run/old-life rejection.
+
+`multicrew-network.test.mjs` covers all four aircraft's AI-pilot launch/capacity, unique seats, malformed config, required human pilot, accepted client role/seat updates, role/action validation, simultaneous crew inputs and guest-pilot recovery. Its four-client B-17 test runs actual host/replica simulations with a host bombardier, guest pilot and two gunners, checking separate turret ammunition and the same host-identified aircraft in every replica. Crew simulation/UI/input suites cover local AI sorties, optional-objective/circuit completion, role duties, aim arcs and remappable controls. These checks complement the unchanged legacy Nightwatch tests.
 
 Canvas/native raster checks and browser smoke tests can verify the software path when WebGL is unavailable. They do not establish actual GPU output, sustained device performance, physical iPhone/Safari input behavior, speaker loudness/reproduction, or independent internet-connection multiplayer quality. Keep those hardware and deployment checks separate from passing source-level tests; do not infer a frame-rate promise from simulation frequency or synthetic timing.

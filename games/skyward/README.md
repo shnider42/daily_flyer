@@ -6,6 +6,8 @@ The v0.6.1 combat feedback (directional hit warnings, impact/explosion audio, ca
 
 **v0.13.0 adds a live attitude indicator, measured vertical speed, MSL altitude and a dedicated Instruments settings section.** Camera drag now defaults to the opposite direction from v0.12, with independent horizontal and vertical inversion switches. The distinct engine sounds, adjustable outside views, flight-controls reference, lighting and explosions introduced in v0.11.0 remain available.
 
+**v0.14.0 adds shared crew flights in the B-17, AC-130, C-47 and F-14.** Choose a gun, bombsight, observation station, cargo door or radar seat. Fly locally with an AI pilot, or reserve separate stations in a private room with a human or AI pilot. The room host can occupy any available station; hosting no longer requires piloting the aircraft.
+
 ## Run
 
 Node 22 or later. Dependencies are vendored with their licenses; no package installation or external asset service is required.
@@ -45,7 +47,7 @@ Successful operations end with a real new landing, idle thrust, and a braked sto
 
 **Bronze** requires completion. **Silver** and **Gold** add the time and remaining-airframe requirements shown in the briefing. The medal clock covers the whole sortie through landing and never ends the flight itself. Moving enemies, attacks and objective deadlines in the six new operations can change or lose the mission. Personal bests rank medal first, then elapsed time, then remaining health. Comparisons use the same aircraft, handling, auto-level, loadout, weather and authored medal rules. Changing handling or resuming a checkpoint keeps a useful flight log but makes that attempt ineligible for a medal or record.
 
-**Flight log** is available from the main menu and solo debrief. It keeps the most recent 24 solo flights, operation bests, and lifetime/per-aircraft totals for time airborne, distance, landings and objectives. Touchdown reports include descent rate and a game quality label. End a free flight from the pause menu to record it; unfinished restarts are marked as ended, and flights ended before ten seconds are omitted. Multiplayer and AC-130 crew scores retain their existing room log rather than entering this solo history. History saves only in this browser under a separate storage key; campaign progress is not overwritten. When browser storage fails, the current tab retains the result and tells the pilot it could not persist it.
+**Flight log** is available from the main menu and solo debrief. It keeps the most recent 24 solo flights, operation bests, and lifetime/per-aircraft totals for time airborne, distance, landings and objectives. Touchdown reports include descent rate and a game quality label. End a free flight from the pause menu to record it; unfinished restarts are marked as ended, and flights ended before ten seconds are omitted. Multiplayer and crew flights show their sortie results without entering this solo history. History saves only in this browser under a separate storage key; campaign progress is not overwritten. When browser storage fails, the current tab retains the result and tells the pilot it could not persist it.
 
 ## Living theaters and airborne bosses
 
@@ -115,7 +117,7 @@ Last Light stays playable after release through detonation and escape. Other cam
 | Co-op operations | Exactly 4 pilots | Razorback Strike or Island Intercept, with shared objectives and 1, 3 or 5 lives per pilot |
 | Free flight | 2–4 independent pilots | Untimed, no player-versus-player damage, unlimited replacement aircraft |
 | Mission squadron | 2–4 independent pilots | Shared campaign objectives; 1, 3, or 5 lives per pilot, default 3; spectate when lives run out |
-| AC-130 crew | Exactly 2 | One pilot and one gunner share Nightwatch's aircraft, weapons and mission result |
+| Shared aircraft | 1–4 humans, depending on aircraft and pilot choice | A human or AI pilot flies one aircraft with separately occupied crew stations and a shared result |
 
 1. Choose the mode and pick a map for a dogfight, free flight or co-op operation. Set the round length or lives for the selected mode.
 2. Each independent pilot chooses an aircraft and **Already in the air**, **High altitude**, **Runway · engine running**, or **Aircraft carrier · attempt any aircraft**. Create a squadron, then share its six-character code or invite link.
@@ -133,7 +135,7 @@ Dogfight time follows actual elapsed host time, separately from the bounded phys
 
 ### Bailout and desktop controls
 
-After critical combat damage, use **Bail out** or **Y** once the aircraft has enough clearance and has slowed below the escape limit. A disabling hit can leave a short window to escape. Wind carries the parachute and landing terrain determines whether the pilot survives. A successful bailout still costs the aircraft and counts as a multiplayer loss. The shared AC-130 crew operation and passenger services handle their own flight outcomes.
+After critical combat damage, use **Bail out** or **Y** once the aircraft has enough clearance and has slowed below the escape limit. A disabling hit can leave a short window to escape. Wind carries the parachute and landing terrain determines whether the pilot survives. A successful bailout still costs the aircraft and counts as a multiplayer loss. Shared-aircraft crew operations and passenger services handle their own flight outcomes.
 
 Desktop flight buttons are larger and show their assigned keys. Hold the **Fire** button or your gun key to fire. Use **Setup → Keyboard** to change the flight shortcuts, including bailout.
 
@@ -176,41 +178,44 @@ The HUD altitude is explicitly **metres/feet above ground level (AGL)**, includi
 
 Each briefing includes a short historical note and links to museum, military-history, or NATO sources. Distances and engagement behavior are intentionally compressed; this is an approachable game, not flight or weapons training.
 
-## Nightwatch Basin · AC-130 crew
+## Shared aircraft and AI pilots
 
-Nightwatch is a separate, fictional night operation with eight ground objectives. It is available immediately under **Fly together**, outside the eighteen-sortie campaign; completing it does not change campaign progress.
+Open **Crew flight** from the hangar, choose an aircraft and a nonpilot station, then select **Fly with AI pilot**. This starts a local solo crew flight without a network room. The AI flies the route while the human operates the selected station.
 
-1. Open **Fly together**, select **AC-130 crew · pilot + gunner** under **Mode**, and choose **Create a squadron**. The creator is the pilot.
-2. Use **Copy invite** or share the six-character squadron code. The second player joins as gunner and selects **Ready for the gunner seat**.
-3. The pilot selects **Launch AC-130 crew →**. Both players begin aboard the same airborne aircraft.
+For friends, choose **Set up a shared crew room**, or open **Multiplayer → Shared aircraft · crew stations**. Select the shared aircraft and human or AI pilot, then create a room and share its code. Each person reserves an available station before takeoff and marks themselves ready. A human-pilot room cannot launch without a connected player in the pilot seat. The flight lead may be the bombardier, gunner or another crew member while a guest flies. Stations remain fixed until the room regroups.
 
-The compound starts off the aircraft's left wing, near the default gun sight. The pilot uses the existing flight controls and camera choices to fly a gentle left orbit around the basin. The gunner stays in first person and switches between three port-side stations:
+| Aircraft / operation | Available stations | Humans with human pilot | Humans with AI pilot |
+| --- | --- | --- | --- |
+| B-17 / Fortress Passage | Pilot, dorsal turret, tail turret, bombardier, navigator/observer | Up to 4 | Up to 4 |
+| AC-130 / Nightwatch Crew | Pilot, 25 mm, 40 mm, 105 mm, sensor operator | Up to 4 | Up to 4 |
+| C-47 / Dakota Drop Crew | Pilot, navigator/observer, loadmaster | Up to 3 | Up to 2 |
+| F-14 / Tomcat Intercept Crew | Pilot, radar intercept officer | Up to 2 | 1 |
 
-| Station | Default key | Game behavior |
-| --- | --- | --- |
-| 25 MM | 1 | Rapid cannon with a large ammunition supply and a small blast |
-| 40 MM | 2 | Slower cannon with a stronger hit and a medium blast |
-| 105 MM | 3 | Heavy shell with a broad blast and a longer reload |
+Each aircraft has one shared position, health state and mission result. Turrets have independent ammunition and reload times, so two occupied B-17 turrets or AC-130 guns can fire simultaneously. Guns use actual moving projectiles, bounded traverse and terrain collision. Their sights rotate with the aircraft; the pilot's attitude determines which arcs a gunner can reach. Empty stations remain unmanned.
 
-Every station retains its own ammunition and reload timer when you switch. Shells travel through the world, hit terrain and damage ground targets; choosing **NEXT TARGET** only changes the marked objective. The guns and sight turn with the aircraft, so the pilot's bank and heading determine what the gunner can reach. **AIM LIMIT · ASK PILOT TO TURN** indicates a traverse limit.
+The bombardier aligns the predicted **IMPACT** cross with a ground objective and releases bombs. The observer uses an optical sight to mark a contact or terrain point for the whole crew. The C-47 navigator identifies the drop zone while the loadmaster releases paratroopers within the altitude, speed and position window. The F-14 radar officer selects contacts, controls radar, builds a missile lock, launches missiles and deploys countermeasures. When a bombardier/loadmaster or radar officer occupies the corresponding seat, the pilot's payload or missile release is delegated to that crew member.
 
-### Gunner controls
+All four crew operations use a **180-second circuit**. Keeping the shared aircraft alive completes the circuit; completing the optional bombing, ground, drop or intercept objective starts a five-second extraction and can finish the sortie earlier. This lets a solo observer or a partially filled crew play a complete sortie. Crew results do not advance the chronological campaign or enter the solo flight log.
 
-| Input | Action |
+### Crew controls
+
+| Default input | Action |
 | --- | --- |
-| Move mouse over the view, or arrow keys | Aim the selected station |
-| Hold primary mouse button or Space | Fire; a short click fires once when the station is ready |
-| 1 / 2 / 3 | Switch 25 mm / 40 mm / 105 mm station |
-| Z / **ZOOM** | Toggle sight zoom |
-| C / **CENTRE** | Centre the sight relative to the aircraft |
-| T / **NEXT TARGET** | Mark the next ground objective |
-| Escape / P | Pause the gun station |
+| Move mouse over the view, or arrow keys | Aim the station within its traverse limits |
+| Primary mouse button / Space | Station action: hold to fire a gun; press once to drop a bomb, release paratroopers, launch a missile or mark from an observation seat |
+| Z / **ZOOM** | Toggle optical zoom |
+| C / **CENTRE** | Centre the sight relative to its mount |
+| T / **NEXT TARGET** | Select the next available contact |
+| V | Mark the contact or terrain under the sight, where the role permits marking |
+| R | Toggle radar at the radar-officer station |
+| X | Use a countermeasure at the radar-officer station |
+| Escape / P | Open the flight or station menu |
 
-**Setup → Keyboard → AC-130 gunner controls** remaps the gunner keys separately from pilot keys. An assignment can be reused across the two roles. **Restore pilot keys** and **Restore gunner keys** reset only their respective layouts.
+**Setup → Keyboard → Aircraft crew controls** remaps crew keys separately from pilot keys. Assignments may be reused between those two layouts. **Restore pilot keys** and **Restore gunner keys** reset only their own layout. On a phone, the left thumb aims and the right button performs the labeled station action. Releasing AIM holds the sight angle. **Swap the two thumbs** reverses the control sides; zoom, centre, target and permitted specialist controls remain available through the crew tools.
 
-On a phone, the **left thumb aims** and the **right thumb holds FIRE**. Releasing AIM holds the selected sight angle. The station buttons remain above the thumb controls. NAV reveals ZOOM, CENTRE and NEXT TARGET. **Setup → Touch → Swap the two thumbs** also reverses the gunner controls. This role has no flight pads or separate look stick.
+The local solo menu pauses the flight. In multiplayer, the host's menu pauses the whole aircraft and world regardless of the host's station; another crew member's menu releases only that person's controls. An interrupted guest pilot hands flight control to AI holding behavior until fresh controls resume. A disconnected host pauses the room during its reconnect window. Pause, pointer cancellation and disconnect stop held fire and cancel pending shots; release and press again after an interruption.
 
-Aircraft health, station ammunition, target damage and mission results are shared. Pilot pause pauses the aircraft and mission for both crew members; gunner pause stops their guns while the pilot continues flying. A lost gunner connection stops firing; a lost pilot connection pauses the room during its reconnect window. Release and press FIRE again after an interruption. The AC-130 in ordinary free flight is for handling practice; the crew operation supplies the gunner stations and ground objectives.
+The original `gunship-nightwatch` protocol remains available for older two-person rooms: host pilot, one guest switching the three AC-130 guns with 1/2/3. New shared-aircraft rooms use `crew-ac130` and assign each physical station to one person. The legacy operation still has its original eight-target objective; it does not use the new 180-second circuit rule.
 
 ## Controls
 
@@ -331,9 +336,9 @@ In independent flight modes, each pilot predicts their own aircraft so steering 
 
 The accepted lobby roster fixes each pilot's aircraft and start for a sortie. The relay takes identity from the connection, replaces claimed aircraft metadata with that selection, and assigns identities to accepted weapon actions. Modern rooms bind pose, action and world messages to the sortie's `runId`; independent pilots also carry an authoritative `lifeId`, which increases on respawn. Monotonic sequences and life checks reject delayed shots or positions from an old aircraft or round. Host snapshots own participant health, stores, deaths, kills and respawn availability; a guest crash report is only an advisory request that the host validates against terrain. The guest cannot award itself a kill or bypass the respawn delay.
 
-Losing the host's **aircraft** does not remove the host from the room. Its simulation continues objectives, enemy activity, combat, the round timer and snapshots while the pilot respawns or spectates. In mission squadron mode, a pilot with no remaining lives can watch connected survivors; the mission fails for aircraft exhaustion only when no connected pilot has a living aircraft or remaining life. An objective can still succeed or fail according to its own rules. The shared AC-130 remains one aircraft: losing it can end Nightwatch, while the room stays available to replay.
+Losing the host's **aircraft** does not remove the host from the room. Its simulation continues objectives, enemy activity, combat, the round timer and snapshots while the pilot respawns or spectates. In mission squadron mode, a pilot with no remaining lives can watch connected survivors; the mission fails for aircraft exhaustion only when no connected pilot has a living aircraft or remaining life. An objective can still succeed or fail according to its own rules. Crew sorties share one aircraft: losing it fails the shared flight, while the room stays available to replay.
 
-Nightwatch uses a two-seat crew room. The pilot owns the only aircraft simulation, shell collisions and shared mission world. The gunner sends station, aim and trigger inputs at up to 15 Hz, with prompt trigger-edge delivery, and renders the interpolated pilot pose. Station inputs are bounded, sequenced and tied to the current sortie; they cannot supply aircraft positions, target damage or ammunition. A short press/release between physics steps is retained as one pending shot, and missing input stops held fire after 0.35 simulation seconds. Explicit pause/disconnect resets cancel pending fire.
+Shared-aircraft rooms keep world authority with the host, separately from the human pilot or AI pilot. Every guest—including a guest pilot—sends only their assigned controls. Guest pilots send bounded pitch, roll, yaw and throttle; other stations send sight and trigger intent or permitted discrete actions. The host publishes the sole aircraft pose and all combat outcomes. Station ownership is reserved in the lobby and validated against the authenticated connection. Inputs send at up to 15 Hz with prompt trigger edges; a short press/release between physics steps retains one pending action. Missing input stops held fire after 0.35 simulation seconds. A missing human pilot input lease activates AI holding behavior. Explicit pause/disconnect resets cancel pending actions. The old two-person Nightwatch protocol remains compatible.
 
 Losing the host's **connection** pauses shared play during its reconnect grace period. Authenticated recovery preserves the current round, lives and score; failed recovery ends the room. A private reconnect token reserves a seat briefly, and a replacement connection closes the older one. There is no host migration, public matchmaking or fresh join during an active sortie. The host can return everyone to the same lobby to change the flight plan and accept new members. Opening an arena menu does not pause the shared round; an ordinary mission's live host can pause that mission, while a spectating host continues serving it.
 
@@ -351,6 +356,9 @@ The relay validates identity, membership, readiness, finite coordinate bounds, m
 - `public/combat-feedback.mjs`, `public/combat-camera.mjs`, `public/combat-feedback.css`: addressed-hit deduplication, directional HUD, distance-scaled blast feedback and presentation-only camera reactions.
 - `public/multiplayer-ui.mjs`, `public/arena.css`: score formatting, spectator selection, equipment notes and multiplayer presentation.
 - `public/gunship.mjs`: shared station definitions, bounded crew input and quaternion-based sight/muzzle frames.
+- `public/crew-aircraft.mjs`: aircraft crew profiles, station roles, traverse limits and shared input/action validation.
+- `public/crew-missions.mjs`, `public/crew-simulation.mjs`: four authored crew sorties, AI pilot circuits, assigned-seat authority, simultaneous crew duties and shared outcomes.
+- `public/crew-ui.mjs`, `public/crew-flight.css`: solo crew setup, occupied-seat choices and role-specific flight presentation.
 - `public/gunner-controls.mjs`: independent gunner keyboard, mouse and two-thumb input.
 - `public/gunship-views.mjs`, `public/gunship-scenery.mjs`: first-person station interiors and shared compound geometry.
 - `public/orientation.mjs`: shared aircraft attitude, body axes and quaternion rotation/interpolation.
@@ -378,6 +386,8 @@ Combat-feedback regressions cover addressed damage receipts, event-tail recovery
 Browser checks in an environment without a WebGL context exercise the real interface and the software renderer, including phone-sized portrait/landscape layouts; they do not verify the WebGL image. Geometry, shader-compilation and Canvas tests also do not establish sustained GPU performance. Actual GPU output, extended hardware sessions, physical iPhone/Safari controls and performance, and multiplayer over independent internet connections still require device testing. The diagnostics report the active backend and measured session frame rate rather than promising a fixed frame rate.
 
 Gunship regressions additionally cover station/body-frame alignment through inversion, initial target visibility, independent cadence/stores, swept shell hits, terrain occlusion, bounded subframe presses, interruption safety, shared snapshots and an entire eight-target mission flown with continuous pilot controls and physical shells. Real WebSocket tests cover crew capacity/roles, input validation, authority, replay/reconnect handling and shared damage.
+
+Generalized crew tests cover AI-pilot solo launches for all four aircraft, unique station assignment, action permissions, invalid configuration, human-pilot requirements and guest-pilot recovery. A four-client B-17 integration runs the actual simulation with a host bombardier, guest pilot and two independent turrets, then verifies separate ammunition and one shared aircraft in every snapshot. Role-specific app tests exercise the same source used by the browser.
 
 This release uses stylized procedural scenery, simplified cockpit systems and flight dynamics, a trusted flight lead, and browser-local campaign progress. It is designed to grow into richer terrain, more detailed handling, stronger mission scripting and more robust multiplayer without replacing the whole game.
 

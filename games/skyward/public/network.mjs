@@ -6,6 +6,7 @@
  */
 import {orientationOf,deriveEuler,slerp,multiplyOrientations,isOrientation} from './orientation.mjs';
 import { GUNSHIP_SEATS, GUNSHIP_AIM_LIMITS } from './gunship.mjs';
+import { getCrewAircraft, getCrewSeat, validateCrewInput, validateCrewAction } from './crew-aircraft.mjs';
 import { ROOM_MODES } from './arena.mjs';
 
 const VERSION = 1;
@@ -15,7 +16,8 @@ const ACTIONS = new Set(['fire', 'missile', 'payload', 'countermeasure', 'flare'
 const lerp = (a, b, t) => a + (b - a) * t;
 const now = () => performance.now();
 
-function crewInput(value) {
+function crewInput(value, aircraft, seat) {
+  if (aircraft) return validateCrewInput(value, aircraft, seat);
   if (!value || !GUNSHIP_SEATS.includes(value.seat) || typeof value.fire !== 'boolean' ||
       !Number.isFinite(value.yaw) || value.yaw < GUNSHIP_AIM_LIMITS.yawMin || value.yaw > GUNSHIP_AIM_LIMITS.yawMax ||
       !Number.isFinite(value.pitch) || value.pitch < GUNSHIP_AIM_LIMITS.pitchMin || value.pitch > GUNSHIP_AIM_LIMITS.pitchMax) return null;
@@ -35,11 +37,11 @@ function predictOrientation(previous, latest, fraction) {
 }
 
 export class SquadronClient {
-  constructor({ onStatus, onRoster, onStart, onWorld, onAction, onCrewInput, onLobby, onEnd, url } = {}) {
-    this.callbacks = { onStatus, onRoster, onStart, onWorld, onAction, onCrewInput, onLobby, onEnd };
+  constructor({ onStatus, onRoster, onStart, onWorld, onAction, onCrewInput, onCrewAction, onLobby, onEnd, url } = {}) {
+    this.callbacks = { onStatus, onRoster, onStart, onWorld, onAction, onCrewInput, onCrewAction, onLobby, onEnd };
     this.url = url || (typeof location !== 'undefined' ? `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws` : '');
     this.code = ''; this.id = ''; this.isHost = false; this.connected = false;
-    this.mode = 'squadron'; this.role = 'pilot'; this.maxPlayers = 4; this.hostId = ''; this.missionId = '';
+    this.mode = 'squadron'; this.role = 'pilot'; this.seat = null; this.maxPlayers = 4; this.hostId = ''; this.missionId = '';
     this.config = null; this.aircraft = ''; this.startMode = 'airborne'; this.payload = 'conventional'; this.loadout = 'balanced';
     this.latency = null; this.roster = []; this.paused = false; this.hostStale = false; this.roomState = 'offline';
     this._lastWorldReceived = 0;
@@ -52,6 +54,7 @@ export class SquadronClient {
     this._lastPose = -Infinity; this._lastWorld = -Infinity; this._lastActions = new Map();
     this._histories = new Map(); this._runId = null; this._pings = new Map();
     this._crewSeq = 0; this._lastCrew = -Infinity; this._lastCrewInput = null;
+    this._crewActionSeq = 0; this._receivedCrewActions = new Map();
     this._crewTimer = null; this._pendingCrew = null; this._pendingCrewReset = false; this._crewWorldPaused = false; this._crewNeedsRelease = false;
   }
 
@@ -77,12 +80,14 @@ export class SquadronClient {
   }
   _roomInfo(msg) {
     this.mode = ROOM_MODES.includes(msg.mode) ? msg.mode : this.mode;
-    this.role = this.mode === 'crew' && !this.isHost ? 'gunner' : 'pilot';
-    this.maxPlayers = this.mode === 'crew' ? 2 : 4;
     if (msg.missionId) this.missionId = msg.missionId;
     if (msg.hostId) this.hostId = msg.hostId;
     if (msg.config) this.config = { ...msg.config };
     const selection = msg.players?.find(p => p.id === this.id) || msg;
+    this.seat = this.mode === 'crew' && this.config?.crewAircraft ? selection.seat ?? this.seat : null;
+    this.role = this.seat ? getCrewSeat(this.config?.crewAircraft, this.seat)?.role || 'observer'
+      : this.mode === 'crew' && !this.isHost ? 'gunner' : 'pilot';
+    this.maxPlayers = Number.isInteger(msg.maxPlayers) ? msg.maxPlayers : this.mode === 'crew' ? getCrewAircraft(this.config?.crewAircraft)?.maxPlayers || 2 : 4;
     if (selection.aircraft) { this.aircraft = selection.aircraft; this.loadout = selection.loadout || 'balanced'; }
     if (selection.startMode) this.startMode = selection.startMode;
     if (selection.payload) this.payload = selection.payload;
@@ -112,10 +117,10 @@ export class SquadronClient {
     return result;
   }
   create(name = 'Pilot', missionId, options = {}) {
-    const config = options.config || Object.fromEntries(['mode', 'mapId', 'durationSeconds', 'lives'].filter(key => options[key] !== undefined).map(key => [key, options[key]]));
-    return this._begin({ type: 'create', name, missionId, config, aircraft: options.aircraft, startMode: options.startMode, payload: options.payload, loadout: options.loadout });
+    const config = options.config || Object.fromEntries(['mode', 'mapId', 'durationSeconds', 'lives', 'crewAircraft', 'pilotMode'].filter(key => options[key] !== undefined).map(key => [key, options[key]]));
+    return this._begin({ type: 'create', name, missionId, config, seat: options.seat, aircraft: options.aircraft, startMode: options.startMode, payload: options.payload, loadout: options.loadout });
   }
-  join(code, name = 'Pilot', options = {}) { return this._begin({ type: 'join', code: String(code || '').trim().toUpperCase(), name, aircraft: options.aircraft, startMode: options.startMode, payload: options.payload, loadout: options.loadout }); }
+  join(code, name = 'Pilot', options = {}) { return this._begin({ type: 'join', code: String(code || '').trim().toUpperCase(), name, seat: options.seat, aircraft: options.aircraft, startMode: options.startMode, payload: options.payload, loadout: options.loadout }); }
 
   _open() {
     if (this._manual) return;
@@ -177,13 +182,14 @@ export class SquadronClient {
         this._poseSeq = Math.max(this._poseSeq, (msg.poseSeq ?? -1) + 1);
         this._worldSeq = Math.max(this._worldSeq, (msg.worldSeq ?? -1) + 1);
         this._crewSeq = Math.max(this._crewSeq, (msg.crewSeq ?? -1) + 1);
+        this._crewActionSeq = Math.max(this._crewActionSeq, (msg.crewActionSeq ?? -1) + 1);
         this._actionSeq = Math.max(this._actionSeq, (msg.actionSeq ?? -1) + 1);
         this._lifeId = msg.lifeId || 1;
         if (Array.isArray(msg.players)) this.roster = msg.players;
         this._reconnectUntil = 0; this._attempt = 0;
         this._settleConnect(true);
         this._status(this.paused ? 'paused' : msg.state, msg.state === 'lobby'
-          ? (this.mode === 'crew' ? `AC-130 crew ${this.code} · one pilot and one gunner.` : `Squadron ${this.code} · invite up to three wingmates.`) : 'Squadron connected.');
+          ? (this.mode === 'crew' ? this.config?.crewAircraft ? `${getCrewAircraft(this.config.crewAircraft)?.name || 'Aircraft'} crew ${this.code} · choose your station.` : `AC-130 crew ${this.code} · one pilot and one gunner.` : `Squadron ${this.code} · invite up to three wingmates.`) : 'Squadron connected.');
         this._ping(); clearInterval(this._pingTimer);
         this._pingTimer = setInterval(() => this._ping(), 2000);
         break;
@@ -204,12 +210,12 @@ export class SquadronClient {
         if (Array.isArray(msg.players)) this.roster = msg.players;
         this._lastWorldReceived = now();
         if (isNew) {
-          this._histories.clear(); this._participants.clear(); this._receivedActions.clear(); this._lastWorldSeq = -1;
-          if (!msg.resumed) { this._poseSeq = 0; this._worldSeq = 0; this._actionSeq = 0; this._lifeId = 1; this._crewSeq = 0; }
+          this._histories.clear(); this._participants.clear(); this._receivedActions.clear(); this._receivedCrewActions.clear(); this._lastWorldSeq = -1;
+          if (!msg.resumed) { this._poseSeq = 0; this._worldSeq = 0; this._actionSeq = 0; this._lifeId = 1; this._crewSeq = 0; this._crewActionSeq = 0; }
           this._lastPose = this._lastWorld = -Infinity; this._lastActions.clear();
           clearTimeout(this._worldTimer); this._worldTimer = null; this._pendingWorld = null;
           this._clearCrew(); this._crewWorldPaused = false; this._crewNeedsRelease = false;
-          this._call('onStart', { missionId: msg.missionId, seed: msg.seed, runId: msg.runId, mode: this.mode, role: this.role, config: this.config, players: this.roster, hostId: this.hostId });
+          this._call('onStart', { missionId: msg.missionId, seed: msg.seed, runId: msg.runId, mode: this.mode, role: this.role, seat: this.seat, config: this.config, players: this.roster, hostId: this.hostId });
         }
         this._status('flying', msg.resumed ? 'Reconnected to the mission.' : 'Squadron airborne.');
         break;
@@ -247,15 +253,28 @@ export class SquadronClient {
         break;
       case 'crew-input':
         if (this.isHost && this.mode === 'crew' && msg.runId === this._runId) {
-          const input = crewInput(msg.input);
+          const member = this.roster.find(p => p.id === msg.playerId);
+          const input = crewInput(msg.input, this.config?.crewAircraft, member?.seat);
+          if (this.config?.crewAircraft && !member) break;
           if (input) this._call('onCrewInput', { playerId: msg.playerId, input, seq: msg.seq, reset: !!msg.reset });
+        }
+        break;
+      case 'crew-action':
+        if (this.isHost && this.mode === 'crew' && this.config?.crewAircraft && msg.runId === this._runId
+            && msg.seq > (this._receivedCrewActions.get(msg.playerId) ?? -1)) {
+          const member = this.roster.find(p => p.id === msg.playerId);
+          const action = member && validateCrewAction(msg.action, this.config.crewAircraft, member.seat);
+          if (action) {
+            this._receivedCrewActions.set(msg.playerId, msg.seq);
+            this._call('onCrewAction', { playerId: msg.playerId, seat: member.seat, action, seq: msg.seq, actionId: msg.actionId });
+          }
         }
         break;
       case 'lobby':
         this._pendingTransition = null;
         this._roomInfo(msg); this.roster = msg.players || this.roster;
         this.roomState = 'lobby'; this.paused = false; this.hostStale = false; this._runId = null;
-        this._histories.clear(); this._participants.clear(); this._receivedActions.clear(); this._lastActions.clear();
+        this._histories.clear(); this._participants.clear(); this._receivedActions.clear(); this._receivedCrewActions.clear(); this._lastActions.clear();
         clearTimeout(this._worldTimer); this._worldTimer = null; this._pendingWorld = null;
         this._clearCrew(); this._crewWorldPaused = false; this._lifeId = 1;
         this._call('onLobby', { missionId: this.missionId, mode: this.mode, config: this.config, players: this.roster, hostId: this.hostId });
@@ -315,6 +334,13 @@ export class SquadronClient {
   setLoadout(aircraft, startMode, payload, loadout) {
     const chosen = typeof aircraft === 'object' ? aircraft : { aircraft, startMode, payload, loadout };
     return this.connected && this.roomState === 'lobby' && this.mode !== 'crew' && this._send({ type: 'loadout', aircraft: chosen?.aircraft, startMode: chosen?.startMode, payload: chosen?.payload, loadout: chosen?.loadout });
+  }
+  selectCrewSeat(seat) {
+    if (!this.connected || this.roomState !== 'lobby' || this.mode !== 'crew' || !this.config?.crewAircraft) return false;
+    const choice = getCrewSeat(this.config.crewAircraft, seat);
+    if (!choice || choice.role === 'pilot' && this.config.pilotMode === 'ai'
+        || this.roster.some(member => member.id !== this.id && member.seat === seat)) return false;
+    return this._send({ type: 'crew-seat', seat });
   }
   _transition(message) {
     if (!this.connected || !this.isHost || this.paused || this._pendingTransition || !this._send(message)) return false;
@@ -385,7 +411,7 @@ export class SquadronClient {
 
   sendCrewInput(value, { reset = false } = {}) {
     if (!this.connected || this.mode !== 'crew' || this.isHost || this.paused || this._pendingTransition || this.hostStale || this._crewWorldPaused || this.roomState !== 'flying') return false;
-    const input = crewInput(value);
+    const input = crewInput(value, this.config?.crewAircraft, this.seat);
     if (!input || typeof reset !== 'boolean' || reset && input.fire) return false;
     // A trigger held through a disconnect/pause cannot resume shooting by itself.
     if (this._crewNeedsRelease) {
@@ -398,6 +424,15 @@ export class SquadronClient {
     if (this._pendingCrewReset) input.fire = false;
     this._pendingCrew = input;
     return this._flushCrew();
+  }
+  sendCrewAction(value) {
+    if (!this.connected || this.mode !== 'crew' || !this.config?.crewAircraft || this.isHost || this.paused
+        || this._pendingTransition || this.hostStale || this._crewWorldPaused || this.roomState !== 'flying') return false;
+    const action = validateCrewAction(value, this.config.crewAircraft, this.seat), time = now();
+    if (!action || time - (this._lastActions.get(`crew:${action.name}`) ?? -Infinity) < 150) return false;
+    const sent = this._send({ type: 'crew-action', runId: this._runId, seq: this._crewActionSeq++, action });
+    if (sent) this._lastActions.set(`crew:${action.name}`, time);
+    return sent;
   }
   _flushCrew() {
     clearTimeout(this._crewTimer); this._crewTimer = null;
@@ -491,10 +526,11 @@ export class SquadronClient {
     this._pendingTransition = null;
     this.connected = false; this.paused = false; this.hostStale = false; this.roomState = 'offline';
     this.id = ''; this.code = ''; this.isHost = false; this.latency = null;
-    this.mode = 'squadron'; this.role = 'pilot'; this.maxPlayers = 4; this.hostId = ''; this.missionId = '';
+    this.mode = 'squadron'; this.role = 'pilot'; this.seat = null; this.maxPlayers = 4; this.hostId = ''; this.missionId = '';
     this.config = null; this.aircraft = ''; this.startMode = 'airborne'; this.payload = 'conventional'; this.loadout = 'balanced';
     this._actionSeq = 0; this._lifeId = 1; this._participants.clear(); this._receivedActions.clear();
     this._crewSeq = 0; this._crewWorldPaused = false; this._crewNeedsRelease = false;
+    this._crewActionSeq = 0; this._receivedCrewActions.clear();
     this.roster = []; this._histories.clear(); this._reconnectUntil = 0;
     if (announce) { this._call('onRoster', []); this._status('offline', 'Left the squadron.'); }
   }

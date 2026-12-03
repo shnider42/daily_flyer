@@ -1,9 +1,9 @@
 import {normalizeGunnerBindings} from './keybindings.mjs';
-import {clampCrewInput,GUNSHIP_SEATS} from './gunship.mjs';
+import {getGunshipStation,GUNSHIP_SEATS,GUNSHIP_AIM_LIMITS} from './gunship.mjs';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const continuous=new Set(['aimUp','aimDown','aimLeft','aimRight','fire']);
-const seats={seat25:'25mm',seat40:'40mm',seat105:'105mm'};
+const seats={seat25:0,seat40:1,seat105:2};
 const formTarget=target=>Boolean(target?.isContentEditable||target?.closest?.('input,select,textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'));
 
 // The gunner has no flight axes. Aim is a bounded angle in the shared aircraft's
@@ -12,7 +12,7 @@ export class GunnerControls {
   constructor({surface,pad,knob,fire,settings={},onPause,onAction,onAnyGesture,onRelease,onPress,onCancel}){
     Object.assign(this,{surface,pad,knob,fire,settings,onPause,onAction,onAnyGesture,onRelease,onPress,onCancel});
     this.active=false;this.keys=new Set();this.listeners=[];
-    this.seat='25mm';this.yaw=0;this.pitch=0;this.zoom=false;
+    this.seats=[...GUNSHIP_SEATS];this.seat=this.seats[0];this.yaw=0;this.pitch=0;this.zoom=false;
     this.padId=this.fireId=this.mouseFireId=null;this.anchor=this.lastMouse=null;
     this.axes={x:0,y:0};this.refreshBindings();this.bind();
   }
@@ -22,7 +22,12 @@ export class GunnerControls {
   owns(id){return [this.padId,this.fireId,this.mouseFireId].includes(id);}
   resetPad(){const id=this.padId;this.padId=null;this.anchor=null;this.axes={x:0,y:0};this.knob.style.transform='translate(-50%,-50%)';this.pad.classList.remove('active');this.release(this.pad,id);}
   resetFire(){const id=this.fireId,mouseId=this.mouseFireId;this.fireId=this.mouseFireId=null;this.fire.classList.remove('held');this.surface.classList.remove('firing');this.release(this.fire,id);this.release(this.surface,mouseId);}
-  constrain(){const input=clampCrewInput({seat:this.seat,yaw:this.yaw,pitch:this.pitch,fire:false});this.seat=input.seat;this.yaw=input.yaw;this.pitch=input.pitch;}
+  constrain(){
+    if(!this.seats.includes(this.seat))this.seat=this.seats[0];
+    const limits=getGunshipStation(this.seat).aimLimits||GUNSHIP_AIM_LIMITS;
+    this.yaw=clamp(Number.isFinite(this.yaw)?this.yaw:0,limits.yawMin,limits.yawMax);
+    this.pitch=clamp(Number.isFinite(this.pitch)?this.pitch:0,limits.pitchMin,limits.pitchMax);
+  }
   bind(){
     this.on(this.pad,'pointerdown',e=>{
       if(!this.active||e.button>0||this.padId!==null||this.owns(e.pointerId))return;
@@ -72,7 +77,7 @@ export class GunnerControls {
       this.refreshBindings();const action=e.code==='Escape'?'pause':this.codeToAction.get(e.code);
       if(!action)return;e.preventDefault();if(e.repeat)return;this.onAnyGesture?.();
       if(continuous.has(action)){this.keys.add(e.code);if(action==='fire')this.onPress?.();}
-      else if(seats[action])this.selectSeat(seats[action]);
+      else if(Object.hasOwn(seats,action))this.selectSeat(this.seats[seats[action]]);
       else if(action==='zoom')this.toggleZoom();
       else if(action==='recenter')this.recenter();
       else if(action==='pause'){this.clear();this.onPause?.();}
@@ -91,10 +96,19 @@ export class GunnerControls {
     this.keyBindings=bindings;this.codeToAction=new Map(Object.entries(bindings).filter(([,code])=>code!==null).map(([action,code])=>[code,action]));this.keys.clear();
   }
   setActive(active){if(this.active===active)return;this.active=active;if(!active)this.clear();}
-  selectSeat(seat){if(!GUNSHIP_SEATS.includes(seat))return;this.clear({cancel:false});this.seat=seat;this.constrain();this.onAction?.('seat',this.seat);}
+  // The app supplies only stations accepted for this participant. Selection
+  // shortcuts cannot leave that set; the relay also enforces seat ownership.
+  configure({seats:allowed=this.seats,seat=this.seat}={}){
+    const next=[...new Set((Array.isArray(allowed)?allowed:[]).filter(id=>typeof id==='string'&&getGunshipStation(id)?.id===id))];
+    if(!next.length)return false;
+    const selected=next.includes(seat)?seat:next[0];
+    if(selected===this.seat&&next.length===this.seats.length&&next.every((id,i)=>id===this.seats[i]))return true;
+    this.clear();this.seats=next;this.seat=selected;this.yaw=this.pitch=0;this.zoom=false;this.constrain();return true;
+  }
+  selectSeat(seat){if(!this.seats.includes(seat))return false;this.clear({cancel:false});this.seat=seat;this.constrain();this.onAction?.('seat',this.seat);return true;}
   toggleZoom(){this.zoom=!this.zoom;this.onAction?.('zoom',this.zoom);}
   recenter(){this.yaw=this.pitch=0;this.lastMouse=null;this.onAction?.('recenter');}
-  reset(input={}){this.clear();this.seat=input.seat||'25mm';this.yaw=input.yaw||0;this.pitch=input.pitch||0;this.zoom=false;this.constrain();}
+  reset(input={}){this.clear();this.seat=this.seats.includes(input.seat)?input.seat:this.seats.includes(this.seat)?this.seat:this.seats[0];this.yaw=input.yaw||0;this.pitch=input.pitch||0;this.zoom=false;this.constrain();}
   read(dt=0){
     this.refreshBindings();const down=key=>this.keys.has(this.keyBindings[key])?1:0;
     if(this.active){

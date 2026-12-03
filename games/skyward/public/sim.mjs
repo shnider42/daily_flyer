@@ -1,5 +1,7 @@
 import { getAircraft, getMission } from './campaign.mjs';
 import { getOperation } from './operations.mjs';
+import { getCrewMission } from './crew-missions.mjs';
+import { configureSharedCrew, syncSharedCrewRoster, clearSharedCrewInputs, applySharedCrewInput, applySharedCrewAction, sharedCrewPilotInput, advanceSharedCrewWeapons, updateSharedCrewObjective, validSharedCrewSnapshot } from './crew-simulation.mjs';
 import { initializeBattlefield, advanceBattlefield, updateTheaterObjective } from './battlefield.mjs';
 import { initializeBosses, advanceBosses, updateBossObjective, damageBossComponent } from './bosses.mjs';
 import { boundedWorldSnapshot } from './world-snapshot.mjs';
@@ -256,7 +258,7 @@ function createPilot(aircraft, start = {}, id = 'local', lifeId = 1, payload = '
 
 export class FlightSimulation {
   constructor(mission, settings = {}) {
-    this.mission = typeof mission === 'string' ? getOperation(mission) || getMission(mission) : mission;
+    this.mission = typeof mission === 'string' ? getCrewMission(mission) || getOperation(mission) || getMission(mission) : mission;
     this.settings = { assist: 'assisted', guidance: 'guided', autoLevel: true, ...settings };
     this.aircraft = getAircraft(this.mission.aircraft);
     const m = this.mission, a = this.aircraft, s = m.start || {};
@@ -278,7 +280,7 @@ export class FlightSimulation {
     this.defense = 100; this.escortTime = 0; this.dropsLanded = 0; this.ending = null; this.endingText = '';
     this.gunCooldown = 0; this.payloadCooldown = 0; this.countermeasureCooldown = 0; this.countermeasureTime = 0;
     this.egressTime = 0; this.worldAuthority = true; this.remoteWeapons = new Map(); this.remoteDamage = {};
-    this.crew = m.kind === 'gunship' ? createGunshipCrewState() : null;
+    this.crew = m.kind === 'gunship' ? createGunshipCrewState() : m.kind === 'crew' ? createGunshipCrewState(m.aircraft) : null;
     this._crewInputTime = -Infinity; this._pendingCrewPress = null;
     this.multiplayer = null; this.participants = new Map(); this.round = null; this._seenActions = new Set();
     this.sortieStats = { airTime: 0, distance: 0, damageTaken: 0, landings: 0, lastLanding: null, airKills: 0, groundKills: 0, gatesReached: 0 };
@@ -289,6 +291,7 @@ export class FlightSimulation {
     this.groundService = { active: false, progress: 0, duration: 8, runwayIndex: -1, completed: false };
     this._eventId = 0; this._entityId = 0; this._lastLandingCount = 0; this._warnedStall = false; this._rng = (m.number || 1) * 19937;
     initializeBattlefield(this); initializeBosses(this);
+    if (m.kind === 'crew') configureSharedCrew(this, { playerId: this.player.id, pilotMode: m.crewPilotMode });
     this._chooseTarget(); this._updateBombAim(); this._updateObjective(0);
     this._checkpointState = null; this._checkpointSerial = 0; this._captureCheckpoint();
   }
@@ -298,7 +301,10 @@ export class FlightSimulation {
     this.multiplayer = { ...options, runId: runId || null, hostId: hostId || playerId || this.player.id };
     // The AC-130 is one shared aircraft. Its death may end that sortie, while
     // the room itself remains available for another crew flight.
-    if (options.mode === 'crew' || this.crew) return this;
+    if (options.mode === 'crew' || this.crew) {
+      if (this.mission.kind === 'crew') this.configureCrew({ players, playerId, hostId, pilotMode: config.pilotMode });
+      return this;
+    }
     this.mission = prepareMissionStarts(this.mission, players);
     this.worldAuthority = !hostId || (playerId || this.player.id) === hostId;
     const localId = playerId || this.player.id;
@@ -494,7 +500,12 @@ export class FlightSimulation {
       && this.time >= record.respawnAt;
   }
 
+  configureCrew(options = {}) { return configureSharedCrew(this, options); }
+  clearCrewInputs(playerId = null) { return clearSharedCrewInputs(this, playerId); }
+  applyCrewAction(action, playerId = this.localCrewId) { return applySharedCrewAction(this, action, playerId); }
+
   updateRoster(players = []) {
+    if (this.crew?.profile) { syncSharedCrewRoster(this, players); return; }
     for (const record of this.participants.values()) {
       const row = players.find(player => player.id === record.id);
       record.connected = !!row && row.connected !== false;
@@ -763,6 +774,7 @@ export class FlightSimulation {
     if (name === 'respawn') return this.requestRespawn();
     if (this.participants.size && (!this.localParticipant?.alive || this.player.crashed || this.player.health <= 0)) return false;
     if (this.status !== 'flying' || (this.crew && !this.worldAuthority)) return false;
+    if (this.crew?.profile && !this._crewActionAuthority) return applySharedCrewAction(this, { name }, this.localCrewId);
     const p = this.player, a = this.aircraft;
     if (name === 'bailout') return this._startBailout(p);
     if (underCanopy(p) || disabledAirframe(p) && !['level', 'gear', 'flaps', 'brake'].includes(name)) return false;
@@ -822,6 +834,7 @@ export class FlightSimulation {
     if (this.crew && !this.worldAuthority) return;
     dt = clamp(finite(dt, 1 / 60), 0, 0.05);
     this.time += dt;
+    if (this.crew?.profile) input = sharedCrewPilotInput(this, dt);
     this.gunCooldown = Math.max(0, this.gunCooldown - dt);
     this.missileCooldown = Math.max(0, finite(this.missileCooldown) - dt);
     this.payloadCooldown = Math.max(0, this.payloadCooldown - dt);
@@ -981,9 +994,10 @@ export class FlightSimulation {
 
   applyCrewInput(input, playerId = null, { reset = false } = {}) {
     if (!this.crew || !this.worldAuthority || this.status !== 'flying') return false;
+    if (this.crew.profile) return applySharedCrewInput(this, input, playerId, { reset });
     if (reset) { this._pendingCrewPress = null; this.crew.fire = false; }
     const clean = clampCrewInput(input);
-    if (!clean) return false;
+    if (!clean || !this.crew.stations[clean.seat]) return false;
     if (reset) clean.fire = false;
     // A short click can arrive and be released between two fixed steps. Keep
     // one press, with its original station/aim, instead of losing that edge or
@@ -997,6 +1011,7 @@ export class FlightSimulation {
 
   _advanceCrewWeapons(dt) {
     if (!this.crew) return;
+    if (this.crew.profile) { advanceSharedCrewWeapons(this, dt); return; }
     for (const state of Object.values(this.crew.stations)) state.cooldown = Math.max(0, state.cooldown - dt);
     // Missing release packets, a paused tab or a disconnected gunner must stop
     // firing without depending on the next network message arriving.
@@ -1009,7 +1024,7 @@ export class FlightSimulation {
   _shootCrew(input = this.crew) {
     if (!this.crew || !this.worldAuthority || this.status !== 'flying' || !living(this.player)) return false;
     const station = getGunshipStation(input.seat), state = this.crew.stations[station.id];
-    if (!state || state.ammo <= 0 || state.cooldown > 1e-9) return false;
+    if (station.kind !== 'gunner' || !state || state.ammo <= 0 || state.cooldown > 1e-9) return false;
     const { origin, direction: aim } = gunshipStationPose(this.player, station.id, input);
     state.ammo--; state.cooldown = 1 / station.rate; state.shots++;
     const id = this._id('crew-shell');
@@ -1025,12 +1040,12 @@ export class FlightSimulation {
     projectile.life = 0;
     Object.assign(projectile, point);
     this._effect('explosion', point.x, point.y, point.z, projectile.radius * 0.7, projectile.seat === '105mm' ? 2.3 : 1.2);
-    for (const target of this.targets) {
-      if (!living(target) || target.narrative || ['dropzone', 'balloon'].includes(target.type)) continue;
+    for (const target of [...this.targets, ...(this.crew?.profile ? this.enemies : [])]) {
+      if (!living(target) || target.friendly || target.narrative || ['dropzone', 'balloon'].includes(target.type)) continue;
       const distance = dist(point, target);
       if (target !== directTarget && distance > projectile.radius) continue;
       const damage = projectile.damage * (target === directTarget ? 1 : 1 - distance / projectile.radius * 0.7);
-      this._damage(target, damage, projectile.seat);
+      this._damage(target, damage, projectile.seat, this.crew?.profile ? this.player.id : null, point);
       if (this.crew) this.crew.lastHit = { at: this.time, targetId: target.id, seat: projectile.seat };
     }
   }
@@ -1198,9 +1213,9 @@ export class FlightSimulation {
       const distance = dist(e, victim), dot = ((victim.x - e.x) * d.x + (victim.y - e.y) * d.y + (victim.z - e.z) * d.z) / Math.max(1, distance);
       e.fireTimer -= dt; e.missileTimer -= dt;
       if (e.fireTimer <= 0 && distance < 1700 && dot > 0.86 && lineOfSight(e, victim, this.mission)) {
-        e.fireTimer = this.settings.assist === 'expert' ? 1.1 : 1.9;
+        e.fireTimer = finite(e.fireInterval, this.settings.assist === 'expert' ? 1.1 : 1.9);
         const aim = { x: (victim.x - e.x) / distance, y: (victim.y - e.y) / distance, z: (victim.z - e.z) / distance };
-        this.projectiles.push({ id: this._id('enemy-bullet'), type: 'bullet', x: e.x, y: e.y, z: e.z, vx: aim.x * 850, vy: aim.y * 850, vz: aim.z * 850, life: 2.7, owner: 'enemy', targetId: victim === escort ? victim.id : 'player', targetPlayerId: victim.id, targetLifeId: victim.lifeId, damage: this.settings.assist === 'expert' ? 9 : 5 });
+        this.projectiles.push({ id: this._id('enemy-bullet'), type: 'bullet', x: e.x, y: e.y, z: e.z, vx: aim.x * 850, vy: aim.y * 850, vz: aim.z * 850, life: 2.7, owner: 'enemy', targetId: victim === escort ? victim.id : 'player', targetPlayerId: victim.id, targetLifeId: victim.lifeId, damage: finite(e.fireDamage, this.settings.assist === 'expert' ? 9 : 5) });
         this.threat = Math.max(this.threat, 0.35);
       }
       if (e.missiles && e.missileTimer <= 0 && distance > 1200 && distance < 6000 && dot > 0.75 && lineOfSight(e, victim, this.mission)) {
@@ -1280,8 +1295,8 @@ export class FlightSimulation {
       const terrainHit = segmentTerrainTime(before, projectile, this.mission, 3, true);
       if (projectile.type === 'shell') {
         let fraction = terrainHit, direct = null;
-        for (const candidate of this.targets) {
-          if (!living(candidate) || candidate.narrative || ['dropzone', 'balloon'].includes(candidate.type)) continue;
+        for (const candidate of [...this.targets, ...(this.crew?.profile ? this.enemies : [])]) {
+          if (!living(candidate) || candidate.friendly || candidate.narrative || ['dropzone', 'balloon'].includes(candidate.type)) continue;
           const hit = segmentSphereTime(before, projectile, candidate, finite(candidate.hitRadius, candidate.type === 'depot' ? 32 : 18));
           if (hit !== null && (fraction === null || hit < fraction)) { fraction = hit; direct = candidate; }
         }
@@ -1679,6 +1694,7 @@ export class FlightSimulation {
     const targetList = g.targetIds ? this.targets.filter(t => g.targetIds.includes(t.id)) : this.targets.filter(t => !t.friendly && !t.hazard && !t.narrative);
     const deadGround = targetList.filter(t => t.health <= 0).length;
     let goalMet = false;
+    if (g.type === 'crew') { updateSharedCrewObjective(this, dt); return; }
     if (g.type === 'gunship') {
       this.phase = 'combat';
       this.objective = `Nightwatch Basin · ${deadGround}/${g.count} ground targets`;
@@ -1822,7 +1838,7 @@ export class FlightSimulation {
     this._pendingNuclearSuccess = null;
     this.status = success ? 'success' : 'failed'; this.phase = 'complete'; this.objective = message;
     this.hint = success ? this.crew ? 'Crew sortie complete. Return to the hangar to fly again.' : this.mission.operation ? 'Operation complete. Review the flight record or choose another assignment.' : 'Review the logbook, then continue to the next chapter.' : 'Retry the sortie, or adjust flight assistance in settings.';
-    if (this.crew) { this.crew.fire = false; this._pendingCrewPress = null; }
+    if (this.crew) { this.crew.fire = false; this._pendingCrewPress = null; if (this.crew.profile) clearSharedCrewInputs(this); }
     if (success) { this.progress = 1; this.score += Math.max(100, Math.round(this.player.health / this.aircraft.health * 250)); }
     this._event(success ? 'success' : 'failed', message);
   }
@@ -1897,8 +1913,8 @@ export class FlightSimulation {
   applySnapshot(snapshot) {
     if (!snapshot || snapshot.missionId !== this.mission.id || !Array.isArray(snapshot.enemies) || !Array.isArray(snapshot.targets)) return false;
     if (this.crew && (!snapshot.player || !['x', 'y', 'z', 'health'].every(key => Number.isFinite(snapshot.player[key]))
-      || !snapshot.crew || !clampCrewInput(snapshot.crew)
-      || !GUNSHIP_STATIONS.every(station => Number.isFinite(snapshot.crew.stations?.[station.id]?.ammo)))) return false;
+      || !snapshot.crew || (this.crew.profile ? !validSharedCrewSnapshot(this, snapshot)
+        : !clampCrewInput(snapshot.crew) || !GUNSHIP_STATIONS.every(station => Number.isFinite(snapshot.crew.stations?.[station.id]?.ammo))))) return false;
     if (this.participants.size && snapshot.runId && this.multiplayer.runId && snapshot.runId !== this.multiplayer.runId) return false;
     if (this.participants.size && finite(snapshot.time) < finite(this._lastSnapshotTime, -Infinity)) return false;
     this.worldAuthority = false;
@@ -1909,7 +1925,9 @@ export class FlightSimulation {
       Object.assign(this.player, copy(snapshot.player), { aircraft: this.mission.aircraft });
       setAttitude(this.player, orientationOf(this.player));
       this.crew = copy(snapshot.crew); this.time = finite(snapshot.time, this.time);
+      if (this.crew.profile) { this.bombAim = this.crew.bombAim ? copy(this.crew.bombAim) : null; this.targetId = this.crew.targetId || null; this.lockProgress = finite(this.crew.lockProgress); this.radarOn = this.aircraft.radar && this.player.radarOn !== false; }
       this.status = snapshot.status;
+      this._updateThreat();
       return true;
     }
     if (this.participants.size && Array.isArray(snapshot.participants)) {

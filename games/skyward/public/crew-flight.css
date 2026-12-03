@@ -1,0 +1,85 @@
+/* Shared aircraft planning and role-specific flight information. */
+.crew-planning-layout{display:grid;grid-template-columns:minmax(280px,.9fr) minmax(340px,1.1fr);gap:24px;max-width:1180px;margin:0 auto}
+.crew-aircraft-list{display:grid;gap:12px;align-content:start}
+.crew-aircraft-card{display:grid;gap:8px;text-align:left;padding:20px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:5px;cursor:pointer}
+.crew-aircraft-card strong{font-size:21px;line-height:1.25}
+.crew-aircraft-card span{font-size:15px;line-height:1.5;color:var(--muted)}
+.crew-aircraft-card small{font:13px/1.5 Consolas,monospace;color:var(--muted)}
+.crew-aircraft-card[aria-pressed="true"]{border-color:var(--orange);box-shadow:inset 3px 0 var(--orange);background:color-mix(in srgb,var(--orange) 9%,var(--paper))}
+.crew-flight-plan{align-self:start;padding:26px}
+.crew-flight-plan h2{font:32px/1.2 Georgia,serif;margin:10px 0 14px}
+.crew-flight-plan>p,.crew-pilot-note span{font-size:16px;line-height:1.6}
+.crew-flight-plan>label,.room-crew-config>label{display:block;margin:22px 0 8px;font-size:16px;font-weight:700}
+.crew-flight-plan>select,.room-crew-config>select{display:block;width:100%;min-height:48px;font-size:16px}
+.crew-seat-note{font-size:15px;line-height:1.5;color:var(--muted);margin:10px 0 16px;min-height:2.8em}
+.crew-pilot-note{display:grid;gap:6px;border-left:3px solid #a8c89e;padding:13px 16px;margin:22px 0;background:#729b7010}
+.crew-pilot-note strong{font-size:16px}.crew-pilot-note span{color:var(--muted)}
+.crew-flight-plan>.wide{margin-top:12px;min-height:48px;font-size:16px}
+.crew-stations-details{margin-top:24px;border-top:1px solid var(--line);padding-top:18px}
+.crew-stations-details summary{font-size:16px;cursor:pointer}
+.crew-station-list{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:15px}
+.crew-station-list li{display:grid;gap:4px;font-size:15px;line-height:1.5}.crew-station-list span{color:var(--muted)}
+.crew-occupancy{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;font-size:14px;line-height:1.45}
+.crew-occupancy>span{padding:7px 10px;border:1px solid var(--line);border-radius:3px}.crew-occupancy b{font-weight:700}.crew-occupancy .crew-ai{border-color:#88ad8c}.crew-disconnected{opacity:.65}
+.room-crew-config{border-top:1px solid var(--line);margin-top:20px;padding-top:2px}
+.room-crew-config[hidden]{display:none}
+.room-mode-description,.room-brief p{font-size:15px;line-height:1.55}.roster-person .crew-seat-label{font-size:13px;letter-spacing:.02em}
+.flight-screen[data-crew-kind="shared"] .gunner-seat-selector{display:none}
+.flight-screen[data-crew-kind="shared"] .gunner-station-readout{display:block;width:240px;bottom:205px;font-size:13px;padding:14px;background:#10212cdb;border-left:2px solid #c1dca3}
+.flight-screen[data-crew-kind="shared"] .gunner-station-readout>span{font-size:12px}
+.flight-screen[data-crew-kind="shared"] .gunner-station-readout>strong{font-size:28px;line-height:1.15;letter-spacing:-.02em}
+.flight-screen[data-crew-kind="shared"] .gunner-station-readout>small{display:block;font-size:12px;line-height:1.4;margin-top:5px}
+.flight-screen[data-crew-kind="shared"] .gunner-station-readout>div>span,.flight-screen[data-crew-kind="shared"] .gunner-station-readout>div>b{font-size:12px}
+.flight-screen[data-crew-kind="shared"] .gunner-tools{width:360px;bottom:38px}
+.flight-screen[data-crew-kind="shared"] .gunner-tools button{font-size:13px;letter-spacing:0;min-height:46px}
+.flight-screen[data-crew-kind="shared"] .gunner-fire{width:100px;height:100px}
+.flight-screen[data-crew-kind="shared"] .gunner-fire span{font-size:13px;letter-spacing:.02em;text-align:center;max-width:80px}
+.flight-screen[data-crew-kind="shared"] .gunner-controls-hint{font-size:12px;bottom:12px;max-width:60%}
+.flight-screen[data-crew-kind="shared"] .crew-status{font-size:13px;line-height:1.5;width:240px;bottom:125px}
+.flight-screen[data-crew-kind="shared"] .crew-status small{font-size:12px}
+.flight-screen[data-crew-kind="shared"] .gunner-reticle span{font-size:12px;width:260px;line-height:1.4}
+.crew-task-readout{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);width:min(420px,38vw);display:grid;gap:5px;padding:12px 15px;background:#10212cdb;border-left:2px solid #e7c58d;pointer-events:none}
+.crew-task-readout[hidden]{display:none}.crew-task-readout strong{font-size:14px;line-height:1.4;color:#f1d6a2}.crew-task-readout span{font-size:13px;line-height:1.5;color:#e0e8e0}
+.crew-task-readout button{pointer-events:auto;min-height:42px;margin-top:6px;background:#3c4e55;border:1px solid #a8c6d0;color:#fff;font-size:14px}
+.crew-task-actions{display:flex;gap:5px}.crew-task-actions button{flex:1;min-width:0;padding:7px}
+.flight-screen[data-crew-kind="shared"] .radio-caption{bottom:auto;top:198px}
+@media(max-width:760px){
+  .crew-planning-layout{grid-template-columns:1fr;gap:20px}.crew-aircraft-list{grid-template-columns:1fr 1fr;gap:10px}
+  .crew-aircraft-card{padding:15px;gap:7px}.crew-aircraft-card strong{font-size:18px}.crew-aircraft-card span{font-size:14px}.crew-aircraft-card small{font-size:12px}
+  .crew-flight-plan{padding:20px}.crew-flight-plan h2{font-size:28px}
+}
+@media(pointer:coarse),(max-width:1000px){
+  .flight-screen[data-crew-kind="shared"] .gunner-tools{display:grid;bottom:calc(150px + env(safe-area-inset-bottom));width:min(360px,calc(100% - 30px))}
+  .flight-screen[data-crew-kind="shared"] .gunner-fire{width:92px;height:92px}
+  .flight-screen[data-crew-kind="shared"] .gunner-controls-hint{display:none}
+  .flight-screen[data-crew-kind="shared"] .gunner-station-readout{top:145px;bottom:auto;width:min(210px,calc(100% - 35px));left:15px;padding:10px 12px}
+  .flight-screen[data-crew-kind="shared"] .gunner-station-readout>strong{font-size:24px}
+  .flight-screen[data-crew-kind="shared"] .crew-status{display:none}
+  .flight-screen[data-crew-kind="shared"] .crew-task-readout{bottom:calc(213px + env(safe-area-inset-bottom));width:calc(100% - 30px);max-width:420px;padding:10px 12px}
+  .flight-screen[data-crew-kind="shared"] .radio-caption{top:auto;bottom:calc(330px + env(safe-area-inset-bottom));left:15px;right:auto;transform:none;width:calc(100% - 30px);max-width:420px}
+  .flight-screen[data-crew-kind="shared"] .radio-caption p{font-size:13px}
+  .flight-screen[data-crew-kind="shared"].flight-nav-open :is(.gunner-station-readout,.crew-task-readout){display:none}
+}
+@media(orientation:landscape) and (max-height:620px){
+  .flight-screen[data-crew-kind="shared"] .gunner-station-readout{top:100px;bottom:auto;width:205px;padding:8px 10px}
+  .flight-screen[data-crew-kind="shared"] .gunner-station-readout>strong{font-size:21px}.flight-screen[data-crew-kind="shared"] .gunner-station-readout>small{display:none}
+  .flight-screen[data-crew-kind="shared"] .gunner-tools{bottom:calc(16px + env(safe-area-inset-bottom));width:320px}
+  .flight-screen[data-crew-kind="shared"] .crew-task-readout{left:auto;right:15px;top:90px;bottom:auto;transform:none;width:240px;max-height:calc(100dvh - 204px);grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;padding:8px 10px}
+  .flight-screen[data-crew-kind="shared"] .crew-task-readout span{font-size:12px;line-height:1.4;overflow:auto;min-height:0;pointer-events:auto;overscroll-behavior:contain}
+  .flight-screen[data-crew-kind="shared"] .crew-task-actions button{font-size:12px;padding:5px 3px}
+  .flight-screen[data-crew-kind="shared"] .radio-caption{top:67px;bottom:auto;left:50%;transform:translateX(-50%);width:280px;padding:6px 9px}
+  .flight-screen[data-crew-kind="shared"] .radio-caption p{font-size:12px}
+  .flight-screen[data-crew-kind="shared"]:has(#flight-warning:not([hidden])) .radio-caption{visibility:hidden}
+  .flight-screen[data-crew-kind="shared"] .flight-warning{top:66px}
+  .flight-screen[data-crew-kind="shared"] .gunner-fire{width:84px;height:84px;bottom:24px}
+}
+@media(orientation:landscape) and (max-height:400px){
+  .flight-screen[data-crew-kind="shared"] .radio-caption{display:none}
+}
+@media(orientation:portrait) and (max-width:650px) and (max-height:700px){
+  .flight-screen[data-crew-kind="shared"] .gunner-station-readout{top:112px;width:190px;padding:8px 10px}
+  .flight-screen[data-crew-kind="shared"] .gunner-station-readout>small{display:none}
+  .flight-screen[data-crew-kind="shared"] .gunner-tools{bottom:114px}
+  .flight-screen[data-crew-kind="shared"] .crew-task-readout{bottom:170px;font-size:12px}
+  .flight-screen[data-crew-kind="shared"] .radio-caption{display:none}
+}

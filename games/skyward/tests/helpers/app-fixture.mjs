@@ -4,6 +4,9 @@ import * as campaign from '../../public/campaign.mjs';
 import * as settingsModule from '../../public/settings.mjs';
 import * as keybindings from '../../public/keybindings.mjs';
 import * as gunship from '../../public/gunship.mjs';
+import * as crewAircraft from '../../public/crew-aircraft.mjs';
+import * as crewMissions from '../../public/crew-missions.mjs';
+import * as crewUI from '../../public/crew-ui.mjs';
 import * as arena from '../../public/arena.mjs';
 import * as terrain from '../../public/terrain.mjs';
 import * as multiplayerUI from '../../public/multiplayer-ui.mjs';
@@ -114,6 +117,8 @@ class RelayAdapter {
     this.roster = []; this.mode = 'squadron'; this.config = null; this.actions = []; this.roomState = 'lobby'; this.role = 'pilot'; this.sent = []; this.starts = []; this.worlds = []; this.poses = [];
   }
   sendCrewInput(input, { reset = false } = {}) { this.sent.push({ ...input, ...(reset ? { reset: true } : {}) }); return true; }
+  sendCrewAction(action) { this.actions.push(action); return true; }
+  selectCrewSeat(seat) { this.selectedSeat = seat; return true; }
   sendPose(player) { this.poses.push({ ...player }); return true; }
   sendWorld(snapshot) { this.worlds.push(snapshot); return true; }
   samplePlayers() { return this.remote || []; }
@@ -161,7 +166,7 @@ export async function appFixture(t) {
   }
   t.after(() => { for (const key of Object.keys(replacements)) if (previous[key]) Object.defineProperty(globalThis, key, previous[key]); else delete globalThis[key]; });
   let clock = 1000, timer = 0;
-  const context = vm.createContext({ ...campaign, ...settingsModule, ...keybindings, ...gunship, ...arena, ...terrain, ...multiplayerUI, ...payloads, ...operations, ...logbook, ...operationsUI, ...systemsUI, ...aircraftSystems, ...theaterRegions, FlightSimulation, terrainHeight,
+  const context = vm.createContext({ ...campaign, ...settingsModule, ...keybindings, ...gunship, ...crewAircraft, ...crewMissions, ...crewUI, ...arena, ...terrain, ...multiplayerUI, ...payloads, ...operations, ...logbook, ...operationsUI, ...systemsUI, ...aircraftSystems, ...theaterRegions, FlightSimulation, terrainHeight,
     FlightControls, CameraInput, FlightInstruments, basis, orientationOf, GunnerControls, FixedStepClock, FlightPresentation, CombatFeedback,
     SquadronClient: RelayAdapter, FlightRenderer: RendererAdapter, SoftwareFlightRenderer: RendererAdapter, FlightAudio: AudioAdapter,
     ...replacements, performance: { now: () => clock }, console, URL, structuredClone,

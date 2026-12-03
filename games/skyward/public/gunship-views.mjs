@@ -11,7 +11,8 @@ const color={shell:'#101b22',edge:'#50616a',rim:'#a3aea9',panel:'#24343c',shade:
 // Pixel coordinates are shared by the WebGL interior and compatibility canvas.
 export function gunshipStationLayout(seat,width=1280,height=720){
   const station=getGunshipStation(seat),w=Math.max(1,width),h=Math.max(1,height),portrait=w<h;
-  const scale=Math.max(.38,Math.min(w/1280,h/720)),edge=Math.max(12,Math.min(w,h)*.035),top=Math.max(24,h*.065),bottom=h*.83,cut=Math.min(w,h)*.046;
+  const kind=station.kind||'gunner',variant=kind==='gunner'?(['25mm','40mm','105mm'].includes(station.id)?'gunship':'turret'):kind==='bombardier'?'bombsight':kind==='loadmaster'?'cargo':'observer';
+  const scale=Math.max(.38,Math.min(w/1280,h/720)),edge=Math.max(12,Math.min(w,h)*.035),top=Math.max(24,h*(variant==='cargo'?.10:.065)),bottom=h*(variant==='cargo'?.89:.83),cut=Math.min(w,h)*(variant==='bombsight'?.09:.046);
   const opening=[[edge+cut,top],[w-edge-cut,top],[w-edge,top+cut],[w-edge,bottom-cut],[w-edge-cut,bottom],[edge+cut,bottom],[edge,bottom-cut],[edge,top+cut]];
   const panels=[[[0,0],[w,0],...opening.slice(0,3).reverse(),opening[7],[0,0]],
     [[0,0],opening[0],opening[7],opening[6],opening[5],[0,h]],
@@ -22,7 +23,10 @@ export function gunshipStationLayout(seat,width=1280,height=720){
   const barrelWidth=Math.min(w,h)*(heavy?.038:medium?.023:.027),housingWidth=Math.min(w,h)*(heavy?.16:medium?.125:.105);
   const barrel=[[muzzle.x-barrelWidth,muzzle.y],[muzzle.x+barrelWidth,muzzle.y],[base.x+housingWidth*.52,base.y],[base.x-housingWidth*.60,base.y]];
   const breech=[[base.x-housingWidth,h*.865],[base.x-housingWidth*.75,h*.805],[base.x+housingWidth*.55,h*.805],[base.x+housingWidth,h*.91],[base.x+housingWidth,h],[base.x-housingWidth,h]];
-  return {seat:station.id,station,w,h,portrait,scale,edge,opening,panels,barrel,breech,muzzle,base,barrelWidth,housingWidth,
+  const turretBarrels=[.32,.68].map(x=>[[w*x-barrelWidth*.3,h*.70],[w*x+barrelWidth*.3,h*.70],[w*(x<.5?.27:.73)+barrelWidth,h],[w*(x<.5?.27:.73)-barrelWidth,h]]);
+  const turretBreeches=[.27,.73].map(x=>[[w*x-housingWidth*.45,h*.86],[w*x+housingWidth*.45,h*.86],[w*x+housingWidth*.55,h],[w*x-housingWidth*.55,h]]);
+  return {seat:station.id,station,kind,variant,w,h,portrait,scale,edge,opening,panels,
+    barrel:variant==='gunship'?barrel:variant==='turret'?turretBarrels[0]:[],breech:variant==='gunship'?breech:variant==='turret'?turretBreeches[0]:[],turretBarrels,turretBreeches,muzzle,base,barrelWidth,housingWidth,
     console:{x:w*.07,y:h*.862,w:w*(portrait?.30:.26),h:h*.105}};
 }
 
@@ -49,16 +53,54 @@ export function paintGunshipStationStatic(ctx,l,{surfaces=true}={}){
   polygon(ctx,[[c.x-7*s,c.y-8*s],[c.x+c.w+7*s,c.y-8*s],[c.x+c.w+7*s,c.y+c.h+8*s],[c.x-7*s,c.y+c.h+8*s]],color.panel,color.edge,Math.max(1,1.5*s));
   ctx.fillStyle='#081a1c';ctx.fillRect(c.x,c.y,c.w,c.h);
   const fs=Math.max(l.portrait?8:10,13*s);
-  label(ctx,'PORT / '+l.station.shortLabel,c.x+8*s,c.y+c.h*.24,fs,color.green);
-  label(ctx,l.station.id==='25mm'?'ROTARY CANNON':l.station.id==='40mm'?'MEDIUM CANNON':'HEAVY CANNON',c.x+8*s,c.y+c.h*.54,Math.max(6.5,fs*.68),'#73998b');
+  const family=l.variant==='gunship'?'PORT':l.variant==='turret'?'TURRET':l.variant==='bombsight'?'BOMBSIGHT':l.variant==='cargo'?'CARGO':l.kind==='rio'?'INTERCEPT':'OBSERVATION';
+  label(ctx,family+' / '+l.station.shortLabel,c.x+8*s,c.y+c.h*.24,fs,color.green);
+  label(ctx,l.variant==='gunship'?(l.station.id==='25mm'?'ROTARY CANNON':l.station.id==='40mm'?'MEDIUM CANNON':'HEAVY CANNON'):(l.station.role||'CREW STATION').toUpperCase(),c.x+8*s,c.y+c.h*.54,Math.max(6.5,fs*.68),'#73998b');
   for(let i=0;i<12;i++){ctx.fillStyle=i<9?'#6a9d88':'#263f37';ctx.fillRect(c.x+8*s+i*(c.w-16*s)/12,c.y+c.h*.77,Math.max(1,(c.w-16*s)/12-2*s),Math.max(2,3*s));}
   // The red guard and paired status lamps sit beyond the clear aiming window.
   const right=w*.89;circle(ctx,right,h*.91,Math.max(2,4*s),'#6cc8a1');circle(ctx,right+Math.max(8,16*s),h*.91,Math.max(2,4*s),color.amber);
-  if(!l.portrait){label(ctx,'GUN CONTROL',right,h*.875,Math.max(8,11*s),'#859890','center');label(ctx,'AIRFRAME / PORT',w*.5,h*.032,Math.max(8,10*s),'#7f939a','center');}
+  if(!l.portrait){label(ctx,l.kind==='gunner'?'GUN CONTROL':l.variant==='cargo'?'DELIVERY CONTROL':'OPTICAL CONTROL',right,h*.875,Math.max(8,11*s),'#859890','center');label(ctx,'AIRFRAME / '+family,w*.5,h*.032,Math.max(8,10*s),'#7f939a','center');}
+  if(l.variant==='bombsight'||l.variant==='observer')paintOpticalFrame(ctx,l);
+  if(l.variant==='turret'){
+    ctx.strokeStyle='#738478';ctx.lineWidth=Math.max(2,3*s);
+    for(const side of[-1,1]){ctx.beginPath();ctx.moveTo(w*.5+side*w*.22,h*.067);ctx.lineTo(w*.5+side*w*.34,h*.28);ctx.lineTo(w*.5+side*w*.45,h*.83);ctx.stroke();}
+  }
+  if(l.variant==='cargo'){
+    for(const side of[0,1])for(let i=0;i<8;i++)polygon(ctx,[[side?w-e:e*.4,h*(.23+i*.067)],[side?w-e*.4:e,h*(.21+i*.067)],[side?w-e*.4:e,h*(.24+i*.067)],[side?w-e:e*.4,h*(.26+i*.067)]],i%2?'#172329':'#b4a565');
+    label(ctx,'CARGO DOOR',w*.5,h*.12,Math.max(12,15*s),'#c9c2a3','center');
+  }
+  ctx.restore();
+}
+
+function paintOpticalFrame(ctx,l){
+  const {w,h,scale:s}=l,cx=w*.5,cy=h*.5,r=Math.min(w,h)*(l.variant==='bombsight'?.30:.34);
+  ctx.save();ctx.strokeStyle=l.kind==='rio'?'#8fb5c2':'#b6bf9e';ctx.globalAlpha=.58;ctx.lineWidth=Math.max(1,1.4*s);
+  if(l.variant==='bombsight'){
+    ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.stroke();
+    for(let i=0;i<24;i++){const a=i*Math.PI/12,inner=r-(i%3===0?12:5)*s;ctx.beginPath();ctx.moveTo(cx+Math.sin(a)*inner,cy+Math.cos(a)*inner);ctx.lineTo(cx+Math.sin(a)*r,cy+Math.cos(a)*r);ctx.stroke();}
+    label(ctx,'OPTICAL BOMB SIGHT',cx,cy-r-15*s,Math.max(10,12*s),'#bcc7aa','center');
+  }else{
+    for(const side of[-1,1])for(let i=-3;i<=3;i++){const x=cx+side*r,y=cy+i*r*.22;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-side*(i===0?14:7)*s,y);ctx.stroke();}
+    label(ctx,l.kind==='rio'?'INTERCEPT / ACQUISITION':'OBSERVATION / RANGE',cx,cy-r-12*s,Math.max(10,12*s),'#b9cbc1','center');
+  }
+  ctx.restore();
+}
+
+function paintTurret(ctx,l,recoil){
+  const s=l.scale;ctx.save();ctx.translate(0,recoil*Math.min(l.w,l.h)*.012);
+  for(let i=0;i<2;i++){
+    polygon(ctx,l.turretBarrels[i],'#3b4543','#89938a',Math.max(1,2*s));
+    polygon(ctx,l.turretBreeches[i],'#26332f','#68786c',Math.max(1,2*s));
+    const p=l.turretBarrels[i],cx=(p[0][0]+p[1][0])*.5;
+    ctx.strokeStyle='#0f1917';ctx.lineWidth=Math.max(2,3*s);ctx.beginPath();ctx.moveTo(cx,l.h*.70);ctx.lineTo(l.w*(i?.73:.27),l.h*.94);ctx.stroke();
+    for(let n=0;n<5;n++)circle(ctx,cx+(l.w*(i?.73:.27)-cx)*n*.09,l.h*(.72+n*.027),Math.max(1,2*s),'#0c1512');
+  }
   ctx.restore();
 }
 
 function paintGun(ctx,l,recoil=0){
+  if(l.variant==='turret'){paintTurret(ctx,l,recoil);return;}
+  if(l.variant!=='gunship')return;
   ctx.save();ctx.translate(0,recoil*Math.min(l.w,l.h)*.018);const s=l.scale;
   const metal=ctx.createLinearGradient(l.muzzle.x-l.barrelWidth,0,l.base.x+l.housingWidth*.6,0);
   metal.addColorStop(0,'#24353e');metal.addColorStop(.22,'#71818a');metal.addColorStop(.42,'#50616b');metal.addColorStop(.72,'#2d3e47');metal.addColorStop(1,'#14252d');
@@ -128,14 +170,19 @@ export function makeGunshipStation(seat,width=1280,height=720){
     add(root,new THREE.PlaneGeometry(l.w,l.h),material('#fff',{map:texture,transparent:true,depthWrite:false}),0,0,3*s);
   }
   const gun=new THREE.Group();gun.name='station-gun';root.add(gun);
-  add(gun,new THREE.ExtrudeGeometry(shape(l,l.barrel),{depth:12*s,bevelEnabled:true,bevelSize:2*s,bevelThickness:2*s,bevelSegments:1,steps:1}),steel,0,0,5*s);
-  add(gun,new THREE.ExtrudeGeometry(shape(l,l.breech),{depth:19*s,bevelEnabled:true,bevelSize:4*s,bevelThickness:3*s,bevelSegments:1,steps:1}),edge,0,0,7*s);
-  const count=l.seat==='25mm'?5:l.seat==='40mm'?2:1;
-  for(let i=0;i<count;i++){
-    const offset=(i-(count-1)/2)*l.barrelWidth*.37;
-    beam(gun,l,[l.muzzle.x+offset,l.muzzle.y+3*s],[l.base.x+offset*2,l.base.y],Math.max(1.1,l.barrelWidth*(count===5?.095:.16)),i%2?dark:trim,19*s);
+  const armed=l.kind==='gunner',barrels=l.variant==='turret'?l.turretBarrels:[l.barrel],breeches=l.variant==='turret'?l.turretBreeches:[l.breech];
+  if(armed){
+    for(const barrel of barrels)add(gun,new THREE.ExtrudeGeometry(shape(l,barrel),{depth:12*s,bevelEnabled:true,bevelSize:2*s,bevelThickness:2*s,bevelSegments:1,steps:1}),steel,0,0,5*s);
+    for(const breech of breeches)add(gun,new THREE.ExtrudeGeometry(shape(l,breech),{depth:19*s,bevelEnabled:true,bevelSize:4*s,bevelThickness:3*s,bevelSegments:1,steps:1}),edge,0,0,7*s);
+    if(l.variant==='gunship'){
+      const count=l.seat==='25mm'?5:l.seat==='40mm'?2:1;
+      for(let i=0;i<count;i++){
+        const offset=(i-(count-1)/2)*l.barrelWidth*.37;
+        beam(gun,l,[l.muzzle.x+offset,l.muzzle.y+3*s],[l.base.x+offset*2,l.base.y],Math.max(1.1,l.barrelWidth*(count===5?.095:.16)),i%2?dark:trim,19*s);
+      }
+    }
   }
-  const gunFace=makeCanvas(Math.ceil(l.w),Math.ceil(l.h));
+  const gunFace=armed?makeCanvas(Math.ceil(l.w),Math.ceil(l.h)):null;
   if(gunFace){
     paintGun(gunFace.getContext('2d'),l);const texture=new THREE.CanvasTexture(gunFace);texture.colorSpace=THREE.SRGBColorSpace;texture.minFilter=THREE.LinearFilter;texture.generateMipmaps=false;
     add(gun,new THREE.PlaneGeometry(l.w,l.h),material('#fff',{map:texture,transparent:true,depthWrite:false}),0,0,30*s);
@@ -150,5 +197,6 @@ export function fitGunshipStation(station,camera){
 }
 export function updateGunshipStation(station,crew,time=0){
   const data=station?.userData;if(!data?.layout)return;
+  if(data.layout.kind!=='gunner'){data.gun.position.y=0;return;}
   data.gun.position.y=-recoilOf(data,crew,time)*Math.min(data.layout.w,data.layout.h)*.018;
 }

@@ -429,7 +429,7 @@ export class SoftwareFlightRenderer{
       if(t.bossId)continue;
       if(t.battlefield){this._battlefieldUnit(t,sim.time);continue;}
       if(t.alive===false||t.active===false||n(t.health,1)<=0)continue;const x=n(t.x),z=n(t.z),y=n(t.y,this._height(x,z)),base=rgb(t.friendly?'#72988c':'#8a8d69');if(this._terrainHides(x,y+15,z))continue;
-      if(this.mission.kind==='gunship'){this._gunshipTarget(t,x,y,z);continue;}
+      if(this.mission.kind==='gunship'||this.mission.kind==='crew'&&this.mission.crewAircraft==='ac130'){this._gunshipTarget(t,x,y,z);continue;}
       if(t.type==='balloon'){this._disc(x,y,z,22,'#b8ae89',1,.7);this._box(x,y-27,z,6,5,6,rgb('#7f674f'));this._line([x,y-10,z],[x,y-27,z],'#6e7060',1);}
       else if(t.type==='dropzone'){this._surface(x,y+.8,z,n(t.radius,600)*1.5,n(t.radius,600)*1.5,rgb('#b9c99a'),0,.25);this._surface(x,y+1,z,200,20,rgb('#ede5ba'));this._surface(x,y+1,z-70,20,140,rgb('#ede5ba'));}
       else if(t.type==='city'){continue;}
@@ -488,7 +488,7 @@ export class SoftwareFlightRenderer{
   }
 
   _gunshipSite(){
-    if(this.mission.kind!=='gunship')return;
+    if(this.mission.kind!=='gunship'&&!(this.mission.kind==='crew'&&this.mission.crewAircraft==='ac130'))return;
     for(const tile of GUNSHIP_ROAD_TILES){
       const c=Math.cos(tile.heading),s=Math.sin(tile.heading),points=[[-tile.width/2,-tile.depth/2],[-tile.width/2,tile.depth/2],[tile.width/2,tile.depth/2],[tile.width/2,-tile.depth/2]].map(([xx,zz])=>{
         const x=tile.x+xx*c+zz*s,z=tile.z+zz*c-xx*s;return[x,this._height(x,z)+.6,z];

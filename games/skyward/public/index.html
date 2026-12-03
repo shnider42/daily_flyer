@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#111b20"><meta name="description" content="SKYWARD. Fly 20 aircraft across 18 campaign missions, six theater and boss operations, and nine independent flights. Explore in free flight or join friends for 2v2 dogfights and four-pilot co-op. A Daily Flyer aviation game for keyboard and touch.">
   <title>SKYWARD · A Century of Flight</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="preload" href="./fonts/open-sans-condensed-bold.woff" as="font" type="font/woff" crossorigin><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./crew.css"><link rel="stylesheet" href="./arena.css"><link rel="stylesheet" href="./combat-feedback.css"><link rel="stylesheet" href="./hangar.css"><link rel="stylesheet" href="./mobile-flight.css"><link rel="stylesheet" href="./operations.css"><link rel="stylesheet" href="./flight-controls.css"><link rel="stylesheet" href="./theater.css">
-  <link rel="stylesheet" href="./flight-instruments.css"><link rel="stylesheet" href="./settings-ui.css">
+  <link rel="stylesheet" href="./flight-instruments.css"><link rel="stylesheet" href="./settings-ui.css"><link rel="stylesheet" href="./crew-flight.css">
 </head>
 <body data-screen="home">
   <canvas id="view" aria-label="3D flight scene"></canvas><div id="scene-vignette"></div>
@@ -44,7 +44,12 @@
       </button>
       <button id="squadron-button" class="flight-menu-item">
         <span class="mode-number" aria-hidden="true">04</span>
-        <span class="mode-copy"><span class="mode-title">Multiplayer</span><span class="mode-description">Dogfights · Co-op · AC-130 crew</span></span>
+        <span class="mode-copy"><span class="mode-title">Multiplayer</span><span class="mode-description">Dogfights · Co-op · Shared aircraft</span></span>
+        <svg class="mode-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+      </button>
+      <button id="crew-button" class="flight-menu-item">
+        <span class="mode-number" aria-hidden="true">05</span>
+        <span class="mode-copy"><span class="mode-title">Crew flight</span><span class="mode-description">B-17 · AC-130 · C-47 · F-14 · AI pilot</span></span>
         <svg class="mode-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
       </button>
     </nav>
@@ -59,7 +64,7 @@
       </div>
     </section>
 
-    <footer class="hangar-footer"><span><b id="home-aircraft-count">20</b> AIRCRAFT <i>/</i> <b id="home-mission-count">18</b> MISSIONS</span><button class="hangar-inputs control-guide-link" data-open-controls>Flight controls</button><span id="game-version">v0.13.0</span></footer>
+    <footer class="hangar-footer"><span><b id="home-aircraft-count">20</b> AIRCRAFT <i>/</i> <b id="home-mission-count">18</b> MISSIONS</span><button class="hangar-inputs control-guide-link" data-open-controls>Flight controls</button><span id="game-version">v0.14.0</span></footer>
   </main>
 
   <section id="campaign-screen" class="screen panel-screen" data-screen="campaign" hidden>
@@ -85,8 +90,21 @@
     <div class="free-layout"><div id="aircraft-list" class="aircraft-list" aria-label="Choose aircraft"></div><div class="free-config paper-panel"><p class="eyebrow">YOUR FLIGHT</p><h2 id="free-aircraft-name">Avro 504</h2><p id="free-aircraft-summary"></p><label>Landscape<select id="free-biome"><optgroup label="Theaters"><option value="region:coastal">Breakwater Coast · harbor and islands</option><option value="region:alpine">Greywall Alps · ridges and valleys</option><option value="region:industrial">Meridian River · industry and bridges</option><option value="region:desert">Sable Frontier · mesas and open flats</option><option value="region:arctic">Northglass Fjords · snow and channels</option></optgroup><optgroup label="Classic landscapes"><option value="countryside" selected>English countryside</option><option value="pacific">Pacific islands</option><option value="desert">Desert mountains</option><option value="mountains">Alpine valleys</option><option value="canyon">Razorback Canyons · deep terrain cover</option></optgroup></select></label><label>Start<select id="free-start"><option value="airborne">Already in the air</option><option value="high">High altitude · 6,500 m AGL</option><option value="runway">Engine off, on the runway</option><option value="carrier">Aircraft carrier · attempt any aircraft</option></select></label><p id="free-carrier-warning" class="carrier-warning" hidden></p><div id="free-loadout-field" class="loadout-field" hidden><label>Mission loadout<select id="free-systems-loadout"></select></label><p id="free-loadout-note" class="small-note"></p></div><div id="free-payload-field" class="payload-config" hidden><label>B-2 payload<select id="free-payload"><option value="conventional">Conventional bomb</option><option value="atomic">Atomic · Hiroshima class</option><option value="hydrogen">Hydrogen bomb</option><option value="tsar">Tsar Bomba class</option></select></label><p id="free-payload-note" class="small-note payload-note"></p></div><label>Conditions<select id="free-weather"><option value="clear">Clear skies · light breeze</option><option value="cloudy">Broken cloud · crosswind</option><option value="sunset">Golden hour · calm</option><option value="night">Night sky · light breeze</option></select></label><button id="launch-free" class="primary wide">Take flight <span>→</span></button><p class="small-note">Land at an airfield, idle the thrust and set the brake for ground service. End the flight from the pause menu to add it to your flight log.</p></div></div>
   </section>
 
+  <section id="crew-screen" class="screen panel-screen" data-screen="crew" hidden>
+    <div class="panel-heading"><button class="back-button" data-home>← <span>Hangar</span></button><p class="eyebrow">ONE AIRCRAFT / DIFFERENT JOBS</p><h1>Crew flight</h1><p>Take a gun, bombsight, radar station, or cargo door. An AI pilot flies the aircraft while you work your station, or share the flight with friends.</p></div>
+    <div class="crew-planning-layout">
+      <div id="crew-aircraft-list" class="crew-aircraft-list" aria-label="Choose a shared aircraft"></div>
+      <article class="paper-panel crew-flight-plan"><p class="eyebrow">YOUR STATION</p><h2 id="crew-aircraft-name">B-17 Flying Fortress</h2><p id="crew-sortie-description"></p>
+        <label for="crew-solo-seat">Crew station</label><select id="crew-solo-seat"></select><p id="crew-solo-seat-note" class="crew-seat-note"></p>
+        <div class="crew-pilot-note"><strong>AI pilot at the controls</strong><span>Flies the route and makes another pass. You aim, fire, mark contacts, or release the payload. Empty stations stay unmanned.</span></div>
+        <button id="launch-crew-solo" class="primary wide">Fly with AI pilot</button><button id="crew-with-friends" class="secondary wide">Set up a shared crew room</button>
+        <details class="crew-stations-details"><summary>All aircraft stations</summary><div id="crew-station-list"></div></details>
+      </article>
+    </div>
+  </section>
+
   <section id="squadron-screen" class="screen panel-screen" data-screen="squadron" hidden>
-    <div class="panel-heading"><button class="back-button" data-home>← <span>Hangar</span></button><p class="eyebrow">PRIVATE ROOMS / 2–4 PLAYERS</p><h1>Multiplayer</h1><p>Dogfights, free flight, campaign co-op, and a two-person AC-130 crew.</p></div>
+    <div class="panel-heading"><button class="back-button" data-home>← <span>Hangar</span></button><p class="eyebrow">PRIVATE ROOMS / UP TO FOUR PLAYERS</p><h1>Multiplayer</h1><p>Fly your own aircraft, or share one as pilot, gunner, navigator, and mission crew.</p></div>
     <div class="squadron-layout">
       <div class="squadron-session">
         <div class="paper-panel squadron-connect" id="squadron-connect">
@@ -103,13 +121,13 @@
           <div class="room-actions"><button id="ready-room" class="secondary wide">Ready to fly</button><button id="start-room" class="primary wide">Launch squadron →</button><button id="leave-room" class="text-button">Leave squadron</button></div>
         </div>
         <div id="network-status" class="network-status" role="status">Ready when you are.</div>
-        <p class="small-note squadron-connection-note">Private rooms · 2–4 pilots, or 2 AC-130 crew. The flight lead runs the shared world. Crashing does not close the room; leaving it does. Keep the host’s tab open during the sortie.</p>
+        <p class="small-note squadron-connection-note">Private rooms · 2–4 independent pilots, or up to four people in one aircraft. Crew rooms can launch with one person and an AI pilot. Keep the host’s tab open during the sortie.</p>
       </div>
       <aside class="paper-panel room-setup">
         <p class="eyebrow">FLIGHT PLAN</p><h2>Room setup</h2>
         <p id="room-config-note" class="small-note">The flight lead sets the mission. Everyone chooses their own aircraft.</p>
         <div id="room-flight-config">
-          <label>Mode<select id="room-mode"><option value="dogfight">Dogfight · every pilot for themselves</option><option value="team-dogfight">Team dogfight · 2v2</option><option value="coop">Co-op operations · four pilots</option><option value="freeflight">Free flight · explore together</option><option value="squadron">Mission squadron · campaign and operations</option><option value="crew">AC-130 crew · pilot + gunner</option></select></label>
+          <label>Mode<select id="room-mode"><option value="dogfight">Dogfight · every pilot for themselves</option><option value="team-dogfight">Team dogfight · 2v2</option><option value="coop">Co-op operations · four pilots</option><option value="freeflight">Free flight · explore together</option><option value="squadron">Mission squadron · campaign and operations</option><option value="crew">Shared aircraft · crew stations</option></select></label>
           <label id="room-map-field">Map<select id="room-map"><option value="canyon">Razorback Canyons</option><option value="islands">Open Ocean Islands</option></select></label>
           <label id="room-duration-field">Round length<select id="room-duration"><option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600" selected>10 minutes</option><option value="1200">20 minutes</option></select></label>
           <label id="room-lives-field" hidden>Lives per pilot<select id="room-lives"><option value="1">1 life · then spectate</option><option value="3" selected>3 lives · then spectate</option><option value="5">5 lives · then spectate</option></select></label>
@@ -124,7 +142,12 @@
           <label>Start from<select id="room-start"><option value="airborne">Already in the air</option><option value="high">High altitude · 6,500 m AGL</option><option value="runway">Runway · engine running</option><option value="carrier">Aircraft carrier · attempt any aircraft</option></select></label>
           <p id="room-carrier-warning" class="carrier-warning" hidden></p>
         </div>
-        <p id="room-crew-note" class="room-mode-description" hidden>The room creator pilots the shared AC-130. The second player switches between first-person 25 mm, 40 mm and 105 mm gun stations.</p>
+        <div id="room-crew-config" class="room-crew-config" hidden>
+          <label for="room-crew-aircraft">Shared aircraft</label><select id="room-crew-aircraft"></select>
+          <label for="room-crew-pilot">Who flies?</label><select id="room-crew-pilot"><option value="human">A player takes the pilot seat</option><option value="ai">AI pilot · everyone can work a station</option></select>
+          <label for="room-crew-seat">Your station</label><select id="room-crew-seat"></select><p id="room-crew-seat-note" class="crew-seat-note"></p>
+        </div>
+        <p id="room-crew-note" class="room-mode-description" hidden>Each player chooses an available station before launch. The room creator can take any seat. Empty stations stay unmanned.</p>
       </aside>
     </div>
   </section>
@@ -198,14 +221,15 @@
       <button id="respawn-button" class="primary wide">Return to the sky</button>
     </aside>
     <aside id="crew-status" class="crew-status" hidden><span id="crew-role-badge">PILOT</span><strong id="crew-station-status">GUNNER · 25 MM</strong><small id="crew-contact-status">Keep the targets to your left</small></aside>
-    <section id="gunner-interface" class="gunner-interface" aria-label="AC-130 gunner station" hidden>
+    <section id="gunner-interface" class="gunner-interface" aria-label="Aircraft crew station" hidden>
       <div id="gunner-aim-surface" class="gunner-aim-surface" aria-label="Move the mouse to aim; hold the primary mouse button to fire"></div>
-      <div class="gunner-station-readout"><span>PORT SIDE / <b id="gunner-seat-number">STATION 01</b></span><strong id="gunner-weapon-name">25 MM</strong><small id="gunner-weapon-role">RAPID FIRE</small><div><output id="gunner-ammo">600</output><span>ROUNDS</span><b id="gunner-ready">READY</b></div><div class="gunner-reload-track" aria-hidden="true"><i id="gunner-reload-fill"></i></div></div>
+      <div class="gunner-station-readout"><span><span id="gunner-mount-label">PORT SIDE</span> / <b id="gunner-seat-number">STATION 01</b></span><strong id="gunner-weapon-name">25 MM</strong><small id="gunner-weapon-role">RAPID FIRE</small><div><output id="gunner-ammo">600</output><span id="gunner-ammo-unit">ROUNDS</span><b id="gunner-ready">READY</b></div><div class="gunner-reload-track" aria-hidden="true"><i id="gunner-reload-fill"></i></div></div>
       <div id="gunner-reticle" class="gunner-reticle" aria-hidden="true"><i></i><b></b><span id="gunner-aim-warning"></span></div>
       <div class="gunner-seat-selector" role="group" aria-label="Switch first-person gun station"><button data-gun-seat="25mm" aria-pressed="true"><small>01 / RAPID</small><strong>25 MM</strong><span data-seat-ammo="25mm"></span></button><button data-gun-seat="40mm" aria-pressed="false"><small>02 / CANNON</small><strong>40 MM</strong><span data-seat-ammo="40mm"></span></button><button data-gun-seat="105mm" aria-pressed="false"><small>03 / HEAVY</small><strong>105 MM</strong><span data-seat-ammo="105mm"></span></button></div>
       <div id="gunner-aim-pad" class="gunner-aim-pad" role="group" aria-label="Left thumb: drag to aim the gun. Release to hold the sight."><i class="stick-axis x"></i><i class="stick-axis y"></i><div id="gunner-aim-knob" class="stick-knob"></div><span>AIM</span></div>
       <button id="gunner-fire" class="gunner-fire" aria-label="Hold to fire selected gun"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v6m0 8v6M2 12h6m8 0h6"/></svg><span>FIRE</span></button>
       <div class="gunner-tools"><button id="gunner-zoom" aria-pressed="false">ZOOM <span>1×</span></button><button id="gunner-centre">CENTRE</button><button id="gunner-target">NEXT TARGET</button></div>
+      <aside id="crew-task-readout" class="crew-task-readout" aria-label="Crew task" hidden><strong id="crew-task-title"></strong><span id="crew-task-detail"></span><div class="crew-task-actions"><button id="crew-secondary-action" type="button" hidden>Mark contact</button><button id="crew-radar-action" type="button" hidden>Radar on</button><button id="crew-defense-action" type="button" hidden>Defend</button></div></aside>
       <p id="gunner-controls-hint" class="gunner-controls-hint">Mouse to aim · hold click / Space to fire · 1 / 2 / 3 switch stations</p>
     </section>
     <div class="desktop-controls" aria-label="Current keyboard flight controls"><span id="desktop-controls"></span><button data-open-controls class="control-guide-link" type="button">Controls</button></div>

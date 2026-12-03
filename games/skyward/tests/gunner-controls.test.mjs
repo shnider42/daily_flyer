@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GunnerControls} from '../public/gunner-controls.mjs';
-import {GUNSHIP_AIM_LIMITS} from '../public/gunship.mjs';
+import {GUNSHIP_AIM_LIMITS,getGunshipStation} from '../public/gunship.mjs';
 import {normalizeSettings,loadSettings,saveSettings} from '../public/settings.mjs';
 import {DEFAULT_GUNNER_BINDINGS,DEFAULT_KEY_BINDINGS,normalizeGunnerBindings} from '../public/keybindings.mjs';
 
@@ -90,3 +90,49 @@ test('forced cancellation is distinct from a normal trigger release so quick tap
   window.dispatch('keydown',{code:'Space'});c.setActive(false);assert.deepEqual(cancellations,[false]);assert.equal(c.read(0).fire,false);
   c.setActive(true);window.dispatch('keydown',{code:'Space'});window.dispatch('blur');assert.deepEqual(cancellations,[false,false]);
 }));
+
+test('accepted station assignments constrain shortcuts and changes cancel all held input',()=>withGunner(({c,window,fire,pad,cancellations})=>{
+  assert.equal(c.configure({seats:['40mm'],seat:'40mm'}),true);
+  window.dispatch('keydown',{code:'Digit3'});assert.equal(c.seat,'40mm','a shortcut cannot claim an unassigned station');
+  assert.equal(c.selectSeat('25mm'),false);assert.equal(c.seat,'40mm');
+  window.dispatch('keydown',{code:'Space'});fire.dispatch('pointerdown',{pointerId:1,pointerType:'touch'});pad.dispatch('pointerdown',{pointerId:2,pointerType:'touch',clientX:50,clientY:50});
+  c.yaw=.3;c.pitch=.2;c.zoom=true;
+  const before=cancellations.length;
+  c.configure({seats:['40mm'],seat:'40mm'});assert.equal(c.read(0).fire,true,'an unchanged roster refresh does not interrupt the trigger');assert.equal(cancellations.length,before);
+  c.configure({seats:['105mm'],seat:'105mm'});assert.equal(c.read(0).fire,false);assert.equal(fire.captures.size,0);assert.equal(pad.captures.size,0);assert.equal(c.zoom,false);assert.equal(c.yaw,0);assert.equal(c.pitch,0);
+  c.reset({seat:'25mm'});assert.equal(c.seat,'105mm','reset cannot reintroduce a different station');
+  assert.equal(c.configure({seats:['invalid'],seat:'invalid'}),false);assert.equal(c.seat,'105mm');
+}));
+
+test('new aircraft stations use their own arcs and preserve primary-action trigger edges',()=>withGunner(({c,window,edges})=>{
+  for(const seat of['b17-top','b17-tail','b17-bombardier','b17-observer','c47-loadmaster','f14-rio']){
+    const limits=getGunshipStation(seat).aimLimits;
+    assert.equal(c.configure({seats:[seat],seat}),true);assert.equal(c.seat,seat);
+    c.yaw=100;c.pitch=100;c.constrain();assert.equal(c.yaw,limits.yawMax);assert.equal(c.pitch,limits.pitchMax);
+    c.yaw=-100;c.pitch=-100;c.constrain();assert.equal(c.yaw,limits.yawMin);assert.equal(c.pitch,limits.pitchMin);
+    edges.length=0;window.dispatch('keydown',{code:'Space'});window.dispatch('keyup',{code:'Space'});assert.deepEqual(edges,[true,false]);
+    const input=c.read(0);assert.equal(input.seat,seat);assert.equal(input.fire,false);assert.equal('throttle' in input,false);
+  }
+}));
+
+test('crew secondary, radar and defense keys are independently remappable and fire once per press',()=>withGunner(({c,window,actions})=>{
+  c.configure({seats:['f14-rio'],seat:'f14-rio'});
+  for(const code of['KeyV','KeyR','KeyX']){window.dispatch('keydown',{code});window.dispatch('keydown',{code,repeat:true});window.dispatch('keyup',{code});}
+  assert.deepEqual(actions.map(a=>a[0]),['secondary','radar','countermeasure']);assert.equal(c.read(0).fire,false);
+  c.settings.gunnerBindings=normalizeGunnerBindings({...c.settings.gunnerBindings,secondary:'KeyN',radar:'KeyB',countermeasure:'KeyH'});
+  actions.length=0;
+  for(const code of['KeyV','KeyR','KeyX']){window.dispatch('keydown',{code});window.dispatch('keyup',{code});}
+  assert.deepEqual(actions,[],'old keys are released after remapping');
+  for(const code of['KeyN','KeyB','KeyH']){window.dispatch('keydown',{code});window.dispatch('keyup',{code});}
+  assert.deepEqual(actions.map(a=>a[0]),['secondary','radar','countermeasure']);
+  assert.equal(c.settings.keyBindings.radar,'KeyR','pilot bindings stay separate');
+}));
+
+test('new station defaults preserve older custom keys during preference migration',()=>{
+  const older={...DEFAULT_GUNNER_BINDINGS,zoom:'KeyV'};delete older.secondary;delete older.radar;delete older.countermeasure;
+  const migrated=normalizeGunnerBindings(older);
+  assert.equal(migrated.zoom,'KeyV');assert.equal(migrated.secondary,null,'a newly added default cannot steal a saved key');assert.equal(migrated.radar,'KeyR');assert.equal(migrated.countermeasure,'KeyX');
+  const settings=normalizeSettings({gunnerBindings:older,keyBindings:{radar:'KeyB'}});let saved;
+  assert.equal(saveSettings(settings,{setItem(k,v){saved=v;}}),true);
+  const loaded=loadSettings({getItem(){return saved;}});assert.deepEqual(loaded.gunnerBindings,migrated);assert.equal(loaded.keyBindings.radar,'KeyB');
+});

@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer, WebSocket } from './vendor/ws/wrapper.mjs';
 import { GUNSHIP_SEATS, GUNSHIP_AIM_LIMITS } from './public/gunship.mjs';
+import { getCrewAircraft, getCrewSeat, crewAircraftFromMission, validateCrewInput, validateCrewAction } from './public/crew-aircraft.mjs';
+import { CREW_MISSIONS } from './public/crew-missions.mjs';
 import { AIRCRAFT, MISSIONS, SPECIAL_MISSIONS } from './public/campaign.mjs';
 import { OPERATIONS } from './public/operations.mjs';
 import { normalizeLoadout, normalizeAircraftSystems } from './public/aircraft-systems.mjs';
@@ -148,21 +150,41 @@ export async function createSkywardServer(options = {}) {
   const maxConnections = options.maxConnections ?? 480;
   const tickMs = options.tickMs ?? 1000;
   const sharedOperations = OPERATIONS.filter(m => ['theater', 'boss'].includes(m.goal?.task));
-  const missions = new Map([...MISSIONS, ...SPECIAL_MISSIONS, ...sharedOperations].map(m => [m.id, m]));
+  const missions = new Map([...MISSIONS, ...SPECIAL_MISSIONS, ...sharedOperations, ...CREW_MISSIONS].map(m => [m.id, m]));
   const missionIds = new Set(options.missionIds || missions.keys());
   for (const map of ARENA_MAPS) {
     missionIds.add(roomMapMissionId({ mode: 'freeflight', mapId: map.id }));
     missionIds.add(roomMapMissionId({ mode: 'coop', mapId: map.id }));
   }
-  const crewMissionIds = new Set(options.crewMissionIds || [...missions.values()].filter(m => m.kind === 'gunship').map(m => m.id));
+  const crewMissionIds = new Set(options.crewMissionIds || [...missions.values()].filter(m => m.kind === 'gunship' || m.kind === 'crew').map(m => m.id));
   const rooms = new Map();
   const connections = new Set();
   const attempts = new Map();
   const validMission = id => typeof id === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(id) && (!missionIds || missionIds.has(id));
   const missionMode = id => crewMissionIds.has(id) ? 'crew'
     : id?.startsWith('coop-') ? 'coop' : id?.startsWith('arena-') ? 'freeflight' : 'squadron';
-  const maxPlayers = room => room.mode === 'crew' ? 2 : 4;
-  const playerRole = (room, player) => room.mode === 'crew' && player.id !== room.hostId ? 'gunner' : 'pilot';
+  const crewProfile = room => room.mode === 'crew' ? getCrewAircraft(room.config?.crewAircraft) : null;
+  const availableCrewSeats = room => crewProfile(room)?.seats.filter(seat => room.config.pilotMode !== 'ai' || seat.role !== 'pilot') || [];
+  const maxPlayers = room => crewProfile(room) ? Math.min(4, crewProfile(room).maxPlayers, availableCrewSeats(room).length) : room.mode === 'crew' ? 2 : 4;
+  const playerRole = (room, player) => crewProfile(room) ? getCrewSeat(room.config.crewAircraft, player.seat)?.role
+    : room.mode === 'crew' && player.id !== room.hostId ? 'gunner' : 'pilot';
+  function chooseCrewSeat(room, requested, playerId = null) {
+    const seats = availableCrewSeats(room), occupied = new Set([...room.players.values()].filter(p => p.id !== playerId).map(p => p.seat));
+    if (requested !== undefined) return seats.some(seat => seat.id === requested) && !occupied.has(requested) ? requested : null;
+    return seats.find(seat => !occupied.has(seat.id))?.id || null;
+  }
+  function assignCrewSeats(room) {
+    const occupied = new Set(), seats = availableCrewSeats(room);
+    for (const player of room.players.values()) {
+      if (!crewProfile(room)) { delete player.seat; continue; }
+      if (seats.some(seat => seat.id === player.seat) && !occupied.has(player.seat)) occupied.add(player.seat);
+      else delete player.seat;
+    }
+    for (const player of room.players.values()) if (crewProfile(room) && !player.seat) {
+      player.seat = seats.find(seat => !occupied.has(seat.id))?.id;
+      occupied.add(player.seat);
+    }
+  }
 
   function configuration(missionId, value = {}, previous = null) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -175,6 +197,20 @@ export async function createSkywardServer(options = {}) {
     const timed = isDogfightMode(mode);
     if (value.durationSeconds !== undefined && !ROUND_DURATIONS.includes(value.durationSeconds) && !(value.durationSeconds === 0 && !timed)) return null;
     const durationSeconds = timed ? value.durationSeconds ?? (ROUND_DURATIONS.includes(previous?.durationSeconds) ? previous.durationSeconds : 600) : 0;
+    let crewAircraft, pilotMode;
+    if (mode === 'crew') {
+      if (value.crewAircraft !== undefined && (typeof value.crewAircraft !== 'string' || !getCrewAircraft(value.crewAircraft))) return null;
+      if (value.pilotMode !== undefined && !['human', 'ai'].includes(value.pilotMode)) return null;
+      crewAircraft = value.crewAircraft ?? crewAircraftFromMission(missionId);
+      if (!crewAircraft && value.pilotMode !== undefined && crewMissionIds.has(missionId)) crewAircraft = 'ac130';
+      if (crewAircraft !== undefined && crewAircraft !== null) {
+        const profile = getCrewAircraft(crewAircraft);
+        if (!profile) return null;
+        pilotMode = value.pilotMode ?? previous?.pilotMode ?? 'human';
+        if (!['human', 'ai'].includes(pilotMode)) return null;
+        missionId = profile.missionId;
+      }
+    }
     if (usesRoomMap(mode)) missionId = roomMapMissionId({ mode, mapId });
     else {
       if (usesRoomMap(missionMode(missionId))) missionId = [...missionIds].find(id => missionMode(id) === 'squadron');
@@ -182,7 +218,7 @@ export async function createSkywardServer(options = {}) {
       mode = missionMode(missionId);
     }
     if (!validMission(missionId)) return null;
-    return { missionId, mode, config: { mode, mapId, durationSeconds, lives } };
+    return { missionId, mode, config: { mode, mapId, durationSeconds, lives, ...(crewAircraft ? { crewAircraft, pilotMode } : {}) } };
   }
   function loadout(room, value = {}, previous = null) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -200,7 +236,7 @@ export async function createSkywardServer(options = {}) {
   }
   // Omitted loadout means standard, preserving the shape understood by older
   // clients. A nonstandard choice is frozen in the accepted sortie roster.
-  const acceptedLoadout = (room, player) => room.mode === 'crew' ? { aircraft: 'ac130', startMode: 'airborne', payload: 'conventional' }
+  const acceptedLoadout = (room, player) => room.mode === 'crew' ? { aircraft: room.config?.crewAircraft || 'ac130', startMode: 'airborne', payload: 'conventional' }
     : { aircraft: player.aircraft, startMode: player.startMode, payload: player.payload,
       ...(player.loadout && player.loadout !== 'balanced' ? { loadout: player.loadout } : {}) };
   function assignedTeams(room, players) {
@@ -215,11 +251,12 @@ export async function createSkywardServer(options = {}) {
   function playerList(room) {
     const players = [...room.players.values()], teams = assignedTeams(room, players);
     return players.map(p => ({ id: p.id, name: p.name, isHost: p.id === room.hostId, role: playerRole(room, p), ready: p.ready,
-      connected: !!p.socket, ...acceptedLoadout(room, p), ...(teams.has(p.id) ? { team: teams.get(p.id) } : {}) }));
+      connected: !!p.socket, ...acceptedLoadout(room, p), ...(crewProfile(room) ? { seat: p.seat } : {}), ...(teams.has(p.id) ? { team: teams.get(p.id) } : {}) }));
   }
   function configureRoom(room, next) {
     const changed = room.missionId !== next.missionId || JSON.stringify(room.config) !== JSON.stringify(next.config);
     Object.assign(room, next);
+    assignCrewSeats(room);
     if (changed) for (const p of room.players.values()) {
       if (!p.loadoutExplicit) Object.assign(p, loadout(room));
       else if (room.mode !== 'crew') Object.assign(p, loadout(room, {}, p));
@@ -269,6 +306,7 @@ export async function createSkywardServer(options = {}) {
       type: 'session', code: room.code, id: player.id, token: player.token,
       isHost: player.id === room.hostId, hostId: room.hostId, missionId: room.missionId,
       mode: room.mode, config: room.config, players: playerList(room), ...acceptedLoadout(room, player), role: playerRole(room, player), maxPlayers: maxPlayers(room),
+      ...(crewProfile(room) ? { seat: player.seat, crewActionSeq: player.crewActionSeq } : {}),
       state: room.paused ? 'paused' : room.phase, reconnectGraceMs,
       poseSeq: player.poseSeq, actionSeq: player.actionSeq, worldSeq: room.worldSeq, crewSeq: player.crewSeq,
       lifeId: room.participants.get(player.id)?.lifeId || 1
@@ -279,9 +317,13 @@ export async function createSkywardServer(options = {}) {
       mode: room.mode, config: room.config, players: room.runPlayers || playerList(room), maxPlayers: maxPlayers(room), hostId: room.hostId };
   }
   function stopCrew(room, player, reason) {
-    if (room.mode !== 'crew' || player.id === room.hostId) return;
-    player.crewInput = { ...(player.crewInput || { seat: '25mm', yaw: 0, pitch: 0 }), fire: false };
+    if (room.mode !== 'crew' || !crewProfile(room) && player.id === room.hostId) return;
+    const fallback = player.seat === 'pilot' ? { seat: 'pilot', roll: 0, yaw: 0, pitch: 0, throttle: .6 }
+      : { seat: player.seat || '25mm', yaw: 0, pitch: 0 };
+    player.crewInput = { ...(player.crewInput || fallback), fire: false };
+    if (player.seat === 'pilot') Object.assign(player.crewInput, { roll: 0, yaw: 0, pitch: 0 });
     player.crewCancellable = false;
+    player.crewNeedsRelease = true;
     send(room.players.get(room.hostId)?.socket, { type: 'crew-input', runId: room.runId, playerId: player.id,
       input: player.crewInput, seq: player.crewSeq, reset: true, reason });
   }
@@ -304,7 +346,9 @@ export async function createSkywardServer(options = {}) {
       ready: isHost, socket, disconnectedAt: 0, pose: null, poseSeq: -1, poseAt: 0,
       ...loadout(room, selection), loadoutExplicit: selection.aircraft !== undefined || selection.startMode !== undefined || selection.payload !== undefined || selection.loadout !== undefined,
       poseBucket: bucket(2, now), actionBucket: bucket(4, now), actionSeq: -1,
-      crewSeq: -1, crewInput: null, crewCancellable: false, crewBucket: bucket(3, now)
+      crewSeq: -1, crewInput: null, crewCancellable: false, crewBucket: bucket(3, now),
+      crewActionSeq: -1, crewNeedsRelease: false,
+      ...(crewProfile(room) ? { seat: chooseCrewSeat(room, selection.seat) } : {})
     };
     room.players.set(player.id, player);
     if (isHost) room.hostId = player.id;
@@ -440,7 +484,7 @@ export async function createSkywardServer(options = {}) {
         return;
       }
       if (msg.type === 'ping') { if (Number.isSafeInteger(msg.nonce)) send(socket, { type: 'pong', nonce: msg.nonce, time: now }); return; }
-      if (['create', 'join', 'resume', 'ready', 'mission', 'configure', 'loadout', 'team-partner', 'start', 'lobby', 'leave'].includes(msg.type) && !take(socket.lobbyBucket, 2, 12, now)) {
+      if (['create', 'join', 'resume', 'ready', 'mission', 'configure', 'loadout', 'crew-seat', 'team-partner', 'start', 'lobby', 'leave'].includes(msg.type) && !take(socket.lobbyBucket, 2, 12, now)) {
         error(socket, 'slow_down', 'Please wait a moment before another lobby action.'); return;
       }
       if (['create', 'join', 'resume'].includes(msg.type) && socket.session) {
@@ -454,8 +498,9 @@ export async function createSkywardServer(options = {}) {
         let code;
         do { code = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join(''); } while (rooms.has(code));
         const room = { code, hostId: null, players: new Map(), createdAt: now, phase: 'lobby', paused: false, ...settings,
-          strictFlight: socket.flightProtocol || Object.keys(msg.config || {}).length > 0,
+          strictFlight: socket.flightProtocol || Object.keys(msg.config || {}).length > 0 || !!crewProfile(settings),
           seed: 0, runId: null, runPlayers: null, wingmateId: null, participants: new Map(), actionSerial: 0, worldSeq: -1, world: null, worldBucket: bucket(2, now), lastStart: 0 };
+        if (crewProfile(room) && !chooseCrewSeat(room, msg.seat)) { error(socket, 'bad_crew_seat', 'Choose an available station for this aircraft and pilot mode.'); return; }
         rooms.set(code, room);
         addPlayer(room, socket, msg.name, true, msg);
         return;
@@ -466,8 +511,9 @@ export async function createSkywardServer(options = {}) {
         if (!room) { error(socket, 'room_missing', 'No squadron has that code. Check the six characters with your host.'); return; }
         if (room.phase !== 'lobby') { error(socket, 'flight_in_progress', 'That squadron is already flying. Ask the host to create a fresh room for you.'); return; }
         if (room.paused) { error(socket, 'host_reconnecting', 'The host is reconnecting. Try again in a moment.'); return; }
-        if (room.players.size >= maxPlayers(room)) { error(socket, 'room_full', room.mode === 'crew' ? 'This AC-130 already has its pilot and gunner.' : 'That squadron already has four pilots.'); return; }
+        if (room.players.size >= maxPlayers(room)) { error(socket, 'room_full', room.mode === 'crew' ? 'All human crew places in this aircraft are occupied.' : 'That squadron already has four pilots.'); return; }
         if (!loadout(room, msg)) { error(socket, 'bad_loadout', 'Choose an available aircraft and an airborne, runway, or carrier start.'); return; }
+        if (crewProfile(room) && !chooseCrewSeat(room, msg.seat)) { error(socket, 'bad_crew_seat', 'Choose an unoccupied station for this aircraft. The AI pilot seat cannot be claimed.'); return; }
         addPlayer(room, socket, msg.name, false, msg);
         return;
       }
@@ -527,13 +573,25 @@ export async function createSkywardServer(options = {}) {
       }
       if (msg.type === 'loadout') {
         if (room.phase !== 'lobby') { error(socket, 'loadout_locked', 'Choose your aircraft and start before the sortie begins.'); return; }
-        if (room.mode === 'crew') { error(socket, 'crew_aircraft', 'The pilot and gunner share the AC-130 in this operation.'); return; }
+        if (room.mode === 'crew') { error(socket, 'crew_aircraft', 'All crew share the aircraft selected by the host. Choose your station in the crew lobby.'); return; }
         const chosen = loadout(room, msg, player);
         if (!chosen) { error(socket, 'bad_loadout', 'Choose an available aircraft and an airborne, runway, or carrier start.'); return; }
         if (chosen.aircraft !== player.aircraft || chosen.startMode !== player.startMode || chosen.payload !== player.payload || chosen.loadout !== player.loadout) {
           Object.assign(player, chosen); player.loadoutExplicit = true;
           if (player.id !== room.hostId) player.ready = false;
           else clearGuestReadiness(room);
+        }
+        roster(room); return;
+      }
+      if (msg.type === 'crew-seat') {
+        if (room.phase !== 'lobby') { error(socket, 'crew_seat_locked', 'Choose your crew station before the sortie begins.'); return; }
+        if (!crewProfile(room)) { error(socket, 'crew_seat_unavailable', 'Choose a shared crew aircraft before selecting a station.'); return; }
+        const seat = chooseCrewSeat(room, msg.seat, player.id);
+        if (typeof msg.seat !== 'string' || !seat) { error(socket, 'bad_crew_seat', 'That station is unavailable or occupied. Choose another crew position.'); return; }
+        if (seat !== player.seat) {
+          player.seat = seat;
+          player.ready = player.id === room.hostId;
+          if (player.id === room.hostId) clearGuestReadiness(room);
         }
         roster(room); return;
       }
@@ -552,7 +610,7 @@ export async function createSkywardServer(options = {}) {
         if (room.phase !== 'lobby') { error(socket, 'mission_locked', 'Create a new room to change settings after takeoff.'); return; }
         const settings = configuration(msg.missionId ?? room.missionId, msg.config, room.config);
         if (!settings) { error(socket, 'bad_config', 'Choose valid flight settings. Dogfights run for 3, 5, 10, or 20 minutes. Missions allow 1, 3, or 5 lives.'); return; }
-        if (settings.mode === 'crew' && room.players.size > 2) { error(socket, 'crew_capacity', 'An AC-130 crew has one pilot and one gunner. Use a two-person room for this mission.'); return; }
+        if (settings.mode === 'crew' && room.players.size > maxPlayers(settings)) { error(socket, 'crew_capacity', 'This aircraft and pilot mode do not have enough human crew places for the room.'); return; }
         room.strictFlight = true;
         configureRoom(room, settings); roster(room); return;
       }
@@ -560,8 +618,9 @@ export async function createSkywardServer(options = {}) {
         if (player.id !== room.hostId) { error(socket, 'host_only', 'Only the host can choose a mission.'); return; }
         if (room.phase !== 'lobby') { error(socket, 'mission_locked', 'Create a new room to change the mission after takeoff.'); return; }
         if (!validMission(msg.missionId)) { error(socket, 'bad_mission', 'Choose a mission from the campaign.'); return; }
-        if (missionMode(msg.missionId) === 'crew' && room.players.size > 2) { error(socket, 'crew_capacity', 'An AC-130 crew has one pilot and one gunner. Use a two-person room for this mission.'); return; }
         const settings = configuration(msg.missionId, { mode: missionMode(msg.missionId), ...(usesRoomMap(missionMode(msg.missionId)) ? { mapId: msg.missionId.split('-')[1] } : {}) }, room.config);
+        if (!settings) { error(socket, 'bad_mission', 'Choose an available mission.'); return; }
+        if (settings.mode === 'crew' && room.players.size > maxPlayers(settings)) { error(socket, 'crew_capacity', 'This aircraft and pilot mode do not have enough human crew places for the room.'); return; }
         configureRoom(room, settings);
         roster(room); return;
       }
@@ -574,14 +633,20 @@ export async function createSkywardServer(options = {}) {
         const settings = configuration(missionId, { mode: requestedMode, ...(usesRoomMap(missionMode(missionId)) ? { mapId: missionId.split('-')[1] } : {}) }, room.config);
         if (!settings) { error(socket, 'bad_mission', 'Choose an available mission or arena.'); return; }
         const { mode } = settings;
-        if (mode === 'crew' && room.players.size > 2) { error(socket, 'crew_capacity', 'An AC-130 crew has one pilot and one gunner. Use a two-person room for this mission.'); return; }
+        if ((crewProfile(room) || crewProfile(settings)) && missionId !== room.missionId) {
+          error(socket, 'bad_mission', 'Choose the shared aircraft and crew stations in the lobby before launching.'); return;
+        }
+        if (mode === 'crew' && room.players.size > maxPlayers(settings)) { error(socket, 'crew_capacity', 'This aircraft and pilot mode do not have enough human crew places for the room.'); return; }
         const present = [...room.players.values()].filter(p => p.socket);
         if (requiresFourPilots(mode) && present.length !== 4) { error(socket, 'need_four_pilots', 'Connect all four pilots before launching this mode.'); return; }
-        if (present.length < 2) { error(socket, 'need_wingmate', mode === 'crew' ? 'Invite a gunner to join your AC-130 before starting.' : 'A squadron needs at least two connected pilots. Invite a wingmate or fly solo from the campaign.'); return; }
+        if (present.length < (crewProfile(settings) ? 1 : 2)) { error(socket, 'need_wingmate', mode === 'crew' ? 'Invite a gunner to join your AC-130 before starting.' : 'A squadron needs at least two connected pilots. Invite a wingmate or fly solo from the campaign.'); return; }
+        if (crewProfile(settings) && settings.config.pilotMode === 'human' && !present.some(p => p.seat === 'pilot')) {
+          error(socket, 'need_crew_pilot', 'Assign a connected human to Pilot, or choose the AI pilot in the lobby.'); return;
+        }
         if (present.some(p => !p.ready)) { error(socket, 'not_ready', 'Wait until every connected wingmate is ready.'); return; }
         if (now - room.lastStart < 1000) { error(socket, 'slow_down', 'Please wait a moment before restarting.'); return; }
-        Object.assign(room, settings);
-        room.strictFlight ||= socket.flightProtocol;
+        configureRoom(room, settings);
+        room.strictFlight ||= socket.flightProtocol || !!crewProfile(room);
         room.phase = 'flying'; room.seed = randomInt(0x7fffffff); room.runId = randomBytes(8).toString('hex');
         room.world = null; room.worldSeq = -1; room.worldBucket = bucket(2, now); room.lastStart = now;
         for (const p of room.players.values()) {
@@ -589,6 +654,7 @@ export async function createSkywardServer(options = {}) {
           p.pose = null; p.poseSeq = -1; p.poseBucket = bucket(2, now);
           p.actionSeq = -1; p.actionBucket = bucket(4, now);
           p.crewSeq = -1; p.crewInput = null; p.crewCancellable = false; p.crewBucket = bucket(3, now);
+          p.crewActionSeq = -1; p.crewNeedsRelease = false;
         }
         room.runPlayers = playerList(room); room.actionSerial = 0;
         room.participants = new Map(room.runPlayers.map(p => [p.id, { lifeId: 1, alive: true, health: AIRCRAFT[p.aircraft].health, kills: 0, deaths: 0, damageId: 0, team: p.team }]));
@@ -596,7 +662,7 @@ export async function createSkywardServer(options = {}) {
       }
       if (msg.type === 'pose') {
         if (!requireFlight(socket)) return;
-        if (room.mode === 'crew' && player.id !== room.hostId) { error(socket, 'pilot_only', 'The pilot controls the shared AC-130.'); return; }
+        if (room.mode === 'crew' && player.id !== room.hostId) { error(socket, 'pilot_only', 'The host publishes the shared aircraft. Send your assigned station controls instead.'); return; }
         if (!currentRun(socket, msg)) return;
         if (!validSequence(msg.seq) || msg.seq <= player.poseSeq) { error(socket, 'stale_sequence', 'An old plane update was ignored.'); return; }
         const pose = cleanPose(msg.player);
@@ -658,13 +724,17 @@ export async function createSkywardServer(options = {}) {
       }
       if (msg.type === 'crew-input') {
         if (!requireFlight(socket)) return;
-        if (room.mode !== 'crew' || player.id === room.hostId) { error(socket, 'gunner_only', 'Only the assigned AC-130 gunner can use these stations.'); return; }
-        if (room.world?.teamPaused) { error(socket, 'mission_paused', 'The pilot paused this sortie.'); return; }
+        if (room.mode !== 'crew' || player.id === room.hostId) { error(socket, 'gunner_only', 'Remote crew controls are forwarded to the host; the host applies its own assigned controls locally.'); return; }
+        if (room.world?.teamPaused) { error(socket, 'mission_paused', 'The host paused this sortie.'); return; }
         if (msg.runId !== room.runId) { error(socket, 'stale_run', 'A gun station update from an earlier sortie was ignored.'); return; }
         if (!validSequence(msg.seq) || msg.seq <= player.crewSeq) { error(socket, 'stale_sequence', 'An old gun station update was ignored.'); return; }
-        const input = cleanCrewInput(msg.input);
+        const input = crewProfile(room) ? validateCrewInput(msg.input, room.config.crewAircraft, player.seat) : cleanCrewInput(msg.input);
         const reset = msg.reset === true;
         if (!input || msg.reset !== undefined && typeof msg.reset !== 'boolean' || reset && input.fire) { error(socket, 'bad_crew_input', 'An invalid gun station update was ignored.'); return; }
+        if (crewProfile(room) && player.crewNeedsRelease) {
+          if (!input.fire) player.crewNeedsRelease = false;
+          input.fire = false;
+        }
         const releasing = player.crewInput?.fire && !input.fire || reset && player.crewCancellable;
         // A stop always reaches the pilot, even after a burst exhausts the rate
         // limit. One reset after a press also cancels any unticked click latch.
@@ -672,8 +742,22 @@ export async function createSkywardServer(options = {}) {
         if (!take(player.crewBucket, 15, 3, now) && !releasing) return;
         player.crewSeq = msg.seq; player.crewInput = input;
         if (input.fire) player.crewCancellable = true;
-        else if (reset) player.crewCancellable = false;
+        else if (reset) { player.crewCancellable = false; player.crewNeedsRelease = true; }
         send(room.players.get(room.hostId)?.socket, { type: 'crew-input', runId: room.runId, playerId: player.id, input, seq: msg.seq, reset });
+        return;
+      }
+      if (msg.type === 'crew-action') {
+        if (!requireFlight(socket)) return;
+        if (!crewProfile(room) || player.id === room.hostId) { error(socket, 'crew_action_unavailable', 'Remote crew commands require an assigned shared-aircraft station.'); return; }
+        if (!currentRun(socket, msg)) return;
+        if (room.world?.teamPaused || room.world?.status && room.world.status !== 'flying') { error(socket, 'mission_paused', 'This crew sortie is paused or complete.'); return; }
+        if (!validSequence(msg.seq) || msg.seq <= player.crewActionSeq) { error(socket, 'stale_sequence', 'An old crew command was ignored.'); return; }
+        const action = validateCrewAction(msg.action, room.config.crewAircraft, player.seat);
+        if (!action) { error(socket, 'crew_action_forbidden', 'That command does not belong to your assigned crew station.'); return; }
+        if (!take(player.actionBucket, 10, 4, now)) return;
+        player.crewActionSeq = msg.seq;
+        send(room.players.get(room.hostId)?.socket, { type: 'crew-action', runId: room.runId,
+          playerId: player.id, seat: player.seat, action, seq: msg.seq, actionId: `${room.runId}:crew:${++room.actionSerial}` });
       }
     });
     socket.on('close', () => { connections.delete(socket); depart(socket); });

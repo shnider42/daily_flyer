@@ -236,7 +236,7 @@ export class FlightRenderer {
     this.worldCenter={x:(minX+maxX)*.5,z:(minZ+maxZ)*.5};
     this.worldSize=Math.max(52000,maxX-minX+18000,maxZ-minZ+18000);
     this._buildTerrain(mission);this._buildWater(mission);this._buildClouds(mission);this._buildScenery(mission);this._buildGroundReadability();this._buildTheater(mission);
-    if(mission.kind==='gunship')this._buildGunshipSite(mission);
+    if(mission.kind==='gunship'||mission.kind==='crew'&&mission.crewAircraft==='ac130')this._buildGunshipSite(mission);
     for(const r of mission.runways||[])this._buildRunway(r,mission);
     this._buildWaypoints(mission);
   }
@@ -624,7 +624,7 @@ export class FlightRenderer {
 
   _makeTarget(target){
     if(target.battlefield)return this._makeDescriptorGroup(groundUnitParts(target));
-    if(this.mission?.kind==='gunship')return this._makeGunshipTarget(target);
+    if(this.mission?.kind==='gunship'||this.mission?.kind==='crew'&&this.mission.crewAircraft==='ac130')return this._makeGunshipTarget(target);
     const group=new THREE.Group(),type=String(target.type||'truck');const olive=worldMaterial('#68755c'),dark=worldMaterial('#374842'),light=worldMaterial('#b5af89');
     if(type==='balloon'){
       const balloon=sphere(group,0,0,0,15,worldMaterial('#b6a883'),2);balloon.scale.set(.8,1.2,2.2);
