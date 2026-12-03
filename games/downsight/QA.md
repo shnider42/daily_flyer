@@ -4,10 +4,25 @@
 
 Adds 69 credited recorded clips (27 reports, 42 handling gestures; 1,793,494 WAV bytes), event-aware close handling, stereo shelter/open-apron responses, listener-relative neighboring shots and target impacts, independent sound buses, and persistent dynamics/mix settings. Seven firearm/model families have matching recorded reports; five have explicitly named recorded substitutes; three remain authored.
 
-- **133 automated tests passed, zero failures**, covering the existing simulation/render/control contracts plus acoustics, sample loading, category mute and stored reflections, cancellation, ejection metadata, clip ordering, and quiet handling.
+- **135 automated tests passed, zero failures**, covering the existing simulation/render/control contracts plus acoustics, sample loading, native browser fetch binding, bounded load-failure diagnostics, category mute and stored reflections, cancellation, ejection metadata, clip ordering, and quiet handling.
 - `npm run check --prefix games/downsight` and `git diff --check` passed. Shared mobile-control source consistency remains verified.
 - All 69 bundled WAVs were independently checked as mono PCM16 at 44.1 kHz, finite and non-silent, with peak 0.81998 or lower. They rebuild byte-for-byte from the source hashes and editing recipe in `public/audio/provenance.json`.
-- Native browser PCM, game UI, and foreground frame checks are being run from the tracked `tests/acoustics-qa.html` / `.mjs` harness. Its temporary public copies will be removed after verification; the final release record will record observed results.
+
+### Browser verification
+
+Native browser checks ran against the deployed candidate using the tracked `tests/acoustics-qa.html` and `tests/acoustics-qa.mjs` harness in **cloud Chromium 156 on Linux**. The game used its **Canvas compatibility renderer**; this is not physical GPU or phone validation. The temporary public harness copies will be removed after verification.
+
+| Observed result | Coverage |
+| --- | --- |
+| **10 PCM/runtime checks passed, zero failures** | All 15 authored reports; decoding all 69 clips; hybrid/fallback routing; failed-asset fallback; covered/open responses; direct and reflected mute; pending-sound cancellation; dynamic range; automatic-fire output; voice/source cleanup |
+| **21 actual-game checks passed, zero failures** | All 15 firearm report/action previews; recording readiness; unchanged ammunition and scorecard; 390 × 844 control geometry; cancellation; zero-volume controls; sound-setting persistence; gameplay shot/cycle/casing/aim/pause routing |
+| **Desktop scene measurements pending** | Repeat only the 30-second foreground measurements at 1280 × 720 and 2560 × 1440 CSS pixels; retain actual backend, internal buffer, DPR, frame timing, shot count and source-budget maxima even when the intended stress workload is not attained |
+
+All **69 recordings decoded successfully**, totaling **1,793,494 fetched bytes**. The full graph distinguished covered-line/open-apron responses and passed the mute and cancellation checks. The real-context stress check observed a maximum of **60 one-shot sources and 9 voices**, within caps of 64 and 16. The separately rendered 96-shot authored M249 burst remained finite with a peak amplitude of **0.432524** at full master volume.
+
+In the actual 390 × 844 game iframe, the shot/action buttons measured **130.5 × 44 CSS pixels**, Stop measured **52 × 44**, and the handling selector measured **329 × 44**. They fit without overlap. Test runs restored prior saved settings.
+
+The first desktop measurement invocation exposed a harness reporting problem: an unmet >150-player-shot workload assertion discarded completed frame measurements. The harness now retains completed metrics and separately labels the attained workload and any shortfall. Repeated desktop metrics are pending; no 0.2.0 frame-rate result is claimed here yet. The local Playwright runner could not launch because Chromium was absent and its official download was denied; native checks above used the deployed cloud-browser harness instead.
 
 This is an authored game mix using edited recordings and approximated acoustic responses. Physical headphones/phone speaker balance and iPhone Safari remain hardware listening checks.
 
