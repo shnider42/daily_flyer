@@ -2,6 +2,9 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  northline:{background:'#111b20',foreground:'#f4f0e3',accent:'#f1ce68'},
+  'tight-lines':{background:'#102c2e',foreground:'#f1f0df',accent:'#edc882'},
+  'rift-city':{background:'#151e24',foreground:'#f4e4ce',accent:'#55d6df'},
   downsight:{background:'#1d3430',foreground:'#eee7d1',accent:'#cd864b'},
   'ball-knowledge':{background:'#f7f5ee',foreground:'#17191a',accent:'#db412d'},
   dsl:{background:'#5c6746',foreground:'#f0edd8',accent:'#e58b53'},
@@ -73,6 +76,51 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  northline:u=>({
+    body:`${rect(0,0,640,420,'#111b20')}${rect(24,24,592,372,'none','stroke="#536167" stroke-width="1"')}
+      ${note('STREET & CIRCUIT',39,55,'#f1ce68',{size:13,spacing:2.4})}${note('DFE MOTOR CLUB',601,55,'#9eafb2',{size:11,spacing:1.2,anchor:'end'})}
+      ${type('NORTHLINE',32,145,91,'#f4f0e3',{width:565,family:'sans',weight:900,italic:true})}${line('M40 169H600','#f1ce68',3)}
+      ${rect(40,194,560,175,'#142d35')}${rect(40,194,436,175,'#203139')}${line('M491 211H579M505 229H589M488 341H577M513 356H592','#365057',1)}
+      ${rect(450,213,54,24,'#536167')}${rect(450,266,77,22,'#536167')}${rect(450,318,46,23,'#536167')}${line('M465 213V237M465 266V288M465 318V341','#9aa7a6',2)}
+      ${line('M54 329H164V230H403V329H269V283','#56656a',42,'stroke-linejoin="round"')}${line('M54 329H164V230H403V329H269V283','#18252b',34,'stroke-linejoin="round"')}
+      ${line('M54 329H164V230H403V329H269V283','#8d9791',1.5,'stroke-dasharray="7 9" stroke-linejoin="round"')}
+      ${rect(59,213,70,77,'#34494f')}${rect(69,223,50,57,'#293d44')}${line('M80 223V280M96 223V280M112 223V280','#536167',2)}
+      ${rect(209,268,40,40,'#526066')}${rect(299,265,66,40,'#3d5157')}${line('M307 272H357M307 282H357M307 292H357','#708080',1)}
+      ${line('M164 298V244Q164 230 179 230H360','#f1ce68',3,'stroke-linecap="round"')}<path d="m350 224 12 6-12 6" fill="none" stroke="#f1ce68" stroke-width="3"/>
+      <g transform="translate(164 294)">${rect(-10,-20,20,40,'#f1ce68','rx="5"')}${rect(-7,-7,14,17,'#30444c','rx="2"')}${rect(-7,-13,14,5,'#aac0bc')}${rect(-7,11,14,5,'#798f90')}${rect(-12,-12,3,10,'#0b1115')}${rect(9,-12,3,10,'#0b1115')}${rect(-12,10,3,8,'#0b1115')}${rect(9,10,3,8,'#0b1115')}</g>
+      <g transform="translate(347 329) rotate(90)">${rect(-8,-17,16,34,'#b8654e','rx="4"')}${rect(-6,-5,12,14,'#14252c')}${rect(-5,-11,10,5,'#b7c1b8')}${rect(-10,-10,2,8,'#0b1115')}${rect(8,-10,2,8,'#0b1115')}${rect(-10,9,2,7,'#0b1115')}${rect(8,9,2,7,'#0b1115')}</g>
+      ${line('M545 303V249H583M545 249 575 275M557 249V277','#edc981',3)}${line('M575 249V290','#a5b2b0',1.5)}<path d="M571 290v5h8v-5" fill="none" stroke="#a5b2b0" stroke-width="1.5"/>
+      ${note('CITY JOBS / OPEN ROADS / RACE NIGHTS',40,391,'#a8b7b8',{size:11,spacing:1.5})}${paper(u,.1)}`,
+  }),
+  'tight-lines':u=>({
+    defs:`<linearGradient id="${u}-water" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#21575b"/><stop offset="1" stop-color="#102c2e"/></linearGradient>`,
+    body:`${rect(0,0,640,420,'#102c2e')}${rect(24,24,592,372,'none','stroke="#6e9b8b" stroke-width="1"')}
+      ${note('FROM THE RIVER TO THE OPEN SEA',40,54,'#a6ce94',{size:12,spacing:1.8})}
+      ${type('TIGHT',33,152,103,'#f1f0df',{width:346,family:'serif',weight:700})}${type('LINES',33,244,103,'#edc882',{width:346,family:'serif',weight:700})}
+      <g transform="translate(501 132) rotate(13)"><circle cx="0" cy="-49" r="9" fill="none" stroke="#edc882" stroke-width="5"/><path d="M0-40V55C0 96-57 96-57 57V35l17 23" fill="none" stroke="#edc882" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M0-58C0-87 36-74 53-104" fill="none" stroke="#a6ce94" stroke-width="1.5"/></g>
+      ${rect(40,269,560,100,`url(#${u}-water)`)}<path d="M40 269H215C198 281 171 279 164 293 153 314 122 306 110 321 97 337 70 330 40 344Z" fill="#789773"/><path d="M40 269H182C171 279 144 277 138 289 126 304 105 296 89 313 73 327 53 320 40 328Z" fill="#a6ce94"/>
+      ${line('M49 349C90 333 108 350 137 323S194 316 214 291M79 362C116 351 130 362 159 341S203 331 222 310','#5b8e88',1)}
+      ${line('M272 288h59M397 283h77M515 306h59M202 348h57M365 356h77M488 346h65','#78a39a',1.5,'stroke-linecap="round"')}
+      <g transform="translate(334 322) rotate(-18)"><path d="M-43 0Q-13-25 36-16L51 0 36 16Q-13 25-43 0Z" fill="#edc882" stroke="#0c2528" stroke-width="2"/><path d="M-30 0Q-9-16 32-10V10Q-9 16-30 0Z" fill="#866b48"/>${line('M-10-13V13M17-12V12','#f1f0df',4)}<circle cx="-2" cy="-1" r="6" fill="#29453e"/><path d="M3-4 31-30" stroke="#f1f0df" stroke-width="2"/></g>
+      <path d="M354 284Q419 246 468 295" fill="none" stroke="#f1f0df" stroke-width="1.3"/><circle cx="469" cy="298" r="3" fill="#edc882"/><ellipse cx="469" cy="301" rx="14" ry="4" fill="none" stroke="#90b4a6" stroke-width="1"/>
+      ${note('SIX WATERS. FIND YOUR OWN RHYTHM.',40,391,'#c1d1b5',{size:11,spacing:1.6})}${paper(u,.11)}`,
+  }),
+  'rift-city':u=>({
+    defs:`<linearGradient id="${u}-haze" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#b68b72"/><stop offset="1" stop-color="#4e5b5a"/></linearGradient>`,
+    body:`${rect(0,0,640,420,'#151e24')}${rect(24,24,592,372,'none','stroke="#657171" stroke-width="1"')}
+      ${note('FOUNDRY WARD',40,55,'#ffd083',{size:13,spacing:3})}${note('EXPLORATION PROTOTYPE',601,55,'#b8c6c4',{size:10,spacing:1.2,anchor:'end'})}
+      ${type('RIFT CITY',32,152,101,'#f4e4ce',{width:566,family:'sans',weight:900})}${line('M40 175H600','#55d6df',2)}
+      ${rect(40,197,560,172,`url(#${u}-haze)`)}<circle cx="443" cy="234" r="27" fill="#e7b17b" opacity=".62"/>
+      <path d="M40 292V247H83V270H112V230H152V251H180V221H220V264H247V237H290V266H316V224H344V270H365V243H398V278H426V254H452V275H484V229H522V251H551V242H600V369H40Z" fill="#666c63" opacity=".65"/>
+      <path d="M40 369V252L99 230 132 246V323L179 303 208 317V369Z" fill="#34444a"/><path d="M40 252 99 230V332L40 355Z" fill="#77665c"/><path d="M99 230 132 246V323L99 332Z" fill="#4a4844"/>
+      ${line('M53 266 86 254M53 285 86 273M53 304 86 292','#ffd083',2)}${line('M108 258 123 264M108 281 123 287','#9b8971',2)}
+      <path d="M600 369V232L551 209 513 228V294L459 274 427 290V369Z" fill="#34444a"/><path d="M551 209 600 232V369L551 350Z" fill="#4a514f"/><path d="M513 228 551 209V350L513 337Z" fill="#8f7660"/><path d="M427 290 459 274V369H427Z" fill="#b28b62"/>
+      ${line('M521 244 542 234M521 264 542 254M521 284 542 274M521 304 542 294','#ffd083',2)}${line('M563 247 589 260M563 267 589 280M563 287 589 300','#84908b',2)}
+      <path d="M174 369 287 291H338L431 369Z" fill="#2a363b"/>${line('M204 369 297 302M401 369 330 302','#bb9976',1.5)}${line('M302 321H329M286 343H344M266 366H365','#6c7a79',2)}
+      <path d="M306 302V242H320V302" fill="#152d35" stroke="#55d6df" stroke-width="2"/><path d="M311 242V215H315V242" fill="#55d6df"/><circle cx="313" cy="214" r="5" fill="#c4ffff"/><circle cx="313" cy="214" r="12" fill="none" stroke="#55d6df" stroke-width="1.5" opacity=".65"/>
+      ${line('M148 277H249M359 253H468','#b4b9ab',2)}<g transform="translate(221 274)"><path d="m-17 0 7-7h20l8 7-7 6h-22Z" fill="#152a31"/><path d="M-7-4H8L12 0H-11Z" fill="#88d3d6"/><path d="M-15 6H14" stroke="#55d6df" stroke-width="2"/></g><g transform="translate(404 250) scale(.7)"><path d="m-17 0 7-7h20l8 7-7 6h-22Z" fill="#26353b"/><path d="M-10 5H12" stroke="#ffd083" stroke-width="2"/></g>
+      ${note('A CITY HUB. A SIGNAL TO FOLLOW.',40,391,'#b8c6c4',{size:11,spacing:1.6})}${paper(u,.12)}`,
+  }),
   downsight:u=>({
     defs:`<linearGradient id="${u}-sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#577979"/><stop offset="1" stop-color="#b8b9a1"/></linearGradient>`,
     body:`${rect(0,0,640,420,'#1d3430')}${rect(24,24,592,372,'none','stroke="#d2d0b5" stroke-width="1"')}

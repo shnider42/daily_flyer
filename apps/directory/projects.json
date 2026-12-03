@@ -57,9 +57,9 @@
       "Pocket Gridiron",
       "NFL"
     ],
-    "updatedAt": "2026-11-08",
-    "updateSummary": "Adjustable follow cameras, saved zoom and a draggable minimap for choosing the view.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/b21c63ba9c9eb2ed8eb61cfc5c7f5748a6240227",
+    "updatedAt": "2026-11-30",
+    "updateSummary": "Transparent mobile controls now have saved opacity, size, position and dead-zone sliders, with a live preview and visibility presets.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6c339b0ee99044acf464128d0730c85262b5cce6",
     "device": {
       "best": "mobile",
       "note": "Built around thumb controls and quick play calls; keyboard play is available too."
@@ -124,9 +124,9 @@
     "aliases": [
       "Backrooms"
     ],
-    "updatedAt": "2026-11-09",
-    "updateSummary": "Three additional floors, checkpoints within each floor and a revised title screen.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/8ee3abd6b6882bbbf49b805cbd65414f136d6939",
+    "updatedAt": "2026-11-30",
+    "updateSummary": "Reduced desktop rendering load, adaptive resolution and frame diagnostics help identify and manage stuttering on larger displays.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6235b9f7274bab6f1f74dac4848494770226600e",
     "device": {
       "best": "desktop",
       "note": "Keyboard movement and mouse look suit the first-person puzzles and exploration."
@@ -343,7 +343,7 @@
     "featureEligible": true,
     "title": "Huddle",
     "subtitle": "NFL and soccer, caught up",
-    "description": "Catch up on NFL teams and games in four languages, or follow Manchester City in the Brazilian Portuguese soccer edition.",
+    "description": "Catch up on NFL teams and games in four languages, or follow soccer in English, Polish and Brazilian Portuguese. English and Polish start with Arsenal; Portuguese starts with Manchester City.",
     "type": "catch-up",
     "subtype": "NFL & soccer",
     "tags": [
@@ -356,7 +356,9 @@
       "Gujarati",
       "Soccer",
       "Brazilian Portuguese",
-      "Manchester City"
+      "Manchester City",
+      "Polish",
+      "Arsenal"
     ],
     "art": "huddle",
     "url": "https://dfe-nfl-catch-up.onrender.com/",
@@ -371,11 +373,14 @@
       "NFL Catch-up",
       "Soccer Catch Up",
       "Futebol",
-      "Manchester City"
+      "Manchester City",
+      "Arsenal",
+      "Polski",
+      "Polish soccer"
     ],
-    "updatedAt": "2026-11-26",
-    "updateSummary": "November 26 edition: 165 NFL finals and six new sourced stories, plus refreshed Manchester City results, tables and fixtures.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/d2eb864cbc9d2f53a3e5e2e4787797a758348a22",
+    "updatedAt": "2026-11-29",
+    "updateSummary": "Soccer now supports English, Polish and Brazilian Portuguese, with saved language and club choices, Henry photography for English/Polish and smoother mobile navigation.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/17f0e5dc7f639a41e7145fb4db02f7a5daf8a24c",
     "device": {
       "best": "mobile",
       "note": "Short team briefings and explainers suit catching up from a phone."
@@ -585,7 +590,7 @@
       "Look ahead"
     ],
     "art": "rlcs",
-    "url": "https://rlcs-catch-up.onrender.com/",
+    "url": "https://dfe-overdem0.onrender.com/",
     "linkKind": "app",
     "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/overdem0/overdem0",
     "createdAt": "2026-10-26",
@@ -597,7 +602,11 @@
       "OverDem0",
       "RLCS Catch Up",
       "2021 SSG",
-      "Retals"
+      "Retals",
+      "rlcs-catch-up.onrender.com",
+      "Rocket League Catch Up",
+      "OverZero",
+      "OverZer0"
     ],
     "device": {
       "best": "both",
@@ -613,7 +622,7 @@
     "featureEligible": true,
     "title": "SKYWARD",
     "subtitle": "A century of flight",
-    "description": "Fly 20 aircraft through solo missions and passenger routes, plus multiplayer dogfights and co-op.",
+    "description": "Fly 20 aircraft through 15 operations, passenger routes, multiplayer dogfights and co-op, with reactive ground battles, specialized loadouts and airborne bosses.",
     "type": "games",
     "subtype": "Flight",
     "tags": [
@@ -623,7 +632,11 @@
       "Co-op",
       "2v2",
       "4 players",
-      "Parachute"
+      "Parachute",
+      "Operations",
+      "Ground battles",
+      "Countermeasures",
+      "Boss battles"
     ],
     "art": "skyward",
     "url": "https://dfe-skyward.onrender.com/",
@@ -635,9 +648,9 @@
     "aliases": [
       "Skyward Flight"
     ],
-    "updatedAt": "2026-11-14",
-    "updateSummary": "Distinct engine sounds, mouse look, adjustable outside cameras, revised explosions and large-screen rendering controls.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/2a283f83b2ad0759c90858dad053ec3ce0231bdd",
+    "updatedAt": "2026-12-03",
+    "updateSummary": "Six new reactive operations add allied and hostile ground battles, role loadouts, component damage, flare/chaff/ECM defenses, five regional landscapes and three airborne bosses.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/db0db75afe09e444918358a8a0ea191c704fa3e8",
     "device": {
       "best": "desktop",
       "note": "Separate flight controls, mouse look and cockpit detail suit a keyboard and larger display."
@@ -683,13 +696,16 @@
     "featureEligible": true,
     "title": "Pocket Soccer",
     "subtitle": "Under the floodlights",
-    "description": "Play 11-a-side soccer with European clubs, historic Dortmund teams, cup play and directional passes and crosses.",
+    "description": "Play 11-a-side soccer solo or in private online 1v1, with European clubs, historic Dortmund teams, cup play and directional passes and crosses.",
     "type": "games",
     "subtype": "Sports",
     "tags": [
       "Soccer",
       "Solo",
-      "Arcade"
+      "Arcade",
+      "Multiplayer",
+      "Online",
+      "1v1"
     ],
     "art": "soccer",
     "url": "https://dfe-pocket-soccer.onrender.com/sports/?sport=soccer",
@@ -703,9 +719,9 @@
       "European Football",
       "Dortmund"
     ],
-    "updatedAt": "2026-11-09",
-    "updateSummary": "Pressure affects passes and shots; A switches defenders, with a separate contain control.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/b2067c82307f01fcb4d4331b443e3d3a617a95fc",
+    "updatedAt": "2026-12-02",
+    "updateSummary": "Private online 1v1 adds room codes and invite links, two-player readiness, shared pause, reconnect and rematches, with each player controlling a full team.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/3c94d8f923a093566d24c18a35aebbf9f18bbc6b",
     "device": {
       "best": "mobile",
       "note": "Play with thumb controls on a phone or use keyboard and gamepad controls at a desk."
@@ -974,9 +990,9 @@
       "The Quiet Earth",
       "Farwake Galaxy"
     ],
-    "updatedAt": "2026-11-19",
-    "updateSummary": "The Quiet Earth corridor opening adds staged lighting, fog of war and looping ambience. New captain perks, clearer faction guidance and revised danger music.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/b7c29941bd6a1ae2af0d7adbb706d5f0197c6123",
+    "updatedAt": "2026-11-29",
+    "updateSummary": "Clearer Sol inspections, survivor custody and campaign continuity preserve completed journeys and distinguish route permission from departure screening.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/ba6ff347f1c53c81534a520390a47e818fb526b2",
     "device": {
       "best": "desktop",
       "note": "Ship controls, crew management and ground combat benefit from a keyboard and more screen space."
@@ -988,7 +1004,7 @@
     "featureEligible": true,
     "title": "Dayboard",
     "subtitle": "A little room for what is next",
-    "description": "Plan tasks with a personal Kanban board, custom areas, recurring tasks and a Today shortlist. Adjust text, contrast and spacing; keep browser-local saves with JSON backup and CSV export.",
+    "description": "Plan tasks with a personal Kanban board, custom areas, recurring tasks and a Today shortlist. Import task files or pasted text, customize colors and title outlines, and keep browser-local saves with JSON backup and CSV export.",
     "type": "tools",
     "subtype": "Personal board",
     "tags": [
@@ -998,7 +1014,16 @@
       "Custom areas",
       "Recurring tasks",
       "Display settings",
-      "Backup and export"
+      "Backup and export",
+      "File import",
+      "Pasted text",
+      "ClickUp",
+      "Monday",
+      "Slack",
+      "Teams",
+      "OneNote",
+      "Area colors",
+      "Urgency emphasis"
     ],
     "art": "dayboard",
     "url": "https://dfe-dayboard.onrender.com/",
@@ -1011,11 +1036,11 @@
       "Personal Kanban",
       "Life Board"
     ],
-    "updatedAt": "2026-11-16",
-    "updateSummary": "Custom areas preserve existing tasks; adjustable text, contrast and spacing, plus a readable privacy policy. Personal boards stay in your browser.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/ab9c64dc1beece7cc0412b63a111a41477d6eb53",
+    "updatedAt": "2026-11-28",
+    "updateSummary": "Preview and import task files or pasted work, customize Area colors and Urgency emphasis, and adjust task-title outlines with a saved live slider. Boards remain browser-local.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/706ca72dcec2c9024eec95fa9161ffbaf70dcbc5",
     "featuredLabel": "Personal task board",
-    "featuredSummary": "Custom areas, a Today shortlist and recurring tasks, with text-size and contrast options. Saves in your browser.",
+    "featuredSummary": "Custom areas, a Today shortlist and recurring tasks, with task imports and adjustable colors, text and outlines. Saves in your browser.",
     "device": {
       "best": "desktop",
       "note": "A wide board and keyboard suit planning; a phone works for quick Today check-ins."
@@ -1027,7 +1052,7 @@
     "featureEligible": true,
     "title": "Pocket Baseball",
     "subtitle": "Read the pitch. Play the whole field.",
-    "description": "Play solo or private 1v1 baseball with a Fenway-inspired park, varied pitchers, rosters and baserunning choices.",
+    "description": "Play solo or private 1v1 baseball across nine distinct parks, with seven clubs, 17 pitch types, varied fielders and full baserunning choices.",
     "type": "games",
     "subtype": "Sports",
     "tags": [
@@ -1043,15 +1068,20 @@
     "aliases": [
       "3D baseball",
       "Fenway",
-      "Pocket Baseball"
+      "Pocket Baseball",
+      "Shea Stadium",
+      "Wrigley Field",
+      "PNC Park",
+      "Oracle Park",
+      "Knuckleball"
     ],
-    "updatedAt": "2026-11-17",
-    "updateSummary": "A compact phone HUD clears more of the field during play, with primary controls and stealing still accessible. Bunts, pitchouts and defensive positioning remain available.",
+    "updatedAt": "2026-11-30",
+    "updateSummary": "Seven clubs, 17 pitch types and nine parks expand the game, alongside faster baserunning, smarter cutoffs, irregular knuckleballs and a rebuilt circular Shea Stadium bowl.",
     "linkKind": "app",
     "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-baseball",
     "datePrecision": "day",
     "dateSource": "First game build and Render deployment verified; America/New_York calendar date.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/72e62021de150993d800048d447c48c98715fcaf",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/783548f3074679550801550560087f372f97b0a8",
     "device": {
       "best": "mobile",
       "note": "Mobile-first touch controls; a larger desktop field view can help with pitching, fielding and baserunning."
@@ -1400,7 +1430,7 @@
     "featureEligible": true,
     "title": "CHALK",
     "subtitle": "Stay with your squad",
-    "description": "Lead a four-person squad or follow a human or AI leader through four top-down missions inspired by Mogadishu in 1993. Play solo or invite a friend for two-player online co-op, with two AI squadmates and swappable roles. Reach crash survivors, guide the relief convoy and bring the squad to safety. Fictional characters and compressed maps, with civilian protection and squad survival at the center.",
+    "description": "Lead a four-person squad through 15 top-down missions, solo or in two-player online co-op with AI teammates. Choose specialist loadouts, rescue survivors and protect civilians; the Motor Pool mission adds playable APC driver and gunner stations.",
     "type": "games",
     "subtype": "Squad action",
     "tags": [
@@ -1414,7 +1444,10 @@
       "Missions",
       "Rescue",
       "Touch",
-      "Keyboard"
+      "Keyboard",
+      "APC",
+      "Sniper",
+      "Motor Pool"
     ],
     "art": "chalk",
     "url": "https://dfe-chalk.onrender.com/",
@@ -1433,7 +1466,10 @@
       "best": "desktop",
       "note": "Mouse aiming, squad orders, map pings and rebindable shortcuts suit desktop play."
     },
-    "featureWeight": 4
+    "featureWeight": 4,
+    "updatedAt": "2026-11-29",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/67463ea84975dc51d20fb19a3ea5839a5a3d1788",
+    "updateSummary": "Motor Pool adds playable APC driver and gunner stations with AI handover and co-op crew control, joining specialist loadouts, longer scoped aim and stronger combat effects."
   },
   {
     "id": "lmw",
@@ -1720,17 +1756,18 @@
   {
     "id": "farwake-lost-expeditions",
     "title": "FARWAKE: Lost Expeditions",
-    "subtitle": "Nightglass",
-    "description": "Explore a lunar survey installation in first person, compare recovered records, resolve a repeating signal, and follow the green lights home. The first complete case in a Farwake expedition anthology.",
+    "subtitle": "Three witnesses before the silence",
+    "description": "Explore illustrated mystery chapters on Luna, Mars and Callisto, set 93 years before Farwake. Solve equipment puzzles, compare records and follow three witnesses as routine work becomes an emergency.",
     "type": "games",
     "subtype": "Exploration mystery",
     "tags": [
-      "First-person",
+      "Illustrated adventure",
       "Solo",
       "Mystery",
-      "Environmental puzzles",
+      "Equipment puzzles",
       "Atmospheric horror",
       "Farwake",
+      "Prequel",
       "Touch",
       "Keyboard"
     ],
@@ -1745,13 +1782,21 @@
       "Nightglass",
       "The Nightglass Listening Shaft",
       "Farwake Lost Expeditions",
-      "Lost Expeditions"
+      "Lost Expeditions",
+      "The Empty Track",
+      "No Arrival Logged",
+      "Luna",
+      "Mars",
+      "Callisto"
     ],
     "device": {
       "best": "both",
-      "note": "Touch and mouse navigation support both devices; a larger screen makes photograph details easier to compare."
+      "note": "Tap or click through illustrated scenes and equipment puzzles; a larger screen helps with close inspection."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "updatedAt": "2026-11-26",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1725814f28d1ae7aa4b02476c51bc0dca8f39758",
+    "updateSummary": "Three selectable illustrated mystery chapters on Luna, Mars and Callisto add independent progress and equipment puzzles set 93 years before Farwake."
   },
   {
     "id": "ball-knowledge",
@@ -1826,7 +1871,10 @@
       "best": "mobile",
       "note": "Use the left stick and action buttons on a phone, or keyboard movement and shooting on desktop. The court adapts to portrait and landscape."
     },
-    "featureWeight": 0
+    "featureWeight": 0,
+    "updatedAt": "2026-11-29",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/4bb6dbc373079636f73d984440f03f18a0583931",
+    "updateSummary": "Reliable nearest-player switching, quick layups and dunks, visible inbound passes, playable free throws and moving officials make possessions and restarts easier to follow."
   },
   {
     "id": "downsight",
@@ -1861,8 +1909,133 @@
     ],
     "device": {
       "best": "desktop",
-      "note": "Mouse aiming and separate keyboard actions are the primary experience; mobile has dedicated touch controls and an adjustable interface."
+      "note": "Mouse aiming and separate keyboard actions suit desktop; mobile offers adjustable movement and look sticks with a separate Actions sheet."
+    },
+    "featureWeight": 2,
+    "updatedAt": "2026-12-01",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/c3d8ef75628caecce3839ea1844193df9f20c401",
+    "updateSummary": "Each of the 15 firearms has distinct firing and mechanical sounds. Adjustable movement/look sticks, deliberate firing controls and an Actions sheet improve mobile operation."
+  },
+  {
+    "id": "northline",
+    "featureEligible": true,
+    "title": "Northline",
+    "subtitle": "Street & Circuit",
+    "description": "Build a six-car garage through city jobs, police pursuits, driving school and three circuits, or race and cruise with up to six players online.",
+    "featuredSummary": "Build your garage, take city jobs and escape police pursuits, or race and cruise with up to six players online.",
+    "type": "games",
+    "subtype": "Racing",
+    "tags": [
+      "Racing",
+      "Driving",
+      "Top-down",
+      "Solo",
+      "Multiplayer",
+      "6 players",
+      "Garage",
+      "Police pursuits"
+    ],
+    "art": "northline",
+    "url": "https://dfe-northline.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/northline-racing/games/northline",
+    "createdAt": "2026-12-02",
+    "datePrecision": "day",
+    "dateSource": "First Northline build and Render deployment, 2 Dec 2026 in America/New_York; source commit c55afed786906cc183a48b9aa48f04859aa3da51.",
+    "aliases": [
+      "Northline Racing",
+      "Street & Circuit",
+      "Street and Circuit",
+      "DFE racing"
+    ],
+    "updatedAt": "2026-12-02",
+    "updateSummary": "Private rooms support two to six racers, synchronized circuit races and shared city cruising, with room codes and invite links.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/a258b2d5de878e080c825a520b44df2281b852f5",
+    "device": {
+      "best": "both",
+      "note": "Keyboard driving on desktop, or a steering stick and customizable ABXY controls on a phone."
     },
     "featureWeight": 2
+  },
+  {
+    "id": "tight-lines",
+    "featureEligible": false,
+    "title": "Tight Lines",
+    "subtitle": "Six waters. Six ways to fish.",
+    "description": "Fish lakes, rivers and offshore waters with six methods, tackle upgrades and a catch journal, solo or with up to six anglers in online rooms and competitions.",
+    "type": "games",
+    "subtype": "Fishing",
+    "tags": [
+      "Fishing",
+      "Top-down",
+      "Solo",
+      "Multiplayer",
+      "6 players",
+      "Competitions",
+      "Exploration",
+      "Fly fishing",
+      "Deep sea",
+      "Shore fishing"
+    ],
+    "art": "tight-lines",
+    "url": "https://dfe-tight-lines.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/tight-lines/games/tight-lines",
+    "createdAt": "2026-12-02",
+    "datePrecision": "day",
+    "dateSource": "First Tight Lines build, 2 Dec 2026 in America/New_York; source commit 2b36ac389191128f67117e85ff7c798f186ff298.",
+    "aliases": [
+      "TightLines",
+      "DFE fishing",
+      "Fishing game"
+    ],
+    "updatedAt": "2026-12-02",
+    "updateSummary": "Online rooms bring up to six anglers into shared waters and live competitions, with invite links, reconnect support and saved catches and rewards.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/ffa323d765f96d7565d713e51fd45761650db47b",
+    "device": {
+      "best": "both",
+      "note": "Aim and cast with mouse and keyboard, or use adjustable movement, rod-aiming and cast controls on touchscreens."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "rift-city",
+    "featureEligible": false,
+    "title": "Rift City",
+    "subtitle": "Foundry Ward",
+    "description": "Explore a compact 3D industrial ward, recover a courier beacon, and practice jumping and dashing around a city hub with sealed exits. An early exploration prototype.",
+    "type": "games",
+    "subtype": "Exploration",
+    "tags": [
+      "3D",
+      "Solo",
+      "Exploration",
+      "Prototype",
+      "City",
+      "Platforming",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "rift-city",
+    "url": "https://dfe-rift-city.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/rift-city/games/rift-city",
+    "createdAt": "2026-11-28",
+    "datePrecision": "day",
+    "dateSource": "First Rift City build and Render deployment, 28 Nov 2026 in America/New_York; source commit 45c166799273f805fcc5de84ba2f427619d894f3.",
+    "aliases": [
+      "Foundry Ward",
+      "RiftCity",
+      "DFE 3D city"
+    ],
+    "updatedAt": "2026-11-28",
+    "updateSummary": "Dual analog sticks and an ABXY layout add touch movement, camera control, jumping and dashing to the Foundry Ward prototype.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/3e545298d6bffe2ac53677dd504448b2e32f76e3",
+    "device": {
+      "best": "desktop",
+      "note": "Keyboard movement and mouse camera control suit this early 3D prototype; dual-stick touch and gamepad controls are also available."
+    },
+    "featureWeight": 1
   }
 ]
