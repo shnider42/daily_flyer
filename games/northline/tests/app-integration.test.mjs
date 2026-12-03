@@ -13,6 +13,10 @@ import * as rules from '../public/race-rules.mjs';
 import * as pursuit from '../public/pursuit.mjs';
 import {DrivingInput} from '../public/controls.mjs';
 import {EngineAudio} from '../public/audio.mjs';
+import {OnlineClient} from '../public/online-client.mjs';
+import {OnlineUI} from '../public/online-ui.mjs';
+import {OnlineDriving,PARKED_INPUT} from '../public/online-driving.mjs';
+import {onlineServerURL} from '../public/online-config.mjs';
 
 class Element {
   constructor(id = '', classes = '') {
@@ -53,6 +57,9 @@ function appHarness() {
     ...physics,...world,...career,...rules,...pursuit,
     planCityPursuit:pursuit.cityPathTo, hasClearSight:pursuit.lineClear,
     DrivingInput:class extends DrivingInput { constructor(options) {super({...options,documentRef:document,windowRef:window});} },
+    OnlineClient:class extends OnlineClient {constructor(options){super({...options,storage:null});}},
+    OnlineUI:class extends OnlineUI {constructor(options){super({...options,documentRef:document});}},
+    OnlineDriving,PARKED_INPUT,onlineServerURL,
     EngineAudio, document, window, innerWidth:1366, innerHeight:768, devicePixelRatio:1,
     loadProfile:() => career.loadProfile(storageAdapter), saveProfile:profile => career.saveProfile(profile,storageAdapter),
     crypto:{randomUUID}, requestAnimationFrame() {}, addEventListener() {}, queueMicrotask() {},
@@ -64,6 +71,14 @@ function appHarness() {
   // imports lets Node run the unmodified application body in a DOM-free VM.
   vm.runInContext(source.replace(/^import .*;\r?\n/gm, ''), context);
   vm.runInContext(`
+    function testOnlineStart() {
+      onlineClient.id='driver-one';onlineClient.connected=true;
+      onlineClient.room={code:'ABC123',hostId:'driver-one',phase:'racing',roundId:'round-one',options:{mode:'race',track:'harbor',laps:1},players:[{id:'driver-one',name:'One',car:'metro',ready:true,connected:true},{id:'driver-two',name:'Two',car:'metro',ready:true,connected:true}]};
+      onlineStatus={state:'connected',message:'Connected',attempt:1};
+      const gp=pointBehind(worlds.harbor.racePath,70),base=createCar('metro',gp.x,gp.y,gp.heading);
+      const cars=['driver-one','driver-two'].map((id,i)=>({id,car:'metro',color:'#e9d6a8',name:i?'Two':'One',connected:true,ack:0,state:{...base,x:base.x+i*50},progress:makeProgress(worlds.harbor.racePath),position:i+1,finishedAt:null,penalty:0}));
+      receiveSnapshot({type:'snapshot',roundId:'round-one',serverTime:Date.now(),elapsed:5,countdown:0,phase:'racing',mode:'race',track:'harbor',laps:1,cars,traffic:[],finishRemaining:null});
+    }
     function testAdvance(seconds) {
       for (let frame = 0; frame < seconds * 60 && state === 'driving'; frame++) {
         time += 1 / 60;
@@ -173,4 +188,45 @@ test('a complete six-car race reaches three laps, records standing, and pays onc
   assert.equal(result.credits,5000+result.record.earned);
   app.run('finish(true);');
   assert.equal(app.snapshot().credits,result.credits);
+});
+
+test('online round uses server progress and stock loaners independently of solo upgrades', () => {
+  const app=appHarness();
+  app.run("storage.upgrades.metro.engine=3;testOnlineStart();");
+  assert.equal(app.snapshot().state,'driving');
+  assert.equal(app.run('player.stats.power'),112);
+  assert.equal(app.run('run.playerCount'),2);
+  app.run("run.latest.cars[0].progress={...run.progress,target:12,passed:11,laps:0,finished:false};receiveSnapshot({...run.latest,elapsed:6});");
+  assert.equal(app.run('run.progress.target'),12);
+  assert.equal(app.run('run.elapsed'),6);
+});
+
+test('online pause parks locally while the session continues and does not mutate career', () => {
+  const app=appHarness();app.run('testOnlineStart();');
+  app.run('var sent=[];onlineClient.sendInput=value=>{sent.push(value);return 1;};pause();advanceOnline(1/60);');
+  assert.equal(app.snapshot().state,'paused');
+  assert.ok(app.run('run.elapsed')>5);
+  assert.equal(app.run('sent[0].throttle'),0);
+  assert.equal(app.run('sent[0].handbrake'),true);
+  assert.match(app.run("$('pauseContext').textContent"),/keeps running/);
+  assert.equal(app.snapshot().credits,5000);
+  assert.equal(app.snapshot().stats.races,0);
+});
+
+test('online authoritative results and leaving never award solo credits or distance', () => {
+  const app=appHarness();app.run('testOnlineStart();run.distance=100;');
+  app.run("receiveOnlineResults({roundId:'round-one',results:[{id:'driver-one',name:'<img onerror=bad>',car:'metro',position:1,finished:true,time:42,penalty:0},{id:'driver-two',name:'Two',car:'metro',position:2,finished:false,time:null,penalty:0,reason:'DNF'}]});");
+  const result=app.snapshot();assert.equal(result.state,'results');assert.equal(result.credits,5000);
+  assert.match(result.result,/&lt;img onerror=bad&gt;/);assert.doesNotMatch(result.result,/<img/);
+  app.run('leaveOnline();');
+  assert.equal(app.snapshot().state,'menu');assert.equal(app.snapshot().stats.distance,0);
+  assert.equal(app.snapshot().stats.races,0);assert.equal(app.snapshot().credits,5000);
+});
+
+test('host returning an online round to its lobby restores a usable solo event flow', () => {
+  const app=appHarness();app.run('testOnlineStart();receiveRoom({...onlineClient.room,phase:"lobby"});');
+  assert.equal(app.snapshot().state,'menu');assert.equal(app.run('screen'),'online');
+  app.run("startEvent('free-drive');");
+  assert.equal(app.snapshot().state,'driving');assert.equal(app.snapshot().event,'free-drive');
+  assert.equal(app.run('onlineClient.connected'),false);
 });

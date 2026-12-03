@@ -8,6 +8,7 @@
   <title>Northline — Street & Circuit</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="online.css">
 </head>
 <body>
   <canvas id="game" aria-label="Northline driving game"></canvas>
@@ -15,21 +16,22 @@
   <div id="loading" role="status"><span class="wordmark">NORTHLINE</span><p>Warming up the engine…</p></div>
   <header id="masthead">
     <button class="brand" data-nav="home" aria-label="Northline home"><svg viewBox="0 0 40 34" aria-hidden="true"><path d="M2 29 11 5h8L10 29zm15 0L26 5h12l-9 24h-8l6-16h-3l-6 16z" fill="currentColor"/></svg><span>NORTHLINE<small>STREET & CIRCUIT</small></span></button>
-    <nav aria-label="Main menu"><button data-nav="home">Drive</button><button data-nav="events">Events</button><button data-nav="garage">Garage</button></nav>
+    <nav aria-label="Main menu"><button data-nav="home">Drive</button><button data-nav="events">Events</button><button data-nav="garage">Garage</button><button data-nav="online">Online</button></nav>
     <div class="header-right"><span class="bank"><small>CR</small> <strong id="credits">5,000</strong></span><button id="soundButton" class="icon-button" aria-label="Toggle sound" title="Sound">♪</button><button id="settingsButton" class="icon-button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-7 0v6"/></svg></button></div>
   </header>
   <main id="screens">
     <section id="home" class="screen home active" aria-label="Drive menu">
-      <div class="home-copy"><p class="eyebrow"><span class="dash"></span> A DAILYFLYER DRIVING GAME</p><h1>NORTH<br>LINE<span class="title-dot">.</span></h1><p class="tagline">Built in the streets.<br>Proven on the circuit.</p><p class="intro">One used car. A whole city.<br>Make your way to the starting grid.</p><div class="home-actions"><button class="button primary large" id="driveCity">Drive the city <span>FREE DRIVE</span></button><button class="button glass" data-nav="events">Find an event</button></div><div class="home-controls"><span><kbd>W A S D</kbd> drive</span><span><kbd>SPACE</kbd> handbrake</span><span><kbd>ESC</kbd> pause</span></div></div>
+      <div class="home-copy"><p class="eyebrow"><span class="dash"></span> A DAILYFLYER DRIVING GAME</p><h1>NORTH<br>LINE<span class="title-dot">.</span></h1><p class="tagline">Built in the streets.<br>Proven on the circuit.</p><p class="intro">One used car. A whole city.<br>Make your way to the starting grid.</p><div class="home-actions"><button class="button primary large" id="driveCity">Drive the city <span>FREE DRIVE</span></button><button class="button glass" data-nav="events">Find an event</button></div><button class="home-online-link" data-nav="online"><span aria-hidden="true"></span>Drive with friends <span>ONLINE / UP TO 6</span></button><div class="home-controls"><span><kbd>W A S D</kbd> drive</span><span><kbd>SPACE</kbd> handbrake</span><span><kbd>ESC</kbd> pause</span></div></div>
       <aside class="scene-caption"><span class="location-line"></span><p>NORTHLINE HARBOR</p><span>Industrial roads. Unfinished business.</span></aside>
       <button class="current-car" data-nav="garage"><span class="car-label">YOUR GARAGE</span><div id="homeCarArt"></div><span><strong id="homeCarName">Metro 1.4</strong><small id="homeCarDetail">A good place to start.</small></span><span class="garage-link">VIEW GARAGE</span></button>
-      <footer class="home-footer"><span>STREETS / CIRCUITS / DRIVING SCHOOL</span><span>FIRST BUILD · 0.1</span></footer>
+      <footer class="home-footer"><span>STREETS / CIRCUITS / DRIVING SCHOOL</span><span>ONLINE EDITION · 0.2</span></footer>
     </section>
     <section id="events" class="screen sheet" aria-label="Events">
       <div class="section-heading"><div><p class="eyebrow">PICK YOUR NEXT DRIVE</p><h2>The event board<span>.</span></h2></div><p>Earn your upgrades.<br>Then earn your place.</p></div>
       <div class="filters" role="group" aria-label="Event categories"><button class="active" data-filter="all">All events</button><button data-filter="city">City jobs</button><button data-filter="race">Circuits</button><button data-filter="license">Driving school</button></div>
       <div id="eventGrid" class="event-grid"></div>
     </section>
+    <section id="online" class="screen sheet" aria-label="Online multiplayer"></section>
     <section id="garage" class="screen sheet" aria-label="Garage">
       <div class="section-heading"><div><p class="eyebrow">MAKE IT YOUR OWN</p><h2>The garage<span>.</span></h2></div><p id="garageCount">1 / 6 cars owned</p></div>
       <div id="garageHero" class="garage-hero"></div>
