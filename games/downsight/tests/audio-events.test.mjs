@@ -29,7 +29,7 @@ test('Garand final report precedes its one and only clip-ejection cue',()=>{
 });
 
 test('manual firearms retain a spent case until the actual operating gesture',()=>{
-  for(const id of ['cz457','remington700','winchester94','mosin','boys','remington870']){
+  for(const id of ['cz457','remington700','winchester94','mosin','boys','remington870','trg42','marlin1895']){
     const gun=prepared(id);
     const shot=act(gun,'fire');
     assert.equal(shot.result.ejected,null,`${id}: shot must not invent ejection`);
@@ -44,7 +44,7 @@ test('manual firearms retain a spent case until the actual operating gesture',()
 });
 
 test('automatic operating events describe spent ejection and empty last-round state',()=>{
-  for(const id of ['ruger-1022','glock17','m1911','glock22','barrett','m249']){
+  for(const id of ['ruger-1022','glock17','m1911','glock22','barrett','m249','akm','mp5','fal']){
     const gun=prepared(id);let event;
     for(let i=0;i<gun.weapon.capacity;i++){
       event=act(gun,'fire').result;

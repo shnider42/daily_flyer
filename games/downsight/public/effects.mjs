@@ -8,6 +8,9 @@ export function getShotVisualProfile(weapon={}){
   if(weapon.feed==='reservoir'||(weapon.smoke??.4)<.08)return {kind:'air',count:0,life:0,size:0,density:0};
   if(weapon.action==='muzzle')return {kind:'black-powder',count:34,life:5.2,size:.17,density:.57};
   if(weapon.id==='boys'||weapon.id==='barrett')return {kind:'heavy',count:16,life:2.4,size:.12,density:.38};
+  if(weapon.id==='trg42')return {kind:'heavy',count:12,life:1.85,size:.10,density:.33};
+  if(weapon.id==='marlin1895')return {kind:'rifle',count:12,life:1.7,size:.105,density:.31};
+  if(weapon.id==='mp5')return {kind:'pistol',count:7,life:1.2,size:.076,density:.27};
   if(weapon.category==='Rimfire')return {kind:'rimfire',count:4,life:.9,size:.058,density:.24};
   return {kind:weapon.category==='Pistol'?'pistol':'rifle',count:weapon.category==='Pistol'?6:9,life:1.25+(weapon.smoke??.4)*.45,size:.072+(weapon.smoke??.4)*.035,density:.28};
 }
@@ -142,7 +145,7 @@ export class RangeEffects{
     const c=this.casings[this.casingCursor++%MAX_CASINGS];c.mesh.position.copy(position);c.mesh.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);
     const clip=kind==='clip';c.body.visible=c.cap.visible=!clip;c.clip.visible=clip;
     c.body.material=weapon.category==='Shotgun'?this.shell:this.brass;c.tip.visible=kind==='live'&&weapon.category!=='Shotgun';
-    const size=weapon.id==='boys'?1.6:weapon.id==='barrett'?1.5:weapon.category==='Shotgun'?1.4:weapon.category==='Pistol'?.8:1;c.mesh.scale.setScalar(size);
+    const size=weapon.id==='boys'?1.6:weapon.id==='barrett'?1.5:weapon.id==='trg42'?1.22:weapon.id==='marlin1895'?1.2:weapon.category==='Shotgun'?1.4:weapon.category==='Pistol'||weapon.id==='mp5'?.8:1;c.mesh.scale.setScalar(size);
     this.right.copy(direction).cross(UP).normalize();
     c.velocity.copy(this.right).multiplyScalar(clip?.35+Math.random()*.25:1.5+Math.random());c.velocity.y=clip?2.3+Math.random()*.5:1.25+Math.random()*.6;c.velocity.addScaledVector(direction,clip?-.15:.2);
     c.spin.set((Math.random()-.5)*22,(Math.random()-.5)*22,(Math.random()-.5)*22);

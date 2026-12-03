@@ -3,6 +3,14 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const labels = {cycle:'Cycling action',open:'Opening action',close:'Closing action',eject:'Removing chamber contents',load:'Loading',unload:'Unloading',single:'Placing one round',clear:'Clearing stoppage',powder:'Handling charge',ram:'Seating projectile',prime:'Preparing ignition',maintain:'Bench maintenance'};
 const phase = (at, id, label) => Object.freeze({at, id, label});
 const cue = (at, name, phaseName = name) => Object.freeze({at, cue:name, phase:phaseName});
+// Per-model pacing shares the same state milestones and bounded cue schedule.
+const modelDurations = Object.freeze({
+  akm: Object.freeze({cycle:1.05,open:.82,close:.72,eject:1.02,load:2.40,unload:1.50}),
+  mp5: Object.freeze({cycle:1.10,open:.86,close:.68,eject:1.04,load:2.15,unload:1.32}),
+  fal: Object.freeze({cycle:.95,open:.81,close:.70,eject:1.06,load:2.30,unload:1.45}),
+  trg42: Object.freeze({cycle:1.35,open:.88,close:.76,eject:1.10,load:2.50,unload:1.65,single:1.65}),
+  marlin1895: Object.freeze({cycle:.95,open:.85,close:.75,eject:1.10,load:1.25,unload:1.20,single:1.50}),
+});
 
 export function getHandlingProfile(weapon, action) {
   const heavy = weapon.id === 'boys' || weapon.id === 'barrett';
@@ -53,6 +61,13 @@ export function getHandlingProfile(weapon, action) {
     duration = 4.00; commitAt = .80;
     phases = [phase(0,'reach','Set firearm on bench'),phase(.22,'work','Bench maintenance'),phase(.80,'complete','Maintenance finished'),phase(.91,'return','Return to grip')];
     cues = [cue(.12,'reach'),cue(.32,'align','work'),cue(.58,'align','work'),cue(.91,'withdraw','return')];
+  }
+  duration = modelDurations[weapon.id]?.[action] ?? duration;
+  if (['mp5','fal'].includes(weapon.id) && ['cycle','open','close','eject','clear'].includes(action)) {
+    phases = phases.map(item => item.id === 'reach' ? phase(item.at,item.id,'Reach left charging handle') : item.id === 'unlock' ? phase(item.at,item.id,'Draw charging handle') : item);
+  }
+  if (['akm','fal'].includes(weapon.id) && action === 'load') {
+    phases = phases.map(item => item.id === 'position' ? phase(item.at,item.id,'Align magazine') : item.id === 'seat' ? phase(item.at,item.id,'Rock and seat magazine') : item);
   }
   return Object.freeze({action,label:labels[action] || 'Handling',duration,commitAt,ejectAt,closeAt,phases:Object.freeze(phases),cues:Object.freeze(cues)});
 }

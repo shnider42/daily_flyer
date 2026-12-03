@@ -41,7 +41,7 @@ The mobile layout follows CHALK's two-stick organization. The lower-left stick m
 
 Shared input, geometry, and visual primitives live in `shared/mobile-controls/`; the published game contains a verified copy in `public/dfe-controls/`. Run `node scripts/sync-mobile-controls.mjs games/downsight` after editing shared files. The game's build tests check these copies and run the shared behavioral contract. See the [DFE mobile controls standard](../../docs/mobile-game-controls.md).
 
-## The initial collection
+## The twenty-firearm collection
 
 | Firearm | Chambering | Action | Feed represented |
 | --- | --- | --- | --- |
@@ -60,6 +60,13 @@ Shared input, geometry, and visual primitives live in `shared/mobile-controls/`;
 | FN M249 | 5.56 × 45 mm | Automatic | Belt |
 | Brown Bess | .75 round ball | Flintlock muzzle-loader | Separate abstract charge states |
 | Remington 870 | 12 gauge | Pump | Tube |
+| AKM | 7.62 × 39 mm | Automatic | Curved magazine |
+| Heckler & Koch MP5A3 | 9 × 19 mm | Automatic, closed bolt | Magazine |
+| FN FAL | 7.62 × 51 mm NATO | Semiautomatic range configuration | Magazine |
+| Sako TRG-42 | .338 Lapua Magnum | Bolt, 10× optic | Magazine |
+| Marlin 1895 SBL | .45-70 Govt | Lever | Tube |
+
+The AKM and FAL visibly rock their magazines into place. The MP5 and FAL have separate left charging handles that move during manual handling and remain forward while the bolt cycles during firing. The TRG has a longer bolt stroke and large optic; the Marlin has stainless metal, gray laminate furniture and a broad loop lever. All use the same independent action controls.
 
 The models are original procedural geometry with distinct proportions, materials, fittings, and moving mechanisms. Hands follow bolt, slide, pump, lever, magazine, clip, belt, and loose-cartridge gestures. The musket has separate powder, ball, ramrod, and priming movements; loading raises its muzzle into a working pose. Audio combines credited field recordings with original procedural handling, effects, and acoustic responses. Manufacturer and museum identification references are recorded in `public/content.mjs`.
 
@@ -91,6 +98,8 @@ Steel has saved **3, 8 and 16 mm** settings and **mild / hardened** grades. In O
 | Concrete blocks | 3 | Dust, chip, crater and fracture |
 | Water jugs | 3 | Leaking puncture or broad rupture and spray |
 
+The hanging steel now moves around its suspension, with separate swing, off-center twist and rapid plate chatter. Thickness and plate size affect the movement; BBs barely disturb it, and heavy strikes move it visibly. Suspension cables follow the moving eyelets, and collision planes and existing holes follow the actual plate pose. Brief spatial suspension rattles accompany substantial motion. Pause freezes the motion and clears transient sound; fresh targets reset it. The Boys has a larger clear opening and a broader ragged tear than the Barrett on thin mild steel, while the existing penetration thresholds and thick-plate stopping behavior remain unchanged. Nominal bore diameter alone is not treated as a direct real-world hole-size rule.
+
 Damage thresholds, nominal thickness choices, hole dimensions and material sounds are authored game approximations. They are not measured ammunition performance, armor certification or a penetration calculator. The response model is separate from flight and visual construction, so future calibration or new target families can change without duplicating the firearm state machine.
 
 ## Hearing, breath, and spotting
@@ -111,7 +120,7 @@ Handling, ballistics, ammunition capacities in selected configurations, wear, ti
 
 ## Sound design
 
-Version 0.4.0 adds material- and damage-aware target sounds to the timed handling and hearing systems. It builds on the locally bundled recordings and Blackpine’s timber-canopy/open-apron responses with firmer rimfire reports, a deeper body for the Boys, Barrett, and musket, and hearing protection integrated into the world-audio graph. Granular hand contacts, fabric and gear movement, breath transitions, and binocular handling are distinct cues, synchronized to the corresponding visible actions. The browser loads the small recording bank from the same site and caches decoded buffers for the session. Live play always has an immediate authored fallback if a file is still loading or fails. Rack previews briefly wait for their selected recording, with cancellation preventing delayed playback after leaving the rack.
+Version 0.5.0 adds five distinct firearm profiles, stronger rifle echoes, longer landscape returns and spatial hanging-plate rattles to the material-aware impact, timed handling and hearing systems. It builds on the locally bundled recordings and Blackpine’s timber-canopy/open-apron responses with firmer rimfire reports, a deeper body for the Boys, Barrett, and musket, and hearing protection integrated into the world-audio graph. Granular hand contacts, fabric and gear movement, breath transitions, and binocular handling are distinct cues, synchronized to the corresponding visible actions. The browser loads the small recording bank from the same site and caches decoded buffers for the session. Live play always has an immediate authored fallback if a file is still loading or fails. Rack previews briefly wait for their selected recording, with cancellation preventing delayed playback after leaving the rack.
 
 | Firearm | Recorded report / handling source |
 | --- | --- |
@@ -130,12 +139,17 @@ Version 0.4.0 adds material- and damage-aware target sounds to the timed handlin
 | FN M249 | Three recorded M249 single shots; authored belt and handling details |
 | Brown Bess | Authored flintlock report and separate charge/ram/prime gestures |
 | Remington 870 | Recorded 870 report and pump; Nova shell-loading/trigger stand-ins |
+| AKM | Authored report, reciprocating action and rocking-magazine contacts |
+| Heckler & Koch MP5A3 | Authored compact report, roller-action character and left-handle contacts |
+| FN FAL | Authored full-power report and separate handle/magazine contacts |
+| Sako TRG-42 | Authored magnum report and long bolt action |
+| Marlin 1895 SBL | Authored big-bore report and lever/tube-feed handling |
 
 The rack shows source information for the selected firearm. Full authors, licenses, source URLs, edits, and hashes are in [`public/audio/CREDITS.txt`](public/audio/CREDITS.txt) and [`public/audio/provenance.json`](public/audio/provenance.json). Recordings are edited for play and are not measured acoustic replicas; substitutions are explicitly identified. `public/audio-samples.mjs` owns the source manifest and mappings, while `public/audio-profiles.mjs` retains a distinct authored fallback for every roster entry.
 
 Opening, closing and a complete cycle remain separate events. A manual firearm does not cycle or drop a case just because it fired. Case landing follows an actual spent/live ejection; BBs and muskets never produce cartridge-case sounds. The Garand's final report is ordered before its clip ping. Trigger reasons distinguish a blocked or uncocked action from an empty cocked action, so a prevented action cannot invent a full striker drop. Quiet sight raising/lowering, inspection, scope adjustment, breath transitions, hearing-protection movement, binocular handling and distance-driven footsteps fill out close handling. A timed action emits each contact once; completion does not replay the whole mechanism or create a second ejected case.
 
-The covered firing line uses short stereo reflections and a restrained diffuse tail; walking beyond the actual roof edge crossfades toward a sparse outdoor response. These are reusable authored response kernels, not sound-wave tracing or measured impulse responses. Neighboring reports and target impacts use listener-relative direction, 3D distance, high-frequency loss and propagation time. Steel contact and resonance now follow plink, dent and perforation outcomes: a light strike rings differently from a deep dent or a tearing punch-through, and damaged plates sustain less clean resonance. Paper, cardboard, hollow tin, brittle glass/clay, wood, concrete and water have separate transient and debris layers. These new impact sounds are authored, with distance, hearing protection, muting and voice limits preserved.
+The covered firing line combines early stereo canopy reflections with distinct delayed landscape returns and a longer rolling decay. Moving beyond the roof reduces its close reflections while retaining the outdoor response. Each firearm has its own canopy and landscape send weights: heavy and magnum rifles excite stronger returns, while compact reports and BB handling retain their own scale. The existing saved Echo & reverberation slider controls both paths, and heavy-report presence comes from transient/body/space balance without changing the saved master setting. These are reusable authored response kernels, not sound-wave tracing or measured impulse responses. Neighboring reports and target impacts use listener-relative direction, 3D distance, high-frequency loss and propagation time. Steel contact and resonance now follow plink, dent and perforation outcomes: a light strike rings differently from a deep dent or a tearing punch-through, and damaged plates sustain less clean resonance. Paper, cardboard, hollow tin, brittle glass/clay, wood, concrete and water have separate transient and debris layers. These new impact sounds are authored, with distance, hearing protection, muting and voice limits preserved.
 
 **Settings → Sound & space** separates Master, Your shots, Handling & footsteps, Target impacts, Other shooters, Wind & range ambience, and Echo & reverberation. Standard, Wide and Night modes adjust dynamics without changing the saved master slider. Existing preferences are retained as new defaults are added. A muted category gates both the direct sound and its reverberation, including tails already playing.
 

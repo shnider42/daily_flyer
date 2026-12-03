@@ -17,6 +17,9 @@ test('black-powder and heavy shots have broader longer smoke while air rifles ha
   const rimfire=getShotVisualProfile(getWeapon('cz457')),heavy=getShotVisualProfile(getWeapon('barrett')),musket=getShotVisualProfile(getWeapon('brown-bess'));
   assert.equal(getShotVisualProfile(getWeapon('red-ryder')).count,0);
   assert.ok(heavy.count>rimfire.count&&heavy.life>rimfire.life);
+  const compact=getShotVisualProfile(getWeapon('mp5')),magnum=getShotVisualProfile(getWeapon('trg42'));
+  assert.ok(magnum.count>compact.count&&magnum.life>compact.life&&magnum.count<heavy.count);
+  assert.equal(magnum.kind,'heavy');
   assert.ok(musket.count>heavy.count&&musket.life>heavy.life&&musket.density>heavy.density);
   const scene=new THREE.Scene(),fx=new RangeEffects(scene),position=new THREE.Vector3(0,1.5,-1.2),direction=new THREE.Vector3(0,0,-1);
   fx.shot(position,direction,getWeapon('brown-bess'));assert.equal(fx.snapshot.smoke,musket.count);
@@ -59,7 +62,7 @@ test('target artwork has a stable depth bias and physics uses its actual face pl
   const location=paper.mesh.getWorldPosition(new THREE.Vector3());assert.ok(Math.abs(location.z-paper.center.z)<1e-10);assert.equal(paper.mesh.position.z,TARGET_FACE_DEPTH.paper);
   const hit=world.hitTest(new THREE.Vector3(0,1.55,3.5),new THREE.Vector3(0,1.55,-501));assert.equal(hit?.target,paper);assert.ok(Math.abs(hit.point.z-location.z)<1e-8);
   world.setTargetType('steel');const target=world.targets[2];
-  const rim=target.swing.children.find(c=>c.geometry?.type==='CylinderGeometry'&&c.geometry.parameters?.radiusTop===target.radius);
+  const rim=target.plate.children.find(c=>c.geometry?.type==='CylinderGeometry'&&c.geometry.parameters?.radiusTop===target.radius);
   assert.equal(rim.geometry.parameters.openEnded,true,'steel texture still competes with a coincident cylinder cap');
   target.swingVelocity=1;world.update(.05,1);scene.updateMatrixWorld(true);const center=target.mesh.getWorldPosition(new THREE.Vector3());
   assert.ok(center.distanceTo(target.center)<1e-9,'swinging target hit plane drifted away from artwork');

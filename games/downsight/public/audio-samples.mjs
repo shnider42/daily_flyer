@@ -699,6 +699,11 @@ export const WEAPON_SAMPLE_MAP = freeze({
     category:'model report and cycle; some stand-ins',note:'Recorded Remington 870 report and pump cycle. Benelli Nova shell-loading and trigger gestures supply the remaining recorded handling.',
     mechanical:{...actions('870',{load:false,unload:false,dry:false}),load:recordedAction('nova-load'),dryfire:recordedAction('nova-dry')},
   },
+  akm:{category:'authored',note:'Original authored AKM report, carrier and magazine sounds with outdoor reflections. No AKM field recording is bundled.'},
+  mp5:{category:'authored',note:'Original authored MP5 report, internal bolt chatter and separate manual charging-handle sounds. No MP5 field recording is bundled.'},
+  fal:{category:'authored',note:'Original authored FAL report, low body, carrier and charging-handle sounds. No FAL field recording is bundled.'},
+  trg42:{category:'authored',note:'Original authored TRG 42 .338 Lapua report and magnum bolt sounds with distant rolling returns. No TRG 42 field recording is bundled.'},
+  marlin1895:{category:'authored',note:'Original authored Marlin 1895 .45-70 report, lever and loading-gate sounds. The bundled .30-30 Marlin 336 recording is not presented as this firearm.'},
 });
 
 export function getSampleDescription(weaponOrId) {

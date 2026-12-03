@@ -4,17 +4,20 @@ import * as THREE from '../public/vendor/three.module.js';
 import { WEAPONS } from '../public/content.mjs';
 import { createWeaponModel } from '../public/weapons.mjs';
 
-test('all 15 firearm models have finite bounded geometry and a forward muzzle', () => {
-  assert.equal(WEAPONS.length, 15);
+test('all 20 firearm models have finite bounded geometry and a forward muzzle', () => {
+  assert.equal(WEAPONS.length, 20);
   for (const weapon of WEAPONS) {
     const model = createWeaponModel(weapon);
-    let meshes = 0;
+    let meshes = 0, triangles = 0;
     model.group.traverse(object => {
       if (!object.isMesh) return;
       meshes++;
+      triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
       for (const value of object.geometry.attributes.position.array) assert.ok(Number.isFinite(value), `${weapon.id} has nonfinite geometry`);
     });
     assert.ok(meshes > 5 && meshes < 60, `${weapon.id}: unexpected draw-call count ${meshes}`);
+    if (['akm','mp5','fal','trg42','marlin1895'].includes(weapon.id)) assert.ok(triangles < 8500, `${weapon.id}: expanded beyond its authored geometry budget`);
+    assert.equal(model.scoped, !!weapon.scope, `${weapon.id}: model and simulation disagree about its optic`);
     assert.ok(model.muzzle.position.z < -.15, `${weapon.id}: muzzle does not point forward`);
     assert.ok(Number.isFinite(model.sightHeight) && model.sightHeight > 0);
     const size = model.bounds.getSize(new THREE.Vector3());
@@ -75,6 +78,11 @@ test('open, hold and close stay within one mechanism stroke without reopening', 
     ['remington870', 'pump', 'z', .13],
     ['winchester94', 'lever', 'x', -.92],
     ['red-ryder', 'lever', 'x', -.92],
+    ['akm', 'bolt', 'z', .105],
+    ['mp5', 'chargingHandle', 'z', .095],
+    ['fal', 'chargingHandle', 'z', .105],
+    ['trg42', 'bolt', 'z', .125],
+    ['marlin1895', 'lever', 'x', -.92],
   ]) {
     const model = createWeaponModel(WEAPONS.find(w => w.id === id));
     const part = model.parts[partName], transform = partName === 'lever' ? part.rotation : part.position;

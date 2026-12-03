@@ -14,8 +14,8 @@ function loadAndReady(gun){
   gun.tick(10);
 }
 
-test('content covers the fifteen requested firearms and all action/feed families',()=>{
-  assert.equal(WEAPONS.length,15);assert.equal(new Set(WEAPONS.map(w=>w.id)).size,15);
+test('content covers twenty distinct firearms and all action/feed families',()=>{
+  assert.equal(WEAPONS.length,20);assert.equal(new Set(WEAPONS.map(w=>w.id)).size,20);
   assert.deepEqual(new Set(WEAPONS.map(w=>w.action)),new Set(['lever','semi','bolt','auto','muzzle','pump']));
   assert.deepEqual(new Set(WEAPONS.map(w=>w.feed)),new Set(['reservoir','magazine','tube','clip','stripper','belt','muzzle']));
   assert.deepEqual(MODES.map(m=>m.id),['practice','grouping','ladder','steel','timed']);

@@ -116,7 +116,7 @@ test('a pending unlock cannot resume audio after the game pauses', async () => {
   audio.dispose();
 });
 
-test('all fifteen weapon IDs route through the runtime and retain their identity', async () => {
+test('all twenty weapon IDs route through the runtime and retain their identity', async () => {
   const {audio} = audioWith(); await audio.unlock();
   for (const weapon of WEAPONS) {
     assert.equal(audio.shot(weapon), true, weapon.id);
@@ -559,4 +559,51 @@ test('material damage cannot bypass impact mute, invent contact through a hole, 
   assert.equal(audio.impact('steel',25,10,{response:{material:'steel',outcome:'perforate',strength:1,ring:.1}}),false);
   assert.equal(audio.snapshot.playedImpacts,count);
   audio.dispose();
+});
+
+test('rifle canopy and landscape sends share fixed banks and retain outdoors under the default roof',async()=>{
+  const {audio,context}=audioWith({reverbVolume:.35});await audio.unlock();assert.ok(audio.shot(getWeapon('boys')));
+  const voice=[...audio.voices][0],channel=audio.channels.shot;
+  assert.equal(context.nodes.filter(node=>node.kind==='convolver').length,8);
+  assert.equal(voice.sends.covered.connections.size,1);assert.ok(voice.sends.covered.connections.has(channel.banks.covered.input));
+  assert.equal(voice.sends.open.connections.size,1);assert.ok(voice.sends.open.connections.has(channel.banks.open.input));
+  assert.ok(channel.banks.open.output.gain.value>=.35*.7);
+  assert.ok(voice.sends.open.gain.value>1&&voice.sends.covered.gain.value>1);
+  assert.equal(audio.snapshot.sources,createShotPlan('boys').layers.length,'reflections cannot create extra playable sources');
+  const diagnosis=audio.snapshot.lastShotReflections;assert.deepEqual(diagnosis,{weaponId:'boys',canopy:1.06,landscape:1.24,canopyMix:1,landscapeMix:.72,reverb:.35});
+  diagnosis.landscape=99;assert.equal(audio.snapshot.lastShotReflections.landscape,1.24);
+  const old={...channel.banks};audio.updateSettings({reverbVolume:0});
+  for(const kind of ['covered','open']){assert.ok(old[kind].output.disconnected);assert.ok(voice.sends[kind].connections.has(channel.banks[kind].input));assert.equal(channel.banks[kind].input.gain.value,0);assert.equal(channel.banks[kind].output.gain.value,0);}
+  audio.dispose();
+});
+
+test('AKM and MP5 bursts retain source budgets and separate authored reports from recording diagnostics',async()=>{
+  const {audio,context}=audioWith({ambientVolume:1,reverbVolume:.35});await audio.unlock();
+  let maximumSources=0,maximumVoices=0;
+  for(let i=0;i<180;i++){
+    const id=i%3===0?'m249':i%2?'akm':'mp5',npc=i%4===0,played=audio.shot(getWeapon(id),{npc,position:npc?{x:6,y:1.65,z:0}:undefined});
+    if(!npc)assert.ok(played,'lower-priority neighbors must not block local automatic fire');
+    maximumSources=Math.max(maximumSources,audio.snapshot.sources);maximumVoices=Math.max(maximumVoices,audio.snapshot.voices);
+    assert.ok(audio.snapshot.sources<=64&&audio.snapshot.voices<=16);
+  }
+  assert.ok(maximumSources>30&&maximumVoices>3,'burst did not exercise concurrent voice pressure');
+  assert.equal(audio.snapshot.playedRecorded,0,'authored new guns cannot claim a decoded recording');
+  assert.equal(context.nodes.filter(node=>node.kind==='convolver').length,8,'automatic fire allocated reflection banks per shot');
+  audio.setActive(false);assert.equal(audio.snapshot.sources,0);assert.equal(audio.snapshot.voices,0);audio.dispose();
+});
+
+test('suspension rattles are quiet spatial impact voices with independent bounded diagnostics',async()=>{
+  const {audio,context}=audioWith({reverbVolume:.35});await audio.unlock();
+  for(const strength of [0,-1,NaN])assert.equal(audio.targetRattle(strength),false);
+  audio.setHearingProtection(true,{immediate:true});
+  assert.ok(audio.targetRattle(2,{position:{x:0,y:1.65,z:-96.5}}));
+  assert.equal(audio.snapshot.sources,3);assert.equal(audio.snapshot.playedRattles,1);assert.equal(audio.snapshot.playedImpacts,0);assert.equal(audio.snapshot.playedShots,0);
+  assert.deepEqual(audio.snapshot.lastRattle,{strength:1,distance:100});const copy=audio.snapshot.lastRattle;copy.strength=0;assert.equal(audio.snapshot.lastRattle.strength,1);
+  assert.equal(audio.channels.impact.hearingGain.gain.value,.34);
+  const sources=[...audio.sources];assert.ok(Math.abs(sources[0].startedAt-(.005+100/343))<1e-10);
+  assert.ok([...audio.voices].every(voice=>voice.category==='impact'&&voice.priority===0));
+  for(let i=0;i<80;i++)audio.targetRattle(.8,{distance:25});
+  assert.ok(audio.snapshot.sources<=64&&audio.snapshot.voices<=16);
+  const played=audio.snapshot.playedRattles;audio.updateSettings({impactVolume:0});assert.equal(audio.snapshot.sources,0);assert.equal(audio.targetRattle(.8),false);assert.equal(audio.snapshot.playedRattles,played);
+  audio.updateSettings({impactVolume:1,volume:0});assert.equal(audio.targetRattle(.8),false);audio.setActive(false);assert.equal(audio.targetRattle(.8),false);context.finishSources();audio.dispose();
 });

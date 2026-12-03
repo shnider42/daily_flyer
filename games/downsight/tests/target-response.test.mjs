@@ -38,6 +38,28 @@ test('thickness and grade change the outcome rather than merely scaling the deca
   assert.equal(resolve('barrett', steel(16, 'hardened')).perforated, false);
 });
 
+test('the Boys has a modestly larger authored opening and a visibly broader torn zone than the Barrett', () => {
+  for(const thickness of [3,8]){
+    const barrett=resolve('barrett',steel(thickness)),boys=resolve('boys',steel(thickness));
+    assert.equal(barrett.perforated,true);assert.equal(boys.perforated,true);
+    assert.ok(boys.holeRadius/barrett.holeRadius>1.25&&boys.holeRadius/barrett.holeRadius<1.5);
+    assert.ok(boys.tearRadius/barrett.tearRadius>1.6&&boys.tearRadius/barrett.tearRadius<2);
+    assert.ok(boys.tearStrength>barrett.tearStrength);assert.ok(boys.tearRadius>boys.holeRadius);
+    assert.ok(boys.retainedImpulse>barrett.retainedImpulse);
+  }
+  const stopped=resolve('boys',steel(16,'hardened')),through=resolve('boys',steel(3));
+  assert.equal(stopped.perforated,false);assert.equal(stopped.tearRadius,0);assert.ok(stopped.retainedImpulse>through.retainedImpulse,'a through-shot retained all of its impulse in the target');
+});
+
+test('five new projectile profiles preserve rifle, pistol and broad slow-bullet response differences',()=>{
+  const expected={akm:700,mp5:400,fal:830,trg42:880,marlin1895:580};
+  for(const [id,speed]of Object.entries(expected)){assert.ok(Object.isFrozen(PROJECTILE_PROFILES[id]));assert.equal(PROJECTILE_PROFILES[id].speed,speed);}
+  const response=id=>resolveTargetImpact({id,velocity:expected[id]},steel(3));
+  assert.equal(response('mp5').projectileFamily,'pistol');assert.equal(response('mp5').perforated,false);
+  assert.equal(response('akm').perforated,true);assert.equal(response('fal').perforated,true);assert.ok(response('trg42').holeRadius>response('fal').holeRadius);
+  assert.equal(response('marlin1895').projectileFamily,'large-bore');assert.equal(response('marlin1895').perforated,false);assert.ok(response('marlin1895').strength>response('mp5').strength);
+});
+
 test('retained projectile speed and oblique incidence can prevent a penetration', () => {
   const full = resolve('barrett', steel(), { velocity: { x: 0, y: 0, z: -850 }, normal: { x: 0, y: 0, z: 1 } });
   const slow = resolve('barrett', steel(), { velocity: { x: 0, y: 0, z: -200 }, normal: { x: 0, y: 0, z: 1 } });
@@ -138,13 +160,14 @@ test('damage histories stay bounded and a fresh target removes all damage and op
 });
 
 test('responses are pure and remain finite for every roster/material and malformed kinematics', () => {
-  const numeric = ['strength', 'damage', 'remainingIntegrity', 'ring', 'debris', 'impulse'];
+  const numeric = ['strength', 'damage', 'remainingIntegrity', 'ring', 'debris', 'impulse', 'retainedImpulse', 'tearStrength'];
   for (const weapon of WEAPONS) for (const target of TARGET_TYPES) {
     const state = createTargetDamage(), before = structuredClone(state);
     for (const speed of [0, .01, .5, 1, 100]) {
       const response = resolveTargetImpact(weapon, { ...target, thicknessMm: Infinity, width: NaN }, { velocity: { x: 0, y: 0, z: -weapon.velocity * speed }, normal: { x: 0, y: 0, z: 1 } }, state);
       for (const key of numeric) assert.ok(Number.isFinite(response[key]) && response[key] >= 0 && response[key] <= 1, `${weapon.id}/${target.id}/${key}`);
       assert.ok(Number.isFinite(response.holeRadius) && response.holeRadius >= 0 && response.holeRadius <= .085);
+      assert.ok(Number.isFinite(response.tearRadius)&&response.tearRadius>=0&&response.tearRadius<=.136);
       assert.deepEqual(state, before);
     }
   }

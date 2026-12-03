@@ -40,11 +40,19 @@ export const PROJECTILE_PROFILES = freeze(Object.fromEntries(Object.entries({
   m1911: { family: 'pistol', drive: .55, punch: .78, diameter: .0115, speed: 255 },
   glock22: { family: 'pistol', drive: .62, punch: 1.02, diameter: .0102, speed: 315 },
   remington700: { family: 'rifle', drive: 3.25, punch: 5.2, diameter: .0078, speed: 790 },
+  akm: { family: 'rifle', drive: 2.15, punch: 3.8, diameter: .0079, speed: 700 },
+  mp5: { family: 'pistol', drive: .64, punch: 1.15, diameter: .009, speed: 400 },
+  fal: { family: 'rifle', drive: 3.35, punch: 5.25, diameter: .0078, speed: 830 },
+  trg42: { family: 'magnum-rifle', drive: 6.8, punch: 8.8, diameter: .0086, speed: 880 },
+  marlin1895: { family: 'large-bore', drive: 3.6, punch: 2.0, diameter: .0116, speed: 580 },
   winchester94: { family: 'rifle', drive: 2.1, punch: 3.8, diameter: .0078, speed: 660 },
   garand: { family: 'rifle', drive: 3.5, punch: 5.5, diameter: .0078, speed: 805 },
   mosin: { family: 'rifle', drive: 3.65, punch: 5.7, diameter: .0079, speed: 810 },
-  barrett: { family: 'heavy', drive: 18, punch: 25, diameter: .0127, speed: 850 },
-  boys: { family: 'heavy', drive: 22, punch: 28, diameter: .014, speed: 750 },
+  // The .55 Boys bore is only moderately larger than .50 BMG. These separate
+  // plate-tear values are authored damage silhouettes, not bore measurements
+  // or a claim that either cartridge makes a fixed-size hole in real armor.
+  barrett: { family: 'heavy', drive: 18, punch: 25, diameter: .0127, speed: 850, plateTear: .26 },
+  boys: { family: 'heavy', drive: 22, punch: 28, diameter: .014, speed: 750, plateTear: .80 },
   m249: { family: 'rifle', drive: 1.75, punch: 4, diameter: .0057, speed: 900 },
   'brown-bess': { family: 'round-ball', drive: 2.3, punch: 1.35, diameter: .0185, speed: 390 },
   remington870: { family: 'pellet', drive: .14, punch: .30, diameter: .0083, speed: 370 },
@@ -105,14 +113,14 @@ export function resolveTargetImpact(weapon = {}, targetSpec = {}, context = {}, 
   const strength = drive > 1e-9 ? bounded(.045 + Math.log1p(drive * 5) / Math.log(111) * .955) : 0;
   const response = {
     material, outcome: 'thud', strength, damage: 0, remainingIntegrity: integrity,
-    holeRadius: 0, ring: 0, debris: 0, impulse: bounded(Math.sqrt(drive) * .2),
+    holeRadius: 0, tearRadius: 0, tearStrength: 0, ring: 0, debris: 0, impulse: bounded(Math.sqrt(drive) * .2), retainedImpulse: 0,
     perforated: false, destroyed: false, contact: drive > 1e-9,
     projectileFamily: profile.family, impactSpeed: motion.speed, speedRatio: motion.speedRatio,
     incidence: motion.incidence, thicknessMm, grade: material === 'steel' ? grade : null,
   };
   const localX = context.localX ?? context.point?.x, localY = context.localY ?? context.point?.y;
   if (state?.destroyed || integrity === 0 || pointInTargetHole(state, localX, localY)) {
-    return { ...response, outcome: 'pass-through', strength: 0, impulse: 0, contact: false, destroyed: Boolean(state?.destroyed || integrity === 0) };
+    return { ...response, outcome: 'pass-through', strength: 0, impulse: 0, retainedImpulse: 0, contact: false, destroyed: Boolean(state?.destroyed || integrity === 0) };
   }
   if (!response.contact) return response;
   const hole = (scale, extra = 0) => clamp(profile.diameter * .5 * scale + extra, Math.min(.0012, maxRadius), maxRadius);
@@ -132,13 +140,19 @@ export function resolveTargetImpact(weapon = {}, targetSpec = {}, context = {}, 
     case 'steel': {
       const resistance = .84 * thicknessMm ** 1.35 * (grade === 'hardened' ? 1.65 : 1);
       const ratio = punch / resistance;
+      response.retainedImpulse = response.impulse;
       response.impulse = bounded(response.impulse * (8 / thicknessMm) ** .65);
       if (ratio >= 1) {
-        makeHole(hole(1.2 + .42 * Math.sqrt(Math.min(ratio, 8))));
+        const tearing = bounded(profile.plateTear);
+        makeHole(hole((1.2 + .42 * Math.sqrt(Math.min(ratio, 8))) * (1 + tearing * .35)));
+        response.tearStrength = bounded(.18 + strength * .22 + tearing * .6);
+        response.tearRadius = Math.min(maxRadius * 1.6, response.holeRadius * (1.25 + tearing * .85));
         response.damage = .04 + response.holeRadius * .8 + strength * .03;
         response.ring = .13 + integrity * .22;
         response.debris = bounded(.35 + strength * .5);
         response.impulse *= .62;
+        // Through-shots leave some of their motion with the departing round.
+        response.retainedImpulse *= .58;
       } else if (ratio >= .20 || drive > 1 && ratio >= .09) {
         response.outcome = 'dent';
         // A succession of non-perforating strikes can dull the plate, but cannot
@@ -223,7 +237,8 @@ export function resolveTargetImpact(weapon = {}, targetSpec = {}, context = {}, 
     if (material === 'water') response.outcome = 'burst';
     response.ring *= .3;
   } else if (material === 'steel' || material === 'tin') response.ring *= .55 + response.remainingIntegrity * .45;
-  for (const key of ['strength', 'damage', 'remainingIntegrity', 'ring', 'debris', 'impulse']) response[key] = bounded(response[key]);
+  if (material !== 'steel') response.retainedImpulse = response.impulse;
+  for (const key of ['strength', 'damage', 'remainingIntegrity', 'ring', 'debris', 'impulse', 'retainedImpulse', 'tearStrength']) response[key] = bounded(response[key]);
   return response;
 }
 

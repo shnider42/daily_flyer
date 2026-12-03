@@ -18,12 +18,12 @@ function metrics(buffer,from=0,to=buffer.duration){
   }
   return {peak,rms:Math.sqrt(sum/Math.max(1,count)),finite};
 }
-function difference(a,b,from=0){
+function difference(a,b,from=0,to=a.duration){
   let sum=0,count=0;
-  for(let c=0;c<a.numberOfChannels;c++){const x=a.getChannelData(c),y=b.getChannelData(c);for(let i=Math.floor(from*a.sampleRate);i<Math.min(x.length,y.length);i++){sum+=(x[i]-y[i])**2;count++;}}
+  for(let c=0;c<a.numberOfChannels;c++){const x=a.getChannelData(c),y=b.getChannelData(c);for(let i=Math.floor(from*a.sampleRate);i<Math.min(x.length,y.length,Math.ceil(to*a.sampleRate));i++){sum+=(x[i]-y[i])**2;count++;}}
   return Math.sqrt(sum/Math.max(1,count));
 }
-async function render(settings,schedule,{seconds=2.7,listener={x:0,y:1.65,z:3.5,yaw:0},atTime,sampleBank}={}){
+async function render(settings,schedule,{seconds=2.7,listener={x:0,y:1.65,z:3.5,yaw:0},atTime,timeline=[],sampleBank}={}){
   const native=new OfflineAudioContext(2,Math.ceil(seconds*RATE),RATE);let state='suspended';
   const context=new Proxy(native,{get(target,key){if(key==='state')return state;if(key==='resume')return async()=>{state='running';};if(key==='suspend')return async()=>{state='suspended';};if(key==='close')return async()=>{state='closed';};const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}});
   const bank=sampleBank?{get snapshot(){return sampleBank.snapshot;},getLayer:(...args)=>sampleBank.getLayer(...args),load:()=>Promise.resolve(sampleBank.snapshot),dispose(){}}:null;
@@ -32,9 +32,8 @@ async function render(settings,schedule,{seconds=2.7,listener={x:0,y:1.65,z:3.5,
     assert(await audio.unlock(),'offline audio graph did not initialize');
     audio.setListener?.(listener);
     await schedule(audio,context);
-    let change;
-    if(atTime)change=native.suspend(atTime.at).then(async()=>{await atTime.change(audio);await native.resume();});
-    const buffer=await native.startRendering();await change;
+    const errors=[],changes=[...(atTime?[atTime]:[]),...timeline].map(step=>native.suspend(step.at).then(async()=>{try{await step.change(audio);}catch(error){errors.push(error);}finally{await native.resume();}}).catch(error=>errors.push(error)));
+    const buffer=await native.startRendering();await Promise.all(changes);if(errors.length)throw errors[0];
     return {buffer,metrics:metrics(buffer),snapshot:audio.snapshot};
   }finally{audio.dispose();}
 }
@@ -52,13 +51,13 @@ export async function runAcousticChecks(){
   const runtime=new RangeAudio({volume:.001,ambienceVolume:0,ambientVolume:1}),runtimeUnlocked=runtime.unlock();
   let recordedBank;
   try{
-    await check('All 15 authored reports render through the full graph with finite output and headroom',async()=>{
+    await check('All 20 authored reports render through the full graph with finite output and headroom',async()=>{
       const rows=[];
       for(const weapon of WEAPONS){
-        const r=await render({},audio=>assert(audio.shot(weapon),`no event for ${weapon.id}`));
+        const r=await render({},audio=>assert(audio.shot(weapon),`no event for ${weapon.id}`),{seconds:4.3});
         assert(r.metrics.finite&&r.metrics.rms>1e-6,`${weapon.id}: silent or non-finite output`);
         assert(r.metrics.peak<.951,`${weapon.id}: output ceiling ${r.metrics.peak}`);
-        assert(metrics(r.buffer,2.4).peak<.0001,`${weapon.id}: unbounded tail`);
+        assert(metrics(r.buffer,4).peak<.0001,`${weapon.id}: tail exceeded the authored source plus 2.65s landscape response`);
         rows.push({weapon:weapon.id,...r.metrics});
       }
       return rows;
@@ -98,6 +97,56 @@ export async function runAcousticChecks(){
       }
       assert(rows.every(row=>row.finite&&row.peak<.951),'strength mix exceeds bounded output');
       return {conditions:'Full master, Wide mode, same covered listener, recorded reports when available; relative PCM levels are not real-world SPL.',rows};
+    });
+    await check('Default covered-line rifle mix has audible canopy reflections and distinct late landscape returns',async()=>{
+      assert(recordedBank?.snapshot.loaded===recordedBank?.snapshot.total,'recordings must decode before default-mix comparisons');
+      const rows=[],lateBuffers=[];
+      for(const id of ['boys','barrett','trg42','mosin','fal']){
+        const fire=audio=>assert(audio.shot(getWeapon(id)),`missing ${id}`),options={sampleBank:recordedBank,seconds:4.3};
+        const dry=await render({volume:.65,dynamicRange:'standard',reverbVolume:0},fire,options),wet=await render({volume:.65,dynamicRange:'standard',reverbVolume:.35},fire,options);
+        const canopyDifference=difference(dry.buffer,wet.buffer,.015,.12),dryLate=metrics(dry.buffer,.85,2.3),late=metrics(wet.buffer,.85,2.3);
+        assert(wet.snapshot.environment.kind==='covered-line'&&wet.snapshot.lastShotReflections.landscapeMix>=.7,'default roof suppresses the outdoor return');
+        assert(canopyDifference>1e-5,`${id}: early canopy response is inaudible in the default mix`);
+        assert(late.rms>Math.max(1e-5,dryLate.rms*3),`${id}: default distant return lacks energy ${JSON.stringify({late,dryLate})}`);
+        assert(wet.metrics.finite&&wet.metrics.peak<.951&&metrics(wet.buffer,4).peak<1e-5,`${id}: return exceeded headroom or tail budget`);
+        rows.push({weapon:id,canopyDifference,dryLateRms:dryLate.rms,lateRms:late.rms,returns:[metrics(wet.buffer,.18,.4).rms,metrics(wet.buffer,.45,.85).rms,metrics(wet.buffer,.9,1.5).rms,metrics(wet.buffer,1.5,2.3).rms],sends:wet.snapshot.lastShotReflections,...wet.metrics});lateBuffers.push(wet.buffer);
+      }
+      for(let i=0;i<lateBuffers.length;i++)for(let j=i+1;j<lateBuffers.length;j++)assert(difference(lateBuffers[i],lateBuffers[j],.4,2.3)>1e-5,`${rows[i].weapon}/${rows[j].weapon}: identical rolling return`);
+      return {conditions:'Saved-default .35 reverb, Standard dynamics, .65 master, covered spawn; credited recordings where mapped, authored otherwise.',rows};
+    });
+    await check('Long rifle returns remain inside hearing protection, mute and pause controls',async()=>{
+      const schedule=worn=>audio=>{audio.setHearingProtection(worn,{immediate:true});assert(audio.shot(getWeapon('barrett')),'missing report');};
+      const settings={volume:.65,dynamicRange:'standard',reverbVolume:.35},options={sampleBank:recordedBank,seconds:4.3};
+      const open=await render(settings,schedule(false),options),protectedMix=await render(settings,schedule(true),options),tail=metrics(open.buffer,.8,2.4).rms,protectedTail=metrics(protectedMix.buffer,.8,2.4).rms;
+      assert(tail>1e-5&&protectedTail>0&&protectedTail<tail*.35,`long outdoor return bypasses hearing protection ${JSON.stringify({tail,protectedTail})}`);
+      const silenced=[];
+      for(const [name,change]of [['master',audio=>audio.updateSettings({volume:0})],['shot bus',audio=>audio.updateSettings({shotVolume:0})],['pause/resume',async audio=>{audio.setActive(false);audio.setActive(true);await audio.unlock();}]]){
+        const r=await render(settings,schedule(false),{...options,atTime:{at:.4,change}}),after=metrics(r.buffer,.7,4.3);
+        assert(after.peak<1e-7,`${name} retained future landscape returns ${after.peak}`);assert(r.snapshot.playedShots===1,`${name} replayed the report`);silenced.push({name,...after});
+      }
+      return {openTailRms:tail,protectedTailRms:protectedTail,ratio:protectedTail/tail,silenced};
+    });
+    await check('AKM and MP5 cadence remains bounded while their shared outdoor tails outlast each burst',async()=>{
+      const rows=[];
+      for(const id of ['akm','mp5']){
+        const weapon=getWeapon(id),count=24,lastAt=.1+(count-1)*weapon.interval;let maximumSources=0,maximumVoices=0;
+        const timeline=Array.from({length:count},(_,index)=>({at:.1+index*weapon.interval,change:audio=>{assert(audio.shot(weapon),`${id}: dropped local shot`);maximumSources=Math.max(maximumSources,audio.snapshot.sources);maximumVoices=Math.max(maximumVoices,audio.snapshot.voices);assert(audio.snapshot.sources<=64&&audio.snapshot.voices<=16,'automatic audio exceeded source budgets');}}));
+        const r=await render({volume:.65,dynamicRange:'standard',reverbVolume:.35},()=>{}, {seconds:6,sampleBank:recordedBank,timeline});
+        const returnRms=metrics(r.buffer,lastAt+.35,lastAt+1.6).rms;
+        assert(r.snapshot.playedShots===count&&r.snapshot.playedRecorded===0,`${id}: authored cadence invented or replayed recorded shots`);
+        assert(r.metrics.finite&&r.metrics.peak<.951&&returnRms>1e-5,`${id}: burst is non-finite, excessive or has no outdoor return`);
+        assert(metrics(r.buffer,5.6).peak<1e-5,`${id}: burst did not settle`);rows.push({weapon:id,shots:count,interval:weapon.interval,maximumSources,maximumVoices,returnRms,...r.metrics});
+      }
+      return rows;
+    });
+    await check('Steel suspension rattles stay distinct from impacts and obey their spatial hearing and mute route',async()=>{
+      const cue=worn=>audio=>{audio.setHearingProtection(worn,{immediate:true});audio.targetRattle(.7,{distance:25});};
+      const open=await render({reverbVolume:.35},cue(false)),protectedCue=await render({reverbVolume:.35},cue(true));
+      assert(open.metrics.finite&&open.metrics.rms>1e-6&&open.metrics.peak<.08,'suspension cue is silent or overwhelms a target strike');
+      assert(open.snapshot.playedRattles===1&&open.snapshot.playedImpacts===0&&open.snapshot.playedShots===0,'suspension motion invented a new hit or report');
+      assert(protectedCue.metrics.rms<open.metrics.rms*.4,'suspension cue bypasses hearing protection');
+      const muted=await render({impactVolume:0},cue(false)),zero=await render({},audio=>audio.targetRattle(0));assert(muted.metrics.peak===0&&zero.metrics.peak===0,'zero-strength or muted suspension is audible');
+      return {unprotected:open.metrics,protected:protectedCue.metrics,rattle:open.snapshot.lastRattle,mutedPeak:muted.metrics.peak,zeroPeak:zero.metrics.peak};
     });
     await check('Worn hearing protection attenuates the actual world mix while preserving close handling and master level',async()=>{
       assert(recordedBank?.snapshot.loaded===recordedBank?.snapshot.total,'recordings must decode before equipment comparisons');
@@ -426,4 +475,4 @@ export async function runPerformanceChecks(){
 document.getElementById('run-game')?.addEventListener('click',runGameChecks);
 document.getElementById('run-performance')?.addEventListener('click',runPerformanceChecks);
 Object.defineProperty(window,'acousticsGameQA',{get:()=>({busy,gameResults,performanceResults})});
-until(()=>gameState()?.audio,'initial game load',20000).then(()=>{document.getElementById('game-summary').textContent='Game ready. Check game integration exercises actual controls, saved sound settings and all 15 firearm previews.';}).catch(error=>{document.getElementById('game-summary').textContent=error.message;});
+until(()=>gameState()?.audio,'initial game load',20000).then(()=>{document.getElementById('game-summary').textContent='Game ready. Check game integration exercises actual controls, saved sound settings and all 20 firearm previews.';}).catch(error=>{document.getElementById('game-summary').textContent=error.message;});

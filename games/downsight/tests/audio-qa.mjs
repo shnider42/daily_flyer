@@ -109,7 +109,7 @@ async function run() {
   let runtime, unlocked;
   try { runtime = silentRuntime(); unlocked = runtime.unlock(); } catch { /* Report an unavailable real context in its dedicated check. */ }
   try {
-    await check('All 15 reports render finite, audible, bounded PCM', async () => {
+    await check('All 20 reports render finite, audible, bounded PCM', async () => {
       for (const weapon of WEAPONS) {
         const report = await render(createShotPlan(weapon, {variation: 0})); shots.set(weapon.id, report); addReport(weapon, report);
         assert(report.finite, `${weapon.id}: non-finite sample`);
@@ -143,7 +143,7 @@ async function run() {
         const rendered = await render(createMechanicalPlan(weapon, action)); mechanisms.set(weapon.id, rendered);
         assert(rendered.finite && rendered.rms > .00001 && rendered.peak <= .95, `${weapon.id}/${action}: invalid or silent mechanism output`);
       }
-      return '15 action sounds rendered; the musket uses priming, other weapons use their own action cycle.';
+      return '20 action sounds rendered; the musket uses priming, other weapons use their own action cycle.';
     });
     await check('Garand clip ejection has its own rendered sound', async () => {
       const ping = await render(createMechanicalPlan('garand','clip'));
@@ -332,4 +332,4 @@ async function runGame(){
   }
 }
 $('run-game').addEventListener('click',runGame);
-untilGame(()=>gameState()?.audio,'game initialization',20000).then(()=>{$('run-game').disabled=false;$('game-summary').textContent='Game ready. Check game audio exercises all 15 rack previews, controls and gameplay routes.';}).catch(error=>{$('game-summary').textContent=error.message;});
+untilGame(()=>gameState()?.audio,'game initialization',20000).then(()=>{$('run-game').disabled=false;$('game-summary').textContent='Game ready. Check game audio exercises all 20 rack previews, controls and gameplay routes.';}).catch(error=>{$('game-summary').textContent=error.message;});

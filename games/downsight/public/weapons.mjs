@@ -14,12 +14,13 @@ function surfaceTexture(kind) {
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const n = hash(x + y * size), i = (y * size + x) * 4;
     let r, g, b;
-    if (kind === 'wood' || kind === 'lightwood') {
+    if (kind === 'wood' || kind === 'lightwood' || kind === 'laminate') {
       const grain = Math.sin(x * .39 + Math.sin(y * .052) * 2.8 + Math.sin(x * .11 + y * .013) * 1.1);
       const pores = hash(x * 17 + Math.floor(y / 5)) > .91 ? -22 : 0;
       const streak = grain * 16 + Math.sin(x * 1.9 + Math.sin(y * .04)) * 5 + (n - .5) * 9 + pores;
       const light = kind === 'lightwood' ? 1.26 : 1;
       r = (118 + streak) * light; g = (66 + streak * .64) * light; b = (34 + streak * .4) * light;
+      if (kind === 'laminate') { const stripe = Math.sin(x * .21 + y * .024) * 19; r = 125 + streak * .45 + stripe; g = r * 1.015; b = r * 1.025; }
     } else if (kind === 'steel') {
       const scratch = hash(y * 5) > .965 ? 25 * hash(x * .4) : 0;
       const base = 146 + n * 22 + scratch;
@@ -52,6 +53,7 @@ function material(name) {
     wood: { color: 0xd9b49a, metalness: .02, roughness: .49, map: texture('wood') },
     lightwood: { color: 0xd8c7af, metalness: .02, roughness: .61, map: texture('lightwood') },
     walnut: { color: 0x987355, metalness: .02, roughness: .52, map: texture('wood') },
+    laminate: { color: 0xb4bbb8, metalness: .02, roughness: .48, map: texture('laminate') },
     polymer: { color: 0x303736, metalness: .03, roughness: .72, map: texture('rubber') },
     olive: { color: 0x65704c, metalness: .02, roughness: .8, map: texture('rubber') },
     tan: { color: 0x998b6a, metalness: .03, roughness: .8, map: texture('rubber') },
@@ -494,6 +496,136 @@ export function createWeaponModel(weapon) {
     cylinder(group, .02, .024, 'steel', 0, .02, -.655);
     sphere(group, .0034, 'red', 0, .084, -.744); sightHeight = .085;
     engraving('REMINGTON 870', .038, .043, -.017, .125); hands(-.33);
+  } else if (id === 'akm') {
+    // Stamped upper, separate gas tube, deep curved feed and wooden furniture.
+    profile(group, [[.49,-.125],[.49,.014],[.27,.024],[.15,.006],[.13,-.043],[.23,-.061],[.36,-.086]], .058, 'wood');
+    buttPad(.501,-.055,.064,.15);
+    bevel(group,.071,.070,.245,'black',0,.026,-.016,.004);
+    cylinder(group,.033,.225,'blue',0,.057,-.025,'z',.033,16);
+    for (let i=0;i<4;i++) box(group,.068,.003,.005,'steel',0,.084,-.105+i*.042);
+    profile(group,[[.085,-.024],[.14,-.035],[.175,-.15],[.115,-.17],[.071,-.068]],.047,'walnut');
+    triggerGuard(group,.056,.036,.079);
+    profile(group,[[-.13,-.028],[-.36,-.031],[-.39,.009],[-.34,.037],[-.15,.035]],.069,'wood');
+    cylinder(group,.018,.23,'walnut',0,.088,-.265,'z',.018,16);
+    cylinder(group,.014,.28,'blue',0,.09,-.33);
+    barrel(group,-.12,-.65,.014,'blue',.055,.012);
+    segment(group,[0,.055,-.438],[0,.089,-.405],.013,'blue');
+    box(group,.035,.014,.068,'black',0,.084,-.145);
+    for(const z of [-.17,-.365]) ring(group,.036,.017,z,.025,'blue');
+    const mag=movable('magazine',group,0,-.115,-.055);
+    profile(mag,[[-.047,.077],[.042,.077],[.045,.010],[.071,-.082],[.119,-.158],[.034,-.181],[-.012,-.101],[-.038,-.025]],.043,'black',0,0,0,.004);
+    for(const side of [-1,1]) for(const offset of [-.022,0,.022]) loop(mag,[[side*.024,.050,offset],[side*.024,-.045,offset+.020],[side*.024,-.132,offset+.067]],.0022,'blue');
+    bevel(mag,.054,.014,.095,'steel',0,-.168,.073,.002);
+    ejectionPort(group,.039,.044,-.008,.109);
+    const bolt=movable('bolt',group,.036,.047,.008);
+    cylinder(bolt,.008,.047,'steel',.020,0,0,'x'); bevel(bolt,.023,.014,.030,'black',.045,0,-.002,.002);
+    box(group,.003,.015,.14,'blue',.040,.011,-.018,[.06,0,0]);
+    for(const z of [-.10,.075]) screw(group,.040,.019,z,.004);
+    sights(-.603,-.115,'notch',.060);
+    for(const side of [-1,1]) box(group,.004,.030,.014,'black',side*.014,.103,-.603);
+    cylinder(group,.015,.028,'steel',0,.055,-.655); barrelLength=.674;
+    engraving('AKM  7.62',.042,.026,-.027,.10); hands(-.27);
+  } else if (id === 'mp5') {
+    // The open retractable stock and compact round receiver distinguish A3.
+    bevel(group,.057,.059,.235,'black',0,.030,.012,.006);
+    cylinder(group,.028,.23,'blue',0,.059,-.012,'z',.028,16);
+    for(const side of [-1,1]) {
+      box(group,.009,.015,.31,'steel',side*.037,.012,.255);
+      box(group,.013,.024,.065,'black',side*.038,.012,.135);
+    }
+    bevel(group,.067,.151,.025,'rubber',0,-.038,.419,.006);
+    profile(group,[[.057,.002],[.134,-.016],[.102,-.133],[.042,-.135],[.059,-.055],[.007,-.037]],.042,'polymer');
+    triggerGuard(group,.018,.031,.069);
+    profile(group,[[-.111,-.026],[-.299,-.031],[-.329,.013],[-.292,.040],[-.118,.043]],.065,'polymer',0,0,0,.007);
+    for(let i=0;i<6;i++) box(group,.065,.003,.005,'glovePanel',0,-.020,-.14-i*.026);
+    barrel(group,-.10,-.403,.013,'blue',.055,.011);
+    cylinder(group,.011,.28,'black',0,.086,-.20);
+    const handle=movable('chargingHandle',group,-.028,.085,-.248);
+    cylinder(handle,.005,.032,'steel',-.012,0,0,'x'); cylinder(handle,.009,.025,'polymer',-.032,0,0,'x');
+    const bolt=movable('bolt',group,.019,.047,.006); bevel(bolt,.028,.020,.068,'steel');
+    ejectionPort(group,.031,.048,.0,.074);
+    const mag=boxMagazine({z:-.066,y:-.125,w:.031,h:.205,d:.040,curve:true});
+    mag.rotation.x=-.09;
+    cylinder(group,.016,.028,'black',0,.055,-.404);
+    for(let i=0;i<3;i++){const a=i*PI*2/3;box(group,.009,.007,.014,'steel',Math.sin(a)*.015,.055+Math.cos(a)*.015,-.407,[0,0,-a]);}
+    barrelLength=.421;
+    bevel(group,.034,.013,.028,'black',0,.079,.079,.002);
+    cylinder(group,.017,.012,'black',0,.090,.079,'y',.020,16);
+    mesh(group,cached('mp5:rear-aperture',()=>new THREE.TorusGeometry(.009,.0025,7,18)),'black',0,.109,.079);
+    bevel(group,.028,.020,.025,'black',0,.076,-.365,.002);
+    mesh(group,cached('mp5:hood',()=>new THREE.TorusGeometry(.017,.003,7,20)),'black',0,.109,-.365);
+    // An open rear aperture and the front post share the authored sight line.
+    sightHeight=.109; box(group,.004,.018,.007,'black',0,.100,-.365);
+    screw(group,.033,.017,.103,.005); screw(group,.033,.014,-.092,.005);
+    engraving('MP5  9×19',.033,.032,-.014,.094); hands(-.224);
+  } else if (id === 'fal') {
+    // Long gas system, fixed black stock and a folding carry handle.
+    profile(group,[[.59,-.137],[.59,.030],[.36,.043],[.17,.006],[.15,-.044],[.28,-.075],[.42,-.099]],.071,'polymer');
+    buttPad(.602,-.055,.077,.19);
+    bevel(group,.071,.067,.305,'blue',0,.027,-.013,.004);
+    box(group,.068,.012,.22,'black',0,.067,-.015);
+    profile(group,[[.087,-.027],[.15,-.037],[.181,-.167],[.120,-.173],[.070,-.060]],.048,'polymer');
+    triggerGuard(group,.040,.038,.082);
+    profile(group,[[-.17,-.018],[-.53,-.022],[-.56,.019],[-.52,.063],[-.18,.055]],.073,'olive',0,0,0,.005);
+    for(let i=0;i<6;i++) for(const side of [-1,1]) box(group,.002,.019,.022,'dark',side*.038,.030,-.23-i*.046);
+    cylinder(group,.013,.44,'steel',0,.079,-.39);
+    barrel(group,-.13,-.84,.016,'blue',.055,.013);
+    cylinder(group,.025,.052,'black',0,.072,-.581);
+    cylinder(group,.019,.075,'black',0,.055,-.855);
+    for(const side of [-1,1]) for(let i=0;i<3;i++) box(group,.002,.012,.009,'dark',side*.019,.055,-.830-i*.018);
+    barrelLength=.894;
+    boxMagazine({z:-.073,y:-.108,w:.049,h:.139,d:.090,mat:'black'});
+    const bolt=movable('bolt',group,.022,.046,.010); bevel(bolt,.034,.023,.108,'steel');
+    const handle=movable('chargingHandle',group,-.041,.030,.001);
+    cylinder(handle,.006,.031,'steel',-.013,0,0,'x'); cylinder(handle,.012,.017,'black',-.034,0,0,'x');
+    ejectionPort(group,.039,.043,-.018,.107);
+    loop(group,[[.029,.070,-.13],[.077,.080,-.13],[.081,.086,-.28],[.029,.075,-.29]],.006,'black');
+    cylinder(group,.011,.12,'polymer',.079,.084,-.215);
+    sights(-.585,.112,'aperture',.075);
+    for(const side of [-1,1]) box(group,.005,.035,.028,'black',side*.016,.115,-.585);
+    screw(group,.040,.017,.112,.006); screw(group,.040,.017,-.140,.005);
+    engraving('FN FAL  7.62',.040,.030,-.038,.13); hands(-.34);
+  } else if (id === 'trg42') {
+    // Broad adjustable olive furniture surrounds an exposed magnum action.
+    profile(group,[[.64,-.15],[.64,.026],[.42,.047],[.29,.023],[.18,-.010],[.16,-.066],[.30,-.088],[.38,-.117]],.078,'olive');
+    buttPad(.652,-.060,.084,.20);
+    bevel(group,.078,.036,.21,'polymer',0,.057,.459,.006);
+    for(const z of [.383,.522]) cylinder(group,.007,.035,'steel',0,.030,z,'y');
+    profile(group,[[.115,-.024],[.185,-.032],[.176,-.157],[.103,-.167],[.086,-.073]],.062,'olive');
+    bevel(group,.079,.064,.375,'olive',0,-.019,-.263,.008);
+    box(group,.058,.014,.42,'black',0,.012,-.227);
+    receiver(.295,.072,.073,'black');
+    barrel(group,-.13,-.965,.023,'black',.055,.019);
+    for(let i=0;i<5;i++) ring(group,.024,.006,-.33-i*.09,.055,'blue');
+    muzzleBrake(-.975,.055,.033,.075,2); barrelLength=1.05;
+    boltAction({z:.072,top:.060,len:.245});
+    boxMagazine({z:-.071,y:-.093,w:.055,h:.10,d:.103,mat:'black'});
+    triggerGuard(group,.050,.038,.09); ejectionPort(group,.040,.048,-.019,.116);
+    rail(-.062,.27,.091,.035); scope(-.102,.178,.445,.042);
+    bipod(-.49,.225);
+    for(const side of [-1,1]) checkering(group,side*.041,-.032,-.265,.038,.12);
+    engraving('SAKO TRG-42',.042,.030,-.019,.13); hands(-.32);
+  } else if (id === 'marlin1895') {
+    // Stainless big-bore receiver, gray laminate and a genuinely broad lever.
+    classicStock({mat:'laminate',rear:.565,fore:-.365,width:.056});
+    profile(group,[[.113,-.029],[.113,.074],[-.154,.074],[-.183,.026],[-.175,-.031]],.071,'steel',0,0,0,.005);
+    const bolt=movable('bolt',group,0,.062,.003); bevel(bolt,.048,.018,.181,'edge');
+    barrel(group,-.12,-.72,.019,'steel',.055,.017);
+    cylinder(group,.0155,.535,'steel',0,.013,-.408);
+    profile(group,[[-.17,-.030],[-.405,-.027],[-.435,.023],[-.17,.034]],.065,'laminate',0,0,0,.005);
+    for(const z of [-.414,-.660]) ring(group,.032,.018,z,.026,'steel');
+    ring(group,.020,.027,-.704,.055,'edge');
+    const lever=movable('lever',group,0,-.021,.067);
+    loop(lever,[[0,0,-.084],[0,-.070,-.075],[0,-.139,.035],[0,-.136,.145],[0,-.070,.191],[0,-.018,.139],[0,0,.024]],.007,'edge',true);
+    triggerGuard(group,.024,.037,.083,'steel');
+    const hammer=movable('hammer',group,0,.052,.123);
+    profile(hammer,[[0,0],[.020,.024],[.034,.024],[.028,.006],[.008,-.006]],.014,'black',0,0,0,.001);
+    box(group,.003,.024,.075,'black',.039,.020,-.041);
+    for(const [y,z] of [[.044,.078],[.004,.046],[.031,-.128]]) screw(group,.040,y,z,.006,'x','black');
+    rail(-.116,.38,.079,.032); sights(-.661,.059,'aperture',.073);
+    sphere(group,.0024,'red',0,.120,-.661);
+    for(const side of [-1,1]) checkering(group,side*.032,-.016,-.29,.041,.10);
+    engraving('MARLIN 1895  45-70',.040,.051,-.037,.15); hands(-.30);
   } else {
     const rimfire = id === 'ruger-1022', cz = id === 'cz457';
     classicStock({ mat: cz ? 'walnut' : rimfire ? 'wood' : 'wood', rear: rimfire ? .54 : .60, fore: rimfire ? -.35 : -.39, cheek: !rimfire, width: cz ? .062 : .056 });
@@ -520,8 +652,11 @@ export function createWeaponModel(weapon) {
   else if (weapon.feed === 'reservoir') sphere(heldRound, .005, 'copper', 0, 0, 0);
   else {
     const heavy = id === 'boys' || id === 'barrett', shell = weapon.category === 'Shotgun';
-    cylinder(heldRound, shell ? .009 : heavy ? .007 : .0047, shell ? .064 : heavy ? .094 : .047, shell ? 'red' : 'brass', 0, 0, 0, 'z');
-    if (!shell) cylinder(heldRound, .001, heavy ? .03 : .018, 'copper', 0, 0, heavy ? -.061 : -.031, 'z', heavy ? .006 : .004, 10);
+    const magnum = id === 'trg42', broad = id === 'marlin1895', compact = id === 'mp5';
+    const radius = shell ? .009 : heavy ? .007 : magnum || broad ? .006 : .0047;
+    const caseLength = shell ? .064 : heavy ? .094 : magnum ? .074 : broad ? .060 : compact ? .024 : .047;
+    cylinder(heldRound,radius,caseLength,shell?'red':'brass',0,0,0,'z');
+    if (!shell) { const noseLength=heavy?.03:magnum?.026:broad?.016:compact?.012:.018; cylinder(heldRound,broad||compact?radius*.65:.001,noseLength,'copper',0,0,-(caseLength+noseLength)/2,'z',radius*.85,10); }
   }
   heldRound.visible = false;
   if (weapon.feed === 'stripper') {
@@ -617,7 +752,7 @@ export function createWeaponModel(weapon) {
       openBlend = mechanism;
     }
     if (parts.bolt) {
-      const stroke = pistol ? .042 : id === 'barrett' ? .065 : .105;
+      const stroke = pistol ? .042 : id === 'barrett' ? .065 : id === 'mp5' ? .070 : id === 'trg42' ? .125 : .105;
       const automaticStroke = pistol || weapon.action === 'semi' || weapon.action === 'auto' ? recoil : 0;
       parts.bolt.position.z += stroke * Math.max(mechanism, automaticStroke);
       if (weapon.action === 'bolt') {
@@ -629,6 +764,9 @@ export function createWeaponModel(weapon) {
         parts.bolt.rotation.z += lift * .60;
       }
     }
+    // These handles are separate from the self-loading bolt: manual handling
+    // moves the handle, but a shot never makes it reciprocate with the bolt.
+    if (parts.chargingHandle) parts.chargingHandle.position.z += (id === 'mp5' ? .095 : .105) * mechanism;
     if (parts.lever) parts.lever.rotation.x -= mechanism * .92;
     if (parts.pump) parts.pump.position.z += mechanism * .13;
     const feedAttached = state.feedInserted ?? pose.feedAttached ?? true;
@@ -663,6 +801,9 @@ export function createWeaponModel(weapon) {
           handTo(right, .081, .043 + Math.sin(bolt.rotation.z) * .035, bolt.position.z + .03, reach, .3, -.2, -.28);
         } else if (pistol) {
           handTo(left, -.007, .075, -.014 + mechanism * .042, reach, -.38, .1, -.30);
+        } else if (parts.chargingHandle) {
+          const handle = parts.chargingHandle;
+          handTo(left,handle.position.x-.031,handle.position.y-.007,handle.position.z+.018,reach,.22,.16,.28);
         } else {
           const bolt = parts.bolt;
           handTo(right, .087, .028, (bolt?.position.z ?? .02) + .025, reach, .25, -.25, -.28);
@@ -679,7 +820,8 @@ export function createWeaponModel(weapon) {
           handTo(left, mag.position.x - .03, mag.position.y + .055, mag.position.z + .008, reach, -.4, .12, -.2);
         } else {
           mag.position.y -= displacement * (pistol ? .24 : .30); mag.position.x -= displacement * .08;
-          mag.rotation.x += displacement * .2;
+          mag.rotation.x += displacement * (id === 'akm' ? .50 : id === 'fal' ? .32 : .2);
+          if (id === 'akm' || id === 'fal') mag.position.z += displacement * .055;
           handTo(left, mag.position.x - .023, mag.position.y - .015, mag.position.z + .035, reach, .2, 0, -.22);
         }
         if (parts.cover) {

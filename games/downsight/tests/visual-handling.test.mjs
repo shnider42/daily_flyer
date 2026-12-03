@@ -9,7 +9,7 @@ const operation=(weapon,action,progress,from={})=>({...getHandlingProfile(weapon
 const pose=(model,weapon,action,progress,from={},state={})=>model.update(1/60,{operation:operation(weapon,action,progress,from),state:{actionOpen:false,feedInserted:true,...state}});
 
 test('manual operation poses move the operating hand and mechanism on the operation clock',()=>{
-  for(const [id,handName,partName] of [['remington700','rightHand','bolt'],['mosin','rightHand','bolt'],['remington870','leftHand','pump'],['winchester94','rightHand','lever'],['red-ryder','rightHand','lever'],['glock17','leftHand','bolt']]){
+  for(const [id,handName,partName] of [['remington700','rightHand','bolt'],['mosin','rightHand','bolt'],['remington870','leftHand','pump'],['winchester94','rightHand','lever'],['red-ryder','rightHand','lever'],['glock17','leftHand','bolt'],['akm','rightHand','bolt'],['mp5','leftHand','chargingHandle'],['fal','leftHand','chargingHandle'],['trg42','rightHand','bolt'],['marlin1895','rightHand','lever']]){
     const weapon=getWeapon(id),model=createWeaponModel(weapon),hand=model.parts[handName],part=model.parts[partName];
     const handRest=hand.position.clone(),partRest=part.position.clone(),rotationRest=part.quaternion.clone();
     pose(model,weapon,'cycle',0);assert.ok(hand.position.distanceTo(handRest)<1e-8,`${id} jumped at start`);
@@ -24,7 +24,7 @@ test('manual operation poses move the operating hand and mechanism on the operat
 });
 
 test('magazine transfers stay visible through the state milestone and use the correct insertion side',()=>{
-  for(const id of ['glock17','remington700','boys','barrett','garand','m249']){
+  for(const id of ['glock17','remington700','boys','barrett','garand','m249','akm','mp5','fal','trg42']){
     const weapon=getWeapon(id),model=createWeaponModel(weapon),mag=model.parts.magazine,rest=mag.position.clone();
     pose(model,weapon,'load',.25,{feedInserted:false},{feedInserted:false});
     assert.equal(mag.visible,true,`${id} held feed missing`);
@@ -39,7 +39,7 @@ test('magazine transfers stay visible through the state milestone and use the co
 });
 
 test('fixed-feed cartridges and musket charge, ramrod and lock have distinct visible gestures',()=>{
-  for(const id of ['winchester94','remington870','mosin']){
+  for(const id of ['winchester94','remington870','mosin','marlin1895']){
     const weapon=getWeapon(id),model=createWeaponModel(weapon);
     pose(model,weapon,'load',.42);
     assert.ok(id==='mosin'?model.parts.stripperClip.visible:model.parts.heldRound.visible,`${id} ammunition transfer missing`);
@@ -57,6 +57,33 @@ test('fixed-feed cartridges and musket charge, ramrod and lock have distinct vis
   pose(model,weapon,'prime',.44);assert.ok(model.parts.frizzen.rotation.x<-.8);assert.ok(model.parts.rightHand.position.y>0);
   model.update(1/60,{state:{actionOpen:false,feedInserted:true}});assert.ok(model.parts.ramrod.position.equals(rest));assert.equal(model.parts.chargePacket.visible,false);
   model.dispose();
+});
+
+test('left charging handles stay still during shots while the independent bolts reciprocate',()=>{
+  for(const id of ['mp5','fal']){
+    const weapon=getWeapon(id),model=createWeaponModel(weapon),handle=model.parts.chargingHandle,bolt=model.parts.bolt;
+    const handleRest=handle.position.clone(),boltRest=bolt.position.clone(),rightRest=model.parts.rightHand.position.clone();
+    model.update(1/60,{recoil:1,state:{actionOpen:false,feedInserted:true}});
+    assert.ok(handle.position.equals(handleRest),`${id} charging handle reciprocated on firing`);
+    assert.ok(bolt.position.z>boltRest.z+.05,`${id} internal bolt remained still`);
+    pose(model,weapon,'cycle',.43,{}, {actionOpen:true});
+    assert.ok(handle.position.z>handleRest.z+.08,`${id} handle did not draw back`);
+    assert.ok(model.parts.leftHand.position.x<-.05,`${id} operating hand reached the wrong side`);
+    assert.ok(model.parts.rightHand.position.equals(rightRest),`${id} trigger hand was unnecessarily displaced`);
+    pose(model,weapon,'cycle',1);
+    assert.ok(handle.position.equals(handleRest));assert.ok(bolt.position.equals(boltRest));model.dispose();
+  }
+});
+
+test('rocking rifle magazines rotate into their seats without losing the retained cartridge',()=>{
+  for(const id of ['akm','fal']){
+    const weapon=getWeapon(id),model=createWeaponModel(weapon),mag=model.parts.magazine,rest=mag.userData.restRotation.clone();
+    pose(model,weapon,'load',.22,{feedInserted:false},{feedInserted:false,chamber:'live'});
+    const tilted=mag.rotation.x;assert.ok(Math.abs(tilted-rest.x)>.20,`${id} magazine did not rock`);
+    pose(model,weapon,'load',.62,{feedInserted:false},{feedInserted:true,chamber:'live'});
+    assert.ok(Math.abs(mag.rotation.x-rest.x)<1e-8,`${id} magazine did not seat at contact`);
+    assert.equal(model.parts.heldRound.visible,false,`${id} loaded chamber rendered a floating round`);model.dispose();
+  }
 });
 
 test('hearing-protection reach and binoculars are visible independent equipment gestures',()=>{

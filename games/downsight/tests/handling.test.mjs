@@ -61,7 +61,7 @@ test('conflicting physical actions cannot overwrite a pending operation',()=>{
 });
 
 test('large and small ticks produce the same operation state and cue ordering',()=>{
-  for(const [id,action] of [['remington700','cycle'],['m249','unload'],['brown-bess','unload'],['glock17','unload']]){
+  for(const [id,action] of [['remington700','cycle'],['m249','unload'],['brown-bess','unload'],['glock17','unload'],['akm','unload'],['mp5','cycle'],['fal','cycle'],['trg42','cycle'],['marlin1895','load']]){
     const coarse=prepared(id),fine=prepared(id),duration=coarse.perform(action).duration;fine.perform(action);
     coarse.tick(duration);
     for(let i=0;i<240;i++)fine.tick(duration/240);

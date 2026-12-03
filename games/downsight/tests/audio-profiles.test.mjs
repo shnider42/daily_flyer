@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WEAPONS} from '../public/content.mjs';
 import {WEAPON_AUDIO_PROFILES, getWeaponAudioProfile, createShotPlan, createMechanicalPlan, createHandlingCuePlan} from '../public/audio-profiles.mjs';
+import {AUDIO_SAMPLE_MANIFEST,WEAPON_SAMPLE_MAP,getSampleDescription} from '../public/audio-samples.mjs';
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} != ${expected}`);
 function validPlan(plan) {
@@ -24,7 +25,7 @@ function validPlan(plan) {
 }
 
 test('every firearm has an explicit, frozen sound identity with no family fallback', () => {
-  assert.equal(WEAPONS.length, 15);
+  assert.equal(WEAPONS.length, 20);
   assert.deepEqual(Object.keys(WEAPON_AUDIO_PROFILES).sort(), WEAPONS.map(weapon => weapon.id).sort());
   assert.ok(Object.isFrozen(WEAPON_AUDIO_PROFILES));
   for (const weapon of WEAPONS) {
@@ -63,6 +64,7 @@ test('same-family reports have separate temporal structures even after removing 
     ['glock17', 'glock22', 'm1911'],
     ['remington700', 'winchester94', 'garand'],
     ['barrett', 'boys'],
+    ['akm','mp5'],['fal','trg42'],['marlin1895','winchester94'],
   ]) {
     for (let i = 0; i < family.length; i++) for (let j = i + 1; j < family.length; j++) {
       const a = createShotPlan(family[i]), b = createShotPlan(family[j]);
@@ -78,12 +80,43 @@ test('the BB stays light, the automatic stays clipped, and heavy/musket tails re
   assert.ok(power(bb) < power(createShotPlan('ruger-1022')) / 5);
   assert.ok(automatic.duration <= .12, 'an automatic burst must not build a long generic rifle tail');
   for (const id of ['barrett', 'boys', 'brown-bess']) assert.ok(createShotPlan(id).duration >= .5);
-  for (const id of ['cz457', 'remington700', 'winchester94', 'mosin', 'boys', 'remington870']) {
+  for (const id of ['cz457', 'remington700', 'winchester94', 'mosin', 'boys', 'remington870','trg42','marlin1895']) {
     assert.ok(createShotPlan(id).layers.every(layer => layer.role !== 'mechanism'), `${id}: manual cycling belongs to a separate event`);
   }
-  for (const id of ['ruger-1022', 'glock17', 'glock22', 'm1911', 'garand', 'barrett', 'm249']) {
+  for (const id of ['ruger-1022', 'glock17', 'glock22', 'm1911', 'garand', 'barrett', 'm249','akm','mp5','fal']) {
     assert.ok(createShotPlan(id).layers.some(layer => layer.role === 'mechanism' && layer.at > .02), `${id}: missing action character`);
   }
+});
+
+test('rifle reports excite separate canopy and landscape paths without making close mechanics echo like gunfire',()=>{
+  const bb=createShotPlan('red-ryder');
+  for(const weapon of WEAPONS){
+    const profile=getWeaponAudioProfile(weapon),plan=createShotPlan(weapon);
+    assert.ok(Object.isFrozen(profile.reflections));
+    for(const key of ['canopy','landscape'])assert.ok(Number.isFinite(plan.reflections[key])&&plan.reflections[key]>0&&plan.reflections[key]<=1.25);
+    plan.reflections.landscape=0;assert.ok(profile.reflections.landscape>0,'plan reflection edits cannot change a profile');
+    assert.equal(createMechanicalPlan(weapon,'dryfire').reflections,undefined,'close handling must not inherit report excitation');
+  }
+  for(const id of ['boys','barrett','trg42','mosin','fal']){
+    const plan=createShotPlan(id);assert.ok(plan.reflections.landscape>=1&&plan.reflections.canopy>=.85);
+    assert.ok(plan.reflections.landscape>bb.reflections.landscape*30);
+    assert.ok(plan.layers.some(layer=>layer.role==='concussion'&&layer.duration>=.6&&layer.frequency<200));
+  }
+  assert.ok(createShotPlan('mp5').duration<getWeaponAudioProfile('akm').shot.find(layer=>layer.role==='tail').duration);
+});
+
+test('five added firearms have distinct authored reports and mechanisms without claiming nonexistent recordings',()=>{
+  const ids=['akm','mp5','fal','trg42','marlin1895'];
+  assert.equal(Object.keys(AUDIO_SAMPLE_MANIFEST).length,69,'adding authored guns must not drop or invent a recording');
+  const reports=[],mechanisms=[];
+  for(const id of ids){
+    assert.equal(WEAPON_SAMPLE_MAP[id].category,'authored');assert.equal(WEAPON_SAMPLE_MAP[id].shot,undefined);assert.equal(WEAPON_SAMPLE_MAP[id].mechanical,undefined);
+    assert.match(getSampleDescription(id),/authored/i);
+    const report=createShotPlan(id),cycle=createMechanicalPlan(id,'cycle');validPlan(report);validPlan(cycle);
+    reports.push(JSON.stringify(report.layers.map(({gain,frequency,endFrequency,...shape})=>shape)));
+    mechanisms.push(JSON.stringify(cycle.layers.map(({gain,frequency,endFrequency,...shape})=>shape)));
+  }
+  assert.equal(new Set(reports).size,ids.length);assert.equal(new Set(mechanisms).size,ids.length);
 });
 
 test('four variations repeat deterministically and cannot erase the authored identity', () => {

@@ -1,5 +1,5 @@
 import {createShotPlan, createMechanicalPlan, createHandlingCuePlan, getWeaponAudioProfile} from './audio-profiles.mjs';
-import {createReverbImpulse, rangeEnvironment, sourceSpatial} from './audio-environments.mjs';
+import {createReverbImpulse, rangeEnvironment, sourceSpatial, RANGE_ACOUSTICS} from './audio-environments.mjs';
 import {createImpactPlan} from './impact-audio.mjs';
 
 // Authored layers and locally bundled recordings share one bounded audio graph.
@@ -19,6 +19,7 @@ const DYNAMICS = Object.freeze({
   night: {threshold: -24, knee: 20, ratio: 9, attack: .001, release: .23, makeup: 1.22},
 });
 const dynamicsName = value => Object.hasOwn(DYNAMICS, value) ? value : 'standard';
+const landscapeMix = covered => RANGE_ACOUSTICS.landscapeAtLine + (1-covered) * (1-RANGE_ACOUSTICS.landscapeAtLine);
 // Perceptual game treatment, not a hearing-protector attenuation rating. Keeping
 // this after the category's direct/reflective sum also muffles existing echoes.
 export const HEARING_PROTECTION_MIX = Object.freeze({
@@ -200,13 +201,13 @@ export class RangeAudio {
     this.settings = {...settings}; this.contextFactory = contextFactory; this.context = null; this.active = false; this.previewing = false; this.disposed = false;
     this.sources = new Set(); this.voices = new Set(); this.maxSources = 64; this.maxVoices = 16; this.variations = new Map();
     this.playedShots = 0; this.playedMechanical = 0; this.playedFoley = 0; this.playedRecorded = 0; this.previewCount = 0; this.lastWeaponId = null; this.lastAction = null; this.lastFoley = null; this.previewSerial = 0;
-    this.playedImpacts = 0; this.lastImpact = null;
+    this.playedImpacts = 0; this.lastImpact = null; this.playedRattles = 0; this.lastRattle = null; this.lastShotReflections = null;
     this.hearingProtection = false; this.hearingTransitionSeconds = .28; this.hearingTransitionUntil = 0; this.playedHandlingCues = 0; this.lastHandlingCue = null;
     this.listener = {x: 0, y: 1.65, z: 3.5, yaw: 0}; this.environment = rangeEnvironment(this.listener); this.acousticMix = -1; this.channels = {}; this.impulses = {}; this.sampleBank = sampleBank || null;
     this._visibility = () => { if (hidden()) { this.stopPreview(); this._suspend(); } else if (this.active) this._resume(); };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this._visibility);
   }
-  get snapshot() { return {state: this.context?.state || 'unavailable', active: this.active, previewing: this.previewing, voices: this.voices.size, sources: this.sources.size, maxSources: this.maxSources, maxVoices: this.maxVoices, playedShots: this.playedShots, playedMechanical: this.playedMechanical, playedFoley: this.playedFoley, playedImpacts: this.playedImpacts, lastImpact: this.lastImpact ? {...this.lastImpact} : null, playedRecorded: this.playedRecorded, playedHandlingCues:this.playedHandlingCues, lastHandlingCue:this.lastHandlingCue, previewCount: this.previewCount, lastWeaponId: this.lastWeaponId, lastAction: this.lastAction, lastFoley: this.lastFoley, environment: {...this.environment}, dynamicRange: dynamicsName(this.settings.dynamicRange), hearingProtection:{worn:this.hearingProtection,worldGain:this.hearingProtection?HEARING_PROTECTION_MIX.shot.gain:1,worldCutoffHz:this.hearingProtection?HEARING_PROTECTION_MIX.shot.cutoff:18000,transitionSeconds:this.hearingTransitionSeconds,transitioning:!!this.context&&this.context.currentTime<this.hearingTransitionUntil}, samples: this.sampleBank?.snapshot || {loaded: 0, total: 0, failed: 0, loading: false}, lastSpatial: this.lastSpatial ? {...this.lastSpatial} : null}; }
+  get snapshot() { return {state: this.context?.state || 'unavailable', active: this.active, previewing: this.previewing, voices: this.voices.size, sources: this.sources.size, maxSources: this.maxSources, maxVoices: this.maxVoices, playedShots: this.playedShots, playedMechanical: this.playedMechanical, playedFoley: this.playedFoley, playedImpacts: this.playedImpacts, lastImpact: this.lastImpact ? {...this.lastImpact} : null, playedRattles:this.playedRattles,lastRattle:this.lastRattle?{...this.lastRattle}:null,lastShotReflections:this.lastShotReflections?{...this.lastShotReflections}:null, playedRecorded: this.playedRecorded, playedHandlingCues:this.playedHandlingCues, lastHandlingCue:this.lastHandlingCue, previewCount: this.previewCount, lastWeaponId: this.lastWeaponId, lastAction: this.lastAction, lastFoley: this.lastFoley, environment: {...this.environment}, dynamicRange: dynamicsName(this.settings.dynamicRange), hearingProtection:{worn:this.hearingProtection,worldGain:this.hearingProtection?HEARING_PROTECTION_MIX.shot.gain:1,worldCutoffHz:this.hearingProtection?HEARING_PROTECTION_MIX.shot.cutoff:18000,transitionSeconds:this.hearingTransitionSeconds,transitioning:!!this.context&&this.context.currentTime<this.hearingTransitionUntil}, samples: this.sampleBank?.snapshot || {loaded: 0, total: 0, failed: 0, loading: false}, lastSpatial: this.lastSpatial ? {...this.lastSpatial} : null}; }
   setSampleBank(bank) { this.sampleBank = bank; if (this.context) this._loadSamples(); return this; }
   _loadSamples() { if (this.sampleBank?.load && this.context) try { Promise.resolve(this.sampleBank.load(this.context)).catch(() => {}); } catch {} }
   setListener(position = {}) {
@@ -274,10 +275,13 @@ export class RangeAudio {
         const convolver = c.createConvolver(); convolver.normalize = false; convolver.buffer = this.impulses[kind];
         input.connect(convolver); convolver.connect(output); nodes.push(convolver);
       } else {
-        // Early Web Audio implementations retain a subtle bounded fallback.
-        const delay = c.createDelay(1), filter = c.createBiquadFilter(); delay.delayTime.value = kind === 'covered' ? .018 : .16;
-        filter.type = 'lowpass'; filter.frequency.value = kind === 'covered' ? 2700 : 1500;
-        input.connect(delay); delay.connect(filter); filter.connect(output); nodes.push(delay, filter);
+        // Fixed, feed-forward taps keep an older browser's outdoor returns
+        // bounded too. No feedback loop and no additional playable sources.
+        const taps=kind==='covered'?[[.014,.42,3200],[.046,.22,2500]]:[[.176,.34,2400],[.462,.25,1700],[.941,.135,1100],[1.61,.055,750]];
+        for(const [at,gain,cutoff]of taps){
+          const delay=c.createDelay(2),filter=c.createBiquadFilter(),level=c.createGain();delay.delayTime.value=at;level.gain.value=gain;
+          filter.type='lowpass';filter.frequency.value=cutoff;input.connect(delay);delay.connect(filter);filter.connect(level);level.connect(output);nodes.push(delay,filter,level);
+        }
       }
       output.connect(channel.output); channel.banks[kind] = {input, output, nodes};
     }
@@ -290,7 +294,7 @@ export class RangeAudio {
       channel.banks = {};
       if (this.context && !this.disposed) {
         this._createReflections(key);
-        for (const voice of this.voices) if (voice.category === key) { disconnect(voice.send); for (const bank of Object.values(channel.banks)) voice.send.connect(bank.input); }
+        for (const voice of this.voices) if (voice.category === key) for(const [kind,send]of Object.entries(voice.sends)){disconnect(send);send.connect(channel.banks[kind].input);}
       }
     }
   }
@@ -301,9 +305,8 @@ export class RangeAudio {
       const channel = this.channels[key]; if (!channel) continue;
       for (const [kind, bank] of Object.entries(channel.banks)) {
         setParam(bank.input.gain, wet > 0 && this._channelLevel(key) > 0 ? 1 : 0, t, true);
-        const mix = kind === 'covered' ? covered : .25 + (1 - covered) * .75;
-        const fallback = this.context.createConvolver ? 1 : .12;
-        setParam(bank.output.gain, wet * mix * fallback, t, immediate);
+        const mix = kind === 'covered' ? covered : landscapeMix(covered);
+        setParam(bank.output.gain, wet * mix, t, immediate);
       }
     }
   }
@@ -363,20 +366,23 @@ export class RangeAudio {
     const spatial = position ? sourceSpatial(position, this.listener) : {distance: Math.max(0, number(distance)), pan: clamp(number(pan), -1, 1)};
     const d = spatial.distance, gain = 1 / (1 + d * .045), voicePriority = npc ? 0 : priority;
     if (gain < .002 || !this._reserve(plan.layers.length, voicePriority)) return false;
-    const c = this.context, bus = c.createGain(), filter = c.createBiquadFilter(), panner = c.createStereoPanner ? c.createStereoPanner() : c.createGain(), send = c.createGain();
+    const c = this.context, bus = c.createGain(), filter = c.createBiquadFilter(), panner = c.createStereoPanner ? c.createStereoPanner() : c.createGain(), sends={covered:c.createGain(),open:c.createGain()};
     filter.type = 'lowpass'; filter.frequency.value = clamp(18000 / (1 + d * .025), 700, c.sampleRate * .45); filter.Q.value = .5;
     if (panner.pan) panner.pan.value = spatial.pan;
-    bus.connect(filter); filter.connect(panner); panner.connect(channel.output); panner.connect(send);
-    // Distinct short mechanics remain close and readable, the gun report drives
-    // the shelter / landscape. Reflections are never an extra simulated shot.
-    send.gain.value = Math.min(.85, Math.max(0, number(plan.echo)) * (npc ? 1.3 : 2.1));
-    for (const bank of Object.values(channel.banks)) send.connect(bank.input);
-    const nodes = [bus, filter, panner, send]; let handle;
+    bus.connect(filter); filter.connect(panner); panner.connect(channel.output);
+    // Reports excite the canopy and distant landscape separately. Shared banks
+    // keep long returns out of the voice/source budget; close handling stays dry.
+    const echo=Math.max(0,number(plan.echo)),scale=npc?1.12:1;
+    sends.covered.gain.value=clamp(number(plan.reflections?.canopy,echo*2.1)*scale,0,1.25);
+    sends.open.gain.value=clamp(number(plan.reflections?.landscape,echo*.7)*scale,0,1.25);
+    for(const [kind,send]of Object.entries(sends)){panner.connect(send);send.connect(channel.banks[kind].input);}
+    const nodes = [bus, filter, panner,...Object.values(sends)]; let handle;
     try { handle = scheduleAudioPlan(c, bus, plan, {at: c.currentTime + .005 + Math.min(d / 343, 2), noiseBuffer: this.noise, gain}); }
     catch { nodes.forEach(disconnect); return false; }
-    const voice = {handle, send, category, priority: voicePriority}; this.voices.add(voice); for (const source of handle.sources) this.sources.add(source);
+    const voice = {handle, sends, category, priority: voicePriority}; this.voices.add(voice); for (const source of handle.sources) this.sources.add(source);
     handle.onended = () => { this.voices.delete(voice); for (const source of handle.sources) this.sources.delete(source); nodes.forEach(disconnect); };
     this.lastSpatial = {distance: d, pan: spatial.pan, category}; if (plan.recorded) this.playedRecorded++;
+    if(category==='shot')this.lastShotReflections={weaponId:plan.weaponId,canopy:sends.covered.gain.value,landscape:sends.open.gain.value,canopyMix:this.environment.covered,landscapeMix:landscapeMix(this.environment.covered),reverb:level(this.settings.reverbVolume,.35)};
     return true;
   }
   shot(weapon, options = {}) {
@@ -433,6 +439,18 @@ export class RangeAudio {
     this.playedImpacts++;
     this.lastImpact = {material: plan.material, outcome: plan.outcome, strength: plan.strength, ring: plan.ring, perforated: plan.perforated, destroyed: plan.destroyed};
     return true;
+  }
+  targetRattle(strength=0,options={}){
+    if(!this._ready())return false;strength=clamp(number(strength),0,1);if(strength<=0)return false;
+    const variation=this._variation('target-suspension','rattle')%4,pitch=[1,.97,1.025,.989][variation],s=Math.sqrt(strength);
+    const d=options.position?sourceSpatial(options.position,this.listener).distance:Math.max(0,number(options.distance)),boost=(1+d*.045)/(1+d*.015);
+    const layers=[
+      {kind:'noise',role:'chain',at:0,duration:.014+.012*strength,gain:.012+.025*s,frequency:2450*pitch,endFrequency:1800*pitch,filter:'bandpass',q:1.45},
+      {kind:'noise',role:'chain',at:.028,duration:.024,gain:.007+.017*s,frequency:3300*pitch,endFrequency:2200*pitch,filter:'highpass',q:.8},
+      {kind:'tone',role:'suspension',at:.006,duration:.12+.06*strength,gain:.003+.009*s,frequency:240*pitch,endFrequency:155*pitch,wave:'triangle'},
+    ];
+    if(!this._play({weaponId:'target-suspension',variation,layers:layers.map(layer=>({...layer,gain:layer.gain*boost})),duration:.20,echo:.02},{...options,distance:d,priority:0,category:'impact'}))return false;
+    this.playedRattles++;this.lastRattle={strength,distance:d};return true;
   }
   _destroyGraph() {
     const c = this.context; for (const voice of [...this.voices]) voice.handle.stop(); this.voices.clear(); this.sources.clear();

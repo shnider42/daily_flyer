@@ -5,6 +5,7 @@ import {getTargetDefinition,createTargetDamage,resolveTargetImpact,applyTargetDa
 // target damage are generated locally, with no asset/CDN dependencies.
 const TAU = Math.PI * 2;
 export const TARGET_FACE_DEPTH = Object.freeze({ paper: .035, steel: .024 });
+export const TARGET_MOTION_LIMITS = Object.freeze({swing:.62,twist:.34,chatter:.065,swingSpeed:3.8,twistSpeed:3.2,chatterSpeed:6});
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function randomGenerator(seed = 50491) {
   return () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
@@ -44,7 +45,7 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   const rng = randomGenerator(), resources = new Set(), textures = new Set(), events = [], targets = [];
   const staticBatches = new Map(), reusable = new Map(), dummy = new THREE.Object3D();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  let distance = 50, targetType = 'paper', elapsed = 0, disposed = false;
+  let distance = 50, targetType = 'paper', elapsed = 0, disposed = false, queuedRattles = 0;
   const targetOptions = {steelThickness:8,steelGrade:'hardened'};
   function track(resource) { resources.add(resource); return resource; }
   function material(options) { return track(new THREE.MeshStandardMaterial({ roughness: .9, ...options })); }
@@ -315,7 +316,7 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     return back;
   }
   function registerTarget(type, details) {
-    const definition=getTargetDefinition(type),target={type,material:definition.material,active:true,hits:[],damage:createTargetDamage(),faceDepth:.024,hitShape:'rect',tilt:0,tiltVelocity:0,leakClock:0,water:1,lastResponse:null,...details};
+    const definition=getTargetDefinition(type),target={type,material:definition.material,active:true,hits:[],damage:createTargetDamage(),faceDepth:.024,hitShape:'rect',tilt:0,tiltVelocity:0,leakClock:0,water:1,lastResponse:null,normal:new THREE.Vector3(0,0,1),axisX:new THREE.Vector3(1,0,0),axisY:new THREE.Vector3(0,1,0),...details};
     target.baseCenter=target.center.clone();target.baseCenter.z=target.faceDepth;
     targetLists[type].push(target);return target;
   }
@@ -344,19 +345,28 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   });
   for (const x of [-2.3, 2.3]) targetMesh(cube, steel, steelRig, [x, 1.08, -.07], [.07, 2.16, .07]);
   targetMesh(cube, steel, steelRig, [0, 2.16, -.07], [4.7, .08, .08]);
+  const suspensionEye=geometry('target-suspension-eye',()=>new THREE.TorusGeometry(.014,.0045,4,10));
   for (let i = 0; i < 5; i++) {
     const x = (i - 2) * .86, y = i % 2 ? 1.43 : 1.65, radius = i === 2 ? .31 : .245;
     const art = texture(512, 512, ctx => ctx.drawImage(steelBase.canvas, 0, 0));
     const swing = new THREE.Group(); swing.position.set(x, 2.13, 0); steelRig.add(swing);
     const length = 2.13 - y;
-    for (const sx of [-.13, .13]) targetMesh(cylinder, dullSteel, swing, [sx, -length / 2, -.025], [.009, length, .009]);
+    const plate=new THREE.Group();plate.position.y=-length;swing.add(plate);
+    const suspension=[],eyes=[];
+    for(const sx of [-.13,.13]){
+      const localMount=new THREE.Vector3(sx,radius*.60,TARGET_FACE_DEPTH.steel+.008),top=new THREE.Vector3(x+sx,2.13,-.025);
+      const cable=targetMesh(cylinder,dullSteel,steelRig);cable.name=`steel suspension ${i} ${sx}`;
+      suspension.push({mesh:cable,top,localMount,attachment:new THREE.Vector3(),direction:new THREE.Vector3()});
+      eyes.push(targetMesh(suspensionEye,dullSteel,plate,localMount.toArray()));
+      targetMesh(suspensionEye,dullSteel,steelRig,top.toArray());
+    }
     // An open rim has no competing front cap under the damage texture.
-    const disk = targetMesh(track(new THREE.CylinderGeometry(radius, radius, .035, 32, 1, true)), material({ color: '#b5bdae', roughness: .64, metalness: .25 }), swing, [0, -length, 0]); disk.rotation.x = Math.PI / 2;
-    const back=targetBack(track(new THREE.CircleGeometry(radius,32)),art,swing,[0,-length,-.018],`steel target back ${i}`);
-    swing.userData.compatDepthGroup = true; swing.userData.compatDepthAnchor = new THREE.Vector3(0, -length, TARGET_FACE_DEPTH.steel);
+    const disk = targetMesh(track(new THREE.CylinderGeometry(radius, radius, .035, 32, 1, true)), material({ color: '#b5bdae', roughness: .64, metalness: .25 }), plate, [0, 0, 0]); disk.rotation.x = Math.PI / 2;
+    const back=targetBack(track(new THREE.CircleGeometry(radius,32)),art,plate,[0,0,-.018],`steel target back ${i}`);
+    plate.userData.compatDepthGroup = true; plate.userData.compatDepthAnchor = new THREE.Vector3(0, 0, TARGET_FACE_DEPTH.steel);
     // A front-facing disk makes texture orientation predictable for damage.
-    const face=targetFace(track(new THREE.CircleGeometry(radius,40)),art,swing,[0,-length,TARGET_FACE_DEPTH.steel],{name:`steel target face ${i}`});
-    registerTarget('steel',{id:`steel-${i}`,center:new THREE.Vector3(x,y,-distance),width:radius*2,height:radius*2,radius,mesh:face,art,baseArt:steelBase,faceDepth:TARGET_FACE_DEPTH.steel,hitShape:'circle',swing,swingAngle:0,swingVelocity:0,rim:disk,back,bodyParts:[face,disk,back]});
+    const face=targetFace(track(new THREE.CircleGeometry(radius,40)),art,plate,[0,0,TARGET_FACE_DEPTH.steel],{name:`steel target face ${i}`});
+    registerTarget('steel',{id:`steel-${i}`,center:new THREE.Vector3(x,y,-distance),width:radius*2,height:radius*2,radius,mesh:face,art,baseArt:steelBase,faceDepth:TARGET_FACE_DEPTH.steel,hitShape:'circle',swing,plate,suspension,suspensionLength:length,swingAngle:0,swingVelocity:0,twistAngle:0,twistVelocity:0,chatterAngle:0,chatterVelocity:0,chatterRoll:.35,rattleRemaining:0,rattleTimer:0,rattleStrength:0,rim:disk,back,bodyParts:[face,disk,back,...eyes]});
   }
 
   const bottleRig = makeRig('bottles'), bottleGlass = material({ color: '#557a58', roughness: .22, metalness: .10 });
@@ -524,8 +534,19 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   flushBatches();
   function syncTargetCenter(target) {
     if(target.swing){
-      const length=-target.mesh.position.y,a=target.swingAngle;
-      target.center.set(target.baseCenter.x,2.13-length*Math.cos(a)-target.faceDepth*Math.sin(a),-distance-length*Math.sin(a)+target.faceDepth*Math.cos(a));
+      target.swing.rotation.x=target.swingAngle;
+      target.plate.rotation.set(target.chatterAngle,target.twistAngle,target.chatterAngle*target.chatterRoll+target.twistAngle*.10);
+      target.mesh.updateWorldMatrix(true,false);
+      const e=target.mesh.matrixWorld.elements;
+      target.center.set(e[12],e[13],e[14]);target.axisX.set(e[0],e[1],e[2]).normalize();target.axisY.set(e[4],e[5],e[6]).normalize();target.normal.set(e[8],e[9],e[10]).normalize();
+      // The two upper anchors stay on the crossbar. Each cable follows its
+      // actual moving eyelet, including local plate twist and vibration.
+      for(const cable of target.suspension){
+        cable.attachment.copy(cable.localMount).applyMatrix4(target.plate.matrix).applyMatrix4(target.swing.matrix);
+        cable.direction.subVectors(cable.attachment,cable.top);const length=cable.direction.length();
+        cable.mesh.position.copy(cable.top).add(cable.attachment).multiplyScalar(.5);
+        cable.mesh.scale.set(.007,length,.007);cable.mesh.quaternion.setFromUnitVectors(up,cable.direction.normalize());
+      }
     }else if(target.visualGroup){
       const group=target.visualGroup,offset=target.type==='jugs'?.025:0,a=group.rotation.z;
       target.center.set(group.position.x-offset*Math.sin(a)*group.scale.y,group.position.y+offset*Math.cos(a)*group.scale.y,-distance+target.faceDepth*group.scale.z);
@@ -538,10 +559,15 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     return distance;
   }
   function setTargetType(type) {
+    if(targetType==='steel'&&type!=='steel')for(const target of targetLists.steel)clearTargetRattles(target);
     targetType=Object.hasOwn(targetRigs,type)?type:'paper';
     for(const [name,group]of Object.entries(targetRigs))group.visible=name===targetType;
     targets.splice(0,targets.length,...targetLists[targetType]);
     return targetType;
+  }
+  function clearTargetRattles(target) {
+    target.rattleRemaining=target.rattleTimer=target.rattleStrength=0;
+    for(let i=events.length-1;i>=0;i--)if(events[i].type==='target-rattle'&&events[i].targetId===target.id){events.splice(i,1);queuedRattles--;}
   }
   function resetTarget(target) {
     target.hits.length=0;target.active=true;target.mesh.visible=true;target.damage=createTargetDamage();target.lastResponse=null;
@@ -551,7 +577,7 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     if(target.breakGroup)target.breakGroup.visible=false;
     if(target.bodyParts)for(const part of target.bodyParts)part.visible=true;
     if(target.waterFill){target.waterFill.visible=true;target.waterFill.scale.y=.36;target.waterFill.position.y=-.03;}
-    if(target.swing){target.swing.rotation.x=0;target.swingAngle=target.swingVelocity=0;}
+    if(target.swing){target.swing.rotation.set(0,0,0);target.swingAngle=target.swingVelocity=target.twistAngle=target.twistVelocity=target.chatterAngle=target.chatterVelocity=0;target.chatterRoll=.35;clearTargetRattles(target);}
     syncTargetCenter(target);
   }
   function setTargetOptions(value={}) {
@@ -590,19 +616,21 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   function hitTest(start,end) {
     segmentVector.subVectors(end,start);let closest=Infinity,hit=null;
     const segmentLength=segmentVector.length();
-    if(Math.abs(segmentVector.z)+Math.abs(segmentVector.y)>1e-9){
+    if(segmentLength>1e-9){
       for(const target of targets){
         if(!target.active||target.damage.destroyed)continue;
-        const angle=target.swing?target.swingAngle:0,ny=-Math.sin(angle),nz=Math.cos(angle),denominator=segmentVector.y*ny+segmentVector.z*nz;
+        const {normal}=target,denominator=segmentVector.dot(normal);
         if(Math.abs(denominator)<1e-9)continue;
-        const t=((target.center.y-start.y)*ny+(target.center.z-start.z)*nz)/denominator;
+        const t=((target.center.x-start.x)*normal.x+(target.center.y-start.y)*normal.y+(target.center.z-start.z)*normal.z)/denominator;
         if(t<0||t>1||t>=closest)continue;
         const x=start.x+segmentVector.x*t,y=start.y+segmentVector.y*t,z=start.z+segmentVector.z*t;
-        let dx=x-target.center.x,dy=(y-target.center.y)*nz+(z-target.center.z)*Math.sin(angle);
+        const wx=x-target.center.x,wy=y-target.center.y,wz=z-target.center.z;
+        let dx=wx,dy=wy;
+        if(target.swing){dx=wx*target.axisX.x+wy*target.axisX.y+wz*target.axisX.z;dy=wx*target.axisY.x+wy*target.axisY.y+wz*target.axisY.z;}
         if(target.visualGroup){const a=target.visualGroup.rotation.z,tx=dx*Math.cos(a)+dy*Math.sin(a);dy=(-dx*Math.sin(a)+dy*Math.cos(a))/target.visualGroup.scale.y;dx=tx/target.visualGroup.scale.x;}
         if(!pointInShape(target,dx,dy)||pointInTargetHole(target.damage,dx,dy))continue;
         const radius=Math.hypot(dx,dy),score=target.type==='paper'?clamp(11-Math.ceil(radius/target.radius*10),0,10):target.type==='cardboard'?(Math.abs(dx)<.15&&Math.abs(dy)<.25?10:8):10;
-        closest=t;hit={point:new THREE.Vector3(x,y,z),normal:new THREE.Vector3(0,ny,nz),target,localX:dx,localY:dy,distance:segmentLength*t,score,material:target.material};
+        closest=t;hit={point:new THREE.Vector3(x,y,z),normal:normal.clone(),target,localX:dx,localY:dy,distance:segmentLength*t,score,material:target.material};
       }
     }
     if(segmentVector.y < -1e-9&&start.y>=0&&end.y<=0){const t=-start.y/segmentVector.y;if(t<closest){closest=t;hit={point:new THREE.Vector3(start.x,start.y,start.z).addScaledVector(segmentVector,t),normal:new THREE.Vector3(0,1,0),target:null,distance:segmentLength*t,score:0,material:'earth'};}}
@@ -612,15 +640,20 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   function paintDamage(target,response,x,y) {
     if(!target.art)return;
     const {ctx,canvas}=target.art,px=(x/target.width+.5)*canvas.width,py=(.5-y/target.height)*canvas.height;
-    const hole=response.holeRadius||0,mark=Math.max(hole,.0015+response.strength*.014),rx=Math.max(1.15,mark/target.width*canvas.width),ry=Math.max(1.15,mark/target.height*canvas.height);
+    const hole=response.holeRadius||0,mark=Math.max(hole,response.tearRadius||0,.0015+response.strength*.014),rx=Math.max(1.15,mark/target.width*canvas.width),ry=Math.max(1.15,mark/target.height*canvas.height);
     const metallic=['steel','tin'].includes(target.material),tear=['paper','cardboard','wood'].includes(target.material);
     ctx.save();ctx.translate(px,py);
     if(response.outcome==='plink'){
       ctx.strokeStyle='#faf0cb';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-rx*.8,-ry*.2);ctx.lineTo(rx*.8,ry*.2);ctx.moveTo(-rx*.2,ry*.6);ctx.lineTo(rx*.3,-ry*.6);ctx.stroke();
     }else if(response.perforated||['tear','puncture','leak'].includes(response.outcome)){
       ctx.fillStyle=metallic?'#d0cfb9':target.material==='concrete'?'#d6d3be':tear?'#e3d1a6':'#dce9dc';ctx.beginPath();
-      for(let k=0;k<14;k++){const a=k/14*TAU,r=1.2+rng()*(tear?1.1:.65);k?ctx.lineTo(Math.cos(a)*rx*r,Math.sin(a)*ry*r):ctx.moveTo(Math.cos(a)*rx*r,Math.sin(a)*ry*r);}ctx.closePath();ctx.fill();
+      for(let k=0;k<14;k++){const a=k/14*TAU,r=metallic&&response.tearRadius ? .78+rng()*.24 : 1.2+rng()*(tear?1.1:.65);k?ctx.lineTo(Math.cos(a)*rx*r,Math.sin(a)*ry*r):ctx.moveTo(Math.cos(a)*rx*r,Math.sin(a)*ry*r);}ctx.closePath();ctx.fill();
       if(metallic){ctx.strokeStyle='#5f665c';ctx.lineWidth=1.6;ctx.stroke();}
+      if(target.material==='steel'&&response.tearRadius){
+        const petals=3+Math.round(response.tearStrength*7),inner=Math.min(.85,hole/mark*1.08);
+        ctx.strokeStyle='#48524d';ctx.lineWidth=1+response.tearStrength*1.2;
+        for(let k=0;k<petals;k++){const a=k/petals*TAU+(rng()-.5)*.35,end=.78+rng()*.25;ctx.beginPath();ctx.moveTo(Math.cos(a)*rx*inner,Math.sin(a)*ry*inner);ctx.lineTo(Math.cos(a+.10)*rx*end,Math.sin(a+.10)*ry*end);ctx.stroke();}
+      }
       // Opaque containers retain a dark entry mark; flat sheets/plates cut out
       // the actual same circular region used by the collision test below.
       if(['tin','water','glass'].includes(target.material)){ctx.fillStyle=target.material==='water'?'#315b66':'#26312f';ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,TAU);ctx.fill();}
@@ -648,11 +681,53 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     }
     debris.instanceColor.needsUpdate=true;
   }
+  function kickPlate(target,response,x,y,velocity) {
+    const limits=TARGET_MOTION_LIMITS,massRatio=clamp((.31/target.radius)**2*(8/targetOptions.steelThickness),.3,3.5);
+    const retained=response.retainedImpulse??response.impulse,kick=retained*Math.pow(massRatio,.65)*2.7;
+    const direction=velocity&&(velocity.x*target.normal.x+velocity.y*target.normal.y+velocity.z*target.normal.z)>0?-1:1;
+    const lever=clamp((target.suspensionLength-y)/target.suspensionLength,.35,1.65),offset=clamp(x/target.radius,-1,1);
+    target.swingVelocity=clamp(target.swingVelocity+direction*kick*lever,-limits.swingSpeed,limits.swingSpeed);
+    target.twistVelocity=clamp(target.twistVelocity+direction*kick*offset*1.7,-limits.twistSpeed,limits.twistSpeed);
+    target.chatterVelocity=clamp(target.chatterVelocity+direction*kick*(1.8+.4*Math.abs(y/target.radius)),-limits.chatterSpeed,limits.chatterSpeed);
+    target.chatterRoll=clamp(offset*.45+(target.damage.hits%2?.24:-.24),-.65,.65);
+    if(kick>.16&&response.strength>.18){
+      target.rattleRemaining=Math.min(3,target.rattleRemaining+(kick>.8?3:2));target.rattleTimer=Math.max(target.rattleTimer,.08);
+      target.rattleStrength=Math.max(target.rattleStrength,clamp(kick*.27,.10,.85));
+    }
+  }
+  function stepPlate(target,dt) {
+    if(dt<=0)return;
+    const limits=TARGET_MOTION_LIMITS,steps=Math.ceil(dt*120),step=dt/steps;
+    let swing=target.swingAngle,sv=target.swingVelocity,twist=target.twistAngle,tv=target.twistVelocity,chatter=target.chatterAngle,cv=target.chatterVelocity;
+    for(let i=0;i<steps;i++){
+      sv+=(-9.81/target.suspensionLength*Math.sin(swing)-1.65*sv)*step;swing+=sv*step;
+      tv+=(-80*twist-4.0*tv)*step;twist+=tv*step;
+      cv+=(-2500*chatter-17*cv)*step;chatter+=cv*step;
+      if(Math.abs(swing)>limits.swing){swing=clamp(swing,-limits.swing,limits.swing);sv*=-.12;}
+      if(Math.abs(twist)>limits.twist){twist=clamp(twist,-limits.twist,limits.twist);tv*=-.12;}
+      if(Math.abs(chatter)>limits.chatter){chatter=clamp(chatter,-limits.chatter,limits.chatter);cv*=-.12;}
+    }
+    // A small rest threshold prevents endless subpixel suspension drift.
+    if(Math.abs(swing)<.00002&&Math.abs(sv)<.00008)swing=sv=0;
+    if(Math.abs(twist)<.00002&&Math.abs(tv)<.00008)twist=tv=0;
+    if(Math.abs(chatter)<.000005&&Math.abs(cv)<.00008)chatter=cv=0;
+    target.swingAngle=swing;target.swingVelocity=sv;target.twistAngle=twist;target.twistVelocity=tv;target.chatterAngle=chatter;target.chatterVelocity=cv;
+    syncTargetCenter(target);
+    target.rattleTimer=Math.max(0,target.rattleTimer-dt);
+    if(target.rattleRemaining>0&&target.rattleTimer===0){
+      const speed=Math.hypot(sv,tv*.6,cv*.08);
+      if(targetType==='steel'&&target.active&&speed>.04&&queuedRattles<12){
+        events.push({type:'target-rattle',targetId:target.id,position:target.center.clone(),strength:clamp(target.rattleStrength*.7+speed*.12,.05,.85),distance});queuedRattles++;
+      }
+      target.rattleRemaining--;target.rattleTimer=.22;target.rattleStrength*=.62;
+    }
+  }
   function impact(hit,weapon={},context={}) {
     if(!hit)return null;
     const amount=clamp(Number(weapon.impact)||1,.2,4),target=hit.target;let response=null;
     if(target){
-      const dx=hit.localX??hit.point.x-target.center.x,dy=hit.localY??hit.point.y-target.center.y;
+      const wx=hit.point.x-target.center.x,wy=hit.point.y-target.center.y,wz=hit.point.z-target.center.z;
+      const dx=hit.localX??(target.swing?wx*target.axisX.x+wy*target.axisX.y+wz*target.axisX.z:wx),dy=hit.localY??(target.swing?wx*target.axisY.x+wy*target.axisY.y+wz*target.axisY.z:wy);
       const definition=getTargetDefinition(target.type),spec={...definition,material:target.material,width:target.width,height:target.height,...(target.type==='steel'?{thicknessMm:targetOptions.steelThickness,grade:targetOptions.steelGrade}:{})};
       response=resolveTargetImpact(weapon,spec,{...context,normal:context.normal||hit.normal,localX:dx,localY:dy},target.damage);
       if(!target.active||response.contact===false)return {score:0,material:target.material,targetId:target.id,point:hit.point.clone(),hitPoint:hit.point.clone(),center:target.center.clone(),response};
@@ -663,7 +738,7 @@ export function createRange(scene, { quality = 'auto' } = {}) {
       if(target.material==='steel'||target.material==='tin'){
         if(response.debris>.04)chips(hit.point,Math.min(12,Math.ceil(debrisAmount*.65)),force,'#9ba29a',response.perforated||response.strength>.45);
         if(response.perforated)chips(hit.point,Math.max(2,Math.ceil(debrisAmount*.4)),force*.6,'#a6aea2');
-        if(target.swing)target.swingVelocity=clamp(target.swingVelocity+response.impulse*(.5+4/targetOptions.steelThickness),-1.8,2.6);
+        if(target.swing)kickPlate(target,response,dx,dy,context.velocity);
         if(target.type==='cans'){target.tiltVelocity+=response.impulse*.65;target.group.scale.set(1-(1-target.damage.integrity)*.18,1-(1-target.damage.integrity)*.14,1+(1-target.damage.integrity)*.12);}
       }else if(target.material==='water'){
         droplets(hit.point,response.destroyed?22:Math.max(2,debrisAmount),force);if(response.outcome==='leak')target.leakClock=.12;
@@ -685,11 +760,11 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     events.push({type:'impact',...result,position:hit.point.clone(),weaponId:weapon.id,distance});return result;
   }
   function targetStatus() {
-    const rows=targets.map(target=>{const d=target.damage;return {id:target.id,material:target.material,active:target.active,integrity:d.integrity,hits:d.hits,holes:d.holes.length,holeCount:d.holes.length,scuffs:d.scuffs,dents:d.dents,cracks:d.cracks,leaks:d.leaks,perforations:d.perforations,lastOutcome:d.lastOutcome,destroyed:d.destroyed};});
+    const rows=targets.map(target=>{const d=target.damage;return {id:target.id,material:target.material,active:target.active,integrity:d.integrity,hits:d.hits,holes:d.holes.length,holeCount:d.holes.length,scuffs:d.scuffs,dents:d.dents,cracks:d.cracks,leaks:d.leaks,perforations:d.perforations,lastOutcome:d.lastOutcome,destroyed:d.destroyed,lastHoleRadius:target.lastResponse?.holeRadius||0,lastTearRadius:target.lastResponse?.tearRadius||0,center:{x:target.center.x,y:target.center.y,z:target.center.z},normal:{x:target.normal.x,y:target.normal.y,z:target.normal.z},motion:target.swing?{swing:target.swingAngle,twist:target.twistAngle,chatter:target.chatterAngle,speed:Math.hypot(target.swingVelocity,target.twistVelocity*.6,target.chatterVelocity*.08)}:null};});
     return {type:targetType,label:getTargetDefinition(targetType).label,material:getTargetDefinition(targetType).material,options:{...targetOptions},targets:rows,totals:{targets:rows.length,standing:rows.filter(t=>t.active).length,damaged:rows.filter(t=>t.hits>0).length,hits:rows.reduce((s,t)=>s+t.hits,0),holes:rows.reduce((s,t)=>s+t.holes,0),perforations:rows.reduce((s,t)=>s+t.perforations,0),destroyed:rows.filter(t=>t.destroyed).length,leaks:rows.reduce((s,t)=>s+t.leaks,0)}};
   }
   function rayTargets(origin, direction, weapon) { const end = new THREE.Vector3(origin.x, origin.y, origin.z).addScaledVector(direction, 1200); const hit = hitTest(origin, end); return hit; }
-  function drainEvents() { return events.splice(0, events.length); }
+  function drainEvents() { queuedRattles=0;return events.splice(0, events.length); }
   function update(dt, time) {
     if (disposed) return; dt = clamp(dt, 0, .06); elapsed = typeof time === 'number' ? time : elapsed + dt;
     const positions = flagGeo.attributes.position;
@@ -698,10 +773,7 @@ export function createRange(scene, { quality = 'auto' } = {}) {
       positions.setZ(i, Math.sin(elapsed * 2.9 - x * 6.2 + y) * .10 * strength + Math.sin(elapsed * 1.5) * .035 * strength);
     }
     positions.needsUpdate = true;
-    for (const target of targetLists.steel) {
-      target.swingVelocity += (-target.swingAngle * 15 - target.swingVelocity * 1.8) * dt; target.swingAngle += target.swingVelocity * dt; target.swing.rotation.x = target.swingAngle;
-      syncTargetCenter(target);
-    }
+    for(const target of targetLists.steel)stepPlate(target,dt);
     for(const target of targetLists.cans){
       if(!target.damage.destroyed){target.tiltVelocity+=(-target.tilt*22-target.tiltVelocity*4)*dt;target.tilt+=target.tiltVelocity*dt;target.group.rotation.z=target.tilt;syncTargetCenter(target);}
     }

@@ -1,16 +1,18 @@
 /** Bounded acoustic approximation of Blackpine's existing open timber shelter.
  * Roof: x -12.51..12.51, z -1.15..6.25, y about 3.9 m (range.mjs).
  * These kernels are authored responses, not measured impulse responses. The
- * early taps represent the concrete slab / roof; the open response is sparse
- * landscape scattering. There is deliberately no invented enclosed room. */
+ * early taps represent the concrete slab / roof; the longer open response has
+ * separated landscape returns and a rolling diffuse decay. Both remain audible
+ * from the firing line; the shelter is not an invented enclosed room. */
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const finite = (n, fallback = 0) => Number.isFinite(Number(n)) ? Number(n) : fallback;
 const smooth = n => { const t = clamp(n, 0, 1); return t * t * (3 - 2 * t); };
 
 export const RANGE_ACOUSTICS = Object.freeze({
   roof: Object.freeze({minX: -12.51, maxX: 12.51, minZ: -1.15, maxZ: 6.25, height: 3.9}),
-  coveredDuration: .64,
-  openDuration: .94,
+  coveredDuration: 1.12,
+  openDuration: 2.65,
+  landscapeAtLine: .72,
   soundSpeed: 343,
 });
 
@@ -39,26 +41,29 @@ export function reverbImpulseData(sampleRate, kind = 'covered') {
   const duration = covered ? RANGE_ACOUSTICS.coveredDuration : RANGE_ACOUSTICS.openDuration;
   const channels = [new Float32Array(Math.ceil(rate * duration)), new Float32Array(Math.ceil(rate * duration))];
   const taps = covered
-    ? [[.0096, .25, .22], [.0131, .34, .37], [.028, .13, .075], [.041, .065, .12], [.063, .048, .033]]
-    : [[.012, .075, .065], [.119, .075, .025], [.173, .027, .068], [.267, .026, .016]];
+    ? [[.0096,.34,.30],[.0144,.42,.46],[.029,.24,.15],[.046,.16,.23],[.071,.105,.075],[.112,.055,.079]]
+    : [[.176,.34,.28],[.295,.28,.34],[.462,.25,.18],[.672,.18,.23],[.941,.135,.10],[1.255,.085,.12],[1.61,.045,.061]];
   for (let channel = 0; channel < 2; channel++) {
     const output = channels[channel];
-    let seed = (covered ? 0x53484544 : 0x50494e45) ^ (channel * 0x9e3779b9), previous = 0;
-    const onset = covered ? .021 : .105, decay = covered ? .105 : .17;
-    const scale = (covered ? .095 : .041) / Math.sqrt(rate * .035);
+    let seed = (covered ? 0x53484544 : 0x50494e45) ^ (channel * 0x9e3779b9), previous = 0, low = 0;
+    const onset = covered ? .024 : .155, decay = covered ? .16 : .55;
+    const scale = (covered ? .12 : .26) / Math.sqrt(rate * .035);
     for (let i = Math.ceil(onset * rate); i < output.length; i++) {
       seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
       const noise = (seed >>> 0) / 2147483648 - 1;
-      previous += .32 * (noise - previous);
-      const t = i / rate - onset, fade = Math.min(1, t / .025);
-      output[i] = previous * scale * Math.exp(-t / decay) * fade;
+      previous += (covered ? .24 : .14) * (noise - previous);low += .055 * (previous-low);
+      const t = i / rate - onset, fade = Math.min(1, t / (covered ? .025 : .07));
+      output[i] = (previous*.72+low*.28) * scale * Math.exp(-t / decay) * fade;
     }
-    for (const [at, left, right] of taps) {
-      const index = Math.floor(at * rate), gain = channel ? right : left;
-      // Short, low-pass pulses avoid a brittle, sample-perfect copy of the shot.
-      for (let i = 0; i < 5; i++) if (index + i < output.length) output[index + i] += gain * [ .46, .28, .15, .075, .035 ][i];
+    for (let n=0;n<taps.length;n++) {
+      const [at,left,right]=taps[n],index=Math.floor((at+(channel?(.0007+(n%3)*.00045):0))*rate),gain=channel?right:left;
+      // A short filtered pulse preserves a recognizable return while softening
+      // its front. Late paths get broader instead of copying the dry transient.
+      const width=Math.max(5,Math.ceil(rate*(covered?.00022:.00032+n*.00004))),decayFrames=rate*(covered?.000065:.000095+n*.000018);
+      let sum=0;for(let i=0;i<width;i++)sum+=Math.exp(-i/decayFrames);
+      for(let i=0;i<width&&index+i<output.length;i++)output[index+i]+=gain*Math.exp(-i/decayFrames)/sum;
     }
-    const fadeFrames = Math.ceil(rate * .025);
+    const fadeFrames = Math.ceil(rate * (covered?.04:.11));
     for (let i = 0; i < fadeFrames; i++) output[output.length - 1 - i] *= i / fadeFrames;
   }
   return channels;

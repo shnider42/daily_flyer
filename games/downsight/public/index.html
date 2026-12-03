@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#172020"><meta name="description" content="DownSight. Fifteen firearms, independent handling, recorded gunshots and a responsive outdoor soundscape at Blackpine Range. A Daily Flyer game.">
-  <meta name="application-version" content="0.4.0"><meta name="downsight-release" content="material-targets-release">
+  <meta name="theme-color" content="#172020"><meta name="description" content="DownSight. Twenty firearms, independent handling, recorded gunshots and a responsive outdoor soundscape at Blackpine Range. A Daily Flyer game.">
+  <meta name="application-version" content="0.5.0"><meta name="downsight-release" content="heavy-resonance-candidate">
   <title>DownSight — Blackpine Range</title><link rel="icon" type="image/svg+xml" href="./icon.svg"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./dfe-controls/controls.css"><link rel="stylesheet" href="./mobile.css">
 </head>
 <body>
@@ -53,8 +53,8 @@
     <div class="desk-shade"></div>
     <div class="desk-content">
       <header class="desk-header"><a href="https://dfe-directory.onrender.com" class="dfe-link">DFE / GAMES</a><span class="range-location">BLACKPINE RANGE · EST. 2026</span><button class="close-button" id="close-desk" hidden aria-label="Return to range">×</button></header>
-      <section class="intro"><p class="eyebrow">A FIRST-PERSON RANGE SIMULATOR</p><h1>Down<span>Sight</span><span class="sight-mark" aria-hidden="true">⊕</span></h1><p class="tagline">Slow down. Settle in. Make the shot.</p><p class="intro-copy">Fifteen firearms. A quiet stretch of woods.<br>Every action is yours.</p></section>
-      <nav id="desk-tabs" aria-label="Range desk"><button data-tab="range" class="active">The range</button><button data-tab="armory">The rack <span>15</span></button><button data-tab="controls">Controls</button><button data-tab="settings">Settings</button></nav>
+      <section class="intro"><p class="eyebrow">A FIRST-PERSON RANGE SIMULATOR</p><h1>Down<span>Sight</span><span class="sight-mark" aria-hidden="true">⊕</span></h1><p class="tagline">Slow down. Settle in. Make the shot.</p><p class="intro-copy"><span id="firearm-count">20</span> firearms. A quiet stretch of woods.<br>Every action is yours.</p></section>
+      <nav id="desk-tabs" aria-label="Range desk"><button data-tab="range" class="active">The range</button><button data-tab="armory">The rack <span id="rack-count">20</span></button><button data-tab="controls">Controls</button><button data-tab="settings">Settings</button></nav>
       <section id="range-panel" class="desk-panel">
         <div class="range-options"><label>SESSION<select id="mode-select"><option value="practice">Open practice</option><option value="grouping">Five-shot group</option><option value="ladder">Distance ladder</option><option value="steel">Steel clean sweep</option><option value="timed">One-minute challenge</option></select></label><label>DISTANCE<select id="distance-select"><option>10</option><option>25</option><option selected>50</option><option>100</option><option>200</option><option>300</option><option>500</option></select></label><label>TARGET<select id="target-select" aria-describedby="target-description"></select></label></div>
         <div id="steel-options" class="target-options" hidden><label>PLATE MATERIAL<select id="steel-grade" aria-label="Steel grade"></select></label><label>PLATE THICKNESS<select id="steel-thickness" aria-label="Steel thickness"></select></label></div>
@@ -104,7 +104,7 @@
         <label>Right stick dead zone <output id="lookDeadZone-value"></output><input id="lookDeadZone" type="range" min="0.04" max="0.4" step="0.01"></label>
       </div><p id="touch-fit-note">Opacity fades the whole control. Pressed controls brighten. Sizes are measured in screen pixels.</p><div class="touch-settings-footer"><button id="reset-touch-settings" class="secondary">Restore touch defaults</button><button id="touch-settings-done" class="primary">Use these controls</button></div></fieldset>
       <div class="settings-footer"><button id="clean-weapon" class="secondary">Clean firearm</button><button id="reset-settings" class="secondary">Reset settings</button><button id="measure-graphics" class="secondary">Measure 30 seconds</button><button id="copy-report" class="secondary">Copy graphics report</button></div><p id="graphics-summary" class="desk-footnote"></p><p class="desk-footnote">Ballistics and mechanisms are approximated for play. DownSight is an entertainment simulation, not firearm instruction.</p></section>
-      <footer class="desk-footer"><span>DFE ORIGINAL</span><span>v0.4.0 · EVERY IMPACT LEAVES A MARK</span></footer>
+      <footer class="desk-footer"><span>DFE ORIGINAL</span><span>v0.5.0 · LET THE RANGE ANSWER</span></footer>
     </div>
     <aside class="desk-caption"><span class="caption-rule"></span><p>THE LINE IS OPEN.</p><span>Timber, cold steel, and a little patience.</span></aside>
   </main>

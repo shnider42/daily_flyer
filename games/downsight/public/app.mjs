@@ -17,6 +17,7 @@ import {CompatibilityRenderer} from './compat-renderer.mjs';
 import {TouchController} from './dfe-controls/input.mjs';
 import {TOUCH_DEFAULTS,normalizeTouchSettings,fitShooterLayout} from './dfe-controls/layout.mjs';
 
+const VERSION='0.5.0';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
 const coarse=matchMedia('(pointer: coarse)').matches;
 const DEFAULTS={...TOUCH_DEFAULTS,sensitivity:.85,adsSensitivity:.42,fov:76,motion:.55,hudScale:1,volume:.65,shotVolume:1,handlingVolume:1,impactVolume:.85,ambientVolume:.38,ambienceVolume:.25,reverbVolume:.35,dynamicRange:'standard',condition:.96,zero:50,quality:'auto',steelThickness:8,steelGrade:'hardened',jams:true,showFps:false,touchMode:coarse};
@@ -99,14 +100,14 @@ function equip(id,{reset=false}={}){
   if(changed&&started)resetSession({target:mode!=='practice'});updateDesk();renderArmory();renderActions();updateHud();
 }
 function updateDesk(){
-  $('bench-name').textContent=weapon.name;$('bench-detail').textContent=`${weapon.caliber} · ${actionName(weapon.action)}`;
+  $('bench-name').textContent=weapon.name;$('bench-detail').textContent=`${weapon.caliber} · ${actionName(weapon.action,weapon.feed)}`;
   $('mode-description').textContent=MODES.find(m=>m.id===mode)?.description||'';
   $('mode-select').value=mode;$('distance-select').value=String(distance);$('target-select').value=targetType;
   $('distance-select').disabled=mode==='ladder';$('target-select').disabled=['grouping','ladder','steel'].includes(mode);
   updateTargetDetails();
   const key=`downsight.best.${mode}.${weapon.id}.${distance}`;let best;try{best=localStorage.getItem(key);}catch{}$('best-score').textContent=best?`Personal best at this distance: ${best} points.`:'';
 }
-function actionName(action){return ({bolt:'Bolt action',lever:'Lever action',semi:'Semi-automatic',auto:'Belt-fed automatic',pump:'Pump action',muzzle:'Flintlock'})[action]||action;}
+function actionName(action,feed){return ({bolt:'Bolt action',lever:'Lever action',semi:'Semi-automatic',auto:feed==='belt'?'Belt-fed automatic':'Automatic',pump:'Pump action',muzzle:'Flintlock'})[action]||action;}
 function resetSession({target=true}={}){ballistics.clear();effects.reset();session=freshSession();pendingLadder=0;if(mode==='ladder'){distance=25;world.setDistance(distance);}if(target)world.resetTargets();updateHud();updateDesk();}
 function changeMode(value){mode=value;const m=MODES.find(x=>x.id===mode);if(['grouping','ladder','steel'].includes(mode)){targetType=m.targetType;world.setTargetType(targetType);}if(mode==='ladder'){distance=25;world.setDistance(distance);}resetSession();}
 function changeDistance(value){distance=Number(value);world.setDistance(distance);resetSession();}
@@ -252,7 +253,7 @@ function renderScorecard(){
 }
 function updateHud(){
   if(!firearm)return;const s=firearm.snapshot;
-  $('gun-name').textContent=weapon.name;$('gun-caliber').textContent=`${weapon.caliber} · ${actionName(weapon.action).toUpperCase()}`;
+  $('gun-name').textContent=weapon.name;$('gun-caliber').textContent=`${weapon.caliber} · ${actionName(weapon.action,weapon.feed).toUpperCase()}`;
   $('state-status').textContent=s.status.toUpperCase();$('state-status').className=s.jammed?'jammed':s.ready?'':'empty';
   $('chamber-status').textContent=weapon.openBolt?'OPEN-BOLT SYSTEM':weapon.action==='muzzle'?(s.projectile?'PROJECTILE LOADED':'BARREL EMPTY'):`${s.chamber.toUpperCase()} CHAMBER`;
   $('feed-status').textContent=weapon.action==='muzzle'?'SINGLE SHOT':s.feedInserted?`${s.rounds} / ${s.capacity} ${s.feedLabel.toUpperCase()}`:`NO ${s.feedLabel.toUpperCase()}`;
@@ -318,7 +319,7 @@ function renderArmory(){
   $('preview-action-select').replaceChildren(...actions.map(action=>{const option=document.createElement('option');option.value=action;option.textContent=({cycle:'Full action cycle',open:'Open action',close:'Close action',load:'Load feed / round',unload:'Remove feed / round',single:'Place one round',dryfire:'Empty-action click',clear:'Clear stoppage',inspect:'Inspect / handle',aim:'Raise sights',casing:'Case landing',clip:'Clip ejection',prime:'Prime',powder:'Powder handling',ram:'Ramrod'}[action])||action;return option;}));
   $('preview-action-select').value=actions.includes(selected)?selected:actions[0];
   const term=$('weapon-search').value.toLowerCase();const list=WEAPONS.filter(w=>`${w.name} ${w.caliber} ${w.category} ${w.action}`.toLowerCase().includes(term));
-  $('weapon-list').replaceChildren(...list.map(w=>{const b=document.createElement('button');b.className=`weapon-option ${w.id===weapon.id?'selected':''}`;b.innerHTML=`${silhouette(w)}<span><strong>${w.name}</strong><small>${w.caliber}</small><em>${actionName(w.action)}</em></span>`;b.title=w.description;b.addEventListener('click',()=>{equip(w.id);toast(`${w.name} placed on the bench.`)});return b;}));
+  $('weapon-list').replaceChildren(...list.map(w=>{const b=document.createElement('button');b.className=`weapon-option ${w.id===weapon.id?'selected':''}`;b.dataset.weaponId=w.id;b.innerHTML=`${silhouette(w)}<span><strong>${w.name}</strong><small>${w.caliber}</small><em>${actionName(w.action,w.feed)}</em></span>`;b.title=w.description;b.addEventListener('click',()=>{equip(w.id);toast(`${w.name} placed on the bench.`)});return b;}));
 }
 function renderBindings(){
   $('binding-list').replaceChildren(...Object.keys(DEFAULT_KEYS).map(action=>{const row=document.createElement('div');row.className='binding-row';const label=document.createElement('span');label.textContent=LABELS[action];const button=document.createElement('button');button.textContent=keyName(bindings[action]);button.classList.toggle('recording',recordingBinding===action);button.addEventListener('click',()=>{recordingBinding=action;renderBindings();toast('Press a key or mouse button. Escape cancels.');});row.append(label,button);return row;}));
@@ -448,7 +449,7 @@ $('touch-settings-done').addEventListener('click',start);
 $('touch-customize').addEventListener('click',openTouchSettings);
 $('clean-weapon').addEventListener('click',()=>{const r=firearm.perform('maintain');processEvents();toast(r.message);});
 $('measure-graphics').addEventListener('click',()=>{graphics.startMeasurement();settings.showFps=true;applySettings();if(!started)start();else toggleDesk(false);toast('Recording 30 foreground seconds. Play normally.');});
-$('copy-report').addEventListener('click',async()=>{const report=graphics.report();const value=JSON.stringify({version:'DownSight 0.4.0',...report},null,2);try{await navigator.clipboard.writeText(value);toast('Graphics report copied.');}catch{toast(`${report.backend} · ${report.buffer} buffer · ${report.fps.toFixed(1)} FPS · ${report.p95.toFixed(1)} ms p95`);}});
+$('copy-report').addEventListener('click',async()=>{const report=graphics.report();const value=JSON.stringify({version:`DownSight ${VERSION}`,...report},null,2);try{await navigator.clipboard.writeText(value);toast('Graphics report copied.');}catch{toast(`${report.backend} · ${report.buffer} buffer · ${report.fps.toFixed(1)} FPS · ${report.p95.toFixed(1)} ms p95`);}});
 for(const k of Object.keys(DEFAULTS)){const input=$(k);if(!input)continue;input.addEventListener(input.type==='range'?'input':'change',()=>{settings[k]=input.type==='checkbox'?input.checked:typeof DEFAULTS[k]==='number'?Number(input.value):input.value;if(k==='condition')firearm.setCondition(settings.condition);applySettings();});}
 
 window.addEventListener('keydown',event=>{
@@ -593,15 +594,20 @@ function frame(now){
     if(session.closing&&ballistics.shots.size===0&&!session.completed)finishSession();
     if(pendingLadder){pendingLadder=Math.max(.001,pendingLadder-dt);if(pendingLadder<=.001&&ballistics.shots.size===0){pendingLadder=0;session.ladder++;session.stageHits=0;session.impacts=[];distance=[25,50,100,200,300][session.ladder];world.setDistance(distance);world.resetTargets();shotMessage(`NEXT DISTANCE · ${distance} m`);updateDesk();}}
   }else if(firearm.operation?.action==='maintain'){firearm.tick(simDt);processEvents();}
-  world.update(simDt,time);effects.update(simDt);updateCamera(dt,simDt);
-  for(const event of world.drainEvents()){if(event.type==='npc-shot'&&isPlaying)audio.shot(getWeapon(event.weaponId),{position:event.position,npc:true});}
+  world.update(isPlaying?simDt:0,time);effects.update(isPlaying?simDt:0);updateCamera(dt,simDt);
+  for(const event of world.drainEvents()){
+    if(!isPlaying)continue;
+    if(event.type==='npc-shot')audio.shot(getWeapon(event.weaponId),{position:event.position,npc:true});
+    if(event.type==='target-rattle')audio.targetRattle(event.strength,{position:event.position,distance:event.distance});
+  }
   if(hudClock>.1){hudClock=0;updateHud();}
   if(perfClock>1){perfClock=0;if(graphics.lastMeasurement){const m=graphics.lastMeasurement;$('graphics-summary').textContent=`30-second sample · ${m.viewport} CSS · ${m.endBuffer} buffer · ${m.fps.toFixed(1)} FPS · ${m.p50.toFixed(1)} ms p50 · ${m.p95.toFixed(1)} ms p95 · ${m.max.toFixed(1)} ms largest stall`;}if(settings.showFps){const report=graphics.report();$('performance').textContent=`${report.backend} · ${report.buffer} · ${report.fps.toFixed(0)} FPS · ${report.p95.toFixed(1)} ms p95`;}}
   if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').classList.remove('show');}if(shotMessageTimer>0){shotMessageTimer-=dt;if(shotMessageTimer<=0)$('shot-message').classList.remove('show');}hitTimer=Math.max(0,hitTimer-dt);$('hitmarker').style.opacity=hitTimer>0?.8:0;
   renderer.info.reset();renderer.clear();renderer.render(scene,camera);if(gunRoot.visible||binocularRoot.visible){renderer.clearDepth();renderer.render(viewScene,viewCamera);}
 }
+$('rack-count').textContent=String(WEAPONS.length);$('firearm-count').textContent=String(WEAPONS.length);
 renderTargetChoices();equip('remington700');renderBindings();applySettings();updateDesk();setTab('range');toggleDesk(true);
 if(renderer.isCompatibilityRenderer)toast('Compatibility graphics active. WebGL adds detailed materials, shadows, and richer effects.');
 $('loading').hidden=true;requestAnimationFrame(frame);
 // Read-only QA report: useful for diagnostics without changing game state.
-window.downsight={get state(){return {weapon:weapon.id,firearm:firearm.snapshot,playing:isPlaying,mode,distance,targetType,targetOptions:world.targetOptions,targetStatus:world.targetStatus,session:{...session,steel:[...session.steel]},graphics:graphics.report(),audio:audio.snapshot,equipment:equipment.snapshot,breath:breath.snapshot,effects:effects.snapshot,bindings:{...bindings},camera:{yaw,pitch,freeYaw,fov:camera.fov,near:camera.near},presentation:{gunVisible:gunRoot.visible,binocularModelVisible:binocularRoot.visible,scoped:document.body.classList.contains('is-scoped'),binocularView:document.body.classList.contains('is-binoculars'),operationBlend,parts:Object.fromEntries(['leftHand','rightHand','bolt','slide','pump','lever','magazine','ramrod'].filter(name=>model.parts[name]).map(name=>[name,{visible:model.parts[name].visible,position:model.parts[name].position.toArray(),rotation:model.parts[name].rotation.toArray().slice(0,3)}]))},position:{x:position.x,y:position.y,z:position.z},input:{...touchInput.snapshot,move:{...move},look:{...touchLook},fireHeld:touchFireHeld,freeTouch,steadyTouch},settings:{...settings},touchLayout:structuredClone(touchLayout),toolsOpen};},version:'0.4.0'};
+window.downsight={get state(){return {weapon:weapon.id,weaponInfo:{name:weapon.name,action:weapon.action,feed:weapon.feed,scope:weapon.scope,zoom:weapon.zoom,velocity:weapon.velocity},firearm:firearm.snapshot,playing:isPlaying,mode,distance,targetType,targetOptions:world.targetOptions,targetStatus:world.targetStatus,session:{...session,steel:[...session.steel]},graphics:graphics.report(),audio:audio.snapshot,equipment:equipment.snapshot,breath:breath.snapshot,effects:effects.snapshot,bindings:{...bindings},camera:{yaw,pitch,freeYaw,fov:camera.fov,near:camera.near},presentation:{gunVisible:gunRoot.visible,binocularModelVisible:binocularRoot.visible,scoped:document.body.classList.contains('is-scoped'),binocularView:document.body.classList.contains('is-binoculars'),operationBlend,parts:Object.fromEntries(['leftHand','rightHand','bolt','slide','pump','lever','magazine','ramrod'].filter(name=>model.parts[name]).map(name=>[name,{visible:model.parts[name].visible,position:model.parts[name].position.toArray(),rotation:model.parts[name].rotation.toArray().slice(0,3)}]))},position:{x:position.x,y:position.y,z:position.z},input:{...touchInput.snapshot,move:{...move},look:{...touchLook},fireHeld:touchFireHeld,freeTouch,steadyTouch},settings:{...settings},touchLayout:structuredClone(touchLayout),toolsOpen};},version:VERSION};

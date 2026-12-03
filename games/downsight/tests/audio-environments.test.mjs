@@ -49,3 +49,18 @@ test('stereo impulse kernels are deterministic, finite, non-identical, and have 
     }
   }
 });
+
+test('the landscape has separated distant returns and a bounded rolling tail beyond the canopy',()=>{
+  const rate=24000,canopy=reverbImpulseData(rate,'covered')[0],landscape=reverbImpulseData(rate,'open')[0];
+  const energy=(data,from,to)=>{let sum=0;for(let i=Math.floor(from*rate);i<Math.min(data.length,Math.ceil(to*rate));i++)sum+=data[i]**2;return sum;};
+  assert.ok(RANGE_ACOUSTICS.landscapeAtLine>=.7,'the firing-line roof must not suppress the outdoor returns');
+  assert.ok(RANGE_ACOUSTICS.openDuration>2.5&&RANGE_ACOUSTICS.openDuration<=3);
+  assert.equal(energy(landscape,0,.12),0,'distant reflections must not impersonate the canopy slap');
+  assert.ok(energy(canopy,.009,.12)>.08&&energy(canopy,.8,1.12)<.000001);
+  assert.ok(energy(landscape,.35,.85)>.01&&energy(landscape,.85,1.8)>.002,'later returns are too weak to form a distinct sequence');
+  assert.ok(energy(landscape,1.8,2.65)>.000005,'rolling landscape tail is missing');
+  assert.ok(energy(landscape,1.8,2.65)<energy(landscape,.85,1.8)*.02,'the far tail must decay');
+  for(const at of [.176,.295,.462,.672,.941,1.255,1.61]){
+    assert.ok(energy(landscape,at,at+.005)>energy(landscape,at-.025,at-.005)*6,`return at ${at}s became featureless wash`);
+  }
+});
