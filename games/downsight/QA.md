@@ -25,7 +25,7 @@ The candidate was exercised in **cloud Chromium 156/Linux**, using the **Canvas 
 - Both **390 × 844** and **844 × 390** passed actual touch-target geometry and independent-pointer checks: move plus look, third-pointer isolation, crossing Fire without firing, deliberate Fire plus drag, owner cancellation and menu cleanup. The four equipment/mode utility buttons were **48 CSS pixels high**; all tested primary targets were at least 44 pixels.
 - A saved H/Z collision retained the existing firearm bindings and assigned distinct alternatives for the new equipment controls. Settings and bindings were restored byte-for-byte after the run.
 
-Visual inspection confirmed the visible musket smoke plume, upright loading pose, hand/prop movement and unobstructed progress display. The review caught and corrected mobile status/banner overlap, musket inventory obstruction during loading, priming crop, and the idle musket’s extra status-line overlap. The source tests cover target depth/order corrections; primary WebGL appearance remains unverified.
+Visual inspection confirmed the visible musket smoke plume, upright loading pose, hand/prop movement and unobstructed progress display. The review caught and corrected mobile status/banner overlap, musket inventory obstruction during loading, priming crop, and the idle musket’s extra status-line overlap. The source tests cover target depth/order corrections; primary WebGL appearance remains unverified. A final binocular inspection exposed speckling of thin printed rings under Canvas minification. Target-only high-quality image smoothing was added, without changing the scene buffer or other surfaces; the 14 scoped model/visual tests passed again.
 
 ### Rendered audio verification
 
@@ -37,7 +37,7 @@ A 96-shot authored M249 burst remained finite with a peak of **0.630511**, then 
 
 ### Four foreground frame samples
 
-All four 30-second samples completed with actual player shots and bounded audio sources. Conditions were cloud Chromium 156/Linux, **Canvas compatibility / CPU rasterization**, DPR 1, Auto quality, the M249 at 25 m, fixed camera, recorded reports, neighboring shooters, impacts, cases, smoke and reverberation active. The iframe was fully visible throughout and was scaled only for presentation. The harness retains actual workload and metrics separately from target attainment.
+All four 30-second samples completed on candidate `ed9a971`, before the final HUD and target-filtering follow-ups, with actual player shots and bounded audio sources. Conditions were cloud Chromium 156/Linux, **Canvas compatibility / CPU rasterization**, DPR 1, Auto quality, the M249 at 25 m, fixed camera, recorded reports, neighboring shooters, impacts, cases, smoke and reverberation active. The iframe was fully visible throughout and was scaled only for presentation. The harness retains actual workload and metrics separately from target attainment.
 
 | CSS viewport | Duration | Frames | Average FPS | p50 frame time | p95 frame time | Largest stall | Final drawing buffer |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |

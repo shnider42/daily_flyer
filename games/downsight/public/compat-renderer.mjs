@@ -230,7 +230,11 @@ export class CompatibilityRenderer {
     const d = (t.y0 * (u2 - u1) + t.y1 * (u0 - u2) + t.y2 * (u1 - u0)) / denominator;
     const e = (t.x0 * (u1 * v2 - u2 * v1) + t.x1 * (u2 * v0 - u0 * v2) + t.x2 * (u0 * v1 - u1 * v0)) / denominator;
     const f = (t.y0 * (u1 * v2 - u2 * v1) + t.y1 * (u2 * v0 - u0 * v2) + t.y2 * (u0 * v1 - u1 * v0)) / denominator;
-    ctx.save(); ctx.clip(); ctx.globalAlpha = t.opacity; ctx.transform(a, b, c, d, e, f); ctx.drawImage(image, 0, 0); ctx.restore();
+    ctx.save(); ctx.clip(); ctx.globalAlpha = t.opacity;
+    // Target rings and impact edges can be subpixel at spotting distances.
+    // Request area-aware minification without raising the scene's pixel budget.
+    if (t.rangeTarget) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
+    ctx.transform(a, b, c, d, e, f); ctx.drawImage(image, 0, 0); ctx.restore();
     if (t.light < .96) { ctx.fillStyle = `rgba(0,0,0,${clamp(1 - t.light, 0, .65)})`; ctx.fill(); }
     if (t.fog > .015) { ctx.fillStyle = `rgba(189,196,186,${t.fog})`; ctx.fill(); }
     return true;
