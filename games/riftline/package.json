@@ -1,0 +1,15 @@
+{
+  "name": "dfe-riftline",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Riftline — a six-hero, server-authoritative 3v3 arena battler.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check server.mjs && node --check public/network.mjs && node --check public/sim.mjs && node --check public/data.mjs && node --check public/app.mjs && node --check public/renderer.mjs && node --check public/controls.mjs && node --check public/audio.mjs && node ../../scripts/sync-mobile-controls.mjs --check games/riftline"
+  },
+  "dependencies": { "ws": "8.22.2" }
+}
