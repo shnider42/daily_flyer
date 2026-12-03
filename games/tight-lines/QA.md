@@ -1,4 +1,27 @@
-# Tight Lines 0.1 verification
+# Tight Lines 0.2 multiplayer verification
+
+Verified on December 2, 2026. Source remains isolated on `feat/tight-lines`.
+
+## Automated release checks
+
+**139 tests pass:** the original 83 checks, 28 server checks, 20 network checks, 7 multiplayer-renderer checks, and a persistence regression for fifth/sixth-place results. Application and server syntax checks, generated shared-control consistency, and whitespace checks also pass.
+
+Server tests run actual HTTP and WebSocket clients and verify shared movement, room isolation, private resume credentials, host migration, restored seats, replacement of superseded sockets, public assets, health endpoints, origin restrictions, malformed/oversized/rate-limited messages, command-line binding, and graceful shutdown. Deterministic simulations land fish through normal actions in all six waters and complete all six online competitions with actual-catch scoring, eligibility rules, ties, and exactly-once prizes.
+
+Client tests cover input throttling and ordering, slider coalescing, menu neutralization, stable catch identity, interpolation, reconnect/backoff/expiry, background suspension, solo restoration, and receipt deduplication across reload. A two-client facade integration uses the real server to verify movement, tackle acknowledgement, cast/retrieve, shared countdown, live standings, host transfer, and the same authenticated seat after reconnect.
+
+## Observed browser checks
+
+- Created a named room, joined through its invitation in a second tab, and saw both colored boats and angler labels in the same water.
+- Opened Events with one player, then joined the second player; disabled competition buttons became enabled without closing the menu.
+- Started the Northstar Boat Cup. Both clients displayed the shared five-second countdown and the same running timer; the guest's host-only event controls remained disabled.
+- Used native keyboard movement and held/released Space to cast online; the authoritative state reached line-out with the jig-depth slider available.
+- Joined the same room from the actual game in a 320×568 iframe, bringing it to three connected anglers. The room code, crew, host identity, and late-entrant status were readable; leaving restored solo mode.
+- Inspected actual rendered layouts at 320×568, 390×844, and 844×390. The online button and room forms fit alongside the DFE touch controls. Temporary QA harnesses are excluded from release source.
+
+The mobile checks use browser viewports, not physical iPhone Safari hardware. Online rooms are process-local and intentionally end after a server restart; persisted catches and rewards remain in each browser. There is no account synchronization between devices and no cross-instance room coordination.
+
+## Earlier 0.1 verification
 
 Verified for the first playable build on December 2, 2026. Source is isolated on `feat/tight-lines`; this release does not alter master or the DFE directory.
 

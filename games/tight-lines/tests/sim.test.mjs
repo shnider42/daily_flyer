@@ -156,6 +156,16 @@ test('travel preserves chosen loadouts and catches survive save and reload',()=>
   assert.equal(next.state.phase,'ready');assert.equal(next.state.baitId,'soft-shad');
 });
 
+test('fifth and sixth place competition records survive save and reload',()=>{
+  const competitionBests={
+    'lake-three':{score:2.5,rank:5,wins:0,completed:1},
+    'river-length':{score:32,rank:6,wins:0,completed:2},
+  };
+  const game=new FishingGame({save:{competitionBests}});
+  const reloaded=new FishingGame({save:JSON.parse(JSON.stringify(game.serialize()))});
+  assert.deepEqual(reloaded.save.competitionBests,competitionBests);
+});
+
 test('partly malformed saves recover known values without dropping valid settings',()=>{
   const save=normalizeSave({credits:'oops',ownedRods:['unknown','lake-spin-pro'],journal:[null,{speciesId:'fake',weight:2,length:3}],locationId:'nowhere',settings:{touch:{opacity:.5}},setups:{lake:{rodId:'unknown'}}});
   assert.equal(save.credits,150);assert.equal(save.locationId,'lake');assert.equal(save.journal.length,0);

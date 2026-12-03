@@ -58,7 +58,7 @@ export function normalizeSave(input) {
   for (const comp of COMPETITIONS) {
     const old = source.competitionBests?.[comp.id];
     if (old && typeof old === 'object') competitionBests[comp.id] = {
-      score: clamp(finite(old.score), 0, 1e6), rank: clamp(Math.floor(finite(old.rank, 4)), 1, 4),
+      score: clamp(finite(old.score), 0, 1e6), rank: clamp(Math.floor(finite(old.rank, 4)), 1, 6),
       wins: Math.max(0, Math.floor(finite(old.wins))), completed: Math.max(0, Math.floor(finite(old.completed))),
     };
   }

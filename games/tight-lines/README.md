@@ -1,8 +1,16 @@
 # Tight Lines
 
-A 2D top-down fishing game for Daily Flyer, with six waters, distinct fishing methods, tackle upgrades, a catch journal, and local competitions against simulated anglers. Walk the bank or steer a boat, aim a cast, work the bait, strike at the bite, then manage tension while bringing the fish in.
+A 2D top-down fishing game for Daily Flyer, with six waters, distinct fishing methods, tackle upgrades, a catch journal, and both solo and online competitions. Walk the bank or steer a boat, aim a cast, work the bait, strike at the bite, then manage tension while bringing the fish in.
 
-All locations and one starter rod per method are available immediately. Catches earn credits for upgraded tackle. Fish are logged and released. Progress and settings stay in the current browser; there is no account, server, multiplayer connection, or shared leaderboard in this first version.
+All locations and one starter rod per method are available immediately in solo play. Catches earn credits for upgraded tackle. Fish are logged and released. Progress and settings stay in the current browser. Online rooms do not require accounts.
+
+## Fish with friends
+
+Open **Online**, choose a nickname, and create a room. Share its invitation link or six-character code. Up to six anglers can join the same water and see each other's movement, casts, bobbers, and fights. The host chooses waters and starts competitions. Host duties pass to another connected angler when the current host leaves or disconnects.
+
+The Node server runs movement, fishing, catches, and event scoring. Clients send controls rather than scores or fish. Online rooms provide every rod so everyone has access to the same tackle; this does not unlock purchased rods in solo play. Verified online catches and event rewards merge into the local journal once, including after a short reconnect.
+
+Opening a menu releases your controls while other players and the event clock continue. A disconnected player's place is held for 90 seconds. Leaving a room restores the solo location and loadout. Rooms and active tournaments are in memory and end when the server restarts. Browser-local journals remain available; there is no cross-device account sync.
 
 ## Waters and methods
 
@@ -21,7 +29,9 @@ The initial collection has **24 fish species, 12 rods, and 14 baits and lures**.
 
 ## Competitions
 
-Six local events use five scoring formats: best three fish by combined weight, total length, heaviest single fish, number of different species, and total weight. Some events restrict the fishing method. The clock runs during gameplay and pauses in menus. Opponents are explicitly simulated. Only actual landed catches contribute to the player's score; an event cannot award a prize without a catch.
+Six events use five scoring formats: best three fish by combined weight, total length, heaviest single fish, number of different species, and total weight. Some events restrict the fishing method. Only actual landed catches contribute to the player's score; an event cannot award a prize without a catch.
+
+Solo opponents are explicitly simulated, and menus pause the clock. Online competitions require at least two connected anglers, start after a shared five-second countdown, and use only the room's real players. Everyone retrieves their line before the room changes water or starts an event. Late arrivals can fish but join the next tournament. Equal scores share the same rank. Ending an event early awards no event prizes.
 
 ## Controls
 
@@ -35,6 +45,7 @@ Six local events use five scoring formats: best three fish by combined weight, t
 | E | Current method's technique |
 | R | Retrieve line or abandon a fight |
 | M / T / J / C | Waters / tackle / journal / competitions |
+| O | Online room |
 | Escape | Pause and resume |
 
 Touch uses the DFE two-stick organization: left movement, right cast/rod aiming, a deliberate Cast/Hook/Reel control beside the aiming stick, and three utility actions. Directional casting and rod steering are the gameplay reasons for the aiming profile. The primary control also accepts dragging while held, so the same thumb can adjust direction before release. An ordinary aiming-stick gesture does not cast. A canceled gesture does not release a cast.
@@ -43,17 +54,23 @@ Settings include complete-control opacity, movement/aiming stick sizes, action b
 
 ## Development
 
-The source lives on its own `feat/tight-lines` branch. Serve `public/` with an ordinary static HTTP server. No frontend dependency installation or runtime backend is required. Opening `public/index.html` directly as a filesystem URL will not reliably load ES modules.
+The source lives on its own `feat/tight-lines` branch. The Node server serves `public/` and the `/ws` WebSocket endpoint on one port. Node 20 or newer is required. The sole runtime dependency is pinned in the lockfile. Opening `public/index.html` directly as a filesystem URL will not reliably load ES modules.
 
 From the Daily Flyer repository root:
 
 ```sh
+npm ci --prefix games/tight-lines --ignore-scripts
 node scripts/sync-mobile-controls.mjs games/tight-lines
 npm test --prefix games/tight-lines
 npm run check --prefix games/tight-lines
+npm start --prefix games/tight-lines
 ```
 
-Modules separate game data, terrain, simulation, rendering, procedural audio, shared input adaptation, and the interface. Tests cover the simulation, the actual fishing input adapter, and the shared control layout at phone and desktop sizes.
+The default local URL is `http://localhost:10000`; set `PORT` to change it. `npm run dev --prefix games/tight-lines` watches server modules. The server's health endpoint is `/healthz` and exposes aggregate counts without room codes or player tokens.
+
+Modules separate game data, terrain, simulation, rendering, procedural audio, shared input adaptation, online transport, and the interface. Server tests use actual HTTP and WebSocket clients as well as deterministic simulation checks. Network tests cover reconnection and progress receipts. Shared-control tests cover phone and desktop layouts.
+
+For a separate static frontend, add `<meta name="tight-lines-server" content="https://YOUR-SERVICE.onrender.com">` to its HTML and put that frontend's exact origin in the server's comma-separated `ALLOWED_ORIGINS` environment variable. Invitations from that frontend point to the public game server. Same-origin deployments need neither setting.
 
 ## Shared touch controls
 
@@ -61,17 +78,20 @@ The shared baseline is `chore/dfe-mobile-controls-standard` at `2a1eba314ef06e3a
 
 Authoritative pointer ownership, layout, preference normalization, and control styles are in `shared/mobile-controls/`. Served copies in `public/dfe-controls/` are generated by the sync script. Edit shared source deliberately and regenerate; do not hand-edit those copies. Adopting these files in this game does not change any other game's branch or deployment.
 
-## Static hosting
+## Render hosting
 
 | Setting | Value |
 | --- | --- |
 | Repository | `shnider42/daily_flyer` |
 | Branch | `feat/tight-lines` |
-| Service type | Static site |
-| Build/check command | `npm test --prefix games/tight-lines && npm run check --prefix games/tight-lines` |
-| Publish directory | `games/tight-lines/public` |
-| Runtime server / database | None |
+| Service type | Node web service |
+| Plan / region | Free / Virginia |
+| Build/check command | `npm ci --prefix games/tight-lines --ignore-scripts && npm test --prefix games/tight-lines && npm run check --prefix games/tight-lines` |
+| Start command | `npm start --prefix games/tight-lines` |
+| Bind address | `0.0.0.0:$PORT` |
+| Health endpoint | `/healthz` |
+| Database / persistent disk | None |
 
-For a Render monorepo service, `SKIP_INSTALL_DEPS=true` avoids installing unrelated root dependencies. The game's source branch and static publish root are independent of the DFE directory. A directory listing requires a separate catalog update after a launch URL is verified.
+For this Render monorepo service, `SKIP_INSTALL_DEPS=true` avoids installing unrelated root dependencies. `NODE_ENV=production` selects normal production behavior. Automatic deploys track only `feat/tight-lines`; master and other games remain independent. Free instances can sleep when idle, so the first visit after inactivity can take about a minute. There is no external keepalive job.
 
 See [QA.md](QA.md) for observed checks and their limits.
