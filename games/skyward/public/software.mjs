@@ -1,3 +1,5 @@
+import {regionOf} from './theater-regions.mjs';
+import {describeTheater,groundUnitParts,bossHullParts,bossComponentParts,wingVertices,THEATER_VISUAL_BUDGET} from './theater-visuals.mjs';
 /* Canvas 2D compatibility renderer. All flight geometry is projected in 3D;
  * gameplay and collision remain the same simulation as the WebGL renderer. */
 import * as THREE from './vendor/three.module.js';
@@ -27,6 +29,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const n=(v,f=0)=>Number.isFinite(v)?v:f;
 const mix=(a,b,t)=>a+(b-a)*t;
 const V=new THREE.Vector3(),Q=new THREE.Quaternion(),M=new THREE.Matrix4(),MV=new THREE.Matrix4(),S=new THREE.Vector3(1,1,1);
+const descriptorBody=new THREE.Matrix4(),descriptorLocal=new THREE.Matrix4(),descriptorWorld=new THREE.Matrix4(),descriptorQ=new THREE.Quaternion(),descriptorE=new THREE.Euler();
 const materials=new WeakMap(),vertexBuffers=new WeakMap(),simpleCache=new Map(),colorCache=new Map();
 const SOFTWARE_PIXELS={low:450000,medium:800000,high:1450000};
 const AUTO_PIXELS=[230000,340000,490000,650000,800000];
@@ -114,6 +117,7 @@ export class SoftwareFlightRenderer{
     this._terrainStream?.dispose();this._terrainStream=new TerrainStream();
     this.mission=mission;this.aircraft=typeof aircraft==='string'?{id:aircraft}:aircraft||{id:mission.aircraft};this._mode='flight';this._plane=makeAircraft(this.aircraft);this._planeMeta=this._plane.userData;
     this._cameraReady=false;this._terrainCache.clear();this._terrainMesh=null;this._groundOffset=mission.start?.airborne===false?n(this._planeMeta.groundOffset,1.3):0;this.camera.fov=this.width<this.height?67:59;this.camera.updateProjectionMatrix();
+    this._theater=describeTheater(mission,(x,z)=>this._height(x,z));this._theaterUnitParts=new Map();this._theaterBossParts=new Map();this._theaterOcclusion=new Map();this._theaterEye=null;
     this._damageSmoke=new DamageSmokeTrails();this._damagePuffs=[];this._airfields=new Map((mission.runways||[]).map(r=>[r,describeAirfield(r,mission)]));
     this._focusId=null;this._focusAircraftKey=JSON.stringify([aircraftKind(this.aircraft),this.aircraft.color]);this._detailAnchor=null;this._localDetails=[];this._effectLayers=[];
     this._cockpitPanel=makeSoftwareCockpit(this.aircraft,this.width,this.height);
@@ -382,7 +386,7 @@ export class SoftwareFlightRenderer{
   }
   _terrainHides(x,y,z,radius=0){
     const eye=this.camera.position,dx=x-eye.x,dz=z-eye.z,distance=Math.hypot(dx,dz);
-    if(this.mission.biome==='canyon')return !lineOfSight(eye,{x,y:y+radius,z},this.mission,.1);
+    if(this.mission.biome==='canyon'||regionOf(this.mission))return !lineOfSight(eye,{x,y:y+radius,z},this.mission,.1);
     if(distance<650)return false;
     const count=clamp(Math.ceil(distance/450),4,24);
     for(let i=1;i<count;i++){const t=i/count;if(height(eye.x+dx*t,eye.z+dz*t,this.mission)>eye.y+(y+radius-eye.y)*t+8)return true;}
@@ -414,14 +418,16 @@ export class SoftwareFlightRenderer{
     }
   }
   _entities(sim,dt,remote){
-    for(const p of sim.enemies||[])if(p.alive!==false&&p.active!==false&&n(p.health,1)>0&&!this._terrainHides(p.x,p.y,p.z,7))this._aircraft(null,p,dt,false,!p.friendly);
+    for(const p of sim.enemies||[])if(p.alive!==false&&p.active!==false&&n(p.health,1)>0&&this._visibleSphere(p.x,p.y,p.z,34)&&!this._terrainHides(p.x,p.y,p.z,7))this._aircraft(null,p,dt,false,!p.friendly);
     for(const other of remote||[]){
       const p=other.pose||other.player||other,id=String(other.id||p.id),state=sim.participants?.get(id);
-      if(id===this._focusId||!Number.isFinite(p.x)||n(p.health,1)<=0||p.alive===false||isOutsideAircraft(p)||isOutsideAircraft(state?.pose)||this._terrainHides(p.x,p.y,p.z,7))continue;
+      if(id===this._focusId||!Number.isFinite(p.x)||n(p.health,1)<=0||p.alive===false||isOutsideAircraft(p)||isOutsideAircraft(state?.pose)||!this._visibleSphere(p.x,p.y,p.z,34)||this._terrainHides(p.x,p.y,p.z,7))continue;
       const hostile=arePilotsHostile(sim.multiplayer?.mode||this.mission.arenaConfig?.mode||this.mission.kind,sim.localParticipant?.team||sim.player?.team,other.team||p.team||state?.team);
       this._aircraft(null,p.aircraft?p:{...p,aircraft:other.aircraft||this.aircraft},dt,false,hostile);
     }
     for(const t of sim.targets||[]){
+      if(t.bossId)continue;
+      if(t.battlefield){this._battlefieldUnit(t,sim.time);continue;}
       if(t.alive===false||t.active===false||n(t.health,1)<=0)continue;const x=n(t.x),z=n(t.z),y=n(t.y,this._height(x,z)),base=rgb(t.friendly?'#72988c':'#8a8d69');if(this._terrainHides(x,y+15,z))continue;
       if(this.mission.kind==='gunship'){this._gunshipTarget(t,x,y,z);continue;}
       if(t.type==='balloon'){this._disc(x,y,z,22,'#b8ae89',1,.7);this._box(x,y-27,z,6,5,6,rgb('#7f674f'));this._line([x,y-10,z],[x,y-27,z],'#6e7060',1);}
@@ -433,6 +439,54 @@ export class SoftwareFlightRenderer{
     }
     for(const b of this._city)if(!this._terrainHides(b.x,b.y+b.h*.75,b.z))this._box(b.x,b.y+b.h*.5,b.z,b.w,b.h,b.d,rgb('#667887'));
   }
+  _descriptorPart(p,pose=null,destroyed=false){
+    const q=orientationOf(pose||{});descriptorQ.set(q.x,q.y,q.z,q.w);descriptorBody.compose(V.set(n(pose?.x),n(pose?.y),n(pose?.z)),descriptorQ,S);
+    descriptorQ.setFromEuler(descriptorE.set(n(p.rx),n(p.heading),n(p.rz),'XYZ'));descriptorLocal.compose(V.set(p.x,p.y,p.z),descriptorQ,S);descriptorWorld.multiplyMatrices(descriptorBody,descriptorLocal);
+    const e=descriptorWorld.elements,at=(x,y,z)=>[e[0]*x+e[4]*y+e[8]*z+e[12],e[1]*x+e[5]*y+e[9]*z+e[13],e[2]*x+e[6]*y+e[10]*z+e[14]],base=rgb(destroyed?'#303d43':p.color);
+    if(!this._visibleSphere(e[12],e[13],e[14],Math.max(p.sx,p.sy,p.sz),Math.min(16000,this._visibilityFar*1.1)))return;
+    if(p.kind==='cylinder'){
+      const r=p.sx,h=p.sy/2;for(let i=0;i<8;i++){const a=i*TAU/8,b=(i+1)*TAU/8,ax=Math.cos(a)*r,az=Math.sin(a)*r,bx=Math.cos(b)*r,bz=Math.sin(b)*r;this._worldQuad(at(ax,-h,az),at(bx,-h,bz),at(bx,h,bz),at(ax,h,az),base,1,true);this._worldTri(at(0,h,0),at(ax,h,az),at(bx,h,bz),base,1,true);}
+    }else if(p.kind==='wing'){
+      const v=wingVertices(p).map(v=>at(...v));for(let i=1;i<v.length-1;i++)this._worldTri(v[0],v[i],v[i+1],base,1,true);
+    }else if(p.kind==='ellipsoid'){
+      const point=(i,j)=>{const a=i*TAU/12,b=j*Math.PI/6;return at(Math.sin(b)*Math.cos(a)*p.sx/2,Math.cos(b)*p.sy/2,Math.sin(b)*Math.sin(a)*p.sz/2);};
+      for(let j=0;j<6;j++)for(let i=0;i<12;i++)this._worldQuad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),base,1,true);
+    }else{
+      const x=p.sx/2,y=p.sy/2,z=p.sz/2,v=[at(-x,-y,-z),at(x,-y,-z),at(x,y,-z),at(-x,y,-z),at(-x,-y,z),at(x,-y,z),at(x,y,z),at(-x,y,z)];
+      for(const face of [[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[1,5,6,2],[0,3,7,4]])this._worldQuad(...face.map(i=>v[i]),base,1,true);
+    }
+  }
+  _theaterScenery(){
+    if(!this._theater)return;
+    const eye=this.camera.position,cache=this._theaterOcclusion||(this._theaterOcclusion=new Map()),old=this._theaterEye;
+    if(old&&Math.hypot(eye.x-old.x,eye.y-old.y,eye.z-old.z)>800)cache.clear();
+    this._theaterEye={x:eye.x,y:eye.y,z:eye.z};
+    const visible=[];
+    for(const p of this._theater.parts||[])if(this._visibleSphere(p.x,p.y,p.z,Math.hypot(p.sx,p.sy,p.sz)*.6))visible.push({part:p,y:p.y+p.sy/2,road:false});
+    for(const p of this._theater.roads||[])if(this._visibleSphere(p.x,p.y,p.z,p.length,Math.min(10000,this._visibilityFar)))visible.push({part:p,y:p.y,road:true});
+    // Only decorative, static scenery uses this cache. Moving contacts and boss
+    // weakpoints still use exact per-frame masking. Stale entries update fairly
+    // instead of spending a frame tracing every crane, roof and road tile.
+    const pending=visible.filter(({part:p})=>{const last=cache.get(p);return !last||(this.time-last.at>.16&&Math.hypot(eye.x-last.x,eye.y-last.y,eye.z-last.z)>8);});
+    pending.sort((a,b)=>(cache.get(a.part)?.at??-Infinity)-(cache.get(b.part)?.at??-Infinity)||Math.hypot(a.part.x-eye.x,a.part.z-eye.z)-Math.hypot(b.part.x-eye.x,b.part.z-eye.z));
+    for(const item of pending.slice(0,THEATER_VISUAL_BUDGET.occlusionRays)){const p=item.part;cache.set(p,{at:this.time,x:eye.x,y:eye.y,z:eye.z,visible:!this._terrainHides(p.x,item.y,p.z)});}
+    for(const {part:p,road} of visible){if(!cache.get(p)?.visible)continue;if(road)this._surface(p.x,p.y,p.z,p.width,p.length,rgb('#626f6e'),p.heading);else this._descriptorPart(p);}
+  }
+  _battlefieldUnit(unit,time){
+    if(['carrier','base'].includes(unit.role)||unit.active===false||!this._visibleSphere(unit.x,unit.y,unit.z,unit.role==='depot'?65:25)||this._terrainHides(unit.x,unit.y+14,unit.z))return;
+    let parts=this._theaterUnitParts.get(unit.id);if(!parts){parts=groundUnitParts(unit);this._theaterUnitParts.set(unit.id,parts);}
+    for(const p of parts)this._descriptorPart(p,unit,unit.health<=0);
+    const shot=unit.lastShot;if(shot&&time-shot.at<.24&&shot.from&&shot.to)this._line([shot.from.x,shot.from.y+3,shot.from.z],[shot.to.x,shot.to.y+3,shot.to.z],unit.friendly?'#b0e3d2':'#f7b16e',1.6);
+  }
+  _theaterBosses(sim){
+    for(const boss of (sim.bosses||[]).slice(0,THEATER_VISUAL_BUDGET.bosses)){
+      if(['escaped','destroyed'].includes(boss.phase)||!this._visibleSphere(boss.x,boss.y,boss.z,520)||this._terrainHides(boss.x,boss.y,boss.z,20))continue;
+      let parts=this._theaterBossParts.get(boss.id);if(!parts){parts=bossHullParts(boss);this._theaterBossParts.set(boss.id,parts);}
+      for(const p of parts)this._descriptorPart(p,boss);
+      for(const component of boss.components||[]){let pieces=this._theaterBossParts.get(component.id);if(!pieces){pieces=bossComponentParts(component);this._theaterBossParts.set(component.id,pieces);}for(const p of pieces)this._descriptorPart(p,{...boss,x:component.x,y:component.y,z:component.z},component.disabled||component.health<=0);}
+    }
+  }
+
   _gunshipSite(){
     if(this.mission.kind!=='gunship')return;
     for(const tile of GUNSHIP_ROAD_TILES){
@@ -468,7 +522,7 @@ export class SoftwareFlightRenderer{
     const wind=this.mission.weather?.wind||{};for(const cloud of this._clouds){const dx=Math.sin(this.time*.0003)*n(wind.x,3)*1800,dz=Math.sin(this.time*.0003)*n(wind.z)*1800,before=this._queue.length;this._disc(cloud.x+dx,cloud.y,cloud.z+dz,cloud.r,this.palette.cloud,.72,.4);if(this._queue.length>before)Object.assign(this._queue.at(-1),{type:'effect',kind:'cloud',angle:0});}
   }
   _environment(){
-    for(const s of this._scenery){if(!this._visibleSphere(s.x,s.y,s.z,s.size+20,6500)||this._terrainHides(s.x,s.y+s.size,s.z))continue;if(s.kind==='house'){this._box(s.x,s.y+9,s.z,22,18,30,rgb('#a6a68d'));}else{const base=rgb(this.mission.biome==='desert'?'#ab9272':'#4b7057');const r=s.size*.3;this._worldTri([s.x-r,s.y,s.z],[s.x,s.y+s.size,s.z],[s.x+r,s.y,s.z],base,1,true);this._worldTri([s.x,s.y,s.z-r],[s.x,s.y+s.size,s.z],[s.x,s.y,s.z+r],base,1,true);}}
+    for(const s of this._scenery){if(!this._visibleSphere(s.x,s.y,s.z,s.size+20,6500)||this._terrainHides(s.x,s.y+s.size,s.z))continue;if(s.kind==='house'){this._box(s.x,s.y+9,s.z,22,18,30,rgb('#a6a68d'));}else{const base=rgb(regionOf(this.mission)?.id==='arctic'?'#c0d0d4':this.mission.biome==='desert'?'#ab9272':'#4b7057');const r=s.size*.3;this._worldTri([s.x-r,s.y,s.z],[s.x,s.y+s.size,s.z],[s.x+r,s.y,s.z],base,1,true);this._worldTri([s.x,s.y,s.z-r],[s.x,s.y+s.size,s.z],[s.x,s.y,s.z+r],base,1,true);}}
   }
   _groundReadability(p){
     const low=this._sceneQuality()==='low',key=Math.round(p.x/288)+','+Math.round(p.z/288)+','+low;
@@ -631,7 +685,7 @@ export class SoftwareFlightRenderer{
     dt=clamp(n(dt,1/60),0,.1);this.time+=dt;this._queue.length=0;this._poolIndex=0;this.stats.triangles=this.stats.drawCalls=0;
     const p=options.player||sim.player;this._focusPlayer(p,options);this._camera(p,dt,options);this._weather(p);this._background();this._cloudLayer();this._paint();
     this._terrain(p);this._paint();this._runways(sim);this._gunshipSite();this._paint();
-    this._groundReadability(p);this._environment();this._entities(sim,dt,options.remotePlayers||[]);this._waypoints(sim);this._effects(sim,options);
+    this._groundReadability(p);this._environment();this._theaterScenery();this._entities(sim,dt,options.remotePlayers||[]);this._theaterBosses(sim);this._waypoints(sim);this._effects(sim,options);
     if(this._cameraMode!=='cockpit'&&this._cameraMode!=='gunner'&&!isOutsideAircraft(p)&&n(p.health,100)>0&&p.alive!==false&&!p.crashed)this._aircraft(this._plane,p,dt,true);
     this._paint();if(this._cameraMode==='cockpit')this._cockpit(p);
     if(this._cameraMode==='gunner')drawSoftwareGunshipStation(this.ctx,this._gunshipPanel,sim.crew,this.time);

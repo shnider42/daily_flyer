@@ -75,8 +75,9 @@ function foilY(station, chord) {
 
 // Spanwise airfoil sections permit a real kink, dihedral, anhedral and washout.
 // Each station is [positive span, leading Z, trailing Z, centre Y, thickness].
-function foil(group, stations, side, material, data) {
-  const chord = detailOf(data) ? CHORD_STEPS : [0, .045, .16, .37, .64, .88, 1];
+function foil(group, stations, side, material, data, range = [0, 1]) {
+  const steps = detailOf(data) ? CHORD_STEPS : [0, .045, .16, .37, .64, .88, 1];
+  const chord = [range[0], ...steps.filter(t => t > range[0] && t < range[1]), range[1]];
   const positions = [], indices = [], n = chord.length, count = stations.length * n;
   for (const surface of [1, -1]) for (const station of stations) {
     for (const t of chord) {
@@ -105,6 +106,19 @@ function foil(group, stations, side, material, data) {
     tri(a, b, a + count, i !== 0); tri(b, b + count, a + count, i !== 0);
   }
   return mesh(group, geometry(positions, indices), material);
+}
+
+// Split at an existing chord sample. The moving surface retains the same skin
+// and silhouette at neutral; controls rotate actual geometry in both renderers.
+function controlledFoil(group, stations, side, material, data, role) {
+  const split = role === 'flap' ? .77 : 0;
+  if (split) foil(group, stations, side, material, data, [0, split]);
+  const pivot = localGroup(group, [0, stations[0][3], THREE.MathUtils.lerp(stations[0][1], stations[0][2], split || .42)]);
+  pivot.name = `control-${role}-${side < 0 ? 'right' : 'left'}`;
+  pivot.userData = { animated: true, surfaceRole: role, surfaceSide: side };
+  const surface = foil(pivot, stations, side, material, data, [split, 1]);
+  surface.geometry.translate(-pivot.position.x, -pivot.position.y, -pivot.position.z);
+  return pivot;
 }
 
 function foilSeam(group, stations, side, chord, material, data, start = 0) {
@@ -377,8 +391,8 @@ function f16(group,palette,data) {
   const tail=[[.54,-4.06,-6.98,.02,.16],[1.4,-4.7,-7.21,.04,.12],[2.58,-5.75,-7.35,.06,.055]];
   const strake=[[.48,4.12,-1.15,.12,.14],[.95,3.22,-1.24,.13,.11],[1.47,1.55,-1.2,.12,.055],[2.1,.05,-.85,.04,.035]];
   for(const side of[-1,1]) {
-    foil(group,strake,side,m.body,data);foil(group,main,side,m.wing,data);foilSeam(group,main,side,.75,m.panel,data,1);
-    foil(group,tail,side,m.wing,data);foilSeam(group,tail,side,.73,m.panel,data);
+    foil(group,strake,side,m.body,data);controlledFoil(group,main,side,m.wing,data,'flap');foilSeam(group,main,side,.75,m.panel,data,1);
+    controlledFoil(group,tail,side,m.wing,data,'elevator');
     box(group,[.11,.13,1.75],m.panel,[side*4.85,.02,-2.13]);
     missile(group,side*4.87,.01,-1.85,2.82,.105,m,data);
     fin(group,[[0,-4.0],[-.66,-4.8],[-.65,-6.13],[0,-6.42]],.09,m.body,side*.63,-.45,side*-.22);
@@ -507,8 +521,8 @@ function a10(group,palette,data) {
   const main=[[.67,2.44,-1.41,-.3,.42],[2.7,2.27,-1.48,-.27,.35],[5.8,1.7,-1.5,-.1,.24],[8.58,1.17,-1.37,.1,.14],[8.765,.85,-1.09,.12,.09]];
   const tail=[[.3,-5.65,-7.71,.28,.22],[1.65,-5.82,-7.85,.29,.17],[2.98,-6.15,-7.96,.3,.1]];
   for(const side of[-1,1]) {
-    foil(group,main,side,m.wing,data);foilSeam(group,main,side,.75,m.panel,data,1);
-    foil(group,tail,side,m.wing,data);foilSeam(group,tail,side,.7,m.panel,data);
+    controlledFoil(group,main,side,m.wing,data,'flap');foilSeam(group,main,side,.75,m.panel,data,1);
+    controlledFoil(group,tail,side,m.wing,data,'elevator');
     fin(group,[[-.63,-6.24],[.02,-5.94],[2.02,-6.26],[2.07,-7.4],[1.6,-8.02],[-.62,-8.03]],.17,m.body,side*2.59,.3);
     // Engine pods sit high behind the wing, leaving the tailplane unobstructed.
     box(group,[.34,.94,1.7],m.body,[side*1.39,.71,-3.23],[0,0,side*-.3]);
@@ -695,10 +709,10 @@ function hornet(group, palette, data) {
     duct(group,mouth,1.28,m,[side*1.42,-.38,3.03],[0,side*.05,side*.08]);
     roundNozzle(group,[pod,-.27,-8.01],.55,m,data);
     foil(group,strakes,side,m.body,data);
-    foil(group,main,side,m.wing,data);
-    foil(group,tail,side,m.wing,data);
+    controlledFoil(group,main,side,m.wing,data,'flap');
+    controlledFoil(group,tail,side,m.wing,data,'elevator');
     foilSeam(group,main,side,.73,m.panel,data,1);
-    foilSeam(group,tail,side,.72,m.panel,data);
+
     fin(group,[[0,-3.73],[.72,-4.29],[2.66,-5.87],[2.67,-6.62],[.64,-7.3],[0,-6.54]],
       .23,m.body,side*1.24,.61,side*.31);
     box(group,[.14,.11,2.02],m.edge,[side*5.69,.215,-1.92]);

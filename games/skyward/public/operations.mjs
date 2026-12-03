@@ -1,5 +1,7 @@
 import { AIRCRAFT } from './campaign.mjs';
 import { terrainHeight } from './terrain.mjs';
+import { THEATER_OPERATIONS } from './theater-operations.mjs';
+import { BOSS_OPERATIONS } from './boss-operations.mjs';
 
 // Authored, repeatable flying problems. These are fictional arcade exercises,
 // separate from the historical campaign and its unlock/progress state.
@@ -132,4 +134,5 @@ export const OPERATIONS = [
   }),
 ];
 
+OPERATIONS.push(...THEATER_OPERATIONS, ...BOSS_OPERATIONS);
 export function getOperation(id) { return OPERATIONS.find(mission => mission.id === id) || null; }

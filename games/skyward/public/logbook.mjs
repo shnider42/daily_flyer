@@ -1,4 +1,5 @@
 import { AIRCRAFT } from './campaign.mjs';
+import { normalizeLoadout, LOADOUTS } from './aircraft-systems.mjs';
 
 // Campaign progress keeps its original key. These records describe flights made
 // after the flight log was introduced; they never infer past flying statistics.
@@ -58,6 +59,7 @@ function normalizeCondition(value) {
   const finite = (v, fallback = 0) => Number.isFinite(v) ? Math.max(-1e7, Math.min(1e7, v)) : fallback;
   return {
     aircraft: Object.hasOwn(AIRCRAFT, source.aircraft) ? source.aircraft : '',
+    loadout: normalizeLoadout(source.loadout, source.aircraft),
     assist: ['assisted', 'standard', 'expert'].includes(source.assist) ? source.assist : 'assisted',
     autoLevel: source.autoLevel !== false,
     payload: ['conventional', 'atomic', 'hydrogen', 'tsar'].includes(source.payload) ? source.payload : 'conventional',
@@ -72,9 +74,10 @@ function normalizeCondition(value) {
   };
 }
 
-function flightCondition(mission, settings = {}, aircraft = mission.aircraft, payload = mission.payload) {
+function flightCondition(mission, settings = {}, aircraft = mission.aircraft, payload = mission.payload, loadout) {
   return normalizeCondition({ aircraft, assist: settings.assist, autoLevel: settings.autoLevel,
-    payload, weatherPreset: mission.weatherPreset, weather: mission.weather,
+    payload, loadout: loadout || (mission.theater || mission.bossEncounter || mission.kind === 'free' ? settings.loadout || mission.loadout : mission.loadout) || 'balanced',
+    weatherPreset: mission.weatherPreset, weather: mission.weather,
     revision: mission.operation?.version, medals: mission.operation?.medals });
 }
 
@@ -84,7 +87,7 @@ function conditionKey(operationId, condition) {
 
 function conditionLabel(condition) {
   const weather = condition.weatherPreset === 'authored' ? titleCase(condition.weather.timeOfDay) : titleCase(condition.weatherPreset);
-  return `${titleCase(condition.assist)} · Auto-level ${condition.autoLevel ? 'on' : 'off'} · ${weather}`;
+  return `${titleCase(condition.assist)} · Auto-level ${condition.autoLevel ? 'on' : 'off'} · ${LOADOUTS[condition.loadout].label} · ${weather}`;
 }
 
 function normalizeStats(value) {
@@ -126,7 +129,7 @@ function normalizeReport(value) {
     endedAt: Math.floor(bounded(source.endedAt, 8.64e15)), stats,
     condition, conditionKey: conditionKey(operationId, condition),
     conditionLabel: conditionLabel(condition), recordEligible,
-    recordReason: recordEligible ? '' : 'Handling changed during flight',
+    recordReason: recordEligible ? '' : source.recordReason === 'Checkpoint resumed' ? 'Checkpoint resumed' : 'Handling changed during flight',
     medal: assessment.medal, medalTarget: assessment.target, medalRules: medals,
     ...(passenger ? { passenger } : {}),
   };
@@ -143,8 +146,9 @@ export function buildSortieReport(sim, { runId, endedAt = Date.now(), outcome, s
     title: mission.title, aircraft, outcome: result, endedAt,
     duration: sim.time, health: bounded(player.health / AIRCRAFT[aircraft].health * 100, 100),
     score: sim.score, stats: sim.sortieStats,
-    condition: flightCondition(mission, settings, aircraft, player.payload),
-    medalRules: mission.operation?.medals, recordEligible,
+    condition: flightCondition(mission, settings, aircraft, player.payload, player.loadout),
+    medalRules: mission.operation?.medals, recordEligible: recordEligible && !sim.checkpointRestored,
+    recordReason: sim.checkpointRestored ? 'Checkpoint resumed' : '',
     ...(mission.goal?.task === 'passenger' ? { passenger: {
       total: mission.passengers, delivered: sim.passengerState?.delivered || 0,
       flightNumber: mission.passengerRoute?.flightNumber,

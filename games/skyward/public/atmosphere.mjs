@@ -1,3 +1,4 @@
+import {regionPalette} from './theater-regions.mjs';
 // Colors describe the same sky, land and distant haze in both renderers.
 const biomes = {
   countryside: { top: '#638fa6', horizon: '#dce4cd', fog: '#a9bdba', ground: ['#718963', '#8d9b6d', '#aaa678', '#5d7b62'], water: '#477f8c', light: '#fff0cf' },
@@ -38,7 +39,7 @@ export function atmosphereFor(mission, menu = false) {
   const hour = String(mission?.weather?.timeOfDay || 'day').toLowerCase();
   const phase = biome === 'night' || /night/.test(hour) ? night
     : /dawn|sunrise|morning/.test(hour) ? dawn : menu || /dusk|sunset|evening/.test(hour) ? dusk : day;
-  const palette = { ...(biomes[biome] || biomes.countryside), ...phase };
+  const palette = { ...(biomes[biome] || biomes.countryside), ...regionPalette(mission), ...phase };
   if (mission?.kind === 'gunship') palette.ground = gunshipGround;
   return palette;
 }

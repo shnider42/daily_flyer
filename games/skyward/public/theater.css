@@ -1,0 +1,31 @@
+/* Readable flight planning, with critical controls kept in the flight view. */
+.operation-groups{flex-wrap:wrap;gap:6px}.operation-groups button{min-height:44px;flex:1 1 42%;font-size:.88rem}
+.theater-brief{border-left:3px solid #80b8c2;margin:20px 0;padding:4px 0 4px 16px}.theater-brief h3{font-size:1.3rem;margin:7px 0}.theater-brief p{margin:7px 0}.theater-stamp{font-size:.78rem;letter-spacing:.12em;color:#b0d8dc;font-weight:700}
+.theater-brief[data-region="desert"]{border-color:#c8aa77}.theater-brief[data-region="arctic"]{border-color:#d7e2ef}.theater-brief[data-region="industrial"]{border-color:#a7b4a3}
+.loadout-field{border-top:1px solid #8da5ab38;padding-top:18px;margin:22px 0}.loadout-field label{font-size:.95rem;font-weight:700}.loadout-field select{width:100%;min-height:48px;margin-top:8px}.loadout-field .small-note{font-size:.9rem;line-height:1.55}
+.map-boss{fill:#dca56b;stroke:#edc99b;stroke-width:1.5}.map-road{fill:none;stroke:#94b0a2;stroke-width:4;opacity:.65}.operation-map .map-friendly{stroke:#91d1d8}.operation-map .map-field{fill:#bbc9bc}
+#aircraft-systems-panel{position:absolute;left:22px;bottom:155px;width:240px;padding:10px 12px;color:#ecf2e4;background:#122630c9;border:1px solid #a9c0ba55;border-radius:3px;pointer-events:none;font-size:.8rem;text-shadow:0 1px 3px #061118}
+.systems-loadout{display:flex;justify-content:space-between;gap:12px;font-size:.9rem;font-weight:700}.systems-loadout small{text-align:right;font-weight:400;color:#c1d1c8}.systems-components{display:grid;grid-template-columns:1fr 1fr;gap:9px 14px;margin-top:10px}.systems-components>span{position:relative;display:flex;justify-content:space-between;gap:6px;padding-bottom:6px}.systems-components small{font-size:.72rem}.systems-components i{position:absolute;left:0;bottom:0;width:var(--integrity);height:2px;background:#a7d8b2}.systems-components [data-state="damaged"] i,.systems-components [data-state="worn"] i{background:#e5be79}.systems-components [data-state="disabled"]{color:#ffad91}.systems-warning{display:block;margin-top:9px;color:#ffbf90}.energy-status{display:block;margin-top:7px;letter-spacing:.06em;color:#c5d5d6}
+#countermeasure-quick{display:none}.countermeasure-controls{display:flex;gap:5px}.countermeasure-controls button{min-height:44px}.countermeasure-controls button small{display:block}
+.battle-facts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:.7rem;color:#add4d1;letter-spacing:.025em}.battle-facts .jammed{color:#f1c28c}.battle-outcome{font-size:.85rem;margin:8px 0}.boss-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:12px}.boss-heading strong{font-size:.9rem;color:#ffd29a}.boss-heading>span{font-size:.65rem;text-transform:uppercase}.boss-components{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px}.boss-components>span{display:flex;justify-content:space-between;gap:5px;border-left:2px solid #c8ae7d;padding:4px 6px;background:#1b3542a6}.boss-components small{font-size:.67rem}.boss-components b{font-size:.65rem}.boss-components [data-disabled="true"]{opacity:.55;border-color:#617374}.boss-components .selected{outline:1px solid #f1c58b}
+[data-theme="day"] .theater-stamp{color:#386f7e}
+@media(pointer:coarse),(max-width:1000px){
+  #aircraft-systems-panel{display:none;left:50%;transform:translateX(-50%);bottom:calc(var(--mobile-tray-bottom) + 180px);width:min(340px,calc(var(--touch-usable-width) - 28px));padding:8px 10px;font-size:.76rem;pointer-events:none}
+  .flight-screen.aircraft-controls-open #aircraft-systems-panel{display:block}
+  .flight-screen #countermeasure-quick{display:flex;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--touch-base-bottom) + 100px);min-width:64px;min-height:48px;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 8px;border-radius:4px;border:1px solid #dbbd8694;background:#20323a7a;color:#ffe2af;font-size:.8rem;font-weight:700;opacity:var(--control-opacity);touch-action:none;pointer-events:auto}
+  .flight-screen #countermeasure-quick small{font-size:.6rem;font-weight:500;color:#e1e7d9}.flight-screen #countermeasure-quick:active{background:#866c3bbf;opacity:1}.flight-screen #countermeasure-quick:disabled{border-color:#8d9c9d55;color:#a6b0af}
+  .flight-screen.aircraft-controls-open .weapon-actions{display:grid;grid-template-columns:repeat(4,minmax(44px,1fr));gap:5px}
+  .flight-screen .weapon-actions button{font-size:.6rem;min-height:46px}
+  .flight-screen .weapon-actions button small{font-size:.55rem}
+  .battle-facts{font-size:.66rem}.boss-components small{font-size:.65rem}.boss-components b{font-size:.62rem}
+  .flight-screen[data-crew-role="gunner"] #countermeasure-quick,.flight-screen[data-crew-role="gunner"] #aircraft-systems-panel{display:none}
+}
+@media(max-height:550px) and (pointer:coarse), (max-height:550px) and (max-width:1000px){
+  #aircraft-systems-panel{left:calc(var(--touch-safe-left) + 12px);top:calc(var(--touch-safe-top) + 80px);bottom:auto;transform:none;width:156px;max-height:95px;overflow:hidden;padding:6px 9px}.systems-components{grid-template-columns:1fr 1fr;gap:4px 6px;margin-top:6px}.energy-status{display:none}.systems-loadout{font-size:.7rem}.systems-loadout small{display:none}.systems-components small{font-size:.62rem}
+  .flight-screen #countermeasure-quick{bottom:calc(var(--touch-base-bottom) + 100px);min-height:44px;min-width:60px}
+}
+@media(prefers-reduced-motion:reduce){.boss-components,.theater-brief{transition:none}}
+
+@media(pointer:fine) and (min-width:1001px){.flight-screen .weapon-actions{max-width:min(620px,calc(100vw - 470px));flex-wrap:wrap;justify-content:flex-end}.flight-screen .weapon-actions button{min-width:58px}.flight-screen #aircraft-systems-panel{font-size:.7rem}.flight-screen .systems-components small{font-size:.65rem}.flight-screen .systems-loadout{font-size:.8rem}}
+
+@media(max-height:550px) and (max-width:740px) and (orientation:landscape){#aircraft-systems-panel{width:116px}.systems-components{grid-template-columns:1fr;gap:2px}.systems-components>span{padding-bottom:2px}.systems-loadout{font-size:.65rem}.systems-components small{font-size:.58rem}}

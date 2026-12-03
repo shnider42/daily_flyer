@@ -11,7 +11,7 @@ import { ROOM_MODES } from './arena.mjs';
 const VERSION = 1;
 const INTERPOLATION_MS = 100;
 const EXTRAPOLATION_MS = 150;
-const ACTIONS = new Set(['fire', 'missile', 'payload', 'countermeasure', 'radar', 'target', 'abort', 'bailout', 'crash', 'respawn']);
+const ACTIONS = new Set(['fire', 'missile', 'payload', 'countermeasure', 'flare', 'chaff', 'ecm', 'radar', 'target', 'abort', 'bailout', 'crash', 'respawn']);
 const lerp = (a, b, t) => a + (b - a) * t;
 const now = () => performance.now();
 
@@ -40,7 +40,7 @@ export class SquadronClient {
     this.url = url || (typeof location !== 'undefined' ? `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws` : '');
     this.code = ''; this.id = ''; this.isHost = false; this.connected = false;
     this.mode = 'squadron'; this.role = 'pilot'; this.maxPlayers = 4; this.hostId = ''; this.missionId = '';
-    this.config = null; this.aircraft = ''; this.startMode = 'airborne'; this.payload = 'conventional';
+    this.config = null; this.aircraft = ''; this.startMode = 'airborne'; this.payload = 'conventional'; this.loadout = 'balanced';
     this.latency = null; this.roster = []; this.paused = false; this.hostStale = false; this.roomState = 'offline';
     this._lastWorldReceived = 0;
     this._ws = null; this._token = null; this._intent = null; this._manual = true;
@@ -83,7 +83,7 @@ export class SquadronClient {
     if (msg.hostId) this.hostId = msg.hostId;
     if (msg.config) this.config = { ...msg.config };
     const selection = msg.players?.find(p => p.id === this.id) || msg;
-    if (selection.aircraft) this.aircraft = selection.aircraft;
+    if (selection.aircraft) { this.aircraft = selection.aircraft; this.loadout = selection.loadout || 'balanced'; }
     if (selection.startMode) this.startMode = selection.startMode;
     if (selection.payload) this.payload = selection.payload;
   }
@@ -113,9 +113,9 @@ export class SquadronClient {
   }
   create(name = 'Pilot', missionId, options = {}) {
     const config = options.config || Object.fromEntries(['mode', 'mapId', 'durationSeconds', 'lives'].filter(key => options[key] !== undefined).map(key => [key, options[key]]));
-    return this._begin({ type: 'create', name, missionId, config, aircraft: options.aircraft, startMode: options.startMode, payload: options.payload });
+    return this._begin({ type: 'create', name, missionId, config, aircraft: options.aircraft, startMode: options.startMode, payload: options.payload, loadout: options.loadout });
   }
-  join(code, name = 'Pilot', options = {}) { return this._begin({ type: 'join', code: String(code || '').trim().toUpperCase(), name, aircraft: options.aircraft, startMode: options.startMode, payload: options.payload }); }
+  join(code, name = 'Pilot', options = {}) { return this._begin({ type: 'join', code: String(code || '').trim().toUpperCase(), name, aircraft: options.aircraft, startMode: options.startMode, payload: options.payload, loadout: options.loadout }); }
 
   _open() {
     if (this._manual) return;
@@ -312,9 +312,9 @@ export class SquadronClient {
       && this.roster.some(p => p.id === playerId && p.connected && p.id !== this.id)
       && this._send({ type: 'team-partner', playerId });
   }
-  setLoadout(aircraft, startMode, payload) {
-    const chosen = typeof aircraft === 'object' ? aircraft : { aircraft, startMode, payload };
-    return this.connected && this.roomState === 'lobby' && this.mode !== 'crew' && this._send({ type: 'loadout', aircraft: chosen?.aircraft, startMode: chosen?.startMode, payload: chosen?.payload });
+  setLoadout(aircraft, startMode, payload, loadout) {
+    const chosen = typeof aircraft === 'object' ? aircraft : { aircraft, startMode, payload, loadout };
+    return this.connected && this.roomState === 'lobby' && this.mode !== 'crew' && this._send({ type: 'loadout', aircraft: chosen?.aircraft, startMode: chosen?.startMode, payload: chosen?.payload, loadout: chosen?.loadout });
   }
   _transition(message) {
     if (!this.connected || !this.isHost || this.paused || this._pendingTransition || !this._send(message)) return false;
@@ -335,6 +335,10 @@ export class SquadronClient {
     const pose = {};
     for (const key of ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'speed', 'throttle', 'health', 'fuel', 'gear', 'flaps', 'engine', 'startupStep', 'onGround', 'aircraft', 'verticalSpeed', 'stalled', 'ammo', 'missiles', 'bombs', 'crashed', 'targetId', 'radarOn', 'hover', 'brake']) {
       if (player[key] !== undefined) pose[key] = player[key];
+    }
+    if (player.controlInput && typeof player.controlInput === 'object') {
+      pose.controlInput = Object.fromEntries(['roll', 'pitch', 'yaw'].map(key => [key,
+        Number.isFinite(player.controlInput[key]) ? Math.max(-1, Math.min(1, player.controlInput[key])) : 0]));
     }
     // Preserve the existing validated wire format. Euler angles encode a pose;
     // clients reconstruct its quaternion before interpolating the remote plane.
@@ -463,7 +467,10 @@ export class SquadronClient {
         extrapolated = true;
       }
       player.orientation=orientation;Object.assign(player,deriveEuler(orientation));
-      result.push({ ...player, ...(participant ? { lifeId: participant.lifeId, alive: participant.alive, health: participant.health } : {}), ...(member.team ? { team: member.team } : {}), aircraft: member.aircraft || player.aircraft, startMode: member.startMode || player.startMode, id, playerId: id, name: member.name, isHost: member.isHost, connected: member.connected, stale: serverNow - latest.at > 400, ageMs: Math.max(0, serverNow - latest.at), extrapolated });
+      result.push({ ...player, ...(participant ? { lifeId: participant.lifeId, alive: participant.alive, health: participant.health,
+        ...(participant.pose?.systems || participant.systems ? { systems: participant.pose?.systems || participant.systems } : {}) } : {}),
+        ...(member.team ? { team: member.team } : {}), aircraft: member.aircraft || player.aircraft, startMode: member.startMode || player.startMode,
+        loadout: member.loadout || 'balanced', id, playerId: id, name: member.name, isHost: member.isHost, connected: member.connected, stale: serverNow - latest.at > 400, ageMs: Math.max(0, serverNow - latest.at), extrapolated });
     }
     return result;
   }
@@ -485,7 +492,7 @@ export class SquadronClient {
     this.connected = false; this.paused = false; this.hostStale = false; this.roomState = 'offline';
     this.id = ''; this.code = ''; this.isHost = false; this.latency = null;
     this.mode = 'squadron'; this.role = 'pilot'; this.maxPlayers = 4; this.hostId = ''; this.missionId = '';
-    this.config = null; this.aircraft = ''; this.startMode = 'airborne'; this.payload = 'conventional';
+    this.config = null; this.aircraft = ''; this.startMode = 'airborne'; this.payload = 'conventional'; this.loadout = 'balanced';
     this._actionSeq = 0; this._lifeId = 1; this._participants.clear(); this._receivedActions.clear();
     this._crewSeq = 0; this._crewWorldPaused = false; this._crewNeedsRelease = false;
     this.roster = []; this._histories.clear(); this._reconnectUntil = 0;

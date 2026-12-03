@@ -7,6 +7,9 @@ import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer, WebSocket } from './vendor/ws/wrapper.mjs';
 import { GUNSHIP_SEATS, GUNSHIP_AIM_LIMITS } from './public/gunship.mjs';
 import { AIRCRAFT, MISSIONS, SPECIAL_MISSIONS } from './public/campaign.mjs';
+import { OPERATIONS } from './public/operations.mjs';
+import { normalizeLoadout, normalizeAircraftSystems } from './public/aircraft-systems.mjs';
+import { VERSION as GAME_VERSION } from './public/settings.mjs';
 import { getNuclearPayload, normalizePayload } from './public/payloads.mjs';
 import { ROOM_MODES, ROUND_DURATIONS, ARENA_MAPS, isDogfightMode, usesRoomMap,
   requiresFourPilots, roomMapMissionId } from './public/arena.mjs';
@@ -15,7 +18,7 @@ export const PROTOCOL_VERSION = 1;
 const ROOT = resolve(fileURLToPath(new URL('./public/', import.meta.url)));
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_MESSAGE_BYTES = 64 * 1024;
-const ACTIONS = new Set(['fire', 'missile', 'payload', 'countermeasure', 'radar', 'target', 'abort', 'bailout', 'crash', 'respawn']);
+const ACTIONS = new Set(['fire', 'missile', 'payload', 'countermeasure', 'flare', 'chaff', 'ecm', 'radar', 'target', 'abort', 'bailout', 'crash', 'respawn']);
 const MAP_IDS = new Set(ARENA_MAPS.map(map => map.id));
 const START_MODES = new Set(['airborne', 'high', 'runway', 'carrier']);
 const MISSION_LIVES = new Set([1, 3, 5]);
@@ -107,6 +110,14 @@ export function cleanPose(value) {
     if (!Number.isSafeInteger(value.lifeId) || value.lifeId < 1 || value.lifeId > 1000000) return null;
     result.lifeId = value.lifeId;
   }
+  if (value.controlInput !== undefined) {
+    const input = value.controlInput;
+    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length > 3 ||
+        Object.keys(input).some(key => !['roll', 'pitch', 'yaw'].includes(key) || !finiteRange(input[key], -1, 1))) return null;
+    // These are bounded animation cues only. They never replace a pilot's
+    // position or supply simulation commands to the host.
+    result.controlInput = Object.fromEntries(['roll', 'pitch', 'yaw'].map(key => [key, input[key] ?? 0]));
+  }
   return result;
 }
 
@@ -136,7 +147,8 @@ export async function createSkywardServer(options = {}) {
   const maxRooms = options.maxRooms ?? 100;
   const maxConnections = options.maxConnections ?? 480;
   const tickMs = options.tickMs ?? 1000;
-  const missions = new Map([...MISSIONS, ...SPECIAL_MISSIONS].map(m => [m.id, m]));
+  const sharedOperations = OPERATIONS.filter(m => ['theater', 'boss'].includes(m.goal?.task));
+  const missions = new Map([...MISSIONS, ...SPECIAL_MISSIONS, ...sharedOperations].map(m => [m.id, m]));
   const missionIds = new Set(options.missionIds || missions.keys());
   for (const map of ARENA_MAPS) {
     missionIds.add(roomMapMissionId({ mode: 'freeflight', mapId: map.id }));
@@ -181,10 +193,16 @@ export async function createSkywardServer(options = {}) {
     if (value.payload !== undefined && (typeof value.payload !== 'string' || value.payload !== 'conventional' && (!getNuclearPayload(value.payload) || aircraft !== 'b2'))) return null;
     let payload = normalizePayload(aircraft, value.payload ?? previous?.payload, mission?.kind === 'nuclear' ? 'atomic' : 'conventional');
     if (aircraft === 'b2' && mission?.kind === 'nuclear' && !getNuclearPayload(payload)) payload = 'atomic';
+    if (value.loadout !== undefined && (typeof value.loadout !== 'string' || normalizeLoadout(value.loadout, AIRCRAFT[aircraft]) !== value.loadout)) return null;
+    const chosenLoadout = normalizeLoadout(value.loadout ?? previous?.loadout ?? mission?.loadout, AIRCRAFT[aircraft]);
     // Carrier suitability is a warning in the UI, never an authorization check.
-    return { aircraft, startMode, payload };
+    return { aircraft, startMode, payload, loadout: chosenLoadout };
   }
-  const acceptedLoadout = (room, player) => room.mode === 'crew' ? { aircraft: 'ac130', startMode: 'airborne', payload: 'conventional' } : { aircraft: player.aircraft, startMode: player.startMode, payload: player.payload };
+  // Omitted loadout means standard, preserving the shape understood by older
+  // clients. A nonstandard choice is frozen in the accepted sortie roster.
+  const acceptedLoadout = (room, player) => room.mode === 'crew' ? { aircraft: 'ac130', startMode: 'airborne', payload: 'conventional' }
+    : { aircraft: player.aircraft, startMode: player.startMode, payload: player.payload,
+      ...(player.loadout && player.loadout !== 'balanced' ? { loadout: player.loadout } : {}) };
   function assignedTeams(room, players) {
     if (room.mode !== 'team-dogfight') return new Map();
     if (room.runPlayers) return new Map(room.runPlayers.map(p => [p.id, p.team]));
@@ -217,7 +235,7 @@ export async function createSkywardServer(options = {}) {
     try { url = new URL(req.url, 'http://localhost'); } catch { res.writeHead(400).end('Bad request'); return; }
     if (url.pathname === '/health') {
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ status: 'ok', service: 'skyward', protocol: PROTOCOL_VERSION, rooms: rooms.size, connections: connections.size, persistence: 'memory' }));
+      res.end(JSON.stringify({ status: 'ok', service: 'skyward', version: GAME_VERSION, protocol: PROTOCOL_VERSION, rooms: rooms.size, connections: connections.size, persistence: 'memory' }));
       return;
     }
     if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return; }
@@ -284,7 +302,7 @@ export async function createSkywardServer(options = {}) {
     const player = {
       id: randomBytes(9).toString('hex'), token: randomBytes(24).toString('hex'), name: cleanName(name),
       ready: isHost, socket, disconnectedAt: 0, pose: null, poseSeq: -1, poseAt: 0,
-      ...loadout(room, selection), loadoutExplicit: selection.aircraft !== undefined || selection.startMode !== undefined || selection.payload !== undefined,
+      ...loadout(room, selection), loadoutExplicit: selection.aircraft !== undefined || selection.startMode !== undefined || selection.payload !== undefined || selection.loadout !== undefined,
       poseBucket: bucket(2, now), actionBucket: bucket(4, now), actionSeq: -1,
       crewSeq: -1, crewInput: null, crewCancellable: false, crewBucket: bucket(3, now)
     };
@@ -350,11 +368,14 @@ export async function createSkywardServer(options = {}) {
       if (previous && (p.lifeId < previous.lifeId || p.lifeId > previous.lifeId + 1 || p.lifeId === previous.lifeId && !previous.alive && p.alive)) return null;
       for (const key of ['kills', 'deaths', 'damageId']) if (p[key] !== undefined && (!validSequence(p[key]) || p[key] < (previous?.[key] || 0))) return null;
       if (p.livesRemaining !== undefined && p.livesRemaining !== null && (!Number.isSafeInteger(p.livesRemaining) || p.livesRemaining < 0 || p.livesRemaining > 5)) return null;
-      Object.assign(p, { aircraft: pilot.aircraft, startMode: pilot.startMode, payload: pilot.payload });
+      const selectedLoadout = pilot.loadout || 'balanced';
+      Object.assign(p, { aircraft: pilot.aircraft, startMode: pilot.startMode, payload: pilot.payload, loadout: selectedLoadout });
+      if (p.systems) p.systems = normalizeAircraftSystems({ ...p.systems, loadout: selectedLoadout }, AIRCRAFT[pilot.aircraft]);
       if (pilot.team) p.team = pilot.team;
       else delete p.team;
       if (p.pose && typeof p.pose === 'object') {
-        p.pose.payload = pilot.payload;
+        Object.assign(p.pose, { id: p.id, aircraft: pilot.aircraft, payload: pilot.payload, loadout: selectedLoadout, lifeId: p.lifeId });
+        if (p.pose.systems) p.pose.systems = normalizeAircraftSystems({ ...p.pose.systems, loadout: selectedLoadout }, AIRCRAFT[pilot.aircraft]);
         if (pilot.team) p.pose.team = pilot.team;
         else delete p.pose.team;
       }
@@ -509,9 +530,10 @@ export async function createSkywardServer(options = {}) {
         if (room.mode === 'crew') { error(socket, 'crew_aircraft', 'The pilot and gunner share the AC-130 in this operation.'); return; }
         const chosen = loadout(room, msg, player);
         if (!chosen) { error(socket, 'bad_loadout', 'Choose an available aircraft and an airborne, runway, or carrier start.'); return; }
-        if (chosen.aircraft !== player.aircraft || chosen.startMode !== player.startMode || chosen.payload !== player.payload) {
+        if (chosen.aircraft !== player.aircraft || chosen.startMode !== player.startMode || chosen.payload !== player.payload || chosen.loadout !== player.loadout) {
           Object.assign(player, chosen); player.loadoutExplicit = true;
           if (player.id !== room.hostId) player.ready = false;
+          else clearGuestReadiness(room);
         }
         roster(room); return;
       }

@@ -126,6 +126,28 @@ test('changed handling keeps a useful flight log but cannot earn medals or repla
   assert.equal(loadLogbook(memoryStorage([[LOGBOOK_KEY, JSON.stringify(saved.logbook)]])).flights[0].recordEligible, false);
 });
 
+test('role loadouts have separate records while legacy records retain their standard comparison', () => {
+  const m = structuredClone(OPERATIONS.find(operation => operation.id === 'op-breakwater'));
+  const sim = simulation({ mission: m, player: { aircraft: 'f18', health: AIRCRAFT.f18.health, loadout: 'strike' } });
+  const entry = buildSortieReport(sim, { runId: 'strike-sortie' });
+  assert.equal(entry.condition.loadout, 'strike');
+  const book = recordSortie(createLogbook(), entry).logbook;
+  assert.equal(operationRecord(book, m, { ...settings, loadout: 'balanced' }), null);
+  assert.equal(operationRecord(book, m, { ...settings, loadout: 'strike' }).id, entry.id);
+  const original = report('legacy'); delete original.condition.loadout;
+  const restored = normalizeLogbook({ ...createLogbook(), records: [original] });
+  assert.equal(operationRecord(restored, mission(), settings).id, 'legacy');
+});
+
+test('a resumed checkpoint logs the flight without earning or replacing a medal record', () => {
+  const entry = report('checkpoint', { checkpointRestored: true, time: 10 });
+  assert.equal(entry.recordEligible, false); assert.equal(entry.recordReason, 'Checkpoint resumed');
+  assert.equal(entry.medal, null);
+  const saved = recordSortie(createLogbook(), entry);
+  assert.equal(saved.added, true); assert.equal(saved.newBest, false); assert.equal(saved.logbook.records.length, 0);
+  assert.equal(normalizeLogbook(saved.logbook).flights[0].recordReason, 'Checkpoint resumed');
+});
+
 test('recent flights and run identities stay bounded while lifetime counts and best flights survive', () => {
   let book = createLogbook();
   for (let i = 0; i < 150; i++) book = recordSortie(book, report('run-' + i, { time: 250 + i }, { endedAt: i + 1 })).logbook;

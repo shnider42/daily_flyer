@@ -1,3 +1,5 @@
+import {regionOf} from './theater-regions.mjs';
+import {describeTheater,groundUnitParts,bossHullParts,bossComponentParts,wingVertices,THEATER_VISUAL_BUDGET} from './theater-visuals.mjs';
 import * as THREE from './vendor/three.module.js';
 import {terrainHeight,surfaceHeight,carrierIslandParts,carrierLaunchLane} from './terrain.mjs';
 import {cockpitView,chaseView,isOutsideAircraft,parachuteView} from './camera-pose.mjs';
@@ -54,7 +56,7 @@ function fadingEffectMaterial(soft=true){
 export class FlightRenderer {
   constructor(canvas,settings={}){
     this.canvas=canvas;this.settings={...settings};this.time=0;this._cameraInitialized=false;this._mode=null;this._world=null;
-    this._plane=null;this._actors=new Map();this._targets=new Map();this._remote=new Map();this._rings=[];this._sceneryAnimations=[];
+    this._bossModels=new Map();this._theaterTracers=[];this._plane=null;this._actors=new Map();this._targets=new Map();this._remote=new Map();this._rings=[];this._sceneryAnimations=[];
     this.width=1;this.height=1;this.contextLost=false;this.stats={fps:60,drawCalls:0,triangles:0,pixelRatio:1,bufferWidth:1,bufferHeight:1};
     this._touchDevice=globalThis.matchMedia?.('(pointer: coarse)').matches??false;
     this._pixelBudget=new PixelBudget(this._touchDevice?AUTO_TOUCH_PIXELS:AUTO_DESKTOP_PIXELS);
@@ -208,6 +210,7 @@ export class FlightRenderer {
       for(const g of geometries)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();
     }
     for(const target of this._targets.values())this._disposeUnique(target);
+    for(const model of this._bossModels.values())this._disposeUnique(model.group);this._bossModels.clear();this._theaterTracers=[];
     this.actorsRoot.clear();this._actors.clear();this._targets.clear();this._remote.clear();this._plane=null;this._rings=[];this._sceneryAnimations=[];this._clouds=null;
     this._world=new THREE.Group();this.scene.add(this._world);this.waterMaterial=null;this._terrainSceneMesh=null;this._terrainData=null;this._localRocks=null;this._localTrees=null;this._groundShadow=null;this._detailAnchor=null;this._focusId=null;
     this._cameraInitialized=false;this._approachCue=null;
@@ -232,7 +235,7 @@ export class FlightRenderer {
     for(const p of points){minX=Math.min(minX,number(p.x));maxX=Math.max(maxX,number(p.x));minZ=Math.min(minZ,number(p.z));maxZ=Math.max(maxZ,number(p.z));}
     this.worldCenter={x:(minX+maxX)*.5,z:(minZ+maxZ)*.5};
     this.worldSize=Math.max(52000,maxX-minX+18000,maxZ-minZ+18000);
-    this._buildTerrain(mission);this._buildWater(mission);this._buildClouds(mission);this._buildScenery(mission);this._buildGroundReadability();
+    this._buildTerrain(mission);this._buildWater(mission);this._buildClouds(mission);this._buildScenery(mission);this._buildGroundReadability();this._buildTheater(mission);
     if(mission.kind==='gunship')this._buildGunshipSite(mission);
     for(const r of mission.runways||[])this._buildRunway(r,mission);
     this._buildWaypoints(mission);
@@ -240,7 +243,7 @@ export class FlightRenderer {
 
   _buildTerrain(mission){
     this._terrainStream=new TerrainStream();
-    const rugged=['canyon','mountains','desert'].includes(mission.biome),dry=mission.biome==='desert'||mission.biome==='canyon';
+    const rugged=['canyon','mountains','desert'].includes(mission.biome)||!!regionOf(mission),dry=mission.biome==='desert'||mission.biome==='canyon';
     const {data,size}=terrainDetailTexture();
     this._terrainTexture=new THREE.DataTexture(data,size,size);
     this._terrainTexture.wrapS=this._terrainTexture.wrapT=THREE.RepeatWrapping;
@@ -299,7 +302,7 @@ export class FlightRenderer {
   }
 
   _buildGroundReadability(){
-    this._localRocks=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),worldMaterial('#918775'),384);
+    this._localRocks=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),worldMaterial(regionOf(this.mission)?.id==='arctic'?'#b7cbd0':'#918775'),384);
     this._localTrees=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,7),worldMaterial('#496d54'),384);
     for(const pool of[this._localRocks,this._localTrees]){pool.count=0;pool.frustumCulled=false;pool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this._world.add(pool);}
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(180),3).setUsage(THREE.DynamicDrawUsage));geometry.setDrawRange(0,0);
@@ -322,7 +325,7 @@ export class FlightRenderer {
   }
 
   _buildWater(mission){
-    if(mission&&!WATER_BIOMES.has(mission.biome)&&!mission.carrierWater&&!mission.runways?.some(runway=>runway.carrier))return;
+    if(mission&&!WATER_BIOMES.has(mission.biome)&&!['coastal','industrial','arctic'].includes(regionOf(mission)?.id)&&!mission.carrierWater&&!mission.runways?.some(runway=>runway.carrier))return;
     this.waterMaterial=new THREE.ShaderMaterial({
       extensions:{derivatives:true},
       uniforms:{time:{value:0},waterColor:{value:color(this.palette.water)},fogColor:{value:this.scene.fog.color.clone()},fogNear:{value:this._fogNear},fogFar:{value:this._fogFar},night:{value:this._night?1:0}},
@@ -394,15 +397,15 @@ export class FlightRenderer {
   _clearOfRunways(x,z,padding=150){return sceneryClearance(x,z,this.mission||{},padding);}
 
   _buildScenery(mission){
-    const random=rng(seedOf(mission.id||'menu')+338);const desert=mission.biome==='desert'||mission.biome==='canyon';const count=this.settings.quality==='low'?180:480;
-    const trees=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,desert?5:7),worldMaterial(desert?'#a78d6c':'#3c6655'),count);
+    const random=rng(seedOf(mission.id||'menu')+338);const frozen=regionOf(mission)?.id==='arctic',desert=mission.biome==='desert'||mission.biome==='canyon'||frozen;const count=this.settings.quality==='low'?180:480;
+    const trees=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,desert?5:7),worldMaterial(frozen?'#becdd1':desert?'#a78d6c':'#3c6655'),count);
     let written=0;
     for(let i=0;i<count*5&&written<count;i++){
       const x=this.worldCenter.x+(random()-.5)*23000,z=this.worldCenter.z+(random()-.5)*26000,y=height(x,z,mission);
-      if(y<5||y>1800||!this._clearOfRunways(x,z,100)||mission.biome==='canyon'&&Math.max(Math.abs(height(x+16,z,mission)-y),Math.abs(height(x,z+16,mission)-y))>8)continue;
+      if(y<5||y>1800||!this._clearOfRunways(x,z,100)||(mission.biome==='canyon'||regionOf(mission))&&Math.max(Math.abs(height(x+16,z,mission)-y),Math.abs(height(x,z+16,mission)-y))>8)continue;
       const size=desert?8+random()*20:10+random()*13;
       tempObject.position.set(x,y+size*.5,z);tempObject.scale.set(size*.38,size,size*.38);tempObject.rotation.set(0,random()*TAU,0);tempObject.updateMatrix();trees.setMatrixAt(written,tempObject.matrix);
-      tempColor.set(desert?'#a38b6b':'#3d6755').multiplyScalar(.8+random()*.36);trees.setColorAt(written,tempColor);written++;
+      tempColor.set(frozen?'#c6d8db':desert?'#a38b6b':'#3d6755').multiplyScalar(.8+random()*.36);trees.setColorAt(written,tempColor);written++;
     }
     trees.count=written;trees.instanceMatrix.needsUpdate=true;trees.frustumCulled=false;this._world.add(trees);
     const buildingMaterial=worldMaterial(this._night?'#4c5860':'#b8b69d');const roofMaterial=worldMaterial(this._night?'#354651':'#7b8173');
@@ -565,7 +568,62 @@ export class FlightRenderer {
     }
   }
 
+  _makeDescriptorGroup(parts){
+    const group=new THREE.Group(),materials=new Map(),rotating=[];
+    const material=p=>{const key=p.color+Boolean(p.glow);if(!materials.has(key)){const m=worldMaterial(p.color,{roughness:p.glow?.45:.73,metalness:.12,...(p.glow?{emissive:p.color,emissiveIntensity:.65}:{})});m.userData.originalColor=p.color;materials.set(key,m);}return materials.get(key);};
+    for(const p of parts){
+      let geometry;
+      if(p.kind==='cylinder')geometry=new THREE.CylinderGeometry(p.sx,p.sx,p.sy,12);
+      else if(p.kind==='ellipsoid')geometry=new THREE.SphereGeometry(.5,24,12);
+      else if(p.kind==='wing'){
+        const v=wingVertices(p),pos=[];
+        for(const side of[-1,1])for(let i=1;i<v.length-1;i++){
+          const ids=side>0?[0,i,i+1]:[0,i+1,i];for(const id of ids)pos.push(v[id][0],side*p.sy/2,v[id][2]);
+        }
+        for(let i=0;i<v.length;i++){const a=v[i],b=v[(i+1)%v.length];pos.push(a[0],-p.sy/2,a[2],b[0],-p.sy/2,b[2],b[0],p.sy/2,b[2],a[0],-p.sy/2,a[2],b[0],p.sy/2,b[2],a[0],p.sy/2,a[2]);}
+        geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geometry.computeVertexNormals();
+      }else geometry=new THREE.BoxGeometry(p.sx,p.sy,p.sz);
+      const mesh=new THREE.Mesh(geometry,material(p));mesh.position.set(p.x,p.y,p.z);mesh.rotation.set(p.rx||0,p.heading||0,p.rz||0);if(p.kind==='ellipsoid')mesh.scale.set(p.sx,p.sy,p.sz);
+      if(p.animated){mesh.userData.animated=true;rotating.push(mesh);}group.add(mesh);
+    }
+    batchAircraft(group);group.userData.rotating=rotating;return group;
+  }
+
+  _buildTheater(mission){
+    this._theater=describeTheater(mission,(x,z)=>height(x,z,mission));
+    if(this._theater.parts.length)this._world.add(this._makeDescriptorGroup(this._theater.parts));
+    if(this._theater.roads.length){
+      const positions=[];
+      for(const road of this._theater.roads){const c=Math.cos(road.heading),s=Math.sin(road.heading);
+        // Recompute independently to keep local X out of the transformed Z.
+        const q=[[-road.width/2,-road.length/2],[-road.width/2,road.length/2],[road.width/2,road.length/2],[road.width/2,-road.length/2]].map(([dx,dz])=>{const x=road.x+dx*c+dz*s,z=road.z+dz*c-dx*s;return[x,Math.max(0,height(x,z,mission))+.85,z];});for(const i of[0,1,2,0,2,3])positions.push(...q[i]);
+      }
+      const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();this._world.add(new THREE.Mesh(geometry,worldMaterial('#626f6e')));
+    }
+    if(mission.theater)for(let i=0;i<THEATER_VISUAL_BUDGET.groundTracers;i++){const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,1)]),line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:'#ffcf8a',transparent:true,opacity:.8}));line.visible=false;this._world.add(line);this._theaterTracers.push(line);}
+  }
+
+  _updateTheaterCombat(sim){
+    if(!this._theaterTracers)this._theaterTracers=[];
+    if(!this._bossModels)this._bossModels=new Map();
+    let tracerIndex=0;
+    for(const unit of sim.targets||[]){const shot=unit.lastShot;if(!shot||sim.time-shot.at>.24||tracerIndex>=this._theaterTracers.length)continue;const line=this._theaterTracers[tracerIndex++],a=shot.from,b=shot.to;if(!a||!b)continue;line.position.set(a.x,a.y+3,a.z);scratchD.set(b.x-a.x,b.y-a.y,b.z-a.z);line.quaternion.setFromUnitVectors(axisZ,scratchD.clone().normalize());line.scale.set(1,1,scratchD.length());line.material.color.set(unit.friendly?'#b0e3d2':'#f7b16e');line.visible=true;}
+    for(let i=tracerIndex;i<this._theaterTracers.length;i++)this._theaterTracers[i].visible=false;
+    const seen=new Set();
+    for(const boss of (sim.bosses||[]).slice(0,THEATER_VISUAL_BUDGET.bosses)){
+      seen.add(boss.id);let model=this._bossModels.get(boss.id);
+      if(!model){const group=new THREE.Group(),hull=this._makeDescriptorGroup(bossHullParts(boss));group.add(hull);model={group,hull,components:new Map()};this._bossModels.set(boss.id,model);this.actorsRoot.add(group);}
+      setAircraftPose(model.hull,boss);model.group.visible=!['escaped','destroyed'].includes(boss.phase);
+      for(const c of boss.components||[]){let piece=model.components.get(c.id);if(!piece){piece=this._makeDescriptorGroup(bossComponentParts(c));model.components.set(c.id,piece);model.group.add(piece);}
+        piece.position.set(c.x,c.y,c.z);piece.quaternion.copy(model.hull.quaternion);
+        const disabled=c.disabled||c.health<=0;if(piece.userData.disabled!==disabled){piece.userData.disabled=disabled;piece.traverse(o=>{if(o.isMesh){o.material.color.set(disabled?'#303b42':o.material.userData.originalColor);o.material.emissiveIntensity=disabled?0:.45;}});}
+      }
+    }
+    for(const[id,model]of this._bossModels)if(!seen.has(id)){model.group.removeFromParent();this._disposeUnique(model.group);this._bossModels.delete(id);}
+  }
+
   _makeTarget(target){
+    if(target.battlefield)return this._makeDescriptorGroup(groundUnitParts(target));
     if(this.mission?.kind==='gunship')return this._makeGunshipTarget(target);
     const group=new THREE.Group(),type=String(target.type||'truck');const olive=worldMaterial('#68755c'),dark=worldMaterial('#374842'),light=worldMaterial('#b5af89');
     if(type==='balloon'){
@@ -647,9 +705,13 @@ export class FlightRenderer {
     for(const[id,actor]of this._actors)if(!seen.has(id)){actor.removeFromParent();this._actors.delete(id);}
     const targetSeen=new Set();
     for(const target of sim.targets||[]){
+      if(target.bossId||target.battlefield&&['carrier','base'].includes(target.role))continue;
       const id=String(target.id);targetSeen.add(id);let model=this._targets.get(id);
       if(!model){model=this._makeTarget(target);this._targets.set(id,model);this.actorsRoot.add(model);}
-      model.visible=target.alive!==false&&number(target.health,1)>0&&target.active!==false;
+      const destroyed=target.alive===false||number(target.health,1)<=0;
+      model.visible=target.active!==false&&(!destroyed||target.battlefield);
+      if(target.battlefield&&model.userData.destroyed!==destroyed){model.userData.destroyed=destroyed;model.traverse(o=>{if(o.isMesh&&o.material){o.material.color.set(destroyed?'#30383a':o.material.userData.originalColor);o.material.emissiveIntensity=0;}});}
+      for(const dish of model.userData.rotating||[])dish.rotation.y=this.time*.8;
       const yy=number(target.y,height(target.x,target.z,this.mission));model.position.set(number(target.x),yy,number(target.z));model.rotation.y=number(target.heading);
       if(target.type==='balloon')model.position.y+=Math.sin(this.time*.4+number(target.x))*.8;
     }
@@ -808,7 +870,7 @@ export class FlightRenderer {
     dt=clamp(number(dt,1/60),0,.1);this.time+=dt;
     const p=options.player||sim.player;this._focusPlayer(p,options);
     if(!isOutsideAircraft(p)){setAircraftPose(this._plane,p);this._visualGearOffset=lerp(number(this._visualGearOffset),p.onGround?number(this._plane.userData.groundOffset,1.3):0,1-Math.exp(-dt*8));this._plane.position.y-=this._visualGearOffset;animateAircraft(this._plane,p,dt,this.time);}
-    this._updateTerrain(p);this._updateGroundReadability(p);this._updateEntities(sim,dt,options.remotePlayers||[]);this._updateCamera(p,dt,options);this._updatePools(sim,options);this._updateWeather(p,dt);this._updateApproach(sim);
+    this._updateTerrain(p);this._updateGroundReadability(p);this._updateEntities(sim,dt,options.remotePlayers||[]);this._updateTheaterCombat(sim);this._updateCamera(p,dt,options);this._updatePools(sim,options);this._updateWeather(p,dt);this._updateApproach(sim);
     if(this._gunshipStation?.visible)updateGunshipStation(this._gunshipStation,sim.crew,this.time);
     const active=number(sim.waypointIndex);const guidance=this.settings.guidance||this.settings.assist;
     for(const wp of this._rings){

@@ -1,4 +1,11 @@
 import { getAircraft, getMission } from './campaign.mjs';
+import { getOperation } from './operations.mjs';
+import { initializeBattlefield, advanceBattlefield, updateTheaterObjective } from './battlefield.mjs';
+import { initializeBosses, advanceBosses, updateBossObjective, damageBossComponent } from './bosses.mjs';
+import { boundedWorldSnapshot } from './world-snapshot.mjs';
+import { applyAircraftLoadout, normalizeLoadout, normalizeAircraftSystems, aircraftPerformance, damageAircraftSystems,
+  advanceAircraftSystems, deployCountermeasure, tryDecoyMissile, threatPicture, missileSeekerFor, missileSeeker,
+  repairAircraftSystems, operateLandingGear, loadoutStores } from './aircraft-systems.mjs';
 import { normalizeArenaConfig, spawnForPlayer, prepareMissionStarts, ARENA_RESPAWN_DELAY, MISSION_RESPAWN_DELAY,
   isArenaMode, isDogfightMode, arePilotsHostile, roomTeam, teamDogfightStandings, teamName } from './arena.mjs';
 import { terrainHeight, surfaceHeight, runwayAt, runwayCoordinates, segmentTerrainTime, lineOfSight, terrainClearance, carrierObstacleTime } from './terrain.mjs';
@@ -91,16 +98,18 @@ export function advancePlayer(player, input = {}, dt = 1 / 60, aircraft = getAir
   dt = clamp(finite(dt, 1 / 60), 0, 0.05);
   if (!dt || p.crashed || p.health <= 0 || underCanopy(p)) return p;
   const rollInput = clamp(finite(input.roll), -1, 1), pitchInput = clamp(finite(input.pitch), -1, 1), yawInput = clamp(finite(input.yaw), -1, 1);
+  p.controlInput = { roll: rollInput, pitch: pitchInput, yaw: yawInput };
   let frame = setAttitude(p, readAttitude(p));
   const attitudeInput = { pitch: pitchInput, roll: rollInput, yaw: yawInput };
   if (Number.isFinite(input.throttle)) p.throttle = clamp(input.throttle, 0, 1);
   p.throttle = clamp(finite(p.throttle), 0, 1);
+  const performance = aircraftPerformance(p, a);
   if (a.fixedGear) p.gear = true;
   if (a.hasFlaps === false) p.flaps = false;
   p.flightTime = finite(p.flightTime) + dt;
   p.levelAssist = Math.max(0, finite(p.levelAssist) - dt);
   p.takeoffAssist = Math.max(0, finite(p.takeoffAssist) - dt);
-  p.fuel = Math.max(0, finite(p.fuel, 100) - (p.engine ? (0.002 + p.throttle * 0.005) * dt : 0));
+  p.fuel = Math.max(0, finite(p.fuel, 100) - (p.engine ? (0.002 + p.throttle * 0.005) * performance.fuelUse * dt : 0));
   if (p.fuel <= 0) p.engine = false;
   const hp = clamp(p.health / a.health, 0, 1), damageFactor = disabledAirframe(p) ? 0.58 : 0.72 + hp * 0.28;
   const stallSpeed = a.stallSpeed * (p.flaps ? 0.84 : 1);
@@ -112,23 +121,23 @@ export function advancePlayer(player, input = {}, dt = 1 / 60, aircraft = getAir
 
   if (p.hover && a.vtol) {
     if (p.onGround) frame = setAttitude(p, orientationFromEuler(p.heading - yawInput * 0.65 * dt, 0, 0));
-    else frame = advanceAttitude(p, attitudeInput, dt, a, damageFactor, settings);
+    else frame = advanceAttitude(p, attitudeInput, dt, a, damageFactor * performance.handling, settings);
     // Nozzles act along aircraft up; gravity remains world-down. Upright, the
     // original half-throttle hover and gentle deck-descent rates are unchanged.
-    const hoverThrust = p.engine ? p.throttle * 90 : 0;
+    const hoverThrust = p.engine ? p.throttle * 90 * performance.thrust : 0;
     p.vx = mix(finite(p.vx, frame.forward.x * p.speed), frame.up.x * hoverThrust + windX * 0.2, dt * 1.4);
     p.vz = mix(finite(p.vz, frame.forward.z * p.speed), frame.up.z * hoverThrust + windZ * 0.2, dt * 1.4);
     p.hoverForward = p.vx * frame.forward.x + p.vz * frame.forward.z;
     p.speed = Math.hypot(p.vx, p.vz);
-    p.verticalSpeed = mix(finite(p.verticalSpeed), p.engine ? (p.throttle * 2 * frame.up.y - 1) * 27.5 : -18, dt * 1.8);
+    p.verticalSpeed = mix(finite(p.verticalSpeed), p.engine ? (p.throttle * 2 * performance.thrust * frame.up.y - 1) * 27.5 : -18, dt * 1.8);
     p.settlingSpeed = 0;
     if (p.onGround && p.verticalSpeed > 1) { p.onGround = false; p.everAirborne = true; }
     if (!p.onGround) { p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.verticalSpeed * dt; }
     p.stalled = false;
   } else {
     const gearDrag = p.gear && !a.fixedGear ? 0.86 : 1, flapDrag = p.flaps ? 0.76 : 1;
-    const targetSpeed = p.engine ? a.maxSpeed * Math.pow(p.throttle, 0.68) * gearDrag * flapDrag * damageFactor : 0;
-    let thrust = clamp((targetSpeed - p.speed) * 0.23, -a.acceleration * 0.65, a.acceleration * damageFactor);
+    const targetSpeed = p.engine ? a.maxSpeed * performance.maxSpeed * Math.pow(p.throttle, 0.68) * gearDrag * flapDrag * damageFactor : 0;
+    let thrust = clamp((targetSpeed - p.speed) * 0.23, -a.acceleration * 0.65, a.acceleration * damageFactor * performance.thrust);
     if (a.passenger && !p.onGround && frame.forward.y > 0 && thrust > 0) {
       // Arcade excess-power budget for a heavy airliner. A steep nose-up
       // attitude spends airspeed on height; it cannot retain fighter-like
@@ -155,7 +164,7 @@ export function advancePlayer(player, input = {}, dt = 1 / 60, aircraft = getAir
       frame = setAttitude(p, orientationFromEuler(p.heading, p.pitch, p.roll));
       p.settlingSpeed = 0;
     } else {
-      frame = advanceAttitude(p, attitudeInput, dt, a, damageFactor, settings);
+      frame = advanceAttitude(p, attitudeInput, dt, a, damageFactor * performance.handling, settings);
       const speedTurnFactor = clamp(Math.pow(a.cruise / Math.max(stallSpeed, p.speed), 0.4), 0.65, 1.25);
       const lift = clamp(p.speed / stallSpeed, 0, 1) ** 2;
       // Coordinated banking is a lift/gravity aid, not a world-space control.
@@ -224,10 +233,11 @@ export function advancePlayer(player, input = {}, dt = 1 / 60, aircraft = getAir
   }
   p.agl = p.y - Math.max(0, terrainHeight(p.x, p.z, mission));
   p.verticalSpeed = p.onGround ? 0 : finite(p.verticalSpeed, (p.y - beforeY) / dt);
+  advanceAircraftSystems(p, a, dt);
   return p;
 }
 
-function createPilot(aircraft, start = {}, id = 'local', lifeId = 1, payload = 'conventional') {
+function createPilot(aircraft, start = {}, id = 'local', lifeId = 1, payload = 'conventional', loadout = 'balanced') {
   const a = getAircraft(aircraft), s = start;
   const p = {
     id, lifeId, alive: true, x: finite(s.x), y: finite(s.y, 500), z: finite(s.z), heading: finite(s.heading), pitch: 0, roll: 0,
@@ -239,24 +249,27 @@ function createPilot(aircraft, start = {}, id = 'local', lifeId = 1, payload = '
     gunHeat: 0, flightTime: 0, everAirborne: !!s.airborne, landings: 0, vx: Math.sin(finite(s.heading)) * finite(s.speed), vz: Math.cos(finite(s.heading)) * finite(s.speed),
     carrierLaunch: !!s.carrierLaunch,
   };
+  applyAircraftLoadout(p, a, loadout);
   setAttitude(p, orientationFromEuler(p.heading, p.pitch, p.roll));
   return p;
 }
 
 export class FlightSimulation {
   constructor(mission, settings = {}) {
-    this.mission = typeof mission === 'string' ? getMission(mission) : mission;
+    this.mission = typeof mission === 'string' ? getOperation(mission) || getMission(mission) : mission;
     this.settings = { assist: 'assisted', guidance: 'guided', autoLevel: true, ...settings };
     this.aircraft = getAircraft(this.mission.aircraft);
     const m = this.mission, a = this.aircraft, s = m.start || {};
-    this.player = createPilot(a.id, s, settings.playerId || 'local', 1, m.kind === 'nuclear' && !getNuclearPayload(m.payload) ? 'atomic' : m.payload);
+    this.player = createPilot(a.id, s, settings.playerId || 'local', 1, m.kind === 'nuclear' && !getNuclearPayload(m.payload) ? 'atomic' : m.payload, m.loadout || (m.theater || m.bossEncounter || m.kind === 'free' ? settings.loadout : 'balanced'));
+    if (m.systemDamage) for (const key of ['engine', 'controls', 'radar', 'gear'])
+      this.player.systems.components[key] = clamp(finite(m.systemDamage[key], 1), 0, 1);
     // The courier's cargo is delivered on the ground; it is not the campaign's
     // airborne troop load. Ordinary C-47 flights retain their existing stores.
     if (m.operation && m.goal?.type === 'operation' && m.goal.task === 'courier') {
       this.player.troopers = 0; this.player.dropsRemaining = 0;
     }
     this.enemies = copy(m.enemies || []).map((e, i) => ({ ...e, alive: true, active: true, pitch: 0, roll: 0, initialHealth: e.health, fireTimer: 1.5 + i * 0.7, missileTimer: 8 + i * 3, age: 0 }));
-    this.targets = copy(m.targets || []).map(t => ({ ...t, y: ['balloon', 'city'].includes(t.type) ? t.y : Math.max(0, terrainHeight(t.x, t.z, m)) + 5, alive: true, active: true, initialHealth: t.health, fireTimer: 7 }));
+    this.targets = copy(m.targets || []).map(t => ({ ...t, y: t.airborne || ['balloon', 'city'].includes(t.type) ? t.y : Math.max(0, terrainHeight(t.x, t.z, m)) + 5, alive: true, active: true, initialHealth: t.health, fireTimer: 7 }));
     this.projectiles = []; this.effects = []; this.paratroopers = []; this.remotePlayers = [];
     this.nuclearBlasts = []; this.nuclearRelease = null;
     this.waypointIndex = 0; this.status = 'flying'; this.phase = m.start?.cold ? 'startup' : m.start?.airborne ? 'flight' : 'takeoff';
@@ -275,7 +288,9 @@ export class FlightSimulation {
       : null;
     this.groundService = { active: false, progress: 0, duration: 8, runwayIndex: -1, completed: false };
     this._eventId = 0; this._entityId = 0; this._lastLandingCount = 0; this._warnedStall = false; this._rng = (m.number || 1) * 19937;
+    initializeBattlefield(this); initializeBosses(this);
     this._chooseTarget(); this._updateBombAim(); this._updateObjective(0);
+    this._checkpointState = null; this._checkpointSerial = 0; this._captureCheckpoint();
   }
 
   configureMultiplayer({ mode, config = {}, players = [], playerId, hostId, runId } = {}) {
@@ -300,9 +315,15 @@ export class FlightSimulation {
       const spawn = spawnForPlayer(this.mission, aircraft, spawnIndex, startMode, 1, team);
       const payload = normalizePayload(aircraft, this.mission.kind === 'nuclear' && !getNuclearPayload(entry.payload)
         ? getNuclearPayload(this.mission.payload) ? this.mission.payload : 'atomic' : entry.payload);
-      const pose = createPilot(aircraft, spawn, entry.id, 1, payload);
+      const loadout = normalizeLoadout(entry.loadout, aircraft);
+      const pose = createPilot(aircraft, spawn, entry.id, 1, payload, loadout);
+      if (this.mission.systemDamage) for (const key of ['engine', 'controls', 'radar', 'gear'])
+        pose.systems.components[key] = clamp(finite(this.mission.systemDamage[key], 1), 0, 1);
+      if (Number.isFinite(this.mission.theater?.initialFuel)) pose.fuel = clamp(this.mission.theater.initialFuel, 1, 100);
+      if (Number.isFinite(this.mission.theater?.initialHealthFraction))
+        pose.health = Math.max(1, getAircraft(aircraft).health * clamp(this.mission.theater.initialHealthFraction, .4, 1));
       if (team) pose.team = team;
-      const record = { id: entry.id, name: entry.name || `Pilot ${index + 1}`, aircraft, payload, startMode, index: spawnIndex,
+      const record = { id: entry.id, name: entry.name || `Pilot ${index + 1}`, aircraft, payload, loadout, startMode, index: spawnIndex,
         ...(team ? { team } : {}), lifeId: 1, alive: true, health: pose.health, livesRemaining: isArenaMode(options.mode) ? null : options.lives,
         kills: 0, deaths: 0, damageId: 0, lastDamage: null, respawnAt: null, connected: entry.connected !== false,
         spawn, pose, invulnerableUntil: 0, lastPoseTime: this.time, lockProgress: 0, lockTargetId: null };
@@ -317,6 +338,46 @@ export class FlightSimulation {
 
   get localParticipant() { return this.participants.get(this.player.id) || null; }
   get bailoutStatus() { return this._bailoutStatusFor(this.player); }
+  get _interference() { return clamp(Math.max(finite(this.battlefield?.jamming), finite(this.bossState?.jamming)), 0, .85); }
+  get canRestoreCheckpoint() { return !!this._checkpointState && !this.multiplayer && !this.participants.size && !this.crew; }
+
+  _captureCheckpoint() {
+    const serial = finite(this.battlefield?.checkpointRequested) + finite(this.bossState?.checkpointRequested);
+    if (!serial || serial === this._checkpointSerial || !this.worldAuthority || this.multiplayer || this.participants.size
+      || !living(this.player) || this.player.crashed || this.status !== 'flying') return;
+    this._checkpointSerial = serial;
+    this._checkpointState = { snapshot: this.getSnapshot({ complete: true }), player: copy(this.player), mission: copy(this.mission),
+      serial, rng: this._rng, eventId: this._eventId, entityId: this._entityId,
+      targetId: this.targetId, radarOn: this.radarOn, time: this.time, stats: copy(this.sortieStats),
+      gunCooldown: this.gunCooldown, missileCooldown: finite(this.missileCooldown), payloadCooldown: this.payloadCooldown,
+      pendingNuclearSuccess: this._pendingNuclearSuccess || null,
+      nuclearBlasts: this.nuclearBlasts.map(blast => ({ effectId: blast.effect.id, payload: blast.profile.id,
+        hit: [...blast.hit], before: copy([...blast.before]) })) };
+  }
+
+  restoreCheckpoint() {
+    if (!this.canRestoreCheckpoint) return false;
+    const saved = this._checkpointState;
+    const restored = new FlightSimulation(copy(saved.mission), this.settings);
+    restored.applySnapshot(saved.snapshot);
+    Object.assign(restored, { worldAuthority: true, player: copy(saved.player), time: saved.time,
+      status: 'flying', checkpointRestored: true, _rng: saved.rng, _eventId: saved.eventId, _entityId: saved.entityId,
+      targetId: saved.targetId, radarOn: saved.radarOn, sortieStats: copy(saved.stats),
+      gunCooldown: saved.gunCooldown, missileCooldown: saved.missileCooldown, payloadCooldown: saved.payloadCooldown,
+      _pendingNuclearSuccess: saved.pendingNuclearSuccess || null,
+      _checkpointState: saved, _checkpointSerial: saved.serial, _lastLandingCount: saved.player.landings || 0 });
+    // Blast collision history is authority state, not network presentation.
+    // Rebind to the restored effects so its age and collision wave stay in step.
+    restored.nuclearBlasts = (saved.nuclearBlasts || []).map(blast => ({
+      effect: restored.effects.find(effect => effect.id === blast.effectId), profile: getNuclearPayload(blast.payload),
+      hit: new Set(blast.hit), before: new Map(copy(blast.before)),
+    })).filter(blast => blast.effect && blast.profile);
+    setAttitude(restored.player, orientationOf(restored.player));
+    Object.assign(this, restored);
+    this._event('info', 'Checkpoint resumed · mission and aircraft state restored');
+    this._updateObjective(0);
+    return true;
+  }
 
   _bailoutStatusFor(pose) {
     if (this.crew || this.passengerState || !pose) return null;
@@ -458,25 +519,26 @@ export class FlightSimulation {
       const carrierHit = this.worldAuthority ? carrierObstacleTime(previous, pose, record.aircraft, this.mission) : null;
       const before = { x: previous.x, y: previous.y, z: previous.z };
       const stores = { ammo: previous.ammo, missiles: previous.missiles, bombs: previous.bombs,
-        troopers: previous.troopers, dropsRemaining: previous.dropsRemaining, gunHeat: previous.gunHeat };
+        troopers: previous.troopers, dropsRemaining: previous.dropsRemaining, gunHeat: previous.gunHeat, systems: previous.systems, loadout: record.loadout,
+        landings: previous.landings, lastLanding: previous.lastLanding, everAirborne: previous.everAirborne };
       Object.assign(previous, pose, stores, { id: record.id, lifeId: record.lifeId, aircraft: record.aircraft,
         health: record.health, alive: record.alive, payload: record.payload, crashed: false, type: 'player', label: record.name, team: record.team });
       if (disabledAirframe(previous)) Object.assign(previous, { engine: false, hover: false, radarOn: false });
       setAttitude(previous, orientationOf(pose));
       const ground = surfaceHeight(previous.x, previous.z, this.mission);
-      previous.onGround = !!pose.onGround && Math.abs(previous.y - ground - 3) < 5;
+      previous.onGround = !!pose.onGround && Math.abs(previous.y - ground - 3) <= .35;
       previous.everAirborne ||= !previous.onGround;
-      if (previous.onGround && !wasOnGround) {
-        previous.lastLanding = { runwayIndex: runwayAt(previous.x, previous.z, this.mission, 3), safe: true, speed: previous.speed, time: this.time };
-        previous.landings = finite(previous.landings) + 1;
-      }
       record.lastPoseTime = this.time;
       if (carrierHit !== null) {
         previous.x = mix(before.x, previous.x, carrierHit); previous.y = mix(before.y, previous.y, carrierHit); previous.z = mix(before.z, previous.z, carrierHit);
         this._killParticipant(record, null, 'Carrier island collision');
       } else if (terrainHit !== false && terrainHit !== null && terrainHit !== undefined) this._killParticipant(record, null, 'Terrain collision');
       else if (this.worldAuthority && (previous.y < ground + 1.8 || (!wasOnGround || pose.crashed)
-        && previous.y <= ground + 3.1 && this._validatedCrash(previous, !!pose.crashed))) this._killParticipant(record, null, 'Aircraft lost on landing');
+        && previous.y <= ground + 3.5 && this._validatedCrash(previous, !!pose.crashed))) this._killParticipant(record, null, 'Aircraft lost on landing');
+      if (record.alive && previous.onGround && !wasOnGround) {
+        previous.lastLanding = { runwayIndex: runwayAt(previous.x, previous.z, this.mission, 3), safe: true, speed: previous.speed, time: this.time };
+        previous.landings = finite(previous.landings) + 1;
+      }
     }
     this.remotePlayers = [...this.participants.values()].filter(record => record.id !== this.player.id)
       .map(record => Object.assign(record.pose, { alive: record.alive, health: record.health, connected: record.connected,
@@ -553,6 +615,9 @@ export class FlightSimulation {
 
   _recordAircraftDamage(pose, damage, weapon, source, participant = null) {
     if (!(damage > 0)) return null;
+    const component = damageAircraftSystems(pose, getAircraft(pose.aircraft), damage, weapon, source);
+    if (component && component.before >= .55 && component.after < .55)
+      this._event('warning', `${component.label} damaged · performance degraded`, { targetId: pose.id, targetLifeId: pose.lifeId });
     if (pose.id === this.player.id) this.sortieStats.damageTaken += damage;
     const event = this._event('damage', 'Aircraft hit', {
       targetId: pose.id, targetLifeId: pose.lifeId || 1, damageId: finite(pose.damageId),
@@ -583,7 +648,7 @@ export class FlightSimulation {
       || record.livesRemaining !== null && record.livesRemaining <= 0 || this.time < record.respawnAt) return false;
     record.lifeId++; record.alive = true; record.health = getAircraft(record.aircraft).health; record.damageId++; record.lastDamage = null;
     record.spawn = spawnForPlayer(this.mission, record.aircraft, record.index, record.startMode, record.lifeId, record.team);
-    record.pose = createPilot(record.aircraft, record.spawn, record.id, record.lifeId, record.payload);
+    record.pose = createPilot(record.aircraft, record.spawn, record.id, record.lifeId, record.payload, record.loadout);
     if (record.team) record.pose.team = record.team;
     record.pose.damageId = record.damageId;
     record.respawnAt = null; record.invulnerableUntil = this.time + 3; record.lastPoseTime = this.time;
@@ -607,6 +672,7 @@ export class FlightSimulation {
     for (const record of this.participants.values()) {
       if (!record.alive || record.id === this.player.id || underCanopy(record.pose)) continue;
       const p = record.pose, a = getAircraft(record.aircraft);
+      advanceAircraftSystems(p, a, dt);
       if (disabledAirframe(p)) {
         if (this.time >= p.bailout.until) this._killParticipant(record, null, 'The disabled airframe broke up.');
         continue;
@@ -615,10 +681,12 @@ export class FlightSimulation {
       if (record.lockTargetId !== target?.id) { record.lockProgress = 0; record.lockTargetId = target?.id || null; }
       const d = target ? dist(p, target) : Infinity, forward = direction(p);
       const dot = target ? ((target.x - p.x) * forward.x + (target.y - p.y) * forward.y + (target.z - p.z) * forward.z) / Math.max(1, d) : 0;
-      const clear = !!target && lineOfSight(p, target, this.mission);
-      if (a.radar && p.radarOn !== false && d <= a.missileRange && dot > 0.8 && clear)
-        record.lockProgress = Math.min(1, record.lockProgress + dt / a.lockTime);
-      else record.lockProgress = clear ? Math.max(0, record.lockProgress - dt * 1.1) : 0;
+      const inSensorRange = d <= Math.max(2800, finite(a.missileRange) * 1.8);
+      const clear = !!target && inSensorRange && lineOfSight(p, target, this.mission);
+      const performance = aircraftPerformance(p, a), interference = this._interference;
+      if (performance.radarAvailable && p.radarOn !== false && d <= a.missileRange * (1 - interference * .45) && dot > 0.8 && clear)
+        record.lockProgress = Math.min(1, record.lockProgress + dt / a.lockTime * performance.lockRate * (1 - interference));
+      else record.lockProgress = clear || !inSensorRange ? Math.max(0, record.lockProgress - dt * 1.1) : 0;
     }
     if (!this._wallClockRounds) this.round.elapsed = this.time;
     this._checkRoundEnd();
@@ -655,12 +723,11 @@ export class FlightSimulation {
     if (this._trackedThreat > 0 && this.threat <= this._trackedThreat + 1e-9) this.threat = 0;
     this._trackedThreat = 0;
     if (!living(this.player)) { this.threat = 0; return; }
-    const incoming = this.projectiles.some(projectile => projectile.type === 'missile' && projectile.life > 0
-      && (projectile.targetPlayerId === this.player.id || projectile.owner === 'enemy' && projectile.targetId === 'player' && !projectile.targetPlayerId)
-      && (projectile.targetLifeId === undefined || projectile.targetLifeId === this.player.lifeId));
+    this.threatPicture = threatPicture(this.player, this.projectiles);
+    const incoming = this.threatPicture.count > 0;
     const locks = [...this.participants.values()].filter(record => this._hostilePilots(record.id, this.player.id) && record.alive
       && record.lockTargetId === this.player.id && record.lockProgress > 0.05 && lineOfSight(record.pose, this.player, this.mission));
-    if (incoming) { this._trackedThreat = 1; this.threat = 1; this.threatWarning = 'MISSILE INCOMING · USE TERRAIN OR COUNTERMEASURES'; }
+    if (incoming) { this._trackedThreat = 1; this.threat = 1; this.threatWarning = `MISSILE INCOMING · ${this.threatPicture.label} · ${this.threatPicture.type === 'heat' ? 'FLARES' : 'CHAFF / ECM'}`; }
     else if (locks.some(record => record.lockProgress >= 0.98)) { this._trackedThreat = 0.8; this.threat = Math.max(this.threat, 0.8); this.threatWarning = 'RADAR LOCK · BREAK LINE OF SIGHT'; }
     else if (locks.length) { this._trackedThreat = 0.45; this.threat = Math.max(this.threat, 0.45); this.threatWarning = 'RADAR TRACK · ENEMY ACQUIRING'; }
   }
@@ -709,10 +776,11 @@ export class FlightSimulation {
         if (p.startupStep === 4) { p.engine = true; this.phase = 'takeoff'; }
         this._updateObjective(0); return true;
       }
-      case 'gear':
+      case 'gear': {
         if (a.fixedGear) { this._event('info', 'Fixed landing gear · this aircraft keeps its wheels down'); return false; }
         if (p.onGround && p.gear) { this._event('info', 'Keep the gear down while on the ground.'); return false; }
-        p.gear = !p.gear; this._event('control', `Landing gear ${p.gear ? 'down' : 'up'}`); return true;
+        const result = operateLandingGear(p, a); this._event(result.accepted ? 'control' : 'info', result.reason); return result.accepted;
+      }
       case 'flaps':
         if (a.hasFlaps === false) { this._event('info', 'This biplane has no landing flaps. Control the approach with throttle and pitch.'); return false; }
         p.flaps = !p.flaps; this._event('control', `Flaps ${p.flaps ? 'extended' : 'retracted'}`); return true;
@@ -725,14 +793,7 @@ export class FlightSimulation {
       case 'missile': return this._launchMissile(p, this.selectedTarget, false);
       case 'payload': return this._payload(p, false);
       case 'fire': return this._shoot(p, false);
-      case 'countermeasure': {
-        if (!a.radar || this.countermeasureCooldown > 0) return false;
-        this.countermeasureCooldown = 6; this.countermeasureTime = 3.5; this.threat *= 0.2;
-        for (const projectile of this.projectiles) {
-          if ((projectile.owner === 'enemy' || projectile.targetPlayerId === p.id) && projectile.type === 'missile' && dist(projectile, p) < 2800) { projectile.life = 0; this._effect('flash', projectile.x, projectile.y, projectile.z, 55, 0.5); }
-        }
-        this._effect('flare', p.x, p.y, p.z, 60, 2.2); this._event('countermeasure', 'Countermeasures released · incoming track disrupted'); return true;
-      }
+      case 'countermeasure': case 'flare': case 'chaff': case 'ecm': return this._deployDefense(p, name);
       case 'hover':
         if (!a.vtol) return false;
         if (!p.hover && p.speed > 130) { this._event('info', 'Reduce speed below 130 m/s before selecting hover.'); return false; }
@@ -819,6 +880,7 @@ export class FlightSimulation {
     this._updateBombAim();
     if (this.worldAuthority) {
       this._advanceCrewWeapons(dt);
+      advanceBattlefield(this, dt); advanceBosses(this, dt);
       this._advanceEnemies(dt); this._advanceHazards(dt); this._advanceProjectiles(dt); this._advanceNuclearBlasts(dt); this._advanceParatroopers(dt); this._advanceWaypoints();
       this._advanceGroundService(dt);
       if (!this.participants.size && this.player.health <= 0) {
@@ -838,6 +900,15 @@ export class FlightSimulation {
     this.effects = this.effects.filter(e => e.age < e.life);
     this.projectiles = this.projectiles.filter(p => p.life > 0);
     this._updateThreat();
+    this._captureCheckpoint();
+  }
+
+  _deployDefense(p, action) {
+    const result = deployCountermeasure(p, getAircraft(p.aircraft), action, this.projectiles);
+    if (!result.accepted) { if (p === this.player) this._event('info', result.reason); return false; }
+    this._effect(result.type === 'flare' ? 'flare' : 'smoke', p.x, p.y, p.z, result.type === 'ecm' ? 30 : 55, 2.2);
+    this._event('countermeasure', result.reason, { targetId: p.id, defense: result.type });
+    return true;
   }
 
   _advanceWaypoints() {
@@ -852,13 +923,17 @@ export class FlightSimulation {
 
   _updateLock(dt) {
     const p = this.player, previousTarget = this.selectedTarget;
-    // The selected contact still needs terrain masking beyond radar range. Reuse
-    // that exact result while updating all contacts and advancing its lock.
-    const previousVisible = !!previousTarget && lineOfSight(p, previousTarget, this.mission);
-    const terrainMasked = previousTarget && !previousVisible;
+    const performance = aircraftPerformance(p, this.aircraft), interference = this._interference;
+    // Contacts beyond missile range still need terrain masking inside the
+    // sensor envelope. A stale selection hundreds of kilometres away must not
+    // trace that entire distance every flight step.
+    const sensorRange = Math.max(2800, finite(this.aircraft.missileRange) * 1.8);
+    const previousInSensorRange = !!previousTarget && dist(p, previousTarget) <= sensorRange;
+    const previousVisible = previousInSensorRange && lineOfSight(p, previousTarget, this.mission);
+    const terrainMasked = previousInSensorRange && !previousVisible;
     for (const e of [...this.enemies, ...this._participantTargets(p.id)]) {
       const distance = dist(p, e);
-      const radarInRange = this.radarOn && distance < this.aircraft.missileRange * 1.8;
+      const radarInRange = performance.radarAvailable && this.radarOn && distance < this.aircraft.missileRange * 1.8 * (1 - interference * .6);
       const near = distance < 2800, alwaysDetected = !this.aircraft.radar || e.friendly;
       const visible = e === previousTarget ? previousVisible
         : (radarInRange || near && !alwaysDetected) && lineOfSight(p, e, this.mission);
@@ -867,16 +942,18 @@ export class FlightSimulation {
     }
     let target = previousTarget;
     if (!target || target.detected === false) { this._chooseTarget(); target = this.selectedTarget; }
-    if (!this.aircraft.radar || !this.radarOn || !target) {
-      this.lockReason = terrainMasked ? 'Terrain masks the contact' : !this.radarOn && this.aircraft.radar ? 'Radar is off' : 'Select a visible contact';
+    if (!performance.radarAvailable || !this.radarOn || !target) {
+      this.lockReason = terrainMasked ? 'Terrain masks the contact' : this.aircraft.radar && !performance.radarAvailable ? 'Radar damaged · guns remain available' : !this.radarOn && this.aircraft.radar ? 'Radar is off' : 'Select a visible contact';
       this.lockProgress = terrainMasked ? 0 : Math.max(0, this.lockProgress - dt * 2); return;
     }
     const d = dist(p, target), dir = direction(p);
     const dot = ((target.x - p.x) * dir.x + (target.y - p.y) * dir.y + (target.z - p.z) * dir.z) / Math.max(1, d);
-    const visible = target === previousTarget ? previousVisible : lineOfSight(p, target, this.mission);
-    this.lockReason = !visible ? 'Terrain masks the contact' : d > this.aircraft.missileRange ? 'Outside game missile range' : dot < 0.8 ? 'Point the nose toward the contact' : 'Acquiring track';
-    if (d <= this.aircraft.missileRange && dot > 0.8 && visible) this.lockProgress = Math.min(1, this.lockProgress + dt / this.aircraft.lockTime);
-    else this.lockProgress = visible ? Math.max(0, this.lockProgress - dt * 1.1) : 0;
+    const inSensorRange = d <= sensorRange;
+    const visible = target === previousTarget ? previousVisible : inSensorRange && lineOfSight(p, target, this.mission);
+    const range = this.aircraft.missileRange * (1 - interference * .45);
+    this.lockReason = !inSensorRange ? 'Outside game missile range' : !visible ? 'Terrain masks the contact' : d > range ? interference ? 'Interference limits radar range' : 'Outside game missile range' : dot < 0.8 ? 'Point the nose toward the contact' : interference ? 'Acquiring through interference' : 'Acquiring track';
+    if (d <= range && dot > 0.8 && visible) this.lockProgress = Math.min(1, this.lockProgress + dt / this.aircraft.lockTime * performance.lockRate * (1 - interference));
+    else this.lockProgress = visible || !inSensorRange ? Math.max(0, this.lockProgress - dt * 1.1) : 0;
   }
 
   _shoot(p, remote = false) {
@@ -891,7 +968,7 @@ export class FlightSimulation {
       const distance = dist(p, target);
       if (distance > gun.range || distance < 2) continue;
       const alignment = ((target.x - p.x) * dir.x + (target.y - p.y) * dir.y + (target.z - p.z) * dir.z) / distance;
-      const tolerance = cone + (target.type === 'balloon' ? 0.05 : target.type === 'bomber' ? 0.04 : 0);
+      const tolerance = cone + (target.bossId ? Math.asin(Math.min(.5, target.hitRadius / distance)) : target.type === 'balloon' ? 0.05 : target.type === 'bomber' ? 0.04 : 0);
       if (alignment > Math.cos(tolerance) && lineOfSight(p, target, this.mission)) {
         const score = (1 - alignment) * 15000 + distance;
         if (score < bestScore) { best = target; bestScore = score; }
@@ -961,7 +1038,7 @@ export class FlightSimulation {
   _launchMissile(p, target, remote = false) {
     const a = getAircraft(p.aircraft);
     if (a.passenger) { if (!remote) this._event('info', 'This passenger aircraft is unarmed.'); return false; }
-    if (!living(p) || !a.radar || p.missiles <= 0 || !living(target)) { if (!remote) this._event('info', p.missiles <= 0 ? 'No missiles remaining. Guns are still available.' : 'Select a target first.'); return false; }
+    if (!living(p) || !aircraftPerformance(p, a).radarAvailable || p.missiles <= 0 || !living(target)) { if (!remote) this._event('info', p.missiles <= 0 ? 'No missiles remaining. Guns are still available.' : 'Select a target with an operational radar.'); return false; }
     const state = remote ? this._remoteState(p) : this;
     if ((state.missileCooldown || 0) > 0) return false;
     if (remote && this.participants.size) {
@@ -981,7 +1058,7 @@ export class FlightSimulation {
     }
     state.missileCooldown = 0.7; p.missiles--;
     const dir = direction(p), speed = Math.max(460, p.speed + 360);
-    this.projectiles.push({ id: this._id('missile'), type: 'missile', x: p.x, y: p.y - 2, z: p.z, vx: dir.x * speed, vy: dir.y * speed, vz: dir.z * speed, speed, life: 24, owner, ownerLifeId: p.lifeId, targetId: target.id, targetPlayerId: this.participants.has(target.id) ? target.id : undefined, targetLifeId: target.lifeId, damage: a.missileDamage });
+    this.projectiles.push({ id: this._id('missile'), type: 'missile', seeker: missileSeekerFor(a, target), x: p.x, y: p.y - 2, z: p.z, vx: dir.x * speed, vy: dir.y * speed, vz: dir.z * speed, speed, life: 24, owner, ownerLifeId: p.lifeId, targetId: target.id, targetPlayerId: this.participants.has(target.id) ? target.id : undefined, targetLifeId: target.lifeId, damage: a.missileDamage });
     if (!remote) this._event('missile', 'Missile away');
     return true;
   }
@@ -1055,6 +1132,7 @@ export class FlightSimulation {
   }
 
   _damage(target, amount, weapon, attackerId = null, source = null) {
+    if (damageBossComponent(this, target, amount, weapon, attackerId)) return;
     const participant = this.participants.get(target?.id);
     if (participant) return this._damageParticipant(participant, amount, attackerId, weapon, source);
     if (!living(target)) return;
@@ -1077,16 +1155,18 @@ export class FlightSimulation {
   }
 
   _advanceEnemies(dt) {
-    for (const state of this.remoteWeapons.values()) {
+    for (const [id, state] of this.remoteWeapons) {
       state.gunCooldown = Math.max(0, state.gunCooldown - dt); state.missileCooldown = Math.max(0, state.missileCooldown - dt);
       state.payloadCooldown = Math.max(0, state.payloadCooldown - dt);
       state.countermeasureCooldown = Math.max(0, finite(state.countermeasureCooldown) - dt);
       state.gunHeat = Math.max(0, state.gunHeat - dt * 0.22);
+      if (!this.participants.has(id) && state.systems) advanceAircraftSystems({ systems: state.systems }, getAircraft(state.aircraft), dt);
     }
     const pilots = this.participants.size ? this._missionPilots()
       : [this.player, ...this.remotePlayers].filter(pilot => living(pilot));
     for (const e of this.enemies) {
       if (!living(e)) continue;
+      if (e.theaterControlled) continue;
       const a = getAircraft(e.aircraft); e.age += dt;
       if (e.friendly) {
         e.x += Math.sin(e.heading) * e.speed * dt; e.z += Math.cos(e.heading) * e.speed * dt;
@@ -1133,16 +1213,16 @@ export class FlightSimulation {
     }
   }
 
-  _enemyMissile(origin, victim) {
+  _enemyMissile(origin, victim, seeker = null) {
     const distance = Math.max(1, dist(origin, victim)), speed = 430;
-    this.projectiles.push({ id: this._id('enemy-missile'), type: 'missile', x: origin.x, y: origin.y + 8, z: origin.z, vx: (victim.x - origin.x) / distance * speed, vy: (victim.y - origin.y) / distance * speed, vz: (victim.z - origin.z) / distance * speed, speed, life: 18, owner: 'enemy', targetId: 'player', targetPlayerId: victim.id, targetLifeId: victim.lifeId, damage: this.settings.assist === 'expert' ? 45 : 25 });
+    this.projectiles.push({ id: this._id('enemy-missile'), type: 'missile', seeker: seeker || origin.seeker || missileSeekerFor(origin.aircraft || 'f4', victim, { ground: origin.type === 'sam' }), x: origin.x, y: origin.y + 8, z: origin.z, vx: (victim.x - origin.x) / distance * speed, vy: (victim.y - origin.y) / distance * speed, vz: (victim.z - origin.z) / distance * speed, speed, life: 18, owner: 'enemy', targetId: 'player', targetPlayerId: victim.id, targetLifeId: victim.lifeId, damage: this.settings.assist === 'expert' ? 45 : 25 });
     this.threat = 1;
   }
 
   _advanceHazards(dt) {
     const pilots = this._missionPilots();
     for (const target of this.targets) {
-      if (!target.hazard || !living(target)) continue;
+      if (!target.hazard || target.hazardDisabled || !living(target)) continue;
       target.fireTimer -= dt;
       const p = pilots.filter(pilot => !pilot.onGround).sort((a, b) => flatDist(a, target) - flatDist(b, target))[0];
       if (!p) continue;
@@ -1182,7 +1262,7 @@ export class FlightSimulation {
         } else if (projectile.owner === 'enemy') target = this.player;
         else target = [...this.enemies, ...this.targets].find(t => t.id === projectile.targetId && living(t));
         if (!living(target)) target = null;
-        if (target === this.player && this.countermeasureTime > 0) { projectile.life = 0; continue; }
+        if (target) tryDecoyMissile(projectile, target);
         // A seeker does not steer toward a target through a mountain. The
         // missile carries its existing momentum, then strikes the actual wall.
         if (target && !lineOfSight(projectile, target, this.mission, 3)) projectile.seekerLost = true;
@@ -1216,7 +1296,7 @@ export class FlightSimulation {
           : target || (projectile.targetPlayerId && projectile.targetPlayerId !== this.player.id ? this.remotePlayers.find(p => p.id === projectile.targetPlayerId) : this.player);
       } else if (projectile.type === 'missile') victim = target;
       if (victim && projectile.targetLifeId !== undefined && victim.lifeId !== projectile.targetLifeId) victim = null;
-      const hit = living(victim) ? segmentSphereTime(before, projectile, victim, projectile.type === 'missile' ? 65 : 38) : null;
+      const hit = living(victim) ? segmentSphereTime(before, projectile, victim, victim.bossId ? victim.hitRadius + 20 : projectile.type === 'missile' ? 65 : 38) : null;
       // Terrain is ordered against the swept proximity hit. End-point checks
       // alone let a fast missile cross a wall and damage the pilot behind it.
       if (hit !== null && (terrainHit === null || hit < terrainHit)) {
@@ -1353,21 +1433,25 @@ export class FlightSimulation {
   _advanceGroundService(dt) {
     const p = this.player, a = this.aircraft, service = this.groundService;
     const runwayIndex = runwayAt(p.x, p.z, this.mission, 0);
+    const captured = this.battlefield?.airfieldCaptured && this.battlefield.serviceRunway === runwayIndex;
     const eligible = this.worldAuthority && !this.multiplayer && !this.participants.size && !this.remotePlayers.length
-      && this.mission.kind === 'free' && living(p) && !p.crashed && p.onGround && runwayIndex >= 0
+      && (this.mission.kind === 'free' || captured) && living(p) && !p.crashed && p.onGround && runwayIndex >= 0
       && Math.abs(p.y - surfaceHeight(p.x, p.z, this.mission) - 3) < 4
       && p.speed < 1.5 && p.brake && p.throttle <= .15 && !this._hasPendingNuclearHazard()
       && this.gunCooldown <= 0 && this.payloadCooldown <= 0 && finite(this.missileCooldown) <= 0;
     if (!eligible) { Object.assign(service, { active: false, progress: 0, runwayIndex: -1, completed: false }); return; }
     if (service.runwayIndex !== runwayIndex) Object.assign(service, { active: false, progress: 0, runwayIndex, completed: false });
-    const needsService = p.health < a.health || p.fuel < 99 || p.ammo < (a.gun?.ammo || 0)
-      || p.missiles < a.missiles || p.bombs < a.bombs || a.id === 'c47' && (p.troopers < 24 || p.dropsRemaining < 2);
+    const stores = loadoutStores(a, p.loadout), systems = p.systems;
+    const needsService = p.health < a.health || p.fuel < 99 || p.ammo < stores.ammo
+      || p.missiles < stores.missiles || p.bombs < stores.bombs || a.id === 'c47' && (p.troopers < 24 || p.dropsRemaining < 2)
+      || systems && (systems.flares < systems.maxFlares || systems.chaff < systems.maxChaff || Object.values(systems.components).some(value => value < 1));
     if (service.completed || !needsService) { service.active = false; return; }
     if (!service.active) this._event('info', 'Ground crew working · keep idle thrust and brake set');
     service.active = true; service.progress = Math.min(1, service.progress + dt / service.duration);
     if (service.progress < 1) return;
-    Object.assign(p, { health: a.health, fuel: 100, ammo: a.gun?.ammo || 0, missiles: a.missiles, bombs: a.bombs,
+    Object.assign(p, { health: a.health, fuel: 100, ...stores,
       troopers: a.id === 'c47' ? 24 : 0, dropsRemaining: a.id === 'c47' ? 2 : 0, gunHeat: 0 });
+    repairAircraftSystems(p, a);
     service.active = false; service.completed = true;
     this._event('info', 'Ground service complete · fuel, airframe and stores restored');
   }
@@ -1452,6 +1536,8 @@ export class FlightSimulation {
   _updateOperation(dt) {
     const m = this.mission, g = m.goal, p = this.player, state = this.operationState;
     if (!state) return;
+    if (g.task === 'theater') { updateTheaterObjective(this, dt); return; }
+    if (g.task === 'boss') { updateBossObjective(this, dt); return; }
     if (g.task === 'passenger') { this._updatePassengerOperation(dt); return; }
     if (g.task === 'courier') {
       const stops = g.stops || [], index = stops[state.leg], runway = this._operationRunway(index, 'DELIVERY');
@@ -1745,7 +1831,9 @@ export class FlightSimulation {
     const id = p.id || p.playerId || 'teammate';
     if (!this.remoteWeapons.has(id)) {
       const a = getAircraft(p.aircraft);
-      this.remoteWeapons.set(id, { ammo: a.gun?.ammo || 0, missiles: a.missiles, bombs: a.bombs, troopers: a.id === 'c47' ? 24 : 0, dropsRemaining: 2, gunHeat: 0, gunCooldown: 0, missileCooldown: 0, payloadCooldown: 0 });
+      this.remoteWeapons.set(id, { ...loadoutStores(a, p.loadout), aircraft: a.id, loadout: normalizeLoadout(p.loadout, a),
+        systems: this.participants.has(id) ? p.systems : normalizeAircraftSystems(null, a, p.loadout),
+        troopers: a.id === 'c47' ? 24 : 0, dropsRemaining: 2, gunHeat: 0, gunCooldown: 0, missileCooldown: 0, payloadCooldown: 0 });
     }
     return this.remoteWeapons.get(id);
   }
@@ -1778,6 +1866,8 @@ export class FlightSimulation {
       p = { ...pose, aircraft: this.mission.aircraft, payload: normalizePayload(this.mission.aircraft, this.mission.payload), health: finite(pose.health, getAircraft(this.mission.aircraft).health), alive: pose.alive !== false };
     }
     const state = this._remoteState(p);
+    if (this.participants.has(p.id)) state.systems = p.systems;
+    else p.systems = state.systems;
     setAttitude(p, orientationOf(p));
     Object.assign(p, { ammo: state.ammo, missiles: state.missiles, bombs: state.bombs, troopers: state.troopers, dropsRemaining: state.dropsRemaining, gunHeat: state.gunHeat });
     const chosen = this._hostiles(p.id).find(t => t.id === (action?.targetId || p.targetId)) || (this.participants.size ? null : this.selectedTarget);
@@ -1785,23 +1875,23 @@ export class FlightSimulation {
     if (name === 'fire') result = this._shoot(p, true);
     else if (name === 'missile') result = this._launchMissile(p, chosen, true);
     else if (name === 'payload') result = this._payload(p, true);
-    else if (name === 'countermeasure') {
-      if (!getAircraft(p.aircraft).radar || state.countermeasureCooldown > 0) return false;
-      state.countermeasureCooldown = 6;
-      for (const projectile of this.projectiles) if (projectile.type === 'missile' && projectile.targetPlayerId === p.id && dist(projectile, p) < 2800) projectile.life = 0;
-      this._effect('flare', p.x, p.y, p.z, 60, 2.2); result = true;
-    }
+    else if (['countermeasure', 'flare', 'chaff', 'ecm'].includes(name)) result = this._deployDefense(p, name);
     for (const key of ['ammo', 'missiles', 'bombs', 'troopers', 'dropsRemaining', 'gunHeat']) state[key] = p[key];
     return result;
   }
 
-  getSnapshot() {
+  getSnapshot({ complete = false } = {}) {
     const weaponStores = {};
-    for (const [id, stores] of this.remoteWeapons) weaponStores[id] = { ammo: stores.ammo, missiles: stores.missiles, bombs: stores.bombs, troopers: stores.troopers, dropsRemaining: stores.dropsRemaining };
-    return copy({ version: this.participants.size ? 2 : 1, runId: this.multiplayer?.runId, missionId: this.mission.id, time: this.time, enemies: this.enemies, targets: this.targets, projectiles: this.projectiles.slice(-180), effects: this.effects.slice(-60), paratroopers: this.paratroopers, waypointIndex: this.waypointIndex, navigationTarget: this.navigationTarget, status: this.status, phase: this.phase, objective: this.objective, hint: this.hint, progress: this.progress, score: this.score, defense: this.defense, escortTime: this.escortTime, dropsLanded: this.dropsLanded, ending: this.ending, endingText: this.endingText, events: this.events.slice(-12), remoteDamage: this.remoteDamage, weaponStores,
+    for (const [id, stores] of this.remoteWeapons) weaponStores[id] = { ammo: stores.ammo, missiles: stores.missiles, bombs: stores.bombs, troopers: stores.troopers, dropsRemaining: stores.dropsRemaining,
+      systems: stores.systems, loadout: stores.loadout };
+    const nuclearEffects = this.effects.filter(effect => effect.type === 'nuclear'), remainingEffects = Math.max(0, 60 - nuclearEffects.length);
+    const publishedEffects = [...nuclearEffects, ...(remainingEffects ? this.effects.filter(effect => effect.type !== 'nuclear').slice(-remainingEffects) : [])];
+    const snapshot = { version: this.participants.size ? 2 : 1, runId: this.multiplayer?.runId, missionId: this.mission.id, time: this.time, enemies: this.enemies, targets: this.targets, projectiles: complete ? this.projectiles : this.projectiles.slice(-180), effects: complete ? this.effects : publishedEffects, paratroopers: this.paratroopers, waypointIndex: this.waypointIndex, navigationTarget: this.navigationTarget, status: this.status, phase: this.phase, objective: this.objective, hint: this.hint, progress: this.progress, score: this.score, defense: this.defense, escortTime: this.escortTime, dropsLanded: this.dropsLanded, ending: this.ending, endingText: this.endingText, events: this.events.slice(-12), remoteDamage: this.remoteDamage, weaponStores,
       nuclearRelease: this.nuclearRelease, operationState: this.operationState, passengerState: this.passengerState, sortieStats: this.sortieStats,
+      battlefield: this.battlefield, bosses: this.bosses, bossState: this.bossState,
       ...(this.participants.size ? { participants: [...this.participants.values()].map(record => ({ ...record, pose: { ...record.pose }, stores: { ammo: record.pose.ammo, missiles: record.pose.missiles, bombs: record.pose.bombs, troopers: record.pose.troopers, dropsRemaining: record.pose.dropsRemaining } })), round: this.round } : {}),
-      ...(this.crew ? { player: this.player, crew: this.crew } : {}) });
+      ...(this.crew ? { player: this.player, crew: this.crew } : {}) };
+    return complete ? copy(snapshot) : boundedWorldSnapshot(snapshot, this._missionPilots());
   }
 
   applySnapshot(snapshot) {
@@ -1812,8 +1902,8 @@ export class FlightSimulation {
     if (this.participants.size && snapshot.runId && this.multiplayer.runId && snapshot.runId !== this.multiplayer.runId) return false;
     if (this.participants.size && finite(snapshot.time) < finite(this._lastSnapshotTime, -Infinity)) return false;
     this.worldAuthority = false;
-    for (const key of ['enemies', 'targets', 'projectiles', 'effects', 'paratroopers', 'events']) if (Array.isArray(snapshot[key])) this[key] = copy(snapshot[key]);
-    for (const key of ['waypointIndex', 'navigationTarget', 'phase', 'objective', 'hint', 'progress', 'score', 'defense', 'escortTime', 'dropsLanded', 'ending', 'endingText', 'nuclearRelease', 'operationState', 'passengerState']) if (snapshot[key] !== undefined) this[key] = copy(snapshot[key]);
+    for (const key of ['enemies', 'targets', 'projectiles', 'effects', 'paratroopers', 'events', 'bosses']) if (Array.isArray(snapshot[key])) this[key] = copy(snapshot[key]);
+    for (const key of ['waypointIndex', 'navigationTarget', 'phase', 'objective', 'hint', 'progress', 'score', 'defense', 'escortTime', 'dropsLanded', 'ending', 'endingText', 'nuclearRelease', 'operationState', 'passengerState', 'battlefield', 'bossState']) if (snapshot[key] !== undefined) this[key] = copy(snapshot[key]);
     if (this.crew) {
       if (snapshot.sortieStats) this.sortieStats = copy(snapshot.sortieStats);
       Object.assign(this.player, copy(snapshot.player), { aircraft: this.mission.aircraft });
@@ -1833,7 +1923,7 @@ export class FlightSimulation {
         Object.assign(record, copy(incoming));
         if (local) {
           if (newLife) {
-            this.player = createPilot(record.aircraft, record.spawn, record.id, record.lifeId, record.payload);
+            this.player = createPilot(record.aircraft, record.spawn, record.id, record.lifeId, record.payload, record.loadout);
             if (record.pose) Object.assign(this.player, copy(record.pose));
             setAttitude(this.player, orientationOf(this.player));
             this._receivedDamage = 0; this.gunCooldown = 0; this.missileCooldown = 0; this.payloadCooldown = 0;
@@ -1853,6 +1943,8 @@ export class FlightSimulation {
           }
           Object.assign(this.player, { lifeId: record.lifeId, health: record.health, alive: record.alive, damageId: record.damageId, lastDamage: record.lastDamage || null,
             aircraft: record.aircraft, payload: normalizePayload(record.aircraft, record.payload), crashed: record.alive ? this.player.crashed : true, team: record.team });
+          this.player.loadout = normalizeLoadout(record.loadout, record.aircraft);
+          this.player.systems = normalizeAircraftSystems(record.pose?.systems, record.aircraft, this.player.loadout);
           for (const key of ['ammo', 'missiles', 'bombs', 'troopers', 'dropsRemaining'])
             if (Number.isFinite(record.stores?.[key])) this.player[key] = Math.max(0, record.stores[key]);
           record.pose = this.player;
@@ -1866,6 +1958,7 @@ export class FlightSimulation {
     if (this.player.health > 0 && !this.player.crashed) this.status = snapshot.status;
     const stores = snapshot.weaponStores?.[this.player.id];
     if (stores) for (const key of ['ammo', 'missiles', 'bombs', 'troopers', 'dropsRemaining']) if (Number.isFinite(stores[key])) this.player[key] = Math.max(0, stores[key]);
+    if (stores?.systems) this.player.systems = normalizeAircraftSystems(stores.systems, this.player.aircraft, stores.loadout);
     const totalDamage = finite(snapshot.remoteDamage?.[this.player.id]);
     if (totalDamage > finite(this._receivedDamage)) { this.player.health = Math.max(0, this.player.health - (totalDamage - finite(this._receivedDamage))); this._receivedDamage = totalDamage; }
     return true;

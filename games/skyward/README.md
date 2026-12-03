@@ -1,10 +1,10 @@
 # SKYWARD · A Century of Flight
 
-A standalone game in the Daily Flyer collection, on the isolated `feat/skyward-flight` branch. SKYWARD follows pilots' logbooks across eighteen sorties, from an unarmed Avro 504 to a fictional future B-2 finale. **v0.10.0 adds team dogfights, four-pilot co-op, five aircraft, emergency bailouts, larger desktop flight controls and smoother terrain rendering.** The hangar has 20 aircraft, including the passenger Boeing 767. The solo board offers six flying challenges and three airport-to-airport passenger services.
+A standalone game in the Daily Flyer collection, on the isolated `feat/skyward-flight` branch. SKYWARD follows pilots' logbooks across eighteen campaign sorties, from an unarmed Avro 504 to a fictional future B-2 finale. **v0.12.0 adds living ground battles, reactive missions, aircraft systems and loadouts, differentiated countermeasures, five regional landscapes and three component-based airborne bosses.** The hangar has 20 flyable aircraft. The Operations board now has 15 assignments, including the existing flying challenges and passenger services.
 
 The v0.6.1 combat feedback (directional hit warnings, impact/explosion audio, camera reactions and damage smoke) and v0.6 multiplayer modes remain available: dogfights, shared free flight, campaign squadrons, the two-person AC-130 operation, carrier starts and Razorback Canyons terrain cover. Historical aircraft and settings provide context; flight performance, routes, weapons, radar, and procedures are simplified game systems.
 
-Skyward 0.11.0 adds distinct sounds for every engine, adjustable outside views that fit the airframe in steep climbs, mouse look, a flight-controls reference, and revised lighting and explosions.
+The distinct engine sounds, adjustable outside views, mouse look, flight-controls reference, lighting and explosions introduced in v0.11.0 remain available.
 
 ## Run
 
@@ -21,10 +21,16 @@ For large-screen testing and graphics changes, use the [DFE 3D performance guide
 
 ## Operations and the flight log
 
-**Operations** is a solo flight board with six authored challenges and three passenger routes. All are available immediately, with fixed aircraft and weather.
+**Operations** has four groups: Theater operations, Boss encounters, Flying challenges and Passenger flights. All 15 assignments are available immediately. Solo flights have authored aircraft and weather; the six new theater/boss operations allow a supported role loadout and are also available through **Multiplayer → Mission squadron**.
 
 | Operation | Aircraft | Flight problem |
 | --- | --- | --- |
+| Breakwater | F/A-18C | Support a fighting ground column, capture an airfield and respond to a bomber attack on the carrier |
+| Broken Signal | F-16C | Protect reconnaissance, identify a moving command convoy and adapt to interference or loss of the reconnaissance aircraft |
+| Long Way Home | F/A-18C | Finish a strike with reduced fuel and existing wear, then protect the home runway or divert |
+| Iron Anvil | F/A-18C | Disable a fortress's attack payload or both engine groups; radar and batteries create optional tactical openings |
+| Undertow | F/A-18C | Stop an airborne carrier, silence finite escort launches and divert its descent or secure an evacuation corridor |
+| Dead Air | F/A-18C | Weaken a command aircraft's interference by disabling its separate antenna arrays, then recover |
 | Ridge Runner | F-16 | Fly eight canyon gates in order, then climb out and recover at the plateau airfield |
 | The Mail Run | C-47 | Depart West Field, land and unload at Mill Field, then take off for the delivery at Orchard Field |
 | Coastwatch | F-15 | Clear two successive fighter patrols, preserve weapons for the second pair, then return and land |
@@ -35,11 +41,40 @@ For large-screen testing and graphics changes, use the [DFE 3D performance guide
 | Evening Arrival · SK204 | Boeing 767 | Fly 204 passengers from Hillford to Westhaven with an evening crosswind |
 | Night Service · SK311 | Boeing 767 | Carry a full cabin of 216 passengers from Eastmere to Kingsbridge after dark |
 
-Every operation ends with a real new landing, idle thrust, and a braked stop at the named destination. The courier needs four stationary seconds to unload at each delivery field; moving interrupts unloading. A flyby, touchdown at the wrong field, or merely starting on the ground does not count. Combat objectives lead into a return phase instead of immediately opening the result screen. Route gates use swept movement checks so a fast aircraft cannot skip through a gate between frames. The second Coastwatch patrol spawns only once.
+Successful operations end with a real new landing, idle thrust, and a braked stop at an available destination. The courier needs four stationary seconds to unload at each delivery field; moving interrupts unloading. A flyby, touchdown at the wrong field, or merely starting on the ground does not count. Combat objectives lead into a return phase instead of immediately opening the result screen. Route gates use swept movement checks so a fast aircraft cannot skip through a gate between frames. The second Coastwatch patrol spawns only once. Theater missions retain partial outcomes and valid diversion routes when a secondary objective is lost; the active battlefield can still destroy an objective while you are returning.
 
-**Bronze** requires completion. **Silver** and **Gold** add the time and remaining-airframe requirements shown in the briefing. The clock covers the whole sortie through landing; there is no time-out. Personal bests rank medal first, then elapsed time, then remaining health. Comparisons use the same aircraft, handling, auto-level, loadout, weather and authored medal rules. Changing handling during a flight keeps the attempt in history but makes it ineligible for a medal or record.
+**Bronze** requires completion. **Silver** and **Gold** add the time and remaining-airframe requirements shown in the briefing. The medal clock covers the whole sortie through landing and never ends the flight itself. Moving enemies, attacks and objective deadlines in the six new operations can change or lose the mission. Personal bests rank medal first, then elapsed time, then remaining health. Comparisons use the same aircraft, handling, auto-level, loadout, weather and authored medal rules. Changing handling or resuming a checkpoint keeps a useful flight log but makes that attempt ineligible for a medal or record.
 
 **Flight log** is available from the main menu and solo debrief. It keeps the most recent 24 solo flights, operation bests, and lifetime/per-aircraft totals for time airborne, distance, landings and objectives. Touchdown reports include descent rate and a game quality label. End a free flight from the pause menu to record it; unfinished restarts are marked as ended, and flights ended before ten seconds are omitted. Multiplayer and AC-130 crew scores retain their existing room log rather than entering this solo history. History saves only in this browser under a separate storage key; campaign progress is not overwritten. When browser storage fails, the current tab retains the result and tells the pilot it could not persist it.
+
+## Living theaters and airborne bosses
+
+Ground units have faction, health, routes and orders. Allied armor and hostile armor/artillery fight independently of the player; their shots and losses appear in both renderers. Artillery and blocking armor can pin transports. Destroying a radar disables its dependent SAM, while independent launchers continue firing. Capturing Breakwater requires an actual surviving transport at the cleared airfield. NPC combat does not award player kills.
+
+Mission changes follow the battle: Breakwater announces a bomber counterattack; Broken Signal interrupts long-range targeting and retains visual identification and relay alternatives; Long Way Home closes a threatened runway and keeps an alternate field available. Radio captions, mission details and the briefing map explain the current objective. In mission squadrons, the host owns the battle, reinforcements and phase changes, and a surviving wingmate can complete recovery after the host loses an aircraft.
+
+Bosses expose individual radar, turret, engine, bay, payload, flight-control or antenna components. Their visible positions and hit volumes share the full aircraft attitude. Disabling a component changes the encounter: turrets leave an approach open, radar weakens attack accuracy, bays stop their reserve launches, engines slow the platform and antennas reduce interference. Escort reserves are finite. Undertow changes its objective during descent: an early diversion follows the offshore channel, and full success requires an actual impact over water. A late diversion can still leave a damaged harbor or lose the fleet. Each encounter ends with recovery after its combat outcome.
+
+New solo operations save an in-memory checkpoint at mission transitions; boss encounters also retain an initial checkpoint. Use **Pause → Resume from checkpoint**, or the failed-flight result, to restore aircraft condition, stores and the shared mission state. Checkpoints belong to the current tab and sortie, do not apply to multiplayer, and do not create medal records.
+
+## Aircraft systems and defenses
+
+Choose a role loadout before a free flight, a new operation or an independent multiplayer sortie. The available choices depend on the aircraft; passenger and other unarmed aircraft remain unarmed.
+
+| Loadout | Tradeoff |
+| --- | --- |
+| Standard | Original stores and familiar handling |
+| Interception | Trade bombs and some cannon ammunition for missiles and lighter handling |
+| Ground support | Trade some missiles for bombs, accepting a heavier aircraft |
+| Recon / endurance | Reduce weapons for efficient cruise and recovery range |
+
+Accepted combat damage can degrade engines, flight controls, radar or landing gear. These conditions affect thrust, maneuvering, locking and gear operation. Failed gear can still be lowered through emergency extension. Afterburner-capable aircraft consume more fuel above the afterburner throttle threshold. The systems display shows component condition and engine load; F-16, F/A-18 and A-10 control surfaces respond to flight input and flaps.
+
+Heat-seeking and radar-guided missiles react to different defenses. **J** releases a flare, **K** releases chaff, **E** activates ECM on equipped aircraft, and **X / DEFEND** chooses an appropriate available defense. Flare and chaff stores are finite; ECM has an activation window and cooldown. A successful decoy breaks steering but leaves a moving missile that can still collide. A very late release or the wrong type offers no blanket protection. Threat warnings identify seeker type and bearing. All shortcuts can be rebound in Setup; phones retain a DEFEND button beside the flight controls as well as explicit defenses in SYSTEMS.
+
+## Regional landscapes
+
+Free flight includes **Breakwater Coast**, **Greywall Alps**, **Meridian River**, **Sable Frontier** and **Northglass Fjords**, alongside the original terrain choices. Each has different landforms, colors and landmarks: harbors and islands, mountain valleys and a dam, industrial riverbanks and bridges, desert mesas and communications installations, or snowy fjords and isolated stations. Terrain, radar masking, projectile collision and both renderers use the same regional surface. Roads, convoys and installations provide scale close to the ground. The new operations use these regions; the existing multiplayer arena map choices remain the canyon and islands.
 
 ## Passenger flying
 
@@ -55,7 +90,7 @@ Grass fields, regional fields, modern air stations, passenger airports, and carr
 
 Passenger airports add a terminal and concourse, gates and jetbridges, a parallel taxiway with exits, apron markings, access roads, parking and nearby settlement and field patterns. Airport ground shaping and exclusion zones keep procedural trees and buildings out of the pavement. Shared placements keep software and WebGL layouts consistent.
 
-In **solo Free flight**, land on an airfield or carrier, reduce thrust to idle, set the brake, and remain stopped for eight seconds. Ground crew restore fuel, airframe and the selected aircraft's original stores. Moving, firing, leaving the runway or an outstanding nuclear hazard cancels servicing. It cannot refill an aircraft in midair, add weapons that aircraft did not have, or replenish campaign/operation/multiplayer loadouts. Nearby fields are marked for navigation. Ground-service progress and instructions use the existing NAV panel; the default mobile flight view gains no new panel.
+In **solo Free flight**, or at the captured Breakwater airfield, land, reduce thrust to idle, set the brake, and remain stopped for eight seconds. Ground crew restore fuel, airframe, components, defensive stores and the selected role loadout. Moving, firing, leaving the runway or an outstanding nuclear hazard cancels servicing. It cannot refill an aircraft in midair, add unsupported equipment or change the loadout. Other campaign/operation and multiplayer flights do not receive this service. Nearby fields are marked for navigation; service progress uses the existing NAV guidance.
 
 ## Mobile cockpit and B-2 payloads
 

@@ -72,16 +72,17 @@ export function makeAircraft(profile = 'avro504', faction = 'player') {
     const groundOffset = gearBounds && !gearBounds.isEmpty() ? 3 + gearBounds.min.y : 1.3;
     group.userData = {
       kind, span: data.span, length: data.length, fixedGear: data.fixedGear, groundOffset,
-      detail, modelRevision: 2, geometryStats: aircraftGeometryStats(group),
+      detail, modelRevision: 3, geometryStats: aircraftGeometryStats(group),
     };
     prototypes.set(key, group);
   }
   const result = prototypes.get(key).clone(true);
-  result.userData = { ...result.userData, propellers: [], exhausts: [], gear: null };
+  result.userData = { ...result.userData, propellers: [], exhausts: [], controlSurfaces: [], gear: null };
   result.traverse(part => {
     if (part.name.startsWith('prop-') && part.isGroup) result.userData.propellers.push(part);
     if (part.name.startsWith('exhaust-')) result.userData.exhausts.push(part);
     if (part.name === 'gear') result.userData.gear = part;
+    if (part.userData.surfaceRole) result.userData.controlSurfaces.push(part);
   });
   if (kind === 'f14') result.userData.sweepWings = [
     result.getObjectByName('sweep-wing-left'), result.getObjectByName('sweep-wing-right'),
@@ -97,6 +98,12 @@ export function animateAircraft(plane, pose, dt, time = 0) {
     const disc = prop.getObjectByName('prop-disc'); if (disc) disc.visible = engine;
   }
   if (data.gear) data.gear.visible = data.fixedGear || pose?.gear !== false;
+  const input = pose?.controlInput || {}, roll = THREE.MathUtils.clamp(input.roll || 0, -1, 1), pitch = THREE.MathUtils.clamp(input.pitch || 0, -1, 1);
+  for (const surface of data.controlSurfaces || []) {
+    const side = surface.userData.surfaceSide;
+    const target = surface.userData.surfaceRole === 'flap' ? (pose?.flaps ? -.42 : 0) - side * roll * .3 : pitch * .32 + side * roll * .06;
+    surface.rotation.x += (target - surface.rotation.x) * (1 - Math.exp(-Math.max(0, dt) * 18));
+  }
   for (const exhaust of data.exhausts || []) {
     exhaust.visible = engine && throttle > (exhaust.userData.minThrottle ?? .16);
     exhaust.scale.set(1, Math.max(.2, throttle * (.85 + Math.sin(time * 37) * .06)), 1);

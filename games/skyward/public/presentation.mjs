@@ -8,7 +8,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const poseFields = ['x', 'y', 'z', 'heading', 'pitch', 'roll', 'speed', 'verticalSpeed', 'vx', 'vy', 'vz', 'age'];
 const angles = new Set(['heading', 'pitch', 'roll']);
 const hasAttitude = pose => isOrientation(pose.orientation) || Number.isFinite(pose.heading) || Number.isFinite(pose.pitch) || Number.isFinite(pose.roll);
-const groups = ['enemies', 'targets', 'projectiles', 'effects', 'paratroopers'];
+const groups = ['enemies', 'targets', 'projectiles', 'effects', 'paratroopers', 'bosses'];
 
 export class FixedStepClock {
   constructor() { this.reset(); }

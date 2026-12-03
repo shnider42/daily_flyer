@@ -1,6 +1,7 @@
 /* Shared terrain presentation: world-aligned cells, closed LOD seams, stable
  * surface colors and small scale references. Heights always come from physics. */
 import {isPassengerAirport,airportGroundDistance} from './airfield-layout.mjs';
+import {regionOf} from './theater-regions.mjs';
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const mix=(a,b,t)=>a+(b-a)*t;
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
@@ -60,7 +61,10 @@ function firstEdge(row,target){
 }
 
 export function terrainMeshSettings(mission={},quality='medium',software=false){
-  const canyon=mission.biome==='canyon',low=quality==='low';
+  const regional=!!regionOf(mission),canyon=mission.biome==='canyon'||regional,low=quality==='low';
+  // Canvas pays per projected face. Keep collision-matching near cells, then
+  // step down distant regional land sooner; WebGL retains its full density.
+  if(regional&&software)return {cell:64,focusStep:256,near:low?448:640,middle:1536,far:4096};
   return {cell:canyon?64:software?(low?192:160):128,focusStep:canyon?256:software?(low?192:160):384,
     near:canyon?(software?(low?640:896):(low?1152:1664)):software?320:640,
     middle:canyon?(software?2304:4096):software?1600:3000,
@@ -147,8 +151,9 @@ export function terrainColor(x,y,z,slope,biome,palette){
   // Authored farm plots near airports supply crisp field boundaries instead.
   const broad=groundNoise(x,z,2300),patch=groundNoise(x+7100,z-3300,950),shade=groundNoise(x-4500,z+2600,4200)*.28;
   const base=a.map((value,i)=>mix(mix(mix(value,b[i],broad),c[i],patch*.35),d[i],shade)),variation=.94+.045*Math.sin(x*.0018+z*.0012)+.025*Math.sin(z*.005);
-  const cliff=clamp((slope-.25)*.75,0,.72),snow=biome==='desert'?0:clamp((y-2100)/1100,0,.9);
-  return base.map((v,i)=>mix(mix(v*variation,[137,143,130][i],cliff),[225,228,216][i],snow));
+  const cliff=clamp((slope-.25)*.75,0,.72),snow=biome==='desert'?0:biome==='arctic'?clamp(y/450,0,.95):biome==='alpine'?clamp((y-1100)/900,0,.92):clamp((y-2100)/1100,0,.9);
+  const snowColor=a[0]<80?[94,118,139]:[225,228,216];
+  return base.map((v,i)=>mix(mix(v*variation,[137,143,130][i],cliff),snowColor[i],snow));
 }
 
 /** Worker-friendly GPU buffers, including normals and linear vertex colors.
@@ -190,19 +195,19 @@ export function packTerrainGeometry(mesh,mission,palette){
   palette=palette.map(rgb);
   for(let i=0;i<mesh.vertices.length;i++){
     const k=i*3,slope=Math.hypot(normals[k],normals[k+2])/Math.max(.01,Math.abs(normals[k+1]));
-    const tint=terrainColor(positions[k],positions[k+1],positions[k+2],slope,mission.biome,palette);colors[k]=linear(tint[0]);colors[k+1]=linear(tint[1]);colors[k+2]=linear(tint[2]);
+    const tint=terrainColor(positions[k],positions[k+1],positions[k+2],slope,regionOf(mission)?.id||mission.biome,palette);colors[k]=linear(tint[0]);colors[k+1]=linear(tint[1]);colors[k+2]=linear(tint[2]);
   }
   return {positions,normals,colors,indices};
 }
 
 export function colorSoftwareTerrain(mesh,mission,palette){
   const normals=smoothTerrainNormals(mesh),colors=new Uint8Array(mesh.vertices.length*3);
-  const channel=mission.biome==='canyon'||mission.biome==='mountains'||mission.biome==='desert'?1:0;
+  const channel=mission.biome==='canyon'||mission.biome==='mountains'||mission.biome==='desert'||regionOf(mission)?1:0;
   palette=palette.map(rgb);
   for(let i=0;i<mesh.vertices.length;i++){
     const [x,y,z]=mesh.vertices[i],k=i*3,ny=normals[k+1];
     const slope=Math.hypot(normals[k],normals[k+2])/Math.max(.01,ny);
-    const tint=terrainColor(x,y,z,slope,mission.biome,palette);
+    const tint=terrainColor(x,y,z,slope,regionOf(mission)?.id||mission.biome,palette);
     const light=.78+.31*Math.max(0,-normals[k]*.55+ny*.8+normals[k+2]*.22);
     const cover=.88+detailAt(x,z,channel)*.24;
     for(let c=0;c<3;c++)colors[k+c]=Math.round(clamp(tint[c]*light*cover,0,255));
@@ -214,13 +219,14 @@ export function colorSoftwareTerrain(mesh,mission,palette){
 export function sceneryClearance(x,z,mission,padding=65){
   for(const r of mission.runways||[]){const dx=x-r.x,dz=z-r.z,c=Math.cos(r.heading||0),s=Math.sin(r.heading||0);const across=dx*c-dz*s,along=dx*s+dz*c;if(Math.abs(across)<(r.width||45)*.5+padding&&Math.abs(along)<(r.length||1000)*.5+padding)return false;if(isPassengerAirport(r)&&airportGroundDistance(across,along,r)<padding+400)return false;}
   if(mission.kind==='gunship')for(const t of mission.targets||[])if(Math.hypot(x-t.x,z-t.z)<100)return false;
+  for(const road of mission.theater?.roads||[])for(let i=1;i<(road.points||[]).length;i++){const a=road.points[i-1],b=road.points[i],dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;if(!len)continue;const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/len,0,1);if(Math.hypot(x-a.x-dx*t,z-a.z-dz*t)<(road.width||30)*.5+padding*.3)return false;}
   return true;
 }
 
 /** Stable small objects provide optic flow and a familiar scale near the
  * ground. They are decoration, never a substitute for a terrain wall. */
 export function groundDetails(x,z,mission,sampleHeight,limit=384){
-  const cell=144,ax=Math.round(x/288)*288,az=Math.round(z/288)*288,out=[],canyon=mission.biome==='canyon',dry=canyon||mission.biome==='desert';
+  const cell=144,ax=Math.round(x/288)*288,az=Math.round(z/288)*288,out=[],canyon=mission.biome==='canyon',frozen=regionOf(mission)?.id==='arctic',dry=canyon||mission.biome==='desert'||frozen;
   for(let iz=-8;iz<=8;iz++)for(let ix=-8;ix<=8;ix++){
     const gx=Math.round(ax/cell)+ix,gz=Math.round(az/cell)+iz,px=gx*cell+(hash(gx,gz)-.5)*cell*.7,pz=gz*cell+(hash(gz+71,gx-13)-.5)*cell*.7;
     if(Math.hypot(px-x,pz-z)>1300||!sceneryClearance(px,pz,mission))continue;
@@ -228,7 +234,7 @@ export function groundDetails(x,z,mission,sampleHeight,limit=384){
     const slope=Math.max(Math.abs(sampleHeight(px+12,pz)-y),Math.abs(sampleHeight(px,pz+12)-y))/12;
     if(slope>.42)continue;
     const seed=hash(gx-71,gz+93),size=(dry?3.1:4.5)+seed*(dry?4.8:7);
-    out.push({x:px,y,z:pz,size,kind:dry||slope>.25?'rock':'tree',angle:seed*TAU,color:dry?'#867d65':'#496d54'});
+    out.push({x:px,y,z:pz,size,kind:dry||slope>.25?'rock':'tree',angle:seed*TAU,color:frozen?'#b7cbd0':dry?'#867d65':'#496d54'});
   }
   out.sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));return out.slice(0,limit);
 }

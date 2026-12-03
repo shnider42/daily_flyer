@@ -1,6 +1,7 @@
 // One surface for rendering, flight collision, weapons and radar masking.
 // Canyon cells use the same fixed diagonal as the terrain meshes. A mountain
 // that hides a contact on screen therefore also intercepts its missile.
+import {regionOf,regionHeight} from './theater-regions.mjs';
 import { basis, orientationOf } from './orientation.mjs';
 import { modeledAirframeBounds } from './airframes.mjs';
 import { isPassengerAirport, airportGroundBounds, airportGroundDistance } from './airfield-layout.mjs';
@@ -88,7 +89,9 @@ export function terrainGridHeight(x, z, mission = {}) {
   x = finite(x); z = finite(z);
   let height;
   const biome = biomeOf(mission);
-  if (biome === 'canyon') {
+  const authored=regionHeight(x,z,mission);
+  if(authored!==null)height=authored;
+  else if (biome === 'canyon') {
     const main = 550 * Math.sin(z / 1700) + 210 * Math.sin(z / 680);
     const mainSlope = 550 / 1700 * Math.cos(z / 1700) + 210 / 680 * Math.cos(z / 680);
     const branch = 2200 + x * 0.45 + 420 * Math.sin(x / 1100);
@@ -146,7 +149,7 @@ export function terrainGridHeight(x, z, mission = {}) {
 /** Negative height is open water; sea level is zero. */
 export function terrainHeight(x, z, mission = {}) {
   x = finite(x); z = finite(z);
-  if (biomeOf(mission) !== 'canyon') return terrainGridHeight(x, z, mission);
+  if (biomeOf(mission) !== 'canyon' && !regionOf(mission)) return terrainGridHeight(x, z, mission);
   const size = TERRAIN_CELL_SIZE, x0 = Math.floor(x / size) * size, z0 = Math.floor(z / size) * size;
   const fx = (x - x0) / size, fz = (z - z0) / size;
   if (fx === 0 && fz === 0) return terrainGridHeight(x0, z0, mission);
@@ -166,7 +169,7 @@ export function surfaceHeight(x, z, mission = {}) {
 
 function segmentCuts(a, b, mission) {
   const cuts = [0, 1], dx = b.x - a.x, dz = b.z - a.z;
-  if (biomeOf(mission) === 'canyon') {
+  if (biomeOf(mission) === 'canyon' || regionOf(mission)) {
     const size = TERRAIN_CELL_SIZE;
     for (const axis of ['x', 'z']) {
       const delta = b[axis] - a[axis];

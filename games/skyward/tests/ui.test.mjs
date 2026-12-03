@@ -32,12 +32,12 @@ test('existing preferences adopt dual-thumb defaults; explicit pitch choices and
   ]);
   const storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
   const s=loadSettings(storage);
-  assert.equal(VERSION,'0.11.0');assert.equal(s.assist,'expert');assert.equal(s.sound,false);assert.equal(s.stickSize,130);assert.equal(s.touchPitch,'pull');assert.equal(DEFAULTS.stickSize,120);
+  assert.equal(VERSION,'0.12.0');assert.equal(s.assist,'expert');assert.equal(s.sound,false);assert.equal(s.stickSize,130);assert.equal(s.touchPitch,'pull');assert.equal(DEFAULTS.stickSize,120);
   for(const legacy of ['invertPitch','lookSensitivity','lookPad'])assert.equal(legacy in s,false,legacy+' must not keep the removed look-stick scheme');
   for(const invertPitch of [false,true])assert.equal(normalizeSettings({invertPitch}).touchPitch,'pull');assert.equal(s.theme,'night');
   assert.deepEqual(s.keyBindings,DEFAULT_KEY_BINDINGS);assert.notEqual(s.keyBindings,DEFAULT_KEY_BINDINGS);
   const originalLogbook=data.get('dfe.skyward.logbook.v1');
-  s.theme='day';s.touchPitch='push';s.keyBindings={...s.keyBindings,pitchUp:'KeyI',fire:'KeyJ'};
+  s.theme='day';s.touchPitch='push';s.keyBindings={...s.keyBindings,pitchUp:'KeyI',fire:'KeyJ',flare:'Space'};
   assert.equal(saveSettings(s,storage),true);
   assert.deepEqual(loadSettings(storage),s);
   assert.equal(data.get('dfe.skyward.logbook.v1'),originalLogbook);assert.deepEqual(loadProgress(storage),progress);
@@ -127,7 +127,7 @@ test('keyboard throttle uses elapsed time, clamps to range, and auto-repeat neve
 test('remapping movement, guns and actions removes old keys and old aliases have no hidden effects',()=>withControls(({c,window,actions})=>{
   c.settings=normalizeSettings({...c.settings,keyBindings:{...c.settings.keyBindings,pitchUp:'KeyI',yawLeft:'KeyQ',throttleUp:'ShiftLeft',fire:'KeyJ',gear:'Digit1',startup:'Digit2'}});
   c.setThrottle(.5);
-  for(const code of ['ArrowDown','KeyA','KeyW','Space','KeyG','Enter','KeyE','ControlLeft','Tab']){
+  for(const code of ['ArrowDown','KeyA','KeyW','Space','KeyG','Enter','ControlLeft','Tab']){
     const event=window.dispatch('keydown',{code});assert.equal(event.defaultPrevented,false,code);
   }
   assert.deepEqual(c.read(1),{roll:0,pitch:0,yaw:0,throttle:.5,fire:false});assert.deepEqual(actions,[]);
