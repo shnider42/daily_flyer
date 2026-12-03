@@ -9,6 +9,7 @@ import {SoftwareFlightRenderer} from './software.mjs';
 import {SquadronClient} from './network.mjs';
 import {FlightControls} from './controls.mjs';
 import {CameraInput} from './camera-input.mjs';
+import {FlightInstruments} from './flight-instruments.mjs';
 import {basis,orientationOf} from './orientation.mjs';
 import {GunnerControls} from './gunner-controls.mjs';
 import {GUNSHIP_STATIONS,GUNSHIP_AIM_LIMITS,getGunshipStation} from './gunship.mjs';
@@ -62,6 +63,7 @@ let crewShotsSeen={},seenEvents=new Set(),lastStatus='flying',endHandled=false,s
 const audio=new FlightAudio(settings);
 const combatFeedback=new CombatFeedback();
 const cameraInput=new CameraInput({getSettings:()=>settings,onZoom:step=>setChaseZoom(settings.chaseZoom+step*5)});
+const flightInstruments=new FlightInstruments($('attitude-display'));
 const CAMERA_MODES={chase:'Chase',cockpit:'Cockpit',cinematic:'Cinematic'};
 let destructionAt=null,audioPreviewUntil=0;
 
@@ -81,6 +83,7 @@ function paintCombatFeedback(state){
 function toast(text,ms=3400){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').hidden=true,ms);}
 function showScreen(name){screen=name;document.body.dataset.screen=name;$$('.screen[data-screen]').forEach(el=>el.hidden=el.dataset.screen!==name);$('main-header').hidden=name==='flight'||name==='debrief';$('loading').hidden=true;if(name!=='flight'){impactMarker.hidden=true;paintCombatFeedback(null);setAircraftTray(false);setScoreboard(false);setCameraPanel(false);}setFlightInputs(name==='flight'&&!paused&&!remotePaused);audio.setActive(name==='flight'&&!paused&&!remotePaused);window.scrollTo(0,0);measureHangarFrame();}
 function refreshHome(){
+  setText('game-version',`v${VERSION}`);
   const complete=MISSIONS.filter(m=>progress.completed[m.id]).length,next=MISSIONS.find(m=>!progress.completed[m.id])||MISSIONS[0];
   const label=$('continue-label');if(label)label.textContent=complete?'Continue campaign':'Start campaign';
   $('continue-note').textContent=complete===MISSIONS.length?`${complete}/${MISSIONS.length} complete · Replay ${next.title}`:complete?`${complete}/${MISSIONS.length} complete · Next: ${next.title}`:`${next.title} · ${aircraftOf(next).name}`;
@@ -716,16 +719,38 @@ function touchSettings(){
     +'<p class="small-note">AC-130 gunner: one thumb aims, the other holds FIRE. Use the buttons to switch stations or zoom. Swap the two thumbs also applies here.</p>'
     +'<button id="reset-touch-controls" class="secondary wide">Restore touch defaults</button>';
 }
-function rangeSetting(key,label,min,max,step=1,suffix='',help='',value=settings[key]){return `<div class="setting-row"><label><span class="setting-top"><span>${label}</span><output data-output="${key}" data-suffix="${suffix}">${settings[key]===null?'Automatic':settings[key]+suffix}</output></span><input type="range" data-setting="${key}" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${label}">${help?`<p>${help}</p>`:''}</label></div>`;}
-function toggleSetting(key,label,help=''){return `<div class="setting-row"><label class="setting-toggle"><span>${label}</span><input type="checkbox" data-setting="${key}" ${settings[key]?'checked':''} aria-label="${label}"></label>${help?`<p>${help}</p>`:''}</div>`;}
-function selectSetting(key,label,opts,help=''){return `<div class="setting-row"><label>${label}<select data-setting="${key}">${opts.map(([v,t])=>`<option value="${v}" ${settings[key]===v?'selected':''}>${t}</option>`).join('')}</select></label>${help?`<p>${help}</p>`:''}</div>`;}
+function rangeSetting(key,label,min,max,step=1,suffix='',help='',value=settings[key]){return `<div class="setting-row"><label><span class="setting-top"><span>${label}</span><output data-output="${key}" data-suffix="${suffix}">${settings[key]===null?'Automatic':settings[key]+suffix}</output></span><input type="range" data-setting="${key}" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${label}"${help?` aria-describedby="setting-help-${key}"`:''}></label>${help?`<p id="setting-help-${key}">${help}</p>`:''}</div>`;}
+function toggleSetting(key,label,help=''){return `<div class="setting-row"><label class="setting-toggle"><span>${label}</span><input type="checkbox" data-setting="${key}" ${settings[key]?'checked':''} aria-label="${label}"${help?` aria-describedby="setting-help-${key}"`:''}></label>${help?`<p id="setting-help-${key}">${help}</p>`:''}</div>`;}
+function selectSetting(key,label,opts,help=''){return `<div class="setting-row"><label>${label}<select data-setting="${key}"${help?` aria-describedby="setting-help-${key}"`:''}>${opts.map(([v,t])=>`<option value="${v}" ${settings[key]===v?'selected':''}>${t}</option>`).join('')}</select></label>${help?`<p id="setting-help-${key}">${help}</p>`:''}</div>`;}
+function settingsSection(title,description=''){return `<div class="settings-section-heading"><h3>${title}</h3>${description?`<p>${description}</p>`:''}</div>`;}
 function cameraSettings(){
-  return selectSetting('camera','Default view',Object.entries(CAMERA_MODES))
+  return settingsSection('View & framing','Choose your flight view and how much of the scene you see.')
+    +selectSetting('camera','Default view',Object.entries(CAMERA_MODES))
     +rangeSetting('chaseZoom','Outside camera distance',80,180,5,'%','Also adjustable with the mouse wheel or the in-flight Camera panel.')
     +rangeSetting('fov','Vertical field of view',45,90,1,'°','Applies to chase, cinematic and pilot cockpit views.',settings.fov??(innerWidth<innerHeight?67:59))
-    +rangeSetting('mouseLookSensitivity','Mouse look sensitivity',25,200,5,'%')
+    +settingsSection('Look around','Hold the mouse button and drag the scenery. Enable either switch to reverse that axis. Aircraft pitch controls stay separate.')
+    +toggleSetting('mouseLookInvertX','Invert horizontal look','Reverse horizontal drag direction.')
+    +toggleSetting('mouseLookInvertY','Invert vertical look','Reverse vertical drag direction.')
+    +rangeSetting('mouseLookSensitivity','Mouse look sensitivity',25,200,5,'%','Lower values turn the camera less for the same mouse movement.')
     +toggleSetting('keepLookAngle','Keep camera angle when released',`Use ${escapeHTML(bindingLabel('centerView'))} or Center view to reset the angle.`)
+    +settingsSection('Camera motion')
+    +toggleSetting('reducedMotion','Reduced motion','Steadier cameras and fewer effects.')
     +'<button id="reset-camera" class="secondary wide">Restore camera defaults</button>';
+}
+function instrumentSettings(){
+  return settingsSection('Flight reference','The attitude indicator shows where the nose points and how far the wings are banked, independently of where you look.')
+    +toggleSetting('showAttitude','Attitude indicator','A live artificial horizon with pitch and bank angles in cockpit and chase views.')
+    +toggleSetting('showPitchLadder','Pitch markings','Degree markings on the artificial horizon help you hold a climb or descent angle.')
+    +toggleSetting('showVerticalSpeed','Vertical speed & MSL altitude','Shows your actual climb or descent rate and altitude above sea level. A raised nose does not always mean you are gaining altitude.')
+    +settingsSection('Size & readability')
+    +rangeSetting('instrumentScale','Instrument size',80,140,5,'%','Resize the attitude and vertical-speed display. It stays within the available screen space.')
+    +rangeSetting('instrumentOpacity','Instrument visibility',40,100,5,'%','Increase visibility against bright skies or reduce it for a clearer view of the scene.')
+    +toggleSetting('highContrast','High-contrast instruments','Stronger contrast for flight information and warnings.')
+    +toggleSetting('largeText','Larger flight guidance','Enlarge mission instructions, hints and flight labels.')
+    +settingsSection('Units & altitude')
+    +selectSetting('units','Instrument units',[['metric','Metric · km/h, metres and m/s'],['aviation','Aviation · knots, feet and ft/min']])
+    +'<div class="settings-explainer"><p><strong>AGL</strong> is clearance above the ground directly below you. <strong>MSL</strong> is altitude above sea level. The terrain warning also checks the ground ahead.</p></div>'
+    +'<button id="reset-instruments" class="secondary wide">Restore instrument defaults</button>';
 }
 function displaySettings(){
   const sample=sim?currentAircraft():screen==='free'?selectedAircraft:hangarAircraft[hangarIndex];
@@ -740,9 +765,6 @@ function displaySettings(){
     +toggleSetting('captions','Radio captions')
     +'<h3>Graphics</h3>'
     +selectSetting('quality','Graphics quality',[['auto','Automatic — adjusts 3D resolution'],['low','Low — smaller 3D buffer'],['high','High — sharper 3D detail']])
-    +toggleSetting('reducedMotion','Reduced motion','Steadier cameras and fewer effects.')
-    +toggleSetting('highContrast','High-contrast instruments')
-    +toggleSetting('largeText','Larger flight guidance')
     +selectSetting('theme','Interface appearance',[['night','Night'],['day','Day']]);
 }
 function renderSettings(){
@@ -750,11 +772,14 @@ function renderSettings(){
   $$('[data-settings-tab]').forEach(b=>{const active=b.dataset.settingsTab===settingsTab;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});let html='';
   if(settingsTab==='keyboard')html=keyboardSettings()+rangeSetting('sensitivity','Control sensitivity',.4,1.8,.1,'×','Applies to pitch, roll and gunner aiming.');
   if(settingsTab==='controls')html=touchSettings();
-  if(settingsTab==='flight')html=selectSetting('assist','Flight handling',[['assisted','Assisted — forgiving and coordinated'],['standard','Standard — watch your energy'],['expert','Expert — more demanding handling']],'Start assisted. Each aircraft still has its own speed, inertia and stall limits.')+selectSetting('guidance','On-screen guidance',[['guided','Guided — flight orders and useful hints'],['standard','Standard — objectives with hints'],['minimal','Minimal — fewer overlays']])+toggleSetting('autoLevel','Auto-level when you release flight controls','Acts only with no pitch, roll or yaw input. Turn it off to stop automatic leveling after release. LEVEL remains available for recovery.')+selectSetting('units','Instrument units',[['metric','Metric — km/h and metres'],['aviation','Aviation — knots and feet']])+`<div class="setting-row"><p>Pitch, roll and yaw rotate around your aircraft’s own axes, including when banked or inverted. These are approachable flight models with game-scale distances and simplified aircraft systems. The opening sortie teaches startup, takeoff, weather and landing.</p></div>`;
+  if(settingsTab==='flight')html=selectSetting('assist','Flight handling',[['assisted','Assisted — forgiving and coordinated'],['standard','Standard — watch your energy'],['expert','Expert — more demanding handling']],'Start assisted. Each aircraft still has its own speed, inertia and stall limits.')+selectSetting('guidance','On-screen guidance',[['guided','Guided — flight orders and useful hints'],['standard','Standard — objectives with hints'],['minimal','Minimal — fewer overlays']])+toggleSetting('autoLevel','Auto-level when you release flight controls','Acts only with no pitch, roll or yaw input. Turn it off to stop automatic leveling after release. LEVEL remains available for recovery.')+`<div class="setting-row"><p>Pitch, roll and yaw rotate around your aircraft’s own axes, including when banked or inverted. These are approachable flight models with game-scale distances and simplified aircraft systems. The opening sortie teaches startup, takeoff, weather and landing.</p></div>`;
   if(settingsTab==='camera')html=cameraSettings();
+  if(settingsTab==='instruments')html=instrumentSettings();
   if(settingsTab==='display')html=displaySettings();
   if(settingsTab==='display')html+=`<div class="setting-row"><p id="graphics-status" class="small-note">${escapeHTML(graphicsStatus())}</p><button id="copy-graphics-status" class="secondary wide">Copy graphics report</button></div>`;
   $('settings-content').innerHTML=html;$('settings-content').scrollTop=0;
+  $('settings-content').setAttribute('aria-label',({keyboard:'Keyboard',controls:'Touch',flight:'Flying',camera:'Camera',instruments:'Instruments',display:'Sound and view'}[settingsTab]||'Flight')+' settings');
+  document.querySelector(`[data-settings-tab="${settingsTab}"]`)?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   $('test-audio')?.addEventListener('click',async()=>{audio.stopEnginePreview?.();await audio.unlock();audioPreviewUntil=performance.now()+2400;audio.setActive(true);audio.cue('hit',{intensity:.9,weapon:'gun',pan:-.35});setTimeout(()=>audio.cue('explosion',{intensity:.9,distance:90,radius:85,pan:.25}),550);setTimeout(()=>audio.setActive(screen==='flight'&&!paused&&!remotePaused),2400);});
   $('preview-engine')?.addEventListener('click',async()=>{
     const id=$('engine-preview-aircraft').value,status=$('engine-preview-status');
@@ -819,7 +844,8 @@ $('settings-content').addEventListener('click',e=>{
   if(e.target.closest('#reset-keybindings')){cancelBindingCapture();controls.clear();settings.keyBindings={...DEFAULT_KEY_BINDINGS};updateSettings();refreshBindingButtons();bindingFeedback('Default keyboard controls restored. '+(settingsSaved?'Saved.':'Applied for this tab; this browser could not save the change.'));}
   if(e.target.closest('#reset-gunner-bindings')){cancelBindingCapture();gunnerControls.clear();settings.gunnerBindings={...DEFAULT_GUNNER_BINDINGS};updateSettings();refreshBindingButtons();bindingFeedback('Default gunner keys restored. '+(settingsSaved?'Saved.':'Applied for this tab.'));}
   if(e.target.closest('#reset-touch-controls')){controls.clear();for(const key of ['stickSize','buttonSize','offsetX','offsetY','sensitivity','deadZone','controlOpacity','leftHanded','touchPitch'])settings[key]=DEFAULTS[key];updateSettings();renderSettings();toast('Touch controls restored.');}
-  if(e.target.closest('#reset-camera')){for(const key of ['camera','chaseZoom','fov','mouseLookSensitivity','keepLookAngle'])settings[key]=DEFAULTS[key];cameraInput.cancel();updateSettings();renderSettings();}
+  if(e.target.closest('#reset-camera')){for(const key of ['camera','chaseZoom','fov','mouseLookSensitivity','mouseLookInvertX','mouseLookInvertY','keepLookAngle','reducedMotion'])settings[key]=DEFAULTS[key];cameraInput.cancel();updateSettings();renderSettings();toast('Camera preferences restored.');}
+  if(e.target.closest('#reset-instruments')){for(const key of ['showAttitude','showVerticalSpeed','showPitchLadder','instrumentScale','instrumentOpacity','highContrast','largeText','units'])settings[key]=DEFAULTS[key];updateSettings();renderSettings();toast('Instrument preferences restored.');}
 });
 window.addEventListener('keydown',e=>{
   if(e.code==='Escape'&&!$('camera-panel').hidden){e.preventDefault();e.stopImmediatePropagation();setCameraPanel(false,true);return;}
@@ -969,6 +995,7 @@ function frame(now){
     if(destroyed&&destructionAt===null)destructionAt=now;
     if(destructionAt!==null)for(const effect of renderView.effects||[])effect.age+=Math.max(0,(now-destructionAt)/1000);
     renderer.render(renderView,dt,{camera,gunner:isGunner()?gunnerControls.read(0):null,lookX:cameraInput.x,lookY:cameraInput.y,chaseZoom:settings.chaseZoom/100,combatKick:feedback.kick,remotePlayers:visibleRemote,frameSeconds:running&&!paused&&!document.hidden?elapsed:undefined,...(watch?{player:watch,playerId:watch.id}:{})});
+    flightInstruments.update(watch||renderView.player,settings,{camera,visible:sim.status==='flying'&&!isGunner()&&!isDescending()&&(!isSpectating()||!!watch)});
     if(now-lastHud>90){updateHUD();lastHud=now;markerBoundsDirty=true;}
     updateMarkers(renderView);
     if(sim.status!=='flying'&&!endHandled&&(!destroyed||now-destructionAt>=1250))finishFlight();

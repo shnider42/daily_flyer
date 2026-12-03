@@ -1,4 +1,4 @@
-# SKYWARD module contract · v0.12.0
+# SKYWARD module contract · v0.13.0
 
 Shared source: `games/skyward/public`. ES modules (`.mjs`), no build step; Three.js r160.1 is vendored at `vendor/three.module.js`. Units are meters, seconds, radians and meters/second. All ranges and flight performance are game abstractions.
 
@@ -205,6 +205,10 @@ renderer.render(sim, dt, {
 Both expose `resize()`, `setSettings(settings)`, `project(x,y,z)` (screen pixels and `visible`), `renderMenu(time,aircraft)` and `dispose()`. WebGL construction may throw; the app then uses Canvas rendering. Gunner mode uses the shared station helper and first-person panels. `gunship-views.mjs` and `gunship-scenery.mjs` supply station interiors and the compound. `presentation.mjs` handles fixed-step render interpolation. `camera-pose.mjs` supplies cockpit framing and fits the rotated aircraft envelope in the chase and cinematic views. Those views take `lookX` and `lookY` in radians and `chaseZoom` as a distance multiplier from 0.8 to 1.8. `camera-input.mjs` owns the local mouse gesture and produces camera input independently of pilot controls and the gunner seat.
 
 When `options.player` is supplied, both renderers focus that pose instead of `sim.player`; `playerId` resets camera tracking when the watched pilot changes. The renderer selects the watched aircraft's model and cockpit while leaving simulation ownership untouched. Remote/dead-aircraft filtering remains the caller's responsibility. Returning to local flight omits the override and resets presentation interpolation after a new life.
+
+`flight-instruments.mjs` exports `flightInstrumentState(player,settings)` and `FlightInstruments(container).update(player,settings,{camera,visible})`. It derives pitch and pilot-facing bank from the quaternion basis, uses measured `verticalSpeed` (`vy` fallback, zero when grounded), and uses world Y as MSL altitude. Exactly vertical pitch marks bank undefined. The app supplies the interpolated local or watched aircraft once per presentation frame, independently of mouse look. Static SVG is mounted once; only changed transforms/text/attributes are written. No physics or network state is changed. `showAttitude`, `showPitchLadder`, `showVerticalSpeed`, `instrumentScale` (80–140) and `instrumentOpacity` (40–100) are local preferences. Both primary display toggles off hides the cluster. The gunner and parachute modes do not show it.
+
+Camera mouse drag uses the negative of the pre-v0.13 horizontal and vertical offsets by default. `mouseLookInvertX` and `mouseLookInvertY` independently reverse those offsets; both default false, including for existing preferences without these keys. Named pilot pitch keys, touch pitch direction and gunner aiming retain their own meanings. `settings-ui.css` scopes the enlarged settings layout; Camera and Instruments resets touch only their owned keys.
 
 ### Terrain streaming and effect presentation
 

@@ -1,0 +1,102 @@
+/* Aircraft attitude stays anchored to the instrument, including while the
+   pilot looks around. It never covers the aiming point or accepts input. */
+.attitude-display{
+  --attitude-scale:1;
+  --attitude-opacity:.9;
+  position:absolute;
+  z-index:4;
+  right:max(24px,env(safe-area-inset-right));
+  bottom:230px;
+  width:min(calc(306px * var(--attitude-scale)),calc(100vw - 48px));
+  display:grid;
+  grid-template-columns:46% 54%;
+  align-items:center;
+  gap:0;
+  padding:4px 9px 4px 2px;
+  border:1px solid #c6ddd43d;
+  border-radius:5px;
+  background:#0b202bb8;
+  color:#f5f5e9;
+  opacity:var(--attitude-opacity);
+  pointer-events:none;
+  text-shadow:0 1px 2px #03141c;
+  font-variant-numeric:tabular-nums;
+  contain:layout style;
+}
+.attitude-display[hidden]{display:none}
+.attitude-dial{min-width:0;line-height:0}
+.attitude-dial svg{display:block;width:100%;height:auto;overflow:visible}
+.attitude-rim{fill:#081922;stroke:#c6ddd47d;stroke-width:1.5}
+.attitude-sky{fill:#326281}
+.attitude-ground{fill:#70543a}
+.attitude-horizon{fill:none;stroke:#f7f5e5;stroke-width:1.5}
+.attitude-pitch-mark{fill:#f3f4e7;stroke:#f3f4e7;stroke-width:.85}
+.attitude-pitch-mark text{stroke:none;font:10px/1 ui-monospace,SFMono-Regular,Consolas,monospace;paint-order:stroke;stroke-width:1px}
+.attitude-pitch-negative path{stroke-dasharray:3 2}
+.attitude-bank-scale{fill:none;stroke:#f1efdd;stroke-width:1.4}
+.attitude-bank-pointer{fill:#ffe29a;stroke:#152c35;stroke-width:.8}
+.attitude-aircraft{fill:none;stroke:#ffdb79;stroke-width:2.6;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 1px 1px #08151b)}
+.attitude-pole{fill:#ffe09a;font:9px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.04em}
+.attitude-readouts{display:grid;grid-template-columns:1fr 1fr;gap:11px 6px;align-items:start;min-width:0}
+.attitude-readout{display:flex;flex-direction:column;align-items:flex-start;white-space:nowrap;min-width:0}
+.attitude-label{font-size:clamp(.75rem,calc(.75rem * var(--attitude-scale)),1rem);line-height:1.4;letter-spacing:.04em;color:#c9d6d5}
+.attitude-readout strong{font-size:clamp(.95rem,calc(1.1rem * var(--attitude-scale)),1.5rem);font-weight:600;line-height:1.35;letter-spacing:-.025em}
+.attitude-readout small{font-size:clamp(.75rem,calc(.75rem * var(--attitude-scale)),1rem);line-height:1.25;color:#d8e0dc}
+.attitude-vertical-value strong[data-trend="descent"]{color:#ffda9e}
+.attitude-display[data-attitude-visible="false"]{grid-template-columns:1fr;width:min(calc(185px * var(--attitude-scale)),calc(100vw - 48px));padding:9px 12px}
+.attitude-display[data-attitude-visible="false"] :is(.attitude-dial,.attitude-pitch-value,.attitude-bank-value){display:none}
+.attitude-display[data-vertical-visible="false"] :is(.attitude-vertical-value,.attitude-altitude-value){display:none}
+.attitude-display[data-vertical-visible="false"] .attitude-readouts{grid-template-columns:1fr;gap:9px}
+.attitude-display[data-vertical-visible="false"]{width:min(calc(230px * var(--attitude-scale)),calc(100vw - 48px));grid-template-columns:65% 35%}
+.high-contrast .attitude-display{background:#061722f5;border-color:#eef4de;opacity:1;color:#fffef5}
+.high-contrast .attitude-sky{fill:#276990}
+.high-contrast .attitude-ground{fill:#775032}
+.high-contrast .attitude-horizon{stroke-width:2}
+.high-contrast .attitude-pitch-mark{stroke-width:1.2}
+.large-text .attitude-readout strong{font-size:clamp(1.1rem,calc(1.22rem * var(--attitude-scale)),1.65rem)}
+.flight-screen[data-crew-role="gunner"] .attitude-display,
+.flight-screen[data-bailout="descending"] .attitude-display,
+.flight-screen:has(#startup-panel:not([hidden])) .attitude-display{visibility:hidden}
+
+@media(pointer:coarse),(max-width:1000px){
+  .flight-screen .attitude-display{
+    left:50%;right:auto;
+    bottom:calc(var(--touch-base-bottom) + var(--touch-pad-size) + 96px);
+    transform:translateX(-50%);
+    width:min(calc(280px * var(--attitude-scale)),calc(var(--touch-usable-width) - 32px));
+    padding:3px 9px 3px 2px;
+    background:#0a202ba8;
+  }
+  .flight-screen .attitude-display[data-attitude-visible="false"]{width:min(calc(185px * var(--attitude-scale)),calc(var(--touch-usable-width) - 32px))}
+  .flight-screen .attitude-display[data-vertical-visible="false"]{width:min(calc(214px * var(--attitude-scale)),calc(var(--touch-usable-width) - 32px))}
+  .flight-screen:is(.flight-nav-open,.aircraft-controls-open) .attitude-display{visibility:hidden}
+}
+
+@media(pointer:coarse) and (orientation:landscape) and (max-height:620px),(max-width:1000px) and (orientation:landscape) and (max-height:620px){
+  .flight-screen .attitude-display{
+    top:calc(var(--touch-safe-top) + 90px);
+    bottom:auto;
+    left:auto;
+    right:calc(var(--touch-safe-right) + 12px);
+    transform:none;
+    width:min(calc(218px * var(--attitude-scale)),218px);
+    grid-template-columns:45% 55%;
+    padding:2px 7px 2px 1px;
+  }
+  .flight-screen .attitude-display .attitude-readouts{gap:5px 5px}
+  .flight-screen .attitude-display .attitude-label,
+  .flight-screen .attitude-display .attitude-readout small{font-size:.75rem;letter-spacing:0;line-height:1.15}
+  .flight-screen .attitude-display .attitude-readout strong{font-size:.875rem;line-height:1.2}
+  .left-handed .flight-screen .attitude-display{right:auto;left:calc(var(--touch-safe-left) + 12px)}
+  .flight-screen:has(#camera-panel:not([hidden])) .attitude-display{visibility:hidden}
+  .flight-screen .attitude-display[data-attitude-visible="false"]{width:160px;grid-template-columns:1fr;padding:8px 10px}
+  .flight-screen .attitude-display[data-vertical-visible="false"]{width:170px;grid-template-columns:65% 35%}
+}
+
+@media(max-height:350px) and (orientation:landscape) and (max-width:1000px){
+  .flight-screen .attitude-display{top:calc(var(--touch-safe-top) + 76px);width:190px}
+}
+
+@media(max-width:380px) and (max-height:700px) and (orientation:portrait){
+  .flight-screen .attitude-display{bottom:calc(var(--touch-base-bottom) + var(--touch-pad-size) + 72px);width:min(calc(240px * var(--attitude-scale)),calc(var(--touch-usable-width) - 32px))}
+}

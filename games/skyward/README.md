@@ -4,7 +4,7 @@ A standalone game in the Daily Flyer collection, on the isolated `feat/skyward-f
 
 The v0.6.1 combat feedback (directional hit warnings, impact/explosion audio, camera reactions and damage smoke) and v0.6 multiplayer modes remain available: dogfights, shared free flight, campaign squadrons, the two-person AC-130 operation, carrier starts and Razorback Canyons terrain cover. Historical aircraft and settings provide context; flight performance, routes, weapons, radar, and procedures are simplified game systems.
 
-The distinct engine sounds, adjustable outside views, mouse look, flight-controls reference, lighting and explosions introduced in v0.11.0 remain available.
+**v0.13.0 adds a live attitude indicator, measured vertical speed, MSL altitude and a dedicated Instruments settings section.** Camera drag now defaults to the opposite direction from v0.12, with independent horizontal and vertical inversion switches. The distinct engine sounds, adjustable outside views, flight-controls reference, lighting and explosions introduced in v0.11.0 remain available.
 
 ## Run
 
@@ -249,7 +249,15 @@ Touching either pad starts neutral; move relative to where your thumb landed. Re
 
 The interface starts in **Night** mode, including the hangar, mission lists, squadron panels, settings and debrief. The header appearance button or **Setup → Sound & view → Interface appearance** switches between Night and Day. This setting changes the interface, while each mission keeps its own sky and time of day. Theme and keyboard preferences survive reloads on the same browser. For actual night flying, Free flight → Conditions also offers Night sky; this uses the existing night scenery and stays separate from the interface theme.
 
-Setup is available from the hangar and pause menu. Preferences also include assistance, guidance, units, sound mix, captions, reduced motion, high contrast, larger guidance text, and graphics quality. Preferences save separately from campaign progress. Free flight does not complete campaign sorties.
+Setup is available from the hangar and pause menu. Its Keyboard, Touch, Flying, Camera, Instruments and Sound & view sections use a scrolling content pane with the section tabs and Done button kept available. Preferences apply immediately and save separately from campaign progress. Camera and Instruments each have a reset that leaves the other sections intact. Free flight does not complete campaign sorties.
+
+### Flight instruments
+
+An artificial horizon is enabled in cockpit, chase and cinematic views. Its fixed aircraft reference, rotating sky/ground horizon, pitch markings and bank scale show the aircraft's attitude even when you look away from the nose. Pitch and bank also have numeric readouts. The display follows the same interpolated aircraft pose as the scene; it does not follow the camera's look direction. Inverted flight turns the horizon over. At a truly vertical nose attitude, bank relative to the horizon is undefined and is shown as a dash.
+
+**V/S** is actual climb/descent rate, not nose angle: a nose-up stall can still show a negative descent rate. **ALT MSL** is altitude above sea level; the existing top-edge **AGL** readout remains ground clearance. Metric mode uses metres and metres/second; Aviation uses feet and feet/minute alongside knots for airspeed.
+
+**Setup → Instruments** controls the horizon, pitch markings, vertical speed/MSL readouts, instrument size (80–140%), visibility (40–100%), units, contrast and larger guidance text. The cluster keeps clear of aiming and touch controls, temporarily makes room for phone navigation/system trays, and hides for the gunner seat and parachute descent. The independent display settings do not change flight handling or medal eligibility.
 
 ## Flight movement
 
@@ -295,7 +303,7 @@ Static fittings are batched by material inside each moving assembly as well as a
 
 ### Camera and rendering
 
-Select **Camera** in flight to choose Chase, Cockpit or Cinematic and adjust outside distance. On desktop, hold the primary mouse button on the scene and drag to look. Scroll to change outside distance. **O** centers your view. **Setup → Camera** has mouse sensitivity, field of view and a switch to keep your angle when you release the mouse. The hangar and pause menu both include a quick **Flight controls** guide.
+Select **Camera** in flight to choose Chase, Cockpit or Cinematic and adjust outside distance. On desktop, hold the primary mouse button on the scene and drag to look. The new default reverses both previous axes: in cockpit view, dragging the scenery right looks left and dragging down looks up. **Setup → Camera → Invert horizontal look / Invert vertical look** reverses either axis independently. Older saved preferences adopt the new default; explicit choices persist. These switches never change aircraft pitch controls or gunner aiming. Scroll changes outside distance and **O** centers your view. Camera settings also include mouse sensitivity, field of view, retained look angle and Reduced motion. The hangar and pause menu both include a quick **Flight controls** guide.
 
 Chase and cinematic views fit the rotated airframe to the viewport, including during steep climbs and dives. The gunsight follows the nose in those views. Dawn, dusk, daylight and night use shared lighting and cloud colors in both backends.
 

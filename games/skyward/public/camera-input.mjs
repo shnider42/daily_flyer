@@ -42,9 +42,11 @@ export class CameraInput {
     const pointer=this.pointer;
     if(!pointer||pointer.id!==event.pointerId)return;
     if(!event.buttons){this.end(event,true);return;}
-    const speed=this.getSettings().mouseLookSensitivity*.00006;
-    this.x=wrapAngle(this.x+(event.clientX-pointer.x)*speed);
-    this.y=clamp(this.y+(pointer.y-event.clientY)*speed,-1.2,1.2);
+    const settings=this.getSettings(),speed=settings.mouseLookSensitivity*.00006;
+    // Drag the scenery by default. Missing flags in older saved preferences
+    // intentionally pick this new direction; each axis can be reversed alone.
+    this.x=wrapAngle(this.x+(event.clientX-pointer.x)*speed*(settings.mouseLookInvertX?1:-1));
+    this.y=clamp(this.y+(event.clientY-pointer.y)*speed*(settings.mouseLookInvertY?-1:1),-1.2,1.2);
     pointer.x=event.clientX;pointer.y=event.clientY;
     event.preventDefault();
   }

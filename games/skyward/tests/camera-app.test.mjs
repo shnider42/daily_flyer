@@ -11,8 +11,8 @@ test('the scene drags independently of flight controls and zoom follows the came
   scene.dispatch('pointerdown',{...pointer,clientX:330,clientY:400});
   scene.dispatch('pointermove',{...pointer,clientX:450,clientY:360});
   frame();
-  assert.ok(app.renderer.lastRender.options.lookX>.7);
-  assert.ok(app.renderer.lastRender.options.lookY>.2);
+  assert.ok(app.renderer.lastRender.options.lookX<-.7);
+  assert.ok(app.renderer.lastRender.options.lookY<-.2);
   assert.equal(app.controls.read(0).fire,false);
   assert.equal(app.controls.read(0).roll,0);
   scene.dispatch('pointerup',pointer);
@@ -44,7 +44,7 @@ test('hold-angle mouse look can be reset with the current keyboard shortcut', as
   scene.dispatch('pointerdown',{...pointer,clientX:210,clientY:140});
   scene.dispatch('pointermove',{...pointer,clientX:380,clientY:140});
   scene.dispatch('pointerup',pointer);
-  frame();assert.ok(app.renderer.lastRender.options.lookX>1);
+  frame();assert.ok(app.renderer.lastRender.options.lookX<-1);
   window.dispatch('keydown',{code:'KeyO'});
   frame();assert.equal(app.renderer.lastRender.options.lookX,0);
 });

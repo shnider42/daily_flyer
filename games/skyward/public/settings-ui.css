@@ -1,0 +1,212 @@
+/* Settings are a readable working panel; only the content pane scrolls. */
+.settings-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  height: min(810px, 92dvh);
+  max-height: 92dvh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.settings-dialog[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.settings-dialog .settings-heading {
+  padding: 24px 28px 18px;
+  gap: 16px;
+}
+.settings-dialog .settings-heading .eyebrow {
+  font-size: .75rem;
+  margin-bottom: 7px;
+  letter-spacing: .13em;
+}
+.settings-dialog .settings-heading h2 { font-size: 2rem; }
+.settings-dialog .settings-subtitle {
+  font-size: .875rem;
+  line-height: 1.45;
+  color: var(--muted);
+  margin: 7px 0 0;
+}
+.settings-dialog .close-button {
+  flex: 0 0 44px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 1.6rem;
+}
+.settings-dialog .settings-tabs {
+  padding: 0 24px;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
+  scroll-padding-inline: 20px;
+  align-items: stretch;
+}
+.settings-dialog .settings-tabs button {
+  flex: 1 0 auto;
+  min-width: max-content;
+  min-height: 48px;
+  padding: 13px 10px;
+  font-size: .875rem;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.settings-dialog .settings-tabs button.active {
+  color: var(--orange);
+  background: color-mix(in srgb, var(--orange) 8%, transparent);
+}
+.settings-dialog .settings-tabs button.active::after { bottom: 0; height: 3px; }
+.settings-dialog .settings-content {
+  min-height: 0;
+  max-height: none;
+  padding: 24px 28px 28px;
+  scrollbar-gutter: stable;
+  scroll-padding: 20px;
+  touch-action: pan-y;
+}
+.settings-dialog .settings-section-heading { margin: 28px 0 18px; }
+.settings-dialog .settings-section-heading:first-child { margin-top: 0; }
+.settings-dialog .settings-section-heading h3,
+.settings-dialog .settings-content > h3 {
+  font: 650 1.0625rem/1.4 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  margin: 0 0 7px;
+}
+.settings-dialog .settings-section-heading p,
+.settings-dialog .settings-content .small-note,
+.settings-dialog .setting-row p,
+.settings-dialog .settings-explainer p {
+  color: var(--muted);
+  font-size: .875rem;
+  line-height: 1.55;
+  margin: 6px 0 0;
+}
+.settings-dialog .setting-row {
+  border-bottom-color: var(--line);
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+}
+.settings-dialog .setting-row label,
+.settings-dialog .setting-row .setting-top > span:first-child,
+.settings-dialog .setting-toggle > span {
+  font-size: 1rem;
+  line-height: 1.4;
+  font-weight: 550;
+}
+.settings-dialog .setting-row .setting-top { gap: 12px; }
+.settings-dialog .setting-row output {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 59px;
+  text-align: center;
+}
+.settings-dialog .setting-row input[type="range"] {
+  min-height: 36px;
+  accent-color: var(--orange);
+}
+.settings-dialog .setting-row select {
+  font-size: .9375rem;
+  min-height: 46px;
+  margin-top: 9px;
+  width: 100%;
+}
+.settings-dialog .setting-toggle { min-height: 44px; gap: 20px; }
+.settings-dialog .setting-toggle input {
+  width: 46px;
+  height: 28px;
+  margin: 0;
+}
+.settings-dialog .setting-toggle input::before { width: 22px; height: 22px; }
+.settings-dialog .setting-toggle input:checked::before { transform: translateX(18px); }
+.settings-dialog .settings-explainer {
+  padding: 0 0 22px;
+}
+.settings-dialog .settings-explainer strong { color: var(--ink); }
+.settings-dialog .settings-content > .secondary,
+.settings-dialog .keyboard-settings > .secondary,
+.settings-dialog .setting-row .secondary {
+  font-size: .875rem;
+  min-height: 46px;
+}
+.settings-dialog .settings-footer {
+  padding: 14px 28px;
+  gap: 18px;
+  align-items: center;
+}
+.settings-dialog .settings-footer .text-button {
+  font-size: .875rem;
+  min-height: 34px;
+  padding: 4px 0;
+}
+.settings-dialog .settings-save-note {
+  font-size: .75rem;
+  line-height: 1.4;
+  margin: 0;
+  color: var(--muted);
+}
+.settings-dialog .settings-footer .primary {
+  justify-content: center;
+  min-width: 98px;
+  min-height: 46px;
+  padding: 10px 24px;
+  font-size: 1rem;
+}
+.settings-dialog .keybinding-row,
+.settings-dialog .keybinding-button,
+.settings-dialog .keybinding-group legend,
+.settings-dialog .keybinding-feedback {
+  font-size: .875rem;
+  line-height: 1.45;
+}
+.settings-dialog .keybinding-row { min-height: 48px; }
+.settings-dialog .keyboard-settings h3 { font-size: 1.375rem; }
+.settings-dialog .controls-diagram p { font-size: .875rem; }
+.settings-dialog .controls-diagram { gap: 12px; }
+.settings-dialog .engine-preview label + label { margin-top: 16px; }
+.settings-dialog .engine-preview .secondary { margin-top: 16px; }
+.high-contrast .settings-dialog .settings-section-heading p,
+.high-contrast .settings-dialog .setting-row p,
+.high-contrast .settings-dialog .settings-explainer p { color: var(--ink); }
+
+@media (max-width: 650px) {
+  .settings-dialog {
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+    height: 94dvh;
+    max-height: 94dvh;
+  }
+  .settings-dialog .settings-heading { padding: 18px 18px 13px; }
+  .settings-dialog .settings-heading h2 { font-size: 1.625rem; }
+  .settings-dialog .settings-subtitle { font-size: .8125rem; max-width: 240px; }
+  .settings-dialog .settings-tabs { padding: 0 12px; gap: 4px; }
+  .settings-dialog .settings-tabs button { padding: 12px 10px; }
+  .settings-dialog .settings-content { padding: 20px 18px 24px; }
+  .settings-dialog .settings-footer { padding: 10px 18px; gap: 12px; }
+  .settings-dialog .settings-footer .primary { min-width: 82px; padding-inline: 18px; }
+  .settings-dialog .setting-row label,
+  .settings-dialog .setting-row .setting-top > span:first-child,
+  .settings-dialog .setting-toggle > span { font-size: .9375rem; }
+}
+@media (max-height: 540px) {
+  .settings-dialog {
+    height: 96dvh;
+    max-height: 96dvh;
+    width: min(800px, calc(100vw - 24px));
+  }
+  .settings-dialog .settings-heading { padding: 10px 20px 8px; align-items: center; }
+  .settings-dialog .settings-heading .eyebrow { display: none; }
+  .settings-dialog .settings-heading h2 { font-size: 1.375rem; }
+  .settings-dialog .settings-subtitle { display: none; }
+  .settings-dialog .settings-tabs { padding-inline: 14px; }
+  .settings-dialog .settings-tabs button { min-height: 42px; padding-block: 10px; }
+  .settings-dialog .settings-content { padding: 16px 20px 22px; }
+  .settings-dialog .settings-footer { padding: 8px 20px; }
+  .settings-dialog .settings-save-note { display: none; }
+  .settings-dialog .settings-footer .primary { min-height: 42px; }
+}
