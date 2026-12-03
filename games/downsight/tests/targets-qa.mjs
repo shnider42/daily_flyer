@@ -20,6 +20,13 @@ function evidence(){const s=state();if(!s)return null;return {weapon:s.weapon,pl
 function setCurrent(value){current=value;$('current-label').textContent=value;showLive(true);}
 function showLive(force=false){if(!force&&performance.now()-lastLive<250)return;lastLive=performance.now();const s=state();if(s)$('live').textContent=JSON.stringify({weapon:s.weapon,playing:s.playing,target:s.targetType,plate:s.targetOptions,damage:s.targetStatus?.totals,shots:s.session.shots,impact:s.audio.lastImpact,optics:s.equipment.binocularZoom,fov:s.camera.fov,backend:s.graphics.backend},null,2);}
 async function until(predicate,description,timeout=20000){const start=performance.now();while(performance.now()-start<timeout){guard();if(predicate())return;showLive();await sleep(65);}throw Error(`Timed out: ${description}. ${JSON.stringify(evidence())}`);}
+async function renderedFrames(count,description){
+  const host=win();let frames=0,id;
+  const observed=()=>{frames++;if(frames<count)id=host.requestAnimationFrame(observed);};
+  id=host.requestAnimationFrame(observed);
+  try{await until(()=>frames>=count,description);assert(!document.hidden&&!doc().hidden,'Aiming frame was not visible');return frames;}
+  finally{host.cancelAnimationFrame(id);}
+}
 function fitFrame(){document.documentElement.style.setProperty('--header',`${$('toolbar').getBoundingClientRect().height}px`);const box=$('viewbox'),[width,height]=viewport,scale=Math.min(1,Math.max(.01,(box.clientWidth-12)/width),Math.max(.01,(box.clientHeight-12)/height));shell.style.width=`${width*scale}px`;shell.style.height=`${height*scale}px`;frame.style.transform=`scale(${scale})`;$('viewport-label').textContent=`${width} × ${height} game CSS pixels · shown at ${Math.round(scale*100)}%`;}
 function resizeFrame(width,height){viewport=[width,height];frame.width=width;frame.height=height;frame.style.width=`${width}px`;frame.style.height=`${height}px`;fitFrame();}
 function frameEvidence(){const r=frame.getBoundingClientRect();return {gameViewport:viewport.join('×'),shownWidth:r.width,shownHeight:r.height,fullyVisible:r.left>=-.5&&r.top>=-.5&&r.right<=innerWidth+.5&&r.bottom<=innerHeight+.5,documentVisible:!document.hidden};}
@@ -64,8 +71,14 @@ async function aimAt(type){
   assert(state().session.shots===beforeShots,'Safety-on aiming produced a shot');
   assert(Math.abs(state().camera.yaw-yaw)<.0001&&Math.abs(state().camera.pitch-pitch)<.0001,'Pointer drag did not reach the observed target bearing');
   press(state().bindings.safety);tap('touch-aim');
-  await until(()=>state().firearm.aiming&&state().camera.fov<state().settings.fov-12,'sights settle on the target');
-  await sleep(260);return {targetId,target,yaw,pitch,input:'Actual safety toggle, fire-drag, then sights; no camera mutation.'};
+  const scoped=state().weapon==='barrett',baseFov=state().settings.fov,expectedFov=scoped?2*Math.atan(Math.tan(baseFov*Math.PI/360)/8)*180/Math.PI:baseFov-18;
+  // The old binocular FOV can satisfy a loose "zoomed in" predicate before the
+  // next game frame updates its aim quaternion and muzzle. Require this weapon's
+  // visible sights, full FOV, then two subsequent rendered frames before firing.
+  const settled=()=>{const q=state();return q.firearm.aiming&&!q.equipment.firearmBlocked&&q.equipment.opticsPhase==='lowered'&&!q.presentation.binocularView&&q.presentation.scoped===scoped&&Math.abs(q.camera.fov-expectedFov)<.03;};
+  await until(settled,'current weapon sights reach their settled field of view');
+  const frames=await renderedFrames(2,'settled sights render after the aim gesture');assert(settled(),'Sights moved before the deliberate shot');
+  return {targetId,target,yaw,pitch,expectedFov,renderedFov:state().camera.fov,scoped,settledFrames:frames,input:'Actual safety toggle, fire-drag, then visibly settled sights; no camera mutation.'};
 }
 async function shotCase({weapon='barrett',type='steel',distance=10,thickness=3,grade='mild',keepTarget=false}={}){
   pauseGame();tab('settings');field('zero',distance);tab('range');

@@ -192,12 +192,18 @@ export async function runAcousticChecks(){
       for(const settings of [{volume:0},{impactVolume:0}]){
         const r=await render({...settings,reverbVolume:1},event());assert(r.metrics.peak===0,'resolved contact or debris bypasses mute');muted.push(r.metrics.peak);
       }
+      // Compare the same dry mix after graph startup. A 5ms wet contact is not
+      // an attenuation control for a dry contact that arrives about 297ms in.
+      const dryNear=await render({dynamicRange:'wide',reverbVolume:0},()=>{}, {atTime:{at:.29,change:audio=>event()(audio)}});
       const distant=await render({dynamicRange:'wide',reverbVolume:0},event(false,{x:0,y:1.65,z:-96.5}));
+      const distanceEvidence={near:dryNear.metrics,distant:distant.metrics,spatial:distant.snapshot.lastSpatial,playedImpacts:distant.snapshot.playedImpacts};
       assert(metrics(distant.buffer,0,.28).peak===0,'100m contact arrived before sound propagation');
-      assert(distant.metrics.rms>1e-6&&distant.metrics.peak<open.metrics.peak,'distant contact lost its distance response');
+      assert(distant.snapshot.playedImpacts===1&&Math.abs(distant.snapshot.lastSpatial?.distance-100)<1e-6,`100m contact was not scheduled correctly: ${JSON.stringify(distanceEvidence)}`);
+      assert(dryNear.metrics.finite&&dryNear.metrics.rms>1e-6&&distant.metrics.finite&&distant.metrics.rms>1e-6,`distance comparison is silent or non-finite: ${JSON.stringify(distanceEvidence)}`);
+      assert(distant.metrics.peak<dryNear.metrics.peak&&distant.metrics.rms<dryNear.metrics.rms,`distant contact lost its distance response: ${JSON.stringify(distanceEvidence)}`);
       const passage=await render({},audio=>assert(!audio.impact('steel',0,10,{response:{...response,outcome:'pass-through'}}),'existing hole invented contact'));
       assert(passage.metrics.peak===0&&passage.snapshot.playedImpacts===0,'passage generated target audio');
-      return {protectionRatio,mutedPeaks:muted,distant:distant.metrics,propagationDistance:distant.snapshot.lastSpatial.distance,passagePeak:passage.metrics.peak};
+      return {protectionRatio,mutedPeaks:muted,...distanceEvidence,passagePeak:passage.metrics.peak};
     });
     await check('Missing audio assets retain immediate authored sound without late replay',async()=>{
       const {AUDIO_SAMPLE_MANIFEST,WEAPON_SAMPLE_MAP}=await import('./audio-samples.mjs');
