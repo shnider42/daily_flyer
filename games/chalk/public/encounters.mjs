@@ -1,4 +1,5 @@
 // Finite, phase-based defenders at authored approaches. No around-player spawn ring.
+import { BATTLEFIELD_ENCOUNTERS } from './battlefield-layouts.mjs';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const group=(id,stageId,points,kinds,delay=0)=>({id,stageId,points,kinds,delay});
 // Members occupy connected corners of one approach. The spread is intentional:
@@ -51,6 +52,7 @@ export const ENCOUNTERS = [
     group('freight-loading-apron','freight-loading',[{x:2140,y:420},{x:1980,y:160},{x:2300,y:380}],['rifleman','gunner','flanker'])],
   [group('motor-workshop-approach','motor-drive',[{x:1240,y:1160},{x:1200,y:1040},{x:1380,y:1300}],['rifleman','flanker','rifleman']),
     group('motor-eastern-yard','motor-part',[{x:1640,y:1340},{x:2100,y:1360}],['rifleman','rifleman'])],
+  ...BATTLEFIELD_ENCOUNTERS,
 ];
 export function initializeEncounters(s,hooks){
   const definitions=ENCOUNTERS[s.missionIndex]||[];

@@ -21,7 +21,7 @@ const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallbac
 const monotonicNow = () => globalThis.performance?.now?.() ?? Date.now();
 const defaultStorage = () => { try { return globalThis.sessionStorage; } catch { return undefined; } };
 const actorCollections = ['squad', 'allies', 'enemies', 'civilians', 'survivors', 'vehicles'];
-const staticKeys = new Set(['world', 'grid', 'stages', 'fieldSquads', 'fieldSupport', 'armorControl', '__proto__', 'constructor', 'prototype']);
+const staticKeys = new Set(['world', 'grid', 'gridCols', 'gridRows', 'stages', 'fieldSquads', 'fieldSupport', 'armorControl', '__proto__', 'constructor', 'prototype']);
 const angleBetween = (from, to, fraction) => from + Math.atan2(Math.sin(to-from), Math.cos(to-from)) * fraction;
 
 export function socketURL(value = globalThis.location?.origin) {

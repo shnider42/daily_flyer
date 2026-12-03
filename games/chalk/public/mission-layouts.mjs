@@ -1,5 +1,6 @@
 // Authored connectivity for fictional field operations. Geometry is independent
 // of combat RNG; a seed changes street dressing, never a required crossing.
+import { BATTLEFIELD_PROFILES } from './battlefield-layouts.mjs';
 const point = (x, y) => ({ x, y });
 const points = values => values.map(([x, y]) => point(x, y));
 const rect = (id, x, y, w, h, extra = {}) => ({ id, x, y, w, h, ...extra });
@@ -8,6 +9,7 @@ const route = (spawn, path, anchor) => ({ spawn: points(spawn), route: points(pa
 const clone = value => JSON.parse(JSON.stringify(value));
 
 const PROFILES = {
+  ...BATTLEFIELD_PROFILES,
   10: {
     id: 'breakwater', topology: 'waterfront',
     insertion: points([[220, 1740], [280, 1780], [160, 1780], [220, 1820]]),
@@ -210,7 +212,7 @@ export function missionAnchor(missionIndex, name) {
 }
 
 /** Return a complete authored world before prepareBuildingInteriors; null selects
- * the existing grid generator. All profiles retain the shared world bounds.
+ * the existing grid generator. Large battlefields declare their own bounds.
  * missionLayout and fieldTraffic are the route contracts for civilian/field AI.
  * navigationSolids prohibit walking/driving but remain transparent to gunfire. */
 export function buildMissionLayout({ seed = 1, missionIndex } = {}) {
@@ -218,20 +220,22 @@ export function buildMissionLayout({ seed = 1, missionIndex } = {}) {
   if (!profile) return null;
   let value = ((seed >>> 0) ^ Math.imul(missionIndex + 1, 0x9e3779b1)) >>> 0;
   const random = () => ((value = (Math.imul(value, 1664525) + 1013904223) >>> 0) / 4294967296);
-  const industrial = ['freight-line', 'breakwater', 'motor-pool'].includes(profile.id);
+  const industrial = ['freight-line', 'breakwater', 'motor-pool'].includes(profile.id) || profile.environment === 'industrial';
   const buildings = profile.buildings.map((building, index) => ({ ...building, tone: random(), districtId: `${profile.id}:district:${index}`,
-    districtKind: industrial ? 'workshop' : 'residential', style: industrial ? 'workshop' : index % 2 ? 'masonry' : 'plaster', variation: random() }));
+    districtKind: industrial ? 'workshop' : 'residential', style: building.style || (industrial ? 'workshop' : index % 2 ? 'masonry' : 'plaster'), variation: random() }));
   const world = {
-    width: 2400, height: 1900, buildings, roads: profile.roads, props: [],
-    terrain: [...profile.terrain, ...profile.structuralSolids.map(wall => ({ ...wall, kind: 'wall' }))],
-    structuralSolids: profile.structuralSolids.map(wall => ({ ...wall, kind: 'perimeter', material: 'stone' })),
+    width: profile.width || 2400, height: profile.height || 1900, buildings, roads: profile.roads, props: [],
+    ...(profile.environment ? { environment: profile.environment, biome: profile.environment } : {}),
+    terrain: [...profile.terrain, ...profile.structuralSolids.map(wall => ({ ...wall, kind: wall.kind || 'wall' }))],
+    structuralSolids: profile.structuralSolids.map(wall => ({ ...wall, kind: wall.kind || 'perimeter', material: wall.material || 'stone' })),
     navigationSolids: profile.navigationSolids.map(solid => ({ ...solid, kind: 'impassable-ground' })),
     layoutVersion: 3, layoutSeed: seed >>> 0, layoutMission: missionIndex,
     districts: buildings.map((building, index) => ({ id: building.districtId, x: building.x - 35, y: building.y - 35,
       w: building.w + 70, h: building.h + 70, kind: industrial ? 'workshop' : 'residential',
       tone: building.tone, variant: 'authored', surface: index % 2 ? 'patched' : 'dust' })),
     missionLayout: { id: profile.id, topology: profile.topology, anchors: profile.anchors, insertion: profile.insertion,
-      civilianSpawns: profile.civilianSpawns, resident: profile.resident, fieldRoutes: profile.fieldRoutes },
+      civilianSpawns: profile.civilianSpawns, resident: profile.resident, fieldRoutes: profile.fieldRoutes,
+      ...(profile.environment ? { environment: profile.environment, width: profile.width, height: profile.height, landmarks: profile.landmarks || [] } : {}) },
     fieldTraffic: profile.fieldTraffic, scenerySites: profile.scenery,
     // Vehicles need room to turn as well as room for their tracks.
     reservedRoutes: profile.armor.flatMap(vehicle => {

@@ -4,23 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#141715">
-  <meta name="description" content="CHALK: a top-down squad game inspired by the Battle of Mogadishu. Lead four soldiers or follow an AI leader through four campaign chapters and ten fictional field operations, solo or with a friend.">
+  <meta name="description" content="CHALK: a top-down squad game inspired by the Battle of Mogadishu. Lead four soldiers or follow an AI leader through four campaign chapters and fifteen fictional field operations, solo or with a friend.">
   <title>CHALK — Mogadishu, 1993</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=1.24.0">
+  <link rel="stylesheet" href="style.css?v=1.25.0">
 </head>
 <body class="in-menu" data-guidance="simple">
   <main id="game" aria-label="CHALK squad game">
     <div id="battlefield"><canvas id="world" tabindex="0" aria-label="Battlefield. Move with W A S D, aim with the mouse, hold left mouse to fire. E to assist, R to reload. Press Escape for controls."></canvas></div>
     <div class="film-grain" aria-hidden="true"></div>
     <div id="menu" class="menu-screen">
-      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">SQUAD CAMPAIGN / 1.24.0</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
+      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">SQUAD OPERATIONS / 1.25.0</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
       <div class="menu-layout">
         <section class="title-block">
           <p class="eyebrow"><span class="small-cross" aria-hidden="true">+</span> MOGADISHU · 3–4 OCTOBER 1993</p>
           <h1>CHALK<span class="title-line"></span></h1>
           <p class="tagline">Stay together.<br> Bring them home.</p>
-          <p class="intro">Four soldiers. A city in chaos. Reach the wounded. Bring your squad home.</p>
+          <p class="intro">Lead four soldiers through city rescues and armored field operations. Bring your squad home.</p>
           <div class="role-picker" role="group" aria-label="Your role">
             <button type="button" data-role="leader" class="role-choice selected" aria-pressed="true"><svg class="role-symbol" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 11 7-6 7 6M5 17l7-6 7 6"/></svg><span><strong>Lead the squad</strong><small>You give the orders</small></span></button>
             <button type="button" data-role="member" class="role-choice" aria-pressed="false"><svg class="role-symbol" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M6 20v-3a6 6 0 0 1 12 0v3M4 8H1m22 0h-3"/></svg><span><strong>Follow the leader</strong><small>AI leads. You fight.</small></span></button>
@@ -28,7 +28,8 @@
           <p class="role-explanation" id="roleExplanation">Control Hale. Move your squad, call a hold, and send help to the wounded.</p>
         </section>
         <section class="operation-panel" aria-label="Mission selection">
-          <div class="section-label"><span>FIELD ORDERS</span><span id="campaignCount">0 / 14 COMPLETE</span></div>
+          <div class="section-label"><span>FIELD ORDERS</span><span id="campaignCount">0 / 19 COMPLETE</span></div>
+          <button id="newBattlefields" type="button" class="battlefield-shortcut">Large battlefields · Tank crews</button>
           <div id="missionList" class="mission-list"></div>
           <div class="briefing"><p class="brief-time" id="briefTime"></p><h2 id="briefTitle">Cordon</h2><p id="briefDescription"></p><p id="briefGoal" class="brief-goal"></p><p id="briefCategory" class="brief-category"></p></div>
           <div id="operationStatus" class="operation-status" hidden><p id="operationDetail"></p><button id="operationResume" class="text-button" type="button">Resume operation</button><button id="operationFresh" class="text-button" type="button">Start this mission fresh</button></div>
@@ -41,7 +42,7 @@
           <p class="start-hint">Solo or two-player co-op · Choose any of four soldiers</p>
         </section>
       </div>
-      <footer class="menu-footer"><p>A fictional squad. A real historical setting.</p><div><button class="text-button" data-dialog="contextDialog">Historical context</button><button class="text-button" data-dialog="helpDialog">Controls</button><button id="menuSound" class="text-button">Sound on</button></div></footer>
+      <footer class="menu-footer"><p>A historical campaign. Fictional squads and field operations.</p><div><button class="text-button" data-dialog="contextDialog">Historical context</button><button class="text-button" data-dialog="helpDialog">Controls</button><button id="menuSound" class="text-button">Sound on</button></div></footer>
     </div>
 
     <div id="hud" class="hud" hidden>
@@ -67,7 +68,7 @@
           <p id="fieldSupportStatus">Relief reserve ready.</p>
         </div>
         <div id="armorSupport" class="armor-support" hidden><p id="armorSupportStatus"></p><div><button id="armorHold" type="button">Hold armor</button><button id="armorAdvance" type="button">Resume route</button></div></div>
-        <section id="vehicleCrew" class="vehicle-crew" aria-label="APC crew" hidden>
+        <section id="vehicleCrew" class="vehicle-crew" aria-label="Vehicle crew" hidden>
           <h3 id="crewTitle">APC crew</h3><p id="crewStatus"></p>
           <div class="crew-stations"><button id="crewDriver" type="button">Take driver seat</button><button id="crewGunner" type="button">Take gunner seat</button></div>
           <label id="crewCompanionOption" class="crew-companion"><input id="crewCompanion" type="checkbox" checked><span id="crewCompanionLabel">Bring a nearby squadmate</span></label>
@@ -264,6 +265,6 @@
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
   <noscript>This game needs JavaScript enabled.</noscript>
-  <script type="module" src="app.mjs?v=1.24.0"></script>
+  <script type="module" src="app.mjs?v=1.25.0"></script>
 </body>
 </html>

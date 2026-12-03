@@ -44,7 +44,7 @@ export function missionActionTarget(s){
   const p=current(s);if(!p)return null;
   if(p.crewTask==='board'){
     const vehicle=findArmoredVehicle(s,p.vehicleId);
-    if(vehicle)return {id:p.id,kind:'vehicle-crew',label:'Crew carrier',x:vehicle.x,y:vehicle.y,vehicleId:vehicle.id};
+    if(vehicle)return {id:p.id,kind:'vehicle-crew',label:vehicle.kind==='tank'?'Crew tank':'Crew carrier',x:vehicle.x,y:vehicle.y,vehicleId:vehicle.id};
   }
   const item=operationItem(s,p.itemId);
   if(p.kind==='deliver'&&item?.status==='ground')return {id:item.id,kind:item.kind,label:`Recover ${item.label.toLowerCase()}`,x:item.x,y:item.y,recovery:true};
@@ -56,9 +56,13 @@ export function updateOperations(s,dt,hooks){
   for(const id of s.mission?.requiredVehicleIds||[]){
     const vehicle=findArmoredVehicle(s,id);
     if(!vehicle||vehicle.wreck||vehicle.hp<=0){
-      s.status='lost';s.endReason=`Required carrier destroyed: ${vehicle?.name||'Motor Pool carrier'}. Keep the vehicle covered and repair it before moving on.`;
+      s.status='lost';s.endReason=`Required vehicle destroyed: ${vehicle?.name||'mission vehicle'}. Keep the vehicle behind cover; field repairs only restore mobility.`;
       return;
     }
+  }
+  if(s.mission.requiredSurvivors){
+    const lost=s.survivors.find(actor=>!actor.alive);
+    if(lost){s.status='lost';s.endReason=`${lost.name||'The escorted person'} could not be brought to safety. Keep the escort together and use cover for the return route.`;return;}
   }
   // A repair item follows the real vehicle, including one parked somewhere
   // other than the suggested cover point. The receiving marker stays outside
@@ -135,22 +139,24 @@ function crewOperationWork(s,p,dt,hooks){
   const driver=occupant('driver'),gunner=occupant('gunner'),crewed=!!driver&&!!gunner&&driver.id!==gunner.id;
   const atDestination=distance(vehicle,p)<(p.vehicleRadius||p.radius);
   const living=s.squad.filter(actor=>actor.alive);
+  const survivors=p.requiresSurvivors?s.survivors.filter(actor=>!actor.missionWait):[];
+  const evacuees=survivors.filter(actor=>actor.alive&&actor.stabilized&&!actor.downed&&distance(actor,p)<p.radius);
   let work=false;
   if(p.crewTask==='board'){
     work=crewed;
     s.operation.crewPrompt=`Seats ${Number(!!driver)+Number(!!gunner)}/2 · Board with a nearby squadmate`;
   }else if(p.crewTask==='drive'){
     work=crewed&&atDestination;
-    s.operation.crewPrompt=!driver?'Driver seat empty · board or switch seats':!gunner?'Gunner seat empty · bring a nearby squadmate':'Drive along the service lane toward the marker';
+    s.operation.crewPrompt=!driver?'Driver seat empty · board or switch seats':!gunner?'Gunner seat empty · bring a nearby squadmate':'Follow the marked route to the next position';
   }else if(p.crewTask==='cover'){
-    work=crewed&&atDestination&&Math.abs(vehicle.speed||0)<5;
-    s.operation.crewPrompt=!crewed?'Keep a driver and gunner in the carrier':!atDestination?'Return the carrier to the cover point':`Cover the workshop · ${Math.ceil(Math.max(0,p.duration-s.phaseTime))} sec`;
+    work=crewed&&atDestination&&Math.abs(vehicle.speed||0)<5&&evacuees.length===survivors.length;
+    s.operation.crewPrompt=!crewed?'Keep a driver and gunner in the vehicle':!atDestination?'Return the vehicle to the cover point':`${p.holdLabel||'Cover the position'} · ${Math.ceil(Math.max(0,p.duration-s.phaseTime))} sec${p.requiresSurvivors?` · People ${evacuees.length}/${survivors.length}`:''}`;
   }else if(p.crewTask==='extract'){
     const present=living.filter(actor=>!actor.downed&&distance(actor,p)<p.radius);
     // Surviving infantry must physically arrive too. Empty seats never grant
     // a free escort credit, and a parked carrier cannot remotely extract.
-    work=atDestination&&present.length===living.length;
-    s.operation.crewPrompt=`Carrier ${atDestination?'at pickup':'must reach pickup'} · Squad ${present.length}/${living.length}`;
+    work=atDestination&&present.length===living.length&&evacuees.length===survivors.length;
+    s.operation.crewPrompt=`Vehicle ${atDestination?'at pickup':'must reach pickup'} · Squad ${present.length}/${living.length}${p.requiresSurvivors?` · People ${evacuees.length}/${survivors.length}`:''}`;
   }
   if(work)s.phaseTime+=dt;
   s.progress=clamp(s.phaseTime/(p.duration||1),0,1);

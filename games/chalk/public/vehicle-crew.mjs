@@ -35,11 +35,11 @@ export function vehicleStopped(vehicle) { return Math.abs(vehicle?.speed || 0) <
 function boardReason(state, actor, vehicle, seat) {
   if (!standing(actor)) return 'Only a standing squad member can board.';
   if (actor.vehicleId != null) return 'Already in a vehicle.';
-  if (!vehicle?.crewEnabled || vehicle.kind !== 'apc' || vehicle.team === 'enemy') return 'No friendly crewable APC nearby.';
-  if (vehicle.wreck || vehicle.hp <= 0) return 'This APC is wrecked.';
-  if (!vehicleStopped(vehicle)) return 'Wait for the APC to stop.';
-  if (distance(actor, vehicle) > CREW_LIMITS.boardRange) return 'Move closer to the APC.';
-  if (!clearApproach(state, vehicle, actor, vehicle, actor.radius || 13)) return 'Reach the APC from an open side.';
+  if (!vehicle?.crewEnabled || !['apc', 'tank'].includes(vehicle.kind) || vehicle.team === 'enemy') return 'No friendly crewable vehicle nearby.';
+  if (vehicle.wreck || vehicle.hp <= 0) return 'This vehicle is wrecked.';
+  if (!vehicleStopped(vehicle)) return 'Wait for the vehicle to stop.';
+  if (distance(actor, vehicle) > CREW_LIMITS.boardRange) return 'Move closer to the vehicle.';
+  if (!clearApproach(state, vehicle, actor, vehicle, actor.radius || 13)) return 'Reach the vehicle from an open side.';
   if (seat && vehicle.crew?.[seat] != null) return 'That station is occupied.';
   if (!seat && CREW_SEATS.every(key => vehicle.crew?.[key] != null)) return 'Both crew stations are occupied.';
   return null;
@@ -101,7 +101,7 @@ export function getVehicleCrewStatus(state, actorId = state?.playerId) {
     stations: { driver: actorById(state || {}, candidate?.crew?.driver) || null, gunner: actorById(state || {}, candidate?.crew?.gunner) || null },
     canBoard: !mountedVehicle && !reason, boardReason: reason,
     canExit: !!mountedVehicle && standing(actor) && stopped && !!exitPoint,
-    exitReason: !mountedVehicle ? null : !standing(actor) ? 'This crew member needs assistance.' : !stopped ? 'Stop the APC before dismounting.' : !exitPoint ? 'All exits are blocked. Move to open ground.' : null,
+    exitReason: !mountedVehicle ? null : !standing(actor) ? 'This crew member needs assistance.' : !stopped ? 'Stop the vehicle before dismounting.' : !exitPoint ? 'All exits are blocked. Move to open ground.' : null,
     canSwitch: !!mountedVehicle && standing(actor) && stopped && !candidate.wreck && candidate.crew?.[opposite] == null,
     nearbyCompanion: !mountedVehicle && !reason && freeSeat ? companionFor(state, actor, candidate, freeSeat === 'driver' ? 'gunner' : 'driver') : null };
 }
@@ -125,11 +125,11 @@ export function requestVehicleAction(state, actorId, payload = {}) {
     resetCrewControl(state, vehicle);
     return { ok: true, reason: null, vehicleId: vehicle.id, seat, companionId: companion?.id ?? null };
   }
-  if (!mounted || payload.vehicleId !== undefined && payload.vehicleId !== mounted.id && payload.vehicleId !== mounted.armorKey) return reject('You are not in that APC.');
-  if (!vehicleStopped(mounted)) return reject('Stop the APC before changing stations or dismounting.');
+  if (!mounted || payload.vehicleId !== undefined && payload.vehicleId !== mounted.id && payload.vehicleId !== mounted.armorKey) return reject('You are not in that vehicle.');
+  if (!vehicleStopped(mounted)) return reject('Stop the vehicle before changing stations or dismounting.');
   if (payload.action === 'seat') {
     const seat = payload.seat || (actor.vehicleSeat === 'driver' ? 'gunner' : 'driver');
-    if (mounted.wreck) return reject('This APC is wrecked. Dismount when an exit is clear.');
+    if (mounted.wreck) return reject('This vehicle is wrecked. Dismount when an exit is clear.');
     if (seat === actor.vehicleSeat) return reject('Already at that station.');
     if (mounted.crew[seat] != null) return reject('That station is occupied.');
     mounted.crew[actor.vehicleSeat] = null; occupy(mounted, actor, seat);

@@ -152,5 +152,5 @@ test('destruction of the required crew carrier fails explicitly instead of leavi
   const hit = damageVehicle(state, carrier, { damage: 300, weapon: 'tank-cannon' });
   assert.equal(hit.destroyed, true);
   step(state, {}, 1 / 30);
-  assert.equal(state.status, 'lost'); assert.match(state.endReason, /Required carrier destroyed/);
+  assert.equal(state.status, 'lost'); assert.match(state.endReason, /Required vehicle destroyed/);
 });

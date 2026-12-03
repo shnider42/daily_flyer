@@ -40,11 +40,12 @@ export function explainObjective(objective, { guidance = 'simple', bind, role = 
   if (level === 'expert') return cleanText(objective.detail || objective.description);
   const moderate = level === 'moderate';
   if (objective.crewTask) {
+    const vehicle = objective.vehicleKind === 'tank' ? 'tank' : 'APC';
     const crew = {
-      board: `Open ${touch ? 'Board' : 'the Crew panel'} beside the stopped APC. Fill driver and gunner with two living squad members.`,
-      drive: 'Drive the APC to the amber marker, then release movement to stop. Your other soldiers follow on foot.',
-      cover: 'Keep the APC stopped in the amber area with both stations occupied while the timer runs. The gunner covers the approach.',
-      extract: 'Bring the APC to pickup and stop. Wait for every surviving squad member; help anyone who is down.',
+      board: `Open ${touch ? 'Board' : 'the Crew panel'} beside the stopped ${vehicle}. Fill driver and gunner with two living squad members.`,
+      drive: `Drive the ${vehicle} to the amber marker, then release movement to stop. Your other soldiers follow on foot.`,
+      cover: `Keep the ${vehicle} stopped in the amber area with both stations occupied while the timer runs. The gunner covers the approach.`,
+      extract: `Bring the ${vehicle} to pickup and stop. Wait for every surviving squad member; help anyone who is down.`,
     };
     if (crew[objective.crewTask]) return crew[objective.crewTask];
   }

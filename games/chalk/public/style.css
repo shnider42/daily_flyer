@@ -1080,3 +1080,7 @@ body.field-hud:not(.touch)[data-reduced-motion="true"] #hud * { transition: none
 .touch.vehicle-driver #aimStick{opacity:.35}
 .touch.mounted .weapon-panel .weapon-name{font-size:10px}
 body:not(.touch) #squadOrders:has(#vehicleCrew:not([hidden])){max-height:calc(100dvh - 240px);overflow:auto;scrollbar-width:thin}
+
+/* A direct entry into the larger operations without replacing saved choices. */
+.battlefield-shortcut{display:block;width:100%;margin:12px 0 4px;padding:11px 12px;border:1px solid #b39c6399;border-radius:4px;background:#b39c6314;color:#e0d5b5;font:600 15px/1.35 var(--mono);text-align:left;min-height:44px}
+.battlefield-shortcut:hover,.battlefield-shortcut:focus-visible{background:#b39c632b;border-color:#d9c183}

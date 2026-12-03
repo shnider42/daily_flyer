@@ -48,7 +48,7 @@ function setup() {
 const inventory=actor=>Object.fromEntries(['id','hp','ammo','reserve','frags','flashbangs','smokes','medkits','rockets'].map(key=>[key,actor[key]]));
 
 test('crew intent accepts only finite station choices and never an actor or combat-stat override',()=>{
-  assert.equal(PROTOCOL,14);
+  assert.equal(PROTOCOL,15);
   assert.deepEqual(cleanVehicleAction({action:'board',vehicleId:90,seat:'gunner',withCompanion:true,ammo:999,speed:999}),
     {action:'board',vehicleId:90,seat:'gunner',withCompanion:true});
   for(const invalid of [null,[],{action:'teleport'},{action:'board',vehicleId:Infinity},{action:'board',vehicleId:'90'},

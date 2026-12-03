@@ -24,9 +24,9 @@
  * Shared play has no global pause: opening a local menu sends neutral input.
  * Explicit neutral frames carry cancelActions:true to discard pending one-shots.
  */
-// Version 14 adds authoritative APC crew actions and station input ownership.
+// Version 15 adds large battlefields, tank crews, and full-world aim coordinates.
 // Both ends refresh together; combat statistics remain server authoritative.
-export const PROTOCOL = 14;
+export const PROTOCOL = 15;
 export const SIMULATION_HZ = 30;
 export const INPUT_HZ = 30;
 export const SNAPSHOT_HZ = 10;
@@ -57,12 +57,12 @@ export function cleanInput(raw = {}) {
   const throwTargets={};
   for(const type of THROW_ACTIONS){
     const point=raw.throwTargets?.[type];
-    if(Number.isFinite(point?.x)&&Number.isFinite(point?.y))throwTargets[type]={x:clamp(point.x,-1200,3600),y:clamp(point.y,-1200,3100)};
+    if(Number.isFinite(point?.x)&&Number.isFinite(point?.y))throwTargets[type]={x:clamp(point.x,-2400,9600),y:clamp(point.y,-2400,9600)};
   }
-  return {moveX,moveY,aimX:Number.isFinite(raw.aimX)?clamp(raw.aimX,-1200,3600):null,
-    aimY:Number.isFinite(raw.aimY)?clamp(raw.aimY,-1200,3100):null,
-    throwAimX:Number.isFinite(raw.throwAimX)?clamp(raw.throwAimX,-1200,3600):null,
-    throwAimY:Number.isFinite(raw.throwAimY)?clamp(raw.throwAimY,-1200,3100):null,
+  return {moveX,moveY,aimX:Number.isFinite(raw.aimX)?clamp(raw.aimX,-2400,9600):null,
+    aimY:Number.isFinite(raw.aimY)?clamp(raw.aimY,-2400,9600):null,
+    throwAimX:Number.isFinite(raw.throwAimX)?clamp(raw.throwAimX,-2400,9600):null,
+    throwAimY:Number.isFinite(raw.throwAimY)?clamp(raw.throwAimY,-2400,9600):null,
     throwTargets,
     fire:raw.fire===true,interact:raw.interact===true,reload:raw.reload===true,
     smoke:raw.smoke===true,sprint:raw.sprint===true,grenade:raw.grenade===true,observe:raw.observe===true,

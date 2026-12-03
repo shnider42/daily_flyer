@@ -25,7 +25,8 @@ import { requestVehicleAction as transitionVehicleCrew, vehicleForActor, syncVeh
 export { MISSIONS, getNextCampaignMission } from './mission-definitions.mjs';
 
 export const DIFFICULTIES = { story:{enemyDamage:7,enemyHp:54,maxEnemies:13,spawnDelay:17,playerHp:140}, standard:{enemyDamage:10,enemyHp:72,maxEnemies:19,spawnDelay:18,playerHp:120}, veteran:{enemyDamage:15,enemyHp:92,maxEnemies:23,spawnDelay:14,playerHp:100} };
-const W=2400,H=1900,CELL=40,COLS=W/CELL,ROWS=Math.ceil(H/CELL);
+const W=2400,H=1900,CELL=40;
+const worldWidth=s=>s.world?.width||W,worldHeight=s=>s.world?.height||H;
 const TAU=Math.PI*2;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const sq=(x)=>x*x;
@@ -66,14 +67,14 @@ function explosiveImpact(point,wall,vehicle,dx,dy){
 }
 export function hasLineOfSight(s,a,b){return !getSolidWalls(s.world).some(r=>segmentRect(a,b,r))&&!vehiclesBlockLine(s,a,b,b?.id);}
 function walkLine(s,a,b,r=15){return !getMovementSolids(s.world).some(ob=>segmentRect(a,b,ob,r));}
-function free(s,x,y,r=15){return x>=r&&y>=r&&x<=W-r&&y<=H-r&&!getMovementSolids(s.world).some(b=>rectContains(b,x,y,r));}
+function free(s,x,y,r=15){return x>=r&&y>=r&&x<=worldWidth(s)-r&&y<=worldHeight(s)-r&&!getMovementSolids(s.world).some(b=>rectContains(b,x,y,r));}
 function nearbyFree(s,x,y,radius=15){
-  x=clamp(x,25,W-25);y=clamp(y,25,H-25);if(free(s,x,y,radius))return{x,y};
+  x=clamp(x,25,worldWidth(s)-25);y=clamp(y,25,worldHeight(s)-25);if(free(s,x,y,radius))return{x,y};
   for(let ring=1;ring<15;ring++)for(let i=0;i<ring*8;i++){const a=TAU*i/(ring*8),p={x:x+Math.cos(a)*ring*24,y:y+Math.sin(a)*ring*24};if(free(s,p.x,p.y,radius))return p;}
   const fallback=s.world.missionLayout?.insertion?.[0]||{x:200,y:1720};
   if(free(s,fallback.x,fallback.y,radius))return{...fallback};
   let best=null,bestDistance=Infinity;
-  for(let py=20;py<H;py+=40)for(let px=20;px<W;px+=40){if(!free(s,px,py,radius))continue;const d=Math.hypot(px-x,py-y);if(d<bestDistance){best={x:px,y:py};bestDistance=d;}}
+  for(let py=20;py<worldHeight(s);py+=40)for(let px=20;px<worldWidth(s);px+=40){if(!free(s,px,py,radius))continue;const d=Math.hypot(px-x,py-y);if(d<bestDistance){best={x:px,y:py};bestDistance=d;}}
   if(best)return best;
   throw new Error('Mission layout has no reachable placement surface.');
 }
@@ -106,8 +107,10 @@ function makeWorld(s){
 
 /** Geometry changes are rare; rebuild this small grid once, never per frame. */
 export function rebuildNavigationGrid(s){
-  s.grid ||= new Uint8Array(COLS*ROWS);
-  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)s.grid[y*COLS+x]=free(s,x*CELL+CELL/2,y*CELL+CELL/2,17)?0:1;
+  const cols=Math.ceil(worldWidth(s)/CELL),rows=Math.ceil(worldHeight(s)/CELL);
+  s.gridCols=cols;s.gridRows=rows;
+  if(!s.grid||s.grid.length!==cols*rows)s.grid=new Uint8Array(cols*rows);
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)s.grid[y*cols+x]=free(s,x*CELL+CELL/2,y*CELL+CELL/2,17)?0:1;
 }
 export function applyBreach(s,impact){
   s.destruction ||= createDestructionState();
@@ -134,32 +137,34 @@ function navigationEdge(s,from,to,dx,dy,radius=13){
   if(!cache.edges.has(radius))cache.edges.set(radius,new Uint8Array(s.grid.length*9));
   const edges=cache.edges.get(radius),key=from*9+(dy+1)*3+dx+1;
   if(!edges[key]){
-    const clear=walkLine(s,nodePoint(from),nodePoint(to),radius);edges[key]=clear?1:2;
+    const clear=walkLine(s,nodePoint(s,from),nodePoint(s,to),radius);edges[key]=clear?1:2;
     edges[to*9+(1-dy)*3+1-dx]=edges[key];
   }
   return edges[key]===1;
 }
 function nodeFor(s,p,radius=13){
+  const COLS=s.gridCols,ROWS=s.gridRows;
   const gx=clamp(Math.floor(p.x/CELL),0,COLS-1),gy=clamp(Math.floor(p.y/CELL),0,ROWS-1);
-  const reachable=id=>!s.grid[id]&&walkLine(s,p,nodePoint(id),radius);
+  const reachable=id=>!s.grid[id]&&walkLine(s,p,nodePoint(s,id),radius);
   if(reachable(gy*COLS+gx))return gy*COLS+gx;
   for(let r=1;r<12;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
     if(Math.abs(dx)!==r&&Math.abs(dy)!==r)continue;const x=gx+dx,y=gy+dy;
     if(x>=0&&y>=0&&x<COLS&&y<ROWS&&reachable(y*COLS+x))return y*COLS+x;
   }return -1;
 }
-const nodePoint=(id)=>({x:(id%COLS)*CELL+CELL/2,y:Math.floor(id/COLS)*CELL+CELL/2});
+const nodePoint=(s,id)=>({x:(id%s.gridCols)*CELL+CELL/2,y:Math.floor(id/s.gridCols)*CELL+CELL/2});
 // Bounded A*; coordinates are world pixels. Useful for AI and deterministic tests.
 export function findPath(s,from,to){
+  const COLS=s.gridCols,ROWS=s.gridRows;
   const radius=clamp(Math.ceil(from.radius||13),9,17),end=nearbyFree(s,to.x,to.y,radius);if(walkLine(s,from,end,radius))return[end];
   const start=nodeFor(s,from,radius),goal=nodeFor(s,end,radius);if(start<0||goal<0)return[];
-  if(start===goal){const middle=nodePoint(start);return walkLine(s,from,middle,radius)&&walkLine(s,middle,end,radius)?[middle,end]:[];}
+  if(start===goal){const middle=nodePoint(s,start);return walkLine(s,from,middle,radius)&&walkLine(s,middle,end,radius)?[middle,end]:[];}
   const g=new Float32Array(s.grid.length).fill(Infinity),prev=new Int32Array(s.grid.length).fill(-1),closed=new Uint8Array(s.grid.length),heap=[];
   const goalX=goal%COLS,goalY=Math.floor(goal/COLS);
   function push(id,cost){const n={id,cost};heap.push(n);let i=heap.length-1;while(i>0){const p=(i-1)>>1;if(heap[p].cost<=cost)break;heap[i]=heap[p];i=p;}heap[i]=n;}
   function pop(){const out=heap[0],last=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let c=i*2+1;if(c+1<heap.length&&heap[c+1].cost<heap[c].cost)c++;if(heap[c].cost>=last.cost)break;heap[i]=heap[c];i=c;}heap[i]=last;}return out.id;}
   g[start]=0;push(start,0);let iterations=0;
-  while(heap.length&&iterations++<4000){const n=pop();if(closed[n])continue;if(n===goal)break;closed[n]=1;const x=n%COLS,y=Math.floor(n/COLS);
+  while(heap.length&&iterations++<Math.min(24000,Math.max(4000,s.grid.length*2))){const n=pop();if(closed[n])continue;if(n===goal)break;closed[n]=1;const x=n%COLS,y=Math.floor(n/COLS);
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
       if(dx===0&&dy===0)continue;const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=COLS||ny>=ROWS)continue;const id=ny*COLS+nx;
       if(s.grid[id]||closed[id]||(dx&&dy&&(s.grid[y*COLS+nx]||s.grid[ny*COLS+x]))||!navigationEdge(s,n,id,dx,dy,radius))continue;
@@ -167,7 +172,7 @@ export function findPath(s,from,to){
     }
   }
   if(prev[goal]===-1)return[];
-  const route=[];for(let n=goal;n!==start&&n!==-1;n=prev[n])route.push(nodePoint(n));route.push(nodePoint(start));route.reverse();route.push(end);
+  const route=[];for(let n=goal;n!==start&&n!==-1;n=prev[n])route.push(nodePoint(s,n));route.push(nodePoint(s,start));route.reverse();route.push(end);
   // Keep the start attachment and every corner until a complete, radius-expanded
   // shortcut clears it. A skipped threshold must never turn into a wall crossing.
   const short=[];let at=from,index=0;
@@ -176,7 +181,7 @@ export function findPath(s,from,to){
 }
 function move(s,a,dx,dy){
   if(a.vehicleId!=null)return;
-  const r=a.radius||13;const nx=clamp(a.x+dx,r,W-r),ny=clamp(a.y+dy,r,H-r);
+  const r=a.radius||13;const nx=clamp(a.x+dx,r,worldWidth(s)-r),ny=clamp(a.y+dy,r,worldHeight(s)-r);
   if(free(s,nx,a.y,r)&&!pointBlockedByVehicle(s,nx,a.y,r))a.x=nx;
   if(free(s,a.x,ny,r)&&!pointBlockedByVehicle(s,a.x,ny,r))a.y=ny;
 }
@@ -361,7 +366,7 @@ function coverCandidates(s){
     const left=wall.x-padding,right=wall.x+wall.w+padding,top=wall.y-padding,bottom=wall.y+wall.h+padding;
     const middleX=wall.x+wall.w/2,middleY=wall.y+wall.h/2;
     for(const [x,y] of [[left,top],[right,top],[left,bottom],[right,bottom],[left,middleY],[right,middleY],[middleX,top],[middleX,bottom]]){
-      if(x<25||y<25||x>W-25||y>H-25)continue;
+      if(x<25||y<25||x>worldWidth(s)-25||y>worldHeight(s)-25)continue;
       const key=`${Math.round(x/8)}:${Math.round(y/8)}`;if(seen.has(key))continue;seen.add(key);points.push({x,y});
     }
   }
@@ -642,7 +647,7 @@ function updateObjective(s){
     if(p.requiresTransmission&&!s.operation?.transmission?.complete)detail+=` · Report ${Math.ceil(s.operation?.transmission?.remaining||0)} sec`;
   }else detail=s.phaseTime>0?'Account for the chalk':'Bring the chalk to this street';
   if(p.crewTask&&s.operation?.crewPrompt)detail=s.operation.crewPrompt;
-  s.objective={id:p.id,x,y,radius:p.radius,title:kind==='repair'?'Restart the stalled carrier':kind==='barricade'?'Clear the obstruction':actionTarget?.recovery?actionTarget.label:p.title,description:kind==='repair'?'Hold Assist beside the stalled lead carrier to restart it.':kind==='barricade'?'Hold Assist near the barrier, or let your AI leader clear it.':p.description,kind,progress:kind==='repair'?s.convoyClear/8:kind==='barricade'?s.convoyClear/6:clamp(s.phaseTime/(actionTarget?.recovery?2:p.duration||1),0,1),detail,interaction,interactionLabel:kind==='repair'?'Restart carrier':actionTarget?.label||p.interactionLabel||null,actionTarget,lookAt:p.lookAt||null,...(p.crewTask?{crewTask:p.crewTask,vehicleId:p.vehicleId,crewPrompt:s.operation?.crewPrompt||detail}:{})};
+  s.objective={id:p.id,x,y,radius:p.radius,title:kind==='repair'?'Restart the stalled carrier':kind==='barricade'?'Clear the obstruction':actionTarget?.recovery?actionTarget.label:p.title,description:kind==='repair'?'Hold Assist beside the stalled lead carrier to restart it.':kind==='barricade'?'Hold Assist near the barrier, or let your AI leader clear it.':p.description,kind,progress:kind==='repair'?s.convoyClear/8:kind==='barricade'?s.convoyClear/6:clamp(s.phaseTime/(actionTarget?.recovery?2:p.duration||1),0,1),detail,interaction,interactionLabel:kind==='repair'?'Restart carrier':actionTarget?.label||p.interactionLabel||null,actionTarget,lookAt:p.lookAt||null,...(p.crewTask?{crewTask:p.crewTask,vehicleId:p.vehicleId,vehicleKind:s.vehicles.find(v=>v.id===p.vehicleId||v.armorKey===p.vehicleId)?.kind||'apc',crewPrompt:s.operation?.crewPrompt||detail}:{})};
 }
 export const PING_DURATION = 8;
 export const PING_COOLDOWN = .6;
@@ -783,7 +788,7 @@ function launchGrenade(s,a,input,sourceTime=s.time){
   // Manual launcher use only: the human chooses where a blast is safe.
   const aim=throwAim(a,input,'grenade',280);
   const direction=Math.atan2(aim.y-a.y,aim.x-a.x),reach=clamp(distance(a,aim),90,360);
-  const targetX=clamp(a.x+Math.cos(direction)*reach,12,W-12),targetY=clamp(a.y+Math.sin(direction)*reach,12,H-12);
+  const targetX=clamp(a.x+Math.cos(direction)*reach,12,worldWidth(s)-12),targetY=clamp(a.y+Math.sin(direction)*reach,12,worldHeight(s)-12);
   a.grenades--;a.grenadeCooldown=3;a.cooldown=Math.max(a.cooldown,.45);
   s.grenades.push({id:++s.nextId,x:a.x,y:a.y,px:a.x,py:a.y,startX:a.x,startY:a.y,targetX,targetY,progress:0,duration:.55+reach/850,owner:a.id,team:a.team,weapon:'grenade',firedAt:sourceTime});
   soundEvent(s,'grenade_launch',a,{weapon:'grenade',sourceTime});s.stats.shots++;s.lastShot=s.time;
@@ -816,7 +821,7 @@ function throwHandGrenade(s,a,input,weapon,sourceTime=s.time){
   if(!config||!(a[config.inventory]>0)||a.handThrowCooldown>0||a.reloadTimer>0||a.observing||!a.alive||a.downed)return false;
   const aim=throwAim(a,input,weapon,config.defaultRange);
   const direction=Math.atan2(aim.y-a.y,aim.x-a.x),reach=clamp(distance(a,aim),config.minimumRange,config.range);
-  const targetX=clamp(a.x+Math.cos(direction)*reach,12,W-12),targetY=clamp(a.y+Math.sin(direction)*reach,12,H-12);
+  const targetX=clamp(a.x+Math.cos(direction)*reach,12,worldWidth(s)-12),targetY=clamp(a.y+Math.sin(direction)*reach,12,worldHeight(s)-12);
   a[config.inventory]--;a.handThrowCooldown=config.cooldown;a.cooldown=Math.max(a.cooldown,.45);
   s.grenades.push({id:++s.nextId,kind:'hand',weapon,x:a.x,y:a.y,px:a.x,py:a.y,startX:a.x,startY:a.y,targetX,targetY,
     progress:0,duration:.42+reach/700,owner:a.id,team:a.team,firedAt:sourceTime,fuseUntil:sourceTime+config.fuse,landed:false,detonated:false});
@@ -861,8 +866,8 @@ function explodeGrenade(s,g,sourceTime=s.time){
   for(const vehicle of s.vehicles){
     const d=distance(vehicle,g);if(d>=radius+(vehicle.hullLength||vehicle.w||60)/2||!hasLineOfSight(s,g,vehicle))continue;
     const edgeDistance=Math.max(0,d-Math.min(vehicle.hullLength||vehicle.w||60,vehicle.hullWidth||vehicle.h||36)/2);
-    const directRocket=weapon==='rocket'&&g.impactVehicleId===vehicle.id;
-    const amount=directRocket?(g.armorDamage||240):Math.max(0,(weapon==='frag'?96:weapon==='tank-cannon'?(g.damage||145):weapon==='rocket'?76:88)*(1-edgeDistance/radius));
+    const directRocket=weapon==='rocket'&&g.impactVehicleId===vehicle.id,directCannon=weapon==='tank-cannon'&&g.impactVehicleId===vehicle.id;
+    const amount=directRocket?(g.armorDamage||240):directCannon?(g.damage||145):Math.max(0,(weapon==='frag'?96:weapon==='tank-cannon'?(g.damage||145):weapon==='rocket'?76:88)*(1-edgeDistance/radius));
     if(amount>0)applyVehicleDamage(s,vehicle,{kind:weapon==='frag'?'fragment':weapon==='tank-cannon'?'cannon':weapon==='rocket'?'rocket':'40mm',damage:amount,x:g.x,y:g.y,sourceId:g.owner,sourceTeam:g.team});
   }
   // The original wall shields this blast. The resulting opening changes only
@@ -1013,7 +1018,7 @@ function updateBullets(s,dt,frameStart=s.time-dt){
         else if(a.team==='enemy'&&b.weapon==='support')a.suppression=Math.min(1,a.suppression+.23);
       }
     }
-  }s.bullets=s.bullets.filter(b=>b.ttl>0&&b.x>0&&b.y>0&&b.x<W&&b.y<H);
+  }s.bullets=s.bullets.filter(b=>b.ttl>0&&b.x>0&&b.y>0&&b.x<worldWidth(s)&&b.y<worldHeight(s));
 }
 
 function applyVehicleDamage(s,vehicle,hit){

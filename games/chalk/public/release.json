@@ -1,8 +1,8 @@
 {
   "game": "CHALK",
-  "version": "1.24.0",
-  "date": "2026-11-29",
-  "missions": 15,
+  "version": "1.25.0",
+  "date": "2026-12-03",
+  "missions": 19,
   "roles": [
     "leader",
     "member"
@@ -95,7 +95,7 @@
       "nearby gunfire level",
       "armored vehicle level"
     ],
-    "performance": "cached effects, cropped map rendering, bounded render buffers, change-only HUD updates",
+    "performance": "Cached effects, cropped map rendering, bounded render buffers, change-only HUD updates; large-world ground texture capped at2400×1900 while actors, aim and collision retain full precision.",
     "diagnostics": "F3: FPS, frame time and actual Canvas 2D buffer dimensions",
     "guidance": {
       "simple": "Larger text, plain explanations across objectives/squad/equipment/radio/settings, and a six-step action-driven introduction with skip/back/replay and saved progress.",
@@ -172,7 +172,7 @@
     "night specialist",
     "armored assault"
   ],
-  "protocol": 14,
+  "protocol": 15,
   "squad": {
     "soloSelection": "HUD cards or rebindable soldier shortcuts, retaining each soldier state",
     "formation": "Wider travel-oriented positions, staggered movement, individual cover, responsive explicit orders and doorway compression",
@@ -185,7 +185,7 @@
     "antiTank": "Two physical rockets; finite inventory, 4.6-second cycle, slower movement and reduced carbine reserves. Direct armor impact and shielded blast; friendly collateral remains possible.",
     "nightSpecialist": "Compact 24-round carbine and separately toggleable goggles. Night-only directional sight gain, reduced peripheral sight, existing wall/smoke/vehicle/flash gates. AI uses the kit at night."
   },
-  "worldVariation": "Six seeded district identities across the legacy street grid, plus four authored non-grid layouts: L-shaped waterfront, channel crossings, connected courtyards and parallel freight lanes. Route, doorway, rescue and vehicle clearances are reserved.",
+  "worldVariation": "Six seeded legacy district identities, four compact authored non-grid layouts, the Motor Pool service route, and four larger 4800×3800 fictional battlefields: hedged farms, forest roads, a river causeway with infantry footbridges, and ruined rail corridors. Physical terrain determines sight, movement, armor routes and infantry approaches.",
   "visibility": "Shared current squad sight, remembered terrain and configurable unseen-ground density. Walls, smoke and physical vehicle hulls occlude contacts. Flash exposure reduces scouting. Fog preference never changes sight.",
   "enemies": {
     "types": [
@@ -226,7 +226,7 @@
     "soloContinuationSavedLocally": true,
     "coopContinuationHostOnly": true,
     "historicalFraming": "fictional choices and composite encounters within documented raid-to-rescue context",
-    "standaloneOperations": 10
+    "standaloneOperations": 15
   },
   "casualties": {
     "bodies": "persist until new mission or restart",
@@ -332,7 +332,7 @@
     }
   },
   "campaignMissions": 4,
-  "standaloneOperations": 11,
+  "standaloneOperations": 15,
   "missionSelection": {
     "campaign": [
       "Cordon",
@@ -350,9 +350,15 @@
       "Breakwater",
       "Split Channel",
       "Gatehouse",
-      "Freight Line"
+      "Freight Line",
+      "Motor Pool",
+      "Hedgerow",
+      "Pine Line",
+      "River Hammer",
+      "Iron Junction"
     ],
-    "continuation": "Chronological campaign only; Dawn Mile completes the campaign"
+    "continuation": "Chronological campaign only; Dawn Mile completes the campaign",
+    "battlefieldShortcut": "Large battlefields · Tank crews"
   },
   "operations": {
     "interactions": [
@@ -368,16 +374,19 @@
       "replacement-component repair",
       "six-second mobility repair",
       "commander hold/resume armor route",
-      "two real squad actors board an APC",
+      "two real squad actors board an APC or tank",
       "physical crewed drive and mounted cover",
       "on-foot workshop component recovery",
-      "crewed carrier and full squad extraction"
+      "crewed vehicle and full squad extraction",
+      "task-gated allied tank support",
+      "physical infantry-only river crossings",
+      "required wounded civilian with crewed extraction"
     ],
     "finiteAuthoredEncounters": true,
     "generalVehicleDamage": true
   },
   "navigation": {
-    "routes": "Clearance-aware static paths through doors and breaches plus bounded physical detours around vehicle columns; no map-grid rebuild for moving hulls.",
+    "routes": "Mission-sized clearance-aware grids through doors and breaches, with bounded physical detours around vehicle columns. Crew AI follows actual route corners and task stops; moving hulls do not rebuild the static grid.",
     "civilians": "Threatened residents seek reachable shelter, remain sheltered through nearby danger, or cower if immobilized; rescued residents follow escort routes"
   },
   "nightEffects": {
@@ -402,8 +411,9 @@
     "dressing": "District-specific laundry, handcarts, tires, barrels, sacks and rubble",
     "ambientFireLimit": 3,
     "firePresentation": "Positioned crackle, bounded flames and smoke; observed visibility and wall-clipped glow",
-    "drivableVehicles": false,
-    "generalVehicleDamage": "Active tank/APC/truck actors take weapon-dependent damage; static parked scenery retains its existing cover rules."
+    "drivableVehicles": true,
+    "generalVehicleDamage": "Active tank/APC/truck actors take weapon-dependent damage; static parked scenery retains its existing cover rules.",
+    "crewScope": "Generic APC in Motor Pool; generic tanks in four larger battlefields; earlier authored convoys retain their existing AI control."
   },
   "throwables": {
     "inventoryPerSoldier": {
@@ -415,7 +425,7 @@
     "frag": "Timed thrown blast; walls shield actors; exposed allies/civilians can be harmed; no masonry breach.",
     "flashbang": "Nonlethal LOS and distance exposure; strong shared-room effect; smooth vision/hearing recovery; brief configurable ringing; blinded AI pauses firing and scouting.",
     "flight": "Short arc, wall stop, ground fuse; no bounce/roll simulation.",
-    "coop": "Server-authoritative inventory/exposure, per-action aim latching and explicit pause/cancel; protocol13 also carries validated loadouts and visible public armor state."
+    "coop": "Server-authoritative inventory/exposure, per-action aim latching and explicit pause/cancel; protocol15 carries validated loadouts, visible public armor state and expanded finite world coordinates."
   },
   "independentSquads": {
     "alliedMaximum": 11,
@@ -461,10 +471,10 @@
       "1363x936 full-window touch controls"
     ],
     "mobileControls": "Actual production event handlers cover independent sticks, fire hysteresis, one rocket per physical outward gesture, no rearm through Aid/throw suppression, pause/selection/resize cancellation and context-only scope zoom.",
-    "browserChecks": "Actual Board/Crew station buttons, companion boarding, driver/gunner selection, AI-driver hold, dismount and restored carried equipment. Read DOM geometry and rendered layouts in three CSS viewport sizes; no page-origin JavaScript errors observed. Follow-up checks verify the final compact crew copy and sticky mobile header.",
+    "browserChecks": "Prior1.24 browser checks covered Board/Crew, companion boarding, station selection, AI driver hold, dismount and restored carried equipment in three CSS viewport sizes. Current1.25 browser checks are recorded separately below.",
     "mobileLimit": "CSS viewport frames and automated production gesture checks; no physical-phone multitouch or mobile Safari validation.",
     "audioLimit": "Automated production report routing and generated-waveform checks; exact unchanged distant firearm mix, bounded armor loops, snapshot continuity and teardown. Speaker/headphone balance remains to be playtested.",
-    "missionCompletion": "Existing14 mission navigation/progression regressions remain. Motor Pool completes using real movement, boarding, gunning, dismounting, workshop interactions and extraction in solo driver, solo gunner and two-human scenarios; driver and two-human routes include normal standard combat.",
+    "missionCompletion": "All19 operation regressions use real navigation and interactions. Four large battlefields have separate quiet progression checks, original AI-crew infantry completion probes, and bounded Standard combat checks; no teleports, skipped stages, immunity or ammo refill in combat probes.",
     "baselineRelease": "1.24.0",
     "desktopVisibilityPatch": {
       "version": "1.20.1",
@@ -513,9 +523,25 @@
       "localTwoClientSmoke": "Passed against the real authored Motor Pool spawn/terrain with movement, driver/gunner actions, disconnect/resume and fresh fire, without authority mutation.",
       "productionTwoClientSmoke": "Passed against the live 1.24.0/protocol14 server: real Motor Pool boarding, independent driving and finite-ammo gunfire, ownership/stale-command rejection, disconnect/resume, fresh-trigger gate and safe station transitions; all four original actors retained."
     },
-    "fullTests": 746,
-    "frontendBuildTests": 713,
-    "authoritativeServerTests": 392
+    "fullTests": 780,
+    "frontendBuildTests": 747,
+    "authoritativeServerTests": 420,
+    "browserLayoutChecksVersion": "1.24.0; retained prior-release checks",
+    "battlefieldsRelease": {
+      "version": "1.25.0",
+      "coverage": "Four mission-sized navigation grids; far-edge movement, bullets, grenades and network input; all authored turning-hull routes; connected infantry objectives and building entrances; river width restrictions; tank cannon reload/ammunition, directional hits, real crew authority and snapshot privacy.",
+      "nativeCanvasChecks": [
+        "1280×720 playable cameras",
+        "2560×1440 playable cameras",
+        "four full-map overviews"
+      ],
+      "renderBudget": "Ground texture remains2400×1900 on4800×3800 worlds; fog buffer remainsbounded640. No hardware FPS claim.",
+      "fullTests": 780,
+      "frontendBuildTests": 747,
+      "authoritativeServerTests": 420,
+      "standardCombat": "All four complete on Standard with normal opposition, finite shell fire, ordinary Hold/Follow route, squad selection and physical mobility repairs. Separate quiet paths and infantry-with-two-AI-crew probes complete all four.",
+      "localTwoClientSmoke": "Passed with two real WebSocket clients and normal server timing at the authored Hedgerow spawn: human driving and finite cannon fire, large-world aim/pings, ownership/stale-command rejection, same-actor reconnect with persistent reload, fresh-trigger protection and all four battlefield lobby selections."
+    }
   },
   "fogDensity": {
     "setting": "Settings > Video > Fog of war density",
@@ -528,14 +554,15 @@
     "visibility": "Only presentation changes; actual squad sight, occlusion, contacts and night lighting remain authoritative. At0%, terrain overlay is clear but unseen actors stay hidden."
   },
   "armor": {
-    "control": "AI-operated armor in existing operations; opt-in player/AI driver and gunner on the Motor Pool APC",
-    "maximumIndependent": 2,
+    "control": "Opt-in original-squad driver/gunner crews on Motor Pool APC and four new tanks; other vehicles follow authored AI routes.",
+    "maximumIndependent": 5,
     "physics": "Oriented solid hulls stop people and shots, turn only where they fit and stop for living actors. AI pedestrians clear active lanes. Wrecks retain cover.",
     "weapons": "Finite cannon and mounted-machine-gun ammunition, physical projectiles, slow turrets, visible preparation, safe firing paths and civilian/friendly blast checks.",
-    "damage": "Tanks resist rifle fire. Explosives damage armor and mobility; disabled vehicles can be repaired but destroyed required convoy vehicles fail the mission.",
+    "damage": "Tanks resist rifle fire. New battlefield tanks opt into frontal0.65, side1.0 and rear1.4 explosive-damage multipliers from actual impact geometry, with greater side-track vulnerability. Direct cannon hits retain full shell damage before armor; near misses retain blast falloff.",
     "repair": "Six seconds of nearby assistance restores mobility only. Authored component/restart objectives remain required.",
-    "routing": "Mission-authored support/hostile routes, objective gates, commander hold/resume, physical infantry detours around columns.",
-    "freightLineOpening": "Disabled recovery carrier starts behind real warehouse cover; it remains damageable and crosses the inner lane after repair. Recon can inspect a visible obstructing hull; an AI leader can find a nearby reachable vantage when its authored view is blocked."
+    "routing": "Physical authored routes, objective support gates, player steering and crew AI task stops; commander hold/resume and infantry detours around hulls.",
+    "freightLineOpening": "Disabled recovery carrier starts behind real warehouse cover; it remains damageable and crosses the inner lane after repair. Recon can inspect a visible obstructing hull; an AI leader can find a nearby reachable vantage when its authored view is blocked.",
+    "legacyMaximumIndependent": 2
   },
   "competitiveMultiplayer": {
     "implemented": false,
@@ -544,18 +571,18 @@
   },
   "vehicleCrew": {
     "implemented": true,
-    "version": "1.24.0",
-    "mission": "Motor Pool",
+    "version": "1.25.0",
+    "mission": "Motor Pool and four larger battlefields",
     "stations": [
       "driver",
       "gunner"
     ],
-    "chassis": "generic APC",
+    "chassis": "generic APC and generic tank",
     "occupants": "Existing living squad actors retain identity, health and equipment. Explicit nearby companion boarding; AI operates assigned nonhuman crew. Empty stations stay empty.",
     "controls": "Movement vector steers and drives; pull behind hull to reverse; neutral brakes. Gunner uses existing aim/fire. Mobile Gear becomes Crew, using the same two sticks.",
-    "transitions": "Boarding and station changes require a stopped APC. Dismount uses a physically clear side or rear hatch. Transitions discard held inputs and require a fresh trigger.",
-    "combat": "Finite mounted MG with physical turret alignment, muzzle, projectiles and cover. Explosive hull hits injure original crew; wreck exits preserve injuries and use legal geometry.",
-    "cooperation": "Solo driver/AI gunner, solo gunner/AI driver, or two human stations. Authenticated discrete actions, epoch rejection, deduplication, disconnect AI takeover and same-soldier resume.",
+    "transitions": "Boarding and station changes require a stopped vehicle. Dismount uses a clear physical hatch. Transitions discard held inputs and require a fresh trigger; switching control to infantry retains both original AI crew.",
+    "combat": "Human tank gunner: finite cannon shells, six-second reload, real turret alignment and physical hits. AI gunner: cannon or mounted MG as appropriate. APC retains finite MG. Public reload survives seat changes and reconnects; hull hits can injure actual crew.",
+    "cooperation": "Solo driver/AI gunner, solo gunner/AI driver, on-foot soldier with both original AI crew, or two human stations. Authenticated actions, epochs, deduplication, disconnect AI takeover and same-soldier resume.",
     "backport": "Shared opt-in crewEnabled foundation; existing required convoys remain AI-operated until specifically authored and verified.",
     "notImplemented": [
       "named Abrams or Bradley",
@@ -564,7 +591,14 @@
       "competitive multiplayer"
     ],
     "design": "docs/combined-arms-roles.md",
-    "authoring": "docs/vehicle-crew.md"
+    "authoring": "docs/vehicle-crew.md",
+    "missions": [
+      "Motor Pool",
+      "Hedgerow",
+      "Pine Line",
+      "River Hammer",
+      "Iron Junction"
+    ]
   },
   "scopeFeel": {
     "sensitivity": {
@@ -677,5 +711,32 @@
     "cosmeticSmoke": true,
     "eventDeduplication": true,
     "combatRulesUnchanged": true
+  },
+  "battlefields": {
+    "missions": [
+      "Hedgerow",
+      "Pine Line",
+      "River Hammer",
+      "Iron Junction"
+    ],
+    "worldUnits": {
+      "width": 4800,
+      "height": 3800
+    },
+    "displayedGameMetres": {
+      "width": 600,
+      "height": 475
+    },
+    "areaRelativeToLegacy": 4,
+    "tanksPerMission": {
+      "squadCrew": 1,
+      "independentAlliedSupport": 1,
+      "hostile": 2
+    },
+    "identity": "Fictional scenarios with different terrain, routes, support gates and infantry tasks; existing campaign chronology stays separate.",
+    "infantryWork": "Farmstead papers and liaison; cabin radio and wounded forester escort; engineer report and bridgehead relay; power-unit recovery and railway signal restoration.",
+    "terrain": "Hedges and dense copses block sight and movement; water blocks travel but permits sight; one river causeway fits tanks while two narrow footbridges fit infantry; ruined buildings and freight cars form physical cover.",
+    "support": "Finite allied tanks move from staging when their authored task is completed and fight using physical shells and real ammunition.",
+    "completion": "Every operation requires its actual squad tank and surviving squad at extraction. Pine Line also requires the living, treated forester to arrive."
   }
 }

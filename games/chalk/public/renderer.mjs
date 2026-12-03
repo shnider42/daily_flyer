@@ -8,6 +8,7 @@ import { GunplayPresentation, GUNPLAY_LIMITS, flashVariation, projectileStreak }
 import { BlastPresentation, BLAST_LIMITS, blastStrength, sampleBlast, breachRubble } from './blast-effects.mjs';
 import { SCOPE_FOCUS, scopeProfile, scopeStatus, opticsBearing, scopeControls, scopeAngleDelta, followScopeAngle, scopeRayTarget } from './specialist-optics.mjs';
 import { segmentVehicleEntry } from './armored-vehicles.mjs';
+import { battlefieldCacheSize, battlefieldPalette, drawBattlefieldTerrain, drawBattlefieldRoad, terrainMapColor } from './battlefield-rendering.mjs';
 
 const TAU = Math.PI * 2;
 const COLORS = {
@@ -134,7 +135,7 @@ export function houseRevealed(building, state, view = {}) {
   return housePortals(building).some(approach);
 }
 
-/** Draws the battlefield at native map resolution once, then composites dynamic units. */
+/** Bakes static ground once into a bounded cache, then composites native units. */
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -687,8 +688,10 @@ export class Renderer {
 
   makeMap(world, missionIndex) {
     const w = finite(world.width, 2400), h = finite(world.height, 1900);
-    const cache = newCanvas(w, h), ctx = cache.getContext('2d', {alpha:false});
-    ctx.fillStyle = COLORS.sand; ctx.fillRect(0, 0, w, h);
+    const size = battlefieldCacheSize(world), palette = battlefieldPalette(world);
+    const cache = newCanvas(size.width, size.height), ctx = cache.getContext('2d', {alpha:false});
+    ctx.scale(size.scaleX, size.scaleY);
+    ctx.fillStyle = palette?.ground || COLORS.sand; ctx.fillRect(0, 0, w, h);
     // Large faded patches break the uniform ground without a noisy per-frame filter.
     for (let i = 0; i < 220; i++) {
       const x = hash(i * 4 + 5) * w, y = hash(i * 4 + 6) * h;
@@ -697,6 +700,10 @@ export class Renderer {
     }
     for (const district of world.districts || []) this.drawDistrict(ctx, district);
     for (const terrain of world.terrain || []) {
+      if (palette) {
+        if (!['woodland', 'hedge', 'wall', 'bridge', 'rail', 'railcar'].includes(terrain.kind)) drawBattlefieldTerrain(ctx, terrain, world);
+        continue;
+      }
       const water = terrain.kind === 'water' || terrain.kind === 'channel';
       ctx.fillStyle = water ? terrain.kind === 'water' ? '#354b4d' : '#46534f' : terrain.kind === 'rail' ? '#625f51' : '#7b7a67';
       ctx.fillRect(terrain.x, terrain.y, terrain.w, terrain.h);
@@ -723,11 +730,16 @@ export class Renderer {
       }
       ctx.restore();
     }
-    for (const road of world.roads || []) this.drawRoad(ctx, road);
+    for (const road of world.roads || []) this.drawRoad(ctx, road, palette, world.environment || world.biome);
+    // Crossings and actual cover stay readable when a road meets them. The
+    // authored road paint never erases a hedge, river crossing, or rail line.
+    if (palette) for (const terrain of world.terrain || []) {
+      if (['woodland', 'hedge', 'wall', 'bridge', 'rail', 'railcar'].includes(terrain.kind)) drawBattlefieldTerrain(ctx, terrain, world);
+    }
     // Dust, grit and old tire marks are all baked into the ground layer.
     for (let i = 0; i < 7800; i++) {
       const x = hash(i + 44) * w, y = hash(i + 155) * h;
-      ctx.fillStyle = i % 2 ? 'rgba(24,26,20,.12)' : 'rgba(238,212,163,.12)';
+      ctx.fillStyle = i % 2 ? 'rgba(24,26,20,.12)' : palette?.grit || 'rgba(238,212,163,.12)';
       ctx.fillRect(x, y, 1 + hash(i + 9) * 2.4, .6 + hash(i + 21) * 1.5);
     }
     for (const building of world.buildings || []) this.drawBuildingShadow(ctx, building);
@@ -751,6 +763,7 @@ export class Renderer {
     // Uneven edge establishes the playable district without a bright game-board border.
     ctx.strokeStyle = 'rgba(35,34,27,.55)'; ctx.lineWidth = 14; ctx.strokeRect(0, 0, w, h);
     this.mapCache = cache; this.mapIdentity = world; this.mapMission = missionIndex;
+    this.mapWorldWidth = w; this.mapWorldHeight = h;
     this.mapLayoutVersion = world.layoutVersion; this.mapLayoutSeed = world.layoutSeed;
     this.geometryWorld = world; this.mapGeometryRevision = finite(world.geometryRevision);
   }
@@ -788,7 +801,8 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawRoad(ctx, road) {
+  drawRoad(ctx, road, palette = null, environment = null) {
+    if (palette) { drawBattlefieldRoad(ctx, road, palette, environment); return; }
     const { x, y } = road, w = road.w ?? road.width ?? 100, h = road.h ?? road.height ?? 100;
     ctx.fillStyle = '#6c6655'; ctx.fillRect(x - 8, y - 8, w + 16, h + 16);
     ctx.fillStyle = '#56564e'; ctx.fillRect(x, y, w, h);
@@ -823,6 +837,9 @@ export class Renderer {
   drawBuilding(ctx, b) {
     const { x, y } = b, w = b.w ?? b.width, h = b.h ?? b.height;
     if (!w || !h) return;
+    if (['farmhouse', 'barn', 'cabin', 'ruined'].includes(b.style)) {
+      this.drawFieldBuilding(ctx, b); return;
+    }
     const seed = x * 1.32 + y * 2.71 + finite(b.tone) * 13 + finite(b.variation) * 37;
     const palette = b.style === 'workshop' ? ['#8b8c78', '#92947f', '#878876', '#9b9981'] : b.style === 'masonry' ? ['#a18e71', '#aa9478', '#97856c', '#af9a7c'] : ['#a29579', '#b09c79', '#958772', '#b5a284', '#a3977d', '#9b8d70'];
     const concrete = b.color || colorPick(palette, seed);
@@ -886,6 +903,42 @@ export class Renderer {
     if (hash(seed + 4) > .72) {
       ctx.fillStyle = '#7b725d'; ctx.beginPath(); ctx.moveTo(x + w, y + h - 25); ctx.lineTo(x + w - 14, y + h - 18); ctx.lineTo(x + w - 23, y + h); ctx.lineTo(x + w, y + h); ctx.fill();
       for (let k = 0; k < 5; k++) { ctx.fillStyle = '#8d846b'; ctx.fillRect(x + w + hash(seed + k) * 13, y + h + hash(seed + k + 6) * 10, 4, 3); }
+    }
+  }
+
+  drawFieldBuilding(ctx, b) {
+    const { x, y, style } = b, w = b.w ?? b.width, h = b.h ?? b.height, horizontal = w >= h;
+    const colors = style === 'barn' ? ['#8d6d54', '#6b5646', '#b49b73']
+      : style === 'cabin' ? ['#72735b', '#525e4d', '#9a9c7a']
+      : style === 'ruined' ? ['#8d8c7d', '#676b61', '#b0aa92']
+      : ['#9e8870', '#7e695a', '#c0a687'];
+    ctx.fillStyle = '#3c473c'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = colors[0]; ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+    ctx.fillStyle = colors[1];
+    if (horizontal) ctx.fillRect(x + 3, y + h / 2, w - 6, h / 2 - 3);
+    else ctx.fillRect(x + w / 2, y + 3, w / 2 - 3, h - 6);
+    const step = style === 'barn' ? 12 : 20;
+    for (let p = 10; p < (horizontal ? w : h) - 5; p += step) {
+      if (horizontal) line(ctx, x + p, y + 5, x + p, y + h - 5, 'rgba(38,44,35,.2)', style === 'barn' ? 2 : 1);
+      else line(ctx, x + 5, y + p, x + w - 5, y + p, 'rgba(38,44,35,.2)', style === 'barn' ? 2 : 1);
+    }
+    if (horizontal) line(ctx, x + 4, y + h / 2, x + w - 4, y + h / 2, colors[2], 5);
+    else line(ctx, x + w / 2, y + 4, x + w / 2, y + h - 4, colors[2], 5);
+    line(ctx, x + 3, y + 3, x + w - 3, y + 3, colors[2], 3);
+    ctx.strokeStyle = '#4a4d3f'; ctx.lineWidth = 3; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    const cx = x + w * .28, cy = y + h * .3;
+    ctx.fillStyle = 'rgba(30,36,27,.25)'; ctx.fillRect(cx + 7, cy + 10, 19, 23);
+    ctx.fillStyle = style === 'cabin' ? '#4e5c51' : '#615f4e'; ctx.fillRect(cx, cy, 18, 20);
+    ctx.fillStyle = '#b5ab90'; ctx.fillRect(cx - 2, cy - 1, 22, 5);
+    if (style === 'ruined') {
+      // Damaged finish rather than invisible openings: real breaches retain
+      // the existing geometry-driven wall and roof-cutaway presentation.
+      for (let i = 0; i < 7; i++) {
+        const px = x + 12 + hash(x + i * 17) * (w - 40), py = y + 10 + hash(y + i * 19) * (h - 30);
+        line(ctx, px, py, px + 17, py + 8, '#525b50', 2);
+        line(ctx, px + 17, py + 8, px + 13, py + 19, '#525b50', 1.4);
+        ctx.fillStyle = 'rgba(49,57,49,.13)'; ctx.fillRect(px - 4, py - 3, 30, 15);
+      }
     }
   }
 
@@ -2312,7 +2365,7 @@ export class Renderer {
     const world = state.world, time = finite(view.time, state.time || 0), now = globalThis.performance?.now() ?? Date.now();
     const delta = Math.min(.06, Math.max(.001, (now - this.lastRender) / 1000 || 1 / 60)); this.lastRender = now;
     if (this.mapIdentity !== world || !this.mapCache || this.mapMission !== state.missionIndex || this.mapLayoutVersion !== world.layoutVersion || this.mapLayoutSeed !== world.layoutSeed) {
-      const sameLayout = this.mapCache && Number.isFinite(state.seed) && this.mapSeed === state.seed && this.mapMission === state.missionIndex && this.mapLayoutVersion === world.layoutVersion && this.mapLayoutSeed === world.layoutSeed && this.mapCache.width === world.width && this.mapCache.height === world.height;
+      const sameLayout = this.mapCache && Number.isFinite(state.seed) && this.mapSeed === state.seed && this.mapMission === state.missionIndex && this.mapLayoutVersion === world.layoutVersion && this.mapLayoutSeed === world.layoutSeed && (this.mapWorldWidth ?? this.mapCache.width) === world.width && (this.mapWorldHeight ?? this.mapCache.height) === world.height;
       if (sameLayout) this.mapIdentity = world;
       else { this.makeMap(world, state.missionIndex); this.mapSeed = state.seed; this.cameraReady = false; }
     }
@@ -2415,13 +2468,16 @@ export class Renderer {
     // Matching ground fills the camera margin when touch follow looks beyond
     // the district boundary. The cropped map remains bounded to real terrain.
     const overscan = view.touch ? Math.max(this.width, this.height) / zoom : Math.max(80, this.width / zoom / 2 - this.camera.x, this.camera.x + this.width / zoom / 2 - world.width, this.height / zoom / 2 - this.camera.y, this.camera.y + this.height / zoom / 2 - world.height);
-    if (!view.showMap) { ctx.fillStyle = '#6d6550'; ctx.fillRect(-overscan, -overscan, world.width + overscan * 2, world.height + overscan * 2); }
+    if (!view.showMap) { ctx.fillStyle = battlefieldPalette(world)?.margin || '#6d6550'; ctx.fillRect(-overscan, -overscan, world.width + overscan * 2, world.height + overscan * 2); }
     // Bound the source work to the visible district instead of resampling the whole city.
     const left = clamp(Math.floor(this.camera.x - this.width / zoom / 2) - 1, 0, world.width);
     const top = clamp(Math.floor(this.camera.y - this.height / zoom / 2) - 1, 0, world.height);
     const right = clamp(Math.ceil(this.camera.x + this.width / zoom / 2) + 1, 0, world.width);
     const bottom = clamp(Math.ceil(this.camera.y + this.height / zoom / 2) + 1, 0, world.height);
-    if (right > left && bottom > top) ctx.drawImage(this.mapCache, left, top, right-left, bottom-top, left, top, right-left, bottom-top);
+    if (right > left && bottom > top) {
+      const scaleX = this.mapCache.width / world.width, scaleY = this.mapCache.height / world.height;
+      ctx.drawImage(this.mapCache, left * scaleX, top * scaleY, (right - left) * scaleX, (bottom - top) * scaleY, left, top, right - left, bottom - top);
+    }
     this.drawHouseCutaways(ctx, view, {left, top, right, bottom});
     this.drawBreaches(ctx, state, view);
     // Inert, previously observed ground details sit under the sight overlay.
@@ -2436,6 +2492,7 @@ export class Renderer {
       this.sharedSight.draw(ctx, {left, top, right, bottom}, {night:missionLighting(state) === 'night', map:view.showMap});
     }
     if (view.showMap) { ctx.strokeStyle = '#718272'; ctx.lineWidth = 1 / this.camera.zoom; ctx.strokeRect(0, 0, world.width, world.height); }
+    if (view.showMap && battlefieldPalette(world)) this.drawBattlefieldLandmarks(ctx, world, view);
     for (const prop of world.props || []) if (this.isDynamicProp(prop) && this.inView(prop.x, prop.y, 150)) this.drawProp(ctx, prop, time, true);
     this.drawOperationObjects(ctx, state, view);
     this.drawObjective(state, time, view); this.drawStoryOpportunities(state, view); this.drawOrder(state, time, view);
@@ -2478,7 +2535,7 @@ export class Renderer {
     this.drawObservation(state, view);
     this.drawThrowableAim(state, view);
     if (view.showMap) {
-      ctx.fillStyle = '#e2d9bb'; ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.fillText('DISTRICT MAP', safe.cx, view.touch ? safe.top + 5 : 22);
+      ctx.fillStyle = '#e2d9bb'; ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.fillText(battlefieldPalette(world) ? 'BATTLEFIELD MAP' : 'DISTRICT MAP', safe.cx, view.touch ? safe.top + 5 : 22);
       ctx.fillStyle = '#b9c7ad'; ctx.font = '11px ui-monospace, monospace';
       if (view.mapHint !== false) ctx.fillText(view.mapHint || (view.touch ? (view.placingOrder ? 'Tap a street or room to set the destination' : 'Squad and objective positions') : state.role === 'leader' ? 'Select MOVE, then a street or room • M to close' : 'Stay with the marked squad • M to close'), safe.cx, view.touch ? safe.bottom - 4 : this.height - 22);
       if (!view.touch || safe.height > 190) {
@@ -2487,6 +2544,20 @@ export class Renderer {
       }
     }
     this.drawFlashExposure(state, view);
+  }
+
+  drawBattlefieldLandmarks(ctx, world, view = {}) {
+    const landmarks = world.missionLayout?.landmarks || world.landmarks || [];
+    const zoom = Math.max(.01, this.camera.zoom);
+    ctx.save(); ctx.textAlign = 'center'; ctx.font = `${view.touch ? 10 : 12}px ui-monospace, monospace`;
+    for (const mark of landmarks.slice(0, 8)) {
+      if (!Number.isFinite(mark.x) || !Number.isFinite(mark.y) || !mark.name) continue;
+      ctx.save(); ctx.translate(mark.x, mark.y); ctx.scale(1 / zoom, 1 / zoom);
+      const label = String(mark.name).slice(0, 28), width = ctx.measureText(label).width + 12;
+      ctx.fillStyle = 'rgba(16,27,21,.78)'; ctx.fillRect(-width / 2, -9, width, 17);
+      ctx.fillStyle = '#d5d5b7'; ctx.fillText(label, 0, 3); ctx.restore();
+    }
+    ctx.restore();
   }
 
   renderMinimap(canvas, state) { return renderMinimap(canvas, state, { camera: this.camera, viewport: { width: this.width, height: this.height } }); }
@@ -2502,7 +2573,12 @@ export function renderMinimap(canvas, state, options = {}) {
   ctx.fillStyle = '#18251f'; ctx.fillRect(0, 0, width, height);
   ctx.save(); ctx.translate(ox, oy); ctx.scale(scale, scale);
   ctx.fillStyle = '#394439'; ctx.fillRect(0, 0, world.width, world.height);
+  const fieldTerrain = battlefieldPalette(world) ? world.terrain || [] : [];
+  for (const t of fieldTerrain) { ctx.fillStyle = terrainMapColor(t.kind); ctx.fillRect(t.x, t.y, t.w, t.h); }
   for (const r of world.roads || []) { ctx.fillStyle = '#465245'; ctx.fillRect(r.x, r.y, r.w ?? r.width, r.h ?? r.height); }
+  for (const t of fieldTerrain) if (['bridge', 'hedge', 'woodland', 'wall', 'rail', 'railcar'].includes(t.kind)) {
+    ctx.fillStyle = terrainMapColor(t.kind); ctx.fillRect(t.x, t.y, t.w, t.h);
+  }
   for (const b of world.buildings || []) {
     ctx.fillStyle = b.enterable ? '#4b5645' : '#72806a'; ctx.fillRect(b.x, b.y, b.w ?? b.width, b.h ?? b.height);
     if (!b.enterable) continue;

@@ -7,9 +7,9 @@ const run=(s,seconds,input={})=>{for(let f=0;f<Math.ceil(seconds*30)&&s.status==
 const stage=(s,id)=>s.stages.find(p=>p.id===id);
 function enterStage(s,id){s.stageIndex=s.stages.findIndex(p=>p.id===id);s.phaseTime=0;step(s,{},1/30);return s.stages[s.stageIndex];}
 
-test('fifteen operations have distinct action routes, real indoor targets, and a four-chapter continuation boundary',()=>{
-  assert.equal(MISSIONS.length,15);assert.deepEqual(MISSIONS.map(m=>m.category),[...Array(4).fill('campaign'),...Array(11).fill('side')]);
-  assert.deepEqual(MISSIONS.map((_,i)=>getNextCampaignMission(i)),[1,2,3,...Array(12).fill(null)]);
+test('nineteen operations have distinct action routes, real indoor targets, and a four-chapter continuation boundary',()=>{
+  assert.equal(MISSIONS.length,19);assert.deepEqual(MISSIONS.map(m=>m.category),[...Array(4).fill('campaign'),...Array(15).fill('side')]);
+  assert.deepEqual(MISSIONS.map((_,i)=>getNextCampaignMission(i)),[1,2,3,...Array(16).fill(null)]);
   for(let mission=0;mission<MISSIONS.length;mission++)for(const seed of [4,17,63]){
     const s=quiet({mission,seed});assert.ok(s.stages.length>=5);
     assert.ok(s.stages.some(p=>['recon','interact','deliver','escort'].includes(p.kind)));

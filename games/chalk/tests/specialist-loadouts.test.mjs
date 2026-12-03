@@ -49,14 +49,14 @@ function enemy(state, x, y, extra = {}) {
 }
 
 test('specialist inputs are strict, finite and bounded without trusting loadout or stability claims', () => {
-  assert.equal(PROTOCOL, 14); assert.ok(THROW_ACTIONS.includes('rocket'));
+  assert.equal(PROTOCOL, 15); assert.ok(THROW_ACTIONS.includes('rocket'));
   for (const scopeZoom of [2, 4, 6]) assert.equal(cleanInput({ scopeZoom }).scopeZoom, scopeZoom);
   for (const scopeZoom of [null, undefined, '6', 8, -2, Infinity, NaN, {}, []]) assert.equal(cleanInput({ scopeZoom }).scopeZoom, null);
   const clean = cleanInput({ rocket: 1, nightVision: 'yes', observe: true, scopeStability: 1,
     rockets: 999, role: 'anti_tank', throwTargets: { rocket: { x: 1e10, y: -1e10 } } });
   assert.equal(clean.rocket, false); assert.equal(clean.nightVision, false);
   assert.equal('scopeStability' in clean, false); assert.equal('rockets' in clean, false); assert.equal('role' in clean, false);
-  assert.deepEqual(clean.throwTargets.rocket, { x: 3600, y: -1200 });
+  assert.deepEqual(clean.throwTargets.rocket, { x: 9600, y: -2400 });
 });
 
 test('new kits have finite distinct inventories and keep command separate from equipment', () => {

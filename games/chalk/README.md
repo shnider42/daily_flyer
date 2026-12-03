@@ -1,6 +1,37 @@
 # CHALK
 
-Version 1.24.0 adds the first playable APC crew and **Motor Pool**, the fifteenth mission. CHALK is a standalone Daily Flyer top-down squad game inspired by the Battle of Mogadishu, 3–4 October 1993. The four-person squad, missions, dialogue, and outcomes are fictionalized; the eleven standalone operations are explicitly fictional scenarios.
+Version **1.25.0** adds four larger battlefields and playable tank crews. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, and outcomes are fictionalized.
+
+## Larger battlefields and tank crews: version 1.25.0
+
+Choose **Large battlefields · Tank crews** in the briefing to jump to the new operations. Each map is **4,800 × 3,800 world units**, or **600 × 475 displayed game metres**: twice the previous width and height, and four times the area. The existing fifteen missions keep their authored sizes and identities. These are fictional combined-arms scenarios, with terrain and tasks designed around infantry working alongside armor.
+
+| Operation | Terrain and routes | Infantry and armor tasks |
+| --- | --- | --- |
+| Hedgerow | Thick hedges, crop fields, orchards, farm lanes and a village junction | Search the farmstead, scout the next lane, deliver liaison papers to release a second tank, then cover the village approach |
+| Pine Line | Dense forest copses, crosscut trails, connected clearings and a winding logging road | Restore the cabin radio, bring a second tank forward, rescue a wounded forester and protect the slower group on the way to the mill |
+| River Hammer | A broad river, one tank causeway and two narrow infantry footbridges | Recover the engineer report, bring friendly armor to the west bank, establish a bridgehead and deliver the report to the far-bank relay |
+| Iron Junction | Ruined blocks, workshops, freight cars, rail crossings and service avenues | Recover a power unit on foot, restore the signal to release allied armor, scout the avenue and cover the terminal push |
+
+Each battlefield includes **four physical tanks**: a crewable squad tank, a separate allied support tank, and two hostile tanks on authored routes. Support advances when its mission task is completed. Water, hedges, dense copses, walls and freight cars affect movement and fire; the narrow river bridges admit infantry while excluding the full tank hull. Objective parking, turning circles and real hatch exits are checked against those same obstacles.
+
+### Crew the tank or fight beside it
+
+Board with two of the original four soldiers. Play as driver with an AI gunner, gunner with an AI driver, or split the two stations with a co-op partner. You can also switch to a soldier on foot and leave both original crew members under AI control. The AI driver follows the current objective route, parks for infantry tasks and accepts Hold / Follow route. Empty stations remain empty, and every soldier keeps their own health and equipment.
+
+The human tank gunner uses the ordinary aim/fire controls for a **finite cannon with a six-second reload**. The HUD shows shells and reload progress. An AI tank gunner chooses cannon targets and uses the mounted machine gun against suitable infantry. The APC in Motor Pool retains its mounted MG. The new tanks have stronger frontal protection and more vulnerable sides and rear; side hits can damage their tracks. Hull damage persists, mobility repair does not replenish health or ammunition, and losing a required squad tank fails its operation.
+
+### Larger-world simulation and rendering
+
+Navigation grids, movement limits, cover searches, grenade targets and projectile retirement now follow each mission's actual dimensions. Co-op **protocol 15** supports aiming and actions across the expanded maps while keeping navigation, routes and AI targeting private on the authority. Both clients must refresh after the update.
+
+Map textures remain bounded at the previous **2,400 × 1,900** pixel budget rather than scaling memory with world area. Viewport cropping scales correctly; soldiers, hulls, aiming and collision retain full world precision. The four environments have distinct terrain, building treatments and named map landmarks. These changes do not increase the co-op player count: CHALK still has two human seats in the same four-person squad.
+
+### Verification
+
+The release gates cover older missions, the expanded map boundaries, all authored tank routes and turning hulls, reachable infantry objectives, both bridge widths, finite cannon ammunition and damage, co-op reconstruction and bounded rendering. Complete mission drivers use real movement, boarding, dismounting and interaction; quiet traversal checks are separate from normal Standard combat checks. Native Canvas renders were inspected at 1280 × 720 and 2560 × 1440. The final gates pass **780/780 tests** overall, **747/747** in the frontend build and **420/420** on the authoritative server; these suites overlap. A real two-client WebSocket check verifies tank stations, movement, finite cannon fire, expanded coordinates and reconnect with the same soldier and reload. Details are recorded in `public/release.json`; these checks do not establish physical-phone performance.
+
+The current authoring contract is in [Vehicle crew](docs/vehicle-crew.md). The release notes below describe earlier versions.
 
 ## Playable APC crew: version 1.24.0
 

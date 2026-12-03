@@ -14,8 +14,8 @@ function travel(s,target,maxSeconds=60){
   }return false;
 }
 
-test('all fifteen missions create isolated, deterministic states and objectives',()=>{
-  assert.equal(MISSIONS.length,15);
+test('all nineteen missions create isolated, deterministic states and objectives',()=>{
+  assert.equal(MISSIONS.length,19);
   for(let m=0;m<MISSIONS.length;m++){const a=createGame({mission:m,seed:42}),b=createGame({mission:m,seed:42});assert.deepEqual(a,b);assert.equal(a.squad.length,4);assert.ok(getObjective(a).title);assert.equal(a.status,'playing');step(a,{moveX:1},1/30);assert.notEqual(pl(a).x,pl(b).x);}
 });
 test('collision and pathfinding keep mission routes reachable',()=>{

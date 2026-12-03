@@ -393,7 +393,7 @@ test('a real co-op launcher shares a newly eligible frontage breach through reco
 
 test('untrusted controls, session verification and origin permissions are bounded',()=>{
   const input=cleanInput({moveX:999,moveY:999,aimX:Infinity,aimY:1e9,fire:'yes',smoke:true,grenade:'yes',observe:1});
-  assert.ok(Math.abs(Math.hypot(input.moveX,input.moveY)-1)<1e-12);assert.equal(input.aimX,null);assert.equal(input.aimY,3100);
+  assert.ok(Math.abs(Math.hypot(input.moveX,input.moveY)-1)<1e-12);assert.equal(input.aimX,null);assert.equal(input.aimY,9600);
   assert.equal(input.fire,false);assert.equal(input.smoke,true);assert.equal(input.grenade,false);assert.equal(input.observe,false);
   const token=newSecret();assert.equal(verifySecret(token,secretHash(token)),true);assert.equal(verifySecret(newSecret(),secretHash(token)),false);
   const bucket=new RateLimit(2,2,0);assert.equal(bucket.take(0),true);assert.equal(bucket.take(0),true);assert.equal(bucket.take(0),false);assert.equal(bucket.take(500),true);
