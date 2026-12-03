@@ -1,0 +1,13 @@
+{
+  "name": "dfe-tight-lines",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs ../../shared/mobile-controls/*.test.mjs",
+    "check": "node --check public/app.mjs && node --check public/sim.mjs && node --check public/renderer.mjs && node --check public/touch-adapter.mjs && node --check public/audio.mjs && node --check public/world.mjs && node --check public/data.mjs && node ../../scripts/sync-mobile-controls.mjs --check games/tight-lines"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

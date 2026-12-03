@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102d30"><meta name="description" content="Six waters. Six ways to fish. A top-down fishing game from Daily Flyer.">
+<title>Tight Lines · DFE</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="./dfe-controls/controls.css"><link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main id="game" aria-label="Tight Lines fishing game">
+<canvas id="world" aria-label="Fishing world. Move with WASD, aim with your mouse, hold and release Space to cast, then hold to reel." tabindex="0"></canvas>
+<header class="top-hud">
+<button id="place-button" class="place-card" aria-label="Choose a fishing location"><span class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 22C12 22 10 4 20 4M20 4v14c0 6-8 6-8 0v-2l3 3"/></svg>TIGHT LINES <span class="dfe-tag">DFE</span></span><span class="place-name" id="place-name">Pinewater Lake</span><span class="conditions" id="conditions">Morning light · Light breeze</span></button>
+<nav class="main-nav" aria-label="Game menus">
+<button data-panel="travel" title="Waters (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16"/></svg><span>Waters</span></button>
+<button data-panel="tackle" title="Tackle (T)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v11H4zM8 9V5h8v4M4 13h16m-9-2v4h2v-4"/></svg><span>Tackle</span></button>
+<button data-panel="events" title="Competitions (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v7c0 5-8 5-8 0ZM8 5H4v3c0 4 4 4 4 4m8-7h4v3c0 4-4 4-4 4m-4 2v6m-4 0h8"/></svg><span>Events</span></button>
+<button data-panel="journal" title="Catch journal (J)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 3v18m3-13h5m-5 4h5m-5 4h3"/></svg><span>Journal</span></button>
+<button data-panel="settings" class="icon-button" aria-label="Settings and pause" title="Settings / pause (Escape)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M12 3v18M19 3v18M2 8h6m1 8h6m1-10h6"/></svg></button>
+</nav>
+</header>
+<section id="event-hud" class="event-hud" hidden aria-label="Active competition"><span id="event-name"></span><strong id="event-clock"></strong><button id="standings-button">Standings</button></section>
+<aside class="water-note" id="water-note"><span class="tiny-heading">ON THE WATER</span><span id="method-name">Spin fishing</span><span id="water-tip">Work a lure near the reed line.</span></aside>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<section class="fishing-hud" id="fishing-hud" aria-label="Fishing status">
+<div class="state-line"><span id="phase-label">Find your water</span><span id="method-status"></span></div>
+<div id="meter-wrap" class="meter-wrap" hidden><div class="meter-track"><div class="meter-zone"></div><div id="meter-fill" class="meter-fill"></div><i id="meter-needle"></i></div><div class="meter-labels"><span id="meter-left">CAST POWER</span><span id="meter-right">Release to cast</span></div></div>
+<p id="game-hint">Aim at the water. Hold and release to cast.</p>
+<div class="depth-controls" id="depth-controls" hidden><label for="depth-slider"><span id="depth-caption">Set depth</span> <output id="depth-value">24 m</output></label><input id="depth-slider" type="range" min="3" max="90" step="1" value="24" aria-label="Set jig depth"></div>
+<div class="fight-details" id="fight-details" hidden><span id="fight-species">Fish on</span><label>Drag <input id="drag-slider" type="range" min="20" max="90" value="50" aria-label="Reel drag"></label></div>
+</section>
+<footer class="desktop-footer"><span class="equipped-label" id="equipped-label">Lakeside Spinner</span><div class="key-hints"><span><kbd>WASD</kbd> Move</span><span><kbd>HOLD CLICK / SPACE</kbd> Cast · reel</span><span><kbd>E</kbd> Technique</span><span><kbd>R</kbd> Retrieve</span></div><button id="help-button">How to fish</button></footer>
+<div id="touch-controls" aria-label="Touch game controls">
+<div id="move-stick" class="dfe-touch-stick" aria-label="Move"><span class="dfe-touch-knob"></span><span class="dfe-touch-label">MOVE</span></div>
+<div id="aim-stick" class="dfe-touch-stick" aria-label="Aim cast and steer rod"><span class="dfe-touch-knob"></span><span class="dfe-touch-label">AIM</span></div>
+<button id="primary-control" class="dfe-touch-button dfe-touch-primary" aria-label="Hold then release to cast"><span id="primary-label">CAST</span></button>
+<button id="technique-control" class="dfe-touch-button" aria-label="Use fishing technique">Twitch</button>
+<button id="retrieve-control" class="dfe-touch-button" aria-label="Retrieve line">Line in</button>
+<button id="tackle-control" class="dfe-touch-button" aria-label="Open tackle">Gear</button>
+</div>
+<div id="loading" class="loading"><span class="loading-mark">TIGHT LINES</span><p>Getting the water ready…</p></div>
+<dialog id="panel" aria-labelledby="panel-title"><div class="panel-head"><div><span class="eyebrow" id="panel-eyebrow">TIGHT LINES</span><h1 id="panel-title"></h1></div><button id="close-panel" class="close-button" aria-label="Close menu">×</button></div><div id="panel-content"></div></dialog>
+<noscript><div class="fatal">Tight Lines needs JavaScript enabled to run.</div></noscript>
+</main>
+<script type="module" src="./app.mjs"></script>
+<script>window.addEventListener('error', function(e){if(!window.__tightLinesReady){var p=document.querySelector('#loading p');if(p)p.textContent='The game could not load. Refresh to try again.';}});</script>
+</body></html>
