@@ -370,6 +370,39 @@ test('sample loading is bounded, cached, and fails over without delaying the fir
   audio.dispose();
 });
 
+test('the default browser fetch retains its global receiver when stored on the sample bank', async () => {
+  const previous = globalThis.fetch;
+  const context = new AudioContextDouble(); context.decodeAudioData = async () => context.createBuffer(1, 1200, 24000);
+  let calls = 0, bank;
+  try {
+    globalThis.fetch = function () {
+      if (this !== globalThis) throw new TypeError('Illegal invocation');
+      calls++;
+      return Promise.resolve({ok: true, arrayBuffer: async () => new ArrayBuffer(120)});
+    };
+    bank = new RecordedSampleBank({shot: {url: './audio/shot.wav'}}, {m1911: {shot: ['shot']}});
+  } finally { globalThis.fetch = previous; }
+  const loaded = await bank.load(context);
+  assert.equal(calls, 1);
+  assert.equal(loaded.loaded, 1); assert.equal(loaded.failed, 0); assert.equal(loaded.firstFailure, null);
+  assert.ok(bank.getLayer('m1911', 'shot'));
+  bank.dispose();
+});
+
+test('sample failures expose one bounded diagnostic without asset URLs', async () => {
+  const context = new AudioContextDouble(); context.decodeAudioData = async () => null;
+  const bank = new RecordedSampleBank({one: {url: './audio/one.wav'}, two: {url: './audio/two.wav'}}, {}, {fetcher: async () => { throw new TypeError('Illegal invocation https://example.test/private?token=hidden ' + 'x'.repeat(500)); }});
+  const loaded = await bank.load(context);
+  assert.equal(loaded.failed, 2); assert.equal(loaded.loaded, 0);
+  assert.equal(loaded.firstFailure.asset, 'one');
+  assert.ok(loaded.firstFailure.reason.startsWith('TypeError: Illegal invocation'));
+  assert.ok(loaded.firstFailure.reason.length <= 180);
+  assert.ok(!loaded.firstFailure.reason.includes('token=hidden'));
+  loaded.firstFailure.reason = 'changed outside bank';
+  assert.notEqual(bank.snapshot.firstFailure.reason, loaded.firstFailure.reason);
+  bank.dispose();
+});
+
 test('all reflection history is discarded on pause while decoded recordings remain cached', async () => {
   const {audio} = audioWith(); await audio.unlock();
   audio.shot(getWeapon('boys'));

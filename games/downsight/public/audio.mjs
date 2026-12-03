@@ -53,11 +53,11 @@ export function createOutputStage(context, destination, {volume = 1, dynamicRang
 /** Generic, bounded loader for the credited local sample manifest. A failed
  * asset leaves the authored event available immediately, with no late replay. */
 export class RecordedSampleBank {
-  constructor(manifest = {}, weaponMap = {}, {fetcher = globalThis.fetch, concurrency = 3, timeout = 12000} = {}) {
+  constructor(manifest = {}, weaponMap = {}, {fetcher = globalThis.fetch?.bind(globalThis), concurrency = 3, timeout = 12000} = {}) {
     this.manifest = manifest; this.weaponMap = weaponMap; this.fetcher = fetcher; this.concurrency = clamp(Math.floor(number(concurrency, 3)), 1, 4); this.timeout = clamp(number(timeout, 12000), 100, 30000);
-    this.buffers = new Map(); this.failures = new Set(); this.controllers = new Set(); this.waiters = new Set(); this.queue = []; this.loading = null; this.disposed = false; this.bytes = 0;
+    this.buffers = new Map(); this.failures = new Set(); this.controllers = new Set(); this.waiters = new Set(); this.queue = []; this.loading = null; this.disposed = false; this.bytes = 0; this.firstFailure = null;
   }
-  get snapshot() { return {loaded: this.buffers.size, total: Object.keys(this.manifest).length, failed: this.failures.size, loading: !!this.loading, bytes: this.bytes}; }
+  get snapshot() { return {loaded: this.buffers.size, total: Object.keys(this.manifest).length, failed: this.failures.size, loading: !!this.loading, bytes: this.bytes, firstFailure: this.firstFailure ? {...this.firstFailure} : null}; }
   load(context) {
     if (this.disposed || !context?.decodeAudioData || !this.fetcher) return Promise.resolve(this.snapshot);
     if (this.loading) return this.loading;
@@ -78,7 +78,12 @@ export class RecordedSampleBank {
           if (this.disposed) break;
           if (!buffer?.length || !Number.isFinite(buffer.duration) || buffer.duration <= 0) throw new Error('Empty audio asset');
           this.buffers.set(id, buffer); this.bytes += byteLength;
-        } catch { if (!this.disposed) this.failures.add(id); }
+        } catch (error) {
+          if (!this.disposed) {
+            this.failures.add(id);
+            this.firstFailure ??= {asset: String(id).slice(0, 80), reason: `${error?.name || 'Error'}: ${error?.message || 'Audio asset could not load'}`.replace(/https?:\/\/\S+/g, '[asset URL]').slice(0, 180)};
+          }
+        }
         finally { clearTimeout(timer); if (controller) this.controllers.delete(controller); this._settle(id); }
       }
     };
