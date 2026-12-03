@@ -110,7 +110,7 @@ test('loadmaster sees a valid drop window and delivers real parachutes without p
   assert.ok(sim.time<60);assert.equal(sim.crew.releaseReady,true);
   sim.applyCrewInput(input('c47-loadmaster',{fire:true}),'host');sim.step(dt);sim.applyCrewInput(input('c47-loadmaster'),'host');
   assert.equal(sim.player.troopers,12);assert.equal(sim.paratroopers.length,12);
-  fly(sim,35);assert.ok(sim.dropsLanded>=12);assert.equal(sim.status,'success');
+  fly(sim,35);assert.ok(sim.dropsLanded>=12);assert.equal(sim.status,'flying','the first delivery no longer skips the second zone and return leg');
 });
 
 test('radar officer needs a genuine lock and launches from shared missile stores',()=>{
@@ -148,14 +148,25 @@ test('crew guest derives incoming missile warnings from the shared airframe and 
   assert.equal(guest.threatWarning,'');assert.equal(guest.threatPicture.count,0);assert.equal(guest.threat,0);
 });
 
-test('each AI-piloted airframe completes a 180-second solo nonpilot circuit with ordinary flight physics',()=>{
+test('each AI-piloted airframe continues beyond the old three-minute circuit without idle completion',()=>{
   const seats={ac130:'ac130-observer',b17:'b17-observer',c47:'c47-navigator',f14:'f14-rio'};
   for(const [aircraft,seat] of Object.entries(seats)){
     const sim=make(aircraft,[{id:'host',seat}]);let minimum=Infinity;
     fly(sim,181,state=>{minimum=Math.min(minimum,state.player.agl??Infinity);});
-    assert.equal(sim.status,'success',`${aircraft}: ${sim.objective}, health ${sim.player.health}`);
+    assert.equal(sim.status,'flying',`${aircraft}: ${sim.objective}, health ${sim.player.health}`);
     assert.ok(minimum>300,`${aircraft} avoids terrain, minimum AGL ${minimum}`);
     assert.ok(sim.player.health>0);assert.ok(sim.sortieStats.distance>8000);assert.ok(sim.player.fuel<100);
     assert.ok(Number.isFinite(sim.player.orientation.w));
   }
+});
+
+test('losing a crew aircraft records a failed mission summary for every station',()=>{
+  const host=make('b17',[{id:'host',seat:'b17-tail'},{id:'guest',seat:'b17-observer'}]);
+  const guest=make('b17',[{id:'host',seat:'b17-tail'},{id:'guest',seat:'b17-observer'}],'ai','guest');
+  fly(host,2);host._damagePlayer(1000,'gun',{x:host.player.x,y:host.player.y,z:host.player.z-100});host.step(dt);
+  assert.equal(host.status,'failed');assert.equal(host.crew.sortie.outcome,'failed');
+  assert.match(host.crew.sortie.summary,/Raiding aircraft destroyed: 0\/3/);
+  assert.match(host.crew.sortie.summary,/airframe 0%/);
+  assert.equal(guest.applySnapshot(host.getSnapshot()),true);
+  assert.equal(guest.crew.sortie.outcome,'failed');assert.equal(guest.crew.sortie.summary,host.crew.sortie.summary);
 });

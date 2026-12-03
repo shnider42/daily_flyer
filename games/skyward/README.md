@@ -10,6 +10,8 @@ The v0.6.1 combat feedback (directional hit warnings, impact/explosion audio, ca
 
 **v0.14.1 fixes desktop crew mouse capture.** Click the crew view or **Capture mouse** to enter continuous mouse aiming. The first click only captures the mouse; it never fires or releases a payload. Escape releases the cursor and opens the flight menu. Pausing, leaving the station, or an interrupted connection also releases capture. Resuming requires a fresh click. If capture is unavailable, the aim keys and station-action button remain available.
 
+**v0.15.0 expands all four Crew Flights into staged sorties, planned around 8–12 minutes.** Choose Rookie, Standard or Veteran difficulty and a Safe, Balanced or Reckless AI pilot. The assignment adapts to the occupied stations, mission phases introduce new contacts or routes, and recovery requires actually reaching an extraction gate. The flight menu can change the AI's behavior or order an early withdrawal; the debrief distinguishes full completion, partial recovery and failure.
+
 ## Run
 
 Node 22 or later. Dependencies are vendored with their licenses; no package installation or external asset service is required.
@@ -23,9 +25,11 @@ The same server serves the browser app and squadron WebSocket endpoint. It liste
 
 For large-screen testing and graphics changes, use the [DFE 3D performance guide](https://github.com/shnider42/daily_flyer/blob/master/docs/3d-game-performance.md).
 
-### v0.14.1 validation
+### v0.15.0 validation
 
-All 521 automated tests pass, including relative aiming, the first-click action guard, Escape and menu release, delayed browser grants, and shared-crew interruption handling. The managed Chrome preview showed the B-17 tail-station capture prompt and refusal fallback without spending ammunition. Native capture returned `WrongDocumentError` in that browser, so successful capture and physical two-monitor confinement still need a desktop check. No renderer or simulation timing changes were made; hardware 1440p/720p frame-time measurements were not available for this patch.
+All 559 automated tests pass, including the staged director, difficulty and room configuration, current-flight pilot orders, preserved mouse-capture behavior, real bomb/drop/missile actions, shared outcomes and restart isolation. The B-17 regression completes all three strike installations and physical extraction under every pilot style using real releases, with no injected kills, aircraft position or elapsed time. Isolated steering checks run every airframe and style for twelve simulated minutes; separate integrated checks exercise hostile missions and specialist work.
+
+Thirty-second simulation stress checks with all authored Veteran reinforcements, simultaneous guns, missiles and 24 actual parachutes stayed within relay limits. The largest sampled world envelope was 31,326 bytes, with 1,727 world nodes and depth 5, below 65,536 bytes / 6,000 nodes / depth 8. These are simulation and network checks, not graphics benchmarks. No renderer or fixed-step timing changes were made; hardware 2560×1440 and 1280×720 frame-time measurements were not available for this release.
 
 ## Operations and the flight log
 
@@ -186,9 +190,9 @@ Each briefing includes a short historical note and links to museum, military-his
 
 ## Shared aircraft and AI pilots
 
-Open **Crew flight** from the hangar, choose an aircraft and a nonpilot station, then select **Fly with AI pilot**. This starts a local solo crew flight without a network room. The AI flies the route while the human operates the selected station.
+Open **Crew flight** from the hangar, choose an aircraft and a nonpilot station, then select the mission difficulty and AI pilot behavior before **Fly with AI pilot**. The briefing shows the sortie plan, expected duration, your station's primary duty and the pilot's benefits and tradeoffs. This starts a local solo crew flight without a network room. The AI flies while the human operates the selected station.
 
-For friends, choose **Set up a shared crew room**, or open **Multiplayer → Shared aircraft · crew stations**. Select the shared aircraft and human or AI pilot, then create a room and share its code. Each person reserves an available station before takeoff and marks themselves ready. A human-pilot room cannot launch without a connected player in the pilot seat. The flight lead may be the bombardier, gunner or another crew member while a guest flies. Stations remain fixed until the room regroups.
+For friends, choose **Set up a shared crew room**, or open **Multiplayer → Shared aircraft · crew stations**. The first route carries your solo aircraft, station, difficulty and AI behavior choices into room setup. The flight lead sets the shared aircraft, human or AI pilot, difficulty and behavior; each person reserves an available station before takeoff and marks themselves ready. Changing the shared plan resets guest readiness. A human-pilot room cannot launch without a connected player in the pilot seat. The flight lead may be the bombardier, gunner or another crew member while a guest flies. Stations remain fixed until the room regroups.
 
 | Aircraft / operation | Available stations | Humans with human pilot | Humans with AI pilot |
 | --- | --- | --- | --- |
@@ -199,9 +203,48 @@ For friends, choose **Set up a shared crew room**, or open **Multiplayer → Sha
 
 Each aircraft has one shared position, health state and mission result. Turrets have independent ammunition and reload times, so two occupied B-17 turrets or AC-130 guns can fire simultaneously. Guns use actual moving projectiles, bounded traverse and terrain collision. Their sights rotate with the aircraft; the pilot's attitude determines which arcs a gunner can reach. Empty stations remain unmanned.
 
-The bombardier aligns the predicted **IMPACT** cross with a ground objective and releases bombs. The observer uses an optical sight to mark a contact or terrain point for the whole crew. The C-47 navigator identifies the drop zone while the loadmaster releases paratroopers within the altitude, speed and position window. The F-14 radar officer selects contacts, controls radar, builds a missile lock, launches missiles and deploys countermeasures. When a bombardier/loadmaster or radar officer occupies the corresponding seat, the pilot's payload or missile release is delegated to that crew member.
+The bombardier aligns the predicted **IMPACT** cross with a ground objective and releases bombs. The observer uses an optical sight to mark a contact or terrain point for the whole crew; only distinct qualifying contacts count toward spotting duties. The C-47 navigator identifies the two drop zones while the loadmaster reserves a stick for each zone and releases paratroopers within the altitude, speed, bank and position window. The F-14 radar officer selects contacts, controls radar, builds a missile lock, launches missiles and deploys countermeasures. When a bombardier/loadmaster or radar officer occupies the corresponding seat, the pilot's payload or missile release is delegated to that crew member.
 
-All four crew operations use a **180-second circuit**. Keeping the shared aircraft alive completes the circuit; completing the optional bombing, ground, drop or intercept objective starts a five-second extraction and can finish the sortie earlier. This lets a solo observer or a partially filled crew play a complete sortie. Crew results do not advance the chronological campaign or enter the solo flight log.
+### Extended crew sorties
+
+Each mission has five authored phases, including a physical return. Standard sorties are planned around **8–12 minutes**, with actual time depending on task completion, difficulty, the pilot's route and any early withdrawal. Minimum phase times keep later events from being skipped immediately; task deadlines can move the sortie onward even when work remains unfinished. Radio messages, the mission HUD and the flight menu show the active phase and crew progress.
+
+| Operation | Mission progression |
+| --- | --- |
+| **Nightwatch Crew · AC-130** | Identify the flak batteries, suppress the basin installations, engage a moving three-vehicle supply column, cover the withdrawal under an interceptor threat, then leave the orbit for extraction. |
+| **Fortress Passage · B-17** | Make the first bombing pass, defend against reinforcement raiders, divert to an eastern rail-junction target, fight through the rally point, then cross the return corridor. |
+| **Dakota Drop Crew · C-47** | Work Blue drop zone, follow an eastern dogleg around the northern flak approach, deliver or identify Amber, clear the transport corridor under a scout threat, then bring the Dakota through extraction. |
+| **Tomcat Intercept Crew · F-14** | Intercept the initial pair, sweep a new patrol sector, meet a second raid with a potential missile threat, cover the fleet against the last contacts, then disengage through the fleet recovery gate. |
+
+The **primary duty is chosen from the occupied stations at launch**. A B-17 crew with a bombardier or human pilot receives strike targets; without those seats, gunners receive defensive air kills and a solo observer receives contact identification. An AC-130 with a gunner receives ground targets, a sensor crew receives spotting duties, and a pilot-only crew must fly eight survey gates over the basin and supply road. Observer assignments include identifying the later supply column or rail diversion, so spotting the initial contacts alone cannot finish them. A C-47 loadmaster or human pilot must deliver troops to **both** zones; a solo navigator must identify each zone during its active window. The F-14 crew must intercept raiders. Other staffed duties can add bonus objectives. The briefing and in-flight counters show the actual assignment and required count.
+
+Empty stations stay unmanned. The AI does not fire guns, release bombs or troops, launch missiles, mark targets, or award specialist work. A disconnect does not reduce the original assignment; an interrupted human pilot receives AI flight holding until fresh controls arrive.
+
+### Difficulty and AI pilot behavior
+
+Mission difficulty is separate from the existing flight-assistance setting and remains fixed for the sortie.
+
+| Difficulty | Effects |
+| --- | --- |
+| **Rookie** | Lighter and less frequent incoming fire, reduced reinforcement pressure and target durability, lower task quotas, wider drop zones and longer task windows. |
+| **Standard** | The reference opposition, timing, drop windows and crew workload. |
+| **Veteran** | Stronger and more frequent incoming fire, more reinforcements where the wave size permits, tougher targets, stricter task quotas, narrower drop zones and shorter deadlines. |
+
+AI behavior changes steering and exposure rather than granting extra health or ammunition. Every choice uses the same aircraft physics and retains terrain, stall and cargo-release safeguards.
+
+| AI pilot | Benefit | Tradeoff |
+| --- | --- | --- |
+| **Safe** | Slower, smoother turns; higher clearance and a wider gunship orbit; reacts to approaching aircraft and missiles earlier. | Takes longer to reposition, can interrupt an attack pass to evade, and leaves the crew with longer-range shots. |
+| **Balanced** | Moderate speed, bank and threat response, retaining useful firing passes. | Offers less standoff than Safe and less aggressive positioning than Reckless. |
+| **Reckless** | Faster approaches, tighter turns, a closer gunship orbit and later, shorter evasive breaks. | Shorter stable sight windows and more exposure to hostile fire. It still avoids terrain and respects the C-47's release envelope. |
+
+Solo briefing choices save in this browser. **Escape → AI pilot behavior** changes only the current sortie, takes effect when play resumes, and leaves the saved briefing choice intact. In a shared room, only the flight lead can issue that order. With a human pilot, the selected style governs AI holding during an input interruption; live human inputs always take priority. Restarting returns to the original briefing style and difficulty, with fresh mission progress and stores.
+
+### Withdrawal and results
+
+Use **Escape → Withdraw from mission** when you want to leave early. The menu stays paused while the return is planned; resume to fly the aircraft to the extraction gate. The AI disengages from its task route or orbit and follows that gate. With a human pilot at the controls, that player must fly the return. Only the flight lead can order a shared crew to withdraw.
+
+Recovery requires reaching the gate while airborne near the indicated altitude, after making real progress away from the engagement; waiting in place cannot finish a sortie. Completing the primary duty and returning earns **full completion**, including a requested withdrawal after all required work is done. Returning with some completed primary work earns **partial completion**. Returning without any credited primary work, missing extraction, or losing the shared aircraft fails the assignment. The crew report records the assignment count, bonus work, airframe condition and elapsed time. Crew results do not advance the chronological campaign or enter the solo flight log.
 
 ### Crew controls
 
@@ -222,7 +265,7 @@ All four crew operations use a **180-second circuit**. Keeping the shared aircra
 
 The local solo menu pauses the flight. In multiplayer, the host's menu pauses the whole aircraft and world regardless of the host's station; another crew member's menu releases only that person's controls. An interrupted guest pilot hands flight control to AI holding behavior until fresh controls resume. A disconnected host pauses the room during its reconnect window. Pause, pointer cancellation and disconnect stop held fire and cancel pending shots; release and press again after an interruption.
 
-The original `gunship-nightwatch` protocol remains available for older two-person rooms: host pilot, one guest switching the three AC-130 guns with 1/2/3. New shared-aircraft rooms use `crew-ac130` and assign each physical station to one person. The legacy operation still has its original eight-target objective; it does not use the new 180-second circuit rule.
+The original `gunship-nightwatch` protocol remains available for older two-person rooms: host pilot, one guest switching the three AC-130 guns with 1/2/3. New shared-aircraft rooms use `crew-ac130` and assign each physical station to one person. The legacy operation retains its original eight-target objective and completion rules; the extended mission director and crew difficulty choices apply to the four `crew-*` sorties.
 
 ## Controls
 
@@ -364,8 +407,10 @@ The relay validates identity, membership, readiness, finite coordinate bounds, m
 - `public/multiplayer-ui.mjs`, `public/arena.css`: score formatting, spectator selection, equipment notes and multiplayer presentation.
 - `public/gunship.mjs`: shared station definitions, bounded crew input and quaternion-based sight/muzzle frames.
 - `public/crew-aircraft.mjs`: aircraft crew profiles, station roles, traverse limits and shared input/action validation.
-- `public/crew-missions.mjs`, `public/crew-simulation.mjs`: four authored crew sorties, AI pilot circuits, assigned-seat authority, simultaneous crew duties and shared outcomes.
-- `public/crew-ui.mjs`, `public/crew-flight.css`: solo crew setup, occupied-seat choices and role-specific flight presentation.
+- `public/crew-config.mjs`: shared canonical difficulty and pilot-style choices, descriptions and difficulty multipliers.
+- `public/crew-missions.mjs`, `public/crew-director.mjs`: four staged sorties, occupied-seat duties, bounded reinforcements, moving ground contacts, physical extraction and full/partial/failed outcomes.
+- `public/crew-simulation.mjs`, `public/crew-pilot.mjs`: assigned-seat authority, simultaneous crew duties, human-pilot priority and Safe/Balanced/Reckless AI steering.
+- `public/crew-ui.mjs`, `public/crew-flight.css`: crew briefing choices, phase progress, pause-menu orders, debriefs and role-specific flight presentation.
 - `public/gunner-controls.mjs`: independent gunner keyboard, mouse and two-thumb input.
 - `public/gunship-views.mjs`, `public/gunship-scenery.mjs`: first-person station interiors and shared compound geometry.
 - `public/orientation.mjs`: shared aircraft attitude, body axes and quaternion rotation/interpolation.

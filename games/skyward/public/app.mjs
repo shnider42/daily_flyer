@@ -14,8 +14,11 @@ import {basis,orientationOf} from './orientation.mjs';
 import {GunnerControls} from './gunner-controls.mjs';
 import {GUNSHIP_STATIONS,GUNSHIP_AIM_LIMITS,getGunshipStation} from './gunship.mjs';
 import {CREW_AIRCRAFT,getCrewAircraft,getCrewSeat,getCrewStations,crewMissionId} from './crew-aircraft.mjs';
-import {getCrewMission} from './crew-missions.mjs';
-import {crewAircraftOptions,crewAircraftCards,availableCrewSeats,crewSeatOptions,crewSeatDescription,crewStationList,crewPrimaryLabel,crewOccupancyMarkup} from './crew-ui.mjs';
+import {getCrewMission,createCrewMission} from './crew-missions.mjs';
+import {CREW_DIFFICULTIES,CREW_PILOT_STYLES,normalizeCrewOptions,isCrewDifficulty,isCrewPilotStyle} from './crew-config.mjs';
+import {crewDutyFor,requestCrewWithdrawal} from './crew-director.mjs';
+import {setSharedCrewPilotStyle} from './crew-simulation.mjs';
+import {crewAircraftOptions,crewAircraftCards,availableCrewSeats,crewSeatOptions,crewSeatDescription,crewStationList,crewPrimaryLabel,crewOccupancyMarkup,crewDifficultyOptions,crewPilotStyleOptions,crewPilotStyleMarkup,crewPlanMarkup,crewSortieStatusMarkup,crewDebriefMarkup} from './crew-ui.mjs';
 import {FixedStepClock,FlightPresentation} from './presentation.mjs';
 import {BINDING_ACTIONS,DEFAULT_KEY_BINDINGS,GUNNER_BINDING_ACTIONS,DEFAULT_GUNNER_BINDINGS,formatKeyCode,isBindableKey} from './keybindings.mjs';
 import {FlightAudio} from './audio.mjs';
@@ -49,6 +52,7 @@ let crewPointerUIKey='';
 let scoreboardOpen=false,spectatedId=null,spectatorView=null,lastLifeId=0,lastCrashNotice=0,activeStart=null;
 let lobbyAircraft='f16',lobbyStart='airborne',lobbyPayload='conventional',lobbyLoadout=settings.loadout||'balanced',campaignPayload='atomic';
 let soloCrewAircraft='b17',soloCrewSeat='b17-top',lobbyCrewAircraft='b17',lobbyCrewSeat='pilot',lobbyPilotMode='human',localCrewSeat=null;
+let lobbyCrewOptions=normalizeCrewOptions(settings);
 const isCrewFlight=()=>!!sim?.crew&&(sim.mission.kind==='crew'||coop&&sim.mission.kind==='gunship');
 const isSharedCrew=()=>isCrewFlight()&&sim.mission.kind==='crew';
 const isGunner=()=>isCrewFlight()&&!!crewRole&&crewRole!=='pilot';
@@ -292,19 +296,20 @@ const team=new SquadronClient({
 });
 
 function setConnectBusy(busy){$('create-room').disabled=busy;$('join-room').disabled=busy;}
-function roomConfig(){const config=normalizeArenaConfig({mode:$('room-mode').value||'dogfight',mapId:$('room-map').value||'canyon',durationSeconds:Number($('room-duration').value)||600,lives:Number($('room-lives').value)||3});return config.mode==='crew'?{...config,crewAircraft:lobbyCrewAircraft,pilotMode:lobbyPilotMode}:config;}
+function roomConfig(){const config=normalizeArenaConfig({mode:$('room-mode').value||'dogfight',mapId:$('room-map').value||'canyon',durationSeconds:Number($('room-duration').value)||600,lives:Number($('room-lives').value)||3});return config.mode==='crew'?{...config,crewAircraft:lobbyCrewAircraft,pilotMode:lobbyPilotMode,...lobbyCrewOptions}:config;}
 function roomMissionId(config=roomConfig()){return config.mode==='crew'?config.crewAircraft?crewMissionId(config.crewAircraft):'gunship-nightwatch':usesRoomMap(config.mode)?roomMapMissionId(config):$('room-mission').value;}
-function roomMission(config=roomConfig()){return usesRoomMap(config.mode)?createArenaMission(config,lobbyAircraft):missionOf(roomMissionId(config));}
+function roomMission(config=roomConfig()){return config.mode==='crew'&&config.crewAircraft?createCrewMission(config.crewAircraft,config.pilotMode,config):usesRoomMap(config.mode)?createArenaMission(config,lobbyAircraft):missionOf(roomMissionId(config));}
 function syncRoomConfiguration(){
-  if(team.code&&team.config){const c=team.config;$('room-mode').value=team.mode||c.mode;$('room-map').value=c.mapId;$('room-duration').value=String(c.durationSeconds);$('room-lives').value=String(c.lives);if(team.mode==='squadron')$('room-mission').value=team.missionId;if(c.crewAircraft){lobbyCrewAircraft=c.crewAircraft;lobbyPilotMode=c.pilotMode;}}
+  if(team.code&&team.config){const c=team.config;$('room-mode').value=team.mode||c.mode;$('room-map').value=c.mapId;$('room-duration').value=String(c.durationSeconds);$('room-lives').value=String(c.lives);if(team.mode==='squadron')$('room-mission').value=team.missionId;if(c.crewAircraft){lobbyCrewAircraft=c.crewAircraft;lobbyPilotMode=c.pilotMode;lobbyCrewOptions=normalizeCrewOptions(c);}}
   else if(team.code&&team.mode==='crew')$('room-mode').value='crew';
   const editable=!team.code||team.isHost&&team.roomState==='lobby';
   for(const id of ['room-mode','room-map','room-duration','room-lives','room-mission'])$(id).disabled=!editable;
-  $('room-crew-aircraft').disabled=$('room-crew-pilot').disabled=!editable;
+  for(const id of ['room-crew-aircraft','room-crew-pilot','room-crew-difficulty','room-crew-style'])$(id).disabled=!editable;
   const loadoutEditable=!team.code||team.roomState==='lobby';
   $('room-aircraft').disabled=$('room-start').disabled=$('room-payload').disabled=$('room-systems-loadout').disabled=!loadoutEditable;
   $('room-aircraft').value=lobbyAircraft;$('room-start').value=lobbyStart;
   $('room-crew-aircraft').value=lobbyCrewAircraft;$('room-crew-pilot').value=lobbyPilotMode;
+  $('room-crew-difficulty').value=lobbyCrewOptions.crewDifficulty;$('room-crew-style').value=lobbyCrewOptions.pilotStyle;
   $('room-crew-seat').disabled=!loadoutEditable;
   $('room-config-note').textContent=team.code&&team.roomState!=='lobby'?'Your flight lead can regroup everyone in this room to change aircraft and stations.':$('room-mode').value==='crew'?'The flight lead chooses the shared aircraft and pilot. Each person chooses an available station.':team.code&&!team.isHost?'Your flight lead sets the flight plan. Choose your aircraft below.':'The flight lead sets the mission. Everyone chooses their own aircraft.';
   previewRoomMission();
@@ -344,6 +349,7 @@ function previewRoomMission(){
     if(!team.code&&!seats.some(seat=>seat.id===lobbyCrewSeat))lobbyCrewSeat=seats[0]?.id||'';
     setMarkup('room-crew-seat',crewSeatOptions(profile,lobbyCrewSeat,team.code?team.roster:[],team.id,lobbyPilotMode));$('room-crew-seat').value=lobbyCrewSeat;
     setText('room-crew-seat-note',crewSeatDescription(lobbyCrewAircraft,lobbyCrewSeat));
+    setText('room-crew-difficulty-note',CREW_DIFFICULTIES[c.crewDifficulty].description);setMarkup('room-crew-style-tradeoffs',crewPilotStyleMarkup(c.pilotStyle));
   }
   const preview=crew?mission.description:dogfight?(c.mapId==='canyon'?'Deep ravines and steep ridges break radar tracks and block incoming missiles.':'Open water, mountainous islands and a carrier. Room for fast turns and long pursuits.'):c.mode==='freeflight'?'Untimed flight without damage from other pilots.':mission.description;
   $('room-mission-preview').textContent=preview+(c.mode==='team-dogfight'?' Invite three other pilots for two teams of two.':c.mode==='coop'?' Invite three other pilots to take on the operation together.':'');
@@ -457,24 +463,34 @@ function buildFreeMission(){
 }
 
 function renderCrewSetup(){
-  const profile=getCrewAircraft(soloCrewAircraft),mission=getCrewMission(profile.missionId),seats=availableCrewSeats(profile,'ai');
+  const profile=getCrewAircraft(soloCrewAircraft),mission=createCrewMission(profile.id,'ai',settings),seats=availableCrewSeats(profile,'ai');
   if(!seats.some(seat=>seat.id===soloCrewSeat))soloCrewSeat=seats[0].id;
   setMarkup('crew-aircraft-list',crewAircraftCards(soloCrewAircraft));setText('crew-aircraft-name',profile.name);
   setText('crew-sortie-description',mission.description);setMarkup('crew-solo-seat',crewSeatOptions(profile,soloCrewSeat,[],'local','ai'));
   $('crew-solo-seat').value=soloCrewSeat;setText('crew-solo-seat-note',crewSeatDescription(soloCrewAircraft,soloCrewSeat));setMarkup('crew-station-list',crewStationList(profile));
+  setMarkup('crew-difficulty',crewDifficultyOptions(settings.crewDifficulty));$('crew-difficulty').value=settings.crewDifficulty;
+  setMarkup('crew-pilot-style',crewPilotStyleOptions(settings.pilotStyle));$('crew-pilot-style').value=settings.pilotStyle;
+  setText('crew-difficulty-note',CREW_DIFFICULTIES[settings.crewDifficulty].description);setMarkup('crew-style-tradeoffs',crewPilotStyleMarkup(settings.pilotStyle));
+  setText('crew-duration',mission.duration);setMarkup('crew-mission-plan',crewPlanMarkup(mission));updateCrewDutyBrief();
+}
+function updateCrewDutyBrief(){
+  const duty=crewDutyFor(soloCrewAircraft,[soloCrewSeat],settings.crewDifficulty);
+  setText('crew-duty-title',duty.label||duty.taskLabel||'Your crew assignment');
+  setText('crew-duty-note',duty.description||'Complete the tasks for your occupied station, then bring the aircraft through the withdrawal gate. Empty stations stay unmanned.');
 }
 function openCrewSetup(){closeDialogs();renderCrewSetup();showScreen('crew');}
 function launchSoloCrew(){
   const profile=getCrewAircraft(soloCrewAircraft),seat=getCrewSeat(soloCrewAircraft,soloCrewSeat);
   if(!profile||!seat||seat.role==='pilot')return;
   const players=[{id:'local',name:'You',seat:seat.id,role:seat.role,aircraft:profile.id,isHost:true,ready:true,connected:true}];
-  startMission(getCrewMission(profile.missionId),{role:seat.role,startData:{mode:'crew',missionId:profile.missionId,hostId:'local',players,seat:seat.id,config:{mode:'crew',crewAircraft:profile.id,pilotMode:'ai'}}});
+  startMission(createCrewMission(profile.id,'ai',settings),{role:seat.role,startData:{mode:'crew',missionId:profile.missionId,hostId:'local',players,seat:seat.id,config:{mode:'crew',crewAircraft:profile.id,pilotMode:'ai',...normalizeCrewOptions(settings)}}});
 }
 
 function startMission(m,{cooperative=false,role=null,startData=null}={}){
   recordFlightResult();
   if(!cooperative){coop=false;team.leave();}
   const players=startData?.players||team.roster||[],self=players.find(p=>p.id===(cooperative?team.id:'local')),shared=m.kind==='crew';
+  if(shared)m=createCrewMission(m.aircraft,startData?.config?.pilotMode||m.crewPilotMode||'ai',startData?.config||m);
   if(cooperative&&m.kind!=='gunship'&&!shared){m=prepareMissionStarts(m,players);m.aircraft=self?.aircraft||m.aircraft;m.payload=self?.payload||m.payload;m.loadout=self?.loadout||'balanced';}
   audio.unlock();closeDialogs();coop=cooperative;activeStart=cooperative||shared?startData:null;localCrewSeat=shared?self?.seat||startData?.seat:null;crewRole=shared?(self?.role||getCrewSeat(m.aircraft,localCrewSeat)?.role||role):cooperative&&m.kind==='gunship'?(role||team.role):null;paused=remotePaused=false;endHandled=false;hintDismissed=false;crewShotsSeen={};seenEvents.clear();lastStatus='flying';flightClock.reset();lastWorld=0;scoreboardOpen=false;spectatedId=spectatorView=null;lastCrashNotice=0;
   sim=new FlightSimulation(m,{...settings,playerId:cooperative?team.id:'local'});
@@ -520,9 +536,20 @@ function pauseFlight(){
   $('pause-note').textContent=isArenaFlight()?'The round keeps running while this menu is open. Your aircraft continues on its current course.':isSpectating()?'Your squadron keeps flying while you spectate or change settings.':isCrewFlight()?(sim.worldAuthority?'The shared aircraft and mission are paused for the whole crew.':crewRole==='pilot'?'Your flight controls are released. AI holds the aircraft while this menu is open.':'Your station is safe. The shared aircraft continues flying.'):coop?(team.isHost?'The squadron mission is paused while you are here.':'Your aircraft is holding. The squadron mission continues.'):'Your flight is paused.';
   $('pause-restart').textContent=coop?(team.isHost?'Restart with squadron':'Return to squadron room'):'Restart sortie';
   $('pause-restart').hidden=coop&&!team.isHost&&!isCrewFlight()&&sim.status==='flying';$('pause-room').hidden=!coop||!team.isHost;$('pause-checkpoint').hidden=coop||!sim.canRestoreCheckpoint;
+  updateCrewCommands();
   if(!$('pause-dialog').open)$('pause-dialog').showModal();if(coop&&team.isHost)team.sendWorld({...sim.getSnapshot(),teamPaused:sharedWorldPaused()});
 }
 function resumeFlight(){if($('pause-dialog').open)$('pause-dialog').close();paused=false;setFlightInputs(screen==='flight'&&!remotePaused);audio.unlock();audio.setActive(screen==='flight'&&!remotePaused);lastFrame=performance.now();flightClock.reset();if(sim)presentation.reset(sim);}
+function updateCrewCommands(){
+  const shared=isSharedCrew();$('crew-command-panel').hidden=!shared;if(!shared)return;
+  const crew=sim.crew,editable=!!sim.worldAuthority&&(!coop||team.isHost)&&sim.status==='flying';
+  setMarkup('crew-pause-progress',crewSortieStatusMarkup(crew));setText('crew-pause-difficulty',`${CREW_DIFFICULTIES[crew.difficulty]?.label||'Standard'} difficulty · fixed for this sortie`);
+  setMarkup('crew-flight-style',crewPilotStyleOptions(crew.pilotStyle));$('crew-flight-style').value=crew.pilotStyle;$('crew-flight-style').disabled=!editable;
+  setMarkup('crew-flight-style-tradeoffs',crewPilotStyleMarkup(crew.pilotStyle));
+  setText('crew-command-note',!editable?'The flight lead controls the shared AI pilot and withdrawal.':crew.pilotMode==='human'?'Used when the AI holds for your human pilot. Live pilot inputs always take priority.':'Changes apply to this sortie when you resume. Your saved briefing choice stays the same.');
+  $('crew-withdraw').disabled=!editable||crew.sortie?.flightMode==='egress';
+  setText('crew-withdraw',crew.sortie?.flightMode==='egress'?'Returning through withdrawal gate':'Withdraw from mission');
+}
 
 
 const startupCopy=[['Fuel on.','Open the fuel valve so the engine has something to run on.','Open fuel valve'],['Ignition ready.','Switch on the magnetos. They provide the spark.','Switch on magnetos'],['A little encouragement.','Prime the engine before turning the propeller.','Prime the engine'],['Bring it to life.','Turn the propeller. Listen as the engine catches.','Start the engine']];
@@ -624,7 +651,7 @@ function updateCrewHUD(){
 }
 function updateSharedCrewHUD(){
   const crew=sim.crew,profile=getCrewAircraft(sim.mission.aircraft),seat=getCrewSeat(profile.id,localCrewSeat),roster=currentCrewRoster();
-  const pilot=roster.find(member=>member.seat==='pilot'),pilotLabel=crew.pilotMode==='ai'?'AI PILOT':pilot?.connected===false?'PILOT RECONNECTING':pilot?.name||'HUMAN PILOT';
+  const pilot=roster.find(member=>member.seat==='pilot'),style=CREW_PILOT_STYLES[crew.pilotStyle]?.label||'Balanced',pilotLabel=crew.pilotMode==='ai'?`${style.toUpperCase()} AI PILOT`:pilot?.connected===false?'PILOT RECONNECTING':pilot?.name||'HUMAN PILOT';
   setText('crew-role-badge',seat?.label?.toUpperCase()||'CREW');setText('crew-station-status',pilotLabel);
   setText('crew-contact-status',crew.pilotStatus||`${roster.filter(member=>member.connected!==false).length} crew aboard · shared aircraft`);
   if(coop)setText('flight-network',Math.round(team.latency||0)+' MS · '+(seat?.shortLabel||'CREW'));
@@ -645,10 +672,11 @@ function updateSharedCrewHUD(){
   $('gunner-zoom').setAttribute('aria-pressed',String(input.zoom));$('gunner-zoom').querySelector('span').textContent=input.zoom?(station.fov/station.zoomFov).toFixed(1)+'×':'1×';
   setText('gunner-aim-warning',limited?'SIGHT LIMIT · PILOT MUST TURN':rio&&lock<1?'SELECT A CONTACT · WAIT FOR LOCK':'');
   $('gunner-reticle').classList.toggle('hit',Number.isFinite(crew.lastHit?.at)&&sim.time-crew.lastHit.at<.25);
-  setText('crew-task-title',mark?'MARKED · '+mark.label:target?'CONTACT · '+(target.label||target.name||target.id):sim.mission.title);
+  setText('crew-task-title',crew.sortie?`${crew.sortie.stageTitle} · ${CREW_DIFFICULTIES[crew.difficulty]?.label||'Standard'}`:mark?'MARKED · '+mark.label:target?'CONTACT · '+(target.label||target.name||target.id):sim.mission.title);
   const impact=crew.bombAim||sim.bombAim,impactTime=Number.isFinite(impact?.timeToImpact)?impact.timeToImpact.toFixed(1)+'s to impact. ':'';
-  const detail=bomb?impactTime+'The IMPACT cross shows where the bomb will land. '+(crew.releaseReady?'Release window is open.':'Wait for it to cross your target.'):drop?(crew.releaseReady?'Over the drop zone. Release when ready.':'Wait for the pilot to bring the aircraft over the marked zone.'):rio?(sim.radarOn?`Radar on · ${lock>=1?'missile locked':Math.round(lock*100)+'% lock'}. Select a contact, wait for lock, then launch.`:'Radar is off. Switch it on to acquire a missile lock.'):gun?'Defend your firing arc. Marks are shared with everyone aboard.':(station.description||'Aim at a contact and mark it for the crew.');
-  setText('crew-task-detail',detail);
+  const detail=bomb?impactTime+'The IMPACT cross shows where the bomb will land. '+(crew.releaseReady?'Release window is open.':'Wait for it to cross your target.'):drop?(crew.releaseReady?'Over the drop zone. Release when ready.':'Wait for the pilot to bring the aircraft over the marked zone.'):rio?(sim.radarOn?`Radar on · ${lock>=1?'missile locked':Math.round(lock*100)+'% lock'}. Select a contact, wait for lock, then launch.`:'Radar is off. Switch it on to acquire a missile lock.'):gun?'Defend your firing arc. Marks are shared with everyone aboard.':(crew.sortie?.dutyText||station.description||'Aim at a contact and mark it for the crew.');
+  const assignment=crew.sortie?.taskLabel?`${crew.sortie.taskCount}/${crew.sortie.taskGoal} ${crew.sortie.taskLabel}. `:'';
+  setText('crew-task-detail',assignment+detail);
   $('crew-secondary-action').hidden=!(rio||bomb||drop);$('crew-radar-action').hidden=$('crew-defense-action').hidden=!rio;
   setText('crew-radar-action',sim.radarOn?'Radar on':'Radar off');$('crew-radar-action').setAttribute('aria-pressed',String(!!sim.radarOn));
   setText('gunner-controls-hint',hasCrewMouse()?`Click view to aim · ${bindingLabel('gunner:fire')} ${primary.toLowerCase()} · ${bindingLabel('gunner:target')} next contact · ${bindingLabel('gunner:zoom')} zoom · Esc releases mouse`:'');
@@ -663,9 +691,10 @@ function drawRadar(){
   ctx.fillStyle='#f6edcc';ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(-5,6);ctx.lineTo(0,3);ctx.lineTo(5,6);ctx.closePath();ctx.fill();
   const pos=t=>{let dx=t.x-p.x,dz=t.z-p.z;return {x:-(dx*Math.cos(p.heading)-dz*Math.sin(p.heading))/range*102,y:-(dx*Math.sin(p.heading)+dz*Math.cos(p.heading))/range*102};};
   const point=(t,type)=>{const q=pos(t),len=Math.hypot(q.x,q.y);if(len>104)return;ctx.fillStyle=type==='friend'?'#97d6e2':type==='enemy'?'#f49a78':type==='ground'?'#e8bc75':'#f1dfac';ctx.strokeStyle=ctx.fillStyle;ctx.beginPath();if(type==='waypoint'){ctx.moveTo(q.x,q.y-5);ctx.lineTo(q.x+4,q.y);ctx.lineTo(q.x,q.y+5);ctx.lineTo(q.x-4,q.y);ctx.closePath();ctx.stroke();}else if(type==='ground'){ctx.rect(q.x-3,q.y-3,6,6);ctx.fill();}else{ctx.arc(q.x,q.y,3.5,0,Math.PI*2);ctx.fill();}};
-  if(isCrewFlight()&&sim.mission.orbit){const orbit=sim.mission.orbit,q=pos(orbit);ctx.save();ctx.beginPath();ctx.arc(0,0,105,0,Math.PI*2);ctx.clip();ctx.strokeStyle='#c9deb04d';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(q.x,q.y,orbit.radius/range*102,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.strokeStyle='#e4c38c';ctx.beginPath();ctx.moveTo(q.x-5,q.y);ctx.lineTo(q.x+5,q.y);ctx.moveTo(q.x,q.y-5);ctx.lineTo(q.x,q.y+5);ctx.stroke();ctx.restore();}
+  const crewOrbit=sim.crew?.sortie?(sim.crew.sortie.flightMode==='orbit'?sim.crew.sortie.orbit||sim.mission.orbit:null):sim.mission.orbit;
+  if(isCrewFlight()&&crewOrbit){const orbit=crewOrbit,q=pos(orbit);ctx.save();ctx.beginPath();ctx.arc(0,0,105,0,Math.PI*2);ctx.clip();ctx.strokeStyle='#c9deb04d';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(q.x,q.y,orbit.radius/range*102,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.strokeStyle='#e4c38c';ctx.beginPath();ctx.moveTo(q.x-5,q.y);ctx.lineTo(q.x+5,q.y);ctx.moveTo(q.x,q.y-5);ctx.lineTo(q.x,q.y+5);ctx.stroke();ctx.restore();}
   for(const r of sim.mission.runways||[])point(r,'ground');const wp=sim.navigationTarget||sim.mission.waypoints?.[sim.waypointIndex];if(wp)point(wp,'waypoint');
-  if(!a.radar||sim.radarOn){for(const e of sim.enemies||[])if(e.health>0&&e.detected!==false)point(e,e.friendly?'friend':'enemy');for(const t of sim.targets||[])if(t.health>0&&t.active!==false&&t.detected!==false)point(t,t.friendly?'friend':t.airborne?'enemy':'ground');}
+  if(!a.radar||sim.radarOn){for(const e of sim.enemies||[])if(e.health>0&&e.active!==false&&!e.escaped&&e.detected!==false)point(e,e.friendly?'friend':'enemy');for(const t of sim.targets||[])if(t.health>0&&t.active!==false&&t.detected!==false)point(t,t.friendly?'friend':t.airborne?'enemy':'ground');}
   if(hasImpactMarker()){const q=pos(sim.bombAim);if(Math.hypot(q.x,q.y)<102){ctx.strokeStyle='#d8ffe5';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(q.x,q.y,6,0,Math.PI*2);ctx.moveTo(q.x-9,q.y);ctx.lineTo(q.x+9,q.y);ctx.moveTo(q.x,q.y-9);ctx.lineTo(q.x,q.y+9);ctx.stroke();}}
   const ownTeam=sim.participants?.get?.(p.id)?.team;
   for(const r of sim.remotePlayers||[]){if(r.alive===false||r.health<=0||r.connected===false||r.id===p.id||r.bailout?.phase==='descending')continue;const enemy=coop&&arePilotsHostile(team.mode,ownTeam,sim.participants?.get?.(r.id)?.team||r.team);if(!enemy||(!a.radar||sim.radarOn)&&lineOfSight(p,r,sim.mission))point(r,enemy?'enemy':'friend');}
@@ -713,11 +742,17 @@ function finishFlight(){
   if(won&&m.number){const previous=progress.completed[m.id];progress.completed[m.id]={score:Math.max(sim.score||0,previous?.score||0),time:sim.time,ending:sim.ending||null};progress.totalTime+=sim.time;if(!saveProgress(progress))toast('This browser could not save your logbook. Keep this tab open.',7500);}
   const recorded=recordFlightResult(won?'success':'failed');
   $('debrief-flight-report').hidden=!recorded;setMarkup('debrief-flight-report',recorded?sortieDetailsMarkup(recorded.report,{newBest:recorded.newBest}):'');
+  $('debrief-crew-report').hidden=!isSharedCrew();setMarkup('debrief-crew-report',isSharedCrew()?crewDebriefMarkup(sim.crew):'');
   $('debrief-checkpoint').hidden=coop||sim.status==='success'||!sim.canRestoreCheckpoint;$('debrief-operations').hidden=coop||!m.operation;$('debrief-logbook').hidden=coop;
   $('debrief-kicker').textContent=dogfight?'FINAL STANDINGS':won?(m.kind==='gunship'?'OPERATION COMPLETE':'SORTIE LOGGED'):'FLIGHT INTERRUPTED';$('debrief-insignia').textContent=won?'✦':'↺';$('debrief-title').textContent=dogfight?'Round complete.':sim.ending==='abort'?'A different way home.':sim.ending==='strike'?'The sky falls silent.':won?(m.kind==='gunship'?'Crew mission complete.':'One for the logbook.'):'Every pilot learns.';
   $('debrief-description').textContent=dogfight?`${m.title} · ${Math.round((sim.round?.duration||600)/60)} minutes complete. Every aircraft, every kill and every loss is recorded below. Regroup with the same squadron for another flight.`:sim.endingText||(won?`${m.title} complete. ${sim.score?Math.round(sim.score)+' points earned. ':''}${m.kind==='gunship'?'All eight ground objectives cleared. Your crew can launch again.':'Your next aircraft is waiting.'}`:sim.objective||sim.hint||'The flight ended before you completed your orders. Try assisted flight, or restart and take it one step at a time.');
   if(m.operation){setText('debrief-kicker',won?'OPERATION COMPLETE':'OPERATION ENDED');setText('debrief-title',m.title);setText('debrief-description',sim.objective);}
   else if(!dogfight&&!sim.ending){setText('debrief-title',won?'Sortie complete.':sim.player.health<=0?'Aircraft lost.':'Sortie incomplete.');if(won)setText('debrief-description',m.title+' complete. '+(m.kind==='gunship'?'All eight ground objectives cleared.':number(sim.score)+' points.'));}
+  if(isSharedCrew()){
+    const outcome=sim.crew.sortie?.outcome;
+    setText('debrief-kicker','CREW DEBRIEF');setText('debrief-title',sim.player.health<=0?'Aircraft lost.':outcome==='full'?'Crew assignment complete.':outcome==='partial'?'Crew returned · partial completion.':'Crew assignment incomplete.');
+    setText('debrief-description',sim.endingText||sim.objective);
+  }
   if(sim.bailoutStatus?.phase==='landed'&&!coop){setText('debrief-title','Pilot recovered.');setText('debrief-description','You landed safely under the parachute. The aircraft was lost.');}
   if(paired){const sides=teamDogfightStandings(participantList()),winner=sim.round?.winner??sides.winner?.team;setText('debrief-title',winner?`${teamName(winner)} wins.`:'Round drawn.');setText('debrief-description',`${teamScoreLine(sides)}. Regroup with the same squadron to fly again.`);}
   $('debrief-stats').innerHTML=dogfight?`<span>${minutes}<small>ROUND TIME</small></span><span>${number(sim.localParticipant?.kills)}<small>YOUR KILLS</small></span><span>${number(sim.localParticipant?.deaths)}<small>YOUR DEATHS</small></span>`:`<span>${minutes}<small>FLIGHT TIME</small></span><span>${health}%<small>AIRFRAME</small></span><span>${won?'✓':number((sim.progress||0)*100)+'%'}<small>OBJECTIVE</small></span>`;
@@ -938,9 +973,13 @@ $('free-button').onclick=()=>{renderFree();showScreen('free');};$('launch-free')
 $('squadron-button').onclick=()=>{updateRoom();showScreen('squadron');};
 $('crew-button').onclick=openCrewSetup;
 $('crew-aircraft-list').onclick=event=>{const button=event.target.closest('[data-crew-aircraft]');if(!button||!getCrewAircraft(button.dataset.crewAircraft))return;soloCrewAircraft=button.dataset.crewAircraft;soloCrewSeat=availableCrewSeats(soloCrewAircraft,'ai')[0].id;renderCrewSetup();};
-$('crew-solo-seat').onchange=()=>{soloCrewSeat=$('crew-solo-seat').value;setText('crew-solo-seat-note',crewSeatDescription(soloCrewAircraft,soloCrewSeat));};
+$('crew-solo-seat').onchange=()=>{soloCrewSeat=$('crew-solo-seat').value;setText('crew-solo-seat-note',crewSeatDescription(soloCrewAircraft,soloCrewSeat));updateCrewDutyBrief();};
+$('crew-difficulty').onchange=()=>{const value=$('crew-difficulty').value;if(!isCrewDifficulty(value))return;settings.crewDifficulty=value;saveSettings(settings);renderCrewSetup();};
+$('crew-pilot-style').onchange=()=>{const value=$('crew-pilot-style').value;if(!isCrewPilotStyle(value))return;settings.pilotStyle=value;saveSettings(settings);renderCrewSetup();};
 $('launch-crew-solo').onclick=launchSoloCrew;
-$('crew-with-friends').onclick=()=>{lobbyCrewAircraft=soloCrewAircraft;lobbyCrewSeat=soloCrewSeat;lobbyPilotMode='ai';$('room-mode').value='crew';if(team.code&&team.isHost&&team.roomState==='lobby')team.configure({...roomConfig(),missionId:crewMissionId(soloCrewAircraft)});updateRoom();showScreen('squadron');};
+$('crew-with-friends').onclick=()=>{lobbyCrewAircraft=soloCrewAircraft;lobbyCrewSeat=soloCrewSeat;lobbyPilotMode='ai';lobbyCrewOptions=normalizeCrewOptions(settings);$('room-mode').value='crew';if(team.code&&team.isHost&&team.roomState==='lobby')team.configure({...roomConfig(),missionId:crewMissionId(soloCrewAircraft)});updateRoom();showScreen('squadron');};
+$('crew-flight-style').onchange=()=>{if(!isSharedCrew()||!paused||!sim.worldAuthority||coop&&!team.isHost)return;const style=$('crew-flight-style').value;if(setSharedCrewPilotStyle(sim,style,localCrewId())){updateCrewCommands();updateCrewHUD();if(coop)team.sendWorld({...sim.getSnapshot(),teamPaused:sharedWorldPaused()});}};
+$('crew-withdraw').onclick=()=>{if(!isSharedCrew()||!paused||!sim.worldAuthority||coop&&!team.isHost)return;if(requestCrewWithdrawal(sim)){updateCrewCommands();updateHUD();if(coop)team.sendWorld({...sim.getSnapshot(),teamPaused:sharedWorldPaused()});toast('Withdrawal planned. Resume to fly through the return gate.',4500);}};
 $('operations-button').onclick=openOperations;$('flight-log-button').onclick=openFlightLog;
 $$('[data-operation-group]').forEach(button=>button.onclick=()=>{const group=button.dataset.operationGroup;if(operationGroup(selectedOperation)===group)return;selectedOperation=OPERATIONS.find(m=>operationGroup(m)===group)||selectedOperation;renderOperations();});
 $('operation-list').onclick=e=>{const button=e.target.closest('[data-operation]');if(!button)return;const mission=getOperation(button.dataset.operation);if(!mission)return;selectedOperation=mission;renderOperations();if(innerWidth<=760)$('operation-detail').scrollIntoView?.({block:'start'});};
@@ -957,8 +996,11 @@ $('room-mission').value=MISSIONS[0].id;
 $('room-aircraft').innerHTML=Object.values(AIRCRAFT).map(a=>`<option value="${escapeHTML(a.id)}">${escapeHTML(a.name)}${a.id==='ac130'?' · crew guns':!a.gun&&!a.missiles&&!a.bombs?' · unarmed':''}</option>`).join('');
 $('room-aircraft').value=lobbyAircraft;$('room-start').value=lobbyStart;
 $('room-crew-aircraft').innerHTML=crewAircraftOptions(lobbyCrewAircraft);$('room-crew-pilot').value=lobbyPilotMode;
+$('room-crew-difficulty').innerHTML=crewDifficultyOptions(lobbyCrewOptions.crewDifficulty);$('room-crew-style').innerHTML=crewPilotStyleOptions(lobbyCrewOptions.pilotStyle);
 $('room-crew-aircraft').onchange=()=>{lobbyCrewAircraft=$('room-crew-aircraft').value;submitRoomConfiguration();};
 $('room-crew-pilot').onchange=()=>{lobbyPilotMode=$('room-crew-pilot').value;submitRoomConfiguration();};
+$('room-crew-difficulty').onchange=()=>{if(!isCrewDifficulty($('room-crew-difficulty').value))return;lobbyCrewOptions={...lobbyCrewOptions,crewDifficulty:$('room-crew-difficulty').value};submitRoomConfiguration();};
+$('room-crew-style').onchange=()=>{if(!isCrewPilotStyle($('room-crew-style').value))return;lobbyCrewOptions={...lobbyCrewOptions,pilotStyle:$('room-crew-style').value};submitRoomConfiguration();};
 $('room-crew-seat').onchange=()=>{const chosen=$('room-crew-seat').value;if(team.code){team.selectCrewSeat(chosen);}else lobbyCrewSeat=chosen;setText('room-crew-seat-note',crewSeatDescription(lobbyCrewAircraft,chosen));};
 for(const id of ['room-mode','room-map','room-duration','room-lives','room-mission'])$(id).onchange=submitRoomConfiguration;
 $('room-aircraft').onchange=()=>{lobbyAircraft=$('room-aircraft').value;previewRoomMission();if(team.code)team.setLoadout(lobbyAircraft,lobbyStart,lobbyPayload,lobbyLoadout);};

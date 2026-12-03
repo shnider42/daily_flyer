@@ -117,7 +117,7 @@ export class SquadronClient {
     return result;
   }
   create(name = 'Pilot', missionId, options = {}) {
-    const config = options.config || Object.fromEntries(['mode', 'mapId', 'durationSeconds', 'lives', 'crewAircraft', 'pilotMode'].filter(key => options[key] !== undefined).map(key => [key, options[key]]));
+    const config = options.config || Object.fromEntries(['mode', 'mapId', 'durationSeconds', 'lives', 'crewAircraft', 'pilotMode', 'crewDifficulty', 'pilotStyle'].filter(key => options[key] !== undefined).map(key => [key, options[key]]));
     return this._begin({ type: 'create', name, missionId, config, seat: options.seat, aircraft: options.aircraft, startMode: options.startMode, payload: options.payload, loadout: options.loadout });
   }
   join(code, name = 'Pilot', options = {}) { return this._begin({ type: 'join', code: String(code || '').trim().toUpperCase(), name, seat: options.seat, aircraft: options.aircraft, startMode: options.startMode, payload: options.payload, loadout: options.loadout }); }

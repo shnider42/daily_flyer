@@ -1,9 +1,10 @@
 import { getCrewAircraft, getCrewSeat, getCrewStations, validateCrewInput, validateCrewAction } from './crew-aircraft.mjs';
 import { createGunshipCrewState, gunshipStationPose, GUNSHIP_INPUT_TIMEOUT } from './gunship.mjs';
-import { terrainHeight, lineOfSight, segmentTerrainTime } from './terrain.mjs';
+import { lineOfSight, segmentTerrainTime } from './terrain.mjs';
+import {normalizeCrewOptions,isCrewDifficulty,isCrewPilotStyle,CREW_PILOT_STYLES} from './crew-config.mjs';
+import {crewAIPilotInput} from './crew-pilot.mjs';
+import {initializeCrewSortie,updateCrewSortieObjective} from './crew-director.mjs';
 
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const angle=v=>((v+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
 const alive=t=>t&&t.health>0&&t.alive!==false&&!t.escaped;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -20,13 +21,15 @@ export function configureSharedCrew(sim,{players=[],playerId,hostId,pilotMode}={
   }
   if(!members.length){const seat=mode==='human'?profile.seats[0]:profile.seats[1];members.push({id:localId,name:'You',seat:seat.id,role:seat.role,connected:true});}
   sim.worldAuthority=localId===authorityId;sim.localCrewId=localId;
+  const options=normalizeCrewOptions(sim.mission);
   sim.crew={...createGunshipCrewState(profile.id),profile:profile.id,pilotMode:mode,pilotId:members.find(m=>m.seat==='pilot')?.id||null,
-    members,seats:{},mark:null,markedTargets:[],marks:0,ai:{leg:0},pilotStatus:mode==='ai'?'AI pilot':'Human pilot',taskComplete:false};
+    members,seats:{},mark:null,markedTargets:[],marks:0,difficulty:options.crewDifficulty,pilotStyle:options.pilotStyle,ai:{leg:0},pilotStatus:mode==='ai'?'AI pilot':'Human pilot',taskComplete:false};
   for(const member of members)sim.crew.seats[member.seat]={seat:member.seat,yaw:0,pitch:0,fire:false,memberId:member.id};
   sim._sharedCrewInputs=new Map();sim._sharedCrewPresses=new Map();
   // Aircraft identity follows the world authority, never the selected seat. A
   // radar operator hosting the room still owns exactly one shared airframe.
   sim.player.id=authorityId;
+  initializeCrewSortie(sim);
   return sim;
 }
 
@@ -120,34 +123,19 @@ export function applySharedCrewAction(sim,action,playerId){
   try{return sim.action(name);}finally{sim._crewActionAuthority=false;}
 }
 
-export function sharedCrewPilotInput(sim){
-  const crew=sim.crew,p=sim.player;
+export function setSharedCrewPilotStyle(sim,style,playerId){
+  if(!sim.worldAuthority||sim.status!=='flying'||!sim.crew?.profile||playerId!==sim.player.id||!isCrewPilotStyle(style))return false;
+  if(sim.crew.pilotStyle===style)return true;
+  sim.crew.pilotStyle=style;
+  sim._event('info',`AI pilot behavior: ${CREW_PILOT_STYLES[style].label.toLowerCase()}`);
+  return true;
+}
+
+export function sharedCrewPilotInput(sim,dt){
+  const crew=sim.crew;
   const pilot=crew.members.find(m=>m.id===crew.pilotId&&m.connected),entry=pilot&&sim._sharedCrewInputs.get(pilot.id);
   if(crew.pilotMode==='human'&&entry&&sim.time-entry.at<=GUNSHIP_INPUT_TIMEOUT){crew.pilotStatus=`${pilot.name} piloting`;return entry.input;}
-  crew.pilotStatus=crew.pilotMode==='ai'?'AI pilot · steady circuit':'AI pilot · holding for pilot';
-  const m=sim.mission,a=sim.aircraft;
-  let target,altitude=m.start.y;
-  if(m.orbit){
-    const orbit=m.orbit,theta=Math.atan2(p.x-orbit.x,p.z-orbit.z)+.25;
-    target={x:orbit.x+Math.sin(theta)*orbit.radius,z:orbit.z+Math.cos(theta)*orbit.radius};altitude=orbit.altitude;
-  }else if(m.aircraft==='f14'&&sim.enemies.some(alive)){
-    const enemy=sim.selectedTarget&&sim.enemies.includes(sim.selectedTarget)?sim.selectedTarget:sim.enemies.find(alive);
-    target={x:enemy.x+(enemy.vx||0)*1.4,z:enemy.z+(enemy.vz||0)*1.4};altitude=Math.max(1000,enemy.y);
-  }else{
-    const route=m.crewRoute||[{x:0,z:5000,y:altitude},{x:5000,z:-5000,y:altitude}];
-    target=route[crew.ai.leg%route.length];
-    if(flat(p,target)<Math.max(600,p.speed*6)){crew.ai.leg=(crew.ai.leg+1)%route.length;target=route[crew.ai.leg];}
-    altitude=target.y;
-  }
-  const ahead={x:p.x+Math.sin(p.heading)*p.speed*5,z:p.z+Math.cos(p.heading)*p.speed*5};
-  altitude=Math.max(altitude,terrainHeight(p.x,p.z,m)+350,terrainHeight(ahead.x,ahead.z,m)+350);
-  const desiredHeading=Math.atan2(target.x-p.x,target.z-p.z);
-  const desiredBank=clamp(angle(desiredHeading-p.heading)*1.6,-.58,.58);
-  const climb=clamp((altitude-p.y)*.12,-12,16);
-  const desiredPitch=Math.asin(clamp((climb-(p.settlingSpeed||0))/Math.max(30,p.speed),-.32,.32));
-  const cruise=m.aircraft==='c47'?81:a.cruise;
-  const throttle=clamp(Math.pow(cruise/a.maxSpeed,1/.68)+clamp((cruise-p.speed)*.006,-.12,.18),.35,.95);
-  return {roll:clamp((p.roll-desiredBank)*2.2,-.8,.8),pitch:clamp((desiredPitch-p.pitch)*4,-.75,.75),yaw:0,throttle,fire:false};
+  return crewAIPilotInput(sim,dt);
 }
 
 export function advanceSharedCrewWeapons(sim,dt){
@@ -185,30 +173,13 @@ export function advanceSharedCrewWeapons(sim,dt){
 }
 
 export function updateSharedCrewObjective(sim,dt){
-  const g=sim.mission.goal,crew=sim.crew;
-  const destroyed=sim.targets.filter(t=>g.targetIds?.includes(t.id)&&t.health<=0).length;
-  const air=sim.enemies.filter(t=>!t.friendly&&t.health<=0).length;
-  const count=g.task==='drop'?sim.dropsLanded:g.task==='air'?air:destroyed;
-  const optional=g.task==='drop'?`${count}/${g.count} paratroopers delivered`:g.task==='air'?`${count}/${g.count} raiders down`:`${count}/${g.count} ground objectives`;
-  crew.taskComplete=count>=g.count;
-  if(crew.taskComplete)sim.egressTime+=dt;
-  const remaining=Math.max(0,Math.ceil(g.duration-sim.time));
-  sim.phase=crew.taskComplete?'egress':'crew';
-  sim.objective=crew.taskComplete?'Crew objective complete · clear the area':`Keep the crew airborne · ${Math.floor(remaining/60)}:${String(remaining%60).padStart(2,'0')} · ${optional}`;
-  sim.progress=Math.min(.95,Math.max(sim.time/g.duration,count/g.count*.85));
-  sim.hint=`${crew.pilotStatus}. Optional crew objective: ${optional}. ${crew.marks} contacts marked.`;
-  if(crew.mark)sim.navigationTarget={...crew.mark,label:`CREW MARK · ${crew.mark.label}`};
-  else if(g.task==='drop'){
-    const zone=sim.targets.find(t=>t.id===g.zoneId);sim.navigationTarget={x:zone.x,y:620,z:zone.z,label:'DROP ZONE'};
-  }else if(sim.mission.orbit)sim.navigationTarget={x:sim.mission.orbit.x,y:sim.mission.orbit.altitude,z:sim.mission.orbit.z,label:'ORBIT · targets to port'};
-  else if(sim.selectedTarget)sim.navigationTarget={x:sim.selectedTarget.x,y:sim.selectedTarget.y,z:sim.selectedTarget.z,label:'CREW OBJECTIVE'};
-  if(crew.taskComplete&&sim.egressTime>=g.egress){sim.score+=300;sim._finish(true,'Crew objective complete · shared aircraft returned safely');}
-  else if(sim.time>=g.duration)sim._finish(true,`Crew circuit complete · ${optional} · ${crew.marks} contacts marked`);
+  return updateCrewSortieObjective(sim,dt);
 }
 
 export function validSharedCrewSnapshot(sim,snapshot){
   const crew=snapshot?.crew,profile=getCrewAircraft(sim.mission.aircraft);
   if(!crew||crew.profile!==profile?.id||!['human','ai'].includes(crew.pilotMode)||!Array.isArray(crew.members)||crew.members.length>profile.maxPlayers)return false;
+  if(!isCrewDifficulty(crew.difficulty)||!isCrewPilotStyle(crew.pilotStyle))return false;
   const used=new Set();
   if(!crew.members.every(m=>typeof m.id==='string'&&getCrewSeat(profile.id,m.seat)&&!used.has(m.seat)&&used.add(m.seat)))return false;
   return getCrewStations(profile.id).every(station=>{

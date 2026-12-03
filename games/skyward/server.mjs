@@ -8,6 +8,7 @@ import { WebSocketServer, WebSocket } from './vendor/ws/wrapper.mjs';
 import { GUNSHIP_SEATS, GUNSHIP_AIM_LIMITS } from './public/gunship.mjs';
 import { getCrewAircraft, getCrewSeat, crewAircraftFromMission, validateCrewInput, validateCrewAction } from './public/crew-aircraft.mjs';
 import { CREW_MISSIONS } from './public/crew-missions.mjs';
+import { isCrewDifficulty, isCrewPilotStyle } from './public/crew-config.mjs';
 import { AIRCRAFT, MISSIONS, SPECIAL_MISSIONS } from './public/campaign.mjs';
 import { OPERATIONS } from './public/operations.mjs';
 import { normalizeLoadout, normalizeAircraftSystems } from './public/aircraft-systems.mjs';
@@ -197,10 +198,12 @@ export async function createSkywardServer(options = {}) {
     const timed = isDogfightMode(mode);
     if (value.durationSeconds !== undefined && !ROUND_DURATIONS.includes(value.durationSeconds) && !(value.durationSeconds === 0 && !timed)) return null;
     const durationSeconds = timed ? value.durationSeconds ?? (ROUND_DURATIONS.includes(previous?.durationSeconds) ? previous.durationSeconds : 600) : 0;
-    let crewAircraft, pilotMode;
+    let crewAircraft, pilotMode, crewDifficulty, pilotStyle;
     if (mode === 'crew') {
       if (value.crewAircraft !== undefined && (typeof value.crewAircraft !== 'string' || !getCrewAircraft(value.crewAircraft))) return null;
       if (value.pilotMode !== undefined && !['human', 'ai'].includes(value.pilotMode)) return null;
+      if (value.crewDifficulty !== undefined && !isCrewDifficulty(value.crewDifficulty)) return null;
+      if (value.pilotStyle !== undefined && !isCrewPilotStyle(value.pilotStyle)) return null;
       crewAircraft = value.crewAircraft ?? crewAircraftFromMission(missionId);
       if (!crewAircraft && value.pilotMode !== undefined && crewMissionIds.has(missionId)) crewAircraft = 'ac130';
       if (crewAircraft !== undefined && crewAircraft !== null) {
@@ -208,6 +211,9 @@ export async function createSkywardServer(options = {}) {
         if (!profile) return null;
         pilotMode = value.pilotMode ?? previous?.pilotMode ?? 'human';
         if (!['human', 'ai'].includes(pilotMode)) return null;
+        crewDifficulty = value.crewDifficulty ?? previous?.crewDifficulty ?? 'standard';
+        pilotStyle = value.pilotStyle ?? previous?.pilotStyle ?? 'balanced';
+        if (!isCrewDifficulty(crewDifficulty) || !isCrewPilotStyle(pilotStyle)) return null;
         missionId = profile.missionId;
       }
     }
@@ -218,7 +224,7 @@ export async function createSkywardServer(options = {}) {
       mode = missionMode(missionId);
     }
     if (!validMission(missionId)) return null;
-    return { missionId, mode, config: { mode, mapId, durationSeconds, lives, ...(crewAircraft ? { crewAircraft, pilotMode } : {}) } };
+    return { missionId, mode, config: { mode, mapId, durationSeconds, lives, ...(crewAircraft ? { crewAircraft, pilotMode, crewDifficulty, pilotStyle } : {}) } };
   }
   function loadout(room, value = {}, previous = null) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;

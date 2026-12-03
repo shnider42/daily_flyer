@@ -259,6 +259,7 @@ function createPilot(aircraft, start = {}, id = 'local', lifeId = 1, payload = '
 export class FlightSimulation {
   constructor(mission, settings = {}) {
     this.mission = typeof mission === 'string' ? getCrewMission(mission) || getOperation(mission) || getMission(mission) : mission;
+    if (this.mission?.kind === 'crew') this.mission = copy(this.mission);
     this.settings = { assist: 'assisted', guidance: 'guided', autoLevel: true, ...settings };
     this.aircraft = getAircraft(this.mission.aircraft);
     const m = this.mission, a = this.aircraft, s = m.start || {};
@@ -1246,14 +1247,14 @@ export class FlightSimulation {
       const a = getAircraft(p.aircraft), exposure = a.stealth ? (p === this.player ? this.radarOn : p.radarOn) ? 1 : 0.3 : 1;
       this.threat = Math.max(this.threat, (1 - distance / range) * exposure * 0.7);
       if (target.fireTimer <= 0) {
-        target.fireTimer = target.type === 'sam' ? 13 / exposure : 3.3;
+        target.fireTimer = target.type === 'sam' ? 13 / exposure : Math.max(.2, finite(target.fireInterval, 3.3));
         if (target.type === 'sam' && lineOfSight({ ...target, y: target.y + 20 }, p, this.mission)) {
           this._enemyMissile(target, p); this._event('warning', 'SAM warning · terrain and countermeasures can break the track');
         } else if (target.type === 'flak') {
           const burst = { x: p.x + (this._random() - 0.5) * 220, y: p.y + (this._random() - 0.5) * 180, z: p.z + (this._random() - 0.5) * 220 };
           this._effect('smoke', burst.x, burst.y, burst.z, 90, 3);
           if (dist(p, burst) < 90) {
-            const amount = this.settings.assist === 'expert' ? 11 : 5, participant = this.participants.get(p.id);
+            const amount = Math.max(0, finite(target.fireDamage, this.settings.assist === 'expert' ? 11 : 5)), participant = this.participants.get(p.id);
             if (participant) this._damageParticipant(participant, amount, null, 'flak', burst);
             else if (this._damagePlayer(amount, 'flak', burst, 1)) this._effect('impact', p.x, p.y, p.z, 22, 0.45);
           }
@@ -1837,6 +1838,12 @@ export class FlightSimulation {
     }
     this._pendingNuclearSuccess = null;
     this.status = success ? 'success' : 'failed'; this.phase = 'complete'; this.objective = message;
+    if (!success && this.crew?.sortie && !this.crew.sortie.outcome) {
+      const sortie = this.crew.sortie, elapsed = `${Math.floor(this.time / 60)}:${String(Math.floor(this.time) % 60).padStart(2, '0')}`;
+      const optional = sortie.optionalGoal ? ` · ${sortie.optionalLabel}: ${sortie.optionalCount}/${sortie.optionalGoal}` : '';
+      sortie.outcome = 'failed';
+      sortie.summary = `${message} · ${sortie.taskLabel}: ${sortie.taskCount}/${sortie.taskGoal}${optional} · airframe ${Math.max(0, Math.round(this.player.health / this.aircraft.health * 100))}% · ${elapsed}`;
+    }
     this.hint = success ? this.crew ? 'Crew sortie complete. Return to the hangar to fly again.' : this.mission.operation ? 'Operation complete. Review the flight record or choose another assignment.' : 'Review the logbook, then continue to the next chapter.' : 'Retry the sortie, or adjust flight assistance in settings.';
     if (this.crew) { this.crew.fire = false; this._pendingCrewPress = null; if (this.crew.profile) clearSharedCrewInputs(this); }
     if (success) { this.progress = 1; this.score += Math.max(100, Math.round(this.player.health / this.aircraft.health * 250)); }

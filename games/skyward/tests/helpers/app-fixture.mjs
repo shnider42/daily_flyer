@@ -6,6 +6,9 @@ import * as keybindings from '../../public/keybindings.mjs';
 import * as gunship from '../../public/gunship.mjs';
 import * as crewAircraft from '../../public/crew-aircraft.mjs';
 import * as crewMissions from '../../public/crew-missions.mjs';
+import * as crewConfig from '../../public/crew-config.mjs';
+import * as crewDirector from '../../public/crew-director.mjs';
+import * as crewSimulation from '../../public/crew-simulation.mjs';
 import * as crewUI from '../../public/crew-ui.mjs';
 import * as arena from '../../public/arena.mjs';
 import * as terrain from '../../public/terrain.mjs';
@@ -195,7 +198,7 @@ export async function appFixture(t, { pointerLock: enablePointerLock = false } =
     finally { for (const key of Object.keys(replacements)) if (previous[key]) Object.defineProperty(globalThis, key, previous[key]); else delete globalThis[key]; }
   });
   let clock = 1000, timer = 0;
-  const context = vm.createContext({ ...campaign, ...settingsModule, ...keybindings, ...gunship, ...crewAircraft, ...crewMissions, ...crewUI, ...arena, ...terrain, ...multiplayerUI, ...payloads, ...operations, ...logbook, ...operationsUI, ...systemsUI, ...aircraftSystems, ...theaterRegions, FlightSimulation, terrainHeight,
+  const context = vm.createContext({ ...campaign, ...settingsModule, ...keybindings, ...gunship, ...crewAircraft, ...crewMissions, ...crewConfig, ...crewDirector, ...crewSimulation, ...crewUI, ...arena, ...terrain, ...multiplayerUI, ...payloads, ...operations, ...logbook, ...operationsUI, ...systemsUI, ...aircraftSystems, ...theaterRegions, FlightSimulation, terrainHeight,
     FlightControls, CameraInput, FlightInstruments, basis, orientationOf, GunnerControls, FixedStepClock, FlightPresentation, CombatFeedback,
     SquadronClient: RelayAdapter, FlightRenderer: RendererAdapter, SoftwareFlightRenderer: RendererAdapter, FlightAudio: AudioAdapter,
     ...replacements, performance: { now: () => clock }, console, URL, structuredClone,

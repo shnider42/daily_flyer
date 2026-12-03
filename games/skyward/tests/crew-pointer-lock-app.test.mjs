@@ -158,7 +158,7 @@ test('host mouse capture preserves guest pilot and turret intent while an explic
   const stoppedAmmo = app.sim.crew.stations['b17-top'].ammo;
   document.getElementById('resume-button').onclick(); frame(100);
   assert.equal(app.sim.crew.stations['b17-top'].ammo, stoppedAmmo, 'host pause still cancels every crew member’s held trigger');
-  assert.equal(app.sim.crew.pilotStatus, 'AI pilot · holding for pilot', 'human pilot input must also be renewed after the whole-crew pause');
+  assert.match(app.sim.crew.pilotStatus, /^AI pilot · .*holding for pilot$/, 'human pilot input must also be renewed after the whole-crew pause');
 });
 
 test('late browser capture grants cannot lock a new pilot role or the hangar', async t => {

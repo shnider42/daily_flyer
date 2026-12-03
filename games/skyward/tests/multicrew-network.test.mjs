@@ -6,6 +6,7 @@ import { createSkywardServer, PROTOCOL_VERSION } from '../server.mjs';
 import { SquadronClient } from '../public/network.mjs';
 import { FlightSimulation } from '../public/sim.mjs';
 import { getCrewMission } from '../public/crew-missions.mjs';
+import { MISSIONS } from '../public/campaign.mjs';
 
 const sight = (seat, fire = false) => ({ seat, yaw: 0, pitch: 0, fire });
 const pilotInput = (fire = false) => ({ seat: 'pilot', roll: .2, pitch: -.1, yaw: .1, throttle: .7, fire });
@@ -49,9 +50,9 @@ async function setup(t) {
   }
   return { app, url, connect };
 }
-async function create(context, aircraft = 'b17', pilotMode = 'human', seat = 'pilot') {
+async function create(context, aircraft = 'b17', pilotMode = 'human', seat = 'pilot', options = {}) {
   const host = await context.connect();
-  host.send({ type: 'create', missionId: `crew-${aircraft}`, config: config(aircraft, pilotMode), seat, name: 'Host' });
+  host.send({ type: 'create', missionId: `crew-${aircraft}`, config: { ...config(aircraft, pilotMode), ...options }, seat, name: 'Host' });
   const session = await host.next('session');
   return { host, session, room: context.app.rooms.get(session.code) };
 }
@@ -208,8 +209,9 @@ test('browser clients expose owned stations and carry a guest pilot without crea
     onCrewInput: data => inputs.push(data), onCrewAction: data => actions.push(data) });
   const pilot = new SquadronClient({ url, onStatus: status, onStart: data => starts.push(data) });
   t.after(() => { host.leave(); pilot.leave(); });
-  assert.equal(await host.create('Bombardier', 'crew-b17', { ...config('b17'), seat: 'b17-bombardier' }), true);
+  assert.equal(await host.create('Bombardier', 'crew-b17', { ...config('b17'), seat: 'b17-bombardier', crewDifficulty: 'rookie', pilotStyle: 'safe' }), true);
   assert.equal(await pilot.join(host.code, 'Pilot', { seat: 'pilot' }), true);
+  assert.equal(host.config.crewDifficulty, 'rookie'); assert.equal(pilot.config.pilotStyle, 'safe');
   assert.equal(host.role, 'bombardier'); assert.equal(host.seat, 'b17-bombardier');
   assert.equal(pilot.role, 'pilot'); assert.equal(pilot.isHost, false);
   assert.equal(pilot.selectCrewSeat('b17-bombardier'), false, 'client does not request an occupied station');
@@ -219,6 +221,7 @@ test('browser clients expose owned stations and carry a guest pilot without crea
   pilot.ready(); await until(() => host.roster.length === 2 && host.roster.every(member => member.ready));
   assert.equal(host.start(), true); await until(() => starts.length === 2);
   assert.deepEqual(starts.map(start => start.role).sort(), ['bombardier', 'pilot']);
+  assert.ok(starts.every(start => start.config.crewDifficulty === 'rookie' && start.config.pilotStyle === 'safe'));
   assert.equal(pilot.sendCrewInput(pilotInput()), true); await until(() => inputs.length === 1);
   assert.equal(inputs[0].playerId, pilot.id); assert.deepEqual(inputs[0].input, pilotInput());
   assert.equal(pilot.sendCrewInput(sight('b17-top', true)), false);
@@ -278,4 +281,93 @@ test('a four-person crew shares actual host physics, separate turret ammunition 
     assert.deepEqual(replica.player, copied, 'no crew member predicts or creates a second airplane');
   }
   assert.deepEqual(errors, []);
+});
+
+test('crew options default canonically without adding fields to legacy or squadron rooms', async t => {
+  const context = await setup(t), { host, session } = await create(context, 'b17', 'ai', 'b17-tail');
+  assert.equal(session.config.crewDifficulty, 'standard'); assert.equal(session.config.pilotStyle, 'balanced');
+  host.send({ type: 'start' });
+  const start = await host.next('start');
+  assert.equal(start.config.crewDifficulty, 'standard'); assert.equal(start.config.pilotStyle, 'balanced');
+  for (const [missionId, mode] of [['gunship-nightwatch', 'crew'], [MISSIONS[0].id, 'squadron']]) {
+    const peer = await context.connect();
+    peer.send({ type: 'create', missionId, config: { mode } });
+    const original = await peer.next('session');
+    assert.deepEqual(Object.keys(original.config).sort(), ['durationSeconds', 'lives', 'mapId', 'mode']);
+    assert.equal(original.maxPlayers, mode === 'crew' ? 2 : 4);
+  }
+});
+
+test('malformed crew difficulty and pilot styles cannot create rooms or mutate accepted choices', async t => {
+  const context = await setup(t);
+  for (const field of ['crewDifficulty', 'pilotStyle']) {
+    const peer = await context.connect();
+    for (const invalid of ['unknown', '__proto__', null, { id: 'safe' }, ['veteran']]) {
+      peer.send({ type: 'create', missionId: 'crew-b17', config: { ...config('b17', 'ai'), [field]: invalid }, seat: 'b17-tail' });
+      assert.equal((await peer.next('error')).code, 'bad_mission');
+      assert.equal(context.app.rooms.size, 0);
+    }
+  }
+  const { host, room } = await create(context, 'b17', 'ai', 'b17-tail', { crewDifficulty: 'veteran', pilotStyle: 'safe' });
+  const before = structuredClone(room.config);
+  for (const invalid of [{ crewDifficulty: 'balanced' }, { pilotStyle: 'standard' }, { pilotStyle: null }]) {
+    host.send({ type: 'configure', config: invalid });
+    assert.equal((await host.next('error')).code, 'bad_config');
+    assert.deepEqual(room.config, before);
+  }
+});
+
+test('only the flight lead changes crew options, partial changes preserve choices and reset readiness', async t => {
+  const context = await setup(t), { host, session, room } = await create(context, 'b17', 'ai', 'b17-tail');
+  const observer = await join(context, host, session, 'b17-observer');
+  const seats = [...room.players.values()].map(member => member.seat);
+  observer.peer.send({ type: 'configure', config: { crewDifficulty: 'rookie', pilotStyle: 'safe' } });
+  assert.equal((await observer.peer.next('error')).code, 'host_only');
+  assert.equal(room.config.crewDifficulty, 'standard'); assert.equal(room.config.pilotStyle, 'balanced');
+  host.send({ type: 'configure', config: { crewDifficulty: 'veteran', pilotStyle: 'safe' } });
+  const updated = await host.next('roster', msg => msg.config.crewDifficulty === 'veteran');
+  assert.equal(updated.config.pilotStyle, 'safe');
+  assert.equal(updated.players.find(member => member.id === observer.member.id).ready, false);
+  assert.deepEqual([...room.players.values()].map(member => member.seat), seats);
+  observer.peer.send({ type: 'ready', ready: true });
+  await host.next('roster', msg => msg.config.crewDifficulty === 'veteran' && msg.players.every(member => member.ready));
+  host.send({ type: 'configure', config: { pilotStyle: 'reckless' } });
+  const partial = await host.next('roster', msg => msg.config.pilotStyle === 'reckless');
+  assert.equal(partial.config.crewDifficulty, 'veteran'); assert.equal(partial.config.crewAircraft, 'b17');
+  assert.equal(partial.players.find(member => member.id === observer.member.id).ready, false);
+  observer.peer.send({ type: 'ready', ready: true });
+  await host.next('roster', msg => msg.config.pilotStyle === 'reckless' && msg.players.every(member => member.ready));
+  host.send({ type: 'configure', config: { pilotStyle: 'reckless' } });
+  const unchanged = await host.next('roster', msg => msg.config.pilotStyle === 'reckless' && msg.players.every(member => member.ready));
+  assert.ok(unchanged.players.every(member => member.ready), 'an identical selection does not revoke readiness');
+  host.send({ type: 'start' }); const start = await host.next('start'); await observer.peer.next('start');
+  assert.equal(start.config.crewDifficulty, 'veteran'); assert.equal(start.config.pilotStyle, 'reckless');
+  host.send({ type: 'configure', config: { crewDifficulty: 'rookie' } });
+  assert.equal((await host.next('error')).code, 'mission_locked');
+  assert.equal(room.config.crewDifficulty, 'veteran');
+});
+
+test('crew options survive reconnect and replay while live pilot orders travel in the host world', async t => {
+  const context = await setup(t), { host, session, room } = await create(context, 'b17', 'ai', 'b17-tail', { crewDifficulty: 'veteran', pilotStyle: 'safe' });
+  const observer = await join(context, host, session, 'b17-observer');
+  host.send({ type: 'start' }); const start = await host.next('start'); await observer.peer.next('start');
+  const crew = { difficulty: 'veteran', pilotStyle: 'reckless', sortie: { stage: 'egress', index: 4, taskCount: 3, taskGoal: 4,
+    nav: { x: 1200, y: 1600, z: -4500, label: 'Return corridor' }, completedStages: ['ingress', 'defend', 'strike'] } };
+  observer.peer.send({ type: 'world', seq: 0, snapshot: { status: 'flying', crew } });
+  assert.equal((await observer.peer.next('error')).code, 'host_only');
+  host.send({ type: 'world', seq: 0, snapshot: { status: 'flying', crew } });
+  assert.deepEqual((await observer.peer.next('world')).snapshot.crew, crew);
+  observer.peer.socket.terminate();
+  await host.next('roster', msg => msg.players.some(member => member.id === observer.member.id && !member.connected));
+  const recovered = await context.connect();
+  recovered.send({ type: 'resume', code: session.code, playerId: observer.member.id, token: observer.member.token });
+  const resumed = await recovered.next('session'), resumedStart = await recovered.next('start');
+  assert.equal(resumed.config.crewDifficulty, 'veteran'); assert.equal(resumed.config.pilotStyle, 'safe');
+  assert.equal(resumedStart.runId, start.runId); assert.equal(resumedStart.config.pilotStyle, 'safe');
+  assert.deepEqual((await recovered.next('world')).snapshot.crew, crew, 'the current tactical order and mission stage survive reconnection');
+  await delay(1050);
+  host.send({ type: 'start' }); const replay = await host.next('start'); await recovered.next('start');
+  assert.notEqual(replay.runId, start.runId);
+  assert.equal(replay.config.crewDifficulty, 'veteran'); assert.equal(replay.config.pilotStyle, 'safe');
+  assert.equal(room.world, null, 'a replay uses the original briefing choices and discards the previous live order');
 });
