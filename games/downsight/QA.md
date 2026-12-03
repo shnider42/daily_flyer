@@ -10,7 +10,7 @@ Adds 69 credited recorded clips (27 reports, 42 handling gestures; 1,793,494 WAV
 
 ### Browser verification
 
-Native browser checks ran against the deployed candidate using the tracked `tests/acoustics-qa.html` and `tests/acoustics-qa.mjs` harness in **cloud Chromium 156 on Linux**. The game used its **Canvas compatibility renderer**; this is not physical GPU or phone validation. The temporary harness copies were removed from the public source after verification; the reusable files remain under `tests/`.
+Native browser checks ran against the deployed candidate using the tracked `tests/acoustics-qa.html` and `tests/acoustics-qa.mjs` harness in **cloud Chromium 156 on Linux**. The game used its **Canvas compatibility renderer**; this is not physical GPU or phone validation. The reusable checks remain under `tests/`. After verification, the temporary public HTML was replaced with a redirect to the game and its script retired to an inert comment, because deleting the files left their old responses available after the final page deployment. The public paths no longer contain or run the test harness.
 
 | Observed result | Coverage |
 | --- | --- |
