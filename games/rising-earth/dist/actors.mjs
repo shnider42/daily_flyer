@@ -136,10 +136,12 @@ function emblem(parent, y, z, back=false, size=.105) {
   line(g,ink,[size*.4,size*.2,.01],[size*.32,-size*.44,.01],.008);
 }
 
-function makeFace(head,skin,{eyes='hero',bald=false,green=false,beard=false,scouter=false}={}) {
-  const skull=ball(head,skin,0,.01,0,.245,.29,.225);addOutline(skull,1.025);
-  ball(head,skin,0,-.14,.08,.18,.15,.17);
-  ball(head,skin,0,-.035,.235,.04,.066,.055);
+function makeFace(head,skin,{eyes='hero',green=false,beard=false,scouter=false,nose=true,elder=false}={}) {
+  const soft=eyes==='bulma',gentle=eyes==='gentle'||eyes==='friendly'||soft;
+  const skull=ball(head,skin,0,.01,0,soft?.234:.245,soft?.278:.29,.225);addOutline(skull,1.025);
+  ball(head,skin,0,-.14,.08,soft?.156:.18,soft?.125:.15,.17);
+  if(nose)ball(head,skin,0,-.035,.235,soft?.023:.04,soft?.044:.066,soft?.033:.055);
+  const eyeRoot=eyes==='glasses'?null:group(head);if(eyeRoot)eyeRoot.name='face:eyes';
   for(const sign of [-1,1]) {
     const ear=ball(head,skin,sign*.247,-.035,0,.055,.09,.045);
     if(green) {
@@ -152,13 +154,24 @@ function makeFace(head,skin,{eyes='hero',bald=false,green=false,beard=false,scou
       line(head,toon(0xe5d4a3),[sign*.03,.06,.222],[sign*.22,.07,.13],.012);
     }else{
       const sx=sign;
-      shape(head,toon(0xfffcf0),[[sx*.035,.045],[sx*.185,.075],[sx*.178,-.012],[sx*.05,-.018]],.216);
-      ball(head,toon(eyes==='evil'?0x922b39:0x131b27),sign*.098,.018,.226,.028,eyes==='gentle'?.045:.035,.008);
-      line(head,ink,[sign*.033,.085,.227],[sign*.19,.115,.186],eyes==='gentle'?.012:.02);
+      shape(eyeRoot,toon(0xfffcf0),soft?[[sx*.034,.025],[sx*.101,.066],[sx*.192,.057],[sx*.171,-.020],[sx*.062,-.028]]:[[sx*.035,.045],[sx*.185,.075],[sx*.178,-.012],[sx*.05,-.018]],.216);
+      ball(eyeRoot,toon(soft?0x2c7197:eyes==='evil'?0x922b39:0x131b27),sign*.098,.018,.226,soft?.032:.028,gentle?.044:.035,.008);
+      if(soft){ball(eyeRoot,ink,sign*.098,.015,.235,.015,.033,.005);ball(eyeRoot,toon(0xfffcf0),sign*.088,.039,.240,.009,.011,.003);}
+      line(head,ink,[sign*.033,gentle?.094:.085,.227],[sign*.19,gentle?.108:.115,.186],gentle?.010:.02);
+      if(soft)line(eyeRoot,ink,[sign*.038,.033,.229],[sign*.198,.064,.206],.009);
       if(eyes==='evil')line(head,toon(0x3c4229),[sign*.055,-.05,.213],[sign*.18,-.03,.196],.01);
     }
   }
-  line(head,toon(green?0x385d36:0x915e4f),[-.062,-.152,.224],[.065,-.154,.224],.009);
+  const mouth=toon(soft?0xb76466:green?0x385d36:0x915e4f);
+  line(head,mouth,[-.062,-.152,.224],[.065,-.154,.224],soft?.007:.009);
+  if(soft)line(head,mouth,[-.025,-.163,.223],[.035,-.163,.223],.006);
+  if(elder){
+    for(const side of [-1,1]){
+      line(head,mouth,[side*.18,-.035,.187],[side*.22,-.10,.139],.010);
+      line(head,mouth,[side*.07,-.09,.219],[side*.13,-.15,.194],.008);
+    }
+    for(let i=0;i<3;i++)line(head,mouth,[-.12,.15+i*.029,.185],[.12,.15+i*.029,.185],.007);
+  }
   if(eyes==='glasses')line(head,toon(0xe5d4a3),[-.025,.057,.24],[.025,.057,.24],.014);
   if(beard) {
     ball(head,toon(0xfff7e6),0,-.18,.205,.155,.105,.07);
@@ -174,6 +187,89 @@ function makeFace(head,skin,{eyes='hero',bald=false,green=false,beard=false,scou
     line(head,toon(0xd8dfe0),[-.25,.08,.08],[.24,.08,-.13],.025);
     mesh(head,new THREE.BoxGeometry(.025,.014,.003),toon(0xbaffba),-.162,.055,.261);
   }
+  return eyeRoot;
+}
+
+function bulmaHair(head) {
+  const hair=group(head,0,.025,-.015);hair.name='feature:bulma-bob';
+  const teal=toon(0x37b9ae),light=toon(0x7be1cd),shade=toon(0x208a91);
+  mesh(hair,new THREE.SphereGeometry(.286,20,12,0,TAU,0,1.23),teal,0,.055,0,1,1.02,1);
+  // A continuous, rounded side/back curtain leaves the face open. Its hem sits
+  // at the jaw, unlike the angular, upward silhouette of the fighter hair.
+  const positions=[],indices=[],rows=[[.245,.22],[.285,.12],[.302,-.035],[.295,-.19],[.253,-.28]],segments=24;
+  rows.forEach(([radius,y],row)=>{for(let i=0;i<=segments;i++){const a=.64+i/segments*(TAU-1.28);positions.push(Math.sin(a)*radius,y,Math.cos(a)*radius-.025);if(row&&i){const n=row*(segments+1)+i;indices.push(n,n-segments-1,n-1,n-1,n-segments-1,n-segments-2);}}});
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
+  mesh(hair,geo,teal);
+  for(const [x,y,z,sx,sy,rz] of [[-.09,.18,.218,.19,.075,-.35],[.075,.13,.250,.17,.061,-.60],[.19,.045,.201,.087,.125,-.28]]) {
+    const fringe=ball(hair,teal,x,y,z,sx,sy,.051);fringe.rotation.z=rz;
+  }
+  line(hair,shade,[-.18,.225,.158],[-.07,.192,.258],.013);
+  line(hair,light,[-.17,.245,.106],[.04,.215,.224],.011);
+  for(const side of [-1,1]) {
+    line(hair,shade,[side*.277,.075,.04],[side*.257,-.22,.09],.011);
+    line(hair,light,[side*.257,.09,-.11],[side*.268,-.17,-.08],.009);
+  }
+  return hair;
+}
+
+function dragonRadar(parent) {
+  const radar=group(parent,-.025,-.34,.09);radar.name='prop:dragon-radar';
+  const shell=toon(0xdce5da),screen=toon(0x1f584b),grid=toon(0x79ce85),dots=toon(0xffe889);
+  const body=mesh(radar,new THREE.CylinderGeometry(.139,.139,.055,20),shell);body.rotation.x=Math.PI/2;
+  mesh(radar,flatCircleGeo,screen,0,0,.030,.121,.121,1);
+  for(const value of [-.055,0,.055]) {
+    const span=Math.sqrt(.113*.113-value*value);
+    line(radar,grid,[-span,value,.033],[span,value,.033],.0026,4);
+    line(radar,grid,[value,-span,.033],[value,span,.033],.0026,4);
+  }
+  for(const [x,y] of [[.041,.047],[-.061,-.022],[.011,-.052]])ball(radar,dots,x,y,.039,.010,.010,.003);
+  mesh(radar,new THREE.CylinderGeometry(.021,.025,.044,8),shell,0,.149,0);
+  return radar;
+}
+
+function bulma() {
+  const root=new THREE.Group(),rig=group(root),skin=toon(0xf0bfa4),vest=toon(0xe4bd4f),vestShade=toon(0xa37f2f),sleeve=toon(0xecece2),trousers=toon(0x5f6a70),boots=toon(0x303f51),scarf=toon(0xc25767),belt=toon(0x6e5140);
+  const torso=group(rig,0,1.21,0);
+  const body=profile(torso,vest,[[.225,0],[.27,.12],[.31,.42],[.325,.61],[.255,.65]],0,0,0,.73);addOutline(body,1.025);
+  const vestDetail=group(torso);vestDetail.name='outfit:capsule-vest';
+  mesh(vestDetail,new THREE.BoxGeometry(.115,.50,.018),sleeve,0,.34,.228);
+  for(const side of [-1,1]) {
+    line(vestDetail,vestShade,[side*.075,.07,.245],[side*.075,.59,.247],.012);
+    mesh(vestDetail,new THREE.BoxGeometry(.14,.13,.025),vest,side*.20,.21,.222);
+    line(vestDetail,vestShade,[side*.27,.26,.24],[side*.13,.26,.24],.008);
+  }
+  const badge=mesh(vestDetail,new THREE.TorusGeometry(.047,.010,4,16,Math.PI*1.75),ink,-.19,.47,.248);badge.rotation.z=.4;
+  line(vestDetail,ink,[-.19,.47,.252],[-.143,.47,.252],.008);
+  ball(torso,skin,0,.71,0,.104,.13,.105);
+  profile(torso,scarf,[[.11,.64],[.145,.69],[.13,.74]],0,0,0,.95);
+  ball(torso,scarf,.01,.63,.137,.063,.053,.047);
+  shape(torso,scarf,[[-.04,.64],[.08,.60],[.055,.39],[-.065,.50]],.244);
+  const head=group(rig,0,2.055,0),eyes=makeFace(head,skin,{eyes:'bulma'});bulmaHair(head);
+  const arms=[],forearms=[],legs=[],shins=[];
+  for(const side of [-1,1]) {
+    const arm=group(rig,side*.328,1.76,0),fore=group(arm,0,-.32,0),leg=group(rig,side*.151,1.08,0),shin=group(leg,0,-.47,0);
+    arms.push(arm);forearms.push(fore);legs.push(leg);shins.push(shin);
+    ball(arm,sleeve,0,-.125,0,.112,.235,.12);
+    ball(fore,sleeve,0,-.13,.01,.089,.19,.095);
+    profile(fore,vestShade,[[.09,-.28],[.10,-.24],[.095,-.18]],0,0,.01,1,10);
+    ball(fore,boots,0,-.32,.035,.092,.10,.09);ball(fore,boots,side*.055,-.30,.095,.034,.054,.037);
+    profile(leg,trousers,[[.126,0],[.151,-.15],[.139,-.34],[.102,-.49]],0,0,0,.85);
+    profile(shin,trousers,[[.10,0],[.107,-.16],[.087,-.27]],0,0,0,.85);
+    profile(shin,boots,[[.10,-.39],[.118,-.31],[.114,-.15],[.10,-.10]],0,0,.01,.92);
+    ball(shin,boots,0,-.49,.064,.114,.085,.197);
+    line(shin,vest,[side*-.085,-.23,.09],[side*.085,-.23,.09],.014);
+    mesh(leg,new THREE.BoxGeometry(.04,.18,.115),trousers,side*.14,-.19,.02);
+  }
+  profile(rig,belt,[[.25,0],[.273,.04],[.262,.12]],0,1.075,0,.80);
+  mesh(rig,new THREE.BoxGeometry(.09,.075,.034),vest,0,1.14,.225);
+  const pouch=mesh(rig,new THREE.BoxGeometry(.18,.19,.13),belt,.28,1.02,.035);pouch.rotation.z=-.1;
+  for(let i=0;i<3;i++) {
+    const x=-.11-i*.057,z=.192-i*.025;
+    mesh(rig,new THREE.CylinderGeometry(.021,.021,.105,8),sleeve,x,1.105,z);
+    mesh(rig,new THREE.CylinderGeometry(.022,.022,.025,8),vest,x,1.123,z);
+  }
+  const radar=dragonRadar(forearms[0]);
+  return {root,rig,torso,head,eyes,arms,forearms,legs,shins,radar,baseHeight:2.43};
 }
 
 function hair(head,kind='hero') {
@@ -219,13 +315,14 @@ function cape(parent) {
 }
 
 function humanoid(kind,options) {
-  const root=new THREE.Group(),rig=group(root),skin=toon(kind==='piccolo'||kind==='dende'||kind==='elder'?palette.green:kind==='scout'?0x9e8aa9:palette.skin);
+  const root=new THREE.Group(),rig=group(root),skin=toon(kind==='elder'?0x8da56c:kind==='dende'?0x87bb62:kind==='piccolo'?palette.green:kind==='scout'?0x9e8aa9:palette.skin);
   let gi=toon(palette.orange),pants=gi,undershirt=toon(palette.blue),boots=undershirt;
   const isArmor=kind==='raditz'||kind==='scout',isNamek=['piccolo','dende','elder'].includes(kind);
   if(options.outfit==='crane'){gi=toon(0x51b6b0);pants=toon(0xe4e7d8);undershirt=toon(0x29445a);boots=undershirt;}
   if(options.outfit==='wanderer'){gi=toon(0x7b5192);pants=toon(0x26384c);undershirt=toon(0xcbb786);boots=toon(0x303d4c);}
   if(kind==='piccolo'){gi=toon(palette.purple);pants=gi;undershirt=skin;boots=toon(0x9c693d);}
-  if(kind==='dende'||kind==='elder'){gi=toon(0xedc897);pants=toon(0xf2eadb);undershirt=toon(0xb15a35);boots=toon(0xa6743a);}
+  if(kind==='dende'){gi=toon(0xefe3bd);pants=toon(0xd4c7a8);undershirt=toon(0x98484d);boots=toon(0x8e694a);}
+  if(kind==='elder'){gi=toon(0xe3dbc2);pants=toon(0xb6b39e);undershirt=toon(0x6c7186);boots=toon(0x84765b);}
   if(kind==='roshi'){gi=toon(0xc8723f);pants=toon(0xe8deba);undershirt=skin;boots=toon(0x684633);}
   if(isArmor){gi=toon(kind==='raditz'?0x382e32:0x273d51);pants=gi;undershirt=skin;boots=toon(0xe9e1cc);}
   const torso=group(rig,0,1.21,0);
@@ -233,7 +330,19 @@ function humanoid(kind,options) {
   addOutline(chest,1.025);
   ball(torso,skin,0,.70,0,.12,.13,.115);
   // Sleeveless crossed gi and a deep, blue V-neck.
-  if(!isArmor) {
+  if(kind==='roshi') {
+    shape(torso,skin,[[-.12,.65],[.12,.65],[.09,.12],[-.09,.12]],.25);
+    for(const side of [-1,1]) {
+      line(torso,toon(0xa14d31),[side*.13,.62,.244],[side*.11,.10,.22],.012);
+      for(const [x,y] of [[side*.23,.43],[side*.21,.18]]) {
+        for(let i=0;i<4;i++)mesh(torso,flatCircleGeo,toon(0xf3dcbb),x+Math.sin(i*TAU/4)*.025,y+Math.cos(i*TAU/4)*.025,.234,.021,.028,1);
+      }
+    }
+  }else if(kind==='dende'||kind==='elder') {
+    const collar=profile(torso,undershirt,[[.12,.51],[.145,.65],[.12,.70]],0,0,.005,.85);
+    shape(torso,undershirt,[[-.07,.55],[.07,.55],[.075,.12],[-.075,.12]],.253);
+    for(const side of [-1,1])line(torso,undershirt,[side*.24,.58,.18],[side*.18,.12,.23],.024);
+  }else if(!isArmor) {
     shape(torso,undershirt,[[-.19,.65],[.19,.65],[0,.22]],.25);
     line(torso,gi,[-.24,.65,.20],[.05,.22,.251],.038);
     line(torso,gi,[.24,.65,.20],[-.05,.22,.251],.035);
@@ -256,7 +365,9 @@ function humanoid(kind,options) {
     const tail2=mesh(rig,new THREE.BoxGeometry(.06,.24,.025),undershirt,-.015,1.01,.24);tail2.rotation.z=-.16;
   }
   const head=group(rig,0,2.05,0);
-  makeFace(head,skin,{eyes:kind==='roshi'?'glasses':kind==='dende'||kind==='elder'?'gentle':'hero',green:isNamek,beard:kind==='roshi',scouter:isArmor});
+  const eyes=makeFace(head,skin,{eyes:kind==='roshi'?'glasses':kind==='dende'||kind==='elder'?'gentle':kind==='krillin'?'friendly':'hero',green:isNamek,beard:kind==='roshi',scouter:isArmor,nose:kind!=='krillin',elder:kind==='elder'||kind==='roshi'});
+  if(kind==='dende')head.scale.set(1.12,1.09,1.08);
+  if(kind==='krillin')head.scale.set(1.035,1.025,1.03);
   if(!isNamek&&kind!=='roshi'&&kind!=='krillin')hair(head,kind==='raditz'?'raditz':kind==='scout'?'scout':'hero');
   if(kind==='krillin') {
     // Six raised temple marks follow the curve of the scalp.
@@ -280,7 +391,7 @@ function humanoid(kind,options) {
   for(const s of [-1,1]) {
     const arm=group(rig,s*.395,1.77,0),fore=group(arm,0,-.33,0),leg=group(rig,s*.17,1.08,0),shin=group(leg,0,-.47,0);
     arms.push(arm);forearms.push(fore);legs.push(leg);shins.push(shin);
-    ball(arm,skin,0,-.10,0,.13,.20,.14);
+    ball(arm,kind==='roshi'?gi:skin,0,-.10,0,kind==='roshi'?.17:.13,.20,.14);
     ball(arm,skin,0,-.20,.015,.11,.17,.12);
     ball(fore,skin,0,-.12,.015,.105,.17,.105);
     if(kind!=='roshi' && kind!=='dende')profile(fore,isArmor?boots:undershirt,[[.105,0],[.113,.12],[.097,.14]],0,-.27,.015,1,10);
@@ -291,11 +402,18 @@ function humanoid(kind,options) {
     if(kind==='piccolo') {
       ball(arm,toon(palette.pink),s*.10,-.13,.02,.04,.14,.10);
       for(let i=0;i<3;i++)line(arm,toon(0x7c555e),[s*.12,-.08-i*.05,-.025],[s*.12,-.08-i*.05,.07],.009);
+      ball(fore,toon(palette.pink),s*.081,-.105,.017,.027,.11,.077);
+      for(let i=0;i<3;i++)line(fore,toon(0x7c555e),[s*.10,-.045-i*.045,-.02],[s*.10,-.045-i*.045,.068],.007);
     }
     profile(leg,pants,[[.15,0],[.185,-.12],[.195,-.30],[.12,-.49]],0,0,0,.86);
     profile(shin,pants,[[.12,0],[.135,-.14],[.095,-.29]],0,0,0,.9);
-    profile(shin,boots,[[.10,-.38],[.125,-.30],[.13,-.20],[.105,-.16]],0,0,.015,.9);
-    const foot=ball(shin,boots,0,-.49,.08,.125,.085,.21);
+    profile(shin,kind==='roshi'?skin:boots,[[.10,-.38],[.125,-.30],[.13,-.20],[.105,-.16]],0,0,.015,.9);
+    const foot=ball(shin,kind==='roshi'?skin:boots,0,-.49,.08,.125,.085,.21);
+    if(kind==='roshi') {
+      ball(shin,boots,0,-.54,.08,.13,.022,.218);
+      line(shin,boots,[-.11,-.47,.09],[0,-.44,.18],.017);line(shin,boots,[.11,-.47,.09],[0,-.44,.18],.017);
+    }
+    if(kind==='piccolo'){const toe=mesh(shin,new THREE.ConeGeometry(.10,.24,8),boots,0,-.48,.28);toe.rotation.x=Math.PI/2;toe.scale.z=.7;}
     line(shin,isArmor?toon(0xa7a28d):toon(0xd7a24e),[-.11,-.27,.09],[.11,-.27,.09],.018);
     line(leg,toon(isArmor?0x20232c:kind==='piccolo'?0x45316b:0xc85825),[s*.08,-.13,.15],[s*.12,-.35,.11],.01);
   }
@@ -304,6 +422,7 @@ function humanoid(kind,options) {
     cloak=cape(rig);
     for(const s of [-1,1])ball(rig,toon(0xf4eddb),s*.34,1.87,-.035,.29,.14,.28);
     line(rig,toon(0xc7c9bc),[-.28,1.87,.20],[.28,1.87,.20],.025);
+    profile(rig,toon(0xf4eddb),[[.13,0],[.25,.09],[.26,.16]],0,1.86,0,.85);
   }
   if(kind==='hero'||kind==='goku'||kind==='krillin') {
     emblem(torso,.43,-.25,true,.14);
@@ -313,16 +432,27 @@ function humanoid(kind,options) {
     // Weathered turtle shell and a crooked walking staff.
     const shell=ball(rig,toon(0x4c6751),0,1.49,-.29,.38,.50,.17);
     for(let i=-1;i<=1;i++)line(rig,toon(0x2d4b39),[-.27,1.40+i*.15,-.40],[.27,1.40+i*.15,-.40],.018);
+    for(const side of [-1,1])line(rig,toon(0x2d4b39),[side*.14,1.11,-.41],[side*.14,1.80,-.40],.014);
     line(rig,toon(0x937247),[-.29,1.88,.09],[-.24,1.18,.16],.03);
     line(rig,toon(0x937247),[.29,1.88,.09],[.24,1.18,.16],.03);
-    const staff=group(forearms[1],.11,-.22,.07);
-    line(staff,toon(0x855c31),[0,-.85,0],[.025,1.04,0],.045,8);
+    const staff=group(forearms[1],.11,-.22,.07);staff.name='prop:roshi-staff';
+    line(staff,toon(0x855c31),[0,-1.18,0],[.025,1.04,0],.045,8);
     spike(staff,toon(0x855c31),[[.025,.95,0],[.11,1.13,0],[.25,1.15,0]],.055);
   }
   if(kind==='dende'||kind==='elder') {
     for(const s of [-1,1])mesh(torso,new THREE.BoxGeometry(.10,.44,.035),undershirt,s*.23,.38,.24);
+    profile(rig,gi,[[.28,0],[.34,.12],[.32,.42],[.27,.62]],0,.57,0,.84);
+    if(kind==='elder'){
+      rig.scale.set(1.30,.94,1.22);head.scale.set(1.08,1.04,1.07);
+      profile(rig,gi,[[.42,0],[.46,.13],[.43,.55],[.30,.94]],0,.20,0,.80);
+      for(const s of [-1,1])ball(rig,undershirt,s*.28,1.80,-.01,.20,.15,.21);
+      const jewel=ball(torso,toon(0x79a7a8),0,.49,.285,.063,.08,.03);
+      cloak=cape(rig);cloak.scale.set(1.1,.85,1);
+    }else{
+      arms.forEach((arm,i)=>{arm.position.x=(i?1:-1)*.345;arm.scale.set(.86,.94,.86);});
+    }
   }
-  return {root,rig,torso,head,arms,forearms,legs,shins,cloak,baseHeight:kind==='raditz'?2.53:kind==='hero'||kind==='goku'?2.80:2.39};
+  return {root,rig,torso,head,eyes,arms,forearms,legs,shins,cloak,baseHeight:kind==='raditz'?2.53:kind==='hero'||kind==='goku'?2.80:kind==='elder'?2.30:kind==='dende'?2.51:2.39};
 }
 
 function saibaman() {
@@ -354,7 +484,15 @@ function kingKai() {
   const root=new THREE.Group(),rig=group(root),skin=toon(0x68b0d4),torso=group(rig,0,.78,0),black=toon(0x182a3c),trim=toon(0xe99d40);
   const body=ball(torso,black,0,.30,0,.52,.64,.34);addOutline(body,1.035);
   for(const s of [-1,1])line(torso,trim,[s*.20,.83,.19],[s*.30,-.22,.27],.035);
-  emblem(torso,.37,.342,false,.18);
+  const badge=group(torso,0,.37,.342);badge.name='feature:kingkai-emblem';
+  mesh(badge,flatCircleGeo,trim,0,0,0,.19,.19,1);mesh(badge,flatCircleGeo,toon(palette.white),0,0,.003,.174,.174,1);
+  // Paired block-stroke characters distinguish Kai's emblem from Turtle School.
+  for(const y of [.025,.060,.095])line(badge,ink,[-.126,y,.009],[-.025,y,.009],.008);
+  for(const x of [-.126,-.075,-.025])line(badge,ink,[x,.025,.009],[x,.095,.009],.008);
+  line(badge,ink,[-.075,.022,.009],[-.132,-.032,.009],.008);line(badge,ink,[-.075,.022,.009],[-.019,-.032,.009],.008);
+  line(badge,ink,[-.094,-.025,.009],[-.104,-.093,.009],.008);line(badge,ink,[-.053,-.025,.009],[-.053,-.093,.009],.008);
+  for(const y of [-.065,.010,.085])line(badge,ink,[.02,y,.009],[.122,y,.009],.009);
+  line(badge,ink,[.069,-.09,.009],[.069,.09,.009],.009);
   const head=group(rig,0,1.72,0);makeFace(head,skin,{eyes:'glasses'});head.scale.set(1.25,1.1,1.1);
   mesh(head,new THREE.CylinderGeometry(.26,.28,.11,16),black,0,.285,0);
   mesh(head,new THREE.CylinderGeometry(.3,.3,.025,16),black,0,.23,0);
@@ -394,15 +532,21 @@ export function createActor(kind='hero',options={}) {
   if(['kingkai','kaio','kai'].includes(kind))kind='kingkai';
   if(['namekscout','soldier','friezasoldier','friezascout'].includes(kind))kind='scout';
   if(['training','trainingdummy','woodendummy'].includes(kind))kind='dummy';
-  if(!['hero','goku','krillin','roshi','piccolo','raditz','scout','saibaman','dende','elder','kingkai','dummy'].includes(kind))kind='hero';
-  const model=kind==='saibaman'?saibaman():kind==='kingkai'?kingKai():kind==='dummy'?trainingDummy():humanoid(kind,options);
-  const {root,rig,torso,head,arms,forearms,legs,shins,cloak}=model;
+  if(!['hero','goku','bulma','krillin','roshi','piccolo','raditz','scout','saibaman','dende','elder','kingkai','dummy'].includes(kind))kind='hero';
+  const model=kind==='bulma'?bulma():kind==='saibaman'?saibaman():kind==='kingkai'?kingKai():kind==='dummy'?trainingDummy():humanoid(kind,options);
+  const {root,rig,torso,head,eyes,arms,forearms,legs,shins,cloak}=model;
   root.name=`actor:${kind}`;
-  const baseScale=kind==='dende'?.68:kind==='krillin'?.77:kind==='roshi'?.86:kind==='raditz'?1.12:kind==='hero'||kind==='goku'?.89:kind==='elder'?1.2:1;
+  const defaultActivity=options.activity||({bulma:'radar',roshi:'relaxed',krillin:'relaxed',piccolo:'meditating',dende:'healing',elder:'teaching',kingkai:'teaching'}[kind]||'idle');
+  root.userData.character={kind,visualVersion:3,defaultActivity};
+  const baseScale=kind==='dende'?.68:kind==='krillin'?.77:kind==='roshi'?.86:kind==='bulma'?.96:kind==='piccolo'?1.06:kind==='raditz'?1.12:kind==='hero'||kind==='goku'?.89:kind==='elder'?1.2:1;
   const scale=baseScale*clamp(options.scale??1,.2,3);root.scale.setScalar(scale);
   mergeRigidDetails(rig);
   const shadow=groundShadow(root,kind==='kingkai'?1.6:1.4);
-  let elapsed=0,gaitPhase=0,sway=0,deadBlend=0,moveBlend=0,flightBlend=0,guardBlend=0,chargeBlend=0,dodgeBlend=0,runBlend=0;
+  const sharedGeometries=new Set([sphereGeo,lowSphereGeo,cylinderGeo,coneGeo,flatCircleGeo]),sharedMaterials=new Set([...matCache.values(),outlineMat]);
+  const ownedGeometries=new Set(),ownedMaterials=new Set(),tintClones=new Map();
+  root.traverse(object=>{if(!object.isMesh)return;if(!sharedGeometries.has(object.geometry))ownedGeometries.add(object.geometry);for(const material of Array.isArray(object.material)?object.material:[object.material])if(material&&!sharedMaterials.has(material))ownedMaterials.add(material);});
+  let elapsed=0,gaitPhase=0,sway=0,deadBlend=0,moveBlend=0,flightBlend=0,guardBlend=0,chargeBlend=0,dodgeBlend=0,runBlend=0,talkBlend=0,disposed=false;
+  const blinkOffset=[...kind].reduce((sum,char)=>sum+char.charCodeAt(0),0)*.013;
   const neutralPosition=rig.position.clone();
   const joints=[rig,head,torso,...arms,...forearms,...legs,...shins,cloak];
   const jointNames=['rig','head','torso','arm-left','arm-right','forearm-left','forearm-right','leg-left','leg-right','shin-left','shin-right','cape'];
@@ -415,7 +559,7 @@ export function createActor(kind='hero',options={}) {
   function blendJoint(index,x,y,z,w){const p=index*3;targetPose[p]=mix(targetPose[p],x,w);targetPose[p+1]=mix(targetPose[p+1],y,w);targetPose[p+2]=mix(targetPose[p+2],z,w);}
   return{
     group:root,height:model.baseHeight*scale,
-    update(dt,{time,moving=0,moveSpeed,attacking=0,attackActive=false,attackKind='melee',combo=1,charging=false,flying=false,verticalSpeed=0,dodging=0,blocking=false,hurt=0,dead=false}={}) {
+    update(dt,{time,moving=0,moveSpeed,attacking=0,attackActive=false,attackKind='melee',combo=1,charging=false,flying=false,verticalSpeed=0,dodging=0,blocking=false,hurt=0,dead=false,talking=0,activity=defaultActivity,lookYaw=0,lookPitch=0}={}) {
       dt=clamp(dt,0,.1);elapsed+=dt;const t=Number.isFinite(time)?time:elapsed;
       const move=clamp(moving,0,1),attack=clamp(attacking,0,1),impact=clamp(hurt,0,1),isAttack=attackActive||attack>0;
       const speed=Number.isFinite(moveSpeed)?Math.abs(moveSpeed):move*5.5,run=clamp((speed-5)/5,0,1),climb=clamp(verticalSpeed/12,-1,1);
@@ -430,6 +574,7 @@ export function createActor(kind='hero',options={}) {
       flightBlend=smooth(flightBlend,flying?1:0,9,dt);guardBlend=smooth(guardBlend,blocking?1:0,20,dt);
       chargeBlend=smooth(chargeBlend,charging?1:0,12,dt);dodgeBlend=smooth(dodgeBlend,clamp(dodging,0,1),24,dt);
       deadBlend=smooth(deadBlend,dead?1:0,8,dt);
+      talkBlend=smooth(talkBlend,clamp(talking,0,1),10,dt);
       const stride=Math.sin(gaitPhase),doubleStride=Math.cos(gaitPhase*2),groundMove=moveBlend*(1-flightBlend),breath=Math.sin(t*2.2);
       if(kind==='dummy') {
         sway=smooth(sway,impact*.22,15,dt);
@@ -457,6 +602,40 @@ export function createActor(kind='hero',options={}) {
         blendJoint(3+i,.30,0,side*.20,dodgeBlend);blendJoint(5+i,-.55,0,0,dodgeBlend);
         blendJoint(7+i,-.33+i*.56,0,side*.12,dodgeBlend);blendJoint(9+i,.65-i*.36,0,0,dodgeBlend);
       }
+      const idleWeight=(1-moveBlend)*(1-flightBlend)*(1-chargeBlend)*(1-guardBlend)*(1-dodgeBlend)*(1-deadBlend)*(isAttack?0:1);
+      const speech=talkBlend*idleWeight,gesture=Math.sin(t*3.2)*.12+Math.sin(t*5.1)*.045;
+      if(activity==='radar'||activity==='working') {
+        blendJoint(3,-.62,.12,.16,idleWeight);blendJoint(5,-1.35,-.15,0,idleWeight);
+        blendJoint(4,activity==='working'?-.86:-.27,0,-.10,idleWeight);blendJoint(6,activity==='working'?-1.1+Math.sin(t*2)*.09:-.43,0,0,idleWeight);
+        targetPose[3]+=.13*idleWeight*(1-talkBlend);targetPose[7]+=.06*idleWeight;
+        blendJoint(4,-.64-gesture,-.13,.25,speech);blendJoint(6,-.90+gesture,0,0,speech);
+      }else if(activity==='meditating'||activity==='meditation') {
+        blendJoint(3,-.95,-.20,.52,idleWeight);blendJoint(5,-1.12,.30,.05,idleWeight);
+        blendJoint(4,-.91,.20,-.54,idleWeight);blendJoint(6,-1.18,-.30,-.05,idleWeight);
+        targetPose[3]+=.06*idleWeight;
+        blendJoint(4,-.71-gesture,.16,.12,speech*.7);blendJoint(6,-1.02,0,0,speech*.7);
+      }else if(activity==='healing') {
+        for(let i=0;i<2;i++){const side=i?1:-1;blendJoint(3+i,-.62,side*.12,-side*.25,idleWeight);blendJoint(5+i,-1.22,0,0,idleWeight);}
+        targetPose[3]+=.05*idleWeight;
+        blendJoint(4,-.80-gesture,.07,.18,speech);blendJoint(6,-.87,0,0,speech);
+      }else if(activity==='relaxed') {
+        if(kind==='roshi') {
+          blendJoint(3,-.12,0,-.13,idleWeight);blendJoint(5,-.28,0,0,idleWeight);
+          blendJoint(4,-.06,0,.08,idleWeight);blendJoint(6,-.07,0,0,idleWeight);
+          targetPose[0]+=.035*idleWeight;
+          blendJoint(3,-.72-gesture,.15,-.30,speech);blendJoint(5,-1.0,0,0,speech);
+        }else{
+          blendJoint(3,-.54,0,-.16,idleWeight);blendJoint(5,-.95,0,0,idleWeight);
+          blendJoint(4,-.40,0,.16,idleWeight);blendJoint(6,-.75,0,0,idleWeight);
+          blendJoint(4,-.85-gesture,-.08,.25,speech);blendJoint(6,-.85+gesture,0,0,speech);
+        }
+      }else if(activity==='teaching') {
+        for(let i=0;i<2;i++){const side=i?1:-1;blendJoint(3+i,-.35,side*.06,side*.15,idleWeight);blendJoint(5+i,-.80,0,0,idleWeight);}
+        if(kind==='elder')targetPose[0]+=.055*idleWeight;
+        blendJoint(4,-.72-gesture,.05,.32,speech);blendJoint(6,-.72,0,0,speech);
+      }else if(speech>0){blendJoint(4,-.66-gesture,0,.20,speech);blendJoint(6,-1.0,0,0,speech);}
+      targetPose[3]+=(clamp(lookPitch,-.5,.5)+Math.sin(t*5.4)*speech*.035)*(1-deadBlend);
+      targetPose[4]+=clamp(lookYaw,-.8,.8)*(1-deadBlend);
       if(isAttack&&!blocking&&!dead){
         // The impact plateau starts at .33, matching the live .13/.37 hit time.
         // Blend pose amplitudes; never filter the attack clock or delay damage.
@@ -504,14 +683,23 @@ export function createActor(kind='hero',options={}) {
         joint.rotation.set(pose[p],pose[p+1],pose[p+2]);
       }
       shadow.visible=flightBlend<.5;shadow.material.opacity=1-flightBlend;
+      if(eyes){const cycle=(Math.max(0,t)+blinkOffset)%4.7,blink=cycle<.16?Math.sin(cycle/.16*Math.PI):0;eyes.scale.y=1-blink*.94;}
     },
     setTint(color){
-      // A local override avoids changing shared material colors on other actors.
-      root.traverse(o=>{if(o.isMesh&&o.material?.isMeshToonMaterial){o.material=o.material.clone();o.material.color.lerp(new THREE.Color(color),.35);o.userData.localMaterial=true;}});
+      if(disposed)return;
+      // Clone each shared material once per actor, including repeated tint calls.
+      const tint=new THREE.Color(color),changed=new Set();
+      root.traverse(o=>{if(!o.isMesh||!o.material?.isMeshToonMaterial)return;let material=o.material;
+        if(!ownedMaterials.has(material)){if(!tintClones.has(material)){const clone=material.clone();tintClones.set(material,clone);ownedMaterials.add(clone);}material=tintClones.get(material);o.material=material;}
+        if(!changed.has(material)){material.color.lerp(tint,.35);changed.add(material);}
+      });
     },
     dispose(){
+      if(disposed)return;disposed=true;
       root.removeFromParent();
-      root.traverse(o=>{if(!o.isMesh)return;const g=o.geometry;if(![sphereGeo,lowSphereGeo,cylinderGeo,coneGeo,flatCircleGeo].includes(g))g.dispose();if(o.userData.localMaterial||o===shadow)o.material.dispose();});
+      for(const geometry of ownedGeometries)geometry.dispose();
+      for(const material of ownedMaterials)material.dispose();
+      ownedGeometries.clear();ownedMaterials.clear();tintClones.clear();
     }
   };
 }

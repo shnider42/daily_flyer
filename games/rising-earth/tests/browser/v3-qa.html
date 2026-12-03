@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Rising Earth v0.3 · Fieldwork QA</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#101820;color:#e8f1f2;font:15px/1.45 system-ui,sans-serif}button,select{font:inherit;color:inherit;background:#25404a;border:1px solid #54737a;border-radius:5px;padding:9px 12px;min-height:40px}button{cursor:pointer}button:hover{background:#355b62}button:disabled{opacity:.45;cursor:wait}button.primary{background:#dbb76f;color:#152729;font-weight:750}header{padding:14px 18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:1px solid #3a535a}h1{font-size:21px;margin:0}h2{font-size:16px;margin:0 0 10px}p{margin:6px 0;color:#b4c8cc}.small{font-size:12px;line-height:1.5}.layout{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:12px;padding:12px}.panel{background:#162731;border:1px solid #3c555e;border-radius:8px;padding:12px;min-width:0}.preview-box{background:#060e13;display:flex;justify-content:center;overflow:hidden;padding:8px;border-radius:5px}.frame-stage{position:relative;flex:none}iframe{position:absolute;left:0;top:0;transform-origin:top left;border:0;background:#102c32;max-width:none}.toolbar,.buttons{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.buttons button{flex:1}.wide{flex-basis:100%!important}aside{display:flex;gap:12px;flex-direction:column}.status{padding:10px;background:#1f4147;border:1px solid #456d73;border-radius:5px;margin-bottom:10px;min-height:45px}.fixture-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fixture-grid button{font-size:13px;padding:8px}.results{list-style:none;padding:0;margin:0;max-height:360px;overflow:auto}.results li{padding:7px 0;border-bottom:1px solid #2b454e;font-size:13px;overflow-wrap:anywhere}.results b{display:inline-block;width:45px;font-size:11px}.results small{display:block;margin-left:45px;color:#a9c2c9}.pass{color:#b4e6b5}.fail{color:#ffb1a6}.info{color:#bad7e7}pre{font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:310px;overflow:auto;margin:0}#errors{color:#ffb9b0;max-height:130px}.preview-meta{display:flex;justify-content:space-between;font-size:12px;color:#9fbec3;margin-bottom:8px}#backup-note{color:#edc98c}.footer{padding:0 16px 16px;font-size:12px;color:#a8c0c6}@media(max-width:1050px){.layout{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr}}@media(max-width:650px){aside{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>Rising Earth v0.3 · Fieldwork QA</h1><p class="small">Development harness · copy beside index.html for local QA only</p></div>
+    <div class="toolbar"><label>Viewport <select id="viewport"><option value="1280,720">1280 × 720</option><option value="2560,1440">2560 × 1440</option><option value="390,844">390 × 844</option><option value="844,390">844 × 390</option></select></label><button id="run-suite" class="primary">Run Bulma fieldwork UI suite</button><button id="precision-suite">Run real projectile precision suite</button><button id="layout-suite">Check conversation layouts</button><button id="restore" disabled>Restore original adventure</button></div>
+  </header>
+  <main class="layout">
+    <section class="panel">
+      <div id="status" class="status">Loading game…</div>
+      <div class="preview-meta"><span id="viewport-label">1280 × 720 CSS pixels</span><span id="scale-label"></span></div>
+      <div id="preview-box" class="preview-box"><div id="frame-stage" class="frame-stage"><iframe id="game-frame" title="Rising Earth v0.3 under test" src="./index.html" width="1280" height="720" allow="autoplay; fullscreen"></iframe></div></div>
+      <p id="position-summary" class="small">Waiting for diagnostics.</p>
+      <h2 style="margin-top:16px">Observed checks</h2><ol id="results" class="results"></ol>
+    </section>
+    <aside>
+      <section class="panel">
+        <h2>Normal save-import fixtures</h2>
+        <p class="small">Each button creates an explicit fixture with the normal progression module, then uses the game’s Import save input. The original adventure is kept in this harness until restored.</p>
+        <p id="backup-note" class="small">No fixture loaded.</p>
+        <div class="fixture-grid">
+          <button data-fixture="bulma-fresh">Bulma · fresh request</button><button data-fixture="radar-return">Bulma · radar turn-in</button>
+          <button data-fixture="part-coil">Part 1 · signal coil</button><button data-fixture="part-lens">Part 2 · focusing lens</button><button data-fixture="part-cell">Part 3 · power cell</button><button data-fixture="radar-ready">Repaired radar · Bulma</button>
+          <button data-fixture="scan-coast">Scan 1 · coast</button><button data-fixture="scan-forest">Scan 2 · forest</button><button data-fixture="scan-valley">Scan 3 · valley</button><button data-fixture="calibration-return">Bulma · calibration turn-in</button>
+          <button data-fixture="workshop">Workshop · earned funds</button><button data-fixture="krillin">Krillin · disc frames</button>
+        </div>
+        <p class="small">Later-part fixtures include earlier recoveries. Scan fixtures include the repaired radar; later scans include earlier readings. These are component tests, not a manual campaign playthrough.</p>
+      </section>
+      <section class="panel">
+        <h2>Visible conversation & field controls</h2>
+        <div class="buttons"><button id="interact">Use Interact</button><button id="dialogue-next">Primary dialogue button</button><button id="dialogue-leave">Leave conversation</button><button id="open-workshop">Ask about Workshop</button><button id="toggle-radar">Toggle radar</button><button id="requests">Open Requests</button><button id="bulma-view" class="wide">Bulma conversation screenshot view</button><button id="reload">Reload saved game</button><button id="refresh">Refresh diagnostics</button><button id="clear-results">Clear results</button></div>
+        <p class="small">Screenshot view loads the fresh Bulma fixture at (75, 39), opens her actual conversation, and leaves it visible. Change the viewport to inspect desktop or mobile framing.</p>
+      </section>
+      <section class="panel"><h2>Read-only diagnostics</h2><pre id="diagnostics">Loading…</pre><h2 style="margin-top:12px">Observed game errors</h2><pre id="errors">None observed.</pre></section>
+    </aside>
+  </main>
+  <p class="footer">No direct live-state or localStorage writes. All mutations use ordinary game UI, inputs, or the normal JSON save-import control. The iframe is visually scaled while its CSS viewport stays exact. Compatibility-renderer results do not verify native WebGL/device performance. Remove v3-qa.html and v3-qa.mjs from dist before packaging.</p>
+  <script type="module" src="./v3-qa.mjs"></script>
+</body>
+</html>

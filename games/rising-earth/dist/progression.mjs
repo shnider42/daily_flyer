@@ -4,6 +4,9 @@
  * The rendering/input adapter owns HP, ki, combat, persistence and the clock.
  */
 
+import {normalizeSideStories,getSideStories,getSideStoryBonuses,dispatchSideStoryEvent} from './side-stories.mjs';
+export {SIDE_OBJECTS,SIDE_JOBS,WORKSHOP_UPGRADES,normalizeSideStories,getSideStories,getSideStoryObjective,getNpcJobs,getWorkshopUpgrades,getSideStoryUnlocks} from './side-stories.mjs';
+
 export const SAVE_VERSION = 2;
 export const SAVE_KEY = 'dfe:rising-earth:save:v2';
 export const MAX_LEVEL = 50;
@@ -53,6 +56,7 @@ export function createNewState(name = 'Akira') {
     unlocks: {kiBlast: false, flight: false, beam: false, disc: false, kaio: false, namek: false},
     discoveries: [], collected: [], defeatedBosses: [], defeatedEnemies: [],
     destroyedScenery: {earth: [], namek: [], kaio: []},
+    sideStories: normalizeSideStories(),
     totals: {kills: {dummy: 0, saibaman: 0, piccolo: 0, raditz: 0, scout: 0}, talks: {}, chargeSeconds: 0, blasts: 0, travels: ['earth'], trainingSessions: 0},
     wishes: 0, playTime: 0,
   };
@@ -92,6 +96,7 @@ export function normalizeState(raw) {
   state.defeatedBosses = uniqueStrings(raw.defeatedBosses).filter(id => ['piccolo', 'raditz'].includes(id));
   state.defeatedEnemies = uniqueStrings(raw.defeatedEnemies, 500);
   for (const world of worlds) state.destroyedScenery[world] = uniqueStrings(object(raw.destroyedScenery)[world], 200);
+  state.sideStories = normalizeSideStories(raw.sideStories);
   const totals = object(raw.totals);
   for (const kind of killKinds) state.totals.kills[kind] = integer(object(totals.kills)[kind], state.defeatedBosses.includes(kind) ? 1 : 0, 0, 99999);
   for (const id of talkIds) state.totals.talks[id] = integer(object(totals.talks)[id], 0, 0, 9999);
@@ -121,18 +126,21 @@ export function normalizeState(raw) {
 
 export function getStats(state) {
   const level = state.level || 1, a = state.allocations || {}, t = state.training || {}, wish = state.wishes ? 1 : 0;
+  const workshop = getSideStoryBonuses(state);
   return {
-    maxHp: 120 + (level - 1) * 22 + (a.body || 0) * 20 + (t.body || 0) * 3 + wish * 50,
-    maxKi: 70 + (level - 1) * 8 + (a.ki || 0) * 18 + (t.ki || 0) * 3 + wish * 25,
+    maxHp: 120 + (level - 1) * 22 + (a.body || 0) * 20 + (t.body || 0) * 3 + wish * 50 + workshop.maxHp,
+    maxKi: 70 + (level - 1) * 8 + (a.ki || 0) * 18 + (t.ki || 0) * 3 + wish * 25 + workshop.maxKi,
     melee: 18 + (level - 1) * 4 + (a.body || 0) * 4 + (t.body || 0),
     blast: 24 + (level - 1) * 5 + (a.ki || 0) * 6 + (t.ki || 0),
     speed: 6.8 + Math.min(1.4, (level - 1) * .08) + (a.spirit || 0) * .14 + (t.spirit || 0) * .025,
-    chargeRate: 22 + (a.spirit || 0) * 3 + (a.ki || 0),
-    kiRegen: 2 + (a.spirit || 0) * .65,
+    chargeRate: 22 + (a.spirit || 0) * 3 + (a.ki || 0) + workshop.chargeRate,
+    kiRegen: 2 + (a.spirit || 0) * .65 + workshop.kiRegen,
     guardReduction: Math.min(.8, .6 + (a.body || 0) * .025 + (a.spirit || 0) * .015),
     dodgeCost: Math.max(5, 12 - (a.spirit || 0)),
     power: Math.round(24 * Math.pow(1.44, level - 1) + (a.body || 0) * 13 + (a.ki || 0) * 16 + (a.spirit || 0) * 10 + wish * 100),
     nextXp: xpForLevel(level),
+    radarRange: workshop.radarRange, radarPrecision: workshop.radarPrecision,
+    radarUnlocked: workshop.radarUnlocked, workshopUnlocked: workshop.workshopUnlocked,
   };
 }
 
@@ -207,18 +215,37 @@ function completeEligibleQuests(state, notices, rewards) {
 
 /**
  * Recognized events: talk, defeat, charge, blast, collect, discover, train,
- * travel, use-senzu, buy-senzu, position, playtime, rename, outfit.
+ * travel, use-senzu, buy-senzu, position, playtime, rename, outfit,
+ * side-accept / side-turn-in / side-track {id}, side-collect / side-scan /
+ * side-checkpoint {id,world}, side-technique-hit {id,world,technique},
+ * workshop-buy {id}. Optional jobs use their own progress and rewards.
  * Combat events should describe actual resolved game actions, not input presses.
  */
 export function dispatchEvent(input, event = {}) {
   const state = normalizeState(input), notices = [], rewards = [];
   const beforeUnlocks = {...state.unlocks};
+  const beforeReady = new Set(getSideStories(state).filter(job => job.status === 'ready').map(job => job.id));
   let success = true;
   const type = event.type;
-  if (type === 'talk') {
+  const sideResult = dispatchSideStoryEvent(state,event);
+  if (sideResult) {
+    state.sideStories = sideResult.sideStories;
+    success = sideResult.success; notices.push(...sideResult.notices); rewards.push(...sideResult.rewards);
+    if (success) {
+      const grant = sideResult.grant;
+      state.inventory.zeny = Math.min(999999,Math.max(0,state.inventory.zeny + grant.zeny - sideResult.cost));
+      state.inventory.senzu = Math.min(99,state.inventory.senzu + grant.senzu);
+      state.skillPoints = Math.min(999,state.skillPoints + grant.skillPoints);
+      gainXP(state,grant.xp,notices,rewards);
+      if(grant.zeny)rewards.push({type:'zeny',amount:grant.zeny,label:`+${grant.zeny} Zeny`});
+      if(grant.senzu)rewards.push({type:'senzu',amount:grant.senzu,label:`+${grant.senzu} Senzu`});
+      if(grant.skillPoints)rewards.push({type:'skill-point',amount:grant.skillPoints,label:`+${grant.skillPoints} training point`});
+    }
+  } else if (type === 'talk') {
     let id = String(event.id || '').toLowerCase().replace(/[-_ ]/g, '');
     if (id === 'masterroshi') id = 'roshi';
     if (id === 'kingkai') id = 'kingkai';
+    if (id === 'namekcapsule') id = 'bulma';
     if (talkIds.includes(id)) {
       // Returning for the ki lesson is an action after the dummy exercise.
       // Repeated conversations during that exercise cannot pre-complete it.
@@ -319,6 +346,7 @@ export function dispatchEvent(input, event = {}) {
   updateUnlocks(state);
   if (!beforeUnlocks.kaio && state.unlocks.kaio) notices.push('New world · King Kai’s World');
   if (!beforeUnlocks.beam && state.unlocks.beam && !notices.includes('Learned · Kamehameha')) notices.push('Learned · Kamehameha');
+  for(const job of getSideStories(state))if(job.status==='ready'&&!beforeReady.has(job.id))notices.push(`Ready to return · ${job.title}`);
   refreshQuestProgress(state);
   return {state, notices, rewards, success};
 }
@@ -346,13 +374,13 @@ export function spendSkill(input, id) {
 
 /** Adapter-friendly original dialogue; call before dispatching the talk event. */
 export function getDialogue(state, npc) {
-  const id = String(npc || '').toLowerCase().replace(/[-_ ]/g, '');
+  const rawId = String(npc || '').toLowerCase().replace(/[-_ ]/g, '');
+  const id = ['capsule','namekcapsule'].includes(rawId) ? 'bulma' : rawId;
   const q = getActiveQuest(state);
   const base = {
     roshi: {speaker: 'Master Roshi', subtitle: 'Turtle School', lines: ['Big power is no use if your feet cannot keep up. Train properly, eat well, and leave a little time for living.'], actionLabel: 'Keep training'},
     krillin: {speaker: 'Krillin', subtitle: 'A little ingenuity', lines: ['You do not have to be the biggest fighter here. Shape your energy carefully and make the opening count.'], actionLabel: 'Keep training'},
     piccolo: {speaker: 'Piccolo', subtitle: 'The highland warrior', lines: ['Your energy gives away every move. Learn to keep it quiet until the moment you strike.'], actionLabel: 'Understood'},
-    capsule: {speaker: 'Capsule researcher', subtitle: 'Field survey outpost', lines: ['The survey capsule can carry you to any route we have cleared. Your progress travels with you.'], actionLabel: 'View worlds', action: 'worlds'},
     bulma: {speaker: 'Bulma', subtitle: 'Capsule Corporation', lines: ['If you are going to investigate alien energy readings, take supplies. Bravery is not a replacement for a working capsule.'], actionLabel: 'View worlds', action: 'worlds'},
     dende: {speaker: 'Dende', subtitle: 'A friend on Namek', lines: ['The scouts came across the water. The villagers are hiding, and our Dragon Balls are scattered. Will you help us?'], actionLabel: 'I will help'},
     elder: {speaker: 'Village Elder', subtitle: 'Keeper of a quiet place', lines: ['Strength can break a mountain. Choosing what to protect asks something more of you. Our three Dragon Balls are still out among the islands.'], actionLabel: 'I will search'},

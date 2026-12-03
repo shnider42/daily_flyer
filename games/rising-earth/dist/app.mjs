@@ -8,6 +8,9 @@ import {GameAudio} from './audio.mjs';
 import {segmentCylinderHit,segmentSphereHit} from './physics.mjs';
 import {CompatibilityRenderer} from './compat-renderer.mjs';
 import {BINDING_ACTIONS,DEFAULT_BINDINGS,normalizeBindings,actionForInput,isActionHeld,inputCode,keyName,rebind,bindingIssue,bindingWarning,isBrowserShortcut} from './bindings.mjs';
+import {canonicalNpcId,getCharacterProfile,getCharacterProfiles} from './characters.mjs';
+import {SIDE_OBJECTS,getSideStories,getSideStoryObjective,getNpcJobs,getWorkshopUpgrades,getSideStoryUnlocks} from './side-stories.mjs';
+import {createFieldActivities} from './field-activities.mjs';
 
 const $=id=>document.getElementById(id);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -25,6 +28,7 @@ for(const [key,low,high] of [['volume',0,1],['cameraSensitivity',.2,2.5],['camer
 let state=normalizeState(saved||createNewState()),stats=getStats(state);
 let scene,camera,renderer,world,hero,aura,effects,sun,hemi,clock=0,lastFrame=0,started=false,mode='title',menuTab='journey',menuOrigin='play',touchInput;
 let enemies=[],npcs=[],pickups=[],shots=[],floaters=[],target=null,interactable=null,mouseDrag=null,keys=new Set(),look={x:0,y:0},move={x:0,y:0},heldAttack=false;
+let fieldActivities=null,conversation=null,scanActivity=null,radarOpen=false,npcBubbleClock=0,workshopNpc=null;
 const player={pos:new THREE.Vector3(),motion:new THREE.Vector3(),moveSpeed:0,attackDuration:.43,attackKind:'melee',attackBuffer:0,discTimer:0,discCooldown:0,velocityY:0,face:Math.PI,yaw:.25,pitch:.12,hp:stats.maxHp,ki:stats.maxKi,attackTimer:0,attackCooldown:0,pendingHit:0,combo:0,comboWindow:0,dodge:0,dodgeCooldown:0,dodgeDir:new THREE.Vector3(),hurt:0,invuln:0,charge:false,guard:false,flying:false,flightHeight:18,beamTimer:0,beamCooldown:0,chargingSeconds:0,stepTime:0,combatTime:0};
 const FLIGHT_MIN=3,FLIGHT_START=18,FLIGHT_MAX=100;
 let pointerLocked=false,lockPending=false,lockError=false,lockErrorDetail='',ignoreUnlock=false,suppressBindingClick=false,pendingMenuAction=null,fault=null,lastSessionIssue=null,pauseReason='',cameraManuallyMoved=0,lastNativeRelease=-Infinity;
@@ -65,7 +69,7 @@ function applyResult(result,{silent=false}={}){
   if(state.unlocks.flight&&!oldFlight)toast(touchMode?'Flight unlocked. Open Actions to take to the sky.':'Flight unlocked. '+actionLabel('fly')+' to take to the sky.',7000);
   if(state.wishes&&!oldWish){player.hp=stats.maxHp;player.ki=stats.maxKi;banner('A stronger tomorrow','The seven Dragon Balls have granted your wish.','SHENRON HEARS YOU');effects?.ring(player.pos,0xffd774,10);}
   player.hp=Math.min(player.hp,stats.maxHp);player.ki=Math.min(player.ki,stats.maxKi);
-  updateHUD();saveGame();
+  fieldActivities?.sync(state);updateHUD();saveGame();
   return result;
 }
 function event(ev,opts){return applyResult(dispatchEvent(state,ev),opts);}
@@ -79,6 +83,10 @@ function saveGame(){
 function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));}catch{}}
 function setMode(next){
   resetInput();mode=next;
+  if(!['dialogue','menu'].includes(next))conversation=null;
+  document.body.classList.toggle('in-conversation',next==='dialogue');
+  $('dragon-radar-panel').hidden=next!=='play'||!radarOpen||!stats.radarUnlocked;
+  if(hero)hero.group.visible=!(conversation&&['dialogue','menu'].includes(next));
   if(next!=='play'){releaseCamera();}else{pauseReason='';}
   updateCameraPrompt();
   $('hud').hidden=next==='title'||next==='setup';
@@ -86,8 +94,10 @@ function setMode(next){
   $('title-screen').hidden=next!=='title';
   $('menu').hidden=next!=='menu';$('dialogue').hidden=next!=='dialogue';$('action-sheet').hidden=next!=='actions';$('character-setup').hidden=next!=='setup';
   if(next!=='play'){$('interact-prompt').hidden=true;$('mode-indicator').hidden=true;}
+  if(world)updateHUD();
 }
 function resetInput(){
+  scanActivity=null;const scanStatus=$('activity-status');if(scanStatus)scanStatus.hidden=true;
   pendingMenuAction=null;keys.clear();move.x=move.y=look.x=look.y=0;heldAttack=false;mouseDrag=null;touchInput?.reset();player.charge=false;player.guard=false;player.pendingHit=0;player.beamTimer=0;player.discTimer=0;player.attackBuffer=0;player.motion?.set(0,0,0);pressedActions.clear();if(discCharge)discCharge.visible=false;
 }
 function detectTouch(){return settings.touchMode==='on'||(settings.touchMode==='auto'&&(matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0));}
@@ -123,6 +133,7 @@ function makeLighting(){
   const fill=new THREE.DirectionalLight(0x94d8ee,.65);fill.position.set(40,20,-50);scene.add(fill);
 }
 function clearEntities(){
+  fieldActivities?.dispose();fieldActivities=null;conversation=null;scanActivity=null;workshopNpc=null;
   for(const e of enemies){scene.remove(e.actor.group);e.actor.dispose();}
   for(const n of npcs){scene.remove(n.actor.group);n.actor.dispose();}
   for(const p of pickups){scene.remove(p.group);p.group.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});}
@@ -136,10 +147,10 @@ function buildWorld(id,{fromSave=false}={}){
   player.flying=false;player.velocityY=0;player.yaw=.25;player.pitch=.12;player.face=Math.PI;hero.group.position.copy(player.pos);hero.group.rotation.y=player.face;
   for(const landmark of world.landmarks){
     if(landmark.type==='region'||landmark.type==='boss')continue;
-    let kind=landmark.id==='krillin'?'krillin':landmark.id==='roshi'?'roshi':landmark.id==='piccolo'?'piccolo':landmark.id==='dende'?'dende':landmark.id==='elder'?'elder':landmark.id==='king-kai'?'kingkai':'hero';
+    const kind=canonicalNpcId(landmark.id);
     if(landmark.id==='kaio-travel')continue;
-    const actor=createActor(kind,{outfit:kind==='hero'?'wanderer':undefined,scale:kind==='hero'?.94:1});
-    actor.group.position.set(landmark.x,world.getHeight(landmark.x,landmark.z),landmark.z);actor.group.rotation.y=.1;scene.add(actor.group);npcs.push({...landmark,actor});
+    const actor=createActor(kind),profile=getCharacterProfile(kind);
+    actor.group.position.set(landmark.x,world.getHeight(landmark.x,landmark.z),landmark.z);actor.group.rotation.y=landmark.facing??.1;scene.add(actor.group);npcs.push({...landmark,actor,characterId:kind,profile,bubble:null,barkIndex:0});
   }
   for(const spawn of world.enemySpawns){
     if(spawn.type==='piccolo')continue;
@@ -147,6 +158,7 @@ function buildWorld(id,{fromSave=false}={}){
     addEnemy(spawn);
   }
   for(const p of world.pickups)if(!state.collected.includes(p.id))addPickup(p);
+  fieldActivities=createFieldActivities(scene,world,state);
   hemi.color.set(id==='kaio'?0xf0ddff:id==='namek'?0xcff5c2:0xe4f5ff);hemi.groundColor.set(id==='namek'?0x6d9a93:0x829252);
   sun.color.set(id==='kaio'?0xffd4ed:id==='namek'?0xe6f6bd:0xffebbd);
   updateCamera(1,true);updateHUD();
@@ -434,7 +446,28 @@ function updateEnemies(dt){
     pushOutOfSolids(e.pos,.5);const floor=world.getHeight(e.pos.x,e.pos.z);e.pos.y=e.boss&&player.flying&&e.aggro?lerp(e.pos.y,player.pos.y,1-Math.exp(-dt*2.5)):Math.max(floor,world.waterLevel+.1);
     e.actor.update(dt,{time:clock,moving,moveSpeed:moving*5,attacking:e.attack>0?1-e.attack/.4:0,attackActive:e.attack>0,attackKind:'melee',combo:1,charging:e.windup>0,flying:e.boss&&player.flying&&e.aggro,hurt:e.hurt});
   }
-  for(const npc of npcs){npc.actor.group.visible=!(npc.id==='piccolo'&&enemies.some(e=>e.kind==='piccolo'&&!e.dead));if(npc.actor.group.visible){if(distance(npc.actor.group.position,player.pos)<8)npc.actor.group.rotation.y=Math.atan2(player.pos.x-npc.x,player.pos.z-npc.z);npc.actor.update(dt,{time:clock});}}
+}
+function updateMentors(dt){
+  const cinematic=conversation&&['dialogue','menu'].includes(mode);
+  for(const npc of npcs){
+    const group=npc.actor.group,d=distance(group.position,player.pos);
+    group.visible=!(npc.id==='piccolo'&&enemies.some(e=>e.kind==='piccolo'&&!e.dead));
+    if(!group.visible)continue;
+    const talking=cinematic&&conversation.npc===npc;
+    const face=talking?conversation.cameraYaw-.2:d<8?Math.atan2(player.pos.x-npc.x,player.pos.z-npc.z):(npc.facing??group.rotation.y);
+    group.rotation.y=lerpAngle(group.rotation.y,face,1-Math.exp(-dt*3.5));
+    const head=talking?.2:d<11?Math.atan2(Math.sin(Math.atan2(player.pos.x-npc.x,player.pos.z-npc.z)-group.rotation.y),Math.cos(Math.atan2(player.pos.x-npc.x,player.pos.z-npc.z)-group.rotation.y)):0;
+    npc.actor.update(dt,{time:clock,talking,activity:npc.activity&&npc.activity!=='idle'?npc.activity:npc.profile.activity,lookYaw:head,lookPitch:talking?-.035:0});
+    if(npc.bubble){npc.bubble.life-=dt;if(npc.bubble.life<=0)npc.bubble=null;}
+  }
+  if(mode==='play'&&player.combatTime<=0){
+    npcBubbleClock-=dt;
+    if(npcBubbleClock<=0){
+      const near=npcs.filter(n=>n.actor.group.visible&&distance(n.actor.group.position,player.pos)<10&&n.profile.barks?.length).sort((a,b)=>distance(a.actor.group.position,player.pos)-distance(b.actor.group.position,player.pos))[0];
+      if(near){near.bubble={text:near.profile.barks[near.barkIndex++%near.profile.barks.length],life:4.8};npcBubbleClock=23;}
+      else npcBubbleClock=2;
+    }
+  }
 }
 function updateShots(dt){
   for(let i=shots.length-1;i>=0;i--){
@@ -443,6 +476,7 @@ function updateShots(dt){
     for(const collider of world.colliders||[]){const t=segmentCylinderHit(prev,next,collider,world.getHeight(collider.x,collider.z)-.5,isDisc?.55:.12);if(t<1)contacts.push({kind:'solid',t,collider});}
     if(s.enemy){const t=segmentSphereHit(prev,next,player.pos.clone().add(new THREE.Vector3(0,1.2,0)),.9);if(t<1)contacts.push({kind:'player',t});}
     else for(const enemy of enemies){if(enemy.dead||s.hitEnemies?.has(enemy.id))continue;const t=segmentSphereHit(prev,next,enemy.pos.clone().add(new THREE.Vector3(0,1.2,0)),isDisc?1.05:.9);if(t<1)contacts.push({kind:'enemy',t,enemy});}
+    if(fieldActivities)contacts.push(...fieldActivities.contacts(prev,next,s));
     contacts.sort((a,b)=>a.t-b.t);let stopped=false,impact=null;
     for(const contact of contacts){
       impact=prev.clone().lerp(next,contact.t);
@@ -453,6 +487,15 @@ function updateShots(dt){
         stopped=true;break;
       }
       if(contact.kind==='player'){damagePlayer(s.damage,prev);stopped=true;break;}
+      if(contact.kind==='equipment'){
+        s.hitEquipment??=new Set();s.hitEquipment.add(contact.object.id);fieldActivities.hit(contact.object);
+        if(isDisc){
+          const recorded=event({type:'side-technique-hit',id:contact.object.id,world:state.world,technique:'disc'},{silent:contact.object.done});
+          if(recorded.success){audio.play('pickup');effects.ring(contact.object.center,0xffe6a6,1.2);}
+          s.pierceLeft--;if(s.pierceLeft>0)continue;
+        }else if(!contact.object.done)toast('Precision practice: hit the frame with Destructo Disc.',1700);
+        stopped=true;break;
+      }
       if(contact.enemy.dead)continue;
       damageEnemy(contact.enemy,s.damage,isDisc?2:.8,isDisc?0xffe699:0x9beaff);
       if(isDisc){s.hitEnemies.add(contact.enemy.id);s.pierceLeft--;if(s.pierceLeft>0)continue;}
@@ -469,6 +512,12 @@ function updateCamera(dt,instant=false){
   if(mode==='title'||mode==='setup'){
     const t=titleOrbit;cameraGoal.set(19+Math.sin(t*.025)*1.2,world.getHeight(10,60)+7,73+Math.cos(t*.025));lookAt.set(-9,world.getHeight(0,42)+2,45);
     if(innerWidth<600){cameraGoal.set(19,world.getHeight(10,60)+5,73);lookAt.set(8,world.getHeight(0,42)+3.6,48);}
+  }else if(conversation&&['dialogue','menu'].includes(mode)){
+    const n=conversation.npc,base=n.actor.group.position,height=n.actor.height,angle=conversation.cameraYaw;
+    const d=innerWidth<600?4.5:3.65;
+    cameraGoal.set(base.x+Math.sin(angle)*d,base.y+height*.76,base.z+Math.cos(angle)*d);
+    cameraGoal.y=Math.max(cameraGoal.y,world.getHeight(cameraGoal.x,cameraGoal.z)+1.2);
+    lookAt.set(base.x,base.y+height*(innerWidth<600?.35:.36),base.z);
   }else{
     if(target&&!target.dead&&cameraManuallyMoved<=0){const desired=Math.atan2(player.pos.x-target.pos.x,player.pos.z-target.pos.z);player.yaw=lerpAngle(player.yaw,desired,1-Math.exp(-dt*3));}
     const d=settings.cameraDistance*(player.flying?1.25:1),cp=Math.cos(player.pitch),shoulder=.65;
@@ -489,7 +538,7 @@ function project(pos){
 }
 function renderLabels(dt){
   labelCtx.clearRect(0,0,innerWidth,innerHeight);
-  if(mode==='title'||mode==='setup')return;
+  if(mode==='title'||mode==='setup'||mode==='dialogue'||conversation&&mode==='menu')return;
   labelCtx.textAlign='center';labelCtx.textBaseline='middle';
   const drawText=(text,x,y,color='#ffedc5',size=12)=>{
     labelCtx.font='700 '+size+'px Arial';labelCtx.lineWidth=3;labelCtx.strokeStyle='#163b36dd';labelCtx.strokeText(text,x,y);labelCtx.fillStyle=color;labelCtx.fillText(text,x,y);
@@ -498,8 +547,27 @@ function renderLabels(dt){
     if(!n.actor.group.visible)continue;const d=distance(player.pos,n.actor.group.position);if(d>35)continue;
     const p=project(n.actor.group.position.clone().add(new THREE.Vector3(0,n.actor.height+.7,0)));if(!p.visible)continue;
     const quest=getActiveQuest(state),isQuest=quest.npc===n.id||quest.x===n.x&&quest.z===n.z;
-    drawText(isQuest?'◆':'◇',p.x,p.y-17,isQuest?'#ffd17e':'#d0eee0',19);
-    if(d<18)drawText(NPC_NAMES[n.id]||n.npc||n.name,p.x,p.y,touchMode? '#fff1cc':'#fff6db',touchMode?11:12);
+    const jobs=getNpcJobs(state,n.characterId),ready=jobs.some(j=>j.status==='ready'),available=jobs.some(j=>j.status==='available');
+    drawText(isQuest?'◆':ready?'✓':available?'!':'◇',p.x,p.y-17,isQuest?'#ffd17e':ready||available?'#95e8d4':'#d0eee0',19);
+    if(d<18)drawText(n.profile.name,p.x,p.y,touchMode?'#fff1cc':'#fff6db',touchMode?11:12);
+    if(n.bubble&&d<12&&mode==='play'){
+      labelCtx.font='600 12px Arial';const words=n.bubble.text.split(' '),lines=[];let line='';
+      for(const word of words){const next=line?line+' '+word:word;if(labelCtx.measureText(next).width>230&&line){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);
+      const width=250,height=lines.length*17+18,x=clamp(p.x-width/2,12,innerWidth-width-12),y=Math.max(18,p.y-42-height);
+      labelCtx.fillStyle='#132e31ed';labelCtx.fillRect(x,y,width,height);labelCtx.fillStyle=n.profile.color;labelCtx.fillRect(x,y,3,height);labelCtx.textAlign='left';
+      lines.forEach((text,i)=>{labelCtx.fillStyle='#f2f0dc';labelCtx.fillText(text,x+12,y+16+i*17);});labelCtx.textAlign='center';
+    }
+  }
+  for(const object of fieldActivities?.objects||[]){
+    if(!object.group.visible||object.done||distance(player.pos,object.pos)>16)continue;
+    const fp=project(object.center.clone().add(new THREE.Vector3(0,.75,0)));if(!fp.visible)continue;
+    drawText(object.kind==='precision'?'◎':object.kind==='checkpoint'?'◇':'◆',fp.x,fp.y,object.kind==='precision'?'#f2c471':'#a4f0df',16);
+    if(distance(player.pos,object.pos)<7)drawText(object.name,fp.x,fp.y+17,'#e2fff1',11);
+  }
+  const request=currentRequest();
+  if(request&&request.world===state.world&&Math.hypot(player.pos.x-request.x,player.pos.z-request.z)>7){
+    const rp=project(new THREE.Vector3(request.x,world.getHeight(request.x,request.z)+4.6,request.z));
+    if(rp.visible){drawText('◇',rp.x,rp.y,'#94ecd7',21);drawText(Math.round(Math.hypot(player.pos.x-request.x,player.pos.z-request.z))+' m',rp.x,rp.y+17,'#c8ffeb',10);}
   }
   for(const e of enemies){
     if(e.dead||!e.actor.group.visible)continue;const d=distance(player.pos,e.pos);if(d>27&&target!==e)continue;
@@ -539,8 +607,10 @@ function drawRadar(ctx=radarCtx,size=256,full=false){
   const point=(x,z)=>({x:half+(x-center.x)*scale,y:half+(z-center.z)*scale});
   for(const landmark of world.landmarks){const p=point(landmark.x,landmark.z);ctx.fillStyle=landmark.type==='region'?'#e5e2bc':'#d0f2e5';ctx.beginPath();ctx.arc(p.x,p.y,full?4:3,0,Math.PI*2);ctx.fill();if(full){ctx.fillStyle='#eef2cf';ctx.strokeStyle='#1c453c';ctx.lineWidth=3;ctx.font='600 10px Arial';ctx.textAlign='center';ctx.strokeText(landmark.name,p.x,p.y-10);ctx.fillText(landmark.name,p.x,p.y-10);}}
   for(const e of enemies){if(e.dead||e.kind==='dummy')continue;const p=point(e.pos.x,e.pos.z);ctx.fillStyle=e.boss?'#ffb079':'#ee917c';ctx.beginPath();ctx.arc(p.x,p.y,e.boss?4:2.5,0,Math.PI*2);ctx.fill();}
-  for(const b of pickups){if(b.type!=='dragonball')continue;if(!full&&distance(player.pos,b.group.position)>45)continue;const p=point(b.x,b.z);ctx.fillStyle='#ffc45f';ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();}
+  for(const b of pickups){if(b.type!=='dragonball')continue;if(distance(player.pos,b.group.position)>(stats.radarUnlocked?stats.radarRange:20))continue;const p=point(b.x,b.z);ctx.fillStyle='#ffc45f';ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();}
   const quest=getActiveQuest(state);if(!quest.complete&&quest.world===state.world){const q=point(quest.x,quest.z);ctx.strokeStyle='#ffe29d';ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x,q.y,7,0,Math.PI*2);ctx.stroke();}
+  const request=currentRequest();if(request&&request.world===state.world){const p=point(request.x,request.z);ctx.strokeStyle='#9af5da';ctx.lineWidth=2;ctx.strokeRect(p.x-5,p.y-5,10,10);}
+  if(full)for(const o of fieldActivities?.objects||[]){if(o.done)continue;const p=point(o.x,o.z);ctx.fillStyle=o.kind==='precision'?'#f4ce83':'#a9e7d6';ctx.fillRect(p.x-2,p.y-2,4,4);}
   const p=point(player.pos.x,player.pos.z);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-player.face);ctx.beginPath();ctx.moveTo(0,7);ctx.lineTo(-4,-4);ctx.lineTo(0,-2);ctx.lineTo(4,-4);ctx.closePath();ctx.fillStyle='#fff9d0';ctx.strokeStyle='#173b3a';ctx.lineWidth=1.3;ctx.fill();ctx.stroke();ctx.restore();
   if(!full){ctx.strokeStyle='#f4e8be55';ctx.lineWidth=1;ctx.beginPath();ctx.arc(half,half,half-11,0,Math.PI*2);ctx.stroke();}ctx.restore();
 }
@@ -554,6 +624,8 @@ function updateHUD(){
   let closest=world.landmarks.reduce((best,n)=>!best||Math.hypot(n.x-player.pos.x,n.z-player.pos.z)<Math.hypot(best.x-player.pos.x,best.z-player.pos.z)?n:best,null);
   $('region-name').textContent=closest?.name.toUpperCase()||'WILDERNESS';
   $('quest-title').textContent=quest.title;$('quest-objective').textContent=quest.detail||quest.objective;$('quest-distance').textContent=quest.complete?'':quest.world===state.world?Math.round(Math.hypot(player.pos.x-quest.x,player.pos.z-quest.z))+' m · '+(quest.target>1?Math.floor(quest.progress)+' / '+quest.target:'Track the gold marker'):'On '+(WORLD_META[quest.world]?.name||quest.world);
+  const request=currentRequest();$('request-hud').hidden=!request||mode!=='play';
+  if(request){$('request-title').textContent=request.title;$('request-objective').textContent=request.ready?'Return to the mentor':request.detail||request.objective;$('request-distance').textContent=request.world===state.world?Math.round(Math.hypot(player.pos.x-request.x,player.pos.z-request.z))+' m · '+(request.ready?'Reward ready':'Track the mint marker'):'On '+WORLD_META[request.world].name;}
   $('disc-ability').classList.toggle('locked',!state.unlocks.disc);
   $('ki-ability').classList.toggle('locked',!state.unlocks.kiBlast);$('flight-ability').classList.toggle('locked',!state.unlocks.flight);
   $('target-hud').hidden=!target||target.dead;
@@ -564,48 +636,171 @@ function updateHUD(){
   for(const n of npcs){const d=distance(player.pos,n.actor.group.position);if(n.actor.group.visible&&d<best&&Math.abs(player.pos.y-n.actor.group.position.y)<3){interactable=n;best=d;}}
   const gate=world.landmarks.find(n=>n.id==='kaio-travel'&&Math.hypot(n.x-player.pos.x,n.z-player.pos.z)<4);
   if(gate)interactable=gate;
+  for(const object of fieldActivities?.objects||[]){
+    if(!object.group.visible||object.done&&['component','supply','checkpoint'].includes(object.kind))continue;
+    const d=distance(player.pos,object.pos);
+    if(d<Math.min(best,2.9)&&Math.abs(player.pos.y-object.pos.y)<2){interactable={id:object.id,field:true,object};best=d;}
+  }
   $('interact-prompt').hidden=!interactable||mode!=='play';
-  if(interactable)$('interact-label').textContent=interactable.id==='kaio-travel'?'Return to the worlds':'Talk to '+(NPC_NAMES[interactable.id]||interactable.npc||interactable.name);
+  if(interactable)$('interact-label').textContent=scanActivity?'Cancel survey':interactable.field?(interactable.object.kind==='scan'?'Survey station':interactable.object.kind==='precision'?'Precision practice':interactable.object.kind==='checkpoint'?'Training checkpoint':'Recover '+interactable.object.name):interactable.id==='kaio-travel'?'Return to the worlds':'Talk to '+(NPC_NAMES[interactable.id]||interactable.npc||interactable.name);
   if(mode==='play')for(const n of world.landmarks)if(Math.hypot(player.pos.x-n.x,player.pos.z-n.z)<10&&!state.discoveries.includes(n.id)){
     // Update locally first to avoid recursively re-entering this discovery.
     const res=dispatchEvent(state,{type:'discover',id:n.id,name:n.name});state=res.state;stats=getStats(state);for(const msg of res.notices)toast(msg);if(res.rewards.some(r=>r.type==='level')){player.hp=stats.maxHp;player.ki=stats.maxKi;audio.play('level');}saveGame();
   }
-  drawRadar();
+  drawRadar();updateDragonRadar();
+}
+function currentRequest(){return getSideStoryObjective({...state,position:{x:player.pos.x,z:player.pos.z}});}
+function endConversation(){conversation=null;setMode('play');requestCamera();}
+function showConversation(npc){
+  if(!npc?.actor)return;
+  const id=canonicalNpcId(npc.id),profile=getCharacterProfile(id),dialogue=getDialogue(state,id);
+  conversation={npc,id,profile,dialogue,lines:dialogue.lines,index:0,kind:'main',topic:'',cameraYaw:npc.actor.group.rotation.y+.2};
+  npc.bubble=null;setMode('dialogue');renderConversation();
+}
+function conversationLines(lines,{kind='topic',title='',jobId=null}={}){
+  if(!conversation)return;
+  Object.assign(conversation,{lines:lines.filter(Boolean),index:0,kind,topic:title,jobId});renderConversation();
+}
+function showJobConversation(id){
+  const job=getNpcJobs(state,conversation.id).find(j=>j.id===id);if(!job)return;
+  const line=job.status==='complete'?job.completeLine:job.status==='ready'?job.readyLine:job.status==='active'?job.progressLine:job.status==='locked'?job.requirement:job.intro;
+  conversationLines([line,job.status==='locked'?null:`${job.objective} ${job.status==='active'?job.detail:job.status==='complete'?'Request complete.':job.rewardLabel}`],{kind:'job',title:job.title,jobId:id});
+}
+function renderConversation(){
+  if(!conversation)return;
+  const c=conversation,profile=c.profile,final=c.index>=c.lines.length-1;
+  $('dialogue').style.setProperty('--speaker-color',profile.color);
+  $('dialogue-name').textContent=profile.name;$('dialogue-role').textContent=profile.title;
+  $('dialogue-page').textContent=(c.topic?c.topic+' · ':'')+(c.index+1)+' / '+c.lines.length;
+  $('dialogue-text').textContent=c.lines[c.index]||'';
+  const actions=$('dialogue-actions');actions.replaceChildren();
+  const primary=document.createElement('button');primary.className='small-button';primary.dataset.dialoguePrimary='true';
+  if(!final){primary.textContent='Continue';primary.onclick=()=>{c.index++;renderConversation();};}
+  else if(c.kind==='main'){primary.textContent=c.dialogue.actionLabel||'Continue';primary.onclick=finishMainConversation;}
+  else if(c.kind==='job'){
+    const job=getNpcJobs(state,c.id).find(j=>j.id===c.jobId);
+    primary.textContent=job?.status==='available'?'Accept request':job?.status==='ready'?'Turn in request':job?.status==='active'?'Track request':'Back to conversation';
+    primary.onclick=()=>{
+      if(!job)return;
+      if(['available','ready','active'].includes(job.status)){
+        const type=job.status==='available'?'side-accept':job.status==='ready'?'side-turn-in':'side-track';
+        const result=event({type,id:job.id,npc:c.id,world:state.world});
+        if(result.success){if(type==='side-turn-in'){audio.play('level');conversationLines([job.completeLine,job.rewardLabel],{title:'Request complete'});}else endConversation();}
+      }else showConversation(c.npc);
+    };
+  }else{primary.textContent='Back to conversation';primary.onclick=()=>showConversation(c.npc);}
+  actions.append(primary);
+  const leave=document.createElement('button');leave.className='subtle';leave.textContent='Leave';leave.onclick=endConversation;actions.append(leave);
+  const topics=$('dialogue-topics');topics.innerHTML='<small>ASK ABOUT</small>';
+  function topicButton(label,callback,badge=''){
+    const b=document.createElement('button');b.textContent=label;
+    if(badge){const tag=document.createElement('span');tag.textContent=badge;b.append(tag);}
+    b.onclick=callback;topics.append(b);
+  }
+  for(const topic of profile.topics)topicButton(topic.label,()=>conversationLines(topic.lines,{title:topic.label}));
+  for(const job of getNpcJobs(state,c.id))topicButton(job.title,()=>showJobConversation(job.id),{locked:'Later',available:'New request',active:job.detail,ready:'Ready',complete:'Complete'}[job.status]);
+  if(c.id==='bulma'){
+    topicButton('Capsule Workshop',()=>{workshopNpc=c.npc;openMenu('workshop');},stats.workshopUnlocked?'Open':'Field tests needed');
+    topicButton('Travel routes',()=>openMenu('worlds'));
+  }
+  if(['roshi','kingkai'].includes(c.id))topicButton('Training disciplines',()=>openMenu('training'));
+  if(['roshi','dende','bulma'].includes(c.id))topicButton('Buy a Senzu bean',()=>{event({type:'buy-senzu'});renderConversation();},'60 Zeny · '+state.inventory.zeny+' held');
+  primary.focus({preventScroll:true});
+}
+function finishMainConversation(){
+  if(!conversation)return;
+  const c=conversation,id=c.id,dialogue=c.dialogue,npc=c.npc;
+  event({type:'talk',id});
+  if(dialogue.action==='spar'){
+    endConversation();let e=enemies.find(e=>e.kind==='piccolo'&&!e.dead);if(!e)e=addEnemy({id:'piccolo-trial',type:'piccolo',x:-65,z:-65,level:4,boss:true});e.aggro=true;e.cooldown=2.3;target=e;player.hp=stats.maxHp;player.ki=stats.maxKi;player.pos.add(new THREE.Vector3(0,0,5));toast('Watch for the red wind-up. Dodge or guard, then counter.',5000);
+  }else if(dialogue.action==='worlds')openMenu('worlds');
+  else if(dialogue.action==='training')openMenu('training');
+  else{if(['roshi','dende','kingkai'].includes(id)){player.hp=stats.maxHp;player.ki=stats.maxKi;}endConversation();}
+  saveGame();updateHUD();
 }
 function interact(){
-  if(!interactable||mode!=='play')return;
+  if(mode!=='play')return;
+  if(scanActivity){scanActivity=null;toast('Survey cancelled.',1400);return;}
+  if(!interactable)return;
+  if(interactable.field){interactWithField(interactable.object);return;}
   if(interactable.id==='kaio-travel'){openMenu('worlds');return;}
-  const npc=interactable,id=npc.id==='namek-capsule'?'bulma':npc.id==='king-kai'?'kingkai':npc.id,dialogue=getDialogue(state,id);
-  setMode('dialogue');$('dialogue-name').textContent=dialogue.speaker;$('dialogue-role').textContent=dialogue.subtitle.toUpperCase();$('dialogue-text').textContent=dialogue.lines.join(' ');
-  const icon={roshi:'亀',piccolo:'魔',kingkai:'界',dende:'✦',elder:'✦',capsule:'C',bulma:'C'}[id]||'✦';document.querySelector('.dialogue-portrait').textContent=icon;
-  const actions=$('dialogue-actions');actions.replaceChildren();const button=document.createElement('button');button.className='small-button';button.textContent=dialogue.actionLabel||'Continue';
-  button.onclick=()=>{
-    event({type:'talk',id});
-    if(dialogue.action==='spar'){
-      setMode('play');let e=enemies.find(e=>e.kind==='piccolo'&&!e.dead);if(!e)e=addEnemy({id:'piccolo-trial',type:'piccolo',x:-65,z:-65,level:4,boss:true});e.aggro=true;e.cooldown=2.3;target=e;player.hp=stats.maxHp;player.ki=stats.maxKi;player.pos.add(new THREE.Vector3(0,0,5));toast('Watch for the red wind-up. Dodge or guard, then counter.',5000);
-    }else if(dialogue.action==='worlds')openMenu('worlds');
-    else if(dialogue.action==='training')openMenu('training');
-    else{if(['roshi','dende','kingkai'].includes(id)){player.hp=stats.maxHp;player.ki=stats.maxKi;}setMode('play');}
-    saveGame();if(mode==='play')requestCamera();
-  };actions.append(button);
-  if(['roshi','dende','capsule','bulma'].includes(id)){const supply=document.createElement('button');supply.className='small-button';supply.textContent='Senzu · 60 Zeny';supply.onclick=()=>event({type:'buy-senzu'});actions.append(supply);}
-  const close=document.createElement('button');close.className='subtle';close.textContent='Leave';close.onclick=()=>{setMode('play');requestCamera();};actions.append(close);button.focus();
+  showConversation(interactable);
+}
+function interactWithField(object){
+  if(object.kind==='scan'){
+    if(!stats.radarUnlocked){toast('Bulma can repair a Dragon Radar for you at the Capsule Outpost.');return;}
+    if(object.done){toast('This station’s reading is already recorded.');return;}
+    scanActivity={object,elapsed:0,duration:1.8,origin:player.pos.clone()};player.charge=false;player.guard=false;
+    effects.ring(object.center,0x7be9dc,1.5);audio.play('charge');
+  }else if(['component','supply'].includes(object.kind)){
+    const result=event({type:'side-collect',id:object.id,world:state.world});
+    if(result.success){effects.burst(object.center,0x8ce4d2,.65);audio.play('pickup');}
+  }else if(object.kind==='precision')toast(object.done?'A clean hit is already recorded. This frame stays available for practice.':'Use Destructo Disc to hit the center of this frame. A blast does not count.');
+  else if(object.kind==='checkpoint')toast(object.done?'This training post is recorded.':'Pass between the posts on foot to record this training checkpoint.');
+}
+function updateFieldActivities(dt){
+  if(!fieldActivities)return;
+  if(scanActivity){
+    const scan=scanActivity;
+    if(player.pos.distanceTo(scan.origin)>.65||player.hurt>0||player.attackTimer>0||player.flying){scanActivity=null;toast('Survey interrupted. Stand still beside the station to take a reading.',2400);}
+    else{scan.elapsed+=dt;if(scan.elapsed>=scan.duration){scanActivity=null;const result=event({type:'side-scan',id:scan.object.id,world:state.world});if(result.success){effects.ring(scan.object.center,0x9bffe0,2);audio.play('pickup');}}}
+  }
+  for(const object of fieldActivities.objects){
+    if(object.kind!=='checkpoint'||object.done||player.flying)continue;
+    if(distance(player.pos,object.pos)<2&&Math.abs(player.pos.y-object.pos.y)<1.3){event({type:'side-checkpoint',id:object.id,world:state.world});audio.play('pickup');effects.ring(object.pos,0xf2c87f,1.4);}
+  }
+  $('activity-status').hidden=!scanActivity;
+  if(scanActivity){$('activity-label').textContent='Surveying '+scanActivity.object.name;$('activity-fill').style.width=Math.min(100,scanActivity.elapsed/scanActivity.duration*100)+'%';$('activity-hint').textContent='Hold still · '+primaryLabel('interact')+' to cancel';}
+}
+function renderRequests(){
+  const jobs=getSideStories(state),active=jobs.filter(j=>['active','ready'].includes(j.status));
+  const statusName={locked:'Not yet available',available:'Speak with the mentor',active:'In progress',ready:'Return to the mentor',complete:'Complete'};
+  $('menu-content').innerHTML='<div class="requests-intro"><span class="overline">PEOPLE & FIELDWORK</span><h3>There is more to a world than the next fight.</h3><p>Optional requests stay separate from the main journey. Speak with a mentor to accept a request, then return for its reward.</p><div class="request-totals"><strong>'+active.length+' active</strong><span>'+jobs.filter(j=>j.status==='complete').length+' / '+jobs.length+' complete</span></div></div><div class="request-list">'+jobs.map(job=>'<article class="request-row '+job.status+'"><div class="request-person">'+escapeHTML(getCharacterProfile(job.npc).name)+'<small>'+escapeHTML(WORLD_META[job.world].name)+'</small></div><div class="request-copy"><span class="request-state">'+statusName[job.status]+'</span><h3>'+escapeHTML(job.title)+'</h3><p>'+escapeHTML(job.description)+'</p><strong>'+escapeHTML(job.status==='locked'?job.requirement:job.status==='ready'?'Return to '+getCharacterProfile(job.npc).name:job.status==='complete'?'Reward received':job.detail)+'</strong><small>'+escapeHTML(job.rewardLabel)+'</small></div>'+(['active','ready'].includes(job.status)?'<button class="small-button" data-track-job="'+job.id+'">'+(job.tracked?'Tracking':'Track')+'</button>':'')+'</article>').join('')+'</div><h4>THE PEOPLE YOU MEET</h4><div class="people-notes">'+getCharacterProfiles().map(profile=>'<div><strong style="color:'+profile.color+'">'+escapeHTML(profile.name)+'</strong><small>'+escapeHTML(profile.shortRole)+'</small><p>'+escapeHTML(profile.description)+'</p></div>').join('')+'</div>';
+  document.querySelectorAll('[data-track-job]').forEach(b=>b.onclick=()=>{event({type:'side-track',id:b.dataset.trackJob});renderRequests();});
+}
+function renderWorkshop(){
+  const upgrades=getWorkshopUpgrades(state),atWorkshop=workshopNpc&&npcs.includes(workshopNpc)&&canonicalNpcId(workshopNpc.id)==='bulma'&&distance(player.pos,workshopNpc.actor.group.position)<7;
+  $('menu-content').innerHTML='<div class="workshop-heading"><span class="overline">BULMA’S WORKBENCH</span><h3>Make your equipment keep up.</h3><p>'+(!atWorkshop?'Visit Bulma at the Capsule Outpost or Namek landing camp.':!stats.workshopUnlocked?'Finish Bulma’s radar-repair and Earth calibration requests to open the workshop.':'Capsule upgrades improve the kit you already carry. Installation is immediate; every design has a fixed rank limit.')+'</p><strong>'+state.inventory.zeny+' Zeny available</strong></div><div class="workshop-list">'+upgrades.map(u=>'<article class="workshop-row"><div><span class="overline">RANK '+u.rank+' / '+u.maxRank+'</span><h3>'+escapeHTML(u.name)+'</h3><p>'+escapeHTML(u.description)+'</p><span class="workshop-pips">'+('●'.repeat(u.rank))+('○'.repeat(u.maxRank-u.rank))+'</span></div><button class="small-button" data-workshop="'+u.id+'" '+(!u.available||!atWorkshop?'disabled':'')+'>'+(u.maxed?'Fully upgraded':u.locked?'Complete field tests':'Install · '+u.cost+' Zeny')+'</button></article>').join('')+'</div><p class="control-info">Repairs and upgrades are saved with your adventure. Your flight, techniques, and main journey still come from training.</p>';
+  document.querySelectorAll('[data-workshop]').forEach(b=>b.onclick=()=>{if(!atWorkshop)return;const before=getStats(state),result=event({type:'workshop-buy',id:b.dataset.workshop});if(result.success){player.hp=Math.min(stats.maxHp,player.hp+Math.max(0,stats.maxHp-before.maxHp));player.ki=Math.min(stats.maxKi,player.ki+Math.max(0,stats.maxKi-before.maxKi));audio.play('pickup');}renderMenu();});
+}
+function toggleDragonRadar(){
+  if(!stats.radarUnlocked){toast('Help Bulma repair the Dragon Radar at the Capsule Outpost.');return;}
+  radarOpen=!radarOpen;updateDragonRadar();
+}
+function updateDragonRadar(){
+  $('open-radar').hidden=!stats.radarUnlocked||mode!=='play';$('dragon-radar-panel').hidden=!radarOpen||!stats.radarUnlocked||mode!=='play';
+  if($('dragon-radar-panel').hidden)return;
+  const ctx=$('dragon-radar').getContext('2d'),size=280,half=140,range=stats.radarRange||80,scale=126/range;
+  ctx.clearRect(0,0,size,size);ctx.fillStyle='#123c2a';ctx.fillRect(0,0,size,size);
+  ctx.save();ctx.beginPath();ctx.arc(half,half,130,0,Math.PI*2);ctx.clip();ctx.fillStyle='#417e42';ctx.fillRect(0,0,size,size);
+  ctx.strokeStyle='#a9db8a50';ctx.lineWidth=1;
+  for(let i=-3;i<=3;i++){ctx.beginPath();ctx.moveTo(half+i*35,0);ctx.lineTo(half+i*35,size);ctx.stroke();ctx.beginPath();ctx.moveTo(0,half+i*35);ctx.lineTo(size,half+i*35);ctx.stroke();}
+  const pulse=(clock*.45)%1;ctx.beginPath();ctx.arc(half,half,pulse*130,0,Math.PI*2);ctx.strokeStyle='rgba(193,250,151,'+(1-pulse)*.55+')';ctx.stroke();
+  const signals=pickups.filter(p=>p.type==='dragonball').map(p=>({p,d:distance(player.pos,p.group.position)})).sort((a,b)=>a.d-b.d),nearby=signals.filter(s=>s.d<=range);
+  for(const {p,d} of nearby){const x=half+(p.x-player.pos.x)*scale,y=half+(p.z-player.pos.z)*scale;ctx.fillStyle='#ffe997';ctx.shadowColor='#e9ed83';ctx.shadowBlur=9;ctx.beginPath();ctx.arc(x,y,4.5+Math.sin(clock*4)*.6,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;if(stats.radarPrecision>=2){ctx.font='bold 13px Arial';ctx.fillText(String(p.stars||'?')+'★',x+8,y-6);}}
+  ctx.save();ctx.translate(half,half);ctx.rotate(-player.yaw);ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(-5,6);ctx.lineTo(5,6);ctx.closePath();ctx.fillStyle='#efffd6';ctx.fill();ctx.restore();ctx.restore();
+  ctx.strokeStyle='#d5e9ba';ctx.lineWidth=3;ctx.beginPath();ctx.arc(half,half,131,0,Math.PI*2);ctx.stroke();
+  ctx.fillStyle='#ecfbd1';ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillText('N',half,20);ctx.textAlign='left';
+  const nearest=nearby[0];
+  if(nearest){const dx=nearest.p.x-player.pos.x,dz=nearest.p.z-player.pos.z,angle=Math.atan2(dx,-dz);const bearing=['N','NE','E','SE','S','SW','W','NW'][((Math.round(angle/(Math.PI/4))%8)+8)%8];$('radar-reading').textContent=stats.radarPrecision>0?Math.round(nearest.d)+' m · '+bearing+' · '+nearby.length+' signal'+(nearby.length===1?'':'s'):'Signal detected · about '+Math.max(10,Math.round(nearest.d/10)*10)+' m';}
+  else $('radar-reading').textContent=signals.length?'No signal within '+range+' m.':'All known signals recovered in this world.';
+  $('radar-spec').textContent=range+' m receiver · '+['Basic readout','Direction finder','Star identification'][stats.radarPrecision||0]+' · North up';
 }
 function openMenu(tab='journey'){
-  menuOrigin=mode==='title'?'title':'play';menuTab=tab;setMode('menu');renderMenu();saveGame();$('close-menu').focus();
+  menuOrigin=mode==='title'?'title':mode==='dialogue'&&conversation?'dialogue':'play';menuTab=tab;setMode('menu');renderMenu();saveGame();$('close-menu').focus();
 }
-function closeMenu(){cancelKeyCapture();setMode(menuOrigin==='title'?'title':'play');if(mode==='play')requestCamera();}
+function closeMenu(){cancelKeyCapture();setMode(menuOrigin==='title'?'title':menuOrigin==='dialogue'&&conversation?'dialogue':'play');if(mode==='dialogue')renderConversation();if(mode==='play')requestCamera();}
 function renderMenu(){
-  const title={journey:'Your journey',training:'Build your strength',worlds:'Beyond the horizon',settings:'Make it yours'};
+  const title={journey:'Your journey',requests:'People & requests',workshop:'Capsule Workshop',training:'Build your strength',worlds:'Beyond the horizon',settings:'Make it yours'};
   $('menu-heading').textContent=title[menuTab];$('pause-reason').textContent=pauseReason;$('pause-reason').hidden=!pauseReason;
   document.querySelectorAll('#menu-tabs button').forEach(b=>{b.classList.toggle('active',b.dataset.tab===menuTab);b.setAttribute('aria-selected',b.dataset.tab===menuTab);});
   if(!started&&menuTab!=='settings'){$('menu-content').innerHTML='<h3>Your journey is waiting.</h3><p>Start your adventure to discover your training, journal, and worlds.</p>';return;}
-  if(menuTab==='journey')renderJourney();if(menuTab==='training')renderTraining();if(menuTab==='worlds')renderWorlds();if(menuTab==='settings')renderSettings();
+  if(menuTab==='journey')renderJourney();if(menuTab==='requests')renderRequests();if(menuTab==='workshop')renderWorkshop();if(menuTab==='training')renderTraining();if(menuTab==='worlds')renderWorlds();if(menuTab==='settings')renderSettings();
   $('menu-save').textContent=started?'Level '+state.level+' · '+state.inventory.zeny+' Zeny · '+state.inventory.senzu+' Senzu beans':'Progress saves on this device.';
 }
 function renderJourney(){
   const q=getActiveQuest(state),journal=getJournal(state);
-  $('menu-content').innerHTML='<div class="journey-grid"><div><div class="current-quest"><span class="overline">'+escapeHTML(q.chapter||'YOUR JOURNEY')+'</span><h3>'+escapeHTML(q.title)+'</h3><p>'+escapeHTML(q.description)+'</p><strong>'+escapeHTML(q.detail||q.objective)+'</strong><div class="quest-progress"><i style="width:'+(q.ratio*100)+'%"></i></div><small>'+(q.target?Math.floor(q.progress)+' / '+q.target:'Free exploration')+'</small></div><h4>THE PATH SO FAR</h4>'+journal.filter(x=>x.status!=='locked').slice(-5).map(j=>'<div class="journal-entry '+j.status+'"><span>'+(j.status==='complete'?'✓':'◆')+'</span><span>'+escapeHTML(j.title)+'</span></div>').join('')+'<h4>THE DRAGON BALLS</h4><p>Earth: '+state.inventory.dragonballs.length+' / 7<br>Namek: '+state.inventory.namekDragonballs.length+' / 3</p><small>Orange signals mark Dragon Balls. Gather all seven on Earth for a permanent wish.</small></div><div><div class="map-frame"><canvas id="world-map" width="480" height="480" aria-label="Map of current world"></canvas></div><div class="map-legend"><span>Journey & Dragon Balls</span><span>Mentors & landmarks</span><span>Enemies</span></div><h4>'+escapeHTML(WORLD_META[state.world].name.toUpperCase())+'</h4><p>'+escapeHTML(WORLD_META[state.world].subtitle)+'</p><small>Explore on foot, learn from the masters, and earn flight. Your map shows the whole current region.</small></div></div>';drawMap();
+  $('menu-content').innerHTML='<div class="journey-grid"><div><div class="current-quest"><span class="overline">'+escapeHTML(q.chapter||'YOUR JOURNEY')+'</span><h3>'+escapeHTML(q.title)+'</h3><p>'+escapeHTML(q.description)+'</p><strong>'+escapeHTML(q.detail||q.objective)+'</strong><div class="quest-progress"><i style="width:'+(q.ratio*100)+'%"></i></div><small>'+(q.target?Math.floor(q.progress)+' / '+q.target:'Free exploration')+'</small></div><h4>THE PATH SO FAR</h4>'+journal.filter(x=>x.status!=='locked').slice(-5).map(j=>'<div class="journal-entry '+j.status+'"><span>'+(j.status==='complete'?'✓':'◆')+'</span><span>'+escapeHTML(j.title)+'</span></div>').join('')+'<h4>THE DRAGON BALLS</h4><p>Earth: '+state.inventory.dragonballs.length+' / 7<br>Namek: '+state.inventory.namekDragonballs.length+' / 3</p><small>Orange signals mark nearby Dragon Balls. Bulma’s repaired radar extends their detection range. Gather all seven on Earth for a permanent wish.</small></div><div><div class="map-frame"><canvas id="world-map" width="480" height="480" aria-label="Map of current world"></canvas></div><div class="map-legend"><span>Journey & Dragon Balls</span><span>Mentors & landmarks</span><span>Enemies</span></div><h4>'+escapeHTML(WORLD_META[state.world].name.toUpperCase())+'</h4><p>'+escapeHTML(WORLD_META[state.world].subtitle)+'</p><small>Explore on foot, learn from the masters, and earn flight. Your map shows the whole current region.</small></div></div>';drawMap();
 }
 function drawMap(){const c=$('world-map');if(c)drawRadar(c.getContext('2d'),480,true);}
 function renderTraining(){
@@ -647,7 +842,7 @@ function updateKeyHints(){
   const values=[['attack','#ability-hud>div:nth-child(1) kbd'],['blast','#ki-ability kbd'],['dodge','#ability-hud>div:nth-child(3) kbd'],['fly','#flight-ability kbd'],['disc','#disc-ability kbd']];
   for(const [key,selector]of values){const element=document.querySelector(selector);if(element)element.textContent=primaryLabel(key);}
   const hint=$('desktop-hints');hint.innerHTML='<span><kbd>'+['forward','left','back','right'].map(primaryLabel).map(escapeHTML).join(' ')+'</kbd> Move</span><span><kbd>'+escapeHTML(settings.cameraMode==='capture'?'Mouse':actionLabel('cameraDrag'))+'</kbd> Look</span><span><kbd>'+escapeHTML(primaryLabel('charge'))+'</kbd> Charge</span><span><kbd>'+escapeHTML(primaryLabel('lock'))+'</kbd> Lock</span><span><kbd>'+escapeHTML(primaryLabel('pause'))+'</kbd> Menu</span>';
-  $('interact-button').querySelector('kbd').textContent=primaryLabel('interact');
+  $('interact-button').querySelector('kbd').textContent=primaryLabel('interact');$('open-radar').querySelector('kbd').textContent=primaryLabel('radar');
   document.querySelectorAll('#begin>span,#continue>span').forEach(e=>e.textContent=primaryLabel('interact'));
   updateCameraPrompt();
 }
@@ -698,9 +893,9 @@ function pressInput(code,{repeat=false}={}){
   if(mode==='dialogue'&&action==='interact'){$('dialogue-actions').querySelector('button')?.click();return true;}
   if(mode==='title'&&action==='interact'){if(saved)startAdventure();else{setMode('setup');$('hero-name').focus();}return true;}
   if(mode!=='play')return false;
-  if(!playable()&&!['pause','camera','journal','actions'].includes(action)){requestCamera();return true;}
+  if(!playable()&&!['pause','camera','journal','requests','actions'].includes(action)){requestCamera();return true;}
   keys.add(code);pressedActions.set(code,action);audio.unlock();
-  if(action==='attack')strike();else if(action==='blast')blast();else if(action==='dodge')dodge();else if(action==='jump')jump();else if(action==='fly')toggleFlight();else if(action==='lock')lockTarget();else if(action==='interact')interact();else if(action==='beam')beam();else if(action==='disc')disc();else if(action==='senzu')useSenzu();else if(action==='journal')openMenu('journey');else if(action==='actions')openActions();
+  if(action==='attack')strike();else if(action==='blast')blast();else if(action==='dodge')dodge();else if(action==='jump')jump();else if(action==='fly')toggleFlight();else if(action==='lock')lockTarget();else if(action==='interact')interact();else if(action==='beam')beam();else if(action==='disc')disc();else if(action==='senzu')useSenzu();else if(action==='journal')openMenu('journey');else if(action==='requests')openMenu('requests');else if(action==='radar')toggleDragonRadar();else if(action==='actions')openActions();
   else if(action==='charge'&&state.unlocks.kiBlast){player.charge=true;player.guard=false;}
   else if(action==='block'){player.guard=true;player.charge=false;}
   else if(action==='zoomIn'||action==='zoomOut'){settings.cameraDistance=clamp(settings.cameraDistance+(action==='zoomIn'?-.75:.75),5,16);saveSettings();}
@@ -714,7 +909,7 @@ function releaseInput(code){
 }
 function performMenuAction(action){
   if(!action||!playable())return;
-  if(action==='charge'){player.charge=true;player.guard=false;}else if(action==='guard')player.guard=true;else if(action==='fly')toggleFlight();else if(action==='jump')jump();else if(action==='descend')player.flightHeight=Math.max(FLIGHT_MIN,player.flightHeight-6);else if(action==='lock')lockTarget();else if(action==='beam')beam();else if(action==='disc')disc();else if(action==='senzu')useSenzu();
+  if(action==='charge'){player.charge=true;player.guard=false;}else if(action==='guard')player.guard=true;else if(action==='fly')toggleFlight();else if(action==='jump')jump();else if(action==='descend')player.flightHeight=Math.max(FLIGHT_MIN,player.flightHeight-6);else if(action==='lock')lockTarget();else if(action==='beam')beam();else if(action==='disc')disc();else if(action==='senzu')useSenzu();else if(action==='radar')toggleDragonRadar();
 }
 function openActions(){
   setMode('actions');const list=$('action-list');
@@ -728,12 +923,14 @@ function openActions(){
     ['beam','Kamehameha',state.unlocks.beam?'32 ki · charged beam':'Learn as your journey grows',!state.unlocks.beam],
     ['disc','Destructo Disc',state.unlocks.disc?'24 ki · precise, piercing throw':'Learn from Krillin near Kame House',!state.unlocks.disc],
     ['senzu','Senzu bean','Restore health & ki · '+state.inventory.senzu+' left',state.inventory.senzu<1],
+    ['radar','Dragon Radar',stats.radarUnlocked?'Find nearby Dragon Ball signals':'Repair the receiver with Bulma',!stats.radarUnlocked],
+    ['requests','Field requests','Mentor jobs and exploration',false],
     ['journey','Journey & map','Goals, training, and worlds',false],
   ];
   list.innerHTML=actions.map(([id,label,hint,disabled])=>'<button data-action="'+id+'" '+(disabled?'disabled':'')+'>'+label+'<small>'+hint+'</small></button>').join('');
   list.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{
     const action=b.dataset.action;
-    if(action==='journey'){openMenu('journey');return;}
+    if(action==='journey'||action==='requests'){openMenu(action);return;}
     setMode('play');
     if(playable())performMenuAction(action);
     else{pendingMenuAction=action;requestCamera();}
@@ -799,6 +996,7 @@ function wireInput(){
   $('new-journey').onclick=()=>{setMode('setup');$('hero-name').value='Akira';};
   $('continue').onclick=()=>startAdventure();$('start-adventure').onclick=()=>startAdventure(true);$('cancel-setup').onclick=()=>setMode('title');
   $('title-settings').onclick=()=>openMenu('settings');$('open-journal').onclick=()=>openMenu('journey');$('quest-hud').onclick=()=>openMenu('journey');$('open-settings').onclick=()=>openMenu('settings');$('pause-button').onclick=()=>openMenu('journey');
+  $('request-hud').onclick=()=>openMenu('requests');$('open-radar').onclick=toggleDragonRadar;$('close-radar').onclick=toggleDragonRadar;
   $('interact-button').onclick=interact;$('close-menu').onclick=closeMenu;$('close-actions').onclick=()=>{setMode('play');requestCamera();};
   document.querySelectorAll('#menu-tabs button').forEach(b=>b.onclick=()=>{menuTab=b.dataset.tab;renderMenu();});
   $('return-title').onclick=()=>{saveGame();setMode('title');$('continue').hidden=!saved;$('new-journey').hidden=!saved;$('begin').hidden=!!saved;player.charge=false;player.flying=false;};
@@ -806,14 +1004,14 @@ function wireInput(){
 function rotateCamera(dx,dy,touch=false){if(!Number.isFinite(dx)||!Number.isFinite(dy))return;cameraManuallyMoved=1.5;const s=touch?settings.touchSensitivity:settings.cameraSensitivity;player.yaw-=dx*.004*s;player.pitch=clamp(player.pitch+dy*.003*s*(settings.invertY?-1:1),-.8,1.15);}
 function graphicsReport(){
   const gl=renderer?.getContext(),debug=gl?.getExtension('WEBGL_debug_renderer_info'),sorted=[...perfFrames].sort((a,b)=>a-b),mean=sorted.reduce((a,b)=>a+b,0)/Math.max(1,sorted.length),pct=p=>sorted[Math.min(sorted.length-1,Math.floor(sorted.length*p))]||0;
-  return {game:'Rising Earth v0.2',backend:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):gl?.getParameter(gl.RENDERER)||'unavailable',viewport:innerWidth+'×'+innerHeight,dpr:devicePixelRatio,buffer:canvas.width+'×'+canvas.height,quality:settings.quality,drawCalls:renderer?.info?.render?.calls||0,triangles:renderer?.info?.render?.triangles||0,frames:sorted.length,averageFps:sorted.length?Math.round(1000/Math.max(.01,mean)):0,p50:Math.round(pct(.5)*10)/10,p95:Math.round(pct(.95)*10)/10,worst:Math.round((sorted[sorted.length-1]||0)*10)/10,world:state.world,pointerLocked,pointerLockError:lockErrorDetail,cameraMode:settings.cameraMode,destruction:world?.getDestructionStats?.(),lastError:lastSessionIssue};
+  return {game:'Rising Earth v0.3',backend:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):gl?.getParameter(gl.RENDERER)||'unavailable',viewport:innerWidth+'×'+innerHeight,dpr:devicePixelRatio,buffer:canvas.width+'×'+canvas.height,quality:settings.quality,drawCalls:renderer?.info?.render?.calls||0,triangles:renderer?.info?.render?.triangles||0,frames:sorted.length,averageFps:sorted.length?Math.round(1000/Math.max(.01,mean)):0,p50:Math.round(pct(.5)*10)/10,p95:Math.round(pct(.95)*10)/10,worst:Math.round((sorted[sorted.length-1]||0)*10)/10,world:state.world,pointerLocked,pointerLockError:lockErrorDetail,cameraMode:settings.cameraMode,destruction:world?.getDestructionStats?.(),lastError:lastSessionIssue};
 }
 function tickFrame(now){
   if(document.hidden){lastFrame=now;return;}
   if(layoutWidth!==innerWidth||layoutHeight!==innerHeight)resize();
   const elapsed=lastFrame?(now-lastFrame)/1000:1/60;lastFrame=now;const dt=clamp(elapsed,0,.05);clock+=dt;titleOrbit+=dt;cameraManuallyMoved=Math.max(0,cameraManuallyMoved-dt);
   if(playable()){
-    updatePlayer(dt);updateEnemies(dt);updateShots(dt);saveTimer+=dt;hudTick+=dt;
+    updatePlayer(dt);updateEnemies(dt);updateShots(dt);updateFieldActivities(dt);saveTimer+=dt;hudTick+=dt;
     if(hudTick>.14){hudTick=0;updateHUD();}
     if(saveTimer>5){state.playTime+=saveTimer;saveTimer=0;saveGame();}
     if(elapsed<.5){perfFrames.push(elapsed*1000);if(perfFrames.length>1800)perfFrames.shift();perfTimer+=elapsed;}
@@ -823,10 +1021,9 @@ function tickFrame(now){
     }
   }else if(mode==='title'||mode==='setup'){
     hero.group.position.set(10,world.getHeight(10,60),60);hero.group.rotation.y=-.75;hero.update(dt,{time:clock,moving:0});aura.update(dt,clock,0);
-    for(const n of npcs)n.actor.update(dt,{time:clock});
   }
   if(bannerTimer>0){bannerTimer-=dt;if(bannerTimer<=0)$('chapter-banner').hidden=true;}
-  world.update(dt,clock);effects.update(dt,clock);updateCamera(dt);renderer.render(scene,camera);renderLabels(playable()?dt:0);
+  updateMentors(dt);fieldActivities?.update(dt,clock,player.pos);world.update(dt,clock);effects.update(dt,clock);updateCamera(dt);renderer.render(scene,camera);renderLabels(playable()?dt:0);
   if(settings.showFps&&frameCount++%20===0){const r=graphicsReport();$('fps-display').textContent=r.averageFps+' FPS · '+r.buffer+' · '+r.drawCalls+' draws · '+r.quality;}
 }
 function exportAdventure(){
@@ -834,7 +1031,7 @@ function exportAdventure(){
 }
 function runtimeFault(error,source='runtime'){
   if(fault)return;
-  fault={message:String(error?.message||error||'Unknown error').slice(0,600),source,time:new Date().toISOString(),world:state.world,version:'0.2',stack:String(error?.stack||'').slice(0,1800)};
+  fault={message:String(error?.message||error||'Unknown error').slice(0,600),source,time:new Date().toISOString(),world:state.world,version:'0.3',stack:String(error?.stack||'').slice(0,1800)};
   lastSessionIssue=fault;try{saveGame();}catch{}try{localStorage.setItem(FAULT_KEY,JSON.stringify(fault));}catch{}
   try{setMode('fault');}catch{mode='fault';try{document.exitPointerLock?.();}catch{}}
   $('loading').hidden=true;$('menu').hidden=true;$('camera-prompt').hidden=true;$('recovery').hidden=false;
@@ -865,6 +1062,8 @@ async function init(){
       getState:()=>JSON.parse(JSON.stringify(state)),
       getPlayer:()=>({x:player.pos.x,y:player.pos.y,z:player.pos.z,hp:player.hp,ki:player.ki,flying:player.flying,flightHeight:player.flightHeight,ground:world?Math.max(world.getHeight(player.pos.x,player.pos.z),world.waterLevel+.12):0,verticalSpeed:player.velocityY,simulationTime:clock,yaw:player.yaw,pitch:player.pitch,attackTimer:player.attackTimer,attackKind:player.attackKind,combo:player.combo,discTimer:player.discTimer,discCooldown:player.discCooldown,beamTimer:player.beamTimer,guard:player.guard,charge:player.charge}),
       getMode:()=>mode,getGraphicsReport:graphicsReport,getInput:()=>({...touchInput.snapshot,pressed:[...keys],pointerLocked,heldAttack}),getSettings:()=>JSON.parse(JSON.stringify(settings)),
+      getNPCs:()=>npcs.map(n=>({id:n.id,character:n.characterId,name:n.profile.name,activity:n.activity||n.profile.activity,x:n.x,y:n.actor.group.position.y,z:n.z,height:n.actor.height,visible:n.actor.group.visible})),
+      getFieldActivities:()=>({objects:fieldActivities?.objects.map(o=>({id:o.id,kind:o.kind,x:o.x,y:o.pos.y,z:o.z,done:o.done,visible:o.group.visible,flash:o.flash})),scan:scanActivity?{id:scanActivity.object.id,elapsed:scanActivity.elapsed,duration:scanActivity.duration}:null,request:currentRequest(),radarOpen,stats:{maxHp:stats.maxHp,maxKi:stats.maxKi,kiRegen:stats.kiRegen,chargeRate:stats.chargeRate,radarRange:stats.radarRange,radarPrecision:stats.radarPrecision}}),
       getEnemies:()=>enemies.map(e=>({id:e.id,kind:e.kind,hp:e.hp,dead:e.dead,x:e.pos.x,y:e.pos.y,z:e.pos.z})),getQuest:()=>getActiveQuest(state),
       getCombat:()=>({shots:shots.map(s=>({kind:s.kind||'blast',x:s.mesh.position.x,y:s.mesh.position.y,z:s.mesh.position.z,life:s.life,pierceLeft:s.pierceLeft})),destruction:world.getDestructionStats?.(),props:world.destructibles?.map(({id,kind,x,y,z,hp,destroyed})=>({id,kind,x,y,z,hp,destroyed}))}),
     };

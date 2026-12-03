@@ -7,7 +7,7 @@ import {
 
 test('a fresh control scheme covers every action without conflicting inputs', () => {
   const bindings = normalizeBindings();
-  assert.equal(BINDING_ACTIONS.length, 25);
+  assert.equal(BINDING_ACTIONS.length, 27);
   for (const action of BINDING_ACTIONS) {
     assert.ok(bindings[action.id][0], action.id + ' needs a primary input');
     assert.equal(actionForInput(bindings, bindings[action.id][0]), action.id);

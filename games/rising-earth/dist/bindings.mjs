@@ -23,6 +23,8 @@ export const BINDING_ACTIONS = Object.freeze([
   define('senzu', 'Use Senzu bean', 'Combat', false, 'KeyH'),
   define('interact', 'Interact / advance dialogue', 'Menus', false, 'KeyE', 'Enter'),
   define('journal', 'Journey & map', 'Menus', false, 'KeyM'),
+  define('radar', 'Open / close Dragon Radar', 'Exploration', false, 'KeyT'),
+  define('requests', 'People & field requests', 'Exploration', false, 'KeyN'),
   define('pause', 'Pause / resume', 'Menus', false, 'Escape', 'KeyP'),
   define('actions', 'Actions menu', 'Menus', false, 'KeyB'),
   define('camera', 'Capture / release camera', 'Camera', false, 'Backquote'),

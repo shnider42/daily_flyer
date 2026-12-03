@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import {createDestructibleScenery} from './destruction.mjs';
+import {createHubArt,isHubClearing} from './hub-art.mjs';
+import {SIDE_OBJECTS} from './side-stories.mjs';
 
 // The landscapes are authored entirely from deterministic geometry. Repeated
 // vegetation and rocks share instanced draw calls; no runtime asset requests.
@@ -42,6 +44,8 @@ function rng(seed=43){let n=seed>>>0;return()=>{n=(1664525*n+1013904223)>>>0;ret
 function lineDistance(x,z,ax,az,bx,bz){const dx=bx-ax,dz=bz-az,t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz),0,1);return Math.hypot(x-ax-dx*t,z-az-dz*t);}
 const EARTH_PATHS=[[0,42,24,25],[24,25,75,35],[24,25,5,-20],[5,-20,-65,-65],[5,-20,90,-115]];
 const NAMEK_PATHS=[[5,50,0,-65],[5,50,45,-20],[0,-65,-65,-25]];
+const ACTIVITY_AREAS=Object.fromEntries(['earth','namek','kaio'].map(id=>[id,SIDE_OBJECTS.filter(p=>p.world===id).map(p=>({...p,r:2.3}))]));
+function isActivityArea(id,x,z,padding=0){return ACTIVITY_AREAS[id].some(p=>Math.hypot(x-p.x,z-p.z)<p.r+padding);}
 function pathDistance(id,x,z){let d=1000;for(const p of id==='earth'?EARTH_PATHS:NAMEK_PATHS)d=Math.min(d,lineDistance(x,z,...p));return d;}
 
 function gradientMap(){const tex=new THREE.DataTexture(new Uint8Array([95,151,207,255]),4,1,THREE.RedFormat);tex.minFilter=tex.magFilter=THREE.NearestFilter;tex.needsUpdate=true;return tex;}
@@ -156,7 +160,7 @@ function makeRockscape(group,id,quality){
   const count=quality==='low'?80:150;
   for(let i=0;i<count;i++){
     const x=(r()-.5)*340,z=(r()-.5)*330,h=terrainHeight(id,x,z);
-    if(h<1||pathDistance(id,x,z)<4||isNearAnchor(id,x,z,12))continue;
+    if(h<1||pathDistance(id,x,z)<4||isNearAnchor(id,x,z,12)||isHubClearing(id,x,z,2)||isActivityArea(id,x,z,3.3))continue;
     const s=.5+r()*2.7;
     rocks.push({x,y:h+s*.2,z,sx:s,sy:s*(.6+r()*.45),sz:s*(.65+r()*.7),ry:r()*6.28,color:id==='namek'?(r()>.5?'#74a3ad':'#528e9b'):(r()>.5?'#ab9e78':'#c2b08c')});
   }
@@ -180,7 +184,7 @@ function makeVegetation(group,id,quality){
   for(let i=0;i<treeCount*2;i++){
     if(trunks.length>=treeCount)break;
     const x=(random()-.5)*(id==='kaio'?100:290),z=(random()-.5)*(id==='kaio'?100:250)+15,y=terrainHeight(id,x,z);
-    if(y<2.4||pathDistance(id,x,z)<5||isNearAnchor(id,x,z,9)||id==='earth'&&z<-45)continue;
+    if(y<2.4||pathDistance(id,x,z)<5||isNearAnchor(id,x,z,9)||isHubClearing(id,x,z,2)||isActivityArea(id,x,z,3.2)||id==='earth'&&z<-45)continue;
     const s=id==='kaio'?4.8+random()*2:id==='namek'?6+random()*4.5:5.3+random()*5.5;
     trunks.push({x,y:y+s*.43,z,sx:id==='namek'?.33:.3+random()*.17,sy:s*.86,sz:.35,color:id==='namek'?'#6496ae':'#857348'});
     activeColliders.push({x,z,r:.52,height:y+s*.88,kind:'tree'});
@@ -199,7 +203,7 @@ function makeVegetation(group,id,quality){
   const grass=[];const n=quality==='low'?2800:6200;
   for(let i=0;i<n;i++){
     const range=id==='kaio'?125:315,x=(random()-.5)*range,z=(random()-.5)*range+10,y=terrainHeight(id,x,z);
-    if(y<2.7||id==='kaio'&&Math.hypot(x,z)>58||id==='earth'&&z<-80||pathDistance(id,x,z)<3.8||isNearAnchor(id,x,z,2))continue;
+    if(y<2.7||id==='kaio'&&Math.hypot(x,z)>58||id==='earth'&&z<-80||pathDistance(id,x,z)<3.8||isNearAnchor(id,x,z,2)||isHubClearing(id,x,z)||isActivityArea(id,x,z,.6))continue;
     const s=.24+random()*.48;
     grass.push({x,y:y-.04,z,sx:s,sy:s*(.7+random()*.8),sz:s,ry:random()*6.28,color:id==='namek'?(random()>.4?'#53a4b0':'#70c5be'):random()>.5?'#8db84c':'#5a9638'});
   }
@@ -207,7 +211,7 @@ function makeVegetation(group,id,quality){
   instanced(group,blade,mat('#ffffff',{side:THREE.DoubleSide}),grass,{shadow:false});
 
   const flowers=[];for(let i=0;i<(quality==='low'?160:400);i++){
-    const x=(random()-.5)*(id==='kaio'?100:180),z=(random()-.5)*(id==='kaio'?100:125)+35,y=terrainHeight(id,x,z);if(y<3||pathDistance(id,x,z)<3||isNearAnchor(id,x,z,2)||id==='kaio'&&Math.hypot(x,z)>56)continue;
+    const x=(random()-.5)*(id==='kaio'?100:180),z=(random()-.5)*(id==='kaio'?100:125)+35,y=terrainHeight(id,x,z);if(y<3||pathDistance(id,x,z)<3||isNearAnchor(id,x,z,2)||isHubClearing(id,x,z)||isActivityArea(id,x,z,.3)||id==='kaio'&&Math.hypot(x,z)>56)continue;
     const c=id==='namek'?(random()>.5?'#ecd4ee':'#c1e9e7'):(random()>.6?'#ffdf85':random()>.5?'#f7edd1':'#d7c8eb');flowers.push({x,y:y+.26,z,sx:.13,sy:.08,sz:.13,color:c});
   }
   instanced(group,new THREE.IcosahedronGeometry(1,1),mat('#ffffff'),flowers,{shadow:false});
@@ -375,10 +379,10 @@ export function createWorld(scene,id='earth',{quality='auto',destroyed=[]}={}){
   if(id==='earth'){
     kameHouse(group);capsuleOutpost(group);trainingGround(group,id,23,27);trainingGround(group,id,-65,-65);crater(group,id,90,-115,17);
     landmarks=[
-      {id:'roshi',name:'Kame House',x:0,z:42,type:'mentor',npc:'Roshi',description:'Turtle School • Strength begins with discipline.'},
-      {id:'krillin',name:'Krillin’s Training Spot',x:20,z:44,type:'mentor',npc:'Krillin',description:'Precision beats raw power. Learn the Destructo Disc.'},
-      {id:'capsule',name:'Capsule Outpost',x:75,z:35,type:'travel',npc:'Bulma',description:'Supplies, restoration, and a route to the stars.'},
-      {id:'piccolo',name:'Wasteland Dojo',x:-65,z:-65,type:'mentor',npc:'Piccolo',description:'A harsher teacher. A deeper control of ki.'},
+      {id:'roshi',name:'Kame House',x:0,z:42,type:'mentor',npc:'Roshi',role:'Turtle School master',activity:'teaching',facing:2.15,description:'Turtle School • Strength begins with discipline.'},
+      {id:'krillin',name:'Krillin’s Training Spot',x:20,z:44,type:'mentor',npc:'Krillin',role:'Turtle School training partner',activity:'relaxed',facing:2.96,description:'Precision beats raw power. Learn the Destructo Disc.'},
+      {id:'capsule',name:'Capsule Outpost',x:75,z:35,type:'travel',npc:'Bulma',role:'Capsule engineer and field researcher',activity:'radar',facing:1.28,description:'Bulma’s outdoor workshop • Radar research, capsule upgrades and departures.'},
+      {id:'piccolo',name:'Wasteland Dojo',x:-65,z:-65,type:'mentor',npc:'Piccolo',role:'Wasteland mentor',activity:'meditating',facing:.65,description:'A harsher teacher. A deeper control of ki.'},
       {id:'raditz',name:'Impact Crater',x:90,z:-115,type:'boss',npc:'Raditz',description:'Something fell from the sky.'},
       {id:'forest',name:'Paozu Foothills',x:-48,z:18,type:'region',description:'Winding trails and hidden Dragon Balls.'},
       {id:'beach',name:'Turtle Coast',x:12,z:86,type:'region',description:'A quiet stretch of white sand.'},
@@ -393,7 +397,7 @@ export function createWorld(scene,id='earth',{quality='auto',destroyed=[]}={}){
     pickups.push(...[[24,54],[-43,-22],[57,-57],[101,40],[-17,-85]].map(([x,z],i)=>({id:`earth-herb-${i+1}`,type:'herb',x,z})));
   }else if(id==='namek'){
     namekVillage(group,-4,54);namekVillage(group,0,-74,true);namekVillage(group,-71,-18);trainingGround(group,id,44,-20);crater(group,id,84,-87,12);
-    landmarks=[{id:'dende',name:'Ajisa Village',x:5,z:50,type:'mentor',npc:'Dende',description:'A healer watches over the remaining villagers.'},{id:'elder',name:'Elder’s Sanctuary',x:0,z:-65,type:'mentor',npc:'Elder',description:'Discover the strength you have not yet awakened.'},{id:'namek-capsule',name:'Capsule Landing',x:0,z:65,type:'travel',npc:'Bulma',description:'Return to Earth or train with King Kai.'},{id:'namek-lake',name:'Three-Sun Basin',x:-82,z:40,type:'region',description:'Still violet waters under an unfamiliar sky.'}];
+    landmarks=[{id:'dende',name:'Ajisa Village',x:5,z:50,type:'mentor',npc:'Dende',role:'Village healer',activity:'idle',facing:1.4,description:'A healer watches over the remaining villagers.'},{id:'elder',name:'Elder’s Sanctuary',x:0,z:-65,type:'mentor',npc:'Elder',role:'Keeper of the village',activity:'idle',facing:.1,description:'Discover the strength you have not yet awakened.'},{id:'namek-capsule',name:'Capsule Landing',x:0,z:65,type:'travel',npc:'Bulma',role:'Capsule expedition scientist',activity:'working',facing:-.79,description:'A working science camp beneath three suns. Research the islands or depart.'},{id:'namek-lake',name:'Three-Sun Basin',x:-82,z:40,type:'region',description:'Still violet waters under an unfamiliar sky.'}];
     enemySpawns=[{id:'scout-1',type:'scout',x:42,z:-16,level:6},{id:'scout-2',type:'scout',x:52,z:-25,level:6},{id:'scout-3',type:'scout',x:-62,z:-28,level:7},{id:'scout-4',type:'scout',x:-77,z:-35,level:7},{id:'captain',type:'captain',x:82,z:-90,level:9,boss:true}];
     pickups=[[62,41],[-119,-15],[-53,-112]].map(([x,z],i)=>({id:`namek-ball-${i+1}`,type:'dragonball',x,z,stars:i+1}));
     pickups.push(...[[5,43],[-35,-40],[74,-45]].map(([x,z],i)=>({id:`namek-herb-${i+1}`,type:'herb',x,z})));
@@ -403,7 +407,9 @@ export function createWorld(scene,id='earth',{quality='auto',destroyed=[]}={}){
     enemySpawns=[{id:'gravity-1',type:'dummy',x:20,z:2,level:4},{id:'gravity-2',type:'dummy',x:12,z:8,level:4},{id:'gravity-3',type:'dummy',x:25,z:12,level:4}];
     pickups=[[25,-23],[-25,-15],[-20,30],[34,25]].map(([x,z],i)=>({id:`kaio-orb-${i+1}`,type:'ki',x,z}));
   }
-  const scenery=createDestructibleScenery(group,{worldId:id,getHeight:(x,z)=>terrainHeight(id,x,z),colliders:activeColliders,destroyed,protectedAreas:[{...meta.spawn,r:3},...landmarks.map(p=>({...p,r:3})),...enemySpawns.map(p=>({...p,r:2.2})),...pickups.map(p=>({...p,r:1.7}))]});
+  const activityAreas=ACTIVITY_AREAS[id];
+  const hubs=createHubArt(group,{worldId:id,getHeight:(x,z)=>terrainHeight(id,x,z),colliders:activeColliders,gradientMap:sharedGradient,protectedAreas:[...activityAreas,{...meta.spawn,r:2},...landmarks.map(p=>({...p,r:1.1})),...enemySpawns.map(p=>({...p,r:1.8})),...pickups.map(p=>({...p,r:1.7}))]});
+  const scenery=createDestructibleScenery(group,{worldId:id,getHeight:(x,z)=>terrainHeight(id,x,z),colliders:activeColliders,destroyed,protectedAreas:[{...meta.spawn,r:3},...landmarks.map(p=>({...p,r:3})),...enemySpawns.map(p=>({...p,r:2.2})),...pickups.map(p=>({...p,r:1.7})),...activityAreas]});
   batchStatic(group);
-  return {group,id,spawn:{...meta.spawn},radius:meta.radius,waterLevel:id==='kaio'?-50:.15,landmarks,enemySpawns,pickups,colliders:activeColliders,getHeight:(x,z)=>terrainHeight(id,x,z),destructibles:scenery.destructibles,damageDestructible:scenery.damageDestructible,hitDestructible:scenery.hitDestructible,restoreDestroyed:scenery.restoreDestroyed,listDestroyed:scenery.listDestroyed,getDestructionStats:scenery.getDestructionStats,update(dt,time){for(const fn of animate)fn(time);scenery.update(dt);},dispose(){scene.remove(group);const geos=new Set(),mats=new Set(),textures=new Set();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geos.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:o.material?[o.material]:[]){mats.add(m);if(m.map)textures.add(m.map);}});for(const g of geos)g.dispose();for(const m of mats)m.dispose();for(const t of textures)t.dispose();}};
+  return {group,id,spawn:{...meta.spawn},radius:meta.radius,waterLevel:id==='kaio'?-50:.15,landmarks,enemySpawns,pickups,hubDetails:hubs.details,colliders:activeColliders,getHeight:(x,z)=>terrainHeight(id,x,z),destructibles:scenery.destructibles,damageDestructible:scenery.damageDestructible,hitDestructible:scenery.hitDestructible,restoreDestroyed:scenery.restoreDestroyed,listDestroyed:scenery.listDestroyed,getDestructionStats:scenery.getDestructionStats,update(dt,time){for(const fn of animate)fn(time);hubs.update(dt,time);scenery.update(dt);},dispose(){scene.remove(group);const geos=new Set(),mats=new Set(),textures=new Set();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geos.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:o.material?[o.material]:[]){mats.add(m);if(m.map)textures.add(m.map);}});for(const g of geos)g.dispose();for(const m of mats)m.dispose();for(const t of textures)t.dispose();}};
 }

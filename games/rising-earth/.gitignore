@@ -5,3 +5,6 @@ node_modules/
 dist/qa.html
 dist/qa.mjs
 tests/qa-output/
+
+dist/v3-qa.html
+dist/v3-qa.mjs
