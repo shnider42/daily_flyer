@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {RangeAudio, createNoiseBuffer, scheduleAudioPlan} from '../public/audio.mjs';
+import {RangeAudio, RecordedSampleBank, createNoiseBuffer, createOutputStage, scheduleAudioPlan} from '../public/audio.mjs';
 import {WEAPONS, getWeapon} from '../public/content.mjs';
 import {createShotPlan} from '../public/audio-profiles.mjs';
 
@@ -56,6 +56,7 @@ class AudioContextDouble {
   createDynamicsCompressor() { return new Node(this, 'compressor'); }
   createDelay() { return new Node(this, 'delay'); }
   createWaveShaper() { return new Node(this, 'waveshaper'); }
+  createConvolver() { return new Node(this, 'convolver'); }
   createBuffer(channels, length, sampleRate) {
     const data = Array.from({length: channels}, () => new Float32Array(Math.ceil(length)));
     return {numberOfChannels: channels, length: Math.ceil(length), sampleRate, duration: Math.ceil(length) / sampleRate, getChannelData: n => data[n], copyToChannel: (values, channel, offset = 0) => data[channel].set(values, offset)};
@@ -232,4 +233,188 @@ test('plan rendering schedules finite parameters and supports idempotent cancell
     handle.stop(); handle.stop(); handle.disconnect(); handle.disconnect();
     assert.ok(handle.sources.every(source => source.disconnected), weapon.id);
   }
+});
+
+test('listener movement uses actual shelter limits without allocating new audio nodes', async () => {
+  const {audio, context} = audioWith(); await audio.unlock();
+  const count = context.nodes.length;
+  assert.equal(context.nodes.filter(node => node.kind === 'convolver').length, 8);
+  assert.equal(audio.snapshot.environment.kind, 'covered-line');
+  for (let i = 0; i < 600; i++) audio.setListener({x: 0, y: 1.65, z: 3.5 + i / 150, yaw: i / 50});
+  assert.equal(audio.snapshot.environment.kind, 'open-apron');
+  assert.equal(context.nodes.length, count, 'walking and turning may change parameters, not build graphs');
+  audio.dispose();
+});
+
+test('each muted category stops its old voices and gates both direct and stored reflections', async () => {
+  for (const [setting, category, play] of [
+    ['shotVolume', 'shot', audio => audio.shot(getWeapon('barrett'))],
+    ['handlingVolume', 'handling', audio => audio.mechanical('cycle', getWeapon('boys'))],
+    ['impactVolume', 'impact', audio => audio.impact('steel', 40, 10)],
+    ['ambientVolume', 'npc', audio => audio.shot(getWeapon('m249'), {npc: true, distance: 10})],
+  ]) {
+    const {audio} = audioWith(); await audio.unlock();
+    assert.equal(play(audio), true, setting);
+    const oldBanks = Object.values(audio.channels[category].banks);
+    audio.updateSettings({[setting]: 0});
+    assert.equal(audio.channels[category].output.gain.value, 0);
+    assert.ok(oldBanks.flatMap(bank => bank.nodes).every(node => node.disconnected), `${setting} clears stored impulse history`);
+    assert.ok([...audio.voices].every(voice => voice.category !== category));
+    assert.equal(play(audio), false, `${setting} prevents new muted voices`);
+    assert.ok(Object.values(audio.channels[category].banks).every(bank => bank.input.gain.value === 0));
+    audio.updateSettings({[setting]: .5});
+    assert.equal(audio.snapshot.sources, 0, 'unmuting cannot resurrect a previous source');
+    assert.equal(play(audio), true);
+    audio.dispose();
+  }
+});
+
+test('muting one mix bus retains other audio categories and no echo bypasses master', async () => {
+  const {audio} = audioWith(); await audio.unlock();
+  audio.shot(getWeapon('barrett'));
+  audio.shot(getWeapon('m249'), {npc: true, distance: 10});
+  audio.mechanical('cycle', getWeapon('remington700'));
+  audio.updateSettings({ambientVolume: 0});
+  assert.ok([...audio.voices].some(voice => voice.category === 'shot'));
+  assert.ok([...audio.voices].some(voice => voice.category === 'handling'));
+  assert.ok([...audio.voices].every(voice => voice.category !== 'npc'));
+  audio.updateSettings({volume: 0});
+  assert.equal(audio.master.gain.value, 0);
+  assert.equal(audio.snapshot.voices, 0);
+  assert.equal(audio.snapshot.sources, 0);
+  audio.updateSettings({volume: .65});
+  assert.equal(audio.snapshot.sources, 0);
+  audio.dispose();
+});
+
+test('ambience and neighbors are independent and preview cannot start the wind bed', async () => {
+  const {audio} = audioWith({ambienceVolume: .5, ambientVolume: 0});
+  await audio.preview(getWeapon('cz457'));
+  assert.equal(audio.windGain.gain.value, 0);
+  audio.stopPreview(); await audio.unlock();
+  assert.ok(audio.windGain.gain.value > 0);
+  assert.equal(audio.shot(getWeapon('ruger-1022'), {npc: true}), false);
+  audio.updateSettings({ambienceVolume: 0, ambientVolume: .4});
+  assert.equal(audio.windGain.gain.value, 0);
+  assert.equal(audio.shot(getWeapon('ruger-1022'), {npc: true}), true);
+  audio.dispose();
+});
+
+test('world sound directions turn with the listener and propagation uses source distance', async () => {
+  const {audio, context} = audioWith(); await audio.unlock();
+  audio.setListener({x: 0, y: 1.65, z: 3.5, yaw: 0});
+  audio.shot(getWeapon('m1911'), {npc: true, position: {x: 10, y: 1.65, z: 3.5}});
+  assert.ok(audio.snapshot.lastSpatial.pan > .9);
+  assert.equal(audio.snapshot.lastSpatial.distance, 10);
+  const voice = [...audio.voices].at(-1);
+  assert.ok(Math.abs(voice.handle.sources[0].startedAt - (.005 + 10 / 343)) < 1e-8);
+  audio.setListener({yaw: Math.PI});
+  audio.shot(getWeapon('m1911'), {npc: true, position: {x: 10, y: 1.65, z: 3.5}});
+  assert.ok(audio.snapshot.lastSpatial.pan < -.9);
+  audio.setListener({x: NaN, y: Infinity, z: 'broken', yaw: undefined});
+  assert.ok(Object.values(audio.listener).every(Number.isFinite));
+  context.finishSources(); audio.dispose();
+});
+
+test('reverb and dynamic-range settings retain bounded valid graphs and reject malformed values', async () => {
+  const {audio, context} = audioWith({volume: NaN, shotVolume: Infinity, reverbVolume: NaN, dynamicRange: 'bogus'}); await audio.unlock();
+  assert.equal(audio.master.gain.value, .65);
+  assert.equal(audio.snapshot.dynamicRange, 'standard');
+  assert.equal(audio.channels.shot.output.gain.value, 1);
+  audio.shot(getWeapon('barrett'));
+  audio.updateSettings({reverbVolume: 0});
+  assert.ok(Object.values(audio.channels).flatMap(channel => Object.values(channel.banks)).every(bank => bank.input.gain.value === 0 && bank.output.gain.value === 0));
+  assert.ok(audio.snapshot.voices > 0, 'dry reports remain audible when reverb is disabled');
+  for (const mode of ['wide', 'night', 'standard']) {
+    audio.updateSettings({dynamicRange: mode});
+    assert.equal(audio.output.dynamicRange, mode);
+    assert.ok(audio.compressor.ratio.value >= 1 && audio.compressor.ratio.value <= 20);
+  }
+  assert.ok(context.nodes.every(node => !node.gain || Number.isFinite(node.gain.value)));
+  audio.dispose();
+});
+
+test('recorded layers replace the report while retaining the explicitly selected mechanism mix', async () => {
+  const context = new AudioContextDouble(), sample = context.createBuffer(1, 12000, 24000);
+  const bank = {snapshot: {loaded: 1}, load: () => Promise.resolve(), getLayer: () => ({buffer: sample, duration: .5, gain: .4, rate: 1, at: 0, proceduralGain: 0, mechanismGain: 1})};
+  const audio = new RangeAudio({}, {contextFactory: () => context, sampleBank: bank}); await audio.unlock();
+  assert.equal(audio.shot(getWeapon('m1911')), true);
+  const voice = [...audio.voices][0], authored = createShotPlan('m1911');
+  assert.equal(voice.handle.sources.length, 1 + authored.layers.filter(layer => layer.role === 'mechanism').length);
+  assert.ok(voice.handle.sources.some(source => source.buffer === sample));
+  assert.equal(audio.snapshot.playedRecorded, 1);
+  audio.setActive(false); assert.equal(audio.snapshot.sources, 0);
+  audio.dispose();
+});
+
+test('sample loading is bounded, cached, and fails over without delaying the first shot', async () => {
+  const context = new AudioContextDouble(); context.decodeAudioData = async bytes => context.createBuffer(1, bytes.byteLength * 50, 24000);
+  let fetching = 0, maxFetching = 0, calls = 0;
+  const pending = [];
+  const fetcher = async url => {
+    calls++; fetching++; maxFetching = Math.max(maxFetching, fetching);
+    await new Promise(resolve => pending.push(resolve)); fetching--;
+    return {ok: !url.includes('missing'), arrayBuffer: async () => new ArrayBuffer(120)};
+  };
+  const bank = new RecordedSampleBank({one: {url: './audio/one.wav', gain: .5}, two: {url: './audio/two.wav'}, missing: {url: './audio/missing.wav'}}, {m1911: {shot: ['one'], proceduralGain: 0, mechanismGain: 0}}, {fetcher, concurrency: 2});
+  const audio = new RangeAudio({}, {contextFactory: () => context, sampleBank: bank});
+  assert.equal(await audio.unlock(), true);
+  assert.equal(audio.shot(getWeapon('m1911')), true);
+  assert.equal(audio.snapshot.playedRecorded, 0, 'network pending: immediate authored report');
+  assert.equal(bank.snapshot.loading, true);
+  while (bank.snapshot.loading) { pending.splice(0).forEach(resolve => resolve()); await microtasks(); await microtasks(); }
+  assert.ok(maxFetching <= 2);
+  assert.equal(bank.snapshot.loaded, 2); assert.equal(bank.snapshot.failed, 1);
+  assert.equal(audio.shot(getWeapon('m1911')), true); assert.equal(audio.snapshot.playedRecorded, 1);
+  await bank.load(context); assert.equal(calls, 3, 'no per-shot fetch or retry loop');
+  audio.dispose();
+});
+
+test('all reflection history is discarded on pause while decoded recordings remain cached', async () => {
+  const {audio} = audioWith(); await audio.unlock();
+  audio.shot(getWeapon('boys'));
+  const old = Object.values(audio.channels).flatMap(channel => Object.values(channel.banks)).flatMap(bank => bank.nodes);
+  audio.setActive(false);
+  assert.ok(old.every(node => node.disconnected));
+  assert.equal(audio.snapshot.sources, 0); assert.equal(audio.snapshot.voices, 0);
+  await audio.unlock();
+  assert.equal(audio.snapshot.sources, 0);
+  audio.dispose();
+});
+
+test('shelter fallback still initializes if convolution is unavailable', async () => {
+  const context = new AudioContextDouble(); context.createConvolver = null;
+  const {audio} = audioWith({}, context); assert.equal(await audio.unlock(), true);
+  assert.equal(audio.shot(getWeapon('remington700')), true);
+  assert.ok(context.nodes.some(node => node.kind === 'delay'));
+  audio.dispose();
+});
+
+test('recorded triggers obey blocked reasons and post-shot clip timing', () => {
+  const context = new AudioContextDouble(), buffer = context.createBuffer(1, 12000, 24000);
+  const bank = new RecordedSampleBank({click: {url: './click.wav'}, ping: {url: './ping.wav'}}, {
+    m1911: {mechanical: {dryfire: ['click']}}, garand: {mechanical: {clip: ['ping']}},
+  });
+  bank.buffers.set('click', buffer); bank.buffers.set('ping', buffer);
+  assert.ok(bank.getLayer('m1911', 'dryfire', 0, {reason: 'empty'}));
+  for (const reason of ['safety', 'open', 'cycling', 'uncocked', 'jammed']) assert.equal(bank.getLayer('m1911', 'dryfire', 0, {reason}), null);
+  assert.equal(bank.getLayer('garand', 'clip', 0, {afterShot: true}).at, .085);
+  assert.equal(bank.getLayer('garand', 'clip', 0, {}).at, 0);
+  bank.dispose();
+});
+
+test('a rack audition waits for its selected recording and cancellation cannot replay it late', async () => {
+  const context = new AudioContextDouble(), sample = context.createBuffer(1, 12000, 24000);
+  let resolveSelected;
+  const bank = {snapshot: {loaded: 0}, load: () => Promise.resolve(), ensure: () => new Promise(resolve => { resolveSelected = resolve; }), getLayer: () => ({buffer: sample, duration: .5, gain: .4, rate: 1, at: 0, proceduralGain: 0, mechanismGain: 0})};
+  const audio = new RangeAudio({}, {contextFactory: () => context, sampleBank: bank});
+  const pending = audio.preview(getWeapon('m1911'));
+  await microtasks(); await microtasks();
+  assert.equal(audio.snapshot.sources, 0, 'no authored audition before selected recording settles');
+  audio.stopPreview(); resolveSelected(true);
+  assert.equal(await pending, false);
+  assert.equal(audio.snapshot.sources, 0); assert.equal(audio.snapshot.previewCount, 0);
+  const next = audio.preview(getWeapon('m1911')); await microtasks(); await microtasks(); resolveSelected(true);
+  assert.equal(await next, true); assert.equal(audio.snapshot.previewCount, 1); assert.equal(audio.snapshot.playedRecorded, 1);
+  audio.dispose();
 });

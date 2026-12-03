@@ -1,0 +1,1363 @@
+{
+  "version": 1,
+  "verified": "2026-12-03",
+  "sampleRate": 44100,
+  "channels": 1,
+  "bitDepth": 16,
+  "mirrorCommit": "beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b",
+  "masterSheet": "https://github.com/buddingmonkey/FreeFirearmsSFXLibrary/blob/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Sheet.xlsx",
+  "masterSheetSha256": "47b34dd77c6a66dcc6692efc8d918a63a6686e42a6479921552b69170dfd0cf9",
+  "libraryLicensePageSha256": "ee5728320961e11d3b043ad8c842b3a45b5d166a421e425accb6183532f0eb6e",
+  "processing": "Mono PCM16 44100 Hz; trimmed individual takes; high/low-pass and edge fades; shot source-location tails reduced; peak 0.82. Mechanical gestures are trimmed/composited and tempo fitted without pitch shifting to the independent game action animation. Runtime applies range reflections and volume. No synthesis is baked into these recordings. See tools/prepare-recorded-audio.py.",
+  "sources": [
+    {
+      "file": "A_19.wav",
+      "sha256": "3a276d14b59758719a080267139219e7e129a48fc9896c6b6fc116dcb5a11341",
+      "bytes": 2999214,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/1911/A_19.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "1911, handgun, pistol, semi automatic, .45, dry fire",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "A_24.wav",
+      "sha256": "71c917c01a7c6b92eea79f5216be01773131fa5978a7d2553e49da9eba2cd78d",
+      "bytes": 900234,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/1911/A_24.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "1911, handgun, pistol, semi automatic, .45, full rack",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "A_30.wav",
+      "sha256": "d726d2a1c858f81ee94ddbeff511fd0bcf0ce49c59f734e71d4dc96c74ea2603",
+      "bytes": 2215638,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/1911/A_30.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "1911, handgun, pistol, semi automatic, .45, safety on",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "A_4.wav",
+      "sha256": "ca37fc9d4d3287f04c54d78494e91b6152a7f699905a8ad258c6041f6d86e805",
+      "bytes": 4829646,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/1911/A_4.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "1911, handgun, pistol, semi automatic, .45, insert loaded mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "A_42P.wav",
+      "sha256": "8e84438e771c157155a6a1ff47a6a7a7d81b6f39b185d41e426c57337a82254a",
+      "bytes": 5489450,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Prepared%20SFX/1911/A_42P.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "1911, handgun, pistol, semi automatic, .45, gunshot, near distance, front of shooter, left, right, stereo",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "A_5.wav",
+      "sha256": "fedb6a77f9a8498e3fe2700520d19e63c6d370a4a413469d93584937d140586e",
+      "bytes": 1127250,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/1911/A_5.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "1911, handgun, pistol, semi automatic, .45, detach loaded mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "A_6.wav",
+      "sha256": "dfc7d4169c74992f1c66ed959d1d574585caa23aea58977c688e04f1489449be",
+      "bytes": 3124042,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/1911/A_6.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "1911, handgun, pistol, semi automatic, .45, pull back slide",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "A_9.wav",
+      "sha256": "a858093234c8b105ec6504d1ed3c286a14a91fcf0ab285ac1967a504ff22ad14",
+      "bytes": 1723498,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/1911/A_9.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "1911, handgun, pistol, semi automatic, .45, release slide",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "B_24P.wav",
+      "sha256": "6e0ec58bc70c39d68afdc7dc9e6d100ef6394eb7f4ab9671385d468b3b14b931",
+      "bytes": 6646024,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Prepared%20SFX/1917/B_24P.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Springfield 1917, rifle, bolt action, .30-06, gunshot, near distance, front of shooter, left, right, stereo",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "I_22P.wav",
+      "sha256": "88c2a543ae4df36975557d0715e46b33e3667853ae6bb6633016f5fb79ff17f1",
+      "bytes": 7031522,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Prepared%20SFX/Marlin%20336/I_22P.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Marlin 336, rifle, carbine, lever action, .30-30, gunshot, near distance, front of shooter, left, right, stereo",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "L_0.wav",
+      "sha256": "1749458abd23815ad3c3548a336ed99dc5c7beaa4011e6b4382f58d76c8d03b0",
+      "bytes": 23400486,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Model%201894/L_0.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Winchester, Model 1894, rifle, lever action, .32 Winchester Special, load mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "L_1.wav",
+      "sha256": "78fe8c966ac6dc41f7eed5f6e698c6ba42e8376c932aa2a2c0452397062fd0dc",
+      "bytes": 3346510,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Model%201894/L_1.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Winchester, Model 1894, rifle, lever action, .32 Winchester Special, lever down empty mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "L_10.wav",
+      "sha256": "ace8cf09f1bad1f2ee15c8c83cb35db6b6f9890b1d8c740bcd509bb3ddd5c8c5",
+      "bytes": 6182270,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Model%201894/L_10.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Winchester, Model 1894, rifle, lever action, .32 Winchester Special, full cycle empty mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "L_3.wav",
+      "sha256": "f82724cd2bbb78dbd7880fe2ea7ff0474e330d7bef5c4493f8d8cb84fbe4fc42",
+      "bytes": 4396910,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Model%201894/L_3.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Winchester, Model 1894, rifle, lever action, .32 Winchester Special, lever up empty mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "L_9.wav",
+      "sha256": "77e7eb1446852fd1bbfbf882e8e09c533826761334339884420669e2b35464a3",
+      "bytes": 2799678,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Model%201894/L_9.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Winchester, Model 1894, rifle, lever action, .32 Winchester Special, dry fire",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "M_0.wav",
+      "sha256": "61c48250b13b886b30babfeebac8e87291d7ff7bec6e16361c80e6a3325c9cdf",
+      "bytes": 1952738,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Mosin%20Nagant/M_0.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Mosin Nagant, rifle, bolt action, 7.62x54, insert round into chamber",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "M_10.wav",
+      "sha256": "16b15e09ac50c6140770092cd90912ea55bda466c8eef1d5b99e8e90cc015a1b",
+      "bytes": 4092990,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Mosin%20Nagant/M_10.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Mosin Nagant, rifle, bolt action, 7.62x54, dry fire",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "M_13.wav",
+      "sha256": "9d1ce1ce2d2d22d7f0aa259a2f6063b9aa5fa59774a8a7b865c80b6236a496cb",
+      "bytes": 7019274,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Mosin%20Nagant/M_13.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Mosin Nagant, rifle, bolt action, 7.62x54, full cycle empty mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "M_2.wav",
+      "sha256": "0d966c11d74084e1c86bdd4fb42ee7a1963b47d14c8e40602027683ed5f04ae6",
+      "bytes": 3251786,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Mosin%20Nagant/M_2.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Mosin Nagant, rifle, bolt action, 7.62x54, bolt up",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "M_21P.wav",
+      "sha256": "970ed2322ba61579dc8afaefb4f25e6ae791a3acb1e6e23372ea948cfe2a97b3",
+      "bytes": 9864044,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Prepared%20SFX/Mosin%20Nagant/M_21P.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Mosin Nagant, rifle, bolt action, 7.62x54, gunshot, near distance, front of shooter, left, right, stereo",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "M_3.wav",
+      "sha256": "4b9f4c6494d6297e294de52059d44be1a1a664e378b2304ca8f7741ea0e4bb07",
+      "bytes": 2732174,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Mosin%20Nagant/M_3.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Mosin Nagant, rifle, bolt action, 7.62x54, bolt back empty mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "M_5.wav",
+      "sha256": "e80f95b8f61cf1ae3d131e32807babd6052acd2a191d05973645f2f87fd34f22",
+      "bytes": 3121938,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Mosin%20Nagant/M_5.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Mosin Nagant, rifle, bolt action, 7.62x54, bolt forward empty mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "M_7.wav",
+      "sha256": "19b461b5ff7b6fe1101b9ec938efbbc0928de84bb810707b68e798910cac8eb7",
+      "bytes": 2927002,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Mosin%20Nagant/M_7.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Mosin Nagant, rifle, bolt action, 7.62x54, bolt down",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "O_3.wav",
+      "sha256": "19fbeec139ea5ed543b80b4d1d4ea21b33f7b62314847e6e7fe422d206854f67",
+      "bytes": 21490798,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Nova/O_3.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Benelli, Nova, shotgun, pump action, 12 gauge,  load mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "O_8.wav",
+      "sha256": "a1e631d720bc13f3487036c77dbb2ea25a2485ceadf8c517fd46d0dd5ccd9b49",
+      "bytes": 1232822,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Nova/O_8.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Benelli, Nova, shotgun, pump action, 12 gauge,  dry fire",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "Q_13.wav",
+      "sha256": "d12d297783410a7a27cfdcabfdaada7ced0953c1ec4786f6a0be0b4b1802ef0c",
+      "bytes": 2468618,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Ruger%2010.22/Q_13.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Ruger 10/22, rifle, carbine, semi automatic, .22, dry fire",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "Q_14.wav",
+      "sha256": "71b3ff3367dbf49d1611d2a1641ae2f0d720ab29fcdb9c5a65023241d0e64e8a",
+      "bytes": 3040942,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Ruger%2010.22/Q_14.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Ruger 10/22, rifle, carbine, semi automatic, .22, full cycle no mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "Q_2.wav",
+      "sha256": "1c868bd79b500798c51dd53099db6c4aa1ec887467c8a6b3e140251c04d1819a",
+      "bytes": 7363214,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Ruger%2010.22/Q_2.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Ruger 10/22, rifle, carbine, semi automatic, .22, insert empty mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "Q_3.wav",
+      "sha256": "0f48af7c4a92f2b83b0c5ce130a7c4569d0c6fbe10fad3ea687f5748d72b3ce9",
+      "bytes": 2420058,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Ruger%2010.22/Q_3.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Ruger 10/22, rifle, carbine, semi automatic, .22, detach empty mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "Q_30.wav",
+      "sha256": "71e78837fd453bd24b4fcca11aca9c2b1b30bdf8b04c17524e12a6b0d410263f",
+      "bytes": 9067410,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Ruger%2010.22/Q_30.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Ruger 10/22, rifle, carbine, semi automatic, .22, gunshot, near distance, front of shooter, left, right, stereo",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "Q_32.wav",
+      "sha256": "2cd18c1c5c74da9283dcd21e0088561515e6bc1626426ccfa27ea1601459dec5",
+      "bytes": 12596606,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Ruger%2010.22/Q_32.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Ruger 10/22, rifle, carbine, semi automatic, .22, gunshot, near distance, front of shooter, left, right, stereo",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "Q_4.wav",
+      "sha256": "917f2a118566a576404dd592c6548bb03ff3538155deb72917817223db2f65f6",
+      "bytes": 1990242,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Ruger%2010.22/Q_4.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Ruger 10/22, rifle, carbine, semi automatic, .22, pull back bolt no mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "Q_7.wav",
+      "sha256": "108b07f7cef5f05425bddf7f0368bcbe87f561d23fe4a359848ebf8d46b8ac5a",
+      "bytes": 2264446,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Ruger%2010.22/Q_7.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Ruger 10/22, rifle, carbine, semi automatic, .22, release bolt no mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "W_13.wav",
+      "sha256": "8a99e3aa8460c2db6712676448c6777541c2268af6310583f5dc2204efad2f0b",
+      "bytes": 1893006,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Tikka/W_13.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Tikka Model T3, rifle, bolt action, .30-06, dry fire",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "W_14.wav",
+      "sha256": "0f9742b31091db343a7afe8c24c4d7a5e82f64975220806a3620dcd019059d4f",
+      "bytes": 6172882,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Tikka/W_14.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Tikka Model T3, rifle, bolt action, .30-06, full cycle no mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "W_29P.wav",
+      "sha256": "b1ffe3c104391bf8ceb8337aa4d5a2ca47938fb88ccbd051cdd2b2e205d9e72b",
+      "bytes": 5593406,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Prepared%20SFX/Tikka/W_29P.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Tikka Model T3, rifle, bolt action, .30-06, gunshot, near distance, front of shooter, left, right, stereo",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "W_4.wav",
+      "sha256": "d729617d95f850ee24fa7bc73c84f2add1ccb7f46727e544c53dc6caf02c5bce",
+      "bytes": 2551802,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Tikka/W_4.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Tikka Model T3, rifle, bolt action, .30-06, insert loaded mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "W_5.wav",
+      "sha256": "49e45e146d8610c02a39ecfe8e38e20cc88f81a02e79c1b72544a7445b4a69b2",
+      "bytes": 2613074,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Tikka/W_5.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Tikka Model T3, rifle, bolt action, .30-06, detach loaded mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "W_6.wav",
+      "sha256": "492f1696b219e28d3252ea298865b03218c37f34e835b45736d6840d1c8b6313",
+      "bytes": 7888690,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Tikka/W_6.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Tikka Model T3, rifle, bolt action, .30-06, bolt up",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "W_7.wav",
+      "sha256": "92293a0a68fe5674056fa37bd5f5f0e3f4b1122bd7f59216aa826bf545cc87ca",
+      "bytes": 5089770,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Tikka/W_7.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Tikka Model T3, rifle, bolt action, .30-06, bolt back no mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "X_18.wav",
+      "sha256": "5f517606bf41821bc7522bc7b467f76b905f88ba663ec774624db1fe5e4195b0",
+      "bytes": 2547838,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Walther%20PPQ/X_18.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Walther PPQ, handgun, pistol, semi automatic, striker, 9mm,  Dry fire from full trigger position",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "X_21.wav",
+      "sha256": "4a6c633c0dbfdaab280c2290f8eaf38d8968619094db58cf8b0da5ae2f570658",
+      "bytes": 4722710,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Walther%20PPQ/X_21.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Walther PPQ, handgun, pistol, semi automatic, striker, 9mm,  Full cycle",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "X_39P.wav",
+      "sha256": "d679a3cd87eae2898d984159f83544392932e6b77526045b672e3aaa9c2dda9f",
+      "bytes": 9069762,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Prepared%20SFX/Walther%20PPQ/X_39P.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Walther PPQ, handgun, pistol, semi automatic, striker, 9mm, gunshot, near distance, front of shooter, left, right, stereo",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "X_4.wav",
+      "sha256": "dff1bc49877c11c4168498221aeb280366c963d56704aac43a5565e8022ab4c2",
+      "bytes": 5705766,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Walther%20PPQ/X_4.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Walther PPQ, handgun, pistol, semi automatic, striker, 9mm,  Insert loaded mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "X_5.wav",
+      "sha256": "6abd03535fe5e194b605b1cb6833d29b2dbe9475346f44b84a8f6d74c03f23d3",
+      "bytes": 6971438,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Walther%20PPQ/X_5.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Walther PPQ, handgun, pistol, semi automatic, striker, 9mm,  Detach loaded mag",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "X_6.wav",
+      "sha256": "2ece1d0ed205a5323913f66bc7b0da110f345c0e8bcf5a62e008483b006291bb",
+      "bytes": 5275678,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Walther%20PPQ/X_6.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Walther PPQ, handgun, pistol, semi automatic, striker, 9mm,  Pull back slide",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "X_9.wav",
+      "sha256": "9cd0acb2a93bb0630687d2fd4c93af7f2a435c68928af09208c094f9581ddfae",
+      "bytes": 5410846,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Master%20Tracks/Walther%20PPQ/X_9.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Walther PPQ, handgun, pistol, semi automatic, striker, 9mm,  Release slide",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    },
+    {
+      "file": "barrett-cycle.mp3",
+      "sha256": "d5a37439be15c2e1af85cb58dbf88f8b10097f8733f448c1826f442047ad4f17",
+      "bytes": 22464,
+      "download": "https://cdn.freesound.org/previews/855/855599_71257-hq.mp3",
+      "source": "https://freesound.org/people/qubodup/sounds/855599/",
+      "creator": "qubodup / Iwan Gabovitch; source footage Spc. Stephen Wright, National Guard Marksmanship Training Center",
+      "license": "CC0-1.0",
+      "description": "Pulling and releasing a Barrett M82A1 charging handle; extracted from 2019 US government video.",
+      "sourceFormat": "Publisher HQ MP3 preview",
+      "licensePageSha256": "42879409827989936e484dfc37bd4f1357d0dd28c07bbd4ed67ef9922d7845ae"
+    },
+    {
+      "file": "barrett-shot.mp3",
+      "sha256": "0c7ec240bd89537a8927e85b7a693687992521e70b87985093e1110a0a153d2f",
+      "bytes": 71952,
+      "download": "https://cdn.freesound.org/previews/855/855596_71257-hq.mp3",
+      "source": "https://freesound.org/people/qubodup/sounds/855596/",
+      "creator": "qubodup / Iwan Gabovitch; source footage Spc. Stephen Wright, National Guard Marksmanship Training Center",
+      "license": "CC0-1.0",
+      "description": "Barrett M82A1 single shot on a suspended wooden platform; extracted from 2019 US government video.",
+      "sourceFormat": "Publisher HQ MP3 preview",
+      "licensePageSha256": "cbc902f5778c29f5626a1455950f2df295933adafffd88fecde4aef741e7d160"
+    },
+    {
+      "file": "garand-clip.mp3",
+      "sha256": "67485a4445bc937aa7e8a20b043289a0e58add2002e3a1fa52f3faf0bbcb60c7",
+      "bytes": 307019,
+      "download": "https://cdn.freesound.org/previews/505/505200_8644110-hq.mp3",
+      "source": "https://freesound.org/people/shelbyshark/sounds/505200/",
+      "creator": "shelbyshark",
+      "license": "CC0-1.0",
+      "description": "Empty clip being ejected from an M1 Garand rifle.",
+      "sourceFormat": "Publisher HQ MP3 preview",
+      "licensePageSha256": "f2d03fc5462211c7c68e627f65bafc046190803526ccf17063cd43b05fda8a68"
+    },
+    {
+      "file": "glock17.mp3",
+      "sha256": "32828f632b97131f5b4236fe09b372f5fe789a8d817c50eddd7a480af5461c62",
+      "bytes": 1072598,
+      "download": "https://cdn.freesound.org/previews/34/34982_11536-hq.mp3",
+      "source": "https://freesound.org/people/gezortenplotz/sounds/34982/",
+      "creator": "gezortenplotz",
+      "license": "CC-BY-3.0",
+      "description": "Glock 17 9mm fired at an outdoor range.",
+      "sourceFormat": "Publisher HQ MP3 preview",
+      "licensePageSha256": "86b3139f7fa08915638984c2bbe07be50c4ff9a9318173316b701d848601cc5c"
+    },
+    {
+      "file": "m249.mp3",
+      "sha256": "ee4a810488705703000556673208e100024d56e63b0b47154f4dd0f4b614a1f4",
+      "bytes": 507552,
+      "download": "https://cdn.freesound.org/previews/568/568007_12768240-hq.mp3",
+      "source": "https://freesound.org/people/Baelphazoar/sounds/568007/",
+      "creator": "Baelphazoar",
+      "license": "CC-BY-4.0",
+      "description": "Three single shots from an M249 machine gun on a range, around 2009.",
+      "sourceFormat": "Publisher HQ MP3 preview",
+      "licensePageSha256": "028c439a056ed366072eeaa7de1b15ebac92719f8bb5ec8e89eedaf6c15b70f3"
+    },
+    {
+      "file": "rem870-cycle.mp3",
+      "sha256": "65d1b06effb376dea5519b32bc5f14cde52a813b0d202c12c512fe58699eca49",
+      "bytes": 261729,
+      "download": "https://cdn.freesound.org/previews/508/508245_8644110-hq.mp3",
+      "source": "https://freesound.org/people/shelbyshark/sounds/508245/",
+      "creator": "shelbyshark",
+      "license": "CC0-1.0",
+      "description": "Remington 870 ejecting one round then chambering another.",
+      "sourceFormat": "Publisher HQ MP3 preview",
+      "licensePageSha256": "994ba68a97704abd730e108bfa503bac9f1fddbae3c013c8164d31fae106828e"
+    },
+    {
+      "file": "rem870-shot.mp3",
+      "sha256": "8244aeb5920397c976353220285f04336092f8fb4ee5939bf56adc69ef52db08",
+      "bytes": 23712,
+      "download": "https://cdn.freesound.org/previews/702/702672_15072041-hq.mp3",
+      "source": "https://freesound.org/people/areniporgen/sounds/702672/",
+      "creator": "areniporgen",
+      "license": "CC0-1.0",
+      "description": "Remington 870 shooting outdoors, close, 12x70mm.",
+      "sourceFormat": "Publisher HQ MP3 preview",
+      "licensePageSha256": "230d9e5831624083c12eb47c2c057d5f2437c76e357fb8020ca0680c66002ddd"
+    },
+    {
+      "file": "S_14P.wav",
+      "sha256": "de4f58305fdac9a2e4a0d5c4c7839125cfd2b6b9365bd7d2b67ef702dad53221",
+      "bytes": 5413954,
+      "download": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b/Prepared%20SFX/Ruger%20Single%20Six/S_14P.wav",
+      "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+      "creator": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+      "license": "CC0-1.0",
+      "description": "Ruger Single Six, handgun, pistol, revolver, single action, .22, gunshot, near distance, front of shooter, left, right, stereo",
+      "sourceFormat": "Original WAV from the Free Firearm Sound Library mirror"
+    }
+  ],
+  "edits": [
+    {
+      "id": "shot-1911-1",
+      "kind": "shot",
+      "source": "A_42P.wav",
+      "onset": 0.94,
+      "seconds": 0.36,
+      "tail": 0.15
+    },
+    {
+      "id": "shot-1911-2",
+      "kind": "shot",
+      "source": "A_42P.wav",
+      "onset": 5.01,
+      "seconds": 0.36,
+      "tail": 0.15
+    },
+    {
+      "id": "shot-1022-1",
+      "kind": "shot",
+      "source": "Q_30.wav",
+      "onset": 0.34,
+      "seconds": 0.25,
+      "tail": 0.1
+    },
+    {
+      "id": "shot-1022-2",
+      "kind": "shot",
+      "source": "Q_30.wav",
+      "onset": 4.32,
+      "seconds": 0.25,
+      "tail": 0.1
+    },
+    {
+      "id": "shot-1022-b-1",
+      "kind": "shot",
+      "source": "Q_32.wav",
+      "onset": 0.76,
+      "seconds": 0.25,
+      "tail": 0.1
+    },
+    {
+      "id": "shot-rimfire-1",
+      "kind": "shot",
+      "source": "S_14P.wav",
+      "onset": 0.659,
+      "seconds": 0.27,
+      "tail": 0.1
+    },
+    {
+      "id": "shot-rimfire-2",
+      "kind": "shot",
+      "source": "S_14P.wav",
+      "onset": 5.448,
+      "seconds": 0.27,
+      "tail": 0.1
+    },
+    {
+      "id": "shot-glock17-1",
+      "kind": "shot",
+      "source": "glock17.mp3",
+      "onset": 7.25,
+      "seconds": 0.34,
+      "tail": 0.12
+    },
+    {
+      "id": "shot-glock17-2",
+      "kind": "shot",
+      "source": "glock17.mp3",
+      "onset": 10.17,
+      "seconds": 0.34,
+      "tail": 0.12
+    },
+    {
+      "id": "shot-glock17-3",
+      "kind": "shot",
+      "source": "glock17.mp3",
+      "onset": 19.22,
+      "seconds": 0.34,
+      "tail": 0.12
+    },
+    {
+      "id": "shot-ppq-1",
+      "kind": "shot",
+      "source": "X_39P.wav",
+      "onset": 1.41,
+      "seconds": 0.34,
+      "tail": 0.12
+    },
+    {
+      "id": "shot-ppq-2",
+      "kind": "shot",
+      "source": "X_39P.wav",
+      "onset": 6.46,
+      "seconds": 0.34,
+      "tail": 0.12
+    },
+    {
+      "id": "shot-ppq-3",
+      "kind": "shot",
+      "source": "X_39P.wav",
+      "onset": 10.68,
+      "seconds": 0.34,
+      "tail": 0.12
+    },
+    {
+      "id": "shot-tikka-1",
+      "kind": "shot",
+      "source": "W_29P.wav",
+      "onset": 0.58,
+      "seconds": 0.48,
+      "tail": 0.17
+    },
+    {
+      "id": "shot-tikka-2",
+      "kind": "shot",
+      "source": "W_29P.wav",
+      "onset": 5.68,
+      "seconds": 0.48,
+      "tail": 0.17
+    },
+    {
+      "id": "shot-marlin-1",
+      "kind": "shot",
+      "source": "I_22P.wav",
+      "onset": 0.74,
+      "seconds": 0.42,
+      "tail": 0.15
+    },
+    {
+      "id": "shot-marlin-2",
+      "kind": "shot",
+      "source": "I_22P.wav",
+      "onset": 7.02,
+      "seconds": 0.42,
+      "tail": 0.15
+    },
+    {
+      "id": "shot-1917-1",
+      "kind": "shot",
+      "source": "B_24P.wav",
+      "onset": 1.31,
+      "seconds": 0.48,
+      "tail": 0.17
+    },
+    {
+      "id": "shot-1917-2",
+      "kind": "shot",
+      "source": "B_24P.wav",
+      "onset": 6.75,
+      "seconds": 0.48,
+      "tail": 0.17
+    },
+    {
+      "id": "shot-mosin-1",
+      "kind": "shot",
+      "source": "M_21P.wav",
+      "onset": 1.04,
+      "seconds": 0.52,
+      "tail": 0.17
+    },
+    {
+      "id": "shot-mosin-2",
+      "kind": "shot",
+      "source": "M_21P.wav",
+      "onset": 5.03,
+      "seconds": 0.52,
+      "tail": 0.17
+    },
+    {
+      "id": "shot-mosin-3",
+      "kind": "shot",
+      "source": "M_21P.wav",
+      "onset": 9.18,
+      "seconds": 0.52,
+      "tail": 0.17
+    },
+    {
+      "id": "shot-barrett-1",
+      "kind": "shot",
+      "source": "barrett-shot.mp3",
+      "onset": 0.05,
+      "seconds": 0.48,
+      "tail": 0.12
+    },
+    {
+      "id": "shot-m249-1",
+      "kind": "shot",
+      "source": "m249.mp3",
+      "onset": 8.727667,
+      "seconds": 0.28,
+      "tail": 0.1
+    },
+    {
+      "id": "shot-m249-2",
+      "kind": "shot",
+      "source": "m249.mp3",
+      "onset": 10.617063,
+      "seconds": 0.28,
+      "tail": 0.1
+    },
+    {
+      "id": "shot-m249-3",
+      "kind": "shot",
+      "source": "m249.mp3",
+      "onset": 11.824292,
+      "seconds": 0.28,
+      "tail": 0.1
+    },
+    {
+      "id": "shot-870-1",
+      "kind": "shot",
+      "source": "rem870-shot.mp3",
+      "onset": 0.05,
+      "seconds": 0.34,
+      "tail": 0.1
+    },
+    {
+      "id": "1911-load",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "A_4.wav",
+          "start": 0.84,
+          "end": 1.17
+        }
+      ],
+      "seconds": 0.29
+    },
+    {
+      "id": "1911-unload",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "A_5.wav",
+          "start": 0.17,
+          "end": 0.55
+        }
+      ],
+      "seconds": 0.29
+    },
+    {
+      "id": "1911-open",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "A_6.wav",
+          "start": 0.59,
+          "end": 0.84
+        }
+      ],
+      "seconds": 0.21
+    },
+    {
+      "id": "1911-close",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "A_9.wav",
+          "start": 0.59,
+          "end": 0.74
+        }
+      ],
+      "seconds": 0.14
+    },
+    {
+      "id": "1911-cycle",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "A_24.wav",
+          "start": 0.17,
+          "end": 0.5
+        }
+      ],
+      "seconds": 0.28
+    },
+    {
+      "id": "1911-dry",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "A_19.wav",
+          "start": 0.68,
+          "end": 0.83
+        }
+      ],
+      "seconds": 0.11
+    },
+    {
+      "id": "1911-safety",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "A_30.wav",
+          "start": 0.64,
+          "end": 0.76
+        }
+      ],
+      "seconds": 0.075
+    },
+    {
+      "id": "1022-load",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "Q_2.wav",
+          "start": 0.42,
+          "end": 0.86
+        }
+      ],
+      "seconds": 0.3
+    },
+    {
+      "id": "1022-unload",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "Q_3.wav",
+          "start": 0.73,
+          "end": 0.98
+        }
+      ],
+      "seconds": 0.23
+    },
+    {
+      "id": "1022-open",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "Q_4.wav",
+          "start": 0.62,
+          "end": 0.77
+        }
+      ],
+      "seconds": 0.15
+    },
+    {
+      "id": "1022-close",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "Q_7.wav",
+          "start": 0.61,
+          "end": 0.74
+        }
+      ],
+      "seconds": 0.13
+    },
+    {
+      "id": "1022-cycle",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "Q_14.wav",
+          "start": 0.57,
+          "end": 0.94
+        }
+      ],
+      "seconds": 0.29
+    },
+    {
+      "id": "1022-dry",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "Q_13.wav",
+          "start": 0.73,
+          "end": 0.86
+        }
+      ],
+      "seconds": 0.1
+    },
+    {
+      "id": "mosin-dry",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "M_10.wav",
+          "start": 1.17,
+          "end": 1.32
+        }
+      ],
+      "seconds": 0.11
+    },
+    {
+      "id": "mosin-cycle",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "M_13.wav",
+          "start": 0.47,
+          "end": 1.58
+        }
+      ],
+      "seconds": 0.58
+    },
+    {
+      "id": "mosin-single",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "M_0.wav",
+          "start": 0.49,
+          "end": 0.81
+        }
+      ],
+      "seconds": 0.24
+    },
+    {
+      "id": "1894-open",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "L_1.wav",
+          "start": 0.8,
+          "end": 1.2
+        }
+      ],
+      "seconds": 0.22
+    },
+    {
+      "id": "1894-close",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "L_3.wav",
+          "start": 0.84,
+          "end": 1.13
+        }
+      ],
+      "seconds": 0.2
+    },
+    {
+      "id": "1894-cycle",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "L_10.wav",
+          "start": 1.14,
+          "end": 1.65
+        }
+      ],
+      "seconds": 0.42
+    },
+    {
+      "id": "1894-load",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "L_0.wav",
+          "start": 0.86,
+          "end": 1.12
+        }
+      ],
+      "seconds": 0.25
+    },
+    {
+      "id": "1894-dry",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "L_9.wav",
+          "start": 0.97,
+          "end": 1.1
+        }
+      ],
+      "seconds": 0.1
+    },
+    {
+      "id": "870-open",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "rem870-cycle.mp3",
+          "start": 7.18,
+          "end": 7.56
+        }
+      ],
+      "seconds": 0.22
+    },
+    {
+      "id": "870-close",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "rem870-cycle.mp3",
+          "start": 8.17,
+          "end": 8.4
+        }
+      ],
+      "seconds": 0.2
+    },
+    {
+      "id": "870-cycle",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "rem870-cycle.mp3",
+          "start": 7.18,
+          "end": 8.4
+        }
+      ],
+      "seconds": 0.43
+    },
+    {
+      "id": "nova-load",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "O_3.wav",
+          "start": 1.28,
+          "end": 1.72
+        }
+      ],
+      "seconds": 0.27
+    },
+    {
+      "id": "nova-dry",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "O_8.wav",
+          "start": 0.22,
+          "end": 0.37
+        }
+      ],
+      "seconds": 0.11
+    },
+    {
+      "id": "ppq-load",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "X_4.wav",
+          "start": 0.81,
+          "end": 1.1
+        }
+      ],
+      "seconds": 0.28
+    },
+    {
+      "id": "ppq-unload",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "X_5.wav",
+          "start": 1.31,
+          "end": 1.65
+        }
+      ],
+      "seconds": 0.29
+    },
+    {
+      "id": "ppq-open",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "X_6.wav",
+          "start": 0.77,
+          "end": 1.08
+        }
+      ],
+      "seconds": 0.21
+    },
+    {
+      "id": "ppq-close",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "X_9.wav",
+          "start": 1.19,
+          "end": 1.36
+        }
+      ],
+      "seconds": 0.16
+    },
+    {
+      "id": "ppq-cycle",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "X_21.wav",
+          "start": 0.63,
+          "end": 1.02
+        }
+      ],
+      "seconds": 0.29
+    },
+    {
+      "id": "ppq-dry",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "X_18.wav",
+          "start": 0.55,
+          "end": 0.7
+        }
+      ],
+      "seconds": 0.11
+    },
+    {
+      "id": "tikka-load",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "W_4.wav",
+          "start": 0.96,
+          "end": 1.29
+        }
+      ],
+      "seconds": 0.3
+    },
+    {
+      "id": "tikka-unload",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "W_5.wav",
+          "start": 1.05,
+          "end": 1.2
+        }
+      ],
+      "seconds": 0.14
+    },
+    {
+      "id": "tikka-close",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "W_14.wav",
+          "start": 0.88,
+          "end": 1.36
+        }
+      ],
+      "seconds": 0.2
+    },
+    {
+      "id": "tikka-cycle",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "W_14.wav",
+          "start": 0.25,
+          "end": 1.36
+        }
+      ],
+      "seconds": 0.58
+    },
+    {
+      "id": "tikka-dry",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "W_13.wav",
+          "start": 0.38,
+          "end": 0.51
+        }
+      ],
+      "seconds": 0.11
+    },
+    {
+      "id": "barrett-cycle",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "barrett-cycle.mp3",
+          "start": 0,
+          "end": 0.85
+        }
+      ],
+      "seconds": 0.3
+    },
+    {
+      "id": "garand-clip",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "garand-clip.mp3",
+          "start": 8.88,
+          "end": 9.5
+        }
+      ],
+      "seconds": 0.56
+    },
+    {
+      "id": "mosin-open",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "M_2.wav",
+          "start": 0.64,
+          "end": 1.01
+        },
+        {
+          "source": "M_3.wav",
+          "start": 0.58,
+          "end": 0.85
+        }
+      ],
+      "seconds": 0.22
+    },
+    {
+      "id": "mosin-close",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "M_5.wav",
+          "start": 0.81,
+          "end": 1.08
+        },
+        {
+          "source": "M_7.wav",
+          "start": 0.67,
+          "end": 0.91
+        }
+      ],
+      "seconds": 0.2
+    },
+    {
+      "id": "tikka-open",
+      "kind": "mechanical",
+      "parts": [
+        {
+          "source": "W_6.wav",
+          "start": 1,
+          "end": 1.21
+        },
+        {
+          "source": "W_7.wav",
+          "start": 0.64,
+          "end": 0.89
+        }
+      ],
+      "seconds": 0.22
+    }
+  ]
+}

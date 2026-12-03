@@ -156,3 +156,59 @@ test('the Garand ping is a separate clip event rather than part of every shot', 
   assert.ok(createShotPlan('garand').layers.every(layer => layer.kind !== 'tone' || layer.frequency < 1700));
   for (const weapon of WEAPONS.filter(weapon => weapon.id !== 'garand')) assert.equal(createMechanicalPlan(weapon, 'clip'), null);
 });
+
+test('a blocked trigger cannot sound like an empty, cocked action', () => {
+  for (const weapon of WEAPONS) {
+    const empty = createMechanicalPlan(weapon, 'dryfire', {event: {reason: 'empty'}});
+    const energy = plan => plan.layers.reduce((sum, layer) => sum + layer.gain ** 2 * layer.duration, 0);
+    for (const reason of ['safety', 'open', 'uncocked', 'jammed', 'incomplete']) {
+      const blocked = createMechanicalPlan(weapon, 'dryfire', {event: {reason}});
+      validPlan(blocked);
+      assert.ok(energy(blocked) < energy(empty) * .15, `${weapon.id}/${reason}: invented full hammer drop`);
+    }
+  }
+});
+
+test('case landings follow ejection, distinguish live rounds and surfaces, and exclude BBs and muskets', () => {
+  for (const id of ['red-ryder', 'brown-bess']) assert.equal(createMechanicalPlan(id, 'casing'), null);
+  for (const weapon of WEAPONS.filter(w => !['red-ryder', 'brown-bess'].includes(w.id))) {
+    assert.equal(createMechanicalPlan(weapon, 'casing', {event: {ejected: 'empty'}}), null);
+    const spent = createMechanicalPlan(weapon, 'casing', {event: {ejected: 'spent'}});
+    const live = createMechanicalPlan(weapon, 'casing', {event: {ejected: 'live'}});
+    const gravel = createMechanicalPlan(weapon, 'casing', {event: {ejected: 'spent', surface: 'gravel'}});
+    for (const plan of [spent, live, gravel]) {validPlan(plan);assert.ok(plan.layers.every(layer => layer.at >= .35));}
+    assert.notDeepEqual(spent.layers, live.layers);
+    assert.notDeepEqual(spent.layers, gravel.layers);
+    assert.ok(gravel.layers.every(layer => layer.kind === 'noise'), 'gravel should damp the metal ringing');
+  }
+});
+
+test('raising, lowering and inspecting preserve the direction of the actual event', () => {
+  for (const weapon of WEAPONS) {
+    const raised = createMechanicalPlan(weapon, {type: 'aim', aiming: true});
+    const lowered = createMechanicalPlan(weapon, {type: 'aim', aiming: false});
+    const inspect = createMechanicalPlan(weapon, {type: 'inspect', inspecting: true});
+    const returned = createMechanicalPlan(weapon, {type: 'inspect', inspecting: false});
+    for (const plan of [raised, lowered, inspect, returned]) validPlan(plan);
+    assert.notDeepEqual(raised.layers, lowered.layers);
+    assert.notDeepEqual(inspect.layers, returned.layers);
+  }
+});
+
+test('the final Garand ping follows the report and retains a complete audible tail', () => {
+  const normal = createMechanicalPlan('garand', 'clip');
+  const final = createMechanicalPlan('garand', 'clip', {event: {afterShot: true}});
+  validPlan(final);
+  close(final.layers[0].at, normal.layers[0].at + .085);
+  close(final.duration, normal.duration + .085);
+});
+
+test('small movement sounds remain bounded and quieter than firearm handling', () => {
+  for (const weapon of WEAPONS) {
+    for (const action of ['step', 'steady', 'zoom', 'aim']) {
+      const plan = createMechanicalPlan(weapon, action);
+      validPlan(plan);
+      assert.ok(Math.max(...plan.layers.map(layer => layer.gain)) < .055);
+    }
+  }
+});

@@ -8,3 +8,18 @@
 .sound-preview strong{font-size:1rem;line-height:1.4}.sound-preview p{font-size:.875rem;line-height:1.5;color:#b9c5b6;margin:5px 0 0;max-width:42ch}
 .sound-preview-buttons{display:flex;gap:8px;flex-shrink:0}.sound-preview-buttons button{min-height:44px;min-width:84px;padding:9px 12px;font-size:.875rem;background:#d3dac409}
 @media(max-width:700px){.sound-preview{align-items:flex-start;flex-direction:column;gap:12px}.sound-preview-buttons{width:100%}.sound-preview-buttons button{flex:1}.desk-footer{flex-wrap:wrap;gap:10px}}
+
+/* Sound settings share the native, persistent sliders used by the rest of the desk. */
+#sound-settings{min-width:0;margin:28px 0 24px;padding:20px 0;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#sound-settings legend{font-size:1.1rem;font-weight:700;padding:0 12px 0 0;color:var(--paper)}
+#sound-settings>p{font-size:.875rem;line-height:1.6;color:#c4cfc0;margin:0 0 20px;max-width:64ch}
+#sound-settings .sound-help{margin:18px 0 14px;font-size:.82rem}
+.sound-preview{align-items:flex-start;flex-wrap:wrap}.sound-preview>div:first-child{flex:1;min-width:220px}
+.sound-preview-controls{display:flex;flex-direction:column;gap:8px;flex:1;min-width:245px;max-width:340px}
+.sound-preview-controls label{font-size:.8rem;color:#c4cfc0}.sound-preview-controls select{width:100%;min-height:44px;margin:0;padding:8px 10px;color:var(--paper);background:#1a2a23;border:1px solid var(--line);font:inherit;font-size:.875rem}
+.sound-preview-buttons{flex-wrap:wrap}.sound-preview-buttons button{flex:1;min-width:84px}.sound-preview-buttons #preview-stop{min-width:52px;flex:0}
+.sound-preview .sound-source{font-size:.78rem;color:#b4c4af;line-height:1.55;margin-top:10px}.desk-footnote a{color:#d4dfc6;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:700px){.sound-preview-controls{width:100%;max-width:none;min-width:0}.sound-preview>div:first-child{min-width:0}.sound-preview-buttons{flex-wrap:nowrap}.sound-preview-buttons button{min-width:0;padding:9px 10px}#sound-settings .settings-grid{gap:20px 18px}#sound-settings .settings-grid label{font-size:.82rem}#sound-settings legend{font-size:1.05rem}}
+@media(max-width:360px){#sound-settings .settings-grid{grid-template-columns:1fr}}
+
+#sound-preview-status{font-size:.78rem;color:#c4cfc0;min-height:1.2em}

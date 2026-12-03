@@ -1,5 +1,5 @@
-/** Original, procedural game sound designs. These are deliberately authored
- * impressions, not recordings or acoustically measured models of the firearms.
+/** Authored procedural layers and fallback sounds. Recorded layers are declared
+ * separately in audio-samples.mjs. These are game sound designs, not measured models.
  * Every roster entry has its own report; a caliber family is never a fallback.
  * Times are seconds relative to the event. No game state changes happen here. */
 
@@ -244,6 +244,7 @@ function makePlan(weaponOrId, layers, echo, description, variation) {
   }));
   return {
     weaponId: typeof weaponOrId === 'string' ? weaponOrId : weaponOrId.id,
+    variation: ((Number.isFinite(Number(variation)) ? Math.trunc(Number(variation)) : 0) % 4 + 4) % 4,
     layers: varied,
     echo,
     duration: Math.max(...varied.map(layer => layer.at + layer.duration)),
@@ -258,10 +259,11 @@ export function createShotPlan(weaponOrId, {variation = 0} = {}) {
 /** A mechanical sound belongs to the weapon that emitted the event. Partial
  * actions have partial sound gestures: opening never includes the closing clack,
  * and a manual firearm report never silently adds a pump/bolt/lever cycle. */
-export function createMechanicalPlan(weaponOrId, type, {variation = 0} = {}) {
+export function createMechanicalPlan(weaponOrId, type, {variation = 0, event = {}} = {}) {
   const profile = getWeaponAudioProfile(weaponOrId);
   if (!profile) return null;
-  if (type && typeof type === 'object') type = type.action || type.type;
+  if (type && typeof type === 'object') {event = {...type, ...event}; type = type.type && type.type !== 'mechanical' ? type.type : type.action;}
+  const id = typeof weaponOrId === 'string' ? weaponOrId : weaponOrId.id;
   const m = profile.mechanical;
   const layers = [];
   const click = (at, gain = .09, frequency = m.clickFrequency, body = true) => {
@@ -292,17 +294,22 @@ export function createMechanicalPlan(weaponOrId, type, {variation = 0} = {}) {
       layers.push(tone(.004, .48, .092, 1780, 1740, 'mechanism'));
       layers.push(tone(.006, .29, .047, 2680, 2620, 'mechanism'));
       layers.push(tone(.012, .16, .018, 3910, 3850, 'mechanism'));
+      // The final-round ping follows the report and reciprocating action.
+      if (event.afterShot) for (const layer of layers) layer.at += .085;
       break;
     case 'open':
       if (m.action === 'muzzle') return null;
       open(0, .88); break;
     case 'close':
       if (m.action === 'muzzle') return null;
-      close(0, 1); break;
+      close(0, 1);
+      if (event.chambered) scrape(.022, .042, .018, m.scrapeFrequency * 1.4);
+      break;
     case 'cycle':
       if (m.action === 'muzzle') return null;
       open(0, m.rate);
       close((m.action === 'bolt' ? .235 : m.action === 'pump' ? .195 : m.action === 'lever' ? .175 : .115) * m.rate, m.rate);
+      if (event.chambered) scrape(.17 * m.rate, .045, .02, m.scrapeFrequency * 1.4);
       break;
     case 'load':
       if (m.feed === 'reservoir') {
@@ -336,6 +343,15 @@ export function createMechanicalPlan(weaponOrId, type, {variation = 0} = {}) {
     case 'clear':
       click(0, .074); scrape(.045, .13, .07); click(.20, .07, m.clickFrequency * .76); click(.35, .105, m.clickFrequency * 1.13); break;
     case 'dryfire':
+      // A blocked trigger has no hammer/striker drop. Keep this a quiet tactile
+      // contact, distinct from the empty, cocked action's dry-fire sound.
+      if (event.reason && event.reason !== 'empty') {
+        click(0, .018, m.clickFrequency * .65, false);
+        break;
+      }
+      click(0, .074, m.clickFrequency * 1.22);
+      if (m.action === 'muzzle') scrape(.015, .065, .031, 2750);
+      break;
     case 'jam':
     case 'blocked':
       click(0, type === 'blocked' ? .042 : .074, m.clickFrequency * 1.22);
@@ -353,9 +369,44 @@ export function createMechanicalPlan(weaponOrId, type, {variation = 0} = {}) {
     case 'maintain':
       scrape(0, .18, .023, 1800); scrape(.22, .17, .02, 1350); break;
     case 'inspect':
-      scrape(0, .13, .017, 1350); click(.09, .022, m.clickFrequency * .72, false); break;
+      scrape(0, event.inspecting === false ? .09 : .18, .017, event.inspecting === false ? 920 : 1350);
+      click(event.inspecting === false ? .04 : .12, .022, m.clickFrequency * .72, false);
+      if (event.inspecting !== false) scrape(.19, .11, .011, 820);
+      break;
     case 'safety':
-      click(0, .045, m.clickFrequency * 1.44); break;
+      // The simulator exposes a virtual safety on every gun. A Glock has no
+      // separate user-operated selector to invent a large metal clack for.
+      click(0, id.startsWith('glock') ? .016 : .045, m.clickFrequency * (event.safety === false ? 1.25 : 1.44), !id.startsWith('glock'));
+      break;
+    case 'aim':
+      scrape(0, event.aiming === false ? .14 : .105, .013, event.aiming === false ? 880 : 1450);
+      click(event.aiming === false ? .085 : .052, .012, m.clickFrequency * .68, false);
+      break;
+    case 'zoom':
+      scrape(0, .055, .012, 1250); click(.025, .018, 2700, false); break;
+    case 'steady':
+      layers.push(noise(0, event.steady ? .17 : .29, .008, event.steady ? 950 : 650, 'bandpass', .55, 'foley', 480));
+      break;
+    case 'step': {
+      const gravel = event.surface === 'gravel';
+      layers.push(noise(0, gravel ? .105 : .047, gravel ? .037 : .025, gravel ? 1750 : 1150, 'bandpass', .65, 'foley', gravel ? 800 : 700));
+      layers.push(tone(.006, .065, .018, gravel ? 100 : 155, 65, 'foley'));
+      if (gravel) layers.push(noise(.047, .09, .016, 3200, 'highpass', .7, 'foley', 1800));
+      break;
+    }
+    case 'casing': {
+      if (m.action === 'muzzle' || m.feed === 'reservoir' || event.ejected === 'empty') return null;
+      const live = event.ejected === 'live', shell = m.action === 'pump', gravel = event.surface === 'gravel';
+      const heavy = id === 'barrett' || id === 'boys', small = id === 'ruger-1022' || id === 'cz457';
+      const base = heavy ? 1450 : small ? 4550 : shell ? 1850 : 3200;
+      const start = .36 + Math.max(0, Math.min(.25, Number(event.ejectionDelay) || 0));
+      const taps = gravel ? [[0, .023], [.075, .009]] : [[0, .047], [.086, .023], [.153, .010]];
+      for (const [at, gain] of taps) {
+        layers.push(noise(start + at, shell || gravel ? .028 : .012, gain * (live ? .82 : 1), gravel ? 1450 : base, 'bandpass', 1.3, 'foley', base * .78));
+        if (!gravel) layers.push(tone(start + at + .002, live || shell ? .024 : .058, gain * (live || shell ? .18 : .32), base * (live ? .62 : 1), base * (live ? .60 : .96), 'foley'));
+      }
+      break;
+    }
     default:
       return null;
   }

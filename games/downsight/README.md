@@ -59,7 +59,7 @@ Shared input, geometry, and visual primitives live in `shared/mobile-controls/`;
 | Brown Bess | .75 round ball | Flintlock muzzle-loader | Separate abstract charge states |
 | Remington 870 | 12 gauge | Pump | Tube |
 
-The models are original procedural geometry with distinct proportions, materials, fittings, and moving mechanisms. Audio is original procedural synthesis. Manufacturer and museum identification references are recorded in `public/content.mjs`.
+The models are original procedural geometry with distinct proportions, materials, fittings, and moving mechanisms. Audio combines credited field recordings with original procedural handling, effects, and acoustic responses. Manufacturer and museum identification references are recorded in `public/content.mjs`.
 
 ## Sessions and targets
 
@@ -81,33 +81,39 @@ Handling, ballistics, ammunition capacities in selected configurations, wear, ti
 
 ## Sound design
 
-Version 0.1.2 gives all 15 firearms an explicit sound identity in `public/audio-profiles.mjs`. The runtime selects by weapon ID; it never substitutes a broad caliber preset. Each report layers an onset, body, decay and appropriate receiver detail, with four restrained variations. The designs are original procedural game impressions, not field recordings or acoustically verified replicas.
+Version 0.2.0 adds locally bundled firearm recordings, a complete handling mix, and a spatial response for Blackpine's existing timber canopy and open apron. The browser loads the small recording bank from the same site and caches decoded buffers for the session. Live play always has an immediate authored fallback if a file is still loading or fails. Rack previews briefly wait for their selected recording, with cancellation preventing delayed playback after leaving the rack.
 
-| Firearm | Authored character |
+| Firearm | Recorded report / handling source |
 | --- | --- |
-| Daisy Red Ryder | Spring snap, woody knock, brief air puff |
-| Ruger 10/22 | Dry compact pop, two light receiver ticks |
-| CZ 457 | Fine bright crack, clean airy decay |
-| Glock 17 | Tight bright snap, compact body, quick slide tap |
-| Colt M1911A1 | Warm low bark, rounded thump, weighty steel clack |
-| Glock 22 | Abrasive crack, firm mid-low thump, brisk slide knock |
-| Remington 700 | Cutting front crack, focused low punch, long clean tail |
-| Winchester 1894 | Woody midrange bark, short rounded roll |
-| M1 Garand | Broad chesty report, receiver chatter, separate clip ping |
-| Mosin-Nagant M91/30 | Tearing crack, hollow low boom, coarse decay |
-| Barrett M82A1 | Pressure slap, rolling concussion, heavy action clunk |
-| Boys Mk I | Hard metallic onset, broad low bellow, slow decay |
-| FN M249 | Clipped bright crack, dry bolt chatter, short burst tail |
-| Brown Bess | Coarse blast, grainy rush, uneven crackling decay |
-| Remington 870 | Wide chesty boom, ragged edge, quick bass roll-off |
+| Daisy Red Ryder | Authored spring, wood and air sound; no recording claim |
+| Ruger 10/22 | Recorded 10/22 report and mechanisms |
+| CZ 457 | Disclosed .22 recording and small bolt-action handling stand-ins |
+| Glock 17 | Recorded Glock 17 report; Walther PPQ handling stand-in |
+| Colt M1911A1 | Recorded .45 1911 report, slide and magazine movements |
+| Glock 22 | Disclosed processed PPQ 9mm report and handling stand-in |
+| Remington 700 | Disclosed Tikka T3 .30-06 report and bolt handling stand-in |
+| Winchester 1894 | Marlin 336 .30-30 report; Model 1894 mechanisms from a .32 Special variant |
+| M1 Garand | Springfield 1917 .30-06 report stand-in; recorded M1 clip ejection |
+| Mosin-Nagant M91/30 | Recorded Mosin report, bolt and cartridge gestures |
+| Barrett M82A1 | Recorded M82A1 report and charging handle |
+| Boys Mk I | Authored heavy report and bolt mechanism; no recording claim |
+| FN M249 | Three recorded M249 single shots; authored belt and handling details |
+| Brown Bess | Authored flintlock report and separate charge/ram/prime gestures |
+| Remington 870 | Recorded 870 report and pump; Nova shell-loading/trigger stand-ins |
 
-Mechanical events use the same weapon's material, action and feed identity. Open and close remain separate gestures. Manual bolt, lever and pump cycles occur only on their game actions; they are not silently added to every shot. The Garand clip ping occurs on its separate clip event. Neighboring range shooters use the same sound identity with distance, attenuation and panning.
+The rack shows source information for the selected firearm. Full authors, licenses, source URLs, edits, and hashes are in [`public/audio/CREDITS.txt`](public/audio/CREDITS.txt) and [`public/audio/provenance.json`](public/audio/provenance.json). Recordings are edited for play and are not measured acoustic replicas; substitutions are explicitly identified. `public/audio-samples.mjs` owns the source manifest and mappings, while `public/audio-profiles.mjs` retains a distinct authored fallback for every roster entry.
 
-**The rack → select a firearm → Hear shot / Hear action** auditions the actual game sound without changing ammunition, score or the running session. Previews stop when switching firearms, leaving the rack or returning to play. The existing Master volume controls every path; Other shooters controls neighboring shots and range ambience. A master value of zero is silent.
+Opening, closing and a complete cycle remain separate events. A manual firearm does not cycle or drop a case just because it fired. Case landing follows an actual spent/live ejection; BBs and muskets never produce cartridge-case sounds. The Garand's final report is ordered before its clip ping. Trigger reasons distinguish a blocked or uncocked action from an empty cocked action, so a prevented action cannot invent a full striker drop. Quiet sight raising/lowering, inspection, scope adjustment, steady-aim transitions and distance-driven footsteps fill out close handling.
 
-The audio graph reuses one noise buffer, caps one-shots at 64 sources and 16 complete voices, gives player actions priority over neighboring shooters, and clears voices and echo when paused or hidden. A shared compressor and soft output ceiling contain overlapping reports. There are no network audio assets or additional dependencies.
+The covered firing line uses short stereo reflections and a restrained diffuse tail; walking beyond the actual roof edge crossfades toward a sparse outdoor response. These are reusable authored response kernels, not sound-wave tracing or measured impulse responses. Neighboring reports and target impacts use listener-relative direction, 3D distance, high-frequency loss and propagation time. Steel rings, paper tears, glass breaks and earth/wood impacts have distinct responses.
 
-The profile-coverage test requires every roster entry to have an explicit design. Adding a firearm therefore requires adding its sound plan as well. Browser render and integration checks live outside the published directory in `tests/audio-qa.html` and `tests/audio-qa.mjs`; see [QA.md](QA.md) for results and listening limits.
+**Settings → Sound & space** separates Master, Your shots, Handling & footsteps, Target impacts, Other shooters, Wind & range ambience, and Echo & reverberation. Standard, Wide and Night modes adjust dynamics without changing the saved master slider. Existing preferences are retained as new defaults are added. A muted category gates both the direct sound and its reverberation, including tails already playing.
+
+**The rack → select a firearm → Hear shot / choose a handling sound → Hear action** auditions the actual engine without changing ammunition or scoring. Stop, changing firearm/action, leaving the rack, returning to play, pause and backgrounding cancel pending playback appropriately.
+
+The engine reuses decoded samples and stereo response buffers, caps one-shots at 64 sources and 16 complete voices, prioritizes player reports over nearby NPCs and quiet foley, and clears voices and reflection history on pause or background. A final compressor and soft output ceiling contain overlapping reports. No third-party audio request is made at runtime. The sample loader has bounded concurrency, timeout and failure fallback.
+
+Meaningful engine, simulation-event, source and acoustic tests run with the game test command. Browser PCM and UI checks are maintained under `tests/`, with release evidence and remaining hardware listening checks recorded in [QA.md](QA.md).
 
 ## Development and deployment
 

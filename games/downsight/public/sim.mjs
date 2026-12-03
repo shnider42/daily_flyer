@@ -45,7 +45,7 @@ export class Firearm {
     // View and safety actions do not wait for another action or change ammunition.
     if(action==='aim'){this.aiming=!this.aiming;return this._event(true,'aim',this.aiming?'Aiming':'Lowered',{aiming:this.aiming});}
     if(action==='inspect'){this.inspecting=!this.inspecting;return this._event(true,'inspect',this.inspecting?'Inspecting':'Inspection ended',{inspecting:this.inspecting});}
-    if(action==='safety'){this.safety=!this.safety;return this._mechanical(this.safety?'Virtual safety on':'Virtual safety off',action);}
+    if(action==='safety'){this.safety=!this.safety;return this._mechanical(this.safety?'Virtual safety on':'Virtual safety off',action,{safety:this.safety,virtual:true});}
     if(action==='fire')return this._fire();
     if(this.cooldown>0)return this._reject('The mechanism is still moving.',action);
     if(action==='load')return this._load();
@@ -57,9 +57,10 @@ export class Firearm {
     if(action==='single')return this._single();
     if(action==='clear'){
       if(!this.jammed)return this._reject('No stoppage is present.',action);
+      const ejected=this.chamber;
       this.jammed=false;this.chamber='empty';this.needsCycle=true;this.actionOpen=false;this.cooldown=.7;
       if(this.weapon.action==='muzzle'){this.primed=false;this.chamber=this.projectile?'live':'empty';}
-      return this._mechanical(this.weapon.action==='muzzle'?'Ignition stoppage cleared; barrel contents retained.':'Stoppage cleared; chamber empty.',action);
+      return this._mechanical(this.weapon.action==='muzzle'?'Ignition stoppage cleared; barrel contents retained.':'Stoppage cleared; chamber empty.',action,{ejected:this.weapon.action==='muzzle'?null:ejected});
     }
     if(action==='maintain'){
       if(this.chamber==='live'||this.rounds>0||this.powder||this.projectile||this.jammed)return this._reject('Maintenance unavailable while ammunition or a stoppage remains.',action);
@@ -112,7 +113,7 @@ export class Firearm {
     const ejected=this.chamber;this.chamber='empty';this.actionOpen=false;this.needsCycle=false;
     if(!w.openBolt)this._feed();
     this.cooldown=manual.has(w.action)?w.action==='bolt'?.62:.45:.3;
-    return this._mechanical(w.openBolt?'Action cocked.':this.chamber==='live'?'Action cycled; round chambered.':'Action cycled; chamber empty.','cycle',{ejected});
+    return this._mechanical(w.openBolt?'Action cocked.':this.chamber==='live'?'Action cycled; round chambered.':'Action cycled; chamber empty.','cycle',{ejected,chambered:this.chamber==='live'});
   }
   _open(){
     if(this.weapon.action==='muzzle')return this._reject('No opening cartridge action.','open');
@@ -127,7 +128,7 @@ export class Firearm {
     if(!this.actionOpen)return this._reject('The action is already closed.','close');
     this.actionOpen=false;this.needsCycle=false;
     if(!this.weapon.openBolt&&this.chamber!=='live')this._feed();
-    this.cooldown=.2;return this._mechanical(this.chamber==='live'?'Action closed; round chambered.':'Action closed.','close');
+    this.cooldown=.2;return this._mechanical(this.chamber==='live'?'Action closed; round chambered.':'Action closed.','close',{chambered:this.chamber==='live'});
   }
   _eject(){
     if(this.weapon.action==='muzzle')return this._unload();
@@ -161,20 +162,20 @@ export class Firearm {
   _fire(){
     const w=this.weapon;
     if(this.cooldown>0)return this._reject('The mechanism is still moving.','fire');
-    if(this.safety)return this._event(false,'dryfire','Virtual safety is on.',{action:'fire'});
-    if(this.jammed)return this._event(false,'dryfire','Stoppage remains.',{action:'fire'});
-    if(this.actionOpen)return this._event(false,'dryfire','Action is open.',{action:'fire'});
+    if(this.safety)return this._event(false,'dryfire','Virtual safety is on.',{action:'fire',reason:'safety'});
+    if(this.jammed)return this._event(false,'dryfire','Stoppage remains.',{action:'fire',reason:'jammed'});
+    if(this.actionOpen)return this._event(false,'dryfire','Action is open.',{action:'fire',reason:'open'});
     if(w.action==='muzzle'){
-      if(!(this.powder&&this.projectile&&this.rammed&&this.primed))return this._event(false,'dryfire','The musket states are incomplete.',{action:'fire'});
+      if(!(this.powder&&this.projectile&&this.rammed&&this.primed))return this._event(false,'dryfire','The musket states are incomplete.',{action:'fire',reason:'incomplete'});
     }else if(this.needsCycle||(!w.openBolt&&this.chamber!=='live')||(w.openBolt&&(!this.feedInserted||!this.rounds))){
-      return this._event(false,'dryfire',this.needsCycle?'The action is uncocked.':this.chamber==='spent'?'A spent case remains.':'No chambered round.',{action:'fire'});
+      return this._event(false,'dryfire',this.needsCycle?'The action is uncocked.':this.chamber==='spent'?'A spent case remains.':'No chambered round.',{action:'fire',reason:this.needsCycle?'uncocked':'empty'});
     }
     const failureChance=(w.jamChance||.002)+(1-this.condition)*(1-this.condition)*.19+this.heat*.003;
     if(this.jamsEnabled&&this.rng()<failureChance){
       this.jammed=true;this.cooldown=.2;
       return this._event(false,'jam','A stoppage interrupted the shot.',{action:'fire'});
     }
-    const ejected=(w.action==='semi'||w.action==='auto')?'spent':null;
+    const ejected=(w.action==='semi'||w.action==='auto')?'spent':null;let clipEjected=false;
     if(w.action==='muzzle'){
       this.powder=this.projectile=this.rammed=this.primed=false;this.chamber='empty';this.needsCycle=true;
     }else if(w.openBolt){this.rounds--;this.chamber='empty';}
@@ -182,10 +183,12 @@ export class Firearm {
       this.chamber='empty';this._feed();
       if(!this.rounds&&this.chamber==='empty'){
         this.actionOpen=true;
-        if(w.feed==='clip'){this.feedInserted=false;this._event(true,'clip','Empty clip ejected.',{action:'fire'});}
+        if(w.feed==='clip'){this.feedInserted=false;clipEjected=true;}
       }
     }else{this.chamber=w.feed==='reservoir'?'empty':'spent';this.needsCycle=true;}
     this.shots++;this.condition=clamp(this.condition-(w.wear||.001),0,1);this.heat=clamp(this.heat+.045,0,1);this.cooldown=w.interval;
-    return this._event(true,'shot','Shot fired.',{action:'fire',shot:this.shots,ejected,velocity:w.velocity,drag:w.drag,dispersion:w.dispersion*(1+(1-this.condition)*.5+this.heat*.5),pellets:w.pellets||1,pelletSpread:w.pelletSpread||0,recoil:w.recoil,flash:w.flash,smoke:w.smoke,impact:w.impact,sound:w.sound});
+    const event=this._event(true,'shot','Shot fired.',{action:'fire',shot:this.shots,ejected,lastRound:this.chamber==='empty'&&this.rounds===0,velocity:w.velocity,drag:w.drag,dispersion:w.dispersion*(1+(1-this.condition)*.5+this.heat*.5),pellets:w.pellets||1,pelletSpread:w.pelletSpread||0,recoil:w.recoil,flash:w.flash,smoke:w.smoke,impact:w.impact,sound:w.sound});
+    if(clipEjected)this._event(true,'clip','Empty clip ejected.',{action:'fire',afterShot:true});
+    return event;
   }
 }

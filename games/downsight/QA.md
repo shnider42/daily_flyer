@@ -1,5 +1,16 @@
 # DownSight verification record
 
+## 0.2.0 — recorded audio and range acoustics (2026-12-03)
+
+Adds 69 credited recorded clips (27 reports, 42 handling gestures; 1,793,494 WAV bytes), event-aware close handling, stereo shelter/open-apron responses, listener-relative neighboring shots and target impacts, independent sound buses, and persistent dynamics/mix settings. Seven firearm/model families have matching recorded reports; five have explicitly named recorded substitutes; three remain authored.
+
+- **133 automated tests passed, zero failures**, covering the existing simulation/render/control contracts plus acoustics, sample loading, category mute and stored reflections, cancellation, ejection metadata, clip ordering, and quiet handling.
+- `npm run check --prefix games/downsight` and `git diff --check` passed. Shared mobile-control source consistency remains verified.
+- All 69 bundled WAVs were independently checked as mono PCM16 at 44.1 kHz, finite and non-silent, with peak 0.81998 or lower. They rebuild byte-for-byte from the source hashes and editing recipe in `public/audio/provenance.json`.
+- Native browser PCM, game UI, and foreground frame checks are being run from the tracked `tests/acoustics-qa.html` / `.mjs` harness. Its temporary public copies will be removed after verification; the final release record will record observed results.
+
+This is an authored game mix using edited recordings and approximated acoustic responses. Physical headphones/phone speaker balance and iPhone Safari remain hardware listening checks.
+
 ## 0.1.2 — individual firearm sound design (2026-12-01)
 
 All 15 firearms now have explicit, original procedural sound profiles and weapon-specific mechanical feedback. Four small variations preserve each identity. The rack can audition the actual shot or action sound without changing ammunition or scoring. The renderer, simulation algorithms and mobile gameplay layout are unchanged.

@@ -1,0 +1,137 @@
+DownSight — recorded audio sources
+Verified 3 December 2026. These are edited recordings used in a game mix.
+No source creator or firearm manufacturer endorses DownSight.
+
+1. THE FREE FIREARM SOUND LIBRARY
+Created and recorded by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney.
+Published source and explicit CC0 dedication:
+https://opengameart.org/content/the-free-firearm-sound-library
+License: CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Original WAVs and the library's descriptive master sheets retrieved from:
+https://github.com/buddingmonkey/FreeFirearmsSFXLibrary
+Pinned mirror commit: beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b
+The mirror includes the complete CC0 license. Original WAV metadata and the
+library's master sheets identify the firearm, action, caliber and microphone
+position. Every bundled excerpt's original filename, checksum, source URL,
+description and exact editing interval is retained in provenance.json.
+
+Recorded reports used:
+- shot-1911-*       A_42P.wav: 1911, .45, near-distance firing.
+- shot-1022-*       Q_30.wav / Q_32.wav: Ruger 10/22, .22, near-distance firing.
+- shot-rimfire-*    S_14P.wav: Ruger Single Six, .22, near-distance firing.
+- shot-ppq-*        X_39P.wav: Walther PPQ, 9mm, near-distance firing.
+- shot-tikka-*      W_29P.wav: Tikka Model T3, .30-06, near-distance firing.
+- shot-marlin-*     I_22P.wav: Marlin 336, .30-30, near-distance firing.
+- shot-1917-*       B_24P.wav: Springfield 1917, .30-06, near-distance firing.
+- shot-mosin-*      M_21P.wav: Mosin-Nagant, 7.62x54, near-distance firing.
+
+Recorded mechanical gestures used:
+- 1911-* from A_4, A_5, A_6, A_9, A_19, A_24, A_30.
+- 1022-* from Q_2, Q_3, Q_4, Q_7, Q_13, Q_14.
+- mosin-* from M_0, M_2, M_3, M_5, M_7, M_10, M_13.
+- 1894-* from L_0, L_1, L_3, L_9, L_10 (Winchester Model 1894,
+  .32 Winchester Special variant).
+- ppq-* from X_4, X_5, X_6, X_9, X_18, X_21.
+- tikka-* from W_4, W_5, W_6, W_7, W_13, W_14.
+- nova-* from O_3 and O_8 (Benelli Nova, 12 gauge).
+All listed raw master filenames end in .wav.
+
+2. GLOCK 17 FIRING
+"glock17_02.wav" by gezortenplotz
+https://freesound.org/people/gezortenplotz/sounds/34982/
+License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+Public HQ MP3 preview:
+https://cdn.freesound.org/previews/34/34982_11536-hq.mp3
+The creator identifies a Glock 17 9mm fired at an outdoor range.
+Three separate reports become shot-glock17-1.wav through -3.wav.
+
+3. M249 FIRING
+"249 single shot.wav" by Baelphazoar
+https://freesound.org/people/Baelphazoar/sounds/568007/
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Public HQ MP3 preview:
+https://cdn.freesound.org/previews/568/568007_12768240-hq.mp3
+The creator identifies three M249 single shots recorded at a range around 2009.
+Three separate reports become shot-m249-1.wav through -3.wav. DownSight's
+edits are rebuilt from that source, independently of CHALK's edited banks.
+
+4. BARRETT M82A1 FIRING AND CHARGING HANDLE
+"Barrett M82A1 Sniper Shot from Wooden Platform Hanging from Metal Chains 5"
+and "Pulling and Releasing Barrett M82A1 Charging Handle to Load Round 2"
+by qubodup / Iwan Gabovitch
+https://freesound.org/people/qubodup/sounds/855596/
+https://freesound.org/people/qubodup/sounds/855599/
+Both sound pages explicitly license their files under CC0 1.0:
+https://creativecommons.org/publicdomain/zero/1.0/
+Public HQ MP3 previews:
+https://cdn.freesound.org/previews/855/855596_71257-hq.mp3
+https://cdn.freesound.org/previews/855/855599_71257-hq.mp3
+The publisher extracted these from US government video by Spc. Stephen Wright,
+National Guard Marksmanship Training Center, at the 2019 Winston P. Wilson /
+Armed Forces Skill at Arms Meeting sniper championships in Barling, Arkansas.
+The report was recorded on a suspended wooden platform, so its original
+surroundings are not DownSight's range. Edits: shot-barrett-1 and barrett-cycle.
+
+5. REMINGTON 870 FIRING
+"Remington 870" by areniporgen
+https://freesound.org/people/areniporgen/sounds/702672/
+License: CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+Public HQ MP3 preview:
+https://cdn.freesound.org/previews/702/702672_15072041-hq.mp3
+The source identifies a close exterior Remington 870 report, 12x70mm.
+Adapted as shot-870-1.wav.
+
+6. REMINGTON 870 PUMP AND M1 GARAND CLIP
+"Remington 870 12 Gauge Shotgun Ejecting Round Then Chambering Another.wav"
+and "M1GarandEmptyClipEject.wav" by shelbyshark
+https://freesound.org/people/shelbyshark/sounds/508245/
+https://freesound.org/people/shelbyshark/sounds/505200/
+License for both: CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+Public HQ MP3 previews:
+https://cdn.freesound.org/previews/508/508245_8644110-hq.mp3
+https://cdn.freesound.org/previews/505/505200_8644110-hq.mp3
+The creator identifies the corresponding firearm actions. The pump recording
+is edited into separate opening, closing and complete-cycle gestures. The
+Garand excerpt accompanies only a simulated empty-clip ejection.
+
+ADAPTATIONS AND HONEST MAPPING
+All bundled samples are mono 44,100 Hz, 16-bit PCM WAV. We isolate individual
+reports/gestures, remove long leading silence, filter low rumble and high hiss,
+apply short fades and peak headroom. Shot tails from the source location are
+reduced so the game's range reflection paths can supply the space. Mechanical
+gestures are trimmed/composited and, where necessary, tempo fitted without
+pitch shifting to the independent in-game action. They do not decide ammunition,
+success/failure, ejection, or any simulation state. No synthesized sound is
+baked into these recordings. Original procedural sound remains an immediate
+fallback and supplies unsampled actions, footsteps, impacts and environments.
+
+The following substitutions are explicit in the weapon rack and JS manifest:
+- CZ 457: Ruger Single Six .22 report and scaled Tikka bolt gestures.
+- Glock 17: its own recorded report, PPQ handling stand-in.
+- Glock 22: PPQ 9mm report/handling, with a modest lower playback pitch.
+  This is not a recorded .40 Glock.
+- Remington 700 .308: Tikka T3 .30-06 report/handling stand-in.
+- Winchester 94 .30-30: Marlin 336 .30-30 report and Model 1894 mechanics
+  recorded from the .32 Winchester Special variant.
+- M1 Garand: Springfield 1917 .30-06 report, authored receiver movement,
+  and a separately recorded Garand clip ejection.
+- Remington 870: its own firing/pump recordings, Nova loading/trigger stand-ins.
+- M249: recorded firing; its unsampled handling remains authored.
+- Red Ryder, Boys rifle and Brown Bess: authored sound designs; no matching
+  field recording is claimed or bundled for these guns.
+
+Other playback level, stereo placement, distance filtering, reflections and
+subtle variation are game mixing choices, not measured acoustic data. No sound
+is extracted from a commercial game. Recordings were not made for DownSight.
+
+REBUILD
+tools/prepare-recorded-audio.py reads provenance.json, verifies SHA-256 for the
+original files and recreates the bundled WAVs with ffmpeg, numpy and scipy.
+The runtime uses only the checked-in small files. See audio-samples.mjs for
+the full per-weapon source mapping and playback levels.
