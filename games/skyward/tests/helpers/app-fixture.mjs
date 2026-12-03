@@ -150,12 +150,37 @@ class AudioAdapter {
   update() {}
 }
 
-export async function appFixture(t) {
+function pointerLockAdapter(document) {
+  const surface = document.getElementById('gunner-aim-surface');
+  const requests = [];
+  const changed = () => queueMicrotask(() => document.dispatch('pointerlockchange'));
+  const flush = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
+  const adapter = {
+    requests, exits: 0, surface, flush,
+    async grant(index = requests.findIndex(request => !request.settled)) {
+      const request = requests[index];
+      if (!request || request.settled) throw new Error('No pending pointer-lock request');
+      request.settled = true; document.pointerLockElement = surface;
+      changed(); request.resolve(); await flush();
+    },
+    async lose() { document.pointerLockElement = null; changed(); await flush(); },
+  };
+  document.pointerLockElement = null;
+  document.exitPointerLock = () => {
+    adapter.exits++;
+    if (document.pointerLockElement) { document.pointerLockElement = null; changed(); }
+  };
+  surface.requestPointerLock = () => new Promise((resolve, reject) => requests.push({ resolve, reject, settled: false }));
+  return adapter;
+}
+
+export async function appFixture(t, { pointerLock: enablePointerLock = false } = {}) {
   const [html, source] = await Promise.all([
     readFile(new URL('../../public/index.html', import.meta.url), 'utf8'),
     readFile(new URL('../../public/app.mjs', import.meta.url), 'utf8'),
   ]);
   const document = browserDocument(html), window = new Element('WINDOW');
+  const pointerLock = enablePointerLock ? pointerLockAdapter(document) : null;
   window.visualViewport = new Element(); window.scrollTo = () => {};
   const matchMedia = () => ({ matches: false, addEventListener() {} }); window.matchMedia = matchMedia;
   const stored = new Map(), localStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
@@ -164,7 +189,11 @@ export async function appFixture(t) {
     previous[key] = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   }
-  t.after(() => { for (const key of Object.keys(replacements)) if (previous[key]) Object.defineProperty(globalThis, key, previous[key]); else delete globalThis[key]; });
+  let app;
+  t.after(async () => {
+    try { app?.controls.destroy(); app?.gunnerControls.destroy(); await pointerLock?.flush(); }
+    finally { for (const key of Object.keys(replacements)) if (previous[key]) Object.defineProperty(globalThis, key, previous[key]); else delete globalThis[key]; }
+  });
   let clock = 1000, timer = 0;
   const context = vm.createContext({ ...campaign, ...settingsModule, ...keybindings, ...gunship, ...crewAircraft, ...crewMissions, ...crewUI, ...arena, ...terrain, ...multiplayerUI, ...payloads, ...operations, ...logbook, ...operationsUI, ...systemsUI, ...aircraftSystems, ...theaterRegions, FlightSimulation, terrainHeight,
     FlightControls, CameraInput, FlightInstruments, basis, orientationOf, GunnerControls, FixedStepClock, FlightPresentation, CombatFeedback,
@@ -175,7 +204,6 @@ export async function appFixture(t) {
   // Imports are provided above; the rest of app.mjs runs verbatim. Inspectable
   // bindings are appended only in this test VM, never to the shipped application.
   vm.runInContext(source.replace(/^import .*;\r?\n/gm, '') + '\nglobalThis.__app = { get team(){return team}, get sim(){return sim}, get screen(){return screen}, get renderer(){return renderer}, get audio(){return audio}, get paused(){return paused}, get flightLog(){return flightLog}, get flightRecordResult(){return flightRecordResult}, get spectatorView(){return spectatorView}, controls, gunnerControls, frame, startMission, renderOperations, openOperations, openFlightLog };', context);
-  const app = context.__app;
-  t.after(() => { app.controls.destroy(); app.gunnerControls.destroy(); });
-  return { app, document, window, stored, diagnostics: () => context.SKYWARD.status, frame: (delta = 17) => { clock += delta; app.frame(clock); } };
+  app = context.__app;
+  return { app, document, window, stored, pointerLock, diagnostics: () => context.SKYWARD.status, frame: (delta = 17) => { clock += delta; app.frame(clock); } };
 }

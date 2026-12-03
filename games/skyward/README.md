@@ -8,6 +8,8 @@ The v0.6.1 combat feedback (directional hit warnings, impact/explosion audio, ca
 
 **v0.14.0 adds shared crew flights in the B-17, AC-130, C-47 and F-14.** Choose a gun, bombsight, observation station, cargo door or radar seat. Fly locally with an AI pilot, or reserve separate stations in a private room with a human or AI pilot. The room host can occupy any available station; hosting no longer requires piloting the aircraft.
 
+**v0.14.1 fixes desktop crew mouse capture.** Click the crew view or **Capture mouse** to enter continuous mouse aiming. The first click only captures the mouse; it never fires or releases a payload. Escape releases the cursor and opens the flight menu. Pausing, leaving the station, or an interrupted connection also releases capture. Resuming requires a fresh click. If capture is unavailable, the aim keys and station-action button remain available.
+
 ## Run
 
 Node 22 or later. Dependencies are vendored with their licenses; no package installation or external asset service is required.
@@ -20,6 +22,10 @@ node --test games/skyward/tests/*.test.mjs
 The same server serves the browser app and squadron WebSocket endpoint. It listens on `0.0.0.0`, uses `PORT` when present, and otherwise uses port 3000. `/health` reports server readiness. The dedicated Render service uses this branch and directory; other Daily Flyer games are unchanged.
 
 For large-screen testing and graphics changes, use the [DFE 3D performance guide](https://github.com/shnider42/daily_flyer/blob/master/docs/3d-game-performance.md).
+
+### v0.14.1 validation
+
+All 521 automated tests pass, including relative aiming, the first-click action guard, Escape and menu release, delayed browser grants, and shared-crew interruption handling. The managed Chrome preview showed the B-17 tail-station capture prompt and refusal fallback without spending ammunition. Native capture returned `WrongDocumentError` in that browser, so successful capture and physical two-monitor confinement still need a desktop check. No renderer or simulation timing changes were made; hardware 1440p/720p frame-time measurements were not available for this patch.
 
 ## Operations and the flight log
 
@@ -201,15 +207,16 @@ All four crew operations use a **180-second circuit**. Keeping the shared aircra
 
 | Default input | Action |
 | --- | --- |
-| Move mouse over the view, or arrow keys | Aim the station within its traverse limits |
-| Primary mouse button / Space | Station action: hold to fire a gun; press once to drop a bomb, release paratroopers, launch a missile or mark from an observation seat |
+| Click the view / **Capture mouse** | Capture the mouse for continuous aiming; this first click does not fire |
+| Move the captured mouse, or arrow keys | Aim the station within its traverse limits, without the cursor leaving the game |
+| Primary mouse button while captured / Space | Station action: hold to fire a gun; press once to drop a bomb, release paratroopers, launch a missile or mark from an observation seat |
 | Z / **ZOOM** | Toggle optical zoom |
 | C / **CENTRE** | Centre the sight relative to its mount |
 | T / **NEXT TARGET** | Select the next available contact |
 | V | Mark the contact or terrain under the sight, where the role permits marking |
 | R | Toggle radar at the radar-officer station |
 | X | Use a countermeasure at the radar-officer station |
-| Escape / P | Open the flight or station menu |
+| Escape / P | Release the mouse and open the flight or station menu |
 
 **Setup → Keyboard → Aircraft crew controls** remaps crew keys separately from pilot keys. Assignments may be reused between those two layouts. **Restore pilot keys** and **Restore gunner keys** reset only their own layout. On a phone, the left thumb aims and the right button performs the labeled station action. Releasing AIM holds the sight angle. **Swap the two thumbs** reverses the control sides; zoom, centre, target and permitted specialist controls remain available through the crew tools.
 

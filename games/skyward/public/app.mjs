@@ -34,6 +34,8 @@ const setText=(id,value)=>{const el=$(id),text=String(value);if(el.textContent!=
 const setMarkup=(id,value)=>{const el=$(id);if(el.innerHTML!==value)el.innerHTML=value;};
 const touchLayout=matchMedia('(pointer:coarse), (max-width:1000px)');
 const isTouchLayout=()=>touchLayout.matches;
+const coarsePointer=matchMedia('(pointer:coarse)'),finePointer=matchMedia('(any-pointer:fine)');
+const hasCrewMouse=()=>!coarsePointer.matches||finePointer.matches;
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=n=>Math.max(0,Math.round(Number.isFinite(n)?n:0));
 const dist=(p,q)=>Math.hypot((p.x||0)-(q.x||0),(p.y||0)-(q.y||0),(p.z||0)-(q.z||0));
@@ -43,6 +45,7 @@ let settings=loadSettings(),progress=loadProgress();applySettings(settings);
 let flightLog=loadLogbook(),selectedOperation=OPERATIONS[0],flightRunId=null,flightRecordResult=null,flightLogSaved=true,initialFlightSettings=null,flightRecordEligible=true;
 let screen='home',sim=null,renderer=null,paused=false,remotePaused=false,coop=false,settingsTab=isTouchLayout()?'controls':'keyboard',resumeAfterSettings=false,ready=false;
 let bindingCapture=null,settingsSaved=true,crewRole=null,lastCrewSnapshot=0,guideReturnToPause=false,zoomSaveTimer=null;
+let crewPointerUIKey='';
 let scoreboardOpen=false,spectatedId=null,spectatorView=null,lastLifeId=0,lastCrashNotice=0,activeStart=null;
 let lobbyAircraft='f16',lobbyStart='airborne',lobbyPayload='conventional',lobbyLoadout=settings.loadout||'balanced',campaignPayload='atomic';
 let soloCrewAircraft='b17',soloCrewSeat='b17-top',lobbyCrewAircraft='b17',lobbyCrewSeat='pilot',lobbyPilotMode='human',localCrewSeat=null;
@@ -200,18 +203,33 @@ function refreshLoadoutChoice(prefix,aircraft,value=settings.loadout,enabled=tru
 }
 
 const controls=new FlightControls({stick:$('flight-stick'),knob:$('stick-knob'),yawStick:$('yaw-thrust-stick'),yawKnob:$('yaw-thrust-knob'),fire:$('fire-button'),throttle:$('throttle'),settings,onAction:handleAction,onPause:pauseFlight,onAnyGesture:()=>audio.unlock()});
-const gunnerControls=new GunnerControls({surface:$('gunner-aim-surface'),pad:$('gunner-aim-pad'),knob:$('gunner-aim-knob'),fire:$('gunner-fire'),settings,onPause:pauseFlight,onAnyGesture:()=>audio.unlock(),onRelease:releaseGunnerFire,onCancel:stopGunnerFire,onPress(){if(screen==='flight'&&isGunner()&&!paused&&!remotePaused)submitCrewInput(gunnerControls.read(0));},onAction(name){
+const gunnerControls=new GunnerControls({surface:$('gunner-aim-surface'),pad:$('gunner-aim-pad'),knob:$('gunner-aim-knob'),fire:$('gunner-fire'),settings,onPause:pauseFlight,onPointerLockChange:()=>updateCrewPointerUI(),onAnyGesture:()=>audio.unlock(),onRelease:releaseGunnerFire,onCancel:stopGunnerFire,onPress(){if(screen==='flight'&&isGunner()&&!paused&&!remotePaused)submitCrewInput(gunnerControls.read(0));},onAction(name){
   if(name==='target')selectCrewTarget();
   if(name==='secondary')submitCrewAction('mark');
   if(name==='radar'||name==='countermeasure')submitCrewAction(name);
   if(sim)updateCrewHUD();
 }});
 function setFlightInputs(active){
-  const flight=!!active&&screen==='flight'&&sim?.status==='flying'&&!scoreboardOpen;
+  const flight=!!active&&screen==='flight'&&sim?.status==='flying'&&!scoreboardOpen&&!(coop&&(team.paused||team.hostStale||!team.connected));
   const pilot=flight&&!isSpectating();
   cameraInput.setEnabled(flight&&!isGunner()&&!isDescending());
   controls.setActive(pilot&&!isGunner()&&!isDescending());
   gunnerControls.setActive(pilot&&isGunner());
+  updateCrewPointerUI();
+}
+function updateCrewPointerUI(){
+  const visible=isGunner()&&gunnerControls.active&&hasCrewMouse(),state=gunnerControls.pointerLockState||'unlocked',supported=typeof $('gunner-aim-surface').requestPointerLock==='function';
+  const key=[visible,state,supported,localCrewSeat].join(':');if(key===crewPointerUIKey)return;crewPointerUIKey=key;
+  $('gunner-interface').dataset.mouseAim=state;
+  $('gunner-mouse-prompt').hidden=!visible||state==='locked';
+  $('gunner-mouse-status').hidden=!visible||state!=='locked';
+  $('gunner-capture').disabled=state==='requesting'||!supported;
+  setText('gunner-mouse-title',state==='requesting'?'Activating mouse aim…':state==='unavailable'?'Mouse capture unavailable':'Click to aim');
+  setText('gunner-mouse-note',state==='requesting'?'Waiting for the browser to capture the mouse.':state==='unavailable'?'Use your aim keys to aim. You can try mouse capture again when the browser allows it.':'Capture the mouse to keep it in the game. Your first click only activates aiming.');
+  setText('gunner-capture',!supported?'Mouse capture unsupported':state==='requesting'?'Capturing…':state==='unavailable'?'Try mouse capture again':'Capture mouse');
+  setText('gunner-mouse-status','Mouse captured · Esc for menu');
+  const station=isSharedCrew()?getCrewSeat(sim?.mission.aircraft,localCrewSeat):null;
+  $('gunner-aim-surface').setAttribute('aria-label',state==='locked'?`Move the mouse to aim; ${station&&station.kind!=='gunner'?'press':'hold'} the primary mouse button to ${station?crewPrimaryLabel(station).toLowerCase():'fire'}. Escape releases the mouse.`:'Click to capture the mouse for aiming. The first click does not fire.');
 }
 function submitCrewInput(input,options={}){
   if(!isCrewFlight())return false;
@@ -224,12 +242,12 @@ function submitCrewAction(action){
   if(result?.message)toast(result.message);return result;
 }
 function releaseGunnerFire(){if(isGunner())submitCrewInput({...gunnerControls.read(0),fire:false});}
-function stopGunnerFire(){
+function stopGunnerFire(allCrew=false){
   if(!isCrewFlight())return;
   if(isSharedCrew()){
     if(isGunner())submitCrewInput({...gunnerControls.read(0),fire:false},{reset:true});
     else submitCrewInput({seat:'pilot',roll:0,pitch:0,yaw:0,throttle:sim.player.throttle,fire:false},{reset:true});
-    if(sim.worldAuthority)sim.clearCrewInputs?.();
+    if(allCrew&&sim.worldAuthority)sim.clearCrewInputs?.();
   }else if(team.isHost)sim.applyCrewInput({...sim.crew,fire:false},sim.crew.gunnerId,{reset:true});
   else if(team.connected)team.sendCrewInput({...gunnerControls.read(0),fire:false},{reset:true});
 }
@@ -246,13 +264,13 @@ function syncCrewUI(){
   if(isGunner()){
     const station=isSharedCrew()?getCrewSeat(sim.mission.aircraft,localCrewSeat):null;
     $('gunner-interface').setAttribute('aria-label',station?.label||'Aircraft gunner station');
-    $('gunner-aim-surface').setAttribute('aria-label',station?`Move the mouse to aim; ${station.kind==='gunner'?'hold':'press'} the primary mouse button to ${crewPrimaryLabel(station).toLowerCase()}`:'Move the mouse to aim; hold the primary mouse button to fire');
   }
   $('camera-button').hidden=isGunner();
+  crewPointerUIKey='';updateCrewPointerUI();
 }
 const team=new SquadronClient({
-  onStatus(status,message){$('network-status').textContent=message||status;const offline=['error','disconnected','closed','failed'].includes(status);if(offline&&coop&&screen==='flight')toast(message||'Squadron connection interrupted.');if(status==='error'){setConnectBusy(false);toast(message||'Could not connect.');}updateRoom();},
-  onRoster(roster){const self=roster.find(p=>p.id===team.id);if(self){ready=!!self.ready;if(self.aircraft)lobbyAircraft=self.aircraft;if(self.startMode)lobbyStart=self.startMode;if(self.payload)lobbyPayload=self.payload;if(self.seat)lobbyCrewSeat=self.seat;lobbyLoadout=self.loadout||'balanced';}sim?.updateRoster?.(roster);updateRoom(roster);setConnectBusy(false);},
+  onStatus(status,message){$('network-status').textContent=message||status;const offline=['error','disconnected','closed','failed'].includes(status);if(offline&&coop&&screen==='flight')toast(message||'Squadron connection interrupted.');if(status==='error'){setConnectBusy(false);toast(message||'Could not connect.');}if(coop&&screen==='flight'&&(!team.connected||team.paused||team.hostStale))setFlightInputs(false);updateRoom();},
+  onRoster(roster){const self=roster.find(p=>p.id===team.id);if(self){ready=!!self.ready;if(self.aircraft)lobbyAircraft=self.aircraft;if(self.startMode)lobbyStart=self.startMode;if(self.payload)lobbyPayload=self.payload;if(self.seat)lobbyCrewSeat=self.seat;lobbyLoadout=self.loadout||'balanced';}sim?.updateRoster?.(roster);if(coop&&screen==='flight'&&(!team.connected||team.paused||team.hostStale))setFlightInputs(false);updateRoom(roster);setConnectBusy(false);},
   onStart(data){closeDialogs();coop=true;const self=(data.players||team.roster||[]).find(p=>p.id===team.id);const mission=usesRoomMap(data.mode)?createArenaMission(data.config||{mode:data.mode,mapId:data.missionId.endsWith('-islands')?'islands':'canyon'},self?.aircraft||'f16'):missionOf(data.missionId);startMission(mission,{cooperative:true,role:data.mode==='crew'?data.role:null,startData:data});},
   onLobby(){stopGunnerFire();closeDialogs();sim=null;activeStart=null;paused=remotePaused=false;crewRole=null;spectatorView=null;syncCrewUI();updateRoom();showScreen('squadron');},
   onWorld(snapshot){
@@ -498,7 +516,7 @@ function handleAction(name){
   if(name==='level')toast('Level recovery engaged.');if(['countermeasure','flare','chaff','ecm'].includes(name))audio.cue('missile');updateHUD();
 }
 function pauseFlight(){
-  if(screen!=='flight'||!sim)return;setScoreboard(false);stopGunnerFire();paused=true;setAircraftTray(false);setCameraPanel(false);setFlightInputs(false);audio.setActive(false);
+  if(screen!=='flight'||!sim)return;setScoreboard(false);stopGunnerFire(true);paused=true;setAircraftTray(false);setCameraPanel(false);setFlightInputs(false);audio.setActive(false);
   $('pause-note').textContent=isArenaFlight()?'The round keeps running while this menu is open. Your aircraft continues on its current course.':isSpectating()?'Your squadron keeps flying while you spectate or change settings.':isCrewFlight()?(sim.worldAuthority?'The shared aircraft and mission are paused for the whole crew.':crewRole==='pilot'?'Your flight controls are released. AI holds the aircraft while this menu is open.':'Your station is safe. The shared aircraft continues flying.'):coop?(team.isHost?'The squadron mission is paused while you are here.':'Your aircraft is holding. The squadron mission continues.'):'Your flight is paused.';
   $('pause-restart').textContent=coop?(team.isHost?'Restart with squadron':'Return to squadron room'):'Restart sortie';
   $('pause-restart').hidden=coop&&!team.isHost&&!isCrewFlight()&&sim.status==='flying';$('pause-room').hidden=!coop||!team.isHost;$('pause-checkpoint').hidden=coop||!sim.canRestoreCheckpoint;
@@ -633,7 +651,7 @@ function updateSharedCrewHUD(){
   setText('crew-task-detail',detail);
   $('crew-secondary-action').hidden=!(rio||bomb||drop);$('crew-radar-action').hidden=$('crew-defense-action').hidden=!rio;
   setText('crew-radar-action',sim.radarOn?'Radar on':'Radar off');$('crew-radar-action').setAttribute('aria-pressed',String(!!sim.radarOn));
-  setText('gunner-controls-hint',isTouchLayout()?'':`Mouse / arrows to aim · ${bindingLabel('gunner:fire')} ${primary.toLowerCase()} · ${bindingLabel('gunner:target')} next contact · ${bindingLabel('gunner:zoom')} zoom`);
+  setText('gunner-controls-hint',hasCrewMouse()?`Click view to aim · ${bindingLabel('gunner:fire')} ${primary.toLowerCase()} · ${bindingLabel('gunner:target')} next contact · ${bindingLabel('gunner:zoom')} zoom · Esc releases mouse`:'');
 }
 function setSeatAmmo(output,value){const text=number(value)+' RDS';if(output.textContent!==text)output.textContent=text;}
 function processEvents(){if(!sim)return;for(const [i,e] of (sim.events||[]).entries()){const id=e.id??`${sim.time}:${i}:${e.text}`;if(seenEvents.has(id))continue;seenEvents.add(id);if(e.kind&&!['damage','hit','destroyed','explosion','nuclear'].includes(e.kind))audio.cue(e.kind);if(e.text&&settings.captions&&!['gun','hit','damage'].includes(e.kind)){$('radio-caption').querySelector('p').textContent=e.text;$('radio-caption').hidden=false;lastCaption=performance.now();audio.cue('radio');}}if(seenEvents.size>1000)seenEvents=new Set([...seenEvents].slice(-400));if(performance.now()-lastCaption>6500)$('radio-caption').hidden=true;}
@@ -709,7 +727,7 @@ function finishFlight(){
 
 function openSettings(){
   audio.unlock();setAircraftTray(false);setCameraPanel(false);settingsFromPause=$('pause-dialog').open;resumeAfterSettings=screen==='flight'&&!paused;
-  if(resumeAfterSettings){paused=true;setFlightInputs(false);audio.setActive(false);if(coop&&team.isHost)team.sendWorld({...sim.getSnapshot(),teamPaused:sharedWorldPaused()});}
+  if(resumeAfterSettings){stopGunnerFire(true);paused=true;setFlightInputs(false);audio.setActive(false);if(coop&&team.isHost)team.sendWorld({...sim.getSnapshot(),teamPaused:sharedWorldPaused()});}
   if(settingsFromPause)$('pause-dialog').close();renderSettings();$('settings-dialog').showModal();
 }
 function closeSettings(){cancelBindingCapture();audio.stopEnginePreview?.();controls.clear();if($('settings-dialog').open)$('settings-dialog').close();if(settingsFromPause){settingsFromPause=false;$('pause-dialog').showModal();}else if(resumeAfterSettings){resumeAfterSettings=false;resumeFlight();}if(screen==='operations')renderOperations();}
@@ -726,14 +744,15 @@ function openControlGuide(){
     ...(station.kind==='rio'?[['Radar on / off',key('gunner:radar')],['Countermeasures',key('gunner:countermeasure')]]:[]),
   ]:[];
   const desktop=station?[
-    ['Aim','Move the mouse or use the arrow keys'],[primary,`${hold?'Hold':'Press'} the primary mouse button or ${key('gunner:fire')}`],['Next contact',key('gunner:target')],...crewActions,['Zoom and center',`${key('gunner:zoom')} / ${key('gunner:recenter')}`],['Station selection','Choose your station before launch. Return to crew setup to change it.'],
+    ['Mouse aiming','Click the view to capture the mouse. That first click does not fire. Move to aim; Escape releases the mouse and opens the menu.'],['Aim keys',[key('gunner:aimUp'),key('gunner:aimDown'),key('gunner:aimLeft'),key('gunner:aimRight')].join(' / ')],[primary,`${hold?'Hold':'Press'} the primary mouse button while captured, or ${key('gunner:fire')}`],['Next contact',key('gunner:target')],...crewActions,['Zoom and center',`${key('gunner:zoom')} / ${key('gunner:recenter')}`],['Station selection','Choose your station before launch. Return to crew setup to change it.'],
   ]:gunner?[
-    ['Aim','Move the mouse'],['Fire',`Hold primary mouse button or ${key('gunner:fire')}`],['Change gun',[25,40,105].map(seat=>key('gunner:seat'+seat)).join(' / ')],['Zoom and center',`${key('gunner:zoom')} / ${key('gunner:recenter')}`],
+    ['Mouse aiming','Click the view to capture the mouse. That first click does not fire. Move to aim; Escape releases the mouse and opens the menu.'],['Fire',`Hold primary mouse button while captured, or ${key('gunner:fire')}`],['Change gun',[25,40,105].map(seat=>key('gunner:seat'+seat)).join(' / ')],['Zoom and center',`${key('gunner:zoom')} / ${key('gunner:recenter')}`],
   ]:[
     ['Pitch',`${key('pitchUp')} nose up · ${key('pitchDown')} nose down`],['Bank',`${key('rollLeft')} / ${key('rollRight')}`],['Rudder',`${key('yawLeft')} / ${key('yawRight')}`],['Throttle',`${key('throttleUp')} more · ${key('throttleDown')} less`],['Takeoff and landing',`${key('brake')} brake · ${key('gear')} gear · ${key('flaps')} flaps`],['Weapons',`Hold ${key('fire')} to fire guns · ${key('target')} next target · ${key('missile')} missile`],['Camera',`Drag to look · scroll for distance · ${key('centerView')} center · ${key('camera')} cycle views`],
   ];
   const touch=station?[[`${sides.power} pad`,'Drag to aim'],[primary,`${hold?'Hold':'Tap'} ${primary.toLowerCase()} on the ${sides.flight.toLowerCase()} side.`],['Station tools',`Tap Next target to select a contact. Use Zoom and Centre to adjust the sight.${station.kind==='rio'?' Mark, Radar and Defend control targeting and countermeasures.':station.actions.includes('mark')&&station.kind!=='observer'?' Tap Mark contact to share a sighted contact.':''}`],['Station selection','Choose your station before launch. Return to crew setup to change it.']]:gunner?[[`${sides.power} pad`,'Drag to aim'],[`${sides.flight} side`,'Hold Fire. Tap a station button to select a gun.']]:[[`${sides.power} pad`,'Up for more thrust, down for less, sideways for rudder.'],[`${sides.flight} pad`,`Drag ${rise} to raise the nose. Drag sideways to bank.`],['Aircraft and weapons','Tap Systems for brake, gear, flaps and weapons. Hold Fire when available.'],['Instruments','Tap Nav to see mission orders, radar and scores.']];
-  setMarkup('control-guide',`<h3>${isTouchLayout()?'Touch':'Mouse and keyboard'}</h3><dl>${(isTouchLayout()?touch:desktop).map(([label,detail])=>row(label,detail)).join('')}</dl>`);
+  const touchGuide=gunner?!hasCrewMouse():isTouchLayout();
+  setMarkup('control-guide',`<h3>${touchGuide?'Touch':'Mouse and keyboard'}</h3><dl>${(touchGuide?touch:desktop).map(([label,detail])=>row(label,detail)).join('')}</dl>`);
   $('controls-dialog').showModal();
 }
 function closeControlGuide(){
@@ -779,7 +798,7 @@ function refreshKeyboardHints(){
   $('crew-radar-action').title='Toggle radar · '+bindingLabel('gunner:radar');
   $('crew-defense-action').title='Deploy countermeasures · '+bindingLabel('gunner:countermeasure');
   for(const [index,button] of $$('[data-gun-seat]').entries())button.title=GUNSHIP_STATIONS[index].label+' · '+bindingLabel('gunner:'+['seat25','seat40','seat105'][index]);
-  setText('gunner-controls-hint',isTouchLayout()?(settings.leftHanded?'RIGHT AIM · LEFT FIRE':'LEFT AIM · RIGHT FIRE'):'Mouse to aim · hold click / '+bindingLabel('gunner:fire')+' to fire · '+['seat25','seat40','seat105'].map(id=>bindingLabel('gunner:'+id)).join(' / ')+' stations · '+bindingLabel('gunner:zoom')+' zoom');
+  setText('gunner-controls-hint',!hasCrewMouse()?(settings.leftHanded?'RIGHT AIM · LEFT FIRE':'LEFT AIM · RIGHT FIRE'):'Click view to aim · hold click / '+bindingLabel('gunner:fire')+' to fire · '+['seat25','seat40','seat105'].map(id=>bindingLabel('gunner:'+id)).join(' / ')+' stations · Esc releases mouse');
 }
 function labelFlightButton(button,action,label){
   const key=settings.keyBindings[action],name=bindingLabel(action);
@@ -1024,6 +1043,7 @@ for(const button of $$('[data-action]'))bindFlightButton(button,button.dataset.a
 $('dismiss-hint').onclick=()=>{hintDismissed=true;$('flight-hint').hidden=true;};$('abort-finale').onclick=()=>handleAction('abort');
 $('retry-mission').onclick=retryFlight;$('next-mission').onclick=()=>{const next=MISSIONS[(sim?.mission.number||1)];if(next)openCampaign(next);else goHome();};
 for(const button of $$('[data-gun-seat]'))button.onclick=()=>{if(isGunner()&&!paused&&!remotePaused)gunnerControls.selectSeat(button.dataset.gunSeat);};
+$('gunner-capture').onclick=()=>{if(!isGunner()||!gunnerControls.active)return;$('gunner-capture').blur();gunnerControls.requestPointerLock();updateCrewPointerUI();};
 $('gunner-zoom').onclick=()=>gunnerControls.toggleZoom();$('gunner-centre').onclick=()=>gunnerControls.recenter();$('gunner-target').onclick=selectCrewTarget;
 $('crew-secondary-action').onclick=()=>submitCrewAction('mark');$('crew-radar-action').onclick=()=>submitCrewAction('radar');$('crew-defense-action').onclick=()=>submitCrewAction('countermeasure');
 function restoreCheckpoint(){

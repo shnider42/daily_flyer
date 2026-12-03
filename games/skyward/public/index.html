@@ -64,7 +64,7 @@
       </div>
     </section>
 
-    <footer class="hangar-footer"><span><b id="home-aircraft-count">20</b> AIRCRAFT <i>/</i> <b id="home-mission-count">18</b> MISSIONS</span><button class="hangar-inputs control-guide-link" data-open-controls>Flight controls</button><span id="game-version">v0.14.0</span></footer>
+    <footer class="hangar-footer"><span><b id="home-aircraft-count">20</b> AIRCRAFT <i>/</i> <b id="home-mission-count">18</b> MISSIONS</span><button class="hangar-inputs control-guide-link" data-open-controls>Flight controls</button><span id="game-version">v0.14.1</span></footer>
   </main>
 
   <section id="campaign-screen" class="screen panel-screen" data-screen="campaign" hidden>
@@ -222,7 +222,9 @@
     </aside>
     <aside id="crew-status" class="crew-status" hidden><span id="crew-role-badge">PILOT</span><strong id="crew-station-status">GUNNER · 25 MM</strong><small id="crew-contact-status">Keep the targets to your left</small></aside>
     <section id="gunner-interface" class="gunner-interface" aria-label="Aircraft crew station" hidden>
-      <div id="gunner-aim-surface" class="gunner-aim-surface" aria-label="Move the mouse to aim; hold the primary mouse button to fire"></div>
+      <div id="gunner-aim-surface" class="gunner-aim-surface" aria-label="Click to capture the mouse for aiming"></div>
+      <div id="gunner-mouse-prompt" class="gunner-mouse-prompt" aria-label="Mouse aiming" hidden><strong id="gunner-mouse-title">Click to aim</strong><p id="gunner-mouse-note">Capture the mouse to keep it in the game. Your first click only activates aiming.</p><button id="gunner-capture" type="button">Capture mouse</button></div>
+      <p id="gunner-mouse-status" class="gunner-mouse-status" role="status" hidden>Mouse captured · Esc for menu</p>
       <div class="gunner-station-readout"><span><span id="gunner-mount-label">PORT SIDE</span> / <b id="gunner-seat-number">STATION 01</b></span><strong id="gunner-weapon-name">25 MM</strong><small id="gunner-weapon-role">RAPID FIRE</small><div><output id="gunner-ammo">600</output><span id="gunner-ammo-unit">ROUNDS</span><b id="gunner-ready">READY</b></div><div class="gunner-reload-track" aria-hidden="true"><i id="gunner-reload-fill"></i></div></div>
       <div id="gunner-reticle" class="gunner-reticle" aria-hidden="true"><i></i><b></b><span id="gunner-aim-warning"></span></div>
       <div class="gunner-seat-selector" role="group" aria-label="Switch first-person gun station"><button data-gun-seat="25mm" aria-pressed="true"><small>01 / RAPID</small><strong>25 MM</strong><span data-seat-ammo="25mm"></span></button><button data-gun-seat="40mm" aria-pressed="false"><small>02 / CANNON</small><strong>40 MM</strong><span data-seat-ammo="40mm"></span></button><button data-gun-seat="105mm" aria-pressed="false"><small>03 / HEAVY</small><strong>105 MM</strong><span data-seat-ammo="105mm"></span></button></div>
@@ -230,7 +232,7 @@
       <button id="gunner-fire" class="gunner-fire" aria-label="Hold to fire selected gun"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v6m0 8v6M2 12h6m8 0h6"/></svg><span>FIRE</span></button>
       <div class="gunner-tools"><button id="gunner-zoom" aria-pressed="false">ZOOM <span>1×</span></button><button id="gunner-centre">CENTRE</button><button id="gunner-target">NEXT TARGET</button></div>
       <aside id="crew-task-readout" class="crew-task-readout" aria-label="Crew task" hidden><strong id="crew-task-title"></strong><span id="crew-task-detail"></span><div class="crew-task-actions"><button id="crew-secondary-action" type="button" hidden>Mark contact</button><button id="crew-radar-action" type="button" hidden>Radar on</button><button id="crew-defense-action" type="button" hidden>Defend</button></div></aside>
-      <p id="gunner-controls-hint" class="gunner-controls-hint">Mouse to aim · hold click / Space to fire · 1 / 2 / 3 switch stations</p>
+      <p id="gunner-controls-hint" class="gunner-controls-hint">Click view to aim · hold click / Space to fire · Esc releases mouse</p>
     </section>
     <div class="desktop-controls" aria-label="Current keyboard flight controls"><span id="desktop-controls"></span><button data-open-controls class="control-guide-link" type="button">Controls</button></div>
     <button id="abort-finale" class="abort-finale" hidden>Abort mission · Return home</button>

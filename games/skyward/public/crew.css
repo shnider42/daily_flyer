@@ -69,3 +69,16 @@
 }
 
 .gunner-keyboard-heading{margin-top:30px}
+
+.gunner-mouse-prompt{position:absolute;z-index:10;top:30%;left:50%;transform:translateX(-50%);width:min(380px,calc(100% - 32px));padding:18px 20px;background:#0d191ff2;border:1px solid #b3c7ac;color:#eef5e9;text-align:center;pointer-events:auto}
+.gunner-mouse-prompt[hidden],.gunner-mouse-status[hidden]{display:none}
+.gunner-mouse-prompt strong{display:block;font-size:20px;line-height:1.3;letter-spacing:0}
+.gunner-mouse-prompt p{margin:10px 0 14px;font-size:14px;line-height:1.5;color:#d2dfcd}
+.gunner-mouse-prompt button{min-height:44px;width:100%;border:1px solid #d2e0bd;background:#344c3e;color:#fff;font-size:16px;padding:10px 16px;cursor:pointer}
+.gunner-mouse-prompt button:disabled{opacity:.65;cursor:default}
+.gunner-mouse-status{position:absolute;top:112px;left:50%;transform:translateX(-50%);margin:0;padding:6px 10px;background:#10212cbf;color:#d6e6ce;font-size:14px;line-height:1.4;white-space:nowrap;pointer-events:none}
+@media(any-pointer:fine){.gunner-aim-surface{pointer-events:auto}}
+@media(orientation:landscape) and (max-height:620px){
+  .gunner-mouse-prompt{top:22%;padding:12px 16px;max-width:340px}.gunner-mouse-prompt p{margin:7px 0 10px}
+  .gunner-mouse-status{top:42px;font-size:12px;padding:3px 8px}
+}
