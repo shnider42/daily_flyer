@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: dfe-hollow-reach
+    runtime: static
+    repo: https://github.com/shnider42/daily_flyer
+    branch: feat/hollow-reach
+    buildCommand: node scripts/sync-mobile-controls.mjs --check games/hollow-reach && cd games/hollow-reach && npm run check && npm test
+    staticPublishPath: games/hollow-reach/public
+    autoDeploy: true
+    envVars:
+      - key: SKIP_INSTALL_DEPS
+        value: "true"

@@ -1,0 +1,486 @@
+/* HOLLOW REACH — original procedural sound design. No recordings or external assets.
+ * Sound only begins after start() is called from an intentional user gesture.
+ */
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const finite = (n, fallback = 0) => Number.isFinite(Number(n)) ? Number(n) : fallback;
+const rand = (a, b) => a + Math.random() * (b - a);
+const aliases = {
+  shoot: 'cutter', fire: 'cutter', plasma: 'cutter', cutterFire: 'cutter',
+  shotgun: 'scatter', scatterFire: 'scatter', riveter: 'scatter',
+  damage: 'hurt', playerHit: 'hurt', enemyHit: 'hit', limb: 'sever',
+  dismember: 'sever', limbSever: 'sever', slow: 'stasis', grab: 'kinesis',
+  telekinesis: 'kinesis', release: 'throw', explode: 'explosion',
+  ammo: 'pickup', medkit: 'pickup', key: 'pickup', weapon: 'pickup',
+  checkpoint: 'terminal', activate: 'terminal', power: 'terminal',
+  enemy: 'monster', growl: 'monster', spawn: 'vent',
+  dry: 'empty', dryfire: 'empty', win: 'complete', victory: 'complete',
+  step: 'footstep', switch: 'rotate', switchWeapon: 'rotate',
+};
+
+export class Soundscape {
+  constructor() {
+    this.context = null;
+    this.enabled = true;
+    this.volume = .65;
+    this.failed = false;
+    this.paused = false;
+    this.player = { x: 0, y: 0 };
+    this._tension = 0;
+    this._ambientNodes = [];
+    this._voices = new Set();
+    this._last = Object.create(null);
+    this._nextDistant = 9;
+    this._nextVent = 18;
+    this._nextHeart = 0;
+    this._elapsed = 0;
+    this._disposed = false;
+  }
+
+  async start() {
+    if (!this.enabled || this.failed) return false;
+    if (this.context) {
+      if (this.context.state === 'suspended') {
+        try { await this.context.resume(); } catch { return false; }
+      }
+      return this.context.state === 'running';
+    }
+    const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!Context) { this.failed = true; return false; }
+    try {
+      this._disposed = false;
+      this.context = new Context({ latencyHint: 'interactive' });
+      const c = this.context;
+      this.master = c.createGain();
+      this.master.gain.value = this.enabled ? this.volume * .67 : 0;
+      this.gate = c.createGain();
+      this.gate.gain.value = this.paused ? 0 : 1;
+      this.compressor = c.createDynamicsCompressor();
+      this.compressor.threshold.value = -15;
+      this.compressor.knee.value = 18;
+      this.compressor.ratio.value = 4;
+      this.compressor.attack.value = .0025;
+      this.compressor.release.value = .18;
+      this.compressor.connect(this.gate);
+      this.gate.connect(this.master);
+      this.master.connect(c.destination);
+      this.reverb = c.createConvolver();
+      this.reverb.buffer = this._impulse(2.7);
+      this.reverbReturn = c.createGain();
+      this.reverbReturn.gain.value = .28;
+      this.reverb.connect(this.reverbReturn);
+      this.reverbReturn.connect(this.compressor);
+      this.noise = this._noiseBuffer(3.8, false);
+      this.lowNoise = this._noiseBuffer(4.2, true);
+      this._ambient();
+      if (c.state === 'suspended') await c.resume();
+      return c.state === 'running';
+    } catch {
+      this.failed = true;
+      this.stop();
+      return false;
+    }
+  }
+
+  setVolume(value) {
+    this.volume = clamp(finite(value, .65), 0, 1);
+    this._applyVolume();
+  }
+
+  setEnabled(enabled) {
+    this.enabled = Boolean(enabled);
+    this._applyVolume();
+  }
+
+  _applyVolume() {
+    if (!this.context || !this.master) return;
+    this._target(this.master.gain, this.enabled ? this.volume * .67 : 0, .08);
+  }
+
+  _target(parameter, value, duration = .2) {
+    if (!this.context || !parameter) return;
+    const now = this.context.currentTime;
+    parameter.cancelScheduledValues(now);
+    parameter.setTargetAtTime(value, now, Math.max(.005, duration));
+  }
+
+  _noiseBuffer(seconds, brown) {
+    const c = this.context;
+    const buffer = c.createBuffer(1, Math.ceil(c.sampleRate * seconds), c.sampleRate);
+    const data = buffer.getChannelData(0);
+    let prior = 0;
+    for (let i = 0; i < data.length; i++) {
+      const white = Math.random() * 2 - 1;
+      if (brown) { prior = (prior + white * .023) / 1.023; data[i] = prior * 3.8; }
+      else data[i] = white;
+    }
+    return buffer;
+  }
+
+  _impulse(seconds) {
+    const c = this.context, length = Math.ceil(c.sampleRate * seconds);
+    const buffer = c.createBuffer(2, length, c.sampleRate);
+    for (let channel = 0; channel < 2; channel++) {
+      const data = buffer.getChannelData(channel);
+      let smooth = 0;
+      for (let i = 0; i < length; i++) {
+        const progress = i / length;
+        smooth = smooth * .56 + (Math.random() * 2 - 1) * .44;
+        const onset = Math.min(1, i / (c.sampleRate * .025));
+        data[i] = smooth * Math.pow(1 - progress, 3.7) * onset;
+      }
+      // Unequal early reflections suggest a large, hard-surfaced compartment.
+      for (const [time, level] of [[.043, .45], [.081, .24], [.139, .16], [.217, .1]]) {
+        const i = Math.round((time + channel * .0043) * c.sampleRate);
+        if (i < length) data[i] += level * (channel ? -.65 : 1);
+      }
+    }
+    return buffer;
+  }
+
+  _ambient() {
+    const c = this.context;
+    this.ambientGain = c.createGain();
+    this.ambientGain.gain.value = .6;
+    this.ambientGain.connect(this.compressor);
+    this._ambientNodes.push(this.ambientGain);
+    const noise = c.createBufferSource();
+    noise.buffer = this.lowNoise; noise.loop = true;
+    this.ventFilter = c.createBiquadFilter();
+    this.ventFilter.type = 'lowpass'; this.ventFilter.frequency.value = 370;
+    this.ventFilter.Q.value = .6;
+    const ventGain = c.createGain(); ventGain.gain.value = .075;
+    noise.connect(this.ventFilter); this.ventFilter.connect(ventGain);
+    ventGain.connect(this.ambientGain); noise.start();
+    this._ambientNodes.push(noise, this.ventFilter, ventGain);
+
+    const hiss = c.createBufferSource(); hiss.buffer = this.noise; hiss.loop = true;
+    const band = c.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 680; band.Q.value = 1.3;
+    const hissGain = c.createGain(); hissGain.gain.value = .009;
+    hiss.connect(band); band.connect(hissGain); hissGain.connect(this.ambientGain); hiss.start();
+    this._ambientNodes.push(hiss, band, hissGain);
+
+    this.droneGains = [];
+    const fundamentals = [31.8, 47.9, 63.55, 94.7];
+    for (let i = 0; i < fundamentals.length; i++) {
+      const osc = c.createOscillator(); osc.type = 'sine'; osc.frequency.value = fundamentals[i];
+      const g = c.createGain(); g.gain.value = [ .029, .009, .005, .001 ][i];
+      const pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain();
+      if (pan.pan) pan.pan.value = i % 2 ? .32 : -.32;
+      osc.connect(g); g.connect(pan); pan.connect(this.ambientGain); osc.start();
+      const drift = c.createOscillator(); drift.frequency.value = .037 + i * .012;
+      const driftGain = c.createGain(); driftGain.gain.value = .18 + i * .07;
+      drift.connect(driftGain); driftGain.connect(osc.frequency); drift.start();
+      this.droneGains.push(g);
+      this._ambientNodes.push(osc, g, pan, drift, driftGain);
+    }
+    // A bowed-metal layer emerges slowly as danger rises; it is not a combat cue.
+    const scrape = c.createBufferSource(); scrape.buffer = this.lowNoise; scrape.loop = true;
+    const resonator = c.createBiquadFilter(); resonator.type = 'bandpass'; resonator.frequency.value = 176; resonator.Q.value = 12;
+    this.tensionGain = c.createGain(); this.tensionGain.gain.value = .002;
+    scrape.connect(resonator); resonator.connect(this.tensionGain);
+    this.tensionGain.connect(this.ambientGain); this.tensionGain.connect(this.reverb); scrape.start();
+    this._ambientNodes.push(scrape, resonator, this.tensionGain);
+  }
+
+  _voice(x, y, gain = 1, wet = .24, lifetime = 2) {
+    const c = this.context;
+    const input = c.createGain(); input.gain.value = gain;
+    const output = c.createGain();
+    const dx = finite(x) - finite(this.player?.x), dy = finite(y) - finite(this.player?.y);
+    const local = !x && !y;
+    const distance = local ? 0 : Math.hypot(dx, dy);
+    output.gain.value = clamp(1 / (1 + Math.max(0, distance - 50) / 530), .12, 1);
+    const pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain();
+    if (pan.pan) pan.pan.value = local ? 0 : clamp(dx / 420, -.87, .87);
+    const send = c.createGain(); send.gain.value = wet;
+    input.connect(output); output.connect(pan); pan.connect(this.compressor);
+    output.connect(send); send.connect(this.reverb);
+    const voice = { input, nodes: [input, output, pan, send], until: c.currentTime + lifetime + 2.8 };
+    this._voices.add(voice);
+    return voice;
+  }
+
+  _envelope(param, start, duration, peak, attack = .004, sustain = .001) {
+    param.setValueAtTime(.00001, start);
+    param.exponentialRampToValueAtTime(Math.max(.0001, peak), start + Math.min(attack, duration * .3));
+    param.exponentialRampToValueAtTime(Math.max(.00001, sustain), start + duration);
+  }
+
+  _noise(voice, { delay = 0, duration = .1, gain = .15, freq = 2400, q = .8, type = 'bandpass', low = false, rate = 1, attack = .002 } = {}) {
+    const c = this.context, now = c.currentTime + delay;
+    const source = c.createBufferSource(); source.buffer = low ? this.lowNoise : this.noise;
+    source.playbackRate.value = rate;
+    const filter = c.createBiquadFilter(); filter.type = type; filter.frequency.value = freq; filter.Q.value = q;
+    const env = c.createGain(); this._envelope(env.gain, now, duration, gain, attack);
+    source.connect(filter); filter.connect(env); env.connect(voice.input);
+    source.start(now, Math.random() * .4); source.stop(now + duration + .015);
+    voice.nodes.push(source, filter, env);
+  }
+
+  _tone(voice, { delay = 0, duration = .2, gain = .1, freq = 100, end = freq, type = 'sine', attack = .003, filter = 0 } = {}) {
+    const c = this.context, now = c.currentTime + delay;
+    const source = c.createOscillator(); source.type = type;
+    source.frequency.setValueAtTime(Math.max(10, freq), now);
+    if (end !== freq) source.frequency.exponentialRampToValueAtTime(Math.max(10, end), now + duration);
+    const env = c.createGain(); this._envelope(env.gain, now, duration, gain, attack);
+    source.connect(env);
+    if (filter) {
+      const low = c.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = filter;
+      env.connect(low); low.connect(voice.input); voice.nodes.push(low);
+    } else env.connect(voice.input);
+    source.start(now); source.stop(now + duration + .02);
+    voice.nodes.push(source, env);
+  }
+
+  _metal(voice, fundamental = 420, strength = .08, delay = 0, duration = .5) {
+    // Non-harmonic partials decay at different rates, avoiding a musical ping.
+    for (const [ratio, level, decay] of [[1, 1, 1], [1.481, .56, .73], [2.131, .29, .47], [3.77, .16, .25]]) {
+      this._tone(voice, { freq: fundamental * ratio, gain: strength * level, delay,
+        duration: duration * decay, end: fundamental * ratio * .986, attack: .001 });
+    }
+  }
+
+  play(requested, x = 0, y = 0) {
+    if (!this.enabled || this.paused || !this.context || this.context.state !== 'running' || this._disposed) return;
+    const name = aliases[requested] || requested;
+    const now = this.context.currentTime;
+    const cooldown = { hit: .035, sever: .055, footstep: .15, empty: .19, monster: 1.8, vent: 1, hurt: .13 }[name] || .025;
+    if (now - (this._last[name] ?? -100) < cooldown || this._voices.size > 54) return;
+    this._last[name] = now;
+    let v;
+    switch (name) {
+      case 'cutter':
+        v = this._voice(x, y, .95, .29);
+        this._tone(v, { freq: 142, end: 39, gain: .63, duration: .23 });
+        this._noise(v, { freq: 4700, gain: .51, duration: .055, type: 'highpass' });
+        this._noise(v, { freq: 1200, gain: .32, duration: .22, low: true });
+        this._tone(v, { type: 'sawtooth', freq: 730, end: 94, gain: .1, duration: .12, filter: 1900 });
+        this._metal(v, rand(490, 560), .031, .018, .37);
+        this._metal(v, 1120, .011, .19, .13);
+        break;
+      case 'scatter':
+        v = this._voice(x, y, 1.05, .37);
+        this._tone(v, { freq: 102, end: 27, gain: .79, duration: .37 });
+        this._noise(v, { freq: 2300, gain: .8, duration: .16, type: 'highpass' });
+        this._noise(v, { freq: 510, gain: .59, duration: .44, low: true });
+        this._metal(v, 198, .071, .025, .66);
+        this._noise(v, { delay: .18, duration: .08, gain: .12, freq: 1750 });
+        this._metal(v, 850, .023, .29, .24);
+        break;
+      case 'hit':
+        v = this._voice(x, y, .82, .14);
+        this._tone(v, { freq: rand(155, 215), end: 54, gain: .16, duration: .11 });
+        this._noise(v, { freq: 870, gain: .2, duration: .085, low: true });
+        this._noise(v, { freq: 3000, gain: .11, duration: .03 });
+        break;
+      case 'sever':
+        v = this._voice(x, y, .88, .2);
+        this._noise(v, { freq: 1450, gain: .32, duration: .18, q: .65 });
+        this._noise(v, { freq: 430, gain: .24, duration: .23, low: true });
+        this._tone(v, { freq: 185, end: 44, gain: .21, duration: .15 });
+        for (let i = 0; i < 3; i++) this._noise(v, { delay: .06 + i * .04, freq: rand(1300, 3100), gain: .07, duration: .018 });
+        break;
+      case 'stomp':
+        v = this._voice(x, y, 1, .28);
+        this._tone(v, { freq: 92, end: 26, gain: .7, duration: .32 });
+        this._noise(v, { freq: 670, gain: .48, duration: .15, low: true });
+        this._noise(v, { freq: 2400, gain: .25, duration: .045 });
+        this._metal(v, 180, .04, .022, .62);
+        break;
+      case 'stasis':
+        v = this._voice(x, y, .75, .55, 3);
+        this._noise(v, { freq: 1050, q: 6, gain: .28, duration: .65, attack: .03, rate: .6 });
+        this._tone(v, { freq: 280, end: 38, gain: .21, duration: .75, attack: .02 });
+        this._tone(v, { freq: 298, end: 40, gain: .09, duration: .8, attack: .03 });
+        this._noise(v, { delay: .21, freq: 3300, gain: .08, duration: .95, attack: .1 });
+        break;
+      case 'kinesis':
+        v = this._voice(x, y, .65, .47);
+        this._tone(v, { freq: 44, end: 119, gain: .22, duration: .52, attack: .09 });
+        this._tone(v, { freq: 67, end: 174, gain: .09, duration: .42, attack: .04 });
+        this._noise(v, { freq: 1220, gain: .13, duration: .4, attack: .06 });
+        this._metal(v, 360, .018, .05, .5);
+        break;
+      case 'throw':
+        v = this._voice(x, y, .8, .3);
+        this._noise(v, { freq: 760, gain: .36, duration: .22, low: true, attack: .02 });
+        this._tone(v, { freq: 130, end: 35, gain: .22, duration: .23 });
+        this._metal(v, 290, .022, .01, .21);
+        break;
+      case 'explosion':
+        v = this._voice(x, y, 1.05, .57, 4);
+        this._tone(v, { freq: 83, end: 22, gain: .83, duration: 1.25 });
+        this._noise(v, { freq: 1900, gain: .87, duration: .38 });
+        this._noise(v, { freq: 330, gain: .75, duration: 1.85, low: true });
+        for (let i = 0; i < 7; i++) this._metal(v, rand(170, 920), rand(.016, .047), rand(.18, .93), rand(.12, .8));
+        break;
+      case 'reload':
+        v = this._voice(x, y, .7, .18, 2);
+        this._noise(v, { freq: 2100, gain: .13, duration: .07 });
+        this._metal(v, 480, .033, .035, .15);
+        this._noise(v, { delay: .28, freq: 880, gain: .17, duration: .13, low: true });
+        this._metal(v, 720, .025, .58, .18);
+        this._noise(v, { delay: .72, freq: 2600, gain: .17, duration: .055 });
+        this._tone(v, { delay: .72, freq: 133, end: 70, gain: .1, duration: .11 });
+        break;
+      case 'empty':
+      case 'rotate':
+        v = this._voice(x, y, .65, .15);
+        this._noise(v, { freq: 2400, gain: .1, duration: .028 });
+        this._metal(v, name === 'rotate' ? 490 : 720, .025, .005, .085);
+        if (name === 'rotate') this._noise(v, { delay: .06, freq: 650, gain: .08, duration: .09, low: true });
+        break;
+      case 'pickup':
+        v = this._voice(x, y, .5, .19);
+        this._noise(v, { freq: 1500, gain: .1, duration: .065 });
+        this._metal(v, 610, .023, .035, .22);
+        this._tone(v, { freq: 106, end: 91, gain: .05, duration: .14 });
+        break;
+      case 'heal':
+        v = this._voice(x, y, .7, .2);
+        this._metal(v, 770, .025, 0, .12);
+        this._noise(v, { delay: .08, freq: 3400, gain: .22, duration: .62, attack: .03 });
+        this._noise(v, { delay: .38, freq: 670, gain: .07, duration: .43, low: true });
+        break;
+      case 'terminal':
+        v = this._voice(x, y, .62, .38, 3);
+        this._noise(v, { freq: 670, gain: .18, duration: .36, low: true });
+        this._tone(v, { freq: 42, end: 68, gain: .17, duration: 1.3, attack: .13 });
+        this._tone(v, { delay: .18, freq: 208, gain: .043, duration: 1.15, attack: .09 });
+        this._metal(v, 311, .025, .2, .85);
+        break;
+      case 'door':
+        v = this._voice(x, y, .74, .39, 3);
+        this._noise(v, { freq: 580, gain: .35, duration: .95, low: true, attack: .07 });
+        this._noise(v, { freq: 2200, gain: .11, duration: .76, attack: .1 });
+        this._tone(v, { freq: 62, end: 93, gain: .18, duration: .8, attack: .07 });
+        this._metal(v, 145, .07, .77, .6);
+        break;
+      case 'alarm':
+        v = this._voice(x, y, .58, .52, 4);
+        for (let i = 0; i < 2; i++) {
+          this._tone(v, { delay: i * .95, freq: 156, end: 197, gain: .13, duration: .72, type: 'triangle', filter: 550, attack: .14 });
+          this._tone(v, { delay: i * .95, freq: 167, end: 203, gain: .06, duration: .74, attack: .16 });
+        }
+        break;
+      case 'vent':
+        v = this._voice(x, y, .52, .66, 3);
+        this._metal(v, rand(140, 230), .1, 0, .8);
+        this._noise(v, { delay: .08, freq: 630, gain: .27, duration: .65, low: true, attack: .02 });
+        this._metal(v, 430, .04, .23, .31);
+        break;
+      case 'monster':
+        v = this._voice(x, y, .57, .5, 3);
+        this._noise(v, { freq: 380, q: 4.2, gain: .62, duration: .81, low: true, rate: .65, attack: .08 });
+        this._noise(v, { delay: .05, freq: 1450, q: 5, gain: .2, duration: .63, rate: .7, attack: .11 });
+        this._tone(v, { freq: 78, end: 34, gain: .12, duration: .65, type: 'triangle', filter: 400, attack: .09 });
+        break;
+      case 'hurt':
+        v = this._voice(x, y, .72, .13);
+        this._tone(v, { freq: 99, end: 30, gain: .47, duration: .27 });
+        this._noise(v, { freq: 410, q: 2.5, gain: .29, duration: .28, low: true });
+        this._noise(v, { freq: 1800, gain: .14, duration: .1 });
+        break;
+      case 'death':
+        v = this._voice(x, y, .67, .65, 5);
+        this._tone(v, { freq: 96, end: 22, gain: .46, duration: 2.8, attack: .035 });
+        this._noise(v, { freq: 350, gain: .49, duration: 2.3, low: true, attack: .05 });
+        this._metal(v, 119, .05, .06, 1.5);
+        break;
+      case 'complete':
+        v = this._voice(x, y, .6, .65, 7);
+        for (const [i, frequency] of [65.4, 97.9, 130.8, 155.6].entries()) {
+          this._tone(v, { delay: i * .23, freq: frequency, gain: .09 / (1 + i * .4), duration: 4.5, attack: 1.1 });
+        }
+        this._noise(v, { freq: 470, gain: .13, duration: 3.5, low: true, attack: .7 });
+        break;
+      case 'footstep':
+        v = this._voice(x, y, .25, .24);
+        this._tone(v, { freq: rand(82, 119), end: 39, gain: .13, duration: .09 });
+        this._noise(v, { freq: 1600, gain: .1, duration: .05 });
+        this._metal(v, rand(200, 330), .012, .01, .15);
+        break;
+      default: break;
+    }
+  }
+
+  update(dt, { danger = 0, health = 1, power = false, paused = false, player = null } = {}) {
+    const step = clamp(finite(dt), 0, .25);
+    if (player) this.player = player;
+    if (Boolean(paused) !== this.paused) {
+      this.paused = Boolean(paused);
+      if (this.gate) this._target(this.gate.gain, this.paused ? 0 : 1, .085);
+    }
+    if (!this.context || this._disposed) return;
+    const now = this.context.currentTime;
+    for (const voice of this._voices) {
+      if (now >= voice.until) this._disposeVoice(voice);
+    }
+    if (this.paused || !this.enabled || this.context.state !== 'running') return;
+    this._elapsed += step;
+    const target = clamp(finite(danger), 0, 1);
+    const tau = target > this._tension ? 3.8 : 8.5;
+    this._tension += (target - this._tension) * (1 - Math.exp(-step / tau));
+    const t = this._tension;
+    this._target(this.tensionGain?.gain, .002 + t * .105, .7);
+    if (this.droneGains.length) {
+      this._target(this.droneGains[1].gain, .009 + t * .016, .8);
+      this._target(this.droneGains[2].gain, .005 + t * .019, .8);
+      this._target(this.droneGains[3].gain, .001 + t * .011, .8);
+    }
+    if (this._power !== Boolean(power)) {
+      this._power = Boolean(power);
+      this._target(this.ventFilter.frequency, power ? 600 : 370, 1.6);
+    }
+    const hpRaw = finite(health, 1);
+    const hp = hpRaw > 1 ? hpRaw / Math.max(1, finite(player?.maxHp, 100)) : hpRaw;
+    if (hp > 0 && hp < .36 && this._elapsed > this._nextHeart && this._voices.size < 40) {
+      const strength = .08 + (.36 - hp) * .23;
+      const voice = this._voice(0, 0, .7, .06);
+      this._tone(voice, { freq: 60, end: 31, gain: strength, duration: .15 });
+      this._tone(voice, { delay: .16, freq: 53, end: 29, gain: strength * .58, duration: .13 });
+      this._nextHeart = this._elapsed + .64 + clamp(hp, 0, .36) * 1.2;
+    }
+    if (this._elapsed >= this._nextDistant && this._voices.size < 35) {
+      const voice = this._voice(finite(this.player?.x) + rand(-800, 800), finite(this.player?.y) + rand(-300, 300), .13, .8, 4);
+      this._metal(voice, rand(75, 195), rand(.035, .11), 0, rand(.8, 1.7));
+      this._noise(voice, { freq: 500, gain: .11, duration: .22, low: true });
+      this._nextDistant = this._elapsed + rand(8, 19);
+    }
+    if (this._elapsed >= this._nextVent && this._voices.size < 35) {
+      const voice = this._voice(finite(this.player?.x) + rand(-700, 700), finite(this.player?.y) - 500, .13, .7, 4);
+      this._noise(voice, { freq: 1380, q: 2.3, gain: .18, duration: 1.8, attack: .32 });
+      this._noise(voice, { delay: .2, freq: 320, gain: .19, duration: 2.2, low: true, attack: .4 });
+      this._nextVent = this._elapsed + rand(18, 34);
+    }
+  }
+
+  _disposeVoice(voice) {
+    for (const node of voice.nodes) {
+      try { node.stop?.(); } catch { /* One-shot source may already have ended. */ }
+      try { node.disconnect(); } catch { /* Disconnected during teardown. */ }
+    }
+    this._voices.delete(voice);
+  }
+
+  stop() {
+    this._disposed = true;
+    for (const voice of this._voices) this._disposeVoice(voice);
+    for (const node of this._ambientNodes) {
+      try { node.stop?.(); } catch { /* Already stopped. */ }
+      try { node.disconnect(); } catch { /* Already disconnected. */ }
+    }
+    this._ambientNodes.length = 0;
+    for (const node of [this.reverb, this.reverbReturn, this.compressor, this.gate, this.master]) {
+      try { node?.disconnect(); } catch { /* Context teardown. */ }
+    }
+    const old = this.context;
+    this.context = null;
+    this.noise = null;
+    this.lowNoise = null;
+    this.master = null;
+    this.gate = null;
+    if (old && old.state !== 'closed') old.close().catch(() => {});
+    this._last = Object.create(null);
+  }
+}
