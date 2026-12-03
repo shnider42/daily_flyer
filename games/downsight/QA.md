@@ -10,19 +10,35 @@ Adds 69 credited recorded clips (27 reports, 42 handling gestures; 1,793,494 WAV
 
 ### Browser verification
 
-Native browser checks ran against the deployed candidate using the tracked `tests/acoustics-qa.html` and `tests/acoustics-qa.mjs` harness in **cloud Chromium 156 on Linux**. The game used its **Canvas compatibility renderer**; this is not physical GPU or phone validation. The temporary public harness copies will be removed after verification.
+Native browser checks ran against the deployed candidate using the tracked `tests/acoustics-qa.html` and `tests/acoustics-qa.mjs` harness in **cloud Chromium 156 on Linux**. The game used its **Canvas compatibility renderer**; this is not physical GPU or phone validation. The temporary harness copies were removed from the public source after verification; the reusable files remain under `tests/`.
 
 | Observed result | Coverage |
 | --- | --- |
 | **10 PCM/runtime checks passed, zero failures** | All 15 authored reports; decoding all 69 clips; hybrid/fallback routing; failed-asset fallback; covered/open responses; direct and reflected mute; pending-sound cancellation; dynamic range; automatic-fire output; voice/source cleanup |
 | **21 actual-game checks passed, zero failures** | All 15 firearm report/action previews; recording readiness; unchanged ammunition and scorecard; 390 × 844 control geometry; cancellation; zero-volume controls; sound-setting persistence; gameplay shot/cycle/casing/aim/pause routing |
-| **Desktop scene measurements pending** | Repeat only the 30-second foreground measurements at 1280 × 720 and 2560 × 1440 CSS pixels; retain actual backend, internal buffer, DPR, frame timing, shot count and source-budget maxima even when the intended stress workload is not attained |
+| **Two 30-second desktop scene measurements completed** | 1280 × 720 and 2560 × 1440 CSS iframes; actual load and full frame metrics retained. Both stayed within source budgets. Neither attained the >150-player-shot stress workload or the desktop FPS target; details below |
 
 All **69 recordings decoded successfully**, totaling **1,793,494 fetched bytes**. The full graph distinguished covered-line/open-apron responses and passed the mute and cancellation checks. The real-context stress check observed a maximum of **60 one-shot sources and 9 voices**, within caps of 64 and 16. The separately rendered 96-shot authored M249 burst remained finite with a peak amplitude of **0.432524** at full master volume.
 
-In the actual 390 × 844 game iframe, the shot/action buttons measured **130.5 × 44 CSS pixels**, Stop measured **52 × 44**, and the handling selector measured **329 × 44**. They fit without overlap. Test runs restored prior saved settings.
+In the actual 390 × 844 game iframe, the shot/action buttons measured **130.5 × 44 CSS pixels**, Stop measured **52 × 44**, and the handling selector measured **329 × 44**. They fit without overlap. The desktop rack, 390px rack, and phone Sound & space section were also visually inspected: source captions, action selector, buttons and mix labels remained readable. Test runs restored prior saved settings.
 
-The first desktop measurement invocation exposed a harness reporting problem: an unmet >150-player-shot workload assertion discarded completed frame measurements. The harness now retains completed metrics and separately labels the attained workload and any shortfall. Repeated desktop metrics are pending; no 0.2.0 frame-rate result is claimed here yet. The local Playwright runner could not launch because Chromium was absent and its official download was denied; native checks above used the deployed cloud-browser harness instead.
+### Observed desktop frame timing and limits
+
+Both measurements used cloud Chromium 156/Linux, **Canvas compatibility / CPU rasterization**, DPR 1 and Auto quality. The camera was fixed on the M249 range scene after warm-up, with automatic fire and casing/impact effects exercised, neighboring shooters enabled, and reverb active. These are actual CSS iframe dimensions. Both samples ended with an **884 × 497 internal drawing buffer**.
+
+| CSS viewport | Recorded duration | Frames | Average FPS | p50 frame time | p95 frame time | Largest stall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1280 × 720 | 30.2011 s | 43 | 1.423789 | 1033.1 ms | 1049.8 ms | 1083.0 ms |
+| 2560 × 1440 | 30.2338 s | 34 | 1.124569 | 1033.1 ms | 1049.8 ms | 1066.4 ms |
+
+| CSS viewport | Player shots | Recorded-audio events | Maximum observed sources / voices | Attained workload |
+| --- | ---: | ---: | ---: | --- |
+| 1280 × 720 | 59 | 59 | 33 / 10 | Reduced automatic fire; >150-shot stress target not attained |
+| 2560 × 1440 | 57 | 57 | 31 / 11 | Reduced automatic fire; >150-shot stress target not attained |
+
+Both measurements completed and remained inside the 64-source/16-voice budget. **Neither meets the 60 FPS desktop target.** Approximately one-second frame intervals were observed, but their cause was not established. There is no comparable baseline for attributing a performance improvement or regression to this sound update. These results measure the recorded compatibility-renderer load; they do not establish primary WebGL performance, a sustained full-cadence automatic-fire stress pass, or expected performance on the user's desktop or phone.
+
+The first desktop invocation exposed a harness reporting problem: its unmet shot-count assertion discarded completed frame measurements. The harness was corrected to retain metrics and label the attained workload separately; the tables above are from the repeated runs. The local Playwright runner could not launch because Chromium was absent and its official download was denied; the native checks and measurements above used the deployed cloud-browser harness instead.
 
 This is an authored game mix using edited recordings and approximated acoustic responses. Physical headphones/phone speaker balance and iPhone Safari remain hardware listening checks.
 
