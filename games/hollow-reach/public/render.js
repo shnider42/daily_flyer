@@ -1,4 +1,5 @@
-import { getLimbPoints, MAP_BOUNDS } from './world.js?v=0.1.1';
+import { getLimbPoints, MAP_BOUNDS } from './world.js?v=0.2.0';
+import { SIGHT, getSightOccluders, buildVisibilityPolygon, sightRayDistance, canSeePoint } from './visibility.js?v=0.2.0';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -28,7 +29,9 @@ export class Renderer {
     this.grainCanvas = document.createElement('canvas');
     this.backdropCanvas = document.createElement('canvas');
     this.atmosphereCanvas = document.createElement('canvas');
-    this.stats = {frameMs:0,avgFrameMs:0,frameIntervalMs:0,fps:0,cacheMs:0,backgroundMs:0,worldMs:0,lightingMs:0,overlayMs:0,frames:0};
+    this.memoryCanvas = document.createElement('canvas');
+    this.memoryCtx = this.memoryCanvas.getContext('2d');
+    this.stats = {frameMs:0,avgFrameMs:0,frameIntervalMs:0,fps:0,cacheMs:0,visibilityMs:0,backgroundMs:0,worldMs:0,lightingMs:0,overlayMs:0,frames:0};
     this.makeGrain();
     this.stars = Array.from({length: 180}, (_, i) => ({x: hash(i + 9) * 2400, y: hash(i + 31, 2) * 1600, s: hash(i, 4) > .97 ? 1.8 : .5 + hash(i, 8), a: .15 + hash(i, 5) * .5}));
     this.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, window.devicePixelRatio || 1);
@@ -140,6 +143,84 @@ export class Renderer {
     this.drawWalls(c, game.walls || []);
     this.cacheKey = `${(game.walls || []).length}-${floors.length}-${(game.rooms || []).length}`;
     this.lastGame = game;
+    this.resetExploration(game);
+  }
+
+  resetExploration(game) {
+    this.memoryScale = .34;
+    this.memoryCanvas.width = Math.ceil((this.bounds.w + 120) * this.memoryScale);
+    this.memoryCanvas.height = Math.ceil((this.bounds.h + 120) * this.memoryScale);
+    this._memoryGame = game; this._memoryVisited = game.mapVisited; this._memoryTime = game.time || 0;
+    this._memoryPose = null;
+    // Saved exploration only reconstructs fixed architecture. No enemy, corpse,
+    // loot, door state, or effect is ever copied into the remembered layer.
+    const visited = id => game.mapVisited?.has?.(id) || Array.isArray(game.mapVisited) && game.mapVisited.includes(id);
+    const c = this.memoryCtx, b = this.bounds;
+    c.setTransform(this.memoryScale, 0, 0, this.memoryScale, (60 - (b.x || 0)) * this.memoryScale, (60 - (b.y || 0)) * this.memoryScale);
+    c.save(); c.beginPath();
+    for (const room of game.rooms || []) if (visited(room.id)) c.rect(room.x - 9, room.y - 9, room.w + 18, room.h + 18);
+    c.clip();
+    c.drawImage(this.staticCanvas, (b.x || 0) - 60, (b.y || 0) - 60, this.staticCanvas.width / this.staticScale, this.staticCanvas.height / this.staticScale);
+    c.restore();
+  }
+
+  prepareVisibility(game) {
+    const p = game.player;
+    this.nearOccluders = getSightOccluders(game, p, SIGHT.range + 80);
+    this.sightPolygon = buildVisibilityPolygon(p, this.nearOccluders);
+    const polygonPath = screen => {
+      const result = new Path2D();
+      for (let i = 0; i < this.sightPolygon.length; i++) {
+        const point = this.sightPolygon[i], s = screen ? this.worldToScreen(point.x, point.y) : point;
+        const x = s.x + (screen ? this.shakeX : 0), y = s.y + (screen ? this.shakeY : 0);
+        if (i) result.lineTo(x, y); else result.moveTo(x, y);
+      }
+      result.closePath(); return result;
+    };
+    const fieldPath = screen => {
+      const result = new Path2D(), s = screen ? this.worldToScreen(p.x, p.y) : p, z = screen ? this.camera.zoom : 1;
+      const x = s.x + (screen ? this.shakeX : 0), y = s.y + (screen ? this.shakeY : 0), a = p.a || 0;
+      result.moveTo(x + SIGHT.near * z, y); result.arc(x, y, SIGHT.near * z, 0, TAU); result.closePath();
+      result.moveTo(x, y); result.arc(x, y, SIGHT.range * z, a - SIGHT.halfAngle, a + SIGHT.halfAngle); result.closePath();
+      return result;
+    };
+    this.sightPath = polygonPath(false); this.screenSightPath = polygonPath(true);
+    this.fieldPath = fieldPath(false); this.screenFieldPath = fieldPath(true);
+    this.terrainSightPath = new Path2D(this.sightPath);
+    // Reveal the top of an encountered obstruction itself, while retaining the
+    // strict front-face polygon for creatures and all other live information.
+    this.seenOccluders = this.nearOccluders.filter(r => {
+      const points = [[clamp(p.x, r.x, r.x + r.w), clamp(p.y, r.y, r.y + r.h)], [r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]];
+      return points.some(([x, y]) => canSeePoint(game, x, y, {occluders: this.nearOccluders}));
+    });
+    for (const r of this.seenOccluders) this.terrainSightPath.rect(r.x - .1, r.y - .1, r.w + .2, r.h + .2);
+    if (this._memoryGame !== game || this._memoryVisited !== game.mapVisited || (game.time || 0) < this._memoryTime) this.resetExploration(game);
+    this._memoryTime = game.time || 0;
+    this.rememberArchitecture(game);
+  }
+
+  clipSight(c, screen = false, terrain = false) {
+    c.clip(screen ? this.screenSightPath : terrain ? this.terrainSightPath : this.sightPath);
+    c.clip(screen ? this.screenFieldPath : this.fieldPath);
+  }
+
+  pointVisible(game, x, y) {
+    return canSeePoint(game, x, y, {occluders: this.nearOccluders});
+  }
+
+  rememberArchitecture(game) {
+    const p = game.player, key = (game.doors || []).map(d => d.open ? '1' : '0').join('') + this.nearOccluders.length;
+    const old = this._memoryPose;
+    if (old && Math.hypot(p.x - old.x, p.y - old.y) < 8 && Math.abs(p.a - old.a) < .035 && key === old.key) return;
+    this._memoryPose = {x: p.x, y: p.y, a: p.a, key};
+    const c = this.memoryCtx, b = this.bounds, ax = (b.x || 0) - 60, ay = (b.y || 0) - 60;
+    const left = clamp(p.x - SIGHT.range - 80 - ax, 0, this.staticCanvas.width / this.staticScale);
+    const top = clamp(p.y - SIGHT.range - 80 - ay, 0, this.staticCanvas.height / this.staticScale);
+    const right = clamp(p.x + SIGHT.range + 80 - ax, 0, this.staticCanvas.width / this.staticScale);
+    const bottom = clamp(p.y + SIGHT.range + 80 - ay, 0, this.staticCanvas.height / this.staticScale);
+    c.save(); this.clipSight(c, false, true);
+    if (right > left && bottom > top) c.drawImage(this.staticCanvas, left * this.staticScale, top * this.staticScale, (right - left) * this.staticScale, (bottom - top) * this.staticScale, ax + left, ay + top, right - left, bottom - top);
+    c.restore();
   }
 
   drawWalls(c, walls) {
@@ -200,10 +281,12 @@ export class Renderer {
     this.shake = Math.max(0, this.shake - dt * 22);
     this.shakeX = this.settings.reducedMotion ? 0 : Math.sin(this.clock * 125) * this.shake;
     this.shakeY = this.settings.reducedMotion ? 0 : Math.cos(this.clock * 159) * this.shake * .7;
+    this.prepareVisibility(game);
+    const visibilityDone = performance.now(); this.stats.visibilityMs = visibilityDone - cached;
     const c = this.ctx;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     this.backdrop(c);
-    const backgroundDone=performance.now();this.stats.backgroundMs=backgroundDone-cached;
+    const backgroundDone=performance.now();this.stats.backgroundMs=backgroundDone-visibilityDone;
     c.save(); this.worldTransform(c);
     const b = this.bounds;
     // Submit only the visible source rectangle. In software renderers drawing
@@ -213,7 +296,17 @@ export class Renderer {
     const top=clamp(this.camera.y-this.height/(2*z)-16-atlasY,0,this.staticCanvas.height/this.staticScale);
     const right=clamp(this.camera.x+this.width/(2*z)+16-atlasX,0,this.staticCanvas.width/this.staticScale);
     const bottom=clamp(this.camera.y+this.height/(2*z)+16-atlasY,0,this.staticCanvas.height/this.staticScale);
-    if(right>left&&bottom>top)c.drawImage(this.staticCanvas,left*this.staticScale,top*this.staticScale,(right-left)*this.staticScale,(bottom-top)*this.staticScale,atlasX+left,atlasY+top,right-left,bottom-top);
+    if(right>left&&bottom>top) {
+      c.save(); c.globalAlpha = .22;
+      c.drawImage(this.memoryCanvas,left*this.memoryScale,top*this.memoryScale,(right-left)*this.memoryScale,(bottom-top)*this.memoryScale,atlasX+left,atlasY+top,right-left,bottom-top);
+      c.restore();
+      c.save(); this.clipSight(c, false, true);
+      c.drawImage(this.staticCanvas,left*this.staticScale,top*this.staticScale,(right-left)*this.staticScale,(bottom-top)*this.staticScale,atlasX+left,atlasY+top,right-left,bottom-top);
+      c.restore();
+    }
+    // This is a hard geometry clip, not an opacity effect. Raising scene
+    // brightness cannot reveal any live information outside actual sight.
+    c.save(); this.clipSight(c);
     this.drawDecals(c, game);
     for (const d of game.doors || []) if (this.visible(d.x + d.w / 2, d.y + d.h / 2, Math.max(d.w, d.h))) this.drawDoor(c, d, game);
     for (const prop of game.props || []) if (!prop.removed && this.visible(prop.x, prop.y, Math.max(prop.w || 40, prop.h || 40) + 100)) this.drawProp(c, prop, game);
@@ -221,19 +314,26 @@ export class Renderer {
     for (const pickup of game.pickups || []) if (!pickup.collected && this.visible(pickup.x, pickup.y, 50)) this.drawPickup(c, pickup, game);
     for (const e of game.enemies || []) {
       if (!this.visible(e.x, e.y, 120)) continue;
-      // An unseen living threat must never be exposed through a bulkhead merely
-      // because the neighboring room has a working practical light.
-      if (!e.dead && typeof game.lineOfSight === 'function' && !game.lineOfSight(p.x, p.y, e.x, e.y, {props:false})) continue;
+      c.save();
+      if (e.emerging > 0) c.globalAlpha = clamp(1 - e.emerging / .95, .12, 1);
       this.drawEnemy(c, e, game);
+      c.restore();
     }
     this.drawPlayer(c, p, game);
     this.drawProjectiles(c, game);
     this.drawEffects(c, game);
     c.restore();
+    c.save(); this.clipSight(c, false, true);
+    for (const obstruction of this.seenOccluders) {
+      if (obstruction.source) this.drawProp(c, obstruction.source, game);
+      else if ((game.doors || []).includes(obstruction)) this.drawDoor(c, obstruction, game);
+    }
+    c.restore();
+    c.restore();
     const worldDone=performance.now();this.stats.worldMs=worldDone-backgroundDone;
     this.lighting(c, game);
     const lightingDone=performance.now();this.stats.lightingMs=lightingDone-worldDone;
-    c.save(); this.worldTransform(c); this.drawEmissive(c, game); if(options.locator&&!options.menu)this.drawLocator(c,game); c.restore();
+    c.save(); this.worldTransform(c); this.clipSight(c); this.drawEmissive(c, game); if(options.locator&&!options.menu)this.drawLocator(c,game); c.restore();
     this.atmosphere(c, game, options);
     if (!options.menu) {
       this.objectiveIndicator(c, game);
@@ -320,7 +420,14 @@ export class Renderer {
     } else if (/vent/.test(kind)) {
       panel(c, -w / 2, -h / 2, w, h, '#1a2529', '#6a7475', 4);
       rect(c, -w / 2 + 6, -h / 2 + 7, w - 12, h - 14, '#090f13');
-      for (let y = -h / 2 + 11; y < h / 2 - 5; y += 8) { line(c, [[-w / 2 + 6, y], [w / 2 - 6, y]], '#4b595e', 3); line(c, [[-w / 2 + 6, y + 2], [w / 2 - 6, y + 2]], '#1e2a31', 2); }
+      const trembling = p.warning > 0 && !this.settings.reducedMotion ? Math.sin(this.clock * 29) * 1.25 : 0;
+      if (p.breached) {
+        path(c, [[-w * .4, -h * .35], [-w * .15, -h * .43], [w * .08, -h * .29], [w * .39, -h * .4], [w * .33, h * .36], [w * .12, h * .3], [-w * .32, h * .4]], '#04080c', '#65716d', 2);
+        for (const [x, y, angle] of [[-w * .35, h * .22, -.5], [w * .31, -h * .25, .6]]) {
+          c.save(); c.translate(x, y); c.rotate(angle); line(c, [[0, 0], [w * .31, 0]], '#737f7e', 3); c.restore();
+        }
+      } else for (let y = -h / 2 + 11; y < h / 2 - 5; y += 8) { line(c, [[-w / 2 + 6, y + trembling], [w / 2 - 6, y - trembling]], '#4b595e', 3); line(c, [[-w / 2 + 6, y + 2 + trembling], [w / 2 - 6, y + 2 - trembling]], '#1e2a31', 2); }
+      if (p.warning > 0) { line(c, [[-w / 2 + 7, -h / 2 + 3], [w / 2 - 7, -h / 2 + 3]], '#b89b6e', 2); }
       bolts(c, -w / 2, -h / 2, w, h);
     } else if (/machin|reactor|generator/.test(kind)) {
       panel(c, -w / 2, -h / 2, w, h, '#1c272e', '#6e7774');
@@ -511,6 +618,7 @@ export class Renderer {
     const budget = this.settings.particles === 0 ? 20 : 100;
     for (const fx of (game.effects || []).slice(-budget)) {
       if (!this.visible(fx.x, fx.y, (fx.radius || 60) + 100)) continue;
+      if (!this.pointVisible(game, fx.x, fx.y)) continue;
       const t = clamp(1 - fx.life / (fx.maxLife || .4), 0, 1), alpha = 1 - t;
       const radius = fx.radius || 45; c.save(); c.translate(fx.x, fx.y);
       if (/explosion/.test(fx.type)) {
@@ -541,22 +649,14 @@ export class Renderer {
   }
 
   rayDistance(x, y, a, distance, game) {
-    const dx = Math.cos(a), dy = Math.sin(a); let nearest = distance;
-    for (const w of this.nearOccluders || []) {
-      // Slab intersection with walls and closed doors. Works when the light begins inside a doorway.
-      let tx1 = (w.x - x) / (Math.abs(dx) < 1e-7 ? 1e-7 : dx), tx2 = (w.x + w.w - x) / (Math.abs(dx) < 1e-7 ? 1e-7 : dx);
-      let ty1 = (w.y - y) / (Math.abs(dy) < 1e-7 ? 1e-7 : dy), ty2 = (w.y + w.h - y) / (Math.abs(dy) < 1e-7 ? 1e-7 : dy);
-      const lo = Math.max(Math.min(tx1, tx2), Math.min(ty1, ty2)), hi = Math.min(Math.max(tx1, tx2), Math.max(ty1, ty2));
-      if (hi >= Math.max(0, lo) && lo > 0 && lo < nearest) nearest = lo;
-    }
-    return nearest;
+    return sightRayDistance(this.nearOccluders || getSightOccluders(game), x, y, a, distance);
   }
 
   visibilityPath(c, x, y, angle, spread, range, count, game, screen = true) {
     const start = screen ? this.worldToScreen(x, y) : {x, y};
     c.beginPath(); c.moveTo(start.x, start.y);
     for (let i = 0; i <= count; i++) {
-      const a = angle - spread / 2 + spread * i / count; const d = this.rayDistance(x, y, a, range, game) + 2;
+      const a = angle - spread / 2 + spread * i / count; const d = this.rayDistance(x, y, a, range, game);
       const pt = screen ? this.worldToScreen(x + Math.cos(a) * d, y + Math.sin(a) * d) : { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d };
       c.lineTo(pt.x, pt.y);
     }
@@ -565,16 +665,17 @@ export class Renderer {
 
   lighting(c, game) {
     const lc = this.lightCtx; const p = game.player; const brightness = clamp(this.settings.brightness ?? 1, .65, 1.65);
-    this.nearOccluders = [...(game.walls || []), ...(game.doors || []).filter(d => !d.open)].filter(w => Math.abs(w.x + w.w / 2 - p.x) < 800 + w.w / 2 && Math.abs(w.y + w.h / 2 - p.y) < 800 + w.h / 2);
     lc.setTransform(this.lightScale, 0, 0, this.lightScale, 0, 0); lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, this.width, this.height);
-    rect(lc, 0, 0, this.width, this.height, `rgba(0,6,12,${clamp(.79 - (brightness - 1) * .28 - (game.power ? .07 : 0), .48, .87)})`);
+    lc.save(); this.clipSight(lc, true);
+    const fixtures = game.blackout > 0 ? .035 : 1;
+    rect(lc, 0, 0, this.width, this.height, `rgba(0,6,12,${clamp(.79 - (brightness - 1) * .28 - (game.power && !game.blackout ? .07 : 0), .48, .87)})`);
     lc.globalCompositeOperation = 'destination-out';
     // Practical fixtures give the level readable silhouettes without revealing through the flashlight's walls.
     for (const r of game.rooms || []) {
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
       if (!this.visible(cx, cy, Math.max(r.w, r.h))) continue;
       const points = [[r.x + 60, r.y + 70], [r.x + r.w - 60, r.y + r.h - 70]];
-      for (const [x, y] of points) { const s = this.worldToScreen(x, y); glow(lc, s.x, s.y, 220 * this.camera.zoom, 'rgba(0,0,0,.26)'); }
+      for (const [x, y] of points) { if (!this.pointVisible(game, x, y)) continue; const s = this.worldToScreen(x, y); glow(lc, s.x, s.y, 220 * this.camera.zoom, 'rgba(0,0,0,.26)', fixtures); }
     }
     const ps = this.worldToScreen(p.x, p.y), z = this.camera.zoom;
     lc.save(); this.visibilityPath(lc, p.x, p.y, 0, TAU, 205, 96, game); lc.clip();
@@ -583,11 +684,12 @@ export class Renderer {
     const beam = lc.createRadialGradient(ps.x, ps.y, 20 * z, ps.x, ps.y, 620 * z);
     beam.addColorStop(0, 'rgba(0,0,0,.85)'); beam.addColorStop(.45, 'rgba(0,0,0,.72)'); beam.addColorStop(1, 'rgba(0,0,0,0)');
     lc.fillStyle = beam; lc.fillRect(0, 0, this.width, this.height); lc.restore();
-    for (const e of game.effects || []) if (/explosion|muzzle/.test(e.type)) { const s = this.worldToScreen(e.x, e.y); glow(lc, s.x, s.y, (e.type === 'explosion' ? 260 : 135) * z, 'rgba(0,0,0,.85)', clamp(e.life / (e.maxLife || .2), 0, 1)); }
+    for (const e of game.effects || []) if (/explosion|muzzle/.test(e.type) && this.pointVisible(game, e.x, e.y)) { const s = this.worldToScreen(e.x, e.y); glow(lc, s.x, s.y, (e.type === 'explosion' ? 260 : 135) * z, 'rgba(0,0,0,.85)', clamp(e.life / (e.maxLife || .2), 0, 1)); }
+    lc.restore();
     lc.globalCompositeOperation = 'source-over';
     c.drawImage(this.lightCanvas, 0, 0, this.width, this.height);
     // Very subtle colored volumetric cone under the practical highlights.
-    c.save(); this.visibilityPath(c, p.x, p.y, p.a || 0, 1.25, 590, 50, game); c.clip();
+    c.save(); this.clipSight(c, true); this.visibilityPath(c, p.x, p.y, p.a || 0, 1.25, 590, 50, game); c.clip();
     const cone = c.createRadialGradient(ps.x, ps.y, 10, ps.x, ps.y, 580 * z); cone.addColorStop(0, '#bfdcca09'); cone.addColorStop(.4, '#b4c9b107'); cone.addColorStop(1, '#b4c9b100'); c.fillStyle = cone; c.fillRect(0, 0, this.width, this.height); c.restore();
   }
 
@@ -595,21 +697,21 @@ export class Renderer {
     const p = game.player;
     for (let ri = 0; ri < (game.rooms || []).length; ri++) {
       const r = game.rooms[ri]; const amber = /power|react|engine/i.test(`${r.kind} ${r.name}`), red = !game.power && ri % 3 === 1;
-      const col = red ? '#a33d32' : amber ? '#ad854d' : '#6cb9bc';
+      const col = game.blackout > 0 ? '#344449' : red ? '#a33d32' : amber ? '#ad854d' : '#6cb9bc';
       const x = r.x + 52, y = r.y + 23;
-      if (this.visible(x, y, 220)) {
+      if (this.visible(x, y, 220) && this.pointVisible(game, x, y)) {
         const flicker = this.settings.reducedMotion ? .8 : ri % 3 === 0 ? .8 + Math.sin(this.clock * 7.1 + ri) * Math.sin(this.clock * 3.7) * .15 : .9;
         glow(c, x + 33, y + 10, 130, `${col}24`, flicker);
         rect(c, x - 5, y - 5, 75, 11, '#09161c'); rect(c, x, y - 2, 65, 4, col); rect(c, x + 4, y - 1, 55, 2, red ? '#e39375' : '#bfded5');
         rect(c, x + 28, y - 4, 5, 8, '#1b2c34');
       }
       const bx = r.x + r.w - 28, by = r.y + r.h - 74;
-      if (this.visible(bx, by, 100)) { glow(c, bx, by, 70, `${col}22`); rect(c, bx - 2, by - 16, 4, 32, col); }
+      if (this.visible(bx, by, 100) && this.pointVisible(game, bx, by)) { glow(c, bx, by, 70, `${col}22`); rect(c, bx - 2, by - 16, 4, 32, col); }
     }
-    for (const t of game.terminals || []) if (this.visible(t.x, t.y, 100)) {
+    for (const t of game.terminals || []) if (this.visible(t.x, t.y, 100) && this.pointVisible(game, t.x, t.y)) {
       glow(c, t.x, t.y, 70, t.used ? '#638e9c11' : '#65c5ca22'); rect(c, t.x - 19, t.y - 13, 30, 2, t.used ? '#48717b' : '#91d8d1');
     }
-    for (const d of game.doors || []) if (this.visible(d.x + d.w / 2, d.y + d.h / 2, 150)) {
+    for (const d of game.doors || []) if (this.visible(d.x + d.w / 2, d.y + d.h / 2, 150) && this.pointVisible(game, d.x + d.w / 2, d.y + d.h / 2)) {
       const color = d.locked ? '#b7794d' : '#82cbc5';
       if (d.h > d.w) { glow(c, d.x + d.w / 2, d.y + d.h / 2, 75, `${color}18`); rect(c, d.x + d.w / 2 - 1, d.y + 8, 2, 17, color); rect(c, d.x + d.w / 2 - 1, d.y + d.h - 25, 2, 17, color); }
       else { rect(c, d.x + 8, d.y + d.h / 2 - 1, 17, 2, color); rect(c, d.x + d.w - 25, d.y + d.h / 2 - 1, 17, 2, color); }
@@ -694,7 +796,7 @@ export class Renderer {
       const current = p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
       if (current) rect(c, r.x + 3 / scale, r.y + 3 / scale, Math.max(0, r.w - 6 / scale), Math.max(0, r.h - 6 / scale), '#42767d66');
       if (!compact) {
-        const short = {medbay:'DECON',triage:'MEDICAL',service:'WORKSHOP',junction:'OBSERVATION',reactor:'REACTOR',records:'ARCHIVE',cargo:'CARGO',transit:'TRANSIT',tram:'TRAM'};
+        const short = {medbay:'DECON',triage:'MEDICAL',service:'WORKSHOP',junction:'OBSERVATION',reactor:'REACTOR',records:'ARCHIVE',cargo:'CARGO',transit:'TRANSIT',tram:'TRAM',relay:'RELAY',coolant:'COOLANT'};
         const label = r.w * scale < 110 ? short[r.id] || (r.name || '').split(' ')[0] : (r.name || '').toUpperCase();
         text(c, label, r.x + r.w / 2, r.y + r.h / 2, (r.w * scale < 80 ? 8 : 10) / scale, current ? '#d4e7e0' : visited(r) ? '#819fa6' : '#4f6975', 'center', 600);
       }
@@ -735,7 +837,7 @@ export class Renderer {
     if (!options.aim || options.map || this.width < 600 && !options.pointerLocked) return;
     const x = options.aim.x, y = options.aim.y; if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const p = game.player, world = this.screenToWorld(x, y);
-    const enemy = (game.enemies || []).find(e => !e.dead && e.hp > 0 && Math.hypot(e.x - world.x, e.y - world.y) < 50);
+    const enemy = this.pointVisible(game, world.x, world.y) && (game.enemies || []).find(e => !e.dead && e.hp > 0 && Math.hypot(e.x - world.x, e.y - world.y) < 50 && this.pointVisible(game, e.x, e.y));
     const color = enemy ? '#e0a78c' : '#b9dcd6';
     c.save(); c.globalAlpha = .9;
     if (p.weapon === 1) {

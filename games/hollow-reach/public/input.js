@@ -15,6 +15,7 @@ export const ACTIONS = Object.freeze([
   {id:'heal',label:'Use medkit',group:'Equipment',keys:['KeyH',null]},
   {id:'interact',label:'Interact / collect',group:'Equipment',keys:['KeyF',null]},
   {id:'map',label:'Station map',group:'Interface',keys:['Tab',null]},
+  {id:'journal',label:'Station journal',group:'Interface',keys:['KeyJ',null],newDefault:true},
   {id:'locator',label:'Show objective direction',group:'Interface',keys:['KeyL',null]},
   {id:'tools',label:'Equipment actions',group:'Interface',keys:['KeyX',null]},
   {id:'zoomIn',label:'Zoom in',group:'Interface',keys:['Equal','WheelUp']},
@@ -30,6 +31,8 @@ export function normalizeBindings(raw={}) {
   for (const a of ACTIONS) {
     const input=Array.isArray(raw[a.id])?raw[a.id]:a.keys;
     out[a.id]=[0,1].map(i=>isValidBinding(input[i],a.id)?input[i]:a.keys[i]??null);
+    // Newly introduced defaults never take a key already chosen for an older action.
+    if(a.newDefault&&!Array.isArray(raw[a.id]))out[a.id]=out[a.id].map(code=>code&&ACTIONS.some(other=>other.id!==a.id&&Array.isArray(raw[other.id])&&raw[other.id].includes(code))?null:code);
   }
   return out;
 }

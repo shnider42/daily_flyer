@@ -23,3 +23,12 @@ Export Soundscape class. `start()` called by user gesture, `setVolume(n)`, `setE
 ## Experience
 Working title HOLLOW REACH. Original world LACUNA station, player salvage technician Mara Venn, radio dispatcher ORA. Chapter 01 / THE WAKE. Initial task restore auxiliary power, recover transit key in records, reach tram in transit, with checkpoint at safe terminals. At least three distinct enemy behaviors, detachable limbs affecting function, cutter rotated alternate firing geometry, second weapon, stasis, kinesis explosive canisters, stomp, ammo/medical pickups, branching room exploration and finite ending.
 Draw detailed industrial top-down spaces with walls, grates, shadows, colored practical lighting, windows and debris. Player readable cyan spine/light; enemies ivory/red silhouettes. Minimal serious typography/UI. Mobile two sticks with aiming independent of firing, separate deliberate fire button. Settings/action registry kept in main. No multiplayer claimed.
+
+
+## v0.2.0 extensions
+
+`visibility.js` owns pure `canSeePoint`, `getSightOccluders`, `isSightBlockingProp`, `hasSightLine`, and endpoint-aware ray polygons. All live visual information uses current geometry AND the view field. Remembered architecture cannot include props, enemies, corpses, loot, projectiles or effects. Brightness/contrast never expand visibility.
+
+Game exposes `sideObjective` ({title, detail, x, y, complete}), `commsLog` (bounded 40 {text, speaker, time}), `blackout` (seconds), and persistent `pendingBreaches`. `message` events may include `priority:'urgent'`. `danger` is smoothed confirmed perception/recent harm, not a count of hidden alerted enemies. Saves retain `version:1` and add `contentVersion:2`; legacy migration merges only new authored content and retains existing state.
+
+Soundscape `play(name,x,y,{occluded,diffuse,intensity}={})` applies occlusion before both direct and reverberated paths. `update` optionally accepts blackout. Main synchronizes pause/player state before draining audio events.

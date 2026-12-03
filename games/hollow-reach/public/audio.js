@@ -15,7 +15,32 @@ const aliases = {
   enemy: 'monster', growl: 'monster', spawn: 'vent',
   dry: 'empty', dryfire: 'empty', win: 'complete', victory: 'complete',
   step: 'footstep', switch: 'rotate', switchWeapon: 'rotate',
+  ventWarning: 'vent_warning', ventBreach: 'vent_breach',
+  powerRestore: 'power_restore', creatureStep: 'creature_step',
+  creatureSearch: 'creature_search', relayUpload: 'relay_upload',
 };
+
+/** Acoustic hints are deliberately less precise through bulkheads. Geometry is
+ * supplied by the simulation; this module never queries hidden enemy state. */
+export function acousticProfile(x = 0, y = 0, player = {}, options = {}) {
+  const source = options && typeof options === 'object' ? options : {};
+  const local = source.local ?? (!x && !y);
+  const dx = local ? 0 : finite(x) - finite(player?.x);
+  const dy = local ? 0 : finite(y) - finite(player?.y);
+  const distance = Math.hypot(dx, dy);
+  const occlusion = local ? 0 : clamp(finite(source.occluded), 0, 1);
+  const diffuse = Boolean(source.diffuse);
+  const distanceGain = 1 / (1 + Math.max(0, distance - 50) / 510);
+  const farFade = clamp(1 - Math.max(0, distance - 1100) / 1500, 0, 1);
+  return {
+    distance,
+    gain: distanceGain * farFade * (1 - occlusion * .64) * clamp(finite(source.intensity, 1), 0, 1.25),
+    // A wall carries the low knock and reverberation, not a crisp directional growl.
+    pan: clamp(dx / (420 + distance * .16), -.87, .87) * (1 - occlusion * .66) * (diffuse ? .2 : 1),
+    cutoff: Math.max(520, 19000 - Math.min(distance, 1500) * 6.5) * (1 - occlusion) + Math.max(520, 980 - distance * .22) * occlusion,
+    wetScale: 1 + occlusion * .55 + (diffuse ? .35 : 0),
+  };
+}
 
 export class Soundscape {
   constructor() {
@@ -182,20 +207,19 @@ export class Soundscape {
     this._ambientNodes.push(scrape, resonator, this.tensionGain);
   }
 
-  _voice(x, y, gain = 1, wet = .24, lifetime = 2) {
+  _voice(x, y, gain = 1, wet = .24, lifetime = 2, options = {}) {
     const c = this.context;
     const input = c.createGain(); input.gain.value = gain;
-    const output = c.createGain();
-    const dx = finite(x) - finite(this.player?.x), dy = finite(y) - finite(this.player?.y);
-    const local = !x && !y;
-    const distance = local ? 0 : Math.hypot(dx, dy);
-    output.gain.value = clamp(1 / (1 + Math.max(0, distance - 50) / 530), .12, 1);
+    const acoustics = acousticProfile(x, y, this.player, options);
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = acoustics.cutoff; filter.Q.value = .55;
+    const output = c.createGain(); output.gain.value = acoustics.gain;
     const pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain();
-    if (pan.pan) pan.pan.value = local ? 0 : clamp(dx / 420, -.87, .87);
-    const send = c.createGain(); send.gain.value = wet;
-    input.connect(output); output.connect(pan); pan.connect(this.compressor);
+    if (pan.pan) pan.pan.value = acoustics.pan;
+    const send = c.createGain(); send.gain.value = wet * acoustics.wetScale;
+    input.connect(filter); filter.connect(output); output.connect(pan); pan.connect(this.compressor);
     output.connect(send); send.connect(this.reverb);
-    const voice = { input, nodes: [input, output, pan, send], until: c.currentTime + lifetime + 2.8 };
+    const voice = { input, nodes: [input, filter, output, pan, send], until: c.currentTime + lifetime + 2.8 };
     this._voices.add(voice);
     return voice;
   }
@@ -240,17 +264,18 @@ export class Soundscape {
     }
   }
 
-  play(requested, x = 0, y = 0) {
+  play(requested, x = 0, y = 0, options = {}) {
     if (!this.enabled || this.paused || !this.context || this.context.state !== 'running' || this._disposed) return;
     const name = aliases[requested] || requested;
     const now = this.context.currentTime;
-    const cooldown = { hit: .035, sever: .055, footstep: .15, empty: .19, monster: 1.8, vent: 1, hurt: .13 }[name] || .025;
+    const cooldown = { hit: .035, sever: .055, footstep: .15, empty: .19, monster: 1.8, vent: 1, hurt: .13, vent_warning: 1.2, vent_breach: .5, creature_step: .24, creature_search: 3.5, blackout: 1, power_restore: 1, coolant: 1, relay_upload: 1 }[name] || .025;
     if (now - (this._last[name] ?? -100) < cooldown || this._voices.size > 54) return;
     this._last[name] = now;
+    const voice = (gain = 1, wet = .24, lifetime = 2) => this._voice(x, y, gain, wet, lifetime, options);
     let v;
     switch (name) {
       case 'cutter':
-        v = this._voice(x, y, .95, .29);
+        v = voice(.95, .29);
         this._tone(v, { freq: 142, end: 39, gain: .63, duration: .23 });
         this._noise(v, { freq: 4700, gain: .51, duration: .055, type: 'highpass' });
         this._noise(v, { freq: 1200, gain: .32, duration: .22, low: true });
@@ -259,7 +284,7 @@ export class Soundscape {
         this._metal(v, 1120, .011, .19, .13);
         break;
       case 'scatter':
-        v = this._voice(x, y, 1.05, .37);
+        v = voice(1.05, .37);
         this._tone(v, { freq: 102, end: 27, gain: .79, duration: .37 });
         this._noise(v, { freq: 2300, gain: .8, duration: .16, type: 'highpass' });
         this._noise(v, { freq: 510, gain: .59, duration: .44, low: true });
@@ -268,54 +293,54 @@ export class Soundscape {
         this._metal(v, 850, .023, .29, .24);
         break;
       case 'hit':
-        v = this._voice(x, y, .82, .14);
+        v = voice(.82, .14);
         this._tone(v, { freq: rand(155, 215), end: 54, gain: .16, duration: .11 });
         this._noise(v, { freq: 870, gain: .2, duration: .085, low: true });
         this._noise(v, { freq: 3000, gain: .11, duration: .03 });
         break;
       case 'sever':
-        v = this._voice(x, y, .88, .2);
+        v = voice(.88, .2);
         this._noise(v, { freq: 1450, gain: .32, duration: .18, q: .65 });
         this._noise(v, { freq: 430, gain: .24, duration: .23, low: true });
         this._tone(v, { freq: 185, end: 44, gain: .21, duration: .15 });
         for (let i = 0; i < 3; i++) this._noise(v, { delay: .06 + i * .04, freq: rand(1300, 3100), gain: .07, duration: .018 });
         break;
       case 'stomp':
-        v = this._voice(x, y, 1, .28);
+        v = voice(1, .28);
         this._tone(v, { freq: 92, end: 26, gain: .7, duration: .32 });
         this._noise(v, { freq: 670, gain: .48, duration: .15, low: true });
         this._noise(v, { freq: 2400, gain: .25, duration: .045 });
         this._metal(v, 180, .04, .022, .62);
         break;
       case 'stasis':
-        v = this._voice(x, y, .75, .55, 3);
+        v = voice(.75, .55, 3);
         this._noise(v, { freq: 1050, q: 6, gain: .28, duration: .65, attack: .03, rate: .6 });
         this._tone(v, { freq: 280, end: 38, gain: .21, duration: .75, attack: .02 });
         this._tone(v, { freq: 298, end: 40, gain: .09, duration: .8, attack: .03 });
         this._noise(v, { delay: .21, freq: 3300, gain: .08, duration: .95, attack: .1 });
         break;
       case 'kinesis':
-        v = this._voice(x, y, .65, .47);
+        v = voice(.65, .47);
         this._tone(v, { freq: 44, end: 119, gain: .22, duration: .52, attack: .09 });
         this._tone(v, { freq: 67, end: 174, gain: .09, duration: .42, attack: .04 });
         this._noise(v, { freq: 1220, gain: .13, duration: .4, attack: .06 });
         this._metal(v, 360, .018, .05, .5);
         break;
       case 'throw':
-        v = this._voice(x, y, .8, .3);
+        v = voice(.8, .3);
         this._noise(v, { freq: 760, gain: .36, duration: .22, low: true, attack: .02 });
         this._tone(v, { freq: 130, end: 35, gain: .22, duration: .23 });
         this._metal(v, 290, .022, .01, .21);
         break;
       case 'explosion':
-        v = this._voice(x, y, 1.05, .57, 4);
+        v = voice(1.05, .57, 4);
         this._tone(v, { freq: 83, end: 22, gain: .83, duration: 1.25 });
         this._noise(v, { freq: 1900, gain: .87, duration: .38 });
         this._noise(v, { freq: 330, gain: .75, duration: 1.85, low: true });
         for (let i = 0; i < 7; i++) this._metal(v, rand(170, 920), rand(.016, .047), rand(.18, .93), rand(.12, .8));
         break;
       case 'reload':
-        v = this._voice(x, y, .7, .18, 2);
+        v = voice(.7, .18, 2);
         this._noise(v, { freq: 2100, gain: .13, duration: .07 });
         this._metal(v, 480, .033, .035, .15);
         this._noise(v, { delay: .28, freq: 880, gain: .17, duration: .13, low: true });
@@ -325,77 +350,144 @@ export class Soundscape {
         break;
       case 'empty':
       case 'rotate':
-        v = this._voice(x, y, .65, .15);
+        v = voice(.65, .15);
         this._noise(v, { freq: 2400, gain: .1, duration: .028 });
         this._metal(v, name === 'rotate' ? 490 : 720, .025, .005, .085);
         if (name === 'rotate') this._noise(v, { delay: .06, freq: 650, gain: .08, duration: .09, low: true });
         break;
       case 'pickup':
-        v = this._voice(x, y, .5, .19);
+        v = voice(.5, .19);
         this._noise(v, { freq: 1500, gain: .1, duration: .065 });
         this._metal(v, 610, .023, .035, .22);
         this._tone(v, { freq: 106, end: 91, gain: .05, duration: .14 });
         break;
       case 'heal':
-        v = this._voice(x, y, .7, .2);
+        v = voice(.7, .2);
         this._metal(v, 770, .025, 0, .12);
         this._noise(v, { delay: .08, freq: 3400, gain: .22, duration: .62, attack: .03 });
         this._noise(v, { delay: .38, freq: 670, gain: .07, duration: .43, low: true });
         break;
       case 'terminal':
-        v = this._voice(x, y, .62, .38, 3);
+        v = voice(.62, .38, 3);
         this._noise(v, { freq: 670, gain: .18, duration: .36, low: true });
         this._tone(v, { freq: 42, end: 68, gain: .17, duration: 1.3, attack: .13 });
         this._tone(v, { delay: .18, freq: 208, gain: .043, duration: 1.15, attack: .09 });
         this._metal(v, 311, .025, .2, .85);
         break;
       case 'door':
-        v = this._voice(x, y, .74, .39, 3);
+        v = voice(.74, .39, 3);
         this._noise(v, { freq: 580, gain: .35, duration: .95, low: true, attack: .07 });
         this._noise(v, { freq: 2200, gain: .11, duration: .76, attack: .1 });
         this._tone(v, { freq: 62, end: 93, gain: .18, duration: .8, attack: .07 });
         this._metal(v, 145, .07, .77, .6);
         break;
       case 'alarm':
-        v = this._voice(x, y, .58, .52, 4);
+        v = voice(.58, .52, 4);
         for (let i = 0; i < 2; i++) {
           this._tone(v, { delay: i * .95, freq: 156, end: 197, gain: .13, duration: .72, type: 'triangle', filter: 550, attack: .14 });
           this._tone(v, { delay: i * .95, freq: 167, end: 203, gain: .06, duration: .74, attack: .16 });
         }
         break;
       case 'vent':
-        v = this._voice(x, y, .52, .66, 3);
+        v = voice(.52, .66, 3);
         this._metal(v, rand(140, 230), .1, 0, .8);
         this._noise(v, { delay: .08, freq: 630, gain: .27, duration: .65, low: true, attack: .02 });
         this._metal(v, 430, .04, .23, .31);
         break;
+      case 'vent_warning':
+        // A stressed cover, then increasingly short pauses. Emergence is a
+        // separate simulation event so pausing cannot advance the encounter.
+        v = voice(.68, .68, 3.4);
+        this._noise(v, { freq: 280, q: 2.6, gain: .3, duration: 2.35, low: true, attack: .3, rate: .7 });
+        for (const [i, delay] of [0, .66, 1.2, 1.62, 1.92].entries()) {
+          this._metal(v, 126 + i * 9, .027 + i * .007, delay, .48);
+          this._noise(v, { delay: delay + .025, freq: 760 + i * 90, gain: .045 + i * .012, duration: .16, q: 2.2 });
+        }
+        this._noise(v, { delay: 1.8, freq: 425, q: 4, gain: .16, duration: .58, low: true, attack: .14 });
+        break;
+      case 'vent_breach':
+        v = voice(.88, .58, 3.3);
+        this._tone(v, { freq: 108, end: 31, gain: .42, duration: .46 });
+        this._noise(v, { freq: 1730, gain: .48, duration: .18 });
+        this._noise(v, { freq: 365, gain: .4, duration: .78, low: true, attack: .035 });
+        this._metal(v, 173, .075, .025, .95);
+        this._metal(v, 341, .035, .21, .37);
+        this._metal(v, 229, .025, .47, .51);
+        this._noise(v, { delay: .22, freq: 690, q: 3.7, gain: .19, duration: .86, low: true, attack: .14, rate: .7 });
+        break;
+      case 'creature_step':
+        v = voice(.34, .38, 1.4);
+        this._tone(v, { freq: rand(67, 93), end: 31, gain: .13, duration: .16 });
+        this._noise(v, { freq: 510, gain: .15, duration: .12, low: true, attack: .015 });
+        this._noise(v, { delay: .05, freq: 1750, gain: .042, duration: .19, attack: .04 });
+        this._metal(v, rand(155, 210), .009, .06, .23);
+        break;
+      case 'creature_search':
+        // Dry scraping and a strained breath suggest movement, not a locator ping.
+        v = voice(.36, .63, 3);
+        this._noise(v, { freq: 320, q: 3.4, gain: .37, duration: 1.3, low: true, attack: .24, rate: .65 });
+        this._noise(v, { delay: .26, freq: 1180, q: 3.6, gain: .095, duration: .7, attack: .17, rate: .7 });
+        this._metal(v, 210, .016, .54, .32);
+        break;
+      case 'blackout':
+        v = voice(.67, .5, 3.8);
+        this._noise(v, { freq: 3100, gain: .22, duration: .07 });
+        this._metal(v, 192, .052, .016, .47);
+        this._tone(v, { freq: 92, end: 20, gain: .3, duration: 1.75, type: 'triangle', filter: 330, attack: .045 });
+        this._noise(v, { delay: .1, freq: 410, gain: .27, duration: 1.6, low: true, attack: .08 });
+        break;
+      case 'power_restore':
+        v = voice(.65, .51, 4.3);
+        for (const delay of [0, .31, .83]) {
+          this._metal(v, 136, .042, delay, .25);
+          this._noise(v, { delay, freq: 1860, gain: .095, duration: .06 });
+        }
+        this._tone(v, { delay: .23, freq: 25, end: 61, gain: .26, duration: 2.3, type: 'triangle', filter: 250, attack: .55 });
+        this._noise(v, { delay: .48, freq: 470, gain: .25, duration: 2.25, low: true, attack: .7 });
+        break;
+      case 'coolant':
+        v = voice(.58, .44, 4.5);
+        this._metal(v, 218, .035, 0, .5);
+        this._tone(v, { delay: .08, freq: 38, end: 75, gain: .19, duration: 2.6, attack: .75 });
+        this._noise(v, { delay: .19, freq: 1550, gain: .27, duration: 2.4, attack: .55 });
+        this._noise(v, { delay: .22, freq: 290, gain: .36, duration: 2.6, low: true, attack: .65 });
+        this._metal(v, 144, .029, 2.2, .8);
+        break;
+      case 'relay_upload':
+        v = voice(.52, .35, 4.4);
+        this._noise(v, { freq: 1140, q: 3, gain: .16, duration: 1.35, attack: .16 });
+        this._noise(v, { delay: .5, freq: 2470, q: 2.5, gain: .1, duration: .7, attack: .15 });
+        this._metal(v, 274, .03, 1.2, .85);
+        this._tone(v, { delay: 1.25, freq: 98, end: 91, gain: .12, duration: 1.75, attack: .34 });
+        this._tone(v, { delay: 1.38, freq: 146, end: 138, gain: .037, duration: 1.4, attack: .4 });
+        break;
       case 'monster':
-        v = this._voice(x, y, .57, .5, 3);
+        v = voice(.57, .5, 3);
         this._noise(v, { freq: 380, q: 4.2, gain: .62, duration: .81, low: true, rate: .65, attack: .08 });
         this._noise(v, { delay: .05, freq: 1450, q: 5, gain: .2, duration: .63, rate: .7, attack: .11 });
         this._tone(v, { freq: 78, end: 34, gain: .12, duration: .65, type: 'triangle', filter: 400, attack: .09 });
         break;
       case 'hurt':
-        v = this._voice(x, y, .72, .13);
+        v = voice(.72, .13);
         this._tone(v, { freq: 99, end: 30, gain: .47, duration: .27 });
         this._noise(v, { freq: 410, q: 2.5, gain: .29, duration: .28, low: true });
         this._noise(v, { freq: 1800, gain: .14, duration: .1 });
         break;
       case 'death':
-        v = this._voice(x, y, .67, .65, 5);
+        v = voice(.67, .65, 5);
         this._tone(v, { freq: 96, end: 22, gain: .46, duration: 2.8, attack: .035 });
         this._noise(v, { freq: 350, gain: .49, duration: 2.3, low: true, attack: .05 });
         this._metal(v, 119, .05, .06, 1.5);
         break;
       case 'complete':
-        v = this._voice(x, y, .6, .65, 7);
+        v = voice(.6, .65, 7);
         for (const [i, frequency] of [65.4, 97.9, 130.8, 155.6].entries()) {
           this._tone(v, { delay: i * .23, freq: frequency, gain: .09 / (1 + i * .4), duration: 4.5, attack: 1.1 });
         }
         this._noise(v, { freq: 470, gain: .13, duration: 3.5, low: true, attack: .7 });
         break;
       case 'footstep':
-        v = this._voice(x, y, .25, .24);
+        v = voice(.25, .24);
         this._tone(v, { freq: rand(82, 119), end: 39, gain: .13, duration: .09 });
         this._noise(v, { freq: 1600, gain: .1, duration: .05 });
         this._metal(v, rand(200, 330), .012, .01, .15);
@@ -404,7 +496,7 @@ export class Soundscape {
     }
   }
 
-  update(dt, { danger = 0, health = 1, power = false, paused = false, player = null } = {}) {
+  update(dt, { danger = 0, health = 1, power = false, blackout = false, paused = false, player = null } = {}) {
     const step = clamp(finite(dt), 0, .25);
     if (player) this.player = player;
     if (Boolean(paused) !== this.paused) {
@@ -419,7 +511,7 @@ export class Soundscape {
     if (this.paused || !this.enabled || this.context.state !== 'running') return;
     this._elapsed += step;
     const target = clamp(finite(danger), 0, 1);
-    const tau = target > this._tension ? 3.8 : 8.5;
+    const tau = target > this._tension ? 5.2 : 11;
     this._tension += (target - this._tension) * (1 - Math.exp(-step / tau));
     const t = this._tension;
     this._target(this.tensionGain?.gain, .002 + t * .105, .7);
@@ -428,9 +520,11 @@ export class Soundscape {
       this._target(this.droneGains[2].gain, .005 + t * .019, .8);
       this._target(this.droneGains[3].gain, .001 + t * .011, .8);
     }
-    if (this._power !== Boolean(power)) {
-      this._power = Boolean(power);
-      this._target(this.ventFilter.frequency, power ? 600 : 370, 1.6);
+    const powered = Boolean(power) && !blackout;
+    if (this._power !== powered || this._blackout !== Boolean(blackout)) {
+      this._power = powered; this._blackout = Boolean(blackout);
+      this._target(this.ventFilter.frequency, blackout ? 175 : powered ? 600 : 370, blackout ? .28 : 1.6);
+      this._target(this.ambientGain.gain, blackout ? .31 : .6, blackout ? .22 : 1.3);
     }
     const hpRaw = finite(health, 1);
     const hp = hpRaw > 1 ? hpRaw / Math.max(1, finite(player?.maxHp, 100)) : hpRaw;
@@ -442,13 +536,13 @@ export class Soundscape {
       this._nextHeart = this._elapsed + .64 + clamp(hp, 0, .36) * 1.2;
     }
     if (this._elapsed >= this._nextDistant && this._voices.size < 35) {
-      const voice = this._voice(finite(this.player?.x) + rand(-800, 800), finite(this.player?.y) + rand(-300, 300), .13, .8, 4);
+      const voice = this._voice(finite(this.player?.x) + rand(-800, 800), finite(this.player?.y) + rand(-300, 300), .13, .8, 4, { occluded: true, diffuse: true });
       this._metal(voice, rand(75, 195), rand(.035, .11), 0, rand(.8, 1.7));
       this._noise(voice, { freq: 500, gain: .11, duration: .22, low: true });
       this._nextDistant = this._elapsed + rand(8, 19);
     }
     if (this._elapsed >= this._nextVent && this._voices.size < 35) {
-      const voice = this._voice(finite(this.player?.x) + rand(-700, 700), finite(this.player?.y) - 500, .13, .7, 4);
+      const voice = this._voice(finite(this.player?.x) + rand(-700, 700), finite(this.player?.y) - 500, .13, .7, 4, { occluded: true, diffuse: true });
       this._noise(voice, { freq: 1380, q: 2.3, gain: .18, duration: 1.8, attack: .32 });
       this._noise(voice, { delay: .2, freq: 320, gain: .19, duration: 2.2, low: true, attack: .4 });
       this._nextVent = this._elapsed + rand(18, 34);

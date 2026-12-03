@@ -1,4 +1,5 @@
 /* HOLLOW REACH — deterministic, dependency-free station simulation. */
+import { isSightBlockingProp, getSightOccluders, canSeePoint, SIGHT } from './visibility.js?v=0.2.0';
 export const MAP_BOUNDS = Object.freeze({x:0,y:0,w:3520,h:2240});
 export const WEAPONS = Object.freeze([
   {name:'ARC CUTTER',short:'CUTTER',capacity:10,delay:.38,reload:1.65,damage:42,range:850},
@@ -43,13 +44,14 @@ export class Game{
   constructor({difficulty='standard',saved=null}={}){
     this.difficulty=DIFFICULTY[difficulty]?difficulty:'standard';
     this.tuning=DIFFICULTY[this.difficulty];this.seed=221742;this.time=0;this.phase='playing';
-    this.chapter='CHAPTER 01 / THE WAKE';this.progress=0;this.power=false;this.events=[];
+    this.chapter='CHAPTER 01 / THE WAKE';this.progress=0;this.power=false;this.events=[];this.commsLog=[];
     this.enemies=[];this.props=[];this.pickups=[];this.effects=[];this.projectiles=[];this.decals=[];
     this.stats={kills:0,shots:0,severed:0,time:0};this.mapVisited=new Set();this.flags={};
     this.player={x:360,y:1660,a:0,hp:100,maxHp:100,stasis:100,maxStasis:100,stamina:100,maxStamina:100,
       weapon:0,ammo:[10,0],reserve:[30,0],medkits:2,reloading:0,flash:0,stomp:0,hit:0,move:0,rotate:false,
       heldProp:null,unlocked:[true,false],cooldown:0,stompCooldown:0,stasisCooldown:0,healCooldown:0,invulnerable:0};
-    this._footstep=0;this._enemyId=0;this._pickupId=0;this._noticeTimers={};this._noise=0;this._ambienceTimer=8;
+    this._footstep=0;this._enemyId=0;this._pickupId=0;this._noticeTimers={};this._noise=0;this._noises=[];this._noiseId=0;this._ambienceTimer=8;
+    this.pendingBreaches=[];this.blackout=0;this._perceivedDanger=0;this._recentHurt=0;
     this.tramTimer=null;this._checkpoint=null;this._paths=new Map();this._buildStation();
     if(saved)this.load(saved);else{
       this._checkpoint=this.save();
@@ -68,12 +70,15 @@ export class Game{
       {id:'records',name:'ARCHIVE / QUARANTINE',x:2000,y:1240,w:640,h:680,kind:'archive'},
       {id:'cargo',name:'CARGO HOLD',x:2840,y:1200,w:560,h:720,kind:'cargo'},
       {id:'transit',name:'TRANSIT CONTROL',x:2000,y:560,w:840,h:480,kind:'transit'},
-      {id:'tram',name:'EVACUATION TRAM',x:3040,y:520,w:360,h:560,kind:'tram'}
+      {id:'tram',name:'EVACUATION TRAM',x:3040,y:520,w:360,h:560,kind:'tram'},
+      {id:'relay',name:'SIGNAL RELAY',x:2000,y:80,w:640,h:280,kind:'relay'},
+      {id:'coolant',name:'COOLANT WORKS',x:2880,y:80,w:520,h:280,kind:'reactor'}
     ];
     this.corridors=[
       {x:760,y:1560,w:280,h:160},{x:1280,y:1040,w:160,h:200},{x:760,y:800,w:280,h:160},
       {x:1280,y:480,w:160,h:160},{x:1720,y:1560,w:280,h:160},{x:2280,y:1040,w:160,h:200},
-      {x:1720,y:800,w:280,h:160},{x:2640,y:1560,w:200,h:160},{x:2840,y:720,w:200,h:160}
+      {x:1720,y:800,w:280,h:160},{x:2640,y:1560,w:200,h:160},{x:2840,y:720,w:200,h:160},
+      {x:2320,y:360,w:160,h:200},{x:2640,y:160,w:240,h:120}
     ];
     this.floors=[...this.rooms,...this.corridors];this._tiles=new Set();
     for(const r of this.floors)for(let x=Math.floor(r.x/TILE);x<(r.x+r.w)/TILE;x++)for(let y=Math.floor(r.y/TILE);y<(r.y+r.h)/TILE;y++)this._tiles.add(key(x,y));
@@ -92,7 +97,9 @@ export class Game{
       {id:'records',x:1868,y:1560,w:24,h:160,open:false,locked:true,label:'Archive seal · no power',requires:'power'},
       {id:'shortcut',x:1840,y:800,w:24,h:160,open:false,locked:true,label:'Transit lockdown',requires:'key'},
       {id:'transit',x:2280,y:1120,w:160,h:24,open:false,locked:true,label:'Transit access · key required',requires:'key'},
-      {id:'tram',x:2920,y:720,w:24,h:160,open:false,locked:true,label:'Tram docking interlock',requires:'tram'}
+      {id:'tram',x:2920,y:720,w:24,h:160,open:false,locked:true,label:'Tram docking interlock',requires:'tram'},
+      {id:'relay',x:2320,y:432,w:160,h:24,open:false,locked:true,label:'Signal relay · authorization required',requires:'key',expansion:2},
+      {id:'coolant',x:2732,y:160,w:24,h:120,open:false,locked:false,label:'Coolant service hatch',expansion:2}
     ];
     this.terminals=[
       {id:'reactor',x:1660,y:250,kind:'power',label:'Restore auxiliary power',used:false},
@@ -104,12 +111,18 @@ export class Game{
       {id:'save',x:1230,y:1790,kind:'save',label:'Medical station / checkpoint',used:false},
       {id:'log-med',x:230,y:1800,kind:'log',label:'Read medical log',used:false,logId:'med'},
       {id:'log-obs',x:1550,y:720,kind:'log',label:'Read observation log',used:false,logId:'obs'},
-      {id:'log-cargo',x:2920,y:1310,kind:'log',label:'Read cargo log',used:false,logId:'cargo'}
+      {id:'log-cargo',x:2920,y:1310,kind:'log',label:'Read cargo log',used:false,logId:'cargo'},
+      {id:'coolant',x:3290,y:160,kind:'coolant',label:'Stabilize relay coolant',used:false,expansion:2},
+      {id:'relay',x:2120,y:170,kind:'relay',label:'Transmit the crew distress archive',used:false,expansion:2},
+      {id:'log-relay',x:2540,y:140,kind:'log',label:'Read communications log',used:false,logId:'relay',expansion:2},
+      {id:'log-coolant',x:2970,y:120,kind:'log',label:'Read engineering log',used:false,logId:'coolant',expansion:2}
     ];
     this.logs=[
       {id:'med',title:'MEDICAL / PATIENT ZERO',text:'The bodies do not agree on when to stop moving. We severed the motor limbs. They slowed. Nothing else worked. Do not waste cells on the torso.',found:false},
       {id:'obs',title:'OBSERVATION / 03:41',text:'We brought the object aboard eight hours ago. The navigation system has been drawing the same circle ever since. Every time we switch it off, someone hears their own voice in the ventilation.',found:false},
-      {id:'cargo',title:'CARGO / FINAL MANIFEST',text:'One container. No return address. Ninety-six kilograms when loaded; ninety-eight when we opened it. Do not take samples. Do not bring anyone back.',found:false}
+      {id:'cargo',title:'CARGO / FINAL MANIFEST',text:'One container. No return address. Ninety-six kilograms when loaded; ninety-eight when we opened it. Do not take samples. Do not bring anyone back.',found:false},
+      {id:'relay',title:'RELAY / THE ROLL CALL',text:'We stopped transmitting voices when the replies started arriving before the questions. Names are still safe. There are eighty-three names in this archive. Get them off the station. Let somebody know we were here.',found:false,expansion:2},
+      {id:'coolant',title:'ENGINEERING / TWO CIRCUITS',text:'The relay shares its coolant circuit with the tram accelerator. Keep the blue return line running and both will work. The auxiliary capacitor is still in the service cabinet. Take it. I do not think I will be needing mine.',found:false,expansion:2}
     ];
     const prop=(id,kind,x,y,w,h,extra={})=>this.props.push({id,kind,x,y,w,h,hp:kind==='canister'?20:kind==='crate'?28:999,explosive:kind==='canister',removed:false,angle:0,solid:!['body','vent','pipe'].includes(kind),...extra});
     prop('bed0','bed',230,1480,60,112);prop('bed1','bed',445,1480,60,112);prop('bed2','bed',630,1820,62,112);
@@ -123,6 +136,15 @@ export class Game{
     prop('cargo0','crate',3000,1450,100,85);prop('cargo1','crate',3200,1440,90,90);prop('cargo2','crate',3070,1720,90,100);prop('cargocan','canister',3280,1640,28,28);prop('cargovent','vent',3320,1280,70,50);
     prop('transit0','bench',2170,670,160,40);prop('transit1','bench',2170,970,160,40);prop('transit2','console',2650,950,210,50);prop('transitcan0','canister',2550,820,28,28);prop('transitcan1','canister',2380,660,28,28);prop('transitvent','vent',2770,610,80,50);
     prop('tram0','bench',3310,625,50,120);prop('tram1','bench',3120,980,50,120);
+    prop('obsvent-west','vent',1080,990,50,38,{expansion:2});prop('obsvent-east','vent',1680,950,36,60,{expansion:2});
+    prop('recordvent','vent',2590,1500,36,64,{expansion:2});
+    prop('transitvent-west','vent',2035,900,36,70,{expansion:2});prop('transitvent-south','vent',2790,1000,70,32,{expansion:2});
+    prop('transitvent-north','vent',2070,585,70,32,{expansion:2});prop('transitvent-entry','vent',2400,1085,36,64,{expansion:2});
+    prop('transitbulkhead','vent',2805,800,40,110,{expansion:2});
+    prop('relaybank','console',2240,140,130,65,{expansion:2});prop('relaypartition','machinery',2500,280,130,64,{expansion:2});
+    prop('relayvent','vent',2060,310,70,32,{expansion:2});prop('relaycan','canister',2550,230,28,28,{expansion:2});
+    prop('coolantpump','machinery',3120,150,110,90,{expansion:2});prop('coolantreturn','machinery',3290,270,130,58,{expansion:2});
+    prop('coolantvent','vent',3340,100,65,30,{expansion:2});prop('coolantcrate','crate',2980,290,48,48,{expansion:2});
     this.spawnPickup('ammo',625,1510,10);this.spawnPickup('stasis',670,1770,45);this.spawnPickup('medkit',1150,1810,1);
     this.spawnPickup('ammo',1580,1520,10);this.spawnPickup('ammo',630,1080,15);this.spawnPickup('stasis',260,1080,60);
     this.spawnPickup('ammo',1640,990,8);this.spawnPickup('ammo',1040,160,10);this.spawnPickup('medkit',1730,170,1);
@@ -144,22 +166,42 @@ export class Game{
     this.spawnEnemy('spitter',3020,1810,{dormant:true,trigger:'cargo'});
     this.spawnEnemy('skitter',2160,900,{dormant:true,trigger:'transit'});
     this.spawnEnemy('slasher',2600,880,{dormant:true,trigger:'transit'});
+    this.spawnEnemy('slasher',2520,170,{dormant:true,trigger:'relay',expansion:2,id:'exp-relay-slasher'});
+    this.spawnEnemy('spitter',3030,290,{dormant:true,trigger:'coolant',expansion:2,id:'exp-coolant-spitter'});
+    this.spawnPickup('ammo',2040,260,10).id='exp-relay-ammo';this.pickups.at(-1).expansion=2;
+    this.spawnPickup('stasis',3350,210,50).id='exp-coolant-stasis';this.pickups.at(-1).expansion=2;
+    this.spawnPickup('medkit',2600,300,1).id='exp-relay-medkit';this.pickups.at(-1).expansion=2;
     this.decals.push({x:580,y:1670,kind:'blood',angle:0,scale:1.8},{x:1510,y:1500,kind:'blood',angle:.7,scale:1.4},{x:2110,y:1640,kind:'blood',angle:1,scale:2},{x:1180,y:850,kind:'scorch',angle:0,scale:1.8});
   }
   spawnEnemy(type,x,y,extra={}){
     const k=KIND[type]||KIND.slasher;
     const e={id:`e${++this._enemyId}`,type,x,y,a:this.random()*TAU,hp:k.hp,maxHp:k.hp,dead:false,
       limbs:{armL:k.limb,armR:k.limb,legL:k.limb,legR:k.limb},stasis:0,attack:0,hit:0,seed:this.random()*100,
-      dormant:false,alert:false,path:[],pathTime:this.random(),move:0,gait:0,attackCooldown:1,lunge:0,...extra};
+      dormant:false,alert:false,path:[],pathTime:this.random(),move:0,gait:0,attackCooldown:1,lunge:0,
+      awareness:'idle',lastKnown:null,memory:0,lastNoiseId:0,searchTime:0,heardSoundAt:-100,voiceCooldown:3,stepCooldown:.3,emerging:0,...extra};
     this.enemies.push(e);return e;
   }
   spawnPickup(kind,x,y,amount){
     const p={id:`p${++this._pickupId}`,kind,x,y,amount:kind==='ammo'||kind==='shells'?Math.max(1,Math.round(amount*this.tuning.ammo)):amount,collected:false};this.pickups.push(p);return p;
   }
   sound(name,x=this.player.x,y=this.player.y){this.events.push({type:'sound',name,x,y});}
-  message(text,speaker='SUIT',duration=5){this.events.push({type:'message',text,speaker,duration});}
+  message(text,speaker='SUIT',duration=5,priority='normal'){this.events.push({type:'message',text,speaker,duration,priority});this.commsLog.push({text,speaker,time:this.time});if(this.commsLog.length>40)this.commsLog.shift();}
   notice(id,text,speaker='SUIT',cooldown=3){if((this._noticeTimers[id]||0)>this.time)return;this._noticeTimers[id]=this.time+cooldown;this.message(text,speaker);}
   effect(type,x,y,life=.5,extra={}){this.effects.push({type,x,y,life,maxLife:life,...extra});if(this.effects.length>150)this.effects.splice(0,this.effects.length-150);}
+  makeNoise(x,y,radius,kind='impact'){
+    this._noises.push({id:++this._noiseId,x,y,radius,kind,life:1.1});
+    if(this._noises.length>20)this._noises.shift();
+  }
+  _setTarget(e,x,y,seconds,awareness){
+    if(!e.lastKnown||Math.hypot(e.lastKnown.x-x,e.lastKnown.y-y)>80)e.pathTime=0;
+    e.lastKnown={x,y};e.memory=seconds;e.awareness=awareness;e.alert=true;e.searchTime=0;
+  }
+  get sideObjective(){
+    if(this.flags.relay)return {title:'CREW RECORD TRANSMITTED',detail:'Eighty-three names reached the rescue network. Tram approach accelerated.',x:2120,y:170,complete:true};
+    if(this.progress<2)return {title:'OPTIONAL · THE ROLL CALL',detail:'Recover transit authorization to reach the Signal Relay north of Transit Control.',x:2120,y:170,complete:false};
+    if(!this.flags.coolant)return {title:'OPTIONAL · STABILIZE RELAY COOLANT',detail:'North of Transit, pass through Signal Relay to Coolant Works. Restore the circuit and recover a suit capacitor.',x:3290,y:160,complete:false};
+    return {title:'OPTIONAL · TRANSMIT THE CREW RECORD',detail:'Return west to the Signal Relay console. Transmit the names and accelerate the evacuation tram.',x:2120,y:170,complete:false};
+  }
   get objective(){
     if(this.phase==='complete')return {title:'YOU MADE IT OFF LACUNA',detail:'Chapter complete. The signal is still following you.',x:3230,y:790};
     if(this.progress===0)return {title:'RESTORE AUXILIARY POWER',detail:'Reach the reactor north of Observation. Interact with its console.',x:1660,y:250};
@@ -170,8 +212,8 @@ export class Game{
   }
   get nearby(){
     if(this.phase!=='playing')return null;
-    const p=this.player;
-    const terminals=this.terminals.filter(t=>dist(t,p)<88&&this.lineOfSight(p.x,p.y,t.x,t.y,{props:false}));
+    const p=this.player,occluders=getSightOccluders(this,p,SIGHT.near);
+    const terminals=this.terminals.filter(t=>dist(t,p)<88&&canSeePoint(this,t.x,t.y,{occluders}));
     const t=terminals.sort((a,b)=>dist(a,p)-dist(b,p))[0];
     if(t){
       let text=t.label;
@@ -180,14 +222,26 @@ export class Game{
       if(t.id==='tram'&&this.tramTimer>0)text=`Tram inbound · ${Math.ceil(this.tramTimer)}s`;
       if(t.id==='tram'&&this.progress>=3&&this.tramTimer<=0)text='Tram docked · board through the east airlock';
       if(t.id==='armory'&&t.used)text='Weapon locker empty';if(t.id==='upgrade'&&t.used)text='Reinforcement installed';
+      if(t.id==='coolant'&&t.used)text='Coolant circuit stabilized';
+      if(t.id==='relay')text=t.used?'Crew archive transmitted':this.flags.coolant?'Transmit the crew distress archive':'Relay offline · stabilize coolant to the east';
       return {text,action:'interact',kind:'terminal',id:t.id};
     }
-    const d=this.doors.filter(d=>!d.open&&Math.hypot(p.x-(d.x+d.w/2),p.y-(d.y+d.h/2))<145).sort((a,b)=>dist(p,{x:a.x+a.w/2,y:a.y+a.h/2})-dist(p,{x:b.x+b.w/2,y:b.y+b.h/2}))[0];
+    const d=this.doors.filter(d=>{
+      if(d.open||Math.hypot(p.x-(d.x+d.w/2),p.y-(d.y+d.h/2))>=145)return false;
+      const x=clamp(p.x,d.x,d.x+d.w),y=clamp(p.y,d.y,d.y+d.h),length=Math.hypot(p.x-x,p.y-y)||1;
+      return canSeePoint(this,x+(p.x-x)/length*.15,y+(p.y-y)/length*.15,{occluders});
+    }).sort((a,b)=>dist(p,{x:a.x+a.w/2,y:a.y+a.h/2})-dist(p,{x:b.x+b.w/2,y:b.y+b.h/2}))[0];
     if(d)return {text:d.locked?d.label:`Open ${d.label.toLowerCase()}`,action:'interact',kind:'door',id:d.id,locked:d.locked};
     if(p.heldProp)return {text:'Launch held object',action:'kinesis',kind:'kinesis'};
     return null;
   }
-  get danger(){let n=0;for(const e of this.enemies)if(!e.dead&&!e.dormant&&e.alert)n+=clamp(1-dist(e,this.player)/640,0,1)*(e.type==='brute'?2:1);return clamp(n/2,0,1);}
+  get danger(){return this._perceivedDanger;}
+  _updatePerceivedDanger(dt){
+    const occluders=getSightOccluders(this,this.player,SIGHT.range);let perceived=0;
+    for(const e of this.enemies)if(!e.dead&&!e.dormant&&canSeePoint(this,e.x,e.y,{occluders}))perceived+=clamp(1-dist(e,this.player)/660,0,1)*(e.type==='brute'?1.2:.6);
+    this._recentHurt=Math.max(0,this._recentHurt-dt);
+    this._perceivedDanger=clamp(Math.max(perceived,this._recentHurt>0?.75:0,this._perceivedDanger*Math.exp(-dt*.28)),0,1);
+  }
   isFloor(x,y){return this._tiles.has(key(Math.floor(x/TILE),Math.floor(y/TILE)));}
   canOccupy(x,y,r=17,{props=true,doors=true,ignore=null}={}){
     for(let i=0;i<8;i++){const a=i*TAU/8;if(!this.isFloor(x+Math.cos(a)*r,y+Math.sin(a)*r))return false;}
@@ -206,12 +260,12 @@ export class Game{
   _blockRay(x,y,dx,dy,max,{props=true,ignore=null}={}){
     let hit=max,object=null;
     for(const r of [...this.walls,...this.doors.filter(d=>!d.open)]){const t=rayRect(x,y,dx,dy,r,hit);if(t!==null&&t<hit){hit=t;object=r;}}
-    if(props)for(const p of this.props)if(p!==ignore&&!p.removed&&!p.held&&p.solid){const t=rayRect(x,y,dx,dy,{x:p.x-p.w/2,y:p.y-p.h/2,w:p.w,h:p.h},hit);if(t!==null&&t<hit){hit=t;object=p;}}
+    if(props)for(const p of this.props)if(p!==ignore&&!p.removed&&!p.held&&p.solid&&(props!=='vision'||isSightBlockingProp(p))){const t=rayRect(x,y,dx,dy,{x:p.x-p.w/2,y:p.y-p.h/2,w:p.w,h:p.h},hit);if(t!==null&&t<hit){hit=t;object=p;}}
     return {distance:hit,object};
   }
   lineOfSight(x1,y1,x2,y2,opts={}){
     const d=Math.hypot(x2-x1,y2-y1);if(d<1)return true;
-    return this._blockRay(x1,y1,(x2-x1)/d,(y2-y1)/d,d,opts).distance>=d-2;
+    return this._blockRay(x1,y1,(x2-x1)/d,(y2-y1)/d,d,opts).distance>=d-.001;
   }
   _path(sx,sy,tx,ty,r=18,{doors=true}={}){
     const start={x:Math.floor(sx/TILE),y:Math.floor(sy/TILE)},goal={x:Math.floor(tx/TILE),y:Math.floor(ty/TILE)};
@@ -235,6 +289,8 @@ export class Game{
     for(const k of ['flash','stomp','hit','cooldown','stompCooldown','stasisCooldown','healCooldown','invulnerable'])p[k]=Math.max(0,(p[k]||0)-dt);
     if(Number.isFinite(input.aimAngle))p.a=input.aimAngle;
     this._noise=Math.max(0,this._noise-dt);
+    this._noises=this._noises.filter(n=>(n.life-=dt)>0);
+    if(this.blackout>0){this.blackout=Math.max(0,this.blackout-dt);if(this.blackout===0)this.sound('power_restore');}
     if(p.reloading>0){p.reloading=Math.max(0,p.reloading-dt);if(p.reloading===0){const w=p.weapon,n=Math.min(WEAPONS[w].capacity-p.ammo[w],p.reserve[w]);p.ammo[w]+=n;p.reserve[w]-=n;this.sound('rotate');}}
     const acts=input.actions instanceof Set?input.actions:new Set(input.actions||[]);
     for(const action of acts)this.action(action);
@@ -243,10 +299,10 @@ export class Game{
     const speed=(sprinting?220:143)*(p.reloading>0?.77:1)*(input.fire?.83:1);
     this._move(p,mx*speed*dt,my*speed*dt,17);p.move=moving?Math.min(m,1)*(sprinting?1.5:1):0;
     p.stamina=clamp(p.stamina+(sprinting?-22:25)*dt,0,p.maxStamina);p.stasis=clamp(p.stasis+(p.stasisCooldown>0?0:2.2)*dt,0,p.maxStasis);
-    if(moving){this._footstep-=dt;if(this._footstep<=0){this.sound('footstep');this._footstep=sprinting?.24:.38;}}
+    if(moving){this._footstep-=dt;if(this._footstep<=0){this.sound('footstep');this.makeNoise(p.x,p.y,sprinting?300:85,sprinting?'sprint':'step');this._footstep=sprinting?.24:.38;}}
     if(input.fire)this.fire();
     if(p.heldProp){const o=p.heldProp,tx=p.x+Math.cos(p.a)*65,ty=p.y+Math.sin(p.a)*65;o.x=lerp(o.x,tx,Math.min(1,dt*18));o.y=lerp(o.y,ty,Math.min(1,dt*18));o.angle=(o.angle||0)+dt*1.6;}
-    this._collect();this._triggers();this._updateEnemies(dt);this._updateProjectiles(dt);this._updateTram(dt);
+    this._collect();this._triggers();this._updateBreaches(dt);this._updateEnemies(dt);this._updateProjectiles(dt);this._updateTram(dt);this._updatePerceivedDanger(dt);
     for(const e of this.effects)e.life-=dt;this.effects=this.effects.filter(e=>e.life>0);
     if(this.decals.length>90)this.decals.splice(0,this.decals.length-90);
     this._ambienceTimer-=dt;if(this._ambienceTimer<=0){this._ambienceTimer=10+this.random()*12;const a=this.random()*TAU;this.sound('vent',p.x+Math.cos(a)*400,p.y+Math.sin(a)*400);}
@@ -272,7 +328,7 @@ export class Game{
     const p=this.player,w=WEAPONS[p.weapon];if(p.cooldown>0||p.reloading>0||p.stomp>0)return;
     if(p.heldProp){this.kinesis();return;}
     if(p.ammo[p.weapon]<=0){p.cooldown=.38;this.sound('empty');if(p.reserve[p.weapon]>0)this.reload();else this.notice('noammo','Weapon empty. Use a canister, stomp, or find ammunition.');return;}
-    p.ammo[p.weapon]--;p.cooldown=w.delay;p.flash=.09;this.stats.shots++;this._noise=3;
+    p.ammo[p.weapon]--;p.cooldown=w.delay;p.flash=.09;this.stats.shots++;this._noise=3;this.makeNoise(p.x,p.y,p.weapon===1?850:720,'shot');
     this.sound(p.weapon===0?'cutter':'scatter');
     this.effect('muzzle',p.x+Math.cos(p.a)*34,p.y+Math.sin(p.a)*34,.09,{a:p.a,color:p.weapon===0?'#98f7ff':'#ffd18b',radius:30});
     const hits=new Map(),rays=p.weapon===1?7:p.rotate?1:3;
@@ -303,6 +359,7 @@ export class Game{
   }
   damageEnemy(e,amount,part='body',impact={}){
     if(e.dead)return;let damage=amount*.34;e.hit=.16;e.alert=true;e.dormant=false;
+    this._setTarget(e,impact.source==='explosion'?(impact.x??e.x):this.player.x,impact.source==='explosion'?(impact.y??e.y):this.player.y,6,'investigate');
     if(part!=='body'&&e.limbs[part]>0){
       e.limbs[part]=Math.max(0,e.limbs[part]-amount);damage=amount*.35;
       if(e.limbs[part]===0){
@@ -335,22 +392,22 @@ export class Game{
     }
   }
   explode(x,y,radius=165,damage=120){
-    this.effect('explosion',x,y,.8,{radius,color:'#ffad63'});this.sound('explosion',x,y);this._noise=4;
+    this.effect('explosion',x,y,.8,{radius,color:'#ffad63'});this.sound('explosion',x,y);this._noise=4;this.makeNoise(x,y,1000,'explosion');
     this.decals.push({kind:'scorch',x,y,angle:this.random()*TAU,scale:2});
     for(const e of this.enemies){const d=Math.hypot(e.x-x,e.y-y);if(e.dead||d>radius||!this.lineOfSight(x,y,e.x,e.y,{props:false}))continue;e.dormant=false;
       const n=damage*(1-d/radius*.55);for(const l of ['legL','armR'])if(e.limbs[l]>0)this.damageEnemy(e,n*.6,l,{source:'explosion',x:e.x,y:e.y});}
     const pd=Math.hypot(this.player.x-x,this.player.y-y);if(pd<radius*.8&&this.lineOfSight(x,y,this.player.x,this.player.y,{props:false}))this.hurt(34*(1-pd/radius),x,y);
-    for(const o of this.props)if(!o.removed&&o.hp<999&&Math.hypot(o.x-x,o.y-y)<radius*.7)this.damageProp(o,80);
+    for(const o of this.props)if(!o.removed&&o.hp<999&&Math.hypot(o.x-x,o.y-y)<radius*.7&&this.lineOfSight(x,y,o.x,o.y,{props:false}))this.damageProp(o,80);
   }
   stomp(){
     const p=this.player;if(p.stompCooldown>0||p.reloading>0)return;
-    p.stomp=.32;p.stompCooldown=.85;this.sound('stomp');this.effect('stomp',p.x,p.y,.38,{radius:92,color:'#c5d9dc'});
+    p.stomp=.32;p.stompCooldown=.85;this.sound('stomp');this.makeNoise(p.x,p.y,360,'stomp');this.effect('stomp',p.x,p.y,.38,{radius:92,color:'#c5d9dc'});
     let hit=false;
     for(const e of this.enemies){if(e.dead||e.dormant||dist(e,p)>95||!this.lineOfSight(p.x,p.y,e.x,e.y,{props:false}))continue;
       const legs=(e.limbs.legL>0?1:0)+(e.limbs.legR>0?1:0),damage=legs===0?85:legs===1?58:26;
       this.damageEnemy(e,damage,'body',{source:'stomp'});e.attackCooldown=Math.max(e.attackCooldown,.7);const d=dist(e,p)||1;this._move(e,(e.x-p.x)/d*24,(e.y-p.y)/d*24,KIND[e.type].r);hit=true;
     }
-    for(const o of this.props)if(!o.removed&&o.kind==='crate'&&dist(o,p)<95)this.damageProp(o,35);
+    for(const o of this.props)if(!o.removed&&o.kind==='crate'&&dist(o,p)<95&&this.lineOfSight(p.x,p.y,o.x,o.y,{props:'vision'}))this.damageProp(o,35);
     if(!hit&&this.stats.kills===0)this.notice('stomphint','Stomp is strongest against a fallen or slowed creature.', 'SUIT',12);
   }
   stasis(){
@@ -373,7 +430,7 @@ export class Game{
       this.projectiles.push({kind:'kinetic',x:o.x,y:o.y,px:o.x,py:o.y,vx:Math.cos(p.a)*760,vy:Math.sin(p.a)*760,life:1.5,maxLife:1.5,propKind:o.kind,explosive:o.explosive,sourceId:o.id,radius:15,color:'#a6f3ea'});this.sound('throw');return;}
     let object=null,best=Infinity;
     for(const o of this.props){if(o.removed||!['canister','crate'].includes(o.kind))continue;const d=dist(o,p),a=Math.atan2(o.y-p.y,o.x-p.x),delta=Math.abs(Math.atan2(Math.sin(a-p.a),Math.cos(a-p.a)));
-      if(d<290&&delta<.48&&d<best&&this.lineOfSight(p.x,p.y,o.x,o.y,{props:false})){best=d;object=o;}}
+      if(d<290&&delta<.48&&d<best&&this.lineOfSight(p.x,p.y,o.x,o.y,{props:'vision'})){best=d;object=o;}}
     if(!object){this.notice('no-kinesis','Aim at a red canister or a loose crate, then use kinesis.','SUIT',4);return;}
     p.heldProp=object;object.held=true;this.sound('kinesis');this.effect('kinetic',object.x,object.y,.5,{radius:35,color:'#8ff0e4'});
     this.notice('kinesis-tutorial','Object secured. Use kinesis again or fire to launch it.','SUIT',12);
@@ -386,7 +443,7 @@ export class Game{
   }
   hurt(amount,x,y){
     const p=this.player;if(p.invulnerable>0||this.phase!=='playing')return;
-    p.hp=Math.max(0,p.hp-amount*this.tuning.damage);p.hit=.45;p.invulnerable=.38;this.sound('hurt');
+    p.hp=Math.max(0,p.hp-amount*this.tuning.damage);p.hit=.45;p.invulnerable=.38;this._recentHurt=3;this.sound('hurt');
     this.effect('hit',p.x,p.y,.3,{radius:28,color:'#ed7269'});
     if(p.hp<35)this.notice('critical',p.medkits>0?'Suit integrity critical. Use a medical pack.':'Suit integrity critical. Keep your distance.','SUIT',12);
   }
@@ -403,56 +460,76 @@ export class Game{
     const n=this.nearby;if(!n)return;
     if(n.kind==='door'){
       const d=this.doors.find(d=>d.id===n.id);if(d.locked){this.notice(d.id,d.requires==='power'?'Restore auxiliary power in the reactor first.':d.requires==='key'?'Transit is locked. Recover authorization from the archive.':'The tram is not docked yet.');this.sound('empty');return;}
-      d.open=true;this.sound('door',d.x,d.y);if(d.id==='medbay'){this._wake('first-door');this.message('Movement in the atrium. Those are not survivors. Aim for the limbs.','ORA',7);}return;
+      d.open=true;this.sound('door',d.x,d.y);this.makeNoise(d.x+d.w/2,d.y+d.h/2,460,'door');if(d.id==='medbay'){this._wake('first-door');this.message('The airlock is open. Move carefully. I can only see what your suit sees.','ORA',6);}return;
     }
     const t=this.terminals.find(t=>t.id===n.id);if(!t)return;
     if(t.kind==='log'){
       const log=this.logs.find(l=>l.id===t.logId);log.found=true;t.used=true;this.message(log.text,log.title,12);this.events.push({type:'log',name:log.title,text:log.text});this.sound('terminal');return;
     }
     if(t.kind==='save'){
-      if(this.enemies.some(e=>!e.dead&&!e.dormant&&e.alert&&dist(e,this.player)<380)){this.notice('unsafe','Hostiles too close. Clear the room before saving.');return;}
+      const occluders=getSightOccluders(this,this.player,SIGHT.range);
+      if(this._recentHurt>0||this.enemies.some(e=>!e.dead&&!e.dormant&&dist(e,this.player)<380&&canSeePoint(this,e.x,e.y,{occluders}))){this.notice('unsafe','Suit safety lock. Break contact before using the medical station.');return;}
       if(!t.used){this.player.hp=Math.max(this.player.hp,80);this.player.stasis=this.player.maxStasis;t.used=true;}
       this.checkpoint('Medical station checkpoint saved.');return;
     }
     if(t.used)return;
     if(t.kind==='power'){
-      t.used=true;this.power=true;this.progress=1;this.sound('terminal');this.sound('alarm');
+      t.used=true;this.power=true;this.progress=1;this.sound('terminal');this.sound('blackout');this.blackout=3.6;
       for(const d of this.doors)if(d.requires==='power'){d.locked=false;d.label='Archive airlock';}
-      this.message('Power is back. The archive has a transit key. Medical atrium, then east.','ORA',8);
-      this.spawnEnemy('slasher',1140,760,{alert:true});this.spawnEnemy('skitter',1660,960,{alert:true});
+      this.message('The breakers tripped. Your suit light is independent. Keep it on the door.','ORA',5,'urgent');
+      this.message('The archive seal has power. Medical atrium, then east for transit authorization.','SUIT',7);
+      this._queueBreach('power-west','slasher',1140,960,'obsvent-west',{delay:3.1,target:{x:this.player.x,y:this.player.y}});
+      this._queueBreach('power-east','skitter',1680,900,'obsvent-east',{delay:4.4,target:{x:this.player.x,y:this.player.y}});
       this.checkpoint('Auxiliary power restored. Checkpoint saved.');return;
     }
     if(t.kind==='key'){
       if(!this.power){this.notice('no-power','The archive terminal has no power.');return;}
       t.used=true;this.progress=2;this.player.key=true;this.sound('terminal');
-      for(const d of this.doors)if(d.requires==='key'){d.locked=false;d.label='Transit airlock';}
-      this.message('Authorization accepted. Transit Control is directly north. Do not stop for the voices.','ORA',8);
-      this.spawnEnemy('slasher',2170,1770,{alert:true});this.checkpoint('Transit authorization recovered. Checkpoint saved.');return;
+      for(const d of this.doors)if(d.requires==='key'){d.locked=false;d.label=d.id==='relay'?'Signal relay access':'Transit airlock';}
+      this.message('Authorization accepted. Transit Control is north. There is also an intact crew archive beyond it, in the Signal Relay. Your choice.','ORA',9);
+      this._queueBreach('archive-seal','slasher',2530,1500,'recordvent',{delay:3,target:{x:this.player.x,y:this.player.y}});this.checkpoint('Transit authorization recovered. Checkpoint saved.');return;
     }
     if(t.kind==='weapon'){
       t.used=true;this.player.unlocked[1]=true;this.player.ammo[1]=6;this.player.reserve[1]+=12;this.player.weapon=1;this.player.reloading=0;this.sound('pickup');
       this.message('Scatter riveter recovered. A close-range spread cuts multiple limbs. Each shot is expensive.','SUIT',7);return;
     }
     if(t.kind==='upgrade'){
-      t.used=true;this.player.maxHp=130;this.player.hp=Math.min(130,this.player.hp+55);this.player.maxStasis=120;this.player.stasis=120;this.sound('heal');
+      t.used=true;this.player.maxHp=130;this.player.hp=Math.min(130,this.player.hp+55);this.player.maxStasis=120+(this.flags.coolant?20:0);this.player.stasis=this.player.maxStasis;this.sound('heal');
       this.message('Suit reinforcement installed. Integrity and stasis capacity increased.','SUIT',6);return;
+    }
+    if(t.kind==='coolant'){
+      if(!this.power){this.notice('coolant-power','Auxiliary power is required before the coolant pump can restart.');return;}
+      t.used=true;this.flags.coolant=true;this.blackout=0;this.player.maxStasis+=20;this.player.stasis=this.player.maxStasis;this.sound('coolant',t.x,t.y);
+      this.message('Coolant return is stable. Capacitor recovered: stasis capacity increased. The relay can transmit now.','SUIT',8);
+      this._queueBreach('coolant-restart','skitter',3340,140,'coolantvent',{delay:3.4,target:{x:t.x,y:t.y}});
+      this.checkpoint('Coolant stabilized. Checkpoint saved.');return;
+    }
+    if(t.kind==='relay'){
+      if(!this.power||!this.flags.coolant){this.notice('relay-coolant','The transmitter is overheating. Follow the service hatch east into Coolant Works and restart the return pump.','SUIT',6);return;}
+      t.used=true;this.flags.relay=true;this.sound('relay_upload',t.x,t.y);
+      const log=this.logs.find(l=>l.id==='relay');if(log)log.found=true;
+      if(this.tramTimer>0)this.tramTimer=Math.max(3,this.tramTimer-12);
+      this.message('Eighty-three names. I have them. Rescue control has them. They will not disappear with this place.','ORA',9);
+      this.message('Relay uplink restored. Priority tram approach authorized: twelve seconds faster.','SUIT',6);
+      this._queueBreach('relay-send','slasher',2090,280,'relayvent',{delay:3.2,target:{x:t.x,y:t.y}});
+      this.checkpoint('Crew record transmitted. Checkpoint saved.');return;
     }
     if(t.kind==='tram'){
       if(this.progress<2){this.notice('no-key','Transit authorization required. Search Archive / Quarantine.');return;}
-      t.used=true;this.progress=3;this.tramTimer=42;this.flags.wave1=false;this.flags.wave2=false;this.flags.wave3=false;
-      this.sound('alarm');this.message('Tram en route. Forty-two seconds. The vibration is bringing them out.','ORA',7);
+      t.used=true;this.progress=3;this.tramTimer=this.flags.relay?30:42;this.flags.tramDuration=this.tramTimer;this.flags.wave1=false;this.flags.wave2=false;this.flags.wave3=false;
+      this.sound('alarm');this.makeNoise(t.x,t.y,900,'tram');this.message(this.flags.relay?'Priority tram en route. Thirty seconds. Listen for the vents.':'Tram en route. Forty-two seconds. The vibration is bringing them out.','ORA',7);
       this.checkpoint('Tram requested. Checkpoint saved.');return;
     }
     if(t.kind==='escape'){
       if(this.progress<3||this.tramTimer>0){this.notice('tram-wait','Departure interlock is still engaged.');return;}
-      t.used=true;this.progress=4;this.phase='complete';this.dropHeld();this.sound('complete');this.events.push({type:'complete'});this.message('Mara? We are clear of the station. …Mara, why is your beacon still inside?','ORA',10);
+      t.used=true;this.progress=4;this.phase='complete';this.dropHeld();this.sound('complete');this.events.push({type:'complete'});this.message(this.flags.relay?'We have the crew record. Eighty-three names made it out with you. …Mara, the station just answered the roll call.':'Mara? We are clear of the station. …Mara, why is your beacon still inside?','ORA',10);
     }
   }
   checkpoint(text='Checkpoint saved.'){
     this._checkpoint=this.save();this.events.push({type:'checkpoint',text});this.sound('terminal');
   }
   _wake(trigger){
-    for(const e of this.enemies)if(e.trigger===trigger&&e.dormant){e.dormant=false;e.alert=true;e.attackCooldown=1.4;this.effect('spray',e.x,e.y,.6,{color:'#8d423f',radius:18});}
+    for(const e of this.enemies)if(e.trigger===trigger&&e.dormant){e.dormant=false;e.alert=false;e.awareness='idle';e.attackCooldown=1.4;e.emerging=.45;}
   }
   _triggers(){
     const p=this.player;
@@ -460,10 +537,12 @@ export class Game{
       if(!this.mapVisited.has(r.id)){this.mapVisited.add(r.id);this.events.push({type:'room',name:r.name,text:r.name});}
       if(!this.flags[`visit-${r.id}`]){
         this.flags[`visit-${r.id}`]=true;
-        if(r.id!=='medbay'){this._wake(r.id);this.sound('monster',p.x+200,p.y-150);}
+        if(r.id!=='medbay')this._wake(r.id);
         if(r.id==='junction')this.message('Service Workshop is west. If there is a weapon left, it will be there. The reactor is north.','ORA',7);
         if(r.id==='records')this.message('Do not stand still. The ones against the wall can spit through the dark.','ORA',6);
         if(r.id==='cargo')this.message('An engineering cache. Reinforcement could keep you alive through transit.','SUIT',6);
+        if(r.id==='relay')this.message('The archive has no voices in it. Just names. The coolant pump east of here will get it transmitting.','ORA',7);
+        if(r.id==='coolant')this.message('Those pipes are still pressurized. The return control is on the east wall.','SUIT',6);
       }
     }
     if(!this.flags.firstCross&&p.x>1060){this.flags.firstCross=true;this._wake('triage');}
@@ -475,12 +554,36 @@ export class Game{
       if(e.dead||e.dormant)continue;
       const k=KIND[e.type],d=dist(e,p),slow=e.stasis>0?.13:1;
       e.gait+=dt*slow;e.attackCooldown=Math.max(0,e.attackCooldown-dt*slow);e.pathTime-=dt;e.move=0;
-      const visible=d<720&&this.lineOfSight(e.x,e.y,p.x,p.y,{props:false});
-      if(!e.alert&&(d<390&&visible||this._noise>0&&d<600)){e.alert=true;this.sound('monster',e.x,e.y);}
-      if(!e.alert)continue;
-      const a=Math.atan2(p.y-e.y,p.x-e.x);e.a+=Math.atan2(Math.sin(a-e.a),Math.cos(a-e.a))*Math.min(1,dt*7*slow);
+      e.voiceCooldown=Math.max(0,(e.voiceCooldown||0)-dt);e.stepCooldown=Math.max(0,(e.stepCooldown||0)-dt);
+      if(e.emerging>0){e.emerging=Math.max(0,e.emerging-dt*slow);continue;}
+      const playerAngle=Math.atan2(p.y-e.y,p.x-e.x),facing=Math.abs(Math.atan2(Math.sin(playerAngle-e.a),Math.cos(playerAngle-e.a)));
+      const visible=d<(e.alert?660:440)&&(d<125||facing<(e.alert?1.55:1.25))&&this.lineOfSight(e.x,e.y,p.x,p.y,{props:'vision'});
+      if(visible){
+        if(!e.alert&&e.voiceCooldown<=0){this.sound('monster',e.x,e.y);e.voiceCooldown=7;}
+        this._setTarget(e,p.x,p.y,7,'pursue');
+      }else{
+        let heard=null,loudness=0;
+        for(const n of this._noises){
+          if(n.id<=(e.lastNoiseId||0))continue;
+          const clear=this.lineOfSight(e.x,e.y,n.x,n.y,{props:false}),radius=n.radius*(clear?1:.42),volume=1-Math.hypot(e.x-n.x,e.y-n.y)/radius;
+          if(volume>loudness){loudness=volume;heard=n;}
+        }
+        e.lastNoiseId=this._noiseId;
+        if(heard){this._setTarget(e,heard.x,heard.y,7,'investigate');e.heardSoundAt=this.time;}
+        else e.memory=Math.max(0,(e.memory||0)-dt);
+      }
+      if(!e.lastKnown||e.memory<=0){e.alert=false;e.awareness='idle';e.lastKnown=null;e.path=[];continue;}
+      if(!visible&&dist(e,e.lastKnown)<32){
+        if(e.awareness!=='search'){e.awareness='search';e.searchTime=3.2;e.searchBase=e.a;e.path=[];}
+        e.searchTime=Math.max(0,e.searchTime-dt*slow);
+        e.a=e.searchBase+Math.sin((3.2-e.searchTime)*2.3)*.9;
+        if(e.voiceCooldown<=0){this.sound('creature_search',e.x,e.y);e.voiceCooldown=9;}
+        if(e.searchTime===0){e.memory=0;e.alert=false;e.awareness='idle';e.lastKnown=null;}
+        continue;
+      }
+      const target=e.lastKnown,a=Math.atan2(target.y-e.y,target.x-e.x);e.a+=Math.atan2(Math.sin(a-e.a),Math.cos(a-e.a))*Math.min(1,dt*7*slow);
       const legs=(e.limbs.legL>0?1:0)+(e.limbs.legR>0?1:0),arms=(e.limbs.armL>0?1:0)+(e.limbs.armR>0?1:0);
-      let speed=k.speed*this.tuning.speed*(legs===0?.26:legs===1?.56:1)*slow;
+      let speed=k.speed*this.tuning.speed*(legs===0?.26:legs===1?.56:1)*slow*(visible?1:.78);
       if(e.type==='spitter'&&arms>0&&visible&&d>150&&d<510){
         if(e.attackCooldown<=0){e.attack=.5;e.attackCooldown=2.5+this.random()*.5;this.sound('monster',e.x,e.y);
           this.projectiles.push({kind:'spit',x:e.x,y:e.y,px:e.x,py:e.y,vx:Math.cos(a)*265,vy:Math.sin(a)*265,life:2.5,maxLife:2.5,damage:k.damage,radius:9,color:'#cbe18e'});}
@@ -494,16 +597,41 @@ export class Game{
           this.hurt(k.damage*(arms===0?.28:arms===1?.65:1),e.x,e.y);this.sound('monster',e.x,e.y);const dd=d||1;this._move(p,(p.x-e.x)/dd*18,(p.y-e.y)/dd*18,17);}
       }
       if(speed!==0){
-        let tx=p.x,ty=p.y;
-        if(!this.lineOfSight(e.x,e.y,p.x,p.y)||!this.canOccupy(e.x+Math.cos(a)*35,e.y+Math.sin(a)*35,Math.min(k.r,24))){
-          if(e.pathTime<=0){e.path=this._path(e.x,e.y,p.x,p.y,k.r);e.pathTime=.9+this.random()*.65;}
+        let tx=target.x,ty=target.y;
+        if(!this.lineOfSight(e.x,e.y,target.x,target.y)||!this.canOccupy(e.x+Math.cos(a)*35,e.y+Math.sin(a)*35,Math.min(k.r,24))){
+          if(e.pathTime<=0){e.path=this._path(e.x,e.y,target.x,target.y,k.r);e.pathTime=.9+this.random()*.65;}
           while(e.path.length&&dist(e,e.path[0])<22)e.path.shift();if(e.path.length){tx=e.path[0].x;ty=e.path[0].y;}
         }
         const da=Math.atan2(ty-e.y,tx-e.x);let vx=Math.cos(da)*speed,vy=Math.sin(da)*speed;
         for(const other of this.enemies){if(other===e||other.dead||other.dormant)continue;const dd=dist(e,other),rr=k.r+KIND[other.type].r+12;if(dd>0&&dd<rr){vx+=(e.x-other.x)/dd*(rr-dd)*2.8;vy+=(e.y-other.y)/dd*(rr-dd)*2.8;}}
         const ox=e.x,oy=e.y;this._move(e,vx*dt,vy*dt,Math.min(k.r,26));e.move=Math.hypot(e.x-ox,e.y-oy)>dt*4?1:0;
+        if(e.move&&d<600&&e.stepCooldown<=0){this.sound('creature_step',e.x,e.y);e.stepCooldown=(e.type==='brute'?.72:e.type==='skitter'?.28:.48)/slow;}
       }
     }
+  }
+  _queueBreach(id,type,x,y,ventId,{delay=2.8,target=null}={}){
+    if(this.flags[`breach-${id}`]||this.pendingBreaches.some(b=>b.id===id))return false;
+    this.flags[`breach-${id}`]='warning';
+    this.pendingBreaches.push({id,type,x,y,ventId,remaining:Math.max(2.2,delay),target:target?{x:target.x,y:target.y}:null});
+    const vent=this.props.find(o=>o.id===ventId);if(vent)vent.warning=delay;
+    this.sound('vent_warning',vent?.x??x,vent?.y??y);return true;
+  }
+  _updateBreaches(dt){
+    for(const breach of this.pendingBreaches){
+      breach.remaining=Math.max(0,breach.remaining-dt);
+      const vent=this.props.find(o=>o.id===breach.ventId);if(vent)vent.warning=Math.max(.08,breach.remaining);
+      if(breach.remaining>0||Math.hypot(this.player.x-breach.x,this.player.y-breach.y)<120)continue;
+      // Warn at an authored vent and only emerge in a clear physical space.
+      const radius=Math.min(KIND[breach.type]?.r||22,26);
+      if(!this.canOccupy(breach.x,breach.y,radius))continue;
+      if(this.enemies.some(e=>!e.dead&&!e.dormant&&Math.hypot(e.x-breach.x,e.y-breach.y)<radius+24))continue;
+      const e=this.spawnEnemy(breach.type,breach.x,breach.y,{emerging:.9,attackCooldown:1.4});
+      if(breach.target)this._setTarget(e,breach.target.x,breach.target.y,8,'investigate');
+      if(vent){vent.warning=0;vent.breached=true;}
+      this.flags[`breach-${breach.id}`]='spent';breach.done=true;
+      this.sound('vent_breach',breach.x,breach.y);this.effect('spark',breach.x,breach.y,.8,{radius:40,color:'#9bb4b8'});
+    }
+    this.pendingBreaches=this.pendingBreaches.filter(b=>!b.done);
   }
   _updateProjectiles(dt){
     for(const b of this.projectiles){
@@ -532,18 +660,20 @@ export class Game{
   _updateTram(dt){
     if(this.tramTimer===null||this.tramTimer<=0)return;
     this.tramTimer=Math.max(0,this.tramTimer-dt);
-    if(this.tramTimer<38&&!this.flags.wave1){this.flags.wave1=true;this.spawnEnemy('slasher',2080,920,{alert:true});this.spawnEnemy('skitter',2770,990,{alert:true});this.sound('vent',2770,610);}
-    if(this.tramTimer<26&&!this.flags.wave2){this.flags.wave2=true;this.spawnEnemy('spitter',2110,600,{alert:true});this.spawnEnemy('slasher',2340,1090,{alert:true});this.message('Twenty-five seconds. Keep an exit at your back.','ORA',5);}
-    if(this.tramTimer<16&&!this.flags.wave3){this.flags.wave3=true;this.spawnEnemy('brute',2730,790,{alert:true,attackCooldown:2});this.effect('explosion',2790,790,.65,{radius:80,color:'#bea58b'});this.sound('explosion',2730,790);this.message('Something bigger just broke through. Slow it. Take its legs.','ORA',6);}
+    const duration=this.flags.tramDuration||42,elapsed=duration-this.tramTimer,target={x:2650,y:690};
+    if(elapsed>3&&!this.flags.wave1){this.flags.wave1=true;this._queueBreach('tram-west','slasher',2080,900,'transitvent-west',{target});this._queueBreach('tram-south','skitter',2790,980,'transitvent-south',{delay:3.3,target});}
+    if(elapsed>duration*.4&&!this.flags.wave2){this.flags.wave2=true;this._queueBreach('tram-north','spitter',2110,620,'transitvent-north',{target});this._queueBreach('tram-entry','slasher',2350,1090,'transitvent-entry',{delay:3.6,target});this.message('The tram is on final approach. Keep an exit at your back.','ORA',5);}
+    if(elapsed>duration*.64&&!this.flags.wave3){this.flags.wave3=true;this._queueBreach('tram-brute','brute',2760,800,'transitbulkhead',{delay:3.2,target});this.message('That bulkhead is buckling. Something heavy is pushing through.','ORA',6);}
     if(this.tramTimer===0){for(const d of this.doors)if(d.requires==='tram'){d.locked=false;d.open=true;}this.sound('door',2920,800);this.message('Tram docked. East airlock. You do not have to kill them all.','ORA',7);this.events.push({type:'arrival'});}
   }
   save(){
     const copy=o=>JSON.parse(JSON.stringify(o));
     const p=copy({...this.player,heldProp:null});
-    return {version:1,difficulty:this.difficulty,time:this.time,seed:this.seed,progress:this.progress,power:this.power,
+    return {version:1,contentVersion:2,difficulty:this.difficulty,time:this.time,seed:this.seed,progress:this.progress,power:this.power,
       player:p,stats:copy(this.stats),flags:copy(this.flags),tramTimer:this.tramTimer,enemies:copy(this.enemies.map(e=>({...e,path:[]}))),
       props:copy(this.props.map(o=>({...o,held:false}))),pickups:copy(this.pickups),doors:copy(this.doors),terminals:copy(this.terminals),
-      logs:copy(this.logs),decals:copy(this.decals),mapVisited:[...this.mapVisited],enemyId:this._enemyId,pickupId:this._pickupId};
+      logs:copy(this.logs),decals:copy(this.decals),mapVisited:[...this.mapVisited],enemyId:this._enemyId,pickupId:this._pickupId,
+      pendingBreaches:copy(this.pendingBreaches),blackout:this.blackout,commsLog:copy(this.commsLog),perceivedDanger:this._perceivedDanger};
   }
   load(saved){
     if(!saved||saved.version!==1||typeof saved!=='object')return false;
@@ -555,9 +685,18 @@ export class Game{
       this.player={...this.player,...s.player,heldProp:null,flash:0,stomp:0,hit:0,reloading:0,cooldown:.2,invulnerable:1};
       this.player.hp=clamp(this.player.hp||65,1,this.player.maxHp||100);this.player.ammo=this.player.ammo.map((n,i)=>clamp(n||0,0,WEAPONS[i].capacity));
       this.stats={...this.stats,...s.stats};this.flags=s.flags||{};this.tramTimer=s.tramTimer??null;
-      for(const name of ['enemies','props','pickups','doors','terminals','logs','decals'])if(Array.isArray(s[name]))this[name]=s[name];
-      for(const e of this.enemies){e.path=[];e.pathTime=0;}
-      this.mapVisited=new Set(s.mapVisited||[]);this._enemyId=s.enemyId||this.enemies.length;this._pickupId=s.pickupId||this.pickups.length;
+      for(const name of ['enemies','props','pickups','doors','terminals','logs','decals'])if(Array.isArray(s[name])){
+        const additions=(s.contentVersion||1)<2?this[name].filter(o=>o.expansion===2&&!s[name].some(old=>old.id===o.id)):[];
+        this[name]=[...s[name],...additions];
+      }
+      for(const e of this.enemies){e.path=[];e.pathTime=0;e.awareness=e.awareness||'idle';e.lastKnown=e.lastKnown||null;e.memory=e.memory||0;e.lastNoiseId=0;e.voiceCooldown=3;e.stepCooldown=.4;e.emerging=e.emerging||0;}
+      for(const d of this.doors)if(d.expansion===2&&d.requires==='key'&&this.progress>=2){d.locked=false;d.label='Signal relay access';}
+      this.mapVisited=new Set(s.mapVisited||[]);
+      this._enemyId=Math.max(s.enemyId||0,...this.enemies.map(e=>/^e\d+$/.test(e.id)?Number(e.id.slice(1)):0));
+      this._pickupId=Math.max(s.pickupId||0,...this.pickups.map(p=>/^p\d+$/.test(p.id)?Number(p.id.slice(1)):0));
+      this.pendingBreaches=Array.isArray(s.pendingBreaches)?s.pendingBreaches.filter(b=>KIND[b.type]&&Number.isFinite(b.x)&&Number.isFinite(b.y)).map(b=>({...b,remaining:Math.max(1.6,b.remaining||0)})):[];
+      this.blackout=clamp(s.blackout||0,0,4);this.commsLog=Array.isArray(s.commsLog)?s.commsLog.filter(e=>typeof e.text==='string').slice(-40):[];
+      this._noises=[];this._noiseId=0;this._perceivedDanger=clamp(s.perceivedDanger||0,0,1);this._recentHurt=0;
       this.effects=[];this.projectiles=[];this.phase=this.progress>=4?'complete':'playing';
       if(!this.canOccupy(this.player.x,this.player.y,17,{props:false})){this.player.x=360;this.player.y=1660;}
       this.events=[];this._checkpoint=this.save();this.message('Suit telemetry restored. Continue to the objective.','SUIT',4);return true;

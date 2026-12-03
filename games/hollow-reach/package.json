@@ -1,11 +1,11 @@
 {
   "name": "dfe-hollow-reach",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "A DFE top-down survival horror chapter",
   "scripts": {
-    "check": "node --check public/main.js && node --check public/world.js && node --check public/render.js && node --check public/audio.js && node --check public/input.js",
+    "check": "node --check public/main.js && node --check public/world.js && node --check public/render.js && node --check public/audio.js && node --check public/input.js && node --check public/visibility.js",
     "test": "node --test tests/*.test.mjs"
   }
 }

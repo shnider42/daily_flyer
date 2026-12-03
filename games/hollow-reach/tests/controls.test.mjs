@@ -9,7 +9,7 @@ const near = (a, b, message = '') => assert.ok(Math.abs(a - b) < 1e-8, `${messag
 const expectedActions = [
   'forward', 'backward', 'left', 'right', 'sprint', 'fire', 'reload', 'rotate',
   'stomp', 'stasis', 'kinesis', 'weapon1', 'weapon2', 'heal', 'interact', 'map',
-  'locator', 'tools', 'zoomIn', 'zoomOut', 'fullscreen', 'pause',
+  'journal', 'locator', 'tools', 'zoomIn', 'zoomOut', 'fullscreen', 'pause',
 ];
 
 test('Every gameplay and interface action has a labeled, unique default binding', () => {
@@ -39,6 +39,7 @@ test('Binding persistence preserves valid custom and explicitly unbound slots', 
   assert.deepEqual(normalized.reload, ['KeyK', null]);
   assert.deepEqual(normalized.stasis, [null, 'Mouse2']);
   assert.deepEqual(normalized.forward, ['KeyW', 'ArrowUp']);
+  assert.deepEqual(normalized.journal, [null, null], 'new journal default must not steal an existing fire binding');
   assert.equal('unknown' in normalized, false);
   assert.deepEqual(normalizeBindings(JSON.parse(JSON.stringify(normalized))), normalized);
 });
