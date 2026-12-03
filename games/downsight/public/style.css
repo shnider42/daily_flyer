@@ -54,3 +54,14 @@ body.is-binoculars #control-hint{opacity:.45}
 @media(max-width:1100px){.top-actions{gap:5px}.top-actions .desktop-equipment{font-size:12px}#player-status{left:22px;top:96px;width:275px}}
 
 body:not(.touch) #shot-message{font-size:.95rem}
+
+/* Target preparation stays at the range desk; optics show the selected material. */
+.range-options select{min-height:46px}
+.target-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;padding:13px;background:#d2d9c708;border:1px solid #b7c5ae29}
+.target-options label{font-size:11px;letter-spacing:.08em;color:#b7c5af;font-weight:600}
+.target-options select{margin-top:7px;font-size:14px;min-height:46px;letter-spacing:0}
+.target-description{font-size:13px;line-height:1.5;color:#b9c8af;margin:12px 0 4px}
+#binocular-target-summary{display:block;margin-top:6px;font-size:11px;line-height:1.4;letter-spacing:.025em;color:#c7d3bb;font-weight:400}
+body.is-binoculars #state-block{visibility:hidden}
+@media(max-width:700px){.target-options{gap:10px;padding:10px}.target-options select{font-size:13px}.target-description{font-size:12px}}
+@media(max-width:360px){.target-options{grid-template-columns:1fr}}

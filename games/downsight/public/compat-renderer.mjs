@@ -189,7 +189,7 @@ export class CompatibilityRenderer {
         // those keep their sampled material color and geometric detail.
         const texture = tex && uv && textureSurface && (rangeTarget || area > 5) && (!tex.repeat || tex.repeat.x <= 1.01 && tex.repeat.y <= 1.01) ? tex : null;
         const fr = r * light, fg = g * light, fb = b * light;
-        this._triangles.push({ x0, y0, x1, y1, x2, y2, depth, sortDepth: anchoredDepth ?? depth, targetLayer: mesh.userData.compatTargetLayer || 0, rangeTarget, fill: css(fr * (1 - fog) + .74 * fog, fg * (1 - fog) + .77 * fog, fb * (1 - fog) + .73 * fog, material.opacity ?? 1), opacity: material.opacity ?? 1, texture, u0: a.u, v0: a.v, u1: bb.u, v1: bb.v, u2: c.u, v2: c.v, light, fog, tint: [r, g, b] });
+        this._triangles.push({ x0, y0, x1, y1, x2, y2, depth, sortDepth: anchoredDepth ?? depth, targetLayer: mesh.userData.compatTargetLayer || 0, rangeTarget, cutout: !!mesh.userData.compatCutout, fill: css(fr * (1 - fog) + .74 * fog, fg * (1 - fog) + .77 * fog, fb * (1 - fog) + .73 * fog, material.opacity ?? 1), opacity: material.opacity ?? 1, texture, u0: a.u, v0: a.v, u1: bb.u, v1: bb.v, u2: c.u, v2: c.v, light, fog, tint: [r, g, b] });
       }
     }
   }
@@ -235,8 +235,10 @@ export class CompatibilityRenderer {
     // Request area-aware minification without raising the scene's pixel budget.
     if (t.rangeTarget) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
     ctx.transform(a, b, c, d, e, f); ctx.drawImage(image, 0, 0); ctx.restore();
-    if (t.light < .96) { ctx.fillStyle = `rgba(0,0,0,${clamp(1 - t.light, 0, .65)})`; ctx.fill(); }
-    if (t.fog > .015) { ctx.fillStyle = `rgba(189,196,186,${t.fog})`; ctx.fill(); }
+    // Damage textures contain actual transparent openings. Full-triangle
+    // shading would paint those openings shut after drawing the image.
+    if (!t.cutout && t.light < .96) { ctx.fillStyle = `rgba(0,0,0,${clamp(1 - t.light, 0, .65)})`; ctx.fill(); }
+    if (!t.cutout && t.fog > .015) { ctx.fillStyle = `rgba(189,196,186,${t.fog})`; ctx.fill(); }
     return true;
   }
   render(scene, camera) {
@@ -285,7 +287,7 @@ export class CompatibilityRenderer {
       const cx = (t.x0 + t.x1 + t.x2) / 3, cy = (t.y0 + t.y1 + t.y2) / 3, pad = t.opacity > .98 && !t.texture ? .24 : 0;
       const e0 = pad / (Math.hypot(t.x0 - cx, t.y0 - cy) || 1), e1 = pad / (Math.hypot(t.x1 - cx, t.y1 - cy) || 1), e2 = pad / (Math.hypot(t.x2 - cx, t.y2 - cy) || 1);
       ctx.beginPath(); ctx.moveTo(t.x0 + (t.x0 - cx) * e0, t.y0 + (t.y0 - cy) * e0); ctx.lineTo(t.x1 + (t.x1 - cx) * e1, t.y1 + (t.y1 - cy) * e1); ctx.lineTo(t.x2 + (t.x2 - cx) * e2, t.y2 + (t.y2 - cy) * e2); ctx.closePath();
-      ctx.fillStyle = t.fill; ctx.fill();
+      if (!(t.texture && t.cutout)) { ctx.fillStyle = t.fill; ctx.fill(); }
       if (t.texture) this._texturedTriangle(t);
     }
     this._sprites.sort((a, b) => b.depth - a.depth);

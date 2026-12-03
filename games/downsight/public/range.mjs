@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import {getTargetDefinition,createTargetDamage,resolveTargetImpact,applyTargetDamage,pointInTargetHole} from './target-response.mjs';
 
 // The range is intentionally self-contained: all scenery, material detail and
 // target damage are generated locally, with no asset/CDN dependencies.
@@ -44,6 +45,7 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   const staticBatches = new Map(), reusable = new Map(), dummy = new THREE.Object3D();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   let distance = 50, targetType = 'paper', elapsed = 0, disposed = false;
+  const targetOptions = {steelThickness:8,steelGrade:'hardened'};
   function track(resource) { resources.add(resource); return resource; }
   function material(options) { return track(new THREE.MeshStandardMaterial({ roughness: .9, ...options })); }
   function texture(width, height, draw, repeat) { const a = canvasTexture(width, height, draw, repeat); textures.add(a.texture); return a; }
@@ -298,18 +300,43 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   const targetRigs = {}, targetLists = {};
   function makeRig(type) { const group = new THREE.Group(); group.name = `target ${type}`; root.add(group); targetRigs[type] = group; targetLists[type] = []; return group; }
   function targetMesh(geo, mat, group, pos = [0, 0, 0], scale = [1, 1, 1]) { return mesh(geo, mat, group, pos, scale); }
+  function targetFace(geo, art, parent, pos, {overlay=false,name='target face'}={}) {
+    const face=targetMesh(geo,material({map:art.texture,roughness:1,side:THREE.FrontSide,alphaTest:.035,transparent:overlay,depthWrite:!overlay,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}),parent,pos);
+    face.name=name;face.castShadow=false;face.receiveShadow=false;face.renderOrder=1;
+    face.userData.rangeTarget=true;face.userData.compatTargetLayer=1;face.userData.compatCutout=true;
+    return face;
+  }
+  function targetBack(geo,art,parent,pos,name='target back') {
+    // Turning the plane over reverses world X. Mirror its UVs as well so an
+    // off-center hole remains open through both surfaces of the same plate.
+    const uv=geo.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setX(i,1-uv.getX(i));
+    const back=targetFace(geo,art,parent,pos,{name});back.rotation.y=Math.PI;back.userData.compatTargetLayer=0;
+    return back;
+  }
+  function registerTarget(type, details) {
+    const definition=getTargetDefinition(type),target={type,material:definition.material,active:true,hits:[],damage:createTargetDamage(),faceDepth:.024,hitShape:'rect',tilt:0,tiltVelocity:0,leakClock:0,water:1,lastResponse:null,...details};
+    target.baseCenter=target.center.clone();target.baseCenter.z=target.faceDepth;
+    targetLists[type].push(target);return target;
+  }
+  function panelEdges(parent,width,height,depth,mat) {
+    const edge=.018,z=.024-depth/2-.001;
+    return [targetMesh(cube,mat,parent,[-width/2+edge/2,0,z],[edge,height,depth]),targetMesh(cube,mat,parent,[width/2-edge/2,0,z],[edge,height,depth]),targetMesh(cube,mat,parent,[0,height/2-edge/2,z],[width,edge,depth]),targetMesh(cube,mat,parent,[0,-height/2+edge/2,z],[width,edge,depth])];
+  }
+  function shelf(type,width=3.4,height=1.13) {
+    const rig=makeRig(type);targetMesh(cube,wood,rig,[0,height,-.045],[width,.10,.36]);
+    for(const x of [-width*.41,width*.41])targetMesh(cube,woodDark,rig,[x,height/2,-.06],[.09,height,.12]);
+    return rig;
+  }
   const paperRig = makeRig('paper');
   const paperArt = texture(1024, 1024, ctx => ctx.drawImage(paperBase.canvas, 0, 0));
-  const paperMaterial = material({ map: paperArt.texture, roughness: 1, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   paperRig.userData.compatDepthGroup = true; paperRig.userData.compatDepthAnchor = new THREE.Vector3(0, 1.55, TARGET_FACE_DEPTH.paper);
-  targetMesh(cube, woodFresh, paperRig, [0, 1.55, -.045], [1.40, 1.40, .085]);
+  for(const x of [-.67,.67])targetMesh(cube,woodFresh,paperRig,[x,1.55,-.045],[.065,1.40,.085]);
+  for(const y of [.88,2.22])targetMesh(cube,woodFresh,paperRig,[0,y,-.045],[1.40,.065,.085]);
   for (const x of [-.49, .49]) targetMesh(cube, woodDark, paperRig, [x, .72, -.08], [.065, 1.45, .065]);
-  const paperPlane = targetMesh(track(new THREE.PlaneGeometry(1.28, 1.28)), paperMaterial, paperRig, [0, 1.55, TARGET_FACE_DEPTH.paper]);
-  paperPlane.name = 'paper target face'; paperPlane.castShadow = false; paperPlane.receiveShadow = false; paperPlane.renderOrder = 1;
-  paperPlane.userData.rangeTarget = true; paperPlane.userData.compatTargetLayer = 1;
+  const paperPlane=targetFace(track(new THREE.PlaneGeometry(1.28,1.28)),paperArt,paperRig,[0,1.55,TARGET_FACE_DEPTH.paper],{name:'paper target face'});
   for (const x of [-.58, .58]) for (const y of [.91, 2.19]) { const pin = targetMesh(sphere, steel, paperRig, [x, y, TARGET_FACE_DEPTH.paper + .008], [.008, .008, .004]); pin.userData.compatTargetLayer = 2; }
-  const paper = { id: 'paper-main', type: 'paper', center: new THREE.Vector3(0, 1.55, -distance), width: 1.28, height: 1.28, active: true, hits: [], mesh: paperPlane, art: paperArt, radius: 373 / 1024 * 1.28 };
-  targetLists.paper.push(paper);
+  const paper=registerTarget('paper',{id:'paper-main',center:new THREE.Vector3(0,1.55,-distance),width:1.28,height:1.28,mesh:paperPlane,art:paperArt,baseArt:paperBase,faceDepth:TARGET_FACE_DEPTH.paper,radius:373/1024*1.28});
 
   const steelRig = makeRig('steel'), steelBase = texture(512, 512, (ctx, w, h) => {
     ctx.fillStyle = '#c2c6b9'; ctx.fillRect(0, 0, w, h); for (let i = 0; i < 8000; i++) { ctx.fillStyle = rng() < .5 ? '#40565010' : '#f6edce20'; ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 4, 1); }
@@ -325,12 +352,11 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     for (const sx of [-.13, .13]) targetMesh(cylinder, dullSteel, swing, [sx, -length / 2, -.025], [.009, length, .009]);
     // An open rim has no competing front cap under the damage texture.
     const disk = targetMesh(track(new THREE.CylinderGeometry(radius, radius, .035, 32, 1, true)), material({ color: '#b5bdae', roughness: .64, metalness: .25 }), swing, [0, -length, 0]); disk.rotation.x = Math.PI / 2;
-    const back = targetMesh(track(new THREE.CircleGeometry(radius, 32)), dullSteel, swing, [0, -length, -.018]); back.rotation.y = Math.PI;
+    const back=targetBack(track(new THREE.CircleGeometry(radius,32)),art,swing,[0,-length,-.018],`steel target back ${i}`);
     swing.userData.compatDepthGroup = true; swing.userData.compatDepthAnchor = new THREE.Vector3(0, -length, TARGET_FACE_DEPTH.steel);
     // A front-facing disk makes texture orientation predictable for damage.
-    const face = targetMesh(track(new THREE.CircleGeometry(radius, 40)), material({ map: art.texture, roughness: .88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), swing, [0, -length, TARGET_FACE_DEPTH.steel]); face.castShadow = false; face.receiveShadow = false; face.renderOrder = 1;
-    face.name = `steel target face ${i}`; face.userData.rangeTarget = true; face.userData.compatTargetLayer = 1;
-    targetLists.steel.push({ id: `steel-${i}`, type: 'steel', center: new THREE.Vector3(x, y, -distance), width: radius * 2, height: radius * 2, radius, active: true, hits: [], mesh: face, art, swing, swingAngle: 0, swingVelocity: 0 });
+    const face=targetFace(track(new THREE.CircleGeometry(radius,40)),art,swing,[0,-length,TARGET_FACE_DEPTH.steel],{name:`steel target face ${i}`});
+    registerTarget('steel',{id:`steel-${i}`,center:new THREE.Vector3(x,y,-distance),width:radius*2,height:radius*2,radius,mesh:face,art,baseArt:steelBase,faceDepth:TARGET_FACE_DEPTH.steel,hitShape:'circle',swing,swingAngle:0,swingVelocity:0,rim:disk,back,bodyParts:[face,disk,back]});
   }
 
   const bottleRig = makeRig('bottles'), bottleGlass = material({ color: '#557a58', roughness: .22, metalness: .10 });
@@ -341,7 +367,86 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     const x = (i - 3) * .53, group = new THREE.Group(); group.position.set(x, 1.17, .02); bottleRig.add(group);
     targetMesh(bottleGeo, bottleGlass, group); targetMesh(cylinder, chalk, group, [0, .19, 0], [.077, .11, .077]);
     targetMesh(cylinder, brass, group, [0, .433, 0], [.036, .016, .036]);
-    targetLists.bottles.push({ id: `bottle-${i}`, type: 'bottles', center: new THREE.Vector3(x, 1.385, -distance + .02), width: .155, height: .43, active: true, hits: [], mesh: group, group });
+    const overlay=texture(256,512,()=>{}),face=targetFace(track(new THREE.PlaneGeometry(.155,.43)),overlay,group,[0,.215,.081],{overlay:true,name:`bottle damage ${i}`});
+    registerTarget('bottles',{id:`bottle-${i}`,center:new THREE.Vector3(x,1.385,-distance+.101),width:.155,height:.43,faceDepth:.101,hitShape:'bottle',mesh:group,art:overlay,baseArt:null,group,overlay:face});
+  }
+
+  const cardboardRig=makeRig('cardboard'),cardboardOutline=[[.30,0],[.70,0],[.70,.18],[1,.28],[1,.9],[.83,1],[.17,1],[0,.9],[0,.28],[.30,.18]];
+  const cardboardBase=texture(512,768,(ctx,w,h)=>{
+    ctx.fillStyle='#b99b6c';ctx.beginPath();cardboardOutline.forEach(([x,y],i)=>i?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h));ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#6e674f';ctx.lineWidth=3;ctx.stroke();ctx.save();ctx.clip();
+    ctx.strokeStyle='#eee2bf';ctx.lineWidth=4;ctx.strokeRect(w*.30,h*.32,w*.40,h*.44);ctx.strokeRect(w*.18,h*.25,w*.64,h*.62);
+    ctx.font='bold 30px sans-serif';ctx.textAlign='center';ctx.fillStyle='#665c43';ctx.fillText('A',w/2,h*.55);ctx.font='18px sans-serif';ctx.fillText('DOWNSIGHT / CARD',w/2,h*.94);
+    for(let i=0;i<32;i++){ctx.strokeStyle='#79634213';ctx.beginPath();ctx.moveTo(w*.05,i*h/32);ctx.lineTo(w*.95,i*h/32);ctx.stroke();}ctx.restore();
+  });
+  const cardboardArt=texture(512,768,ctx=>ctx.drawImage(cardboardBase.canvas,0,0)),cardboardFace=targetFace(track(new THREE.PlaneGeometry(.72,1.08)),cardboardArt,cardboardRig,[0,1.65,.024],{name:'cardboard scoring silhouette'});
+  for(const x of [-.28,.28])targetMesh(cube,woodDark,cardboardRig,[x,.72,-.055],[.045,1.44,.045]);
+  registerTarget('cardboard',{id:'cardboard-main',center:new THREE.Vector3(0,1.65,-distance+.024),width:.72,height:1.08,mesh:cardboardFace,art:cardboardArt,baseArt:cardboardBase,hitShape:'silhouette',outline:cardboardOutline});
+
+  const canRig=shelf('cans',3.3,1.16),canMetal=material({color:'#b4b8aa',metalness:.6,roughness:.48}),canBand=material({color:'#b05f38',roughness:.8});
+  const canGeo=track(new THREE.CylinderGeometry(.092,.092,.25,20)),canRimGeo=track(new THREE.TorusGeometry(.092,.006,4,20));
+  for(let i=0;i<5;i++){
+    const x=(i-2)*.54,y=1.335,group=new THREE.Group();group.position.set(x,y,0);canRig.add(group);
+    targetMesh(canGeo,canMetal,group);targetMesh(cylinder,canBand,group,[0,0,0],[.093,.095,.093]);
+    for(const yy of [-.12,.12]){const rim=targetMesh(canRimGeo,canMetal,group,[0,yy,0]);rim.rotation.x=Math.PI/2;}
+    const art=texture(256,384,()=>{}),face=targetFace(track(new THREE.PlaneGeometry(.184,.25)),art,group,[0,0,.095],{overlay:true,name:`tin can damage ${i}`});
+    registerTarget('cans',{id:`can-${i}`,center:new THREE.Vector3(x,y,-distance+.095),width:.184,height:.25,faceDepth:.095,mesh:group,group,visualGroup:group,art,baseArt:null,overlay:face,hitShape:'rounded'});
+  }
+
+  const clayRig=makeRig('clays'),clayBase=texture(256,256,(ctx,w,h)=>{
+    ctx.fillStyle='#c86235';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#f2b581';ctx.lineWidth=5;
+    for(const r of [.20,.34,.46]){ctx.beginPath();ctx.arc(w/2,h/2,w*r,0,TAU);ctx.stroke();}
+    ctx.fillStyle='#8f3d28';ctx.beginPath();ctx.arc(w/2,h/2,w*.11,0,TAU);ctx.fill();
+  });
+  for(let i=0;i<5;i++){
+    const x=(i-2)*.67,y=1.55+(i%2)*.16,radius=.145,group=new THREE.Group();group.position.set(x,y,0);clayRig.add(group);
+    targetMesh(cube,woodDark,clayRig,[x,y/2,-.07],[.035,y,.035]);
+    const edge=targetMesh(track(new THREE.CylinderGeometry(radius,radius,.026,24,1,true)),orange,group);edge.rotation.x=Math.PI/2;
+    const art=texture(256,256,ctx=>ctx.drawImage(clayBase.canvas,0,0)),face=targetFace(track(new THREE.CircleGeometry(radius,28)),art,group,[0,0,.024],{name:`clay disc ${i}`});
+    registerTarget('clays',{id:`clay-${i}`,center:new THREE.Vector3(x,y,-distance+.024),width:radius*2,height:radius*2,radius,hitShape:'circle',mesh:group,group,art,baseArt:clayBase,overlay:face});
+  }
+
+  const boardRig=makeRig('wood'),boardBase=texture(384,768,(ctx,w,h)=>{
+    ctx.fillStyle='#c09b64';ctx.fillRect(0,0,w,h);
+    for(let i=0;i<90;i++){const x=rng()*w;ctx.strokeStyle=i%2?'#71583545':'#e8c6885a';ctx.lineWidth=.7+rng()*2;ctx.beginPath();ctx.moveTo(x,0);ctx.bezierCurveTo(x+14,h*.3,x-12,h*.7,x+4,h);ctx.stroke();}
+    ctx.strokeStyle='#675940';ctx.lineWidth=4;ctx.beginPath();ctx.arc(w/2,h/2,w*.26,0,TAU);ctx.stroke();ctx.beginPath();ctx.moveTo(w/2-16,h/2);ctx.lineTo(w/2+16,h/2);ctx.moveTo(w/2,h/2-16);ctx.lineTo(w/2,h/2+16);ctx.stroke();
+  });
+  for(let i=0;i<3;i++){
+    const x=(i-1)*.85,y=1.58,width=.46,height=.90,group=new THREE.Group();group.position.set(x,y,0);boardRig.add(group);
+    targetMesh(cube,woodDark,boardRig,[x,.66,-.11],[.07,1.32,.09]);
+    const edges=panelEdges(group,width,height,.025,woodFresh),art=texture(384,768,ctx=>ctx.drawImage(boardBase.canvas,0,0)),face=targetFace(track(new THREE.PlaneGeometry(width,height)),art,group,[0,0,.024],{name:`wood board ${i}`});
+    const back=targetBack(track(new THREE.PlaneGeometry(width,height)),art,group,[0,0,-.002],`wood board back ${i}`);
+    group.userData.compatDepthGroup=true;group.userData.compatDepthAnchor=new THREE.Vector3(0,0,.024);
+    const broken=new THREE.Group();broken.position.copy(group.position);broken.visible=false;boardRig.add(broken);
+    for(const sign of [-1,1]){const half=targetMesh(cube,woodFresh,broken,[sign*.135,-.16,0],[.15,.70,.024]);half.rotation.z=sign*.16;}
+    registerTarget('wood',{id:`board-${i}`,center:new THREE.Vector3(x,y,-distance+.024),width,height,mesh:face,group,back,art,baseArt:boardBase,breakGroup:broken,bodyParts:[...edges,face,back]});
+  }
+
+  const blockRig=shelf('concrete',3.1,1.10),blockBase=texture(512,320,(ctx,w,h)=>{
+    ctx.fillStyle='#b9b8ac';ctx.fillRect(0,0,w,h);
+    for(let i=0;i<1400;i++){ctx.fillStyle=i%2?'#656e5f18':'#ece8d52a';ctx.fillRect(rng()*w,rng()*h,1+rng()*3,1+rng()*3);}
+    ctx.strokeStyle='#858a7c';ctx.lineWidth=5;ctx.strokeRect(7,7,w-14,h-14);
+    ctx.fillStyle='#6e7869';ctx.font='bold 27px sans-serif';ctx.textAlign='center';ctx.fillText('RANGE BLOCK',w/2,h*.18);
+    ctx.strokeStyle='#a05d3e';ctx.lineWidth=5;ctx.beginPath();ctx.arc(w/2,h*.56,h*.18,0,TAU);ctx.stroke();
+  });
+  for(let i=0;i<3;i++){
+    const x=(i-1)*.85,y=1.38,width=.70,height=.44,group=new THREE.Group();group.position.set(x,y,0);blockRig.add(group);
+    const edges=panelEdges(group,width,height,.10,concrete),art=texture(512,320,ctx=>ctx.drawImage(blockBase.canvas,0,0)),face=targetFace(track(new THREE.PlaneGeometry(width,height)),art,group,[0,0,.024],{name:`concrete block ${i}`});
+    const back=targetBack(track(new THREE.PlaneGeometry(width,height)),art,group,[0,0,-.077],`concrete block back ${i}`);
+    group.userData.compatDepthGroup=true;group.userData.compatDepthAnchor=new THREE.Vector3(0,0,.024);
+    const broken=new THREE.Group();broken.position.copy(group.position);broken.visible=false;blockRig.add(broken);
+    for(let part=0;part<3;part++){const piece=targetMesh(cube,concrete,broken,[(part-1)*.21,-.13,-.025],[.18,.16+part*.025,.10]);piece.rotation.z=(part-1)*.16;}
+    registerTarget('concrete',{id:`block-${i}`,center:new THREE.Vector3(x,y,-distance+.024),width,height,mesh:face,group,back,art,baseArt:blockBase,breakGroup:broken,bodyParts:[...edges,face,back]});
+  }
+
+  const jugRig=shelf('jugs',2.8,1.08),jugPlastic=material({color:'#d5dfcf',roughness:.42,transparent:true,opacity:.73}),waterMaterial=material({color:'#7daeb6',roughness:.24,transparent:true,opacity:.67}),jugCap=material({color:'#375d6e',roughness:.58});
+  for(let i=0;i<3;i++){
+    const x=(i-1)*.82,y=1.37,group=new THREE.Group();group.position.set(x,y,0);jugRig.add(group);
+    targetMesh(cube,jugPlastic,group,[0,-.01,0],[.32,.43,.23]);targetMesh(cylinder,jugPlastic,group,[-.055,.23,0],[.058,.075,.058]);targetMesh(cylinder,jugCap,group,[-.055,.277,0],[.063,.025,.063]);
+    const handle=targetMesh(track(new THREE.TorusGeometry(.065,.014,5,14)),jugPlastic,group,[.09,.19,0]);handle.scale.y=.85;
+    const waterFill=targetMesh(cube,waterMaterial,group,[0,-.03,0],[.29,.36,.20]);
+    const art=texture(320,512,()=>{}),face=targetFace(track(new THREE.PlaneGeometry(.32,.53)),art,group,[0,.025,.119],{overlay:true,name:`water jug damage ${i}`});
+    registerTarget('jugs',{id:`jug-${i}`,center:new THREE.Vector3(x,y+.025,-distance+.119),width:.32,height:.53,faceDepth:.119,mesh:group,group,visualGroup:group,art,baseArt:null,overlay:face,waterFill,hitShape:'jug'});
   }
   // Other lanes remain active scenery, without stealing player scores.
   const npcPaperMaterial = material({ map: paperBase.texture, roughness: 1, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
@@ -417,83 +522,171 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   }
 
   flushBatches();
+  function syncTargetCenter(target) {
+    if(target.swing){
+      const length=-target.mesh.position.y,a=target.swingAngle;
+      target.center.set(target.baseCenter.x,2.13-length*Math.cos(a)-target.faceDepth*Math.sin(a),-distance-length*Math.sin(a)+target.faceDepth*Math.cos(a));
+    }else if(target.visualGroup){
+      const group=target.visualGroup,offset=target.type==='jugs'?.025:0,a=group.rotation.z;
+      target.center.set(group.position.x-offset*Math.sin(a)*group.scale.y,group.position.y+offset*Math.cos(a)*group.scale.y,-distance+target.faceDepth*group.scale.z);
+    }else target.center.set(target.baseCenter.x,target.baseCenter.y,-distance+target.faceDepth);
+  }
   function setDistance(meters) {
-    distance = clamp(Number(meters) || 50, 5, 500);
-    for (const group of Object.values(targetRigs)) group.position.z = -distance;
-    for (const list of Object.values(targetLists)) for (const target of list) target.center.z = -distance + (target.type === 'bottles' ? .02 : target.type === 'paper' ? TARGET_FACE_DEPTH.paper : TARGET_FACE_DEPTH.steel);
+    distance=clamp(Number(meters)||50,5,500);
+    for(const group of Object.values(targetRigs))group.position.z=-distance;
+    for(const list of Object.values(targetLists))for(const target of list)syncTargetCenter(target);
     return distance;
   }
   function setTargetType(type) {
-    targetType = Object.hasOwn(targetRigs, type) ? type : 'paper';
-    for (const [name, group] of Object.entries(targetRigs)) group.visible = name === targetType;
-    targets.splice(0, targets.length, ...targetLists[targetType]);
+    targetType=Object.hasOwn(targetRigs,type)?type:'paper';
+    for(const [name,group]of Object.entries(targetRigs))group.visible=name===targetType;
+    targets.splice(0,targets.length,...targetLists[targetType]);
     return targetType;
   }
-  function resetTargets() {
-    for (const [type, list] of Object.entries(targetLists)) for (const target of list) {
-      target.hits.length = 0; target.active = true; target.mesh.visible = true;
-      if (target.art) { target.art.ctx.clearRect(0, 0, target.art.canvas.width, target.art.canvas.height); target.art.ctx.drawImage(type === 'paper' ? paperBase.canvas : steelBase.canvas, 0, 0); target.art.texture.needsUpdate = true; }
-      if (target.swing) { target.swing.rotation.x = 0; target.swingAngle = target.swingVelocity = 0; target.center.y = 2.13 + target.mesh.position.y; target.center.z = -distance + TARGET_FACE_DEPTH.steel; }
-    }
+  function resetTarget(target) {
+    target.hits.length=0;target.active=true;target.mesh.visible=true;target.damage=createTargetDamage();target.lastResponse=null;
+    target.tilt=target.tiltVelocity=target.leakClock=0;target.water=1;
+    if(target.art){target.art.ctx.clearRect(0,0,target.art.canvas.width,target.art.canvas.height);if(target.baseArt)target.art.ctx.drawImage(target.baseArt.canvas,0,0);target.art.texture.needsUpdate=true;}
+    if(target.group){target.group.visible=true;target.group.scale.set(1,1,1);target.group.rotation.set(0,0,0);}
+    if(target.breakGroup)target.breakGroup.visible=false;
+    if(target.bodyParts)for(const part of target.bodyParts)part.visible=true;
+    if(target.waterFill){target.waterFill.visible=true;target.waterFill.scale.y=.36;target.waterFill.position.y=-.03;}
+    if(target.swing){target.swing.rotation.x=0;target.swingAngle=target.swingVelocity=0;}
+    syncTargetCenter(target);
   }
-  const segmentVector = new THREE.Vector3();
-  function hitTest(start, end) {
-    segmentVector.subVectors(end, start); let closest = Infinity, hit = null;
-    const segmentLength = segmentVector.length();
-    if (Math.abs(segmentVector.z) + Math.abs(segmentVector.y) > 1e-9) {
-      for (const target of targets) {
-        if (!target.active) continue;
-        const angle = target.type === 'steel' ? target.swingAngle : 0, ny = -Math.sin(angle), nz = Math.cos(angle);
-        const denominator = segmentVector.y * ny + segmentVector.z * nz;
-        if (Math.abs(denominator) < 1e-9) continue;
-        const t = ((target.center.y - start.y) * ny + (target.center.z - start.z) * nz) / denominator;
-        if (t < 0 || t > 1 || t >= closest) continue;
-        const x = start.x + segmentVector.x * t, y = start.y + segmentVector.y * t, z = start.z + segmentVector.z * t;
-        const dx = x - target.center.x, dy = (y - target.center.y) * nz + (z - target.center.z) * Math.sin(angle);
-        if (Math.abs(dx) > target.width / 2 || Math.abs(dy) > target.height / 2) continue;
-        if (target.type === 'steel' && dx * dx + dy * dy > target.radius * target.radius) continue;
-        const radius = Math.sqrt(dx * dx + dy * dy);
-        const score = target.type === 'paper' ? clamp(11 - Math.ceil(radius / target.radius * 10), 0, 10) : target.type === 'steel' ? 10 : 10;
-        closest = t; hit = { point: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(0, ny, nz), target, localX: dx, localY: dy, distance: segmentLength * t, score, material: target.type === 'bottles' ? 'glass' : target.type };
+  function setTargetOptions(value={}) {
+    const thickness=[3,8,16].includes(Number(value.steelThickness))?Number(value.steelThickness):targetOptions.steelThickness;
+    const grade=['mild','hardened'].includes(value.steelGrade)?value.steelGrade:targetOptions.steelGrade;
+    const changed=thickness!==targetOptions.steelThickness||grade!==targetOptions.steelGrade;
+    targetOptions.steelThickness=thickness;targetOptions.steelGrade=grade;
+    for(const target of targetLists.steel){
+      const depth=thickness/1000;target.rim.scale.y=depth/.035;target.rim.position.z=target.faceDepth-depth/2-.0008;target.back.position.z=target.faceDepth-depth-.001;
+      if(changed)resetTarget(target);
+    }
+    return {...targetOptions};
+  }
+  function resetTargets() {
+    for(const list of Object.values(targetLists))for(const target of list)resetTarget(target);
+  }
+  function pointInShape(target,x,y) {
+    if(Math.abs(x)>target.width/2||Math.abs(y)>target.height/2)return false;
+    if(target.hitShape==='circle')return x*x+y*y<=target.radius*target.radius;
+    if(target.hitShape==='bottle')return Math.abs(x)<=(y>.085?.039:y>.025?.076-(y-.025)/.06*.037:target.width/2);
+    if(target.hitShape==='jug')return y<=.18||Math.abs(x+.055)<=.065&&y<=.252;
+    if(target.hitShape==='rounded'){
+      const edge=target.height*.10,ay=Math.abs(y);
+      return ay<=target.height/2-edge||Math.abs(x)<=target.width/2*Math.sqrt(Math.max(0,1-((ay-target.height/2+edge)/edge)**2));
+    }
+    if(target.hitShape==='silhouette'){
+      const u=x/target.width+.5,v=.5-y/target.height,points=target.outline;let inside=false;
+      for(let i=0,j=points.length-1;i<points.length;j=i++){
+        const a=points[i],b=points[j];if((a[1]>v)!==(b[1]>v)&&u<(b[0]-a[0])*(v-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+      }
+      return inside;
+    }
+    return true;
+  }
+  const segmentVector=new THREE.Vector3(),dropletColor=new THREE.Color('#9ec6d0');
+  function hitTest(start,end) {
+    segmentVector.subVectors(end,start);let closest=Infinity,hit=null;
+    const segmentLength=segmentVector.length();
+    if(Math.abs(segmentVector.z)+Math.abs(segmentVector.y)>1e-9){
+      for(const target of targets){
+        if(!target.active||target.damage.destroyed)continue;
+        const angle=target.swing?target.swingAngle:0,ny=-Math.sin(angle),nz=Math.cos(angle),denominator=segmentVector.y*ny+segmentVector.z*nz;
+        if(Math.abs(denominator)<1e-9)continue;
+        const t=((target.center.y-start.y)*ny+(target.center.z-start.z)*nz)/denominator;
+        if(t<0||t>1||t>=closest)continue;
+        const x=start.x+segmentVector.x*t,y=start.y+segmentVector.y*t,z=start.z+segmentVector.z*t;
+        let dx=x-target.center.x,dy=(y-target.center.y)*nz+(z-target.center.z)*Math.sin(angle);
+        if(target.visualGroup){const a=target.visualGroup.rotation.z,tx=dx*Math.cos(a)+dy*Math.sin(a);dy=(-dx*Math.sin(a)+dy*Math.cos(a))/target.visualGroup.scale.y;dx=tx/target.visualGroup.scale.x;}
+        if(!pointInShape(target,dx,dy)||pointInTargetHole(target.damage,dx,dy))continue;
+        const radius=Math.hypot(dx,dy),score=target.type==='paper'?clamp(11-Math.ceil(radius/target.radius*10),0,10):target.type==='cardboard'?(Math.abs(dx)<.15&&Math.abs(dy)<.25?10:8):10;
+        closest=t;hit={point:new THREE.Vector3(x,y,z),normal:new THREE.Vector3(0,ny,nz),target,localX:dx,localY:dy,distance:segmentLength*t,score,material:target.material};
       }
     }
-    if (segmentVector.y < -1e-9 && start.y >= 0 && end.y <= 0) {
-      const t = -start.y / segmentVector.y;
-      if (t < closest) { closest = t; hit = { point: new THREE.Vector3(start.x, start.y, start.z).addScaledVector(segmentVector, t), normal: new THREE.Vector3(0, 1, 0), target: null, distance: segmentLength * t, score: 0, material: 'earth' }; }
-    }
-    if (segmentVector.z < -1e-9 && start.z >= -547 && end.z <= -547) {
-      const t = (-547 - start.z) / segmentVector.z, x = start.x + segmentVector.x * t, y = start.y + segmentVector.y * t;
-      if (t < closest && Math.abs(x) < 42 && y < 18) hit = { point: new THREE.Vector3(x, y, -547), normal: new THREE.Vector3(0, 0, 1), target: null, distance: segmentLength * t, score: 0, material: 'earth' };
-    }
+    if(segmentVector.y < -1e-9&&start.y>=0&&end.y<=0){const t=-start.y/segmentVector.y;if(t<closest){closest=t;hit={point:new THREE.Vector3(start.x,start.y,start.z).addScaledVector(segmentVector,t),normal:new THREE.Vector3(0,1,0),target:null,distance:segmentLength*t,score:0,material:'earth'};}}
+    if(segmentVector.z < -1e-9&&start.z>=-547&&end.z<=-547){const t=(-547-start.z)/segmentVector.z,x=start.x+segmentVector.x*t,y=start.y+segmentVector.y*t;if(t<closest&&Math.abs(x)<42&&y<18)hit={point:new THREE.Vector3(x,y,-547),normal:new THREE.Vector3(0,0,1),target:null,distance:segmentLength*t,score:0,material:'earth'};}
     return hit;
   }
-  function impact(hit, weapon = {}) {
-    if (!hit) return null;
-    const amount = clamp(Number(weapon.impact) || 1, .2, 4), target = hit.target;
-    if (target) {
-      const dx = hit.localX ?? hit.point.x - target.center.x, dy = hit.localY ?? hit.point.y - target.center.y;
-      target.hits.push({ x: dx, y: dy, score: hit.score, caliber: weapon.caliber || '', weaponId: weapon.id || '', time: elapsed });
-      if (target.hits.length > 1000) target.hits.shift();
-      if (target.type === 'paper') {
-        const { ctx, canvas } = target.art, px = (dx / target.width + .5) * canvas.width, py = (.5 - dy / target.height) * canvas.height;
-        const radius = clamp(2.2 + amount * 3.5, 2.7, 15);
-        ctx.save(); ctx.translate(px, py); ctx.rotate(rng() * TAU);
-        ctx.fillStyle = '#f0e5ca'; ctx.beginPath();
-        for (let i = 0; i < 15; i++) { const a = i / 15 * TAU, r = radius * (1.35 + rng() * .75); i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#322f27'; ctx.beginPath(); ctx.ellipse(0, 0, radius, radius * (.76 + rng() * .25), 0, 0, TAU); ctx.fill();
-        ctx.strokeStyle = '#8d826b'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore(); target.art.texture.needsUpdate = true;
-        chips(hit.point, Math.min(7, 2 + Math.ceil(amount)), amount * .45, '#d7c7a4'); dust(hit.point, amount * .35, '#d0c7ad');
-      } else if (target.type === 'steel') {
-        const { ctx, canvas } = target.art, px = (dx / target.width + .5) * canvas.width, py = (.5 - dy / target.height) * canvas.height;
-        ctx.fillStyle = '#343e39'; ctx.beginPath(); ctx.ellipse(px, py, 4 + amount * 6, 3 + amount * 5, rng() * TAU, 0, TAU); ctx.fill();
-        ctx.strokeStyle = '#f5e1b655'; ctx.lineWidth = 2; ctx.stroke(); target.art.texture.needsUpdate = true;
-        target.swingVelocity += .4 + amount * .28; chips(hit.point, 7 + Math.floor(amount * 4), amount, '#ffdca0', true); dust(hit.point, .3, '#aeb4a6');
-      } else {
-        target.active = false; target.mesh.visible = false; chips(hit.point, 18, amount * .7, '#7eab89'); dust(hit.point, .5, '#b6cbac');
+  function paintDamage(target,response,x,y) {
+    if(!target.art)return;
+    const {ctx,canvas}=target.art,px=(x/target.width+.5)*canvas.width,py=(.5-y/target.height)*canvas.height;
+    const hole=response.holeRadius||0,mark=Math.max(hole,.0015+response.strength*.014),rx=Math.max(1.15,mark/target.width*canvas.width),ry=Math.max(1.15,mark/target.height*canvas.height);
+    const metallic=['steel','tin'].includes(target.material),tear=['paper','cardboard','wood'].includes(target.material);
+    ctx.save();ctx.translate(px,py);
+    if(response.outcome==='plink'){
+      ctx.strokeStyle='#faf0cb';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-rx*.8,-ry*.2);ctx.lineTo(rx*.8,ry*.2);ctx.moveTo(-rx*.2,ry*.6);ctx.lineTo(rx*.3,-ry*.6);ctx.stroke();
+    }else if(response.perforated||['tear','puncture','leak'].includes(response.outcome)){
+      ctx.fillStyle=metallic?'#d0cfb9':target.material==='concrete'?'#d6d3be':tear?'#e3d1a6':'#dce9dc';ctx.beginPath();
+      for(let k=0;k<14;k++){const a=k/14*TAU,r=1.2+rng()*(tear?1.1:.65);k?ctx.lineTo(Math.cos(a)*rx*r,Math.sin(a)*ry*r):ctx.moveTo(Math.cos(a)*rx*r,Math.sin(a)*ry*r);}ctx.closePath();ctx.fill();
+      if(metallic){ctx.strokeStyle='#5f665c';ctx.lineWidth=1.6;ctx.stroke();}
+      // Opaque containers retain a dark entry mark; flat sheets/plates cut out
+      // the actual same circular region used by the collision test below.
+      if(['tin','water','glass'].includes(target.material)){ctx.fillStyle=target.material==='water'?'#315b66':'#26312f';ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,TAU);ctx.fill();}
+    }else{
+      ctx.fillStyle=metallic?'#66726e':target.material==='concrete'?'#797d70':target.material==='wood'?'#79613f':'#bdd4bf';ctx.beginPath();ctx.ellipse(0,0,rx*(metallic?1.6:1.2),ry,0,0,TAU);ctx.fill();
+      ctx.strokeStyle=metallic?'#e6e3cb':target.material==='concrete'?'#d7d5c5':'#e3d6b7';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(-rx*.15,-ry*.12,rx*1.4,ry*.85,0,Math.PI*.85,Math.PI*1.9);ctx.stroke();
+    }
+    if(['crack','chip','split','shatter','burst'].includes(response.outcome)||target.material==='wood'&&response.damage>.05){
+      ctx.strokeStyle=target.material==='glass'?'#e6f2dc':target.material==='water'?'#fbfff2':'#514f42';ctx.lineWidth=target.material==='glass'?1.6:1.2;
+      for(let k=0;k<3;k++){const a=rng()*TAU,len=2+response.strength*4;ctx.beginPath();ctx.moveTo(Math.cos(a)*rx,Math.sin(a)*ry);ctx.lineTo(Math.cos(a+.18)*rx*len*.65,Math.sin(a+.18)*ry*len*.65);ctx.lineTo(Math.cos(a)*rx*len,Math.sin(a)*ry*len);ctx.stroke();}
+    }
+    ctx.restore();
+    if(!['tin','water','glass'].includes(target.material)){
+      ctx.save();ctx.globalCompositeOperation='destination-out';
+      for(const hole of target.damage.holes){ctx.beginPath();ctx.ellipse((hole.x/target.width+.5)*canvas.width,(.5-hole.y/target.height)*canvas.height,hole.radius/target.width*canvas.width,hole.radius/target.height*canvas.height,0,0,TAU);ctx.fill();}
+      ctx.restore();
+    }
+    target.art.texture.needsUpdate=true;
+  }
+  function droplets(point,count,force=1,drip=false) {
+    for(let k=0;k<Math.min(22,count);k++){
+      const i=particleCursor++%particles.length,p=particles[i],a=rng()*TAU;
+      p.x=point.x;p.y=point.y;p.z=point.z+.02;p.vx=Math.cos(a)*(drip?.04:1.3)*force;p.vy=drip?-.25:(.3+rng()*1.2)*force;p.vz=(drip?.08:.3+rng()*1.4)*force;
+      p.max=p.life=drip?.65:.7+rng()*.5;p.size=drip?.008:.008+rng()*.017;debris.setColorAt(i,dropletColor);
+    }
+    debris.instanceColor.needsUpdate=true;
+  }
+  function impact(hit,weapon={},context={}) {
+    if(!hit)return null;
+    const amount=clamp(Number(weapon.impact)||1,.2,4),target=hit.target;let response=null;
+    if(target){
+      const dx=hit.localX??hit.point.x-target.center.x,dy=hit.localY??hit.point.y-target.center.y;
+      const definition=getTargetDefinition(target.type),spec={...definition,material:target.material,width:target.width,height:target.height,...(target.type==='steel'?{thicknessMm:targetOptions.steelThickness,grade:targetOptions.steelGrade}:{})};
+      response=resolveTargetImpact(weapon,spec,{...context,normal:context.normal||hit.normal,localX:dx,localY:dy},target.damage);
+      if(!target.active||response.contact===false)return {score:0,material:target.material,targetId:target.id,point:hit.point.clone(),hitPoint:hit.point.clone(),center:target.center.clone(),response};
+      applyTargetDamage(target.damage,response,{x:dx,y:dy});target.lastResponse=response;
+      target.hits.push({x:dx,y:dy,score:hit.score,caliber:weapon.caliber||'',weaponId:weapon.id||'',time:elapsed,outcome:response.outcome});if(target.hits.length>1000)target.hits.shift();
+      paintDamage(target,response,dx,dy);
+      const force=.1+response.strength*.8,debrisAmount=Math.round(response.debris*20);
+      if(target.material==='steel'||target.material==='tin'){
+        if(response.debris>.04)chips(hit.point,Math.min(12,Math.ceil(debrisAmount*.65)),force,'#9ba29a',response.perforated||response.strength>.45);
+        if(response.perforated)chips(hit.point,Math.max(2,Math.ceil(debrisAmount*.4)),force*.6,'#a6aea2');
+        if(target.swing)target.swingVelocity=clamp(target.swingVelocity+response.impulse*(.5+4/targetOptions.steelThickness),-1.8,2.6);
+        if(target.type==='cans'){target.tiltVelocity+=response.impulse*.65;target.group.scale.set(1-(1-target.damage.integrity)*.18,1-(1-target.damage.integrity)*.14,1+(1-target.damage.integrity)*.12);}
+      }else if(target.material==='water'){
+        droplets(hit.point,response.destroyed?22:Math.max(2,debrisAmount),force);if(response.outcome==='leak')target.leakClock=.12;
+      }else{
+        const color=({paper:'#dcd0ae',cardboard:'#bc9e71',wood:'#c5a16c',glass:'#7aa99a',ceramic:'#d07843',concrete:'#c0bdae'})[target.material]||'#a79b7f';
+        if(debrisAmount)chips(hit.point,debrisAmount,force,color);
+        if(['concrete','wood','ceramic'].includes(target.material)&&response.debris>.12)dust(hit.point,response.debris*(target.material==='concrete'?.9:.45),color);
       }
-    } else { dust(hit.point, amount); chips(hit.point, 5 + Math.floor(amount * 2), amount * .5, '#9e8e6b'); }
-    const result = { score: hit.score || 0, material: hit.material, targetId: target?.id || null, hitPoint: hit.point.clone(), point: hit.point.clone(), center: target?.center.clone() || null };
-    events.push({ type: 'impact', ...result, position: hit.point.clone(), weaponId: weapon.id, distance }); return result;
+      if(response.destroyed){
+        target.active=false;
+        if(target.type==='cans'){target.group.scale.set(.86,.40,1.18);target.tilt=.82;target.tiltVelocity=0;target.group.rotation.z=target.tilt;}
+        else if(target.breakGroup){target.group.visible=false;target.breakGroup.visible=true;}
+        else if(target.bodyParts)for(const part of target.bodyParts)part.visible=false;
+        else if(target.group)target.group.visible=false;else target.mesh.visible=false;
+      }
+      syncTargetCenter(target);
+    }else{dust(hit.point,amount);chips(hit.point,5+Math.floor(amount*2),amount*.5,'#9e8e6b');}
+    const result={score:hit.score||0,material:hit.material,targetId:target?.id||null,hitPoint:hit.point.clone(),point:hit.point.clone(),center:target?.center.clone()||null,response};
+    events.push({type:'impact',...result,position:hit.point.clone(),weaponId:weapon.id,distance});return result;
+  }
+  function targetStatus() {
+    const rows=targets.map(target=>{const d=target.damage;return {id:target.id,material:target.material,active:target.active,integrity:d.integrity,hits:d.hits,holes:d.holes.length,holeCount:d.holes.length,scuffs:d.scuffs,dents:d.dents,cracks:d.cracks,leaks:d.leaks,perforations:d.perforations,lastOutcome:d.lastOutcome,destroyed:d.destroyed};});
+    return {type:targetType,label:getTargetDefinition(targetType).label,material:getTargetDefinition(targetType).material,options:{...targetOptions},targets:rows,totals:{targets:rows.length,standing:rows.filter(t=>t.active).length,damaged:rows.filter(t=>t.hits>0).length,hits:rows.reduce((s,t)=>s+t.hits,0),holes:rows.reduce((s,t)=>s+t.holes,0),perforations:rows.reduce((s,t)=>s+t.perforations,0),destroyed:rows.filter(t=>t.destroyed).length,leaks:rows.reduce((s,t)=>s+t.leaks,0)}};
   }
   function rayTargets(origin, direction, weapon) { const end = new THREE.Vector3(origin.x, origin.y, origin.z).addScaledVector(direction, 1200); const hit = hitTest(origin, end); return hit; }
   function drainEvents() { return events.splice(0, events.length); }
@@ -507,9 +700,15 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     positions.needsUpdate = true;
     for (const target of targetLists.steel) {
       target.swingVelocity += (-target.swingAngle * 15 - target.swingVelocity * 1.8) * dt; target.swingAngle += target.swingVelocity * dt; target.swing.rotation.x = target.swingAngle;
-      const length = -target.mesh.position.y, a = target.swingAngle;
-      target.center.y = 2.13 - length * Math.cos(a) - TARGET_FACE_DEPTH.steel * Math.sin(a);
-      target.center.z = -distance - length * Math.sin(a) + TARGET_FACE_DEPTH.steel * Math.cos(a);
+      syncTargetCenter(target);
+    }
+    for(const target of targetLists.cans){
+      if(!target.damage.destroyed){target.tiltVelocity+=(-target.tilt*22-target.tiltVelocity*4)*dt;target.tilt+=target.tiltVelocity*dt;target.group.rotation.z=target.tilt;syncTargetCenter(target);}
+    }
+    for(const target of targetLists.jugs){
+      if(!target.active||target.damage.leaks===0||target.water<=0||targetType!=='jugs')continue;
+      target.water=Math.max(0,target.water-dt*.045*Math.min(3,target.damage.leaks));target.waterFill.scale.y=.36*target.water;target.waterFill.position.y=-.21+.18*target.water;target.waterFill.visible=target.water>.01;
+      target.leakClock-=dt;if(target.leakClock<=0){target.leakClock=.14;const hole=target.damage.holes.at(-1);segmentVector.copy(target.center);if(hole){segmentVector.x+=hole.x;segmentVector.y+=hole.y;}droplets(segmentVector,1,.4,true);}
     }
     for (const p of dustPool) if (p.life > 0) {
       p.life -= dt; const age = 1 - p.life / p.max;
@@ -541,6 +740,6 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     if (disposed) return; disposed = true; scene.remove(root); scene.fog = previousFog; scene.background = previousBackground;
     for (const r of resources) r.dispose?.(); for (const t of textures) t.dispose(); sun.shadow.map?.dispose();
   }
-  setDistance(distance); setTargetType(targetType);
-  return { root, targets, sun, ambient, spawn: { x: 0, y: 1.65, z: 3.5 }, update, setDistance, setTargetType, resetTargets, hitTest, impact, rayTargets, drainEvents, dispose, get distance() { return distance; }, get targetType() { return targetType; } };
+  setTargetOptions(targetOptions);setDistance(distance);setTargetType(targetType);
+  return { root, targets, sun, ambient, spawn: { x: 0, y: 1.65, z: 3.5 }, update, setDistance, setTargetType,setTargetOptions, resetTargets, hitTest, impact, rayTargets, drainEvents, dispose, get distance() { return distance; }, get targetType() { return targetType; },get targetOptions(){return {...targetOptions};},get targetStatus(){return targetStatus();} };
 }

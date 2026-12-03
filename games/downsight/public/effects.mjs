@@ -112,17 +112,29 @@ export class RangeEffects{
     if(this.disposed||!hit)return;
     const point=hit.point||hit.position||hit;if(!Number.isFinite(point.x))return;
     const material=typeof hit.material==='string'?hit.material:hit.target?.type||hit.type||'ground';
+    const response=hit.response;
+    if(response&&(response.contact===false||response.outcome==='pass-through'||response.strength<=0))return;
     this.normal.copy(hit.normal||UP);
-    const size=clamp(weapon.impact||1,.3,2.5);
-    if(material==='steel'||material==='metal'){
-      for(let i=0;i<Math.min(12,Math.ceil(size*5));i++)this._spark(point,this.normal,1.6+Math.random()*size*1.4);
-      this._puff(point,this.normal,.055,.45,.18,[.5,.53,.51],0,.1);
-    }else if(material==='paper'){
-      this._puff(point,this.normal,.035*size,.28,.18,[.62,.58,.46],0,.12);
-      for(let i=0;i<3;i++)this._spark(point,this.normal,.35,[.7,.67,.55]);
+    const strength=clamp(response?.strength??(weapon.impact||1)*.3,0,1),debris=clamp(response?.debris??strength,0,1);
+    const size=.25+strength*1.75,perforated=Boolean(response?.perforated);
+    if(material==='steel'||material==='metal'||material==='tin'){
+      // Surface scuffs are small. A punch-through throws a short, sharper spray;
+      // the range's persistent artwork carries the dent or torn opening.
+      const count=material==='tin'?Math.floor(debris*3):Math.min(12,Math.floor(debris*(perforated?14:7)));
+      for(let i=0;i<count;i++)this._spark(point,this.normal,.4+strength*2.6);
+      if(debris>.08)this._puff(point,this.normal,.025+.055*debris,.25+debris*.3,.08+debris*.16,[.52,.55,.53],0,.1+debris*.2);
+    }else if(material==='paper'||material==='cardboard'){
+      if(debris>.05)this._puff(point,this.normal,.018+.045*debris,.22+debris*.25,.08+debris*.12,material==='cardboard'?[.58,.43,.27]:[.77,.74,.63],0,.12);
+    }else if(material==='glass'||material==='ceramic'){
+      const color=material==='glass'?[.58,.72,.65]:[.76,.43,.25];
+      if(debris>.1)this._puff(point,this.normal,.025+.06*debris,.22+debris*.35,.08+debris*.12,color,0,.18+debris*.3);
+    }else if(material==='water'){
+      // Pale mist supplements the range's bounded blue droplets, never dirt.
+      if(debris>.1)for(let i=0;i<Math.ceil(debris*4);i++)this._puff(point,this.normal,.025+.085*debris,.32+debris*.45,.09+debris*.14,[.64,.79,.86],i*.012,.25+debris*.7);
     }else{
-      const wood=material==='wood';for(let i=0;i<Math.ceil(size*3);i++)this._puff(point,this.normal,.08*size,.65+Math.random()*.5,.22,wood?[.47,.35,.2]:[.53,.46,.32],i*.006,.25+Math.random()*.3);
-      for(let i=0;i<3;i++)this._spark(point,this.normal,.5,[.38,.3,.18]);
+      const color=material==='wood'?[.55,.40,.24]:material==='concrete'?[.63,.62,.57]:[.53,.46,.32];
+      const count=Math.ceil(debris*(material==='concrete'?8:5));
+      for(let i=0;i<count;i++)this._puff(point,this.normal,.025+.065*size,.4+debris*.65,.09+debris*.18,color,i*.006,.15+debris*.55);
     }
   }
   eject(position,direction,weapon,{kind='spent'}={}){

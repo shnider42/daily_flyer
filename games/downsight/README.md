@@ -1,6 +1,6 @@
 # DownSight
 
-A first-person target range for Daily Flyer, with desktop and mobile controls. Blackpine Range has timber shooting bays, wooded terrain, neighboring shooters, paper targets, steel plates, and bottles. The player controls each firearm action independently; the interface reports state instead of prescribing the next action.
+A first-person target range for Daily Flyer, with desktop and mobile controls. Blackpine Range has timber shooting bays, wooded terrain, neighboring shooters, nine material-specific target sets, from paper and steel to clay, concrete and water jugs. The player controls each firearm action independently; the interface reports state instead of prescribing the next action.
 
 ## Play
 
@@ -73,13 +73,33 @@ The models are original procedural geometry with distinct proportions, materials
 
 Selectable practice distances are 10, 25, 50, 100, 200, 300, and 500 meters. Shots have flight time, gravity, drag, dispersion, and adjustable sight zero. Shotgun pellets create individual impacts while counting as one scored shot. The scorecard shows hit locations, points, hits versus shots, and group size. **Fresh target** clears impact marks while retaining session totals; **New scorecard** starts a new session.
 
+### Material response and persistent damage
+
+Open practice and Against the clock offer **nine target sets**. Paper and cardboard puncture or tear; steel scuffs, dents or perforates; cans dent, puncture or collapse; glass and clay crack and shatter; wood splinters or splits; concrete chips, craters and breaks; water jugs leak or burst. The response follows the individual projectile’s retained speed, incidence, authored projectile family and the target material. A heavy round ball can transfer a strong impact without inheriting a fast rifle’s puncturing behavior. Each shotgun pellet is resolved separately.
+
+Steel has saved **3, 8 and 16 mm** settings and **mild / hardened** grades. In Open practice, changing firearms keeps the existing target damage so different projectiles can be compared on the same plate; the firearm’s scorecard restarts. Changing the plate specification supplies fresh plates and a new scorecard. Weak scuffs cannot accumulate into a fictitious penetration. Surviving holes, dents, cracks and leaks persist until Fresh target or a new target setup; the binocular readout reports visible damage. Sheet and plate perforations cut through the artwork, and future shots through an existing opening continue past that target without adding another contact or score. Broken targets stop accepting hits. A new puncturing shot still resolves at its first contact; residual exit-projectile flight, secondary impacts behind a newly perforated target and ricochet trajectories are not simulated.
+
+| Set | Targets on the stand | Character of impact |
+| --- | ---: | --- |
+| Paper bullseye | 1 | Small puncture to broad tear |
+| Steel plates | 5 | Light plink, dented clang or tearing perforation |
+| Glass bottles | 7 | Crack, break and scattered fragments |
+| Cardboard silhouette | 1 | Puncture, torn fibers and accumulating damage |
+| Tin cans | 5 | Hollow plink, crumple, hole or split can |
+| Clay discs | 5 | Chip, crack or brittle shatter |
+| Wooden boards | 3 | Shallow mark, splintered hole or broken board |
+| Concrete blocks | 3 | Dust, chip, crater and fracture |
+| Water jugs | 3 | Leaking puncture or broad rupture and spray |
+
+Damage thresholds, nominal thickness choices, hole dimensions and material sounds are authored game approximations. They are not measured ammunition performance, armor certification or a penetration calculator. The response model is separate from flight and visual construction, so future calibration or new target families can change without duplicating the firearm state machine.
+
 ## Hearing, breath, and spotting
 
 Hearing protection starts **off** when the page session begins. **H**, or **Actions → Hearing protection**, starts a visible 0.85-second reach. The filtered mix changes when the cups reach the ears, not when the button is pressed. Worn protection strongly attenuates world reports and reflections and rolls off their high frequencies while retaining close handling detail. Removing it restores the open-ear mix. The equipment state persists through pausing, changing firearms, and starting another scorecard; it is not a saved sound preference. Master volume and category sliders remain under player control.
 
 Hold **Left Shift**, or toggle **Actions → Hold breath**, to reduce aim sway after a short settling period. The on-screen reserve lasts up to 5.5 seconds, drains faster while moving, and takes time to recover. Movement still leaves sway. Exhaustion releases the breath, adds a temporary recovery penalty, and requires releasing the input before another hold. A held key cannot maintain indefinite steady aim. These durations and effects are authored game behavior.
 
-**Z**, or **Actions → Binoculars**, visibly raises binoculars. Their 6–24× magnification changes the actual world camera, so the target, shot holes, and surroundings stay in the same scene. Pan to inspect the target; the wheel or touch magnification buttons change power. Firing and firearm manipulation are blocked while the binoculars are raised. Press Z, Escape, or Sights to lower them. **G** remains the separate plotted scorecard.
+**Z**, or **Actions → Binoculars**, visibly raises binoculars. Their 6–48× magnification changes the actual world camera, so the target, shot holes, and surroundings stay in the same scene. Pan to inspect the target; the wheel or touch magnification buttons change power. Firing and firearm manipulation are blocked while the binoculars are raised. Press Z, Escape, or Sights to lower them. **G** remains the separate plotted scorecard.
 
 ## Rendering and simulation
 
@@ -91,7 +111,7 @@ Handling, ballistics, ammunition capacities in selected configurations, wear, ti
 
 ## Sound design
 
-Version 0.3.0 builds on the locally bundled recordings and Blackpine’s timber-canopy/open-apron responses with firmer rimfire reports, a deeper body for the Boys, Barrett, and musket, and hearing protection integrated into the world-audio graph. Granular hand contacts, fabric and gear movement, breath transitions, and binocular handling are distinct cues, synchronized to the corresponding visible actions. The browser loads the small recording bank from the same site and caches decoded buffers for the session. Live play always has an immediate authored fallback if a file is still loading or fails. Rack previews briefly wait for their selected recording, with cancellation preventing delayed playback after leaving the rack.
+Version 0.4.0 adds material- and damage-aware target sounds to the timed handling and hearing systems. It builds on the locally bundled recordings and Blackpine’s timber-canopy/open-apron responses with firmer rimfire reports, a deeper body for the Boys, Barrett, and musket, and hearing protection integrated into the world-audio graph. Granular hand contacts, fabric and gear movement, breath transitions, and binocular handling are distinct cues, synchronized to the corresponding visible actions. The browser loads the small recording bank from the same site and caches decoded buffers for the session. Live play always has an immediate authored fallback if a file is still loading or fails. Rack previews briefly wait for their selected recording, with cancellation preventing delayed playback after leaving the rack.
 
 | Firearm | Recorded report / handling source |
 | --- | --- |
@@ -115,7 +135,7 @@ The rack shows source information for the selected firearm. Full authors, licens
 
 Opening, closing and a complete cycle remain separate events. A manual firearm does not cycle or drop a case just because it fired. Case landing follows an actual spent/live ejection; BBs and muskets never produce cartridge-case sounds. The Garand's final report is ordered before its clip ping. Trigger reasons distinguish a blocked or uncocked action from an empty cocked action, so a prevented action cannot invent a full striker drop. Quiet sight raising/lowering, inspection, scope adjustment, breath transitions, hearing-protection movement, binocular handling and distance-driven footsteps fill out close handling. A timed action emits each contact once; completion does not replay the whole mechanism or create a second ejected case.
 
-The covered firing line uses short stereo reflections and a restrained diffuse tail; walking beyond the actual roof edge crossfades toward a sparse outdoor response. These are reusable authored response kernels, not sound-wave tracing or measured impulse responses. Neighboring reports and target impacts use listener-relative direction, 3D distance, high-frequency loss and propagation time. Steel rings, paper tears, glass breaks and earth/wood impacts have distinct responses.
+The covered firing line uses short stereo reflections and a restrained diffuse tail; walking beyond the actual roof edge crossfades toward a sparse outdoor response. These are reusable authored response kernels, not sound-wave tracing or measured impulse responses. Neighboring reports and target impacts use listener-relative direction, 3D distance, high-frequency loss and propagation time. Steel contact and resonance now follow plink, dent and perforation outcomes: a light strike rings differently from a deep dent or a tearing punch-through, and damaged plates sustain less clean resonance. Paper, cardboard, hollow tin, brittle glass/clay, wood, concrete and water have separate transient and debris layers. These new impact sounds are authored, with distance, hearing protection, muting and voice limits preserved.
 
 **Settings → Sound & space** separates Master, Your shots, Handling & footsteps, Target impacts, Other shooters, Wind & range ambience, and Echo & reverberation. Standard, Wide and Night modes adjust dynamics without changing the saved master slider. Existing preferences are retained as new defaults are added. A muted category gates both the direct sound and its reverberation, including tails already playing.
 
@@ -147,4 +167,4 @@ Render static deployment settings:
 | Publish directory | `games/downsight/public` |
 | Runtime server / database | None |
 
-Source modules separate firearm state (`sim.mjs`), handling timelines (`handling.mjs`), breath (`breath.mjs`), equipment (`equipment.mjs`), binding migration (`bindings.mjs`), content, ballistic flight, range construction, firearm models, graphics policy, audio, effects, and the application controller. Keep future feature work aligned with the shared performance guide.
+Source modules separate target response and bounded damage history (`target-response.mjs`), impact sound plans (`impact-audio.mjs`), firearm state (`sim.mjs`), handling timelines (`handling.mjs`), breath (`breath.mjs`), equipment (`equipment.mjs`), binding migration (`bindings.mjs`), content, ballistic flight, range construction, firearm models, graphics policy, audio, effects, and the application controller. Keep future feature work aligned with the shared performance guide.

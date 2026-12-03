@@ -1,5 +1,6 @@
 import {createShotPlan, createMechanicalPlan, createHandlingCuePlan, getWeaponAudioProfile} from './audio-profiles.mjs';
 import {createReverbImpulse, rangeEnvironment, sourceSpatial} from './audio-environments.mjs';
+import {createImpactPlan} from './impact-audio.mjs';
 
 // Authored layers and locally bundled recordings share one bounded audio graph.
 // The game's event state decides when sounds occur; audio never changes it.
@@ -199,12 +200,13 @@ export class RangeAudio {
     this.settings = {...settings}; this.contextFactory = contextFactory; this.context = null; this.active = false; this.previewing = false; this.disposed = false;
     this.sources = new Set(); this.voices = new Set(); this.maxSources = 64; this.maxVoices = 16; this.variations = new Map();
     this.playedShots = 0; this.playedMechanical = 0; this.playedFoley = 0; this.playedRecorded = 0; this.previewCount = 0; this.lastWeaponId = null; this.lastAction = null; this.lastFoley = null; this.previewSerial = 0;
+    this.playedImpacts = 0; this.lastImpact = null;
     this.hearingProtection = false; this.hearingTransitionSeconds = .28; this.hearingTransitionUntil = 0; this.playedHandlingCues = 0; this.lastHandlingCue = null;
     this.listener = {x: 0, y: 1.65, z: 3.5, yaw: 0}; this.environment = rangeEnvironment(this.listener); this.acousticMix = -1; this.channels = {}; this.impulses = {}; this.sampleBank = sampleBank || null;
     this._visibility = () => { if (hidden()) { this.stopPreview(); this._suspend(); } else if (this.active) this._resume(); };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this._visibility);
   }
-  get snapshot() { return {state: this.context?.state || 'unavailable', active: this.active, previewing: this.previewing, voices: this.voices.size, sources: this.sources.size, maxSources: this.maxSources, maxVoices: this.maxVoices, playedShots: this.playedShots, playedMechanical: this.playedMechanical, playedFoley: this.playedFoley, playedRecorded: this.playedRecorded, playedHandlingCues:this.playedHandlingCues, lastHandlingCue:this.lastHandlingCue, previewCount: this.previewCount, lastWeaponId: this.lastWeaponId, lastAction: this.lastAction, lastFoley: this.lastFoley, environment: {...this.environment}, dynamicRange: dynamicsName(this.settings.dynamicRange), hearingProtection:{worn:this.hearingProtection,worldGain:this.hearingProtection?HEARING_PROTECTION_MIX.shot.gain:1,worldCutoffHz:this.hearingProtection?HEARING_PROTECTION_MIX.shot.cutoff:18000,transitionSeconds:this.hearingTransitionSeconds,transitioning:!!this.context&&this.context.currentTime<this.hearingTransitionUntil}, samples: this.sampleBank?.snapshot || {loaded: 0, total: 0, failed: 0, loading: false}, lastSpatial: this.lastSpatial ? {...this.lastSpatial} : null}; }
+  get snapshot() { return {state: this.context?.state || 'unavailable', active: this.active, previewing: this.previewing, voices: this.voices.size, sources: this.sources.size, maxSources: this.maxSources, maxVoices: this.maxVoices, playedShots: this.playedShots, playedMechanical: this.playedMechanical, playedFoley: this.playedFoley, playedImpacts: this.playedImpacts, lastImpact: this.lastImpact ? {...this.lastImpact} : null, playedRecorded: this.playedRecorded, playedHandlingCues:this.playedHandlingCues, lastHandlingCue:this.lastHandlingCue, previewCount: this.previewCount, lastWeaponId: this.lastWeaponId, lastAction: this.lastAction, lastFoley: this.lastFoley, environment: {...this.environment}, dynamicRange: dynamicsName(this.settings.dynamicRange), hearingProtection:{worn:this.hearingProtection,worldGain:this.hearingProtection?HEARING_PROTECTION_MIX.shot.gain:1,worldCutoffHz:this.hearingProtection?HEARING_PROTECTION_MIX.shot.cutoff:18000,transitionSeconds:this.hearingTransitionSeconds,transitioning:!!this.context&&this.context.currentTime<this.hearingTransitionUntil}, samples: this.sampleBank?.snapshot || {loaded: 0, total: 0, failed: 0, loading: false}, lastSpatial: this.lastSpatial ? {...this.lastSpatial} : null}; }
   setSampleBank(bank) { this.sampleBank = bank; if (this.context) this._loadSamples(); return this; }
   _loadSamples() { if (this.sampleBank?.load && this.context) try { Promise.resolve(this.sampleBank.load(this.context)).catch(() => {}); } catch {} }
   setListener(position = {}) {
@@ -423,16 +425,14 @@ export class RangeAudio {
   }
   impact(material = 'paper', distance = 0, score = 0, options = {}) {
     if (!this._ready()) return false;
-    const noise = (at, duration, gain, frequency, filter = 'bandpass') => ({kind: 'noise', at, duration, gain, frequency, filter, q: .8});
-    const tone = (at, duration, gain, frequency, endFrequency) => ({kind: 'tone', at, duration, gain, frequency, endFrequency});
-    let layers;
-    if (material === 'steel' || material === 'metal') layers = [noise(0, .025, .18, 2400), tone(0, .55, .095, score >= 9 ? 1140 : 860, score >= 9 ? 1100 : 825), tone(0, .33, .05, 1540, 1510)];
-    else if (material === 'paper') layers = [noise(0, .038, .12, 1900, 'highpass')];
-    else if (material === 'wood') layers = [noise(0, .065, .13, 670), tone(0, .07, .03, 170, 100)];
-    else if (material === 'glass') layers = [noise(0, .025, .15, 4900, 'highpass'), noise(.023, .15, .07, 3300), tone(.012, .12, .026, 3400, 3150)];
-    else layers = [noise(0, .085, .09, 430, 'lowpass')];
+    const variation = this._variation(`impact-${material}`, options.response?.outcome || 'contact');
+    const plan = createImpactPlan(material, {response: options.response, variation, score});
+    if (!plan) return false;
     const d = options.position ? sourceSpatial(options.position, this.listener).distance : Math.max(0, number(distance)), boost = (1 + d * .045) / (1 + d * .015);
-    return this._play({weaponId: `impact-${material}`, layers: layers.map(layer => ({...layer, gain: layer.gain * boost})), duration: .57, echo: material === 'steel' || material === 'metal' ? .13 : .035}, {...options, distance: d, priority: 1, category: 'impact'});
+    if (!this._play({...plan, layers: plan.layers.map(layer => ({...layer, gain: layer.gain * boost}))}, {...options, distance: d, priority: 1, category: 'impact'})) return false;
+    this.playedImpacts++;
+    this.lastImpact = {material: plan.material, outcome: plan.outcome, strength: plan.strength, ring: plan.ring, perforated: plan.perforated, destroyed: plan.destroyed};
+    return true;
   }
   _destroyGraph() {
     const c = this.context; for (const voice of [...this.voices]) voice.handle.stop(); this.voices.clear(); this.sources.clear();

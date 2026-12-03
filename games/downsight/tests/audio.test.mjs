@@ -530,3 +530,33 @@ test('operation cues and breathing/optics foley route without replaying recorded
   assert.equal(audio.snapshot.sources,0);
   audio.dispose();
 });
+
+test('resolved target contacts preserve spatial arrival, protection and read-only impact diagnostics',async()=>{
+  const {audio,context}=audioWith({volume:.7,ambientVolume:0,ambienceVolume:0});await audio.unlock();
+  audio.setHearingProtection(true,{immediate:true});
+  const response={material:'steel',outcome:'perforate',strength:.9,ring:.15,debris:.7,impulse:.6,remainingIntegrity:.4,perforated:true,destroyed:false};
+  assert.equal(audio.impact('steel',100,10,{position:{x:0,y:1.65,z:-96.5},response}),true);
+  const voice=[...audio.voices].at(-1),earliest=Math.min(...voice.handle.sources.map(source=>source.startedAt));
+  assert.ok(Math.abs(earliest-(.005+100/343))<1e-9,'target arrival must retain propagation delay');
+  assert.equal(voice.category,'impact');assert.equal(audio.channels.impact.hearingGain.gain.value,.34);
+  assert.equal(audio.snapshot.playedImpacts,1);assert.deepEqual(audio.snapshot.lastImpact,{material:'steel',outcome:'perforate',strength:.9,ring:.15,perforated:true,destroyed:false});
+  const copy=audio.snapshot.lastImpact;copy.outcome='dent';assert.equal(audio.snapshot.lastImpact.outcome,'perforate');
+  context.finishSources();audio.dispose();
+});
+
+test('material damage cannot bypass impact mute, invent contact through a hole, or exceed source budgets',async()=>{
+  const {audio}=audioWith({volume:1,impactVolume:1,ambientVolume:0,ambienceVolume:0});await audio.unlock();
+  const response={material:'water',outcome:'burst',strength:1,ring:0,debris:1,impulse:1,destroyed:true};
+  assert.equal(audio.impact('water',25,10,{response:{...response,outcome:'pass-through'}}),false);
+  assert.equal(audio.impact('water',25,10,{response:{...response,strength:0}}),false);
+  assert.equal(audio.snapshot.playedImpacts,0);assert.equal(audio.snapshot.sources,0);
+  for(let i=0;i<70;i++){
+    assert.equal(audio.impact('water',25,10,{response}),true);
+    assert.ok(audio.snapshot.sources<=64&&audio.snapshot.voices<=16);
+  }
+  audio.updateSettings({impactVolume:0});assert.equal(audio.snapshot.sources,0);
+  const count=audio.snapshot.playedImpacts;
+  assert.equal(audio.impact('steel',25,10,{response:{material:'steel',outcome:'perforate',strength:1,ring:.1}}),false);
+  assert.equal(audio.snapshot.playedImpacts,count);
+  audio.dispose();
+});

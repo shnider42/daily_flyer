@@ -143,6 +143,62 @@ export async function runAcousticChecks(){
       assert(cues.metrics.finite&&cues.metrics.rms>1e-6&&cues.metrics.peak<.3,'staged contacts invalid');
       return {rows,handlingCues:cues.snapshot.playedHandlingCues};
     });
+    await check('Steel BB plinks, dents and perforations render different levels and damaged plate tails',async()=>{
+      const responses=[
+        {material:'steel',outcome:'plink',strength:.035,impulse:.015,ring:.82,debris:.01,remainingIntegrity:.99,thicknessMm:8,grade:'mild'},
+        {material:'steel',outcome:'dent',strength:.55,impulse:.45,ring:.86,debris:.08,remainingIntegrity:.82,thicknessMm:8,grade:'mild'},
+        {material:'steel',outcome:'perforate',strength:.95,impulse:.9,ring:.14,debris:.75,remainingIntegrity:.38,thicknessMm:8,grade:'mild',perforated:true},
+      ];
+      const rows=[];
+      for(const response of responses){
+        const r=await render({dynamicRange:'wide',reverbVolume:0},audio=>assert(audio.impact('steel',0,10,{response}),`missing ${response.outcome}`),{seconds:1.3});
+        assert(r.metrics.finite&&r.metrics.rms>1e-6&&r.metrics.peak<.951,`invalid ${response.outcome} output`);
+        assert(r.snapshot.lastImpact?.outcome===response.outcome,'resolved outcome did not reach the audio route');
+        rows.push({outcome:response.outcome,...r.metrics,lateRms:metrics(r.buffer,.3,.85).rms});
+      }
+      const [plink,dent,perforation]=rows;
+      assert(dent.peak>plink.peak*2&&perforation.peak>plink.peak*2,'BB contact is not clearly quieter than deforming or punching through steel');
+      assert(dent.lateRms>Math.max(1e-6,perforation.lateRms*5),'punctured plate retains the intact dent ring');
+      return {conditions:'Authored responses at equal distance; dry Wide mix. Relative PCM levels are not calibrated impact SPL.',rows};
+    });
+    await check('Paper, card, tin, glass, clay, timber, concrete and water render distinct impact textures',async()=>{
+      const rows=[],buffers=[];
+      for(const [material,outcome] of [['paper','tear'],['cardboard','tear'],['tin','split'],['glass','shatter'],['ceramic','shatter'],['wood','split'],['concrete','crack'],['water','burst']]){
+        const response={material,outcome,strength:.7,impulse:.65,ring:.2,debris:.7,remainingIntegrity:.35};
+        const r=await render({dynamicRange:'wide',reverbVolume:0},audio=>assert(audio.impact(material,0,0,{response}),`missing ${material}`),{seconds:1.3});
+        assert(r.metrics.finite&&r.metrics.rms>1e-6&&r.metrics.peak<.951,`${material}: silent, non-finite or excessive output`);
+        assert(metrics(r.buffer,1).peak<1e-5,`${material}: unbounded debris or fluid tail`);
+        rows.push({material,outcome,...r.metrics});buffers.push(r.buffer);
+      }
+      let minimumNormalizedDifference=Infinity;
+      for(let i=0;i<buffers.length;i++)for(let j=i+1;j<buffers.length;j++){
+        let sum=0,count=0;
+        for(let channel=0;channel<2;channel++){
+          const a=buffers[i].getChannelData(channel),b=buffers[j].getChannelData(channel);
+          for(let n=0;n<a.length;n++){sum+=(a[n]/rows[i].peak-b[n]/rows[j].peak)**2;count++;}
+        }
+        const normalized=Math.sqrt(sum/count);minimumNormalizedDifference=Math.min(minimumNormalizedDifference,normalized);
+        assert(normalized>.003,`${rows[i].material}/${rows[j].material}: texture is only a gain change`);
+      }
+      return {rows,minimumNormalizedDifference};
+    });
+    await check('Resolved impacts preserve protection, category mute, propagation and silent passage through holes',async()=>{
+      const response={material:'steel',outcome:'perforate',strength:.9,impulse:.85,ring:.12,debris:.8,remainingIntegrity:.3,perforated:true};
+      const event=(worn=false,position)=>audio=>{audio.setHearingProtection(worn,{immediate:true});audio.impact('steel',0,10,{response,position});};
+      const open=await render({dynamicRange:'wide',reverbVolume:1},event()),protectedImpact=await render({dynamicRange:'wide',reverbVolume:1},event(true));
+      const protectionRatio=protectedImpact.metrics.rms/open.metrics.rms;
+      assert(protectionRatio>.01&&protectionRatio<.4&&protectedImpact.metrics.peak<open.metrics.peak,'damaged-target sound bypasses hearing protection');
+      const muted=[];
+      for(const settings of [{volume:0},{impactVolume:0}]){
+        const r=await render({...settings,reverbVolume:1},event());assert(r.metrics.peak===0,'resolved contact or debris bypasses mute');muted.push(r.metrics.peak);
+      }
+      const distant=await render({dynamicRange:'wide',reverbVolume:0},event(false,{x:0,y:1.65,z:-96.5}));
+      assert(metrics(distant.buffer,0,.28).peak===0,'100m contact arrived before sound propagation');
+      assert(distant.metrics.rms>1e-6&&distant.metrics.peak<open.metrics.peak,'distant contact lost its distance response');
+      const passage=await render({},audio=>assert(!audio.impact('steel',0,10,{response:{...response,outcome:'pass-through'}}),'existing hole invented contact'));
+      assert(passage.metrics.peak===0&&passage.snapshot.playedImpacts===0,'passage generated target audio');
+      return {protectionRatio,mutedPeaks:muted,distant:distant.metrics,propagationDistance:distant.snapshot.lastSpatial.distance,passagePeak:passage.metrics.peak};
+    });
     await check('Missing audio assets retain immediate authored sound without late replay',async()=>{
       const {AUDIO_SAMPLE_MANIFEST,WEAPON_SAMPLE_MAP}=await import('./audio-samples.mjs');
       const bank=new RecordedSampleBank(AUDIO_SAMPLE_MANIFEST,WEAPON_SAMPLE_MAP,{fetcher:async()=>({ok:false})});

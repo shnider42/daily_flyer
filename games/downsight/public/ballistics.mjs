@@ -38,15 +38,29 @@ export class ShotSimulation {
       const p=this.projectiles[i];let remaining=dt,finished=false;
       while(remaining>1e-6&&!finished){
         const step=Math.min(remaining,1/120),prev=p.position,n=advance(prev,p.velocity,step,p.shot.weapon.drag);
-        p.position=n.position;p.velocity=n.velocity;p.age+=step;p.shot.elapsed=Math.max(p.shot.elapsed,p.age);p.travel+=Math.hypot(n.position.x-prev.x,n.position.y-prev.y,n.position.z-prev.z);
+        const segmentLength=Math.hypot(n.position.x-prev.x,n.position.y-prev.y,n.position.z-prev.z);
         const hit=world.hitTest(prev,n.position);
         if(hit){
-          const result=world.impact(hit,p.shot.weapon)||{};
+          const hitDistance=Number.isFinite(hit.distance)?hit.distance:hit.point?Math.hypot(hit.point.x-prev.x,hit.point.y-prev.y,hit.point.z-prev.z):segmentLength;
+          const fraction=Math.max(0,Math.min(1,hitDistance/(segmentLength||1))),impactFlight=advance(prev,p.velocity,step*fraction,p.shot.weapon.drag);
+          p.position=hit.point?{x:hit.point.x,y:hit.point.y,z:hit.point.z}:impactFlight.position;p.velocity=impactFlight.velocity;p.age+=step*fraction;p.travel+=segmentLength*fraction;
+          p.shot.elapsed=Math.max(p.shot.elapsed,p.age);
+          const context={velocity:{...p.velocity},normal:hit.normal?{x:hit.normal.x,y:hit.normal.y,z:hit.normal.z}:undefined,travel:p.travel,localX:hit.localX,localY:hit.localY,shotId:p.shot.id,pelletCount:p.shot.weapon.pellets||1};
+          const result=world.impact(hit,p.shot.weapon,context)||{};
+          if(result.response?.contact===false||result.response?.outcome==='pass-through'){
+            // A target may have broken or opened since collision selection. A
+            // rejected contact is empty space, with no score, flash or sound.
+            p.position=n.position;p.velocity=n.velocity;p.age+=step*(1-fraction);p.travel+=segmentLength*(1-fraction);p.shot.elapsed=Math.max(p.shot.elapsed,p.age);
+            remaining-=step;continue;
+          }
           const targetHit=Boolean(hit.target);
           p.shot.hit ||= targetHit;p.shot.score=Math.max(p.shot.score,result.score??hit.score??0);
-          const info={...hit,...result,flightTime:p.age,shotId:p.shot.id,weapon:p.shot.weapon,targetHit};
+          const info={...hit,...result,flightTime:p.age,shotId:p.shot.id,weapon:p.shot.weapon,targetHit,impactVelocity:{...p.velocity},travel:p.travel};
           if(targetHit)p.shot.impacts.push(info);this.onImpact(info,p.shot);finished=true;
-        }else if(p.age>8||p.travel>1100||p.position.y < -10)finished=true;
+        }else{
+          p.position=n.position;p.velocity=n.velocity;p.age+=step;p.travel+=segmentLength;p.shot.elapsed=Math.max(p.shot.elapsed,p.age);
+          if(p.age>8||p.travel>1100||p.position.y < -10)finished=true;
+        }
         remaining-=step;
       }
       if(finished){this.projectiles.splice(i,1);p.shot.remaining--;if(!p.shot.remaining){this.shots.delete(p.shot.id);this.onComplete(p.shot);}}

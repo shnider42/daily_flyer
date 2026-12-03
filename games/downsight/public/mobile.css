@@ -116,3 +116,8 @@ body.touch.is-muzzle-handling #player-status{left:max(14px,env(safe-area-inset-l
 @media(max-height:550px) and (orientation:landscape){
   body.touch.is-muzzle-handling #player-status{left:max(20px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top) + 66px);width:min(230px,30vw)}
 }
+
+@media(max-height:550px) and (orientation:landscape){
+  body.touch.is-binoculars #player-status{left:max(20px,env(safe-area-inset-left));width:min(230px,30vw)}
+  body.touch #binocular-target-summary{font-size:10px;margin-top:3px}
+}

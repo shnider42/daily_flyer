@@ -46,9 +46,11 @@ test('equipment timings are consistent across frame rates and zoom remains bound
   one.toggleHearingProtection(); many.toggleHearingProtection();
   one.tick(1); for (let i = 0; i < 120; i++) many.tick(1 / 120);
   assert.deepEqual(one.snapshot, many.snapshot);
-  one.changeZoom(100); assert.equal(one.snapshot.binocularZoom, 24);
+  one.changeZoom(100); assert.equal(one.snapshot.binocularZoom, 48);
   one.changeZoom(-100); assert.equal(one.snapshot.binocularZoom, 6);
   one.changeZoom(NaN); assert.equal(one.snapshot.binocularZoom, 6);
-  assert.ok(opticalFov(76, 24) < opticalFov(76, 8));
+  assert.ok(opticalFov(76, 48) < opticalFov(76, 24));
+  const halfAngle = degrees => Math.tan(degrees * Math.PI / 360);
+  assert.ok(Math.abs(halfAngle(opticalFov(76, 24)) / halfAngle(opticalFov(76, 48)) - 2) < 1e-10);
   assert.ok(Math.abs(opticalFov(76, 1) - 76) < 1e-10);
 });

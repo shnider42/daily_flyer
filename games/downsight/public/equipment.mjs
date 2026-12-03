@@ -51,7 +51,7 @@ export class RangeEquipment {
   }
   changeZoom(amount) {
     if (!Number.isFinite(amount)) return false;
-    const next = clamp(this.binocularZoom + amount, 6, 24);
+    const next = clamp(this.binocularZoom + amount, 6, 48);
     if (next === this.binocularZoom) return false;
     this.binocularZoom = next;
     this._events.push({type: 'binocular-zoom', zoom: next});
