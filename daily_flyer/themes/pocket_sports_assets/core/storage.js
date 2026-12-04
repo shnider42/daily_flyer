@@ -1,3 +1,5 @@
+import { SPORTS_TOUCH_DEFAULTS, normalizeSportsSettings } from "../dfe-controls/layout.mjs";
+
 export function defaultCameraSettings(touch = false) {
   return { mode: touch ? "follow" : "full", zoom: 1.45, focus: "play", minimap: true };
 }
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS = {
   guidance: true,
   reduced: false,
   leftHanded: false,
+  soccerTouch: { ...SPORTS_TOUCH_DEFAULTS },
   camera: {
     hockey: defaultCameraSettings(),
     soccer: defaultCameraSettings(),
@@ -80,6 +83,15 @@ export function loadSettings() {
     ...s,
     crowd: Number.isFinite(Number(s.crowd)) ? Math.max(0, Math.min(1, Number(s.crowd))) : DEFAULT_SETTINGS.crowd,
     keys,
+    // Adopt the shared controls without losing old sizes, sensitivity or sides.
+    // Hockey retains its separate, legacy flat preferences.
+    soccerTouch: normalizeSportsSettings({
+      moveSize: s.stick,
+      buttonSize: s.buttons,
+      sensitivity: s.sensitivity,
+      leftHanded: s.leftHanded,
+      ...(s.soccerTouch && typeof s.soccerTouch === "object" ? s.soccerTouch : {}),
+    }),
     camera: {
       hockey: sanitizeCameraSettings(s.camera?.hockey, touch),
       soccer: sanitizeCameraSettings(s.camera?.soccer, touch),

@@ -1,0 +1,76 @@
+/* Soccer adopts the DFE sports profile. Its existing action pairs stay put. */
+#touch-safe-area { position:fixed; visibility:hidden; pointer-events:none; width:0; height:0; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+body.soccer-touch { --dfe-touch-ink:#f6f7e9; --dfe-touch-accent:#e2f5b5; --dfe-touch-fill:#14271fc4; --dfe-touch-line:#d7e9dba6; }
+body.soccer-touch #game { position:relative; max-width:none; padding-left:0; padding-right:0; }
+body.soccer-touch #game .game-stage { width:100%; margin:0; height:100%; }
+body.soccer-touch #controls { position:absolute; inset:0; width:100%; height:100%; display:block; padding:0; border:0; background:none; pointer-events:none; touch-action:auto; z-index:4; }
+body.soccer-touch #controls .move-control,
+body.soccer-touch #controls .action-controls,
+body.soccer-touch #controls .center-control { display:contents; pointer-events:none; }
+body.soccer-touch #controls #stick { position:absolute; margin:0; background:radial-gradient(circle,#1c3b2b88 25%,#13281bba); border:1px solid var(--dfe-touch-line); opacity:var(--dfe-touch-opacity); pointer-events:auto; transition:opacity .12s,background .12s; }
+body.soccer-touch #stick .cross { display:none; }
+body.soccer-touch #knob { position:absolute; left:32%; top:32%; width:36%; height:36%; background:#e0efcf70; border:1px solid #f5f8e0c7; box-shadow:0 2px 6px #0004; }
+body.soccer-touch #stick::after { width:var(--touch-dead-zone); height:var(--touch-dead-zone); border:1px dashed #eff7d9b0; border-radius:50%; background:transparent; }
+body.soccer-touch #controls .action-controls .action,
+body.soccer-touch #controls .center-control #sprint,
+body.soccer-touch #controls .center-control #switch { position:absolute; min-width:44px; min-height:44px; margin:0; padding:2px; background:var(--dfe-touch-fill); opacity:var(--dfe-touch-opacity); color:var(--dfe-touch-ink); border:1.5px solid var(--face-color,var(--dfe-touch-line)); box-shadow:0 2px 6px #0003; filter:none; gap:1px; letter-spacing:0; pointer-events:auto; touch-action:none; transition:opacity .12s,background .12s,border-color .12s; }
+body.soccer-touch #controls .action-controls .action { border-radius:50%; }
+body.soccer-touch #controls .center-control #sprint,
+body.soccer-touch #controls .center-control #switch { border-radius:12px; font:700 12px/1.15 system-ui,sans-serif; }
+body.soccer-touch #controls .button-letter,
+.touch-preview .button-letter { font:800 clamp(18px,calc(var(--button) * .37),28px)/1 system-ui,sans-serif; }
+body.soccer-touch #controls .action-label,
+.touch-preview .action-label { font:700 clamp(10px,calc(var(--button) * .19),14px)/1.1 system-ui,sans-serif; white-space:nowrap; }
+body.soccer-touch #controls kbd { display:none; }
+body.soccer-touch #controls .dfe-touch-button.held,
+body.soccer-touch #controls .dfe-touch-button.pressed,
+body.soccer-touch #controls .center-control #sprint.held,
+body.soccer-touch #controls .center-control #sprint.pressed,
+body.soccer-touch #controls .center-control #switch.held,
+body.soccer-touch #controls .center-control #switch.pressed,
+body.soccer-touch #controls #stick.held,
+body.soccer-touch #controls #stick.pressed { opacity:1; background:#365c42d9; border-color:#f2ffd8; box-shadow:0 0 0 2px #e6ffd330; }
+body.soccer-touch #controls .action.unavailable:not(.held):not(.pressed) { opacity:var(--dfe-touch-opacity); border-style:dashed; }
+body.soccer-touch #controls .center-control>span { display:none; }
+body.soccer-touch #controls .center-control .stamina { position:absolute; margin:0; border-radius:2px; pointer-events:none; opacity:var(--dfe-touch-opacity); background:#122c25b0; }
+body.soccer-touch #move-caption { position:absolute; display:block; margin:0; text-align:center; pointer-events:none; font:600 10px/1.2 system-ui,sans-serif; letter-spacing:0; color:#f2f7e6; opacity:var(--dfe-touch-opacity); text-shadow:0 1px 3px #000; }
+body.soccer-touch .scoreboard { padding-left:max(48px,env(safe-area-inset-left)); padding-right:max(48px,env(safe-area-inset-right)); position:relative; z-index:5; }
+body.soccer-touch .pause-button { left:max(10px,env(safe-area-inset-left)); }
+body.soccer-touch .sound-button { right:max(10px,env(safe-area-inset-right)); }
+body.soccer-touch .play-status { top:8px; bottom:auto; pointer-events:none; }
+body.soccer-touch .play-status span { background:#10251e88; font-size:11px; }
+body.soccer-touch .camera-map { opacity:.8; }
+body.soccer-touch .camera-map:focus-within,
+body.soccer-touch .camera-map:hover { opacity:1; }
+body.soccer-touch .desktop-hint { grid-row:3; font-size:11px; }
+body.soccer-touch #dialog-content { padding:22px; }
+body.soccer-touch .settings-group h3 { font-size:14px; }
+body.soccer-touch .setting { font-size:14px; gap:12px; margin-bottom:10px; }
+body.soccer-touch .setting output { font-size:13px; display:block; margin:4px 0 0; }
+body.soccer-touch .setting input[type=range] { min-height:44px; width:46%; margin:0; touch-action:auto; }
+body.soccer-touch .setting input[type=checkbox] { width:26px; height:26px; margin:9px; }
+body.soccer-touch .setting select { min-height:44px; font-size:14px; }
+body.soccer-touch .settings-tip,
+body.soccer-touch .dialog-subtitle { font-size:13px; }
+body.soccer-touch .secondary { min-height:44px; font-size:13px; }
+body.soccer-touch .binding { min-height:44px; font-size:14px; }
+.touch-preview { position:relative; width:100%; height:300px; overflow:hidden; border:1px solid #6f8d674d; border-radius:10px; background:repeating-linear-gradient(90deg,#244b32 0,#244b32 42px,#284f35 42px,#284f35 84px); --dfe-touch-fill:#14271fc4; --dfe-touch-accent:#e2f5b5; --dfe-touch-line:#d7e9dba6; }
+.touch-preview * { pointer-events:none!important; user-select:none; }
+.touch-preview-note { position:absolute; left:12px; top:12px; font:600 11px/1.4 system-ui,sans-serif; letter-spacing:.03em; color:#eef4d9; }
+.touch-preview-line { position:absolute; left:0; right:0; top:47%; height:1px; background:#d6e9cd55; }
+.touch-preview-circle { position:absolute; left:calc(50% - 36px); top:calc(47% - 36px); height:72px; width:72px; border:1px solid #d6e9cd55; border-radius:50%; }
+.touch-preview .touch-preview-face { border-radius:50%; border-color:var(--face-color); gap:1px; padding:2px; }
+.touch-preview .face-a { --face-color:#83d76b; }.touch-preview .face-b { --face-color:#ff7876; }.touch-preview .face-x { --face-color:#78baff; }.touch-preview .face-y { --face-color:#f8d86a; }
+.touch-preview .button-letter { color:var(--face-color); display:block; }
+.touch-preview .touch-preview-utility { font:700 12px/1.15 system-ui,sans-serif; }
+.touch-preview .dfe-touch-stick { background:#163121aa; }
+.touch-dead-zone { position:absolute; width:var(--touch-dead-zone); height:var(--touch-dead-zone); border:1px dashed #eff7d9b0; border-radius:50%; z-index:2; }
+@media(max-width:380px) {
+  body.soccer-touch #dialog-content { padding:16px; }
+  body.soccer-touch .setting { font-size:13px; }
+  body.soccer-touch .scoreboard { gap:12px; }
+  body.soccer-touch .score-team { gap:6px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  body.soccer-touch #controls .dfe-touch-button,body.soccer-touch #controls #stick { transition:none; }
+}

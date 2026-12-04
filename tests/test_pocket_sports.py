@@ -40,7 +40,7 @@ class CatalogueTests(unittest.TestCase):
     def test_routes_and_assets(self):
         for path in ['/hockey/','/soccer/']:
             self.assertEqual(self.client.get(path).status_code,302)
-        for path in ['/sports/','/sports/app.js','/sports/core/engine.js','/sports/sports/football.js','/pocket_sports_assets/core/pgi-controls.js','/pocket_sports_assets/core/device-audio.js']:
+        for path in ['/sports/','/sports/app.js','/sports/core/engine.js','/sports/sports/football.js','/pocket_sports_assets/core/pgi-controls.js','/pocket_sports_assets/core/device-audio.js', '/sports/core/touch-controls.js', '/sports/touch-controls.css', '/sports/dfe-controls/input.mjs', '/sports/dfe-controls/layout.mjs', '/sports/dfe-controls/controls.css']:
             with self.client.get(path) as response:
                 self.assertEqual(response.status_code,200)
 if __name__=='__main__':unittest.main()

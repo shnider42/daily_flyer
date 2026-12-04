@@ -9,18 +9,28 @@ class Element {
   constructor() {
     this.listeners = {};
     this.style = {};
-    this.classList = { add() {}, remove() {} };
+    this.classes = new Set();
+    this.captures = new Set();
+    this.classList = {
+      add: (name) => this.classes.add(name),
+      remove: (name) => this.classes.delete(name),
+      contains: (name) => this.classes.has(name),
+    };
   }
   addEventListener(t, f) {
     (this.listeners[t] ??= []).push(f);
   }
-  setPointerCapture() {}
+  setPointerCapture(id) { this.captures.add(id); }
+  hasPointerCapture(id) { return this.captures.has(id); }
+  releasePointerCapture(id) {
+    if (this.captures.delete(id)) this.fire("lostpointercapture", { pointerId: id });
+  }
   getBoundingClientRect() {
     return { left: 0, top: 0, width: 100, height: 100 };
   }
   fire(t, e = {}) {
     for (const f of this.listeners[t] || [])
-      f({ preventDefault() {}, target: { tagName: "BODY" }, ...e });
+      f({ type: t, preventDefault() {}, target: { tagName: "BODY" }, ...e });
   }
 }
 function fixture(options = {}) {
@@ -579,4 +589,90 @@ test("keyboard Y release cannot end a touch-owned dump", () => {
   assert.equal(actions.length, 0);
   els.through.fire("pointerup", { pointerId: 2 });
   assert.equal(actions.length, 1);
+});
+
+test("shared ownership rejects a pointer reused across surfaces and keeps stick feedback accurate", () => {
+  const { i, els, actions } = fixture();
+  els.stick.fire("pointerdown", { pointerId: 1, clientX: 90, clientY: 50 });
+  els.pass.fire("pointerdown", { pointerId: 1 });
+  assert.equal(actions.length, 0, "an owned movement contact cannot also pass");
+  for (const name of ["pressed", "held"]) assert.equal(els.stick.classList.contains(name), true);
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+    els.stick.fire(type, { pointerId: 2 });
+  assert.equal(i.pointer, 1);
+  assert.ok(i.vector().x > .9);
+  assert.equal(els.stick.classList.contains("held"), true);
+  els.shoot.fire("pointerdown", { pointerId: 2 });
+  els.pass.fire("pointerdown", { pointerId: 2 });
+  assert.equal(actions.length, 0, "one shot contact cannot pass simultaneously");
+  i.clear();
+  for (const control of [els.stick, els.shoot]) {
+    assert.equal(control.captures.size, 0);
+    for (const name of ["pressed", "held"]) assert.equal(control.classList.contains(name), false);
+  }
+  els.shoot.fire("pointerup", { pointerId: 2 });
+  assert.equal(actions.length, 0, "clearing the shared owner cannot release a shot");
+});
+
+test("Soccer movement dead zone and sensitivity apply without changing physical sprint travel", () => {
+  const { i, els } = fixture({ input: { footballControls: () => true, autoSprint: () => true } });
+  i.settings.sensitivity = 1.6;
+  i.settings.soccerTouch = { moveDeadZone: .3, sensitivity: 1 };
+  els.stick.fire("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 58, clientY: 50 });
+  assert.equal(i.vector().x, 0);
+  assert.equal(els.knob.style.transform, "translate(8px,0px)", "the knob still follows travel inside the neutral zone");
+  els.stick.fire("pointermove", { pointerId: 1, pointerType: "touch", clientX: 67, clientY: 50 });
+  assert.ok(Math.abs(i.vector().x - 2 / 7) < 1e-12);
+  assert.equal(i.vector().sprint, false);
+  i.settings.soccerTouch.sensitivity = 2;
+  els.stick.fire("pointermove", { pointerId: 1, pointerType: "touch", clientX: 67, clientY: 50 });
+  assert.equal(i.vector().x, 1);
+  assert.equal(i.vector().sprint, false, "sensitivity does not invent full physical stick travel");
+  els.stick.fire("pointermove", { pointerId: 1, pointerType: "touch", clientX: 50, clientY: 15 });
+  assert.equal(i.vector().y, -1, "screen-relative up retains its sign");
+  assert.equal(i.vector().sprint, true);
+});
+
+test("Hockey ignores Soccer touch dead zone and sensitivity preferences", () => {
+  const { i, els } = hockeyFixture();
+  i.settings.sensitivity = 1;
+  i.settings.soccerTouch = { moveDeadZone: .4, sensitivity: 2 };
+  els.stick.fire("pointerdown", { pointerId: 1, clientX: 67, clientY: 50 });
+  assert.ok(Math.abs(i.vector().x - (.5 - .12) / .88) < 1e-12);
+  assert.equal(els.knob.style.transform, "translate(17px,0px)");
+});
+
+for (const type of ["pagehide", "resize", "orientationchange"]) {
+  test(`${type} cancels movement, sprint and shot without a late release action`, () => {
+    const { i, els, actions } = fixture();
+    els.stick.fire("pointerdown", { pointerId: 1, clientX: 95, clientY: 50 });
+    els.sprint.fire("pointerdown", { pointerId: 2 });
+    els.shoot.fire("pointerdown", { pointerId: 3 });
+    window.fire(type);
+    assert.deepEqual(i.vector(), { x: 0, y: 0, sprint: false });
+    for (const name of ["stick", "sprint", "shoot"]) {
+      assert.equal(els[name].captures.size, 0);
+      assert.equal(els[name].classList.contains("held"), false);
+      assert.equal(els[name].classList.contains("pressed"), false);
+    }
+    els.shoot.fire("pointerup", { pointerId: 3 });
+    assert.equal(actions.length, 0);
+    els.shoot.fire("pointerdown", { pointerId: 4 });
+    els.shoot.fire("pointerup", { pointerId: 4 });
+    assert.equal(actions.length, 1, "a deliberate new press works after layout changes");
+  });
+}
+
+test("assistive button clicks remain usable without duplicate pointer clicks", () => {
+  const { els, actions } = fixture();
+  els.pass.fire("click", { detail: 0 });
+  assert.equal(actions.length, 1);
+  els.pass.fire("pointerdown", { pointerId: 2, pointerType: "touch" });
+  els.pass.fire("pointerup", { pointerId: 2, pointerType: "touch" });
+  els.pass.fire("click", { detail: 1 });
+  els.pass.fire("click", { detail: 0, pointerType: "touch" });
+  assert.equal(actions.length, 2);
+  els.shoot.fire("click", { detail: 0 });
+  assert.equal(actions.at(-1)[0], "shoot");
+  assert.equal(actions.length, 3);
 });

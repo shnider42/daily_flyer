@@ -32,7 +32,7 @@ import {
   setSoccerControllers, soccerHumanInputs, soccerSwitchPlayer,
   soccerPossessionControl, soccerControlContext,
 } from "../sports/soccer-controllers.js";
-export const ENGINE_VERSION = "1.8.0";
+export const ENGINE_VERSION = "1.9.0";
 export class Match {
   constructor({
     sport = "hockey",

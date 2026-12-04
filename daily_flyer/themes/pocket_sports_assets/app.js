@@ -7,6 +7,7 @@ import { Arena } from "./core/view.js";
 import { placeSportsMinimap } from "./core/sports-camera.js";
 import { bindMinimapInput } from "./core/minimap-input.js";
 import { Input, matchControlsActive } from "./core/input.js";
+import { applySoccerTouchLayout, touchSettingsMarkup, bindTouchSettings } from "./core/touch-controls.js";
 import { Sound } from "./core/sound.js";
 import { HockeyNetwork } from "./core/hockey-network.js";
 import { SoccerNetwork, soccerShotContext } from "./core/soccer-network.js";
@@ -151,15 +152,17 @@ cameraFollow.addEventListener("keydown", (event) => {
 });
 function positionMinimap() {
   const landscape = matchMedia("(max-height:520px) and (orientation:landscape)").matches;
-  const key = `${landscape}:${field.width}:${field.height}:${innerWidth}:${innerHeight}:${sport}:${settings.stick}:${settings.buttons}:${settings.leftHanded}`;
+  const key = `${landscape}:${field.width}:${field.height}:${innerWidth}:${innerHeight}:${sport}:${settings.stick}:${settings.buttons}:${settings.leftHanded}:${JSON.stringify(settings.soccerTouch)}`;
   if (minimapPlacementKey === key) return;
   minimapPlacementKey = key;
   cameraMap.style.removeProperty("right");
   cameraMap.style.removeProperty("bottom");
-  if (!landscape) return;
+  if (!landscape && sport !== "soccer") return;
   const stage = $("field").getBoundingClientRect();
   const size = cameraMap.getBoundingClientRect();
-  const controls = [...document.querySelectorAll("#controls .move-control, #controls .action-controls, #controls .center-control")]
+  const controls = [...document.querySelectorAll(sport === "soccer"
+    ? "#controls #stick, #controls .action, #controls #switch"
+    : "#controls .move-control, #controls .action-controls, #controls .center-control")]
     .map((element) => element.getBoundingClientRect());
   const placement = placeSportsMinimap(stage, size, controls);
   cameraMap.style.right = `${placement.right}px`;
@@ -250,6 +253,8 @@ function updateControlHint() {
       : "MOVE";
 }
 function applySettings() {
+  input.clear();
+  if (game?.network) matchNetwork.clearInput();
   minimapInput?.cancel();
   minimapPlacementKey = null;
   game?.setTouchAssist(settings.touchAssist);
@@ -281,7 +286,7 @@ function applySettings() {
     "--landscape-action-space",
     buttonSize * 2.55 + 24 + "px",
   );
-  document.body.classList.toggle("left-handed", settings.leftHanded);
+  document.body.classList.toggle("left-handed", sport === "soccer" ? settings.soccerTouch.leftHanded : settings.leftHanded);
   document.body.classList.toggle("reduced", settings.reduced);
   $("sound-toggle").textContent = settings.sound ? "♪" : "×";
   $("sound-toggle").setAttribute(
@@ -299,10 +304,13 @@ function applySettings() {
   const size = Math.max(155, Math.ceil(buttonSize * 2.55 + 20), stickSize + 40);
   $("game").style.setProperty(
     "grid-template-rows",
-    matchMedia("(max-height:520px) and (orientation:landscape)").matches
+    sport === "soccer"
+      ? `${touch ? 56 : 64}px minmax(0,1fr) ${touch ? 0 : 25}px`
+      : matchMedia("(max-height:520px) and (orientation:landscape)").matches
       ? "48px 1fr"
       : `${touch ? 56 : 64}px minmax(0,1fr) ${size}px ${touch ? 0 : 25}px`,
   );
+  applySoccerTouchLayout(settings, sport === "soccer");
   sound.update(game, { paused: paused || (game?.network && networkState.room?.status !== "playing"), menu: $("dialog").open || !game });
 }
 function keyLabel(code) {
@@ -312,6 +320,7 @@ function keyLabel(code) {
 }
 applySettings();
 window.addEventListener("resize", applySettings);
+window.visualViewport?.addEventListener("resize", applySettings);
 function selectSport(next) {
   if (next !== sport) {
     if (matchNetwork.room) matchNetwork.leave();
@@ -589,10 +598,12 @@ function showSettings() {
   modal(
     "CAMERA & CONTROLS",
     `Changes save automatically in this browser.${game?.network && networkState.room?.status === "playing" ? " The online match continues while this menu is open." : ""}`,
-    `${cameraSettingsMarkup()}<div class="settings-group"><h3>YOUR THUMBS</h3>${[
-      ["stick", "Joystick size", 72, 126, 1, "px"],
-      ["buttons", "Action button size", 44, 74, 1, "px"],
-      ["sensitivity", "Stick sensitivity", 0.6, 1.6, 0.1, "×"],
+    `${sport === "soccer" ? touchSettingsMarkup(settings) : ""}${cameraSettingsMarkup()}<div class="settings-group"><h3>${sport === "soccer" ? "GAMEPLAY & SOUND" : "YOUR THUMBS"}</h3>${[
+      ...(sport === "soccer" ? [] : [
+        ["stick", "Joystick size", 72, 126, 1, "px"],
+        ["buttons", "Action button size", 44, 74, 1, "px"],
+        ["sensitivity", "Stick sensitivity", 0.6, 1.6, 0.1, "×"],
+      ]),
       ["assist", game?.network ? "Shot assist · shared online" : "Shot assist", 0, 1, 0.05, ""],
       ...(sport === "hockey" ? [["crowd", "Crowd volume", 0, 1, 0.05, ""]] : []),
     ]
@@ -601,7 +612,7 @@ function showSettings() {
           `<label class="setting"><span>${label}<output id="${id}-out">${settings[id]}${unit}</output></span><input type="range" id="set-${id}" min="${min}" max="${max}" step="${step}" value="${settings[id]}" aria-label="${label}"></label>`,
       )
       .join("")}${sport === "soccer" ? `<label class="setting"><span>Touch assistance</span><input type="checkbox" id="set-touchAssist" aria-describedby="touch-assist-help" ${settings.touchAssist ? "checked" : ""}></label><p class="settings-tip touch-assist-tip" id="touch-assist-help">More time to react and automatic sprinting at the stick’s outer edge.</p>` : ""}${[
-      ["leftHanded", "Swap control sides"],
+      ...(sport === "soccer" ? [] : [["leftHanded", "Swap control sides"]]),
       ["guidance", "Aiming guides"],
       ["sound", sport === "hockey" ? "Arena sound" : "Sound effects"],
       ["reduced", "Reduce animation"],
@@ -633,12 +644,13 @@ function showSettings() {
       )}</div><button class="secondary" id="restore-settings">RESTORE DEFAULTS</button><button class="start-button" id="settings-done"><span>${game ? "RESUME MATCH" : "DONE"}</span><span>→</span></button><a class="sports-home-link" href="/pocket-sports/">← POCKET SPORTS HOME</a>${game ? '<p class="settings-tip">Returning home leaves this match.</p>' : ""}`,
   );
   bindCameraSettings();
+  bindTouchSettings(settings, applySettings);
   $("set-assist").disabled = !!game?.network;
   if (game?.network) {
     $("set-assist").value = game.aimAssist;
     $("assist-out").textContent = game.aimAssist;
   }
-  for (const id of ["stick", "buttons", "sensitivity", "assist", ...(sport === "hockey" ? ["crowd"] : [])])
+  for (const id of ["assist", ...(sport === "hockey" ? ["stick", "buttons", "sensitivity", "crowd"] : [])])
     $("set-" + id).oninput = (e) => {
       settings[id] = +e.target.value;
       $(id + "-out").textContent =
@@ -651,7 +663,7 @@ function showSettings() {
       applySettings();
     };
   for (const id of [
-    "leftHanded",
+    ...(sport === "hockey" ? ["leftHanded"] : []),
     "guidance",
     "sound",
     "reduced",
@@ -813,6 +825,7 @@ function enterMatchView(match) {
   document.body.classList.add("playing");
   $("lobby").classList.add("hidden");
   $("game").classList.remove("hidden");
+  applySettings();
   $("score-home").textContent = game.teams[0].short;
   $("score-away").textContent = game.teams[1].short;
   $("score-home").parentElement.classList.toggle("your-team", !!game.network && game.localSide === 0);
@@ -1003,7 +1016,7 @@ function hud() {
     );
     setActionLabel(
       "through",
-      attacking ? (throwIn ? "LEAD" : "THROUGH") : "KEEPER",
+      attacking ? "LEAD" : "KEEPER",
       attacking
         ? `Y: ${throwIn ? "lead throw to a runner" : "through ball into space"}`
         : "Y: hold to rush the goalkeeper",

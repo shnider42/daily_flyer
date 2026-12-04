@@ -1,5 +1,6 @@
 import { stickInput, protectGameSurface } from "./pgi-controls.js";
 import { clamp } from "./math.js";
+import { TouchController } from "../dfe-controls/input.mjs";
 // Automatic match stoppages keep input tracking alive; only menus, hiding and
 // the end of the match should release held controls.
 export function matchControlsActive(game, paused = false, dialogOpen = false) {
@@ -57,36 +58,34 @@ export class Input {
     this.active = active;
     this.onAction = onAction;
     this.onPause = onPause;
+    this.touch = new TouchController({
+      enabled: () => this.active() && !document.hidden,
+    });
     protectGameSurface(stick);
     [shoot, pass, lob, through, sprint, switcher]
       .filter(Boolean)
       .forEach(protectGameSurface);
-    stick.addEventListener("pointerdown", (e) => {
-      if (
-        !active() ||
-        this.pointer !== null ||
-        (e.pointerType === "mouse" && e.button !== 0)
-      )
-        return;
-      e.preventDefault();
-      this.pointer = e.pointerId;
-      this.stickPointerType = e.pointerType;
-      stick.setPointerCapture(e.pointerId);
-      this.moveStick(e);
+    const resetStick = () => {
+      this.pointer = null;
+      this.stickPointerType = null;
+      this.stickTravel = 0;
+      this.move = { x: 0, y: 0 };
+      stick.classList.remove("held");
+      knob.style.transform = "translate(0px,0px)";
+    };
+    const stickGesture = this.touch.bindGesture(stick, {
+      action: "move",
+      onStart: (e) => {
+        this.pointer = e.pointerId;
+        this.stickPointerType = e.pointerType;
+        stick.classList.add("held");
+        this.moveStick(e);
+      },
+      onMove: (e) => this.moveStick(e),
+      onRelease: resetStick,
+      onCancel: resetStick,
     });
-    stick.addEventListener("pointermove", (e) => {
-      if (e.pointerId === this.pointer) this.moveStick(e);
-    });
-    for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
-      stick.addEventListener(event, (e) => {
-        if (e.pointerId === this.pointer) {
-          this.pointer = null;
-          this.stickPointerType = null;
-          this.stickTravel = 0;
-          this.move = { x: 0, y: 0 };
-          knob.style.transform = "translate(0px,0px)";
-        }
-      });
+    this.bindings.push(stickGesture.cancel);
     this.bind(
       shoot,
       (source) => this.startCharge(source),
@@ -157,54 +156,36 @@ export class Input {
         this.releaseThrough("keyboard:through");
     });
     window.addEventListener("blur", () => this.clear());
+    window.addEventListener("pagehide", () => this.clear());
+    window.addEventListener("resize", () => this.clear());
+    window.addEventListener("orientationchange", () => this.clear());
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) this.clear();
     });
   }
   bind(el, down, up = () => {}, cancel = up) {
     if (!el) return;
-    // Every surface owns one pointer. A different finger (or a stale capture
-    // event) must never end the current press on this or another surface.
-    let owner = null;
-    const finish = (e, cancelled) => {
-      if (owner === null || e.pointerId !== owner) return;
-      const source = `pointer:${owner}`;
-      owner = null; // implicit lostpointercapture after pointerup is now a no-op
-      el.classList.remove("held");
-      (cancelled ? cancel : up)(source);
-    };
-    el.addEventListener("pointerdown", (e) => {
-      if (
-        !this.active() ||
-        owner !== null ||
-        (e.pointerType === "mouse" && e.button !== 0)
-      )
-        return;
-      e.preventDefault();
-      owner = e.pointerId;
-      el.setPointerCapture(e.pointerId);
-      el.classList.add("held");
-      this.notePointer(e);
-      down(`pointer:${owner}`);
+    // The shared owner handles capture and cancellation. Sport-specific charge
+    // and possession rules remain attached to the original press source.
+    const gesture = this.touch.bindGesture(el, {
+      getContext: (e) => Number.isFinite(e.pointerId) && e.type !== "click"
+        ? `pointer:${e.pointerId}` : "activation",
+      onStart: (e, source) => {
+        el.classList.add("held");
+        this.notePointer(e);
+        down(source);
+      },
+      onRelease: (_e, source) => {
+        el.classList.remove("held");
+        up(source);
+      },
+      onCancel: (_e, source) => {
+        el.classList.remove("held");
+        cancel(source);
+      },
+      assistiveClick: true,
     });
-    el.addEventListener("pointerup", (e) => {
-      e.preventDefault();
-      finish(e, false);
-    });
-    for (const type of ["pointercancel", "lostpointercapture"])
-      el.addEventListener(type, (e) => finish(e, true));
-    el.addEventListener("click", (e) => {
-      if (e.detail === 0 && owner === null && this.active()) {
-        down("activation");
-        up("activation");
-      }
-    });
-    this.bindings.push(() => {
-      const id = owner;
-      if (id !== null) finish({ pointerId: id }, true);
-      if (id !== null && el.hasPointerCapture?.(id))
-        el.releasePointerCapture(id);
-    });
+    this.bindings.push(gesture.cancel);
   }
   setControlMode(mode) {
     const next = mode === "touch" ? "touch" : "keyboard";
@@ -217,18 +198,29 @@ export class Input {
       this.setControlMode(e.pointerType === "touch" ? "touch" : "keyboard");
   }
   moveStick(e) {
+    if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
     this.notePointer(e);
     const r = this.stick.getBoundingClientRect(),
-      radius = r.width * 0.34,
+      radius = Math.max(1, r.width * 0.34),
       dx = e.clientX - r.left - r.width / 2,
       dy = e.clientY - r.top - r.height / 2;
     // Sprint follows deliberate physical travel, independent of sensitivity.
     this.stickTravel = Math.min(1, Math.hypot(dx, dy) / radius);
-    const v = stickInput(
-      dx * this.settings.sensitivity,
-      dy * this.settings.sensitivity,
-      radius,
-    );
+    const soccer = this.footballControls();
+    const preference = soccer ? this.settings.soccerTouch : null;
+    const sensitivity = preference?.sensitivity ?? this.settings.sensitivity;
+    const v = stickInput(dx * sensitivity, dy * sensitivity, radius);
+    if (soccer) {
+      const raw = Number(preference?.moveDeadZone ?? .12);
+      const deadZone = Number.isFinite(raw) ? clamp(raw, 0, .4) : .12;
+      const length = Math.hypot(dx, dy);
+      const travel = Math.min(1, length * sensitivity / radius);
+      const amount = Math.max(0, (travel - deadZone) / (1 - deadZone));
+      // The physical knob follows the thumb even inside the dead zone; Soccer
+      // alone changes movement scaling. Hockey retains its established curve.
+      v.x = length ? dx / length * amount : 0;
+      v.y = length ? -dy / length * amount : 0;
+    }
     this.move = { x: v.x, y: -v.y };
     this.knob.style.transform = `translate(${v.px}px,${v.py}px)`;
   }

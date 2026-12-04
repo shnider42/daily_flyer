@@ -33,6 +33,41 @@ test("a fresh install keeps the documented keyboard defaults", () => {
   assert.equal(settings.keys.through, "KeyI");
 });
 
+test("Soccer touch adoption carries over legacy preferences without changing other settings", () => {
+  const saved = {
+    stick: 120, buttons: 70, sensitivity: 1.4, leftHanded: true,
+    sound: false, customPreference: "keep",
+    keys: { ...DEFAULT_SETTINGS.keys, pass: "KeyU" },
+    camera: { soccer: { mode: "follow", zoom: 1.8, focus: "player", minimap: false } },
+  };
+  const settings = loadSaved(saved);
+  assert.equal(settings.soccerTouch.moveSize, 120);
+  assert.equal(settings.soccerTouch.buttonSize, 70);
+  assert.equal(settings.soccerTouch.sensitivity, 1.4);
+  assert.equal(settings.soccerTouch.leftHanded, true);
+  assert.equal(settings.soccerTouch.opacity, .45);
+  assert.deepEqual(settings.keys, saved.keys);
+  assert.deepEqual(settings.camera.soccer, saved.camera.soccer);
+  assert.equal(settings.sound, false);
+  assert.equal(settings.customPreference, "keep");
+  assert.equal(settings.stick, 120);
+});
+
+test("saved Soccer controls take precedence on reload and invalid keys recover independently", () => {
+  const settings = loadSaved({
+    stick: 120, buttons: 70, leftHanded: true,
+    soccerTouch: { moveSize: 80, buttonSize: 52, opacity: .25, leftHanded: false, lift: "broken", moveDeadZone: .24 },
+  });
+  assert.equal(settings.soccerTouch.moveSize, 80);
+  assert.equal(settings.soccerTouch.buttonSize, 52);
+  assert.equal(settings.soccerTouch.opacity, .25);
+  assert.equal(settings.soccerTouch.leftHanded, false);
+  assert.equal(settings.soccerTouch.lift, 20);
+  assert.equal(settings.soccerTouch.moveDeadZone, .24);
+  assert.deepEqual(loadSaved(settings).soccerTouch, settings.soccerTouch);
+  assert.equal(settings.leftHanded, true);
+});
+
 for (const pass of ["KeyL", "KeyI"]) {
   test(`legacy pass on ${pass} survives without hiding a new face action`, () => {
     const saved = {

@@ -159,7 +159,7 @@ Use the existing Flask application on branch `feat/pocket-hockey-soccer`:
 - Environment: `DEFAULT_THEME=pocket_soccer`
 - Auto-deploy the branch. `/` opens football; `/hockey/` opens hockey.
 
-Verify `/api/v1/sports` reports engine `1.8.0`, both catalogue routes return
+Verify `/api/v1/sports` reports engine `1.9.0`, both catalogue routes return
 teams, and the browser can start a match after a successful deploy. The service
 needs no database, secrets, persistent disk or scheduled roster scraping.
 
@@ -263,3 +263,44 @@ views, input edge cases, and the existing Pocket Sports and Gridiron suites.
 Browser checks use two independent tabs for invite/join, readiness, kick-off,
 shared play, pauses/resumes, and mobile-sized layouts. A physical two-phone
 latency/play-feel check remains useful after deployment.
+
+## Soccer touch controls — engine 1.9.0
+
+Soccer now uses translucent controls over the pitch in portrait and landscape.
+Control opacity defaults to 45% (adjustable 10–100%) and applies to complete
+controls. An owned press brightens that control to 100%. The fixed sports diamond
+retains Soccer’s established meanings: A passes/switches, B shoots/tackles,
+X lofts/crosses/slides, and Y leads/rushes the keeper. The visible Y attack label is
+LEAD so it stays readable at smaller button sizes. Sprint and Contain sit near the
+movement stick. Keyboard mappings and the Hockey layout remain intact.
+
+**Settings → Touch controls** is available before play and through Pause. It has
+a passive pitch preview and native sliders for opacity, movement size, action size,
+edge distance, lift, dead zone, and sensitivity, plus a control-side swap. Native
+range elements remain mounted throughout a drag. Values save automatically to
+`dfe.sports.v1.settings.soccerTouch`; existing flat size, sensitivity and handedness
+preferences migrate on first load. Reset Touch Controls changes only that record.
+
+Shared source baseline: `chore/dfe-mobile-controls-standard` at
+`2a1eba314ef06e3aaaa63c11d708ab4dcbb0ad33`, with a sports geometry profile and
+gesture callback adapter added here. Served copies are packaged with:
+
+```sh
+node scripts/sync-mobile-controls.mjs --assets-root daily_flyer/themes/pocket_sports_assets
+node scripts/sync-mobile-controls.mjs --check --assets-root daily_flyer/themes/pocket_sports_assets
+node --test shared/mobile-controls/*.test.mjs tests/pocket-sports/*.test.mjs
+```
+
+Geometry fits real CSS-pixel rectangles, respects safe areas and keeps each hit
+target at least 44px. Larger saved preferences recover on a larger screen. The
+minimap avoids the measured controls in both orientations. Menu, settings, blur,
+page hiding and viewport changes cancel held input without releasing a shot.
+
+Verification: 393 shared-control and Pocket Sports tests, 15 Flask asset/API and
+online-room tests, and 24 rendered Chromium checks passed. The browser checks
+cover five viewport sizes (320×568 through 1440×900), maximum settings on either
+side, minimap clearance, simultaneous pointer ownership, cancellation, native
+slider updates, reload persistence, touch-only reset, and Hockey cleanup. Portrait
+and landscape screenshots were inspected. Responsive iframes and dispatched
+PointerEvents do not establish physical iPhone Safari comfort or native capture;
+that device check remains open.
