@@ -1,11 +1,11 @@
 {
   "name": "dfe-downsight",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check public/app.mjs && node --check public/audio.mjs && node --check public/audio-profiles.mjs && node --check public/audio-environments.mjs && node --check public/audio-samples.mjs && node --check public/sim.mjs && node --check public/handling.mjs && node --check public/breath.mjs && node --check public/equipment.mjs && node --check public/bindings.mjs && node --check public/target-response.mjs && node --check public/impact-audio.mjs && node --check public/ballistics.mjs && node --check public/range.mjs && node --check public/weapons.mjs && node --check public/effects.mjs && node --check public/compat-renderer.mjs && node ../../scripts/sync-mobile-controls.mjs --check games/downsight"
+    "check": "node --check public/app.mjs && node --check public/mobile-settings.mjs && node --check public/mobile-optics-layout.mjs && node --check public/audio.mjs && node --check public/audio-profiles.mjs && node --check public/audio-environments.mjs && node --check public/audio-samples.mjs && node --check public/sim.mjs && node --check public/handling.mjs && node --check public/breath.mjs && node --check public/equipment.mjs && node --check public/bindings.mjs && node --check public/target-response.mjs && node --check public/impact-audio.mjs && node --check public/ballistics.mjs && node --check public/range.mjs && node --check public/weapons.mjs && node --check public/effects.mjs && node --check public/compat-renderer.mjs && node ../../scripts/sync-mobile-controls.mjs --check games/downsight"
   },
   "engines": {
     "node": ">=20"

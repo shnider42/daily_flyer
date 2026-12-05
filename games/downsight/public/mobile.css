@@ -42,10 +42,10 @@ body.touch.is-binoculars #state-block{opacity:.2}body.touch.is-binoculars #touch
 body.touch #binocular-readout{top:calc(env(safe-area-inset-top) + 94px);font-size:11px}
 body.touch #binocular-help{bottom:calc(env(safe-area-inset-bottom) + 245px);font-size:11px;width:70%}
 
-.touch-sheet{position:fixed;inset:0;z-index:20;pointer-events:auto;touch-action:pan-y}
+.touch-sheet{position:fixed;inset:0;z-index:20;pointer-events:auto;touch-action:manipulation}
 .touch-sheet-backdrop{position:absolute;inset:0;border:0;border-radius:0;padding:0;background:#07100b77;width:100%;height:100%}
 .touch-sheet-backdrop:hover{background:#07100b77}
-.touch-sheet-panel{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(560px,calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);padding:16px;background:#14221afa;border:1px solid #bbc7b561;border-radius:15px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;box-shadow:0 10px 40px #0005}
+.touch-sheet-panel{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(560px,calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);padding:16px;background:#14221afa;border:1px solid #bbc7b561;border-radius:15px;overflow:auto;overscroll-behavior:contain;touch-action:manipulation;box-shadow:0 10px 40px #0005}
 .touch-sheet-panel header{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:14px}
 .touch-sheet-panel h2{font-size:20px;letter-spacing:-.025em;margin:0 0 4px}
 .touch-sheet-panel header p{font-size:13px;color:#bac7b5;line-height:1.4;margin:0}
@@ -63,13 +63,13 @@ body.touch #binocular-help{bottom:calc(env(safe-area-inset-bottom) + 245px);font
 .touch-sight-controls button{min-width:44px;min-height:44px;border-radius:8px;padding:8px;font-size:20px}
 .touch-sight-controls output{min-width:45px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
 .touch-customize{margin-top:14px;width:100%;min-height:44px;border-radius:8px;font-size:14px;background:transparent;color:#d0dcc5}
-#touch-settings{border:1px solid #a8bb9d4d;border-radius:10px;margin:26px 0 0;padding:16px}
+#touch-settings{min-width:0;scroll-margin-top:16px;border:1px solid #a8bb9d4d;border-radius:10px;margin:0 0 26px;padding:16px}
 #touch-settings legend{padding:0 8px;font-size:18px;font-weight:700}
 #touch-settings>p{font-size:14px;line-height:1.5;color:#bdc9b4;margin:0 0 18px}
 #touch-settings #touch-fit-note{font-size:13px;margin:18px 0 12px}
 #touch-settings .settings-grid label{font-size:14px;line-height:1.4}
 #touch-settings output{font-size:13px}
-#touch-settings input[type=range]{min-height:44px;margin:5px 0 0;touch-action:pan-y}
+#touch-settings input[type=range]{min-height:44px;margin:5px 0 0;touch-action:manipulation}
 #touch-settings .secondary,.touch-guide .secondary{min-height:44px;font-size:14px}
 .touch-settings-footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .touch-settings-footer .primary{font-size:14px;min-height:44px;padding:11px 14px}
@@ -121,3 +121,82 @@ body.touch.is-muzzle-handling #player-status{left:max(14px,env(safe-area-inset-l
   body.touch.is-binoculars #player-status{left:max(20px,env(safe-area-inset-left));width:min(230px,30vw)}
   body.touch #binocular-target-summary{font-size:10px;margin-top:3px}
 }
+
+
+/* Browser zoom belongs to menus; only live game controls own gestures. */
+body.touch #hud button{touch-action:none}
+#desk,#spotting,#touch-sheet,#weapon-list,#binding-list,.touch-sheet-panel{touch-action:manipulation}
+.mobile-zoom-help{display:none}
+body.touch .mobile-zoom-help{display:block;font-size:14px;line-height:1.5;color:#c6d3bd;margin:0 0 18px}
+.page-zoom-notice{padding:12px 14px;margin:0 0 18px;border:1px solid #dca66a99;border-radius:6px;background:#302a1cf5;color:#f4d3a2;font-size:15px;line-height:1.5}
+#page-zoom-notice{position:sticky;top:0;z-index:2}
+.touch-sheet-panel .page-zoom-notice{margin-top:14px}
+#touch-settings .touch-resume-help{margin:14px 0 0;font-size:14px}
+#touch-precision-preset{margin:0 0 20px;background:#303f2e;border-color:#adc19b6b}
+.settings-heading{margin:0 0 20px;font-size:18px;font-weight:700}
+
+/* Optics can be adjusted without reopening the secondary Actions sheet. */
+#touch-optics{position:fixed;z-index:5;top:var(--touch-optics-top,calc(env(safe-area-inset-top) + 158px));left:var(--touch-optics-left,calc((100% + env(safe-area-inset-left) - env(safe-area-inset-right)) / 2));transform:translateX(-50%);width:296px;max-width:calc(100% - 28px - env(safe-area-inset-left) - env(safe-area-inset-right));display:grid;grid-template-columns:minmax(0,1fr) 44px 40px 44px 54px;align-items:center;gap:4px;padding:6px;background:#14221adb;border:1px solid #b7c7ac65;border-radius:9px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;pointer-events:auto}
+body:not(.touch) #touch-optics,body.actions-open #touch-optics{display:none}
+#touch-optics-label{font-size:12px;line-height:1.25;color:#d0ddc4;padding:0 3px;overflow-wrap:anywhere}
+#touch-optics button{min-width:44px;min-height:44px;height:44px;padding:5px;border-radius:6px;font-size:24px;line-height:1;touch-action:none}
+#touch-optics button:active{transform:none;background:#526448}
+#touch-optics-value{font-size:15px;text-align:center;font-variant-numeric:tabular-nums;color:#f4c99e}
+#touch-optics #touch-optics-close{font-size:14px}
+
+/* Full-size native fields prevent focus zoom; menus remain usable one-handed. */
+body.touch #desk :is(input,select),body.touch .modal :is(input,select){font-size:16px}
+body.touch #desk input[type=range]{min-height:44px;margin:5px 0 0;touch-action:manipulation}
+body.touch #desk :is(button,select,input[type=search]),body.touch .modal button{min-height:44px}
+body.touch #desk :is(button,select,input[type=search]){min-width:0}
+body.touch #desk :is(.check-label,.compact-check){min-height:44px;font-size:14px;line-height:1.4}
+body.touch #desk .check-label input,body.touch #desk .compact-check input{flex:0 0 auto}
+body.touch .desk-header .dfe-link{min-height:44px;display:inline-flex;align-items:center}
+body.touch .desk-header .close-button,body.touch .modal .close-button{min-width:44px;min-height:44px}
+body.touch .desk-content{padding-top:calc(env(safe-area-inset-top) + 20px);padding-bottom:calc(env(safe-area-inset-bottom) + 24px);padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right));min-width:0}
+body.touch #desk-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+body.touch #desk-tabs button{white-space:normal;padding:10px 2px;font-size:14px;min-height:48px}
+body.touch .settings-grid label,body.touch #touch-settings .settings-grid label{font-size:15px;line-height:1.4;min-width:0}
+body.touch .settings-grid output,body.touch #touch-settings output{font-size:14px}
+body.touch .settings-grid select{margin-top:8px}
+body.touch .modal{padding-top:calc(env(safe-area-inset-top) + 12px);padding-bottom:calc(env(safe-area-inset-bottom) + 12px);padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+body.touch .modal-sheet{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);overscroll-behavior:contain;touch-action:manipulation}
+body.touch .modal-actions{flex-wrap:wrap}
+body.touch .modal-actions button{flex:1;min-width:124px}
+@media(max-width:700px){
+  body.touch .desk-content{width:100%;max-width:none}
+  body.touch .intro{padding-top:24px}
+  body.touch .range-options{gap:12px}
+  body.touch .range-options label,body.touch .target-options label{font-size:12px;line-height:1.4;min-width:0}
+  body.touch .settings-grid{grid-template-columns:1fr;gap:18px}
+  body.touch .bench-selection{align-items:flex-start;flex-wrap:wrap;gap:12px}
+  body.touch .bench-selection button{font-size:14px}
+  body.touch .desk-footnote{font-size:13px}
+  body.touch #weapon-list{grid-template-columns:1fr;max-height:62dvh}
+  body.touch .weapon-option{grid-template-columns:40px minmax(0,1fr);padding:12px;gap:12px;min-height:80px}
+  body.touch .weapon-option svg{width:38px}
+  body.touch .weapon-option strong{font-size:15px}
+  body.touch .weapon-option small{font-size:13px}
+  body.touch .weapon-option em{font-size:12px}
+  body.touch .armory-toolbar{align-items:stretch;flex-direction:column;gap:10px}
+  body.touch .armory-toolbar input{width:100%}
+  body.touch #binding-list{grid-template-columns:1fr;max-height:50dvh}
+  body.touch .binding-row{font-size:14px}
+  body.touch .binding-row button{font-size:14px}
+}
+@media(max-width:360px){
+  body.touch .desk-content{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+  body.touch #desk-tabs{gap:3px}
+  body.touch #desk-tabs #rack-count{display:none}
+  body.touch #touch-settings{padding:13px}
+  body.touch .start-row .primary{width:100%}
+}
+@media(max-height:550px) and (orientation:landscape){
+  body.touch .desk-content{width:min(760px,100%);max-width:100%;padding-left:max(22px,env(safe-area-inset-left));padding-right:max(22px,env(safe-area-inset-right))}
+  body.touch .intro{padding-top:12px}
+  body.touch .intro h1{font-size:42px}
+  body.touch #touch-optics{top:var(--touch-optics-top,calc(env(safe-area-inset-top) + 118px))}
+  body.touch .modal-sheet{padding:16px}
+}
+
+.touch-sheet-panel{left:calc((100% + env(safe-area-inset-left) - env(safe-area-inset-right)) / 2)}

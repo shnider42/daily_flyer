@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DownSight mobile control QA</title>
+  <style>
+    :root { color-scheme: dark; font: 15px/1.4 system-ui, sans-serif; background: #101b1d; color: #edf2e9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { padding: 12px 16px; border-bottom: 1px solid #415659; background: #18282b; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { margin: 6px 0; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 8px 0; }
+    button { font: inherit; color: inherit; padding: 8px 11px; min-height: 40px; border: 1px solid #80938b; background: #263d40; border-radius: 4px; cursor: pointer; }
+    button:hover { background: #375254; }
+    button[aria-pressed="true"] { color: #142326; background: #efb179; border-color: #efb179; }
+    button:disabled { opacity: .45; cursor: wait; }
+    button:focus-visible { outline: 3px solid #ffcf96; outline-offset: 2px; }
+    .primary { background: #31583c; border-color: #a1c69d; }
+    .quiet { color: #b5c5bf; font-size: 12px; }
+    #viewport-info { font-variant-numeric: tabular-nums; font-weight: 700; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 355px; gap: 12px; padding: 12px; }
+    #preview-shell { min-width: 0; height: max(340px, calc(100dvh - 235px)); overflow: auto; display: flex; justify-content: center; align-items: flex-start; background: #080e10; border: 1px solid #42585b; }
+    #viewport-stage { flex: none; }
+    #qa-app { display: block; transform-origin: top left; border: 0; background: #16201d; }
+    aside { min-width: 0; max-height: calc(100dvh - 235px); overflow: auto; }
+    h2 { font-size: 17px; margin: 0 0 8px; }
+    #summary { padding: 10px; border: 1px solid #536d68; background: #213632; margin-bottom: 8px; }
+    #results { display: flex; flex-direction: column; gap: 6px; list-style: none; margin: 0; padding: 0; }
+    #results li { border-left: 4px solid #6a8ba0; background: #1b2a2d; padding: 8px 10px; overflow-wrap: anywhere; }
+    #results li.pass { border-color: #91c786; }
+    #results li.fail { border-color: #f08d7c; background: #3a2427; }
+    #results strong { display: block; font-size: 13px; }
+    #results small { display: block; color: #c3d0cd; margin-top: 4px; font-size: 12px; white-space: pre-wrap; }
+    @media (max-width: 800px) { main { grid-template-columns: 1fr; } aside { max-height: none; } #preview-shell { height: 60dvh; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DownSight mobile control QA</h1>
+    <div class="toolbar" id="viewports" aria-label="Iframe viewport">
+      <button data-width="320" data-height="568">320 × 568</button>
+      <button data-width="390" data-height="844" aria-pressed="true">390 × 844</button>
+      <button data-width="430" data-height="932">430 × 932</button>
+      <button data-width="844" data-height="390">844 × 390</button>
+      <button data-width="932" data-height="430">932 × 430</button>
+      <button data-width="2560" data-height="1440">2560 × 1440</button>
+      <button data-width="1280" data-height="720">1280 × 720</button>
+      <span id="viewport-info">390 × 844 CSS pixels</span>
+    </div>
+    <div class="toolbar">
+      <button id="prepare">Start touch preview</button>
+      <button data-preset="default">Default controls</button>
+      <button data-preset="max">Maximum controls</button>
+      <button data-preset="min">Minimum controls</button>
+      <button class="primary" id="run-touch">Run touch checks</button>
+      <button id="run-layouts">Check all layouts</button>
+      <button id="run-upgrade">Check mobile QoL</button>
+      <button id="restore">Restore original settings</button>
+      <button id="reload">Reload preview</button>
+    </div>
+    <p class="quiet">One real game iframe, scaled for viewing. Tests dispatch independent synthetic touch pointers through the game's handlers and inspect actual rendered targets. Native hardware capture and physical phone comfort remain unverified. Test suites restore their saved settings and return to the range desk.</p>
+  </header>
+  <main>
+    <section id="preview-shell" aria-label="Game preview"><div id="viewport-stage"><iframe id="qa-app" src="./index.html?mobileQA=1" title="DownSight test viewport" allow="fullscreen; clipboard-write"></iframe></div></section>
+    <aside aria-label="QA results"><h2>Results</h2><div id="summary" role="status">Waiting for DownSight…</div><ol id="results" aria-live="polite"></ol></aside>
+  </main>
+  <script type="module" src="./mobile-qa.mjs"></script>
+</body>
+</html>

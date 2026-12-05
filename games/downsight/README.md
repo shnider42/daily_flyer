@@ -31,6 +31,14 @@ Bindings are editable under **Controls**. Reusing an assigned control swaps its 
 
 ### Mobile controls
 
+**Mobile precision update (0.6.0):** Touch look starts at **0.30×**, with its own **30% aimed sensitivity** for sights and binoculars. These are independent of mouse sensitivity. The unchanged joystick curve still gives finer motion near its center; higher magnification slows aiming further. **Settings → Touch controls → Slower aiming** reapplies just the two sensitivity defaults without changing opacity, control geometry, sound, or other preferences. Existing custom sensitivity and layout choices are retained; an untouched legacy 0.85× touch default migrates once.
+
+**Page zoom:** Pinch to enlarge and scroll the range desk, Settings, Actions, and scorecard. On the active range, the canvas and gameplay controls own their gestures. If a menu is still magnified, it stays open with a reminder to pinch inward to normal size before returning, so enlarged controls cannot become trapped offscreen. Browser zoom is not scope or binocular magnification. Mobile fields and controls use readable text and at least 44px touch targets, and Touch controls appear first in Settings.
+
+**Optics:** When using a scope or binoculars, a separate **− / + / Lower** bar stays available in the range. It shows the actual optical power and fits around the primary controls. Changing power does not interrupt the other thumb's movement or aim. Lowering optics clears old held gestures; begin a fresh deliberate gesture afterward. The Actions sheet retains its separate magnification controls.
+
+Switching away from the game or hiding the page pauses play and clears held input. Returning leaves the range desk open until you choose to resume. Settings and rotation also clear stale touch gestures.
+
 The mobile layout follows CHALK's two-stick organization. The lower-left stick moves; the lower-right stick turns the camera with a neutral dead zone. Its logical origin starts at touchdown, so pressing the stick does not jump the view. Let go to stop turning.
 
 **Fire** sits beside the look stick and also accepts aim dragging while held, enabling movement, aiming, and intentional firing with two thumbs. Ordinary look-stick movement does not fire. **Sights** toggles aiming; **Cycle** remains independent. A small ordered row opens **Actions**, cycles the action, or toggles sights.

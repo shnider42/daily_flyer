@@ -339,6 +339,168 @@ async function runLayoutMatrix() {
   }
 }
 
+async function runUpgradeChecks() {
+  await ready();
+  const saved = appWindow().localStorage.getItem(SETTINGS_KEY), viewport = [width, height];
+  results.length = 0; $('results').replaceChildren();
+  const aimIds = ['touch-optics-out', 'touch-optics-in', 'touch-optics-close'];
+  async function optics(spotting = false) {
+    if (state().equipment.binoculars !== spotting) {
+      if (spotting) { await openSheet(); element('touch-binoculars').click(); }
+      else tapPointer(870,'touch-optics-close');
+    }
+    if (!spotting && !state().firearm.aiming) tapPointer(871, 'touch-aim');
+    await until(() => visible(element('touch-optics')), 'the live optics controls', 12000);
+  }
+  function checkOpticsLayout() {
+    const rects = [...CONTROL_IDS, ...aimIds].map(id => targetCheck(element(id)));
+    for (let i=0;i<rects.length;i++) for (let j=i+1;j<rects.length;j++) {
+      const a=rects[i], b=rects[j];
+      assert(Math.min(a.right,b.right)-Math.max(a.left,b.left)<=.5 || Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=.5, `${a.id} overlaps ${b.id}.`);
+    }
+    return rects;
+  }
+  try {
+    await checkCase('New mobile defaults: 0.30 look and 30% aimed; mouse defaults retained', async () => {
+      await reload(null); await prepare(); const s=state().settings;
+      assert(near(s.touchSensitivity,.3) && near(s.touchAdsSensitivity,.3), `Mobile defaults are ${s.touchSensitivity}/${s.touchAdsSensitivity}.`);
+      assert(near(s.sensitivity,.85) && near(s.adsSensitivity,.42), 'Mouse defaults changed.');
+      return `Version ${appWindow().downsight.version}; mobile ${s.touchSensitivity}/${s.touchAdsSensitivity}; mouse ${s.sensitivity}/${s.adsSensitivity}.`;
+    });
+    for (const [title, sensitivity, expected] of [['Legacy default migrates',.85,.3], ['Custom touch preference survives',.65,.65]]) await checkCase(title, async () => {
+      await reload(JSON.stringify({touchMode:true,touchSensitivity:sensitivity,opacity:.31,lookSize:138,adsSensitivity:.57,volume:.27}));
+      const s=state().settings;
+      assert(near(s.touchSensitivity,expected), `Touch sensitivity is ${s.touchSensitivity}; expected ${expected}.`);
+      assert(near(s.opacity,.31) && s.lookSize===138 && near(s.adsSensitivity,.57) && near(s.volume,.27), 'Migration changed unrelated preferences.');
+      await reload(); assert(near(state().settings.touchSensitivity,expected), 'Migration did not persist.');
+      return `${sensitivity} → ${expected}; unrelated preferences survive reload.`;
+    });
+    await checkCase('Precision preset and native setting events preserve geometry and other settings', async () => {
+      await prepare(); await desk();
+      setField('touchSensitivity',.6); setField('touchAdsSensitivity',.51); setField('opacity',.37); setField('lookSize',138);
+      const input=element('touchAdsSensitivity'); setField('touchAdsSensitivity',.52);
+      assert(input===element('touchAdsSensitivity'), 'Slider node was rebuilt while changing its value.');
+      const before=state().settings; element('touch-precision-preset').click(); const after=state().settings;
+      assert(near(after.touchSensitivity,.3) && near(after.touchAdsSensitivity,.3), 'Precision preset did not set the new aim defaults.');
+      for (const key of Object.keys(before)) if(!['touchSensitivity','touchAdsSensitivity'].includes(key)) assert(JSON.stringify(after[key])===JSON.stringify(before[key]), `Preset changed ${key}.`);
+      await reload(); assert(near(state().settings.opacity,.37) && near(state().settings.touchAdsSensitivity,.3), 'Saved controls did not survive reload.');
+      return 'Only look/aim response changed; sliders retain their DOM nodes and saved geometry persists.';
+    });
+    await checkCase('Menu pinch is allowed through ancestors; gameplay surfaces own their gestures', async () => {
+      await desk();
+      for (const id of ['touchAdsSensitivity','weapon-search']) {
+        let el=element(id);
+        while(el) {const action=appWindow().getComputedStyle(el).touchAction;assert(/^(auto|manipulation)$|pinch-zoom/.test(action), `${el.id||el.tagName} blocks pinch with ${action}.`);el=el.parentElement;}
+      }
+      for (const id of ['scene','move-pad','look-pad']) assert(appWindow().getComputedStyle(element(id)).touchAction==='none', `${id} allows browser gestures during play.`);
+      const meta=appDocument().querySelector('meta[name="viewport"]').content;
+      assert(!/user-scalable\s*=\s*(no|0)|maximum-scale\s*=\s*1(?:\D|$)/i.test(meta), 'Viewport meta disables page magnification.');
+      return 'Computed CSS policy checked; this does not simulate a physical Safari pinch.';
+    });
+    await checkCase('Mouse aimed sensitivity no longer changes touch aiming', async () => {
+      async function measure(value) {
+        await desk();setField('adsSensitivity',value);await prepare();
+        if(!state().firearm.aiming)tapPointer(875,'touch-aim');
+        const before=state().camera.yaw;
+        down(876,'touch-fire');drag(876,30,0);up(876);
+        return Math.abs(state().camera.yaw-before);
+      }
+      const low=await measure(.1),high=await measure(1);
+      assert(low>.00001 && near(low,high,.000001), `Touch yaw changed with mouse ADS: ${low} / ${high}.`);
+      return `30px touch drag: ${low.toFixed(6)} rad at mouse 10%; ${high.toFixed(6)} rad at mouse 100%.`;
+    });
+    await checkCase('Scope and binocular magnification stay accessible in the range', async () => {
+      await prepare();await optics();
+      const before=element('touch-optics-value').textContent;tapPointer(872,'touch-optics-in');
+      await until(()=>element('touch-optics-value').textContent!==before,'scope magnification readout');
+      assert(!state().toolsOpen,'Changing scope zoom opened Actions.');
+      tapPointer(873,'touch-optics-close');assert(!state().firearm.aiming,'Lower did not release sights.');
+      await optics(true);const zoom=state().equipment.binocularZoom;
+      down(881,'move-pad');drag(881,25,0);down(882,'look-pad');drag(882,20,0);
+      tapPointer(883,'touch-optics-in');assert(state().equipment.binocularZoom>zoom,'Binocular zoom-in had no effect.');
+      const afterPress=state().equipment.binocularZoom;
+      element('touch-optics-in').dispatchEvent(new (appWindow().MouseEvent)('click',{bubbles:true,detail:1}));
+      assert(near(state().equipment.binocularZoom,afterPress),'Compatibility click applied magnification twice.');
+      assert(state().input.movePointer===881 && state().input.lookPointer===882, 'Optics press stole a thumbstick owner.');
+      tapPointer(884,'touch-optics-out');assert(near(state().equipment.binocularZoom,zoom),'Binocular zoom-out did not undo the step.');
+      assert(state().input.movePointer===881 && state().input.lookPointer===882, 'Optics release cancelled another thumb.');
+      assert(!state().toolsOpen,'Changing binocular zoom opened Actions.');
+      tapPointer(885,'touch-optics-close');assert(!state().equipment.binoculars,'Lower did not lower binoculars.');
+      assertNeutral('Lower optics clears old gestures');
+    });
+    for (const [w,h] of [[320,568],[390,844],[428,746],[844,390]]) {
+      await resize(w,h);
+      for (const preset of ['default','max']) await checkCase(`Live optics and readable settings ${w}×${h} · ${preset}`, async () => {
+        await applyPreset(preset,false);await desk();
+        if(preset==='default')element('reset-touch-settings').click();
+        for(const id of ['touchSensitivity','touchAdsSensitivity','touch-precision-preset','touch-settings-done']){
+          const el=element(id);el.scrollIntoView({block:'center'});await delay(25);targetCheck(el);
+        }
+        assert(appDocument().documentElement.scrollWidth<=width+1 && appDocument().body.scrollWidth<=width+1,'Menus introduce horizontal overflow.');
+        assert(parseFloat(appWindow().getComputedStyle(element('weapon-search')).fontSize)>=16,'Mobile search text remains below 16px.');
+        await prepare();await optics();checkOpticsLayout();
+        await optics(true);checkOpticsLayout();tapPointer(886,'touch-optics-close');
+        return 'All primary/optics controls: ≥44px, separated, on screen, unobstructed centers. Settings scroll into view.';
+      });
+    }
+    await checkCase('Magnified visual viewport pauses safely and permits a deliberate return', async () => {
+      await resize(390,844);await prepare();down(887,'move-pad');drag(887,25,0);down(888,'touch-fire');
+      const win=appWindow(),vv=win.visualViewport;
+      assert(vv,'VisualViewport API is unavailable.');
+      const own=Object.getOwnPropertyDescriptor(vv,'scale');
+      try {
+        Object.defineProperty(vv,'scale',{configurable:true,value:1.6});vv.dispatchEvent(new win.Event('resize'));
+        assert(!state().playing && visible(element('desk')),'Zooming active play did not reveal a zoomable paused menu.');
+        element('start-button').click();
+        assert(!state().playing,'A zoomed page resumed with clipped controls.');
+        assert(visible(element('page-zoom-notice')),'No zoom guidance is visible.');
+        assertNeutral('Zoom resume guard');
+      } finally {
+        if(own)Object.defineProperty(vv,'scale',own);else delete vv.scale;
+        vv.dispatchEvent(new win.Event('resize'));
+      }
+      cancelPointers();await prepare();assertNeutral('Fresh input required after page zoom');
+      return 'Simulated VisualViewport.scale notification; native pinch and actual Safari chrome are not tested.';
+    });
+    for (const sheet of ['Actions','Scorecard']) await checkCase(`${sheet} remains accessible while the page is magnified`, async () => {
+      await prepare();
+      if(sheet==='Actions')await openSheet();else element('target-view').click();
+      const win=appWindow(),vv=win.visualViewport,own=Object.getOwnPropertyDescriptor(vv,'scale');
+      try {
+        Object.defineProperty(vv,'scale',{configurable:true,value:1.6});vv.dispatchEvent(new win.Event('resize'));
+        for(const id of sheet==='Actions'?['touch-sheet-close','touch-sheet-backdrop']:['close-spotting','return-line']){
+          element(id).click();
+          assert(visible(element(sheet==='Actions'?'touch-sheet':'spotting')),`${sheet} closed while magnified.`);
+          assertNeutral('Magnified sheet cleanup');
+        }
+        assert(visible(element(sheet==='Actions'?'actions-page-zoom-notice':'scorecard-page-zoom-notice')),`${sheet} lacks page zoom guidance.`);
+      }finally{
+        if(own)Object.defineProperty(vv,'scale',own);else delete vv.scale;vv.dispatchEvent(new win.Event('resize'));
+      }
+      element(sheet==='Actions'?'touch-sheet-close':'close-spotting').click();
+      assert(!visible(element(sheet==='Actions'?'touch-sheet':'spotting')),`${sheet} could not close after fitting the page.`);
+      assertNeutral('Resume requires a new pointer');
+      return 'Simulated VisualViewport scale; close buttons preserve a zoomable surface until the page fits.';
+    });
+    await checkCase('Lost focus and hidden pages pause and clear held mobile input', async () => {
+      await prepare();down(891,'move-pad');drag(891,25,0);down(892,'touch-fire');
+      const win=appWindow();win.dispatchEvent(new win.Event('blur'));
+      assert(!state().playing,'Lost focus left mobile play active.');assertNeutral('Blur cleanup');cancelPointers();
+      await prepare();down(893,'move-pad');drag(893,25,0);down(894,'touch-fire');
+      const doc=appDocument(),own=Object.getOwnPropertyDescriptor(doc,'hidden');
+      try{
+        Object.defineProperty(doc,'hidden',{configurable:true,value:true});doc.dispatchEvent(new win.Event('visibilitychange'));
+        assert(!state().playing,'Hidden document left mobile play active.');assertNeutral('Hidden page cleanup');
+      }finally{if(own)Object.defineProperty(doc,'hidden',own);else delete doc.hidden;doc.dispatchEvent(new win.Event('visibilitychange'));}
+      cancelPointers();await prepare();assertNeutral('Returning to the page requires fresh input');
+      return 'Application lifecycle handlers tested with a synthetic blur and document visibility override.';
+    });
+  } finally {
+    cancelPointers();await resize(...viewport);await reload(saved);
+    log('info','Mobile QoL suite finished','Restored saved settings. Browser-emulated and synthetic input evidence only.');
+  }
+}
+
 document.querySelectorAll('[data-width]').forEach(button => button.addEventListener('click', () => exclusive('Resizing preview…', async () => {
   await ready(); await resize(Number(button.dataset.width), Number(button.dataset.height));
   log('info', 'Viewport changed', `${width}×${height} CSS pixels; visual scaling does not change game layout dimensions.`);
@@ -349,6 +511,7 @@ document.querySelectorAll('[data-preset]').forEach(button => button.addEventList
 $('prepare').addEventListener('click', () => exclusive('Starting touch preview…', async () => { await prepare(); log('info', 'Touch preview ready', checkLayout()); }));
 $('run-touch').addEventListener('click', () => exclusive('Running touch input checks…', runTouchChecks));
 $('run-layouts').addEventListener('click', () => exclusive('Checking all viewport/preset combinations…', runLayoutMatrix));
+$('run-upgrade').addEventListener('click', () => exclusive('Checking mobile zoom, optics, and aiming…', runUpgradeChecks));
 $('restore').addEventListener('click', () => exclusive('Restoring original settings…', async () => { await ready(); await reload(originalSettings); log('info', 'Original settings restored', 'Restored the preferences captured when this QA page first loaded.'); }));
 $('reload').addEventListener('click', () => exclusive('Reloading preview…', async () => { await reload(); log('info', 'Preview reloaded'); }));
 new ResizeObserver(fitPreview).observe($('preview-shell'));
