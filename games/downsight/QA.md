@@ -1,5 +1,37 @@
 # DownSight verification record
 
+## 0.6.0 — mobile precision and page zoom (2026-12-04)
+
+Source branch: `feat/downsight`. Candidate `3ea5f29617327aa88a75f6ebf67d51db0ce7cfcb` was published by the existing Render automatic deployment and checked at `https://dfe-downsight.onrender.com/`. Release changes stay within DownSight; shared DFE control primitives and `master` are unchanged.
+
+### Changed behavior
+
+- Touch look defaults to **0.30×**, with a separate **30% aimed multiplier** for sights and binoculars. Mouse behavior is unchanged. Untouched legacy 0.85× touch settings migrate once; valid custom sensitivity, geometry, opacity, bindings, sound, and scores survive.
+- **Slower aiming** resets only the two touch sensitivity settings. Native sliders remain stable while dragged, and Touch controls appear first in Settings.
+- Menus permit native scroll and pinch. Gesture suppression is scoped to the scene and gameplay controls. A magnified desk, scorecard, or Actions sheet remains accessible until the page fits again. Browser zoom during active play opens the paused desk; zoomed Actions freezes simulation time and audio until normal size is restored.
+- A fitted **− / + / Lower** bar exposes optical magnification directly in the range. Its independent pointer ownership preserves movement and look; Lower releases old gestures. The final visual pass moved the scope zero into this bar to keep it readable in portrait.
+- Mobile native fields use 16px text, menu controls retain 44px targets, and narrow/short-landscape menus remain scrollable. Focus loss and page hiding pause play and clear held inputs.
+
+### Verification completed
+
+**334 Node tests passed, zero failures**, including the existing simulation/audio/render/control suite, seven mobile sensitivity/migration checks, and 90 optical-bar geometry cases. `npm run check --prefix games/downsight`, the shared-control source consistency check, and `git diff --check` passed.
+
+The actual deployed game ran in **cloud Chromium on Linux using the Canvas compatibility renderer**. The temporary QA page used one real game iframe at the stated CSS viewport sizes, visually scaled only to fit the browser:
+
+| Browser suite | Passed | Evidence |
+| --- | ---: | --- |
+| Existing simultaneous touch/lifecycle suite | 11 | Independent move + fire-drag; look without firing; pointer ownership/cancellation; pause/Actions cleanup; toggles; geometry extremes; rotation; persistence |
+| Existing viewport/layout matrix | 21 | Default/minimum/maximum controls at 320×568, 390×844, 430×932, 844×390, 932×430, 2560×1440, and 1280×720; actual bounds, 44px minimums, pairwise separation, and browser hit tests |
+| New mobile QoL suite | 19 | New defaults/migration; preset isolation; menu gesture CSS through ancestors; separate mouse/touch ADS; optical buttons with simultaneous stick owners and no duplicate click; optical/control/menu geometry at 320×568, 390×844, 428×746, and 844×390 at default/maximum settings; zoom resume/recovery; focus/visibility cleanup |
+
+The touch-aim independence case measured **0.004455 radians** for the same 30px Fire-and-drag gesture at both 10% and 100% mouse aimed sensitivity. Manual visual inspection covered portrait and landscape scope controls and the reordered settings menu. QA restores the browser's pre-test preferences.
+
+### Limits and reusable checks
+
+These are browser layout and application-event checks. Independent touch pointers are synthetic; visual-viewport magnification and page visibility are simulated notifications. They do **not** establish physical iPhone Safari pinch behavior, native pointer capture ergonomics, browser chrome/safe-area behavior on a phone, or GPU frame rates. No new frame-rate claim is made. The primary WebGL renderer is unchanged.
+
+The optional local runner `tests/mobile-release-runner.mjs` was syntax-checked but not browser-run: the installed Chromium launcher points to a missing binary, and the official Playwright headless-shell download was denied. Its CDP native-event checks remain unrun. The reusable cloud harness stays in `tests/mobile-qa.html` and `tests/mobile-qa.mjs`; temporary public copies are retired to a game redirect/inert module after verification.
+
 ## 0.5.0 — twenty firearms, heavy plate movement and longer rifle returns (2026-12-03)
 
 This release adds the AKM, MP5A3, FN FAL, Sako TRG-42 and Marlin 1895 SBL. Each has a distinct model, handling profile, report and projectile-response family. AKM/MP5 are magazine-fed automatics; the FAL uses a semiautomatic range configuration; TRG and Marlin retain manual bolt/lever cycling. Independent charging handles, rocking magazines and visible feeding gestures are represented in the models. The TRG brake plume, Marlin muzzle cloud and MP5 casing/smoke scale also differ.

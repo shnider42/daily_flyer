@@ -200,3 +200,7 @@ body.touch .modal-actions button{flex:1;min-width:124px}
 }
 
 .touch-sheet-panel{left:calc((100% + env(safe-area-inset-left) - env(safe-area-inset-right)) / 2)}
+
+/* Keep the zero beside magnification instead of underneath the mobile bar. */
+body.touch #scope-readout{display:none}
+#touch-optics-label{white-space:pre-line}

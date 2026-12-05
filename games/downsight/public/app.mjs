@@ -644,7 +644,7 @@ function updateCamera(dt,movementDt=dt){
   $('touch-optics').hidden=!opticsVisible;
   if(opticsVisible){
     const power=e.binoculars?e.binocularZoom:zoom;
-    $('touch-optics-label').textContent=e.binoculars?'Binoculars':'Scope';
+    $('touch-optics-label').textContent=e.binoculars?'Binoculars':`Scope\n${settings.zero} m`;
     $('touch-optics-value').textContent=`${Number(power.toFixed(1))}×`;
     $('touch-optics-out').disabled=power<=(e.binoculars?6:2);
     $('touch-optics-in').disabled=power>=(e.binoculars?48:12);
