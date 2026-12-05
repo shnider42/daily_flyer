@@ -5,6 +5,11 @@ const phase = (at, id, label) => Object.freeze({at, id, label});
 const cue = (at, name, phaseName = name) => Object.freeze({at, cue:name, phase:phaseName});
 // Per-model pacing shares the same state milestones and bounded cue schedule.
 const modelDurations = Object.freeze({
+  'lahti-l39': Object.freeze({cycle:2.15,open:1.35,close:1.10,eject:1.55,load:3.30,unload:2.10,single:2.25}),
+  xm109: Object.freeze({cycle:1.60,open:1.12,close:.92,eject:1.40,load:3.05,unload:1.95,single:1.95}),
+  'kestrel-coil': Object.freeze({cycle:1.55,open:1.05,close:.88,eject:1.20,load:2.65,unload:1.70,single:1.65}),
+  'helios-plasma': Object.freeze({cycle:1.40,open:.92,close:.85,eject:1.10,load:2.80,unload:1.80,single:1.70}),
+  'vesper-sonic': Object.freeze({cycle:1.25,open:.95,close:.82,eject:1.15,load:2.50,unload:1.60,single:1.55}),
   akm: Object.freeze({cycle:1.05,open:.82,close:.72,eject:1.02,load:2.40,unload:1.50}),
   mp5: Object.freeze({cycle:1.10,open:.86,close:.68,eject:1.04,load:2.15,unload:1.32}),
   fal: Object.freeze({cycle:.95,open:.81,close:.70,eject:1.06,load:2.30,unload:1.45}),
@@ -68,6 +73,16 @@ export function getHandlingProfile(weapon, action) {
   }
   if (['akm','fal'].includes(weapon.id) && action === 'load') {
     phases = phases.map(item => item.id === 'position' ? phase(item.at,item.id,'Align magazine') : item.id === 'seat' ? phase(item.at,item.id,'Rock and seat magazine') : item);
+  }
+  if (weapon.id === 'lahti-l39' && ['load','unload'].includes(action)) {
+    phases = phases.map(item => item.id === 'reach' ? phase(item.at,item.id,'Reach top magazine') : item);
+  }
+  if (weapon.fictional) {
+    const names = weapon.energyMode === 'coil' ? {reach:'Reach charge sled',unlock:'Draw charge sled',extract:'Remove spent cell',forward:'Align induction cell',lock:'Latch charge sled'}
+      : weapon.energyMode === 'plasma' ? {reach:'Reach chamber latch',unlock:'Open thermal chamber',extract:'Remove capsule',forward:'Close thermal chamber',lock:'Seal chamber'}
+      : {reach:'Grip resonator shroud',unlock:'Draw resonator',extract:'Release spent cell',forward:'Return resonator',lock:'Latch pressure cell'};
+    if (['cycle','open','close','eject'].includes(action)) phases = phases.map(item => names[item.id] ? phase(item.at,item.id,names[item.id]) : item);
+    if (['load','unload','single'].includes(action)) phases = phases.map(item => item.id === 'reach' ? phase(item.at,item.id,'Reach sealed cell feed') : item.id === 'seat' ? phase(item.at,item.id,'Seat cell feed') : item);
   }
   return Object.freeze({action,label:labels[action] || 'Handling',duration,commitAt,ejectAt,closeAt,phases:Object.freeze(phases),cues:Object.freeze(cues)});
 }

@@ -109,7 +109,9 @@ try {
     page.on('pageerror', error => results.errors.push(error.message));
     await page.goto(`${base}/mobile-qa.html`, {waitUntil:'load'});
     await page.waitForFunction(() => window.mobileQA && document.getElementById('qa-app').contentWindow.downsight, undefined, {timeout:30000});
-    for (const [id, label, expected] of [['run-touch', 'Existing touch gestures', 11], ['run-layouts', 'Existing viewport/size matrix', 21]]) {
+    const suites = [['run-touch', 'Existing touch gestures', 11], ['run-layouts', 'Existing viewport/size matrix', 21]];
+    if (!args.includes('--legacy-only')) suites.push(['run-rack', 'Whole firearm collection scrolling and selection', 15]);
+    for (const [id, label, expected] of suites) {
       await check(label, async () => {
         await page.locator(`#${id}`).click();
         await page.waitForFunction(() => !window.mobileQA.running && window.mobileQA.results.length > 0, undefined, {timeout:120000});

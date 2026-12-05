@@ -6,7 +6,7 @@ import {AUDIO_SAMPLE_MANIFEST,WEAPON_SAMPLE_MAP,getSampleDescription} from '../p
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} != ${expected}`);
 function validPlan(plan) {
-  assert.ok(plan && plan.layers.length > 0 && plan.layers.length <= 10);
+  assert.ok(plan && plan.layers.length > 0 && plan.layers.length <= 14);
   assert.ok(plan.echo >= 0 && plan.echo <= .4);
   assert.ok(plan.duration > 0 && plan.duration <= 1.5);
   for (const layer of plan.layers) {
@@ -25,7 +25,7 @@ function validPlan(plan) {
 }
 
 test('every firearm has an explicit, frozen sound identity with no family fallback', () => {
-  assert.equal(WEAPONS.length, 20);
+  assert.equal(WEAPONS.length, 25);
   assert.deepEqual(Object.keys(WEAPON_AUDIO_PROFILES).sort(), WEAPONS.map(weapon => weapon.id).sort());
   assert.ok(Object.isFrozen(WEAPON_AUDIO_PROFILES));
   for (const weapon of WEAPONS) {

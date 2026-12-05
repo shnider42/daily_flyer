@@ -56,7 +56,7 @@ test('all material outcomes remain bounded under extremes and malformed controls
   const cases={paper:['puncture','tear'],cardboard:['puncture','tear'],steel:['plink','dent','perforate'],tin:['plink','dent','perforate','split'],glass:['crack','shatter'],ceramic:['chip','crack','shatter'],wood:['thud','chip','perforate','split'],concrete:['thud','chip','crack','shatter'],water:['thud','leak','burst'],earth:['thud']};
   for(const [material,list] of Object.entries(cases))for(const outcome of list)for(const strength of [.0001,.2,1,100,NaN]){
     const p=createImpactPlan(material,{response:response(material,outcome,{strength,ring:100,debris:100,thicknessMm:Infinity,impulse:100}),variation:-123});
-    assert.ok(p.layers.length>=1&&p.layers.length<=6,`${material}/${outcome}: voice budget`);
+    assert.ok(p.layers.length>=1&&p.layers.length<=10,`${material}/${outcome}: voice budget`);
     assert.ok(Number.isFinite(p.duration)&&p.duration>0&&p.duration<1.1);
     for(const layer of p.layers){
       for(const name of ['at','duration','gain','frequency'])assert.ok(Number.isFinite(layer[name]),`${material}/${outcome}: ${name}`);

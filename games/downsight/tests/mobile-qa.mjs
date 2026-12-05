@@ -501,6 +501,91 @@ async function runUpgradeChecks() {
   }
 }
 
+async function runRackChecks() {
+  await ready();
+  const saved = appWindow().localStorage.getItem(SETTINGS_KEY), viewport = [width, height];
+  results.length = 0; $('results').replaceChildren();
+  const search = value => {
+    const input = element('weapon-search'); input.value = value;
+    input.dispatchEvent(new (appWindow().Event)('input', {bubbles:true}));
+  };
+  try {
+    await prepare();
+    for (const [w, h] of [[320,568],[390,844],[428,746],[844,390],[568,320]]) {
+      await resize(w,h);
+      await checkCase(`One page scroll reaches the final firearm · ${w}×${h}`, async () => {
+        await desk('armory'); search('');
+        const win=appWindow(),doc=appDocument(),list=element('weapon-list'),rack=element('desk');
+        const cards=[...list.querySelectorAll('.weapon-option')];
+        assert(cards.length>=20, `Expected the whole collection; found ${cards.length}.`);
+        assert(doc.documentElement.classList.contains('touch-desk-open'),'Mobile desk did not enable document scrolling.');
+        assert(win.getComputedStyle(doc.documentElement).overflowY==='auto','The document is still scroll-locked.');
+        assert(win.getComputedStyle(rack).position==='relative' && win.getComputedStyle(rack).overflowY==='visible','The desk still creates a fixed inner scroll trap.');
+        assert(win.getComputedStyle(list).overflowY==='visible' && win.getComputedStyle(list).maxHeight==='none','The rack still creates a nested capped scroller.');
+        assert(list.scrollHeight<=list.clientHeight+1,'The rack clips part of its collection.');
+        win.scrollTo({top:0,behavior:'instant'});await delay(60);
+        const last=cards.at(-1);
+        let steps=0;
+        while(last.getBoundingClientRect().bottom>h-12 && steps++<40){
+          const previous=win.scrollY;win.scrollBy({top:h*.6,behavior:'instant'});await delay(20);
+          assert(win.scrollY>previous,`Page stopped scrolling before the final firearm at ${previous}px.`);
+        }
+        targetCheck(last);assert(win.scrollY>0,'No document scroll occurred.');
+        for(const button of doc.querySelectorAll('#desk-tabs button'))targetCheck(button);
+        assert(doc.documentElement.scrollWidth<=w+1,'The collection causes horizontal overflow.');
+        const selectedId=last.dataset.weaponId,oldScroll=win.scrollY;
+        last.click();await delay(70);
+        assert(state().weapon===selectedId,'The last firearm could not be selected.');
+        assert(Math.abs(win.scrollY-oldScroll)<2,'Choosing a firearm jumped the document away from the selected row.');
+        const selected=element('weapon-list').querySelector(`[data-weapon-id="${selectedId}"]`);
+        targetCheck(selected);
+        assert(element('weapon-picker').value===selectedId,'The native picker did not follow the selected card.');
+        assertNeutral('Browsing the rack must not hold game input');
+        return `${cards.length} cards; ${steps} document scroll steps; final row selected at page offset ${Math.round(win.scrollY)}px. Programmatic page scroll and hit testing; native Safari finger scrolling remains a hardware check.`;
+      });
+      await checkCase(`Native picker and search reach the entire collection · ${w}×${h}`, async () => {
+        const picker=element('weapon-picker'),options=[...picker.options];
+        assert(options.length===element('weapon-list').children.length,'Direct picker omits collection entries.');
+        picker.scrollIntoView({block:'center',behavior:'instant'});await delay(40);targetCheck(picker);
+        const target=options.at(-1);setField('weapon-picker',target.value);await delay(40);
+        assert(state().weapon===target.value,'The last native picker option did not equip its firearm.');
+        search('this-firearm-does-not-exist');await delay(40);
+        assert(element('weapon-list').children.length===0,'Search did not filter the collection.');
+        assert(element('weapon-picker').options.length===options.length,'Filtering removed choices from the native picker.');
+        assert(/no|0/i.test(element('rack-results').textContent),'An empty search has no visible result message.');
+        setField('weapon-picker',options[0].value);await delay(40);
+        assert(state().weapon===options[0].value,'Native picker failed while the search had no matching cards.');
+        search('');assert(element('weapon-list').children.length===options.length,'Clearing search did not restore every firearm.');
+        const preview=appDocument().querySelector('.armory-audio'),summary=preview.querySelector('summary');
+        if(!preview.open)summary.click();
+        assert(preview.open,'The sound preview disclosure did not open.');
+        for(const id of ['preview-shot','preview-action','preview-stop']){
+          element(id).scrollIntoView({block:'center',behavior:'instant'});await delay(20);targetCheck(element(id));
+        }
+        summary.click();assert(!preview.open,'The sound preview disclosure did not close.');
+        return `${options.length} native choices remain available independently of search; expanding sound previews exposes reachable 44px controls.`;
+      });
+      await checkCase(`Returning from a scrolled rack resets the game viewport · ${w}×${h}`, async () => {
+        const win=appWindow(),last=element('weapon-list').lastElementChild;
+        last.scrollIntoView({block:'center',behavior:'instant'});await delay(30);
+        appDocument().querySelector('[data-tab="settings"]').click();await delay(30);
+        const panel=element('settings-panel').getBoundingClientRect(),tabs=element('desk-tabs').getBoundingClientRect();
+        assert(panel.top>=tabs.bottom-1 && panel.top<h*.6,`Switching from the deep rack left Settings at an unreadable page offset: panel ${panel.top}, tabs bottom ${tabs.bottom}.`);
+        appDocument().querySelector('[data-tab="range"]').click();await delay(30);
+        element('start-button').scrollIntoView({block:'center',behavior:'instant'});await delay(30);targetCheck(element('start-button'));
+        element('start-button').click();await until(()=>state().playing,'return to gameplay');
+        assert(!appDocument().documentElement.classList.contains('touch-desk-open'),'Gameplay retained the menu scroll mode.');
+        assert(Math.abs(win.scrollY)<1,'Gameplay retained the menu page offset.');
+        assertNeutral('Returning to play requires fresh input');checkLayout();
+        return 'Menu scrolling disabled for gameplay; document offset zero; primary targets are reachable and old input is clear.';
+      });
+    }
+  } finally {
+    cancelPointers();await resize(...viewport);await reload(saved);
+    log('info','Rack scrolling suite finished','Saved preferences restored. Actual document geometry, scrolling, selection and return to gameplay checked; physical iPhone Safari gesture behavior is not established by this harness.');
+  }
+}
+
 document.querySelectorAll('[data-width]').forEach(button => button.addEventListener('click', () => exclusive('Resizing preview…', async () => {
   await ready(); await resize(Number(button.dataset.width), Number(button.dataset.height));
   log('info', 'Viewport changed', `${width}×${height} CSS pixels; visual scaling does not change game layout dimensions.`);
@@ -512,6 +597,7 @@ $('prepare').addEventListener('click', () => exclusive('Starting touch preview�
 $('run-touch').addEventListener('click', () => exclusive('Running touch input checks…', runTouchChecks));
 $('run-layouts').addEventListener('click', () => exclusive('Checking all viewport/preset combinations…', runLayoutMatrix));
 $('run-upgrade').addEventListener('click', () => exclusive('Checking mobile zoom, optics, and aiming…', runUpgradeChecks));
+$('run-rack').addEventListener('click', () => exclusive('Checking the full firearm collection…', runRackChecks));
 $('restore').addEventListener('click', () => exclusive('Restoring original settings…', async () => { await ready(); await reload(originalSettings); log('info', 'Original settings restored', 'Restored the preferences captured when this QA page first loaded.'); }));
 $('reload').addEventListener('click', () => exclusive('Reloading preview…', async () => { await reload(); log('info', 'Preview reloaded'); }));
 new ResizeObserver(fitPreview).observe($('preview-shell'));

@@ -1,5 +1,13 @@
 # DownSight verification record
 
+## 0.7.0 — iPhone rack scrolling, five additions and full-arsenal effects
+
+Source branch: `feat/downsight`. This release replaces the nested fixed-panel firearm scrollers with one native document scroll on mobile, sticky tabs and a native all-weapon picker. The previous 0.6 checks did not traverse the rack to the final firearm; a new 15-case suite explicitly covers that interaction at five portrait/landscape sizes. Saved touch settings are retained.
+
+The arsenal grows to 25: 20 mm Lahti L-39, 25 mm XM109, and original fictional Kestrel induction, Helios plasma and Vesper resonance weapons. Each has bespoke models, independent handling, firing/impact sound, muzzle and contact effects. All 25 guns receive authored acoustic and visual details across nine target sets plus earth. Material fragments have distinct shapes, gravity/drag, spin and duration; fictional contacts have material-specific heat, steam, induction or resonance responses.
+
+Regression coverage includes all 250 weapon/material response and effect combinations, all 225 weapon/target range combinations, finite bounded effects and audio plans, exact existing-hole passage, level fictional pulse flight, target/debris reset and pool expiry. Candidate browser verification is recorded below after deployment; native physical iPhone Safari and physical GPU measurements remain unavailable in this environment.
+
 ## 0.6.0 — mobile precision and page zoom (2026-12-04)
 
 Source branch: `feat/downsight`. Candidate `3ea5f29617327aa88a75f6ebf67d51db0ce7cfcb` was published by the existing Render automatic deployment and checked at `https://dfe-downsight.onrender.com/`. Release changes stay within DownSight; shared DFE control primitives and `master` are unchanged.

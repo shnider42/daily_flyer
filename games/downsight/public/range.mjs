@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {getTargetDefinition,createTargetDamage,resolveTargetImpact,applyTargetDamage,pointInTargetHole} from './target-response.mjs';
+import {getShotVisualProfile,getMaterialVisualProfile} from './visual-profiles.mjs';
 
 // The range is intentionally self-contained: all scenery, material detail and
 // target damage are generated locally, with no asset/CDN dependencies.
@@ -476,18 +477,23 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   let dustCursor = 0, particleCursor = 0;
   const debrisGeo = track(new THREE.TetrahedronGeometry(1)), debrisMaterial = material({ color: '#ffffff', roughness: .65 });
   const debris = new THREE.InstancedMesh(debrisGeo, debrisMaterial, 140); debris.instanceMatrix.setUsage(THREE.DynamicDrawUsage); debris.frustumCulled = false; root.add(debris);
-  const particles = Array.from({ length: debris.count }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0 }));
+  const particles = Array.from({ length: debris.count }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0, sx:1, sy:1, sz:1, gravity:7.5, drag:0, spin:4, material:'earth' }));
   for (let i = 0; i < debris.count; i++) { dummy.position.set(0, -20, 0); dummy.scale.setScalar(0); dummy.updateMatrix(); debris.setMatrixAt(i, dummy.matrix); debris.setColorAt(i, new THREE.Color('#bba679')); }
   function dust(point, amount, color = '#a79b7f') {
     const p = dustPool[dustCursor++ % dustPool.length]; p.life = p.max = .65 + rng() * .55; p.size = .15 + amount * .20;
     p.sprite.position.copy(point); p.sprite.position.z += .03; p.sprite.material.color.set(color); p.sprite.material.opacity = .65; p.sprite.visible = true; p.sprite.scale.setScalar(.08);
     p.vx = .2 + rng() * .3; p.vy = .15 + rng() * .25; p.vz = rng() * .15;
   }
-  function chips(point, count, amount, color, sparks = false) {
-    for (let k = 0; k < count; k++) {
+  function chips(point, count, amount, color, sparks = false, kind='earth', normal=null, duration=1) {
+    const profile=getMaterialVisualProfile(kind),push=normal||{x:0,y:0,z:1};
+    for (let k = 0; k < Math.min(28,count); k++) {
       const i = particleCursor++ % particles.length, p = particles[i], a = rng() * TAU;
-      p.x = point.x; p.y = point.y; p.z = point.z + .04; p.vx = Math.cos(a) * (1 + rng() * 2.5) * amount; p.vy = .5 + rng() * 2 * amount; p.vz = .5 + rng() * 2.5;
-      p.max = p.life = sparks ? .18 + rng() * .25 : .5 + rng() * .55; p.size = sparks ? .012 + rng() * .012 : .012 + rng() * .035 * amount;
+      const force=(.5+rng()*2.0)*amount;
+      p.x = point.x+push.x*.025; p.y = point.y+push.y*.025; p.z = point.z+push.z*.025;
+      p.vx=push.x*force+Math.cos(a)*force;p.vy=push.y*force+.35+rng()*1.8*amount;p.vz=push.z*force+Math.sin(a)*force*.50;
+      p.max = p.life = (sparks ? .18 + rng() * .25 : (.5 + rng() * .55)*profile.life)*duration;
+      p.size = (sparks ? .012 + rng() * .012 : .012 + rng() * .035 * amount)*profile.size;
+      [p.sx,p.sy,p.sz]=profile.shape;p.gravity=profile.gravity;p.drag=profile.drag;p.spin=profile.spin;p.material=kind;
       debris.setColorAt(i, new THREE.Color(sparks ? '#ffdc80' : color));
     }
     debris.instanceColor.needsUpdate = true;
@@ -593,6 +599,12 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   }
   function resetTargets() {
     for(const list of Object.values(targetLists))for(const target of list)resetTarget(target);
+    for(const puff of dustPool){puff.life=0;puff.sprite.visible=false;puff.sprite.material.opacity=0;}
+    dummy.scale.set(0,0,0);dummy.updateMatrix();
+    for(let i=0;i<particles.length;i++){particles[i].life=0;debris.setMatrixAt(i,dummy.matrix);}
+    debris.instanceMatrix.needsUpdate=true;
+    for(let i=events.length-1;i>=0;i--)if(['impact','target-rattle'].includes(events[i].type))events.splice(i,1);
+    queuedRattles=0;
   }
   function pointInShape(target,x,y) {
     if(Math.abs(x)>target.width/2||Math.abs(y)>target.height/2)return false;
@@ -643,6 +655,11 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     const hole=response.holeRadius||0,mark=Math.max(hole,response.tearRadius||0,.0015+response.strength*.014),rx=Math.max(1.15,mark/target.width*canvas.width),ry=Math.max(1.15,mark/target.height*canvas.height);
     const metallic=['steel','tin'].includes(target.material),tear=['paper','cardboard','wood'].includes(target.material);
     ctx.save();ctx.translate(px,py);
+    if(response.heat>.05){
+      const radius=Math.max(rx,ry)*(response.effectKind==='plasma'?3.8:1.6),heat=ctx.createRadialGradient(0,0,radius*.1,0,0,radius);
+      heat.addColorStop(0,'rgba(35,24,29,.85)');heat.addColorStop(.45,target.material==='steel'?'rgba(99,68,119,.66)':'rgba(80,49,25,.62)');heat.addColorStop(1,'rgba(28,25,30,0)');
+      ctx.fillStyle=heat;ctx.fillRect(-radius,-radius,radius*2,radius*2);
+    }
     if(response.outcome==='plink'){
       ctx.strokeStyle='#faf0cb';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-rx*.8,-ry*.2);ctx.lineTo(rx*.8,ry*.2);ctx.moveTo(-rx*.2,ry*.6);ctx.lineTo(rx*.3,-ry*.6);ctx.stroke();
     }else if(response.perforated||['tear','puncture','leak'].includes(response.outcome)){
@@ -661,9 +678,19 @@ export function createRange(scene, { quality = 'auto' } = {}) {
       ctx.fillStyle=metallic?'#66726e':target.material==='concrete'?'#797d70':target.material==='wood'?'#79613f':'#bdd4bf';ctx.beginPath();ctx.ellipse(0,0,rx*(metallic?1.6:1.2),ry,0,0,TAU);ctx.fill();
       ctx.strokeStyle=metallic?'#e6e3cb':target.material==='concrete'?'#d7d5c5':'#e3d6b7';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(-rx*.15,-ry*.12,rx*1.4,ry*.85,0,Math.PI*.85,Math.PI*1.9);ctx.stroke();
     }
-    if(['crack','chip','split','shatter','burst'].includes(response.outcome)||target.material==='wood'&&response.damage>.05){
+    if(['crack','chip','split','shatter','burst','fracture','spall','crumple'].includes(response.outcome)||target.material==='wood'&&response.damage>.05){
       ctx.strokeStyle=target.material==='glass'?'#e6f2dc':target.material==='water'?'#fbfff2':'#514f42';ctx.lineWidth=target.material==='glass'?1.6:1.2;
-      for(let k=0;k<3;k++){const a=rng()*TAU,len=2+response.strength*4;ctx.beginPath();ctx.moveTo(Math.cos(a)*rx,Math.sin(a)*ry);ctx.lineTo(Math.cos(a+.18)*rx*len*.65,Math.sin(a+.18)*ry*len*.65);ctx.lineTo(Math.cos(a)*rx*len,Math.sin(a)*ry*len);ctx.stroke();}
+      const lines=3+Math.floor(response.strength*4)+(response.resonance>.1?3:0);
+      for(let k=0;k<lines;k++){const a=target.material==='wood'?(k%2?Math.PI/2:-Math.PI/2)+(rng()-.5)*.35:rng()*TAU,len=2+response.strength*4;ctx.beginPath();ctx.moveTo(Math.cos(a)*rx,Math.sin(a)*ry);ctx.lineTo(Math.cos(a+.18)*rx*len*.65,Math.sin(a+.18)*ry*len*.65);ctx.lineTo(Math.cos(a)*rx*len,Math.sin(a)*ry*len);ctx.stroke();
+        if(['glass','concrete','ceramic'].includes(target.material)){ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(Math.cos(a+.18)*rx*len*.65,Math.sin(a+.18)*ry*len*.65);ctx.lineTo(Math.cos(a+.52)*rx*len*.91,Math.sin(a+.52)*ry*len*.91);ctx.stroke();}}
+    }
+    if(response.outcome==='resonate'){
+      ctx.strokeStyle='#b6cbd587';ctx.lineWidth=.8;
+      for(let ring=1;ring<=3;ring++){ctx.beginPath();ctx.ellipse(0,0,rx*(ring+1),ry*(ring+1),.15,0,TAU);ctx.stroke();}
+    }
+    if(['paper','cardboard'].includes(target.material)&&response.perforated){
+      ctx.strokeStyle=target.material==='paper'?'#f9efcd':'#e7c58f';ctx.lineWidth=1.1;
+      for(let k=0;k<5;k++){const a=k*TAU/5;ctx.beginPath();ctx.moveTo(Math.cos(a)*rx,Math.sin(a)*ry);ctx.lineTo(Math.cos(a+.1)*rx*1.7,Math.sin(a+.1)*ry*1.7);ctx.stroke();}
     }
     ctx.restore();
     if(!['tin','water','glass'].includes(target.material)){
@@ -678,6 +705,7 @@ export function createRange(scene, { quality = 'auto' } = {}) {
       const i=particleCursor++%particles.length,p=particles[i],a=rng()*TAU;
       p.x=point.x;p.y=point.y;p.z=point.z+.02;p.vx=Math.cos(a)*(drip?.04:1.3)*force;p.vy=drip?-.25:(.3+rng()*1.2)*force;p.vz=(drip?.08:.3+rng()*1.4)*force;
       p.max=p.life=drip?.65:.7+rng()*.5;p.size=drip?.008:.008+rng()*.017;debris.setColorAt(i,dropletColor);
+      const profile=getMaterialVisualProfile('water');[p.sx,p.sy,p.sz]=profile.shape;p.gravity=profile.gravity;p.drag=profile.drag;p.spin=profile.spin;p.material='water';
     }
     debris.instanceColor.needsUpdate=true;
   }
@@ -724,7 +752,7 @@ export function createRange(scene, { quality = 'auto' } = {}) {
   }
   function impact(hit,weapon={},context={}) {
     if(!hit)return null;
-    const amount=clamp(Number(weapon.impact)||1,.2,4),target=hit.target;let response=null;
+    const amount=clamp(Number(weapon.impact)||1,.2,4),target=hit.target,visual=getShotVisualProfile(weapon);let response=null;
     if(target){
       const wx=hit.point.x-target.center.x,wy=hit.point.y-target.center.y,wz=hit.point.z-target.center.z;
       const dx=hit.localX??(target.swing?wx*target.axisX.x+wy*target.axisX.y+wz*target.axisX.z:wx),dy=hit.localY??(target.swing?wx*target.axisY.x+wy*target.axisY.y+wz*target.axisY.z:wy);
@@ -734,18 +762,18 @@ export function createRange(scene, { quality = 'auto' } = {}) {
       applyTargetDamage(target.damage,response,{x:dx,y:dy});target.lastResponse=response;
       target.hits.push({x:dx,y:dy,score:hit.score,caliber:weapon.caliber||'',weaponId:weapon.id||'',time:elapsed,outcome:response.outcome});if(target.hits.length>1000)target.hits.shift();
       paintDamage(target,response,dx,dy);
-      const force=.1+response.strength*.8,debrisAmount=Math.round(response.debris*20);
+      const force=(.1+response.strength*.8)*visual.impactScatter,debrisAmount=Math.min(28,Math.round(response.debris*20*visual.impactScatter)),duration=visual.impactDuration;
       if(target.material==='steel'||target.material==='tin'){
-        if(response.debris>.04)chips(hit.point,Math.min(12,Math.ceil(debrisAmount*.65)),force,'#9ba29a',response.perforated||response.strength>.45);
-        if(response.perforated)chips(hit.point,Math.max(2,Math.ceil(debrisAmount*.4)),force*.6,'#a6aea2');
+        if(response.debris>.04)chips(hit.point,Math.min(14,Math.ceil(debrisAmount*.65)),force,'#9ba29a',response.perforated||response.strength>.45,target.material,hit.normal,duration);
+        if(response.perforated)chips(hit.point,Math.max(2,Math.ceil(debrisAmount*.4)),force*.6,'#a6aea2',false,target.material,hit.normal?.clone().multiplyScalar(-1),duration);
         if(target.swing)kickPlate(target,response,dx,dy,context.velocity);
         if(target.type==='cans'){target.tiltVelocity+=response.impulse*.65;target.group.scale.set(1-(1-target.damage.integrity)*.18,1-(1-target.damage.integrity)*.14,1+(1-target.damage.integrity)*.12);}
       }else if(target.material==='water'){
         droplets(hit.point,response.destroyed?22:Math.max(2,debrisAmount),force);if(response.outcome==='leak')target.leakClock=.12;
       }else{
         const color=({paper:'#dcd0ae',cardboard:'#bc9e71',wood:'#c5a16c',glass:'#7aa99a',ceramic:'#d07843',concrete:'#c0bdae'})[target.material]||'#a79b7f';
-        if(debrisAmount)chips(hit.point,debrisAmount,force,color);
-        if(['concrete','wood','ceramic'].includes(target.material)&&response.debris>.12)dust(hit.point,response.debris*(target.material==='concrete'?.9:.45),color);
+        if(debrisAmount)chips(hit.point,debrisAmount,force,color,false,target.material,hit.normal,duration);
+        if(['concrete','wood','ceramic'].includes(target.material)&&response.debris>.12)dust(hit.point,response.debris*(target.material==='concrete'?.9:.45)*visual.impactDust,color);
       }
       if(response.destroyed){
         target.active=false;
@@ -755,7 +783,10 @@ export function createRange(scene, { quality = 'auto' } = {}) {
         else if(target.group)target.group.visible=false;else target.mesh.visible=false;
       }
       syncTargetCenter(target);
-    }else{dust(hit.point,amount);chips(hit.point,5+Math.floor(amount*2),amount*.5,'#9e8e6b');}
+    }else{
+      response=resolveTargetImpact(weapon,{material:hit.material||'earth'},{...context,normal:context.normal||hit.normal});
+      dust(hit.point,response.debris*visual.impactDust);chips(hit.point,Math.ceil(response.debris*18),(.12+response.strength*.8)*visual.impactScatter,'#9e8e6b',false,'earth',hit.normal,visual.impactDuration);
+    }
     const result={score:hit.score||0,material:hit.material,targetId:target?.id||null,hitPoint:hit.point.clone(),point:hit.point.clone(),center:target?.center.clone()||null,response};
     events.push({type:'impact',...result,position:hit.point.clone(),weaponId:weapon.id,distance});return result;
   }
@@ -790,8 +821,9 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     let dirty = false;
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i]; if (p.life <= 0) continue; dirty = true; p.life -= dt;
-      p.vy -= 7.5 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      dummy.position.set(p.x, Math.max(.008, p.y), p.z); dummy.rotation.set(p.life * 4, p.life * 3, p.life * 7); dummy.scale.setScalar(p.life > 0 ? p.size * Math.min(1, p.life / .15) : 0); dummy.updateMatrix(); debris.setMatrixAt(i, dummy.matrix);
+      const damping=Math.exp(-p.drag*dt);p.vx*=damping;p.vz*=damping;p.vy=p.vy*damping-p.gravity*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+      const age=p.max-p.life,scale=p.life>0?p.size*Math.min(1,p.life/.15):0;
+      dummy.position.set(p.x, Math.max(.008, p.y), p.z);dummy.rotation.set(age*p.spin,age*p.spin*.73,age*p.spin*1.25);dummy.scale.set(scale*p.sx,scale*p.sy,scale*p.sz);dummy.updateMatrix();debris.setMatrixAt(i,dummy.matrix);
     }
     if (dirty) debris.instanceMatrix.needsUpdate = true;
     for (const npc of npcs) {
@@ -813,5 +845,5 @@ export function createRange(scene, { quality = 'auto' } = {}) {
     for (const r of resources) r.dispose?.(); for (const t of textures) t.dispose(); sun.shadow.map?.dispose();
   }
   setTargetOptions(targetOptions);setDistance(distance);setTargetType(targetType);
-  return { root, targets, sun, ambient, spawn: { x: 0, y: 1.65, z: 3.5 }, update, setDistance, setTargetType,setTargetOptions, resetTargets, hitTest, impact, rayTargets, drainEvents, dispose, get distance() { return distance; }, get targetType() { return targetType; },get targetOptions(){return {...targetOptions};},get targetStatus(){return targetStatus();} };
+  return { root, targets, sun, ambient, spawn: { x: 0, y: 1.65, z: 3.5 }, update, setDistance, setTargetType,setTargetOptions, resetTargets, hitTest, impact, rayTargets, drainEvents, dispose, get distance() { return distance; }, get targetType() { return targetType; },get targetOptions(){return {...targetOptions};},get targetStatus(){return targetStatus();},get debrisStatus(){return {active:particles.filter(p=>p.life>0).length,budget:particles.length,materials:[...new Set(particles.filter(p=>p.life>0).map(p=>p.material))]};} };
 }

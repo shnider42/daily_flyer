@@ -117,7 +117,7 @@ test('a pending unlock cannot resume audio after the game pauses', async () => {
   audio.dispose();
 });
 
-test('all twenty weapon IDs route through the runtime and retain their identity', async () => {
+test('all weapon IDs route through the runtime and retain their identity', async () => {
   const {audio} = audioWith(); await audio.unlock();
   for (const weapon of WEAPONS) {
     assert.equal(audio.shot(weapon), true, weapon.id);
@@ -357,7 +357,7 @@ test('recorded layers replace the report while retaining the explicitly selected
   const audio = new RangeAudio({}, {contextFactory: () => context, sampleBank: bank}); await audio.unlock();
   assert.equal(audio.shot(getWeapon('m1911')), true);
   const voice = [...audio.voices][0], authored = createShotPlan('m1911');
-  assert.equal(voice.handle.sources.length, 1 + authored.layers.filter(layer => layer.role === 'mechanism').length);
+  assert.equal(voice.handle.sources.length, 1 + authored.layers.filter(layer => ['mechanism','signature'].includes(layer.role)).length);
   assert.ok(voice.handle.sources.some(source => source.buffer === sample));
   assert.equal(audio.snapshot.playedRecorded, 1);
   audio.setActive(false); assert.equal(audio.snapshot.sources, 0);
@@ -513,15 +513,16 @@ test('equipment selected before unlock is applied immediately to the first sound
   audio.dispose();
 });
 
-test('recorded heavy shots retain only low concussion support alongside the original report', async () => {
+test('recorded heavy shots retain low concussion and detailed vent/body support alongside the original report', async () => {
   const {audio,context}=audioWith();
   const buffer=context.createBuffer(1,12000,24000);
   audio.setSampleBank({load:()=>Promise.resolve(),getLayer:()=>({buffer,duration:.5,gain:1,rate:1,proceduralGain:0,mechanismGain:0})});
   const plan=audio._recordedPlan(createShotPlan('barrett'),'shot',0,{});
   assert.equal(plan.layers.filter(layer=>layer.kind==='sample').length,1);
   const support=plan.layers.filter(layer=>layer.kind!=='sample');
-  assert.equal(support.length,2);
-  assert.ok(support.every(layer=>layer.role==='concussion'&&layer.frequency<250));
+  assert.equal(support.length,4);
+  assert.equal(support.filter(layer=>layer.role==='concussion'&&layer.frequency<250).length,2);
+  assert.equal(support.filter(layer=>layer.role==='signature'&&layer.gain<.1).length,2);
   assert.ok(plan.duration>.8);
   audio.dispose();
 });
@@ -556,7 +557,7 @@ test('resolved target contacts preserve spatial arrival, protection and read-onl
   const voice=[...audio.voices].at(-1),earliest=Math.min(...voice.handle.sources.map(source=>source.startedAt));
   assert.ok(Math.abs(earliest-(.005+100/343))<1e-9,'target arrival must retain propagation delay');
   assert.equal(voice.category,'impact');assert.equal(audio.channels.impact.hearingGain.gain.value,.34);
-  assert.equal(audio.snapshot.playedImpacts,1);assert.deepEqual(audio.snapshot.lastImpact,{material:'steel',outcome:'perforate',strength:.9,ring:.15,perforated:true,destroyed:false});
+  assert.equal(audio.snapshot.playedImpacts,1);assert.deepEqual(audio.snapshot.lastImpact,{material:'steel',outcome:'perforate',strength:.9,ring:.15,perforated:true,destroyed:false,sourceWeaponId:null,effectKind:'ballistic',layers:7});
   const copy=audio.snapshot.lastImpact;copy.outcome='dent';assert.equal(audio.snapshot.lastImpact.outcome,'perforate');
   context.finishSources();audio.dispose();
 });

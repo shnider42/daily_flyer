@@ -9,7 +9,7 @@ const operation=(weapon,action,progress,from={})=>({...getHandlingProfile(weapon
 const pose=(model,weapon,action,progress,from={},state={})=>model.update(1/60,{operation:operation(weapon,action,progress,from),state:{actionOpen:false,feedInserted:true,...state}});
 
 test('manual operation poses move the operating hand and mechanism on the operation clock',()=>{
-  for(const [id,handName,partName] of [['remington700','rightHand','bolt'],['mosin','rightHand','bolt'],['remington870','leftHand','pump'],['winchester94','rightHand','lever'],['red-ryder','rightHand','lever'],['glock17','leftHand','bolt'],['akm','rightHand','bolt'],['mp5','leftHand','chargingHandle'],['fal','leftHand','chargingHandle'],['trg42','rightHand','bolt'],['marlin1895','rightHand','lever']]){
+  for(const [id,handName,partName] of [['remington700','rightHand','bolt'],['mosin','rightHand','bolt'],['remington870','leftHand','pump'],['winchester94','rightHand','lever'],['red-ryder','rightHand','lever'],['glock17','leftHand','bolt'],['akm','rightHand','bolt'],['mp5','leftHand','chargingHandle'],['fal','leftHand','chargingHandle'],['trg42','rightHand','bolt'],['marlin1895','rightHand','lever'],['lahti-l39','leftHand','chargingHandle'],['xm109','rightHand','bolt'],['kestrel-coil','rightHand','bolt'],['helios-plasma','rightHand','bolt'],['vesper-sonic','leftHand','pump']]){
     const weapon=getWeapon(id),model=createWeaponModel(weapon),hand=model.parts[handName],part=model.parts[partName];
     const handRest=hand.position.clone(),partRest=part.position.clone(),rotationRest=part.quaternion.clone();
     pose(model,weapon,'cycle',0);assert.ok(hand.position.distanceTo(handRest)<1e-8,`${id} jumped at start`);
@@ -24,11 +24,11 @@ test('manual operation poses move the operating hand and mechanism on the operat
 });
 
 test('magazine transfers stay visible through the state milestone and use the correct insertion side',()=>{
-  for(const id of ['glock17','remington700','boys','barrett','garand','m249','akm','mp5','fal','trg42']){
+  for(const id of ['glock17','remington700','boys','barrett','garand','m249','akm','mp5','fal','trg42','lahti-l39','xm109','kestrel-coil','helios-plasma','vesper-sonic']){
     const weapon=getWeapon(id),model=createWeaponModel(weapon),mag=model.parts.magazine,rest=mag.position.clone();
     pose(model,weapon,'load',.25,{feedInserted:false},{feedInserted:false});
     assert.equal(mag.visible,true,`${id} held feed missing`);
-    assert.ok(id==='boys'||id==='garand'?mag.position.y>rest.y:mag.position.y<rest.y,`${id} incorrect insertion side`);
+    assert.ok(id==='boys'||id==='garand'||weapon.feedPosition==='top'?mag.position.y>rest.y:mag.position.y<rest.y,`${id} incorrect insertion side`);
     pose(model,weapon,'load',.619,{feedInserted:false},{feedInserted:false});const before=mag.position.clone();
     pose(model,weapon,'load',.621,{feedInserted:false},{feedInserted:true});
     assert.ok(mag.position.distanceTo(before)<.002,`${id} jumped at feed insertion`);

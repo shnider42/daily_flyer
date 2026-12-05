@@ -87,13 +87,19 @@ function roundedRect(w, h, r) {
 export function createWeaponModel(weapon) {
   const id = weapon.id;
   const group = new THREE.Group(); group.name = `DownSight/${weapon.name || id}`;
+  group.userData.modelId = id; group.userData.energyMode = weapon.energyMode || 'kinetic';
   const parts = {}, ownedGeometries = new Set(), ownedMaterials = new Set(), ownedTextures = new Set();
   const dynamic = new Set(), armRigs = [];
   const armWrist = new THREE.Vector3(), armDirection = new THREE.Vector3();
-  let sightHeight = .107, sightOffsetX = 0, scoped = false, pistol = false, barrelLength = .8;
+  let sightHeight = .107, sightOffsetX = 0, scoped = false, pistol = false, barrelLength = .8, muzzleHeight = null;
+  const energyMaterials = [];
   const wear = new THREE.MeshStandardMaterial({ color: 0xb6aea0, metalness: .64, roughness: .63, transparent: true, opacity: .28, polygonOffset: true, polygonOffsetFactor: -1 });
   ownedMaterials.add(wear);
   function own(g) { ownedGeometries.add(g); return g; }
+  function energized(color, resting = .55) {
+    const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: resting, metalness: .35, roughness: .28, toneMapped: false });
+    mat.name = `DownSight/${id}/energized`; ownedMaterials.add(mat); energyMaterials.push({ mat, resting }); return mat;
+  }
   function mesh(parent, geometry, mat, x = 0, y = 0, z = 0, rotation) {
     const m = new THREE.Mesh(geometry, typeof mat === 'string' ? material(mat) : mat);
     m.position.set(x, y, z); if (rotation) m.rotation.set(...rotation);
@@ -626,6 +632,135 @@ export function createWeaponModel(weapon) {
     sphere(group,.0024,'red',0,.120,-.661);
     for(const side of [-1,1]) checkering(group,side*.032,-.016,-.29,.041,.10);
     engraving('MARLIN 1895  45-70',.040,.051,-.037,.15); hands(-.30);
+  } else if (id === 'lahti-l39') {
+    // A broad top feed, long jacket and genuinely separate ski supports form
+    // the silhouette; no scaled-up stock-rifle fallback is involved.
+    profile(group, [[.64,-.15],[.64,.035],[.38,.045],[.21,.003],[.16,-.045],[.27,-.078],[.42,-.09]], .087, 'walnut');
+    buttPad(.65,-.065,.115,.23);
+    bevel(group,.105,.12,.43,'black',0,.027,-.075,.006);
+    cylinder(group,.034,.42,'steel',0,.075,-.08);
+    barrel(group,-.20,-1.39,.034,'blue',.075,.027);
+    cylinder(group,.047,.75,'black',0,.075,-.65,'z',.047,16);
+    for(let i=0;i<9;i++){
+      const a=i*PI*2/9;
+      box(group,.018,.017,.66,'walnut',Math.sin(a)*.045,.075+Math.cos(a)*.045,-.65,[0,0,-a]);
+    }
+    for(const z of [-.30,-.98])ring(group,.053,.025,z,.075,'steel');
+    muzzleBrake(-1.40,.075,.071,.13,4);barrelLength=1.53;muzzleHeight=.075;
+    const mag=movable('magazine',group,0,.225,-.09);
+    profile(mag,[[-.105,-.13],[.09,-.13],[.085,.15],[-.075,.18],[-.115,.105]],.086,'olive',0,0,0,.006);
+    for(const side of [-1,1])for(let i=0;i<4;i++)box(mag,.003,.23,.006,'black',side*.046,.015,-.070+i*.043);
+    box(mag,.097,.015,.21,'steel',0,.17,0);
+    profile(group,[[.09,-.03],[.18,-.04],[.165,-.19],[.085,-.17]],.055,'walnut');
+    triggerGuard(group,.04,.05,.10);
+    const bolt=movable('bolt',group,.056,.05,.015);cylinder(bolt,.012,.13,'steel',0,0,0);
+    const charging=movable('chargingHandle',group,-.062,.039,.01);
+    cylinder(charging,.007,.060,'steel',-.023,0,0,'x');sphere(charging,.016,'walnut',-.057,0,0);
+    ejectionPort(group,.056,.034,-.075,.145);
+    for(const side of [-1,1]){
+      segment(group,[side*.045,.005,-.69],[side*.15,-.27,-.64],.014,'steel');
+      bevel(group,.09,.024,.33,'brass',side*.16,-.285,-.68,.01);
+      segment(group,[side*.16,-.28,-.82],[side*.16,-.235,-.91],.016,'brass');
+    }
+    sights(-1.15,.12,'aperture',.083,-.083);
+    engraving('LAHTI L-39  20 mm',.057,.015,-.04,.18);hands(-.42);
+  } else if (id === 'xm109') {
+    profile(group,[[.54,-.15],[.54,.03],[.31,.04],[.19,.005],[.14,-.04],[.23,-.075],[.43,-.09]],.09,'tan');
+    box(group,.05,.022,.23,'black',0,-.12,.34);buttPad(.55,-.066,.107,.22);
+    bevel(group,.11,.115,.42,'black',0,.025,-.095,.007);
+    for(const side of [-1,1]){
+      cylinder(group,.021,.31,'steel',side*.065,.026,-.20);
+      for(let i=0;i<5;i++)box(group,.004,.026,.023,'dark',side*.059,.05,-.24-i*.038);
+    }
+    barrel(group,-.16,-.60,.039,'steel',.065,.032);
+    cylinder(group,.049,.19,'black',0,.065,-.34,'z',.049,12);
+    muzzleBrake(-.61,.065,.074,.16,2);barrelLength=.77;muzzleHeight=.065;
+    profile(group,[[.09,-.035],[.16,-.052],[.129,-.19],[.065,-.17]],.055,'polymer');triggerGuard(group,.035,.045,.085);
+    boxMagazine({z:-.095,y:-.145,w:.085,h:.18,d:.16,mat:'steel'});
+    const bolt=movable('bolt',group,.06,.035,.008);cylinder(bolt,.010,.055,'steel',.025,0,0,'x');sphere(bolt,.015,'black',.055,0,0);
+    ejectionPort(group,.061,.036,-.045,.145);rail(-.11,.42,.09,.052);scope(-.105,.193,.38,.042);
+    // Boxed optic computer and protected wheel distinguish the prototype optic.
+    bevel(group,.075,.046,.076,'black',.041,.227,-.095,.004);box(group,.048,.025,.003,'lens',.041,.23,-.055);
+    cylinder(group,.017,.010,'polymer',.087,.226,-.09,'x');
+    bipod(-.48,.23);engraving('XM109  25 mm',.063,.054,-.06,.17);hands(-.34);
+  } else if (id === 'kestrel-coil') {
+    const cyan=energized(0x4bcddc,.52);
+    profile(group,[[.51,-.13],[.51,.045],[.35,.07],[.17,.018],[.13,-.035],[.24,-.065],[.41,-.075]],.075,'black');
+    buttPad(.52,-.047,.087,.19);bevel(group,.09,.11,.33,'steel',0,.022,-.08,.006);
+    profile(group,[[.09,-.035],[.15,-.043],[.127,-.17],[.064,-.151]],.05,'polymer');triggerGuard(group,.028,.04,.085);
+    barrel(group,-.16,-.79,.019,'dark',.055,.015);muzzleHeight=.055;
+    // Exposed copper coils around a dark accelerator, framed by ceramic rails.
+    const coils=movable('inductionCoils',group,0,.055,-.43);
+    for(let i=0;i<6;i++){
+      const z=-.24+i*.087;
+      mesh(coils,cached('induction-coil',()=>new THREE.TorusGeometry(.041,.007,7,16)),'copper',0,0,z);
+      mesh(coils,cached('induction-glow',()=>new THREE.TorusGeometry(.032,.0027,5,16)),cyan,0,0,z-.011);
+    }
+    for(const side of [-1,1]){
+      box(group,.018,.017,.55,'white',side*.053,.083,-.48);
+      box(group,.011,.014,.55,'black',side*.053,.023,-.48);
+      box(group,.004,.004,.48,cyan,side*.063,.079,-.48);
+      loop(group,[[side*.043,.005,-.15],[side*.079,.003,-.25],[side*.079,.005,-.49],[side*.046,.008,-.62]],.006,'copper');
+    }
+    bevel(group,.105,.10,.050,'steel',0,.055,-.755,.006);cylinder(group,.018,.012,'dark',0,.055,-.79);
+    const sled=movable('bolt',group,0,.10,.025);bevel(sled,.048,.025,.16,'black',0,0,-.035,.003);
+    segment(sled,[.018,0,.035],[.077,-.007,.039],.007,'steel');sphere(sled,.013,'copper',.082,-.008,.04);
+    boxMagazine({z:-.055,y:-.128,w:.063,h:.14,d:.10,mat:'white'});
+    for(let i=0;i<3;i++)box(parts.magazine,.004,.08,.009,cyan,.034,-.005,-.028+i*.028);
+    rail(-.11,.27,.122,.039);scope(-.09,.203,.33,.033);
+    engraving('KESTREL K-9 / INDUCTION',.050,.027,-.04,.20);hands(-.38);
+  } else if (id === 'helios-plasma') {
+    const amber=energized(0xff9c40,.7);
+    profile(group,[[.44,-.10],[.43,.055],[.21,.09],[.07,.025],[.045,-.043],[.19,-.068],[.34,-.072]],.081,'white');
+    buttPad(.45,-.026,.097,.17);bevel(group,.12,.13,.32,'white',0,.031,-.07,.012);
+    profile(group,[[.075,-.036],[.14,-.05],[.108,-.18],[.048,-.151]],.054,'polymer');triggerGuard(group,.01,.044,.083);
+    barrel(group,-.12,-.57,.040,'black',.065,.032);barrelLength=.67;muzzleHeight=.065;
+    const core=movable('plasmaCore',group,0,.065,-.31);
+    cylinder(core,.033,.18,amber,0,0,0,'z',.033,16);
+    for(const z of [-.095,.095])ring(core,.051,.02,z,0,'steel');
+    for(let i=0;i<3;i++){
+      const a=i*PI*2/3;
+      segment(group,[Math.sin(a)*.052,.065+Math.cos(a)*.052,-.38],[Math.sin(a)*.072,.065+Math.cos(a)*.072,-.65],.014,'white');
+      sphere(group,.013,amber,Math.sin(a)*.071,.065+Math.cos(a)*.071,-.652,1,1,1.5);
+    }
+    const vents=movable('thermalVents',group,0,.07,-.16);
+    for(const side of [-1,1])for(let i=0;i<5;i++){
+      box(vents,.022,.058,.008,'copper',side*.072,-.015,-.085+i*.036,[0,0,side*.30]);
+      box(group,.003,.009,.013,amber,side*.062,.054,-.23+i*.033);
+    }
+    const bolt=movable('bolt',group,.063,.045,.012);bevel(bolt,.019,.029,.12,'steel',0,0,-.028,.003);
+    cylinder(bolt,.008,.038,'black',.019,0,.005,'x');
+    boxMagazine({z:-.055,y:-.133,w:.078,h:.14,d:.12,mat:'black'});
+    cylinder(parts.magazine,.024,.11,'copper',0,0,0,'y');ring(parts.magazine,.026,.015,.043,0,'white');
+    for(const side of [-1,1])box(parts.magazine,.004,.08,.038,amber,side*.042,-.005,0);
+    sights(-.54,.075,'aperture',.112);
+    engraving('HELIOS P-12 / THERMAL',.064,.019,-.06,.19);hands(-.31);
+  } else if (id === 'vesper-sonic') {
+    const violet=energized(0xa28def,.52);
+    profile(group,[[.51,-.13],[.51,.05],[.33,.074],[.14,.018],[.09,-.04],[.20,-.076],[.39,-.08]],.081,'olive');
+    buttPad(.52,-.038,.10,.21);bevel(group,.10,.12,.31,'black',0,.027,-.06,.008);
+    profile(group,[[.085,-.032],[.15,-.046],[.13,-.17],[.063,-.15]],.052,'polymer');triggerGuard(group,.028,.045,.085);
+    barrel(group,-.14,-.66,.035,'black',.065,.032);muzzleHeight=.065;barrelLength=.74;
+    // Wide resonator dish and open ring stack keep its muzzle unlike a rifle.
+    cylinder(group,.095,.08,'steel',0,.065,-.67,'z',.045,24);
+    cylinder(group,.085,.009,'dark',0,.065,-.713,'z',.085,24);
+    const resonator=movable('resonatorRings',group,0,.065,-.45);
+    for(let i=0;i<3;i++){
+      const radius=.060+i*.012,z=-i*.079;
+      mesh(resonator,cached(`vesper-ring-${i}`,()=>new THREE.TorusGeometry(radius,.006,7,20)),'steel',0,0,z);
+      mesh(resonator,cached(`vesper-glow-${i}`,()=>new THREE.TorusGeometry(radius-.009,.003,5,20)),violet,0,0,z-.005);
+    }
+    mesh(group,cached('vesper-dish-glow',()=>new THREE.TorusGeometry(.068,.004,6,24)),violet,0,.065,-.721);
+    for(const side of [-1,1])box(group,.016,.016,.43,'olive',side*.078,.065,-.46);
+    const pump=movable('pump',group,0,-.005,-.33);
+    bevel(pump,.10,.065,.21,'polymer',0,0,0,.008);
+    for(let i=0;i<6;i++)box(pump,.108,.005,.007,'steel',0,-.026,-.078+i*.03);
+    for(const side of [-1,1])box(pump,.004,.018,.14,violet,side*.054,.01,0);
+    const bolt=movable('bolt',group,.052,.045,.015);bevel(bolt,.02,.027,.12,'steel',0,0,-.02,.003);
+    boxMagazine({z:.01,y:-.12,w:.07,h:.13,d:.105,mat:'olive'});
+    for(let i=0;i<3;i++)cylinder(parts.magazine,.011,.085,'steel',-.023+i*.023,-.01,0,'y');
+    sights(-.50,.11,'aperture',.14);
+    engraving('VESPER R-6 / RESONANCE',.056,.025,-.035,.19);hands(-.33);
   } else {
     const rimfire = id === 'ruger-1022', cz = id === 'cz457';
     classicStock({ mat: cz ? 'walnut' : rimfire ? 'wood' : 'wood', rear: rimfire ? .54 : .60, fore: rimfire ? -.35 : -.39, cheek: !rimfire, width: cz ? .062 : .056 });
@@ -650,11 +785,16 @@ export function createWeaponModel(weapon) {
   const heldRound = movable('heldRound', group, -.10, -.11, .02);
   if (weapon.action === 'muzzle') sphere(heldRound, .012, 'steel', 0, 0, 0);
   else if (weapon.feed === 'reservoir') sphere(heldRound, .005, 'copper', 0, 0, 0);
-  else {
-    const heavy = id === 'boys' || id === 'barrett', shell = weapon.category === 'Shotgun';
+  else if (weapon.fictional) {
+    const cellColor = weapon.energyMode === 'plasma' ? 'copper' : weapon.energyMode === 'coil' ? 'steel' : 'white';
+    cylinder(heldRound,.010,.058,cellColor,0,0,0,'z',.010,12);
+    for(const z of [-.022,.022])ring(heldRound,.013,.009,z,0,'black');
+    if(weapon.energyMode === 'coil')cylinder(heldRound,.002,.025,'steel',0,0,-.039,'z',.006,10);
+  } else {
+    const heavy = ['boys','barrett','lahti-l39','xm109'].includes(id), shell = weapon.category === 'Shotgun';
     const magnum = id === 'trg42', broad = id === 'marlin1895', compact = id === 'mp5';
-    const radius = shell ? .009 : heavy ? .007 : magnum || broad ? .006 : .0047;
-    const caseLength = shell ? .064 : heavy ? .094 : magnum ? .074 : broad ? .060 : compact ? .024 : .047;
+    const radius = shell ? .009 : id === 'xm109' ? .013 : id === 'lahti-l39' ? .011 : heavy ? .007 : magnum || broad ? .006 : .0047;
+    const caseLength = shell ? .064 : id === 'lahti-l39' ? .13 : id === 'xm109' ? .065 : heavy ? .094 : magnum ? .074 : broad ? .060 : compact ? .024 : .047;
     cylinder(heldRound,radius,caseLength,shell?'red':'brass',0,0,0,'z');
     if (!shell) { const noseLength=heavy?.03:magnum?.026:broad?.016:compact?.012:.018; cylinder(heldRound,broad||compact?radius*.65:.001,noseLength,'copper',0,0,-(caseLength+noseLength)/2,'z',radius*.85,10); }
   }
@@ -676,7 +816,7 @@ export function createWeaponModel(weapon) {
     const side = i % 2 ? 1 : -1, z = -.105 + hash(i + 38) * .18, y = .017 + hash(i + 11) * .03;
     box(group, .0006, .0007, .008 + hash(i + 50) * .014, wear, side * (pistol ? .019 : id === 'm249' || id === 'boys' || id === 'barrett' ? .046 : .037), y, z, [.15 * side, 0, 0]);
   }
-  const muzzle = new THREE.Object3D(); muzzle.name = 'muzzle'; muzzle.position.set(0, pistol ? .037 : id === 'm249' ? .052 : id === 'red-ryder' ? .045 : id === 'brown-bess' ? .054 : id === 'barrett' ? .06 : id === 'boys' ? .062 : id === 'remington870' ? .061 : id === 'garand' ? .059 : .055, -barrelLength - .015); group.add(muzzle);
+  const muzzle = new THREE.Object3D(); muzzle.name = 'muzzle'; muzzle.position.set(0, muzzleHeight ?? (pistol ? .037 : id === 'm249' ? .052 : id === 'red-ryder' ? .045 : id === 'brown-bess' ? .054 : id === 'barrett' ? .06 : id === 'boys' ? .062 : id === 'remington870' ? .061 : id === 'garand' ? .059 : .055), -barrelLength - .015); group.add(muzzle);
   const eject = new THREE.Object3D(); eject.name = 'ejection'; eject.position.set(pistol ? .03 : .065, .055, .012); group.add(eject); parts.ejection = eject;
 
   // Baking static shapes by material keeps the close-up detail without one draw
@@ -752,7 +892,7 @@ export function createWeaponModel(weapon) {
       openBlend = mechanism;
     }
     if (parts.bolt) {
-      const stroke = pistol ? .042 : id === 'barrett' ? .065 : id === 'mp5' ? .070 : id === 'trg42' ? .125 : .105;
+      const stroke = pistol ? .042 : id === 'lahti-l39' ? .15 : id === 'xm109' ? .09 : id === 'barrett' ? .065 : id === 'mp5' ? .070 : id === 'trg42' ? .125 : .105;
       const automaticStroke = pistol || weapon.action === 'semi' || weapon.action === 'auto' ? recoil : 0;
       parts.bolt.position.z += stroke * Math.max(mechanism, automaticStroke);
       if (weapon.action === 'bolt') {
@@ -773,7 +913,7 @@ export function createWeaponModel(weapon) {
     if (parts.magazine) {
       parts.magazine.visible = weapon.feed === 'stripper' || feedAttached || !operation && legacyLoad > .03;
       if (!operation) {
-        if (id === 'boys') { parts.magazine.position.y += legacyLoad * .19; parts.magazine.rotation.z = -legacyLoad * .14; }
+        if (id === 'boys' || weapon.feedPosition === 'top') { parts.magazine.position.y += legacyLoad * .19; parts.magazine.rotation.z = -legacyLoad * .14; }
         else if (id === 'garand') parts.magazine.position.y += legacyLoad * .10;
         else { parts.magazine.position.y -= legacyLoad * (pistol ? .12 : .17); parts.magazine.rotation.x += legacyLoad * .12; }
       }
@@ -814,8 +954,8 @@ export function createWeaponModel(weapon) {
         const insert = action === 'load', displacement = insert ? 1 - ramp(p, .15, commit) : ramp(p, .16, commit);
         const mag = parts.magazine;
         mag.visible = insert ? p > .08 : p < .89;
-        if (id === 'boys' || weapon.feed === 'clip') {
-          mag.position.y += displacement * (id === 'boys' ? .28 : .22); mag.position.x -= displacement * .045;
+        if (id === 'boys' || weapon.feedPosition === 'top' || weapon.feed === 'clip') {
+          mag.position.y += displacement * (id === 'boys' || weapon.feedPosition === 'top' ? .28 : .22); mag.position.x -= displacement * .045;
           mag.rotation.z -= displacement * .12;
           handTo(left, mag.position.x - .03, mag.position.y + .055, mag.position.z + .008, reach, -.4, .12, -.2);
         } else {
@@ -877,6 +1017,14 @@ export function createWeaponModel(weapon) {
       arm.position.copy(elbow).add(armWrist).multiplyScalar(.5);
       arm.scale.y = Math.max(.02, armDirection.length()); arm.quaternion.setFromUnitVectors(_y, armDirection.normalize());
     }
+    // Authored powered-weapon cues are bounded material/part updates, not lights
+    // or new per-shot meshes; they remain legible on the Canvas fallback too.
+    const energyHeat = THREE.MathUtils.clamp(Number(state.heat) || 0, 0, 1);
+    for (const { mat, resting } of energyMaterials) mat.emissiveIntensity = resting + recoil * 2.2 + energyHeat * .42 + (operation && action === 'cycle' ? Math.sin(p * PI) * .35 : 0);
+    if (parts.thermalVents) { parts.thermalVents.scale.x = 1 + recoil * .32 + energyHeat * .15; parts.thermalVents.position.y += recoil * .018; }
+    if (parts.plasmaCore) parts.plasmaCore.scale.setScalar(1 + recoil * .08);
+    if (parts.resonatorRings) { parts.resonatorRings.position.z -= recoil * .024; parts.resonatorRings.rotation.z += recoil * .09; }
+    if (parts.inductionCoils) parts.inductionCoils.position.z -= recoil * .008;
     if (parts.rearLens) parts.rearLens.visible = (pose.aiming || 0) < .82;
     const rawCondition = pose.condition ?? 100, normalizedCondition = rawCondition <= 1 ? rawCondition : rawCondition / 100;
     wear.opacity = THREE.MathUtils.lerp(.10, .72, 1 - THREE.MathUtils.clamp(normalizedCondition, 0, 1));

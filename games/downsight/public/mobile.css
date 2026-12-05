@@ -204,3 +204,23 @@ body.touch .modal-actions button{flex:1;min-width:124px}
 /* Keep the zero beside magnification instead of underneath the mobile bar. */
 body.touch #scope-readout{display:none}
 #touch-optics-label{white-space:pre-line}
+
+/* The mobile desk has one browser-owned page scroll. The rack used to nest a
+   capped overflow grid in a fixed overflow panel over a scroll-locked document;
+   reaching later cards depended on switching scroll owners under the thumb. */
+html.touch-desk-open{height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto;touch-action:manipulation;scroll-padding-top:calc(env(safe-area-inset-top) + 64px)}
+html.touch-desk-open body{height:auto;min-height:100svh;overflow:visible;touch-action:manipulation}
+html.touch-desk-open #desk{position:relative;inset:auto;height:auto;min-height:100svh;overflow:visible;overscroll-behavior:auto;touch-action:manipulation}
+html.touch-desk-open .desk-content{min-height:100svh}
+html.touch-desk-open #desk-tabs{position:sticky;top:0;z-index:4;padding-top:env(safe-area-inset-top);background:#14221ff5;box-shadow:0 -20px 0 #14221ff5,0 8px 12px #0b141966}
+html.touch-desk-open #desk-tabs button{min-height:48px}
+html.touch-desk-open #page-zoom-notice{top:calc(env(safe-area-inset-top) + 60px);z-index:3}
+html.touch-desk-open #weapon-list,html.touch-desk-open #binding-list{max-height:none;height:auto;overflow:visible;overscroll-behavior:auto;padding-right:0}
+html.touch-desk-open #weapon-list{grid-auto-rows:minmax(80px,auto)}
+html.touch-desk-open .weapon-option{touch-action:manipulation;scroll-margin-top:calc(env(safe-area-inset-top) + 76px)}
+html.touch-desk-open .desk-panel{animation:none}
+body.touch .weapon-picker-label{display:block;font-size:14px;line-height:1.4;color:#c4d0bc;margin:0 0 12px}
+body.touch #weapon-picker{display:block;width:100%;margin-top:6px;min-height:48px;font-size:16px}
+body.touch .rack-scroll-help{display:block;font-size:13px;line-height:1.5;color:#b8cab1;margin:10px 0 5px}
+body.touch .armory-audio summary{min-height:48px;font-size:14px;line-height:1.4;padding:13px 4px;cursor:pointer;touch-action:manipulation}
+body.touch #rack-results{margin:6px 0 12px;font-size:13px;color:#b8cab1}

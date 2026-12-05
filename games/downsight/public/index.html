@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#172020"><meta name="description" content="DownSight. Twenty firearms, independent handling, recorded gunshots and a responsive outdoor soundscape at Blackpine Range. A Daily Flyer game.">
+  <meta name="theme-color" content="#172020"><meta name="description" content="DownSight. Twenty-five firearms, independent handling, recorded gunshots and a responsive outdoor soundscape at Blackpine Range. A Daily Flyer game.">
   <meta name="application-version" content="0.6.0"><meta name="downsight-release" content="mobile-precision-release">
   <title>DownSight — Blackpine Range</title><link rel="icon" type="image/svg+xml" href="./icon.svg"><link rel="stylesheet" href="./style.css?v=0.6.0"><link rel="stylesheet" href="./dfe-controls/controls.css"><link rel="stylesheet" href="./mobile.css?v=0.6.0">
 </head>
@@ -57,8 +57,8 @@
     <div class="desk-shade"></div>
     <div class="desk-content">
       <header class="desk-header"><a href="https://dfe-directory.onrender.com" class="dfe-link">DFE / GAMES</a><span class="range-location">BLACKPINE RANGE · EST. 2026</span><button class="close-button" id="close-desk" hidden aria-label="Return to range">×</button></header>
-      <section class="intro"><p class="eyebrow">A FIRST-PERSON RANGE SIMULATOR</p><h1>Down<span>Sight</span><span class="sight-mark" aria-hidden="true">⊕</span></h1><p class="tagline">Slow down. Settle in. Make the shot.</p><p class="intro-copy"><span id="firearm-count">20</span> firearms. A quiet stretch of woods.<br>Every action is yours.</p></section>
-      <nav id="desk-tabs" aria-label="Range desk"><button data-tab="range" class="active">The range</button><button data-tab="armory">The rack <span id="rack-count">20</span></button><button data-tab="controls">Controls</button><button data-tab="settings">Settings</button></nav>
+      <section class="intro"><p class="eyebrow">A FIRST-PERSON RANGE SIMULATOR</p><h1>Down<span>Sight</span><span class="sight-mark" aria-hidden="true">⊕</span></h1><p class="tagline">Slow down. Settle in. Make the shot.</p><p class="intro-copy"><span id="firearm-count">25</span> firearms. A quiet stretch of woods.<br>Every action is yours.</p></section>
+      <nav id="desk-tabs" aria-label="Range desk"><button data-tab="range" class="active">The range</button><button data-tab="armory">The rack <span id="rack-count">25</span></button><button data-tab="controls">Controls</button><button data-tab="settings">Settings</button></nav>
       <p class="mobile-zoom-help" id="page-zoom-guide">Pinch to zoom in menus. On the range, use Sights or binocular controls.</p>
       <p id="page-zoom-notice" class="page-zoom-notice" role="status" hidden>The page is enlarged. Pinch inward to fit the page before returning to the range.</p>
       <section id="range-panel" class="desk-panel">
@@ -70,7 +70,17 @@
         <div class="start-row"><button id="start-button" class="primary">Step to the line</button><button id="new-session" class="secondary" hidden>New scorecard</button><label class="compact-check"><input type="checkbox" id="prepared" checked> Start prepared</label></div>
         <p class="desk-footnote">Prepared starts with a loaded firearm. Switch it off to start empty.<br><span id="range-equipment-hint">Hearing protection starts off. H puts it on; hold Shift to steady a breath; Z raises binoculars. On touch, use Actions.</span><br>Actions always remain independent. <span id="best-score"></span></p>
       </section>
-      <section id="armory-panel" class="desk-panel" hidden><div class="armory-toolbar"><span>THE COLLECTION</span><input id="weapon-search" type="search" placeholder="Find a firearm or caliber" aria-label="Search firearms"></div><div class="sound-preview" aria-label="Selected firearm sound"><div><strong id="sound-weapon">Remington 700</strong><p id="sound-character"></p><p id="sound-source" class="sound-source"></p></div><div class="sound-preview-controls"><label for="preview-action-select">Handling sound</label><select id="preview-action-select" aria-label="Handling sound to preview"></select><div class="sound-preview-buttons"><button id="preview-shot" type="button">Hear shot</button><button id="preview-action" type="button">Hear action</button><button id="preview-stop" type="button" aria-label="Stop sound preview">Stop</button></div><span id="sound-preview-status" role="status" aria-live="polite"></span></div></div><div id="weapon-list"></div><p class="desk-footnote">Previewing a sound leaves ammunition and your scorecard unchanged. <a href="audio/CREDITS.txt" target="_blank" rel="noopener">Sound sources and credits</a>.</p></section>
+      <section id="armory-panel" class="desk-panel" hidden>
+        <div class="armory-toolbar"><span>THE COLLECTION</span><input id="weapon-search" type="search" placeholder="Find a firearm or caliber" aria-label="Search firearms"></div>
+        <label class="weapon-picker-label" for="weapon-picker">Choose directly<select id="weapon-picker" aria-label="Choose any firearm"></select></label>
+        <details class="armory-audio"><summary>Shot and handling sound preview</summary>
+          <div class="sound-preview" aria-label="Selected firearm sound"><div><strong id="sound-weapon">Remington 700</strong><p id="sound-character"></p><p id="sound-source" class="sound-source"></p></div><div class="sound-preview-controls"><label for="preview-action-select">Handling sound</label><select id="preview-action-select" aria-label="Handling sound to preview"></select><div class="sound-preview-buttons"><button id="preview-shot" type="button">Hear shot</button><button id="preview-action" type="button">Hear action</button><button id="preview-stop" type="button" aria-label="Stop sound preview">Stop</button></div><span id="sound-preview-status" role="status" aria-live="polite"></span></div></div>
+        </details>
+        <p class="rack-scroll-help" id="rack-scroll-help">Swipe up through the collection, or choose a firearm directly above.</p>
+        <p id="rack-results" class="rack-results" role="status" aria-live="polite"></p>
+        <div id="weapon-list" aria-label="Firearm collection"></div>
+        <p class="desk-footnote">Previewing a sound leaves ammunition and your scorecard unchanged. <a href="audio/CREDITS.txt" target="_blank" rel="noopener">Sound sources and credits</a>.</p>
+      </section>
       <section id="controls-panel" class="desk-panel" hidden>
         <div class="controls-note touch-guide"><strong>Two thumbs. One familiar layout.</strong><p>Left stick moves. Right stick turns your view; release to stop. Tap Sights to aim. Hold Fire and drag to adjust your aim while firing. Cycle stays separate. Open Actions for loading, inspection, hearing protection, binoculars, and Hold breath. Selecting a handling action closes the sheet so you can watch it.</p><button id="open-touch-settings" class="secondary">Adjust touch controls</button></div>
         <p class="muted">Desktop: each action has its own control. Select a binding to change it. Assigned keys swap to keep actions distinct.</p><div id="binding-list"></div><div class="controls-note"><strong>Settle, observe, and work the action</strong><p>Hold Shift to settle your breath. The reserve empties after a few seconds; release and recover before holding again. H puts on or removes hearing protection. Z raises binoculars; use the wheel to change magnification from 6× to 48× while looking around the actual range. G opens the separate scorecard. All of these controls are available under Actions on touch. Alt is freelook; WASD moves around your bay.</p></div><button id="reset-bindings" class="secondary">Restore desktop controls</button>
@@ -113,7 +123,7 @@
       </div><p class="sound-help">Wide keeps more contrast between the report and quiet handling. Night brings them closer together. Your master level stays the same when you change modes.</p><button id="reset-audio-settings" class="secondary" type="button">Restore sound mix</button></fieldset>
 
       <div class="settings-footer"><button id="clean-weapon" class="secondary">Clean firearm</button><button id="reset-settings" class="secondary">Reset settings</button><button id="measure-graphics" class="secondary">Measure 30 seconds</button><button id="copy-report" class="secondary">Copy graphics report</button></div><p id="graphics-summary" class="desk-footnote"></p><p class="desk-footnote">Ballistics and mechanisms are approximated for play. DownSight is an entertainment simulation, not firearm instruction.</p></section>
-      <footer class="desk-footer"><span>DFE ORIGINAL</span><span>v0.6.0 · LET THE RANGE ANSWER</span></footer>
+      <footer class="desk-footer"><span>DFE ORIGINAL</span><span>v0.7.0 · LET THE RANGE ANSWER</span></footer>
     </div>
     <aside class="desk-caption"><span class="caption-rule"></span><p>THE LINE IS OPEN.</p><span>Timber, cold steel, and a little patience.</span></aside>
   </main>

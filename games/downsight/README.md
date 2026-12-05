@@ -31,6 +31,8 @@ Bindings are editable under **Controls**. Reusing an assigned control swaps its 
 
 ### Mobile controls
 
+**iPhone rack scrolling (0.7.0):** The open mobile desk uses the browser’s document scroll; the firearm collection is no longer a separate capped scroller inside a fixed panel. Swipe through the full collection, use the sticky tabs, or select any firearm with **Choose directly**. Search does not limit that native picker. Choosing a firearm preserves your place in the list, and returning to play resets the document offset. Sound previews expand from a compact disclosure.
+
 **Mobile precision update (0.6.0):** Touch look starts at **0.30×**, with its own **30% aimed sensitivity** for sights and binoculars. These are independent of mouse sensitivity. The unchanged joystick curve still gives finer motion near its center; higher magnification slows aiming further. **Settings → Touch controls → Slower aiming** reapplies just the two sensitivity defaults without changing opacity, control geometry, sound, or other preferences. Existing custom sensitivity and layout choices are retained; an untouched legacy 0.85× touch default migrates once.
 
 **Page zoom:** Pinch to enlarge and scroll the range desk, Settings, Actions, and scorecard. On the active range, the canvas and gameplay controls own their gestures. If a menu is still magnified, it stays open with a reminder to pinch inward to normal size before returning, so enlarged controls cannot become trapped offscreen. Browser zoom is not scope or binocular magnification. Mobile fields and controls use readable text and at least 44px touch targets, and Touch controls appear first in Settings.
@@ -49,7 +51,7 @@ The mobile layout follows CHALK's two-stick organization. The lower-left stick m
 
 Shared input, geometry, and visual primitives live in `shared/mobile-controls/`; the published game contains a verified copy in `public/dfe-controls/`. Run `node scripts/sync-mobile-controls.mjs games/downsight` after editing shared files. The game's build tests check these copies and run the shared behavioral contract. See the [DFE mobile controls standard](../../docs/mobile-game-controls.md).
 
-## The twenty-firearm collection
+## The twenty-five-firearm collection
 
 | Firearm | Chambering | Action | Feed represented |
 | --- | --- | --- | --- |
@@ -73,10 +75,23 @@ Shared input, geometry, and visual primitives live in `shared/mobile-controls/`;
 | FN FAL | 7.62 × 51 mm NATO | Semiautomatic range configuration | Magazine |
 | Sako TRG-42 | .338 Lapua Magnum | Bolt, 10× optic | Magazine |
 | Marlin 1895 SBL | .45-70 Govt | Lever | Tube |
+| Lahti L-39 | 20 mm game practice load | Semiautomatic | Top magazine |
+| Barrett XM109 | 25 mm game practice load | Semiautomatic, scoped | Magazine |
+| Kestrel K-9 | Fictional induction slug cell | Bolt / charging sled | Magazine |
+| Helios P-12 | Fictional thermal capsule | Semiautomatic | Magazine |
+| Vesper R-6 | Fictional resonance cell | Pump / resonator reset | Magazine |
 
 The AKM and FAL visibly rock their magazines into place. The MP5 and FAL have separate left charging handles that move during manual handling and remain forward while the bolt cycles during firing. The TRG has a longer bolt stroke and large optic; the Marlin has stainless metal, gray laminate furniture and a broad loop lever. All use the same independent action controls.
 
 The models are original procedural geometry with distinct proportions, materials, fittings, and moving mechanisms. Hands follow bolt, slide, pump, lever, magazine, clip, belt, and loose-cartridge gestures. The musket has separate powder, ball, ramrod, and priming movements; loading raises its muzzle into a working pose. Audio combines credited field recordings with original procedural handling, effects, and acoustic responses. Manufacturer and museum identification references are recorded in `public/content.mjs`.
+
+### Expanded effects (0.7.0)
+
+All 25 firearms have individual authored flash, plume, gas vent, casing scale, scatter and settling profiles. Braked heavy guns have lateral jets and broader gas clouds; the musket retains its lingering powder cloud. Material fragments now have different geometry and motion: flat paper flakes, long wood splinters, thin glass and metal shards, heavy concrete chips, and stretched water droplets. Entry and exit plumes, branched cracks, torn paper edges and persistent discoloration add detail at the target. The existing hole collision rules remain exact.
+
+The five additions have bespoke models and manual handling. Lahti and XM109 use nonexplosive game practice loads. Their 20 mm and 25 mm bores exceed the existing .75-inch musket bore. The three original fictional weapons are labeled as fiction in the rack and on the bench: Kestrel launches a narrow cyan induction trace; Helios launches an amber plasma pulse that scorches wood and steel or produces steam at water; Vesper launches violet expanding rings that shake plates and fracture brittle materials without rifle-like penetration. Plasma and resonance pulses use level flight; ordinary projectiles retain gravity. Fictional cells have matching ejection materials.
+
+Smoke, sparks, casings, flashes, rings and trails use fixed reusable pools (128 / 64 / 16 / 8 / 10 / 24). Material debris uses 140 reused instances. Reset clears both impact marks and old debris. These are authored entertainment effects, not measured material or ammunition predictions.
 
 ## Sessions and targets
 
@@ -127,6 +142,8 @@ The simulation advances on a fixed step independently of display resolution. Gra
 Handling, ballistics, ammunition capacities in selected configurations, wear, timing, and malfunction behavior are simplified for play. The universal safety control is explicitly a **virtual safety**. DownSight is an entertainment simulation, not real-world firearm instruction or a verified ballistics tool.
 
 ## Sound design
+
+**0.7.0:** All 25 guns now carry a separate structural body and gas/energy-decay signature under the report, including guns that use existing recordings. Each projectile also changes the material contact pitch, body weight, fragment texture and settling time. Paper flutter, hollow-metal settling, glass fragments, wood splinters, concrete grit, droplets and earth scatter remain material-specific. New cannon profiles emphasize brake slap, low body, gas decay and heavy mechanical contacts. Fictional reports combine broadband ignition/pressure, inharmonic body layers and textured tails; their impacts add induction contact, thermal sizzle/steam or resonant fracture as appropriate. The five new reports are authored synthesis, with no recording claim. The global audio limit remains 64 sources and 16 voices, with master volume, mute, hearing protection, distance and pause behavior preserved.
 
 Version 0.5.0 adds five distinct firearm profiles, stronger rifle echoes, longer landscape returns and spatial hanging-plate rattles to the material-aware impact, timed handling and hearing systems. It builds on the locally bundled recordings and Blackpine’s timber-canopy/open-apron responses with firmer rimfire reports, a deeper body for the Boys, Barrett, and musket, and hearing protection integrated into the world-audio graph. Granular hand contacts, fabric and gear movement, breath transitions, and binocular handling are distinct cues, synchronized to the corresponding visible actions. The browser loads the small recording bank from the same site and caches decoded buffers for the session. Live play always has an immediate authored fallback if a file is still loading or fails. Rack previews briefly wait for their selected recording, with cancellation preventing delayed playback after leaving the rack.
 

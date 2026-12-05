@@ -4,6 +4,7 @@
 @media(max-height:550px) and (orientation:landscape){.gun-label h2{font-size:17px}.gun-label>span{font-size:12px}.state-line{font-size:12px;gap:9px;margin-top:8px}.state-details{font-size:11px;gap:9px;flex-wrap:wrap}}
 
 /* Sound audition stays on the rack, outside the gameplay controls. */
+.weapon-picker-label,.rack-scroll-help{display:none}.rack-results{font-size:.8rem;line-height:1.4;color:#b9c5b6;margin:0 0 12px}.armory-audio{margin-bottom:14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.armory-audio summary{cursor:pointer;padding:12px 0;font-size:.875rem;color:#d3ddca;min-height:44px}.armory-audio summary:focus-visible{outline:2px solid var(--orange);outline-offset:3px}.armory-audio .sound-preview{border:0;padding-top:6px;margin-bottom:0}
 .sound-preview{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .sound-preview strong{font-size:1rem;line-height:1.4}.sound-preview p{font-size:.875rem;line-height:1.5;color:#b9c5b6;margin:5px 0 0;max-width:42ch}
 .sound-preview-buttons{display:flex;gap:8px;flex-shrink:0}.sound-preview-buttons button{min-height:44px;min-width:84px;padding:9px 12px;font-size:.875rem;background:#d3dac409}

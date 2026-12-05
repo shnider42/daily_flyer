@@ -5,6 +5,7 @@ import {RangeAudio,RecordedSampleBank,createOutputStage,createNoiseBuffer,schedu
 import {createShotPlan} from './audio-profiles.mjs';
 import {RANGE_ACOUSTICS} from './audio-environments.mjs';
 import {WEAPONS,getWeapon} from './content.mjs';
+import {resolveTargetImpact,createTargetDamage} from './target-response.mjs';
 
 const RATE=24000,results=[];
 let busy=false;
@@ -52,7 +53,7 @@ export async function runAcousticChecks(){
   const runtime=new RangeAudio({volume:.001,ambienceVolume:0,ambientVolume:1}),runtimeUnlocked=runtime.unlock();
   let recordedBank;
   try{
-    await check('All 20 authored reports render through the full graph with finite output and headroom',async()=>{
+    await check(`All ${WEAPONS.length} authored reports render through the full graph with finite output and headroom`,async()=>{
       const rows=[];
       for(const weapon of WEAPONS){
         const r=await render({},audio=>assert(audio.shot(weapon),`no event for ${weapon.id}`),{seconds:4.3});
@@ -343,6 +344,76 @@ export async function runAcousticChecks(){
 document.getElementById('run')?.addEventListener('click',runAcousticChecks);
 Object.defineProperty(window,'acousticsQA',{get:summary});
 
+/** The expanded arsenal uses exactly the production response resolver and
+ * audio graph. Rendering is silent: this button never sends PCM to speakers. */
+export async function runArsenalAudioChecks(){
+  if(busy)return summary();busy=true;results.length=0;document.getElementById('results')?.replaceChildren();controlsDisabled(true);
+  const responseFor=(weapon,material)=>resolveTargetImpact(weapon,{material,width:1,height:1,thicknessMm:material==='wood'?25:material==='concrete'?100:8,grade:'mild'},{velocity:{x:0,y:0,z:-weapon.velocity},normal:{x:0,y:0,z:1},localX:0,localY:0},createTargetDamage());
+  try{
+    await check('All 25 expanded reports render with headroom, sustained detail and distinct output',async()=>{
+      assert(WEAPONS.length===25,'expanded roster must have exactly 25 entries');
+      const rows=[],buffers=[];
+      for(const weapon of WEAPONS){
+        const r=await render({dynamicRange:'wide',reverbVolume:.35},audio=>assert(audio.shot(weapon),`no report ${weapon.id}`),{seconds:4.5});
+        assert(r.metrics.finite&&r.metrics.rms>1e-6&&r.metrics.peak<.951,`${weapon.id}: invalid output ${JSON.stringify(r.metrics)}`);
+        assert(metrics(r.buffer,4.3).peak<1e-5,`${weapon.id}: tail failed to settle`);
+        rows.push({weapon:weapon.id,...r.metrics,bodyRms:metrics(r.buffer,.025,.45).rms});buffers.push(r.buffer);
+      }
+      let minimumNormalizedDifference=Infinity;
+      for(let i=0;i<buffers.length;i++)for(let j=i+1;j<buffers.length;j++){
+        const a=buffers[i].getChannelData(0),b=buffers[j].getChannelData(0);let sum=0;
+        for(let n=0;n<RATE;n++)sum+=(a[n]/rows[i].peak-b[n]/rows[j].peak)**2;
+        const delta=Math.sqrt(sum/RATE);minimumNormalizedDifference=Math.min(delta,minimumNormalizedDifference);
+        assert(delta>.008,`${rows[i].weapon}/${rows[j].weapon}: reports collapse after normalizing volume`);
+      }
+      return {reports:rows.length,minimumNormalizedDifference,rows};
+    });
+    for(const material of ['paper','cardboard','steel','tin','glass','ceramic','wood','concrete','water','earth']){
+      await check(`All 25 weapons produce finite, bounded ${material} contacts from the actual target resolver`,async()=>{
+        const rows=[];
+        for(const weapon of WEAPONS){
+          const response=responseFor(weapon,material);
+          assert(response.contact&&response.weaponId===weapon.id,`${weapon.id}/${material}: missing resolved identity/contact`);
+          const r=await render({dynamicRange:'wide',reverbVolume:0},audio=>assert(audio.impact(material,0,0,{response}),`silent contact ${weapon.id}/${material}`),{seconds:2});
+          assert(r.metrics.finite&&r.metrics.rms>1e-8&&r.metrics.peak<.951,`${weapon.id}/${material}: invalid PCM`);
+          assert(r.snapshot.lastImpact?.sourceWeaponId===weapon.id&&r.snapshot.lastImpact.layers<=10,`${weapon.id}/${material}: wrong source or unbounded layers`);
+          assert(metrics(r.buffer,1.75).peak<1e-5,`${weapon.id}/${material}: unbounded impact tail`);
+          rows.push({weapon:weapon.id,outcome:response.outcome,kind:r.snapshot.lastImpact.effectKind,layers:r.snapshot.lastImpact.layers,...r.metrics});
+        }
+        return {contacts:rows.length,maximumPeak:Math.max(...rows.map(r=>r.peak)),maximumSources:Math.max(...rows.map(r=>r.layers)),rows};
+      });
+    }
+    await check('Fictional material responses keep their energy texture, obey protection and mute, and never sound through a hole',async()=>{
+      const rows=[];
+      for(const id of ['kestrel-coil','helios-plasma','vesper-sonic'])for(const material of ['steel','wood','water']){
+        const response=responseFor(getWeapon(id),material),fire=worn=>audio=>{audio.setHearingProtection(worn,{immediate:true});audio.impact(material,25,0,{response});};
+        const open=await render({reverbVolume:.35},fire(false),{seconds:3}),protectedMix=await render({reverbVolume:.35},fire(true),{seconds:3});
+        assert(open.metrics.rms>1e-8&&protectedMix.metrics.rms<open.metrics.rms*.5,'energy layer bypasses hearing protection');
+        const muted=await render({impactVolume:0},fire(false)),hole=await render({},audio=>audio.impact(material,0,0,{response:{...response,outcome:'pass-through',contact:false}}));
+        assert(muted.metrics.peak===0&&hole.metrics.peak===0,'muted or absent contact generated energy sound');
+        rows.push({weapon:id,material,kind:open.snapshot.lastImpact.effectKind,protectedRmsRatio:protectedMix.metrics.rms/open.metrics.rms,mutedPeak:muted.metrics.peak,holePeak:hole.metrics.peak});
+      }
+      return rows;
+    });
+    await check('Heavy and fictional shots plus all material contacts keep the existing 64-source budget and pause cleanup',async()=>{
+      let maxSources=0,maxVoices=0,shots=0,impacts=0;
+      const r=await render({reverbVolume:1},audio=>{
+        for(let i=0;i<80;i++){
+          const weapon=getWeapon(['lahti-l39','xm109','kestrel-coil','helios-plasma','vesper-sonic'][i%5]);
+          if(audio.shot(weapon))shots++;
+          const material=['steel','glass','wood','water'][i%4];if(audio.impact(material,10,0,{response:responseFor(weapon,material)}))impacts++;
+          maxSources=Math.max(maxSources,audio.snapshot.sources);maxVoices=Math.max(maxVoices,audio.snapshot.voices);
+          assert(audio.snapshot.sources<=64&&audio.snapshot.voices<=16,'expanded audio exceeded the existing budget');
+        }
+        audio.setActive(false);assert(audio.snapshot.sources===0&&audio.snapshot.voices===0,'pause leaked expanded audio');
+      },{seconds:.25});
+      assert(r.metrics.peak===0,'cancelled queued source became audible');return {shots,impacts,maxSources,maxVoices,pausePeak:r.metrics.peak};
+    });
+  }finally{busy=false;controlsDisabled(false);const s=summary();document.getElementById('summary').textContent=`${s.passed} expanded arsenal checks passed; ${s.failed} failed. 25 reports and 250 material contacts rendered through the production graph.\n${navigator.userAgent}\nSilent PCM evidence only; physical iPhone speaker/headphone balance remains unverified.`;}
+  return summary();
+}
+document.getElementById('run-arsenal')?.addEventListener('click',runArsenalAudioChecks);
+
 // End-to-end checks use controls and read-only diagnostics. They never mutate
 // the simulator through a debug API, and restore the saved preference string.
 const gameResults=[],performanceResults=[];
@@ -350,7 +421,7 @@ const frame=document.getElementById('game-frame'),shell=document.getElementById(
 const gameWindow=()=>frame.contentWindow,gameDocument=()=>frame.contentDocument;
 const gameState=()=>gameWindow()?.downsight?.state;
 const element=id=>{const e=gameDocument()?.getElementById(id);assert(e,`Missing game #${id}`);return e;};
-const tab=name=>{const e=gameDocument()?.querySelector(`[data-tab="${name}"]`);assert(e,`Missing ${name} tab`);e.click();};
+const tab=name=>{const e=gameDocument()?.querySelector(`[data-tab="${name}"]`);assert(e,`Missing ${name} tab`);e.click();if(name==='armory'){const preview=gameDocument().querySelector('.armory-audio');if(preview&&!preview.open)preview.querySelector('summary').click();}};
 function field(id,value){const e=element(id),win=gameWindow();if(e.type==='checkbox')e.checked=Boolean(value);else e.value=String(value);e.dispatchEvent(new win.Event(e.type==='range'||e.type==='search'?'input':'change',{bubbles:true}));}
 function gameFingerprint(){const s=gameState();return JSON.stringify({weapon:s.weapon,firearm:s.firearm,session:s.session,playing:s.playing});}
 async function until(predicate,description,timeout=6000){const start=performance.now();while(performance.now()-start<timeout){try{if(predicate())return;}catch{}await delay(35);}throw Error(`Timed out: ${description}. State ${JSON.stringify({weapon:gameState()?.weapon,playing:gameState()?.playing,audio:gameState()?.audio,firearm:gameState()?.firearm})}`);}
@@ -367,7 +438,7 @@ async function reloadGame(){
   const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));frame.src=`./index.html?acousticsQA=${Date.now()}`;await loaded;
   await until(()=>gameState()?.audio,'game startup',20000);
 }
-function controlsDisabled(value){for(const id of ['run','run-game','run-performance'])document.getElementById(id).disabled=value;}
+function controlsDisabled(value){for(const id of ['run','run-arsenal','run-game','run-performance']){const button=document.getElementById(id);if(button)button.disabled=value;}}
 function addResult(target,listId,name,pass,detail){target.push({name,pass,...detail});const li=document.createElement('li');li.dataset.pass=String(pass);const strong=document.createElement('strong');strong.textContent=`${pass?'PASS':'FAIL'} · ${name}`;const small=document.createElement('small');small.textContent=pass?JSON.stringify(detail.evidence,null,2):[detail.error,detail.evidence?JSON.stringify(detail.evidence,null,2):''].filter(Boolean).join('\n');li.append(strong,small);document.getElementById(listId).append(li);}
 async function gameCheck(name,work){try{const evidence=await work();addResult(gameResults,'game-results',name,true,{evidence});}catch(error){addResult(gameResults,'game-results',name,false,{error:error.stack||String(error)});}const failed=gameResults.filter(r=>!r.pass).length;document.getElementById('game-summary').textContent=`${gameResults.length-failed} game checks passed; ${failed} failed.`;}
 async function preview(action){

@@ -22,7 +22,7 @@ test('black-powder and heavy shots have broader longer smoke while air rifles ha
   assert.equal(magnum.kind,'heavy');
   assert.ok(musket.count>heavy.count&&musket.life>heavy.life&&musket.density>heavy.density);
   const scene=new THREE.Scene(),fx=new RangeEffects(scene),position=new THREE.Vector3(0,1.5,-1.2),direction=new THREE.Vector3(0,0,-1);
-  fx.shot(position,direction,getWeapon('brown-bess'));assert.equal(fx.snapshot.smoke,musket.count);
+  fx.shot(position,direction,getWeapon('brown-bess'));assert.equal(fx.snapshot.smoke,musket.count+1,'main plume plus the separate receiver vent');
   fx.update(.05);const sizes=fx.smoke.sizes.slice(),positions=fx.smoke.position.slice();
   for(let i=0;i<30;i++)fx.update(1/60);
   assert.ok(fx.smoke.sizes.some((v,i)=>v>sizes[i]));assert.ok(fx.smoke.position.some((v,i)=>Math.abs(v-positions[i])>.01));

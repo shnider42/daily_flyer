@@ -56,6 +56,11 @@ export const PROJECTILE_PROFILES = freeze(Object.fromEntries(Object.entries({
   m249: { family: 'rifle', drive: 1.75, punch: 4, diameter: .0057, speed: 900 },
   'brown-bess': { family: 'round-ball', drive: 2.3, punch: 1.35, diameter: .0185, speed: 390 },
   remington870: { family: 'pellet', drive: .14, punch: .30, diameter: .0083, speed: 370 },
+  'lahti-l39': { family: 'heavy-cannon', drive: 38, punch: 45, diameter: .020, speed: 790, plateTear: .92 },
+  xm109: { family: 'heavy-cannon', drive: 44, punch: 32, diameter: .025, speed: 425, plateTear: 1 },
+  'kestrel-coil': { family: 'induction', drive: 8.5, punch: 18, diameter: .009, speed: 1250, plateTear: .06 },
+  'helios-plasma': { family: 'thermal', drive: 4.8, punch: .30, diameter: .018, speed: 210 },
+  'vesper-sonic': { family: 'resonance', drive: 6.2, punch: .04, diameter: .032, speed: 340 },
 }).map(([id, value]) => [id, freeze(value)])));
 const generic = freeze({ family: 'projectile', drive: .5, punch: .8, diameter: .008, speed: 400 });
 const aliases = freeze({ bottles: 'glass', cans: 'tin', clays: 'ceramic', jugs: 'water' });
@@ -112,11 +117,14 @@ export function resolveTargetImpact(weapon = {}, targetSpec = {}, context = {}, 
   const grade = targetSpec.grade === 'mild' ? 'mild' : 'hardened';
   const strength = drive > 1e-9 ? bounded(.045 + Math.log1p(drive * 5) / Math.log(111) * .955) : 0;
   const response = {
+    weaponId: typeof weapon.id === 'string' ? weapon.id : null,
+    effectKind: ({coil:'coil',plasma:'plasma',sonic:'resonance'})[weapon.energyMode] || ({induction:'coil',thermal:'plasma',resonance:'resonance'})[profile.family] || 'ballistic',
     material, outcome: 'thud', strength, damage: 0, remainingIntegrity: integrity,
     holeRadius: 0, tearRadius: 0, tearStrength: 0, ring: 0, debris: 0, impulse: bounded(Math.sqrt(drive) * .2), retainedImpulse: 0,
     perforated: false, destroyed: false, contact: drive > 1e-9,
     projectileFamily: profile.family, impactSpeed: motion.speed, speedRatio: motion.speedRatio,
     incidence: motion.incidence, thicknessMm, grade: material === 'steel' ? grade : null,
+    heat: 0, resonance: 0, shock: 0, fragmentation: 0,
   };
   const localX = context.localX ?? context.point?.x, localY = context.localY ?? context.point?.y;
   if (state?.destroyed || integrity === 0 || pointInTargetHole(state, localX, localY)) {
@@ -225,6 +233,53 @@ export function resolveTargetImpact(weapon = {}, targetSpec = {}, context = {}, 
     default: response.debris = bounded(.06 + strength * .7); break;
   }
 
+  // Original fictional responses deliberately have different contact behavior.
+  // Plasma leaves heat damage; resonance transfers a broad impulse without
+  // borrowing a rifle's penetration. Neither represents real weapon physics.
+  if (response.effectKind === 'plasma') {
+    const thermal = bounded(strength * (.35 + .65 * motion.speedRatio));
+    response.heat = thermal;
+    response.ring *= .35;
+    if (['paper','cardboard'].includes(material)) {
+      makeHole(hole(2.7 + thermal * 3.4), 'char');
+      response.damage = .12 + thermal * .40; response.debris = .22 + thermal * .42;
+    } else if (material === 'wood') {
+      response.outcome = 'scorch'; response.perforated = false; response.holeRadius = 0;
+      response.damage = .09 + thermal * .25; response.debris = .20 + thermal * .35;
+    } else if (material === 'steel') {
+      response.outcome = 'scorch'; response.perforated = false; response.holeRadius = response.tearRadius = 0;
+      response.damage = Math.min(Math.max(0, integrity - .45), .025 * thermal);
+      response.debris = .20 + thermal * .50; response.impulse *= .35; response.retainedImpulse *= .35;
+    } else if (material === 'water') {
+      response.outcome = 'steam'; response.damage = .40 + thermal * .60;
+      response.debris = .40 + thermal * .60; response.perforated = true;
+    } else if (material === 'concrete') {
+      response.outcome = 'spall'; response.damage = .08 + thermal * .30; response.debris = .35 + thermal * .55;
+    }
+  } else if (response.effectKind === 'resonance') {
+    const resonance = bounded(strength * (.30 + .70 * motion.speedRatio));
+    response.resonance = resonance; response.shock = resonance;
+    response.impulse = bounded(Math.sqrt(drive) * .40); response.retainedImpulse = response.impulse;
+    if (material === 'steel') {
+      response.outcome = 'resonate'; response.perforated = false; response.holeRadius = response.tearRadius = 0;
+      response.damage = Math.min(Math.max(0, integrity - .45), .012 * resonance);
+      response.ring = bounded(.65 + resonance * .35); response.debris = .03 + resonance * .12;
+    } else if (['glass','ceramic'].includes(material)) {
+      response.damage = .50 + resonance * .50; response.outcome = response.damage >= integrity ? 'shatter' : 'crack';
+      response.debris = .60 + resonance * .40;
+    } else if (material === 'concrete' || material === 'wood') {
+      response.outcome = 'fracture'; response.damage = .18 + resonance * .42;
+      response.perforated = false; response.holeRadius = 0; response.debris = .35 + resonance * .60;
+    } else if (['paper','cardboard'].includes(material)) {
+      makeHole(hole(2.8 + resonance * 2.4), 'tear'); response.damage = .13 + resonance * .25;
+    } else if (material === 'tin') {
+      response.outcome = 'crumple'; response.perforated = false; response.holeRadius = 0;
+      response.damage = .35 + resonance * .50; response.debris = .12 + resonance * .32;
+    }
+  } else if (response.effectKind === 'coil') {
+    response.heat = bounded(strength * (['steel','tin'].includes(material) ? .35 : .12));
+  }
+  response.shock = Math.max(response.shock, bounded(Math.sqrt(drive) * .12));
   response.damage = Math.min(integrity, bounded(response.damage));
   response.remainingIntegrity = Math.max(0, integrity - response.damage);
   if (response.perforated && response.holeRadius > 0 && (state?.holes?.length || 0) >= MAX_TARGET_HOLES) response.remainingIntegrity = 0;
@@ -234,11 +289,12 @@ export function resolveTargetImpact(weapon = {}, targetSpec = {}, context = {}, 
     if (material === 'paper' || material === 'cardboard') response.outcome = 'tear';
     if (material === 'tin' || material === 'wood') response.outcome = 'split';
     if (material === 'glass' || material === 'ceramic' || material === 'concrete') response.outcome = 'shatter';
-    if (material === 'water') response.outcome = 'burst';
+    if (material === 'water') response.outcome = response.effectKind === 'plasma' ? 'steam' : 'burst';
     response.ring *= .3;
   } else if (material === 'steel' || material === 'tin') response.ring *= .55 + response.remainingIntegrity * .45;
+  response.fragmentation = bounded(response.debris * (response.destroyed ? 1 : .50 + strength * .50));
   if (material !== 'steel') response.retainedImpulse = response.impulse;
-  for (const key of ['strength', 'damage', 'remainingIntegrity', 'ring', 'debris', 'impulse', 'retainedImpulse', 'tearStrength']) response[key] = bounded(response[key]);
+  for (const key of ['strength', 'damage', 'remainingIntegrity', 'ring', 'debris', 'impulse', 'retainedImpulse', 'tearStrength', 'heat', 'resonance', 'shock', 'fragmentation']) response[key] = bounded(response[key]);
   return response;
 }
 

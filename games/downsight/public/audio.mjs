@@ -172,8 +172,10 @@ export function scheduleAudioPlan(context, destination, plan, {at = context.curr
         envelope.gain.setValueAtTime(amp, t + duration - fade); envelope.gain.linearRampToValueAtTime(0, t + duration);
         source.connect(envelope);
       } else {
-        const attack = Math.min(duration * .18, layer.role === 'tail' ? .006 : layer.role === 'body' ? .0025 : .0008);
+        const attack = clamp(number(layer.attack,layer.role === 'tail' ? .006 : layer.role === 'body' ? .0025 : .0008),.0002,duration*.3);
+        const hold = clamp(number(layer.hold,0),0,duration*.35);
         envelope.gain.setValueAtTime(.000001, t); envelope.gain.linearRampToValueAtTime(Math.max(.000001, amp), t + attack);
+        if (hold > 0) envelope.gain.setValueAtTime(Math.max(.000001, amp),t+attack+hold);
         envelope.gain.exponentialRampToValueAtTime(.000001, t + duration); envelope.gain.setValueAtTime(0, t + duration + .002);
         if (layer.kind === 'noise') {
           source.buffer = noise;
@@ -355,7 +357,7 @@ export class RangeAudio {
     const samples = (Array.isArray(found) ? found : [found]).filter(layer => layer?.buffer && number(layer.duration, layer.buffer.duration) > 0);
     if (!samples.length) return plan;
     const first = samples[0], procedural = clamp(number(first.proceduralGain, 0), 0, 1), mechanism = clamp(number(first.mechanismGain, action === 'shot' ? 1 : procedural), 0, 1);
-    const layers = plan.layers.map(layer => ({...layer, gain: layer.gain * (layer.role === 'concussion' ? 1 : layer.role === 'mechanism' ? mechanism : procedural)})).filter(layer => layer.gain > .000001);
+    const layers = plan.layers.map(layer => ({...layer, gain: layer.gain * (layer.role === 'concussion' || layer.role === 'signature' ? 1 : layer.role === 'mechanism' ? mechanism : procedural)})).filter(layer => layer.gain > .000001);
     for (const sample of samples) layers.push({...sample, kind: 'sample', role: action === 'shot' ? 'recorded-report' : 'recorded-mechanism', duration: number(sample.duration, sample.buffer.duration), gain: number(sample.gain, 1), at: Math.max(0, number(sample.at))});
     return {...plan, layers, recorded: true, duration: Math.max(...layers.map(layer => layer.at + layer.duration))};
   }
@@ -433,12 +435,12 @@ export class RangeAudio {
   impact(material = 'paper', distance = 0, score = 0, options = {}) {
     if (!this._ready()) return false;
     const variation = this._variation(`impact-${material}`, options.response?.outcome || 'contact');
-    const plan = createImpactPlan(material, {response: options.response, variation, score});
+    const plan = createImpactPlan(material, {response: options.response, weaponId:options.weaponId, variation, score});
     if (!plan) return false;
     const d = options.position ? sourceSpatial(options.position, this.listener).distance : Math.max(0, number(distance)), boost = (1 + d * .045) / (1 + d * .015);
     if (!this._play({...plan, layers: plan.layers.map(layer => ({...layer, gain: layer.gain * boost}))}, {...options, distance: d, priority: 1, category: 'impact'})) return false;
     this.playedImpacts++;
-    this.lastImpact = {material: plan.material, outcome: plan.outcome, strength: plan.strength, ring: plan.ring, perforated: plan.perforated, destroyed: plan.destroyed};
+    this.lastImpact = {material: plan.material, outcome: plan.outcome, strength: plan.strength, ring: plan.ring, perforated: plan.perforated, destroyed: plan.destroyed, sourceWeaponId:plan.sourceWeaponId,effectKind:plan.effectKind,layers:plan.layers.length};
     return true;
   }
   targetRattle(strength=0,options={}){

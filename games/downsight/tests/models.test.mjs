@@ -4,8 +4,8 @@ import * as THREE from '../public/vendor/three.module.js';
 import { WEAPONS } from '../public/content.mjs';
 import { createWeaponModel } from '../public/weapons.mjs';
 
-test('all 20 firearm models have finite bounded geometry and a forward muzzle', () => {
-  assert.equal(WEAPONS.length, 20);
+test('all 25 firearm models have finite bounded geometry and a forward muzzle', () => {
+  assert.equal(WEAPONS.length, 25);
   for (const weapon of WEAPONS) {
     const model = createWeaponModel(weapon);
     let meshes = 0, triangles = 0;
@@ -16,7 +16,7 @@ test('all 20 firearm models have finite bounded geometry and a forward muzzle', 
       for (const value of object.geometry.attributes.position.array) assert.ok(Number.isFinite(value), `${weapon.id} has nonfinite geometry`);
     });
     assert.ok(meshes > 5 && meshes < 60, `${weapon.id}: unexpected draw-call count ${meshes}`);
-    if (['akm','mp5','fal','trg42','marlin1895'].includes(weapon.id)) assert.ok(triangles < 8500, `${weapon.id}: expanded beyond its authored geometry budget`);
+    if (['akm','mp5','fal','trg42','marlin1895','lahti-l39','xm109','kestrel-coil','helios-plasma','vesper-sonic'].includes(weapon.id)) assert.ok(triangles < 8500, `${weapon.id}: expanded beyond its authored geometry budget`);
     assert.equal(model.scoped, !!weapon.scope, `${weapon.id}: model and simulation disagree about its optic`);
     assert.ok(model.muzzle.position.z < -.15, `${weapon.id}: muzzle does not point forward`);
     assert.ok(Number.isFinite(model.sightHeight) && model.sightHeight > 0);
@@ -115,4 +115,37 @@ test('open, hold and close stay within one mechanism stroke without reopening', 
     assert.ok(Math.abs(progress()) < 1e-8);
     model.dispose();
   }
+});
+
+
+test('two new real bores exceed the prior .75 caliber maximum and three additions identify their fiction', () => {
+  const additions = WEAPONS.slice(-5);
+  assert.deepEqual(additions.map(w => w.id), ['lahti-l39','xm109','kestrel-coil','helios-plasma','vesper-sonic']);
+  const real = additions.filter(w => !w.fictional), fictional = additions.filter(w => w.fictional);
+  assert.equal(real.length, 2); assert.equal(fictional.length, 3);
+  for (const w of real) assert.ok(w.boreMm > .75 * 25.4, `${w.id} did not exceed the old maximum bore`);
+  assert.deepEqual(fictional.map(w => w.energyMode), ['coil','plasma','sonic']);
+  for (const w of fictional) { assert.match(w.description, /original fictional/); assert.match(w.caliber, /fictional/); }
+});
+
+test('powered models have bespoke emitter geometry and a bounded firing response that returns to rest', () => {
+  const signatures = new Set();
+  for (const [id, partName] of [['kestrel-coil','inductionCoils'],['helios-plasma','thermalVents'],['vesper-sonic','resonatorRings']]) {
+    const weapon = WEAPONS.find(w => w.id === id), model = createWeaponModel(weapon), part = model.parts[partName];
+    assert.ok(part?.children.length, `${id} has no authored emitter part`);
+    let triangles = 0; const glow = new Set();
+    model.group.traverse(node => { if (node.isMesh) { triangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count) / 3; if (node.material.emissiveIntensity > 0) glow.add(node.material); } });
+    signatures.add(triangles); assert.ok(glow.size > 0, `${id} has no powered material`);
+    const rest = part.position.clone(), rotation = part.quaternion.clone(), scale = part.scale.clone();
+    const restingGlow = [...glow].map(mat => mat.emissiveIntensity);
+    model.update(1/60,{recoil:1,state:{heat:.5,feedInserted:true,actionOpen:false}});
+    assert.ok([...glow].some((mat,i) => mat.emissiveIntensity > restingGlow[i] + 1), `${id} firing left its emitter static`);
+    assert.ok(part.position.distanceTo(rest) > .001 || part.scale.distanceTo(scale) > .01 || 1 - Math.abs(part.quaternion.dot(rotation)) > .0001, `${id} firing lacks an emitter response`);
+    for(let i=0;i<200;i++) model.update(1/60,{recoil:0,state:{heat:0,feedInserted:true,actionOpen:false}});
+    assert.ok(part.position.distanceTo(rest)<1e-8 && part.scale.distanceTo(scale)<1e-8, `${id} emitter drifted after firing`);
+    assert.ok(Math.abs(1 - Math.abs(part.quaternion.dot(rotation))) < 1e-8);
+    for(const [i,mat] of [...glow].entries()) assert.equal(mat.emissiveIntensity,restingGlow[i]);
+    model.dispose();
+  }
+  assert.equal(signatures.size,3,'powered weapons collapsed to one geometry template');
 });

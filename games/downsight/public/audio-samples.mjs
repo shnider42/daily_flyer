@@ -704,6 +704,11 @@ export const WEAPON_SAMPLE_MAP = freeze({
   fal:{category:'authored',note:'Original authored FAL report, low body, carrier and charging-handle sounds. No FAL field recording is bundled.'},
   trg42:{category:'authored',note:'Original authored TRG 42 .338 Lapua report and magnum bolt sounds with distant rolling returns. No TRG 42 field recording is bundled.'},
   marlin1895:{category:'authored',note:'Original authored Marlin 1895 .45-70 report, lever and loading-gate sounds. The bundled .30-30 Marlin 336 recording is not presented as this firearm.'},
+  'lahti-l39':{category:'authored',note:'Original authored 20 mm report, muzzle-gas detail and heavy charging-action sounds. No Lahti field recording is bundled.'},
+  xm109:{category:'authored',note:'Original authored 25 mm prototype report, receiver movement and long pressure decay. This sound does not claim to be a recording or measured reproduction of the XM109.'},
+  'kestrel-coil':{category:'authored',note:'Original fictional induction report: rail snap, inharmonic charge decay, low impulse and deliberate charging-sled contacts.'},
+  'helios-plasma':{category:'authored',note:'Original fictional plasma report: ignition clap, textured thermal roar, cooling hiss and insulated cartridge contacts.'},
+  'vesper-sonic':{category:'authored',note:'Original fictional resonance report: pressure slap, detuned chamber body, granular pressure release and shroud-reset contacts.'},
 });
 
 export function getSampleDescription(weaponOrId) {

@@ -19,7 +19,7 @@ import {fitShooterLayout} from './dfe-controls/layout.mjs';
 import {DOWNSIGHT_TOUCH_DEFAULTS,normalizeDownsightTouchSettings,restoreDownsightTouchSettings,cameraLookSensitivity,pageZoomScale,isPageMagnified} from './mobile-settings.mjs';
 import {fitMobileOpticsLayout} from './mobile-optics-layout.mjs';
 
-const VERSION='0.6.0';
+const VERSION='0.7.0';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
 const coarse=matchMedia('(pointer: coarse)').matches;
 const DEFAULTS={...DOWNSIGHT_TOUCH_DEFAULTS,sensitivity:.85,adsSensitivity:.42,fov:76,motion:.55,hudScale:1,volume:.65,shotVolume:1,handlingVolume:1,impactVolume:.85,ambientVolume:.38,ambienceVolume:.25,reverbVolume:.35,dynamicRange:'standard',condition:.96,zero:50,quality:'auto',steelThickness:8,steelGrade:'hardened',jams:true,showFps:false,touchMode:coarse};
@@ -67,11 +67,11 @@ let stepTravel=0,stepPhase=0,operationBlend=0;
 const keys=new Set(),move={x:0,y:0},position=new THREE.Vector3(world.spawn.x,world.spawn.y,world.spawn.z),baseQuat=new THREE.Quaternion(),headQuat=new THREE.Quaternion(),relativeQuat=new THREE.Quaternion(),heldQuat=new THREE.Quaternion(),direction=new THREE.Vector3(),muzzle=new THREE.Vector3(),temp=new THREE.Vector3();
 const euler=new THREE.Euler(0,0,0,'YXZ');let freeTouch=false,steadyTouch=false;
 let distance=50,targetType='paper',mode='practice',session;
-const IMPACT_LABELS={plink:'Light strike',dent:'Dented',perforate:'Perforated',puncture:'Punctured',tear:'Torn',crack:'Cracked',shatter:'Shattered',chip:'Chipped',split:'Split',leak:'Leaking',burst:'Burst',thud:'Impact','pass-through':'Through existing hole'};
+const IMPACT_LABELS={plink:'Light strike',dent:'Dented',perforate:'Perforated',puncture:'Punctured',tear:'Torn',crack:'Cracked',shatter:'Shattered',chip:'Chipped',split:'Split',leak:'Leaking',burst:'Burst',thud:'Impact',char:'Charred',scorch:'Scorched',steam:'Steam burst',spall:'Surface spalled',resonate:'Plate resonating',fracture:'Fractured',crumple:'Crumpled','pass-through':'Through existing hole'};
 function impactLabel(response){return IMPACT_LABELS[response?.outcome]||'Impact';}
 function freshSession(){return {shots:0,hits:0,score:0,elapsed:0,impacts:[],completed:false,closing:false,startedClock:false,ladder:0,stageHits:0,steel:new Set(),lastFlight:0};}
 session=freshSession();
-const ballistics=new ShotSimulation({onImpact, onComplete:completeShot});
+const ballistics=new ShotSimulation({onImpact, onComplete:completeShot,onTravel:(start,end,projectileWeapon)=>effects.travel(start,end,projectileWeapon)});
 
 function keyName(code){return ({Mouse0:'LMB',Mouse1:'MMB',Mouse2:'RMB',AltLeft:'Alt',AltRight:'R Alt',ShiftLeft:'Shift',ShiftRight:'R Shift',Space:'Space',Backquote:'`'})[code]||code.replace(/^Key|^Digit/,'');}
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');toastTimer=3.5;}
@@ -85,15 +85,27 @@ function releasePlayerModes(){
 }
 function setPlaying(value){isPlaying=value;fireHeld=false;keys.clear();resetTouch({clearModes:true});if(!value){setToolsOpen(false);releasePlayerModes();}$('touch-controls').hidden=!value||!settings.touchMode;$('touch-optics').hidden=true;simAccumulator=0;stepTravel=0;audio.setActive(value&&!document.hidden);lastFrame=performance.now();updatePageZoomNotice();if(value)refreshTouchLayout();}
 function captureMouse(){if(!settings.touchMode&&isPlaying&&document.pointerLockElement!==canvas)canvas.requestPointerLock?.()?.catch?.(()=>toast('Click the range to capture the mouse.'));}
+function syncDeskScrolling(){
+  const root=document.documentElement,wasOpen=root.classList.contains('touch-desk-open'),open=!$('desk').hidden&&(settings.touchMode||coarse);
+  root.classList.toggle('touch-desk-open',open);
+  if(wasOpen&&!open)window.scrollTo({top:0,left:0,behavior:'instant'});
+}
 function toggleDesk(force){
   const open=force??$('desk').hidden;
   if(!open&&!canReturnToRange())return;
   $('desk').hidden=!open;$('hud').hidden=open||!started;$('touch-controls').hidden=open||!started||!settings.touchMode;
+  syncDeskScrolling();
   document.body.classList.toggle('is-scoped',false);$('crosshair').style.opacity=0;
   if(open){document.exitPointerLock?.();setPlaying(false);$('close-desk').hidden=!started;$('start-button').textContent=started?'Return to the line':'Step to the line';$('new-session').hidden=!started;updateDesk();}
   else{setPlaying(true);audio.unlock();captureMouse();}
 }
-function setTab(tab){soundPreviewRequest++;audio.stopPreview();$('sound-preview-status').textContent='';if(tab==='settings')requestAnimationFrame(refreshTouchLayout);deskTab=tab;for(const name of ['range','armory','controls','settings'])$(name+'-panel').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));}
+function setTab(tab){
+  const changed=deskTab!==tab;soundPreviewRequest++;audio.stopPreview();$('sound-preview-status').textContent='';
+  if(tab==='settings')requestAnimationFrame(refreshTouchLayout);deskTab=tab;
+  for(const name of ['range','armory','controls','settings'])$(name+'-panel').hidden=name!==tab;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  if(changed&&document.documentElement.classList.contains('touch-desk-open'))window.scrollTo({top:Math.max(0,window.scrollY+$(tab+'-panel').getBoundingClientRect().top-$('desk-tabs').getBoundingClientRect().height-12),left:0,behavior:'instant'});
+}
 function equip(id,{reset=false}={}){
   soundPreviewRequest++;audio.stopPreview();$('sound-preview-status').textContent='';
   firearm?.cancelOperation('Firearm set down.');firearm?.drainEvents();breath.release();equipment.pause();
@@ -104,7 +116,7 @@ function equip(id,{reset=false}={}){
   if(changed&&started)resetSession({target:mode!=='practice'});updateDesk();renderArmory();renderActions();updateHud();
 }
 function updateDesk(){
-  $('bench-name').textContent=weapon.name;$('bench-detail').textContent=`${weapon.caliber} · ${actionName(weapon.action,weapon.feed)}`;
+  $('bench-name').textContent=weapon.name;$('bench-detail').textContent=`${weapon.caliber} · ${weapon.fictional?'Fictional prototype · ':''}${actionName(weapon.action,weapon.feed)}`;
   $('mode-description').textContent=MODES.find(m=>m.id===mode)?.description||'';
   $('mode-select').value=mode;$('distance-select').value=String(distance);$('target-select').value=targetType;
   $('distance-select').disabled=mode==='ladder';$('target-select').disabled=['grouping','ladder','steel'].includes(mode);
@@ -222,7 +234,7 @@ function onImpact(hit,shot){
   effects.impact(hit,shot.weapon);
   const hitPosition=hit.point||hit.hitPoint;
   const impactDistance=hitPosition?Math.hypot(hitPosition.x-position.x,(hitPosition.y||0)-position.y,hitPosition.z-position.z):distance;
-  audio.impact(hit.material,impactDistance,hit.score||0,{position:hitPosition,response:hit.response});
+  audio.impact(hit.material,impactDistance,hit.score||0,{position:hitPosition,response:hit.response,weaponId:shot.weapon.id});
   if(hit.targetHit){hitTimer=.16;session.lastFlight=hit.flightTime;const center=hit.target?.center||hit.center||{x:0,y:1.55};const point=hit.point||hit.hitPoint;session.impacts.push({x:hit.localX??(point.x-center.x),y:hit.localY??(point.y-center.y),score:hit.score||0,caliber:shot.weapon.impact,shotId:shot.id,targetType:hit.target?.type||targetType,outcome:hit.response?.outcome,holeRadius:hit.response?.holeRadius||0,perforated:Boolean(hit.response?.perforated),destroyed:Boolean(hit.response?.destroyed)});if(session.impacts.length>250)session.impacts.shift();if(hit.targetId)session.steel.add(hit.targetId);else if(hit.target?.id)session.steel.add(hit.target.id);}
 }
 function completeShot(shot){
@@ -316,6 +328,10 @@ function renderActions(){
 
 function silhouette(w){const pistol=w.category==='Pistol';return `<svg viewBox="0 0 80 42" fill="currentColor" aria-hidden="true">${pistol?'<path d="M9 8h59v10H40l-6 22H19l4-22H9z"/><path d="M40 17v9H28v-3h9v-6z"/>':`<path d="M2 23l15-6h15v-4h12v4h31v4H45l-5 8H24L9 37H2z"/>${w.scope?'<path d="M31 6h26v5H31zM34 9v6h3V9m15 0v6h3V9"/>':''}${w.feed==='belt'?'<path d="M28 26h16v13H28z"/>':''}`}</svg>`;}
 function renderArmory(){
+  const scrollY=window.scrollY,scrollX=window.scrollX;
+  const picker=$('weapon-picker');
+  if(!picker.options.length)picker.replaceChildren(...WEAPONS.map(w=>{const option=document.createElement('option');option.value=w.id;option.textContent=`${w.name} · ${w.caliber}${w.fictional?' · Fictional':''}`;return option;}));
+  picker.value=weapon.id;
   $('sound-weapon').textContent=weapon.name;
   $('sound-character').textContent=getWeaponAudioProfile(weapon)?.description||'';
   $('sound-source').textContent=getSampleDescription(weapon.id);
@@ -325,8 +341,11 @@ function renderArmory(){
   const actions=weapon.action==='muzzle'?['prime','powder','load','ram','unload','inspect','aim','dryfire']:['cycle','open','close','load','unload','single','dryfire','clear','inspect','aim',...(weapon.feed!=='reservoir'?['casing']:[]),...(weapon.id==='garand'?['clip']:[])];
   $('preview-action-select').replaceChildren(...actions.map(action=>{const option=document.createElement('option');option.value=action;option.textContent=({cycle:'Full action cycle',open:'Open action',close:'Close action',load:'Load feed / round',unload:'Remove feed / round',single:'Place one round',dryfire:'Empty-action click',clear:'Clear stoppage',inspect:'Inspect / handle',aim:'Raise sights',casing:'Case landing',clip:'Clip ejection',prime:'Prime',powder:'Powder handling',ram:'Ramrod'}[action])||action;return option;}));
   $('preview-action-select').value=actions.includes(selected)?selected:actions[0];
-  const term=$('weapon-search').value.toLowerCase();const list=WEAPONS.filter(w=>`${w.name} ${w.caliber} ${w.category} ${w.action}`.toLowerCase().includes(term));
-  $('weapon-list').replaceChildren(...list.map(w=>{const b=document.createElement('button');b.className=`weapon-option ${w.id===weapon.id?'selected':''}`;b.dataset.weaponId=w.id;b.innerHTML=`${silhouette(w)}<span><strong>${w.name}</strong><small>${w.caliber}</small><em>${actionName(w.action,w.feed)}</em></span>`;b.title=w.description;b.addEventListener('click',()=>{equip(w.id);toast(`${w.name} placed on the bench.`)});return b;}));
+  const term=$('weapon-search').value.toLowerCase();const list=WEAPONS.filter(w=>`${w.name} ${w.caliber} ${w.category} ${w.action} ${w.fictional?'fictional prototype':''}`.toLowerCase().includes(term));
+  $('rack-results').textContent=list.length?`${list.length} of ${WEAPONS.length} firearms`:'No firearms match. Clear the search or use Choose directly above.';
+  // Preserve the page position when replacing selected cards on a long rack.
+  $('weapon-list').replaceChildren(...list.map(w=>{const b=document.createElement('button');b.className=`weapon-option ${w.id===weapon.id?'selected':''}`;b.dataset.weaponId=w.id;b.setAttribute('aria-pressed',String(w.id===weapon.id));b.innerHTML=`${silhouette(w)}<span><strong>${w.name}</strong><small>${w.caliber}</small><em>${w.fictional?'Fictional · ':''}${actionName(w.action,w.feed)}</em></span>`;b.title=w.description;b.addEventListener('click',()=>{equip(w.id);toast(`${w.name} placed on the bench.`)});return b;}));
+  if(document.documentElement.classList.contains('touch-desk-open')&&deskTab==='armory')window.scrollTo({left:scrollX,top:scrollY,behavior:'instant'});
 }
 function renderBindings(){
   $('binding-list').replaceChildren(...Object.keys(DEFAULT_KEYS).map(action=>{const row=document.createElement('div');row.className='binding-row';const label=document.createElement('span');label.textContent=LABELS[action];const button=document.createElement('button');button.textContent=keyName(bindings[action]);button.classList.toggle('recording',recordingBinding===action);button.addEventListener('click',()=>{recordingBinding=action;renderBindings();toast('Press a key or mouse button. Escape cancels.');});row.append(label,button);return row;}));
@@ -351,6 +370,7 @@ function applySettings(){
   document.documentElement.style.setProperty('--dfe-touch-opacity',settings.opacity);
   document.documentElement.style.setProperty('--hud-scale',settings.hudScale);
   document.body.classList.toggle('touch',settings.touchMode);
+  syncDeskScrolling();
   if(!settings.touchMode)setToolsOpen(false);
   $('touch-controls').hidden=!settings.touchMode||!isPlaying;$('performance').hidden=!settings.showFps;
   const pixelSettings=['moveSize','lookSize','buttonSize','rightInset','rightLift'];
@@ -447,6 +467,7 @@ function openTouchSettings(){
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
 $('choose-weapon').addEventListener('click',()=>setTab('armory'));
 $('weapon-search').addEventListener('input',renderArmory);
+$('weapon-picker').addEventListener('change',event=>{equip(event.target.value);toast(`${weapon.name} placed on the bench.`);});
 async function previewSound(action){
   if(isPlaying||deskTab!=='armory')return;
   if(settings.volume===0){toast('Master volume is muted. Turn it up in Settings to hear the firearm.');return;}

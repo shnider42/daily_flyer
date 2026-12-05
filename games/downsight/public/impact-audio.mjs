@@ -1,5 +1,6 @@
 // Authored target responses, not measured material recordings. The resolved
 // contact supplies strength and resonance; this module never changes damage.
+import {getAcousticDetail} from './acoustic-signatures.mjs';
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const numeric = (value, fallback) => value == null || !Number.isFinite(Number(value)) ? fallback : Number(value);
 const unit = (value, fallback) => clamp(numeric(value, fallback), 0, 1);
@@ -15,17 +16,20 @@ const outcomes = Object.freeze({
 
 /** A compact one-shot plan. Calls without a response retain a material-specific
  * legacy impact; a resolved passage through an existing hole stays silent. */
-export function createImpactPlan(material = 'paper', {response, variation = 0, score = 0} = {}) {
+export function createImpactPlan(material = 'paper', {response, weaponId, variation = 0, score = 0} = {}) {
   const contact = response && typeof response === 'object' ? response : {};
   const source = contact.material || material, resolved = aliases[source] || source;
   material = Object.hasOwn(defaults, resolved) ? resolved : 'earth';
-  if (contact.outcome === 'pass-through') return null;
+  if (contact.outcome === 'pass-through' || contact.contact === false) return null;
   const strength = unit(contact.strength, .5);
   if (strength === 0) return null;
   const outcome = outcomes[material].includes(contact.outcome) ? contact.outcome : defaults[material];
   const integrity = unit(contact.remainingIntegrity, 1);
   const ring = unit(contact.ring, (material === 'steel' ? .85 : material === 'tin' ? .45 : .1) * (.3 + integrity * .7));
   const debris = unit(contact.debris, strength * .6), impulse = unit(contact.impulse, strength);
+  const sourceWeaponId = contact.weaponId || weaponId || null, acoustic = getAcousticDetail(sourceWeaponId);
+  const effectKind = ['coil','plasma','resonance'].includes(contact.effectKind) ? contact.effectKind : acoustic?.mode || 'ballistic';
+  const [contactPitch,bodyWeight,fragmentTexture,settlingTime] = acoustic?.impact || [1,1,1,1];
   const s = Math.sqrt(strength), d = Math.sqrt(debris), layers = [];
   variation = ((Math.floor(numeric(variation, 0)) % 4) + 4) % 4;
   const pitch = [1,.972,1.019,.991][variation], timing = [1,1.025,.98,1.01][variation];
@@ -113,6 +117,58 @@ export function createImpactPlan(material = 'paper', {response, variation = 0, s
     }
   } else noise('contact',0,.05+.065*strength,.025+.10*s,430,'lowpass',220);
 
-  const bounded = layers.filter(layer => layer.gain > .00001).map(layer => ({...layer,gain:clamp(layer.gain,0,.48)}));
-  return {weaponId:`impact-${material}-${outcome}`,variation,material,outcome,strength,ring,perforated:Boolean(contact.perforated),destroyed:Boolean(contact.destroyed),layers:bounded,duration:Math.max(...bounded.map(layer=>layer.at+layer.duration))+.012,echo};
+  // Material modes retain their own pitches: a plate remains a plate. The
+  // projectile changes the exciting contact, body weight and fragment texture,
+  // rather than pitch-shifting the whole target into another material.
+  for (const layer of layers) {
+    if (['contact','rupture','fracture'].includes(layer.role)) {
+      layer.frequency *= contactPitch;
+      if (layer.endFrequency) layer.endFrequency *= contactPitch;
+    }
+    if (['body','container'].includes(layer.role)) layer.gain *= .78 + bodyWeight*.22;
+    if (layer.role === 'debris') layer.gain *= .7 + fragmentTexture*.3;
+  }
+  // Delayed settling gives the contact a physical aftermath. It is excited by
+  // resolved debris/impulse, never by an arbitrary score or a missed projectile.
+  const settling = {
+    paper:[.052,.13,3100,1700,'highpass',.016],
+    cardboard:[.069,.19,1850,690,'bandpass',.023],
+    steel:[.081,.14,2600,1250,'bandpass',.025],
+    tin:[.095,.22,1940,720,'bandpass',.029],
+    glass:[.102,.28,4600,2150,'highpass',.036],
+    ceramic:[.083,.23,2450,980,'bandpass',.034],
+    wood:[.073,.25,1320,470,'bandpass',.028],
+    concrete:[.111,.31,1520,510,'bandpass',.037],
+    water:[.164,.39,2430,780,'bandpass',.026],
+    earth:[.067,.19,850,280,'lowpass',.022],
+  }[material];
+  const [settleAt,settleDuration,settleFrequency,settleEnd,settleFilter,settleGain] = settling;
+  const aftermath = material === 'steel' || material === 'tin' ? Math.max(debris,impulse*.22) : debris;
+  if (aftermath > .005) {
+    noise('settling',settleAt,settleDuration*settlingTime,settleGain*Math.sqrt(aftermath)*fragmentTexture,settleFrequency,settleFilter,settleEnd,.8);
+    layers.at(-1).attack=.005;layers.at(-1).hold=.018;
+  }
+  if (material === 'steel' && impulse > .08) {
+    noise('mount',.025,.085+.05*impulse,.009+.016*impulse,620,'bandpass',280,1.1);
+  } else if (material === 'water' && outcome === 'burst') {
+    noise('droplets',.31,.21*settlingTime,.022*d,3200,'highpass',1800,.6);
+  }
+  const heat=unit(contact.heat,effectKind==='plasma'?.8:0),resonance=unit(contact.resonance,effectKind==='resonance'?.8:0);
+  if (effectKind === 'coil') {
+    noise('induction-contact',.003,.032,.015+.052*s,6200,'highpass',3300,.6);
+    if (['steel','tin'].includes(material)) tone('induction-decay',.016,.17,.015*s,2457,1641);
+    else noise('accelerated-fragments',.025,.12,.021*s,3400,'bandpass',1200,.8);
+  } else if (effectKind === 'plasma') {
+    const wet=material==='water',metal=['steel','tin'].includes(material),mineral=['glass','ceramic','concrete'].includes(material);
+    noise(wet?'steam':metal?'metal-sizzle':mineral?'thermal-spall':'scorch',.018,wet?.65:metal?.57:.43,(wet?.10:metal?.073:.055)*s*Math.max(.2,heat),wet?1450:metal?3700:2200,'bandpass',wet?380:metal?720:460,.65);
+    layers.at(-1).attack=.012;layers.at(-1).hold=.045;
+    noise(wet?'steam-collapse':'cooling-grain',wet?.24:.14,wet?.41:.27,.024*s,wet?680:3100,wet?'lowpass':'highpass',wet?250:1350,.7);
+  } else if (effectKind === 'resonance') {
+    const solid=['steel','tin','concrete','wood'].includes(material),f=solid?154:material==='water'?235:420;
+    tone('pressure-rebound',.014,.28+.18*resonance,.047*s*Math.max(.25,resonance),f,f*.43);
+    noise('resonant-fracture',.058,.22+.12*resonance,.037*s,solid?980:1900,'bandpass',solid?310:680,1.35);
+    layers.at(-1).attack=.009;layers.at(-1).hold=.022;
+  }
+  const bounded = layers.filter(layer => layer.gain > .00001).map(layer => ({...layer,gain:clamp(layer.gain,0,.48),frequency:clamp(layer.frequency,20,9800),...(layer.endFrequency?{endFrequency:clamp(layer.endFrequency,20,9800)}:{})}));
+  return {weaponId:`impact-${sourceWeaponId || 'legacy'}-${material}-${outcome}`,sourceWeaponId,effectKind,variation,material,outcome,strength,ring,perforated:Boolean(contact.perforated),destroyed:Boolean(contact.destroyed),layers:bounded,duration:Math.max(...bounded.map(layer=>layer.at+layer.duration))+.012,echo};
 }

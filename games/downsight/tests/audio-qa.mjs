@@ -224,7 +224,7 @@ async function untilGame(predicate,description,timeout=3000){
   const state=gameState(),rect=gameFrame.getBoundingClientRect();
   throw new Error(`Timed out waiting for ${description}. ${JSON.stringify({playing:state?.playing,cooldown:state?.firearm?.cooldown,elapsed:state?.session?.elapsed,audioState:state?.audio?.state,iframeTop:Math.round(rect.top),iframeBottom:Math.round(rect.bottom),viewportHeight:innerHeight})}`);
 }
-function gameTab(name){const button=gameDocument().querySelector(`[data-tab="${name}"]`);assert(button,`Missing ${name} tab`);button.click();}
+function gameTab(name){const button=gameDocument().querySelector(`[data-tab="${name}"]`);assert(button,`Missing ${name} tab`);button.click();if(name==='armory'){const preview=gameDocument().querySelector('.armory-audio');if(preview&&!preview.open)preview.querySelector('summary').click();}}
 function gameField(id,value){
   const input=gameElement(id),win=gameWindow();if(input.type==='checkbox')input.checked=Boolean(value);else input.value=String(value);
   input.dispatchEvent(new win.Event(input.type==='range'||input.type==='search'?'input':'change',{bubbles:true}));

@@ -3,6 +3,8 @@
  * Every roster entry has its own report; a caliber family is never a fallback.
  * Times are seconds relative to the event. No game state changes happen here. */
 
+import {createReportDetailLayers,getAcousticDetail} from './acoustic-signatures.mjs';
+
 const noise = (at, duration, gain, frequency, filter = 'bandpass', q = .65, role = 'report', endFrequency = frequency) =>
   ({kind: 'noise', at, duration, gain, frequency, endFrequency, filter, q, role});
 const tone = (at, duration, gain, frequency, endFrequency, role = 'body', wave = 'sine') =>
@@ -293,6 +295,81 @@ export const WEAPON_AUDIO_PROFILES = freeze({
       noise(.026,.09,.08,1450,'bandpass',.8,'body',670),
     ],
   },
+  'lahti-l39': {
+    description:'A sharp brake slap opens into a layered low cannon report, coarse gas roll, spring-loaded receiver slam and a long terrain return.',
+    echo:.39,reflections:{canopy:1.15,landscape:1.25},
+    mechanical:mechanism('semi','magazine','heavy receiver, large top magazine and charging crank',1180,470,151,1.55,1.46),
+    shot:[
+      noise(0,.018,.28,5300,'highpass',.55),
+      noise(.003,.149,.44,1430,'bandpass',.52,'report',620),
+      tone(.006,.72,.23,57,24),
+      noise(.012,.70,.31,510,'lowpass',.8,'tail',120),
+      noise(.024,.109,.15,2850,'bandpass',.73,'body',1150),
+      noise(.125,.068,.13,930,'bandpass',1.4,'mechanism',480),
+      tone(.177,.121,.063,239,117,'mechanism','triangle'),
+      noise(.219,.241,.066,420,'lowpass',.7,'tail',155),
+    ],
+  },
+  xm109: {
+    description:'A broad pressure thump, tearing muzzle-front crack, two-stage gas collapse and a slow steel carrier knock leave a deep rolling return.',
+    echo:.4,reflections:{canopy:1.20,landscape:1.25},
+    mechanical:mechanism('semi','magazine','large prototype receiver and heavy cartridge magazine',940,410,125,1.61,1.51),
+    shot:[
+      noise(0,.031,.25,4300,'highpass',.53),
+      noise(.004,.193,.47,1070,'bandpass',.57,'report',420),
+      tone(.008,.84,.25,49,22),
+      noise(.015,.81,.33,370,'lowpass',.77,'tail',100),
+      noise(.027,.154,.17,1990,'bandpass',.59,'body',620),
+      noise(.156,.093,.14,780,'bandpass',1.1,'mechanism',330),
+      tone(.201,.142,.069,187,96,'mechanism','triangle'),
+      noise(.285,.315,.055,530,'bandpass',.63,'tail',190),
+    ],
+  },
+  'kestrel-coil': {
+    description:'An inharmonic induction snap splits over a dense low impulse; a charged rail zing decays through a textured capacitor discharge and cooling contactor chatter.',
+    echo:.26,reflections:{canopy:.88,landscape:1.05},
+    mechanical:mechanism('bolt','magazine','induction sled, locking contactor and insulated slug cassette',3980,1660,461,1.07,1.22),
+    shot:[
+      noise(0,.022,.38,6800,'highpass',.6,'report',3200),
+      noise(.003,.086,.33,2700,'bandpass',1.2,'report',1450),
+      tone(.003,.267,.15,187,56),
+      tone(.008,.219,.047,1723,1109,'energy'),
+      tone(.013,.161,.034,2891,1837,'energy'),
+      noise(.027,.381,.075,4300,'bandpass',.78,'energy',920),
+      noise(.132,.166,.036,780,'lowpass',.9,'tail',350),
+      tone(.039,.345,.028,537,271,'energy','triangle'),
+    ],
+  },
+  'helios-plasma': {
+    description:'A dense ignition clap grows into an uneven plasma roar with low chamber resonance, a fizzing thermal wake and a falling cooling-valve hiss.',
+    echo:.32,reflections:{canopy:.91,landscape:.92},
+    mechanical:mechanism('semi','magazine','ceramic chamber, pressure seal and insulated cartridge carrier',1570,690,217,1.11,1.27),
+    shot:[
+      noise(0,.027,.28,3900,'highpass',.5),
+      {...noise(.006,.284,.39,1150,'bandpass',.58,'report',470),attack:.012,hold:.045},
+      tone(.009,.55,.20,119,31),
+      {...noise(.041,.692,.13,2350,'bandpass',.8,'energy',440),attack:.018,hold:.052},
+      tone(.022,.241,.051,383,157,'energy','triangle'),
+      noise(.117,.384,.062,5400,'highpass',.65,'energy',1600),
+      noise(.192,.49,.079,630,'lowpass',.9,'tail',170),
+      noise(.075,.047,.067,1370,'bandpass',1.4,'mechanism',710),
+    ],
+  },
+  'vesper-sonic': {
+    description:'A physical pressure slap and detuned resonator body expand into a throbbing broadband wash, chamber rebound and a slow, granular pressure release.',
+    echo:.36,reflections:{canopy:1.08,landscape:1.13},
+    mechanical:mechanism('pump','magazine','sliding pressure shroud, tuned chamber and six-cell cassette',1310,580,183,1.19,1.34),
+    shot:[
+      noise(0,.041,.32,2400,'bandpass',.61,'report',950),
+      {...noise(.005,.211,.37,540,'lowpass',.65,'report',170),attack:.004,hold:.015},
+      tone(.007,.73,.19,81,27),
+      tone(.011,.44,.071,159,61,'energy'),
+      tone(.019,.365,.044,247,97,'energy'),
+      {...noise(.038,.614,.091,930,'bandpass',1.5,'energy',230),attack:.022,hold:.042},
+      noise(.147,.355,.055,1780,'bandpass',.6,'tail',560),
+      tone(.089,.42,.028,397,139,'energy','triangle'),
+    ],
+  },
 });
 
 const VARIATIONS = freeze([
@@ -319,6 +396,8 @@ function makePlan(weaponOrId, layers, echo, description, variation) {
     gain: layer.gain * v.gain,
     frequency: layer.frequency * v.pitch,
     endFrequency: layer.endFrequency * v.pitch,
+    ...(layer.attack == null ? {} : {attack:layer.attack * v.time}),
+    ...(layer.hold == null ? {} : {hold:layer.hold * v.time}),
   }));
   return {
     weaponId: typeof weaponOrId === 'string' ? weaponOrId : weaponOrId.id,
@@ -335,7 +414,7 @@ export function createShotPlan(weaponOrId, {variation = 0} = {}) {
   const id = typeof weaponOrId === 'string' ? weaponOrId : weaponOrId.id;
   // The old mix placed even an unprotected rimfire near its handling sounds.
   // These are relative game-mix gains, never a real SPL or equipment rating.
-  const gain = ({'red-ryder':1,'ruger-1022':2.5,cz457:2.5,glock17:1.45,m1911:1.6,glock22:1.55,remington700:1.65,winchester94:1.6,garand:1.65,mosin:1.7,barrett:2.15,boys:3.1,m249:1.6,'brown-bess':3.25,remington870:1.65,akm:3.63,mp5:4.65,fal:1.75,trg42:1.95,marlin1895:1.75})[id];
+  const gain = ({'red-ryder':1,'ruger-1022':2.5,cz457:2.5,glock17:1.45,m1911:1.6,glock22:1.55,remington700:1.65,winchester94:1.6,garand:1.65,mosin:1.7,barrett:2.15,boys:3.1,m249:1.6,'brown-bess':3.25,remington870:1.65,akm:3.63,mp5:4.65,fal:1.75,trg42:1.95,marlin1895:1.75,'lahti-l39':3.15,xm109:3.1,'kestrel-coil':2.15,'helios-plasma':2.45,'vesper-sonic':2.6})[id];
   const layers = profile.shot.map(layer => ({...layer, gain:layer.gain * (layer.role === 'mechanism' ? 1.18 : gain)}));
   // A low pressure body adds weight below a recorded report. It is deliberately
   // not another broadband gunshot or a second copy of the original transient.
@@ -345,6 +424,7 @@ export function createShotPlan(weaponOrId, {variation = 0} = {}) {
     layers.push(tone(.007,duration,body,start,end,'concussion'));
     layers.push(noise(.016,duration*.82,air,cutoff,'lowpass',.62,'concussion',cutoff*.38));
   }
+  layers.push(...createReportDetailLayers(id));
   const plan = makePlan(weaponOrId,layers,profile.echo,profile.description,variation);
   plan.reportGain = gain;
   plan.reflections = {...profile.reflections};
@@ -368,7 +448,11 @@ export function createMechanicalPlan(weaponOrId, type, {variation = 0, event = {
   const scrape = (at, duration, gain = .055, frequency = m.scrapeFrequency) =>
     layers.push(noise(at, duration, gain * m.gain, frequency, 'bandpass', .85, 'mechanism', frequency * .7));
   const open = (at, pace = 1) => {
-    if(id==='akm'){
+    if(id==='lahti-l39'){
+      click(at,.10,1170);scrape(at+.035*pace,.145*pace,.09,480);click(at+.114*pace,.037,1830,false);scrape(at+.165*pace,.092*pace,.064,640);click(at+.27*pace,.079,870);
+    }else if(id==='xm109'){
+      click(at,.096,950);scrape(at+.031*pace,.177*pace,.085,410);click(at+.22*pace,.09,710);click(at+.254*pace,.026,1670,false);
+    }else if(id==='akm'){
       click(at,.082,1700);scrape(at+.025*pace,.135*pace,.078,940);click(at+.178*pace,.066,2280,false);
     }else if(id==='mp5'){
       click(at,.052,3650,false);scrape(at+.018*pace,.115*pace,.041,1950);click(at+.148*pace,.043,2850);click(at+.177*pace,.018,4400,false);
@@ -385,7 +469,9 @@ export function createMechanicalPlan(weaponOrId, type, {variation = 0, event = {
     }
   };
   const close = (at, pace = 1) => {
-    if(id==='akm'){scrape(at,.081*pace,.067,1250);click(at+.089*pace,.125,1880);click(at+.12*pace,.024,3100,false);}
+    if(id==='lahti-l39'){scrape(at,.12*pace,.092,720);click(at+.143*pace,.154,1110);click(at+.192*pace,.035,1910,false);}
+    else if(id==='xm109'){scrape(at,.153*pace,.096,610);click(at+.169*pace,.162,880);click(at+.212*pace,.042,1390,false);}
+    else if(id==='akm'){scrape(at,.081*pace,.067,1250);click(at+.089*pace,.125,1880);click(at+.12*pace,.024,3100,false);}
     else if(id==='mp5'){scrape(at,.036*pace,.042,2450);click(at+.043*pace,.092,3350);click(at+.065*pace,.022,4100,false);}
     else if(id==='fal'){scrape(at,.058*pace,.055,1460);click(at+.066*pace,.12,2500);}
     else{
@@ -531,8 +617,8 @@ export function createMechanicalPlan(weaponOrId, type, {variation = 0, event = {
     case 'casing': {
       if (m.action === 'muzzle' || m.feed === 'reservoir' || event.ejected === 'empty') return null;
       const live = event.ejected === 'live', shell = m.action === 'pump', gravel = event.surface === 'gravel';
-      const heavy = ['barrett','boys','trg42','marlin1895'].includes(id), small = id === 'ruger-1022' || id === 'cz457';
-      const base = heavy ? 1450 : small ? 4550 : shell ? 1850 : 3200;
+      const heavy = ['barrett','boys','trg42','marlin1895','lahti-l39','xm109'].includes(id), small = id === 'ruger-1022' || id === 'cz457';
+      const base = ({'lahti-l39':1040,xm109:850,'kestrel-coil':2750,'helios-plasma':1690,'vesper-sonic':1210})[id] || (heavy ? 1450 : small ? 4550 : shell ? 1850 : 3200);
       const start = .36 + Math.max(0, Math.min(.25, Number(event.ejectionDelay) || 0));
       const taps = gravel ? [[0, .023], [.075, .009]] : [[0, .047], [.086, .023], [.153, .010]];
       for (const [at, gain] of taps) {
@@ -543,6 +629,23 @@ export function createMechanicalPlan(weaponOrId, type, {variation = 0, event = {
     }
     default:
       return null;
+  }
+  const acoustic = getAcousticDetail(id);
+  if (acoustic?.mode !== 'ballistic' && ['open','close','cycle','load','unload','single'].includes(type)) {
+    // These belong to the actual contact being performed. An open-only gesture
+    // vents/unseats; it never contains the latch or charge cue of closing.
+    const seating = ['close','cycle','load','single'].includes(type);
+    const at = Math.max(0,...layers.map(layer=>layer.at+layer.duration)) * .72;
+    if (acoustic.mode === 'coil') {
+      layers.push(tone(at,.19,.013,seating?340:970,seating?970:340,'mechanism'));
+      layers.push(noise(at+.016,.085,.022,3200,'bandpass',1.3,'mechanism',1800));
+    } else if (acoustic.mode === 'plasma') {
+      layers.push(noise(at,.23,.029,seating?620:1750,'bandpass',.7,'mechanism',seating?1380:480));
+      layers.push(tone(at+.028,.09,.012,280,140,'mechanism'));
+    } else {
+      layers.push(noise(at,.21,.027,seating?410:870,'lowpass',.8,'mechanism',seating?930:220));
+      layers.push(tone(at+.009,.17,.017,183,seating?268:79,'mechanism'));
+    }
   }
   return makePlan(weaponOrId, layers, type === 'clip' ? .07 : .012, `${profile.description} ${type} gesture.`, variation);
 }
