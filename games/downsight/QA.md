@@ -6,7 +6,49 @@ Source branch: `feat/downsight`. This release replaces the nested fixed-panel fi
 
 The arsenal grows to 25: 20 mm Lahti L-39, 25 mm XM109, and original fictional Kestrel induction, Helios plasma and Vesper resonance weapons. Each has bespoke models, independent handling, firing/impact sound, muzzle and contact effects. All 25 guns receive authored acoustic and visual details across nine target sets plus earth. Material fragments have distinct shapes, gravity/drag, spin and duration; fictional contacts have material-specific heat, steam, induction or resonance responses.
 
-Regression coverage includes all 250 weapon/material response and effect combinations, all 225 weapon/target range combinations, finite bounded effects and audio plans, exact existing-hole passage, level fictional pulse flight, target/debris reset and pool expiry. Candidate browser verification is recorded below after deployment; native physical iPhone Safari and physical GPU measurements remain unavailable in this environment.
+Regression coverage includes all 250 weapon/material response and effect combinations, all 225 weapon/target range combinations, finite bounded effects and audio plans, exact existing-hole passage, level fictional pulse flight, target/debris reset and pool expiry. Native physical iPhone Safari and physical GPU measurements remain unavailable in this environment.
+
+### Automated verification
+
+**367 Node tests passed, zero failures.** Syntax checks, shared-control source consistency and `git diff --check` also passed. This includes 93 audio checks, the full weapon/material resolver-to-audio matrix, all new energy outcomes, the existing-hole silent path and fixed source/particle budgets.
+
+The first live pass of candidate `7bc8b97` reached and selected the final, 25th firearm at all five tested sizes: 320×568, 390×844, 428×746, 844×390 and 568×320. It exposed a separate 22–26px-wide Stop button in the expanded sound preview. The root cause was a general mobile minimum-width reset overriding Stop's old minimum while its flex basis was zero. Follow-up `959f463` gives the actual button a nonshrinking 52px basis and minimum, with 44px minimums for the other preview controls.
+
+The initial arsenal integration also exposed audio outcome normalization: plasma correctly scorched wood and steamed water in the damage model, but audio diagnostics reported the material defaults `chip`/`leak`. The same follow-up preserves all seven new energy outcomes and selects the matching material textures, including no false puncture sound for a surface scorch. Focused runtime and native-PCM checks now require the audio outcome to match the resolved damage outcome.
+
+### Live browser verification
+
+The published game ran in **Chrome 156/Linux with Canvas compatibility graphics**. The following application and browser checks passed; the corrected rack, arsenal integration and expanded audio runs used follow-up `959f463` after the live CSS/audio assets were verified byte-for-byte against source.
+
+| Browser suite | Passed | Evidence |
+| --- | ---: | --- |
+| Firearm rack | 15 | Actual document scroll reaches and selects the final card at 320×568, 390×844, 428×746, 844×390 and 568×320; the native picker and search reach the full collection; preview controls meet 44px minimums; leaving a scrolled rack restores a zero page offset and clear inputs |
+| Existing touch/lifecycle | 11 | Simultaneous move/look/fire, independent pointer owners, cancellation, pause/Actions and focus cleanup, toggles, rotation and saved preferences |
+| Existing control layouts | 21 | Default, minimum and maximum control geometry at seven viewports, actual bounds, hit tests and 44px targets |
+| Existing mobile QoL | 19 | Lower touch defaults, migration, preset isolation, page/menu gesture rules, touch ADS independence, optical controls and zoom/focus recovery |
+| New arsenal integration | 9 | All 25 cards and picker entries; actual firing and handling of the five additions; muzzle/contact identity; matching damage/audio outcomes; BB-versus-Barrett steel contrast; plasma wood scorch versus water steam; no uncaught errors |
+| Expanded audio | 13 | All 25 reports and all 250 weapon/material contacts rendered through the production audio graph, matching resolved outcomes, distinct finite output, energy textures, protection/mute, silent hole passage and source/voice cleanup |
+
+The integration harness drives the real desk, native picker, target menu, touch aim/fire and handling controls. It reads diagnostics without writing simulation/camera state. The rack suite now tests the interaction missed in 0.6 instead of relying on gesture CSS alone. Test preferences were restored exactly; the final game reload displayed v0.7.0 and all 25 native-picker options.
+
+All 25 rendered reports remained below digital full scale: the largest peak was **0.602216**, and the minimum tested normalized pairwise waveform difference was **0.041072**. The nine coil/plasma/resonance protection cases retained **0.268–0.362** of unprotected RMS; category mute and existing-hole passage produced **zero peak** in every case. The real-context stress case observed **62/64 sources, 7/16 voices**, with zero measured post-pause residue. These are digital PCM checks, not physical sound-pressure measurements or a subjective listening assessment.
+
+These browser checks use synthetic touch events and phone-sized iframes. They do not establish native iPhone Safari scrolling/pinch ergonomics, actual browser chrome/safe-area behavior, physical speaker/headphone balance or primary-WebGL visuals. The reusable harnesses remain under `tests/`; temporary public QA pages are retired to redirects and inert scripts after verification.
+
+### Foreground rendering samples
+
+Four 30-second samples completed on candidate `7bc8b97` in **Chrome 156/Linux, Canvas compatibility / CPU rasterization, DPR 1, Auto quality**. Each used a stationary Lahti L-39 aimed at 25 m hardened steel, six deliberate shots at five-second intervals after a 5.5-second warm-up. The complete game iframe remained visible at its stated CSS dimensions, scaled only for presentation. All four samples completed without uncaught errors and restored the previous preferences exactly.
+
+| CSS viewport | Duration | Frames | Average FPS | p50 | p95 | Largest stall | Drawing buffer, start → end |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 2560 × 1440 | 30.3041 s | 281 | 9.27 | 33.4 ms | 1016.5 ms | 1049.7 ms | 776×436 → 591×332 |
+| 1280 × 720 | 30.0865 s | 131 | 4.35 | 33.4 ms | 1033.2 ms | 1049.8 ms | 591×332 → 591×332 |
+| 390 × 844 | 30.0071 s | 561 | 18.70 | 33.3 ms | 50.1 ms | 1066.4 ms | 214×464 → 214×464 |
+| 844 × 390 | 30.5766 s | 424 | 13.87 | 33.3 ms | 66.6 ms | 1049.8 ms | 464×214 → 464×214 |
+
+Peak observed effect occupancy across those samples was 113/128 smoke particles, 6/64 sparks, 6/16 cases, 1/8 muzzle flashes and 1/10 rings. There were no projectile trails in this conventional-weapon workload; the 24-trail pool is covered separately by the energy-weapon regressions. Audio peaked at 25/64 sources and 4/16 voices.
+
+**These cloud fallback measurements do not meet the desktop 60 FPS or phone 30 FPS targets.** They include approximately one-second stalls whose cause is unestablished, use adaptive internal buffers smaller than the CSS viewport, and establish no physical-iPhone, primary-WebGL, full-resolution or before/after performance claim. The audio follow-up does not change the sampled Lahti/steel path or rendering code.
 
 ## 0.6.0 — mobile precision and page zoom (2026-12-04)
 
