@@ -5,6 +5,7 @@ import {WEAPON_ACOUSTIC_DETAILS,createReportDetailLayers} from '../public/acoust
 import {createShotPlan,createMechanicalPlan} from '../public/audio-profiles.mjs';
 import {createImpactPlan} from '../public/impact-audio.mjs';
 import {WEAPON_SAMPLE_MAP} from '../public/audio-samples.mjs';
+import {resolveTargetImpact,createTargetDamage} from '../public/target-response.mjs';
 
 const materials={paper:'tear',cardboard:'tear',steel:'perforate',tin:'split',glass:'shatter',ceramic:'shatter',wood:'split',concrete:'shatter',water:'burst',earth:'thud'};
 const contact=(material,outcome,weaponId)=>({material,outcome,weaponId,strength:.68,ring:.3,debris:.73,impulse:.62,remainingIntegrity:.4,thicknessMm:8,grade:'mild'});
@@ -87,4 +88,43 @@ test('an explicit resolved effect mode survives ID lookup while unknown input re
     const p=createImpactPlan('water',{response:{...contact('water','burst',getWeapon('helios-plasma').id),heat:value,strength:value}});
     if(p)assert.ok(p.layers.every(layer=>Number.isFinite(layer.gain)&&layer.gain<=.48));
   }
+});
+
+test('real energy outcomes survive target resolution into material audio without inventing a puncture',()=>{
+  const cases=[
+    ['helios-plasma','paper','char'],['helios-plasma','cardboard','char'],
+    ['helios-plasma','wood','scorch'],['helios-plasma','steel','scorch'],
+    ['helios-plasma','water','steam'],['helios-plasma','concrete','spall'],
+    ['vesper-sonic','steel','resonate'],['vesper-sonic','tin','crumple'],
+    ['vesper-sonic','wood','fracture'],['vesper-sonic','concrete','fracture'],
+  ];
+  for(const[id,material,expected]of cases){
+    const weapon=getWeapon(id),response=resolveTargetImpact(weapon,{material,width:1,height:1,thicknessMm:material==='wood'?25:material==='concrete'?100:8,grade:'mild'},{velocity:{x:0,y:0,z:-weapon.velocity},normal:{x:0,y:0,z:1}},createTargetDamage());
+    assert.equal(response.outcome,expected,`${id}/${material}: changed fixture`);
+    const plan=createImpactPlan(material,{response});
+    assert.equal(plan.outcome,response.outcome,`${id}/${material}: audio replaced the actual outcome`);
+    assert.equal(plan.effectKind,response.effectKind);assert.equal(plan.perforated,response.perforated);
+    assert.ok(plan.layers.length<=10&&plan.duration<1.5);
+    if(expected==='scorch'||expected==='resonate')assert.ok(!plan.layers.some(l=>l.role==='rupture'),'surface energy must not sound like a punched hole');
+    if(expected==='char'||expected==='spall'||expected==='crumple'||expected==='fracture')assert.ok(plan.layers.some(l=>l.role===expected));
+    if(expected==='steam')assert.ok(plan.layers.some(l=>l.role==='steam')&&plan.layers.some(l=>l.role==='fluid'));
+  }
+});
+
+test('all 250 actual resolved material contacts preserve their outcome in the audio plan',()=>{
+  for(const weapon of WEAPONS)for(const material of Object.keys(materials)){
+    const response=resolveTargetImpact(weapon,{material,width:1,height:1,thicknessMm:8,grade:'mild'},{velocity:{x:0,y:0,z:-weapon.velocity},normal:{x:0,y:0,z:1}},createTargetDamage());
+    const plan=createImpactPlan(material,{response});
+    assert.ok(plan,`${weapon.id}/${material}: missing audio`);
+    assert.equal(plan.outcome,response.outcome,`${weapon.id}/${material}: discarded ${response.outcome}`);
+    assert.ok(plan.layers.length<=10&&plan.duration<1.5);
+  }
+});
+
+test('a destroyed steaming jug retains its steam outcome and gains the resolved rupture splash within budget',()=>{
+  const response=resolveTargetImpact(getWeapon('helios-plasma'),{material:'water',width:1,height:1},{},{...createTargetDamage(),integrity:.02});
+  assert.equal(response.outcome,'steam');assert.equal(response.destroyed,true);
+  const plan=createImpactPlan('water',{response});
+  assert.equal(plan.outcome,'steam');assert.ok(plan.layers.some(l=>l.role==='splash'));assert.ok(plan.layers.some(l=>l.role==='steam'));
+  assert.ok(plan.layers.length<=10);
 });

@@ -7,11 +7,11 @@ const unit = (value, fallback) => clamp(numeric(value, fallback), 0, 1);
 const aliases = Object.freeze({metal:'steel',bottles:'glass',cans:'tin',clays:'ceramic',jugs:'water'});
 const defaults = Object.freeze({paper:'puncture',cardboard:'puncture',steel:'dent',tin:'dent',glass:'shatter',ceramic:'shatter',wood:'chip',concrete:'chip',water:'leak',earth:'thud'});
 const outcomes = Object.freeze({
-  paper:['puncture','tear','thud'],cardboard:['puncture','tear','thud'],
-  steel:['plink','dent','perforate','thud'],tin:['plink','dent','perforate','split','thud'],
+  paper:['puncture','tear','char','thud'],cardboard:['puncture','tear','char','thud'],
+  steel:['plink','dent','perforate','scorch','resonate','thud'],tin:['plink','dent','perforate','split','crumple','thud'],
   glass:['crack','shatter','thud'],ceramic:['chip','crack','shatter','thud'],
-  wood:['thud','chip','perforate','split'],concrete:['thud','chip','crack','shatter'],
-  water:['thud','leak','burst'],earth:['thud'],
+  wood:['thud','chip','perforate','split','scorch','fracture'],concrete:['thud','chip','crack','shatter','spall','fracture'],
+  water:['thud','leak','burst','steam'],earth:['thud'],
 });
 
 /** A compact one-shot plan. Calls without a response retain a material-specific
@@ -42,11 +42,11 @@ export function createImpactPlan(material = 'paper', {response, weaponId, variat
     const stiffness = clamp(Math.sqrt(thickness / 8), .70, 1.45) * (contact.grade === 'hardened' ? 1.05 : 1);
     const fundamental = (score >= 9 ? 830 : 950) * stiffness;
     echo = outcome === 'perforate' ? .08 : .07 + ring * .09;
-    if (outcome === 'plink' || outcome === 'thud') {
+    if (outcome === 'plink' || outcome === 'thud' || outcome === 'scorch') {
       noise('contact',0,.013,.016+.045*s,3200,'highpass');
       tone('ring',.002,.12+.40*ring,(.010+.032*s)*ring,fundamental*1.38,fundamental*1.365);
       tone('ring',.003,.065+.19*ring,(.004+.014*s)*ring,fundamental*2.16,fundamental*2.14);
-    } else if (outcome === 'dent') {
+    } else if (outcome === 'dent' || outcome === 'resonate') {
       noise('contact',0,.034,.08+.15*s,2200,'bandpass',1200);
       tone('body',.002,.08+.10*impulse,.018+.05*s,190*stiffness,100*stiffness);
       tone('ring',.005,.22+.78*ring,(.025+.080*s)*ring,fundamental,fundamental*.985);
@@ -64,10 +64,11 @@ export function createImpactPlan(material = 'paper', {response, weaponId, variat
       noise('rupture',.008,.07+.13*strength,.03+.105*s,1600,'bandpass',720);
       noise('debris',.044,.09+.12*debris,.009+.028*d,3400,'highpass');
     } else if (outcome === 'puncture') noise('rupture',.005,.018+.023*strength,.01+.034*s,1900,'highpass');
+    else if (outcome === 'char') noise('char',.009,.075+.05*strength,.012+.034*s,2450,'bandpass',900);
   } else if (material === 'cardboard') {
     tone('body',0,.045+.035*impulse,.014+.04*s,210,115);
     noise('contact',0,.032,.03+.09*s,1150,'bandpass');
-    if (outcome !== 'thud') noise('rupture',.009,outcome === 'tear' ? .10+.17*strength : .035,.017+(outcome === 'tear' ? .10 : .045)*s,820,'bandpass',420);
+    if (outcome !== 'thud') noise(outcome==='char'?'char':'rupture',.009,outcome === 'tear' ? .10+.17*strength : outcome==='char'?.11:.035,.017+(outcome === 'tear' ? .10 : .045)*s,820,'bandpass',420);
     if (outcome === 'tear') noise('debris',.055,.13,.016+.035*d,2600,'highpass');
   } else if (material === 'tin') {
     echo = .055 + ring * .045;
@@ -75,7 +76,7 @@ export function createImpactPlan(material = 'paper', {response, weaponId, variat
     const rough = outcome === 'perforate' || outcome === 'split';
     tone('body',.002,.10+.13*ring,.022+.075*s,460,rough?210:350);
     tone('ring',.005,rough ? .045+.09*ring : .13+.27*ring,(.012+.043*s)*ring,1720,rough?1320:1680);
-    if (outcome !== 'plink' && outcome !== 'thud') noise('rupture',.015,rough?.17:.085,.025+(rough?.12:.055)*s,rough?1550:2300,'bandpass',rough?620:1250);
+    if (outcome !== 'plink' && outcome !== 'thud') noise(outcome==='crumple'?'crumple':'rupture',.015,rough?.17:outcome==='crumple'?.15:.085,.025+(rough?.12:.055)*s,rough?1550:2300,'bandpass',rough?620:1250);
     if (outcome === 'split') noise('debris',.08,.19,.015+.05*d,2900,'highpass');
   } else if (material === 'glass') {
     echo = .045;
@@ -95,18 +96,18 @@ export function createImpactPlan(material = 'paper', {response, weaponId, variat
   } else if (material === 'wood') {
     noise('contact',0,.035+.04*impulse,.04+.13*s,480,'bandpass');
     tone('body',.001,.06+.04*impulse,.015+.055*s,160,85);
-    if (outcome !== 'thud') noise('rupture',.009,outcome==='split'?.23:outcome==='perforate'?.11:.045,.025+.11*s,outcome==='split'?750:1650,'bandpass',outcome==='split'?310:900);
-    if (outcome === 'perforate' || outcome === 'split') noise('debris',.04,.075+.15*debris,.015+.055*d,2400,'highpass');
+    if (outcome !== 'thud' && outcome !== 'scorch') noise(outcome==='fracture'?'fracture':'rupture',.009,outcome==='split'?.23:outcome==='fracture'?.16:outcome==='perforate'?.11:.045,.025+.11*s,outcome==='split'||outcome==='fracture'?750:1650,'bandpass',outcome==='split'||outcome==='fracture'?310:900);
+    if (outcome === 'perforate' || outcome === 'split' || outcome === 'fracture') noise('debris',.04,.075+.15*debris,.015+.055*d,2400,'highpass');
   } else if (material === 'concrete') {
     noise('contact',0,.038,.04+.14*s,720,'bandpass');
     tone('body',.003,.052,.014+.045*s,125,72);
-    if (outcome !== 'thud') noise('fracture',.009,outcome==='shatter'?.19:outcome==='crack'?.11:.04,.027+.12*s,1900,'bandpass',850);
-    if (outcome === 'shatter' || outcome === 'crack') {
+    if (outcome !== 'thud') noise(outcome==='spall'?'spall':'fracture',.009,outcome==='shatter'?.19:outcome==='fracture'?.16:outcome==='spall'?.13:outcome==='crack'?.11:.04,.027+.12*s,1900,'bandpass',850);
+    if (outcome === 'shatter' || outcome === 'crack' || outcome === 'spall' || outcome === 'fracture') {
       noise('debris',.045,.12+.18*debris,.018+.07*d,1100,'bandpass',420);
       noise('debris',.13,.075,.009+.03*d,2800,'highpass');
     }
   } else if (material === 'water') {
-    const burst = outcome === 'burst';
+    const burst = outcome === 'burst' || (outcome === 'steam' && contact.destroyed === true);
     tone('container',0,.045+.035*impulse,.012+.04*s,240,105);
     noise('contact',0,.023,.015+.085*s,1800,'bandpass');
     if (outcome !== 'thud') {
@@ -150,7 +151,7 @@ export function createImpactPlan(material = 'paper', {response, weaponId, variat
   }
   if (material === 'steel' && impulse > .08) {
     noise('mount',.025,.085+.05*impulse,.009+.016*impulse,620,'bandpass',280,1.1);
-  } else if (material === 'water' && outcome === 'burst') {
+  } else if (material === 'water' && (outcome === 'burst' || (outcome === 'steam' && contact.destroyed === true))) {
     noise('droplets',.31,.21*settlingTime,.022*d,3200,'highpass',1800,.6);
   }
   const heat=unit(contact.heat,effectKind==='plasma'?.8:0),resonance=unit(contact.resonance,effectKind==='resonance'?.8:0);

@@ -223,4 +223,7 @@ body.touch .weapon-picker-label{display:block;font-size:14px;line-height:1.4;col
 body.touch #weapon-picker{display:block;width:100%;margin-top:6px;min-height:48px;font-size:16px}
 body.touch .rack-scroll-help{display:block;font-size:13px;line-height:1.5;color:#b8cab1;margin:10px 0 5px}
 body.touch .armory-audio summary{min-height:48px;font-size:14px;line-height:1.4;padding:13px 4px;cursor:pointer;touch-action:manipulation}
+/* The general menu min-width reset must not collapse the flex:0 Stop target. */
+body.touch #desk .sound-preview-buttons>button{min-width:44px;min-height:44px}
+body.touch #desk #preview-stop{flex:0 0 52px;min-width:52px}
 body.touch #rack-results{margin:6px 0 12px;font-size:13px;color:#b8cab1}

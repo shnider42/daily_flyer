@@ -377,6 +377,7 @@ export async function runArsenalAudioChecks(){
           const r=await render({dynamicRange:'wide',reverbVolume:0},audio=>assert(audio.impact(material,0,0,{response}),`silent contact ${weapon.id}/${material}`),{seconds:2});
           assert(r.metrics.finite&&r.metrics.rms>1e-8&&r.metrics.peak<.951,`${weapon.id}/${material}: invalid PCM`);
           assert(r.snapshot.lastImpact?.sourceWeaponId===weapon.id&&r.snapshot.lastImpact.layers<=10,`${weapon.id}/${material}: wrong source or unbounded layers`);
+          assert(r.snapshot.lastImpact.outcome===response.outcome,`${weapon.id}/${material}: discarded resolved ${response.outcome} in audio`);
           assert(metrics(r.buffer,1.75).peak<1e-5,`${weapon.id}/${material}: unbounded impact tail`);
           rows.push({weapon:weapon.id,outcome:response.outcome,kind:r.snapshot.lastImpact.effectKind,layers:r.snapshot.lastImpact.layers,...r.metrics});
         }

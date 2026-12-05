@@ -4,6 +4,7 @@ import {RangeAudio, RecordedSampleBank, createNoiseBuffer, createOutputStage, sc
 import {WEAPONS, getWeapon} from '../public/content.mjs';
 import {createShotPlan} from '../public/audio-profiles.mjs';
 import {RANGE_ACOUSTICS} from '../public/audio-environments.mjs';
+import {resolveTargetImpact,createTargetDamage} from '../public/target-response.mjs';
 
 // A small Web Audio contract double, not a DSP substitute. Real PCM rendering is
 // covered by audio-qa.html in a browser with OfflineAudioContext.
@@ -560,6 +561,20 @@ test('resolved target contacts preserve spatial arrival, protection and read-onl
   assert.equal(audio.snapshot.playedImpacts,1);assert.deepEqual(audio.snapshot.lastImpact,{material:'steel',outcome:'perforate',strength:.9,ring:.15,perforated:true,destroyed:false,sourceWeaponId:null,effectKind:'ballistic',layers:7});
   const copy=audio.snapshot.lastImpact;copy.outcome='dent';assert.equal(audio.snapshot.lastImpact.outcome,'perforate');
   context.finishSources();audio.dispose();
+});
+
+test('runtime impact diagnostics preserve all authored energy outcomes from the target resolver',async()=>{
+  const {audio,context}=audioWith({volume:.5,ambienceVolume:0,ambientVolume:0});await audio.unlock();
+  try{
+    for(const[id,material]of [['helios-plasma','paper'],['helios-plasma','cardboard'],['helios-plasma','wood'],['helios-plasma','steel'],['helios-plasma','water'],['helios-plasma','concrete'],['vesper-sonic','steel'],['vesper-sonic','tin'],['vesper-sonic','wood'],['vesper-sonic','concrete']]){
+      const response=resolveTargetImpact(getWeapon(id),{material,width:1,height:1,grade:'mild'},{},createTargetDamage());
+      assert.ok(audio.impact(material,25,0,{response}),`${id}/${material}: no impact`);
+      assert.equal(audio.snapshot.lastImpact.outcome,response.outcome,`${id}/${material}: diagnostics discarded resolved outcome`);
+      assert.equal(audio.snapshot.lastImpact.effectKind,response.effectKind);
+      assert.equal(audio.snapshot.lastImpact.sourceWeaponId,id);assert.ok(audio.snapshot.lastImpact.layers<=10);
+      context.finishSources();
+    }
+  }finally{audio.dispose();}
 });
 
 test('material damage cannot bypass impact mute, invent contact through a hole, or exceed source budgets',async()=>{
