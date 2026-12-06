@@ -29,7 +29,7 @@ For large-screen testing and graphics changes, use the [DFE 3D performance guide
 
 ### v0.16.0 validation
 
-All 614 automated tests pass. Coverage exercises all eight crisis chapters, launch prevention and interception, escape objectives, authoritative blast damage, snapshot/checkpoint recovery, size/time/view-dependent aftermath, flash latching and Geiger lifecycle. Shared geometry and fixed-budget tests cover the WebGL and Canvas renderers, including drifting-cloud visibility, strategic missiles, large Crown guns and their warning volumes. These checks do not provide browser or hardware frame-time measurements. Foreground 2560×1440 and 1280×720 comparisons, with active backend and actual drawing-buffer size recorded, remain device validation work.
+All 614 automated tests pass. Coverage exercises all eight crisis chapters, launch prevention and interception, escape objectives, authoritative blast damage, snapshot/checkpoint recovery, size/time/view-dependent aftermath, flash latching and Geiger lifecycle. Shared geometry and fixed-budget tests cover the WebGL and Canvas renderers, including drifting-cloud visibility, strategic missiles, large Crown guns and their warning volumes. A live cloud-browser check confirmed the campaign board, Crown warning volume/countdown, flash-strength setting and mature Ash Relay plume. That browser used Canvas compatibility because WebGL was disabled (1363×936 CSS viewport; Automatic reduced its drawing buffer to 578×397). This is a functional check, not a hardware frame-time benchmark. Foreground 2560×1440 and 1280×720 comparisons, with active backend and actual drawing-buffer size recorded, remain device validation work.
 
 ### v0.15.0 validation
 

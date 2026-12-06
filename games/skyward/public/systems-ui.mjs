@@ -29,6 +29,7 @@ export function theaterReadoutMarkup(sim){
   return html;
 }
 export function theaterBriefMarkup(mission){
+  if(mission.crisis)return '';
   const region=regionOf(mission);if(!region)return '';
   return `<div class="theater-brief" data-region="${esc(region.id)}"><span class="theater-stamp">${esc(mission.bossEncounter?'HEAVY CONTACT':'LIVE OPERATION')}</span><h3>${esc(region.label)}</h3><p>${esc(region.description)}</p><p class="small-note">${mission.bossEncounter?'Target individual systems. Disabled weapons and engines change the encounter.':'The ground battle continues while you fly. Your priorities change its outcome.'}</p></div>`;
 }
