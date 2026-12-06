@@ -2,9 +2,9 @@
 <html lang="en" data-theme="night">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111b20"><meta name="description" content="SKYWARD. Fly 20 aircraft across 18 campaign missions, six theater and boss operations, and nine independent flights. Explore in free flight or join friends for 2v2 dogfights and four-pilot co-op. A Daily Flyer aviation game for keyboard and touch.">
+  <meta name="theme-color" content="#111b20"><meta name="description" content="SKYWARD. Fly 20 aircraft across 18 campaign missions, eight Crisis campaign sorties, six theater and boss operations, and nine independent flights. Explore in free flight or join friends for 2v2 dogfights and four-pilot co-op. A Daily Flyer aviation game for keyboard and touch.">
   <title>SKYWARD · A Century of Flight</title>
-  <link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="preload" href="./fonts/open-sans-condensed-bold.woff" as="font" type="font/woff" crossorigin><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./crew.css"><link rel="stylesheet" href="./arena.css"><link rel="stylesheet" href="./combat-feedback.css"><link rel="stylesheet" href="./hangar.css"><link rel="stylesheet" href="./mobile-flight.css"><link rel="stylesheet" href="./operations.css"><link rel="stylesheet" href="./flight-controls.css"><link rel="stylesheet" href="./theater.css">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="preload" href="./fonts/open-sans-condensed-bold.woff" as="font" type="font/woff" crossorigin><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./crew.css"><link rel="stylesheet" href="./arena.css"><link rel="stylesheet" href="./combat-feedback.css"><link rel="stylesheet" href="./nuclear-feedback.css"><link rel="stylesheet" href="./crisis.css"><link rel="stylesheet" href="./hangar.css"><link rel="stylesheet" href="./mobile-flight.css"><link rel="stylesheet" href="./operations.css"><link rel="stylesheet" href="./flight-controls.css"><link rel="stylesheet" href="./theater.css">
   <link rel="stylesheet" href="./flight-instruments.css"><link rel="stylesheet" href="./settings-ui.css"><link rel="stylesheet" href="./crew-flight.css">
 </head>
 <body data-screen="home">
@@ -34,7 +34,7 @@
       </div>
       <button id="operations-button" class="flight-menu-item">
         <span class="mode-number" aria-hidden="true">02</span>
-        <span class="mode-copy"><span class="mode-title">Operations</span><span class="mode-description">Theater missions · Boss encounters · Civil flying</span></span>
+        <span class="mode-copy"><span class="mode-title">Operations</span><span class="mode-description">Crisis campaign · Theater missions · Civil flying</span></span>
         <svg class="mode-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
       </button>
       <button id="free-button" class="flight-menu-item">
@@ -64,7 +64,7 @@
       </div>
     </section>
 
-    <footer class="hangar-footer"><span><b id="home-aircraft-count">20</b> AIRCRAFT <i>/</i> <b id="home-mission-count">18</b> MISSIONS</span><button class="hangar-inputs control-guide-link" data-open-controls>Flight controls</button><span id="game-version">v0.15.0</span></footer>
+    <footer class="hangar-footer"><span><b id="home-aircraft-count">20</b> AIRCRAFT <i>/</i> <b id="home-mission-count">18</b> MISSIONS</span><button class="hangar-inputs control-guide-link" data-open-controls>Flight controls</button><span id="game-version">v0.16.0</span></footer>
   </main>
 
   <section id="campaign-screen" class="screen panel-screen" data-screen="campaign" hidden>
@@ -73,9 +73,9 @@
   </section>
 
   <section id="operations-screen" class="screen panel-screen" data-screen="operations" hidden>
-    <div class="panel-heading"><button class="back-button" data-home>← <span>Hangar</span></button><p class="eyebrow">SINGLE PLAYER / OPEN TO ALL</p><h1>Operations</h1><p>Enter a changing battlefield, intercept a heavy contact, fly a passenger route or take on a flying challenge. Every flight is available from the start.</p></div>
+    <div class="panel-heading"><button class="back-button" data-home>← <span>Hangar</span></button><p class="eyebrow">SINGLE PLAYER / OPEN TO ALL</p><h1>Operations</h1><p>Fly A Quiet Horizon, enter a changing battlefield, intercept a heavy contact, or take a civil flying assignment. Every flight is available from the start.</p></div>
     <div class="operations-layout">
-      <aside class="operations-index"><div class="operation-groups" role="group" aria-label="Flight type"><button data-operation-group="theater" aria-pressed="false">Theater operations</button><button data-operation-group="bosses" aria-pressed="false">Boss encounters</button><button data-operation-group="challenges" aria-pressed="true">Flying challenges</button><button data-operation-group="passenger" aria-pressed="false">Passenger flights</button></div><div class="operations-index-heading"><span>FLIGHT BOARD</span><span id="operation-count">6 AVAILABLE</span></div><div id="operation-list" class="operation-list" aria-label="Choose a flight"></div><p class="operations-footnote">Aircraft, routes and conditions are authored for each sortie. Choose your loadout for theater and boss operations. Your handling settings still apply.</p></aside>
+      <aside class="operations-index"><div class="operation-groups" role="group" aria-label="Flight type"><button data-operation-group="crisis" aria-pressed="false">A Quiet Horizon · Crisis campaign</button><button data-operation-group="theater" aria-pressed="false">Theater operations</button><button data-operation-group="bosses" aria-pressed="false">Boss encounters</button><button data-operation-group="challenges" aria-pressed="true">Flying challenges</button><button data-operation-group="passenger" aria-pressed="false">Passenger flights</button></div><div class="operations-index-heading"><span>FLIGHT BOARD</span><span id="operation-count">6 AVAILABLE</span></div><div id="operation-list" class="operation-list" aria-label="Choose a flight"></div><p class="operations-footnote">Aircraft, routes and conditions are authored for each sortie. Choose your loadout for Crisis, theater and boss operations. Your handling settings still apply.</p></aside>
       <article id="operation-detail" class="operation-detail"><div id="operation-brief"></div><div id="operation-loadout-field" class="loadout-field" hidden><label>Mission loadout<select id="operation-systems-loadout"></select></label><p id="operation-loadout-note" class="small-note"></p></div><button id="launch-operation" class="primary wide">Fly operation →</button></article>
     </div>
   </section>
@@ -166,6 +166,8 @@
       <div id="damage-bearing" class="damage-bearing" aria-hidden="true" hidden><svg viewBox="0 0 100 100"><path d="M 22 16 A 44 44 0 0 1 78 16"/><path class="damage-chevron" d="M 44 10 L 50 17 L 56 10"/></svg></div>
       <div id="damage-notice" class="damage-notice" role="status" aria-live="polite" aria-atomic="true" hidden><strong id="damage-title">AIRFRAME HIT</strong><span id="damage-detail"></span></div>
     </div>
+    <div id="nuclear-feedback" hidden></div>
+    <section id="crisis-alert" class="crisis-alert" aria-label="Urgent flight order" hidden><div><strong id="crisis-alert-title"></strong><b id="crisis-alert-time"></b></div><p id="crisis-alert-detail"></p></section>
     <header class="flight-header"><div class="flight-identity"><span id="flight-mission-number">01 / 18</span><strong id="flight-title">FIRST LIGHT</strong><small id="flight-aircraft">AVRO 504</small></div><div class="flight-header-actions"><span id="flight-network" hidden></span><button id="flight-nav-toggle" class="hud-button" aria-expanded="false" aria-controls="objective-box radar-panel" aria-label="Show navigation and mission details">NAV</button><button id="scoreboard-button" class="hud-button" aria-expanded="false" aria-controls="scoreboard-panel" hidden>SCORES</button><button id="camera-button" class="hud-button" aria-label="Camera settings" aria-expanded="false" aria-controls="camera-panel">CAMERA</button><button id="pause-button" class="hud-button" aria-label="Pause flight">II</button></div></header>
     <section id="camera-panel" class="camera-panel" aria-label="Flight camera" hidden>
       <div class="camera-panel-heading"><strong>Camera</strong><button id="close-camera" type="button" aria-label="Close camera controls">×</button></div>

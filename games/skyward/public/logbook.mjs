@@ -103,6 +103,15 @@ function normalizeStats(value) {
   return stats;
 }
 
+function normalizeCrisis(value, outcome) {
+  const source=object(value),chapter=count(source.chapter);
+  if(chapter<1||chapter>8)return null;
+  const counts=object(source.counts),launches=Array.isArray(source.launches)?source.launches:[];
+  const tally=key=>Math.min(8,Number.isFinite(counts[key])?count(counts[key]):Number.isFinite(source[key])?count(source[key]):launches.filter(l=>l.status===key).length);
+  return {chapter,outcome:['full','partial','escaped','failed'].includes(source.outcome)?source.outcome:outcome==='success'?'full':'failed',
+    prevented:tally('prevented'),intercepted:tally('intercepted'),detonated:tally('detonated'),summary:text(source.summary,420)};
+}
+
 function normalizeReport(value) {
   const source = object(value), id = text(source.id, 128), missionId = text(source.missionId, 100);
   if (!id || !missionId || !Object.hasOwn(AIRCRAFT, source.aircraft) || !['success', 'failed', 'ended'].includes(source.outcome)) return null;
@@ -115,6 +124,8 @@ function normalizeReport(value) {
   const medals = normalizeMedals(source.medalRules || condition.medals);
   condition.medals = medals;
   const assessment = operationId ? medalAssessment({ outcome: source.outcome, duration, health, medals, recordEligible }) : { medal: null, target: null };
+  const crisis=normalizeCrisis(source.crisis,source.outcome);
+  if(crisis?.outcome==='partial'&&assessment.medal){assessment.medal='bronze';assessment.target=null;}
   const passengerSource = object(source.passenger), capacity = AIRCRAFT[source.aircraft].passengerCapacity || 0;
   const passengerTotal = Math.min(capacity, count(passengerSource.total));
   const passenger = AIRCRAFT[source.aircraft].passenger && passengerTotal ? {
@@ -132,6 +143,7 @@ function normalizeReport(value) {
     recordReason: recordEligible ? '' : source.recordReason === 'Checkpoint resumed' ? 'Checkpoint resumed' : 'Handling changed during flight',
     medal: assessment.medal, medalTarget: assessment.target, medalRules: medals,
     ...(passenger ? { passenger } : {}),
+    ...(crisis ? { crisis } : {}),
   };
 }
 
@@ -149,6 +161,7 @@ export function buildSortieReport(sim, { runId, endedAt = Date.now(), outcome, s
     condition: flightCondition(mission, settings, aircraft, player.payload, player.loadout),
     medalRules: mission.operation?.medals, recordEligible: recordEligible && !sim.checkpointRestored,
     recordReason: sim.checkpointRestored ? 'Checkpoint resumed' : '',
+    ...(mission.crisis ? {crisis:{...sim.crisisState,chapter:mission.crisis.chapter}} : {}),
     ...(mission.goal?.task === 'passenger' ? { passenger: {
       total: mission.passengers, delivered: sim.passengerState?.delivered || 0,
       flightNumber: mission.passengerRoute?.flightNumber,
@@ -160,6 +173,11 @@ export function buildSortieReport(sim, { runId, endedAt = Date.now(), outcome, s
 
 function betterRecord(candidate, current) {
   if (!current) return true;
+  if(candidate.crisis&&current.crisis){
+    const rank={full:3,escaped:3,partial:1,failed:0};
+    const difference=(rank[candidate.crisis.outcome]||0)-(rank[current.crisis.outcome]||0);
+    if(difference)return difference>0;
+  }
   const rank = (MEDAL_RANK[candidate.medal] || 0) - (MEDAL_RANK[current.medal] || 0);
   return rank > 0 || rank === 0 && (candidate.duration < current.duration || candidate.duration === current.duration && candidate.health > current.health);
 }

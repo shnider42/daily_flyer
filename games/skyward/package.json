@@ -1,6 +1,6 @@
 {
   "name": "skyward-flight",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "private": true,
   "type": "module",
   "description": "SKYWARD — reactive battlefields, aircraft systems, five theaters and airborne boss operations alongside a century of flight",

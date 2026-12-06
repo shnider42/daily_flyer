@@ -1,5 +1,6 @@
 import {regionOf} from './theater-regions.mjs';
 import {describeTheater,groundUnitParts,bossHullParts,bossComponentParts,wingVertices,THEATER_VISUAL_BUDGET} from './theater-visuals.mjs';
+import {crisisTargetParts,crisisTargetKey,crisisMissilePose,crisisMissileTrail,crisisHazardViews,CRISIS_VISUAL_BUDGET} from './crisis-visuals.mjs';
 /* Canvas 2D compatibility renderer. All flight geometry is projected in 3D;
  * gameplay and collision remain the same simulation as the WebGL renderer. */
 import * as THREE from './vendor/three.module.js';
@@ -16,6 +17,7 @@ import {PixelBudget,renderPixelRatio} from './pixel-budget.mjs';
 import {atmosphereFor} from './atmosphere.mjs';
 import { arePilotsHostile } from './arena.mjs';
 import {sampleCombatEffects,DamageSmokeTrails,effectViewAlpha} from './combat-visuals.mjs';
+import {nuclearCloudState} from './nuclear-aftermath.mjs';
 import {applyCombatCameraKick} from './combat-camera.mjs';
 import {SoftwareAircraftRasterizer} from './software-aircraft.mjs';
 import {buildAircraftSilhouette} from './aircraft-silhouettes.mjs';
@@ -117,7 +119,7 @@ export class SoftwareFlightRenderer{
     this._terrainStream?.dispose();this._terrainStream=new TerrainStream();
     this.mission=mission;this.aircraft=typeof aircraft==='string'?{id:aircraft}:aircraft||{id:mission.aircraft};this._mode='flight';this._plane=makeAircraft(this.aircraft);this._planeMeta=this._plane.userData;
     this._cameraReady=false;this._terrainCache.clear();this._terrainMesh=null;this._groundOffset=mission.start?.airborne===false?n(this._planeMeta.groundOffset,1.3):0;this.camera.fov=this.width<this.height?67:59;this.camera.updateProjectionMatrix();
-    this._theater=describeTheater(mission,(x,z)=>this._height(x,z));this._theaterUnitParts=new Map();this._theaterBossParts=new Map();this._theaterOcclusion=new Map();this._theaterEye=null;
+    this._theater=describeTheater(mission,(x,z)=>this._height(x,z));this._theaterUnitParts=new Map();this._theaterBossParts=new Map();this._theaterOcclusion=new Map();this._theaterEye=null;this._crisisParts=new Map();
     this._damageSmoke=new DamageSmokeTrails();this._damagePuffs=[];this._airfields=new Map((mission.runways||[]).map(r=>[r,describeAirfield(r,mission)]));
     this._focusId=null;this._focusAircraftKey=JSON.stringify([aircraftKind(this.aircraft),this.aircraft.color]);this._detailAnchor=null;this._localDetails=[];this._effectLayers=[];
     this._cockpitPanel=makeSoftwareCockpit(this.aircraft,this.width,this.height);
@@ -125,7 +127,7 @@ export class SoftwareFlightRenderer{
     for(let i=0;i<28;i++){const x=(rand()-.5)*27000,z=(rand()-.15)*27000,y=this._cloudBase+rand()*(this._cloudTop-this._cloudBase);for(let k=0;k<3;k++)this._clouds.push({x:x+k*200,y:y+Math.sin(k)*30,z:z+(rand()-.5)*180,r:170+rand()*180});}
     this._scenery=[];
     for(let i=0;i<75;i++){const x=(rand()-.5)*18000,z=(rand()-.15)*21000,y=this._height(x,z);if(y>5&&sceneryClearance(x,z,mission,100))this._scenery.push({x,y,z,size:10+rand()*12,kind:i%7===0?'house':'tree'});}
-    this._city=[];if(!mission.arena&&mission.aircraft==='b2'){const site=mission.targets?.find(t=>t.type==='city')||{x:0,z:15000};for(let i=0;i<65;i++){const x=site.x+(rand()-.5)*1700,z=site.z+(rand()-.5)*1700;this._city.push({x,y:Math.max(0,this._height(x,z)),z,w:25+rand()*75,h:30+rand()*230,d:25+rand()*65});}}
+    this._city=[];if(!mission.arena&&mission.aircraft==='b2'||mission.crisis&&(mission.targets||[]).some(t=>t.type==='city')){const site=mission.targets?.find(t=>t.type==='city')||{x:0,z:15000};for(let i=0;i<65;i++){const x=site.x+(rand()-.5)*1700,z=site.z+(rand()-.5)*1700;this._city.push({x,y:Math.max(0,this._height(x,z)),z,w:25+rand()*75,h:30+rand()*230,d:25+rand()*65});}}
   }
   _configureAtmosphere(mission){
     const palette=atmosphereFor(mission);
@@ -427,6 +429,7 @@ export class SoftwareFlightRenderer{
     }
     for(const t of sim.targets||[]){
       if(t.bossId)continue;
+      if(crisisTargetKey(t)){this._crisisTarget(t);continue;}
       if(t.battlefield){this._battlefieldUnit(t,sim.time);continue;}
       if(t.alive===false||t.active===false||n(t.health,1)<=0)continue;const x=n(t.x),z=n(t.z),y=n(t.y,this._height(x,z)),base=rgb(t.friendly?'#72988c':'#8a8d69');if(this._terrainHides(x,y+15,z))continue;
       if(this.mission.kind==='gunship'||this.mission.kind==='crew'&&this.mission.crewAircraft==='ac130'){this._gunshipTarget(t,x,y,z);continue;}
@@ -437,7 +440,17 @@ export class SoftwareFlightRenderer{
       else if(t.type==='sam'||t.type==='flak'){this._box(x,y+3,z,9,5,12,base);for(const xx of[-2,0,2])this._line([x+xx,y+5,z],[x+xx,y+14,z+6],'#c5c5a5',3);}
       else{this._box(x,y+2.5,z,6,5,12,base);this._box(x,y+5,z+3.5,6,3,4,rgb('#a9a78a'));}
     }
-    for(const b of this._city)if(!this._terrainHides(b.x,b.y+b.h*.75,b.z))this._box(b.x,b.y+b.h*.5,b.z,b.w,b.h,b.d,rgb('#667887'));
+    for(const b of this._city||[])if(!this._terrainHides(b.x,b.y+b.h*.75,b.z))this._box(b.x,b.y+b.h*.5,b.z,b.w,b.h,b.d,rgb('#667887'));
+  }
+  _crisisTarget(target){
+    const destroyed=target.alive===false||n(target.health,1)<=0;
+    if(target.active===false||target.crisisMissile&&destroyed)return;
+    const radius=target.crisisRole==='array-gun'?220:target.crisisMissile?80:110;
+    if(!this._visibleSphere(target.x,target.y,target.z,radius)||this._terrainHides(target.x,target.y+(target.crisisRole==='array-gun'?100:target.crisisMissile?0:25),target.z,8))return;
+    this._crisisParts??=new Map();const key=crisisTargetKey(target);let parts=this._crisisParts.get(key);
+    if(!parts){parts=crisisTargetParts(target);this._crisisParts.set(key,parts);}
+    const pose=target.crisisMissile?crisisMissilePose(target):target;
+    for(const part of parts)this._descriptorPart(part,pose,destroyed||target.hazardDisabled);
   }
   _descriptorPart(p,pose=null,destroyed=false){
     const q=orientationOf(pose||{});descriptorQ.set(q.x,q.y,q.z,q.w);descriptorBody.compose(V.set(n(pose?.x),n(pose?.y),n(pose?.z)),descriptorQ,S);
@@ -446,6 +459,8 @@ export class SoftwareFlightRenderer{
     if(!this._visibleSphere(e[12],e[13],e[14],Math.max(p.sx,p.sy,p.sz),Math.min(16000,this._visibilityFar*1.1)))return;
     if(p.kind==='cylinder'){
       const r=p.sx,h=p.sy/2;for(let i=0;i<8;i++){const a=i*TAU/8,b=(i+1)*TAU/8,ax=Math.cos(a)*r,az=Math.sin(a)*r,bx=Math.cos(b)*r,bz=Math.sin(b)*r;this._worldQuad(at(ax,-h,az),at(bx,-h,bz),at(bx,h,bz),at(ax,h,az),base,1,true);this._worldTri(at(0,h,0),at(ax,h,az),at(bx,h,bz),base,1,true);}
+    }else if(p.kind==='cone'){
+      const r=p.sx,h=p.sy/2;for(let i=0;i<8;i++){const a=i*TAU/8,b=(i+1)*TAU/8,ax=Math.cos(a)*r,az=Math.sin(a)*r,bx=Math.cos(b)*r,bz=Math.sin(b)*r;this._worldTri(at(ax,-h,az),at(bx,-h,bz),at(0,h,0),base,1,true,!!p.glow&&!destroyed);this._worldTri(at(0,-h,0),at(bx,-h,bz),at(ax,-h,az),base,1,true,!!p.glow&&!destroyed);}
     }else if(p.kind==='wing'){
       const v=wingVertices(p).map(v=>at(...v));for(let i=1;i<v.length-1;i++)this._worldTri(v[0],v[i],v[i+1],base,1,true);
     }else if(p.kind==='ellipsoid'){
@@ -553,10 +568,21 @@ export class SoftwareFlightRenderer{
     }
   }
   _effects(sim,options={}){
+    this._crisisEffects(sim);
     for(const p of sim.projectiles||[]){if(p.life<=0||this._terrainHides(p.x,p.y,p.z,2))continue;const missile=p.type==='missile',bomb=p.type==='bomb',heavy=p.type==='shell'&&p.seat==='105mm',medium=p.type==='shell'&&p.seat==='40mm',tail=missile?.16:heavy?.12:medium?.07:.035;if(!bomb)this._line([p.x,p.y,p.z],[p.x-n(p.vx)*tail,p.y-n(p.vy)*tail,p.z-n(p.vz)*tail],missile||heavy?'#ffd894':'#ffe2a5',heavy?3:missile||medium?2.5:1.5,.9);else this._disc(p.x,p.y,p.z,p.payload&&p.payload!=='conventional'?1.8:1.1,'#535c54');}
     this._damageSmoke??=new DamageSmokeTrails();
     const puffs=this._damageSmoke.sample(sim,{time:this.time,remotePlayers:options.remotePlayers,reducedMotion:this.settings.reducedMotion},this._damagePuffs||=[]);
-    const effects=[...(sim.effects||[]),...puffs].filter(e=>!this._terrainHides(e.x,e.y,e.z,n(e.radius,12)*.5));
+    const effects=[...(sim.effects||[]),...puffs].filter(e=>{
+      if(e.type==='nuclear'){
+        const cloud=nuclearCloudState(e,this.mission.weather);
+        if(!cloud?.active)return false;
+        // A mature canopy can rise above terrain or drift away from its source.
+        // Two bounded visibility probes keep that visible aftermath in the
+        // fallback renderer even when the original detonation site is hidden.
+        if(!this._terrainHides(cloud.center.x,cloud.center.y,cloud.center.z,cloud.cap*.45))return true;
+      }
+      return !this._terrainHides(e.x,e.y,e.z,n(e.radius,12)*.5);
+    });
     const low=this._sceneQuality()==='low';
     const layers=sampleCombatEffects(effects,{capacity:low?168:320,reducedMotion:this.settings.reducedMotion,wind:this.mission.weather?.wind},this._effectLayers||=[]);
     for(const layer of layers){
@@ -575,6 +601,26 @@ export class SoftwareFlightRenderer{
       if(p.landed||p.life<=0||this._terrainHides(p.x,p.y,p.z,4))continue;
       this._disc(p.x,p.y+4,p.z,4.5,p.pilotId!=null?'#f1aa64':'#e8e2c6',1,.55);
       this._line([p.x-3,p.y+4,p.z],[p.x,p.y,p.z],'#c8cbb2',1);this._line([p.x+3,p.y+4,p.z],[p.x,p.y,p.z],'#c8cbb2',1);this._disc(p.x,p.y,p.z,.9,'#5b6b51',1,1.4);
+    }
+  }
+  _crisisEffects(sim){
+    let trails=0;for(const target of sim.targets||[]){const trail=crisisMissileTrail(target);if(!trail)continue;if(trails++>=CRISIS_VISUAL_BUDGET.missileTrails)break;if(this._terrainHides(target.x,target.y,target.z,2))continue;const a=trail.from,b=trail.to;this._line([a.x,a.y,a.z],[b.x,b.y,b.z],trail.color,trail.width,trail.alpha);}
+    const views=crisisHazardViews(sim.crisisState),segments=this._sceneQuality()==='low'?24:CRISIS_VISUAL_BUDGET.ringSegments;
+    for(const view of views){
+      if(view.alpha<=.01||!this._visibleSphere(view.x,view.y,view.z,view.radius)||this._terrainHides(view.x,view.y,view.z,15))continue;
+      // World-space circles keep the warned volume readable from above, below,
+      // or side-on. No rapid flashes or screen-sized opaque warning fills.
+      for(let axis=0;axis<3;axis++){
+        let last=null;
+        for(let i=0;i<=segments;i++){
+          const a=i/segments*TAU,u=Math.cos(a)*view.radius,v=Math.sin(a)*view.radius;
+          const point=axis===0?[view.x+u,view.y+v,view.z]:axis===1?[view.x+u,view.y,view.z+v]:[view.x,view.y+u,view.z+v];
+          if(last)this._line(last,point,view.color,view.burst?2:1.5,view.alpha);last=point;
+        }
+      }
+      const matrix=this.camera.matrixWorld.elements,r=view.radius*view.inner;let last=null;
+      for(let i=0;i<=segments;i++){const a=i/segments*TAU,u=Math.cos(a)*r,v=Math.sin(a)*r,point=[view.x+matrix[0]*u+matrix[4]*v,view.y+matrix[1]*u+matrix[5]*v,view.z+matrix[2]*u+matrix[6]*v];if(last)this._line(last,point,view.color,2,view.alpha);last=point;}
+      if(view.burst){const hazard=(sim.crisisState?.hazards||[]).find(h=>h.id===view.id),source=(sim.targets||[]).find(t=>t.id===hazard?.sourceId);if(source)this._line([source.x,n(source.y)+142,source.z],[view.x,view.y,view.z],'#ffe6ab',2,.7);}
     }
   }
   _groundPath(points){

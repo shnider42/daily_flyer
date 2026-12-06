@@ -150,7 +150,7 @@ export async function createSkywardServer(options = {}) {
   const maxRooms = options.maxRooms ?? 100;
   const maxConnections = options.maxConnections ?? 480;
   const tickMs = options.tickMs ?? 1000;
-  const sharedOperations = OPERATIONS.filter(m => ['theater', 'boss'].includes(m.goal?.task));
+  const sharedOperations = OPERATIONS.filter(m => ['theater', 'boss', 'crisis'].includes(m.goal?.task));
   const missions = new Map([...MISSIONS, ...SPECIAL_MISSIONS, ...sharedOperations, ...CREW_MISSIONS].map(m => [m.id, m]));
   const missionIds = new Set(options.missionIds || missions.keys());
   for (const map of ARENA_MAPS) {

@@ -29,6 +29,8 @@ import { basis, orientationOf } from '../../public/orientation.mjs';
 import { GunnerControls } from '../../public/gunner-controls.mjs';
 import { FixedStepClock, FlightPresentation } from '../../public/presentation.mjs';
 import { CombatFeedback } from '../../public/combat-feedback.mjs';
+import { NuclearFeedback, NuclearOverlay } from '../../public/nuclear-feedback.mjs';
+import * as crisisUI from '../../public/crisis-ui.mjs';
 
 // Execute the actual application with small browser adapters. These are boundary
 // substitutes for DOM/graphics/transport, not a second implementation of its
@@ -149,6 +151,7 @@ class AudioAdapter {
   unlock() { return Promise.resolve(); }
   setSettings() {}
   setActive(value) { this.active = value; }
+  setRadiation(value) { this.radiation = value; }
   cue(kind,details){if(this.active)this.cues.push({kind,details});}
   update() {}
 }
@@ -198,8 +201,8 @@ export async function appFixture(t, { pointerLock: enablePointerLock = false } =
     finally { for (const key of Object.keys(replacements)) if (previous[key]) Object.defineProperty(globalThis, key, previous[key]); else delete globalThis[key]; }
   });
   let clock = 1000, timer = 0;
-  const context = vm.createContext({ ...campaign, ...settingsModule, ...keybindings, ...gunship, ...crewAircraft, ...crewMissions, ...crewConfig, ...crewDirector, ...crewSimulation, ...crewUI, ...arena, ...terrain, ...multiplayerUI, ...payloads, ...operations, ...logbook, ...operationsUI, ...systemsUI, ...aircraftSystems, ...theaterRegions, FlightSimulation, terrainHeight,
-    FlightControls, CameraInput, FlightInstruments, basis, orientationOf, GunnerControls, FixedStepClock, FlightPresentation, CombatFeedback,
+  const context = vm.createContext({ ...campaign, ...settingsModule, ...keybindings, ...gunship, ...crewAircraft, ...crewMissions, ...crewConfig, ...crewDirector, ...crewSimulation, ...crewUI, ...arena, ...terrain, ...multiplayerUI, ...payloads, ...operations, ...logbook, ...operationsUI, ...systemsUI, ...crisisUI, ...aircraftSystems, ...theaterRegions, FlightSimulation, terrainHeight,
+    FlightControls, CameraInput, FlightInstruments, basis, orientationOf, GunnerControls, FixedStepClock, FlightPresentation, CombatFeedback, NuclearFeedback, NuclearOverlay,
     SquadronClient: RelayAdapter, FlightRenderer: RendererAdapter, SoftwareFlightRenderer: RendererAdapter, FlightAudio: AudioAdapter,
     ...replacements, performance: { now: () => clock }, console, URL, structuredClone,
     location: { href: 'https://example.test/', protocol: 'https:', host: 'example.test' }, navigator: {},

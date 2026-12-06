@@ -1,0 +1,27 @@
+/* Flight instruments and thumb controls paint above this scene wash. */
+.nuclear-feedback{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.nuclear-feedback *{pointer-events:none!important}
+.nuclear-feedback[hidden],.nuclear-feedback [hidden]{display:none!important}
+.nuclear-flash,.nuclear-afterimage,.nuclear-radiation-edge,.nuclear-scintillation{position:absolute;inset:0;opacity:0}
+.nuclear-flash{background:#fffff3}
+.nuclear-afterimage{background:radial-gradient(ellipse at 50% 47%,#e7dcc6 0%,#cab8a0a8 22%,#97847170 50%,#53465528 76%,transparent 100%)}
+.nuclear-radiation-edge{background:radial-gradient(ellipse at center,transparent 35%,#a4a18c08 54%,#625e3a45 78%,#d8d8a2a8 100%);box-shadow:inset 0 0 30px #0c241a70}
+.nuclear-scintillation{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'%3E%3Cg fill='%23f2f5df'%3E%3Cpath d='M9 6h2v1H9zM37 21h1v2h-1zM82 10h2v1h-2zM111 28h1v1h-1zM19 43h1v1h-1zM55 37h2v1h-2zM94 59h1v2h-1zM120 72h2v1h-2zM3 81h1v1H3zM34 101h2v1h-2zM72 87h1v1h-1zM111 114h1v2h-1zM58 123h2v1h-2zM49 65h1v1h-1zM8 120h1v1H8z'/%3E%3C/g%3E%3Cg fill='%230b1615'%3E%3Cpath d='M19 17h2v1h-2zM71 33h1v1h-1zM101 5h2v1h-2zM30 62h1v1h-1zM111 48h1v2h-1zM56 98h2v1h-2zM89 122h2v1h-2zM8 94h2v1H8z'/%3E%3C/g%3E%3C/svg%3E");background-size:128px 128px}
+.nuclear-meter{position:absolute;right:26px;top:220px;width:max-content;max-width:calc(100% - 32px);padding:7px 12px 6px;background:#182821dd;border:1px solid #b7bd8e85;border-radius:2px;text-align:center;text-shadow:none;color:#f3f0cd}
+.nuclear-meter strong{display:block;font:700 12px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.07em}
+.nuclear-meter span{display:block;margin-top:3px;font:10px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.015em;color:#d0d9bd}
+.nuclear-meter i{display:block;height:2px;margin-top:6px;background:#bdd18e1f;overflow:hidden}
+.nuclear-meter b{display:block;width:100%;height:100%;background:#dbdda0;transform-origin:left;transform:scaleX(0)}
+.nuclear-meter[data-level="danger"],.nuclear-meter[data-level="extreme"]{border-color:#d5a65ca6;background:#30281cdd}
+.nuclear-meter[data-level="danger"] b,.nuclear-meter[data-level="extreme"] b{background:#f3bd6b}
+@media(pointer:coarse),(max-width:1000px){
+ .nuclear-meter{left:50%;right:auto;top:calc(var(--touch-safe-top,0px) + 178px);transform:translateX(-50%);max-width:calc(var(--touch-usable-width,100vw) - 28px);padding:6px 9px}
+ .flight-screen:has(#crisis-alert:not([hidden])):has(#flight-warning:not([hidden])) .nuclear-meter{top:calc(var(--touch-safe-top,0px) + 238px)}
+ .nuclear-meter strong{font-size:11px}.nuclear-meter span{font-size:10px}
+}
+@media(orientation:landscape) and (max-height:600px){
+ .nuclear-meter{top:calc(var(--touch-safe-top,0px) + 122px);padding:5px 8px;max-width:42%}
+ .flight-screen:has(#crisis-alert:not([hidden])):has(#flight-warning:not([hidden])) .nuclear-meter{top:calc(var(--touch-safe-top,0px) + 166px)}
+ .nuclear-meter span{font-size:9px}.nuclear-meter i{margin-top:4px}
+}
+@media(prefers-reduced-motion:reduce){.nuclear-scintillation{background-position:0 0!important}}

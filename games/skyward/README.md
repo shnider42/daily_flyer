@@ -1,6 +1,6 @@
 # SKYWARD · A Century of Flight
 
-A standalone game in the Daily Flyer collection, on the isolated `feat/skyward-flight` branch. SKYWARD follows pilots' logbooks across eighteen campaign sorties, from an unarmed Avro 504 to a fictional future B-2 finale. **v0.12.0 adds living ground battles, reactive missions, aircraft systems and loadouts, differentiated countermeasures, five regional landscapes and three component-based airborne bosses.** The hangar has 20 flyable aircraft. The Operations board now has 15 assignments, including the existing flying challenges and passenger services.
+A standalone game in the Daily Flyer collection, on the isolated `feat/skyward-flight` branch. SKYWARD follows pilots' logbooks across eighteen campaign sorties, from an unarmed Avro 504 to a fictional future B-2 finale. The hangar has 20 flyable aircraft. **v0.16.0 adds A Quiet Horizon, an eight-chapter crisis campaign, and longer nuclear aftermath with directional flash exposure, lingering clouds and a radiation warning instrument.** The Operations board now has 23 assignments, including theater battles, airborne bosses, flying challenges and passenger services.
 
 The v0.6.1 combat feedback (directional hit warnings, impact/explosion audio, camera reactions and damage smoke) and v0.6 multiplayer modes remain available: dogfights, shared free flight, campaign squadrons, the two-person AC-130 operation, carrier starts and Razorback Canyons terrain cover. Historical aircraft and settings provide context; flight performance, routes, weapons, radar, and procedures are simplified game systems.
 
@@ -11,6 +11,8 @@ The v0.6.1 combat feedback (directional hit warnings, impact/explosion audio, ca
 **v0.14.1 fixes desktop crew mouse capture.** Click the crew view or **Capture mouse** to enter continuous mouse aiming. The first click only captures the mouse; it never fires or releases a payload. Escape releases the cursor and opens the flight menu. Pausing, leaving the station, or an interrupted connection also releases capture. Resuming requires a fresh click. If capture is unavailable, the aim keys and station-action button remain available.
 
 **v0.15.0 expands all four Crew Flights into staged sorties, planned around 8–12 minutes.** Choose Rookie, Standard or Veteran difficulty and a Safe, Balanced or Reckless AI pilot. The assignment adapts to the occupied stations, mission phases introduce new contacts or routes, and recovery requires actually reaching an extraction gate. The flight menu can change the AI's behavior or order an early withdrawal; the debrief distinguishes full completion, partial recovery and failure.
+
+The v0.16 crisis campaign develops from conventional combat and reconnaissance into Crown Array superweapon encounters, strategic-missile interception and escape. Nuclear weapons are an occasional escalation, with both preventable launches and an authored survival chapter. Surface and high airbursts produce different aftermath. The campaign uses fictional, compressed distances, timings and weapon behavior for an arcade flight challenge; the displayed exposure and Geiger response are game cues, not real radiation measurements or safe-distance guidance.
 
 ## Run
 
@@ -25,6 +27,10 @@ The same server serves the browser app and squadron WebSocket endpoint. It liste
 
 For large-screen testing and graphics changes, use the [DFE 3D performance guide](https://github.com/shnider42/daily_flyer/blob/master/docs/3d-game-performance.md).
 
+### v0.16.0 validation
+
+All 614 automated tests pass. Coverage exercises all eight crisis chapters, launch prevention and interception, escape objectives, authoritative blast damage, snapshot/checkpoint recovery, size/time/view-dependent aftermath, flash latching and Geiger lifecycle. Shared geometry and fixed-budget tests cover the WebGL and Canvas renderers, including drifting-cloud visibility, strategic missiles, large Crown guns and their warning volumes. These checks do not provide browser or hardware frame-time measurements. Foreground 2560×1440 and 1280×720 comparisons, with active backend and actual drawing-buffer size recorded, remain device validation work.
+
 ### v0.15.0 validation
 
 All 559 automated tests pass, including the staged director, difficulty and room configuration, current-flight pilot orders, preserved mouse-capture behavior, real bomb/drop/missile actions, shared outcomes and restart isolation. The B-17 regression completes all three strike installations and physical extraction under every pilot style using real releases, with no injected kills, aircraft position or elapsed time. Isolated steering checks run every airframe and style for twelve simulated minutes; separate integrated checks exercise hostile missions and specialist work.
@@ -33,7 +39,7 @@ Thirty-second simulation stress checks with all authored Veteran reinforcements,
 
 ## Operations and the flight log
 
-**Operations** has four groups: Theater operations, Boss encounters, Flying challenges and Passenger flights. All 15 assignments are available immediately. Solo flights have authored aircraft and weather; the six new theater/boss operations allow a supported role loadout and are also available through **Multiplayer → Mission squadron**.
+**Operations** has five groups: Crisis campaign, Theater operations, Boss encounters, Flying challenges and Passenger flights. All 23 assignments are available immediately. Solo flights have authored aircraft and weather; the six theater/boss operations and eight crisis chapters are also available through **Multiplayer → Mission squadron**. The original 15 assignments are listed below; the crisis campaign follows in its own section.
 
 | Operation | Aircraft | Flight problem |
 | --- | --- | --- |
@@ -53,11 +59,28 @@ Thirty-second simulation stress checks with all authored Veteran reinforcements,
 | Evening Arrival · SK204 | Boeing 767 | Fly 204 passengers from Hillford to Westhaven with an evening crosswind |
 | Night Service · SK311 | Boeing 767 | Carry a full cabin of 216 passengers from Eastmere to Kingsbridge after dark |
 
-Successful operations end with a real new landing, idle thrust, and a braked stop at an available destination. The courier needs four stationary seconds to unload at each delivery field; moving interrupts unloading. A flyby, touchdown at the wrong field, or merely starting on the ground does not count. Combat objectives lead into a return phase instead of immediately opening the result screen. Route gates use swept movement checks so a fast aircraft cannot skip through a gate between frames. The second Coastwatch patrol spawns only once. Theater missions retain partial outcomes and valid diversion routes when a secondary objective is lost; the active battlefield can still destroy an objective while you are returning.
+The original 15 operations end with a real new landing, idle thrust, and a braked stop at an available destination. The courier needs four stationary seconds to unload at each delivery field; moving interrupts unloading. A flyby, touchdown at the wrong field, or merely starting on the ground does not count. Combat objectives lead into a return phase instead of immediately opening the result screen. Route gates use swept movement checks so a fast aircraft cannot skip through a gate between frames. The second Coastwatch patrol spawns only once. Theater missions retain partial outcomes and valid diversion routes when a secondary objective is lost; the active battlefield can still destroy an objective while you are returning. Crisis chapters instead finish through an airborne exit gate after their combat or escape conditions are resolved.
 
-**Bronze** requires completion. **Silver** and **Gold** add the time and remaining-airframe requirements shown in the briefing. The medal clock covers the whole sortie through landing and never ends the flight itself. Moving enemies, attacks and objective deadlines in the six new operations can change or lose the mission. Personal bests rank medal first, then elapsed time, then remaining health. Comparisons use the same aircraft, handling, auto-level, loadout, weather and authored medal rules. Changing handling or resuming a checkpoint keeps a useful flight log but makes that attempt ineligible for a medal or record.
+**Bronze** requires completion. **Silver** and **Gold** add the time and remaining-airframe requirements shown in the briefing. The medal clock covers the whole sortie through recovery or extraction and never ends the flight itself. Moving enemies, attacks and objective deadlines can change or lose the mission. Personal bests rank medal first, then elapsed time, then remaining health. Crisis results first prefer full completion over partial recovery; partial outcomes are capped at bronze. Comparisons use the same aircraft, handling, auto-level, loadout, weather and authored medal rules. Changing handling or resuming a checkpoint keeps a useful flight log but makes that attempt ineligible for a medal or record.
 
 **Flight log** is available from the main menu and solo debrief. It keeps the most recent 24 solo flights, operation bests, and lifetime/per-aircraft totals for time airborne, distance, landings and objectives. Touchdown reports include descent rate and a game quality label. End a free flight from the pause menu to record it; unfinished restarts are marked as ended, and flights ended before ten seconds are omitted. Multiplayer and crew flights show their sortie results without entering this solo history. History saves only in this browser under a separate storage key; campaign progress is not overwritten. When browser storage fails, the current tab retains the result and tells the pilot it could not persist it.
+
+## A Quiet Horizon — crisis campaign
+
+Open **Operations → Crisis campaign**. Fly the chapters in order to follow the conflict, or choose any chapter to practise it. A successful debrief offers the next chapter. These missions do not replace or renumber the eighteen historical campaign sorties.
+
+| Chapter | Aircraft | Flight problem |
+| --- | --- | --- |
+| 1 · Opening Skies | F/A-18C | Protect the harbor from a conventional bomber attack |
+| 2 · Blind Corridor | F-16C | Clear radar coverage and protect reconnaissance as a larger threat emerges |
+| 3 · Crown of Iron | F/A-18C | Dodge telegraphed Crown Array salvos and disable guns or their power supplies |
+| 4 · Dead Channel | F-16C | Identify moving cargo and distinguish the real command convoy from a decoy |
+| 5 · Broken Seal | F-16C | Stop staggered launches at their source or intercept missiles already airborne |
+| 6 · Whiteout | F/A-18C | React to an unfolding city emergency and escape a major detonation |
+| 7 · Ash Relay | F-16C | Escort relief traffic past an existing plume during a conventional follow-up sortie |
+| 8 · Last Horizon | F-16C | Manage several launch threats, a command relay and the remaining Crown battery |
+
+Crown guns have large, recognizable installations. Amber warning volumes mark the space a salvo will strike and fill smoothly as it charges; leave the volume before it fires. Attacking a gun or its power supply stops its salvos, while disabling radar weakens the remaining threat. Strategic missiles are visible moving targets with boost trails and ordinary gun/missile hit detection. Launch, impact and evacuation orders remain visible on the flight view, including a phone with NAV closed. Some losses permit a partial recovery; completion still requires reaching the physical exit and resolving any required blast passage.
 
 ## Living theaters and airborne bosses
 
@@ -114,7 +137,9 @@ Select **B-2 → Payload** in Free flight or an independent multiplayer room. Ch
 
 The three nuclear tiers have progressively higher AGL release floors and larger, more damaging blast waves. The displayed release floor only unlocks the bomb; it does not promise survival. A rejected low release keeps ammunition aboard. A release creates a falling bomb, followed by an expanding wave: nearby aircraft are destroyed, aircraft near the outer edge take less damage, and turning clear while the bomb falls can make the difference. The largest tier can still destroy an aircraft that starts high and flies straight. Damage is applied once per aircraft life, and replacement aircraft do not inherit an old blast. Peaceful free flight and campaign co-op retain protection from other pilots, while the releasing pilot remains vulnerable to their own bomb. Dogfight permits blast damage to opponents and normal kill/death credit.
 
-Last Light stays playable after release through detonation and escape. Other campaign successes also wait for an outstanding nuclear hazard, and a replacement aircraft cannot count as the original releasing crew surviving. Abort remains available until release. The effects have a single flash, rising fireball, expanding terrain dust front, mushroom stem/canopy and lingering cloud; sound and camera concussion arrive with the wave. Reduced motion suppresses broad flashes and camera shake. All altitudes, distances, timing, handling and damage are fictional arcade rules, not real weapon or aircraft specifications.
+Last Light stays playable after release through detonation and escape. Other campaign successes also wait for an outstanding nuclear blast, and a replacement aircraft cannot count as the original releasing crew surviving. Abort remains available until release. A fresh detonation creates a bright flash whose strength depends on distance and the camera's viewing angle. The resulting afterimage recovers over time; turning back toward an old cloud does not replay the flash. Sound and camera concussion arrive with the pressure wave.
+
+Atomic, Hydrogen and Tsar clouds last **150, 240 and 360 simulation seconds** respectively: 2½, 4 and 6 minutes. A rolling mushroom stem and canopy cool into soot, spread and drift with the wind, while a surface burst leaves a low dust skirt. High airbursts leave much less ground residue. Nearby exposure changes with burst size, distance, altitude, time and the moving plume; screen interference and irregular Geiger clicks ease when you move clear. This exposure is a presentation and ground-service warning, not a cumulative radiation-injury simulation. The damaging pressure wave retains its existing size and once-per-life rules. All altitudes, distances, timing, exposure, handling and damage are fictional arcade rules, not real weapon or aircraft specifications.
 
 ## Fly together
 
@@ -338,9 +363,13 @@ The browser starts sound after a user gesture. **Setup → Sound & view → Test
 
 Reduced motion removes combat camera kicks, steadies the camera, removes the menu's aircraft bobbing, and reduces bright flashes and smoke emission. It retains directional warnings, hit labels and sound. Graphics settings cap rendering resolution and scene detail for mobile devices.
 
+**Setup → Sound & view → Nuclear flash strength** controls the nuclear wash, afterimage and nearby flash lighting from 0–100, with a default of 70. Zero keeps the visible fireball, plume and gameplay warnings. Reduced motion further attenuates the flash and afterimage and steadies radiation interference. Geiger clicks follow the existing master/effects volume and mute settings, stop while presentation is suspended, and do not replay a backlog on resume. None of these presentation controls alters blast damage, mission deadlines or flight handling.
+
 ## Graphics and compatibility
 
 WebGL is the default renderer. The locally bundled Three.js renderer provides the detailed aircraft, shaded terrain, cloud banks, water, runway and carrier geometry, effects, and three camera views. Static aircraft parts are combined by material; repeated scenery, clouds, projectiles, effects, and parachutes use instancing. Pixel density is capped to avoid rendering every physical display pixel on a high-density phone.
+
+Long-lived nuclear clouds use age-based detail and share a fixed effect budget; fresh combat effects take priority over old smoke. Crisis presentation adds at most two warning volumes and six strategic-missile trails. Both renderers use the same plume and target descriptions, and the software path checks the drifting cloud's current position for terrain visibility. Low graphics reduces drawing work and resolution; it does not slow the fixed-step simulation or extend escape deadlines.
 
 ### Aircraft and cockpit models
 
@@ -403,6 +432,9 @@ The relay validates identity, membership, readiness, finite coordinate bounds, m
 - `public/terrain.mjs`: shared surface heights, runway/deck lookup, swept collision, radar line of sight and ground-clearance prediction.
 - `public/terrain-visuals.mjs`, `public/terrain-stream.mjs`, `public/terrain-worker.mjs`: shared terrain mesh and colors, ground references/shadows, coalesced worker jobs and geometry transfer.
 - `public/combat-visuals.mjs`: bounded, deterministic visual effect layers and damaged-aircraft smoke used by both renderers.
+- `public/nuclear-aftermath.mjs`, `public/nuclear-feedback.mjs`, `public/nuclear-feedback.css`: shared plume/exposure sampling, latched directional flash and local radiation presentation.
+- `public/crisis-missions.mjs`, `public/crisis-director.mjs`: eight crisis chapters, host-owned salvos and launches, moving missile targets, escape and partial outcomes.
+- `public/crisis-visuals.mjs`, `public/crisis-ui.mjs`: bounded shared target/warning geometry, campaign briefings, urgent orders and debriefs.
 - `public/combat-feedback.mjs`, `public/combat-camera.mjs`, `public/combat-feedback.css`: addressed-hit deduplication, directional HUD, distance-scaled blast feedback and presentation-only camera reactions.
 - `public/multiplayer-ui.mjs`, `public/arena.css`: score formatting, spectator selection, equipment notes and multiplayer presentation.
 - `public/gunship.mjs`: shared station definitions, bounded crew input and quaternion-based sight/muzzle frames.

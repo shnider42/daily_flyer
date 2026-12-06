@@ -2,14 +2,14 @@
  * particles: both renderers derive its layers from the same id and age. */
 import {AIRCRAFT} from './campaign.mjs';
 import {orientationOf,basis} from './orientation.mjs';
-import {getNuclearPayload} from './payloads.mjs';
+import {nuclearCloudState} from './nuclear-aftermath.mjs';
 const TAU=Math.PI*2;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 export const EFFECT_BUDGET={effects:72,layers:576,smoke:96};
 function hash(text){let a=2166136261;for(const c of String(text))a=Math.imul(a^c.charCodeAt(0),16777619);return a>>>0;}
 function noise(seed,index){let a=Math.imul(seed^(index*374761393),668265263);a=Math.imul(a^(a>>>13),1274126177);return((a^(a>>>16))>>>0)/4294967296;}
-const priority=e=>(e.type==='nuclear'?6:e.type==='explosion'&&finite(e.age)<.45?4:e.type==='impact'?3:e.type==='explosion'?2:e.type==='trail'?0:1)-finite(e.age)*.01;
+const priority=e=>(e.type==='nuclear'?(finite(e.age)<1?9:finite(e.age)<8?6:1.5):e.type==='explosion'&&finite(e.age)<.45?8:e.type==='impact'?7:e.type==='explosion'?3:e.type==='trail'?0:1)-Math.min(30,finite(e.age))*.01;
 const flameColors=['#962d18','#c24420','#ee671f','#ff9c37','#ffd370','#ffe9a2'];
 const sootColors=['#292a2b','#393632','#494542','#585551','#4e4e4c','#676561'];
 
@@ -62,23 +62,27 @@ function explosionLayers(x,y,z,r,age,life,seed,wind,motion,write){
   }
 }
 
-// These are deliberately theatrical game effects, driven by the same expanding
-// wave as the simulation. The long-lived cloud is presentation, not extra damage.
+// These are deliberately theatrical game effects. The shared plume sampler also
+// supplies the lingering hazard field; no visual layer applies damage itself.
 function nuclearLayers(e,options,write){
-  const profile=getNuclearPayload(e.payload);if(!profile)return;
-  const age=Math.max(0,finite(e.age)),life=Math.max(1,finite(e.life,profile.effectLife));
-  const r=clamp(finite(e.radius,profile.blastRadius),1,12000),x=finite(e.x),y=finite(e.y),z=finite(e.z),seed=hash(e.id??e.payload);
-  const reduced=!!options.reducedMotion,flashScale=reduced?.18:1,wind=options.wind||{};
-  const fade=clamp((life-age)/Math.max(4,life*.24),0,1),growth=1-Math.exp(-age/6.5);
-  const lift=r*(.025+.47*growth),cap=r*(.022+.23*growth),driftX=finite(wind.x)*age*.8,driftZ=finite(wind.z)*age*.8;
-  const cloudAlpha=clamp((age-.65)/1.8,0,1)*fade;
+  const cloud=nuclearCloudState(e,{wind:options.wind});if(!cloud?.active)return;
+  const {profile,age,life,cap,lift,driftX,driftZ,fade,cloudAlpha,groundY,burst}=cloud;
+  const r=cloud.radius,x=cloud.x,y=cloud.y,z=cloud.z,seed=hash(e.id??e.payload);
+  const reduced=!!options.reducedMotion,flashScale=reduced?.18:1;
+  // Distant, older plumes keep their stem and cap with fewer, larger lobes. The
+  // number of drawing records remains bounded even in a multiple-launch sortie.
+  const budget=options.layerBudget??126,detailed=age<24&&budget>=100,medium=budget>=56;
+  const stemCount=detailed?12:medium?8:4,underCount=detailed?12:medium?7:4;
+  const rimCount=detailed?18:medium?10:6,crownCount=detailed?9:medium?5:3;
+  const surface=burst==='surface',cooling=clamp((age-7)/45,0,1);
   const fire=clamp(1-age/5.4,0,1),ball=r*(.008+.115*(1-Math.exp(-age*2.1)));
   // A single white flash, then a hot, rising fireball. There are no repeated
   // flash pulses and reduced motion suppresses the broad flash almost entirely.
   if(age<.65)write('glow',x,y+r*.035,z,r*(.12+age*.16),'#fff7df',Math.pow(1-age/.65,1.5)*.9*flashScale);
   if(age<3.8)write('core',x+driftX*.4,y+lift*.58,z+driftZ*.4,ball,'#fff1a7',clamp(1-age/3.8,0,1)*.98);
-  if(age<5.4)for(let i=0;i<14;i++){
-    const a=TAU*i/14+noise(seed,i)*.22,v=noise(seed,i+31),offset=ball*(.35+v*.5),rise=lift*(.34+v*.52);
+  const fireCount=budget>=100?14:budget>=56?10:6;
+  if(age<5.4)for(let i=0;i<fireCount;i++){
+    const a=TAU*i/fireCount+noise(seed,i)*.22,v=noise(seed,i+31),offset=ball*(.35+v*.5),rise=lift*(.34+v*.52);
     write('fire',x+Math.cos(a)*offset+driftX*.5,y+rise,z+Math.sin(a)*offset+driftZ*.5,ball*(.4+v*.24),i%4===0?'#ffda79':age<2?'#ff9b36':'#b74e27',Math.pow(fire,.6)*.93,.85+v*.5,a+age*.08);
   }
   // The pressure front has the exact authoritative radius; the horizontal
@@ -87,39 +91,55 @@ function nuclearLayers(e,options,write){
   const waveFade=clamp((waveEnd+1.2-age)/1.2,0,1)*clamp(age/.12,0,1);
   if(waveFade>0){
     write('wave',x,y,z,wave,'#fff0d4',waveFade*(reduced?.04:.14));
-    write('ground-ring',x,y+r*.006,z,wave,'#e9d1aa',waveFade*.3,1,0);
-    const count=options.capacity<250?14:22;
-    for(let i=0;i<count;i++){
-      const a=TAU*i/count+noise(seed,i+71)*.1,v=noise(seed,i+113),spread=Math.max(r*.012,wave*(count<20?.25:.17));
-      write('dust',x+Math.cos(a)*wave*.98,y+spread*.12,z+Math.sin(a)*wave*.98,spread*(1+v*.25),i%3?'#a99980':'#c6bba2',waveFade*.31,.21+v*.12,0);
+    const height=Math.max(0,y-groundY),groundWave=surface?wave:Math.sqrt(Math.max(0,wave*wave-height*height));
+    if(groundWave>0){
+      write('ground-ring',x,groundY+r*.006,z,groundWave,'#e9d1aa',waveFade*(surface?.3:.09),1,0);
+      const count=budget<56?4:options.capacity<250||!detailed?10:22;
+      for(let i=0;i<count;i++){
+        const a=TAU*i/count+noise(seed,i+71)*.1,v=noise(seed,i+113),spread=Math.max(r*.012,groundWave*(count<20?.25:.17));
+        write('dust',x+Math.cos(a)*groundWave*.98,groundY+spread*.12,z+Math.sin(a)*groundWave*.98,spread*(1+v*.25),i%3?'#a99980':'#c6bba2',waveFade*(surface?.31:.07),.21+v*.12,0);
+      }
     }
   }
   if(cloudAlpha>.01){
     // The narrow, irregular stem rises into a wider rolling cap. Highlighted
     // outer lobes and a dark underside give it a volume, not a stack of halos.
-    for(let i=0;i<12;i++){
-      const f=i/11,v=noise(seed,i+151),twist=age*.045+f*2.8,stemRadius=cap*(.2+.19*Math.abs(f-.52)*2);
-      write('cloud',x+Math.sin(twist)*stemRadius*.3+driftX*f,y+lift*f,z+Math.cos(twist)*stemRadius*.25+driftZ*f,stemRadius*(.85+v*.4),i%3===0?'#716d63':'#858073',cloudAlpha*.9,1.5+v*.3,v*TAU);
-      if(i%2===0)write('cloud',x+Math.sin(twist+2)*stemRadius*.65+driftX*f,y+lift*f+stemRadius*.2,z+Math.cos(twist+2)*stemRadius*.65+driftZ*f,stemRadius*.75,'#9b9485',cloudAlpha*.75,1.2,v*TAU);
+    const roll=age<24?age*.045:1.08+Math.log1p((age-24)*.045);
+    for(let i=0;i<stemCount;i++){
+      const f=(surface?0:.25)+(surface?1:.75)*i/(stemCount-1),v=noise(seed,i+151),twist=roll+f*2.8,stemRadius=cap*(.2+.19*Math.abs(f-.52)*2);
+      write('cloud',x+Math.sin(twist)*stemRadius*.3+driftX*f,y+lift*f,z+Math.cos(twist)*stemRadius*.25+driftZ*f,stemRadius*(.85+v*.4),cooling>.6?(i%3===0?'#5c6061':'#737675'):(i%3===0?'#716d63':'#858073'),cloudAlpha*.9,1.5+v*.3,v*TAU);
+      if(detailed&&i%2===0)write('cloud',x+Math.sin(twist+2)*stemRadius*.65+driftX*f,y+lift*f+stemRadius*.2,z+Math.cos(twist+2)*stemRadius*.65+driftZ*f,stemRadius*.75,'#9b9485',cloudAlpha*.75,1.2,v*TAU);
     }
-    for(let i=0;i<12;i++){
-      const a=TAU*i/12+age*.035,v=noise(seed,i+181),orbit=cap*(.56+v*.1),curl=age*.12+v*TAU;
-      write('cloud',x+Math.cos(a)*orbit+driftX,y+lift-cap*.11+Math.sin(curl)*cap*.07,z+Math.sin(a)*orbit+driftZ,cap*(.32+v*.11),i%3===0?'#6f6b61':'#8d8677',cloudAlpha*.94,.68+v*.2,v*TAU);
+    for(let i=0;i<underCount;i++){
+      const a=TAU*i/underCount+roll*.78,v=noise(seed,i+181),orbit=cap*(.56+v*.1),curl=roll*2.7+v*TAU;
+      write('cloud',x+Math.cos(a)*orbit+driftX,y+lift-cap*.11+Math.sin(curl)*cap*.07,z+Math.sin(a)*orbit+driftZ,cap*((detailed?.32:.4)+v*.11),cooling>.6?(i%3===0?'#585d60':'#777d7e'):(i%3===0?'#6f6b61':'#8d8677'),cloudAlpha*.94,.68+v*.2,v*TAU);
     }
-    for(let i=0;i<18;i++){
-      const a=TAU*i/18+age*.022,v=noise(seed,i+223),orbit=cap*(.67+.12*v),curl=age*.13+v*TAU;
-      write('cloud',x+Math.cos(a)*orbit+driftX,y+lift+cap*(.06+Math.sin(curl)*.09),z+Math.sin(a)*orbit+driftZ,cap*(.29+v*.11),i%4===0?'#d5ccba':i%3===0?'#a49c8b':'#bcb3a0',cloudAlpha*.94,1.04+v*.25,v*TAU);
+    for(let i=0;i<rimCount;i++){
+      const a=TAU*i/rimCount+roll*.49,v=noise(seed,i+223),orbit=cap*(.67+.12*v),curl=roll*2.9+v*TAU;
+      write('cloud',x+Math.cos(a)*orbit+driftX,y+lift+cap*(.06+Math.sin(curl)*.09),z+Math.sin(a)*orbit+driftZ,cap*((detailed?.29:.37)+v*.11),cooling>.6?(i%4===0?'#b9c0bc':i%3===0?'#8d9795':'#a4aeaa'):(i%4===0?'#d5ccba':i%3===0?'#a49c8b':'#bcb3a0'),cloudAlpha*.94,1.04+v*.25,v*TAU);
     }
-    for(let i=0;i<9;i++){
-      const a=TAU*i/9,v=noise(seed,i+269),orbit=cap*(i===0?0:.38+.12*v);
-      write('cloud',x+Math.cos(a)*orbit+driftX,y+lift+cap*(.22+v*.17),z+Math.sin(a)*orbit+driftZ,cap*(.35+v*.13),i%3===0?'#d9d1bd':'#c4bcaa',cloudAlpha*.93,.79+v*.18,v*TAU);
+    for(let i=0;i<crownCount;i++){
+      const a=TAU*i/crownCount,v=noise(seed,i+269),orbit=cap*(i===0?0:.38+.12*v);
+      write('cloud',x+Math.cos(a)*orbit+driftX,y+lift+cap*(.22+v*.17),z+Math.sin(a)*orbit+driftZ,cap*((detailed?.35:.43)+v*.13),cooling>.6?(i%3===0?'#c6cdca':'#adb6b3'):(i%3===0?'#d9d1bd':'#c4bcaa'),cloudAlpha*.93,.79+v*.18,v*TAU);
     }
     // A cool condensation collar lasts briefly beneath the hot canopy.
     const collar=clamp((age-1.3)/1.4,0,1)*clamp((8-age)/3,0,1);
     if(collar>0)write('ground-ring',x+driftX*.5,y+lift*.72,z+driftZ*.5,cap*1.15,'#d9dfd9',collar*.44,1,0);
-    if(age<7)for(let i=0;i<10;i++){
+    if(age<7&&budget>=100)for(let i=0;i<10;i++){
       const a=noise(seed,i+303)*TAU,v=noise(seed,i+331),travel=r*(.035+v*.04)*age;
       write('ember',x+Math.cos(a)*travel,y+lift*.4+travel*(.35+v*.5)-age*age*8,z+Math.sin(a)*travel,r*(.0008+v*.001),'#ffba61',clamp(1-age/7,0,1)*.6,2.2,a);
+    }
+    // Surface dust stays low and broad after the shockwave passes; detached
+    // drifting lobes make the contaminated downwind route visible in flight.
+    // High airbursts deliberately do not paint a heavy ground skirt.
+    if(surface&&age>3){
+      const count=budget>=100?10:medium?7:4,settling=clamp((age-3)/6,0,1)*fade*Math.pow(1-age/life,.35);
+      const skirt=r*(.24+.22*(1-Math.exp(-age/38)));
+      for(let i=0;i<count;i++){
+        const a=TAU*i/count+noise(seed,i+381)*.2,v=noise(seed,i+409),spread=skirt*(.45+v*.5);
+        write('dust',x+Math.cos(a)*spread+driftX*.28,groundY+r*(.018+v*.023),z+Math.sin(a)*spread+driftZ*.28,
+          skirt*(.27+v*.2),cooling>.5?'#696d67':i%3?'#8c806a':'#ab9a7b',settling*.36,.22+v*.12,roll*.1);
+      }
     }
   }
 }
@@ -127,21 +147,26 @@ function nuclearLayers(e,options,write){
 /** Reuses output records, leaves effects untouched, and applies one hard budget
  * before sorting or uploading. Recent impacts get room before old smoke. */
 export function sampleCombatEffects(effects=[],options={},out=[]){
-  let count=0,bursts=0;const capacity=options.capacity??EFFECT_BUDGET.layers;
+  let count=0,bursts=0;const capacity=options.capacity??EFFECT_BUDGET.layers;let layerLimit=capacity;
   const motion=options.reducedMotion?.48:1,wind=options.wind||{};
   const write=(kind,x,y,z,radius,color,alpha,stretch=1,angle=0)=>{
-    if(count>=capacity||alpha<.012||radius<=0)return;
+    if(count>=layerLimit||alpha<.012||radius<=0)return;
     const p=out[count]||(out[count]={});
     Object.assign(p,{kind,x,y,z,radius,color,alpha:clamp(alpha,0,1),stretch,angle,index:count});count++;
   };
   const ordered=effects.length>1?effects.slice().sort((a,b)=>priority(b)-priority(a)):effects;
+  let nuclearRemaining=ordered.filter(e=>e.type==='nuclear'&&finite(e.age)<finite(e.life,1)).length;
   for(const e of ordered){
     if(count>=capacity)break;
     const age=Math.max(0,finite(e.age)),life=Math.max(.05,finite(e.life,2)),f=clamp(age/life,0,1);
     if(f>=1||bursts++>=(options.effects??EFFECT_BUDGET.effects))continue;
     const x=finite(e.x),y=finite(e.y),z=finite(e.z),kind=e.type||e.kind||'explosion';
     const r=clamp(finite(e.radius,kind==='flash'?100:12),.1,3200),seed=hash(e.seed??e.id??`${x},${y},${z}`);
-    if(kind==='nuclear'){nuclearLayers(e,options,write);
+    layerLimit=capacity;
+    if(kind==='nuclear'){
+      const share=Math.max(24,Math.floor((capacity-count)/Math.min(4,Math.max(1,nuclearRemaining))));
+      const layerBudget=Math.min(age<24?126:48,share,capacity-count);nuclearRemaining--;
+      layerLimit=count+layerBudget;nuclearLayers(e,{...options,layerBudget},write);
     }else if(kind==='explosion'){
       explosionLayers(x,y,z,r,age,life,seed,wind,motion,write);
     }else if(kind==='impact'){

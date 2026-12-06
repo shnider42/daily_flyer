@@ -9,6 +9,7 @@ import { OPERATIONS } from '../public/operations.mjs';
 import { createAircraftSystems, countermeasureProfile } from '../public/aircraft-systems.mjs';
 import { FlightSimulation } from '../public/sim.mjs';
 import { advanceBosses } from '../public/bosses.mjs';
+import { advanceCrisis } from '../public/crisis-director.mjs';
 
 class Peer {
   constructor(url) {
@@ -78,10 +79,10 @@ test('health reports deployed game version and pose animation cues are strictly 
   assert.equal(cleanPose(pose({ systems: { flares: 10000 } })).systems, undefined, 'a guest pose cannot supply defensive inventory');
 });
 
-test('theater and boss operations are real squadron choices while legacy solo routes stay solo', async t => {
+test('crisis, theater and boss operations are real squadron choices while legacy solo routes stay solo', async t => {
   const { connect } = await setup(t);
-  const shared = OPERATIONS.filter(m => ['theater', 'boss'].includes(m.goal?.task));
-  assert.equal(shared.length, 6);
+  const shared = OPERATIONS.filter(m => ['theater', 'boss', 'crisis'].includes(m.goal?.task));
+  assert.equal(shared.length, 14);
   for (const operation of shared) {
     const peer = await connect(); peer.send({ type: 'create', missionId: operation.id });
     const session = await peer.next('session');
@@ -213,5 +214,47 @@ test('a busy carrier boss with four pilots stays inside relay budgets and reache
     assert.equal(world.snapshot.bosses[0].escortReserve, 0);
     assert.equal(world.snapshot.bossState.stage, 'engage');
     assert.equal(world.snapshot.targets.length, sim.targets.length);
+  }
+});
+
+test('four-pilot crisis clocks, airborne missiles and lasting aftermath cross the real relay together', async t => {
+  const { connect } = await setup(t), host = await connect(), guests = [];
+  host.send({ type: 'create', missionId: 'crisis-last-horizon', config: { mode: 'squadron', lives: 3 }, aircraft: 'f16' });
+  const hs = await host.next('session');
+  for (let index = 0; index < 3; index++) {
+    const guest = await connect(); guests.push(guest);
+    guest.send({ type: 'join', code: hs.code, aircraft: 'f18' }); await guest.next('session');
+    guest.send({ type: 'ready', ready: true });
+  }
+  await host.next('roster', message => message.players.length === 4 && message.players.every(p => p.ready));
+  host.send({ type: 'start' }); const start = await host.next('start');
+  await Promise.all(guests.map(guest => guest.next('start')));
+  const mission = structuredClone(OPERATIONS.find(operation => operation.id === start.missionId));
+  const sim = new FlightSimulation(mission); sim.configureMultiplayer({ ...start, playerId: hs.id });
+  sim.targets.find(target => target.id === 'lh-power').health = 0;
+  // Exercise the actual director, then retain its active missiles and earlier
+  // impact while filling the snapshot with ordinary battle cosmetics.
+  for (let step = 0; step < 3300; step++) { sim.time += .1; advanceCrisis(sim, .1); }
+  const aftermath = sim.effects.find(effect => effect.type === 'nuclear');
+  assert.ok(aftermath); aftermath.age = 45;
+  assert.equal(sim.crisisState.counts.detonated, 2);
+  assert.equal(sim.crisisState.launches.filter(launch => launch.status === 'in-flight').length, 2);
+  for (let index = 0; index < 120; index++) {
+    sim._enemyMissile(sim.targets[0], [...sim.participants.values()][index % 4].pose);
+    sim._effect('smoke', index * 25, 1600, index * 20, 70, 5);
+  }
+  const snapshot = sim.getSnapshot(), message = { type: 'world', runId: start.runId, seq: 0, snapshot };
+  assert.ok(Buffer.byteLength(JSON.stringify(message)) < 64 * 1024);
+  assert.equal(snapshot.effects.find(effect => effect.type === 'nuclear').age, 45, 'aftermath survives cosmetic trimming');
+  host.send(message);
+  for (const world of await Promise.all(guests.map(guest => guest.next('world')))) {
+    assert.deepEqual(world.snapshot.crisisState, snapshot.crisisState);
+    assert.equal(world.snapshot.participants.length, 4);
+    assert.equal(world.snapshot.targets.filter(target => target.crisisMissile && target.alive).length, 2);
+    assert.equal(world.snapshot.effects.find(effect => effect.type === 'nuclear').age, 45);
+    const replica = new FlightSimulation(structuredClone(mission)); replica.worldAuthority = false;
+    replica.applySnapshot(world.snapshot);
+    assert.equal(replica.crisisState.alert.title, snapshot.crisisState.alert.title);
+    assert.equal(replica.effects.find(effect => effect.type === 'nuclear').burst, 'surface');
   }
 });

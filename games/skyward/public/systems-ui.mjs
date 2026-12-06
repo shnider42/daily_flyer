@@ -2,7 +2,7 @@ import {availableLoadouts,loadoutStores,getAircraftSystemStatus} from './aircraf
 import {regionOf} from './theater-regions.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const percent=v=>Math.round(Math.max(0,Math.min(1,Number(v)||0))*100);
-export function operationGroup(mission){return mission.bossEncounter?'bosses':mission.theater?'theater':mission.goal?.task==='passenger'?'passenger':'challenges';}
+export function operationGroup(mission){return mission.crisis?'crisis':mission.bossEncounter?'bosses':mission.theater?'theater':mission.goal?.task==='passenger'?'passenger':'challenges';}
 export function loadoutChoiceMarkup(aircraft,selected='balanced'){
   return availableLoadouts(aircraft).map(choice=>`<option value="${esc(choice.id)}"${choice.id===selected?' selected':''}>${esc(choice.label)} · ${esc(choice.role)}</option>`).join('');
 }

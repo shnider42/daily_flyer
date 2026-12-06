@@ -23,6 +23,8 @@ import {FixedStepClock,FlightPresentation} from './presentation.mjs';
 import {BINDING_ACTIONS,DEFAULT_KEY_BINDINGS,GUNNER_BINDING_ACTIONS,DEFAULT_GUNNER_BINDINGS,formatKeyCode,isBindableKey} from './keybindings.mjs';
 import {FlightAudio} from './audio.mjs';
 import {CombatFeedback} from './combat-feedback.mjs';
+import {NuclearFeedback,NuclearOverlay} from './nuclear-feedback.mjs';
+import {crisisBriefMarkup,crisisAlertModel,crisisReadoutMarkup,crisisDebriefMarkup} from './crisis-ui.mjs';
 import {DEFAULTS,VERSION,loadSettings,saveSettings,loadProgress,saveProgress,applySettings,normalizeSettings} from './settings.mjs';
 import {OPERATIONS,getOperation} from './operations.mjs';
 import {loadLogbook,saveLogbook,buildSortieReport,recordSortie,operationRecord} from './logbook.mjs';
@@ -77,10 +79,21 @@ let frameSampleSeconds=0,frameSampleWork=0,lastFlightGraphics=null;
 let crewShotsSeen={},seenEvents=new Set(),lastStatus='flying',endHandled=false,settingsFromPause=false;
 const audio=new FlightAudio(settings);
 const combatFeedback=new CombatFeedback();
+const nuclearFeedback=new NuclearFeedback();
+const nuclearOverlay=new NuclearOverlay($('nuclear-feedback'));
 const cameraInput=new CameraInput({getSettings:()=>settings,onZoom:step=>setChaseZoom(settings.chaseZoom+step*5)});
 const flightInstruments=new FlightInstruments($('attitude-display'));
 const CAMERA_MODES={chase:'Chase',cockpit:'Cockpit',cinematic:'Cinematic'};
-let destructionAt=null,audioPreviewUntil=0;
+let destructionAt=null,debriefAt=null,audioPreviewUntil=0;
+
+function paintCrisisAlert(){
+  const state=screen==='flight'&&!paused&&!remotePaused?crisisAlertModel(sim):null;
+  $('crisis-alert').hidden=!state;
+  if(!state)return;
+  $('crisis-alert').dataset.kind=state.kind;
+  setText('crisis-alert-title',state.title);setText('crisis-alert-detail',state.detail);
+  setText('crisis-alert-time',state.seconds===null?'':state.seconds+'s');
+}
 
 function paintCombatFeedback(state){
   const active=screen==='flight'&&state;
@@ -96,7 +109,7 @@ function paintCombatFeedback(state){
 }
 
 function toast(text,ms=3400){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').hidden=true,ms);}
-function showScreen(name){screen=name;document.body.dataset.screen=name;$$('.screen[data-screen]').forEach(el=>el.hidden=el.dataset.screen!==name);$('main-header').hidden=name==='flight'||name==='debrief';$('loading').hidden=true;if(name!=='flight'){impactMarker.hidden=true;paintCombatFeedback(null);setAircraftTray(false);setScoreboard(false);setCameraPanel(false);}setFlightInputs(name==='flight'&&!paused&&!remotePaused);audio.setActive(name==='flight'&&!paused&&!remotePaused);window.scrollTo(0,0);measureHangarFrame();}
+function showScreen(name){screen=name;document.body.dataset.screen=name;$$('.screen[data-screen]').forEach(el=>el.hidden=el.dataset.screen!==name);$('main-header').hidden=name==='flight'||name==='debrief';$('loading').hidden=true;if(name!=='flight'){impactMarker.hidden=true;paintCombatFeedback(null);nuclearOverlay.paint(null);$('crisis-alert').hidden=true;setAircraftTray(false);setScoreboard(false);setCameraPanel(false);}setFlightInputs(name==='flight'&&!paused&&!remotePaused);audio.setActive(name==='flight'&&!paused&&!remotePaused);window.scrollTo(0,0);measureHangarFrame();}
 function refreshHome(){
   setText('game-version',`v${VERSION}`);
   const complete=MISSIONS.filter(m=>progress.completed[m.id]).length,next=MISSIONS.find(m=>!progress.completed[m.id])||MISSIONS[0];
@@ -442,8 +455,8 @@ function renderOperations(){
   setMarkup('operation-list',operationListMarkup(flights,selectedOperation.id,flightLog,settings));
   setText('operation-count',flights.length+' AVAILABLE');
   $$('[data-operation-group]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.operationGroup===group)));
-  setMarkup('operation-brief',operationBriefMarkup(selectedOperation,settings,operationRecord(flightLog,selectedOperation,settings))+theaterBriefMarkup(selectedOperation));
-  refreshLoadoutChoice('operation',aircraftOf(selectedOperation),settings.loadout,!!(selectedOperation.theater||selectedOperation.bossEncounter));
+  setMarkup('operation-brief',operationBriefMarkup(selectedOperation,settings,operationRecord(flightLog,selectedOperation,settings))+crisisBriefMarkup(selectedOperation)+theaterBriefMarkup(selectedOperation));
+  refreshLoadoutChoice('operation',aircraftOf(selectedOperation),settings.loadout,!!(selectedOperation.theater||selectedOperation.bossEncounter||selectedOperation.crisis));
   setText('launch-operation','Fly '+selectedOperation.title+' →');
 }
 function openOperations(){closeDialogs();renderOperations();showScreen('operations');}
@@ -499,7 +512,7 @@ function startMission(m,{cooperative=false,role=null,startData=null}={}){
   if(shared)sim.configureCrew({players,playerId:cooperative?team.id:'local',hostId:startData?.hostId||(cooperative?team.hostId:'local'),pilotMode:startData?.config?.pilotMode||'ai'});
   else if(coop&&!isCrewFlight()&&startData)sim.configureMultiplayer({...startData,players,playerId:team.id,hostId:startData.hostId||team.hostId});
   else if(coop&&!isCrewFlight()){const slot=Math.max(0,players.findIndex(p=>p.id===team.id));if(sim.player.onGround){sim.player.x+=(slot%2?1:-1)*Math.ceil(slot/2)*8;sim.player.z+=slot*14;}else{sim.player.x+=(slot%2?1:-1)*slot*23;sim.player.z-=slot*36;}}
-  m=sim.mission;lastLifeId=sim.player.lifeId||1;destructionAt=null;combatFeedback.reset(sim);paintCombatFeedback(null);
+  m=sim.mission;lastLifeId=sim.player.lifeId||1;destructionAt=debriefAt=null;combatFeedback.reset(sim);paintCombatFeedback(null);nuclearFeedback.reset(sim);nuclearOverlay.paint(null);
   presentation.reset(sim);renderView=presentation.sample(1);markerBoundsDirty=true;lastCrewSnapshot=performance.now();gunnerControls.configure({seats:shared&&isGunner()?[localCrewSeat]:GUNSHIP_STATIONS.map(station=>station.id),seat:shared&&isGunner()?localCrewSeat:'25mm'});gunnerControls.reset();syncCrewUI();refreshKeyboardHints();
   if(isCrewFlight())sim.targetId=sim.targets.find(t=>t.health>0&&!t.friendly)?.id||null;
   renderer.loadMission(m,currentAircraft());controls.settings=settings;controls.setThrottle(sim.player.throttle||0);cameraInput.cancel();
@@ -580,7 +593,7 @@ function updateHUD(){
   const deg=((-p.heading*180/Math.PI)%360+360)%360;setMarkup('hud-heading',String(Math.round(deg)%360).padStart(3,'0')+'<span>°</span>');setText('hud-compass',['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8]);
   const wind=typeof m.weather?.wind==='number'?m.weather.wind:Math.hypot(m.weather?.wind?.x||0,m.weather?.wind?.z||0);setText('hud-wind','WIND '+number(wind*1.944)+' KT →');
   setText('objective-text',sim.objective||'Follow your flight orders');const percent=number((sim.progress||0)*100);setText('mission-progress',m.operation?formatRoundTime(sim.time):m.kind==='free'?sim.groundService?.active?percent+'%':'FREE':percent+'%');$('objective-progress').style.width=clamp(percent,0,100)+'%';setText('objective-label',(sim.battlefield?.phaseLabel||sim.phase?String(sim.battlefield?.phaseLabel||sim.phase).replace(/_/g,' ').toUpperCase():'FLIGHT ORDERS')+(m.operation?' · ELAPSED':''));
-  setMarkup('theater-readout',theaterReadoutMarkup(sim));
+  setMarkup('theater-readout',theaterReadoutMarkup(sim)+crisisReadoutMarkup(sim));
   $('aircraft-systems-panel').hidden=isGunner()||isDescending()||!(a.jet||a.crew||m.theater||m.bossEncounter);
   if(!$('aircraft-systems-panel').hidden)setMarkup('aircraft-systems-panel',systemsReadoutMarkup(p,a));
   setMarkup('hud-health','AIRFRAME <b>'+number(p.health/(a.health||100)*100)+'%</b>');setMarkup('hud-fuel','FUEL <b>'+number(p.fuel)+'%</b>');
@@ -707,7 +720,7 @@ function updateMarkers(view=sim){
   if(target&&target.detected!==false&&lineOfSight(sim.player,target,sim.mission)){const q=renderer.project(target.x,target.y,target.z);marker.hidden=!q?.visible;if(q?.visible){targetMarkerOnscreen=q.x>=0&&q.x<=innerWidth&&q.y>=0&&q.y<=innerHeight;marker.style.left=q.x+'px';marker.style.top=q.y+'px';$('target-name').textContent=target.label||target.type||'CONTACT';$('target-distance').textContent=(dist(sim.player,target)/1000).toFixed(1)+' KM';marker.classList.toggle('locked',(sim.lockProgress||0)>=1);}}else marker.hidden=true;
   const wp=sim.navigationTarget||sim.mission.waypoints?.[sim.waypointIndex],ptr=$('waypoint-pointer');
   const componentGuidance=targetMarkerOnscreen&&target?.bossId&&['engage','descent'].includes(sim.bossState?.stage)&&wp?.runwayIndex===undefined;
-  if(wp&&settings.guidance!=='minimal'&&!componentGuidance){
+  if(wp&&(settings.guidance!=='minimal'||sim.mission.crisis)&&!componentGuidance){
     const q=renderer.project(wp.x,wp.y,wp.z),distance=dist(sim.player,wp);ptr.hidden=false;const label=(wp.label||'WAYPOINT')+' · '+(distance/1000).toFixed(1)+' KM';
     if(q?.visible&&q.x>35&&q.x<innerWidth-100&&q.y>120&&q.y<innerHeight-200){ptr.style.left=q.x+'px';ptr.style.top=(q.y-40)+'px';ptr.style.transform='translateX(-50%)';ptr.textContent=label;}
     else{const camera=renderer.camera,e=camera?.matrixWorld?.elements,origin=camera?.position||sim.player,dx=wp.x-origin.x,dy=wp.y-origin.y,dz=wp.z-origin.z;const side=e?dx*e[0]+dy*e[1]+dz*e[2]:-(dx*Math.cos(sim.player.heading)-dz*Math.sin(sim.player.heading)),right=side>=0;ptr.style.left=right?'calc(100% - 15px)':'15px';ptr.style.top='45%';ptr.style.transform=right?'translateX(-100%)':'none';ptr.textContent=right?label+' →':'← '+label;}
@@ -739,10 +752,11 @@ function updateGunsight(view){
 }
 function finishFlight(){
   if(endHandled||!sim)return;closeDialogs();if(coop&&team.isHost)team.sendWorld({...sim.getSnapshot(),teamPaused:false});endHandled=true;setFlightInputs(false);audio.cue(sim.status==='success'?'success':'warning');const won=sim.status==='success',m=sim.mission,a=currentAircraft(),dogfight=coop&&isDogfightMode(team.mode),paired=coop&&team.mode==='team-dogfight';const health=number(sim.player.health/(a.health||100)*100),minutes=formatRoundTime(dogfight?sim.round?.elapsed:sim.time);
+  debriefAt=performance.now();
   if(won&&m.number){const previous=progress.completed[m.id];progress.completed[m.id]={score:Math.max(sim.score||0,previous?.score||0),time:sim.time,ending:sim.ending||null};progress.totalTime+=sim.time;if(!saveProgress(progress))toast('This browser could not save your logbook. Keep this tab open.',7500);}
   const recorded=recordFlightResult(won?'success':'failed');
   $('debrief-flight-report').hidden=!recorded;setMarkup('debrief-flight-report',recorded?sortieDetailsMarkup(recorded.report,{newBest:recorded.newBest}):'');
-  $('debrief-crew-report').hidden=!isSharedCrew();setMarkup('debrief-crew-report',isSharedCrew()?crewDebriefMarkup(sim.crew):'');
+  $('debrief-crew-report').hidden=!isSharedCrew()&&(!sim.crisisState||!!recorded);setMarkup('debrief-crew-report',isSharedCrew()?crewDebriefMarkup(sim.crew):crisisDebriefMarkup(sim.crisisState));
   $('debrief-checkpoint').hidden=coop||sim.status==='success'||!sim.canRestoreCheckpoint;$('debrief-operations').hidden=coop||!m.operation;$('debrief-logbook').hidden=coop;
   $('debrief-kicker').textContent=dogfight?'FINAL STANDINGS':won?(m.kind==='gunship'?'OPERATION COMPLETE':'SORTIE LOGGED'):'FLIGHT INTERRUPTED';$('debrief-insignia').textContent=won?'✦':'↺';$('debrief-title').textContent=dogfight?'Round complete.':sim.ending==='abort'?'A different way home.':sim.ending==='strike'?'The sky falls silent.':won?(m.kind==='gunship'?'Crew mission complete.':'One for the logbook.'):'Every pilot learns.';
   $('debrief-description').textContent=dogfight?`${m.title} · ${Math.round((sim.round?.duration||600)/60)} minutes complete. Every aircraft, every kill and every loss is recorded below. Regroup with the same squadron for another flight.`:sim.endingText||(won?`${m.title} complete. ${sim.score?Math.round(sim.score)+' points earned. ':''}${m.kind==='gunship'?'All eight ground objectives cleared. Your crew can launch again.':'Your next aircraft is waiting.'}`:sim.objective||sim.hint||'The flight ended before you completed your orders. Try assisted flight, or restart and take it one step at a time.');
@@ -757,7 +771,7 @@ function finishFlight(){
   if(paired){const sides=teamDogfightStandings(participantList()),winner=sim.round?.winner??sides.winner?.team;setText('debrief-title',winner?`${teamName(winner)} wins.`:'Round drawn.');setText('debrief-description',`${teamScoreLine(sides)}. Regroup with the same squadron to fly again.`);}
   $('debrief-stats').innerHTML=dogfight?`<span>${minutes}<small>ROUND TIME</small></span><span>${number(sim.localParticipant?.kills)}<small>YOUR KILLS</small></span><span>${number(sim.localParticipant?.deaths)}<small>YOUR DEATHS</small></span>`:`<span>${minutes}<small>FLIGHT TIME</small></span><span>${health}%<small>AIRFRAME</small></span><span>${won?'✓':number((sim.progress||0)*100)+'%'}<small>OBJECTIVE</small></span>`;
   $('debrief-scoreboard').hidden=$('debrief-score-note').hidden=!coop||isCrewFlight();setText('debrief-score-note',scoreboardNote());if(coop&&!isCrewFlight())setMarkup('debrief-scoreboard',scoreboardMarkup(participantList(),team.id));
-  $('next-mission').hidden=!won||!m.number||m.number>=MISSIONS.length||coop;$('retry-mission').textContent=coop?(team.isHost?'Fly again with squadron':'Return to squadron room'):'Fly again';$('debrief-room').hidden=!coop||!team.isHost;showScreen('debrief');
+  $('next-mission').hidden=!won||coop||(!(m.crisis&&m.operation?.nextId)&&(!m.number||m.number>=MISSIONS.length));$('retry-mission').textContent=coop?(team.isHost?'Fly again with squadron':'Return to squadron room'):'Fly again';$('debrief-room').hidden=!coop||!team.isHost;showScreen('debrief');
 }
 
 function openSettings(){
@@ -931,6 +945,7 @@ function displaySettings(){
     +`<div class="setting-row engine-preview"><label>Engine preview<select id="engine-preview-aircraft">${choices}</select></label><label>Listening position<select id="engine-preview-view"><option value="chase">Outside</option><option value="cockpit"${settings.camera==='cockpit'?' selected':''}>Cockpit</option></select></label><button id="preview-engine" type="button" class="secondary wide"${settings.sound?'':' disabled'}>Hear engine</button><p id="engine-preview-status" class="small-note" role="status"></p></div>`
     +'<button id="test-audio" class="secondary wide">Test hit &amp; explosion sounds</button>'
     +toggleSetting('captions','Radio captions')
+    +rangeSetting('nuclearFlashIntensity','Nuclear flash strength',0,100,5,'%','Sets the bright flash and lingering afterimage. At 0%, exposure warnings and Geiger cues remain available. Reduced motion lowers the peak further.')
     +'<h3>Graphics</h3>'
     +selectSetting('quality','Graphics quality',[['auto','Automatic — adjusts 3D resolution'],['low','Low — smaller 3D buffer'],['high','High — sharper 3D detail']])
     +selectSetting('theme','Interface appearance',[['night','Night'],['day','Day']]);
@@ -983,7 +998,7 @@ $('crew-withdraw').onclick=()=>{if(!isSharedCrew()||!paused||!sim.worldAuthority
 $('operations-button').onclick=openOperations;$('flight-log-button').onclick=openFlightLog;
 $$('[data-operation-group]').forEach(button=>button.onclick=()=>{const group=button.dataset.operationGroup;if(operationGroup(selectedOperation)===group)return;selectedOperation=OPERATIONS.find(m=>operationGroup(m)===group)||selectedOperation;renderOperations();});
 $('operation-list').onclick=e=>{const button=e.target.closest('[data-operation]');if(!button)return;const mission=getOperation(button.dataset.operation);if(!mission)return;selectedOperation=mission;renderOperations();if(innerWidth<=760)$('operation-detail').scrollIntoView?.({block:'start'});};
-$('launch-operation').onclick=()=>{const mission=structuredClone(selectedOperation);if(mission.theater||mission.bossEncounter)mission.loadout=$('operation-systems-loadout').value||'balanced';startMission(mission);};
+$('launch-operation').onclick=()=>{const mission=structuredClone(selectedOperation);if(mission.theater||mission.bossEncounter||mission.crisis)mission.loadout=$('operation-systems-loadout').value||'balanced';startMission(mission);};
 $('flight-log-content').onclick=e=>{if(e.target.closest('[data-log-operations]'))openOperations();};
 $('debrief-operations').onclick=openOperations;$('debrief-logbook').onclick=openFlightLog;
 for(const [id,direction] of [['hangar-prev',-1],['hangar-next',1]]){const button=$(id);if(button)button.onclick=()=>browseHangar(direction);}
@@ -991,7 +1006,7 @@ const hangarFly=$('hangar-fly');if(hangarFly)hangarFly.onclick=()=>{selectedAirc
 $('era-filters').onclick=e=>{const b=e.target.closest('[data-era]');if(b){eraFilter=b.dataset.era;renderCampaign();}};
 $('mission-list').onclick=e=>{const b=e.target.closest('[data-mission]');if(b){selectedMission=missionOf(b.dataset.mission);renderCampaign();}};
 $('aircraft-list').onclick=e=>{const b=e.target.closest('[data-aircraft]');if(b){selectedAircraft=AIRCRAFT[b.dataset.aircraft];renderFree();}};
-$('room-mission').innerHTML='<optgroup label="Theater operations and boss encounters">'+OPERATIONS.filter(m=>m.theater||m.bossEncounter).map(m=>`<option value="${escapeHTML(m.id)}">${escapeHTML(m.title)}</option>`).join('')+'</optgroup><optgroup label="Campaign">'+MISSIONS.map(m=>`<option value="${escapeHTML(m.id)}">${String(m.number).padStart(2,'0')} · ${escapeHTML(m.title)}</option>`).join('')+'</optgroup>';
+$('room-mission').innerHTML='<optgroup label="Crisis campaign, theaters and boss encounters">'+OPERATIONS.filter(m=>m.theater||m.bossEncounter||m.crisis).map(m=>`<option value="${escapeHTML(m.id)}">${escapeHTML(m.title)}</option>`).join('')+'</optgroup><optgroup label="Campaign">'+MISSIONS.map(m=>`<option value="${escapeHTML(m.id)}">${String(m.number).padStart(2,'0')} · ${escapeHTML(m.title)}</option>`).join('')+'</optgroup>';
 $('room-mission').value=MISSIONS[0].id;
 $('room-aircraft').innerHTML=Object.values(AIRCRAFT).map(a=>`<option value="${escapeHTML(a.id)}">${escapeHTML(a.name)}${a.id==='ac130'?' · crew guns':!a.gun&&!a.missiles&&!a.bombs?' · unarmed':''}</option>`).join('');
 $('room-aircraft').value=lobbyAircraft;$('room-start').value=lobbyStart;
@@ -1083,14 +1098,14 @@ for(const button of $$('[data-camera-mode]'))button.onclick=event=>{chooseCamera
 bindFlightButton($('startup-button'),'startup');
 for(const button of $$('[data-action]'))bindFlightButton(button,button.dataset.action);
 $('dismiss-hint').onclick=()=>{hintDismissed=true;$('flight-hint').hidden=true;};$('abort-finale').onclick=()=>handleAction('abort');
-$('retry-mission').onclick=retryFlight;$('next-mission').onclick=()=>{const next=MISSIONS[(sim?.mission.number||1)];if(next)openCampaign(next);else goHome();};
+$('retry-mission').onclick=retryFlight;$('next-mission').onclick=()=>{const crisisNext=getOperation(sim?.mission.crisis&&sim.mission.operation?.nextId);if(crisisNext){selectedOperation=crisisNext;openOperations();return;}const next=MISSIONS[(sim?.mission.number||1)];if(next)openCampaign(next);else goHome();};
 for(const button of $$('[data-gun-seat]'))button.onclick=()=>{if(isGunner()&&!paused&&!remotePaused)gunnerControls.selectSeat(button.dataset.gunSeat);};
 $('gunner-capture').onclick=()=>{if(!isGunner()||!gunnerControls.active)return;$('gunner-capture').blur();gunnerControls.requestPointerLock();updateCrewPointerUI();};
 $('gunner-zoom').onclick=()=>gunnerControls.toggleZoom();$('gunner-centre').onclick=()=>gunnerControls.recenter();$('gunner-target').onclick=selectCrewTarget;
 $('crew-secondary-action').onclick=()=>submitCrewAction('mark');$('crew-radar-action').onclick=()=>submitCrewAction('radar');$('crew-defense-action').onclick=()=>submitCrewAction('countermeasure');
 function restoreCheckpoint(){
   if(!sim||coop||!sim.canRestoreCheckpoint||!sim.restoreCheckpoint())return;
-  closeDialogs();paused=remotePaused=false;endHandled=false;destructionAt=null;lastStatus='flying';hintDismissed=false;seenEvents.clear();controls.clear();controls.setThrottle(sim.player.throttle||0);cameraInput.cancel();combatFeedback.reset(sim);paintCombatFeedback(null);flightClock.reset();presentation.reset(sim);renderView=presentation.sample(1);renderer.loadMission(sim.mission,currentAircraft());
+  closeDialogs();paused=remotePaused=false;endHandled=false;destructionAt=null;lastStatus='flying';hintDismissed=false;seenEvents.clear();controls.clear();controls.setThrottle(sim.player.throttle||0);cameraInput.cancel();combatFeedback.reset(sim);paintCombatFeedback(null);nuclearFeedback.reset(sim);nuclearOverlay.paint(null);debriefAt=null;flightClock.reset();presentation.reset(sim);renderView=presentation.sample(1);renderer.loadMission(sim.mission,currentAircraft());
   flightRunId=globalThis.crypto?.randomUUID?.()||'checkpoint-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);flightRecordResult=null;flightRecordEligible=false;lastFrame=lastRoundFrame=performance.now();lastFlightGraphics=null;resetFrameSample();showScreen('flight');updateHUD();toast('Checkpoint restored. This recovery flight does not set a medal record.');
 }
 function retryFlight(){
@@ -1178,7 +1193,7 @@ function frame(now){
       const participant=sim.participants?.get?.(p.id);
       return participant?{...p,team:participant.team,bailout:participant.pose?.bailout}:p;
     });
-    const feedback=combatFeedback.update(sim,dt,{listener:watch||sim.player,camera:renderer.camera,reducedMotion:settings.reducedMotion,suspended:paused||remotePaused||connectionHold,spectating:isSpectating()});
+    const feedback=combatFeedback.update(sim,dt,{listener:watch||sim.player,camera:renderer.camera,reducedMotion:settings.reducedMotion,nuclearFlash:false,suspended:paused||remotePaused||connectionHold,spectating:isSpectating()});
     paintCombatFeedback(feedback);for(const cue of feedback.cues)audio.cue(cue.kind,cue.details);
     const camera=isGunner()?'gunner':isDescending()?'chase':settings.camera;
     audio.update(watch?{player:watch,mission:sim.mission,aircraft:getAircraft(watch.aircraft)}:sim,dt,{camera});
@@ -1186,11 +1201,13 @@ function frame(now){
     if(destroyed&&destructionAt===null)destructionAt=now;
     if(destructionAt!==null)for(const effect of renderView.effects||[])effect.age+=Math.max(0,(now-destructionAt)/1000);
     renderer.render(renderView,dt,{camera,gunner:isGunner()?gunnerControls.read(0):null,lookX:cameraInput.x,lookY:cameraInput.y,chaseZoom:settings.chaseZoom/100,combatKick:feedback.kick,remotePlayers:visibleRemote,frameSeconds:running&&!paused&&!document.hidden?elapsed:undefined,...(watch?{player:watch,playerId:watch.id}:{})});
+    const nuclearState=nuclearFeedback.update(sim,dt,{listener:watch||sim.player,camera:renderer.camera,settings,suspended:paused||remotePaused||connectionHold,spectating:isSpectating()});
+    nuclearOverlay.paint(nuclearState);audio.setRadiation(nuclearState.geigerLevel,dt,{suspended:paused||remotePaused||connectionHold});
     flightInstruments.update(watch||renderView.player,settings,{camera,visible:sim.status==='flying'&&!isGunner()&&!isDescending()&&(!isSpectating()||!!watch)});
-    if(now-lastHud>90){updateHUD();lastHud=now;markerBoundsDirty=true;}
+    if(now-lastHud>90){updateHUD();paintCrisisAlert();lastHud=now;markerBoundsDirty=true;}
     updateMarkers(renderView);
     if(sim.status!=='flying'&&!endHandled&&(!destroyed||now-destructionAt>=1250))finishFlight();
-  }else if(screen==='debrief'&&sim){if(coop&&team.isHost&&team.connected&&now-lastWorld>=100){team.sendWorld({...sim.getSnapshot(),teamPaused:false});lastWorld=now;}renderView=presentation.sample(1);if(destructionAt!==null)for(const effect of renderView.effects||[])effect.age+=Math.max(0,(now-destructionAt)/1000);renderer.render(renderView,dt,{camera:'cinematic',lookX:0,lookY:0,remotePlayers:[]});}
+  }else if(screen==='debrief'&&sim){if(coop&&team.isHost&&team.connected&&now-lastWorld>=100){team.sendWorld({...sim.getSnapshot(),teamPaused:false});lastWorld=now;}renderView=presentation.sample(1);const aftermathStart=destructionAt??debriefAt;if(aftermathStart!==null)for(const effect of renderView.effects||[])effect.age+=Math.max(0,(now-aftermathStart)/1000);renderer.render(renderView,dt,{camera:'cinematic',lookX:0,lookY:0,remotePlayers:[]});}
   else if(screen==='home'){renderer.renderMenu(now/1000,hangarAircraft[hangarIndex],hangarPreviewOptions);}
   else {renderer.renderMenu(now/1000,screen==='free'?selectedAircraft:screen==='crew'?getAircraft(soloCrewAircraft):hangarAircraft[0]);}
   recordFrame(elapsed,performance.now()-workStart,running&&!paused);

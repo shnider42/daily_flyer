@@ -4,6 +4,8 @@ import { getCrewMission } from './crew-missions.mjs';
 import { configureSharedCrew, syncSharedCrewRoster, clearSharedCrewInputs, applySharedCrewInput, applySharedCrewAction, sharedCrewPilotInput, advanceSharedCrewWeapons, updateSharedCrewObjective, validSharedCrewSnapshot } from './crew-simulation.mjs';
 import { initializeBattlefield, advanceBattlefield, updateTheaterObjective } from './battlefield.mjs';
 import { initializeBosses, advanceBosses, updateBossObjective, damageBossComponent } from './bosses.mjs';
+import { initializeCrisis, advanceCrisis, updateCrisisObjective } from './crisis-director.mjs';
+import { sampleNuclearExposure } from './nuclear-aftermath.mjs';
 import { boundedWorldSnapshot } from './world-snapshot.mjs';
 import { applyAircraftLoadout, normalizeLoadout, normalizeAircraftSystems, aircraftPerformance, damageAircraftSystems,
   advanceAircraftSystems, deployCountermeasure, tryDecoyMissile, threatPicture, missileSeekerFor, missileSeeker,
@@ -291,7 +293,7 @@ export class FlightSimulation {
       : null;
     this.groundService = { active: false, progress: 0, duration: 8, runwayIndex: -1, completed: false };
     this._eventId = 0; this._entityId = 0; this._lastLandingCount = 0; this._warnedStall = false; this._rng = (m.number || 1) * 19937;
-    initializeBattlefield(this); initializeBosses(this);
+    initializeBattlefield(this); initializeBosses(this); initializeCrisis(this);
     if (m.kind === 'crew') configureSharedCrew(this, { playerId: this.player.id, pilotMode: m.crewPilotMode });
     this._chooseTarget(); this._updateBombAim(); this._updateObjective(0);
     this._checkpointState = null; this._checkpointSerial = 0; this._captureCheckpoint();
@@ -349,7 +351,7 @@ export class FlightSimulation {
   get canRestoreCheckpoint() { return !!this._checkpointState && !this.multiplayer && !this.participants.size && !this.crew; }
 
   _captureCheckpoint() {
-    const serial = finite(this.battlefield?.checkpointRequested) + finite(this.bossState?.checkpointRequested);
+    const serial = finite(this.battlefield?.checkpointRequested) + finite(this.bossState?.checkpointRequested) + finite(this.crisisState?.checkpointRequested);
     if (!serial || serial === this._checkpointSerial || !this.worldAuthority || this.multiplayer || this.participants.size
       || !living(this.player) || this.player.crashed || this.status !== 'flying') return;
     this._checkpointSerial = serial;
@@ -894,7 +896,7 @@ export class FlightSimulation {
     this._updateBombAim();
     if (this.worldAuthority) {
       this._advanceCrewWeapons(dt);
-      advanceBattlefield(this, dt); advanceBosses(this, dt);
+      advanceBattlefield(this, dt); advanceBosses(this, dt); advanceCrisis(this, dt);
       this._advanceEnemies(dt); this._advanceHazards(dt); this._advanceProjectiles(dt); this._advanceNuclearBlasts(dt); this._advanceParatroopers(dt); this._advanceWaypoints();
       this._advanceGroundService(dt);
       if (!this.participants.size && this.player.health <= 0) {
@@ -982,7 +984,7 @@ export class FlightSimulation {
       const distance = dist(p, target);
       if (distance > gun.range || distance < 2) continue;
       const alignment = ((target.x - p.x) * dir.x + (target.y - p.y) * dir.y + (target.z - p.z) * dir.z) / distance;
-      const tolerance = cone + (target.bossId ? Math.asin(Math.min(.5, target.hitRadius / distance)) : target.type === 'balloon' ? 0.05 : target.type === 'bomber' ? 0.04 : 0);
+      const tolerance = cone + (target.bossId || target.crisisRole || target.crisisMissile ? Math.asin(Math.min(.5, finite(target.hitRadius, 30) / distance)) : target.type === 'balloon' ? 0.05 : target.type === 'bomber' ? 0.04 : 0);
       if (alignment > Math.cos(tolerance) && lineOfSight(p, target, this.mission)) {
         const score = (1 - alignment) * 15000 + distance;
         if (score < bestScore) { best = target; bestScore = score; }
@@ -1164,7 +1166,7 @@ export class FlightSimulation {
       if (this.enemies.includes(target)) this.sortieStats.airKills++;
       else if (this.targets.includes(target)) this.sortieStats.groundKills++;
     }
-    this.score += target.friendly ? -150 : target.type === 'bomber' ? 200 : 125;
+    if(!source?.environmental)this.score += target.friendly ? -150 : target.type === 'bomber' ? 200 : 125;
     this._effect('explosion', target.x, target.y, target.z, target.type === 'balloon' ? 130 : 80, 2.1);
     this._event('destroyed', `${target.label || 'Target'} ${target.friendly ? 'lost' : 'neutralized'}`);
     if (target.id === this.targetId) this._chooseTarget();
@@ -1188,10 +1190,13 @@ export class FlightSimulation {
         e.x += Math.sin(e.heading) * e.speed * dt; e.z += Math.cos(e.heading) * e.speed * dt;
         e.y = Math.max(e.y, terrainHeight(e.x, e.z, this.mission) + 180); continue;
       }
-      let victim = pilots[0];
-      const escort = this.enemies.find(o => o.friendly && living(o));
-      if (escort && e.id.endsWith('2')) victim = escort;
-      for (const remote of pilots) if (!victim || flatDist(e, remote) + 300 < flatDist(e, victim)) victim = remote;
+      const priority = e.priorityTargetId && this.enemies.find(o => o.id === e.priorityTargetId && o.friendly && living(o) && !o.escaped);
+      let victim = priority || pilots[0];
+      const escort = this.enemies.find(o => o.friendly && living(o) && !o.escaped);
+      if (!priority) {
+        if (escort && e.id.endsWith('2')) victim = escort;
+        for (const remote of pilots) if (!victim || flatDist(e, remote) + 300 < flatDist(e, victim)) victim = remote;
+      }
       if (!victim) {
         e.x += Math.sin(e.heading) * e.speed * dt; e.z += Math.cos(e.heading) * e.speed * dt;
         e.y = Math.max(e.y, terrainHeight(e.x, e.z, this.mission) + 180); continue;
@@ -1216,12 +1221,13 @@ export class FlightSimulation {
       if (e.fireTimer <= 0 && distance < 1700 && dot > 0.86 && lineOfSight(e, victim, this.mission)) {
         e.fireTimer = finite(e.fireInterval, this.settings.assist === 'expert' ? 1.1 : 1.9);
         const aim = { x: (victim.x - e.x) / distance, y: (victim.y - e.y) / distance, z: (victim.z - e.z) / distance };
-        this.projectiles.push({ id: this._id('enemy-bullet'), type: 'bullet', x: e.x, y: e.y, z: e.z, vx: aim.x * 850, vy: aim.y * 850, vz: aim.z * 850, life: 2.7, owner: 'enemy', targetId: victim === escort ? victim.id : 'player', targetPlayerId: victim.id, targetLifeId: victim.lifeId, damage: finite(e.fireDamage, this.settings.assist === 'expert' ? 9 : 5) });
-        this.threat = Math.max(this.threat, 0.35);
+        const npcTarget = this.enemies.includes(victim);
+        this.projectiles.push({ id: this._id('enemy-bullet'), type: 'bullet', x: e.x, y: e.y, z: e.z, vx: aim.x * 850, vy: aim.y * 850, vz: aim.z * 850, life: 2.7, owner: 'enemy', targetId: npcTarget ? victim.id : 'player', targetPlayerId: npcTarget ? undefined : victim.id, targetLifeId: npcTarget ? undefined : victim.lifeId, damage: finite(e.fireDamage, this.settings.assist === 'expert' ? 9 : 5) });
+        if (!npcTarget) this.threat = Math.max(this.threat, 0.35);
       }
       if (e.missiles && e.missileTimer <= 0 && distance > 1200 && distance < 6000 && dot > 0.75 && lineOfSight(e, victim, this.mission)) {
         e.missileTimer = 17;
-        this._enemyMissile(e, victim); this._event('warning', 'Missile warning · turn and use countermeasures');
+        this._enemyMissile(e, victim); this._event('warning', this.enemies.includes(victim) ? 'Escort under missile attack · engage its pursuer' : 'Missile warning · turn and use countermeasures');
       }
       if (this.mission.goal?.type === 'intercept' && e.type === 'bomber' && e.z < this.mission.goal.defenseLine) {
         e.escaped = true; e.alive = false; e.health = 0; this.defense -= 50; this._event('warning', 'A bomber reached the defended area');
@@ -1231,8 +1237,9 @@ export class FlightSimulation {
 
   _enemyMissile(origin, victim, seeker = null) {
     const distance = Math.max(1, dist(origin, victim)), speed = 430;
-    this.projectiles.push({ id: this._id('enemy-missile'), type: 'missile', seeker: seeker || origin.seeker || missileSeekerFor(origin.aircraft || 'f4', victim, { ground: origin.type === 'sam' }), x: origin.x, y: origin.y + 8, z: origin.z, vx: (victim.x - origin.x) / distance * speed, vy: (victim.y - origin.y) / distance * speed, vz: (victim.z - origin.z) / distance * speed, speed, life: 18, owner: 'enemy', targetId: 'player', targetPlayerId: victim.id, targetLifeId: victim.lifeId, damage: this.settings.assist === 'expert' ? 45 : 25 });
-    this.threat = 1;
+    const npcTarget = this.enemies.includes(victim);
+    this.projectiles.push({ id: this._id('enemy-missile'), type: 'missile', seeker: seeker || origin.seeker || missileSeekerFor(origin.aircraft || 'f4', victim, { ground: origin.type === 'sam' }), x: origin.x, y: origin.y + 8, z: origin.z, vx: (victim.x - origin.x) / distance * speed, vy: (victim.y - origin.y) / distance * speed, vz: (victim.z - origin.z) / distance * speed, speed, life: 18, owner: 'enemy', targetId: npcTarget ? victim.id : 'player', targetPlayerId: npcTarget ? undefined : victim.id, targetLifeId: npcTarget ? undefined : victim.lifeId, damage: this.settings.assist === 'expert' ? 45 : 25 });
+    if (!npcTarget) this.threat = 1;
   }
 
   _advanceHazards(dt) {
@@ -1271,7 +1278,9 @@ export class FlightSimulation {
       if (projectile.life <= 0) continue;
       let target;
       if (projectile.type === 'missile') {
-        if (projectile.targetPlayerId) {
+        if (projectile.owner === 'enemy' && projectile.targetId && projectile.targetId !== 'player') {
+          target = this.enemies.find(unit => unit.id === projectile.targetId && living(unit) && !unit.escaped);
+        } else if (projectile.targetPlayerId) {
           const participant = this.participants.get(projectile.targetPlayerId);
           target = participant ? participant.alive && (projectile.targetLifeId === undefined || projectile.targetLifeId === participant.lifeId) ? participant.pose : null
             : projectile.targetPlayerId === this.player.id ? this.player : this.remotePlayers.find(p => p.id === projectile.targetPlayerId);
@@ -1308,11 +1317,11 @@ export class FlightSimulation {
       }
       let victim = null;
       if (projectile.owner === 'enemy') {
-        victim = projectile.targetId !== 'player' ? this.enemies.find(e => e.id === projectile.targetId)
+        victim = projectile.targetId !== 'player' ? this.enemies.find(e => e.id === projectile.targetId && living(e) && !e.escaped)
           : target || (projectile.targetPlayerId && projectile.targetPlayerId !== this.player.id ? this.remotePlayers.find(p => p.id === projectile.targetPlayerId) : this.player);
       } else if (projectile.type === 'missile') victim = target;
       if (victim && projectile.targetLifeId !== undefined && victim.lifeId !== projectile.targetLifeId) victim = null;
-      const hit = living(victim) ? segmentSphereTime(before, projectile, victim, victim.bossId ? victim.hitRadius + 20 : projectile.type === 'missile' ? 65 : 38) : null;
+      const hit = living(victim) ? segmentSphereTime(before, projectile, victim, victim.bossId || victim.crisisMissile ? finite(victim.hitRadius, 45) + 20 : projectile.type === 'missile' ? 65 : 38) : null;
       // Terrain is ordered against the swept proximity hit. End-point checks
       // alone let a fast missile cross a wall and damage the pilot behind it.
       if (hit !== null && (terrainHit === null || hit < terrainHit)) {
@@ -1346,21 +1355,41 @@ export class FlightSimulation {
   }
 
   _detonateNuclear(projectile) {
-    if (!this.worldAuthority) return false;
+    if (!this.worldAuthority || projectile.detonated) return false;
     const profile = getNuclearPayload(projectile.payload);
     if (!profile) return false;
+    projectile.detonated = true;
+    const age = clamp(finite(projectile.ageAtDetonation), 0, profile.effectLife);
     const effect = { id: this._id('nuclear'), type: 'nuclear', payload: profile.id,
       x: projectile.x, y: projectile.y + 3, z: projectile.z, radius: profile.blastRadius,
-      age: 0, life: profile.effectLife, owner: projectile.owner, ownerLifeId: projectile.ownerLifeId,
+      age, life: profile.effectLife, owner: projectile.owner, ownerLifeId: projectile.ownerLifeId,
+      burst: projectile.burst === 'airburst' ? 'airburst' : 'surface',
+      groundY: Math.max(0, terrainHeight(projectile.x, projectile.z, this.mission)),
+      environmental: !!projectile.environmental,
       nuclearLives: { ...projectile.nuclearLives } };
     this.effects.push(effect);
     const before = new Map();
     for (const target of this._nuclearTargets()) before.set(target.id, pointOf(target));
-    this.nuclearBlasts.push({ effect, profile, hit: new Set(), before });
-    if (this.nuclearRelease?.projectileId === projectile.id) Object.assign(this.nuclearRelease,
+    if (age < profile.blastRadius / profile.waveSpeed) this.nuclearBlasts.push({ effect, profile, hit: new Set(), before });
+    if (this.nuclearRelease && this.nuclearRelease.projectileId === projectile.id) Object.assign(this.nuclearRelease,
       { detonated: true, effectId: effect.id, detonatedAt: this.time });
-    this._event('nuclear', `${profile.shortName} detonation · blast wave expanding`, { payload: profile.id, position: pointOf(effect), radius: profile.blastRadius });
+    if (age < .65) this._event('nuclear', `${profile.shortName} detonation · blast wave expanding`, { payload: profile.id, position: pointOf(effect), radius: profile.blastRadius });
     return true;
+  }
+
+  // Authored enemy weapons use the same expanding wave as a player payload.
+  // A mature cloud can be seeded for an aftermath sortie without replaying a
+  // flash, damaging a new aircraft with an old wave, or granting player kills.
+  detonateNuclearAt({ x, y, z, payload = 'atomic', burst = 'surface', owner = 'crisis', age = 0 } = {}) {
+    if (!this.worldAuthority || ![x, y, z].every(Number.isFinite) || !getNuclearPayload(payload)) return false;
+    const nuclearLives = Object.fromEntries(this._missionPilots().filter(living).map(p => [p.id, p.lifeId || 1]));
+    const projectile = { x, y: y - 3, z, payload, burst, owner, ownerLifeId: 0,
+      ageAtDetonation: age, environmental: true, nuclearLives };
+    return this._detonateNuclear(projectile) ? this.effects.at(-1) : false;
+  }
+
+  get radiationThreat() {
+    return sampleNuclearExposure(this.effects, this.player, this.mission.weather);
   }
 
   _nuclearTargets() {
@@ -1385,7 +1414,7 @@ export class FlightSimulation {
         // A burst only belongs to the lives present when its bomb was released.
         // A respawn cannot inherit a previous aircraft's expanding hazard.
         if (pilot && effect.nuclearLives[target.id] !== lifeId) continue;
-        if (participant && target.id !== effect.owner && !this._hostilePilots(effect.owner, target.id)) continue;
+        if (participant && !effect.environmental && target.id !== effect.owner && !this._hostilePilots(effect.owner, target.id)) continue;
         const crossing = expandingBlastTime(previous, target, effect, r0, r1);
         if (crossing === null) continue;
         hit.add(key);
@@ -1402,7 +1431,7 @@ export class FlightSimulation {
   get nuclearThreat() {
     const p = this.player, candidates = [];
     const affects = item => item.nuclearLives?.[p.id] === (p.lifeId || 1)
-      && (item.owner === p.id || this._hostilePilots(item.owner, p.id));
+      && (item.environmental || item.owner === p.id || this._hostilePilots(item.owner, p.id));
     for (const projectile of this.projectiles) {
       const profile = getNuclearPayload(projectile.payload);
       if (!profile || projectile.life <= 0 || !affects(projectile)) continue;
@@ -1453,7 +1482,7 @@ export class FlightSimulation {
     const eligible = this.worldAuthority && !this.multiplayer && !this.participants.size && !this.remotePlayers.length
       && (this.mission.kind === 'free' || captured) && living(p) && !p.crashed && p.onGround && runwayIndex >= 0
       && Math.abs(p.y - surfaceHeight(p.x, p.z, this.mission) - 3) < 4
-      && p.speed < 1.5 && p.brake && p.throttle <= .15 && !this._hasPendingNuclearHazard()
+      && p.speed < 1.5 && p.brake && p.throttle <= .15 && !this._hasPendingNuclearHazard() && !this.radiationThreat.hazard
       && this.gunCooldown <= 0 && this.payloadCooldown <= 0 && finite(this.missileCooldown) <= 0;
     if (!eligible) { Object.assign(service, { active: false, progress: 0, runwayIndex: -1, completed: false }); return; }
     if (service.runwayIndex !== runwayIndex) Object.assign(service, { active: false, progress: 0, runwayIndex, completed: false });
@@ -1688,6 +1717,7 @@ export class FlightSimulation {
       this.phase = 'takeoff'; this.objective = 'Take off from the runway'; this.progress = Math.max(this.progress, 0.1);
       this.hint = p.brake ? 'Release the wheel brake, then increase throttle.' : p.throttle < 0.65 ? 'Raise throttle above 65%. Keep the nose along the runway.' : p.speed < this.aircraft.stallSpeed * 1.2 ? 'Building airspeed. Keep straight; the assisted plane will lift when ready.' : 'Raise the nose gently. Retract the gear once safely airborne.'; return;
     }
+    if (g.type === 'operation' && g.task === 'crisis') { updateCrisisObjective(this, dt); return; }
     if (g.type === 'operation') { this._updateOperation(dt); return; }
     if (p.stalled) this.hint = 'STALL · lower the nose and increase throttle. LEVEL can help restore the attitude.';
     const deadAir = this.enemies.filter(e => !e.friendly && e.health <= 0 && !e.escaped).length;
@@ -1817,6 +1847,7 @@ export class FlightSimulation {
 
   _hasPendingNuclearHazard() {
     const aliveOwner = item => {
+      if (item.environmental) return this._missionPilots().some(pilot => living(pilot) && item.nuclearLives?.[pilot.id] === (pilot.lifeId || 1));
       const owner = this.participants.get(item.owner);
       return owner ? owner.alive && owner.lifeId === item.ownerLifeId && !underCanopy(owner.pose)
         : item.owner === this.player.id && living(this.player) && this.player.lifeId === item.ownerLifeId;
@@ -1838,6 +1869,9 @@ export class FlightSimulation {
     }
     this._pendingNuclearSuccess = null;
     this.status = success ? 'success' : 'failed'; this.phase = 'complete'; this.objective = message;
+    if (!success && this.crisisState) {
+      Object.assign(this.crisisState, { outcome: 'failed', summary: message, phase: 'complete', phaseLabel: 'Sortie lost', alert: null });
+    }
     if (!success && this.crew?.sortie && !this.crew.sortie.outcome) {
       const sortie = this.crew.sortie, elapsed = `${Math.floor(this.time / 60)}:${String(Math.floor(this.time) % 60).padStart(2, '0')}`;
       const optional = sortie.optionalGoal ? ` · ${sortie.optionalLabel}: ${sortie.optionalCount}/${sortie.optionalGoal}` : '';
@@ -1911,7 +1945,7 @@ export class FlightSimulation {
     const publishedEffects = [...nuclearEffects, ...(remainingEffects ? this.effects.filter(effect => effect.type !== 'nuclear').slice(-remainingEffects) : [])];
     const snapshot = { version: this.participants.size ? 2 : 1, runId: this.multiplayer?.runId, missionId: this.mission.id, time: this.time, enemies: this.enemies, targets: this.targets, projectiles: complete ? this.projectiles : this.projectiles.slice(-180), effects: complete ? this.effects : publishedEffects, paratroopers: this.paratroopers, waypointIndex: this.waypointIndex, navigationTarget: this.navigationTarget, status: this.status, phase: this.phase, objective: this.objective, hint: this.hint, progress: this.progress, score: this.score, defense: this.defense, escortTime: this.escortTime, dropsLanded: this.dropsLanded, ending: this.ending, endingText: this.endingText, events: this.events.slice(-12), remoteDamage: this.remoteDamage, weaponStores,
       nuclearRelease: this.nuclearRelease, operationState: this.operationState, passengerState: this.passengerState, sortieStats: this.sortieStats,
-      battlefield: this.battlefield, bosses: this.bosses, bossState: this.bossState,
+      battlefield: this.battlefield, bosses: this.bosses, bossState: this.bossState, crisisState: this.crisisState,
       ...(this.participants.size ? { participants: [...this.participants.values()].map(record => ({ ...record, pose: { ...record.pose }, stores: { ammo: record.pose.ammo, missiles: record.pose.missiles, bombs: record.pose.bombs, troopers: record.pose.troopers, dropsRemaining: record.pose.dropsRemaining } })), round: this.round } : {}),
       ...(this.crew ? { player: this.player, crew: this.crew } : {}) };
     return complete ? copy(snapshot) : boundedWorldSnapshot(snapshot, this._missionPilots());
@@ -1926,7 +1960,7 @@ export class FlightSimulation {
     if (this.participants.size && finite(snapshot.time) < finite(this._lastSnapshotTime, -Infinity)) return false;
     this.worldAuthority = false;
     for (const key of ['enemies', 'targets', 'projectiles', 'effects', 'paratroopers', 'events', 'bosses']) if (Array.isArray(snapshot[key])) this[key] = copy(snapshot[key]);
-    for (const key of ['waypointIndex', 'navigationTarget', 'phase', 'objective', 'hint', 'progress', 'score', 'defense', 'escortTime', 'dropsLanded', 'ending', 'endingText', 'nuclearRelease', 'operationState', 'passengerState', 'battlefield', 'bossState']) if (snapshot[key] !== undefined) this[key] = copy(snapshot[key]);
+    for (const key of ['waypointIndex', 'navigationTarget', 'phase', 'objective', 'hint', 'progress', 'score', 'defense', 'escortTime', 'dropsLanded', 'ending', 'endingText', 'nuclearRelease', 'operationState', 'passengerState', 'battlefield', 'bossState', 'crisisState']) if (snapshot[key] !== undefined) this[key] = copy(snapshot[key]);
     if (this.crew) {
       if (snapshot.sortieStats) this.sortieStats = copy(snapshot.sortieStats);
       Object.assign(this.player, copy(snapshot.player), { aircraft: this.mission.aircraft });

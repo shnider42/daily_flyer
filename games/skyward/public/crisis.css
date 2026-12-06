@@ -1,0 +1,44 @@
+.operation-groups [data-operation-group="crisis"]{grid-column:1/-1;font-size:14px}
+.crisis-brief{border-top:1px solid var(--line);padding:18px 0;margin-bottom:20px}
+.crisis-brief>span{font:700 11px/1.4 Consolas,monospace;letter-spacing:.05em;color:var(--orange)}
+.crisis-brief p{font-size:13px;line-height:1.6;margin:10px 0}
+.crisis-alert{position:absolute;z-index:8;top:180px;left:50%;transform:translateX(-50%);width:min(460px,calc(100% - 40px));padding:8px 12px;background:#14212ae8;border-left:3px solid #e5b879;color:#f6ebd9;pointer-events:none;text-align:center;text-shadow:none;box-sizing:border-box}
+.crisis-alert[hidden]{display:none!important}
+#flight-screen:has(#crisis-alert:not([hidden])) #radio-caption{visibility:hidden}
+.crisis-alert>div{display:flex;align-items:center;justify-content:center;gap:12px}
+.crisis-alert strong{font:700 12px/1.4 "Skyward Condensed",Arial,sans-serif;letter-spacing:.06em}
+.crisis-alert b{font:700 16px/1.2 Consolas,monospace;white-space:nowrap}
+.crisis-alert p{margin:3px 0 0;font:11px/1.35 Arial,sans-serif;color:#dbe4e5}
+.crisis-alert[data-kind="escape"],.crisis-alert[data-kind="impact"]{border-color:#f2a174;background:#30201ee8}
+.crisis-alert[data-kind="array"]{border-color:#efcd7b}
+.crisis-readout{border-top:1px solid #9eacb63d;margin-top:10px;padding-top:10px;font-size:11px;line-height:1.45}
+.crisis-readout>strong{font-size:11px;letter-spacing:.04em}.crisis-readout p{margin:7px 0}
+.crisis-readout ul{list-style:none;padding:0;margin:8px 0}.crisis-readout li{display:flex;justify-content:space-between;gap:12px;margin:5px 0}.crisis-readout b{white-space:nowrap;font:11px/1.4 Consolas,monospace;color:#efc294}
+.crisis-debrief{border-top:1px solid var(--line);padding-top:18px;margin:16px 0;font-size:13px;line-height:1.6;text-align:left}.crisis-debrief h3{margin:0 0 7px;font-size:17px}.crisis-debrief p{margin:0 0 12px}.crisis-debrief dl{display:flex;gap:18px;flex-wrap:wrap}.crisis-debrief dt{font-size:11px;color:var(--muted)}.crisis-debrief dd{font:700 22px/1.3 Consolas,monospace;margin:4px 0}
+@media(pointer:coarse),(max-width:1000px){.crisis-alert{top:calc(var(--touch-safe-top,0px) + 100px);width:min(430px,calc(var(--touch-usable-width,100vw) - 28px));padding:7px 9px}.crisis-alert strong{font-size:12px}.crisis-alert p{font-size:10px}}
+@media(pointer:coarse),(max-width:1000px){.flight-screen:has(#flight-warning:not([hidden])) .crisis-alert{top:calc(var(--touch-safe-top,0px) + 148px)}}
+@media(orientation:landscape) and (max-height:600px){.crisis-alert{top:calc(var(--touch-safe-top,0px) + 58px);width:48%;padding:5px 8px}.crisis-alert strong{font-size:11px}.crisis-alert b{font-size:14px}.crisis-alert p{font-size:10px;line-height:1.3}}
+@media(orientation:landscape) and (max-height:600px){.flight-screen:has(#flight-warning:not([hidden])) .crisis-alert{top:calc(var(--touch-safe-top,0px) + 96px)}}
+
+/* Urgent orders replace redundant NAV labels, while the current objective stays
+   available. IDs keep these coexistence rules above later mobile tray styles. */
+@media(pointer:coarse),(max-width:1000px){
+  #flight-screen.flight-nav-open:has(#crisis-alert:not([hidden])) .flight-identity{display:none}
+  #flight-screen.flight-nav-open:is(:has(#crisis-alert:not([hidden])),:has(#nuclear-feedback:not([hidden]) .nuclear-meter:not([hidden]))) #flight-hint{display:none}
+}
+@media(orientation:portrait) and (pointer:coarse),(orientation:portrait) and (max-width:1000px){
+  #flight-screen.flight-nav-open:has(#crisis-alert:not([hidden])){--crisis-nav-top:178px}
+  #flight-screen.flight-nav-open:has(#crisis-alert:not([hidden])):has(#flight-warning:not([hidden])){--crisis-nav-top:238px}
+  #flight-screen.flight-nav-open:has(#nuclear-feedback:not([hidden]) .nuclear-meter:not([hidden])){--crisis-nav-top:244px}
+  #flight-screen.flight-nav-open:has(#crisis-alert:not([hidden])):has(#flight-warning:not([hidden])):has(#nuclear-feedback:not([hidden]) .nuclear-meter:not([hidden])){--crisis-nav-top:304px}
+  #flight-screen.flight-nav-open:is(:has(#crisis-alert:not([hidden])),:has(#nuclear-feedback:not([hidden]) .nuclear-meter:not([hidden]))) #objective-box{
+    top:calc(var(--touch-safe-top,0px) + var(--crisis-nav-top));visibility:visible;
+    max-height:min(180px,max(44px,calc(100dvh - var(--touch-safe-top,0px) - var(--crisis-nav-top) - var(--mobile-tray-bottom) - 12px)));
+    overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;touch-action:pan-y;
+  }
+}
+/* Keep the compact landscape objective and radar in their existing side
+   columns; the radiation readout fits in the cleared center instead. */
+@media(pointer:coarse) and (orientation:landscape) and (max-height:620px),(max-width:1000px) and (orientation:landscape) and (max-height:620px){
+  #flight-screen.flight-nav-open:has(#nuclear-feedback:not([hidden]) .nuclear-meter:not([hidden])) .nuclear-meter{left:calc(var(--touch-safe-left,0px) + var(--touch-usable-width)*.5);max-width:min(42%,calc(var(--touch-usable-width)*.4 - 40px))}
+}

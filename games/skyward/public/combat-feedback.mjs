@@ -105,7 +105,7 @@ export class CombatFeedback {
       const flashKey=`nuclear-flash:${key}`;
       if(!this.seenEffects.has(flashKey)){
         this.seenEffects.add(flashKey);
-        if(!suspended&&age<.65)this.blast=Math.max(this.blast,intensity*.8*Math.pow(1-age/.65,1.3));
+        if(options.nuclearFlash!==false&&!suspended&&age<.65)this.blast=Math.max(this.blast,intensity*.8*Math.pow(1-age/.65,1.3));
       }
       const arrival=d/profile.waveSpeed,boomKey=`nuclear-boom:${key}`;
       if(age>=arrival&&!this.seenEffects.has(boomKey)){

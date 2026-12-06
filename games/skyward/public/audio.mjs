@@ -7,6 +7,22 @@ const AMBIENCE_HEADROOM=.55/.8;
 const ENGINE_CACHE_SIZE=5;
 const PREVIEW_SECONDS=3.35;
 
+// Instrument response is a game cue, not a calibrated radiation measurement.
+export function radiationClickRate(level){
+  const value=clamp(finite(level),0,1);return value<.012?0:.6+40*value**1.55;
+}
+
+export function synthesizeGeigerClick(sampleRate=24000){
+  const rate=clamp(finite(sampleRate,24000),8000,96000),data=new Float32Array(Math.ceil(rate*.021));
+  let seed=1729;
+  for(let i=0;i<data.length;i++){
+    const time=i/rate;seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const grain=seed/4294967296*2-1,attack=clamp(time/.00045,0,1),tail=Math.exp(-time*410);
+    data[i]=(Math.sin(time*Math.PI*2*2300)*.38+grain*.47)*attack*tail;
+  }
+  return data;
+}
+
 function disconnectBank(bank){
   for(const {source,level} of bank.layers.values()){source.disconnect();level.disconnect();}
   bank.filter.disconnect();bank.gain.disconnect();
@@ -20,6 +36,7 @@ export class FlightAudio {
     this.engineBuffers=new Map();this.engineBank=null;this.retiringBank=null;this.enginePreview=null;this.previewRequest=0;
     this.engineLevel=0;this.windLevel=0;
     this.power=0;this.engineWasRunning=false;
+    this.radiationLevel=0;this.radiationNext=0;this.radiationLast=-Infinity;this.radiationRate=0;this.geigerRandom=Math.random;
   }
   async unlock(){
     if(!this.settings.sound)return;
@@ -43,6 +60,7 @@ export class FlightAudio {
         this.combatBuffers={};for(const kind of Object.keys(COMBAT_SOUND_SECONDS)){
           const samples=synthesizeCombatSound(kind,c.sampleRate),buffer=c.createBuffer(1,samples.length,c.sampleRate);buffer.getChannelData(0).set(samples);this.combatBuffers[kind]=buffer;
         }
+        const click=synthesizeGeigerClick(c.sampleRate);this.geigerBuffer=c.createBuffer(1,click.length,c.sampleRate);this.geigerBuffer.getChannelData(0).set(click);
       }
       if(this.ctx.state!=='running')await this.ctx.resume();this.status=this.ctx.state==='running'?'ready':'needs-gesture';this.sync();
     }catch{this.status='needs-gesture';}
@@ -182,7 +200,36 @@ export class FlightAudio {
   _audible(){return !!(this.ctx&&this.ctx.state==='running'&&this.active&&this.settings.sound&&finite(this.settings.effectsVolume,70)>0&&finite(this.settings.volume,60)>0);}
   _stopEffects(){
     for(const voice of [...this.voices])voice.stop();
+    this.radiationLevel=0;this.radiationNext=0;this.radiationLast=-Infinity;this.radiationRate=0;
     if(this.ambience){this.duckUntil=0;this.duckLevel=1;this.ambience.gain.cancelScheduledValues(this.ctx.currentTime);this.ambience.gain.setTargetAtTime(1,this.ctx.currentTime,.025);}
+  }
+  setRadiation(level,dt=1/60,{suspended=false}={}){
+    const target=clamp(finite(level),0,1);
+    if(suspended||!this._audible()||target<.012){
+      for(const voice of [...this.voices])if(voice.kind==='geiger')voice.stop();
+      this.radiationLevel=0;this.radiationNext=0;this.radiationLast=-Infinity;this.radiationRate=0;return 0;
+    }
+    const time=this.ctx.currentTime,elapsed=clamp(finite(dt),0,.2);
+    this.radiationLevel+=(target-this.radiationLevel)*(1-Math.exp(-elapsed/.16));
+    const rate=radiationClickRate(this.radiationLevel);if(rate===0)return 0;
+    const gap=()=>Math.max(.008,-Math.log(clamp(finite(this.geigerRandom(),.5),.001,.999))/rate);
+    // Keep only a short audio look-ahead. A stalled or background frame cannot
+    // accumulate clicks that all fire together when the player returns.
+    if(!this.radiationNext||time-this.radiationLast>.25)this.radiationNext=time+gap();
+    else if(rate>this.radiationRate*1.3)this.radiationNext=Math.min(this.radiationNext,time+1/rate);
+    this.radiationRate=rate;
+    this.radiationLast=time;let count=0;
+    while(this.radiationNext<=time+.055&&count<4){
+      const delay=clamp(this.radiationNext-time,0,.055),voice=this._voice('geiger',.028,.055+this.radiationLevel*.055,0,1,delay);
+      if(voice&&this.geigerBuffer){
+        const source=this.ctx.createBufferSource();source.buffer=this.geigerBuffer;source.playbackRate.value=.92+clamp(finite(this.geigerRandom(),.5),0,1)*.16;
+        source.connect(voice.gain);voice.nodes.push(source);voice.sources.push(source);source.onended=voice.finish;
+        source.start(voice.at);source.stop(voice.at+.028);count++;
+      }else{voice?.stop();break;}
+      this.radiationNext=Math.max(this.radiationNext,time)+gap();
+    }
+    if(count>=4)this.radiationNext=Math.max(this.radiationNext,time+.063);
+    return count;
   }
   _voice(kind,duration,gain,pan=0,priority=3,delay=0){
     if(!this._audible()||gain<=0)return null;
