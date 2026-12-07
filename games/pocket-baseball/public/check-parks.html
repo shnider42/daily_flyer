@@ -43,11 +43,11 @@
   <div id="device" class="device"><canvas id="field" aria-label="Pocket Baseball ballpark preview"></canvas></div>
   <p id="dimensions" class="caption">1280 × 720 CSS pixels · These sizes do not emulate device hardware, Safari, or device performance.</p>
   <script type="module">
-    import { BaseballGame, BASES, PARKS } from './engine.mjs?v=0.11.2';
-    import { BallparkRenderer } from './renderer.mjs?v=0.11.2';
-    import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.11.2';
-    import { getRoster } from './rosters.mjs?v=0.11.2';
-    import { GRAPHICS_PRESETS, graphicsQualityAt, normalizeRunnerOpacity, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.11.2';
+    import { BaseballGame, BASES, PARKS } from './engine.mjs?v=0.12.0';
+    import { BallparkRenderer } from './renderer.mjs?v=0.12.0';
+    import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.12.0';
+    import { getRoster } from './rosters.mjs?v=0.12.0';
+    import { GRAPHICS_PRESETS, graphicsQualityAt, normalizeRunnerOpacity, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.12.0';
 
     const $=id=>document.getElementById(id),park=$('park'),view=$('view'),quality=$('quality'),opacity=$('opacity'),software=$('software');
     const status=$('state'),device=$('device'),controls=[park,view,quality,opacity,software,...document.querySelectorAll('button[data-width]')];

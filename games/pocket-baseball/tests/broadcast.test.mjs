@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../public/vendor/three.module.js';
 import { BaseballGame } from '../public/engine.mjs';
 import { getRoster } from '../public/rosters.mjs';
-import { getExteriorProps } from '../public/home-run.mjs';
+import { getExteriorProps, getLegacyExteriorProps } from '../public/exterior-props.mjs';
 import { broadcastShot, broadcastRevision, presentationCelebration } from '../public/broadcast.mjs';
 import { BallparkRenderer } from '../public/renderer.mjs';
 import { CompatibilityRenderer } from '../public/fallback-renderer.mjs';
@@ -82,12 +82,12 @@ test('both pictures draw the same box volumes used by exterior collision', () =>
   for (const park of ['harbor', 'fenway', 'wrigley', 'maple', 'sandlot', 'schoolyard']) {
     const gpu = Object.create(BallparkRenderer.prototype), cpu = Object.create(CompatibilityRenderer.prototype);
     const gpuBoxes = [], cpuBoxes = [];
-    Object.assign(gpu, { parkId: park, scene: new THREE.Scene(), sign() {},
+    Object.assign(gpu, { parkId: park, scene: new THREE.Scene(), materials: new Map(), sign() {},
       mesh() {}, box(color, x, y, z, width, height, depth) { gpuBoxes.push({ x: -x, y, z, width, height, depth }); },
-      batchWorld() { return {}; } });
-    Object.assign(cpu, { parkId: park, polygon() {}, box(x, y, z, width, height, depth) { cpuBoxes.push({ x, y: y + height / 2, z, width, height, depth }); } });
+      batchWorld() { return { material: new THREE.MeshLambertMaterial() }; } });
+    Object.assign(cpu, { parkId: park, static: [], polygon() { this.static.push({}); }, box(x, y, z, width, height, depth) { cpuBoxes.push({ x, y: y + height / 2, z, width, height, depth }); } });
     gpu.buildExteriorProps(); cpu.buildExteriorProps();
-    for (const prop of getExteriorProps(park).filter(p => p.shape === 'box')) {
+    for (const prop of [...getExteriorProps(park), ...getLegacyExteriorProps(park)].filter(p => p.shape === 'box')) {
       const expected = Object.fromEntries(['x', 'y', 'z', 'width', 'height', 'depth'].map(key => [key, prop[key]]));
       for (const boxes of [gpuBoxes, cpuBoxes]) assert(boxes.some(box => Object.keys(expected).every(key => Math.abs(box[key] - expected[key]) < 1e-9)), `${park} does not draw collider ${prop.id}`);
     }

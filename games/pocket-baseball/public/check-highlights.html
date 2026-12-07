@@ -11,8 +11,8 @@
   <header>
     <h1>Highlight preview</h1>
     <p>These local fixtures use the real game, recording, and home run physics. The home run launch reaches an exterior terrace. Replay and skip use the game’s ordinary controls.</p>
-    <nav aria-label="Highlight fixtures"><button data-demo="homeRun">Game home run</button><button data-demo="practiceHomeRun">Practice home run</button><button data-demo="fielding">Fielding replay</button><button data-demo="homeRunResult">Home run replay ready</button><button data-demo="celebration">Celebration ready · paused</button><button id="pause">Pause presentation</button><button id="resume">Resume presentation</button><button id="step">Step frame</button><button id="reset">Back to ballpark</button></nav>
-    <nav aria-label="Preview settings"><label>Viewport <select id="size"><option value="430,932">Tall phone · 430 × 932</option><option value="375,667">Small phone · 375 × 667</option><option value="932,430">Landscape · 932 × 430</option><option value="1280,720">Desktop · 1280 × 720</option></select></label><label><input id="software" type="checkbox">Compatibility picture</label><a href="./" target="_blank" rel="noopener">Open full game</a></nav>
+    <nav aria-label="Highlight fixtures"><button data-demo="homeRun">Game home run</button><button data-demo="practiceHomeRun">Practice home run</button><button data-demo="fielding">Fielding replay</button><button data-demo="closeTag">Close tag · replay &amp; challenge</button><button data-demo="homeRunResult">Home run replay ready</button><button data-demo="celebration">Celebration ready · paused</button><button id="pause">Pause presentation</button><button id="resume">Resume presentation</button><button id="step">Step frame</button><button id="reset">Back to ballpark</button></nav>
+    <nav aria-label="Preview settings"><label>Viewport <select id="size"><option value="430,932">Tall phone · 430 × 932</option><option value="375,667">Small phone · 375 × 667</option><option value="932,430">Landscape · 932 × 430</option><option value="1280,720">Desktop · 1280 × 720</option><option value="2560,1440">Large desktop · 2560 × 1440</option></select></label><label><input id="software" type="checkbox">Compatibility picture</label><a href="./" target="_blank" rel="noopener">Open full game</a></nav>
     <p id="state" role="status">Waiting for the field…</p>
   </header>
   <div class="device" id="device"><iframe id="preview" title="Pocket Baseball highlight preview" src="./?debug=1" allow="autoplay; fullscreen"></iframe></div>
@@ -22,7 +22,7 @@
     for(const button of buttons)button.addEventListener('click',async()=>{
       const game=frame.contentWindow.__baseball;if(!game||busy)return;
       busy=true;for(const item of buttons)item.disabled=true;
-      try{await game.loadHighlightDemo(button.dataset.demo);}catch(error){status.textContent=error.message;}
+      try{if(button.dataset.demo==='closeTag')await game.loadClosePlayDemo();else await game.loadHighlightDemo(button.dataset.demo);}catch(error){status.textContent=error.message;}
       finally{busy=false;for(const item of buttons)item.disabled=false;}
     });
     document.getElementById('reset').addEventListener('click',()=>frame.contentWindow.__baseball?.returnHome());
@@ -34,7 +34,7 @@
     setInterval(()=>{
       const game=frame.contentWindow.__baseball;if(!game)return;
       const state=game.game.state,hr=state.homeRun,replay=game.replay;
-      status.textContent=`${game.rendererKind} · ${state.options.mode} · ${state.phase} · score ${state.score.join('–')} · ${replay.frames} recorded frames`+(hr?` · ball ${hr.active?'flying':'settled'} · celebrations ${hr.celebrationAllowed?'on':'off'} · ${hr.lastImpact?.label||'no impact yet'}`:'')+(replay.active?` · REPLAY ${replay.camera} ${replay.time.toFixed(1)}s${replay.automatic?' auto':''}`:'');
+      status.textContent=`${game.rendererKind} · ${state.options.mode} · ${state.phase} · score ${state.score.join('–')} · ${replay.frames} recorded frames`+(hr?` · ball ${hr.active?'flying':'settled'} · celebrations ${hr.celebrationAllowed?'on':'off'} · ${hr.lastImpact?.label||'no impact yet'}`:'')+(state.closePlay?` · tag ${state.closePlay.reviewed?state.closePlay.correctCall:state.closePlay.call} · ${state.closePlay.status}`:'')+(replay.active?` · REPLAY ${replay.camera} ${replay.time.toFixed(1)}s${replay.automatic?' auto':''}`:'');
     },250);
   </script>
 </body>

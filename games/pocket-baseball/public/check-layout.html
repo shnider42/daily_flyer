@@ -38,6 +38,7 @@
     <nav aria-label="Gameplay fixtures" style="margin-top:10px">
       <button id="five-pitches">Pitching · five pitches</button>
       <button id="knuckle-pitching">Pitching · knuckleball</button>
+      <button id="close-tag">Close tag · replay &amp; challenge</button>
       <button id="back-menu">Back to menu</button>
     </nav>
   </header>
@@ -55,6 +56,7 @@
     document.getElementById('software').addEventListener('change',event=>{frame.src='./?debug=1'+(event.target.checked?'&software=1':'');});
     document.getElementById('five-pitches').addEventListener('click',()=>frame.contentWindow.__baseball?.loadPitchingDemo('movement'));
     document.getElementById('knuckle-pitching').addEventListener('click',()=>frame.contentWindow.__baseball?.loadPitchingDemo('knuckle'));
+    document.getElementById('close-tag').addEventListener('click',()=>frame.contentWindow.__baseball?.loadClosePlayDemo());
     document.getElementById('back-menu').addEventListener('click',()=>frame.contentWindow.__baseball?.returnHome());
   </script>
 </body>

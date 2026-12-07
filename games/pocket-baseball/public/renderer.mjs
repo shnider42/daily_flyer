@@ -1,12 +1,13 @@
 import * as THREE from './vendor/three.module.js';
-import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.11.2';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.11.2';
-import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher, playerUniformName } from './rosters.mjs?v=0.11.2';
-import { getExteriorProps } from './home-run.mjs?v=0.11.2';
-import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.11.2';
-import { getParkScenery } from './park-scenery.mjs?v=0.11.2';
-import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.11.2';
-import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.11.2';
+import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.12.0';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.12.0';
+import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher, playerUniformName } from './rosters.mjs?v=0.12.0';
+import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.12.0';
+import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.12.0';
+import { getParkScenery } from './park-scenery.mjs?v=0.12.0';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.12.0';
+import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.12.0';
+import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.12.0';
 
 // The simulation uses +x toward first base. Mirror x in the view so first base
 // appears on the right from behind home, without changing authoritative state.
@@ -17,6 +18,14 @@ const TAU = Math.PI * 2;
 const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const COLORS = { dirt: 0xb88258, chalk: 0xf1ebd6, wall: 0x173d35,
   home: 0xf0e7cf, homeCap: 0x173d35, away: 0xb5403e, awayCap: 0x1b2f45 };
+const outfieldSeats = new Map();
+export function outfieldSeatPosition(parkId, index) {
+  if(!outfieldSeats.has(parkId))outfieldSeats.set(parkId,getOutfieldStandSurfaces(parkId).filter(p=>p.id.endsWith('-tread')));
+  const seats=outfieldSeats.get(parkId);if(!seats.length)return null;
+  const seat=seats[(index*37)%seats.length],u=.15+(index*.61803398875%1)*.70,[a,b,c,d]=seat.points;
+  const x=mix(mix(a.x,b.x,u),mix(d.x,c.x,u),.46),z=mix(mix(a.z,b.z,u),mix(d.z,c.z,u),.46);
+  return {x,y:a.y+.45,z,angle:Math.atan2(x,z)};
+}
 
 export function playerAppearance(actor = {}, number = actor.number || 1) {
   const a=actor.appearance || {};
@@ -337,12 +346,20 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     const receive = smooth((play.throw?.elapsed || 0) / Math.max(.001, play.throw?.duration || 1));
     p.leftArm = -.5 - receive * 1.1; p.leftElbow = -.7; p.lean = .12;
   }
-  if (role === 'runner' && (actor.sliding || (moving && actor.targetBase > 1 && actor.pathPosition < actor.targetBase && actor.pathPosition > actor.targetBase - .065))) {
-    const remaining=Math.abs(actor.targetBase-actor.pathPosition),drop=Number.isFinite(remaining)?smooth((.075-remaining)/.05):1;
+  if (role === 'runner' && (actor.sliding || time < (actor.slideUntil ?? -1) || actor.retiredSlide > 0)) {
+    const remaining=Math.abs((actor.slideBase ?? actor.targetBase)-actor.pathPosition);
+    const drop=actor.retired ? actor.retiredSlide : Number.isFinite(actor.slideStartedAt)
+      ? smooth((time-actor.slideStartedAt)/.13)*(Number.isFinite(actor.slideUntil)?1-smooth((time-actor.slideUntil+.24)/.24):1)
+      : Number.isFinite(remaining)?smooth((.075-remaining)/.05):1;
     p.slide=drop;p.hipY=mix(p.hipY,-.56,drop);p.lean=mix(p.lean,-.95,drop);p.roll=mix(p.roll,.06,drop);
     p.leftHip=mix(p.leftHip,-.16,drop);p.rightHip=mix(p.rightHip,-.55,drop);
     p.leftKnee=mix(p.leftKnee,.06,drop);p.rightKnee=mix(p.rightKnee,1.25,drop);
     p.leftArm=mix(p.leftArm,.55,drop);p.rightArm=mix(p.rightArm,.65,drop);p.leftElbow=mix(p.leftElbow,-.6,drop);p.rightElbow=mix(p.rightElbow,-.6,drop);
+  }
+  if (role === 'runner' && actor.retired && !moving && !actor.retiredSlide) {
+    const react=Math.sin(clamp(actor.retiredAge/.8,0,1)*Math.PI);
+    p.lean=-.04*react;p.head=-.16*react;p.leftArm=-.12;p.rightArm=.08*react;
+    p.leftElbow=-.32;p.rightElbow=-.35;p.twist=.10*react;
   }
   if (state?.brawl && ['brawl', 'result'].includes(phase) && ['catcher', 'umpire'].includes(role)) {
     p.hipY = -.025; p.lean = .04; p.leftHip = -.10; p.rightHip = .10; p.leftKnee = p.rightKnee = .18;
@@ -562,7 +579,9 @@ export class BallparkRenderer {
       const p=sheaSpectator(index);
       return {x:-p.x,y:p.y,z:p.z,angle:-p.angle,seatColor:p.seatColor};
     }
-    const angle=this.crowdAngle(index),row=(index*7)%this.standRows(angle),r=this.standRadius(angle)+row*1.15+.52;
+    const angle=this.crowdAngle(index);
+    if(Math.abs(angle)<=Math.PI/4){const seat=outfieldSeatPosition(this.parkId,index);if(seat)return {...seat,x:-seat.x,angle:-seat.angle};}
+    const row=(index*7)%this.standRows(angle),r=this.standRadius(angle)+row*1.15+.52;
     return {x:Math.sin(angle)*r,y:this.standBase(angle)+.45+row*.58,z:Math.cos(angle)*r,angle};
   }
 
@@ -651,11 +670,16 @@ export class BallparkRenderer {
   buildStadium() {
     const park=getPark(this.parkId),stadium=park.stadium;
     if(park.neighborhood) { this.buildNeighborhood(); return; }
+    const sharedOutfield=getOutfieldStandSurfaces(this.parkId).length>0;
     const positions = [], colors = [];
     const vertex = (x, y, z, color) => { positions.push(x, y, z); colors.push(color.r, color.g, color.b); };
     const quad = (p, q, r, s, color) => { [p, q, r, p, r, s].forEach(v => vertex(...v, color)); };
     for (let seg = 0; seg < 100; seg++) {
-      const a = -Math.PI + seg / 100 * TAU, b = -Math.PI + (seg + 1) / 100 * TAU;
+      let a = -Math.PI + seg / 100 * TAU, b = -Math.PI + (seg + 1) / 100 * TAU;
+      if(sharedOutfield){
+        const edge=Math.PI/4;if(a>=-edge&&b<=edge)continue;
+        if(a<-edge&&b>-edge)b=-edge;else if(a<edge&&b>edge)a=edge;
+      }
       for (let row = 0; row < this.standRows((a + b) / 2); row++) {
         const r0 = this.standRadius(a) + row * 1.15, r1 = this.standRadius(b) + row * 1.15;
         const y = this.standBase((a + b) / 2) + row * .58;
@@ -714,8 +738,7 @@ export class BallparkRenderer {
       const screen=new THREE.Mesh(new THREE.PlaneGeometry(b.width-1.4,b.height-1.4),new THREE.MeshBasicMaterial({map:this.board.texture}));
       screen.position.set(-b.x,b.y,b.z-b.depth/2-.05);screen.rotation.y=Math.PI;this.scene.add(screen);this.boardScreen=screen;
     } else {
-      this.box(0x263c39, 0, 11.5, 122, 31, 14, 1.8);
-      this.box(0xdecda6, 0, 18.7, 122, 32, .6, 2);
+      // The board backing and supports are shared exterior collision solids.
       const screen = new THREE.Mesh(new THREE.PlaneGeometry(28.7, 11.2), new THREE.MeshBasicMaterial({ map: this.board.texture }));
       screen.position.set(0, 12, 120.95); screen.rotation.y = Math.PI; this.scene.add(screen); this.boardScreen = screen;
       // Wrigley's stepped manual-board crown supplies its own fitted header.
@@ -745,8 +768,6 @@ export class BallparkRenderer {
     // Low brick rooftops sit beyond left field, outside the playable boundary.
     for (let i = 0; i < 5; i++) {
       const p = world(monster, .10 + i * .18, 0, 17), h = 8.4 + (i % 2) * 2.1;
-      this.box(i % 2 ? 0x79503f : 0x8b5c45, p.x, h / 2, p.z, 12, h, 11, rigid);
-      this.box(0x314d41, p.x, h + .17, p.z, 12.6, .35, 11.6, rigid);
       for (let j = 0; j < 3; j++) this.box(0x263a32, p.x - 4 + j * 4, h - 2.5, p.z - 5.6, 1.2, 1.8, .12, rigid);
     }
     // Separate bullpen lanes are behind the right-center field fence.
@@ -781,9 +802,6 @@ export class BallparkRenderer {
     }
     for(const side of[-1,1])for(let i=0;i<5;i++) {
       const x=side*(42+i*12),z=125-i*8,h=8+(i%3)*1.3;
-      this.box(i%2?0x9b6954:0x886449,x,h/2,z,10,h,12,rigid);
-      this.box(0x35453e,x,h+.25,z,11,.5,13,rigid);
-      for(let row=0;row<3;row++)this.box(0x53766a,x,h+.8+row*.65,z+row*1.1,8,.24,.8,rigid);
       for(let col=0;col<3;col++)this.box(0x304544,x-3+col*3,h-2.1,z-6.05,1.2,1.7,.08,rigid);
     }
     this.batchWorld(rigid);
@@ -796,11 +814,6 @@ export class BallparkRenderer {
 
   buildNeighborhood() {
     const park=getPark(this.parkId),rigid=new THREE.Group();this.scene.add(rigid);
-    const tree=(x,z,r=5)=>{
-      this.mesh('cylinder',0x776047,x,3.8,z,.55,7.6,.55,rigid);
-      this.mesh('sphere',0x426a3e,x,8.7,z,r,r*.85,r,rigid);
-      this.mesh('sphere',0x547b43,x-r*.4,10.3,z-.9,r*.72,r*.70,r*.75,rigid);
-    };
     const fence=getWallSegments(this.parkId);
     for(const wall of fence) {
       const count=Math.ceil(wall.length/(park.style==='backyard'?.8:4));
@@ -822,45 +835,31 @@ export class BallparkRenderer {
         // Match the engine-space house row used by the shared facade details
         // and the compatibility picture, reflecting x exactly once here.
         const x=70-i*34,z=108+(i%2)*9,h=5+(i%2)*1.7;
-        this.box([0xc1af8b,0x93a8a1,0xb8a391][i%3],x,h/2,z,19,h,13,rigid);
-        const roof=this.box(0x59635d,x,h+.7,z,21,1.4,15,rigid);roof.rotation.z=(i%2?1:-1)*.04;
         for(const dx of[-6,6])this.box(0x4c6268,x+dx,3,z-6.6,2.4,2.1,.12,rigid);
-        this.box(0x765f49,x,.2,z-9,12,.4,5,rigid);
       }
-      tree(80,75,8);tree(-70,75,8);tree(18,108,6);tree(-38,119,7);
       // Shed and clothesline beyond the short fence.
-      this.box(0x987747,-59,2.1,63,7,4.2,5,rigid);this.box(0x655848,-59,4.3,63,8,.35,6,rigid);
       for(const x of[-72,-57])this.box(0x8c8d78,x,2.5,90,.12,5,.12,rigid);
       this.segment(V(-72,4.4,90),V(-57,4.4,90),.025,0xd0c7ad,rigid);
       for(let i=0;i<5;i++)this.box([0xd5c18e,0x7393a3,0xab6657][i%3],-70+i*2.6,3.6,90,.95,1.6,.035,rigid);
     } else if(park.style==='sandlot') {
-      this.box(0x8c735f,-55,6,119,42,12,18,rigid);this.box(0x5c6965,-55,12.2,119,44,.4,20,rigid);
       for(let i=0;i<4;i++)this.box(0x4c5b57,-70+i*10,5,109.9,6,8,.15,rigid);
       for(const z of[125,130])this.box(0x4d5148,25,.15,z,105,.16,.16,rigid);
       for(let x=-27;x<78;x+=2)this.box(0x776957,x,.08,127.5,.35,.15,7,rigid);
       for(let i=0;i<3;i++){
-        const x=-15+i*31;this.box(i%2?0x99714d:0x7b5345,x,3.8,127.5,27,5.8,5,rigid);
-        this.box(0x574d41,x,.9,127.5,25,.7,5.3,rigid);
+        const x=-15+i*31;
         for(const dx of[-9,9])for(const dz of[-2.8,2.8])this.mesh('sphere',0x343c38,x+dx,.8,127.5+dz,.85,.85,.30,rigid);
       }
-      tree(78,97,5);tree(-91,63,6);
       for(let i=0;i<7;i++)this.box(0x7c805d,60+i*2.3,.6,56+i*.6,1.6,1.2,1.3,rigid);
     } else {
-      this.box(0xa06c55,21,6.5,113,73,13,16,rigid);this.box(0x716a58,21,13.3,113,75,.6,18,rigid);
       for(let i=0;i<12;i++)for(const y of[4,9])this.box(0x547277,-10+i*5.6,y,104.9,2.5,2.7,.15,rigid);
-      this.box(0x87735a,21,1.8,103.5,6,3.6,2,rigid);
       this.box(0x696f6b,-63,.025,45,25,.05,32,rigid);
       for(const z of[33,57]){this.mesh('cylinder',0x84938b,-63,2.3,z,.1,4.6,.1,rigid);this.box(0xd2d4ba,-63,4.3,z,2.8,1.8,.12,rigid);this.box(0xa65c3d,-63,3.7,z-.5,.9,.07,.8,rigid);}
       for(const x of[62,75])this.mesh('cylinder',0x5b7974,x,2.1,68,.13,4.2,.13,rigid);
       this.box(0x607e75,68.5,4.2,68,13.4,.16,.16,rigid);
       for(const x of[65,71]){this.box(0x867451,x,1.1,68,2,.15,.7,rigid);for(const dx of[-.8,.8])this.box(0x9aab9e,x+dx,2.65,68,.035,3.1,.035,rigid);}
-      tree(82,84,7);tree(-82,82,6);
     }
     const z=fieldRadius(0,this.parkId)+7;
-    this.box(0x324c3e,0,6.2,z,17,6.5,.45,rigid);
-    for(const x of[-7,7])this.box(0x665b44,x,3,z,.35,6,.35,rigid);
-    // A dark backing, outside the playing surface, keeps pitch flight readable.
-    this.box(0x2c4836,0,2,z-2,18,4,.3,rigid);
+    // Neighborhood buildings, trees and board now come from shared solids.
     this.batchWorld(rigid);
     this.board=canvasTexture(1024,400,()=>{});
     const screen=new THREE.Mesh(new THREE.PlaneGeometry(16,5.4),new THREE.MeshBasicMaterial({map:this.board.texture}));
@@ -893,11 +892,21 @@ export class BallparkRenderer {
 
   buildExteriorProps() {
     const rigid = new THREE.Group(); this.scene.add(rigid);
-    this.exteriorProps = getExteriorProps(this.parkId);
+    const polygonGeometry=[];
+    this.exteriorProps = [...getExteriorProps(this.parkId), ...getLegacyExteriorProps(this.parkId), ...getOutfieldStandSurfaces(this.parkId)];
     for (const prop of this.exteriorProps) {
+      if(prop.shape==='polygon'){
+        const vertices=[];for(let i=1;i<prop.points.length-1;i++)for(const p of[prop.points[0],prop.points[i+1],prop.points[i]])vertices.push(-p.x,p.y,p.z);
+        const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.computeVertexNormals();
+        rigid.add(new THREE.Mesh(geometry,this.material(prop.color)));polygonGeometry.push(geometry);continue;
+      }
       const x = -prop.x;
-      if (prop.shape === 'sphere') {
-        this.mesh('sphere', prop.color, x, prop.y, prop.z, prop.radius, prop.radius, prop.radius, rigid);
+      if (prop.shape === 'sphere' || prop.shape === 'ellipsoid') {
+        this.mesh('sphere', prop.color, x, prop.y, prop.z, prop.radiusX??prop.radius, prop.radiusY??prop.radius, prop.radiusZ??prop.radius, rigid);
+        continue;
+      }
+      if (prop.shape === 'cylinder') {
+        this.mesh('cylinder', prop.color, x, prop.y, prop.z, prop.radius, prop.height, prop.radius, rigid);
         continue;
       }
       // These are the exact collision volumes, with only the normal view mirror.
@@ -910,13 +919,15 @@ export class BallparkRenderer {
         }
         this.box(0x525f55, x, bottom + .55, front, 1.1, 1.1, .04, rigid);
       }
-      if (prop.kind === 'bleachers') for (let col = -5; col <= 5; col++) {
-        this.box(0xb5b6a1, x + col * 1.9, prop.y + prop.height / 2 + .015, prop.z, 1.55, .025, 1.4, rigid);
+      if (prop.kind === 'bleachers') for (let col = 0, count=Math.max(1,Math.floor(prop.width/1.9)); col < count; col++) {
+        this.box(0xb5b6a1, x + ((col+.5)/count-.5)*prop.width, prop.y + prop.height / 2 + .015, prop.z, Math.min(1.55,prop.width/count-.1), .025, Math.min(1.4,prop.depth-.1), rigid);
       }
       if (prop.kind === 'sign') this.sign(getPark(this.parkId).shortName.toUpperCase(), x, prop.y, prop.z - prop.depth / 2 - .025,
         prop.width * .94, prop.height * .72, '#eaddb9', prop.color);
     }
     this.exteriorMesh = this.batchWorld(rigid); this.exteriorMesh.name = 'home-run-exterior';
+    this.exteriorMesh.material.side=THREE.DoubleSide;
+    for(const geometry of polygonGeometry)geometry.dispose();
   }
 
   // Scenic detail is built once per venue. Each quality tier is one indexed,
@@ -1021,7 +1032,7 @@ export class BallparkRenderer {
     // A dark batter's eye keeps the ball readable against the center-field park.
     const eyeZ = this.parkId !== 'harbor' ? Math.max(...getWallSegments(this.parkId).flatMap(s=>[s.a.z,s.b.z])) + 2 : 116.9;
     if(stadium?.batterEye!==false){
-      this.box(0x112c2a, 0, 5.0, eyeZ, 25, 8.2, .8, rigid);
+      if(stadium)this.box(0x112c2a, 0, 5.0, eyeZ, 25, 8.2, .8, rigid);
       for (const x of [-12.6,12.6]) this.box(0x53635b, x, 5.0, eyeZ-.1, .18, 8.5, .9, rigid);
     }
     if(stadium)for(const marker of getPark(this.parkId).dimensions){
@@ -1086,9 +1097,10 @@ export class BallparkRenderer {
 
   updateEffects(state,menu,time) {
     let count=0;
-    if(!menu)for(const runner of state?.runners||[]) {
-      if(runner.out||runner.scored||(state?.brawl && ['brawl','result'].includes(state.phase) && runner.playerId===state.brawl.batter.id))continue;
-      const sliding=runner.sliding||(runner.targetBase>1&&runner.pathPosition<runner.targetBase&&runner.pathPosition>runner.targetBase-.065);
+    if(!menu)for(const original of state?.runners||[]) {
+      const runner=presentationRunner(state,original);
+      if(!runner||(state?.brawl && ['brawl','result'].includes(state.phase) && runner.playerId===state.brawl.batter.id))continue;
+      const sliding=runner.retired?runner.retiredSlide>.4:runner.sliding||time<(runner.slideUntil??-1);
       const moving=Math.hypot(runner.x-(runner.prevX??runner.x),runner.z-(runner.prevZ??runner.z))>.002;
       if(!sliding&&!moving)continue;
       const total=sliding?10:3,phase=time*2.5+(runner.number||runner.id||1)*.37;
@@ -1214,8 +1226,8 @@ export class BallparkRenderer {
 
   // Fade only the actual baserunner instance. Templates, defenders and the
   // celebration rig may share the same geometry and original uniform material.
-  setRunnerOpacity(model, value) {
-    const opacity = normalizeRunnerOpacity(value);
+  setRunnerOpacity(model, value, fade = 1) {
+    const opacity = normalizeRunnerOpacity(value) * clamp(fade, 0, 1);
     if (model.runnerOpacity === opacity) return;
     if (!model.runnerMaterials && opacity < 1) {
       model.runnerMaterials = new Map(); model.runnerBindings = [];
@@ -1562,6 +1574,51 @@ export class BallparkRenderer {
     this.ballMark.rotation.x = -Math.PI / 2; this.scene.add(this.ballMark);
     this.runnerSelection = new THREE.Mesh(new THREE.RingGeometry(.43, .52, 24), new THREE.MeshBasicMaterial({ color: 0x89d9dc, transparent: true, opacity: .9, side: THREE.DoubleSide, depthWrite: false }));
     this.runnerSelection.rotation.x = -Math.PI / 2; this.runnerSelection.visible = false; this.scene.add(this.runnerSelection);
+    this.buildPlayCues();
+  }
+
+  buildPlayCues() {
+    const ring=(inside,outside,color)=>{
+      const object=new THREE.Mesh(new THREE.RingGeometry(inside,outside,24),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.75,side:THREE.DoubleSide,depthWrite:false}));
+      object.rotation.x=-Math.PI/2;object.visible=false;this.scene.add(object);return object;
+    };
+    this.throwTarget=ring(.78,.92,0xf2cd83);
+    this.bagFlashes=Array.from({length:4},()=>ring(.37,.51,0x9ce0cf));
+    this.callRing=ring(.50,.63,0xf2cd83);
+    this.throwRouteData=new Float32Array(6);
+    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(this.throwRouteData,3).setUsage(THREE.DynamicDrawUsage));
+    this.throwRoute=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0xe7c887,transparent:true,opacity:.40,depthWrite:false}));
+    this.throwRoute.frustumCulled=false;this.throwRoute.visible=false;this.scene.add(this.throwRoute);
+    this.callCard=canvasTexture(256,72,()=>{});this.callCardKey='';
+    this.callLabel=new THREE.Sprite(new THREE.SpriteMaterial({map:this.callCard.texture,transparent:true,depthTest:false,depthWrite:false}));
+    this.callLabel.renderOrder=8;this.callLabel.visible=false;this.scene.add(this.callLabel);
+  }
+
+  updatePlayCues(state, options) {
+    const cues=fieldCues(state,options);
+    this.throwTarget.visible=!!cues?.target&&cues.guidance;
+    this.throwRoute.visible=!!cues?.route&&cues.guidance;
+    if(this.throwTarget.visible){this.throwTarget.position.set(-cues.target.x,.055,cues.target.z);this.throwTarget.scale.setScalar(1+Math.sin(state.time*7)*.08);}
+    if(this.throwRoute.visible){const {from,to}=cues.route;this.throwRouteData.set([-from.x,.055,from.z,-to.x,.055,to.z]);this.throwRoute.geometry.attributes.position.needsUpdate=true;}
+    for(let i=0;i<4;i++){
+      const flash=this.bagFlashes[i],arrival=cues?.arrivals[i];flash.visible=!!arrival;
+      if(arrival){flash.position.set(-arrival.point.x,.065,arrival.point.z);flash.scale.setScalar(1+arrival.age*1.5);flash.material.opacity=.8*(1-arrival.age/.6);}
+    }
+    const call=cues?.outcome;this.callLabel.visible=this.callRing.visible=!!call;
+    if(!call)return;
+    const point=call.point||BASES[call.base];if(!point){this.callLabel.visible=this.callRing.visible=false;return;}
+    const safe=call.call==='safe',ink=safe?'#afe4d4':'#f1cb91';
+    const label=`${call.type==='tag'?'TAG · ':call.type==='force'?'FORCE · ':''}${safe?'SAFE':'OUT'}`;
+    if(label!==this.callCardKey){
+      const c=this.callCard.ctx;c.clearRect(0,0,256,72);c.fillStyle='rgba(14,29,27,.86)';c.fillRect(0,0,256,72);
+      c.fillStyle=ink;c.fillRect(0,0,5,72);c.font='bold 29px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(label,132,37,236);
+      this.callCard.texture.needsUpdate=true;this.callCardKey=label;
+    }
+    this.callLabel.position.set(-point.x,1.95,point.z);
+    const metresPerPixel=2*this.camera.position.distanceTo(this.callLabel.position)*Math.tan(this.camera.fov*Math.PI/360)/Math.max(1,this.height);
+    this.callLabel.scale.set(metresPerPixel*92,metresPerPixel*26,1);this.callLabel.material.opacity=call.opacity;
+    this.callRing.position.set(-point.x,.075,point.z);this.callRing.scale.setScalar(1+Math.min(call.age,.45)*1.1);
+    this.callRing.material.color.set(ink);this.callRing.material.opacity=Math.max(0,.75*(1-call.age/1.4));
   }
 
   setQuality(quality) { this.quality = normalizeGraphicsQuality(quality); this.applySceneryQuality(); this.adaptiveScale = 1; this.pendingScale = null; this.resize(true); }
@@ -1635,7 +1692,7 @@ export class BallparkRenderer {
     const phase = state?.phase || 'ready', brawl = !menu && presentationBrawl(state);
     // Optional property chains require a null absent scene, not boolean false.
     const celebration = menu ? null : presentationCelebration(state, options), replay = !!options.replay?.active;
-    const shot = !menu && broadcastShot(state, this.width < this.height, options);
+    const shot = !menu && (tagReplayShot(state, this.width < this.height, options) || broadcastShot(state, this.width < this.height, options));
     const revision = broadcastRevision(state, options, shot), cut = this.broadcastKey != null && this.broadcastKey !== revision;
     if (cut) { this.trailLength = 0; this.lastTick = -1; }
     this.broadcastKey = revision;
@@ -1719,6 +1776,8 @@ export class BallparkRenderer {
         const base = throwData?.base ?? state.play.throwBase ?? state.play.queuedBase ?? 1, target = throwData?.to || BASES[base] || BASES[1];
         direction = Math.atan2(-target.x - x, target.z - z);
       }
+      const close=state?.closePlay,tagging=close?.type==='tag'&&close.fielderId===p.id&&t>=(close.tagAt??close.at)&&t<(close.tagAt??close.at)+.34;
+      if(tagging&&close.point)direction=Math.atan2(-close.point.x-x,close.point.z-z);
       this.pose(model, x, z, state, { moving, facing: direction, role: actorRole, actor, index: this.models.size });
       model.group.visible = true;
       model.heldBall.visible = pitcher && !fielding && ['ready', 'windup'].includes(phase);
@@ -1730,6 +1789,10 @@ export class BallparkRenderer {
       if (source && throwData?.kind !== 'carry' && state?.play?.stage === 'throw' && t - (throwData?.startedAt ?? t) < .05) {
         const from = throwData?.from;
         if (from) this.reachHand(model, hand === 'L' ? 'left' : 'right', V(-from.x, from.y, from.z));
+      }
+      if(tagging&&close.point){
+        const runner=state.runners?.find(r=>r.id===close.runnerId),low=runner?.sliding||runner?.outSliding||t<(runner?.slideUntil??-1);
+        this.reachHand(model,model.gloveSide,V(-close.point.x,low?.26:.70,close.point.z));
       }
       if (model.frontLabel) { const near = this.camera.position.distanceTo(model.group.position) < 52; model.frontLabel.visible = model.backLabel.visible = near; }
     }
@@ -1753,18 +1816,18 @@ export class BallparkRenderer {
 
     const runners = state?.runners || [];
     for (let i = 0; i < Math.max(runners.length, this.runnerModels.length); i++) {
-      const runner = runners[i];
+      const original = runners[i], runner=presentationRunner(state,original);
       if (runner && this.runnerModels[i]?.identityKey !== this.playerKey(!homeDefense,runner.number||1,false,'runner','R',runner)) { this.releaseModel(this.runnerModels[i]); this.runnerModels[i] = this.player(!homeDefense,runner.number||1,false,'runner','R',runner); }
       const model = this.runnerModels[i]; if (!model) continue;
-      model.group.visible = !!runner && !runner.out && !runner.scored && !menu && !celebration && (!brawl || runner.playerId !== state.brawl.batter.id);
+      model.group.visible = !!runner && !menu && !celebration && (!brawl || runner.playerId !== state.brawl.batter.id);
       if (runner) {
         this.numberPlayer(model, runner.number || 1);
-        this.setRunnerOpacity(model, options.runnerOpacity);
+        this.setRunnerOpacity(model, options.runnerOpacity, runner.presentationOpacity ?? 1);
         const x = -mix(runner.prevX ?? runner.x, runner.x || 0, alpha), z = mix(runner.prevZ ?? runner.z, runner.z || 0, alpha);
         const dx = -(runner.x - (runner.prevX ?? runner.x)), dz = runner.z - (runner.prevZ ?? runner.z);
         const moving = Math.hypot(dx, dz) > .0005;
         const target = BASES[runner.targetBase ?? Math.min(4, (runner.fromBase || 0) + 1)];
-        const direction = moving ? Math.atan2(dx, dz) : model.facing || (target ? Math.atan2(-target.x - x, target.z - z) : 0);
+        const direction = runner.displayFacing ?? (moving ? Math.atan2(dx, dz) : model.facing || (target ? Math.atan2(-target.x - x, target.z - z) : 0));
         this.pose(model, x, z, state, { moving, facing: direction, role: 'runner', actor: runner, index: i });
         if (model.frontLabel) { const near = this.camera.position.distanceTo(model.group.position) < 52; model.frontLabel.visible = model.backLabel.visible = near; }
       }
@@ -1797,12 +1860,14 @@ export class BallparkRenderer {
         const spin=(state.time-state.pitch.releaseAt)*TAU*flutter.spinRps;
         this.ball.rotation.set(.35+spin*.24,spin,.7+spin*.16);
       }else this.ball.rotation.set(t * 12, t * 16, t * 8);
-      if (state?.play?.stage === 'held') {
-        const holder = state.play.fielder === 'C' ? this.catcher : this.models.get(String(state.play.fielder));
+      const possession = possessionFielder(state);
+      if (possession && fielding) {
+        const holder = possession.id === 'C' ? this.catcher : this.models.get(String(possession.id));
         if (holder) {
           holder.group.updateMatrixWorld(true);
           const transferAge = t - (state.play.heldAt ?? t);
-          (transferAge < .14 ? holder[`${holder.gloveSide}Hand`] : holder[holder.hand === 'L' ? 'leftHand' : 'rightHand']).getWorldPosition(this.ball.position);
+          const call=state.closePlay,tagging=call?.type==='tag'&&call.fielderId===possession.id&&t>=(call.tagAt??call.at)&&t<(call.tagAt??call.at)+.34;
+          (transferAge < .14 || tagging ? holder[`${holder.gloveSide}Hand`] : holder[holder.hand === 'L' ? 'leftHand' : 'rightHand']).getWorldPosition(this.ball.position);
         }
       }
       // A modest visual ball scale keeps it legible on a phone; physics radius is unchanged.
@@ -1845,9 +1910,10 @@ export class BallparkRenderer {
     this.aimRing.visible = !menu && !brawl && !fielding && !replay && !['half', 'final', 'result'].includes(phase);
     const aimArea = options.batting === false ? PITCH_AIM_AREA : AIM_AREA;
     this.aimRing.position.set(-(aim.x || 0) * aimArea.x, aimArea.centerY + (aim.y || 0) * aimArea.y, -.045);
-    const fielder = fielders.find(p => p.hasBall) || fielders.find(p => p.id === state?.play?.fielder);
+    const fielder = possessionFielder(state);
     this.selection.visible = !menu && fielding && !replay && !state?.homeRun && !!fielder;
     if (fielder) this.selection.position.set(-fielder.x, .035, fielder.z);
+    this.updatePlayCues(state, options);
     if (!menu) this.updateBoard(state);
     this.updateEffects(state, menu, t);
     this.renderer.render(this.scene, this.camera);

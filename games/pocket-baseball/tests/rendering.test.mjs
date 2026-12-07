@@ -122,6 +122,52 @@ test('lead runner stays visible and selected before the pitch', () => {
   assert.equal(renderer.runnerSelection.position.x,-18.2);
 });
 
+test('an out remains visible in both pictures through the slide and exit without remaining selectable', () => {
+  const renderer=scene(),software=new CompatibilityRenderer(canvas()),state=pitchState(),batter=getRoster(0,state).lineup[0];
+  Object.assign(state,{phase:'result',time:4,phaseTime:0,play:{stage:'held',fielder:'SS',outs:[{runnerId:9,type:'tag',base:2,time:4}],hitAt:1},
+    closePlay:{id:'tag-nine',runnerId:9,base:2,type:'tag',call:'out',at:4,point:{x:.5,z:38.3}},
+    runners:[{...batter,id:9,playerId:batter.id,x:.5,z:38.3,prevX:.54,prevZ:38.26,targetBase:2,pathPosition:1.98,out:true,outAt:4,outX:.5,outZ:38.3,outBase:2,outType:'tag',outSliding:true,outFacingX:-1,outFacingZ:1}]});
+  const before=JSON.stringify(state),painted=[],draw=software.drawRunner.bind(software);
+  software.drawRunner=(actor,...args)=>{painted.push(actor);return draw(actor,...args);};
+  renderer.render(state,1/60,{selectedRunnerId:9,runnerOpacity:1});software.render(state,1/60,{selectedRunnerId:9,runnerOpacity:1});
+  assert.equal(renderer.runnerModels[0].group.visible,true);assert.equal(renderer.runnerSelection.visible,false);
+  assert.equal(painted.length,1);assert.equal(painted[0].out,true);assert.equal(painted[0].retiredSlide,1);
+  assert.equal(renderer.callLabel.visible,true);assert.equal(JSON.stringify(state),before);
+  state.time=6;renderer.render(state,1/60,{runnerOpacity:1});
+  assert.notEqual(renderer.runnerModels[0].group.position.x,-.5,'retired runner should jog toward the dugout');
+  state.time=30;painted.length=0;renderer.render(state,1/60,{});software.render(state,1/60,{});
+  assert.equal(renderer.runnerModels[0].group.visible,false);assert.equal(painted.length,0);
+});
+
+test('settled possession keeps a tag ball in the glove and remains frozen when replay is paused', () => {
+  const renderer=scene(),software=new CompatibilityRenderer(canvas()),state=pitchState();
+  const fielder=state.fielders.find(f=>f.id==='SS');
+  Object.assign(fielder,{x:.6,z:38.5,prevX:.6,prevZ:38.5,hasBall:true,action:'tag',actionStartedAt:4,actionUntil:4.32});
+  Object.assign(state,{phase:'result',time:4.12,play:{stage:'settled',fielder:'SS',heldAt:3.5,throwBase:2},
+    closePlay:{id:'settled-tag',runnerId:9,fielderId:'SS',base:2,type:'tag',call:'out',at:4,tagAt:4,point:{x:0,z:38.6}},
+    runners:[{id:9,x:0,z:38.6,out:true,outAt:4,outSliding:true,outX:0,outZ:38.6,outBase:2}]});
+  Object.assign(state.ball,{x:.6,y:1.4,z:38.5,prevX:.6,prevY:1.4,prevZ:38.5,visible:true});
+  const before=JSON.stringify(state),options={replay:{active:true,camera:'tag',revision:1,playing:false},paused:true};
+  renderer.render(state,1/60,options);
+  const model=renderer.models.get('SS'),glove=new THREE.Vector3();model[`${model.gloveSide}Hand`].getWorldPosition(glove);
+  assert(renderer.ball.position.distanceTo(glove)<1e-9,'settlement must not detach the ball to the fielder center');
+  const position=renderer.ball.position.clone(),opacity=renderer.callLabel.material.opacity;
+  renderer.render(state,.08,options);
+  assert(renderer.ball.position.distanceTo(position)<1e-9);assert.equal(renderer.callLabel.material.opacity,opacity);
+  software.render(state,1/60,options);
+  const point=state.closePlay.point,facing=Math.atan2(fielder.x-point.x,point.z-fielder.z);
+  const targeted=software.person(fielder,state,true,'fielder',facing),untargeted=software.person(fielder,{...state,closePlay:null},true,'fielder',facing);
+  const gloveDistance=hands=>{const hand=hands[hands.gloveHand];return Math.hypot(hand.x-point.x,hand.y-.26,hand.z-point.z);};
+  assert(gloveDistance(targeted)<gloveDistance(untargeted),'Canvas glove must reach toward the recorded tag point');
+  let attachedBall=false;const person=software.person.bind(software),project=software.project.bind(software);
+  const held={left:{x:.143,y:.251,z:38.617},right:{x:.3,y:1.1,z:38.4},gloveHand:'left',throwingHand:'right'};
+  software.person=(actor,...args)=>actor.id==='SS'?held:person(actor,...args);
+  software.project=(x,y,z)=>{if(x===held.left.x&&y===held.left.y&&z===held.left.z)attachedBall=true;return project(x,y,z);};
+  software.render(state,1/60,options);
+  assert.equal(attachedBall,true,'Canvas must use the same possessed-ball attachment after settlement');
+  assert.equal(JSON.stringify(state),before);
+});
+
 test('shared animation poses remain finite and do not mutate simulation state', () => {
   const state=pitchState();state.phase='live';state.play={stage:'throw',receiver:'SS',fielder:'C',throw:{elapsed:.4,duration:.6,startedAt:.6}};
   const before=JSON.stringify(state);

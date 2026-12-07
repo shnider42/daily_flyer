@@ -88,7 +88,10 @@ test('a bases-loaded walk scores exactly one run and shifts all forced runners',
 test('a foul with two strikes leaves the batter alive and runners in place', () => {
   const game = new BaseballGame({ seed: 1 });
   patch(game, s => { s.strikes = 2; s.bases = [runner(9), null, null]; });
-  knownContact(game, { offset: -0.18 }); advance(game, s => s.phase === 'result');
+  knownContact(game, { offset: -0.18 });
+  // This rule fixture needs an uncaught foul, regardless of tuned exit speed.
+  for (const fielder of game.state.fielders) Object.assign(fielder, { x: 30, z: 35, prevX: 30, prevZ: 35, speed: 0 });
+  advance(game, s => s.phase === 'result');
   assert.equal(game.state.result.kind, 'foul'); assert.equal(game.state.strikes, 2);
   assert.equal(game.state.outs, 0); assert.equal(game.state.bases[0].id, 9);
 });

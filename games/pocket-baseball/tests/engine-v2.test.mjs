@@ -118,7 +118,8 @@ test('hold stops at the upcoming bag and retreat returns to the last touched bas
   assert.equal(batter.targetBase, 2);
   assert.equal(g.command({ type: 'run', runnerId: batter.id, action: 'retreat' }), true);
   assert.equal(batter.targetBase, 1);
-  advance(g, () => batter.safe && batter.base === 1, 4);
+  // A leading foot may touch during the final slide; also let the body stop.
+  advance(g, () => batter.safe && batter.base === 1 && Math.abs(batter.pathPosition - 1) < 1e-8, 4);
   assert.equal(batter.out, false); assert.equal(batter.pathPosition, 1);
 });
 

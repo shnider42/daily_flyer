@@ -2,7 +2,8 @@
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const meaningful = new Set(['hit', 'homeRun', 'catch', 'groundout', 'fieldersChoice', 'doublePlay', 'sacrificeFly', 'sacrificeBunt', 'error', 'groundRuleDouble', 'stolenBase', 'caughtStealing', 'pickoff', 'pickoffSafe']);
-export const REPLAY_CAMERAS = Object.freeze(['broadcast', 'ball', 'field']);
+export const REPLAY_CAMERAS = Object.freeze(['broadcast', 'ball', 'field', 'tag']);
+export const REPLAY_SPEEDS = Object.freeze([.25, .5, 1, 2]);
 
 function pick(source, keys) {
   if (!source) return null;
@@ -16,7 +17,7 @@ function pick(source, keys) {
 const point = source => pick(source, ['x', 'y', 'z']);
 const copyList = value => Array.isArray(value) ? value.map(item => Array.isArray(item) ? [...item] : item) : [];
 const actorKeys = ['id', 'playerId', 'clubId', 'side', 'number', 'name', 'position', 'role', 'bats', 'hand', 'throws', 'delivery'];
-const motionKeys = ['x', 'y', 'z', 'prevX', 'prevY', 'prevZ', 'speed', 'base', 'fromBase', 'targetBase', 'pathPosition', 'leadDistance', 'lead', 'safe', 'out', 'scored', 'stealing', 'stealQueued', 'tagRequired', 'tagQueued', 'sliding', 'hasBall', 'action', 'actionStartedAt', 'actionUntil'];
+const motionKeys = ['x', 'y', 'z', 'prevX', 'prevY', 'prevZ', 'speed', 'base', 'fromBase', 'targetBase', 'pathPosition', 'leadDistance', 'lead', 'safe', 'out', 'scored', 'stealing', 'stealQueued', 'tagRequired', 'tagQueued', 'sliding', 'slideStartedAt', 'slideUntil', 'slideQuality', 'slideBase', 'outAt', 'outX', 'outZ', 'outBase', 'outType', 'outSliding', 'outFacingX', 'outFacingZ', 'hasBall', 'action', 'actionStartedAt', 'actionUntil'];
 const appearanceKeys = ['skin', 'hair', 'hairStyle', 'facialHair', 'headShape', 'build', 'height', 'face', 'faceWidth', 'jaw', 'nose', 'brow', 'eyes', 'accessory', 'glasses', 'cap', 'capTrim', 'helmet', 'sleeves', 'socks', 'shoes', 'shirt', 'jersey', 'trim', 'pants', 'accent', 'scale', 'body', 'bodyType', 'freckles', 'hairBuns', 'pompadour', 'rainbow', 'ponytail', 'wheelchair', 'noCap', 'wordmark', 'uniformStyle', 'pinstripe', 'eyeBlack', 'highSocks', 'sockColor', 'sleeveSide', 'sleeveColor', 'wristband', 'battingStance'];
 
 function actorIdentity(actor, cache) {
@@ -31,7 +32,35 @@ function actorIdentity(actor, cache) {
 }
 
 function captureActor(actor, cache) {
-  return actor ? { ...actorIdentity(actor, cache), ...pick(actor, motionKeys), target: point(actor.target) } : null;
+  return actor ? { ...actorIdentity(actor, cache), ...pick(actor, motionKeys), target: point(actor.target),
+    touchedAt: actor.touchedAt ? Object.freeze(Object.fromEntries([1, 2, 3, 4].filter(base => Number.isFinite(actor.touchedAt[base])).map(base => [base, actor.touchedAt[base]]))) : undefined } : null;
+}
+
+function captureClosePlay(play) {
+  if (!play) return null;
+  const evidence = { ...pick(play, ['id', 'runnerId', 'runnerName', 'fielderId', 'base', 'type', 'call', 'at', 'tagAt', 'touchAt', 'touchRecorded', 'margin', 'reviewable', 'status', 'reviewed', 'challengeSide', 'detail']), point: point(play.point) };
+  // The on-field call remains the only advertised verdict before a review.
+  if (play.reviewed) evidence.correctCall = play.correctCall;
+  return evidence;
+}
+
+/** Shared policy for the result card and replay; authority still validates commands. */
+export function closePlayReviewState(state, { online = false, localSide = state?.options?.localSide ?? 0 } = {}) {
+  const play = state?.phase === 'result' ? state.closePlay : null;
+  if (!play) return { show: false, canChallenge: false, title: '', detail: '' };
+  const base = ['HOME', '1ST', '2ND', '3RD', 'HOME'][play.base] || 'BASE';
+  const reviewed = play.reviewed === true;
+  const verdict = reviewed ? play.correctCall || play.call : play.call;
+  const challengeSide = play.challengeSide ?? (play.call === 'out' ? state.battingSide : 1 - state.battingSide);
+  const canChallenge = !online && play.reviewable === true && !reviewed && challengeSide === localSide;
+  const title = reviewed ? `${play.status === 'overturned' ? 'OVERTURNED' : 'CALL CONFIRMED'} · ${String(verdict).toUpperCase()}` :
+    `${String(play.call).toUpperCase()} AT ${base} · ${play.type === 'force' ? 'FORCE' : 'TAG'}`;
+  let detail = `${play.runnerName || 'Runner'} · ${play.type === 'force' ? 'Force play' : 'Tag play'} at ${base.toLowerCase()}.`;
+  if (reviewed) detail = play.detail || `${verdict === 'safe' ? 'The runner reached the bag first.' : 'The play was completed before the runner reached the bag.'}`;
+  else if (canChallenge) detail += ' Close call. Replay or challenge before the next pitch.';
+  else if (online && play.reviewable && challengeSide === localSide) detail += ' Replay available. Challenges are solo only.';
+  else detail += ' Watch the recorded play from the base camera.';
+  return { show: true, canChallenge, title, detail, reviewed, verdict, base, type: play.type };
 }
 
 function captureContext(state) {
@@ -50,7 +79,7 @@ function capture(state, context, cache) {
     flutter: Number.isFinite(state.pitch.flutter?.spinRps) ? {spinRps:state.pitch.flutter.spinRps} : undefined,
   } : null;
   const play = state.play ? {
-    ...pick(state.play, ['stage', 'kind', 'ballKind', 'hitAt', 'contactAt', 'age', 'fair', 'fielder', 'receiver', 'heldAt', 'throwBase', 'queuedBase', 'catchAt', 'caught', 'catchFielder', 'maxDistance', 'bunt']),
+    ...pick(state.play, ['stage', 'kind', 'ballKind', 'hitAt', 'contactAt', 'age', 'fair', 'fielder', 'receiver', 'heldAt', 'throwBase', 'queuedBase', 'transferUntil', 'catchAt', 'caught', 'catchFielder', 'maxDistance', 'bunt']),
     batter: actorIdentity(state.play.batter, cache),
     throw: state.play.throw ? { ...pick(state.play.throw, ['startedAt', 'elapsed', 'duration', 'kind', 'base']), from: point(state.play.throw.from), to: point(state.play.throw.to) } : null,
   } : null;
@@ -67,7 +96,7 @@ function capture(state, context, cache) {
     fielders: (state.fielders || []).map(actor => captureActor(actor, cache)),
     runners: (state.runners || []).map(actor => captureActor(actor, cache)),
     bases: (state.bases || [null, null, null]).map(actor => captureActor(actor, cache)),
-    pitch, play, homeRun,
+    pitch, play, homeRun, closePlay: captureClosePlay(state.closePlay),
     swing: state.swing ? { ...pick(state.swing, ['time', 'power', 'bunt']), aim: point(state.swing.aim) } : null,
     result: pick(state.result, ['title', 'detail', 'kind', 'bases', 'runs', 'distance', 'outsOnPlay', 'winner']),
     lastContact: pick(state.lastContact, ['timing', 'timingLabel', 'quality', 'exitVelocity', 'launchAngle', 'distance', 'foul', 'bunt']),
@@ -98,7 +127,7 @@ export class ReplayRecorder {
   }
   reset() {
     this.frames = []; this.clip = null; this.key = null; this.resultKey = null;
-    this.lastTime = -Infinity; this.context = null; this.identities = new Map(); this.lastPhase = null;
+    this.lastTime = -Infinity; this.context = null; this.identities = new Map(); this.lastPhase = null; this.lastClosePlayId = null; this.tailUntil = null;
   }
   observe(state) {
     if (!state || !Number.isFinite(state.time)) return null;
@@ -106,7 +135,7 @@ export class ReplayRecorder {
     const key = playKey(state), resultKey = replayResultKey(state);
     if (key !== this.key || state.phase === 'ready' && this.lastPhase !== 'ready') {
       this.frames = []; this.clip = null; this.resultKey = null; this.identities.clear();
-      this.key = key; this.context = captureContext(state); this.lastTime = -Infinity;
+      this.key = key; this.context = captureContext(state); this.lastTime = -Infinity; this.lastClosePlayId = null; this.tailUntil = null;
     }
     // A fresh network packet can replace a short extrapolated segment. Trim that
     // segment before sampling again so seeking always searches ordered frames.
@@ -118,14 +147,25 @@ export class ReplayRecorder {
     const phaseChanged = this.lastPhase !== state.phase;
     this.lastPhase = state.phase;
     if (!['windup', 'pitch', 'live', 'result'].includes(state.phase)) return this.clip;
-    if (this.resultKey === resultKey && resultKey) return this.clip;
+    if (this.clip?.closePlay?.id === state.closePlay?.id && state.closePlay?.reviewed) this.refreshReview(state);
+    const extending = this.resultKey === resultKey && resultKey;
+    if (extending && (!Number.isFinite(this.tailUntil) || state.time > this.tailUntil + 1 / this.hz)) {
+      this.tailUntil = null;
+      return this.clip;
+    }
     if (state.phase === 'result' && !meaningful.has(state.result?.kind)) return null;
-    if (state.time - this.lastTime >= 1 / this.hz - 1e-6 || phaseChanged) {
+    const closePlayChanged = !!state.closePlay && state.closePlay.id !== this.lastClosePlayId;
+    const tailDone = extending && state.time >= this.tailUntil - 1e-6;
+    let sampled = false;
+    if (state.time - this.lastTime >= 1 / this.hz - 1e-6 || phaseChanged || closePlayChanged || tailDone) {
       this.frames.push(capture(state, this.context || captureContext(state), this.identities));
       if (this.frames.length > this.maxFrames) this.frames.splice(0, this.frames.length - this.maxFrames);
       this.lastTime = state.time;
+      this.lastClosePlayId = state.closePlay?.id ?? null;
+      sampled = true;
     }
-    if (resultKey && !homeRunPresentationActive(state)) this.finish(state);
+    if (resultKey && !homeRunPresentationActive(state) && (!this.clip || sampled)) this.finish(state);
+    if (tailDone) this.tailUntil = null;
     return this.clip;
   }
   finish(state) {
@@ -140,10 +180,24 @@ export class ReplayRecorder {
     first = Math.max(0, first - 1);
     const frames = this.frames.slice(first), duration = frames.at(-1).time - frames[0].time;
     if (duration < .15) return null;
+    if (key !== this.resultKey) this.tailUntil = state.closePlay && !state.closePlay.reviewed ? state.time + .7 : null;
     this.resultKey = key;
-    this.clip = { id: key, kind: state.result.kind, title: state.result.title, homeRunId: state.homeRun?.id ?? null,
+    const closePlay = captureClosePlay(state.closePlay);
+    this.clip = { id: key, kind: state.result.kind, title: state.result.title, homeRunId: state.homeRun?.id ?? null, closePlay,
+      eventAt: closePlay ? clamp(finite(closePlay.at, frames.at(-1).time) - frames[0].time, 0, duration) : null,
       frames, startAt: frames[0].time, endAt: frames.at(-1).time, duration };
     return this.clip;
+  }
+  refreshReview(state) {
+    const key = replayResultKey(state);
+    if (!key || !this.clip || !state.closePlay?.reviewed || this.clip.closePlay?.id !== state.closePlay.id) return false;
+    // A corrected result reuses the original evidence. Never record a replacement
+    // route, regenerate a play, or expose rollback state to a renderer.
+    this.tailUntil = null;
+    if (this.clip.id === key && this.clip.closePlay.reviewed && this.clip.closePlay.status === state.closePlay.status) return true;
+    this.clip = { ...this.clip, id: key, kind: state.result.kind, title: state.result.title, closePlay: captureClosePlay(state.closePlay) };
+    this.resultKey = key;
+    return true;
   }
   availableFor(state) { return this.clip && this.clip.id === replayResultKey(state) ? this.clip : null; }
 }
@@ -175,7 +229,8 @@ export function sampleReplay(clip, elapsed = 0) {
   const a = frames[low], b = frames[Math.min(low + 1, frames.length - 1)], span = b.time - a.time;
   const alpha = span > 0 ? clamp((time - a.time) / span, 0, 1) : 0;
   const actors = key => a[key].map(actor => mixPoint(actor, b[key].find(next => next.id === actor.id && next.playerId === actor.playerId), alpha, { motion: span }));
-  const display = { ...a, time, phaseTime: a.phaseTime + (time - a.time), ball: mixPoint(a.ball, b.ball, alpha), fielders: actors('fielders'), runners: actors('runners') };
+  const display = { ...a, time, phaseTime: a.phaseTime + (time - a.time), ball: mixPoint(a.ball, b.ball, alpha), fielders: actors('fielders'), runners: actors('runners'),
+    closePlay: captureClosePlay(clip.closePlay || a.closePlay) };
   display.ball.prevX = display.ball.x; display.ball.prevY = display.ball.y; display.ball.prevZ = display.ball.z;
   if (a.pitch) display.pitch = { ...a.pitch, elapsed: a.pitch.elapsed + (time - a.time) };
   if (a.play?.throw) display.play = { ...a.play, throw: { ...a.play.throw, elapsed: finite(a.play.throw.elapsed) + (time - a.time) } };
@@ -188,7 +243,9 @@ export class ReplayController {
     if (!clip?.frames?.length || clip.duration <= 0) return false;
     this.clip = clip; this.active = true; this.playing = true; this.automatic = automatic;
     this.elapsed = 0; this.realElapsed = 0; this.camera = REPLAY_CAMERAS.includes(camera) ? camera : 'broadcast';
-    this.speed = automatic ? Math.max(1, clip.duration / 7.5) : 1; this.revision++;
+    this.speed = automatic ? Math.max(1, clip.duration / 7.5) : this.camera === 'tag' ? .5 : 1;
+    if (this.camera === 'tag' && Number.isFinite(clip.eventAt)) this.elapsed = Math.max(0, clip.eventAt - 1.8);
+    this.revision++;
     return true;
   }
   stop() { this.active = false; this.playing = false; this.clip = null; this.elapsed = 0; this.realElapsed = 0; this.automatic = false; this.speed = 1; this.camera = 'broadcast'; }
@@ -202,11 +259,21 @@ export class ReplayController {
     if (this.elapsed >= this.clip.duration) this.playing = false;
     return false;
   }
-  manual() { if (this.automatic && ![.5, 1, 2].includes(this.speed)) this.speed = 1; this.automatic = false; }
+  manual() { if (this.automatic && !REPLAY_SPEEDS.includes(this.speed)) this.speed = 1; this.automatic = false; }
   toggle() { if (!this.active) return; this.manual(); if (this.elapsed >= this.clip.duration) this.seek(0); this.playing = !this.playing; }
   seek(elapsed) { if (!this.active) return; this.manual(); this.elapsed = clamp(finite(elapsed), 0, this.clip.duration); this.revision++; }
+  seekEvent() {
+    if (!this.active || !Number.isFinite(this.clip.eventAt)) return false;
+    // Contact can occur fractionally inside a simulation step. Pause on the
+    // first observed frame after it so possession/out flags show the call too.
+    const evidenceTime = this.clip.startAt + this.clip.eventAt;
+    const recorded = this.clip.frames.find(frame => frame.time >= evidenceTime - 1e-9);
+    this.seek(recorded ? recorded.time - this.clip.startAt : this.clip.eventAt);
+    this.playing = false;
+    return true;
+  }
   setCamera(camera) { if (!this.active || !REPLAY_CAMERAS.includes(camera)) return; this.camera = camera; this.revision++; }
-  setSpeed(speed) { if (!this.active || ![.5, 1, 2].includes(speed)) return; this.speed = speed; this.automatic = false; }
+  setSpeed(speed) { if (!this.active || !REPLAY_SPEEDS.includes(speed)) return; this.speed = speed; this.automatic = false; }
   sample() { return this.active ? sampleReplay(this.clip, this.elapsed) : null; }
   get options() { return this.active ? { active: true, camera: this.camera, time: this.elapsed, progress: this.elapsed / this.clip.duration, revision: this.revision, playing: this.playing } : null; }
 }

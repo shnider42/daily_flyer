@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../public/vendor/three.module.js';
-import { BallparkRenderer } from '../public/renderer.mjs';
+import { BallparkRenderer, outfieldSeatPosition } from '../public/renderer.mjs';
+import { CompatibilityRenderer } from '../public/fallback-renderer.mjs';
 import { BaseballGame } from '../public/engine.mjs';
 import { getRoster } from '../public/rosters.mjs';
 import { PARKS, getWallSegments } from '../public/parks.mjs';
 import { getParkScenery } from '../public/park-scenery.mjs';
+import { getOutfieldStandSurfaces } from '../public/exterior-props.mjs';
 
 // Inspect actual scene/material lifetimes with inert canvas textures. These
 // checks do not stand in for browser rasterization or device GPU measurements.
@@ -166,7 +168,7 @@ test('Maple houses and treehouse accents share the same mirrored location, and W
     return box(color, x, y, z, width, height, depth, ...rest);
   };
   r.mesh = (kind, color, x, y, z, ...rest) => {
-    if (kind === 'cylinder' && color === 0x776047) trunks.push({ x, y, z });
+    if (kind === 'cylinder' && new THREE.Color(color).getHex() === 0x776047) trunks.push({ x, y, z });
     return mesh(kind, color, x, y, z, ...rest);
   };
   r.sign = (text, ...rest) => { if (text === 'IVY & BRICK' && rest[0] === 0 && rest[1] > 18) headers.push(rest); return sign(text, ...rest); };
@@ -182,4 +184,26 @@ test('Maple houses and treehouse accents share the same mirrored location, and W
   r.setPark('wrigley'); assert.equal(headers.length, 1);
   assert.equal(headers[0][1], 20.7);
   r.dispose();
+});
+
+test('outfield seating draws the physical treads once in both backends and places spectators on them', () => {
+  const r=scene(),software=new CompatibilityRenderer(canvas());
+  const key=(x,y,z)=>[x,y,z].map(n=>n.toFixed(3)).join(',');
+  for(const park of ['fenway','wrigley','harbor']){
+    r.setPark(park);software.setPark(park);
+    const surfaces=getOutfieldStandSurfaces(park),painted=software.static.filter(p=>p.colliderId);
+    assert.equal(painted.length,surfaces.length);
+    for(let i=0;i<surfaces.length;i++)assert.deepEqual(painted[i].points,surfaces[i].points);
+    const attribute=r.exteriorMesh.geometry.attributes.position,vertices=new Set();
+    for(let i=0;i<attribute.count;i++)vertices.add(key(attribute.getX(i),attribute.getY(i),attribute.getZ(i)));
+    for(const surface of surfaces)for(const point of surface.points)assert(vertices.has(key(Math.fround(-point.x),Math.fround(point.y),Math.fround(point.z))),`${park} has a collision corner missing from the permanent 3D seating`);
+    const treads=surfaces.filter(p=>p.id.endsWith('-tread'));
+    for(let i=0;i<40;i++){
+      const seat=outfieldSeatPosition(park,i),tread=treads[(i*37)%treads.length];
+      assert.equal(seat.y,tread.points[0].y+.45);
+      assert(seat.x>=Math.min(...tread.points.map(p=>p.x))-1e-6&&seat.x<=Math.max(...tread.points.map(p=>p.x))+1e-6);
+      assert(seat.z>=Math.min(...tread.points.map(p=>p.z))-1e-6&&seat.z<=Math.max(...tread.points.map(p=>p.z))+1e-6);
+    }
+  }
+  r.dispose();software.dispose();
 });

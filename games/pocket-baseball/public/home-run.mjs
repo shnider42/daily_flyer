@@ -1,5 +1,8 @@
 /** Shared post-fence presentation physics. It never awards runs or consumes RNG. */
-import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.11.2';
+import { PARKS, getWallSegments, resolveParkId } from './parks.mjs?v=0.12.0';
+import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.12.0';
+import { getParkScenery } from './park-scenery.mjs?v=0.12.0';
+export { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.12.0';
 
 const BALL_RADIUS = .037;
 const GRAVITY = 9.81;
@@ -12,148 +15,56 @@ const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const length = p => Math.hypot(p.x, p.y, p.z);
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
 const frozen = object => Object.freeze(object);
+const subtract = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const cross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+
+function polygonNormal(points) {
+  const normal = cross(subtract(points[1], points[0]), subtract(points[2], points[0])), size = length(normal);
+  return size > 1e-9 ? { x: normal.x / size, y: normal.y / size, z: normal.z / size } : null;
+}
+
+function boundsFor(prop) {
+  if (prop.shape === 'polygon') return Object.fromEntries(['x', 'y', 'z'].map(axis =>
+    [axis, [Math.min(...prop.points.map(p => p[axis])), Math.max(...prop.points.map(p => p[axis]))]]));
+  const cos = Math.abs(Math.cos(prop.rotation || 0)), sin = Math.abs(Math.sin(prop.rotation || 0));
+  const half = prop.shape === 'box' ? { x: (prop.width * cos + prop.depth * sin) / 2, y: prop.height / 2, z: (prop.depth * cos + prop.width * sin) / 2 }
+    : prop.shape === 'ellipsoid' ? { x: prop.radiusX, y: prop.radiusY, z: prop.radiusZ }
+    : { x: prop.radius, y: prop.shape === 'cylinder' ? prop.height / 2 : prop.radius, z: prop.radius };
+  return Object.fromEntries(['x', 'y', 'z'].map(axis => [axis, [prop[axis] - half[axis], prop[axis] + half[axis]]]));
+}
+
+const COLLISION_PROPS = new Map();
+/** Always-visible solids only; optional trim must never create invisible walls. */
+export function getHomeRunCollisionProps(park = 'harbor') {
+  const id = resolveParkId(park);
+  if (!COLLISION_PROPS.has(id)) {
+    const scenery = getParkScenery(id, 'low').items.filter(item => !item.ground && !item.surfaceOf &&
+      ['box', 'sphere', 'cylinder', 'polygon'].includes(item.kind)).map(item => {
+      const foliage = /tree.*crown|hedge/.test(item.id), roof = /roof|deck|terrace/.test(item.id);
+      return { ...item, shape: item.kind, kind: foliage ? 'tree' : roof ? 'roof' : 'scenery',
+        label: foliage ? 'Tree canopy' : roof ? 'Roof / terrace' : /board|sign/.test(item.id) ? 'Sign / scoreboard' : 'Park structure',
+        restitution: foliage ? .16 : .38, friction: foliage ? .39 : .70,
+        normal: item.kind === 'polygon' ? polygonNormal(item.points) : undefined };
+    }).filter(item => item.shape !== 'polygon' || item.normal);
+    const props = [...getExteriorProps(id), ...getLegacyExteriorProps(id), ...getOutfieldStandSurfaces(id), ...scenery].map(prop =>
+      frozen({ ...prop, normal: prop.shape === 'polygon' ? frozen(prop.normal || polygonNormal(prop.points)) : undefined,
+        bounds: frozen(Object.fromEntries(Object.entries(boundsFor(prop)).map(([axis, extent]) => [axis, frozen(extent)]))) }));
+    COLLISION_PROPS.set(id, frozen(props));
+  }
+  return COLLISION_PROPS.get(id);
+}
+
+function nearSegment(prop, bounds) {
+  const b = prop.bounds;
+  return bounds.x0 <= b.x[1] && bounds.x1 >= b.x[0] && bounds.y0 <= b.y[1] && bounds.y1 >= b.y[0] &&
+    bounds.z0 <= b.z[1] && bounds.z1 >= b.z[0];
+}
 
 /** Unknown modes deliberately do not inherit exhibition celebrations. */
 export function canCelebrateHomeRun(options) {
   return (typeof options === 'string' ? options : options?.mode) === 'exhibition';
 }
 
-function exteriorPosition(park, angle, offset, width, depth) {
-  const direction = { x: Math.sin(angle), z: Math.cos(angle) };
-  let radius = fieldRadius(angle, park) + offset;
-  // Every corner, including the near corner in an asymmetric park, is outside.
-  for (let attempt = 0; attempt < 90; attempt++, radius++) {
-    const x = direction.x * radius, z = direction.z * radius;
-    const clear = [-1, 1].every(sx => [-1, 1].every(sz => {
-      const corner = { x: x + sx * width / 2, z: z + sz * depth / 2 };
-      return Math.hypot(corner.x, corner.z) > fieldRadius(Math.atan2(corner.x, corner.z), park) + 2;
-    }));
-    if (clear) return { x, z };
-  }
-  return { x: direction.x * radius, z: direction.z * radius };
-}
-
-function makeRealParkExterior(park) {
-  const props=[], meta=PARKS[park].stadium;
-  const box=(name,label,kind,x,y,z,width,height,depth,color,restitution=.40,friction=.70)=>
-    props.push(frozen({id:`${park}-${name}`,label,kind,shape:'box',x,y,z,width,height,depth,color,restitution,friction}));
-  const sphere=(name,label,kind,x,y,z,radius,color,restitution=.35,friction=.65)=>
-    props.push(frozen({id:`${park}-${name}`,label,kind,shape:'sphere',x,y,z,radius,color,restitution,friction}));
-  const board=meta.board, boardBottom=board.y-board.height/2;
-  box('scoreboard','Scoreboard','scoreboard',board.x,board.y,board.z,board.width,board.height,board.depth,
-    park==='shea'?'#254c83':park==='pnc'?'#253e37':'#394941',.50,.78);
-  for(const side of[-1,1])box(`scoreboard-leg-${side}`,'Scoreboard support','post',board.x+side*board.width*.36,boardBottom/2,board.z,
-    .65,boardBottom,1,'#626c62');
-  const facade=park==='shea'?'#b7afa0':park==='pnc'?'#bba884':'#9e6048';
-  for(const [i,angle] of(park==='shea'?[]:[-.51,.51]).entries()){
-    const width=park==='oracle'?19:22,depth=11,height=park==='shea'?5.6:park==='pnc'?7.0:8.2;
-    const p=exteriorPosition(park,angle,11,width+1,depth+1);
-    box(`pavilion-${i}`,park==='shea'?'Outfield pavilion':park==='pnc'?'Limestone pavilion':'Brick pavilion','building',
-      p.x,height/2,p.z,width,height,depth,facade,.36,.72);
-    box(`pavilion-roof-${i}`,'Pavilion roof','roof',p.x,height+.20,p.z,width+1,.4,depth+1,park==='oracle'?'#496257':'#7e8473',.43,.72);
-    for(let row=0;row<3;row++)box(`pavilion-seat-${i}-${row}`,'Outfield seating','bleachers',p.x,height+.7+row*.65,p.z-2+row*2,
-      width-1,.5,1.8,park==='shea'?'#3f779b':'#56766a',.34,.62);
-  }
-  // The batter's eye is deliberately away from the live scoreboard, and beyond
-  // the actual center-field fence rather than the old shared z=122 location.
-  const eyeZ=fieldRadius(0,park)+3.7;
-  box('batter-eye','Center-field batter backdrop','backdrop',0,3.5,eyeZ,17,7,.8,'#1b3431',.33,.70);
-  if(park==='shea'){
-    // Shea had a small left-center bleacher section and a low service concourse,
-    // rather than the paired rooftop pavilions used by the other real parks.
-    box('outfield-service','Outfield service concourse','building',-46,1.8,146,42,3.6,8,'#66838e');
-    box('outfield-service-roof','Concourse roof','roof',-46,3.85,146,43,.5,9,'#a3aa9b');
-    box('left-bleacher-base','Left-center bleacher platform','platform',-40,.65,133,26,1.3,11,'#8e9d94');
-    for(let row=0;row<6;row++)box(`left-bleachers-${row}`,'Left-center bleachers','bleachers',-40,1.45+row*.5,128.5+row*1.6,25,.6,1.65,'#bb8072',.34,.62);
-    box('apple-hat','Home-run apple hat','pedestal',12,1.5,136,6.4,3,6.4,'#283a40');
-    box('apple-brim','Home-run apple hat brim','pedestal',12,3.1,136,8,.35,8,'#344b4d');
-    sphere('home-run-apple','Home-run apple','apple',12,5.1,136,2.5,'#b84434',.30,.64);
-    for(let i=0;i<13;i++){
-      const h=[3,5,2.8,6.8,4,8.4,5.7,3.5,7,5,3,6,4][i];
-      box(`scoreboard-skyline-${i}`,'Scoreboard skyline','skyline',board.x-board.width/2+2+i*3.45,board.y+board.height/2+h/2,
-        board.z,2.9,h,.75,'#285985',.44,.70);
-    }
-  }else if(park==='pnc'){
-    // The real riverwalk and bridge are compressed into the scenic view. The
-    // broad deck and piers are also solid landing/impact targets for long shots.
-    box('clemente-bridge-deck','Clemente Bridge deck','bridge',70,12.5,205,260,1.5,8,'#c8aa49',.42,.75);
-    for(const x of[-21,80,174]){
-      box(`bridge-pier-${x}`,'Bridge pier','bridge',x,5.7,205,5.5,11.4,10,'#817e69');
-      box(`bridge-tower-${x}`,'Bridge tower','bridge',x,24,205,2.8,24,4,'#d3b548');
-    }
-  }else{
-    // Rounded solids form the bottle and glove; the visible silhouette uses
-    // precisely these boxes/spheres, not a larger invisible bounding box.
-    for(let i=0;i<3;i++)sphere(`fan-bottle-body-${i}`,'Fan Lot bottle','bottle',-87,10.2+i*3.2,119,3.7,'#699478',.37,.70);
-    box('fan-bottle-neck','Fan Lot bottle neck','bottle',-87,22,119,3.2,6,3.2,'#699478');
-    box('fan-bottle-cap','Fan Lot bottle cap','bottle',-87,25.25,119,4,.6,4,'#a74738');
-    box('fan-bottle-foundation','Bottle terrace','platform',-87,2.875,119,11,5.75,10,'#8a816b');
-    box('fan-bottle-plinth','Bottle platform','roof',-87,6.25,119,12,1,11,'#a39b7e');
-    sphere('fan-glove-palm','Giant glove palm','glove',-57,13,136,4.6,'#a96f3d');
-    sphere('fan-glove-thumb','Giant glove thumb','glove',-62,15,136,2.3,'#b98249');
-    for(let i=0;i<4;i++){
-      const x=-60+i*2.1,top=[20,22,22.5,21][i];
-      box(`fan-glove-finger-${i}`,'Giant glove finger','glove',x,(top+14)/2,137,1.8,top-14,2.6,'#a96f3d');
-      sphere(`fan-glove-tip-${i}`,'Giant glove fingertip','glove',x,top,137,1.1,'#b77b44');
-    }
-    box('fan-glove-foundation','Glove terrace','platform',-57,4.2,136,15,8.4,11,'#8c775c');
-    box('fan-glove-plinth','Glove platform','roof',-57,8.9,136,16,1,12,'#b09b79');
-    box('fan-lot-terrace','Fan Lot terrace','platform',-73,1.8,128,39,3.6,12,'#a18b6d');
-    for(const [i,[x,z]] of[[130,145],[177,190],[-70,238]].entries())
-      box(`sailboat-hull-${i}`,'Boat hull','boat',x,.6,z,10,1.2,3,'#d5d6c1',.27,.58);
-    for(let i=0;i<4;i++){
-      const x=96+i*8,z=114+i%2*9;
-      box(`cove-kayak-${i}`,'Cove kayak','boat',x,.23,z,3.4,.45,.7,['#bb6742','#e0bb5b','#708a52','#d3a16b'][i],.23,.52);
-      sphere(`cove-kayaker-${i}`,'Kayaker','spectator',x,.7,z,.33,'#405865',.15,.45);
-    }
-  }
-  return frozen(props);
-}
-
-function makeExteriorProps(park) {
-  if(PARKS[park].stadium)return makeRealParkExterior(park);
-  const props = [], neighborhood = ['maple', 'sandlot', 'schoolyard'].includes(park);
-  const addBox = (id, label, kind, position, y, width, height, depth, color, restitution = .40, friction = .70) =>
-    props.push(frozen({ id, label, kind, shape: 'box', ...position, y, width, height, depth, color, restitution, friction }));
-  for (const [index, angle] of [-.49, .46].entries()) {
-    const width = neighborhood ? 15 : 18, depth = neighborhood ? 10 : 11;
-    const position = exteriorPosition(park, angle, neighborhood ? 10 : 12, width + 1, depth + 1);
-    const height = neighborhood ? park === 'maple' ? 4.4 : park === 'sandlot' ? 7.4 : 8.2
-      : Math.max(5.4, fenceHeight(angle, park) + 1.3);
-    const label = neighborhood ? park === 'maple' ? 'Backyard shed' : park === 'sandlot' ? 'Warehouse' : 'School annex'
-      : park === 'wrigley' ? 'Rooftop seats' : park === 'fenway' ? 'Outfield terrace' : 'Grandstand';
-    const baseColor = neighborhood ? park === 'maple' ? '#a88c67' : park === 'sandlot' ? '#86664e' : '#9e6954'
-      : park === 'wrigley' ? '#986c57' : '#425f55';
-    addBox(`${park}-exterior-${index}`, label, 'building', position, height / 2, width, height, depth, baseColor, .35, .70);
-    addBox(`${park}-roof-${index}`, `${label} roof`, 'roof', position, height + .20, width + 1, .40, depth + 1,
-      neighborhood ? '#59665e' : '#68857b', .45, .72);
-  }
-  // A center-field terrace provides a broad, visible landing surface beyond the
-  // scoreboards. Its three steps are the same volumes used for collision.
-  const terrace = exteriorPosition(park, .08, 25, 23, 14);
-  const terraceBase = neighborhood ? 1.0 : Math.max(2.0, fenceHeight(.08, park) + .5);
-  for (let row = 0; row < 3; row++) {
-    const h = terraceBase + row * .75;
-    addBox(`${park}-terrace-${row}`, neighborhood ? 'Picnic terrace' : 'Outfield bleachers', 'bleachers',
-      { x: terrace.x, z: terrace.z - 4 + row * 4 }, h / 2, 23, h, 4, neighborhood ? '#a18b68' : '#718d80', .35, .62);
-  }
-  // Tall, narrow signage occupies a separate lane rather than hiding a roof.
-  const sign = exteriorPosition(park, -.21, 18, 11, .7), signHeight = Math.max(7, fenceHeight(-.21, park) + 4);
-  addBox(`${park}-sign`, neighborhood ? 'Park sign' : 'Outfield sign', 'sign', sign, signHeight, 11, 3.6, .7,
-    park === 'wrigley' ? '#344f3e' : '#31525e', .52, .78);
-  for (const dx of [-4.5, 4.5]) addBox(`${park}-sign-post-${dx}`, 'Sign support', 'post',
-    { x: sign.x + dx, z: sign.z }, (signHeight - 1.8) / 2, .24, signHeight - 1.8, .24, '#686659', .38, .70);
-  if (neighborhood) for (const [index, angle] of [-.68, .67].entries()) {
-    const position = exteriorPosition(park, angle, 15, 10, 10);
-    addBox(`${park}-tree-trunk-${index}`, 'Tree trunk', 'trunk', position, 3.8, .72, 7.6, .72, '#786147', .27, .56);
-    props.push(frozen({ id: `${park}-tree-${index}`, label: 'Tree canopy', kind: 'tree', shape: 'sphere',
-      ...position, y: 8.1, radius: 4.5, color: '#4c7344', restitution: .16, friction: .39 }));
-  }
-  return frozen(props);
-}
-
-const EXTERIOR_PROPS = frozen(Object.fromEntries(PARK_IDS
-  .map(park => [park, makeExteriorProps(park)])));
 const FENCE_SURFACES = Object.fromEntries(PARK_IDS.map(park => [park, getWallSegments(park).map((wall, index) => ({
   origin: { x: (wall.a.x + wall.b.x) / 2, z: (wall.a.z + wall.b.z) / 2 }, normal: wall.normal,
   tangent: { x: (wall.b.x - wall.a.x) / wall.length, z: (wall.b.z - wall.a.z) / wall.length },
@@ -166,8 +77,7 @@ function wallCoordinates(point, wall) {
   return { x: x * wall.tangent.x + z * wall.tangent.z, y: point.y, z: x * wall.normal.x + z * wall.normal.z };
 }
 
-/** Geometry centers are world coordinates; boxes use full width/height/depth. */
-export function getExteriorProps(park = 'harbor') { return EXTERIOR_PROPS[resolveParkId(park)]; }
+
 
 export function beginHomeRun(state, batter, runs) {
   let identity = state.pitch?.id || state.nextPitchId || 1;
@@ -198,8 +108,17 @@ function boxImpact(from, to, prop, radius) {
     leave = Math.min(leave, last);
     if (enter > leave) return null;
   }
-  // A separating ball is already outside the hit surface; no repeat collision.
-  if (!normal || enter < -1e-8 || enter > 1 || leave < 0) return null;
+  if (!normal || enter > 1 || leave < 0) return null;
+  if (enter < -1e-8) {
+    // Network rounding or adjacent roofs can put the center a fraction inside
+    // a surface. Resolve an inward contact at the nearest face; allow an
+    // already separating ball to leave instead of bouncing it repeatedly.
+    const face = ['x', 'y', 'z'].map(axis => ({ axis, depth: half[axis] - Math.abs(from[axis] - prop[axis]),
+      sign: from[axis] < prop[axis] ? -1 : 1 })).sort((a, b) => a.depth - b.depth)[0];
+    normal = { x: 0, y: 0, z: 0, [face.axis]: face.sign };
+    if (dot(subtract(to, from), normal) >= -1e-12) return null;
+    return { time: 0, normal, prop, separation: face.depth };
+  }
   return { time: clamp(enter, 0, 1), normal, prop };
 }
 
@@ -207,7 +126,12 @@ function sphereImpact(from, to, prop, radius) {
   const d = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
   const m = { x: from.x - prop.x, y: from.y - prop.y, z: from.z - prop.z };
   const a = dot(d, d), b = 2 * dot(m, d), c = dot(m, m) - (prop.radius + radius) ** 2;
-  if (a < 1e-12 || c < -1e-8) return null;
+  if (a < 1e-12) return null;
+  if (c < -1e-8) {
+    const size = length(m); if (size < 1e-10) return null;
+    const normal = { x: m.x / size, y: m.y / size, z: m.z / size };
+    return dot(d, normal) < 0 ? { time: 0, normal, prop, separation: prop.radius + radius - size } : null;
+  }
   const discriminant = b * b - 4 * a * c;
   if (discriminant < 0) return null;
   const time = (-b - Math.sqrt(discriminant)) / (2 * a);
@@ -216,15 +140,91 @@ function sphereImpact(from, to, prop, radius) {
   return { time, normal: { x: normal.x / size, y: normal.y / size, z: normal.z / size }, prop };
 }
 
+function localPoint(point, prop) {
+  const x = point.x - prop.x, z = point.z - prop.z, cos = Math.cos(prop.rotation || 0), sin = Math.sin(prop.rotation || 0);
+  return { x: x * cos - z * sin, y: point.y - prop.y, z: z * cos + x * sin };
+}
+function orientedBoxImpact(from, to, prop, radius) {
+  if (!prop.rotation) return boxImpact(from, to, prop, radius);
+  const hit = boxImpact(localPoint(from, prop), localPoint(to, prop), { ...prop, x: 0, y: 0, z: 0 }, radius);
+  if (!hit) return null;
+  const cos = Math.cos(prop.rotation), sin = Math.sin(prop.rotation), normal = hit.normal;
+  hit.normal = { x: normal.x * cos + normal.z * sin, y: normal.y, z: normal.z * cos - normal.x * sin };
+  hit.prop = prop; return hit;
+}
+
+function ellipsoidImpact(from, to, prop, radius) {
+  const axes = { x: prop.radiusX + radius, y: prop.radiusY + radius, z: prop.radiusZ + radius };
+  const scaled = point => Object.fromEntries(['x', 'y', 'z'].map(axis => [axis, (point[axis] - prop[axis]) / axes[axis]]));
+  const hit = sphereImpact(scaled(from), scaled(to), { x: 0, y: 0, z: 0, radius: 1 }, 0);
+  if (!hit) return null;
+  const normal = { x: hit.normal.x / axes.x, y: hit.normal.y / axes.y, z: hit.normal.z / axes.z }, size = length(normal);
+  hit.normal = { x: normal.x / size, y: normal.y / size, z: normal.z / size };
+  hit.prop = prop;
+  if (hit.separation) hit.separation /= size;
+  return hit;
+}
+
+function cylinderImpact(from, to, prop, radius) {
+  const a = subtract(from, prop), d = subtract(to, from), r = prop.radius + radius, half = prop.height / 2 + radius;
+  const hits = [], qa = d.x * d.x + d.z * d.z, qb = 2 * (a.x * d.x + a.z * d.z), qc = a.x * a.x + a.z * a.z - r * r;
+  const discriminant = qb * qb - 4 * qa * qc;
+  if (qa > 1e-12 && discriminant >= 0) {
+    const time = (-qb - Math.sqrt(discriminant)) / (2 * qa), y = a.y + d.y * time;
+    if (time >= 0 && time <= 1 && Math.abs(y) <= half) {
+      const x = a.x + d.x * time, z = a.z + d.z * time;
+      hits.push({ time, normal: { x: x / r, y: 0, z: z / r }, prop });
+    }
+  }
+  if (Math.abs(d.y) > 1e-12) for (const sign of [-1, 1]) {
+    const time = (sign * half - a.y) / d.y;
+    if (time >= 0 && time <= 1 && d.y * sign < 0 && Math.hypot(a.x + d.x * time, a.z + d.z * time) <= r)
+      hits.push({ time, normal: { x: 0, y: sign, z: 0 }, prop });
+  }
+  return hits.sort((a, b) => a.time - b.time)[0] || null;
+}
+
+function withinPolygon(point, prop, tolerance = 0) {
+  const n = prop.normal, points = prop.points;
+  let positive = false, negative = false;
+  for (let i = 0; i < points.length; i++) {
+    const edge = subtract(points[(i + 1) % points.length], points[i]);
+    const side = dot(cross(edge, subtract(point, points[i])), n), limit = tolerance * length(edge);
+    if (side > limit) positive = true; else if (side < -limit) negative = true;
+    if (positive && negative) return false;
+  }
+  return true;
+}
+function polygonImpact(from, to, prop, radius) {
+  const planeNormal = prop.normal, distance = dot(subtract(from, prop.points[0]), planeNormal);
+  const sign = distance < 0 ? -1 : 1, normal = { x: planeNormal.x * sign, y: planeNormal.y * sign, z: planeNormal.z * sign };
+  const movement = subtract(to, from), approach = dot(movement, normal);
+  if (approach >= -1e-12) return null;
+  const separation = Math.max(0, radius - Math.abs(distance));
+  const time = Math.max(0, (radius - Math.abs(distance)) / approach);
+  if (time > 1) return null;
+  const contact = { x: from.x + movement.x * time - normal.x * radius,
+    y: from.y + movement.y * time - normal.y * radius, z: from.z + movement.z * time - normal.z * radius };
+  return withinPolygon(contact, prop, radius) ? { time, normal, prop, separation } : null;
+}
+
 /** Earliest sphere/box/ground contact, used by the live tail and its tests. */
 export function homeRunCollision(from, to, park, radius = BALL_RADIUS) {
   let impact = null;
+  const bounds = { x0: Math.min(from.x, to.x) - radius, x1: Math.max(from.x, to.x) + radius,
+    y0: Math.min(from.y, to.y) - radius, y1: Math.max(from.y, to.y) + radius,
+    z0: Math.min(from.z, to.z) - radius, z1: Math.max(from.z, to.z) + radius };
   if (to.y < radius && from.y >= radius && to.y < from.y) impact = {
     time: (from.y - radius) / (from.y - to.y), normal: { x: 0, y: 1, z: 0 },
     prop: { id: 'ground', label: 'Ground beyond the fence', kind: 'ground', restitution: .34, friction: .68 },
   };
-  for (const prop of getExteriorProps(park)) {
-    const hit = prop.shape === 'sphere' ? sphereImpact(from, to, prop, radius) : boxImpact(from, to, prop, radius);
+  for (const prop of getHomeRunCollisionProps(park)) {
+    if (!nearSegment(prop, bounds)) continue;
+    const hit = prop.shape === 'sphere' ? sphereImpact(from, to, prop, radius)
+      : prop.shape === 'ellipsoid' ? ellipsoidImpact(from, to, prop, radius)
+      : prop.shape === 'cylinder' ? cylinderImpact(from, to, prop, radius)
+      : prop.shape === 'polygon' ? polygonImpact(from, to, prop, radius)
+      : orientedBoxImpact(from, to, prop, radius);
     if (hit && (!impact || hit.time < impact.time)) impact = hit;
   }
   // A sign or roof may send the ball back toward the field. The original fence
@@ -246,12 +246,21 @@ function supportAt(ball, homeRun, park) {
   if (ball.y <= BALL_RADIUS + EPSILON * 2 && Math.abs(ball.vy) < .45) return { id: 'ground', top: BALL_RADIUS };
   if (!homeRun.restingOn || Math.abs(ball.vy) >= .45) return null;
   const wall = FENCE_SURFACES[resolveParkId(park)].find(item => item.prop.id === homeRun.restingOn);
-  const prop = wall?.prop || getExteriorProps(park).find(item => item.id === homeRun.restingOn);
-  if (prop?.shape !== 'box') return null;
-  const point = wall ? wallCoordinates(ball, wall) : ball;
+  const prop = wall?.prop || getHomeRunCollisionProps(park).find(item => item.id === homeRun.restingOn);
+  if (prop?.shape === 'polygon' && Math.abs(prop.normal.y) > .7) {
+    const n = prop.normal, origin = prop.points[0];
+    const surfaceY = origin.y - (n.x * (ball.x - origin.x) + n.z * (ball.z - origin.z)) / n.y;
+    const top = surfaceY + BALL_RADIUS / Math.abs(n.y);
+    return Math.abs(ball.y - top) < EPSILON * 4 && withinPolygon({ x: ball.x, y: surfaceY, z: ball.z }, prop, BALL_RADIUS)
+      ? { id: prop.id, top } : null;
+  }
+  if (!['box', 'cylinder'].includes(prop?.shape)) return null;
+  const point = wall ? wallCoordinates(ball, wall) : prop.rotation ? { ...localPoint(ball, prop), y: ball.y } : ball;
   const top = prop.y + prop.height / 2 + BALL_RADIUS;
-  return Math.abs(point.y - top) < EPSILON * 3 && Math.abs(point.x - prop.x) < prop.width / 2 + BALL_RADIUS &&
-    Math.abs(point.z - prop.z) < prop.depth / 2 + BALL_RADIUS ? { id: prop.id, top } : null;
+  const inside = prop.shape === 'cylinder' ? Math.hypot(point.x - prop.x, point.z - prop.z) < prop.radius + BALL_RADIUS
+    : Math.abs(point.x - (prop.rotation ? 0 : prop.x)) < prop.width / 2 + BALL_RADIUS &&
+      Math.abs(point.z - (prop.rotation ? 0 : prop.z)) < prop.depth / 2 + BALL_RADIUS;
+  return Math.abs(point.y - top) < EPSILON * 3 && inside ? { id: prop.id, top } : null;
 }
 
 /** Advance one fixed step; returns only presentation impacts, never game calls. */
@@ -273,9 +282,10 @@ export function stepHomeRun(ball, homeRun, park, dt, now) {
     const to = { x: from.x + ball.vx * remaining, y: from.y + ball.vy * remaining, z: from.z + ball.vz * remaining };
     const hit = homeRunCollision(from, to, park);
     if (!hit) { Object.assign(ball, to); break; }
-    ball.x = from.x + (to.x - from.x) * hit.time + hit.normal.x * EPSILON;
-    ball.y = from.y + (to.y - from.y) * hit.time + hit.normal.y * EPSILON;
-    ball.z = from.z + (to.z - from.z) * hit.time + hit.normal.z * EPSILON;
+    const separation = EPSILON + (hit.separation || 0);
+    ball.x = from.x + (to.x - from.x) * hit.time + hit.normal.x * separation;
+    ball.y = from.y + (to.y - from.y) * hit.time + hit.normal.y * separation;
+    ball.z = from.z + (to.z - from.z) * hit.time + hit.normal.z * separation;
     const velocity = { x: ball.vx, y: ball.vy, z: ball.vz }, normalSpeed = dot(velocity, hit.normal);
     if (normalSpeed >= 0) { Object.assign(ball, to); break; }
     const rebound = -normalSpeed * hit.prop.restitution;

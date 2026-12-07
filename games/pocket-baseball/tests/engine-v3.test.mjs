@@ -143,10 +143,11 @@ test('a runner without a lead can be thrown out stealing by a physical tag', () 
 test('the slower knuckleball gives a normal lead more time than a fastball', () => {
   // Compare the same classic windup: the power pitcher's new high leg kick
   // deliberately gives a stealing runner more time before release.
-  // Keep this a close race after the sprint-pace upgrade; faster runners can
-  // now beat either pitch from the same lead.
-  const hard = thrownSteal({ amount: 1, pitchType: 'fastball', opponentPitcher: 'balanced', speed: 6.7 });
-  const slow = thrownSteal({ amount: 1, pitchType: 'knuckleball', opponentPitcher: 'knuckle', speed: 6.7 });
+  // Both approaches now use the same real slide reach. Keep a close race
+  // below the speed at which that slide can beat either pitch.
+  const hard = thrownSteal({ amount: 1, pitchType: 'fastball', opponentPitcher: 'balanced', speed: 6.4 });
+  const slow = thrownSteal({ amount: 1, pitchType: 'knuckleball', opponentPitcher: 'knuckle', speed: 6.4 });
+  assert.equal(hard.runner.slideQuality, 'ready'); assert.equal(slow.runner.slideQuality, 'ready');
   assert.equal(hard.runner.out, true); assert.equal(slow.runner.out, false);
 });
 

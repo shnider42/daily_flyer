@@ -1,8 +1,69 @@
-# Pocket Baseball — version 0.11.2
+# Pocket Baseball — version 0.12.0
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
 baseball games. Six original fictional clubs, plus a selectable fan-made Backyard Kids roster: seven clubs, 140 players, 17 pitch types, and nine parks.
+
+## Version 0.12.0: readable close plays and physical slides
+
+This release concentrates on playing and understanding the field on a phone.
+
+- **Out runners stay in the picture.** A runner finishes the stop or slide,
+  gets up, reacts, and jogs toward the dugout. The out takes effect immediately;
+  the remaining motion is presentation only and follows recorded game time.
+- **The field explains the play.** Compact cues identify possession, the actual
+  throw and destination, recent bag touches, and the call. A tag has a glove
+  reach toward the recorded contact point, and the held ball stays in that glove
+  after the play ends. Wall contact, relays, retouches, and errors have distinct
+  messages. The same cues and tag reach work in the compatibility picture.
+- **Sliding has timing and a physical cost.** The runner controls add
+  **SLIDE / V** beside HOLD and RETURN. The shared timing cue reads early,
+  **SLIDE NOW**, or late. An early slide loses more speed; a lowered body reduces
+  tag reach gradually; the leading foot can touch the bag before the body arrives.
+  A slide cannot create momentum, reverse a runner instantly, undo a completed
+  tag, or improve a forced run through first. Automatic slides remain available
+  when a runner is already approaching a contested bag.
+- **Tag plays have a focused replay.** **WATCH TAG** opens the base camera,
+  starting near the call at half speed. Quarter speed, scrubbing, a contact
+  marker, and **AT THE CALL** help inspect possession and the runner's arrival.
+  The recording includes a short aftermath and preserves the original action
+  after a review.
+- **Solo close calls can be challenged.** An eligible final tag near the bag
+  offers **CHALLENGE** to the affected side before the next pitch. A narrow,
+  deterministic umpire sight-line margin can produce a missed bang-bang call;
+  review compares the saved tag and touch evidence without rerunning the play.
+  Overturns rebuild bases, outs, runs, hits, and the next-batter decision once,
+  including a third out or a run at home. Calls with other runners still in
+  motion, force plays, and online games are not challenge eligible. Online tag
+  replays retain the authoritative call.
+- **Home run bounces use the visible park surfaces.** Shared descriptors now
+  cover legacy buildings, roofs, scoreboards, boxcars, trees, and seating steps
+  as well as the newer scenery. Rotated boxes, sloped roofs, trunks, canopies,
+  and seating treads have matching physical shapes. Initial overlap is resolved
+  without trapping an escaping ball. Exterior bounces do not change an already
+  awarded home run or consume gameplay randomness.
+- **Hard contact and extra bases depend more on the actual play.** Getting
+  under a pitch loses exit speed instead of combining easy loft with full power.
+  Squared contact and a well-timed power swing still reward the hitter. Running
+  assistance takes clearer gap opportunities according to the runner's speed,
+  the ball, and the defender's arrival; it does not award automatic doubles.
+
+Controlled no-error gap checks cover Harbor, Fenway, and Shea, two runner speeds,
+three launch angles, and four directions (72 contacts). They show fast runners
+turning suitable gaps into doubles while slower runners hold first, and Fenway's
+left-wall carom producing a single where the deeper right gap produces a double.
+These are fielding/running checks, not estimates of ordinary game batting rates.
+
+All **418 automated tests pass**. A sweep of **36 complete games across all nine
+parks** finished with 3,298 pitches, 102 bunts, and 95 cutoff/relay sequences;
+the longest live play was 12.833 seconds. The release checks include swept
+tag ordering, same-fielder retags after leaving a base, slide momentum, both
+directions of a review, third-out and home-runner score correction, replay
+evidence, both renderer backends, and shared scenery geometry. Responsive browser
+checks are separate from physical-phone GPU performance; no physical iPhone
+frame-rate claim is made. The repository's
+[3D performance guide](https://github.com/shnider42/daily_flyer/blob/master/docs/3d-game-performance.md)
+describes that distinction and the render-budget checks.
 
 ## Version 0.11.2: rebuilding Shea’s shape
 

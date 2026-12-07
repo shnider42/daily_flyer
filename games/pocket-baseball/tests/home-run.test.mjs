@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BaseballGame, STEP, BALL_RADIUS, fieldRadius, fenceHeight } from '../public/engine.mjs';
-import { beginHomeRun, canCelebrateHomeRun, getExteriorProps, homeRunCollision, stepHomeRun, HOME_RUN_MAX_DURATION } from '../public/home-run.mjs';
+import { beginHomeRun, canCelebrateHomeRun, getExteriorProps, getLegacyExteriorProps, getHomeRunCollisionProps, homeRunCollision, stepHomeRun, HOME_RUN_MAX_DURATION } from '../public/home-run.mjs';
 import { PARKS, getWallSegments } from '../public/parks.mjs';
 import { OnlineSession } from '../public/online.mjs';
 
@@ -46,8 +46,9 @@ test('all parks score at the fence and preserve the outgoing velocity for the co
     assert.notEqual(s.homeRun.batter.playerId, game.currentBatter.id, 'celebration identity must retain the scoring batter');
     const crossing = { ...s.ball };
     game.update(STEP);
-    assert.ok(s.ball.z > crossing.z, `${park} must keep the ball moving past its fence`);
-    assert.ok(s.ball.vy < crossing.vy); assert.equal(s.phase, 'result');
+    assert.ok(s.ball.z > crossing.z || s.homeRun.lastImpact, `${park} must continue its flight or visibly strike a nearby solid`);
+    if (!s.homeRun.lastImpact) assert.ok(s.ball.vy < crossing.vy);
+    assert.equal(s.phase, 'result'); assert.equal(s.result.kind, 'homeRun'); assert.equal(s.score[0], 1);
     near(s.ball.prevZ, crossing.z); assert.equal(s.ball.visible, true);
   }
 });
@@ -103,10 +104,11 @@ test('a falling ball strikes the drawn rooftop surface and loses energy on the r
 
 test('swept collision catches a thin scoreboard even when both sampled endpoints miss it', () => {
   const sign = getExteriorProps('harbor').find(prop => prop.kind === 'sign');
-  const hit = homeRunCollision({ x: sign.x, y: sign.y, z: sign.z - 8 }, { x: sign.x, y: sign.y, z: sign.z + 8 }, 'harbor');
+  const y = sign.y + sign.height * .4; // Clear the newly physical seat rows in front.
+  const hit = homeRunCollision({ x: sign.x, y, z: sign.z - 8 }, { x: sign.x, y, z: sign.z + 8 }, 'harbor');
   assert.equal(hit.prop.id, sign.id); assert.ok(hit.time > 0 && hit.time < 1);
   assert.deepEqual(hit.normal, { x: 0, y: 0, z: -1 });
-  const ball = { x: sign.x, y: sign.y, z: sign.z - 1, vx: 0, vy: 0, vz: 220 }, flight = flightFor(ball);
+  const ball = { x: sign.x, y, z: sign.z - 1, vx: 0, vy: 0, vz: 220 }, flight = flightFor(ball);
   stepHomeRun(ball, flight, 'harbor', STEP, STEP);
   assert.ok(ball.vz < 0); assert.ok(ball.z < sign.z - sign.depth / 2);
   assert.equal(flight.lastImpact.kind, 'sign');
@@ -239,4 +241,86 @@ test('online prediction cannot create an early home run or publish duplicate ext
   session._packet(official);
   assert.equal(session.game.drainEvents().length, 0);
   assert.equal(announcements.filter(event => event.type === 'home-run-impact').length, 1);
+});
+
+test('legacy warehouse, school and house solids now stop long balls at the visible structure', () => {
+  for (const [park, id, xOffset] of [
+    ['sandlot', 'warehouse', 0], ['schoolyard', 'school', 18], ['maple', 'house-2', 4],
+    ['fenway', 'lansdowne-1', 0], ['wrigley', 'rooftop-1-3', 0],
+  ]) {
+    const prop = getLegacyExteriorProps(park).find(p => p.id === `${park}-legacy-${id}`);
+    assert(prop, `${park} missing the shared visible solid`);
+    const from = { x: prop.x + xOffset, y: prop.y, z: prop.z - prop.depth / 2 - .4 };
+    const to = { ...from, z: from.z + .8 };
+    const hit = homeRunCollision(from, to, park);
+    assert(hit, `${prop.id} must no longer let a ball pass through its front`);
+    assert(hit.time >= 0 && hit.time <= 1);
+    assert(hit.normal.z < -.95, `${hit.prop.id} should face the ball`);
+  }
+});
+
+test('a sloping house roof uses its actual polygon rather than a large invisible roof box', () => {
+  const roof = getHomeRunCollisionProps('maple').find(p => p.id === 'maple-house-roof-2-left');
+  assert.equal(roof.shape, 'polygon');
+  const center = { x: 0, y: 0, z: 0 };
+  for (const point of roof.points) for (const axis of ['x', 'y', 'z']) center[axis] += point[axis] / roof.points.length;
+  const from = { ...center, y: center.y + .25 }, to = { ...center, y: center.y - .25 };
+  const hit = homeRunCollision(from, to, 'maple');
+  assert.equal(hit.prop.id, roof.id); assert(hit.normal.y > .8 && Math.abs(hit.normal.x) > .1);
+  const ball = { ...from, vx: 0, vy: -18, vz: 0 }, flight = flightFor(ball, 'maple');
+  stepHomeRun(ball, flight, 'maple', 1 / 30, 1 / 30);
+  assert.equal(flight.lastImpact.id, roof.id);
+  assert(Math.abs(ball.vx) > 1, 'the roof slope redirects the bounce sideways');
+});
+
+test('a ball slightly embedded in a visible roof rebounds instead of tunneling through', () => {
+  const roof = getExteriorProps('maple').find(p => p.kind === 'roof'), top = roof.y + roof.height / 2;
+  const ball = { x: roof.x, y: top + BALL_RADIUS - .002, z: roof.z, vx: 0, vy: -12, vz: 0 };
+  const flight = flightFor(ball, 'maple');
+  stepHomeRun(ball, flight, 'maple', STEP, STEP);
+  assert.equal(flight.lastImpact.id, roof.id);
+  assert(ball.y > top + BALL_RADIUS && ball.vy > 0);
+  const leaving = homeRunCollision({ x: roof.x, y: top + BALL_RADIUS - .002, z: roof.z },
+    { x: roof.x, y: top + .3, z: roof.z }, 'maple');
+  assert(!leaving || leaving.prop.id !== roof.id, 'an outward ball must be allowed to separate');
+});
+
+test('legacy tree crowns match their ellipsoid height and remain softer than masonry', () => {
+  const tree = getLegacyExteriorProps('maple').find(p => p.id === 'maple-legacy-yard-tree-1-crown-0');
+  assert.equal(tree.shape, 'ellipsoid');
+  const top = tree.y + tree.radiusY;
+  const from = { x: tree.x, y: top + .2, z: tree.z }, to = { ...from, y: top - .15 };
+  const hit = homeRunCollision(from, to, 'maple');
+  assert(hit && hit.prop.kind === 'tree'); assert(hit.normal.y > .5);
+  assert(hit.prop.restitution < .25);
+});
+
+test('post-fence collision candidates are cached and never include quality-dependent hidden trim', () => {
+  for (const park of PARK_IDS) {
+    const props = getHomeRunCollisionProps(park);
+    assert.equal(getHomeRunCollisionProps(park), props);
+    assert(Object.isFrozen(props));
+    assert(props.length < 850, 'collision work must stay bounded per park');
+    for (const prop of props) {
+      assert(Object.isFrozen(prop));
+      assert(!prop.detail && !prop.surfaceOf, `${prop.id} should not create an invisible optional collider`);
+      for (const [low, high] of Object.values(prop.bounds)) assert(Number.isFinite(low) && Number.isFinite(high) && low <= high);
+    }
+  }
+});
+
+test('home runs land on the shared outfield seat treads rather than dropping through the grandstand', () => {
+  for (const park of ['harbor', 'fenway', 'wrigley']) {
+    const tread = getHomeRunCollisionProps(park).find(p => p.id === `${park}-outfield-stand-45-0-tread`);
+    assert(tread && tread.shape === 'polygon');
+    const center = { x: 0, y: 0, z: 0 };
+    for (const point of tread.points) for (const axis of ['x', 'y', 'z']) center[axis] += point[axis] / 4;
+    const from = { ...center, y: center.y + .3 }, to = { ...center, y: center.y - .2 };
+    const collision = homeRunCollision(from, to, park);
+    assert.equal(collision.prop.id, tread.id); assert(collision.normal.y > .999);
+    const ball = { ...from, vx: 0, vy: -15, vz: 0 }, tail = flightFor(ball, park);
+    stepHomeRun(ball, tail, park, 1 / 30, 1 / 30);
+    assert.equal(tail.lastImpact.id, tread.id); assert(ball.vy > 0);
+    assert(ball.y > center.y + BALL_RADIUS);
+  }
 });

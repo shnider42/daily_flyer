@@ -261,7 +261,7 @@ export class RoomHub {
       if (!Number.isSafeInteger(input.runnerId) || input.runnerId < 1) fail(400, 'Choose a runner.', 'bad_runner');
       clean.runnerId = input.runnerId;
       if (input.action !== undefined) {
-        if (!['advance', 'hold', 'retreat', 'extend', 'shorten', 'cancel'].includes(input.action)) fail(400, 'Choose a runner action.', 'bad_input');
+        if (!['advance', 'hold', 'retreat', 'slide', 'extend', 'shorten', 'cancel'].includes(input.action)) fail(400, 'Choose a runner action.', 'bad_input');
         clean.action = input.action;
       }
       if (input.base !== undefined) {
