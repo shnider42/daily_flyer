@@ -2,6 +2,9 @@ import { accountClient, accessView } from './access.mjs';
 import { workspaceStore } from './cloud.mjs';
 import { areas, channels, providers, labels, stages, metrics, blank, today, coverage, evidence, totals, editRecord, savePersona, remove, verify, validateBackup, maturity } from './account.mjs';
 import { parseDelimited, parseImportTable, parseImportText } from './dayboard/importers.mjs';
+import { readPublicIssue } from './github-issue.mjs';
+import { readGoogleSpend, spendPreview, applySpend } from './google-spend.mjs';
+import { holidayMarkets, loadHolidays } from './holidays.mjs';
 import { readReport, reviewReport } from './report-import.mjs';
 import { chartNames, chartSettings, dashboardCharts, dashboardKey, preferences, readPreferences } from './dashboard.mjs';
 import { example } from './seed.mjs';
@@ -198,19 +201,19 @@ const smallBadge=t=>`<span class="badge">${esc(t)}</span>`;
 const editBtn=r=>action('edit',esc(r.title),'recordlink',`data-id="${esc(r.id)}"`);
 function campaignPage(){
  const rows=visible('campaign'), results=visible('result').sort((a,b)=>b.date.localeCompare(a.date));
- return heading('Campaign ledger','Track offers, channels and reported outcomes for this client.',(records('campaign').length?action('reportimport',icon('download',15)+' Import results','btn'):'')+add('campaign'))+`<section class="panel">${panelTitle('Campaigns','',personSelect())}${rows.length?`<div class="scrolltable"><table class="datatable"><thead><tr><th>Campaign</th><th>Channel</th><th>Persona</th><th>Status</th><th>Results</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${editBtn(r)}</td><td>${esc(r.channel)}</td><td>${esc(pName(r.persona))}</td><td>${smallBadge(r.status)}</td><td>${action('new',icon('plus',13)+' Log','textbtn','data-kind="result" data-campaign="'+esc(r.id)+'"')}</td></tr>`).join('')}</tbody></table></div>`:empty('No campaigns in this view','Record an offer and the audience it serves.',add('campaign'))}</section>
+ return heading('Campaign ledger','Track offers, channels and reported outcomes for this client.',(mode==='cloud'?action('google-spend','Read Google Ads'):'')+(records('campaign').length?action('reportimport',icon('download',15)+' Import results','btn'):'')+add('campaign'))+`<section class="panel">${panelTitle('Campaigns','',personSelect())}${rows.length?`<div class="scrolltable"><table class="datatable"><thead><tr><th>Campaign</th><th>Channel</th><th>Persona</th><th>Status</th><th>Results</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${editBtn(r)}</td><td>${esc(r.channel)}</td><td>${esc(pName(r.persona))}</td><td>${smallBadge(r.status)}</td><td>${action('new',icon('plus',13)+' Log','textbtn','data-kind="result" data-campaign="'+esc(r.id)+'"')}</td></tr>`).join('')}</tbody></table></div>`:empty('No campaigns in this view','Record an offer and the audience it serves.',add('campaign'))}</section>
  ${channelPerformance(results)}<section class="panel">${panelTitle('Result entries','Enter incremental totals for each reporting date in USD.',records('campaign').length?add('result','Log result'):'')}${results.length?`<div class="scrolltable"><table class="datatable"><thead><tr><th>Entry / campaign</th><th>Date</th><th>Spend</th><th>Leads</th><th>Sales</th><th>Revenue</th></tr></thead><tbody>${results.map(r=>`<tr><td>${editBtn(r)}<small class="subline">${esc(rec(r.campaign)?.title)}</small></td><td>${dateText(r.date)}</td>${metrics.map(k=>`<td>${r[k]===null?'—':['spend','revenue'].includes(k)?money(r[k]):r[k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:empty('No reported outcomes yet','Log campaign spend, leads, sales or revenue. Unknown figures can stay blank.')}</section>`;
 }
 function projectPage(){
  const tasks=visible('task');
- return heading('Project board','Move delivery work from the inbox to done.',action('import',icon('download',16)+' Import tasks','btn')+add('task'))+
+ return heading('Project board','Move delivery work from the inbox to done.',action('github-issue','From GitHub')+action('import',icon('download',16)+' Import tasks','btn')+add('task'))+
   `<div class="sectionline"><h2>Work by status</h2>${personSelect()}</div><div class="board">${Object.entries(stages).filter(([s])=>s!=='someday'||tasks.some(r=>r.status===s)).map(([s,l])=>{const list=tasks.filter(r=>r.status===s);return `<section class="lane"><h3><i class="lane-${s}"></i>${l}<small>${list.length}</small></h3>${list.map(r=>`<article class="taskcard">${editBtn(r)}<p>${esc(pName(r.persona))} · ${esc(r.provider)}</p>${r.date?`<small>${icon('calendar',13)} ${dateText(r.date)}</small>`:''}<label><span class="sr">Status of ${esc(r.title)}</span><select data-status="${esc(r.id)}">${Object.entries(stages).map(([v,l])=>option(v,l,r.status)).join('')}</select></label></article>`).join('')}${action('new',icon('plus',14)+' Add task','laneadd',`data-kind="task" data-status="${s}"`)}</section>`;}).join('')}</div>`;
 }
 function calendarPage(){
  const y=month.getFullYear(),m=month.getMonth(),first=(new Date(y,m,1).getDay()+6)%7,days=new Date(y,m+1,0).getDate();
  const monthKey=y+'-'+String(m+1).padStart(2,'0');
  const entries=scheduled().filter(r=>r.date.startsWith(monthKey)&&(!personFilter||r.persona===personFilter));
- return heading('Calendar','Campaign launches, due dates and client touchpoints.',action('ics',icon('download',15)+' Export .ics','btn')+add('event'))+
+ return heading('Calendar','Campaign launches, due dates and client touchpoints.',action('holidays','Find holidays')+action('ics',icon('download',15)+' Export .ics','btn')+add('event'))+
   `<section class="panel"><div class="panelhead calhead"><h2>${dateText(monthKey+'-01',{month:'long',year:'numeric'})}</h2><div class="tools">${action('prevmonth',icon('back',15),'iconbtn','aria-label="Previous month"')}${action('thismonth','Today','btn small')}${action('nextmonth',icon('chev',15),'iconbtn','aria-label="Next month"')}</div></div><div class="calgrid">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<span class="weekday">${d}</span>`).join('')}${Array.from({length:first},()=>'<div class="calblank"></div>').join('')}${Array.from({length:days},(_,i)=>{const d=monthKey+'-'+String(i+1).padStart(2,'0'),items=entries.filter(r=>r.date===d);return `<button class="calday ${d===today()?'istoday':''}" data-action="day" data-date="${d}" aria-label="${dateText(d)}, ${items.length} scheduled"><b>${i+1}</b>${items.slice(0,2).map(r=>`<span>${esc(r.title)}</span>`).join('')}${items.length>2?`<small>+${items.length-2}</small>`:''}</button>`;}).join('')}</div></section><section class="panel">${panelTitle('Month agenda','',personSelect())}${recordList(entries,'No scheduled work this month','Add an event or date a task or campaign.')}</section>`;
 }
 function recordList(rows,title,body){
@@ -221,7 +224,7 @@ function notesPage(){
  return heading('Notebook','Keep customer observations, decisions and the lessons behind the next test.',add('note'))+`<div class="sectionline"><h2>Client notes</h2>${personSelect()}</div>${rows.length?`<div class="notegrid">${rows.map(r=>`<article class="notecard"><div class="notetop">${smallBadge(r.category)}<small>${dateText(r.date)}</small></div><h2>${editBtn(r)}</h2><p>${esc(r.body)}</p><div class="notefoot">${icon('users',15)} ${esc(pName(r.persona))}</div></article>`).join('')}</div>`:empty('Start the client notebook','Write down an observation, a decision or the result of a test.',add('note'))}`;
 }
 function sourcesPage(){
- return heading('Source library','Keep original briefs, project links and message threads beside the work.',add('source'))+`<section class="panel">${panelTitle('Saved references','Links and context for this workspace.',personSelect())}${recordList(visible('source'),'No sources in this view','Add a SmartRead project, Drive document, ClickUp task, Slack thread or Teams message.')}</section><section class="panel">${panelTitle('Bring in project work','Preview ClickUp or other task CSVs, or paste selected Slack and Teams messages.',action('import','Import tasks '+icon('arrow',15),'btn'))}</section>`;
+ return heading('Source library','Keep original briefs, project links and message threads beside the work.',add('source'))+`<section class="panel">${panelTitle('Saved references','Links and context for this workspace.',personSelect())}${recordList(visible('source'),'No sources in this view','Add a SmartRead project, Drive document, ClickUp task, Slack thread or Teams message.')}</section><section class="panel">${panelTitle('API connections','Find holidays in Calendar or bring a public GitHub issue into the Project board. Signed-in operators can read Google Ads spend from Campaigns.')}<div class="panelpad tools">${linkBtn('calendar','Calendar')}${linkBtn('projects','Project board')}${linkBtn('campaigns','Campaign ledger')}</div></section><section class="panel">${panelTitle('Bring in project work','Preview ClickUp or other task CSVs, or paste selected Slack and Teams messages.',action('import','Import tasks '+icon('arrow',15),'btn'))}</section>`;
 }
 function settingsPage(){
  const appearance = `<section class="panel">${panelTitle('Appearance')}<div class="settingsform">${selectField('Color theme','theme',[['dark','Night mode'],['light','Light mode']],document.documentElement.dataset.theme,'id="color-theme"')}<small id="theme-status" role="status"></small></div></section>`;
@@ -248,6 +251,7 @@ function editor(kind,existing={},defaults={}){
  if(kind==='result'){
    const list=records('campaign');
    const selected=r.campaign||list.find(c=>c.persona===r.persona)?.id||list[0].id;
+   if(r.googleSpend)fields+='<p class="hint">Spend imported from Google Ads · '+esc(r.googleSpend.source)+'</p>';
    fields+=selectField('Campaign · attributed persona','campaign',list.map(c=>[c.id,c.title+' · '+pName(c.persona)]),selected);
    fields+=field('Reporting date','date',r.date||today(),'date',true);
    fields+='<p class="hint">Enter new activity for this reporting date. Use 0 for a measured zero and leave unknown figures blank.</p><div class="fieldgrid">';
@@ -383,6 +387,10 @@ async function handleAction(b){
  case 'learning':learningDialog(d.persona);break;
  case 'import':importDialog();break;
  case 'reportimport':reportDialog();break;
+ case 'github-issue':
+   openDialog('Import a GitHub issue',`<form id="githubLookup">${field('Public GitHub issue URL','url','','url',true,'placeholder="https://github.com/owner/repo/issues/123"')}${personaField(personFilter)}${formFoot('Preview task')}</form>`);break;
+ case 'google-spend':googleSpendDialog();break;
+ case 'holidays':holidayDialog();break;
  case 'ics':exportCalendar();break;
  case 'prevmonth':case 'nextmonth':case 'thismonth':month=d.action==='thismonth'?new Date():new Date(month.getFullYear(),month.getMonth()+(d.action==='nextmonth'?1:-1),1);render();break;
  case 'day':openDialog(dateText(d.date,{weekday:'long',month:'long',day:'numeric'}),recordList(scheduled().filter(r=>r.date===d.date&&(!personFilter||r.persona===personFilter)),'No scheduled work','Add a client review or touchpoint on this date.')+add('event','Add event',`data-date="${d.date}"`));break;
@@ -395,6 +403,9 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{
  const el=e.target;
  try{
+  if(el.name==='localId' && el.form?.id==='googleLookup'){
+    el.form.elements.campaignId.value=rec(el.value)?.googleCampaign?.split('/')[1]||'';
+  }
   if(el.id==='period'){saveDashboard({...dashboard,period:Number(el.value)});render();$('#period').focus();}
   if(el.id==='personFilter'){personFilter=el.value;render();}
   if(el.matches('select[data-status]')){const id=el.dataset.status;await persist(a=>editRecord(a,{...rec(id),status:el.value}));render();toast('Task moved.');}
@@ -408,6 +419,38 @@ document.addEventListener('submit',async e=>{
     const visible=new Set(fd.getAll('visible'));
     saveDashboard({...dashboard,...data,order,hidden:Object.keys(chartNames).filter(id=>!visible.has(id))});
     closeDialog();render();$('#main [data-action="chart-settings"]').focus();toast('Dashboard saved on this browser.');return;
+  }
+  if(f.id==='githubLookup'){await githubPreview(f,data);return;}
+  if(f.id==='githubConfirm'){
+    const task=f._task;
+    await persist(a=>{
+      if(a.records.some(r=>r.kind==='task' && (r.importKey===task.importKey || r.url===task.url)))throw Error('This issue already has a task.');
+      editRecord(a,task);
+    });
+    closeDialog();render();toast('GitHub issue added to the project board.');return;
+  }
+  if(f.id==='googleLookup'){await googleSpendReview(f,data);return;}
+  if(f.id==='googleConfirm'){
+    const {localId,report,previewRevision}=f._report;
+    if(mode!=='cloud' || revision!==previewRevision)throw Error('The workspace changed. Reopen the Google Ads preview.');
+    const dates=new Set(fd.getAll('day'));
+    await persist(a=>applySpend(a,localId,report,dates));
+    closeDialog();render();toast('Selected spend saved to the campaign ledger.');return;
+  }
+  if(f.id==='holidayLookup'){await holidayPreview(f,data);return;}
+  if(f.id==='holidayConfirm'){
+    const selected=fd.getAll('row').map(i=>f._rows[Number(i)]).filter(Boolean);
+    if(!selected.length)throw Error('Select at least one holiday.');
+    await persist(a=>{
+      const existing=new Set(a.records.filter(r=>r.kind==='event').map(r=>r.importKey));
+      for(const row of selected){
+        if(existing.has(row.importKey))throw Error('A selected holiday is already on the calendar. Open a fresh preview.');
+        editRecord(a,{...row,persona:f._persona});existing.add(row.importKey);
+      }
+    });
+    const firstDate=selected[0].date.split('-').map(Number);
+    month=new Date(firstDate[0],firstDate[1]-1,1);
+    closeDialog();render();toast(selected.length+' added to the calendar.');return;
   }
   if(f.id==='reportFile'){await mapReport(f);return;}
   if(f.id==='reportMap'){previewReport(data);return;}
@@ -531,4 +574,64 @@ function learningDialog(id) {
     return;
   }
   openDialog('Learning notes', `<p class="hint">${esc(pName(id))}</p>${recordList(rows,'','')}${add('note','Add learning',`data-persona="${esc(id)}" data-category="Learning"`)}`);
+}
+
+function holidayDialog(){
+ const year=month.getFullYear();
+ openDialog('Find public holidays',`<form id="holidayLookup"><p class="hint">Choose a market to find dates for campaign planning. Only selected dates will be added to your calendar.</p><div class="fieldgrid">${selectField('Market','country',holidayMarkets,'US')}${field('Year','year',year,'number',true,'min="1900" max="2100"')}</div>${personaField(personFilter)}${formFoot('Find dates')}</form>`);
+}
+async function holidayPreview(form,data){
+ const token=epoch,button=form.querySelector('[type=submit]');
+ button.disabled=true;button.textContent='Finding dates…';
+ try {
+   const rows=await loadHolidays(data.country,data.year);
+   if(token!==epoch||!form.isConnected||!dialog.open)return;
+   const used=new Set(records('event').map(r=>r.importKey));
+   const market=holidayMarkets.find(([code])=>code===data.country)[1];
+   const choices=rows.map((r,i)=>`<label><input type="checkbox" name="row" value="${i}" ${used.has(r.importKey)?'disabled':''}><span><b>${esc(r.title)}</b><small>${esc(r.date)} · ${esc(r.scope)}${used.has(r.importKey)?' · Already on calendar':''}</small></span></label>`).join('');
+   openDialog('Choose holidays',`<p class="hint">${esc(market)} · ${esc(data.year)} · Nager Holidays</p><form id="holidayConfirm"><div class="importlist">${choices||'No public holidays were returned.'}</div>${rows.some(r=>!used.has(r.importKey))?formFoot('Add selected dates'):action('close','Done')}</form>`,true);
+   $('#holidayConfirm')._rows=rows;$('#holidayConfirm')._persona=data.persona;
+ } catch(error){if(token===epoch&&form.isConnected&&dialog.open)throw error;}
+ finally {button.disabled=false;button.textContent='Find dates';}
+}
+
+function googleSpendDialog(){
+ if(mode!=='cloud')return;
+ const campaigns=records('campaign').filter(r=>r.channel==='Google Ads');
+ if(!campaigns.length){
+   openDialog('Read Google Ads',empty('Create a Google Ads campaign first','Choose Google Ads as the channel to give the imported spend a destination.',add('campaign','Add campaign')));
+   return;
+ }
+ openDialog('Read Google Ads',`<form id="googleLookup"><p class="hint">Read the last seven completed days of spend from the operator’s linked Google Ads customer. Preview each day before saving.</p>${selectField('Local campaign','localId',campaigns.map(c=>[c.id,c.title]),campaigns[0].id)}${field('Google Ads campaign ID','campaignId',campaigns[0].googleCampaign?.split('/')[1]||'','text',true,'inputmode="numeric" pattern="[1-9][0-9]{0,18}" maxlength="19"')}${formFoot('Read spend')}</form>`);
+}
+async function googleSpendReview(form,data){
+ const token=epoch,previewRevision=revision,button=form.querySelector('[type=submit]');
+ button.disabled=true;button.textContent='Reading spend…';
+ try {
+   const report=await readGoogleSpend(client,data.campaignId);
+   if(token!==epoch||!form.isConnected||!dialog.open)return;
+   const rows=spendPreview(account,data.localId,report);
+   const amount=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:6});
+   const choices=rows.map(r=>{
+     const detail=r.status==='same'?'Already recorded':r.status==='changed'?'Replace '+amount(r.before)+' with '+amount(r.spend):'New spend';
+     return `<label><input type="checkbox" name="day" value="${esc(r.date)}" ${r.status==='same'?'disabled':r.status==='new'?'checked':''}><span><b>${esc(r.date)} · ${amount(r.spend)}</b><small>${esc(detail)}</small></span></label>`;
+   }).join('');
+   openDialog('Review Google Ads spend',`<p class="hint"><b>${esc(report.name)}</b> → ${esc(rec(data.localId).title)}<br>Customer ${esc(report.customerId)} · Campaign ${esc(report.campaignId)} · ${esc(report.timezone)} · USD</p><form id="googleConfirm"><div class="importlist">${choices||'Google returned no daily spend rows for this campaign.'}</div>${rows.some(r=>r.status!=='same')?formFoot('Save selected spend'):action('close','Done')}</form>`,true);
+   $('#googleConfirm')._report={report,localId:data.localId,previewRevision};
+ } catch(error){if(token===epoch&&form.isConnected&&dialog.open)throw error;}
+ finally{button.disabled=false;button.textContent='Read spend';}
+}
+
+async function githubPreview(form,data){
+ const token=epoch,button=form.querySelector('[type=submit]');
+ button.disabled=true;button.textContent='Reading issue…';
+ try {
+   const task=await readPublicIssue(data.url);
+   if(token!==epoch||!form.isConnected||!dialog.open)return;
+   const saved=records('task').find(r=>r.importKey===task.importKey||r.url===task.url);
+   const footer=saved?action('edit','Open existing task','btn',`data-id="${esc(saved.id)}"`):formFoot('Add task');
+   openDialog('Review GitHub task',`<form id="githubConfirm"><h3>${esc(task.title)}</h3><p class="hint">${esc(task.url)}<br>${esc(stages[task.status])} · ${esc(pName(data.persona))}${saved?' · Already on board':''}</p><p>${esc(task.body.slice(0,500))}${task.body.length>500?'…':''}</p>${footer}</form>`);
+   $('#githubConfirm')._task={...task,persona:data.persona};
+ }catch(error){if(token===epoch&&form.isConnected&&dialog.open)throw error;}
+ finally{button.disabled=false;button.textContent='Preview task';}
 }

@@ -1,6 +1,6 @@
 # MayhemManaged accounts and database
 
-The Render site uses Supabase Auth and Postgres in the dedicated HoltsniderTech project `yogviezrkcpkdibcrarg`. The only build variables are `MAYHEM_SUPABASE_URL` and `MAYHEM_SUPABASE_PUBLISHABLE_KEY`. The build rejects a service-role key. Account creation verifies the operator's email. Sign-in, confirmation links, password recovery and sign-out use the pinned Supabase SDK served from Render. Email links use PKCE and should be opened in the browser where the request began. Sessions last across reloads in the signed-in tab. Provider OAuth credentials belong in the future server-side connector service.
+The Render site uses Supabase Auth and Postgres in the dedicated HoltsniderTech project `yogviezrkcpkdibcrarg`. The only build variables are `MAYHEM_SUPABASE_URL` and `MAYHEM_SUPABASE_PUBLISHABLE_KEY`. The build rejects a service-role key. Account creation verifies the operator's email. Sign-in, confirmation links, password recovery and sign-out use the pinned Supabase SDK served from Render. Email links use PKCE and should be opened in the browser where the request began. Sessions last across reloads in the signed-in tab. The Google Ads pilot keeps its provider credentials in Supabase Edge Function secrets. See [the API pilot setup](API-PLAN.md#activate-the-google-ads-pilot).
 
 ## Data lifecycle
 

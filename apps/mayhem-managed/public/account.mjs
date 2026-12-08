@@ -35,7 +35,7 @@ export const areas = [{
   }
 ];
 export const channels = ['Google Ads', 'Meta Ads', 'LinkedIn Ads', 'Built-in'];
-export const providers = ['SmartRead', 'ClickUp', 'Slack', 'Microsoft Teams', 'Google Drive', 'Built-in', 'Other'];
+export const providers = ['SmartRead', 'ClickUp', 'Slack', 'Microsoft Teams', 'Google Drive', 'GitHub', 'Built-in', 'Other'];
 export const stages = {
   inbox: 'Inbox',
   next: 'Next',
@@ -146,11 +146,18 @@ export function editRecord(account, raw) {
     item.status = task.status;
     item.provider = providers.includes(raw.provider) ? raw.provider : 'Built-in';
     if (raw.gap) item.gap = trim(raw.gap);
-    if (raw.importKey) item.importKey = trim(raw.importKey, 3000);
   }
+  if (['task', 'event'].includes(kind) && raw.importKey) item.importKey = trim(raw.importKey, 3000);
   if (kind === 'campaign') {
     if (!channels.includes(raw.channel)) throw Error('Choose a marketing channel.');
     item.channel = raw.channel;
+    if (raw.googleCampaign) {
+      if (item.channel !== 'Google Ads' || !/^\d{10}\/[1-9]\d{0,18}$/.test(raw.googleCampaign) ||
+          account.records.some(r => r.kind === 'campaign' && r.id !== item.id && r.googleCampaign === raw.googleCampaign)) {
+        throw Error('Keep the Google Ads channel and its unique external campaign mapping.');
+      }
+      item.googleCampaign = raw.googleCampaign;
+    }
     item.status = ['Planned', 'Running', 'Complete'].includes(raw.status) ? raw.status : 'Planned';
     if (account.records.some(r => r.campaign === item.id && r.persona !== item.persona)) throw Error('This campaign already has results. Keep its persona so those results stay attributed.');
   }
@@ -165,6 +172,10 @@ export function editRecord(account, raw) {
       const value = raw[key];
       item[key] = value == null || String(value).trim() === '' ? null : Number(value);
       if (item[key] !== null && (!Number.isFinite(item[key]) || item[key] < 0 || (!moneyFields.includes(key) && !Number.isSafeInteger(item[key])))) throw Error('Enter nonnegative amounts and whole lead and sale counts.');
+    }
+    if (raw.googleSpend && raw.googleSpend.source === campaign.googleCampaign && typeof raw.googleSpend.source === 'string' &&
+        raw.googleSpend.amount === item.spend && typeof item.spend === 'number') {
+      item.googleSpend = {source: campaign.googleCampaign, amount: item.spend};
     }
     if (metrics.every(k => item[k] === null)) throw Error('Enter at least one reported metric. Leave unknowns blank.');
     if (account.records.some(r => r.kind === 'result' && r.id !== item.id && r.campaign === item.campaign && r.date === item.date)) throw Error('There is already a result for this campaign and date. Edit that entry to avoid double counting.');

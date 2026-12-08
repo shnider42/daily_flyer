@@ -2,15 +2,39 @@
 
 **First release target.** One operator can connect one Google Ads account, preview seven days of campaign results, reconcile them against an export, and use the accepted results in a persona review. Start with on-demand reads. Add the second provider after this whole workflow works for a real client.
 
+## Available in the pilot
+
+**Calendar → Find holidays** reads public holidays for the selected market and year from Nager Holidays. Select dates to create calendar events. Regional entries show their subdivision codes. Existing imports keep their identity after edits and backup/restore.
+
+**Project board → From GitHub** reads one public issue by URL. Preview its title, notes, source and status before adding a task. Repeat imports offer to open the existing task. Both public lookups work in the example or private workspace and send only the market/year or public issue coordinates.
+
+**Campaigns → Read Google Ads** is a single-operator, on-demand spend connector. It uses the dedicated project's Supabase Edge Function and a service account granted read-only access in Google Ads. The signed-in operator selects a local Google Ads campaign and enters the Google Ads campaign ID. The account-local, seven-completed-day preview shows amounts in USD, skips unchanged entries and requires explicit selection of changed amounts. Saving preserves the other metrics and notes. Conversion mapping and multi-client self-service OAuth are later milestones.
+
+### Activate the Google Ads pilot
+
+1. Enable the Google Ads API in the service account’s Google Cloud project. In the chosen Ads customer, open **Admin → Access and security** and grant the service account email **Read-only** access. Obtain a developer token with access to the intended customer (test or production). [Google service accounts](https://developers.google.com/google-ads/api/docs/oauth/service-accounts) · [Developer tokens](https://developers.google.com/google-ads/api/docs/api-policy/access-levels)
+2. In the dedicated MayhemManaged Supabase project's **Edge Functions → Secrets**, configure the following values. Use the verified operator's UUID from **Authentication → Users**. Keep credential values in the secret store. The frontend takes no provider secrets.
+
+| Secret | Value |
+| --- | --- |
+| `MM_ADS_OWNER_ID` | UUID of the single authorized workspace owner |
+| `MM_ADS_CUSTOMER_ID` | Target Ads customer ID, 10 digits without hyphens |
+| `MM_ADS_DEVELOPER_TOKEN` | Google Ads developer token |
+| `MM_ADS_SERVICE_ACCOUNT` | Service account credential JSON containing `client_email` and `private_key` |
+| `MM_ADS_LOGIN_CUSTOMER_ID` | Optional manager ID, only for access through a manager |
+
+3. The deployed function is `mm-google-ads` with JWT verification enabled. Its source is under `supabase/functions/mm-google-ads`. It validates the user with Supabase Auth, checks the configured owner, and restricts its Google requests to the configured customer and two fixed reporting queries.
+4. In the signed-in campaign ledger, preview one campaign and compare its seven completed days against a Google Ads export with the same reporting timezone. Reopen the preview after saving to check that identical rows are already recorded. Reading and saving are separate actions. To disconnect, remove the provider secrets and revoke the service account's access in Google Ads. Saved ledger results remain available.
+
 ## Starting point and hosting decision
 
 The Render site now uses managed email accounts and owner-scoped Supabase Postgres workspaces. The fictional example stays in browser storage. See [Accounts and database](DATABASE.md) for the storage and migration pipeline. The campaign ledger accepts one result per local campaign and reporting date. Dollar amounts use USD, leads and sales are whole counts, and a missing metric stays unknown. Both the dashboard and audit read these records. The existing CSV preview, validation and JSON backup provide the migration and reconciliation paths.
 
-For the provider pilot, add a same-origin Node API on Render that validates the Supabase operator session. Reuse the dedicated Postgres project and owner boundary. Keep provider credentials server-side. The account setup flow already offers explicit adoption of an existing local client workspace.
+The first private connector runs as a Supabase Edge Function and validates the operator's Supabase session. The existing static Render site calls that function. The account setup flow already offers explicit adoption of an existing local client workspace.
 
 Start on demand to avoid an always-running worker. A free Render web service can sleep and its filesystem is ephemeral. The pilot already uses dedicated Supabase Postgres. Verify backup coverage and restore procedures before depending on it as the only copy. Scheduled jobs and a worker become a separate hosting decision when daily unattended sync is worth paying for. [Render free instance limits](https://render.com/docs/free)
 
-## The first connection, end to end
+## Target workflow for self-service connections
 
 1. **Sign in and select the workspace.** Use the verified MayhemManaged Supabase identity. Scope every resource query to that operator’s authorized workspace, even in the one-client pilot.
 2. **Connect Google Ads.** The server starts OAuth, binds a one-use state value to the session and validates the callback. Use an authorization code flow with PKCE where supported, exact redirect URIs and secure HTTP-only session cookies. Keep provider credentials and refresh tokens encrypted server-side. Limit the adapter to reporting operations. Google’s OAuth scope covers more than reporting, so prefer a read-only Ads account role. Production access also depends on the developer token and its permitted use. [OAuth security guidance](https://www.rfc-editor.org/rfc/rfc9700.html) · [Google Ads OAuth](https://developers.google.com/google-ads/api/docs/oauth/overview) · [Developer token access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels)
