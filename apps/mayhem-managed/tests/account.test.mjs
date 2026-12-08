@@ -150,3 +150,38 @@ test('daily ad report import maps columns, rejects overlaps and keeps unknown re
   const mixed = readReport('Campaign name,Date,Spend\nABC,2030-01-01,1\nDEF,2030-01-02,2');
   assert.throws(() => reviewReport(a, c, mixed, mixed.mapping), /multiple campaigns/);
 });
+
+test('the built interface opens its dashboard and each navigation view', async () => {
+  const elements = new Map();
+  const storage = new Map();
+  const handlers = {};
+  globalThis.document = {
+    querySelector(selector) {
+      if (!elements.has(selector)) elements.set(selector, {innerHTML: ''});
+      return elements.get(selector);
+    },
+    addEventListener() {},
+    body: {classList: {remove() {}}}
+  };
+  globalThis.location = {hash: ''};
+  globalThis.localStorage = {getItem: key => storage.get(key) ?? null};
+  globalThis.window = {
+    scrollTo() {},
+    addEventListener(name, listener) { handlers[name] = listener; }
+  };
+  await import('../dist/app.mjs');
+  const view = () => elements.get('#main').innerHTML;
+  assert.match(view(), /<strong>\$2,460<\/strong>/);
+  assert.match(view(), /data-persona="runners" data-kind="note"/);
+  for (const [route, expected] of [
+    ['audit', 'Outcomes by persona'], ['campaigns', 'Channel performance'],
+    ['projects', 'Review hydration vest creative'], ['calendar', 'data-action="day"'],
+    ['notes', 'A simpler kit earns the first click'], ['sources', 'Trail kit creative brief'],
+    ['settings', 'Backup &amp; restore']
+  ]) {
+    location.hash = '#'+route;
+    handlers.hashchange();
+    assert.ok(view().includes(expected), route);
+    assert.doesNotMatch(view(), /< div|< \/|\$ \{/);
+  }
+});
