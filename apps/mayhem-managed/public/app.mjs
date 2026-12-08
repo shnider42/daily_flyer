@@ -1,6 +1,7 @@
 import { areas, channels, providers, labels, stages, metrics, blank, today, coverage, evidence, totals, editRecord, savePersona, remove, verify, validateBackup, maturity } from './account.mjs';
 import { parseDelimited, parseImportTable, parseImportText } from './dayboard/importers.mjs';
 import { readReport, reviewReport } from './report-import.mjs';
+import { chartNames, chartSettings, dashboardCharts, dashboardKey, preferences, readPreferences } from './dashboard.mjs';
 import { example } from './seed.mjs';
 import { esc, icon, initials, dateText, money } from './ui.mjs';
 
@@ -11,7 +12,7 @@ const nav=[
 ];
 const titles={overview:'Account overview',audit:'Persona audit',campaigns:'Campaign ledger',projects:'Project board',calendar:'Calendar',notes:'Notebook',sources:'Source library',settings:'Workspace settings'};
 const key='dfe.mayhemmanaged.1.';
-let mode='example', account, rawState, storageError='', period=30, personFilter='', month=new Date(), preview=[], importInfo;
+let mode='example', account, rawState, storageError='', dashboard=readPreferences(), personFilter='', month=new Date(), preview=[], importInfo;
 let reportTable, reportRows, reportCampaign;
 let page=route();
 const dialog=$('#dialog');
@@ -38,7 +39,12 @@ function persist(action){
 function switchMode(value){localStorage.setItem(key+'mode',value);personFilter='';loadAccount();go('overview');}
 function go(p){closeDialog();document.body.classList.remove('menu-open');if(route()===p){page=p;render();}else location.hash=p;}
 window.addEventListener('hashchange',()=>{page=route();personFilter='';closeDialog();document.body.classList.remove('menu-open');render();window.scrollTo(0,0);});
-window.addEventListener('storage',e=>{if(e.key===null||[key+mode,key+'mode'].includes(e.key)){loadAccount();closeDialog();render();toast('Account refreshed from another tab.');}});
+window.addEventListener('storage',e=>{
+  if(e.key===dashboardKey || e.key===null) {
+    dashboard=readPreferences();
+    if(e.key===dashboardKey){if(page==='overview')render();return;}
+  }
+  if(e.key===null||[key+mode,key+'mode'].includes(e.key)){loadAccount();closeDialog();render();toast('Account refreshed from another tab.');}});
 function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),3300);}
 const action=(key,content,cls='btn',attrs='')=>`<button type="button" class="${cls}" data-action="${key}" ${attrs}>${content}</button>`;
 const add=(kind,label='Add '+labels[kind].toLowerCase(),attrs='')=>action('new',icon('plus',16)+esc(label),'btn primary',`data-kind="${kind}" ${attrs}`);
@@ -81,17 +87,18 @@ function overview(){
     `<div class="focuslabel"><span class="signal"></span> NEXT AUDIT ACTION</div><h3>${c.total?'All evidence reviewed':'Define your first persona'}</h3><p>${c.total?'Revisit the evidence as campaigns and outcomes change.':'Start with the customer this account needs to reach.'}</p>${c.total?linkBtn('audit','Open audit'):add('persona','Add persona')}`;
   return heading('Account overview',account.objective||'Your campaign results, account gaps and upcoming work.',action('picker',icon('plus',17)+' New entry','btn primary'))+
    `<section class="coverageband"><div class="covermain"><div class="coverlabel">${icon('target',19)} Persona coverage</div><div class="covervalue">${n}<span>%</span></div><div class="meter" aria-hidden="true"><i style="width:${n}%"></i></div><p><b>${c.covered} of ${c.total}</b> persona checks have evidence</p></div><div class="focus">${focus}</div></section>`+
-    performance()+auditTable(false)+`<div class="twocol">${agendaPanel()}${maturityPanel()}</div>`;
+    performance(c)+auditTable(false)+`<div class="twocol">${agendaPanel()}${maturityPanel()}</div>`;
 }
-function performance(){
-  const all=records('result'), rows=all.filter(r=>r.date<=today() && (!period || r.date>=today(1-period)));
+function performance(audit){
+  const period=dashboard.period, end=today(), start=period?today(1-period):'';
+  const rows=records('result').filter(r=>r.date<=end && r.date>=start);
   const m=totals(rows);
   const cards=[['spend','Ad spend','coin'],['leads','Leads','users'],['sales','Sales','bag'],['revenue','Revenue','trend']];
-  return `<section class="performance"><div class="sectionline"><h2>Performance snapshot</h2><label class="period">${icon('calendar',14)}<select id="period" aria-label="Reporting period">${[[7,'Last 7 days'],[30,'Last 30 days'],[90,'Last 90 days'],[0,'All time']].map(([v,l])=>option(v,l,period)).join('')}</select></label></div><div class="metricgrid">${cards.map(([k,l,i])=>{
+  return `<section class="performance"><div class="sectionline"><h2>Performance snapshot</h2><div class="plot-tools"><label class="period">${icon('calendar',14)}<select id="period" aria-label="Reporting period">${[[7,'Last 7 days'],[30,'Last 30 days'],[90,'Last 90 days'],[0,'All time']].map(([v,l])=>option(v,l,period)).join('')}</select></label>${action('chart-settings',icon('settings',15)+' Customize','btn plot-settings','aria-label="Customize dashboard"')}</div></div><div class="metricgrid">${cards.map(([k,l,i])=>{
     const {value,count}=m[k],formatted=value===null?'—':k==='spend'||k==='revenue'?money(value):value.toLocaleString('en-US');
     const foot=k==='revenue' && m.roas!==null?m.roas.toFixed(2)+'× paired ROAS':count===0?'Awaiting results':count+' reported '+(count===1?'entry':'entries');
     return `<div class="metric"><div class="metricname"><span class="metricicon">${icon(i,16)}</span>${l}</div><strong>${formatted}</strong><small>${foot}${count>0&&count<rows.length?' · partial':''}</small></div>`;
-  }).join('')}</div></section>`;
+  }).join('')}</div>${dashboardCharts(account,rows,audit,dashboard)}</section>`;
 }
 function cellAttrs(p,k){return `data-persona="${esc(p)}" data-kind="${k}"`;}
 const stateGlyph=s=>icon(s==='reviewed'?'check':s==='linked'?'linked':'gap',14);
@@ -236,9 +243,28 @@ function exportCalendar(){
  const fold=line=>{let out='',used=0;for(const c of line){const size=enc.encode(c).length;if(used+size>75){out+='\r\n ';used=1;}out+=c;used+=size;}return out;};
  download('mayhemmanaged-calendar.ics',lines.map(fold).join('\r\n')+'\r\n','text/calendar;charset=utf-8');
 }
+function saveDashboard(value) {
+  const next=preferences(value);
+  localStorage.setItem(dashboardKey,JSON.stringify(next));
+  dashboard=next;
+}
+function moveChart(button) {
+  const row=button.closest('[data-widget]'), list=row.parentElement;
+  if(button.dataset.direction==='up' && row.previousElementSibling) list.insertBefore(row,row.previousElementSibling);
+  if(button.dataset.direction==='down' && row.nextElementSibling) list.insertBefore(row.nextElementSibling,row);
+  const rows=[...list.children];
+  rows.forEach((item,index)=>{
+    item.querySelector('.move-up').disabled=index===0;
+    item.querySelector('.move-down').disabled=index===rows.length-1;
+  });
+  (button.disabled ? row.querySelector('button:not(:disabled)') : button)?.focus();
+}
 function handleAction(b){
  const d=b.dataset,k=d.kind;
  switch(d.action){
+ case 'chart-settings':openDialog('Customize dashboard',chartSettings(dashboard));break;
+ case 'chart-defaults':openDialog('Customize dashboard',chartSettings(preferences()));break;
+ case 'move-chart':moveChart(b);break;
  case 'menu':document.body.classList.toggle('menu-open');break;
  case 'workspace':workspaceDialog();break;
  case 'switch':switchMode(d.mode);break;
@@ -267,7 +293,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
  const el=e.target;
  try{
-  if(el.id==='period'){period=Number(el.value);render();}
+  if(el.id==='period'){saveDashboard({...dashboard,period:Number(el.value)});render();$('#period').focus();}
   if(el.id==='personFilter'){personFilter=el.value;render();}
   if(el.matches('select[data-status]')){const id=el.dataset.status;persist(a=>editRecord(a,{...rec(id),status:el.value}));render();toast('Task moved.');}
  }catch(err){render();fail(err);}
@@ -275,6 +301,12 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,fd=new FormData(f),data=Object.fromEntries(fd),d=f.dataset;
  try{
+  if(f.id==='chart-settings'){
+    const order=[...f.querySelectorAll('[data-widget]')].map(li=>li.dataset.widget);
+    const visible=new Set(fd.getAll('visible'));
+    saveDashboard({...dashboard,...data,order,hidden:Object.keys(chartNames).filter(id=>!visible.has(id))});
+    closeDialog();render();$('#main [data-action="chart-settings"]').focus();toast('Dashboard saved on this browser.');return;
+  }
   if(f.id==='reportFile'){await mapReport(f);return;}
   if(f.id==='reportMap'){previewReport(data);return;}
   if(f.id==='reportConfirm'){

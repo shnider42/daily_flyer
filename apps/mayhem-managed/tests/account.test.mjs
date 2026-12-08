@@ -219,3 +219,45 @@ test('appearance defaults to night and remembers a light choice across reloads',
   assert.equal(next.control.value, 'dark');
   assert.equal(next.meta.content, '#111714');
 });
+
+import { preferences, trendBuckets, channelGroups, dashboardCharts } from '../dist/dashboard.mjs';
+
+test('charts group reporting dates across calendar boundaries, without inventing metrics', () => {
+  const rows = [
+    {date:'2027-01-01', spend:0, revenue:null, leads:2, sales:null},
+    {date:'2026-12-28', spend:40, revenue:null, leads:null, sales:0},
+    {date:'2027-01-04', spend:null, revenue:100, leads:3, sales:1}
+  ];
+  const weeks = trendBuckets(rows, 'week');
+  assert.deepEqual(weeks.map(b => b.date), ['2026-12-28', '2027-01-04']);
+  assert.deepEqual(weeks[0].metrics.spend, {value:40,count:2});
+  assert.deepEqual(weeks[0].metrics.leads, {value:2,count:1});
+  assert.deepEqual(weeks[0].metrics.sales, {value:0,count:1});
+  assert.equal(weeks[0].metrics.revenue.value,null);
+  assert.deepEqual(trendBuckets(rows,'month').map(b => b.date), ['2026-12-01','2027-01-01']);
+  assert.equal(trendBuckets(rows,'day').length,3);
+});
+
+test('channel bars match reported amounts and distinguish missing spend from zero', () => {
+  const a=example(), rows=a.records.filter(r=>r.kind==='result');
+  const groups=channelGroups(a,rows,'spend');
+  assert.deepEqual(groups.map(g=>[g.channel,g.value]),[['Google Ads',1600],['Meta Ads',860]]);
+  const extra=[{campaign:'search',spend:null},{campaign:'social',spend:0}];
+  assert.deepEqual(channelGroups(a,extra,'spend').map(g=>g.value),[0,null]);
+});
+
+test('chart customization retains order, hides every chart if requested, and tolerates old preferences', () => {
+  const a=example(), data=a.records.filter(r=>r.kind==='result');
+  const prefs=preferences({order:['channels','obsolete','trend','channels'],hidden:['coverage'],channelMetric:'sales',pair:'outcomes',interval:'week',palette:'coast',period:7});
+  assert.deepEqual(prefs.order,['channels','trend','coverage']);
+  const html=dashboardCharts(a,data,coverage(a),prefs);
+  assert.ok(html.indexOf('Sales by channel')<html.indexOf('Performance over time'));
+  assert.ok(html.includes('Leads and Sales by reporting week'));
+  assert.ok(!html.includes('Evidence by persona'));
+  assert.ok(html.includes('palette-coast'));
+  assert.equal(dashboardCharts(a,data,coverage(a),preferences({hidden:prefs.order})), '');
+  assert.equal(preferences({interval:'year',period:-1}).interval,'day');
+  const empty=dashboardCharts(blank('New client'),[],{cells:[]},preferences());
+  assert.match(empty,/No campaign results/);
+  assert.doesNotMatch(empty,/NaN|Infinity|plot-mark s0/);
+});

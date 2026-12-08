@@ -2016,3 +2016,75 @@ dialog::backdrop {
 .outcomes thead th {
   white-space: nowrap
 }
+
+/* Dashboard plots share the overview's reporting window. Audit coverage is current. */
+.dashboard-plots {
+  --series-a: #aad6a1;
+  --series-b: #e4b675;
+  display: grid;
+  grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);
+  align-items: start;
+  gap: 14px;
+  margin-top: 15px;
+}
+.dashboard-plots.palette-coast { --series-a:#88c5e4; --series-b:#efa999; }
+:root[data-theme="light"] .dashboard-plots { --series-a:#477344; --series-b:#986323; }
+:root[data-theme="light"] .dashboard-plots.palette-coast { --series-a:#286d95; --series-b:#ae523e; }
+.plot-panel { margin:0; padding:18px 20px 16px; }
+.plot-panel:last-child:nth-child(odd) { grid-column:1/-1; }
+.plot-panel header h3 { font-size:18px; font-weight:640; letter-spacing:-.45px; }
+.plot-panel header p, .plot-empty { color:var(--muted); font-size:13px; line-height:1.45; margin-top:4px; }
+.plot-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.plot-settings { min-height:32px; padding:6px 10px; font-size:12px; }
+.plot-legend { display:flex; gap:17px; margin:13px 0 3px; }
+.plot-legend span { display:inline-flex; align-items:center; gap:6px; color:var(--ink); font-size:12px; }
+.plot-legend i { width:10px; height:10px; border-radius:2px; }
+.plot-legend .s0,.channel-meter i { background:var(--series-a); }
+.plot-legend .s1 { background:var(--series-b); }
+.plot-mark.s0 { fill:var(--series-a); }
+.plot-mark.s1 { fill:var(--series-b); }
+.plot-zero { stroke-width:3; }
+.plot-zero.s0 { stroke:var(--series-a); }
+.plot-zero.s1 { stroke:var(--series-b); }
+.plot-gridline { stroke:var(--line); stroke-dasharray:3 3; }
+.trendplot { display:block; width:100%; max-height:235px; margin-top:8px; }
+.trendplot text { fill:var(--muted); font:12px system-ui,sans-serif; }
+.plot-data { border-top:1px solid var(--line); margin-top:9px; }
+.plot-data summary, .plot-audit-link, .plot-empty a { color:var(--green); font-weight:600; font-size:13px; }
+.plot-data summary { cursor:pointer; padding-top:10px; width:fit-content; }
+.plot-data summary:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
+.plot-data .datatable { min-width:0; margin:10px 0 0; }
+.plot-data .datatable td,.plot-data .datatable th { padding:7px; }
+.plot-empty { padding:16px 0 8px; }
+.channel-bars { display:grid; gap:18px; margin:20px 0 6px; }
+.channel-stat>div:first-child { display:flex; gap:8px; justify-content:space-between; align-items:baseline; }
+.channel-stat b,.coverage-stat b { font-size:14px; font-weight:580; }
+.channel-stat strong { font-size:17px; font-variant-numeric:tabular-nums; }
+.channel-stat small,.coverage-stat small { font-size:12px; color:var(--muted); }
+.channel-meter,.coverage-strip { height:9px; background:var(--subtle); margin:7px 0 5px; border-radius:3px; overflow:hidden; }
+.channel-meter i { display:block; height:100%; border-radius:3px; }
+.persona-plots { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); gap:18px; margin:16px 0; }
+.coverage-strip { display:flex; }
+.coverage-strip .reviewed { background:var(--reviewed-ink); }
+.coverage-strip .linked { background:var(--linked-ink); }
+.coverage-strip .gap { background:var(--gap-ink); }
+.coverage-strip i+i { border-left:1px solid var(--paper); }
+.plot-audit-link { display:inline-flex; align-items:center; gap:6px; }
+.chart-visibility { padding:0; border:0; margin:0 0 16px; }
+.chart-visibility legend { padding:0; font-size:14px; font-weight:620; }
+.chart-visibility ol { padding:0; margin:7px 0; list-style:none; }
+.chart-visibility li { display:flex; align-items:center; justify-content:space-between; padding:5px 2px; gap:8px; border-bottom:1px solid var(--line); }
+.chart-visibility label { display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer; }
+.chart-visibility input { accent-color:var(--green); }
+.chart-visibility .move-up svg { transform:rotate(180deg); }
+.chart-reset { margin-right:auto; }
+@media(max-width:850px) {
+  .dashboard-plots { grid-template-columns:1fr; }
+}
+@media(max-width:600px) {
+  .performance>.sectionline { align-items:flex-start; flex-wrap:wrap; }
+  .plot-panel { padding:15px; }
+  .plot-tools { gap:6px; }
+  .trendplot text { font-size:15px; }
+  #chart-settings .formfoot { flex-wrap:wrap; }
+}
