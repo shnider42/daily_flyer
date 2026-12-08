@@ -3,29 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#111714"><title>MayhemManaged · Account overview</title>
-<script>
-  // Apply appearance before loading styles so a saved light preference also paints correctly.
-  (() => {
-    const key = 'dfe.mayhemmanaged.appearance';
-    function apply(value) {
-      const theme = value === 'light' ? 'light' : 'dark';
-      document.documentElement.dataset.theme = theme;
-      document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#111714' : '#f6f7f2';
-      const control = document.getElementById('color-theme');
-      if (control) control.value = theme;
-    }
-    try { apply(localStorage.getItem(key)); } catch { apply('dark'); }
-    document.addEventListener('change', ({target}) => {
-      if (target.id !== 'color-theme') return;
-      apply(target.value);
-      try { localStorage.setItem(key, target.value); }
-      catch { document.getElementById('theme-status').textContent = 'Theme applied for this visit. Browser storage is unavailable.'; }
-    });
-    window.addEventListener('storage', event => {
-      if (event.key === key || event.key === null) apply(event.newValue);
-    });
-  })();
-</script>
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' __AUTH_ORIGIN__; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<script src="./appearance.js"></script>
 <link rel="icon" href="./mark.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css">
 </head>
 <body><a href="#main" class="skip">Skip to workspace</a>
@@ -36,5 +16,6 @@
 <div id="mobileShade" hidden></div>
 <dialog id="dialog"><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="./supabase.js"></script>
 <script type="module" src="./app.mjs"></script>
 </body></html>

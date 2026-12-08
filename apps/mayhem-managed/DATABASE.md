@@ -1,0 +1,22 @@
+# MayhemManaged accounts and database
+
+The Render site uses Supabase Auth and Postgres in the dedicated HoltsniderTech project `yogviezrkcpkdibcrarg`. The only build variables are `MAYHEM_SUPABASE_URL` and `MAYHEM_SUPABASE_PUBLISHABLE_KEY`. The build rejects a service-role key. Account creation verifies the operator's email. Sign-in, confirmation links, password recovery and sign-out use the pinned Supabase SDK served from Render. Email links use PKCE and should be opened in the browser where the request began. Sessions last across reloads in the signed-in tab. Provider OAuth credentials belong in the future server-side connector service.
+
+## Data lifecycle
+
+Each operator owns one private client workspace. Postgres sets the owner from the authenticated user ID, enforces row access, and advances the revision after each successful save. Clients can insert or update only the workspace document. No public gallery, moderator permissions or workspace sharing are enabled. A stale revision makes a save fail without replacing another device's work. Open the latest revision before reapplying edits. Client data is kept in memory while the workspace is open. Only the fictional example and device appearance/dashboard settings are newly written to local storage. The SDK keeps the signed-in tab's session in session storage and shares the email flow's temporary PKCE verifier across tabs.
+
+Existing local client data stays on its original browser. On first sign-in the operator can review the client name, target email and record counts before importing into an empty account. A JSON export can also be restored from Settings. Earlier local copies and downloaded exports remain readable to whoever controls that browser profile or file. After verifying the cloud copy, anyone retiring a shared device should remove the old site data and secure exported files. Deleting an Auth user cascades to their workspace. JSON export is available to the signed-in operator. Database snapshots, retention and restore availability depend on the project's configured backup plan. Schedule and test independent backups before making this service the sole copy of client records.
+
+## Migration pipeline
+
+1. From the repository root, run `node apps/mayhem-managed/build.mjs`. The same build gates Render deployments. It installs locked dependencies in a clean environment and exercises migrations in an isolated PostgreSQL engine with the Supabase auth role contract. Tests cover unsigned access, two owners, anonymous identities, disallowed column changes, validation and competing writes.
+2. With Supabase CLI 3.5.0, work from `apps/mayhem-managed`. Create new numbered files using `supabase migration new <name>`. Keep committed versions aligned with the target's migration history. Review SQL in Git. Roll existing data forward with a new migration.
+3. From an operator-authenticated CLI, run `supabase db push --remote=yogviezrkcpkdibcrarg --dry-run --skip-vault` and review the exact pending migrations. Apply the reviewed changes with the same command without `--dry-run`. Verify the migration version, RLS and the security advisor before releasing a frontend that depends on the change. Render's build does not receive database deployment credentials.
+4. Review auth settings separately with `supabase config diff --remote=yogviezrkcpkdibcrarg`. Use `supabase config push --remote=yogviezrkcpkdibcrarg` to apply the explicitly declared settings after review. Configure production SMTP in Supabase's Authentication settings. Test confirmation and password recovery with an address outside the Supabase organization. Keep mail credentials in the provider dashboard. Leave email verification enabled.
+
+## Release checks
+
+Sign in with two distinct users. Create a workspace in each, test saving and reloading, and confirm each owner sees only their own workspace. Attempt overlapping edits from two sessions and confirm the older revision is rejected. Sign out and reload a deep link to confirm private data stays hidden. For an email change, also test links in a new tab of the same browser and an expired link. Review Supabase Auth logs and project security advisories after authentication or permission changes.
+
+[Supabase email and password](https://supabase.com/docs/guides/auth/passwords) · [Production email delivery](https://supabase.com/docs/guides/auth/auth-smtp) · [Postgres row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security)

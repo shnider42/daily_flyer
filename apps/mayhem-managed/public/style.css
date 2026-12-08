@@ -2088,3 +2088,19 @@ dialog::backdrop {
   .trendplot text { font-size:15px; }
   #chart-settings .formfoot { flex-wrap:wrap; }
 }
+
+body.access .shell { display:block; min-height:100vh; }
+body.access #sidebar, body.access #bar { display:none; }
+body.access .workspace { margin:0; width:100%; }
+body.access #main { display:grid; justify-items:center; max-width:none; padding:clamp(28px,8vh,100px) 18px; }
+.accesspanel { width:min(100%, 460px); padding:clamp(24px,5vw,42px); color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:var(--round); }
+.accessbrand { display:flex; align-items:center; gap:0; margin-bottom:32px; font-size:1.23rem; }
+.accessbrand img { margin-right:10px; }
+.accesspanel h1 { font-size:2rem; margin:0 0 .4em; }
+.accesspanel p, .accessalt small { color:var(--muted); line-height:1.5; }
+.accessform { display:grid; gap:12px; margin:20px 0 12px; }
+.accessform .field { margin:0; }
+.accessform .primary { justify-content:center; }
+.accesslinks, .accessalt { display:flex; gap:9px; flex-wrap:wrap; align-items:center; }
+.accessalt { border-top:1px solid var(--line); margin-top:23px; padding-top:18px; }
+#accessNotice:not(:empty) { padding:12px; border-left:3px solid var(--green); margin:16px 0; background:var(--subtle); }

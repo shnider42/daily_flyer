@@ -161,8 +161,8 @@ test('the built interface opens its dashboard and each navigation view', async (
       if (!elements.has(selector)) elements.set(selector, {innerHTML: ''});
       return elements.get(selector);
     },
-    addEventListener() {},
-    body: {classList: {remove() {}}}
+    addEventListener(name, listener) {handlers[name]=listener;},
+    body: {classList: {remove() {},toggle() {}}}
   };
   globalThis.location = {hash: ''};
   globalThis.localStorage = {getItem: key => storage.get(key) ?? null};
@@ -172,6 +172,9 @@ test('the built interface opens its dashboard and each navigation view', async (
   };
   await import('../dist/app.mjs');
   const view = () => elements.get('#main').innerHTML;
+  assert.doesNotMatch(view(), /Review hydration vest creative/);
+  assert.match(view(), /Explore the example/);
+  await handlers.click({target:{closest:()=>({dataset:{action:'example'}})}});
   assert.match(view(), /<strong>\$2,460<\/strong>/);
   assert.match(view(), /data-persona="runners" data-kind="note"/);
   for (const [route, expected] of [
@@ -192,7 +195,7 @@ test('appearance defaults to night and remembers a light choice across reloads',
   const {runInNewContext} = await import('node:vm');
   const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
   assert.ok(html.indexOf('data-theme="dark"') < html.indexOf('rel="stylesheet"'));
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const script = readFileSync(new URL('../dist/appearance.js',import.meta.url),'utf8');
   const store = new Map();
   function open() {
     const root = {dataset:{}}, meta = {}, status = {}, handlers = {};

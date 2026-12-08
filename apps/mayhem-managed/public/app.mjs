@@ -1,3 +1,5 @@
+import { accountClient, accessView } from './access.mjs';
+import { workspaceStore } from './cloud.mjs';
 import { areas, channels, providers, labels, stages, metrics, blank, today, coverage, evidence, totals, editRecord, savePersona, remove, verify, validateBackup, maturity } from './account.mjs';
 import { parseDelimited, parseImportTable, parseImportText } from './dayboard/importers.mjs';
 import { readReport, reviewReport } from './report-import.mjs';
@@ -12,31 +14,98 @@ const nav=[
 ];
 const titles={overview:'Account overview',audit:'Persona audit',campaigns:'Campaign ledger',projects:'Project board',calendar:'Calendar',notes:'Notebook',sources:'Source library',settings:'Workspace settings'};
 const key='dfe.mayhemmanaged.1.';
-let mode='example', account, rawState, storageError='', dashboard=readPreferences(), personFilter='', month=new Date(), preview=[], importInfo;
+let mode='access', account, rawState, storageError='', dashboard=readPreferences(), personFilter='', month=new Date(), preview=[], importInfo;
 let reportTable, reportRows, reportCampaign;
 let page=route();
 const dialog=$('#dialog');
 const statusNames={reviewed:'Reviewed',linked:'Linked',gap:'Gap'};
 function route(){const p=location.hash.slice(1);return Object.hasOwn(titles,p)?p:'overview';}
-function loadAccount(){
+let client, remote, identity, revision, epoch=0, access='loading', notice='', writing=false;
+function wipeBoard(){
+  ++epoch; account=undefined; revision=null; rawState=null; storageError=''; personFilter='';
+  preview=[]; importInfo=reportRows=reportCampaign=reportTable=undefined;
+  closeDialog(); $('#dialogContent').innerHTML=''; $('#toast').textContent='';
+}
+function gate(view, message=''){
+  mode='access'; access=view; notice=message; render();
+}
+function loadExample(){
+  wipeBoard(); mode='example';
   try {
-    mode=localStorage.getItem(key+'mode')==='client'?'client':'example';
-    rawState=localStorage.getItem(key+mode);
-    account=rawState?validateBackup(JSON.parse(rawState)):mode==='example'?example():blank('My client');
-    storageError='';
-  } catch(err){account=blank('Workspace unavailable');storageError='The saved workspace could not be read. Export the stored copy in Settings before restoring a backup.';}
+    rawState=localStorage.getItem(key+'example');
+    account=rawState?validateBackup(JSON.parse(rawState)):example();
+  } catch {account=example();storageError='Your saved example could not be read.';}
+  go('overview');
 }
-function persist(action){
-  if(storageError)throw Error(storageError);
-  if(localStorage.getItem(key+mode)!==rawState){loadAccount();render();throw Error('This account changed in another tab. Reopen the form and try again.');}
+async function loadPrivate(){
+  wipeBoard(); const token=epoch;
+  gate('loading');
+  try {
+    const row=await remote.load(identity.id);
+    if(token!==epoch)return;
+    if(!row){gate('setup');return;}
+    account=validateBackup(row.document); revision=row.revision; mode='cloud'; render();
+  } catch {if(token===epoch)gate('load-error');}
+}
+function hasLegacy(){try {return Boolean(localStorage.getItem(key+'client'));} catch {return false;}}
+async function authChanged(event, session){
+  if(!session){
+    if(!identity && mode==='example')return;
+    if(!identity && ['signin','signup','forgot'].includes(access))return;
+    sessionStorage.removeItem('mm.recovery.user');identity=null;wipeBoard();gate('signin',notice);return;
+  }
+  if(session.user.is_anonymous || !session.user.email_confirmed_at){
+    identity=null;wipeBoard();gate('signin','Verify your email before opening a workspace.');return;
+  }
+  if(event==='PASSWORD_RECOVERY')sessionStorage.setItem('mm.recovery.user',session.user.id);
+  if(sessionStorage.getItem('mm.recovery.user')===session.user.id){
+    identity=session.user;wipeBoard();gate('recovery');return;
+  }
+  if(identity?.id===session.user.id)return;
+  identity=session.user;await loadPrivate();
+}
+async function startAuth(){
+  try {
+    client=accountClient();
+    if(!client){gate('offline');return;}
+    remote=workspaceStore(client);
+    notice=sessionStorage.getItem('mm.logout.notice')||'';sessionStorage.removeItem('mm.logout.notice');
+    const callbackError=new URLSearchParams(location.hash.slice(1)).get('error') || new URLSearchParams(location.search).get('error');
+    if(callbackError){history.replaceState(null,'',location.pathname);notice='This email link could not be used. Request a new one.';}
+    client.auth.onAuthStateChange((event,session)=>{setTimeout(()=>authChanged(event,session).catch(fail),0);});
+    const {error}=await client.auth.initialize();
+    if(error && !identity && mode==='access')gate('signin','This session or email link could not be opened. Sign in or request another link.');
+  } catch {wipeBoard();gate('offline');}
+}
+async function persist(action, replace=false){
+  if(storageError && !replace)throw Error(storageError);
+  if(!account || !['example','cloud'].includes(mode))throw Error('Open a workspace first.');
+  if(writing)throw Error('A change is being saved. Please wait.');
   const next=structuredClone(account);
-  action(next);
-  const serialized=JSON.stringify(next);
-  localStorage.setItem(key+mode,serialized);
-  rawState=serialized;
-  account=next;
+  const result=action(next);
+  const document=replace?result:next;
+  if(mode==='cloud'){
+    const token=epoch;
+    writing=true;
+    try {
+      const row=await remote.save(identity.id,revision,document);
+      if(token!==epoch)throw Error('The active workspace changed.');
+      revision=row.revision; account=validateBackup(row.document);
+    } finally {writing=false;}
+  }else{
+    if(localStorage.getItem(key+'example')!==rawState){loadExample();throw Error('The example changed in another tab. Reopen the form.');}
+    const serialized=JSON.stringify(document);
+    localStorage.setItem(key+'example',serialized);rawState=serialized;account=document;storageError='';
+  }
 }
-function switchMode(value){localStorage.setItem(key+'mode',value);personFilter='';loadAccount();go('overview');}
+async function createPrivate(document){
+  if(writing || !identity || access!=='setup')throw Error('Reload to open the current workspace.');
+  writing=true;const token=epoch;
+  try{
+    const row=await remote.create(document);if(token!==epoch)return;
+    account=validateBackup(row.document);revision=row.revision;mode='cloud';go('overview');
+  }finally{writing=false;}
+}
 function go(p){closeDialog();document.body.classList.remove('menu-open');if(route()===p){page=p;render();}else location.hash=p;}
 window.addEventListener('hashchange',()=>{page=route();personFilter='';closeDialog();document.body.classList.remove('menu-open');render();window.scrollTo(0,0);});
 window.addEventListener('storage',e=>{
@@ -44,7 +113,7 @@ window.addEventListener('storage',e=>{
     dashboard=readPreferences();
     if(e.key===dashboardKey){if(page==='overview')render();return;}
   }
-  if(e.key===null||[key+mode,key+'mode'].includes(e.key)){loadAccount();closeDialog();render();toast('Account refreshed from another tab.');}});
+  if(mode==='example' && (e.key===null || e.key===key+'example'))loadExample();});
 function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),3300);}
 const action=(key,content,cls='btn',attrs='')=>`<button type="button" class="${cls}" data-action="${key}" ${attrs}>${content}</button>`;
 const add=(kind,label='Add '+labels[kind].toLowerCase(),attrs='')=>action('new',icon('plus',16)+esc(label),'btn primary',`data-kind="${kind}" ${attrs}`);
@@ -62,15 +131,21 @@ function openDialog(title,body,wide=false){
   (dialog.querySelector('[autofocus]')||dialog.querySelector('.modalhead button')).focus();
 }
 function closeDialog(){if(dialog.open)dialog.close();}
-function fail(err){const message=err?.message||'The change could not be saved.';if(dialog.open && $('#formError')){const el=$('#formError');el.textContent=message;el.hidden=false;el.scrollIntoView({block:'nearest'});}else toast(message);}
+function fail(err){const message=err?.message||'The change could not be saved.';if(mode==='access'&&!dialog.open&&$('#accessNotice')){$('#accessNotice').textContent=message;return;}if(dialog.open && $('#formError')){const el=$('#formError');el.textContent=message;el.hidden=false;el.scrollIntoView({block:'nearest'});}else toast(message);}
 function render(){
+  document.body.classList.toggle('access', mode==='access');
+  if(mode==='access'){
+    document.title='Client access · MayhemManaged';
+    $('#sidebar').innerHTML=$('#bar').innerHTML='';
+    $('#main').innerHTML=accessView(access,{notice,email:identity?.email,legacy:access==='setup'&&hasLegacy()});return;
+  }
   document.title=titles[page]+' · MayhemManaged';
   const navlink=([id,i,t])=>`<a class="navitem ${page===id?'active':''}" href="#${id}" ${page===id?'aria-current="page"':''}>${icon(i)}<span>${t}</span></a>`;
   $('#sidebar').innerHTML=`<div class="brand"><img src="./mark.svg" width="36" height="36" alt=""><span>Mayhem<strong>Managed</strong></span></div>
     <div class="railaccount">${action('workspace',`<span class="clientmark">${esc(initials(account.name))}</span><span class="acctlabel"><small>CLIENT WORKSPACE</small><strong>${esc(account.name)}</strong></span>${icon('down',14)}`,'clientbtn','aria-label="Switch client workspace"')}</div>
     <nav aria-label="Main navigation"><div class="navlabel">Workspace</div>${nav.slice(0,2).map(navlink).join('')}<div class="navlabel second">Operations</div>${nav.slice(2).map(navlink).join('')}</nav>
     <div class="railbottom">${navlink(['settings','settings','Settings & backup'])}<div class="railfoot"><i></i> Personal workspace</div></div>`;
-  $('#bar').innerHTML=`<div class="crumb">${action('menu',icon('menu'),'iconbtn mobilemenu','aria-label="Open navigation"')}<span class="baricon">${icon('brief',16)}</span><span>${esc(account.name)}</span><span class="slash">/</span><b>${nav.find(n=>n[0]===page)?.[2]||'Settings'}</b></div><div class="barend">${mode==='example'?action('workspace','<i></i> Example account','exampletag'):''}<span class="barline"></span>${action('workspace',icon('users',16),'avatar','aria-label="Account options"')}</div>`;
+  $('#bar').innerHTML=`<div class="crumb">${action('menu',icon('menu'),'iconbtn mobilemenu','aria-label="Open navigation"')}<span class="baricon">${icon('brief',16)}</span><span>${esc(account.name)}</span><span class="slash">/</span><b>${nav.find(n=>n[0]===page)?.[2]||'Settings'}</b></div><div class="barend">${mode==='example'?action('workspace','<i></i> Example account','exampletag'):''}${mode==='example'?action('account-entry',identity?'My workspace':'Sign in','btn'):action('sign-out','Sign out','btn')}<span class="barline"></span>${action('workspace',icon('users',16),'avatar','aria-label="Account options"')}</div>`;
   const views={overview,audit:auditPage,campaigns:campaignPage,projects:projectPage,calendar:calendarPage,notes:notesPage,sources:sourcesPage,settings:settingsPage};
   $('#main').innerHTML=(storageError?`<p class="notice">${esc(storageError)}</p>`:'')+views[page]();
 }
@@ -146,11 +221,11 @@ function notesPage(){
  return heading('Notebook','Keep customer observations, decisions and the lessons behind the next test.',add('note'))+`<div class="sectionline"><h2>Client notes</h2>${personSelect()}</div>${rows.length?`<div class="notegrid">${rows.map(r=>`<article class="notecard"><div class="notetop">${smallBadge(r.category)}<small>${dateText(r.date)}</small></div><h2>${editBtn(r)}</h2><p>${esc(r.body)}</p><div class="notefoot">${icon('users',15)} ${esc(pName(r.persona))}</div></article>`).join('')}</div>`:empty('Start the client notebook','Write down an observation, a decision or the result of a test.',add('note'))}`;
 }
 function sourcesPage(){
- return heading('Source library','Keep original briefs, project links and message threads beside the work.',add('source'))+`<section class="panel">${panelTitle('Saved references','Links and context are saved in this browser.',personSelect())}${recordList(visible('source'),'No sources in this view','Add a SmartRead project, Drive document, ClickUp task, Slack thread or Teams message.')}</section><section class="panel">${panelTitle('Bring in project work','Preview ClickUp or other task CSVs, or paste selected Slack and Teams messages.',action('import','Import tasks '+icon('arrow',15),'btn'))}</section>`;
+ return heading('Source library','Keep original briefs, project links and message threads beside the work.',add('source'))+`<section class="panel">${panelTitle('Saved references','Links and context for this workspace.',personSelect())}${recordList(visible('source'),'No sources in this view','Add a SmartRead project, Drive document, ClickUp task, Slack thread or Teams message.')}</section><section class="panel">${panelTitle('Bring in project work','Preview ClickUp or other task CSVs, or paste selected Slack and Teams messages.',action('import','Import tasks '+icon('arrow',15),'btn'))}</section>`;
 }
 function settingsPage(){
  const appearance = `<section class="panel">${panelTitle('Appearance')}<div class="settingsform">${selectField('Color theme','theme',[['dark','Night mode'],['light','Light mode']],document.documentElement.dataset.theme,'id="color-theme"')}<small id="theme-status" role="status"></small></div></section>`;
- return heading('Workspace settings','Account details, local storage and portable backups.')+appearance+`<section class="panel">${panelTitle('Current account',mode==='example'?'You are editing the example account.':'Your client workspace on this browser.',action('workspace','Switch account','btn'))}<form id="settingsForm" class="settingsform">${field('Client name','name',account.name,'text',true,'maxlength="100"')}${field('Account objective','objective',account.objective,'textarea',false,'maxlength="500"')}<button class="btn primary">Save details</button></form></section><section class="panel">${panelTitle('Backup & restore','Your records stay in this browser. Export a backup to keep a copy or move to another device.')}<div class="panelpad tools">${action('backup',icon('download',16)+' Export JSON','btn')}${action('restore','Restore backup','btn')}</div></section>`;
+ return heading('Workspace settings','Account details, appearance and portable backups.')+appearance+`<section class="panel">${panelTitle('Current account',mode==='example'?'You are editing the example account.':'Your private workspace is saved to your account.',action('workspace','Switch account','btn'))}<form id="settingsForm" class="settingsform">${field('Client name','name',account.name,'text',true,'maxlength="100"')}${field('Account objective','objective',account.objective,'textarea',false,'maxlength="500"')}<button class="btn primary">Save details</button></form></section><section class="panel">${panelTitle('Backup & restore',mode==='example'?'The example is stored on this device.':'Export a copy of your private workspace. Keep downloaded client data somewhere safe.')}<div class="panelpad tools">${action('backup',icon('download',16)+' Export JSON','btn')}${action('restore','Restore backup','btn')}</div></section>`;
 }
 function field(label,name,value,type='text',required=false,extra=''){
   const attrs=`name="${name}" ${required?'required':''} ${extra}`;
@@ -207,16 +282,17 @@ function auditDialog(pId,kind){
  openDialog(a.label+' audit',html);
 }
 function workspaceDialog(){
- const has=!!localStorage.getItem(key+'client');
- openDialog('Client workspace',`<p class="hint">One operator, one client. The example has its own records.</p><div class="switchlist">${action('switch',`<b>Example account</b><small>Explore a populated workspace</small>`,'switchrow','data-mode="example"')}${has?action('switch','<b>My client workspace</b><small>Open your saved account</small>','switchrow','data-mode="client"'):''}</div>${has?'':`<form id="createClient">${field('Client name','name','','text',true,'maxlength="100" placeholder="Your client’s name"')}${field('Account objective','objective','','textarea',false,'maxlength="500"')}<button class="btn primary">Start client workspace</button></form>`}`);
+ openDialog('Client workspace',`<div class="switchlist">${identity ? action('account-entry','Open private workspace','switchrow')+action('sign-out','Sign out','switchrow') : action('sign-in','Sign in','switchrow')+action('sign-up','Create account','switchrow')}${action('example','Explore the local example','switchrow')}</div>`);
+
 }
 function importDialog(){
  preview=[];importInfo=null;
  openDialog('Import project tasks',`<form id="importForm">${selectField('Source','provider',[['clickup','ClickUp CSV'],['csv','SmartRead / other CSV'],['slack','Slack messages'],['teams','Microsoft Teams messages']],'clickup')}${field('Project or source name','scope','','text',true,'maxlength="150" placeholder="e.g. Launch workstream"')}${personaField(personFilter)}<label class="field"><span>CSV or text file (optional)</span><input type="file" name="file" accept=".csv,.tsv,.txt,text/plain,text/csv"></label>${field('Or paste rows / selected messages','text','','textarea')}<p class="hint">CSV needs a title column, such as Task Name or Title. Message imports preview suggested actions for you to select.</p>${formFoot('Preview tasks')}</form>`);
 }
 async function buildPreview(form){
- const data=new FormData(form),file=data.get('file');let text=data.get('text')||'';
+ const token=epoch,data=new FormData(form),file=data.get('file');let text=data.get('text')||'';
  if(file?.size){if(file.size>5*1024*1024)throw Error('Choose a file under 5 MB.');text=await file.text();}
+ if(token!==epoch||!form.isConnected)return;
  const provider=data.get('provider'),scope=String(data.get('scope')).trim(),persona=data.get('persona');
  const parsed=['clickup','csv'].includes(provider)?parseImportTable(parseDelimited(text),{provider,scope}):parseImportText(text,{provider,scope});
  const sourceName=({clickup:'ClickUp',slack:'Slack',teams:'Microsoft Teams',csv:'Other'})[provider];
@@ -259,7 +335,7 @@ function moveChart(button) {
   });
   (button.disabled ? row.querySelector('button:not(:disabled)') : button)?.focus();
 }
-function handleAction(b){
+async function handleAction(b){
  const d=b.dataset,k=d.kind;
  switch(d.action){
  case 'chart-settings':openDialog('Customize dashboard',chartSettings(dashboard));break;
@@ -267,7 +343,33 @@ function handleAction(b){
  case 'move-chart':moveChart(b);break;
  case 'menu':document.body.classList.toggle('menu-open');break;
  case 'workspace':workspaceDialog();break;
- case 'switch':switchMode(d.mode);break;
+ case 'example':loadExample();break;
+ case 'account-entry':if(identity)await loadPrivate();else{wipeBoard();gate(client?'signin':'offline');}break;
+ case 'retry-access':location.reload();break;
+ case 'reload-cloud':await loadPrivate();break;
+ case 'sign-in':case 'sign-up':case 'forgot':
+   wipeBoard();gate(client?({'sign-in':'signin','sign-up':'signup',forgot:'forgot'})[d.action]:'offline');break;
+ case 'sign-out':{
+   wipeBoard();gate('loading','Signing out…');
+   let ended=false;
+   try {ended=!(await client.auth.signOut({scope:'local'})).error;} catch {}
+   sessionStorage.removeItem('mm.recovery.user');
+   identity=null;
+   if(!ended){
+     await client.auth.stopAutoRefresh();
+     const tabKey='mm.auth.'+sessionStorage.getItem('mm.auth.tab');
+     sessionStorage.removeItem(tabKey);sessionStorage.removeItem(tabKey+'-user');
+     sessionStorage.removeItem('mm.auth.tab');sessionStorage.setItem('mm.logout.notice','Signed out on this tab. The server could not confirm session revocation.');
+     location.reload();return;
+   }
+   gate('signin','Signed out.');break;
+ }
+ case 'review-legacy':{
+   if(!identity || access!=='setup')return;
+   const legacy=validateBackup(JSON.parse(localStorage.getItem(key+'client')));
+   openDialog('Import browser workspace',`<p>Copy <b>${esc(legacy.name)}</b> (${legacy.personas.length} personas and ${legacy.records.length} records) into the private account for <b>${esc(identity.email)}</b>?</p><p>The original copy stays on this device.</p><form id="legacyImport">${formFoot('Import into my account')}</form>`);
+   $('#legacyImport')._snapshot=legacy;break;
+ }
  case 'picker':openDialog('New entry',`<div class="picklist">${[['campaign','megaphone'],['result','chart'],['task','board'],['event','calendar'],['note','note'],['persona','audit'],['source','source']].map(([k,i])=>action('new',icon(i)+'<span>'+labels[k]+'</span>'+icon('chev',14),'pickitem','data-kind="'+k+'"')).join('')}</div>`);break;
  case 'close':closeDialog();break;
  case 'new':editor(k,{},d);break;
@@ -275,9 +377,9 @@ function handleAction(b){
  case 'cell':auditDialog(d.persona,k);break;
  case 'follow':editor('task',{},{persona:d.persona,gap:k,status:'next',title:'Review '+areas.find(a=>a.key===k).label.toLowerCase()+' for '+pName(d.persona),body:areas.find(a=>a.key===k).prompt});break;
  case 'confirmdelete':openDialog('Delete '+labels[k].toLowerCase()+'?',`<p>This removes “${esc((k==='persona'?person(d.id)?.name:rec(d.id)?.title)||'')}” from this account.</p><div class="tools">${action('close','Cancel','btn')}${action('delete','Delete '+labels[k].toLowerCase(),'btn danger',`data-kind="${k}" data-id="${esc(d.id)}"`)}</div>`);break;
- case 'delete':persist(a=>remove(a,k,d.id));closeDialog();render();toast('Record deleted.');break;
+ case 'delete':await persist(a=>remove(a,k,d.id));closeDialog();render();toast('Record deleted.');break;
  case 'backup':download('mayhemmanaged-'+mode+'-'+today()+'.json',storageError?(rawState||''):JSON.stringify(account,null,2),'application/json');break;
- case 'restore':openDialog('Restore account backup',`<form id="restoreForm"><p class="hint">Restoring replaces the current ${mode==='example'?'example':'client'} account on this browser. Export it first if you want to keep a copy.</p><label class="field"><span>Account backup (.json)</span><input type="file" accept=".json,application/json" name="backup" required></label>${formFoot('Restore account')}</form>`);break;
+ case 'restore':openDialog('Restore account backup',`<form id="restoreForm"><p class="hint">Restoring replaces the current ${mode==='example'?'example':'client'} account ${mode==='cloud'?'across devices':'on this browser'}. Export it first if you want to keep a copy.</p><label class="field"><span>Account backup (.json)</span><input type="file" accept=".json,application/json" name="backup" required></label>${formFoot('Restore account')}</form>`);break;
  case 'learning':learningDialog(d.persona);break;
  case 'import':importDialog();break;
  case 'reportimport':reportDialog();break;
@@ -286,16 +388,16 @@ function handleAction(b){
  case 'day':openDialog(dateText(d.date,{weekday:'long',month:'long',day:'numeric'}),recordList(scheduled().filter(r=>r.date===d.date&&(!personFilter||r.persona===personFilter)),'No scheduled work','Add a client review or touchpoint on this date.')+add('event','Add event',`data-date="${d.date}"`));break;
  }
 }
-document.addEventListener('click',e=>{
+document.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-action]');
- try{if(b)handleAction(b);else if(e.target===$('#mobileShade')||e.target.closest('.navitem'))document.body.classList.remove('menu-open');}catch(err){fail(err);}
+ try{if(b)await handleAction(b);else if(e.target===$('#mobileShade')||e.target.closest('.navitem'))document.body.classList.remove('menu-open');}catch(err){fail(err);}
 });
-document.addEventListener('change',e=>{
+document.addEventListener('change',async e=>{
  const el=e.target;
  try{
   if(el.id==='period'){saveDashboard({...dashboard,period:Number(el.value)});render();$('#period').focus();}
   if(el.id==='personFilter'){personFilter=el.value;render();}
-  if(el.matches('select[data-status]')){const id=el.dataset.status;persist(a=>editRecord(a,{...rec(id),status:el.value}));render();toast('Task moved.');}
+  if(el.matches('select[data-status]')){const id=el.dataset.status;await persist(a=>editRecord(a,{...rec(id),status:el.value}));render();toast('Task moved.');}
  }catch(err){render();fail(err);}
 });
 document.addEventListener('submit',async e=>{
@@ -312,48 +414,81 @@ document.addEventListener('submit',async e=>{
   if(f.id==='reportConfirm'){
     const selected=fd.getAll('row').map(i=>reportRows[Number(i)]).filter(row=>row && !row.reason);
     if(!selected.length)throw Error('Select at least one new result.');
-    persist(a=>selected.forEach(row=>editRecord(a,row.result)));closeDialog();render();toast(selected.length+' results imported.');return;
+    await persist(a=>selected.forEach(row=>editRecord(a,row.result)));closeDialog();render();toast(selected.length+' results imported.');return;
   }
   if(f.id==='importForm'){await buildPreview(f);return;}
-  if(f.id==='createClient'){
-    if(!String(data.name).trim())throw Error('Enter a client name.');
-    if(localStorage.getItem(key+'client'))throw Error('A client workspace already exists. Open it from the account switcher.');
-    localStorage.setItem(key+'client',JSON.stringify(blank(data.name.trim(),data.objective.trim())));switchMode('client');toast('Client workspace created.');return;
+  if(f.id==='cloudCreate'){
+    if(!data.name.trim())throw Error('Enter a client name.');
+    await createPrivate(blank(data.name.trim()));return;
+  }
+  if(f.id==='legacyImport'){await createPrivate(f._snapshot);return;}
+  if(['authSignin','authSignup','authForgot','authUpdate'].includes(f.id)){
+    const submit=f.querySelector('button[type="submit"]');if(submit.disabled)return;
+    submit.disabled=true;
+    try{
+      const email=(data.email||'').trim();
+      const target=location.origin+location.pathname;
+      if(f.id==='authSignin'){
+        const {error}=await client.auth.signInWithPassword({email,password:data.password});
+        if(error)throw Error(error.code==='email_not_confirmed'?'Verify your email, then sign in.':'Could not sign in. Check your credentials and try again.');
+      }else if(f.id==='authSignup'){
+        const {data:result,error}=await client.auth.signUp({email,password:data.password,options:{emailRedirectTo:target}});
+        if(error)throw Error(authRequestError(error));
+        if(!result.session)gate('signin','Check your inbox for a confirmation link, then sign in. If you already have an account, use its password or request a reset.');
+      }else if(f.id==='authForgot'){
+        const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:target});
+        if(error)throw Error(authRequestError(error));
+        gate('signin','If this address can receive a recovery link, check your inbox and open the link in this browser.');
+      }else{
+        if(access!=='recovery'||!identity)throw Error('Request a new recovery email.');
+        const {error}=await client.auth.updateUser({password:data.password});
+        if(error)throw Error('The new password could not be saved. Try another password or request a fresh recovery link.');
+        sessionStorage.removeItem('mm.recovery.user');await loadPrivate();toast('Password updated.');
+      }
+    }finally{submit.disabled=false;}return;
   }
   if(f.id==='restoreForm'){
     const file=fd.get('backup');if(!file||file.size>8*1024*1024)throw Error('Choose a MayhemManaged JSON file under 8 MB.');
-    const restored=validateBackup(JSON.parse(await file.text()));
-    if(localStorage.getItem(key+mode)!==rawState)throw Error('The account changed. Reload before restoring.');
-    localStorage.setItem(key+mode,JSON.stringify(restored));loadAccount();
+    const token=epoch, restored=validateBackup(JSON.parse(await file.text()));
+    if(token!==epoch||!f.isConnected)return;
+    await persist(()=>restored,true);
   }else if(f.id==='settingsForm'){
     if(!data.name.trim())throw Error('Enter a client name.');
-    persist(a=>{a.name=data.name.trim();a.objective=data.objective.trim();});
+    await persist(a=>{a.name=data.name.trim();a.objective=data.objective.trim();});
   }else if(f.id==='recordForm'){
-    persist(a=>{
+    await persist(a=>{
       if(d.kind==='persona')savePersona(a,{...data,id:d.id||undefined});
       else editRecord(a,{...(d.id?rec(d.id):{}),...data,kind:d.kind,id:d.id||undefined,gap:d.gap||undefined});
     });
   }else if(f.id==='linkEvidence'){
-    persist(a=>editRecord(a,{...rec(data.record),persona:d.persona}));
+    await persist(a=>editRecord(a,{...rec(data.record),persona:d.persona}));
   }else if(f.id==='verifyForm'){
-    persist(a=>verify(a,d.persona,d.kind,data.record,data.note));
+    await persist(a=>verify(a,d.persona,d.kind,data.record,data.note));
   }else if(f.id==='importConfirm'){
     const selected=fd.getAll('row').map(Number).map(i=>preview[i]).filter(r=>r&&!r.duplicate);
     if(!selected.length)throw Error('Select at least one new task.');
-    persist(a=>{for(const r of selected)editRecord(a,{kind:'task',title:r.title,body:[r.notes,'Imported from '+importInfo.scope].filter(Boolean).join('\n\n'),date:r.due,status:r.status,provider:importInfo.provider,persona:importInfo.persona,url:r.url,importKey:r.importKey});});
+    await persist(a=>{for(const r of selected)editRecord(a,{kind:'task',title:r.title,body:[r.notes,'Imported from '+importInfo.scope].filter(Boolean).join('\n\n'),date:r.due,status:r.status,provider:importInfo.provider,persona:importInfo.persona,url:r.url,importKey:r.importKey});});
     closeDialog();go('projects');toast(selected.length+' tasks imported.');return;
   }else return;
-  closeDialog();render();toast(f.id==='verifyForm'?'Audit review saved.':'Saved to this browser.');
+  closeDialog();render();toast(f.id==='verifyForm'?'Audit review saved.':mode==='cloud'?'Saved to your private workspace.':'Saved to this browser.');
  }catch(err){fail(err);}
 });
-loadAccount();render();
+function authRequestError(error){
+  if(error.status===429)return 'Too many requests. Wait before trying again.';
+  if(error.code==='email_address_not_authorized')return 'Email delivery is restricted for this project. Contact the workspace operator.';
+  if(error.code==='weak_password')return 'Choose a stronger password and try again.';
+  return 'The account service could not complete the request. Check the address and try again.';
+}
+render();void startAuth();
 function reportDialog(){
  openDialog('Import campaign results',`<form id="reportFile">${selectField('Destination campaign','campaign',records('campaign').map(r=>[r.id,r.channel+' · '+r.title]),'')}<p class="hint">Export one campaign by day from Google, Meta, LinkedIn or your own tracker. Choose the columns to count as leads, sales and revenue. Monetary amounts are in USD.</p><label class="field"><span>Daily report (.csv or .tsv)</span><input type="file" name="file" accept=".csv,.tsv,text/csv,text/plain"></label>${field('Or paste a table','text','','textarea',false,'placeholder="Date,Spend,Leads,Sales,Revenue"')}${formFoot('Choose columns')}</form>`);
 }
 async function mapReport(f){
- const data=new FormData(f),file=data.get('file');
+ const token=epoch,data=new FormData(f),file=data.get('file');
  if(file?.size>5*1024*1024)throw Error('Choose a file under 5 MB.');
- reportTable=readReport(file?.size?await file.text():data.get('text'));
+ const text=file?.size?await file.text():data.get('text');
+ if(token!==epoch||!f.isConnected)return;
+ reportTable=readReport(text);
  reportCampaign=rec(data.get('campaign'));
  const opts=[[-1,'Leave unmapped'],...reportTable.headers.map((h,i)=>[i,h])];
  openDialog('Map report columns',`<form id="reportMap"><p class="hint">${esc(reportCampaign.title)} · ${esc(reportCampaign.channel)}. A platform conversion can represent different outcomes. Choose its meaning for this campaign.</p>${['date',...metrics].map(k=>selectField(k[0].toUpperCase()+k.slice(1),k,opts,reportTable.mapping[k])).join('')}${formFoot('Preview results')}</form>`);
