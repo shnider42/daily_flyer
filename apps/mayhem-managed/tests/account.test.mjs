@@ -1,64 +1,152 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coverage, auditCell, verify, editRecord, validateBackup, totals, remove, blank, maturity, savePersona } from '../dist/account.mjs';
-import { example } from '../dist/seed.mjs';
-import { parseDelimited, parseImportTable, parseImportText } from '../dist/dayboard/importers.mjs';
+import {
+  coverage,
+  auditCell,
+  verify,
+  editRecord,
+  validateBackup,
+  totals,
+  remove,
+  blank,
+  maturity,
+  savePersona
+} from '../dist/account.mjs';
+import {
+  example
+} from '../dist/seed.mjs';
+import {
+  parseDelimited,
+  parseImportTable,
+  parseImportText
+} from '../dist/dayboard/importers.mjs';
 
-test('example breadth, reviewed evidence, and portable backup',()=>{
-  const a=example(), c=coverage(a);
-  assert.deepEqual([c.covered,c.total,c.reviewed],[11,15,6]);
-  const b=validateBackup(JSON.parse(JSON.stringify(a)));
-  assert.equal(coverage(b).reviewed,c.reviewed);
-  assert.deepEqual(totals(b.records.filter(r=>r.kind==='result')),totals(a.records.filter(r=>r.kind==='result')));
+test('example breadth, reviewed evidence, and portable backup', () => {
+  const a = example(),
+    c = coverage(a);
+  assert.deepEqual([c.covered, c.total, c.reviewed], [11, 15, 6]);
+  const b = validateBackup(JSON.parse(JSON.stringify(a)));
+  assert.equal(coverage(b).reviewed, c.reviewed);
+  assert.deepEqual(totals(b.records.filter(r => r.kind === 'result')), totals(a.records.filter(r => r.kind === 'result')));
 });
-test('a follow-up alone cannot fill a gap and an evidence edit requires another review',()=>{
-  const a=example();
-  editRecord(a,{kind:'task',persona:'leaders',gap:'task',title:'Find group pricing evidence',status:'next'});
-  assert.equal(auditCell(a,'leaders','task'),'gap');
-  const note=a.records.find(r=>r.id==='guides');
-  verify(a,'leaders','note',note.id,'Checked interview transcript');
-  assert.equal(auditCell(a,'leaders','note'),'reviewed');
-  editRecord(a,{...note,body:'Updated interview evidence'});
-  assert.equal(auditCell(a,'leaders','note'),'linked');
-  remove(a,'note',note.id);
-  assert.equal(auditCell(a,'leaders','note'),'gap');
+test('a follow-up alone cannot fill a gap and an evidence edit requires another review', () => {
+  const a = example();
+  editRecord(a, {
+    kind: 'task',
+    persona: 'leaders',
+    gap: 'task',
+    title: 'Find group pricing evidence',
+    status: 'next'
+  });
+  assert.equal(auditCell(a, 'leaders', 'task'), 'gap');
+  const note = a.records.find(r => r.id === 'guides');
+  verify(a, 'leaders', 'note', note.id, 'Checked interview transcript');
+  assert.equal(auditCell(a, 'leaders', 'note'), 'reviewed');
+  editRecord(a, {
+    ...note,
+    body: 'Updated interview evidence'
+  });
+  assert.equal(auditCell(a, 'leaders', 'note'), 'linked');
+  remove(a, 'note', note.id);
+  assert.equal(auditCell(a, 'leaders', 'note'), 'gap');
 });
-test('attribution, incremental entries, unknowns and measured zero',()=>{
-  const a=blank('New client');
-  savePersona(a,{id:'p',title:'Buyer'});
-  editRecord(a,{id:'c',kind:'campaign',title:'Launch',channel:'Built-in',persona:'p'});
-  const r=editRecord(a,{id:'r',kind:'result',campaign:'c',date:'2026-12-08',title:'Report',leads:'0'});
-  assert.equal(r.persona,'p');
-  assert.deepEqual(totals([r]).leads,{value:0,count:1});
-  assert.deepEqual(totals([r]).spend,{value:null,count:0});
-  assert.throws(()=>editRecord(a,{...r,id:'other'}),/double counting/);
-  assert.throws(()=>editRecord(a,{...a.records[0],persona:''}),/attributed/);
-  assert.throws(()=>remove(a,'campaign','c'));
-  assert.equal(maturity(a).find(r=>r[0]==='Sales measurement')[1],false);
-  assert.equal(totals([{spend:50,revenue:null},{spend:20,revenue:100}]).roas,5);
+test('attribution, incremental entries, unknowns and measured zero', () => {
+  const a = blank('New client');
+  savePersona(a, {
+    id: 'p',
+    title: 'Buyer'
+  });
+  editRecord(a, {
+    id: 'c',
+    kind: 'campaign',
+    title: 'Launch',
+    channel: 'Built-in',
+    persona: 'p'
+  });
+  const r = editRecord(a, {
+    id: 'r',
+    kind: 'result',
+    campaign: 'c',
+    date: '2026-12-08',
+    title: 'Report',
+    leads: '0'
+  });
+  assert.equal(r.persona, 'p');
+  assert.deepEqual(totals([r]).leads, {
+    value: 0,
+    count: 1
+  });
+  assert.deepEqual(totals([r]).spend, {
+    value: null,
+    count: 0
+  });
+  assert.throws(() => editRecord(a, {
+    ...r,
+    id: 'other'
+  }), /double counting/);
+  assert.throws(() => editRecord(a, {
+    ...a.records[0],
+    persona: ''
+  }), /attributed/);
+  assert.throws(() => remove(a, 'campaign', 'c'));
+  assert.equal(maturity(a).find(r => r[0] === 'Sales measurement')[1], false);
+  assert.equal(totals([{
+    spend: 50,
+    revenue: null
+  }, {
+    spend: 20,
+    revenue: 100
+  }]).roas, 5);
 });
-test('Dayboard import readers identify table and message task candidates',()=>{
-  const table=parseImportTable(parseDelimited('Task ID,Task Name,Status\n42,Approve copy,Open'),{provider:'clickup',scope:'Launch'});
-  assert.equal(table.candidates[0].source.itemId,'42');
-  assert.equal(parseImportText('- [ ] Send brief',{provider:'teams',scope:'Launch'}).candidates[0].selected,true);
+test('Dayboard import readers identify table and message task candidates', () => {
+  const table = parseImportTable(parseDelimited('Task ID,Task Name,Status\n42,Approve copy,Open'), {
+    provider: 'clickup',
+    scope: 'Launch'
+  });
+  assert.equal(table.candidates[0].source.itemId, '42');
+  assert.equal(parseImportText('- [ ] Send brief', {
+    provider: 'teams',
+    scope: 'Launch'
+  }).candidates[0].selected, true);
 });
-test('invalid data cannot become saved evidence',()=>{
-  const a=example();
-  assert.throws(()=>editRecord(a,{kind:'note',title:'x',url:'file:///test'}));
-  assert.throws(()=>editRecord(a,{kind:'event',title:'x',date:'2026-02-31'}));
-  const bad=structuredClone(a);bad.records.push(bad.records[0]);
-  assert.throws(()=>validateBackup(bad));
+test('invalid data cannot become saved evidence', () => {
+  const a = example();
+  assert.throws(() => editRecord(a, {
+    kind: 'note',
+    title: 'x',
+    url: 'file:///test'
+  }));
+  assert.throws(() => editRecord(a, {
+    kind: 'event',
+    title: 'x',
+    date: '2026-02-31'
+  }));
+  const bad = structuredClone(a);
+  bad.records.push(bad.records[0]);
+  assert.throws(() => validateBackup(bad));
 });
-import { readReport, reviewReport } from '../dist/report-import.mjs';
-test('daily ad report import maps columns, rejects overlaps and keeps unknown revenue missing',()=>{
- const a=example(),c=a.records.find(r=>r.id==='search');
- const t=readReport('Campaign performance\nDay,Cost,Conversions\n2030-01-01,12.20,0\n2030-01-02,9,3');
- const rows=reviewReport(a,c,t,{...t.mapping,leads:2});
- assert.equal(rows.length,2);assert.equal(rows[0].result.leads,0);assert.equal(rows[0].result.revenue,null);
- editRecord(a,rows[0].result);
- assert.equal(reviewReport(a,c,t,{...t.mapping,leads:2})[0].reason,'Already recorded');
- const double=readReport('Date,Spend\n2030-01-01,10\n2030-01-01,12');
- assert.ok(reviewReport(a,c,double,double.mapping).every(r=>r.reason.includes('Repeated date')));
- const mixed=readReport('Campaign name,Date,Spend\nABC,2030-01-01,1\nDEF,2030-01-02,2');
- assert.throws(()=>reviewReport(a,c,mixed,mixed.mapping),/multiple campaigns/);
+import {
+  readReport,
+  reviewReport
+} from '../dist/report-import.mjs';
+test('daily ad report import maps columns, rejects overlaps and keeps unknown revenue missing', () => {
+  const a = example(),
+    c = a.records.find(r => r.id === 'search');
+  const t = readReport('Campaign performance\nDay,Cost,Conversions\n2030-01-01,12.20,0\n2030-01-02,9,3');
+  const rows = reviewReport(a, c, t, {
+    ...t.mapping,
+    leads: 2
+  });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].result.leads, 0);
+  assert.equal(rows[0].result.revenue, null);
+  editRecord(a, rows[0].result);
+  assert.equal(reviewReport(a, c, t, {
+    ...t.mapping,
+    leads: 2
+  })[0].reason, 'Already recorded');
+  const double = readReport('Date,Spend\n2030-01-01,10\n2030-01-01,12');
+  assert.ok(reviewReport(a, c, double, double.mapping).every(r => r.reason.includes('Repeated date')));
+  const mixed = readReport('Campaign name,Date,Spend\nABC,2030-01-01,1\nDEF,2030-01-02,2');
+  assert.throws(() => reviewReport(a, c, mixed, mixed.mapping), /multiple campaigns/);
 });
