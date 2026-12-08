@@ -156,6 +156,7 @@ test('the built interface opens its dashboard and each navigation view', async (
   const storage = new Map();
   const handlers = {};
   globalThis.document = {
+    documentElement: {dataset: {theme: 'dark'}},
     querySelector(selector) {
       if (!elements.has(selector)) elements.set(selector, {innerHTML: ''});
       return elements.get(selector);
@@ -184,4 +185,37 @@ test('the built interface opens its dashboard and each navigation view', async (
     assert.ok(view().includes(expected), route);
     assert.doesNotMatch(view(), /< div|< \/|\$ \{/);
   }
+});
+
+test('appearance defaults to night and remembers a light choice across reloads', async () => {
+  const {readFileSync} = await import('node:fs');
+  const {runInNewContext} = await import('node:vm');
+  const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+  assert.ok(html.indexOf('data-theme="dark"') < html.indexOf('rel="stylesheet"'));
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const store = new Map();
+  function open() {
+    const root = {dataset:{}}, meta = {}, status = {}, handlers = {};
+    const control = {id:'color-theme'};
+    const listen = (name, callback) => { handlers[name] = callback; };
+    runInNewContext(script, {
+      document: {
+        documentElement:root, querySelector:() => meta, addEventListener:listen,
+        getElementById:id => id === control.id ? control : status
+      },
+      window:{addEventListener:listen},
+      localStorage:{getItem:k => store.get(k), setItem:(k,v) => store.set(k,v)}
+    });
+    return {root, meta, control, handlers};
+  }
+  const first = open();
+  assert.equal(first.root.dataset.theme, 'dark');
+  first.control.value = 'light';
+  first.handlers.change({target:first.control});
+  assert.equal(first.meta.content, '#f6f7f2');
+  const next = open();
+  assert.equal(next.root.dataset.theme, 'light');
+  next.handlers.storage({key:null, newValue:null});
+  assert.equal(next.control.value, 'dark');
+  assert.equal(next.meta.content, '#111714');
 });

@@ -1,19 +1,73 @@
 :root {
-  --ink: #1e2d26;
-  --muted: #5e6a63;
-  --fine: #69746d;
-  --bg: #f6f7f2;
-  --paper: #fffefa;
-  --line: #dbe0d6;
-  --rail: #192a23;
-  --accent: #c3e7ae;
-  --green: #24563e;
+  color-scheme: dark;
+  --ink: #eaf1eb;
+  --muted: #b1bfb6;
+  --bg: #111714;
+  --paper: #1c2420;
+  --line: #36433b;
+  --rail: #142119;
+  --green: #b3df9f;
+  --bar: #171f1a;
+  --subtle: #222c26;
+  --hover: #2b382f;
+  --control: #141c17;
+  --control-line: #637669;
+  --focus-ring: #b7e6a5;
+  --primary: #b6dfa3;
+  --on-primary: #19291b;
+  --primary-hover: #caedba;
+  --badge: #2a392a;
+  --badge-ink: #c6ddae;
+  --reviewed: #2b422d;
+  --reviewed-ink: #c3e9b2;
+  --linked: #243c40;
+  --linked-ink: #b7e2e6;
+  --gap: #443326;
+  --gap-ink: #f2c19c;
+  --plum: #3a2f3f;
+  --plum-ink: #e3c5e6;
+  --danger-ink: #ffb29d;
+  --danger-fill: #8a3c29;
+  --overlay: #050b08bb;
   --round: 13px;
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   font-size: 16px;
   color: var(--ink);
   background: var(--bg);
   font-synthesis: none
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ink: #1e2d26;
+  --muted: #5e6a63;
+  --bg: #f6f7f2;
+  --paper: #fffefa;
+  --line: #dbe0d6;
+  --rail: #192a23;
+  --green: #24563e;
+  --bar: #fafbf6;
+  --subtle: #f5f6f0;
+  --hover: #eef3e9;
+  --control: #ffffff;
+  --control-line: #c4cfc2;
+  --focus-ring: #508b78;
+  --primary: #264f39;
+  --on-primary: #ffffff;
+  --primary-hover: #386449;
+  --badge: #edf1e7;
+  --badge-ink: #526649;
+  --reviewed: #deebd8;
+  --reviewed-ink: #3f6a3e;
+  --linked: #dfeae8;
+  --linked-ink: #52766e;
+  --gap: #f7e7d9;
+  --gap-ink: #84522e;
+  --plum: #ece1ee;
+  --plum-ink: #6f5071;
+  --danger-ink: #9c442e;
+  --danger-fill: #94432e;
+  --overlay: #15271f77;
 }
 
 * {
@@ -59,7 +113,7 @@ a:focus-visible,
 select:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid #508b78;
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px
 }
 
@@ -104,7 +158,7 @@ small {
   height: auto;
   clip-path: none;
   padding: 12px;
-  background: white;
+  background: var(--paper);
   z-index: 100
 }
 
@@ -285,7 +339,7 @@ small {
   height: 62px;
   padding: 0 clamp(22px, 3.2vw, 55px);
   border-bottom: 1px solid var(--line);
-  background: #fafbf6;
+  background: var(--bar);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -315,11 +369,11 @@ small {
 
 .crumb b {
   font-weight: 600;
-  color: #35443a
+  color: var(--ink)
 }
 
 .slash {
-  color: #a7ada5
+  color: var(--muted)
 }
 
 .baricon {
@@ -334,9 +388,9 @@ small {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #536449;
-  background: #edf2e4;
-  border: 1px solid #dce5d1;
+  color: var(--badge-ink);
+  background: var(--badge);
+  border: 1px solid var(--line);
   padding: 5px 10px;
   border-radius: 20px;
   font-size: 11px;
@@ -359,8 +413,8 @@ small {
   width: 31px;
   height: 31px;
   border-radius: 50%;
-  background: #e3e9de;
-  color: #3b5444
+  background: var(--badge);
+  color: var(--badge-ink)
 }
 
 .mobilemenu {
@@ -439,7 +493,7 @@ small {
 .btn {
   white-space: nowrap;
   background: var(--paper);
-  border: 1px solid #cdd6c9;
+  border: 1px solid var(--control-line);
   padding: 10px 14px;
   min-height: 39px;
   border-radius: 7px;
@@ -448,17 +502,17 @@ small {
 
 .btn:hover,
 .iconbtn:hover {
-  background: #eef3e9
+  background: var(--hover)
 }
 
 .btn.primary {
-  background: #264f39;
-  color: #fff;
-  border-color: #264f39
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary)
 }
 
 .btn.primary:hover {
-  background: #386449
+  background: var(--primary-hover)
 }
 
 .btn.small {
@@ -643,11 +697,11 @@ small {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border: 1px solid #d0d8cb;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   background: var(--paper);
   padding-left: 9px;
-  color: #415143
+  color: var(--muted)
 }
 
 .period select,
@@ -683,11 +737,11 @@ small {
   gap: 8px;
   font-size: 13px;
   font-weight: 600;
-  color: #4c5a50
+  color: var(--muted)
 }
 
 .metricicon {
-  color: #59725c;
+  color: var(--green);
   display: inline-flex
 }
 
@@ -749,10 +803,10 @@ small {
 
 .matrix thead th,
 .datatable thead th {
-  background: #f5f6f0;
+  background: var(--subtle);
   font-size: 11px;
   letter-spacing: .2px;
-  color: #657067;
+  color: var(--muted);
   font-weight: 650
 }
 
@@ -800,23 +854,23 @@ small {
   font-size: 11px;
   letter-spacing: .3px;
   font-weight: 700;
-  background: #e2ebd6;
-  color: #425f40
+  background: var(--reviewed);
+  color: var(--reviewed-ink)
 }
 
 .c1 {
-  background: #dfe8ee;
-  color: #3f6174
+  background: var(--linked);
+  color: var(--linked-ink)
 }
 
 .c2 {
-  background: #f1e3d9;
-  color: #835a42
+  background: var(--gap);
+  color: var(--gap-ink)
 }
 
 .c3 {
-  background: #ece1ee;
-  color: #6f5071
+  background: var(--plum);
+  color: var(--plum-ink)
 }
 
 .cellmark {
@@ -830,18 +884,18 @@ small {
 }
 
 .cellmark.reviewed {
-  background: #deebd8;
-  color: #3f6a3e
+  background: var(--reviewed);
+  color: var(--reviewed-ink)
 }
 
 .cellmark.linked {
-  background: #dfeae8;
-  color: #52766e
+  background: var(--linked);
+  color: var(--linked-ink)
 }
 
 .cellmark.gap {
-  background: #f7e7d9;
-  color: #a46439
+  background: var(--gap);
+  color: var(--gap-ink)
 }
 
 .matrix button.cellmark {
@@ -872,7 +926,7 @@ small {
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  color: #58665c
+  color: var(--muted)
 }
 
 .legend .cellmark {
@@ -914,7 +968,7 @@ small {
 .foundations a:hover,
 .pickitem:hover,
 .switchrow:hover {
-  background: #f2f5ed
+  background: var(--hover)
 }
 
 .agendarow>span:nth-child(2) {
@@ -953,7 +1007,7 @@ small {
   text-align: center;
   padding: 3px 0;
   flex-shrink: 0;
-  background: #f6f7f1
+  background: var(--subtle)
 }
 
 .dateblock small {
@@ -968,8 +1022,8 @@ small {
 
 .countchip,
 .badge {
-  background: #edf1e7;
-  color: #526649;
+  background: var(--badge);
+  color: var(--badge-ink);
   border-radius: 5px;
   padding: 4px 8px;
   font-size: 11px;
@@ -1017,7 +1071,7 @@ small {
 }
 
 .filter select {
-  background: #f8f9f4;
+  background: var(--subtle);
   border: 1px solid var(--line);
   border-radius: 6px
 }
@@ -1036,7 +1090,7 @@ small {
   text-align: left;
   font-weight: 650;
   padding: 0;
-  color: #264f39
+  color: var(--green)
 }
 
 .subline {
@@ -1052,7 +1106,7 @@ small {
 
 .lane {
   min-width: 0;
-  background: #eaf0e6;
+  background: var(--subtle);
   border-radius: 9px;
   padding: 12px 9px
 }
@@ -1111,7 +1165,7 @@ small {
 .taskcard select {
   font-size: 12px;
   padding: 5px;
-  background: #f6f8f2;
+  background: var(--subtle);
   border: 1px solid var(--line);
   border-radius: 5px;
   margin-top: 11px
@@ -1124,7 +1178,7 @@ small {
 .laneadd {
   font-size: 13px;
   background: transparent;
-  color: #52674f;
+  color: var(--green);
   padding: 7px
 }
 
@@ -1143,13 +1197,13 @@ small {
 .weekday {
   text-align: center;
   color: var(--muted);
-  background: #f3f5ee;
+  background: var(--subtle);
   font-size: 12px;
   padding: 7px
 }
 
 .calblank {
-  background: #f6f7f1
+  background: var(--subtle)
 }
 
 .calday {
@@ -1165,7 +1219,7 @@ small {
 }
 
 .calday:hover {
-  background: #f0f4e9
+  background: var(--hover)
 }
 
 .calday b {
@@ -1175,8 +1229,8 @@ small {
 }
 
 .calday.istoday b {
-  color: white;
-  background: var(--green);
+  color: var(--on-primary);
+  background: var(--primary);
   border-radius: 4px
 }
 
@@ -1186,8 +1240,8 @@ small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: #e5edda;
-  color: #365338;
+  background: var(--badge);
+  color: var(--badge-ink);
   border-radius: 3px;
   padding: 2px 4px
 }
@@ -1238,8 +1292,8 @@ small {
 
 .recordicon {
   display: inline-flex;
-  background: #e8efe2;
-  color: #526b51;
+  background: var(--badge);
+  color: var(--badge-ink);
   padding: 8px;
   border-radius: 7px
 }
@@ -1266,7 +1320,7 @@ dialog.wide {
 }
 
 dialog::backdrop {
-  background: #15271f77
+  background: var(--overlay)
 }
 
 .modalhead {
@@ -1301,14 +1355,14 @@ dialog::backdrop {
 .field>span {
   font-size: 13px;
   font-weight: 620;
-  color: #35463a
+  color: var(--ink)
 }
 
 .field input,
 .field textarea,
 .field select {
-  background: white;
-  border: 1px solid #c4cfc2;
+  background: var(--control);
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   padding: 9px 10px;
   min-height: 39px;
@@ -1343,11 +1397,11 @@ dialog::backdrop {
 
 .dangerlink {
   margin-right: auto;
-  color: #9c442e
+  color: var(--danger-ink)
 }
 
 .danger {
-  background: #94432e;
+  background: var(--danger-fill);
   color: white
 }
 
@@ -1357,8 +1411,8 @@ dialog::backdrop {
 
 .notice,
 #formError {
-  background: #fff0dc;
-  color: #7a4928;
+  background: var(--gap);
+  color: var(--gap-ink);
   border: 1px solid #ecd4b5;
   padding: 10px;
   border-radius: 6px;
@@ -1379,7 +1433,7 @@ dialog::backdrop {
   align-items: center;
   gap: 11px;
   text-align: left;
-  background: #f6f8f1;
+  background: var(--subtle);
   border: 1px solid var(--line);
   padding: 12px;
   border-radius: 7px;
@@ -1425,7 +1479,7 @@ dialog::backdrop {
 .reviewnote {
   border-left: 3px solid #78966b;
   padding: 8px 12px;
-  background: #f0f5e9;
+  background: var(--reviewed);
   margin: 10px 0
 }
 
@@ -1788,7 +1842,7 @@ dialog::backdrop {
   }
 
   .matrix thead th:first-child {
-    background: #f5f6f0
+    background: var(--subtle)
   }
 
   .matrix th:first-child,
