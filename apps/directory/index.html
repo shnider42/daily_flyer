@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#141516">
+  <meta name="theme-color" content="#131616">
   <meta name="description" content="The Daily Flyer project library. Games, tools, stories, and catch-ups, with every link in one place.">
   <title>Daily Flyer — Project Library</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
@@ -25,6 +25,7 @@
         <kbd aria-hidden="true">/</kbd>
       </div>
     </div>
+    <a class="header-browse" href="#collection">Browse the collection <span aria-hidden="true">↓</span></a>
   </header>
   <div class="app-layout">
     <aside class="library-sidebar browse-controls" aria-label="Browse the library">
@@ -45,6 +46,7 @@
       <div class="library-heading">
         <div class="heading-copy">
           <h1 id="page-title">All themes</h1>
+          <p class="collection-intro">Find something to play, use or explore.</p>
           <p id="collection-hint" class="collection-hint" hidden><span id="other-projects-count">—</span> more projects<span class="hint-detail"> — tools, catch-ups &amp; stories</span>. <button type="button" id="explore-all" disabled>Browse all <span data-count="all">—</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></button></p>
         </div>
         <div class="view-control browse-controls" aria-label="Display style">
@@ -55,11 +57,11 @@
       <section class="device-browse browse-controls" aria-label="Find themes for your device">
         <div class="device-filter-control"><label for="device-filter">Device</label><select id="device-filter" disabled><option value="all">Any device</option><option value="mobile">Mobile-friendly</option><option value="desktop">Desktop-friendly</option><option value="both">Good on both</option></select></div>
         <button type="button" id="suggest-device" class="device-suggestion" disabled>Good on this device</button>
-        <p>Recommendations for the main experience. Check each theme’s note for details.</p>
+        <p>Find your best fit. Each theme has a note about its controls and screen size.</p>
       </section>
       <section id="featured" class="featured-section" aria-labelledby="featured-title" hidden>
-        <div class="featured-heading"><div><h2 id="featured-title">Featured this week</h2><p id="featured-context">Three themes. Different kinds of experience.</p></div><time id="featured-week" title="New picks every Monday, Eastern time"></time></div>
-        <div id="featured-projects" class="featured-grid"></div>
+        <div class="featured-heading"><div><h2 id="featured-title">Featured this week</h2><p id="featured-context">Three themes. Different kinds of experience.</p></div><div class="featured-edition"><time id="featured-week" title="New picks every Monday, Eastern time"></time><span class="featured-swipe" aria-hidden="true">Swipe to explore →</span></div></div>
+        <div id="featured-projects" class="featured-grid" role="group" tabindex="0" aria-label="This week’s featured themes"></div>
       </section>
       <section class="library-toolbar browse-controls" aria-label="Arrange projects">
         <div class="results-bar"><p id="results-description" role="status" aria-live="polite">Loading projects…</p><button type="button" id="clear-filters" hidden disabled>Clear filters</button></div>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Directory layout review</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#0e1112;color:#f2f0e9;font:14px system-ui,sans-serif}
+    header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid #353d3e}
+    h1{margin:0;font-size:16px}nav{display:flex;gap:8px;flex-wrap:wrap}button{min-height:40px;padding:8px 12px;border:1px solid #586364;border-radius:6px;background:#202526;color:inherit;font:inherit;cursor:pointer}
+    button[aria-pressed=true]{background:#efaa86;color:#161b1b;border-color:#efaa86}a{color:#efaa86}output{margin-left:auto;color:#bac4c2}
+    .canvas{padding:18px 20px}.frame-space{position:relative;margin:auto;box-shadow:0 0 0 1px #586364}iframe{display:block;border:0;transform-origin:top left;background:#171b1c}
+    :focus-visible{outline:2px solid #efaa86;outline-offset:3px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Directory layout review</h1>
+    <nav aria-label="Preview width">
+      <button data-width="320" aria-pressed="false">320px phone</button>
+      <button data-width="430" aria-pressed="false">430px phone</button>
+      <button data-width="900" aria-pressed="false">900px tablet</button>
+      <button data-width="1100" aria-pressed="false">1100px laptop</button>
+      <button data-width="1440" aria-pressed="true">1440px desktop</button>
+      <button data-width="2560" aria-pressed="false">2560px desktop</button>
+    </nav>
+    <a href="./">Open full directory</a>
+    <output id="viewport-label">1440px viewport</output>
+  </header>
+  <main class="canvas"><div class="frame-space"><iframe id="directory-preview" src="./" title="Daily Flyer directory preview" width="1440" height="1100"></iframe></div></main>
+  <script>
+    let width=1440;
+    const canvas=document.querySelector('.canvas'),space=document.querySelector('.frame-space'),frame=document.querySelector('iframe');
+    function fit(){
+      const scale=Math.min(1,(canvas.clientWidth-40)/width);
+      frame.width=width;frame.style.transform=`scale(${scale})`;
+      space.style.width=`${width*scale}px`;space.style.height=`${1100*scale}px`;
+      document.getElementById('viewport-label').textContent=`${width}px viewport`;
+      document.querySelectorAll('[data-width]').forEach(button=>button.setAttribute('aria-pressed',String(Number(button.dataset.width)===width)));
+    }
+    document.querySelector('nav').addEventListener('click',event=>{const button=event.target.closest('[data-width]');if(button){width=Number(button.dataset.width);fit();}});
+    new ResizeObserver(fit).observe(canvas);fit();
+  </script>
+</body>
+</html>
