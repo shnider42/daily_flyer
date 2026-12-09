@@ -2,6 +2,7 @@
  * Fictional local actions, not reconstructions of particular military engagements.
  * No kill quota: every operation can end by reaching its actual objective.
  */
+import { SquadBehavior } from './squad.mjs';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -115,6 +116,7 @@ export class CombatGame {
     this.player={...this.world.spawn,r:13,health:100,angle:-.45,ammo:this.weapon.capacity,reserve:carbine?60:45,reload:0,cooldown:0,smokes:3,suppression:0,step:0,side:'player',down:false};
     const squadSize=Number.isFinite(mission.squadSize)?clamp(Math.trunc(mission.squadSize),0,2):(mission.mode==='escape'?0:2);
     this.squad=[-1,1].slice(0,squadSize).map((side,i)=>({...this.world.spawn,x:this.world.spawn.x-26,y:this.world.spawn.y+side*31,r:12,health:100,angle:-.4,cooldown:i*.4+.7,ammo:5,reload:0,path:[],pathAge:0,step:0,side:'ally',id:`squad-${i}`,name:i?'Rifleman':'Medic',down:false,suppression:0,reviveProgress:0}));
+    this.squadBehavior=new SquadBehavior(this,{isWalkable,findPath,lineOfSight,segmentRectHit});this.squadBehavior.reset();
     this.camera.x=this.player.x;this.camera.y=this.player.y;this.buildMap();this.resize();this.emitHud();this.callbacks.onEvent(mission.mode==='escape'?'Your objective is to leave. Fighting is not required.':'Stay near cover. Follow the amber field marker.');return this;
   }
   setSettings(settings={}){this.settings={...this.settings,...settings};this.resize();}
@@ -150,7 +152,7 @@ export class CombatGame {
     const p=this.player,w=this.world;this.shake=Math.max(0,this.shake-dt*12);p.suppression=Math.max(0,p.suppression-dt*.16);p.hurt=Math.max(0,(p.hurt||0)-dt);p.flash=Math.max(0,(p.flash||0)-dt);p.cooldown=Math.max(0,p.cooldown-dt);
     if(p.reload>0){p.reload-=dt;if(p.reload<=0){const n=Math.min(this.weapon.capacity-p.ammo,p.reserve);p.ammo+=n;p.reserve-=n;p.reload=0;}}
     if(this.edge(input,'reload'))this.beginReload();if(this.edge(input,'smoke'))this.throwSmoke();
-    if(this.edge(input,'regroup')){this.squadMode='follow';this.callbacks.onEvent('Squad: regroup and follow.');for(const a of this.squad)a.pathAge=0;}
+    if(this.edge(input,'regroup')){this.squadMode='follow';this.callbacks.onEvent('Squad: regroup and follow.');this.squadBehavior.regroup();}
     if(this.edge(input,'hold')){this.squadMode='hold';this.callbacks.onEvent('Squad: hold this position.');}
     if(input.zoomDelta)this.zoom=clamp(this.zoom-Number(input.zoomDelta)*.001,.7,1.3);
     if(input.aimActive){if(Number.isFinite(input.aimAngle)){p.angle=input.aimAngle;this.aimPoint=null;if(input.fire&&this.settings.aimAssist!==false){const candidate=w.enemies.filter(e=>e.health>0&&distance(e,p)<340&&lineOfSight(w,p,e,{cover:true})&&Math.abs(angleDifference(Math.atan2(e.y-p.y,e.x-p.x),p.angle))<.11).sort((a,b)=>distance(a,p)-distance(b,p))[0];if(candidate)p.angle+=angleDifference(Math.atan2(candidate.y-p.y,candidate.x-p.x),p.angle)*.55;}}else if(Number.isFinite(input.aimX)&&Number.isFinite(input.aimY)){const target=this.screenToWorld(input.aimX*this.viewport.w,input.aimY*this.viewport.h);this.aimPoint=target;p.angle=Math.atan2(target.y-p.y,target.x-p.x);}}
@@ -175,15 +177,9 @@ export class CombatGame {
       else if(Math.sin(this.time*.23+e.home.x)>0.7){const target={x:e.home.x+Math.cos(e.home.y)*45,y:e.home.y+Math.sin(e.home.x)*45};if(isWalkable(w,target.x,target.y,15))this.walkTo(e,target,21,dt);}
     }
   }
-  updateSquad(dt){const p=this.player,w=this.world;
-    this.squad.forEach((a,i)=>{if(a.health<=0)return;a.cooldown-=dt;a.flash=Math.max(0,(a.flash||0)-dt);a.hurt=Math.max(0,(a.hurt||0)-dt);
-      const targets=w.enemies.filter(e=>e.health>0&&distance(a,e)<360&&lineOfSight(w,a,e,{cover:true}));targets.sort((a1,b)=>distance(a,a1)-distance(a,b));const enemy=targets[0];
-      if(enemy&&!this.ceasefire){a.angle=Math.atan2(enemy.y-a.y,enemy.x-a.x);if(a.cooldown<=0){this.fire(a,a.angle,38,'ally');a.cooldown=1.5+w.rng()*1.1;}}
-      else a.angle=p.angle;
-      if(this.squadMode==='follow'&&distance(a,p)>63){const side=i?1:-1;let target={x:p.x-Math.cos(p.angle)*45-Math.sin(p.angle)*34*side,y:p.y-Math.sin(p.angle)*45+Math.cos(p.angle)*34*side};if(!isWalkable(w,target.x,target.y,16))target=p;this.walkTo(a,target,distance(a,p)>180?150:112,dt);}
-      for(const other of[this.player,...this.squad])if(other!==a&&other.health>0){const d=distance(a,other);if(d<26&&d>0)this.moveActor(a,(a.x-other.x)/d*dt*22,(a.y-other.y)/d*dt*22);}
-    });
-    this.evacuees.forEach((a,i)=>{const d=distance(a,p);if(d>72+i*16)this.walkTo(a,p,d>210?144:112,dt);a.angle=p.angle;});
+  updateSquad(dt){const p=this.player;
+    this.squadBehavior.update(dt);
+    this.evacuees.forEach((a,i)=>{const d=distance(a,p),x=a.x,y=a.y;if(d>72+i*16)this.walkTo(a,p,d>210?144:112,dt);if(Math.hypot(a.x-x,a.y-y)>.1)a.angle=Math.atan2(a.y-y,a.x-x);});
   }
   extractionReadiness(task){
     if(!task||task.kind!=='extract')return{ready:true,remaining:[],wait:0};
@@ -236,7 +232,7 @@ export class CombatGame {
   sightRadius(){return (this.mission.weather==='snow'?450:520)*(this.settings.fogDensity===0?1.25:1);}
   screenToWorld(x,y){return{x:(x-this.viewport.w/2)/this.camera.scale+this.camera.x,y:(y-this.viewport.h/2)/this.camera.scale+this.camera.y};}
   worldToScreen(p){return{x:(p.x-this.camera.x)*this.camera.scale+this.viewport.w/2,y:(p.y-this.camera.y)*this.camera.scale+this.viewport.h/2};}
-  getSnapshot(){if(!this.world)return null;return{active:this.active,finished:this.finished,paused:this.paused,ceasefire:this.ceasefire,time:this.time,mission:this.mission.id,player:{...this.player},taskIndex:this.taskIndex,tasks:this.world.tasks.map(t=>({...t})),squad:this.squad.map(a=>({x:a.x,y:a.y,name:a.name,health:a.health})),evacuees:this.evacuees.map(a=>({x:a.x,y:a.y,health:a.health})),enemyLabel:this.mission.enemyLabel||'Opposing combatants',enemies:this.world.enemies.map(e=>({x:e.x,y:e.y,health:e.health,visible:e.health>0&&distance(e,this.player)<this.sightRadius()&&lineOfSight(this.world,this.player,e)})),stats:{...this.stats},viewport:{...this.viewport},renderer:'Canvas 2D',buffer:{width:this.canvas.width,height:this.canvas.height}};}
+  getSnapshot(){if(!this.world)return null;return{active:this.active,finished:this.finished,paused:this.paused,ceasefire:this.ceasefire,time:this.time,mission:this.mission.id,player:{...this.player},taskIndex:this.taskIndex,tasks:this.world.tasks.map(t=>({...t})),squad:this.squad.map(a=>({x:a.x,y:a.y,angle:a.angle,name:a.name,health:a.health})),evacuees:this.evacuees.map(a=>({x:a.x,y:a.y,health:a.health})),enemyLabel:this.mission.enemyLabel||'Opposing combatants',enemies:this.world.enemies.map(e=>({x:e.x,y:e.y,health:e.health,visible:e.health>0&&distance(e,this.player)<this.sightRadius()&&lineOfSight(this.world,this.player,e)})),stats:{...this.stats},viewport:{...this.viewport},renderer:'Canvas 2D',buffer:{width:this.canvas.width,height:this.canvas.height}};}
   buildMap(){
     const w=this.world,c=this.mapCanvas=makeCanvas(w.width,w.height);if(!c)return;const g=c.getContext('2d'),p=w.palette,rng=seededRandom(`${this.mission.seed||this.mission.id}:paint`);
     g.fillStyle=p.ground;g.fillRect(0,0,w.width,w.height);

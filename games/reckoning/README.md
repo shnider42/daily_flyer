@@ -18,6 +18,7 @@ The development server listens on `0.0.0.0:4178`, or the `PORT` environment vari
 
 - `public/campaign.mjs`: authored scenes, historical facts, institutional sources, choices and mission variants.
 - `public/combat.mjs`: deterministic terrain, collision and sight, squad/enemy behavior, combat, field tasks, renderer.
+- `public/squad.mjs`: travel-based companion spacing, compressed corridor formations, path recovery, personal space and independent observation/aiming.
 - `public/input.mjs`: rebindable desktop input and simultaneous touch joysticks; release/cancel handling.
 - `public/audio.mjs`: original synthesized field sounds and ambience, with volume, mute and pause.
 - `public/state.mjs`: versioned save data, choice ledger, branch flags and settings normalization.
@@ -44,6 +45,8 @@ The Armistice is an actual combat-state transition: weapons and artillery stop. 
 Default desktop controls: WASD move, mouse aim/fire, R reload, hold E help/interact, G smoke, Q regroup, H hold squad, C crouch, Shift sprint, M field map, J journal, Escape pause. Every action can be rebound; Escape always remains a safe way to pause. Browser shortcuts and Tab navigation remain available.
 
 Mobile uses a smaller movement stick and larger aim/fire stick with separate aiming and firing thresholds. Controls expose opacity, size, handedness and aim response. All actions also have touch buttons. Reading screens can scroll normally; gameplay owns touch gestures only while active. Story text size and motion reduction are configurable.
+
+Companions follow the player's actual travel direction in staggered positions, using CHALK's formation behavior as the reference. Mouse or touch aim does not rotate their formation. They compress in narrow passages, follow recently traversed ground around corners, and spread out again in open ground. Each observes its own visible threats, turns before firing, and watches an independent sector when idle. Hold preserves position; Regroup resumes following. A shared visible threat can still draw both companions' fire.
 
 Difficulty is independent of the education content. Every action has a story-only route. Progress and settings are stored in this browser's local storage, with no account or telemetry. Checkpoints are between chapters; an interrupted combat mission restarts from its briefing. A journal can be downloaded as plain text. Chapter exploration does not overwrite the main campaign save.
 
