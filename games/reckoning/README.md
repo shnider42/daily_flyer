@@ -23,6 +23,11 @@ The development server listens on `0.0.0.0:4178`, or the `PORT` environment vari
 - `public/state.mjs`: versioned save data, choice ledger, branch flags and settings normalization.
 - `public/app.mjs`: campaign flow, journal, settings, optional activities, field HUD and pause/map UI.
 - `public/style.css`: responsive reading, game and mobile layouts.
+- `public/opening-scene.mjs`: composed 960×540 dugout artwork, with a separate portrait framing and restrained weather/light animation. Static detail is cached; animation is capped at 25 frames per second and stops when hidden or covered by a dialog. Reduced motion renders a still frame.
+- `public/opening.css`: full-screen title menu, responsive title lettering, keyboard focus, touch targets and saved chapter display.
+- `public/fonts/`: a small title-only subset of Open Sans Condensed Bold, distributed with its Apache 2.0 license and attribution.
+
+The opening uses a fictional dugout in March 1918. Its timber walls, rain, field telephone, lamp, papers and personal equipment are illustrations, not archival material. The title menu supports Tab, arrow keys, Home/End and touch; New campaign retains the existing save-replacement confirmation.
 
 ## Campaign and history
 

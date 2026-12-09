@@ -2,6 +2,7 @@ import { CHAPTERS, SOURCES, ACTS, CAMPAIGN_META } from './campaign.mjs';
 import { CombatGame } from './combat.mjs';
 import { InputController, ACTIONS, bindingLabel } from './input.mjs';
 import { GameAudio } from './audio.mjs';
+import { OpeningScene } from './opening-scene.mjs';
 import { freshCampaign, readSave, writeSave, readSettings, normalizeSettings, recordDecision, completeChapter, leftService, endingAccount, SAVE_KEY, SETTINGS_KEY } from './state.mjs';
 
 const $=id=>document.getElementById(id);
@@ -16,6 +17,7 @@ try{if(!storage.getItem(SETTINGS_KEY)&&matchMedia('(prefers-reduced-motion: redu
 let screen='home',chapter=null,previewMode=false,lastResult=null,pendingBinding=null,dialogView='',activityTimers=[],lastFrame=0,hud=null;
 let activityFinished=false,activityStep=0,signalIndex=0,signalPlaying=false,toastTimer,fieldTimer;
 const audio=new GameAudio();
+const opening=new OpeningScene($('opening-scene'),{reducedMotion:settings.reducedMotion});
 const canvas=$('battlefield');
 const game=new CombatGame(canvas,{onHud:updateHud,onComplete:finishCombat,onEvent:fieldMessage,onSound:(kind,volume)=>audio.sound(kind,volume),settings});
 const input=new InputController(canvas,{touchRoot:$('touch-controls'),onPause:openPause,onJournal:()=>openJournal(),onMap:openMap,onChangeBindings:updateHints});
@@ -27,16 +29,20 @@ function applySettings(){
   document.body.classList.toggle('reduced-motion',settings.reducedMotion);
   document.body.classList.toggle('force-touch',settings.showTouch);
   input.setSettings(settings);game.setSettings(settings);audio.setVolume(settings.volume);audio.setMuted(settings.muted);
+  opening.setReducedMotion(settings.reducedMotion);
+  if(screen==='home')requestAnimationFrame(()=>opening.resize());
   try{storage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch{/* Settings remain usable in memory. */}
 }
 function clearActivity(){activityTimers.forEach(clearTimeout);activityTimers=[];signalPlaying=false;}
 function switchScreen(name){
   clearActivity();screen=name;
   for(const id of ['home','chapter','game','debrief'])$(id+'-screen').hidden=id!==name;
-  $('masthead').hidden=name==='game';document.body.classList.toggle('playing',name==='game');
+  $('masthead').hidden=name==='game'||name==='home';document.body.classList.toggle('playing',name==='game');
+  document.body.classList.toggle('on-title-screen',name==='home');opening.setActive(name==='home');
   input.setEnabled(name==='game'&&!$('overlay').open);game.pause(name!=='game'||$('overlay').open);
   if(name!=='game'){window.scrollTo({top:0,behavior:'instant'});audio.setAmbience(name==='home'?'menu':'off');}
   if(name==='game')requestAnimationFrame(()=>{game.resize();canvas.focus({preventScroll:true});});
+  if(name==='home')requestAnimationFrame(()=>opening.resize());
 }
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,5000);}
 function fieldMessage(message){$('field-message').textContent=message;$('field-message').classList.add('visible');clearTimeout(fieldTimer);fieldTimer=setTimeout(()=>$('field-message').classList.remove('visible'),5000);}
@@ -44,11 +50,13 @@ function unlock(){audio.pause(false);audio.unlock().catch(()=>{});audio.setVolum
 function showHome(){
   closeDialog(false);game.pause(true);previewMode=false;state=save||freshCampaign();chapter=null;switchScreen('home');
   const next=save?CHAPTERS[save.chapterIndex]:null;
-  $('home-actions').innerHTML=save?`<button class="button primary" id="continue-button">${save.finished?'Review your account':'Continue campaign'} <span aria-hidden="true">↗</span></button><button class="subtle-button" id="new-button">Begin a new campaign</button>`:`<button class="button primary" id="begin-button">Begin in 1918 <span aria-hidden="true">↗</span></button>`;
-  $('save-status').textContent=save?`${save.finished?'Campaign complete':next.date+' · '+next.title} · Saved on this device`:'Progress saves on this device at each chapter.';
+  $('home-actions').innerHTML=save?`<button class="menu-item menu-primary" id="continue-button">${save.finished?'Review your account':'Continue campaign'}</button>`:`<button class="menu-item menu-primary" id="begin-button">Begin campaign</button>`;
+  $('save-status').hidden=!save;
+  $('save-status').textContent=save?(save.finished?'Campaign complete':next.date+' · '+next.title):'';
+  $('new-button').hidden=!save;
   $('begin-button')?.addEventListener('click',()=>newCampaign());
   $('continue-button')?.addEventListener('click',()=>{unlock();previewMode=false;state=save;startChapter(state.chapterIndex);});
-  $('new-button')?.addEventListener('click',confirmNewCampaign);
+  $('new-button').onclick=confirmNewCampaign;
 }
 function newCampaign(){unlock();closeDialog(false);state=freshCampaign();save=state;previewMode=false;persist();startChapter(0);}
 function confirmNewCampaign(){openDialog('NEW CAMPAIGN',`<h2 id="dialog-title">Start again in 1918?</h2><p class="dialog-intro">This replaces the campaign saved on this device. You can download your current journal first.</p><div class="dialog-actions"><button class="button secondary" id="export-before-new">Download journal</button><button class="button danger" id="confirm-new">Start new campaign</button><button class="subtle-button" id="cancel-new">Keep current campaign</button></div>`,'new');$('export-before-new').onclick=downloadJournal;$('confirm-new').onclick=newCampaign;$('cancel-new').onclick=()=>closeDialog();}
@@ -136,7 +144,7 @@ function updateHud(next){
   const total=Array.isArray(next.squad)?next.squad.length:2;const alive=Array.isArray(next.squad)?next.squad.filter(a=>!a.down).length:2;$('hud-squad').textContent=total?`${alive}/${total} · ${next.squadMode==='hold'?'Holding':'Following'}`:'Moving alone';
 }
 function updateHints(){if(!input)return;const b=input.getBindings();$('desktop-hints').innerHTML=`<kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to help &nbsp; <kbd>${esc(bindingLabel(b.reload))}</kbd> Reload &nbsp; <kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke<br><kbd>${esc(bindingLabel(b.regroup))}</kbd> Regroup &nbsp; <kbd>${esc(bindingLabel(b.crouch))}</kbd> Crouch &nbsp; <kbd>${esc(bindingLabel(b.map))}</kbd> Map &nbsp; <kbd>Esc</kbd> Pause`;}
-function frame(now){const dt=lastFrame?Math.min((now-lastFrame)/1000,.05):0;lastFrame=now;if(screen==='game'&&!$('overlay').open&&!document.hidden){game.update(dt,input.sample());if(screen==='game')game.render();}requestAnimationFrame(frame);}
+function frame(now){const dt=lastFrame?Math.min((now-lastFrame)/1000,.05):0;lastFrame=now;if(!$('overlay').open&&!document.hidden){if(screen==='game'){game.update(dt,input.sample());if(screen==='game')game.render();}else if(screen==='home')opening.render(now);}requestAnimationFrame(frame);}
 
 function openDialog(eyebrow,html,view){
   input.setEnabled(false);game.pause(true);pendingBinding=null;dialogView=view;$('dialog-eyebrow').textContent=eyebrow;$('dialog-content').innerHTML=html;
@@ -164,6 +172,10 @@ function openMap(){
 function openCampaign(){
   openDialog('1918—1945',`<h2 id="dialog-title">A life in chapters.</h2><p class="dialog-intro">${CHAPTERS.length} chapters. ${CHAPTERS.filter(c=>c.mission).length} field actions. Explore any chapter here; your main campaign save stays where you left it. Earlier decisions from your saved campaign shape exploration.</p>${ACTS.map(a=>`<section class="campaign-act"><h3>${esc(a.title)} <small class="muted">${esc(a.years||'')}</small></h3>${CHAPTERS.map((c,i)=>({c,i})).filter(({c})=>c.act===a.id).map(({c,i})=>`<button class="chapter-link" data-chapter="${i}"><span class="date">${esc(c.year||c.date)}</span><span><strong>${esc(c.title)}</strong><small>${esc(c.location)} · ${c.mission?'Field action':c.activity?'Activity & story':'Story'}</small></span><span class="complete-mark">${save?.completed.includes(c.id)?'✓':'↗'}</span></button>`).join('')}</section>`).join('')}`,'campaign');
   for(const btn of document.querySelectorAll('[data-chapter]'))btn.onclick=()=>startChapter(Number(btn.dataset.chapter),true);
+}
+function openAbout(){
+  openDialog('ABOUT THIS STORY',`<h2 id="dialog-title">The Long Reckoning</h2><div class="about-copy"><p>You play Karl Adler, a fictional German recruit in 1918. His life continues through the years between the wars and into the dictatorship, invasions and destruction that follow.</p><p>Top-down field actions sit between conversations, personal choices and historical notes. You can follow every action through the story without playing combat. Progress saves on this device at each chapter.</p><p>The people, dialogue and local missions are fictional. Documented context is presented separately, with sources available throughout the campaign and in the journal.</p><p class="about-warning"><strong>Content:</strong> war, antisemitism, persecution and complicity. This story addresses Nazi crimes and the choices of people who served the regime. It contains no graphic atrocity scenes.</p></div><div class="dialog-actions"><button class="button secondary" id="about-sources">Historical sources</button><button class="button primary" id="about-return">Return to menu</button></div><p class="about-credits">A Daily Flyer game. Title lettering uses Open Sans Condensed. <a href="./fonts/LICENSE.txt" target="_blank" rel="noopener">Font credits & license</a>.</p>`,'about');
+  $('about-sources').onclick=()=>openJournal('sources');$('about-return').onclick=()=>closeDialog();
 }
 function ledgerMarkup(){return state.decisions.length?state.decisions.map(d=>`<article class="ledger-row"><p class="eyebrow">${esc(d.date)} · ${esc(d.chapterTitle)}</p><h3>${esc(d.label)}</h3><p>${esc(d.consequence)}</p></article>`).join(''):'<p class="empty-note">Your decisions will appear here as the campaign unfolds.</p>';}
 function openJournal(tab='choices'){
@@ -224,11 +236,24 @@ function renderRation(a){
 }
 
 $('home-link').onclick=e=>{e.preventDefault();showHome();};
+$('about-story').onclick=()=>{unlock();openAbout();};
 for(const btn of document.querySelectorAll('[data-open]'))btn.onclick=()=>{unlock();if(btn.dataset.open==='campaign')openCampaign();else if(btn.dataset.open==='journal')openJournal();else openSettings();};
 $('pause-button').onclick=openPause;$('journal-button').onclick=()=>openJournal();$('close-dialog').onclick=()=>closeDialog();
 $('overlay').addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
 window.addEventListener('keydown',captureBinding,true);$('overlay').addEventListener('pointerdown',captureBinding,true);
-window.addEventListener('resize',()=>{if(screen==='game'){game.resize();game.render();}});
+window.addEventListener('keydown',event=>{
+  if(screen!=='home'||$('overlay').open||event.ctrlKey||event.altKey||event.metaKey)return;
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+  const buttons=[...$('title-menu').querySelectorAll('button')].filter(b=>!b.hidden&&!b.disabled);
+  const index=buttons.indexOf(document.activeElement);let next;
+  if(event.key==='Home')next=0;else if(event.key==='End')next=buttons.length-1;
+  else if(index<0)next=event.key==='ArrowUp'?buttons.length-1:0;
+  else next=(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
+  event.preventDefault();buttons[next]?.focus();
+});
+window.addEventListener('resize',()=>{if(screen==='game'){game.resize();game.render();}else if(screen==='home')opening.resize();});
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{if(screen==='home')opening.resize();}).observe($('home-screen'));
+document.fonts?.ready.then(()=>{if(screen==='home')opening.resize();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){audio.pause(true);if(screen==='game'&&!$('overlay').open)openPause();}else if(!$('overlay').open)audio.pause(false);});
 window.addEventListener('blur',()=>{if(screen==='game'&&!$('overlay').open)openPause();});
 window.addEventListener('error',event=>{console.error('Reckoning runtime error:',event.error||event.message);if(screen==='game'){input.setEnabled(false);game.pause(true);}toast('An error interrupted this view. Your chapter checkpoint is saved; reload to resume.');});

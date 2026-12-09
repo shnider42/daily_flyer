@@ -8,36 +8,39 @@
   <title>The Long Reckoning · Daily Flyer</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./opening.css">
+  <link rel="preload" href="./fonts/open-sans-condensed-bold.woff" as="font" type="font/woff" crossorigin>
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
   <div id="app">
-    <header id="masthead" class="masthead">
+    <header id="masthead" class="masthead" hidden>
       <a class="wordmark" href="#" id="home-link" aria-label="The Long Reckoning home"><span class="mark">LR</span><span>DAILY FLYER <span class="muted">/</span> THE LONG RECKONING</span></a>
       <nav aria-label="Game navigation"><button data-open="campaign">Campaign</button><button data-open="journal">Journal</button><button data-open="settings">Settings</button></nav>
     </header>
     <main id="main" tabindex="-1">
-      <section id="home-screen" class="screen home-screen">
-        <div class="home-art" aria-hidden="true"></div>
-        <div class="hero-layout">
-          <div class="hero-copy">
-            <p class="eyebrow">A LIFE BETWEEN TWO WARS <span class="small-rule"></span> 1918—1945</p>
-            <h1>THE LONG<br><em>RECKONING</em></h1>
-            <p class="hero-deck">You survived the last war.<br>What will you tell yourself about the next?</p>
-            <p class="hero-description">Follow a young recruit home from the trenches, into a dictatorship, and back to war. Fight to stay alive. Read what the headlines leave out. Decide when obedience ends.</p>
-            <div id="home-actions" class="home-actions"><button class="button primary" id="begin-button">Begin in 1918 <span aria-hidden="true">↗</span></button></div>
-            <p id="save-status" class="save-status">Progress saves on this device at each chapter.</p>
+      <section id="home-screen" class="screen title-screen" aria-labelledby="game-title">
+        <canvas id="opening-scene" class="opening-scene" aria-hidden="true"></canvas>
+        <div class="title-shade" aria-hidden="true"></div>
+        <div class="title-panel">
+          <div class="title-heading">
+            <h1 id="game-title"><span class="title-overline">THE LONG</span><span class="title-name">RECKONING</span></h1>
+            <p class="title-years">1918 — 1945</p>
           </div>
-          <aside class="personnel" aria-label="About the protagonist">
-            <div class="dossier-corner"></div><p class="eyebrow">PERSONNEL FILE <span>001 / K.A.</span></p>
-            <div class="portrait-mark" aria-hidden="true"><svg viewBox="0 0 160 176"><path d="M20 165l9-37 29-17v-12l-13-26 3-35 18-16 25 1 21 19-3 33-10 23v15l29 16 13 36" fill="#6f7769"/><path d="M39 49l7-14 10-16 38-5 23 22 3 18-29-3-27 6z" fill="#373f35"/><path d="M53 58l-5 21 15 21 20 5 18-16 9-35-29 1z" fill="#a3a18b"/><path d="M62 68l10-2m15-1 10-2M79 75l-3 11 10-2m-19 10 26-2" fill="none" stroke="#505747" stroke-width="3"/><path d="M58 113l22 21 20-23 12 11-9 41H54l-9-39z" fill="#464f40"/><path d="M29 140l99-7M34 149l84-7" stroke="#8c9178" stroke-width="2" opacity=".35"/></svg></div>
-            <h2>Karl Adler</h2><p class="personnel-sub">Born 1900 · A fictional life</p>
-            <dl><div><dt>1918</dt><dd>Recruit. Eighteen years old.</dd></div><div><dt>1933</dt><dd>Electrician. Veteran. Neighbour.</dd></div><div><dt>1939</dt><dd>Reservist. Thirty-nine.</dd></div><div><dt>1945</dt><dd>An account still to give.</dd></div></dl>
-            <p class="hand-note">“I thought knowing it was wrong<br>would be enough.”</p>
-          </aside>
+          <nav id="title-menu" class="title-menu" aria-label="Main menu">
+            <div id="home-actions" class="title-primary"><button class="menu-item menu-primary" id="begin-button">Begin campaign</button></div>
+            <p id="save-status" class="title-save" hidden></p>
+            <div class="title-secondary">
+              <button class="menu-item" id="new-button" hidden>New campaign</button>
+              <button class="menu-item" data-open="campaign">Chapter select</button>
+              <button class="menu-item" data-open="journal">Journal</button>
+              <button class="menu-item" data-open="settings">Settings</button>
+              <button class="menu-item menu-about" id="about-story">About this story</button>
+            </div>
+          </nav>
         </div>
-        <div class="home-bottom"><div class="campaign-line" aria-label="Campaign years"><span>1918<small>THE FRONT</small></span><i></i><span>1933<small>THE PROMISE</small></span><i></i><span>1941<small>THE EAST</small></span><i></i><span>1945<small>THE ACCOUNT</small></span></div><p class="content-note">Historical fiction with documented context. War, antisemitism, persecution and complicity.<br>Fictional dialogue is distinguished from history. No graphic atrocity scenes.</p></div>
+        <footer class="title-footer"><span class="title-studio">DAILY FLYER</span><p class="title-location">Western Front <span aria-hidden="true">·</span> March 1918</p></footer>
       </section>
       <section id="chapter-screen" class="screen chapter-screen" hidden></section>
       <section id="debrief-screen" class="screen debrief-screen" hidden></section>
