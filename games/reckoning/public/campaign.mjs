@@ -577,6 +577,6 @@ const missionDetails = {
 for (const chapter of CHAPTERS) {
   for (const key of ['mission', 'alternateMission', 'lateMission']) {
     const mission = chapter[key];
-    if (mission) Object.assign(mission, missionDetails[mission.id] || {});
+    if (mission) { Object.assign(mission, missionDetails[mission.id] || {}); if (mission.mode === 'escape') mission.squadSize = 0; }
   }
 }

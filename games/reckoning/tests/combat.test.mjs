@@ -133,3 +133,12 @@ test('mobile run toggle yields to firing and helping instead of blocking those a
   game.update(.05,{sprint:true,moveX:1,interact:true});assert.equal(game.player.sprinting,false);
   game.update(.05,{sprint:true,moveX:1});assert.equal(game.player.sprinting,true);
 });
+
+test('escape defaults to a lone protagonist and missions can explicitly choose squad size',()=>{
+  const game=new CombatGame(canvas());
+  game.start({id:'solo-escape',mode:'escape',enemyCount:0});assert.equal(game.squad.length,0);
+  game.start({id:'standard-unit',mode:'advance',enemyCount:0});assert.equal(game.squad.length,2);
+  game.start({id:'one-companion',mode:'escape',squadSize:1,enemyCount:0});assert.equal(game.squad.length,1);
+  game.start({id:'explicit-solo',mode:'advance',squadSize:0,enemyCount:0});assert.equal(game.squad.length,0);
+  game.start({id:'bounded-unit',mode:'advance',squadSize:9,enemyCount:0});assert.equal(game.squad.length,2);
+});
