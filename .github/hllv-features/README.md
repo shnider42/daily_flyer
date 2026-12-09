@@ -64,3 +64,9 @@ match the committed bytes. Test screenshots are temporary artifacts.
 ## November 18 source review
 
 The ledger has 56 topics and 12 reviewed sources. Nine earlier announcement hashes were unchanged; the two November 12–13 Steam posts and the independently inspected roadmap image add future context only. The PlayStation Blog quotation from Expression Games uses an explicit `official_developer_statement` source with a source locator and article hash basis, without an invented Steam ID. Its article destination is checked by the collector; its editorial content is reviewed manually. Steam announcement matching and status approval remain separate.
+
+## December 8 release review
+
+There are 76 topics and 16 source records. Update 2.0 is released on December 7; 21 existing topics are revised and 15 added. November 27 and December 3 announcements retain preview/announcement status in history. Current 3.0 plans, unconfirmed Xbox FSR 4.1, the EOS search-cap workaround and the Radio/Equipment swap are not promoted to released.
+
+Catch Up now has 35 briefings through December 7. Four previously locked live baselines change after explicit re-review, with additional newly released baselines receiving locks. The exact before/after hashes live in `hllv_tracker/reviews/2026-12-08-update-2-review.json`. Run the aggregate homepage publisher to propagate all ledgers, summaries and resource status together.

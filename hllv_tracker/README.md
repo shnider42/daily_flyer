@@ -20,7 +20,9 @@ announcement matches flag possible updates for review; they never change status.
 Existing Suggestion Box approval and account permissions remain separate. These
 feature records are curated through the repository, not a new moderator dashboard.
 
-The current tracker contains 123 issue dossiers, 56 content topics and 20 Catch Up briefings. The November 18 review updates release windows to early December for 2.0 and early 2027 for 3.0, incorporates the Khe Sanh preview and verified QSSR developer statement, refreshes ten existing bug dossiers and adds five scoped reports. No existing issue status or live feature baseline changes. The roadmap, Support evidence and coverage boundaries are recorded in `reviews/2026-11-18-source-review.json`.
+The current tracker contains **147 issue dossiers, 76 content topics, 35 Catch Up briefings and 11 release summaries**, reviewed December 8. Update 2.0, released December 7, is now the latest reviewed release. The review refreshes 31 existing dossiers, adds 23 scoped records, advances Khe Sanh/ANZAC and other explicitly released features, and incorporates recent Support follow-ups. Foliage aim assist and Garrison XP have explicit fixes; wider flicker, missing DLSS options, Frame Generation and the EOS search cap remain qualified. Exact provenance, changed records, review locks and remaining coverage limits are recorded in `reviews/2026-12-08-update-2-review.json`.
+
+The November 26 snapshot contained 124 dossiers, 61 content topics, 25 Catch Up briefings and 10 release summaries, through Hotfix 1.7.1. The November 18 snapshot contained 123 dossiers, 56 content topics and 20 briefings. Those reviews and their original release targets remain historical records.
 
 The November 10 snapshot contained 118 issue dossiers, 49 content topics and 20 Catch Up briefings. The November 10 review adds fresh crash observations, a qualified white-flicker workaround report, a separately scoped PS5 graphics report, six previously omitted content topics and a combat-audio briefing. No existing bug status changed and no newer release was established. Review coverage and exclusions are recorded in `reviews/2026-11-10-source-review.json`.
 
@@ -93,11 +95,11 @@ The original Suggestion Box pilot was closed by default and invitation-only. UI 
 ## Catch Up gameplay guide
 
 `/#catch-up` is linked from the homepage introduction and the top navigation. It
-offers twenty reviewed returning-player briefings with independent date, familiarity
+offers thirty-five reviewed returning-player briefings with independent date, familiarity
 and optional role controls. Three reading levels present factual comparisons,
 current rules, official sources and related bug records. Every level preserves
 access to all reviewed facts; Catch Up does not provide tactical advice. It covers
-selected October 7–21, 2026 changes, reviewed November 18; it is not a complete
+selected October 7–December 7, 2026 changes, reviewed December 8; it is not a complete
 tutorial. Filtered briefings and expanded topics are shareable through the URL.
 
 Source, review locks and maintenance instructions are in `.github/hllv-catch-up/`.
@@ -105,3 +107,12 @@ Run `.github/hllv-homepage/publish.py` to publish the guide and shared assets
 together. Changes to a linked live rule or cited source require another factual
 review. Automatic announcement collection can flag review needs but cannot publish
 new explanations. The guide has no account or database writes.
+
+## Refreshing the complete public view
+
+1. Review new primary-source claims and recent qualified Support replies. Update the editable issue/feature ledgers and the affected Catch Up summaries and locks. Keep publication, evidence, review and accessibility dates separate.
+2. Run the nightly source collector after the reviewed ledgers are stable. It checks citations across issues, features, patch notes and developer updates; redirects away from a cited Steam thread remain unavailable even when the destination returns HTTP 200.
+3. Run `python -B .github/hllv-homepage/publish.py`. The reusable archive renderer, reviewed resource table, current collection script and immutable snapshots are published together. The archive uses the ledger's actual count and dates; it no longer reruns a dated migration.
+4. Validate referenced bytes and the visible desktop/mobile routes before pushing the existing deployment branch. Update the DFE directory entry to the resulting tracker commit.
+
+The Sources & tracker coverage table shows separate dates and scope for editorial reviews, announcements, link checks, monitored discussions, bounded discovery and affiliate coverage. Collection retains previous good data on failure. An unavailable source, unconnected video channel or partially scanned forum stays explicitly limited rather than receiving an all-current label.

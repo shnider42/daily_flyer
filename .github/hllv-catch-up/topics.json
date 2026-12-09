@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
-  "reviewed_at": "2026-11-26",
+  "reviewed_at": "2026-12-08",
   "coverage_from": "2026-10-07",
-  "coverage_through": "2026-11-19",
-  "release": "Hotfix 1.7.1",
+  "coverage_through": "2026-12-07",
+  "release": "Update 2.0",
   "topics": [
     {
       "id": "boat-spawning",
@@ -41,10 +41,11 @@
         "engineer"
       ],
       "feature_ids": [
-        "HLLV-F001"
+        "HLLV-F001",
+        "HLLV-F035"
       ],
-      "takeaway": "Level 1 defenses cost no Supplies; upgrades still do. Barbed Wire increased from two to three per Engineer, capped at 50 per side.",
-      "caution": "Free Level 1 construction does not remove upgrade costs or placement limits. Announced future defensive additions are outside these released rules.",
+      "takeaway": "The new Bunker supports four players and costs 0/50/100 Supplies across its three levels; one per Engineer, five per team.",
+      "caution": "The previous compact Bunker is now named MG Nest. Barbed Wire retains its separately documented limits.",
       "issue_ids": [],
       "changes": [
         {
@@ -58,10 +59,16 @@
           "summary": "Barbed Wire increased from two to three placements per Engineer, with a limit of 50 per side.",
           "before": "Two Barbed Wire placements per Engineer.",
           "after": "Three per Engineer, capped at 50 per side."
+        },
+        {
+          "source_id": "update2",
+          "summary": "A new Bunker joins the renamed MG Nest.",
+          "before": "The compact defensive structure was called Bunker.",
+          "after": "That structure is now MG Nest; the new four-person Bunker has the stated costs and limits."
         }
       ],
       "overview_order": 4,
-      "overview": "Basic defenses no longer require Supplies to build. Engineers can also place more Barbed Wire.",
+      "overview": "Engineers retain free basic construction and gain a larger US & Allies Bunker.",
       "context": "These changes affect the Supplies needed for Engineer-built defenses and the number of Barbed Wire placements allowed."
     },
     {
@@ -118,7 +125,7 @@
     },
     {
       "id": "squad-roles",
-      "title": "Medic & Rifleman slots",
+      "title": "Medic, Rifleman & Specialist slots",
       "area": "Infantry",
       "roles": [
         "infantry",
@@ -127,8 +134,8 @@
       "feature_ids": [
         "HLLV-F002"
       ],
-      "takeaway": "Medic slots increased from one to two per unit; Rifleman slots decreased from three to two.",
-      "caution": "Further Medic proposals are excluded from this released slot change.",
+      "takeaway": "Update 2.0 provides two Specialist slots; the earlier Medic and Rifleman changes remain.",
+      "caution": "Role allocation does not grant every weapon or remove Role Level unlock requirements.",
       "issue_ids": [],
       "changes": [
         {
@@ -136,15 +143,21 @@
           "summary": "Added a second Medic slot and reduced Rifleman slots from three to two.",
           "before": "One Medic slot and three Rifleman slots per unit.",
           "after": "Two Medic slots and two Rifleman slots per unit."
+        },
+        {
+          "source_id": "update2",
+          "summary": "Update 2.0 expands Specialist availability.",
+          "before": "The earlier reviewed slot change covered Medics and Riflemen.",
+          "after": "Two Specialist slots are now available in a Unit."
         }
       ],
       "overview_order": 2,
-      "overview": "Each unit now has room for two Medics and two Riflemen, instead of one Medic and three Riflemen.",
+      "overview": "Units have two Medic, two Rifleman and now two Specialist slots.",
       "context": "The change reallocates the number of players who can hold each of these roles in a unit."
     },
     {
       "id": "weapon-loadouts",
-      "title": "New US weapons & magazines",
+      "title": "ANZAC & seven new weapons",
       "area": "Weapons & equipment",
       "roles": [
         "infantry",
@@ -154,10 +167,13 @@
       ],
       "feature_ids": [
         "HLLV-F017",
-        "HLLV-F018"
+        "HLLV-F018",
+        "HLLV-F028",
+        "HLLV-F042",
+        "HLLV-F072"
       ],
-      "takeaway": "Selected US roles gained the M1A1 Thompson. The M16A1 now offers 30-round magazines alongside the 20-round option, with increased Weight costs.",
-      "caution": "Thompson access is role-specific. Exact role access and magazine Weight values are included in the current rules below.",
+      "takeaway": "L1A1, F1, L16A1, MAT-49, Stoner 63, SVD and scoped M14 are live, subject to faction, Role and Role Level access.",
+      "caution": "The new arsenal does not replace older weapons or make every item available to every role. PPSh-41 and M3A1 remain planned.",
       "issue_ids": [],
       "changes": [
         {
@@ -165,11 +181,17 @@
           "summary": "Added the M1A1 Thompson to selected US roles and an optional 30-round M16A1 configuration.",
           "before": "The listed US roles did not have the Thompson option. The existing M16A1 magazine option held 20 rounds.",
           "after": "The Thompson is available to the listed US roles. M16A1 users can select 30-round magazines; the 20-round option remains."
+        },
+        {
+          "source_id": "update2",
+          "summary": "The ANZAC faction expansion and seven-weapon content drop are released.",
+          "before": "These seven additions and ANZAC were roadmap content.",
+          "after": "They are available in the released US & Allies and NVA rosters with specific unlock conditions."
         }
       ],
       "overview_order": 1,
-      "overview": "Some US roles gained the Thompson submachine gun. The M16A1 gained an optional larger magazine.",
-      "context": "These are US loadout additions. The 20-round M16A1 configuration remains available."
+      "overview": "ANZAC joins US & Allies alongside seven new weapons, including a mortar.",
+      "context": "The new additions join the already released Thompson and M16A1 magazine options. The L16A1 adds smoke shells as well as HE."
     },
     {
       "id": "boat-balance",
@@ -236,7 +258,7 @@
         "HLLV-F003"
       ],
       "takeaway": "All controller layouts now offer a Crouch / Melee input swap.",
-      "caution": "This released option only swaps Crouch and Melee. Other controller options and Tactical Map changes retain their own development status in the content tracker.",
+      "caution": "This option swaps Crouch and Melee. The 2.0 Tactical Map redesign is covered separately; the earlier Radio / Equipment swap remains unconfirmed.",
       "issue_ids": [],
       "changes": [
         {
@@ -320,12 +342,14 @@
         "all"
       ],
       "feature_ids": [
-        "HLLV-F006"
+        "HLLV-F006",
+        "HLLV-F007",
+        "HLLV-F066"
       ],
-      "overview": "Community Servers get more room in the list after a temporary reduction in Official Servers. The search cap remains.",
-      "takeaway": "Hotfix 1.7.1 reduces active Official Servers to improve Community Server visibility within the 200-result EOS search cap. Earlier filter and Favourites fixes remain live.",
+      "overview": "Save up to 50 favourite servers or use Quick Deploy to find a match.",
+      "takeaway": "Favourites capacity rises from 10 to 50; Quick Deploy is available on every platform.",
       "context": "The search cap limits the results returned at once. Changing the number of Official Servers is a temporary allocation measure, separate from the planned 2.0 workaround.",
-      "caution": "Not every server is guaranteed to appear. The 2.0 search workaround and a Favourites-cap increase are not confirmed released.",
+      "caution": "The final 2.0 notes do not explicitly confirm the earlier EOS search-limit workaround. Missing-server reports remain separate from these new conveniences.",
       "issue_ids": [
         "HLLV-058",
         "HLLV-059",
@@ -343,6 +367,12 @@
           "summary": "Reduced active Official Servers to improve Community Server visibility.",
           "before": "Large server populations could fill the 200 returned results and hide Community Servers.",
           "after": "The temporary allocation gives Community Servers more visibility; the underlying search cap remains."
+        },
+        {
+          "source_id": "update2",
+          "summary": "Favourites capacity and automatic match finding expand.",
+          "before": "Favourites were limited to 10 and this Quick Deploy feature was not available.",
+          "after": "Save 50 favourites or let Quick Deploy find an available match; manual browsing remains."
         }
       ],
       "overview_order": 12
@@ -556,10 +586,10 @@
       "feature_ids": [
         "HLLV-F049"
       ],
-      "overview": "Weapons, explosions and spawn points sound different after Patch 1.6.",
-      "takeaway": "Spawn sounds account for intervening objects. Tunnel sounds carry less far, including to helicopters. Distant gunfire and explosions received new mixes.",
+      "overview": "Weapon fire gains another sound layer; friendly spawn sounds become quieter.",
+      "takeaway": "Update 2.0 adds weapon audio and reduces friendly Garrison and Outpost volume while retaining enemy spawn volume.",
       "context": "Background battle sounds are ambience; they do not necessarily indicate player actions.",
-      "caution": "This audio pass does not close VOIP, missing-sound or crash reports.",
+      "caution": "These changes do not establish closure of every player audio report or change the previously reviewed spatial-audio scope.",
       "issue_ids": [
         "HLLV-028",
         "HLLV-099"
@@ -570,6 +600,12 @@
           "summary": "Refreshed combat, spawn and background audio.",
           "before": "Earlier weapon mixes and spawn-sound behavior were replaced.",
           "after": "New mixes, ambient battle sounds, spawn occlusion and reduced tunnel audibility are released."
+        },
+        {
+          "source_id": "update2",
+          "summary": "Weapon and friendly-spawn sounds receive another pass.",
+          "before": "The previous baseline was the Patch 1.6 mix and spawn-sound update.",
+          "after": "Weapon firing gains another layer and friendly spawns become quieter; enemy spawn volume stays the same."
         }
       ],
       "overview_order": 20
@@ -582,12 +618,14 @@
         "all"
       ],
       "feature_ids": [
-        "HLLV-F057"
+        "HLLV-F057",
+        "HLLV-F038",
+        "HLLV-F073"
       ],
-      "overview": "The existing Marker List is easier to select with mouse or D-pad, and markers can overlap again.",
-      "takeaway": "Mouse selection covers the full row, D-pad focus loss is corrected, and the 1.7 marker-overlap regression is fixed.",
+      "overview": "Use the D-pad for gamepad map markers, preserving left-stick movement; markers can also be placed during deployment.",
+      "takeaway": "The controller marker redesign and deployment marker placement are released.",
       "context": "These are corrections to existing marker controls. The separately announced controller-map redesign remains unconfirmed as released.",
-      "caution": "The earlier player report associated its onset with 1.6; the hotfix identifies a 1.7 regression. They are not proven to be the same case.",
+      "caution": "These documented controls do not establish a fix for every missing-marker or HUD-refresh report.",
       "issue_ids": [
         "HLLV-105"
       ],
@@ -597,13 +635,19 @@
           "summary": "Mouse selection covers the full row, D-pad focus loss is corrected, and the 1.7 marker-overlap regression is fixed.",
           "before": "Only row text could be selected, D-pad focus could be lost, and 1.7 could block placement over an existing marker.",
           "after": "The release corrects those three cases; it does not announce the complete future controller-map redesign."
+        },
+        {
+          "source_id": "update2",
+          "summary": "Map controls separate marker navigation from movement.",
+          "before": "Marker navigation could conflict with the movement stick and existing markers could obscure its menu.",
+          "after": "Marker controls use the D-pad; placement is also available from the Deployment Screen."
         }
       ],
       "overview_order": 21
     },
     {
       "id": "mortar-kill-credit",
-      "title": "Mortar Aimer kill credit",
+      "title": "Mortar Unit kill credit",
       "area": "Mortar teamwork",
       "roles": [
         "infantry",
@@ -612,8 +656,8 @@
       "feature_ids": [
         "HLLV-F058"
       ],
-      "overview": "A Mortar kill now gives credit to the aiming player as well as the Gunner.",
-      "takeaway": "Mortar Aimers receive kill credit alongside Gunners.",
+      "overview": "The Aimer credit added in 1.7.1 is followed by consistent kill counting across the Mortar Unit.",
+      "takeaway": "Update 2.0 documents consistent kill counting for all Mortar Unit members.",
       "context": "The release changes who receives kill credit, without documenting a new scoring multiplier or broader reward system.",
       "caution": "This does not add Commendations or establish a fix for every Mortar construction or tutorial report.",
       "issue_ids": [],
@@ -623,6 +667,12 @@
           "summary": "Mortar Aimers receive kill credit alongside Gunners.",
           "before": "The Aimer was not included in the kill credit described by this correction.",
           "after": "Both the Aimer and Gunner receive credit."
+        },
+        {
+          "source_id": "update2",
+          "summary": "Mortar Unit kill counting is made consistent.",
+          "before": "1.7.1 added Aimer credit alongside the Gunner.",
+          "after": "The new release documents consistent counting across the whole Mortar Unit."
         }
       ],
       "overview_order": 22
@@ -635,12 +685,13 @@
         "all"
       ],
       "feature_ids": [
-        "HLLV-F059"
+        "HLLV-F059",
+        "HLLV-F068"
       ],
-      "overview": "The hotfix reduces console memory pressure and refines distant trees; Xbox Series S has a newly acknowledged performance issue.",
-      "takeaway": "Console memory savings and tree-detail transitions receive improvements in 1.7.1.",
+      "overview": "More memory and scenery improvements arrive, alongside selectable Xbox Series S graphics modes.",
+      "takeaway": "Series S can target 30 FPS at dynamic 1440p or 60 FPS at dynamic 1080p; memory and LOD work continues.",
       "context": "Memory limits can affect stability. LOD changes how complex scenery is shown at distance; neither change proves every crash or visual report is fixed.",
-      "caution": "Xbox Series S can lose performance during intense play. A further fix was in testing on November 19; its release remains unconfirmed at the November 26 review.",
+      "caution": "The notes do not explicitly identify the earlier 1.7.1 intense-gameplay regression as resolved. These FPS values are targets, not independent measurements.",
       "issue_ids": [
         "HLLV-003",
         "HLLV-056",
@@ -653,6 +704,12 @@
           "summary": "Console memory savings and tree-detail transitions receive improvements in 1.7.1.",
           "before": "Some console scenarios exceeded memory limits, and simplified trees could appear sooner with more visible detail transitions.",
           "after": "Further memory savings and tree-transition changes are released. More optimisation is planned and the new Series S issue stays open."
+        },
+        {
+          "source_id": "update2",
+          "summary": "Console visuals and memory receive further changes.",
+          "before": "1.7.1 introduced memory and tree-detail refinements; the new Series S mode choice was not available.",
+          "after": "2.0 adds more memory/LOD work and Series S Quality and Performance modes."
         }
       ],
       "overview_order": 23
@@ -688,7 +745,7 @@
     },
     {
       "id": "mounted-aiming",
-      "title": "Mounted-weapon aiming",
+      "title": "Mounted aiming & Huey stability",
       "area": "Mounted guns and tank gunnery",
       "roles": [
         "infantry",
@@ -696,12 +753,13 @@
         "boats"
       ],
       "feature_ids": [
-        "HLLV-F061"
+        "HLLV-F061",
+        "HLLV-F071"
       ],
-      "overview": "Mounted weapons and Tank Gunners receive another aiming-stutter correction.",
-      "takeaway": "Hotfix 1.7.1 fixes an aiming-stutter case affecting mounted weapons and Tank Gunners.",
+      "overview": "The Huey Gunner camera now moves independently of normal helicopter motion.",
+      "takeaway": "Huey M60 aiming is stabilised against routine aircraft movement, alongside the earlier aiming-stutter correction.",
       "context": "Earlier camera and movement-smoothing changes remain part of the release history.",
-      "caution": "This is separate from deployment limits, elevation complaints and forced-ADS requests, which are not established as newly released improvements.",
+      "caution": "Extreme manoeuvres and the weapon’s physical limits still constrain aim. This does not close every sensitivity, infantry MG placement or forced-ADS report.",
       "issue_ids": [
         "HLLV-049"
       ],
@@ -711,14 +769,286 @@
           "summary": "Hotfix 1.7.1 fixes an aiming-stutter case affecting mounted weapons and Tank Gunners.",
           "before": "Aiming with a mounted weapon or as Tank Gunner could stutter.",
           "after": "The hotfix documents a correction for that aiming case; independent outcome testing is not recorded."
+        },
+        {
+          "source_id": "update2",
+          "summary": "Huey gunners gain an independently moving aiming camera.",
+          "before": "The Gunner camera directly followed helicopter movement.",
+          "after": "Normal aircraft motion no longer directly moves the camera; physical limits and extreme motion still apply."
         }
       ],
       "overview_order": 25
+    },
+    {
+      "id": "khe-sanh",
+      "title": "Khe Sanh & dynamic weather",
+      "area": "Maps",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F009",
+        "HLLV-F056"
+      ],
+      "overview": "Khe Sanh adds a new Assault layout, monsoon weather and interactive elephant grass.",
+      "takeaway": "The 0.8 km by 2 km map is live; the storm reduces visibility and grass slows and reveals movement.",
+      "context": "Assault describes this map layout; the release does not establish a new global ruleset for every map.",
+      "caution": "These weather and foliage mechanics are specifically documented on Khe Sanh.",
+      "issue_ids": [],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "Khe Sanh adds a new Assault layout, monsoon weather and interactive elephant grass.",
+          "before": "Khe Sanh and these map-specific mechanics were previewed but unreleased.",
+          "after": "The 0.8 km by 2 km map is live; the storm reduces visibility and grass slows and reveals movement."
+        }
+      ],
+      "overview_order": 26
+    },
+    {
+      "id": "party-chat",
+      "title": "Party voice across Units",
+      "area": "Communications",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F034"
+      ],
+      "overview": "A party can keep talking after its members join different Units.",
+      "takeaway": "Form the party in the Social Menu before joining; use the Radio Wheel or default N key, with separate Party Chat volume.",
+      "context": "This is a distinct voice channel from Squad, Command and Proximity.",
+      "caution": "Party Chat availability does not establish closure of every VOIP outage.",
+      "issue_ids": [
+        "HLLV-029",
+        "HLLV-038"
+      ],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "A party can keep talking after its members join different Units.",
+          "before": "The expanded in-match PC and console Party Chat was still planned.",
+          "after": "Form the party in the Social Menu before joining; use the Radio Wheel or default N key, with separate Party Chat volume."
+        }
+      ],
+      "overview_order": 27
+    },
+    {
+      "id": "healing",
+      "title": "Moving treatment & vehicle bandaging",
+      "area": "Medic and every role",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F062"
+      ],
+      "overview": "Walk while bandaging, self-bandage in vehicles and revive dragged casualties.",
+      "takeaway": "A Medic can revive while dragging, and another teammate can treat the dragged player.",
+      "context": "Vehicle self-bandaging includes the active driver seat.",
+      "caution": "A dragging revive takes longer than a stationary revive; this does not change every healing timer.",
+      "issue_ids": [],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "Walk while bandaging, self-bandage in vehicles and revive dragged casualties.",
+          "before": "These moving-treatment options were not available in the prior baseline.",
+          "after": "A Medic can revive while dragging, and another teammate can treat the dragged player."
+        }
+      ],
+      "overview_order": 28
+    },
+    {
+      "id": "tunnel-upgrades",
+      "title": "Tunnel range & upgrades",
+      "area": "NVA mobility",
+      "roles": [
+        "engineer",
+        "commander"
+      ],
+      "feature_ids": [
+        "HLLV-F063"
+      ],
+      "overview": "Tunnel cooldown returns to five minutes, with paid upgrades for longer links.",
+      "takeaway": "Level 1 links reach 200 m for free; upgrading either endpoint for 50 Supplies enables a 400 m direct link.",
+      "context": "The longer distance applies to links touching the upgraded tunnel, not automatically to the whole network.",
+      "caution": "Level 2 tunnels can be heard farther away. Existing collapse and placement rules remain separate.",
+      "issue_ids": [],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "Tunnel cooldown returns to five minutes, with paid upgrades for longer links.",
+          "before": "Placement used a temporary ten-minute cooldown.",
+          "after": "Level 1 links reach 200 m for free; upgrading either endpoint for 50 Supplies enables a 400 m direct link."
+        }
+      ],
+      "overview_order": 29
+    },
+    {
+      "id": "commander-orders",
+      "title": "Emergency spawns & vehicle removal",
+      "area": "Commander",
+      "roles": [
+        "commander"
+      ],
+      "feature_ids": [
+        "HLLV-F064",
+        "HLLV-F065"
+      ],
+      "overview": "Commanders gain Emergency Garrison and Vehicle Removal orders.",
+      "takeaway": "Emergency Garrison: 400 Manpower, three-minute lifetime after landing, ten-minute cooldown. Vehicle Removal: 50 Fuel, one-minute cooldown.",
+      "context": "The Garrison may land in any territory; removal clears unoccupied friendly vehicles for either faction.",
+      "caution": "Vehicle Removal requires an empty vehicle; these abilities do not fix every missing-spawn or vehicle-interaction report.",
+      "issue_ids": [],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "Commanders gain Emergency Garrison and Vehicle Removal orders.",
+          "before": "These two orders were not part of the released baseline.",
+          "after": "Emergency Garrison: 400 Manpower, three-minute lifetime after landing, ten-minute cooldown. Vehicle Removal: 50 Fuel, one-minute cooldown."
+        }
+      ],
+      "overview_order": 30
+    },
+    {
+      "id": "early-leaving-xp",
+      "title": "Progress when leaving a match",
+      "area": "Progression",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F067"
+      ],
+      "overview": "Leaving early now immediately records earned XP and progression.",
+      "takeaway": "Earned XP, Career and Role progress and statistics are retained; no match-completion bonus is awarded.",
+      "context": "The bonus is reserved for players who stay until the match ends.",
+      "caution": "This is a progression rule, not evidence that every saved-profile or Level 1 report is fixed.",
+      "issue_ids": [
+        "HLLV-047"
+      ],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "Leaving early now immediately records earned XP and progression.",
+          "before": "The new immediate early-leaver credit flow was not available.",
+          "after": "Earned XP, Career and Role progress and statistics are retained; no match-completion bonus is awarded."
+        }
+      ],
+      "overview_order": 31
+    },
+    {
+      "id": "cosmetics-achievements",
+      "title": "Free cosmetics, vehicle skins & achievements",
+      "area": "Progression",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F036",
+        "HLLV-F054",
+        "HLLV-F070"
+      ],
+      "overview": "Unlock new cosmetics, 20 free vehicle skins and 12 achievements.",
+      "takeaway": "Objectives and Role Levels unlock rewards; the first driver or pilot applies the chosen vehicle skin until destruction.",
+      "context": "Barracks menus show unlocked cosmetic and vehicle choices.",
+      "caution": "Free rewards are distinct from Field Supplies purchases. Twitch drops remain planned for 3.0.",
+      "issue_ids": [],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "Unlock new cosmetics, 20 free vehicle skins and 12 achievements.",
+          "before": "These 2.0 rewards and the full-roster vehicle skin system were not available.",
+          "after": "Objectives and Role Levels unlock rewards; the first driver or pilot applies the chosen vehicle skin until destruction."
+        }
+      ],
+      "overview_order": 32
+    },
+    {
+      "id": "pc-shaders",
+      "title": "PC shader compilation",
+      "area": "Graphics",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F069"
+      ],
+      "overview": "The first launch after game or graphics-driver updates compiles shaders.",
+      "takeaway": "The screen performs shader work before play, with duration depending on the CPU.",
+      "context": "The change specifically targets shader-related stutter.",
+      "caution": "It does not establish the cause or resolution of every combat hitch, crash or low-frame-rate report.",
+      "issue_ids": [
+        "HLLV-011"
+      ],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "The first launch after game or graphics-driver updates compiles shaders.",
+          "before": "There was no dedicated first-launch compilation screen described in this baseline.",
+          "after": "The screen performs shader work before play, with duration depending on the CPU."
+        }
+      ],
+      "overview_order": 33
+    },
+    {
+      "id": "aim-assist",
+      "title": "Aim Assist & vegetation",
+      "area": "Controller",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F045"
+      ],
+      "overview": "Aim Assist now checks whether a player is visible through vegetation.",
+      "takeaway": "The released correction limits activation to a clearly visible player.",
+      "context": "The change addresses the documented visibility interaction.",
+      "caution": "This does not independently measure balance or prove that every controller issue is resolved.",
+      "issue_ids": [
+        "HLLV-034"
+      ],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "Aim Assist now checks whether a player is visible through vegetation.",
+          "before": "Aim Assist could respond through small foliage.",
+          "after": "The released correction limits activation to a clearly visible player."
+        }
+      ],
+      "overview_order": 34
+    },
+    {
+      "id": "cooldowns",
+      "title": "Role changes & cooldowns",
+      "area": "Every role",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F074"
+      ],
+      "overview": "Changing role or rejoining cannot immediately bypass ability or equipment cooldowns.",
+      "takeaway": "A cooldown is imposed before affected abilities or equipment can be used.",
+      "context": "This concerns actions that already have a cooldown.",
+      "caution": "The changelog does not provide one universal duration for every ability or item.",
+      "issue_ids": [],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "Changing role or rejoining cannot immediately bypass ability or equipment cooldowns.",
+          "before": "Role changes or reconnecting could be used to evade cooldowns.",
+          "after": "A cooldown is imposed before affected abilities or equipment can be used."
+        }
+      ],
+      "overview_order": 35
     }
   ],
   "reviewed_source_ids": [
     "cf9",
     "release_dates_20261112",
-    "khe_sanh_preview_20261113"
+    "khe_sanh_preview_20261113",
+    "u2_overview_20261127",
+    "u2_release_date_20261203"
   ]
 }

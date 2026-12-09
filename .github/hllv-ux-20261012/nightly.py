@@ -16,8 +16,12 @@ HOSTS={'api.steampowered.com','steamcommunity.com','store.steampowered.com','ste
 LINK_CHECK_ONLY_PATHS={'blog.playstation.com':{'/2026/11/13/qssr-arrives-in-marvels-spider-man-2-control-resonant-the-finals-arc-raiders-and-hell-let-loose-vietnam'}}
 
 def allowed(url):
-    u=urlsplit(url)
-    if u.scheme!='https' or u.hostname not in HOSTS|LINK_CHECK_ONLY_PATHS.keys() or u.username or u.password or u.port not in (None,443):return False
+    if not isinstance(url,str):return False
+    try:
+        u=urlsplit(url)
+        port=u.port
+    except ValueError:return False
+    if u.scheme!='https' or u.hostname not in HOSTS|LINK_CHECK_ONLY_PATHS.keys() or u.username or u.password or port not in (None,443):return False
     if u.hostname in LINK_CHECK_ONLY_PATHS:return u.path.rstrip('/') in LINK_CHECK_ONLY_PATHS[u.hostname]
     if u.hostname=='api.steampowered.com':return u.path.startswith('/ISteamNews/GetNewsForApp/')
     if u.hostname=='steamstore-a.akamaihd.net':return u.path.startswith('/news/externalpost/steam_community_announcements/')
@@ -87,10 +91,44 @@ def check(url,at):
     out={'checked_at':at,'scope':'accessibility_only'}
     try:
         code,final,raw=fetch(url);body=raw.decode('utf-8','replace');m=re.search(r'<title[^>]*>(.*?)</title>',body,re.S|re.I)
-        out.update(http_status=code,final_url=final,title=plain(m[1])[:300] if m else '')
-    except HTTPError as e:out.update(http_status=e.code,error='HTTP '+str(e.code))
-    except Exception:out.update(http_status=None,error='Source could not be checked')
+        out.update(http_status=code,final_url=final,title=plain(m[1])[:300] if m else '',source_available=code==200)
+        cited=re.fullmatch(r'/app/3079210/discussions/[01]/([0-9]+)/',urlsplit(url).path) if urlsplit(url).hostname=='steamcommunity.com' else None
+        reached=re.fullmatch(r'/app/3079210/discussions/[01]/([0-9]+)/',urlsplit(final).path) if urlsplit(final).hostname=='steamcommunity.com' else None
+        if cited and (not reached or reached[1]!=cited[1]):
+            out.update(source_available=False,destination_state='redirected_away_from_cited_thread',error='The cited discussion redirected to a different destination')
+    except HTTPError as e:out.update(http_status=e.code,source_available=False,error='HTTP '+str(e.code))
+    except Exception:out.update(http_status=None,source_available=False,error='Source could not be checked')
     return url,out
+
+def source_link_targets(data,feature_data):
+    """Collect current citations across the site without widening network permissions.
+
+    Old replacement URLs and historical audit metadata are intentionally excluded.
+    Feature and Catch Up citations resolve through the shared feature source list.
+    Every URL retains its resource groups so coverage can be inspected separately
+    from announcement freshness or factual review.
+    """
+    targets={};excluded={}
+    def add(url,group,annotation=False):
+        if not isinstance(url,str) or not url:return
+        # Older reviewed_via fields sometimes hold review notes, not destinations.
+        if annotation and not re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*://',url):return
+        bucket=targets if allowed(url) else excluded
+        bucket.setdefault(url,set()).add(group)
+    for issue in data.get('issues',[]):
+        for source in issue.get('sources',[]):
+            for key in ('url','source_reviewed_via','reviewed_via'):
+                add(source.get(key),'bug_evidence',annotation=key.endswith('via'))
+    for source in feature_data.get('sources',[]):
+        for key in ('url','source_reviewed_via','reviewed_via'):
+            add(source.get(key),'feature_evidence',annotation=key.endswith('via'))
+    for key,group in (('patch_notes','patch_notes'),('developer_updates','developer_updates')):
+        for source in data.get(key,[]):
+            for field in ('source_url','source_reviewed_via','reviewed_via','followup_source_url'):
+                add(source.get(field),group,annotation=field.endswith('via'))
+    add(data.get('latest_change',{}).get('url'),'latest_change')
+    return ({url:sorted(groups) for url,groups in sorted(targets.items())},
+            {url:sorted(groups) for url,groups in sorted(excluded.items())})
 
 def collect_responses(issues,previous,now):
     import importlib.util
@@ -102,7 +140,8 @@ def collect_responses(issues,previous,now):
 def main():
     ledger=ROOT/'data/issues.json';before=ledger.read_bytes();data=json.loads(before);now=datetime.now(timezone.utc);at=now.replace(microsecond=0).isoformat().replace('+00:00','Z')
     feature_path=ROOT/'data/features.json';feature_before=feature_path.read_bytes() if feature_path.exists() else None
-    features=json.loads(feature_before)['features'] if feature_before else []
+    feature_data=json.loads(feature_before) if feature_before else {}
+    features=feature_data.get('features',[])
     previous=json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {'schema_version':1,'items':[],'last_success_at':None,'link_checks':{}}
     out={**previous,'last_attempt_at':at,'schedule':'Nightly around 03:23 America/New_York','source':'Steam official publisher announcements for app 3079210','state':'ok','warnings':[]}
     try:
@@ -115,10 +154,17 @@ def main():
     except Exception as e:
         out['state']='feed_unavailable';out['warnings'].append('Official feed failed validation or could not be reached; previously collected posts retained.')
         print('SOURCE_FEED_UNAVAILABLE',type(e).__name__)
-    urls=sorted({s['url'] for i in data['issues'] for s in i.get('sources',[]) if allowed(s.get('url',''))})
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:checks=dict(pool.map(lambda u:check(u,at),urls))
+    targets,excluded=source_link_targets(data,feature_data)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:checks=dict(pool.map(lambda u:check(u,at),targets))
+    for url,result in checks.items():result['resource_groups']=targets[url]
     out['link_checks']={**previous.get('link_checks',{}),**checks}
-    out['unreachable_links']=sum(c['http_status']!=200 for c in checks.values())
+    out['unreachable_links']=sum(not c.get('source_available',c['http_status']==200) for c in checks.values())
+    out['link_check_coverage']={'checked_at':at,'scope':'Current bug, feature, patch, developer-update and latest-change citations; accessibility only',
+        'referenced_urls':len(targets)+len(excluded),'checked_urls':len(checks),'failed_urls':out['unreachable_links'],
+        'resource_groups':sorted({group for groups in targets.values() for group in groups}),
+        'excluded_urls':[{'url':url,'resource_groups':groups,'reason':'outside_source_allowlist'} for url,groups in excluded.items()],
+        'historical_checks_retained':len(set(previous.get('link_checks',{}))-set(targets))}
+    if excluded:out['warnings'].append('Some current citations are outside the source-check allowlist and were not fetched; inspect link_check_coverage.')
     if out['unreachable_links']:out['warnings'].append('Some link checks failed. This does not establish deletion or invalidate older evidence.')
     # Reply-level monitoring is independent of announcement collection.
     import importlib.util
@@ -135,9 +181,9 @@ def main():
     discovery=coverage.get('discovery',{})
     if discovery.get('state') not in ('window_checked',):
         out['warnings'].append('Discovery is partial or has a backlog; this does not invalidate the separate existing-source check.')
+    if feature_before is not None:assert feature_path.read_bytes()==feature_before,'Reviewed feature evidence changed during collection; retry from the current ledger'
+    assert ledger.read_bytes()==before,'Reviewed bug evidence changed during collection; retry from the current ledger'
     tmp=OUTPUT.with_suffix('.tmp');tmp.write_text(json.dumps(out,ensure_ascii=False,indent=2)+'\n');tmp.replace(OUTPUT)
-    if feature_before is not None:assert feature_path.read_bytes()==feature_before,'A collector must not mutate reviewed feature evidence'
-    assert ledger.read_bytes()==before,'A collector must not mutate reviewed bug evidence'
     print('SOURCE_COLLECTION',json.dumps({'state':out['state'],'posts':len(out['items']),'links_checked':len(checks),'unreachable_links':out['unreachable_links'],'last_success_at':out['last_success_at'],'reviewed_issue_records_unchanged':True}))
     Path('/tmp/hllv-source-result').write_text(out['state'])
 if __name__=='__main__':main()

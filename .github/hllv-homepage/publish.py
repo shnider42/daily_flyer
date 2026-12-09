@@ -16,6 +16,10 @@ if 'id="hllv-homepage-style"' in markup:
 else:
     markup = markup.replace('</head>', tag+'\n</head>')
 page.write_text(markup)
+# Rebuild every resource view from its canonical reviewed records before the
+# aggregate publisher captures immutable asset URLs in the deployment manifest.
+runpy.run_path('.github/hllv-patches/build.py', run_name='__main__')
+runpy.run_path('.github/hllv-freshness/publish.py', run_name='__main__')
 runpy.run_path('.github/hllv-visual-system/publish.py', run_name='__main__')
 runpy.run_path('.github/hllv-evidence/publish_assets.py', run_name='__main__')
 # Native picture sources are deployed dependencies too, not only img src URLs.

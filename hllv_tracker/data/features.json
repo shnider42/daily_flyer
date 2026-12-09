@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-11-26",
+  "reviewed_at": "2026-12-08",
   "coverage_from": "2026-10-01",
-  "coverage_note": "Selected released functionality and future plans reviewed November 26. Hotfix 1.7.1, released November 19, is the latest verified release; it includes base PS5 QSSR and scoped fixes. Its Xbox Series S regression remains open with a fix only in testing. Update 2.0 targets early December and 3.0 early 2027; Khe Sanh, ANZAC and other roadmap content remain planned. No independent gameplay verification.",
+  "coverage_note": "Selected functionality and plans reviewed December 8 against the full Update 2.0 release of December 7. Khe Sanh, ANZAC, seven weapons and documented gameplay changes are now live. Undelivered or unspecified promises remain distinct, including Xbox FSR 4.1 and the EOS search workaround. Update 3.0 remains an early-2027 target. No independent gameplay verification.",
   "sources": [
     {
       "id": "khe_sanh_preview_20261113",
@@ -185,6 +185,45 @@
       "content_sha256": "365d239d0a36e6d4ce7a8d687c4f9f10d573cdb735203b228afb3c87aafb96a8",
       "reviewed_at": "2026-11-26",
       "review_scope": "Full official release, released functionality and scoped fixes; Xbox Series S known regression and unshipped targets kept separate. No independent gameplay testing."
+    },
+    {
+      "id": "update2",
+      "announcement_id": "1851095567586974",
+      "title": "Update 2.0 | Full Changelog | Live Now",
+      "publisher": "Hell Let Loose / Team17",
+      "authority": "official_publisher",
+      "url": "https://www.hellletloose.com/blog/hllv-update-2",
+      "reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567586974",
+      "published_at": "2026-12-07T11:11:35Z",
+      "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
+      "reviewed_at": "2026-12-08",
+      "review_scope": "Full publisher release text reviewed for released functionality, costs, limits, role access and explicitly retained future plans. No independent gameplay test. Image and linked-video contents are not inferred from the text."
+    },
+    {
+      "id": "u2_release_date_20261203",
+      "announcement_id": "1851095567573287",
+      "title": "Update 2.0 | Release Date & New Features Dev VLOG",
+      "publisher": "Hell Let Loose / Team17",
+      "authority": "official_publisher",
+      "url": "https://www.hellletloose.com/blog/hllv-u2-release-date",
+      "reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567573287",
+      "published_at": "2026-12-03T14:29:35Z",
+      "content_sha256": "64d5313c026f8b57896422dea2d8f281662b70c81d1df567da406805907775c2",
+      "reviewed_at": "2026-12-08",
+      "review_scope": "Publisher text announces the December 7 release date and previews features. The linked video was not watched; this announcement alone is not release evidence."
+    },
+    {
+      "id": "u2_overview_20261127",
+      "announcement_id": "1850460852990942",
+      "title": "Update 2.0 Content Overview + Steam Awards 2026 | Hell Let Loose: Vietnam",
+      "publisher": "Hell Let Loose / Team17",
+      "authority": "official_publisher",
+      "url": "https://www.hellletloose.com/blog/hllv-u2-new-content",
+      "reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1850460852990942",
+      "published_at": "2026-11-27T18:36:52Z",
+      "content_sha256": "13c8a96a95bdfafa3a3dc860082fe3d79bb5991828b9482fb48438dee7b2a0e1",
+      "reviewed_at": "2026-12-08",
+      "review_scope": "Publisher text previews Khe Sanh, seven weapons and customisation. Steam Awards and video links do not establish released functionality; linked videos were not watched."
     }
   ],
   "features": [
@@ -256,15 +295,16 @@
       "kind": "balance_change",
       "current": {
         "availability": "live",
-        "summary": "Units have two Medic slots and two Rifleman slots, replacing one and three respectively.",
+        "summary": "Units retain two Medic and two Rifleman slots; Update 2.0 now provides two Specialist slots. Moving treatment is tracked separately under Medic & healing improvements.",
         "source_ids": [
-          "patch16"
+          "patch16",
+          "update2"
         ]
       },
-      "status": "under_consideration",
-      "change": "Further Medic and role improvements are being explored.",
-      "target": "No confirmed release",
-      "latest_source_id": "cf8",
+      "status": "released",
+      "change": "Two Specialist slots are now available per Unit. The previously released Medic and Rifleman allocation remains documented.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "patch16",
@@ -275,6 +315,11 @@
           "source_id": "cf8",
           "status": "under_consideration",
           "summary": "Additional role changes remain exploratory."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Two Specialist slots are now available per Unit. The previously released Medic and Rifleman allocation remains documented."
         }
       ],
       "related_issue_ids": [],
@@ -282,6 +327,25 @@
       "monitor_terms": [
         "medic",
         "unit composition"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Units have two Medic slots and two Rifleman slots, replacing one and three respectively.",
+              "source_ids": [
+                "patch16"
+              ]
+            },
+            "change": "Further Medic and role improvements are being explored.",
+            "status": "under_consideration",
+            "target": "No confirmed release",
+            "latest_source_id": "cf8"
+          }
+        }
       ]
     },
     {
@@ -351,9 +415,9 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "The earlier Radio / Equipment swap plan targets 2.0. That update now targets early December; the scheduling post does not separately reconfirm this option.",
-      "target": "Update 2.0 · early December 2026 target",
-      "latest_source_id": "release_dates_20261112",
+      "change": "The earlier Radio / Equipment swap target was Update 2.0. The final December 7 notes do not explicitly confirm that option; release remains unverified.",
+      "target": "Earlier 2.0 target · delivery unconfirmed after release",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf8",
@@ -364,6 +428,11 @@
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "The earlier Radio / Equipment swap plan targets 2.0. That update now targets early December; the scheduling post does not separately reconfirm this option."
+        },
+        {
+          "source_id": "update2",
+          "status": "planned",
+          "summary": "The earlier Radio / Equipment swap target was Update 2.0. The final December 7 notes do not explicitly confirm that option; release remains unverified."
         }
       ],
       "related_issue_ids": [],
@@ -387,6 +456,21 @@
             "status": "planned",
             "target": "Update 2.0",
             "latest_source_id": "cf8"
+          }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "This option is not confirmed live by the reviewed sources.",
+              "source_ids": []
+            },
+            "change": "The earlier Radio / Equipment swap plan targets 2.0. That update now targets early December; the scheduling post does not separately reconfirm this option.",
+            "status": "planned",
+            "target": "Update 2.0 · early December 2026 target",
+            "latest_source_id": "release_dates_20261112"
           }
         }
       ]
@@ -441,9 +525,9 @@
         ]
       },
       "status": "released",
-      "change": "The temporary server-allocation change is released. The broader EOS-search workaround remains planned for 2.0.",
-      "target": "Released in Hotfix 1.7.1",
-      "latest_source_id": "hotfix171",
+      "change": "Existing sorting, filter and temporary server-allocation changes remain the verified baseline. Update 2.0 adds Favourites capacity and Quick Deploy separately; its final notes do not explicitly confirm the EOS search-limit workaround.",
+      "target": "Existing changes live · EOS workaround release unconfirmed",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "patch16",
@@ -459,6 +543,11 @@
           "source_id": "hotfix171",
           "status": "released",
           "summary": "The temporary server-allocation change is released. The broader EOS-search workaround remains planned for 2.0."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Existing sorting, filter and temporary server-allocation changes remain the verified baseline. Update 2.0 adds Favourites capacity and Quick Deploy separately; its final notes do not explicitly confirm the EOS search-limit workaround."
         }
       ],
       "related_issue_ids": [
@@ -488,6 +577,24 @@
             "target": "Released in Patch 1.6",
             "latest_source_id": "cf8"
           }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Fuller servers are prioritised, filters persist and Favourites target the correct server. Official Server numbers are temporarily reduced for Community Server visibility; the 200-result EOS search limit remains.",
+              "source_ids": [
+                "patch16",
+                "hotfix171"
+              ]
+            },
+            "change": "The temporary server-allocation change is released. The broader EOS-search workaround remains planned for 2.0.",
+            "status": "released",
+            "target": "Released in Hotfix 1.7.1",
+            "latest_source_id": "hotfix171"
+          }
         }
       ]
     },
@@ -498,15 +605,16 @@
       "kind": "functionality_change",
       "current": {
         "availability": "live",
-        "summary": "Favourites saving was corrected in 1.6. These sources do not specify the current numerical limit.",
+        "summary": "Up to 50 servers can be saved as Favourites, increased from 10.",
         "source_ids": [
-          "patch16"
+          "patch16",
+          "update2"
         ]
       },
-      "status": "planned",
-      "change": "The previously announced 50-server cap remains planned for 2.0. Its release window has moved to early December; the larger cap is not confirmed live.",
-      "target": "Update 2.0 · early December 2026 target",
-      "latest_source_id": "release_dates_20261112",
+      "status": "released",
+      "change": "The 10-to-50 Favourites capacity increase is released.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf8",
@@ -522,6 +630,11 @@
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "The previously announced 50-server cap remains planned for 2.0. Its release window has moved to early December; the larger cap is not confirmed live."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The 10-to-50 Favourites capacity increase is released."
         }
       ],
       "related_issue_ids": [
@@ -565,6 +678,23 @@
             "status": "planned",
             "target": "Update 2.0",
             "latest_source_id": "cf9"
+          }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Favourites saving was corrected in 1.6. These sources do not specify the current numerical limit.",
+              "source_ids": [
+                "patch16"
+              ]
+            },
+            "change": "The previously announced 50-server cap remains planned for 2.0. Its release window has moved to early December; the larger cap is not confirmed live.",
+            "status": "planned",
+            "target": "Update 2.0 · early December 2026 target",
+            "latest_source_id": "release_dates_20261112"
           }
         }
       ]
@@ -636,14 +766,16 @@
       "category": "Maps",
       "kind": "new_content",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "A live release is not confirmed in the reviewed sources.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "Khe Sanh is live. Its Assault layout uses a 2-by-5 sector grid across a 0.8 km by 2 km playable area.",
+        "source_ids": [
+          "update2"
+        ]
       },
-      "status": "planned",
-      "change": "The preview describes the 1968 combat base as HLLV’s first Assault map, with a changing monsoon and interactive elephant grass. This is upcoming content, not a release notice.",
-      "target": "Update 2.0 · early December 2026 target",
-      "latest_source_id": "khe_sanh_preview_20261113",
+      "status": "released",
+      "change": "The first post-launch map is released with a focused Assault layout and new objective placement.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf8",
@@ -669,6 +801,11 @@
           "source_id": "khe_sanh_preview_20261113",
           "status": "planned",
           "summary": "The preview describes the 1968 combat base as HLLV’s first Assault map, with a changing monsoon and interactive elephant grass. This is upcoming content, not a release notice."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The first post-launch map is released with a focused Assault layout and new objective placement."
         }
       ],
       "related_issue_ids": [],
@@ -735,6 +872,21 @@
             "status": "planned",
             "target": "Update 2.0 · early December 2026 target",
             "latest_source_id": "release_dates_20261112"
+          }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "A live release is not confirmed in the reviewed sources.",
+              "source_ids": []
+            },
+            "change": "The preview describes the 1968 combat base as HLLV’s first Assault map, with a changing monsoon and interactive elephant grass. This is upcoming content, not a release notice.",
+            "status": "planned",
+            "target": "Update 2.0 · early December 2026 target",
+            "latest_source_id": "khe_sanh_preview_20261113"
           }
         }
       ]
@@ -1419,14 +1571,16 @@
       "category": "Factions",
       "kind": "new_content",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "Not released in the reviewed announcement.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "ANZAC characters, uniforms, headgear and weapons are available in the shared United States & Allies faction and Barracks, subject to Role and Role Level restrictions.",
+        "source_ids": [
+          "update2"
+        ]
       },
-      "status": "planned",
-      "change": "ANZAC representation remains planned for 2.0 in early December. The roadmap labels ANZAC player cosmetics as Deluxe Edition content; it does not establish a separate playable faction or exclusive combat mechanics.",
-      "target": "Update 2.0 · early December 2026 target",
-      "latest_source_id": "release_dates_20261112",
+      "status": "released",
+      "change": "ANZAC Forces join the expanded United States & Allies faction; this is not a separate matchmaking side.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "patch17",
@@ -1437,6 +1591,11 @@
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "ANZAC representation remains planned for 2.0 in early December. The roadmap labels ANZAC player cosmetics as Deluxe Edition content; it does not establish a separate playable faction or exclusive combat mechanics."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "ANZAC Forces join the expanded United States & Allies faction; this is not a separate matchmaking side."
         }
       ],
       "related_issue_ids": [],
@@ -1459,6 +1618,21 @@
             "status": "planned",
             "target": "Update 2.0 · November 2026 target",
             "latest_source_id": "patch17"
+          }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "Not released in the reviewed announcement.",
+              "source_ids": []
+            },
+            "change": "ANZAC representation remains planned for 2.0 in early December. The roadmap labels ANZAC player cosmetics as Deluxe Edition content; it does not establish a separate playable faction or exclusive combat mechanics.",
+            "status": "planned",
+            "target": "Update 2.0 · early December 2026 target",
+            "latest_source_id": "release_dates_20261112"
           }
         }
       ]
@@ -1768,14 +1942,16 @@
       "category": "Community tools",
       "kind": "new_option",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "The announced in-match extension is not confirmed live; earlier lobby Party Voice Chat fixes are a separate record.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "Parties formed through the Social Menu before joining a server can keep voice contact across Units on PC and console. Use the Radio Wheel or the default N key; Party Chat has its own volume setting.",
+        "source_ids": [
+          "update2"
+        ]
       },
-      "status": "in_development",
-      "change": "Party Chat remains on the roadmap under General Improvements. The earlier 2.0 target was conditional on completion; the revised graphic does not assign it an update-specific date.",
-      "target": "Earlier 2.0 target conditional · roadmap timing unspecified",
-      "latest_source_id": "release_dates_20261112",
+      "status": "released",
+      "change": "Cross-Unit in-match Party Chat is released for PC and console.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf9",
@@ -1786,6 +1962,11 @@
           "source_id": "release_dates_20261112",
           "status": "in_development",
           "summary": "Party Chat remains on the roadmap under General Improvements. The earlier 2.0 target was conditional on completion; the revised graphic does not assign it an update-specific date."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Cross-Unit in-match Party Chat is released for PC and console."
         }
       ],
       "related_issue_ids": [
@@ -1812,6 +1993,21 @@
             "target": "Update 2.0 target · subject to completion",
             "latest_source_id": "cf9"
           }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "The announced in-match extension is not confirmed live; earlier lobby Party Voice Chat fixes are a separate record.",
+              "source_ids": []
+            },
+            "change": "Party Chat remains on the roadmap under General Improvements. The earlier 2.0 target was conditional on completion; the revised graphic does not assign it an update-specific date.",
+            "status": "in_development",
+            "target": "Earlier 2.0 target conditional · roadmap timing unspecified",
+            "latest_source_id": "release_dates_20261112"
+          }
         }
       ]
     },
@@ -1821,14 +2017,16 @@
       "category": "Gameplay",
       "kind": "new_content",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "The additional bunker type is not confirmed live. Existing Engineer buildables and Barbed Wire limits remain as previously released.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "The earlier compact Bunker is now called the MG Nest. A new US & Allies Bunker fits up to four players: Level 1 is free, Level 2 costs 50 Supplies and Level 3 costs 100. Limit: one per Engineer and five per team.",
+        "source_ids": [
+          "update2"
+        ]
       },
-      "status": "planned",
-      "change": "The new bunker was announced for 2.0. That update now targets early December; the scheduling post does not add bunker specifications or a shipped confirmation.",
-      "target": "Update 2.0 · early December 2026 target",
-      "latest_source_id": "release_dates_20261112",
+      "status": "released",
+      "change": "The new Bunker and renamed MG Nest are released with explicit construction costs and limits.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf9",
@@ -1839,6 +2037,11 @@
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "The new bunker was announced for 2.0. That update now targets early December; the scheduling post does not add bunker specifications or a shipped confirmation."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The new Bunker and renamed MG Nest are released with explicit construction costs and limits."
         }
       ],
       "related_issue_ids": [],
@@ -1863,6 +2066,21 @@
             "target": "Update 2.0",
             "latest_source_id": "cf9"
           }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "The additional bunker type is not confirmed live. Existing Engineer buildables and Barbed Wire limits remain as previously released.",
+              "source_ids": []
+            },
+            "change": "The new bunker was announced for 2.0. That update now targets early December; the scheduling post does not add bunker specifications or a shipped confirmation.",
+            "status": "planned",
+            "target": "Update 2.0 · early December 2026 target",
+            "latest_source_id": "release_dates_20261112"
+          }
         }
       ]
     },
@@ -1872,14 +2090,16 @@
       "category": "Community tools",
       "kind": "new_content",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "The expanded cosmetic selection is not confirmed live.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "Free objective unlocks include US and NVA Ponchos for 10 Khe Sanh wins as the relevant faction, M1 Make Love Helmet for 10 completed Khe Sanh matches, and Straw Boonie for 20. Specialist Level 5 unlocks the unfastened M1 Helmet; Squad Leader Level 5 unlocks the camouflage M1 Helmet.",
+        "source_ids": [
+          "update2"
+        ]
       },
-      "status": "planned",
-      "change": "Free unlockable cosmetics remain in 2.0, now early December. The roadmap separates these from Deluxe Edition player and helicopter cosmetics.",
-      "target": "Update 2.0 · early December 2026 target",
-      "latest_source_id": "release_dates_20261112",
+      "status": "released",
+      "change": "New free cosmetics use match objectives or Role Levels. Twitch drops remain a separate Update 3.0 plan.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf9",
@@ -1890,6 +2110,11 @@
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "Free unlockable cosmetics remain in 2.0, now early December. The roadmap separates these from Deluxe Edition player and helicopter cosmetics."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "New free cosmetics use match objectives or Role Levels. Twitch drops remain a separate Update 3.0 plan."
         }
       ],
       "related_issue_ids": [],
@@ -1913,6 +2138,21 @@
             "status": "planned",
             "target": "Update 2.0",
             "latest_source_id": "cf9"
+          }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "The expanded cosmetic selection is not confirmed live.",
+              "source_ids": []
+            },
+            "change": "Free unlockable cosmetics remain in 2.0, now early December. The roadmap separates these from Deluxe Edition player and helicopter cosmetics.",
+            "status": "planned",
+            "target": "Update 2.0 · early December 2026 target",
+            "latest_source_id": "release_dates_20261112"
           }
         }
       ]
@@ -1972,14 +2212,16 @@
       "category": "Controls",
       "kind": "functionality_change",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "The announced controller-map changes are not confirmed live.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "Gamepad Tactical Map markers use the D-pad, leaving the left stick available for movement. Existing markers no longer partly cover the controller Marker Menu.",
+        "source_ids": [
+          "update2"
+        ]
       },
-      "status": "testing",
-      "change": "Hotfix 1.7.1 releases fixes for the existing Marker List and overlap placement (HLLV-F057). It does not establish delivery of the broader D-pad-only controller-map redesign intended to preserve movement-stick input.",
-      "target": "Broader controller-map redesign · 2.0 early December target · release unconfirmed",
-      "latest_source_id": "hotfix171",
+      "status": "released",
+      "change": "The broader D-pad marker redesign is released, following the narrower 1.7.1 Marker List corrections.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf9",
@@ -1995,6 +2237,11 @@
           "source_id": "hotfix171",
           "status": "testing",
           "summary": "Hotfix 1.7.1 releases fixes for the existing Marker List and overlap placement (HLLV-F057). It does not establish delivery of the broader D-pad-only controller-map redesign intended to preserve movement-stick input."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The broader D-pad marker redesign is released, following the narrower 1.7.1 Marker List corrections."
         }
       ],
       "related_issue_ids": [
@@ -2036,6 +2283,21 @@
             "status": "testing",
             "target": "Update 2.0 · early December 2026 target · final testing pending",
             "latest_source_id": "release_dates_20261112"
+          }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "The announced controller-map changes are not confirmed live.",
+              "source_ids": []
+            },
+            "change": "Hotfix 1.7.1 releases fixes for the existing Marker List and overlap placement (HLLV-F057). It does not establish delivery of the broader D-pad-only controller-map redesign intended to preserve movement-stick input.",
+            "status": "testing",
+            "target": "Broader controller-map redesign · 2.0 early December target · release unconfirmed",
+            "latest_source_id": "hotfix171"
           }
         }
       ]
@@ -2112,9 +2374,9 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "Khe Sanh and Rung Sat now have roadmap windows in 2.0 and 3.0. The earlier urban-combat discussion still lacks a named urban map or a separate delivery date.",
-      "target": "Named maps in 2.0/3.0 · urban-map timing unconfirmed",
-      "latest_source_id": "release_dates_20261112",
+      "change": "Khe Sanh is now released and Rung Sat retains its early-2027 Update 3.0 target. A separate urban-combat map and its delivery date remain unconfirmed.",
+      "target": "Rung Sat in 3.0 · additional urban-map timing unconfirmed",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf9",
@@ -2125,6 +2387,11 @@
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "Khe Sanh and Rung Sat now have roadmap windows in 2.0 and 3.0. The earlier urban-combat discussion still lacks a named urban map or a separate delivery date."
+        },
+        {
+          "source_id": "update2",
+          "status": "planned",
+          "summary": "Khe Sanh is now released and Rung Sat retains its early-2027 Update 3.0 target. A separate urban-combat map and its delivery date remain unconfirmed."
         }
       ],
       "related_issue_ids": [],
@@ -2150,6 +2417,21 @@
             "target": "Future maps · no confirmed dates",
             "latest_source_id": "cf9"
           }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Update 2.0 release review; distinguish released additions from the broader proposal.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "Additional urban-style battlefields are not confirmed live in this announcement.",
+              "source_ids": []
+            },
+            "change": "Khe Sanh and Rung Sat now have roadmap windows in 2.0 and 3.0. The earlier urban-combat discussion still lacks a named urban map or a separate delivery date.",
+            "status": "planned",
+            "target": "Named maps in 2.0/3.0 · urban-map timing unconfirmed",
+            "latest_source_id": "release_dates_20261112"
+          }
         }
       ]
     },
@@ -2159,14 +2441,16 @@
       "category": "Weapons",
       "kind": "new_content",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "The further arsenal expansion is not confirmed live; the Thompson and M16A1 magazine option already shipped in 1.7.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "Seven weapons are released: L1A1 SLR, F1 SMG, L16A1 Mortar, MAT-49, Stoner 63 Rifle, SVD Dragunov and scoped M14. SVD and scoped M14 require Sniper Role Level 6; the other firearms have specific role unlocks.",
+        "source_ids": [
+          "update2"
+        ]
       },
-      "status": "planned",
-      "change": "The roadmap names seven 2.0 weapons: scoped M14, L1A1, F1, MAT-49, Stoner 63, SVD and L16A1 mortar. PPSh-41 and M3A1 Grease Gun are listed for 3.0. Role access and balance values are not specified.",
-      "target": "Update 2.0 · early December 2026; Update 3.0 · early 2027",
-      "latest_source_id": "release_dates_20261112",
+      "status": "released",
+      "change": "The seven-weapon Update 2.0 expansion is released. PPSh-41 and M3A1 remain separate Update 3.0 plans under HLLV-F075.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf9",
@@ -2177,6 +2461,11 @@
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "The roadmap names seven 2.0 weapons: scoped M14, L1A1, F1, MAT-49, Stoner 63, SVD and L16A1 mortar. PPSh-41 and M3A1 Grease Gun are listed for 3.0. Role access and balance values are not specified."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The seven-weapon Update 2.0 expansion is released. PPSh-41 and M3A1 remain separate Update 3.0 plans under HLLV-F075."
         }
       ],
       "related_issue_ids": [],
@@ -2201,6 +2490,21 @@
             "target": "Update 2.0 arsenal expansion · further content undated",
             "latest_source_id": "cf9"
           }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "The further arsenal expansion is not confirmed live; the Thompson and M16A1 magazine option already shipped in 1.7.",
+              "source_ids": []
+            },
+            "change": "The roadmap names seven 2.0 weapons: scoped M14, L1A1, F1, MAT-49, Stoner 63, SVD and L16A1 mortar. PPSh-41 and M3A1 Grease Gun are listed for 3.0. Role access and balance values are not specified.",
+            "status": "planned",
+            "target": "Update 2.0 · early December 2026; Update 3.0 · early 2027",
+            "latest_source_id": "release_dates_20261112"
+          }
         }
       ]
     },
@@ -2215,14 +2519,19 @@
         "source_ids": []
       },
       "status": "under_consideration",
-      "change": "Deeper role progression is being explored. This has no confirmed delivery target and is separate from the 2.0 cosmetic plan and 2027 commendations.",
+      "change": "The new objective cosmetics and achievements are released, but do not establish a new deeper role-progression system. That broader request remains exploratory.",
       "target": "No confirmed release",
-      "latest_source_id": "cf9",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf9",
           "status": "under_consideration",
           "summary": "Deeper role progression is being explored. This has no confirmed delivery target and is separate from the 2.0 cosmetic plan and 2027 commendations."
+        },
+        {
+          "source_id": "update2",
+          "status": "under_consideration",
+          "summary": "The new objective cosmetics and achievements are released, but do not establish a new deeper role-progression system. That broader request remains exploratory."
         }
       ],
       "related_issue_ids": [],
@@ -2230,6 +2539,23 @@
       "monitor_terms": [
         "role progression",
         "progression depth"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-08",
+          "reason": "Update 2.0 release review; distinguish released additions from the broader proposal.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "An expanded role-progression system is not confirmed live.",
+              "source_ids": []
+            },
+            "change": "Deeper role progression is being explored. This has no confirmed delivery target and is separate from the 2.0 cosmetic plan and 2027 commendations.",
+            "status": "under_consideration",
+            "target": "No confirmed release",
+            "latest_source_id": "cf9"
+          }
+        }
       ]
     },
     {
@@ -2267,14 +2593,16 @@
       "category": "Controls",
       "kind": "functionality_change",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "The announced improvements are not confirmed released.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "Controller Aim Assist now checks a player’s visibility through vegetation before activating.",
+        "source_ids": [
+          "update2"
+        ]
       },
-      "status": "in_development",
-      "change": "The earlier Aim Assist plan targets 2.0 subject to development and testing. That update now targets early December; the scheduling post does not independently confirm completion.",
-      "target": "Update 2.0 · early December 2026 target · testing conditional",
-      "latest_source_id": "release_dates_20261112",
+      "status": "released",
+      "change": "The documented foliage-visibility Aim Assist correction is released.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "cf6",
@@ -2285,6 +2613,11 @@
           "source_id": "release_dates_20261112",
           "status": "in_development",
           "summary": "The earlier Aim Assist plan targets 2.0 subject to development and testing. That update now targets early December; the scheduling post does not independently confirm completion."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The documented foliage-visibility Aim Assist correction is released."
         }
       ],
       "related_issue_ids": [
@@ -2308,6 +2641,21 @@
             "status": "in_development",
             "target": "Update 2.0 target · subject to development and testing",
             "latest_source_id": "cf6"
+          }
+        },
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "The announced improvements are not confirmed released.",
+              "source_ids": []
+            },
+            "change": "The earlier Aim Assist plan targets 2.0 subject to development and testing. That update now targets early December; the scheduling post does not independently confirm completion.",
+            "status": "in_development",
+            "target": "Update 2.0 · early December 2026 target · testing conditional",
+            "latest_source_id": "release_dates_20261112"
           }
         }
       ]
@@ -2408,20 +2756,26 @@
       "kind": "functionality_change",
       "current": {
         "availability": "live",
-        "summary": "Patch 1.6 remixed weapons and explosions, added ambient battle sounds, and changed how spawn sounds travel through cover.",
+        "summary": "The Patch 1.6 combat-audio refresh remains. Update 2.0 adds a weapon-firing layer, improves third-person firing and reduces friendly Garrison and Outpost volume while retaining enemy spawn volume.",
         "source_ids": [
-          "patch16"
+          "patch16",
+          "update2"
         ]
       },
       "status": "released",
-      "change": "The audio refresh is released.",
-      "target": "Released in Patch 1.6",
-      "latest_source_id": "patch16",
+      "change": "Additional weapon and friendly-spawn audio changes are released; they do not establish closure of every audio report.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "patch16",
           "status": "released",
           "summary": "Combat and spawn audio updated."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Additional weapon and friendly-spawn audio changes are released; they do not establish closure of every audio report."
         }
       ],
       "related_issue_ids": [
@@ -2434,6 +2788,25 @@
         "audio pass",
         "spawn audio",
         "distant gunfire"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Patch 1.6 remixed weapons and explosions, added ambient battle sounds, and changed how spawn sounds travel through cover.",
+              "source_ids": [
+                "patch16"
+              ]
+            },
+            "change": "The audio refresh is released.",
+            "status": "released",
+            "target": "Released in Patch 1.6",
+            "latest_source_id": "patch16"
+          }
+        }
       ]
     },
     {
@@ -2530,14 +2903,19 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "The roadmap lists Green Berets, Navy SEALs and NVA infantry player cosmetics as Deluxe Edition content for 2.0. This does not establish separate gameplay factions or combat advantages.",
-      "target": "Update 2.0 · early December 2026 target",
-      "latest_source_id": "release_dates_20261112",
+      "change": "The earlier roadmap targeted these cosmetic packs for 2.0. The final release text confirms free unlockables and general Field Supplies availability, but does not identify every Green Beret, Navy SEAL and NVA pack as delivered.",
+      "target": "Earlier 2.0 target · individual pack delivery unconfirmed",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "The roadmap lists Green Berets, Navy SEALs and NVA infantry player cosmetics as Deluxe Edition content for 2.0. This does not establish separate gameplay factions or combat advantages."
+        },
+        {
+          "source_id": "update2",
+          "status": "planned",
+          "summary": "The earlier roadmap targeted these cosmetic packs for 2.0. The final release text confirms free unlockables and general Field Supplies availability, but does not identify every Green Beret, Navy SEAL and NVA pack as delivered."
         }
       ],
       "related_issue_ids": [],
@@ -2547,6 +2925,23 @@
         "navy seals",
         "nva infantry",
         "deluxe edition"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "These additional cosmetic packs are not confirmed live.",
+              "source_ids": []
+            },
+            "change": "The roadmap lists Green Berets, Navy SEALs and NVA infantry player cosmetics as Deluxe Edition content for 2.0. This does not establish separate gameplay factions or combat advantages.",
+            "status": "planned",
+            "target": "Update 2.0 · early December 2026 target",
+            "latest_source_id": "release_dates_20261112"
+          }
+        }
       ]
     },
     {
@@ -2555,19 +2950,26 @@
       "category": "Vehicles",
       "kind": "new_content",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "The roadmap’s additional vehicle skins are not confirmed live.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "Vehicle Skins cover the full roster, including 20 free skins. Select skins per vehicle in the Barracks; the first driver or pilot applies their skin until the vehicle is destroyed. Some require Role Levels.",
+        "source_ids": [
+          "update2"
+        ]
       },
-      "status": "planned",
-      "change": "Vehicle skins are listed for 2.0, with helicopter skins separately labelled Deluxe Edition content. APC skins are listed for 3.0. No vehicle performance changes are established by these cosmetic entries.",
-      "target": "Update 2.0 · early December 2026; APC skins in 3.0 · early 2027",
-      "latest_source_id": "release_dates_20261112",
+      "status": "released",
+      "change": "The full-roster Vehicle Skin system and 20 free skins are released.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "Vehicle skins are listed for 2.0, with helicopter skins separately labelled Deluxe Edition content. APC skins are listed for 3.0. No vehicle performance changes are established by these cosmetic entries."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The full-roster Vehicle Skin system and 20 free skins are released."
         }
       ],
       "related_issue_ids": [],
@@ -2576,6 +2978,23 @@
         "vehicle skins",
         "helicopter skins",
         "apc skins"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "The roadmap’s additional vehicle skins are not confirmed live.",
+              "source_ids": []
+            },
+            "change": "Vehicle skins are listed for 2.0, with helicopter skins separately labelled Deluxe Edition content. APC skins are listed for 3.0. No vehicle performance changes are established by these cosmetic entries.",
+            "status": "planned",
+            "target": "Update 2.0 · early December 2026; APC skins in 3.0 · early 2027",
+            "latest_source_id": "release_dates_20261112"
+          }
+        }
       ]
     },
     {
@@ -2589,14 +3008,19 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "The revised roadmap lists Xbox FSR 4.1 under General Improvements, without a particular update or date. PC AMD upscaling and frame-generation releases do not establish Xbox availability.",
-      "target": "General Improvements · release date unspecified",
-      "latest_source_id": "release_dates_20261112",
+      "change": "The roadmap lists Xbox FSR 4.1 without a date. Update 2.0 confirms Xbox Series S graphics modes and broader console improvements, but does not name Xbox FSR 4.1 as released.",
+      "target": "Release date unspecified · availability unconfirmed",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "The revised roadmap lists Xbox FSR 4.1 under General Improvements, without a particular update or date. PC AMD upscaling and frame-generation releases do not establish Xbox availability."
+        },
+        {
+          "source_id": "update2",
+          "status": "planned",
+          "summary": "The roadmap lists Xbox FSR 4.1 without a date. Update 2.0 confirms Xbox Series S graphics modes and broader console improvements, but does not name Xbox FSR 4.1 as released."
         }
       ],
       "related_issue_ids": [],
@@ -2604,6 +3028,23 @@
       "monitor_terms": [
         "fsr 4.1",
         "xbox"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "FSR 4.1 for Xbox is not confirmed released in HLLV.",
+              "source_ids": []
+            },
+            "change": "The revised roadmap lists Xbox FSR 4.1 under General Improvements, without a particular update or date. PC AMD upscaling and frame-generation releases do not establish Xbox availability.",
+            "status": "planned",
+            "target": "General Improvements · release date unspecified",
+            "latest_source_id": "release_dates_20261112"
+          }
+        }
       ]
     },
     {
@@ -2612,19 +3053,26 @@
       "category": "Gameplay",
       "kind": "functionality_change",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "These Khe Sanh environmental mechanics are not confirmed live.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "Khe Sanh transitions from daylight into a monsoon that reduces visibility and adds rain and thunder. Its elephant grass slows movement and produces an audible movement cue.",
+        "source_ids": [
+          "update2"
+        ]
       },
-      "status": "planned",
-      "change": "The preview describes weather shifting into a monsoon that reduces visibility and masks sounds. Elephant grass slows movement and produces nearby audio cues; numerical effects are not specified.",
-      "target": "Khe Sanh in Update 2.0 · early December 2026 target",
-      "latest_source_id": "khe_sanh_preview_20261113",
+      "status": "released",
+      "change": "The dynamic monsoon and interactive elephant grass are released on Khe Sanh.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "khe_sanh_preview_20261113",
           "status": "planned",
           "summary": "The preview describes weather shifting into a monsoon that reduces visibility and masks sounds. Elephant grass slows movement and produces nearby audio cues; numerical effects are not specified."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The dynamic monsoon and interactive elephant grass are released on Khe Sanh."
         }
       ],
       "related_issue_ids": [],
@@ -2633,6 +3081,23 @@
         "monsoon",
         "elephant grass",
         "dynamic weather"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "These Khe Sanh environmental mechanics are not confirmed live.",
+              "source_ids": []
+            },
+            "change": "The preview describes weather shifting into a monsoon that reduces visibility and masks sounds. Elephant grass slows movement and produces nearby audio cues; numerical effects are not specified.",
+            "status": "planned",
+            "target": "Khe Sanh in Update 2.0 · early December 2026 target",
+            "latest_source_id": "khe_sanh_preview_20261113"
+          }
+        }
       ]
     },
     {
@@ -2675,20 +3140,26 @@
       "kind": "functionality_change",
       "current": {
         "availability": "live",
-        "summary": "The player aiming a Mortar receives kill credit alongside the Gunner.",
+        "summary": "Mortar kill credit includes the Aimer and Gunner; Update 2.0 additionally documents consistent kill counting for every Mortar Unit member.",
         "source_ids": [
-          "hotfix171"
+          "hotfix171",
+          "update2"
         ]
       },
       "status": "released",
-      "change": "Mortar kills now credit the Aimer as well as the Gunner.",
-      "target": "Released in Hotfix 1.7.1",
-      "latest_source_id": "hotfix171",
+      "change": "The Mortar Unit credit consistency correction is released, following the 1.7.1 Aimer-credit addition.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "hotfix171",
           "status": "released",
           "summary": "Mortar kills now credit the Aimer as well as the Gunner."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The Mortar Unit credit consistency correction is released, following the 1.7.1 Aimer-credit addition."
         }
       ],
       "related_issue_ids": [],
@@ -2696,6 +3167,25 @@
       "monitor_terms": [
         "mortar",
         "kill credit"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "The player aiming a Mortar receives kill credit alongside the Gunner.",
+              "source_ids": [
+                "hotfix171"
+              ]
+            },
+            "change": "Mortar kills now credit the Aimer as well as the Gunner.",
+            "status": "released",
+            "target": "Released in Hotfix 1.7.1",
+            "latest_source_id": "hotfix171"
+          }
+        }
       ]
     },
     {
@@ -2705,20 +3195,26 @@
       "kind": "functionality_change",
       "current": {
         "availability": "live",
-        "summary": "Console memory savings reduce out-of-memory risk. Simplified tree models appear farther away, with smoother vegetation LOD transitions.",
+        "summary": "The 1.7.1 memory and tree-detail changes remain. Update 2.0 adds memory optimisation, image stability and LOD/HLOD transitions, with further optimisation still planned.",
         "source_ids": [
-          "hotfix171"
+          "hotfix171",
+          "update2"
         ]
       },
       "status": "released",
-      "change": "These scoped refinements are released; further optimisation and vegetation work remain planned. The same hotfix introduces an acknowledged Xbox Series S performance regression.",
-      "target": "Released in Hotfix 1.7.1",
-      "latest_source_id": "hotfix171",
+      "change": "Further memory and vegetation changes are released. They do not explicitly establish closure of the 1.7.1 Xbox Series S performance regression.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
       "history": [
         {
           "source_id": "hotfix171",
           "status": "released",
           "summary": "These scoped refinements are released; further optimisation and vegetation work remain planned. The same hotfix introduces an acknowledged Xbox Series S performance regression."
+        },
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Further memory and vegetation changes are released. They do not explicitly establish closure of the 1.7.1 Xbox Series S performance regression."
         }
       ],
       "related_issue_ids": [
@@ -2733,6 +3229,25 @@
         "memory savings",
         "level of detail",
         "impostor trees"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-08",
+          "reason": "Full Update 2.0 release review; earlier claims and source identities retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Console memory savings reduce out-of-memory risk. Simplified tree models appear farther away, with smoother vegetation LOD transitions.",
+              "source_ids": [
+                "hotfix171"
+              ]
+            },
+            "change": "These scoped refinements are released; further optimisation and vegetation work remain planned. The same hotfix introduces an acknowledged Xbox Series S performance regression.",
+            "status": "released",
+            "target": "Released in Hotfix 1.7.1",
+            "latest_source_id": "hotfix171"
+          }
+        }
       ]
     },
     {
@@ -2802,6 +3317,466 @@
         "mounted weapons",
         "tank gunner",
         "stuttering"
+      ]
+    },
+    {
+      "id": "HLLV-F062",
+      "title": "Medic & healing improvements",
+      "category": "Gameplay",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "live",
+        "summary": "Players can walk while bandaging and self-bandage in any vehicle seat. Medics can revive while dragging, more slowly than a stationary revive; another teammate can treat a dragged casualty.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "Players can walk while bandaging and self-bandage in any vehicle seat. Medics can revive while dragging, more slowly than a stationary revive; another teammate can treat a dragged casualty.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Players can walk while bandaging and self-bandage in any vehicle seat. Medics can revive while dragging, more slowly than a stationary revive; another teammate can treat a dragged casualty."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "revive while dragging",
+        "move while bandaging",
+        "bandage inside vehicles"
+      ]
+    },
+    {
+      "id": "HLLV-F063",
+      "title": "Tunnel upgrades & connection distances",
+      "category": "Gameplay",
+      "kind": "balance_change",
+      "current": {
+        "availability": "live",
+        "summary": "Tunnel placement cooldown returns from 10 to 5 minutes. Level 1 is free with a 200 m link limit. Level 2 costs 50 Supplies and permits 400 m links when either endpoint is upgraded; its sound carries farther.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "Tunnel placement cooldown returns from 10 to 5 minutes. Level 1 is free with a 200 m link limit. Level 2 costs 50 Supplies and permits 400 m links when either endpoint is upgraded; its sound carries farther.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Tunnel placement cooldown returns from 10 to 5 minutes. Level 1 is free with a 200 m link limit. Level 2 costs 50 Supplies and permits 400 m links when either endpoint is upgraded; its sound carries farther."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "tunnel upgrades",
+        "tunnel balancing",
+        "connection distance"
+      ]
+    },
+    {
+      "id": "HLLV-F064",
+      "title": "Emergency Garrison Commander Order",
+      "category": "Gameplay",
+      "kind": "new_ability",
+      "current": {
+        "availability": "live",
+        "summary": "Emergency Garrison costs 400 Manpower, can land in any territory and serves as a team spawn for three minutes after landing. Its cooldown is ten minutes.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "Emergency Garrison costs 400 Manpower, can land in any territory and serves as a team spawn for three minutes after landing. Its cooldown is ten minutes.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Emergency Garrison costs 400 Manpower, can land in any territory and serves as a team spawn for three minutes after landing. Its cooldown is ten minutes."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "emergency garrison",
+        "airhead"
+      ]
+    },
+    {
+      "id": "HLLV-F065",
+      "title": "Vehicle Removal Commander Order",
+      "category": "Vehicles",
+      "kind": "new_ability",
+      "current": {
+        "availability": "live",
+        "summary": "Either faction’s Commander can remove an unoccupied friendly vehicle for 50 Fuel, with a one-minute cooldown.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "Either faction’s Commander can remove an unoccupied friendly vehicle for 50 Fuel, with a one-minute cooldown.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Either faction’s Commander can remove an unoccupied friendly vehicle for 50 Fuel, with a one-minute cooldown."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "vehicle removal",
+        "abandoned vehicles",
+        "stranded vehicles"
+      ]
+    },
+    {
+      "id": "HLLV-F066",
+      "title": "Quick Deploy matchmaking",
+      "category": "Servers",
+      "kind": "new_option",
+      "current": {
+        "availability": "live",
+        "summary": "Quick Deploy on the Main Menu automatically finds an available match on all platforms. Manual selection through the Server Browser remains available.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "Quick Deploy on the Main Menu automatically finds an available match on all platforms. Manual selection through the Server Browser remains available.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Quick Deploy on the Main Menu automatically finds an available match on all platforms. Manual selection through the Server Browser remains available."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "quick deploy"
+      ]
+    },
+    {
+      "id": "HLLV-F067",
+      "title": "Progress retained when leaving early",
+      "category": "Progression",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "live",
+        "summary": "Leaving before match end immediately awards earned XP, Career and Role progress, and match statistics. Early leavers do not receive the victory or defeat completion bonus.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "Leaving before match end immediately awards earned XP, Career and Role progress, and match statistics. Early leavers do not receive the victory or defeat completion bonus.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Leaving before match end immediately awards earned XP, Career and Role progress, and match statistics. Early leavers do not receive the victory or defeat completion bonus."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "early leaving xp",
+        "completion bonus"
+      ]
+    },
+    {
+      "id": "HLLV-F068",
+      "title": "Xbox Series S graphics modes",
+      "category": "Graphics",
+      "kind": "new_option",
+      "current": {
+        "availability": "live",
+        "summary": "Xbox Series S Quality Mode targets 30 FPS at dynamic 1440p; Performance Mode targets 60 FPS at dynamic 1080p. These are targets rather than measured performance guarantees.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "Xbox Series S Quality Mode targets 30 FPS at dynamic 1440p; Performance Mode targets 60 FPS at dynamic 1080p. These are targets rather than measured performance guarantees.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Xbox Series S Quality Mode targets 30 FPS at dynamic 1440p; Performance Mode targets 60 FPS at dynamic 1080p. These are targets rather than measured performance guarantees."
+        }
+      ],
+      "related_issue_ids": [
+        "HLLV-006",
+        "HLLV-124"
+      ],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "quality mode",
+        "performance mode",
+        "series s graphics"
+      ]
+    },
+    {
+      "id": "HLLV-F069",
+      "title": "PC shader compilation screen",
+      "category": "Graphics",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "live",
+        "summary": "The first PC launch after a game or graphics-driver update runs a dedicated shader compilation screen. Duration depends on the CPU; the change targets shader-related stutter.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "The first PC launch after a game or graphics-driver update runs a dedicated shader compilation screen. Duration depends on the CPU; the change targets shader-related stutter.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The first PC launch after a game or graphics-driver update runs a dedicated shader compilation screen. Duration depends on the CPU; the change targets shader-related stutter."
+        }
+      ],
+      "related_issue_ids": [
+        "HLLV-011"
+      ],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "shader compilation"
+      ]
+    },
+    {
+      "id": "HLLV-F070",
+      "title": "Update 2.0 Trophies & Achievements",
+      "category": "Progression",
+      "kind": "new_content",
+      "current": {
+        "availability": "live",
+        "summary": "Twelve new Trophies and Achievements cover Khe Sanh and the new weapons across PlayStation 5, Xbox, Windows Store, Steam and Epic.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "Twelve new Trophies and Achievements cover Khe Sanh and the new weapons across PlayStation 5, Xbox, Windows Store, Steam and Epic.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Twelve new Trophies and Achievements cover Khe Sanh and the new weapons across PlayStation 5, Xbox, Windows Store, Steam and Epic."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "trophies",
+        "achievements"
+      ]
+    },
+    {
+      "id": "HLLV-F071",
+      "title": "Huey mounted-gun camera stability",
+      "category": "Vehicles",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "live",
+        "summary": "The Huey M60 Gunner camera moves independently of normal helicopter motion. Physical aiming limits and extreme manoeuvres still restrict the firing view.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "The Huey M60 Gunner camera moves independently of normal helicopter motion. Physical aiming limits and extreme manoeuvres still restrict the firing view.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The Huey M60 Gunner camera moves independently of normal helicopter motion. Physical aiming limits and extreme manoeuvres still restrict the firing view."
+        }
+      ],
+      "related_issue_ids": [
+        "HLLV-049",
+        "HLLV-067"
+      ],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "helicopter mounted gun stability",
+        "gunner camera"
+      ]
+    },
+    {
+      "id": "HLLV-F072",
+      "title": "L16A1 Mortar smoke ammunition",
+      "category": "Weapons",
+      "kind": "new_content",
+      "current": {
+        "availability": "live",
+        "summary": "The US & Allies Mortar Gunner can build the L16A1 using the Mortar Wrench. It carries 35 high-explosive and 10 smoke shells. The ANZAC Mortar Pit protects the front more than the rear.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "The US & Allies Mortar Gunner can build the L16A1 using the Mortar Wrench. It carries 35 high-explosive and 10 smoke shells. The ANZAC Mortar Pit protects the front more than the rear.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The US & Allies Mortar Gunner can build the L16A1 using the Mortar Wrench. It carries 35 high-explosive and 10 smoke shells. The ANZAC Mortar Pit protects the front more than the rear."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "l16a1",
+        "smoke shells"
+      ]
+    },
+    {
+      "id": "HLLV-F073",
+      "title": "Deployment flow & marker placement",
+      "category": "Controls",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "live",
+        "summary": "The KIA screen advances automatically. Players can place Tactical Map markers from the Deployment Screen; Commander map controls use the D-pad on gamepad.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "The KIA screen advances automatically. Players can place Tactical Map markers from the Deployment Screen; Commander map controls use the D-pad on gamepad.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "The KIA screen advances automatically. Players can place Tactical Map markers from the Deployment Screen; Commander map controls use the D-pad on gamepad."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "killed in action screen",
+        "deployment communication"
+      ]
+    },
+    {
+      "id": "HLLV-F074",
+      "title": "Ability & equipment cooldown protection",
+      "category": "Gameplay",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "live",
+        "summary": "Switching roles or rejoining a server applies a cooldown before abilities and equipment with cooldowns can be used, preventing those actions from bypassing the timer.",
+        "source_ids": [
+          "update2"
+        ]
+      },
+      "status": "released",
+      "change": "Switching roles or rejoining a server applies a cooldown before abilities and equipment with cooldowns can be used, preventing those actions from bypassing the timer.",
+      "target": "Released in Update 2.0",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Switching roles or rejoining a server applies a cooldown before abilities and equipment with cooldowns can be used, preventing those actions from bypassing the timer."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "cooldown exploits",
+        "switching roles"
+      ]
+    },
+    {
+      "id": "HLLV-F075",
+      "title": "Update 3.0 weapon plans",
+      "category": "Weapons",
+      "kind": "new_content",
+      "current": {
+        "availability": "not_confirmed_live",
+        "summary": "This addition is not confirmed live by the reviewed release sources.",
+        "source_ids": []
+      },
+      "status": "planned",
+      "change": "PPSh-41 and M3A1 Grease Gun remain on the earlier Update 3.0 roadmap for early 2027; the December 7 release does not confirm their availability.",
+      "target": "Update 3.0 · early 2027 target",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "release_dates_20261112",
+          "status": "planned",
+          "summary": "The revised roadmap places PPSh-41 and M3A1 Grease Gun in Update 3.0, targeted for early 2027."
+        },
+        {
+          "source_id": "update2",
+          "status": "planned",
+          "summary": "PPSh-41 and M3A1 Grease Gun remain on the earlier Update 3.0 roadmap for early 2027; the December 7 release does not confirm their availability."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "ppsh-41",
+        "m3a1 grease gun"
+      ]
+    },
+    {
+      "id": "HLLV-F076",
+      "title": "Twitch drops",
+      "category": "Community tools",
+      "kind": "new_content",
+      "current": {
+        "availability": "not_confirmed_live",
+        "summary": "This addition is not confirmed live by the reviewed release sources.",
+        "source_ids": []
+      },
+      "status": "in_development",
+      "change": "Twitch drops remain in development and now target Update 3.0; the publisher plans more information in early 2027.",
+      "target": "Update 3.0 target · more information early 2027",
+      "latest_source_id": "update2",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "in_development",
+          "summary": "Twitch drops remain in development and now target Update 3.0; the publisher plans more information in early 2027."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "twitch drops"
       ]
     }
   ]

@@ -1,149 +1,329 @@
-"""Reviewed patch archive: no scraping-based status decisions or recurrent job.
-Build static native disclosures so notes remain readable without JavaScript.
-Run after an intentional patch_notes edit, then publish_assets.py.
+"""Render the reviewed release archive without editing the evidence ledger.
+
+Input: hllv_tracker/data/issues.json (patch_notes and developer_updates).
+Only the existing PATCH NOTES section of index.html is replaced. Publication of
+content-addressed snapshots is a separate step, normally hllv-homepage/publish.py.
+Import render_archive(data) / replace_archive(markup, data) for a pure operation,
+or pass --dry-run to validate the current ledger without writing any files.
 """
 from __future__ import annotations
+
 import argparse
-import copy
-import hashlib
-import html
-import json
-import re
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
+import html
+import json
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-ROOT=Path('hllv_tracker')
-HERE=Path(__file__).parent
-BASE_BLOB='9de0b9515ba0a83f3598a61f8740fe8d761eac47'
-START='<!-- PATCH NOTES START -->'
-END='<!-- PATCH NOTES END -->'
-REVIEW_DATE='2026-10-07'
-ALLOWED={'www.hellletloose.com','hellletloose.com','steamcommunity.com','store.steampowered.com'}
+ROOT = Path('hllv_tracker')
+START = '<!-- PATCH NOTES START -->'
+END = '<!-- PATCH NOTES END -->'
+OFFICIAL_BLOGS = {'www.hellletloose.com', 'hellletloose.com'}
+STEAM_GROUP = '103582791475269461'
+ALLOWED = OFFICIAL_BLOGS | {
+    'steamcommunity.com', 'store.steampowered.com', 'steamstore-a.akamaihd.net',
+    'blog.playstation.com',
+}
 
 
-def blob(raw):
-    return hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+def require(condition, message):
+    """Keep input validation active even if Python runs with optimization."""
+    if not condition:
+        raise ValueError(message)
+
+
+def iso_day(value, label):
+    require(isinstance(value, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', value),
+            f'{label}: expected an ISO calendar date')
+    try:
+        return date.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError(f'{label}: invalid calendar date') from error
+
+
+def source_url(value, *, release=False, reference=False):
+    """Allow exact public publisher hosts and known source-path families only."""
+    require(isinstance(value, str) and value and not re.search(r'[\x00-\x20\x7f\\]', value),
+            'Source URL contains whitespace, control characters or a backslash')
+    try:
+        parsed = urlsplit(value)
+        valid_origin = (parsed.scheme == 'https' and parsed.hostname in ALLOWED
+                        and not parsed.username and not parsed.password
+                        and parsed.port in (None, 443))
+    except ValueError as error:
+        raise ValueError('Invalid source URL') from error
+    require(valid_origin, 'Source URL must use an approved HTTPS publisher host')
+    host, path = parsed.hostname, parsed.path
+    if host in OFFICIAL_BLOGS:
+        valid_path = bool(re.fullmatch(r'/blog/[a-z0-9]+(?:-[a-z0-9]+)*/?', path))
+        if release:
+            valid_path = valid_path and path.startswith('/blog/hllv-')
+    elif host == 'steamcommunity.com':
+        valid_path = bool(re.fullmatch(
+            rf'/(?:games/3079210|gid/{STEAM_GROUP})/announcements/detail/\d+/?', path))
+        if reference:
+            valid_path = valid_path or path in {'/app/3079210/allnews/', '/app/3079210/allnews'}
+    elif host == 'store.steampowered.com':
+        valid_path = bool(re.fullmatch(r'/news/app/3079210/view/\d+/?', path))
+    elif host == 'steamstore-a.akamaihd.net':
+        valid_path = bool(re.fullmatch(r'/news/externalpost/steam_community_announcements/\d+/?', path))
+    else:  # Reviewed developer statements hosted by PlayStation, never releases.
+        valid_path = not release and bool(re.fullmatch(r'/\d{4}/\d{2}/\d{2}/[a-z0-9]+(?:-[a-z0-9]+)*/?', path))
+    require(valid_path, 'Source URL is outside the supported publisher source paths')
+    return value
+
+
+def nonempty_text(record, keys):
+    for key in keys:
+        require(isinstance(record.get(key), str) and record[key].strip(),
+                f'{record.get("id", "Record")}: missing {key}')
 
 
 def validate(notes, data):
-    assert isinstance(notes,list) and notes, 'No curated notes'
-    ids=set(); issues={i['id'] for i in data['issues']}
-    for n in notes:
-        assert re.fullmatch(r'(patch|update|hotfix)-[0-9]+(?:-[0-9]+)+',n['id'])
-        assert n['id'] not in ids; ids.add(n['id'])
-        assert date.fromisoformat(n['date'])<=date.fromisoformat(REVIEW_DATE)
-        for key in ['title','headline','date_label','scope','source_title','review_basis','caution']:
-            assert isinstance(n[key],str) and n[key].strip(), key
-        assert 1<=len(n['highlights'])<=4 and all(isinstance(x,str) and x.strip() for x in n['highlights'])
-        u=urlsplit(n['source_url'])
-        assert u.scheme=='https' and u.hostname in ALLOWED and not u.username and not u.password
-        assert '/blog/hllv-' in u.path or '/games/3079210/announcements/detail/' in u.path
-        assert 1<=len(n['related_issues'])<=3 and set(n['related_issues'])<=issues
-    assert len(notes)==8, 'Reconsider coverage text when deliberately expanding the archive'
+    """Validate current records, without assuming a release count or review era."""
+    require(isinstance(data, dict), 'Expected a tracker ledger')
+    require(isinstance(notes, list) and notes, 'No curated release notes')
+    reviewed = iso_day(data.get('patch_notes_reviewed_at'), 'Archive review')
+    require(isinstance(data.get('issues'), list), 'Missing issue ledger')
+    issues = {item['id'] for item in data['issues']}
+    ids = {'patch-notes', 'patchNotesHeading', 'patchDateOrder', 'developer-updates'}
+    for note in notes:
+        require(isinstance(note, dict), 'Release record must be an object')
+        require(isinstance(note.get('id'), str) and re.fullmatch(
+            r'(patch|update|hotfix)-[0-9]+(?:-[0-9]+)+', note['id']), 'Invalid release ID')
+        require(note['id'] not in ids, 'Duplicate archive ID: ' + note['id'])
+        ids.add(note['id'])
+        published = iso_day(note.get('date'), note['id'] + ' date')
+        note_reviewed = iso_day(note.get('reviewed_at'), note['id'] + ' review')
+        require(published <= note_reviewed <= reviewed,
+                note['id'] + ': release, summary review and archive review dates are inconsistent')
+        nonempty_text(note, ['title', 'headline', 'date_label', 'scope', 'source_title', 'review_basis', 'caution'])
+        require(isinstance(note.get('highlights'), list) and note['highlights']
+                and all(isinstance(x, str) and x.strip() for x in note['highlights']),
+                note['id'] + ': missing release highlights')
+        source_url(note.get('source_url'), release=True)
+        related = note.get('related_issues')
+        require(isinstance(related, list) and all(isinstance(x, str) for x in related)
+                and len(set(related)) == len(related) and set(related) <= issues,
+                note['id'] + ': related issues must exist and be unique')
+        for key in ['source_reviewed_via', 'followup_source_url']:
+            if note.get(key):
+                source_url(note[key], reference=True)
+        clarification = note.get('editorial_clarification')
+        if clarification:
+            nonempty_text(clarification, ['reason'])
+            require(published <= iso_day(clarification.get('date'), 'Clarification date') <= reviewed,
+                    note['id'] + ': invalid clarification date')
+            if clarification.get('source_url'):
+                source_url(clarification['source_url'], reference=True)
+    updates = data.get('developer_updates', [])
+    require(isinstance(updates, list), 'Developer updates must be a list')
+    for update in updates:
+        require(isinstance(update, dict), 'Developer update must be an object')
+        require(isinstance(update.get('id'), str) and re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', update['id']),
+                'Invalid developer update ID')
+        require(update['id'] not in ids, 'Duplicate archive ID: ' + update['id'])
+        ids.add(update['id'])
+        published = iso_day(update.get('date'), update['id'] + ' date')
+        update_reviewed = iso_day(update.get('reviewed_at'), update['id'] + ' review')
+        require(published <= update_reviewed, update['id'] + ': review predates source')
+        nonempty_text(update, ['title', 'type', 'headline', 'caution'])
+        require(isinstance(update.get('highlights'), list) and update['highlights']
+                and all(isinstance(x, str) and x.strip() for x in update['highlights']),
+                update['id'] + ': missing developer highlights')
+        source_url(update.get('source_url'))
+        if update.get('source_reviewed_via'):
+            source_url(update['source_reviewed_via'], reference=True)
+    if 'patch_notes_review_scope' in data:
+        nonempty_text(data, ['patch_notes_review_scope'])
+
+
+def esc(value):
+    return html.escape(str(value), quote=True)
+
+
+def readable_day(value, *, abbreviated=True):
+    day = iso_day(value, 'Display date')
+    month = day.strftime('%b' if abbreviated else '%B')
+    return f'{month} {day.day}, {day.year}'
+
+
+def date_span(first, last):
+    start, end = iso_day(first, 'First release'), iso_day(last, 'Latest release')
+    if start == end:
+        return readable_day(first, abbreviated=False)
+    if start.year == end.year:
+        return f'{start:%B} {start.day}–{end:%B} {end.day}, {end.year}'
+    return f'{readable_day(first, abbreviated=False)}–{readable_day(last, abbreviated=False)}'
+
+
+def external_link(url, label, css=''):
+    klass = f' class="{css}"' if css else ''
+    return f'<a{klass} href="{esc(url)}" target="_blank" rel="noopener noreferrer">{esc(label)}</a>'
+
+
+def render_developer_updates(updates):
+    if not updates:
+        return ''
+    rows = []
+    for update in sorted(updates, key=lambda item: (item['date'], item['id']), reverse=True):
+        highlights = ''.join('<li>' + esc(item) + '</li>' for item in update['highlights'])
+        locator = f'<p>{esc(update["source_locator"])}</p>' if update.get('source_locator') else ''
+        via = ''
+        if update.get('source_reviewed_via') and update['source_reviewed_via'] != update['source_url']:
+            via = ' · ' + external_link(update['source_reviewed_via'], 'Reviewed publisher text ↗')
+        rows.append(
+            f'<details class="patch-provenance developer-update" id="{esc(update["id"])}">'
+            f'<summary>{esc(update["title"])} · <time datetime="{esc(update["date"])}">'
+            f'{esc(readable_day(update["date"]))}</time></summary>'
+            f'<div class="patch-body"><p class="patch-scope">{esc(update["type"])} · Historical source</p>'
+            f'<p>{esc(update["headline"])}</p><ul class="patch-highlights">{highlights}</ul>'
+            f'<p class="patch-caution">{esc(update["caution"])}</p>'
+            f'<p>{external_link(update["source_url"], "Read original source ↗")}{via}</p>{locator}'
+            f'<p>Summary reviewed {esc(update["reviewed_at"])}. Plans and previews describe what was '
+            'reported at the time; later releases may supersede them.</p></div></details>'
+        )
+    return (
+        '<details class="patch-provenance" id="developer-updates">'
+        f'<summary>Developer updates and previews · {len(updates)} reviewed sources</summary>'
+        '<p>Historical announcements retain their original dates and review context. '
+        'Use the released updates above for confirmed release chronology.</p>'
+        + ''.join(rows) + '</details>'
+    )
 
 
 def render(notes, data):
-    esc=lambda x:html.escape(str(x),quote=True)
-    issues={i['id']:i for i in data['issues']}
-    ordered=sorted(notes,key=lambda n:n['date'],reverse=True)
-    rows=[]
-    for number,n in enumerate(ordered):
-        d=date.fromisoformat(n['date']); date_text=f'{d:%b} {d.day}, {d.year}'
-        latest='<span class="patch-latest">Latest reviewed</span>' if number==0 else ''
-        highlights=''.join('<li>'+esc(x)+'</li>' for x in n['highlights'])
-        related=''.join(f'<a href="#{esc(i)}" data-patch-issue="{esc(i)}">{esc(issues[i]["title"])} →</a>' for i in n['related_issues'])
-        date_note=f'<p>{esc(n["date_note"])}</p>' if n.get('date_note') else ''
-        rows.append(f'''<details class="patch-entry" id="{esc(n['id'])}">
-<summary><span class="patch-summary-copy"><span class="patch-titleline"><span class="patch-title">{esc(n['title'])}</span>{latest}</span><span class="patch-date">{esc(n['date_label'])} <time datetime="{esc(n['date'])}">{esc(date_text)}</time></span><span class="patch-headline">{esc(n['headline'])}</span></span></summary>
-<div class="patch-body"><p class="patch-scope">{esc(n['scope'])}</p><ul class="patch-highlights">{highlights}</ul><p class="patch-caution"><strong>Keep in mind:</strong> {esc(n['caution'])}</p><div class="patch-links"><a class="patch-official" href="{esc(n['source_url'])}" target="_blank" rel="noopener noreferrer" aria-label="Read official notes for {esc(n['title'])}">Read official notes ↗</a></div><span class="patch-related-label">Related tracked issues — check their individual status</span><div class="patch-related">{related}</div><details class="patch-provenance"><summary>Source &amp; summary details</summary><p>Official publisher: Hell Let Loose / Team17. {esc(n['source_title'])}.</p><p>{esc(n['review_basis'])}</p>{date_note}<p>Summary reviewed {esc(n.get("reviewed_at", REVIEW_DATE))}. Selected changes, not a complete changelog or independent gameplay verification.</p></details></div>
-</details>''')
-    return START+'''\n<section class="patch-archive" id="patch-notes" aria-labelledby="patchNotesHeading"><span class="section-kicker">Released updates</span><h2 id="patchNotesHeading" tabindex="-1">Patch notes, at a glance</h2><p class="patch-intro">Tap an update for the highlights and official notes. A released change is not a guarantee that every related bug is gone.</p><p class="patch-coverage">8 reviewed releases · August 21–October 7, 2026 · Newest first</p><div class="patch-entries">'''+''.join(rows)+'</div></section>\n'+END
+    """Return one complete archive section. No input objects or files are changed."""
+    validate(notes, data)
+    issues = {item['id']: item for item in data['issues']}
+    ordered = sorted(notes, key=lambda item: (item['date'], item['id']), reverse=True)
+    rows = []
+    for number, note in enumerate(ordered):
+        latest = '<span class="patch-latest">Latest reviewed</span>' if number == 0 else ''
+        highlights = ''.join('<li>' + esc(item) + '</li>' for item in note['highlights'])
+        related = ''.join(
+            f'<a href="#{esc(i)}" data-patch-issue="{esc(i)}">{esc(issues[i]["title"])} →</a>'
+            for i in note['related_issues'])
+        related_block = ('<span class="patch-related-label">Related tracked issues — check their individual status</span>'
+                         f'<div class="patch-related">{related}</div>') if related else ''
+        provenance = f'<p>Official publisher: Hell Let Loose / Team17. {esc(note["source_title"])}.</p>'
+        provenance += f'<p>{esc(note["review_basis"])}</p>'
+        if note.get('date_note'):
+            provenance += f'<p>{esc(note["date_note"])}</p>'
+        if note.get('followup_source_url'):
+            provenance += '<p>' + external_link(note['followup_source_url'], 'Dated publisher follow-up ↗') + '</p>'
+        clarification = note.get('editorial_clarification')
+        if clarification:
+            provenance += f'<p>Editorial clarification {esc(clarification["date"])}: {esc(clarification["reason"])}'
+            if clarification.get('source_url'):
+                provenance += ' ' + external_link(clarification['source_url'], 'Clarification source ↗')
+            provenance += '</p>'
+        provenance += (f'<p>Summary reviewed {esc(note["reviewed_at"])}. Selected changes, not a complete '
+                       'changelog or independent gameplay verification.</p>')
+        rows.append(
+            f'<details class="patch-entry" id="{esc(note["id"])}">\n'
+            '<summary><span class="patch-summary-copy"><span class="patch-titleline">'
+            f'<span class="patch-title">{esc(note["title"])}</span>{latest}</span>'
+            f'<span class="patch-date">{esc(note["date_label"])} <time datetime="{esc(note["date"])}">'
+            f'{esc(readable_day(note["date"]))}</time></span>'
+            f'<span class="patch-headline">{esc(note["headline"])}</span></span></summary>\n'
+            f'<div class="patch-body"><p class="patch-scope">{esc(note["scope"])}</p>'
+            f'<ul class="patch-highlights">{highlights}</ul><p class="patch-caution"><strong>Keep in mind:</strong> '
+            f'{esc(note["caution"])}</p><div class="patch-links">'
+            f'{external_link(note["source_url"], "Read official notes ↗", "patch-official")}</div>{related_block}'
+            '<details class="patch-provenance"><summary>Source &amp; summary details</summary>'
+            f'{provenance}</details></div>\n</details>'
+        )
+    scope = ''
+    if data.get('patch_notes_review_scope'):
+        scope = '<p class="patch-caution">' + esc(data['patch_notes_review_scope']) + '</p>'
+    return (
+        START + '\n<section class="patch-archive" id="patch-notes" aria-labelledby="patchNotesHeading">'
+        '<span class="section-kicker">Released updates</span>'
+        '<h2 id="patchNotesHeading" tabindex="-1">Patch notes, at a glance</h2>'
+        '<p class="patch-intro">Tap an update for the highlights and official notes. '
+        'A released change is not a guarantee that every related bug is gone.</p>'
+        f'<p class="patch-coverage">{len(ordered)} reviewed releases · '
+        f'{esc(date_span(ordered[-1]["date"], ordered[0]["date"]))} · Newest first by default · '
+        f'Chronology reviewed {esc(data["patch_notes_reviewed_at"])}</p>{scope}'
+        '<div id="patchDateOrder"></div><div class="patch-entries">' + ''.join(rows) + '</div>'
+        + render_developer_updates(data.get('developer_updates', [])) + '</section>\n' + END
+    )
 
 
-def check_source(n):
-    req=Request(n['source_url'],headers={'User-Agent':'Mozilla/5.0 HLLV-Patch-Summary-Check','Accept-Language':'en'})
-    with urlopen(req,timeout=20) as r:
-        assert r.status==200
-        assert urlsplit(r.url).hostname in ALLOWED
-        body=r.read(4_000_000).decode('utf-8',errors='replace')
-        title=re.search(r'<title[^>]*>(.*?)</title>',body,re.S|re.I)
-        assert title,'No document title'
-        title=html.unescape(re.sub('<[^>]+>',' ',title.group(1)))
-        assert n['title'].casefold() in title.casefold(), (n['id'],title)
-    return {'id':n['id'],'url':n['source_url'],'http_status':200,'title':title,'checked_at':REVIEW_DATE,'scope':'Destination identity/accessibility, not independent claim validation'}
+def render_archive(data):
+    return render(data.get('patch_notes'), data)
 
 
-def replace_once(text,old,new):
-    assert text.count(old)==1,'Reconcile changed integration point: '+old[:90]
-    return text.replace(old,new,1)
+def replace_archive(markup, data):
+    """Replace only the established integration boundary; never reinstall the UI."""
+    require(markup.count(START) == markup.count(END) == 1, 'Expected exactly one archive boundary')
+    start, end = markup.index(START), markup.index(END)
+    require(start < end, 'Archive boundaries are reversed')
+    return markup[:start] + render_archive(data) + markup[end + len(END):]
 
 
-def main():
-    parser=argparse.ArgumentParser(); parser.add_argument('--verify-links',action='store_true'); args=parser.parse_args()
-    path=ROOT/'data/issues.json'; raw=path.read_bytes(); old=json.loads(raw)
-    first='patch_notes' not in old
-    if first:
-        assert blob(raw)==BASE_BLOB,'Evidence changed; reconcile instead of overwriting'
-    notes=json.loads((HERE/'notes.json').read_text()) if first else old['patch_notes']
-    validate(notes,old)
-    checks=[]
+class PublisherRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        source_url(newurl, reference=True)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def check_source(record):
+    """Optional accessibility check, reported separately from saved review dates."""
+    source_url(record['source_url'])
+    request = Request(record['source_url'], headers={
+        'User-Agent': 'Mozilla/5.0 HLLV-Patch-Summary-Check', 'Accept-Language': 'en',
+    })
+    with build_opener(PublisherRedirects()).open(request, timeout=20) as response:
+        source_url(response.url, reference=True)
+        require(response.status == 200, 'Source check did not return HTTP 200')
+        raw = response.read(4_000_001)
+        require(len(raw) <= 4_000_000, 'Source response exceeded the size limit')
+        body = raw.decode('utf-8', errors='replace')
+        title = re.search(r'<title[^>]*>(.*?)</title>', body, re.S | re.I)
+        require(title is not None, 'Source response has no document title')
+        title = html.unescape(re.sub('<[^>]+>', ' ', title.group(1))).strip()
+    return {
+        'id': record['id'], 'url': record['source_url'], 'http_status': 200, 'title': title,
+        'checked_at': datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z'),
+        'scope': 'Accessibility only; does not establish claim validity or renew any editorial review date.',
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', type=Path, default=ROOT, help='Tracker directory (default: hllv_tracker)')
+    parser.add_argument('--dry-run', action='store_true', help='Validate and report changes without writing files')
+    parser.add_argument('--verify-links', action='store_true', help='Check source accessibility without changing review dates')
+    args = parser.parse_args(argv)
+    data_path, page_path = args.root / 'data/issues.json', args.root / 'index.html'
+    raw = data_path.read_bytes()
+    data = json.loads(raw)
+    original = page_path.read_text(encoding='utf-8')
+    rendered = replace_archive(original, data)
+    checks = []
     if args.verify_links:
-        with ThreadPoolExecutor(max_workers=4) as pool: checks=list(pool.map(check_source,notes))
-    data=copy.deepcopy(old)
-    if first:
-        data['patch_notes']=notes
-        data['patch_notes_reviewed_at']=REVIEW_DATE
-        data['page_updated_at']=datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00','Z')
-    assert data['issues']==old['issues'] and data['incidents']==old['incidents']
-    assert data['generated_at']==old['generated_at'] and data['latest_change']==old['latest_change']
-    data_bytes=(json.dumps(data,ensure_ascii=False,indent=2)+'\n').encode()
-    path.write_bytes(data_bytes)
-    page=ROOT/'index.html'; markup=page.read_text(); section=render(notes,data)
-    if START in markup:
-        assert markup.count(START)==markup.count(END)==1
-        a=markup.index(START); b=markup.index(END)+len(END)
-        markup=markup[:a]+section+markup[b:]
-    else:
-        marker='      <div class="method-note"><strong>Evidence first.</strong><span>Sources show what each claim supports, its limits, and what has not been independently checked.</span></div>'
-        markup=replace_once(markup,marker,marker+'\n      '+section)
-        css=(HERE/'archive.css').read_text()
-        markup=replace_once(markup,'</head>','  <style id="patch-archive-style">\n'+css+'  </style>\n</head>')
-        old_button='<button class="primary-action" id="browseIssues">View current issues <span>→</span></button>'
-        markup=replace_once(markup,old_button,old_button+'<a class="patch-jump" id="patchNotesJump" href="#patch-notes">Read patch summaries ↓</a>')
-        markup=replace_once(markup,'<small>HLLV issue tracker</small>','<small>HLLV patches &amp; bugs</small>')
-        markup=replace_once(markup,'See what is broken, what changed, and what is actually confirmed.','Catch up on patches. Check what is broken and what is confirmed.')
-        markup=replace_once(markup,"document.title='HLLV Bug Tracker'","document.title='Infierno Liberado · Patch notes & bugs'")
-        route="else if(hash==='issues')showHome(false);else showLanding(false)}"
-        replacement="else if(hash==='issues')showHome(false);else if(hash==='patch-notes'){showLanding(false);requestAnimationFrame(()=>document.getElementById('patch-notes').scrollIntoView({behavior:'instant'}))}else showLanding(false)}"
-        markup=replace_once(markup,route,replacement)
-        listener="    document.getElementById('patchNotesJump').addEventListener('click',e=>{e.preventDefault();history.pushState(null,'','#patch-notes');showLanding(false);document.getElementById('patch-notes').scrollIntoView({behavior:'instant'});document.getElementById('patchNotesHeading').focus({preventScroll:true})});\n    document.querySelectorAll('[data-patch-issue]').forEach(a=>a.addEventListener('click',e=>{if(dataset){e.preventDefault();selectIssue(a.dataset.patchIssue,true)}}));\n"
-        markup=replace_once(markup,"    window.addEventListener('popstate'",listener+"    window.addEventListener('popstate'")
-    page.write_text(markup,encoding='utf-8')
-    # Publication can move forward without rewriting the immutable evidence-review record.
-    test=Path('.github/hllv-refresh-20261007/test_refresh.py'); text=test.read_text()
-    text=text.replace("assert data['page_updated_at']==report['page_updated_at']","# Later UI publications retain the original evidence review time.\n    assert data['page_updated_at']>=report['page_updated_at']")
-    test.write_text(text,encoding='utf-8')
-    subprocess.run(['python3','.github/hllv-evidence/publish_assets.py'],check=True)
-    report={'archive_reviewed_at':REVIEW_DATE,'page_updated_at':data['page_updated_at'],'releases':len(notes),'newest_release':'Patch 1.6','oldest_included_release':'Patch 1.2','issue_count':len(data['issues']),'issue_records_unchanged':True,'evidence_review_date_unchanged':True,'source_access_checks':checks,'note':'This adds selected patch summaries, not a complete release history or new independent gameplay checks. Older summaries reuse recorded official release evidence.','rollback_commit':'665850a5b5df703cc65dafd04ad09661902cb742'}
-    review=ROOT/'reviews/2026-10-07-patch-archive.json'
-    if first or not review.exists(): review.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
-    doc=ROOT/'PATCH_NOTES.md'
-    doc.write_text('''# Patch summaries on Overview
+        records = data['patch_notes'] + data.get('developer_updates', [])
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            checks = list(pool.map(check_source, records))
+    # A concurrent review cannot be overwritten or published with an older render.
+    require(data_path.read_bytes() == raw, 'The ledger changed during rendering; rerun against its current contents')
+    require(page_path.read_text(encoding='utf-8') == original, 'The homepage changed during rendering; rerun')
+    changed = rendered != original
+    if not args.dry_run and changed:
+        page_path.write_text(rendered, encoding='utf-8')
+    print('PATCH_ARCHIVE_READY', json.dumps({
+        'dry_run': args.dry_run, 'html_changed': changed, 'archive_reviewed_at': data['patch_notes_reviewed_at'],
+        'releases': len(data['patch_notes']), 'developer_updates': len(data.get('developer_updates', [])),
+        'newest_release': max(data['patch_notes'], key=lambda item: (item['date'], item['id']))['title'],
+        'evidence_ledger_unchanged': True, 'source_access_checks': checks,
+        'publication': 'Run .github/hllv-homepage/publish.py after all reviewed data and HTML edits.',
+    }, ensure_ascii=False))
 
-The bottom of Overview contains native HTML details/summary disclosures, one per reviewed release, newest first. All begin collapsed. Official links and the summaries remain readable without JavaScript. Related-issue links use the existing bug tracker; a patch mention never changes the linked issue status.
 
-Initial coverage: eight releases represented in the existing ledger, Patch 1.2 through Patch 1.6. This is selected coverage, not a claim of a complete launch-to-current archive. Do not include community feedback posts, preview videos or announced targets as released patches. Dates distinguish publication from live announcements where those differ. The initial summaries for 1.2, 1.3 and 1.4 reuse the ledger's previously reviewed release evidence; a fresh link check is not a new full-source audit.
-
-## Deliberate future updates
-
-Edit `patch_notes` inside `data/issues.json`, preserving source URLs, precise dates, release scope and caveats. Set `patch_notes_reviewed_at` only after reviewing the summaries and `page_updated_at` when deliberately publishing a page update. Do not bump bug-evidence dates for a UI-only edit. Run `.github/hllv-patches/build.py`, then the existing and archive tests. The builder invokes `publish_assets.py` so the rendered archive, page timestamp and content-addressed data are deployed together. Update the coverage assertion/caption when expanding beyond the initial eight releases. Never change old immutable snapshots.
-
-The GitHub workflow is an on-change test-and-publication job, not a recurring news scraper. The separate ChatGPT daily watch sends alerts only; it does not edit or deploy the site.
-''')
-    print('PATCH_ARCHIVE_READY',json.dumps(report,ensure_ascii=False))
-
-if __name__=='__main__': main()
+if __name__ == '__main__':
+    main()

@@ -9,12 +9,13 @@ module = runpy.run_path('.github/hllv-catch-up/build.py')
 features = json.loads(Path('hllv_tracker/data/features.json').read_text())
 
 class GuideEvidenceTests(unittest.TestCase):
-    def test_live_baseline_can_have_a_future_proposal(self):
+    def test_released_role_baseline_keeps_prior_changes(self):
         data = module['build']()
         medic = next(t for t in data['topics'] if t['id'] == 'squad-roles')
-        self.assertEqual([c['date'] for c in medic['changes']], ['2026-10-07'])
-        self.assertIn('two Medic slots', medic['baselines'][0]['summary'])
-        self.assertNotIn('HLLV-F028', {f for t in data['topics'] for f in t['feature_ids']})
+        self.assertEqual([c['date'] for c in medic['changes']], ['2026-10-07', '2026-12-07'])
+        self.assertIn('two Medic', medic['baselines'][0]['summary'])
+        self.assertIn('two Specialist slots', medic['baselines'][0]['summary'])
+        self.assertIn('HLLV-F028', {f for t in data['topics'] for f in t['feature_ids']})
 
     def test_changed_rule_requires_guide_review(self):
         changed = copy.deepcopy(features)
@@ -49,8 +50,8 @@ class GuideEvidenceTests(unittest.TestCase):
     def test_reviewed_announcement_does_not_become_a_release(self):
         data = module['build']()
         self.assertIn('cf9', {s['id'] for s in data['sources']})
-        self.assertEqual(data['coverage_through'], '2026-11-19')
-        self.assertEqual(data['reviewed_at'], '2026-11-26')
+        self.assertEqual(data['coverage_through'], '2026-12-07')
+        self.assertEqual(data['reviewed_at'], '2026-12-08')
         self.assertNotIn('cf9', {c['source_id'] for t in data['topics'] for c in t['changes']})
         # The current frontend compares announcement IDs/hashes and uses the
         # newest reviewed source as its review boundary. Its data now includes
@@ -77,8 +78,11 @@ class GuideEvidenceTests(unittest.TestCase):
             self.assertEqual(by_source[sid]['announcement_id'], announcement_id)
             self.assertEqual(by_source[sid]['content_sha256'], content_hash)
         self.assertFalse(set(expected) & {c['source_id'] for t in data['topics'] for c in t['changes']})
-        self.assertNotIn('HLLV-F009', {f for t in data['topics'] for f in t['feature_ids']})
-        self.assertEqual(max(c['date'] for t in data['topics'] for c in t['changes']), '2026-11-19')
+        # The old preview is still not a release; a later actual release now
+        # establishes the live Khe Sanh baseline.
+        khe_sanh = next(t for t in data['topics'] if t['id'] == 'khe-sanh')
+        self.assertEqual({c['source_id'] for c in khe_sanh['changes']}, {'update2'})
+        self.assertEqual(max(c['date'] for t in data['topics'] for c in t['changes']), '2026-12-07')
         for sid in expected:
             with self.subTest(source=sid):
                 changed = copy.deepcopy(features)
@@ -94,14 +98,14 @@ class GuideEvidenceTests(unittest.TestCase):
 
     def test_hotfix_advances_only_the_released_comparisons(self):
         data = module['build']()
-        self.assertEqual(data['release'], 'Hotfix 1.7.1')
+        self.assertEqual(data['release'], 'Update 2.0')
         source = next(s for s in data['sources'] if s['id'] == 'hotfix171')
         self.assertEqual(source['announcement_id'], '1849827110428418')
         self.assertEqual(source['content_sha256'], '365d239d0a36e6d4ce7a8d687c4f9f10d573cdb735203b228afb3c87aafb96a8')
         hotfix_changes = [c for t in data['topics'] for c in t['changes'] if c['source_id'] == 'hotfix171']
         self.assertTrue(hotfix_changes)
         self.assertEqual({c['date'] for c in hotfix_changes}, {'2026-11-19'})
-        self.assertNotIn('HLLV-F038', {f for t in data['topics'] for f in t['feature_ids']})
+        self.assertIn('HLLV-F038', {f for t in data['topics'] for f in t['feature_ids']})
         self.assertNotIn('HLLV-F046', {f for t in data['topics'] for f in t['feature_ids']})
 
     def test_qssr_is_live_without_promoting_xbox_or_roadmap_content(self):
@@ -111,17 +115,16 @@ class GuideEvidenceTests(unittest.TestCase):
         self.assertIn('enabled by default', qssr['summary'])
         self.assertIn('base PS5', qssr['summary'])
         by_feature = {f['id']: f for f in features['features']}
-        for fid in ['HLLV-F009', 'HLLV-F028', 'HLLV-F050', 'HLLV-F055']:
+        for fid in ['HLLV-F004', 'HLLV-F050', 'HLLV-F053', 'HLLV-F055', 'HLLV-F075', 'HLLV-F076']:
             self.assertEqual(by_feature[fid]['current']['availability'], 'not_confirmed_live')
 
     def test_series_s_target_does_not_close_the_regression(self):
         data = module['build']()
         performance = next(t for t in data['topics'] if t['id'] == 'console-stability-vegetation')
         issue = next(i for i in performance['issues'] if i['id'] == 'HLLV-124')
-        self.assertEqual(issue['status_key'], 'investigating')
-        self.assertEqual(issue['last_updated'], '2026-11-19')
-        self.assertIn('release unconfirmed', issue['status_label'])
-        self.assertIn('release remains unconfirmed', performance['caution'])
+        self.assertNotEqual(issue['status_key'], 'shipped')
+        self.assertIn('do not explicitly', performance['caution'])
+        self.assertIn('not independent measurements', performance['caution'])
 
     def test_review_does_not_relock_unrelated_rules(self):
         review = json.loads(Path('hllv_tracker/reviews/2026-11-26-hotfix-1-7-1-review.json').read_text())
@@ -131,9 +134,31 @@ class GuideEvidenceTests(unittest.TestCase):
         }
         new_lock = json.loads(Path('.github/hllv-catch-up/review-lock.json').read_text())
         changed = {key for key, value in old_lock['features'].items() if new_lock['features'][key] != value}
-        self.assertEqual(changed, {'HLLV-F006', 'HLLV-F026'})
+        # Relative to the pre-November-26 review: the two November baselines,
+        # plus the explicitly reviewed 2.0 role and audio changes. Newly added
+        # November baselines have their own later scope checks below.
+        self.assertEqual(changed, {'HLLV-F006', 'HLLV-F026', 'HLLV-F002', 'HLLV-F049'})
         for key, value in old_lock['sources'].items():
             self.assertEqual(new_lock['sources'][key], value)
+
+    def test_new_previews_are_reviewed_without_becoming_releases(self):
+        data = module['build']()
+        preview_ids = {'u2_overview_20261127', 'u2_release_date_20261203'}
+        self.assertTrue(preview_ids <= set(data['reviewed_source_ids']))
+        self.assertFalse(preview_ids & {c['source_id'] for t in data['topics'] for c in t['changes']})
+        source = next(s for s in data['sources'] if s['id'] == 'update2')
+        self.assertEqual(source['announcement_id'], '1851095567586974')
+        self.assertEqual(source['content_sha256'], '15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf')
+
+    def test_update2_facts_keep_delivery_and_scope_boundaries(self):
+        data = module['build']()
+        by_feature = {f['id']: f for f in features['features']}
+        for fid in ['HLLV-F009', 'HLLV-F028', 'HLLV-F034', 'HLLV-F038', 'HLLV-F042', 'HLLV-F045']:
+            self.assertEqual(by_feature[fid]['current']['availability'], 'live')
+            self.assertEqual(by_feature[fid]['history'][-1]['source_id'], 'update2')
+        self.assertIn('either endpoint', by_feature['HLLV-F063']['current']['summary'])
+        self.assertIn('do not receive', by_feature['HLLV-F067']['current']['summary'])
+        self.assertEqual(len(data['topics']), 35)
 
 if __name__ == '__main__':
     unittest.main()

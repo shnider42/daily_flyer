@@ -20,6 +20,54 @@ class FeedTests(unittest.TestCase):
   # A forged feed name does not turn this external statement into Steam news.
   with self.assertRaisesRegex(ValueError,'Not an official announcement destination'):
    n.normalize(self.fixture(url=article,feedname='steam_community_announcements'),datetime.now(timezone.utc),[])
+ def test_discussion_redirect_is_not_a_successful_evidence_check(self):
+  source='https://steamcommunity.com/app/3079210/discussions/1/590691913363920015/?ctp=1#c12345'
+  with patch.object(n,'fetch',return_value=(200,'https://steamcommunity.com/app/3079210/discussions/1/',b'<title>Forum index</title>')):
+   url,result=n.check(source,'2026-12-09T02:00:00Z')
+  self.assertEqual(url,source);self.assertEqual(result['http_status'],200)
+  self.assertFalse(result['source_available']);self.assertEqual(result['destination_state'],'redirected_away_from_cited_thread')
+  # A different page or forum section for the same topic preserves source identity.
+  with patch.object(n,'fetch',return_value=(200,source.replace('/discussions/1/','/discussions/0/'),b'<title>Same thread</title>')):
+   _,result=n.check(source,'2026-12-09T02:00:00Z')
+  self.assertTrue(result['source_available'])
+ def test_resource_sources_are_deduplicated_and_all_resource_groups_are_checked(self):
+  shared='https://www.hellletloose.com/blog/shared'
+  direct='https://steamcommunity.com/games/3079210/announcements/detail/12345'
+  mirror='https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/67890'
+  followup='https://www.hellletloose.com/blog/followup'
+  data={'issues':[{'sources':[{'url':shared,'source_reviewed_via':direct,'reviewed_via':'Previously reviewed through public indexed text.','original_url':'https://www.hellletloose.com/blog/replaced'}]}],
+   'patch_notes':[{'source_url':shared,'followup_source_url':followup}],
+   'developer_updates':[{'source_url':shared,'source_reviewed_via':mirror}],
+   'latest_change':{'url':shared},'source_access_history':[{'url':'https://www.hellletloose.com/blog/historical'}]}
+  features={'sources':[{'url':shared,'reviewed_via':mirror}]}
+  targets,excluded=n.source_link_targets(data,features)
+  self.assertEqual(set(targets),{shared,direct,mirror,followup})
+  self.assertEqual(targets[shared],['bug_evidence','developer_updates','feature_evidence','latest_change','patch_notes'])
+  self.assertEqual(targets[mirror],['developer_updates','feature_evidence'])
+  self.assertEqual(excluded,{})
+ def test_resource_sources_do_not_widen_allowlist_or_trust_malformed_urls(self):
+  blocked='https://unreviewed.invalid/article'
+  article='https://blog.playstation.com/2026/11/13/qssr-arrives-in-marvels-spider-man-2-control-resonant-the-finals-arc-raiders-and-hell-let-loose-vietnam'
+  targets,excluded=n.source_link_targets({'issues':[]},{'sources':[{'url':article},{'url':blocked}]})
+  self.assertEqual(targets,{article:['feature_evidence']})
+  self.assertEqual(excluded,{blocked:['feature_evidence']})
+  for url in [None,{},'https://steamcommunity.com:invalid/x','https://[invalid/x']:
+   self.assertFalse(n.allowed(url))
+ def test_run_records_feature_and_patch_link_coverage_without_mutating_evidence(self):
+  with tempfile.TemporaryDirectory() as folder:
+   root=Path(folder);(root/'data').mkdir()
+   release='https://www.hellletloose.com/blog/release';feature='https://www.hellletloose.com/blog/feature'
+   raw=json.dumps({'issues':[],'patch_notes':[{'source_url':release}]}).encode()
+   feature_raw=json.dumps({'features':[],'sources':[{'url':feature}]}).encode()
+   (root/'data/issues.json').write_bytes(raw);(root/'data/features.json').write_bytes(feature_raw)
+   def fake_check(url,at):return url,{'checked_at':at,'scope':'accessibility_only','http_status':200}
+   with patch.object(n,'ROOT',root),patch.object(n,'OUTPUT',root/'official-feed.json'),patch.object(n,'fetch',return_value=(200,n.API,self.fixture())),patch.object(n,'check',side_effect=fake_check),patch.object(n,'collect_responses',return_value={'schema_version':1,'state':'no_monitored_threads','threads':[],'discovery':{'state':'window_checked'}}):n.main()
+   saved=json.loads((root/'official-feed.json').read_text())
+   self.assertEqual(set(saved['link_checks']),{release,feature})
+   self.assertEqual(saved['link_check_coverage']['checked_urls'],2)
+   self.assertEqual(saved['link_checks'][feature]['resource_groups'],['feature_evidence'])
+   self.assertEqual((root/'data/issues.json').read_bytes(),raw)
+   self.assertEqual((root/'data/features.json').read_bytes(),feature_raw)
  def test_empty_wrong_and_future(self):
   for raw in [b'{}',b'{"appnews":{"appid":3079210,"newsitems":[]}}',self.fixture(date=9999999999)]:
    with self.assertRaises(ValueError):n.normalize(raw,datetime.now(timezone.utc),[])

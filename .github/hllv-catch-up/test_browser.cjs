@@ -1,6 +1,6 @@
 /* Public guide QA. Account services are stubbed and all network writes blocked. */
 'use strict';
-const {chromium,webkit,expect}=require('@playwright/test');
+const {chromium,webkit,expect}=require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES ? process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES + '/playwright/test' : '@playwright/test');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const guideSpec=JSON.parse(fs.readFileSync('.github/hllv-catch-up/topics.json','utf8'));
 const featureLedger=JSON.parse(fs.readFileSync('hllv_tracker/data/features.json','utf8'));
@@ -13,7 +13,7 @@ const engine=process.env.HLLV_BROWSER_ENGINE||'chromium',base=process.env.HLLV_T
 const output='artifacts/catch-up-qa';
 let browser,page;
 (async()=>{
-  browser=await ({chromium,webkit}[engine]).launch({headless:true});
+  browser=await ({chromium,webkit}[engine]).launch({headless:true,...(process.env.HLLV_BROWSER_EXECUTABLE ? {executablePath:process.env.HLLV_BROWSER_EXECUTABLE} : {}),args:JSON.parse(process.env.HLLV_CHROMIUM_ARGS_JSON || '[]')});
   const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],writes=[];fs.mkdirSync(output,{recursive:true});
   const sdk='export function createClient(){return {auth:{onAuthStateChange:()=>({}),getSession:async()=>({data:{session:null}})},rpc:async()=>({data:{enabled:true,rows:[],total:0}})}}';
@@ -69,13 +69,14 @@ let browser,page;
     await page.locator('[data-topic="engineer-defenses"]>summary').click();
     const topic=page.locator('[data-topic="engineer-defenses"]');
     if(depth==='overview'){
-      await expect(topic.locator('.cu-takeaway')).toContainText('Basic defenses');
+      await expect(topic.locator('.cu-takeaway')).toContainText('free basic construction');
       await expect(topic.locator('.cu-changes')).toBeHidden();
       await topic.locator('.cu-comparison-disclosure>summary').click();
     }
     await expect(topic.locator('.cu-before-after').first()).toBeVisible();
-    await expect(topic.locator('.cu-before-after').last()).toContainText('Two Barbed Wire');
-    await expect(topic.locator('.cu-before-after').last()).toContainText('Three per Engineer');
+    const wireComparison=topic.locator('.cu-before-after').filter({hasText:'Two Barbed Wire'});
+    await expect(wireComparison).toContainText('Three per Engineer');
+    await expect(topic.locator('.cu-before-after').last()).toContainText('four-person Bunker');
     if(depth==='detailed')await expect(topic.locator('.cu-record-detail')).toHaveAttribute('open','');
     else await expect(topic.locator('.cu-record-detail')).not.toHaveAttribute('open','');
     if(depth!=='detailed')await topic.locator('.cu-record-detail>summary').click();

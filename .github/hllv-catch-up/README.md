@@ -1,16 +1,38 @@
 # Catch Up: returning-player guide
 
 Public route: `/#catch-up`. The homepage introduction and top navigation link here.
-Twenty-five curated topics describe released mechanics from the content ledger. The guide
-is partial coverage of October 7–November 19, 2026, reviewed November 26. It is not a complete
+Thirty-five curated topics describe released mechanics from the content ledger. The guide
+is partial coverage of October 7–December 7, 2026, reviewed December 8. It is not a complete
 tutorial, tactical ranking, or independent gameplay test.
 
-The November 26 review advances the released baseline to Hotfix 1.7.1. It adds base
+The December 8 review advances the released baseline to Update 2.0. It follows the
+November 27 content preview and December 3 date announcement through to the actual
+December 7 full changelog. The previews remain checked announcements rather than
+release comparisons. New topics cover Khe Sanh and its weather, cross-Unit Party
+Chat, moving treatment, Tunnel upgrades, Commander Orders, early-leaving XP,
+cosmetics and achievements, PC shader compilation, Aim Assist and cooldown rules.
+Existing topics now include ANZAC and the seven new weapons, the new Bunker,
+Favourites capacity and Quick Deploy, two Specialist slots, gamepad map controls,
+audio, Mortar credit, Series S graphics modes and Huey aiming stability.
+
+Only four pre-existing live-baseline locks change in this review: F002 (role
+slots), F049 (combat/spawn audio), F058 (Mortar Unit credit), and F059 (memory and
+vegetation). New released baselines receive individual reviewed locks. Other
+existing baseline locks and all earlier source hashes are preserved. In particular,
+the old EOS-search mitigation remains the last confirmed baseline; the 2.0 notes
+do not explicitly establish delivery of the promised search-limit workaround.
+Radio/Equipment swap, the separately named paid cosmetic packs and Xbox FSR 4.1
+are likewise not promoted to released. The known Series S regression remains
+distinct from new graphics modes and general optimisation. Update 3.0 targets
+early 2027 and Twitch drops remain planned for that update.
+
+The November 26 review advanced the released baseline to Hotfix 1.7.1. It added base
 PS5 QSSR, the temporary Community Server visibility measure, Unit-name corrections,
 and five topics covering marker controls, Mortar Aimer credit, console/vegetation
 refinements, spawn/voice reliability and mounted aiming. The Xbox Series S regression
 is linked as an open known issue: the November 19 follow-up target does not establish
-a released fix. Update 2.0 remains an early-December target and 3.0 an early-2027 target.
+a released fix. At that review, Update 2.0 remained an early-December target and
+3.0 an early-2027 target.
 The two changed existing baselines (server allocation and Unit-name display) were
 re-reviewed before their locks changed. QSSR and five new baselines receive new locks;
 all other existing baseline and source locks are preserved. The immutable review
@@ -69,7 +91,8 @@ JSON with sorted keys, UTF-8, ensure_ascii=False and separators=(',', ':').
 
 `reviewed_source_ids` records newer official announcements that were checked but
 did not release new gameplay rules. Community Feedback #9, the November 12 schedule
-notice and the November 13 Khe Sanh preview are pinned by source identity and content
+notice, November 13 Khe Sanh preview, November 27 overview and December 3 release-date
+announcement are pinned by source identity and content
 hash for that purpose. They are included in the built source list so the browser
 does not flag an already-reviewed announcement again;
 it does not extend `coverage_through`, add a release comparison or promote a future
