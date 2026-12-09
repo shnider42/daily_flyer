@@ -1,0 +1,1344 @@
+[
+  {
+    "id": "bread-make-it-with-you",
+    "title": "Make It with You",
+    "artist": "Bread",
+    "year": 1970,
+    "era": "1970s",
+    "genre": "Soft rock",
+    "question": "What special place does this song hold in Bread’s US chart history?",
+    "options": [
+      "Their first instrumental hit",
+      "Their only Billboard Hot 100 No. 1",
+      "Their final single",
+      "Their first live single"
+    ],
+    "answerIndex": 1,
+    "explanation": "Written by David Gates, this became Bread’s only US No. 1 single, reaching the top in August 1970.",
+    "memoryPrompt": "What kind of day does this song fit for you?",
+    "sources": [
+      {
+        "label": "Rhino: the 1970 single",
+        "url": "https://www.rhino.com/article/june-1970-bread-release-make-it-with-you"
+      }
+    ],
+    "youtubeId": "sprNZP1AtKY",
+    "listenUrl": "https://www.youtube.com/watch?v=sprNZP1AtKY"
+  },
+  {
+    "id": "bread-if",
+    "title": "If",
+    "artist": "Bread",
+    "year": 1971,
+    "era": "1970s",
+    "genre": "Soft rock",
+    "question": "Which actor later had a UK No. 1 with a version of this song?",
+    "options": [
+      "Peter Falk",
+      "Clint Eastwood",
+      "Telly Savalas",
+      "Burt Reynolds"
+    ],
+    "answerIndex": 2,
+    "explanation": "Actor Telly Savalas took his version to No. 1 in the UK. Bread’s original appeared on Manna.",
+    "memoryPrompt": "Is there someone you would like to share this one with?",
+    "sources": [
+      {
+        "label": "Rhino: the story of If",
+        "url": "https://www.rhino.com/article/single-stories-bread-if"
+      }
+    ],
+    "youtubeId": "n-cK70DXsSA",
+    "listenUrl": "https://www.youtube.com/watch?v=n-cK70DXsSA"
+  },
+  {
+    "id": "bread-baby-im-a-want-you",
+    "title": "Baby I’m-a Want You",
+    "artist": "Bread",
+    "year": 1971,
+    "era": "1970s",
+    "genre": "Soft rock",
+    "question": "Which musician joined Bread for the album named after this song?",
+    "options": [
+      "Leon Russell",
+      "Larry Knechtel",
+      "Rick Wakeman",
+      "Billy Preston"
+    ],
+    "answerIndex": 1,
+    "explanation": "Baby I’m-a Want You was Bread’s first album with keyboardist Larry Knechtel. The title song arrived as a single before the album.",
+    "memoryPrompt": "Would this have belonged on a mixtape you made?",
+    "sources": [
+      {
+        "label": "Rhino: Baby I’m-a Want You album",
+        "url": "https://www.rhino.com/aod/baby-im-a-want-you-bread"
+      },
+      {
+        "label": "Apple Music: original recording metadata",
+        "url": "https://music.apple.com/us/song/1233632378"
+      }
+    ],
+    "youtubeId": "68zlRnq8X20",
+    "listenUrl": "https://www.youtube.com/watch?v=68zlRnq8X20",
+    "yearNote": "1971 single; the album of the same name followed in 1972."
+  },
+  {
+    "id": "bread-everything-i-own",
+    "title": "Everything I Own",
+    "artist": "Bread",
+    "year": 1972,
+    "era": "1970s",
+    "genre": "Soft rock",
+    "question": "Who inspired David Gates to write this song?",
+    "options": [
+      "His father",
+      "A childhood teacher",
+      "A film character",
+      "A next-door neighbor"
+    ],
+    "answerIndex": 0,
+    "explanation": "Gates wrote this song as a tribute to his late father. Its affectionate words have also made it meaningful in many other relationships.",
+    "memoryPrompt": "What person or place comes to mind when you hear it?",
+    "sources": [
+      {
+        "label": "Rhino: Everything I Own",
+        "url": "https://www.rhino.com/article/happy-anniversary-bread-everything-i-own"
+      }
+    ],
+    "youtubeId": "o_zZZICc298",
+    "listenUrl": "https://www.youtube.com/watch?v=o_zZZICc298"
+  },
+  {
+    "id": "bread-the-guitar-man",
+    "title": "The Guitar Man",
+    "artist": "Bread",
+    "year": 1972,
+    "era": "1970s",
+    "genre": "Soft rock",
+    "question": "Which effect helps give the guitar solo its distinctive sound?",
+    "options": [
+      "A talk box",
+      "A wah-wah pedal",
+      "A vocoder",
+      "A pitch-correcting processor"
+    ],
+    "answerIndex": 1,
+    "explanation": "Larry Knechtel played the lead guitar using a wah-wah pedal, giving the solo its expressive, voice-like sweep.",
+    "memoryPrompt": "Which instrument catches your ear first in this one?",
+    "sources": [
+      {
+        "label": "Rhino: Guitar Man deep dive",
+        "url": "https://www.rhino.com/article/deep-dive-bread-guitar-man"
+      }
+    ],
+    "youtubeId": "Q-3SLAvt8E4",
+    "listenUrl": "https://www.youtube.com/watch?v=Q-3SLAvt8E4"
+  },
+  {
+    "id": "aerosmith-dream-on",
+    "title": "Dream On",
+    "artist": "Aerosmith",
+    "year": 1973,
+    "era": "1970s",
+    "genre": "Rock",
+    "question": "In which city did Aerosmith record the debut album that includes this song?",
+    "options": [
+      "Detroit",
+      "Los Angeles",
+      "Boston",
+      "Memphis"
+    ],
+    "answerIndex": 2,
+    "explanation": "Aerosmith recorded their debut at Intermedia Studios in Boston in 1972. The album, including Dream On, was released in January 1973.",
+    "memoryPrompt": "Is this a windows-down song, a headphones song, or both?",
+    "sources": [
+      {
+        "label": "Aerosmith: debut album history",
+        "url": "https://www.aerosmith.com/news/aerohistory--aerosmith-releases-debut-album-in-1973"
+      },
+      {
+        "label": "Aerosmith: official audio",
+        "url": "https://www.youtube.com/watch?v=89dGC8de0CA"
+      }
+    ],
+    "youtubeId": "89dGC8de0CA",
+    "listenUrl": "https://www.youtube.com/watch?v=89dGC8de0CA"
+  },
+  {
+    "id": "aerosmith-same-old-song-and-dance",
+    "title": "Same Old Song and Dance",
+    "artist": "Aerosmith",
+    "year": 1974,
+    "era": "1970s",
+    "genre": "Rock",
+    "question": "Which Aerosmith album opens with this song?",
+    "options": [
+      "Rocks",
+      "Get Your Wings",
+      "Draw the Line",
+      "Toys in the Attic"
+    ],
+    "answerIndex": 1,
+    "explanation": "Same Old Song and Dance leads off Get Your Wings, Aerosmith’s 1974 album.",
+    "memoryPrompt": "If you were making a road-trip mix, where would this go?",
+    "sources": [
+      {
+        "label": "Aerosmith: Get Your Wings",
+        "url": "https://www.aerosmith.com/description?albumId=4"
+      }
+    ],
+    "youtubeId": "Y6C_nyZLQR8",
+    "listenUrl": "https://www.youtube.com/watch?v=Y6C_nyZLQR8"
+  },
+  {
+    "id": "aerosmith-sweet-emotion",
+    "title": "Sweet Emotion",
+    "artist": "Aerosmith",
+    "year": 1975,
+    "era": "1970s",
+    "genre": "Rock",
+    "question": "Which album contains both this song and Walk This Way?",
+    "options": [
+      "Get Your Wings",
+      "Night in the Ruts",
+      "Toys in the Attic",
+      "Rocks"
+    ],
+    "answerIndex": 2,
+    "explanation": "Both songs appeared on Toys in the Attic, Aerosmith’s third album, released in April 1975.",
+    "memoryPrompt": "What would you turn up first: the opening bass or the chorus?",
+    "sources": [
+      {
+        "label": "Aerosmith: Toys in the Attic",
+        "url": "https://www.aerosmith.com/description?albumId=5"
+      },
+      {
+        "label": "Aerosmith: album anniversary",
+        "url": "https://www.aerosmith.com/news?n_id=2629&page=1"
+      }
+    ],
+    "youtubeId": "bHlbryOTgYM",
+    "listenUrl": "https://www.youtube.com/watch?v=bHlbryOTgYM"
+  },
+  {
+    "id": "aerosmith-walk-this-way",
+    "title": "Walk This Way",
+    "artist": "Aerosmith",
+    "year": 1975,
+    "era": "1970s",
+    "genre": "Rock",
+    "question": "Which hip-hop group later teamed up with Aerosmith for a new version?",
+    "options": [
+      "The Sugarhill Gang",
+      "Run-DMC",
+      "Beastie Boys",
+      "Grandmaster Flash and the Furious Five"
+    ],
+    "answerIndex": 1,
+    "explanation": "Run-DMC and Aerosmith joined forces on the 1986 version. This selection is Aerosmith’s original 1975 recording.",
+    "memoryPrompt": "Which version did you hear first, if either comes to mind?",
+    "sources": [
+      {
+        "label": "Aerosmith: Toys in the Attic",
+        "url": "https://www.aerosmith.com/description?albumId=5"
+      },
+      {
+        "label": "Official Charts: the 1986 collaboration",
+        "url": "https://www.officialcharts.com/songs/run-dmcaerosmith-walk-this-way/"
+      }
+    ],
+    "youtubeId": "4c8O2n1Gfto",
+    "listenUrl": "https://www.youtube.com/watch?v=4c8O2n1Gfto",
+    "yearNote": "Original Aerosmith recording from 1975; the Run-DMC collaboration was released in 1986."
+  },
+  {
+    "id": "aerosmith-back-in-the-saddle",
+    "title": "Back in the Saddle",
+    "artist": "Aerosmith",
+    "year": 1976,
+    "era": "1970s",
+    "genre": "Rock",
+    "question": "Which album starts with Back in the Saddle?",
+    "options": [
+      "Rocks",
+      "Permanent Vacation",
+      "Draw the Line",
+      "Get Your Wings"
+    ],
+    "answerIndex": 0,
+    "explanation": "Back in the Saddle is the opening track on Rocks, released in 1976. It was issued as a single the following year.",
+    "memoryPrompt": "What is your ideal occasion for turning this one up?",
+    "sources": [
+      {
+        "label": "Aerosmith: Rocks",
+        "url": "https://www.aerosmith.com/description?albumId=6"
+      }
+    ],
+    "youtubeId": "lX8GG3dnsp8",
+    "listenUrl": "https://www.youtube.com/watch?v=lX8GG3dnsp8",
+    "yearNote": "1976 album recording; released as a single in 1977."
+  },
+  {
+    "id": "three-dog-night-one",
+    "title": "One",
+    "artist": "Three Dog Night",
+    "year": 1969,
+    "era": "1960s",
+    "genre": "Pop rock",
+    "question": "Who wrote One before Three Dog Night made it a hit?",
+    "options": [
+      "Randy Newman",
+      "Harry Nilsson",
+      "Paul Williams",
+      "Jimmy Webb"
+    ],
+    "answerIndex": 1,
+    "explanation": "The band’s official album credits name Nilsson as the songwriter. Three Dog Night gave the song their own powerful arrangement.",
+    "memoryPrompt": "Do you remember hearing this on the radio, on a record, or somewhere else?",
+    "sources": [
+      {
+        "label": "Three Dog Night: One album credits",
+        "url": "https://www.threedognight.com/items-1/one"
+      }
+    ],
+    "youtubeId": "0RGWx0nsoxg",
+    "listenUrl": "https://www.youtube.com/watch?v=0RGWx0nsoxg",
+    "yearNote": "Year shown is the 1969 hit single; the band’s debut album preceded it."
+  },
+  {
+    "id": "three-dog-night-mama-told-me",
+    "title": "Mama Told Me (Not to Come)",
+    "artist": "Three Dog Night",
+    "year": 1970,
+    "era": "1970s",
+    "genre": "Pop rock",
+    "question": "Which songwriter wrote this party-gone-wrong song?",
+    "options": [
+      "Jackson Browne",
+      "Jim Croce",
+      "Randy Newman",
+      "Neil Diamond"
+    ],
+    "answerIndex": 2,
+    "explanation": "Randy Newman wrote the song. Three Dog Night recorded it for their 1970 album It Ain’t Easy.",
+    "memoryPrompt": "Would this make your party playlist?",
+    "sources": [
+      {
+        "label": "Three Dog Night: It Ain’t Easy credits",
+        "url": "https://www.threedognight.com/items-1/it-ain't-easy"
+      }
+    ],
+    "youtubeId": "9DZvJQ0PTEg",
+    "listenUrl": "https://www.youtube.com/watch?v=9DZvJQ0PTEg"
+  },
+  {
+    "id": "three-dog-night-joy-to-the-world",
+    "title": "Joy to the World",
+    "artist": "Three Dog Night",
+    "year": 1970,
+    "era": "1970s",
+    "genre": "Pop rock",
+    "question": "Who wrote this Three Dog Night favorite?",
+    "options": [
+      "Hoyt Axton",
+      "David Gates",
+      "John Denver",
+      "Gordon Lightfoot"
+    ],
+    "answerIndex": 0,
+    "explanation": "Hoyt Axton wrote Joy to the World. It closed the band’s 1970 album Naturally before becoming a major single in 1971.",
+    "memoryPrompt": "Who would join in if this came on at a gathering?",
+    "sources": [
+      {
+        "label": "Three Dog Night: Naturally credits",
+        "url": "https://www.threedognight.com/items-1/naturally"
+      }
+    ],
+    "youtubeId": "7dMIMJqDq0s",
+    "listenUrl": "https://www.youtube.com/watch?v=7dMIMJqDq0s",
+    "yearNote": "First appeared on Naturally in November 1970; the hit single followed in 1971."
+  },
+  {
+    "id": "three-dog-night-shambala",
+    "title": "Shambala",
+    "artist": "Three Dog Night",
+    "year": 1973,
+    "era": "1970s",
+    "genre": "Pop rock",
+    "question": "What color gives its name to the album containing Shambala?",
+    "options": [
+      "Indigo",
+      "Crimson",
+      "Magenta",
+      "Cyan"
+    ],
+    "answerIndex": 3,
+    "explanation": "Shambala opens the second side of Cyan, released in 1973.",
+    "memoryPrompt": "Where would you like to be when this song comes on?",
+    "sources": [
+      {
+        "label": "Three Dog Night: Cyan credits",
+        "url": "https://www.threedognight.com/items-1/cyan"
+      }
+    ],
+    "youtubeId": "STmNTlpbiFA",
+    "listenUrl": "https://www.youtube.com/watch?v=STmNTlpbiFA"
+  },
+  {
+    "id": "james-brown-out-of-sight",
+    "title": "Out of Sight",
+    "artist": "James Brown",
+    "year": 1964,
+    "era": "1960s",
+    "genre": "Soul",
+    "question": "On which label did Brown release Out of Sight?",
+    "options": [
+      "Motown",
+      "Atlantic",
+      "Smash",
+      "Stax"
+    ],
+    "answerIndex": 2,
+    "explanation": "Out of Sight was a 1964 Smash Records release, during Brown’s complicated move away from King Records.",
+    "memoryPrompt": "Does this rhythm make you want to dance, tap your foot, or just listen?",
+    "sources": [
+      {
+        "label": "James Brown: official musical history",
+        "url": "https://jamesbrown.com/pages/the-legacy"
+      },
+      {
+        "label": "Billboard: James Brown chart retrospective",
+        "url": "https://www.worldradiohistory.com/Archive-All-Music/Billboard/80s/1984/BB-1984-09-22.pdf"
+      }
+    ],
+    "youtubeId": "Wnp__vyoSnc",
+    "listenUrl": "https://www.youtube.com/watch?v=Wnp__vyoSnc"
+  },
+  {
+    "id": "james-brown-papas-got-a-brand-new-bag",
+    "title": "Papa’s Got a Brand New Bag (Part 1)",
+    "artist": "James Brown",
+    "year": 1965,
+    "era": "1960s",
+    "genre": "Funk",
+    "question": "How quickly was the original recording session completed?",
+    "options": [
+      "Over six months",
+      "In less than an hour",
+      "Across a full week",
+      "In three overnight sessions"
+    ],
+    "answerIndex": 1,
+    "explanation": "Brown recorded it in under an hour in February 1965 while traveling to a gig.",
+    "memoryPrompt": "Who would you pick as your dance partner for this one?",
+    "sources": [
+      {
+        "label": "James Brown: official musical history",
+        "url": "https://jamesbrown.com/pages/the-legacy"
+      },
+      {
+        "label": "Billboard: James Brown chart retrospective",
+        "url": "https://www.worldradiohistory.com/Archive-All-Music/Billboard/80s/1984/BB-1984-09-22.pdf"
+      }
+    ],
+    "youtubeId": "IzQ1umjUBig",
+    "listenUrl": "https://www.youtube.com/watch?v=IzQ1umjUBig"
+  },
+  {
+    "id": "james-brown-i-got-you",
+    "title": "I Got You (I Feel Good)",
+    "artist": "James Brown",
+    "year": 1965,
+    "era": "1960s",
+    "genre": "Soul",
+    "question": "In which year did this familiar hit recording arrive?",
+    "options": [
+      "1962",
+      "1965",
+      "1968",
+      "1971"
+    ],
+    "answerIndex": 1,
+    "explanation": "The familiar hit version arrived in 1965, the same year as Papa’s Got a Brand New Bag.",
+    "memoryPrompt": "What song gives you an instant lift?",
+    "sources": [
+      {
+        "label": "Billboard: James Brown chart retrospective",
+        "url": "https://www.worldradiohistory.com/Archive-All-Music/Billboard/80s/1984/BB-1984-09-22.pdf"
+      },
+      {
+        "label": "James Brown: the earlier version and 1965 hit",
+        "url": "https://jamesbrown.com/pages/the-legacy"
+      }
+    ],
+    "youtubeId": "pTdihu-mp90",
+    "listenUrl": "https://www.youtube.com/watch?v=pTdihu-mp90",
+    "yearNote": "1965 hit recording, distinct from Brown’s earlier version of the song."
+  },
+  {
+    "id": "james-brown-mans-world",
+    "title": "It’s a Man’s Man’s Man’s World",
+    "artist": "James Brown",
+    "year": 1966,
+    "era": "1960s",
+    "genre": "Soul",
+    "question": "What gave this recording an especially orchestral sound?",
+    "options": [
+      "A string section",
+      "A pipe organ",
+      "A steel-drum band",
+      "A brass-only ensemble"
+    ],
+    "answerIndex": 0,
+    "explanation": "Arranger Sammy Lowe brought strings into the 1966 recording, adding a sweeping backdrop to Brown’s voice.",
+    "memoryPrompt": "Do you listen more closely to the voice or the arrangement here?",
+    "sources": [
+      {
+        "label": "James Brown: official musical history",
+        "url": "https://jamesbrown.com/pages/the-legacy"
+      },
+      {
+        "label": "Billboard: James Brown chart retrospective",
+        "url": "https://www.worldradiohistory.com/Archive-All-Music/Billboard/80s/1984/BB-1984-09-22.pdf"
+      }
+    ],
+    "youtubeId": "lWTLbcRnlVY",
+    "listenUrl": "https://www.youtube.com/watch?v=lWTLbcRnlVY"
+  },
+  {
+    "id": "james-brown-cold-sweat",
+    "title": "Cold Sweat",
+    "artist": "James Brown",
+    "year": 1967,
+    "era": "1960s",
+    "genre": "Funk",
+    "question": "Which jazz trumpeter’s So What helped inspire the horn part?",
+    "options": [
+      "Louis Armstrong",
+      "Chet Baker",
+      "Dizzy Gillespie",
+      "Miles Davis"
+    ],
+    "answerIndex": 3,
+    "explanation": "The horn writing drew on Miles Davis’s So What. Clyde Stubblefield supplied the landmark drum groove.",
+    "memoryPrompt": "Which part of the band would you want to watch live?",
+    "sources": [
+      {
+        "label": "James Brown: official musical history",
+        "url": "https://jamesbrown.com/pages/the-legacy"
+      },
+      {
+        "label": "Billboard: James Brown chart retrospective",
+        "url": "https://www.worldradiohistory.com/Archive-All-Music/Billboard/80s/1984/BB-1984-09-22.pdf"
+      }
+    ],
+    "youtubeId": "B615TiDdjUc",
+    "listenUrl": "https://www.youtube.com/watch?v=B615TiDdjUc"
+  },
+  {
+    "id": "james-taylor-carolina-in-my-mind",
+    "title": "Carolina in My Mind",
+    "artist": "James Taylor",
+    "year": 1968,
+    "era": "1960s",
+    "genre": "Singer-songwriter",
+    "question": "In which city was Taylor recording when homesickness helped inspire this song?",
+    "options": [
+      "Los Angeles",
+      "London",
+      "Nashville",
+      "Chicago"
+    ],
+    "answerIndex": 1,
+    "explanation": "Taylor was recording in London and missing home in North Carolina. The song appeared on his 1968 debut album.",
+    "memoryPrompt": "Is there a place this song sends you back to?",
+    "sources": [
+      {
+        "label": "James Taylor: 1968 debut",
+        "url": "https://www.jamestaylor.com/discography/james-taylor"
+      },
+      {
+        "label": "James Taylor: his own account of the song",
+        "url": "https://www.jamestaylor.com/about/news/rollingstone-com-james-taylor-my-life-in-15-songs"
+      }
+    ],
+    "youtubeId": "Ss3uDHsGz44",
+    "listenUrl": "https://www.youtube.com/watch?v=Ss3uDHsGz44",
+    "yearNote": "1968 original Apple recording, heard here in a later remaster; Taylor also made a different recording for his 1976 Greatest Hits album."
+  },
+  {
+    "id": "james-taylor-fire-and-rain",
+    "title": "Fire and Rain",
+    "artist": "James Taylor",
+    "year": 1970,
+    "era": "1970s",
+    "genre": "Singer-songwriter",
+    "question": "Which album introduced this breakthrough hit?",
+    "options": [
+      "Gorilla",
+      "Walking Man",
+      "Sweet Baby James",
+      "Mud Slide Slim and the Blue Horizon"
+    ],
+    "answerIndex": 2,
+    "explanation": "Fire and Rain appeared on Sweet Baby James in 1970 and became Taylor’s first Top 10 hit.",
+    "memoryPrompt": "What setting suits a quiet listen to this one?",
+    "sources": [
+      {
+        "label": "James Taylor: Sweet Baby James",
+        "url": "https://www.jamestaylor.com/discography/sweet-baby-james"
+      }
+    ],
+    "youtubeId": "EbD7lfrsY2s",
+    "listenUrl": "https://www.youtube.com/watch?v=EbD7lfrsY2s"
+  },
+  {
+    "id": "james-taylor-youve-got-a-friend",
+    "title": "You’ve Got a Friend",
+    "artist": "James Taylor",
+    "year": 1971,
+    "era": "1970s",
+    "genre": "Singer-songwriter",
+    "question": "Who wrote this song?",
+    "options": [
+      "Joni Mitchell",
+      "Carly Simon",
+      "Joan Baez",
+      "Carole King"
+    ],
+    "answerIndex": 3,
+    "explanation": "Carole King wrote You’ve Got a Friend. Taylor’s version appeared on Mud Slide Slim and the Blue Horizon in 1971.",
+    "memoryPrompt": "Who would you dedicate this song to?",
+    "sources": [
+      {
+        "label": "James Taylor: the song’s story",
+        "url": "https://www.jamestaylor.com/about/news/rollingstone-com-james-taylor-my-life-in-15-songs"
+      },
+      {
+        "label": "James Taylor: Mud Slide Slim",
+        "url": "https://www.jamestaylor.com/discography/mud-slide-slim-and-the-blue-horizon"
+      }
+    ],
+    "youtubeId": "nKaWQxlTsRM",
+    "listenUrl": "https://www.youtube.com/watch?v=nKaWQxlTsRM"
+  },
+  {
+    "id": "james-taylor-how-sweet-it-is",
+    "title": "How Sweet It Is (To Be Loved by You)",
+    "artist": "James Taylor",
+    "year": 1975,
+    "era": "1970s",
+    "genre": "Soft rock",
+    "question": "Which Motown singer had a hit with this song before Taylor recorded it?",
+    "options": [
+      "Stevie Wonder",
+      "Marvin Gaye",
+      "Smokey Robinson",
+      "David Ruffin"
+    ],
+    "answerIndex": 1,
+    "explanation": "Marvin Gaye had a hit with the song in 1964. Taylor’s version appeared on Gorilla in 1975.",
+    "memoryPrompt": "Would this be a good song for a family celebration?",
+    "sources": [
+      {
+        "label": "James Taylor: Gorilla",
+        "url": "https://www.jamestaylor.com/discography/gorilla"
+      },
+      {
+        "label": "Official Charts: Marvin Gaye’s 1964 hit",
+        "url": "https://www.officialcharts.com/songs/marvin-gaye-how-sweet-it-is/"
+      }
+    ],
+    "youtubeId": "Wh__udyczFM",
+    "listenUrl": "https://www.youtube.com/watch?v=Wh__udyczFM",
+    "yearNote": "1975 James Taylor recording; the song was previously a hit for Marvin Gaye in 1964."
+  },
+  {
+    "id": "eagles-take-it-easy",
+    "title": "Take It Easy",
+    "artist": "Eagles",
+    "year": 1972,
+    "era": "1970s",
+    "genre": "Country rock",
+    "question": "Which singer-songwriter co-wrote this song with Glenn Frey?",
+    "options": [
+      "Jackson Browne",
+      "James Taylor",
+      "Jim Croce",
+      "Gordon Lightfoot"
+    ],
+    "answerIndex": 0,
+    "explanation": "Jackson Browne and Glenn Frey share the writing credit. Take It Easy opened the Eagles’ 1972 debut album.",
+    "memoryPrompt": "What road or destination would you pair with this song?",
+    "sources": [
+      {
+        "label": "Rhino: the story of Take It Easy",
+        "url": "https://www.rhino.com/article/single-stories-eagles-take-it-easy"
+      },
+      {
+        "label": "Eagles: official album discography",
+        "url": "https://eagles.com/pages/releases"
+      }
+    ],
+    "youtubeId": "5igDtWadYms",
+    "listenUrl": "https://www.youtube.com/watch?v=5igDtWadYms"
+  },
+  {
+    "id": "eagles-peaceful-easy-feeling",
+    "title": "Peaceful Easy Feeling",
+    "artist": "Eagles",
+    "year": 1972,
+    "era": "1970s",
+    "genre": "Country rock",
+    "question": "Which songwriter wrote this Eagles favorite?",
+    "options": [
+      "J. D. Souther",
+      "Jack Tempchin",
+      "Jackson Browne",
+      "Bernie Leadon"
+    ],
+    "answerIndex": 1,
+    "explanation": "Jack Tempchin wrote Peaceful Easy Feeling, one of the songs on the Eagles’ debut album.",
+    "memoryPrompt": "What place gives you that peaceful, easy feeling?",
+    "sources": [
+      {
+        "label": "Songwriters Hall of Fame: Jack Tempchin",
+        "url": "https://www.songhall.org/profiles/jack-tempchin"
+      },
+      {
+        "label": "Eagles: official album discography",
+        "url": "https://eagles.com/pages/releases"
+      }
+    ],
+    "youtubeId": "QRMIgT3thFM",
+    "listenUrl": "https://www.youtube.com/watch?v=QRMIgT3thFM"
+  },
+  {
+    "id": "eagles-desperado",
+    "title": "Desperado",
+    "artist": "Eagles",
+    "year": 1973,
+    "era": "1970s",
+    "genre": "Country rock",
+    "question": "Which other Eagles song appears on the same album?",
+    "options": [
+      "Lyin’ Eyes",
+      "New Kid in Town",
+      "Tequila Sunrise",
+      "Life in the Fast Lane"
+    ],
+    "answerIndex": 2,
+    "explanation": "Tequila Sunrise and Desperado both appear on the band’s second album, Desperado, released in 1973.",
+    "memoryPrompt": "Which would you play next: this one again, or Tequila Sunrise?",
+    "sources": [
+      {
+        "label": "Eagles: official album discography",
+        "url": "https://eagles.com/pages/releases"
+      },
+      {
+        "label": "Apple Music: original album",
+        "url": "https://music.apple.com/us/album/desperado/635800390"
+      }
+    ],
+    "youtubeId": "-q93wc3-deU",
+    "listenUrl": "https://www.youtube.com/watch?v=-q93wc3-deU"
+  },
+  {
+    "id": "eagles-best-of-my-love",
+    "title": "Best of My Love",
+    "artist": "Eagles",
+    "year": 1974,
+    "era": "1970s",
+    "genre": "Soft rock",
+    "question": "What US chart milestone did this song achieve for the Eagles?",
+    "options": [
+      "Their first No. 1 single",
+      "Their first instrumental No. 1",
+      "Their first live No. 1",
+      "Their final Top 10 single"
+    ],
+    "answerIndex": 0,
+    "explanation": "Released as a single in November 1974, Best of My Love became the Eagles’ first US No. 1 in March 1975.",
+    "memoryPrompt": "Does this belong at the beginning or the end of a slow-song playlist?",
+    "sources": [
+      {
+        "label": "Rhino: Best of My Love",
+        "url": "https://www.rhino.com/article/single-stories-eagles-best-of-my-love"
+      }
+    ],
+    "youtubeId": "76ke25oo0kg",
+    "listenUrl": "https://www.youtube.com/watch?v=76ke25oo0kg",
+    "yearNote": "Released on On the Border and as a single in 1974; reached US No. 1 in 1975."
+  },
+  {
+    "id": "eagles-hotel-california",
+    "title": "Hotel California",
+    "artist": "Eagles",
+    "year": 1976,
+    "era": "1970s",
+    "genre": "Rock",
+    "question": "Which song closes the original Hotel California album?",
+    "options": [
+      "Desperado",
+      "Seven Bridges Road",
+      "Witchy Woman",
+      "The Last Resort"
+    ],
+    "answerIndex": 3,
+    "explanation": "The Last Resort closes the nine-song album. Hotel California opens it.",
+    "memoryPrompt": "Would you listen to the whole album, or pick out your favorites?",
+    "sources": [
+      {
+        "label": "Eagles: official album discography",
+        "url": "https://eagles.com/pages/releases"
+      },
+      {
+        "label": "Rhino: Hotel California original track list",
+        "url": "https://www.rhino.com/product/hotel-california-40th-anniversary"
+      }
+    ],
+    "youtubeId": "BciS5krYL80",
+    "listenUrl": "https://www.youtube.com/watch?v=BciS5krYL80",
+    "yearNote": "1976 album release; the title song became a single in 1977."
+  },
+  {
+    "id": "elton-john-your-song",
+    "title": "Your Song",
+    "artist": "Elton John",
+    "year": 1970,
+    "era": "1970s",
+    "genre": "Pop rock",
+    "question": "Who wrote the lyrics while Elton composed the music?",
+    "options": [
+      "Tim Rice",
+      "Bernie Taupin",
+      "Gary Osborne",
+      "Paul Williams"
+    ],
+    "answerIndex": 1,
+    "explanation": "Your Song is an Elton John and Bernie Taupin composition. It appeared on Elton’s self-titled 1970 album.",
+    "memoryPrompt": "What would be your first song on a playlist made for someone you love?",
+    "sources": [
+      {
+        "label": "Elton John: the 1970 album",
+        "url": "https://www.eltonjohn.com/discography/elton-john-2"
+      },
+      {
+        "label": "Elton John / Universal: original studio recording",
+        "url": "https://www.youtube.com/watch?v=FT3D1Cu6g10"
+      }
+    ],
+    "youtubeId": "FT3D1Cu6g10",
+    "listenUrl": "https://www.youtube.com/watch?v=FT3D1Cu6g10",
+    "yearNote": "1970 original studio recording, heard here on a later reissue."
+  },
+  {
+    "id": "elton-john-tiny-dancer",
+    "title": "Tiny Dancer",
+    "artist": "Elton John",
+    "year": 1971,
+    "era": "1970s",
+    "genre": "Pop rock",
+    "question": "Which instrument does B. J. Cole play on the original recording?",
+    "options": [
+      "Pedal steel guitar",
+      "Banjo",
+      "Harmonica",
+      "Saxophone"
+    ],
+    "answerIndex": 0,
+    "explanation": "B. J. Cole’s pedal steel guitar is part of the original recording, made for Madman Across the Water.",
+    "memoryPrompt": "Is there a moment in this song you always wait for?",
+    "sources": [
+      {
+        "label": "Elton John: Madman Across the Water sessions",
+        "url": "https://www.eltonjohn.com/stories/madman-across-the-water%3A-in-the-studio"
+      },
+      {
+        "label": "Elton John: official 2017 videos",
+        "url": "https://www.eltonjohn.com/stories/elton-john-the-cut-3-new-videos-revealed"
+      }
+    ],
+    "youtubeId": "yYcyacLRPNs",
+    "listenUrl": "https://www.youtube.com/watch?v=yYcyacLRPNs",
+    "yearNote": "1971 album release; US single in February 1972. The official video was made in 2017 for the original recording."
+  },
+  {
+    "id": "elton-john-rocket-man",
+    "title": "Rocket Man",
+    "artist": "Elton John",
+    "year": 1972,
+    "era": "1970s",
+    "genre": "Pop rock",
+    "question": "Where was the album featuring Rocket Man recorded?",
+    "options": [
+      "A converted church in New York",
+      "A beach house in Jamaica",
+      "A French château",
+      "A theater in Las Vegas"
+    ],
+    "answerIndex": 2,
+    "explanation": "Elton and the band recorded Honky Château at the Château d’Hérouville outside Paris. Rocket Man was among the songs created there in 1972.",
+    "memoryPrompt": "What is your favorite way to listen: speakers, headphones, or in the car?",
+    "sources": [
+      {
+        "label": "Elton John: Rocket Man’s history",
+        "url": "https://www.eltonjohn.com/stories/rocket-man-the-lifetime-of-a-song"
+      },
+      {
+        "label": "Elton John: official 2017 videos",
+        "url": "https://www.eltonjohn.com/stories/elton-john-the-cut-3-new-videos-revealed"
+      }
+    ],
+    "youtubeId": "DtVBCG6ThDk",
+    "listenUrl": "https://www.youtube.com/watch?v=DtVBCG6ThDk",
+    "yearNote": "1972 recording; the official animated video was made in 2017."
+  },
+  {
+    "id": "elton-john-crocodile-rock",
+    "title": "Crocodile Rock",
+    "artist": "Elton John",
+    "year": 1972,
+    "era": "1970s",
+    "genre": "Pop rock",
+    "question": "What first did this song achieve for Elton in the United States?",
+    "options": [
+      "His first live recording",
+      "His first No. 1 single",
+      "His first duet",
+      "His first film theme"
+    ],
+    "answerIndex": 1,
+    "explanation": "Crocodile Rock was Elton’s first US No. 1 single. It was released in late 1972 and topped the chart in February 1973.",
+    "memoryPrompt": "Could you sit still through this one?",
+    "sources": [
+      {
+        "label": "Elton John: Crocodile Rock’s release and chart history",
+        "url": "https://www.eltonjohn.com/stories/diamond-moments-crocodile-rock"
+      }
+    ],
+    "youtubeId": "75r0nQu-hMs",
+    "listenUrl": "https://www.youtube.com/watch?v=75r0nQu-hMs",
+    "yearNote": "1972 single; its parent album and US No. 1 run followed in 1973."
+  },
+  {
+    "id": "elton-john-goodbye-yellow-brick-road",
+    "title": "Goodbye Yellow Brick Road",
+    "artist": "Elton John",
+    "year": 1973,
+    "era": "1970s",
+    "genre": "Pop rock",
+    "question": "Which other hit is on the same double album?",
+    "options": [
+      "Daniel",
+      "Bennie and the Jets",
+      "Tiny Dancer",
+      "Crocodile Rock"
+    ],
+    "answerIndex": 1,
+    "explanation": "Bennie and the Jets and Goodbye Yellow Brick Road both appear on Elton’s 1973 double album Goodbye Yellow Brick Road.",
+    "memoryPrompt": "Which Elton song would you play immediately after this one?",
+    "sources": [
+      {
+        "label": "Elton John: Goodbye Yellow Brick Road",
+        "url": "https://www.eltonjohn.com/discography/goodbye-yellow-brick-road"
+      },
+      {
+        "label": "Elton John: album release story",
+        "url": "https://www.eltonjohn.com/stories/goodbyeyellowbrickroad-release"
+      }
+    ],
+    "youtubeId": "bFWGjZYexq0",
+    "listenUrl": "https://www.youtube.com/watch?v=bFWGjZYexq0",
+    "yearNote": "1973 original recording, heard here in its 2014 remaster."
+  },
+  {
+    "id": "billy-joel-piano-man",
+    "title": "Piano Man",
+    "artist": "Billy Joel",
+    "year": 1973,
+    "era": "1970s",
+    "genre": "Singer-songwriter",
+    "question": "In which city did Joel work in a piano bar that inspired this song?",
+    "options": [
+      "Chicago",
+      "New Orleans",
+      "Los Angeles",
+      "Boston"
+    ],
+    "answerIndex": 2,
+    "explanation": "Joel drew on his experience working in a Los Angeles piano bar. Piano Man was released in 1973.",
+    "memoryPrompt": "What song would you request from a piano-bar player?",
+    "sources": [
+      {
+        "label": "Billy Joel: Piano Man album",
+        "url": "https://www.billyjoel.com/music/piano-man/"
+      },
+      {
+        "label": "Billy Joel: the story behind Piano Man",
+        "url": "https://www.billyjoel.com/news/billy-joel-discusses-piano-man-complete-albums-collection-video/"
+      }
+    ],
+    "youtubeId": "gxEPV4kolz0",
+    "listenUrl": "https://www.youtube.com/watch?v=gxEPV4kolz0"
+  },
+  {
+    "id": "billy-joel-just-the-way-you-are",
+    "title": "Just the Way You Are",
+    "artist": "Billy Joel",
+    "year": 1977,
+    "era": "1970s",
+    "genre": "Soft rock",
+    "question": "Which pair of Grammy honors did this song win?",
+    "options": [
+      "Best New Artist and Album of the Year",
+      "Record of the Year and Song of the Year",
+      "Best Rock Album and Best Music Video",
+      "Best Country Song and Best R&B Song"
+    ],
+    "answerIndex": 1,
+    "explanation": "Just the Way You Are won both Record of the Year and Song of the Year. It first appeared on The Stranger in 1977.",
+    "memoryPrompt": "Who might appreciate hearing this song from you?",
+    "sources": [
+      {
+        "label": "Billy Joel: song discography",
+        "url": "https://www.billyjoel.com/song/just-way-you-are-3/"
+      },
+      {
+        "label": "Billy Joel: career timeline",
+        "url": "https://www.billyjoel.com/timeline"
+      }
+    ],
+    "youtubeId": "HaA3YZ6QdJU",
+    "listenUrl": "https://www.youtube.com/watch?v=HaA3YZ6QdJU"
+  },
+  {
+    "id": "billy-joel-my-life",
+    "title": "My Life",
+    "artist": "Billy Joel",
+    "year": 1978,
+    "era": "1970s",
+    "genre": "Pop rock",
+    "question": "Which numbered street names the album containing My Life?",
+    "options": [
+      "42nd Street",
+      "52nd Street",
+      "Bleecker Street",
+      "Wall Street"
+    ],
+    "answerIndex": 1,
+    "explanation": "My Life appeared on 52nd Street, released in October 1978.",
+    "memoryPrompt": "What song would you choose as your own personal theme?",
+    "sources": [
+      {
+        "label": "Billy Joel: 52nd Street",
+        "url": "https://www.billyjoel.com/music/52nd-street"
+      }
+    ],
+    "youtubeId": "h3JFEfdK_Ls",
+    "listenUrl": "https://www.youtube.com/watch?v=h3JFEfdK_Ls"
+  },
+  {
+    "id": "billy-joel-uptown-girl",
+    "title": "Uptown Girl",
+    "artist": "Billy Joel",
+    "year": 1983,
+    "era": "1980s",
+    "genre": "Pop rock",
+    "question": "Which Billy Joel album includes this song?",
+    "options": [
+      "The Stranger",
+      "Glass Houses",
+      "The Nylon Curtain",
+      "An Innocent Man"
+    ],
+    "answerIndex": 3,
+    "explanation": "Uptown Girl appears on An Innocent Man, released in August 1983.",
+    "memoryPrompt": "Does this feel like a kitchen-dancing song to you?",
+    "sources": [
+      {
+        "label": "Billy Joel: An Innocent Man",
+        "url": "https://www.billyjoel.com/music/innocent-man/"
+      }
+    ],
+    "youtubeId": "hCuMWrfXG4E",
+    "listenUrl": "https://www.youtube.com/watch?v=hCuMWrfXG4E"
+  },
+  {
+    "id": "rod-stewart-maggie-may",
+    "title": "Maggie May",
+    "artist": "Rod Stewart",
+    "year": 1971,
+    "era": "1970s",
+    "genre": "Rock",
+    "question": "Which song originally shared the single with Maggie May?",
+    "options": [
+      "Sailing",
+      "Reason to Believe",
+      "Baby Jane",
+      "Young Turks"
+    ],
+    "answerIndex": 1,
+    "explanation": "Reason to Believe and Maggie May were paired on the 1971 single. Both also appeared on Every Picture Tells a Story.",
+    "memoryPrompt": "What do you notice first here: the voice, the rhythm, or the instruments?",
+    "sources": [
+      {
+        "label": "Rod Stewart: official career timeline",
+        "url": "https://timeline.rodstewart.com/1962"
+      }
+    ],
+    "youtubeId": "jubOWUlkxuk",
+    "listenUrl": "https://www.youtube.com/watch?v=jubOWUlkxuk"
+  },
+  {
+    "id": "rod-stewart-tonights-the-night",
+    "title": "Tonight’s the Night (Gonna Be Alright)",
+    "artist": "Rod Stewart",
+    "year": 1976,
+    "era": "1970s",
+    "genre": "Soft rock",
+    "question": "How were the two sides of its original album organized?",
+    "options": [
+      "Acoustic and electric",
+      "Live and studio",
+      "Slow and fast",
+      "London and Los Angeles"
+    ],
+    "answerIndex": 2,
+    "explanation": "A Night on the Town divided its original vinyl sides into slow and fast songs. Tonight’s the Night was on the slow side.",
+    "memoryPrompt": "Would you choose the slow side or the fast side tonight?",
+    "sources": [
+      {
+        "label": "Rhino: A Night on the Town",
+        "url": "https://www.rhino.com/aod/a-night-on-the-town-rod-stewart-0"
+      }
+    ],
+    "youtubeId": "IZr6AE-u2UM",
+    "listenUrl": "https://www.youtube.com/watch?v=IZr6AE-u2UM"
+  },
+  {
+    "id": "rod-stewart-young-turks",
+    "title": "Young Turks",
+    "artist": "Rod Stewart",
+    "year": 1981,
+    "era": "1980s",
+    "genre": "Pop rock",
+    "question": "Which newer sound did Stewart embrace on the album containing Young Turks?",
+    "options": [
+      "Bluegrass",
+      "Synth-pop and new wave",
+      "Barbershop harmony",
+      "Traditional jazz"
+    ],
+    "answerIndex": 1,
+    "explanation": "Tonight I’m Yours brought synth-pop and new-wave touches into Stewart’s sound in 1981.",
+    "memoryPrompt": "What early-eighties song would you put beside this one?",
+    "sources": [
+      {
+        "label": "Rhino: Tonight I’m Yours",
+        "url": "https://www.rhino.com/aod/tonight-im-yours-expanded-rod-stewart"
+      }
+    ],
+    "youtubeId": "EbZP13EbpgM",
+    "listenUrl": "https://www.youtube.com/watch?v=EbZP13EbpgM"
+  },
+  {
+    "id": "rod-stewart-some-guys-have-all-the-luck",
+    "title": "Some Guys Have All the Luck",
+    "artist": "Rod Stewart",
+    "year": 1984,
+    "era": "1980s",
+    "genre": "Pop rock",
+    "question": "Which Rod Stewart album includes this recording?",
+    "options": [
+      "Camouflage",
+      "Atlantic Crossing",
+      "Foot Loose & Fancy Free",
+      "A Night on the Town"
+    ],
+    "answerIndex": 0,
+    "explanation": "Stewart’s version appeared on Camouflage in 1984, at the far end of this collection’s 1964–1984 window.",
+    "memoryPrompt": "Which song from the eighties would you add next?",
+    "sources": [
+      {
+        "label": "Apple Music: Camouflage",
+        "url": "https://music.apple.com/us/album/camouflage/295535679"
+      },
+      {
+        "label": "Rod Stewart: official music video",
+        "url": "https://www.youtube.com/watch?v=AqrxgEln_Dw"
+      }
+    ],
+    "youtubeId": "AqrxgEln_Dw",
+    "listenUrl": "https://www.youtube.com/watch?v=AqrxgEln_Dw",
+    "yearNote": "1970s song, selected here in Rod Stewart’s 1984 recording."
+  },
+  {
+    "id": "thin-lizzy-the-boys-are-back-in-town",
+    "title": "The Boys Are Back in Town",
+    "artist": "Thin Lizzy",
+    "year": 1976,
+    "era": "1970s",
+    "genre": "Rock",
+    "question": "Which Thin Lizzy album contains this song?",
+    "options": [
+      "Jailbreak",
+      "Bad Reputation",
+      "Johnny the Fox",
+      "Black Rose"
+    ],
+    "answerIndex": 0,
+    "explanation": "The Boys Are Back in Town appeared on Jailbreak and entered the US Hot 100 in May 1976.",
+    "memoryPrompt": "Who are the people you would love to hear this with?",
+    "sources": [
+      {
+        "label": "uDiscover Music: the song’s 1976 breakthrough",
+        "url": "https://www.udiscovermusic.com/stories/thin-lizzy-the-boys-are-back-in-town-song/"
+      },
+      {
+        "label": "Thin Lizzy / Universal: official recording",
+        "url": "https://www.youtube.com/watch?v=56b4TTT609c"
+      }
+    ],
+    "youtubeId": "56b4TTT609c",
+    "listenUrl": "https://www.youtube.com/watch?v=56b4TTT609c"
+  },
+  {
+    "id": "rolling-stones-satisfaction",
+    "title": "(I Can’t Get No) Satisfaction",
+    "artist": "The Rolling Stones",
+    "year": 1965,
+    "era": "1960s",
+    "genre": "Rock",
+    "question": "Which band member came up with the famous guitar riff?",
+    "options": [
+      "Charlie Watts",
+      "Bill Wyman",
+      "Brian Jones",
+      "Keith Richards"
+    ],
+    "answerIndex": 3,
+    "explanation": "Keith Richards captured the riff on tape in the middle of the night. The single became the Stones’ first US No. 1 in 1965.",
+    "memoryPrompt": "Is there a guitar opening you recognize even faster than this one?",
+    "sources": [
+      {
+        "label": "ABKCO: Satisfaction at 50",
+        "url": "https://www.abkco.com/news-feed/satisfaction-turns-50-12-vinyl-single-coming-july-10/"
+      }
+    ],
+    "youtubeId": "nrIPxlFzDi0",
+    "listenUrl": "https://www.youtube.com/watch?v=nrIPxlFzDi0"
+  },
+  {
+    "id": "rolling-stones-paint-it-black",
+    "title": "Paint It, Black",
+    "artist": "The Rolling Stones",
+    "year": 1966,
+    "era": "1960s",
+    "genre": "Rock",
+    "question": "Which instrument does Brian Jones play on this recording?",
+    "options": [
+      "Banjo",
+      "Sitar",
+      "Mandolin",
+      "Harpsichord"
+    ],
+    "answerIndex": 1,
+    "explanation": "Brian Jones’s sitar gives Paint It, Black a distinctive sound. The single was released in May 1966.",
+    "memoryPrompt": "Which unusual instrument would you like to hear more often in pop songs?",
+    "sources": [
+      {
+        "label": "ABKCO: the 1966–1971 singles",
+        "url": "https://www.abkco.com/news-feed/the-rolling-stones-singles-1966-1971-out-february-2/"
+      }
+    ],
+    "youtubeId": "O4irXQhgMqg",
+    "listenUrl": "https://www.youtube.com/watch?v=O4irXQhgMqg"
+  },
+  {
+    "id": "rolling-stones-gimme-shelter",
+    "title": "Gimme Shelter",
+    "artist": "The Rolling Stones",
+    "year": 1969,
+    "era": "1960s",
+    "genre": "Rock",
+    "question": "Which singer joins Mick Jagger on this recording?",
+    "options": [
+      "Darlene Love",
+      "Dusty Springfield",
+      "Merry Clayton",
+      "Ronnie Spector"
+    ],
+    "answerIndex": 2,
+    "explanation": "Merry Clayton sings alongside Jagger on Gimme Shelter, the opening track of the Stones’ 1969 album Let It Bleed.",
+    "memoryPrompt": "What vocal performance always makes you stop and listen?",
+    "sources": [
+      {
+        "label": "Legacy Recordings: Merry Clayton’s recording history",
+        "url": "https://www.legacyrecordings.com/2013/06/03/merry-clayton-one-of-the-stars-of-the-new-20-feet-from-stardom-documentary-and-the-vocalist-on-the-rolling-stones-gimme-shelter-celebrated-on-the-best-of-merry-clayton/"
+      }
+    ],
+    "youtubeId": "RbmS3tQJ7Os",
+    "listenUrl": "https://www.youtube.com/watch?v=RbmS3tQJ7Os"
+  },
+  {
+    "id": "rolling-stones-angie",
+    "title": "Angie",
+    "artist": "The Rolling Stones",
+    "year": 1973,
+    "era": "1970s",
+    "genre": "Rock",
+    "question": "Which album contains Angie?",
+    "options": [
+      "Goats Head Soup",
+      "Sticky Fingers",
+      "Some Girls",
+      "Let It Bleed"
+    ],
+    "answerIndex": 0,
+    "explanation": "Angie appears on Goats Head Soup, released in 1973.",
+    "memoryPrompt": "What other Stones ballad would you play with this one?",
+    "sources": [
+      {
+        "label": "Apple Music: Goats Head Soup",
+        "url": "https://music.apple.com/us/album/goats-head-soup-2009-remaster/1440852826"
+      },
+      {
+        "label": "Official Charts: Angie",
+        "url": "https://www.officialcharts.com/songs/rolling-stones-angie/"
+      }
+    ],
+    "youtubeId": "RcZn2-bGXqQ",
+    "listenUrl": "https://www.youtube.com/watch?v=RcZn2-bGXqQ"
+  },
+  {
+    "id": "rolling-stones-start-me-up",
+    "title": "Start Me Up",
+    "artist": "The Rolling Stones",
+    "year": 1981,
+    "era": "1980s",
+    "genre": "Rock",
+    "question": "What musical style did an early version of this song explore?",
+    "options": [
+      "Disco",
+      "Reggae",
+      "Bluegrass",
+      "Waltz"
+    ],
+    "answerIndex": 1,
+    "explanation": "Start Me Up began as a reggae idea before taking its familiar rock form on 1981’s Tattoo You.",
+    "memoryPrompt": "Would you use this as the first song of a party?",
+    "sources": [
+      {
+        "label": "Apple Music: Tattoo You recording background",
+        "url": "https://music.apple.com/us/album/tattoo-you/1440812141"
+      },
+      {
+        "label": "Official Charts: Start Me Up",
+        "url": "https://www.officialcharts.com/songs/rolling-stones-start-me-up/"
+      }
+    ],
+    "youtubeId": "SGyOaCXr8Lw",
+    "listenUrl": "https://www.youtube.com/watch?v=SGyOaCXr8Lw"
+  }
+]

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#eee9df">
+    <meta name="robots" content="noindex,nofollow,noarchive">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta name="description" content="A personal collection of music, stories, and a few good questions.">
+    <title>Side A — Music &amp; memories</title>
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/app.mjs"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to the music</a>
+    <header class="masthead">
+      <div class="masthead-top">
+        <button class="wordmark" data-route="home" aria-label="Side A home">SIDE <span>A</span><span class="wordmark-dot" aria-hidden="true"></span></button>
+        <div class="masthead-caption"><span>A personal record collection</span><strong>1964 — 1984</strong></div>
+      </div>
+      <nav aria-label="Main navigation">
+        <button data-route="home" class="nav-link" aria-current="page">Listening room</button>
+        <button data-route="collection" class="nav-link">The records</button>
+        <button data-route="favorites" class="nav-link">Favorites <span id="favorite-count" class="nav-count">0</span></button>
+        <button data-route="memories" class="nav-link">Your memories</button>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1"><div class="loading-room" role="status"><span class="loading-record" aria-hidden="true"></span><p>Taking the records off the shelf…</p></div></main>
+    <footer class="site-footer">
+      <span>Side A <span aria-hidden="true">·</span> Made for taking your time.</span>
+      <div><button data-action="backup">Back up your memories</button><span aria-hidden="true"> / </span><button data-action="about">About this collection</button></div>
+    </footer>
+    <div id="status" class="toast" role="status" aria-live="polite" hidden></div>
+    <dialog id="utility-dialog" aria-labelledby="dialog-title"><button class="dialog-close" type="button" aria-label="Close dialog">×</button><div id="dialog-content"></div></dialog>
+    <noscript><p class="noscript">Please turn on JavaScript to listen to the records and play the questions.</p></noscript>
+  </body>
+</html>

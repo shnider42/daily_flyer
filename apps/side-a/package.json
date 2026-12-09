@@ -1,0 +1,13 @@
+{
+  "name": "dfe-side-a",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node dev.mjs",
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}
