@@ -18,7 +18,7 @@
 
 * { box-sizing: border-box; }
 html { scroll-padding-top: 98px; }
-body { min-width: 320px; margin: 0; background: var(--bg); color: var(--text); }
+body { min-width: 0; margin: 0; background: var(--bg); color: var(--text); }
 button, input, select, textarea { font: inherit; }
 button, input, select, a { -webkit-tap-highlight-color: transparent; }
 button, a { touch-action: manipulation; }
@@ -136,7 +136,7 @@ h1 { margin: 0; font-size: 38px; font-weight: 700; line-height: 1.12; letter-spa
 #copy-visible { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #bec8c1; font-size: 13px; white-space: nowrap; }
 #copy-visible svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 #copy-visible:hover { border-color: var(--line); background: var(--surface); color: var(--text); }
-.project-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(260px,1fr)); gap: 22px 20px; min-width: 0; }
+.project-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(280px,1fr)); gap: 22px 20px; min-width: 0; }
 .project-card { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 3px 12px #0000000f; --card-accent: #d7dae0; transition: border-color .18s, box-shadow .18s; }
 .card-visual { display: block; align-self: center; width: calc(100% - 20px); margin: 10px 10px 0; aspect-ratio: 640 / 420; overflow: hidden; border: 1px solid #404945; border-radius: 6px; background: #252d29; text-decoration: none; }
 .card-visual:hover { border-color: var(--card-accent); }
