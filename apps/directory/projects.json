@@ -2177,5 +2177,45 @@
       "note": "Mouse aiming and rebindable keys suit precise combat; adjustable twin-stick touch controls also support phones and tablets."
     },
     "featureWeight": 2
+  },
+  {
+    "id": "the-long-reckoning",
+    "featureEligible": false,
+    "title": "The Long Reckoning",
+    "subtitle": "War, propaganda and responsibility, 1918–1945",
+    "description": "Follow a fictional German veteran from the final battles of WWI to 1945 in a first playable campaign combining top-down squad combat, personal choices and sourced historical reading.",
+    "type": "games",
+    "subtype": "Historical shooter",
+    "tags": [
+      "History",
+      "WWI",
+      "WWII",
+      "Top-down",
+      "Tactics",
+      "Narrative",
+      "Education",
+      "Solo",
+      "Keyboard",
+      "Touch",
+      "Prototype"
+    ],
+    "art": "the-long-reckoning",
+    "url": "https://dfe-the-long-reckoning.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/the-long-reckoning/games/reckoning",
+    "createdAt": "2026-12-09",
+    "datePrecision": "day",
+    "dateSource": "First The Long Reckoning build recorded on 9 Dec 2026; America/New_York calendar date.",
+    "aliases": [
+      "Reckoning",
+      "TheLongReckoning",
+      "DFE historical campaign",
+      "Karl Adler"
+    ],
+    "device": {
+      "best": "both",
+      "note": "Rebindable keyboard and mouse controls or adjustable twin-stick touch controls; historical reading and campaign choices work on either screen."
+    },
+    "featureWeight": 1
   }
 ]

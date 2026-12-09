@@ -17,6 +17,8 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+The December 9, 2026 addition brings the directory to **62 projects (38 games)**. The Long Reckoning is listed as a first playable historical fiction campaign spanning 1918–1945, with top-down squad combat, personal choices, sourced history, desktop controls and adjustable twin-stick touch controls. Its original cover uses the game's field-map and letter imagery. It remains outside the approved Featured pool and carries prototype readiness weight 1.
+
 The December 8, 2026 Infierno Liberado refresh incorporates Update 2.0, released December 7, across 147 issue dossiers, 76 content topics, 35 Catch Up briefings and 11 released-update summaries. Its directory entry uses the reviewed publication date; automatic source collection retains its separate timestamps inside the tracker. Original creation date, device guidance and Featured eligibility are preserved.
 
 The December 3, 2026 refresh brings the directory to **61 projects (37 games)**. Added Rising Earth, an early single-player Dragon Ball action RPG, and Hollow Reach, an original single-player survival horror chapter, with original covers, verified public launch destinations and device guidance. Updated CHALK's 19 missions and tank damage systems, Skyward's four extended Crew Flights, and DownSight's 20 firearms, reactive targets and rifle echoes. Also corrected SUNCOAST's two-to-four-player co-op listing and recorded Loudsource's explicit, expiring Spotify control sessions. Every update keeps its actual published date and source commit; automated content refreshes do not become new feature-release dates.

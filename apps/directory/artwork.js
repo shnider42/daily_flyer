@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'the-long-reckoning':{background:'#171b18',foreground:'#e7e3d2',accent:'#caa16a'},
   'rising-earth':{background:'#173d3d',foreground:'#fff0cf',accent:'#f3b845'},
   'hollow-reach':{background:'#101c23',foreground:'#e5ece6',accent:'#71cfd1'},
   riftline:{background:'#132720',foreground:'#f0e9d6',accent:'#63d6db'},
@@ -79,6 +80,18 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'the-long-reckoning':u=>({
+    body:`${rect(0,0,640,420,'#171b18')}${rect(20,20,600,380,'none','stroke="#63705b" stroke-width="1"')}
+      ${note('A HISTORICAL FICTION CAMPAIGN',34,49,'#a7ac9c',{size:11,spacing:1.8})}
+      ${type('THE LONG',31,125,75,'#e7e3d2',{family:'serif',width:575,weight:500})}${type('RECKONING',29,203,77,'#c6c5a8',{family:'serif',width:580,weight:500})}
+      ${line('M33 224H607','#63705b',1)}
+      <g stroke="#566447" stroke-width="1.5" fill="none" opacity=".65"><path d="M32 255Q91 226 141 259T267 263Q327 233 377 264T510 267Q557 242 608 261"/><path d="M32 274Q91 245 141 278T267 282Q327 252 377 283T510 286Q557 261 608 280"/><path d="M32 294Q91 265 141 298T267 302Q327 272 377 303T510 306Q557 281 608 300"/><path d="M32 315Q91 286 141 319T267 323Q327 293 377 324T510 327Q557 302 608 321"/></g>
+      <path d="M38 328 100 301 142 301 169 276 229 278 263 251 329 248" fill="none" stroke="#caa16a" stroke-width="2" stroke-dasharray="5 6" opacity=".8"/>
+      <g transform="translate(415 265) rotate(-7)"><rect x="-8" y="-6" width="149" height="80" fill="#10150f" opacity=".6"/><rect width="140" height="76" fill="#c2b99c" stroke="#e7e3d2" stroke-width="1"/><path d="M0 0 70 49 140 0M0 76 47 34M140 76 93 34" fill="none" stroke="#625f4c" stroke-width="1.5"/><rect x="112" y="8" width="19" height="24" fill="none" stroke="#7e7158" stroke-width="1"/><circle cx="107" cy="23" r="16" fill="none" stroke="#7e7158" stroke-width="1" opacity=".65"/></g>
+      <path d="M60 318V348M44 326H76M88 304V341M72 313H104" fill="none" stroke="#8f9580" stroke-width="2"/>
+      ${line('M33 355H607','#63705b',1)}${note('1918',34,380,'#e7e3d2',{size:14,spacing:1})}${note('1933',203,380,'#a7ac9c',{size:14,spacing:1})}${note('1939',371,380,'#a7ac9c',{size:14,spacing:1})}${note('1945',566,380,'#caa16a',{size:14,spacing:1})}
+      ${paper(u,.14)}`,
+  }),
   'rising-earth':u=>({
     defs:`<linearGradient id="${u}-sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#70bac0"/><stop offset="1" stop-color="#d5e0aa"/></linearGradient><radialGradient id="${u}-ki"><stop stop-color="#fff8cf" stop-opacity=".65"/><stop offset=".45" stop-color="#f3b845" stop-opacity=".2"/><stop offset="1" stop-color="#f3b845" stop-opacity="0"/></radialGradient>`,
     body:`${rect(0,0,640,420,'#173d3d')}${rect(20,20,600,380,'none','stroke="#79a19a" stroke-width="1"')}
