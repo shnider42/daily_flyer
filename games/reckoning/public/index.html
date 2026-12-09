@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#171b18">
+  <meta name="description" content="The Long Reckoning — a historical fiction campaign through 1918–1945. Tactical combat, personal choices, propaganda and the historical record. A Daily Flyer game.">
+  <title>The Long Reckoning · Daily Flyer</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <div id="app">
+    <header id="masthead" class="masthead">
+      <a class="wordmark" href="#" id="home-link" aria-label="The Long Reckoning home"><span class="mark">LR</span><span>DAILY FLYER <span class="muted">/</span> THE LONG RECKONING</span></a>
+      <nav aria-label="Game navigation"><button data-open="campaign">Campaign</button><button data-open="journal">Journal</button><button data-open="settings">Settings</button></nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <section id="home-screen" class="screen home-screen">
+        <div class="home-art" aria-hidden="true"></div>
+        <div class="hero-layout">
+          <div class="hero-copy">
+            <p class="eyebrow">A LIFE BETWEEN TWO WARS <span class="small-rule"></span> 1918—1945</p>
+            <h1>THE LONG<br><em>RECKONING</em></h1>
+            <p class="hero-deck">You survived the last war.<br>What will you tell yourself about the next?</p>
+            <p class="hero-description">Follow a young recruit home from the trenches, into a dictatorship, and back to war. Fight to stay alive. Read what the headlines leave out. Decide when obedience ends.</p>
+            <div id="home-actions" class="home-actions"><button class="button primary" id="begin-button">Begin in 1918 <span aria-hidden="true">↗</span></button></div>
+            <p id="save-status" class="save-status">Progress saves on this device at each chapter.</p>
+          </div>
+          <aside class="personnel" aria-label="About the protagonist">
+            <div class="dossier-corner"></div><p class="eyebrow">PERSONNEL FILE <span>001 / K.A.</span></p>
+            <div class="portrait-mark" aria-hidden="true"><svg viewBox="0 0 160 176"><path d="M20 165l9-37 29-17v-12l-13-26 3-35 18-16 25 1 21 19-3 33-10 23v15l29 16 13 36" fill="#6f7769"/><path d="M39 49l7-14 10-16 38-5 23 22 3 18-29-3-27 6z" fill="#373f35"/><path d="M53 58l-5 21 15 21 20 5 18-16 9-35-29 1z" fill="#a3a18b"/><path d="M62 68l10-2m15-1 10-2M79 75l-3 11 10-2m-19 10 26-2" fill="none" stroke="#505747" stroke-width="3"/><path d="M58 113l22 21 20-23 12 11-9 41H54l-9-39z" fill="#464f40"/><path d="M29 140l99-7M34 149l84-7" stroke="#8c9178" stroke-width="2" opacity=".35"/></svg></div>
+            <h2>Karl Adler</h2><p class="personnel-sub">Born 1900 · A fictional life</p>
+            <dl><div><dt>1918</dt><dd>Recruit. Eighteen years old.</dd></div><div><dt>1933</dt><dd>Electrician. Veteran. Neighbour.</dd></div><div><dt>1939</dt><dd>Reservist. Thirty-nine.</dd></div><div><dt>1945</dt><dd>An account still to give.</dd></div></dl>
+            <p class="hand-note">“I thought knowing it was wrong<br>would be enough.”</p>
+          </aside>
+        </div>
+        <div class="home-bottom"><div class="campaign-line" aria-label="Campaign years"><span>1918<small>THE FRONT</small></span><i></i><span>1933<small>THE PROMISE</small></span><i></i><span>1941<small>THE EAST</small></span><i></i><span>1945<small>THE ACCOUNT</small></span></div><p class="content-note">Historical fiction with documented context. War, antisemitism, persecution and complicity.<br>Fictional dialogue is distinguished from history. No graphic atrocity scenes.</p></div>
+      </section>
+      <section id="chapter-screen" class="screen chapter-screen" hidden></section>
+      <section id="debrief-screen" class="screen debrief-screen" hidden></section>
+      <section id="game-screen" class="screen game-screen" hidden aria-label="Combat mission">
+        <canvas id="battlefield" tabindex="0" aria-label="Top-down battlefield. Use the controls described in the briefing. Pause to read the journal or use the story route."></canvas>
+        <div class="game-vignette" aria-hidden="true"></div>
+        <div class="mission-hud"><div class="objective-panel"><p class="eyebrow" id="hud-chapter"></p><h2 id="hud-objective">Reach the forward position</h2><div class="objective-bottom"><span id="hud-progress"></span><span id="hud-interaction"></span></div></div><div class="hud-actions"><button id="pause-button" aria-label="Pause mission">Ⅱ <span>Pause</span></button><button id="journal-button" aria-label="Open field journal">Journal</button></div></div>
+        <div id="field-message" class="field-message" role="status"></div>
+        <div class="status-hud"><div><span class="status-label">CONDITION</span><div class="health-track"><i id="health-fill"></i></div><span id="hud-health">100</span></div><div class="ammo-block"><span id="hud-ammo">5</span><span class="ammo-divider">/</span><span id="hud-reserve">40</span><small id="hud-reload">RIFLE</small></div><div class="squad-block"><span class="status-label">SQUAD</span><span id="hud-squad">Together</span></div><div class="smoke-block"><span class="status-label">SMOKE</span><span id="hud-smoke">2</span></div></div>
+        <div id="desktop-hints" class="desktop-hints"></div>
+        <div id="touch-controls"></div>
+      </section>
+    </main>
+    <dialog id="overlay" aria-labelledby="dialog-title"><div class="dialog-head"><p class="eyebrow" id="dialog-eyebrow">FIELD NOTES</p><button id="close-dialog" class="icon-button" aria-label="Close dialog">×</button></div><div id="dialog-content"></div></dialog>
+    <div id="toast" role="status" class="toast" hidden></div>
+  </div>
+  <noscript><p class="noscript">This game needs JavaScript. Enable JavaScript to play The Long Reckoning.</p></noscript>
+</body>
+</html>
