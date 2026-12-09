@@ -73,8 +73,8 @@ function card(p){
     <div class="card-body">
       <div class="card-heading"><h2><a href="${escapeHTML(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${title} in a new tab">${title}<svg class="launch-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a></h2><button type="button" class="favorite-button" data-favorite="${escapeHTML(p.id)}" aria-label="${isFavorite?'Remove':'Add'} ${title} ${isFavorite?'from':'to'} favorites" aria-pressed="${isFavorite}" title="${isFavorite?'Remove favorite':'Save favorite'}">${star}</button></div>
       <div class="card-meta"><span class="card-kind">${escapeHTML(p.subtype)}${featuredIds.has(p.id)?'<span class="featured-tag">This week</span>':''}</span><span title="${p.datePrecision==='month'?'Added in this approximate month; the exact day is not recorded.':'Added: first recorded theme build or deployment.'}"><time${p.createdAt?` datetime="${escapeHTML(p.datePrecision==='month'?p.createdAt.slice(0,7):p.createdAt)}"`:''}>${escapeHTML(formatAddedDate(p))}</time></span></div>
-      ${deviceInfo(p)}
       <p class="card-description">${escapeHTML(p.description)}</p>
+      ${deviceInfo(p)}
       ${p.updateSummary?`<p class="card-update"><span class="update-date">Updated <time datetime="${escapeHTML(p.updatedAt)}">${escapeHTML(formatUpdatedDate(p))}</time></span>${escapeHTML(p.updateSummary)}</p>`:''}
       ${note?`<p class="card-note">${escapeHTML(note)}</p>`:''}
       ${access?`<p class="access-label">${escapeHTML(access)}</p>`:''}
