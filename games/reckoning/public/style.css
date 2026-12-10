@@ -179,6 +179,10 @@ body.reduced-motion *,body.reduced-motion *:before,body.reduced-motion *:after {
 .field-orders small {font-size:.65rem;color:#b9c1af}
 .field-orders.order-new {animation:order-arrival .6s ease-out}
 @keyframes order-arrival {from {border-color:#fff0c7;background:#5f5841e6} to {border-color:#bba16b;background:#101712cc}}
+.game-screen:has(#touch-controls.has-touch) .desktop-hints,body.force-touch .desktop-hints {display:none}
+@media(min-width:741px) and (min-height:551px) {
+  .game-screen:has(#touch-controls.has-touch) .field-orders,body.force-touch .field-orders {bottom:calc(64px + 146px * var(--touch-scale,1) + env(safe-area-inset-bottom,0))}
+}
 @media(max-width:740px) {
   .field-orders {top:168px;bottom:auto;left:12px;right:auto;width:calc(100% - 24px);max-width:440px;padding:8px 11px}
   .field-orders>div {font-size:.54rem}

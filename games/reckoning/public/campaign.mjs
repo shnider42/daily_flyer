@@ -340,6 +340,7 @@ export const CHAPTERS = [
         "stage": "silence",
         "cue": "silence",
         "date": "11 November 1918 · 11:00",
+        "location": "Western Front · a later fictional position",
         "setting": "trench",
         "ambience": "quiet"
       },
@@ -350,6 +351,7 @@ export const CHAPTERS = [
         "stage": "letter",
         "cue": "paper",
         "date": "November 1918 · the journey home",
+        "location": "A railway platform · the journey home",
         "setting": "station",
         "ambience": "quiet"
       }
