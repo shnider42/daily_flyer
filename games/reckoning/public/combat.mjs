@@ -271,11 +271,15 @@ export class CombatGame {
     g.fillStyle=p.ground;g.fillRect(0,0,w.width,w.height);
     // Paint the ground once. No per-frame texture allocation.
     for(let i=0;i<5400;i++){g.globalAlpha=.035+rng()*.07;g.fillStyle=rng()<.5?p.light:p.dark;const x=rng()*w.width,y=rng()*w.height;g.fillRect(x,y,2+rng()*24,1+rng()*3);}g.globalAlpha=1;
+    // Authored WWI trenches have their own duckboards. Their assault route
+    // crosses open ground; it must not inherit the old continuous boardwalk.
+    if(!this.operation||w.terrain!=='trench'){
     const route=w.route;g.lineJoin='round';g.lineCap='round';g.strokeStyle=p.dark;g.lineWidth=w.terrain==='trench'?85:100;g.globalAlpha=.27;g.beginPath();route.forEach((a,i)=>i?g.lineTo(a.x,a.y):g.moveTo(a.x,a.y));g.stroke();g.globalAlpha=1;g.strokeStyle=p.mud;g.lineWidth=w.terrain==='trench'?65:82;g.stroke();
     if(w.terrain==='trench'){
       g.strokeStyle='#2b302b';g.lineWidth=43;g.stroke();
       for(let i=0;i<route.length-1;i++){const a=route[i],b=route[i+1],d=distance(a,b),ang=Math.atan2(b.y-a.y,b.x-a.x);for(let s=16;s<d;s+=17){const x=a.x+(b.x-a.x)*s/d,y=a.y+(b.y-a.y)*s/d;g.save();g.translate(x,y);g.rotate(ang);g.fillStyle=s%34?'#665c43':'#73674c';g.fillRect(-4,-21,6,42);g.fillStyle='#292e28';g.fillRect(-2,-18,1,36);g.restore();}}
     }else{g.globalAlpha=.22;g.strokeStyle=p.light;g.lineWidth=3;for(const offset of[-14,14]){g.beginPath();route.forEach((a,i)=>i?g.lineTo(a.x,a.y+offset):g.moveTo(a.x,a.y+offset));g.stroke();}g.globalAlpha=1;}
+    }
     for(const d of w.decor){
       if(d.type<.16){g.save();g.translate(d.x,d.y);g.scale(1,.6);const gradient=g.createRadialGradient(0,0,1,0,0,d.r+8);gradient.addColorStop(0,'#252e2d');gradient.addColorStop(.5,p.dark);gradient.addColorStop(1,'transparent');g.fillStyle=gradient;g.beginPath();g.arc(0,0,d.r+8,0,TAU);g.fill();g.fillStyle=w.terrain==='winter'?'#8a9998':'#414f4b';g.globalAlpha=.65;g.beginPath();g.ellipse(0,1,d.r*.6,d.r*.35,0,0,TAU);g.fill();g.restore();}
       else if(d.type<.5){g.save();g.translate(d.x,d.y);g.rotate(d.a);g.strokeStyle=p.green;g.globalAlpha=.5;g.lineWidth=1.5;g.beginPath();for(let i=-2;i<=2;i++){g.moveTo(i*3,3);g.lineTo(i*5,-6-Math.abs(i)*2);}g.stroke();g.restore();}
