@@ -1,7 +1,8 @@
 /** Recorded firearm layer plus original synthesized ambience and interface cues. */
 import { WeaponAudio } from './weapon-audio.mjs';
+import { SCENE_BEDS, playSceneCue } from './scene-sound.mjs';
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-const MIN_INTERVAL = { hit: .09, explosion: .18, step: .16, reload: .12, radio: .35, click: .04, complete: .7 };
+const MIN_INTERVAL = { whistle: 1.5, order: .8, paper: .4, pencil: .4, 'radio-tune': 1, 'distant-shell': 3, train: 4, workshop: 2, clock: 1, footfall: 2, hit: .09, explosion: .18, step: .16, reload: .12, radio: .35, click: .04, complete: .7 };
 
 export class GameAudio {
   constructor(audioOptions = {}) {
@@ -14,6 +15,7 @@ export class GameAudio {
     this.destroyed = false;
     this.ambience = 'off';
     this.ambientNodes = [];
+    this.ambientTimer = null;
     this.activeNodes = new Set();
     this.lastSound = new Map();
     this.noiseBuffers = {};
@@ -96,7 +98,7 @@ export class GameAudio {
     source.start(now, Math.random() * availableOffset); source.stop(now + duration);
   }
 
-  tone({ delay = 0, duration = .1, from = 100, to = 55, gain = .12, type = 'sine' } = {}) {
+  tone({ delay = 0, duration = .1, from = 100, to = 55, gain = .12, type = 'sine', pan = 0, attack = .004 } = {}) {
     if (!this.context || !this.bus || this.destroyed) return;
     const now = this.context.currentTime + delay;
     const source = this.context.createOscillator(); source.type = type;
@@ -104,10 +106,11 @@ export class GameAudio {
     source.frequency.exponentialRampToValueAtTime(Math.max(12, to), now + duration);
     const envelope = this.context.createGain();
     envelope.gain.setValueAtTime(.0001, now);
-    envelope.gain.linearRampToValueAtTime(Math.max(.0001, gain), now + .004);
+    envelope.gain.linearRampToValueAtTime(Math.max(.0001, gain), now + Math.min(attack, duration * .3));
     envelope.gain.exponentialRampToValueAtTime(.0001, now + duration);
-    source.connect(envelope); envelope.connect(this.bus);
-    this.track(source, [envelope]); source.start(now); source.stop(now + duration + .01);
+    source.connect(envelope); const nodes=[envelope];
+    if(this.context.createStereoPanner&&pan){const panner=this.context.createStereoPanner();panner.pan.value=clamp(pan,-1,1);envelope.connect(panner);panner.connect(this.bus);nodes.push(panner);}else envelope.connect(this.bus);
+    this.track(source, nodes); source.start(now); source.stop(now + duration + .01);
   }
 
   sound(kind, volume = 1, detail = {}) {
@@ -121,6 +124,7 @@ export class GameAudio {
     this.lastSound.set(kind, now);
     const v = clamp(Number.isFinite(volume) ? volume : 1, 0, 1.2);
     if (!v) return;
+    if(playSceneCue(this,kind,v,detail))return;
     switch (kind) {
       case 'explosion':
         this.noise({ duration: .14, gain: .36 * v, cutoff: 3300 });
@@ -173,12 +177,13 @@ export class GameAudio {
   setMuted(value) { this.muted = !!value; if (this.muted) this.stopTransientSounds(); this.updateMaster(); }
 
   setAmbience(name = 'off') {
-    const next = ['menu', 'rain', 'snow', 'battle', 'off'].includes(name) ? name : 'off';
+    const next = ['menu', 'rain', 'snow', 'battle', 'off'].includes(name)||Object.hasOwn(SCENE_BEDS,name) ? name : 'off';
     if (next === this.ambience) return;
     this.ambience = next; this.rebuildAmbience();
   }
 
   stopAmbience() {
+    clearTimeout(this.ambientTimer);this.ambientTimer=null;
     for (const { source, nodes } of this.ambientNodes) {
       try { source.stop(); } catch { /* stopped already */ }
       try { source.disconnect(); } catch { /* disconnected already */ }
@@ -192,13 +197,13 @@ export class GameAudio {
     this.stopAmbience();
     if (this.ambience === 'off') return;
     const now = this.context.currentTime;
-    const rain = this.ambience === 'rain';
+    const rain = this.ambience === 'rain', preset=SCENE_BEDS[this.ambience];
     const source = this.context.createBufferSource();
-    source.buffer = this.noiseBuffers[rain ? 'white' : 'brown']; source.loop = true;
+    source.buffer = this.noiseBuffers[preset?.noise||(rain ? 'white' : 'brown')]; source.loop = true;
     const filter = this.context.createBiquadFilter(); filter.type = 'lowpass';
-    filter.frequency.value = rain ? 2100 : this.ambience === 'snow' ? 380 : 550;
+    filter.frequency.value = preset?.cutoff||(rain ? 2100 : this.ambience === 'snow' ? 380 : 550);
     const gain = this.context.createGain();
-    const level = rain ? .035 : this.ambience === 'menu' ? .025 : .065;
+    const level = preset?.level??(rain ? .035 : this.ambience === 'menu' ? .025 : .065);
     gain.gain.setValueAtTime(.0001, now); gain.gain.linearRampToValueAtTime(level, now + 1.4);
     source.connect(filter); filter.connect(gain); gain.connect(this.bus); source.start();
     this.ambientNodes.push({ source, nodes: [filter, gain] });
@@ -207,11 +212,20 @@ export class GameAudio {
     const depth = this.context.createGain(); depth.gain.value = level * .24;
     gust.connect(depth); depth.connect(gain.gain); gust.start();
     this.ambientNodes.push({ source: gust, nodes: [depth] });
+    this.scheduleAmbience();
+  }
+
+  scheduleAmbience(){
+    clearTimeout(this.ambientTimer);this.ambientTimer=null;
+    const preset=SCENE_BEDS[this.ambience];
+    if(!preset?.cue||this.paused||this.destroyed)return;
+    this.ambientTimer=setTimeout(()=>{this.ambientTimer=null;if(!this.paused&&!this.destroyed)this.sound(preset.cue,.38);this.scheduleAmbience();},preset.period);
+    this.ambientTimer.unref?.();
   }
 
   pause(value) {
     this.paused = !!value; this.updateMaster();
-    if (this.paused) this.stopTransientSounds();
+    if (this.paused){this.stopTransientSounds();clearTimeout(this.ambientTimer);this.ambientTimer=null;}else this.scheduleAmbience();
     if (!this.context || this.destroyed) return;
     // Keep tab-switch handling quiet; a later user gesture can always unlock again.
     try {

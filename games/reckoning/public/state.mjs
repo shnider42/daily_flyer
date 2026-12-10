@@ -1,7 +1,7 @@
 export const SAVE_KEY='dfe-reckoning-campaign-v1';
 export const SETTINGS_KEY='dfe-reckoning-settings-v1';
 export const DEFAULT_SETTINGS=Object.freeze({difficulty:'story',volume:.48,muted:false,touchOpacity:.38,touchScale:1,leftHanded:false,aimSensitivity:.65,reducedMotion:false,showTouch:false,textSize:1});
-export function freshCampaign(){return {version:1,chapterIndex:0,phase:'reading',completed:[],flags:{},decisions:[],encounters:[],visited:[],finished:false,startedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};}
+export function freshCampaign(){return {version:1,chapterIndex:0,phase:'reading',completed:[],flags:{},decisions:[],encounters:[],visited:[],storyPositions:{},finished:false,startedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};}
 export function normalizeSave(raw,chapterCount=30){
   if(!raw||raw.version!==1||typeof raw!=='object')return null;
   const s=freshCampaign();
@@ -12,6 +12,7 @@ export function normalizeSave(raw,chapterCount=30){
   s.visited=[...new Set(Array.isArray(raw.visited)?raw.visited.filter(x=>typeof x==='string').slice(0,100):[])];
   s.decisions=Array.isArray(raw.decisions)?raw.decisions.filter(d=>d&&typeof d.chapterId==='string'&&typeof d.optionId==='string'&&typeof d.label==='string').slice(-100):[];
   s.encounters=Array.isArray(raw.encounters)?raw.encounters.filter(d=>d&&typeof d.chapterId==='string').slice(-100):[];
+  s.storyPositions=Object.fromEntries(Object.entries(raw.storyPositions&&typeof raw.storyPositions==='object'?raw.storyPositions:{}).filter(([key,value])=>/^[a-z0-9-]+:(intro|aftermath)$/.test(key)&&Number.isInteger(value)&&value>=0&&value<100).slice(0,100));
   s.finished=raw.finished===true;
   s.startedAt=typeof raw.startedAt==='string'?raw.startedAt:s.startedAt;
   s.updatedAt=typeof raw.updatedAt==='string'?raw.updatedAt:s.updatedAt;

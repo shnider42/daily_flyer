@@ -2,7 +2,7 @@
 // No source text or survivor testimony is presented as invented dialogue.
 export const CAMPAIGN_META = {
   title: 'THE LONG RECKONING',
-  version: '1.2.0',
+  version: '1.3.0',
   subtitle: 'A soldier. Two wars. The decisions between them.',
   years: '1918–1945',
   protagonist: 'Karl Adler, born in 1900. A German recruit in 1918, an electrician between the wars, and a reserve signals soldier in 1939.',
@@ -12,6 +12,11 @@ export const CAMPAIGN_META = {
 };
 
 export const SOURCES = [
+  { id: 'spring-1918', title: 'German Spring Offensive 1918', institution: 'National Records of Scotland', url: 'https://nrscotland.gov.uk/learning-and-events/first-world-war/german-spring-offensive-1918/' },
+  { id: 'aisne-1918', title: 'Lance-Corporal Talbot Mohan: the Aisne offensive, May 1918', institution: 'National Army Museum', url: 'https://ww1.nam.ac.uk/stories/lance-corporal-talbot-mohan/' },
+  { id: 'meuse-argonne', title: 'Final Allied offensive of World War I decided fate of Europe', institution: 'U.S. Army Center of Military History / Army News Service', url: 'https://www.army.mil/article/212491/final_allied_offensive_of_world_war_i_decided_fate_of_europe' },
+  { id: 'us-entry', title: 'America Enters the Great War', institution: 'National Archives, United States', url: 'https://www.archives.gov/publications/prologue/2017/spring/wwi-america-enters' },
+  { id: 'american-combat', title: 'Into the Fight, April–June 1918', institution: 'U.S. Army Center of Military History', url: 'https://history.army.mil/Publications/Publications-Catalog/Into-the-Fight/' },
   { id: 'michael', title: 'Operation Michael: The German Offensive of March 21 1918', institution: 'Australian War Memorial', url: 'https://www.awm.gov.au/visit/exhibitions/1918/battles/michael' },
   { id: 'amiens', title: 'The Battle of Amiens: 8 August 1918', institution: 'Australian War Memorial', url: 'https://www.awm.gov.au/visit/exhibitions/1918/battles/amiens' },
   { id: 'armistice', title: 'Cabinet meeting minutes, 11 November 1918', institution: 'The National Archives, UK', url: 'https://www.nationalarchives.gov.uk/explore-the-collection/stories/cabinet-meeting-11-November-1918/' },
@@ -46,177 +51,973 @@ export const ACTS = [
 
 export const CHAPTERS = [
   {
-    id: 'last-offensive', year: 1918, date: '21 March 1918', act: 'last-war', title: 'The last offensive', location: 'Western Front · a fictional sector near Saint-Quentin', kind: 'combat',
-    summary: 'Eighteen years old. A field telephone, a rifle, and a promise that this offensive will end the war.',
-    scenes: [
-      { speaker: 'Karl', text: 'The boots belonged to someone else. His name is still inside the left one. The lieutenant points west and says the line has broken. For an hour I believe that means the war has broken with it.' },
-      { speaker: 'Jakob Stein', text: 'Keep the wire out of the water. If we lose the telephone, headquarters will keep moving little flags while we wait here for orders that cannot reach us.' },
-      { speaker: 'Narrator', text: 'Karl Adler is a fictional eighteen-year-old recruit. His first task is small enough to understand: reach the forward relay. The battle around him is not. Move between cover, watch the approaches, and do not mistake a clear trench for a clear field.' },
+    "id": "last-offensive",
+    "year": 1918,
+    "date": "April 1918",
+    "act": "last-war",
+    "title": "Under orders",
+    "location": "Somme sector · a fictional German trench",
+    "kind": "combat",
+    "summary": "A long trench, too many men, and one voice trying to carry above the guns.",
+    "scenes": [
+      {
+        "speaker": "Karl",
+        "heading": "Someone else’s boots",
+        "text": "The boots still have another man’s name inside. A runner squeezes past me. Then a stretcher. Then a box of cartridges. There is hardly room to turn, and everyone seems to know where he belongs except me.",
+        "stage": "parapet",
+        "cue": "distant-shell"
+      },
+      {
+        "speaker": "Feldwebel Weber",
+        "heading": "Listen for your name",
+        "text": "Adler. Centre bay. British infantry are moving beyond the orchard; French troops have been reported on the right. Watch your section and stay down between shots. You move when I give the order.",
+        "stage": "orders"
+      },
+      {
+        "speaker": "Jakob Stein",
+        "heading": "A face in the traffic",
+        "text": "I am carrying messages along the trench. If you see me run, it does not mean you should follow. Listen to Weber. We will find each other when this is over.",
+        "stage": "letter",
+        "cue": "paper"
+      },
+      {
+        "speaker": "Ernst",
+        "heading": "The next bay",
+        "text": "Over here, Adler. Remember to work the bolt. You have time to do it properly. It only feels as though you haven’t.",
+        "stage": "parapet"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "No view of the battle",
+        "text": "I can see a strip of wet ground and the man beside me. Somewhere beyond it, headquarters has a map. Here, I wait for Weber to say my name again.",
+        "stage": "map"
+      }
     ],
-    facts: [{ text: 'Operation Michael began on 21 March 1918. German forces sought a decisive breakthrough before growing American strength changed the balance on the Western Front. Initial gains did not produce the hoped-for victory.', sourceIds: ['michael'] }],
-    sourceIds: ['michael'], reflection: 'How much of a battle can a person see from one trench?',
-    mission: { id: 'wire-1918', terrain: 'trench', mode: 'advance', seed: 191801, enemyCount: 5, artillery: 0.2, weather: 'rain', title: 'Reach the forward relay', objective: 'Move through the trench approaches and reach the marked relay. Use cover and keep the squad together.', weapon: 'rifle' },
-    debrief: ['The relay answers. The achievement is real and local: a message can get through. The war has not been won.', 'Jakob gives Karl a dry envelope for his notebook. “Write what you saw,” he says. “Someone will tell you what it meant later.”'],
+    "facts": [
+      {
+        "text": "Germany launched its major spring offensives in March 1918. Fighting spread across the British and French fronts; German troops also had to defend the flanks of their advances. This local trench defense is fictional, not a reconstruction of a named Allied offensive.",
+        "sourceIds": [
+          "spring-1918"
+        ]
+      }
+    ],
+    "sourceIds": [
+      "spring-1918"
+    ],
+    "reflection": "What can obedience tell you about the purpose of an order?",
+    "mission": {
+      "id": "wire-1918",
+      "operation": "trench-defense",
+      "terrain": "trench",
+      "mode": "hold",
+      "seed": 191804,
+      "enemyCount": 18,
+      "artillery": 0.23,
+      "weather": "rain",
+      "title": "Hold your place in the line",
+      "objective": "You are a rifleman under Feldwebel Weber’s orders. Survive the attack, respond to his directions, and fall back when released. The other soldiers act independently; you do not command a squad yet.",
+      "weapon": "rifle",
+      "boltCycle": 1.35,
+      "reloadTime": 3.6,
+      "squadSize": 0,
+      "commandRole": "rifleman",
+      "npcCommander": "Feldwebel Weber",
+      "enemyLabel": "British and French infantry",
+      "completionText": "The local attack has been held off. Weber releases the surviving men to the support trench."
+    },
+    "debrief": [
+      "Weber counts the men who reach the support trench. Karl waits until Jakob and Ernst answer before he remembers to answer for himself. The position has held. It has cost more than the word “held” can contain.",
+      "Jakob gives him a dry envelope for his notebook. “Write what you saw,” he says. “Someone will tell you what it meant later.”"
+    ],
+    "presentation": {
+      "setting": "trench",
+      "motif": "A place in the line",
+      "kicker": "April 1918 · No command of your own",
+      "ambience": "trench"
+    }
   },
   {
-    id: 'through-mist', year: 1918, date: '8 August 1918', act: 'last-war', title: 'Through the mist', location: 'Near Amiens · fictional German position', kind: 'combat',
-    summary: 'The sound reaches the trench before the tanks. Yesterday’s map no longer describes the ground.',
-    scenes: [
-      { speaker: 'Narrator', text: 'Summer has not delivered the victory promised in March. Now an Allied attack is moving through the mist. Telephone lines fall silent one after another. Karl can see a wounded runner at the edge of the ruined lane.' },
-      { speaker: 'Karl', text: 'I keep waiting for an officer to make the confusion stop. Jakob takes the telephone from my hand. There is nobody at the other end. He points at the runner instead.' },
-      { speaker: 'Jakob Stein', text: 'We cannot hold this road. We can get him off it. Those are different things.' },
+    "id": "through-mist",
+    "year": 1918,
+    "date": "27 May 1918",
+    "act": "last-war",
+    "title": "Across the wire",
+    "location": "Aisne sector · a fictional assault near the Chemin des Dames",
+    "kind": "combat",
+    "summary": "Three names on separate orders. The same trench marked at the far end of each route.",
+    "scenes": [
+      {
+        "speaker": "Narrator",
+        "heading": "Before the signal",
+        "text": "Weeks later, the battalion is moved south. Men wait shoulder to shoulder below the firestep. Beyond the parapet, broken wire and shell holes interrupt the route to the opposing trench.",
+        "stage": "parapet",
+        "cue": "distant-shell"
+      },
+      {
+        "speaker": "Feldwebel Weber",
+        "heading": "One objective, three approaches",
+        "text": "Adler takes the centre approach. Stein, the left. Ernst, the right. Follow the men assigned to your route. When the forward trench is secured, report at the captured junction. Do not leave early. Wait for the whistle.",
+        "stage": "orders",
+        "cue": "paper"
+      },
+      {
+        "speaker": "Jakob Stein",
+        "heading": "A meeting place",
+        "text": "The junction. If the sign is gone, look for the split timber beside the dugout. That is where we meet.",
+        "stage": "map"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "The space above us",
+        "text": "I can see the whistle against Weber’s coat. Nobody looks at his face now. The waiting has become a thing with weight.",
+        "stage": "whistle"
+      }
     ],
-    facts: [{ text: 'The Allied attack at Amiens began on 8 August 1918. Australian and Canadian formations played leading roles, with infantry, tanks, aircraft, and artillery working together. Mist helped conceal the attack.', sourceIds: ['amiens'] }],
-    sourceIds: ['amiens'], reflection: 'When a report says “the line held,” whose experience has it left out?',
-    mission: { id: 'amiens-runner', terrain: 'trench', mode: 'rescue', seed: 191808, enemyCount: 6, artillery: 0.38, weather: 'rain', title: 'Bring the runner back', objective: 'Reach the wounded runner and return to the extraction point. Moving out of sight is safer than standing in the road.', weapon: 'rifle' },
-    debrief: ['The retreat does not look like a betrayal from inside it. It looks like exhausted people trying to leave a position they cannot defend.', 'Karl records the date. Years later, this page will sit beside speeches claiming that the army had never really been beaten.'],
+    "facts": [
+      {
+        "text": "The German offensive on the Aisne began on 27 May 1918 against French and British positions along the Chemin des Dames. It gained substantial ground without producing a decisive end to the war. Karl’s routes, captured junction and comrades are invented.",
+        "sourceIds": [
+          "aisne-1918"
+        ]
+      }
+    ],
+    "sourceIds": [
+      "aisne-1918"
+    ],
+    "reflection": "When you finally reach the place marked on the map, what has the map failed to record?",
+    "mission": {
+      "id": "amiens-runner",
+      "operation": "trench-assault",
+      "terrain": "trench",
+      "mode": "advance",
+      "seed": 191805,
+      "enemyCount": 22,
+      "artillery": 0.26,
+      "weather": "clear",
+      "title": "Reach the captured junction",
+      "objective": "Wait for Weber’s whistle, advance with the soldiers on your approach, and help secure the enemy trench. Jakob and Ernst have separate assignments. Meet them at the junction after it is taken.",
+      "weapon": "rifle",
+      "boltCycle": 1.35,
+      "reloadTime": 3.6,
+      "squadSize": 0,
+      "commandRole": "rifleman",
+      "npcCommander": "Feldwebel Weber",
+      "enemyLabel": "French and British defenders",
+      "completionText": "The trench junction is secured. Karl, Jakob and Ernst finally arrive at the same position."
+    },
+    "debrief": [
+      "Jakob is already at the split timber. Ernst arrives from the other end of the trench. For the first time that morning, the three men can speak without shouting across a distance.",
+      "Someone changes a mark on a map. Karl looks at a cup left on the firestep and realizes that, an hour ago, another soldier was waiting here for orders of his own."
+    ],
+    "presentation": {
+      "setting": "assault",
+      "motif": "The whistle and the waiting",
+      "kicker": "27 May 1918 · Separate assignments",
+      "ambience": "assault"
+    }
   },
   {
-    id: 'until-eleven', year: 1918, date: '11 November 1918', act: 'last-war', title: 'Until eleven', location: 'Western Front · fictional withdrawal route', kind: 'combat',
-    summary: 'An armistice is signed. The hours before it takes effect are still dangerous.',
-    scenes: [
-      { speaker: 'Karl', text: 'Someone says eleven. Someone else says the message is a trick. The number passes along the trench without anything attached to it: eleven, eleven, eleven.' },
-      { speaker: 'Jakob Stein', text: 'Take this to the men by the orchard. Tell them to come back. Do not spend the last morning trying to make the last morning matter.' },
-      { speaker: 'Narrator', text: 'This encounter is an invented local withdrawal, not a reconstruction of a named battle. Reach the fallback position. When the fighting ends, Karl will be alive, eighteen, and unable to explain what survival has made him.' },
+    "id": "until-eleven",
+    "year": 1918,
+    "date": "26 September 1918",
+    "act": "last-war",
+    "title": "Three names",
+    "location": "Meuse–Argonne sector · a fictional village position",
+    "kind": "combat",
+    "summary": "Karl is given command of two men. The order is to hold a square while the company withdraws.",
+    "scenes": [
+      {
+        "speaker": "Narrator",
+        "heading": "A vacancy in the line",
+        "text": "The summer gains are gone. Orders send the survivors east to another part of the front. In a damaged village, Weber unfolds a list with more names crossed out than Karl wants to count.",
+        "stage": "map",
+        "cue": "paper"
+      },
+      {
+        "speaker": "Feldwebel Weber",
+        "heading": "Acting section leader",
+        "text": "The lieutenant has put you in charge, Adler. Stein and Ernst are with you. Hold the square until the company clears the road. Keep them together. When the withdrawal order comes, bring them back.",
+        "stage": "orders"
+      },
+      {
+        "speaker": "Ernst",
+        "heading": "Across the square",
+        "text": "Americans. Look at the men coming through the lane. We have been reading about them for a year. These are the first I have seen this close.",
+        "stage": "window",
+        "cue": "distant-shell"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "The order in my hand",
+        "text": "They do not look like the caricatures in the papers. They look tired, and careful, and alive. I fold the order so I can still see the three names written beneath it.",
+        "stage": "letter"
+      },
+      {
+        "speaker": "Jakob Stein",
+        "heading": "What command means",
+        "text": "Tell us where you need us, Karl. And tell us when it is time to go.",
+        "stage": "orders"
+      }
     ],
-    facts: [{ text: 'The Armistice was signed at 5 a.m. on 11 November 1918 and took effect at 11 a.m. British War Cabinet minutes recorded both times that morning. It stopped fighting on the Western Front; the peace settlement followed later.', sourceIds: ['armistice'] }],
-    sourceIds: ['armistice'], reflection: 'What becomes of a promise of victory when the guns stop?',
-    mission: { id: 'last-morning', terrain: 'ruins', mode: 'withdraw', seed: 191811, enemyCount: 5, artillery: 0.2, weather: 'clear', title: 'Reach the fallback position', objective: 'Carry the message to the marked position and withdraw. You do not need to defeat every opponent.', weapon: 'rifle' },
-    debrief: ['For a moment the quiet feels like a fault in Karl’s hearing. Then a bird calls. There is nothing grand to say.', 'Jakob writes his home address in Karl’s notebook. They promise to visit. Neither knows what sort of country will be waiting.'],
+    "facts": [
+      {
+        "text": "The American First Army opened the Meuse–Argonne offensive on 26 September 1918 against extensive German defenses. It formed part of the wider Allied offensives that continued until the Armistice. The village defense and Karl’s acting command are fictional.",
+        "sourceIds": [
+          "meuse-argonne"
+        ]
+      },
+      {
+        "text": "The United States declared war on Germany on 6 April 1917. American forces had fought before September 1918. This chapter depicts Karl’s first personal encounter with them, not their arrival in the war.",
+        "sourceIds": [
+          "us-entry",
+          "american-combat"
+        ]
+      },
+      {
+        "text": "The Armistice was signed early on 11 November 1918 and took effect at 11 a.m. The November scenes after this action are separated from the September battle by an explicit jump in time.",
+        "sourceIds": [
+          "armistice"
+        ]
+      }
+    ],
+    "sourceIds": [
+      "meuse-argonne",
+      "us-entry",
+      "american-combat",
+      "armistice"
+    ],
+    "reflection": "What are you responsible for once other people must follow your decisions?",
+    "mission": {
+      "id": "last-morning",
+      "operation": "village-command",
+      "terrain": "village",
+      "mode": "hold",
+      "seed": 191809,
+      "enemyCount": 20,
+      "artillery": 0.22,
+      "weather": "clear",
+      "title": "Hold the square, then bring them back",
+      "objective": "You now command Jakob and Ernst. Hold the village position while the company withdraws, use Hold and Regroup to direct your squad, and leave together when Weber gives the fallback order.",
+      "weapon": "rifle",
+      "boltCycle": 1.35,
+      "reloadTime": 3.6,
+      "squadSize": 2,
+      "commandRole": "acting squad leader",
+      "npcCommander": "Feldwebel Weber",
+      "companionNames": [
+        "Jakob Stein",
+        "Ernst"
+      ],
+      "enemyLabel": "American infantry",
+      "completionText": "The squad reaches the fallback position. The Americans continue advancing; the war does not end with this local action."
+    },
+    "debrief": [
+      "Karl brings the order back with the names still visible. He has held the square long enough for others to leave. He cannot make that achievement answer the question of what any of them are still fighting to obtain.",
+      "The days after the square become weeks of retreat. Jakob and Ernst remain with Karl. He learns their silences as well as their voices; each new order leaves less room for an explanation."
+    ],
+    "presentation": {
+      "setting": "village",
+      "motif": "A command written in pencil",
+      "kicker": "26 September 1918 · First command",
+      "ambience": "village"
+    },
+    "aftermath": [
+      {
+        "speaker": "Feldwebel Weber",
+        "heading": "A different order",
+        "text": "Eleven o’clock. Pass it to the next position. No firing after eleven. Make sure they have heard you.",
+        "stage": "orders",
+        "cue": "paper",
+        "date": "11 November 1918 · before 11:00",
+        "location": "Western Front · a later fictional position",
+        "setting": "trench",
+        "ambience": "trench"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "Eleven",
+        "text": "For a moment the quiet feels like a fault in my hearing. Then a bird calls. Nobody cheers in our part of the trench. I put my hand on the rifle and leave it there.",
+        "stage": "silence",
+        "cue": "silence",
+        "date": "11 November 1918 · 11:00",
+        "setting": "trench",
+        "ambience": "quiet"
+      },
+      {
+        "speaker": "Jakob Stein",
+        "heading": "An address to keep",
+        "text": "My shop is only a room behind my uncle’s. Come anyway. Bring the notebook. I want us to remember the same war when people start explaining it to us.",
+        "stage": "letter",
+        "cue": "paper",
+        "date": "November 1918 · the journey home",
+        "setting": "station",
+        "ambience": "quiet"
+      }
+    ]
   },
   {
-    id: 'terms', year: 1919, date: '28 June 1919', act: 'between', title: 'Terms of peace', location: 'Germany · Karl’s kitchen table', kind: 'story',
-    summary: 'A treaty, a veteran’s notebook, and a handbill offer three explanations for the same defeat.',
-    scenes: [
-      { speaker: 'Narrator', text: 'Karl has become an apprentice electrician. His rifle is gone; the nightmares have not followed it. On the kitchen table lie newspaper summaries of the treaty and a political handbill blaming enemies at home for the defeat.' },
-      { speaker: 'Karl', text: 'The restrictions make me angry. The handbill offers somewhere convenient to put the anger. Then I open the page about Amiens. I remember broken lines, empty stores, and the runner in the road.' },
-      { speaker: 'Marta Adler', text: 'You can dislike the peace and still refuse a lie about the war. Jakob was in that trench with you. What does their story make him?' },
+    "id": "terms",
+    "year": 1919,
+    "date": "28 June 1919",
+    "act": "between",
+    "title": "Terms of peace",
+    "location": "Germany · Karl’s kitchen table",
+    "kind": "story",
+    "summary": "On the kitchen table: a treaty, a handbill, and the notebook Karl brought home.",
+    "scenes": [
+      {
+        "speaker": "Narrator",
+        "heading": "The things he brought back",
+        "text": "Karl has found work as an apprentice electrician. His old equipment is in a box beneath the table. The notebook is beside Marta’s cup. A handbill has arrived with the newspaper.",
+        "stage": "table",
+        "cue": "paper"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "An explanation that asks so little",
+        "text": "The treaty’s restrictions make me angry. The handbill says we were betrayed at home. It gives the anger an address and asks me to forget the road out of that village.",
+        "stage": "letter"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "Three names, still in pencil",
+        "text": "I open the September page. Jakob. Ernst. Adler. I remember the company withdrawing behind us. Nobody on that road believed we were an unbeaten army.",
+        "stage": "ledger",
+        "cue": "pencil"
+      },
+      {
+        "speaker": "Marta Adler",
+        "heading": "Keep the evidence",
+        "text": "You can dislike the peace and still refuse a lie about the war. Jakob was there with you. What does their story make him?",
+        "stage": "table"
+      }
     ],
-    facts: [
-      { text: 'The Treaty of Versailles was signed on 28 June 1919. It limited Germany’s army to 100,000 volunteers and restricted military equipment and deployment.', sourceIds: ['military-timeline'] },
-      { text: 'The “stab-in-the-back” story falsely blamed internal enemies for defeat. German military leaders had themselves sought peace after recognizing that the war could not be won.', sourceIds: ['military-timeline'] },
+    "facts": [
+      {
+        "text": "The Treaty of Versailles was signed on 28 June 1919. It limited Germany’s army to 100,000 volunteers and restricted military equipment and deployment.",
+        "sourceIds": [
+          "military-timeline"
+        ]
+      },
+      {
+        "text": "The “stab-in-the-back” story falsely blamed internal enemies for defeat. German military leaders had themselves sought peace after recognizing that the war could not be won.",
+        "sourceIds": [
+          "military-timeline"
+        ]
+      }
     ],
-    sourceIds: ['military-timeline'], reflection: 'Does an explanation become more credible because it protects your pride?',
-    decision: { prompt: 'Marta asks what should happen to the papers.', options: [
-      { id: 'keep-notebook', label: 'Keep the notebook and Jakob’s letters together.', consequence: 'The account written in 1918 stays available when later stories try to replace it.', remember: 'preserveLetters', value: true },
-      { id: 'close-box', label: 'Put the notebook away. Stop discussing the war.', consequence: 'Karl avoids an argument. The memories remain, but the household stops consulting them.', remember: 'preserveLetters', value: false },
-    ] },
-    debrief: ['Resentment is an emotion, not a historical explanation. The treaty does not make the choices of the following years inevitable.'],
+    "sourceIds": [
+      "military-timeline"
+    ],
+    "reflection": "Does an explanation become more credible because it protects your pride?",
+    "decision": {
+      "prompt": "Marta asks what should happen to the papers.",
+      "options": [
+        {
+          "id": "keep-notebook",
+          "label": "Keep the notebook and Jakob’s letters together.",
+          "consequence": "The account written in 1918 stays available when later stories try to replace it.",
+          "remember": "preserveLetters",
+          "value": true
+        },
+        {
+          "id": "close-box",
+          "label": "Put the notebook away. Stop discussing the war.",
+          "consequence": "Karl avoids an argument. The memories remain, but the household stops consulting them.",
+          "remember": "preserveLetters",
+          "value": false
+        }
+      ]
+    },
+    "debrief": [
+      "Resentment is an emotion, not a historical explanation. The treaty does not make the choices of the following years inevitable."
+    ],
+    "presentation": {
+      "setting": "kitchen",
+      "motif": "Three accounts of the same defeat",
+      "kicker": "28 June 1919 · At home",
+      "ambience": "kitchen"
+    }
   },
   {
-    id: 'bread-and-wire', year: 1923, date: 'Autumn 1923', act: 'between', title: 'Bread and copper wire', location: 'Germany · the Adler household', kind: 'activity',
-    summary: 'A day’s pay arrives in a bundle. By evening it buys less than it did at noon.',
-    scenes: [
-      { speaker: 'Marta Adler', text: 'There is bread to buy, coal to find, and a customer who will pay for the repair if we bring our own wire. Every choice leaves something for tomorrow. Tomorrow has become an expensive word.' },
-      { speaker: 'Karl', text: 'Jakob’s shop is struggling too. We trade a repair for a bound ledger. Inside its front cover he has written the names of people who owe him money and people he will not charge.' },
-      { speaker: 'Narrator', text: 'Plan one household errand using abstract supply tokens. These are not historical prices. There is no ideal family budget hidden in the puzzle and no penalty for skipping it.' },
+    "id": "bread-and-wire",
+    "year": 1923,
+    "date": "Autumn 1923",
+    "act": "between",
+    "title": "Bread and copper wire",
+    "location": "Germany · the Adler household",
+    "kind": "activity",
+    "summary": "Bread for today, coal for tonight, wire for tomorrow’s work. The money will not wait.",
+    "scenes": [
+      {
+        "speaker": "Marta Adler",
+        "heading": "Before the price changes",
+        "text": "Buy the bread first. If there is coal, ask what they want for it. The repair customer will pay, but only if we bring the wire.",
+        "stage": "table",
+        "cue": "paper"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "A bundle instead of a wage",
+        "text": "I carry my pay home in paper. By the time I reach the kitchen, Marta has crossed out the figures she wrote at noon.",
+        "stage": "ledger",
+        "cue": "pencil"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "The ledger from Jakob’s shop",
+        "text": "Jakob trades a bound ledger for an electrical repair. Inside the cover are two lists: people who owe him money, and people he will not charge.",
+        "stage": "letter"
+      },
+      {
+        "speaker": "Narrator",
+        "heading": "One errand",
+        "text": "Choose supplies with six abstract tokens. These are not historical prices, and there is no perfect answer hidden in the exercise. You can skip it and continue.",
+        "stage": "table"
+      }
     ],
-    facts: [{ text: 'Germany’s inflation became extreme in 1923, destroying much of the value of ordinary savings and wages. This crisis was distinct from the Great Depression that began in 1929.', sourceIds: ['inflation', 'weimar'] }],
-    sourceIds: ['inflation', 'weimar'], reflection: 'Who benefits when a complicated crisis is given one convenient scapegoat?',
-    activity: { type: 'ration', title: 'One household errand', instructions: 'Choose supplies within six tokens. The tokens are a game abstraction, not real prices. You may continue with any affordable selection or skip the activity.', budget: 6, items: [
-      { id: 'bread', label: 'Bread for the table', cost: 2 },
-      { id: 'coal', label: 'Coal for the stove', cost: 3 },
-      { id: 'wire', label: 'Wire for a paid repair', cost: 2 },
-      { id: 'postage', label: 'Postage to relatives', cost: 1 },
-    ] },
-    debrief: ['The household carries on. Practical skill, neighbors, work, and compromise matter more today than a speech.', 'The activity models a difficult choice, not the full economics of hyperinflation. Nothing about scarcity makes persecution a solution.'],
+    "facts": [
+      {
+        "text": "Germany’s inflation became extreme in 1923, destroying much of the value of ordinary savings and wages. This crisis was distinct from the Great Depression that began in 1929.",
+        "sourceIds": [
+          "inflation",
+          "weimar"
+        ]
+      }
+    ],
+    "sourceIds": [
+      "inflation",
+      "weimar"
+    ],
+    "reflection": "Who benefits when a complicated crisis is given one convenient scapegoat?",
+    "activity": {
+      "type": "ration",
+      "title": "One household errand",
+      "instructions": "Choose supplies within six tokens. The tokens are a game abstraction, not real prices. You may continue with any affordable selection or skip the activity.",
+      "budget": 6,
+      "items": [
+        {
+          "id": "bread",
+          "label": "Bread for the table",
+          "cost": 2
+        },
+        {
+          "id": "coal",
+          "label": "Coal for the stove",
+          "cost": 3
+        },
+        {
+          "id": "wire",
+          "label": "Wire for a paid repair",
+          "cost": 2
+        },
+        {
+          "id": "postage",
+          "label": "Postage to relatives",
+          "cost": 1
+        }
+      ]
+    },
+    "debrief": [
+      "The household carries on. Practical skill, neighbors, work, and compromise matter more today than a speech.",
+      "The activity models a difficult choice, not the full economics of hyperinflation. Nothing about scarcity makes persecution a solution."
+    ],
+    "presentation": {
+      "setting": "kitchen",
+      "motif": "The household ledger",
+      "kicker": "Autumn 1923 · An ordinary errand",
+      "ambience": "kitchen"
+    }
   },
   {
-    id: 'years-between', year: 1932, date: '1924–1932', act: 'between', title: 'The years between', location: 'Germany · workshop and street', kind: 'story',
-    summary: 'Recovery gives way to another crisis. The loudest voices promise that uncertainty can be abolished.',
-    scenes: [
-      { speaker: 'Narrator', text: 'There are good years between the bad ones: a regular wage, a rented workshop, evenings when Karl thinks about something other than money. Then customers stop ordering. The radio carries news of another failed negotiation and another street confrontation.' },
-      { speaker: 'Karl', text: 'At the veterans’ table, Ernst says a strong government would get things moving. He talks about work and respect. When he talks about who should be excluded, I change the subject and count that as disagreement.' },
-      { speaker: 'Marta Adler', text: 'You hear the promise because it concerns you. Ruth hears the threat because it concerns her. They are in the same speech.' },
+    "id": "years-between",
+    "year": 1932,
+    "date": "1924–1932",
+    "act": "between",
+    "title": "The years between",
+    "location": "Germany · workshop and street",
+    "kind": "story",
+    "summary": "A lit workshop window. Then fewer customers. Then the table where old comrades meet.",
+    "scenes": [
+      {
+        "speaker": "Karl",
+        "heading": "1926 · Open until late",
+        "text": "For a while, work is regular. We rent a workshop. In the evening I leave the lamp burning above the bench because I can afford to finish tomorrow.",
+        "stage": "window",
+        "cue": "workshop"
+      },
+      {
+        "speaker": "Narrator",
+        "heading": "1930 · No new orders",
+        "text": "Customers put off repairs. The spaces between entries in the ledger grow longer. The street outside becomes louder.",
+        "stage": "ledger",
+        "cue": "pencil"
+      },
+      {
+        "speaker": "Ernst",
+        "heading": "1932 · The veterans’ table",
+        "text": "We need somebody who will get things moving. Work. Respect. A government that can make a decision.",
+        "stage": "table"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "The part I let pass",
+        "text": "When Ernst starts naming the people he thinks should be excluded, I ask about something else. I go home telling myself that I disagreed.",
+        "stage": "street"
+      },
+      {
+        "speaker": "Marta Adler",
+        "heading": "The same speech",
+        "text": "You hear the promise because it concerns you. Ruth hears the threat because it concerns her. They are in the same speech.",
+        "stage": "window"
+      }
     ],
-    facts: [{ text: 'Weimar Germany experienced a period of relative stabilization in the mid-1920s before the Depression. Nazi gains also depended on propaganda, political violence, conservative political deals, and choices by institutions and individuals.', sourceIds: ['weimar', 'rise'] }],
-    sourceIds: ['weimar', 'rise'], reflection: 'Can you accept the part of a movement that benefits you without helping the rest?',
-    decision: { prompt: 'Ernst asks Karl to repeat a story he heard at the meeting.', options: [
-      { id: 'check-story', label: 'Ask where it came from before repeating it.', consequence: 'Karl begins keeping claims and evidence on separate pages of the ledger.', remember: 'verifyNews', value: true },
-      { id: 'let-pass', label: 'Let it pass. Avoid an argument with an old comrade.', consequence: 'The room treats Karl’s silence as agreement. He has made his own evening easier.', remember: 'verifyNews', value: false },
-    ] },
-    debrief: ['The next change does not arrive as an inevitable final scene. People make decisions, institutions give way, and chances to resist narrow.'],
+    "facts": [
+      {
+        "text": "Weimar Germany experienced a period of relative stabilization in the mid-1920s before the Depression. Nazi gains also depended on propaganda, political violence, conservative political deals, and choices by institutions and individuals.",
+        "sourceIds": [
+          "weimar",
+          "rise"
+        ]
+      }
+    ],
+    "sourceIds": [
+      "weimar",
+      "rise"
+    ],
+    "reflection": "Can you accept the part of a movement that benefits you without helping the rest?",
+    "decision": {
+      "prompt": "Ernst asks Karl to repeat a story he heard at the meeting.",
+      "options": [
+        {
+          "id": "check-story",
+          "label": "Ask where it came from before repeating it.",
+          "consequence": "Karl begins keeping claims and evidence on separate pages of the ledger.",
+          "remember": "verifyNews",
+          "value": true
+        },
+        {
+          "id": "let-pass",
+          "label": "Let it pass. Avoid an argument with an old comrade.",
+          "consequence": "The room treats Karl’s silence as agreement. He has made his own evening easier.",
+          "remember": "verifyNews",
+          "value": false
+        }
+      ]
+    },
+    "debrief": [
+      "The next change does not arrive as an inevitable final scene. People make decisions, institutions give way, and chances to resist narrow."
+    ],
+    "presentation": {
+      "setting": "workshop",
+      "motif": "Years measured in work orders",
+      "kicker": "1924–1932 · Work returns, then recedes",
+      "ambience": "workshop"
+    }
   },
   {
-    id: 'appointment', year: 1933, date: '30 January 1933', act: 'between', title: 'The appointment', location: 'Germany · outside the workshop', kind: 'story',
-    summary: 'Karl is thirty-three. The new chancellor promises order. A friend asks what that order will cost.',
-    scenes: [
-      { speaker: 'Fictional radio summary', text: 'The announcer presents the new government as the end of paralysis and the beginning of national renewal. This is a fictional paraphrase of the message’s appeal, not an archival broadcast.' },
-      { speaker: 'Karl', text: 'I want the work orders to come back. I want Marta to stop counting coins under the table. For a few minutes, wanting those things feels the same as believing the announcer.' },
-      { speaker: 'Ruth Stein', text: 'My pupils asked whether I would still be their teacher. Children do not invent that question by themselves. Please do not tell me to wait and see as though waiting costs us the same thing.' },
+    "id": "appointment",
+    "year": 1933,
+    "date": "30 January 1933",
+    "act": "between",
+    "title": "The appointment",
+    "location": "Germany · outside the workshop",
+    "kind": "story",
+    "summary": "A voice from the radio promises renewal. Ruth arrives carrying her employment papers.",
+    "scenes": [
+      {
+        "speaker": "Fictional radio summary",
+        "heading": "A promise through the speaker",
+        "text": "The announcer presents the new government as an end to paralysis and a beginning of national renewal. This is an invented summary of the message’s appeal, not an archival broadcast.",
+        "stage": "radio",
+        "cue": "radio"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "What I want to hear",
+        "text": "I want the work orders to come back. I want Marta to stop counting coins. For a few minutes, wanting those things feels the same as believing the announcer.",
+        "stage": "ledger"
+      },
+      {
+        "speaker": "Ruth Stein",
+        "heading": "At the workshop door",
+        "text": "My pupils asked whether I would still be their teacher. Children do not invent that question by themselves. Please do not tell me to wait and see.",
+        "stage": "window",
+        "cue": "door"
+      },
+      {
+        "speaker": "Ruth Stein",
+        "heading": "A small request",
+        "text": "Will you keep a copy of these papers? Somewhere outside the school. I would rather ask while it is still a small request.",
+        "stage": "letter",
+        "cue": "paper"
+      }
     ],
-    facts: [{ text: 'President Paul von Hindenburg appointed Hitler chancellor on 30 January 1933. Hitler was not directly elected dictator. Nazi leaders used their position, terror, and the dismantling of legal protections to establish dictatorship.', sourceIds: ['rise'] }],
-    sourceIds: ['rise'], reflection: 'What is the difference between hoping a government succeeds and trusting what it says?',
-    decision: { prompt: 'Ruth asks Karl to keep a copy of her employment papers.', options: [
-      { id: 'keep-papers', label: 'Make a copy and keep it at the workshop.', consequence: 'Ruth chooses what to share. Karl agrees to preserve a record outside her workplace.', remember: 'helpCoworker', value: true },
-      { id: 'decline-papers', label: 'Say that official papers are best left with officials.', consequence: 'Ruth takes the papers elsewhere. Karl has declined a small request before it became a large risk.', remember: 'helpCoworker', value: false },
-    ] },
-    debrief: ['The scene ends without a revelation. Karl already has the information that someone he knows is afraid; deciding it matters is the next step.'],
+    "facts": [
+      {
+        "text": "President Paul von Hindenburg appointed Hitler chancellor on 30 January 1933. Hitler was not directly elected dictator. Nazi leaders used their position, terror, and the dismantling of legal protections to establish dictatorship.",
+        "sourceIds": [
+          "rise"
+        ]
+      }
+    ],
+    "sourceIds": [
+      "rise"
+    ],
+    "reflection": "What is the difference between hoping a government succeeds and trusting what it says?",
+    "decision": {
+      "prompt": "Ruth asks Karl to keep a copy of her employment papers.",
+      "options": [
+        {
+          "id": "keep-papers",
+          "label": "Make a copy and keep it at the workshop.",
+          "consequence": "Ruth chooses what to share. Karl agrees to preserve a record outside her workplace.",
+          "remember": "helpCoworker",
+          "value": true
+        },
+        {
+          "id": "decline-papers",
+          "label": "Say that official papers are best left with officials.",
+          "consequence": "Ruth takes the papers elsewhere. Karl has declined a small request before it became a large risk.",
+          "remember": "helpCoworker",
+          "value": false
+        }
+      ]
+    },
+    "debrief": [
+      "The scene ends without a revelation. Karl already has the information that someone he knows is afraid; deciding it matters is the next step."
+    ],
+    "presentation": {
+      "setting": "radio",
+      "motif": "A voice and a knock at the door",
+      "kicker": "30 January 1933 · The new chancellor",
+      "ambience": "radio"
+    }
   },
   {
-    id: 'empty-desk', year: 1933, date: 'February–April 1933', act: 'between', title: 'The empty desk', location: 'Germany · a school and a newspaper office', kind: 'activity',
-    summary: 'The newspaper still arrives. Some of the people who used to write it no longer do.',
-    scenes: [
-      { speaker: 'Narrator', text: 'A newspaper customer cancels Karl’s repair call. The editor’s desk has been cleared, but the next edition announces a return to normality. At Ruth’s school, another teacher has taken her classroom.' },
-      { speaker: 'Karl', text: 'I tell Marta the rules are temporary. She asks which rule says that. I cannot find one. What I have is a reassuring phrase printed above a list of names.' },
-      { speaker: 'Ruth Stein', text: 'Do not turn me into a rumor to debate. I lost my job. Start there.' },
+    "id": "empty-desk",
+    "year": 1933,
+    "date": "February–April 1933",
+    "act": "between",
+    "title": "The empty desk",
+    "location": "Germany · a school and a newspaper office",
+    "kind": "activity",
+    "summary": "The newspaper is still printed. The editor’s desk is empty. Ruth’s classroom has a new teacher.",
+    "scenes": [
+      {
+        "speaker": "Narrator",
+        "heading": "A cancelled repair",
+        "text": "The newspaper office cancels Karl’s call. Through the window, he sees that the editor’s desk has been cleared. Tomorrow’s edition promises a return to normality.",
+        "stage": "window",
+        "cue": "paper"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "Temporary",
+        "text": "I tell Marta that the rules are temporary. She asks which rule says that. I look again at the page. The word is mine, not the newspaper’s.",
+        "stage": "letter"
+      },
+      {
+        "speaker": "Ruth Stein",
+        "heading": "Start with what happened",
+        "text": "Another teacher has my classroom. Do not turn me into a rumor to debate. I lost my job. Start there.",
+        "stage": "street",
+        "cue": "silence"
+      },
+      {
+        "speaker": "Narrator",
+        "heading": "A claim beside its evidence",
+        "text": "Compare what each statement claims with what the record actually establishes. Ruth’s experience is not a puzzle to disprove. The exercise concerns the explanations used to hide it.",
+        "stage": "ledger",
+        "cue": "pencil"
+      }
     ],
-    facts: [{ text: 'The Reichstag Fire Decree of 28 February 1933 suspended basic protections. The civil-service law of 7 April excluded Jews and political opponents from many public positions. Nazi control of information worked alongside intimidation and violence.', sourceIds: ['early-persecution', 'propaganda'] }],
-    sourceIds: ['early-persecution', 'propaganda'], reflection: 'Does a claim describe what happened, explain it, or merely tell you how to feel?',
-    activity: { type: 'press', title: 'Read past the headline', instructions: 'Compare each claim with its evidence. “Unsupported” means the material does not establish it. This is source practice, not a test of victims’ experiences.', items: [
-      { claim: 'The editor left voluntarily.', evidence: 'His desk is empty. No resignation, interview, or other account is available.', answer: 'unsupported', explanation: 'An absence establishes an absence, not the person’s reasons. The claim needs evidence.' },
-      { claim: 'The civil-service restrictions were ordinary performance reviews.', evidence: 'The law excluded people on political and racial grounds.', answer: 'contradicted', explanation: 'The stated grounds contradict an explanation based only on performance.' },
-      { claim: 'A newspaper’s continued publication proves that its writers are free.', evidence: 'The newspaper is printed; previous staff members have been removed and criticism is suppressed.', answer: 'contradicted', explanation: 'The existence of a publication does not establish freedom to report or criticize.' },
-    ] },
-    debrief: ['Karl can still choose the comforting interpretation. The evidence does not require him to do so.', 'The notebook keeps separate spaces for a claim, its source, and what remains unknown.'],
+    "facts": [
+      {
+        "text": "The Reichstag Fire Decree of 28 February 1933 suspended basic protections. The civil-service law of 7 April excluded Jews and political opponents from many public positions. Nazi control of information worked alongside intimidation and violence.",
+        "sourceIds": [
+          "early-persecution",
+          "propaganda"
+        ]
+      }
+    ],
+    "sourceIds": [
+      "early-persecution",
+      "propaganda"
+    ],
+    "reflection": "Does a claim describe what happened, explain it, or merely tell you how to feel?",
+    "activity": {
+      "type": "press",
+      "title": "Read past the headline",
+      "instructions": "Compare each claim with its evidence. “Unsupported” means the material does not establish it. This is source practice, not a test of victims’ experiences.",
+      "items": [
+        {
+          "claim": "The editor left voluntarily.",
+          "evidence": "His desk is empty. No resignation, interview, or other account is available.",
+          "answer": "unsupported",
+          "explanation": "An absence establishes an absence, not the person’s reasons. The claim needs evidence."
+        },
+        {
+          "claim": "The civil-service restrictions were ordinary performance reviews.",
+          "evidence": "The law excluded people on political and racial grounds.",
+          "answer": "contradicted",
+          "explanation": "The stated grounds contradict an explanation based only on performance."
+        },
+        {
+          "claim": "A newspaper’s continued publication proves that its writers are free.",
+          "evidence": "The newspaper is printed; previous staff members have been removed and criticism is suppressed.",
+          "answer": "contradicted",
+          "explanation": "The existence of a publication does not establish freedom to report or criticize."
+        }
+      ]
+    },
+    "debrief": [
+      "Karl can still choose the comforting interpretation. The evidence does not require him to do so.",
+      "The notebook keeps separate spaces for a claim, its source, and what remains unknown."
+    ],
+    "presentation": {
+      "setting": "street",
+      "motif": "An absence beneath the headline",
+      "kicker": "February–April 1933 · Ordinary notices",
+      "ambience": "street"
+    }
   },
   {
-    id: 'new-uniforms', year: 1935, date: 'March–September 1935', act: 'between', title: 'New uniforms, closed doors', location: 'Germany · recruitment office and Jakob’s shop', kind: 'story',
-    summary: 'The army offers Karl a place again. The state is removing the place of people he knows.',
-    scenes: [
-      { speaker: 'Narrator', text: 'Rearmament brings orders for wire, switches, and repairs. Karl attends reserve training. He is no longer the boy of 1918; younger recruits call him “old man,” and he discovers that he likes being useful.' },
-      { speaker: 'Jakob Stein', text: 'You remember the trench. So do I. The law does not forget that I served. It decides that serving never mattered.' },
-      { speaker: 'Karl', text: 'I nearly answer that it is only paperwork. Then I look at Jakob’s hand on the counter. The ink is paperwork. What it takes away is not.' },
+    "id": "new-uniforms",
+    "year": 1935,
+    "date": "March–September 1935",
+    "act": "between",
+    "title": "New uniforms, closed doors",
+    "location": "Germany · recruitment office and Jakob’s shop",
+    "kind": "story",
+    "summary": "A training notice arrives at the workshop. Another notice closes a door to Jakob.",
+    "scenes": [
+      {
+        "speaker": "Karl",
+        "heading": "March · Useful again",
+        "text": "Orders come in for wire and switches. At reserve training the younger men call me old man. I laugh. I had forgotten how much I liked being needed.",
+        "stage": "orders",
+        "cue": "paper"
+      },
+      {
+        "speaker": "Narrator",
+        "heading": "September · Across the counter",
+        "text": "Jakob lays a notice beside the accounts. Outside his shop, people walk past the window without stopping.",
+        "stage": "shop"
+      },
+      {
+        "speaker": "Jakob Stein",
+        "heading": "The years we served",
+        "text": "You remember the trench. So do I. The law does not forget that I served. It decides that serving never mattered.",
+        "stage": "letter"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "Only paperwork",
+        "text": "I nearly say it is only paperwork. Then I see Jakob’s hand on the counter, holding the page still while I find a different answer.",
+        "stage": "table",
+        "cue": "silence"
+      }
     ],
-    facts: [
-      { text: 'Germany reintroduced conscription on 16 March 1935 in open violation of Versailles.', sourceIds: ['expansion'] },
-      { text: 'The Nuremberg Laws announced on 15 September 1935 imposed racial exclusion, removed Jews’ citizenship rights, and prohibited marriages and sexual relationships between Jews and people classified as German or related blood.', sourceIds: ['nuremberg-laws'] },
+    "facts": [
+      {
+        "text": "Germany reintroduced conscription on 16 March 1935 in open violation of Versailles.",
+        "sourceIds": [
+          "expansion"
+        ]
+      },
+      {
+        "text": "The Nuremberg Laws announced on 15 September 1935 imposed racial exclusion, removed Jews’ citizenship rights, and prohibited marriages and sexual relationships between Jews and people classified as German or related blood.",
+        "sourceIds": [
+          "nuremberg-laws"
+        ]
+      }
     ],
-    sourceIds: ['expansion', 'nuremberg-laws'], reflection: 'What does “only paperwork” allow someone to avoid seeing?',
-    decision: { prompt: 'A contractor asks Karl to stop sending work to Jakob.', options: [
-      { id: 'keep-trading', label: 'Keep trading with Jakob and say why.', consequence: 'Karl makes a visible objection. It protects neither family from the state, but it refuses this particular exclusion.', remember: 'rejectExclusion', value: true },
-      { id: 'accept-contract', label: 'Accept the condition to keep the contract.', consequence: 'Karl keeps the work. Jakob loses an order and learns what Karl is willing to trade for security.', remember: 'rejectExclusion', value: false },
-    ] },
-    debrief: ['Karl’s benefit and Jakob’s exclusion happen in the same economy, on the same street. They cannot honestly be entered in unrelated ledgers.'],
+    "sourceIds": [
+      "expansion",
+      "nuremberg-laws"
+    ],
+    "reflection": "What does “only paperwork” allow someone to avoid seeing?",
+    "decision": {
+      "prompt": "A contractor asks Karl to stop sending work to Jakob.",
+      "options": [
+        {
+          "id": "keep-trading",
+          "label": "Keep trading with Jakob and say why.",
+          "consequence": "Karl makes a visible objection. It protects neither family from the state, but it refuses this particular exclusion.",
+          "remember": "rejectExclusion",
+          "value": true
+        },
+        {
+          "id": "accept-contract",
+          "label": "Accept the condition to keep the contract.",
+          "consequence": "Karl keeps the work. Jakob loses an order and learns what Karl is willing to trade for security.",
+          "remember": "rejectExclusion",
+          "value": false
+        }
+      ]
+    },
+    "debrief": [
+      "Karl’s benefit and Jakob’s exclusion happen in the same economy, on the same street. They cannot honestly be entered in unrelated ledgers."
+    ],
+    "presentation": {
+      "setting": "bookshop",
+      "motif": "Two notices on one street",
+      "kicker": "March–September 1935 · Return to uniform",
+      "ambience": "bookshop"
+    }
   },
   {
-    id: 'applause', year: 1936, date: '7 March 1936', act: 'between', title: 'The applause', location: 'Germany · workshop radio', kind: 'activity',
-    summary: 'The radio needs a repair. Its message is much clearer than its signal.',
-    scenes: [
-      { speaker: 'Narrator', text: 'The workshop fills with customers listening to news from the Rhineland. Someone claps before the announcer finishes. Karl finds the loose connection, and the voice becomes clear.' },
-      { speaker: 'Ernst', text: 'There. No one stopped it. He knew what he was doing.' },
-      { speaker: 'Karl', text: 'I repeat the sentence at supper. Marta asks whether getting away with a decision proves it was right. I say that is not what I meant, although it is exactly what I meant.' },
+    "id": "applause",
+    "year": 1936,
+    "date": "7 March 1936",
+    "act": "between",
+    "title": "The applause",
+    "location": "Germany · workshop radio",
+    "kind": "activity",
+    "summary": "Karl fixes a loose connection. The room hears the message clearly and begins to applaud.",
+    "scenes": [
+      {
+        "speaker": "Narrator",
+        "heading": "A room around a radio",
+        "text": "Customers gather around the set for news from the Rhineland. A loose connection breaks the announcer into fragments. Karl takes the back off the cabinet.",
+        "stage": "radio",
+        "cue": "radio"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "The contact holds",
+        "text": "The wire seats properly. The voice becomes clear. Someone begins clapping before the sentence has ended.",
+        "stage": "radio",
+        "cue": "workshop"
+      },
+      {
+        "speaker": "Ernst",
+        "heading": "Nobody stopped it",
+        "text": "There. No one stopped it. He knew what he was doing.",
+        "stage": "window"
+      },
+      {
+        "speaker": "Marta Adler",
+        "heading": "At supper",
+        "text": "Getting away with a decision does not tell us whether it was right. What did you mean when you repeated that sentence?",
+        "stage": "table",
+        "cue": "silence"
+      }
     ],
-    facts: [{ text: 'German forces entered the demilitarized Rhineland on 7 March 1936. Britain and France condemned the action but did not intervene militarily. German rearmament had begun covertly before Nazi rule and expanded greatly under it.', sourceIds: ['expansion'] }],
-    sourceIds: ['expansion'], reflection: 'Is an action justified by the absence of immediate punishment?',
-    activity: { type: 'signal', title: 'Restore the relay signal', instructions: 'Watch the numbered signal and repeat it using the three relay keys. This is an abstract memory puzzle, not historical radio procedure. Skip whenever you prefer.', pattern: [1, 2, 3, 2, 1] },
-    debrief: ['The repaired radio says the same thing more clearly. Technical competence has not made its message true.', 'Karl has become good at fixing the apparatus and reluctant to examine what it carries.'],
+    "facts": [
+      {
+        "text": "German forces entered the demilitarized Rhineland on 7 March 1936. Britain and France condemned the action but did not intervene militarily. German rearmament had begun covertly before Nazi rule and expanded greatly under it.",
+        "sourceIds": [
+          "expansion"
+        ]
+      }
+    ],
+    "sourceIds": [
+      "expansion"
+    ],
+    "reflection": "Is an action justified by the absence of immediate punishment?",
+    "activity": {
+      "type": "signal",
+      "title": "Restore the relay signal",
+      "instructions": "Watch the numbered signal and repeat it using the three relay keys. This is an abstract memory puzzle, not historical radio procedure. Skip whenever you prefer.",
+      "pattern": [
+        1,
+        2,
+        3,
+        2,
+        1
+      ]
+    },
+    "debrief": [
+      "The repaired radio says the same thing more clearly. Technical competence has not made its message true.",
+      "Karl has become good at fixing the apparatus and reluctant to examine what it carries."
+    ],
+    "presentation": {
+      "setting": "radio",
+      "motif": "The apparatus works",
+      "kicker": "7 March 1936 · Workshop broadcast",
+      "ambience": "radio"
+    }
   },
   {
-    id: 'street-we-knew', year: 1938, date: '9–10 November 1938', act: 'between', title: 'The street we knew', location: 'Germany · Jakob’s shop', kind: 'story',
-    summary: 'Broken windows, neighbors at their doors, and a request that cannot be mistaken for an argument.',
-    scenes: [
-      { speaker: 'Narrator', text: 'By morning the bookshop window is gone. Pages lie wet in the gutter. Jakob has been taken away; Ruth does not know where. Karl knows enough to stop calling this a misunderstanding.' },
-      { speaker: 'Ruth Stein', text: 'I have somewhere to go tonight if I can reach it. I need to leave a parcel here until my cousin comes. Do not promise me everything. Tell me whether you will do that.' },
-      { speaker: 'Karl', text: 'Across the street a man who watched the damage now complains about the glass. I hear how familiar his excuse sounds. He only means that he did not break the window himself.' },
+    "id": "street-we-knew",
+    "year": 1938,
+    "date": "9–10 November 1938",
+    "act": "between",
+    "title": "The street we knew",
+    "location": "Germany · Jakob’s shop",
+    "kind": "story",
+    "summary": "The bookshop window is gone. Ruth asks for a concrete answer, tonight.",
+    "scenes": [
+      {
+        "speaker": "Narrator",
+        "heading": "The morning after",
+        "text": "Pages lie wet in the gutter. Jakob has been taken away. Ruth does not know where. The street is familiar enough that Karl knows what is missing from every window.",
+        "stage": "shop",
+        "cue": "silence"
+      },
+      {
+        "speaker": "Ruth Stein",
+        "heading": "Somewhere to go",
+        "text": "I have somewhere to stay tonight if I can reach it. My cousin will collect this parcel later. Can I leave it here?",
+        "stage": "letter",
+        "cue": "paper"
+      },
+      {
+        "speaker": "Karl",
+        "heading": "Across the street",
+        "text": "A man who watched the damage complains about the glass. I know the excuse forming in his mouth. He did not break the window himself.",
+        "stage": "street"
+      },
+      {
+        "speaker": "Ruth Stein",
+        "heading": "An answer",
+        "text": "Do not promise me everything. Tell me whether you will do this.",
+        "stage": "window"
+      }
     ],
-    facts: [{ text: 'The November pogrom of 9–10 November 1938, often called Kristallnacht, was state-sponsored anti-Jewish violence. Synagogues, homes, and businesses were attacked; Jews were assaulted, murdered, and sent to concentration camps.', sourceIds: ['pogrom'] }],
-    sourceIds: ['pogrom'], reflection: 'What is the difference between not attacking someone and helping them remain safe?',
-    decision: { prompt: 'Ruth waits for an answer.', options: [
-      { id: 'take-parcel', label: 'Keep the parcel and help Ruth reach her contact.', consequence: 'Ruth makes her own plan; Karl provides one part of it. Her later fate is not guaranteed by this help.', remember: 'shelterNeighbour', value: true },
-      { id: 'close-door', label: 'Decline. Say the household cannot take the risk.', consequence: 'Ruth leaves with the parcel. Karl has seen the violence and chosen the protection of his own door.', remember: 'shelterNeighbour', value: false },
-    ] },
-    debrief: ['There is no puzzle to solve here and no score for the damage. The chapter records a decision about a person.', 'Karl will not be able to say, honestly, that the regime’s violence first became visible to him during the war.'],
+    "facts": [
+      {
+        "text": "The November pogrom of 9–10 November 1938, often called Kristallnacht, was state-sponsored anti-Jewish violence. Synagogues, homes, and businesses were attacked; Jews were assaulted, murdered, and sent to concentration camps.",
+        "sourceIds": [
+          "pogrom"
+        ]
+      }
+    ],
+    "sourceIds": [
+      "pogrom"
+    ],
+    "reflection": "What is the difference between not attacking someone and helping them remain safe?",
+    "decision": {
+      "prompt": "Ruth waits for an answer.",
+      "options": [
+        {
+          "id": "take-parcel",
+          "label": "Keep the parcel and help Ruth reach her contact.",
+          "consequence": "Ruth makes her own plan; Karl provides one part of it. Her later fate is not guaranteed by this help.",
+          "remember": "shelterNeighbour",
+          "value": true
+        },
+        {
+          "id": "close-door",
+          "label": "Decline. Say the household cannot take the risk.",
+          "consequence": "Ruth leaves with the parcel. Karl has seen the violence and chosen the protection of his own door.",
+          "remember": "shelterNeighbour",
+          "value": false
+        }
+      ]
+    },
+    "debrief": [
+      "There is no puzzle to solve here and no score for the damage. The chapter records a decision about a person.",
+      "Karl will not be able to say, honestly, that the regime’s violence first became visible to him during the war."
+    ],
+    "presentation": {
+      "setting": "bookshop",
+      "motif": "The parcel at the door",
+      "kicker": "9–10 November 1938 · After the violence",
+      "ambience": "quiet"
+    }
   },
   {
     id: 'across-border', year: 1939, date: 'September 1939', act: 'advance', title: 'Across the border', location: 'Poland · fictional bridge approach', kind: 'combat',
@@ -446,33 +1247,6 @@ export const CHAPTERS = [
 // Objectives use the engine's generated route positions. All local actions are
 // fictional tactical composites; no operation of persecution is a player task.
 const missionDetails = {
-  'wire-1918': {
-    enemyLabel: 'British defenders',
-    tasks: [
-      { kind: 'reach', label: 'Reach the forward trench' },
-      { kind: 'interact', label: 'Reconnect the field telephone', duration: 2.5 },
-      { kind: 'extract', label: 'Reach the signals rally point' },
-    ],
-    completionText: 'The field telephone answers. The local relay is working.',
-  },
-  'amiens-runner': {
-    enemyLabel: 'Allied infantry',
-    tasks: [
-      { kind: 'reach', label: 'Reach the ruined lane' },
-      { kind: 'rescue', label: 'Help the wounded runner', duration: 3 },
-      { kind: 'extract', label: 'Bring the runner to the fallback position' },
-    ],
-    completionText: 'The runner reaches the fallback position. The withdrawal continues.',
-  },
-  'last-morning': {
-    enemyLabel: 'Allied infantry', ceasefireAt: 35,
-    tasks: [
-      { kind: 'reach', label: 'Find the orchard approach' },
-      { kind: 'interact', label: 'Deliver the armistice message', duration: 2.5 },
-      { kind: 'extract', label: 'Return to the fallback position' },
-    ],
-    completionText: 'The message is delivered. At eleven the weapons fall silent.',
-  },
   'poland-bridge': {
     enemyLabel: 'Polish defenders',
     tasks: [

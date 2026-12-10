@@ -180,3 +180,28 @@ test('crowded firefights have bounded live sources and finished voices disconnec
   assert.ok(ctx.nodes.filter(node=>node.kind!=='compressor').every(node=>node.disconnected||node===audio.master),
     'one-shot filters, gains and panners must disconnect after their last source ends');
 });
+
+test('the WWI bolt closes later without slowing the recorded mechanism pitch',async t=>{
+  install(t);const audio=new GameAudio({fetcher:recordedFetch});t.after(()=>audio.destroy());
+  await audio.unlock();await audio.weapons.load();
+  audio.sound('shot',1,{sourceId:'1918-rifle',isPlayer:true,weapon:'rifle',cycleDuration:1.35});
+  const bolt=audio.context.sources.filter(source=>source.buffer===audio.weapons.samples.get('bolt'));
+  assert.equal(bolt.length,2);
+  assert.ok(Math.max(...bolt.map(source=>source.scheduledStop))>.9);
+  assert.ok(bolt.every(source=>source.scheduledStop<1.35&&source.playbackRate.value===1));
+});
+
+test('scene soundscapes and whistle cues stop cleanly on pause, silence and destruction',async t=>{
+  install(t);const audio=new GameAudio({fetcher:failedFetch});t.after(()=>audio.destroy());
+  await audio.unlock();await audio.weapons.load();
+  audio.setAmbience('station');assert.ok(audio.ambientTimer);
+  const before=audio.context.sources.length;audio.sound('whistle',.7,{pan:-.4});
+  const whistle=audio.context.sources.slice(before);
+  assert.ok(whistle.length>=6&&whistle.some(source=>source.startedAt>.2));
+  audio.pause(true);assert.equal(audio.ambientTimer,null);
+  assert.ok(whistle.every(source=>source.stoppedNow));
+  audio.pause(false);assert.ok(audio.ambientTimer);
+  audio.setAmbience('off');audio.stopTransientSounds();
+  assert.equal(audio.ambientTimer,null);assert.equal(audio.ambientNodes.length,0);assert.equal(audio.activeNodes.size,0);
+  audio.setAmbience('trench');assert.ok(audio.ambientTimer);audio.destroy();assert.equal(audio.ambientTimer,null);
+});

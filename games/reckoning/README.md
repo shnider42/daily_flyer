@@ -18,29 +18,45 @@ The development server listens on `0.0.0.0:4178`, or the `PORT` environment vari
 
 - `public/campaign.mjs`: authored scenes, historical facts, institutional sources, choices and mission variants.
 - `public/combat.mjs`: deterministic terrain, collision and sight, squad/enemy behavior, combat, field tasks, renderer.
+- `public/ww1-operations.mjs`: occupied trench maps, independently tasked line infantry, NPC orders, attack waves, rendezvous and the village withdrawal.
 - `public/squad.mjs`: travel-based companion spacing, compressed corridor formations, path recovery, personal space and independent observation/aiming.
 - `public/input.mjs`: rebindable desktop input and simultaneous touch joysticks; release/cancel handling.
 - `public/audio.mjs`: browser audio lifecycle, mix, ambience and interface sounds, with volume, mute and pause.
+- `public/scene-sound.mjs`: authored scene ambience and event cues, including the attack whistle and the Armistice silence.
 - `public/weapon-audio.mjs`: cached recorded rifle reports and mechanics, source-relative positioning, distance/cover filtering, terrain reflections and a synthesis fallback.
 - `public/audio/`: five compact CC0 recording excerpts, with source credits, exact trims, hashes and processing notes.
 - `public/state.mjs`: versioned save data, choice ledger, branch flags and settings normalization.
 - `public/app.mjs`: campaign flow, journal, settings, optional activities, field HUD and pause/map UI.
+- `public/narrative-player.mjs`: manual scene navigation, dated aftermaths, transcripts, source access and saved reading positions.
+- `public/story-stage.mjs` and `public/story.css`: nine composed Canvas 2D settings and the responsive scene presentation for 1918–1938.
 - `public/style.css`: responsive reading, game and mobile layouts.
 - `public/opening-scene.mjs`: composed 960×540 dugout artwork, with a separate portrait framing and restrained weather/light animation. Static detail is cached; animation is capped at 25 frames per second and stops when hidden or covered by a dialog. Reduced motion renders a still frame.
 - `public/opening.css`: full-screen title menu, responsive title lettering, keyboard focus, touch targets and saved chapter display.
 - `public/fonts/`: a small title-only subset of Open Sans Condensed Bold, distributed with its Apache 2.0 license and attribution.
 
-The opening uses a fictional dugout in March 1918. Its timber walls, rain, field telephone, lamp, papers and personal equipment are illustrations, not archival material. The title menu supports Tab, arrow keys, Home/End and touch; New campaign retains the existing save-replacement confirmation.
+The opening uses a fictional dugout in spring 1918. Its timber walls, rain, field telephone, lamp, papers and personal equipment are illustrations, not archival material. The title menu supports Tab, arrow keys, Home/End and touch; New campaign retains the existing save-replacement confirmation.
 
 ## Campaign and history
 
 Karl Adler and every named supporting character, letter, dialogue and local mission are invented. Documented historical context appears separately with links to the US Holocaust Memorial Museum, Australian War Memorial, UK National Archives, US National Archives and German Bundestag. Fictional broadcasts are never passed off as archival quotations.
 
-Three 1918 encounters establish a recruit who witnesses military collapse. The interwar chapters distinguish Versailles, the 1923 inflation, recovery and the Depression, the Nazi appointment to power, repression, rearmament, racial legislation and the 1938 pogrom. The war chapters distinguish a tactical success from the legitimacy of the invasion it serves and explicitly address Wehrmacht complicity.
+Three 1918 encounters establish a rifleman who gradually receives responsibility for two other men:
+
+| Action | Responsibility | Field structure |
+| --- | --- | --- |
+| Under orders · April 1918 | Follow Feldwebel Weber; no squad commands | A long occupied trench, British/French attack waves, relief and a report to the NCO. |
+| Across the wire · 27 May 1918 | Complete a separate assignment; no squad commands | Wait for the whistle, cross from the central lane, secure the opposing trench and meet Jakob and Ernst arriving from their own routes. |
+| Three names · 26 September 1918 | Acting command of Jakob and Ernst | Hold a village square against American infantry, then recover and withdraw with both companions. |
+
+The first two maps have 31 and 33 independent friendly soldiers respectively. The player rifle has a 1.35-second firing/bolt cycle and a 3.6-second reload. Low parapets protect crouched soldiers; the field HUD identifies the current order and the state of the action. The three separated start locations also prepare the scenario geometry for future co-op; they do not implement networking.
+
+The first eleven chapters use short scenes in nine distinct illustrated settings, with manual navigation, restrained animation and sounds tied to specific events. The interwar chapters distinguish Versailles, the 1923 inflation, recovery and the Depression, the Nazi appointment to power, repression, rearmament, racial legislation and the 1938 pogrom. The 1935 bookshop is intact; its November 1938 counterpart carries the damage. The later war chapters distinguish a tactical success from the legitimacy of the invasion it serves and explicitly address Wehrmacht complicity.
 
 The character can leave military service in 1942 or 1944, or continue until defeat. Early departure keeps him in occupied eastern Europe, with appropriate later scenes and objectives, instead of teleporting him to Normandy. Later departure in France leads toward surrender and custody. None of these outcomes erases previous conduct. Personal choices are recorded without a morality score. Desertion, courier and surrender routes are solo operations; military squadmates do not accompany Karl into hiding.
 
-The Armistice is an actual combat-state transition: weapons and artillery stop. Rescue objectives, withdrawal, communication work and escape are playable. There are no objectives to persecute civilians, no genocide-management mechanics, and no invented survivor testimony. The optional household-budget tokens are explicitly abstract; radio relay and source comparison are untimed and skippable.
+The Armistice follows the September action in a separately dated aftermath. At eleven on 11 November, its battlefield ambience and transient sounds stop. Rescue objectives, withdrawal, communication work and escape are playable elsewhere in the campaign. There are no objectives to persecute civilians, no genocide-management mechanics, and no invented survivor testimony. The optional household-budget tokens are explicitly abstract; radio relay and source comparison are untimed and skippable.
+
+The [campaign staging template](docs/campaign-staging.md) records the scene contract, the historical framing and the decisions to carry into later chapters.
 
 ## Controls and accessibility
 
@@ -50,13 +66,13 @@ Mobile uses a smaller movement stick and larger aim/fire stick with separate aim
 
 Companions follow the player's actual travel direction in staggered positions, using CHALK's formation behavior as the reference. Mouse or touch aim does not rotate their formation. They compress in narrow passages, follow recently traversed ground around corners, and spread out again in open ground. Each observes its own visible threats, turns before firing, and watches an independent sector when idle. Hold preserves position; Regroup resumes following. A shared visible threat can still draw both companions' fire.
 
-Difficulty is independent of the education content. Every action has a story-only route. Progress and settings are stored in this browser's local storage, with no account or telemetry. Checkpoints are between chapters; an interrupted combat mission restarts from its briefing. A journal can be downloaded as plain text. Chapter exploration does not overwrite the main campaign save.
+Difficulty is independent of the education content. Every action has a story-only route. Progress and settings are stored in this browser's local storage, with no account or telemetry. Scene positions and successful aftermaths resume where the reader left them; an interrupted combat mission restarts from its briefing. A full scene transcript, documented context and downloadable journal remain available. Chapter exploration does not overwrite the main campaign save.
 
 ## Firearm audio
 
 Three recorded rifle reports alternate without immediately repeating the same take. Reports are positioned relative to the player, attenuated and filtered with distance, muffled by solid cover, and given terrain-specific reflections. Smoke does not muffle a rifle. Close mechanical excerpts follow the firing/reload timing; a subtle near-miss snap requires a projectile to actually pass nearby. Each shooter has its own event throttle, so simultaneous squad fire remains audible. The audio layer caps concurrent voices and cancels scheduled reports and mechanics on pause, mute or disposal.
 
-The report recordings are of a modern Sauer 404 by moosegravy; the reload/mechanical recording is AugustSandberg's WWII Mauser K98. They are a designed sound basis, not an exact historical weapon-model reconstruction. All five prepared WAVs total 701,980 bytes. They load and decode once after audio is unlocked; a broadband synthesis fallback keeps firing responsive while loading or offline. Ambience, explosions and interface cues remain synthesized.
+The report recordings are of a modern Sauer 404 by moosegravy; the reload/mechanical recording is AugustSandberg's WWII Mauser K98. They are a designed sound basis, not an exact historical weapon-model reconstruction. All five prepared WAVs total 701,980 bytes. They load and decode once after audio is unlocked; a broadband synthesis fallback keeps firing responsive while loading or offline. WWI bolt sounds follow the longer cycle without changing the recording's pitch. Ambience, whistles, paper, radio and other scene cues are original synthesized effects rather than archival recordings.
 
 See [audio credits and processing](public/audio/SOURCES.md) for creator links, CC0 licenses and review limits. The reproducible preparation script is `tools/prepare-weapon-audio.py`; it is not needed to build or run the game.
 

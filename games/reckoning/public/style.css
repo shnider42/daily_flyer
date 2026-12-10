@@ -171,6 +171,27 @@ dialog::backdrop {background:#080d08b8;backdrop-filter:blur(6px)}
 body.playing {overflow:hidden}
 body.reduced-motion *,body.reduced-motion *:before,body.reduced-motion *:after {transition:none!important;animation:none!important;scroll-behavior:auto!important}
 .empty-note {padding:24px 0;color:var(--muted)}
+.bolt-cycle {position:absolute;left:0;right:0;bottom:-4px;height:3px;background:#d3c69b33}
+.bolt-cycle i {display:block;height:100%;background:#d8bd88;transition:width .12s linear}
+.field-orders {position:absolute;right:24px;bottom:100px;width:min(370px,32vw);padding:13px 16px 12px;background:#101712cc;border-left:2px solid #bba16b;pointer-events:none;text-shadow:0 1px 2px #000}
+.field-orders>div {display:flex;justify-content:space-between;gap:14px;color:#d1bb8b;font:600 .65rem/1.4 system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase}
+.field-orders p {margin:7px 0 5px;font-size:.88rem;line-height:1.45;color:#f0ead8}
+.field-orders small {font-size:.65rem;color:#b9c1af}
+.field-orders.order-new {animation:order-arrival .6s ease-out}
+@keyframes order-arrival {from {border-color:#fff0c7;background:#5f5841e6} to {border-color:#bba16b;background:#101712cc}}
+@media(max-width:740px) {
+  .field-orders {top:168px;bottom:auto;left:12px;right:auto;width:calc(100% - 24px);max-width:440px;padding:8px 11px}
+  .field-orders>div {font-size:.54rem}
+  .field-orders p {font-size:.73rem;line-height:1.35;margin:4px 0}
+  .field-orders small {font-size:.56rem}
+  .game-screen:has(.field-orders:not([hidden])) .field-message {top:280px}
+}
+@media(orientation:landscape) and (max-height:550px) {
+  .field-orders {left:auto;right:12px;top:65px;width:min(310px,36vw);padding:7px 10px}
+  .field-orders p {font-size:.68rem}
+  .field-orders small {font-size:.53rem}
+  .game-screen:has(.field-orders:not([hidden])) .field-message {top:108px;left:25%;max-width:45%}
+}
 .touch-knob {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 .touch-aim .touch-ring {inset:37%}
 #touch-controls[hidden] {display:none!important}

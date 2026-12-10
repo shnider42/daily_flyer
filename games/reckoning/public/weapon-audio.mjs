@@ -181,6 +181,7 @@ export class WeaponAudio {
     if(sound.gain<.001)return false;
     this.cancelMechanics(sourceId);
     const carbine=detail.weapon==='carbine',profile=carbine?'carbine':'rifle';
+    const cycle=clamp(finite(detail.cycleDuration,carbine?.35:.62),.3,3),cycleScale=cycle/(carbine?.35:.62);
     const recordings=['shot-1','shot-2','shot-3'].map(id=>this.samples.get(id)).filter(Boolean);
     let variant=Math.floor(this.random()*recordings.length);
     if(recordings.length>1&&variant===this.lastVariant)variant=(variant+1)%recordings.length;
@@ -203,11 +204,11 @@ export class WeaponAudio {
       // Use the actual action transients, leaving out pauses in the recording.
       // Keeping near-original pitch preserves metal weight at gameplay cadence.
       if(bolt&&bolt.duration>=1.1){
-        this.playBuffer(group,bolt,{...options,delay:delay+(carbine?.055:.17),gain:.1*sound.gain,
+        this.playBuffer(group,bolt,{...options,delay:delay+(carbine?.055:.17)*cycleScale,gain:.1*sound.gain,
           offset:0,duration:carbine?.075:.13,rate:carbine?1.04:1});
-        this.playBuffer(group,bolt,{...options,delay:delay+(carbine?.14:.36),gain:.085*sound.gain,
+        this.playBuffer(group,bolt,{...options,delay:delay+(carbine?.14:.36)*cycleScale,gain:.085*sound.gain,
           offset:.905,duration:carbine?.17:.205,rate:carbine?1.04:1});
-      }else this.playBuffer(group,this.fallback.mechanism,{...options,delay:delay+(carbine?.07:.2),
+      }else this.playBuffer(group,this.fallback.mechanism,{...options,delay:delay+(carbine?.07:.2)*cycleScale,
         gain:.1*sound.gain,duration:carbine?.19:.24,rate:carbine?1.04:1});
     }
     if(detail.nearMiss&&!sound.player){
