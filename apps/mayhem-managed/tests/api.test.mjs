@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {blank, editRecord, validateBackup} from '../dist/account.mjs';
-import {readPublicIssue} from '../dist/github-issue.mjs';
+import {readPublicIssue,normalizeGitHubIssue} from '../dist/github-issue.mjs';
 import {loadHolidays} from '../dist/holidays.mjs';
 import {applySpend,spendPreview,readGoogleConnection,readGoogleSpend} from '../dist/google-spend.mjs';
 import {handleReport} from '../supabase/functions/mm-google-ads/report.mjs';
@@ -44,6 +44,17 @@ test('public issue lookup reports provider-format failures without native errors
   await assert.rejects(()=>readPublicIssue(url,async()=>new Response('<html>private upstream text</html>')),error=>{
     assert.match(error.message,/unreadable issue/);assert.doesNotMatch(error.message,/private upstream text/);return true;
   });
+});
+
+test('GitHub input guidance distinguishes repository, issue list, pull request and inaccessible issue',async()=>{
+  for(const [url,pattern] of [
+    ['https://github.com/example/test',/repository link/],
+    ['https://github.com/example/test/issues',/issue list/],
+    ['https://github.com/example/test/pull/23',/pull request/]
+  ])await assert.rejects(()=>readPublicIssue(url,()=>assert.fail('Invalid input must not fetch.')),pattern);
+  await assert.rejects(()=>readPublicIssue('https://github.com/example/test/issues/23',async()=>new Response('',{status:404})),/cannot read private repositories/);
+  const fixture={id:30,title:'Sample task',state:'open',body:'Review this example.',html_url:'https://github.com/example/test/issues/23'};
+  assert.deepEqual(normalizeGitHubIssue(fixture),await readPublicIssue(fixture.html_url,async()=>Response.json(fixture)));
 });
 
 test('holiday lookups reject malformed dates and regional metadata before offering a preview',async()=>{

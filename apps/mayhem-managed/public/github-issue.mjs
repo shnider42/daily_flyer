@@ -1,7 +1,12 @@
 export async function readPublicIssue(input, request=fetch) {
   let url;
-  try { url=new URL(input); } catch {}
+  try { if (typeof input === 'string' && !/[\u0000-\u001f\u007f]/.test(input)) url=new URL(input); } catch {}
   const path = url?.pathname.match(/^\/([a-zA-Z0-9-]+)\/([a-zA-Z0-9_.-]+)\/issues\/([1-9][0-9]*)\/?$/);
+  if (url?.origin === 'https://github.com' && !url.username && !url.password) {
+    if (/^\/[^/]+\/[^/]+\/pull\/\d+\/?$/.test(url.pathname)) throw Error('This is a pull request. Open the repository’s Issues tab, choose an issue and copy its address ending in /issues/123.');
+    if (/^\/[^/]+\/[^/]+\/?$/.test(url.pathname)) throw Error('This is a repository link. Open its Issues tab, choose an issue and copy the full address ending in /issues/123.');
+    if (/^\/[^/]+\/[^/]+\/issues\/?$/.test(url.pathname)) throw Error('This is the issue list. Open a specific issue and copy its address ending in /issues/123.');
+  }
   if (url?.origin !== 'https://github.com' || url.username || url.password || !path) {
     throw Error('Paste a public GitHub issue URL ending in /issues/123.');
   }
@@ -22,10 +27,15 @@ export async function readPublicIssue(input, request=fetch) {
     const wait=Number.isFinite(seconds) && seconds > 0 && seconds <= 86400 ? ' Retry in '+Math.ceil(seconds)+' seconds.' : ' Wait before retrying.';
     throw Error('GitHub declined the public request.'+wait);
   }
-  if (response.status===404) throw Error('GitHub could not find a public issue at that address.');
+  if (response.status===404) throw Error('GitHub could not find a public issue at that address. It may be private, deleted or unavailable; this lookup cannot read private repositories.');
   if (!response.ok) throw Error('GitHub could not return this issue. Try again.');
   let issue;
   try { issue=await response.json(); } catch { throw Error('GitHub returned an unreadable issue. Try again later.'); }
+  return normalizeGitHubIssue(issue);
+}
+
+/** Normalize a provider response or an explicit sample fixture without a request. */
+export function normalizeGitHubIssue(issue) {
   if (!issue || typeof issue !== 'object' || Array.isArray(issue)) throw Error('GitHub returned an unreadable issue.');
   if (issue.pull_request) throw Error('Choose an issue to import as a task.');
   if (!Number.isSafeInteger(issue.id) || issue.id <= 0 || typeof issue.title !== 'string' || !issue.title.trim() ||

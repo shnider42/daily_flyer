@@ -165,13 +165,13 @@ function sourceCard(item, options) {
     ${statusBadge(state)}<p class="connection-summary">${esc(item.summary)}</p>
     <div class="connection-destination">${icon('arrow',14)} ${esc(item.destination)}</div>
     <p class="connection-state-note">${esc(state.description)}</p>${requestNote(item.id, options.activity)}
-    <div class="connection-actions">${button('source-connect',item.id,state.actionLabel,true,state.disabled)}${button('source-details',item.id,'Details')}</div>
+    <div class="connection-actions">${button('source-connect',item.id,state.actionLabel,true,state.disabled)}${button('source-example',item.id,'Try an example')}${button('source-details',item.id,'How to use')}</div>
   </article>`;
 }
 
 function sourceRow(item, options) {
   const state = connectorState(item.id, options);
-  return `<article class="connection-row" aria-labelledby="source-${item.id}"><span class="connection-mark">${icon(item.icon,20)}</span><div class="connection-row-body"><div class="connection-row-title"><h3 id="source-${item.id}">${esc(item.name)}</h3>${statusBadge(state)}</div><p>${esc(item.summary)}</p><small>${esc(item.method)} <span aria-hidden="true">·</span> ${esc(item.destination)}</small><div class="connection-actions">${button('source-connect',item.id,state.actionLabel)}${button('source-details',item.id,'Details')}</div></div></article>`;
+  return `<article class="connection-row" aria-labelledby="source-${item.id}"><span class="connection-mark">${icon(item.icon,20)}</span><div class="connection-row-body"><div class="connection-row-title"><h3 id="source-${item.id}">${esc(item.name)}</h3>${statusBadge(state)}</div><p>${esc(item.summary)}</p><small>${esc(item.method)} <span aria-hidden="true">·</span> ${esc(item.destination)}</small><div class="connection-actions">${button('source-connect',item.id,state.actionLabel)}${button('source-example',item.id,'Try an example')}${button('source-details',item.id,'How to use')}</div></div></article>`;
 }
 
 export function renderConnections({account, mode = 'example', googleStatus, activity = {}, filter = 'all'} = {}) {
@@ -181,7 +181,7 @@ export function renderConnections({account, mode = 'example', googleStatus, acti
   const pilotCount = connectorCatalog.filter(item => item.kind === 'pilot').length;
   const importsCount = connectorCatalog.filter(item => !isApi(item)).length;
   return `<section class="connections-hub" aria-label="Source connections">
-    <div class="connection-overview"><div><strong>${publicCount}</strong><span>Public API lookups<small>Use without provider sign-in</small></span></div><div><strong>${pilotCount}</strong><span>Private reporting pilot<small>Google Ads · operator setup</small></span></div><div><strong>${importsCount}</strong><span>Import & reference options<small>CSV, selected messages and links</small></span></div></div>
+    <details class="connection-capabilities"><summary>What can read directly, and what uses an import?</summary><div class="connection-overview"><div><strong>${publicCount}</strong><span>Public API lookups<small>Use without provider sign-in</small></span></div><div><strong>${pilotCount}</strong><span>Private reporting pilot<small>Google Ads · operator setup</small></span></div><div><strong>${importsCount}</strong><span>Import & reference options<small>CSV, selected messages and links</small></span></div></div></details>
     <div class="connection-toolbar"><p>Choose a source, preview the data, then save what belongs here.</p><label class="filter" for="sourceFilter">Show <select id="sourceFilter">${[['all','All sources'],['api','API reads'],['imports','Imports & links']].map(([value,label])=>`<option value="${value}"${selection === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label></div>
     ${selection !== 'imports' ? `<section aria-labelledby="api-sources-heading"><div class="connection-section-heading"><h2 id="api-sources-heading">Read from an API</h2><p>Requests run on demand. Each result is reviewed before it is saved.</p></div><div class="connection-live-grid">${connectorCatalog.filter(isApi).map(item=>sourceCard(item,options)).join('')}</div></section>` : ''}
     ${selection !== 'api' ? `<section class="panel connection-import-panel" aria-labelledby="import-sources-heading"><div class="panelhead"><div><h2 id="import-sources-heading">Imports and references</h2><p>These paths work today. A saved reference does not connect the provider account.</p></div></div><div class="connection-import-grid">${connectorCatalog.filter(item=>!isApi(item)).map(item=>sourceRow(item,options)).join('')}</div></section>` : ''}

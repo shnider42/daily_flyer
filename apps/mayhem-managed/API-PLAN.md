@@ -1,6 +1,6 @@
 # MayhemManaged API implementation plan
 
-**First release target.** One operator can connect one Google Ads account, preview seven days of campaign results, reconcile them against an export, and use the accepted results in a persona review. Start with on-demand reads. Add the second provider after this whole workflow works for a real client.
+**Next milestone.** Test the Sources experience with GitHub, Slack and Teams before requiring an advertising account. A nontechnical client should understand what to enter, where to find it, and what will appear in Mayhem. Use the no-account practice workshop first, then review the same flow with the user's public issue or selected message text. Real Google Ads spend reconciliation follows once this workflow is clear.
 
 ## Sources hub and current capability inventory
 
@@ -35,6 +35,30 @@ The Sources hub exposes the three implemented API workflows directly. It explain
 - Preview and apply are separate. Exact duplicates remain unchanged; replacing an existing spend amount requires selecting that day. Other metrics and notes remain intact. A competing cloud revision prevents stale application.
 
 Request activity is intentionally **in memory for this visit**, not a durable sync log. Imported records and their existing provenance are persistent. Persistent connections, encrypted per-client credentials, multi-user OAuth, background jobs, automatic retries and sync history remain the next backend milestone. Do not label this release as a self-service integration platform.
+
+## Sources usability and practice testing
+
+The prepared Sources workshop supports samples for all 11 catalog entries without signing in or configuring a provider. Its practice workspace exists only in memory: it does not load authentication, account configuration, saved workspace data or real client records. Refreshing clears the practice work. It uses the same input parsers and account model as Mayhem so the preview and destination can be reviewed together. These files being prepared does not establish completed visual QA or a live deployment.
+
+`public/source-guides.mjs` supplies source-specific instructions; `source-inputs.mjs` validates inputs; `source-review.mjs` presents editable task titles, dates and statuses with visible warnings. The practice modules and `sources-preview.html` / `sources-preview.mjs` provide the workshop, built by `build-sources-preview.mjs`.
+
+| Route to try first | What the client supplies | What to explain and demonstrate |
+| --- | --- | --- |
+| GitHub | One public issue address, copied after opening **Repository → Issues → an issue** | The address contains `/issues/` and a number. A repository homepage, issue list or pull request is a different input. Read the issue into a preview; show its title, original link and open/closed status becoming a Project board task. Support a sample and an optional real public lookup. |
+| Slack | Selected message text; optional original-message link and date | Explain how to copy the text and use the message's **⋯ → Copy link** when available. A project label is a name the client chooses, not an account ID. Review suggestions before adding tasks. A link alone does not fetch the conversation. |
+| Microsoft Teams | Selected message text; optional original-message link and date | Select text and copy it, or use **Copy text / Copy message** on mobile. Use **More options → Copy link** if present; otherwise leave the link blank. The paste route works independently of personal versus work/school account setup. Do not require a tenant connection or substitute a chat invitation for a message link. |
+
+For Slack and Teams, explain that the original date helps interpret wording such as “tomorrow”; leave an unresolved date blank and show why. Keep other people's commitments, ambiguous requests and contextual passages visible for review rather than silently treating them as accepted work. Preserve the selected source text and optional link, and keep separate passages distinct when they share one thread link. Show **input → proposed task → Project board** in the same exercise, with the destination workspace clearly named.
+
+Other routes use their supported sample, CSV or saved-link behavior. In particular, a Google Ads **sample report/CSV** demonstrates campaign-ledger mapping; it is not a successful Google API connection. The actual Google Ads adapter remains the separately configured, single-operator, spend-only pilot below. Slack and Teams paste previews do not establish OAuth connections. Workshop actions do not write to providers or start background synchronization.
+
+### Human help references
+
+- [GitHub: navigating to Issues](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-an-issue) and [issue URL examples](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls).
+- [Slack: copy a link to a message](https://slack.com/help/articles/203274767-Forward-messages-in-Slack).
+- [Teams: copy message text](https://support.microsoft.com/en-us/teams/chat/copy-and-paste-text-in-microsoft-teams) and [copy a specific-message link](https://support.microsoft.com/en-us/teams/chat/share-a-link-to-a-specific-message). A saved link does not grant access to the original conversation.
+
+The next visual review should establish whether the user can complete each of these three routes without explanation from the developer, recover from a wrong link, understand unchecked suggestions, edit a proposed date/status, save to the expected destination, and repeat an import without duplicating work. Use sample data first; real advertising credentials are not a prerequisite for this review.
 
 ## Available in the pilot
 
@@ -112,7 +136,8 @@ Use a single active sync per connection, honor retry delays, bound retries, and 
 
 | Milestone | Evidence needed to ship |
 | --- | --- |
-| 1. Local contract and fixtures | Replay a CSV and a provider fixture for the same campaign/day. Identical observations leave totals unchanged. Unknown, zero, fractional attribution and currency mismatch each have a distinct outcome. A v1 backup restores with the same persona links. |
-| 2. One Google Ads client | Configure the pilot, import seven completed days, and match spend to the client export within currency rounding. Replay the same days without changing totals. Explain each residual difference before sign-off. Conversion mapping is a later milestone and must separately reconcile lead/sale definitions, timezone and attribution basis. |
-| 3. Recovery and privacy | Exercise quota delay, token revocation, interrupted fetch, concurrent apply, stale preview, a late conversion and a second workspace denied access. A retry produces the same result. A disconnected account makes no further requests. |
-| 4. Expand breadth | Add the client's next paid channel and one source of project evidence. Run a weekly review and record whether the combined evidence changed a campaign decision or generated a follow-up task. Use that result to prioritize scheduling and further providers. |
+| 1. Sources visual review without provider accounts | Use the practice workshop to follow source instructions, preview/edit tasks and see their destination. Try GitHub, Slack and Teams samples, then an optional public issue or pasted messages. Verify wrong-link recovery, visible warnings, optional source dates/links and duplicate handling. Confirm no saved client workspace is involved. |
+| 2. Local contract and fixtures | Replay a CSV and a provider fixture for the same campaign/day. Identical observations leave totals unchanged. Unknown, zero, fractional attribution and currency mismatch each have a distinct outcome. A v1 backup restores with the same persona links. |
+| 3. One Google Ads client | Configure the pilot, import seven completed days, and match spend to the client export within currency rounding. Replay the same days without changing totals. Explain each residual difference before sign-off. Conversion mapping is a later milestone and must separately reconcile lead/sale definitions, timezone and attribution basis. |
+| 4. Recovery and privacy | Exercise quota delay, token revocation, interrupted fetch, concurrent apply, stale preview, a late conversion and a second workspace denied access. A retry produces the same result. A disconnected account makes no further requests. |
+| 5. Expand breadth | Add the client's next paid channel and one source of project evidence. Run a weekly review and record whether the combined evidence changed a campaign decision or generated a follow-up task. Use that result to prioritize scheduling and further providers. |
