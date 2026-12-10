@@ -50,6 +50,7 @@
 .source-guide--compact .source-guide-what { font-size: .89rem; }
 .source-guide--compact .source-guide-essentials { margin-top: 10px; }
 .source-guide--compact .source-guide-essentials dd { font-size: .87rem; }
+#importConfirm .formfoot { flex-wrap: wrap; }
 @media (max-width: 1100px) {
   .source-start-options { grid-template-columns: 1fr; }
   .source-start-option { display: grid; grid-template-columns: minmax(180px,1fr) minmax(220px,1fr); gap: 6px 20px; }
