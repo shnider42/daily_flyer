@@ -1,0 +1,93 @@
+.connections-hub { margin-bottom: 24px; }
+.connection-capabilities { margin: 0 0 22px; border: 1px solid var(--line); border-radius: 7px; }
+.connection-capabilities > summary { padding: 13px 15px; cursor: pointer; font-size: .94rem; font-weight: 600; }
+.connection-capabilities .connection-overview { border: 0; border-top: 1px solid var(--line); border-radius: 0; margin-bottom: 0; }
+.source-target { border-left: 3px solid var(--green); background: var(--subtle); padding: 12px 14px; margin: 18px 0; font-size: .95rem; line-height: 1.5; }
+.connection-overview { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border: 1px solid var(--line); background: var(--subtle); border-radius: 10px; margin-bottom: 18px; }
+.connection-overview > div { display: flex; align-items: center; gap: 13px; padding: 18px; min-width: 0; }
+.connection-overview > div + div { border-left: 1px solid var(--line); }
+.connection-overview strong { font-size: 1.8rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; color: var(--green); }
+.connection-overview span { font-size: .94rem; line-height: 1.35; font-weight: 600; }
+.connection-overview small { display: block; font-size: .8rem; color: var(--muted); font-weight: 400; margin-top: 3px; }
+.connection-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 0 0 22px; }
+.connection-toolbar > p { font-size: .92rem; line-height: 1.45; color: var(--muted); max-width: 54ch; }
+.connection-toolbar .filter { flex-shrink: 0; }
+.connection-toolbar select { min-height: 42px; }
+.connection-section-heading { margin: 0 0 12px; }
+.connection-section-heading h2 { font-size: 1.06rem; font-weight: 650; }
+.connection-section-heading p { margin-top: 5px; color: var(--muted); font-size: .88rem; line-height: 1.5; }
+.connection-live-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px; margin-bottom: 24px; }
+.connection-card { display: flex; flex-direction: column; align-items: flex-start; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; overflow-wrap: anywhere; }
+.connection-card-top { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
+.connection-mark { display: inline-flex; justify-content: center; align-items: center; width: 38px; height: 38px; flex: 0 0 38px; background: var(--subtle); color: var(--green); border: 1px solid var(--line); border-radius: 8px; }
+.connection-card h3, .connection-row h3 { font-size: 1.04rem; line-height: 1.35; font-weight: 650; }
+.connection-card-top p { color: var(--muted); font-size: .79rem; margin-top: 3px; line-height: 1.4; }
+.connection-status { display: inline-flex; width: fit-content; max-width: 100%; align-items: center; padding: 4px 7px; border-radius: 4px; font-size: .76rem; line-height: 1.35; font-weight: 600; background: var(--subtle); color: var(--muted); }
+.connection-status--ready { background: var(--reviewed); color: var(--reviewed-ink); }
+.connection-status--info { background: var(--linked); color: var(--linked-ink); }
+.connection-status--warn { background: var(--gap); color: var(--gap-ink); }
+.connection-summary { font-size: .95rem; line-height: 1.5; margin: 12px 0 10px; }
+.connection-destination { color: var(--green); font-size: .82rem; font-weight: 600; display: inline-flex; gap: 5px; align-items: center; }
+.connection-state-note { color: var(--muted); font-size: .8rem; line-height: 1.5; margin: 10px 0 16px; }
+.connection-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-top: auto; }
+.connection-actions .btn { font-size: .82rem; min-height: 41px; padding: 8px 10px; white-space: normal; text-align: center; }
+.connection-actions .btn.primary { margin-top: 0; }
+.connection-request { margin: 0 0 14px; font-size: .78rem; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.connection-request > span { display: block; }
+.connection-request > span + span { margin-top: 3px; color: var(--ink); }
+.connection-import-panel .panelhead { padding: 18px; }
+.connection-import-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.connection-row { display: flex; align-items: flex-start; gap: 12px; padding: 18px; min-width: 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.connection-row:nth-child(even) { border-left: 1px solid var(--line); }
+.connection-row-body { flex: 1; min-width: 0; }
+.connection-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 7px; }
+.connection-row p { font-size: .88rem; line-height: 1.5; margin-bottom: 6px; }
+.connection-row small { color: var(--muted); line-height: 1.5; display: block; font-size: .78rem; }
+.connection-row .connection-actions { margin-top: 13px; }
+.connection-row .connection-actions .btn { min-height: 39px; }
+.connection-detail-intro { line-height: 1.5; margin: 13px 0 18px; }
+.connection-detail dl { margin: 0; }
+.connection-detail dt { font-size: .79rem; color: var(--muted); font-weight: 600; margin: 14px 0 4px; }
+.connection-detail dd { font-size: .92rem; line-height: 1.55; margin: 0; }
+.connection-detail .connection-request { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 18px; }
+.connection-docs { font-size: .85rem; margin-top: 18px; }
+.connection-detail-actions { display: flex; justify-content: flex-end; border-top: 1px solid var(--line); margin-top: 20px; padding-top: 14px; }
+.connection-detail-actions .btn.primary { margin-top: 0; }
+.source-flow { list-style: none; display: flex; gap: 8px; margin: 0 0 18px; padding: 0 0 14px; border-bottom: 1px solid var(--line); }
+.source-flow li { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; color: var(--muted); font-size: .78rem; line-height: 1.35; }
+.source-flow small { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 22px; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 50%; font-size: .72rem; }
+.source-flow li[aria-current="step"] { color: var(--ink); font-weight: 600; }
+.source-flow li[aria-current="step"] small { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.source-setup-checks { list-style: none; padding: 0; margin: 16px 0; border-top: 1px solid var(--line); }
+.source-setup-checks li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: .86rem; line-height: 1.45; }
+.source-setup-checks li > span { min-width: 0; overflow-wrap: anywhere; }
+.source-setup-checks li > b { color: var(--muted); font-size: .78rem; text-align: right; font-weight: 600; }
+.source-setup-note { border: 1px solid var(--line); padding: 12px 14px; border-radius: 7px; margin: 16px 0; }
+.source-setup-note > summary { cursor: pointer; font-size: .88rem; line-height: 1.5; font-weight: 600; }
+.source-setup-note > summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.source-setup-note .hint { margin: 12px 0 0; }
+@media (max-width: 1120px) {
+  .connection-live-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .connection-card:last-child { grid-column: 1 / -1; }
+  .connection-overview > div { padding: 14px 12px; gap: 9px; }
+  .connection-overview span { font-size: .84rem; }
+  .connection-overview small { font-size: .76rem; }
+}
+@media (max-width: 680px) {
+  .connection-overview { grid-template-columns: 1fr; }
+  .connection-overview > div { padding: 12px 14px; gap: 12px; }
+  .connection-overview > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .connection-overview strong { width: 24px; font-size: 1.45rem; }
+  .connection-overview span { font-size: .9rem; }
+  .connection-overview small { font-size: .8rem; }
+  .connection-toolbar { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .connection-toolbar .filter { width: 100%; justify-content: space-between; }
+  .connection-toolbar select { flex: 1; }
+  .connection-live-grid, .connection-import-grid { grid-template-columns: 1fr; }
+  .connection-card:last-child { grid-column: auto; }
+  .connection-card, .connection-row { padding: 16px; }
+  .connection-row:nth-child(even) { border-left: 0; }
+  .connection-row { gap: 10px; }
+  .connection-actions .btn, .connection-row .connection-actions .btn { min-height: 44px; }
+  .connection-card h3, .connection-row h3 { font-size: 1rem; }
+}

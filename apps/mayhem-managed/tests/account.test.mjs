@@ -151,14 +151,19 @@ test('daily ad report import maps columns, rejects overlaps and keeps unknown re
   assert.throws(() => reviewReport(a, c, mixed, mixed.mapping), /multiple campaigns/);
 });
 
-test('the built interface opens its dashboard and each navigation view', async () => {
+test('the built interface routes navigation and source actions to the correct workflows', async () => {
   const elements = new Map();
   const storage = new Map();
   const handlers = {};
   globalThis.document = {
     documentElement: {dataset: {theme: 'dark'}},
     querySelector(selector) {
-      if (!elements.has(selector)) elements.set(selector, {innerHTML: ''});
+      if (!elements.has(selector)) elements.set(selector, {
+        innerHTML: '',hidden:true,open:false,
+        classList:{toggle(){},add(){},remove(){}},setAttribute(){},focus(){},scrollIntoView(){},
+        showModal(){this.open=true;},close(){this.open=false;},
+        querySelector(){return {focus(){}};}
+      });
       return elements.get(selector);
     },
     addEventListener(name, listener) {handlers[name]=listener;},
@@ -188,6 +193,30 @@ test('the built interface opens its dashboard and each navigation view', async (
     assert.ok(view().includes(expected), route);
     assert.doesNotMatch(view(), /< div|< \/|\$ \{/);
   }
+  const dialog=()=>elements.get('#dialogContent').innerHTML;
+  const openSource=async provider=>handlers.click({target:{closest:()=>({dataset:{action:'source-connect',provider}})}});
+  await openSource('github');
+  assert.match(dialog(),/Project board in/);
+  assert.match(dialog(),/id="githubLookup"/);
+  await openSource('holidays');
+  assert.match(dialog(),/id="holidayLookup"/);
+  assert.match(dialog(),/Calendar in/);
+  await openSource('google-ads');
+  assert.match(dialog(),/Open your private workspace/);
+  assert.doesNotMatch(dialog(),/id="googleLookup"/);
+  await openSource('slack');
+  assert.match(dialog(),/value="slack" selected/);
+  await openSource('smartread');
+  assert.match(dialog(),/value="smartread" selected/);
+  await openSource('meta-ads');
+  assert.match(dialog(),/Meta Ads/);
+  assert.doesNotMatch(dialog(),/<option[^>]*>Google Ads/);
+  await openSource('drive');
+  assert.match(dialog(),/value="Google Drive" selected/);
+  await handlers.click({target:{closest:()=>({dataset:{action:'source-details',provider:'teams'}})}});
+  assert.match(dialog(),/<h2>Microsoft Teams<\/h2>/);
+  assert.match(dialog(),/not built here yet/);
+  assert.notEqual(elements.get('#formError')?.hidden,false);
 });
 
 test('appearance defaults to night and remembers a light choice across reloads', async () => {
