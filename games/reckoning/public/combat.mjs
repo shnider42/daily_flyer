@@ -123,11 +123,24 @@ export class CombatGame {
   pause(value=true){this.paused=value;}
   destroy(){this.active=false;this.world=null;this.mapCanvas=null;this.fogCanvas=null;}
   resize(){const rect=this.canvas.getBoundingClientRect?.()||{};const w=Math.max(1,rect.width||this.canvas.clientWidth||1000),h=Math.max(1,rect.height||this.canvas.clientHeight||650);const dpr=Math.min(typeof devicePixelRatio==='number'?devicePixelRatio:1,this.settings.graphics==='low'?1:1.7);this.viewport={w,h,dpr};this.canvas.width=Math.round(w*dpr);this.canvas.height=Math.round(h*dpr);this.fogCanvas=makeCanvas(Math.round(w),Math.round(h));}
-  sound(kind,volume=1){this.callbacks.onSound(kind,volume);}
+  sound(kind,volume=1,detail){this.callbacks.onSound(kind,volume,detail);}
+  weaponSoundContext(actor,kind){
+    const p=this.player,isPlayer=actor===p,dx=actor.x-p.x,d=distance(actor,p);
+    return{
+      weapon:(actor.weapon||this.mission.weapon)==='carbine'?'carbine':'rifle',
+      sourceId:isPlayer?'player':actor.id||kind,
+      isPlayer,
+      distanceMeters:isPlayer?0:d/4,
+      pan:isPlayer?0:clamp(dx/Math.max(90,d)*.88,-.88,.88),
+      // Smoke affects observation, not the acoustic path. Solid cover muffles it.
+      occluded:!isPlayer&&!lineOfSight(this.world,actor,p,{smoke:false}),
+      environment:this.mission.weather==='snow'?'winter':this.world.terrain,
+    };
+  }
   edge(input,key){return !!input[key]&&!this.lastInput[key];}
   moveActor(actor,dx,dy){const w=this.world;if(isWalkable(w,actor.x+dx,actor.y,actor.r))actor.x+=dx;if(isWalkable(w,actor.x,actor.y+dy,actor.r))actor.y+=dy;actor.step+=Math.hypot(dx,dy)*.07;}
   walkTo(actor,target,speed,dt){if(!target)return;actor.pathAge-=dt;if(actor.pathAge<=0||!actor.path?.length){actor.path=findPath(this.world,actor,target,actor.r);actor.pathAge=.8+this.world.rng()*.4;}const next=actor.path[0]||target;const d=distance(actor,next);if(d<18){actor.path.shift();return;}const step=Math.min(speed*dt,d);this.moveActor(actor,(next.x-actor.x)/d*step,(next.y-actor.y)/d*step);}
-  beginReload(){const p=this.player;if(p.reload>0||p.ammo>=this.weapon.capacity||p.reserve<=0)return;p.reload=this.weapon.reloadTime;this.sound('reload',.65);this.emitHud();}
+  beginReload(){const p=this.player;if(p.reload>0||p.ammo>=this.weapon.capacity||p.reserve<=0)return;p.reload=this.weapon.reloadTime;this.sound('reload',.65,{...this.weaponSoundContext(p,'player'),duration:this.weapon.reloadTime});this.emitHud();}
   throwSmoke(){const p=this.player;if(p.smokes<=0)return;p.smokes--;const end={x:p.x+Math.cos(p.angle)*200,y:p.y+Math.sin(p.angle)*200};let t=1;for(const o of this.world.obstacles){const hit=segmentRectHit(p,end,o);if(hit!==null)t=Math.min(t,Math.max(.15,hit-.06));}this.world.smokes.push({x:p.x+(end.x-p.x)*t,y:p.y+(end.y-p.y)*t,radius:95,life:11,age:0});this.sound('reload',.4);this.callbacks.onEvent('Smoke blocks observation. Use the pause to move.');}
   fire(actor,angle,damage,kind){const rng=this.world.rng;const isPlayer=actor===this.player;let spread=isPlayer?(this.player.crouch?.012:.025)+actor.suppression*.018:kind==='ally'?.045:.05;
     if(isPlayer&&actor.moving)spread+=.035;angle+=(rng()-.5)*spread*2;
@@ -137,7 +150,16 @@ export class CombatGame {
     for(const target of targets){if(target.health<=0)continue;const t=circleHit(start,end,target,target.r+1);if(t!==null&&t<hitT){hitT=t;hitActor=target;}}
     const impact={x:start.x+(end.x-start.x)*hitT,y:start.y+(end.y-start.y)*hitT};
     this.tracers.push({a:start,b:impact,life:.1,max:.1,enemy:kind==='enemy'});actor.flash=.08;
-    this.sound(kind==='enemy'?'enemy-shot':'shot',isPlayer?1:Math.max(.12,.5-distance(actor,this.player)/1400));
+    const soundDetail=this.weaponSoundContext(actor,kind);
+    if(kind==='enemy'&&hitActor!==this.player){
+      const dx=impact.x-start.x,dy=impact.y-start.y,lengthSquared=dx*dx+dy*dy;
+      const t=lengthSquared?((this.player.x-start.x)*dx+(this.player.y-start.y)*dy)/lengthSquared:-1;
+      const missDistance=pointSegmentDistance(this.player,start,impact);
+      if(t>0&&t<1&&missDistance>this.player.r+2&&missDistance<65){
+        soundDetail.nearMiss={pan:clamp((start.x+dx*t-this.player.x)/65,-.75,.75),intensity:clamp(1-(missDistance-15)/50,0,1)};
+      }
+    }
+    this.sound(kind==='enemy'?'enemy-shot':'shot',isPlayer?1:.92,soundDetail);
     if(hitActor){let amount=damage;if(kind==='enemy'){amount*=this.difficulty==='story'?.45:this.difficulty==='veteran'?1.2:.78;if(hitActor.crouch)amount*=.75;}hitActor.health=Math.max(0,hitActor.health-amount);hitActor.suppression=clamp(hitActor.suppression+.25,0,1);hitActor.hurt=.18;
       if(hitActor===this.player){this.lastHit=this.time;this.shake=Math.max(this.shake,4);this.sound('hit',.55);}
       else if(hitActor.health<=0&&!hitActor.down){hitActor.down=true;if(hitActor.side==='enemy')this.corpses.push({x:hitActor.x,y:hitActor.y,angle:hitActor.angle,side:'enemy'});else{this.stats.wounded++;this.callbacks.onEvent(`${hitActor.name} is wounded. Hold interact nearby to help.`);}}

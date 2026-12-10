@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 const root=fileURLToPath(new URL('./',import.meta.url));
 for(const file of await readdir(root+'public')) if(file.endsWith('.mjs')) execFileSync(process.execPath,['--check',root+'public/'+file],{stdio:'inherit'});
@@ -14,4 +15,9 @@ for(const c of CHAPTERS){
 }
 const html=await readFile(root+'public/index.html','utf8');
 if(!html.includes('app.mjs'))throw Error('Missing app entrypoint');
+const audioManifest=JSON.parse(await readFile(root+'public/audio/SOURCES.json','utf8'));
+for(const clip of audioManifest.clips){
+  const bytes=await readFile(root+'public/audio/'+clip.filename);
+  if(bytes.length!==clip.bytes||createHash('sha256').update(bytes).digest('hex')!==clip.sha256)throw Error('Audio asset does not match manifest: '+clip.filename);
+}
 console.log(`The Long Reckoning: ${CHAPTERS.length} chapters, ${CHAPTERS.filter(c=>c.mission).length} combat scenarios, ${SOURCES.length} historical sources. Static build verified.`);

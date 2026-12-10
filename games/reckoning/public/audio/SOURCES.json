@@ -1,0 +1,194 @@
+{
+  "description": "Recorded rifle-report variations and recorded Mauser mechanical excerpts.",
+  "historical_scope": "Reports use a modern Sauer 404 recording as a designed substitute; they are not recordings of the depicted WWI/WWII rifle models.",
+  "review": "Creator descriptions, CC0 licenses, source hashes, waveforms, trim boundaries, decoded durations and output levels were checked. Audio audition is unsupported in the preparation runtime; no listening review is claimed.",
+  "processing": "Equal stereo-channel average; 48 kHz float decoding; exact crop; constant DC removal; 2 ms boundary fade-in; 80 ms report or 25 ms mechanism boundary fade-out; linear gain to -3 dBFS peak; deterministic PCM16 quantization. No added synthetic report, EQ, compressor, limiter, denoiser, pitch shift or time stretch.",
+  "sources": {
+    "sauer-1": {
+      "filename": "sauer404-shot-1-431834.mp3",
+      "title": "Sauer 404 close shot.wav",
+      "creator": "moosegravy",
+      "page_url": "https://freesound.org/people/moosegravy/sounds/431834/",
+      "preview_url": "https://cdn.freesound.org/previews/431/431834_6138164-hq.mp3",
+      "sha256": "07aba153b0b7905c35551decbc5b850ef558895e240f0b90c0ec5861e5d4a707",
+      "recording": "Close report of a modern Sauer 404 rifle, according to the creator.",
+      "license": "CC0 1.0 Universal",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "sauer-2": {
+      "filename": "sauer404-shot-2-431832.mp3",
+      "title": "Sauer 404 close shot 2.wav",
+      "creator": "moosegravy",
+      "page_url": "https://freesound.org/people/moosegravy/sounds/431832/",
+      "preview_url": "https://cdn.freesound.org/previews/431/431832_6138164-hq.mp3",
+      "sha256": "b2a6292b01b0b0bcc11f97c1afbf8fec1f9c633c6b1d3605652878cce51872fd",
+      "recording": "Another close report of a modern Sauer 404 rifle, according to the creator.",
+      "license": "CC0 1.0 Universal",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "sauer-3": {
+      "filename": "sauer404-shot-3-431831.mp3",
+      "title": "Sauer 404 close shot 3.wav",
+      "creator": "moosegravy",
+      "page_url": "https://freesound.org/people/moosegravy/sounds/431831/",
+      "preview_url": "https://cdn.freesound.org/previews/431/431831_6138164-hq.mp3",
+      "sha256": "f95a35c18c1520b700532f2c2d980849910e0383d9fb728b5a21b7c605b57fd0",
+      "recording": "A third close report of a modern Sauer 404 rifle, according to the creator.",
+      "license": "CC0 1.0 Universal",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "mauser": {
+      "filename": "mauser-k98-reload-508747.mp3",
+      "title": "Bolt Action Rifle Reload",
+      "creator": "AugustSandberg",
+      "page_url": "https://freesound.org/people/AugustSandberg/sounds/508747/",
+      "preview_url": "https://cdn.freesound.org/previews/508/508747_1934171-hq.mp3",
+      "sha256": "ac695311f800a63c255d456c2cd052dffbb6c0016e8ea061f183c10602298af9",
+      "recording": "Creator's WWII Mauser K98 reload and mechanical action, recorded indoors.",
+      "license": "CC0 1.0 Universal",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  },
+  "clips": [
+    {
+      "filename": "rifle-shot-1.wav",
+      "source": "sauer-1",
+      "role": "One recorded rifle report and its natural decay.",
+      "source_trim_seconds": [
+        0.535,
+        2.135
+      ],
+      "source_trim_samples": [
+        25680,
+        102480
+      ],
+      "duration_seconds": 1.6,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "sample_format": "signed PCM 16-bit little-endian",
+      "fade_in_seconds": 0.002,
+      "fade_out_seconds": 0.08,
+      "removed_dc_offset": -0.00016083608811827836,
+      "normalization_gain_db": 0.122767,
+      "peak_dbfs": -3.000362,
+      "rms_dbfs": -22.851017,
+      "full_scale_samples": 0,
+      "first_sample": 0,
+      "last_sample": 0,
+      "bytes": 153644,
+      "sha256": "7df24d8c34dc864a182db07eca2646c5cad6a0192c4092ac2aded22ed5b89f98"
+    },
+    {
+      "filename": "rifle-shot-2.wav",
+      "source": "sauer-2",
+      "role": "A different recorded rifle report and natural decay.",
+      "source_trim_seconds": [
+        0.432,
+        2.032
+      ],
+      "source_trim_samples": [
+        20736,
+        97536
+      ],
+      "duration_seconds": 1.6,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "sample_format": "signed PCM 16-bit little-endian",
+      "fade_in_seconds": 0.002,
+      "fade_out_seconds": 0.08,
+      "removed_dc_offset": 0.000513920785367931,
+      "normalization_gain_db": -1.634401,
+      "peak_dbfs": -3.000362,
+      "rms_dbfs": -25.024421,
+      "full_scale_samples": 0,
+      "first_sample": 0,
+      "last_sample": 0,
+      "bytes": 153644,
+      "sha256": "ed272ec989b6309c023680c4046402f60366dddc4e9888fbb86403d0c0847e5e"
+    },
+    {
+      "filename": "rifle-shot-3.wav",
+      "source": "sauer-3",
+      "role": "A third recorded rifle report and natural decay.",
+      "source_trim_seconds": [
+        1.261,
+        2.861
+      ],
+      "source_trim_samples": [
+        60528,
+        137328
+      ],
+      "duration_seconds": 1.6,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "sample_format": "signed PCM 16-bit little-endian",
+      "fade_in_seconds": 0.002,
+      "fade_out_seconds": 0.08,
+      "removed_dc_offset": -0.0020928048313657087,
+      "normalization_gain_db": -0.313858,
+      "peak_dbfs": -3.000362,
+      "rms_dbfs": -21.528632,
+      "full_scale_samples": 0,
+      "first_sample": 0,
+      "last_sample": 0,
+      "bytes": 153644,
+      "sha256": "9ca702c76bf24a2a3f0caa4a1ef8f80d3752fd3fac4ad350245d4d1ec5080b56"
+    },
+    {
+      "filename": "bolt-cycle.wav",
+      "source": "mauser",
+      "role": "A short mechanical-action phrase for bolt cycling; an excerpt, not a certified complete cycle.",
+      "source_trim_seconds": [
+        2.15,
+        3.28
+      ],
+      "source_trim_samples": [
+        103200,
+        157440
+      ],
+      "duration_seconds": 1.13,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "sample_format": "signed PCM 16-bit little-endian",
+      "fade_in_seconds": 0.002,
+      "fade_out_seconds": 0.025,
+      "removed_dc_offset": 2.2778554878419772e-06,
+      "normalization_gain_db": 7.335088,
+      "peak_dbfs": -3.000362,
+      "rms_dbfs": -32.283651,
+      "full_scale_samples": 0,
+      "first_sample": 0,
+      "last_sample": 0,
+      "bytes": 108524,
+      "sha256": "970527483addf545aca651489013e53baa57ac2c738f9a143e54946344fe4649"
+    },
+    {
+      "filename": "reload-action.wav",
+      "source": "mauser",
+      "role": "A reload-handling excerpt for sequencing with game timing; not the full 25-second source reload.",
+      "source_trim_seconds": [
+        5.02,
+        6.4
+      ],
+      "source_trim_samples": [
+        240960,
+        307200
+      ],
+      "duration_seconds": 1.38,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "sample_format": "signed PCM 16-bit little-endian",
+      "fade_in_seconds": 0.002,
+      "fade_out_seconds": 0.025,
+      "removed_dc_offset": -5.228223168612049e-06,
+      "normalization_gain_db": 14.604704,
+      "peak_dbfs": -3.000362,
+      "rms_dbfs": -33.19005,
+      "full_scale_samples": 0,
+      "first_sample": 0,
+      "last_sample": 0,
+      "bytes": 132524,
+      "sha256": "0371301f8aa78955cbceaf9af5c8e61247a38ff6dc225fb7eeabd58cf7d828e8"
+    }
+  ]
+}

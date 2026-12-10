@@ -1,9 +1,10 @@
-/** Original synthesized ambience and effects; no recordings or external assets. */
+/** Recorded firearm layer plus original synthesized ambience and interface cues. */
+import { WeaponAudio } from './weapon-audio.mjs';
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-const MIN_INTERVAL = { shot: .055, 'enemy-shot': .09, hit: .09, explosion: .18, step: .16, reload: .12, radio: .35, click: .04, complete: .7 };
+const MIN_INTERVAL = { hit: .09, explosion: .18, step: .16, reload: .12, radio: .35, click: .04, complete: .7 };
 
 export class GameAudio {
-  constructor() {
+  constructor(audioOptions = {}) {
     this.context = null;
     this.master = null;
     this.bus = null;
@@ -16,6 +17,8 @@ export class GameAudio {
     this.activeNodes = new Set();
     this.lastSound = new Map();
     this.noiseBuffers = {};
+    this.audioOptions = audioOptions;
+    this.weapons = null;
   }
 
   async unlock() {
@@ -35,9 +38,13 @@ export class GameAudio {
         this.master.gain.value = this.muted || this.paused ? 0 : this.volume;
         this.bus.connect(this.master); this.master.connect(this.context.destination);
         this.createNoiseBuffers();
+        this.weapons = new WeaponAudio(this.context, this.bus, this.audioOptions);
         this.rebuildAmbience();
       }
-      if (!this.paused && this.context.state === 'suspended') await this.context.resume();
+      // Resume during the user gesture. Asset fetching/decoding never blocks it.
+      const resume = !this.paused && this.context.state === 'suspended' ? this.context.resume() : null;
+      this.weapons?.load().catch(() => {});
+      if (resume) await resume;
       return this.context.state === 'running';
     } catch { return false; }
   }
@@ -103,8 +110,11 @@ export class GameAudio {
     this.track(source, [envelope]); source.start(now); source.stop(now + duration + .01);
   }
 
-  sound(kind, volume = 1) {
+  sound(kind, volume = 1, detail = {}) {
     if (!this.context || this.context.state !== 'running' || this.muted || this.paused || this.destroyed || this.volume === 0) return;
+    if (kind === 'shot' || kind === 'enemy-shot') return this.weapons?.shot(kind, volume, detail);
+    if (kind === 'near-miss') return this.weapons?.nearMiss(volume, detail);
+    if (kind === 'reload' && (detail.weapon || Number.isFinite(detail.duration))) return this.weapons?.reload(volume, detail);
     const now = this.context.currentTime;
     if (now - (this.lastSound.get(kind) ?? -100) < (MIN_INTERVAL[kind] || .03)) return;
     if (this.activeNodes.size > 68 && kind !== 'explosion') return;
@@ -112,18 +122,6 @@ export class GameAudio {
     const v = clamp(Number.isFinite(volume) ? volume : 1, 0, 1.2);
     if (!v) return;
     switch (kind) {
-      case 'shot':
-        // Short high crack, lower receiver punch, and a separate outdoor tail.
-        this.noise({ duration: .045, gain: .42 * v, cutoff: 7200, filterType: 'highpass' });
-        this.noise({ duration: .18, gain: .3 * v, cutoff: 2300 });
-        this.tone({ duration: .11, from: 135, to: 46, gain: .24 * v });
-        this.noise({ delay: .075, duration: .48, gain: .1 * v, cutoff: 1150, type: 'brown' });
-        break;
-      case 'enemy-shot':
-        this.noise({ duration: .065, gain: .16 * v, cutoff: 3600 });
-        this.tone({ duration: .1, from: 108, to: 48, gain: .1 * v });
-        this.noise({ delay: .07, duration: .28, gain: .05 * v, cutoff: 850, type: 'brown', pan: (Math.random() - .5) * .9 });
-        break;
       case 'explosion':
         this.noise({ duration: .14, gain: .36 * v, cutoff: 3300 });
         this.noise({ duration: 1.35, gain: .55 * v, cutoff: 470, type: 'brown', attack: .025 });
@@ -172,7 +170,7 @@ export class GameAudio {
     this.updateMaster();
   }
 
-  setMuted(value) { this.muted = !!value; this.updateMaster(); }
+  setMuted(value) { this.muted = !!value; if (this.muted) this.stopTransientSounds(); this.updateMaster(); }
 
   setAmbience(name = 'off') {
     const next = ['menu', 'rain', 'snow', 'battle', 'off'].includes(name) ? name : 'off';
@@ -213,6 +211,7 @@ export class GameAudio {
 
   pause(value) {
     this.paused = !!value; this.updateMaster();
+    if (this.paused) this.stopTransientSounds();
     if (!this.context || this.destroyed) return;
     // Keep tab-switch handling quiet; a later user gesture can always unlock again.
     try {
@@ -221,15 +220,22 @@ export class GameAudio {
     } catch { /* browser may deny resume until the next user gesture */ }
   }
 
-  destroy() {
-    if (this.destroyed) return;
-    this.destroyed = true; this.stopAmbience();
+  stopTransientSounds() {
+    this.weapons?.stopAll();
     for (const { source, nodes } of this.activeNodes) {
-      try { source.stop(); source.disconnect(); } catch { /* stopped already */ }
+      source.onended = null;
+      try { source.stop(); } catch { /* stopped already */ }
+      try { source.disconnect(); } catch { /* disconnected already */ }
       nodes.forEach(node => { try { node.disconnect(); } catch { /* disconnected already */ } });
     }
     this.activeNodes.clear(); this.lastSound.clear();
+  }
+
+  destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true; this.stopAmbience();
+    this.stopTransientSounds(); this.weapons?.destroy(); this.weapons = null;
     try { this.master?.disconnect(); this.bus?.disconnect(); this.context?.close()?.catch?.(() => {}); } catch { /* already closed */ }
-    this.context = null; this.master = null; this.bus = null;
+    this.context = null; this.master = null; this.bus = null; this.noiseBuffers = {};
   }
 }

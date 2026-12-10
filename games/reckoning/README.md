@@ -20,7 +20,9 @@ The development server listens on `0.0.0.0:4178`, or the `PORT` environment vari
 - `public/combat.mjs`: deterministic terrain, collision and sight, squad/enemy behavior, combat, field tasks, renderer.
 - `public/squad.mjs`: travel-based companion spacing, compressed corridor formations, path recovery, personal space and independent observation/aiming.
 - `public/input.mjs`: rebindable desktop input and simultaneous touch joysticks; release/cancel handling.
-- `public/audio.mjs`: original synthesized field sounds and ambience, with volume, mute and pause.
+- `public/audio.mjs`: browser audio lifecycle, mix, ambience and interface sounds, with volume, mute and pause.
+- `public/weapon-audio.mjs`: cached recorded rifle reports and mechanics, source-relative positioning, distance/cover filtering, terrain reflections and a synthesis fallback.
+- `public/audio/`: five compact CC0 recording excerpts, with source credits, exact trims, hashes and processing notes.
 - `public/state.mjs`: versioned save data, choice ledger, branch flags and settings normalization.
 - `public/app.mjs`: campaign flow, journal, settings, optional activities, field HUD and pause/map UI.
 - `public/style.css`: responsive reading, game and mobile layouts.
@@ -50,10 +52,20 @@ Companions follow the player's actual travel direction in staggered positions, u
 
 Difficulty is independent of the education content. Every action has a story-only route. Progress and settings are stored in this browser's local storage, with no account or telemetry. Checkpoints are between chapters; an interrupted combat mission restarts from its briefing. A journal can be downloaded as plain text. Chapter exploration does not overwrite the main campaign save.
 
+## Firearm audio
+
+Three recorded rifle reports alternate without immediately repeating the same take. Reports are positioned relative to the player, attenuated and filtered with distance, muffled by solid cover, and given terrain-specific reflections. Smoke does not muffle a rifle. Close mechanical excerpts follow the firing/reload timing; a subtle near-miss snap requires a projectile to actually pass nearby. Each shooter has its own event throttle, so simultaneous squad fire remains audible. The audio layer caps concurrent voices and cancels scheduled reports and mechanics on pause, mute or disposal.
+
+The report recordings are of a modern Sauer 404 by moosegravy; the reload/mechanical recording is AugustSandberg's WWII Mauser K98. They are a designed sound basis, not an exact historical weapon-model reconstruction. All five prepared WAVs total 701,980 bytes. They load and decode once after audio is unlocked; a broadband synthesis fallback keeps firing responsive while loading or offline. Ambience, explosions and interface cues remain synthesized.
+
+See [audio credits and processing](public/audio/SOURCES.md) for creator links, CC0 licenses and review limits. The reproducible preparation script is `tools/prepare-weapon-audio.py`; it is not needed to build or run the game.
+
 ## Scope
 
 This release has the complete narrative arc in compressed form. It is a first playable game, not a complete simulation or a historical reconstruction of specific unit movements. It has no multiplayer, recorded voice acting, full infantry equipment catalog, armored-vehicle simulation or cloud saves. Geometry, rendering, mobile handling and historical interpretation should continue to be reviewed as the campaign grows.
 
+[A continuing squad campaign](docs/co-op-campaign.md) proposes a three-player co-op structure, including shared progress, reading readiness, character ownership and deliberately authored departure routes. It is a design proposal, not an implemented networking feature.
+
 ## Verification
 
-The build syntax-checks every module and validates chapter IDs and source references. Focused tests cover map reachability, wall and smoke visibility, objective completion, revival, held actions, pause, ceasefire behavior and save/choice normalization. Render deployment is verified separately against the published commit and live screens.
+The build syntax-checks every module, validates chapter IDs and source references, and verifies the shipped audio against its source manifest. Focused tests cover map reachability, wall and smoke visibility, objective completion, revival, held actions, pause, ceasefire behavior, save/choice normalization, squad movement, audio event context and the audio layer's lifecycle, spatial routing and resource limits. Render deployment is verified separately against the published commit and live screens.
