@@ -12,6 +12,14 @@ Motion explains changes: views arrive in a short sequence, progress bars reveal 
 
 The branding update preserves the existing storage keys, `mb_budgets` table, JSON schema, build variables, branch and source directory. New exports use the Budgetboard filename; older exports remain importable.
 
+## Shared cards and panels
+
+All independent cards use the reusable `.card` shell: a full 1 px border, the shared corner radius and a **20 px inset on every side**. The same shell applies to headline statistics, lessons, scenarios, comparison cards, standalone goals and the account form. Surface colors can distinguish their purpose; individual cards must not override the shared padding or border geometry.
+
+Use the exported `panel(title, subtitle, body, action = '', classes = '')` helper in `public/ui.mjs` for sections with a heading and body. It adds the `.card.panel` shell, an optional `.panel-head` and a `.panel-body`. The header and body have no padding of their own; their shared separation is **16 px**. An empty title omits the header, which is useful for a table-only panel. Titles, subtitles and modifier classes are escaped as plain text. Body and action arguments are trusted HTML assembled by application templates, which must escape any user content they include.
+
+Do not introduce per-panel padding or border overrides. Put horizontally scrolling tables in an inner `.table-wrap` inside `.panel-body`, so the border and 20 px inset remain visible while the table scrolls. Compact goal content already inside a savings panel does not get another `.card` shell or a second inset. Overview and calendar bills use the same `billRows()` template and `.bill-list` / `.bill-row` container structure; they inherit the surrounding panel's spacing rather than adding view-specific padding.
+
 ## Production address
 
 The primary address is **https://dfe-budgetboard.onrender.com/**. It deploys the same branch and account configuration as the original site. The old **https://dfe-moneyboard.onrender.com/** address stays available with a fixed link to the new host, so existing bookmarks and browser-saved examples remain usable. The new host is declared canonical.

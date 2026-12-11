@@ -33,3 +33,10 @@ export const groupNames = {needs:'Essentials',wants:'Life & fun',future:'Future 
 export const colors = {needs:'var(--needs)',wants:'var(--wants)',future:'var(--future)',unassigned:'var(--unassigned)'};
 export const button=(action,label,cls='btn',attrs='')=>`<button type="button" class="${cls}" data-action="${action}" ${attrs}>${label}</button>`;
 export function amountField(label,name,value,hint='',signed=false){return `<label class="field"><span>${esc(label)}</span><span class="input-prefix"><span>$</span><input name="${name}" type="number" inputmode="decimal" step="0.01" ${signed?'':'min="0"'} max="10000000" value="${value/100}" required></span>${hint?`<small class="field-hint">${esc(hint)}</small>`:''}</label>`;}
+
+// One shared shell for titled sections. Only body/actions accept caller-rendered
+// HTML; headings, supporting text and modifier classes are plain text.
+export function panel(title,sub,body,action='',classes=''){
+  const header=title?`<header class="panel-head"><div><h2 class="panel-title">${esc(title)}</h2>${sub?`<p class="panel-subtitle">${esc(sub)}</p>`:''}</div>${action}</header>`:'';
+  return `<section class="card panel${classes?' '+esc(classes):''}">${header}<div class="panel-body">${body}</div></section>`;
+}
