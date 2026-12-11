@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'pocket-boxing':{background:'#14191f',foreground:'#f2ead7',accent:'#d6b36f'},
   'the-long-reckoning':{background:'#171b18',foreground:'#e7e3d2',accent:'#caa16a'},
   'rising-earth':{background:'#173d3d',foreground:'#fff0cf',accent:'#f3b845'},
   'hollow-reach':{background:'#101c23',foreground:'#e5ece6',accent:'#71cfd1'},
@@ -80,6 +81,18 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'pocket-boxing':u=>({
+    body:`${rect(0,0,640,420,'#14191f')}${rect(20,20,600,380,'none','stroke="#6e6b5d" stroke-width="1"')}
+      ${note('DAILY FLYER / POCKET SPORTS',33,48,'#d6b36f',{size:12,spacing:1.8})}
+      ${type('POCKET',29,131,89,'#f2ead7',{width:348})}${type('BOXING',27,222,109,'#d6b36f',{width:582})}
+      ${line('M32 242H608','#6e6b5d',1)}
+      <path d="M111 286 330 248 563 301 344 365Z" fill="#303d46" stroke="#6d7778" stroke-width="2"/>
+      <path d="M111 286V267L330 229 563 282V301M111 279 330 241 563 294M111 267 344 328 563 282M111 279 344 340 563 294M111 286 344 348 563 301" fill="none" stroke="#e1ded2" stroke-width="2"/>
+      <path d="M111 261V292M330 224V251M563 275V308M344 323V370" fill="none" stroke="#d6b36f" stroke-width="6"/>
+      <g transform="translate(242 301) rotate(-23)"><ellipse cx="0" cy="13" rx="55" ry="16" fill="#10161a" opacity=".65"/><path d="M-35 29V9Q-57-4-46-29-39-46-19-39 1-56 21-39 43-20 34 7L19 29Z" fill="#c84b43" stroke="#f2ead7" stroke-width="2.5"/><path d="M-37-9Q-8-24 21-11M-25 13H20" fill="none" stroke="#6d292d" stroke-width="3"/><path d="M-33 29H21V43H-33Z" fill="#f2ead7" stroke="#14191f" stroke-width="2"/><path d="M-24 35H14" stroke="#c84b43" stroke-width="2"/></g>
+      <g transform="translate(418 282) rotate(24)"><ellipse cx="0" cy="20" rx="55" ry="16" fill="#10161a" opacity=".65"/><path d="M-35 29V9Q-57-4-46-29-39-46-19-39 1-56 21-39 43-20 34 7L19 29Z" fill="#4b8fb6" stroke="#f2ead7" stroke-width="2.5"/><path d="M-37-9Q-8-24 21-11M-25 13H20" fill="none" stroke="#254d6a" stroke-width="3"/><path d="M-33 29H21V43H-33Z" fill="#f2ead7" stroke="#14191f" stroke-width="2"/><path d="M-24 35H14" stroke="#4b8fb6" stroke-width="2"/></g>
+      ${note('FIND YOUR RANGE. PICK YOUR MOMENT.',33,390,'#f2ead7',{size:11,spacing:1.3})}${paper(u,.18)}`,
+  }),
   'the-long-reckoning':u=>({
     body:`${rect(0,0,640,420,'#171b18')}${rect(20,20,600,380,'none','stroke="#63705b" stroke-width="1"')}
       ${note('A HISTORICAL FICTION CAMPAIGN',34,49,'#a7ac9c',{size:11,spacing:1.8})}

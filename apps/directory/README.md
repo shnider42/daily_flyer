@@ -19,6 +19,8 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+The December 11, 2026 Pocket Boxing addition brings the directory to **63 projects (39 games)**. Its first playable build combines four fictional opponents, three difficulty settings, quick bouts, a saved four-fight ladder, unlimited training and local two-player keyboard bouts. Touch play uses the shared DFE sports diamond with a tap guard and saved opacity, size, position, dead-zone and handedness settings; desktop keys can be remapped. Arcade knockdowns, round scorecards, original Canvas 2D fighters and synthesized ring audio complete the first release. The mobile-first entry remains outside the approved Featured pool with prototype readiness weight 1.
+
 The December 11, 2026 Infierno Liberado refresh incorporates Hotfix 2.0.1 across 158 issue dossiers, 83 content topics, 36 Catch Up briefings and 12 release summaries. Released changes remain distinct from the planned Hotfix 2.0.2 work. Its directory entry records the tracker publication date and source commit; collection checks retain their separate timestamps inside the tracker.
 
 The December 9, 2026 addition brings the directory to **62 projects (38 games)**. The Long Reckoning is listed as a first playable historical fiction campaign spanning 1918–1945, with top-down squad combat, personal choices, sourced history, desktop controls and adjustable twin-stick touch controls. Its original cover uses the game's field-map and letter imagery. It remains outside the approved Featured pool and carries prototype readiness weight 1.

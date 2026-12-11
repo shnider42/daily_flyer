@@ -1,5 +1,45 @@
 [
   {
+    "id": "pocket-boxing",
+    "featureEligible": false,
+    "title": "Pocket Boxing",
+    "subtitle": "Find your range. Pick your moment.",
+    "description": "Work the ring with jabs, crosses, hooks and body shots. Face four fictional opponents in quick bouts or a saved four-fight ladder, train at your own pace, or box a friend on the same keyboard.",
+    "type": "games",
+    "subtype": "Sports",
+    "tags": [
+      "Boxing",
+      "2D",
+      "Top-down",
+      "Solo",
+      "Local versus",
+      "Arcade",
+      "Training",
+      "Touch",
+      "Keyboard"
+    ],
+    "art": "pocket-boxing",
+    "url": "https://dfe-pocket-boxing.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-boxing/games/pocket-boxing",
+    "createdAt": "2026-12-11",
+    "datePrecision": "day",
+    "dateSource": "First Pocket Boxing build in its DFE project thread; America/New_York calendar date.",
+    "aliases": [
+      "Pocket Sports Boxing",
+      "DFE Boxing",
+      "Boxing"
+    ],
+    "updatedAt": "2026-12-11",
+    "updateSummary": "First playable release: four opponents, three difficulties, a saved four-fight ladder, unlimited training and local keyboard versus, with arcade knockdowns, scorecards and customizable touch controls.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/765895575c3658b16491c3d73e60ec416b7b02ef",
+    "device": {
+      "best": "mobile",
+      "note": "Use the movement stick and punch diamond on a phone, with a tap guard and adjustable touch controls. Desktop supports remappable keys and two players on one keyboard."
+    },
+    "featureWeight": 1
+  },
+  {
     "id": "dsl",
     "featureEligible": true,
     "title": "DSL",
