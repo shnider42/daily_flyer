@@ -6,7 +6,13 @@ A DFE budgeting dashboard and financial-learning theme with its own money-field-
 
 The December 11 visual refresh names the app **Budgetboard**. Forest surfaces, warm paper cash statements, citron actions and editorial headings establish a distinct visual identity. The available-before-payday calculation leads the overview, with checking and reserved amounts visible beside compact payday and monthly-plan summaries. Allocation legends, bill dates, goal progress and the three experience levels retain explicit text labels. The account page uses the same identity.
 
-This is a presentation change. Existing storage keys, the `mb_budgets` table, JSON schema, build variables, branch, source directory and production URL remain stable so the rename does not reset saved data or break current links. New exports use the Budgetboard filename; older exports remain importable.
+The branding update preserves the existing storage keys, `mb_budgets` table, JSON schema, build variables, branch and source directory. New exports use the Budgetboard filename; older exports remain importable.
+
+## Production address
+
+The primary address is **https://dfe-budgetboard.onrender.com/**. It deploys the same branch and account configuration as the original site. The old **https://dfe-moneyboard.onrender.com/** address stays available with a fixed link to the new host, so existing bookmarks and browser-saved examples remain usable. The new host is declared canonical.
+
+Personal budgets remain in the same Supabase project and table; sign in with the same account at the new address. Browser-local examples, learning progress and preferences belong to their original hostname. To move a saved example, export it in Settings & data on the old host, then import it into the example at the new host and review the replacement confirmation. Select the display theme and experience again. No data, session, query string, recovery code or token fragment is automatically forwarded between hosts.
 
 ## Experience levels
 
@@ -45,7 +51,7 @@ The migration in `supabase/migrations` creates only Budgetboard's table and priv
 The existing project's Auth redirect allowlist must contain this exact production URL before email confirmation and recovery can return directly here:
 
 ```
-https://dfe-moneyboard.onrender.com/
+https://dfe-budgetboard.onrender.com/
 ```
 
 Preserve the existing Mayhem Managed Site URL and redirect entries. Add Budgetboard as an additional redirect, without a wildcard. The app requests the current origin and path as its callback. Do not send callback links to localhost in production. Email delivery and confirmation/recovery must also be checked with an actual user inbox; local tests do not prove email delivery.
@@ -70,7 +76,7 @@ MONEYBOARD_EMAIL_CALLBACKS_READY=false
 
 Only a modern publishable key is accepted. Never provide a secret or service-role key. Local builds can omit both variables to exercise the example without account access.
 
-Render static site: branch `feat/moneyboard`, build command `node apps/moneyboard/build.mjs`, publish path `apps/moneyboard/dist`. No new paid compute or database is required for this theme.
+Render static sites `dfe-budgetboard` (primary) and `dfe-moneyboard` (legacy): branch `feat/moneyboard`, build command `node apps/moneyboard/build.mjs`, publish path `apps/moneyboard/dist`. No new paid compute or database is required for this theme.
 
 ## Verification
 

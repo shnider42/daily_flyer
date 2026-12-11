@@ -5,6 +5,7 @@ import {esc,icon,money,dateText,monthText,percent,groupNames,colors,button,amoun
 import {lessons,scenarios,sources} from './learn.mjs';
 
 const $=s=>document.querySelector(s);
+$('#address-notice').hidden=location.origin!=='https://dfe-moneyboard.onrender.com';
 const DEMO_KEY='dfe.moneyboard.example.v1', PREF_KEY='dfe.moneyboard.preferences.v1';
 const views={overview:['Your money, a little clearer.','A plan for today. A little room for tomorrow.'],budget:['Give your money a job.','Make a monthly plan that fits the life you actually have.'],cashflow:['Make it to payday, with a plan.','Your checking balance and your available money tell different stories.'],goals:['Give future you a head start.','Choose something worth saving for. Start with an amount that fits.'],learn:['Small lessons. Useful habits.','Learn a little, try it out, and keep the progress you make.'],lab:['Try the decision first.','Explore the tradeoffs with fictional money before making a real choice.'],settings:['Make this yours.','Your experience, your data, and a clear view of what is saved.']};
 const nav=[['overview','grid','Overview'],['budget','wallet','My budget'],['cashflow','calendar','Bills & payday'],['goals','goal','Goals'],['learn','book','Learn & grow'],['lab','lab','Decision lab']];
