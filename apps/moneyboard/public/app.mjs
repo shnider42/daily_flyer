@@ -1,5 +1,5 @@
 import {example,blank,validateBudget,budgetSummary,cashSummary,debtProjection,goalProjection,recordExpense,payBill,reviewWeek,completeLesson,completeScenario,progressSummary,today} from './model.mjs';
-import {accountClient,accessView,authRequestError} from './access.mjs';
+import {accountClient,accessView,authRequestError,canSendAccountEmail} from './access.mjs';
 import {workspaceStore} from './cloud.mjs';
 import {esc,icon,money,dateText,monthText,percent,groupNames,colors,button,amountField} from './ui.mjs';
 import {lessons,scenarios,sources} from './learn.mjs';
@@ -195,6 +195,7 @@ document.addEventListener('submit',async event=>{
  const f=event.target;event.preventDefault();if(!f.reportValidity())return;const data=Object.fromEntries(new FormData(f)),submit=f.querySelector('[type="submit"]');if(submit)submit.disabled=true;
  try{
   if(['authSignin','authSignup','authForgot','authUpdate'].includes(f.id)){
+   if(['authSignup','authForgot'].includes(f.id)&&!canSendAccountEmail())throw Error('Email links are pending operator setup. Existing accounts can still sign in, and the fictional example is available.');
    if(!client)throw Error('The account connection is unavailable. Try again.');const email=(data.email||'').trim(),target=location.origin+location.pathname;
    if(f.id==='authSignin'){const {error}=await client.auth.signInWithPassword({email,password:data.password});if(error)throw Error(error.code==='email_not_confirmed'?'Confirm your email first, then sign in.':'Sign-in failed. Check your email and password, or request a reset.');}
    if(f.id==='authSignup'){const {data:result,error}=await client.auth.signUp({email,password:data.password,options:{emailRedirectTo:target}});if(error)throw Error(authRequestError(error));if(!result.session)gate('signin','Check your email for a confirmation link and open it in this browser, then sign in. If you already have an account, use its password or request a reset.');}
@@ -223,7 +224,7 @@ document.addEventListener('submit',async event=>{
   if(f.id==='review-form')return await commit(d=>reviewWeek(d,today()),'Weekly check-in complete. No perfect week required.');
   if(f.id==='debt-lab'){const balance=cents(data.balance),a=cents(data.paymentA),b=cents(data.paymentB),apr=Number(data.apr);$('#debt-results').innerHTML=debtResults(balance,apr,a,b);if(event.submitter?.value==='save'){await persist(d=>{d.debt={balance,apr,payment:a};return d;});toast('Default debt illustration saved. Your budget allocations are unchanged.');}return;}
   if(f.id==='delete-form'){if(data.confirmation!=='DELETE'||mode!=='cloud'||!identity)throw Error('Type DELETE to confirm.');if(writing)throw Error('Wait for the current save to finish.');writing=true;const token=epoch,owner=identity.id;try{await remote.remove(owner,revision);if(token!==epoch||identity?.id!==owner||mode!=='cloud')return;wipe();gate('setup','Your Moneyboard budget was deleted.');}finally{writing=false;}return;}
- }catch(error){fail(error);}finally{if(submit?.isConnected)submit.disabled=false;}
+ }catch(error){fail(error);}finally{if(submit?.isConnected)submit.disabled=['authSignup','authForgot'].includes(f.id)&&!canSendAccountEmail();}
 });
 
 document.addEventListener('input',event=>{if(event.target.id==='purchase-cost'){try{const amount=cents(event.target.value);if(amount<0)throw Error('Negative cost');$('#purchase-result').innerHTML=purchaseResult(amount);}catch{$('#purchase-result').textContent='Enter a positive purchase amount.';}}});

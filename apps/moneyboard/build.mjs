@@ -18,10 +18,13 @@ if (process.env.RENDER || !existsSync(join(root, 'node_modules/@supabase/supabas
 cpSync(join(root, 'node_modules/@supabase/supabase-js/dist/umd/supabase.js'), join(out, 'supabase.js'));
 const url = process.env.MONEYBOARD_SUPABASE_URL || '';
 const key = process.env.MONEYBOARD_SUPABASE_PUBLISHABLE_KEY || '';
+const callbackSetting = process.env.MONEYBOARD_EMAIL_CALLBACKS_READY || 'false';
+if (!['true', 'false'].includes(callbackSetting)) throw Error('MONEYBOARD_EMAIL_CALLBACKS_READY must be true or false.');
+const emailCallbacksReady = callbackSetting === 'true';
 if ((url || key || process.env.RENDER) && (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url) || !/^sb_publishable_[a-zA-Z0-9_-]+$/.test(key))) {
   throw Error('Provide MONEYBOARD_SUPABASE_URL and MONEYBOARD_SUPABASE_PUBLISHABLE_KEY. Only a publishable key is allowed.');
 }
-writeFileSync(join(out, 'config.mjs'), 'export const config = ' + JSON.stringify({url, key}) + ';\n');
+writeFileSync(join(out, 'config.mjs'), 'export const config = ' + JSON.stringify({url, key, emailCallbacksReady}) + ';\n');
 const page = join(out, 'index.html');
 if (existsSync(page)) writeFileSync(page, readFileSync(page, 'utf8').replaceAll('__AUTH_ORIGIN__', url));
 

@@ -6,7 +6,7 @@ import {webcrypto} from 'node:crypto';
 import * as model from '../public/model.mjs';
 import * as ui from '../public/ui.mjs';
 import * as learning from '../public/learn.mjs';
-import {accessView, authRequestError} from '../dist/access.mjs';
+import {accessView, authRequestError, canSendAccountEmail} from '../dist/access.mjs';
 
 function deferred() { let resolve, reject; const promise = new Promise((r, j) => {resolve = r; reject = j;}); return {promise, resolve, reject}; }
 function storage() { const values = new Map(); return {getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,String(v)), removeItem: k => values.delete(k)}; }
@@ -33,12 +33,15 @@ async function harness() {
   const owner = {id: '00000000-0000-4000-8000-000000000001', email: 'private@example.com', email_confirmed_at: '2026-12-11T00:00:00Z', is_anonymous: false};
   const doc = model.blank('PRIVATE BUDGET OWNER'); doc.checking = 987654; doc.monthlyIncome = 222222;
   let session = null;
-  const controls = {save: null, remove: null, signOut: null, savedDocument: null};
+  const controls = {save: null, remove: null, signOut: null, savedDocument: null, emailReady: false, signIns: 0, signUps: 0, recoveries: 0, lastSubmit: null};
   const emit = (event, next) => {session = next; for (const cb of authCallbacks) cb(event,next);};
   const client = {auth: {
     onAuthStateChange(cb) {authCallbacks.add(cb); allAuthCallbacks.push(cb);return {data:{subscription:{unsubscribe(){authCallbacks.delete(cb);}}}};},
     async initialize() {emit('INITIAL_SESSION',session);return {error:null};},
     async stopAutoRefresh() {},
+    async signInWithPassword() {controls.signIns++;emit('SIGNED_IN',{user:owner});return {error:null};},
+    async signUp() {controls.signUps++;return {data:{session:null},error:null};},
+    async resetPasswordForEmail() {controls.recoveries++;return {error:null};},
     async signOut() {if(controls.signOut)await controls.signOut.promise;emit('SIGNED_OUT',null);return {error:null};}
   }};
   const remote = {
@@ -48,7 +51,7 @@ async function harness() {
   };
   const local = storage(), tab = storage();
   const context = {
-    ...model,...ui,...learning,accessView,authRequestError,
+    ...model,...ui,...learning,accessView,authRequestError,canSendAccountEmail:()=>controls.emailReady,
     accountClient: () => client, workspaceStore: () => remote,
     document: {querySelector: node, addEventListener(name,listener){handlers[name]=listener;}, documentElement:{dataset:{}},body:new Element(),createElement:()=>new Element()},
     window: {addEventListener(){},scrollTo(){}}, location: {hash:'',origin:'https://moneyboard.test',pathname:'/'},
@@ -60,7 +63,7 @@ async function harness() {
   runInNewContext(source + '\nglobalThis.checkState=()=>({mode,access,budget,identity,setupDraft,pendingImport,writing});globalThis.saveForTest=persist;',context);
   await pause();
   const click = (action, extra={}) => handlers.click({target:{closest:()=>({dataset:{action,...extra}})}});
-  const submit = (id, fields={}) => handlers.submit({preventDefault(){},target:{id,fields,dataset:{},reportValidity:()=>true,querySelector:()=>new Element()}});
+  const submit = (id, fields={}) => {const submitButton=new Element();controls.lastSubmit=submitButton;return handlers.submit({preventDefault(){},target:{id,fields,dataset:{},reportValidity:()=>true,querySelector:()=>submitButton}});};
   const login = async () => {emit('SIGNED_IN',{user:owner});await pause();};
   return {context,node,local,tab,controls,owner,doc,emit,click,submit,login,allAuthCallbacks,authCallbacks};
 }
@@ -122,4 +125,24 @@ test('expired sessions clear the recovery marker and save failures stop displayi
   h.tab.setItem('moneyboard.recovery.user',h.owner.id);h.emit('SIGNED_OUT',null);await pause();
   assert.equal(h.tab.getItem('moneyboard.recovery.user'),null);
   assert.equal(h.node('#content').innerHTML,'');
+});
+
+test('pending email setup blocks provider requests even on programmatic submission while password sign-in stays available', async () => {
+  assert.equal(typeof canSendAccountEmail(),'boolean');
+  const h=await harness();await h.click('sign-up');
+  await h.submit('authSignup',{email:'new@example.com',password:'a-long-test-password'});
+  assert.equal(h.controls.signUps,0);
+  assert.equal(h.controls.lastSubmit.disabled,true);
+  assert.match(h.node('#accessNotice').textContent,/pending operator setup/);
+  await h.click('forgot');await h.submit('authForgot',{email:'new@example.com'});
+  assert.equal(h.controls.recoveries,0);
+  assert.equal(h.controls.lastSubmit.disabled,true);
+  await h.click('sign-in');await h.submit('authSignin',{email:'private@example.com',password:'a-long-test-password'});await pause();
+  assert.equal(h.controls.signIns,1);
+  assert.equal(h.context.checkState().mode,'cloud');
+  h.controls.emailReady=true;
+  await h.click('forgot');await h.submit('authForgot',{email:'private@example.com'});
+  assert.equal(h.controls.recoveries,1);
+  await h.click('sign-up');await h.submit('authSignup',{email:'new@example.com',password:'a-long-test-password'});
+  assert.equal(h.controls.signUps,1);
 });

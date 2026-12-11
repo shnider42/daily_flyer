@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {authStorage, workspaceStore} from '../public/cloud.mjs';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
 
 const memory = () => {
   const values = new Map();
@@ -64,4 +66,19 @@ test('account screens keep personal setup separate from the fictional example an
   assert.doesNotMatch(setup, /value="Alex"/);
   assert.match(accessView('forgot'), /id="authForgot"/);
   assert.match(accessView('recovery'), /id="authUpdate"/);
+});
+
+test('email forms visibly reflect callback readiness without disabling ordinary sign-in', async () => {
+  const source=(await readFile(new URL('../public/access.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
+  for(const ready of [false,true]){
+    const context={config:{emailCallbacksReady:ready},authStorage};
+    runInNewContext(source+'\nglobalThis.api={accessView,canSendAccountEmail};',context);
+    assert.equal(context.api.canSendAccountEmail(),ready);
+    for(const view of ['signup','forgot']){
+      const html=context.api.accessView(view);
+      if(ready){assert.doesNotMatch(html,/type="submit"[^>]* disabled/);assert.doesNotMatch(html,/pending operator setup/);}
+      else{assert.match(html,/type="submit"[^>]* disabled/);assert.match(html,/Email links are pending operator setup/);assert.match(html,/Existing accounts can still sign in/);}
+    }
+    assert.doesNotMatch(context.api.accessView('signin'),/type="submit"[^>]* disabled/);
+  }
 });

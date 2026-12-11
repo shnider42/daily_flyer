@@ -34,6 +34,8 @@ The migration in `supabase/migrations` creates only Moneyboard's table and priva
 
 ### Email callback setup
 
+**Current production status:** existing-account sign-in and the fictional example are available. New-account confirmation and password-recovery emails are pending operator setup. Their forms explain that state and disable submission; the application also blocks the email requests before calling Supabase. The build flag `MONEYBOARD_EMAIL_CALLBACKS_READY` defaults to `false`.
+
 The existing project's Auth redirect allowlist must contain this exact production URL before email confirmation and recovery can return directly here:
 
 ```
@@ -41,6 +43,8 @@ https://dfe-moneyboard.onrender.com/
 ```
 
 Preserve the existing Mayhem Managed Site URL and redirect entries. Add Moneyboard as an additional redirect, without a wildcard. The app requests the current origin and path as its callback. Do not send callback links to localhost in production. Email delivery and confirmation/recovery must also be checked with an actual user inbox; local tests do not prove email delivery.
+
+After the redirect allowlist is configured, set `MONEYBOARD_EMAIL_CALLBACKS_READY=true` on the Moneyboard Render service and redeploy. Verify confirmation and recovery through an actual inbox before declaring those flows operational. Leave the flag false while setup is incomplete; ordinary password sign-in does not depend on it.
 
 ## Build and deployment
 
@@ -55,6 +59,7 @@ The build installs the pinned app lockfile, serves the Supabase SDK locally, run
 ```
 MONEYBOARD_SUPABASE_URL
 MONEYBOARD_SUPABASE_PUBLISHABLE_KEY
+MONEYBOARD_EMAIL_CALLBACKS_READY=false
 ```
 
 Only a modern publishable key is accepted. Never provide a secret or service-role key. Local builds can omit both variables to exercise the example without account access.
@@ -63,6 +68,6 @@ Render static site: branch `feat/moneyboard`, build command `node apps/moneyboar
 
 ## Verification
 
-The build runs tests for cents arithmetic, budget validation, negative cash, bill idempotency, explicit snapshot/reserve treatment, goal/debt edge cases, unique XP, private owner isolation, unverified/anonymous rejection, managed-column restrictions and optimistic concurrency. Lifecycle tests cover private DOM erasure, obsolete auth events, delayed saves/deletes/imports and recovery-marker cleanup.
+The build runs tests for cents arithmetic, budget validation, negative cash, bill idempotency, explicit snapshot/reserve treatment, goal/debt edge cases, unique XP, private owner isolation, unverified/anonymous rejection, managed-column restrictions and optimistic concurrency. Lifecycle tests cover private DOM erasure, obsolete auth events, delayed saves/deletes/imports, recovery-marker cleanup, and the email-setup gate while existing-account sign-in remains available.
 
 Browser checks cover the three levels, learning/scenario actions, spending/bill/goal entry, monthly rollover, and responsive layouts at 1440, 414 and 390 CSS pixels. The detailed budget table scrolls inside its container on small screens. Learning sources and their assumptions are shown inside the app.
