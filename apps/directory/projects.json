@@ -2,8 +2,8 @@
   {
     "id": "moneyboard",
     "featureEligible": false,
-    "title": "Moneyboard",
-    "subtitle": "A little more in control",
+    "title": "Budgetboard",
+    "subtitle": "Your money field guide",
     "description": "Plan bills, payday cash flow and savings goals, then practice money decisions with short lessons and habit XP. Switch between Simple, Moderate and Expert; explore a fictional 23-year-old’s budget or sign in to keep your own.",
     "type": "tools",
     "subtype": "Money & budgeting",
@@ -27,6 +27,8 @@
     "datePrecision": "day",
     "dateSource": "First Moneyboard implementation in its DFE project thread on December 11, 2026; America/New_York calendar date.",
     "aliases": [
+      "Budget Board",
+      "Moneyboard",
       "Money Board",
       "DFE budget",
       "Budget dashboard",
