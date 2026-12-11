@@ -2,8 +2,9 @@
 import { WeaponAudio } from './weapon-audio.mjs';
 import { SCENE_BEDS, playSceneCue } from './scene-sound.mjs';
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-const MIN_INTERVAL = { whistle: 1.5, 'artillery-incoming': 2.5, 'distant-artillery': .25, 'barrage-rumble': 8, order: .8, paper: .4, pencil: .4, 'radio-tune': 1, 'distant-shell': 3, train: 4, workshop: 2, clock: 1, footfall: 2, hit: .09, explosion: .18, step: .16, reload: .12, radio: .35, click: .04, complete: .7 };
+const MIN_INTERVAL = { whistle: 1.5, 'artillery-incoming': 2.5, 'distant-artillery': .25, 'barrage-rumble': 8, 'casualty-impact': .08, order: .8, paper: .4, pencil: .4, 'radio-tune': 1, 'distant-shell': 3, train: 4, workshop: 2, clock: 1, footfall: 2, hit: .09, explosion: .18, step: .16, reload: .12, radio: .35, click: .04, complete: .7 };
 export const ARTILLERY_AUDIO_LIMIT=24;
+export const CASUALTY_AUDIO_LIMIT=12;
 
 export class GameAudio {
   constructor(audioOptions = {}) {
@@ -78,12 +79,14 @@ export class GameAudio {
   }
 
   reserveVoice(group='') {
-    const artillery=group.startsWith('artillery-');
-    const voices=artillery?[...this.activeNodes].filter(entry=>entry.group.startsWith('artillery-')):[];
-    if(this.activeNodes.size<72&&(!artillery||voices.length<ARTILLERY_AUDIO_LIMIT))return true;
+    const artillery=group.startsWith('artillery-'),casualty=group==='casualty-impact';
+    const voices=artillery?[...this.activeNodes].filter(entry=>entry.group.startsWith('artillery-')):
+      casualty?[...this.activeNodes].filter(entry=>entry.group==='casualty-impact'):[];
+    const groupLimit=artillery?ARTILLERY_AUDIO_LIMIT:casualty?CASUALTY_AUDIO_LIMIT:Infinity;
+    if(this.activeNodes.size<72&&voices.length<groupLimit)return true;
     // Nearby danger takes priority over an old distant tail. No layered barrage
     // can allocate an unbounded number of Web Audio sources on a phone.
-    const victim=artillery&&(voices.find(entry=>entry.group==='artillery-distant')||(group!=='artillery-distant'?voices[0]:null));
+    const victim=artillery?(voices.find(entry=>entry.group==='artillery-distant')||(group!=='artillery-distant'?voices[0]:null)):casualty?voices[0]:null;
     if(!victim)return false;
     victim.source.onended=null;
     try{victim.source.stop();victim.source.disconnect();}catch{/* already ended */}
@@ -142,6 +145,19 @@ export class GameAudio {
     if (!v) return;
     if(playSceneCue(this,kind,v,detail))return;
     switch (kind) {
+      case 'casualty-impact': {
+        const supplied=Number.isFinite(detail.distanceMeters)?detail.distanceMeters:Number.isFinite(detail.distance)?detail.distance:0;
+        const distance=clamp(supplied,0,500);
+        if(distance>80)break;
+        const level=v*Math.pow(1+distance/9,-1.05),delay=Math.min(.2,distance/343);
+        const pan=clamp(Number.isFinite(detail.pan)?detail.pan:0,-1,1),group='casualty-impact';
+        // Cloth and equipment reaching the soil, without wet splatter, a
+        // musical impact, or a bonus accent for a more severe wound.
+        this.noise({delay,duration:detail.cause==='blast'?.19:.15,gain:.2*level,type:'brown',cutoff:440,attack:.006,release:.045,pan,group});
+        this.noise({delay:delay+.012,duration:.075,gain:.047*level,cutoff:1500,attack:.009,release:.025,pan,group});
+        this.noise({delay:delay+.039,duration:.028,gain:.019*level,cutoff:2200,filterType:'bandpass',attack:.001,release:.01,pan,group});
+        break;
+      }
       case 'hit':
         this.noise({ duration: .12, gain: .18 * v, cutoff: 740 });
         this.tone({ duration: .09, from: 82, to: 42, gain: .12 * v });

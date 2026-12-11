@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GameAudio, ARTILLERY_AUDIO_LIMIT } from '../public/audio.mjs';
+import { GameAudio, ARTILLERY_AUDIO_LIMIT, CASUALTY_AUDIO_LIMIT } from '../public/audio.mjs';
 
 class Param {
   constructor(value=0){this.value=value;this.events=[];}
@@ -222,4 +222,105 @@ test('rolling artillery stays within its voice budget and clears on pause, mute 
   audio.pause(false);audio.sound('artillery-incoming',.7);assert.ok(audio.activeNodes.size>0);
   audio.sound('ceasefire',0);assert.equal(audio.activeNodes.size,0);
   audio.sound('distant-artillery',.5);audio.setMuted(true);assert.equal(audio.activeNodes.size,0);
+});
+
+test('period weapon IDs use distinct designed report duration, weight and filtering',async t=>{
+  install(t);const audio=new GameAudio({fetcher:recordedFetch,random:()=>.5});t.after(()=>audio.destroy());
+  await audio.unlock();await audio.weapons.load();const ctx=audio.context,reports={};
+  for(const weapon of ['g98','kar98k','g43','mp40']){
+    const before=ctx.sources.length;
+    audio.sound('shot',1,{sourceId:weapon,isPlayer:true,weapon});
+    reports[weapon]=ctx.sources[before];
+  }
+  const duration=source=>source.playDuration/source.playbackRate.value;
+  assert.ok(duration(reports.g98)>1.5);assert.equal(duration(reports.kar98k),1.35);
+  assert.ok(Math.abs(duration(reports.g43)-.92)<.00001);
+  assert.ok(Math.abs(duration(reports.mp40)-.19)<.00001);
+  const rifle=output(reports.g98),semi=output(reports.g43),automatic=output(reports.mp40);
+  assert.ok(automatic.high.frequency.value>rifle.high.frequency.value*3,'the automatic palette removes more rifle bass');
+  assert.ok(semi.high.frequency.value>rifle.high.frequency.value);
+  assert.ok(automatic.gain.gain.events[0].value<rifle.gain.gain.events[0].value*.75,'the automatic onset has lower weight before its short decay');
+  assert.ok(automatic.gain.gain.events.some(event=>event.time===.035&&event.value<.2),'the automatic report decays promptly between rounds');
+  assert.ok(reports.mp40.playbackRate.value>reports.g98.playbackRate.value*1.1);
+  const takes=['shot-1','shot-2','shot-3'].map(id=>audio.weapons.samples.get(id));
+  assert.ok(Object.values(reports).every(source=>takes.includes(source.buffer)),'processed palettes reuse the documented source recordings');
+});
+
+test('self-loading and automatic receiver actions finish within cadence without a drawn-out manual cycle',async t=>{
+  install(t);const audio=new GameAudio({fetcher:recordedFetch,random:()=>.5});t.after(()=>audio.destroy());
+  await audio.unlock();await audio.weapons.load();const ctx=audio.context;
+  const samples=[['g98','bolt',1.35],['kar98k','bolt',1.25],['g43','self-loading',.34],['mp40','automatic',.12],
+    ['bolt','bolt',1.25],['self-loading','self-loading',.34],['automatic','automatic',.12],['unlisted','automatic',.12]];
+  for(const [weapon,action,cycleDuration] of samples){
+    const before=ctx.sources.length;
+    audio.sound('shot',1,{sourceId:weapon,isPlayer:true,weapon,action,cycleDuration});
+    const mechanism=ctx.sources.slice(before).filter(source=>source.buffer===audio.weapons.samples.get('bolt'));
+    assert.equal(mechanism.length,2,weapon);
+    assert.ok(mechanism.every(source=>source.scheduledStop<cycleDuration),`${weapon} action must finish before the next shot`);
+    if(action==='bolt')assert.ok(mechanism.some(source=>source.startedAt>.7),'a manual bolt retains the longer deliberate movement');
+    else{
+      assert.ok(mechanism.every(source=>source.startedAt<.07),`${weapon} must not queue a later manual action`);
+      assert.ok(mechanism.every(source=>source.playDuration/source.playbackRate.value<.07));
+    }
+  }
+});
+
+test('automatic fallback is short and reusable, while sustained fire stays bounded and stops on pause or mute',async t=>{
+  install(t);const audio=new GameAudio({fetcher:failedFetch});t.after(()=>audio.destroy());
+  await audio.unlock();await audio.weapons.load();const ctx=audio.context;
+  for(let round=0;round<80;round++){
+    ctx.currentTime=round*.12;
+    const before=ctx.sources.length;
+    audio.sound('shot',.8,{sourceId:'mp40-player',isPlayer:true,weapon:'mp40',action:'automatic',cycleDuration:.12});
+    assert.equal(ctx.sources[before].buffer,audio.weapons.fallback.automatic);
+    assert.ok(ctx.sources.filter(source=>!source.stoppedNow).length<=56);
+    assert.ok(audio.weapons.groups.size<=12);
+    const mechanics=[...audio.weapons.groups].filter(group=>group.sourceId==='mp40-player').flatMap(group=>[...group.entries]).filter(entry=>entry.role==='mechanism');
+    assert.ok(mechanics.every(entry=>entry.source.scheduledStop<ctx.currentTime+.12));
+  }
+  const data=audio.weapons.fallback.automatic.getChannelData(0);
+  assert.equal(audio.weapons.fallback.automatic.duration,.24);
+  assert.ok(data.every(value=>Number.isFinite(value)&&Math.abs(value)<=1));
+  assert.ok(data.some(value=>Math.abs(value)>.5));
+  audio.pause(true);assert.equal(audio.weapons.groups.size,0);
+  assert.ok(ctx.sources.every(source=>source.stoppedNow&&source.disconnected));
+  const paused=ctx.sources.length;audio.sound('shot',1,{weapon:'mp40'});assert.equal(ctx.sources.length,paused);
+  audio.pause(false);audio.sound('shot',1,{sourceId:'resumed',isPlayer:true,weapon:'mp40'});
+  assert.ok(ctx.sources.length>paused);
+  audio.setMuted(true);assert.equal(audio.weapons.groups.size,0);
+  const muted=ctx.sources.length;audio.sound('shot',1,{weapon:'mp40'});assert.equal(ctx.sources.length,muted);
+});
+
+test('casualty impacts are muted physical textures with distance and position, without pitched or wet accents',async t=>{
+  install(t);const audio=new GameAudio({fetcher:failedFetch});t.after(()=>audio.destroy());
+  await audio.unlock();const ctx=audio.context;
+  audio.sound('casualty-impact',.35,{cause:'bullet',distanceMeters:0,pan:-.6});
+  const close=ctx.sources.slice();assert.equal(close.length,3);
+  assert.ok(close.every(source=>source.kind==='buffer'));
+  assert.ok(close.every(source=>source.scheduledStop-source.startedAt<=.19));
+  const peak=source=>Math.max(...source.connections[0].connections[0].gain.events.map(event=>event.value));
+  assert.ok(Math.max(...close.map(peak))<=.071);
+  assert.ok(close.every(source=>source.connections[0].connections[0].connections[0].pan.value===-.6));
+  ctx.currentTime=.1;const before=ctx.sources.length;
+  audio.sound('casualty-impact',.35,{cause:'blast',distanceMeters:55,pan:.7});
+  const distant=ctx.sources.slice(before);assert.equal(distant.length,3);
+  assert.ok(peak(distant[0])<peak(close[0])*.15);
+  assert.ok(distant[0].startedAt>ctx.currentTime+.15);
+  ctx.currentTime=.2;const limit=ctx.sources.length;
+  audio.sound('casualty-impact',.35,{distanceMeters:150});assert.equal(ctx.sources.length,limit,'distant body contact should be inaudible');
+});
+
+test('casualty cue voices remain bounded and are cleared with other combat transients',async t=>{
+  install(t);const audio=new GameAudio({fetcher:failedFetch});t.after(()=>audio.destroy());
+  await audio.unlock();const ctx=audio.context;
+  for(let i=0;i<60;i++){
+    ctx.currentTime=i*.1;audio.sound('casualty-impact',.35,{cause:'blast',pan:.3});
+    assert.ok([...audio.activeNodes].filter(entry=>entry.group==='casualty-impact').length<=CASUALTY_AUDIO_LIMIT);
+  }
+  assert.ok(ctx.sources.some(source=>source.stoppedNow),'old impact tails are retired within the voice budget');
+  audio.pause(true);assert.equal(audio.activeNodes.size,0);
+  assert.ok(ctx.sources.every(source=>source.stoppedNow));
+  audio.pause(false);audio.sound('casualty-impact',.35);assert.ok(audio.activeNodes.size>0);
+  audio.setMuted(true);assert.equal(audio.activeNodes.size,0);
+  const count=ctx.sources.length;audio.sound('casualty-impact',.35);assert.equal(ctx.sources.length,count);
 });

@@ -157,3 +157,44 @@ test('a revived squadmate separates when the player is standing on the casualty'
     'a revived squadmate must resolve exact overlap instead of remaining inside the player');
   assert.ok(isWalkable(game.world, game.squad[0].x, game.squad[0].y, game.squad[0].r));
 });
+
+test('slow analog walking keeps companions moving smoothly with useful spacing', () => {
+  const positions=[];
+  for(const hz of [30,120]){
+    const game=fixture();Object.assign(game.player,{x:600,y:600});game.squadBehavior.reset();
+    for(let tick=0;tick<hz*7;tick++){
+      const previous=game.squad.map(ally=>({x:ally.x,y:ally.y}));
+      game.update(1/hz,{moveX:.25});
+      if(tick>hz*3)game.squad.forEach((ally,i)=>{
+        const speed=distance(ally,previous[i])*hz;
+        assert.ok(speed>20&&speed<45,`${ally.name} stuttered or sprinted at ${speed.toFixed(2)} while the leader walked at 31.25`);
+      });
+    }
+    assertSpacing(game);positions.push(game.squad.map(ally=>({x:ally.x,y:ally.y})));
+  }
+  positions[0].forEach((ally,i)=>assert.ok(distance(ally,positions[1][i])<2,'low and high frame rates should produce the same broad formation'));
+});
+
+test('nearby formation slots across a wall are not treated as reached', () => {
+  const game=fixture(),ally=game.squad[0],goal={x:626,y:600};
+  game.world.obstacles=[{x:611,y:560,w:4,h:80,opaque:true}];
+  Object.assign(ally,{x:600,y:600,r:10,following:false,path:[],pathAge:0});
+  assert.ok(isWalkable(game.world,ally.x,ally.y,ally.r));
+  assert.ok(isWalkable(game.world,goal.x,goal.y,ally.r));
+  const previous={x:ally.x,y:ally.y};
+  game.squadBehavior.navigate(ally,goal,125,.05);
+  assert.equal(ally.following,true,'a short geometric distance cannot substitute for a reachable route');
+  assert.ok(distance(ally,previous)>0,'the companion should start routing toward the opening');
+});
+
+test('personal spacing preserves a clear route past a doorway jamb', () => {
+  const game=fixture(),ally=game.squad[0];
+  game.world.obstacles=[{x:720,y:600,w:100,h:100,opaque:true}];
+  Object.assign(ally,{x:706,y:718,r:12,following:true,path:[{x:706,y:580}]});
+  Object.assign(game.player,{x:690,y:718});game.squad[1].health=0;
+  assert.equal(game.squadBehavior.clearSegment(ally,ally.path[0],ally.r),true);
+  game.squadBehavior.separate(ally,0,.05);
+  assert.equal(game.squadBehavior.clearSegment(ally,ally.path[0],ally.r),true,
+    'spacing must not move the companion behind the corner after navigation has cleared it');
+  assert.ok(isWalkable(game.world,ally.x,ally.y,ally.r));
+});

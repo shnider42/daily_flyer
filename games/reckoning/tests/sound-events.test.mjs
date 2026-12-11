@@ -57,7 +57,8 @@ test('reload mechanics use weapon timing without turning smoke handling into a g
   const {game,events}=fixture();
   game.player.ammo=1;game.beginReload();
   const reload=events.findLast(e=>e.kind==='reload');
-  assert.equal(reload.detail.weapon,'rifle');
+  assert.equal(reload.detail.weapon,'g98');
+  assert.equal(reload.detail.action,'bolt');
   assert.equal(reload.detail.duration,game.weapon.reloadTime);
   assert.equal(reload.detail.sourceId,'player');
   game.throwSmoke();

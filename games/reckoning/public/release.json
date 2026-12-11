@@ -1,8 +1,8 @@
 {
   "name": "The Long Reckoning",
-  "version": "1.5.0-preview.1",
+  "version": "1.5.0-preview.2",
   "date": "2026-12-11",
-  "status": "interwar preview",
+  "status": "field and interwar preview",
   "chapters": 22,
   "combatScenarios": 10,
   "missionVariants": 14,
@@ -14,5 +14,9 @@
   "story": "staged-1918-1938",
   "mobileHud": "compact-orders",
   "artillery": "unmarked-impact",
-  "interwar": "walkable-district-1926-1930"
+  "interwar": "walkable-district-1926-1930",
+  "fieldTests": 10,
+  "mobileControls": "chalk-touch-origins-and-camera",
+  "casualties": "jointed-poses-and-bounded-blast-injuries",
+  "weapons": "g98-kar98k-g43-mp40"
 }

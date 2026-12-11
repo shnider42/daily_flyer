@@ -135,6 +135,7 @@ export class WW1Operation {
   update(dt){
     const g=this.game,w=g.world;
     if(g.ceasefire)return;
+    if(g.fieldTest?.enemyBehavior==='none'){this.stage='artillery observation';this.updateInfantry(dt);return;}
     if(this.kind==='trench-defense'){
       const phase=this.phaseAt(g.time,[0,7,30,55,82]);
       if(phase!==this.phase){this.phase=phase;

@@ -2,12 +2,12 @@
 // No source text or survivor testimony is presented as invented dialogue.
 export const CAMPAIGN_META = {
   title: 'THE LONG RECKONING',
-  version: '1.5.0-preview.1',
+  version: '1.5.0-preview.2',
   subtitle: 'A soldier. Two wars. The decisions between them.',
   years: '1918–1945',
   protagonist: 'Karl Adler, born in 1900. A German recruit in 1918, an electrician between the wars, and a reserve signals soldier in 1939.',
   disclaimer: 'Historical fiction informed by museum and archival sources. Karl Adler and every supporting character, conversation, letter, local mission, and personal outcome are invented. They are not survivor testimony or a reconstruction of a real military biography. Historical record panels distinguish documented events from these fictional scenes. Military success does not justify aggression; late resistance does not erase complicity.',
-  contentNote: 'War, antisemitism, persecution, civilian suffering, and the Holocaust. Violence is stylized. Educational activities can be skipped; reading is never timed.',
+  contentNote: 'War, antisemitism, persecution, civilian suffering, and the Holocaust. Combat includes blood and occasional severe blast injuries, with a Reduced casualty-detail setting. Educational activities can be skipped; reading is never timed.',
   sourceNote: 'Sources open the original institutions. Factual notes are paraphrases; fictional broadcasts are labeled and are not archival quotations.',
 };
 
@@ -1036,7 +1036,7 @@ export const CHAPTERS = [
     ],
     facts: [{ text: 'Germany invaded Poland on 1 September 1939, beginning WWII in Europe. Britain and France declared war on Germany on 3 September. The Soviet Union invaded eastern Poland on 17 September.', sourceIds: ['poland'] }],
     sourceIds: ['poland'], reflection: 'Does carrying out a limited task make its larger purpose irrelevant?',
-    mission: { id: 'poland-bridge', terrain: 'village', mode: 'advance', seed: 193909, enemyCount: 6, artillery: 0.2, weather: 'clear', title: 'Establish the bridge relay', objective: 'Reach the signal position beyond the village. Watch lanes between buildings and use cover.', weapon: 'carbine' },
+    mission: { id: 'poland-bridge', terrain: 'village', mode: 'advance', seed: 193909, enemyCount: 6, artillery: 0.2, weather: 'clear', title: 'Establish the bridge relay', objective: 'Reach the signal position beyond the village. Watch lanes between buildings and use cover.', weapon: 'kar98k' },
     debrief: ['The relay works. The report calls the movement successful. Karl can write those sentences accurately and still leave out almost everything that matters to the people who live here.', 'The campaign’s map advances. The civilian family does not return to its house because a mission card has changed color.'],
   },
   {
@@ -1049,7 +1049,7 @@ export const CHAPTERS = [
     ],
     facts: [{ text: 'Germany attacked France and the neutral Low Countries on 10 May 1940. France signed an armistice on 22 June. German military success produced occupation; it did not establish the justice of the invasion.', sourceIds: ['france'] }],
     sourceIds: ['france'], reflection: 'What disappears when a person records only the things they are asked to measure?',
-    mission: { id: 'france-relay', terrain: 'village', mode: 'advance', seed: 194005, enemyCount: 7, artillery: 0.2, weather: 'clear', title: 'Reconnect the moving column', objective: 'Use the side lanes to reach the communications post. Breaking line of sight gives you room to reposition.', weapon: 'carbine' },
+    mission: { id: 'france-relay', terrain: 'village', mode: 'advance', seed: 194005, enemyCount: 7, artillery: 0.2, weather: 'clear', title: 'Reconnect the moving column', objective: 'Use the side lanes to reach the communications post. Breaking line of sight gives you room to reposition.', weapon: 'kar98k' },
     debrief: ['Another completed assignment strengthens Karl’s belief that he is simply a useful technician.', 'He is useful to an army of occupation. The distinction is not something the equipment can decide for him.'],
   },
   {
@@ -1062,7 +1062,7 @@ export const CHAPTERS = [
     ],
     facts: [{ text: 'Operation Barbarossa began on 22 June 1941. Nazi Germany’s invasion pursued conquest and ideological goals. Occupation policy and mass shootings brought catastrophic suffering to Jews, Soviet civilians, and prisoners of war.', sourceIds: ['barbarossa'] }],
     sourceIds: ['barbarossa'], reflection: 'When an order removes protections from a whole category of people, what has already happened?',
-    mission: { id: 'barbarossa-relay', terrain: 'forest', mode: 'advance', seed: 194106, enemyCount: 8, artillery: 0.28, weather: 'clear', title: 'Reach the forward signal post', objective: 'Move through the wooded approaches and reconnect the post. Cover blocks both movement and sight.', weapon: 'carbine' },
+    mission: { id: 'barbarossa-relay', terrain: 'forest', mode: 'advance', seed: 194106, enemyCount: 8, artillery: 0.28, weather: 'clear', title: 'Reach the forward signal post', objective: 'Move through the wooded approaches and reconnect the post. Cover blocks both movement and sight.', weapon: 'mp40' },
     debrief: ['The military advance is not the beginning of an innocent adventure that later goes wrong. The purposes and methods of this invasion are already criminal.', 'Karl’s question is becoming harder to dodge: what does his ordinary work enable?'],
   },
   {
@@ -1095,7 +1095,7 @@ export const CHAPTERS = [
       { text: 'Germany declared war on the United States in December 1941. U.S. involvement against Germany therefore began long before the Normandy landings.', sourceIds: ['war-dates'] },
     ],
     sourceIds: ['barbarossa', 'war-dates'], reflection: 'How often can “later” be used before it becomes a decision?',
-    mission: { id: 'winter-withdrawal', terrain: 'winter', mode: 'withdraw', seed: 194112, enemyCount: 8, artillery: 0.25, weather: 'snow', title: 'Find the withdrawal route', objective: 'Reach the fallback position through the snow. Keep moving between cover; do not wait to clear the whole map.', weapon: 'carbine' },
+    mission: { id: 'winter-withdrawal', terrain: 'winter', mode: 'withdraw', seed: 194112, enemyCount: 8, artillery: 0.25, weather: 'snow', title: 'Find the withdrawal route', objective: 'Reach the fallback position through the snow. Keep moving between cover; do not wait to clear the whole map.', weapon: 'kar98k' },
     debrief: ['Karl gets another chance to act. The existence of a chance does not make it easy, and its difficulty does not make it meaningless.', 'He writes to Marta: “I cannot keep saying I am only repairing wires.” It is the first honest sentence in several letters.'],
   },
   {
@@ -1134,8 +1134,8 @@ export const CHAPTERS = [
     ],
     facts: [{ text: 'People opposing Nazi rule faced different risks and had different resources. A fictional deserter’s escape is one limited story, not a model of the experiences of persecuted civilians or organized resistance.', sourceIds: ['resistance', 'occupation'] }],
     sourceIds: ['resistance', 'occupation'], reflection: 'What changes when help is something you must ask for rather than order?',
-    mission: { id: 'rear-road-rescue', terrain: 'ruins', mode: 'rescue', seed: 194210, enemyCount: 8, artillery: 0.28, weather: 'rain', title: 'Recover the isolated team', objective: 'Reach the wounded signals team and bring them to the withdrawal point. Survival is the objective, not a kill count.', weapon: 'carbine' },
-    alternateMission: { id: 'deserter-road', terrain: 'forest', mode: 'escape', seed: 194211, enemyCount: 6, artillery: 0, weather: 'rain', title: 'Reach the hidden route', objective: 'Evade the German patrol and reach the contact point. Use trees and broken walls to break sight; fighting is not required.', weapon: 'carbine' },
+    mission: { id: 'rear-road-rescue', terrain: 'ruins', mode: 'rescue', seed: 194210, enemyCount: 8, artillery: 0.28, weather: 'rain', title: 'Recover the isolated team', objective: 'Reach the wounded signals team and bring them to the withdrawal point. Survival is the objective, not a kill count.', weapon: 'mp40' },
+    alternateMission: { id: 'deserter-road', terrain: 'forest', mode: 'escape', seed: 194211, enemyCount: 6, artillery: 0, weather: 'rain', title: 'Reach the hidden route', objective: 'Evade the German patrol and reach the contact point. Use trees and broken walls to break sight; fighting is not required.', weapon: 'kar98k' },
     debrief: ['The team returns with Karl. Later, a report praises his reliability. He cannot decide whether the word reassures or condemns him.', 'An injury during the following months leads to treatment and reassignment. His journey west is administrative, not a moral departure.'],
     alternateDebrief: ['Karl reaches the contact. In this fictional branch, months of hiding and carefully arranged travel bring him into occupied Poland. He does not join an Allied army or acquire a clean identity.', 'A person who escaped the institution still has to describe what he did while he served it.'],
   },
@@ -1186,8 +1186,8 @@ export const CHAPTERS = [
       { text: 'U.S. and British forces had landed in North Africa in November 1942 and Sicily in July 1943. D-Day was not the United States’ entry into the war against Germany.', sourceIds: ['war-dates'] },
     ],
     sourceIds: ['normandy', 'war-dates'], reflection: 'What does responsibility require once “I did not understand” is no longer available?',
-    mission: { id: 'normandy-withdrawal', terrain: 'bocage', mode: 'withdraw', seed: 194406, enemyCount: 9, artillery: 0.36, weather: 'clear', title: 'Withdraw through the hedgerows', objective: 'Reach the fallback route beyond the hedgerows. Keep the squad moving and avoid exposed lanes.', weapon: 'carbine' },
-    alternateMission: { id: 'eastern-courier', terrain: 'forest', mode: 'escape', seed: 194407, enemyCount: 7, artillery: 0, weather: 'clear', title: 'Move the packet', objective: 'Avoid German search patrols and carry the packet to the contact point. Breaking sight gives you another route.', weapon: 'carbine' },
+    mission: { id: 'normandy-withdrawal', terrain: 'bocage', mode: 'withdraw', seed: 194406, enemyCount: 9, artillery: 0.36, weather: 'clear', title: 'Withdraw through the hedgerows', objective: 'Reach the fallback route beyond the hedgerows. Keep the squad moving and avoid exposed lanes.', weapon: 'g43' },
+    alternateMission: { id: 'eastern-courier', terrain: 'forest', mode: 'escape', seed: 194407, enemyCount: 7, artillery: 0, weather: 'clear', title: 'Move the packet', objective: 'Avoid German search patrols and carry the packet to the contact point. Breaking sight gives you another route.', weapon: 'kar98k' },
     decision: { prompt: 'Claire identifies a possible route beyond the withdrawal. What will Karl do once his team is out?', options: [
       { id: 'leave-late', label: 'Then leave the unit and seek surrender with the records.', consequence: 'After the immediate withdrawal, Karl’s next route will lead away from German control and toward surrender. He will enter custody, not receive a hero’s welcome.', remember: 'leaveLate', value: true },
       { id: 'stay-late', label: 'Return to the unit despite what you know.', consequence: 'After the withdrawal, Karl will continue serving. Later defeat will not turn that decision into an involuntary one.', remember: 'leaveLate', value: false },
@@ -1223,9 +1223,9 @@ export const CHAPTERS = [
     ],
     facts: [{ text: 'German resistance was diverse and limited; opponents did not share one set of motives. Military participation in crimes and individual acts against the regime can both be part of an account. One does not erase the other.', sourceIds: ['resistance', 'wehrmacht'] }],
     sourceIds: ['resistance', 'wehrmacht'], reflection: 'What would an honest account include that a defense of yourself would omit?',
-    mission: { id: 'continued-retreat', terrain: 'ruins', mode: 'withdraw', seed: 194408, enemyCount: 9, artillery: 0.3, weather: 'rain', title: 'Reach the next position', objective: 'Lead the remaining squad through the ruined approaches. Karl is still serving in this branch.', weapon: 'carbine' },
-    alternateMission: { id: 'eastern-surrender', terrain: 'forest', mode: 'escape', seed: 194409, enemyCount: 6, artillery: 0.12, weather: 'clear', title: 'Reach the meeting point', objective: 'Move beyond the German patrol route to the marked contact. Surrender follows in the story after extraction.', weapon: 'carbine' },
-    lateMission: { id: 'western-surrender', terrain: 'bocage', mode: 'escape', seed: 194410, enemyCount: 6, artillery: 0.12, weather: 'rain', title: 'Leave the patrol road', objective: 'Evade German patrols and reach the approach to Allied lines. At extraction Karl puts down his weapon and surrenders.', weapon: 'carbine' },
+    mission: { id: 'continued-retreat', terrain: 'ruins', mode: 'withdraw', seed: 194408, enemyCount: 9, artillery: 0.3, weather: 'rain', title: 'Reach the next position', objective: 'Lead the remaining squad through the ruined approaches. Karl is still serving in this branch.', weapon: 'mp40' },
+    alternateMission: { id: 'eastern-surrender', terrain: 'forest', mode: 'escape', seed: 194409, enemyCount: 6, artillery: 0.12, weather: 'clear', title: 'Reach the meeting point', objective: 'Move beyond the German patrol route to the marked contact. Surrender follows in the story after extraction.', weapon: 'kar98k' },
+    lateMission: { id: 'western-surrender', terrain: 'bocage', mode: 'escape', seed: 194410, enemyCount: 6, artillery: 0.12, weather: 'rain', title: 'Leave the patrol road', objective: 'Evade German patrols and reach the approach to Allied lines. At extraction Karl puts down his weapon and surrenders.', weapon: 'kar98k' },
     debrief: ['Karl survives this withdrawal. Months of further service follow. In 1945, defeat finally ends the obedience he did not end himself.', 'The notebook remains an account of choices, including the choices to postpone making a different one.'],
     alternateDebrief: ['In this fictional branch, Karl reaches Soviet-held territory and enters custody. His desertion is a claim to be examined, not a guarantee of favorable treatment.', 'The game does not invent a judicial verdict or promise that preserving evidence purchases forgiveness.'],
     lateDebrief: ['Karl lays down his weapon before approaching the Allied position. He is searched, disarmed, and taken into custody. His records can now be questioned alongside his account.', 'Leaving in 1944 changes his last actions. It does not turn the years before them into resistance.'],

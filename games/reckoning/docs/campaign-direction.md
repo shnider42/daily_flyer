@@ -73,7 +73,7 @@ For co-op, the continuity belongs to the shared campaign and relationships. Civi
 | Visual and audio communication | Let effects communicate an event and its aftermath while keeping silhouettes, movement and controls readable. Preserve reduced motion, flash controls, mute and clear non-audio information. |
 | Campaign purpose | A completed military task is not a moral endorsement of the invasion it serves. Karl's competence and increasing responsibility should make the consequences of continued service more concrete. |
 
-No WWII implementation is included in this plan. First prove the interwar movement/task/story cycle and the improved WWI readability, then write the next combat slice against these requirements.
+The original direction above preceded the WWII pass. Preview 1.5.0-preview.2 now introduces a first comparison slice: distinct bolt/self-loading/automatic handling, mixed-role magazine-limited combat, and direct hedgerow/ruins/winter test scenes. Tanks, structural destruction and the larger authored WWII campaign redesign remain unimplemented. See [the field and equipment guide](field-testing-and-weapons.md).
 
 ## Provisional mobile and hardware budgets
 
@@ -105,3 +105,9 @@ Questions to settle before expanding that slice, without blocking current WWI/HU
 - Which WWII operation should first demonstrate the evolved systems, and which one or two new mechanics are essential to it? Decide that after the current focus is satisfied.
 
 Historical assertions and dated events should continue to use the institutional sources already attached to the relevant chapters. Any new claim about a real street, unit, weapon, law or local event requires its own verification. This proposal supplies no new historical chronology.
+
+## Permanent development requirements from the mobile and casualty pass
+
+Reuse proven behavior by inspecting the actual CHALK source before inventing replacements. Keep provenance and adaptation notes. Every new combat era, weapon, vehicle, destruction system and story mechanic must have a direct isolated entry; no feature review should require twenty minutes of earlier play. Keep field tests separate from campaign outcomes, with deterministic restart and local settings.
+
+Grit should come from believable scale, weight, aftermath and sound. The current casualty pass supports restrained blood and occasional severe blast injuries for confirmed deaths, with anatomically intact recoverable wounds. Keep this state distinction explicit as friendly infantry, casualties and co-op recovery evolve. Do not substitute visual exaggeration for historical or physical detail. WWII requires changing engagements, equipment roles, cover, movement and place, not simply accelerating a WWI rifle or changing the ground color.

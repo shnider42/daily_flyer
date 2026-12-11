@@ -60,3 +60,20 @@
   .touch-controls .touch-button {min-height:38px!important;padding:7px!important}
   .touch-controls .touch-label {display:none}
 }
+
+/* CHALK-style touchdown-relative pads. The hit area stays still while the
+   visible base follows the gesture origin; no movement occurs on touchdown. */
+.touch-controls .touch-stick {--pad-size:min(calc(148px * var(--touch-scale,1)),calc(50vw - 26px));width:var(--pad-size);height:var(--pad-size);border:0;border-radius:12px;background:none;display:block}
+.touch-controls .touch-aim {--pad-size:min(calc(156px * var(--touch-scale,1)),calc(50vw - 26px))}
+.touch-base {--base-size:min(calc(112px * var(--touch-scale,1)),calc(var(--pad-size) - 10px));position:absolute;left:50%;top:50%;width:var(--base-size);height:var(--base-size);border:1px solid #dedfcb70;border-radius:50%;background:#17231b30;transform:translate(calc(-50% + var(--stick-origin-x,0px)),calc(-50% + var(--stick-origin-y,0px)));pointer-events:none}
+.touch-aim .touch-base {--base-size:min(calc(120px * var(--touch-scale,1)),calc(var(--pad-size) - 10px))}
+.touch-base .touch-knob {position:absolute;left:50%;top:50%;width:32%;height:32%;margin:0;transform:translate(-50%,-50%);background:#c9cdb025;border-color:#e1e3cb90}
+.touch-base .touch-ring {inset:20%;border-style:dashed;border-color:#e9eedb66}
+.touch-base .touch-label {left:50%;top:-19px;transform:translateX(-50%);font-size:10px;letter-spacing:.04em}
+.touch-stick.is-aiming,.touch-stick.is-sprinting {opacity:calc(var(--touch-opacity,.38) + .15)}
+.touch-stick.is-firing {opacity:.84}
+.touch-stick.is-firing .touch-ring {border-style:solid;border-color:#e1b87c}
+.touch-stick.is-firing .touch-knob {background:#c59c632e;border-color:#e7c48e}
+@media (max-width:740px) and (min-height:551px) {
+  .touch-controls .touch-actions {bottom:calc(62px + 156px * var(--touch-scale,1) + env(safe-area-inset-bottom,0))}
+}

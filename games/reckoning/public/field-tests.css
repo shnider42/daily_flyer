@@ -1,0 +1,18 @@
+.field-test-group {margin:30px 0 0;border-top:1px solid #b1ad8740;padding-top:20px}
+.field-test-group>h3 {margin:0 0 6px;font:600 1.15rem/1.3 Georgia,serif;color:#e5ddc7}
+.field-test-group>p {color:#aeb6a3;font-size:.86rem;margin:0 0 15px}
+.field-test-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.field-test-card {display:flex;flex-direction:column;gap:10px;padding:18px;text-align:left;white-space:normal;letter-spacing:normal;text-transform:none;border:1px solid #a9a58144;border-left:2px solid #bcaa7d;background:#111a1366;border-radius:2px;min-width:0;color:#c9cbb8;line-height:1.5}
+.field-test-card:hover {border-color:#c0b18c;background:#263023}
+.field-test-card:focus-visible {outline:2px solid #e6c990;outline-offset:3px}
+.field-test-card strong {font:600 1.05rem/1.3 Georgia,serif;color:#eee5ce}
+.field-test-card>span:not(.eyebrow) {font-size:.85rem}
+.field-test-card small {font: .69rem/1.5 ui-monospace,monospace;color:#a6af99}
+.field-test-card b {margin-top:auto;padding-top:4px;font-size:.82rem;color:#d3bc8a}
+.field-test-card .eyebrow {margin:0;font-size:.65rem}
+.field-test-checks {padding-left:22px;line-height:1.6;color:#c7cbb9}
+.field-test-checks li {margin:7px 0}
+.field-test-readout {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:18px 0;border-top:1px solid #9d9d7933;border-bottom:1px solid #9d9d7933;margin:24px 0}
+.field-test-readout dt {font:.68rem/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.06em;color:#a5af99}
+.field-test-readout dd {margin:5px 0 0;font-size:.92rem;color:#e2ddc5}
+@media (max-width:620px) {.field-test-grid{grid-template-columns:1fr}.field-test-card{min-height:48px}.field-test-readout{grid-template-columns:1fr 1fr}.field-test-readout>div:first-child{grid-column:1/-1}}

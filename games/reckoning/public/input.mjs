@@ -22,6 +22,61 @@ const validCode = value => typeof value === 'string' && !RESERVED.has(value) &&
   (/^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Mouse[0-4])$/.test(value) || SPECIAL_KEYS.has(value));
 const editable = target => !!target?.closest?.('input, textarea, select, [contenteditable="true"], [role="textbox"]');
 
+// Reused from CHALK games/chalk/public/touch-input.mjs at c99f570253733b39ff796f929791037c5658322a.
+// The gesture origin, analog response and fire hysteresis deliberately share
+// its behavior; browser lifecycle and bindings remain Reckoning's own.
+const finite = value => Number.isFinite(value) ? value : 0;
+export const TOUCH_AIM_DEAD_ZONE = .12;
+export const DEFAULT_TOUCH_FIRE_THRESHOLD = .88;
+export function touchFireThresholds(value = DEFAULT_TOUCH_FIRE_THRESHOLD) {
+  const start = Number.isFinite(value) ? clamp(value, .72, .96) : DEFAULT_TOUCH_FIRE_THRESHOLD;
+  return { start, release: start - .10 };
+}
+export function stickVector(dx, dy, radius, deadZone = TOUCH_AIM_DEAD_ZONE) {
+  if (![dx, dy, radius, deadZone].every(Number.isFinite) || radius <= 0 || deadZone < 0 || deadZone >= 1) return { x: 0, y: 0, magnitude: 0 };
+  const length = Math.hypot(dx, dy), magnitude = clamp(length / radius, 0, 1);
+  if (magnitude <= deadZone || !length) return { x: 0, y: 0, magnitude };
+  const strength = (magnitude - deadZone) / (1 - deadZone);
+  return { x: dx / length * strength, y: dy / length * strength, magnitude };
+}
+export function touchIntent({ moveX = 0, moveY = 0, aimX = 0, aimY = 0, aimStrength = 0, wasFiring = false, fireThreshold = DEFAULT_TOUCH_FIRE_THRESHOLD, blocked = false } = {}) {
+  if (blocked) return { moveX: 0, moveY: 0, aiming: false, firing: false, sprint: false };
+  moveX = finite(moveX); moveY = finite(moveY);
+  const length = Math.hypot(moveX, moveY);
+  if (length > 1) { moveX /= length; moveY /= length; }
+  const strength = clamp(finite(aimStrength), 0, 1);
+  const hasAim = Number.isFinite(aimX) && Number.isFinite(aimY) && Math.hypot(aimX, aimY) > 0;
+  const aiming = hasAim && strength > TOUCH_AIM_DEAD_ZONE, thresholds = touchFireThresholds(fireThreshold);
+  return { moveX, moveY, aiming,
+    firing: aiming && strength >= (wasFiring === true ? thresholds.release : thresholds.start),
+    sprint: Math.hypot(moveX, moveY) >= .92 && !aiming };
+}
+export function thumbOrigin(kind, x, y, centerX, centerY) {
+  if (![x, y, centerX, centerY].every(Number.isFinite)) return null;
+  return { x, y };
+}
+export function thumbDisplayOrigin(x, y, pad, base, viewport = pad) {
+  if (![x,y,pad?.left,pad?.top,pad?.width,pad?.height,base?.width,base?.height].every(Number.isFinite) || pad.width<=0 || pad.height<=0 || base.width<=0 || base.height<=0) return null;
+  const axis=(value,start,size,diameter,viewStart,viewSize)=>{
+    const middle=start+size/2,half=Math.min(diameter,size)/2;
+    let low=start+half,high=start+size-half;
+    if(Number.isFinite(viewStart)&&Number.isFinite(viewSize)&&viewSize>0){low=Math.max(low,viewStart+half);high=Math.min(high,viewStart+viewSize-half);}
+    if(low<=high)return clamp(value,low,high);
+    if(Number.isFinite(viewStart)&&Number.isFinite(viewSize)&&viewSize>0){const visibleHalf=Math.min(half,viewSize/2);return clamp(middle,viewStart+visibleHalf,viewStart+viewSize-visibleHalf);}
+    return middle;
+  };
+  return { x:axis(x,pad.left,pad.width,base.width,viewport?.left,viewport?.width), y:axis(y,pad.top,pad.height,base.height,viewport?.top,viewport?.height) };
+}
+
+/** Reckoning's fine aim damping uses elapsed seconds, including across ±π. */
+export function smoothAimAngle(current, target, dt = 1 / 60, sensitivity = 1) {
+  if (!Number.isFinite(target)) return Number.isFinite(current) ? current : -Math.PI / 2;
+  if (!Number.isFinite(current)) return target;
+  const delta = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  const amount = 1 - Math.exp(-Math.max(0, finite(dt)) * 24 * clamp(finite(sensitivity) || 1, .3, 3));
+  return current + delta * amount;
+}
+
 export function bindingLabel(code) {
   if (!code) return 'Unbound';
   const names = { Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', Escape: 'Esc', Space: 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
@@ -64,7 +119,7 @@ export class InputController {
     this.aimType = 'mouse';
     this.aimAngle = -Math.PI / 2;
     this.zoomDelta = 0;
-    this.settings = { touchOpacity: .5, touchScale: 1, leftHanded: false, aimSensitivity: 1, showTouch: false };
+    this.settings = { touchOpacity: .5, touchScale: 1, leftHanded: false, aimSensitivity: 1, touchFireThreshold: DEFAULT_TOUCH_FIRE_THRESHOLD, showTouch: false };
     this.listeners = [];
     this.sticks = { move: { id: null, x: 0, y: 0, amount: 0 }, aim: { id: null, x: 0, y: 0, amount: 0 } };
     this.pointerMedia = globalThis.matchMedia?.('(pointer: coarse)') || null;
@@ -175,20 +230,36 @@ export class InputController {
     for (const [name, label] of [['move', 'Move'], ['aim', 'Aim / fire']]) {
       const stick = document.createElement('div');
       stick.className = `touch-stick touch-${name}`; stick.dataset.stick = name;
-      stick.setAttribute('role', 'group'); stick.setAttribute('aria-label', name === 'move' ? 'Movement joystick' : 'Aim joystick; drag past the inner ring to fire');
+      stick.setAttribute('role', 'group'); stick.setAttribute('aria-label', name === 'move' ? 'Movement joystick; drag farther to run' : 'Aim joystick; light drag to aim, outer ring to fire');
+      const base = document.createElement('span'); base.className = 'touch-base';
       for (const className of ['touch-ring', 'touch-knob', 'touch-label']) {
         const el = document.createElement('span'); el.className = className;
         if (className === 'touch-label') el.textContent = label;
         else el.setAttribute('aria-hidden', 'true');
-        stick.append(el);
+        base.append(el);
       }
+      stick.append(base);
       root.append(stick); this.sticks[name].element = stick;
+      this.sticks[name].base = base;
       this.sticks[name].knob = stick.querySelector('.touch-knob');
+      this.sticks[name].label = stick.querySelector('.touch-label');
       this.listen(stick, 'pointerdown', event => {
         if (!this.enabled || this.sticks[name].id !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
         event.preventDefault(); event.stopPropagation();
         if (event.pointerType !== 'mouse') this.detectTouch();
-        this.sticks[name].id = event.pointerId;
+        const state = this.sticks[name], rect = stick.getBoundingClientRect(), measured = base.getBoundingClientRect();
+        const baseRect = measured.width > 0 && measured.height > 0 ? measured : rect;
+        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+        const origin = thumbOrigin(name, event.clientX, event.clientY, cx, cy);
+        const knob = state.knob.getBoundingClientRect(), radius = Math.min(baseRect.width, baseRect.height) * .34;
+        const display = thumbDisplayOrigin(event.clientX, event.clientY, rect,
+          { width: Math.max(baseRect.width, radius * 2 + knob.width), height: Math.max(baseRect.height, radius * 2 + knob.height) },
+          this.canvas.getBoundingClientRect());
+        if (!origin || !display || radius <= 0) return;
+        Object.assign(state, { id: event.pointerId, origin, radius, dragged: false, firing: false, targetAngle: null });
+        stick.style.setProperty('--stick-origin-x', `${display.x - cx}px`);
+        stick.style.setProperty('--stick-origin-y', `${display.y - cy}px`);
+        this.mouse.active = false;
         try { stick.setPointerCapture(event.pointerId); } catch { /* unsupported capture */ }
         this.moveStick(name, event);
       });
@@ -197,6 +268,7 @@ export class InputController {
         event.preventDefault(); this.moveStick(name, event);
       });
       this.listen(stick, 'lostpointercapture', event => { if (this.sticks[name].id === event.pointerId) this.releaseStick(name); });
+      for (const type of ['pointerup', 'pointercancel']) this.listen(stick, type, event => { if (this.sticks[name].id === event.pointerId) this.releaseStick(name); });
     }
     const cluster = document.createElement('div'); cluster.className = 'touch-actions';
     for (const [action, label] of [['reload', 'Reload'], ['interact', 'Help'], ['smoke', 'Smoke'], ['regroup', 'Regroup'], ['hold', 'Hold'], ['crouch', 'Crouch'], ['sprint', 'Run']]) {
@@ -228,34 +300,54 @@ export class InputController {
   }
 
   moveStick(name, event) {
-    const state = this.sticks[name], rect = state.element.getBoundingClientRect();
-    const wasAiming = name === 'aim' && state.amount > .16 && this.aimType === 'touch';
-    const radius = Math.max(20, Math.min(rect.width, rect.height) * .34);
-    const dx = event.clientX - rect.left - rect.width / 2, dy = event.clientY - rect.top - rect.height / 2;
-    const length = Math.hypot(dx, dy), amount = Math.min(1, length / radius);
-    const unitX = length ? dx / length : 0, unitY = length ? dy / length : 0;
-    const deadzone = name === 'move' ? .14 : .16;
-    const effective = Math.max(0, (amount - deadzone) / (1 - deadzone));
-    state.x = unitX * effective; state.y = unitY * effective; state.amount = amount;
-    state.knob.style.transform = `translate(-50%, -50%) translate(${unitX * amount * radius}px, ${unitY * amount * radius}px)`;
-    state.element.classList.toggle('is-active', amount > deadzone);
-    if (name === 'aim' && amount > deadzone) {
+    const state = this.sticks[name];
+    if (!state.origin || state.id !== event.pointerId) return;
+    const dx = event.clientX - state.origin.x, dy = event.clientY - state.origin.y;
+    const wasAiming = name === 'aim' && state.amount > TOUCH_AIM_DEAD_ZONE && this.aimType === 'touch';
+    if (Math.hypot(dx, dy) > 4) state.dragged = true;
+    const vector = stickVector(dx, dy, state.radius);
+    const amount = name === 'aim' && !state.dragged ? 0 : vector.magnitude;
+    state.x = amount ? vector.x : 0; state.y = amount ? vector.y : 0; state.amount = amount;
+    state.knob.style.transform = `translate(-50%, -50%) translate(${state.x * state.radius}px, ${state.y * state.radius}px)`;
+    state.element.classList.toggle('is-active', amount > TOUCH_AIM_DEAD_ZONE);
+    if (name === 'aim' && amount > TOUCH_AIM_DEAD_ZONE) {
       state.targetAngle = Math.atan2(dy, dx);
       if (!wasAiming) this.aimAngle = state.targetAngle;
       this.aimType = 'touch';
     }
-    if (name === 'aim') state.element.classList.toggle('is-firing', amount > .38);
+    this.updateTouchIntent();
+  }
+
+  updateTouchIntent() {
+    const aim = this.sticks.aim, move = this.sticks.move;
+    const intent = touchIntent({ moveX: move.x, moveY: move.y, aimX: aim.x, aimY: aim.y,
+      aimStrength: aim.id !== null ? aim.amount : 0, wasFiring: aim.firing,
+      fireThreshold: this.settings.touchFireThreshold, blocked: !this.enabled });
+    const helping = this.pulses.has('interact') || [...this.touchHeld.values()].includes('interact') || this.held.has(this.bindings.interact);
+    if (helping) { intent.firing = false; intent.sprint = false; }
+    aim.firing = intent.firing;
+    aim.element?.classList.toggle('is-aiming', intent.aiming && !intent.firing);
+    aim.element?.classList.toggle('is-firing', intent.firing);
+    move.element?.classList.toggle('is-sprinting', intent.sprint && !this.touchToggles.has('crouch'));
+    if (aim.label) aim.label.textContent = intent.firing ? 'Fire' : intent.aiming ? 'Aim' : 'Aim / fire';
+    if (move.label) move.label.textContent = intent.sprint && !this.touchToggles.has('crouch') ? 'Run' : 'Move';
+    return intent;
   }
 
   releaseStick(name) {
     const state = this.sticks[name];
     const pointerId = state.id;
     state.id = null; state.x = 0; state.y = 0; state.amount = 0;
+    state.origin = null; state.targetAngle = null; state.dragged = false; state.firing = false;
     if (pointerId !== null) {
       try { if (state.element?.hasPointerCapture?.(pointerId)) state.element.releasePointerCapture(pointerId); } catch { /* capture may already be gone */ }
     }
     if (state.knob) state.knob.style.transform = 'translate(-50%, -50%)';
-    state.element?.classList.remove('is-active', 'is-firing');
+    state.element?.classList.remove('is-active', 'is-aiming', 'is-firing', 'is-sprinting');
+    state.element?.style.removeProperty('--stick-origin-x');
+    state.element?.style.removeProperty('--stick-origin-y');
+    if (state.label) state.label.textContent = name === 'aim' ? 'Aim / fire' : 'Move';
+    this.updateTouchIntent();
   }
 
   updatePressed() {
@@ -273,22 +365,21 @@ export class InputController {
     else { this.pulses.add(action); if (action === 'interact') this.invoke(action); }
   }
 
-  sample() {
+  sample(dt = 1 / 60) {
     if (!this.enabled) return { moveX: 0, moveY: 0, aimX: this.mouse.x, aimY: this.mouse.y, aimActive: false, fire: false, sprint: false, crouch: false, interact: false, reload: false, smoke: false, regroup: false, hold: false, zoomDelta: 0 };
     const active = action => this.pulses.has(action) || this.touchToggles.has(action) || [...this.touchHeld.values()].includes(action) || (!!this.bindings[action] && this.held.has(this.bindings[action]));
     let moveX = (active('moveRight') ? 1 : 0) - (active('moveLeft') ? 1 : 0) + this.sticks.move.x;
     let moveY = (active('moveDown') ? 1 : 0) - (active('moveUp') ? 1 : 0) + this.sticks.move.y;
     const magnitude = Math.hypot(moveX, moveY);
     if (magnitude > 1) { moveX /= magnitude; moveY /= magnitude; }
-    const aim = this.sticks.aim;
-    if (this.aimType === 'touch' && Number.isFinite(aim.targetAngle)) {
-      const delta = Math.atan2(Math.sin(aim.targetAngle - this.aimAngle), Math.cos(aim.targetAngle - this.aimAngle));
-      this.aimAngle += delta * clamp(.32 * this.settings.aimSensitivity, .1, 1);
+    const aim = this.sticks.aim, intent = this.updateTouchIntent();
+    if (this.aimType === 'touch' && intent.aiming && Number.isFinite(aim.targetAngle)) {
+      this.aimAngle = smoothAimAngle(this.aimAngle, aim.targetAngle, dt, this.settings.aimSensitivity);
     }
     const result = { moveX, moveY, aimX: this.mouse.x, aimY: this.mouse.y,
-      aimActive: this.aimType === 'touch' ? aim.amount > .16 : this.mouse.active,
-      fire: active('fire') || (aim.id !== null && aim.amount > .38),
-      sprint: active('sprint'), crouch: active('crouch'), interact: active('interact'),
+      aimActive: this.aimType === 'touch' ? intent.aiming : this.mouse.active,
+      fire: active('fire') || intent.firing,
+      sprint: (active('sprint') || intent.sprint) && !intent.aiming && !active('crouch'), crouch: active('crouch'), interact: active('interact'),
       reload: active('reload'), smoke: active('smoke'), regroup: active('regroup'), hold: active('hold'),
       zoomDelta: this.zoomDelta };
     if (this.aimType === 'touch') result.aimAngle = this.aimAngle;
@@ -319,6 +410,7 @@ export class InputController {
     if (Number.isFinite(settings.touchOpacity)) this.settings.touchOpacity = clamp(settings.touchOpacity, 0, 1);
     if (Number.isFinite(settings.touchScale)) this.settings.touchScale = clamp(settings.touchScale, .7, 1.5);
     if (Number.isFinite(settings.aimSensitivity)) this.settings.aimSensitivity = clamp(settings.aimSensitivity, .3, 3);
+    if (Number.isFinite(settings.touchFireThreshold)) this.settings.touchFireThreshold = touchFireThresholds(settings.touchFireThreshold).start;
     if (typeof settings.leftHanded === 'boolean') this.settings.leftHanded = settings.leftHanded;
     if (typeof settings.showTouch === 'boolean') this.settings.showTouch = settings.showTouch;
     if (this.touchRoot) {

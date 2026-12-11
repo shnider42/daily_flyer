@@ -1,8 +1,8 @@
 # The Long Reckoning
 
-A Daily Flyer historical-fiction campaign through 1918–1945. First playable campaign: 22 chapters, ten base field actions, fourteen mission variants, and an annotated source archive. This 1.5.0 preview adds a fourth optional activity: a walkable civilian district visited in 1926 and 1930. Single-player, desktop and touch. Inspired by CHALK's top-down squad format; it uses an independent, modular Canvas 2D implementation.
+A Daily Flyer historical-fiction campaign through 1918–1945. First playable campaign: 22 chapters, ten base field actions, fourteen mission variants, and an annotated source archive. This 1.5.0 preview adds a fourth optional activity: a walkable civilian district visited in 1926 and 1930. Single-player, desktop and touch. Uses a modular Canvas 2D implementation with mobile controls, camera framing and navigation rules adapted from actual CHALK 1.26.0 source.
 
-The interwar preview is developed on `feat/reckoning-interwar-slice` and has a separate Render static site. The established `feat/the-long-reckoning` production branch remains at 1.4.0 while the user tests it. See [the preview guide](docs/interwar-preview.md).
+The interwar preview is developed on `feat/reckoning-interwar-slice` and has a separate Render static site. The established `feat/the-long-reckoning` production branch remains at 1.4.0 while the user tests it. See [the neighborhood preview guide](docs/interwar-preview.md) and [the field, mobile and equipment guide](docs/field-testing-and-weapons.md). Preview 1.5.0-preview.2 adds ten directly launchable field tests, the CHALK-derived touch and camera pass, grounded casualty art, and distinct weapon handling/audio.
 
 ## Run
 
@@ -24,6 +24,10 @@ The development server listens on `0.0.0.0:4178`, or the `PORT` environment vari
 - `public/ww1-bombardment.mjs`: intermittent rolling WWI bombardments, distant battlefield reports, and bounded nearby shell hazards.
 - `public/blast-effects.mjs`: cached impact clouds, thrown soil, fragments, dust and crater artwork, with a cheaper phone rendering path.
 - `public/squad.mjs`: travel-based companion spacing, compressed corridor formations, path recovery, personal space and independent observation/aiming.
+- `public/field-tests.mjs`: isolated seeded scenarios and authored test yards, ranges, casualty samples and WWII contacts.
+- `public/weapons.mjs`: explicit manual-bolt, self-loading and automatic profiles; mechanical types are sourced and timings are gameplay tuning.
+- `public/casualties.mjs`: deterministic fallen-body art, bounded severe blast injuries and separate intact recoverable wounds.
+- `public/combat-camera.mjs`: CHALK-derived usable-area touch framing and elapsed-time desktop follow.
 - `public/input.mjs`: rebindable desktop input and simultaneous touch joysticks; release/cancel handling.
 - `public/audio.mjs`: browser audio lifecycle, mix, ambience and interface sounds, with volume, mute and pause.
 - `public/scene-sound.mjs`: authored scene ambience and event cues, including the attack whistle and the Armistice silence.
@@ -73,7 +77,7 @@ The [campaign staging template](docs/campaign-staging.md) records the scene cont
 
 Default desktop controls: WASD move, mouse aim/fire, R reload, hold E help/interact, G smoke, Q regroup, H hold squad, C crouch, Shift sprint, M field map, J journal, Escape pause. Every action can be rebound; Escape always remains a safe way to pause. Browser shortcuts and Tab navigation remain available.
 
-Mobile uses a smaller movement stick and larger aim/fire stick with separate aiming and firing thresholds. Controls expose opacity, size, handedness and aim response. All actions also have touch buttons. Reading screens can scroll normally; gameplay owns touch gestures only while active. Story text size and motion reduction are configurable.
+Mobile uses floating movement and aim sticks that start at actual touchdown. A broad aiming band precedes firing; hysteresis prevents accidental repeated threshold changes. Outer movement runs until deliberate aiming takes priority. Pads fit their half of the available screen even at large control sizes. Controls expose opacity, size, handedness and aim response. All actions also have touch buttons. Reading screens can scroll normally; gameplay owns touch gestures only while active. Story text size and motion reduction are configurable.
 
 On phone layouts, the battle header contains only the current objective/Orders button and Pause. A short contextual cue carries interaction, casualty and artillery information; condition, ammunition, squad count and smoke move to the bottom. The date, full NCO paragraph and duplicated order banner leave the live battlefield. Orders pauses the action and shows the complete instruction, current conditions and last field message, with map/journal access. Reading it preserves touch crouch while releasing held fire, movement and sprint. Safe-area padding, dynamic viewport height and canvas resize observation support Safari's changing browser chrome in portrait and landscape. A physical iPhone Safari review remains necessary for device-specific rendering and listening quality.
 

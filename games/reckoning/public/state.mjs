@@ -2,7 +2,7 @@ import { normalizeInterwarCheckpoint } from './interwar-model.mjs';
 export const SAVE_KEY='dfe-reckoning-campaign-v1';
 export const SETTINGS_KEY='dfe-reckoning-settings-v1';
 export const INTERWAR_PREVIEW_KEY='dfe-reckoning-neighborhood-preview-v1';
-export const DEFAULT_SETTINGS=Object.freeze({difficulty:'story',volume:.48,muted:false,touchOpacity:.38,touchScale:1,leftHanded:false,aimSensitivity:.65,reducedMotion:false,showTouch:false,textSize:1});
+export const DEFAULT_SETTINGS=Object.freeze({difficulty:'story',volume:.48,muted:false,touchOpacity:.38,touchScale:1,leftHanded:false,aimSensitivity:.65,reducedMotion:false,showTouch:false,textSize:1,casualtyDetail:'full'});
 export function freshCampaign(){return {version:1,chapterIndex:0,phase:'reading',completed:[],flags:{},decisions:[],encounters:[],visited:[],storyPositions:{},interwarEpisodes:{},finished:false,startedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};}
 export function normalizeSave(raw,chapterCount=30){
   if(!raw||raw.version!==1||typeof raw!=='object')return null;
@@ -33,6 +33,7 @@ export function normalizeSettings(raw){
   const limits={volume:[0,1],touchOpacity:[.12,.9],touchScale:[.7,1.35],aimSensitivity:[.2,1.5],textSize:[.9,1.25]};
   for(const [key,[min,max]] of Object.entries(limits))if(typeof raw[key]==='number'&&Number.isFinite(raw[key]))s[key]=Math.max(min,Math.min(max,raw[key]));
   if(['story','standard','veteran'].includes(raw.difficulty))s.difficulty=raw.difficulty;
+  if(['full','reduced'].includes(raw.casualtyDetail))s.casualtyDetail=raw.casualtyDetail;
   return s;
 }
 export function recordDecision(state,chapter,option){

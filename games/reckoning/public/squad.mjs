@@ -1,6 +1,8 @@
 /** Movement-led formations and individual observation for the two companions.
  * CHALK's travel heading, staggered goals and loose arrival behavior are the
- * reference. Geometry can compress the formation; looking around cannot.
+ * reference. Its route-preserving separation and reachable arrival checks
+ * are adapted from sim.mjs at c99f570253733b39ff796f929791037c5658322a.
+ * Geometry can compress the formation; looking around cannot.
  */
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const difference=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -72,7 +74,7 @@ export class SquadBehavior {
   updateTravel(dt){
     const p=this.game.player,dx=p.x-this.previous.x,dy=p.y-this.previous.y,moved=Math.hypot(dx,dy);
     if(moved>.1){
-      this.heading+=difference(Math.atan2(dy,dx),this.heading)*Math.min(1,dt*7);
+      this.heading+=difference(Math.atan2(dy,dx),this.heading)*(1-Math.exp(-dt*7));
       if(moved>100||!this.clearSegment(this.previous,p,p.r))this.trail=[];
       if(!this.trail.length||distance(p,this.trail.at(-1))>=18){
         this.trail.push({x:p.x,y:p.y});if(this.trail.length>84)this.trail.shift();
@@ -100,12 +102,14 @@ export class SquadBehavior {
   }
 
   navigate(actor,goal,speed,dt){
-    const d=distance(actor,goal);
-    if(!actor.following&&d>27)actor.following=true;
-    if(d<13){actor.following=false;actor.path=[];}
+    const d=distance(actor,goal),direct=this.clearSegment(actor,goal,actor.r);
+    // CHALK only accepts arrival on the reachable side of a wall. A nearby
+    // slot across a thin wall still needs its complete path around the corner.
+    if(!actor.following&&(d>27||!direct))actor.following=true;
+    if(d<13.5&&direct){actor.following=false;actor.path=[];}
     if(!actor.following)return;
     actor.pathAge-=dt;
-    if(this.clearSegment(actor,goal,actor.r)){
+    if(direct){
       actor.path=[goal];actor.pathGoal={...goal};
     }else if(actor.pathAge<=0||!actor.path?.length||!actor.pathGoal||distance(actor.pathGoal,goal)>38){
       actor.path=this.route(actor,goal);actor.pathGoal={...goal};actor.pathAge=.55+actor.formationIndex*.12;
@@ -114,7 +118,10 @@ export class SquadBehavior {
     const next=actor.path[0];if(!next)return;
     const dx=next.x-actor.x,dy=next.y-actor.y,length=Math.hypot(dx,dy);
     if(length<2){actor.path.shift();return;}
-    const x=actor.x,y=actor.y,step=Math.min(speed*dt,length);
+    // Slow at a clear final slot. Small analog movements then produce a walk
+    // alongside the leader instead of repeated full-speed starts and stops.
+    const arrivalSpeed=direct?Math.min(speed,Math.max(0,d-12)*5):speed;
+    const x=actor.x,y=actor.y,step=Math.min(arrivalSpeed*dt,length);
     this.game.moveActor(actor,dx/length*step,dy/length*step);
     const moved=Math.hypot(actor.x-x,actor.y-y);
     actor.stuckTime=moved<step*.15?actor.stuckTime+dt:0;
@@ -136,7 +143,13 @@ export class SquadBehavior {
       vx+=nx*force;vy+=ny*force;
     }
     const speed=Math.hypot(vx,vy),scale=speed>115?115/speed:1;
-    if(speed>.01)this.game.moveActor(actor,vx*scale*dt,vy*scale*dt);
+    if(speed>.01){
+      const dx=vx*scale*dt,dy=vy*scale*dt,next=actor.path?.[0];
+      // Ported CHALK guard: spacing must not push an otherwise clear doorway
+      // approach behind its jamb and force another replan on the next frame.
+      if(actor.following&&next&&this.clearSegment(actor,next,actor.r)&&!this.clearSegment({x:actor.x+dx,y:actor.y+dy},next,actor.r))return;
+      this.game.moveActor(actor,dx,dy);
+    }
   }
 
   observe(actor,index,dt,movement){
@@ -159,7 +172,8 @@ export class SquadBehavior {
     actor.angle+=clamp(difference(desired,actor.angle),-turn*dt,turn*dt);
     if(enemy&&!ceasefire&&actor.cooldown<=0&&Math.abs(difference(desired,actor.angle))<.12){
       // The projectile follows the drawn rifle, including while turning.
-      this.game.fire(actor,actor.angle,38,'ally');actor.cooldown=1.5+w.rng()*1.1;
+      if(this.game.companionFire)this.game.companionFire(actor,enemy);
+      else{this.game.fire(actor,actor.angle,38,'ally');actor.cooldown=1.5+w.rng()*1.1;}
     }
   }
 
@@ -181,8 +195,16 @@ export class SquadBehavior {
           a.formationGoal=this.formationPoint(a,i,reserved);a.goalAnchor={x:p.x,y:p.y};a.goalClock=.28+i*.11;
           a.guardHeading=this.heading;
         }
+        // Keep each soldier's staggered geometry decision, but translate an
+        // unobstructed slot with its moving anchor between those decisions.
+        // This removes the visible .28/.39-second stepping at slow thumb input.
+        let goal=a.formationGoal;
+        if(a.goalAnchor){
+          const translated={x:goal.x+p.x-a.goalAnchor.x,y:goal.y+p.y-a.goalAnchor.y};
+          if(this.isWalkable(this.game.world,translated.x,translated.y,a.r+2)&&this.clearSegment(p,translated,a.r)&&this.clearSegment(a,translated,a.r))goal=translated;
+        }
         const pace=(p.crouch?80:p.sprinting?178:125)*(i?1.02:.99);
-        this.navigate(a,a.formationGoal,pace*(distance(a,p)>220?1.18:1),dt);
+        this.navigate(a,goal,pace*(distance(a,p)>220?1.18:1),dt);
       }
       this.separate(a,i,dt);
       this.observe(a,i,dt,{dx:a.x-before.x,dy:a.y-before.y,distance:distance(a,before)});
