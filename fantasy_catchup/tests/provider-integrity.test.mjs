@@ -83,6 +83,12 @@ test('a complete schedule carries explicit byes and rejects contradictory bye da
   assert.throws(()=>cleanSchedule({...fullSchedule,season:{year:2026,type:3}},current));
 });
 
+test('all 32 scheduled teams confirm a no-bye week when ESPN omits its bye list',()=>{
+  const result=cleanSchedule({...fullSchedule,week:{number:9},events:Array.from({length:16},(_,i)=>matchup(nflTeams[i*2],nflTeams[i*2+1],String(i)))},current);
+  assert.equal(result.complete,true);
+  assert.deepEqual(result.byeTeams,[]);
+});
+
 test('a new NFL week refreshes its schedule without waiting for the old schedule TTL',async()=>{
   const calls=[];
   const store=new SourceStore({clock:()=>now,fetcher:async url=>{calls.push(url);if(url.includes('/state/'))return {...current,week:10};if(url.includes('/scoreboard'))return {...fullSchedule,week:{...fullSchedule.week,number:10}};throw Error('Unexpected source');},path:'/tmp/rr-provider-week-test.json'});

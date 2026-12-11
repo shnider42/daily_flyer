@@ -72,7 +72,7 @@ export function cleanSchedule(raw, expected) {
   });
   const playing=games.flatMap(g=>[g.home.team,g.away.team]);
   if (games.length > 16 || new Set(playing).size !== games.length*2 || playing.some(t=>!NFL_TEAMS.has(t)) || games.some(g=>!Number.isFinite(Date.parse(g.date)))) throw Error('Incomplete or duplicate teams in schedule');
-  const byeTeams=Array.isArray(raw.week?.teamsOnBye)?raw.week.teamsOnBye.map(t=>normalizeTeam(t.abbreviation)):null;
+  const byeTeams=Array.isArray(raw.week?.teamsOnBye)?raw.week.teamsOnBye.map(t=>normalizeTeam(t.abbreviation)):playing.length===NFL_TEAMS.size?[]:null;
   if (byeTeams && (byeTeams.some(t=>!NFL_TEAMS.has(t) || playing.includes(t)) || new Set(byeTeams).size!==byeTeams.length)) throw Error('Invalid bye-week information');
   const complete=expected.season_type==='regular' && byeTeams!==null && new Set([...playing,...byeTeams]).size===NFL_TEAMS.size;
   return { season:Number(expected.season), week:Number(expected.week), seasonType:expected.season_type, games, byeTeams, complete };

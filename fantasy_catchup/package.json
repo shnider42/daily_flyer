@@ -1,1 +1,1 @@
-{"name":"dfe-roster-radar","private":true,"type":"module","scripts":{"dev":"node server.mjs","start":"node server.mjs","test":"node --test tests/*.test.mjs"},"engines":{"node":">=22"}}
+{"name":"dfe-roster-radar","private":true,"type":"module","scripts":{"dev":"node server.mjs","start":"node server.mjs","test":"node --test tests/*.test.mjs","refresh:seed":"node scripts/refresh-seed.mjs"},"engines":{"node":">=22"}}

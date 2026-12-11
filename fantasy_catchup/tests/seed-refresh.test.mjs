@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { refreshSeed } from '../scripts/refresh-seed.mjs';
+
+const now = Date.parse('2026-12-10T20:00:00Z');
+const teams = 'ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WSH'.split(' ');
+function fixtureFetcher({ fail, partialSchedule = false } = {}) {
+  return async url => {
+    if (fail && url.includes(fail)) throw Error('Provider unavailable');
+    if (url.includes('/state/')) return { season: '2026', week: 14, season_type: 'regular' };
+    if (url.includes('/trending/')) return [{ player_id: '1', count: 100 }];
+    if (url.endsWith('/players/nfl')) return Object.fromEntries(Array.from({ length: 100 }, (_, i) => [String(i), { player_id: String(i), full_name: `Player ${i}`, position: 'QB', active: true, team: 'BUF' }]));
+    if (url.includes('/news?')) return { articles: [{ id: '1', headline: 'Player 1 returns to practice', published: '2026-12-10T19:00:00Z', links: { web: { href: 'https://www.espn.com/nfl/story/_/id/1' } } }] };
+    if (url.includes('/scoreboard?')) return {
+      season: { year: 2026, type: 2 }, week: { number: 14, teamsOnBye: teams.slice(30).map(abbreviation => ({ abbreviation })) },
+      events: Array.from({ length: partialSchedule ? 14 : 15 }, (_, i) => ({
+        id: String(i), date: '2026-12-13T18:00:00Z', competitions: [{ competitors: [
+          { homeAway: 'home', team: { abbreviation: teams[i * 2] } },
+          { homeAway: 'away', team: { abbreviation: teams[i * 2 + 1] } },
+        ] }], status: { type: { completed: false } },
+      })),
+    };
+    throw Error(`Unexpected fixture request: ${url}`);
+  };
+}
+
+async function withSeed(run) {
+  const directory = await mkdtemp(join(tmpdir(), 'rr-seed-test-'));
+  const outputPath = join(directory, 'seed.json'), original = '{"existing":"fallback"}\n';
+  await writeFile(outputPath, original);
+  try { await run({ directory, outputPath, original }); }
+  finally { await rm(directory, { recursive: true, force: true }); }
+}
+
+test('seed refresh preserves the fallback byte-for-byte after any source failure', async () => {
+  await withSeed(async ({ directory, outputPath, original }) => {
+    await assert.rejects(refreshSeed({ outputPath, clock: () => now, fetcher: fixtureFetcher({ fail: '/news?' }) }), /source refresh failed/);
+    assert.equal(await readFile(outputPath, 'utf8'), original);
+    assert.deepEqual(await readdir(directory), ['seed.json']);
+  });
+});
+
+test('seed refresh rejects an incomplete current-week schedule before writing', async () => {
+  await withSeed(async ({ outputPath, original }) => {
+    await assert.rejects(refreshSeed({ outputPath, clock: () => now, fetcher: fixtureFetcher({ partialSchedule: true }) }), /schedule.*incomplete/);
+    assert.equal(await readFile(outputPath, 'utf8'), original);
+  });
+});
+
+test('seed refresh atomically replaces the fallback after all sources succeed', async () => {
+  await withSeed(async ({ directory, outputPath }) => {
+    const summary = await refreshSeed({ outputPath, clock: () => now, fetcher: fixtureFetcher() });
+    const saved = JSON.parse(await readFile(outputPath, 'utf8'));
+    assert.equal(saved.schema, 1);
+    assert.equal(summary.week, 14);
+    assert.equal(summary.players, 100);
+    assert.equal(summary.games, 15);
+    assert.equal(saved.sources.schedule.data.complete, true);
+    assert.ok(Object.values(saved.sources).every(source => !source.error && source.checkedAt === new Date(now).toISOString()));
+    assert.deepEqual(await readdir(directory), ['seed.json']);
+  });
+});
