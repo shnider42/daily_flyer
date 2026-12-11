@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111617">
+  <meta name="description" content="Pocket Boxing by DailyFlyer. Read the fight, find your range, and earn the opening. A 2D boxing game for desktop and mobile.">
+  <title>Pocket Boxing · DFE</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./dfe-controls/controls.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="game" aria-label="Pocket Boxing">
+    <canvas id="ring" aria-label="Boxing ring. Use keyboard controls or the touch controls below."></canvas>
+    <div class="arena-grain" aria-hidden="true"></div>
+    <header class="toolbar">
+      <button id="home-button" class="brand" aria-label="Pocket Boxing main menu"><span class="brand-mark">DFE</span><span>POCKET BOXING</span></button>
+      <div class="toolbar-actions"><button id="sound-button" class="quiet" aria-label="Mute audio" title="Mute audio">Sound on</button><button id="settings-button" class="quiet">Settings</button><button id="pause-button" class="quiet" hidden>Pause</button><button id="fullscreen-button" class="quiet" aria-label="Enter fullscreen">Full screen</button></div>
+    </header>
+    <section id="hud" class="hud" aria-label="Fight status" hidden>
+      <div class="fighter-hud red"><div class="fighter-label"><strong id="red-name">RED CORNER</strong><span id="red-kd">KD 0</span></div><div class="meter-label"><span>Health</span><span id="red-health-value">100</span></div><div class="meter health"><i id="red-health"></i></div><div class="meter-label secondary"><span>Stamina</span><span id="red-status">Ready</span></div><div class="meter stamina"><i id="red-stamina"></i></div><div class="guard-line"><span>Guard</span><div class="meter guard"><i id="red-guard"></i></div></div></div>
+      <div class="clock"><span id="round-label">ROUND 1 / 3</span><strong id="clock-value">1:30</strong><span id="match-label">CLUB BOUT</span></div>
+      <div class="fighter-hud blue"><div class="fighter-label"><strong id="blue-name">BLUE CORNER</strong><span id="blue-kd">KD 0</span></div><div class="meter-label"><span>Health</span><span id="blue-health-value">100</span></div><div class="meter health"><i id="blue-health"></i></div><div class="meter-label secondary"><span>Stamina</span><span id="blue-status">Ready</span></div><div class="meter stamina"><i id="blue-stamina"></i></div><div class="guard-line"><span>Guard</span><div class="meter guard"><i id="blue-guard"></i></div></div>
+    </section>
+    <div id="fight-call" class="fight-call" aria-live="polite"></div>
+    <div id="coach" class="coach" aria-live="polite" hidden><span>CORNER</span><p id="coach-text">Find your range with the jab. Keep something in the tank.</p></div>
+    <div id="keyboard-hints" class="keyboard-hints" hidden></div>
+    <div id="touch-controls" class="touch-controls" aria-label="Touch controls" hidden>
+      <div id="move-pad" class="dfe-stick" role="group" aria-label="Movement joystick"><span class="stick-cross" aria-hidden="true"></span><span id="move-knob" class="dfe-stick-knob"></span><span class="stick-caption">MOVE</span></div>
+      <button data-slot="A" class="face face-a" aria-label="A Jab"><b>A</b><span>Jab</span></button>
+      <button data-slot="B" class="face face-b" aria-label="B Cross"><b>B</b><span>Cross</span></button>
+      <button data-slot="X" class="face face-x" aria-label="X Body shot"><b>X</b><span>Body</span></button>
+      <button data-slot="Y" class="face face-y" aria-label="Y Hook"><b>Y</b><span>Hook</span></button>
+      <button id="touch-block" class="touch-utility" aria-label="Toggle guard">GUARD</button>
+      <button id="touch-slip" class="touch-utility" aria-label="Slip punch">SLIP</button>
+    </div>
+    <section id="knockdown-panel" class="knockdown-panel" aria-label="Knockdown count" hidden><span id="knockdown-name">RED CORNER DOWN</span><strong id="count-number">1</strong><p id="getup-help">Hold Guard or Enter to get back up.</p><div class="recovery-track"><i id="recovery-fill"></i></div><button id="touch-recover" class="primary">Hold to get up</button></section>
+    <section id="menu" class="menu screen">
+      <div class="menu-inner">
+        <div class="edition"><span class="line"></span> DAILYFLYER POCKET SPORTS <span class="version">01</span></div>
+        <h1>POCKET<br><em>BOXING.</em></h1>
+        <p class="tagline">Find your range.<br> Earn your opening.</p>
+        <div class="mode-selector" role="group" aria-label="Game mode"><button data-mode="quick" class="selected" aria-pressed="true">Quick bout</button><button data-mode="ladder" aria-pressed="false">Club ladder</button><button data-mode="training" aria-pressed="false">Training</button><button data-mode="versus" aria-pressed="false">Local 2P</button></div>
+        <div id="opponent-section"><div class="section-label"><span>YOUR OPPONENT</span><span id="opponent-number">01 / 04</span></div><div class="opponent-select"><button id="previous-opponent" class="step-button" aria-label="Previous opponent">−</button><div><h2 id="opponent-name">Eddie Finch</h2><span id="opponent-style">FIRST BELL · BALANCED</span></div><button id="next-opponent" class="step-button" aria-label="Next opponent">+</button></div><p id="opponent-description" class="opponent-description">Honest jabs and predictable combinations. Find your distance.</p></div>
+        <p id="mode-description" class="mode-description" hidden></p>
+        <div class="bout-options"><label>Difficulty<select id="difficulty"><option value="club">Club</option><option value="contender">Contender</option><option value="champion">Champion</option></select></label><label>Rounds<select id="rounds"><option value="3">3 rounds</option><option value="6">6 rounds</option><option value="1">1 round</option></select></label><label>Round time<select id="round-seconds"><option value="90">90 seconds</option><option value="60">60 seconds</option><option value="120">2 minutes</option><option value="180">3 minutes</option></select></label></div>
+        <button id="start-button" class="primary start-button">STEP INTO THE RING</button>
+        <div class="menu-secondary"><button id="how-button" class="text-button">How to box</button><span id="record-summary">0 W · 0 L · 0 KO</span></div>
+        <p class="local-note">Solo + local two-player · Progress saved on this device</p>
+      </div>
+      <div class="ring-caption" aria-hidden="true"><span>THE NIGHT IS YOURS.</span><p>Footwork. Patience. One clean shot.</p></div>
+    </section>
+    <section id="pause-screen" class="center-screen screen" hidden><div class="panel compact"><span class="eyebrow">BACK IN YOUR CORNER</span><h2>Time out.</h2><p>The fight is paused.</p><button id="resume-button" class="primary">Back to the fight</button><button id="pause-settings" class="secondary-button">Settings & controls</button><button id="restart-button" class="secondary-button">Restart bout</button><button id="quit-button" class="text-button">Return to menu</button></div></section>
+    <section id="round-screen" class="center-screen screen" hidden><div class="panel"><span class="eyebrow" id="break-eyebrow">END OF ROUND 1</span><h2 id="break-title">Take a breath.</h2><div id="round-summary"></div><p class="corner-advice" id="corner-advice"></p><button id="next-round-button" class="primary">Round 2</button><button id="break-menu-button" class="text-button">Return to menu</button></div></section>
+    <section id="result-screen" class="center-screen screen" hidden><div class="panel result-panel"><span id="result-method" class="eyebrow">DECISION</span><h2 id="result-title">You win.</h2><p id="result-reason"></p><div id="result-stats"></div><div id="scorecard"></div><button id="result-primary" class="primary">Rematch</button><button id="result-menu" class="secondary-button">Return to menu</button></div></section>
+    <div id="toast" class="toast" role="status"></div>
+  </main>
+  <dialog id="settings-dialog" class="settings-dialog"><div class="dialog-heading"><div><span class="eyebrow">MAKE IT YOURS</span><h2>Settings & controls</h2></div><button class="close-dialog" data-close="settings-dialog" aria-label="Close settings">×</button></div><div class="dialog-body">
+    <div class="settings-tabs" role="group" aria-label="Settings section"><button data-settings-tab="touch" class="selected">Touch controls</button><button data-settings-tab="keyboard">Keyboard</button><button data-settings-tab="sound">Sound & display</button></div>
+    <section data-settings-panel="touch"><p>Changes apply immediately and save automatically. Controls brighten when pressed.</p><label class="setting-row">Show touch controls<select id="touch-mode"><option value="auto">Automatic</option><option value="always">Always</option><option value="never">Hidden</option></select></label><div class="touch-preview" aria-hidden="true"><div class="preview-stick"><i></i></div><div class="preview-diamond"><span class="py">Y</span><span class="px">X</span><span class="pb">B</span><span class="pa">A</span></div><span class="preview-caption">PASSIVE PREVIEW</span></div><div id="touch-settings"></div><label class="setting-row">Left-handed layout<input type="checkbox" id="left-handed"></label><p id="layout-note" class="field-note">Controls fit safely inside your screen.</p><button id="reset-touch" class="secondary-button">Reset touch controls</button></section>
+    <section data-settings-panel="keyboard" hidden><p>Choose an action, then press a key. Assigning an occupied key swaps the two actions.</p><label class="setting-row">Player<select id="binding-player"><option value="0">Red corner · Player 1</option><option value="1">Blue corner · Player 2</option></select></label><div id="binding-message" role="status"></div><div id="bindings" class="bindings"></div><button id="cancel-binding" class="text-button" hidden>Cancel key assignment</button><button id="reset-keys" class="secondary-button">Reset this player’s keys</button><p class="field-note">Local 2P uses one keyboard. Blue corner defaults to arrow keys and the number pad; rebind these for laptops.</p></section>
+    <section data-settings-panel="sound" hidden><div id="audio-settings"></div><label class="setting-row">Mute audio<input type="checkbox" id="muted"></label><label class="setting-row">Camera impact shake<input type="checkbox" id="screen-shake"></label><label class="setting-row">Extra ring effects<input type="checkbox" id="extra-effects"></label><label class="setting-row">Corner tips<input type="checkbox" id="show-hints"></label><p class="field-note">Audio begins after you press Play. Your system’s reduced-motion preference sets the initial effects level.</p></section>
+    <p class="save-note">Saved on this device <span id="save-status"></span></p>
+  </div></dialog>
+  <dialog id="help-dialog" class="help-dialog"><div class="dialog-heading"><div><span class="eyebrow">THE FIRST ROUND</span><h2>Make every punch count.</h2></div><button class="close-dialog" data-close="help-dialog" aria-label="Close how to play">×</button></div><div class="dialog-body"><p>You are the <strong class="red-text">red corner</strong>. Your boxer faces the opponent automatically. Move into range, throw a short combination, then move or defend.</p><div class="help-actions"><div><b>JAB</b><p>Quick and long. Find range and set up the cross.</p></div><div><b>CROSS</b><p>A harder straight punch. Missing leaves an opening.</p></div><div><b>HOOK</b><p>Heavy damage up close. Step in before you throw it.</p></div><div><b>BODY</b><p>Work under a high guard and take away their stamina.</p></div><div><b>GUARD</b><p>Hold on keyboard; tap to toggle on touch. A touch punch or slip lowers it. Head shots wear the guard down; body shots get underneath.</p></div><div><b>SLIP · TAP</b><p>Time it just before a head punch lands. Make it miss, then counter.</p></div></div><h3>Win the fight</h3><p>Empty their health to score a knockdown. If you go down, <strong>hold Guard or your recovery key</strong> to beat the ten count. Three knockdowns in one round stop the fight under this game’s arcade rule.</p><p>At the bell, clean punches and damage decide the round. The winner scores 10, the loser 9; knockdowns deduct another point. Tied rounds score 10–10. The higher total wins the decision.</p><h3>Keep something in the tank</h3><p>Heavy punches cost more stamina. An exhausted boxer hits softer and recovers more slowly. Back off between combinations. Your health and stamina partly recover between rounds.</p><div id="help-keys"></div><button id="help-training" class="primary">Try the training ring</button><p class="field-note">Training has no timer or record. The sparring partner stays passive so you can learn the range and controls.</p></div></dialog>
+  <noscript><div class="noscript">Pocket Boxing needs JavaScript to run.</div></noscript>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
