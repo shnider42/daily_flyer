@@ -273,13 +273,13 @@ export class WW1Operation {
     if(task.kind==='orders')return g.time>=10;
     if(task.kind==='hold')return this.kind==='trench-defense'?g.time>=82:this.relieved;
     if(task.kind==='secure')return !g.world.enemies.some(e=>e.health>0&&distance(e,task)<210);
-    if(task.kind==='rendezvous')return g.world.friendlies.filter(a=>a.role==='companion').every(a=>distance(a,task)<125);
+    if(task.kind==='rendezvous')return g.coop?g.roster.every(a=>a.health>0&&distance(a,task)<125):g.world.friendlies.filter(a=>a.role==='companion').every(a=>distance(a,task)<125);
     if(task.kind==='extract'&&this.commandAvailable)return g.squad.every(a=>a.health>0&&distance(a,task)<210);
     return true;
   }
   updateTasks(dt,input){
     const g=this.game,p=g.player,task=g.world.tasks[g.taskIndex];g.interaction='';g.interactionProgress=0;if(!task)return;
-    const casualty=g.squad.find(a=>a.health<=0&&distance(a,p)<56);
+    const casualty=!g.coopTaskPass&&g.squad.find(a=>a.health<=0&&distance(a,p)<56);
     if(casualty){
       g.interaction=`Help ${casualty.name}`;
       if(input.interact){casualty.reviveProgress+=dt;g.interactionProgress=casualty.reviveProgress/2.4;if(casualty.reviveProgress>=2.4){casualty.health=60;casualty.down=false;casualty.reviveProgress=0;g.callbacks.onEvent(`${casualty.name} is back on their feet.`);}}
@@ -308,7 +308,7 @@ export class WW1Operation {
       else task.progress=Math.max(0,task.progress-dt*.2);
       g.interactionProgress=task.progress/task.duration;return;
     }
-    if(task.kind==='rendezvous'&&!this.gate(task)){g.interaction='Jakob and Ernst are moving along the captured trench';return;}
+    if(task.kind==='rendezvous'&&!this.gate(task)){g.interaction=g.coop?'Assemble all three soldiers at the telephone':'Jakob and Ernst are moving along the captured trench';return;}
     g.updateStandardTasks(dt,input);
   }
   hud(){

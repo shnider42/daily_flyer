@@ -185,11 +185,16 @@ export class SquadBehavior {
       for(const a of squad){a.holdPoint={x:a.x,y:a.y};a.guardHeading=this.heading;}
     }
     for(const [i,a] of squad.entries()){
-      if(a.health<=0)continue;
+      // A network-owned soldier receives input once in the authoritative
+      // control pass. Formation, facing and automatic fire cannot steer them.
+      if(a.health<=0||a.humanControlled)continue;
       a.cooldown-=dt;a.flash=Math.max(0,(a.flash||0)-dt);a.hurt=Math.max(0,(a.hurt||0)-dt);
       a.suppression=Math.max(0,a.suppression-dt*.15);
       const before={x:a.x,y:a.y};a.goalClock-=dt;
-      if(squadMode==='follow'){
+      if(squadMode==='follow'&&this.game.coop&&!this.game.commandAvailable){
+        const goal=this.game.cooperativeGoal?.(a)||a.holdPoint;
+        if(goal)this.navigate(a,goal,100,dt);
+      }else if(squadMode==='follow'){
         if(a.goalClock<=0||!a.goalAnchor||distance(a.goalAnchor,p)>70){
           const reserved=squad.filter(other=>other!==a&&other.health>0&&other.formationGoal).map(other=>other.formationGoal);
           a.formationGoal=this.formationPoint(a,i,reserved);a.goalAnchor={x:p.x,y:p.y};a.goalClock=.28+i*.11;

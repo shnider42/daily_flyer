@@ -72,7 +72,7 @@ function addParatroopers(world,event,isWalkable){
   world.enemies.push(...result);return result;
 }
 /** Context geometry is injected to keep this module independent of combat.mjs. */
-export function updateBattlefield(world,dt,{player,time,isWalkable,findPath,onEvent=()=>{},onSound=()=>{}}={}){
+export function updateBattlefield(world,dt,{player,players=[player],time,isWalkable,findPath,onEvent=()=>{},onSound=()=>{}}={}){
   if(!world.battlefield)prepareBattlefield(world);
   const b=world.battlefield;b.time=Number.isFinite(time)?time:b.time+Math.max(0,dt);dt=clamp(dt,0,.1);const now=b.time;
   for(const event of world.airEvents){
@@ -80,9 +80,9 @@ export function updateBattlefield(world,dt,{player,time,isWalkable,findPath,onEv
   }
   for(const event of b.activeAircraft){if(event.kind==='paratroopers'&&!event.landed&&now-event.started>=event.duration){event.landed=true;addParatroopers(world,event,isWalkable);}}
   b.activeAircraft=b.activeAircraft.filter(e=>now-e.started<e.duration+2);
-  const shotNearby=player&&Number.isFinite(player.lastShot)&&now-player.lastShot<.25;
+  const shooters=players.filter(actor=>actor&&Number.isFinite(actor.lastShot)&&now-actor.lastShot<.25);
   let paths=0;
-  for(const c of world.civilians){c.hurt=Math.max(0,(c.hurt||0)-dt);if(c.health<=0||c.status==='sheltered')continue;const alarm=(shotNearby&&distance(c,player)<580)||(b.lastNoise&&now-b.lastNoise.at<3&&distance(c,b.lastNoise)<b.lastNoise.radius)||world.enemies.some(e=>e.health>0&&e.flash>0&&distance(e,c)<520);
+  for(const c of world.civilians){c.hurt=Math.max(0,(c.hurt||0)-dt);if(c.health<=0||c.status==='sheltered')continue;const alarm=shooters.some(actor=>distance(c,actor)<580)||(b.lastNoise&&now-b.lastNoise.at<3&&distance(c,b.lastNoise)<b.lastNoise.radius)||world.enemies.some(e=>e.health>0&&e.flash>0&&distance(e,c)<520);
     if(alarm&&c.status!=='fleeing'){c.status='fleeing';c.pathAge=0;if(!b.events.has('civilian-warning')){b.events.add('civilian-warning');onEvent('Civilians are seeking cover. Keep the exit clear.');}}
     if(c.status!=='fleeing'&&c.status!=='alert')continue;
     c.pathAge-=dt;

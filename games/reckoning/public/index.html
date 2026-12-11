@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="./field-tests.css">
   <link rel="stylesheet" href="./settings-panel.css">
   <link rel="stylesheet" href="./operations.css">
+  <link rel="stylesheet" href="./coop.css">
   <link rel="preload" href="./fonts/open-sans-condensed-bold.woff" as="font" type="font/woff" crossorigin>
   <script type="module" src="./app.mjs"></script>
 </head>
@@ -41,6 +42,7 @@
               <button class="menu-item" id="new-button" hidden>New campaign</button>
               <button class="menu-item" data-open="campaign">Chapter select</button>
               <button class="menu-item" id="operations-button">Operations · choose a battle</button>
+              <button class="menu-item" id="coop-button">Co-op · host or join</button>
               <button class="menu-item menu-preview" id="field-tests">Field tests · jump straight in</button>
               <button class="menu-item menu-preview" id="interwar-preview">Walk the neighborhood · preview</button>
               <button class="menu-item" data-open="journal">Journal</button>
@@ -63,7 +65,7 @@
         <aside class="field-orders" id="field-orders" hidden aria-label="Current orders"><div><span id="order-officer"></span><span id="order-stage"></span></div><p id="order-text"></p><small id="order-pressure"></small></aside>
         <div class="status-hud"><div class="health-block"><span class="status-label">CONDITION</span><div class="health-track"><i id="health-fill"></i></div><span id="hud-health">100</span></div><div class="ammo-block"><span id="hud-ammo">5</span><span class="ammo-divider">/</span><span id="hud-reserve">40</span><small id="hud-reload">RIFLE</small><span class="bolt-cycle" id="bolt-cycle" hidden aria-hidden="true"><i id="bolt-fill"></i></span></div><div class="squad-block"><span class="status-label">SQUAD</span><span id="hud-squad">Together</span><span id="hud-squad-count" class="compact-squad"></span></div><div class="smoke-block"><span class="status-label">SMOKE</span><span id="hud-smoke">2</span></div></div>
         <div id="desktop-hints" class="desktop-hints"></div>
-        <div class="squad-command-control"><span id="controlled-soldier"></span><button id="squad-command-button" hidden aria-haspopup="dialog">Squad <i class="chevron-icon" aria-hidden="true"></i></button></div>
+        <div class="squad-command-control"><span id="controlled-soldier"></span><button id="squad-command-button" hidden aria-haspopup="dialog">Squad <i class="chevron-icon" aria-hidden="true"></i></button><button id="coop-status-button" class="coop-status-button" hidden aria-haspopup="dialog">Co-op</button></div>
         <div class="command-placement" id="command-placement" hidden><div><strong>Move the squad</strong><span>Choose reachable ground. The action is paused.</span></div><button id="cancel-command">Cancel</button></div>
         <output id="performance-readout" class="performance-readout" hidden></output>
         <div id="touch-controls"></div>

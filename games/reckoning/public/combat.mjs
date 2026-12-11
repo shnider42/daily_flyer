@@ -132,12 +132,12 @@ export class CombatGame {
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});this.callbacks={onHud,onComplete,onEvent,onSound};this.settings={...settings};this.active=false;this.paused=false;this.world=null;this.camera={x:150,y:870,scale:1};this.viewport={w:canvas.clientWidth||1000,h:canvas.clientHeight||650,dpr:1};this.lastInput={};this.resize();
   }
   start(mission,context={}) {
-    this.mission={...mission};this.context=context;this.world=generateMissionWorld(mission);this.difficulty=context.difficulty||'standard';this.time=0;this.taskIndex=0;this.finished=false;this.ceasefire=false;this.paused=false;this.active=true;this.hudClock=0;this.artilleryClock=mission.artillery?12:Infinity;this.shake=0;this.lastHit=-20;this.footClock=0;this.zoom=1;this.lastInput={};this.aimPoint=null;this.tracers=[];this.particles=[];this.corpses=[];this.blasts=[];this.shells=[];this.evacuees=[];this.objectivesCompleted=[];this.stats={rescued:0,shotsFired:0,wounded:0};this.squadMode='follow';
+    this.mission={...mission};this.context=context;this.coop=!!context.coop;this.networkView=false;this.humanActorIds=new Set();this.coopInputs=new Map();this.coopInteractions={};this.world=generateMissionWorld(mission);this.difficulty=context.difficulty||'standard';this.time=0;this.taskIndex=0;this.finished=false;this.ceasefire=false;this.paused=false;this.active=true;this.hudClock=0;this.artilleryClock=mission.artillery?12:Infinity;this.shake=0;this.lastHit=-20;this.footClock=0;this.zoom=1;this.lastInput={};this.aimPoint=null;this.tracers=[];this.particles=[];this.corpses=[];this.blasts=[];this.shells=[];this.evacuees=[];this.objectivesCompleted=[];this.stats={rescued:0,shotsFired:0,wounded:0};this.squadMode='follow';
     prepareBattlefield(this.world,mission);
     const ww1=WW1_OPERATIONS.has(mission.operation);this.year=missionYear(mission,context);this.fieldTest=mission.fieldTestId?{...context.fieldTest}:null;this.weapon=resolveWeapon(mission,context);
     this.player={...this.world.spawn,id:'leader',name:mission.playerName||'Karl',nation:mission.playerNation||'german',r:13,health:100,angle:-.45,weapon:this.weapon.id,ammo:this.weapon.capacity,reserve:this.weapon.reserve,reload:0,cooldown:0,recoil:0,smokes:3,suppression:0,step:0,side:'player',down:false,path:[],pathAge:0,reviveProgress:0};
-    const squadSize=ww1?(mission.operation==='village-command'?2:0):Number.isFinite(mission.squadSize)?clamp(Math.trunc(mission.squadSize),0,2):(mission.mode==='escape'?0:2);
-    this.squad=[-1,1].slice(0,squadSize).map((side,i)=>({...this.world.spawn,x:this.world.spawn.x-26,y:this.world.spawn.y+side*31,r:12,health:100,angle:-.4,cooldown:i*.4+.7,ammo:5,reload:0,path:[],pathAge:0,step:0,side:'ally',id:`squad-${i}`,name:mission.companionNames?.[i]||(i?'Rifleman':'Medic'),down:false,suppression:0,reviveProgress:0}));
+    const squadSize=this.coop?2:ww1?(mission.operation==='village-command'?2:0):Number.isFinite(mission.squadSize)?clamp(Math.trunc(mission.squadSize),0,2):(mission.mode==='escape'?0:2);
+    this.squad=[-1,1].slice(0,squadSize).map((side,i)=>({...this.world.spawn,x:this.world.spawn.x-26,y:this.world.spawn.y+side*31,r:12,health:100,angle:-.4,cooldown:i*.4+.7,ammo:5,reload:0,path:[],pathAge:0,step:0,side:'ally',id:`squad-${i}`,name:mission.companionNames?.[i]||(this.coop&&this.year<1939?(i?'Ernst':'Jakob'):(i?'Rifleman':'Medic')),down:false,suppression:0,reviveProgress:0}));
     this.squad.forEach((actor,i)=>{actor.nation=mission.playerNation||'german';actor.weapon=mission.squadWeapons?.[i]||selectActorWeapon(actor,{year:this.year,nation:actor.nation,index:i+1,role:i===1&&this.year>=1939?'support':'rifleman'}).id;const profile=actorWeapon(actor);actor.ammo=profile.capacity;actor.reserve=profile.reserve;actor.recoil=0;actor.smokes=2;actor.support=!!profile.support;});
     this.roster=[this.player,...this.squad];this.squadOrder=null;this.orderSerial=0;
     this.world.vehicles.forEach((v,i)=>{v.nation=v.nationality||v.nation||'german';v.gunClock=2+i*1.7;v.engineClock=0;v.travel=0;v.origin={x:v.x,y:v.y};v.weapon=v.nation==='soviet'?'dp27':v.nation==='american'?'bar':this.year>=1943?'mg42':'mg34';v.gunAmmo=50;v.burstRemaining=0;v.gunReload=0;});
@@ -150,6 +150,11 @@ export class CombatGame {
     this.commandAvailable=this.operation?this.operation.commandAvailable:this.squad.length>0;
     const squadSight=(world,a,b,options)=>lineOfSight(world,a,b,this.operation?{...options,cover:false}:options);
     this.squadBehavior=new SquadBehavior(this,{isWalkable,findPath,lineOfSight:squadSight,segmentRectHit});this.squadBehavior.reset();
+    if(this.coop&&this.world.cooperativeSpawns?.length){
+      for(const [i,actor] of this.roster.entries()){const spawn=this.world.cooperativeSpawns[i];if(spawn){actor.x=spawn.x;actor.y=spawn.y;actor.coopLane=spawn.x+72;actor.holdPoint={x:spawn.x,y:spawn.y};actor.formationGoal={...actor.holdPoint};actor.angle=-Math.PI/2;}}
+      if(!this.commandAvailable)this.world.friendlies=this.world.friendlies.filter(a=>a.role!=='companion'&&!['jakob','ernst'].includes(a.id));
+      this.squadBehavior.reset({reposition:false});
+    }
     this.camera.x=this.player.x;this.camera.y=this.player.y;this.buildMap();this.resize();this.updateCamera(0,true);this.emitHud();if(this.operation)this.operation.start();else this.callbacks.onEvent(this.fieldTest?'Field test ready. Pause for reset, equipment and test selection.':mission.mode==='escape'?'Your objective is to leave. Fighting is not required.':'Stay near cover. Follow the amber field marker.');return this;
   }
   prepareEnemies(){
@@ -160,7 +165,7 @@ export class CombatGame {
     });
   }
   selectSoldier(id){
-    if(!this.commandAvailable||!this.roster?.length)return false;
+    if(this.coop||!this.commandAvailable||!this.roster?.length)return false;
     const next=typeof id==='number'?this.roster[id]:this.roster.find(a=>a.id===id);
     if(!next||next===this.player||next.health<=0)return false;
     const old=this.player;old.side='ally';old.path=[];old.pathAge=0;old.moving=false;old.sprinting=false;
@@ -172,7 +177,7 @@ export class CombatGame {
   }
   cycleSoldier(){const start=this.roster?.indexOf(this.player)??0;for(let n=1;n<(this.roster?.length||0);n++)if(this.selectSoldier((start+n)%this.roster.length))return true;return false;}
   issueSquadOrder(type,point){
-    if(!this.commandAvailable||!['follow','hold','move','assist'].includes(type))return false;
+    if(this.networkView||!this.commandAvailable||!['follow','hold','move','assist'].includes(type))return false;
     let destination=point;
     if(type==='move'){
       if(!destination||!Number.isFinite(destination.x)||!Number.isFinite(destination.y))return false;
@@ -184,7 +189,7 @@ export class CombatGame {
     let target,helper;
     if(type==='assist'){
       target=this.roster.filter(a=>a.health<=0).sort((a,b)=>distance(a,this.player)-distance(b,this.player))[0];
-      helper=target?this.squad.filter(a=>a.health>0).sort((a,b)=>distance(a,target)-distance(b,target))[0]:null;
+      helper=target?this.squad.filter(a=>a.health>0&&!a.humanControlled).sort((a,b)=>distance(a,target)-distance(b,target))[0]:null;
       if(!target||!helper){this.callbacks.onEvent(target?'No available squadmate can assist. Hold Help nearby.':'No squadmate needs assistance.');return false;}
     }
     this.squadMode=type;this.squadOrder={type,...destination,serial:++this.orderSerial,targetId:target?.id,helperId:helper?.id};this.squadBehavior.regroup();
@@ -193,11 +198,11 @@ export class CombatGame {
     this.sound('squad-order',.65,{command:type});this.emitHud();return true;
   }
   setWeapon(id){
-    if(!this.fieldTest||!this.fieldTest.weaponChoices?.includes(id)||!WEAPON_PROFILES[id])return false;
+    if(this.networkView||!this.fieldTest||!this.fieldTest.weaponChoices?.includes(id)||!WEAPON_PROFILES[id])return false;
     this.weapon={...WEAPON_PROFILES[id]};this.mission.weapon=id;Object.assign(this.player,{weapon:id,ammo:this.weapon.capacity,reserve:this.weapon.reserve,reload:0,cooldown:0,recoil:0});this.emitHud();return true;
   }
   resetPracticeTargets(){
-    if(this.fieldTest?.enemyBehavior!=='stationary-targets'||!this.world.testFixture?.initialEnemies)return false;
+    if(this.networkView||this.fieldTest?.enemyBehavior!=='stationary-targets'||!this.world.testFixture?.initialEnemies)return false;
     this.world.enemies=structuredClone(this.world.testFixture.initialEnemies);this.prepareEnemies();this.corpses=[];this.tracers=[];this.particles=[];this.emitHud();return true;
   }
   setViewLayout({touch=false,insets={}}={}){this.viewLayout={touch:!!touch,insets:{...insets}};this.updateCamera(0,true);}
@@ -210,13 +215,17 @@ export class CombatGame {
   pause(value=true){this.paused=value;}
   destroy(){this.active=false;this.world=null;this.mapCanvas=null;this.fogCanvas=null;}
   resize(){const rect=this.canvas.getBoundingClientRect?.()||{};const w=Math.max(1,rect.width||this.canvas.clientWidth||1000),h=Math.max(1,rect.height||this.canvas.clientHeight||650);const dpr=renderDensity(w,h,typeof devicePixelRatio==='number'?devicePixelRatio:1,this.settings.renderScale,this.settings.graphicsQuality);this.viewport={w,h,dpr};this.canvas.width=Math.round(w*dpr);this.canvas.height=Math.round(h*dpr);this.fogCanvas=makeCanvas(this.visibility?.cols||1,this.visibility?.rows||1);}
-  sound(kind,volume=1,detail){this.callbacks.onSound(kind,volume,detail);}
+  sound(kind,volume=1,detail){
+    if(this.coop){const source=detail?.sourcePosition;detail={sourceId:this.player?.id,sourceX:source?.x??this.player?.x,sourceY:source?.y??this.player?.y,...detail};if(['artillery-incoming','barrage-rumble','ceasefire','complete'].includes(kind)){delete detail.sourceX;delete detail.sourceY;detail.ambient=true;}}
+    this.callbacks.onSound(kind,volume,detail);
+  }
   weaponSoundContext(actor,kind){
     const p=this.player,isPlayer=actor===p,dx=actor.x-p.x,d=distance(actor,p);
     return{
       weapon:(isPlayer?this.weapon:actorWeapon(actor,this.weapon)).id,
       action:(isPlayer?this.weapon:actorWeapon(actor,this.weapon)).action,
-      sourceId:isPlayer?'player':actor.id||kind,
+      sourceId:this.coop?actor.id||kind:isPlayer?'player':actor.id||kind,
+      sourceX:actor.x,sourceY:actor.y,
       cycleDuration:isPlayer?this.weapon.interval:actorWeapon(actor,this.weapon).interval,
       isPlayer,
       distanceMeters:isPlayer?0:d/4,
@@ -237,9 +246,9 @@ export class CombatGame {
       this.corpses.push(body);if(this.corpses.length>CASUALTY_LIMITS.maxBodies)this.corpses.shift();
       if(actor.side==='civilian'){this.stats.civiliansHarmed=(this.stats.civiliansHarmed||0)+1;this.callbacks.onEvent('A civilian has been killed. This is recorded in the field account.');}
     }else if(actor.side==='ally'||actor===this.player){this.stats.wounded++;if(!actor.fieldInfantry)this.callbacks.onEvent(`${actor.name} is wounded. Hold interact nearby to help.`);}
-    const d=distance(actor,this.player);if(d<380)this.sound('casualty-impact',.34*(1-d/430),{cause,pan:clamp((actor.x-this.player.x)/360,-.7,.7),distanceMeters:d/4});
+    const d=distance(actor,this.player);if(this.coop||d<380)this.sound('casualty-impact',this.coop?.34:.34*(1-d/430),{cause,sourceId:actor.id,sourceX:actor.x,sourceY:actor.y,pan:clamp((actor.x-this.player.x)/360,-.7,.7),distanceMeters:d/4});
   }
-  fire(actor,angle,damage,kind){const rng=this.world.rng;const isPlayer=actor===this.player,profile=isPlayer?this.weapon:actorWeapon(actor,this.year>=1939?WEAPON_PROFILES.kar98k:WEAPON_PROFILES.g98);
+  fire(actor,angle,damage,kind){if(this.networkView)return false;const rng=this.world.rng;const isPlayer=actor===this.player,profile=isPlayer?this.weapon:actorWeapon(actor,this.year>=1939?WEAPON_PROFILES.kar98k:WEAPON_PROFILES.g98);
     const spread=weaponSpread(profile,actor,{crouch:actor.crouch,moving:actor.moving,suppression:actor.suppression})+(isPlayer?0:kind==='ally'?.021:.03);angle+=(rng()-.5)*spread*2;
     actor.recoil=clamp((actor.recoil||0)+profile.recoil,0,profile.maxRecoil);
     const start={x:actor.x+Math.cos(angle)*16,y:actor.y+Math.sin(angle)*16},end={x:start.x+Math.cos(angle)*profile.range,y:start.y+Math.sin(angle)*profile.range};let hitT=1,hitActor=null;
@@ -253,7 +262,8 @@ export class CombatGame {
     const impact={x:start.x+(end.x-start.x)*hitT,y:start.y+(end.y-start.y)*hitT};
     this.tracers.push({a:start,b:impact,life:.1,max:.1,enemy:kind==='enemy'});actor.flash=.08;actor.lastShot=this.time;
     const soundDetail=this.weaponSoundContext(actor,kind);
-    if(kind==='enemy'&&hitActor!==this.player){
+    if(this.coop){soundDetail.projectileStart=start;soundDetail.projectileEnd=impact;soundDetail.hitActorId=hitActor?.id||null;}
+    if(!this.coop&&kind==='enemy'&&hitActor!==this.player){
       const dx=impact.x-start.x,dy=impact.y-start.y,lengthSquared=dx*dx+dy*dy;
       const t=lengthSquared?((this.player.x-start.x)*dx+(this.player.y-start.y)*dy)/lengthSquared:-1;
       const missDistance=pointSegmentDistance(this.player,start,impact);
@@ -262,19 +272,34 @@ export class CombatGame {
       }
     }
     this.sound(kind==='enemy'?'enemy-shot':'shot',isPlayer?1:.92,soundDetail);
-    if(hitActor){let amount=damage;if(kind==='enemy'){if(!hitActor.fieldInfantry)amount*=this.difficulty==='story'?.45:this.difficulty==='veteran'?1.2:.78;if(hitActor.crouch)amount*=.75;}hitActor.health=Math.max(hitActor.storyProtected?20:0,hitActor.health-amount);hitActor.suppression=clamp((hitActor.suppression||0)+.25,0,1);hitActor.hurt=.18;
+    if(hitActor){let amount=damage;if(kind==='enemy'){if(!hitActor.fieldInfantry)amount*=this.difficulty==='story'?.45:this.difficulty==='veteran'?1.2:.78;if(hitActor.crouch)amount*=.75;}hitActor.health=Math.max(hitActor.storyProtected?20:0,hitActor.health-amount);hitActor.lastHit=this.time;hitActor.suppression=clamp((hitActor.suppression||0)+.25,0,1);hitActor.hurt=.18;
       if(hitActor===this.player){this.lastHit=this.time;this.shake=Math.max(this.shake,4);this.sound('hit',.55);}
       else if(hitActor.health<=0&&!hitActor.down){hitActor.down=true;this.recordCasualty(hitActor,'bullet',.5);}else if(hitActor.side==='civilian'){hitActor.status='fleeing';hitActor.wounded=true;hitActor.pathAge=0;}
       for(let i=0;i<4;i++)this.particles.push({x:impact.x,y:impact.y,vx:(rng()-.5)*65,vy:(rng()-.5)*65,life:.25,max:.25,color:'#bca280',r:1.5});
     }else if(hitT<1){for(let i=0;i<5;i++)this.particles.push({x:impact.x,y:impact.y,vx:(rng()-.5)*90,vy:(rng()-.5)*90,life:.35,max:.35,color:'#c5b68d',r:1+rng()*2});}
-    if(kind==='enemy'&&pointSegmentDistance(this.player,start,impact)<65){this.player.suppression=clamp(this.player.suppression+.12,0,1);this.shake=Math.max(this.shake,1.7);}
+    if(kind==='enemy')for(const target of this.coop?this.roster:[this.player])if(target.health>0&&pointSegmentDistance(target,start,impact)<65){target.suppression=clamp((target.suppression||0)+.12,0,1);if(target===this.player)this.shake=Math.max(this.shake,1.7);}
     if(isPlayer){this.stats.shotsFired++;this.shake=Math.max(this.shake,1.8);for(const e of this.world.enemies)if(e.health>0&&distance(e,actor)<420){e.alert=Math.max(e.alert,4);if(lineOfSight(this.world,e,actor))e.lastSeen={x:actor.x,y:actor.y};}}
   }
   update(dt,input={}){
-    if(!this.active||this.paused||this.finished||!this.world)return;dt=clamp(Number(dt)||0,0,.05);if(!dt)return;this.time+=dt;
+    if(this.networkView||!this.active||this.paused||this.finished||!this.world)return;dt=clamp(Number(dt)||0,0,.05);if(!dt)return;this.time+=dt;
     this.updateCamera(dt);
     if(!this.ceasefire&&Number.isFinite(this.mission.ceasefireAt)&&this.time>=this.mission.ceasefireAt){this.ceasefire=true;this.shells=[];this.artilleryClock=Infinity;this.bombardment?.stop();this.sound('ceasefire',0);this.callbacks.onEvent('11:00 — the Armistice is in effect. Weapons fall silent.');}
-    const p=this.player,w=this.world;this.shake=Math.max(0,this.shake-dt*12);p.suppression=Math.max(0,p.suppression-dt*.16);p.hurt=Math.max(0,(p.hurt||0)-dt);p.flash=Math.max(0,(p.flash||0)-dt);p.cooldown=Math.max(0,p.cooldown-dt);
+    const p=this.player,w=this.world;this.shake=Math.max(0,this.shake-dt*12);this.updateControlledActor(dt,input);
+    if(this.operation)this.operation.update(dt);else this.updateEnemies(dt);this.updateSquad(dt);this.updateTasks(dt,input);this.updateEffects(dt);
+    updateBattlefield(w,dt,{player:this.player,time:this.time,isWalkable,findPath,onEvent:message=>this.callbacks.onEvent(message),onSound:(kind,volume,detail)=>this.sound(kind,volume,detail)});
+    this.updateVehicles(dt);
+    const vantage=vantageAt(w,this.player);if(vantage?.id!==this.lastVantage){this.lastVantage=vantage?.id;if(vantage)this.callbacks.onEvent(`${vantage.label}: a longer view of the approaches. Walls still block observation.`);}
+    if(this.mission.artillery&&!this.ceasefire){if(this.bombardment)this.bombardment.update(dt);else{this.artilleryClock-=dt;if(this.artilleryClock<=0){const a=w.rng()*TAU,d=85+w.rng()*185;this.queueArtillery({x:clamp(p.x+Math.cos(a)*d,70,w.width-70),y:clamp(p.y+Math.sin(a)*d,70,w.height-70)});this.artilleryClock=9+w.rng()*9;}}}
+    if(p.health<=0){if(!p.down)this.recordCasualty(p,'bullet',.5);p.down=true;if(!this.cycleSoldier())this.finish(false,'The section cannot continue.');}
+    this.updateCamera(0);
+    this.visibility?.update(dt,[this.player,...this.squad.filter(a=>distance(a,this.player)<700)],actor=>this.sightRadius(actor),lineOfSight,{revision:this.world.battlefield?.revision||0});
+    this.hudClock-=dt;if(this.hudClock<=0){this.hudClock=.12;this.emitHud();}
+    this.lastInput={reload:!!input.reload,smoke:!!input.smoke,regroup:!!input.regroup,hold:!!input.hold};
+  }
+  /** Controls for one soldier. The shared simulation is advanced separately. */
+  updateControlledActor(dt,input={}){
+    if(this.coop&&this.player.health<=0){this.player.moving=false;this.player.sprinting=false;return;}
+    const p=this.player,w=this.world;p.suppression=Math.max(0,p.suppression-dt*.16);p.hurt=Math.max(0,(p.hurt||0)-dt);p.flash=Math.max(0,(p.flash||0)-dt);p.cooldown=Math.max(0,p.cooldown-dt);
     p.recoil=Math.max(0,(p.recoil||0)-dt*this.weapon.recovery);
     if(this.fieldTest?.unlimitedReserve)p.reserve=this.weapon.reserve;
     if(p.reload>0){p.reload-=dt;if(p.reload<=0){const n=Math.min(this.weapon.capacity-p.ammo,p.reserve);p.ammo+=n;p.reserve-=n;p.reload=0;}}
@@ -286,20 +311,10 @@ export class CombatGame {
     let mx=clamp(Number(input.moveX)||0,-1,1),my=clamp(Number(input.moveY)||0,-1,1),len=Math.hypot(mx,my);if(len>1){mx/=len;my/=len;}p.moving=len>.1;p.crouch=!!input.crouch;
     p.sprinting=!!input.sprint&&!input.fire&&!input.interact&&!p.crouch;
     const speed=(p.crouch?76:p.sprinting?178:125)*(1-p.suppression*.17);this.moveActor(p,mx*speed*dt*(this.weapon.support?.78:1),my*speed*dt*(this.weapon.support?.78:1));
-    if(p.moving){this.footClock-=dt;if(this.footClock<0){this.sound('step',p.crouch?.08:.15);this.footClock=p.sprinting?.29:.4;}}
+    if(p.moving){this.footClock-=dt;if(this.footClock<0){this.sound('step',p.crouch?.08:.15,{sourceId:p.id,sourceX:p.x,sourceY:p.y});this.footClock=p.sprinting?.29:.4;}}
     if(input.fire&&!this.ceasefire&&p.cooldown<=0&&p.reload<=0){if(p.ammo>0){this.fire(p,p.angle,this.weapon.damage,'player');p.ammo--;p.cooldown=this.weapon.interval;}else if(this.settings.autoReload!==false)this.beginReload();}
     if(this.settings.autoReload!==false&&p.ammo===0&&p.reload<=0&&p.reserve>0)this.beginReload();
-    if(this.difficulty==='story'&&this.time-this.lastHit>8&&p.health<100)p.health=Math.min(100,p.health+dt*4);
-    if(this.operation)this.operation.update(dt);else this.updateEnemies(dt);this.updateSquad(dt);this.updateTasks(dt,input);this.updateEffects(dt);
-    updateBattlefield(w,dt,{player:this.player,time:this.time,isWalkable,findPath,onEvent:message=>this.callbacks.onEvent(message),onSound:(kind,volume,detail)=>this.sound(kind,volume,detail)});
-    this.updateVehicles(dt);
-    const vantage=vantageAt(w,this.player);if(vantage?.id!==this.lastVantage){this.lastVantage=vantage?.id;if(vantage)this.callbacks.onEvent(`${vantage.label}: a longer view of the approaches. Walls still block observation.`);}
-    if(this.mission.artillery&&!this.ceasefire){if(this.bombardment)this.bombardment.update(dt);else{this.artilleryClock-=dt;if(this.artilleryClock<=0){const a=w.rng()*TAU,d=85+w.rng()*185;this.queueArtillery({x:clamp(p.x+Math.cos(a)*d,70,w.width-70),y:clamp(p.y+Math.sin(a)*d,70,w.height-70)});this.artilleryClock=9+w.rng()*9;}}}
-    if(p.health<=0){if(!p.down)this.recordCasualty(p,'bullet',.5);p.down=true;if(!this.cycleSoldier())this.finish(false,'The section cannot continue.');}
-    this.updateCamera(0);
-    this.visibility?.update(dt,[this.player,...this.squad.filter(a=>distance(a,this.player)<700)],actor=>this.sightRadius(actor),lineOfSight,{revision:this.world.battlefield?.revision||0});
-    this.hudClock-=dt;if(this.hudClock<=0){this.hudClock=.12;this.emitHud();}
-    this.lastInput={reload:!!input.reload,smoke:!!input.smoke,regroup:!!input.regroup,hold:!!input.hold};
+    if(this.difficulty==='story'&&this.time-(this.coop?p.lastHit??-20:this.lastHit)>8&&p.health<100)p.health=Math.min(100,p.health+dt*4);
   }
   enemyCover(actor,target){
     // Cover choices use the last observed threat, never an unseen player.
@@ -346,7 +361,7 @@ export class CombatGame {
     return true;
   }
   updateSquad(dt){const p=this.player;
-    for(const actor of this.squad){const profile=actorWeapon(actor,this.weapon);actor.recoil=Math.max(0,(actor.recoil||0)-dt*profile.recovery);if(actor.reload>0){actor.reload=Math.max(0,actor.reload-dt);if(!actor.reload){const n=Math.min(profile.capacity-actor.ammo,actor.reserve??profile.reserve);actor.ammo+=n;actor.reserve=Math.max(0,(actor.reserve??profile.reserve)-n);}}}
+    for(const actor of this.squad){if(actor.humanControlled)continue;const profile=actorWeapon(actor,this.weapon);actor.recoil=Math.max(0,(actor.recoil||0)-dt*profile.recovery);if(actor.reload>0){actor.reload=Math.max(0,actor.reload-dt);if(!actor.reload){const n=Math.min(profile.capacity-actor.ammo,actor.reserve??profile.reserve);actor.ammo+=n;actor.reserve=Math.max(0,(actor.reserve??profile.reserve)-n);}}}
     this.squadBehavior.update(dt);
     this.evacuees.forEach((a,i)=>{const d=distance(a,p),x=a.x,y=a.y;if(d>72+i*16)this.walkTo(a,p,d>210?144:112,dt);if(Math.hypot(a.x-x,a.y-y)>.1)a.angle=Math.atan2(a.y-y,a.x-x);});
   }
@@ -362,7 +377,7 @@ export class CombatGame {
         const area={...w,obstacles:w.obstacles.filter(o=>o!==v.collider)};
         if(isWalkable(area,nx,ny,v.r)&&[this.player,...this.squad,...w.civilians].every(a=>a.health<=0||Math.hypot(a.x-nx,a.y-ny)>v.r+23)){
           const dx=nx-v.x,dy=ny-v.y;v.x=nx;v.y=ny;v.collider.x+=dx;v.collider.y+=dy;v.travel+=step;v.state='moving';
-          if(v.engineClock<=0){this.sound('vehicle',.22,{distanceMeters:distance(v,this.player)/4,pan:clamp((v.x-this.player.x)/700,-.7,.7)});v.engineClock=2.5;}
+          if(v.engineClock<=0){this.sound('vehicle',.22,{sourceId:v.id,sourceX:v.x,sourceY:v.y,distanceMeters:distance(v,this.player)/4,pan:clamp((v.x-this.player.x)/700,-.7,.7)});v.engineClock=2.5;}
         }else v.state='covering';
       }else if(v.state==='moving')v.state='covering';
       const targets=v.side==='enemy'?[this.player,...this.squad]:w.enemies;
@@ -372,7 +387,7 @@ export class CombatGame {
       const aim=Math.atan2(target.y-v.y,target.x-v.x),muzzle={x:v.x+Math.cos(aim)*76,y:v.y+Math.sin(aim)*76};v.turretAngle=aim-v.angle;
       if(v.type==='tank'||v.type==='assault-gun'){
         const rng=w.rng,point={x:target.x+(rng()-.5)*130,y:target.y+(rng()-.5)*130};this.shells.push({...point,timer:.45+distance(v,target)/1100,radius:68,source:v.id});
-        this.tracers.push({a:muzzle,b:point,life:.12,max:.12,enemy:v.side==='enemy'});this.sound('explosion',.34,{pan:clamp((v.x-this.player.x)/700,-.7,.7)});v.flash=.12;v.gunClock=7.5+w.rng()*3;
+        this.tracers.push({a:muzzle,b:point,life:.12,max:.12,enemy:v.side==='enemy'});this.sound('explosion',.34,{sourceId:v.id,sourceX:v.x,sourceY:v.y,pan:clamp((v.x-this.player.x)/700,-.7,.7)});v.flash=.12;v.gunClock=7.5+w.rng()*3;
       }else if(v.type==='halftrack'){
         if(v.gunReload>0)continue;
         if(v.gunAmmo<=0){v.gunReload=5;v.gunClock=.2;continue;}
@@ -390,6 +405,7 @@ export class CombatGame {
   updateTasks(dt,input){if(this.fieldTest?.noObjectiveCompletion){this.updateFieldHelp(dt,input);return;}if(this.operation)this.operation.updateTasks(dt,input);else this.updateStandardTasks(dt,input);}
   updateFieldHelp(dt,input){
     this.interaction='';this.interactionProgress=0;
+    if(this.coopTaskPass)return;
     const actor=this.squad.find(a=>a.health<=0&&distance(a,this.player)<56);
     if(!actor)return;this.interaction=`Help ${actor.name.toLowerCase()}`;
     if(input.interact){actor.reviveProgress+=dt;this.interactionProgress=actor.reviveProgress/2.4;if(actor.reviveProgress>=2.4){actor.health=60;actor.down=false;actor.reviveProgress=0;this.callbacks.onEvent(`${actor.name} is back on their feet.`);}}else actor.reviveProgress=Math.max(0,actor.reviveProgress-dt*.2);
@@ -410,13 +426,13 @@ export class CombatGame {
         }else task.progress=Math.max(0,task.progress-dt*.35);
       }
     }
-    if(!this.interaction){
+    if(!this.interaction&&!this.coopTaskPass){
       const a=this.squad.find(a=>a.health<=0&&distance(a,p)<56);
       if(a){this.interaction=`Help ${a.name.toLowerCase()}`;if(input.interact){a.reviveProgress+=dt;this.interactionProgress=a.reviveProgress/2.4;if(a.reviveProgress>=2.4){a.health=60;a.down=false;a.reviveProgress=0;this.callbacks.onEvent(`${a.name} is back on their feet.`);}}else a.reviveProgress=Math.max(0,a.reviveProgress-dt*.2);}
     }
   }
   completeTask(task){
-    if(task.done||!this.extractionReadiness(task).ready||(this.operation&&!this.operation.gate(task)))return false;
+    if(this.networkView||task.done||!this.extractionReadiness(task).ready||(this.operation&&!this.operation.gate(task)))return false;
     const environment=completeBattlefieldTask(this.world,task,{actors:[this.player,...this.squad,...(this.world.friendlies||[]),...this.world.enemies,...this.world.civilians]});
     if(environment.changed)this.buildMap();
     if(environment.blast){this.addBlast(environment.blast);this.sound('bridge-collapse',.8);this.shake=Math.max(this.shake,7);}
@@ -438,16 +454,16 @@ export class CombatGame {
   queueArtillery(point,{announce=true}={}){this.shells.push({...point,timer:3.2,radius:76});this.sound('artillery-incoming',.7);if(announce)this.callbacks.onEvent('Incoming artillery — take cover.');}
   addBlast(point){
     if(this.blasts.length>=BLAST_LIMITS.maxBlasts){const distant=this.blasts.findIndex(blast=>blast.distant);if(distant>=0)this.blasts.splice(distant,1);else if(point.distant)return;else this.blasts.shift();}
-    this.blasts.push(createBlast({...point,seed:Math.round(point.x*31+point.y*17+this.time*1000)}));
+    const seed=Math.round(point.x*31+point.y*17+this.time*1000);this.blasts.push({...createBlast({...point,seed}),seed,radius:point.radius||76});
   }
   distantArtilleryImpact(point){
     this.addBlast({...point,distant:true});const d=distance(point,this.player);
-    this.sound('distant-artillery',clamp(1-d/1500,.18,.58),{pan:clamp((point.x-this.player.x)/850,-.7,.7)});
+    this.sound('distant-artillery',this.coop?.58:clamp(1-d/1500,.18,.58),{sourceX:point.x,sourceY:point.y,pan:clamp((point.x-this.player.x)/850,-.7,.7)});
     if(d<620)this.shake=Math.max(this.shake,1.5);
   }
-  explode(shell){const w=this.world,rng=w.rng;this.addBlast({...shell,distant:false});this.sound('explosion',Math.max(.2,1-distance(shell,this.player)/900),{pan:clamp((shell.x-this.player.x)/720,-.7,.7)});if(distance(shell,this.player)<450)this.shake=Math.max(this.shake,8);
+  explode(shell){if(this.networkView)return false;const w=this.world,rng=w.rng;this.addBlast({...shell,distant:false});this.sound('explosion',this.coop?1:Math.max(.2,1-distance(shell,this.player)/900),{sourceX:shell.x,sourceY:shell.y,pan:clamp((shell.x-this.player.x)/720,-.7,.7)});if(distance(shell,this.player)<450)this.shake=Math.max(this.shake,8);
     const actors=[this.player,...this.squad,...(w.friendlies||[]),...w.enemies,...w.civilians];
-    for(const a of actors){if(a.health<=0)continue;const d=distance(shell,a);if(d<shell.radius&&lineOfSight(w,shell,a)){const severity=1-d/shell.radius;a.health=Math.max(a.storyProtected?20:0,a.health-severity*(a===this.player&&this.difficulty==='story'?40:a.side==='enemy'?150:80));a.hurt=.3;if(a===this.player)this.lastHit=this.time;if(a.health<=0&&!a.down){a.down=true;this.recordCasualty(a,'blast',severity);}else if(a.side==='civilian'){a.wounded=a.health<35;a.status='fleeing';}}}
+    for(const a of actors){if(a.health<=0)continue;const d=distance(shell,a);if(d<shell.radius&&lineOfSight(w,shell,a)){const severity=1-d/shell.radius;a.health=Math.max(a.storyProtected?20:0,a.health-severity*((a===this.player||this.coop&&a.humanControlled)&&this.difficulty==='story'?40:a.side==='enemy'?150:80));a.hurt=.3;a.lastHit=this.time;if(a===this.player)this.lastHit=this.time;if(a.health<=0&&!a.down){a.down=true;this.recordCasualty(a,'blast',severity);}else if(a.side==='civilian'){a.wounded=a.health<35;a.status='fleeing';}}}
     const environmental=damageBattlefield(w,shell,{actors});if(environmental.changed){this.buildMap();for(const a of [...this.squad,...w.enemies]){a.path=[];a.pathAge=0;}this.sound(environmental.bridges.length?'bridge-collapse':'structure-collapse',.45);}
     for(const message of environmental.events)this.callbacks.onEvent(message);
     for(let i=0;i<8;i++){const angle=rng()*TAU,speed=35+rng()*90;this.particles.push({x:shell.x,y:shell.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life:.4+rng()*.6,max:1,color:i<3?'#b6a27c':'#595344',r:2+rng()*3});}
@@ -557,7 +573,7 @@ export class CombatGame {
     // a blast, debris and a mark on the terrain.
     if(!this.fieldTest?.noObjectiveCompletion)this.drawTask(g,w.tasks[this.taskIndex]);
     const actors=[...this.squad,...(w.friendlies||[]).filter(a=>distance(a,p)<this.sightRadius()+150&&lineOfSight(w,p,a)),...this.evacuees,p,...w.enemies.filter(e=>e.health>0&&distance(e,p)<this.sightRadius()&&lineOfSight(w,p,e))].sort((a,b)=>a.y-b.y);
-    for(const a of actors){if(a===p)this.drawSoldier(g,a,{player:true});else if(a.side==='evacuee')this.drawSoldier(g,a,{evacuee:true});else{this.drawSoldier(g,a,{down:a.health<=0});if(a.side==='enemy'&&a.alert>0){g.strokeStyle='#cb9b7b';g.lineWidth=1.5;g.beginPath();g.moveTo(a.x-4,a.y-22);g.lineTo(a.x,a.y-18);g.lineTo(a.x+4,a.y-22);g.stroke();}}}
+    for(const a of actors){if(a===p)this.drawSoldier(g,a,{player:true,down:a.health<=0});else if(a.side==='evacuee')this.drawSoldier(g,a,{evacuee:true});else{this.drawSoldier(g,a,{down:a.health<=0});if(a.side==='enemy'&&a.alert>0){g.strokeStyle='#cb9b7b';g.lineWidth=1.5;g.beginPath();g.moveTo(a.x-4,a.y-22);g.lineTo(a.x,a.y-18);g.lineTo(a.x+4,a.y-22);g.stroke();}}}
     for(const t of this.tracers){g.globalAlpha=clamp(t.life/t.max,0,1);g.strokeStyle=t.enemy?'#bd9970':'#f5db9d';g.lineWidth=1.2;g.beginPath();g.moveTo(t.a.x,t.a.y);g.lineTo(t.b.x,t.b.y);g.stroke();}g.globalAlpha=1;
     for(const particle of this.particles){g.globalAlpha=clamp(particle.life/particle.max,0,1);g.fillStyle=particle.color;g.beginPath();g.arc(particle.x,particle.y,particle.r,0,TAU);g.fill();}g.globalAlpha=1;
     for(const blast of visibleBlasts)drawBlastAir(g,blast,blastOptions);

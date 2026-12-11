@@ -1,6 +1,6 @@
 # A continuing squad campaign
 
-Status: design proposal. Multiplayer is not implemented by the audio update.
+Status: continuing campaign design. Version 1.7 implements three-player standalone battle co-op, including AI replacement, shared combat/objectives, authenticated reconnect and direct battle selection. See [battle co-op 1.7](battle-coop-1.7.md). Shared campaign persistence, interwar co-op and narrative decision ownership below remain future work.
 
 ## Recommended first version
 
@@ -43,14 +43,14 @@ The campaign has an owner and a shared save, separate from each participant's so
 
 Use downing, recovery and mission checkpoints for routine failure. A team wipe restarts the operation checkpoint. Lasting injuries, disappearances, reassignments and roster changes belong where the story can support their consequences. The simulation stops when nobody is playing; campaign persistence does not require an always-running empty battle.
 
-## First implementation milestone
+## Next campaign implementation milestone
 
-Build the three 1918 encounters and the 1919 homecoming as a complete co-op slice. Prove shared objectives, AI replacement, reconnection, a durable campaign save, reading readiness and decision ownership before extending through all twenty-two chapters and the departure routes.
+Extend the implemented three 1918 co-op encounters into the 1919 homecoming as a continuous, saved co-op slice. Prove shared objectives, AI replacement, reconnection, a durable campaign save, reading readiness and decision ownership before extending through all twenty-two chapters and the departure routes.
 
 Three players matches the current field roster. A fourth slot is a later scope decision involving roles, map pressure, objective design and writing as well as networking.
 
 ## Engineering boundaries
 
-The current game is a static, single-player Canvas application with browser-local saves. It needs an authoritative room simulation for positions, damage, AI and objectives; durable versioned campaign state; and participant records for readiness, character assignment and reconnection. Campaign ownership must be separate from simulation authority so the owner's browser closing does not erase a live operation for everyone else.
+The game has a static Canvas frontend, browser-local solo saves and an authoritative Node room simulation for battle positions, damage, AI and objectives. Room readiness, character assignment and authenticated reconnect are implemented. Continuing campaigns still need durable versioned campaign state and narrative participant records. Campaign ownership must be separate from simulation authority so the owner's browser closing does not erase a live operation for everyone else.
 
-Keep network state separate from rendering and audio. Weapon events carry shooter identity, position, weapon profile and event identity; each client computes its own listener-relative sound. The present sound-context work is useful groundwork but does not implement multiplayer transport or shared saves.
+Keep network state separate from rendering and audio. Weapon events carry shooter identity, position, weapon profile and event identity; each client computes its own listener-relative sound. Version 1.7 implements this sound-context separation and multiplayer transport. Durable shared campaign saves remain separate work.

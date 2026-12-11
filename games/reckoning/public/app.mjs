@@ -10,6 +10,9 @@ import { WEAPON_PROFILES } from './weapons.mjs';
 import { mountSettingsPanel } from './settings-panel.mjs';
 import { OPERATIONS, OPERATION_SOURCES, getOperation, availableOperations } from './operation-catalog.mjs';
 import { compactObjective, compactFieldMessage, isSpokenOrder, battleCue } from './battle-hud.mjs';
+import { CoopLobby } from './coop-lobby.mjs';
+import { localCoopSound } from './coop-presentation.mjs';
+import { initializeCoopView, applyCoopSnapshot, updateCoopView } from './coop-simulation.mjs';
 import { freshCampaign, readSave, writeSave, readSettings, normalizeSettings, recordDecision, completeChapter, leftService, endingAccount, SAVE_KEY, SETTINGS_KEY, readInterwarPreview, writeInterwarPreview } from './state.mjs';
 
 const $=id=>document.getElementById(id);
@@ -30,13 +33,19 @@ let fieldTest=null,activeOperation=null,settingsPanel=null,commandPlacement=fals
 let lastDraw=0,frameSampleTime=0,frameSamples=0;
 let battleLayoutKey='';
 let recentFieldCue='',lastFieldMessage='';
+let coopBattle=false,coopResult=null,coopSpec=null,coopOrderInput={regroup:false,hold:false};
 const audio=new GameAudio();
 const opening=new OpeningScene($('opening-scene'),{reducedMotion:settings.reducedMotion});
 const canvas=$('battlefield');
 const game=new CombatGame(canvas,{onHud:updateHud,onComplete:finishCombat,onEvent:fieldMessage,onSound:(kind,volume,detail)=>audio.sound(kind,volume,detail),settings});
-const input=new InputController(canvas,{touchRoot:$('touch-controls'),onPause:openPause,onJournal:()=>openJournal(),onMap:openMap,onChangeBindings:(primary,all)=>{if(all){settings.keyBindings=all;applySettings();}updateHints();},onOrders:openSquadOrders,onMoveOrder:beginMoveOrder,onCycleSoldier:()=>switchSoldier(),onSelect1:()=>switchSoldier(0),onSelect2:()=>switchSoldier(1),onSelect3:()=>switchSoldier(2),onAssist:()=>game.issueSquadOrder('assist'),onFPS:()=>{settings.showFPS=!settings.showFPS;applySettings();}});
+const input=new InputController(canvas,{touchRoot:$('touch-controls'),onPause:openPause,onJournal:()=>openJournal(),onMap:openMap,onChangeBindings:(primary,all)=>{if(all){settings.keyBindings=all;applySettings();}updateHints();},onOrders:openSquadOrders,onMoveOrder:beginMoveOrder,onCycleSoldier:()=>switchSoldier(),onSelect1:()=>switchSoldier(0),onSelect2:()=>switchSoldier(1),onSelect3:()=>switchSoldier(2),onAssist:()=>issueSquadOrder('assist'),onFPS:()=>{settings.showFPS=!settings.showFPS;applySettings();}});
+const coop=new CoopLobby({openDialog,closeDialog,getDialog:()=>dialogView,getSettings:()=>settings,
+  onBattle:startCoopBattle,onSnapshot:(snapshot,actorId)=>{if(coopBattle)applyCoopSnapshot(game,snapshot,actorId);},
+  onEvents:playCoopEvents,onFinished:finishCoopBattle,onLobby:resetCoopBattle,
+  onLeave:()=>{resetCoopBattle();showHome();},onReturnBattle:()=>closeDialog(),onStatus:updateCoopStatus,toast,unlock});
+coop.onOpenSettings=openSettings;
 
-function persist(){if(previewMode||fieldTest||activeOperation)return;save=state;if(!writeSave(storage,state))toast('Progress could not be saved on this device. Keep this tab open to continue.');}
+function persist(){if(previewMode||fieldTest||activeOperation||coop.active||coopBattle)return;save=state;if(!writeSave(storage,state))toast('Progress could not be saved on this device. Keep this tab open to continue.');}
 function applySettings(){
   settings=normalizeSettings(settings);
   document.documentElement.style.setProperty('--text-scale',settings.textSize);
@@ -81,6 +90,7 @@ function updateActionCue(){
 }
 function unlock(){audio.pause(false);audio.unlock().catch(()=>{});audio.setVolume(settings.volume);audio.setMuted(settings.muted);}
 function showHome(){
+  if(coop.active){coop.leave();return;}
   closeDialog(false);unmountNarrative();game.pause(true);cancelMoveOrder();fieldTest=null;activeOperation=null;previewMode=false;state=save||freshCampaign();chapter=null;switchScreen('home');audio.pause(false);
   const next=save?CHAPTERS[save.chapterIndex]:null;
   $('home-actions').innerHTML=save?`<button class="menu-item menu-primary" id="continue-button">${save.finished?'Review your account':'Continue campaign'}</button>`:`<button class="menu-item menu-primary" id="begin-button">Begin campaign</button>`;
@@ -223,6 +233,7 @@ function storyRoute(){
   closeDialog(false);game.pause(true);finishCombat({success:true,storyOnly:true,reason:'You followed the narrative account of this action.',rescued:null,wounded:null,shotsFired:0,seconds:0,objectivesCompleted:[]});
 }
 function finishCombat(result){
+  if(coopBattle)return;
   if(activeOperation){input.setEnabled(false);game.pause(true);lastResult=result;renderOperationResult(result);return;}
   if(fieldTest){input.setEnabled(false);game.pause(true);lastResult=result;openFieldTestControls(result);return;}
   input.setEnabled(false);game.pause(true);lastResult=result;state.phase='debrief';
@@ -257,7 +268,7 @@ function updateHud(next){
   if(next.order&&next.order!==hud?.order||hud&&next.objective!==hud.objective)$('orders-unread').hidden=false;
   hud=next;$('hud-objective').textContent=next.objective;$('hud-progress').textContent=next.fieldTest?`FIELD TEST · ${next.weaponLabel}`:`${next.operationStage?'ORDER':'TASK'} ${next.progress} · ${next.distance??0} m`;
   $('hud-compact-objective').textContent=compactObjective(next.objective);$('hud-compact-progress').textContent=next.fieldTest?`TEST · ${next.weaponLabel}`:`${next.progress} · ${next.distance??0} m`;
-  $('orders-button').setAttribute('aria-label',`Current objective: ${next.objective}. Read orders and pause the action.`);
+  $('orders-button').setAttribute('aria-label',`Current objective: ${next.objective}. ${coopBattle?'Read orders. The shared battle continues.':'Read orders and pause the action.'}`);
   $('hud-interaction').textContent=next.interaction||'';$('hud-health').textContent=next.health;$('health-fill').style.width=Math.max(0,next.health)+'%';$('health-fill').style.background=next.health<30?'#cf8e6a':'#b9c897';
   $('hud-ammo').textContent=next.ammo;$('hud-reserve').textContent=next.unlimitedReserve?'∞':next.reserve;$('hud-reload').textContent=next.reloading?'RELOADING':next.cycling?'WORKING BOLT':next.weaponLabel||'RIFLE';
   $('bolt-cycle').hidden=!next.cycling&&!next.reloading;$('bolt-fill').style.width=Math.round(100*(next.reloading?next.reloadProgress:next.cycleProgress||0))+'%';$('hud-smoke').textContent=next.smokes;
@@ -267,8 +278,8 @@ function updateHud(next){
   document.querySelector('.squad-block .status-label').textContent=next.operationStage&&!next.commandAvailable?'POSTING':'SQUAD';
   const commands=next.commandAvailable!==false&&total>0;
   for(const button of $('touch-controls').querySelectorAll('[data-action="regroup"],[data-action="hold"],[data-action="orders"]')){button.hidden=!commands;button.disabled=!commands;}
-  $('squad-command-button').hidden=!commands;
-  $('controlled-soldier').textContent=commands?next.controlledName||'Karl':'';
+  $('squad-command-button').hidden=!commands&&!coopBattle;
+  $('controlled-soldier').textContent=commands||coopBattle?next.controlledName||'Karl':'';
   $('field-orders').hidden=!next.operationStage;
   if(next.operationStage){
     $('order-officer').textContent=next.commandAvailable?'YOUR SECTION':next.officer||'NCO ORDERS';
@@ -295,7 +306,7 @@ function frame(now){
   const dt=lastFrame?Math.min((now-lastFrame)/1000,.05):0;lastFrame=now;
   const interval=settings.frameLimit?1000/settings.frameLimit:0,draw=!lastDraw||!interval||now-lastDraw>=interval-.8;
   if(!$('overlay').open&&!document.hidden){
-    if(screen==='game'){game.update(dt,input.sample(dt));if(screen==='game'&&draw)game.render();}
+    if(screen==='game'){const controls=input.sample(dt);if(coopBattle)updateCoopBattle(dt,controls);else game.update(dt,controls);if(screen==='game'&&draw)game.render();}
     else if(screen==='civilian'){interwarScene?.update(dt);if(draw)interwarScene?.render(dt);}
     else if(draw&&screen==='home')opening.render(now);else if(draw)narrativePlayer?.render(now);
     if(draw){lastDraw=now;frameSamples++;}
@@ -305,6 +316,7 @@ function frame(now){
 }
 
 function openDialog(eyebrow,html,view){
+  if(coopBattle){coop.client.clearInput();coopOrderInput={regroup:false,hold:false};}
   settingsPanel?.destroy();settingsPanel=null;audio.stopTest?.();cancelMoveOrder();
   if(screen==='civilian'&&interwarScene){saveInterwar(interwarScene.checkpoint(),true);interwarScene.setActive(false);}
   input.setEnabled(false,{preserveCrouch:screen==='game'});game.pause(true);narrativePlayer?.setActive(false);pendingBinding=null;dialogView=view;$('dialog-eyebrow').textContent=eyebrow;$('dialog-content').innerHTML=html;
@@ -312,6 +324,8 @@ function openDialog(eyebrow,html,view){
 }
 function closeDialog(resume=true){
   if(resume&&dialogView==='settings'&&settingsReturn){const back=settingsReturn;settingsReturn=null;back();return;}
+  if(resume&&!coopBattle&&coop.active&&['coop-entry','coop-room','coop-invite'].includes(dialogView)){coop.leave();return;}
+  if(resume&&coopBattle&&coopResult){renderCoopResult();return;}
   if(resume&&screen==='game'&&activeOperation&&game.finished){renderOperationResult(lastResult);return;}
   if(resume&&screen==='game'&&fieldTest&&game.finished){openFieldTestControls(lastResult);return;}
   settingsPanel?.destroy();settingsPanel=null;audio.stopTest?.();
@@ -323,6 +337,7 @@ function closeDialog(resume=true){
 function openPause(){
   if(screen==='civilian'){interwarScene?.openPause();return;}
   if(screen!=='game')return;
+  if(coopBattle){openCoopPause();return;}
   if(fieldTest){openFieldTestControls();return;}
   if(activeOperation&&game.finished){renderOperationResult(lastResult);return;}
   openDialog('MISSION PAUSED',`<h2 id="dialog-title">${esc(chapter.title)}</h2><p class="dialog-intro">${esc(chapter.date)} · ${esc(chapter.location)}</p><p class="pause-stats">${esc(hud?.objective||chapter.mission.objective)}<br>Progress saves between chapters. Returning home restarts this action from its briefing.</p><div class="dialog-actions"><button class="button primary" id="resume-mission">Resume</button><button class="button secondary" id="pause-orders">Current orders</button><button class="button secondary" id="pause-map">Field map</button><button class="button secondary" id="pause-settings">Settings</button><button class="button secondary" id="pause-journal">Journal</button></div><div class="dialog-actions"><button class="subtle-button" id="pause-story">Follow this action as story</button><button class="subtle-button" id="pause-retry">Restart action</button><button class="subtle-button" id="pause-home">Return home</button></div>`,'pause');
@@ -332,7 +347,7 @@ function openOrders(){
   if(screen!=='game'||!hud)return;
   $('orders-unread').hidden=true;
   const pressure=[Number.isFinite(hud.friendlyCount)?`${hud.friendlyCount} infantry in the line`:'',hud.wave?.current?`Wave ${hud.wave.current} / ${hud.wave.total}`:'',hud.holdRemaining>0?`Hold ${Math.ceil(hud.holdRemaining)}s`:''].filter(Boolean).join(' · ');
-  openDialog('ACTION PAUSED',`<h2 id="dialog-title">Current orders</h2><p class="dialog-intro">${esc(chapter.date)} · ${esc(chapter.title)}</p><h3 class="orders-objective">${esc(hud.objective)}</h3><p class="orders-metadata">${esc(hud.progress)} · ${esc(hud.distance??0)} m${pressure?' · '+esc(pressure):''}</p>${hud.interaction?`<p class="orders-condition">${esc(hud.interaction)}</p>`:''}${hud.order?`<section class="orders-detail"><p class="eyebrow">${esc(hud.officer||'FIELD ORDERS')} · ${esc(String(hud.operationStage||'').replaceAll('-',' '))}</p><p class="order-copy">${esc(hud.order)}</p></section>`:`<p>${esc(chapter.mission.objective||'Follow the amber field marker.')}</p>`}${lastFieldMessage&&!isSpokenOrder(lastFieldMessage)?`<p class="orders-message"><strong>Last field message:</strong> ${esc(lastFieldMessage)}</p>`:''}<p class="orders-message">Condition ${esc(hud.health)} · Ammunition ${esc(hud.ammo)} / ${esc(hud.reserve)} · ${esc($('hud-squad').textContent)}</p><div class="dialog-actions"><button class="button primary" id="orders-resume">Return to field</button><button class="button secondary" id="orders-map">Field map</button><button class="button secondary" id="orders-journal">Journal</button><button class="button secondary" id="orders-menu">Mission menu</button></div>`,'orders');
+  openDialog(coopBattle?'CO-OP · ORDERS · BATTLE CONTINUES':'ACTION PAUSED',`<h2 id="dialog-title">Current orders</h2><p class="dialog-intro">${esc(chapter.date)} · ${esc(chapter.title)}</p><h3 class="orders-objective">${esc(hud.objective)}</h3><p class="orders-metadata">${esc(hud.progress)} · ${esc(hud.distance??0)} m${pressure?' · '+esc(pressure):''}</p>${hud.interaction?`<p class="orders-condition">${esc(hud.interaction)}</p>`:''}${hud.order?`<section class="orders-detail"><p class="eyebrow">${esc(hud.officer||'FIELD ORDERS')} · ${esc(String(hud.operationStage||'').replaceAll('-',' '))}</p><p class="order-copy">${esc(hud.order)}</p></section>`:`<p>${esc(chapter.mission.objective||'Follow the amber field marker.')}</p>`}${lastFieldMessage&&!isSpokenOrder(lastFieldMessage)?`<p class="orders-message"><strong>Last field message:</strong> ${esc(lastFieldMessage)}</p>`:''}<p class="orders-message">Condition ${esc(hud.health)} · Ammunition ${esc(hud.ammo)} / ${esc(hud.reserve)} · ${esc($('hud-squad').textContent)}</p><div class="dialog-actions"><button class="button primary" id="orders-resume">Return to field</button><button class="button secondary" id="orders-map">Field map</button><button class="button secondary" id="orders-journal">Journal</button><button class="button secondary" id="orders-menu">Mission menu</button></div>`,'orders');
   $('orders-resume').onclick=()=>closeDialog();$('orders-map').onclick=openMap;$('orders-journal').onclick=()=>openJournal();$('orders-menu').onclick=openPause;
 }
 function openMap(){
@@ -399,8 +414,8 @@ function openOperationIntro(id,linked=false){
   const o=getOperation(id);if(!o)return;lastOperationIntro={id,linked};
   if(linked&&!availableOperations(state.flags).some(item=>item.id===id))return;
   const story=settings.storyMode==='full'?sceneMarkup(o.briefing):'';
-  openDialog(linked?'OPTIONAL CAMPAIGN DISPATCH':'STANDALONE OPERATION',`<p class="eyebrow">${esc(o.date)} · ${esc(o.theaterLabel)}</p><h2 id="dialog-title">${esc(o.title)}</h2><p class="dialog-intro">${esc(o.summary)}</p><div class="operation-viewpoint"><strong>${esc(o.viewpoint.name)}</strong><span>${esc(o.viewpoint.role)}${o.viewpoint.kind==='parallel'?' · a separate fictional account':''}</span></div>${story}<section class="mission-brief"><p class="eyebrow">FIELD ORDERS</p><h3>${esc(o.mission.objective)}</h3><ol>${o.mission.tasks.map(t=>`<li>${esc(t.label)}</li>`).join('')}</ol><div class="control-legend">${controlLegend()}</div><div class="dialog-actions"><button class="button primary" id="launch-operation">Enter operation</button><button class="button secondary" id="operation-settings">Settings</button><button class="subtle-button" id="operation-back">${linked?'Return to chapter':'Choose another operation'}</button></div></section><details class="operation-history"><summary>Historical record & fiction</summary>${o.facts.map(f=>`<p>${esc(f.text)}</p><div class="source-links">${sourceLinks(f.sourceIds)}</div>`).join('')}<p class="fiction-note">${esc(o.fictionNote)}</p></details>`,'operation-brief');
-  $('launch-operation').onclick=()=>startOperation(id,{linked});$('operation-settings').onclick=openSettings;$('operation-back').onclick=()=>linked?closeDialog():openOperations();
+  openDialog(linked?'OPTIONAL CAMPAIGN DISPATCH':'STANDALONE OPERATION',`<p class="eyebrow">${esc(o.date)} · ${esc(o.theaterLabel)}</p><h2 id="dialog-title">${esc(o.title)}</h2><p class="dialog-intro">${esc(o.summary)}</p><div class="operation-viewpoint"><strong>${esc(o.viewpoint.name)}</strong><span>${esc(o.viewpoint.role)}${o.viewpoint.kind==='parallel'?' · a separate fictional account':''}</span></div>${story}<section class="mission-brief"><p class="eyebrow">FIELD ORDERS</p><h3>${esc(o.mission.objective)}</h3><ol>${o.mission.tasks.map(t=>`<li>${esc(t.label)}</li>`).join('')}</ol><div class="control-legend">${controlLegend()}</div><div class="dialog-actions"><button class="button primary" id="launch-operation">Enter operation</button><button class="button secondary" id="operation-host">Host with friends</button><button class="button secondary" id="operation-settings">Settings</button><button class="subtle-button" id="operation-back">${linked?'Return to chapter':'Choose another operation'}</button></div></section><details class="operation-history"><summary>Historical record & fiction</summary>${o.facts.map(f=>`<p>${esc(f.text)}</p><div class="source-links">${sourceLinks(f.sourceIds)}</div>`).join('')}<p class="fiction-note">${esc(o.fictionNote)}</p></details>`,'operation-brief');
+  $('launch-operation').onclick=()=>startOperation(id,{linked});$('operation-host').onclick=()=>openCoop({battleId:id});$('operation-settings').onclick=openSettings;$('operation-back').onclick=()=>linked?closeDialog():openOperations();
 }
 function startOperation(id,{linked=false,returnContext=null}={}){
   const o=getOperation(id);if(!o)return;
@@ -424,13 +439,15 @@ function leaveOperation(){
   if(context.screen==='debrief'&&lastResult)renderDebrief(lastResult,true);else renderChapter();
 }
 function openSquadOrders(){
+  if(coopBattle){openCoopSquad();return;}
   if(screen!=='game'||!game.commandAvailable)return;input.clear();
   openDialog('SQUAD · ACTION PAUSED',`<h2 id="dialog-title">Your section</h2><p class="dialog-intro">Give one clear order, or take control of another soldier. Health, equipment and ammunition stay with that person.</p><div class="squad-roster">${game.roster.map((a,i)=>`<button class="roster-soldier ${a===game.player?'selected':''}" data-soldier="${i}" ${a.health<=0?'disabled':''}><span class="eyebrow">${a===game.player?'CONTROLLING':a.health<=0?'WOUNDED':String(i+1).padStart(2,'0')}</span><strong>${esc(a.name)}</strong><span>${esc(WEAPON_PROFILES[a.weapon]?.shortLabel||a.weapon)} · ${a.ammo} rounds</span><small>Condition ${Math.max(0,Math.ceil(a.health))}</small><i style="--condition:${Math.max(0,a.health)}%"></i></button>`).join('')}</div><div class="squad-orders-grid"><button class="button secondary" data-squad-command="move">Move to a point <small>Select ground for the squad</small></button><button class="button secondary" data-squad-command="follow">Regroup <small>Follow the controlled soldier</small></button><button class="button secondary" data-squad-command="hold">Hold <small>Watch independent sectors</small></button><button class="button secondary" data-squad-command="assist">Assist <small>Send help to the wounded</small></button></div><div class="dialog-actions"><button class="button primary" id="squad-resume">Return to field</button><button class="button secondary" id="squad-map">Field map</button></div>`,'squad');
   for(const button of document.querySelectorAll('[data-soldier]'))button.onclick=()=>switchSoldier(Number(button.dataset.soldier));
-  for(const button of document.querySelectorAll('[data-squad-command]'))button.onclick=()=>{if(button.dataset.squadCommand==='move')beginMoveOrder();else{closeDialog();input.clear();game.issueSquadOrder(button.dataset.squadCommand);}};
+  for(const button of document.querySelectorAll('[data-squad-command]'))button.onclick=()=>{if(button.dataset.squadCommand==='move')beginMoveOrder();else{closeDialog();input.clear();issueSquadOrder(button.dataset.squadCommand);}};
   $('squad-resume').onclick=()=>closeDialog();$('squad-map').onclick=openMap;
 }
 function switchSoldier(index){
+  if(coopBattle){selectCoopSoldier(index);return;}
   if(screen!=='game'||!game.commandAvailable)return;input.clear();audio.stopTransientSounds();
   if($('overlay').open)closeDialog();cancelMoveOrder();
   const changed=index===undefined?game.cycleSoldier():game.selectSoldier(index);
@@ -438,8 +455,11 @@ function switchSoldier(index){
 }
 function beginMoveOrder(point){
   if(screen!=='game'||!game.commandAvailable||game.finished)return;
+  if(coopBattle&&!coop.canCommand){toast('The section leader gives AI squad orders. You control your own soldier.');return;}
   input.clear();if($('overlay').open)closeDialog();
-  if(point?.immediate){game.issueSquadOrder('move',game.screenToWorld(point.x*game.viewport.w,point.y*game.viewport.h));return;}
+  if(point?.immediate){issueSquadOrder('move',game.screenToWorld(point.x*game.viewport.w,point.y*game.viewport.h));return;}
+  if(coopBattle)coop.client.clearInput();
+  $('command-placement').querySelector('span').textContent=coopBattle?'Choose reachable ground. The shared battle continues.':'Choose reachable ground. The action is paused.';
   commandPlacement=true;input.setEnabled(false);game.pause(true);audio.pause(true);$('command-placement').hidden=false;canvas.classList.add('placing-command');
 }
 function cancelMoveOrder(resume=false){
@@ -448,9 +468,93 @@ function cancelMoveOrder(resume=false){
 }
 canvas.addEventListener('pointerdown',event=>{
   if(!commandPlacement)return;event.preventDefault();event.stopImmediatePropagation();const rect=canvas.getBoundingClientRect(),point=game.screenToWorld(event.clientX-rect.left,event.clientY-rect.top);
-  cancelMoveOrder(true);game.issueSquadOrder('move',point);game.render();
+  cancelMoveOrder(true);issueSquadOrder('move',point);game.render();
 },true);
 window.addEventListener('keydown',event=>{if(commandPlacement&&event.code==='Escape'){event.preventDefault();event.stopImmediatePropagation();cancelMoveOrder(true);}},true);
+
+function issueSquadOrder(type,point){
+  if(!coopBattle)return game.issueSquadOrder(type,point);
+  if(!game.commandAvailable){toast('Follow the NCO’s orders. Section command is not available in this action.');return false;}
+  if(!coop.canCommand){toast('The section leader commands AI companions. Your soldier stays under your control.');return false;}
+  coop.run(()=>coop.client.order(type,point));return true;
+}
+function openCoop(options={}){
+  if(!coop.active&&screen==='game')showHome();
+  coop.open(options);
+}
+function startCoopBattle(spec,actorId,difficulty){
+  coopBattle=true;coopSpec=spec;coopResult=null;fieldTest=null;activeOperation=null;previewMode=true;
+  state=structuredClone(save||freshCampaign());chapter={id:'coop:'+spec.id,title:spec.title,date:spec.date||String(spec.year),year:spec.year,location:spec.location||'Field action',mission:spec.mission};
+  closeDialog(false);unmountNarrative();settingsReturn=null;input.clear();coopOrderInput={regroup:false,hold:false};unlock();
+  recentFieldCue='';lastFieldMessage='';clearTimeout(fieldTimer);$('field-message').classList.remove('visible');$('orders-unread').hidden=true;hud=null;
+  document.body.classList.add('coop-active');switchScreen('game');
+  $('hud-chapter').textContent=chapter.date+' · '+chapter.title;
+  initializeCoopView(game,{...spec,difficulty},actorId);
+  input.setEnabled(true);game.pause(false);audio.setAmbience(spec.mission.weather==='rain'?'rain':spec.mission.weather==='snow'?'snow':'battle');
+  updateHints();updateCoopStatus(coop.connection,coop.room);
+  $('pause-button').setAttribute('aria-label','Open session menu. The shared battle continues.');$('pause-button').querySelector('span').textContent='Menu';
+}
+function resetCoopBattle(){
+  coopBattle=false;coopResult=null;coopSpec=null;fieldTest=null;activeOperation=null;previewMode=false;state=save||freshCampaign();chapter=null;
+  input.clear();game.pause(true);game.active=false;document.body.classList.remove('coop-active');
+  $('pause-button').setAttribute('aria-label','Pause mission');$('pause-button').querySelector('span').textContent='Pause';$('coop-status-button').hidden=true;
+  closeDialog(false);switchScreen('home');audio.pause(false);
+}
+function updateCoopBattle(dt,controls){
+  if(commandPlacement||!input.enabled||!coop.connected||coopResult)controls={};
+  const networkInput={...controls};
+  if(controls.aimActive&&controls.aimAngle===undefined&&game.player){const point=game.screenToWorld(controls.aimX*game.viewport.w,controls.aimY*game.viewport.h);networkInput.aimAngle=Math.atan2(point.y-game.player.y,point.x-game.player.x);}
+  if(controls.regroup&&!coopOrderInput.regroup)issueSquadOrder('follow');
+  if(controls.hold&&!coopOrderInput.hold)issueSquadOrder('hold');
+  coopOrderInput={regroup:!!controls.regroup,hold:!!controls.hold};
+  coop.client.update(dt,networkInput);updateCoopView(game,dt,controls);
+}
+function updateCoopStatus(connection,room){
+  const button=$('coop-status-button');if(!button)return;
+  button.hidden=!coopBattle;
+  const connected=room?.players?.filter(p=>p.connected).length||0;
+  button.textContent=connection?.status==='reconnecting'?'Reconnecting…':connection?.status==='connected'?`Co-op · ${connected}/3`:'Co-op · connecting';
+  button.title=room?`Room ${room.code} · ${connection?.rtt?Math.round(connection.rtt)+' ms · ':''}Open session`:'Open session';
+}
+function playCoopEvents(events){
+  if(!coopBattle)return;
+  for(const event of events){
+    if(event.type==='event'){if(!$('overlay').open)fieldMessage(event.text);continue;}
+    if(event.type!=='sound'||document.hidden||$('overlay').open)continue;
+    const sound=localCoopSound(event,game);audio.sound(sound.kind,sound.volume,sound.detail);
+  }
+}
+function finishCoopBattle(result){coopResult=result;lastResult=result;coop.client.clearInput();input.setEnabled(false);game.pause(true);renderCoopResult();}
+function renderCoopResult(){
+  if(!coopResult)return;const result=coopResult;
+  const aftermath=settings.storyMode==='full'?(coopSpec?.debrief||[]).map(p=>`<p>${esc(typeof p==='string'?p:p.text||'')}</p>`).join(''):'';
+  openDialog(result.success?'CO-OP · AFTER THE ACTION':'CO-OP · ACTION ENDED',`<h2 id="dialog-title">${esc(coopSpec?.title||'Field report')}</h2><p class="dialog-intro">${esc(result.reason||'The action has ended.')}</p>${aftermath}<dl class="coop-result-stats"><div><dt>Time in the field</dt><dd>${Math.floor((result.seconds||0)/60)}m ${(result.seconds||0)%60}s</dd></div><div><dt>Tasks completed</dt><dd>${result.objectivesCompleted?.length||0}</dd></div><div><dt>People recovered</dt><dd>${result.rescued||0}</dd></div><div><dt>Civilian deaths</dt><dd>${result.civiliansHarmed||0}</dd></div></dl><p class="fiction-note">A completed military objective does not validate the war it serves. This standalone session does not change anyone’s campaign choices.</p><div class="dialog-actions">${coop.isHost?'<button class="button primary" id="coop-next-action">Choose the next battle</button><button class="button secondary" id="coop-retry-action">Retry this battle</button>':'<button class="button primary" id="coop-wait-host">Return to the room</button>'}<button class="subtle-button" id="coop-result-leave">Leave room</button></div>`,'coop-result');
+  if($('coop-next-action'))$('coop-next-action').onclick=()=>coop.run(()=>coop.client.returnToLobby());
+  if($('coop-retry-action'))$('coop-retry-action').onclick=()=>coop.run(()=>coop.client.restartBattle());
+  if($('coop-wait-host'))$('coop-wait-host').onclick=()=>coop.openRoom();
+  $('coop-result-leave').onclick=()=>coop.leave();
+}
+function openCoopPause(){
+  if(coopResult){renderCoopResult();return;}
+  openDialog('CO-OP · SESSION MENU',`<h2 id="dialog-title">${esc(chapter.title)}</h2><p class="dialog-intro">Room ${esc(coop.room?.code)} · ${esc(coop.client.localPlayer?.name||'Soldier')}</p><p class="coop-ongoing">The shared battle continues while this menu is open. Your controls are released; use cover before opening a menu.</p><p>${esc(hud?.objective||chapter.mission.objective)}</p><div class="dialog-actions"><button class="button primary" id="coop-resume">Return to the field</button><button class="button secondary" id="coop-section">Your section</button><button class="button secondary" id="coop-session-room">Room & invitation</button><button class="button secondary" id="coop-session-map">Field map</button><button class="button secondary" id="coop-session-settings">Settings</button><button class="button secondary" id="coop-session-journal">Journal</button><button class="subtle-button" id="coop-session-leave">Leave room</button></div>`,'coop-pause');
+  $('coop-resume').onclick=()=>closeDialog();$('coop-section').onclick=openCoopSquad;$('coop-session-room').onclick=()=>coop.openRoom();$('coop-session-map').onclick=openMap;$('coop-session-settings').onclick=openSettings;$('coop-session-journal').onclick=()=>openJournal();$('coop-session-leave').onclick=()=>coop.leave();
+}
+function openCoopSquad(){
+  if(!coopBattle)return;
+  openDialog('CO-OP · YOUR SECTION',`<h2 id="dialog-title">Three positions. One action.</h2><p class="dialog-intro">Each player controls one soldier. You can take an available AI position; injury, ammunition and equipment stay with the soldier.</p><div class="squad-roster">${game.roster.map((actor,index)=>{const owner=coop.owner(actor.id),mine=actor.id===coop.actorId,claimed=owner&&!mine;return `<button class="roster-soldier coop-roster-button ${mine?'selected':''}" data-coop-actor="${index}" ${claimed||actor.health<=0?'disabled':''}><span class="eyebrow">${mine?'YOU':owner?owner.connected?'PLAYER':'RESERVED':'AI · AVAILABLE'}</span><strong>${esc(actor.name)}</strong><span class="coop-person-state">${esc(owner?.name||'AI soldier')}</span><span>${esc(WEAPON_PROFILES[actor.weapon]?.shortLabel||actor.weapon)} · ${actor.ammo} rounds</span><small>${actor.health<=0?'Wounded · needs help':'Condition '+Math.max(0,Math.ceil(actor.health))}</small><i style="--condition:${Math.max(0,actor.health)}%"></i></button>`;}).join('')}</div>${game.commandAvailable&&coop.canCommand?'<div class="squad-orders-grid"><button class="button secondary" data-coop-order="move">Move to a point</button><button class="button secondary" data-coop-order="follow">Regroup AI</button><button class="button secondary" data-coop-order="hold">Hold AI positions</button><button class="button secondary" data-coop-order="assist">Assist the wounded</button></div>':`<p class="coop-caption">${game.commandAvailable?'The section leader gives orders to AI companions. Human players keep independent controls.':'You are under NPC orders in this action. Squad command begins in the third 1918 mission.'}</p>`}<p class="coop-ongoing">The shared battle continues. Close this panel to move or defend yourself.</p><div class="dialog-actions"><button class="button primary" id="coop-squad-close">Return to the field</button><button class="button secondary" id="coop-squad-room">Room & invitation</button></div>`,'coop-squad');
+  for(const button of document.querySelectorAll('[data-coop-actor]'))button.onclick=()=>selectCoopSoldier(Number(button.dataset.coopActor));
+  for(const button of document.querySelectorAll('[data-coop-order]'))button.onclick=()=>{const type=button.dataset.coopOrder;if(type==='move')beginMoveOrder();else{closeDialog();issueSquadOrder(type);}};
+  $('coop-squad-close').onclick=()=>closeDialog();$('coop-squad-room').onclick=()=>coop.openRoom();
+}
+function selectCoopSoldier(index){
+  if(!coopBattle||coopResult)return;
+  let target=Number.isInteger(index)?game.roster[index]:null;
+  if(index===undefined){const current=game.roster.findIndex(a=>a.id===coop.actorId);for(let step=1;step<game.roster.length;step++){const candidate=game.roster[(current+step)%game.roster.length];if(candidate.health>0&&!coop.owner(candidate.id)){target=candidate;break;}}}
+  if(!target||target.id===coop.actorId){if(index===undefined)toast('Every standing soldier is already controlled by a player.');return;}
+  if(coop.owner(target.id)){toast('That soldier belongs to another player.');return;}
+  if(target.health<=0){toast('That soldier needs help before they can be controlled.');return;}
+  input.clear();coop.client.clearInput();coop.run(async()=>{await coop.client.selectActor(target.id);closeDialog();});
+}
 function openCampaign(){
   openDialog('1918—1945',`<h2 id="dialog-title">A life in chapters.</h2><p class="dialog-intro">${CHAPTERS.length} chapters. ${CHAPTERS.filter(c=>c.mission).length} field actions. Explore any chapter here; your main campaign save stays where you left it. Earlier decisions from your saved campaign shape exploration.</p>${ACTS.map(a=>`<section class="campaign-act"><h3>${esc(a.title)} <small class="muted">${esc(a.years||'')}</small></h3>${CHAPTERS.map((c,i)=>({c,i})).filter(({c})=>c.act===a.id).map(({c,i})=>`<button class="chapter-link" data-chapter="${i}"><span class="date">${esc(c.year||c.date)}</span><span><strong>${esc(c.title)}</strong><small>${esc(c.location)} · ${c.mission?'Field action':c.activity?'Activity & story':'Story'}</small></span><span class="complete-mark">${save?.completed.includes(c.id)?'✓':'↗'}</span></button>`).join('')}</section>`).join('')}`,'campaign');
   for(const btn of document.querySelectorAll('[data-chapter]'))btn.onclick=()=>startChapter(Number(btn.dataset.chapter),true);
@@ -474,7 +578,7 @@ function downloadJournal(){
   const url=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='the-long-reckoning-journal.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Your journal is ready to download.');
 }
 function openSettings(){
-  const returnIntro=dialogView==='operation-brief'?lastOperationIntro:null;settingsReturn=returnIntro?()=>openOperationIntro(returnIntro.id,returnIntro.linked):null;
+  const returnIntro=dialogView==='operation-brief'?lastOperationIntro:null,returnCoop=dialogView==='coop-room'||dialogView==='coop-entry';settingsReturn=returnCoop?()=>coop.open():returnIntro?()=>openOperationIntro(returnIntro.id,returnIntro.linked):null;
   openDialog('FIELD PREFERENCES','<h2 id="dialog-title">Settings</h2>','settings');
   settingsPanel=mountSettingsPanel($('dialog-content'),{getSettings:()=>settings,
     onChange:next=>{settings=next;input.clear();applySettings();updateHints();},
@@ -510,6 +614,8 @@ $('home-link').onclick=e=>{e.preventDefault();showHome();};
 $('interwar-preview').onclick=()=>{startChapter(CHAPTERS.findIndex(c=>c.id==='years-between'),true);state.interwarEpisodes||={};if(interwarPreview&&interwarPreview.phase!=='complete')state.interwarEpisodes[chapter.id]=interwarPreview;else delete state.interwarEpisodes[chapter.id];startInterwar();};
 $('field-tests').onclick=()=>{unlock();openFieldTests();};
 $('operations-button').onclick=()=>{unlock();openOperations();};
+$('coop-button').onclick=()=>openCoop();
+$('coop-status-button').onclick=()=>coop.openRoom();
 $('squad-command-button').onclick=openSquadOrders;
 $('cancel-command').onclick=()=>cancelMoveOrder(true);
 $('about-story').onclick=()=>{unlock();openAbout();};
@@ -537,9 +643,9 @@ window.visualViewport?.addEventListener('resize',()=>{if(screen==='game'){game.r
 document.fonts?.ready.then(()=>{if(screen==='home')opening.resize();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){audio.pause(true);if(screen==='civilian'&&interwarScene)saveInterwar(interwarScene.checkpoint(),true);if(['game','civilian'].includes(screen)&&!$('overlay').open)openPause();}else if(!$('overlay').open){if(screen==='civilian')interwarScene?.setActive(true);else audio.pause(false);}});
 window.addEventListener('blur',()=>{if(['game','civilian'].includes(screen)&&!$('overlay').open)openPause();});
-window.addEventListener('error',event=>{console.error('Reckoning runtime error:',event.error||event.message);if(screen==='game'){input.setEnabled(false);game.pause(true);}else if(screen==='civilian')interwarScene?.setActive(false);toast('An error interrupted this view. Your chapter checkpoint is saved; reload to resume.');});
+window.addEventListener('error',event=>{console.error('Reckoning runtime error:',event.error||event.message);if(screen==='game'){input.setEnabled(false);game.pause(true);if(coopBattle)coop.client.clearInput();}else if(screen==='civilian')interwarScene?.setActive(false);toast(coopBattle?'An error interrupted the battle view. Reload and use Reconnect to return to your soldier.':'An error interrupted this view. Your chapter checkpoint is saved; reload to resume.');});
 applySettings();showHome();
-const directParams=new URL(window.location.href).searchParams,directTest=directParams.get('test'),directOperation=directParams.get('operation');if(directOperation&&getOperation(directOperation))openOperationIntro(directOperation);else if(directTest&&getFieldTest(directTest))openFieldTestIntro(directTest);
+const directParams=new URL(window.location.href).searchParams,directTest=directParams.get('test'),directOperation=directParams.get('operation'),directRoom=directParams.get('room');if(directRoom)openCoop({code:directRoom});else if(directOperation&&getOperation(directOperation))openOperationIntro(directOperation);else if(directTest&&getFieldTest(directTest))openFieldTestIntro(directTest);
 requestAnimationFrame(frame);
 // Read-only diagnostics for smoke checks; no campaign or combat mutation API is exposed.
-window.__reckoning=Object.freeze({version:CAMPAIGN_META.version||'1.0.0',getSnapshot:()=>({screen,chapterId:chapter?.id||null,chapterIndex:state.chapterIndex,previewMode,fieldTest:fieldTest?.id||null,operation:activeOperation?.data.id||null,dialog:dialogView,flags:{...state.flags},decisionCount:state.decisions.length,completed:[...state.completed],settings:{...settings},combat:game.getSnapshot()})});
+window.__reckoning=Object.freeze({version:CAMPAIGN_META.version||'1.0.0',getSnapshot:()=>({screen,chapterId:chapter?.id||null,chapterIndex:state.chapterIndex,previewMode,fieldTest:fieldTest?.id||null,operation:activeOperation?.data.id||null,coop:coop.room?{code:coop.room.code,status:coop.room.status,actorId:coop.actorId,connection:coop.connection.status,players:coop.room.players.map(p=>({name:p.name,actorId:p.actorId,connected:p.connected,ready:p.ready}))}:null,dialog:dialogView,flags:{...state.flags},decisionCount:state.decisions.length,completed:[...state.completed],settings:{...settings},combat:game.getSnapshot()})});

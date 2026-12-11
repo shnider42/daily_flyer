@@ -1,20 +1,25 @@
 # The Long Reckoning
 
-A Daily Flyer historical-fiction campaign through 1918–1945. Version 1.6.0 includes 22 chapters, ten base field actions, fourteen mission variants, eight optional WWII operations, eleven isolated field tests, and a sourced historical archive. Single-player, desktop and touch, built in Canvas 2D.
+A Daily Flyer historical-fiction campaign through 1918–1945. Version 1.7.0 includes 22 chapters, ten base field actions, fourteen mission variants, eight optional WWII operations, eleven isolated field tests, and a sourced historical archive. Solo campaign and one-to-three-player online battle co-op, on desktop and touch, built in Canvas 2D.
 
 This release promotes the previously separate field and interwar preview into the production game, adds full or brief story presentation, and reuses actual CHALK settings, binding, squad-command and audio patterns. The 1926/1930 neighborhood visits and established choice-dependent departure routes remain intact. See [the 1.6 release guide](docs/battlefield-release-1.6.md), [map design](docs/map-design.md), and [operation history](docs/operation-history.md).
 
 ## Run
 
-Node 22 or newer, no third-party dependencies:
+Node 22 or newer. The static frontend has no package runtime dependencies; the battle server uses the pinned `ws` dependency:
 
 ```sh
+npm ci --prefix games/reckoning --ignore-scripts
 npm run dev --prefix games/reckoning
 npm run build --prefix games/reckoning
 npm test --prefix games/reckoning
 ```
 
-The development server listens on `0.0.0.0:4178`, or the `PORT` environment variable. Render publishes `games/reckoning/public` as a static site with build command `node games/reckoning/build.mjs`. Use `SKIP_INSTALL_DEPS=true`; no database or runtime server is required for production.
+The development server listens on `0.0.0.0:4178`, or the `PORT` environment variable. Render publishes `games/reckoning/public` as a static site with build command `node games/reckoning/build.mjs`. Use `SKIP_INSTALL_DEPS=true` for the static site. Online co-op runs on a separate Node WebSocket service; no database is required for temporary battle rooms. See [battle co-op 1.7](docs/battle-coop-1.7.md) for hosting, joining, reconnects and deployment.
+
+## Battle co-op
+
+Choose **Co-op · host or join**, pick any battle or field test, and share its room code or invitation link. Up to three players control independent soldiers; AI fills empty positions. Each player readies before the host starts. Menus release your controls while the shared battle continues. The host can choose another battle after the result. Solo campaign progress stays separate.
 
 ## Files and responsibilities
 
@@ -38,6 +43,8 @@ The development server listens on `0.0.0.0:4178`, or the `PORT` environment vari
 - `public/visibility.mjs`: world-anchored explored ground and smoothed shading; combatant visibility still uses current LOS.
 - `public/soldier-art.mjs`: shared living/fallen uniform materials and living equipment detail.
 - `public/state.mjs`: versioned save data, choice ledger, branch flags and settings normalization.
+- `server/`: CHALK-derived authoritative room service, reconnect, validation, fixed simulation clock and health endpoint.
+- `public/coop-*.mjs`, `public/snapshot-delta.mjs`, `public/network-config.mjs`: battle catalog, protocol, client lifecycle, room UI, authoritative simulation and presentation adapters.
 - `public/app.mjs`: campaign flow, journal, settings, optional activities, field HUD and pause/map UI.
 - `public/battle-hud.mjs` and `public/battle-hud.css`: concise combat cues and the compact phone HUD; full orders open in the paused mission dialog.
 - `public/interwar-model.mjs`: authored district geometry, collision and safe walking routes, the two visits, contact puzzle and normalized local episode checkpoints.
@@ -65,7 +72,7 @@ Three 1918 encounters establish a rifleman who gradually receives responsibility
 | Across the wire · 27 May 1918 | Complete a separate assignment; no squad commands | Wait for the whistle, cross from the central lane, secure the opposing trench and meet Jakob and Ernst arriving from their own routes. |
 | Three names · 26 September 1918 | Acting command of Jakob and Ernst | Hold a village square against American infantry, then recover and withdraw with both companions. |
 
-The first two maps have 31 and 33 independent friendly soldiers respectively. The player rifle has a 1.35-second firing/bolt cycle and a 3.6-second reload. Low parapets protect crouched soldiers; the field HUD identifies the current order and the state of the action. The three separated start locations also prepare the scenario geometry for future co-op; they do not implement networking.
+The first two maps have 31 and 33 independent friendly soldiers respectively. The player rifle has a 1.35-second firing/bolt cycle and a 3.6-second reload. Low parapets protect crouched soldiers; the field HUD identifies the current order and the state of the action. Online co-op now uses all three separated start locations, with independent player controls and shared NPC orders.
 
 Artillery no longer reveals landing positions before impact. A centered incoming rush and a general warning communicate danger without a ground circle or crosshair. WWI actions alternate rolling bursts with quieter gaps. Most reports are distant and nondamaging; nearby hazards are capped at two, separated from each other and recent strikes, and do not select the player's current position. The revised blast has a short local flash, thrown earth, debris, dust and lingering layered smoke. Visual effects are capped at ten, with nearby effects taking priority. Blast damage now also breaks eligible walls, fences, hedges and buildings. Destroyed geometry stops blocking movement and sight; rubble remains as terrain. Bridges have structural state and an alternate crossing.
 
@@ -99,9 +106,9 @@ See [audio credits and processing](public/audio/SOURCES.md) for creator links, C
 
 ## Scope
 
-This release has the complete narrative arc in compressed form. It is a first playable game, not a complete simulation or a historical reconstruction of specific unit movements. It has no multiplayer networking, recorded narrative voice acting, driveable armor, full vehicle simulation or cloud saves. The 23 weapons use gameplay-tuned handling and designed sounds; eight optional fronts are fictional local actions rather than literal maps or historical unit reconstructions. Human squad commands use CHALK’s CC0 English voice bank as translated presentation. Autonomous armored support, civilian shelter/evacuation, and structural destruction are implemented. Geometry, rendering, mobile handling and historical interpretation should continue to be reviewed as the campaign grows.
+This release has the complete narrative arc in compressed form. It is a first playable game, not a complete simulation or a historical reconstruction of specific unit movements. Online battle co-op is implemented. Recorded narrative voice acting, driveable armor, full vehicle simulation and cloud campaign saves remain future work. The 23 weapons use gameplay-tuned handling and designed sounds; eight optional fronts are fictional local actions rather than literal maps or historical unit reconstructions. Human squad commands use CHALK’s CC0 English voice bank as translated presentation. Autonomous armored support, civilian shelter/evacuation, and structural destruction are implemented. Geometry, rendering, mobile handling and historical interpretation should continue to be reviewed as the campaign grows.
 
-[A continuing squad campaign](docs/co-op-campaign.md) proposes a three-player co-op structure, including shared progress, reading readiness, character ownership and deliberately authored departure routes. It is a design proposal, not an implemented networking feature.
+[A continuing squad campaign](docs/co-op-campaign.md) proposes a three-player co-op structure, including shared progress, reading readiness, character ownership and deliberately authored departure routes. Shared narrative progression remains a design proposal; standalone battle networking is implemented separately in [version 1.7](docs/battle-coop-1.7.md).
 
 [Campaign direction](docs/campaign-direction.md) retains the WWI lessons and future WWII requirements. Its two-visit neighborhood slice and the first authored WWII expansion are implemented; the larger civilian district, additional assignments, networking and full vehicle simulation remain future work.
 

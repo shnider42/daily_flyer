@@ -1,16 +1,20 @@
 {
   "name": "dfe-the-long-reckoning",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "description": "A historical fiction campaign about war, propaganda, choices and responsibility, 1918\u20131945.",
   "scripts": {
-    "dev": "node server.mjs",
-    "start": "node server.mjs",
+    "dev": "node server/index.mjs --port 4178",
+    "start": "node server/index.mjs",
     "build": "node build.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:server": "node --test tests/coop-server.test.mjs tests/coop-catalog.test.mjs tests/coop-client-integration.test.mjs"
   },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "ws": "8.22.2"
   }
 }
