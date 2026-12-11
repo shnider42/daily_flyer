@@ -1,5 +1,44 @@
 [
   {
+    "id": "moneyboard",
+    "featureEligible": false,
+    "title": "Moneyboard",
+    "subtitle": "A little more in control",
+    "description": "Plan bills, payday cash flow and savings goals, then practice money decisions with short lessons and habit XP. Switch between Simple, Moderate and Expert; explore a fictional 23-year-old’s budget or sign in to keep your own.",
+    "type": "tools",
+    "subtype": "Money & budgeting",
+    "tags": [
+      "Money",
+      "Budgeting",
+      "Learning",
+      "Payday",
+      "Savings",
+      "Decision practice",
+      "Simple Moderate Expert",
+      "Sign-in",
+      "Fictional example",
+      "Manual entry"
+    ],
+    "art": "moneyboard",
+    "url": "https://dfe-moneyboard.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/moneyboard/apps/moneyboard",
+    "createdAt": "2026-12-11",
+    "datePrecision": "day",
+    "dateSource": "First Moneyboard implementation in its DFE project thread on December 11, 2026; America/New_York calendar date.",
+    "aliases": [
+      "Money Board",
+      "DFE budget",
+      "Budget dashboard",
+      "Money learning"
+    ],
+    "device": {
+      "best": "both",
+      "note": "Review bills and practice short decisions on a phone; a keyboard and larger screen help when entering a full budget."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "pocket-boxing",
     "featureEligible": false,
     "title": "Pocket Boxing",

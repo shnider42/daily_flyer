@@ -19,6 +19,8 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+The December 11, 2026 Moneyboard addition brings the directory to **64 projects (39 games)**. This first money-learning release combines a fictional 23-year-old’s example, private account budgets, monthly planning, bill timing, savings goals, decision practice and habit XP. Simple, Moderate and Expert experiences reveal different levels of guidance around the same budget. Its original cover uses the app’s dark palette and clearly labeled fictional cash-flow example. It remains outside the approved Featured pool with early-release readiness weight 2.
+
 The December 11, 2026 Pocket Boxing addition brings the directory to **63 projects (39 games)**. Its first playable build combines four fictional opponents, three difficulty settings, quick bouts, a saved four-fight ladder, unlimited training and local two-player keyboard bouts. Touch play uses the shared DFE sports diamond with a tap guard and saved opacity, size, position, dead-zone and handedness settings; desktop keys can be remapped. Arcade knockdowns, round scorecards, original Canvas 2D fighters and synthesized ring audio complete the first release. The mobile-first entry remains outside the approved Featured pool with prototype readiness weight 1.
 
 The December 11, 2026 Infierno Liberado refresh incorporates Hotfix 2.0.1 across 158 issue dossiers, 83 content topics, 36 Catch Up briefings and 12 release summaries. Released changes remain distinct from the planned Hotfix 2.0.2 work. Its directory entry records the tracker publication date and source commit; collection checks retain their separate timestamps inside the tracker.

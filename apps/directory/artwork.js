@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  moneyboard:{background:'#11151c',foreground:'#f0f2f5',accent:'#f0bc70'},
   'pocket-boxing':{background:'#14191f',foreground:'#f2ead7',accent:'#d6b36f'},
   'the-long-reckoning':{background:'#171b18',foreground:'#e7e3d2',accent:'#caa16a'},
   'rising-earth':{background:'#173d3d',foreground:'#fff0cf',accent:'#f3b845'},
@@ -81,6 +82,20 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  moneyboard:u=>({
+    body:`${rect(0,0,640,420,'#11151c')}${rect(20,20,600,380,'none','stroke="#303b4b" stroke-width="1"')}
+      ${note('DAILY FLYER / PLAN. PRACTICE. LEARN.',34,48,'#aab5c5',{size:11,spacing:1.5})}
+      ${type('moneyboard',30,123,74,'#f0f2f5',{family:'sans',width:574,weight:800,spacing:-3})}
+      ${note('A LITTLE MORE IN CONTROL',35,151,'#f0bc70',{size:12,spacing:2})}
+      ${rect(34,178,233,174,'#1a202a','rx="10" stroke="#303b4b"')}${note('ROOM BEFORE PAYDAY',50,206,'#aab5c5',{size:10,spacing:1})}
+      ${type('$40',48,282,72,'#f0bc70',{family:'sans',weight:700})}${note('CHECKING − COMMITMENTS',50,316,'#aab5c5',{size:9,spacing:.5})}${note('FICTIONAL EXAMPLE',50,336,'#8694a7',{size:9,spacing:.8})}
+      ${rect(283,178,323,174,'#1a202a','rx="10" stroke="#303b4b"')}${note('GIVE YOUR MONEY A JOB',300,206,'#aab5c5',{size:10,spacing:1})}
+      ${rect(300,222,178,14,'#75c9b8','rx="3"')}${rect(478,222,25,14,'#efba70')}${rect(503,222,54,14,'#b7a5e6')}${rect(557,222,20,14,'#748197','rx="3"')}
+      ${note('NEEDS',300,259,'#75c9b8',{size:9,spacing:.6})}${note('WANTS',387,259,'#efba70',{size:9,spacing:.6})}${note('FUTURE YOU',474,259,'#b7a5e6',{size:9,spacing:.6})}
+      ${line('M300 278H589','#303b4b',1)}${note('FIRST CUSHION',300,300,'#aab5c5',{size:9,spacing:.8})}${type('$500 / $1,000',589,300,13,'#f0f2f5',{family:'sans',weight:600,anchor:'end'})}
+      ${rect(300,316,289,7,'#303b4b','rx="3"')}${rect(300,316,145,7,'#b7a5e6','rx="3"')}
+      ${note('SIMPLE / MODERATE / EXPERT',34,383,'#aab5c5',{size:11,spacing:1.5})}${paper(u,.08)}`,
+  }),
   'pocket-boxing':u=>({
     body:`${rect(0,0,640,420,'#14191f')}${rect(20,20,600,380,'none','stroke="#6e6b5d" stroke-width="1"')}
       ${note('DAILY FLYER / POCKET SPORTS',33,48,'#d6b36f',{size:12,spacing:1.8})}
