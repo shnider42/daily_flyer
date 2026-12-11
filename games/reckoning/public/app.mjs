@@ -11,7 +11,7 @@ import { mountSettingsPanel } from './settings-panel.mjs';
 import { OPERATIONS, OPERATION_SOURCES, getOperation, availableOperations } from './operation-catalog.mjs';
 import { compactObjective, compactFieldMessage, isSpokenOrder, battleCue } from './battle-hud.mjs';
 import { CoopLobby } from './coop-lobby.mjs';
-import { localCoopSound } from './coop-presentation.mjs';
+import { localCoopSound, coopNetworkInput } from './coop-presentation.mjs';
 import { initializeCoopView, applyCoopSnapshot, updateCoopView } from './coop-simulation.mjs';
 import { freshCampaign, readSave, writeSave, readSettings, normalizeSettings, recordDecision, completeChapter, leftService, endingAccount, SAVE_KEY, SETTINGS_KEY, readInterwarPreview, writeInterwarPreview } from './state.mjs';
 
@@ -502,12 +502,11 @@ function resetCoopBattle(){
 }
 function updateCoopBattle(dt,controls){
   if(commandPlacement||!input.enabled||!coop.connected||coopResult)controls={};
-  const networkInput={...controls};
-  if(controls.aimActive&&controls.aimAngle===undefined&&game.player){const point=game.screenToWorld(controls.aimX*game.viewport.w,controls.aimY*game.viewport.h);networkInput.aimAngle=Math.atan2(point.y-game.player.y,point.x-game.player.x);}
+  const networkInput=coopNetworkInput(controls,game,settings);
   if(controls.regroup&&!coopOrderInput.regroup)issueSquadOrder('follow');
   if(controls.hold&&!coopOrderInput.hold)issueSquadOrder('hold');
   coopOrderInput={regroup:!!controls.regroup,hold:!!controls.hold};
-  coop.client.update(dt,networkInput);updateCoopView(game,dt,controls);
+  coop.client.update(dt,networkInput);updateCoopView(game,dt,Number.isFinite(controls.aimAngle)?{...controls,aimAngle:networkInput.aimAngle}:controls);
 }
 function updateCoopStatus(connection,room){
   const button=$('coop-status-button');if(!button)return;

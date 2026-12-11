@@ -35,6 +35,6 @@ export function cleanInput(raw = {}) {
   return {moveX,moveY,aimAngle:Math.atan2(Math.sin(angle),Math.cos(angle)),
     aimActive:raw.aimActive===true&&Number.isFinite(raw.aimAngle),
     fire:raw.fire===true,interact:raw.interact===true,reload:raw.reload===true,
-    smoke:raw.smoke===true,crouch:raw.crouch===true,sprint:raw.sprint===true};
+    smoke:raw.smoke===true,crouch:raw.crouch===true,sprint:raw.sprint===true,autoReload:raw.autoReload!==false};
 }
-export const EMPTY_INPUT = Object.freeze(cleanInput());
+export const EMPTY_INPUT = Object.freeze(cleanInput({autoReload:false}));

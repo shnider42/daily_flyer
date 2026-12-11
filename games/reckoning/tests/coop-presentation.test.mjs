@@ -1,9 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {localCoopSound} from '../public/coop-presentation.mjs';
+import {localCoopSound,coopNetworkInput} from '../public/coop-presentation.mjs';
 import {CoopLobby} from '../public/coop-lobby.mjs';
 
 const view=(id,x,y,obstacles=[])=>({player:{id,x,y,r:13},world:{obstacles,smokes:[]}});
+test('network controls preserve auto reload and touch aim assistance without pulling through cover',()=>{
+  const game=view('leader',100,100);game.world.enemies=[{x:300,y:110,health:100}];
+  const controls={aimActive:true,aimAngle:0,fire:true};
+  const assisted=coopNetworkInput(controls,game,{autoReload:false,aimAssist:true});
+  assert.equal(assisted.autoReload,false);assert.ok(assisted.aimAngle>0);assert.equal(controls.aimAngle,0);
+  assert.equal(coopNetworkInput(controls,game,{aimAssist:false}).aimAngle,0);
+  game.world.obstacles=[{x:190,y:50,w:20,h:100,opaque:true,blocksShots:true}];
+  assert.equal(coopNetworkInput(controls,game,{aimAssist:true}).aimAngle,0);
+});
 test('each listener hears the same shot from their own position and solid acoustic path',()=>{
   const event={type:'sound',kind:'shot',volume:1,detail:{sourceId:'squad-0',sourceX:100,sourceY:100,weapon:'kar98k',nearMiss:{intensity:1}}};
   const self=localCoopSound(event,view('squad-0',100,100));

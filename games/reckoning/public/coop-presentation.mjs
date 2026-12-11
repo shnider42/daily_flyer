@@ -1,6 +1,22 @@
 import { lineOfSight } from './combat.mjs';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 
+export function coopNetworkInput(controls,game,settings={}){
+  const input={...controls,autoReload:settings.autoReload!==false},player=game.player;
+  if(!player||!controls.aimActive)return input;
+  if(Number.isFinite(controls.aimAngle)){
+    if(controls.fire&&settings.aimAssist!==false){
+      const difference=angle=>Math.atan2(Math.sin(angle-controls.aimAngle),Math.cos(angle-controls.aimAngle));
+      const targets=game.world.enemies.filter(e=>e.health>0&&Math.hypot(e.x-player.x,e.y-player.y)<340&&lineOfSight(game.world,player,e,{cover:true})&&Math.abs(difference(Math.atan2(e.y-player.y,e.x-player.x)))<.11).sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y));
+      if(targets[0])input.aimAngle+=difference(Math.atan2(targets[0].y-player.y,targets[0].x-player.x))*.55;
+    }
+  }else if(Number.isFinite(controls.aimX)&&Number.isFinite(controls.aimY)){
+    const point=game.screenToWorld(controls.aimX*game.viewport.w,controls.aimY*game.viewport.h);
+    input.aimAngle=Math.atan2(point.y-player.y,point.x-player.x);
+  }
+  return input;
+}
+
 /** A shared shot or blast has one source, but a different acoustic path for
  * each listener. Incoming artillery deliberately has no target position. */
 export function localCoopSound(event,game){

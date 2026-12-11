@@ -14,7 +14,7 @@ Any standing human can operate a mission task or help a downed squadmate. Additi
 
 Opening settings, the map, orders or a session panel neutralizes that player's controls. It does not pause the shared world. The menu labels state this explicitly. Closing a menu cannot replay an old smoke or reload action. The same neutralization applies to blur, hidden tabs, lost sockets and ownership changes.
 
-After the action, everyone receives the same result. The host can retry or return the room to the battle picker for another action. The co-op run never writes to the solo campaign checkpoint, journal choices or interwar visit.
+The host can also use **Menu → Room & invitation → End action & choose battle** or **Restart for everyone** during an action, including field tests without a completion condition. After a completed action, everyone receives the same result. The host can retry or return the room to the battle picker for another action. The co-op run never writes to the solo campaign checkpoint, journal choices or interwar visit.
 
 ## Reconnect and room lifetime
 
@@ -38,7 +38,7 @@ Sound events have monotonic identities and world source positions. Each listener
 
 ## Runtime and deployment
 
-The frontend remains the existing Render static site at `https://dfe-the-long-reckoning.onrender.com/`. The independent Node service is `dfe-reckoning-coop`, using `wss://dfe-reckoning-coop.onrender.com/ws`. Local development uses the same HTTP server for static assets, `/ws` and `/health`.
+The frontend remains the existing Render static site at `https://dfe-the-long-reckoning.onrender.com/`. The independent Node service is `dfe-reckoning-coop`, deployed from `feat/reckoning-interwar-slice` alongside the preview and using `wss://dfe-reckoning-coop.onrender.com/ws`. Local development uses the same HTTP server for static assets, `/ws` and `/health`.
 
 ```sh
 npm ci --prefix games/reckoning --ignore-scripts

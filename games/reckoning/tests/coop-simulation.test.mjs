@@ -103,3 +103,16 @@ test('the co-op assault rendezvous waits for the whole roster and empty slots ca
  for(let i=0;i<1600&&!game.finished;i++){const task=game.world.tasks[game.taskIndex];Object.assign(game.roster[0],{x:task.x,y:task.y});sim.step(.05,{leader:{interact:true}},['leader']);}
  assert.equal(game.finished,true);assert.equal(sim.snapshot().result.success,true);assert.ok(game.roster.every(a=>Math.hypot(a.x-last.x,a.y-last.y)<125));
 });
+
+test('automatic reload is an individual preference and cannot leak between human soldiers',()=>{
+ const sim=quiet();openGround(sim.game);const [one,two]=sim.game.roster;
+ Object.assign(one,{ammo:0,reload:0});Object.assign(two,{ammo:0,reload:0});sim.game.settings.autoReload=false;
+ sim.step(.05,{leader:{autoReload:false},'squad-0':{autoReload:true}},COOP_ACTOR_IDS);
+ assert.equal(one.reload,0);assert.ok(two.reload>0);assert.equal(one.ammo,0);assert.equal(two.ammo,0);assert.equal(sim.game.settings.autoReload,false);
+ one.reload=0;two.reload=0;
+ sim.step(.05,{leader:{autoReload:true},'squad-0':{autoReload:false}},COOP_ACTOR_IDS);
+ assert.ok(one.reload>0);assert.equal(two.reload,0);assert.equal(sim.game.settings.autoReload,false);
+ one.reload=0;two.reload=0;
+ sim.step(.05,{},COOP_ACTOR_IDS);
+ assert.ok(one.reload>0);assert.ok(two.reload>0,'omitting the preference retains the enabled default');assert.equal(sim.game.settings.autoReload,false);
+});

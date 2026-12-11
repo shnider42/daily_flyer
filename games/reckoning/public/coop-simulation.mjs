@@ -15,7 +15,7 @@ const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const noop=()=>{};
 const headlessCanvas=()=>({width:1000,height:650,clientWidth:1000,clientHeight:650,getContext:()=>null,getBoundingClientRect:()=>({width:1000,height:650})});
 const inputFor=(inputs,id)=>inputs instanceof Map?inputs.get(id)||{}:inputs?.[id]||{};
-const cleanInput=input=>({moveX:clamp(Number(input.moveX)||0,-1,1),moveY:clamp(Number(input.moveY)||0,-1,1),aimAngle:Number.isFinite(input.aimAngle)?Math.atan2(Math.sin(input.aimAngle),Math.cos(input.aimAngle)):undefined,aimActive:!!input.aimActive,fire:!!input.fire,reload:!!input.reload,smoke:!!input.smoke,crouch:!!input.crouch,sprint:!!input.sprint,interact:!!input.interact});
+const cleanInput=input=>({moveX:clamp(Number(input.moveX)||0,-1,1),moveY:clamp(Number(input.moveY)||0,-1,1),aimAngle:Number.isFinite(input.aimAngle)?Math.atan2(Math.sin(input.aimAngle),Math.cos(input.aimAngle)):undefined,aimActive:!!input.aimActive,fire:!!input.fire,reload:!!input.reload,smoke:!!input.smoke,crouch:!!input.crouch,sprint:!!input.sprint,interact:!!input.interact,autoReload:input.autoReload!==false});
 
 function focusActor(game,actor){
   if(!actor)return;
@@ -87,7 +87,8 @@ function stepWorld(game,dt,inputs,humans){
   if(!game.ceasefire&&Number.isFinite(game.mission.ceasefireAt)&&game.time>=game.mission.ceasefireAt){game.ceasefire=true;game.shells=[];game.artilleryClock=Infinity;game.bombardment?.stop();game.sound('ceasefire',0);game.callbacks.onEvent('11:00 — the Armistice is in effect. Weapons fall silent.');}
   for(const a of game.roster.filter(a=>humans.has(a.id))){
     const input=cleanInput(inputFor(inputs,a.id));
-    withActor(game,a,()=>game.updateControlledActor(dt,input));
+    const previousAutoReload=game.settings.autoReload;game.settings.autoReload=input.autoReload;
+    try{withActor(game,a,()=>game.updateControlledActor(dt,input));}finally{game.settings.autoReload=previousAutoReload;}
     game.coopInputs.set(a.id,{reload:input.reload,smoke:input.smoke});
   }
   // An unoccupied soldier can recover a fallen human even when no conscious

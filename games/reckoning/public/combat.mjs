@@ -155,7 +155,7 @@ export class CombatGame {
       if(!this.commandAvailable)this.world.friendlies=this.world.friendlies.filter(a=>a.role!=='companion'&&!['jakob','ernst'].includes(a.id));
       this.squadBehavior.reset({reposition:false});
     }
-    this.camera.x=this.player.x;this.camera.y=this.player.y;this.buildMap();this.resize();this.updateCamera(0,true);this.emitHud();if(this.operation)this.operation.start();else this.callbacks.onEvent(this.fieldTest?'Field test ready. Pause for reset, equipment and test selection.':mission.mode==='escape'?'Your objective is to leave. Fighting is not required.':'Stay near cover. Follow the amber field marker.');return this;
+    this.camera.x=this.player.x;this.camera.y=this.player.y;this.buildMap();this.resize();this.updateCamera(0,true);this.emitHud();if(this.operation)this.operation.start();else this.callbacks.onEvent(this.fieldTest?(this.coop?'Field test ready. The host can end or restart this action from Room & invitation.':'Field test ready. Pause for reset, equipment and test selection.'):mission.mode==='escape'?'Your objective is to leave. Fighting is not required.':'Stay near cover. Follow the amber field marker.');return this;
   }
   prepareEnemies(){
     this.world.enemies.forEach((actor,i)=>{
