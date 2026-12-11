@@ -3396,6 +3396,13 @@ dialog::backdrop {
 .teams-dialog [hidden] {
   display: none !important;
 }
+.team-email-option {
+  margin-top: 18px;
+}
+.team-email-option > summary {
+  cursor: pointer;
+  color: var(--accent);
+}
 .teams-dialog .dialog-bottom {
   flex-wrap: wrap;
 }

@@ -28,5 +28,5 @@ if(enabled){
 }
 const git=spawnSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'});
 const pkg=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
-writeFileSync(join(out,'build-info.json'),JSON.stringify({app:'Dayboard',version:pkg.version,commit:git.status===0?git.stdout.trim():null,teams:enabled?'configured':'disabled'},null,2));
+writeFileSync(join(out,'build-info.json'),JSON.stringify({app:'Dayboard',version:pkg.version,commit:git.status===0?git.stdout.trim():null,teams:enabled?'configured':'disabled',...(enabled?{hostingMode:config.hostingMode,authMode:config.authMode}:{})},null,2));
 console.log(`Dayboard built in apps/dayboard/dist. Team mode ${enabled?'configured':'disabled'}.`);
