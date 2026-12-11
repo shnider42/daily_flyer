@@ -17,6 +17,21 @@ export function playSceneCue(audio,kind,v,detail={}){
   const noise=options=>audio.noise({...options,pan,gain:options.gain*v});
   const tone=options=>audio.tone({...options,pan,gain:options.gain*v});
   switch(kind){
+    case 'civilian-footstep':
+      noise({duration:.085,gain:.047,cutoff:detail.surface==='wood'?650:1200,type:'brown',attack:.008});
+      if(detail.surface==='wood')tone({duration:.06,from:105,to:67,gain:.018,type:'triangle'});
+      return true;
+    case 'repair-turn':
+      noise({duration:.028,gain:.06,cutoff:2900,filterType:'bandpass'});
+      tone({delay:.018,duration:.065,from:680,to:440,gain:.014,type:'triangle'});
+      return true;
+    case 'lamp-switch':
+      noise({duration:.035,gain:.065,cutoff:2100,filterType:'bandpass'});
+      noise({delay:.055,duration:.025,gain:.03,cutoff:800,type:'brown'});
+      return true;
+    case 'courtyard-knock':
+      for(const delay of [0,.24]){noise({delay,duration:.065,gain:.07,cutoff:520,type:'brown'});tone({delay,duration:.08,from:165,to:95,gain:.022,type:'triangle'});}
+      return true;
     case 'artillery-incoming':
       // A broad rushing whistle signals danger, not a mapped landing point.
       // Keep this cue centered even if a caller supplies positional metadata.

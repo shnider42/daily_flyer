@@ -4,8 +4,9 @@ import { InputController, ACTIONS, bindingLabel } from './input.mjs';
 import { GameAudio } from './audio.mjs';
 import { OpeningScene } from './opening-scene.mjs';
 import { NarrativePlayer, narrativeMarkup } from './narrative-player.mjs';
+import { InterwarScene } from './interwar-scene.mjs';
 import { compactObjective, compactFieldMessage, isSpokenOrder, battleCue } from './battle-hud.mjs';
-import { freshCampaign, readSave, writeSave, readSettings, normalizeSettings, recordDecision, completeChapter, leftService, endingAccount, SAVE_KEY, SETTINGS_KEY } from './state.mjs';
+import { freshCampaign, readSave, writeSave, readSettings, normalizeSettings, recordDecision, completeChapter, leftService, endingAccount, SAVE_KEY, SETTINGS_KEY, readInterwarPreview, writeInterwarPreview } from './state.mjs';
 
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,10 +16,12 @@ try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{thr
 let save=readSave(storage,CHAPTERS.length);
 let state=save||freshCampaign();
 let settings=readSettings(storage);
+let interwarPreview=readInterwarPreview(storage);
 try{if(!storage.getItem(SETTINGS_KEY)&&matchMedia('(prefers-reduced-motion: reduce)').matches)settings.reducedMotion=true;}catch{if(matchMedia('(prefers-reduced-motion: reduce)').matches)settings.reducedMotion=true;}
 let screen='home',chapter=null,previewMode=false,lastResult=null,pendingBinding=null,dialogView='',activityTimers=[],lastFrame=0,hud=null;
 let activityFinished=false,activityStep=0,signalIndex=0,signalPlaying=false,toastTimer,fieldTimer;
 let narrativePlayer=null;
+let interwarScene=null,lastInterwarSave=0;
 let recentFieldCue='',lastFieldMessage='';
 const audio=new GameAudio();
 const opening=new OpeningScene($('opening-scene'),{reducedMotion:settings.reducedMotion});
@@ -35,6 +38,7 @@ function applySettings(){
   document.body.classList.toggle('force-touch',settings.showTouch);
   input.setSettings(settings);game.setSettings(settings);audio.setVolume(settings.volume);audio.setMuted(settings.muted);
   opening.setReducedMotion(settings.reducedMotion);narrativePlayer?.setReducedMotion(settings.reducedMotion);
+  interwarScene?.setSettings(settings);
   if(screen==='home')requestAnimationFrame(()=>opening.resize());
   try{storage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch{/* Settings remain usable in memory. */}
 }
@@ -42,11 +46,12 @@ function clearActivity(){activityTimers.forEach(clearTimeout);activityTimers=[];
 function switchScreen(name){
   clearActivity();audio.stopTransientSounds();screen=name;
   narrativePlayer?.setActive((name==='chapter'||name==='debrief')&&!$('overlay').open);
-  for(const id of ['home','chapter','game','debrief'])$(id+'-screen').hidden=id!==name;
-  $('masthead').hidden=name==='game'||name==='home';document.body.classList.toggle('playing',name==='game');
+  for(const id of ['home','chapter','game','debrief','civilian'])$(id+'-screen').hidden=id!==name;
+  $('masthead').hidden=['game','home','civilian'].includes(name);document.body.classList.toggle('playing',name==='game'||name==='civilian');
   document.body.classList.toggle('on-title-screen',name==='home');opening.setActive(name==='home');
   input.setEnabled(name==='game'&&!$('overlay').open);game.pause(name!=='game'||$('overlay').open);
-  if(name!=='game'){window.scrollTo({top:0,behavior:'instant'});audio.setAmbience(name==='home'?'menu':'off');}
+  if(name!=='game'){window.scrollTo({top:0,behavior:'instant'});if(name!=='civilian')audio.setAmbience(name==='home'?'menu':'off');}
+  interwarScene?.setActive(name==='civilian'&&!$('overlay').open);
   if(name==='game')requestAnimationFrame(()=>{game.resize();canvas.focus({preventScroll:true});});
   if(name==='home')requestAnimationFrame(()=>opening.resize());
 }
@@ -73,11 +78,13 @@ function showHome(){
   $('begin-button')?.addEventListener('click',()=>newCampaign());
   $('continue-button')?.addEventListener('click',resumeCampaign);
   $('new-button').onclick=confirmNewCampaign;
+  $('interwar-preview').textContent=interwarPreview&&interwarPreview.phase!=='complete'?'Continue neighborhood preview':'Walk the neighborhood · preview';
 }
 function resumeCampaign(){
   unlock();previewMode=false;state=save;
   if(!state){newCampaign();return;}
   const base=CHAPTERS[state.chapterIndex],encounter=state.encounters.find(entry=>entry.chapterId===base?.id);
+  if(state.phase==='civilian'&&base?.activity?.type==='neighborhood'){chapter=chapterForState(base);startInterwar();return;}
   if(state.phase==='debrief'&&base?.mission&&encounter){
     closeDialog(false);unmountNarrative();game.pause(true);chapter=chapterForState(base);
     lastResult={success:true,...encounter,reason:encounter.reason||chapter.mission.completionText||'The local action is complete.',objectivesCompleted:encounter.objectivesCompleted||[]};
@@ -139,8 +146,8 @@ function renderChapter(){
   unmountNarrative();
   if(!chapter.presentation){renderLegacyChapter();return;}
   switchScreen('chapter');const c=chapter,chosen=state.decisions.find(d=>d.chapterId===c.id),needsChoice=c.decision&&!chosen;
-  const label=c.mission?'Field briefing':c.decision?'Your response':c.activity?'Explore the scene':'Continue this chapter';
-  const continuation=`<div id="decision-area">${decisionMarkup(c)}</div>${c.activity?activityMarkup(c.activity):''}${c.mission?briefMarkup(c,needsChoice):`<details class="story-postscript"><summary>After this scene</summary>${(c.debrief||[]).map(p=>`<p>${esc(p)}</p>`).join('')}</details>${c.reflection?`<div class="reflection">${esc(c.reflection)}</div>`:''}<div class="chapter-footer"><p>Choices save immediately. The historical record remains available above.</p><button class="button primary" id="chapter-next" ${needsChoice?'disabled':''}>Continue the campaign →</button></div>`}`;
+  const label=c.activity?.type==='neighborhood'?'Walk the neighborhood':c.mission?'Field briefing':c.decision?'Your response':c.activity?'Explore the scene':'Continue this chapter';
+  const continuation=`${c.activity?.type==='neighborhood'?activityMarkup(c.activity):''}<div id="decision-area">${decisionMarkup(c)}</div>${c.activity&&c.activity.type!=='neighborhood'?activityMarkup(c.activity):''}${c.mission?briefMarkup(c,needsChoice):`<details class="story-postscript"><summary>After this scene</summary>${(c.debrief||[]).map(p=>`<p>${esc(p)}</p>`).join('')}</details>${c.reflection?`<div class="reflection">${esc(c.reflection)}</div>`:''}<div class="chapter-footer"><p>Choices save immediately. The historical record remains available above.</p><button class="button primary" id="chapter-next" ${needsChoice?'disabled':''}>Continue the campaign →</button></div>`}`;
   const preview=previewMode?'<div class="explore-banner">Chapter exploration · Your main campaign save is unchanged. <button class="subtle-button" id="exit-preview">Return home</button></div>':'';
   $('chapter-screen').innerHTML=narrativeMarkup(c,{continueLabel:label,continuation,preview});
   $('exit-preview')?.addEventListener('click',showHome);bindChapterActions();mountNarrative($('chapter-screen'),c.scenes,'intro',label);
@@ -170,6 +177,30 @@ function startCombat(){
   game.start(chapter.mission,{difficulty:settings.difficulty,choices:state.flags});
   input.setEnabled(true);
   audio.setAmbience(chapter.mission.weather==='rain'?'rain':chapter.mission.weather==='snow'?'snow':'battle');updateHints();
+}
+function saveInterwar(checkpoint,force=false){
+  if(!chapter||!checkpoint)return;
+  state.interwarEpisodes||={};state.interwarEpisodes[chapter.id]=checkpoint;
+  if(previewMode)interwarPreview=checkpoint;
+  if(force||Date.now()-lastInterwarSave>1200){lastInterwarSave=Date.now();if(previewMode){if(!writeInterwarPreview(storage,checkpoint))toast('This visit could not be saved on this device. Keep the tab open to continue.');}else persist();}
+}
+function startInterwar(fresh=false){
+  if(chapter?.activity?.type!=='neighborhood')return;
+  closeDialog(false);unmountNarrative();game.pause(true);input.setEnabled(false);unlock();
+  const checkpoint=fresh?null:state.interwarEpisodes?.[chapter.id];
+  interwarScene?.destroy();state.phase='civilian';persist();
+  interwarScene=new InterwarScene($('civilian-screen'),{settings,bindings:input.getBindings(),audio,checkpoint,
+    onSave:value=>saveInterwar(value),
+    onExit:()=>finishInterwar(false),onComplete:()=>finishInterwar(true),
+    onSettings:openSettings,
+    onHistory:()=>{openDialog('DOCUMENTED CONTEXT',`<h2 id="dialog-title">The years between · the record</h2>${historyPanel(chapter)}`,'history');for(const button of document.querySelectorAll('[data-journal]'))button.onclick=()=>openJournal('sources');}
+  });
+  saveInterwar(interwarScene.checkpoint(),true);switchScreen('civilian');
+}
+function finishInterwar(completed){
+  if(interwarScene)saveInterwar(interwarScene.checkpoint(),true);
+  activityFinished=completed||state.interwarEpisodes?.[chapter.id]?.phase==='complete';
+  interwarScene?.setActive(false);audio.pause(false);state.phase='reading';persist();renderChapter();
 }
 function storyRoute(){
   closeDialog(false);game.pause(true);finishCombat({success:true,storyOnly:true,reason:'You followed the narrative account of this action.',rescued:null,wounded:null,shotsFired:0,seconds:0,objectivesCompleted:[]});
@@ -226,19 +257,22 @@ function updateHud(next){
   }
   updateActionCue();
 }
-function updateHints(){if(!input)return;const b=input.getBindings(),commands=chapter?.mission?.squadSize!==0;$('desktop-hints').innerHTML=`<kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to help &nbsp; <kbd>${esc(bindingLabel(b.reload))}</kbd> Reload &nbsp; <kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke<br>${commands?`<kbd>${esc(bindingLabel(b.regroup))}</kbd> Regroup &nbsp; `:''}<kbd>${esc(bindingLabel(b.crouch))}</kbd> Crouch &nbsp; <kbd>${esc(bindingLabel(b.map))}</kbd> Map &nbsp; <kbd>Esc</kbd> Pause`;}
-function frame(now){const dt=lastFrame?Math.min((now-lastFrame)/1000,.05):0;lastFrame=now;if(!$('overlay').open&&!document.hidden){if(screen==='game'){game.update(dt,input.sample());if(screen==='game')game.render();}else if(screen==='home')opening.render(now);else narrativePlayer?.render(now);}requestAnimationFrame(frame);}
+function updateHints(){if(!input)return;interwarScene?.setBindings(input.getBindings());const b=input.getBindings(),commands=chapter?.mission?.squadSize!==0;$('desktop-hints').innerHTML=`<kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to help &nbsp; <kbd>${esc(bindingLabel(b.reload))}</kbd> Reload &nbsp; <kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke<br>${commands?`<kbd>${esc(bindingLabel(b.regroup))}</kbd> Regroup &nbsp; `:''}<kbd>${esc(bindingLabel(b.crouch))}</kbd> Crouch &nbsp; <kbd>${esc(bindingLabel(b.map))}</kbd> Map &nbsp; <kbd>Esc</kbd> Pause`;}
+function frame(now){const dt=lastFrame?Math.min((now-lastFrame)/1000,.05):0;lastFrame=now;if(!$('overlay').open&&!document.hidden){if(screen==='game'){game.update(dt,input.sample());if(screen==='game')game.render();}else if(screen==='civilian'){interwarScene?.update(dt);interwarScene?.render(dt);}else if(screen==='home')opening.render(now);else narrativePlayer?.render(now);}requestAnimationFrame(frame);}
 
 function openDialog(eyebrow,html,view){
+  if(screen==='civilian'&&interwarScene){saveInterwar(interwarScene.checkpoint(),true);interwarScene.setActive(false);}
   input.setEnabled(false,{preserveCrouch:screen==='game'});game.pause(true);narrativePlayer?.setActive(false);pendingBinding=null;dialogView=view;$('dialog-eyebrow').textContent=eyebrow;$('dialog-content').innerHTML=html;
   if(!$('overlay').open)$('overlay').showModal();$('overlay').scrollTop=0;audio.pause(true);
 }
 function closeDialog(resume=true){
   pendingBinding=null;dialogView='';if($('overlay').open)$('overlay').close();
   if(resume&&screen==='game'){game.pause(false);input.setEnabled(true);audio.pause(false);canvas.focus({preventScroll:true});}
+  else if(resume&&screen==='civilian'){audio.pause(false);interwarScene?.setActive(true);}
   else if(resume){audio.pause(false);narrativePlayer?.setActive(true);}
 }
 function openPause(){
+  if(screen==='civilian'){interwarScene?.openPause();return;}
   if(screen!=='game')return;
   openDialog('MISSION PAUSED',`<h2 id="dialog-title">${esc(chapter.title)}</h2><p class="dialog-intro">${esc(chapter.date)} · ${esc(chapter.location)}</p><p class="pause-stats">${esc(hud?.objective||chapter.mission.objective)}<br>Progress saves between chapters. Returning home restarts this action from its briefing.</p><div class="dialog-actions"><button class="button primary" id="resume-mission">Resume ↗</button><button class="button secondary" id="pause-orders">Current orders</button><button class="button secondary" id="pause-map">Field map</button><button class="button secondary" id="pause-settings">Settings</button><button class="button secondary" id="pause-journal">Journal</button></div><div class="dialog-actions"><button class="subtle-button" id="pause-story">Follow this action as story</button><button class="subtle-button" id="pause-retry">Restart action</button><button class="subtle-button" id="pause-home">Return home</button></div>`,'pause');
   $('resume-mission').onclick=()=>closeDialog();$('pause-orders').onclick=openOrders;$('pause-map').onclick=openMap;$('pause-settings').onclick=openSettings;$('pause-journal').onclick=()=>openJournal();$('pause-story').onclick=storyRoute;$('pause-retry').onclick=startCombat;$('pause-home').onclick=showHome;
@@ -251,6 +285,7 @@ function openOrders(){
   $('orders-resume').onclick=()=>closeDialog();$('orders-map').onclick=openMap;$('orders-journal').onclick=()=>openJournal();$('orders-menu').onclick=openPause;
 }
 function openMap(){
+  if(screen==='civilian'){interwarScene?.openMap();return;}
   if(screen!=='game'){openCampaign();return;}
   const snap=game.getSnapshot();if(!snap)return;
   openDialog('FIELD MAP',`<h2 id="dialog-title">The immediate sector</h2><p class="dialog-intro">Amber marks your task. Blue marks your position and squad. Combatants appear only when you can currently see them.</p><canvas id="sector-map" width="760" height="490" style="width:100%;height:auto;border:1px solid #687554" aria-label="Sector sketch with your position and current objective"></canvas><ol>${snap.tasks.map((t,i)=>`<li class="${i<snap.taskIndex?'muted':''}">${esc(t.label)}${t.done?' · complete':''}</li>`).join('')}</ol><button class="button primary" id="map-return">Return to field →</button>`,'map');
@@ -301,8 +336,9 @@ function captureBinding(event){
   if(!result.ok){$('binding-status').textContent=result.reason;return;}
   const btn=document.querySelector(`[data-binding="${pendingBinding}"]`);if(btn)btn.textContent=bindingLabel(input.getBindings()[pendingBinding]);$('binding-status').textContent='Binding saved.';pendingBinding=null;
 }
-function activityMarkup(a){return `<section class="activity" id="activity"><p class="eyebrow">OPTIONAL HANDS-ON CHAPTER</p><h3>${esc(a.title)}</h3><p>${esc(a.instructions)}</p><div id="activity-content"></div><p class="activity-status" id="activity-status" role="status"></p><button class="subtle-button" id="skip-activity">Read on without the activity</button></section>`;}
+function activityMarkup(a){if(a.type==='neighborhood')return `<section class="interwar-entry" id="activity"><p class="eyebrow">A PLAYABLE CIVILIAN CHAPTER · 1926 / 1930</p><h3>${esc(a.title)}</h3><p>${esc(a.instructions)}</p><div class="interwar-entry-actions"><button class="button primary" id="start-neighborhood">${state.interwarEpisodes?.[chapter.id]?.phase==='complete'?'Walk the visits again':state.interwarEpisodes?.[chapter.id]?'Return to your visit':'Step into the district'} →</button><button class="subtle-button" id="skip-activity">Read on without the walk</button></div><p class="activity-status" id="activity-status" role="status">${state.interwarEpisodes?.[chapter.id]?.phase==='complete'?'Both visits are recorded. Your personal choice below remains separate.':''}</p></section>`;return `<section class="activity" id="activity"><p class="eyebrow">OPTIONAL HANDS-ON CHAPTER</p><h3>${esc(a.title)}</h3><p>${esc(a.instructions)}</p><div id="activity-content"></div><p class="activity-status" id="activity-status" role="status"></p><button class="subtle-button" id="skip-activity">Read on without the activity</button></section>`;}
 function bindActivity(a){
+  if(a.type==='neighborhood'){$('start-neighborhood').onclick=()=>startInterwar(state.interwarEpisodes?.[chapter.id]?.phase==='complete');$('skip-activity').onclick=()=>{activityFinished=true;$('activity-status').textContent='Continue through the chapter at your own pace. The walk remains available.';document.getElementById('decision-area')?.scrollIntoView({block:'start',behavior:settings.reducedMotion?'instant':'smooth'});};return;}
   if(activityFinished){$('activity-content').innerHTML='<p>The activity is complete. You can continue when ready.</p>';return;}
   $('skip-activity').onclick=()=>{clearActivity();activityFinished=true;$('activity-content').innerHTML='<p>The story and historical notes remain available in full.</p>';$('activity-status').textContent='Activity set aside.';$('skip-activity').hidden=true;};
   if(a.type==='signal')renderSignal(a);else if(a.type==='press')renderPress(a);else if(a.type==='ration')renderRation(a);else{$('activity-content').textContent='Take your time with the evidence, then continue.';}
@@ -326,6 +362,7 @@ function renderRation(a){
 }
 
 $('home-link').onclick=e=>{e.preventDefault();showHome();};
+$('interwar-preview').onclick=()=>{startChapter(CHAPTERS.findIndex(c=>c.id==='years-between'),true);state.interwarEpisodes||={};if(interwarPreview&&interwarPreview.phase!=='complete')state.interwarEpisodes[chapter.id]=interwarPreview;else delete state.interwarEpisodes[chapter.id];startInterwar();};
 $('about-story').onclick=()=>{unlock();openAbout();};
 for(const btn of document.querySelectorAll('[data-open]'))btn.onclick=()=>{unlock();if(btn.dataset.open==='campaign')openCampaign();else if(btn.dataset.open==='journal')openJournal();else openSettings();};
 $('pause-button').onclick=openPause;$('orders-button').onclick=openOrders;$('journal-button').onclick=()=>openJournal();$('close-dialog').onclick=()=>closeDialog();
@@ -341,16 +378,17 @@ window.addEventListener('keydown',event=>{
   else next=(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
   event.preventDefault();buttons[next]?.focus();
 });
-window.addEventListener('resize',()=>{if(screen==='game'){game.resize();game.render();}else if(screen==='home')opening.resize();else narrativePlayer?.resize();});
+window.addEventListener('resize',()=>{if(screen==='game'){game.resize();game.render();}else if(screen==='civilian')interwarScene?.resize();else if(screen==='home')opening.resize();else narrativePlayer?.resize();});
 if(typeof ResizeObserver!=='undefined'){
   new ResizeObserver(()=>{if(screen==='home')opening.resize();}).observe($('home-screen'));
   new ResizeObserver(()=>{if(screen==='game'){game.resize();game.render();}}).observe($('game-screen'));
+  new ResizeObserver(()=>{if(screen==='civilian')interwarScene?.resize();}).observe($('civilian-screen'));
 }
-window.visualViewport?.addEventListener('resize',()=>{if(screen==='game'){game.resize();game.render();}});
+window.visualViewport?.addEventListener('resize',()=>{if(screen==='game'){game.resize();game.render();}else if(screen==='civilian')interwarScene?.resize();});
 document.fonts?.ready.then(()=>{if(screen==='home')opening.resize();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){audio.pause(true);if(screen==='game'&&!$('overlay').open)openPause();}else if(!$('overlay').open)audio.pause(false);});
-window.addEventListener('blur',()=>{if(screen==='game'&&!$('overlay').open)openPause();});
-window.addEventListener('error',event=>{console.error('Reckoning runtime error:',event.error||event.message);if(screen==='game'){input.setEnabled(false);game.pause(true);}toast('An error interrupted this view. Your chapter checkpoint is saved; reload to resume.');});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){audio.pause(true);if(screen==='civilian'&&interwarScene)saveInterwar(interwarScene.checkpoint(),true);if(['game','civilian'].includes(screen)&&!$('overlay').open)openPause();}else if(!$('overlay').open){if(screen==='civilian')interwarScene?.setActive(true);else audio.pause(false);}});
+window.addEventListener('blur',()=>{if(['game','civilian'].includes(screen)&&!$('overlay').open)openPause();});
+window.addEventListener('error',event=>{console.error('Reckoning runtime error:',event.error||event.message);if(screen==='game'){input.setEnabled(false);game.pause(true);}else if(screen==='civilian')interwarScene?.setActive(false);toast('An error interrupted this view. Your chapter checkpoint is saved; reload to resume.');});
 applySettings();showHome();requestAnimationFrame(frame);
 // Read-only diagnostics for smoke checks; no campaign or combat mutation API is exposed.
 window.__reckoning=Object.freeze({version:CAMPAIGN_META.version||'1.0.0',getSnapshot:()=>({screen,chapterId:chapter?.id||null,chapterIndex:state.chapterIndex,previewMode,dialog:dialogView,flags:{...state.flags},decisionCount:state.decisions.length,completed:[...state.completed],settings:{...settings},combat:game.getSnapshot()})});

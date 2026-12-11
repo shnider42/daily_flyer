@@ -1,1 +1,18 @@
-{"name":"The Long Reckoning","version":"1.4.0","date":"2026-12-10","status":"first playable","chapters":22,"combatScenarios":10,"missionVariants":14,"players":"single-player","opening":"animated-dugout","squad":"earned-command","audio":"recorded-rifles-and-layered-artillery","wwi":"rolling-bombardments","story":"staged-1918-1938","mobileHud":"compact-orders","artillery":"unmarked-impact"}
+{
+  "name": "The Long Reckoning",
+  "version": "1.5.0-preview.1",
+  "date": "2026-12-11",
+  "status": "interwar preview",
+  "chapters": 22,
+  "combatScenarios": 10,
+  "missionVariants": 14,
+  "players": "single-player",
+  "opening": "animated-dugout",
+  "squad": "earned-command",
+  "audio": "recorded-rifles-and-layered-artillery",
+  "wwi": "rolling-bombardments",
+  "story": "staged-1918-1938",
+  "mobileHud": "compact-orders",
+  "artillery": "unmarked-impact",
+  "interwar": "walkable-district-1926-1930"
+}

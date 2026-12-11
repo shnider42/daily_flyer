@@ -1,6 +1,6 @@
 # Campaign direction: civilian life, readiness and the next war
 
-Status: durable direction and a provisional design proposal. This document does not implement interwar exploration, new WWII systems or multiplayer. It supplements [campaign staging](campaign-staging.md) and the [continuing co-op campaign](co-op-campaign.md). The current authored chapters and save decisions in [campaign.mjs](../public/campaign.mjs) remain the continuity reference.
+Status: durable direction and a provisional design proposal. The first two-visit neighborhood slice is implemented on the separate 1.5.0 preview branch; see [the preview guide](interwar-preview.md). The broader interwar district, new WWII systems and multiplayer remain future work. This document supplements [campaign staging](campaign-staging.md) and the [continuing co-op campaign](co-op-campaign.md). The current authored chapters and save decisions in [campaign.mjs](../public/campaign.mjs) remain the continuity reference.
 
 ## What the user has established
 
@@ -94,7 +94,7 @@ Effects budgets must be shared across systems. A tank, damaged building and arti
 
 ## Next slice and questions that remain open
 
-**Recommended first slice:** one workshop, courtyard, street and customer interior, supporting the ordinary repair from “Lights in the windows.” Include walking, conversation, one spatial repair, a quiet completion, an optional interruption, a dated revisit and a narrative-only route. Establish the district's everyday appeal before adding more dangerous situations. Keep the existing decisions and sources available throughout.
+**Current preview slice:** one workshop, courtyard, street and customer interior, supporting “Lights in the windows.” Walking, conversation, a spatial lamp puzzle, quiet completion, optional delivery inquiry and a dated revisit are implemented. The existing chapter remains the reading route and retains the 1932 decision and historical sources. Playtest the ordinary work and revisiting the district before expanding it or adding more dangerous situations.
 
 Questions to settle before expanding that slice, without blocking current WWI/HUD work:
 

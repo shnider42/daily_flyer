@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#171b18">
   <meta name="description" content="The Long Reckoning — a historical fiction campaign through 1918–1945. Tactical combat, personal choices, propaganda and the historical record. A Daily Flyer game.">
-  <title>The Long Reckoning · Daily Flyer</title>
+  <title>The Long Reckoning · Neighborhood preview</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./opening.css">
   <link rel="stylesheet" href="./story.css">
   <link rel="stylesheet" href="./battle-hud.css">
+  <link rel="stylesheet" href="./interwar.css">
   <link rel="preload" href="./fonts/open-sans-condensed-bold.woff" as="font" type="font/woff" crossorigin>
   <script type="module" src="./app.mjs"></script>
 </head>
@@ -36,6 +37,7 @@
             <div class="title-secondary">
               <button class="menu-item" id="new-button" hidden>New campaign</button>
               <button class="menu-item" data-open="campaign">Chapter select</button>
+              <button class="menu-item menu-preview" id="interwar-preview">Walk the neighborhood · preview</button>
               <button class="menu-item" data-open="journal">Journal</button>
               <button class="menu-item" data-open="settings">Settings</button>
               <button class="menu-item menu-about" id="about-story">About this story</button>
@@ -46,6 +48,7 @@
       </section>
       <section id="chapter-screen" class="screen chapter-screen" hidden></section>
       <section id="debrief-screen" class="screen debrief-screen" hidden></section>
+      <section id="civilian-screen" class="screen civilian-screen" hidden aria-label="Civilian neighborhood visit"></section>
       <section id="game-screen" class="screen game-screen" hidden aria-label="Combat mission">
         <canvas id="battlefield" tabindex="0" aria-label="Top-down battlefield. Use the controls described in the briefing. Pause to read the journal or use the story route."></canvas>
         <div class="game-vignette" aria-hidden="true"></div>

@@ -1,18 +1,22 @@
+import { normalizeInterwarCheckpoint } from './interwar-model.mjs';
 export const SAVE_KEY='dfe-reckoning-campaign-v1';
 export const SETTINGS_KEY='dfe-reckoning-settings-v1';
+export const INTERWAR_PREVIEW_KEY='dfe-reckoning-neighborhood-preview-v1';
 export const DEFAULT_SETTINGS=Object.freeze({difficulty:'story',volume:.48,muted:false,touchOpacity:.38,touchScale:1,leftHanded:false,aimSensitivity:.65,reducedMotion:false,showTouch:false,textSize:1});
-export function freshCampaign(){return {version:1,chapterIndex:0,phase:'reading',completed:[],flags:{},decisions:[],encounters:[],visited:[],storyPositions:{},finished:false,startedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};}
+export function freshCampaign(){return {version:1,chapterIndex:0,phase:'reading',completed:[],flags:{},decisions:[],encounters:[],visited:[],storyPositions:{},interwarEpisodes:{},finished:false,startedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};}
 export function normalizeSave(raw,chapterCount=30){
   if(!raw||raw.version!==1||typeof raw!=='object')return null;
   const s=freshCampaign();
   s.chapterIndex=Math.max(0,Math.min(chapterCount-1,Number.isInteger(raw.chapterIndex)?raw.chapterIndex:0));
-  s.phase=['reading','combat','debrief','ending'].includes(raw.phase)?raw.phase:'reading';
+  s.phase=['reading','combat','debrief','ending','civilian'].includes(raw.phase)?raw.phase:'reading';
   s.flags=Object.fromEntries(Object.entries(raw.flags&&typeof raw.flags==='object'?raw.flags:{}).filter(([k,v])=>/^[a-zA-Z0-9_]{1,60}$/.test(k)&&['string','boolean','number'].includes(typeof v)));
   s.completed=[...new Set(Array.isArray(raw.completed)?raw.completed.filter(x=>typeof x==='string').slice(0,100):[])];
   s.visited=[...new Set(Array.isArray(raw.visited)?raw.visited.filter(x=>typeof x==='string').slice(0,100):[])];
   s.decisions=Array.isArray(raw.decisions)?raw.decisions.filter(d=>d&&typeof d.chapterId==='string'&&typeof d.optionId==='string'&&typeof d.label==='string').slice(-100):[];
   s.encounters=Array.isArray(raw.encounters)?raw.encounters.filter(d=>d&&typeof d.chapterId==='string').slice(-100):[];
   s.storyPositions=Object.fromEntries(Object.entries(raw.storyPositions&&typeof raw.storyPositions==='object'?raw.storyPositions:{}).filter(([key,value])=>/^[a-z0-9-]+:(intro|aftermath)$/.test(key)&&Number.isInteger(value)&&value>=0&&value<100).slice(0,100));
+  const episode=normalizeInterwarCheckpoint(raw.interwarEpisodes?.['years-between']);
+  if(episode)s.interwarEpisodes['years-between']=episode;
   s.finished=raw.finished===true;
   s.startedAt=typeof raw.startedAt==='string'?raw.startedAt:s.startedAt;
   s.updatedAt=typeof raw.updatedAt==='string'?raw.updatedAt:s.updatedAt;
@@ -20,6 +24,8 @@ export function normalizeSave(raw,chapterCount=30){
 }
 export function readSave(storage,chapterCount){try{return normalizeSave(JSON.parse(storage.getItem(SAVE_KEY)),chapterCount)}catch{return null}}
 export function writeSave(storage,state){try{state.updatedAt=new Date().toISOString();storage.setItem(SAVE_KEY,JSON.stringify(state));return true}catch{return false}}
+export function readInterwarPreview(storage){try{return normalizeInterwarCheckpoint(JSON.parse(storage.getItem(INTERWAR_PREVIEW_KEY)))}catch{return null}}
+export function writeInterwarPreview(storage,checkpoint){const clean=normalizeInterwarCheckpoint(checkpoint);if(!clean)return false;try{storage.setItem(INTERWAR_PREVIEW_KEY,JSON.stringify(clean));return true}catch{return false}}
 export function readSettings(storage){try{const s=JSON.parse(storage.getItem(SETTINGS_KEY));return normalizeSettings(s)}catch{return {...DEFAULT_SETTINGS}}}
 export function normalizeSettings(raw){
   const s={...DEFAULT_SETTINGS};if(!raw||typeof raw!=='object')return s;

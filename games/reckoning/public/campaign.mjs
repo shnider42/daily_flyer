@@ -2,7 +2,7 @@
 // No source text or survivor testimony is presented as invented dialogue.
 export const CAMPAIGN_META = {
   title: 'THE LONG RECKONING',
-  version: '1.4.0',
+  version: '1.5.0-preview.1',
   subtitle: 'A soldier. Two wars. The decisions between them.',
   years: '1918–1945',
   protagonist: 'Karl Adler, born in 1900. A German recruit in 1918, an electrician between the wars, and a reserve signals soldier in 1939.',
@@ -538,8 +538,13 @@ export const CHAPTERS = [
     "act": "between",
     "title": "The years between",
     "location": "Germany · workshop and street",
-    "kind": "story",
+    "kind": "activity",
     "summary": "A lit workshop window. Then fewer customers. Then the table where old comrades meet.",
+    "activity": {
+      "type": "neighborhood",
+      "title": "Lights in the windows",
+      "instructions": "Walk a fictional district in 1926 and return in 1930. Take a repair call from Karl’s workshop, visit the customer, restore a table lamp, and bring the job back to the ledger. An interruption may pass quietly. The later visit brings a changed appointment. Your response to Ernst in 1932 remains separate below."
+    },
     "scenes": [
       {
         "speaker": "Karl",

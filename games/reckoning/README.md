@@ -1,6 +1,8 @@
 # The Long Reckoning
 
-A Daily Flyer historical-fiction campaign through 1918–1945. First playable release: 22 chapters, ten base field actions, fourteen mission variants, three optional activities, and an annotated source archive. Single-player, desktop and touch. Inspired by CHALK's top-down squad format; it uses an independent, modular Canvas 2D implementation.
+A Daily Flyer historical-fiction campaign through 1918–1945. First playable campaign: 22 chapters, ten base field actions, fourteen mission variants, and an annotated source archive. This 1.5.0 preview adds a fourth optional activity: a walkable civilian district visited in 1926 and 1930. Single-player, desktop and touch. Inspired by CHALK's top-down squad format; it uses an independent, modular Canvas 2D implementation.
+
+The interwar preview is developed on `feat/reckoning-interwar-slice` and has a separate Render static site. The established `feat/the-long-reckoning` production branch remains at 1.4.0 while the user tests it. See [the preview guide](docs/interwar-preview.md).
 
 ## Run
 
@@ -30,6 +32,10 @@ The development server listens on `0.0.0.0:4178`, or the `PORT` environment vari
 - `public/state.mjs`: versioned save data, choice ledger, branch flags and settings normalization.
 - `public/app.mjs`: campaign flow, journal, settings, optional activities, field HUD and pause/map UI.
 - `public/battle-hud.mjs` and `public/battle-hud.css`: concise combat cues and the compact phone HUD; full orders open in the paused mission dialog.
+- `public/interwar-model.mjs`: authored district geometry, collision and safe walking routes, the two visits, contact puzzle and normalized local episode checkpoints.
+- `public/interwar-renderer.mjs`: cached timber/brick/cobble illustration, cutaway rooms and furniture, lamp state, civilian sprites and dated environmental changes.
+- `public/interwar-scene.mjs` and `public/interwar.css`: civilian HUD, notes, dialogue, repair presentation, pause and campaign callbacks.
+- `public/civilian-input.mjs`: walking stick, contextual action, keyboard bindings and click/tap destinations, with independent touch ownership and cancellation.
 - `public/narrative-player.mjs`: manual scene navigation, dated aftermaths, transcripts, source access and saved reading positions.
 - `public/story-stage.mjs` and `public/story.css`: nine composed Canvas 2D settings and the responsive scene presentation for 1918–1938.
 - `public/style.css`: responsive reading, game and mobile layouts.
@@ -89,7 +95,7 @@ This release has the complete narrative arc in compressed form. It is a first pl
 
 [A continuing squad campaign](docs/co-op-campaign.md) proposes a three-player co-op structure, including shared progress, reading readiness, character ownership and deliberately authored departure routes. It is a design proposal, not an implemented networking feature.
 
-[Campaign direction](docs/campaign-direction.md) retains the WWI lessons, the future WWII requirements and a provisional playable interwar neighborhood. Those later gameplay systems remain design work.
+[Campaign direction](docs/campaign-direction.md) retains the WWI lessons and future WWII requirements. Its first neighborhood slice is implemented in this preview; the larger district, other civilian assignments, networking, armor and later combat evolution remain design work.
 
 ## Verification
 
