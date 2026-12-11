@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-08",
+  "generated_at": "2026-12-11",
   "latest_change": {
-    "date": "2026-12-08",
-    "label": "Update 2.0 reviewed; post-release reports retained",
-    "url": "https://hellletloose.com/blog/hllv-update-2",
-    "summary": "The December 7 release is incorporated across bugs, features and Catch Up. Foliage aim assist and Garrison XP have explicit fixes; flickering and missing DLSS options still have recent Support reports."
+    "date": "2026-12-11",
+    "label": "Hotfix 2.0.1 released; 2.0.2 remains planned",
+    "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+    "summary": "The December 11 hotfix is reviewed across the tracker. Specific rain, Commander, progression, deployment, DLSS and collision changes are released; PS5 memory/audio stability, Quick Deploy Community Servers and missing Hard Caps remain 2.0.2 targets."
   },
   "method": "Public evidence only. Official acknowledgement, reproduction, a shipped change, and post-fix verification are recorded separately.",
   "issues": [
@@ -291,12 +291,12 @@
       "category": "stability",
       "kind": "issue family",
       "status_key": "monitoring",
-      "status_label": "Improvements released · monitoring",
-      "bottom_line": "Update 2.0 adds memory optimisations and specific console crash fixes. The diverse older crash reports are not all explained or independently verified as resolved.",
+      "status_label": "Earlier improvements; PS5 follow-up planned",
+      "bottom_line": "Earlier scoped crash fixes remain recorded. PS5 audio/memory crashes are still targeted for Hotfix 2.0.2 early in the week of December 14; a release and independent recovery are not yet established.",
       "official_short": "Some PS5 causes identified",
-      "fix_short": "Scoped fixes through Update 2.0",
+      "fix_short": "PS5 follow-up targets 2.0.2",
       "cause_short": "Multiple causes; PS5 memory finding",
-      "last_updated": "2026-12-07",
+      "last_updated": "2026-12-11",
       "scope": [
         "PC",
         "PS5",
@@ -305,7 +305,7 @@
         "multiple hardware configurations"
       ],
       "symptom": "Clients can crash for several distinct reasons, including a documented failure associated with large quantities of blood and decal effects.",
-      "official_position": "Memory work continues into 2027. The listed Series S Motion Blur, PS5 adaptive-trigger and Xbox controller-reconnection failures are specific cases, separate from EAC messages, GeForce Now and other PC crashes.",
+      "official_position": "The December 10 roadmap and December 11 release post explicitly leave PS5 audio/memory stability work for the next hotfix. Other PC, console, EAC and tank-related reports retain their separate evidence.",
       "workaround": "PC: finish shader caching before continuing; reset Video Settings after updating.",
       "known": [
         "Several individual stability problems have been identified.",
@@ -321,7 +321,8 @@
         "Detailed PC reports distinguish captured exceptions from silent process exits; those observations are not a developer diagnosis.",
         "Duplicate participants and posts across crash discussions are not counted as independent confirmations.",
         "November 19: Console memory savings are released to reduce out-of-memory risk; further optimisation remains planned.",
-        "December 7: Further memory reductions and three console settings/controller crash fixes ship; these do not identify every older PC or console crash."
+        "December 7: Further memory reductions and three console settings/controller crash fixes ship; these do not identify every older PC or console crash.",
+        "December 11: The publisher targets PS5 crashes associated with memory and audio for Hotfix 2.0.2 early next week. This is a future target, not a 2.0.1 fix or an explanation for every crash."
       ],
       "unknown": [
         "Remaining crash causes are not fully enumerated.",
@@ -502,6 +503,12 @@
           "event": "Update 2.0 release review",
           "detail": "Further memory reductions and three console settings/controller crash fixes ship; these do not identify every older PC or console crash.",
           "source_url": "https://hellletloose.com/blog/hllv-update-2"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.2 target reviewed",
+          "detail": "The publisher targets PS5 crashes associated with memory and audio for Hotfix 2.0.2 early next week. This is a future target, not a 2.0.1 fix or an explanation for every crash.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
         }
       ],
       "sources": [
@@ -971,9 +978,40 @@
           "authority_checked_at": "2026-12-09T02:38:04Z",
           "source_category": "Team17 Support",
           "claim": "For a GeForce Now crash report, Support directs the player to NVIDIA because it cannot inspect the cloud hardware; this does not establish a game or NVIDIA root cause."
+        },
+        {
+          "type": "plan",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Next Up: Hotfix 2.0.2 / PS5 Stability",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "The publisher targets PS5 crashes associated with memory and audio for Hotfix 2.0.2 early next week. This is a future target, not a 2.0.1 fix or an explanation for every crash.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        },
+        {
+          "type": "plan",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "The Road Ahead | Hell Let Loose: Vietnam Roadmap + U2.0 Hotfix Update",
+          "url": "https://hellletloose.com/blog/hllv-roadmap-u2",
+          "date": "2026-12-10",
+          "source_published_at": "2026-12-10T16:46:37Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137115339",
+          "announcement_id": "1851729137115339",
+          "content_sha256": "c4611466edaa6384df9365dbe72a08ce87aa4c5b9ff92c5fd2f90a2147e98a49",
+          "source_locator": "Hotfix 2.0.1 | Coming 11 December",
+          "claim": "The December 10 publisher update leaves the PS5 audio-cutout/memory-crash issue in continuing work and aims for a further hotfix early the following week."
         }
       ],
-      "last_reviewed": "2026-12-08",
+      "last_reviewed": "2026-12-11",
       "editorial_history": [
         {
           "date": "2026-10-11",
@@ -1171,6 +1209,18 @@
               "Which remaining cases improve after 1.7.1, and when the further planned memory work will release."
             ]
           }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "Update 2.0 adds memory optimisations and specific console crash fixes. The diverse older crash reports are not all explained or independently verified as resolved.",
+            "status_label": "Improvements released · monitoring",
+            "official_position": "Memory work continues into 2027. The listed Series S Motion Blur, PS5 adaptive-trigger and Xbox controller-reconnection failures are specific cases, separate from EAC messages, GeForce Now and other PC crashes.",
+            "fix_short": "Scoped fixes through Update 2.0",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
+          }
         }
       ]
     },
@@ -1181,11 +1231,11 @@
       "kind": "report cluster",
       "status_key": "partial",
       "status_label": "Some map fixes released",
-      "bottom_line": "Update 2.0 adds specific collision repairs across the maps, including incorrect map-centre objects. It does not map every historical fence, net or invisible-obstruction report to a fix.",
+      "bottom_line": "Hotfix 2.0.1 adds launch-map fixes for bullet collision outside visible object models. Exact correspondence to every older fence, furniture or penetration report remains unverified.",
       "official_short": "Two distinct problem areas explained",
-      "fix_short": "Selected map corrections through 2.0",
+      "fix_short": "Selected collision fixes through 2.0.1",
       "cause_short": "Asset collision / wider penetration",
-      "last_updated": "2026-12-07",
+      "last_updated": "2026-12-11",
       "scope": [
         "PC",
         "PS5",
@@ -1193,7 +1243,7 @@
         "map assets"
       ],
       "symptom": "Bullets can be blocked by invisible collision between visible gaps in fences, chairs, tables, and other props.",
-      "official_position": "The November 6 developer explanation separates wrong collision on individual environmental objects from the broader calibre-and-material penetration system. Asset corrections are delivered in batches; further investigation of the wider system is planned for 2027. Patch 1.7’s aggregate map fixes do not identify closure of each older report.",
+      "official_position": "This release documents asset-specific collision repairs. It does not announce completion of the broader calibre-and-material penetration investigation discussed previously.",
       "workaround": null,
       "known": [
         "A specific fence-and-furniture report was received by Team17 Support.",
@@ -1201,7 +1251,8 @@
         "Patch 1.3 documents a broad set of map fixes that includes extended collision.",
         "October 7 release-note review: Records additional collision and misplaced-asset fixes; exact linkage to the older prop reports is not stated.",
         "November 6: the publisher distinguishes asset-specific collision defects from the wider bullet-penetration system.",
-        "December 7: The publisher lists map-centre object/collision corrections, decorative vehicle collision fixes and specific map geometry repairs."
+        "December 7: The publisher lists map-centre object/collision corrections, decorative vehicle collision fixes and specific map geometry repairs.",
+        "December 11: Hotfix 2.0.1 corrects bullet collision extending beyond several object models on the launch maps. The objects are not enumerated; wider penetration behavior and all older reports are not closed."
       ],
       "unknown": [
         "A support response is not proof that developers reproduced the exact report.",
@@ -1264,6 +1315,12 @@
           "event": "Update 2.0 release review",
           "detail": "The publisher lists map-centre object/collision corrections, decorative vehicle collision fixes and specific map geometry repairs.",
           "source_url": "https://hellletloose.com/blog/hllv-update-2"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.1 release reviewed",
+          "detail": "Hotfix 2.0.1 corrects bullet collision extending beyond several object models on the launch maps. The objects are not enumerated; wider penetration behavior and all older reports are not closed.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
         }
       ],
       "sources": [
@@ -1393,9 +1450,26 @@
           "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
           "source_locator": "Maps & Environments",
           "claim": "The publisher lists map-centre object/collision corrections, decorative vehicle collision fixes and specific map geometry repairs."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements / bullet collision",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 corrects bullet collision extending beyond several object models on the launch maps. The objects are not enumerated; wider penetration behavior and all older reports are not closed.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
         }
       ],
-      "last_reviewed": "2026-12-08",
+      "last_reviewed": "2026-12-11",
       "editorial_history": [
         {
           "date": "2026-10-21",
@@ -1452,6 +1526,17 @@
             "fix_short": "Asset fixes released; broader work planned",
             "last_reviewed": "2026-11-09",
             "last_updated": "2026-11-06"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "Update 2.0 adds specific collision repairs across the maps, including incorrect map-centre objects. It does not map every historical fence, net or invisible-obstruction report to a fix.",
+            "fix_short": "Selected map corrections through 2.0",
+            "official_position": "The November 6 developer explanation separates wrong collision on individual environmental objects from the broader calibre-and-material penetration system. Asset corrections are delivered in batches; further investigation of the wider system is planned for 2027. Patch 1.7’s aggregate map fixes do not identify closure of each older report.",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
           }
         }
       ]
@@ -1515,11 +1600,11 @@
       "kind": "visual-quality issue",
       "status_key": "partial",
       "status_label": "Improvements ongoing",
-      "bottom_line": "Update 2.0 improves console image stability and transitions and adds Series S graphics modes. Earlier base-PS5 QSSR and PS5 Pro PSSR remain separate features; universal visual recovery is not established.",
+      "bottom_line": "Hotfix 2.0.1 improves lighting consistency across platforms and settings. Earlier console reconstruction features and Series S graphics modes remain distinct; universal visual or performance recovery is not established.",
       "official_short": "QSSR live; further 2.0 improvements",
-      "fix_short": "Console improvements through 2.0",
+      "fix_short": "Scoped visual work through 2.0.1",
       "cause_short": "Optimization limits",
-      "last_updated": "2026-12-07",
+      "last_updated": "2026-12-11",
       "scope": [
         "PS5",
         "Xbox",
@@ -1537,7 +1622,8 @@
         "November 12: the roadmap lists PS5 QSSR and Xbox FSR 4.1 under undated General Improvements.",
         "November 13: Expression Games confirms QSSR is being added to HLLV in an upcoming update; Sony’s other games have separate release states.",
         "November 19: QSSR ships enabled by default on base PS5; PSSR remains the separate PS5 Pro technology.",
-        "December 7: Memory use, image stability, LOD transitions and pop-in receive improvements; Series S gains separate Quality and Performance modes."
+        "December 7: Memory use, image stability, LOD transitions and pop-in receive improvements; Series S gains separate Quality and Performance modes.",
+        "December 11: The release improves lighting consistency between graphics settings and platforms; it provides no universal performance result or new Xbox FSR release."
       ],
       "unknown": [
         "The remaining symptoms may not all share one cause.",
@@ -1615,6 +1701,12 @@
           "event": "Update 2.0 release review",
           "detail": "Memory use, image stability, LOD transitions and pop-in receive improvements; Series S gains separate Quality and Performance modes.",
           "source_url": "https://hellletloose.com/blog/hllv-update-2"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.1 release reviewed",
+          "detail": "The release improves lighting consistency between graphics settings and platforms; it provides no universal performance result or new Xbox FSR release.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
         }
       ],
       "sources": [
@@ -1797,9 +1889,26 @@
           "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
           "source_locator": "Console Image Quality & Performance",
           "claim": "Memory use, image stability, LOD transitions and pop-in receive improvements; Series S gains separate Quality and Performance modes."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements / lighting",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "The release improves lighting consistency between graphics settings and platforms; it provides no universal performance result or new Xbox FSR release.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
         }
       ],
-      "last_reviewed": "2026-12-08",
+      "last_reviewed": "2026-12-11",
       "editorial_history": [
         {
           "date": "2026-10-11",
@@ -1927,6 +2036,16 @@
           "reason": "Reconcile all current summary fields with the reviewed release; historical assessments retained.",
           "previous": {
             "official_short": "QSSR integration confirmed as upcoming"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "Update 2.0 improves console image stability and transitions and adds Series S graphics modes. Earlier base-PS5 QSSR and PS5 Pro PSSR remain separate features; universal visual recovery is not established.",
+            "fix_short": "Console improvements through 2.0",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
           }
         }
       ]
@@ -7078,11 +7197,11 @@
       "kind": "rendering issue family",
       "status_key": "partial",
       "status_label": "Visual improvements released",
-      "bottom_line": "The wider visual work targeted for 2.0 has now shipped, including LOD transitions and reduced pop-in. Complete resolution of all foliage blur or disappearing cover remains unverified.",
+      "bottom_line": "Hotfix 2.0.1 repairs a small Khe Sanh area with missing vegetation, following the broader 2.0 visual improvements. General foliage blur, LOD and disappearing-cover recovery remains unverified.",
       "official_short": "Developer acknowledged",
-      "fix_short": "Visual improvements through 2.0",
+      "fix_short": "Local vegetation repair in 2.0.1",
       "cause_short": "Not public",
-      "last_updated": "2026-12-07",
+      "last_updated": "2026-12-11",
       "scope": [
         "PC",
         "PS5",
@@ -7100,7 +7219,8 @@
         "A separate October 23 reply acknowledges similar reports after a mixed foliage-quality and terrain-flash follow-up.",
         "November 6: wider visual quality, performance and environmental readability remain active work for Update 2.0.",
         "November 19: Tree-model distance and LOD-transition improvements ship; further vegetation and visual work remains in development for 2.0.",
-        "December 7: The announced 2.0 LOD/HLOD and pop-in improvements are released, alongside map rendering corrections."
+        "December 7: The announced 2.0 LOD/HLOD and pop-in improvements are released, alongside map rendering corrections.",
+        "December 11: The hotfix restores missing vegetation in one small Khe Sanh area and corrects its layout. This local repair does not establish that every distance, blur or disappearing-cover report is resolved."
       ],
       "unknown": [
         "HLLV-056 covers one released correction; the wider rendering issue remains open.",
@@ -7183,6 +7303,18 @@
           "event": "Update 2.0 release review",
           "detail": "The announced 2.0 LOD/HLOD and pop-in improvements are released, alongside map rendering corrections.",
           "source_url": "https://hellletloose.com/blog/hllv-update-2"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.1 release reviewed",
+          "detail": "The hotfix restores missing vegetation in one small Khe Sanh area and corrects its layout. This local repair does not establish that every distance, blur or disappearing-cover report is resolved.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        },
+        {
+          "date": "2026-12-09",
+          "event": "Team17 Support follow-up before Hotfix 2.0.1",
+          "detail": "Support asked for more detail about a report of remaining LOD problems after Update 2.0. The December 9 reply establishes neither reproduction nor a cause or fix; it precedes Hotfix 2.0.1 and does not show failure after that release.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197805684/?ctp=1#c570431182094787362"
         }
       ],
       "sources": [
@@ -7387,9 +7519,41 @@
           "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
           "source_locator": "Console Image Quality & Performance; Maps & Environments",
           "claim": "The announced 2.0 LOD/HLOD and pop-in improvements are released, alongside map rendering corrections."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements / Khe Sanh layout and vegetation",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "The hotfix restores missing vegetation in one small Khe Sanh area and corrects its layout. This local repair does not establish that every distance, blur or disappearing-cover report is resolved.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "After 2.0 still LOD problems — December 9 Support reply",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197805684/?ctp=1#c570431182094787362",
+          "date": "2026-12-09",
+          "source_published_at": "2026-12-09T15:58:52Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reply_id": "570431182094787362",
+          "content_sha256": "dc009f1d26af85a8fd218fb2be33d2defe1570739511081b61fafacdd6f116fa",
+          "source_author_steam_id": "76561199418459134",
+          "authority_checked_at": "2026-12-11T13:55:46Z",
+          "authority_basis": "Reviewed exact staff account ID and current Steam developer badge; Support authority only",
+          "claim": "Support asked for more detail about a report of remaining LOD problems after Update 2.0. The December 9 reply establishes neither reproduction nor a cause or fix; it precedes Hotfix 2.0.1 and does not show failure after that release."
         }
       ],
-      "last_reviewed": "2026-12-08",
+      "last_reviewed": "2026-12-11",
       "editorial_history": [
         {
           "date": "2026-10-11",
@@ -7527,6 +7691,20 @@
             "last_reviewed": "2026-11-26",
             "last_updated": "2026-11-19"
           }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "The wider visual work targeted for 2.0 has now shipped, including LOD transitions and reduced pop-in. Complete resolution of all foliage blur or disappearing cover remains unverified.",
+            "fix_short": "Visual improvements through 2.0",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Added a newly discovered December 9 Support response in its original pre-hotfix chronology. The current release assessment is unchanged."
         }
       ]
     },
@@ -7698,17 +7876,17 @@
       "kind": "search limitation",
       "status_key": "partial",
       "status_label": "Browser improvements released",
-      "bottom_line": "Update 2.0 is live, but its notes do not confirm the previously targeted EOS search-limit workaround. Missing-server coverage remains partial; Quick Deploy and larger favourites are separate changes.",
+      "bottom_line": "Quick Deploy support for Community Servers is now targeted for Hotfix 2.0.2. The older EOS search-result-cap workaround still has no explicit release confirmation in these notes.",
       "official_short": "Search limit identified",
-      "fix_short": "EOS search-limit fix unconfirmed",
+      "fix_short": "EOS cap fix still unconfirmed",
       "cause_short": "EOS returns up to 200 search results",
-      "last_updated": "2026-12-07",
+      "last_updated": "2026-12-11",
       "scope": [
         "Server Browser",
         "community servers"
       ],
       "symptom": "Servers missing from browser results",
-      "official_position": "The earlier 2.0 search-limit target is now historical. Neither Quick Deploy nor increasing favourites to 50 establishes that every server is searchable.",
+      "official_position": "Quick Deploy matching and the server browser result cap are distinct. The early-next-week 2.0.2 target is a plan; missing-server reports are not closed by it.",
       "workaround": "The publisher suggests hiding Official Servers with the filters and saving preferred Community Servers to Favourites while the temporary allocation change rolls out. This is not guaranteed discovery.",
       "known": [
         "The linked official evidence documents this issue.",
@@ -7716,7 +7894,8 @@
         "October 2 announcement: Patch 1.6 expected the following week.",
         "October 7 release-note review: Records fuller-server ordering and a console sort-filter correction; does not confirm removal of the per-search session limit.",
         "November 19: Official Server numbers are temporarily reduced to improve Community Server visibility within the EOS limit of 200 search results; the broader workaround targets 2.0.",
-        "December 7: Favourites capacity and Quick Deploy are released; the 2.0 notes do not explicitly confirm removal of the EOS 200-result search limit."
+        "December 7: Favourites capacity and Quick Deploy are released; the 2.0 notes do not explicitly confirm removal of the EOS 200-result search limit.",
+        "December 11: Community Server support for Quick Deploy is planned for Hotfix 2.0.2. This does not confirm removal of the separately documented EOS search-result limit."
       ],
       "unknown": [
         "Independent discovery coverage after the server-allocation change.",
@@ -7760,6 +7939,12 @@
           "event": "Update 2.0 release review",
           "detail": "Favourites capacity and Quick Deploy are released; the 2.0 notes do not explicitly confirm removal of the EOS 200-result search limit.",
           "source_url": "https://hellletloose.com/blog/hllv-update-2"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.2 target reviewed",
+          "detail": "Community Server support for Quick Deploy is planned for Hotfix 2.0.2. This does not confirm removal of the separately documented EOS search-result limit.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
         }
       ],
       "sources": [
@@ -7882,9 +8067,26 @@
           "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
           "source_locator": "Other Notable Updates / Server Favorites; Quick Deploy (scope comparison)",
           "claim": "Favourites capacity and Quick Deploy are released; the 2.0 notes do not explicitly confirm removal of the EOS 200-result search limit."
+        },
+        {
+          "type": "plan",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Next Up: Hotfix 2.0.2 / Quick Deploy",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Community Server support for Quick Deploy is planned for Hotfix 2.0.2. This does not confirm removal of the separately documented EOS search-result limit.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
         }
       ],
-      "last_reviewed": "2026-12-08",
+      "last_reviewed": "2026-12-11",
       "editorial_history": [
         {
           "date": "2026-10-16",
@@ -7938,6 +8140,17 @@
               "The final 2.0 workaround and its release day."
             ]
           }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "Update 2.0 is live, but its notes do not confirm the previously targeted EOS search-limit workaround. Missing-server coverage remains partial; Quick Deploy and larger favourites are separate changes.",
+            "official_position": "The earlier 2.0 search-limit target is now historical. Neither Quick Deploy nor increasing favourites to 50 establishes that every server is searchable.",
+            "fix_short": "EOS search-limit fix unconfirmed",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
+          }
         }
       ]
     },
@@ -7948,17 +8161,17 @@
       "kind": "settings activation defect",
       "status_key": "investigating",
       "status_label": "Fix in development · no release date",
-      "bottom_line": "Update 2.0 fixes a DLSS/FSR reconstruction startup case. It does not explicitly confirm the separately tracked NVIDIA Frame Generation reactivation defect is resolved.",
+      "bottom_line": "Hotfix 2.0.1 adds a DLSS startup correction. The separately tracked Frame Generation reapplication defect still has no explicit matching release confirmation.",
       "official_short": "Developer confirms work in progress",
-      "fix_short": "Related reconstruction fix; FG unconfirmed",
+      "fix_short": "DLSS startup fix; FG scope unconfirmed",
       "cause_short": "Not established for all reports",
-      "last_updated": "2026-12-07",
+      "last_updated": "2026-12-11",
       "scope": [
         "PC",
         "NVIDIA"
       ],
       "symptom": "DLSS Frame Generation needs reapplying",
-      "official_position": "Reconstruction/upscaling and Frame Generation must not be treated as interchangeable. The November 6 development statement remains the latest specific Frame Generation commitment.",
+      "official_position": "The new startup edge case and 2.0 reconstruction fix must remain separate from Frame Generation reactivation. No independent outcome test or universal NVIDIA settings recovery is recorded.",
       "workaround": "Reapply the selected Frame Generation setting.",
       "known": [
         "The linked official evidence documents this issue.",
@@ -7966,7 +8179,8 @@
         "October 7 release-note review: The reviewed final changelog does not explicitly confirm the earlier DLSS Frame Generation reapplication target.",
         "October 9 follow-up: A candidate for DLSS quality options missing during startup is under validation. The post discusses that related symptom alongside Frame Generation reports, but does not confirm a released fix for the older reapplication complaint.",
         "November 6: the developer explicitly groups these NVIDIA reports in a fix effort targeting an update in 2026, without a committed date.",
-        "December 7: DLSS/FSR image reconstruction failing to engage at boot is corrected; NVIDIA Frame Generation is not explicitly identified in that release statement."
+        "December 7: DLSS/FSR image reconstruction failing to engage at boot is corrected; NVIDIA Frame Generation is not explicitly identified in that release statement.",
+        "December 11: Hotfix 2.0.1 fixes a DLSS initialisation edge case at game startup. The release does not identify NVIDIA Frame Generation reactivation as the fixed behavior."
       ],
       "unknown": [
         "Exact affected configurations and independent verification are not recorded.",
@@ -8023,6 +8237,12 @@
           "event": "Update 2.0 release review",
           "detail": "DLSS/FSR image reconstruction failing to engage at boot is corrected; NVIDIA Frame Generation is not explicitly identified in that release statement.",
           "source_url": "https://hellletloose.com/blog/hllv-update-2"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.1 release reviewed",
+          "detail": "Hotfix 2.0.1 fixes a DLSS initialisation edge case at game startup. The release does not identify NVIDIA Frame Generation reactivation as the fixed behavior.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
         }
       ],
       "sources": [
@@ -8164,9 +8384,26 @@
           "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
           "source_locator": "Key Fixes / Image Reconstruction",
           "claim": "DLSS/FSR image reconstruction failing to engage at boot is corrected; NVIDIA Frame Generation is not explicitly identified in that release statement."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements / DLSS startup edge case",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 fixes a DLSS initialisation edge case at game startup. The release does not identify NVIDIA Frame Generation reactivation as the fixed behavior.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
         }
       ],
-      "last_reviewed": "2026-12-08",
+      "last_reviewed": "2026-12-11",
       "editorial_history": [
         {
           "date": "2026-10-11",
@@ -8249,6 +8486,17 @@
             "fix_short": "Targeting 2026; no firm date",
             "last_reviewed": "2026-11-18",
             "last_updated": "2026-11-12"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "Update 2.0 fixes a DLSS/FSR reconstruction startup case. It does not explicitly confirm the separately tracked NVIDIA Frame Generation reactivation defect is resolved.",
+            "official_position": "Reconstruction/upscaling and Frame Generation must not be treated as interchangeable. The November 6 development statement remains the latest specific Frame Generation commitment.",
+            "fix_short": "Related reconstruction fix; FG unconfirmed",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
           }
         }
       ]
@@ -9775,26 +10023,27 @@
       "category": "graphics",
       "kind": "multiple initialization/configuration cases",
       "status_key": "investigating",
-      "status_label": "Fix in development; scoped workarounds",
-      "bottom_line": "A December 7 Support reply confirms missing DLSS options remain under investigation after Update 2.0. The reconstruction startup fix does not close every missing-menu case.",
+      "status_label": "Startup fix documented; menu scope unverified",
+      "bottom_line": "Hotfix 2.0.1 fixes a DLSS startup edge case. Its correspondence to every missing-options or hybrid-laptop report is not established; the earlier Support evidence remains available.",
       "official_short": "Developer confirms work in progress",
-      "fix_short": "Missing options still investigated",
+      "fix_short": "2.0.1 startup fix; menu cases unverified",
       "cause_short": "Not established for all reports",
-      "last_updated": "2026-12-07",
-      "last_reviewed": "2026-12-08",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
       "scope": [
         "PC",
         "NVIDIA",
         "hybrid laptops"
       ],
       "symptom": "DLSS choices may be missing; absent quality settings and an entirely missing upscaler can represent different cases.",
-      "official_position": "Support still describes a definitive solution as work in progress. File verification and checking NVIDIA App overrides are suggested troubleshooting, not a confirmed general fix.",
+      "official_position": "A new release statement supersedes an investigation-only view of DLSS startup generally, but does not identify all missing-menu cases. Independent testing and a universal workaround remain unrecorded.",
       "workaround": "Support suggests verifying game files and checking NVIDIA App DLSS overrides are set to use the application setting. These are case-specific troubleshooting steps with no verified general outcome. Earlier hybrid-laptop GPU-selection evidence remains in history.",
       "known": [
         "The October 9 publisher update describes a startup-timing candidate under validation.",
         "One October 10 player reports recovery after selecting the NVIDIA GPU for the game executable in Windows.",
         "November 6: disappearing DLSS menu options are explicitly included in a fix effort targeting an update in 2026.",
-        "December 7: The startup reconstruction correction is distinct from all missing-menu-option configurations."
+        "December 7: The startup reconstruction correction is distinct from all missing-menu-option configurations.",
+        "December 11: The hotfix fixes an edge case preventing DLSS initialisation at startup. It does not specify all missing-menu configurations or establish recovery for the December 7 Support report."
       ],
       "unknown": [
         "The player workaround does not verify the publisher candidate.",
@@ -9843,6 +10092,12 @@
           "event": "Team17 Support follow-up",
           "detail": "December 7 Support confirms further missing-DLSS reports and escalation, with a definitive solution still in progress; file verification and checking NVIDIA App overrides are troubleshooting suggestions.",
           "source_url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197712572/?ctp=1#c572682671197715905"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.1 release reviewed",
+          "detail": "The hotfix fixes an edge case preventing DLSS initialisation at startup. It does not specify all missing-menu configurations or establish recovery for the December 7 Support report.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
         }
       ],
       "sources": [
@@ -9944,6 +10199,23 @@
           "authority_checked_at": "2026-12-09T02:38:04Z",
           "source_category": "Team17 Support",
           "claim": "December 7 Support confirms further missing-DLSS reports and escalation, with a definitive solution still in progress; file verification and checking NVIDIA App overrides are troubleshooting suggestions."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements / DLSS startup edge case",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "The hotfix fixes an edge case preventing DLSS initialisation at startup. It does not specify all missing-menu configurations or establish recovery for the December 7 Support report.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
         }
       ],
       "editorial_history": [
@@ -10007,6 +10279,18 @@
           "reason": "Reviewed public Support reply; diagnosis and player outcomes remain qualified.",
           "previous": {
             "workaround": "Hybrid laptops only: check the GPU selected for the game under Windows Settings > System > Display > Graphics. One player reports success. Do not disable the integrated display adapter as a routine fix."
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "A December 7 Support reply confirms missing DLSS options remain under investigation after Update 2.0. The reconstruction startup fix does not close every missing-menu case.",
+            "status_label": "Fix in development; scoped workarounds",
+            "official_position": "Support still describes a definitive solution as work in progress. File verification and checking NVIDIA App overrides are suggested troubleshooting, not a confirmed general fix.",
+            "fix_short": "Missing options still investigated",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
           }
         }
       ]
@@ -10549,22 +10833,23 @@
       "kind": "settings persistence report",
       "status_key": "reported",
       "status_label": "Mixed-thread Support acknowledgement",
-      "bottom_line": "Update 2.0 fixes a startup reconstruction case and an options-dialog action. General video settings failing to persist after restart remain unconfirmed as resolved.",
+      "bottom_line": "Hotfix 2.0.1 adds a DLSS startup correction. General video settings failing to persist across restarts remain unconfirmed as resolved.",
       "official_short": "Support replied to mixed report",
       "fix_short": "None confirmed for this report",
       "cause_short": "Not established",
-      "last_updated": "2026-12-07",
-      "last_reviewed": "2026-12-08",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
       "scope": [
         "Video settings",
         "Restart persistence"
       ],
       "symptom": "The opening post reports video settings not persisting after a game restart, without identifying particular settings or a platform.",
-      "official_position": "The October 19 Support response and historical unsaved-options warning remain recorded. Update 2.0 fixes reconstruction startup and the options-dialog Back action; neither is a general video-setting persistence guarantee.",
+      "official_position": "Startup activation and saved settings are separate behaviors. Neither the 2.0 nor 2.0.1 text establishes that this broad persistence report has a matching released fix.",
       "workaround": null,
       "known": [
         "The same post also requests map and menu changes; the response is not a commitment to implement those requests.",
-        "December 7: Startup reconstruction reapplication and an options-dialog Back action are fixed; general saved video-setting persistence is not confirmed."
+        "December 7: Startup reconstruction reapplication and an options-dialog Back action are fixed; general saved video-setting persistence is not confirmed.",
+        "December 11: The DLSS initialisation fix is not a stated general video-settings persistence fix."
       ],
       "unknown": [
         "Which settings and platforms are affected.",
@@ -10589,6 +10874,12 @@
           "event": "Update 2.0 release review",
           "detail": "Startup reconstruction reapplication and an options-dialog Back action are fixed; general saved video-setting persistence is not confirmed.",
           "source_url": "https://hellletloose.com/blog/hllv-update-2"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.1 release reviewed",
+          "detail": "The DLSS initialisation fix is not a stated general video-settings persistence fix.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
         }
       ],
       "sources": [
@@ -10634,6 +10925,23 @@
           "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
           "source_locator": "Key Fixes / Image Reconstruction; UI, HUD & Settings",
           "claim": "Startup reconstruction reapplication and an options-dialog Back action are fixed; general saved video-setting persistence is not confirmed."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements / DLSS startup edge case (scope comparison)",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "The DLSS initialisation fix is not a stated general video-settings persistence fix.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
         }
       ],
       "editorial_history": [
@@ -10659,6 +10967,16 @@
           "reason": "Clarify the date and scope of earlier statements after the 2.0 review.",
           "previous": {
             "official_position": "The October 19 mixed Support response remains the acknowledgement basis. The new warning is a separate interface behavior, with no itemized persistence finding."
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "Update 2.0 fixes a startup reconstruction case and an options-dialog action. General video settings failing to persist after restart remain unconfirmed as resolved.",
+            "official_position": "The October 19 Support response and historical unsaved-options warning remain recorded. Update 2.0 fixes reconstruction startup and the options-dialog Back action; neither is a general video-setting persistence guarantee.",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
           }
         }
       ]
@@ -11784,7 +12102,7 @@
       "category": "ui",
       "kind": "Tactical Map marker placement report",
       "status_label": "Scoped marker fixes through 2.0",
-      "bottom_line": "Update 2.0 changes gamepad marker controls and fixes menu occlusion by existing markers. The older differently dated placement report is not automatically proven resolved.",
+      "bottom_line": "Hotfix 2.0.1 fixes a separate marker-triggered spawn-list navigation failure. Earlier marker placement and occlusion corrections remain recorded; this report is not universally closed.",
       "scope": [
         "Tactical Map",
         "Overlapping icons and markers"
@@ -11795,7 +12113,8 @@
         "The original report and October 23 diagnostic response were reviewed.",
         "November 6: the developer explicitly describes overlapping-map-element placement work, subject to final testing and validation.",
         "November 19: The hotfix corrects a Patch 1.7 regression blocking placement on existing markers; the original report attributed its onset to 1.6.",
-        "December 7: Gamepad markers move exclusively to the D-pad and existing icons no longer partially cover the Marker Menu."
+        "December 7: Gamepad markers move exclusively to the D-pad and existing icons no longer partially cover the Marker Menu.",
+        "December 11: The release fixes marker placement disabling D-pad navigation of the deployment spawn list, recorded separately as HLLV-153. This is not proof that every earlier overlapping-icon placement report is resolved."
       ],
       "unknown": [
         "Whether the earlier 1.6-attributed report is the same defect.",
@@ -11803,10 +12122,10 @@
       ],
       "status_key": "partial",
       "official_short": "Scoped regression fix documented",
-      "fix_short": "Scoped marker fixes through 2.0",
+      "fix_short": "Related navigation fix in 2.0.1",
       "cause_short": "Not established",
-      "last_updated": "2026-12-07",
-      "last_reviewed": "2026-12-08",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
       "workaround": null,
       "timeline": [
         {
@@ -11838,6 +12157,12 @@
           "event": "Update 2.0 release review",
           "detail": "Gamepad markers move exclusively to the D-pad and existing icons no longer partially cover the Marker Menu.",
           "source_url": "https://hellletloose.com/blog/hllv-update-2"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.1 release reviewed",
+          "detail": "The release fixes marker placement disabling D-pad navigation of the deployment spawn list, recorded separately as HLLV-153. This is not proof that every earlier overlapping-icon placement report is resolved.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
         }
       ],
       "sources": [
@@ -11911,6 +12236,23 @@
           "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
           "source_locator": "Tactical Map",
           "claim": "Gamepad markers move exclusively to the D-pad and existing icons no longer partially cover the Marker Menu."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements / Tactical Map marker and D-pad spawn navigation",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "The release fixes marker placement disabling D-pad navigation of the deployment spawn list, recorded separately as HLLV-153. This is not proof that every earlier overlapping-icon placement report is resolved.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
         }
       ],
       "editorial_history": [
@@ -11999,6 +12341,16 @@
               "Whether the earlier 1.6-attributed report is the same defect.",
               "Independent post-hotfix outcomes and final release of the broader controller-map redesign."
             ]
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "Update 2.0 changes gamepad marker controls and fixes menu occlusion by existing markers. The older differently dated placement report is not automatically proven resolved.",
+            "fix_short": "Scoped marker fixes through 2.0",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
           }
         }
       ]
@@ -13377,25 +13729,26 @@
       "category": "graphics",
       "kind": "release-documented defect",
       "status_key": "shipped",
-      "status_label": "Fix released in Update 2.0",
-      "bottom_line": "Update 2.0 fixes image reconstruction failing to engage at boot and requiring reapplication. Missing DLSS menus and NVIDIA Frame Generation remain separately tracked.",
+      "status_label": "Startup fixes through Hotfix 2.0.1",
+      "bottom_line": "Update 2.0 fixed reconstruction activation at boot; Hotfix 2.0.1 adds a DLSS initialisation edge-case correction. Missing-menu reports and Frame Generation remain separately scoped.",
       "scope": [
         "DLSS / FSR image reconstruction"
       ],
       "symptom": "DLSS or FSR reconstruction fails to engage at startup",
-      "official_position": "Update 2.0 fixes image reconstruction failing to engage at boot and requiring reapplication. Missing DLSS menus and NVIDIA Frame Generation remain separately tracked.",
+      "official_position": "The publisher explicitly documents both released startup changes. This establishes release evidence, not independent recovery for every DLSS/FSR configuration.",
       "known": [
-        "Update 2.0 fixes image reconstruction failing to engage at boot and requiring reapplication. Missing DLSS menus and NVIDIA Frame Generation remain separately tracked."
+        "Update 2.0 fixes image reconstruction failing to engage at boot and requiring reapplication. Missing DLSS menus and NVIDIA Frame Generation remain separately tracked.",
+        "December 11: An additional edge case that prevents DLSS initialisation at game startup is fixed in 2.0.1, following the 2.0 reconstruction correction."
       ],
       "unknown": [
         "Independent gameplay verification is not recorded.",
         "Similar symptoms outside the stated scope require their own evidence."
       ],
       "official_short": "Release documented",
-      "fix_short": "Update 2.0",
+      "fix_short": "Update 2.0 and Hotfix 2.0.1",
       "cause_short": "Mechanism not established by the notes",
-      "last_updated": "2026-12-07",
-      "last_reviewed": "2026-12-08",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
       "workaround": null,
       "timeline": [
         {
@@ -13403,6 +13756,18 @@
           "event": "Update 2.0 release",
           "detail": "Update 2.0 fixes image reconstruction failing to engage at boot and requiring reapplication. Missing DLSS menus and NVIDIA Frame Generation remain separately tracked.",
           "source_url": "https://hellletloose.com/blog/hllv-update-2"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.1 release reviewed",
+          "detail": "An additional edge case that prevents DLSS initialisation at game startup is fixed in 2.0.1, following the 2.0 reconstruction correction.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        },
+        {
+          "date": "2026-12-09",
+          "event": "Team17 Support follow-up before Hotfix 2.0.1",
+          "detail": "Before Hotfix 2.0.1, Support acknowledged similar DLSS startup reports, escalated the matter and added the player’s information. The December 9 reply supplies no diagnosis or outcome verification and is not evidence of failure after the December 11 hotfix.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197701974/?ctp=1#c570431182094788281"
         }
       ],
       "sources": [
@@ -13419,6 +13784,56 @@
           "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
           "source_locator": "Key Fixes / Image Reconstruction",
           "claim": "Update 2.0 fixes image reconstruction failing to engage at boot and requiring reapplication. Missing DLSS menus and NVIDIA Frame Generation remain separately tracked."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements / DLSS startup edge case",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "An additional edge case that prevents DLSS initialisation at game startup is fixed in 2.0.1, following the 2.0 reconstruction correction.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "DLSS settings still bugged — December 9 Support reply",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197701974/?ctp=1#c570431182094788281",
+          "date": "2026-12-09",
+          "source_published_at": "2026-12-09T16:10:28Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reply_id": "570431182094788281",
+          "content_sha256": "76b89a7ab5e35640edc80b37c356c21b8097097fe6ea7aff3008791e95305c4b",
+          "source_author_steam_id": "76561199418459134",
+          "authority_checked_at": "2026-12-11T13:55:46Z",
+          "authority_basis": "Reviewed exact staff account ID and current Steam developer badge; Support authority only",
+          "claim": "Before Hotfix 2.0.1, Support acknowledged similar DLSS startup reports, escalated the matter and added the player’s information. The December 9 reply supplies no diagnosis or outcome verification and is not evidence of failure after the December 11 hotfix."
+        }
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "Update 2.0 fixes image reconstruction failing to engage at boot and requiring reapplication. Missing DLSS menus and NVIDIA Frame Generation remain separately tracked.",
+            "official_position": "Update 2.0 fixes image reconstruction failing to engage at boot and requiring reapplication. Missing DLSS menus and NVIDIA Frame Generation remain separately tracked.",
+            "status_label": "Fix released in Update 2.0",
+            "fix_short": "Update 2.0",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "Added a newly discovered December 9 Support response in its original pre-hotfix chronology. The current release assessment is unchanged."
         }
       ]
     },
@@ -14452,15 +14867,16 @@
       "kind": "public Support-level report",
       "status_key": "reported",
       "status_label": "Reported; outcome unverified",
-      "bottom_line": "A Windows 11 player reports a Smart App Control launch block after 2.0 and questions executable signing. Support suggests troubleshooting, but signing failure, general impact and a fix are not confirmed.",
+      "bottom_line": "Hotfix 2.0.1 includes an unspecified Epic Games Store executable correction. No source connects it to this Windows Smart App Control report; a matching fix and signing diagnosis remain unconfirmed.",
       "scope": [
         "PC",
         "Reported Windows 11 26H2 / Smart App Control"
       ],
       "symptom": "Windows Smart App Control is reported to block launch after 2.0",
-      "official_position": "A Windows 11 player reports a Smart App Control launch block after 2.0 and questions executable signing. Support suggests troubleshooting, but signing failure, general impact and a fix are not confirmed.",
+      "official_position": "The original Support report and its uncertainty remain intact. Storefront, executable signing and Windows security behavior must not be treated as equivalent without explicit evidence.",
       "known": [
-        "A Windows 11 player reports a Smart App Control launch block after 2.0 and questions executable signing. Support suggests troubleshooting, but signing failure, general impact and a fix are not confirmed."
+        "A Windows 11 player reports a Smart App Control launch block after 2.0 and questions executable signing. Support suggests troubleshooting, but signing failure, general impact and a fix are not confirmed.",
+        "December 11: The hotfix mentions an Epic Games Store client-executable correction without describing the mechanism. It does not identify the Windows Smart App Control report or confirm a signing cause."
       ],
       "unknown": [
         "Developer reproduction, root cause and a matching released fix are not established.",
@@ -14469,8 +14885,8 @@
       "official_short": "Support replied",
       "fix_short": "No matching fix confirmed",
       "cause_short": "Unknown",
-      "last_updated": "2026-12-08",
-      "last_reviewed": "2026-12-08",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
       "workaround": null,
       "timeline": [
         {
@@ -14478,6 +14894,12 @@
           "event": "Public Support reply reviewed",
           "detail": "A Windows 11 player reports a Smart App Control launch block after 2.0 and questions executable signing. Support suggests troubleshooting, but signing failure, general impact and a fix are not confirmed.",
           "source_url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197775055/?ctp=1#c572682671197793650"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Hotfix 2.0.1 release reviewed",
+          "detail": "The hotfix mentions an Epic Games Store client-executable correction without describing the mechanism. It does not identify the Windows Smart App Control report or confirm a signing cause.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
         }
       ],
       "sources": [
@@ -14496,6 +14918,35 @@
           "authority_checked_at": "2026-12-09T02:38:04Z",
           "source_category": "Team17 Support",
           "claim": "A Windows 11 player reports a Smart App Control launch block after 2.0 and questions executable signing. Support suggests troubleshooting, but signing failure, general impact and a fix are not confirmed."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements / Epic Games Store executable (scope comparison)",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "The hotfix mentions an Epic Games Store client-executable correction without describing the mechanism. It does not identify the Windows Smart App Control report or confirm a signing cause.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "Hotfix 2.0.1 review; earlier evidence and assessments retained.",
+          "previous": {
+            "bottom_line": "A Windows 11 player reports a Smart App Control launch block after 2.0 and questions executable signing. Support suggests troubleshooting, but signing failure, general impact and a fix are not confirmed.",
+            "official_position": "A Windows 11 player reports a Smart App Control launch block after 2.0 and questions executable signing. Support suggests troubleshooting, but signing failure, general impact and a fix are not confirmed.",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-08"
+          }
         }
       ]
     },
@@ -14552,6 +15003,625 @@
           "claim": "A Linux/Proton user reports an empty server list from November 23. Support states that only Windows is supported and offers limited troubleshooting; no connection to the EOS result cap is established."
         }
       ]
+    },
+    {
+      "id": "HLLV-148",
+      "title": "Khe Sanh rain droplets obstruct the central aiming view",
+      "category": "graphics",
+      "kind": "release-documented visibility adjustment",
+      "status_key": "shipped",
+      "status_label": "Change released in Hotfix 2.0.1",
+      "bottom_line": "Hotfix 2.0.1 reduces central-screen rain-droplet obstruction to improve aiming visibility during heavy rain. The notes describe a visual adjustment, not a change to the map weather system.",
+      "scope": [
+        "Khe Sanh",
+        "Heavy rain / central screen overlay"
+      ],
+      "symptom": "Khe Sanh rain droplets obstruct the central aiming view",
+      "official_position": "Hotfix 2.0.1 reduces central-screen rain-droplet obstruction to improve aiming visibility during heavy rain. The notes describe a visual adjustment, not a change to the map weather system.",
+      "known": [
+        "Hotfix 2.0.1 reduces central-screen rain-droplet obstruction to improve aiming visibility during heavy rain. The notes describe a visual adjustment, not a change to the map weather system."
+      ],
+      "unknown": [
+        "Independent gameplay verification is not recorded.",
+        "Similar symptoms outside the stated scope require their own evidence."
+      ],
+      "official_short": "Release documented",
+      "fix_short": "Hotfix 2.0.1",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Released correction reviewed",
+          "detail": "Hotfix 2.0.1 reduces central-screen rain-droplet obstruction to improve aiming visibility during heavy rain. The notes describe a visual adjustment, not a change to the map weather system.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Khe Sanh Rain",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 reduces central-screen rain-droplet obstruction to improve aiming visibility during heavy rain. The notes describe a visual adjustment, not a change to the map weather system.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ]
+    },
+    {
+      "id": "HLLV-149",
+      "title": "Vehicle Removal leaves path indicators on screen",
+      "category": "ui",
+      "kind": "release-documented defect",
+      "status_key": "shipped",
+      "status_label": "Change released in Hotfix 2.0.1",
+      "bottom_line": "Hotfix 2.0.1 removes path indicators that remained on screen after Vehicle Removal. Other Commander marker or order failures remain separately tracked.",
+      "scope": [
+        "Commander",
+        "Vehicle Removal Order"
+      ],
+      "symptom": "Vehicle Removal leaves path indicators on screen",
+      "official_position": "Hotfix 2.0.1 removes path indicators that remained on screen after Vehicle Removal. Other Commander marker or order failures remain separately tracked.",
+      "known": [
+        "Hotfix 2.0.1 removes path indicators that remained on screen after Vehicle Removal. Other Commander marker or order failures remain separately tracked."
+      ],
+      "unknown": [
+        "Independent gameplay verification is not recorded.",
+        "Similar symptoms outside the stated scope require their own evidence."
+      ],
+      "official_short": "Release documented",
+      "fix_short": "Hotfix 2.0.1",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Released correction reviewed",
+          "detail": "Hotfix 2.0.1 removes path indicators that remained on screen after Vehicle Removal. Other Commander marker or order failures remain separately tracked.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Commander Orders",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 removes path indicators that remained on screen after Vehicle Removal. Other Commander marker or order failures remain separately tracked.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ]
+    },
+    {
+      "id": "HLLV-150",
+      "title": "Offensive attackers can see the enemy Reinforce order",
+      "category": "gameplay",
+      "kind": "release-documented defect",
+      "status_key": "shipped",
+      "status_label": "Change released in Hotfix 2.0.1",
+      "bottom_line": "Hotfix 2.0.1 prevents the attacking Commander in Offensive from seeing the enemy reinforcement order. The correction is specific to that information leak.",
+      "scope": [
+        "Offensive mode",
+        "Attacking Commander"
+      ],
+      "symptom": "Offensive attackers can see the enemy Reinforce order",
+      "official_position": "Hotfix 2.0.1 prevents the attacking Commander in Offensive from seeing the enemy reinforcement order. The correction is specific to that information leak.",
+      "known": [
+        "Hotfix 2.0.1 prevents the attacking Commander in Offensive from seeing the enemy reinforcement order. The correction is specific to that information leak."
+      ],
+      "unknown": [
+        "Independent gameplay verification is not recorded.",
+        "Similar symptoms outside the stated scope require their own evidence."
+      ],
+      "official_short": "Release documented",
+      "fix_short": "Hotfix 2.0.1",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Released correction reviewed",
+          "detail": "Hotfix 2.0.1 prevents the attacking Commander in Offensive from seeing the enemy reinforcement order. The correction is specific to that information leak.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Commander Orders",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 prevents the attacking Commander in Offensive from seeing the enemy reinforcement order. The correction is specific to that information leak.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ]
+    },
+    {
+      "id": "HLLV-151",
+      "title": "Commander Order previews are unclear at low graphics settings",
+      "category": "graphics",
+      "kind": "release-documented preview improvement",
+      "status_key": "shipped",
+      "status_label": "Change released in Hotfix 2.0.1",
+      "bottom_line": "Hotfix 2.0.1 improves Tactical Map previews for Commander Orders at low graphics settings. The publisher does not enumerate every affected preview or setting.",
+      "scope": [
+        "Commander Orders",
+        "Tactical Map / low graphics settings"
+      ],
+      "symptom": "Commander Order previews are unclear at low graphics settings",
+      "official_position": "Hotfix 2.0.1 improves Tactical Map previews for Commander Orders at low graphics settings. The publisher does not enumerate every affected preview or setting.",
+      "known": [
+        "Hotfix 2.0.1 improves Tactical Map previews for Commander Orders at low graphics settings. The publisher does not enumerate every affected preview or setting."
+      ],
+      "unknown": [
+        "Independent gameplay verification is not recorded.",
+        "Similar symptoms outside the stated scope require their own evidence."
+      ],
+      "official_short": "Release documented",
+      "fix_short": "Hotfix 2.0.1",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Released correction reviewed",
+          "detail": "Hotfix 2.0.1 improves Tactical Map previews for Commander Orders at low graphics settings. The publisher does not enumerate every affected preview or setting.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Commander Orders",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 improves Tactical Map previews for Commander Orders at low graphics settings. The publisher does not enumerate every affected preview or setting.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ]
+    },
+    {
+      "id": "HLLV-152",
+      "title": "Existing achievements fail to progress on Khe Sanh",
+      "category": "progression",
+      "kind": "release-documented defect",
+      "status_key": "shipped",
+      "status_label": "Change released in Hotfix 2.0.1",
+      "bottom_line": "Hotfix 2.0.1 corrects existing trophies and achievements failing to progress or unlock on Khe Sanh. General XP, tutorial completion and all progression reports are not covered by this claim.",
+      "scope": [
+        "Khe Sanh",
+        "Existing Trophies and Achievements"
+      ],
+      "symptom": "Existing achievements fail to progress on Khe Sanh",
+      "official_position": "Hotfix 2.0.1 corrects existing trophies and achievements failing to progress or unlock on Khe Sanh. General XP, tutorial completion and all progression reports are not covered by this claim.",
+      "known": [
+        "Hotfix 2.0.1 corrects existing trophies and achievements failing to progress or unlock on Khe Sanh. General XP, tutorial completion and all progression reports are not covered by this claim."
+      ],
+      "unknown": [
+        "Independent gameplay verification is not recorded.",
+        "Similar symptoms outside the stated scope require their own evidence."
+      ],
+      "official_short": "Release documented",
+      "fix_short": "Hotfix 2.0.1",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Released correction reviewed",
+          "detail": "Hotfix 2.0.1 corrects existing trophies and achievements failing to progress or unlock on Khe Sanh. General XP, tutorial completion and all progression reports are not covered by this claim.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 corrects existing trophies and achievements failing to progress or unlock on Khe Sanh. General XP, tutorial completion and all progression reports are not covered by this claim.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ]
+    },
+    {
+      "id": "HLLV-153",
+      "title": "Map marker placement blocks D-pad spawn-list navigation",
+      "category": "controls",
+      "kind": "release-documented defect",
+      "status_key": "shipped",
+      "status_label": "Change released in Hotfix 2.0.1",
+      "bottom_line": "Hotfix 2.0.1 fixes a case where placing a Tactical Map marker disabled D-pad navigation through the deployment spawn list. This is distinct from marker placement being blocked by overlapping icons.",
+      "scope": [
+        "Tactical Map",
+        "Deployment / gamepad D-pad"
+      ],
+      "symptom": "Map marker placement blocks D-pad spawn-list navigation",
+      "official_position": "Hotfix 2.0.1 fixes a case where placing a Tactical Map marker disabled D-pad navigation through the deployment spawn list. This is distinct from marker placement being blocked by overlapping icons.",
+      "known": [
+        "Hotfix 2.0.1 fixes a case where placing a Tactical Map marker disabled D-pad navigation through the deployment spawn list. This is distinct from marker placement being blocked by overlapping icons."
+      ],
+      "unknown": [
+        "Independent gameplay verification is not recorded.",
+        "Similar symptoms outside the stated scope require their own evidence."
+      ],
+      "official_short": "Release documented",
+      "fix_short": "Hotfix 2.0.1",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Released correction reviewed",
+          "detail": "Hotfix 2.0.1 fixes a case where placing a Tactical Map marker disabled D-pad navigation through the deployment spawn list. This is distinct from marker placement being blocked by overlapping icons.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 fixes a case where placing a Tactical Map marker disabled D-pad navigation through the deployment spawn list. This is distinct from marker placement being blocked by overlapping icons.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ]
+    },
+    {
+      "id": "HLLV-154",
+      "title": "Emergency Garrison drop exposes its blueprint to enemies",
+      "category": "gameplay",
+      "kind": "release-documented defect",
+      "status_key": "shipped",
+      "status_label": "Change released in Hotfix 2.0.1",
+      "bottom_line": "Hotfix 2.0.1 hides the white Emergency Garrison deployment blueprint from enemy players. It does not claim that all information about the drop becomes hidden.",
+      "scope": [
+        "Emergency Garrison",
+        "Enemy visibility during drop"
+      ],
+      "symptom": "Emergency Garrison drop exposes its blueprint to enemies",
+      "official_position": "Hotfix 2.0.1 hides the white Emergency Garrison deployment blueprint from enemy players. It does not claim that all information about the drop becomes hidden.",
+      "known": [
+        "Hotfix 2.0.1 hides the white Emergency Garrison deployment blueprint from enemy players. It does not claim that all information about the drop becomes hidden."
+      ],
+      "unknown": [
+        "Independent gameplay verification is not recorded.",
+        "Similar symptoms outside the stated scope require their own evidence."
+      ],
+      "official_short": "Release documented",
+      "fix_short": "Hotfix 2.0.1",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Released correction reviewed",
+          "detail": "Hotfix 2.0.1 hides the white Emergency Garrison deployment blueprint from enemy players. It does not claim that all information about the drop becomes hidden.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 hides the white Emergency Garrison deployment blueprint from enemy players. It does not claim that all information about the drop becomes hidden.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ]
+    },
+    {
+      "id": "HLLV-155",
+      "title": "Emergency Garrison landing traps a player",
+      "category": "map-collision",
+      "kind": "release-documented defect",
+      "status_key": "shipped",
+      "status_label": "Change released in Hotfix 2.0.1",
+      "bottom_line": "Hotfix 2.0.1 prevents players becoming stuck when an Emergency Garrison lands on them. Unrelated spawn-inside-geometry reports remain separate.",
+      "scope": [
+        "Emergency Garrison",
+        "Player beneath landing structure"
+      ],
+      "symptom": "Emergency Garrison landing traps a player",
+      "official_position": "Hotfix 2.0.1 prevents players becoming stuck when an Emergency Garrison lands on them. Unrelated spawn-inside-geometry reports remain separate.",
+      "known": [
+        "Hotfix 2.0.1 prevents players becoming stuck when an Emergency Garrison lands on them. Unrelated spawn-inside-geometry reports remain separate."
+      ],
+      "unknown": [
+        "Independent gameplay verification is not recorded.",
+        "Similar symptoms outside the stated scope require their own evidence."
+      ],
+      "official_short": "Release documented",
+      "fix_short": "Hotfix 2.0.1",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Released correction reviewed",
+          "detail": "Hotfix 2.0.1 prevents players becoming stuck when an Emergency Garrison lands on them. Unrelated spawn-inside-geometry reports remain separate.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 prevents players becoming stuck when an Emergency Garrison lands on them. Unrelated spawn-inside-geometry reports remain separate.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ]
+    },
+    {
+      "id": "HLLV-156",
+      "title": "Epic Games Store client executable has an unspecified defect",
+      "category": "stability",
+      "kind": "release-documented defect",
+      "status_key": "shipped",
+      "status_label": "Change released in Hotfix 2.0.1",
+      "bottom_line": "Hotfix 2.0.1 lists a correction to the Epic Games Store client executable without describing symptoms or mechanism. No connection to Smart App Control, executable signing or EAC is established.",
+      "scope": [
+        "PC",
+        "Epic Games Store client executable"
+      ],
+      "symptom": "Epic Games Store client executable has an unspecified defect",
+      "official_position": "Hotfix 2.0.1 lists a correction to the Epic Games Store client executable without describing symptoms or mechanism. No connection to Smart App Control, executable signing or EAC is established.",
+      "known": [
+        "Hotfix 2.0.1 lists a correction to the Epic Games Store client executable without describing symptoms or mechanism. No connection to Smart App Control, executable signing or EAC is established."
+      ],
+      "unknown": [
+        "The publisher does not identify the executable defect or affected launch behavior.",
+        "Correspondence to any particular player report and independent recovery remain unverified."
+      ],
+      "official_short": "Release documented",
+      "fix_short": "Hotfix 2.0.1",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Released correction reviewed",
+          "detail": "Hotfix 2.0.1 lists a correction to the Epic Games Store client executable without describing symptoms or mechanism. No connection to Smart App Control, executable signing or EAC is established.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Other Fixes & Improvements",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "Hotfix 2.0.1 lists a correction to the Epic Games Store client executable without describing symptoms or mechanism. No connection to Smart App Control, executable signing or EAC is established.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ]
+    },
+    {
+      "id": "HLLV-157",
+      "title": "PS5 audio loss and memory-related crashes remain under investigation",
+      "category": "stability",
+      "kind": "officially acknowledged issue with future fix target",
+      "status_key": "investigating",
+      "status_label": "Hotfix 2.0.2 planned; not released",
+      "bottom_line": "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes.",
+      "scope": [
+        "PS5",
+        "Memory usage / audio-related crashes"
+      ],
+      "symptom": "PS5 audio loss and memory-related crashes remain under investigation",
+      "official_position": "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes.",
+      "known": [
+        "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes."
+      ],
+      "unknown": [
+        "The exact release date and a completed 2.0.2 rollout are not confirmed.",
+        "Independent recovery and correspondence to every PS5 audio or crash report remain unverified."
+      ],
+      "official_short": "Developer target announced",
+      "fix_short": "2.0.2 target: early week of Dec 14",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Future hotfix target reviewed",
+          "detail": "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "plan",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Next Up: Hotfix 2.0.2 / PS5 Stability",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        },
+        {
+          "type": "plan",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "The Road Ahead | Hell Let Loose: Vietnam Roadmap + U2.0 Hotfix Update",
+          "url": "https://hellletloose.com/blog/hllv-roadmap-u2",
+          "date": "2026-12-10",
+          "source_published_at": "2026-12-10T16:46:37Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137115339",
+          "announcement_id": "1851729137115339",
+          "content_sha256": "c4611466edaa6384df9365dbe72a08ce87aa4c5b9ff92c5fd2f90a2147e98a49",
+          "source_locator": "Hotfix 2.0.1 | Coming 11 December",
+          "claim": "The December 10 roadmap leaves PS5 audio cutouts and memory crashes in ongoing work for a further hotfix early the following week."
+        }
+      ]
+    },
+    {
+      "id": "HLLV-158",
+      "title": "Hard Caps do not always appear on original maps",
+      "category": "gameplay",
+      "kind": "officially acknowledged issue with future fix target",
+      "status_key": "investigating",
+      "status_label": "Hotfix 2.0.2 planned; not released",
+      "bottom_line": "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released.",
+      "scope": [
+        "Original launch maps",
+        "Hard Caps"
+      ],
+      "symptom": "Hard Caps do not always appear on original maps",
+      "official_position": "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released.",
+      "known": [
+        "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released."
+      ],
+      "unknown": [
+        "The exact affected maps, conditions and cause are not enumerated.",
+        "A released correction and independent gameplay verification are not recorded."
+      ],
+      "official_short": "Developer target announced",
+      "fix_short": "2.0.2 target: early week of Dec 14",
+      "cause_short": "Mechanism not established by the notes",
+      "last_updated": "2026-12-11",
+      "last_reviewed": "2026-12-11",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-11",
+          "event": "Future hotfix target reviewed",
+          "detail": "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        }
+      ],
+      "sources": [
+        {
+          "type": "plan",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Next Up: Hotfix 2.0.2 / Hard Caps",
+          "publisher_article_id": "536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+          "claim": "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released.",
+          "feed_id": "publisher:536585131244",
+          "source_type": "official_publisher_article"
+        }
+      ]
     }
   ],
   "incidents": [
@@ -14564,7 +15634,7 @@
       "note": "Operational incidents remain separate from game issues until evidence establishes a relationship."
     }
   ],
-  "review_notes": "December 8: Update 2.0 and recent public Support replies reviewed. Released functionality and specific fixes are propagated; historical evidence dates and unresolved adjacent reports are retained. The ledger is selected coverage, not a complete bug catalogue or an independent gameplay test. Earlier review records remain in review_history and reviews/.",
+  "review_notes": "December 11: the complete official Hotfix 2.0.1 article and December 10 roadmap were reviewed. Specific released changes and the future 2.0.2 section remain separate; previous sources, timeline entries and unrelated evidence dates are retained. Selected issue coverage, not independent gameplay testing or a complete reread of all historical reports.",
   "source_link_review": {
     "date": "2026-10-05",
     "repaired_references": 9,
@@ -14631,8 +15701,8 @@
     ],
     "method": "Verified source titles and HTTP responses. The earlier Steam API discovery did not produce replacements because official announcements were returned through external CDN redirects; no guessed URL was published."
   },
-  "page_updated_at": "2026-12-09T02:56:42Z",
-  "review_release": "2026-12-08-update-2-review",
+  "page_updated_at": "2026-12-11T13:57:59Z",
+  "review_release": "2026-12-11-hotfix-issue-review",
   "review_history": [
     {
       "date": "2026-10-07",
@@ -15987,6 +17057,90 @@
         "Unavailable sources and bounded discovery retain visible coverage gaps.",
         "A release note is not universal post-fix verification."
       ]
+    },
+    {
+      "date": "2026-12-11",
+      "review_release": "2026-12-11-hotfix-issue-review",
+      "reviewed_at": "2026-12-11",
+      "page_updated_at": "2026-12-11T13:50:43Z",
+      "base_commit": "213c688eeae69f8e7e5bc0ec701bec30b4ddc87a",
+      "latest_verified_release": {
+        "title": "Hotfix 2.0.1",
+        "date": "2026-12-11"
+      },
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T10:17:25Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+          "source_locator": "Exact article rssBody from publisher page embedded data",
+          "publisher_article_id": "536585131244",
+          "announcement_id": "publisher:536585131244",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body"
+        },
+        {
+          "type": "plan",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "The Road Ahead | Hell Let Loose: Vietnam Roadmap + U2.0 Hotfix Update",
+          "url": "https://hellletloose.com/blog/hllv-roadmap-u2",
+          "date": "2026-12-10",
+          "source_published_at": "2026-12-10T16:46:37Z",
+          "source_reviewed_at": "2026-12-11",
+          "source_reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137115339",
+          "announcement_id": "1851729137115339",
+          "content_sha256": "c4611466edaa6384df9365dbe72a08ce87aa4c5b9ff92c5fd2f90a2147e98a49"
+        }
+      ],
+      "updated_issues": [
+        "HLLV-003",
+        "HLLV-004",
+        "HLLV-006",
+        "HLLV-057",
+        "HLLV-059",
+        "HLLV-060",
+        "HLLV-076",
+        "HLLV-084",
+        "HLLV-105",
+        "HLLV-125",
+        "HLLV-146"
+      ],
+      "new_issues": [
+        "HLLV-148",
+        "HLLV-149",
+        "HLLV-150",
+        "HLLV-151",
+        "HLLV-152",
+        "HLLV-153",
+        "HLLV-154",
+        "HLLV-155",
+        "HLLV-156",
+        "HLLV-157",
+        "HLLV-158"
+      ],
+      "issue_count_before": 147,
+      "issue_count": 158,
+      "independent_gameplay_testing": false,
+      "release_scope": "Official article says 2.0.1 is live on all platforms. Its final section describes 2.0.2 as future work, not released fixes.",
+      "limitations": [
+        "The official Steam feed had not yet listed 2.0.1 when the website article was reviewed; the published full website article supplies release evidence.",
+        "No complete reread of every historical forum post, video or player report.",
+        "No blanket closure of DLSS missing-menu cases, Frame Generation, EOS search limits, crashes, Smart App Control, foliage or collision reports.",
+        "Cosmetic and smaller audio details remain in the release archive; this issue ledger is selected coverage.",
+        "The early week of December 14 is a translation of the December 11 publisher target of early next week, not a promised calendar date."
+      ],
+      "preserved": {
+        "previous_issue_sources": true,
+        "previous_timeline_events": true,
+        "unrelated_issue_records": true,
+        "patch_archive_by_this_migration": true,
+        "private_accounts_submissions_votes": true
+      }
     }
   ],
   "source_access_review": {
@@ -16246,6 +17400,41 @@
     "note": "HTTP accessibility only; no new confirmation or fresh claim review is inferred for older references."
   },
   "patch_notes": [
+    {
+      "id": "hotfix-2-0-1",
+      "title": "Hotfix 2.0.1",
+      "date": "2026-12-11",
+      "date_label": "Live announcement",
+      "scope": "All platforms; individual fixes have platform-specific scope",
+      "headline": "Clearer Khe Sanh rain, Commander and deployment fixes, and another DLSS startup correction.",
+      "highlights": [
+        "Rain droplets obstruct less of the aiming area. Khe Sanh gains missing rain sounds, a local vegetation correction and restored progression for existing achievements.",
+        "Vehicle Removal paths clear correctly; enemy Reinforce orders and Emergency Garrison previews are hidden from the opposing side. Garrison drops no longer trap players underneath.",
+        "Placing a Tactical Map marker no longer blocks D-pad selection of spawn points. The notes also list a scoped DLSS startup fix and an Epic Games Store executable correction.",
+        "Object bullet collision is tightened on launch maps. Lighting, Commander previews, cosmetics, selected menu audio, the M14 Scoped flash and the NVA Offensive victory display receive corrections."
+      ],
+      "caution": "Hotfix 2.0.2 is targeted for early next week, with PS5 memory/audio crash work, Community Server support in Quick Deploy and missing Hard Caps on original maps. Those are plans, not 2.0.1 fixes. Wider Frame Generation, missing DLSS-menu, EOS search-limit and historical crash reports are not automatically closed.",
+      "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+      "source_title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+      "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+      "source_published_at": "2026-12-11T10:17:25Z",
+      "source_type": "official_publisher_article",
+      "publisher_article_id": "536585131244",
+      "feed_id": "publisher:536585131244",
+      "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+      "related_issues": [
+        "HLLV-148",
+        "HLLV-152",
+        "HLLV-153",
+        "HLLV-154",
+        "HLLV-155",
+        "HLLV-125",
+        "HLLV-157",
+        "HLLV-158"
+      ],
+      "review_basis": "Full text from the official published article was checked by exact article ID, canonical URL, publication date and normalized title/body SHA-256. It explicitly announces an all-platform release. The separate next-hotfix section remains planned; no independent gameplay retest.",
+      "reviewed_at": "2026-12-11"
+    },
     {
       "id": "update-2-0",
       "title": "Update 2.0",
@@ -16575,7 +17764,7 @@
       "reviewed_at": "2026-10-07"
     }
   ],
-  "patch_notes_reviewed_at": "2026-12-08",
+  "patch_notes_reviewed_at": "2026-12-11",
   "developer_updates": [
     {
       "id": "community-feedback-7",
@@ -16714,9 +17903,30 @@
       "caution": "Historical preview superseded by the December 7 Update 2.0 release. Written announcement reviewed; no video viewing or gameplay testing is claimed.",
       "announcement_id": "1851095567573287",
       "content_sha256": "64d5313c026f8b57896422dea2d8f281662b70c81d1df567da406805907775c2"
+    },
+    {
+      "id": "roadmap-u2-20261210",
+      "title": "The Road Ahead: Update 3.0 roadmap and post-2.0 hotfix plans",
+      "date": "2026-12-10",
+      "reviewed_at": "2026-12-11",
+      "type": "Roadmap and development targets",
+      "source_url": "https://hellletloose.com/blog/hllv-roadmap-u2",
+      "source_reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137115339",
+      "source_title": "The Road Ahead | Hell Let Loose: Vietnam Roadmap + U2.0 Hotfix Update",
+      "announcement_id": "1851729137115339",
+      "content_sha256": "c4611466edaa6384df9365dbe72a08ce87aa4c5b9ff92c5fd2f90a2147e98a49",
+      "source_published_at": "2026-12-10T16:46:37Z",
+      "headline": "Update 3.0 is planned for early 2027; a fixed release date has not been announced.",
+      "highlights": [
+        "Rung Sat is the planned next map, alongside M113A1 and BTR-60 armoured personnel carriers and vehicle skins.",
+        "The planned weapons are the M3A1 Grease Gun and PPSh-41. Commendations, Service Tags, Discord Social SDK integration and further achievements are also on the roadmap.",
+        "Xbox FSR 4.1 is now explicitly part of the Update 3.0 plans. Continued stability, memory, visuals, communication and gameplay work runs alongside new content.",
+        "The December 10 post targeted 2.0.1 for December 11. Its release is now confirmed by the separate 2.0.1 announcement; the subsequent 2.0.2 work remains planned."
+      ],
+      "caution": "Roadmap content and timing may change. The publisher has not confirmed an exact 3.0 launch date. Service Tags are not a confirmed release of the separately discussed Clan Tags or Battalions concepts. Images and linked videos were not treated as evidence for unmentioned gameplay details."
     }
   ],
-  "patch_notes_review_scope": "Reviewed December 8: Update 2.0, released December 7, is the latest verified release. Update 3.0 remains an early-2027 target; Xbox FSR 4.1 and the EOS search-limit workaround have no explicit release confirmation here. Older release summaries retain their original dates and evidence limits.",
+  "patch_notes_review_scope": "Reviewed December 11: Hotfix 2.0.1 is the latest verified release, with an explicit all-platform live announcement. Hotfix 2.0.2 is targeted for early next week, and Update 3.0 remains planned for early 2027. No date or universal fix is inferred beyond the publisher’s wording; older summaries retain their original evidence and review dates.",
   "source_access_history": [
     {
       "date": "2026-10-07",

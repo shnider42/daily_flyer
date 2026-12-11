@@ -13,14 +13,14 @@
   const updated = f => source(f.latest_source_id)?.published_at || '';
   const status = f => '<span class="ft-status ft-status-' + esc(f.status) + '">' + esc(labels[f.status]) + '</span>';
   const sourceLink = s => safe(s?.url) ? '<a href="' + esc(safe(s.url)) + '" target="_blank" rel="noopener noreferrer">' + esc(s.title) + ' ↗</a>' : '<span>Source unavailable</span>';
-  const reviewLinkLabel = s => s.source_type === 'official_developer_statement' ? 'Developer statement reviewed at source' : 'Publisher text reviewed on Steam';
+  const reviewLinkLabel = s => s.source_type === 'official_developer_statement' ? 'Developer statement reviewed at source' : s.source_type === 'official_publisher_article' ? 'Publisher article reviewed at source' : 'Publisher text reviewed on Steam';
   const featureLink = (f, label) => '<a href="#feature/' + esc(f.id) + '">' + esc(label || f.title) + '</a>';
   function needsReview(post) {
-    const reviewed = ledger.sources.find(s => s.announcement_id === post.id);
+    const reviewed = ledger.sources.find(s => (s.feed_id || s.announcement_id) === post.id);
     return reviewed ? reviewed.content_sha256 !== post.content_sha256 : post.published_at >= ledger.coverage_from;
   }
   function candidates(f) {
-    return (feed?.items || []).filter(p => needsReview(p) && ((p.candidate_feature_ids || []).includes(f.id) || ledger.sources.some(s => s.announcement_id === p.id && (f.history.some(e => e.source_id === s.id) || f.current.source_ids.includes(s.id)))));
+    return (feed?.items || []).filter(p => needsReview(p) && ((p.candidate_feature_ids || []).includes(f.id) || ledger.sources.some(s => (s.feed_id || s.announcement_id) === p.id && (f.history.some(e => e.source_id === s.id) || f.current.source_ids.includes(s.id)))));
   }
   function matching() {
     return ledger.features.filter(f => (category === 'all' || f.category === category) && (filter === 'all' || (filter === 'progress' ? ['in_development','testing'].includes(f.status) : f.status === filter)) && (!query || [f.id,f.title,f.category,f.current.summary,f.change,f.target,labels[f.status],...f.history.map(e => e.summary)].join(' ').toLowerCase().includes(query)))
@@ -35,7 +35,7 @@
     if (feedFailed) return '<p class="ft-review-note">Announcement checks are unavailable. Saved feature statuses remain dated below.</p>';
     if (!feed) return '<p class="ft-meta">Checking for newer announcements…</p>';
     let html = stale || feed.state !== 'ok' ? '<p class="ft-review-note">Announcement collection is overdue or incomplete. Saved records remain available; this is not an all-clear.</p>' : '';
-    if (posts.length) html += '<details class="ft-review"><summary>' + posts.length + (f ? ' relevant announcement' : ' announcement') + (posts.length === 1 ? '' : 's') + ' awaiting feature review</summary><p>These are review leads. They do not change a feature’s status. Matching words alone do not establish a connection.</p><ul>' + posts.slice(0,12).map(p => '<li>' + (safe(p.url) ? '<a href="' + esc(safe(p.url)) + '" target="_blank" rel="noopener noreferrer">' + esc(p.title) + ' ↗</a>' : esc(p.title)) + ' · ' + esc(date(p.published_at)) + (ledger.sources.some(s => s.announcement_id === p.id) ? ' · Source text changed since review' : '') + '</li>').join('') + '</ul></details>';
+    if (posts.length) html += '<details class="ft-review"><summary>' + posts.length + (f ? ' relevant announcement' : ' announcement') + (posts.length === 1 ? '' : 's') + ' awaiting feature review</summary><p>These are review leads. They do not change a feature’s status. Matching words alone do not establish a connection.</p><ul>' + posts.slice(0,12).map(p => '<li>' + (safe(p.url) ? '<a href="' + esc(safe(p.url)) + '" target="_blank" rel="noopener noreferrer">' + esc(p.title) + ' ↗</a>' : esc(p.title)) + ' · ' + esc(date(p.published_at)) + (ledger.sources.some(s => (s.feed_id || s.announcement_id) === p.id) ? ' · Source text changed since review' : '') + '</li>').join('') + '</ul></details>';
     return html;
   }
   function renderResults() {
@@ -85,7 +85,7 @@
   }
   function feedLinks(post) {
     if (!ledger) return '';
-    const review = ledger.sources.find(s=>s.announcement_id===post.id);
+    const review = ledger.sources.find(s=>(s.feed_id||s.announcement_id)===post.id);
     const reviewed = review && review.content_sha256===post.content_sha256;
     const matches = ledger.features.filter(f=>reviewed ? (f.history.some(e=>e.source_id===review.id)||f.current.source_ids.includes(review.id)) : (post.candidate_feature_ids||[]).includes(f.id));
     return matches.length ? '<div class="ft-feed-links"><strong>'+(reviewed?'Reviewed feature connections':'Possible feature connections · awaiting review')+'</strong>'+matches.map(f=>featureLink(f)).join('')+'</div>' : '';

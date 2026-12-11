@@ -20,7 +20,9 @@ announcement matches flag possible updates for review; they never change status.
 Existing Suggestion Box approval and account permissions remain separate. These
 feature records are curated through the repository, not a new moderator dashboard.
 
-The current tracker contains **147 issue dossiers, 76 content topics, 35 Catch Up briefings and 11 release summaries**, reviewed December 8. Update 2.0, released December 7, is now the latest reviewed release. The review refreshes 31 existing dossiers, adds 23 scoped records, advances Khe Sanh/ANZAC and other explicitly released features, and incorporates recent Support follow-ups. Foliage aim assist and Garrison XP have explicit fixes; wider flicker, missing DLSS options, Frame Generation and the EOS search cap remain qualified. Exact provenance, changed records, review locks and remaining coverage limits are recorded in `reviews/2026-12-08-update-2-review.json`.
+The current tracker contains **158 issue dossiers, 83 content topics, 36 Catch Up briefings and 12 release summaries**, reviewed December 11. Hotfix 2.0.1 is the latest verified all-platform release. It is incorporated into the issue evidence, released feature baselines, returning-player guide and source-linked patch archive. Hotfix 2.0.2 remains planned, including PS5 memory/audio crash work, Community Server Quick Deploy support and missing Hard Caps. The December 10 roadmap is recorded separately from released functionality. Review records are `reviews/2026-12-11-hotfix-issue-review.json`, `reviews/2026-12-11-features-review.json` and `reviews/2026-12-11-patch-archive-review.json`.
+
+The December 8 snapshot contained 147 issue dossiers, 76 content topics, 35 Catch Up briefings and 11 release summaries. At that review, Update 2.0, released December 7, was the latest reviewed release. The review refreshes 31 existing dossiers, adds 23 scoped records, advances Khe Sanh/ANZAC and other explicitly released features, and incorporates recent Support follow-ups. Foliage aim assist and Garrison XP have explicit fixes; wider flicker, missing DLSS options, Frame Generation and the EOS search cap remain qualified. Exact provenance, changed records, review locks and remaining coverage limits are recorded in `reviews/2026-12-08-update-2-review.json`.
 
 The November 26 snapshot contained 124 dossiers, 61 content topics, 25 Catch Up briefings and 10 release summaries, through Hotfix 1.7.1. The November 18 snapshot contained 123 dossiers, 56 content topics and 20 briefings. Those reviews and their original release targets remain historical records.
 
@@ -78,7 +80,7 @@ Then open `/hllv_tracker/`.
 
 The existing Render static site is `hllv-bug-track`, service `srv-dac8c36k1f9s73dfq2cg`, in the approved My Workspace. It auto-deploys `feature/hllv-bug-evidence-tracker` from `hllv_tracker` with no build step. Do not create another service or change sibling Daily Flyer deployments.
 
-The site reads a published immutable snapshot built from the committed `data/issues.json`. The scheduled collector separately refreshes `official-feed.json` and reply-discovery leads; it never approves bug statuses or rewrites reviewed explanations. A reload or deployment does not perform an editorial review. The October 5 maintenance workflow is a guarded one-time migration, not a schedule or an unattended evidence classifier. Original issue dates, player observations and uncertainty are retained. `generated_at` identifies the snapshot review; `last_updated` identifies the most recent recorded issue evidence.
+The site reads a published immutable snapshot built from the committed `data/issues.json`. The scheduled collector separately checks Steam publisher announcements and the six newest published English Vietnam articles on the official website, and refreshes `official-feed.json` and reply-discovery leads; it never approves bug statuses or rewrites reviewed explanations. A reload or deployment does not perform an editorial review. The October 5 maintenance workflow is a guarded one-time migration, not a schedule or an unattended evidence classifier. Original issue dates, player observations and uncertainty are retained. `generated_at` identifies the snapshot review; `last_updated` identifies the most recent recorded issue evidence.
 
 ## Page-wide Last updated
 
@@ -95,11 +97,11 @@ The original Suggestion Box pilot was closed by default and invitation-only. UI 
 ## Catch Up gameplay guide
 
 `/#catch-up` is linked from the homepage introduction and the top navigation. It
-offers thirty-five reviewed returning-player briefings with independent date, familiarity
+offers thirty-six reviewed returning-player briefings with independent date, familiarity
 and optional role controls. Three reading levels present factual comparisons,
 current rules, official sources and related bug records. Every level preserves
 access to all reviewed facts; Catch Up does not provide tactical advice. It covers
-selected October 7–December 7, 2026 changes, reviewed December 8; it is not a complete
+selected October 7–December 11, 2026 changes, reviewed December 11; it is not a complete
 tutorial. Filtered briefings and expanded topics are shareable through the URL.
 
 Source, review locks and maintenance instructions are in `.github/hllv-catch-up/`.
@@ -116,3 +118,7 @@ new explanations. The guide has no account or database writes.
 4. Validate referenced bytes and the visible desktop/mobile routes before pushing the existing deployment branch. Update the DFE directory entry to the resulting tracker commit.
 
 The Sources & tracker coverage table shows separate dates and scope for editorial reviews, announcements, link checks, monitored discussions, bounded discovery and affiliate coverage. Collection retains previous good data on failure. An unavailable source, unconnected video channel or partially scanned forum stays explicitly limited rather than receiving an all-current label.
+
+## Publisher website timing
+
+Official articles can appear before their Steam copies. `.github/hllv-ux-20261012/official_website.py` reads the publisher’s structured article text, validates article identity and publication dates, and retains separate per-source check results. It does not treat an article title or a reachable link as proof that the full text was reviewed. Collection preserves previous good records on failure; reviewed bug/feature states still require a deliberate evidence update. The existing nightly schedule is unchanged. Each release now has a shareable `#hotfix-2-0-1`-style URL that opens its summary directly.

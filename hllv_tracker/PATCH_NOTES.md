@@ -4,7 +4,7 @@ The Overview uses native HTML disclosures for each reviewed release, newest firs
 
 ## Current coverage
 
-Eleven releases from August 21 through December 7, 2026, reviewed December 8. Update 2.0 is the latest reviewed release. This is selected coverage; each entry links the complete publisher changelog and retains its original release date, summary review date and uncertainty. Eight dated developer updates/previews are displayed separately as historical announcements, not counted as releases.
+Twelve releases from August 21 through December 11, 2026, reviewed December 11. Hotfix 2.0.1 is the latest reviewed release. Hotfix 2.0.2 and Update 3.0 remain development targets. This is selected coverage; each entry links the complete publisher changelog and retains its original release date, summary review date and uncertainty. Nine dated developer updates/previews are displayed separately as historical announcements, not counted as releases.
 
 ## Publication
 
@@ -17,3 +17,5 @@ Use `python -B .github/hllv-homepage/publish.py` for the complete publication. I
 Validate with `python -B .github/hllv-patches/test_archive.py --unit --check-published`. The archive workflow now has read-only permissions: it validates the committed ledger, rendered archive and published snapshots, with optional browser checks. It never reruns the October migration or pushes generated changes.
 
 The daily source collector refreshes announcements, source accessibility and bounded discussion monitoring. It does not approve bug statuses or promote planned features into released gameplay.
+
+Each release has a direct shareable URL, such as `/#hotfix-2-0-1`, which opens that release summary. The official publisher website is now checked alongside Steam announcements, with source identities and text hashes kept separate when their wording differs.

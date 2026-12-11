@@ -1,0 +1,88 @@
+{
+  "review_release": "2026-12-11-website-mirror-review",
+  "reviewed_at": "2026-12-11",
+  "comparison_method": "Full publisher article bodies normalized with the collector and compared word by word to the retained complete Steam publisher copies. All differing spans inspected against the full article. Titles, dates, feed IDs and content hashes remain independent.",
+  "records": [
+    {
+      "source": {
+        "id": "roadmap_20261210_website",
+        "source_type": "official_publisher_article",
+        "publisher_article_id": "535928951010",
+        "feed_id": "publisher:535928951010",
+        "title": "The Road Ahead | Hell Let Loose: Vietnam Roadmap + U2.0 Hotfix Update",
+        "publisher": "Hell Let Loose / Team17",
+        "authority": "official_publisher",
+        "url": "https://hellletloose.com/blog/hllv-roadmap-u2",
+        "reviewed_via": "https://hellletloose.com/blog/hllv-roadmap-u2",
+        "published_at": "2026-12-10T16:40:37Z",
+        "reviewed_at": "2026-12-11",
+        "content_sha256": "b950fa323fd619ac8250a43746be2492d91754e955606a4d73f4f4b97299a4e5",
+        "source_locator": "Full published article rssBody, selected by exact publisher article ID and slug",
+        "hash_basis": "nightly.plain(title) + newline + nightly.plain(rssBody), UTF-8 SHA-256",
+        "review_scope": "The website omits the repeated opening heading and exposes a linked video URL as text. All substantive roadmap and hotfix statements match the separately reviewed Steam body. Linked video contents were not reviewed. Reviewed independently; its different hash is retained and is not treated as byte-equivalent to Steam.",
+        "related_reviewed_source_id": "roadmap_20261210"
+      },
+      "compared_with_source_id": "roadmap_20261210",
+      "compared_with_steam_gid": "1851729137115339",
+      "substantive_gameplay_changes": false,
+      "gameplay_history_unchanged": true
+    },
+    {
+      "source": {
+        "id": "u2_overview_20261127_website",
+        "source_type": "official_publisher_article",
+        "publisher_article_id": "526060694729",
+        "feed_id": "publisher:526060694729",
+        "title": "U2.0 New Content Overview | Hell Let Loose: Vietnam",
+        "publisher": "Hell Let Loose / Team17",
+        "authority": "official_publisher",
+        "url": "https://hellletloose.com/blog/hllv-u2-new-content",
+        "reviewed_via": "https://hellletloose.com/blog/hllv-u2-new-content",
+        "published_at": "2026-11-27T18:32:52Z",
+        "reviewed_at": "2026-12-11",
+        "content_sha256": "f872bf81ea0e7bbb4331de55fcf76ff2d0b1c36161eab4c852ddd9c0deb603b2",
+        "source_locator": "Full published article rssBody, selected by exact publisher article ID and slug",
+        "hash_basis": "nightly.plain(title) + newline + nightly.plain(rssBody), UTF-8 SHA-256",
+        "review_scope": "The website changes the preview introduction, reorders and shortens the Steam Awards request, and formats links differently. Khe Sanh, seven weapons, customisation and progression remain preview claims from November 27; no additional gameplay claim or release is established. Reviewed independently; its different hash is retained and is not treated as byte-equivalent to Steam.",
+        "related_reviewed_source_id": "u2_overview_20261127"
+      },
+      "compared_with_source_id": "u2_overview_20261127",
+      "compared_with_steam_gid": "1850460852990942",
+      "substantive_gameplay_changes": false,
+      "gameplay_history_unchanged": true
+    },
+    {
+      "source": {
+        "id": "hotfix171_website",
+        "source_type": "official_publisher_article",
+        "publisher_article_id": "518622019796",
+        "feed_id": "publisher:518622019796",
+        "title": "Hotfix 1.7.1 | Changelog | Hell Let Loose: Vietnam",
+        "publisher": "Hell Let Loose / Team17",
+        "authority": "official_publisher",
+        "url": "https://hellletloose.com/blog/hllv-hotfix-1-7-1",
+        "reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-1-7-1",
+        "published_at": "2026-11-19T11:17:46Z",
+        "reviewed_at": "2026-12-11",
+        "content_sha256": "3ee74c24cdc8e19ce1ac3a36aca51f17c37fd858f5c952173e5ebe977ac563fd",
+        "source_locator": "Full published article rssBody, selected by exact publisher article ID and slug",
+        "hash_basis": "nightly.plain(title) + newline + nightly.plain(rssBody), UTF-8 SHA-256",
+        "review_scope": "The website preserves the literal missing-string placeholder in the Unit-name defect description, which Steam normalization strips as markup. The scope of that fix and all other release and future-target statements are unchanged. The historical next-week Series S target does not establish a later release. Reviewed independently; its different hash is retained and is not treated as byte-equivalent to Steam.",
+        "related_reviewed_source_id": "hotfix171"
+      },
+      "compared_with_source_id": "hotfix171",
+      "compared_with_steam_gid": "1849827110428418",
+      "substantive_gameplay_changes": false,
+      "gameplay_history_unchanged": true
+    }
+  ],
+  "gameplay_baselines_changed": [],
+  "release_comparisons_added": [],
+  "coverage_through": "2026-12-11",
+  "source_count": 21,
+  "limitations": [
+    "No linked videos watched or their contents inferred.",
+    "Same announcement identity does not establish identical source text.",
+    "Future website or Steam text changes require review independently."
+  ]
+}

@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
-  "reviewed_at": "2026-12-08",
+  "reviewed_at": "2026-12-11",
   "coverage_from": "2026-10-07",
-  "coverage_through": "2026-12-07",
-  "release": "Update 2.0",
+  "coverage_through": "2026-12-11",
+  "release": "Hotfix 2.0.1",
   "topics": [
     {
       "id": "boat-spawning",
@@ -349,7 +349,7 @@
       "overview": "Save up to 50 favourite servers or use Quick Deploy to find a match.",
       "takeaway": "Favourites capacity rises from 10 to 50; Quick Deploy is available on every platform.",
       "context": "The search cap limits the results returned at once. Changing the number of Official Servers is a temporary allocation measure, separate from the planned 2.0 workaround.",
-      "caution": "The final 2.0 notes do not explicitly confirm the earlier EOS search-limit workaround. Missing-server reports remain separate from these new conveniences.",
+      "caution": "Quick Deploy Community Server support is still a Hotfix 2.0.2 target, early next week from the December 11 announcement. The EOS 200-result workaround also remains unconfirmed; neither is established by 2.0.1.",
       "issue_ids": [
         "HLLV-058",
         "HLLV-059",
@@ -524,12 +524,14 @@
       "feature_ids": [
         "HLLV-F032"
       ],
-      "overview": "The Commander interface shows vehicle limits and whether the Encourage ability is active.",
+      "overview": "Commander indicators now include clearer low-settings previews and corrected enemy reinforcement visibility.",
       "takeaway": "Vehicle Orders display the active vehicle limit. Patch 1.7 also documents an active-state indicator for Encourage.",
       "context": "The display helps explain a vehicle-order limit and an ability’s current state. The notes describe interface feedback, not an increase to vehicle capacity.",
       "caution": "Patch 1.6 already documented the vehicle-limit display and separately named a Reinforce indicator. The 1.7 notes name Encourage; they do not establish that the two ability names are interchangeable.",
       "issue_ids": [
-        "HLLV-096"
+        "HLLV-096",
+        "HLLV-150",
+        "HLLV-151"
       ],
       "changes": [
         {
@@ -543,6 +545,12 @@
           "summary": "Reiterated vehicle-limit information and documented an indicator for active Encourage.",
           "before": "Vehicle-limit information was already documented in 1.6. That earlier changelog named a Reinforce indicator, not Encourage.",
           "after": "The 1.7 notes explicitly describe active Encourage feedback alongside the vehicle-limit display."
+        },
+        {
+          "source_id": "hotfix201",
+          "summary": "Order previews and reinforcement visibility receive scoped fixes.",
+          "before": "Low graphics settings could impair order previews, and attacking Offensive Commanders could see enemy reinforcement information.",
+          "after": "Order previews improve on low settings and that enemy information is hidden from attacking Commanders."
         }
       ],
       "overview_order": 18
@@ -589,10 +597,11 @@
       "overview": "Weapon fire gains another sound layer; friendly spawn sounds become quieter.",
       "takeaway": "Update 2.0 adds weapon audio and reduces friendly Garrison and Outpost volume while retaining enemy spawn volume.",
       "context": "Background battle sounds are ambience; they do not necessarily indicate player actions.",
-      "caution": "These changes do not establish closure of every player audio report or change the previously reviewed spatial-audio scope.",
+      "caution": "Weapon and spawn-audio changes do not close the PS5 audio-cutout/memory-crash case. The December 11 announcement still targets that stability work for 2.0.2.",
       "issue_ids": [
         "HLLV-028",
-        "HLLV-099"
+        "HLLV-099",
+        "HLLV-157"
       ],
       "changes": [
         {
@@ -624,10 +633,11 @@
       ],
       "overview": "Use the D-pad for gamepad map markers, preserving left-stick movement; markers can also be placed during deployment.",
       "takeaway": "The controller marker redesign and deployment marker placement are released.",
-      "context": "These are corrections to existing marker controls. The separately announced controller-map redesign remains unconfirmed as released.",
+      "context": "Update 2.0 released the gamepad Tactical Map control redesign and deployment marker placement. Hotfix 2.0.1 corrects an interaction between those controls and the spawn list.",
       "caution": "These documented controls do not establish a fix for every missing-marker or HUD-refresh report.",
       "issue_ids": [
-        "HLLV-105"
+        "HLLV-105",
+        "HLLV-153"
       ],
       "changes": [
         {
@@ -641,6 +651,12 @@
           "summary": "Map controls separate marker navigation from movement.",
           "before": "Marker navigation could conflict with the movement stick and existing markers could obscure its menu.",
           "after": "Marker controls use the D-pad; placement is also available from the Deployment Screen."
+        },
+        {
+          "source_id": "hotfix201",
+          "summary": "Deployment spawn-list navigation recovers after marker placement.",
+          "before": "Placing a Tactical Map marker could prevent D-pad navigation through the deployment spawn list.",
+          "after": "Hotfix 2.0.1 corrects that specific navigation failure."
         }
       ],
       "overview_order": 21
@@ -691,12 +707,13 @@
       "overview": "More memory and scenery improvements arrive, alongside selectable Xbox Series S graphics modes.",
       "takeaway": "Series S can target 30 FPS at dynamic 1440p or 60 FPS at dynamic 1080p; memory and LOD work continues.",
       "context": "Memory limits can affect stability. LOD changes how complex scenery is shown at distance; neither change proves every crash or visual report is fixed.",
-      "caution": "The notes do not explicitly identify the earlier 1.7.1 intense-gameplay regression as resolved. These FPS values are targets, not independent measurements.",
+      "caution": "The 2.0 and 2.0.1 notes do not explicitly close the earlier Series S regression. PS5 memory/audio crashes remain targeted for 2.0.2. Graphics-mode targets are not independent measurements.",
       "issue_ids": [
         "HLLV-003",
         "HLLV-056",
         "HLLV-057",
-        "HLLV-124"
+        "HLLV-124",
+        "HLLV-157"
       ],
       "changes": [
         {
@@ -790,17 +807,25 @@
         "HLLV-F009",
         "HLLV-F056"
       ],
-      "overview": "Khe Sanh adds a new Assault layout, monsoon weather and interactive elephant grass.",
+      "overview": "Khe Sanh has monsoon weather and interactive grass; 2.0.1 reduces rain obstruction around your aiming view.",
       "takeaway": "The 0.8 km by 2 km map is live; the storm reduces visibility and grass slows and reveals movement.",
       "context": "Assault describes this map layout; the release does not establish a new global ruleset for every map.",
-      "caution": "These weather and foliage mechanics are specifically documented on Khe Sanh.",
-      "issue_ids": [],
+      "caution": "The storm still affects visibility. These scoped corrections do not establish that every map or rendering report is resolved.",
+      "issue_ids": [
+        "HLLV-148"
+      ],
       "changes": [
         {
           "source_id": "update2",
           "summary": "Khe Sanh adds a new Assault layout, monsoon weather and interactive elephant grass.",
           "before": "Khe Sanh and these map-specific mechanics were previewed but unreleased.",
           "after": "The 0.8 km by 2 km map is live; the storm reduces visibility and grass slows and reveals movement."
+        },
+        {
+          "source_id": "hotfix201",
+          "summary": "The rain overlay is less intrusive and a small map area receives corrections.",
+          "before": "Central rain droplets could obstruct the aiming view; several objects lacked rain sounds and a small area had layout or vegetation errors.",
+          "after": "Hotfix 2.0.1 reduces central droplets, adds the missing object rain sounds and repairs the named small-area layout/vegetation."
         }
       ],
       "overview_order": 26
@@ -895,17 +920,27 @@
         "HLLV-F064",
         "HLLV-F065"
       ],
-      "overview": "Commanders gain Emergency Garrison and Vehicle Removal orders.",
+      "overview": "Emergency Garrison and Vehicle Removal retain their costs and timers, with scoped 2.0.1 fixes.",
       "takeaway": "Emergency Garrison: 400 Manpower, three-minute lifetime after landing, ten-minute cooldown. Vehicle Removal: 50 Fuel, one-minute cooldown.",
       "context": "The Garrison may land in any territory; removal clears unoccupied friendly vehicles for either faction.",
       "caution": "Vehicle Removal requires an empty vehicle; these abilities do not fix every missing-spawn or vehicle-interaction report.",
-      "issue_ids": [],
+      "issue_ids": [
+        "HLLV-149",
+        "HLLV-154",
+        "HLLV-155"
+      ],
       "changes": [
         {
           "source_id": "update2",
           "summary": "Commanders gain Emergency Garrison and Vehicle Removal orders.",
           "before": "These two orders were not part of the released baseline.",
           "after": "Emergency Garrison: 400 Manpower, three-minute lifetime after landing, ten-minute cooldown. Vehicle Removal: 50 Fuel, one-minute cooldown."
+        },
+        {
+          "source_id": "hotfix201",
+          "summary": "Emergency Garrison interactions and Vehicle Removal indicators are corrected.",
+          "before": "Dropping Garrisons exposed a white blueprint to enemies and could trap a player; Vehicle Removal could leave path indicators behind.",
+          "after": "The blueprint is hidden from enemies, landing traps are fixed and Vehicle Removal indicators clear."
         }
       ],
       "overview_order": 30
@@ -949,17 +984,25 @@
         "HLLV-F054",
         "HLLV-F070"
       ],
-      "overview": "Unlock new cosmetics, 20 free vehicle skins and 12 achievements.",
+      "overview": "Update 2.0 rewards remain available; 2.0.1 fixes Khe Sanh achievement progress and several cosmetic defects.",
       "takeaway": "Objectives and Role Levels unlock rewards; the first driver or pilot applies the chosen vehicle skin until destruction.",
       "context": "Barracks menus show unlocked cosmetic and vehicle choices.",
       "caution": "Free rewards are distinct from Field Supplies purchases. Twitch drops remain planned for 3.0.",
-      "issue_ids": [],
+      "issue_ids": [
+        "HLLV-152"
+      ],
       "changes": [
         {
           "source_id": "update2",
           "summary": "Unlock new cosmetics, 20 free vehicle skins and 12 achievements.",
           "before": "These 2.0 rewards and the full-roster vehicle skin system were not available.",
           "after": "Objectives and Role Levels unlock rewards; the first driver or pilot applies the chosen vehicle skin until destruction."
+        },
+        {
+          "source_id": "hotfix201",
+          "summary": "Khe Sanh achievement progress and several new cosmetics receive fixes.",
+          "before": "Existing achievements could fail to progress on Khe Sanh; Poncho rendering, a tank-skin orientation and fallen hat physics had specific defects.",
+          "after": "Hotfix 2.0.1 corrects those progress and asset cases without adding another achievement set."
         }
       ],
       "overview_order": 32
@@ -1042,6 +1085,37 @@
         }
       ],
       "overview_order": 35
+    },
+    {
+      "id": "hotfix-rendering",
+      "title": "DLSS startup, lighting & object collision",
+      "area": "Graphics & collision",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F082",
+        "HLLV-F083"
+      ],
+      "overview": "Hotfix 2.0.1 corrects a DLSS startup edge case and several rendering/collision details.",
+      "takeaway": "The notes cover DLSS initialisation, lighting consistency, the M14 Scoped muzzle flash and oversized bullet collision on several launch-map objects.",
+      "context": "These are specific release-documented corrections. They do not introduce a new material penetration system.",
+      "caution": "Missing DLSS menu options, NVIDIA Frame Generation and every historical obstruction report are not universally closed by these notes.",
+      "issue_ids": [
+        "HLLV-125",
+        "HLLV-076",
+        "HLLV-060",
+        "HLLV-004"
+      ],
+      "changes": [
+        {
+          "source_id": "hotfix201",
+          "summary": "Scoped startup, rendering and object-collision fixes are released.",
+          "before": "An edge case could prevent DLSS starting; lighting and muzzle-flash details needed correction, and some objects blocked bullets outside their visible shape.",
+          "after": "Hotfix 2.0.1 documents corrections to those cases, without claiming universal graphics or obstruction recovery."
+        }
+      ],
+      "overview_order": 36
     }
   ],
   "reviewed_source_ids": [
@@ -1049,6 +1123,10 @@
     "release_dates_20261112",
     "khe_sanh_preview_20261113",
     "u2_overview_20261127",
-    "u2_release_date_20261203"
+    "u2_release_date_20261203",
+    "roadmap_20261210",
+    "roadmap_20261210_website",
+    "u2_overview_20261127_website",
+    "hotfix171_website"
   ]
 }

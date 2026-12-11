@@ -233,7 +233,8 @@ def render(notes, data):
             f'<div class="patch-body"><p class="patch-scope">{esc(note["scope"])}</p>'
             f'<ul class="patch-highlights">{highlights}</ul><p class="patch-caution"><strong>Keep in mind:</strong> '
             f'{esc(note["caution"])}</p><div class="patch-links">'
-            f'{external_link(note["source_url"], "Read official notes ↗", "patch-official")}</div>{related_block}'
+            f'{external_link(note["source_url"], "Read official notes ↗", "patch-official")}'
+            f'<a href="#{esc(note["id"])}" class="patch-permalink">Link to this update</a></div>{related_block}'
             '<details class="patch-provenance"><summary>Source &amp; summary details</summary>'
             f'{provenance}</details></div>\n</details>'
         )

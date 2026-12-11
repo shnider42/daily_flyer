@@ -21,7 +21,9 @@
   const success=Date.parse(feed.last_success_at),overdue=!Number.isFinite(success)||Date.now()-success>36*3600000;
   const posts=Array.isArray(feed.items)?feed.items:[];
   const latest=posts.reduce((best,p)=>Number.isFinite(Date.parse(p.published_at))&&(!best||Date.parse(p.published_at)>Date.parse(best))?p.published_at:best,null);
-  coverageRow('announcements',feed.last_success_at,posts.length+' publisher posts retained.'+(latest?' Latest post: '+stamp(latest)+'.':'')+(feed.state!=='ok'?' Latest collection failed; previous posts retained.':overdue?' Collection is overdue.':' Automatic collection; editorial review is separate.'),feed.state!=='ok'?'unavailable':overdue?'overdue':'checked');
+  const monitors=feed.source_monitors;
+  const origins=monitors?' Website: '+(monitors.website?.state==='ok'?'checked '+stamp(monitors.website.last_success_at):'incomplete; last success '+stamp(monitors.website?.last_success_at))+'. Steam: '+(monitors.steam?.state==='ok'?'checked '+stamp(monitors.steam.last_success_at):'incomplete; last success '+stamp(monitors.steam?.last_success_at))+'.':'';
+  coverageRow('announcements',feed.last_success_at,posts.length+' publisher posts retained.'+(latest?' Latest post: '+stamp(latest)+'.':'')+origins+(feed.state!=='ok'?' At least one collection is incomplete; previous posts retained.':overdue?' Collection is overdue.':' Automatic collection; editorial review is separate.'),feed.state!=='ok'?'partial':overdue?'overdue':'checked');
   const links=feed.link_check_coverage,checks=Object.values(feed.link_checks||{});
   const checkedAt=links?.checked_at||checks.map(x=>x.checked_at).filter(Boolean).sort().pop();
   const checked=count(links?.checked_urls)??checks.length;
@@ -54,9 +56,9 @@
   const success=Date.parse(feed.last_success_at),old=!Number.isFinite(success)||Date.now()-success>36*3600000;
   status.textContent=(old?'Source collection is overdue. ':'')+'Last successful collection: '+stamp(feed.last_success_at)+'. '+(feed.state!=='ok'?'Some sources could not be checked; previous material is retained. ':'')+'Collected automatically—not a fresh review of bug or feature statuses.';
   status.dataset.stale=String(old||feed.state!=='ok');
-  const header=document.getElementById('sourceHeaderStatus');if(header)header.textContent=(old?'Source check overdue · ':'Announcements checked · ')+stamp(feed.last_success_at);
+  const header=document.getElementById('sourceHeaderStatus');if(header)header.textContent=(feed.state!=='ok'?'Source check incomplete · ':old?'Source check overdue · ':'Announcements checked · ')+stamp(feed.last_success_at);
   const posts=HLLVDates.sorted(feed.items||[],'published_at',HLLVDates.direction('announcements'));
-  const entries=posts.slice(0,20).map(p=>'<details class="feed-entry"><summary><time datetime="'+esc(p.published_at)+'">'+esc(stamp(p.published_at))+'</time><strong>'+esc(p.title)+'</strong><span>'+esc(p.category)+' · Auto-collected</span></summary><div>'+(p.excerpt?'<p class="feed-excerpt">Publisher opening: “'+esc(p.excerpt)+'”</p>':'')+'<p>Follow the official source for full notes. This entry does not confirm that a fix shipped or worked.</p>'+(safe(p.url)?'<a href="'+esc(safe(p.url))+'" target="_blank" rel="noopener noreferrer">Read official announcement ↗</a>':'<span>Source link unavailable</span>')+(window.HLLVFeatures?.feedLinks(p)||'')+'</div></details>');
+  const entries=posts.slice(0,20).map(p=>'<details class="feed-entry"><summary><time datetime="'+esc(p.published_at)+'">'+esc(stamp(p.published_at))+'</time><strong>'+esc(p.title)+'</strong><span>'+esc(p.category)+' · '+(p.source_type==='official_publisher_article'?'Publisher website · ':'Steam · ')+'Auto-collected</span></summary><div>'+(p.excerpt?'<p class="feed-excerpt">Publisher opening: “'+esc(p.excerpt)+'”</p>':'')+'<p>Follow the official source for full notes. This entry does not confirm that a fix shipped or worked.</p>'+(safe(p.url)?'<a href="'+esc(safe(p.url))+'" target="_blank" rel="noopener noreferrer">Read official announcement ↗</a>':'<span>Source link unavailable</span>')+(window.HLLVFeatures?.feedLinks(p)||'')+'</div></details>');
   list.innerHTML=HLLVDates.control('announcements','Announcement date order')+(entries.length?entries.slice(0,3).join('')+(entries.length>3?'<details class="feed-more"><summary>More official announcements ('+(entries.length-3)+')</summary>'+entries.slice(3).join('')+'</details>':''):'<p>No source collection is available yet. The reviewed patch summaries below are still available.</p>');
  }
  function decorate(){

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-08",
+  "reviewed_at": "2026-12-11",
   "coverage_from": "2026-10-01",
-  "coverage_note": "Selected functionality and plans reviewed December 8 against the full Update 2.0 release of December 7. Khe Sanh, ANZAC, seven weapons and documented gameplay changes are now live. Undelivered or unspecified promises remain distinct, including Xbox FSR 4.1 and the EOS search workaround. Update 3.0 remains an early-2027 target. No independent gameplay verification.",
+  "coverage_note": "Selected functionality and plans reviewed December 11 against the full Hotfix 2.0.1 release and December 10 roadmap. Publisher-reported 2.0.1 changes are live; PS5 memory/audio stability, Quick Deploy Community Servers and missing Hard Caps remain 2.0.2 targets. Update 3.0 remains planned for early 2027, now naming APC models, Service Tags, Discord integration and Xbox FSR 4.1. No independent gameplay verification.",
   "sources": [
     {
       "id": "khe_sanh_preview_20261113",
@@ -224,6 +224,90 @@
       "content_sha256": "13c8a96a95bdfafa3a3dc860082fe3d79bb5991828b9482fb48438dee7b2a0e1",
       "reviewed_at": "2026-12-08",
       "review_scope": "Publisher text previews Khe Sanh, seven weapons and customisation. Steam Awards and video links do not establish released functionality; linked videos were not watched."
+    },
+    {
+      "id": "roadmap_20261210",
+      "announcement_id": "1851729137115339",
+      "title": "The Road Ahead | Hell Let Loose: Vietnam Roadmap + U2.0 Hotfix Update",
+      "publisher": "Hell Let Loose / Team17",
+      "authority": "official_publisher",
+      "url": "https://hellletloose.com/blog/hllv-roadmap-u2",
+      "reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137115339",
+      "published_at": "2026-12-10T16:46:37Z",
+      "content_sha256": "c4611466edaa6384df9365dbe72a08ce87aa4c5b9ff92c5fd2f90a2147e98a49",
+      "reviewed_at": "2026-12-11",
+      "review_scope": "Full publisher text reviewed for revised 3.0 plans and the dated 2.0.1 preview. Roadmap targets are not releases. Linked video and image details are not inferred from the text."
+    },
+    {
+      "id": "hotfix201",
+      "source_type": "official_publisher_article",
+      "publisher_article_id": "536585131244",
+      "feed_id": "publisher:536585131244",
+      "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+      "publisher": "Hell Let Loose / Team17",
+      "authority": "official_publisher",
+      "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+      "reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+      "published_at": "2026-12-11T10:17:25Z",
+      "reviewed_at": "2026-12-11",
+      "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+      "source_locator": "Published official article, exact hllv-hotfix-2-0-1 slug; complete embedded rssBody",
+      "hash_basis": "nightly.plain(title) + newline + nightly.plain(rssBody), UTF-8 SHA-256",
+      "review_scope": "Full official hotfix text reviewed. The publisher says 2.0.1 is live on all platforms; the separate 2.0.2 section is a future target. No independent gameplay test."
+    },
+    {
+      "id": "roadmap_20261210_website",
+      "source_type": "official_publisher_article",
+      "publisher_article_id": "535928951010",
+      "feed_id": "publisher:535928951010",
+      "title": "The Road Ahead | Hell Let Loose: Vietnam Roadmap + U2.0 Hotfix Update",
+      "publisher": "Hell Let Loose / Team17",
+      "authority": "official_publisher",
+      "url": "https://hellletloose.com/blog/hllv-roadmap-u2",
+      "reviewed_via": "https://hellletloose.com/blog/hllv-roadmap-u2",
+      "published_at": "2026-12-10T16:40:37Z",
+      "reviewed_at": "2026-12-11",
+      "content_sha256": "b950fa323fd619ac8250a43746be2492d91754e955606a4d73f4f4b97299a4e5",
+      "source_locator": "Full published article rssBody, selected by exact publisher article ID and slug",
+      "hash_basis": "nightly.plain(title) + newline + nightly.plain(rssBody), UTF-8 SHA-256",
+      "review_scope": "The website omits the repeated opening heading and exposes a linked video URL as text. All substantive roadmap and hotfix statements match the separately reviewed Steam body. Linked video contents were not reviewed. Reviewed independently; its different hash is retained and is not treated as byte-equivalent to Steam.",
+      "related_reviewed_source_id": "roadmap_20261210"
+    },
+    {
+      "id": "u2_overview_20261127_website",
+      "source_type": "official_publisher_article",
+      "publisher_article_id": "526060694729",
+      "feed_id": "publisher:526060694729",
+      "title": "U2.0 New Content Overview | Hell Let Loose: Vietnam",
+      "publisher": "Hell Let Loose / Team17",
+      "authority": "official_publisher",
+      "url": "https://hellletloose.com/blog/hllv-u2-new-content",
+      "reviewed_via": "https://hellletloose.com/blog/hllv-u2-new-content",
+      "published_at": "2026-11-27T18:32:52Z",
+      "reviewed_at": "2026-12-11",
+      "content_sha256": "f872bf81ea0e7bbb4331de55fcf76ff2d0b1c36161eab4c852ddd9c0deb603b2",
+      "source_locator": "Full published article rssBody, selected by exact publisher article ID and slug",
+      "hash_basis": "nightly.plain(title) + newline + nightly.plain(rssBody), UTF-8 SHA-256",
+      "review_scope": "The website changes the preview introduction, reorders and shortens the Steam Awards request, and formats links differently. Khe Sanh, seven weapons, customisation and progression remain preview claims from November 27; no additional gameplay claim or release is established. Reviewed independently; its different hash is retained and is not treated as byte-equivalent to Steam.",
+      "related_reviewed_source_id": "u2_overview_20261127"
+    },
+    {
+      "id": "hotfix171_website",
+      "source_type": "official_publisher_article",
+      "publisher_article_id": "518622019796",
+      "feed_id": "publisher:518622019796",
+      "title": "Hotfix 1.7.1 | Changelog | Hell Let Loose: Vietnam",
+      "publisher": "Hell Let Loose / Team17",
+      "authority": "official_publisher",
+      "url": "https://hellletloose.com/blog/hllv-hotfix-1-7-1",
+      "reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-1-7-1",
+      "published_at": "2026-11-19T11:17:46Z",
+      "reviewed_at": "2026-12-11",
+      "content_sha256": "3ee74c24cdc8e19ce1ac3a36aca51f17c37fd858f5c952173e5ebe977ac563fd",
+      "source_locator": "Full published article rssBody, selected by exact publisher article ID and slug",
+      "hash_basis": "nightly.plain(title) + newline + nightly.plain(rssBody), UTF-8 SHA-256",
+      "review_scope": "The website preserves the literal missing-string placeholder in the Unit-name defect description, which Steam normalization strips as markup. The scope of that fix and all other release and future-target statements are unchanged. The historical next-week Series S target does not establish a later release. Reviewed independently; its different hash is retained and is not treated as byte-equivalent to Steam.",
+      "related_reviewed_source_id": "hotfix171"
     }
   ],
   "features": [
@@ -767,15 +851,16 @@
       "kind": "new_content",
       "current": {
         "availability": "live",
-        "summary": "Khe Sanh is live. Its Assault layout uses a 2-by-5 sector grid across a 0.8 km by 2 km playable area.",
+        "summary": "Khe Sanh is live. Its Assault layout uses a 2-by-5 sector grid across a 0.8 km by 2 km playable area. Hotfix 2.0.1 corrects a small area and restores its missing vegetation.",
         "source_ids": [
-          "update2"
+          "update2",
+          "hotfix201"
         ]
       },
       "status": "released",
-      "change": "The first post-launch map is released with a focused Assault layout and new objective placement.",
-      "target": "Released in Update 2.0",
-      "latest_source_id": "update2",
+      "change": "Hotfix 2.0.1 corrects the layout and restores missing vegetation in a small Khe Sanh area; it does not replace the map or introduce another layout.",
+      "target": "Khe Sanh released in 2.0 · local corrections in 2.0.1",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "cf8",
@@ -806,6 +891,11 @@
           "source_id": "update2",
           "status": "released",
           "summary": "The first post-launch map is released with a focused Assault layout and new objective placement."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Hotfix 2.0.1 corrects the layout and restores missing vegetation in a small Khe Sanh area; it does not replace the map or introduce another layout."
         }
       ],
       "related_issue_ids": [],
@@ -887,6 +977,23 @@
             "status": "planned",
             "target": "Update 2.0 · early December 2026 target",
             "latest_source_id": "khe_sanh_preview_20261113"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Khe Sanh is live. Its Assault layout uses a 2-by-5 sector grid across a 0.8 km by 2 km playable area.",
+              "source_ids": [
+                "update2"
+              ]
+            },
+            "change": "The first post-launch map is released with a focused Assault layout and new objective placement.",
+            "status": "released",
+            "target": "Released in Update 2.0",
+            "latest_source_id": "update2"
           }
         }
       ]
@@ -1092,9 +1199,9 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "Clan Tags were previously linked to Battalions. The revised roadmap lists Battalions as a beta in Update 3.0, now early 2027; it does not separately restate Clan Tag functionality.",
-      "target": "Update 3.0 · early 2027 target",
-      "latest_source_id": "release_dates_20261112",
+      "change": "The earlier Clan Tags link to Battalions remains historical. The new roadmap names Service Tags without describing whether they implement Clan Tags; equivalence and delivery remain unconfirmed.",
+      "target": "Earlier 3.0 target · Clan Tag implementation unconfirmed",
+      "latest_source_id": "roadmap_20261210",
       "history": [
         {
           "source_id": "cf8",
@@ -1110,6 +1217,11 @@
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "Clan Tags were previously linked to Battalions. The revised roadmap lists Battalions as a beta in Update 3.0, now early 2027; it does not separately restate Clan Tag functionality."
+        },
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "The earlier Clan Tags link to Battalions remains historical. The new roadmap names Service Tags without describing whether they implement Clan Tags; equivalence and delivery remain unconfirmed."
         }
       ],
       "related_issue_ids": [],
@@ -1147,6 +1259,21 @@
             "status": "planned",
             "target": "Update 3.0 target",
             "latest_source_id": "cf9"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "The reviewed statement does not establish availability.",
+              "source_ids": []
+            },
+            "change": "Clan Tags were previously linked to Battalions. The revised roadmap lists Battalions as a beta in Update 3.0, now early 2027; it does not separately restate Clan Tag functionality.",
+            "status": "planned",
+            "target": "Update 3.0 · early 2027 target",
+            "latest_source_id": "release_dates_20261112"
           }
         }
       ]
@@ -1821,15 +1948,16 @@
       "kind": "functionality_change",
       "current": {
         "availability": "live",
-        "summary": "Commander vehicle Orders show the active vehicle limit; Encourage has an active-state indicator.",
+        "summary": "Commander vehicle Orders show the active vehicle limit; Encourage has an active-state indicator. Hotfix 2.0.1 hides the enemy reinforcement order from attacking Offensive Commanders and improves order previews on low graphics settings.",
         "source_ids": [
-          "patch17"
+          "patch17",
+          "hotfix201"
         ]
       },
       "status": "released",
-      "change": "Patch 1.7 repeats the vehicle-limit UI listed in 1.6 and names an Encourage indicator. The 1.6 notes called their ability indicator Reinforce; equivalence is not established.",
-      "target": "Vehicle limits documented in 1.6 · Encourage listed in 1.7",
-      "latest_source_id": "patch17",
+      "change": "Attacking Commanders in Offensive no longer see the enemy reinforcement order, and low-settings Tactical Map order previews improve. Existing vehicle-limit and Encourage indicators remain separately documented.",
+      "target": "Additional interface corrections in Hotfix 2.0.1",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "patch16",
@@ -1840,10 +1968,17 @@
           "source_id": "patch17",
           "status": "released",
           "summary": "Patch 1.7 repeats the vehicle-limit UI listed in 1.6 and names an Encourage indicator. The 1.6 notes called their ability indicator Reinforce; equivalence is not established."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Attacking Commanders in Offensive no longer see the enemy reinforcement order, and low-settings Tactical Map order previews improve. Existing vehicle-limit and Encourage indicators remain separately documented."
         }
       ],
       "related_issue_ids": [
-        "HLLV-096"
+        "HLLV-096",
+        "HLLV-150",
+        "HLLV-151"
       ],
       "related_suggestions": [],
       "monitor_terms": [
@@ -1872,6 +2007,23 @@
                 "summary": "Adds feedback about limits and current ability state."
               }
             ]
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Commander vehicle Orders show the active vehicle limit; Encourage has an active-state indicator.",
+              "source_ids": [
+                "patch17"
+              ]
+            },
+            "change": "Patch 1.7 repeats the vehicle-limit UI listed in 1.6 and names an Encourage indicator. The 1.6 notes called their ability indicator Reinforce; equivalence is not established.",
+            "status": "released",
+            "target": "Vehicle limits documented in 1.6 · Encourage listed in 1.7",
+            "latest_source_id": "patch17"
           }
         }
       ]
@@ -2091,15 +2243,16 @@
       "kind": "new_content",
       "current": {
         "availability": "live",
-        "summary": "Free objective unlocks include US and NVA Ponchos for 10 Khe Sanh wins as the relevant faction, M1 Make Love Helmet for 10 completed Khe Sanh matches, and Straw Boonie for 20. Specialist Level 5 unlocks the unfastened M1 Helmet; Squad Leader Level 5 unlocks the camouflage M1 Helmet.",
+        "summary": "Free objective unlocks include US and NVA Ponchos for 10 Khe Sanh wins as the relevant faction, M1 Make Love Helmet for 10 completed Khe Sanh matches, and Straw Boonie for 20. Specialist Level 5 unlocks the unfastened M1 Helmet; Squad Leader Level 5 unlocks the camouflage M1 Helmet. Hotfix 2.0.1 corrects the specified Poncho rendering and fallen Straw Boonie physics.",
         "source_ids": [
-          "update2"
+          "update2",
+          "hotfix201"
         ]
       },
       "status": "released",
-      "change": "New free cosmetics use match objectives or Role Levels. Twitch drops remain a separate Update 3.0 plan.",
-      "target": "Released in Update 2.0",
-      "latest_source_id": "update2",
+      "change": "Hotfix 2.0.1 corrects ANZAC Character 2 Poncho clipping and distance rendering, plus the fallen NVA Straw Boonie physics. These asset corrections do not confirm delivery of every separately planned cosmetic pack.",
+      "target": "2.0 unlockables · asset fixes in 2.0.1",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "cf9",
@@ -2115,6 +2268,11 @@
           "source_id": "update2",
           "status": "released",
           "summary": "New free cosmetics use match objectives or Role Levels. Twitch drops remain a separate Update 3.0 plan."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Hotfix 2.0.1 corrects ANZAC Character 2 Poncho clipping and distance rendering, plus the fallen NVA Straw Boonie physics. These asset corrections do not confirm delivery of every separately planned cosmetic pack."
         }
       ],
       "related_issue_ids": [],
@@ -2154,6 +2312,23 @@
             "target": "Update 2.0 · early December 2026 target",
             "latest_source_id": "release_dates_20261112"
           }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Free objective unlocks include US and NVA Ponchos for 10 Khe Sanh wins as the relevant faction, M1 Make Love Helmet for 10 completed Khe Sanh matches, and Straw Boonie for 20. Specialist Level 5 unlocks the unfastened M1 Helmet; Squad Leader Level 5 unlocks the camouflage M1 Helmet.",
+              "source_ids": [
+                "update2"
+              ]
+            },
+            "change": "New free cosmetics use match objectives or Role Levels. Twitch drops remain a separate Update 3.0 plan.",
+            "status": "released",
+            "target": "Released in Update 2.0",
+            "latest_source_id": "update2"
+          }
         }
       ]
     },
@@ -2168,9 +2343,9 @@
         "source_ids": []
       },
       "status": "in_development",
-      "change": "The revised roadmap assigns Commendations to Update 3.0 in early 2027, narrowing the earlier general 2027 plan. No exact date or reward scheme is specified.",
-      "target": "Update 3.0 · early 2027 target",
-      "latest_source_id": "release_dates_20261112",
+      "change": "Commendations are reconfirmed in the Update 3.0 community-feature plan. Detailed rules and rewards remain unspecified.",
+      "target": "Update 3.0 · early 2027 target; exact date unconfirmed",
+      "latest_source_id": "roadmap_20261210",
       "history": [
         {
           "source_id": "cf9",
@@ -2181,6 +2356,11 @@
           "source_id": "release_dates_20261112",
           "status": "in_development",
           "summary": "The revised roadmap assigns Commendations to Update 3.0 in early 2027, narrowing the earlier general 2027 plan. No exact date or reward scheme is specified."
+        },
+        {
+          "source_id": "roadmap_20261210",
+          "status": "in_development",
+          "summary": "Commendations are reconfirmed in the Update 3.0 community-feature plan. Detailed rules and rewards remain unspecified."
         }
       ],
       "related_issue_ids": [],
@@ -2202,6 +2382,21 @@
             "status": "in_development",
             "target": "2027 target",
             "latest_source_id": "cf9"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "Commendations are not confirmed live.",
+              "source_ids": []
+            },
+            "change": "The revised roadmap assigns Commendations to Update 3.0 in early 2027, narrowing the earlier general 2027 plan. No exact date or reward scheme is specified.",
+            "status": "in_development",
+            "target": "Update 3.0 · early 2027 target",
+            "latest_source_id": "release_dates_20261112"
           }
         }
       ]
@@ -2374,9 +2569,9 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "Khe Sanh is now released and Rung Sat retains its early-2027 Update 3.0 target. A separate urban-combat map and its delivery date remain unconfirmed.",
-      "target": "Rung Sat in 3.0 · additional urban-map timing unconfirmed",
-      "latest_source_id": "update2",
+      "change": "Rung Sat is described as swamps and jungles for Update 3.0. A separate urban-combat map and its release date remain unconfirmed.",
+      "target": "Rung Sat in early 2027 · separate urban-map timing unconfirmed",
+      "latest_source_id": "roadmap_20261210",
       "history": [
         {
           "source_id": "cf9",
@@ -2392,6 +2587,11 @@
           "source_id": "update2",
           "status": "planned",
           "summary": "Khe Sanh is now released and Rung Sat retains its early-2027 Update 3.0 target. A separate urban-combat map and its delivery date remain unconfirmed."
+        },
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "Rung Sat is described as swamps and jungles for Update 3.0. A separate urban-combat map and its release date remain unconfirmed."
         }
       ],
       "related_issue_ids": [],
@@ -2431,6 +2631,21 @@
             "status": "planned",
             "target": "Named maps in 2.0/3.0 · urban-map timing unconfirmed",
             "latest_source_id": "release_dates_20261112"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "Additional urban-style battlefields are not confirmed live in this announcement.",
+              "source_ids": []
+            },
+            "change": "Khe Sanh is now released and Rung Sat retains its early-2027 Update 3.0 target. A separate urban-combat map and its delivery date remain unconfirmed.",
+            "status": "planned",
+            "target": "Rung Sat in 3.0 · additional urban-map timing unconfirmed",
+            "latest_source_id": "update2"
           }
         }
       ]
@@ -2820,20 +3035,42 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "Rung Sat is named as the map for Update 3.0, now targeted for early 2027. The announcement does not give a launch day or detailed map rules.",
-      "target": "Update 3.0 · early 2027 target",
-      "latest_source_id": "release_dates_20261112",
+      "change": "The December 10 roadmap describes Rung Sat as a swamp-and-jungle battlefield planned for Update 3.0. Its layout and final release date remain to be announced.",
+      "target": "Update 3.0 · early 2027 target; exact date unconfirmed",
+      "latest_source_id": "roadmap_20261210",
       "history": [
         {
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "Rung Sat is named as the map for Update 3.0, now targeted for early 2027. The announcement does not give a launch day or detailed map rules."
+        },
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "The December 10 roadmap describes Rung Sat as a swamp-and-jungle battlefield planned for Update 3.0. Its layout and final release date remain to be announced."
         }
       ],
       "related_issue_ids": [],
       "related_suggestions": [],
       "monitor_terms": [
         "rung sat"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "Rung Sat is not confirmed live.",
+              "source_ids": []
+            },
+            "change": "Rung Sat is named as the map for Update 3.0, now targeted for early 2027. The announcement does not give a launch day or detailed map rules.",
+            "status": "planned",
+            "target": "Update 3.0 · early 2027 target",
+            "latest_source_id": "release_dates_20261112"
+          }
+        }
       ]
     },
     {
@@ -2847,14 +3084,19 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "The roadmap lists APCs for both US and NVA in 3.0. Passenger capacity, spawn behavior, costs and armament specifications are not provided.",
-      "target": "Update 3.0 · early 2027 target",
-      "latest_source_id": "release_dates_20261112",
+      "change": "The US & Allies M113A1 and NVA BTR-60 are now named as the planned APCs. The text still does not specify passenger capacity, spawning, costs or armament rules.",
+      "target": "Update 3.0 · early 2027 target; exact date unconfirmed",
+      "latest_source_id": "roadmap_20261210",
       "history": [
         {
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "The roadmap lists APCs for both US and NVA in 3.0. Passenger capacity, spawn behavior, costs and armament specifications are not provided."
+        },
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "The US & Allies M113A1 and NVA BTR-60 are now named as the planned APCs. The text still does not specify passenger capacity, spawning, costs or armament rules."
         }
       ],
       "related_issue_ids": [],
@@ -2863,6 +3105,23 @@
         "armored personnel carriers",
         "armoured personnel carriers",
         "apcs"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "The new APC vehicle class is not confirmed live.",
+              "source_ids": []
+            },
+            "change": "The roadmap lists APCs for both US and NVA in 3.0. Passenger capacity, spawn behavior, costs and armament specifications are not provided.",
+            "status": "planned",
+            "target": "Update 3.0 · early 2027 target",
+            "latest_source_id": "release_dates_20261112"
+          }
+        }
       ]
     },
     {
@@ -2876,20 +3135,42 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "The revised roadmap labels Battalions as a beta for 3.0. The earlier Clan Tags connection remains recorded separately; detailed membership and management behavior is not described.",
-      "target": "Update 3.0 · early 2027 target",
-      "latest_source_id": "release_dates_20261112",
+      "change": "The December 10 text lists Service Tags and Discord Social SDK integration, but does not explicitly restate the earlier Battalions beta. It does not establish that those features are equivalent or that Battalions is cancelled.",
+      "target": "Earlier 3.0 beta target · latest delivery details unconfirmed",
+      "latest_source_id": "roadmap_20261210",
       "history": [
         {
           "source_id": "release_dates_20261112",
           "status": "planned",
           "summary": "The revised roadmap labels Battalions as a beta for 3.0. The earlier Clan Tags connection remains recorded separately; detailed membership and management behavior is not described."
+        },
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "The December 10 text lists Service Tags and Discord Social SDK integration, but does not explicitly restate the earlier Battalions beta. It does not establish that those features are equivalent or that Battalions is cancelled."
         }
       ],
       "related_issue_ids": [],
       "related_suggestions": [],
       "monitor_terms": [
         "battalions"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "Battalions is not confirmed live.",
+              "source_ids": []
+            },
+            "change": "The revised roadmap labels Battalions as a beta for 3.0. The earlier Clan Tags connection remains recorded separately; detailed membership and management behavior is not described.",
+            "status": "planned",
+            "target": "Update 3.0 · early 2027 target",
+            "latest_source_id": "release_dates_20261112"
+          }
+        }
       ]
     },
     {
@@ -2951,15 +3232,16 @@
       "kind": "new_content",
       "current": {
         "availability": "live",
-        "summary": "Vehicle Skins cover the full roster, including 20 free skins. Select skins per vehicle in the Barracks; the first driver or pilot applies their skin until the vehicle is destroyed. Some require Role Levels.",
+        "summary": "Vehicle Skins cover the full roster, including 20 free skins. Select skins per vehicle in the Barracks; the first driver or pilot applies their skin until the vehicle is destroyed. Some require Role Levels. Hotfix 2.0.1 corrects the Ticket Home barrel design orientation.",
         "source_ids": [
-          "update2"
+          "update2",
+          "hotfix201"
         ]
       },
       "status": "released",
-      "change": "The full-roster Vehicle Skin system and 20 free skins are released.",
-      "target": "Released in Update 2.0",
-      "latest_source_id": "update2",
+      "change": "Hotfix 2.0.1 corrects the Ticket Home tank skin barrel design orientation. The future APC skins remain a separate 3.0 plan.",
+      "target": "Vehicle skins in 2.0 · Ticket Home fix in 2.0.1",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "release_dates_20261112",
@@ -2970,6 +3252,11 @@
           "source_id": "update2",
           "status": "released",
           "summary": "The full-roster Vehicle Skin system and 20 free skins are released."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Hotfix 2.0.1 corrects the Ticket Home tank skin barrel design orientation. The future APC skins remain a separate 3.0 plan."
         }
       ],
       "related_issue_ids": [],
@@ -2994,6 +3281,23 @@
             "target": "Update 2.0 · early December 2026; APC skins in 3.0 · early 2027",
             "latest_source_id": "release_dates_20261112"
           }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Vehicle Skins cover the full roster, including 20 free skins. Select skins per vehicle in the Barracks; the first driver or pilot applies their skin until the vehicle is destroyed. Some require Role Levels.",
+              "source_ids": [
+                "update2"
+              ]
+            },
+            "change": "The full-roster Vehicle Skin system and 20 free skins are released.",
+            "status": "released",
+            "target": "Released in Update 2.0",
+            "latest_source_id": "update2"
+          }
         }
       ]
     },
@@ -3008,9 +3312,9 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "The roadmap lists Xbox FSR 4.1 without a date. Update 2.0 confirms Xbox Series S graphics modes and broader console improvements, but does not name Xbox FSR 4.1 as released.",
-      "target": "Release date unspecified · availability unconfirmed",
-      "latest_source_id": "update2",
+      "change": "Xbox AMD FSR 4.1 now has an explicit Update 3.0 target. This is a future Xbox plan, separate from released PC support and existing Series S graphics modes.",
+      "target": "Update 3.0 · early 2027 target; exact date unconfirmed",
+      "latest_source_id": "roadmap_20261210",
       "history": [
         {
           "source_id": "release_dates_20261112",
@@ -3021,6 +3325,11 @@
           "source_id": "update2",
           "status": "planned",
           "summary": "The roadmap lists Xbox FSR 4.1 without a date. Update 2.0 confirms Xbox Series S graphics modes and broader console improvements, but does not name Xbox FSR 4.1 as released."
+        },
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "Xbox AMD FSR 4.1 now has an explicit Update 3.0 target. This is a future Xbox plan, separate from released PC support and existing Series S graphics modes."
         }
       ],
       "related_issue_ids": [],
@@ -3044,6 +3353,21 @@
             "target": "General Improvements · release date unspecified",
             "latest_source_id": "release_dates_20261112"
           }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "FSR 4.1 for Xbox is not confirmed released in HLLV.",
+              "source_ids": []
+            },
+            "change": "The roadmap lists Xbox FSR 4.1 without a date. Update 2.0 confirms Xbox Series S graphics modes and broader console improvements, but does not name Xbox FSR 4.1 as released.",
+            "status": "planned",
+            "target": "Release date unspecified · availability unconfirmed",
+            "latest_source_id": "update2"
+          }
         }
       ]
     },
@@ -3054,15 +3378,16 @@
       "kind": "functionality_change",
       "current": {
         "availability": "live",
-        "summary": "Khe Sanh transitions from daylight into a monsoon that reduces visibility and adds rain and thunder. Its elephant grass slows movement and produces an audible movement cue.",
+        "summary": "Khe Sanh transitions from daylight into a monsoon that reduces visibility and adds rain and thunder. Its elephant grass slows movement and produces an audible movement cue. Hotfix 2.0.1 makes central rain droplets less intrusive and restores missing object rain sounds.",
         "source_ids": [
-          "update2"
+          "update2",
+          "hotfix201"
         ]
       },
       "status": "released",
-      "change": "The dynamic monsoon and interactive elephant grass are released on Khe Sanh.",
-      "target": "Released in Update 2.0",
-      "latest_source_id": "update2",
+      "change": "Hotfix 2.0.1 reduces rain droplets around the centre of the view and adds missing rain sounds on several Khe Sanh objects. The monsoon remains part of the map.",
+      "target": "Released in Hotfix 2.0.1",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "khe_sanh_preview_20261113",
@@ -3073,9 +3398,16 @@
           "source_id": "update2",
           "status": "released",
           "summary": "The dynamic monsoon and interactive elephant grass are released on Khe Sanh."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Hotfix 2.0.1 reduces rain droplets around the centre of the view and adds missing rain sounds on several Khe Sanh objects. The monsoon remains part of the map."
         }
       ],
-      "related_issue_ids": [],
+      "related_issue_ids": [
+        "HLLV-148"
+      ],
       "related_suggestions": [],
       "monitor_terms": [
         "monsoon",
@@ -3096,6 +3428,23 @@
             "status": "planned",
             "target": "Khe Sanh in Update 2.0 · early December 2026 target",
             "latest_source_id": "khe_sanh_preview_20261113"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Khe Sanh transitions from daylight into a monsoon that reduces visibility and adds rain and thunder. Its elephant grass slows movement and produces an audible movement cue.",
+              "source_ids": [
+                "update2"
+              ]
+            },
+            "change": "The dynamic monsoon and interactive elephant grass are released on Khe Sanh.",
+            "status": "released",
+            "target": "Released in Update 2.0",
+            "latest_source_id": "update2"
           }
         }
       ]
@@ -3201,10 +3550,10 @@
           "update2"
         ]
       },
-      "status": "released",
-      "change": "Further memory and vegetation changes are released. They do not explicitly establish closure of the 1.7.1 Xbox Series S performance regression.",
-      "target": "Released in Update 2.0",
-      "latest_source_id": "update2",
+      "status": "in_development",
+      "change": "PS5 crashes associated with memory usage and audio remain on the Hotfix 2.0.2 work list. The 2.0.1 release does not close those failures or the distinct Series S regression.",
+      "target": "PS5 stability in 2.0.2 · early next week target",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "hotfix171",
@@ -3215,13 +3564,19 @@
           "source_id": "update2",
           "status": "released",
           "summary": "Further memory and vegetation changes are released. They do not explicitly establish closure of the 1.7.1 Xbox Series S performance regression."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "in_development",
+          "summary": "PS5 crashes associated with memory usage and audio remain on the Hotfix 2.0.2 work list. The 2.0.1 release does not close those failures or the distinct Series S regression."
         }
       ],
       "related_issue_ids": [
         "HLLV-003",
         "HLLV-056",
         "HLLV-057",
-        "HLLV-124"
+        "HLLV-124",
+        "HLLV-157"
       ],
       "related_suggestions": [],
       "monitor_terms": [
@@ -3246,6 +3601,24 @@
             "status": "released",
             "target": "Released in Hotfix 1.7.1",
             "latest_source_id": "hotfix171"
+          }
+        },
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "The 1.7.1 memory and tree-detail changes remain. Update 2.0 adds memory optimisation, image stability and LOD/HLOD transitions, with further optimisation still planned.",
+              "source_ids": [
+                "hotfix171",
+                "update2"
+              ]
+            },
+            "change": "Further memory and vegetation changes are released. They do not explicitly establish closure of the 1.7.1 Xbox Series S performance regression.",
+            "status": "released",
+            "target": "Released in Update 2.0",
+            "latest_source_id": "update2"
           }
         }
       ]
@@ -3388,27 +3761,55 @@
       "kind": "new_ability",
       "current": {
         "availability": "live",
-        "summary": "Emergency Garrison costs 400 Manpower, can land in any territory and serves as a team spawn for three minutes after landing. Its cooldown is ten minutes.",
+        "summary": "Emergency Garrison costs 400 Manpower, can land in any territory and serves as a team spawn for three minutes after landing. Its cooldown is ten minutes. Hotfix 2.0.1 hides the dropping blueprint from enemies and fixes players becoming trapped when it lands on them.",
         "source_ids": [
-          "update2"
+          "update2",
+          "hotfix201"
         ]
       },
       "status": "released",
-      "change": "Emergency Garrison costs 400 Manpower, can land in any territory and serves as a team spawn for three minutes after landing. Its cooldown is ten minutes.",
-      "target": "Released in Update 2.0",
-      "latest_source_id": "update2",
+      "change": "Emergency Garrison drops no longer expose their white blueprint to enemies or trap players beneath the landing Garrison. The notes do not change its cost, lifetime or cooldown.",
+      "target": "Released in 2.0 · scoped fixes in 2.0.1",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "update2",
           "status": "released",
           "summary": "Emergency Garrison costs 400 Manpower, can land in any territory and serves as a team spawn for three minutes after landing. Its cooldown is ten minutes."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Emergency Garrison drops no longer expose their white blueprint to enemies or trap players beneath the landing Garrison. The notes do not change its cost, lifetime or cooldown."
         }
       ],
-      "related_issue_ids": [],
+      "related_issue_ids": [
+        "HLLV-154",
+        "HLLV-155"
+      ],
       "related_suggestions": [],
       "monitor_terms": [
         "emergency garrison",
         "airhead"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Emergency Garrison costs 400 Manpower, can land in any territory and serves as a team spawn for three minutes after landing. Its cooldown is ten minutes.",
+              "source_ids": [
+                "update2"
+              ]
+            },
+            "change": "Emergency Garrison costs 400 Manpower, can land in any territory and serves as a team spawn for three minutes after landing. Its cooldown is ten minutes.",
+            "status": "released",
+            "target": "Released in Update 2.0",
+            "latest_source_id": "update2"
+          }
+        }
       ]
     },
     {
@@ -3418,28 +3819,55 @@
       "kind": "new_ability",
       "current": {
         "availability": "live",
-        "summary": "Either faction’s Commander can remove an unoccupied friendly vehicle for 50 Fuel, with a one-minute cooldown.",
+        "summary": "Either faction’s Commander can remove an unoccupied friendly vehicle for 50 Fuel, with a one-minute cooldown. Hotfix 2.0.1 prevents its path indicators from remaining stuck on screen.",
         "source_ids": [
-          "update2"
+          "update2",
+          "hotfix201"
         ]
       },
       "status": "released",
-      "change": "Either faction’s Commander can remove an unoccupied friendly vehicle for 50 Fuel, with a one-minute cooldown.",
-      "target": "Released in Update 2.0",
-      "latest_source_id": "update2",
+      "change": "Hotfix 2.0.1 fixes Vehicle Removal path indicators remaining on screen. The existing 50 Fuel cost, one-minute cooldown and unoccupied-friendly-vehicle requirement are unchanged in these notes.",
+      "target": "Released in 2.0 · indicator fix in 2.0.1",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "update2",
           "status": "released",
           "summary": "Either faction’s Commander can remove an unoccupied friendly vehicle for 50 Fuel, with a one-minute cooldown."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Hotfix 2.0.1 fixes Vehicle Removal path indicators remaining on screen. The existing 50 Fuel cost, one-minute cooldown and unoccupied-friendly-vehicle requirement are unchanged in these notes."
         }
       ],
-      "related_issue_ids": [],
+      "related_issue_ids": [
+        "HLLV-149"
+      ],
       "related_suggestions": [],
       "monitor_terms": [
         "vehicle removal",
         "abandoned vehicles",
         "stranded vehicles"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Either faction’s Commander can remove an unoccupied friendly vehicle for 50 Fuel, with a one-minute cooldown.",
+              "source_ids": [
+                "update2"
+              ]
+            },
+            "change": "Either faction’s Commander can remove an unoccupied friendly vehicle for 50 Fuel, with a one-minute cooldown.",
+            "status": "released",
+            "target": "Released in Update 2.0",
+            "latest_source_id": "update2"
+          }
+        }
       ]
     },
     {
@@ -3454,21 +3882,45 @@
           "update2"
         ]
       },
-      "status": "released",
-      "change": "Quick Deploy on the Main Menu automatically finds an available match on all platforms. Manual selection through the Server Browser remains available.",
-      "target": "Released in Update 2.0",
-      "latest_source_id": "update2",
+      "status": "planned",
+      "change": "Quick Deploy is already live, but Community Server support is explicitly a future Hotfix 2.0.2 target. The December 11 notes do not establish that expansion as delivered.",
+      "target": "Community Servers in 2.0.2 · early next week target",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "update2",
           "status": "released",
           "summary": "Quick Deploy on the Main Menu automatically finds an available match on all platforms. Manual selection through the Server Browser remains available."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "planned",
+          "summary": "Quick Deploy is already live, but Community Server support is explicitly a future Hotfix 2.0.2 target. The December 11 notes do not establish that expansion as delivered."
         }
       ],
       "related_issue_ids": [],
       "related_suggestions": [],
       "monitor_terms": [
         "quick deploy"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Quick Deploy on the Main Menu automatically finds an available match on all platforms. Manual selection through the Server Browser remains available.",
+              "source_ids": [
+                "update2"
+              ]
+            },
+            "change": "Quick Deploy on the Main Menu automatically finds an available match on all platforms. Manual selection through the Server Browser remains available.",
+            "status": "released",
+            "target": "Released in Update 2.0",
+            "latest_source_id": "update2"
+          }
+        }
       ]
     },
     {
@@ -3573,27 +4025,54 @@
       "kind": "new_content",
       "current": {
         "availability": "live",
-        "summary": "Twelve new Trophies and Achievements cover Khe Sanh and the new weapons across PlayStation 5, Xbox, Windows Store, Steam and Epic.",
+        "summary": "Twelve new Trophies and Achievements cover Khe Sanh and the new weapons across PlayStation 5, Xbox, Windows Store, Steam and Epic. Hotfix 2.0.1 corrects existing achievements and trophies failing to progress or unlock on Khe Sanh.",
         "source_ids": [
-          "update2"
+          "update2",
+          "hotfix201"
         ]
       },
       "status": "released",
-      "change": "Twelve new Trophies and Achievements cover Khe Sanh and the new weapons across PlayStation 5, Xbox, Windows Store, Steam and Epic.",
-      "target": "Released in Update 2.0",
-      "latest_source_id": "update2",
+      "change": "Hotfix 2.0.1 repairs existing Trophies and Achievements failing to progress or unlock while playing Khe Sanh. This is a progression correction, not another new set of achievements.",
+      "target": "New content in 2.0 · Khe Sanh progress fix in 2.0.1",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "update2",
           "status": "released",
           "summary": "Twelve new Trophies and Achievements cover Khe Sanh and the new weapons across PlayStation 5, Xbox, Windows Store, Steam and Epic."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Hotfix 2.0.1 repairs existing Trophies and Achievements failing to progress or unlock while playing Khe Sanh. This is a progression correction, not another new set of achievements."
         }
       ],
-      "related_issue_ids": [],
+      "related_issue_ids": [
+        "HLLV-152"
+      ],
       "related_suggestions": [],
       "monitor_terms": [
         "trophies",
         "achievements"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Twelve new Trophies and Achievements cover Khe Sanh and the new weapons across PlayStation 5, Xbox, Windows Store, Steam and Epic.",
+              "source_ids": [
+                "update2"
+              ]
+            },
+            "change": "Twelve new Trophies and Achievements cover Khe Sanh and the new weapons across PlayStation 5, Xbox, Windows Store, Steam and Epic.",
+            "status": "released",
+            "target": "Released in Update 2.0",
+            "latest_source_id": "update2"
+          }
+        }
       ]
     },
     {
@@ -3666,27 +4145,54 @@
       "kind": "functionality_change",
       "current": {
         "availability": "live",
-        "summary": "The KIA screen advances automatically. Players can place Tactical Map markers from the Deployment Screen; Commander map controls use the D-pad on gamepad.",
+        "summary": "The KIA screen advances automatically. Players can place Tactical Map markers from the Deployment Screen; Commander map controls use the D-pad on gamepad. Hotfix 2.0.1 fixes the case where placing a marker blocked D-pad navigation of the deployment spawn list.",
         "source_ids": [
-          "update2"
+          "update2",
+          "hotfix201"
         ]
       },
       "status": "released",
-      "change": "The KIA screen advances automatically. Players can place Tactical Map markers from the Deployment Screen; Commander map controls use the D-pad on gamepad.",
-      "target": "Released in Update 2.0",
-      "latest_source_id": "update2",
+      "change": "Hotfix 2.0.1 fixes placing a Tactical Map marker blocking D-pad navigation of the deployment spawn list.",
+      "target": "Released in Hotfix 2.0.1",
+      "latest_source_id": "hotfix201",
       "history": [
         {
           "source_id": "update2",
           "status": "released",
           "summary": "The KIA screen advances automatically. Players can place Tactical Map markers from the Deployment Screen; Commander map controls use the D-pad on gamepad."
+        },
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Hotfix 2.0.1 fixes placing a Tactical Map marker blocking D-pad navigation of the deployment spawn list."
         }
       ],
-      "related_issue_ids": [],
+      "related_issue_ids": [
+        "HLLV-153"
+      ],
       "related_suggestions": [],
       "monitor_terms": [
         "killed in action screen",
         "deployment communication"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "The KIA screen advances automatically. Players can place Tactical Map markers from the Deployment Screen; Commander map controls use the D-pad on gamepad.",
+              "source_ids": [
+                "update2"
+              ]
+            },
+            "change": "The KIA screen advances automatically. Players can place Tactical Map markers from the Deployment Screen; Commander map controls use the D-pad on gamepad.",
+            "status": "released",
+            "target": "Released in Update 2.0",
+            "latest_source_id": "update2"
+          }
+        }
       ]
     },
     {
@@ -3730,9 +4236,9 @@
         "source_ids": []
       },
       "status": "planned",
-      "change": "PPSh-41 and M3A1 Grease Gun remain on the earlier Update 3.0 roadmap for early 2027; the December 7 release does not confirm their availability.",
-      "target": "Update 3.0 · early 2027 target",
-      "latest_source_id": "update2",
+      "change": "The M3A1 Grease Gun and PPSh-41 are reconfirmed as planned Update 3.0 weapons. The historical design descriptions do not establish in-game damage, recoil or role access.",
+      "target": "Update 3.0 · early 2027 target; exact date unconfirmed",
+      "latest_source_id": "roadmap_20261210",
       "history": [
         {
           "source_id": "release_dates_20261112",
@@ -3743,6 +4249,11 @@
           "source_id": "update2",
           "status": "planned",
           "summary": "PPSh-41 and M3A1 Grease Gun remain on the earlier Update 3.0 roadmap for early 2027; the December 7 release does not confirm their availability."
+        },
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "The M3A1 Grease Gun and PPSh-41 are reconfirmed as planned Update 3.0 weapons. The historical design descriptions do not establish in-game damage, recoil or role access."
         }
       ],
       "related_issue_ids": [],
@@ -3750,6 +4261,23 @@
       "monitor_terms": [
         "ppsh-41",
         "m3a1 grease gun"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "This addition is not confirmed live by the reviewed release sources.",
+              "source_ids": []
+            },
+            "change": "PPSh-41 and M3A1 Grease Gun remain on the earlier Update 3.0 roadmap for early 2027; the December 7 release does not confirm their availability.",
+            "status": "planned",
+            "target": "Update 3.0 · early 2027 target",
+            "latest_source_id": "update2"
+          }
+        }
       ]
     },
     {
@@ -3763,20 +4291,249 @@
         "source_ids": []
       },
       "status": "in_development",
-      "change": "Twitch drops remain in development and now target Update 3.0; the publisher plans more information in early 2027.",
-      "target": "Update 3.0 target · more information early 2027",
-      "latest_source_id": "update2",
+      "change": "The December 7 statement targets Twitch drops for Update 3.0. The December 10 roadmap does not explicitly restate or cancel that plan; no release is established.",
+      "target": "Earlier Update 3.0 target · delivery unconfirmed",
+      "latest_source_id": "roadmap_20261210",
       "history": [
         {
           "source_id": "update2",
           "status": "in_development",
           "summary": "Twitch drops remain in development and now target Update 3.0; the publisher plans more information in early 2027."
+        },
+        {
+          "source_id": "roadmap_20261210",
+          "status": "in_development",
+          "summary": "The December 7 statement targets Twitch drops for Update 3.0. The December 10 roadmap does not explicitly restate or cancel that plan; no release is established."
         }
       ],
       "related_issue_ids": [],
       "related_suggestions": [],
       "monitor_terms": [
         "twitch drops"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-11",
+          "reason": "December 10 roadmap and December 11 Hotfix 2.0.1 review; prior statements retained.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "This addition is not confirmed live by the reviewed release sources.",
+              "source_ids": []
+            },
+            "change": "Twitch drops remain in development and now target Update 3.0; the publisher plans more information in early 2027.",
+            "status": "in_development",
+            "target": "Update 3.0 target · more information early 2027",
+            "latest_source_id": "update2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "HLLV-F077",
+      "title": "Service Tags",
+      "category": "Community tools",
+      "kind": "new_option",
+      "current": {
+        "availability": "not_confirmed_live",
+        "summary": "This addition is not confirmed live by the reviewed sources.",
+        "source_ids": []
+      },
+      "status": "planned",
+      "change": "Service Tags are named in the December 10 Update 3.0 plan. The text does not define their format, permissions or relationship to Clan Tags.",
+      "target": "Update 3.0 · early 2027 target; exact date unconfirmed",
+      "latest_source_id": "roadmap_20261210",
+      "history": [
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "Service Tags are named in the December 10 Update 3.0 plan. The text does not define their format, permissions or relationship to Clan Tags."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "service tags"
+      ]
+    },
+    {
+      "id": "HLLV-F078",
+      "title": "Discord Social SDK integration",
+      "category": "Community tools",
+      "kind": "new_option",
+      "current": {
+        "availability": "not_confirmed_live",
+        "summary": "This addition is not confirmed live by the reviewed sources.",
+        "source_ids": []
+      },
+      "status": "planned",
+      "change": "Discord integration through its Social SDK is planned for Update 3.0. Specific account linking, chat and invitation behavior is not described.",
+      "target": "Update 3.0 · early 2027 target; exact date unconfirmed",
+      "latest_source_id": "roadmap_20261210",
+      "history": [
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "Discord integration through its Social SDK is planned for Update 3.0. Specific account linking, chat and invitation behavior is not described."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "discord",
+        "social sdk"
+      ]
+    },
+    {
+      "id": "HLLV-F079",
+      "title": "Update 3.0 Trophies & Achievements",
+      "category": "Progression",
+      "kind": "new_content",
+      "current": {
+        "availability": "not_confirmed_live",
+        "summary": "This addition is not confirmed live by the reviewed sources.",
+        "source_ids": []
+      },
+      "status": "planned",
+      "change": "Additional Trophies and Achievements are planned for Update 3.0. Counts, objectives and reward details are not yet specified.",
+      "target": "Update 3.0 · early 2027 target; exact date unconfirmed",
+      "latest_source_id": "roadmap_20261210",
+      "history": [
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "Additional Trophies and Achievements are planned for Update 3.0. Counts, objectives and reward details are not yet specified."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "new trophies",
+        "achievements"
+      ]
+    },
+    {
+      "id": "HLLV-F080",
+      "title": "APC vehicle skins",
+      "category": "Vehicles",
+      "kind": "new_content",
+      "current": {
+        "availability": "not_confirmed_live",
+        "summary": "This addition is not confirmed live by the reviewed sources.",
+        "source_ids": []
+      },
+      "status": "planned",
+      "change": "The roadmap includes skins for the planned APC class. Availability, unlock requirements and pricing are not specified.",
+      "target": "Update 3.0 · early 2027 target; exact date unconfirmed",
+      "latest_source_id": "roadmap_20261210",
+      "history": [
+        {
+          "source_id": "roadmap_20261210",
+          "status": "planned",
+          "summary": "The roadmap includes skins for the planned APC class. Availability, unlock requirements and pricing are not specified."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "apc skins",
+        "apc vehicles"
+      ]
+    },
+    {
+      "id": "HLLV-F081",
+      "title": "Quick Deploy for Community Servers",
+      "category": "Servers",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "not_confirmed_live",
+        "summary": "This addition is not confirmed live by the reviewed sources.",
+        "source_ids": []
+      },
+      "status": "planned",
+      "change": "Community Server support for Quick Deploy is targeted for Hotfix 2.0.2, early in the week following December 11. No exact release date is confirmed.",
+      "target": "Hotfix 2.0.2 · early next week target",
+      "latest_source_id": "hotfix201",
+      "history": [
+        {
+          "source_id": "hotfix201",
+          "status": "planned",
+          "summary": "Community Server support for Quick Deploy is targeted for Hotfix 2.0.2, early in the week following December 11. No exact release date is confirmed."
+        }
+      ],
+      "related_issue_ids": [],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "quick deploy",
+        "community servers"
+      ]
+    },
+    {
+      "id": "HLLV-F082",
+      "title": "DLSS startup & rendering refinements",
+      "category": "Graphics",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "live",
+        "summary": "Hotfix 2.0.1 documents a DLSS initialisation edge-case fix, lighting consistency improvements and an updated M14 Scoped muzzle flash. The release does not establish universal DLSS-menu or Frame Generation recovery.",
+        "source_ids": [
+          "hotfix201"
+        ]
+      },
+      "status": "released",
+      "change": "Hotfix 2.0.1 fixes another DLSS startup edge case, improves lighting consistency across settings/platforms and updates the M14 Scoped muzzle flash. Missing DLSS options and NVIDIA Frame Generation remain separate cases.",
+      "target": "Released in Hotfix 2.0.1",
+      "latest_source_id": "hotfix201",
+      "history": [
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Hotfix 2.0.1 fixes another DLSS startup edge case, improves lighting consistency across settings/platforms and updates the M14 Scoped muzzle flash. Missing DLSS options and NVIDIA Frame Generation remain separate cases."
+        }
+      ],
+      "related_issue_ids": [
+        "HLLV-125",
+        "HLLV-076",
+        "HLLV-060"
+      ],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "dlss",
+        "lighting consistency",
+        "m14 scoped"
+      ]
+    },
+    {
+      "id": "HLLV-F083",
+      "title": "Map object bullet-collision corrections",
+      "category": "Gameplay",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "live",
+        "summary": "Several launch-map objects have corrected bullet-collision boundaries in Hotfix 2.0.1. The publisher does not identify every old obstruction report as fixed or announce a new penetration system.",
+        "source_ids": [
+          "hotfix201"
+        ]
+      },
+      "status": "released",
+      "change": "Hotfix 2.0.1 corrects bullet collision extending beyond several visible objects on the launch maps. This is scoped geometry work, separate from the wider planned material/calibre penetration system.",
+      "target": "Released in Hotfix 2.0.1",
+      "latest_source_id": "hotfix201",
+      "history": [
+        {
+          "source_id": "hotfix201",
+          "status": "released",
+          "summary": "Hotfix 2.0.1 corrects bullet collision extending beyond several visible objects on the launch maps. This is scoped geometry work, separate from the wider planned material/calibre penetration system."
+        }
+      ],
+      "related_issue_ids": [
+        "HLLV-004"
+      ],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "bullet collision",
+        "visible models",
+        "launch maps"
       ]
     }
   ]

@@ -76,6 +76,23 @@ class FeatureTests(unittest.TestCase):
             change(source)
             with self.assertRaises(AssertionError):v.validate(bad,issues['issues'])
 
+    def test_publisher_article_identity_does_not_impersonate_steam(self):
+        article=next(s for s in data['sources'] if s.get('source_type')=='official_publisher_article')
+        self.assertEqual(article['publisher_article_id'],'536585131244')
+        self.assertEqual(article['feed_id'],'publisher:536585131244')
+        self.assertNotIn('announcement_id',article)
+        for change in [lambda s:s.update(announcement_id='536585131244'),
+                       lambda s:s.update(feed_id='536585131244'),
+                       lambda s:s.pop('source_locator'),
+                       lambda s:s.update(hash_basis=''),
+                       lambda s:s.update(authority='verified_developer'),
+                       lambda s:s.update(url='https://hellletloose.com.evil.example/post'),
+                       lambda s:s.update(url='https://hellletloose.com@evil.example/post'),
+                       lambda s:s.update(url='https://user@hellletloose.com/blog/post')]:
+            bad=copy.deepcopy(data)
+            change(next(s for s in bad['sources'] if s.get('source_type')=='official_publisher_article'))
+            with self.assertRaises(AssertionError):v.validate(bad,issues['issues'])
+
     def test_invalid_authority_live_claim_and_relationship(self):
         changes=[lambda d:d['sources'][0].update(authority='community_moderator'),
                  lambda d:d['features'][0]['current'].update(source_ids=[]),
@@ -102,7 +119,7 @@ class FeatureTests(unittest.TestCase):
             output=root/'official-feed.json'
             old={'schema_version':1,'items':[{'id':'existing','title':'Saved source','published_at':'2026-10-01T00:00:00Z'}],'last_success_at':'2026-10-01T00:00:00Z','link_checks':{}}
             output.write_text(json.dumps(old))
-            with patch.object(n,'ROOT',root),patch.object(n,'OUTPUT',output),patch.object(n,'fetch',side_effect=RuntimeError('offline')),patch.object(n,'collect_responses',return_value={'schema_version':1,'state':'unavailable','threads':[]}):
+            with patch.object(n,'ROOT',root),patch.object(n,'OUTPUT',output),patch.object(n,'fetch',side_effect=RuntimeError('offline')),patch.object(n,'collect_website',side_effect=RuntimeError('offline')),patch.object(n,'collect_responses',return_value={'schema_version':1,'state':'unavailable','threads':[]}):
                 n.main()
             self.assertEqual((root/'data/issues.json').read_bytes(),issuebytes)
             self.assertEqual((root/'data/features.json').read_bytes(),featurebytes)

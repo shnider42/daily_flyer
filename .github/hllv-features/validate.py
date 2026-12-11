@@ -18,8 +18,16 @@ def validate(data, issues):
     for s in sources.values():
         assert s['authority'] in {'official_publisher', 'verified_developer'}
         source_type = s.get('source_type', 'steam_announcement')
-        assert source_type in {'steam_announcement', 'official_developer_statement'}, 'Unsupported source type'
-        if source_type == 'official_developer_statement':
+        assert source_type in {'steam_announcement', 'official_developer_statement', 'official_publisher_article'}, 'Unsupported source type'
+        if source_type == 'official_publisher_article':
+            assert s['authority'] == 'official_publisher', 'Publisher articles require publisher authority'
+            assert 'announcement_id' not in s, 'Publisher article IDs are not Steam announcement IDs'
+            assert isinstance(s.get('publisher_article_id'), str) and s['publisher_article_id'].isdigit()
+            assert s.get('feed_id') == 'publisher:' + s['publisher_article_id']
+            assert isinstance(s.get('source_locator'), str) and s['source_locator'].strip()
+            assert isinstance(s.get('hash_basis'), str) and s['hash_basis'].strip()
+            allowed_hosts = {'hellletloose.com', 'www.hellletloose.com'}
+        elif source_type == 'official_developer_statement':
             assert s['authority'] == 'verified_developer', 'Developer statements require verified developer authority'
             assert 'announcement_id' not in s, 'External statements must not claim a Steam announcement ID'
             assert isinstance(s.get('source_locator'), str) and s['source_locator'].strip(), 'Developer statements require a source locator'

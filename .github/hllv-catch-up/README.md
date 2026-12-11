@@ -1,9 +1,11 @@
 # Catch Up: returning-player guide
 
 Public route: `/#catch-up`. The homepage introduction and top navigation link here.
-Thirty-five curated topics describe released mechanics from the content ledger. The guide
-is partial coverage of October 7–December 7, 2026, reviewed December 8. It is not a complete
+Thirty-six curated topics describe released mechanics from the content ledger. The guide
+is partial coverage of October 7–December 11, 2026, reviewed December 11. It is not a complete
 tutorial, tactical ranking, or independent gameplay test.
+
+The December 11 review incorporates Hotfix 2.0.1 into eight existing briefings and adds a rendering/collision briefing. The new roadmap and Hotfix 2.0.2 targets remain separate from current rules. The publisher website source uses its own article ID and full-text hash; it is not assigned a fictitious Steam announcement ID.
 
 The December 8 review advances the released baseline to Update 2.0. It follows the
 November 27 content preview and December 3 date announcement through to the actual

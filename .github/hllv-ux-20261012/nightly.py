@@ -1,5 +1,5 @@
 """Nightly public-source collection. Never change the reviewed issue ledger or Auth.
-Only official Steam announcements are auto-published; existing source links are checked
+Only official publisher announcements are auto-published; existing source links are checked
 separately. Text, network destinations and payload sizes are treated as untrusted.
 """
 from __future__ import annotations
@@ -83,7 +83,7 @@ def normalize(raw,now,issues,features=()):
             if len(tokens&words)>=max(2,min(4,len(tokens))):matches.append(issue['id'])
         feature_matches=match_features(title+' '+body,features)
         limit=max(0,24-len(title.split()))
-        items.append({'id':gid,'title':title,'url':url,'published_at':datetime.fromtimestamp(timestamp,timezone.utc).isoformat().replace('+00:00','Z'),'category':'Patch / update announcement' if re.search(r'\b(patch|hotfix|update \d)',title,re.I) else 'Developer / community announcement','excerpt':' '.join(body.split()[:min(18,limit)]),'content_sha256':hashlib.sha256((title+'\n'+body).encode()).hexdigest(),'candidate_issue_ids':matches,'candidate_feature_ids':feature_matches,'review_state':'automatically_collected'})
+        items.append({'id':gid,'title':title,'url':url,'published_at':datetime.fromtimestamp(timestamp,timezone.utc).isoformat().replace('+00:00','Z'),'category':'Patch / update announcement' if re.search(r'\b(patch|hotfix|update \d)',title,re.I) else 'Developer / community announcement','excerpt':' '.join(body.split()[:min(18,limit)]),'content_sha256':hashlib.sha256((title+'\n'+body).encode()).hexdigest(),'body_sha256':hashlib.sha256(body.encode()).hexdigest(),'candidate_issue_ids':matches,'candidate_feature_ids':feature_matches,'review_state':'automatically_collected'})
     if not items:raise ValueError('No official announcements returned')
     return sorted(items,key=lambda p:p['published_at'],reverse=True)[:40]
 
@@ -137,23 +137,64 @@ def collect_responses(issues,previous,now):
     response_module=importlib.util.module_from_spec(spec);spec.loader.exec_module(response_module)
     return response_module.collect(issues,previous,now)
 
+def collect_website(now,issues,features,items,previous):
+    import importlib.util
+    path=Path(__file__).with_name('official_website.py')
+    spec=importlib.util.spec_from_file_location('hllv_official_website',path)
+    website=importlib.util.module_from_spec(spec);spec.loader.exec_module(website)
+    return website.collect(now,issues,features,items,previous)
+
+def collect_announcements(data,feature_data,previous,now):
+    """Check Steam and the publisher website independently; retain good history.
+
+    A publisher website post can precede its Steam copy. Source collection does
+    not promote a bug status or replace an editorial review in either case.
+    """
+    at=now.replace(microsecond=0).isoformat().replace('+00:00','Z')
+    out={**previous,'last_attempt_at':at,
+         'source':'Official Hell Let Loose: Vietnam website and Steam publisher announcements for app 3079210',
+         'state':'ok','warnings':[]}
+    monitors=previous.get('source_monitors',{})
+    steam={**monitors.get('steam',{}),'last_attempt_at':at,'state':'unavailable','url':API}
+    try:
+        _,_,raw=fetch(API,8_000_000)
+        items=normalize(raw,now,data['issues'],feature_data.get('features',[]))
+        old={x['id']:x for x in previous.get('items',[])}
+        for item in items:
+            past=old.get(item['id'],{})
+            item.update(source_type='steam_publisher_announcement',first_seen_at=past.get('first_seen_at',at),
+                        last_changed_at=past.get('last_changed_at',at) if past.get('content_sha256')==item['content_sha256'] else at)
+        combined={x['id']:x for x in previous.get('items',[])}
+        combined.update({x['id']:x for x in items})
+        out['items']=sorted(combined.values(),key=lambda p:p['published_at'],reverse=True)[:60]
+        steam.update(state='ok',last_success_at=at,posts_returned=len(items),newest_published_at=items[0]['published_at'])
+    except Exception as error:
+        out['warnings'].append('Steam publisher feed could not be checked; previously collected posts retained. The official website is checked separately.')
+        print('STEAM_FEED_UNAVAILABLE',type(error).__name__)
+    try:
+        result=collect_website(now,data['issues'],feature_data.get('features',[]),out.get('items',[]),monitors.get('website',{}))
+    except Exception as error:
+        # A website parser or network failure must not erase valid Steam posts.
+        result={'items':out.get('items',[]),'monitor':{**monitors.get('website',{}),'last_attempt_at':at,'state':'unavailable'},
+                'warnings':['Official website could not be checked; previously collected posts retained.']}
+        print('WEBSITE_FEED_UNAVAILABLE',type(error).__name__)
+    out['items']=result['items'][:60]
+    out['warnings'].extend(result.get('warnings',[]))
+    out['source_monitors']={'steam':steam,'website':result['monitor']}
+    if steam['state']=='ok' and result['monitor']['state']=='ok':
+        out['last_success_at']=at
+    else:
+        out['state']='feed_unavailable'
+    return out
+
 def main():
     ledger=ROOT/'data/issues.json';before=ledger.read_bytes();data=json.loads(before);now=datetime.now(timezone.utc);at=now.replace(microsecond=0).isoformat().replace('+00:00','Z')
     feature_path=ROOT/'data/features.json';feature_before=feature_path.read_bytes() if feature_path.exists() else None
     feature_data=json.loads(feature_before) if feature_before else {}
     features=feature_data.get('features',[])
     previous=json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {'schema_version':1,'items':[],'last_success_at':None,'link_checks':{}}
-    out={**previous,'last_attempt_at':at,'schedule':'Nightly around 03:23 America/New_York','source':'Steam official publisher announcements for app 3079210','state':'ok','warnings':[]}
-    try:
-        _,_,raw=fetch(API,8_000_000);items=normalize(raw,now,data['issues'],features)
-        old={x['id']:x for x in previous['items']}
-        for item in items:
-            past=old.get(item['id'],{});item['first_seen_at']=past.get('first_seen_at',at);item['last_changed_at']=past.get('last_changed_at',at) if past.get('content_sha256')==item['content_sha256'] else at
-        combined={x['id']:x for x in previous['items']};combined.update({x['id']:x for x in items})
-        out.update(items=sorted(combined.values(),key=lambda p:p['published_at'],reverse=True)[:60],last_success_at=at)
-    except Exception as e:
-        out['state']='feed_unavailable';out['warnings'].append('Official feed failed validation or could not be reached; previously collected posts retained.')
-        print('SOURCE_FEED_UNAVAILABLE',type(e).__name__)
+    out=collect_announcements(data,feature_data,previous,now)
+    out['schedule']='Nightly around 03:23 America/New_York'
     targets,excluded=source_link_targets(data,feature_data)
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:checks=dict(pool.map(lambda u:check(u,at),targets))
     for url,result in checks.items():result['resource_groups']=targets[url]

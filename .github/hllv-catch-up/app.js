@@ -50,8 +50,9 @@
   function newerPosts() {
     const through=Math.max(...data.sources.map(s=>Date.parse(s.published_at)));
     return (feed?.items||[]).filter(p=>{
-      const known=data.sources.find(s=>s.announcement_id===p.id);
-      return known ? known.content_sha256!==p.content_sha256 : Date.parse(p.published_at)>through;
+      const known=data.sources.find(s=>(s.feed_id||s.announcement_id)===p.id);
+      const changedMirror=p.possible_text_difference&&data.sources.some(s=>(p.related_announcement_ids||[]).includes(s.feed_id||s.announcement_id));
+      return known ? known.content_sha256!==p.content_sha256 : changedMirror||Date.parse(p.published_at)>through;
     });
   }
   function reviewState() {
@@ -64,7 +65,7 @@
     box.textContent=posts.length?'Newer or changed official material awaits guide review. These briefings still reflect '+data.release+'.':stale?'Announcement checks are overdue or incomplete. Coverage remains dated to '+data.release+'.':'';
     for(const note of host.querySelectorAll('[data-cu-review]')){
       const t=data.topics.find(t=>t.id===note.dataset.cuReview);
-      const affected=posts.some(p=>(p.candidate_feature_ids||[]).some(id=>t.feature_ids.includes(id)) || data.sources.some(s=>s.announcement_id===p.id&&t.source_ids.includes(s.id)));
+      const affected=posts.some(p=>(p.candidate_feature_ids||[]).some(id=>t.feature_ids.includes(id)) || data.sources.some(s=>(s.feed_id||s.announcement_id)===p.id&&t.source_ids.includes(s.id)));
       note.hidden=!affected;
     }
   }
