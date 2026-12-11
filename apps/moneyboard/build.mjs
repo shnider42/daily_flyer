@@ -36,15 +36,15 @@ writeFileSync(join(out, 'config.mjs'), 'export const config = ' + JSON.stringify
 const page = join(out, 'index.html');
 if (existsSync(page)) writeFileSync(page, readFileSync(page, 'utf8').replaceAll('__AUTH_ORIGIN__', url));
 
-const files = readdirSync(out, {recursive: true}).filter(n => /\.(mjs|js|css|html|svg|woff2)$/.test(n)).sort();
+const files = readdirSync(out, {recursive: true}).filter(n => /\.(mjs|js|css|html|svg|webp|woff2)$/.test(n)).sort();
 const hash = createHash('sha256');
 for (const file of files) hash.update(file).update(readFileSync(join(out, file)));
 const version = hash.digest('hex').slice(0, 12);
 for (const file of files.filter(n => /\.(mjs|html|css)$/.test(n))) {
   const path = join(out, file);
   writeFileSync(path, readFileSync(path, 'utf8')
-    .replace(/((?:from\s+|src=|href=)['"]\.\/[^'"]+\.(?:mjs|js|css|svg|woff2))(['"])/g, '$1?v=' + version + '$2')
-    .replace(/(url\(['"]?\.\/[^)'"\s]+\.(?:woff2|svg))(['"]?\))/g, '$1?v=' + version + '$2'));
+    .replace(/((?:from\s+|src=|href=)['"]\.\/[^'"]+\.(?:mjs|js|css|svg|webp|woff2))(['"])/g, '$1?v=' + version + '$2')
+    .replace(/(url\(['"]?\.\/[^)'"\s]+\.(?:woff2|svg|webp))(['"]?\))/g, '$1?v=' + version + '$2'));
 }
 const tests = readdirSync(join(root, 'tests')).filter(n => n.endsWith('.test.mjs')).map(n => join(root, 'tests', n));
 if (tests.length) {

@@ -32,9 +32,13 @@
   --overlay: #06150ed1;
   --shadow: 0 20px 70px #0005;
   --round: 5px;
-  --canvas-grid: #97b8a81a;
-  --canvas-contour: #82ac9661;
   --canvas-surface: #10211ff2;
+  --scene-opacity: .58;
+  --scene-filter: saturate(.46) hue-rotate(-24deg) blur(.7px);
+  --scene-side: #10211fc9;
+  --scene-edge: #10211f24;
+  --scene-top: #10211f33;
+  --scene-middle: #10211f66;
   --ease-out: cubic-bezier(.2, .75, .25, 1);
   --rail-width: 234px;
   --body-font: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -76,27 +80,30 @@
   --focus: #3b642f;
   --overlay: #163a2b80;
   --shadow: 0 20px 70px #19352a26;
-  --canvas-grid: #647f4d1a;
-  --canvas-contour: #6984585c;
   --canvas-surface: #f0f0e5f2;
+  --scene-opacity: .16;
+  --scene-filter: grayscale(.8) sepia(.25) saturate(.55) blur(.8px);
+  --scene-side: #f0f0e5bd;
+  --scene-edge: #f0f0e526;
+  --scene-top: #f0f0e538;
+  --scene-middle: #f0f0e56b;
 }
 * { box-sizing: border-box; }
 body { position: relative; isolation: isolate; margin: 0; min-width: 320px; background: var(--bg); }
-/* A quiet planning canvas: route contours and measured grid, never moving under figures. */
+/* The supplied scene stays intact; tint, softness and fading belong to the UI. */
 body::before, body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1; }
 body::before {
-  background-image: linear-gradient(var(--canvas-grid) 1px, transparent 1px), linear-gradient(90deg, var(--canvas-grid) 1px, transparent 1px);
-  background-size: 80px 80px;
-  background-position: -1px -1px;
-  -webkit-mask-image: linear-gradient(120deg, transparent 15%, #000 85%);
-  mask-image: linear-gradient(120deg, transparent 15%, #000 85%);
+  inset: -2px;
+  background: url("./budgetboard-background.webp") center top / cover no-repeat;
+  opacity: var(--scene-opacity);
+  filter: var(--scene-filter);
 }
 body::after {
-  background: var(--canvas-contour);
-  -webkit-mask: url("./contours.svg") top right / min(1100px, 100vw) auto no-repeat;
-  mask: url("./contours.svg") top right / min(1100px, 100vw) auto no-repeat;
+  background:
+    linear-gradient(90deg, var(--bg) 0%, var(--scene-side) 30%, var(--scene-edge) 80%),
+    linear-gradient(180deg, var(--scene-top) 0%, var(--scene-middle) 55%, var(--bg) 100%);
 }
-body.access::after { -webkit-mask-size: min(1500px, 130vw) auto; mask-size: min(1500px, 130vw) auto; }
+body.access::before { background-position: 58% top; }
 
 button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
@@ -532,9 +539,12 @@ body:not(.access) #access-root { display: none; }
   .lesson-grid, .scenario-grid { gap: 15px; }
 }
 @media (max-width: 560px) {
-  body::before { background-size: 56px 56px; }
-  body::after { -webkit-mask-size: 760px auto; mask-size: 760px auto; -webkit-mask-position: 40% top; mask-position: 40% top; opacity: .7; }
-  body.access::after { -webkit-mask-size: 900px auto; mask-size: 900px auto; }
+  body::before, body.access::before { background-position: 70% top; }
+  body::after {
+    background:
+      linear-gradient(90deg, var(--scene-side), var(--scene-edge)),
+      linear-gradient(180deg, var(--scene-top) 0%, var(--scene-middle) 46%, var(--bg) 100%);
+  }
   .main { padding-inline: 16px; }
   .topbar { margin-bottom: 22px; }
   .topbar .breadcrumb { font-size: 0; }
