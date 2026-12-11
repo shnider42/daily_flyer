@@ -1,0 +1,68 @@
+# Moneyboard
+
+A DFE budgeting dashboard and financial-learning theme, using Dayboard's navigation and Mayhem Managed's example/private-account pattern.
+
+## Experience levels
+
+- **Simple:** three headline numbers, one next step, a three-stage setup, plain-language lessons, editable bills and categories.
+- **Moderate:** full overview with allocation and checking projection, category progress, bills, goals and contextual explanations.
+- **Expert:** detailed budget table, explicit calculation assumptions, debt amortization detail, the same data and learning progress.
+
+The level controls presentation only. It is a device preference, not a second budget or a measure of financial ability. The initial fictional example is Alex, age 23, at a clearly labeled December 11, 2026 snapshot. Income is $2,800 per month, $2,600 is assigned, and $200 is unassigned. The checking estimate is $420 minus $80 bills, $75 essentials, $25 transfers and a $200 cushion, leaving $40 before payday.
+
+## Behavior and boundaries
+
+- Monetary values are integer USD cents. Negative available cash and category overruns stay visible.
+- The cash estimate reserves unpaid bills due on or before payday, including overdue bills. It does not count the future deposit as money available now.
+- Recording spending, bills and goal transfers requires choosing whether the checking snapshot already includes that entry. Daily spending and transfers consume an existing reserve only when the person selects that treatment.
+- Categories assigned to calendar bills are recorded through the bill flow. A bill payment is idempotent.
+- Goal transfers require an explicit savings-category selection. Projections assume constant contributions and no growth or withdrawals.
+- Debt comparisons use fixed APR and rounded monthly interest, with no fees or new purchases. Actual card calculations can differ. The 600-month limit is explicit.
+- Changing the snapshot into a later month requires confirmation. It carries forward category plans, resets monthly recorded totals, and preserves goals, learning and historical activity. Bill occurrences keep their exact dates and must be reviewed for the new month.
+- Five lessons and four fictional scenarios have source links to CFPB material. XP rewards unique learning actions, first planning milestones and weekly reviews. Missed days and wealth levels never remove or determine points.
+- This first release uses manual entries. It has no bank integration, transaction execution, investment recommendations or automatic recurring-bill creation.
+
+## Accounts and storage
+
+Moneyboard uses the existing DFE/Mayhem Managed Supabase account service, project `yogviezrkcpkdibcrarg`. Existing Mayhem Managed credentials can sign in. Personal documents live in the separate `public.mb_budgets` table; Moneyboard does not read Mayhem client workspaces.
+
+The example and display preferences use separate browser-local keys. Personal budgets live in memory while open, with account sessions held in tab session storage. Only the temporary email-flow PKCE verifier crosses tabs. Logout and account changes erase private DOM content and drafts. A pending save, import, deletion or obsolete auth event cannot switch the current workspace.
+
+Database ownership comes from `auth.uid()`. Row-level access requires the current owner, a server-verified email and a nonanonymous identity. Clients can write only the document. PostgreSQL manages revisions and timestamps. Save/delete calls compare revisions to prevent silently replacing another session's work.
+
+The migration in `supabase/migrations` creates only Moneyboard's table and private helper functions. It does not modify `mm_workspaces`. JSON exports include budget and learning content, never sign-in credentials. Deleting the budget leaves the shared account in place.
+
+### Email callback setup
+
+The existing project's Auth redirect allowlist must contain this exact production URL before email confirmation and recovery can return directly here:
+
+```
+https://dfe-moneyboard.onrender.com/
+```
+
+Preserve the existing Mayhem Managed Site URL and redirect entries. Add Moneyboard as an additional redirect, without a wildcard. The app requests the current origin and path as its callback. Do not send callback links to localhost in production. Email delivery and confirmation/recovery must also be checked with an actual user inbox; local tests do not prove email delivery.
+
+## Build and deployment
+
+From the repository root:
+
+```sh
+node apps/moneyboard/build.mjs
+```
+
+The build installs the pinned app lockfile, serves the Supabase SDK locally, runs the model/auth/database tests, versions local assets and writes `apps/moneyboard/dist`. It requires these production variables:
+
+```
+MONEYBOARD_SUPABASE_URL
+MONEYBOARD_SUPABASE_PUBLISHABLE_KEY
+```
+
+Only a modern publishable key is accepted. Never provide a secret or service-role key. Local builds can omit both variables to exercise the example without account access.
+
+Render static site: branch `feat/moneyboard`, build command `node apps/moneyboard/build.mjs`, publish path `apps/moneyboard/dist`. No new paid compute or database is required for this theme.
+
+## Verification
+
+The build runs tests for cents arithmetic, budget validation, negative cash, bill idempotency, explicit snapshot/reserve treatment, goal/debt edge cases, unique XP, private owner isolation, unverified/anonymous rejection, managed-column restrictions and optimistic concurrency. Lifecycle tests cover private DOM erasure, obsolete auth events, delayed saves/deletes/imports and recovery-marker cleanup.
+
+Browser checks cover the three levels, learning/scenario actions, spending/bill/goal entry, monthly rollover, and responsive layouts at 1440, 414 and 390 CSS pixels. The detailed budget table scrolls inside its container on small screens. Learning sources and their assumptions are shown inside the app.

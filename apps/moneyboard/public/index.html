@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-experience="simple">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15191e">
+  <meta name="description" content="A little clarity for your money. Plan a budget, see what fits before payday, and learn by trying real-life decisions.">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' __AUTH_ORIGIN__; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+  <title>Moneyboard · Your money, a little clearer</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./supabase.js" defer></script>
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to your dashboard</a>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Moneyboard navigation">
+      <a class="brand" href="#overview"><img class="brand-mark" src="./mark.svg" width="36" height="36" alt=""><span>moneyboard<span class="brand-sub">A LITTLE MORE IN CONTROL</span></span></a>
+      <button type="button" class="btn primary capture-button" data-action="expense">+ Log spending</button>
+      <nav id="main-nav" aria-label="Views"></nav>
+      <div class="nav-label">YOUR EXPERIENCE</div>
+      <div class="experience-switch" id="experience-switch" role="group" aria-label="Experience level"></div>
+      <p class="hint experience-hint" id="experience-hint"></p>
+      <div id="level-card"></div>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-bottom">
+        <a class="nav-item" href="#settings" id="settings-link"></a>
+        <div class="save-status" id="save-status" role="status"></div>
+        <a class="sidebar-signoff" href="https://dfe-directory.onrender.com" target="_blank" rel="noopener noreferrer">Part of Daily Flyer ↗</a>
+      </div>
+    </aside>
+    <button class="sidebar-scrim" type="button" data-action="close-menu" aria-label="Close navigation"></button>
+    <main class="main" id="main" tabindex="-1">
+      <header class="topbar">
+        <button type="button" class="icon-btn mobile-menu" data-action="menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"></button>
+        <div class="breadcrumb">Your workspace <span>/</span> <span id="breadcrumb-view">Overview</span></div>
+        <div class="topbar-tools" id="topbar-tools"></div>
+      </header>
+      <section class="page-head"><div><div class="eyebrow" id="eyebrow"></div><h1 id="page-title">Your money, a little clearer.</h1><p class="page-description" id="page-description"></p></div><div class="header-actions" id="header-actions"></div></section>
+      <div id="context-banner"></div>
+      <div id="content"></div>
+      <footer class="app-footer">Plan with what you know. Adjust when life changes. <button type="button" data-action="privacy">Privacy & data</button><button type="button" data-action="sources">Learning sources</button></footer>
+    </main>
+  </div>
+  <main id="access-root" hidden></main>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <input id="import-file" type="file" accept="application/json,.json" hidden>
+  <noscript><p class="warning-box">Moneyboard needs JavaScript for calculations and sign-in. Enable it and reload.</p></noscript>
+</body>
+</html>
