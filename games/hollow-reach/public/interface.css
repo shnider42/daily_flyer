@@ -1,0 +1,173 @@
+/* Lacuna suit skin. Shared DFE structure and tokens live in dfe-ui/game-ui.css. */
+body {
+  --dfe-ui-ink: #e1e8e1;
+  --dfe-ui-muted: #a9bbb5;
+  --dfe-ui-accent: #9ed8cb;
+  --dfe-ui-rule: #8caea43b;
+  --dfe-ui-surface: #111e23;
+  --dfe-ui-font: Arial, Helvetica, sans-serif;
+  --dfe-ui-mono: 'Courier New', monospace;
+  --hud-scale: 1.1;
+  --subtitle-scale: 1.1;
+  --hud-panel-bg: rgba(6,15,20,.5);
+}
+dialog { background: #101c21; box-shadow: 0 20px 90px #000b; }
+dialog::backdrop { background: #020609b8; backdrop-filter: none; }
+#modal-body p { font-size: calc(15px * var(--dfe-ui-scale)); }
+#modal-body .lead { font-size: calc(18px * var(--dfe-ui-scale)); }
+.journal-objective h3 { font-size: calc(18px * var(--dfe-ui-scale)); }
+.journal-records summary,.equipment-grid button { font-size: calc(14px * var(--dfe-ui-scale)); }
+dialog.settings-dialog { width: 1020px; padding: 24px 28px 22px; }
+.settings-dialog .modal-top { position: sticky; top: 0; z-index: 3; padding-bottom: 20px; margin-bottom: 20px; background: #101c21; }
+.settings-dialog .modal-top h2 { font-size: clamp(27px,2.1vw,35px); letter-spacing: .01em; }
+.settings-dialog .modal-top .eyebrow { color: #a4c8bc; }
+.settings-dialog #modal-body .setting-note { font-size: calc(13px * var(--dfe-ui-scale))!important; }
+.settings-secondary { margin-top: 22px; }
+.audio-previews { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 25px; }
+.audio-previews>span { font-size: 14px; color: var(--dfe-ui-muted); width: 100%; }
+.audio-previews .outline { font-size: 12px; min-height: 44px; }
+.bindings-section { margin-top: 32px; }
+.bindings-section .bind-group { font-size: calc(12px * var(--dfe-ui-scale)); color: var(--dfe-ui-accent); margin: 24px 0 10px; }
+.binding-head,.bind-row { display: grid; grid-template-columns: minmax(0,1fr) 112px 112px; gap: 12px; }
+.binding-head { font: 11px var(--dfe-ui-mono); color: var(--dfe-ui-muted); margin: 20px 0 10px; }
+.binding-head span:not(:first-child) { text-align: center; }
+.bind-row { min-height: 58px; padding: 7px 0; }
+.bind-row>span { font-size: calc(14px * var(--dfe-ui-scale)); line-height: 1.4; }
+.bind-key { width: 100%; min-height: 44px; font-size: 13px; line-height: 1.3; }
+.binding-prompt { font-size: 14px; top: 0; }
+.hud-preview { display: flex; justify-content: space-between; gap: 28px; padding: 20px; border: 1px solid var(--dfe-ui-rule); background: var(--hud-panel-bg); margin-top: 20px; pointer-events: none; }
+.hud-preview>div { display: grid; gap: 8px; min-width: 0; }
+.hud-preview>div:last-child { text-align: right; }
+.hud-preview span { font: 12px var(--dfe-ui-mono); color: #aec9c1; letter-spacing: .08em; }
+.hud-preview strong { font: calc(30px * var(--hud-scale)) var(--dfe-ui-mono); color: #c7e8dc; }
+.hud-preview strong small { font-size: .5em; color: #9bb4ad; }
+.hud-preview i { width: 105px; height: 5px; background: linear-gradient(90deg,#a2ddd1 86%,#3152576e 86%); }
+.hud-preview em { font: 11px var(--dfe-ui-mono); color: #bdc7ad; }
+.touch-preview { margin-top: 20px; height: 175px; }
+.touch-preview:before { font-size: 11px; color: #9cb5ac; }
+
+/* Readable stable HUD text; only noninteractive panels use the HUD scale. */
+body:not(.touch-mode) .mission,
+body:not(.touch-mode) .vitals,
+body:not(.touch-mode) .weapon-hud {
+  padding: 14px 16px;
+  background: var(--hud-panel-bg);
+  border: 1px solid #88aaa026;
+  transform: scale(var(--hud-scale));
+  text-shadow: 0 1px 2px #000,0 0 7px #0008;
+}
+body:not(.touch-mode) .mission { left: 26px; top: 25px; max-width: 420px; transform-origin: top left; border-left: 2px solid #bca57a; }
+body:not(.touch-mode) .vitals { left: 26px; bottom: 27px; width: 238px; transform-origin: bottom left; }
+body:not(.touch-mode) .weapon-hud { right: 26px; bottom: 27px; min-width: 224px; transform-origin: bottom right; }
+body:not(.touch-mode) .room-line { font-size: 12px; color: #b9d5cc; }
+body:not(.touch-mode) .mission .objective { font-size: 19px; margin-top: 12px; line-height: 1.35; }
+body:not(.touch-mode) .mission p { font-size: 14px; color: #b6c7bf; line-height: 1.55; max-width: 345px; margin-left: 0; }
+body:not(.touch-mode) .vital-name { font-size: 12px; color: #b6cec5; }
+body:not(.touch-mode) .vital-name strong { font-size: 25px; }
+body:not(.touch-mode) .stasis-line { font-size: 11px; color: #b1cfdd; }
+body:not(.touch-mode) .medical { color: #b3c5ba; }
+body:not(.touch-mode) #heal-hint { font-size: 12px; }
+body:not(.touch-mode) .weapon-label { font-size: 13px; }
+body:not(.touch-mode) #weapon-status { font-size: 11px; color: #b7cdc2; }
+#weapon-state { font: inherit; }
+#weapon-status.warning,#weapon-status.warning #weapon-state { color: #efb287; }
+#weapon-status span { color: #a2b9af; }
+.stamina-line { display: flex; gap: 10px; align-items: center; margin-top: 9px; font: 10px var(--dfe-ui-mono); letter-spacing: .05em; color: #b1b59c; }
+.stamina-line>div { height: 3px; flex: 1; background: #8f96603b; }
+.stamina-line i { display: block; height: 100%; width: 100%; background: #bdbf8b; }
+#equipment-state { position: absolute; bottom: calc(42px + 160px * var(--hud-scale)); right: 28px; font: 12px/1.4 var(--dfe-ui-mono); letter-spacing: .04em; color: #a9d0c5; text-shadow: 0 1px 4px #000; background: var(--hud-panel-bg); padding: 7px 11px; border-left: 2px solid #7a9c9e; }
+#equipment-state.held-object { color: #d4f6e7; border-left-color: #d4e8bd; }
+#combat-feedback { position: absolute; top: calc(50% + 105px); left: 50%; transform: translateX(-50%); max-width: min(82%,430px); padding: 7px 12px; font: 12px/1.5 var(--dfe-ui-mono); letter-spacing: .035em; text-align: center; color: #c7dfd2; background: #071318d9; border-bottom: 1px solid #a0c7b84a; }
+#combat-feedback[data-tone=warning] { color: #e4bf91; border-color: #d4aa7a70; }
+#desktop-hints { font-size: 12px; gap: 7px 18px; bottom: 31px; max-width: 730px; color: #b6c6be; }
+#desktop-hints b { color: #e6eee2; }
+#subtitle { max-width: 860px; width: min(68%,860px); bottom: 155px; background: #061015e6; border-inline: 1px solid #94bfb932; padding: 15px 23px; }
+#subtitle p { font-size: calc(18px * var(--subtitle-scale)); line-height: 1.55; }
+#subtitle-speaker { font-size: 12px; color: #a4dbcd; }
+#sound-caption { position: absolute; left: 50%; transform: translateX(-50%); bottom: 115px; max-width: 70%; padding: 7px 13px; background: #061015e8; color: #c3d6cd; font: calc(13px * var(--subtitle-scale))/1.4 var(--dfe-ui-mono); text-align: center; }
+#context-prompt { min-height: 44px; font-size: 15px; border-color: #a8c8bb8c; max-width: min(90%,600px); }
+#context-key { font-size: 14px; }
+#toast { font-size: 14px; max-width: min(82%,700px); color: #e1edde; }
+#tutorial p { font-size: 15px; line-height: 1.6; color: #d0dcd2; }
+#tutorial>span { font-size: 11px; }
+#tutorial button { min-height: 44px; font-size: 12px; }
+#performance { font-size: 11px; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; background: #061015e8; bottom: 4px; padding: 5px 9px; }
+body.compact-hud .mission p,body.compact-hud #chapter-id,body.compact-hud #heal-hint,body.compact-hud #reload-hint { display: none; }
+body.expert-guidance #desktop-hints { display: none; }
+body.reduced-motion .health-track i { transition: none; }
+body.reduced-motion .screen-texture { display: none; }
+
+/* Touch layout keeps ownership of geometry; HUD size never changes hit targets. */
+.touch-mode .vitals,.touch-mode .weapon-hud { background: var(--hud-panel-bg); padding: 7px; border: 1px solid #88aaa026; }
+.touch-mode .vitals { left: 12px; top: 88px; width: 143px; }
+.touch-mode .weapon-hud { right: 12px; top: 88px; min-width: 128px; }
+.touch-mode .vital-name { font-size: 10px; }
+.touch-mode .stasis-line { font-size: 10px; }
+.touch-mode .stamina-line { font-size: 8px; margin-top: 7px; gap: 7px; }
+.touch-mode .medical { margin-top: 7px; }
+.touch-mode #equipment-state { top: 190px; bottom: auto; right: 14px; max-width: 145px; font-size: 10px; padding: 5px 7px; }
+.touch-mode #combat-feedback { top: calc(50% - 40px); max-width: min(82%,360px); padding: 6px 9px; font-size: 11px; }
+.touch-mode #subtitle { bottom: var(--touch-top,225px); width: 92%; max-width: 760px; padding: 10px 13px; }
+.touch-mode #subtitle p { font-size: calc(14px * var(--subtitle-scale)); line-height: 1.45; }
+.touch-mode #subtitle-speaker { font-size: 10px; }
+.touch-mode #sound-caption { bottom: calc(var(--touch-top,225px) - 38px); max-width: 85%; font-size: calc(11px * var(--subtitle-scale)); padding: 5px 9px; }
+.touch-mode #context-prompt { font-size: 13px; min-height: 44px; max-width: 75%; }
+.touch-mode #toast { font-size: 12px; }
+.touch-mode #performance { font-size: 9px; }
+@media(min-width:1600px) {
+  body:not(.touch-mode) .mission { left: 32px; top: 29px; }
+  body:not(.touch-mode) .vitals { left: 32px; bottom: 30px; }
+  body:not(.touch-mode) .weapon-hud { right: 32px; bottom: 30px; }
+  #equipment-state { right: 34px; }
+  #desktop-hints { font-size: 13px; }
+  .title-nav button { font-size: 15px; }
+  .title-footer { font-size: 14px; }
+  .title-footer em { font-size: 12px; }
+}
+@media(max-width:1100px) {
+  dialog.settings-dialog { width: calc(100vw - 28px); padding: 22px; }
+  .binding-head,.bind-row { grid-template-columns: minmax(0,1fr) 100px 100px; gap: 10px; }
+  body:not(.touch-mode) #desktop-hints { max-width: 40%; font-size: 10px; }
+  body:not(.touch-mode) #subtitle { width: 60%; }
+}
+@media(max-width:700px) {
+  dialog.settings-dialog { padding: 18px; max-width: calc(100vw - 20px); width: calc(100vw - 20px); }
+  .settings-dialog .modal-top { margin-bottom: 16px; padding-bottom: 16px; }
+  .settings-dialog .modal-top .eyebrow { font-size: 10px; }
+  .settings-dialog .modal-top h2 { font-size: 26px; }
+  .binding-head,.bind-row { grid-template-columns: minmax(0,1fr) 76px 76px; gap: 7px; }
+  .bind-row>span { font-size: 13px; }
+  .bind-key { font-size: 11px; padding: 7px 3px; }
+  .binding-head { font-size: 10px; }
+  .hud-preview { padding: 15px; gap: 16px; }
+  .hud-preview span { font-size: 10px; }
+  .hud-preview strong { font-size: 28px; }
+  .hud-preview i { width: 90px; }
+  .audio-previews .outline { font-size: 11px; padding: 10px 12px; }
+}
+@media(max-width:360px) {
+  dialog.settings-dialog { padding: 14px; }
+  .binding-head,.bind-row { grid-template-columns: minmax(0,1fr) 61px 61px; gap: 5px; }
+  .bind-row>span { font-size: 12px; }
+  .bind-key { font-size: 10px; }
+  .touch-mode .vitals { width: 132px; left: 10px; }
+  .touch-mode .weapon-hud { min-width: 124px; right: 10px; }
+  .touch-mode .weapon-label { font-size: 9px; }
+  .touch-mode #equipment-state { font-size: 9px; right: 10px; max-width: 125px; }
+  .hud-preview { padding: 12px; gap: 10px; }
+}
+@media(max-height:450px) {
+  .touch-mode .vitals { top: 68px; left: 15px; width: 139px; }
+  .touch-mode .weapon-hud { top: 67px; right: 15px; }
+  .touch-mode .vital-name { font-size: 9px; }
+  .touch-mode .stamina-line { font-size: 8px; }
+  .touch-mode #equipment-state { top: 147px; right: 15px; font-size: 9px; }
+  .touch-mode #subtitle { top: 52px; bottom: auto; width: 44%; padding: 8px 10px; }
+  .touch-mode #subtitle p { font-size: calc(12px * var(--subtitle-scale)); line-height: 1.4; }
+  .touch-mode #sound-caption { top: 128px; bottom: auto; max-width: 43%; font-size: 10px; }
+  .touch-mode #toast { top: 115px; max-width: 43%; font-size: 10px; }
+  .touch-mode #tutorial { top: 62px; width: 43%; right: 28.5%; }
+  .touch-mode #tutorial p { font-size: 12px; }
+  .touch-mode .medical { display: none; }
+  .touch-mode #performance { max-width: 95%; font-size: 9px; }
+}

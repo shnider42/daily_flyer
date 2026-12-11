@@ -1,5 +1,5 @@
 /* HOLLOW REACH — deterministic, dependency-free station simulation. */
-import { isSightBlockingProp, getSightOccluders, canSeePoint, SIGHT } from './visibility.js?v=0.2.0';
+import { isSightBlockingProp, getSightOccluders, canSeePoint, SIGHT } from './visibility.js?v=0.3.0';
 export const MAP_BOUNDS = Object.freeze({x:0,y:0,w:3520,h:2240});
 export const WEAPONS = Object.freeze([
   {name:'ARC CUTTER',short:'CUTTER',capacity:10,delay:.38,reload:1.65,damage:42,range:850},
@@ -13,6 +13,7 @@ const rectContains=(r,x,y)=>x>=r.x&&y>=r.y&&x<=r.x+r.w&&y<=r.y+r.h;
 const key=(x,y)=>`${x},${y}`;
 const DIFFICULTY={story:{damage:.55,ammo:1.35,speed:.83},standard:{damage:1,ammo:1,speed:1},nightmare:{damage:1.4,ammo:.78,speed:1.12}};
 const KIND={slasher:{hp:100,speed:88,damage:18,r:22,scale:1,limb:30},skitter:{hp:66,speed:165,damage:12,r:15,scale:.76,limb:22},spitter:{hp:88,speed:64,damage:14,r:21,scale:1,limb:26},brute:{hp:320,speed:62,damage:32,r:32,scale:1.45,limb:70}};
+export const REMAINS_LIMITS=Object.freeze({decals:192,effects:120,settleSeconds:.7,poolSeconds:6});
 
 export function getLimbPoints(e){
   const scale=KIND[e.type]?.scale||1;
@@ -51,7 +52,7 @@ export class Game{
       weapon:0,ammo:[10,0],reserve:[30,0],medkits:2,reloading:0,flash:0,stomp:0,hit:0,move:0,rotate:false,
       heldProp:null,unlocked:[true,false],cooldown:0,stompCooldown:0,stasisCooldown:0,healCooldown:0,invulnerable:0};
     this._footstep=0;this._enemyId=0;this._pickupId=0;this._noticeTimers={};this._noise=0;this._noises=[];this._noiseId=0;this._ambienceTimer=8;
-    this.pendingBreaches=[];this.blackout=0;this._perceivedDanger=0;this._recentHurt=0;
+    this.pendingBreaches=[];this.blackout=0;this._perceivedDanger=0;this._recentHurt=0;this.combatFeedback=null;
     this.tramTimer=null;this._checkpoint=null;this._paths=new Map();this._buildStation();
     if(saved)this.load(saved);else{
       this._checkpoint=this.save();
@@ -126,7 +127,7 @@ export class Game{
     ];
     const prop=(id,kind,x,y,w,h,extra={})=>this.props.push({id,kind,x,y,w,h,hp:kind==='canister'?20:kind==='crate'?28:999,explosive:kind==='canister',removed:false,angle:0,solid:!['body','vent','pipe'].includes(kind),...extra});
     prop('bed0','bed',230,1480,60,112);prop('bed1','bed',445,1480,60,112);prop('bed2','bed',630,1820,62,112);
-    prop('locker0','console',180,1690,46,90);prop('vent0','vent',680,1430,72,46);prop('body0','body',580,1670,70,36,{angle:-.5});
+    prop('locker0','console',180,1690,46,90);prop('vent0','vent',680,1430,72,46);prop('body0','body',580,1670,70,36,{angle:-.5,pose:0,suit:'medical',seed:11});
     prop('triage0','bed',1140,1380,64,114);prop('triage1','bed',1560,1380,64,114);prop('triage2','bed',1570,1800,64,114);
     prop('triagecan','canister',1500,1600,28,28);prop('triagecrate','crate',1180,1690,54,54);prop('triagevent','vent',1670,1680,50,70);
     prop('service0','machinery',500,720,140,90);prop('service1','machinery',300,990,104,82);prop('servicecan','canister',620,980,30,30);prop('servicecrate','crate',670,640,48,48);
@@ -145,6 +146,14 @@ export class Game{
     prop('relayvent','vent',2060,310,70,32,{expansion:2});prop('relaycan','canister',2550,230,28,28,{expansion:2});
     prop('coolantpump','machinery',3120,150,110,90,{expansion:2});prop('coolantreturn','machinery',3290,270,130,58,{expansion:2});
     prop('coolantvent','vent',3340,100,65,30,{expansion:2});prop('coolantcrate','crate',2980,290,48,48,{expansion:2});
+    // Human-scale aftermath gives each compartment a history. These are
+    // nonblocking, persistent props; sight and save rules match every other prop.
+    for(const [id,x,y,angle,pose,suit]of[
+      ['crew-atrium',1320,1790,.8,1,'medical'],['crew-workshop',385,855,2.6,2,'engineering'],
+      ['crew-observation',1455,755,-.6,0,'security'],['crew-reactor',1690,330,1.4,1,'engineering'],
+      ['crew-archive',2310,1540,2.9,2,'medical'],['crew-cargo',3290,1760,-1.1,0,'engineering'],
+      ['crew-relay',2400,215,2.2,1,'security'],['crew-coolant',3200,310,.2,2,'engineering']
+    ])prop(id,'body',x,y,72,42,{angle,pose,suit,seed:x*.013+y*.021,expansion:3});
     this.spawnPickup('ammo',625,1510,10);this.spawnPickup('stasis',670,1770,45);this.spawnPickup('medkit',1150,1810,1);
     this.spawnPickup('ammo',1580,1520,10);this.spawnPickup('ammo',630,1080,15);this.spawnPickup('stasis',260,1080,60);
     this.spawnPickup('ammo',1640,990,8);this.spawnPickup('ammo',1040,160,10);this.spawnPickup('medkit',1730,170,1);
@@ -178,16 +187,31 @@ export class Game{
     const e={id:`e${++this._enemyId}`,type,x,y,a:this.random()*TAU,hp:k.hp,maxHp:k.hp,dead:false,
       limbs:{armL:k.limb,armR:k.limb,legL:k.limb,legR:k.limb},stasis:0,attack:0,hit:0,seed:this.random()*100,
       dormant:false,alert:false,path:[],pathTime:this.random(),move:0,gait:0,attackCooldown:1,lunge:0,
-      awareness:'idle',lastKnown:null,memory:0,lastNoiseId:0,searchTime:0,heardSoundAt:-100,voiceCooldown:3,stepCooldown:.3,emerging:0,...extra};
+      awareness:'idle',lastKnown:null,memory:0,lastNoiseId:0,searchTime:0,heardSoundAt:-100,voiceCooldown:3,stepCooldown:.3,emerging:0,wounds:0,bleedCooldown:0,...extra};
     this.enemies.push(e);return e;
   }
   spawnPickup(kind,x,y,amount){
     const p={id:`p${++this._pickupId}`,kind,x,y,amount:kind==='ammo'||kind==='shells'?Math.max(1,Math.round(amount*this.tuning.ammo)):amount,collected:false};this.pickups.push(p);return p;
   }
-  sound(name,x=this.player.x,y=this.player.y){this.events.push({type:'sound',name,x,y});}
+  get acousticEnvironment(){return this.rooms.find(r=>rectContains(r,this.player.x,this.player.y))?.kind||'corridor';}
+  surfaceAt(x,y){const kind=this.rooms.find(r=>rectContains(r,x,y))?.kind;return kind==='medical'?'rubber':kind==='reactor'||kind==='workshop'||!kind?'grate':'metal';}
+  sound(name,x=this.player.x,y=this.player.y,options={}){this.events.push({type:'sound',name,x,y,environment:this.rooms.find(r=>rectContains(r,x,y))?.kind||'corridor',...options});}
   message(text,speaker='SUIT',duration=5,priority='normal'){this.events.push({type:'message',text,speaker,duration,priority});this.commsLog.push({text,speaker,time:this.time});if(this.commsLog.length>40)this.commsLog.shift();}
   notice(id,text,speaker='SUIT',cooldown=3){if((this._noticeTimers[id]||0)>this.time)return;this._noticeTimers[id]=this.time+cooldown;this.message(text,speaker);}
-  effect(type,x,y,life=.5,extra={}){this.effects.push({type,x,y,life,maxLife:life,...extra});if(this.effects.length>150)this.effects.splice(0,this.effects.length-150);}
+  feedback(text,tone='neutral',point=null){
+    // A distant explosion is audible, but its hidden victims are not a hit
+    // confirmation. All target-derived feedback requires current direct sight.
+    if(point&&!canSeePoint(this,point.x,point.y))return false;
+    this.combatFeedback={text,tone,remaining:1.5};return true;
+  }
+  effect(type,x,y,life=.5,extra={}){this.effects.push({type,x,y,life,maxLife:life,...extra});if(this.effects.length>REMAINS_LIMITS.effects)this.effects.splice(0,this.effects.length-REMAINS_LIMITS.effects);}
+  addDecal(decal){
+    this.decals.push(decal);
+    // Decorative spatters are expendable. Keep detached parts through the
+    // finite chapter rather than deleting them behind a recent-particle cap.
+    while(this.decals.length>REMAINS_LIMITS.decals){let i=this.decals.findIndex(d=>d.kind!=='limb'&&!d.growFor);if(i<0)i=this.decals.findIndex(d=>d.kind!=='limb');this.decals.splice(Math.max(0,i),1);}
+    return decal;
+  }
   makeNoise(x,y,radius,kind='impact'){
     this._noises.push({id:++this._noiseId,x,y,radius,kind,life:1.1});
     if(this._noises.length>20)this._noises.shift();
@@ -286,12 +310,13 @@ export class Game{
   update(dt,input={}){
     dt=clamp(Number(dt)||0,0,.05);if(this.phase!=='playing'||dt===0)return;
     this.time+=dt;this.stats.time=this.time;const p=this.player;
+    if(this.combatFeedback&&(this.combatFeedback.remaining-=dt)<=0)this.combatFeedback=null;
     for(const k of ['flash','stomp','hit','cooldown','stompCooldown','stasisCooldown','healCooldown','invulnerable'])p[k]=Math.max(0,(p[k]||0)-dt);
     if(Number.isFinite(input.aimAngle))p.a=input.aimAngle;
     this._noise=Math.max(0,this._noise-dt);
     this._noises=this._noises.filter(n=>(n.life-=dt)>0);
     if(this.blackout>0){this.blackout=Math.max(0,this.blackout-dt);if(this.blackout===0)this.sound('power_restore');}
-    if(p.reloading>0){p.reloading=Math.max(0,p.reloading-dt);if(p.reloading===0){const w=p.weapon,n=Math.min(WEAPONS[w].capacity-p.ammo[w],p.reserve[w]);p.ammo[w]+=n;p.reserve[w]-=n;this.sound('rotate');}}
+    if(p.reloading>0){p.reloading=Math.max(0,p.reloading-dt);if(p.reloading===0){const w=p.weapon,n=Math.min(WEAPONS[w].capacity-p.ammo[w],p.reserve[w]);p.ammo[w]+=n;p.reserve[w]-=n;this.sound('reload_latch',p.x,p.y,{weapon:w,bus:'suit'});}}
     const acts=input.actions instanceof Set?input.actions:new Set(input.actions||[]);
     for(const action of acts)this.action(action);
     let mx=Number(input.moveX)||0,my=Number(input.moveY)||0,m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m;}
@@ -299,12 +324,12 @@ export class Game{
     const speed=(sprinting?220:143)*(p.reloading>0?.77:1)*(input.fire?.83:1);
     this._move(p,mx*speed*dt,my*speed*dt,17);p.move=moving?Math.min(m,1)*(sprinting?1.5:1):0;
     p.stamina=clamp(p.stamina+(sprinting?-22:25)*dt,0,p.maxStamina);p.stasis=clamp(p.stasis+(p.stasisCooldown>0?0:2.2)*dt,0,p.maxStasis);
-    if(moving){this._footstep-=dt;if(this._footstep<=0){this.sound('footstep');this.makeNoise(p.x,p.y,sprinting?300:85,sprinting?'sprint':'step');this._footstep=sprinting?.24:.38;}}
+    if(moving){this._footstep-=dt;if(this._footstep<=0){this.sound('footstep',p.x,p.y,{material:this.surfaceAt(p.x,p.y),intensity:sprinting?1:.72});this.makeNoise(p.x,p.y,sprinting?300:85,sprinting?'sprint':'step');this._footstep=sprinting?.24:.38;}}
     if(input.fire)this.fire();
     if(p.heldProp){const o=p.heldProp,tx=p.x+Math.cos(p.a)*65,ty=p.y+Math.sin(p.a)*65;o.x=lerp(o.x,tx,Math.min(1,dt*18));o.y=lerp(o.y,ty,Math.min(1,dt*18));o.angle=(o.angle||0)+dt*1.6;}
-    this._collect();this._triggers();this._updateBreaches(dt);this._updateEnemies(dt);this._updateProjectiles(dt);this._updateTram(dt);this._updatePerceivedDanger(dt);
+    this._collect();this._triggers();this._updateBreaches(dt);this._updateEnemies(dt);this._updateProjectiles(dt);this._updateRemains(dt);this._updateTram(dt);this._updatePerceivedDanger(dt);
     for(const e of this.effects)e.life-=dt;this.effects=this.effects.filter(e=>e.life>0);
-    if(this.decals.length>90)this.decals.splice(0,this.decals.length-90);
+    if(this.decals.length>REMAINS_LIMITS.decals)this.decals.splice(0,this.decals.length-REMAINS_LIMITS.decals);
     this._ambienceTimer-=dt;if(this._ambienceTimer<=0){this._ambienceTimer=10+this.random()*12;const a=this.random()*TAU;this.sound('vent',p.x+Math.cos(a)*400,p.y+Math.sin(a)*400);}
     if(p.hp<=0){p.hp=0;this.phase='dead';this.dropHeld();this.sound('death');this.events.push({type:'death'});}
   }
@@ -322,7 +347,7 @@ export class Game{
   reload(){
     const p=this.player,w=p.weapon;if(p.reloading>0||p.ammo[w]>=WEAPONS[w].capacity)return;
     if(p.reserve[w]<=0){this.notice('noammo','No reserve ammunition. Look for cell packs or use stasis and stomp.');return;}
-    p.reloading=WEAPONS[w].reload;this.sound('reload');
+    p.reloading=WEAPONS[w].reload;this.sound('reload',p.x,p.y,{weapon:w,bus:'suit'});
   }
   fire(){
     const p=this.player,w=WEAPONS[p.weapon];if(p.cooldown>0||p.reloading>0||p.stomp>0)return;
@@ -351,6 +376,7 @@ export class Game{
         else if(p.weapon===1&&hitPart!=='body')old.damage+=w.damage*.35;
       }else if(block.object){
         this.effect('spark',ex,ey,.25,{a:a+Math.PI,color:'#fdcb8d',radius:14});
+        this.sound('impact',ex,ey,{material:block.object.kind==='crate'?'composite':block.object.kind==='bed'?'rubber':'metal',intensity:p.weapon===1?1:.7});
         if(block.object.hp!==undefined)this.damageProp(block.object,w.damage);
       }
     }
@@ -359,6 +385,9 @@ export class Game{
   }
   damageEnemy(e,amount,part='body',impact={}){
     if(e.dead)return;let damage=amount*.34;e.hit=.16;e.alert=true;e.dormant=false;
+    e.wounds=Math.min(8,(e.wounds||0)+1);
+    const impactAngle=Math.atan2(e.y-this.player.y,e.x-this.player.x);
+    e.lastImpact={a:impactAngle,force:impact.source==='explosion'?118:impact.source==='kinetic'?94:impact.source==='stomp'?50:65,source:impact.source||'shot',part};
     this._setTarget(e,impact.source==='explosion'?(impact.x??e.x):this.player.x,impact.source==='explosion'?(impact.y??e.y):this.player.y,6,'investigate');
     if(part!=='body'&&e.limbs[part]>0){
       e.limbs[part]=Math.max(0,e.limbs[part]-amount);damage=amount*.35;
@@ -366,34 +395,42 @@ export class Game{
         damage+=38;this.stats.severed++;
         const limb=getLimbPoints(e).find(l=>l.id===part);
         this.effect('sever',limb?.x??e.x,limb?.y??e.y,.65,{a:e.a,color:'#bb5351',radius:24,part});
-        this.decals.push({kind:'limb',x:limb?.x??e.x,y:limb?.y??e.y,angle:e.a+this.random(),scale:KIND[e.type].scale,part});
+        const angle=impactAngle+(part.endsWith('L')?-.65:.65);
+        this.addDecal({kind:'limb',x:limb?.x??e.x,y:limb?.y??e.y,angle:e.a+(part.endsWith('L')?-.4:.4),scale:KIND[e.type].scale,part,age:0,settled:false,vx:Math.cos(angle)*83,vy:Math.sin(angle)*83,spin:part.endsWith('L')?-3:3});
         this.sound('sever',e.x,e.y);
+        const confirmed=this.feedback(part.startsWith('leg')?'LEG SEVERED · MOVEMENT SLOWED':'ARM SEVERED · ATTACK WEAKENED','success',{x:limb?.x??e.x,y:limb?.y??e.y});
         if(part.startsWith('leg'))e.lunge=0;
-        if(this.stats.severed===1)this.message('That worked. Cut the legs to slow them. Arms stop the reach.','ORA');
+        if(this.stats.severed===1&&confirmed)this.message('That worked. Cut the legs to slow them. Arms stop the reach.','ORA');
       }
     }else if(part!=='body'){damage=amount*.15;}
     if(impact.source==='stomp'||impact.source==='explosion'||impact.source==='kinetic')damage=amount;
-    e.hp-=damage;this.effect('hit',impact.x??e.x,impact.y??e.y,.25,{color:'#b94443',radius:18});this.sound('hit',e.x,e.y);
+    e.hp-=damage;this.effect('hit',impact.x??e.x,impact.y??e.y,.25,{a:impactAngle,color:'#b94443',radius:18});this.sound('hit',e.x,e.y,{material:'flesh'});
+    if(part==='body'&&impact.source==='shot')this.feedback('TORSO HIT · AIM FOR LIMBS','warning',{x:impact.x??e.x,y:impact.y??e.y});
+    if(e.wounds%2===0)this.addDecal({kind:'blood',x:e.x-Math.cos(impactAngle)*6,y:e.y-Math.sin(impactAngle)*6,angle:impactAngle,scale:.4+(e.seed%3)*.09});
     if(e.hp<=0||(e.type!=='brute'&&Object.values(e.limbs).filter(v=>v<=0).length>=3))this.killEnemy(e);
     return damage;
   }
   killEnemy(e){
     if(e.dead)return;e.dead=true;e.hp=0;e.move=0;e.attack=0;e.path=[];this.stats.kills++;
-    this.decals.push({kind:'blood',x:e.x,y:e.y,angle:e.a,scale:e.type==='brute'?2.3:1.25});
+    const impact=e.lastImpact||{a:e.a,force:35,source:'damage'};
+    e.remains={age:0,pose:Math.floor(e.seed||0)%3,crush:0,fall:(e.seed||0)%2<1?-1:1,settled:false,vx:Math.cos(impact.a)*impact.force,vy:Math.sin(impact.a)*impact.force,spin:Math.sin(e.seed||0)*1.3,source:impact.source};
+    this.addDecal({kind:'blood',x:e.x,y:e.y,angle:e.a,scale:e.type==='brute'?2.3:1.25,age:0,growFor:REMAINS_LIMITS.poolSeconds});
     this.effect('spray',e.x,e.y,.55,{a:e.a,color:'#943f40',radius:35});
+    this.sound('creature_death',e.x,e.y,{intensity:e.type==='brute'?1:.7});
+    const confirmed=this.feedback('HOSTILE DOWN','success',e);
     if(!e.dropped){e.dropped=true;this.spawnPickup('ammo',e.x+12,e.y+12,e.type==='brute'?14:e.type==='skitter'?2:4);}
-    if(e.type==='brute')this.message('It is down. Tram doors are on the east side. Go.','ORA',6);
+    if(e.type==='brute'&&confirmed)this.message('It is down. Tram doors are on the east side. Go.','ORA',6);
   }
   damageProp(o,amount){
     if(o.removed||o.hp>=999)return;o.hp-=amount;
     if(o.hp<=0){o.removed=true;o.held=false;if(this.player.heldProp===o)this.player.heldProp=null;
       if(o.explosive)this.explode(o.x,o.y,165,128);
-      else{this.effect('spark',o.x,o.y,.5,{radius:35,color:'#b2c3c9'});this.spawnPickup('ammo',o.x,o.y,6);this.sound('hit',o.x,o.y);}
+      else{this.effect('spark',o.x,o.y,.5,{radius:35,color:'#b2c3c9'});this.spawnPickup('ammo',o.x,o.y,6);this.sound('crate_break',o.x,o.y,{material:'composite'});}
     }
   }
   explode(x,y,radius=165,damage=120){
     this.effect('explosion',x,y,.8,{radius,color:'#ffad63'});this.sound('explosion',x,y);this._noise=4;this.makeNoise(x,y,1000,'explosion');
-    this.decals.push({kind:'scorch',x,y,angle:this.random()*TAU,scale:2});
+    this.addDecal({kind:'scorch',x,y,angle:this.random()*TAU,scale:2});
     for(const e of this.enemies){const d=Math.hypot(e.x-x,e.y-y);if(e.dead||d>radius||!this.lineOfSight(x,y,e.x,e.y,{props:false}))continue;e.dormant=false;
       const n=damage*(1-d/radius*.55);for(const l of ['legL','armR'])if(e.limbs[l]>0)this.damageEnemy(e,n*.6,l,{source:'explosion',x:e.x,y:e.y});}
     const pd=Math.hypot(this.player.x-x,this.player.y-y);if(pd<radius*.8&&this.lineOfSight(x,y,this.player.x,this.player.y,{props:false}))this.hurt(34*(1-pd/radius),x,y);
@@ -401,17 +438,23 @@ export class Game{
   }
   stomp(){
     const p=this.player;if(p.stompCooldown>0||p.reloading>0)return;
-    p.stomp=.32;p.stompCooldown=.85;this.sound('stomp');this.makeNoise(p.x,p.y,360,'stomp');this.effect('stomp',p.x,p.y,.38,{radius:92,color:'#c5d9dc'});
+    p.stomp=.32;p.stompCooldown=.85;this.sound('stomp',p.x,p.y,{material:this.surfaceAt(p.x,p.y)});this.makeNoise(p.x,p.y,360,'stomp');this.effect('stomp',p.x,p.y,.38,{radius:92,color:'#c5d9dc'});
     let hit=false;
     for(const e of this.enemies){if(e.dead||e.dormant||dist(e,p)>95||!this.lineOfSight(p.x,p.y,e.x,e.y,{props:false}))continue;
       const legs=(e.limbs.legL>0?1:0)+(e.limbs.legR>0?1:0),damage=legs===0?85:legs===1?58:26;
       this.damageEnemy(e,damage,'body',{source:'stomp'});e.attackCooldown=Math.max(e.attackCooldown,.7);const d=dist(e,p)||1;this._move(e,(e.x-p.x)/d*24,(e.y-p.y)/d*24,KIND[e.type].r);hit=true;
     }
     for(const o of this.props)if(!o.removed&&o.kind==='crate'&&dist(o,p)<95&&this.lineOfSight(p.x,p.y,o.x,o.y,{props:'vision'}))this.damageProp(o,35);
+    for(const e of this.enemies)if(e.dead&&dist(e,p)<90&&this.lineOfSight(p.x,p.y,e.x,e.y,{props:'vision'})){
+      if(!e.remains)e.remains={age:1,settled:true,pose:Math.floor(e.seed||0)%3,crush:0};
+      if((e.remains.crush||0)>=2)continue;
+      e.remains.crush++;this.sound('body_crush',e.x,e.y,{material:'flesh'});this.effect('spray',e.x,e.y,.4,{a:p.a,radius:25,color:'#8b393c'});
+      this.addDecal({kind:'blood',x:e.x,y:e.y,angle:p.a,scale:1.25+e.remains.crush*.25});hit=true;
+    }
     if(!hit&&this.stats.kills===0)this.notice('stomphint','Stomp is strongest against a fallen or slowed creature.', 'SUIT',12);
   }
   stasis(){
-    const p=this.player;if(p.stasisCooldown>.8)return;if(p.stasis<34){this.notice('nostasis','Stasis is recharging. Find a blue charge pack.');this.sound('empty');return;}
+    const p=this.player;if(p.stasisCooldown>.8)return;if(p.stasis<34){this.notice('nostasis','Stasis is recharging. Find a blue charge pack.');this.feedback('STASIS RECHARGING','warning');this.sound('empty');return;}
     p.stasis-=34;p.stasisCooldown=1.2;this.sound('stasis');
     let target=null,best=Infinity;
     for(const e of this.enemies){if(e.dead||e.dormant)continue;const d=dist(e,p),a=Math.atan2(e.y-p.y,e.x-p.x);const delta=Math.abs(Math.atan2(Math.sin(a-p.a),Math.cos(a-p.a)));
@@ -422,6 +465,7 @@ export class Game{
     this.effect('stasis',x,y,.8,{radius:120,color:'#76d7ff'});
     this.projectiles.push({kind:'beam',x,y,px:p.x,py:p.y,life:.22,maxLife:.22,color:'#71d6ff'});
     let count=0;for(const e of this.enemies)if(!e.dead&&!e.dormant&&Math.hypot(e.x-x,e.y-y)<125&&this.lineOfSight(x,y,e.x,e.y,{props:false})){e.stasis=e.type==='brute'?4:5.5;e.alert=true;count++;}
+    if(target)this.feedback('STASIS FIELD · TARGET SLOWED','success',target);
     if(count===0)this.notice('stasis-aim','Aim stasis at a creature. It briefly slows everything nearby.', 'SUIT',8);
   }
   kinesis(){
@@ -554,6 +598,7 @@ export class Game{
       if(e.dead||e.dormant)continue;
       const k=KIND[e.type],d=dist(e,p),slow=e.stasis>0?.13:1;
       e.gait+=dt*slow;e.attackCooldown=Math.max(0,e.attackCooldown-dt*slow);e.pathTime-=dt;e.move=0;
+      e.bleedCooldown=Math.max(0,(e.bleedCooldown||0)-dt);
       e.voiceCooldown=Math.max(0,(e.voiceCooldown||0)-dt);e.stepCooldown=Math.max(0,(e.stepCooldown||0)-dt);
       if(e.emerging>0){e.emerging=Math.max(0,e.emerging-dt*slow);continue;}
       const playerAngle=Math.atan2(p.y-e.y,p.x-e.x),facing=Math.abs(Math.atan2(Math.sin(playerAngle-e.a),Math.cos(playerAngle-e.a)));
@@ -605,7 +650,8 @@ export class Game{
         const da=Math.atan2(ty-e.y,tx-e.x);let vx=Math.cos(da)*speed,vy=Math.sin(da)*speed;
         for(const other of this.enemies){if(other===e||other.dead||other.dormant)continue;const dd=dist(e,other),rr=k.r+KIND[other.type].r+12;if(dd>0&&dd<rr){vx+=(e.x-other.x)/dd*(rr-dd)*2.8;vy+=(e.y-other.y)/dd*(rr-dd)*2.8;}}
         const ox=e.x,oy=e.y;this._move(e,vx*dt,vy*dt,Math.min(k.r,26));e.move=Math.hypot(e.x-ox,e.y-oy)>dt*4?1:0;
-        if(e.move&&d<600&&e.stepCooldown<=0){this.sound('creature_step',e.x,e.y);e.stepCooldown=(e.type==='brute'?.72:e.type==='skitter'?.28:.48)/slow;}
+        if(e.move&&d<600&&e.stepCooldown<=0){this.sound('creature_step',e.x,e.y,{material:this.surfaceAt(e.x,e.y),intensity:legs===0?.6:e.type==='brute'?1:.7});e.stepCooldown=(e.type==='brute'?.72:e.type==='skitter'?.28:.48)/slow;}
+        if(e.move&&legs<2&&e.bleedCooldown<=0){this.addDecal({kind:'blood',x:e.x,y:e.y,angle:e.a,scale:legs===0?.34:.2});e.bleedCooldown=1.2;}
       }
     }
   }
@@ -650,12 +696,31 @@ export class Game{
       b.px=ox;b.py=oy;b.x=ox+dx*t;b.y=oy+dy*t;
       if(hit||block.object){
         b.life=0;
-        if(b.kind==='spit'){if(hit)this.hurt(b.damage,b.x,b.y);this.effect('hit',b.x,b.y,.4,{color:'#b7ce83',radius:22});}
+        if(b.kind==='spit'){if(hit)this.hurt(b.damage,b.x,b.y);this.effect('hit',b.x,b.y,.4,{color:'#b7ce83',radius:22,material:'acid',gore:false});}
         else if(b.explosive)this.explode(b.x,b.y,175,135);
-        else{this.effect('spark',b.x,b.y,.45,{radius:32,color:'#a9dce0'});this.sound('hit',b.x,b.y);if(hit)this.damageEnemy(hit,100,'body',{source:'kinetic'});if(block.object?.hp!==undefined)this.damageProp(block.object,70);}
+        else{this.effect('spark',b.x,b.y,.45,{radius:32,color:'#a9dce0'});this.sound('impact',b.x,b.y,{material:hit?'flesh':b.propKind==='crate'?'composite':'metal'});if(hit)this.damageEnemy(hit,100,'body',{source:'kinetic'});if(block.object?.hp!==undefined)this.damageProp(block.object,70);}
       }
     }
     this.projectiles=this.projectiles.filter(b=>b.life>0);
+  }
+  _updateRemains(dt){
+    for(const e of this.enemies){
+      const r=e.remains;if(!e.dead||!r||r.settled)continue;
+      r.age=(r.age||0)+dt;
+      this._move(e,(r.vx||0)*dt,(r.vy||0)*dt,10);
+      e.a+=(r.spin||0)*dt;const friction=Math.exp(-dt*7);r.vx*=friction;r.vy*=friction;r.spin*=friction;
+      if(!r.landed&&r.age>=.16){r.landed=true;this.sound('bodyfall',e.x,e.y,{material:this.surfaceAt(e.x,e.y),intensity:e.type==='brute'?1:.7});}
+      if(r.age>=REMAINS_LIMITS.settleSeconds){r.settled=true;r.vx=r.vy=r.spin=0;}
+    }
+    for(const d of this.decals){
+      if(d.growFor){d.age=Math.min(d.growFor,(d.age||0)+dt);continue;}
+      if(d.kind!=='limb'||d.settled!==false)continue;
+      d.age=(d.age||0)+dt;const ox=d.x,oy=d.y;
+      this._move(d,(d.vx||0)*dt,(d.vy||0)*dt,3);
+      if(Math.abs(d.x-ox)<.001)d.vx=0;if(Math.abs(d.y-oy)<.001)d.vy=0;
+      d.angle+=(d.spin||0)*dt;const friction=Math.exp(-dt*6);d.vx*=friction;d.vy*=friction;d.spin*=friction;
+      if(d.age>=REMAINS_LIMITS.settleSeconds){d.settled=true;d.vx=d.vy=d.spin=0;}
+    }
   }
   _updateTram(dt){
     if(this.tramTimer===null||this.tramTimer<=0)return;
@@ -669,7 +734,7 @@ export class Game{
   save(){
     const copy=o=>JSON.parse(JSON.stringify(o));
     const p=copy({...this.player,heldProp:null});
-    return {version:1,contentVersion:2,difficulty:this.difficulty,time:this.time,seed:this.seed,progress:this.progress,power:this.power,
+    return {version:1,contentVersion:3,difficulty:this.difficulty,time:this.time,seed:this.seed,progress:this.progress,power:this.power,
       player:p,stats:copy(this.stats),flags:copy(this.flags),tramTimer:this.tramTimer,enemies:copy(this.enemies.map(e=>({...e,path:[]}))),
       props:copy(this.props.map(o=>({...o,held:false}))),pickups:copy(this.pickups),doors:copy(this.doors),terminals:copy(this.terminals),
       logs:copy(this.logs),decals:copy(this.decals),mapVisited:[...this.mapVisited],enemyId:this._enemyId,pickupId:this._pickupId,
@@ -686,10 +751,13 @@ export class Game{
       this.player.hp=clamp(this.player.hp||65,1,this.player.maxHp||100);this.player.ammo=this.player.ammo.map((n,i)=>clamp(n||0,0,WEAPONS[i].capacity));
       this.stats={...this.stats,...s.stats};this.flags=s.flags||{};this.tramTimer=s.tramTimer??null;
       for(const name of ['enemies','props','pickups','doors','terminals','logs','decals'])if(Array.isArray(s[name])){
-        const additions=(s.contentVersion||1)<2?this[name].filter(o=>o.expansion===2&&!s[name].some(old=>old.id===o.id)):[];
+        const additions=this[name].filter(o=>o.expansion>(s.contentVersion||1)&&!s[name].some(old=>old.id===o.id));
         this[name]=[...s[name],...additions];
       }
-      for(const e of this.enemies){e.path=[];e.pathTime=0;e.awareness=e.awareness||'idle';e.lastKnown=e.lastKnown||null;e.memory=e.memory||0;e.lastNoiseId=0;e.voiceCooldown=3;e.stepCooldown=.4;e.emerging=e.emerging||0;}
+      for(const e of this.enemies){e.path=[];e.pathTime=0;e.awareness=e.awareness||'idle';e.lastKnown=e.lastKnown||null;e.memory=e.memory||0;e.lastNoiseId=0;e.voiceCooldown=3;e.stepCooldown=.4;e.emerging=e.emerging||0;e.wounds=clamp(e.wounds||0,0,8);e.bleedCooldown=0;
+        if(e.dead)e.remains={age:1,pose:Math.floor(e.seed||0)%3,crush:0,...e.remains,settled:true,landed:true,vx:0,vy:0,spin:0};
+      }
+      this.decals=this.decals.slice(-REMAINS_LIMITS.decals).map(d=>d.kind==='limb'?{...d,settled:true,vx:0,vy:0,spin:0}:d);
       for(const d of this.doors)if(d.expansion===2&&d.requires==='key'&&this.progress>=2){d.locked=false;d.label='Signal relay access';}
       this.mapVisited=new Set(s.mapVisited||[]);
       this._enemyId=Math.max(s.enemyId||0,...this.enemies.map(e=>/^e\d+$/.test(e.id)?Number(e.id.slice(1)):0));
@@ -697,7 +765,7 @@ export class Game{
       this.pendingBreaches=Array.isArray(s.pendingBreaches)?s.pendingBreaches.filter(b=>KIND[b.type]&&Number.isFinite(b.x)&&Number.isFinite(b.y)).map(b=>({...b,remaining:Math.max(1.6,b.remaining||0)})):[];
       this.blackout=clamp(s.blackout||0,0,4);this.commsLog=Array.isArray(s.commsLog)?s.commsLog.filter(e=>typeof e.text==='string').slice(-40):[];
       this._noises=[];this._noiseId=0;this._perceivedDanger=clamp(s.perceivedDanger||0,0,1);this._recentHurt=0;
-      this.effects=[];this.projectiles=[];this.phase=this.progress>=4?'complete':'playing';
+      this.effects=[];this.projectiles=[];this.combatFeedback=null;this.phase=this.progress>=4?'complete':'playing';
       if(!this.canOccupy(this.player.x,this.player.y,17,{props:false})){this.player.x=360;this.player.y=1660;}
       this.events=[];this._checkpoint=this.save();this.message('Suit telemetry restored. Continue to the objective.','SUIT',4);return true;
     }catch{return false;}

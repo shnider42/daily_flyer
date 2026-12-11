@@ -9,24 +9,37 @@ export function isSightBlockingProp(prop) {
 }
 
 export function getSightOccluders(game, origin = game.player, range = SIGHT.range) {
-  const objects = [...(game.walls || []), ...(game.doors || []).filter(door => !door.open)];
+  const objects = [];
+  const add = rect => {
+    if (rect.w > 0 && rect.h > 0 && (!origin ||
+      origin.x >= rect.x - range && origin.x <= rect.x + rect.w + range &&
+      origin.y >= rect.y - range && origin.y <= rect.y + rect.h + range)) objects.push(rect);
+  };
+  for (const wall of game.walls || []) add(wall);
+  for (const door of game.doors || []) if (!door.open) add(door);
   for (const prop of game.props || []) if (isSightBlockingProp(prop)) {
-    objects.push({x: prop.x - prop.w / 2, y: prop.y - prop.h / 2, w: prop.w, h: prop.h, source: prop});
+    add({x: prop.x - prop.w / 2, y: prop.y - prop.h / 2, w: prop.w, h: prop.h, source: prop});
   }
-  return objects.filter(rect => rect.w > 0 && rect.h > 0 && (!origin ||
-    origin.x >= rect.x - range && origin.x <= rect.x + rect.w + range &&
-    origin.y >= rect.y - range && origin.y <= rect.y + rect.h + range));
+  return objects;
 }
 
 export function rayRectDistance(x, y, dx, dy, rect, maximum) {
+  // This runs tens of thousands of times during sight/AI updates. Scalar slabs
+  // avoid allocating nested arrays, iterators and swapped pairs for every ray.
   let near = 0, far = maximum;
-  for (const [origin, direction, low, high] of [[x, dx, rect.x, rect.x + rect.w], [y, dy, rect.y, rect.y + rect.h]]) {
-    if (Math.abs(direction) < EPSILON) {
-      if (origin < low || origin > high) return null;
-      continue;
-    }
-    let a = (low - origin) / direction, b = (high - origin) / direction;
-    if (a > b) [a, b] = [b, a];
+  if (Math.abs(dx) < EPSILON) {
+    if (x < rect.x || x > rect.x + rect.w) return null;
+  } else {
+    let a = (rect.x - x) / dx, b = (rect.x + rect.w - x) / dx;
+    if (a > b) { const swap = a; a = b; b = swap; }
+    near = Math.max(near, a); far = Math.min(far, b);
+    if (near > far) return null;
+  }
+  if (Math.abs(dy) < EPSILON) {
+    if (y < rect.y || y > rect.y + rect.h) return null;
+  } else {
+    let a = (rect.y - y) / dy, b = (rect.y + rect.h - y) / dy;
+    if (a > b) { const swap = a; a = b; b = swap; }
     near = Math.max(near, a); far = Math.min(far, b);
     if (near > far) return null;
   }

@@ -111,3 +111,100 @@ test('off-screen or hidden explosions cannot brighten the near side of a bulkhea
   renderer.drawEffects(renderer.ctx, game);
   assert.ok(renderer.ctx.calls.length > 0);
 }));
+
+test('stationary visibility is reused, while movement and changed blockers apply immediately', () => withCanvas(() => {
+  const game = scene(), renderer = new Renderer(new FakeCanvas(), game, {reducedMotion: true});
+  renderer.render(game, .016, {minimap: false});
+  const polygon = renderer.sightPolygon;
+  renderer.prepareVisibility(game);
+  assert.equal(renderer.sightPolygon, polygon);
+  game.player.a = .4; renderer.prepareVisibility(game);
+  assert.equal(renderer.sightPolygon, polygon, 'aim changes the field, not the geometric polygon');
+  game.player.x = .001; renderer.prepareVisibility(game);
+  assert.notEqual(renderer.sightPolygon, polygon, 'no stale geometry even during subpixel movement');
+  const moved = renderer.sightPolygon;
+  game.walls[0].x = 300; renderer.prepareVisibility(game);
+  assert.notEqual(renderer.sightPolygon, moved);
+  assert.equal(renderer.pointVisible(game, 160, 0), true);
+}));
+
+test('opening, closing, removing or moving blockers invalidates stationary sight', () => withCanvas(() => {
+  const game = scene(); game.walls = [];
+  const door = {x: 90, y: -100, w: 16, h: 200, open: false}; game.doors = [door];
+  const renderer = new Renderer(new FakeCanvas(), game, {reducedMotion: true});
+  renderer.render(game, .016, {minimap: false});
+  assert.equal(renderer.pointVisible(game, 160, 0), false);
+  door.open = true; renderer.prepareVisibility(game);
+  assert.equal(renderer.pointVisible(game, 160, 0), true);
+  door.open = false; renderer.prepareVisibility(game);
+  assert.equal(renderer.pointVisible(game, 160, 0), false);
+  game.doors = []; game.props = [{kind: 'console', x: 100, y: 0, w: 20, h: 100}]; renderer.prepareVisibility(game);
+  assert.equal(renderer.pointVisible(game, 160, 0), false);
+  game.props[0].x = 300; renderer.prepareVisibility(game);
+  assert.equal(renderer.pointVisible(game, 160, 0), true);
+  game.props[0].x = 100; game.props[0].removed = true; renderer.prepareVisibility(game);
+  assert.equal(renderer.pointVisible(game, 160, 0), true);
+}));
+
+test('resizing only backing resolution preserves aim and camera geometry', () => withCanvas(() => {
+  const game = scene(), settings = {quality: 'balanced'}, renderer = new Renderer(new FakeCanvas(), game, settings);
+  renderer.resize(2560,1440,1); renderer.camera = {x: 125, y: 80, zoom: 1.6};
+  const point = renderer.screenToWorld(1810, 512), camera = {...renderer.camera};
+  settings.quality = 'performance'; renderer.resize(2560,1440,1);
+  assert.deepEqual(renderer.screenToWorld(1810,512), point);
+  assert.deepEqual(renderer.camera, camera);
+  assert.equal(renderer.canvas.style.width, '2560px');
+  for (const layer of [renderer.backdropCanvas,renderer.atmosphereCanvas,renderer.menuCanvas,renderer.damageCanvas]) {
+    assert.equal(layer.width,renderer.canvas.width); assert.equal(layer.height,renderer.canvas.height);
+  }
+}));
+
+test('settled remains are cached behind sight and changes to damage or gore invalidate art', () => withCanvas(() => {
+  const game = scene(), renderer = new Renderer(new FakeCanvas(), game, {gore:'full'});
+  const body = {x:20,y:0,a:.2,dead:true,hp:0,type:'slasher',limbs:{armL:20,armR:20,legL:20,legR:20},remains:{pose:1,settled:true,crush:0}};
+  renderer.render(game,.016,{minimap:false});
+  renderer.drawCorpse(renderer.ctx,body); const first = renderer.remainsSprites.get(body);
+  renderer.drawCorpse(renderer.ctx,body); assert.equal(renderer.remainsSprites.get(body),first);
+  body.remains.crush=1; renderer.drawCorpse(renderer.ctx,body); const crushed=renderer.remainsSprites.get(body);
+  assert.notEqual(crushed,first);
+  renderer.settings.gore='off'; renderer.drawCorpse(renderer.ctx,body);
+  assert.notEqual(renderer.remainsSprites.get(body),crushed);
+  assert.equal(body.remains.crush,1,'presentation cannot change damage state');
+}));
+
+test('blood setting removes splatter while preserving mechanical limb and corpse cues', () => withCanvas(() => {
+  const game=scene(),renderer=new Renderer(new FakeCanvas(),game,{gore:'off',reducedMotion:true});
+  renderer.render(game,.016,{minimap:false});
+  game.decals=[{x:10,y:0,kind:'blood',scale:1},{x:20,y:0,kind:'limb',part:'armL',scale:1,settled:true}];
+  renderer.ctx.calls.length=0;renderer.drawDecals(renderer.ctx,game);
+  assert.equal(renderer.decalSprites.has(game.decals[0]),false);
+  assert.equal(renderer.decalSprites.has(game.decals[1]),true);
+  assert.ok(renderer.ctx.calls.some(call=>call.name==='drawImage'));
+}));
+
+test('title and pause cadence never enter gameplay diagnostics or Auto samples', () => withCanvas(() => {
+  const game=scene(),renderer=new Renderer(new FakeCanvas(),game,{reducedMotion:true});
+  for(let i=0;i<3;i++)renderer.render(game,.033,{menu:true});
+  assert.equal(renderer.telemetry.count,0);
+  renderer.render(game,.016,{minimap:false});renderer.render(game,.016,{minimap:false});
+  assert.equal(renderer.telemetry.count,1);
+  renderer.autoResolution.tier=1; renderer.autoResolution.samples=75;
+  renderer.render(game,.033,{paused:true});
+  assert.equal(renderer.telemetry.count,1,'paused rendering does not pollute cadence');
+  renderer.render(game,.016,{minimap:false});
+  assert.equal(renderer.telemetry.count,0,'resume starts a fresh timing window');
+  assert.equal(renderer.autoResolution.samples,0);
+  assert.equal(renderer.autoResolution.tier,1,'resume retains current quality');
+}));
+
+test('gore off hides blood hit particles while retaining acid impacts and spark feedback', () => withCanvas(() => {
+  const game=scene(),renderer=new Renderer(new FakeCanvas(),game,{gore:'off',reducedMotion:true});
+  renderer.render(game,.016,{minimap:false});
+  const effect={type:'hit',x:20,y:0,life:.2,maxLife:.4,color:'#b94443'};
+  game.effects=[effect]; renderer.ctx.calls.length=0; renderer.drawEffects(renderer.ctx,game);
+  assert.equal(renderer.ctx.calls.length,0);
+  game.effects=[{...effect,material:'acid',gore:false,color:'#b7ce83'}]; renderer.drawEffects(renderer.ctx,game);
+  assert.ok(renderer.ctx.calls.some(call=>call.name==='fill'&&call.fillStyle==='#b7ce83'));
+  renderer.ctx.calls.length=0; game.effects=[{...effect,type:'spark'}]; renderer.drawEffects(renderer.ctx,game);
+  assert.ok(renderer.ctx.calls.some(call=>call.name==='stroke'));
+}));

@@ -4,6 +4,14 @@
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const finite = (n, fallback = 0) => Number.isFinite(Number(n)) ? Number(n) : fallback;
 const rand = (a, b) => a + Math.random() * (b - a);
+export const DEFAULT_MIX=Object.freeze({effectsVolume:1,ambienceVolume:.8,musicVolume:.7,suitVolume:1,dynamicRange:'balanced',stereoWidth:1});
+export function normalizeMix(value={}){
+  const s=value&&typeof value==='object'?value:{};
+  const result={};for(const key of ['effectsVolume','ambienceVolume','musicVolume','suitVolume','stereoWidth'])result[key]=s[key]===null?DEFAULT_MIX[key]:clamp(finite(s[key],DEFAULT_MIX[key]),0,1);
+  result.dynamicRange=['full','balanced','night'].includes(s.dynamicRange)?s.dynamicRange:'balanced';return result;
+}
+const ENVIRONMENT={medical:{wet:.55,cutoff:15000},workshop:{wet:.86,cutoff:17000},reactor:{wet:1.05,cutoff:13500},archive:{wet:.69,cutoff:14000},cargo:{wet:1.35,cutoff:18000},transit:{wet:1.3,cutoff:19000},tram:{wet:.6,cutoff:14000},corridor:{wet:1.15,cutoff:19000},relay:{wet:.72,cutoff:15500},observation:{wet:.95,cutoff:18000}};
+const SUIT_SOUNDS=new Set(['reload','reload_latch','empty','rotate','pickup','heal','hurt','death','suit_breath']);
 const aliases = {
   shoot: 'cutter', fire: 'cutter', plasma: 'cutter', cutterFire: 'cutter',
   shotgun: 'scatter', scatterFire: 'scatter', riveter: 'scatter',
@@ -30,15 +38,16 @@ export function acousticProfile(x = 0, y = 0, player = {}, options = {}) {
   const distance = Math.hypot(dx, dy);
   const occlusion = local ? 0 : clamp(finite(source.occluded), 0, 1);
   const diffuse = Boolean(source.diffuse);
+  const environment=ENVIRONMENT[source.environment]||ENVIRONMENT.corridor;
   const distanceGain = 1 / (1 + Math.max(0, distance - 50) / 510);
   const farFade = clamp(1 - Math.max(0, distance - 1100) / 1500, 0, 1);
   return {
     distance,
     gain: distanceGain * farFade * (1 - occlusion * .64) * clamp(finite(source.intensity, 1), 0, 1.25),
     // A wall carries the low knock and reverberation, not a crisp directional growl.
-    pan: clamp(dx / (420 + distance * .16), -.87, .87) * (1 - occlusion * .66) * (diffuse ? .2 : 1),
-    cutoff: Math.max(520, 19000 - Math.min(distance, 1500) * 6.5) * (1 - occlusion) + Math.max(520, 980 - distance * .22) * occlusion,
-    wetScale: 1 + occlusion * .55 + (diffuse ? .35 : 0),
+    pan: clamp(dx / (420 + distance * .16), -.87, .87) * (1 - occlusion * .66) * (diffuse ? .2 : 1) * clamp(finite(source.stereoWidth,1),0,1),
+    cutoff: Math.max(520, environment.cutoff - Math.min(distance, 1500) * 6.5) * (1 - occlusion) + Math.max(520, 980 - distance * .22) * occlusion,
+    wetScale: environment.wet * (1 + occlusion * .55 + (diffuse ? .35 : 0)),
   };
 }
 
@@ -59,6 +68,8 @@ export class Soundscape {
     this._nextHeart = 0;
     this._elapsed = 0;
     this._disposed = false;
+    this.mix=normalizeMix();this.buses={};this.reverbSends={};this.environment='medical';this._mixTimer=0;this._breathLoad=0;this._nextBreath=0;
+    this._dronePans=[];
   }
 
   async start() {
@@ -94,6 +105,11 @@ export class Soundscape {
       this.reverbReturn.gain.value = .28;
       this.reverb.connect(this.reverbReturn);
       this.reverbReturn.connect(this.compressor);
+      for(const bus of ['effects','ambience','music','suit']){
+        this.buses[bus]=c.createGain();this.buses[bus].connect(this.compressor);
+        this.reverbSends[bus]=c.createGain();this.reverbSends[bus].connect(this.reverb);
+      }
+      this.configure(this.mix);
       this.noise = this._noiseBuffer(3.8, false);
       this.lowNoise = this._noiseBuffer(4.2, true);
       this._ambient();
@@ -114,6 +130,21 @@ export class Soundscape {
   setEnabled(enabled) {
     this.enabled = Boolean(enabled);
     this._applyVolume();
+  }
+
+  configure(value={}){
+    if(!value||typeof value!=='object')value={};
+    this.mix=normalizeMix({...this.mix,...value});
+    if(['full','reduced','off'].includes(value.gore))this.gore=value.gore;
+    if(!this.context)return;
+    for(const bus of ['effects','ambience','music','suit']){
+      this._target(this.buses[bus]?.gain,this.mix[`${bus}Volume`],.06);
+      this._target(this.reverbSends[bus]?.gain,this.mix[`${bus}Volume`],.06);
+    }
+    const profile={full:{threshold:-9,knee:12,ratio:2,attack:.008,release:.2},balanced:{threshold:-15,knee:18,ratio:4,attack:.0025,release:.18},night:{threshold:-25,knee:24,ratio:8,attack:.0015,release:.26}}[this.mix.dynamicRange];
+    for(const [key,n]of Object.entries(profile))this._target(this.compressor?.[key],n,.08);
+    for(const item of this._dronePans)this._target(item.node.pan,item.base*this.mix.stereoWidth,.08);
+    for(const voice of this._voices)this._target(voice.pan?.pan,voice.panBase*this.mix.stereoWidth,.08);
   }
 
   _applyVolume() {
@@ -166,8 +197,9 @@ export class Soundscape {
     const c = this.context;
     this.ambientGain = c.createGain();
     this.ambientGain.gain.value = .6;
-    this.ambientGain.connect(this.compressor);
+    this.ambientGain.connect(this.buses.ambience);
     this._ambientNodes.push(this.ambientGain);
+    this.musicGain=c.createGain();this.musicGain.gain.value=1;this.musicGain.connect(this.buses.music);this._ambientNodes.push(this.musicGain);
     const noise = c.createBufferSource();
     noise.buffer = this.lowNoise; noise.loop = true;
     this.ventFilter = c.createBiquadFilter();
@@ -190,8 +222,8 @@ export class Soundscape {
       const osc = c.createOscillator(); osc.type = 'sine'; osc.frequency.value = fundamentals[i];
       const g = c.createGain(); g.gain.value = [ .029, .009, .005, .001 ][i];
       const pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain();
-      if (pan.pan) pan.pan.value = i % 2 ? .32 : -.32;
-      osc.connect(g); g.connect(pan); pan.connect(this.ambientGain); osc.start();
+      if (pan.pan) {const base=i % 2 ? .32 : -.32;pan.pan.value=base*this.mix.stereoWidth;this._dronePans.push({node:pan,base});}
+      osc.connect(g); g.connect(pan); pan.connect(this.musicGain); osc.start();
       const drift = c.createOscillator(); drift.frequency.value = .037 + i * .012;
       const driftGain = c.createGain(); driftGain.gain.value = .18 + i * .07;
       drift.connect(driftGain); driftGain.connect(osc.frequency); drift.start();
@@ -203,23 +235,28 @@ export class Soundscape {
     const resonator = c.createBiquadFilter(); resonator.type = 'bandpass'; resonator.frequency.value = 176; resonator.Q.value = 12;
     this.tensionGain = c.createGain(); this.tensionGain.gain.value = .002;
     scrape.connect(resonator); resonator.connect(this.tensionGain);
-    this.tensionGain.connect(this.ambientGain); this.tensionGain.connect(this.reverb); scrape.start();
+    this.tensionGain.connect(this.musicGain); this.tensionGain.connect(this.reverbSends.music); scrape.start();
     this._ambientNodes.push(scrape, resonator, this.tensionGain);
   }
 
   _voice(x, y, gain = 1, wet = .24, lifetime = 2, options = {}) {
     const c = this.context;
+    // Finished attack tails are less important than a fresh deliberate action.
+    // The cap covers the entire graph, including diffuse station one-shots.
+    if(this._voices.size>=40)this._disposeVoice([...this._voices].find(v=>v.bus==='ambience')||this._voices.values().next().value);
     const input = c.createGain(); input.gain.value = gain;
-    const acoustics = acousticProfile(x, y, this.player, options);
+    const bus=this.buses[options.bus]?options.bus:'effects';
+    const acoustics = acousticProfile(x, y, this.player, {environment:this.environment,stereoWidth:this.mix.stereoWidth,...options});
     const filter = c.createBiquadFilter();
     filter.type = 'lowpass'; filter.frequency.value = acoustics.cutoff; filter.Q.value = .55;
     const output = c.createGain(); output.gain.value = acoustics.gain;
     const pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain();
     if (pan.pan) pan.pan.value = acoustics.pan;
     const send = c.createGain(); send.gain.value = wet * acoustics.wetScale;
-    input.connect(filter); filter.connect(output); output.connect(pan); pan.connect(this.compressor);
-    output.connect(send); send.connect(this.reverb);
-    const voice = { input, nodes: [input, filter, output, pan, send], until: c.currentTime + lifetime + 2.8 };
+    input.connect(filter); filter.connect(output); output.connect(pan); pan.connect(this.buses[bus]);
+    output.connect(send); send.connect(this.reverbSends[bus]);
+    const panBase=acousticProfile(x,y,this.player,{environment:this.environment,...options,stereoWidth:1}).pan;
+    const voice = { input, bus, pan, panBase, nodes: [input, filter, output, pan, send], until: c.currentTime + lifetime + 2.8 };
     this._voices.add(voice);
     return voice;
   }
@@ -268,10 +305,12 @@ export class Soundscape {
     if (!this.enabled || this.paused || !this.context || this.context.state !== 'running' || this._disposed) return;
     const name = aliases[requested] || requested;
     const now = this.context.currentTime;
-    const cooldown = { hit: .035, sever: .055, footstep: .15, empty: .19, monster: 1.8, vent: 1, hurt: .13, vent_warning: 1.2, vent_breach: .5, creature_step: .24, creature_search: 3.5, blackout: 1, power_restore: 1, coolant: 1, relay_upload: 1 }[name] || .025;
-    if (now - (this._last[name] ?? -100) < cooldown || this._voices.size > 54) return;
+    const cooldown = { hit: .035, sever: .055, footstep: .15, empty: .19, monster: 1.8, vent: 1, hurt: .13, vent_warning: 1.2, vent_breach: .5, creature_step: .24, creature_search: 3.5, blackout: 1, power_restore: 1, coolant: 1, relay_upload: 1,impact:.065,bodyfall:.09,creature_death:.18,body_crush:.14,suit_breath:.8 }[name] || .025;
+    if (now - (this._last[name] ?? -100) < cooldown) return;
+    const bus=options.bus||(SUIT_SOUNDS.has(name)?'suit':name==='complete'?'music':['vent','blackout','power_restore'].includes(name)?'ambience':'effects');
+    if(this.mix[`${bus}Volume`]===0)return;
     this._last[name] = now;
-    const voice = (gain = 1, wet = .24, lifetime = 2) => this._voice(x, y, gain, wet, lifetime, options);
+    const voice = (gain = 1, wet = .24, lifetime = 2) => this._voice(x, y, gain, wet, lifetime, {...options,bus});
     let v;
     switch (name) {
       case 'cutter':
@@ -298,9 +337,46 @@ export class Soundscape {
         this._noise(v, { freq: 870, gain: .2, duration: .085, low: true });
         this._noise(v, { freq: 3000, gain: .11, duration: .03 });
         break;
+      case 'impact':{
+        const material=options.material||'metal';
+        v=voice(.72,material==='rubber'?.08:.32,1.6);
+        this._tone(v,{freq:material==='metal'?171:100,end:40,gain:.18,duration:.13});
+        this._noise(v,{freq:material==='rubber'?540:material==='flesh'?860:3100,gain:material==='rubber'?.15:.24,duration:material==='flesh'?.12:.046,low:material!=='metal'});
+        if(material==='metal'){this._metal(v,rand(420,670),.047,.008,.52);this._metal(v,1280,.013,.08,.19);}
+        else if(material==='composite'){for(let i=0;i<3;i++)this._noise(v,{delay:.035+i*.038,freq:900+i*510,gain:.065,duration:.026});}
+        break;}
+      case 'bodyfall':
+        v=voice(.72,.25,1.8);
+        this._tone(v,{freq:104,end:29,gain:.37,duration:.28});
+        this._noise(v,{freq:410,gain:.23,duration:.24,low:true});
+        this._noise(v,{delay:.11,freq:1850,gain:.08,duration:.3,attack:.035});
+        this._tone(v,{delay:.17,freq:77,end:34,gain:.11,duration:.17});
+        if(options.material!=='rubber')this._metal(v,options.material==='grate'?210:145,.023,.03,.48);
+        break;
+      case 'creature_death':
+        v=voice(.48,.37,2.2);
+        this._noise(v,{freq:330,q:3.8,gain:.4,duration:.71,low:true,rate:.6,attack:.035});
+        this._noise(v,{delay:.04,freq:1280,q:2.6,gain:.14,duration:.34,attack:.025});
+        this._tone(v,{freq:91,end:25,gain:.17,duration:.54,type:'triangle',filter:380});
+        break;
+      case 'body_crush':
+        v=voice(.77,.17,1.8);
+        this._tone(v,{freq:113,end:28,gain:.39,duration:.23});
+        this._noise(v,{freq:440,gain:.27,duration:.19,low:true});
+        if(this.gore!=='off'){
+          this._noise(v,{freq:1560,q:1.8,gain:this.gore==='reduced'?.09:.24,duration:.16});
+          this._noise(v,{delay:.065,freq:2800,gain:this.gore==='reduced'?.04:.12,duration:.03});
+        }
+        break;
+      case 'crate_break':
+        v=voice(.71,.31,2.1);
+        this._noise(v,{freq:1630,gain:.38,duration:.14});
+        this._tone(v,{freq:132,end:47,gain:.24,duration:.19});
+        for(let i=0;i<4;i++){this._noise(v,{delay:.08+i*.07,freq:1100+i*370,gain:.11-i*.02,duration:.032});this._metal(v,310+i*133,.013,.06+i*.08,.14);}
+        break;
       case 'sever':
         v = voice(.88, .2);
-        this._noise(v, { freq: 1450, gain: .32, duration: .18, q: .65 });
+        this._noise(v, { freq: 1450, gain: this.gore==='off'?.05:this.gore==='reduced'?.14:.32, duration: .18, q: .65 });
         this._noise(v, { freq: 430, gain: .24, duration: .23, low: true });
         this._tone(v, { freq: 185, end: 44, gain: .21, duration: .15 });
         for (let i = 0; i < 3; i++) this._noise(v, { delay: .06 + i * .04, freq: rand(1300, 3100), gain: .07, duration: .018 });
@@ -345,8 +421,19 @@ export class Soundscape {
         this._metal(v, 480, .033, .035, .15);
         this._noise(v, { delay: .28, freq: 880, gain: .17, duration: .13, low: true });
         this._metal(v, 720, .025, .58, .18);
-        this._noise(v, { delay: .72, freq: 2600, gain: .17, duration: .055 });
-        this._tone(v, { delay: .72, freq: 133, end: 70, gain: .1, duration: .11 });
+        this._noise(v, { delay: .72, freq: options.weapon===1?850:2600, gain: .13, duration: .1,low:options.weapon===1 });
+        // The ready latch is its own simulation event at the actual reload end.
+        break;
+      case 'reload_latch':
+        v=voice(.64,.13,1.2);
+        this._noise(v,{freq:2300,gain:.15,duration:.045});
+        this._metal(v,options.weapon===1?380:720,.028,.012,.12);
+        this._tone(v,{freq:128,end:67,gain:.11,duration:.1});
+        break;
+      case 'suit_breath':
+        v=voice(.42,.035,2.4);
+        this._noise(v,{freq:560,q:1.2,gain:.19,duration:.57,attack:.19,low:true,rate:.8});
+        this._noise(v,{delay:.62,freq:1060,q:.8,gain:.1,duration:.7,attack:.24,rate:.76});
         break;
       case 'empty':
       case 'rotate':
@@ -487,18 +574,20 @@ export class Soundscape {
         this._noise(v, { freq: 470, gain: .13, duration: 3.5, low: true, attack: .7 });
         break;
       case 'footstep':
-        v = voice(.25, .24);
+        v = voice(.29, options.material==='rubber'?.1:.24);
         this._tone(v, { freq: rand(82, 119), end: 39, gain: .13, duration: .09 });
-        this._noise(v, { freq: 1600, gain: .1, duration: .05 });
-        this._metal(v, rand(200, 330), .012, .01, .15);
+        this._noise(v, { freq: options.material==='rubber'?570:1600, gain: .1, duration: .05,low:options.material==='rubber' });
+        if(options.material!=='rubber')this._metal(v, options.material==='grate'?rand(380,520):rand(200,330), options.material==='grate'?.019:.012, .01, options.material==='grate'?.23:.15);
+        this._noise(v,{delay:.047,freq:720,gain:.026,duration:.08,low:true});
         break;
       default: break;
     }
   }
 
-  update(dt, { danger = 0, health = 1, power = false, blackout = false, paused = false, player = null } = {}) {
+  update(dt, { danger = 0, health = 1, power = false, blackout = false, paused = false, player = null, environment = null } = {}) {
     const step = clamp(finite(dt), 0, .25);
     if (player) this.player = player;
+    if(ENVIRONMENT[environment])this.environment=environment;
     if (Boolean(paused) !== this.paused) {
       this.paused = Boolean(paused);
       if (this.gate) this._target(this.gate.gain, this.paused ? 0 : 1, .085);
@@ -514,11 +603,16 @@ export class Soundscape {
     const tau = target > this._tension ? 5.2 : 11;
     this._tension += (target - this._tension) * (1 - Math.exp(-step / tau));
     const t = this._tension;
-    this._target(this.tensionGain?.gain, .002 + t * .105, .7);
-    if (this.droneGains.length) {
-      this._target(this.droneGains[1].gain, .009 + t * .016, .8);
-      this._target(this.droneGains[2].gain, .005 + t * .019, .8);
-      this._target(this.droneGains[3].gain, .001 + t * .011, .8);
+    // Schedule the slowly changing bed at 20Hz rather than cancelling and
+    // rebuilding AudioParam ramps for every rendered frame.
+    this._mixTimer+=step;
+    if(this._mixTimer>=.05){
+      this._mixTimer%=.05;this._target(this.tensionGain?.gain, .002 + t * .105, .7);
+      if (this.droneGains.length) {
+        this._target(this.droneGains[1].gain, .009 + t * .016, .8);
+        this._target(this.droneGains[2].gain, .005 + t * .019, .8);
+        this._target(this.droneGains[3].gain, .001 + t * .011, .8);
+      }
     }
     const powered = Boolean(power) && !blackout;
     if (this._power !== powered || this._blackout !== Boolean(blackout)) {
@@ -530,19 +624,23 @@ export class Soundscape {
     const hp = hpRaw > 1 ? hpRaw / Math.max(1, finite(player?.maxHp, 100)) : hpRaw;
     if (hp > 0 && hp < .36 && this._elapsed > this._nextHeart && this._voices.size < 40) {
       const strength = .08 + (.36 - hp) * .23;
-      const voice = this._voice(0, 0, .7, .06);
+      const voice = this._voice(0, 0, .7, .06,2,{bus:'suit'});
       this._tone(voice, { freq: 60, end: 31, gain: strength, duration: .15 });
       this._tone(voice, { delay: .16, freq: 53, end: 29, gain: strength * .58, duration: .13 });
       this._nextHeart = this._elapsed + .64 + clamp(hp, 0, .36) * 1.2;
     }
+    const stamina=clamp(finite(this.player?.stamina,100)/Math.max(1,finite(this.player?.maxStamina,100)),0,1);
+    const exertion=clamp((1-stamina)*1.25+(hp<.4?.2:0),0,1);
+    this._breathLoad+=(exertion-this._breathLoad)*(1-Math.exp(-step/(exertion>this._breathLoad?1.6:4.5)));
+    if(this._breathLoad>.24&&this._elapsed>=this._nextBreath&&this._voices.size<36){this.play('suit_breath',0,0,{local:true,intensity:this._breathLoad,bus:'suit'});this._nextBreath=this._elapsed+2.4-this._breathLoad*.7;}
     if (this._elapsed >= this._nextDistant && this._voices.size < 35) {
-      const voice = this._voice(finite(this.player?.x) + rand(-800, 800), finite(this.player?.y) + rand(-300, 300), .13, .8, 4, { occluded: true, diffuse: true });
+      const voice = this._voice(finite(this.player?.x) + rand(-800, 800), finite(this.player?.y) + rand(-300, 300), .13, .8, 4, { occluded: true, diffuse: true,bus:'ambience' });
       this._metal(voice, rand(75, 195), rand(.035, .11), 0, rand(.8, 1.7));
       this._noise(voice, { freq: 500, gain: .11, duration: .22, low: true });
       this._nextDistant = this._elapsed + rand(8, 19);
     }
     if (this._elapsed >= this._nextVent && this._voices.size < 35) {
-      const voice = this._voice(finite(this.player?.x) + rand(-700, 700), finite(this.player?.y) - 500, .13, .7, 4, { occluded: true, diffuse: true });
+      const voice = this._voice(finite(this.player?.x) + rand(-700, 700), finite(this.player?.y) - 500, .13, .7, 4, { occluded: true, diffuse: true,bus:'ambience' });
       this._noise(voice, { freq: 1380, q: 2.3, gain: .18, duration: 1.8, attack: .32 });
       this._noise(voice, { delay: .2, freq: 320, gain: .19, duration: 2.2, low: true, attack: .4 });
       this._nextVent = this._elapsed + rand(18, 34);
@@ -565,6 +663,9 @@ export class Soundscape {
       try { node.disconnect(); } catch { /* Already disconnected. */ }
     }
     this._ambientNodes.length = 0;
+    this._dronePans=[];
+    for(const node of [...Object.values(this.buses),...Object.values(this.reverbSends)]){try{node.disconnect();}catch{}}
+    this.buses={};this.reverbSends={};
     for (const node of [this.reverb, this.reverbReturn, this.compressor, this.gate, this.master]) {
       try { node?.disconnect(); } catch { /* Context teardown. */ }
     }

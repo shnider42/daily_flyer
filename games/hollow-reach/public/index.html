@@ -8,7 +8,9 @@
   <title>HOLLOW REACH · DFE</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./dfe-controls/controls.css">
-  <link rel="stylesheet" href="./style.css?v=0.2.0">
+  <link rel="stylesheet" href="./dfe-ui/game-ui.css?v=0.3.0">
+  <link rel="stylesheet" href="./style.css?v=0.3.0">
+  <link rel="stylesheet" href="./interface.css?v=0.3.0">
 </head>
 <body>
   <canvas id="game" tabindex="-1" aria-label="Hollow Reach top-down survival horror game"></canvas>
@@ -31,17 +33,20 @@
       </section>
       <aside class="transmission" aria-label="Distress transmission"><span class="transmission-label">LAST TRANSMISSION / 03:17</span><div class="waveform" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><blockquote>“If someone answers in my voice,<br>don’t open the door.”</blockquote><span class="transmission-end">ENGINEERING CHANNEL · NO RESPONSE</span></aside>
     </div>
-    <footer class="title-footer"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-3a8 8 0 0 1 16 0v3M4 12H2v8h5v-8Zm16 0h2v8h-5v-8Z"/></svg> Headphones recommended</span><span>CHAPTER 01 <b>THE WAKE</b><em>v0.2.0</em></span></footer>
+    <footer class="title-footer"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-3a8 8 0 0 1 16 0v3M4 12H2v8h5v-8Zm16 0h2v8h-5v-8Z"/></svg> Headphones recommended</span><span>CHAPTER 01 <b>THE WAKE</b><em>v0.3.0</em></span></footer>
   </main>
   <div id="hud" hidden>
     <div class="mission"><div class="room-line"><span id="room-name">MEDBAY</span><span id="chapter-id">01 / THE WAKE</span></div><div class="objective"><i aria-hidden="true"></i><span id="objective-title">Restore auxiliary power</span></div><p id="objective-detail"></p></div>
     <div class="hud-actions"><button id="map-button" class="icon-button" aria-label="Station map"><svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></svg></button><button id="pause-button" class="icon-button" aria-label="Pause game"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
-    <div id="vitals" class="vitals"><div class="vital-name">SUIT INTEGRITY <strong id="health-value">100</strong></div><div class="health-track"><i id="health-bar"></i></div><div class="stasis-line"><span>STASIS</span><div class="stasis-track"><i id="stasis-bar"></i></div><strong id="stasis-value">100</strong></div><div class="medical"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z"/></svg><span id="medkits">2</span><span id="heal-hint">H · MEDKIT</span></div></div>
-    <div class="weapon-hud"><div class="weapon-label"><span id="weapon-slot">01</span><strong id="weapon-name">ARC CUTTER</strong></div><div class="ammo"><span id="ammo">10</span><span class="ammo-divider">/</span><span id="reserve">40</span></div><div id="weapon-status">CROSS CUT <span>R · RELOAD</span></div><div class="reload-track"><i id="reload-progress"></i></div></div>
+    <div id="vitals" class="vitals"><div class="vital-name">SUIT INTEGRITY <strong id="health-value">100</strong></div><div class="health-track"><i id="health-bar"></i></div><div class="stasis-line"><span>STASIS</span><div class="stasis-track"><i id="stasis-bar"></i></div><strong id="stasis-value">100</strong></div><div class="stamina-line"><span id="stamina-state">STAMINA</span><div><i id="stamina-bar"></i></div></div><div class="medical"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z"/></svg><span id="medkits">2</span><span id="heal-hint">H · MEDKIT</span></div></div>
+    <div class="weapon-hud"><div class="weapon-label"><span id="weapon-slot">01</span><strong id="weapon-name">ARC CUTTER</strong></div><div class="ammo"><span id="ammo">10</span><span class="ammo-divider">/</span><span id="reserve">40</span></div><div id="weapon-status"><b id="weapon-state">CROSS CUT</b><span id="reload-hint">R · RELOAD</span></div><div class="reload-track"><i id="reload-progress"></i></div></div>
+    <div id="equipment-state">STASIS READY</div>
+    <div id="combat-feedback" hidden></div>
     <div id="desktop-hints"></div>
     <div id="performance" hidden></div>
     <div id="context-prompt" hidden><kbd id="context-key">F</kbd><span id="context-text">INTERACT</span></div>
     <div id="subtitle" hidden aria-live="polite"><span id="subtitle-speaker">ORA / COMMS</span><p id="subtitle-text"></p></div>
+    <div id="sound-caption" hidden aria-live="polite"></div>
     <div id="toast" hidden role="status"></div>
     <div id="tutorial" hidden><span>SUIT TRAINING</span><p></p><button aria-label="Dismiss tutorial">GOT IT</button></div>
     <div id="touch-controls" hidden>
@@ -54,10 +59,10 @@
     </div>
   </div>
   <div id="map-overlay" hidden><header><div><span class="eyebrow">LACUNA STATION</span><h2>Deck schematic</h2></div><div class="map-actions"><button id="map-journal" class="outline">JOURNAL</button><button id="close-map" class="outline">CLOSE MAP</button></div></header><footer><span><i class="legend-player"></i>Your position</span><span><i class="legend-objective"></i>Evacuation route</span><span>Suit floorplan · unvisited rooms remain dim</span></footer></div>
-  <dialog id="modal"><div class="modal-top"><div><span id="modal-eyebrow" class="eyebrow">SUIT INTERFACE</span><h2 id="modal-title">Paused</h2></div><button id="modal-close" class="icon-button" aria-label="Close dialog"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><div id="modal-body"></div></dialog>
+  <dialog id="modal" aria-labelledby="modal-title"><div class="modal-top"><div><span id="modal-eyebrow" class="eyebrow">SUIT INTERFACE</span><h2 id="modal-title">Paused</h2></div><button id="modal-close" class="icon-button" aria-label="Close dialog"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><div id="modal-body"></div></dialog>
   <div id="error-screen" hidden role="alert"><h2>Signal interrupted</h2><p>The game encountered an error. Your last saved checkpoint is still available.</p><pre id="error-detail"></pre><button id="error-reload">RELOAD GAME</button></div>
   <div id="safe-area" aria-hidden="true"></div>
-  <script type="module" src="./main.js?v=0.2.0"></script>
+  <script type="module" src="./main.js?v=0.3.0"></script>
   <noscript><div class="noscript">HOLLOW REACH needs JavaScript enabled to run.</div></noscript>
 </body>
 </html>

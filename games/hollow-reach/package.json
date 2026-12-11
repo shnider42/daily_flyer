@@ -1,11 +1,11 @@
 {
   "name": "dfe-hollow-reach",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "A DFE top-down survival horror chapter",
   "scripts": {
-    "check": "node --check public/main.js && node --check public/world.js && node --check public/render.js && node --check public/audio.js && node --check public/input.js && node --check public/visibility.js",
+    "check": "node ../../scripts/sync-game-ui.mjs --check games/hollow-reach && node --check public/settings.js && node --check public/frame-timing.js && node --check public/main.js && node --check public/world.js && node --check public/render.js && node --check public/audio.js && node --check public/input.js && node --check public/visibility.js && node --check public/render-budget.js && node --check public/remains.js",
     "test": "node --test tests/*.test.mjs"
   }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Soundscape, acousticProfile } from '../public/audio.js';
+import { Soundscape, acousticProfile, normalizeMix, DEFAULT_MIX } from '../public/audio.js';
 
 class Parameter {
   constructor(value = 0) { this.value = value; this.events = []; }
@@ -48,6 +48,74 @@ async function withAudio(run) {
     if (Webkit === undefined) delete globalThis.webkitAudioContext; else globalThis.webkitAudioContext = Webkit;
   }
 }
+
+test('mix settings retain valid values and normalize malformed or missing data',()=>{
+  assert.deepEqual(normalizeMix(null),DEFAULT_MIX);
+  const mix=normalizeMix({effectsVolume:0,ambienceVolume:.31,musicVolume:2,suitVolume:null,stereoWidth:-1,dynamicRange:'invalid'});
+  assert.deepEqual(mix,{effectsVolume:0,ambienceVolume:.31,musicVolume:1,suitVolume:1,stereoWidth:0,dynamicRange:'balanced'});
+});
+
+test('all four buses independently control both their direct and reverberant signals',async()=>{
+  await withAudio((sound,context)=>{
+    sound.play('cutter',200,100);sound.play('reload');sound.play('vent',400,100);sound.play('complete');
+    assert.deepEqual(new Set([...sound._voices].map(v=>v.bus)),new Set(['effects','suit','ambience','music']));
+    for(const v of sound._voices){assert.ok(v.nodes[3].connections.includes(sound.buses[v.bus]));assert.ok(v.nodes[4].connections.includes(sound.reverbSends[v.bus]));}
+    sound.configure({effectsVolume:0,ambienceVolume:.2,musicVolume:.4,suitVolume:.6});
+    for(const [bus,n]of [['effects',0],['ambience',.2],['music',.4],['suit',.6]]){assert.equal(sound.buses[bus].gain.value,n);assert.equal(sound.reverbSends[bus].gain.value,n);}
+    const before=sound._voices.size;context.currentTime=1;sound.play('cutter');assert.equal(sound._voices.size,before);
+  });
+});
+
+test('night compression and mono width apply immediately to existing sources',async()=>{
+  await withAudio(sound=>{
+    sound.player={x:100,y:100};sound.play('monster',500,100);
+    const voice=[...sound._voices][0];assert.ok(voice.pan.pan.value>.1);
+    sound.configure({dynamicRange:'night',stereoWidth:0});
+    assert.equal(sound.compressor.ratio.value,8);assert.equal(sound.compressor.threshold.value,-25);
+    assert.equal(voice.pan.pan.value,0);assert.ok(sound._dronePans.every(p=>p.node.pan.value===0));
+    sound.configure({dynamicRange:'full',stereoWidth:1});assert.equal(sound.compressor.ratio.value,2);assert.ok(voice.pan.pan.value>.1);
+  });
+});
+
+test('rubber and grated footsteps differ in resonance; room acoustics retain occlusion',async()=>{
+  await withAudio((sound,context)=>{
+    sound.play('footstep',0,0,{material:'rubber'});const rubber=[...sound._voices][0];
+    context.currentTime=.5;sound.play('footstep',0,0,{material:'grate'});const grate=[...sound._voices][1];
+    assert.ok(grate.nodes.filter(n=>n.kind==='oscillator').length>rubber.nodes.filter(n=>n.kind==='oscillator').length);
+    const small=acousticProfile(300,100,{x:100,y:100},{environment:'medical'});
+    const large=acousticProfile(300,100,{x:100,y:100},{environment:'cargo'});
+    const blocked=acousticProfile(300,100,{x:100,y:100},{environment:'cargo',occluded:true});
+    assert.ok(large.wetScale>small.wetScale*2);assert.ok(blocked.cutoff<1000);assert.ok(blocked.gain<large.gain*.4);
+  });
+});
+
+test('new impacts, corpse cues and the reload latch have finite scheduled sources',async()=>{
+  await withAudio((sound,context)=>{
+    for(const name of ['impact','bodyfall','creature_death','body_crush','crate_break','reload_latch','suit_breath']){context.currentTime+=1;sound.play(name,300,100,{material:'metal'});}
+    assert.equal(sound._voices.size,7);
+    for(const voice of sound._voices)for(const node of voice.nodes){
+      if(node.starts.length)assert.ok(node.stops.length>0,'every one-shot source has an end');
+      for(const args of [...node.starts,...node.stops])assert.ok(args.every(Number.isFinite));
+    }
+    for(let i=0;i<100;i++){context.currentTime+=.1;sound.play('cutter');}
+    assert.ok(sound._voices.size<=40);const nodes=[...sound._voices].flatMap(v=>v.nodes);sound.stop();assert.ok(nodes.every(n=>n.disconnected));
+  });
+});
+
+test('breathing follows exertion smoothly and slow bed automation is bounded',async()=>{
+  await withAudio((sound,context)=>{
+    const player={x:300,y:1700,stamina:100,maxStamina:100,maxHp:100};
+    for(let i=0;i<60;i++){context.currentTime+=1/60;sound.update(1/60,{player});}
+    assert.equal(sound._voices.size,0);
+    const schedules=sound.tensionGain.gain.events.filter(e=>e[0]==='target').length;
+    assert.ok(schedules<=21,'slow music automation does not reschedule at display refresh rate');
+    player.stamina=0;
+    for(let i=0;i<20;i++){context.currentTime+=.25;sound.update(.25,{player});}
+    assert.ok(sound._breathLoad>.5);assert.ok([...sound._voices].some(v=>v.bus==='suit'));
+    const elapsed=sound._elapsed,count=sound._voices.size;sound.update(.25,{player,paused:true});
+    assert.equal(sound._elapsed,elapsed);assert.equal(sound._voices.size,count);
+  });
+});
 
 test('a bulkhead makes a cue quieter, muffled, and less spatially precise', () => {
   const player = {x:100, y:100};

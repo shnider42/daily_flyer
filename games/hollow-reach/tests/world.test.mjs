@@ -1,9 +1,85 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Game,getLimbPoints,WEAPONS} from '../public/world.js';
+import {Game,getLimbPoints,WEAPONS,REMAINS_LIMITS} from '../public/world.js';
 
 const game=()=>new Game({difficulty:'standard'});
 const tick=(g,n,input={})=>{for(let i=0;i<n;i++)g.update(1/60,input);};
+
+test('fallen enemies settle against geometry, persist and only drop loot once',()=>{
+  const g=game();g.enemies=[];g.props=[];g.player.x=790;g.player.y=1640;
+  const e=g.spawnEnemy('slasher',864,1640,{a:0});
+  g.damageEnemy(e,1000,'body',{source:'kinetic'});const drops=g.pickups.length;
+  assert.equal(e.dead,true);assert.equal(e.remains.settled,false);assert.ok(e.remains.vx>0);
+  tick(g,60);assert.equal(e.remains.settled,true);assert.ok(e.x<875,'the closed airlock stops the corpse center');
+  const x=e.x,y=e.y,a=e.a;tick(g,120);
+  assert.equal(e.x,x);assert.equal(e.y,y);assert.equal(e.a,a);assert.ok(g.enemies.includes(e));
+  g.killEnemy(e);assert.equal(g.stats.kills,1);assert.equal(g.pickups.length,drops);
+  assert.equal(g.events.filter(event=>event.name==='bodyfall').length,1);
+});
+
+test('detached limbs settle and survive decorative decal pressure within a fixed budget',()=>{
+  const g=game();g.enemies=[];g.props=[];
+  const e=g.spawnEnemy('brute',540,1680,{a:0});g.damageEnemy(e,90,'armL');
+  const limb=g.decals.find(d=>d.kind==='limb');assert.ok(limb);assert.equal(limb.settled,false);
+  tick(g,60);assert.equal(limb.settled,true);assert.ok(Number.isFinite(limb.x)&&Number.isFinite(limb.y));
+  for(let i=0;i<600;i++)g.addDecal({kind:'blood',x:400+i%100,y:1700,scale:.2,angle:0});
+  assert.ok(g.decals.includes(limb));assert.equal(g.decals.length,REMAINS_LIMITS.decals);
+  for(let i=0;i<500;i++)g.effect('spray',400,1700,.5);
+  assert.equal(g.effects.length,REMAINS_LIMITS.effects);
+});
+
+test('corpse stomps have finite aftermath and cannot farm kills or ammunition',()=>{
+  const g=game();g.enemies=[];g.props=[];g.player.x=400;g.player.y=1700;
+  const e=g.spawnEnemy('slasher',455,1700,{a:0});g.killEnemy(e);const count=g.pickups.length;
+  for(let i=0;i<8;i++){g.player.stompCooldown=0;g.stomp();}
+  assert.equal(e.remains.crush,2);assert.equal(g.stats.kills,1);assert.equal(g.pickups.length,count);
+  assert.equal(g.events.filter(event=>event.name==='body_crush').length,2);
+  const saved=g.save(),restored=new Game({saved}),r=restored.enemies.find(enemy=>enemy.id===e.id);
+  assert.equal(r.remains.crush,2);assert.equal(r.dead,true);assert.equal(r.remains.settled,true);
+});
+
+test('v2 saves gain environmental crew bodies once without changing existing state',()=>{
+  const g=game();g.killEnemy(g.enemies[0]);g.pickups[0].collected=true;g.props[0].removed=true;
+  const saved=g.save();saved.contentVersion=2;saved.props=saved.props.filter(p=>p.expansion!==3);
+  delete saved.enemies[0].remains;
+  const loaded=new Game({saved}),again=new Game({saved:loaded.save()});
+  assert.equal(loaded.props.filter(p=>p.kind==='body').length,9);
+  assert.equal(again.props.filter(p=>p.kind==='body').length,9);
+  assert.equal(loaded.enemies[0].dead,true);assert.equal(loaded.enemies[0].remains.settled,true);
+  assert.equal(loaded.pickups[0].collected,true);assert.equal(loaded.props[0].removed,true);
+  assert.ok(loaded.props.filter(p=>p.kind==='body').every(p=>!p.solid&&loaded.isFloor(p.x,p.y)));
+});
+
+test('footsteps carry floor material and the reload-ready cue follows the real ammunition transfer',()=>{
+  const g=game();g.enemies=[];g.events=[];
+  g.update(1/60,{moveX:1});const step=g.events.find(e=>e.name==='footstep');
+  assert.equal(step.material,'rubber');assert.equal(step.environment,'medical');
+  assert.equal(g.surfaceAt(1300,560),'grate');assert.equal(g.surfaceAt(2200,800),'metal');
+  g.player.ammo[0]=0;g.player.reserve[0]=10;g.events=[];g.reload();
+  tick(g,80);assert.equal(g.player.ammo[0],0);assert.equal(g.events.some(e=>e.name==='reload_latch'),false);
+  tick(g,30);assert.equal(g.player.ammo[0],10);assert.equal(g.events.filter(e=>e.name==='reload_latch').length,1);
+});
+
+test('combat confirmations require current sight and never report hidden blast victims',()=>{
+  const g=game();g.enemies=[];g.player.x=820;g.player.y=1640;g.player.a=0;g.events=[];
+  const e=g.spawnEnemy('brute',1040,1640,{a:Math.PI});
+  g.damageEnemy(e,80,'legL',{source:'explosion'});
+  assert.equal(g.combatFeedback,null);assert.equal(g.events.some(e=>e.type==='message'&&/That worked/.test(e.text)),false);
+  g.damageEnemy(e,1000,'body',{source:'explosion'});
+  assert.equal(g.combatFeedback,null);assert.equal(g.events.some(e=>e.type==='message'&&/It is down/.test(e.text)),false);
+  g.doors.find(d=>d.id==='medbay').open=true;
+  const visible=g.spawnEnemy('slasher',1100,1640,{a:0});g.damageEnemy(visible,42,'legL',{source:'shot'});
+  assert.match(g.combatFeedback.text,/LEG SEVERED/);assert.equal(g.combatFeedback.tone,'success');
+  g.killEnemy(visible);assert.equal(g.combatFeedback.text,'HOSTILE DOWN');
+  tick(g,100);assert.equal(g.combatFeedback,null);
+});
+
+test('acid impact identifies itself separately from blood particles',()=>{
+  const g=game();g.enemies=[];
+  g.projectiles.push({kind:'spit',x:360,y:1380,px:360,py:1380,vx:0,vy:-300,life:2,damage:10});
+  tick(g,12);
+  const splash=g.effects.find(e=>e.material==='acid');assert.ok(splash);assert.equal(splash.gore,false);
+});
 
 test('station movement respects floors and the locked first door',()=>{
   const g=game();g.enemies=[];g.player.x=850;g.player.y=1640;tick(g,120,{moveX:1,moveY:0});

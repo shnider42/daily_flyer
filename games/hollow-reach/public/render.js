@@ -1,5 +1,7 @@
-import { getLimbPoints, MAP_BOUNDS } from './world.js?v=0.2.0';
-import { SIGHT, getSightOccluders, buildVisibilityPolygon, sightRayDistance, canSeePoint } from './visibility.js?v=0.2.0';
+import { getLimbPoints, MAP_BOUNDS } from './world.js?v=0.3.0';
+import { SIGHT, getSightOccluders, buildVisibilityPolygon, sightRayDistance, canSeePoint } from './visibility.js?v=0.3.0';
+import { renderBudget, AutoResolution, FrameTelemetry } from './render-budget.js?v=0.3.0';
+import { drawRemains, drawDebris, drawWoundOverlay } from './remains.js?v=0.3.0';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -11,7 +13,25 @@ const ellipse = (c, x, y, rx, ry, fill, stroke = null, width = 1) => { c.beginPa
 const panel = (c, x, y, w, h, fill, edge = '#4e5d63', cut = 7) => path(c, [[x + cut, y], [x + w - cut, y], [x + w, y + cut], [x + w, y + h - cut], [x + w - cut, y + h], [x + cut, y + h], [x, y + h - cut], [x, y + cut]], fill, edge);
 const text = (c, s, x, y, size = 12, color = '#8a9d9e', align = 'left', weight = 500) => { c.font = `${weight} ${size}px "Arial Narrow", "Roboto Condensed", Arial, sans-serif`; c.fillStyle = color; c.textAlign = align; c.fillText(s, x, y); };
 const bolts = (c, x, y, w, h) => { for (const [px, py] of [[x + 6, y + 6], [x + w - 6, y + 6], [x + 6, y + h - 6], [x + w - 6, y + h - 6]]) { ellipse(c, px, py, 2, 2, '#10171a'); line(c, [[px - 1, py - 1], [px + 1, py]], '#778386', .8); } };
-const glow = (c, x, y, r, color, alpha = 1) => { if (r <= 0) return; c.save(); c.globalAlpha *= alpha; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); c.restore(); };
+// Soft light is a reusable texture. Creating/rasterizing dozens of gradients
+// per frame at desktop resolution was a substantial Canvas submission cost.
+const glowSprites = new Map();
+const glow = (c, x, y, r, color, alpha = 1) => {
+  if (r <= 0 || alpha <= 0) return;
+  let sprite = glowSprites.get(color);
+  if (!sprite) {
+    sprite = document.createElement('canvas'); sprite.width = sprite.height = 192;
+    const sc = sprite.getContext('2d'), gradient = sc.createRadialGradient(96, 96, 0, 96, 96, 96);
+    if (color === 'flashlight') { gradient.addColorStop(0, 'rgba(0,0,0,.85)'); gradient.addColorStop(.45, 'rgba(0,0,0,.72)'); }
+    else if (color === 'volumetric') { gradient.addColorStop(0, '#bfdcca09'); gradient.addColorStop(.4, '#b4c9b107'); }
+    else gradient.addColorStop(0, color);
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    sc.fillStyle = gradient; sc.fillRect(0, 0, 192, 192);
+    if (glowSprites.size >= 48) glowSprites.delete(glowSprites.keys().next().value);
+    glowSprites.set(color, sprite);
+  }
+  c.save(); c.globalAlpha *= alpha; c.drawImage(sprite, x - r, y - r, r * 2, r * 2); c.restore();
+};
 
 /** Canvas-only presentation. Simulation retains all hitboxes, collision and damage. */
 export class Renderer {
@@ -31,6 +51,10 @@ export class Renderer {
     this.atmosphereCanvas = document.createElement('canvas');
     this.memoryCanvas = document.createElement('canvas');
     this.memoryCtx = this.memoryCanvas.getContext('2d');
+    this.menuCanvas = document.createElement('canvas');
+    this.damageCanvas = document.createElement('canvas');
+    this.propSprites = new WeakMap(); this.remainsSprites = new WeakMap(); this.decalSprites = new WeakMap();
+    this.autoResolution = new AutoResolution(); this.telemetry = new FrameTelemetry();
     this.stats = {frameMs:0,avgFrameMs:0,frameIntervalMs:0,fps:0,cacheMs:0,visibilityMs:0,backgroundMs:0,worldMs:0,lightingMs:0,overlayMs:0,frames:0};
     this.makeGrain();
     this.stars = Array.from({length: 180}, (_, i) => ({x: hash(i + 9) * 2400, y: hash(i + 31, 2) * 1600, s: hash(i, 4) > .97 ? 1.8 : .5 + hash(i, 8), a: .15 + hash(i, 5) * .5}));
@@ -39,32 +63,46 @@ export class Renderer {
 
   resize(width, height, dpr = 1) {
     this.width = Math.max(1, width); this.height = Math.max(1, height);
-    this.dpr = Math.min(dpr, 1.65, Math.sqrt(2800000 / (this.width * this.height)));
-    this.canvas.width = Math.ceil(this.width * this.dpr); this.canvas.height = Math.ceil(this.height * this.dpr);
+    this.deviceDpr = dpr;
+    const quality = this.settings.quality || 'auto';
+    if (this._quality && this._quality !== quality) { this.autoResolution.tier = 0; this.autoResolution.reset(performance.now()); }
+    this._quality = quality;
+    const budget = renderBudget(this.width, this.height, dpr, this.settings.quality, this.autoResolution.tier);
+    this.dpr = budget.scale;
+    this.canvas.width = budget.width; this.canvas.height = budget.height;
     this.canvas.style.width = `${this.width}px`; this.canvas.style.height = `${this.height}px`;
     // Lighting is deliberately lower resolution; its soft gradients do not need retina detail.
-    this.lightScale = Math.min(.7, this.dpr);
-    this.lightCanvas.width = Math.ceil(this.width * this.lightScale);
-    this.lightCanvas.height = Math.ceil(this.height * this.lightScale);
+    this.lightScale = budget.lightScale;
+    this.lightCanvas.width = budget.lightWidth;
+    this.lightCanvas.height = budget.lightHeight;
     this.buildScreenCache();
     this.stats.backingWidth = this.canvas.width; this.stats.backingHeight = this.canvas.height;
     this.stats.lightWidth = this.lightCanvas.width; this.stats.lightHeight = this.lightCanvas.height;
     this.stats.dpr = this.dpr;
+    this.stats.quality = budget.quality; this.stats.qualityScale = this.dpr;
+    this.stats.autoTier = this.autoResolution.tier;
+    this.stats.backend = 'Canvas 2D';
   }
 
   buildScreenCache() {
     // Gradients and grain have no time-dependent content. Rasterize once on
     // resize instead of rebuilding two full-screen gradients every frame.
-    for (const canvas of [this.backdropCanvas,this.atmosphereCanvas]) { canvas.width=Math.ceil(this.width);canvas.height=Math.ceil(this.height); }
+    for (const canvas of [this.backdropCanvas,this.atmosphereCanvas,this.menuCanvas,this.damageCanvas]) { canvas.width=this.canvas.width;canvas.height=this.canvas.height; }
     const c=this.backdropCanvas.getContext('2d',{alpha:false});
+    c.setTransform(this.dpr,0,0,this.dpr,0,0);
     const g=c.createRadialGradient(this.width*.79,this.height*.18,1,this.width*.79,this.height*.18,this.width*.7);
     g.addColorStop(0,'#102730');g.addColorStop(.5,'#07131d');g.addColorStop(1,'#02050b');
     c.fillStyle=g;c.fillRect(0,0,this.width,this.height);
     const a=this.atmosphereCanvas.getContext('2d');
+    a.setTransform(this.dpr,0,0,this.dpr,0,0);
     const v=a.createRadialGradient(this.width*.5,this.height*.5,Math.min(this.width,this.height)*.17,this.width*.5,this.height*.5,Math.max(this.width,this.height)*.68);
     v.addColorStop(0,'#00000000');v.addColorStop(.65,'#00040925');v.addColorStop(1,'#00030bce');
     a.fillStyle=v;a.fillRect(0,0,this.width,this.height);
     a.globalAlpha=.24;a.fillStyle=a.createPattern(this.grainCanvas,'repeat');a.fillRect(0,0,this.width,this.height);a.globalAlpha=1;
+    const menu=this.menuCanvas.getContext('2d');menu.setTransform(this.dpr,0,0,this.dpr,0,0);
+    const shade=menu.createLinearGradient(0,0,this.width,0);shade.addColorStop(0,'#03080ce8');shade.addColorStop(.36,'#040a0fd9');shade.addColorStop(.65,'#06101852');shade.addColorStop(1,'#02070b05');menu.fillStyle=shade;menu.fillRect(0,0,this.width,this.height);
+    const damage=this.damageCanvas.getContext('2d');damage.setTransform(this.dpr,0,0,this.dpr,0,0);
+    const hit=damage.createRadialGradient(this.width/2,this.height/2,this.height*.2,this.width/2,this.height/2,this.width*.7);hit.addColorStop(0,'#9c301600');hit.addColorStop(1,'#9d2c17');damage.fillStyle=hit;damage.fillRect(0,0,this.width,this.height);
   }
 
   screenToWorld(x, y) { return { x: (x - this.width / 2) / this.camera.zoom + this.camera.x, y: (y - this.height / 2) / this.camera.zoom + this.camera.y }; }
@@ -143,6 +181,8 @@ export class Renderer {
     this.drawWalls(c, game.walls || []);
     this.cacheKey = `${(game.walls || []).length}-${floors.length}-${(game.rooms || []).length}`;
     this.lastGame = game;
+    this.propSprites = new WeakMap(); this.remainsSprites = new WeakMap(); this.decalSprites = new WeakMap();
+    this._sightPose = null; this._seenPose = null; this._geometrySnapshot = null;
     this.resetExploration(game);
   }
 
@@ -167,7 +207,26 @@ export class Renderer {
   prepareVisibility(game) {
     const p = game.player;
     this.nearOccluders = getSightOccluders(game, p, SIGHT.range + 80);
-    this.sightPolygon = buildVisibilityPolygon(p, this.nearOccluders);
+    const previous = this._geometrySnapshot, objects = this.nearOccluders;
+    let geometryChanged = !previous || previous.length !== objects.length * 4;
+    for (let i = 0; !geometryChanged && i < objects.length; i++) {
+      const r = objects[i], offset = i * 4;
+      geometryChanged = previous[offset] !== r.x || previous[offset + 1] !== r.y || previous[offset + 2] !== r.w || previous[offset + 3] !== r.h || this._geometryOwners[i] !== (r.source || r);
+    }
+    if (geometryChanged) {
+      this._geometrySnapshot = new Float64Array(objects.length * 4);
+      this._geometryOwners = objects.map(r => r.source || r);
+      for (let i = 0; i < objects.length; i++) { const r = objects[i], offset = i * 4; this._geometrySnapshot.set([r.x, r.y, r.w, r.h], offset); }
+      this._geometryRevision = (this._geometryRevision || 0) + 1;
+    }
+    const old = this._sightPose;
+    const rebuild = !old || old.game !== game || p.x !== old.x || p.y !== old.y || geometryChanged;
+    if (rebuild) {
+      this.sightPolygon = buildVisibilityPolygon(p, objects);
+      this._sightPose = {game, x: p.x, y: p.y};
+    }
+    this.stats.visibilityRebuilt = rebuild;
+
     const polygonPath = screen => {
       const result = new Path2D();
       for (let i = 0; i < this.sightPolygon.length; i++) {
@@ -184,15 +243,17 @@ export class Renderer {
       result.moveTo(x, y); result.arc(x, y, SIGHT.range * z, a - SIGHT.halfAngle, a + SIGHT.halfAngle); result.closePath();
       return result;
     };
-    this.sightPath = polygonPath(false); this.screenSightPath = polygonPath(true);
+    if (rebuild) this.sightPath = polygonPath(false);
+    this.screenSightPath = polygonPath(true);
     this.fieldPath = fieldPath(false); this.screenFieldPath = fieldPath(true);
     this.terrainSightPath = new Path2D(this.sightPath);
     // Reveal the top of an encountered obstruction itself, while retaining the
     // strict front-face polygon for creatures and all other live information.
-    this.seenOccluders = this.nearOccluders.filter(r => {
+    if (rebuild || this._seenPose !== p.a) this.seenOccluders = this.nearOccluders.filter(r => {
       const points = [[clamp(p.x, r.x, r.x + r.w), clamp(p.y, r.y, r.y + r.h)], [r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]];
       return points.some(([x, y]) => canSeePoint(game, x, y, {occluders: this.nearOccluders}));
     });
+    this._seenPose = p.a;
     for (const r of this.seenOccluders) this.terrainSightPath.rect(r.x - .1, r.y - .1, r.w + .2, r.h + .2);
     if (this._memoryGame !== game || this._memoryVisited !== game.mapVisited || (game.time || 0) < this._memoryTime) this.resetExploration(game);
     this._memoryTime = game.time || 0;
@@ -209,7 +270,7 @@ export class Renderer {
   }
 
   rememberArchitecture(game) {
-    const p = game.player, key = (game.doors || []).map(d => d.open ? '1' : '0').join('') + this.nearOccluders.length;
+    const p = game.player, key = this._geometryRevision;
     const old = this._memoryPose;
     if (old && Math.hypot(p.x - old.x, p.y - old.y) < 8 && Math.abs(p.a - old.a) < .035 && key === old.key) return;
     this._memoryPose = {x: p.x, y: p.y, a: p.a, key};
@@ -260,9 +321,17 @@ export class Renderer {
   render(game, dt = .016, options = {}) {
     if (!game?.player || !this.ctx) return;
     const started = performance.now();
-    this.stats.frameIntervalMs=this._lastRenderAt?started-this._lastRenderAt:0;this._lastRenderAt=started;
-    if(this.stats.frameIntervalMs>0&&this.stats.frameIntervalMs<2000){const fps=1000/this.stats.frameIntervalMs;this.stats.fps=this.stats.fps?this.stats.fps*.9+fps*.1:fps;}
-    dt = Math.min(Math.max(dt || .016, .001), .08); this.clock += dt;
+    const active = !options.menu && !options.paused && !options.map && !document.hidden;
+    if (active && (!this._activeTelemetry || this._telemetryGame !== game)) {
+      this.telemetry = new FrameTelemetry(); this.autoResolution.reset(started);
+      this.stats.fps = 0; this.stats.frameP95Ms = 0; this.stats.longFrames = 0;
+      this.stats.avgFrameMs = 0; this._drawFrames = 0; this._lastRenderAt = 0;
+    }
+    this.stats.frameIntervalMs = active && this._lastRenderAt ? started - this._lastRenderAt : 0;
+    if (active) this.telemetry.record(this.stats.frameIntervalMs,this.stats);
+    this._lastRenderAt = active ? started : 0; this._activeTelemetry = active; this._telemetryGame = game;
+    this.stats.passive = !active;
+    dt = Math.min(Math.max(dt || .016, .001), .08); if (!options.paused && !options.map) this.clock += dt;
     this.options = options; this.game = game;
     if (!this.cacheKey || this.lastGame !== game) this.buildCache(game);
     const cached = performance.now();this.stats.cacheMs=cached-started;
@@ -342,24 +411,62 @@ export class Renderer {
       this.drawReticle(c, game, options);
     }
     const done=performance.now();this.stats.overlayMs=done-lightingDone;this.stats.frameMs=done-started;
-    this.stats.avgFrameMs=this.stats.frames?this.stats.avgFrameMs*.94+this.stats.frameMs*.06:this.stats.frameMs;this.stats.frames++;
+    this.stats.avgFrameMs=this._drawFrames?this.stats.avgFrameMs*.94+this.stats.frameMs*.06:this.stats.frameMs;this._drawFrames=(this._drawFrames||0)+1;this.stats.frames++;
+    if ((this.settings.quality || 'auto') === 'auto' && active && this._drawFrames > 30 && this.autoResolution.observe(this.stats.frameMs, this.stats.frameIntervalMs, done)) {
+      // Resize backing layers only. CSS geometry, camera and pointer coordinates
+      // remain unchanged, and no rendering preference is written to storage.
+      this.resize(this.width, this.height, this.deviceDpr);
+    }
+
   }
 
   drawDecals(c, game) {
     for (const d of game.decals || []) {
-      if (!this.visible(d.x, d.y, 120)) continue;
-      c.save(); c.translate(d.x, d.y); c.rotate(d.angle || 0); const s = d.scale || 1; c.scale(s, s);
-      if (/limb|sever/i.test(d.kind || '')) {
-        ellipse(c, 0, 3, 19, 9, '#200c0bd0'); line(c, [[-12, 0], [-2, -3], [11, 3]], '#5d3c33', 8); line(c, [[-10, -2], [0, -4], [12, 1]], '#ab9c82', 4); line(c, [[11, 1], [24, -5]], '#bcbaa0', 2);
-      } else if (/scorch|burn/i.test(d.kind || '')) {
-        glow(c, 0, 0, 52, '#000000d0');
-        for (let i = 0; i < 9; i++) line(c, [[0, 0], [Math.cos(i * 2.4) * (20 + hash(i) * 24), Math.sin(i * 2.4) * 32]], '#00000060', 2);
-      } else {
-        ellipse(c, 0, 0, 25, 16, '#46161799'); ellipse(c, -5, 3, 17, 11, '#160c0b88');
-        for (let i = 0; i < 7; i++) ellipse(c, (hash(i + d.x) - .5) * 80, (hash(i + d.y) - .5) * 55, 1 + hash(i, 3) * 4, 1 + hash(i, 2) * 2, '#592123a0');
+      if (!this.visible(d.x, d.y, 140)) continue;
+      if (this.settings.gore === 'off' && !/scorch|burn|limb|sever/i.test(d.kind || '')) continue;
+      const growing = d.growFor > 0 && (d.age || 0) < d.growFor;
+      if (growing || d.settled === false) { this.drawDecalArt(c, d); continue; }
+      const key = `${this.settings.gore}|${this.settings.corpseDetail}|${d.kind}|${d.part}|${d.scale}|${d.angle}`;
+      let cached = this.decalSprites.get(d);
+      if (!cached || cached.key !== key) {
+        const size = Math.min(512, Math.ceil(130 * (d.scale || 1) + 24));
+        const canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+        const sc = canvas.getContext('2d'); sc.translate(size / 2 - d.x, size / 2 - d.y); this.drawDecalArt(sc, d);
+        cached = {key, canvas, size}; this.decalSprites.set(d, cached);
       }
-      c.restore();
+      c.drawImage(cached.canvas, d.x - cached.size / 2, d.y - cached.size / 2);
     }
+  }
+
+  drawDecalArt(c, d) {
+    if (drawDebris(c, d, this.settings)) return;
+    c.save(); c.translate(d.x, d.y); c.rotate(d.angle || 0);
+    const growth = d.growFor ? .5 + .5 * clamp((d.age || 0) / d.growFor, 0, 1) : 1;
+    const s = (d.scale || 1) * growth; c.scale(s, s);
+    if (/limb|sever/i.test(d.kind || '')) {
+      ellipse(c, 0, 3, 19, 9, this.settings.gore === 'off' ? '#111c21a0' : '#200c0bd0'); line(c, [[-12, 0], [-2, -3], [11, 3]], '#5d3c33', 8); line(c, [[-10, -2], [0, -4], [12, 1]], '#ab9c82', 4); line(c, [[11, 1], [24, -5]], '#bcbaa0', 2);
+    } else if (/scorch|burn/i.test(d.kind || '')) {
+      glow(c, 0, 0, 52, '#000000d0');
+      for (let i = 0; i < 9; i++) line(c, [[0, 0], [Math.cos(i * 2.4) * (20 + hash(i) * 24), Math.sin(i * 2.4) * 32]], '#00000060', 2);
+    } else {
+      if (this.settings.gore === 'reduced') c.globalAlpha *= .35;
+      ellipse(c, 0, 0, 25, 16, '#46161799'); ellipse(c, -5, 3, 17, 11, '#160c0b88');
+      if (this.settings.gore !== 'reduced') for (let i = 0; i < 7; i++) ellipse(c, (hash(i + d.x) - .5) * 80, (hash(i + d.y) - .5) * 55, 1 + hash(i, 3) * 4, 1 + hash(i, 2) * 2, '#592123a0');
+    }
+    c.restore();
+  }
+
+  drawCorpse(c, body) {
+    if (body.remains?.settled === false) { drawRemains(c, body, this.settings); return; }
+    const state = body.remains || {}, limbs = body.limbs || {};
+    const key = `${this.settings.gore}|${this.settings.corpseDetail}|${state.pose ?? body.pose}|${state.crush}|${body.wounds}|${body.type}|${body.suit}|${body.a ?? body.angle}|${limbs.armL}|${limbs.armR}|${limbs.legL}|${limbs.legR}`;
+    let cached = this.remainsSprites.get(body);
+    if (!cached || cached.key !== key) {
+      const size = 240, canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+      const sc = canvas.getContext('2d'); sc.translate(size / 2 - body.x, size / 2 - body.y); drawRemains(sc, body, this.settings);
+      cached = {key, canvas, size}; this.remainsSprites.set(body, cached);
+    }
+    c.drawImage(cached.canvas, body.x - cached.size / 2, body.y - cached.size / 2);
   }
 
   drawDoor(c, d, game) {
@@ -384,6 +491,20 @@ export class Renderer {
   }
 
   drawProp(c, p, game) {
+    if (p.kind === 'body') { this.drawCorpse(c, p); return; }
+    if (p.held || p.warning > 0 || p.explosive && p.hp < 10) { this.drawPropArt(c, p, game); return; }
+    const key = `${game.power}|${p.kind}|${p.w}|${p.h}|${p.angle}|${p.breached}`;
+    let cached = this.propSprites.get(p);
+    if (!cached || cached.key !== key) {
+      const size = Math.min(640, Math.ceil(Math.hypot(p.w || 44, p.h || 40) + 90));
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+      const sc = canvas.getContext('2d'); sc.translate(size / 2 - p.x, size / 2 - p.y); this.drawPropArt(sc, p, game);
+      cached = {key, canvas, size}; this.propSprites.set(p, cached);
+    }
+    c.drawImage(cached.canvas, p.x - cached.size / 2, p.y - cached.size / 2);
+  }
+
+  drawPropArt(c, p, game) {
     const w = p.w || 44, h = p.h || 40, kind = (p.kind || '').toLowerCase();
     c.save(); c.translate(p.x, p.y); c.rotate(p.angle || 0);
     ellipse(c, 3, 9, w * .6, h * .54, '#0000006b');
@@ -551,14 +672,7 @@ export class Renderer {
     const size = bulk ? 1.45 : small ? .8 : 1;
     let points = [];
     try { points = getLimbPoints(e) || []; } catch (_) { /* Art is allowed to survive partially loaded enemy data. */ }
-    if (dead) {
-      c.save(); c.translate(e.x, e.y); c.rotate(e.a || 0); c.scale(size, size); c.globalAlpha = .82;
-      ellipse(c, 0, 7, 35, 23, '#3f131499');
-      path(c, [[-24, -12], [-9, -18], [18, -12], [25, 4], [5, 18], [-23, 9]], '#564d40', '#817761');
-      for (let i = 0; i < 4; i++) line(c, [[-12 + i * 5, -12], [-5 + i * 5, 10]], '#9b977b', 2);
-      ellipse(c, 26, -2, 9, 8, '#8c896f'); c.restore();
-      return;
-    }
+    if (dead) { this.drawCorpse(c, e); return; }
     const stasis = e.stasis > 0; const gait = stasis ? Math.sin(this.clock * .8 + (e.seed || 0)) : Math.sin(this.clock * (small ? 16 : 8) + (e.seed || 0));
     const bone = stasis ? '#a7c7cd' : bulk ? '#c1b18e' : '#c1b99d'; const flesh = stasis ? '#426978' : '#73554a';
     c.save();
@@ -598,6 +712,7 @@ export class Renderer {
     if (spitter) { ellipse(c, -4, 0, 12, 10, '#688267'); ellipse(c, -4, 0, 7, 6, '#c0b77e'); line(c, [[-11, -4], [2, 4]], '#ddd1aa66', 2); }
     if (e.hit > 0) { c.globalAlpha = Math.min(.5, e.hit * 2); path(c, [[-18, -14], [17, -12], [27, 5], [1, 16], [-20, 7]], '#e0ba9b'); }
     c.restore();
+    drawWoundOverlay(c, e, this.settings);
     if (stasis) { c.save(); c.globalAlpha = .5 + Math.sin(this.clock * 7) * .1; ellipse(c, e.x, e.y, 43 * size, 34 * size, null, '#83c6e1', 1); c.setLineDash([5, 12]); ellipse(c, e.x, e.y, 47 * size, 38 * size, null, '#a6d8ef', 1); c.setLineDash([]); c.restore(); }
   }
 
@@ -616,9 +731,13 @@ export class Renderer {
 
   drawEffects(c, game) {
     const budget = this.settings.particles === 0 ? 20 : 100;
-    for (const fx of (game.effects || []).slice(-budget)) {
+    const effects = game.effects || [];
+    for (let index = Math.max(0, effects.length - budget); index < effects.length; index++) {
+      const fx = effects[index];
       if (!this.visible(fx.x, fx.y, (fx.radius || 60) + 100)) continue;
       if (!this.pointVisible(game, fx.x, fx.y)) continue;
+      const bloodEffect = fx.gore !== false && /hit|sever|spray|blood/.test(fx.type);
+      if (this.settings.gore === 'off' && bloodEffect) continue;
       const t = clamp(1 - fx.life / (fx.maxLife || .4), 0, 1), alpha = 1 - t;
       const radius = fx.radius || 45; c.save(); c.translate(fx.x, fx.y);
       if (/explosion/.test(fx.type)) {
@@ -634,13 +753,13 @@ export class Renderer {
         path(c, [[0, -5], [14, -3], [32 * alpha, 0], [15, 4], [0, 5]], '#dbfff0');
         glow(c, 5, 0, 50 * alpha, '#70d9e577');
       } else {
-        const blood = /hit|sever|spray/.test(fx.type);
+        const blood = bloodEffect, fluid = blood || fx.material === 'acid';
         c.globalAlpha = alpha;
-        const n = this.settings.particles === 0 ? 3 : blood ? 10 : 7;
+        const n = this.settings.particles === 0 || blood && this.settings.gore === 'reduced' ? 3 : blood ? 10 : 7;
         for (let i = 0; i < n; i++) {
           const a = (fx.a || 0) + (hash(i + fx.x, fx.y) - .5) * (blood ? 4 : 6);
           const speed = 20 + hash(i, fx.x) * (blood ? 65 : 90), x = Math.cos(a) * speed * t, y = Math.sin(a) * speed * t + 18 * t * t;
-          if (blood) ellipse(c, x, y, (1 - t) * 4 + 1, 2, fx.color || '#97473a');
+          if (fluid) ellipse(c, x, y, (1 - t) * 4 + 1, 2, fx.color || '#97473a');
           else line(c, [[x, y], [x - Math.cos(a) * 7 * alpha, y - Math.sin(a) * 7 * alpha]], '#f0d6a0', 1.5);
         }
       }
@@ -664,33 +783,38 @@ export class Renderer {
   }
 
   lighting(c, game) {
-    const lc = this.lightCtx; const p = game.player; const brightness = clamp(this.settings.brightness ?? 1, .65, 1.65);
+    const lc = this.lightCtx, p = game.player, brightness = clamp(this.settings.brightness ?? 1, .65, 1.75);
     lc.setTransform(this.lightScale, 0, 0, this.lightScale, 0, 0); lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, this.width, this.height);
     lc.save(); this.clipSight(lc, true);
     const fixtures = game.blackout > 0 ? .035 : 1;
     rect(lc, 0, 0, this.width, this.height, `rgba(0,6,12,${clamp(.79 - (brightness - 1) * .28 - (game.power && !game.blackout ? .07 : 0), .48, .87)})`);
     lc.globalCompositeOperation = 'destination-out';
-    // Practical fixtures give the level readable silhouettes without revealing through the flashlight's walls.
     for (const r of game.rooms || []) {
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
       if (!this.visible(cx, cy, Math.max(r.w, r.h))) continue;
-      const points = [[r.x + 60, r.y + 70], [r.x + r.w - 60, r.y + r.h - 70]];
-      for (const [x, y] of points) { if (!this.pointVisible(game, x, y)) continue; const s = this.worldToScreen(x, y); glow(lc, s.x, s.y, 220 * this.camera.zoom, 'rgba(0,0,0,.26)', fixtures); }
+      for (const [x, y] of [[r.x + 60, r.y + 70], [r.x + r.w - 60, r.y + r.h - 70]]) {
+        if (!this.pointVisible(game, x, y)) continue;
+        const s = this.worldToScreen(x, y); glow(lc, s.x + this.shakeX, s.y + this.shakeY, 220 * this.camera.zoom, 'rgba(0,0,0,.26)', fixtures);
+      }
     }
-    const ps = this.worldToScreen(p.x, p.y), z = this.camera.zoom;
-    lc.save(); this.visibilityPath(lc, p.x, p.y, 0, TAU, 205, 96, game); lc.clip();
-    glow(lc, ps.x, ps.y, 210 * z, 'rgba(0,0,0,.88)'); lc.restore();
-    lc.save(); this.visibilityPath(lc, p.x, p.y, p.a || 0, 1.3, 600, 62, game); lc.clip();
-    const beam = lc.createRadialGradient(ps.x, ps.y, 20 * z, ps.x, ps.y, 620 * z);
-    beam.addColorStop(0, 'rgba(0,0,0,.85)'); beam.addColorStop(.45, 'rgba(0,0,0,.72)'); beam.addColorStop(1, 'rgba(0,0,0,0)');
-    lc.fillStyle = beam; lc.fillRect(0, 0, this.width, this.height); lc.restore();
-    for (const e of game.effects || []) if (/explosion|muzzle/.test(e.type) && this.pointVisible(game, e.x, e.y)) { const s = this.worldToScreen(e.x, e.y); glow(lc, s.x, s.y, (e.type === 'explosion' ? 260 : 135) * z, 'rgba(0,0,0,.85)', clamp(e.life / (e.maxLife || .2), 0, 1)); }
-    lc.restore();
-    lc.globalCompositeOperation = 'source-over';
+    const ps = this.worldToScreen(p.x, p.y), z = this.camera.zoom, x = ps.x + this.shakeX, y = ps.y + this.shakeY;
+    // All lights are already clipped by the exact endpoint-aware sight polygon.
+    // Recasting another 208 rays for these same-origin circles/sectors added
+    // CPU work without changing occlusion. Plain sectors retain the hard clip.
+    glow(lc, x, y, 205 * z, 'rgba(0,0,0,.88)');
+    lc.save(); lc.beginPath(); lc.moveTo(x, y); lc.arc(x, y, 600 * z, (p.a || 0) - .65, (p.a || 0) + .65); lc.closePath(); lc.clip();
+    glow(lc, x, y, 620 * z, 'flashlight'); lc.restore();
+    let flashes = 0;
+    const effects = game.effects || [];
+    for (let i = effects.length - 1; i >= 0 && flashes < 12; i--) {
+      const e = effects[i];
+      if (!/explosion|muzzle/.test(e.type) || !this.pointVisible(game, e.x, e.y)) continue;
+      const s = this.worldToScreen(e.x, e.y); glow(lc, s.x + this.shakeX, s.y + this.shakeY, (e.type === 'explosion' ? 260 : 135) * z, 'rgba(0,0,0,.85)', clamp(e.life / (e.maxLife || .2), 0, 1)); flashes++;
+    }
+    lc.restore(); lc.globalCompositeOperation = 'source-over';
     c.drawImage(this.lightCanvas, 0, 0, this.width, this.height);
-    // Very subtle colored volumetric cone under the practical highlights.
-    c.save(); this.clipSight(c, true); this.visibilityPath(c, p.x, p.y, p.a || 0, 1.25, 590, 50, game); c.clip();
-    const cone = c.createRadialGradient(ps.x, ps.y, 10, ps.x, ps.y, 580 * z); cone.addColorStop(0, '#bfdcca09'); cone.addColorStop(.4, '#b4c9b107'); cone.addColorStop(1, '#b4c9b100'); c.fillStyle = cone; c.fillRect(0, 0, this.width, this.height); c.restore();
+    c.save(); this.clipSight(c, true); c.beginPath(); c.moveTo(x, y); c.arc(x, y, 590 * z, (p.a || 0) - .625, (p.a || 0) + .625); c.closePath(); c.clip();
+    glow(c, x, y, 580 * z, 'volumetric'); c.restore();
   }
 
   drawEmissive(c, game) {
@@ -748,10 +872,10 @@ export class Renderer {
     c.drawImage(this.atmosphereCanvas,0,0,this.width,this.height);
     if ((p.hit || 0) > 0 || p.hp < (p.maxHp || 100) * .25) {
       const hit = clamp((p.hit || 0), 0, .5); const low = p.hp < (p.maxHp || 100) * .25 ? .08 + (this.settings.reducedMotion ? 0 : Math.sin(this.clock * 4) * .025) : 0;
-      const g = c.createRadialGradient(this.width / 2, this.height / 2, this.height * .2, this.width / 2, this.height / 2, this.width * .7); g.addColorStop(0, '#9c301600'); g.addColorStop(1, `rgba(157,44,23,${hit + low})`); c.fillStyle = g; c.fillRect(0, 0, this.width, this.height);
+      c.save(); c.globalAlpha = hit + low; c.drawImage(this.damageCanvas, 0, 0, this.width, this.height); c.restore();
     }
     if (options.menu) {
-      const shade = c.createLinearGradient(0, 0, this.width, 0); shade.addColorStop(0, '#03080ce8'); shade.addColorStop(.36, '#040a0fd9'); shade.addColorStop(.65, '#06101852'); shade.addColorStop(1, '#02070b05'); c.fillStyle = shade; c.fillRect(0, 0, this.width, this.height);
+      c.drawImage(this.menuCanvas, 0, 0, this.width, this.height);
     }
   }
 
@@ -838,9 +962,15 @@ export class Renderer {
     const x = options.aim.x, y = options.aim.y; if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const p = game.player, world = this.screenToWorld(x, y);
     const enemy = this.pointVisible(game, world.x, world.y) && (game.enemies || []).find(e => !e.dead && e.hp > 0 && Math.hypot(e.x - world.x, e.y - world.y) < 50 && this.pointVisible(game, e.x, e.y));
-    const color = enemy ? '#e0a78c' : '#b9dcd6';
-    c.save(); c.globalAlpha = .9;
-    if (p.weapon === 1) {
+    const color = enemy ? '#e0a78c' : ({teal:'#b9dcd6', amber:'#edc486', white:'#eff5ef'}[this.settings.aimColor] || '#b9dcd6');
+    const style = this.settings.crosshairStyle || 'weapon', scale = clamp(this.settings.crosshairScale || 1, .75, 1.5);
+    c.save(); c.globalAlpha = .9; c.translate(x, y); c.scale(scale, scale); c.translate(-x, -y);
+    if (style === 'dot') { ellipse(c, x, y, 3.2, 3.2, color, '#071017', 1.5); }
+    else if (style === 'ring') { ellipse(c, x, y, 11, 11, null, '#071017', 4); ellipse(c, x, y, 11, 11, null, color, 1.6); rect(c, x - 1, y - 1, 2, 2, color); }
+    else if (style === 'cross') {
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const points = [[x + dx * 6, y + dy * 6], [x + dx * 16, y + dy * 16]]; line(c, points, '#071017', 4); line(c, points, color, 1.6); }
+    }
+    else if (p.weapon === 1) {
       ellipse(c, x, y, 13, 13, null, color, 1); line(c, [[x - 19, y], [x - 13, y]], color); line(c, [[x + 13, y], [x + 19, y]], color); line(c, [[x, y - 19], [x, y - 13]], color); line(c, [[x, y + 13], [x, y + 19]], color);
     } else {
       c.translate(x, y); c.rotate(p.rotate ? Math.PI / 2 : 0);

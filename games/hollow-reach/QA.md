@@ -1,5 +1,44 @@
 # HOLLOW REACH — release verification
 
+## v0.3.0 — shared interface, aftermath and desktop pacing
+
+Verified December 11, 2026. `npm run check`, `npm test`, both shared-file synchronization checks, and `git diff --check` pass. The suite has **139 passing tests**: 37 world, 13 audio, 50 controls/touch, 11 visibility, 12 renderer, 6 render-budget/telemetry, 8 settings/interface, and 2 full-chapter completion cases.
+
+### Gameplay, persistence and presentation
+
+The committed ordinary-input controller completes Story and Survival, including the Workshop weapon and optional Coolant Works / Signal Relay route. It moves through collision geometry and uses normal aim, fire, reload, stasis, heal and interaction. Targets must be inside current player sight. It does not teleport or replace health, ammunition, enemy state or progression. Both runs reach departure with all 22 encountered creatures defeated; this establishes completion, not human playtime or difficulty.
+
+New regressions cover collision-limited corpse collapse, finite corpse crushing, one-time loot, detached-part retention under decal pressure, additive v2-to-v3 checkpoint migration, surface-specific footsteps, and the ammunition-transfer reload cue. Hidden blast victims cannot produce kill/sever confirmations or reveal themselves through radio reactions. Gore Off removes blood particles but preserves acid impacts, sparks, bloodless remains and mechanically relevant missing limbs.
+
+Renderer tests verify current geometry and view-field clipping for every live-information layer. Settled corpse/limb caching invalidates on damage, appearance or state changes. Moving parts and growing pools remain animated. Geometry reuse invalidates on subpixel movement, door changes, moved/removed machinery and replacement scene data. Exploration memory still contains only fixed architecture.
+
+Settings tests exercise malformed/legacy data, explicitly unbound actions, independent section resets, native input retention during edits, keyboard tab navigation, labeled fields, shared-file identity, and live body-scoped HUD/caption/background updates. Ordinary refresh jitter now produces one simulation update; stalls use bounded steps of at most 32ms. Paused/title/map cadence never enters active-gameplay telemetry.
+
+### Offline 1440p rendering evidence
+
+Actual game frames were rasterized and inspected with `@napi-rs/canvas` (CPU Skia), using the original and updated renderer against the same opening-room scene. Each serial run used 60 warmup frames and 120 measured frames, device-pixel ratio 1, fixed ordinary simulation steps, and no DOM HUD. These are **CPU raster timings, not Chrome FPS or GPU measurements**.
+
+| Scene / quality | CSS viewport | Internal game buffer | Mean draw | 95th percentile draw |
+| --- | --- | --- | --- | --- |
+| Original v0.2.0 | 2560×1440 | 2232×1255 | 47.55ms | 55.19ms |
+| v0.3.0 Balanced | 2560×1440 | 1600×900 | 16.78ms | 18.76ms |
+| v0.3.0 High | 2560×1440 | 2231×1254 | 41.56ms | 50.26ms |
+| v0.3.0 Balanced | 1280×720 | 1280×720 | 13.67ms | 15.45ms |
+
+Balanced's lower scene buffer accounts for part of the improvement; High retains a similar buffer to the original and a smaller measured gain. Full-screen caches now match that buffer instead of being resampled from the larger CSS viewport each frame. Lighting has a separate pixel budget. DOM text and controls are independent of game resolution. Auto starts at Balanced, changes only after sustained pressure, and retains camera/aim/simulation geometry.
+
+A separate visibility-only benchmark built 200 polygons through the actual opening-room occluders per pass. The median of seven measured passes after three warmups fell from 113.01ms to 23.06ms with an identical geometry checksum. This measures CPU geometry calculation only.
+
+The inspected scene and a separate body-variant raster show recognizable crew/creature poses across Full, Reduced and Off gore settings. Native Canvas is useful for actual pixel inspection but does not exercise browser CSS, compositing, pointer capture or device-specific behavior.
+
+### Audio evidence and remaining limits
+
+Audio tests cover the four independent dry/reverb buses, immediate mono changes, full/balanced/night compression, material responses, bounded voice lifetime/count, breathing, slow automation, and occlusion before both direct and reflected signals. The output has not received a listening evaluation, so subjective balance, loudness, headphone imaging and realism remain unverified.
+
+Live browser verification for this release will be recorded after deployment. The available cloud browser cannot access the local preview server. There is no sustained 2560×1440 Chrome benchmark on the user's computer; physical iPhone/Safari and native simultaneous touch remain untested. Historical browser observations below describe their stated older releases and are not new v0.3.0 evidence.
+
+---
+
 ## v0.2.0 — The Roll Call / visibility update
 
 Verified December 3, 2026. Source checks pass with **103 tests**: 30 simulation, 50 input/control, 11 sight geometry, 5 renderer command, 7 audio. The renderer command tests validate clipping and memory draw ordering; they do not claim actual GPU pixel correctness.
