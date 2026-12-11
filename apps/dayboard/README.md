@@ -1,6 +1,16 @@
 # Dayboard
 
-A small, personal Kanban workspace with customizable areas for work, life, and other projects. Built in the Daily Flyer repository as a self-contained static application. It branches from `staging` and does not modify other themes or shared routes.
+A small Kanban workspace with customizable areas for work, life, and other projects. Built in the Daily Flyer repository as a static application. Release **1.6.0** integrates the shared workspace implementation with all personal **1.5.3** display controls and schema-v3 imports on `feat/dayboard-shared-release`. Shared mode remains disabled in source until hosted activation checks pass; a source merge is not evidence of live sign-in or synchronization.
+
+The public address and personal storage key stay the same. Read the public [privacy policy](public/privacy.html), served at [privacy.html](https://dfe-dayboard.onrender.com/privacy.html), and the operator [hosting runbook](HOSTING.md) for the data and hosting boundaries. Historical hosted evidence below is dated and must be rechecked before activation.
+
+## Integration checkpoint — December 11, 2026
+
+The personal and team branches are reconciled. The production build passes **144 tests**, including new schema-v3 source-copy, SQL validation, privacy-boundary, and shared persistence cases. These checks use local browser-model and PGlite integration fixtures; they do not establish hosted sign-in, email delivery, Realtime, or multi-session browser behavior.
+
+**Hosted activation is blocked:** the dedicated Dayboard Supabase project is paused, and restoring it was refused because the account's two active Free-project slots are occupied by MayhemManaged and SuggestionBox. A hosting decision is pending. Sharing MayhemManaged's project would require a separately reviewed access design because registering Dayboard's dedicated signup hook there would affect MayhemManaged's signup flow. No other project's signup settings are changed by this release.
+
+The integrated application can be deployed with team mode disabled while keeping existing personal boards intact. Do not set release attestations or describe shared workspaces as live until hosting and the actual Auth, invitation, persistence, and recovery checks are completed.
 
 ## Use
 
@@ -58,21 +68,68 @@ Existing schema v1 boards automatically receive **Career, Life, DFE, and Custom*
 
 ## Persistence and privacy
 
-The application shell is public. Board data is browser-local under `dfe.dayboard.v1` and is not uploaded. Every browser/device has its own workspace. No authentication, analytics, external fonts, external script dependencies, or cloud synchronization are present.
+The application shell is public. Personal board data remains browser-local under `dfe.dayboard.v1`. Every browser/device has its own personal workspace. Opening the app, enabling team capability, or signing in does not upload that workspace. With team mode disabled, no authentication client or backend connection is started. There are no analytics or external fonts. The optional Supabase client is bundled with the application, rather than loaded from a third-party script host.
+
+An organic visitor can use the personal board without creating a hosted account or workspace. The privacy policy distinguishes browser-local content, infrastructure processing, and content deliberately shared into the pilot. When shared mode is enabled, routine operator oversight uses account/workspace metadata, counts, retained payload sizes, and activity timestamps; the operator inventory does not return task/note bodies or invitation credentials. This is not end-to-end encryption: privileged administrators can technically access hosted content. See [HOSTING.md](HOSTING.md) for operator access, storage monitoring, and the remaining retention/deletion limitations.
 
 Download a JSON backup to preserve the entire workspace, including area names and base palette markers, or transfer it manually. Custom Display color overrides are browser preferences and are excluded from the backup. Schema v1, v2, and v3 backups can be imported. Schema v3 includes imported source metadata. Merge adds incoming records and keeps the newer timestamp for matching tasks; current project and area metadata win matching-ID collisions. Distinct imported areas keep their own identities even if their names collide, in which case the imported name receives an `(imported)` suffix. Replace validates the entire file before replacing the workspace. CSV export uses current area names and is for reading in spreadsheets, not complete restoration. CSV cells are protected against formula execution.
 
 Writes validate state before persisting. A failed durable write does not publish the change to in-memory state. A previous snapshot supports recovery, and conflicting writes from another tab are rejected. Corrupt local data is never silently reset. A valid replacement import is the explicit recovery path. Settings clearly describe device-local storage, backup, and lack of notifications. Due dates are in-app dates; they do not send messages or system reminders.
 
+## Optional shared workspaces
+
+When the pilot is enabled, use the workspace selector to keep **Personal** separate from each named shared workspace. Hosted signup requires an explicitly approved organizer email or a current email-bound invitation. Signup alone does not join a workspace. Only an approved organizer can create one, with an operator-set quota of **three owned workspaces by default**. Organizer approvals are explicit; a business support/contact address is not automatically approved as an application account.
+
+A shared workspace starts empty with a **General** area; it does not inherit the personal board's categories or records. Creating a workspace makes that approved organizer its owner. Every current member can read and edit its tasks, notes, projects, and areas. Owners additionally manage invitations and member removal. Assignees must be current workspace members. Invited members do not gain permission to create their own hosted boards.
+
+Invitations are email-bound, expire after seven days, and require verified sign-in with the invited address. The person reviews the destination before accepting. Owners receive a copyable link; this application does not send invitation messages automatically. Removal stops future authorized reads and writes, clears assignments, and preserves existing shared work. Previously downloaded content cannot be recalled.
+
+**Copy from personal board** starts with no Areas selected. It shows the destination and content counts before adding independent copies. Only the selected Areas and disclosed content are included, including any imported source evidence attached to the selected tasks. Personal originals, Today selections, display choices, and review history are not uploaded. Copies receive new record IDs; subsequent personal and shared edits are independent. A task's invalid or cross-Area project/recurrence reference is cleared in the prepared copy rather than pulling in unselected private context. The additive `20261211170000_dayboard_import_source.sql` migration must be applied before a schema-v3 task is shared.
+
+Shared Today selections are private to the signed-in person. Theme, spacing, and review preferences use an account-and-workspace-scoped browser key. Text size and contrast remain device preferences. Auth uses a separate storage namespace. None of those team keys replaces `dfe.dayboard.v1` or its existing backups.
+
+Shared writes submit only changed records with their expected versions. Stale edits fail without overwriting the newer record. An open editor also checks the version from when it opened, including after a background refresh. A recurring completion and its successor commit together. Undo reverses only the original action, and fails atomically if a later edit changed an affected record. Unrelated edits remain intact.
+
+A lost response leaves the save **unconfirmed**, not silently successful or safely failed. Retry resends the original request ID and payload; the server receipt prevents duplicate tasks. Further shared changes and workspace switching are blocked until that result is resolved. Drafts stay visible on errors, and confirming an earlier save does not erase later typing. Session or access loss switches back to Personal. Unfinished team drafts and pending requests remain in memory in that tab, scoped to the original account and workspace; restoring them requires fresh membership authorization. They are not an offline queue and do not survive closing the tab.
+
+JSON team exports contain board content and assignment references. Import adds independent copies, matches assignments only to existing members, and never imports membership or replaces shared work. JSON export is useful for content recovery; it is not a database backup of permissions, receipts, or activity history.
+
+The server schema and exact RPC/access contract are documented in [supabase/README.md](supabase/README.md). Disabling organizer approval stops future workspace creation; it does not suspend an existing membership or revoke outstanding invitations. The database runbook describes those separate controls. The staged deployment and acceptance criteria are in [TEAM_ROLLOUT.md](TEAM_ROLLOUT.md), and current infrastructure/operations are recorded in [HOSTING.md](HOSTING.md).
+
+## Hosted pilot status — November 17, 2026
+
+The user-approved dedicated Supabase project **Dayboard** (`llkfchgbvnejrsqgvxgc`) has been created in **HoltsniderTech**, using the **$0 / Free provisioning quote**, in US East (`us-east-1`). It was healthy at provisioning. Both migrations are installed. The November 16 initial inventory had **0 Auth users, 0 organizer approvals, 0 workspaces, 0 task records, and 0 invitations**.
+
+All 10 application tables have RLS enabled. Inspected grants prevent browser roles from reading the operator inventory, changing organizer approvals, or executing the Auth hook. Security advisers reported **0 warnings, 0 errors, and 7 informational findings** for private tables with RLS but no direct client policy; these tables intentionally use guarded RPC access.
+
+**The Before User Created hook is registered and enabled.** Dashboard inspection confirmed email confirmation ON, anonymous sign-in/manual linking OFF, and only Email authentication enabled. New users remain allowed subject to the hook. The Site URL and sole allowed redirect are exactly `https://dfe-dayboard.onrender.com/`, with no wildcards. Exposed schemas are `public` and `graphql_public`; `dayboard_private` is excluded.
+
+Exactly one real OTP request for an unrelated synthetic address returned **HTTP 403** with **“Shared Dayboard access requires a current invitation or host approval.”** No user or session was created; post-request counts at **2026-11-17 20:46:06 UTC** remained **0 Auth accounts, 0 organizer approvals, 0 workspaces and 0 invitations**. This verifies only negative admission. Custom SMTP is OFF with no provider configured. Positive/invited signup, invitation expiry/revocation, delivery, hosted two-user/concurrency checks, backup/restore and deletion operations remain gates. No release attestations were set and team mode remains disabled; see [TEAM_ROLLOUT.md](TEAM_ROLLOUT.md) for evidence.
+
 ## Development and deployment
 
-No dependency installation is required. Node.js 22 or newer is used only for build-time checks.
+Use Node.js 22 or newer. The build installs pinned packages from `package-lock.json` if its build dependency is absent. Dependencies include the bundled Supabase SDK, esbuild, and PGlite for isolated PostgreSQL tests.
 
 ```sh
 node apps/dayboard/build.mjs
 ```
 
-The build checks the application syntax, runs the model tests, and copies public assets to `apps/dayboard/dist` with a build-info record. Serve that directory with a static server for local work.
+The build checks all application modules, runs the personal, client, database, admission, UI, and build-configuration tests, bundles the browser application, and writes `apps/dayboard/dist/build-info.json`. Current local verification is **90 passing tests**: 35 personal, 20 shared-client, 14 database, 7 admission, 11 UI, and 3 build-configuration tests. Serve `dist`, not the unbundled `public` directory. Tests use synthetic identities and an isolated local database; they do not access a hosted project.
+
+Team mode is opt-in at build time:
+
+```text
+DAYBOARD_TEAMS_ENABLED=true
+DAYBOARD_SUPABASE_URL=https://llkfchgbvnejrsqgvxgc.supabase.co
+DAYBOARD_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+DAYBOARD_EMAIL_PROVIDER=CONFIGURED_PROVIDER_NAME
+DAYBOARD_AUTH_ADMISSION_VERIFIED=true
+DAYBOARD_SMTP_VERIFIED=true
+```
+
+Do not enable these settings on the live service until the activation gates pass. `DAYBOARD_EMAIL_PROVIDER` must name the actual configured sign-in sender. Both `*_VERIFIED=true` values are **manual operator attestations**, required by the build; they do not register an Auth hook, configure SMTP, or prove successful testing. Record the hosted evidence before setting them. Server-side admission and database authorization enforce access independently.
+
+Only an HTTPS origin and publishable API key are accepted. Service-role and secret keys are rejected. The build permits connections only to that backend's HTTPS/WSS origin in its Content Security Policy. When disabled, the output contains an empty backend URL/key and retains the same-origin policy.
 
 Render configuration:
 
@@ -82,10 +139,10 @@ Render configuration:
 - Build command: `node apps/dayboard/build.mjs`
 - Publish directory: `apps/dayboard/dist`
 - Auto deploy: on commit
-- No secrets or server environment variables are required.
+- No credentials are required for personal mode. Team mode uses the public configuration above; no privileged server credential is shipped to the browser.
 
 ## Important boundaries
 
-The disabled shared-workspace branch must incorporate the import schema and compatibility changes before any later activation; importing here does not enable or modify shared storage.
+The shared release includes the current personal display controls and schema v3 import compatibility. External account imports still run locally on the Personal board; selected work can be explicitly copied into a shared workspace. Importing does not connect or synchronize external accounts.
 
-The board does not connect to external accounts or synchronize changes with their services. Import work reads files and pasted text only. Future account-based sync needs authenticated per-user durable storage and a local-data import path; a public write endpoint or a server-local JSON file would not provide those guarantees.
+Team activation still requires the hosted sign-in, invitation, concurrency, and recovery verification documented in [TEAM_ROLLOUT.md](TEAM_ROLLOUT.md).
