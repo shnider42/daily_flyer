@@ -45,7 +45,17 @@
       "source_extraction": "Published article rssBody from official page JSON; exact ID and slug matched",
       "first_seen_at": "2026-12-11T13:54:15Z",
       "last_changed_at": "2026-12-11T13:54:15Z",
-      "last_checked_at": "2026-12-11T13:54:15Z"
+      "last_checked_at": "2026-12-11T14:12:09Z",
+      "alternate_sources": [
+        {
+          "id": "1851729137119522",
+          "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137119522",
+          "published_at": "2026-12-11T14:01:10Z",
+          "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+          "body_sha256": "6f6056823225107988a93cb0ddaf6e15e26a3aa5c84233c9f517d217661d3cf6"
+        }
+      ]
     },
     {
       "id": "1851729137115339",
@@ -164,7 +174,7 @@
       "source_extraction": "Published article rssBody from official page JSON; exact ID and slug matched",
       "first_seen_at": "2026-12-11T13:54:15Z",
       "last_changed_at": "2026-12-11T13:54:15Z",
-      "last_checked_at": "2026-12-11T13:54:15Z",
+      "last_checked_at": "2026-12-11T14:12:09Z",
       "mirror_of": "1851729137115339",
       "related_announcement_ids": [
         "1851729137115339"
@@ -326,10 +336,10 @@
         "url": "https://hellletloose.com/blog/hllv-update-2",
         "published_at": "2026-12-07T11:12:21Z",
         "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
-        "last_checked_at": "2026-12-11T13:54:15Z",
+        "last_checked_at": "2026-12-11T14:12:09Z",
         "body_sha256": "b8e1fb590d6f94c2322ecb44d455cbd32cae7bb3ef3582d650532fc3238db93d",
-        "first_seen_at": "2026-12-11T13:54:15Z",
-        "last_changed_at": "2026-12-11T13:54:15Z"
+        "first_seen_at": "2026-12-11T14:12:09Z",
+        "last_changed_at": "2026-12-11T14:12:09Z"
       }
     },
     {
@@ -373,7 +383,7 @@
         "url": "https://hellletloose.com/blog/hllv-u2-release-date",
         "published_at": "2026-12-03T13:53:51Z",
         "content_sha256": "64d5313c026f8b57896422dea2d8f281662b70c81d1df567da406805907775c2",
-        "last_checked_at": "2026-12-11T13:54:15Z",
+        "last_checked_at": "2026-12-11T14:12:09Z",
         "body_sha256": "3f769e80e4e3b1b02d06399c6801b867442adb14c5d66114470742d39a518484",
         "first_seen_at": "2026-12-11T13:54:15Z",
         "last_changed_at": "2026-12-11T13:54:15Z"
@@ -420,7 +430,7 @@
       "source_extraction": "Published article rssBody from official page JSON; exact ID and slug matched",
       "first_seen_at": "2026-12-11T13:54:15Z",
       "last_changed_at": "2026-12-11T13:54:15Z",
-      "last_checked_at": "2026-12-11T13:54:15Z"
+      "last_checked_at": "2026-12-11T14:12:09Z"
     },
     {
       "id": "1849827110428418",
@@ -501,7 +511,7 @@
       "source_extraction": "Published article rssBody from official page JSON; exact ID and slug matched",
       "first_seen_at": "2026-12-11T13:54:15Z",
       "last_changed_at": "2026-12-11T13:54:15Z",
-      "last_checked_at": "2026-12-11T13:54:15Z"
+      "last_checked_at": "2026-12-11T14:12:09Z"
     },
     {
       "id": "1849192144188312",
@@ -1911,7 +1921,7 @@
       ]
     }
   ],
-  "last_success_at": "2026-12-11T13:54:15Z",
+  "last_success_at": "2026-12-11T14:12:09Z",
   "link_checks": {
     "https://steamcommunity.com/app/3079210/discussions/1/562542339336314254/": {
       "checked_at": "2026-12-11T13:49:03Z",
@@ -3652,7 +3662,7 @@
       ]
     }
   },
-  "last_attempt_at": "2026-12-11T13:54:15Z",
+  "last_attempt_at": "2026-12-11T14:12:09Z",
   "schedule": "Nightly around 03:23 America/New_York",
   "source": "Official Hell Let Loose: Vietnam website and Steam publisher announcements for app 3079210",
   "state": "ok",
@@ -12569,24 +12579,25 @@
   },
   "source_monitors": {
     "steam": {
-      "last_attempt_at": "2026-12-11T13:54:15Z",
+      "last_attempt_at": "2026-12-11T14:12:09Z",
       "state": "ok",
-      "url": "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=3079210&count=100&maxlength=0&feeds=steam_community_announcements",
-      "last_success_at": "2026-12-11T13:54:15Z",
-      "posts_returned": 40,
-      "newest_published_at": "2026-12-10T16:46:37Z"
+      "url": "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=3079210&count=3&maxlength=0&feeds=steam_community_announcements",
+      "last_success_at": "2026-12-11T14:12:09Z",
+      "posts_returned": 3,
+      "newest_published_at": "2026-12-11T14:01:10Z",
+      "scope": "Latest three official publisher posts checked in this final pass; previously collected history retained. Regular nightly collection uses the wider official feed."
     },
     "website": {
       "state": "ok",
-      "last_attempt_at": "2026-12-11T13:54:15Z",
-      "last_success_at": "2026-12-11T13:54:15Z",
+      "last_attempt_at": "2026-12-11T14:12:09Z",
+      "last_success_at": "2026-12-11T14:12:09Z",
       "source": "Hell Let Loose official website",
       "index_url": "https://hellletloose.com/blog",
       "scope": "Newest six published English Vietnam blog articles; full article text collection, not editorial review",
       "max_articles": 6,
       "checks": {
         "https://hellletloose.com/blog": {
-          "checked_at": "2026-12-11T13:54:15Z",
+          "checked_at": "2026-12-11T14:12:09Z",
           "scope": "article_discovery",
           "source_available": true,
           "http_status": 200,
@@ -12594,7 +12605,7 @@
           "relevant_article_count": 54
         },
         "https://hellletloose.com/blog/hllv-hotfix-2-0-1": {
-          "checked_at": "2026-12-11T13:54:15Z",
+          "checked_at": "2026-12-11T14:12:09Z",
           "scope": "full_publisher_article",
           "source_available": true,
           "publisher_article_id": "536585131244",
@@ -12606,7 +12617,7 @@
           "source_extraction": "Published article rssBody from official page JSON; exact ID and slug matched"
         },
         "https://hellletloose.com/blog/hllv-roadmap-u2": {
-          "checked_at": "2026-12-11T13:54:15Z",
+          "checked_at": "2026-12-11T14:12:09Z",
           "scope": "full_publisher_article",
           "source_available": true,
           "publisher_article_id": "535928951010",
@@ -12618,7 +12629,7 @@
           "source_extraction": "Published article rssBody from official page JSON; exact ID and slug matched"
         },
         "https://hellletloose.com/blog/hllv-update-2": {
-          "checked_at": "2026-12-11T13:54:15Z",
+          "checked_at": "2026-12-11T14:12:09Z",
           "scope": "full_publisher_article",
           "source_available": true,
           "publisher_article_id": "533041240273",
@@ -12630,7 +12641,7 @@
           "source_extraction": "Published article rssBody from official page JSON; exact ID and slug matched"
         },
         "https://hellletloose.com/blog/hllv-u2-release-date": {
-          "checked_at": "2026-12-11T13:54:15Z",
+          "checked_at": "2026-12-11T14:12:09Z",
           "scope": "full_publisher_article",
           "source_available": true,
           "publisher_article_id": "530353868024",
@@ -12642,7 +12653,7 @@
           "source_extraction": "Published article rssBody from official page JSON; exact ID and slug matched"
         },
         "https://hellletloose.com/blog/hllv-u2-new-content": {
-          "checked_at": "2026-12-11T13:54:15Z",
+          "checked_at": "2026-12-11T14:12:09Z",
           "scope": "full_publisher_article",
           "source_available": true,
           "publisher_article_id": "526060694729",
@@ -12654,7 +12665,7 @@
           "source_extraction": "Published article rssBody from official page JSON; exact ID and slug matched"
         },
         "https://hellletloose.com/blog/hllv-hotfix-1-7-1": {
-          "checked_at": "2026-12-11T13:54:15Z",
+          "checked_at": "2026-12-11T14:12:09Z",
           "scope": "full_publisher_article",
           "source_available": true,
           "publisher_article_id": "518622019796",
@@ -12669,9 +12680,9 @@
       "discovered_articles": 54,
       "attempted_articles": 6,
       "collected_articles": 6,
-      "merged_mirrors": 2,
+      "merged_mirrors": 3,
       "newest_published_at": "2026-12-11T10:17:25Z",
-      "last_complete_at": "2026-12-11T13:54:15Z"
+      "last_complete_at": "2026-12-11T14:12:09Z"
     }
   }
 }
