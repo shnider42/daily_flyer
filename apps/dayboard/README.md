@@ -1,16 +1,16 @@
 # Dayboard
 
-A small Kanban workspace with customizable areas for work, life, and other projects. Built in the Daily Flyer repository as a static application. Release **1.6.0** integrates the shared workspace implementation with all personal **1.5.3** display controls and schema-v3 imports on `feat/dayboard-shared-release`. Shared mode remains disabled in source until hosted activation checks pass; a source merge is not evidence of live sign-in or synchronization.
+A small Kanban workspace with customizable areas for work, life, and other projects. Built in the Daily Flyer repository as a static application. Release **1.6.1** adds explicit shared-project hosting and existing-account password sign-in to the **1.6.0** integrated shared-workspace foundation. All personal **1.5.3** display controls and schema-v3 imports remain available. Shared mode remains disabled in source until hosted activation checks pass; a source merge is not evidence of live sign-in or synchronization.
 
 The public address and personal storage key stay the same. Read the public [privacy policy](public/privacy.html), served at [privacy.html](https://dfe-dayboard.onrender.com/privacy.html), and the operator [hosting runbook](HOSTING.md) for the data and hosting boundaries. Historical hosted evidence below is dated and must be rechecked before activation.
 
-## Integration checkpoint — December 11, 2026
+## Shared-account checkpoint — December 11, 2026
 
-The personal and team branches are reconciled. The production build passes **144 tests**, including new schema-v3 source-copy, SQL validation, privacy-boundary, and shared persistence cases. These checks use local browser-model and PGlite integration fixtures; they do not establish hosted sign-in, email delivery, Realtime, or multi-session browser behavior.
+The personal and team branches were reconciled and released as **1.6.0** with **144 passing local tests**. The **1.6.1** production build passes **157 tests**, adding coverage for existing-account password authentication, configuration gates, independent application permissions, and sign-in UI behavior. These checks use local browser-model and PGlite integration fixtures; they do not establish hosted sign-in, email delivery, Realtime, or multi-session browser behavior.
 
-**Hosted activation is blocked:** the dedicated Dayboard Supabase project is paused, and restoring it was refused because the account's two active Free-project slots are occupied by MayhemManaged and SuggestionBox. A hosting decision is pending. Sharing MayhemManaged's project would require a separately reviewed access design because registering Dayboard's dedicated signup hook there would affect MayhemManaged's signup flow. No other project's signup settings are changed by this release.
+The dedicated Dayboard Supabase project is paused, and restoring it was refused because the account's two active Free-project slots are occupied by MayhemManaged and SuggestionBox. The user approved **sharing MayhemManaged's existing backend while staying on the Free plan**, with separate Dayboard boards and permissions. This release supports that choice explicitly: Dayboard can sign in existing verified accounts while its own organizer approval, membership, and invitation checks govern board access. Dayboard's dedicated signup hook must **not** be registered on this shared project. No global Auth setting or MayhemManaged application table is changed by this application build.
 
-The integrated application can be deployed with team mode disabled while keeping existing personal boards intact. Do not set release attestations or describe shared workspaces as live until hosting and the actual Auth, invitation, persistence, and recovery checks are completed.
+The selected initial authentication path is **email and password for an existing verified account**. Dayboard does not create accounts or reset passwords in shared-project mode; those actions belong to the account application. Email links remain separately gated on verified delivery and the Dayboard callback. The password-only path neither requires nor claims working SMTP. Do not set release attestations or describe shared workspaces as live until the corresponding hosted Auth, invitation, persistence, and recovery checks are recorded.
 
 ## Use
 
@@ -78,7 +78,9 @@ Writes validate state before persisting. A failed durable write does not publish
 
 ## Optional shared workspaces
 
-When the pilot is enabled, use the workspace selector to keep **Personal** separate from each named shared workspace. Hosted signup requires an explicitly approved organizer email or a current email-bound invitation. Signup alone does not join a workspace. Only an approved organizer can create one, with an operator-set quota of **three owned workspaces by default**. Organizer approvals are explicit; a business support/contact address is not automatically approved as an application account.
+When the pilot is enabled, use the workspace selector to keep **Personal** separate from each named shared workspace. In shared-project mode, use an existing verified MayhemManaged account. The two applications share account identity, password, account removal, service limits, and availability; their application data and permissions remain separate. Signing in does not create or join a Dayboard workspace and does not upload personal content. A password is passed directly to Supabase Auth and is not retained in Dayboard's data, drafts, logs, or storage; the SDK stores the resulting session in Dayboard's separate namespace.
+
+Only an approved organizer can create a workspace, with an operator-set quota of **three owned workspaces by default**. Other people must explicitly accept a current invitation for their verified email. Organizer approvals are explicit; a business support/contact address is not automatically approved as an application account. In dedicated hosting mode, the registered Before User Created hook additionally restricts new account creation to approved organizers or current invitees. That project-wide signup restriction does not apply to the shared MayhemManaged account system.
 
 A shared workspace starts empty with a **General** area; it does not inherit the personal board's categories or records. Creating a workspace makes that approved organizer its owner. Every current member can read and edit its tasks, notes, projects, and areas. Owners additionally manage invitations and member removal. Assignees must be current workspace members. Invited members do not gain permission to create their own hosted boards.
 
@@ -114,20 +116,26 @@ Use Node.js 22 or newer. The build installs pinned packages from `package-lock.j
 node apps/dayboard/build.mjs
 ```
 
-The build checks all application modules, runs the personal, client, database, admission, UI, and build-configuration tests, bundles the browser application, and writes `apps/dayboard/dist/build-info.json`. Current local verification is **90 passing tests**: 35 personal, 20 shared-client, 14 database, 7 admission, 11 UI, and 3 build-configuration tests. Serve `dist`, not the unbundled `public` directory. Tests use synthetic identities and an isolated local database; they do not access a hosted project.
+The build checks all application modules, runs the personal, client, database, admission, UI, and build-configuration tests, bundles the browser application, and writes `apps/dayboard/dist/build-info.json`. Serve `dist`, not the unbundled `public` directory. Tests use synthetic identities and an isolated local database; they do not access a hosted project. Shared-account tests also load unrelated application tables, permissions, and existing Auth identities to check that Dayboard access remains independent.
 
-Team mode is opt-in at build time:
+Team mode is opt-in at build time. The selected shared-project, password-only configuration uses:
 
 ```text
 DAYBOARD_TEAMS_ENABLED=true
-DAYBOARD_SUPABASE_URL=https://llkfchgbvnejrsqgvxgc.supabase.co
+DAYBOARD_SUPABASE_URL=https://APPROVED_SHARED_PROJECT.supabase.co
 DAYBOARD_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-DAYBOARD_EMAIL_PROVIDER=CONFIGURED_PROVIDER_NAME
-DAYBOARD_AUTH_ADMISSION_VERIFIED=true
-DAYBOARD_SMTP_VERIFIED=true
+DAYBOARD_HOSTING_MODE=shared-project
+DAYBOARD_AUTH_MODE=password
+DAYBOARD_SHARED_PROJECT_APPROVED=true
+DAYBOARD_WORKSPACE_ACCESS_VERIFIED=true
+DAYBOARD_PASSWORD_AUTH_VERIFIED=true
 ```
 
-Do not enable these settings on the live service until the activation gates pass. `DAYBOARD_EMAIL_PROVIDER` must name the actual configured sign-in sender. Both `*_VERIFIED=true` values are **manual operator attestations**, required by the build; they do not register an Auth hook, configure SMTP, or prove successful testing. Record the hosted evidence before setting them. Server-side admission and database authorization enforce access independently.
+The optional `DAYBOARD_ACCOUNT_APP_URL` supplies an HTTPS origin for the MayhemManaged account-management link. Omit it until the destination is verified. The defaults remain `DAYBOARD_HOSTING_MODE=dedicated` and `DAYBOARD_AUTH_MODE=email-link`. Dedicated mode requires `DAYBOARD_AUTH_ADMISSION_VERIFIED=true` after testing the registered signup hook. Password authentication requires `DAYBOARD_PASSWORD_AUTH_VERIFIED=true` after a successful hosted login with an existing verified account.
+
+To offer email links, choose `DAYBOARD_AUTH_MODE=email-link` or `password-and-email-link`, name the actual sender in `DAYBOARD_EMAIL_PROVIDER`, and separately verify `DAYBOARD_SMTP_VERIFIED=true` and `DAYBOARD_AUTH_CALLBACK_VERIFIED=true`. In shared-project mode, email-link requests set `shouldCreateUser:false`; they never provision new identities. Password-only builds do not offer an email-link form or an account-registration/reset flow. The supported provider methods are [password sign-in](https://supabase.com/docs/reference/javascript/auth-signinwithpassword) and [email-link sign-in](https://supabase.com/docs/reference/javascript/auth-signinwithotp).
+
+Do not enable these settings on the live service until the matching activation gates pass. Approval and `*_VERIFIED=true` flags are **manual operator attestations**, required by the build; they do not configure Auth, run the hosted checks, or replace server authorization. Record the evidence before setting them. The shared-project choice does not relax database identity, membership, invitation, organizer, or quota checks.
 
 Only an HTTPS origin and publishable API key are accepted. Service-role and secret keys are rejected. The build permits connections only to that backend's HTTPS/WSS origin in its Content Security Policy. When disabled, the output contains an empty backend URL/key and retains the same-origin policy.
 

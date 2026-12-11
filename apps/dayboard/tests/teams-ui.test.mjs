@@ -185,6 +185,14 @@ function viewHarness({guard = () => true, hash = ''} = {}) {
       service.user = {id: 'account-b', email: 'b@example.test'};
       authListener({event: 'SIGNED_IN', user: service.user, previousUserId});
     },
+    signIn(user) {
+      const previousUserId = service.user?.id || null;
+      service.user = user;
+      authListener({event: 'SIGNED_IN', user, previousUserId});
+    },
+    async submit(form) {
+      for (const listener of documentListeners.get('submit') || []) await listener({target: form, preventDefault() {}});
+    },
     async click(name, extra = {}) {
       const button = {dataset: {teamAction: name, ...extra}};
       const event = {target: {closest: selector => selector === '[data-team-action]' ? button : null}, preventDefault() {}};
@@ -272,4 +280,57 @@ test('organizer creation follows the current account allowance and fails closed 
     await view.click('create');
     assert.doesNotMatch(view.dialog.innerHTML, /team-create-form/);
   } finally { view.dispose(); }
+});
+
+test('shared-account password UI discloses the shared identity and offers only enabled authentication methods', async () => {
+  const view = viewHarness();
+  view.service.user = null;
+  view.service.config = {hostingMode: 'shared-project', authMode: 'password', accountAppUrl: 'https://account.example.test/'};
+  try {
+    await view.ui.init(); await view.ui.open();
+    assert.match(view.dialog.innerHTML, /type="password"/);
+    assert.match(view.dialog.innerHTML, /autocomplete="current-password"/);
+    assert.match(view.dialog.innerHTML, /same account and password as MayhemManaged/);
+    assert.match(view.dialog.innerHTML, /boards and permissions stay separate/);
+    assert.match(view.dialog.innerHTML, /Signing in does not upload your personal board/);
+    assert.doesNotMatch(view.dialog.innerHTML, /Email me a sign-in link|team-email-link-form/);
+    view.service.config.authMode = 'password-and-email-link';
+    await view.ui.open();
+    assert.match(view.dialog.innerHTML, /team-email-link-form/);
+    assert.match(view.dialog.innerHTML, /existing account email/);
+  } finally { view.dispose(); }
+});
+
+test('password submission clears the field before the request and opens the authorized workspace chooser after sign-in', async () => {
+  const view = viewHarness(), savedFormData = globalThis.FormData;
+  view.service.user = null;
+  view.service.config = {hostingMode: 'shared-project', authMode: 'password'};
+  const passwordInput = {value: '  temporary test password  '};
+  const form = {id: 'team-signin-form', dataset: {signinMethod: 'password'}, reportValidity: () => true,
+    values: {email: 'a@example.test', password: passwordInput.value}, querySelector: selector => selector === 'input[name="password"]' ? passwordInput : null};
+  globalThis.FormData = class {
+    constructor(element) { this.values = new Map(Object.entries(element.values)); }
+    get(key) { return this.values.get(key); }
+    delete(key) { this.values.delete(key); }
+  };
+  let requests = 0;
+  view.service.requestSignIn = () => { throw new Error('Password sign-in must not request email'); };
+  view.service.signInWithPassword = async (email, password) => {
+    requests++;
+    assert.equal(passwordInput.value, '');
+    assert.equal(password, form.values.password);
+    assert.equal(email, 'a@example.test');
+    view.signIn({id: 'account-a', email});
+    return {email};
+  };
+  try {
+    await view.ui.init(); await view.ui.open(); await view.submit(form);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests, 1);
+    assert.match(view.dialog.innerHTML, /Signed in as/);
+    assert.match(view.dialog.querySelector('#team-workspace-list').innerHTML, /no shared workspaces yet/);
+    assert.doesNotMatch(view.dialog.innerHTML, /temporary test password|type="password"/);
+    assert.equal(view.activated, 0, 'sign-in does not create or automatically open any board');
+    assert.equal(view.sessions.size, 0);
+  } finally { globalThis.FormData = savedFormData; view.dispose(); }
 });

@@ -26,7 +26,13 @@
     <section class="privacy-summary" aria-labelledby="status-title">
       <h2 id="status-title">Personal mode is available</h2>
       <p id="sharing-status">Shared workspaces are not active in this build. You can use a personal board without creating an account. Its task content stays in this browser unless you explicitly copy or export it.</p>
-      <p><strong>Finding the website does not give someone access to a team.</strong> The shared pilot, when activated, admits approved organizers and people invited to a workspace. It is not open registration for hosted boards.</p>
+      <p id="account-admission-notice"><strong>Finding the website does not give someone access to a team.</strong> The shared pilot, when activated, admits approved organizers and people invited to a workspace. It is not open registration for hosted boards.</p>
+      <div id="shared-account-notice" hidden>
+        <h3>Shared accounts with MayhemManaged</h3>
+        <p>Dayboard and MayhemManaged use the same account identity and password. Password changes, account closure, service limits, and service availability affect both applications. Their application data and workspace permissions remain separate; having an account does not automatically grant access to either app’s workspaces.</p>
+        <p>This deployment uses existing verified accounts. Dayboard does not create accounts or reset passwords. Manage those through MayhemManaged. Signing in sends your credentials securely to Supabase; Dayboard keeps the resulting session, not a saved copy of your password.</p>
+        <p>A request to remove Dayboard access can be limited to Dayboard membership. Closing the underlying shared account may affect both applications and must be reviewed with that scope in mind.</p>
+      </div>
     </section>
 
     <nav class="privacy-contents" aria-label="On this page">

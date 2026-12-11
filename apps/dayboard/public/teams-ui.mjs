@@ -1,4 +1,5 @@
-import {normalizeWorkspace} from './model.mjs';
+import {normalizeWorkspace, safeUrl} from './model.mjs';
+import {authOptions} from './team-auth.mjs';
 
 const INVITE_SESSION_KEY = 'dfe.dayboard.pending-invite.v1';
 const copy = value => structuredClone(value);
@@ -174,12 +175,23 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
       show('Workspaces', body, done(), 'workspaces');
       return;
     }
+    const methods = authOptions(service.config || {});
+    const accountAppUrl = safeUrl(service.config?.accountAppUrl || '');
+    const accountLink = accountAppUrl.startsWith('https:') ? `<a class="button small" href="${esc(accountAppUrl)}" target="_blank" rel="noopener noreferrer">Open MayhemManaged</a>` : '';
+    const sharedAccountNotice = methods.sharedAccounts
+      ? `<div class="team-note"><strong>Your MayhemManaged account</strong><p>Dayboard uses the same account and password as MayhemManaged. Password changes, account removal, service limits, and availability apply to both apps. Their boards and permissions stay separate; signing in does not grant access to another app’s work.</p><p>Dayboard does not create or reset these accounts. Manage your account through MayhemManaged. ${accountLink}</p></div>`
+      : '';
     if (!service.user) {
-      body += `<section class="team-section"><h3>${pendingInvite ? 'Sign in to review your invitation' : 'Invitation-only team pilot'}</h3><p>${pendingInvite ? 'Use the email address the invitation was sent to. You will review the workspace before joining.' : 'Shared access is for invited participants and organizers approved by HoltsniderTech. Your personal board stays in this browser.'}</p><p>Sign-in sends your email address to our authentication and email providers. Signing in does not upload your personal board. ${privacyLink}</p><form id="team-signin-form"><div class="field"><label class="field-label" for="team-email">Email address</label><input id="team-email" name="email" type="email" maxlength="254" autocomplete="email" required></div><button class="button primary" type="submit">Email me a sign-in link</button></form></section>`;
+      const passwordForm = methods.password ? `<form id="team-signin-form" data-signin-method="password"><div class="field"><label class="field-label" for="team-email">Email address</label><input id="team-email" name="email" type="email" maxlength="254" autocomplete="username" required></div><div class="field"><label class="field-label" for="team-password">Password</label><input id="team-password" name="password" type="password" maxlength="8192" autocomplete="current-password" required></div><button class="button primary" type="submit">Sign in with email and password</button></form>` : '';
+      const emailForm = methods.emailLink ? `<form id="${methods.password ? 'team-email-link-form' : 'team-signin-form'}" data-signin-method="email-link"><div class="field"><label class="field-label" for="${methods.password ? 'team-link-email' : 'team-email'}">Email address</label><input id="${methods.password ? 'team-link-email' : 'team-email'}" name="email" type="email" maxlength="254" autocomplete="email" required></div><button class="button primary" type="submit">Email me a sign-in link</button></form>` : '';
+      const methodCopy = methods.password
+        ? 'Your email and password are sent securely to the account provider to sign in. Dayboard stores the resulting sign-in session, not your password.'
+        : 'Sign-in sends your email address to our authentication and email providers.';
+      body += `<section class="team-section"><h3>${pendingInvite ? 'Sign in to review your invitation' : 'Sign in to shared workspaces'}</h3><p>${pendingInvite ? 'Use the email address the invitation was sent to. You will review the workspace before joining.' : 'Dayboard workspace access requires an invitation or organizer approval. Your personal board stays in this browser.'}</p>${sharedAccountNotice}<p>${methodCopy} Signing in does not upload your personal board. ${privacyLink}</p>${passwordForm}${methods.password && methods.emailLink ? `<details class="team-email-option"><summary>Use an email link instead</summary><p>This sends a sign-in link to your existing account email.</p>${emailForm}</details>` : emailForm}${methods.password && !methods.emailLink ? '<p class="field-hint">Email links and new-account registration are not offered by this Dayboard release. Use an existing verified account.</p>' : ''}</section>`;
       show('Workspaces', body, pendingInvite ? `${action('cancel-invite', 'Dismiss invitation', 'button plain')}<span class="spacer"></span>${action('close', 'Done', 'button primary')}` : done(), 'workspaces');
       return;
     }
-    body += `<div class="team-account"><span>Signed in as <strong>${esc(userLabel(service.user))}</strong></span>${action('signout', 'Sign out', 'button plain small')}</div><section class="team-section"><div class="team-section-heading"><h3>Shared workspaces</h3><span id="team-create-controls"></span></div><p id="team-creation-note" class="field-hint"></p><div id="team-workspace-list" class="team-workspace-list" aria-live="polite"><p class="team-loading">Loading your workspaces…</p></div></section>`;
+    body += `<div class="team-account"><span>Signed in as <strong>${esc(userLabel(service.user))}</strong></span>${action('signout', 'Sign out', 'button plain small')}</div>${sharedAccountNotice}<section class="team-section"><div class="team-section-heading"><h3>Shared workspaces</h3><span id="team-create-controls"></span></div><p id="team-creation-note" class="field-hint"></p><div id="team-workspace-list" class="team-workspace-list" aria-live="polite"><p class="team-loading">Loading your workspaces…</p></div></section>`;
     if (store) body += `<div class="team-current-tools">${action('members', 'Members & invitations')}${action('copy', 'Copy from personal board')}</div>`;
     if (pendingInvite) body += `<div class="team-note"><p>You have an invitation to review.</p>${action('review-invite', 'Review invitation', 'button primary')}</div>`;
     const stamp = show('Workspaces', body, done(), 'workspaces');
@@ -383,14 +395,24 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
 
   async function onSubmit(event) {
     const form = event.target;
-    if (!['team-signin-form', 'team-create-form', 'team-invite-form', 'team-copy-form'].includes(form?.id)) return;
+    if (!['team-signin-form', 'team-email-link-form', 'team-create-form', 'team-invite-form', 'team-copy-form'].includes(form?.id)) return;
     event.preventDefault();
     if (busy || settling || disposed || !form.reportValidity()) return;
     const data = new FormData(form);
-    if (form.id === 'team-signin-form') {
+    if (form.id === 'team-signin-form' || form.id === 'team-email-link-form') {
       const email = String(data.get('email') || '').trim();
+      if (form.dataset.signinMethod === 'password') {
+        let password = String(data.get('password') || '');
+        data.delete('password');
+        const input = form.querySelector('input[name="password"]');
+        if (input) input.value = '';
+        try { await mutate(() => service.signInWithPassword(email, password), null, 'Signing in…'); }
+        finally { password = ''; }
+        return;
+      }
       await mutate(() => service.requestSignIn(email), () => {
-        feedback(`If ${email} is eligible for this pilot, check it for a sign-in link. Open the link in this same browser.${pendingInvite ? ' Keep this invitation tab open, then return here to review and join the workspace. If needed, reopen your original invitation link after signing in.' : ' Return here after signing in to choose a workspace.'} Your personal board remains here.`);
+        const eligible = authOptions(service.config || {}).sharedAccounts ? 'can sign in with an existing account' : 'is eligible for this pilot';
+        feedback(`If ${email} ${eligible}, check it for a sign-in link. Open the link in this same browser.${pendingInvite ? ' Keep this invitation tab open, then return here to review and join the workspace. If needed, reopen your original invitation link after signing in.' : ' Return here after signing in to choose a workspace.'} Your personal board remains here.`);
         const submit = form.querySelector('button[type="submit"]'); if (submit) submit.textContent = 'Send another sign-in link';
       }, 'Requesting sign-in link…');
     } else if (form.id === 'team-create-form') {

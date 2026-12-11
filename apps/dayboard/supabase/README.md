@@ -2,11 +2,13 @@
 
 This directory contains the reviewed source for the optional team database. It does not read, migrate, upload, or replace personal browser storage. A newly created shared workspace starts with one **General** area and no tasks or projects.
 
-The initial migration and the separate `dayboard_pilot_admission` migration were generated with Supabase CLI `3.2.0` using `supabase migration new`. They have been exercised against an isolated PostgreSQL-compatible PGlite database. Creating a hosted project, selecting an organization, applying migrations to a hosted database, registering the Auth hook, and enabling the browser feature are separate deployment steps. The admission migration starts with **zero approved organizers**.
+Release **1.6.1** supports `dedicated` and explicitly approved `shared-project` hosting. The December 11, 2026 choice is to reuse the existing **MayhemManaged** Supabase project on its Free plan, while retaining separate Dayboard data and workspace permissions. The source configuration stays disabled until target-specific hosted checks pass. This document describes the release contract and local verification; it does not assert that the selected project's migrations or live tests have completed.
+
+A fresh Dayboard installation requires all **three** production migrations in filename order: team workspaces, pilot admission, and imported-source compatibility. The first two were originally generated with Supabase CLI `3.2.0`; the third adds schema-v3 source validation without changing existing authorization. The tests load the complete migration set into an isolated PostgreSQL-compatible PGlite database. Inspect the actual target's migration history before applying missing files; do not replay installed migrations or create a second backend to avoid checking history. The admission migration starts with **zero approved organizers**.
 
 ## Access boundary
 
-Every application RPC requires an Auth user with a confirmed email, a non-anonymous account, and no current ban or soft deletion. Authorization uses the database membership records and `auth.uid()`. User-editable profile metadata supplies a display name only. The separate Before User Created hook is callable only by the Auth service and inspects the incoming email before that account exists.
+Every application RPC requires an Auth user with a confirmed email, a non-anonymous account, and no current ban or soft deletion. Authorization uses the database membership records and `auth.uid()`. User-editable profile metadata supplies a display name only. An account or role from MayhemManaged supplies no Dayboard membership or organizer approval. The separate Before User Created hook is callable only by the Auth service and is an admission mechanism for a dedicated project; do not register it globally on a shared project.
 
 Only `public.dayboard_workspaces` is directly readable. Its SELECT policy restricts rows to verified current members. Clients have no direct INSERT, UPDATE, or DELETE privileges. The table carries workspace metadata and a revision counter for change notifications; it does not contain tasks, invitation tokens, or personal Today selections.
 
@@ -14,26 +16,57 @@ Task, project, area, membership, invitation, receipt, activity, and pin records 
 
 Owners invite and remove members. Every member may edit shared tasks, projects, and areas. Task assignment must refer to a member of the same workspace. Today selections belong to the signed-in person and are omitted from shared activity. Completing, archiving, putting aside, or removing a task clears its Today selections. Member removal clears that member's assignments and pins, increments affected task versions, and revokes new reads and writes. Previously downloaded information cannot be remotely erased from a person's device.
 
-## Closed pilot admission
+## Workspace admission and hosting modes
 
-An organic visitor can use the personal browser board without an account. Hosted signup is restricted to a specific enabled organizer approval or a currently pending invitation for that email. Being admitted to Auth does not join a workspace: the invited person must confirm their email and explicitly accept the matching invitation. An invited member cannot create a separate workspace without the operator's organizer approval.
+An organic visitor can use the personal browser board without an account. In both hosting modes, login is separate from Dayboard authority: an approved organizer may create a board, and an invited person must explicitly accept the email-bound invitation before receiving membership. An invited member cannot create a separate workspace without organizer approval.
 
-The private `organizer_approvals` registry records normalized email addresses, enabled status, an owned-workspace limit (default **3**, configurable from 1 to 100), and approval/update timestamps. It is empty after migration. The browser cannot read or change this registry. The create operation independently checks the verified account's current database email against enabled approval, locks that account while checking its quota, and locks the approval row against concurrent operator changes. Editing a JWT's claimed email or user metadata cannot grant approval. A capability response is display guidance; creation always repeats the server checks.
+The private `organizer_approvals` registry records normalized email addresses, enabled status, an owned-workspace limit (default **3**, configurable from 1 to 100), and approval/update timestamps. It is empty after a fresh migration. The browser cannot read or change this registry. The create operation independently checks the verified account's current database email against enabled approval, locks that account while checking its quota, and locks the approval row against concurrent operator changes. Editing a JWT's claimed email or profile metadata cannot grant approval. A capability response is display guidance; creation always repeats the server checks.
 
-The Before User Created hook permits only an enabled approved email or a matching invitation whose `revoked_at` and `accepted_at` are null and whose expiration is in the future. It returns one generic rejection without workspace names or approval/invitation details. It is `SECURITY INVOKER`, with Auth-only execution and column-level SELECT grants for the admission fields. Auth cannot read token hashes or the operator inventory through these grants. No public application RPC accepts an email to look up approval.
+### Shared-project account and activation boundary
 
-### Required Auth activation gate
+`DAYBOARD_HOSTING_MODE=shared-project` uses the existing verified identities in the approved MayhemManaged backend. Dayboard's tables and RPCs remain separate, and each application retains its own membership and data authorization. The shared account, password/recovery and account closure affect both applications. Project capacity, service limits and availability are shared as well.
 
-**Applying SQL alone does not activate the signup restriction.** Before exposing hosted signup or enabling team mode:
+**Do not register `dayboard_private.before_user_created` as a global Auth hook on this project.** Installing the reviewed migration creates the private function and grants; it does not register the hook. Leave it unregistered on the shared backend so Dayboard's closed-admission rule does not block MayhemManaged registration. Preserve project-wide Auth providers, signup behavior, email confirmation, Site URL, existing redirects, recovery settings and hooks. A proposed change to those shared settings must be evaluated as a change to both applications.
 
-1. Apply both migrations to the explicitly chosen development project. Keep `dayboard_private` out of the Data API's exposed schemas.
-2. In Supabase **Authentication → Hooks**, register the **Before User Created** Postgres hook as `dayboard_private.before_user_created`. The corresponding function URI is `pg-functions://postgres/dayboard_private/before_user_created`. Confirm that the hook is enabled. The migration supplies its schema usage, function execute, column SELECT, and RLS permissions for `supabase_auth_admin`.
-3. Keep anonymous sign-in disabled and email confirmation required. Configure only the intended email authentication flow and its approved redirect URL. The hook must be active before allowing new email account creation; globally disabling all signup would also prevent invited first-time users from creating their accounts.
-4. Add only an explicitly approved organizer's email through a trusted operator SQL connection. Do not seed broad email domains, profile roles, or example accounts in production.
-5. With isolated, authorized test identities, verify the actual hosted Auth flow: unrelated signup is denied, an approved organizer can sign up, and a current invitee can sign up and explicitly join. Revoke/expire an invitation and verify it no longer admits a new identity. Verify that invited members cannot create boards and that an organizer cannot exceed the approved quota. Verify that no browser role can read the registry or inventory.
-6. Confirm the privacy policy describes the deployed providers, operator access, retained records, and support/deletion route before enabling the team feature. Keep the feature disabled if the hook, email confirmation, or hosted checks are missing.
+Before activating this mode:
 
-The current provider guidance is [Before User Created hook](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook) and [Auth hook configuration and permissions](https://supabase.com/docs/guides/auth/auth-hooks). These tests validate SQL behavior; they do not claim that a hosted hook is registered or that a mail provider is configured.
+1. Confirm the exact user-approved project and inspect its tables, policies, functions, Auth configuration and migration history. Install only missing Dayboard migrations, in order, and keep `dayboard_private` outside exposed Data API schemas. Verify that existing application data and access settings remain intact.
+2. Use existing verified identities. A MayhemManaged login, profile role or email address alone must not permit Dayboard creation, listing another board, or reading/writing its content. Add organizer approval only for the specifically approved identity through the trusted operator connection.
+3. Verify approved creation, current-member access, email-bound invitation review and explicit acceptance, denial before acceptance, member revocation and invitation expiry/revocation. A new Dayboard invitation does not create an Auth account; account creation and recovery remain in the existing account application.
+4. Verify each selected sign-in method below and record its actual hosted result. Do not change project-wide Auth settings or register the Dayboard hook to make a local test pass.
+5. Verify multiuser saves, reconnection, selected copying, backup/recovery and the shared-account privacy notice. Only then record `DAYBOARD_SHARED_PROJECT_APPROVED=true` and `DAYBOARD_WORKSPACE_ACCESS_VERIFIED=true`, alongside the selected authentication attestations. The user's hosting approval is already recorded; the access-verification flag still requires actual test evidence.
+
+### Dedicated-project signup and activation boundary
+
+The default `DAYBOARD_HOSTING_MODE=dedicated` uses a Dayboard-only Auth project. Hosted new-account admission is restricted to a specific enabled organizer approval or a currently pending invitation for that email. Admission itself does not join a board.
+
+The Before User Created hook permits only an enabled approved email or a matching invitation whose `revoked_at` and `accepted_at` are null and whose expiration is in the future. It returns one generic rejection without workspace names or approval/invitation details. It is `SECURITY INVOKER`, with Auth-only execution and column-level SELECT grants for the admission fields. Auth cannot read token hashes or the operator inventory through those grants. No public application RPC accepts an email to look up approval.
+
+**Applying SQL alone does not activate this signup restriction.** For a dedicated deployment:
+
+1. Inspect migration history and apply any missing production migrations to the selected Dayboard-only project. Keep `dayboard_private` outside exposed schemas.
+2. In Supabase **Authentication → Hooks**, register and enable the **Before User Created** Postgres hook `dayboard_private.before_user_created`, URI `pg-functions://postgres/dayboard_private/before_user_created`. The migration supplies the required schema usage, function execution, column SELECT and RLS permissions for `supabase_auth_admin`.
+3. Keep anonymous sign-in disabled and email confirmation required. Verify the intended login method and exact callback where email links are enabled. The hook must be active before new email-account creation; disabling all signup would also prevent first-time invitees from creating their accounts.
+4. Add only the explicitly approved organizer's email through a trusted operator connection. With authorized test identities, verify unrelated signup rejection, positive organizer/current-invitee admission, and expired/revoked invitation rejection. Confirm explicit acceptance, organizer quota enforcement and registry/inventory isolation.
+5. Record those hosted results before setting `DAYBOARD_AUTH_ADMISSION_VERIFIED=true`. Finish the applicable sign-in, multiuser, recovery and privacy checks before enabling shared mode.
+
+The provider references are [Before User Created hook](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook) and [Auth hook configuration and permissions](https://supabase.com/docs/guides/auth/auth-hooks). Local SQL tests do not establish hosted hook registration or mail delivery.
+
+### Authentication modes and build attestations
+
+`DAYBOARD_AUTH_MODE` accepts `email-link` (default), `password`, or `password-and-email-link`.
+
+| Mode | Client behavior | Required login attestations |
+| --- | --- | --- |
+| `email-link` | Uses `signInWithOtp`; shared-project sets `shouldCreateUser:false`, dedicated mode retains `shouldCreateUser:true` behind the admission hook | `DAYBOARD_EMAIL_PROVIDER`, `DAYBOARD_SMTP_VERIFIED=true`, `DAYBOARD_AUTH_CALLBACK_VERIFIED=true` |
+| `password` | Uses `signInWithPassword` for an existing verified account; no Dayboard registration or password-reset flow | `DAYBOARD_PASSWORD_AUTH_VERIFIED=true` |
+| `password-and-email-link` | Both methods are available with the same hosting-specific account-creation boundary | All password and email attestations above |
+
+Password input is passed directly to the provider without trimming and is not stored by Dayboard. A successful response must identify the same verified, non-anonymous user in a valid session; rejected SDK sessions are cleared locally. Normal session handling remains with the Auth SDK. Login does not create a workspace, accept an invitation or upload the personal board. See the provider's [password sign-in](https://supabase.com/docs/reference/javascript/auth-signinwithpassword) and [email-link/OTP sign-in](https://supabase.com/docs/reference/javascript/auth-signinwithotp) references.
+
+The hosting attestations are separate: shared-project requires `DAYBOARD_SHARED_PROJECT_APPROVED=true` and `DAYBOARD_WORKSPACE_ACCESS_VERIFIED=true`; dedicated requires `DAYBOARD_AUTH_ADMISSION_VERIFIED=true`. These combine with the selected login attestations above. `DAYBOARD_ACCOUNT_APP_URL` is an optional shared-project HTTPS origin for the existing account site; credentials, path, query and fragment are rejected. Backend configuration uses the confirmed `DAYBOARD_SUPABASE_URL` HTTPS origin and its `DAYBOARD_SUPABASE_PUBLISHABLE_KEY`.
+
+These are manual release attestations, not authorization controls or evidence by themselves. Set them only after recording the corresponding actual hosted checks. Password-only verification does not satisfy email delivery or callback gates; an email-only deployment must not offer password entry. The build rejects unknown hosting/auth modes. Keep `DAYBOARD_TEAMS_ENABLED` disabled until the selected deployment is verified, and never ship service-role, secret or SMTP credentials to the browser.
 
 ### Operator approval and suspension
 
@@ -45,15 +78,18 @@ values (lower(btrim('<approved-email>')),3)
 on conflict(email) do update
   set enabled=true,workspace_limit=excluded.workspace_limit,updated_at=now();
 
--- Stop further workspace creation and approval-based new-account admission.
+-- Stop further Dayboard workspace creation. On a dedicated project this
+-- also stops approval-based new-account admission through the registered hook.
 update dayboard_private.organizer_approvals
   set enabled=false,updated_at=now()
   where email=lower(btrim('<approved-email>'));
 ```
 
-Disabling approval **does not suspend existing workspace access**, freeze a workspace, revoke existing invitations, or delete data. A matching current invitation remains an independent admission route. Existing owner/member permissions remain as described above, including an owner's ability to invite members within the workspace limits. Lowering a quota below the current owned count stops new creation without deleting any boards. Retrying a previously successful create request returns its existing authorized workspace even after the quota falls or approval is disabled; it never creates another board.
+Disabling approval **does not suspend existing workspace access**, freeze a workspace, revoke existing invitations, or delete data. On a dedicated project, a matching current invitation remains an independent new-account admission route. On a shared project, existing account access remains governed by the account application; a Dayboard invitation still requires explicit acceptance for workspace access. Existing owner/member permissions remain as described above, including an owner's ability to invite members within the workspace limits. Lowering a quota below the current owned count stops new creation without deleting any boards. Retrying a previously successful create request returns its existing authorized workspace even after the quota falls or approval is disabled; it never creates another board.
 
-Use the existing owner-controlled member removal/revocation operations when a particular membership or invitation should end. An operator's actual account suspension should use Supabase Auth's supported ban controls; application RPCs and metadata RLS check current database ban status, so existing JWTs do not preserve access. An account ban does not erase already downloaded information, disable the other members' accounts, or remove pending invitations. A workspace-wide freeze and ownership transfer are not implemented. Handle those cases explicitly before offering unrestricted hosting; do not describe organizer-approval removal as a complete suspension feature.
+Use the owner-controlled member-removal and invitation-revocation operations for Dayboard-only access removal. These operations do not remove the shared Auth identity or the person's MayhemManaged access. Owner removal, whole-workspace deletion and ownership transfer require a defined lifecycle operation; the current owner cannot simply be removed as a member.
+
+An actual account suspension uses Supabase Auth's supported account controls. On a shared project, **a ban or account deletion affects the identity used by both Dayboard and MayhemManaged**, and password/recovery changes are shared too. Confirm that cross-application scope before an account-wide action; do not use it as a shortcut for Dayboard-only removal. Dayboard RPCs and metadata RLS check current database ban status, so a previously issued JWT does not preserve Dayboard access. A ban does not erase downloaded information, disable other members' accounts or revoke pending invitations. A workspace-wide freeze is not implemented.
 
 ## Operator hosting inventory
 
@@ -63,21 +99,23 @@ The private invoker view `dayboard_private.host_inventory` is for a trusted data
 select * from dayboard_private.host_inventory
 order by last_activity_at desc,workspace_id;
 
--- Accounts can exist without joining a workspace. Count them separately.
+-- Project-wide Auth counts cover every application on a shared backend.
+-- Accounts with no Dayboard membership may be ordinary MayhemManaged users.
 select
-  (select count(*) from auth.users where deleted_at is null) as auth_account_count,
+  (select count(*) from auth.users where deleted_at is null) as project_auth_account_count,
   (select count(*) from auth.users where deleted_at is null and email_confirmed_at is null)
-    as unconfirmed_account_count,
+    as project_unconfirmed_account_count,
   (select count(*) from auth.users u where u.deleted_at is null
     and not exists(select 1 from dayboard_private.members m where m.user_id=u.id))
-    as accounts_without_memberships,
+    as project_accounts_without_dayboard_memberships,
+  (select count(distinct user_id) from dayboard_private.members) as dayboard_member_account_count,
   (select count(*) from public.dayboard_workspaces) as workspace_count,
   (select count(*) from dayboard_private.invitations
     where revoked_at is null and accepted_at is null and expires_at>now())
     as pending_invitation_count;
 ```
 
-`live_model_bytes` is the UTF-8 size of serialized live task/project/Area JSON. `retained_model_bytes` includes those same records plus removed-record tombstones. Neither is total physical database storage: indexes, row overhead, Auth, membership, pins, invitation history, receipts, activity, WAL, and provider backups have additional costs. Use the provider's database/disk metrics for total capacity and billing oversight; review Auth counts as well as workspace counts. The view counts retained operational rows so their growth remains visible without loading task/note text. No automatic host dashboard or alerts are implied by this query.
+`live_model_bytes` is the UTF-8 size of serialized live task/project/Area JSON. `retained_model_bytes` includes those same records plus removed-record tombstones. Neither is total physical database storage: indexes, row overhead, Auth, membership, pins, invitation history, receipts, activity, WAL, and provider backups have additional costs. Use the provider's database/disk metrics for total capacity and billing oversight; on a shared project those metrics and the project-wide Auth counts include both applications. Review distinct Dayboard-member counts and workspace counts separately. The view counts retained operational rows so their growth remains visible without loading task/note text. No automatic host dashboard or alerts are implied by this query.
 
 ## RPC contract
 
@@ -95,7 +133,7 @@ select
 | `dayboard_revoke_invite(p_workspace_id, p_invitation_id)` | Owner only; revokes an unused invitation. |
 | `dayboard_remove_member(p_workspace_id, p_user_id)` | Owner only; removes a non-owner and returns the resulting snapshot. |
 
-Snapshots retain the existing schema-2 model payload in `data`. Task numbers, creation timestamps, update timestamps, authorship, and record versions are authoritative on the server. Times use UTC ISO strings with millisecond precision. Assignment and authorship appear separately in `assignees` and `audit`; they do not add unsupported fields to the personal task model.
+Snapshots carry the personal model payload in `data`: schema **2** when no live task contains imported source evidence, and schema **3** when any live task has a validated `source` field. Tombstones alone do not upgrade an empty live board. The imported-source migration preserves bounded source fields, original scalar evidence and field fingerprints during explicit copying, saves and exports. It adds no external account connection or automatic upload. Task numbers, creation timestamps, update timestamps, authorship, and record versions are authoritative on the server. Times use UTC ISO strings with millisecond precision. Assignment and authorship appear separately in `assignees` and `audit`; they do not add unsupported fields to the personal task model.
 
 The `versions` object contains maps for `tasks`, `projects`, `areas`, and the current person's `pins`, including tombstones. Snapshot tasks include only live records. A task's `today` field is projected from that person's private pin. `members` contains the workspace membership directory, and `activity` contains the latest 30 non-pin actions.
 
@@ -128,20 +166,32 @@ When `supabase_realtime` exists, the migration publishes workspace metadata chan
 
 The database accepts at most 10,000 live tasks, 1,000 live projects, 10 MiB of live model payload, and 12,000 changes / 12 MiB per transaction. A workspace may have up to 100 members and 100 pending invitations. An approved organizer may own up to their operator-set quota, **3 by default**. Other accounts may not create workspaces. There is no fixed area-count limit within the payload bound. These are initial operational limits, not billing tiers or total-storage caps.
 
-Record tombstones and request receipts are retained to protect retries and conditional Undo. Activity records currently remain in the database, although snapshots return only the latest 30. This initial implementation does not include automated workspace deletion, ownership transfer, or retention cleanup. Decide on and implement those lifecycle operations before treating the service as a general-purpose hosted team product; deleting database rows ad hoc would weaken retry and Undo guarantees.
+Record tombstones and request receipts are retained to protect retries and conditional Undo. Activity records currently remain in the database, although snapshots return only the latest 30. This initial implementation does not include automated workspace deletion, ownership transfer, or retention cleanup. Define and test those lifecycle operations before wider use; deleting database rows ad hoc would weaken retry and Undo guarantees. On a shared project, backup/restore and account deletion must account for MayhemManaged data and identities as well. A Dayboard JSON export preserves board content but not Auth identities, permissions, invitations, receipts or complete history. Restore into a separate recovery environment first rather than overwriting unrelated live application data.
 
 ## Local verification and activation gates
 
 From `apps/dayboard`, run:
 
 ```sh
-node --test tests/team-admission.test.mjs tests/team-database.test.mjs tests/shared.test.mjs
+node --test tests/team-admission.test.mjs tests/team-database.test.mjs tests/shared.test.mjs tests/shared-source.test.mjs tests/shared-auth.test.mjs
 ```
 
-The database admission tests create only synthetic `.invalid` identities in an isolated in-memory database; the client integration fixture uses reserved `example.test` identities. The suites load both production migrations unchanged and exercise permissions under `anon`, `authenticated`, and `supabase_auth_admin`. They cover the initially empty approval registry, denied unrelated signup, approved/invited signup, revoked/expired/consumed invitations, quotas, user-metadata and claimed-email forgery, approval disabling, operator inventory accuracy/isolation, verification, RLS isolation, owner controls, retry receipts, stale edits, private Today pins, conditional Undo, server task numbering, browser-compatible string/date/URL validation, cross-workspace references, atomic recurrence, and member removal.
+The database admission tests create only synthetic `.invalid` identities in an isolated in-memory database; the client integration fixture uses reserved `example.test` identities. The SQL suites load all three production migrations and exercise permissions under `anon`, `authenticated`, and `supabase_auth_admin`. They cover the initially empty approval registry, denied unrelated signup, approved/invited signup, revoked/expired/consumed invitations, quotas, user-metadata and claimed-email forgery, approval disabling, operator inventory accuracy/isolation, verification, RLS isolation, owner controls, retry receipts, stale edits, private Today pins, conditional Undo, server task numbering, browser-compatible string/date/URL validation, cross-workspace references, atomic recurrence, and member removal. Source tests verify schema-v3 copying, save/reopen/export compatibility, source validation and unchanged personal bytes. Auth tests verify the selected login modes and use a separate SQL cohosting scenario to confirm that pre-existing application identities require Dayboard approval or invitation acceptance while unrelated application records, policy and grants remain unchanged.
 
-PGlite runs PostgreSQL semantics in one local engine; these tests do not validate Supabase's Auth provider, hook registration, PostgREST transport, actual browser sessions, Realtime delivery, or multi-connection lock scheduling. Before enabling team mode, apply the migrations to the explicitly chosen development project and verify those integrations with isolated test accounts. Exercise simultaneous creation at the organizer quota, simultaneous edits from two sessions, a member removal while the other session is open, and retry/reconnect behavior. Verify production email confirmation and Auth redirect URLs, inspect the resulting grants/RLS/publication, establish backup and recovery procedures, and retain a personal-mode regression check. The application feature should stay disabled until those checks and the Auth activation gate above pass.
+PGlite runs PostgreSQL semantics in one local engine; these tests do not validate Supabase's hosted Auth provider, hook registration, PostgREST transport, actual browser sessions, Realtime delivery or multi-connection lock scheduling. Before enabling team mode, verify those integrations on the selected project with authorized test identities and the applicable hosting boundary above. Exercise simultaneous creation at quota, competing edits, member removal while another session is open, retry/reconnect, selected schema-v3 copying and unchanged personal storage. Verify only the login methods being enabled; preserve the account application's configuration on a shared project. Inspect grants/RLS/publication and complete backup/recovery and privacy checks. Keep the feature disabled until the target-specific evidence is recorded.
 
-## Migration history alignment
+## Migration history and safe application
 
-The connector assigned hosted versions `20261116232917` (team workspaces) and `20261116232927` (pilot admission) on the dedicated development project. The CLI-created local migration files were renamed to those exact returned versions after deployment, with SHA-256 checks confirming unchanged SQL bytes and ordering. Only these matching versions remain in the migration directory; do not restore the earlier local timestamps or replay the schema.
+| Version | Migration | Purpose |
+| --- | --- | --- |
+| `20261116232917` | `dayboard_team_workspaces` | Shared workspace records, membership, invitations, versioned saves and guarded RPCs |
+| `20261116232927` | `dayboard_pilot_admission` | Organizer approval/quota, dedicated-project Auth-hook function and operator inventory |
+| `20261211170000` | `dayboard_import_source` | Validated imported-source metadata and schema-2/schema-3 snapshot compatibility |
+
+For a fresh Dayboard installation on the approved shared backend, apply all three files in order after checking for naming collisions and reviewing the existing application inventory. Creating the hook function does not register it, and **shared-project hosting leaves it unregistered**. On an existing Dayboard installation, inspect the hosted migration history and apply only missing reviewed migrations. Reconcile differing recorded versions with the exact installed SQL before proceeding; never replay table-creation migrations or treat local filenames as proof of hosted state.
+
+### Historical dedicated-project alignment — November 16–17, 2026
+
+The connector assigned hosted versions `20261116232917` and `20261116232927` on the original dedicated Dayboard development project. The CLI-created files were renamed to those exact returned versions after deployment, with SHA-256 checks confirming unchanged SQL bytes and ordering. The November 17 record also documented a registered admission hook and one negative Auth check on that dedicated project; see [the historical hosting checkpoint](../HOSTING.md#historical-dedicated-project-checkpoint--november-1617-2026).
+
+That history does not establish that any migration has been applied to MayhemManaged, that the original project is currently healthy, or that the new shared-project Auth/access checks have passed. Record each new hosted application and verification against its actual project in [TEAM_ROLLOUT.md](../TEAM_ROLLOUT.md).

@@ -1,4 +1,5 @@
 import {normalizeWorkspace} from './model.mjs';
+import {authOptions} from './team-auth.mjs';
 
 const AUTH_PREFIX = 'dfe.dayboard.auth.v1.';
 const PREFS_PREFIX = 'dfe.dayboard.team-preferences.v1.';
@@ -147,9 +148,12 @@ export class TeamService {
     this.configured = false;
     if (config.enabled === true) {
       try {
+        const methods = authOptions(config);
         const url = new URL(config.url);
-        if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.publishableKey || '')) throw new Error('Shared workspace configuration needs an HTTPS API URL and a publishable key.');
+        if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.publishableKey || '')) throw new Error('Shared workspace configuration needs an HTTPS API URL and a publishable key.');
         this.config.url = url.origin;
+        this.config.hostingMode = methods.hostingMode;
+        this.config.authMode = methods.authMode;
         this.configured = true;
       } catch (error) { this.configurationIssue = error.message; }
     }
@@ -227,13 +231,46 @@ export class TeamService {
 
   async requestSignIn(email) {
     this._requireConfiguration();
+    const methods = authOptions(this.config);
+    if (!methods.emailLink) throw new TeamError('Email-link sign-in is not available on this deployment. Use your existing account password.', {code: 'AUTH_METHOD_DISABLED'});
     await this.init();
     const normalizedEmail = emailAddress(email);
     const location = globalThis.location;
     if (!location?.origin || location.origin === 'null') throw new TeamError('Open Dayboard at its published address before signing in.');
     const redirect = new URL(location.pathname, location.origin);
-    const {error} = await this._client.auth.signInWithOtp({email: normalizedEmail, options: {emailRedirectTo: redirect.href, shouldCreateUser: true}});
+    const {error} = await this._client.auth.signInWithOtp({email: normalizedEmail, options: {emailRedirectTo: redirect.href, shouldCreateUser: !methods.sharedAccounts}});
     if (error) throw remoteError(error);
+    return {email: normalizedEmail};
+  }
+
+  async signInWithPassword(email, password) {
+    this._requireConfiguration();
+    if (!authOptions(this.config).password) throw new TeamError('Password sign-in is not available on this deployment.', {code: 'AUTH_METHOD_DISABLED'});
+    const normalizedEmail = emailAddress(email);
+    if (typeof password !== 'string' || password.length === 0 || password.length > 8192) throw new TeamError('Enter your account password.', {code: 'PASSWORD_REQUIRED'});
+    await this.init();
+    // The password is passed directly to the SDK. It is never kept in a board,
+    // draft, preference, log, URL, or application storage record.
+    const {data, error} = await this._client.auth.signInWithPassword({email: normalizedEmail, password});
+    if (error) {
+      const message = error.code === 'email_not_confirmed'
+        ? 'Confirm your account email before signing in to Dayboard.'
+        : 'Sign-in failed. Check your email and password, then try again. Use your account application if you need to reset the password.';
+      throw new TeamError(message, {code: error.code || 'PASSWORD_SIGNIN_FAILED'});
+    }
+    const session = data?.session;
+    let verified = Boolean(session?.access_token && session.user?.id && !session.user.is_anonymous && session.user.email_confirmed_at);
+    try {
+      uuid(session?.user?.id);
+      verified &&= emailAddress(session.user.email) === normalizedEmail;
+      if (data?.user) verified &&= data.user.id === session.user.id && emailAddress(data.user.email) === normalizedEmail;
+    } catch { verified = false; }
+    if (!verified) {
+      try { await this._client.auth.signOut({scope: 'local'}); } catch { /* Server authorization also requires a verified identity. */ }
+      this._setSession(null, 'SIGNED_OUT');
+      throw new TeamError('A verified account is required. Confirm your email through your account application before signing in.', {code: 'VERIFIED_ACCOUNT_REQUIRED'});
+    }
+    this._setSession(session, 'SIGNED_IN');
     return {email: normalizedEmail};
   }
 
