@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#15191e">
-  <meta name="description" content="A little clarity for your money. Plan a budget, see what fits before payday, and learn by trying real-life decisions.">
+  <meta name="theme-color" content="#10211f">
+  <meta name="description" content="Budgetboard, your money field guide. Plan a budget, see what fits before payday, and learn by trying real-life decisions.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' __AUTH_ORIGIN__; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
-  <title>Moneyboard · Your money, a little clearer</title>
+  <title>Budgetboard · Your money field guide</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <script src="./supabase.js" defer></script>
@@ -16,8 +16,8 @@
 <body>
   <a class="skip-link" href="#main">Skip to your dashboard</a>
   <div class="app-shell">
-    <aside class="sidebar" id="sidebar" aria-label="Moneyboard navigation">
-      <a class="brand" href="#overview"><img class="brand-mark" src="./mark.svg" width="36" height="36" alt=""><span>moneyboard<span class="brand-sub">A LITTLE MORE IN CONTROL</span></span></a>
+    <aside class="sidebar" id="sidebar" aria-label="Budgetboard navigation">
+      <a class="brand" href="#overview"><img class="brand-mark" src="./mark.svg" width="36" height="36" alt=""><span>budgetboard<span class="brand-sub">YOUR MONEY FIELD GUIDE</span></span></a>
       <button type="button" class="btn primary capture-button" data-action="expense">+ Log spending</button>
       <nav id="main-nav" aria-label="Views"></nav>
       <div class="nav-label">YOUR EXPERIENCE</div>
@@ -35,7 +35,7 @@
     <main class="main" id="main" tabindex="-1">
       <header class="topbar">
         <button type="button" class="icon-btn mobile-menu" data-action="menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"></button>
-        <div class="breadcrumb">Your workspace <span>/</span> <span id="breadcrumb-view">Overview</span></div>
+        <div class="breadcrumb">Your field guide <span>/</span> <span id="breadcrumb-view">Overview</span></div>
         <div class="topbar-tools" id="topbar-tools"></div>
       </header>
       <section class="page-head"><div><div class="eyebrow" id="eyebrow"></div><h1 id="page-title">Your money, a little clearer.</h1><p class="page-description" id="page-description"></p></div><div class="header-actions" id="header-actions"></div></section>
@@ -48,6 +48,6 @@
   <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <input id="import-file" type="file" accept="application/json,.json" hidden>
-  <noscript><p class="warning-box">Moneyboard needs JavaScript for calculations and sign-in. Enable it and reload.</p></noscript>
+  <noscript><p class="warning-box">Budgetboard needs JavaScript for calculations and sign-in. Enable it and reload.</p></noscript>
 </body>
 </html>

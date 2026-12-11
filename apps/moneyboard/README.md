@@ -1,6 +1,12 @@
-# Moneyboard
+# Budgetboard
 
-A DFE budgeting dashboard and financial-learning theme, using Dayboard's navigation and Mayhem Managed's example/private-account pattern.
+A DFE budgeting dashboard and financial-learning theme with its own money-field-guide identity, retaining Dayboard's functional navigation and Mayhem Managed's example/private-account pattern.
+
+## Visual identity and rename
+
+The December 11 visual refresh names the app **Budgetboard**. Forest surfaces, warm paper cash statements, citron actions and editorial headings establish a distinct visual identity. The available-before-payday calculation leads the overview, with checking and reserved amounts visible beside compact payday and monthly-plan summaries. Allocation legends, bill dates, goal progress and the three experience levels retain explicit text labels. The account page uses the same identity.
+
+This is a presentation change. Existing storage keys, the `mb_budgets` table, JSON schema, build variables, branch, source directory and production URL remain stable so the rename does not reset saved data or break current links. New exports use the Budgetboard filename; older exports remain importable.
 
 ## Experience levels
 
@@ -24,13 +30,13 @@ The level controls presentation only. It is a device preference, not a second bu
 
 ## Accounts and storage
 
-Moneyboard uses the existing DFE/Mayhem Managed Supabase account service, project `yogviezrkcpkdibcrarg`. Existing Mayhem Managed credentials can sign in. Personal documents live in the separate `public.mb_budgets` table; Moneyboard does not read Mayhem client workspaces.
+Budgetboard uses the existing DFE/Mayhem Managed Supabase account service, project `yogviezrkcpkdibcrarg`. Existing Mayhem Managed credentials can sign in. Personal documents live in the separate `public.mb_budgets` table; Budgetboard does not read Mayhem client workspaces.
 
 The example and display preferences use separate browser-local keys. Personal budgets live in memory while open, with account sessions held in tab session storage. Only the temporary email-flow PKCE verifier crosses tabs. Logout and account changes erase private DOM content and drafts. A pending save, import, deletion or obsolete auth event cannot switch the current workspace.
 
 Database ownership comes from `auth.uid()`. Row-level access requires the current owner, a server-verified email and a nonanonymous identity. Clients can write only the document. PostgreSQL manages revisions and timestamps. Save/delete calls compare revisions to prevent silently replacing another session's work.
 
-The migration in `supabase/migrations` creates only Moneyboard's table and private helper functions. It does not modify `mm_workspaces`. JSON exports include budget and learning content, never sign-in credentials. Deleting the budget leaves the shared account in place.
+The migration in `supabase/migrations` creates only Budgetboard's table and private helper functions. It does not modify `mm_workspaces`. JSON exports include budget and learning content, never sign-in credentials. Deleting the budget leaves the shared account in place.
 
 ### Email callback setup
 
@@ -42,9 +48,9 @@ The existing project's Auth redirect allowlist must contain this exact productio
 https://dfe-moneyboard.onrender.com/
 ```
 
-Preserve the existing Mayhem Managed Site URL and redirect entries. Add Moneyboard as an additional redirect, without a wildcard. The app requests the current origin and path as its callback. Do not send callback links to localhost in production. Email delivery and confirmation/recovery must also be checked with an actual user inbox; local tests do not prove email delivery.
+Preserve the existing Mayhem Managed Site URL and redirect entries. Add Budgetboard as an additional redirect, without a wildcard. The app requests the current origin and path as its callback. Do not send callback links to localhost in production. Email delivery and confirmation/recovery must also be checked with an actual user inbox; local tests do not prove email delivery.
 
-After the redirect allowlist is configured, set `MONEYBOARD_EMAIL_CALLBACKS_READY=true` on the Moneyboard Render service and redeploy. Verify confirmation and recovery through an actual inbox before declaring those flows operational. Leave the flag false while setup is incomplete; ordinary password sign-in does not depend on it.
+After the redirect allowlist is configured, set `MONEYBOARD_EMAIL_CALLBACKS_READY=true` on the Budgetboard Render service and redeploy. Verify confirmation and recovery through an actual inbox before declaring those flows operational. Leave the flag false while setup is incomplete; ordinary password sign-in does not depend on it.
 
 ## Build and deployment
 

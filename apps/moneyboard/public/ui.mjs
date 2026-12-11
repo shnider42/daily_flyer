@@ -30,6 +30,6 @@ export const dateText = date => new Intl.DateTimeFormat('en-US',{month:'short',d
 export const monthText = date => new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 export const percent = (part,total) => total>0?Math.round(part/total*100):0;
 export const groupNames = {needs:'Essentials',wants:'Life & fun',future:'Future you'};
-export const colors = {needs:'#75c9bf',wants:'#e8b96d',future:'#b6a1dd',unassigned:'#697786'};
+export const colors = {needs:'var(--needs)',wants:'var(--wants)',future:'var(--future)',unassigned:'var(--unassigned)'};
 export const button=(action,label,cls='btn',attrs='')=>`<button type="button" class="${cls}" data-action="${action}" ${attrs}>${label}</button>`;
 export function amountField(label,name,value,hint='',signed=false){return `<label class="field"><span>${esc(label)}</span><span class="input-prefix"><span>$</span><input name="${name}" type="number" inputmode="decimal" step="0.01" ${signed?'':'min="0"'} max="10000000" value="${value/100}" required></span>${hint?`<small class="field-hint">${esc(hint)}</small>`:''}</label>`;}

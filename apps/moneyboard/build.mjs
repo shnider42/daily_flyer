@@ -41,4 +41,4 @@ if (tests.length) {
   const checks = spawnSync(process.execPath, ['--test', ...tests], {cwd: root, stdio: 'inherit'});
   if (checks.status !== 0) process.exit(checks.status || 1);
 }
-console.log('Moneyboard build ready: ' + version);
+console.log('Budgetboard build ready: ' + version);
