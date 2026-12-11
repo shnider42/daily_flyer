@@ -280,12 +280,13 @@
     "id": "garage",
     "title": "Garage Journey",
     "subtitle": "A workshop for your curiosities",
-    "description": "Explore vehicles and instruments, their details, upkeep and possible upgrades.",
+    "description": "Explore vehicles, their components, upkeep and possible upgrades through a personal garage workshop.",
     "type": "tools",
-    "subtype": "Workshop",
+    "subtype": "Vehicle workshop",
     "tags": [
       "Vehicles",
-      "Instruments",
+      "Cars",
+      "Maintenance",
       "Learning"
     ],
     "art": "garage",
@@ -302,7 +303,7 @@
     ],
     "device": {
       "best": "both",
-      "note": "Check upkeep notes on a phone or explore vehicle and instrument details at a desk."
+      "note": "Check upkeep notes on a phone or explore vehicle component details at a desk."
     },
     "featureWeight": 4
   },
@@ -424,26 +425,23 @@
     "id": "huddle",
     "featureEligible": true,
     "title": "Huddle",
-    "subtitle": "NFL and soccer, caught up",
-    "description": "Catch up on NFL teams and games in four languages, or follow soccer in English, Polish and Brazilian Portuguese. English and Polish start with Arsenal; Portuguese starts with Manchester City.",
+    "subtitle": "NFL, caught up",
+    "description": "Catch up on NFL teams, games, standings and weekly stories in English, Austrian German, Hindi or Gujarati. Choose how much context you want and review the source dates behind each briefing.",
     "type": "catch-up",
-    "subtype": "NFL & soccer",
+    "subtype": "NFL",
     "tags": [
       "NFL",
-      "Football",
+      "American football",
       "Catch up",
       "English",
       "Austrian German",
       "Hindi",
       "Gujarati",
-      "Soccer",
-      "Brazilian Portuguese",
-      "Manchester City",
-      "Polish",
-      "Arsenal"
+      "Team briefings",
+      "Standings"
     ],
     "art": "huddle",
-    "url": "https://dfe-nfl-catch-up.onrender.com/",
+    "url": "https://dfe-nfl-catch-up.onrender.com/?sport=nfl",
     "linkKind": "app",
     "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/nfl-catch-up",
     "createdAt": "2026-11-04",
@@ -453,16 +451,12 @@
       "Back in the Huddle",
       "NFL Catch Up",
       "NFL Catch-up",
-      "Soccer Catch Up",
-      "Futebol",
-      "Manchester City",
-      "Arsenal",
-      "Polski",
-      "Polish soccer"
+      "Huddle NFL",
+      "https://dfe-nfl-catch-up.onrender.com/"
     ],
-    "updatedAt": "2026-11-29",
-    "updateSummary": "Soccer now supports English, Polish and Brazilian Portuguese, with saved language and club choices, Henry photography for English/Polish and smoother mobile navigation.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/17f0e5dc7f639a41e7145fb4db02f7a5daf8a24c",
+    "updatedAt": "2026-11-26",
+    "updateSummary": "The November 26 Thanksgiving edition refreshes all 32 team briefings and the 272-game schedule, including 165 finals, six new stories and Week 12 flex changes, with dated sources and marked coverage gaps.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/d2eb864cbc9d2f53a3e5e2e4787797a758348a22",
     "device": {
       "best": "mobile",
       "note": "Short team briefings and explainers suit catching up from a phone."
@@ -521,9 +515,9 @@
       "Fantasy Catch Up",
       "Fantasy Football Catch-up"
     ],
-    "updatedAt": "2026-11-26",
-    "updateSummary": "Week 12 fantasy refresh: 3,242 players, 28 news reports and 30 waiver trends, with dated source coverage.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/89c95ea6ec66a541650cfc31ae2e52462ffcaa33",
+    "updatedAt": "2026-12-10",
+    "updateSummary": "The December 10 Week 14 snapshot includes 3,242 player identities, 24 retained reports, 30 trending adds and all 15 games, with confirmed byes and preserved source timestamps.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/910347723e2832a9e1cd34f26d73a75cfce1d12b",
     "device": {
       "best": "desktop",
       "note": "Player tables, league imports and side-by-side fantasy research are easier at a desk."
@@ -704,7 +698,7 @@
     "featureEligible": true,
     "title": "SKYWARD",
     "subtitle": "A century of flight",
-    "description": "Fly 20 aircraft through combat operations, flying challenges, passenger routes and multiplayer dogfights, or share a B-17, AC-130, C-47 or F-14 with human or AI crew in four Crew Flights.",
+    "description": "Fly 20 aircraft through combat operations, an eight-chapter crisis campaign, flying challenges, passenger routes and multiplayer dogfights, or share a B-17, AC-130, C-47 or F-14 with human or AI crew in four Crew Flights.",
     "type": "games",
     "subtype": "Flight",
     "tags": [
@@ -724,7 +718,10 @@
       "B-17",
       "AC-130",
       "C-47",
-      "F-14"
+      "F-14",
+      "Crisis campaign",
+      "Missile interception",
+      "A Quiet Horizon"
     ],
     "art": "skyward",
     "url": "https://dfe-skyward.onrender.com/",
@@ -736,9 +733,9 @@
     "aliases": [
       "Skyward Flight"
     ],
-    "updatedAt": "2026-12-03",
-    "updateSummary": "Four extended Crew Flights add staged objectives, three difficulties and Safe, Balanced or Reckless AI pilots, with separate crew stations, mouse capture, and return and extraction objectives.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/72c49368a154f5506a1189ef5f6a7cba12662f22",
+    "updatedAt": "2026-12-05",
+    "updateSummary": "A Quiet Horizon adds eight crisis operations with launch prevention, missile interception and detonation escapes. Directional flash, lingering clouds and radiation warning audio extend the aftermath across both graphics modes.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/b49958ea5aa10fe3a5fa67122ab1d9d53f7d67dd",
     "device": {
       "best": "desktop",
       "note": "Separate flight controls, mouse look and cockpit detail suit a keyboard and larger display."
@@ -771,8 +768,8 @@
       "NHL"
     ],
     "updatedAt": "2026-11-09",
-    "updateSummary": "Co-op and versus rooms, a larger rink, revised controls and more varied passes and shots.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/b2067c82307f01fcb4d4331b443e3d3a617a95fc",
+    "updateSummary": "Role-based execution ratings and directional placement improve passing and shooting, with aiming guides showing intended targets and uncertainty.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/3624f74bdde056f4dbc0998c7f1a2f01291609cc",
     "device": {
       "best": "mobile",
       "note": "Touch movement and action buttons support phone play; keyboard and gamepad controls suit desktop."
@@ -807,9 +804,9 @@
       "European Football",
       "Dortmund"
     ],
-    "updatedAt": "2026-12-02",
-    "updateSummary": "Private online 1v1 adds room codes and invite links, two-player readiness, shared pause, reconnect and rematches, with each player controlling a full team.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/3c94d8f923a093566d24c18a35aebbf9f18bbc6b",
+    "updatedAt": "2026-12-03",
+    "updateSummary": "Translucent controls now overlay the pitch, with saved opacity, size, position and dead-zone settings, a live preview and reliable simultaneous touch input. Existing Soccer actions and private online 1v1 remain available.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/8817d7dca9b92ff5dc8ca15b720c717b9a0478bd",
     "device": {
       "best": "mobile",
       "note": "Play with thumb controls on a phone or use keyboard and gamepad controls at a desk."
@@ -1092,7 +1089,7 @@
     "featureEligible": true,
     "title": "Dayboard",
     "subtitle": "A little room for what is next",
-    "description": "Plan tasks with a personal Kanban board, custom areas, recurring tasks and a Today shortlist. Import task files or pasted text, customize colors and title outlines, and keep browser-local saves with JSON backup and CSV export.",
+    "description": "Plan tasks with a personal Kanban board, custom areas, recurring tasks and a Today shortlist. Preview task-file or pasted-text imports, customize the display, and use JSON backup and import to move board content between browsers. Personal boards save in the current browser.",
     "type": "tools",
     "subtype": "Personal board",
     "tags": [
@@ -1163,13 +1160,13 @@
       "Oracle Park",
       "Knuckleball"
     ],
-    "updatedAt": "2026-11-30",
-    "updateSummary": "Seven clubs, 17 pitch types and nine parks expand the game, alongside faster baserunning, smarter cutoffs, irregular knuckleballs and a rebuilt circular Shea Stadium bowl.",
+    "updatedAt": "2026-12-07",
+    "updateSummary": "Readable out animations, possession cues and timed slides improve phone play. Tag replays and eligible solo challenges join matching scenery collisions, revised hard contact and smarter decisions on extra bases.",
     "linkKind": "app",
     "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-baseball",
     "datePrecision": "day",
     "dateSource": "First game build and Render deployment verified; America/New_York calendar date.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/783548f3074679550801550560087f372f97b0a8",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/59bfc718cac6c2fc47826a7152b1e6d1079c4737",
     "device": {
       "best": "mobile",
       "note": "Mobile-first touch controls; a larger desktop field view can help with pitching, fielding and baserunning."
@@ -1975,7 +1972,7 @@
     "featureEligible": false,
     "title": "DownSight",
     "subtitle": "A deliberate first-person range simulator",
-    "description": "Practice with 20 firearm simulations, independent loading and action controls, nine material-specific target sets and scored challenges in a detailed outdoor range.",
+    "description": "Practice with 25 weapon simulations, independent loading and action controls, nine material-specific target sets and scored challenges in a detailed outdoor range.",
     "type": "games",
     "subtype": "Simulation",
     "tags": [
@@ -2009,9 +2006,9 @@
       "note": "Mouse aiming and separate keyboard actions suit desktop; mobile offers adjustable movement and look sticks with a separate Actions sheet."
     },
     "featureWeight": 2,
-    "updatedAt": "2026-12-03",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/5409dba43923e70dbca245de2e267c0e6085fcc8",
-    "updateSummary": "Five new firearms bring the collection to 20, with stronger rifle echoes, larger heavy-round impacts, swinging steel plates and 6–48× binoculars for inspecting target damage."
+    "updatedAt": "2026-12-04",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/dedf1d5d56761a04dc63d75fa627611730cd68fd",
+    "updateSummary": "The collection grows to 25 weapons with distinct muzzle, impact and material effects. Mobile adds native rack scrolling, a direct weapon picker, lower default aiming sensitivity, menu zoom and separate optics controls."
   },
   {
     "id": "northline",
@@ -2223,7 +2220,7 @@
     "featureEligible": false,
     "title": "Hollow Reach",
     "subtitle": "A station gone silent.",
-    "description": "Survive an abandoned station in an original top-down sci-fi horror chapter. Explore nine connected spaces, target enemy limbs, and use stasis, kinesis and stomps while managing ammunition and supplies.",
+    "description": "Survive an abandoned station in an original top-down sci-fi horror chapter. Explore eleven connected spaces, target enemy limbs, and use stasis, kinesis and stomps while managing ammunition and supplies.",
     "type": "games",
     "subtype": "Survival horror",
     "tags": [
@@ -2252,8 +2249,8 @@
       "Dead Space inspired"
     ],
     "updatedAt": "2026-12-03",
-    "updateSummary": "The first single-player chapter includes checkpoint saves, Story/Survival/Nightmare difficulty, tactical limb damage, rebindable desktop actions and adjustable twin-stick touch controls.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e308a49e07f9162875c74a82fe1c5dbca548c45a",
+    "updateSummary": "Wall- and door-clipped visibility, searching enemies and two optional station areas add the Roll Call route, with checkpoint-compatible progression and a recoverable journal.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/138e1632d9915b5e4e9568ebe069c30547c90742",
     "device": {
       "best": "desktop",
       "note": "Mouse aiming and rebindable keys suit precise combat; adjustable twin-stick touch controls also support phones and tablets."
@@ -2265,7 +2262,7 @@
     "featureEligible": false,
     "title": "The Long Reckoning",
     "subtitle": "War, propaganda and responsibility, 1918–1945",
-    "description": "Follow a fictional German veteran from the final battles of WWI to 1945 in a first playable campaign combining top-down squad combat, personal choices and sourced historical reading.",
+    "description": "Follow a fictional German veteran through a 1918–1945 solo campaign, or enter historical battle co-op with up to three players. Top-down squad combat combines personal choices, sourced history, expanded operations and adjustable story depth.",
     "type": "games",
     "subtype": "Historical shooter",
     "tags": [
@@ -2279,7 +2276,12 @@
       "Solo",
       "Keyboard",
       "Touch",
-      "Prototype"
+      "Prototype",
+      "Co-op",
+      "Multiplayer",
+      "Online",
+      "3 players",
+      "Destructible environments"
     ],
     "art": "the-long-reckoning",
     "url": "https://dfe-the-long-reckoning.onrender.com/",
@@ -2298,6 +2300,241 @@
       "best": "both",
       "note": "Rebindable keyboard and mouse controls or adjustable twin-stick touch controls; historical reading and campaign choices work on either screen."
     },
-    "featureWeight": 1
+    "featureWeight": 1,
+    "updatedAt": "2026-12-11",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/0d5a3c4d081cc5e4eddf049f3f8bf97a7c3f1012",
+    "updateSummary": "Online battle co-op for up to three players joins expanded WWII operations, destructible terrain, fuller settings, smoother visibility and a Brief story option. Room codes and invite links connect independent soldiers, with AI filling empty positions."
+  },
+  {
+    "id": "mayhem-managed",
+    "title": "MayhemManaged",
+    "subtitle": "Campaigns, projects and client context",
+    "description": "Organize a client’s campaigns, project tasks, calendar, notes and persona evidence in one workspace. Explore a fictional example or use a private account, with guided imports and source setup.",
+    "type": "tools",
+    "subtype": "Client workspace",
+    "tags": [
+      "Marketing",
+      "Campaigns",
+      "Tasks",
+      "Calendar",
+      "Notes",
+      "Personas",
+      "Sources",
+      "GitHub",
+      "Slack",
+      "Microsoft Teams",
+      "ClickUp",
+      "CSV",
+      "Imports"
+    ],
+    "art": "mayhem-managed",
+    "url": "https://dfe-mayhemmanaged.onrender.com/",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/mayhem-managed/apps/mayhem-managed",
+    "createdAt": "2026-12-08",
+    "dateSource": "First MayhemManaged implementation commit 54699f8faad19090abef6b9d7d9ff39ca2d15042, December 8, 2026; America/New_York calendar date.",
+    "aliases": [
+      "Mayhem Managed",
+      "Mayhem",
+      "Client dashboard",
+      "Marketing workspace"
+    ],
+    "device": {
+      "best": "desktop",
+      "note": "Campaign tables, project boards and source previews are easiest on a larger screen; mobile supports quick reviews and task checks."
+    },
+    "featureWeight": 2,
+    "updatedAt": "2026-12-10",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/86004702bdfcbcf61ac366d2803003109d73552e",
+    "updateSummary": "Guided Sources setup and a no-account practice workshop show how GitHub issues, selected Slack/Teams messages, CSV reports and saved links become project tasks, campaign results and references.",
+    "linkKind": "app",
+    "datePrecision": "day",
+    "featureEligible": false
+  },
+  {
+    "id": "instrument-journey",
+    "title": "Instrument Journey",
+    "subtitle": "Know the instrument. Keep the story.",
+    "description": "Explore five guitar profiles, visual component maps and source-backed care notes, with an individual workbench, browser-local ownership records and backup tools for each instrument.",
+    "type": "tools",
+    "subtype": "Instrument workshop",
+    "tags": [
+      "Guitars",
+      "Instruments",
+      "Care",
+      "Workshop",
+      "Local storage",
+      "Backup"
+    ],
+    "art": "instrument-journey",
+    "url": "https://jbmw.onrender.com/?theme=instrument_journey",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/blob/agent/garage-recovery/daily_flyer/themes/instrument_journey.py",
+    "createdAt": "2026-10-02",
+    "dateSource": "First Instrument Journey implementation commit 94709698c8e614c1f53a94d4a47cef07c9441e14, October 2, 2026 at 21:13 America/New_York.",
+    "aliases": [
+      "Guitar Journey",
+      "Guitar Room",
+      "Instrument workbench"
+    ],
+    "device": {
+      "best": "both",
+      "note": "Browse instrument and care notes on a phone; use a larger screen for component maps and detailed ownership records."
+    },
+    "featureWeight": 3,
+    "linkKind": "app",
+    "datePrecision": "day",
+    "featureEligible": false
+  },
+  {
+    "id": "huddle-soccer",
+    "title": "Huddle Soccer",
+    "subtitle": "Your club, your season",
+    "description": "Follow soccer fixtures, results, standings and club context in English, Polish or Brazilian Portuguese, with score hiding and adjustable catch-up depth. English and Polish start with Arsenal; Portuguese starts with Manchester City.",
+    "type": "catch-up",
+    "subtype": "Soccer",
+    "tags": [
+      "Soccer",
+      "Football",
+      "Catch up",
+      "English",
+      "Polish",
+      "Brazilian Portuguese",
+      "Arsenal",
+      "Manchester City",
+      "Fixtures",
+      "Standings"
+    ],
+    "art": "huddle-soccer",
+    "url": "https://dfe-nfl-catch-up.onrender.com/soccer/",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/nfl-catch-up/nfl_catchup/soccer",
+    "createdAt": "2026-11-14",
+    "dateSource": "First Huddle soccer edition commit 05a2ac047adeeb2d43e7021423f59a8e17a1bb83, November 14, 2026 at 16:37 America/New_York.",
+    "aliases": [
+      "Soccer Catch Up",
+      "Soccer Catch-up",
+      "Futebol",
+      "Polski",
+      "Polish soccer",
+      "Huddle Futebol"
+    ],
+    "device": {
+      "best": "mobile",
+      "note": "Short club briefings, fixture cards and score hiding suit catching up on a phone; tables also work on desktop."
+    },
+    "featureWeight": 3,
+    "updatedAt": "2026-11-29",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/17f0e5dc7f639a41e7145fb4db02f7a5daf8a24c",
+    "updateSummary": "English, Polish and Brazilian Portuguese editions save language and club choices, with Henry photography for English/Polish and smoother mobile navigation.",
+    "linkKind": "app",
+    "datePrecision": "day",
+    "featureEligible": false
+  },
+  {
+    "id": "scrum-daily",
+    "title": "Scrum Daily",
+    "subtitle": "A small personal backlog",
+    "description": "An early personal planning board with Backlog, In Progress and Done columns, career and personal filters, editable sprint names and browser-local tasks and notes.",
+    "type": "tools",
+    "subtype": "Personal board",
+    "tags": [
+      "Tasks",
+      "Planning",
+      "Backlog",
+      "Sprints",
+      "Career",
+      "Personal",
+      "Local storage",
+      "Early build"
+    ],
+    "art": "scrum-daily",
+    "url": "https://daily-flyer.onrender.com/?theme=scrum_daily",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/blob/master/daily_flyer/themes/scrum_daily.py",
+    "createdAt": "2026-04-13",
+    "dateSource": "First Scrum Daily implementation commit 82e7afac8cb28a64b4ce13bbedb98f402cece72e, April 13, 2026; America/New_York calendar date.",
+    "aliases": [
+      "Scrum Board",
+      "Sprint board",
+      "Personal backlog"
+    ],
+    "device": {
+      "best": "desktop",
+      "note": "A keyboard helps with task notes and sprint planning; columns stack on smaller screens."
+    },
+    "featureWeight": 1,
+    "linkKind": "app",
+    "datePrecision": "day",
+    "featureEligible": false
+  },
+  {
+    "id": "arcade-classics",
+    "title": "Arcade Classics",
+    "subtitle": "Five games in one card wall",
+    "description": "Play five compact retro-inspired mini-games: Missile Command, Frogger, Asteroids, Galaga and Pitfall, each with its own score, lives and restart control. An early DailyFlyer arcade collection.",
+    "type": "games",
+    "subtype": "Arcade",
+    "tags": [
+      "Retro",
+      "Mini-games",
+      "Solo",
+      "Keyboard",
+      "Mouse",
+      "Early build"
+    ],
+    "art": "arcade-classics",
+    "url": "https://daily-flyer.onrender.com/?theme=arcade_classics",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/blob/master/daily_flyer/themes/arcade_classics.py",
+    "createdAt": "2026-04-14",
+    "dateSource": "First Arcade Classics implementation commit 7f8b52c693ea1254150da5c6eb3a2fd314cd6733, April 14, 2026; America/New_York calendar date.",
+    "aliases": [
+      "Missile Command",
+      "Frogger",
+      "Asteroids",
+      "Galaga",
+      "Pitfall",
+      "Arcade card wall"
+    ],
+    "device": {
+      "best": "desktop",
+      "note": "Keyboard controls are needed for three games; Missile Command supports tap aiming and Frogger has direction buttons."
+    },
+    "featureWeight": 1,
+    "linkKind": "app",
+    "datePrecision": "day",
+    "featureEligible": false
+  },
+  {
+    "id": "nissan-z-daily",
+    "title": "Nissan Z Daily",
+    "subtitle": "Heritage, horsepower and garage lore",
+    "description": "Browse daily selections of Z-car history, terminology, model profiles and video-game appearances, with photo cards and previous/next-day navigation.",
+    "type": "stories",
+    "subtype": "Automotive daily",
+    "tags": [
+      "Nissan",
+      "Datsun",
+      "Cars",
+      "Automotive history",
+      "Daily reading"
+    ],
+    "art": "nissan-z-daily",
+    "url": "https://daily-flyer.onrender.com/?theme=nissan_z",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/blob/master/daily_flyer/themes/nissan_z.py",
+    "createdAt": "2026-05-07",
+    "dateSource": "First Nissan Z Daily implementation commit 258c9bd2dd1e8de591719eff5ef726f18e314b55, May 7, 2026 at 11:27 America/New_York.",
+    "aliases": [
+      "Nissan Z",
+      "Z-car",
+      "Fairlady",
+      "240Z",
+      "350Z",
+      "370Z"
+    ],
+    "device": {
+      "best": "mobile",
+      "note": "Short photo-led reading cards fit a phone; browse across dates on either screen."
+    },
+    "featureWeight": 1,
+    "linkKind": "app",
+    "datePrecision": "day",
+    "featureEligible": false
   }
 ]

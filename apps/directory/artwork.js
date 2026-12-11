@@ -2,6 +2,12 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'mayhem-managed':{background:'#111714',foreground:'#eaf1eb',accent:'#b6dfa3'},
+  'instrument-journey':{background:'#171714',foreground:'#f1eadc',accent:'#cfb483'},
+  'huddle-soccer':{background:'#181a1b',foreground:'#f5f3ed',accent:'#ef4135'},
+  'scrum-daily':{background:'#061118',foreground:'#e7f4ee',accent:'#8fe6cb'},
+  'arcade-classics':{background:'#090311',foreground:'#ffe867',accent:'#67e8ff'},
+  'nissan-z-daily':{background:'#090908',foreground:'#f7f3eb',accent:'#d5ac62'},
   moneyboard:{background:'#10211f',foreground:'#eee9d9',accent:'#dce884'},
   'pocket-boxing':{background:'#14191f',foreground:'#f2ead7',accent:'#d6b36f'},
   'the-long-reckoning':{background:'#171b18',foreground:'#e7e3d2',accent:'#caa16a'},
@@ -82,6 +88,93 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'nissan-z-daily':u=>({
+    body:`${rect(0,0,640,420,'#090908')}${rect(20,20,600,380,'none','stroke="#6d5a38" stroke-width="1"')}
+      ${note('DESIGN / HERITAGE / DAILY STORIES',34,49,'#d5ac62',{size:11,spacing:1.5})}
+      ${type('NISSAN Z',28,146,100,'#f7f3eb',{family:'sans',width:578,weight:800})}${type('DAILY',33,217,67,'#d5ac62',{family:'sans',width:294,weight:700,spacing:5})}
+      ${line('M352 195H606','#6d5a38',1)}${line('M352 204H606','#d72f2f',3)}
+      ${rect(34,240,572,123,'#151411')}${line('M34 347H606M34 355H606','#6d5a38',1)}
+      <path d="M71 315 95 294 170 281 225 253Q255 241 298 251L365 278 521 291Q550 294 565 310L566 329H525Q522 302 496 302T466 329H188Q184 302 157 302T126 329H78Z" fill="#d5ac62" stroke="#f7f3eb" stroke-width="2"/>
+      <path d="m192 280 45-22q21-8 52 1l47 20Z" fill="#202b2b" stroke="#f7f3eb" stroke-width="1.5"/><path d="M265 253V281M350 282 354 321M190 288H343M209 297H231" fill="none" stroke="#78603a" stroke-width="2"/>
+      <path d="M367 283 515 296 546 307H388" fill="none" stroke="#f7f3eb" stroke-width="2"/>
+      <g fill="#090908" stroke="#a49d8e" stroke-width="3"><circle cx="157" cy="326" r="25"/><circle cx="496" cy="326" r="25"/></g>
+      <g fill="#6d6d64" stroke="#d5ac62" stroke-width="2"><circle cx="157" cy="326" r="13"/><circle cx="496" cy="326" r="13"/></g>
+      <g stroke="#f7f3eb" stroke-width="1.5"><path d="M157 313V339M144 326H170M148 317 166 335M148 335 166 317M496 313V339M483 326H509M487 317 505 335M487 335 505 317"/></g>
+      ${rect(79,306,20,7,'#d72f2f')}${rect(544,309,15,6,'#f7f3eb')}${line('M204 328H445','#090908',3)}
+      ${note('THE SHAPE OF A LONG-RUNNING STORY',34,389,'#d5ac62',{size:11,spacing:1.3})}${paper(u,.1)}`,
+  }),
+  'mayhem-managed':u=>({
+    body:`${rect(0,0,640,420,'#111714')}${rect(20,20,600,380,'none','stroke="#36433b" stroke-width="1"')}
+      ${note('CLIENT WORK, IN ONE PLACE',34,49,'#b1bfb6',{size:12,spacing:2})}
+      ${type('MAYHEM',28,139,105,'#eaf1eb',{family:'sans',width:579,weight:800})}${type('MANAGED',30,216,83,'#b6dfa3',{family:'sans',width:577,weight:800})}
+      ${line('M34 237H606','#36433b',1)}
+      ${rect(34,256,174,106,'#1c2420','rx="6" stroke="#637669" stroke-width="1"')}${rect(233,256,174,106,'#1c2420','rx="6" stroke="#637669" stroke-width="1"')}${rect(432,256,174,106,'#1c2420','rx="6" stroke="#637669" stroke-width="1"')}
+      ${note('PLAN',49,279,'#b6dfa3',{size:11,spacing:1.5})}${note('CONNECT',248,279,'#b7e2e6',{size:11,spacing:1.5})}${note('REVIEW',447,279,'#f2c19c',{size:11,spacing:1.5})}
+      ${line('M208 309H233M407 309H432','#b6dfa3',2)}
+      <g fill="none" stroke="#b6dfa3" stroke-width="1.5"><rect x="50" y="294" width="12" height="12" rx="2"/><rect x="50" y="320" width="12" height="12" rx="2"/><path d="m52 300 3 3 5-6"/></g>
+      ${line('M75 300H188M75 326H172','#b1bfb6',3)}${line('M75 310H154M75 336H185','#36433b',2)}
+      <g fill="#243c40" stroke="#b7e2e6" stroke-width="1.5"><circle cx="267" cy="322" r="13"/><circle cx="322" cy="302" r="13"/><circle cx="375" cy="322" r="13"/></g>${line('M280 317 309 307M335 307 362 317','#b7e2e6',2)}
+      ${line('M449 343H590','#36433b',1)}${rect(452,323,23,19,'#e3c5e6')}${rect(489,312,23,30,'#b7e2e6')}${rect(526,296,23,46,'#b6dfa3')}${rect(563,305,23,37,'#f2c19c')}
+      ${note('CAMPAIGNS / PROJECTS / SOURCES',34,389,'#b1bfb6',{size:11,spacing:1.6})}${paper(u,.07)}`,
+  }),
+  'instrument-journey':u=>({
+    body:`${rect(0,0,640,420,'#171714')}${rect(20,20,600,380,'none','stroke="#6a604b" stroke-width="1"')}
+      ${note('KNOW THE INSTRUMENT. KEEP THE STORY.',34,49,'#cfb483',{size:11,spacing:1.4})}
+      ${type('INSTRUMENT',30,127,75,'#f1eadc',{family:'serif',width:576,weight:500})}${type('JOURNEY',31,201,77,'#cfb483',{family:'serif',width:407,weight:500})}
+      ${line('M34 220H606','#6a604b',1)}${rect(34,237,572,132,'#22221d')}
+      ${line('M34 265H606M34 293H606M34 321H606M34 349H606','#423c2e',1)}${line('M88 237V369M248 237V369M408 237V369M568 237V369','#423c2e',1)}
+      <g transform="translate(177 308) rotate(-12)">
+        <ellipse cx="12" cy="20" rx="86" ry="40" fill="#0b0d0a" opacity=".5"/>
+        <path d="M-10-44Q-30-62-49-51-63-43-59-24-88-23-91 3-92 35-64 46-36 58-11 42 7 53 28 39 42 27 30 7L17-8Q31-18 26-34 19-49 10-43L3-22-10-22Z" fill="#cfb483" stroke="#f1eadc" stroke-width="2"/>
+        <path d="M-8-24H35V19L16 24Q5 42-18 33L-40 17-48-11-33-20Z" fill="#f1eadc" stroke="#8c7c60" stroke-width="1.5"/>
+        ${rect(10,-11,271,20,'#775b3d','stroke="#cfb483" stroke-width="1.5"')}
+        <path d="M281-13 321-20Q335-20 335-7V10L281 12Z" fill="#cfb483" stroke="#f1eadc" stroke-width="1.5"/>
+        ${[28,56,83,107,130,151,170,187,203,218,231,243,254,264,273].map(x=>line(`M${x}-10V8`,'#d8d3be',1)).join('')}
+        <g fill="#f1eadc"><circle cx="69" cy="-1" r="2.5"/><circle cx="119" cy="-1" r="2.5"/><circle cx="161" cy="-1" r="2.5"/><circle cx="210" cy="-5" r="2"/><circle cx="210" cy="3" r="2"/></g>
+        <path d="M-32-13V11M-7-12V10M-58-13V11" stroke="#3b3c32" stroke-width="7"/>
+        ${[-7,-4,-1,2,5,8].map(y=>line(`M-60 ${y}H322`,'#e2dec9',.6)).join('')}
+        <g fill="#f1eadc" stroke="#6a604b" stroke-width="1"><circle cx="291" cy="-20" r="4"/><circle cx="305" cy="-23" r="4"/><circle cx="320" cy="-26" r="4"/></g>
+        <circle cx="-14" cy="24" r="4" fill="#3b3c32"/><circle cx="1" cy="29" r="4" fill="#3b3c32"/>
+      </g>
+      ${line('M91 348H67V365M390 279V253H419','#a6b7a0',1.5)}<circle cx="91" cy="348" r="3" fill="#a6b7a0"/><circle cx="390" cy="279" r="3" fill="#a6b7a0"/>
+      ${note('CARE / COMPONENTS / YOUR NOTES',34,390,'#a6b7a0',{size:11,spacing:1.7})}${paper(u,.16)}`,
+  }),
+  'huddle-soccer':u=>({
+    body:`${rect(0,0,640,420,'#181a1b')}${rect(20,20,600,380,'none','stroke="#676762" stroke-width="1"')}${rect(20,20,9,380,'#ef4135')}
+      ${note('THE SOCCER EDITION',44,49,'#efb6ae',{size:13,spacing:2.4})}
+      ${type('HUDDLE',36,159,121,'#f5f3ed',{width:568})}${rect(43,181,158,35,'#ef4135')}${type('SOCCER',122,207,25,'#f5f3ed',{family:'sans',anchor:'middle',weight:800,spacing:1.5})}
+      ${line('M221 198H607','#676762',1)}${rect(43,238,564,122,'#222526','stroke="#989a8f" stroke-width="1.5"')}
+      <g fill="none" stroke="#989a8f" stroke-width="1.5"><path d="M325 238V360M43 263H105V335H43M607 263H545V335H607M43 279H71V319H43M607 279H579V319H607"/><circle cx="325" cy="299" r="37"/><path d="M105 280Q133 299 105 318M545 280Q517 299 545 318"/></g>
+      <g fill="#ef4135" stroke="#f5f3ed" stroke-width="1.5"><circle cx="167" cy="270" r="8"/><circle cx="231" cy="320" r="8"/><circle cx="401" cy="270" r="8"/></g>
+      <g fill="#f5f3ed"><circle cx="180" cy="329" r="6"/><circle cx="376" cy="331" r="6"/><circle cx="469" cy="311" r="6"/></g>
+      ${line('M177 270Q232 260 271 281M241 320Q282 325 305 311M411 270Q457 270 493 284','#efb6ae',2,'stroke-dasharray="5 5"')}
+      <path d="m267 274 10 9-13 2m225-8 10 9-13 2" fill="none" stroke="#efb6ae" stroke-width="2"/>
+      <circle cx="325" cy="299" r="16" fill="#f5f3ed" stroke="#181a1b" stroke-width="2"/><path d="m325 290 8 6-3 9h-10l-3-9Zm-12 0 4 6m16 0 5-6m-8 15 4 6m-14-6-4 6" fill="#222526" stroke="#222526" stroke-width="1.5"/>
+      ${note('ENGLISH / POLSKI / PORTUGUÊS',44,389,'#f5f3ed',{size:11,spacing:1.9})}${paper(u,.1)}`,
+  }),
+  'scrum-daily':u=>({
+    body:`${rect(0,0,640,420,'#061118')}${rect(20,20,600,380,'none','stroke="#30514e" stroke-width="1"')}
+      ${note('A PERSONAL BOARD FOR THE NEXT STEP',34,49,'#8fe6cb',{size:11,spacing:1.5})}
+      ${type('SCRUM',28,146,115,'#e7f4ee',{family:'sans',width:579,weight:800})}${type('DAILY',31,228,90,'#8fe6cb',{family:'sans',width:341,weight:800})}
+      <g transform="translate(534 193)"><path d="M-34-19A38 38 0 0 1 35 16M34 19A38 38 0 0 1-35-16" fill="none" stroke="#76d3b7" stroke-width="4"/><path d="m23 15 14 6 6-14m-66-22-14-6-6 14" fill="none" stroke="#76d3b7" stroke-width="4"/></g>
+      ${line('M34 247H606','#30514e',1)}
+      ${rect(34,267,174,93,'#10232b','rx="4"')}${rect(233,267,174,93,'#10232b','rx="4"')}${rect(432,267,174,93,'#10232b','rx="4"')}
+      ${note('BACKLOG',48,288,'#a5bfc6',{size:10,spacing:1.3})}${note('IN PROGRESS',247,288,'#8fe6cb',{size:10,spacing:1.1})}${note('DONE',446,288,'#8fe6cb',{size:10,spacing:1.3})}
+      ${rect(48,301,146,17,'#28404b','rx="2"')}${rect(48,327,146,17,'#28404b','rx="2"')}${rect(247,301,146,43,'#8fe6cb','rx="2"')}${rect(446,301,146,43,'#1c4943','rx="2"')}
+      ${line('M59 309H158M59 335H174','#a5bfc6',2)}${line('M259 313H379M259 329H344','#163e39',2)}<path d="m461 322 9 9 20-21" fill="none" stroke="#8fe6cb" stroke-width="3"/>${line('M503 314H577M503 331H562','#8fe6cb',2)}
+      ${note('CAPTURE / FOCUS / FINISH',34,389,'#a5bfc6',{size:11,spacing:2.2})}${paper(u,.08)}`,
+  }),
+  'arcade-classics':u=>({
+    body:`${rect(0,0,640,420,'#090311')}${rect(19,19,602,382,'none','stroke="#ff62d6" stroke-width="1.5"')}${rect(26,26,588,368,'none','stroke="#4a2e60" stroke-width="1"')}
+      ${note('FIVE GAMES / ONE PLAYABLE WALL',37,51,'#67e8ff',{size:12,spacing:1.4})}
+      ${type('ARCADE',33,141,102,'#ffe867',{width:571})}${type('CLASSICS',34,211,77,'#ff62d6',{width:569})}
+      ${line('M37 229H603','#4a2e60',1.5)}
+      ${[49,242,435].map((x,i)=>`<g transform="translate(${x} 247)"><path d="M0 0H156V88L168 102V120H-12V102L0 88Z" fill="#18051e" stroke="${i===1?'#ff62d6':'#67e8ff'}" stroke-width="2"/><rect x="11" y="11" width="134" height="70" rx="3" fill="#090311" stroke="#4a2e60" stroke-width="2"/><path d="M0 88H156M-12 102H168" stroke="#4a2e60" stroke-width="2"/><path d="M35 95V89" stroke="#67e8ff" stroke-width="2"/><circle cx="35" cy="88" r="4" fill="#ff62d6"/><circle cx="112" cy="96" r="4" fill="#ffe867"/><circle cx="130" cy="96" r="4" fill="#ff62d6"/></g>`).join('')}
+      <g transform="translate(127 292)"><path d="M0-27 8-8 24 13 9 8 6 24H-6L-9 8-24 13-8-8Z" fill="#67e8ff"/><path d="M-5 24 0 34 5 24" fill="#ff62d6"/><path d="M-42-19V-27M38-8V-16M-33 15V7" stroke="#ffe867" stroke-width="3"/></g>
+      <g transform="translate(320 292)" fill="#8fe6cb"><path d="M-25-21H-12V-10H12V-21H25V-6H35V9H23V23H10V12H-10V23H-23V9H-35V-6H-25Z"/><rect x="-23" y="-18" width="8" height="8" fill="#090311"/><rect x="15" y="-18" width="8" height="8" fill="#090311"/><path d="M-9 3H9V7H-9Z" fill="#090311"/></g>
+      <g transform="translate(513 292)"><path d="M-8-29 13-24 29-8 22 16 4 29-19 20-30-4-22-21Z" fill="none" stroke="#ffe867" stroke-width="3"/><path d="m-10-15 9 5 11-3 7 12-8 10-15-3-10-11Z" fill="none" stroke="#ff62d6" stroke-width="2"/><path d="m-42 24 9-4 2 9m63-48 9-8 6 7" fill="none" stroke="#67e8ff" stroke-width="2"/></g>
+      ${note('A FEW MINUTES. ONE MORE TRY.',37,389,'#67e8ff',{size:11,spacing:1.9})}${paper(u,.1)}`,
+  }),
   moneyboard:u=>({
     body:`${rect(0,0,640,420,'#10211f')}${rect(20,20,600,380,'none','stroke="#365047" stroke-width="1"')}
       ${note('DAILY FLYER / YOUR MONEY FIELD GUIDE',35,49,'#dce884',{size:11,spacing:1.2})}
