@@ -1,13 +1,13 @@
-import {Game,WEAPONS} from './world.js?v=0.3.0';
-import {Renderer} from './render.js?v=0.3.0';
-import {Soundscape} from './audio.js?v=0.3.0';
-import {ACTIONS,ActionInput,normalizeBindings,keyLabel,isValidBinding} from './input.js?v=0.3.0';
-import {canSeePoint} from './visibility.js?v=0.3.0';
+import {Game,WEAPONS} from './world.js?v=0.3.1';
+import {Renderer} from './render.js?v=0.3.1';
+import {Soundscape} from './audio.js?v=0.3.1';
+import {ACTIONS,ActionInput,normalizeBindings,keyLabel,isValidBinding} from './input.js?v=0.3.1';
+import {canSeePoint} from './visibility.js?v=0.3.1';
 import {TouchController} from './dfe-controls/input.mjs';
 import {fitShooterLayout} from './dfe-controls/layout.mjs';
-import {SETTINGS_TABS,SETTINGS_FIELDS,normalizeSettings,resetSettingsSection} from './settings.js?v=0.3.0';
-import {renderPreferences,mountPreferenceNavigation,normalizePreference,preferenceValueLabel,setPreference} from './dfe-ui/preferences.mjs?v=0.3.0';
-import {frameStepPlan} from './frame-timing.js?v=0.3.0';
+import {SETTINGS_TABS,SETTINGS_FIELDS,normalizeSettings,resetSettingsSection} from './settings.js?v=0.3.1';
+import {renderPreferences,mountPreferenceNavigation,normalizePreference,preferenceValueLabel,setPreference} from './dfe-ui/preferences.mjs?v=0.3.1';
+import {frameStepPlan} from './frame-timing.js?v=0.3.1';
 
 const $=id=>document.getElementById(id);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -423,5 +423,5 @@ $('error-reload').addEventListener('click',()=>location.reload());
 $('difficulty').addEventListener('change',()=>{$('difficulty-note').textContent=({story:'More supplies. Less pressure.',standard:'Every shot matters.',nightmare:'The station is unforgiving.'})[$('difficulty').value];});
 
 // Read-only diagnostics. No game-state mutations or hidden input aliases.
-Object.defineProperty(window,'HollowReach',{value:Object.freeze({version:'0.3.0',get phase(){return mode;},get performance(){return{...renderer.stats,backend:'Canvas 2D',backingWidth:canvas.width,backingHeight:canvas.height,requestedQuality:settings.quality};},get preferences(){return JSON.parse(JSON.stringify(settings));},get summary(){return{phase:game.phase,objective:game.objective?.title,health:game.player.hp,position:{x:game.player.x,y:game.player.y},touch:touch.snapshot,map:mapOpen,modal:modalKind,errors:fatal};}})});
+Object.defineProperty(window,'HollowReach',{value:Object.freeze({version:'0.3.1',get phase(){return mode;},get performance(){return{...renderer.stats,backend:'Canvas 2D',backingWidth:canvas.width,backingHeight:canvas.height,requestedQuality:settings.quality};},get preferences(){return JSON.parse(JSON.stringify(settings));},get summary(){return{phase:game.phase,objective:game.objective?.title,health:game.player.hp,position:{x:game.player.x,y:game.player.y},touch:touch.snapshot,map:mapOpen,modal:modalKind,errors:fatal};}})});
 applyPresentation();resize();showTitle();$('loading').hidden=true;lastTime=performance.now();frameId=requestAnimationFrame(frame);

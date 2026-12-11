@@ -1,6 +1,6 @@
 # HOLLOW REACH — release verification
 
-## v0.3.0 — shared interface, aftermath and desktop pacing
+## v0.3.0 / v0.3.1 — shared interface, aftermath and desktop pacing
 
 Verified December 11, 2026. `npm run check`, `npm test`, both shared-file synchronization checks, and `git diff --check` pass. The suite has **139 passing tests**: 37 world, 13 audio, 50 controls/touch, 11 visibility, 12 renderer, 6 render-budget/telemetry, 8 settings/interface, and 2 full-chapter completion cases.
 
@@ -35,7 +35,15 @@ The inspected scene and a separate body-variant raster show recognizable crew/cr
 
 Audio tests cover the four independent dry/reverb buses, immediate mono changes, full/balanced/night compression, material responses, bounded voice lifetime/count, breathing, slow automation, and occlusion before both direct and reflected signals. The output has not received a listening evaluation, so subjective balance, loudness, headphone imaging and realism remain unverified.
 
-Live browser verification for this release will be recorded after deployment. The available cloud browser cannot access the local preview server. There is no sustained 2560×1440 Chrome benchmark on the user's computer; physical iPhone/Safari and native simultaneous touch remain untested. Historical browser observations below describe their stated older releases and are not new v0.3.0 evidence.
+### Live browser observations
+
+The public v0.3.0 deployment was inspected in Chromium at **1363×936 CSS pixels**, DPR 1. All six settings categories rendered, including the two-slot binding list and sound/body options. Arrow-key tab navigation worked. Beginning a binding edit and cancelling with Escape preserved the alternate binding. The audio preview started without a reported application error; it was not audibly monitored.
+
+At HUD size 1.4, subtitle size 1.5 and opacity .95, computed styles confirmed the live HUD transform, 42px preview numerals, 27px subtitles and the expected panel alpha. Performance quality produced a 1182×811 scene buffer at that viewport. Continue loaded the existing checkpoint, displayed the newly authored medical body and revised HUD, and preserved the objective and inventory. The map-to-journal flow and stored radio history worked.
+
+This inspection exposed radio subtitles overlapping the health panel at maximum HUD size. The v0.3.1 CSS patch places desktop captions above the scaled panels and raises radio subtitles when an environmental caption is also visible; touch positioning retains its existing overrides. All asset queries and the visible version advance together.
+
+Cloud automation introduced long scheduling gaps and mouse capture was unavailable. No stable browser frame rate, native pointer capture, or completed live combat sequence is claimed. The available cloud browser cannot access the local preview server. There is no sustained 2560×1440 Chrome benchmark on the user's computer; physical iPhone/Safari and native simultaneous touch remain untested. Historical browser observations below describe their stated older releases and are not new v0.3 evidence.
 
 ---
 

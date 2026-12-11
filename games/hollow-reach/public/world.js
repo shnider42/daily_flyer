@@ -1,5 +1,5 @@
 /* HOLLOW REACH — deterministic, dependency-free station simulation. */
-import { isSightBlockingProp, getSightOccluders, canSeePoint, SIGHT } from './visibility.js?v=0.3.0';
+import { isSightBlockingProp, getSightOccluders, canSeePoint, SIGHT } from './visibility.js?v=0.3.1';
 export const MAP_BOUNDS = Object.freeze({x:0,y:0,w:3520,h:2240});
 export const WEAPONS = Object.freeze([
   {name:'ARC CUTTER',short:'CUTTER',capacity:10,delay:.38,reload:1.65,damage:42,range:850},

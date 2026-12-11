@@ -1,5 +1,5 @@
-import {normalizePreferences,preferenceFields,setPreference} from './dfe-ui/preferences.mjs?v=0.3.0';
-import {normalizeBindings} from './input.js?v=0.3.0';
+import {normalizePreferences,preferenceFields,setPreference} from './dfe-ui/preferences.mjs?v=0.3.1';
+import {normalizeBindings} from './input.js?v=0.3.1';
 import {normalizeTouchSettings} from './dfe-controls/layout.mjs';
 const range=(key,label,note,value,min=0,max=1,step=.01,format='percent')=>({key,label,note,type:'range',default:value,min,max,step,format});
 const toggle=(key,label,note,value=false)=>({key,label,note,type:'toggle',default:value});

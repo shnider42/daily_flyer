@@ -1,7 +1,7 @@
-import { getLimbPoints, MAP_BOUNDS } from './world.js?v=0.3.0';
-import { SIGHT, getSightOccluders, buildVisibilityPolygon, sightRayDistance, canSeePoint } from './visibility.js?v=0.3.0';
-import { renderBudget, AutoResolution, FrameTelemetry } from './render-budget.js?v=0.3.0';
-import { drawRemains, drawDebris, drawWoundOverlay } from './remains.js?v=0.3.0';
+import { getLimbPoints, MAP_BOUNDS } from './world.js?v=0.3.1';
+import { SIGHT, getSightOccluders, buildVisibilityPolygon, sightRayDistance, canSeePoint } from './visibility.js?v=0.3.1';
+import { renderBudget, AutoResolution, FrameTelemetry } from './render-budget.js?v=0.3.1';
+import { drawRemains, drawDebris, drawWoundOverlay } from './remains.js?v=0.3.1';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
