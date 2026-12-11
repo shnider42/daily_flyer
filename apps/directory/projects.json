@@ -20,7 +20,7 @@
       "Manual entry"
     ],
     "art": "moneyboard",
-    "url": "https://dfe-moneyboard.onrender.com/",
+    "url": "https://dfe-budgetboard.onrender.com/",
     "linkKind": "app",
     "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/moneyboard/apps/moneyboard",
     "createdAt": "2026-12-11",
@@ -30,6 +30,7 @@
       "Budget Board",
       "Moneyboard",
       "Money Board",
+      "https://dfe-moneyboard.onrender.com/",
       "DFE budget",
       "Budget dashboard",
       "Money learning"

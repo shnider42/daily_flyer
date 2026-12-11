@@ -19,7 +19,9 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
-The December 11, 2026 visual refresh renames Moneyboard to **Budgetboard**, with a forest-and-paper field-guide identity and matching directory cover. The stable entry, app URL and previous-name search aliases preserve current links. Its budget, account data, and Simple / Moderate / Expert experiences continue unchanged.
+The December 11, 2026 visual refresh renames Moneyboard to **Budgetboard**, with a forest-and-paper field-guide identity and matching directory cover. The stable catalog ID and artwork key preserve existing favorites and cover associations. Its budget, account data, and Simple / Moderate / Expert experiences continue unchanged.
+
+Budgetboard launches at **https://dfe-budgetboard.onrender.com/**, verified live on December 11, 2026. The former `https://dfe-moneyboard.onrender.com/` URL and Moneyboard names remain search aliases. The old address stays accessible so visitors can export their browser-saved example; the new address uses the same account backend.
 
 The December 11, 2026 Moneyboard addition brings the directory to **64 projects (39 games)**. This first money-learning release combines a fictional 23-year-old’s example, private account budgets, monthly planning, bill timing, savings goals, decision practice and habit XP. Simple, Moderate and Expert experiences reveal different levels of guidance around the same budget. Its original cover uses the app’s dark palette and clearly labeled fictional cash-flow example. It remains outside the approved Featured pool with early-release readiness weight 2.
 
