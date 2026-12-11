@@ -19,7 +19,8 @@ dialog.field-settings-dialog {
 .preferences-tabs [role=tab]:hover {background:#aeb69b12;color:#f2efdf}
 .preferences-tabs [role=tab][aria-selected=true] {background:#c4ab7817;color:#eddbb6;box-shadow:inset 2px 0 var(--preference-accent)}
 .preferences-tab-number {font:500 .6rem/1 ui-monospace,monospace;opacity:.75}
-.preferences-tab-arrow {font-size:.85rem;visibility:hidden}
+.preference-chevron {display:inline-block;flex:0 0 auto;width:.45rem;height:.45rem;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin-right:3px}
+.preferences-tab-arrow {visibility:hidden}
 .preferences-tabs [aria-selected=true] .preferences-tab-arrow {visibility:visible}
 .preferences-panels {min-width:0;padding:24px 0 26px 30px}
 .preference-panel[hidden] {display:none!important}

@@ -1,7 +1,7 @@
 # The Long Reckoning 1.6 — release and test guide
 
 **Version:** 1.6.0 · **Prepared:** 11 December 2026
-**Status:** Ready-to-release feature documentation. Production deployment and browser verification are separate release gates; this guide does not claim they have already passed.
+This guide records the feature scope and repeatable checks for 1.6.0. The live release metadata identifies the published version; deployment and device playtesting remain separate checks.
 
 The update expands squad control, settings, battlefield detail and immediate combat access while keeping Karl’s campaign and its consequences. **The game remains single-player.** Switching soldiers changes the person you control in the same simulation; it is not a co-op session.
 

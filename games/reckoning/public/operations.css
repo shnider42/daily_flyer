@@ -11,3 +11,9 @@
 @media(pointer:coarse),(max-width:760px){.status-hud{transform:translateX(-50%) scale(var(--hud-scale,1));transform-origin:center bottom}}
 .mission-hud .objective-panel h2{font-size:calc(18px * var(--hud-scale,1))}.mission-hud .objective-panel .eyebrow{font-size:calc(10px * var(--hud-scale,1))}.mission-hud .objective-bottom{font-size:calc(11px * var(--hud-scale,1))}.mission-hud .orders-toggle{height:calc(48px * var(--hud-scale,1));min-height:44px}.mission-hud .orders-toggle strong{font-size:max(12px,calc(14px * var(--hud-scale,1)))}.mission-hud .orders-meta{font-size:max(10px,calc(11px * var(--hud-scale,1)))}.mission-hud .hud-actions button{font-size:calc(12px * var(--hud-scale,1));min-height:44px}
 @media(pointer:coarse),(max-width:760px){.compact-battle-hud .status-hud{padding-top:5px;padding-bottom:5px}}
+/* Forced touch on a roomy desktop uses the centered status strip too. Keep
+   its action cluster above that strip; phone/landscape layouts keep their own
+   spacing from battle-hud.css. The reserve follows the user's HUD scale. */
+@media(min-width:1101px) and (min-height:551px){
+  body.force-touch #touch-controls .touch-actions{bottom:calc(24px + 72px * var(--hud-scale,1) + env(safe-area-inset-bottom,0))}
+}

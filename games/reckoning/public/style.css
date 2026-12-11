@@ -104,6 +104,8 @@ main {outline:none}
 .hud-actions {display:flex;gap:8px;pointer-events:auto;align-items:flex-start}
 .hud-actions button {background:#172018b3;border-color:#919c7766;backdrop-filter:blur(4px);font-size:.8rem;min-height:44px}
 .hud-actions button:hover {background:#222d21}
+.pause-icon {display:inline-block;width:9px;height:11px;border-left:3px solid currentColor;border-right:3px solid currentColor;vertical-align:middle}
+.chevron-icon {display:inline-block;width:6px;height:6px;margin-left:5px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:translateY(-2px) rotate(45deg);vertical-align:middle}
 .status-hud {position:absolute;bottom:24px;left:24px;display:flex;align-items:center;gap:25px;padding:12px 18px;background:#11180ec4;border-top:1px solid #a5b38155;pointer-events:none;max-width:calc(100% - 48px)}
 .status-hud>div {position:relative}
 .status-label {font-size:.55rem;font-family:ui-monospace,monospace;letter-spacing:.12em;color:#aebd97;display:block}
