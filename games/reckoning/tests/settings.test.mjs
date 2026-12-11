@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, SAVE_KEY, readSettings, normalizeSettings, renderDensity } from '../public/state.mjs';
 import { LEGACY_CONTROLS_KEY, CONTROL_ACTIONS, createDefaultBindings, normalizeBindings, actionForToken, actionHeld, eventToken, rebindControl, primaryBindings } from '../public/control-bindings.mjs';
-import { SETTINGS_KEYS, SETTINGS_TABS, renderSettingsPanel, settingsResetPatch } from '../public/settings-panel.mjs';
+import { SETTINGS_KEYS, SETTINGS_TABS, SETTING_FIELDS, renderSettingsPanel, settingsResetPatch } from '../public/settings-panel.mjs';
 
 test('legacy settings and controls migrate together without writing or changing the campaign', () => {
   const campaign = JSON.stringify({ version: 1, chapterIndex: 12, flags: { leaveEarly: true } });
@@ -122,4 +122,11 @@ test('the panel exposes every supported setting once, with linked tab panels and
   assert.equal([...html.matchAll(/data-settings-audio=/g)].length, 5);
   assert.equal(renderSettingsPanel(DEFAULT_SETTINGS).includes('data-settings-audio='), false, 'no dead sound-test buttons when no preview callback exists');
   assert.equal([...html.matchAll(/data-bind-action=/g)].length, CONTROL_ACTIONS.length * 2);
+});
+
+test('native range steps represent every default exactly instead of silently rounding stored preferences',()=>{
+  for(const field of SETTING_FIELDS.filter(field=>field.type==='range')){
+    const steps=(DEFAULT_SETTINGS[field.key]-field.min)/field.step;
+    assert.ok(Math.abs(steps-Math.round(steps))<1e-8,`${field.key}: native slider must retain the displayed default`);
+  }
 });

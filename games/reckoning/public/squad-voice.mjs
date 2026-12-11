@@ -29,7 +29,9 @@ export function chooseSquadLine(director, command, now) {
 
 export class SquadVoice {
   constructor(context, output, { fetcher = globalThis.fetch, voiceAsset = SQUAD_VOICE_ASSET } = {}) {
-    this.context = context; this.output = output; this.fetcher = fetcher; this.asset = voiceAsset;
+    this.context = context; this.output = output;
+    this.fetcher = typeof fetcher==='function'&&fetcher===globalThis.fetch?fetcher.bind(globalThis):fetcher;
+    this.asset = voiceAsset;
     this.buffer = null; this.loading = null; this.request = null; this.destroyed = false;
     this.active = new Set(); this.director = createVoiceDirector();
   }
@@ -51,7 +53,9 @@ export class SquadVoice {
       } catch { return false; }
       finally { clearTimeout(timeout); if (this.request === controller) this.request = null; }
     })();
-    return this.loading;
+    const pending=this.loading;
+    pending.then(loaded=>{if(!loaded&&this.loading===pending)this.loading=null;});
+    return pending;
   }
   play(command, volume = 1, detail = {}, { output = this.output, preview = false } = {}) {
     if (!this.buffer || this.destroyed || !output || volume <= 0) return false;

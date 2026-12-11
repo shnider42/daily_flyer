@@ -433,3 +433,28 @@ test('all national weapons have designed report profiles and machine gun receive
   }
   audio.pause(true);assert.equal(audio.weapons.groups.size,0);
 });
+
+test('native-style fetch retains its global receiver for both weapon decoding and the paused voice preview',async t=>{
+  install(t);const previous=globalThis.fetch;let weaponRequests=0,voiceRequests=0;
+  globalThis.fetch=function(url){
+    assert.equal(this,globalThis,'browser fetch must not receive a GameAudio or SquadVoice instance');
+    if(url.includes('squad-voice')){voiceRequests++;return Promise.resolve({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)});}
+    weaponRequests++;return recordedFetch(url);
+  };
+  const audio=new GameAudio();t.after(()=>{audio.destroy();globalThis.fetch=previous;});
+  await audio.unlock();assert.equal(await audio.weapons.load(),5);assert.equal(weaponRequests,5);
+  audio.pause(true);assert.equal(await audio.testBus('voices'),true);
+  assert.equal(voiceRequests,1);assert.equal(audio.voices.active.size,1);assert.equal(audio.paused,true);
+  assert.equal(audio.master.gain.value,0);assert.ok([...audio.voices.active].every(entry=>entry.preview));
+  audio.stopTest();assert.equal(audio.context.state,'suspended');assert.equal(audio.voices.active.size,0);
+});
+
+test('a temporary speech download failure can be retried rather than staying silent for the session',async t=>{
+  install(t);let attempts=0;
+  const audio=new GameAudio({fetcher:url=>{
+    if(!url.includes('squad-voice'))return recordedFetch(url);
+    attempts++;return Promise.resolve(attempts===1?{ok:false}:{ok:true,arrayBuffer:async()=>new ArrayBuffer(8)});
+  }});t.after(()=>audio.destroy());await audio.unlock();audio.pause(true);
+  assert.equal(await audio.testBus('voices'),false);
+  assert.equal(await audio.testBus('voices'),true);assert.equal(attempts,2);assert.equal(audio.paused,true);
+});

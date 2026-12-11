@@ -1,5 +1,7 @@
 # Field, mobile and casualty preview
 
+> **Archived 1.5 preview notes.** This historical preview is superseded by the [1.6 release and test guide](battlefield-release-1.6.md) and the current [11-scenario field-test reference](field-tests.md). Counts, equipment coverage, feature limitations and deployment statements below describe 1.5, not 1.6.
+
 Version: **1.5.0-preview.2**. Branch: `feat/reckoning-interwar-slice`.
 
 This preview extends the playable 1926/1930 neighborhood with a repeatable combat testing workflow. It does not move the production `feat/the-long-reckoning` branch or migrate a production campaign save.

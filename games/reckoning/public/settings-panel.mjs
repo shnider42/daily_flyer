@@ -12,7 +12,7 @@ import { DEFAULT_SETTINGS, normalizeSettings } from './state.mjs';
 import { CONTROL_ACTIONS, bindingLabel, eventToken, rebindControl, createDefaultBindings } from './control-bindings.mjs';
 
 const select = (key, label, note, options) => ({ key, label, note, type: 'select', options });
-const range = (key, label, note, min, max, step = .05) => ({ key, label, note, type: 'range', min, max, step });
+const range = (key, label, note, min, max, step = .01) => ({ key, label, note, type: 'range', min, max, step });
 const toggle = (key, label, note) => ({ key, label, note, type: 'checkbox' });
 const group = (title, fields) => ({ title, fields });
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -103,7 +103,7 @@ function fieldMarkup(field, settings, audioPreview) {
   let control;
   if (field.type === 'checkbox') control = `<input id="${id}" data-preference="${field.key}" type="checkbox" aria-describedby="${noteId}" ${value ? 'checked' : ''}>`;
   else if (field.type === 'select') control = `<select id="${id}" data-preference="${field.key}" aria-describedby="${noteId}">${field.options.map(([key, title]) => `<option value="${esc(key)}" ${String(value) === String(key) ? 'selected' : ''}>${esc(title)}</option>`).join('')}</select>`;
-  else control = `<div class="preference-range"><input id="${id}" data-preference="${field.key}" type="range" min="${field.min}" max="${field.max}" step="${field.step}" value="${value}" aria-describedby="${noteId}"><output for="${id}" data-preference-output="${field.key}">${percent(value)}</output></div>`;
+  else control = `<div class="preference-slider"><input id="${id}" data-preference="${field.key}" type="range" min="${field.min}" max="${field.max}" step="${field.step}" value="${value}" aria-describedby="${noteId}"><output for="${id}" data-preference-output="${field.key}">${percent(value)}</output></div>`;
   if (field.bus && audioPreview) control += `<button type="button" class="preference-listen" data-settings-audio="${field.bus}" aria-label="Preview ${esc(field.label.toLowerCase())}">Listen <span aria-hidden="true">↗</span></button>`;
   return `<div class="preference-field preference-${field.type}"><div class="preference-label">${label}</div><div class="preference-control">${control}</div></div>`;
 }

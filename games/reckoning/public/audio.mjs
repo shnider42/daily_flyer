@@ -30,7 +30,11 @@ export class GameAudio {
     this.activeNodes = new Set();
     this.lastSound = new Map();
     this.noiseBuffers = {};
-    this.audioOptions = audioOptions;
+    // Web IDL fetch requires its Window/Worker receiver in browsers. Calling
+    // a saved native function as WeaponAudio.fetcher would give it our class
+    // instance as `this`, silently forcing fallbacks and preventing speech.
+    const fetcher=audioOptions.fetcher===undefined?globalThis.fetch:audioOptions.fetcher;
+    this.audioOptions = {...audioOptions,fetcher:typeof fetcher==='function'&&fetcher===globalThis.fetch?fetcher.bind(globalThis):fetcher};
     this.weapons = null;
     this.voices = null;
     this.mixBuses = {};

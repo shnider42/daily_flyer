@@ -34,12 +34,12 @@ dialog.field-settings-dialog {
 .preference-label {min-width:0}
 .preference-label label {font-size:.86rem;line-height:1.4;color:#edeada;font-weight:550;cursor:pointer}
 .preference-label p {font-size:.69rem;line-height:1.55;color:#b0b6a5;margin:5px 0 0;max-width:48ch}
-.preference-control {min-width:0;position:relative}
+.preference-control {min-width:0;width:100%;position:relative}
 .preference-control select {width:100%;padding:10px 30px 10px 11px;min-height:42px;font-family:inherit;font-size:.78rem;line-height:1.3;color:#eee9d8;background:#171e17;border:1px solid #67705a;border-radius:2px}
 .preference-control select option {color:#eee9d8;background:#171e17}
-.preference-range {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:12px;align-items:center}
-.preference-range input {accent-color:var(--preference-accent);width:100%;height:38px;margin:0;cursor:pointer}
-.preference-range output {font:500 .72rem/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:#dbd6c1;text-align:right;font-variant-numeric:tabular-nums}
+.preference-slider {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:12px;align-items:center;width:100%;min-width:0}
+.preference-slider input {accent-color:var(--preference-accent);width:100%;min-width:0;height:38px;margin:0;cursor:pointer}
+.preference-slider output {font:500 .72rem/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:#dbd6c1;text-align:right;font-variant-numeric:tabular-nums}
 .preference-checkbox .preference-control {display:flex;justify-content:flex-end;align-items:center}
 .preference-checkbox input {appearance:none;-webkit-appearance:none;position:relative;display:block;width:44px;height:26px;border-radius:13px;border:1px solid #7a826f;background:#151c14;cursor:pointer;margin:0;transition:background .12s}
 .preference-checkbox input::after {content:'';position:absolute;top:4px;left:4px;width:16px;height:16px;border-radius:50%;background:#8d9781;transition:transform .12s,background .12s}
@@ -98,7 +98,7 @@ dialog.field-settings-dialog {
   .preference-field {grid-template-columns:1fr;gap:9px;padding:14px 0}
   .preference-checkbox {grid-template-columns:minmax(0,1fr) 44px;gap:18px}
   .preference-label p {max-width:none}
-  .preference-range {grid-template-columns:minmax(0,1fr) 44px;gap:17px}
+  .preference-slider {grid-template-columns:minmax(0,1fr) 44px;gap:17px}
   .preference-control select {min-height:44px}
   .preference-listen {margin-left:auto;min-height:35px;font-size:.7rem}
   .preferences-footer {align-items:flex-end;gap:11px}
