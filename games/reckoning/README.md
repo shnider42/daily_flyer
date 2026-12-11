@@ -19,6 +19,8 @@ The development server listens on `0.0.0.0:4178`, or the `PORT` environment vari
 - `public/campaign.mjs`: authored scenes, historical facts, institutional sources, choices and mission variants.
 - `public/combat.mjs`: deterministic terrain, collision and sight, squad/enemy behavior, combat, field tasks, renderer.
 - `public/ww1-operations.mjs`: occupied trench maps, independently tasked line infantry, NPC orders, attack waves, rendezvous and the village withdrawal.
+- `public/ww1-bombardment.mjs`: intermittent rolling WWI bombardments, distant battlefield reports, and bounded nearby shell hazards.
+- `public/blast-effects.mjs`: cached impact clouds, thrown soil, fragments, dust and crater artwork, with a cheaper phone rendering path.
 - `public/squad.mjs`: travel-based companion spacing, compressed corridor formations, path recovery, personal space and independent observation/aiming.
 - `public/input.mjs`: rebindable desktop input and simultaneous touch joysticks; release/cancel handling.
 - `public/audio.mjs`: browser audio lifecycle, mix, ambience and interface sounds, with volume, mute and pause.
@@ -27,6 +29,7 @@ The development server listens on `0.0.0.0:4178`, or the `PORT` environment vari
 - `public/audio/`: five compact CC0 recording excerpts, with source credits, exact trims, hashes and processing notes.
 - `public/state.mjs`: versioned save data, choice ledger, branch flags and settings normalization.
 - `public/app.mjs`: campaign flow, journal, settings, optional activities, field HUD and pause/map UI.
+- `public/battle-hud.mjs` and `public/battle-hud.css`: concise combat cues and the compact phone HUD; full orders open in the paused mission dialog.
 - `public/narrative-player.mjs`: manual scene navigation, dated aftermaths, transcripts, source access and saved reading positions.
 - `public/story-stage.mjs` and `public/story.css`: nine composed Canvas 2D settings and the responsive scene presentation for 1918–1938.
 - `public/style.css`: responsive reading, game and mobile layouts.
@@ -50,6 +53,8 @@ Three 1918 encounters establish a rifleman who gradually receives responsibility
 
 The first two maps have 31 and 33 independent friendly soldiers respectively. The player rifle has a 1.35-second firing/bolt cycle and a 3.6-second reload. Low parapets protect crouched soldiers; the field HUD identifies the current order and the state of the action. The three separated start locations also prepare the scenario geometry for future co-op; they do not implement networking.
 
+Artillery no longer reveals landing positions before impact. A centered incoming rush and a general warning communicate danger without a ground circle or crosshair. WWI actions alternate rolling bursts with quieter gaps. Most reports are distant and nondamaging; nearby hazards are capped at two, separated from each other and recent strikes, and do not select the player's current position. The revised blast has a short local flash, thrown earth, debris, dust and lingering layered smoke. Visual effects are capped at ten, with nearby effects taking priority. This adds visual ground effects, not structural environment destruction.
+
 The first eleven chapters use short scenes in nine distinct illustrated settings, with manual navigation, restrained animation and sounds tied to specific events. The interwar chapters distinguish Versailles, the 1923 inflation, recovery and the Depression, the Nazi appointment to power, repression, rearmament, racial legislation and the 1938 pogrom. The 1935 bookshop is intact; its November 1938 counterpart carries the damage. The later war chapters distinguish a tactical success from the legitimacy of the invasion it serves and explicitly address Wehrmacht complicity.
 
 The character can leave military service in 1942 or 1944, or continue until defeat. Early departure keeps him in occupied eastern Europe, with appropriate later scenes and objectives, instead of teleporting him to Normandy. Later departure in France leads toward surrender and custody. None of these outcomes erases previous conduct. Personal choices are recorded without a morality score. Desertion, courier and surrender routes are solo operations; military squadmates do not accompany Karl into hiding.
@@ -63,6 +68,8 @@ The [campaign staging template](docs/campaign-staging.md) records the scene cont
 Default desktop controls: WASD move, mouse aim/fire, R reload, hold E help/interact, G smoke, Q regroup, H hold squad, C crouch, Shift sprint, M field map, J journal, Escape pause. Every action can be rebound; Escape always remains a safe way to pause. Browser shortcuts and Tab navigation remain available.
 
 Mobile uses a smaller movement stick and larger aim/fire stick with separate aiming and firing thresholds. Controls expose opacity, size, handedness and aim response. All actions also have touch buttons. Reading screens can scroll normally; gameplay owns touch gestures only while active. Story text size and motion reduction are configurable.
+
+On phone layouts, the battle header contains only the current objective/Orders button and Pause. A short contextual cue carries interaction, casualty and artillery information; condition, ammunition, squad count and smoke move to the bottom. The date, full NCO paragraph and duplicated order banner leave the live battlefield. Orders pauses the action and shows the complete instruction, current conditions and last field message, with map/journal access. Reading it preserves touch crouch while releasing held fire, movement and sprint. Safe-area padding, dynamic viewport height and canvas resize observation support Safari's changing browser chrome in portrait and landscape. A physical iPhone Safari review remains necessary for device-specific rendering and listening quality.
 
 Companions follow the player's actual travel direction in staggered positions, using CHALK's formation behavior as the reference. Mouse or touch aim does not rotate their formation. They compress in narrow passages, follow recently traversed ground around corners, and spread out again in open ground. Each observes its own visible threats, turns before firing, and watches an independent sector when idle. Hold preserves position; Regroup resumes following. A shared visible threat can still draw both companions' fire.
 
@@ -81,6 +88,8 @@ See [audio credits and processing](public/audio/SOURCES.md) for creator links, C
 This release has the complete narrative arc in compressed form. It is a first playable game, not a complete simulation or a historical reconstruction of specific unit movements. It has no multiplayer, recorded voice acting, full infantry equipment catalog, armored-vehicle simulation or cloud saves. Geometry, rendering, mobile handling and historical interpretation should continue to be reviewed as the campaign grows.
 
 [A continuing squad campaign](docs/co-op-campaign.md) proposes a three-player co-op structure, including shared progress, reading readiness, character ownership and deliberately authored departure routes. It is a design proposal, not an implemented networking feature.
+
+[Campaign direction](docs/campaign-direction.md) retains the WWI lessons, the future WWII requirements and a provisional playable interwar neighborhood. Those later gameplay systems remain design work.
 
 ## Verification
 

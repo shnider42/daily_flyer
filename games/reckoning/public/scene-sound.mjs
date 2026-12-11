@@ -17,6 +17,32 @@ export function playSceneCue(audio,kind,v,detail={}){
   const noise=options=>audio.noise({...options,pan,gain:options.gain*v});
   const tone=options=>audio.tone({...options,pan,gain:options.gain*v});
   switch(kind){
+    case 'artillery-incoming':
+      // A broad rushing whistle signals danger, not a mapped landing point.
+      // Keep this cue centered even if a caller supplies positional metadata.
+      audio.noise({duration:2.65,gain:.11*v,cutoff:1600,filterType:'bandpass',attack:.75,release:.35,pan:0,group:'artillery-incoming'});
+      audio.tone({duration:2.55,from:1050,to:430,gain:.018*v,type:'sine',attack:.55,pan:0,group:'artillery-incoming'});
+      audio.noise({delay:1.35,duration:1.55,gain:.07*v,cutoff:2500,filterType:'bandpass',attack:.45,release:.3,pan:0,group:'artillery-incoming'});
+      return true;
+    case 'explosion':
+      // A sharp pressure crack, earth movement and overlapping low reflections.
+      // These are post-impact sounds; their position can follow the actual blast.
+      noise({duration:.09,gain:.46,cutoff:4300,group:'artillery-near'});
+      noise({duration:.72,gain:.48,cutoff:740,type:'brown',attack:.008,group:'artillery-near'});
+      tone({duration:.8,from:84,to:27,gain:.36,group:'artillery-near'});
+      noise({delay:.04,duration:2.8,gain:.25,cutoff:340,type:'brown',attack:.035,release:.35,group:'artillery-near'});
+      noise({delay:.48,duration:2.35,gain:.15,cutoff:520,type:'brown',attack:.11,release:.4,group:'artillery-near'});
+      for(const [delay,cutoff,gain] of [[.16,3100,.065],[.43,2300,.045],[.88,1500,.028]])noise({delay,duration:.14,gain,cutoff,filterType:'bandpass',group:'artillery-near'});
+      return true;
+    case 'distant-artillery':
+      noise({duration:.24,gain:.2,cutoff:850,type:'brown',attack:.025,group:'artillery-distant'});
+      tone({duration:1.1,from:62,to:28,gain:.11,attack:.04,group:'artillery-distant'});
+      noise({delay:.1,duration:2.8,gain:.27,cutoff:280,type:'brown',attack:.18,release:.5,group:'artillery-distant'});
+      return true;
+    case 'barrage-rumble':
+      // Three overlapping swells bridge successive distant reports, then decay.
+      for(const [delay,cutoff,gain] of [[0,230,.14],[.85,340,.17],[1.6,260,.12]])audio.noise({delay,duration:2.8,gain:gain*v,cutoff,type:'brown',attack:.55,release:.5,pan:0,group:'artillery-distant'});
+      return true;
     case 'whistle':
       // Two breath-shaped blasts and a beating upper partial suggest a field
       // whistle. Modest levels leave gunfire and orders intelligible.

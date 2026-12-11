@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GameAudio } from '../public/audio.mjs';
+import { GameAudio, ARTILLERY_AUDIO_LIMIT } from '../public/audio.mjs';
 
 class Param {
   constructor(value=0){this.value=value;this.events=[];}
@@ -204,4 +204,22 @@ test('scene soundscapes and whistle cues stop cleanly on pause, silence and dest
   audio.setAmbience('off');audio.stopTransientSounds();
   assert.equal(audio.ambientTimer,null);assert.equal(audio.ambientNodes.length,0);assert.equal(audio.activeNodes.size,0);
   audio.setAmbience('trench');assert.ok(audio.ambientTimer);audio.destroy();assert.equal(audio.ambientTimer,null);
+});
+
+test('rolling artillery stays within its voice budget and clears on pause, mute and ceasefire',async t=>{
+  install(t);const audio=new GameAudio({fetcher:failedFetch});t.after(()=>audio.destroy());
+  await audio.unlock();const ctx=audio.context;
+  for(let i=0;i<80;i++){
+    ctx.currentTime+=.5;audio.sound('distant-artillery',.6,{pan:i%2?.5:-.5});
+    if(i%5===0)audio.sound('explosion',.8,{pan:.2});
+    if(i%7===0)audio.sound('barrage-rumble',.65);
+    if(i%9===0)audio.sound('artillery-incoming',.7);
+    assert.ok([...audio.activeNodes].filter(entry=>entry.group.startsWith('artillery-')).length<=ARTILLERY_AUDIO_LIMIT);
+  }
+  assert.ok(ctx.sources.some(source=>source.stoppedNow),'old distant tails are retired instead of accumulating');
+  audio.pause(true);assert.equal(audio.activeNodes.size,0);
+  const count=ctx.sources.length;audio.sound('explosion',1);assert.equal(ctx.sources.length,count);
+  audio.pause(false);audio.sound('artillery-incoming',.7);assert.ok(audio.activeNodes.size>0);
+  audio.sound('ceasefire',0);assert.equal(audio.activeNodes.size,0);
+  audio.sound('distant-artillery',.5);audio.setMuted(true);assert.equal(audio.activeNodes.size,0);
 });

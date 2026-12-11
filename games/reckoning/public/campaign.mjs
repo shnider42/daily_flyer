@@ -2,7 +2,7 @@
 // No source text or survivor testimony is presented as invented dialogue.
 export const CAMPAIGN_META = {
   title: 'THE LONG RECKONING',
-  version: '1.3.0',
+  version: '1.4.0',
   subtitle: 'A soldier. Two wars. The decisions between them.',
   years: '1918–1945',
   protagonist: 'Karl Adler, born in 1900. A German recruit in 1918, an electrician between the wars, and a reserve signals soldier in 1939.',

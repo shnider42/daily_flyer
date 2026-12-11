@@ -296,15 +296,17 @@ export class InputController {
     return result;
   }
 
-  clear() {
+  clear({preserveCrouch=false}={}) {
+    const crouched=preserveCrouch&&this.touchToggles.has('crouch');
     this.held.clear(); this.pulses.clear(); this.touchHeld.clear(); this.touchToggles.clear();
+    if(crouched)this.touchToggles.add('crouch');
     this.zoomDelta = 0; this.mouse.active = false;
     this.releaseStick('move'); this.releaseStick('aim'); this.updatePressed();
   }
 
-  setEnabled(enabled) {
+  setEnabled(enabled,{preserveCrouch=false}={}) {
     this.enabled = !!enabled;
-    if (!this.enabled) this.clear();
+    if (!this.enabled) this.clear({preserveCrouch});
     this.canvas.style.touchAction = this.enabled ? 'none' : this.originalCanvasTouchAction;
     if (this.touchRoot) {
       this.touchRoot.hidden = !this.enabled || !this.touchCapable;

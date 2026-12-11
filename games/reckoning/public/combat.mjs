@@ -4,6 +4,8 @@
  */
 import { SquadBehavior } from './squad.mjs';
 import { WW1_OPERATIONS, generateWW1World, WW1Operation, paintWW1Map } from './ww1-operations.mjs';
+import { WW1Bombardment } from './ww1-bombardment.mjs';
+import { createBlast, drawBlastGround, drawBlastAir, BLAST_LIMITS } from './blast-effects.mjs';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -119,6 +121,7 @@ export class CombatGame {
     const squadSize=ww1?(mission.operation==='village-command'?2:0):Number.isFinite(mission.squadSize)?clamp(Math.trunc(mission.squadSize),0,2):(mission.mode==='escape'?0:2);
     this.squad=[-1,1].slice(0,squadSize).map((side,i)=>({...this.world.spawn,x:this.world.spawn.x-26,y:this.world.spawn.y+side*31,r:12,health:100,angle:-.4,cooldown:i*.4+.7,ammo:5,reload:0,path:[],pathAge:0,step:0,side:'ally',id:`squad-${i}`,name:mission.companionNames?.[i]||(i?'Rifleman':'Medic'),down:false,suppression:0,reviveProgress:0}));
     this.operation=ww1?new WW1Operation(this,{isWalkable,findPath,lineOfSight,segmentRectHit}):null;
+    this.bombardment=ww1&&mission.artillery?new WW1Bombardment(this,seededRandom(`${mission.seed||mission.id}:bombardment`)):null;
     this.commandAvailable=this.operation?this.operation.commandAvailable:this.squad.length>0;
     const squadSight=(world,a,b,options)=>lineOfSight(world,a,b,this.operation?{...options,cover:false}:options);
     this.squadBehavior=new SquadBehavior(this,{isWalkable,findPath,lineOfSight:squadSight,segmentRectHit});this.squadBehavior.reset();
@@ -180,7 +183,7 @@ export class CombatGame {
   }
   update(dt,input={}){
     if(!this.active||this.paused||this.finished||!this.world)return;dt=clamp(Number(dt)||0,0,.05);if(!dt)return;this.time+=dt;
-    if(!this.ceasefire&&Number.isFinite(this.mission.ceasefireAt)&&this.time>=this.mission.ceasefireAt){this.ceasefire=true;this.shells=[];this.artilleryClock=Infinity;this.callbacks.onEvent('11:00 — the Armistice is in effect. Weapons fall silent.');}
+    if(!this.ceasefire&&Number.isFinite(this.mission.ceasefireAt)&&this.time>=this.mission.ceasefireAt){this.ceasefire=true;this.shells=[];this.artilleryClock=Infinity;this.bombardment?.stop();this.sound('ceasefire',0);this.callbacks.onEvent('11:00 — the Armistice is in effect. Weapons fall silent.');}
     const p=this.player,w=this.world;this.shake=Math.max(0,this.shake-dt*12);p.suppression=Math.max(0,p.suppression-dt*.16);p.hurt=Math.max(0,(p.hurt||0)-dt);p.flash=Math.max(0,(p.flash||0)-dt);p.cooldown=Math.max(0,p.cooldown-dt);
     if(p.reload>0){p.reload-=dt;if(p.reload<=0){const n=Math.min(this.weapon.capacity-p.ammo,p.reserve);p.ammo+=n;p.reserve-=n;p.reload=0;}}
     if(this.edge(input,'reload'))this.beginReload();if(this.edge(input,'smoke'))this.throwSmoke();
@@ -196,7 +199,7 @@ export class CombatGame {
     if(p.ammo===0&&p.reload<=0&&p.reserve>0)this.beginReload();
     if(this.difficulty==='story'&&this.time-this.lastHit>8&&p.health<100)p.health=Math.min(100,p.health+dt*4);
     if(this.operation)this.operation.update(dt);else this.updateEnemies(dt);this.updateSquad(dt);this.updateTasks(dt,input);this.updateEffects(dt);
-    if(this.mission.artillery&&!this.ceasefire){this.artilleryClock-=dt;if(this.artilleryClock<=0){const a=w.rng()*TAU,d=85+w.rng()*185;this.shells.push({x:clamp(p.x+Math.cos(a)*d,70,w.width-70),y:clamp(p.y+Math.sin(a)*d,70,w.height-70),timer:3.2,radius:76});this.artilleryClock=9+w.rng()*9;this.callbacks.onEvent('Incoming artillery — leave the marked ground.');}}
+    if(this.mission.artillery&&!this.ceasefire){if(this.bombardment)this.bombardment.update(dt);else{this.artilleryClock-=dt;if(this.artilleryClock<=0){const a=w.rng()*TAU,d=85+w.rng()*185;this.queueArtillery({x:clamp(p.x+Math.cos(a)*d,70,w.width-70),y:clamp(p.y+Math.sin(a)*d,70,w.height-70)});this.artilleryClock=9+w.rng()*9;}}}
     if(p.health<=0)this.finish(false,'You were wounded before reaching safety.');
     const follow=1-Math.exp(-dt*7);this.camera.x+=(p.x-this.camera.x)*follow;this.camera.y+=(p.y-this.camera.y)*follow;
     this.hudClock-=dt;if(this.hudClock<=0){this.hudClock=.12;this.emitHud();}
@@ -256,9 +259,19 @@ export class CombatGame {
     for(const t of this.tracers)t.life-=dt;this.tracers=this.tracers.filter(t=>t.life>0);
     for(const p of this.particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96;}this.particles=this.particles.filter(p=>p.life>0);
   }
-  explode(shell){const w=this.world,rng=w.rng;this.blasts.push({x:shell.x,y:shell.y,life:2.2,max:2.2});this.sound('explosion',Math.max(.2,1-distance(shell,this.player)/900));if(distance(shell,this.player)<450)this.shake=Math.max(this.shake,8);
+  queueArtillery(point,{announce=true}={}){this.shells.push({...point,timer:3.2,radius:76});this.sound('artillery-incoming',.7);if(announce)this.callbacks.onEvent('Incoming artillery — take cover.');}
+  addBlast(point){
+    if(this.blasts.length>=BLAST_LIMITS.maxBlasts){const distant=this.blasts.findIndex(blast=>blast.distant);if(distant>=0)this.blasts.splice(distant,1);else if(point.distant)return;else this.blasts.shift();}
+    this.blasts.push(createBlast({...point,seed:Math.round(point.x*31+point.y*17+this.time*1000)}));
+  }
+  distantArtilleryImpact(point){
+    this.addBlast({...point,distant:true});const d=distance(point,this.player);
+    this.sound('distant-artillery',clamp(1-d/1500,.18,.58),{pan:clamp((point.x-this.player.x)/850,-.7,.7)});
+    if(d<620)this.shake=Math.max(this.shake,1.5);
+  }
+  explode(shell){const w=this.world,rng=w.rng;this.addBlast({...shell,distant:false});this.sound('explosion',Math.max(.2,1-distance(shell,this.player)/900),{pan:clamp((shell.x-this.player.x)/720,-.7,.7)});if(distance(shell,this.player)<450)this.shake=Math.max(this.shake,8);
     for(const a of[this.player,...this.squad,...(w.friendlies||[]),...w.enemies]){if(a.health<=0)continue;const d=distance(shell,a);if(d<shell.radius&&lineOfSight(w,shell,a)){a.health=Math.max(a.storyProtected?20:0,a.health-(1-d/shell.radius)*(a===this.player&&this.difficulty==='story'?40:80));a.hurt=.3;if(a===this.player)this.lastHit=this.time;if(a.health<=0&&!a.down){a.down=true;if(a.side==='enemy')this.corpses.push({x:a.x,y:a.y,angle:a.angle,side:a.side});else if(a.side==='ally')this.stats.wounded++;}}}
-    for(let i=0;i<36;i++){const angle=rng()*TAU,speed=35+rng()*170;this.particles.push({x:shell.x,y:shell.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life:.4+rng()*.9,max:1.3,color:i<5?'#dfbc78':i<15?'#b6a27c':'#595344',r:2+rng()*5});}
+    for(let i=0;i<8;i++){const angle=rng()*TAU,speed=35+rng()*90;this.particles.push({x:shell.x,y:shell.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life:.4+rng()*.6,max:1,color:i<3?'#b6a27c':'#595344',r:2+rng()*3});}
   }
   finish(success,reason){if(this.finished)return;this.finished=true;this.active=false;this.emitHud();this.callbacks.onComplete({success,reason,...this.stats,seconds:Math.round(this.time),objectivesCompleted:[...this.objectivesCompleted]});}
   emitHud(){if(!this.player)return;const p=this.player,t=this.world.tasks[this.taskIndex];this.callbacks.onHud({health:Math.ceil(p.health),ammo:p.ammo,reserve:p.reserve,reloading:p.reload>0,reloadProgress:p.reload>0?1-p.reload/this.weapon.reloadTime:0,objective:t?.label||'Action complete',progress:`${Math.min(this.taskIndex+1,this.world.tasks.length)} / ${this.world.tasks.length}`,squad:this.squad.map(a=>({name:a.name,health:Math.ceil(a.health),down:a.health<=0})),interaction:this.interaction||'',interactionProgress:this.interactionProgress||0,suppression:p.suppression,smokes:p.smokes,stance:p.crouch?'Crouched':p.sprinting&&p.moving?'Running':p.moving?'Moving':'Ready',squadMode:this.squadMode,ceasefire:this.ceasefire,enemyLabel:this.mission.enemyLabel||'Opposing combatants',escortsRemaining:this.extractionReadiness(t).remaining.length,distance:t?Math.round(distance(p,t)/4):0,commandAvailable:this.commandAvailable,cycling:p.cooldown>0&&p.reload<=0,cycleProgress:p.cooldown>0?1-p.cooldown/this.weapon.interval:1,...this.operation?.hud()});}
@@ -354,14 +367,18 @@ export class CombatGame {
     const w=this.world,p=this.player;this.camera.scale=clamp(Math.min(vw/1050,vh/650),.68,1.15)*(this.zoom||1);const halfW=vw/(2*this.camera.scale),halfH=vh/(2*this.camera.scale);this.camera.x=halfW>w.width/2?w.width/2:clamp(this.camera.x,halfW,w.width-halfW);this.camera.y=halfH>w.height/2?w.height/2:clamp(this.camera.y,halfH,w.height-halfH);
     let sx=0,sy=0;if(!this.settings.reducedMotion&&!this.settings.reduceMotion&&this.shake>0){sx=Math.sin(this.time*83)*this.shake;sy=Math.cos(this.time*71)*this.shake*.6;}
     g.save();g.translate(vw/2+sx,vh/2+sy);g.scale(this.camera.scale,this.camera.scale);g.translate(-this.camera.x,-this.camera.y);if(this.mapCanvas)g.drawImage(this.mapCanvas,0,0);else{g.fillStyle=w.palette.ground;g.fillRect(0,0,w.width,w.height);}
-    for(const b of this.blasts){const progress=1-b.life/b.max;g.globalAlpha=.45*(1-progress*.5);g.fillStyle='#343a33';g.beginPath();g.ellipse(b.x,b.y,37+progress*12,24+progress*8,0,0,TAU);g.fill();g.globalAlpha=1;}
+    const blastOptions={reducedMotion:!!(this.settings.reducedMotion||this.settings.reduceMotion),lowDetail:this.settings.graphics==='low'||vw<750||vh<500};
+    const visibleBlasts=this.blasts.filter(blast=>Math.abs(blast.x-this.camera.x)<halfW+300&&Math.abs(blast.y-this.camera.y)<halfH+300);
+    for(const blast of visibleBlasts)drawBlastGround(g,blast,blastOptions);
     for(const c of this.corpses)if(distance(c,p)<this.sightRadius()&&lineOfSight(w,p,c))this.drawSoldier(g,c,{down:true});
-    for(const shell of this.shells){const pulse=.3+Math.sin(this.time*8)*.12;g.fillStyle=`rgba(190,118,61,${pulse*.3})`;g.strokeStyle=`rgba(235,172,93,${pulse+.35})`;g.lineWidth=2;g.beginPath();g.arc(shell.x,shell.y,shell.radius,0,TAU);g.fill();g.stroke();g.strokeStyle='#edc185';g.beginPath();g.moveTo(shell.x-8,shell.y);g.lineTo(shell.x+8,shell.y);g.moveTo(shell.x,shell.y-8);g.lineTo(shell.x,shell.y+8);g.stroke();}
+    // Incoming shells have no visible ground marker. Only the impact creates
+    // a blast, debris and a mark on the terrain.
     this.drawTask(g,w.tasks[this.taskIndex]);
     const actors=[...this.squad,...(w.friendlies||[]).filter(a=>distance(a,p)<this.sightRadius()+150&&lineOfSight(w,p,a)),...this.evacuees,p,...w.enemies.filter(e=>e.health>0&&distance(e,p)<this.sightRadius()&&lineOfSight(w,p,e))].sort((a,b)=>a.y-b.y);
     for(const a of actors){if(a===p)this.drawSoldier(g,a,{player:true});else if(a.side==='evacuee')this.drawSoldier(g,a,{evacuee:true});else{this.drawSoldier(g,a,{down:a.health<=0});if(a.side==='enemy'&&a.alert>0){g.strokeStyle='#cb9b7b';g.lineWidth=1.5;g.beginPath();g.moveTo(a.x-4,a.y-22);g.lineTo(a.x,a.y-18);g.lineTo(a.x+4,a.y-22);g.stroke();}}}
     for(const t of this.tracers){g.globalAlpha=clamp(t.life/t.max,0,1);g.strokeStyle=t.enemy?'#bd9970':'#f5db9d';g.lineWidth=1.2;g.beginPath();g.moveTo(t.a.x,t.a.y);g.lineTo(t.b.x,t.b.y);g.stroke();}g.globalAlpha=1;
     for(const particle of this.particles){g.globalAlpha=clamp(particle.life/particle.max,0,1);g.fillStyle=particle.color;g.beginPath();g.arc(particle.x,particle.y,particle.r,0,TAU);g.fill();}g.globalAlpha=1;
+    for(const blast of visibleBlasts)drawBlastAir(g,blast,blastOptions);
     for(const smoke of w.smokes){const radius=smoke.radius*Math.min(1,smoke.age/.6),alpha=Math.min(.7,smoke.life*.25);for(let i=0;i<9;i++){const a=i*TAU/9+this.time*.04,x=smoke.x+Math.cos(a)*radius*.4,y=smoke.y+Math.sin(a)*radius*.4;const gradient=g.createRadialGradient(x,y,0,x,y,radius*.72);gradient.addColorStop(0,`rgba(168,174,157,${alpha})`);gradient.addColorStop(1,'rgba(168,174,157,0)');g.fillStyle=gradient;g.beginPath();g.arc(x,y,radius*.72,0,TAU);g.fill();}}
     g.restore();this.drawFog(g);this.drawDirection(g,w.tasks[this.taskIndex]);
     // Weather crosses the field, never obscuring controls or changing hit geometry.

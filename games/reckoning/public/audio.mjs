@@ -2,7 +2,8 @@
 import { WeaponAudio } from './weapon-audio.mjs';
 import { SCENE_BEDS, playSceneCue } from './scene-sound.mjs';
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-const MIN_INTERVAL = { whistle: 1.5, order: .8, paper: .4, pencil: .4, 'radio-tune': 1, 'distant-shell': 3, train: 4, workshop: 2, clock: 1, footfall: 2, hit: .09, explosion: .18, step: .16, reload: .12, radio: .35, click: .04, complete: .7 };
+const MIN_INTERVAL = { whistle: 1.5, 'artillery-incoming': 2.5, 'distant-artillery': .25, 'barrage-rumble': 8, order: .8, paper: .4, pencil: .4, 'radio-tune': 1, 'distant-shell': 3, train: 4, workshop: 2, clock: 1, footfall: 2, hit: .09, explosion: .18, step: .16, reload: .12, radio: .35, click: .04, complete: .7 };
+export const ARTILLERY_AUDIO_LIMIT=24;
 
 export class GameAudio {
   constructor(audioOptions = {}) {
@@ -66,8 +67,8 @@ export class GameAudio {
     }
   }
 
-  track(source, nodes = []) {
-    const entry = { source, nodes };
+  track(source, nodes = [], group = '') {
+    const entry = { source, nodes, group };
     this.activeNodes.add(entry);
     source.onended = () => {
       try { source.disconnect(); } catch { /* already disconnected */ }
@@ -76,8 +77,22 @@ export class GameAudio {
     };
   }
 
-  noise({ delay = 0, duration = .1, gain = .15, type = 'white', cutoff = 5000, filterType = 'lowpass', attack = .002, pan = 0, release = .01 } = {}) {
-    if (!this.context || !this.bus || this.destroyed) return;
+  reserveVoice(group='') {
+    const artillery=group.startsWith('artillery-');
+    const voices=artillery?[...this.activeNodes].filter(entry=>entry.group.startsWith('artillery-')):[];
+    if(this.activeNodes.size<72&&(!artillery||voices.length<ARTILLERY_AUDIO_LIMIT))return true;
+    // Nearby danger takes priority over an old distant tail. No layered barrage
+    // can allocate an unbounded number of Web Audio sources on a phone.
+    const victim=artillery&&(voices.find(entry=>entry.group==='artillery-distant')||(group!=='artillery-distant'?voices[0]:null));
+    if(!victim)return false;
+    victim.source.onended=null;
+    try{victim.source.stop();victim.source.disconnect();}catch{/* already ended */}
+    victim.nodes.forEach(node=>{try{node.disconnect();}catch{/* already disconnected */}});
+    this.activeNodes.delete(victim);return true;
+  }
+
+  noise({ delay = 0, duration = .1, gain = .15, type = 'white', cutoff = 5000, filterType = 'lowpass', attack = .002, pan = 0, release = .01, group = '' } = {}) {
+    if (!this.context || !this.bus || this.destroyed || !this.reserveVoice(group)) return;
     const now = this.context.currentTime + delay;
     const source = this.context.createBufferSource();
     source.buffer = this.noiseBuffers[type] || this.noiseBuffers.white;
@@ -93,13 +108,13 @@ export class GameAudio {
       const panner = this.context.createStereoPanner(); panner.pan.value = clamp(pan, -1, 1);
       envelope.connect(panner); panner.connect(this.bus); nodes.push(panner);
     } else envelope.connect(this.bus);
-    this.track(source, nodes);
+    this.track(source, nodes, group);
     const availableOffset = Math.max(0, source.buffer.duration - duration - .02);
     source.start(now, Math.random() * availableOffset); source.stop(now + duration);
   }
 
-  tone({ delay = 0, duration = .1, from = 100, to = 55, gain = .12, type = 'sine', pan = 0, attack = .004 } = {}) {
-    if (!this.context || !this.bus || this.destroyed) return;
+  tone({ delay = 0, duration = .1, from = 100, to = 55, gain = .12, type = 'sine', pan = 0, attack = .004, group = '' } = {}) {
+    if (!this.context || !this.bus || this.destroyed || !this.reserveVoice(group)) return;
     const now = this.context.currentTime + delay;
     const source = this.context.createOscillator(); source.type = type;
     source.frequency.setValueAtTime(Math.max(12, from), now);
@@ -110,28 +125,23 @@ export class GameAudio {
     envelope.gain.exponentialRampToValueAtTime(.0001, now + duration);
     source.connect(envelope); const nodes=[envelope];
     if(this.context.createStereoPanner&&pan){const panner=this.context.createStereoPanner();panner.pan.value=clamp(pan,-1,1);envelope.connect(panner);panner.connect(this.bus);nodes.push(panner);}else envelope.connect(this.bus);
-    this.track(source, nodes); source.start(now); source.stop(now + duration + .01);
+    this.track(source, nodes, group); source.start(now); source.stop(now + duration + .01);
   }
 
   sound(kind, volume = 1, detail = {}) {
+    if(kind==='ceasefire'){this.stopTransientSounds();return;}
     if (!this.context || this.context.state !== 'running' || this.muted || this.paused || this.destroyed || this.volume === 0) return;
     if (kind === 'shot' || kind === 'enemy-shot') return this.weapons?.shot(kind, volume, detail);
     if (kind === 'near-miss') return this.weapons?.nearMiss(volume, detail);
     if (kind === 'reload' && (detail.weapon || Number.isFinite(detail.duration))) return this.weapons?.reload(volume, detail);
     const now = this.context.currentTime;
     if (now - (this.lastSound.get(kind) ?? -100) < (MIN_INTERVAL[kind] || .03)) return;
-    if (this.activeNodes.size > 68 && kind !== 'explosion') return;
+    if (this.activeNodes.size > 68 && kind !== 'explosion' && kind !== 'artillery-incoming') return;
     this.lastSound.set(kind, now);
     const v = clamp(Number.isFinite(volume) ? volume : 1, 0, 1.2);
     if (!v) return;
     if(playSceneCue(this,kind,v,detail))return;
     switch (kind) {
-      case 'explosion':
-        this.noise({ duration: .14, gain: .36 * v, cutoff: 3300 });
-        this.noise({ duration: 1.35, gain: .55 * v, cutoff: 470, type: 'brown', attack: .025 });
-        this.tone({ duration: .7, from: 78, to: 27, gain: .4 * v });
-        this.noise({ delay: .18, duration: .7, gain: .12 * v, cutoff: 1600, pan: (Math.random() - .5) * .6 });
-        break;
       case 'hit':
         this.noise({ duration: .12, gain: .18 * v, cutoff: 740 });
         this.tone({ duration: .09, from: 82, to: 42, gain: .12 * v });

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./opening.css">
   <link rel="stylesheet" href="./story.css">
+  <link rel="stylesheet" href="./battle-hud.css">
   <link rel="preload" href="./fonts/open-sans-condensed-bold.woff" as="font" type="font/woff" crossorigin>
   <script type="module" src="./app.mjs"></script>
 </head>
@@ -48,10 +49,11 @@
       <section id="game-screen" class="screen game-screen" hidden aria-label="Combat mission">
         <canvas id="battlefield" tabindex="0" aria-label="Top-down battlefield. Use the controls described in the briefing. Pause to read the journal or use the story route."></canvas>
         <div class="game-vignette" aria-hidden="true"></div>
-        <div class="mission-hud"><div class="objective-panel"><p class="eyebrow" id="hud-chapter"></p><h2 id="hud-objective">Reach the forward position</h2><div class="objective-bottom"><span id="hud-progress"></span><span id="hud-interaction"></span></div></div><div class="hud-actions"><button id="pause-button" aria-label="Pause mission">Ⅱ <span>Pause</span></button><button id="journal-button" aria-label="Open field journal">Journal</button></div></div>
+        <div class="mission-hud"><div class="objective-panel"><p class="eyebrow" id="hud-chapter"></p><h2 id="hud-objective">Reach the forward position</h2><div class="objective-bottom"><span id="hud-progress"></span><span id="hud-interaction"></span></div></div><button class="orders-toggle" id="orders-button" aria-haspopup="dialog" aria-label="Read current orders and pause the action"><span class="orders-meta"><span>Orders <i id="orders-unread" hidden aria-label="New orders"></i></span><span id="hud-compact-progress"></span></span><strong id="hud-compact-objective">Reach the forward position</strong></button><div class="hud-actions"><button id="pause-button" aria-label="Pause mission">Ⅱ <span>Pause</span></button><button id="journal-button" aria-label="Open field journal">Journal</button></div></div>
+        <div class="action-cue" id="action-cue" hidden><span id="action-cue-text"></span><span class="action-progress" id="action-progress" hidden aria-hidden="true"><i id="action-progress-fill"></i></span></div>
         <div id="field-message" class="field-message" role="status"></div>
         <aside class="field-orders" id="field-orders" hidden aria-label="Current orders"><div><span id="order-officer"></span><span id="order-stage"></span></div><p id="order-text"></p><small id="order-pressure"></small></aside>
-        <div class="status-hud"><div><span class="status-label">CONDITION</span><div class="health-track"><i id="health-fill"></i></div><span id="hud-health">100</span></div><div class="ammo-block"><span id="hud-ammo">5</span><span class="ammo-divider">/</span><span id="hud-reserve">40</span><small id="hud-reload">RIFLE</small><span class="bolt-cycle" id="bolt-cycle" hidden aria-hidden="true"><i id="bolt-fill"></i></span></div><div class="squad-block"><span class="status-label">SQUAD</span><span id="hud-squad">Together</span></div><div class="smoke-block"><span class="status-label">SMOKE</span><span id="hud-smoke">2</span></div></div>
+        <div class="status-hud"><div class="health-block"><span class="status-label">CONDITION</span><div class="health-track"><i id="health-fill"></i></div><span id="hud-health">100</span></div><div class="ammo-block"><span id="hud-ammo">5</span><span class="ammo-divider">/</span><span id="hud-reserve">40</span><small id="hud-reload">RIFLE</small><span class="bolt-cycle" id="bolt-cycle" hidden aria-hidden="true"><i id="bolt-fill"></i></span></div><div class="squad-block"><span class="status-label">SQUAD</span><span id="hud-squad">Together</span><span id="hud-squad-count" class="compact-squad"></span></div><div class="smoke-block"><span class="status-label">SMOKE</span><span id="hud-smoke">2</span></div></div>
         <div id="desktop-hints" class="desktop-hints"></div>
         <div id="touch-controls"></div>
       </section>

@@ -4,6 +4,7 @@ import { InputController, ACTIONS, bindingLabel } from './input.mjs';
 import { GameAudio } from './audio.mjs';
 import { OpeningScene } from './opening-scene.mjs';
 import { NarrativePlayer, narrativeMarkup } from './narrative-player.mjs';
+import { compactObjective, compactFieldMessage, isSpokenOrder, battleCue } from './battle-hud.mjs';
 import { freshCampaign, readSave, writeSave, readSettings, normalizeSettings, recordDecision, completeChapter, leftService, endingAccount, SAVE_KEY, SETTINGS_KEY } from './state.mjs';
 
 const $=id=>document.getElementById(id);
@@ -18,6 +19,7 @@ try{if(!storage.getItem(SETTINGS_KEY)&&matchMedia('(prefers-reduced-motion: redu
 let screen='home',chapter=null,previewMode=false,lastResult=null,pendingBinding=null,dialogView='',activityTimers=[],lastFrame=0,hud=null;
 let activityFinished=false,activityStep=0,signalIndex=0,signalPlaying=false,toastTimer,fieldTimer;
 let narrativePlayer=null;
+let recentFieldCue='',lastFieldMessage='';
 const audio=new GameAudio();
 const opening=new OpeningScene($('opening-scene'),{reducedMotion:settings.reducedMotion});
 const canvas=$('battlefield');
@@ -28,6 +30,7 @@ function persist(){if(previewMode)return;save=state;if(!writeSave(storage,state)
 function applySettings(){
   settings=normalizeSettings(settings);
   document.documentElement.style.setProperty('--text-scale',settings.textSize);
+  document.documentElement.style.setProperty('--touch-scale',settings.touchScale);
   document.body.classList.toggle('reduced-motion',settings.reducedMotion);
   document.body.classList.toggle('force-touch',settings.showTouch);
   input.setSettings(settings);game.setSettings(settings);audio.setVolume(settings.volume);audio.setMuted(settings.muted);
@@ -48,7 +51,17 @@ function switchScreen(name){
   if(name==='home')requestAnimationFrame(()=>opening.resize());
 }
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,5000);}
-function fieldMessage(message){$('field-message').textContent=message;$('field-message').classList.add('visible');clearTimeout(fieldTimer);fieldTimer=setTimeout(()=>$('field-message').classList.remove('visible'),5000);}
+function fieldMessage(message){
+  lastFieldMessage=message;recentFieldCue=compactFieldMessage(message);
+  $('field-message').textContent=message;$('field-message').classList.add('visible');updateActionCue();
+  clearTimeout(fieldTimer);fieldTimer=setTimeout(()=>{$('field-message').classList.remove('visible');recentFieldCue='';updateActionCue();},3800);
+}
+function updateActionCue(){
+  const cue=battleCue(hud,recentFieldCue);
+  $('action-cue').hidden=!cue.text;$('action-cue').classList.toggle('is-alert',cue.alert);
+  if($('action-cue-text').textContent!==cue.text)$('action-cue-text').textContent=cue.text;
+  $('action-progress').hidden=!cue.progress;$('action-progress-fill').style.width=Math.round(100*cue.progress)+'%';
+}
 function unlock(){audio.pause(false);audio.unlock().catch(()=>{});audio.setVolume(settings.volume);audio.setMuted(settings.muted);}
 function showHome(){
   closeDialog(false);unmountNarrative();game.pause(true);previewMode=false;state=save||freshCampaign();chapter=null;switchScreen('home');
@@ -152,7 +165,7 @@ function briefMarkup(c,needsChoice){return `<section class="mission-brief"><p cl
 function controlLegend(){const b=input.getBindings();if(matchMedia('(pointer: coarse)').matches||settings.showTouch)return '<span>Left stick: move</span><span>Right stick: aim / fire beyond inner ring</span><span>Help: hold to interact</span><span>Smoke: conceal movement</span>';return `<span><kbd>${esc([b.moveUp,b.moveLeft,b.moveDown,b.moveRight].map(bindingLabel).join(''))}</kbd> Move</span><span><kbd>${esc(bindingLabel(b.fire))}</kbd> Fire</span><span><kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to interact</span><span><kbd>${esc(bindingLabel(b.reload))}</kbd> Reload</span><span><kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke</span>`;}
 function startCombat(){
   if(chapter.decision&&!state.decisions.some(d=>d.chapterId===chapter.id))return;
-  closeDialog(false);unmountNarrative();unlock();state.phase='combat';persist();switchScreen('game');
+  closeDialog(false);unmountNarrative();input.clear();unlock();recentFieldCue='';lastFieldMessage='';clearTimeout(fieldTimer);$('field-message').classList.remove('visible');$('orders-unread').hidden=true;hud=null;state.phase='combat';persist();switchScreen('game');
   $('hud-chapter').textContent=chapter.date+' · '+chapter.title;
   game.start(chapter.mission,{difficulty:settings.difficulty,choices:state.flags});
   input.setEnabled(true);
@@ -191,12 +204,16 @@ function showEnding(){
   unmountNarrative();switchScreen('debrief');$('debrief-screen').innerHTML=`<p class="eyebrow">1945 · THE END OF THIS CAMPAIGN</p><h2 class="chapter-title">An account, not an absolution.</h2><p class="chapter-deck">The war has ended. The people affected by it do not become footnotes to Karl's change of heart.</p><div class="debrief-copy">${endingAccount(state).map(p=>`<p>${esc(p)}</p>`).join('')}</div><section class="ending-ledger"><h3>Your recorded choices</h3>${ledgerMarkup()}</section><div class="chapter-footer"><p>Historical fiction · ${CHAPTERS.length} chapters · Sources remain available in the journal.</p><div class="brief-actions"><button class="button secondary" id="end-export">Download journal</button><button class="button primary" id="end-home">Return home →</button></div></div>`;$('end-export').onclick=downloadJournal;$('end-home').onclick=showHome;
 }
 function updateHud(next){
+  if(next.order&&next.order!==hud?.order||hud&&next.objective!==hud.objective)$('orders-unread').hidden=false;
   hud=next;$('hud-objective').textContent=next.objective;$('hud-progress').textContent=`${next.operationStage?'ORDER':'TASK'} ${next.progress} · ${next.distance??0} m`;
+  $('hud-compact-objective').textContent=compactObjective(next.objective);$('hud-compact-progress').textContent=`${next.progress} · ${next.distance??0} m`;
+  $('orders-button').setAttribute('aria-label',`Current objective: ${next.objective}. Read orders and pause the action.`);
   $('hud-interaction').textContent=next.interaction||'';$('hud-health').textContent=next.health;$('health-fill').style.width=Math.max(0,next.health)+'%';$('health-fill').style.background=next.health<30?'#cf8e6a':'#b9c897';
   $('hud-ammo').textContent=next.ammo;$('hud-reserve').textContent=next.reserve;$('hud-reload').textContent=next.reloading?'RELOADING':next.cycling?'WORKING BOLT':next.stance?.toUpperCase()||'RIFLE';
   $('bolt-cycle').hidden=!next.cycling&&!next.reloading;$('bolt-fill').style.width=Math.round(100*(next.reloading?next.reloadProgress:next.cycleProgress||0))+'%';$('hud-smoke').textContent=next.smokes;
   const total=Array.isArray(next.squad)?next.squad.length:2;const alive=Array.isArray(next.squad)?next.squad.filter(a=>!a.down).length:2;
   $('hud-squad').textContent=total?`${alive}/${total} · ${next.squadMode==='hold'?'Holding':'Following'}`:next.operationStage?'Under orders':'Moving alone';
+  $('hud-squad-count').textContent=`${alive}/${total}${next.squadMode==='hold'?' · Hold':''}`;document.querySelector('.squad-block').dataset.empty=String(!total);
   document.querySelector('.squad-block .status-label').textContent=next.operationStage&&!next.commandAvailable?'POSTING':'SQUAD';
   const commands=next.commandAvailable!==false&&total>0;
   for(const button of $('touch-controls').querySelectorAll('[data-action="regroup"],[data-action="hold"]')){button.hidden=!commands;button.disabled=!commands;}
@@ -207,13 +224,13 @@ function updateHud(next){
     if($('order-text').textContent!==next.order){$('order-text').textContent=next.order||'';$('field-orders').classList.remove('order-new');if(!settings.reducedMotion){void $('field-orders').offsetWidth;$('field-orders').classList.add('order-new');}}
     $('order-pressure').textContent=[next.friendlyCount!==undefined?`${next.friendlyCount} infantry in the line`:'',next.wave?.current?`Wave ${next.wave.current} / ${next.wave.total}`:'',Number.isFinite(next.holdRemaining)&&next.holdRemaining>0?`Hold ${Math.ceil(next.holdRemaining)}s`:''].filter(Boolean).join(' · ');
   }
-
+  updateActionCue();
 }
 function updateHints(){if(!input)return;const b=input.getBindings(),commands=chapter?.mission?.squadSize!==0;$('desktop-hints').innerHTML=`<kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to help &nbsp; <kbd>${esc(bindingLabel(b.reload))}</kbd> Reload &nbsp; <kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke<br>${commands?`<kbd>${esc(bindingLabel(b.regroup))}</kbd> Regroup &nbsp; `:''}<kbd>${esc(bindingLabel(b.crouch))}</kbd> Crouch &nbsp; <kbd>${esc(bindingLabel(b.map))}</kbd> Map &nbsp; <kbd>Esc</kbd> Pause`;}
 function frame(now){const dt=lastFrame?Math.min((now-lastFrame)/1000,.05):0;lastFrame=now;if(!$('overlay').open&&!document.hidden){if(screen==='game'){game.update(dt,input.sample());if(screen==='game')game.render();}else if(screen==='home')opening.render(now);else narrativePlayer?.render(now);}requestAnimationFrame(frame);}
 
 function openDialog(eyebrow,html,view){
-  input.setEnabled(false);game.pause(true);narrativePlayer?.setActive(false);pendingBinding=null;dialogView=view;$('dialog-eyebrow').textContent=eyebrow;$('dialog-content').innerHTML=html;
+  input.setEnabled(false,{preserveCrouch:screen==='game'});game.pause(true);narrativePlayer?.setActive(false);pendingBinding=null;dialogView=view;$('dialog-eyebrow').textContent=eyebrow;$('dialog-content').innerHTML=html;
   if(!$('overlay').open)$('overlay').showModal();$('overlay').scrollTop=0;audio.pause(true);
 }
 function closeDialog(resume=true){
@@ -223,8 +240,15 @@ function closeDialog(resume=true){
 }
 function openPause(){
   if(screen!=='game')return;
-  openDialog('MISSION PAUSED',`<h2 id="dialog-title">${esc(chapter.title)}</h2><p class="dialog-intro">${esc(chapter.date)} · ${esc(chapter.location)}</p><p class="pause-stats">${esc(hud?.objective||chapter.mission.objective)}<br>Progress saves between chapters. Returning home restarts this action from its briefing.</p><div class="dialog-actions"><button class="button primary" id="resume-mission">Resume ↗</button><button class="button secondary" id="pause-map">Field map</button><button class="button secondary" id="pause-settings">Settings</button><button class="button secondary" id="pause-journal">Journal</button></div><div class="dialog-actions"><button class="subtle-button" id="pause-story">Follow this action as story</button><button class="subtle-button" id="pause-retry">Restart action</button><button class="subtle-button" id="pause-home">Return home</button></div>`,'pause');
-  $('resume-mission').onclick=()=>closeDialog();$('pause-map').onclick=openMap;$('pause-settings').onclick=openSettings;$('pause-journal').onclick=()=>openJournal();$('pause-story').onclick=storyRoute;$('pause-retry').onclick=startCombat;$('pause-home').onclick=showHome;
+  openDialog('MISSION PAUSED',`<h2 id="dialog-title">${esc(chapter.title)}</h2><p class="dialog-intro">${esc(chapter.date)} · ${esc(chapter.location)}</p><p class="pause-stats">${esc(hud?.objective||chapter.mission.objective)}<br>Progress saves between chapters. Returning home restarts this action from its briefing.</p><div class="dialog-actions"><button class="button primary" id="resume-mission">Resume ↗</button><button class="button secondary" id="pause-orders">Current orders</button><button class="button secondary" id="pause-map">Field map</button><button class="button secondary" id="pause-settings">Settings</button><button class="button secondary" id="pause-journal">Journal</button></div><div class="dialog-actions"><button class="subtle-button" id="pause-story">Follow this action as story</button><button class="subtle-button" id="pause-retry">Restart action</button><button class="subtle-button" id="pause-home">Return home</button></div>`,'pause');
+  $('resume-mission').onclick=()=>closeDialog();$('pause-orders').onclick=openOrders;$('pause-map').onclick=openMap;$('pause-settings').onclick=openSettings;$('pause-journal').onclick=()=>openJournal();$('pause-story').onclick=storyRoute;$('pause-retry').onclick=startCombat;$('pause-home').onclick=showHome;
+}
+function openOrders(){
+  if(screen!=='game'||!hud)return;
+  $('orders-unread').hidden=true;
+  const pressure=[Number.isFinite(hud.friendlyCount)?`${hud.friendlyCount} infantry in the line`:'',hud.wave?.current?`Wave ${hud.wave.current} / ${hud.wave.total}`:'',hud.holdRemaining>0?`Hold ${Math.ceil(hud.holdRemaining)}s`:''].filter(Boolean).join(' · ');
+  openDialog('ACTION PAUSED',`<h2 id="dialog-title">Current orders</h2><p class="dialog-intro">${esc(chapter.date)} · ${esc(chapter.title)}</p><h3 class="orders-objective">${esc(hud.objective)}</h3><p class="orders-metadata">${esc(hud.progress)} · ${esc(hud.distance??0)} m${pressure?' · '+esc(pressure):''}</p>${hud.interaction?`<p class="orders-condition">${esc(hud.interaction)}</p>`:''}${hud.order?`<section class="orders-detail"><p class="eyebrow">${esc(hud.officer||'FIELD ORDERS')} · ${esc(String(hud.operationStage||'').replaceAll('-',' '))}</p><p class="order-copy">${esc(hud.order)}</p></section>`:`<p>${esc(chapter.mission.objective||'Follow the amber field marker.')}</p>`}${lastFieldMessage&&!isSpokenOrder(lastFieldMessage)?`<p class="orders-message"><strong>Last field message:</strong> ${esc(lastFieldMessage)}</p>`:''}<p class="orders-message">Condition ${esc(hud.health)} · Ammunition ${esc(hud.ammo)} / ${esc(hud.reserve)} · ${esc($('hud-squad').textContent)}</p><div class="dialog-actions"><button class="button primary" id="orders-resume">Return to field</button><button class="button secondary" id="orders-map">Field map</button><button class="button secondary" id="orders-journal">Journal</button><button class="button secondary" id="orders-menu">Mission menu</button></div>`,'orders');
+  $('orders-resume').onclick=()=>closeDialog();$('orders-map').onclick=openMap;$('orders-journal').onclick=()=>openJournal();$('orders-menu').onclick=openPause;
 }
 function openMap(){
   if(screen!=='game'){openCampaign();return;}
@@ -304,7 +328,7 @@ function renderRation(a){
 $('home-link').onclick=e=>{e.preventDefault();showHome();};
 $('about-story').onclick=()=>{unlock();openAbout();};
 for(const btn of document.querySelectorAll('[data-open]'))btn.onclick=()=>{unlock();if(btn.dataset.open==='campaign')openCampaign();else if(btn.dataset.open==='journal')openJournal();else openSettings();};
-$('pause-button').onclick=openPause;$('journal-button').onclick=()=>openJournal();$('close-dialog').onclick=()=>closeDialog();
+$('pause-button').onclick=openPause;$('orders-button').onclick=openOrders;$('journal-button').onclick=()=>openJournal();$('close-dialog').onclick=()=>closeDialog();
 $('overlay').addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
 window.addEventListener('keydown',captureBinding,true);$('overlay').addEventListener('pointerdown',captureBinding,true);
 window.addEventListener('keydown',event=>{
@@ -318,7 +342,11 @@ window.addEventListener('keydown',event=>{
   event.preventDefault();buttons[next]?.focus();
 });
 window.addEventListener('resize',()=>{if(screen==='game'){game.resize();game.render();}else if(screen==='home')opening.resize();else narrativePlayer?.resize();});
-if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{if(screen==='home')opening.resize();}).observe($('home-screen'));
+if(typeof ResizeObserver!=='undefined'){
+  new ResizeObserver(()=>{if(screen==='home')opening.resize();}).observe($('home-screen'));
+  new ResizeObserver(()=>{if(screen==='game'){game.resize();game.render();}}).observe($('game-screen'));
+}
+window.visualViewport?.addEventListener('resize',()=>{if(screen==='game'){game.resize();game.render();}});
 document.fonts?.ready.then(()=>{if(screen==='home')opening.resize();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){audio.pause(true);if(screen==='game'&&!$('overlay').open)openPause();}else if(!$('overlay').open)audio.pause(false);});
 window.addEventListener('blur',()=>{if(screen==='game'&&!$('overlay').open)openPause();});
