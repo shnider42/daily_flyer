@@ -190,6 +190,22 @@ test('saved civilian bindings replace defaults, actions do not repeat, and Escap
   stopped(input);
 });
 
+test('two-slot civilian controls honor alternates and explicit unbindings from the shared settings',t=>{
+  const env=environment(t);let interactions=0;
+  const {input,canvas}=env.make({bindings:{moveUp:['KeyI','KeyK'],moveLeft:[null,null],interact:['KeyF','Mouse3']},onInteract:()=>interactions++});
+  input.setEnabled(true);
+  press(env.window,'KeyK');assert.equal(input.sample().moveY,-1);release(env.window,'KeyK');
+  press(env.window,'KeyI');assert.equal(input.sample().moveY,-1);release(env.window,'KeyI');
+  press(env.window,'ArrowUp');press(env.window,'ArrowLeft');press(env.window,'KeyA');stopped(input);
+  point(canvas,'pointerdown',51,60,60,{pointerType:'mouse',button:3});assert.equal(interactions,1);
+  point(env.window,'pointerup',51,60,60,{pointerType:'mouse',button:3});
+  press(env.window,'KeyF');assert.equal(interactions,2);release(env.window,'KeyF');
+  input.setSettings({keyBindings:{moveUp:['KeyW','ArrowUp'],interact:['KeyE','KeyZ']}});
+  press(env.window,'KeyZ');assert.equal(interactions,3);
+  press(env.window,'KeyW');assert.equal(input.sample().moveY,-1);
+  input.setEnabled(false);stopped(input);
+});
+
 test('forms, dialogs, composition, shortcuts and Tab keep their native keyboard behavior', t => {
   const env = environment(t);
   let interactions = 0, pauses = 0;

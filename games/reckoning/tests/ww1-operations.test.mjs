@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CombatGame, generateMissionWorld, isWalkable, findPath } from '../public/combat.mjs';
+import {WEAPON_PROFILES} from '../public/weapons.mjs';
 const canvas=()=>({width:1000,height:650,clientWidth:1000,clientHeight:650,getContext:()=>({}),getBoundingClientRect:()=>({width:1000,height:650})});
 const make=(operation,extra={},callbacks={})=>new CombatGame(canvas(),callbacks).start({id:operation,operation,weapon:'rifle',boltCycle:1.35,reloadTime:3.6,enemyCount:0,...extra},{difficulty:'story'});
 function tick(game,seconds,input={}){for(let t=0;t<seconds;t+=.05)game.update(.05,input);}
@@ -108,4 +109,86 @@ test('the first squad withdrawal requires recovering a casualty and waits for th
   assert.equal(game.completeTask(game.world.tasks[2]),false);
   tick(game,2.5,{interact:true});assert.ok(game.squad[0].health>0);
   tick(game,4,{interact:true});assert.equal(game.finished,true);
+});
+
+test('WWI support posts are a small fixed part of the line and preserve the named companions',()=>{
+  for(const operation of ['trench-defense','trench-assault']){
+    const game=make(operation,{enemyCount:6});
+    const support=game.world.friendlies.filter(actor=>actor.support);
+    assert.equal(support.length,2);
+    assert.ok(support.every(actor=>actor.weapon==='mg0815'&&actor.stationary));
+    assert.ok(game.world.friendlies.filter(actor=>WEAPON_PROFILES[actor.weapon].action==='bolt').length>=28);
+    assert.ok(['weber','jakob','ernst'].every(id=>game.world.friendlies.some(actor=>actor.id===id&&actor.storyProtected&&!actor.support)));
+    const starts=support.map(actor=>({x:actor.x,y:actor.y}));
+    tick(game,13,{crouch:true});
+    assert.ok(support.every((actor,i)=>Math.hypot(actor.x-starts[i].x,actor.y-starts[i].y)<1));
+    assert.equal(game.commandAvailable,false);
+  }
+  const assault=make('trench-assault',{enemyCount:6});
+  assert.deepEqual(new Set(assault.world.enemies.filter(actor=>actor.support).map(actor=>actor.weapon)),new Set(['lewis','chauchat']));
+});
+
+test('late spawned WWI waves carry national equipment and one support post per bounded wave',()=>{
+  const game=make('trench-defense',{enemyCount:6});
+  for(let index=0;index<3;index++)game.operation.spawnWave(index);
+  assert.equal(game.world.enemies.length,33);
+  assert.equal(game.world.enemies.filter(actor=>actor.support).length,3);
+  for(const actor of game.world.enemies){
+    const profile=WEAPON_PROFILES[actor.weapon];
+    assert.ok(profile&&profile.firstYear<=1918,actor.weapon);
+    assert.equal(profile.nation,actor.nation);
+    assert.equal(actor.ammo,profile.capacity);
+    assert.equal(actor.reserve,profile.reserve);
+    if(actor.support)assert.ok(actor.stationary&&actor.home.y<350);
+  }
+  const town=make('village-command',{enemyCount:6});
+  town.operation.spawnWave(0);
+  assert.equal(town.world.enemies.filter(actor=>actor.weapon==='bar1918').length,1);
+  assert.ok(town.world.enemies.filter(actor=>!actor.support).every(actor=>actor.weapon==='springfield'));
+});
+
+test('WWI machine guns spend ammunition, pause to reload, stop when empty and retain their position',()=>{
+  const shots=[],reloads=[];
+  const game=make('trench-defense',{}, {onSound:(kind,volume,detail)=>{if(detail?.sourceId==='line-4'){if(kind==='shot')shots.push(detail);if(kind==='reload')reloads.push(detail);}}});
+  const gunner=game.world.friendlies.find(actor=>actor.id==='line-4');
+  Object.assign(gunner,{x:450,y:500,home:{x:450,y:500},angle:-Math.PI/2,ammo:2,reserve:3,cooldown:0,think:0,targetRef:null});
+  game.world.friendlies=[gunner];game.world.obstacles=[];game.world.rng=()=>.5;
+  game.world.enemies=[{id:'target',x:450,y:200,home:{x:450,y:200},r:12,health:100000,side:'enemy',nation:'british',weapon:'leeEnfield',role:'defender',stationary:true,angle:Math.PI/2,cooldown:999,ammo:10,reserve:0,think:0,step:0,suppression:0,stanceOffset:0,path:[],pathAge:0}];
+  tick(game,.05);
+  assert.equal(shots.length,1);assert.ok(gunner.recoil>0);
+  tick(game,.5);
+  assert.equal(shots.length,2);assert.equal(gunner.ammo,0);assert.equal(gunner.reserve,3);assert.ok(gunner.reload>0);
+  assert.equal(reloads.length,1);assert.equal(reloads[0].weapon,'mg0815');
+  tick(game,4.5);assert.equal(shots.length,2,'no rounds may be fired during a belt change');
+  tick(game,4);
+  assert.equal(shots.length,5);assert.equal(gunner.ammo,0);assert.equal(gunner.reserve,0);assert.equal(gunner.reload,0);
+  tick(game,3);assert.equal(shots.length,5,'an exhausted gun does not obtain free ammunition');
+  assert.deepEqual({x:gunner.x,y:gunner.y},{x:450,y:500});
+});
+
+test('WWI support fires bounded bursts with a perceptible pause rather than a continuous beam',()=>{
+  const times=[];let game;
+  game=make('trench-defense',{}, {onSound:(kind,volume,detail)=>{if(kind==='shot'&&detail?.sourceId==='line-4')times.push(game.time);}});
+  const gunner=game.world.friendlies.find(actor=>actor.id==='line-4');
+  Object.assign(gunner,{x:450,y:500,home:{x:450,y:500},angle:-Math.PI/2,cooldown:0,think:0,targetRef:null});
+  game.world.friendlies=[gunner];game.world.obstacles=[];game.world.rng=()=>.5;
+  game.world.enemies=[{id:'target',x:450,y:200,home:{x:450,y:200},r:12,health:100000,side:'enemy',nation:'british',weapon:'leeEnfield',role:'defender',stationary:true,angle:Math.PI/2,cooldown:999,ammo:10,reserve:0,think:0,step:0,suppression:0,stanceOffset:0,path:[],pathAge:0}];
+  tick(game,5);
+  assert.ok(times.length>=7&&times.length<20);
+  assert.ok(times.slice(1).some((time,i)=>time-times[i]>1.8));
+  assert.ok(times.slice(1).some((time,i)=>time-times[i]<.21));
+});
+
+test('quiet and stationary-target fixtures cannot acquire hostile WWI fire or scheduled waves',()=>{
+  for(const behavior of ['none','stationary-targets']){
+    const shots=[];
+    const game=make('trench-assault',{enemyCount:6},{onSound:kind=>{if(kind==='shot'||kind==='enemy-shot')shots.push(kind);}});
+    game.fieldTest={enemyBehavior:behavior,noObjectiveCompletion:true};
+    const initialEnemies=game.world.enemies.length;
+    const initialAmmo=game.world.friendlies.map(actor=>actor.ammo);
+    tick(game,15);
+    assert.equal(shots.length,0);assert.equal(game.world.enemies.length,initialEnemies);
+    assert.equal(game.operation.assaultReleased,false);
+    assert.deepEqual(game.world.friendlies.map(actor=>actor.ammo),initialAmmo);
+  }
 });

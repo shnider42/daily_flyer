@@ -1,6 +1,7 @@
 import { CivilianWorld, INTERWAR_MAP } from './interwar-model.mjs';
 import { CivilianRenderer } from './interwar-renderer.mjs';
 import { CivilianInput } from './civilian-input.mjs';
+import { normalizeBindings, primaryBindings, actionLabel, bindingLabel } from './control-bindings.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const human=value=>String(value||'').replaceAll('-',' ');
@@ -30,14 +31,14 @@ export class InterwarScene {
     this.$('civilian-note-button').onclick=()=>this.openNote();this.$('civilian-pause-button').onclick=()=>this.openPause();
     this.dialog.addEventListener('cancel',event=>{event.preventDefault();if(this.panelOverride==='pause')this.resume();else this.openPause();});
     this.$('civilian-panel').addEventListener('click',event=>this.panelAction(event));
-    this.setBindings(bindings);this.refresh();
+    this.setBindings(settings.keyBindings||bindings);this.refresh();
   }
   setBindings(bindings){
-    this.bindings=bindings;this.input.setBindings(bindings);
-    const key=value=>value?.replace(/^Key|^Digit/,'')||'E';
-    this.$('civilian-desktop-hint').textContent=`Move: ${['moveUp','moveLeft','moveDown','moveRight'].map(k=>key(bindings[k])).join(' ')} / arrows · ${key(bindings.interact)} interact · Click ground to walk · Esc pause`;
+    this.bindings=normalizeBindings(bindings);this.input.setBindings(bindings);
+    const first=primaryBindings(this.bindings);
+    this.$('civilian-desktop-hint').textContent=`Move: ${['moveUp','moveLeft','moveDown','moveRight'].map(k=>bindingLabel(first[k])).join(' ')} · ${actionLabel('interact',this.bindings)} interact · Click ground to walk · Esc pause`;
   }
-  setSettings(settings){this.settings=settings;this.input.setSettings(settings);this.renderer.setSettings(settings);}
+  setSettings(settings){this.settings=settings;this.input.setSettings(settings);this.renderer.setSettings(settings);if(settings.keyBindings)this.setBindings(settings.keyBindings);}
   setActive(active){
     this.active=!!active;
     if(this.active)this.lastAudioPause=null;

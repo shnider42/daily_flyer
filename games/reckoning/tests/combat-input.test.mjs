@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { InputController, stickVector, touchIntent, touchFireThresholds, smoothAimAngle } from '../public/input.mjs';
+import { normalizeBindings } from '../public/control-bindings.mjs';
 
 class Events {
   constructor(){this.listeners=new Map();this.parentNode=null;}
@@ -136,4 +137,55 @@ test('stored unbindings, conflicts and Escape survive the touch port',t=>{
   assert.equal(input.rebind('pause','KeyP').ok,true);
   env.window.emit('keydown',{code:'Escape'});assert.equal(pauses,1);
   env.window.emit('keyup',{code:'Escape'});env.window.emit('keydown',{code:'KeyP'});assert.equal(pauses,2);
+});
+
+test('both configured binding slots drive combat without leaking mutable preferences',t=>{
+  const env=environment(t),{input,canvas}=env.make();
+  input.setSettings({keyBindings:normalizeBindings({moveUp:['KeyI','KeyK'],fire:['Mouse0','Mouse3']})});
+  env.window.emit('keydown',{code:'KeyK'});assert.equal(input.sample().moveY,-1);
+  env.window.emit('keyup',{code:'KeyK'});assert.equal(input.sample().moveY,0);
+  canvas.emit('pointerdown',{pointerId:20,pointerType:'mouse',button:3,clientX:100,clientY:100});
+  assert.equal(input.sample().fire,true);env.window.emit('pointerup',{pointerId:20,pointerType:'mouse',button:3});
+  assert.equal(input.sample().fire,false);
+  const exported=input.getAllBindings();exported.fire[1]='KeyL';
+  assert.equal(input.getAllBindings().fire[1],'Mouse3');assert.equal(input.getBindings().fire,'Mouse0');
+  env.window.emit('keydown',{code:'ArrowUp'});assert.equal(input.sample().moveY,0,'explicit alternate bindings can remove the default arrow');
+});
+
+test('an alternate help binding keeps touch fire suppressed after the first input sample',t=>{
+  const env=environment(t),{input,aim}=env.make();
+  input.setSettings({keyBindings:normalizeBindings({interact:['KeyE','KeyZ']})});
+  point(aim,'pointerdown',1,300,610);point(aim,'pointermove',1,350,610);assert.equal(input.sample().fire,true);
+  env.window.emit('keydown',{code:'KeyZ'});
+  for(let i=0;i<5;i++){
+    const sampled=input.sample();assert.equal(sampled.interact,true);assert.equal(sampled.fire,false);assert.equal(sampled.sprint,false);
+  }
+  env.window.emit('keyup',{code:'KeyZ'});assert.equal(input.sample().interact,false);
+});
+
+test('mouse or touch squad-menu callbacks can disable controls without recapturing a pointer',t=>{
+  const env=environment(t);let controller,orders=0;
+  const {input,canvas,root,aim}=env.make({onOrders:()=>{orders++;controller.setEnabled(false);}});controller=input;
+  input.setSettings({keyBindings:normalizeBindings({orders:['KeyV','Mouse3']})});
+  point(aim,'pointerdown',1,300,610);point(aim,'pointermove',1,350,610);assert.equal(input.sample().fire,true);
+  canvas.emit('pointerdown',{pointerId:9,pointerType:'mouse',button:3,clientX:100,clientY:100});
+  assert.equal(orders,1);assert.equal(input.enabled,false);assert.equal(canvas.captured.size+aim.captured.size,0);
+  input.setEnabled(true);assert.equal(input.sample().fire,false);
+  const command=root.querySelectorAll('[data-action]').find(button=>button.dataset.action==='orders');
+  assert.ok(command,'touch has an explicit squad-menu control');
+  point(command,'pointerdown',10);
+  assert.equal(orders,2);assert.equal(command.captured.size,0);assert.equal(input.touchHeld.size,0);
+});
+
+test('legacy rebinding and resetting remain effective after modern preferences have been applied',t=>{
+  const env=environment(t);let exported;
+  const {input}=env.make({onChangeBindings:(_primary,all)=>{exported=all;}});
+  input.setSettings({aimSensitivity:.2,keyBindings:normalizeBindings({fire:['Mouse0','KeyZ']})});
+  assert.equal(input.settings.aimSensitivity,.2);
+  assert.ok(smoothAimAngle(0,1,.05,.2)<smoothAimAngle(0,1,.05,.3));
+  assert.equal(input.rebind('fire','KeyL').ok,true);assert.deepEqual(exported.fire,['KeyL','KeyZ']);
+  env.window.emit('keydown',{code:'KeyL'});assert.equal(input.sample().fire,true);env.window.emit('keyup',{code:'KeyL'});
+  input.resetBindings();assert.deepEqual(exported.fire,['Mouse0',null]);
+  env.window.emit('keydown',{code:'KeyL'});assert.equal(input.sample().fire,false);
+  env.window.emit('keyup',{code:'KeyL'});env.window.emit('keydown',{code:'ArrowUp'});assert.equal(input.sample().moveY,-1);
 });

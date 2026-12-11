@@ -1,8 +1,8 @@
 # The Long Reckoning
 
-A Daily Flyer historical-fiction campaign through 1918–1945. First playable campaign: 22 chapters, ten base field actions, fourteen mission variants, and an annotated source archive. This 1.5.0 preview adds a fourth optional activity: a walkable civilian district visited in 1926 and 1930. Single-player, desktop and touch. Uses a modular Canvas 2D implementation with mobile controls, camera framing and navigation rules adapted from actual CHALK 1.26.0 source.
+A Daily Flyer historical-fiction campaign through 1918–1945. Version 1.6.0 includes 22 chapters, ten base field actions, fourteen mission variants, eight optional WWII operations, eleven isolated field tests, and a sourced historical archive. Single-player, desktop and touch, built in Canvas 2D.
 
-The interwar preview is developed on `feat/reckoning-interwar-slice` and has a separate Render static site. The established `feat/the-long-reckoning` production branch remains at 1.4.0 while the user tests it. See [the neighborhood preview guide](docs/interwar-preview.md) and [the field, mobile and equipment guide](docs/field-testing-and-weapons.md). Preview 1.5.0-preview.2 adds ten directly launchable field tests, the CHALK-derived touch and camera pass, grounded casualty art, and distinct weapon handling/audio.
+This release promotes the previously separate field and interwar preview into the production game, adds full or brief story presentation, and reuses actual CHALK settings, binding, squad-command and audio patterns. The 1926/1930 neighborhood visits and established choice-dependent departure routes remain intact. See [the 1.6 release guide](docs/battlefield-release-1.6.md), [map design](docs/map-design.md), and [operation history](docs/operation-history.md).
 
 ## Run
 
@@ -33,6 +33,10 @@ The development server listens on `0.0.0.0:4178`, or the `PORT` environment vari
 - `public/scene-sound.mjs`: authored scene ambience and event cues, including the attack whistle and the Armistice silence.
 - `public/weapon-audio.mjs`: cached recorded rifle reports and mechanics, source-relative positioning, distance/cover filtering, terrain reflections and a synthesis fallback.
 - `public/audio/`: five compact CC0 recording excerpts, with source credits, exact trims, hashes and processing notes.
+- `public/settings-panel.mjs`, `public/control-bindings.mjs`: categorized functional preferences, two-slot input, migration, conflict handling and accessible tabs.
+- `public/operation-catalog.mjs`, `public/theater-worlds.mjs`, `public/battlefield.mjs`: optional sourced operations, larger authored WWII layouts, destruction, rivers/crossings, civilians and aircraft.
+- `public/visibility.mjs`: world-anchored explored ground and smoothed shading; combatant visibility still uses current LOS.
+- `public/soldier-art.mjs`: shared living/fallen uniform materials and living equipment detail.
 - `public/state.mjs`: versioned save data, choice ledger, branch flags and settings normalization.
 - `public/app.mjs`: campaign flow, journal, settings, optional activities, field HUD and pause/map UI.
 - `public/battle-hud.mjs` and `public/battle-hud.css`: concise combat cues and the compact phone HUD; full orders open in the paused mission dialog.
@@ -63,7 +67,7 @@ Three 1918 encounters establish a rifleman who gradually receives responsibility
 
 The first two maps have 31 and 33 independent friendly soldiers respectively. The player rifle has a 1.35-second firing/bolt cycle and a 3.6-second reload. Low parapets protect crouched soldiers; the field HUD identifies the current order and the state of the action. The three separated start locations also prepare the scenario geometry for future co-op; they do not implement networking.
 
-Artillery no longer reveals landing positions before impact. A centered incoming rush and a general warning communicate danger without a ground circle or crosshair. WWI actions alternate rolling bursts with quieter gaps. Most reports are distant and nondamaging; nearby hazards are capped at two, separated from each other and recent strikes, and do not select the player's current position. The revised blast has a short local flash, thrown earth, debris, dust and lingering layered smoke. Visual effects are capped at ten, with nearby effects taking priority. This adds visual ground effects, not structural environment destruction.
+Artillery no longer reveals landing positions before impact. A centered incoming rush and a general warning communicate danger without a ground circle or crosshair. WWI actions alternate rolling bursts with quieter gaps. Most reports are distant and nondamaging; nearby hazards are capped at two, separated from each other and recent strikes, and do not select the player's current position. The revised blast has a short local flash, thrown earth, debris, dust and lingering layered smoke. Visual effects are capped at ten, with nearby effects taking priority. Blast damage now also breaks eligible walls, fences, hedges and buildings. Destroyed geometry stops blocking movement and sight; rubble remains as terrain. Bridges have structural state and an alternate crossing.
 
 The first eleven chapters use short scenes in nine distinct illustrated settings, with manual navigation, restrained animation and sounds tied to specific events. The interwar chapters distinguish Versailles, the 1923 inflation, recovery and the Depression, the Nazi appointment to power, repression, rearmament, racial legislation and the 1938 pogrom. The 1935 bookshop is intact; its November 1938 counterpart carries the damage. The later war chapters distinguish a tactical success from the legitimacy of the invasion it serves and explicitly address Wehrmacht complicity.
 
@@ -75,15 +79,15 @@ The [campaign staging template](docs/campaign-staging.md) records the scene cont
 
 ## Controls and accessibility
 
-Default desktop controls: WASD move, mouse aim/fire, R reload, hold E help/interact, G smoke, Q regroup, H hold squad, C crouch, Shift sprint, M field map, J journal, Escape pause. Every action can be rebound; Escape always remains a safe way to pause. Browser shortcuts and Tab navigation remain available.
+Default desktop controls: WASD or arrows move, mouse aim/fire, R reload, hold E help/interact, G smoke, right-click send squad, T place a movement order, V squad menu, Q regroup, H hold, F assist, 1/2/3 select a soldier, B cycle soldiers, C crouch, Shift sprint, M field map, J journal, Escape pause, F3 performance display. Every action has two rebindable slots; Escape always remains a safe way to pause. Browser shortcuts and Tab navigation remain available.
 
 Mobile uses floating movement and aim sticks that start at actual touchdown. A broad aiming band precedes firing; hysteresis prevents accidental repeated threshold changes. Outer movement runs until deliberate aiming takes priority. Pads fit their half of the available screen even at large control sizes. Controls expose opacity, size, handedness and aim response. All actions also have touch buttons. Reading screens can scroll normally; gameplay owns touch gestures only while active. Story text size and motion reduction are configurable.
 
 On phone layouts, the battle header contains only the current objective/Orders button and Pause. A short contextual cue carries interaction, casualty and artillery information; condition, ammunition, squad count and smoke move to the bottom. The date, full NCO paragraph and duplicated order banner leave the live battlefield. Orders pauses the action and shows the complete instruction, current conditions and last field message, with map/journal access. Reading it preserves touch crouch while releasing held fire, movement and sprint. Safe-area padding, dynamic viewport height and canvas resize observation support Safari's changing browser chrome in portrait and landscape. A physical iPhone Safari review remains necessary for device-specific rendering and listening quality.
 
-Companions follow the player's actual travel direction in staggered positions, using CHALK's formation behavior as the reference. Mouse or touch aim does not rotate their formation. They compress in narrow passages, follow recently traversed ground around corners, and spread out again in open ground. Each observes its own visible threats, turns before firing, and watches an independent sector when idle. Hold preserves position; Regroup resumes following. A shared visible threat can still draw both companions' fire.
+Companions follow the player's actual travel direction in staggered positions, using CHALK's formation behavior as the reference. Mouse or touch aim does not rotate their formation. They compress in narrow passages, follow recently traversed ground around corners, and spread out again in open ground. Each observes its own visible threats, turns before firing, and watches an independent sector when idle. Hold preserves position; Regroup resumes following. Move orders use reachable destinations, Assist assigns a helper, and switching control preserves each existing actor’s ammunition, reload, injury and equipment. A shared visible threat can still draw both companions' fire.
 
-Difficulty is independent of the education content. Every action has a story-only route. Progress and settings are stored in this browser's local storage, with no account or telemetry. Scene positions and successful aftermaths resume where the reader left them; an interrupted combat mission restarts from its briefing. A full scene transcript, documented context and downloadable journal remain available. Chapter exploration does not overwrite the main campaign save.
+Difficulty is independent of the education content. Full story uses the staged scenes; Brief story presents concise context, field briefings and every consequential choice. Operations and Field tests open directly without earlier chapters. Every action also retains a story-only route. Progress and settings are stored in this browser's local storage, with no account or telemetry. Scene positions and successful aftermaths resume where the reader left them; an interrupted combat mission restarts from its briefing. A full scene transcript, documented context and downloadable journal remain available. Chapter exploration does not overwrite the main campaign save.
 
 ## Firearm audio
 
@@ -95,11 +99,11 @@ See [audio credits and processing](public/audio/SOURCES.md) for creator links, C
 
 ## Scope
 
-This release has the complete narrative arc in compressed form. It is a first playable game, not a complete simulation or a historical reconstruction of specific unit movements. It has no multiplayer, recorded voice acting, full infantry equipment catalog, armored-vehicle simulation or cloud saves. Geometry, rendering, mobile handling and historical interpretation should continue to be reviewed as the campaign grows.
+This release has the complete narrative arc in compressed form. It is a first playable game, not a complete simulation or a historical reconstruction of specific unit movements. It has no multiplayer networking, recorded narrative voice acting, driveable armor, full vehicle simulation or cloud saves. The 23 weapons use gameplay-tuned handling and designed sounds; eight optional fronts are fictional local actions rather than literal maps or historical unit reconstructions. Human squad commands use CHALK’s CC0 English voice bank as translated presentation. Autonomous armored support, civilian shelter/evacuation, and structural destruction are implemented. Geometry, rendering, mobile handling and historical interpretation should continue to be reviewed as the campaign grows.
 
 [A continuing squad campaign](docs/co-op-campaign.md) proposes a three-player co-op structure, including shared progress, reading readiness, character ownership and deliberately authored departure routes. It is a design proposal, not an implemented networking feature.
 
-[Campaign direction](docs/campaign-direction.md) retains the WWI lessons and future WWII requirements. Its first neighborhood slice is implemented in this preview; the larger district, other civilian assignments, networking, armor and later combat evolution remain design work.
+[Campaign direction](docs/campaign-direction.md) retains the WWI lessons and future WWII requirements. Its two-visit neighborhood slice and the first authored WWII expansion are implemented; the larger civilian district, additional assignments, networking and full vehicle simulation remain future work.
 
 ## Verification
 

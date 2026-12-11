@@ -1,6 +1,6 @@
 # Recorded weapon audio sources
 
-All five game assets derive from actual recordings published under **CC0 1.0 Universal**. The license was checked on every creator page and in the page's license link. [CC0 license](https://creativecommons.org/publicdomain/zero/1.0/). Credits are retained even though attribution is not required.
+The five firearm assets derive from actual recordings published under **CC0 1.0 Universal**. The license was checked on every creator page and in the page's license link. [CC0 license](https://creativecommons.org/publicdomain/zero/1.0/). Credits are retained even though attribution is not required. The separate human squad-voice bank is credited below.
 
 ## Historical scope
 
@@ -59,3 +59,30 @@ The `casualty-impact` cue is also synthesized: a quiet low-passed brown-noise co
 ## Review limits
 
 The creator descriptions and licenses, source and output waveforms, phrase boundaries, decoded durations, headroom and file structure were reviewed. This preparation runtime cannot receive audio for listening, so an auditory review is not claimed. Exact mechanical sub-actions are consequently described as excerpts.
+
+## Expanded weapon families
+
+The MG 08, MG 08/15, MG34, MG42, Springfield, Garand, Thompson, BAR, Lee–Enfield, Lewis, Bren, Berthier, Chauchat, Mosin, PPSh, DP, and Polish Mauser/Browning models each have an explicit playback profile in `weapon-audio.mjs`. They reuse the same recorded rifle and mechanical excerpts. These are designed palettes; **they are not authentic recordings of those weapon models**.
+
+Support weapons retain more of the rifle report's low-frequency weight than submachine guns. The MG 08 palette uses a 290 ms report; MG34 uses 190 ms; MG42 uses 125 ms with a shorter decay and reflection. Their cadence follows the combat event, so a fast MG42 burst is materially different from a slower WWI machine-gun burst. Short receiver actions finish within the supplied firing interval, including a 60 ms MG42 interval. The BAR uses a 300 ms weightier report, Thompson 210 ms with a softer high-frequency limit, Garand 760 ms, and PPSh 135 ms with a lighter, brighter onset. These lengths and processing values are sound-design choices, not historical measurements.
+
+Rifle, self-loading, submachine-gun and support-machine-gun fallback buffers are cached separately. The support fallback retains a stronger damped body; it does not use a pitched arcade laser effect. Firearm sources still share the bounded 12-event / 56-source budget.
+
+## Human squad commands reused from CHALK
+
+**Asset:** `squad-voice-bank.wav` — 598,658 bytes, mono 22,050 Hz PCM16. SHA-256: `d342c57adac9715f8e1ed842d4e4cf11e02eaf6715c09a92771179e41206042f`.
+
+**Source:** Kenney / Kenney Vleugels, *Voiceover Pack (40+ lines)*. Male performer: **Jeffrey M. Smith**, as named in the source archive's Credits.txt and the existing CHALK asset credits.
+
+- [Publisher's asset page](https://kenney.nl/assets/voiceover-pack)
+- [Creator's OpenGameArt page and script list](https://opengameart.org/content/voiceover-pack-40-lines)
+- [Original source archive](https://opengameart.org/sites/default/files/Voiceover%20Pack.zip)
+- **License:** [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/), offered on the publisher/creator page and in the archive.
+
+The bank and complete phrase catalog are copied without altering their bytes/timings from CHALK at commit `bd9645a`. CHALK's preparation uses the complete original `Male/go.ogg`, `hurry_up.ogg`, `war_go_go_go.ogg`, `hold.ogg`, `war_watch_my_back.ogg`, `war_cover_me.ogg`, `war_look_out.ogg`, `war_get_down.ogg`, `war_reloading.ogg`, `war_medic.ogg`, `war_suppressing_fire.ogg`, `war_fire_in_the_hole.ogg`, `war_target_engaged.ogg`, and `war_sniper.ogg`. Playback offsets and durations are preserved in `squad-voice-lines.mjs`. No scoring, kill-count, victory, or announcer lines are used.
+
+Processing inherited from CHALK: mono 22,050 Hz PCM16; 75 Hz high-pass and 7,600 Hz low-pass; each clip aims at RMS 0.15 with a peak ceiling of 0.68; 3 ms entrance and 12 ms exit fades; 100 ms silence between phrases. Full performances and natural speed are retained. The original reproducible preparation script is `games/chalk/tools/prepare-squad-voice.py` in the same repository's CHALK branch.
+
+These are **fictional human performances**, not field recordings, archival material, cloned voices, or synthesized speech. English is a translated presentation convention for German squad orders. The game applies local distance and obstruction filtering, with no modern squad-radio effect. Routine orders share a 30-second cooldown; individual routine performances wait 90 seconds before repetition. Urgent help and warnings have separate, shorter limits. Generic command phrases never replace authored historical or story dialogue.
+
+The five sound settings drive separate weapon/action, explosion/artillery, ambience, voice, and interface gain buses. Their short settings previews use a separate output: testing a sound while paused does not restart gameplay or its ambience schedule. Leaving settings, pausing, muting, or destroying the scene cancels preview sources.

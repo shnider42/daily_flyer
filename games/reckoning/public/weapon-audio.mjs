@@ -23,6 +23,7 @@ const REFLECTIONS={
 };
 const MAX_GROUPS=12,MAX_SOURCES=56;
 const RIFLE={action:'bolt',fallback:'rifle',cycle:.62,rate:.985,level:.73,highpass:45,cutoff:14500,reflectionLength:.48,reflectionLevel:1};
+const SUPPORT={action:'automatic',fallback:'machinegun',cycle:.13,rate:.97,level:.66,highpass:65,cutoff:12300,length:.25,reflectionLength:.18,reflectionLevel:.68,decayAt:.044,decayLevel:.28};
 const FIREARMS={
   rifle:RIFLE,
   carbine:{...RIFLE,legacyCarbine:true,fallback:'carbine',cycle:.35,rate:1.035,level:.73*.96,highpass:80,length:1.12},
@@ -30,7 +31,27 @@ const FIREARMS={
   kar98k:{...RIFLE,cycle:1.25,rate:1,highpass:55,length:1.35},
   g43:{action:'self-loading',fallback:'self-loading',cycle:.34,rate:1.015,level:.7,highpass:65,cutoff:11200,length:.92,reflectionLength:.36,reflectionLevel:.95},
   mp40:{action:'automatic',fallback:'automatic',cycle:.12,rate:1.11,level:.52,highpass:150,cutoff:6800,length:.19,reflectionLength:.13,reflectionLevel:.55,decayAt:.035,decayLevel:.24},
+  mg08:{...SUPPORT,cycle:.15,rate:.91,highpass:45,length:.29,decayAt:.058,decayLevel:.31},
+  mg0815:{...SUPPORT,cycle:.15,rate:.94,highpass:50,length:.28,decayAt:.052},
+  mg34:{...SUPPORT,cycle:.09,rate:1.005,length:.19,decayAt:.033,decayLevel:.23},
+  mg42:{...SUPPORT,cycle:.06,rate:1.085,level:.61,highpass:90,length:.125,decayAt:.022,decayLevel:.19,reflectionLength:.095,reflectionLevel:.5},
+  springfield:{...RIFLE,cycle:1.3,rate:1.012,highpass:55,length:1.32},
+  garand:{action:'self-loading',fallback:'self-loading',cycle:.32,rate:1.035,level:.71,highpass:75,cutoff:12800,length:.76,reflectionLength:.32,reflectionLevel:.92},
+  thompson:{action:'automatic',fallback:'automatic',cycle:.1,rate:.98,level:.55,highpass:120,cutoff:7400,length:.21,reflectionLength:.14,reflectionLevel:.58,decayAt:.032,decayLevel:.27},
+  bar1918:{...SUPPORT,cycle:.13,rate:.945,level:.69,length:.32,decayAt:.055,decayLevel:.3},
+  bar:{...SUPPORT,cycle:.13,rate:.96,level:.69,length:.3,decayAt:.05,decayLevel:.3},
+  leeEnfield:{...RIFLE,cycle:1.15,rate:1.025,highpass:65,length:1.24},
+  lewis:{...SUPPORT,cycle:.13,rate:.975,highpass:85,length:.27},
+  bren:{...SUPPORT,cycle:.12,rate:.985,level:.68,highpass:80,length:.26},
+  berthier:{...RIFLE,cycle:1.4,rate:.96,highpass:40,length:1.4},
+  chauchat:{...SUPPORT,cycle:.25,rate:.925,level:.69,highpass:50,length:.41,decayAt:.065,decayLevel:.35,reflectionLength:.26},
+  mosin:{...RIFLE,cycle:1.3,rate:.97,level:.76,highpass:40,length:1.45},
+  ppsh:{action:'automatic',fallback:'automatic',cycle:.075,rate:1.2,level:.5,highpass:210,cutoff:8900,length:.135,reflectionLength:.09,reflectionLevel:.48,decayAt:.022,decayLevel:.22},
+  dp27:{...SUPPORT,cycle:.12,rate:.955,level:.68,highpass:70,length:.27},
+  wz29:{...RIFLE,cycle:1.3,rate:1.005,highpass:55,length:1.32},
+  wz28:{...SUPPORT,cycle:.13,rate:.95,level:.68,length:.3},
 };
+export const FIREARM_AUDIO_PROFILES=Object.freeze(Object.fromEntries(Object.entries(FIREARMS).map(([key,profile])=>[key,Object.freeze(profile)])));
 const ACTION_PROFILE={bolt:'kar98k','self-loading':'g43',automatic:'mp40'};
 function firearm(detail){
   if(Object.hasOwn(FIREARMS,detail.weapon))return FIREARMS[detail.weapon];
@@ -38,11 +59,11 @@ function firearm(detail){
 }
 
 export class WeaponAudio {
-  constructor(context,output,{fetcher=globalThis.fetch,assets=ASSETS,random=Math.random}={}){
+  constructor(context,output,{fetcher=globalThis.fetch,assets=ASSETS,random=Math.random,fallbacks=null}={}){
     this.context=context;this.output=output;this.fetcher=fetcher;this.assets=assets;this.random=random;
     this.samples=new Map();this.groups=new Set();this.lastEvents=new Map();this.lastVariant=-1;
     this.requests=new Set();this.loading=null;this.destroyed=false;
-    this.fallback=this.createFallbacks();
+    this.fallback=fallbacks||this.createFallbacks();
   }
 
   load(){
@@ -83,7 +104,7 @@ export class WeaponAudio {
       for(let i=0;i<data.length;i++)data[i]*=scale;
       buffers[name]=buffer;
     };
-    for(const [name,body,length] of [['rifle',.066,.85],['carbine',.048,.85],['self-loading',.057,.72],['automatic',.028,.24]]){
+    for(const [name,body,length] of [['rifle',.066,.85],['carbine',.048,.85],['self-loading',.057,.72],['automatic',.028,.24],['machinegun',.055,.45]]){
       let low=0,grain=0;
       create(name,length,(t)=>{
         const noise=this.random()*2-1;low+=(noise-low)*.075;grain+=(noise-grain)*.38;
@@ -198,7 +219,7 @@ export class WeaponAudio {
     if(sound.gain<.001)return false;
     this.cancelMechanics(sourceId);
     const profile=firearm(detail),carbine=profile.legacyCarbine;
-    const cycle=clamp(finite(detail.cycleDuration,profile.cycle),profile.action==='automatic'?.07:profile.action==='self-loading'?.14:.3,3);
+    const cycle=clamp(finite(detail.cycleDuration,profile.cycle),profile.action==='automatic'?.045:profile.action==='self-loading'?.14:.3,3);
     const cycleScale=cycle/(carbine?.35:.62);
     const recordings=['shot-1','shot-2','shot-3'].map(id=>this.samples.get(id)).filter(Boolean);
     let variant=Math.floor(this.random()*recordings.length);
@@ -254,7 +275,7 @@ export class WeaponAudio {
     const sound=this.acousticContext(detail,'shot',volume);
     if(sound.gain<.001)return false;
     this.cancelMechanics(sourceId);
-    const duration=clamp(finite(detail.duration,2.3),.5,6),profile=firearm(detail),carbine=profile.legacyCarbine;
+    const duration=clamp(finite(detail.duration,2.3),.5,10),profile=firearm(detail),carbine=profile.legacyCarbine;
     const automatic=profile.action==='automatic',receiver=profile.action!=='bolt';
     const mechanicRate=carbine?1.025:automatic?1.08:receiver?1.035:1;
     const group=this.group(sound.player?2:0,sourceId),clip=this.samples.get('reload');

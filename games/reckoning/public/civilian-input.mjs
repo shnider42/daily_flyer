@@ -1,8 +1,7 @@
 /** Civilian walking and interaction. Combat controls intentionally live elsewhere. */
-import { ACTIONS } from './input.mjs';
+import { actionForToken, normalizeBindings, primaryBindings } from './control-bindings.mjs';
 
 const ACTION_IDS = new Set(['moveUp', 'moveDown', 'moveLeft', 'moveRight', 'interact', 'pause', 'journal', 'map']);
-const DEFAULTS = Object.freeze(Object.fromEntries(ACTIONS.filter(action => ACTION_IDS.has(action.id)).map(action => [action.id, action.defaultKey])));
 const ARROWS = Object.freeze({ ArrowUp: 'moveUp', ArrowDown: 'moveDown', ArrowLeft: 'moveLeft', ArrowRight: 'moveRight' });
 const RESERVED = new Set(['Tab', 'MetaLeft', 'MetaRight', 'AltLeft', 'AltRight', 'ControlLeft', 'ControlRight', 'F5', 'F11', 'F12']);
 const CALLBACKS = Object.freeze({ interact: 'onInteract', pause: 'onPause', journal: 'onJournal', map: 'onMap' });
@@ -79,7 +78,9 @@ export class CivilianInput {
   actionFor(code) {
     if (RESERVED.has(code)) return null;
     if (code === 'Escape') return 'pause';
-    return Object.keys(this.bindings).find(action => this.bindings[action] === code) || ARROWS[code] || null;
+    const action=actionForToken(code,this.multiBindings);
+    if(action)return ACTION_IDS.has(action)?action:null;
+    return this.legacyArrowFallback?ARROWS[code]||null:null;
   }
 
   keyDown(event) {
@@ -302,6 +303,7 @@ export class CivilianInput {
   }
 
   setSettings(settings = {}) {
+    if(settings.keyBindings)this.setBindings(settings.keyBindings);
     if (Number.isFinite(settings.touchOpacity)) this.settings.touchOpacity = clamp(settings.touchOpacity, 0, 1);
     if (Number.isFinite(settings.touchScale)) this.settings.touchScale = clamp(settings.touchScale, .7, 1.5);
     if (typeof settings.leftHanded === 'boolean') this.settings.leftHanded = settings.leftHanded;
@@ -316,12 +318,9 @@ export class CivilianInput {
 
   setBindings(bindings = {}) {
     this.clear();
-    this.bindings = { ...DEFAULTS };
-    for (const action of ACTION_IDS) {
-      if (!Object.hasOwn(bindings, action)) continue;
-      const code = bindings[action];
-      this.bindings[action] = typeof code === 'string' && !RESERVED.has(code) && (code !== 'Escape' || action === 'pause') ? code : null;
-    }
+    this.legacyArrowFallback=!Object.values(bindings||{}).some(Array.isArray);
+    this.multiBindings=normalizeBindings(bindings);
+    this.bindings=Object.fromEntries(Object.entries(primaryBindings(this.multiBindings)).filter(([id])=>ACTION_IDS.has(id)));
   }
 
   setAction(label = 'Interact', enabled = true) {

@@ -1,4 +1,5 @@
 /** Input for The Long Reckoning. All browser listeners are removable. */
+import { actionForToken, actionHeld, primaryBindings, normalizeBindings, createDefaultBindings, rebindControl } from './control-bindings.mjs';
 export const ACTIONS = Object.freeze([
   ['moveUp', 'Move up', 'KeyW'], ['moveDown', 'Move down', 'KeyS'],
   ['moveLeft', 'Move left', 'KeyA'], ['moveRight', 'Move right', 'KeyD'],
@@ -8,6 +9,7 @@ export const ACTIONS = Object.freeze([
   ['crouch', 'Crouch', 'KeyC'], ['sprint', 'Sprint', 'ShiftLeft'],
   ['journal', 'Journal', 'KeyJ'], ['map', 'Field map', 'KeyM'],
   ['pause', 'Pause / mission menu', 'Escape'],
+  ['orderMove','Send squad to point','Mouse2'],['orders','Squad orders','KeyV'],['cycleSoldier','Next soldier','KeyB'],['assist','Help wounded','KeyF'],['select1','Control first soldier','Digit1'],['select2','Control second soldier','Digit2'],['select3','Control third soldier','Digit3'],['fps','Performance display','F3'],
 ].map(([id, label, defaultKey]) => Object.freeze({ id, label, defaultKey })));
 
 const STORAGE_KEY = 'dfe-reckoning-controls-v1';
@@ -15,7 +17,7 @@ const DEFAULTS = Object.freeze(Object.fromEntries(ACTIONS.map(a => [a.id, a.defa
 const ACTION_IDS = new Set(ACTIONS.map(a => a.id));
 const RESERVED = new Set(['Tab', 'MetaLeft', 'MetaRight', 'AltLeft', 'AltRight', 'ControlLeft', 'ControlRight', 'F5', 'F11', 'F12']);
 const SPECIAL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'Enter', 'Escape', 'Backquote', 'Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma', 'Period', 'Slash', 'Backslash', 'CapsLock', 'Home', 'End', 'PageUp', 'PageDown', 'Insert', 'Delete']);
-const CALLBACK_ACTIONS = new Set(['pause', 'journal', 'map']);
+const CALLBACK_ACTIONS = new Set(['pause','journal','map','orderMove','orders','cycleSoldier','assist','select1','select2','select3','fps']);
 const TOUCH_TOGGLES = new Set(['crouch', 'sprint']);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const validCode = value => typeof value === 'string' && !RESERVED.has(value) &&
@@ -73,7 +75,7 @@ export function smoothAimAngle(current, target, dt = 1 / 60, sensitivity = 1) {
   if (!Number.isFinite(target)) return Number.isFinite(current) ? current : -Math.PI / 2;
   if (!Number.isFinite(current)) return target;
   const delta = Math.atan2(Math.sin(target - current), Math.cos(target - current));
-  const amount = 1 - Math.exp(-Math.max(0, finite(dt)) * 24 * clamp(finite(sensitivity) || 1, .3, 3));
+  const amount = 1 - Math.exp(-Math.max(0, finite(dt)) * 24 * clamp(finite(sensitivity) || 1, .2, 1.5));
   return current + delta * amount;
 }
 
@@ -157,11 +159,11 @@ export class InputController {
 
   actionFor(code) {
     if (code === 'Escape') return 'pause'; // Always retain a way out, even after rebinding.
-    return ACTIONS.find(a => this.bindings[a.id] === code)?.id || null;
+    return this.multiBindings?actionForToken(code,this.multiBindings):ACTIONS.find(a => this.bindings[a.id] === code)?.id || null;
   }
 
   invoke(action) {
-    const callbacks = { pause: 'onPause', journal: 'onJournal', map: 'onMap', interact: 'onInteract' };
+    const callbacks = { pause:'onPause',journal:'onJournal',map:'onMap',interact:'onInteract',orderMove:'onMoveOrder',orders:'onOrders',cycleSoldier:'onCycleSoldier',assist:'onAssist',select1:'onSelect1',select2:'onSelect2',select3:'onSelect3',fps:'onFPS' };
     if (callbacks[action]) this.options[callbacks[action]]?.();
   }
 
@@ -195,8 +197,9 @@ export class InputController {
     const code = `Mouse${event.button}`, action = this.actionFor(code);
     if (!action) return;
     event.preventDefault(); this.pointerMove(event);
+    if(action==='orderMove'){this.options.onMoveOrder?.({x:this.mouse.x,y:this.mouse.y,immediate:true});return;}
     this.held.add(code);
-    if (CALLBACK_ACTIONS.has(action)) this.invoke(action);
+    if (CALLBACK_ACTIONS.has(action)) { this.invoke(action); return; }
     else { this.pulses.add(action); if (action === 'interact') this.invoke(action); }
     try { this.canvas.setPointerCapture(event.pointerId); } catch { /* capture may already be gone */ }
   }
@@ -271,7 +274,7 @@ export class InputController {
       for (const type of ['pointerup', 'pointercancel']) this.listen(stick, type, event => { if (this.sticks[name].id === event.pointerId) this.releaseStick(name); });
     }
     const cluster = document.createElement('div'); cluster.className = 'touch-actions';
-    for (const [action, label] of [['reload', 'Reload'], ['interact', 'Help'], ['smoke', 'Smoke'], ['regroup', 'Regroup'], ['hold', 'Hold'], ['crouch', 'Crouch'], ['sprint', 'Run']]) {
+    for (const [action, label] of [['reload', 'Reload'], ['interact', 'Help'], ['smoke', 'Smoke'], ['orders', 'Squad'], ['crouch', 'Crouch'], ['sprint', 'Run']]) {
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'touch-button'; button.dataset.action = action;
       button.textContent = label;
@@ -285,6 +288,7 @@ export class InputController {
           if (this.touchToggles.has(action)) this.touchToggles.delete(action);
           else { this.touchToggles.add(action); this.touchToggles.delete(action === 'sprint' ? 'crouch' : 'sprint'); }
         } else { this.touchHeld.set(event.pointerId, action); this.trigger(action); }
+        if(!this.enabled)return; // A command may open a modal and clear every pointer inside its callback.
         try { button.setPointerCapture(event.pointerId); } catch { /* unsupported capture */ }
         this.updatePressed();
       });
@@ -323,7 +327,7 @@ export class InputController {
     const intent = touchIntent({ moveX: move.x, moveY: move.y, aimX: aim.x, aimY: aim.y,
       aimStrength: aim.id !== null ? aim.amount : 0, wasFiring: aim.firing,
       fireThreshold: this.settings.touchFireThreshold, blocked: !this.enabled });
-    const helping = this.pulses.has('interact') || [...this.touchHeld.values()].includes('interact') || this.held.has(this.bindings.interact);
+    const helping = this.pulses.has('interact') || [...this.touchHeld.values()].includes('interact') || (this.multiBindings?actionHeld('interact',this.held,this.multiBindings):this.held.has(this.bindings.interact));
     if (helping) { intent.firing = false; intent.sprint = false; }
     aim.firing = intent.firing;
     aim.element?.classList.toggle('is-aiming', intent.aiming && !intent.firing);
@@ -367,7 +371,7 @@ export class InputController {
 
   sample(dt = 1 / 60) {
     if (!this.enabled) return { moveX: 0, moveY: 0, aimX: this.mouse.x, aimY: this.mouse.y, aimActive: false, fire: false, sprint: false, crouch: false, interact: false, reload: false, smoke: false, regroup: false, hold: false, zoomDelta: 0 };
-    const active = action => this.pulses.has(action) || this.touchToggles.has(action) || [...this.touchHeld.values()].includes(action) || (!!this.bindings[action] && this.held.has(this.bindings[action]));
+    const active = action => this.pulses.has(action) || this.touchToggles.has(action) || [...this.touchHeld.values()].includes(action) || (this.multiBindings?actionHeld(action,this.held,this.multiBindings):!!this.bindings[action]&&this.held.has(this.bindings[action]));
     let moveX = (active('moveRight') ? 1 : 0) - (active('moveLeft') ? 1 : 0) + this.sticks.move.x;
     let moveY = (active('moveDown') ? 1 : 0) - (active('moveUp') ? 1 : 0) + this.sticks.move.y;
     const magnitude = Math.hypot(moveX, moveY);
@@ -407,9 +411,10 @@ export class InputController {
   }
 
   setSettings(settings = {}) {
+    if(settings.keyBindings){this.multiBindings=normalizeBindings(settings.keyBindings);this.bindings=primaryBindings(this.multiBindings);}
     if (Number.isFinite(settings.touchOpacity)) this.settings.touchOpacity = clamp(settings.touchOpacity, 0, 1);
     if (Number.isFinite(settings.touchScale)) this.settings.touchScale = clamp(settings.touchScale, .7, 1.5);
-    if (Number.isFinite(settings.aimSensitivity)) this.settings.aimSensitivity = clamp(settings.aimSensitivity, .3, 3);
+    if (Number.isFinite(settings.aimSensitivity)) this.settings.aimSensitivity = clamp(settings.aimSensitivity, .2, 1.5);
     if (Number.isFinite(settings.touchFireThreshold)) this.settings.touchFireThreshold = touchFireThresholds(settings.touchFireThreshold).start;
     if (typeof settings.leftHanded === 'boolean') this.settings.leftHanded = settings.leftHanded;
     if (typeof settings.showTouch === 'boolean') this.settings.showTouch = settings.showTouch;
@@ -422,22 +427,20 @@ export class InputController {
   }
 
   getBindings() { return { ...this.bindings }; }
+  getAllBindings() { return normalizeBindings(this.multiBindings||this.bindings); }
 
   rebind(action, code) {
-    if (!ACTION_IDS.has(action)) return { ok: false, reason: 'Unknown action.' };
-    if (code !== null && !validCode(code)) return { ok: false, reason: 'Choose a letter, number, arrow, supported key, or mouse button. Browser shortcuts remain available.' };
-    if (code === 'Escape' && action !== 'pause') return { ok: false, reason: 'Escape always opens the mission menu.' };
-    const conflict = code === null ? null : ACTIONS.find(a => a.id !== action && this.bindings[a.id] === code);
-    if (conflict) return { ok: false, conflict: conflict.id, reason: `${bindingLabel(code)} is assigned to ${conflict.label.toLowerCase()}.` };
-    this.clear(); this.bindings[action] = code; this.persistBindings();
+    const result=rebindControl(this.getAllBindings(),action,0,code);
+    if(!result.ok)return {...result,conflict:result.conflicts[0]?.action};
+    this.clear();this.multiBindings=result.bindings;this.bindings=primaryBindings(this.multiBindings);this.persistBindings();
     return { ok: true, bindings: this.getBindings() };
   }
 
-  resetBindings() { this.clear(); this.bindings = { ...DEFAULTS }; this.persistBindings(); return this.getBindings(); }
+  resetBindings() { this.clear();this.multiBindings=createDefaultBindings();this.bindings=primaryBindings(this.multiBindings);this.persistBindings();return this.getBindings(); }
 
   persistBindings() {
     try { globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(this.bindings)); } catch { /* still usable when storage is disabled */ }
-    this.options.onChangeBindings?.(this.getBindings());
+    this.options.onChangeBindings?.(this.getBindings(),this.getAllBindings());
   }
 
   destroy() {

@@ -1,11 +1,11 @@
 # Campaign direction: civilian life, readiness and the next war
 
-Status: durable direction and a provisional design proposal. The first two-visit neighborhood slice is implemented on the separate 1.5.0 preview branch; see [the preview guide](interwar-preview.md). The broader interwar district, new WWII systems and multiplayer remain future work. This document supplements [campaign staging](campaign-staging.md) and the [continuing co-op campaign](co-op-campaign.md). The current authored chapters and save decisions in [campaign.mjs](../public/campaign.mjs) remain the continuity reference.
+Status: durable direction, with the first neighborhood slice and WWII battlefield expansion implemented in 1.6.0. The latest user request authorized the WWII work and publication to production. See [the release guide](battlefield-release-1.6.md). The broader interwar district and multiplayer remain future work. This document supplements [campaign staging](campaign-staging.md) and the [continuing co-op campaign](co-op-campaign.md). The current authored chapters and save decisions in [campaign.mjs](../public/campaign.mjs) remain the continuity reference.
 
 ## What the user has established
 
 - Continue concentrating current development on WWI and the years before WWII. Preserve what these iterations teach us so later work benefits from it.
-- WWII must develop substantially beyond the WWI experience: shooting, squad responsibility, maps, visual presentation, environmental destruction, locations and tanks all need deliberate evolution. These are future design requirements, not authorization to begin that implementation in this update.
+- WWII must develop substantially beyond the WWI experience: shooting, squad responsibility, maps, visual presentation, environmental destruction, locations and tanks all need deliberate evolution. These began as future requirements; the 11 December 2026 request explicitly authorized the first implementation and live release.
 - Make the interwar period more substantial and playable, with story-driven enjoyment and an experience of civilian life. A top-down Berlin setting is an idea to explore; the city is not settled.
 - Allow missions in which danger is uncertain. The player should be attentive and prepared without knowing that every assignment will become a fight.
 - Preserve historical education and the consequences of Karl's choices. Entertainment, movement and atmosphere should support that purpose.
@@ -73,7 +73,7 @@ For co-op, the continuity belongs to the shared campaign and relationships. Civi
 | Visual and audio communication | Let effects communicate an event and its aftermath while keeping silhouettes, movement and controls readable. Preserve reduced motion, flash controls, mute and clear non-audio information. |
 | Campaign purpose | A completed military task is not a moral endorsement of the invasion it serves. Karl's competence and increasing responsibility should make the consequences of continued service more concrete. |
 
-The original direction above preceded the WWII pass. Preview 1.5.0-preview.2 now introduces a first comparison slice: distinct bolt/self-loading/automatic handling, mixed-role magazine-limited combat, and direct hedgerow/ruins/winter test scenes. Tanks, structural destruction and the larger authored WWII campaign redesign remain unimplemented. See [the field and equipment guide](field-testing-and-weapons.md).
+The original direction above preceded the WWII pass. Preview 1.5.0-preview.2 now introduces a first comparison slice: distinct bolt/self-loading/automatic handling, mixed-role magazine-limited combat, and direct hedgerow/ruins/winter test scenes. Version 1.6.0 adds structural destruction, larger authored WWII campaign layouts, optional theaters and autonomous armored support. Full armored-vehicle simulation and networking remain future work. See [the field and equipment guide](field-testing-and-weapons.md).
 
 ## Provisional mobile and hardware budgets
 

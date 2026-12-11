@@ -86,7 +86,7 @@ test('range targets and gallery bodies are visible immediately above the landsca
 
 test('WWII opponents fire bounded bursts, exhaust a magazine and pause to reload',()=>{
   const {game,sounds}=launch('ww2-ruins-contact');game.squad=[];game.world.obstacles=[];game.player.health=10000;
-  const enemy=game.world.enemies[0];Object.assign(enemy,{x:game.player.x+220,y:game.player.y,weaponClass:'automatic',ammo:2,cooldown:0,burstRemaining:0});game.world.enemies=[enemy];
+  const enemy=game.world.enemies[0];Object.assign(enemy,{x:game.player.x+220,y:game.player.y,weapon:'mp40',weaponClass:'automatic',ammo:2,cooldown:0,burstRemaining:0});game.world.enemies=[enemy];
   step(game,.5);assert.equal(enemy.ammo,0);const shots=sounds.filter(s=>s.kind==='enemy-shot').length;assert.equal(shots,2);
   assert.ok(enemy.reload>0);step(game,1);assert.equal(sounds.filter(s=>s.kind==='enemy-shot').length,shots);
   step(game,4);assert.ok(sounds.filter(s=>s.kind==='enemy-shot').length>shots);assert.ok(enemy.ammo<32);

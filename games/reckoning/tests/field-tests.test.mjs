@@ -28,7 +28,7 @@ test('all field tests have a real source mission and a menu group, without unloc
     assert.equal(scenario.options.noObjectiveCompletion, true);
     assert.ok(entry.focus.length >= 2 && entry.checks.length >= 2);
   }
-  assert.equal(ids.size, 10);
+  assert.equal(ids.size, 11);
   assert.deepEqual(CHAPTERS, campaignBefore);
 });
 
@@ -146,7 +146,7 @@ test('era loadouts prevent late equipment leaking into 1918 or the 1941 test', (
   const ww1 = FIELD_TESTS.filter(entry => entry.era === 'WWI').map(entry => getFieldTest(entry.id));
   assert.ok(ww1.every(scenario => scenario.mission.weapon === 'g98'));
   assert.deepEqual(getFieldTest('ww1-rifle-range').options.weaponChoices, ['g98']);
-  assert.deepEqual(getFieldTest('ww2-weapons-range').options.weaponChoices, ['kar98k', 'g43', 'mp40']);
+  for(const id of ['kar98k','g43','mp40','mg34','mg42','garand','thompson','bar'])assert.ok(getFieldTest('ww2-weapons-range').options.weaponChoices.includes(id));
   assert.equal(getFieldTest('ww2-winter-withdrawal').mission.weapon, 'kar98k');
   assert.deepEqual(getFieldTest('ww2-winter-withdrawal').options.weaponChoices, ['kar98k']);
   assert.ok(worldFor('ww2-winter-withdrawal').enemies.every(actor => actor.weaponClass === 'bolt'));

@@ -12,7 +12,7 @@ const SLOTS=[{lateral:-92,back:82,watch:-1.08},{lateral:102,back:126,watch:1.42}
 export class SquadBehavior {
   constructor(game,geometry){this.game=game;Object.assign(this,geometry);}
 
-  reset(){
+  reset({reposition=true}={}){
     const {player:p,world:w,squad}=this.game;
     const next=w.tasks[0]||w.route[1]||{x:p.x+1,y:p.y};
     this.heading=Math.atan2(next.y-p.y,next.x-p.x);
@@ -23,8 +23,8 @@ export class SquadBehavior {
       a.threatPoint=null;a.threatUntil=0;a.stuckTime=0;a.pathGoal=null;
       a.guardHeading=this.heading;
       const point=this.formationPoint(a,i,reserved);
-      a.x=point.x;a.y=point.y;a.formationGoal={...point};
-      a.angle=this.heading+SLOTS[i].watch;
+      if(reposition){a.x=point.x;a.y=point.y;a.angle=this.heading+SLOTS[i].watch;}
+      a.formationGoal={...point};
       reserved.push(point);
     }
   }
@@ -34,7 +34,7 @@ export class SquadBehavior {
   }
 
   clearSegment(a,b,radius=12){
-    return !this.game.world.obstacles.some(o=>this.segmentRectHit(a,b,o,radius)!==null);
+    return !this.game.world.obstacles.some(o=>o.blocksMovement!==false&&this.segmentRectHit(a,b,o,radius)!==null);
   }
 
   trailPoint(back){
@@ -154,7 +154,7 @@ export class SquadBehavior {
 
   observe(actor,index,dt,movement){
     const {world:w,time,ceasefire}=this.game;
-    const visible=w.enemies.filter(e=>e.health>0&&distance(actor,e)<360&&this.lineOfSight(w,actor,e,{cover:true}));
+    const visible=w.enemies.filter(e=>e.health>0&&distance(actor,e)<(actor.support?580:460)&&this.lineOfSight(w,actor,e,{cover:true}));
     visible.sort((a,b)=>distance(actor,a)-distance(actor,b));
     const retained=visible.find(e=>e.id===actor.targetId);
     const enemy=retained&&(!visible[0]||distance(actor,retained)<distance(actor,visible[0])+65)?retained:visible[0];
@@ -205,7 +205,21 @@ export class SquadBehavior {
         }
         const pace=(p.crouch?80:p.sprinting?178:125)*(i?1.02:.99);
         this.navigate(a,goal,pace*(distance(a,p)>220?1.18:1),dt);
+      }else if(squadMode==='move'&&this.game.squadOrder){
+        const order=this.game.squadOrder;
+        if(!a.orderGoal||a.orderSerial!==order.serial){
+          const side=i?1:-1,angle=this.heading,points=[{x:order.x-Math.sin(angle)*side*49,y:order.y+Math.cos(angle)*side*49},{x:order.x-45+i*90,y:order.y+35},{x:order.x,y:order.y+(i?35:-35)}];
+          a.orderGoal=points.find(point=>this.isWalkable(this.game.world,point.x,point.y,a.r+2))||{x:order.x,y:order.y};a.orderSerial=order.serial;
+        }
+        this.navigate(a,a.orderGoal,130,dt);
+      }else if(squadMode==='assist'&&this.game.squadOrder?.helperId===a.id){
+        const casualty=this.game.roster?.find(person=>person.id===this.game.squadOrder.targetId);
+        if(casualty&&casualty.health<=0){
+          if(distance(a,casualty)>42)this.navigate(a,casualty,125,dt);
+          else{a.following=false;casualty.reviveProgress=(casualty.reviveProgress||0)+dt;if(casualty.reviveProgress>=2.4){casualty.health=60;casualty.down=false;casualty.reviveProgress=0;this.game.callbacks.onEvent(`${a.name} has helped ${casualty.name}.`);this.game.issueSquadOrder('follow');}}
+        }
       }
+      a.moving=distance(a,before)>dt*8;
       this.separate(a,i,dt);
       this.observe(a,i,dt,{dx:a.x-before.x,dy:a.y-before.y,distance:distance(a,before)});
     }

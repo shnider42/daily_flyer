@@ -7,12 +7,14 @@ import { NarrativePlayer, narrativeMarkup } from './narrative-player.mjs';
 import { InterwarScene } from './interwar-scene.mjs';
 import { FIELD_TEST_GROUPS, FIELD_TESTS, getFieldTest } from './field-tests.mjs';
 import { WEAPON_PROFILES } from './weapons.mjs';
+import { mountSettingsPanel } from './settings-panel.mjs';
+import { OPERATIONS, OPERATION_SOURCES, getOperation, availableOperations } from './operation-catalog.mjs';
 import { compactObjective, compactFieldMessage, isSpokenOrder, battleCue } from './battle-hud.mjs';
 import { freshCampaign, readSave, writeSave, readSettings, normalizeSettings, recordDecision, completeChapter, leftService, endingAccount, SAVE_KEY, SETTINGS_KEY, readInterwarPreview, writeInterwarPreview } from './state.mjs';
 
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const sources=new Map(SOURCES.map(s=>[s.id,s]));
+const sources=new Map([...SOURCES,...OPERATION_SOURCES].map(s=>[s.id,s]));
 let storage;
 try{storage=window.localStorage}catch{storage={getItem:()=>null,setItem:()=>{throw Error('Storage unavailable')}}}
 let save=readSave(storage,CHAPTERS.length);
@@ -24,23 +26,28 @@ let screen='home',chapter=null,previewMode=false,lastResult=null,pendingBinding=
 let activityFinished=false,activityStep=0,signalIndex=0,signalPlaying=false,toastTimer,fieldTimer;
 let narrativePlayer=null;
 let interwarScene=null,lastInterwarSave=0;
-let fieldTest=null;
+let fieldTest=null,activeOperation=null,settingsPanel=null,commandPlacement=false,lastOperationIntro=null,settingsReturn=null;
+let lastDraw=0,frameSampleTime=0,frameSamples=0;
 let battleLayoutKey='';
 let recentFieldCue='',lastFieldMessage='';
 const audio=new GameAudio();
 const opening=new OpeningScene($('opening-scene'),{reducedMotion:settings.reducedMotion});
 const canvas=$('battlefield');
 const game=new CombatGame(canvas,{onHud:updateHud,onComplete:finishCombat,onEvent:fieldMessage,onSound:(kind,volume,detail)=>audio.sound(kind,volume,detail),settings});
-const input=new InputController(canvas,{touchRoot:$('touch-controls'),onPause:openPause,onJournal:()=>openJournal(),onMap:openMap,onChangeBindings:updateHints});
+const input=new InputController(canvas,{touchRoot:$('touch-controls'),onPause:openPause,onJournal:()=>openJournal(),onMap:openMap,onChangeBindings:(primary,all)=>{if(all){settings.keyBindings=all;applySettings();}updateHints();},onOrders:openSquadOrders,onMoveOrder:beginMoveOrder,onCycleSoldier:()=>switchSoldier(),onSelect1:()=>switchSoldier(0),onSelect2:()=>switchSoldier(1),onSelect3:()=>switchSoldier(2),onAssist:()=>game.issueSquadOrder('assist'),onFPS:()=>{settings.showFPS=!settings.showFPS;applySettings();}});
 
-function persist(){if(previewMode||fieldTest)return;save=state;if(!writeSave(storage,state))toast('Progress could not be saved on this device. Keep this tab open to continue.');}
+function persist(){if(previewMode||fieldTest||activeOperation)return;save=state;if(!writeSave(storage,state))toast('Progress could not be saved on this device. Keep this tab open to continue.');}
 function applySettings(){
   settings=normalizeSettings(settings);
   document.documentElement.style.setProperty('--text-scale',settings.textSize);
   document.documentElement.style.setProperty('--touch-scale',settings.touchScale);
   document.body.classList.toggle('reduced-motion',settings.reducedMotion);
   document.body.classList.toggle('force-touch',settings.showTouch);
-  input.setSettings(settings);game.setSettings(settings);audio.setVolume(settings.volume);audio.setMuted(settings.muted);
+  const touch=input.touchCapable||matchMedia('(pointer: coarse)').matches||settings.showTouch;
+  document.documentElement.style.setProperty('--hud-scale',touch?settings.mobileHudScale:settings.hudScale);
+  document.body.classList.toggle('compact-battle-hud',(touch?settings.mobileHudDetail:settings.hudDetail)==='compact');
+  $('performance-readout').hidden=!settings.showFPS;
+  input.setSettings(settings);game.setSettings(settings);audio.setVolume(settings.volume);audio.setMuted(settings.muted);audio.setMix?.(settings);
   opening.setReducedMotion(settings.reducedMotion);narrativePlayer?.setReducedMotion(settings.reducedMotion);
   interwarScene?.setSettings(settings);
   if(screen==='game')requestAnimationFrame(measureBattleLayout);
@@ -74,7 +81,7 @@ function updateActionCue(){
 }
 function unlock(){audio.pause(false);audio.unlock().catch(()=>{});audio.setVolume(settings.volume);audio.setMuted(settings.muted);}
 function showHome(){
-  closeDialog(false);unmountNarrative();game.pause(true);fieldTest=null;previewMode=false;state=save||freshCampaign();chapter=null;switchScreen('home');audio.pause(false);
+  closeDialog(false);unmountNarrative();game.pause(true);cancelMoveOrder();fieldTest=null;activeOperation=null;previewMode=false;state=save||freshCampaign();chapter=null;switchScreen('home');audio.pause(false);
   const next=save?CHAPTERS[save.chapterIndex]:null;
   $('home-actions').innerHTML=save?`<button class="menu-item menu-primary" id="continue-button">${save.finished?'Review your account':'Continue campaign'}</button>`:`<button class="menu-item menu-primary" id="begin-button">Begin campaign</button>`;
   $('save-status').hidden=!save;
@@ -83,7 +90,7 @@ function showHome(){
   $('begin-button')?.addEventListener('click',()=>newCampaign());
   $('continue-button')?.addEventListener('click',resumeCampaign);
   $('new-button').onclick=confirmNewCampaign;
-  $('interwar-preview').textContent=interwarPreview&&interwarPreview.phase!=='complete'?'Continue neighborhood preview':'Walk the neighborhood · preview';
+  $('interwar-preview').textContent=interwarPreview&&interwarPreview.phase!=='complete'?'Continue neighborhood visit':'Walk the neighborhood';
 }
 function resumeCampaign(){
   unlock();previewMode=false;state=save;
@@ -105,7 +112,7 @@ function chapterForState(base){
   return c;
 }
 function startChapter(index,explore=false){
-  fieldTest=null;unlock();closeDialog(false);game.pause(true);
+  fieldTest=null;activeOperation=null;unlock();closeDialog(false);game.pause(true);
   if(explore){previewMode=true;state=structuredClone(save||freshCampaign());state.decisions=state.decisions.filter(d=>d.chapterId!==CHAPTERS[index].id);}
   state.chapterIndex=Math.max(0,Math.min(CHAPTERS.length-1,index));state.phase='reading';chapter=chapterForState(CHAPTERS[state.chapterIndex]);
   if(!state.visited.includes(chapter.id))state.visited.push(chapter.id);
@@ -147,8 +154,9 @@ function mountNarrative(root,scenes,mode,label){
     onTranscript:openSceneTranscript,
   });
 }
-function renderChapter(){
+function renderChapter(forceFull=false){
   unmountNarrative();
+  if(settings.storyMode==='brief'&&!forceFull){renderBriefChapter();return;}
   if(!chapter.presentation){renderLegacyChapter();return;}
   switchScreen('chapter');const c=chapter,chosen=state.decisions.find(d=>d.chapterId===c.id),needsChoice=c.decision&&!chosen;
   const label=c.activity?.type==='neighborhood'?'Walk the neighborhood':c.mission?'Field briefing':c.decision?'Your response':c.activity?'Explore the scene':'Continue this chapter';
@@ -164,7 +172,8 @@ function bindChapterActions(){
   $('play-mission')?.addEventListener('click',()=>startCombat());
   $('story-route')?.addEventListener('click',()=>storyRoute());
   $('brief-settings')?.addEventListener('click',openSettings);
-  if(chapter.activity)bindActivity(chapter.activity);
+  if(chapter.activity&&$('activity'))bindActivity(chapter.activity);
+  appendOptionalOperations($('chapter-screen'));
 }
 function choose(id){
   const option=chapter.decision.options.find(o=>o.id===id);if(!option)return;
@@ -172,6 +181,7 @@ function choose(id){
   $('decision-area').innerHTML=decisionMarkup(chapter);
   if(chapter.kind==='ending'){const account=document.querySelector('.ending-account');if(account)account.innerHTML=endingAccount(state).map(p=>`<div class="scene"><p>${esc(p)}</p></div>`).join('');}
   for(const key of ['chapter-next','play-mission','story-route'])if($(key))$(key).disabled=false;
+  $('chapter-screen').querySelector('.operation-dispatches')?.remove();appendOptionalOperations($('chapter-screen'));
 }
 function briefMarkup(c,needsChoice){return `<section class="mission-brief"><p class="eyebrow">FIELD BRIEFING · ${esc(settings.difficulty.toUpperCase())} DIFFICULTY</p><h3>${esc(c.mission.title||c.title)}</h3><p>${esc(c.mission.objective||'Complete the field tasks and get your squad out.')}</p><div class="control-legend">${controlLegend()}</div><p>${esc(c.mission.enemyLabel||'Opposing combatants')} are active in this sector. ${c.mission.operation&&c.mission.squadSize===0?'You serve in the occupied line under your NCO’s orders. Nearby infantry have their own assignments. Squad commands are not available yet.':c.mission.mode==='escape'||c.mission.squadSize===0?'You are moving alone.':'Your two squadmates follow unless ordered to hold.'} Stay close to cover, follow the amber marker, and hold Help / Interact at marked tasks. There is no kill quota.</p><div class="brief-actions"><button class="button primary" id="play-mission" ${needsChoice?'disabled':''}>Enter the field <span aria-hidden="true">↗</span></button><button class="button secondary" id="story-route" ${needsChoice?'disabled':''}>Follow the story only</button></div><button class="subtle-button" id="brief-settings">Difficulty & controls</button></section>`;}
 function controlLegend(){const b=input.getBindings();if(matchMedia('(pointer: coarse)').matches||settings.showTouch)return '<span>Left stick: move</span><span>Right stick: aim; push to outer ring to fire</span><span>Help: hold to interact</span><span>Smoke: conceal movement</span>';return `<span><kbd>${esc([b.moveUp,b.moveLeft,b.moveDown,b.moveRight].map(bindingLabel).join(''))}</kbd> Move</span><span><kbd>${esc(bindingLabel(b.fire))}</kbd> Fire</span><span><kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to interact</span><span><kbd>${esc(bindingLabel(b.reload))}</kbd> Reload</span><span><kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke</span>`;}
@@ -196,7 +206,7 @@ function startInterwar(fresh=false){
   closeDialog(false);unmountNarrative();game.pause(true);input.setEnabled(false);unlock();
   const checkpoint=fresh?null:state.interwarEpisodes?.[chapter.id];
   interwarScene?.destroy();state.phase='civilian';persist();
-  interwarScene=new InterwarScene($('civilian-screen'),{settings,bindings:input.getBindings(),audio,checkpoint,
+  interwarScene=new InterwarScene($('civilian-screen'),{settings,bindings:input.getAllBindings(),audio,checkpoint,
     onSave:value=>saveInterwar(value),
     onExit:()=>finishInterwar(false),onComplete:()=>finishInterwar(true),
     onSettings:openSettings,
@@ -213,23 +223,24 @@ function storyRoute(){
   closeDialog(false);game.pause(true);finishCombat({success:true,storyOnly:true,reason:'You followed the narrative account of this action.',rescued:null,wounded:null,shotsFired:0,seconds:0,objectivesCompleted:[]});
 }
 function finishCombat(result){
+  if(activeOperation){input.setEnabled(false);game.pause(true);lastResult=result;renderOperationResult(result);return;}
   if(fieldTest){input.setEnabled(false);game.pause(true);lastResult=result;openFieldTestControls(result);return;}
   input.setEnabled(false);game.pause(true);lastResult=result;state.phase='debrief';
-  if(result.success){const record={chapterId:chapter.id,storyOnly:!!result.storyOnly,rescued:result.rescued,wounded:result.wounded,seconds:result.seconds,reason:result.reason,objectivesCompleted:result.objectivesCompleted||[]};state.encounters=state.encounters.filter(e=>e.chapterId!==chapter.id);state.encounters.push(record);}
+  if(result.success){const record={chapterId:chapter.id,storyOnly:!!result.storyOnly,rescued:result.rescued,wounded:result.wounded,civilianDeaths:result.civiliansHarmed||0,seconds:result.seconds,reason:result.reason,objectivesCompleted:result.objectivesCompleted||[]};state.encounters=state.encounters.filter(e=>e.chapterId!==chapter.id);state.encounters.push(record);}
   persist();renderDebrief(result);
 }
 function renderDebrief(result,restore=false){
   unmountNarrative();
   if(!restore){state.storyPositions||={};state.storyPositions[chapter.id+':aftermath']=0;}
-  if(result.success&&chapter.presentation){renderStagedDebrief(result);return;}
+  if(result.success&&chapter.presentation&&settings.storyMode!=='brief'){renderStagedDebrief(result);return;}
   closeDialog(false);switchScreen('debrief');const c=chapter;
-  $('debrief-screen').innerHTML=`<div class="chapter-topline"><p class="eyebrow">${esc(c.date)} · ${esc(c.location)}</p><p class="eyebrow">${result.storyOnly?'NARRATIVE ROUTE':result.success?'AFTER THE ACTION':'ACTION INTERRUPTED'}</p></div><h2 class="chapter-title">${result.success?'What remains.':'Take a breath.'}</h2><p class="chapter-deck">${esc(result.success?c.title:'You can retry the action, change its difficulty, or continue through the story.')}</p><div class="debrief-columns"><div class="debrief-copy">${result.success?(c.debrief||[c.summary]).map(p=>`<p>${esc(p)}</p>`).join(''):`<p>${esc(result.reason||'Karl was wounded before reaching the objective.')}</p><p>This failure does not determine the history of the war. It is one local encounter in a fictional life.</p>`}${result.success&&c.reflection?`<div class="reflection">${esc(c.reflection)}</div>`:''}<div class="source-links">${sourceLinks(c.sourceIds)}</div></div><aside class="report"><p class="eyebrow">LOCAL FIELD REPORT</p><dl><div><dt>Outcome</dt><dd>${result.storyOnly?'Read as narrative':result.success?'Field objective reached':'Unable to continue'}</dd></div>${result.storyOnly?'':`<div><dt>Time in the field</dt><dd>${Math.floor(result.seconds/60)}m ${result.seconds%60}s</dd></div><div><dt>People recovered</dt><dd>${result.rescued||0}</dd></div><div><dt>Squad wounded</dt><dd>${result.wounded||0}</dd></div><div><dt>Tasks completed</dt><dd>${result.objectivesCompleted?.length||0}</dd></div>`}</dl><p class="fiction-note" style="margin-top:20px">A completed military objective does not validate the war it serves. The wider events remain as documented.</p></aside></div><div class="chapter-footer"><p>${previewMode?'Exploring this chapter has not changed your campaign save.':'Your journal retains the decisions made before this action.'}</p><div class="brief-actions">${result.success?`<button class="button primary" id="debrief-next">Continue the campaign →</button>`:`<button class="button primary" id="retry-mission">Retry action ↗</button><button class="button secondary" id="failure-story">Follow the story only</button><button class="subtle-button" id="failure-settings">Change difficulty</button>`}</div></div>`;
+  $('debrief-screen').innerHTML=`<div class="chapter-topline"><p class="eyebrow">${esc(c.date)} · ${esc(c.location)}</p><p class="eyebrow">${result.storyOnly?'NARRATIVE ROUTE':result.success?'AFTER THE ACTION':'ACTION INTERRUPTED'}</p></div><h2 class="chapter-title">${result.success?'What remains.':'Take a breath.'}</h2><p class="chapter-deck">${esc(result.success?c.title:'You can retry the action, change its difficulty, or continue through the story.')}</p><div class="debrief-columns"><div class="debrief-copy">${result.success?(c.debrief||[c.summary]).map(p=>`<p>${esc(p)}</p>`).join(''):`<p>${esc(result.reason||'Karl was wounded before reaching the objective.')}</p><p>This failure does not determine the history of the war. It is one local encounter in a fictional life.</p>`}${result.success&&c.reflection?`<div class="reflection">${esc(c.reflection)}</div>`:''}<div class="source-links">${sourceLinks(c.sourceIds)}</div></div><aside class="report"><p class="eyebrow">LOCAL FIELD REPORT</p><dl><div><dt>Outcome</dt><dd>${result.storyOnly?'Read as narrative':result.success?'Field objective reached':'Unable to continue'}</dd></div>${result.storyOnly?'':`<div><dt>Time in the field</dt><dd>${Math.floor(result.seconds/60)}m ${result.seconds%60}s</dd></div><div><dt>People recovered</dt><dd>${result.rescued||0}</dd></div><div><dt>Squad wounded</dt><dd>${result.wounded||0}</dd></div><div><dt>Tasks completed</dt><dd>${result.objectivesCompleted?.length||0}</dd></div><div><dt>Civilian deaths</dt><dd>${result.civiliansHarmed||result.civilianDeaths||0}</dd></div>`}</dl><p class="fiction-note" style="margin-top:20px">A completed military objective does not validate the war it serves. The wider events remain as documented.</p></aside></div><div class="chapter-footer"><p>${previewMode?'Exploring this chapter has not changed your campaign save.':'Your journal retains the decisions made before this action.'}</p><div class="brief-actions">${result.success?`<button class="button primary" id="debrief-next">Continue the campaign →</button>`:`<button class="button primary" id="retry-mission">Retry action ↗</button><button class="button secondary" id="failure-story">Follow the story only</button><button class="subtle-button" id="failure-settings">Change difficulty</button>`}</div></div>`;
   $('debrief-next')?.addEventListener('click',advanceChapter);$('retry-mission')?.addEventListener('click',startCombat);$('failure-story')?.addEventListener('click',storyRoute);$('failure-settings')?.addEventListener('click',openSettings);
 }
 function renderStagedDebrief(result){
   closeDialog(false);unlock();switchScreen('debrief');const c=chapter;
   const scenes=[...(c.debrief||[c.summary]).map((text,index)=>({speaker:'Narrator',heading:index?'What you carry':'After the action',text,stage:'letter',cue:index?'':'paper'})),...(c.aftermath||[])];
-  const continuation=`<div class="story-field-report"><p class="eyebrow">${result.storyOnly?'NARRATIVE ROUTE':'LOCAL FIELD REPORT'}</p><h3>${esc(result.storyOnly?'The action, followed through its story.':result.reason||'Orders completed.')}</h3>${result.storyOnly?'':`<dl><div><dt>Time in the field</dt><dd>${Math.floor(result.seconds/60)}m ${result.seconds%60}s</dd></div><div><dt>People recovered</dt><dd>${result.rescued||0}</dd></div><div><dt>Tasks completed</dt><dd>${result.objectivesCompleted?.length||0}</dd></div></dl>`}${c.reflection?`<div class="reflection">${esc(c.reflection)}</div>`:''}<p class="fiction-note">These local actions and characters are fictional. A completed objective does not validate the war it serves.</p></div><div class="chapter-footer"><p>${previewMode?'Chapter exploration keeps your campaign save unchanged.':'The campaign remembers your decisions.'}</p><button class="button primary" id="debrief-next">Continue the campaign →</button></div>`;
+  const continuation=`<div class="story-field-report"><p class="eyebrow">${result.storyOnly?'NARRATIVE ROUTE':'LOCAL FIELD REPORT'}</p><h3>${esc(result.storyOnly?'The action, followed through its story.':result.reason||'Orders completed.')}</h3>${result.storyOnly?'':`<dl><div><dt>Time in the field</dt><dd>${Math.floor(result.seconds/60)}m ${result.seconds%60}s</dd></div><div><dt>People recovered</dt><dd>${result.rescued||0}</dd></div><div><dt>Tasks completed</dt><dd>${result.objectivesCompleted?.length||0}</dd></div><div><dt>Civilian deaths</dt><dd>${result.civiliansHarmed||result.civilianDeaths||0}</dd></div></dl>`}${c.reflection?`<div class="reflection">${esc(c.reflection)}</div>`:''}<p class="fiction-note">These local actions and characters are fictional. A completed objective does not validate the war it serves.</p></div><div class="chapter-footer"><p>${previewMode?'Chapter exploration keeps your campaign save unchanged.':'The campaign remembers your decisions.'}</p><button class="button primary" id="debrief-next">Continue the campaign →</button></div>`;
   $('debrief-screen').innerHTML=narrativeMarkup(c,{mode:'aftermath',continueLabel:'Field report',continuation});
   $('debrief-next').onclick=advanceChapter;mountNarrative($('debrief-screen'),scenes,'aftermath','Field report');
 }
@@ -240,7 +251,7 @@ function advanceChapter(){
   state.chapterIndex++;state.phase='reading';persist();startChapter(state.chapterIndex);
 }
 function showEnding(){
-  unmountNarrative();switchScreen('debrief');$('debrief-screen').innerHTML=`<p class="eyebrow">1945 · THE END OF THIS CAMPAIGN</p><h2 class="chapter-title">An account, not an absolution.</h2><p class="chapter-deck">The war has ended. The people affected by it do not become footnotes to Karl's change of heart.</p><div class="debrief-copy">${endingAccount(state).map(p=>`<p>${esc(p)}</p>`).join('')}</div><section class="ending-ledger"><h3>Your recorded choices</h3>${ledgerMarkup()}</section><div class="chapter-footer"><p>Historical fiction · ${CHAPTERS.length} chapters · Sources remain available in the journal.</p><div class="brief-actions"><button class="button secondary" id="end-export">Download journal</button><button class="button primary" id="end-home">Return home →</button></div></div>`;$('end-export').onclick=downloadJournal;$('end-home').onclick=showHome;
+  unmountNarrative();switchScreen('debrief');$('debrief-screen').innerHTML=`<p class="eyebrow">1945 · THE END OF THIS CAMPAIGN</p><h2 class="chapter-title">An account, not an absolution.</h2><p class="chapter-deck">The war has ended. The people affected by it do not become footnotes to Karl's change of heart.</p><div class="debrief-copy ending-account">${endingAccount(state).map(p=>`<p>${esc(p)}</p>`).join('')}</div><section class="ending-ledger"><h3>Your recorded choices</h3>${ledgerMarkup()}</section><div class="chapter-footer"><p>Historical fiction · ${CHAPTERS.length} chapters · Sources remain available in the journal.</p><div class="brief-actions"><button class="button secondary" id="end-export">Download journal</button><button class="button primary" id="end-home">Return home →</button></div></div>`;$('end-export').onclick=downloadJournal;$('end-home').onclick=showHome;
 }
 function updateHud(next){
   if(next.order&&next.order!==hud?.order||hud&&next.objective!==hud.objective)$('orders-unread').hidden=false;
@@ -251,11 +262,13 @@ function updateHud(next){
   $('hud-ammo').textContent=next.ammo;$('hud-reserve').textContent=next.unlimitedReserve?'∞':next.reserve;$('hud-reload').textContent=next.reloading?'RELOADING':next.cycling?'WORKING BOLT':next.weaponLabel||'RIFLE';
   $('bolt-cycle').hidden=!next.cycling&&!next.reloading;$('bolt-fill').style.width=Math.round(100*(next.reloading?next.reloadProgress:next.cycleProgress||0))+'%';$('hud-smoke').textContent=next.smokes;
   const total=Array.isArray(next.squad)?next.squad.length:2;const alive=Array.isArray(next.squad)?next.squad.filter(a=>!a.down).length:2;
-  $('hud-squad').textContent=total?`${alive}/${total} · ${next.squadMode==='hold'?'Holding':'Following'}`:next.operationStage?'Under orders':'Moving alone';
+  $('hud-squad').textContent=total?`${alive}/${total} · ${({hold:'Holding',follow:'Following',move:'Moving to order',assist:'Assisting'}[next.squadMode]||'Following')}`:next.operationStage?'Under orders':'Moving alone';
   $('hud-squad-count').textContent=`${alive}/${total}${next.squadMode==='hold'?' · Hold':''}`;document.querySelector('.squad-block').dataset.empty=String(!total);
   document.querySelector('.squad-block .status-label').textContent=next.operationStage&&!next.commandAvailable?'POSTING':'SQUAD';
   const commands=next.commandAvailable!==false&&total>0;
-  for(const button of $('touch-controls').querySelectorAll('[data-action="regroup"],[data-action="hold"]')){button.hidden=!commands;button.disabled=!commands;}
+  for(const button of $('touch-controls').querySelectorAll('[data-action="regroup"],[data-action="hold"],[data-action="orders"]')){button.hidden=!commands;button.disabled=!commands;}
+  $('squad-command-button').hidden=!commands;
+  $('controlled-soldier').textContent=commands?next.controlledName||'Karl':'';
   $('field-orders').hidden=!next.operationStage;
   if(next.operationStage){
     $('order-officer').textContent=next.commandAvailable?'YOUR SECTION':next.officer||'NCO ORDERS';
@@ -265,7 +278,7 @@ function updateHud(next){
   }
   updateActionCue();
 }
-function updateHints(){if(!input)return;interwarScene?.setBindings(input.getBindings());const b=input.getBindings(),commands=chapter?.mission?.squadSize!==0;$('desktop-hints').innerHTML=`<kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to help &nbsp; <kbd>${esc(bindingLabel(b.reload))}</kbd> Reload &nbsp; <kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke<br>${commands?`<kbd>${esc(bindingLabel(b.regroup))}</kbd> Regroup &nbsp; `:''}<kbd>${esc(bindingLabel(b.crouch))}</kbd> Crouch &nbsp; <kbd>${esc(bindingLabel(b.map))}</kbd> Map &nbsp; <kbd>Esc</kbd> Pause`;}
+function updateHints(){if(!input)return;interwarScene?.setBindings(input.getAllBindings());const b=input.getBindings(),commands=chapter?.mission?.squadSize!==0;$('desktop-hints').innerHTML=`<kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to help &nbsp; <kbd>${esc(bindingLabel(b.reload))}</kbd> Reload &nbsp; <kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke<br>${commands?`<kbd>${esc(bindingLabel(b.regroup))}</kbd> Regroup &nbsp; `:''}<kbd>${esc(bindingLabel(b.crouch))}</kbd> Crouch &nbsp; <kbd>${esc(bindingLabel(b.map))}</kbd> Map &nbsp; <kbd>Esc</kbd> Pause`;}
 function measureBattleLayout(){
   if(screen!=='game'||!input.enabled)return;
   const rect=canvas.getBoundingClientRect(),touch=$('touch-controls').classList.contains('has-touch');
@@ -278,15 +291,30 @@ function measureBattleLayout(){
   if(battleLayoutKey&&key!==battleLayoutKey)input.clear({preserveCrouch:true});battleLayoutKey=key;
   game.setViewLayout({touch:true,insets:{top:Math.max(58,Math.min(top,rect.height*.24)),bottom:Math.max(110,rect.bottom-controlTop+12),left:12,right:12}});
 }
-function frame(now){const dt=lastFrame?Math.min((now-lastFrame)/1000,.05):0;lastFrame=now;if(!$('overlay').open&&!document.hidden){if(screen==='game'){game.update(dt,input.sample(dt));if(screen==='game')game.render();}else if(screen==='civilian'){interwarScene?.update(dt);interwarScene?.render(dt);}else if(screen==='home')opening.render(now);else narrativePlayer?.render(now);}requestAnimationFrame(frame);}
+function frame(now){
+  const dt=lastFrame?Math.min((now-lastFrame)/1000,.05):0;lastFrame=now;
+  const interval=settings.frameLimit?1000/settings.frameLimit:0,draw=!lastDraw||!interval||now-lastDraw>=interval-.8;
+  if(!$('overlay').open&&!document.hidden){
+    if(screen==='game'){game.update(dt,input.sample(dt));if(screen==='game'&&draw)game.render();}
+    else if(screen==='civilian'){interwarScene?.update(dt);if(draw)interwarScene?.render(dt);}
+    else if(draw&&screen==='home')opening.render(now);else if(draw)narrativePlayer?.render(now);
+    if(draw){lastDraw=now;frameSamples++;}
+  }
+  if(settings.showFPS&&now-frameSampleTime>900){const fps=frameSamples*1000/Math.max(1,now-frameSampleTime);$('performance-readout').textContent=`${Math.round(fps)} FPS · Canvas 2D · ${canvas.width} × ${canvas.height}`;frameSampleTime=now;frameSamples=0;}
+  requestAnimationFrame(frame);
+}
 
 function openDialog(eyebrow,html,view){
+  settingsPanel?.destroy();settingsPanel=null;audio.stopTest?.();cancelMoveOrder();
   if(screen==='civilian'&&interwarScene){saveInterwar(interwarScene.checkpoint(),true);interwarScene.setActive(false);}
   input.setEnabled(false,{preserveCrouch:screen==='game'});game.pause(true);narrativePlayer?.setActive(false);pendingBinding=null;dialogView=view;$('dialog-eyebrow').textContent=eyebrow;$('dialog-content').innerHTML=html;
   if(!$('overlay').open)$('overlay').showModal();$('overlay').scrollTop=0;audio.pause(true);
 }
 function closeDialog(resume=true){
+  if(resume&&dialogView==='settings'&&settingsReturn){const back=settingsReturn;settingsReturn=null;back();return;}
+  if(resume&&screen==='game'&&activeOperation&&game.finished){renderOperationResult(lastResult);return;}
   if(resume&&screen==='game'&&fieldTest&&game.finished){openFieldTestControls(lastResult);return;}
+  settingsPanel?.destroy();settingsPanel=null;audio.stopTest?.();
   pendingBinding=null;dialogView='';if($('overlay').open)$('overlay').close();
   if(resume&&screen==='game'){game.pause(false);input.setEnabled(true);measureBattleLayout();audio.pause(false);canvas.focus({preventScroll:true});}
   else if(resume&&screen==='civilian'){audio.pause(false);interwarScene?.setActive(true);}
@@ -296,6 +324,7 @@ function openPause(){
   if(screen==='civilian'){interwarScene?.openPause();return;}
   if(screen!=='game')return;
   if(fieldTest){openFieldTestControls();return;}
+  if(activeOperation&&game.finished){renderOperationResult(lastResult);return;}
   openDialog('MISSION PAUSED',`<h2 id="dialog-title">${esc(chapter.title)}</h2><p class="dialog-intro">${esc(chapter.date)} · ${esc(chapter.location)}</p><p class="pause-stats">${esc(hud?.objective||chapter.mission.objective)}<br>Progress saves between chapters. Returning home restarts this action from its briefing.</p><div class="dialog-actions"><button class="button primary" id="resume-mission">Resume ↗</button><button class="button secondary" id="pause-orders">Current orders</button><button class="button secondary" id="pause-map">Field map</button><button class="button secondary" id="pause-settings">Settings</button><button class="button secondary" id="pause-journal">Journal</button></div><div class="dialog-actions"><button class="subtle-button" id="pause-story">Follow this action as story</button><button class="subtle-button" id="pause-retry">Restart action</button><button class="subtle-button" id="pause-home">Return home</button></div>`,'pause');
   $('resume-mission').onclick=()=>closeDialog();$('pause-orders').onclick=openOrders;$('pause-map').onclick=openMap;$('pause-settings').onclick=openSettings;$('pause-journal').onclick=()=>openJournal();$('pause-story').onclick=storyRoute;$('pause-retry').onclick=startCombat;$('pause-home').onclick=showHome;
 }
@@ -318,7 +347,7 @@ function openMap(){
 }
 function openFieldTests(){
   if(fieldTest)showHome();
-  openDialog('FIELD TESTS · PREVIEW',`<h2 id="dialog-title">Go straight to the part you want to test.</h2><p class="dialog-intro">Repeatable scenarios with no story prerequisite. Pause a test to reset it, switch equipment where available, or choose another. Your campaign checkpoint is kept separately.</p>${FIELD_TEST_GROUPS.map(group=>`<section class="field-test-group"><h3>${esc(group.title)}</h3><p>${esc(group.description)}</p><div class="field-test-grid">${FIELD_TESTS.filter(test=>test.group===group.id).map(test=>`<button class="field-test-card" data-field-test="${test.id}"><span class="eyebrow">${esc(test.era)} · ${test.year}</span><strong>${esc(test.title)}</strong><span>${esc(test.description)}</span><small>${test.focus.map(esc).join(' · ')}</small><b>Enter test ↗</b></button>`).join('')}</div></section>`).join('')}`,'field-tests');
+  openDialog('FIELD TESTS',`<h2 id="dialog-title">Go straight to the part you want to test.</h2><p class="dialog-intro">Repeatable scenarios with no story prerequisite. Pause a test to reset it, switch equipment where available, or choose another. Your campaign checkpoint is kept separately.</p>${FIELD_TEST_GROUPS.map(group=>`<section class="field-test-group"><h3>${esc(group.title)}</h3><p>${esc(group.description)}</p><div class="field-test-grid">${FIELD_TESTS.filter(test=>test.group===group.id).map(test=>`<button class="field-test-card" data-field-test="${test.id}"><span class="eyebrow">${esc(test.era)} · ${test.year}</span><strong>${esc(test.title)}</strong><span>${esc(test.description)}</span><small>${test.focus.map(esc).join(' · ')}</small><b>Enter test ↗</b></button>`).join('')}</div></section>`).join('')}`,'field-tests');
   for(const button of document.querySelectorAll('[data-field-test]'))button.onclick=()=>startFieldTest(button.dataset.fieldTest);
 }
 function openFieldTestIntro(id){
@@ -329,7 +358,7 @@ function openFieldTestIntro(id){
 function startFieldTest(id,weapon){
   const test=getFieldTest(id);if(!test)return;
   if(weapon&&test.options.weaponChoices?.includes(weapon))test.mission.weapon=weapon;
-  fieldTest=test;previewMode=true;state=structuredClone(save||freshCampaign());lastResult=null;
+  activeOperation=null;fieldTest=test;previewMode=true;state=structuredClone(save||freshCampaign());lastResult=null;
   chapter={id:'field-test:'+id,year:test.year,date:String(test.year),title:test.title,location:'Isolated field test',mission:test.mission};
   startCombat();
 }
@@ -337,14 +366,91 @@ function openFieldTestControls(result=null){
   if(!fieldTest)return;
   result||=game.finished?lastResult||{reason:'This test run has ended. Restart to continue.'}:null;
   const test=fieldTest,profile=game.weapon,weaponChoices=test.options.weaponChoices||[];
-  openDialog(result?'FIELD TEST INTERRUPTED':'FIELD TEST PAUSED',`<h2 id="dialog-title">${esc(test.title)}</h2><p class="dialog-intro">${esc(result?.reason||test.description)}</p><ul class="field-test-checks">${test.checks.map(item=>`<li>${esc(item)}</li>`).join('')}</ul><dl class="field-test-readout"><div><dt>Equipment</dt><dd id="field-equipment">${esc(profile.label)} · ${profile.capacity} rounds</dd></div><div><dt>Test time</dt><dd>${Math.round(game.time)} s</dd></div><div><dt>Shots fired</dt><dd>${game.stats.shotsFired}</dd></div><div><dt>Squad</dt><dd>${game.squad.filter(a=>a.health>0).length} / ${game.squad.length}</dd></div></dl>${weaponChoices.length>1?`<div class="setting-row"><label for="field-weapon">Weapon comparison<small>Refills this weapon; your position and targets stay in place.</small></label><select id="field-weapon">${weaponChoices.map(id=>`<option value="${id}" ${id===profile.id?'selected':''}>${esc(WEAPON_PROFILES[id].label)}</option>`).join('')}</select></div>`:''}<div class="setting-row"><label for="field-casualty-detail">Casualty detail<small>Full includes blood and severe blast injuries. Reduced keeps complete clothed bodies.</small></label><select id="field-casualty-detail"><option value="full" ${settings.casualtyDetail==='full'?'selected':''}>Full</option><option value="reduced" ${settings.casualtyDetail==='reduced'?'selected':''}>Reduced</option></select></div><div class="dialog-actions">${result?'':'<button class="button primary" id="test-resume">Return to test ↗</button>'}<button class="button secondary" id="test-reset">Restart same test</button>${test.options.enemyBehavior==='stationary-targets'?'<button class="button secondary" id="test-reset-targets">Reset targets</button>':''}<button class="button secondary" id="test-settings">Settings & controls</button></div><div class="dialog-actions"><button class="subtle-button" id="test-switch">Choose another test</button><button class="subtle-button" id="test-home">Return home</button></div><p class="fiction-note">Reset uses the same layout and starting conditions. This test never writes a campaign outcome.</p>`,'field-test-controls');
+  openDialog(result?'FIELD TEST INTERRUPTED':'FIELD TEST PAUSED',`<h2 id="dialog-title">${esc(test.title)}</h2><p class="dialog-intro">${esc(result?.reason||test.description)}</p><ul class="field-test-checks">${test.checks.map(item=>`<li>${esc(item)}</li>`).join('')}</ul><dl class="field-test-readout"><div><dt>Equipment</dt><dd id="field-equipment">${esc(profile.label)} · ${profile.capacity} rounds</dd></div><div><dt>Test time</dt><dd>${Math.round(game.time)} s</dd></div><div><dt>Shots fired</dt><dd>${game.stats.shotsFired}</dd></div><div><dt>Squad</dt><dd>${game.squad.filter(a=>a.health>0).length} / ${game.squad.length}</dd></div></dl>${weaponChoices.length>1?`<div class="setting-row"><label for="field-weapon">Weapon comparison<small>Refills this weapon; your position and targets stay in place.</small></label><select id="field-weapon">${weaponChoices.map(id=>`<option value="${id}" ${id===profile.id?'selected':''}>${esc(WEAPON_PROFILES[id].label)}</option>`).join('')}</select></div>`:''}<div class="setting-row"><label for="field-casualty-detail">Casualty detail<small>Full includes blood and severe blast injuries. Reduced keeps complete clothed bodies.</small></label><select id="field-casualty-detail"><option value="full" ${settings.casualtyDetail==='full'?'selected':''}>Full</option><option value="reduced" ${settings.casualtyDetail==='reduced'?'selected':''}>Reduced</option></select></div><div class="dialog-actions">${result?'':'<button class="button primary" id="test-resume">Return to test ↗</button>'}<button class="button secondary" id="test-reset">Restart same test</button>${test.options.enemyBehavior==='stationary-targets'?'<button class="button secondary" id="test-reset-targets">Reset targets</button>':''}${test.options.testCharge?'<button class="button secondary" id="test-charge">Detonate test charge</button>':''}<button class="button secondary" id="test-settings">Settings & controls</button></div><div class="dialog-actions"><button class="subtle-button" id="test-switch">Choose another test</button><button class="subtle-button" id="test-home">Return home</button></div><p class="fiction-note">Reset uses the same layout and starting conditions. This test never writes a campaign outcome.</p>`,'field-test-controls');
   $('test-resume')?.addEventListener('click',()=>closeDialog());
   $('test-reset').onclick=()=>startFieldTest(test.id,game.weapon.id);
   $('test-reset-targets')?.addEventListener('click',()=>{game.resetPracticeTargets();closeDialog();});
+  $('test-charge')?.addEventListener('click',()=>{closeDialog();game.explode({...test.options.testCharge});game.render();});
   $('test-switch').onclick=openFieldTests;$('test-home').onclick=showHome;$('test-settings').onclick=openSettings;
   $('field-weapon')?.addEventListener('change',event=>{audio.stopTransientSounds();if(game.setWeapon(event.target.value)){test.mission.weapon=event.target.value;$('field-equipment').textContent=`${game.weapon.label} · ${game.weapon.capacity} rounds`;}});
   $('field-casualty-detail').onchange=event=>{settings.casualtyDetail=event.target.value;applySettings();};
 }
+function renderBriefChapter(){
+  switchScreen('chapter');const c=chapter,chosen=state.decisions.find(d=>d.chapterId===c.id),needsChoice=c.decision&&!chosen;
+  $('chapter-screen').innerHTML=`<div class="chapter-topline"><p class="eyebrow">${esc(c.date)} · ${esc(c.location)}</p><span class="eyebrow">BRIEF STORY</span></div><h2 class="chapter-title">${esc(c.title)}</h2><p class="chapter-deck">${esc(c.summary)}</p><div id="decision-area">${decisionMarkup(c)}</div>${c.mission?briefMarkup(c,needsChoice):`${c.kind==='ending'?`<div class="debrief-copy ending-account">${endingAccount(state).map(text=>`<p>${esc(text)}</p>`).join('')}</div>`:''}${c.reflection?`<p class="reflection">${esc(c.reflection)}</p>`:''}<div class="chapter-footer"><p>Personal choices still shape the campaign.</p><button class="button primary" id="chapter-next" ${needsChoice?'disabled':''}>Continue →</button></div>`}<div class="brief-story-more"><button class="subtle-button" id="read-full-chapter">Read the full scene${c.activity?' & optional activity':''}</button><details><summary>Historical context & sources</summary>${historyPanel(c)}</details></div>`;
+  $('read-full-chapter').onclick=()=>renderChapter(true);bindChapterActions();
+}
+function appendOptionalOperations(root){
+  if(!chapter||activeOperation||root.querySelector('.operation-dispatches'))return;
+  const options=availableOperations(state.flags).filter(o=>o.anchorChapterId===chapter.id);
+  if(!options.length)return;
+  const section=document.createElement('section');section.className='operation-dispatches';
+  section.innerHTML=`<p class="eyebrow">OPTIONAL FIELD DISPATCHES</p><h3>Other field accounts</h3><p>Play these local actions, or continue Karl’s chapter. Separate viewpoints are identified below.</p>${options.map(o=>`<button class="dispatch-link" data-dispatch="${o.id}"><span><strong>${esc(o.theaterLabel)} · ${esc(o.title)}</strong><small>${esc(o.date)} · ${esc(o.viewpoint.name)}${o.viewpoint.kind==='parallel'?' · parallel account':''}</small></span><span>${state.encounters.some(e=>e.chapterId==='operation:'+o.id)?'Revisit':'Play'} ↗</span></button>`).join('')}`;
+  root.append(section);for(const button of section.querySelectorAll('[data-dispatch]'))button.onclick=()=>openOperationIntro(button.dataset.dispatch,true);
+}
+function openOperations(){
+  if(screen==='game')showHome();
+  openDialog('OPERATIONS · DIRECT PLAY',`<h2 id="dialog-title">Choose the ground.</h2><p class="dialog-intro">Every operation is available immediately. These replays keep your campaign checkpoint and choices separate. Optional dispatches also appear in the campaign where their dates and viewpoints belong.</p><div class="operation-presentation"><label for="operation-story">Campaign presentation</label><select id="operation-story"><option value="full" ${settings.storyMode==='full'?'selected':''}>Full story · scenes and field actions</option><option value="brief" ${settings.storyMode==='brief'?'selected':''}>Brief story · orders and personal choices</option></select></div><h3 class="settings-section">The opening war & Karl’s route</h3><div class="operation-list">${CHAPTERS.map((c,i)=>({c,i})).filter(({c})=>c.mission).map(({c,i})=>`<button class="operation-route" data-quick-chapter="${i}"><span>${esc(c.date)}</span><strong>${esc(c.title)}</strong><small>${esc(c.location)}</small><b>Open action ↗</b></button>`).join('')}</div><h3 class="settings-section">Wider fronts · optional accounts</h3><div class="operation-grid">${OPERATIONS.map(o=>`<button class="operation-card terrain-${esc(o.mission.terrain)}" data-operation="${o.id}"><span class="operation-card-date">${esc(o.date)}</span><span class="operation-theater">${esc(o.theaterLabel)}</span><strong>${esc(o.title)}</strong><span>${esc(o.summary)}</span><small>${esc(o.viewpoint.name)} · ${o.viewpoint.kind==='parallel'?'Parallel account':'Karl’s service route'}</small><b>Field briefing ↗</b></button>`).join('')}</div>`,'operations');
+  $('operation-story').onchange=event=>{settings.storyMode=event.target.value;applySettings();};
+  for(const button of document.querySelectorAll('[data-operation]'))button.onclick=()=>openOperationIntro(button.dataset.operation);
+  for(const button of document.querySelectorAll('[data-quick-chapter]'))button.onclick=()=>{startChapter(Number(button.dataset.quickChapter),true);if(!chapter.decision||state.decisions.some(d=>d.chapterId===chapter.id))startCombat();};
+}
+function openOperationIntro(id,linked=false){
+  const o=getOperation(id);if(!o)return;lastOperationIntro={id,linked};
+  if(linked&&!availableOperations(state.flags).some(item=>item.id===id))return;
+  const story=settings.storyMode==='full'?sceneMarkup(o.briefing):'';
+  openDialog(linked?'OPTIONAL CAMPAIGN DISPATCH':'STANDALONE OPERATION',`<p class="eyebrow">${esc(o.date)} · ${esc(o.theaterLabel)}</p><h2 id="dialog-title">${esc(o.title)}</h2><p class="dialog-intro">${esc(o.summary)}</p><div class="operation-viewpoint"><strong>${esc(o.viewpoint.name)}</strong><span>${esc(o.viewpoint.role)}${o.viewpoint.kind==='parallel'?' · a separate fictional account':''}</span></div>${story}<section class="mission-brief"><p class="eyebrow">FIELD ORDERS</p><h3>${esc(o.mission.objective)}</h3><ol>${o.mission.tasks.map(t=>`<li>${esc(t.label)}</li>`).join('')}</ol><div class="control-legend">${controlLegend()}</div><div class="dialog-actions"><button class="button primary" id="launch-operation">Enter operation ↗</button><button class="button secondary" id="operation-settings">Settings</button><button class="subtle-button" id="operation-back">${linked?'Return to chapter':'Choose another operation'}</button></div></section><details class="operation-history"><summary>Historical record & fiction</summary>${o.facts.map(f=>`<p>${esc(f.text)}</p><div class="source-links">${sourceLinks(f.sourceIds)}</div>`).join('')}<p class="fiction-note">${esc(o.fictionNote)}</p></details>`,'operation-brief');
+  $('launch-operation').onclick=()=>startOperation(id,{linked});$('operation-settings').onclick=openSettings;$('operation-back').onclick=()=>linked?closeDialog():openOperations();
+}
+function startOperation(id,{linked=false,returnContext=null}={}){
+  const o=getOperation(id);if(!o)return;
+  const context=returnContext||(linked?{state,chapter,previewMode,screen,result:lastResult}:null);
+  activeOperation={data:o,returnContext:context,recorded:false};fieldTest=null;previewMode=true;state=structuredClone(context?.state||save||freshCampaign());lastResult=null;
+  chapter={id:'operation:'+o.id,year:o.year,date:o.date,title:o.title,location:o.location,mission:o.mission};startCombat();
+}
+function renderOperationResult(result){
+  const active=activeOperation;if(!active)return;const o=active.data;game.finished=true;game.active=false;
+  if(result?.success&&active.returnContext&&!active.recorded){
+    const original=active.returnContext.state;original.encounters=original.encounters.filter(e=>e.chapterId!=='operation:'+o.id);original.encounters.push({chapterId:'operation:'+o.id,seconds:result.seconds,wounded:result.wounded,rescued:result.rescued,civilianDeaths:result.civiliansHarmed||0,reason:result.reason});active.recorded=true;
+    if(!active.returnContext.previewMode){save=original;writeSave(storage,original);}
+  }
+  openDialog(result?.success?'AFTER THE OPERATION':'OPERATION INTERRUPTED',`<h2 id="dialog-title">${esc(o.title)}</h2><p class="dialog-intro">${esc(result?.reason||'The action has ended.')}</p>${result?.success?o.debrief.map(p=>`<p>${esc(p)}</p>`).join(''):''}<dl class="field-test-readout"><div><dt>Time in the field</dt><dd>${Math.round(result?.seconds||game.time)} s</dd></div><div><dt>Tasks completed</dt><dd>${result?.objectivesCompleted?.length||0} / ${o.mission.tasks.length}</dd></div><div><dt>Civilians in shelter</dt><dd>${game.world.civilians?.filter(c=>c.status==='sheltered').length||0}</dd></div><div><dt>Civilian deaths</dt><dd>${result?.civiliansHarmed||0}</dd></div></dl><div class="dialog-actions"><button class="button primary" id="operation-done">${active.returnContext?'Return to Karl’s chapter':'Choose another operation'} →</button><button class="button secondary" id="operation-retry">Restart operation</button><button class="button secondary" id="result-settings">Settings</button><button class="subtle-button" id="operation-home">Home</button></div><div class="source-links">${sourceLinks(o.sourceIds)}</div>`,'operation-result');
+  $('operation-done').onclick=leaveOperation;$('operation-retry').onclick=()=>startOperation(o.id,{returnContext:active.returnContext});$('result-settings').onclick=openSettings;$('operation-home').onclick=showHome;
+}
+function leaveOperation(){
+  const context=activeOperation?.returnContext;activeOperation=null;game.pause(true);closeDialog(false);
+  if(!context){showHome();openOperations();return;}
+  state=context.state;chapter=context.chapter;previewMode=context.previewMode;lastResult=context.result;
+  if(context.screen==='debrief'&&lastResult)renderDebrief(lastResult,true);else renderChapter();
+}
+function openSquadOrders(){
+  if(screen!=='game'||!game.commandAvailable)return;input.clear();
+  openDialog('SQUAD · ACTION PAUSED',`<h2 id="dialog-title">Your section</h2><p class="dialog-intro">Give one clear order, or take control of another soldier. Health, equipment and ammunition stay with that person.</p><div class="squad-roster">${game.roster.map((a,i)=>`<button class="roster-soldier ${a===game.player?'selected':''}" data-soldier="${i}" ${a.health<=0?'disabled':''}><span class="eyebrow">${a===game.player?'CONTROLLING':a.health<=0?'WOUNDED':String(i+1).padStart(2,'0')}</span><strong>${esc(a.name)}</strong><span>${esc(WEAPON_PROFILES[a.weapon]?.shortLabel||a.weapon)} · ${a.ammo} rounds</span><small>Condition ${Math.max(0,Math.ceil(a.health))}</small><i style="--condition:${Math.max(0,a.health)}%"></i></button>`).join('')}</div><div class="squad-orders-grid"><button class="button secondary" data-squad-command="move">Move to a point <small>Select ground for the squad</small></button><button class="button secondary" data-squad-command="follow">Regroup <small>Follow the controlled soldier</small></button><button class="button secondary" data-squad-command="hold">Hold <small>Watch independent sectors</small></button><button class="button secondary" data-squad-command="assist">Assist <small>Send help to the wounded</small></button></div><div class="dialog-actions"><button class="button primary" id="squad-resume">Return to field</button><button class="button secondary" id="squad-map">Field map</button></div>`,'squad');
+  for(const button of document.querySelectorAll('[data-soldier]'))button.onclick=()=>switchSoldier(Number(button.dataset.soldier));
+  for(const button of document.querySelectorAll('[data-squad-command]'))button.onclick=()=>{if(button.dataset.squadCommand==='move')beginMoveOrder();else{closeDialog();input.clear();game.issueSquadOrder(button.dataset.squadCommand);}};
+  $('squad-resume').onclick=()=>closeDialog();$('squad-map').onclick=openMap;
+}
+function switchSoldier(index){
+  if(screen!=='game'||!game.commandAvailable)return;input.clear();audio.stopTransientSounds();
+  if($('overlay').open)closeDialog();cancelMoveOrder();
+  const changed=index===undefined?game.cycleSoldier():game.selectSoldier(index);
+  if(changed){input.clear();measureBattleLayout();game.render();}
+}
+function beginMoveOrder(point){
+  if(screen!=='game'||!game.commandAvailable||game.finished)return;
+  input.clear();if($('overlay').open)closeDialog();
+  if(point?.immediate){game.issueSquadOrder('move',game.screenToWorld(point.x*game.viewport.w,point.y*game.viewport.h));return;}
+  commandPlacement=true;input.setEnabled(false);game.pause(true);audio.pause(true);$('command-placement').hidden=false;canvas.classList.add('placing-command');
+}
+function cancelMoveOrder(resume=false){
+  const wasPlacing=commandPlacement;commandPlacement=false;$('command-placement').hidden=true;canvas.classList.remove('placing-command');
+  if(wasPlacing&&resume&&screen==='game'&&!$('overlay').open){input.clear();input.setEnabled(true);game.pause(false);audio.pause(false);measureBattleLayout();}
+}
+canvas.addEventListener('pointerdown',event=>{
+  if(!commandPlacement)return;event.preventDefault();event.stopImmediatePropagation();const rect=canvas.getBoundingClientRect(),point=game.screenToWorld(event.clientX-rect.left,event.clientY-rect.top);
+  cancelMoveOrder(true);game.issueSquadOrder('move',point);game.render();
+},true);
+window.addEventListener('keydown',event=>{if(commandPlacement&&event.code==='Escape'){event.preventDefault();event.stopImmediatePropagation();cancelMoveOrder(true);}},true);
 function openCampaign(){
   openDialog('1918—1945',`<h2 id="dialog-title">A life in chapters.</h2><p class="dialog-intro">${CHAPTERS.length} chapters. ${CHAPTERS.filter(c=>c.mission).length} field actions. Explore any chapter here; your main campaign save stays where you left it. Earlier decisions from your saved campaign shape exploration.</p>${ACTS.map(a=>`<section class="campaign-act"><h3>${esc(a.title)} <small class="muted">${esc(a.years||'')}</small></h3>${CHAPTERS.map((c,i)=>({c,i})).filter(({c})=>c.act===a.id).map(({c,i})=>`<button class="chapter-link" data-chapter="${i}"><span class="date">${esc(c.year||c.date)}</span><span><strong>${esc(c.title)}</strong><small>${esc(c.location)} · ${c.mission?'Field action':c.activity?'Activity & story':'Story'}</small></span><span class="complete-mark">${save?.completed.includes(c.id)?'✓':'↗'}</span></button>`).join('')}</section>`).join('')}`,'campaign');
   for(const btn of document.querySelectorAll('[data-chapter]'))btn.onclick=()=>startChapter(Number(btn.dataset.chapter),true);
@@ -357,35 +463,23 @@ function ledgerMarkup(){return state.decisions.length?state.decisions.map(d=>`<a
 function openJournal(tab='choices'){
   const visited=CHAPTERS.filter(c=>state.visited.includes(c.id));
   let body='';
-  if(tab==='sources')body=`<p class="dialog-intro">These institutions document the history behind the fictional campaign. No historical source is presented as evidence that Karl or his invented contacts existed.</p>${SOURCES.map(s=>`<article class="source-entry"><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)} ↗</a><p>${esc(s.institution)}</p></article>`).join('')}`;
+  if(tab==='sources')body=`<p class="dialog-intro">These institutions document the history behind the fictional campaign. No historical source is presented as evidence that Karl or his invented contacts existed.</p>${[...sources.values()].map(s=>`<article class="source-entry"><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)} ↗</a><p>${esc(s.institution)}</p></article>`).join('')}`;
   else if(tab==='history')body=visited.length?visited.map(c=>`<section class="campaign-act"><h3>${esc(c.date)} · ${esc(c.title)}</h3>${c.facts.map(f=>`<div class="history-fact">${esc(f.text)}<div class="source-links">${sourceLinks(f.sourceIds||c.sourceIds)}</div></div>`).join('')}</section>`).join(''):'<p class="empty-note">Historical notes from chapters you visit collect here. The full source archive is always available.</p>';
   else body=`<p class="dialog-intro">What Karl chose, and what followed. There is no score that can turn these choices into innocence.</p>${ledgerMarkup()}`;
   openDialog('FIELD JOURNAL',`<h2 id="dialog-title">What you carried.</h2><div class="journal-tabs" role="tablist" aria-label="Journal sections">${[['choices','Your choices'],['history','Historical notes'],['sources','Source archive']].map(([id,label])=>`<button role="tab" aria-selected="${tab===id}" class="${tab===id?'active':''}" data-tab="${id}">${label}</button>`).join('')}</div>${body}<div class="dialog-actions"><button class="button secondary" id="download-journal">Download journal</button><button class="button primary" id="journal-close">${screen==='game'?'Return to field':'Return'} →</button></div>`,'journal');
   for(const btn of document.querySelectorAll('[data-tab]'))btn.onclick=()=>openJournal(btn.dataset.tab);$('download-journal').onclick=downloadJournal;$('journal-close').onclick=()=>closeDialog();
 }
 function downloadJournal(){
-  const body=['THE LONG RECKONING — FIELD JOURNAL','Fictional protagonist and personal events. Historical context is sourced separately.','',...state.decisions.flatMap(d=>[`${d.date} — ${d.chapterTitle}`,d.label,d.consequence,'']),'HISTORICAL SOURCES',...SOURCES.map(s=>`${s.institution}: ${s.title}\n${s.url}`)].join('\n');
+  const body=['THE LONG RECKONING — FIELD JOURNAL','Fictional protagonist and personal events. Historical context is sourced separately.','',...state.decisions.flatMap(d=>[`${d.date} — ${d.chapterTitle}`,d.label,d.consequence,'']),'HISTORICAL SOURCES',...[...sources.values()].map(s=>`${s.institution}: ${s.title}\n${s.url}`)].join('\n');
   const url=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='the-long-reckoning-journal.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Your journal is ready to download.');
 }
 function openSettings(){
-  const range=(id,label,note,min,max,step)=>`<div class="setting-row"><label for="setting-${id}">${label}<small>${note}</small></label><div><input id="setting-${id}" data-setting="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${settings[id]}"><output id="output-${id}" class="eyebrow">${Math.round(settings[id]*100)}%</output></div></div>`;
-  const check=(id,label,note)=>`<div class="setting-row"><label for="setting-${id}">${label}<small>${note}</small></label><input id="setting-${id}" data-setting="${id}" type="checkbox" ${settings[id]?'checked':''}></div>`;
-  openDialog('SETTINGS & CONTROLS',`<h2 id="dialog-title">Make it comfortable.</h2><p class="dialog-intro">Changes save on this device. Difficulty applies when a field action starts. Every chapter can also be followed through its story.</p><div class="setting-row"><label for="setting-difficulty">Combat difficulty<small>Story is forgiving. Standard adds pressure. Veteran gives less room for mistakes.</small></label><select id="setting-difficulty" data-setting="difficulty">${['story','standard','veteran'].map(v=>`<option value="${v}" ${settings.difficulty===v?'selected':''}>${v[0].toUpperCase()+v.slice(1)}</option>`).join('')}</select></div>${range('volume','Sound volume','Recorded rifles, field ambience and distant shellfire.',0,1,.05)}${check('muted','Mute all sound','Text communicates objectives and field messages.')}${range('textSize','Reading text size','Adjust story and interface text.',.9,1.25,.05)}${check('reducedMotion','Reduce motion & flashes','Disables camera shake and hit flashes.')}<div class="setting-row"><label for="setting-casualtyDetail">Casualty detail<small>Full includes blood and severe blast injuries. Reduced keeps complete clothed bodies.</small></label><select id="setting-casualtyDetail" data-setting="casualtyDetail"><option value="full" ${settings.casualtyDetail==='full'?'selected':''}>Full</option><option value="reduced" ${settings.casualtyDetail==='reduced'?'selected':''}>Reduced</option></select></div><h3 class="settings-section">Mobile controls</h3>${range('touchOpacity','Control visibility','Low opacity keeps the battlefield visible.',.12,.9,.02)}${range('touchScale','Joystick size','Floating sticks begin wherever your thumb lands.',.7,1.35,.05)}${range('aimSensitivity','Aim response','Lower values make changes of aim more gradual.',.3,1.5,.05)}${check('leftHanded','Swap joystick sides','Movement on the right; aim and fire on the left.')}${check('showTouch','Always show touch controls','Useful for tablets and touchscreen laptops.')}<h3 class="settings-section">Keyboard & mouse</h3><p class="dialog-intro">Select a binding, then press a key or mouse button. Backspace clears it. Escape cancels and always remains available to pause. Existing assignments are not overwritten.</p><div class="bindings-grid">${ACTIONS.map(a=>`<div class="binding-row"><span>${esc(a.label)}</span><button data-binding="${a.id}">${esc(bindingLabel(input.getBindings()[a.id]))}</button></div>`).join('')}</div><p id="binding-status" class="activity-status" role="status"></p><div class="dialog-actions"><button class="button secondary" id="reset-bindings">Reset controls</button><button class="button primary" id="settings-close">Done →</button></div>`,'settings');
-  for(const el of document.querySelectorAll('[data-setting]'))el.addEventListener('input',()=>{const key=el.dataset.setting;settings[key]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value;applySettings();if($('output-'+key))$('output-'+key).textContent=Math.round(settings[key]*100)+'%';});
-  for(const btn of document.querySelectorAll('[data-binding]'))btn.onclick=()=>{pendingBinding=btn.dataset.binding;for(const other of document.querySelectorAll('[data-binding]'))other.textContent=bindingLabel(input.getBindings()[other.dataset.binding]);btn.textContent='Press a key…';$('binding-status').textContent='Waiting for '+ACTIONS.find(a=>a.id===pendingBinding).label.toLowerCase()+'.';};
-  $('reset-bindings').onclick=()=>{input.resetBindings();openSettings();};$('settings-close').onclick=()=>{closeDialog();if(screen==='chapter')renderChapter();};
-}
-function captureBinding(event){
-  if(!pendingBinding||dialogView!=='settings')return;
-  if(event.type==='pointerdown'&&(event.pointerType==='touch'||event.target.closest('#settings-close, #close-dialog, #reset-bindings')))return;
-  if(event.type==='pointerdown'&&event.target.closest('[data-binding]'))return;
-  if(event.ctrlKey||event.metaKey||event.altKey)return;
-  const code=event.type==='keydown'?event.code:'Mouse'+event.button;
-  event.preventDefault();event.stopImmediatePropagation();
-  if(code==='Escape'){pendingBinding=null;openSettings();return;}
-  const result=input.rebind(pendingBinding,code==='Backspace'?null:code);
-  if(!result.ok){$('binding-status').textContent=result.reason;return;}
-  const btn=document.querySelector(`[data-binding="${pendingBinding}"]`);if(btn)btn.textContent=bindingLabel(input.getBindings()[pendingBinding]);$('binding-status').textContent='Binding saved.';pendingBinding=null;
+  const returnIntro=dialogView==='operation-brief'?lastOperationIntro:null;settingsReturn=returnIntro?()=>openOperationIntro(returnIntro.id,returnIntro.linked):null;
+  openDialog('FIELD PREFERENCES','<h2 id="dialog-title">Settings</h2>','settings');
+  settingsPanel=mountSettingsPanel($('dialog-content'),{getSettings:()=>settings,
+    onChange:next=>{settings=next;input.clear();applySettings();updateHints();},
+    onClose:()=>{const returning=!!settingsReturn;closeDialog();if(!returning&&screen==='chapter')renderChapter();},
+    onTestAudio:bus=>audio.testBus?.(bus)});
 }
 function activityMarkup(a){if(a.type==='neighborhood')return `<section class="interwar-entry" id="activity"><p class="eyebrow">A PLAYABLE CIVILIAN CHAPTER · 1926 / 1930</p><h3>${esc(a.title)}</h3><p>${esc(a.instructions)}</p><div class="interwar-entry-actions"><button class="button primary" id="start-neighborhood">${state.interwarEpisodes?.[chapter.id]?.phase==='complete'?'Walk the visits again':state.interwarEpisodes?.[chapter.id]?'Return to your visit':'Step into the district'} →</button><button class="subtle-button" id="skip-activity">Read on without the walk</button></div><p class="activity-status" id="activity-status" role="status">${state.interwarEpisodes?.[chapter.id]?.phase==='complete'?'Both visits are recorded. Your personal choice below remains separate.':''}</p></section>`;return `<section class="activity" id="activity"><p class="eyebrow">OPTIONAL HANDS-ON CHAPTER</p><h3>${esc(a.title)}</h3><p>${esc(a.instructions)}</p><div id="activity-content"></div><p class="activity-status" id="activity-status" role="status"></p><button class="subtle-button" id="skip-activity">Read on without the activity</button></section>`;}
 function bindActivity(a){
@@ -415,11 +509,14 @@ function renderRation(a){
 $('home-link').onclick=e=>{e.preventDefault();showHome();};
 $('interwar-preview').onclick=()=>{startChapter(CHAPTERS.findIndex(c=>c.id==='years-between'),true);state.interwarEpisodes||={};if(interwarPreview&&interwarPreview.phase!=='complete')state.interwarEpisodes[chapter.id]=interwarPreview;else delete state.interwarEpisodes[chapter.id];startInterwar();};
 $('field-tests').onclick=()=>{unlock();openFieldTests();};
+$('operations-button').onclick=()=>{unlock();openOperations();};
+$('squad-command-button').onclick=openSquadOrders;
+$('cancel-command').onclick=()=>cancelMoveOrder(true);
 $('about-story').onclick=()=>{unlock();openAbout();};
 for(const btn of document.querySelectorAll('[data-open]'))btn.onclick=()=>{unlock();if(btn.dataset.open==='campaign')openCampaign();else if(btn.dataset.open==='journal')openJournal();else openSettings();};
 $('pause-button').onclick=openPause;$('orders-button').onclick=()=>fieldTest?openFieldTestControls():openOrders();$('journal-button').onclick=()=>openJournal();$('close-dialog').onclick=()=>closeDialog();
 $('overlay').addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
-window.addEventListener('keydown',captureBinding,true);$('overlay').addEventListener('pointerdown',captureBinding,true);
+
 window.addEventListener('keydown',event=>{
   if(screen!=='home'||$('overlay').open||event.ctrlKey||event.altKey||event.metaKey)return;
   if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
@@ -442,7 +539,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){audio.paus
 window.addEventListener('blur',()=>{if(['game','civilian'].includes(screen)&&!$('overlay').open)openPause();});
 window.addEventListener('error',event=>{console.error('Reckoning runtime error:',event.error||event.message);if(screen==='game'){input.setEnabled(false);game.pause(true);}else if(screen==='civilian')interwarScene?.setActive(false);toast('An error interrupted this view. Your chapter checkpoint is saved; reload to resume.');});
 applySettings();showHome();
-const directTest=new URL(window.location.href).searchParams.get('test');if(directTest&&getFieldTest(directTest))openFieldTestIntro(directTest);
+const directParams=new URL(window.location.href).searchParams,directTest=directParams.get('test'),directOperation=directParams.get('operation');if(directOperation&&getOperation(directOperation))openOperationIntro(directOperation);else if(directTest&&getFieldTest(directTest))openFieldTestIntro(directTest);
 requestAnimationFrame(frame);
 // Read-only diagnostics for smoke checks; no campaign or combat mutation API is exposed.
-window.__reckoning=Object.freeze({version:CAMPAIGN_META.version||'1.0.0',getSnapshot:()=>({screen,chapterId:chapter?.id||null,chapterIndex:state.chapterIndex,previewMode,fieldTest:fieldTest?.id||null,dialog:dialogView,flags:{...state.flags},decisionCount:state.decisions.length,completed:[...state.completed],settings:{...settings},combat:game.getSnapshot()})});
+window.__reckoning=Object.freeze({version:CAMPAIGN_META.version||'1.0.0',getSnapshot:()=>({screen,chapterId:chapter?.id||null,chapterIndex:state.chapterIndex,previewMode,fieldTest:fieldTest?.id||null,operation:activeOperation?.data.id||null,dialog:dialogView,flags:{...state.flags},decisionCount:state.decisions.length,completed:[...state.completed],settings:{...settings},combat:game.getSnapshot()})});

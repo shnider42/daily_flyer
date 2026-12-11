@@ -1,4 +1,5 @@
 /** Grounded fallen-body art. These are visual records, never damage or revival state. */
+import { uniformPalette } from './soldier-art.mjs';
 export const CASUALTY_LIMITS=Object.freeze({maxBodies:80,maxDetachedSegments:2,maxSegmentTravel:54,settleTime:.65});
 const TAU=Math.PI*2;
 const BLOOD='#4b2925',BLOOD_EDGE='#372721';
@@ -10,11 +11,7 @@ const point=(x,y)=>({x,y});
 const copy=p=>point(p.x,p.y);
 
 function colors(side,nation){
-  if(nation==='french')return {cloth:'#586c72',light:'#718087',dark:'#3e5157',leather:'#493f31',helmet:'#54686d',skin:'#9b8870'};
-  if(nation==='american')return {cloth:'#65694e',light:'#7d8060',dark:'#454b39',leather:'#403a2d',helmet:'#626a51',skin:'#a08b72'};
-  if(nation==='british')return {cloth:'#73694f',light:'#8b7e5c',dark:'#514b38',leather:'#493d2c',helmet:'#6e7055',skin:'#9f8870'};
-  return side==='enemy'?{cloth:'#706851',light:'#887d61',dark:'#4a4939',leather:'#40392e',helmet:'#646650',skin:'#99846d'}:
-    {cloth:'#626c59',light:'#79836a',dark:'#424f40',leather:'#3f3b2e',helmet:'#606d53',skin:'#a18b70'};
+  return uniformPalette(side,nation);
 }
 
 function pose(r,curled=false,variation=r){

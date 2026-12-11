@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameAudio, ARTILLERY_AUDIO_LIMIT, CASUALTY_AUDIO_LIMIT } from '../public/audio.mjs';
+import { FIREARM_AUDIO_PROFILES } from '../public/weapon-audio.mjs';
+import { WEAPON_PROFILES } from '../public/weapons.mjs';
+import { createVoiceDirector, chooseSquadLine } from '../public/squad-voice.mjs';
 
 class Param {
   constructor(value=0){this.value=value;this.events=[];}
@@ -33,7 +36,7 @@ class Context {
   createBiquadFilter(){const node=new Node('filter');node.frequency=new Param(350);node.Q=new Param(1);this.nodes.push(node);return node;}
   createStereoPanner(){const node=new Node('panner');node.pan=new Param();this.nodes.push(node);return node;}
   createDynamicsCompressor(){const node=new Node('compressor');for(const name of ['threshold','knee','ratio','attack','release'])node[name]=new Param();this.nodes.push(node);return node;}
-  async decodeAudioData(bytes){this.decodeCount++;if(!bytes.byteLength)throw Error('unsupported audio');const duration=bytes.byteLength===2?1.6:bytes.byteLength===3?1.13:1.38;const buffer=new Buffer(1,Math.ceil(duration*this.sampleRate),this.sampleRate);buffer.getChannelData(0)[0]=.72;return buffer;}
+  async decodeAudioData(bytes){this.decodeCount++;if(!bytes.byteLength)throw Error('unsupported audio');const duration=bytes.byteLength===8?14:bytes.byteLength===2?1.6:bytes.byteLength===3?1.13:1.38;const buffer=new Buffer(1,Math.ceil(duration*this.sampleRate),this.sampleRate);buffer.getChannelData(0)[0]=.72;return buffer;}
   resume(){this.events.push('resume');this.state='running';return Promise.resolve();}
   suspend(){this.state='suspended';return Promise.resolve();}
   close(){this.state='closed';return Promise.resolve();}
@@ -177,7 +180,8 @@ test('crowded firefights have bounded live sources and finished voices disconnec
   assert.ok(active.length>3&&active.length<=56,'simultaneous reports must be audible within a fixed source budget');
   for(const source of active)source.onended?.();
   assert.ok(active.every(source=>source.disconnected));
-  assert.ok(ctx.nodes.filter(node=>node.kind!=='compressor').every(node=>node.disconnected||node===audio.master),
+  const persistent=new Set([audio.master,...Object.values(audio.mixBuses)]);
+  assert.ok(ctx.nodes.filter(node=>node.kind!=='compressor').every(node=>node.disconnected||persistent.has(node)),
     'one-shot filters, gains and panners must disconnect after their last source ends');
 });
 
@@ -323,4 +327,109 @@ test('casualty cue voices remain bounded and are cleared with other combat trans
   audio.pause(false);audio.sound('casualty-impact',.35);assert.ok(audio.activeNodes.size>0);
   audio.setMuted(true);assert.equal(audio.activeNodes.size,0);
   const count=ctx.sources.length;audio.sound('casualty-impact',.35);assert.equal(ctx.sources.length,count);
+});
+
+test('the five sound settings control independent real gain buses and zero stops pending action sources',async t=>{
+  install(t);const audio=new GameAudio({fetcher:failedFetch});t.after(()=>audio.destroy());
+  audio.setMix({weaponVolume:.4,explosionVolume:.25,ambienceVolume:.6,voiceVolume:.3,uiVolume:.8});
+  await audio.unlock();const ctx=audio.context;
+  for(const [name,value] of Object.entries({weapons:.4,explosions:.25,ambience:.6,voices:.3,ui:.8})){
+    assert.equal(audio.mixBuses[name].gain.value,value);assert.equal(audio.mixBuses[name].connections[0],audio.bus);
+  }
+  audio.sound('shot',1,{sourceId:'own',isPlayer:true,weapon:'g98'});assert.ok(audio.weapons.groups.size>0);
+  audio.setMix({weaponVolume:0});assert.equal(audio.weapons.groups.size,0);
+  const count=ctx.sources.length;audio.sound('shot',1,{sourceId:'muted',isPlayer:true});assert.equal(ctx.sources.length,count);
+  audio.sound('explosion',.6);assert.ok([...audio.activeNodes].every(entry=>entry.busName==='explosions'));
+  audio.setMix({explosionVolume:0});assert.equal(audio.activeNodes.size,0);
+  audio.sound('click',.5);assert.ok([...audio.activeNodes].every(entry=>entry.busName==='ui'));
+  assert.equal(audio.mixBuses.ambience.gain.value,.6,'muting artillery and weapons must not affect ambience');
+  audio.setMix({weaponVolume:Infinity,voiceVolume:-4,uiVolume:7});
+  assert.equal(audio.levels.weapons,0);assert.equal(audio.levels.voices,0);assert.equal(audio.levels.ui,1);
+});
+
+test('a settings sound check plays through a separate output while combat remains paused',async t=>{
+  install(t);const audio=new GameAudio({fetcher:recordedFetch});t.after(()=>audio.destroy());
+  await audio.unlock();await audio.weapons.load();audio.setAmbience('trench');audio.pause(true);
+  const ctx=audio.context;assert.equal(ctx.state,'suspended');
+  assert.equal(await audio.testBus('weapons'),true);
+  assert.equal(audio.paused,true);assert.equal(audio.master.gain.value,0);assert.equal(ctx.state,'running');
+  assert.equal(audio.ambientTimer,null,'testing sound must not restart scene scheduling');
+  assert.equal(audio.previewMaster.gain.value,audio.volume*audio.levels.weapons);
+  const preview=[...audio.previewWeapons.groups].flatMap(group=>[...group.entries].map(entry=>entry.source));
+  assert.ok(preview.length>0);assert.equal(audio.weapons.groups.size,0,'the test does not borrow gameplay event state');
+  const count=ctx.sources.length;audio.sound('shot',1,{sourceId:'game'});assert.equal(ctx.sources.length,count);
+  audio.stopTest();assert.equal(audio.previewMaster,null);assert.equal(audio.previewTimer,null);assert.equal(ctx.state,'suspended');
+  assert.ok(preview.every(source=>source.stoppedNow&&source.disconnected));
+  assert.equal(audio.paused,true);
+  audio.setMix({explosionVolume:.2});assert.equal(await audio.testBus('explosions'),true);
+  assert.equal(audio.previewMaster.gain.value,audio.volume*.2);
+  assert.ok([...audio.activeNodes].every(entry=>entry.preview&&entry.busName==='explosions'));
+  audio.setMuted(true);assert.equal(audio.activeNodes.size,0);assert.equal(audio.previewTimer,null);
+  assert.equal(await audio.testBus('ui'),false);assert.equal(await audio.testBus('unknown'),false);
+});
+
+test('closing settings during voice loading cannot produce a late preview or resume combat',async t=>{
+  install(t);let finishVoice;
+  const audio=new GameAudio({fetcher:url=>url.includes('squad-voice')?new Promise(resolve=>{finishVoice=resolve;}):failedFetch()});
+  t.after(()=>audio.destroy());await audio.unlock();audio.pause(true);
+  const preview=audio.testBus('voices');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(typeof finishVoice,'function');audio.stopTest();
+  finishVoice({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)});
+  assert.equal(await preview,false);assert.equal(audio.voices.active.size,0);assert.equal(audio.previewMaster,null);
+  assert.equal(audio.paused,true);assert.equal(audio.context.state,'suspended');
+});
+
+test('human squad orders load once, retain natural speed and stop on pause or mute',async t=>{
+  install(t);let voiceFetches=0;
+  const audio=new GameAudio({fetcher:async url=>{if(url.includes('squad-voice')){voiceFetches++;return{ok:true,arrayBuffer:async()=>new ArrayBuffer(8)};}return recordedFetch(url);}});
+  t.after(()=>audio.destroy());await audio.unlock();const ctx=audio.context;
+  assert.equal(voiceFetches,0,'speech loads when used rather than blocking the first frame');
+  audio.sound('squad-order',.8,{command:'move'});await audio.voices.load();await Promise.resolve();
+  assert.equal(voiceFetches,1);assert.equal(audio.voices.active.size,1);
+  const [first]=audio.voices.active;assert.equal(first.source.playbackRate.value,1);assert.equal(first.lineId,'go');
+  for(let i=0;i<80;i++)audio.sound('squad-order',.8,{command:i%2?'hold':'move'});
+  assert.equal(audio.voices.active.size,1,'repeated clicks do not stack shouted orders');
+  audio.pause(true);assert.equal(audio.voices.active.size,0);assert.equal(first.source.stoppedNow,true);
+  audio.pause(false);ctx.currentTime=35;audio.sound('squad-order',.8,{command:'hold'});
+  assert.equal(audio.voices.active.size,1);audio.setMix({voiceVolume:0});assert.equal(audio.voices.active.size,0);
+  audio.sound('squad-select',.5);assert.ok(audio.activeNodes.size>0,'a quiet selection cue belongs to UI, independently of voices');
+  audio.setMuted(true);assert.equal(audio.activeNodes.size,0);assert.equal(voiceFetches,1);
+});
+
+test('speech scheduling varies complete phrases and prevents routine orders drowning out urgent help',()=>{
+  const director=createVoiceDirector();
+  const first=chooseSquadLine(director,'move',0);assert.equal(first.line.id,'go');
+  assert.equal(chooseSquadLine(director,'hold',1),null);
+  assert.equal(chooseSquadLine(director,'hold',6),null,'routine orders share a cooldown');
+  const help=chooseSquadLine(director,'assist',7);assert.equal(help.line.id,'medic');assert.equal(help.priority,3);
+  const second=chooseSquadLine(director,'move',31);assert.notEqual(second.line.id,first.line.id);
+  assert.equal(chooseSquadLine(director,'invented-story-dialogue',40),null);
+});
+
+test('all national weapons have designed report profiles and machine gun receiver motion fits actual cadence',async t=>{
+  install(t);const audio=new GameAudio({fetcher:recordedFetch,random:()=>.5});t.after(()=>audio.destroy());
+  await audio.unlock();await audio.weapons.load();const ctx=audio.context;
+  for(const [id,weapon] of Object.entries(WEAPON_PROFILES)){
+    assert.ok(FIREARM_AUDIO_PROFILES[id],`${id} must not silently inherit a manual rifle sound`);
+    assert.equal(FIREARM_AUDIO_PROFILES[id].action,weapon.action);
+  }
+  const reports={};
+  for(const id of ['mg08','mg34','mg42','thompson','bar','garand']){
+    const start=ctx.sources.length,weapon=WEAPON_PROFILES[id];
+    audio.sound('shot',1,{sourceId:id,isPlayer:true,weapon:id,cycleDuration:weapon.interval});
+    reports[id]=ctx.sources[start];
+    const mechanism=ctx.sources.slice(start).filter(source=>source.buffer===audio.weapons.samples.get('bolt'));
+    assert.ok(mechanism.every(source=>source.scheduledStop<weapon.interval),`${id} receiver finishes inside its firing interval`);
+  }
+  const duration=source=>source.playDuration/source.playbackRate.value;
+  assert.ok(duration(reports.mg42)<duration(reports.mg34));assert.ok(duration(reports.mg34)<duration(reports.mg08));
+  assert.ok(duration(reports.thompson)<duration(reports.bar));assert.ok(duration(reports.garand)>.7);
+  audio.stopTransientSounds();
+  for(let i=0;i<90;i++){
+    ctx.currentTime=2+i*.06;
+    audio.sound('shot',1,{sourceId:'fast-mg',isPlayer:true,weapon:'mg42',cycleDuration:.06});
+    assert.ok(audio.weapons.groups.size<=12);
+    assert.ok([...audio.weapons.groups].reduce((sum,group)=>sum+group.entries.size,0)<=56);
+  }
+  audio.pause(true);assert.equal(audio.weapons.groups.size,0);
 });

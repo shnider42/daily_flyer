@@ -2,6 +2,7 @@
  * These maps use firing steps, crossing gaps and independent line infantry;
  * the first two operations deliberately grant no player squad authority.
  */
+import {actorWeapon,selectActorWeapon,WEAPON_PROFILES} from './weapons.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const angleDifference=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -10,10 +11,12 @@ export const WW1_OPERATIONS=new Set(['trench-defense','trench-assault','village-
 const LANES=[420,1080,1740];
 
 function soldier(rng,id,x,y,side,extra={}){
+  const nation=extra.nation||(side==='enemy'?'british':'german');
+  const profile=WEAPON_PROFILES[extra.weapon]||selectActorWeapon({}, {year:1918,nation,role:extra.support?'support':'rifleman'});
   return {id,x,y,home:{x,y},r:12,health:side==='enemy'?105:85,angle:side==='enemy'?Math.PI/2:-Math.PI/2,
-    cooldown:.7+rng()*2,ammo:5,reload:0,alert:0,seen:false,path:[],pathAge:0,suppression:0,
+    cooldown:.7+rng()*2,ammo:profile.capacity,reserve:profile.reserve,reload:0,recoil:0,burstRemaining:0,alert:0,seen:false,path:[],pathAge:0,suppression:0,
     side,step:rng()*10,down:false,reviveProgress:0,think:rng()*.5,stanceOffset:rng()*TAU,
-    weapon:'rifle',fieldInfantry:true,...extra};
+    nation,year:1918,weapon:profile.id,support:!!profile.support,fieldInfantry:true,...extra};
 }
 function cover(world,x,y,w,h,extra={}){
   world.obstacles.push({x,y,w,h,type:'sandbag',opaque:false,low:true,seed:world.rng(),...extra});
@@ -52,9 +55,10 @@ export function generateWW1World(mission,rng,palette){
       cover(world,x,y,90,25);world.landmarks.push({x:x+45,y:y+45,label:'',type:'shellhole'});
     }
     for(let i=0;i<30;i++){
-      const x=148+i*64,y=homeY+([655,1335].some(t=>x>t-15&&x<t+39)?34:i%3===0?32:-20),lane=LANES.reduce((a,b)=>Math.abs(a-x)<Math.abs(b-x)?a:b);
+      const support=i===4||i===25;
+      const x=148+i*64,y=homeY+(support?-38:[655,1335].some(t=>x>t-15&&x<t+39)?34:i%3===0?32:-20),lane=LANES.reduce((a,b)=>Math.abs(a-x)<Math.abs(b-x)?a:b);
       const named=!assault&&i===6?{id:'jakob',name:'Jakob Stein',storyProtected:true}:!assault&&i===22?{id:'ernst',name:'Ernst',storyProtected:true}:{};
-      world.friendlies.push(soldier(rng,`line-${i}`,x,y,'ally',{lane,role:i%9===0?'runner':'rifleman',...named}));
+      world.friendlies.push(soldier(rng,`line-${i}`,x,y,'ally',{lane,role:support?'gunner':i%9===0?'runner':'rifleman',...(support?{weapon:'mg0815',support:true,stationary:true,firingDirection:-Math.PI/2,firingArc:1.1}:{}),...named}));
     }
     world.friendlies.push(soldier(rng,'weber',1160,homeY+22,'ally',{name:'Feldwebel Weber',role:'officer',storyProtected:true}));
     if(assault){
@@ -66,8 +70,10 @@ export function generateWW1World(mission,rng,palette){
         task('rendezvous','Meet Jakob and Ernst at the captured telephone',1190,390,1.2)];
       world.landmarks.push({x:1190,y:390,label:'RENDEZVOUS',type:'telephone'});
       if(mission.enemyCount!==0)for(let i=0;i<17;i++){
-        const x=165+i*112;world.enemies.push(soldier(rng,`defender-${i}`,x,408+(i%2)*20,'enemy',{
-          nation:i%3===0?'british':'french',role:'defender',lane:LANES.reduce((a,b)=>Math.abs(a-x)<Math.abs(b-x)?a:b)}));
+        const x=165+i*112,nation=i%3===0?'british':'french',support=i===4||i===12;
+        world.enemies.push(soldier(rng,`defender-${i}`,x,408+(i%2)*20,'enemy',{
+          nation,role:'defender',lane:LANES.reduce((a,b)=>Math.abs(a-x)<Math.abs(b-x)?a:b),
+          ...(support?{weapon:nation==='british'?'lewis':'chauchat',support:true,stationary:true,firingDirection:Math.PI/2,firingArc:1.1}:{})}));
       }
     }else{
       world.tasks=[task('hold','Hold the trench under Weber’s orders',1008,910,82,{radius:1000}),
@@ -85,7 +91,9 @@ export function generateWW1World(mission,rng,palette){
       {x:615,y:1020,label:'AID POST',type:'aid'});
     for(let i=0;i<14;i++){
       const x=740+(i%7)*110,y=735+Math.floor(i/7)*90;
-      world.friendlies.push(soldier(rng,`village-${i}`,x,y,'ally',{role:'rifleman',lane:x}));
+      const support=i===1;
+      world.friendlies.push(soldier(rng,`village-${i}`,x,y,'ally',{role:support?'gunner':'rifleman',lane:x,
+        ...(support?{weapon:'mg0815',support:true,stationary:true,firingDirection:-Math.PI/2,firingArc:1.1}:{})}));
     }
     world.friendlies.push(soldier(rng,'weber',1140,1010,'ally',{name:'Feldwebel Weber',role:'officer',storyProtected:true}));
     world.tasks=[task('reach','Bring Jakob and Ernst to the square',1080,780,.4),
@@ -127,15 +135,20 @@ export class WW1Operation {
       let x,y;
       if(town){x=index===1?(i%2?1390:770):875+i*47;y=index===1?470+(i%3)*40:410-(i%2)*50;}
       else{x=210+i*171+(index%2?35:0);y=440-(i%3)*65;}
+      const nation=town?'american':index===1?'french':'british',support=i===(town?4:5);
+      // A gun covers an attack from a fixed local position; its whole crew does
+      // not sprint toward the player with the same trigger held down.
+      if(support&&!town)y=w.trenches[1].center+30;
       const lane=LANES.reduce((a,b)=>Math.abs(a-x)<Math.abs(b-x)?a:b);
-      w.enemies.push(soldier(w.rng,`wave-${index}-${i}`,x,y,'enemy',{role:'attacker',lane,nation:town?'american':index===1?'french':'british',wave:index}));
+      w.enemies.push(soldier(w.rng,`wave-${index}-${i}`,x,y,'enemy',{role:support?'gunner':'attacker',lane,nation,wave:index,
+        ...(support?{weapon:town?'bar1918':nation==='british'?'lewis':'chauchat',support:true,stationary:true,firingDirection:Math.PI/2,firingArc:1.15}:{})}));
     }
   }
   phaseAt(time,boundaries){return boundaries.reduce((phase,at)=>phase+(time>=at?1:0),-1);}
   update(dt){
     const g=this.game,w=g.world;
     if(g.ceasefire)return;
-    if(g.fieldTest?.enemyBehavior==='none'){this.stage='artillery observation';this.updateInfantry(dt);return;}
+    if(['none','stationary-targets'].includes(g.fieldTest?.enemyBehavior)){this.stage=g.fieldTest.enemyBehavior==='none'?'artillery observation':'range';this.updateInfantry(dt);return;}
     if(this.kind==='trench-defense'){
       const phase=this.phaseAt(g.time,[0,7,30,55,82]);
       if(phase!==this.phase){this.phase=phase;
@@ -176,6 +189,7 @@ export class WW1Operation {
   friendlyGoal(actor){
     const g=this.game;
     if(actor.role==='officer')return actor.home;
+    if(actor.stationary&&!this.relieved&&g.taskIndex<3)return actor.home;
     if(this.kind==='trench-assault'&&this.assaultReleased){
       if(g.taskIndex>=3||this.relieved){
         if(actor.role==='companion')return{x:actor.id==='jakob'?1150:1240,y:405};
@@ -192,40 +206,63 @@ export class WW1Operation {
   enemyGoal(actor){
     const town=this.kind==='village-command';
     if(this.relieved&&this.kind!=='village-command')return{x:actor.lane,y:town?100:150};
+    if(actor.stationary)return actor.home;
     if(actor.role==='defender')return actor.home;
     if(town)return{x:clamp(actor.x,800,1360),y:actor.y<620?650:795};
     return{x:actor.lane,y:actor.y<780?785:880};
   }
   updateInfantry(dt){
     const g=this.game,w=g.world,friendlies=w.friendlies,targets=[g.player,...g.squad,...friendlies];
+    if(g.ceasefire||g.paused)return;
+    const quiet=['none','stationary-targets'].includes(g.fieldTest?.enemyBehavior);
     for(const actor of [...friendlies,...w.enemies]){
       if(actor.health<=0)continue;
+      const profile=actorWeapon(actor,WEAPON_PROFILES.g98),support=!!profile.support;
       actor.flash=Math.max(0,(actor.flash||0)-dt);actor.hurt=Math.max(0,(actor.hurt||0)-dt);
-      actor.cooldown-=dt;actor.suppression=Math.max(0,actor.suppression-dt*.14);actor.think-=dt;actor.moving=false;
+      actor.cooldown=Math.max(0,(actor.cooldown||0)-dt);actor.suppression=Math.max(0,actor.suppression-dt*.14);actor.think-=dt;actor.moving=false;
+      actor.recoil=Math.max(0,(actor.recoil||0)-dt*profile.recovery);
+      if(!Number.isFinite(actor.ammo))actor.ammo=profile.capacity;
+      if(!Number.isFinite(actor.reserve))actor.reserve=profile.reserve;
+      if(actor.reload>0){
+        actor.reload=Math.max(0,actor.reload-dt);
+        if(!actor.reload){const loaded=Math.min(profile.capacity-actor.ammo,actor.reserve);actor.ammo+=loaded;actor.reserve-=loaded;}
+      }
+      if(!quiet&&actor.ammo<=0&&actor.reload<=0&&actor.reserve>0){
+        actor.reload=profile.reloadTime;actor.burstRemaining=0;
+        g.sound('reload',.28,{...g.weaponSoundContext(actor,actor.side),duration:profile.reloadTime});
+      }
       const enemy=actor.side==='enemy',retreat=this.relieved&&(this.kind!=='village-command'||!enemy);
-      const mayFire=!g.ceasefire&&!retreat&&(this.kind!=='trench-assault'||this.assaultReleased||enemy);
+      const mayFire=!quiet&&!retreat&&(this.kind!=='trench-assault'||this.assaultReleased||enemy);
       if(actor.think<=0){
         actor.think=.27+w.rng()*.22;
         const pool=enemy?targets:w.enemies;
-        actor.targetRef=mayFire?pool.filter(t=>t.health>0&&distance(t,actor)<(enemy?540:485)&&this.lineClear(actor,t))
+        const range=support?Math.min(690,profile.range*.88):(enemy?540:485);
+        actor.targetRef=mayFire?pool.filter(t=>t.health>0&&distance(t,actor)<range&&this.lineClear(actor,t)&&
+          (!actor.stationary||Math.abs(angleDifference(Math.atan2(t.y-actor.y,t.x-actor.x),actor.firingDirection??actor.angle))<(actor.firingArc||1.15)))
           .sort((a,b)=>distance(a,actor)-distance(b,actor))[0]:null;
       }
       const target=mayFire&&actor.targetRef?.health>0?actor.targetRef:null;
       const goal=enemy?this.enemyGoal(actor):this.friendlyGoal(actor);
+      const fixed=actor.stationary&&!retreat&&!(this.kind==='trench-assault'&&!enemy&&g.taskIndex>=3);
       const mustMove=retreat||(!enemy&&this.kind==='trench-assault'&&this.assaultReleased)||(enemy&&actor.role==='attacker'&&actor.suppression<.65&&actor.cooldown>.75);
-      if(distance(actor,goal)>20&&(mustMove||!target||distance(actor,target)>350))this.moveTo(actor,goal,retreat?85:enemy?42:actor.role==='runner'?65:74,dt);
+      if(!fixed&&distance(actor,goal)>20&&(mustMove||!target||distance(actor,target)>350))this.moveTo(actor,goal,retreat?85:enemy?42:actor.role==='runner'?65:74,dt);
       // Yield a little personal space instead of merging the entire line.
       let sx=0,sy=0;
       for(const other of enemy?w.enemies:friendlies){if(other===actor||other.health<=0)continue;const d=distance(actor,other);if(d>0&&d<27){sx+=(actor.x-other.x)/d*(27-d)*1.4;sy+=(actor.y-other.y)/d*(27-d)*1.4;}}
-      g.moveActor(actor,clamp(sx,-35,35)*dt,clamp(sy,-35,35)*dt);
-      actor.crouch=!actor.moving&&actor.cooldown>.55&&Math.sin(g.time*.63+actor.stanceOffset)>.15;
+      if(!fixed)g.moveActor(actor,clamp(sx,-35,35)*dt,clamp(sy,-35,35)*dt);
+      actor.crouch=!actor.moving&&(actor.reload>0||actor.ammo===0||(actor.cooldown>.55&&Math.sin(g.time*.63+actor.stanceOffset)>.15));
       if(target){
-        const aim=Math.atan2(target.y-actor.y,target.x-actor.x);actor.angle+=clamp(angleDifference(aim,actor.angle),-3.1*dt,3.1*dt);
-        if(actor.cooldown<=0&&Math.abs(angleDifference(aim,actor.angle))<.17){
+        const aim=Math.atan2(target.y-actor.y,target.x-actor.x),traverse=support?1.65:3.1;actor.angle+=clamp(angleDifference(aim,actor.angle),-traverse*dt,traverse*dt);
+        if(actor.cooldown<=0&&actor.reload<=0&&actor.ammo>0&&actor.suppression<.88&&Math.abs(angleDifference(aim,actor.angle))<.17){
           actor.crouch=false;
-          const miss=(w.rng()-.5)*(enemy?.09:.075);
-          g.fire(actor,actor.angle+miss,enemy?24:27,enemy?'enemy':'ally');
-          actor.cooldown=(g.mission.boltCycle||1.35)+(enemy?.8:.5)+w.rng()*1.2;
+          const miss=(w.rng()-.5)*(support?.15:enemy?.09:.075);
+          g.fire(actor,actor.angle+miss,support?(enemy?12:15):enemy?24:27,enemy?'enemy':'ally');
+          actor.ammo--;
+          if(support){
+            if(!(actor.burstRemaining>0))actor.burstRemaining=profile.burstMin+Math.floor(w.rng()*(profile.burstMax-profile.burstMin+1));
+            actor.burstRemaining--;
+            actor.cooldown=actor.burstRemaining>0?profile.interval:(profile.burstPause+1.05+w.rng()*.65+actor.suppression*.8);
+          }else actor.cooldown=Math.max(profile.interval,g.mission.boltCycle||1.35)+(enemy?.8:.5)+w.rng()*1.2;
         }
       }else if(!actor.moving){const base=enemy?Math.PI/2:-Math.PI/2;actor.angle+=clamp(angleDifference(base+Math.sin(g.time*.31+actor.stanceOffset)*.3,actor.angle),-dt,dt);}
       if(enemy){actor.seen=distance(actor,g.player)<g.sightRadius()&&this.lineClear(g.player,actor);actor.alert=target?5:0;}

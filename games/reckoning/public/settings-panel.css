@@ -1,0 +1,114 @@
+/* Field preferences: one readable instrument panel, shared by mouse and touch. */
+dialog.field-settings-dialog {
+  width:min(1040px,calc(100vw - 32px));
+  padding:18px 26px 20px;
+  background:#20251f;
+  border:1px solid #727865;
+  border-radius:2px;
+  color:#e5e3d7;
+}
+.field-settings-dialog .dialog-head {margin-bottom:19px;padding-bottom:9px}
+.field-preferences {--preference-rule:#535b4b;--preference-dim:#b2b5a8;--preference-accent:#d4b17c;text-align:left}
+.preferences-heading {display:flex;align-items:flex-end;justify-content:space-between;gap:22px;padding:0 0 25px}
+.preferences-kicker {font:600 .63rem/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.13em;color:var(--preference-accent);margin:0 0 9px}
+.preferences-heading h2 {font-family:Georgia,'Times New Roman',serif;font-size:clamp(1.7rem,3vw,2.5rem);font-weight:400;line-height:1.08;letter-spacing:-.025em;margin:0}
+.preferences-saved {font-size:.7rem;line-height:1.45;color:var(--preference-dim);max-width:160px;margin:0 0 2px;text-align:right}
+.preferences-layout {display:grid;grid-template-columns:158px minmax(0,1fr);border-top:1px solid var(--preference-rule);border-bottom:1px solid var(--preference-rule);min-height:470px}
+.preferences-tabs {padding:16px 16px 20px 0;border-right:1px solid var(--preference-rule);display:flex;flex-direction:column;align-items:stretch;gap:4px}
+.preferences-tabs [role=tab] {border:0;border-radius:0;background:transparent;color:#b6baac;min-height:47px;padding:10px 9px;display:grid;grid-template-columns:19px 1fr 12px;align-items:center;gap:7px;text-align:left;font-size:.83rem;line-height:1.3;letter-spacing:0}
+.preferences-tabs [role=tab]:hover {background:#aeb69b12;color:#f2efdf}
+.preferences-tabs [role=tab][aria-selected=true] {background:#c4ab7817;color:#eddbb6;box-shadow:inset 2px 0 var(--preference-accent)}
+.preferences-tab-number {font:500 .6rem/1 ui-monospace,monospace;opacity:.75}
+.preferences-tab-arrow {font-size:.85rem;visibility:hidden}
+.preferences-tabs [aria-selected=true] .preferences-tab-arrow {visibility:visible}
+.preferences-panels {min-width:0;padding:24px 0 26px 30px}
+.preference-panel[hidden] {display:none!important}
+.preference-panel-heading {padding-bottom:5px}
+.preference-panel-heading h3 {font-family:Georgia,'Times New Roman',serif;font-size:1.43rem;line-height:1.25;font-weight:400;margin:0 0 7px;letter-spacing:-.015em}
+.preference-panel-heading p {color:var(--preference-dim);font-size:.78rem;line-height:1.6;margin:0;max-width:58ch}
+.preference-group {margin-top:26px}
+.preference-group h4,.preference-section-heading h4 {margin:0;color:var(--preference-accent);font-size:.64rem;font-weight:700;line-height:1.5;letter-spacing:.13em;text-transform:uppercase}
+.preference-group h4 {padding:0 0 7px;border-bottom:1px solid #69765a66}
+.preference-field {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(150px,.85fr);gap:24px;align-items:center;min-height:84px;padding:15px 0;border-bottom:1px solid #69765a33}
+.preference-field:last-child {border-bottom:0}
+.preference-label {min-width:0}
+.preference-label label {font-size:.86rem;line-height:1.4;color:#edeada;font-weight:550;cursor:pointer}
+.preference-label p {font-size:.69rem;line-height:1.55;color:#b0b6a5;margin:5px 0 0;max-width:48ch}
+.preference-control {min-width:0;position:relative}
+.preference-control select {width:100%;padding:10px 30px 10px 11px;min-height:42px;font-family:inherit;font-size:.78rem;line-height:1.3;color:#eee9d8;background:#171e17;border:1px solid #67705a;border-radius:2px}
+.preference-control select option {color:#eee9d8;background:#171e17}
+.preference-range {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:12px;align-items:center}
+.preference-range input {accent-color:var(--preference-accent);width:100%;height:38px;margin:0;cursor:pointer}
+.preference-range output {font:500 .72rem/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:#dbd6c1;text-align:right;font-variant-numeric:tabular-nums}
+.preference-checkbox .preference-control {display:flex;justify-content:flex-end;align-items:center}
+.preference-checkbox input {appearance:none;-webkit-appearance:none;position:relative;display:block;width:44px;height:26px;border-radius:13px;border:1px solid #7a826f;background:#151c14;cursor:pointer;margin:0;transition:background .12s}
+.preference-checkbox input::after {content:'';position:absolute;top:4px;left:4px;width:16px;height:16px;border-radius:50%;background:#8d9781;transition:transform .12s,background .12s}
+.preference-checkbox input:checked {background:#c5aa7055;border-color:var(--preference-accent)}
+.preference-checkbox input:checked::after {transform:translateX(18px);background:#eadbb4}
+.preference-listen {border:0;background:transparent;color:var(--preference-accent);font-size:.66rem;line-height:1.3;padding:0;min-height:30px;display:flex;align-items:center;gap:10px;cursor:pointer}
+.preference-listen:hover {color:#f7e5be}
+.preferences-footer {display:flex;justify-content:space-between;align-items:center;gap:18px;padding-top:18px}
+.preferences-reset {display:flex;gap:19px;flex-wrap:wrap}
+.preference-link {color:#c7ccbc;border:0;background:transparent;padding:7px 0;min-height:36px;font:inherit;font-size:.7rem;line-height:1.4;cursor:pointer;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#717d64}
+.preference-link:hover {color:#f1e4c4;text-decoration-color:currentColor}
+.preferences-done {min-width:128px;justify-content:space-between;gap:25px;padding:12px 17px;flex-shrink:0;font-size:.79rem}
+.preference-binding-section {margin-top:30px}
+.preference-section-heading {display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #69765a66;padding-bottom:6px}
+.preference-section-heading .preference-link {font-size:.64rem;min-height:26px;padding:4px 0}
+.preference-section-note {font-size:.7rem;line-height:1.65;color:var(--preference-dim);margin:12px 0}
+.preference-binding-head,.preference-binding-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(98px,.63fr) minmax(98px,.63fr);gap:10px;align-items:center}
+.preference-binding-head {font:500 .6rem/1.5 ui-monospace,monospace;color:#b7bda9;text-transform:uppercase;letter-spacing:.06em;margin:20px 0 7px}
+.preference-binding-head span:not(:first-child) {text-align:center}
+.preference-binding-group {border:0;padding:0;margin:15px 0 0;min-width:0}
+.preference-binding-group legend {font-size:.65rem;letter-spacing:.035em;color:#d5bf96;padding:0 0 7px}
+.preference-binding-row {min-height:48px;padding:5px 0;border-top:1px solid #69765a33}
+.preference-binding-row>span {font-size:.72rem;line-height:1.35;color:#e3e4d7}
+.preference-binding-row button {border:1px solid #65705b;background:#151d14;color:#e5e6d7;min-height:35px;padding:7px 5px;font:500 .67rem/1.3 ui-monospace,monospace;border-radius:2px;overflow-wrap:anywhere}
+.preference-binding-row button:hover {border-color:#b9bd9e;background:#2b3526}
+.preference-binding-row button.is-listening {color:#f0dfb9;border-color:var(--preference-accent);box-shadow:0 0 0 1px var(--preference-accent)}
+.preference-binding-prompt {position:sticky;bottom:0;padding:14px 16px;margin:17px 0 0;background:#343728;border:1px solid #bda572;box-shadow:0 -8px 24px #171c1670;z-index:2}
+.preference-binding-prompt[hidden] {display:none}
+.preference-binding-prompt p {font-size:.77rem;line-height:1.55;color:#f1e3c2;margin:0}
+.preference-binding-prompt>div {display:flex;gap:16px;align-items:center;margin-top:8px}
+.preference-confirm {padding:8px 11px;border:1px solid #d2b880;background:#c8a96a;color:#1e241c;font-size:.73rem;font-weight:600;line-height:1.35;min-height:36px;border-radius:2px}
+.field-preferences :is(button,input,select):focus-visible {outline:2px solid #e5ce98;outline-offset:3px}
+.field-preferences button {touch-action:manipulation}
+@media(max-width:760px) {
+  dialog.field-settings-dialog {padding:16px 18px 19px;width:calc(100vw - 22px);max-height:calc(100dvh - 24px)}
+  .preferences-heading {padding-bottom:20px;align-items:flex-start;gap:14px}
+  .preferences-heading h2 {font-size:1.9rem}
+  .preferences-kicker {font-size:.56rem;letter-spacing:.075em}
+  .preferences-saved {font-size:.62rem;max-width:115px;margin-top:2px}
+  .preferences-layout {grid-template-columns:1fr;min-height:0}
+  .preferences-tabs {flex-direction:row;gap:0;border-right:0;border-bottom:1px solid var(--preference-rule);padding:4px 0}
+  .preferences-tabs [role=tab] {display:flex;flex:1;min-width:0;justify-content:center;min-height:50px;gap:0;padding:10px 5px;font-size:.72rem}
+  .preferences-tabs [role=tab][aria-selected=true] {box-shadow:inset 0 -2px var(--preference-accent);background:transparent}
+  .preferences-tab-number,.preferences-tab-arrow {display:none}
+  .preferences-panels {padding:20px 0 18px}
+  .preference-panel-heading h3 {font-size:1.35rem}
+  .preference-field {gap:17px;grid-template-columns:minmax(0,1.25fr) minmax(125px,.8fr)}
+  .preference-label label {font-size:.8rem}
+  .preference-label p {font-size:.67rem}
+  .preferences-reset {gap:8px 16px}
+}
+@media(max-width:470px) {
+  .preferences-heading {display:block}
+  .preferences-heading h2 {font-size:1.83rem}
+  .preferences-saved {max-width:none;text-align:left;margin-top:10px;font-size:.65rem}
+  .preference-field {grid-template-columns:1fr;gap:9px;padding:14px 0}
+  .preference-checkbox {grid-template-columns:minmax(0,1fr) 44px;gap:18px}
+  .preference-label p {max-width:none}
+  .preference-range {grid-template-columns:minmax(0,1fr) 44px;gap:17px}
+  .preference-control select {min-height:44px}
+  .preference-listen {margin-left:auto;min-height:35px;font-size:.7rem}
+  .preferences-footer {align-items:flex-end;gap:11px}
+  .preferences-reset {display:flex;flex-direction:column;gap:0}
+  .preference-link {font-size:.66rem;min-height:34px}
+  .preferences-done {min-width:112px}
+  .preference-binding-head,.preference-binding-row {grid-template-columns:minmax(0,1fr) 86px 86px;gap:6px}
+  .preference-binding-row>span {font-size:.67rem}
+  .preference-binding-row button {font-size:.6rem;min-height:39px;padding:6px 4px}
+  .preference-binding-prompt {padding:12px}
+}
+@media(prefers-reduced-motion:reduce) {.preference-checkbox input,.preference-checkbox input::after {transition:none}}
+.reduced-motion .preference-checkbox input,.reduced-motion .preference-checkbox input::after {transition:none}

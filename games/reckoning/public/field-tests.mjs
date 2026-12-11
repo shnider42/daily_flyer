@@ -26,9 +26,9 @@ export const FIELD_TEST_GROUPS = freeze([
 const DEFINITIONS = freeze([
   {
     id: 'squad-spacing', group: 'movement-squad', title: 'Squad spacing', era: 'WWII', year: 1944,
-    description: 'An empty yard with two companions. Walk, turn, aim, Hold and Regroup to judge spacing without incoming fire.',
-    focus: ['Touch movement', 'Independent facing', 'Hold and Regroup'],
-    checks: ['Turn in place: companions should keep their own watch sectors.', 'Walk a loop, stop, then Regroup: the squad should settle without overlapping.'],
+    description: 'An empty yard with two companions. Give move orders, switch soldiers, and check their health and ammunition without incoming fire.',
+    focus: ['Touch movement', 'Independent facing', 'Orders and switching'],
+    checks: ['Turn in place: companions should keep their own watch sectors.', 'Right-click to send the squad; use Squad on touch. Switch with 1 / 2 / 3 or the squad cards.', 'Each person keeps their own ammunition, health and position when you switch.'],
     sourceChapterId: 'different-order', fixture: 'movement-yard',
     mission: { terrain: 'village', mode: 'advance', enemyCount: 0, artillery: 0, weather: 'clear', weapon: 'kar98k', squadSize: 2 },
     options: { enemyBehavior: 'none', unlimitedReserve: true, squadFire: false },
@@ -53,12 +53,21 @@ const DEFINITIONS = freeze([
   },
   {
     id: 'ww2-weapons-range', group: 'weapons-audio', title: '1944 · weapon comparison', era: 'WWII', year: 1944,
-    description: 'The same firing lane with a bolt-action rifle, self-loading rifle and submachine gun. Switch weapons and reset without leaving the range.',
+    description: 'Compare German, American, British and Soviet rifles, submachine guns and support weapons. Switch equipment and reset without leaving the range.',
     focus: ['Weapon cadence', 'Recoil recovery', 'Distinct reports'],
     checks: ['Compare single shots from each weapon at the same target.', 'Compare a full magazine, reload and short burst without changing distance.'],
     sourceChapterId: 'different-order', fixture: 'range',
     mission: { terrain: 'village', mode: 'advance', enemyCount: 3, artillery: 0, weather: 'clear', weapon: 'g43', squadSize: 0 },
-    options: { enemyBehavior: 'stationary-targets', unlimitedReserve: true, squadFire: false, weaponChoices: ['kar98k', 'g43', 'mp40'] },
+    options: { enemyBehavior: 'stationary-targets', unlimitedReserve: true, squadFire: false, weaponChoices: ['kar98k','g43','mp40','mg34','mg42','garand','thompson','bar','leeEnfield','bren','mosin','ppsh','dp27'] },
+  },
+  {
+    id:'destruction-yard',group:'artillery-casualties',title:'Walls, breaches & visibility',era:'WWII',year:1944,
+    description:'A quiet yard with masonry, a wooden fence and a hedge. Detonate a test charge from the pause menu, then walk through the breach and inspect the changed sightline.',
+    focus:['Destruction changes routes','Stable visibility','Squad move orders'],
+    checks:['Pause and use Detonate test charge. Repeat to bring down the masonry section.','Walk through the breach: the destroyed wall must stop blocking movement and observation.','Move around the remaining walls. Explored ground should fade gently while enemies still require a current sightline.'],
+    sourceChapterId:'different-order',fixture:'destruction-yard',
+    mission:{terrain:'ruins',mode:'advance',enemyCount:0,artillery:0,weather:'clear',weapon:'kar98k',squadSize:2},
+    options:{enemyBehavior:'none',unlimitedReserve:true,squadFire:false,testCharge:{x:620,y:430,radius:130,power:260}},
   },
   {
     id: 'ww1-rolling-barrage', group: 'artillery-casualties', title: '1918 · rolling barrage', era: 'WWI', year: 1918,
@@ -188,6 +197,13 @@ function setRoute(world, points) {
 }
 
 const FIXTURES = {
+  'destruction-yard'(world){
+    setRoute(world,[[620,690],[900,690],[900,360],[620,340],[360,340],[360,690]]);
+    obstacle(world,420,420,160,26,'wall');obstacle(world,580,420,80,26,'wall');obstacle(world,660,420,160,26,'wall');
+    obstacle(world,290,280,26,320,'wall');obstacle(world,920,280,26,320,'wall');
+    obstacle(world,400,270,120,20,'fence');obstacle(world,720,270,130,30,'hedge');
+    for(const o of world.obstacles){o.material=o.type==='fence'?'wood':o.type==='hedge'?'foliage':'masonry';o.destructible=true;}
+  },
   'movement-yard'(world) {
     setRoute(world, [[300, 720], [600, 700], [940, 700], [940, 300], [600, 300], [300, 300], [300, 720]]);
     obstacle(world, 470, 420, 330, 130, 'house');
