@@ -1,0 +1,13 @@
+/* The script only runs finite transitions after a view or meaningful state
+   change. Final values remain readable with animation unavailable or disabled. */
+[data-motion-bar] { transform-origin: left center; }
+.lesson-feedback { margin-top: 20px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open]::backdrop { animation: backdrop-enter 180ms ease-out; }
+  @keyframes backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog[open]::backdrop { animation: none; }
+}

@@ -4,7 +4,11 @@ A DFE budgeting dashboard and financial-learning theme with its own money-field-
 
 ## Visual identity and rename
 
-The December 11 visual refresh names the app **Budgetboard**. Forest surfaces, warm paper cash statements, citron actions and editorial headings establish a distinct visual identity. The available-before-payday calculation leads the overview, with checking and reserved amounts visible beside compact payday and monthly-plan summaries. Allocation legends, bill dates, goal progress and the three experience levels retain explicit text labels. The account page uses the same identity.
+The December 11 visual refresh names the app **Budgetboard**. Forest surfaces, warm paper cash statements and citron actions establish a distinct visual identity. Space Grotesk supplies the headings and prominent figures; DM Sans supplies the readable interface and supporting text. A quiet contour-and-grid background extends the field-guide theme. The available-before-payday calculation leads the overview, with checking and reserved amounts visible beside compact payday and monthly-plan summaries. Allocation legends, bill dates, goal progress and the three experience levels retain explicit text labels. The account page uses the same identity.
+
+Both variable typefaces are self-hosted from pinned Fontsource packages. The build copies Latin and extended-Latin WOFF2 files plus their OFL licenses, preloads the two core faces, and versions font URLs with the rest of the assets. Font loading makes no third-party requests; fallback text remains visible while the files load.
+
+Motion explains changes: views arrive in a short sequence, progress bars reveal their recorded values, and completed learning actions receive brief feedback. Money figures always display their actual values immediately. Animations respect the device's reduced-motion setting, avoid repeating during ordinary form input, and stop when the active workspace is cleared.
 
 The branding update preserves the existing storage keys, `mb_budgets` table, JSON schema, build variables, branch and source directory. New exports use the Budgetboard filename; older exports remain importable.
 
@@ -66,7 +70,7 @@ From the repository root:
 node apps/moneyboard/build.mjs
 ```
 
-The build installs the pinned app lockfile, serves the Supabase SDK locally, runs the model/auth/database tests, versions local assets and writes `apps/moneyboard/dist`. It requires these production variables:
+The build installs the pinned app lockfile, serves the Supabase SDK and fonts locally, runs the model/auth/database/motion tests, versions local assets and writes `apps/moneyboard/dist`. It requires these production variables:
 
 ```
 MONEYBOARD_SUPABASE_URL

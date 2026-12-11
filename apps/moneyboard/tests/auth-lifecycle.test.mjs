@@ -6,6 +6,7 @@ import {webcrypto} from 'node:crypto';
 import * as model from '../public/model.mjs';
 import * as ui from '../public/ui.mjs';
 import * as learning from '../public/learn.mjs';
+import {createMotion} from '../public/motion.mjs';
 import {accessView, authRequestError, canSendAccountEmail} from '../dist/access.mjs';
 
 function deferred() { let resolve, reject; const promise = new Promise((r, j) => {resolve = r; reject = j;}); return {promise, resolve, reject}; }
@@ -51,7 +52,7 @@ async function harness() {
   };
   const local = storage(), tab = storage();
   const context = {
-    ...model,...ui,...learning,accessView,authRequestError,canSendAccountEmail:()=>controls.emailReady,
+    ...model,...ui,...learning,createMotion,accessView,authRequestError,canSendAccountEmail:()=>controls.emailReady,
     accountClient: () => client, workspaceStore: () => remote,
     document: {querySelector: node, addEventListener(name,listener){handlers[name]=listener;}, documentElement:{dataset:{}},body:new Element(),createElement:()=>new Element()},
     window: {addEventListener(){},scrollTo(){}}, location: {hash:'',origin:'https://moneyboard.test',pathname:'/'},
