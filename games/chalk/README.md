@@ -1,6 +1,16 @@
 # CHALK
 
-Version **1.27.0** adds **Random Operations**: generated battlefields, configurable scenarios, up to four-player co-op or private 4v4, computer-only battles, finite off-map support and lethal structural collapse. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.28.0** improves **Random Operations AI**: real cover selection, squad spacing, supported advances, fire discipline and private memory of observed contacts and dangerous ground. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Tactical awareness: version 1.28.0
+
+Computer soldiers now react to a firefight before continuing their objective. They seek a reachable wall or friendly vehicle hull that actually blocks the known threat, reserve separate shelter positions, settle before firing and use role-specific bursts. Suppression, injury and reloading can interrupt an advance. Squads keep a common sector assignment; nearby teammates separate while walking, and soldiers check their friendly firing lane even when friendly damage is disabled. These changes apply to the authoritative Random Operations simulation, including solo, computer battles and AI-filled online rooms.
+
+Contacts require personal sight through the existing visibility system. Losing sight preserves a copied last-known point with declining confidence and growing uncertainty. Nearby teammates pass delayed reports; hidden gunfire produces coarse anonymous cues. Recently witnessed fire, impacts, injuries and casualties add a bounded, decaying cost to local cover and movement choices. This is within-match observation memory, not trained AI or a persistent profile of a player. Weapon damage and soldier health are unchanged.
+
+The roster shows short own-side behavior labels such as **Taking cover**, **Covering**, **Pinned down**, **Reloading in cover** and **Checking contact**. On a phone in a computer battle, **Follow squad** opens the roster and changes the followed soldier without taking control. Campaign controls and the existing authored-mission AI remain separate. Protocol stays **17**.
+
+See [Tactical awareness](docs/tactical-awareness.md) for the behavioral rules, knowledge limits and verification. The last-seen-point pattern comes from The Long Reckoning; the delayed local reports, anonymous hearing and decaying danger memory are Chalk extensions.
 
 ## Random Operations and structural collapse: version 1.27.0
 

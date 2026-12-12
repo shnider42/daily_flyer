@@ -3,7 +3,7 @@ import { roleProfile, canObserve, isSquadCommander } from './squad-roles.mjs';
 import { enemyInSharedSight, squadCanSeePoint, rayWallDistance, SharedSightLayer } from './visibility.mjs';
 import { getSolidWalls } from './building-geometry.mjs';
 import { drawCollapsedBuilding, drawStructuralDamage } from './structural-rendering.mjs';
-import { drawScenarioMarkers, drawScenarioMinimap, scenarioReplacesObjective } from './scenario-rendering.mjs';
+import { drawScenarioMarkers, drawScenarioMinimap, scenarioReplacesObjective } from './scenario-rendering.mjs?v=1.28.0';
 import { flashIntensity } from './hand-grenades.mjs';
 import { personAppearance } from './person-appearance.mjs';
 import { GunplayPresentation, GUNPLAY_LIMITS, flashVariation, projectileStreak } from './gunplay-visuals.mjs';

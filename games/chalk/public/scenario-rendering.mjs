@@ -17,9 +17,9 @@ export function scenarioMarkers(state,{showMap=false}={}){
   }
   if(mode==='recovery'){
     if(valid(data.extraction))markers.push({kind:'extraction',id:'your-extraction',x:data.extraction.x,y:data.extraction.y,radius:130,label:'YOUR EXTRACTION',shortLabel:'EX',color:colors[data.team]||colors.blue});
-    // Null means the server deliberately withheld the opposing carrier.
+    // A last-known marker is a copied observation, never a live hidden carrier.
     if(valid(data.recoveryCase))markers.push({kind:'case',id:'recovery-case',x:data.recoveryCase.x,y:data.recoveryCase.y,radius:40,
-      label:data.recoveryCase.carried?'CASE CARRIER':'RECOVERY CASE',shortLabel:'CASE',color:colors.case});
+      label:data.recoveryCase.lastKnown?'LAST KNOWN CASE':data.recoveryCase.carried?'CASE CARRIER':'RECOVERY CASE',shortLabel:data.recoveryCase.lastKnown?'CASE ?':'CASE',color:colors.case});
   }
   if(showMap)for(const team of ['blue','red']){
     const p=data.deployments?.[team];if(valid(p))markers.push({kind:'deployment',id:`deployment-${team}`,x:p.x,y:p.y,radius:25,

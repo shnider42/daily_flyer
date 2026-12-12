@@ -1,6 +1,6 @@
 {
   "game": "CHALK",
-  "version": "1.27.0",
+  "version": "1.28.0",
   "date": "2026-12-12",
   "missions": 19,
   "roles": [
@@ -67,7 +67,8 @@
     },
     "scope": "Gear > Scope; actual 2x/4x/6x magnification preserves one downrange aim point, with a context-only 44px cycle button, right-stick aim/fire, blocked-shot cue and an origin bearing.",
     "specialistGear": "Gear equips rockets or toggles night vision. Rocket right-stick launch is one-shot per physical outward gesture; Aid/throwing interruption cannot rearm it; empty launcher never becomes rifle fire.",
-    "vehicleCrew": "Contextual Board/Crew uses the existing Gear dock. Small left stick drives; large right stick aims/fires only at gunner station. Crew panel selects stations, AI driver hold/resume and stopped dismount."
+    "vehicleCrew": "Contextual Board/Crew uses the existing Gear dock. Small left stick drives; large right stick aims/fires only at gunner station. Crew panel selects stations, AI driver hold/resume and stopped dismount.",
+    "computerSpectating": "Follow squad opens a read-only roster; selecting a soldier changes the camera while computer control remains. Own-side behavior labels are available in portrait and landscape."
   },
   "desktop": {
     "camera": "Controlled soldier and nearby living squadmates clear HUD panels at map edges when the formation fits; bounded framing falls back to the controlled soldier. Distant and lost members do not pull the view. Camera and mouse input share one transform.",
@@ -609,9 +610,237 @@
       "finalScenarioTests": 64,
       "lateChanges": "After full gates: targeted demolition escort withdrawal and online call-in acknowledgement across snapshot replacement. All64 scenario/structural tests passed on final code."
     },
-    "fullTests": 931,
-    "frontendBuildTests": 897,
-    "authoritativeServerTests": 524
+    "fullTests": 969,
+    "frontendBuildTests": 935,
+    "authoritativeServerTests": 562,
+    "tacticalAwarenessRelease": {
+      "version": "1.28.0",
+      "protocol": 17,
+      "fullTests": 969,
+      "campaignBuildTests": 837,
+      "campaignServerTests": 464,
+      "finalScenarioTests": 98,
+      "frontendBuildTests": 935,
+      "authoritativeServerTests": 562,
+      "gateComposition": "Existing campaign build/server gates passed; all98 scenario/structural tests rerun after final suppression and insertion fixes. Full969-test suite passed on the final runtime.",
+      "focusedCoverage": "16 awareness tests,10 tactics tests and8 physical integration tests: real MG shelter, separate positions, narrow passage, hidden enemy/carrier/drop privacy, optics handoff, own-side status privacy, physical sector/recovery/demolition and maximum-force vehicle insertion.",
+      "browserViewports": [
+        "2560x1440",
+        "430x932",
+        "932x430"
+      ],
+      "browserChecks": "Native Chromium: own-side behavior labels, phone Follow squad without taking control, portrait/landscape scrolling and clear controls, desktop spectator panel separation, return to Cordon. Existing actual-WebSocket scenario tests cover8-player ownership, reconnect and projection.",
+      "comparison": {
+        "baselineCommit": "73e37019b2e53d7fccd5758e41b3a3aa3c210522",
+        "seeds": [
+          20261212,
+          6721,
+          17
+        ],
+        "stepSeconds": 0.03333333333333333,
+        "windowSeconds": 120,
+        "method": "Identical fixed seeds and inputs. Standing unmounted computer soldiers within650units of an opponent are sheltered only if a wall within60units blocks its ray. Sampled every second after5seconds. Ground-truth geometry is evaluator-only, never AI input. Overlap checks standing unmounted friendly bodies within26units.",
+        "defaultSpectator": {
+          "before": {
+            "nearEnemyShelterPct": 5.0,
+            "samplesWithFriendlyBodyOverlapPct": 67.7,
+            "runsWithSectorCapture": 0,
+            "runs": [
+              {
+                "seed": 20261212,
+                "time": 34.767,
+                "status": "won",
+                "firstSectorCapture": null,
+                "score": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "seed": 6721,
+                "time": 26.067,
+                "status": "won",
+                "firstSectorCapture": null,
+                "score": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "seed": 17,
+                "time": 17.967,
+                "status": "won",
+                "firstSectorCapture": null,
+                "score": [
+                  0,
+                  0
+                ]
+              }
+            ]
+          },
+          "after": {
+            "nearEnemyShelterPct": 29.1,
+            "samplesWithFriendlyBodyOverlapPct": 0.4,
+            "runsWithSectorCapture": 3,
+            "runs": [
+              {
+                "seed": 20261212,
+                "time": 62.333,
+                "status": "won",
+                "firstSectorCapture": 58.867,
+                "score": [
+                  0,
+                  3.467
+                ]
+              },
+              {
+                "seed": 6721,
+                "time": 85.833,
+                "status": "won",
+                "firstSectorCapture": 75.467,
+                "score": [
+                  1.067,
+                  10.367
+                ]
+              },
+              {
+                "seed": 17,
+                "time": 120,
+                "status": "playing",
+                "firstSectorCapture": 31.233,
+                "score": [
+                  0,
+                  92.5
+                ]
+              }
+            ]
+          }
+        },
+        "combinedSpectator": {
+          "before": {
+            "nearEnemyShelterPct": 4.0,
+            "samplesWithFriendlyBodyOverlapPct": 100.0,
+            "runsWithSectorCapture": 1,
+            "runs": [
+              {
+                "seed": 20261212,
+                "time": 30.8,
+                "status": "won",
+                "firstSectorCapture": null,
+                "score": [
+                  0,
+                  0
+                ]
+              },
+              {
+                "seed": 6721,
+                "time": 31.667,
+                "status": "won",
+                "firstSectorCapture": 20.033,
+                "score": [
+                  7.033,
+                  0
+                ]
+              },
+              {
+                "seed": 17,
+                "time": 21.033,
+                "status": "won",
+                "firstSectorCapture": null,
+                "score": [
+                  0,
+                  0
+                ]
+              }
+            ]
+          },
+          "after": {
+            "nearEnemyShelterPct": 39.3,
+            "samplesWithFriendlyBodyOverlapPct": 0.0,
+            "runsWithSectorCapture": 3,
+            "runs": [
+              {
+                "seed": 20261212,
+                "time": 117.033,
+                "status": "won",
+                "firstSectorCapture": 51.9,
+                "score": [
+                  0,
+                  100.067
+                ]
+              },
+              {
+                "seed": 6721,
+                "time": 120,
+                "status": "playing",
+                "firstSectorCapture": 43.567,
+                "score": [
+                  64.867,
+                  7.333
+                ]
+              },
+              {
+                "seed": 17,
+                "time": 119.133,
+                "status": "won",
+                "firstSectorCapture": 62.8,
+                "score": [
+                  0,
+                  100.033
+                ]
+              }
+            ]
+          }
+        },
+        "runtimeHashes": {
+          "scenario-combat.mjs": "2bd13acc6b2641abc2798c60fe7d5e4a8133458b12e4cba2c01b8dfffe56970e",
+          "scenario-tactics.mjs": "469ba7e048fd6689f372bcbe588cf038bb37854c74fb437579c50450b455eb0a",
+          "scenario-awareness.mjs": "084c40e919922dbe8871c0abb3b54d8389720da76f80927148a17d93368f3a55"
+        }
+      },
+      "simulationStepTiming": {
+        "units": "Milliseconds per Node simulation step; excludes browser rendering and is not physical-phone FPS. Ranges are across3seeds.",
+        "defaultSpectator": {
+          "meanStepMs": [
+            0.35,
+            0.419
+          ],
+          "p95StepMs": [
+            0.837,
+            1.083
+          ],
+          "p99StepMs": [
+            1.182,
+            1.788
+          ],
+          "maxStepMs": [
+            7.905,
+            9.124
+          ]
+        },
+        "maximumSpectator": {
+          "meanStepMs": [
+            3.187,
+            3.687
+          ],
+          "p95StepMs": [
+            6.162,
+            8.321
+          ],
+          "p99StepMs": [
+            12.499,
+            17.47
+          ],
+          "maxStepMs": [
+            101.788,
+            209.07
+          ]
+        },
+        "maximumSetup": "4200-unit industrial map,26initial infantry,4vehicles,24civilians; finite dynamic reserves remain enabled.",
+        "remainingLimit": "Largest settings still have occasional route-search hitches despite correcting infantry trapped inside friendly hulls."
+      },
+      "limits": "Within-match observation and danger memory; no player profiling, cross-match learning or campaign AI rewrite. No physical iPhone Safari measurement or eight humans on separate internet connections."
+    }
   },
   "fogDensity": {
     "setting": "Settings > Video > Fog of war density",
@@ -928,6 +1157,42 @@
       2
     ],
     "campaignProgressUnaffected": true,
-    "reference": "docs/random-operations.md"
+    "reference": "docs/random-operations.md",
+    "tacticalAwareness": {
+      "scope": "Random Operations authoritative AI infantry, including solo allies, opposing computers, field squads, reserves and online AI fill. Autonomous armor and support use actual observed contacts. Authored campaign AI stays separate.",
+      "cover": "Reachable local wall edges and friendly hulls must physically obscure the known threat across body width. Separate reservations, geometry invalidation, short supported advances and nearby separation preserve actual navigation and collision.",
+      "survival": "Suppression, low ammunition, injury and exposed rescues interrupt advances. One helper per casualty; finite smoke and real protection influence the approach. Friendly firing lanes checked even when friendly damage is disabled.",
+      "fire": "Reaction delay, settled aim, role-based counted bursts and recovery pauses. Immediate current visibility gate; unchanged soldier HP, weapon damage and human input.",
+      "knowledge": "Private copied personal observations, fixed last-seen points with uncertainty, delayed local squad reports, anonymous coarse hearing, and no hidden enemy movement feed.",
+      "contacts": {
+        "expiresAfterSeconds": 14,
+        "uncertaintyGrowthWorldUnitsPerSecond": 26,
+        "sameSquadReportDelaySeconds": 0.65,
+        "nearbySquadReportDelaySeconds": 1.2,
+        "soundCellWorldUnits": 192,
+        "soundCueExpirySeconds": 5
+      },
+      "adaptation": {
+        "basis": "Witnessed shots, impacts, casualty transitions and own injuries bias local cover and movement choices. No persistent profiles or trained model.",
+        "hazardHalfLifeSeconds": 14,
+        "hazardExpirySeconds": 45,
+        "maxHazardCellsPerObserver": 20,
+        "maxRoutePenalty": 3
+      },
+      "publicLabels": [
+        "advance",
+        "cover",
+        "pinned",
+        "overwatch",
+        "flank",
+        "search",
+        "reload",
+        "recover",
+        "withdraw",
+        "hold"
+      ],
+      "privacy": "Only own-side generic tactic labels are serialized. Private contacts, danger cells, intended targets and routes remain authoritative.",
+      "limits": "Practical local tactics rather than global strategic learning; no cross-match memory, player profiling or campaign-AI rewrite. Browser viewport checks do not measure physical iPhone Safari performance."
+    }
   }
 }

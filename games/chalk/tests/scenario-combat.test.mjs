@@ -58,7 +58,9 @@ test('near misses suppress enemies only when the suppression modifier is on',()=
 test('computer-only teams spend enabled finite artillery at seen contacts through dynamic events',()=>{
   const s=createScenarioGame({config:{...base,playMode:'spectate',dynamicEvents:true,artillery:true,artilleryBudget:1,reinforcements:false}});emptyMap(s);
   for(const [i,a] of s.squad.entries()){a.x=a.faction==='blue'?200:650;a.y=200+(i%4)*42;a.cooldown=10;a.aiThink=10;}
-  s.nextEventAt=.01;stepScenario(s,{},1/30);assert.equal(s.pendingSupport.filter(p=>p.kind==='artillery').length,3);assert.equal(s.teams.blue.artillery+s.teams.red.artillery,1);
+  // Staggered observers must actually acquire the relocated opponents before
+  // the autonomous commander can request a strike at a seen contact.
+  s.nextEventAt=10;run(s,.4);s.nextEventAt=s.time;stepScenario(s,{},1/30);assert.equal(s.pendingSupport.filter(p=>p.kind==='artillery').length,3);assert.equal(s.teams.blue.artillery+s.teams.red.artillery,1);
 });
 
 test('sound history ages out and supply crates cannot distribute more than their stock',()=>{

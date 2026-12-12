@@ -3,7 +3,7 @@ import { ScenarioBuilder, decodeScenario } from './scenario-builder.mjs';
 import { createScenarioGame, stepScenario, scenarioView, scenarioCommand, setScenarioHumans, getScenarioInteraction } from './scenario-combat.mjs';
 import { getVehicleCrewStatus } from './vehicle-crew.mjs';
 import { tankCapabilities } from './tank-damage.mjs';
-import { Renderer } from './renderer.mjs?v=1.27.0';
+import { Renderer } from './renderer.mjs?v=1.28.0';
 import { GameAudio } from './audio.mjs';
 import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.24.0';
 import { touchControlLayout } from './touch-layout.mjs?v=1.24.0';
@@ -152,6 +152,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 
 const scenarioSettings = () => game?.scenarioConfig || game?.scenario?.config || soloScenario?.config || null;
 const isSpectating = () => !!game?.scenario && scenarioSettings()?.playMode === 'spectate';
+const scenarioTacticLabels = Object.freeze({advance:'Advancing',cover:'Taking cover',pinned:'Pinned down',overwatch:'Covering',flank:'Flanking',search:'Checking contact',reload:'Reloading in cover',recover:'Helping wounded',withdraw:'Falling back',hold:'Holding position',regroup:'Regrouping'});
 function refreshScenarioView(actorId = game?.playerId) {
   if (!soloScenario) return;
   const config = soloScenario.config || soloScenario.scenarioConfig;
@@ -664,6 +665,8 @@ function initializeScenarios() {
   support.innerHTML='<h3>OFF-MAP SUPPORT</h3><div class="scenario-callins"><button type="button" data-callin="artillery">Artillery</button><button type="button" data-callin="airstrike">Airstrike</button><button type="button" data-callin="smoke">Smoke screen</button><button type="button" data-callin="supply">Supply drop</button><button type="button" data-callin="reinforcement">Reinforcements</button></div><p id="scenarioSupportState"></p>';
   $('armorSupport').before(support);
   support.addEventListener('click',event=>{const button=event.target.closest('[data-callin]');if(button&&!button.disabled)beginScenarioCallin(button.dataset.callin);});
+  const follow=document.createElement('button');follow.type='button';follow.id='scenarioWatchSquad';follow.className='scenario-watch-follow';follow.hidden=true;follow.textContent='Follow squad';follow.setAttribute('aria-controls','squadOrders');follow.setAttribute('aria-expanded','false');
+  $('hud').append(follow);follow.addEventListener('click',()=>{if(isSpectating())$('touchOrder').click();});
   const connectTeam=document.createElement('label');connectTeam.id='coopTeamLabel';connectTeam.innerHTML='Team for a random operation<select id="coopTeam"><option value="blue">Blue</option><option value="red">Red</option></select>';
   $('coopName').closest('label').after(connectTeam);connectTeam.hidden=true;
   const teamPicker=document.createElement('div');teamPicker.id='scenarioTeamPicker';teamPicker.className='scenario-team-picker';teamPicker.hidden=true;
@@ -692,6 +695,8 @@ async function requestScenarioCallin(point) {
   finally{if(supportRequest===request)supportRequest=null;}
 }
 function updateScenarioHUD() {
+  const follow=$('scenarioWatchSquad');
+  if(follow){follow.hidden=!isSpectating()||!touch||mode!=='playing'||paused||showMap;follow.setAttribute('aria-expanded',String(document.body.classList.contains('orders-open')));}
   const panel=$('scenarioCommands');if(!panel)return;
   panel.hidden=!game?.scenario||isSpectating();
   if(!game?.scenario)return;
@@ -750,7 +755,8 @@ function updateOrders() {
   const leader = game.role === 'leader';
   crewRegroupMode = canRegroupCrew();
   const leaderPeer = online() ? coop.room?.players.find(p => p.role === 'leader' && p.connected) : null;
-  $('orderLabel').textContent = leader ? 'SQUAD ORDERS' : leaderPeer ? `REQUESTS TO ${leaderPeer.name.toUpperCase()}` : 'REQUESTS TO HALE';
+  $('orderLabel').textContent = isSpectating() ? 'FOLLOW SQUAD' : leader ? 'SQUAD ORDERS' : leaderPeer ? `REQUESTS TO ${leaderPeer.name.toUpperCase()}` : game.scenario ? 'SQUAD REQUESTS' : 'REQUESTS TO HALE';
+  text('touchRosterHint',isSpectating()?'Tap a soldier to follow. The computer keeps control.':'Tap a soldier to take control.');
   const regroupLabel = crewRegroupMode ? 'Regroup crew' : leader ? 'Regroup' : 'Ready';
   const regroupDetail = crewRegroupMode ? 'Call AI crew out to regroup with you on foot' : leader ? 'Bring the squad back to you' : 'Tell Hale you can move';
   const items = leader ? [['move', 'moveOrder', 'Move', 'Send the squad to a point'], ['follow', 'regroup', regroupLabel, regroupDetail], ['hold', 'hold', 'Hold', 'Keep the squad here'], ['assist', 'assist', 'Assist', 'Help the wounded']] : [['ready', 'regroup', regroupLabel, regroupDetail], ['wait', 'hold', 'Wait', 'Ask Hale to wait'], ['help', 'assist', 'Need help', 'Ask for help']];
@@ -1868,11 +1874,11 @@ function updateHUD() {
     text('stageNumber',config.gameType==='sectors'?`${Math.round(scores.blue||0)} : ${Math.round(scores.red||0)}`:isSpectating()?'OBSERVING':`${(match.team||config.team).toUpperCase()} TEAM`);
     text('missionClock',config.timeLimit?clock(Math.max(0,config.timeLimit-game.time)):clock(game.time));
   }
-  text('leaderIntent', isSpectating()?'COMPUTERS ONLY · SELECT A SOLDIER TO FOLLOW':game.role === 'member' ? `${game.scenario?'COMMAND':'HALE'} / ${game.leaderOrder || 'Stay together.'}` : game.order?.label || '');
+  text('leaderIntent', isSpectating()?`FOLLOWING ${p?.name?.toUpperCase()||'SQUAD'}${scenarioTacticLabels[p?.tactic]?' · '+scenarioTacticLabels[p.tactic]:' · Computer control'}`:game.role === 'member' ? `${game.scenario?'COMMAND':'HALE'} / ${game.leaderOrder || 'Stay together.'}` : game.order?.label || '');
   const rowKey = game.squad.map(s => s.id).join('|');
   if (rowKey !== squadRowsKey) {
-    $('squad').innerHTML = game.squad.map(() => '<button type="button" class="squad-member"><strong></strong><small></small><em class="squad-owner"></em><span class="squad-health"><span></span></span></button>').join('');
-    squadRows = [...$('squad').children].map(root => ({ root, name: root.querySelector('strong'), role: root.querySelector('small'), owner: root.querySelector('.squad-owner'), health: root.querySelector('.squad-health span') }));
+    $('squad').innerHTML = game.squad.map(() => '<button type="button" class="squad-member"><strong></strong><small></small><em class="squad-owner"></em><span class="squad-tactic" hidden></span><span class="squad-health"><span></span></span></button>').join('');
+    squadRows = [...$('squad').children].map(root => ({ root, name: root.querySelector('strong'), role: root.querySelector('small'), owner: root.querySelector('.squad-owner'), tactic:root.querySelector('.squad-tactic'), health: root.querySelector('.squad-health span') }));
     squadRowsKey = rowKey;
   }
   const peers = shared ? coop.room?.players || [] : [];
@@ -1883,8 +1889,10 @@ function updateHUD() {
     row.root.disabled = !soldier.alive || soldier.downed || vehicleActionPending || soldierSelectionPending || shared && (!coop.connected || !!peer && !mine);
     attr(row.root, 'data-soldier', soldier.id); attr(row.root, 'aria-pressed', mine);
     const ownership = mine ? isSpectating()?'Following':'You' : peer ? `${peer.name}${peer.connected ? ' · Taken' : ' · Reconnecting'}` : touch ? isSpectating()?'Tap to follow':'Tap to switch' : `Select (${bind('soldier'+(i+1))})`;
-    attr(row.root, 'data-human', !!peer?.connected); attr(row.root, 'title', `${soldier.name} · ${profile.label} · ${ownership}`);
-    attr(row.root, 'aria-label', `${soldier.name}, ${profile.label}, ${ownership}${!soldier.alive ? ', lost' : soldier.downed ? ', down' : ''}`);
+    const tactic=game.scenario&&!soldier.human&&soldier.alive&&!soldier.downed&&!soldier.vehicleId?scenarioTacticLabels[soldier.tactic]||'':'';
+    text(row.tactic,tactic);row.tactic.hidden=!tactic;attr(row.root,'data-tactic',tactic?soldier.tactic:'');
+    attr(row.root, 'data-human', !!peer?.connected); attr(row.root, 'title', `${soldier.name} · ${profile.label} · ${ownership}${tactic?' · '+tactic:''}`);
+    attr(row.root, 'aria-label', `${soldier.name}, ${profile.label}, ${ownership}${!soldier.alive ? ', lost' : soldier.downed ? ', down' : tactic?', '+tactic:''}`);
     text(row.name, soldier.name); text(row.owner, !soldier.alive ? 'Lost' : soldier.downed ? 'Needs help' : ownership);
     text(row.role, !soldier.alive ? 'LOST' : soldier.downed ? 'DOWN' : soldier.vehicleId ? `${game.vehicles.find(v => v.id === soldier.vehicleId)?.kind === 'tank' ? 'TANK' : 'APC'} ${soldier.vehicleSeat === 'driver' ? 'DRIVER' : 'GUNNER'}` : (preferences.guidance === 'simple' ? ({leader:'Leader',grenadier:'Grenades',medic:'Medic',support:'Machine gun'}[soldier.role] || profile.label) : profile.shortLabel) + (shared && !peer && preferences.guidance !== 'simple' ? ' · AI' : ''));
     style(row.health, 'width', `${Math.round(clamp(soldier.hp / soldier.maxHp, 0, 1) * 100)}%`);
@@ -2000,10 +2008,10 @@ function updateHUD() {
     const faultHint = crew.seat === 'driver' ? crew.condition.driverHint : crew.condition.gunnerHint;
     if (faultHint || crew.condition.sightHint) hint = [faultHint, crew.condition.sightHint].filter(Boolean).join(' ');
   }
-  if (showMap || placingOrder || placingPing || gearOpen || document.body.classList.contains('orders-open')) hint = '';
+  if (isSpectating() || showMap || placingOrder || placingPing || gearOpen || document.body.classList.contains('orders-open')) hint = '';
   attr($('contextHint'), 'data-tone', crew.mounted && crew.condition?.compact ? crew.condition.tone : coaching?.tone || 'info');
-  text('objectiveExplanation', preferences.guidance === 'expert' ? '' : explainObjective(objective, { guidance: preferences.guidance, bind, role: game.role, touch, crewMission: game.vehicles.some(vehicle => vehicle.crewEnabled) }));
-  text('squadExplanation', touch ? (shared ? 'Tap a free soldier to switch. Your partner’s soldier shows their name.' : 'Highlighted soldier: you. Tap another standing soldier to switch.') : shared ? 'Click any free soldier to take control. Your partner’s soldier is labelled with their name.' : 'Highlighted name: you. Click another standing soldier to control them.');
+  text('objectiveExplanation', preferences.guidance === 'expert' ? '' : isSpectating() ? objective?.description || '' : explainObjective(objective, { guidance: preferences.guidance, bind, role: game.role, touch, crewMission: game.vehicles.some(vehicle => vehicle.crewEnabled) }));
+  text('squadExplanation', isSpectating() ? 'Select a soldier to follow. The computer keeps control.' : touch ? (shared ? 'Tap a free soldier to switch. Your partner’s soldier shows their name.' : 'Highlighted soldier: you. Tap another standing soldier to switch.') : shared ? 'Click any free soldier to take control. Your partner’s soldier is labelled with their name.' : 'Highlighted name: you. Click another standing soldier to control them.');
   updateGuidance();
   text('contextHint', hint); style($('desktopHint'), 'visibility', preferences.guidance === 'expert' ? 'hidden' : 'visible');
   updateStoryUI();
