@@ -185,6 +185,68 @@ test('team mode is disabled by default and cannot instantiate an SDK or reach a 
   assert.equal(new TeamService({...config, publishableKey: 'sb_secret_never-public'}).configured, false);
 });
 
+test('browser timer adapters keep the global receiver through subscription, refresh, save and disposal', async () => {
+  const nativeSchedule = globalThis.setTimeout, nativeCancel = globalThis.clearTimeout;
+  let scheduled = 0, cancelled = 0, initial, live, surface;
+  globalThis.setTimeout = function (callback, delay) {
+    assert.equal(this, globalThis, 'browser timer must be invoked with the global receiver');
+    scheduled++;
+    return nativeSchedule(callback, delay);
+  };
+  globalThis.clearTimeout = function (timer) {
+    assert.equal(this, globalThis, 'browser timer cancellation must use the global receiver');
+    cancelled++;
+    return nativeCancel(timer);
+  };
+  try {
+    const fixture = await setup();
+    initial = fixture.store;
+    surface = connectionSurface(fixture.client);
+    fixture.service._storeOptions = {autoSubscribe: true};
+    live = await fixture.service.openWorkspace(WORKSPACE);
+    surface.status('SUBSCRIBED');
+    await live.reload();
+    await live.commit(draft => { draft.tasks[0].title = 'Saved with browser timer receivers'; });
+    assert.equal(live.state.tasks[0].title, 'Saved with browser timer receivers');
+    live.dispose();
+    assert(scheduled >= 5, 'subscription, request deadlines and slow-operation timers ran');
+    assert(cancelled >= 5, 'completed requests and disposal cancelled their timers');
+    assert.equal(surface.listenerCount, 0);
+  } finally {
+    live?.dispose(); initial?.dispose(); surface?.restore();
+    globalThis.setTimeout = nativeSchedule;
+    globalThis.clearTimeout = nativeCancel;
+  }
+});
+
+test('injected timer and clock callbacks run without an accidental store receiver', async () => {
+  let timerCalls = 0, clockCalls = 0;
+  function schedule(callback, delay) {
+    assert.equal(this, undefined);
+    timerCalls++;
+    return setTimeout(callback, delay);
+  }
+  function cancel(timer) { assert.equal(this, undefined); timerCalls++; clearTimeout(timer); }
+  function wallClock() { assert.equal(this, undefined); clockCalls++; return Date.now(); }
+  function monotonicClock() { assert.equal(this, undefined); clockCalls++; return performance.now(); }
+  const {store, service, client} = await setup({serviceOptions: {
+    scheduleTimeout: schedule, cancelTimeout: cancel,
+    storeOptions: {autoSubscribe: false, now: wallClock, monotonicNow: monotonicClock, scheduleTimeout: schedule, cancelTimeout: cancel},
+  }});
+  const surface = connectionSurface(client);
+  let live;
+  try {
+    service._storeOptions = {...service._storeOptions, autoSubscribe: true};
+    live = await service.openWorkspace(WORKSPACE);
+    surface.status('SUBSCRIBED');
+    await live.reload();
+    await live.commit(draft => { draft.tasks[0].title = 'Strict callbacks work'; });
+    assert.equal(live.state.tasks[0].title, 'Strict callbacks work');
+    assert(timerCalls > 5);
+    assert(clockCalls > 5);
+  } finally { live?.dispose(); store.dispose(); surface.restore(); }
+});
+
 test('independent edits submit only their changed record and retain another member’s task update', async () => {
   const {store, server, storage} = await setup();
   server.editTask('b', {title: 'Another member updated this'});

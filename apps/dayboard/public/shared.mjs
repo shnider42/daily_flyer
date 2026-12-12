@@ -10,6 +10,10 @@ const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const clone = value => structuredClone(value);
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const recordMap = records => new Map(records.map(record => [record.id, record]));
+// Browser timer functions require a Window receiver. Never store a bare native
+// timer and later invoke it as a service/store method (WebIDL Illegal invocation).
+const scheduleTimer = (callback, delay) => globalThis.setTimeout(callback, delay);
+const cancelTimer = timer => globalThis.clearTimeout(timer);
 
 function freeze(value) {
   if (value && typeof value === 'object') {
@@ -142,7 +146,7 @@ export function readBoardBackup(text) { return readBackup(text).board; }
  * auth callback has returned. All database authorization remains server-side.
  */
 export class TeamService {
-  constructor(config = {}, {storage, personalSettings = {}, client, clientFactory, storeOptions = {}, requestTimeoutMs = 15000, scheduleTimeout = setTimeout, cancelTimeout = clearTimeout} = {}) {
+  constructor(config = {}, {storage, personalSettings = {}, client, clientFactory, storeOptions = {}, requestTimeoutMs = 15000, scheduleTimeout = scheduleTimer, cancelTimeout = cancelTimer} = {}) {
     this.config = {...config};
     this.configurationIssue = null;
     this.configured = false;
@@ -169,7 +173,7 @@ export class TeamService {
     this._authSubscription = null;
     this._pendingCreates = new Map();
     this._pendingPersonalCreates = new Map();
-    this._requestDeadline = {timeout: Number.isFinite(requestTimeoutMs) && requestTimeoutMs > 0 ? requestTimeoutMs : 15000, schedule: scheduleTimeout, cancel: cancelTimeout};
+    this._requestDeadline = {timeout: Number.isFinite(requestTimeoutMs) && requestTimeoutMs > 0 ? requestTimeoutMs : 15000, schedule: (callback, delay) => scheduleTimeout(callback, delay), cancel: timer => cancelTimeout(timer)};
   }
 
   get session() { return this._session; }
@@ -201,7 +205,7 @@ export class TeamService {
     }
     const update = {event, user: this.user, session: this._session, previousUserId};
     // Supabase serializes auth operations. User callbacks must run outside it.
-    setTimeout(() => {
+    scheduleTimer(() => {
       for (const listener of this._listeners) {
         try { listener(update); } catch { /* A view failure must not undo an auth transition. */ }
       }
@@ -472,7 +476,7 @@ export class TeamService {
  * There is no persistent shared-content cache or automatic offline write queue.
  */
 export class SharedBoardStore {
-  constructor(service, snapshot, {autoSubscribe = true, pollInterval = 15000, slowAfterMs = 2000, now = Date.now, monotonicNow = () => performance.now(), scheduleTimeout = setTimeout, cancelTimeout = clearTimeout} = {}) {
+  constructor(service, snapshot, {autoSubscribe = true, pollInterval = 15000, slowAfterMs = 2000, now = Date.now, monotonicNow = () => performance.now(), scheduleTimeout = scheduleTimer, cancelTimeout = cancelTimer} = {}) {
     this.kind = 'shared';
     this.service = service;
     this.userId = service._requireUser();
@@ -487,10 +491,12 @@ export class SharedBoardStore {
     this._reloadQueued = false;
     this._pollInterval = Number.isFinite(pollInterval) ? Math.max(5000, pollInterval) : 15000;
     this._slowAfterMs = Number.isFinite(slowAfterMs) ? Math.max(1, slowAfterMs) : 2000;
-    this._now = now;
-    this._monotonicNow = monotonicNow;
-    this._scheduleTimeout = scheduleTimeout;
-    this._cancelTimeout = cancelTimeout;
+    // Injected callbacks are also plain functions; do not accidentally provide
+    // this store as their receiver. Callers may pass a bound callback if needed.
+    this._now = () => now();
+    this._monotonicNow = () => monotonicNow();
+    this._scheduleTimeout = (callback, delay) => scheduleTimeout(callback, delay);
+    this._cancelTimeout = timer => cancelTimeout(timer);
     this._online = (globalThis.window?.navigator?.onLine ?? globalThis.navigator?.onLine) !== false;
     this._connectionRequest = null;
     this._lastConfirmedAt = null;
