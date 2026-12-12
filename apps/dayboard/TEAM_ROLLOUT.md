@@ -167,3 +167,9 @@ The private account app can remain available while shared mode is disabled. If a
 Never restore an older full workspace snapshot over newer team edits as an Undo mechanism. The application uses conditional action-level Undo. For database recovery, restore into a separate recovery environment first, verify membership and content, and plan reconciliation before replacing live data.
 
 A JSON team export can recover content as new records, but it does not preserve authorization, invitation state, server receipts, or audit history. Keep that distinction explicit in pilot instructions.
+
+## December 12 hosted browser checkpoint
+
+The corrected private QA fixture at `https://dfe-dayboard-account-check.onrender.com/ui/` passed browser checks on commit `b04138f802af5a047560139276000370a2b180d8`: existing account-board opening, confirmed task creation and Today pins, explicit first-upload review, and preservation of the separate local original. The initial browser check found a native timer receiver error; safe timer adapters and two strict regressions fixed it, and the full build now passes 199 tests. These are visibly synthetic UI results, separate from the 26 hosted database checks.
+
+The read-only account connection checker at `https://dfe-dayboard-account-check.onrender.com/` uses the production password client and private lookup RPC, then signs out. It cannot create or edit a board and does not persist its session. A successful existing-account login through that page remains the final activation check. No production release attestation has been set.
