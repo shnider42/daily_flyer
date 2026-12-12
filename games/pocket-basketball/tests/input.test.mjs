@@ -4,6 +4,7 @@ import { Controls } from '../public/input.js';
 import { HoopsAudio } from '../public/audio.js';
 import { normalizeTouchLayout, assignTouchAction } from '../public/touch-layout.js';
 import { FixedClock } from '../public/vendor/math.js';
+import { normalizeBindings, assignBinding } from '../public/desktop-bindings.js';
 
 class Surface {
   constructor() {
@@ -33,7 +34,7 @@ class Surface {
   }
 }
 
-function setup({ context, onAction, pace } = {}) {
+function setup({ context, onAction, pace, bindings, onShortcut } = {}) {
   const win = globalThis.window = new Surface();
   const doc = globalThis.document = new Surface();
   doc.hidden = false;
@@ -41,7 +42,7 @@ function setup({ context, onAction, pace } = {}) {
     .map((name) => [name, new Surface()]));
   const actions = [];
   const state = { active: true, pauses: 0 };
-  const input = new Controls({ ...nodes, context, pace, onAction: (name, payload) => {
+  const input = new Controls({ ...nodes, context, pace, bindings, onShortcut, onAction: (name, payload) => {
     actions.push({ name, payload }); onAction?.(name, payload);
   },
     onPause: () => state.pauses++, active: () => state.active });
@@ -527,4 +528,175 @@ test('dribble audio accepts player id zero and stays silent for a loose ball', (
   doc.hidden = true;
   audio.update(0.016, { phase: 'live', ball: { owner: 0 } });
   assert.ok(!events.includes('dribble'));
+});
+
+test('desktop E/R actions stay close to movement and follow offense and defense', () => {
+  const context = { offense: true, canShoot: true, token: 'offense' };
+  const h = setup({ bindings: normalizeBindings(), context: () => context });
+  const press = code => { h.win.emit('keydown', { code }); h.win.emit('keyup', { code }); };
+  press('KeyE'); press('KeyR'); press('KeyF'); press('KeyX');
+  assert.deepEqual(h.actions.map(action => action.name), ['pass', 'through', 'block', 'steal']);
+  context.offense = false; context.canShoot = false; context.token = 'defense';
+  press('KeyE'); press('KeyR'); press('Space');
+  assert.deepEqual(h.actions.slice(-3).map(action => action.name), ['switch', 'block', 'steal']);
+  const tab = h.win.emit('keydown', { code: 'Tab', key: 'Tab' });
+  assert.equal(tab.defaultPrevented, undefined, 'Tab remains available for normal focus navigation');
+  h.input.destroy();
+});
+
+test('remapped physical keys move and sprint on a different keyboard layout without diagonal speed gain', () => {
+  let bindings = normalizeBindings();
+  bindings = assignBinding(bindings, 'up', 'KeyI');
+  bindings = assignBinding(bindings, 'right', 'KeyO');
+  bindings = assignBinding(bindings, 'sprint', 'ShiftRight');
+  const h = setup({ bindings });
+  h.win.emit('keydown', { code: 'KeyW', key: 'w' });
+  assert.equal(h.input.read().y, 0, 'the replaced movement key no longer moves');
+  h.win.emit('keydown', { code: 'KeyI', key: 'ı' });
+  h.win.emit('keydown', { code: 'KeyO', key: 'o' });
+  h.win.emit('keydown', { code: 'ShiftRight', key: 'Shift' });
+  const movement = h.input.read();
+  assert.ok(movement.x > 0 && movement.y < 0);
+  assert.ok(Math.abs(Math.hypot(movement.x, movement.y) - 1) < 1e-9);
+  assert.equal(movement.sprint, true);
+  h.win.emit('keyup', { code: 'KeyI', key: 'I' });
+  assert.equal(h.input.read().y, 0, 'shifted characters cannot leave movement stuck');
+  h.input.destroy();
+});
+
+test('custom shot keys release once and other aliases cannot release their owner', () => {
+  const bindings = normalizeBindings({ ...normalizeBindings(), shoot: ['KeyZ', 'KeyU'] });
+  const h = setup({ bindings });
+  h.win.emit('keydown', { code: 'KeyZ', key: 'z' });
+  h.win.emit('keydown', { code: 'KeyU', key: 'u' });
+  h.win.emit('keyup', { code: 'KeyU', key: 'u' });
+  assert.equal(h.input.charging, true);
+  assert.equal(h.actions.length, 0);
+  h.win.emit('keydown', { code: 'KeyZ', repeat: true });
+  h.win.emit('keyup', { code: 'KeyZ', key: 'Z' });
+  assert.deepEqual(h.actions.map(action => action.name), ['shoot']);
+  h.win.emit('keyup', { code: 'KeyZ', key: 'Z' });
+  assert.equal(h.actions.length, 1);
+  h.input.destroy();
+});
+
+test('a live binding change discards held movement and shots before an old key release', () => {
+  let bindings = normalizeBindings();
+  const h = setup({ bindings: () => bindings });
+  h.win.emit('keydown', { code: 'KeyW' });
+  h.win.emit('keydown', { code: 'Space' });
+  assert.equal(h.input.charging, true);
+  bindings = assignBinding(bindings, 'shoot', 'KeyZ');
+  h.win.emit('keyup', { code: 'Space' });
+  assert.equal(h.actions.length, 0);
+  assert.equal(h.input.read().y, 0);
+  h.win.emit('keydown', { code: 'KeyZ' });
+  h.win.emit('keyup', { code: 'KeyZ' });
+  assert.deepEqual(h.actions.map(action => action.name), ['shoot']);
+  h.input.destroy();
+});
+
+test('browser modifier shortcuts do not pass, shoot, call plays or leave movement held', () => {
+  for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) {
+    const h = setup({ bindings: normalizeBindings() });
+    h.win.emit('keydown', { code: 'KeyW' });
+    h.win.emit('keydown', { code: 'Space' });
+    const shortcut = h.win.emit('keydown', { code: 'KeyR', [modifier]: true });
+    h.win.emit('keyup', { code: 'Space', [modifier]: true });
+    assert.equal(shortcut.defaultPrevented, undefined);
+    assert.deepEqual(h.actions, []);
+    assert.equal(h.input.read().y, 0);
+    assert.equal(h.input.charging, false);
+    h.input.destroy();
+  }
+});
+
+test('native buttons, editable fields and dialogs retain keyboard activation and cancel prior holds', () => {
+  const h = setup({ bindings: normalizeBindings() });
+  for (const selector of ['button', 'input', 'dialog']) {
+    h.win.emit('keydown', { code: 'KeyW' });
+    h.win.emit('keydown', { code: 'Space' });
+    const target = { closest: query => query.includes(selector) ? {} : null };
+    h.doc.emit('focusin', { target });
+    const space = h.win.emit('keydown', { target, code: 'Space', key: ' ' });
+    h.win.emit('keyup', { target, code: 'Space', key: ' ' });
+    assert.equal(space.defaultPrevented, undefined);
+    if (selector !== 'button') {
+      const escape = h.win.emit('keydown', { target, code: 'Escape', key: 'Escape' });
+      assert.equal(escape.defaultPrevented, undefined);
+    }
+    assert.equal(h.input.charging, false);
+    assert.equal(h.input.read().y, 0);
+  }
+  assert.deepEqual(h.actions, []);
+  assert.equal(h.state.pauses, 0);
+  h.input.destroy();
+});
+
+test('Escape pauses from a focused court button or link while native keys and dialog dismissal stay native', () => {
+  const h = setup({ bindings: normalizeBindings() });
+  for (const selector of ['button', 'a[href]']) {
+    const target = { closest: query => query.includes(selector) ? {} : null };
+    const handled = h.win.emit('keydown', { target, code: 'Escape', defaultPrevented: true });
+    assert.equal(h.state.pauses, selector === 'button' ? 0 : 1, 'already handled events do not pause again');
+    assert.equal(handled.defaultPrevented, true);
+    const nativePause = h.win.emit('keydown', { target, code: 'KeyP' });
+    assert.equal(nativePause.defaultPrevented, undefined, 'P retains its normal focused-control behavior');
+    const escape = h.win.emit('keydown', { target, code: 'Escape', key: 'Escape' });
+    assert.equal(escape.defaultPrevented, true);
+    h.win.emit('keydown', { target, code: 'Escape', repeat: true });
+    h.win.emit('keyup', { target, code: 'Escape' });
+  }
+  assert.equal(h.state.pauses, 2);
+  const dialogButton = { closest: query => /button|dialog/.test(query) ? {} : null };
+  const dialogEscape = h.win.emit('keydown', { target: dialogButton, code: 'Escape' });
+  assert.equal(dialogEscape.defaultPrevented, undefined);
+  assert.equal(h.state.pauses, 2, 'the native dialog alone handles Escape, avoiding a second close');
+  h.input.destroy();
+});
+
+test('camera, fullscreen and help shortcuts fire once, work when remapped and stop while inactive', () => {
+  const shortcuts = [];
+  const bindings = assignBinding(normalizeBindings(), 'camera', 'KeyB');
+  const h = setup({ bindings, onShortcut: action => shortcuts.push(action) });
+  h.win.emit('keydown', { code: 'KeyB' });
+  h.win.emit('keydown', { code: 'KeyB', repeat: true });
+  h.win.emit('keydown', { code: 'KeyG' });
+  h.win.emit('keydown', { code: 'KeyH' });
+  assert.deepEqual(shortcuts, ['camera', 'fullscreen', 'help']);
+  h.state.active = false; h.input.clear();
+  h.win.emit('keydown', { code: 'KeyB' });
+  assert.equal(shortcuts.length, 3);
+  h.win.emit('keydown', { code: 'Escape' });
+  assert.equal(h.state.pauses, 1, 'Escape can resume when the canvas still has focus');
+  h.input.destroy();
+});
+
+test('mouse holds share timing and possession ownership without cancelling keyboard movement', () => {
+  let context = { offense: true, canShoot: true, token: 'offense' };
+  const h = setup({ bindings: normalizeBindings(), context: () => context });
+  h.win.emit('keydown', { code: 'KeyW' });
+  assert.equal(h.input.beginShot('court:7'), true);
+  assert.equal(h.input.beginShot('court:8'), false);
+  assert.equal(h.input.endShot('court:8'), false);
+  assert.equal(h.input.charging, true);
+  h.input.endShot('court:7');
+  assert.deepEqual(h.actions.map(action => action.name), ['shoot']);
+  assert.equal(h.input.read().y, -1);
+  h.input.beginShot('court:9');
+  context = { offense: false, canShoot: false, token: 'lost-ball' };
+  h.input.syncContext();
+  h.input.endShot('court:9');
+  assert.equal(h.actions.length, 1, 'mouse release does not fire after losing possession');
+  h.input.beginShot('court:10');
+  assert.equal(h.actions.at(-1).name, 'steal', 'defensive mouse action occurs at press');
+  context = { offense: true, canShoot: true, token: 'won-ball' };
+  h.input.endShot('court:10');
+  assert.equal(h.actions.length, 2, 'winning the ball does not convert an old mouse hold into a shot');
+  h.input.beginShot('court:11');
+  h.win.emit('blur');
+  h.input.endShot('court:11');
+  assert.equal(h.actions.length, 2);
+  assert.equal(h.input.read().y, 0);
+  h.input.destroy();
 });

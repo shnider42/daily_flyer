@@ -109,3 +109,92 @@ test('inbound framing shows the out-of-bounds thrower, then restores the live co
     }
   }
 });
+
+test('mouse targeting chooses an eligible teammate even when a defender is closer', () => {
+  for (const [width, height] of [[390, 796], [812, 306], [2560, 1440]]) for (const camera of ['full', 'follow']) {
+    const { view, game, rect, render } = fixture(width, height);
+    const teammate = game.players[1];
+    Object.assign(teammate, { x: 250, y: 470 });
+    render({ camera });
+    const center = view._point(teammate.x, teammate.y), unit = view._spriteUnit(teammate);
+    const defenderWorld = view.worldPoint(rect.left + center.x - 20, rect.top + center.y);
+    game.players.push({ ...teammate, ...defenderWorld, id: 8, team: 1 });
+    const pointer = { x: rect.left + center.x - 20, y: rect.top + center.y - 11 * unit };
+    assert.equal(view.hitPlayer(pointer.x, pointer.y, game), 8, 'legacy selection still includes both teams');
+    assert.equal(view.hitPlayer(pointer.x, pointer.y, game, { team: 0, excludeId: 0 }), 1,
+      'friendly filtering happens before choosing the nearest body');
+    assert.equal(view.hitPlayer(pointer.x, pointer.y, game, { team: 0, excludeId: 1 }), null,
+      'an excluded teammate cannot win the hit test');
+  }
+});
+
+test('mouse selection radius stays in screen pixels across camera zoom and high-DPI canvases', () => {
+  const previousDpr = globalThis.devicePixelRatio;
+  try {
+    globalThis.devicePixelRatio = 2;
+    for (const [width, height] of [[390, 796], [812, 306], [2560, 1440]]) for (const camera of ['full', 'follow']) {
+      const { view, game, rect, render } = fixture(width, height);
+      render({ camera });
+      assert.equal(view.canvas.width, width * 2);
+      const player = game.players[0], screen = view._point(player.x, player.y);
+      const x = rect.left + screen.x, y = rect.top + screen.y - 11 * view._spriteUnit(player);
+      assert.equal(view.hitPlayer(x + 31, y, game, { team: 0 }), 0);
+      assert.equal(view.hitPlayer(x + 33, y, game, { team: 0 }), null);
+    }
+  } finally {
+    if (previousDpr === undefined) delete globalThis.devicePixelRatio;
+    else globalThis.devicePixelRatio = previousDpr;
+  }
+});
+
+test('clickable labels respect team and exclusion filters', () => {
+  const { view, game, rect, render } = fixture(1366, 768);
+  Object.assign(game.players[0], { name: 'Alex Stone' });
+  Object.assign(game.players[1], { name: 'Ben Carter' });
+  game.ball.owner = 0;
+  render({ guidance: 'simple', showNames: true });
+  for (const label of view.labels) {
+    const x = rect.left + (label.left + label.right) / 2, y = rect.top + (label.top + label.bottom) / 2;
+    assert.equal(view.hitPlayer(x, y, game, { team: 0 }), label.id);
+    assert.equal(view.hitPlayer(x, y, game, { team: 1 }), null);
+    assert.equal(view.hitPlayer(x, y, game, { excludeId: label.id }), null);
+  }
+});
+
+test('hover badges identify the action and player even with names and guidance hidden', () => {
+  for (const [width, height] of [[390, 796], [2560, 1440]]) for (const camera of ['full', 'follow']) {
+    const { view, game, render } = fixture(width, height);
+    Object.assign(game.players[1], { x: 250, y: 470, name: 'Ben Carter' });
+    game.ball.owner = 0;
+    render({ camera, targetId: 1 });
+    const label = view.labels.find(item => item.targeted);
+    assert.equal(label?.text, 'PASS · SG CARTER');
+    assert.ok(label.left >= 4 && label.right <= width - 4);
+    assert.ok(label.top >= 5 && label.bottom <= height - 5);
+    assert.equal(label.size, 12, 'target instructions stay readable independently of court scale');
+    game.possession = 1; game.ball.owner = null;
+    render({ camera, targetId: 1 });
+    assert.equal(view.labels.find(item => item.targeted)?.text, 'SWITCH · SG CARTER');
+  }
+});
+
+test('stale or ineligible hover targets disappear instead of promising unavailable actions', () => {
+  const { view, game, render } = fixture(1366, 768);
+  game.ball.owner = 0;
+  game.players.push({ ...game.players[1], id: 8, team: 1 });
+  for (const targetId of [null, 0, 8, 99]) {
+    render({ targetId });
+    assert.equal(view.labels.filter(label => label.targeted).length, 0);
+  }
+  render({ targetId: 1, guidance: 'simple' });
+  assert.equal(view.labels.filter(label => label.id === 1).length, 1, 'a target does not get a duplicate role badge');
+  game.players[1].active = false;
+  render({ targetId: 1 });
+  assert.equal(view.labels.length, 0);
+  game.players[1].active = true; game.phase = 'freeThrow';
+  render({ targetId: 1 });
+  assert.equal(view.labels.length, 0);
+  game.phase = 'live'; game.ball.owner = null;
+  render({ targetId: 1 });
+  assert.equal(view.labels.length, 0, 'a loose ball cannot offer a pass');
+});

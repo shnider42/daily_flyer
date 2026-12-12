@@ -1,7 +1,9 @@
 import {TEAMS, getTeam, OFFENSE, DEFENSE} from './teams.js?v=9';
 import {Match} from './engine.js?v=10';
-import {CourtView} from './view.js?v=10';
-import {Controls} from './input.js?v=10';
+import {CourtView} from './view.js?v=11';
+import {Controls} from './input.js?v=11';
+import {DesktopUI, normalizeDesktopSettings} from './desktop-ui.js?v=11';
+import {CourtPointer} from './court-pointer.js?v=11';
 import {DEFAULT_GAME_PACE, normalizeGamePace} from './pace.js?v=6';
 import {controlContext} from './control-context.js?v=10';
 import {TOUCH_SLOTS, normalizeTouchLayout, assignTouchAction, touchButtonFor} from './touch-layout.js?v=5';
@@ -29,6 +31,7 @@ settings.controlOpacity = Math.max(.1, Math.min(1, Number(settings.controlOpacit
 settings.gamePace = normalizeGamePace(settings.gamePace);
 settings.audioMix = normalizeAudioMix(settings.audioMix);
 settings.touchLayout = normalizeTouchLayout(settings.touchLayout);
+normalizeDesktopSettings(settings);
 const touchActions = {
   pass: {name:'Pass / Switch', label:'pass, J'},
   shoot: {name:'Shoot / Steal', label:'shoot, tap Space at the rim or hold and release for a jumper'},
@@ -41,6 +44,7 @@ let mode = 'quick', game = null, previewGame, paused = false, replay = null, las
 let history = [], replayAccumulator = 0, matchFinished = false, lastPhase = '', messageUntil = 0, lastEventId = 0;
 let lastStamp = performance.now(), uiAccumulator = 0, matchMode = 'quick', pendingCupResult = false;
 let pendingBreak = null;
+let desktopUI = null, courtPointer = null;
 const dialogStack = [];
 const audio = new HoopsAudio(), view = new CourtView($('court')), previewView = new CourtView($('preview'));
 audio.setMix(settings.audioMix);
@@ -70,10 +74,11 @@ function syncPause() {
   if (value !== paused) { paused = value; controls.clear(); fixed.reset(); paused || replay ? audio.pause() : audio.resume(); }
 }
 function showDialog(dialog) {
-  controls.clear(); audio.pause(); paused = true;
+  controls.clear(); courtPointer?.clear(); audio.pause(); paused = true;
   if (!dialog.open) { dialogStack.push(dialog); dialog.showModal(); }
 }
-function closeDialog(dialog) { if (dialog.open) dialog.close(); syncPause(); }
+function focusCourt() { if (isActive() && !anyDialog()) $('court').focus({preventScroll:true}); }
+function closeDialog(dialog) { if (dialog.open) dialog.close(); syncPause(); focusCourt(); }
 function applySettings() {
   document.documentElement.style.setProperty('--control-scale', settings.controlSize);
   document.documentElement.style.setProperty('--touch-opacity', settings.controlOpacity);
@@ -98,6 +103,7 @@ function applySettings() {
   $('soundSetting').checked = !!settings.sound; $('soundToggle').setAttribute('aria-pressed', String(!!settings.sound));
   $('soundToggle').textContent = settings.sound ? 'Sound on' : 'Sound off';
   $('viewToggle').textContent = settings.camera === 'full' ? 'Follow play' : 'Full court';
+  desktopUI?.sync();
 }
 function applyTouchLayout() {
   // Move the existing action elements only while configuring controls. Their
@@ -157,7 +163,7 @@ function drawPlay(id) {
   return `<svg viewBox="0 0 120 76" aria-hidden="true"><path d="M8 70V6H112V70 M45 6V32H75V6 M8 24Q60 91 112 24" fill="none" stroke="#60757d" stroke-width="1.5"/><circle cx="60" cy="15" r="4" fill="none" stroke="#b9c8cc"/><path d="${routes[id]}" fill="none" stroke="#ffb46b" stroke-width="2" stroke-dasharray="4 2"/><g fill="#b7dfc2"><circle cx="60" cy="64" r="4"/><circle cx="20" cy="45" r="3"/><circle cx="100" cy="45" r="3"/><circle cx="88" cy="28" r="3"/><circle cx="34" cy="20" r="3"/></g></svg>`;
 }
 function buildPlaybook() {
-  $('offensePlays').innerHTML = OFFENSE.map((p, i) => `<button class="play-card" data-play="${p.id}" aria-pressed="false" title="${escape(p.description)}"><kbd>${i+1}</kbd>${drawPlay(p.id)}<b>${escape(p.name)}</b><small>${escape(p.tag)}</small></button>`).join('');
+  $('offensePlays').innerHTML = OFFENSE.map((p, i) => `<button class="play-card" data-play="${p.id}" aria-pressed="false" title="${escape(p.description)}"><kbd data-play-key="${i+1}">${i+1}</kbd>${drawPlay(p.id)}<b>${escape(p.name)}</b><small>${escape(p.tag)}</small></button>`).join('');
   $('defensePlays').innerHTML = DEFENSE.map(p => `<button data-defense="${p.id}" aria-pressed="false" title="${escape(p.description)}">${escape(p.id === 'man' ? 'Man' : p.id === 'zone' ? '2–3 zone' : 'Press')}</button>`).join('');
   document.querySelectorAll('[data-play]').forEach(b => b.addEventListener('click', () => selectPlay(b.dataset.play)));
   document.querySelectorAll('[data-defense]').forEach(b => b.addEventListener('click', () => { if (!game) return; game.setDefense(b.dataset.defense); $('commentary').textContent = DEFENSE.find(d=>d.id===b.dataset.defense).hint; closePlaybook(); updateUI(); }));
@@ -166,20 +172,36 @@ function selectPlay(id) {
   if (!game) return; game.setPlay(id); $('commentary').textContent = OFFENSE.find(p=>p.id===id).hint;
   closePlaybook(); updateUI();
 }
-function closePlaybook() { $('playbook').classList.remove('open'); syncPause(); }
+function closePlaybook() { $('playbook').classList.remove('open'); syncPause(); focusCourt(); }
 function openPlaybook() { $('playbook').classList.add('open'); syncPause(); }
 
-const controls = new Controls({stick:$('joystick'),knob:$('stickKnob'),shoot:$('shootButton'),pass:$('passButton'),sprint:$('sprintButton'),through:$('throughButton'),active:isActive,context:()=>controlContext(game),pace:()=>settings.gamePace,
+function handleAction(name, payload = {}) {
+  if (!isActive()) return;
+  if (name === 'play') { selectPlay(OFFENSE[payload.index]?.id); return; }
+  if (name === 'pass' || name === 'through') payload.aim = view.screenDirection(controls.read());
+  if (name === 'timeout') { callTimeout(); return; }
+  const succeeded = game.action(name, payload);
+  if (succeeded && ['shoot','pass','through','switch'].includes(name)) controls.cancelShot();
+  if (name === 'shoot' && !succeeded && game.phase === 'freeThrow' && game.phaseTime > 0) announce('Set at the line. Take your shot.', 1.5);
+  controls.syncContext(); consumeEvents(); updateUI();
+}
+function changeCamera() {
+  settings.camera=settings.camera==='full'?'follow':'full';
+  controls.clear(); courtPointer?.clear(); applySettings(); persist(); focusCourt();
+}
+async function toggleFullscreen() {
+  controls.clear(); courtPointer?.clear();
+  try { if(document.fullscreenElement)await document.exitFullscreen();else await $('game').requestFullscreen(); }
+  catch { announce('Full screen is unavailable in this browser.',2); }
+  focusCourt();
+}
+const controls = new Controls({stick:$('joystick'),knob:$('stickKnob'),shoot:$('shootButton'),pass:$('passButton'),sprint:$('sprintButton'),through:$('throughButton'),active:isActive,context:()=>controlContext(game),pace:()=>settings.gamePace,bindings:()=>settings.keyBindings,
   onPause:togglePause,
-  onAction(name, payload = {}) {
-    if (!isActive()) return;
-    if (name === 'play') { selectPlay(OFFENSE[payload.index]?.id); return; }
-    if (name === 'pass' || name === 'through') payload.aim = view.screenDirection(controls.read());
-    if (name === 'timeout') { callTimeout(); return; }
-    const succeeded = game.action(name, payload);
-    if (succeeded && ['shoot','pass','through','switch'].includes(name)) controls.cancelShot();
-    if (name === 'shoot' && !succeeded && game.phase === 'freeThrow' && game.phaseTime > 0) announce('Set at the line. Take your shot.', 1.5);
-    controls.syncContext(); consumeEvents(); updateUI();
+  onAction:handleAction,
+  onShortcut(action) {
+    if (action === 'camera') changeCamera();
+    else if (action === 'fullscreen') toggleFullscreen();
+    else if (action === 'help') showDialog($('helpDialog'));
   }
 });
 const fixed = new FixedClock(dt => {
@@ -190,6 +212,12 @@ const fixed = new FixedClock(dt => {
   if (replayAccumulator >= .1) { replayAccumulator = 0; history.push(game.snapshot()); if (history.length > 65) history.shift(); }
   consumeEvents();
 });
+desktopUI = new DesktopUI({settings,persist,showDialog,
+  onChange() { controls.clear(); courtPointer?.clear(); fixed.reset(); applySettings(); updateUI(); },
+  onModeChange() { controls.clear(); courtPointer?.clear(); fixed.reset(); updateUI(); }
+});
+courtPointer = new CourtPointer({canvas:$('court'),view,controls,game:()=>game,context:()=>controlContext(game),active:isActive,
+  mouseEnabled:()=>desktopUI.desktop && settings.mouseControls,onAction:handleAction});
 function startMatch({resume = false, next = false} = {}) {
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   let home = getTeam(settings.home), away = getTeam(settings.away), halfSeconds = Number(settings.halfSeconds), difficulty = settings.difficulty;
@@ -209,11 +237,11 @@ function startMatch({resume = false, next = false} = {}) {
   $('lobby').hidden = true; $('game').hidden = false; document.body.classList.add('playing');
   $('playbook').classList.remove('open'); $('replayBanner').hidden = true; $('showReplay').disabled = true;
   $('courtMessage').textContent = ''; messageUntil = 0; $('commentary').textContent = `${home.short} against ${away.short}. Call your first play.`;
-  controls.clear(); fixed.reset(); theme(home, away); audio.setScene('game'); audio.resume(); lastStamp = performance.now();
+  controls.clear(); courtPointer.clear(); fixed.reset(); theme(home, away); audio.setScene('game'); audio.resume(); lastStamp = performance.now();
   updateUI(); consumeEvents(); $('court').focus({preventScroll:true});
 }
 function leaveGame() {
-  controls.clear(); audio.pause(); game = null; replay = null; lastReplay = null; history = []; pendingBreak = null;
+  controls.clear(); courtPointer.clear(); audio.pause(); game = null; replay = null; lastReplay = null; history = []; pendingBreak = null;
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   $('game').hidden = true; $('lobby').hidden = false; document.body.classList.remove('playing'); paused = false;
   $('playbook').classList.remove('open'); refreshSetup(); resetPreview(); audio.setScene('menu'); audio.resume(); $('startGame').focus({preventScroll:true});
@@ -328,6 +356,7 @@ function startReplay() {
 function stopReplay() { replay = null; $('replayBanner').hidden = true; fixed.reset(); audio.setScene('game'); if (!paused) audio.resume(); updateUI(); }
 
 let targetKey = '';
+const actionKey = action => desktopUI?.desktop ? desktopUI.primary(action) : touchLetter(action);
 function updateTargets() {
   if (!game) return;
   const context = controlContext(game), {offense, shotGuard} = context;
@@ -337,26 +366,32 @@ function updateTargets() {
   if (key !== targetKey) {
     targetKey = key;
     $('passTargets').innerHTML = offense ? receivers.map(p=>`<button data-receiver="${p.id}" aria-label="Pass to ${escape(p.name)}"><b>${['PG','SG','SF','PF','C'][p.slot] || p.position}</b>${escape(lastName(p.name))}</button>`).join('') : '<span class="defense-instruction">GET BETWEEN THE BALL AND THE RIM</span>';
-    $('passTargets').querySelectorAll('[data-receiver]').forEach(b => bindGameButton(b,()=>{if(!isActive())return;controls.cancelShot();game.action('pass',{targetId:Number(b.dataset.receiver)});consumeEvents();}));
+    $('passTargets').querySelectorAll('[data-receiver]').forEach(b => bindGameButton(b,()=>{if(!isActive())return;controls.cancelShot();handleAction('pass',{targetId:Number(b.dataset.receiver)});focusCourt();}));
   }
   const settingFreeThrow = game.phase === 'freeThrow' && !game.ball.flight && (!game.freeThrows?.ready || game.phaseTime > 0);
   const ownInbound = game.phase === 'inbound' && game.possession === game.human;
   const settingRestart = ['afterScore', 'inbound'].includes(game.phase);
   const recovering = (game.controlledPlayer()?.fallTime || 0) > 0;
   $('shootAction').textContent = offense ? shotGuard ? 'SETTLE' : recovering ? 'GET UP' : settingFreeThrow ? 'GET SET' : settingRestart ? 'WAIT' : quickFinish ? 'FINISH' : 'SHOOT' : 'STEAL';
-  $('shootKey').textContent = offense && !quickFinish ? 'HOLD SPACE' : 'TAP SPACE';
+  $('shootKey').textContent = `${offense && !quickFinish ? 'HOLD' : 'TAP'} ${desktopUI.primary('shoot')}`;
   $('passAction').textContent = ownInbound ? game.inbound?.stage === 'ready' ? 'INBOUND' : game.inbound?.stage === 'flight' ? 'WAIT' : 'GET SET' : offense ? 'PASS' : 'SWITCH';
   const throughInfo = offense && game.phase === 'live' && game.ball.owner === game.controlled
     ? game.throughPassInfo(game.controlledPlayer(), view.screenDirection(controls.read())) : null;
   const canLob = throughInfo?.type === 'lob';
   $('throughAction').textContent = offense ? canLob ? 'LOB' : 'THRU' : 'BLOCK';
-  $('throughKey').textContent = offense ? 'L' : 'L / R';
-  $('shootButton').setAttribute('aria-label', `${touchLetter('shoot')}: ${offense ? shotGuard ? 'settle possession, then press again to shoot' : recovering ? 'getting up after contact' : settingFreeThrow ? 'get set for the free throw' : settingRestart ? 'wait for the inbound pass' : quickFinish ? 'tap to finish at the rim, Space; a short hold adds timing' : 'shoot, hold and release Space' : 'steal, tap Space'}`);
-  $('passButton').setAttribute('aria-label', `${touchLetter('pass')}: ${ownInbound ? game.inbound?.stage === 'ready' ? 'inbound the ball, J' : game.inbound?.stage === 'flight' ? 'wait for the inbound pass to arrive' : 'get set for the inbound pass' : offense ? 'pass, J' : 'alternate between the two players closest to the ball, J or Q'}`);
-  $('throughButton').setAttribute('aria-label', `${touchLetter('through')}: ${offense ? canLob ? 'alley-oop setup, L' : 'leading bounce pass, L' : 'block, L or R'}`);
+  $('throughKey').textContent = desktopUI.primary('through');
+  $('passButton').querySelector('.face-key').textContent = desktopUI.primary('pass');
+  $('sprintButton').querySelector('.face-key').textContent = desktopUI.primary('sprint');
+  $('shootButton').setAttribute('aria-label', `${touchLetter('shoot')}: ${offense ? shotGuard ? 'settle possession, then press again to shoot' : recovering ? 'getting up after contact' : settingFreeThrow ? 'get set for the free throw' : settingRestart ? 'wait for the inbound pass' : quickFinish ? 'tap to finish at the rim; a short hold adds timing' : 'shoot, hold and release' : 'steal'}; keyboard ${desktopUI.primary('shoot')}`);
+  $('passButton').setAttribute('aria-label', `${touchLetter('pass')}: ${ownInbound ? game.inbound?.stage === 'ready' ? 'inbound the ball' : game.inbound?.stage === 'flight' ? 'wait for the inbound pass to arrive' : 'get set for the inbound pass' : offense ? 'pass' : 'alternate between the two players closest to the ball'}; keyboard ${desktopUI.primary('pass')}`);
+  $('throughButton').setAttribute('aria-label', `${touchLetter('through')}: ${offense ? canLob ? 'alley-oop setup' : 'leading bounce pass' : 'block'}; keyboard ${desktopUI.primary('through')}`);
   $('primaryKeyLabel').textContent = offense ? quickFinish ? 'FINISH' : 'SHOOT' : 'STEAL';
-  $('primaryKeyValue').textContent = offense && !quickFinish ? 'HOLD SPACE' : 'TAP SPACE';
-  $('primaryKeyHint').textContent = offense ? quickFinish ? 'tap, or time a short hold' : 'release in green' : 'R to block a shot';
+  $('primaryKeyValue').textContent = $('shootKey').textContent;
+  $('primaryKeyHint').textContent = offense ? quickFinish ? 'tap, or time a short hold' : 'release in green' : `${desktopUI.primary('through')} blocks a shot`;
+  $('desktopShootLabel').textContent = $('shootAction').textContent;
+  $('desktopShootHint').textContent = offense ? shotGuard ? 'release, then press again' : settingRestart || settingFreeThrow ? 'wait until ready' : quickFinish ? 'tap at the rim' : 'hold · release in green' : 'tap near ballhandler';
+  $('desktopPassLabel').textContent = $('passAction').textContent;
+  $('desktopThroughLabel').textContent = $('throughAction').textContent;
 }
 function updateUI() {
   if (!game) return;
@@ -376,7 +411,7 @@ function updateUI() {
   $('possession').textContent = game.inOffense() ? `ATTACK ${toward}` : 'ON DEFENSE';
   const ft = game.freeThrows, inbound = game.inbound;
   const freeThrowStatus = ft ? `${ft.team===0?'YOUR':'OPPONENT'} FT ${Math.min(ft.total, ft.taken + 1)}/${ft.total}${ft.oneAndOne && ft.taken === 0 ? ' · 1+1' : !ft.ready && !game.ball.flight ? ' · GET SET' : ''}` : 'FREE THROW';
-  $('situation').textContent = replay ? 'INSTANT REPLAY' : game.phase==='afterScore' ? 'BASKET · HEADING BACK' : game.phase==='freeThrow' ? freeThrowStatus : game.phase==='inbound' ? `${game.teams[game.possession].short} INBOUND${inbound?.stage === 'flight' ? ' · IN FLIGHT' : inbound?.stage === 'ready' && game.possession === game.human ? ` · ${touchLetter('pass')} TO PASS` : ' · GET SET'}` : game.ball.flight?.kind==='shot' ? 'SHOT IN THE AIR' : game.ball.flight?.style==='lob' ? 'ALLEY-OOP SETUP' : game.ball.flight?.style==='bounce' ? 'LEADING BOUNCE PASS' : game.ball.flight?.kind==='pass' ? 'PASS IN FLIGHT' : game.ball.owner===null ? 'LOOSE BALL' : game.inOffense() ? 'YOUR POSSESSION' : 'GET A STOP';
+  $('situation').textContent = replay ? 'INSTANT REPLAY' : game.phase==='afterScore' ? 'BASKET · HEADING BACK' : game.phase==='freeThrow' ? freeThrowStatus : game.phase==='inbound' ? `${game.teams[game.possession].short} INBOUND${inbound?.stage === 'flight' ? ' · IN FLIGHT' : inbound?.stage === 'ready' && game.possession === game.human ? ` · ${actionKey('pass')} TO PASS` : ' · GET SET'}` : game.ball.flight?.kind==='shot' ? 'SHOT IN THE AIR' : game.ball.flight?.style==='lob' ? 'ALLEY-OOP SETUP' : game.ball.flight?.style==='bounce' ? 'LEADING BOUNCE PASS' : game.ball.flight?.kind==='pass' ? 'PASS IN FLIGHT' : game.ball.owner===null ? 'LOOSE BALL' : game.inOffense() ? 'YOUR POSSESSION' : 'GET A STOP';
   const play = OFFENSE.find(p=>p.id===game.offense[0]) || OFFENSE[0];
   $('playName').textContent = play.name.toUpperCase(); $('playHint').textContent = play.hint;
   document.querySelectorAll('[data-play]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.play===game.offense[0])));
@@ -388,18 +423,22 @@ function updateUI() {
     $('staminaFill').style.width = `${Math.round(p.stamina*100)}%`; $('staminaLabel').textContent = `${Math.round(p.stamina*100)}%`;
     $('playerStats').textContent = `${p.stats.points} PTS · ${p.stats.rebounds} REB · ${p.stats.assists} AST`;
   }
-  $('callTimeout').innerHTML = `Timeout (${game.timeouts[0]}) <kbd>T</kbd>`;
+  $('callTimeout').innerHTML = `Timeout (${game.timeouts[0]}) <kbd>${escape(desktopUI.primary('timeout'))}</kbd>`;
+  document.querySelectorAll('[data-play-key]').forEach(k => k.textContent = desktopUI.primary(`play${k.dataset.playKey}`));
+  document.querySelector('.sidebar-note').innerHTML = desktopUI.desktop
+    ? `${settings.mouseControls ? 'Click a teammate to pass or select them.<br>' : ''}<kbd>${escape(desktopUI.primary('pause'))} / Esc</kbd> Pause · <kbd>${escape(desktopUI.primary('camera'))}</kbd> Camera · <kbd>${escape(desktopUI.primary('fullscreen'))}</kbd> Full screen`
+    : 'Tap a teammate to pass. Tap a defender to switch.';
   let coach = '';
   if (settings.guidance!=='expert') {
     if (game.phase==='afterScore') coach=`${game.teams[game.possession].short} ball next. Players are turning and jogging back.`;
-    else if (game.phase==='inbound') coach=inbound?.stage==='flight'?'The clock starts when the inbound pass is touched.':inbound?.stage==='ready'&&game.possession===game.human?`${touchLetter('pass')} / J throws the inbound pass. It also happens automatically after a moment.`:`${game.teams[game.possession].short} is getting into position for the inbound.`;
-    else if (game.phase==='freeThrow') coach=game.freeThrows?.team===0?!game.freeThrows.ready||game.phaseTime>0?`Players are taking their places. Wait for ${touchLetter('shoot')} to show SHOOT.`:`At the line: hold ${touchLetter('shoot')} / Space, then release in green.`:'Get ready to rebound a missed final free throw.';
-    else if (!controlContext(game).offense) coach=`${touchLetter('pass')} / J alternates the two nearest defenders. ${touchLetter('shoot')} / Space steals. ${touchLetter('through')} / R blocks.`;
-    else if (controlContext(game).shotGuard) coach=`Ball won. Move or pass now; release ${touchLetter('shoot')}, then press again after a moment.`;
+    else if (game.phase==='inbound') coach=inbound?.stage==='flight'?'The clock starts when the inbound pass is touched.':inbound?.stage==='ready'&&game.possession===game.human?`${actionKey('pass')} throws the inbound pass. It also happens automatically after a moment.`:`${game.teams[game.possession].short} is getting into position for the inbound.`;
+    else if (game.phase==='freeThrow') coach=game.freeThrows?.team===0?!game.freeThrows.ready||game.phaseTime>0?'Players are taking their places. Wait for SHOOT.':`At the line: hold ${actionKey('shoot')}, then release in green.`:'Get ready to rebound a missed final free throw.';
+    else if (!controlContext(game).offense) coach=`${actionKey('pass')} switches between the two nearest defenders. ${actionKey('shoot')} steals. ${actionKey('through')} blocks.`;
+    else if (controlContext(game).shotGuard) coach=`Ball won. Move or pass now; release ${actionKey('shoot')}, then press again after a moment.`;
     else if (game.shotClock<7) coach='Shot clock is low. Get a shot up before the horn.';
     else if (game.ball.flight?.style==='lob') coach='Lob is up. Your teammate attacks the rim for the finish.';
-    else if (controlContext(game).shotProfile?.quickFinish) coach=`Tap ${touchLetter('shoot')} / Space to finish at the rim. A short hold adds timing; the defender still matters.`;
-    else if (settings.guidance==='simple') coach=`Hold ${touchLetter('shoot')} for a jumper; tap it at the rim. ${touchLetter('pass')} passes; aim + ${touchLetter('through')} leads a teammate.`;
+    else if (controlContext(game).shotProfile?.quickFinish) coach=`Tap ${actionKey('shoot')} to finish at the rim. A short hold adds timing; the defender still matters.`;
+    else if (settings.guidance==='simple') coach=`Hold ${actionKey('shoot')} for a jumper; tap it at the rim. ${actionKey('pass')} passes; aim + ${actionKey('through')} leads a teammate.`;
     else coach=play.hint;
   }
   $('coachLine').textContent = coach || `${game.teams[0].arena} · ${matchMode==='cup'?roundName(cup?.round||0):'Pocket College Hoops'}`;
@@ -414,7 +453,7 @@ $('difficulty').addEventListener('change',()=>{settings.difficulty=$('difficulty
 $('gameLength').addEventListener('change',()=>{settings.halfSeconds=Number($('gameLength').value);persist();});
 for(const id of ['guidance','pauseGuidance']) $(id).addEventListener('change',()=>{settings.guidance=$(id).value;applySettings();persist();updateUI();});
 $('cameraSetting').addEventListener('change',()=>{settings.camera=$('cameraSetting').value;applySettings();persist();});
-$('viewToggle').addEventListener('click',()=>{settings.camera=settings.camera==='full'?'follow':'full';applySettings();persist();});
+$('viewToggle').addEventListener('click',changeCamera);
 $('controlSize').addEventListener('input',()=>{settings.controlSize=Number($('controlSize').value);applySettings();saveTouchSettings('Control size updated.');});
 for (const event of ['input','change']) $('controlOpacity').addEventListener(event,()=>{
   settings.controlOpacity = Math.max(.1, Math.min(1, Number($('controlOpacity').value) || .45));
@@ -461,16 +500,11 @@ $('callTimeout').addEventListener('click',callTimeout); $('showReplay').addEvent
 $('makeSub').addEventListener('click',()=>{const ok=game.action('substitute',{outId:Number($('subOut').value),inId:Number($('subIn').value)});renderSubs();$('subStatus').textContent=ok?'Substitution requested. It takes effect at the next dead ball.':'That substitution is unavailable.';});
 for (const id of ['subOut', 'subIn']) $(id).addEventListener('change', renderSubRatings);
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>closeDialog(b.closest('dialog'))));
-document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{const index=dialogStack.indexOf(d);if(index>=0)dialogStack.splice(index,1);syncPause();}));
-for (const id of ['fullscreen','pauseFullscreen']) $(id).addEventListener('click',async()=>{
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{const index=dialogStack.indexOf(d);if(index>=0)dialogStack.splice(index,1);syncPause();focusCourt();}));
+for (const id of ['fullscreen','pauseFullscreen']) $(id).addEventListener('click',()=>{
   if (id === 'pauseFullscreen') closeDialog($('pauseDialog'));
-  try { if(document.fullscreenElement)await document.exitFullscreen();else await $('game').requestFullscreen(); }
-  catch { announce('Full screen is unavailable in this browser.',2); }
+  toggleFullscreen();
 });
-let pointerStart = null;
-$('court').addEventListener('pointerdown',e=>{pointerStart={x:e.clientX,y:e.clientY,id:e.pointerId};});
-$('court').addEventListener('pointerup',e=>{if(!pointerStart||pointerStart.id!==e.pointerId||Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y)>12||!isActive())return;pointerStart=null;const id=view.hitPlayer(e.clientX,e.clientY,game);const p=game.player(id);if(!p||p.team!==0)return;const {offense}=controlContext(game);controls.cancelShot();game.action(offense?'pass':'switch',offense?{targetId:id}:{id});controls.syncContext();consumeEvents();updateUI();});
-$('court').addEventListener('pointercancel',()=>{pointerStart=null;});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&game&&!anyDialog()&&!replay&&game.phase!=='finished'&&game.phase!=='halftime')togglePause();lastStamp=performance.now();fixed.reset();});
 window.addEventListener('blur',()=>{if(game&&!anyDialog()&&!replay&&game.phase!=='finished'&&game.phase!=='halftime')togglePause();});
 window.addEventListener('resize',()=>{if(!mobileBook())$('playbook').classList.remove('open');syncPause();});
@@ -484,7 +518,7 @@ function frame(stamp) {
         if(index>=replay.frames.length)stopReplay();else view.render(replay.frames[index],{dt,time:stamp/1000,guidance:'expert',camera:settings.camera,showNames:settings.showNames,compactViewport:mobileBook()});
       } else {
         fixed.advance(dt*settings.gamePace);
-        view.render(game,{dt,time:stamp/1000,charge:controls.charge,charging:controls.charging&&game.inOffense(),guidance:settings.guidance,camera:settings.camera,showNames:settings.showNames,compactViewport:mobileBook()});
+        view.render(game,{dt,time:stamp/1000,charge:controls.charge,charging:controls.charging&&game.inOffense(),guidance:settings.guidance,camera:settings.camera,showNames:settings.showNames,compactViewport:mobileBook(),targetId:courtPointer.targetId,targetAction:controlContext(game).offense?'pass':'switch'});
         if(!paused)audio.update(dt*settings.gamePace,game);
       }
       uiAccumulator+=dt;if(uiAccumulator>.1){uiAccumulator=0;updateUI();}

@@ -69,21 +69,48 @@ export class CourtView {
       : { x: this.center.x + x, y: this.center.y + y };
   }
 
-  hitPlayer(clientX, clientY, game) {
+  hitPlayer(clientX, clientY, game, { team, excludeId } = {}) {
     if (!this.ready) return null;
     const rect = this.canvas.getBoundingClientRect(), x = clientX - rect.left, y = clientY - rect.top;
-    const active = activePlayers(game);
+    // Filter before measuring so a defender or the ball handler cannot steal
+    // a click meant for a nearby eligible teammate. Distances remain CSS
+    // pixels, independent of the court zoom or the backing canvas resolution.
+    const active = activePlayers(game).filter(p => (team === undefined || p.team === team) && p.id !== excludeId);
+    const eligible = new Set(active.map(p => p.id));
+    let labelId = null, labelDistance = Infinity;
     for (const label of this.labels) {
-      if (x >= label.left && x <= label.right && y >= label.top && y <= label.bottom
-        && active.some(p => p.id === label.id)) return label.id;
+      if (!eligible.has(label.id) || x < label.left || x > label.right || y < label.top || y > label.bottom) continue;
+      const distance = Math.hypot(x - (label.left + label.right) / 2, y - (label.top + label.bottom) / 2);
+      if (distance < labelDistance) { labelId = label.id; labelDistance = distance; }
     }
-    let nearest = null, best = 30;
+    if (labelId !== null) return labelId;
+    let nearest = null, best = 32;
     for (const p of active) {
       const screen = this._point(p.x, p.y), unit = this._spriteUnit(p);
       const distance = Math.hypot(x - screen.x, y - (screen.y - 11 * unit));
       if (distance < best) { nearest = p.id; best = distance; }
     }
     return nearest;
+  }
+
+  _mouseTarget(game, players, options) {
+    if (options.preview || options.targetId == null || game.human < 0 || !['live', 'inbound'].includes(game.phase)) return null;
+    const human = game.human ?? 0, offense = game.possession === human;
+    const player = players.find(p => p.id === options.targetId && p.team === human);
+    if (!player || player.id === game.controlled || (offense && player.id === game.ball?.owner)) return null;
+    if (offense && !players.some(p => p.id === game.ball?.owner && p.team === human)) return null;
+    return { player, action: options.targetAction === 'pass' || options.targetAction === 'switch'
+      ? options.targetAction : offense ? 'pass' : 'switch' };
+  }
+
+  _drawTargetLine(ctx, game, options) {
+    if (options.target?.action !== 'pass') return;
+    const carrier = activePlayers(game).find(p => p.id === game.ball?.owner), target = options.target.player;
+    if (!carrier || carrier.team !== target.team) return;
+    const from = this._point(carrier.x, carrier.y), to = this._point(target.x, target.y);
+    ctx.save(); ctx.setLineDash([5, 7]);
+    line(ctx, [[from.x, from.y], [to.x, to.y]], '#6fe7f885', 1.5);
+    ctx.restore();
   }
 
   _worldTransform(ctx) {
@@ -194,6 +221,7 @@ export class CourtView {
   _drawPlayer(ctx, p, game, time, options) {
     const position = this._point(p.x, p.y), u = this._spriteUnit(p);
     const team = game.teams?.[p.team] || {}, selected = p.id === game.controlled;
+    const targeted = options.target?.player.id === p.id;
     const speed = Math.hypot(p.vx || 0, p.vy || 0), running = Math.min(1, speed / 100);
     const stride = Math.sin(time * 17 + p.id * 1.9) * running;
     const jumping = Math.max(0, p.jump || 0), lift = Math.min(9, jumping * 19) * u;
@@ -205,6 +233,12 @@ export class CourtView {
     // Ground markings stay still beneath the player's jumping body.
     ctx.save(); ctx.translate(position.x, position.y);
     ctx.fillStyle = '#1d22194a'; ctx.beginPath(); ctx.ellipse(0, 2, 8.5 * u, 3.8 * u, 0, 0, TAU); ctx.fill();
+    if (targeted) {
+      ctx.beginPath(); ctx.ellipse(0, 1, 13 * u, 7.4 * u, 0, 0, TAU);
+      ctx.fillStyle = '#69e6ff32'; ctx.fill();
+      ctx.strokeStyle = '#082a3b'; ctx.lineWidth = 5; ctx.stroke();
+      ctx.strokeStyle = '#74eaff'; ctx.lineWidth = 2.4; ctx.stroke();
+    }
     if (selected) {
       ctx.strokeStyle = '#0b1825'; ctx.lineWidth = 4.5;
       ctx.beginPath(); ctx.ellipse(0, 1, 10.5 * u, 5.8 * u, 0, 0, TAU); ctx.stroke();
@@ -231,7 +265,7 @@ export class CourtView {
       [2,1],[2,-5],[-2,-5],[-2,1],[-9,1],[-9,-2],[-7,-4],[-7,-9],[-9,-10],[-9,armTop],[-7,-23],[-5,-24]]
       .forEach(([x,y],i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
     ctx.closePath(); ctx.lineJoin = 'round'; ctx.fillStyle = '#0a1721'; ctx.fill();
-    ctx.strokeStyle = selected ? '#ffe49c' : '#0a1721'; ctx.lineWidth = selected ? 1.7 : 1.5; ctx.stroke();
+    ctx.strokeStyle = selected ? '#ffe49c' : targeted ? '#92efff' : '#0a1721'; ctx.lineWidth = selected || targeted ? 1.7 : 1.5; ctx.stroke();
     ctx.fillStyle = '#18202b'; ctx.fillRect(-7, -7 + stride * 2, 5, 7); ctx.fillRect(2, -7 - stride * 2, 5, 7);
     ctx.fillStyle = '#f3f0df'; ctx.fillRect(-8, -2 + stride * 2, 7, 3); ctx.fillRect(2, -2 - stride * 2, 7, 3);
     ctx.fillStyle = skin;
@@ -313,6 +347,13 @@ export class CourtView {
     this.labels = [];
     if (options.preview) return;
     const controlled = players.find(p => p.id === game.controlled), requests = [];
+    if (options.target) {
+      const { player, action } = options.target;
+      const role = FLOOR_ROLES[player.slot] || player.position || 'P';
+      const name = lastName(player.name).toUpperCase();
+      const shortName = name.length > 16 ? `${name.slice(0, 15)}…` : name;
+      requests.push({ player, text: `${action.toUpperCase()} · ${role}${shortName ? ` ${shortName}` : ''}`, targeted: true });
+    }
     if (controlled && options.showNames) requests.push({ player: controlled, text: lastName(controlled.name).toUpperCase(), selected: true });
     const human = game.human < 0 ? game.possession : game.human;
     const carrier = players.find(p => p.id === game.ball?.owner);
@@ -322,27 +363,29 @@ export class CourtView {
       const receivers = game.phase === 'inbound' ? players.filter(p => p.id === game.inbound?.receiver)
         : game.phase === 'live' ? typeof game.receivers === 'function' ? game.receivers()
         : players.filter(p => p.team === human && p.id !== game.ball.owner).sort((a, b) => a.slot - b.slot) : [];
-      for (const player of receivers.slice(0, 4)) requests.push({ player, text: FLOOR_ROLES[player.slot] || player.position || 'P', selected: false });
+      for (const player of receivers.slice(0, 4)) {
+        if (player.id !== options.target?.player.id) requests.push({ player, text: FLOOR_ROLES[player.slot] || player.position || 'P', selected: false });
+      }
     }
     const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
       * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-    for (const { player, text, selected } of requests) {
+    for (const { player, text, selected, targeted } of requests) {
       const sprite = this.screenPlayers.find(p => p.id === player.id);
       if (!sprite || sprite.x < -15 || sprite.x > this.width + 15 || sprite.y < -15 || sprite.y > this.height + 40) continue;
-      const size = selected ? clamp(10 * sprite.unit, 10, 12) : 11;
+      const size = targeted ? 12 : selected ? clamp(10 * sprite.unit, 10, 12) : 11;
       ctx.font = `800 ${size}px ${FONT}`;
-      const width = Math.ceil(ctx.measureText(text).width) + 12, height = selected ? 19 : 18;
+      const width = Math.ceil(ctx.measureText(text).width) + (targeted ? 16 : 12), height = targeted ? 23 : selected ? 19 : 18;
       const top = sprite.top - sprite.y, side = width / 2 + 13 * sprite.unit;
       const candidates = [[0,top-13],[side,top+13],[-side,top+13],[0,19],
         [side,top-10],[-side,top-10],[0,top-35],[side,22],[-side,22],[0,40],
         [side+24,top-32],[-side-24,top-32],[0,top-57]];
       let best = null, bestScore = Infinity;
-      const key = `${selected ? 'name' : 'role'}:${player.id}`, previous = this.labelSlots.get(key);
+      const key = `${targeted ? 'target' : selected ? 'name' : 'role'}:${player.id}`, previous = this.labelSlots.get(key);
       for (let index = 0; index < candidates.length; index++) {
         const [dx,dy] = candidates[index];
         const left = clamp(sprite.x + dx - width / 2, 4, Math.max(4, this.width - width - 4));
         const upper = clamp(sprite.y + dy - height / 2, 5, Math.max(5, this.height - height - 5));
-        const box = { id: player.id, text, selected, left, right: left + width, top: upper, bottom: upper + height, size };
+        const box = { id: player.id, text, selected, targeted, left, right: left + width, top: upper, bottom: upper + height, size };
         let score = Math.hypot(dx, dy - top + 13) * .12 + (index === previous ? -2 : 0);
         for (const body of this.screenPlayers) score += overlap(box, body) * 3;
         for (const label of this.labels) score += overlap(box, label) * 40;
@@ -355,20 +398,20 @@ export class CourtView {
     }
     // Draw all leaders underneath all labels, so a displaced teammate's line
     // cannot strike through the selected player's name or another role badge.
-    for (const { anchor, end, selected } of this.labels) {
+    for (const { anchor, end, selected, targeted } of this.labels) {
       if (Math.hypot(end.x - anchor.x, end.y - anchor.y) > 4) {
         line(ctx, [[anchor.x,anchor.y],[end.x,end.y]], '#092235c9', 3);
-        line(ctx, [[anchor.x,anchor.y],[end.x,end.y]], selected ? '#ffe176c9' : '#d8e9d4a8', 1);
+        line(ctx, [[anchor.x,anchor.y],[end.x,end.y]], targeted ? '#74eaff' : selected ? '#ffe176c9' : '#d8e9d4a8', 1);
       }
     }
     for (const best of this.labels) {
-      const { selected, text, size } = best, width = best.right - best.left, height = best.bottom - best.top;
-      ctx.fillStyle = selected ? '#102638ef' : '#102b3ee8';
+      const { selected, targeted, text, size } = best, width = best.right - best.left, height = best.bottom - best.top;
+      ctx.fillStyle = targeted ? '#073444f5' : selected ? '#102638ef' : '#102b3ee8';
       ctx.fillRect(best.left, best.top, width, height);
-      ctx.strokeStyle = selected ? '#ffe176' : '#b8d5d0'; ctx.lineWidth = 1;
+      ctx.strokeStyle = targeted ? '#74eaff' : selected ? '#ffe176' : '#b8d5d0'; ctx.lineWidth = 1;
       ctx.strokeRect(best.left + .5, best.top + .5, width - 1, height - 1);
       strokeText(ctx, text, (best.left + best.right) / 2, (best.top + best.bottom) / 2 + .5,
-        selected ? '#ffe176' : '#fff1ce', size);
+        targeted ? '#b9f7ff' : selected ? '#ffe176' : '#fff1ce', size);
     }
   }
 
@@ -397,10 +440,11 @@ export class CourtView {
     ctx.restore(); circle(ctx, x - radius * .27, y - radius * .35, radius * .16, '#ffe09b90');
   }
 
-  render(game, { dt = 1 / 60, time = 0, charge = 0, charging = false, guidance = 'simple', camera = 'full', showNames = true, preview = false, compactViewport = false } = {}) {
+  render(game, { dt = 1 / 60, time = 0, charge = 0, charging = false, guidance = 'simple', camera = 'full', showNames = true, preview = false, compactViewport = false, targetId = null, targetAction } = {}) {
     if (!game || !this.ctx || !this._resize()) return;
     const ctx = this.ctx, players = activePlayers(game);
-    const options = { charge, charging, guidance, camera, showNames, preview };
+    const options = { charge, charging, guidance, camera, showNames, preview, targetId, targetAction };
+    options.target = this._mouseTarget(game, players, options);
     this._makeArena(game.teams?.[0]);
     // Mobile overlays do not need the full spectator border. Fit the playing
     // surface itself, keeping a little sideline space and extra screen-top
@@ -456,6 +500,7 @@ export class CourtView {
         top: point.y - (fallen ? 15 : 33) * unit - lift, bottom: point.y + 3 * unit };
     });
     this._guidance(ctx, game, players, options);
+    this._drawTargetLine(ctx, game, options);
     // Sort on screen-ground depth; player text always remains upright.
     const animationTime = Number.isFinite(game.elapsed) ? game.elapsed : time;
     const figures = players.map(player => ({ ...player, official: false }))

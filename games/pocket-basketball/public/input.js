@@ -1,10 +1,13 @@
 import { bindGameButton, movementInput, protectGameSurface, stickInput } from './vendor/pgi-controls.js';
 import { normalizeGamePace } from './pace.js?v=6';
+import { KEY_PRESETS, normalizeBindings, eventCode } from './desktop-bindings.js?v=11';
 
 const SHOT_HOLD_MS = 1200;
 const clamp01 = (value) => Math.max(0, Math.min(1, value));
 const now = () => globalThis.performance?.now?.() ?? Date.now();
-const editable = (target) => !!target?.closest?.('input, select, textarea, [contenteditable="true"]');
+const editable = (target) => !!target?.closest?.('input, select, textarea, [contenteditable]:not([contenteditable="false"])');
+const nativeControl = (target) => editable(target) ||
+  !!target?.closest?.('button, a[href], summary, dialog, [role="button"], [role="slider"]');
 const shotProfile = (context) => {
   const profile = context?.shotProfile;
   return { type: profile?.type || 'jumper',
@@ -17,8 +20,9 @@ const shotProfile = (context) => {
 export class Controls {
   constructor({ stick, knob, shoot, pass, sprint, steal, block, switcher, through, screen,
     onAction = () => {}, onPause = () => {}, active = () => true, pace = () => 1, settings = {},
+    bindings = KEY_PRESETS.classic, onShortcut = () => {},
     context = () => ({ offense: true, canShoot: true, token: 'default' }) } = {}) {
-    Object.assign(this, { stick, knob, shoot, sprint, onAction, onPause, active, pace, settings, context });
+    Object.assign(this, { stick, knob, shoot, sprint, onAction, onPause, active, pace, settings, context, bindings, onShortcut });
     this.keys = Object.create(null);
     this._stick = { x: 0, y: 0 };
     this._stickPointer = null;
@@ -30,6 +34,7 @@ export class Controls {
     this._lastContext = null;
     this._shotStarted = 0;
     this._keyboardShotClickUntil = 0;
+    this._shotKey = null;
     this._listeners = [];
 
     const listen = (node, name, fn, options) => {
@@ -123,7 +128,7 @@ export class Controls {
       if (globalThis.document.hidden) this.clear();
     });
     listen(globalThis.document, 'focusin', (event) => {
-      if (editable(event.target)) this.clear();
+      if (nativeControl(event.target)) this.clear();
     });
   }
 
@@ -231,7 +236,10 @@ export class Controls {
     this._shotProfile = null;
     this._shotStarted = 0;
     this.shoot?.classList?.remove('is-pressed');
-    if (owner === 'keyboard') this._keyboardShotClickUntil = now() + 100;
+    if (owner === 'keyboard') {
+      this._shotKey = null;
+      this._keyboardShotClickUntil = now() + 100;
+    }
     if (fire && canFire) this._emit('shoot', { timing,
       shotType: profile?.type || 'jumper', quickFinish: profile?.quickFinish === true,
       holdMs, chargeMs: profile?.chargeMs || SHOT_HOLD_MS });
@@ -244,41 +252,81 @@ export class Controls {
   }
 
   _keyDown(event) {
-    if (editable(event.target)) return;
-    const key = String(event.key || '').toLowerCase();
-    if (key === 'p' || key === 'escape') {
+    if (event.defaultPrevented) return;
+    const code = eventCode(event);
+    // Keep browser/OS shortcuts usable and do not retain movement after one.
+    // A bare Control key remains available in the classic contain preset.
+    if (event.metaKey || event.altKey || (event.ctrlKey && !/^Control/.test(code))) {
+      this._clearKeyboard(); return;
+    }
+    // Escape remains available after tabbing to a court toolbar button. Native
+    // dialogs and editable controls own their own dismissal/cancellation keys.
+    if (code === 'Escape' && !editable(event.target) && !event.target?.closest?.('dialog') &&
+        (!nativeControl(event.target) || this._isActive())) {
       event.preventDefault();
-      if (!event.repeat) { this.clear(); this.onPause(); }
+      if (!event.repeat && !this.keys[code]) { this.clear(); this.keys[code] = true; this.onPause(); }
+      return;
+    }
+    if (nativeControl(event.target)) { this._clearKeyboard(); return; }
+    const bindings = this._getBindings();
+    if (bindings.pause.includes(code)) {
+      event.preventDefault();
+      if (!event.repeat && !this.keys[code]) { this.clear(); this.keys[code] = true; this.onPause(); }
       return;
     }
     if (!this._isActive()) return;
-    const space = event.code === 'Space' || key === ' ' || key === 'spacebar';
-    const gameplay = space || ['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',
-      'j','k','shift','e','r','q','tab','l','t','1','2','3','4','c','control'].includes(key);
-    if (!gameplay) return;
+    const action = this._keyActions.get(code);
+    if (!action) return;
     event.preventDefault();
-    const held = this.keys[key];
-    this.keys[key] = true;
+    const held = this.keys[code];
+    this.keys[code] = true;
     if (event.repeat || held) return;
-    if (space) this._startShot('keyboard');
-    else if (key === 'j') this._emit('pass');
-    else if (key === 'e') this._emit('steal');
-    else if (key === 'r') this._emit('block');
-    else if (key === 'q' || key === 'tab') this._emit('switch');
-    else if (key === 'l') this._emit('through');
-    else if (key === 't') this._emit('timeout');
-    else if (/^[1-4]$/.test(key)) this._emit('play', { index: Number(key) - 1 });
+    if (action === 'shoot') {
+      if (this._shotOwner === null) { this._shotKey = code; this._startShot('keyboard'); }
+    } else if (['pass', 'steal', 'block', 'switch', 'through', 'timeout'].includes(action)) this._emit(action);
+    else if (/^play[1-4]$/.test(action)) this._emit('play', { index: Number(action.at(-1)) - 1 });
+    else if (['camera', 'fullscreen', 'help'].includes(action)) this.onShortcut(action);
   }
 
   _keyUp(event) {
-    const key = String(event.key || '').toLowerCase();
-    delete this.keys[key];
-    if (event.code === 'Space' || key === ' ' || key === 'spacebar') {
-      if (this._shotOwner === 'keyboard') {
-        event.preventDefault();
-        this._finishShot(this._isActive() && !editable(event.target));
-      }
+    this._getBindings();
+    const code = eventCode(event);
+    delete this.keys[code];
+    if (this._shotOwner === 'keyboard' && this._shotKey === code) {
+      if (!nativeControl(event.target)) event.preventDefault();
+      this._finishShot(this._isActive() && !nativeControl(event.target) &&
+        !event.metaKey && !event.ctrlKey && !event.altKey);
     }
+  }
+
+  _clearKeyboard() {
+    this.keys = Object.create(null);
+    if (this._shotOwner === 'keyboard') this._finishShot(false);
+  }
+
+  _getBindings() {
+    const source = typeof this.bindings === 'function' ? this.bindings() : this.bindings;
+    if (!this._bindings || source !== this._bindingSource) {
+      this._clearKeyboard();
+      this._bindingSource = source;
+      this._bindings = normalizeBindings(source);
+      this._keyActions = new Map(Object.entries(this._bindings)
+        .flatMap(([action, codes]) => codes.map(code => [code, action])));
+    }
+    return this._bindings;
+  }
+
+  /** Mouse integration shares the same possession and release safeguards as touch. */
+  beginShot(owner = 'mouse') {
+    if (!this._isActive() || this._shotOwner !== null || owner === null) return false;
+    this._startShot(owner);
+    return true;
+  }
+
+  endShot(owner = 'mouse', fire = true) {
+    if (this._shotOwner !== owner) return false;
+    this._finishShot(fire && this._isActive());
+    return true;
   }
 
   get charging() { return this._shotOwner !== null && this._shotAction === 'shoot'; }
@@ -300,11 +348,14 @@ export class Controls {
   read() {
     if (!this._isActive()) { this.clear(); return { x: 0, y: 0, sprint: false, contain: false }; }
     this.syncContext();
-    const movement = movementInput(this._stick, this.keys);
+    const bindings = this._getBindings();
+    const held = action => bindings[action].some(code => this.keys[code]);
+    const movement = movementInput(this._stick, { w: held('up'), s: held('down'),
+      a: held('left'), d: held('right') });
     const settings = typeof this.settings === 'function' ? this.settings() : this.settings;
-    return { x: movement.x, y: -movement.y,
-      sprint: !!(this.keys.k || this.keys.shift || this._sprintPointers.size || this._assistiveSprint),
-      contain: !!(this.keys.c || this.keys.control || settings?.contain) };
+    return { x: movement.x, y: -movement.y || 0,
+      sprint: !!(held('sprint') || this._sprintPointers.size || this._assistiveSprint),
+      contain: !!(held('contain') || settings?.contain) };
   }
 
   clear() {

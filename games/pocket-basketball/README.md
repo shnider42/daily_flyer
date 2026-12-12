@@ -35,13 +35,40 @@ Do not publish the repository root: it contains other DFE projects. The new game
 
 ## Controls
 
+### Desktop
+
+The game detects keyboard/mouse input and shows a compact action rail, a larger court, and direct receiver buttons. Desktop prompts follow possession and the saved key bindings. Touch input restores the mobile controls; **Keyboard & mouse > Control display** can also lock either layout on a hybrid device.
+
+| Action | Desktop defaults |
+| --- | --- |
+| Move | WASD or arrow keys, in screen directions |
+| Shoot / steal | Space; hold/release in green for jumpers, tap near the rim or to steal |
+| Pass / switch defender | E or J |
+| Lead pass / block | R or L |
+| Sprint | Shift or K |
+| Switch player | Q |
+| Contain on defense | Hold C |
+| Dedicated steal / block | X / F |
+| Play calls | 1–4 |
+| Timeout / pause | T / P or Escape |
+| Camera / full screen / help | V / G / H |
+| Direct pass / defender selection | Left-click a teammate; the aqua hover marker identifies the target |
+| Mouse shot / steal | Hold and release right mouse to shoot; right-click on defense to steal |
+| Mouse block | Middle-click on defense |
+
+**Keyboard & mouse** is available from the lobby, pause menu, help, and in-game Controls button. Every listed keyboard action can be remapped; Escape remains a fixed back/pause key. A conflicting key moves to its new action and the editor reports the displaced action. The **Classic** preset restores J passing, L through passes, E stealing, R blocking, and Q/Tab switching. In the desktop preset, Tab retains normal interface navigation. Presets and custom keys save in the existing browser settings alongside touch and audio preferences.
+
+The desktop settings also let players hide the shortcut rail while keeping direct receiver buttons and Controls accessible, or disable mouse court actions. Dialogs, focus loss, resizing, possession changes, and cancelled pointers discard stale actions. Browser shortcuts and native form controls remain available. Mouse input uses the normal cursor, with no pointer lock.
+
+### Touch
+
 The primary buttons follow the [Pocket Sports controller standard](../../docs/pocket-sports-controls.md): a fixed Xbox-style right-thumb diamond with **Y on top, X left, B right, A bottom**. The letters and positions stay fixed; their action labels follow possession. Left-handed mode moves the cluster without rearranging its internal diamond.
 
 | Default touch button | Offense | Defense / recovery | Keyboard |
 | --- | --- | --- | --- |
-| **A · bottom** | PASS | SWITCH between the two nearest teammates; every press selects someone else | J |
+| **A · bottom** | PASS | SWITCH between the two nearest teammates; every press selects someone else | E or J |
 | **X · left** | SPRINT | SPRINT | Hold Shift or K |
-| **Y · top** | THRU PASS: leading bounce pass or an eligible near-rim alley-oop | BLOCK | L for through pass/block; R also blocks |
+| **Y · top** | THRU PASS: leading bounce pass or an eligible near-rim alley-oop | BLOCK | R or L |
 | **B · right** | FINISH: tap near the rim; SHOOT / free throw: hold and release near green | STEAL on press | Space |
 
 Open **Touch controls** from the lobby, **Pause > Touch controls**, or **Controls & rules > Customize touch controls**. This dialog contains **Controls size**, **Control opacity**, **Left-handed layout**, and assignments for the four action pairs. Control opacity defaults to **45%**, adjustable from **10% to 100%**. It fades the entire face buttons, joystick and knob, and receiver buttons, including their letters and text. A live sample in the dialog shows the effect against a court background while you drag the slider. Choosing a pair already assigned elsewhere swaps the two assignments, so every action remains reachable. The letters stay in their fixed positions, and each paired action continues to follow possession.
@@ -53,12 +80,12 @@ Steer toward a runner and press **Y / L** for a through pass. The ordinary resul
 | Other action | Keyboard / pointer | Touch |
 | --- | --- | --- |
 | Move | WASD or arrows | Left stick |
-| Switch alias | Q or Tab | SWITCH (A by default) |
-| Legacy steal alias | E | STEAL (B by default) |
+| Switch alias | Q; Tab in Classic preset | SWITCH (A by default) |
+| Dedicated steal | X; E in Classic preset | STEAL (B by default) |
 | Direct pass | Click teammate or desktop receiver button | Tap teammate |
 | Direct defender selection | Click defender | Tap defender |
 | Play call | 1–4 | Plays panel |
-| Contain | Hold C or Control | Position your defender manually |
+| Contain | Hold C; Control also works in Classic preset | Position your defender manually |
 | Timeout | T | Timeout in playbook |
 | Pause | P / Escape | Pause button |
 
@@ -153,11 +180,23 @@ Rules checked against official references:
 
 `engine.js` is DOM-free and deterministic for a given seed/input stream. `teams.js` holds the catalogue; `view.js` renders Match instances and snapshots; `input.js` owns independent pointers; `control-context.js` resolves possession-sensitive actions; `touch-layout.js` normalizes saved assignments and migrates legacy screen mappings; `pace.js` defines the default and bounds shared by the app and shot meter; `audio-score.js` builds original music and crowd buffers, while `audio.js` manages playback, scenes, levels, and court effects; `season.js` manages brackets and versioned local storage; `app.js` connects UI, simulation, and replay state.
 
+`desktop-bindings.js` owns keyboard presets, collision handling, and physical-key labels. `desktop-ui.js` owns device presentation and the saved keyboard editor. `court-pointer.js` owns direct player targeting and mouse button lifecycles, including chorded buttons and cancelled holds. Mouse shots use the existing `Controls` shot lifecycle, so timing and possession safeguards stay shared across devices.
+
 `public/vendor/pgi-controls.js`, `device-audio.js`, and `math.js` are copied unchanged from the existing Pocket Sports shared core in `daily_flyer/themes/pocket_sports_assets/core/`, based on PGI commit `b2067c82307f01fcb4d4331b443e3d3a617a95fc`. Keeping the small primitives bundled makes this static build self-contained. Future shared input fixes should be ported here explicitly.
 
 Canvas uses device-pixel ratio capped at 2, caches the procedural arena, and keeps player labels upright when rotating the court. Simulation uses a fixed step of 1/60 of a simulation second; the selected pace controls how simulation time advances against real time. Replay snapshots never advance the live simulation or RNG. No real frame-rate claim is made by the headless tests.
 
 ## Verification
+
+### Desktop adaptation (v11)
+
+The required Node suite passes **180/180 tests**, including keyboard presets/remapping, conflicting and malformed bindings, browser shortcut/native focus safety, Escape from a focused game button, mouse shot ownership, chorded buttons, cancellation, touch tap ownership, and friendly-player hit testing at both court orientations and 2× pixel density.
+
+Chromium browser checks exercised actual keyboard and mouse events for movement/sprinting, shooting, passing, defensive switching, hover/direct targeting, right-button shooting, middle-button blocking, pause cancellation, custom-key persistence after reload, conflict handling, Classic/reset presets, mouse-disable/hide-hints preferences, camera/help/fullscreen, and native Tab navigation. The scripted gameplay run passed all **17 checks** with no application errors. A focused follow-up also verified Escape from a focused game button and changing/cancelling the active rebinding row. Browser diagnostics used local-only fixtures; no test hooks are published.
+
+Visual checks covered **2560×1440, 1920×1080, 1366×768, and 1024×768** on desktop, plus emulated touch layouts at **390×844, 430×932, and 812×375**. No horizontal overflow, overlapping control groups, offscreen control columns, or application errors were observed. The desktop court measured approximately 2126×1092 at 1440p and 1056×503 on a 1366×768 laptop. The keyboard dialog was checked at desktop and phone sizes. Physical mobile devices and subjective playing feel remain user playtesting work.
+
+### Earlier gameplay and mobile verification
 
 Run from the repository root:
 

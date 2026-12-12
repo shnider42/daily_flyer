@@ -141,3 +141,192 @@ dialog{width:min(670px,calc(100% - 24px));max-height:90vh;max-height:90dvh;paddi
 
 /* Close finishes are quick and forgiving, while jumpers keep their full meter. */
 .shot-meter.quick-finish .green-window{left:50%;width:30%}
+
+/* Keyboard players get a clear court and a compact, readable control rail. */
+.desktop-hud,.desktop-quick-start,.desktop-help{display:none}
+.desktop-input .desktop-quick-start{display:block;margin:14px 0 12px;padding:11px 13px;border-left:3px solid var(--mint);background:#1d313a;font-size:14px;line-height:1.5;color:#e2ece8}
+.desktop-input .desktop-help{display:block}
+.desktop-input #helpDialog .touch-help{display:none}
+body.playing.desktop-input #game{display:grid;position:relative;grid-template-columns:minmax(0,1fr) clamp(280px,20vw,380px);gap:14px;height:100%;max-width:2560px;margin:auto;padding:12px}
+body.playing.desktop-input #game .game-console{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:76px 34px minmax(0,1fr) 34px auto;width:100%;height:100%;min-height:0;border:1px solid #425460;border-radius:4px}
+body.playing.desktop-input #game .scoreboard{position:relative;grid-column:1;grid-row:1;inset:auto;display:grid;grid-template-columns:minmax(0,1fr) 108px minmax(0,1fr) 62px 48px 44px;gap:10px;height:auto;padding:8px 12px}
+body.playing.desktop-input #game .score-team{display:grid;grid-template-columns:auto auto;justify-content:center;gap:0 10px;padding:0 8px;border-left-width:4px}
+body.playing.desktop-input #game .score-team>span{font-size:18px;line-height:1.1}
+body.playing.desktop-input #game .score-team>strong{font-size:34px;line-height:1.1}
+body.playing.desktop-input #game .score-team small{font-size:11px;line-height:1.2;margin-top:3px}
+body.playing.desktop-input #game .fouls-compact{display:none}
+body.playing.desktop-input #game .fouls-full{position:static;width:auto;height:auto;padding:0;margin:0;overflow:visible;clip:auto;white-space:nowrap}
+body.playing.desktop-input #game .game-clock{gap:2px}
+body.playing.desktop-input #game .game-clock>span{font-size:11px;line-height:1.15;letter-spacing:.5px}
+body.playing.desktop-input #game .game-clock>strong{font-size:27px;line-height:1.1}
+body.playing.desktop-input #game .game-clock>small{font-size:10px;line-height:1.15}
+body.playing.desktop-input #game .shot-clock span{font-size:10px;line-height:1.1}
+body.playing.desktop-input #game .shot-clock strong{font-size:28px;line-height:1.1}
+body.playing.desktop-input #game .scoreboard #openPlays{min-height:44px;font-size:12px}
+body.playing.desktop-input #game .pause-button{width:44px;min-height:44px}
+body.playing.desktop-input #game .possession-bar{position:relative;grid-column:1;grid-row:2;inset:auto;min-width:0;display:flex;align-items:center;justify-content:flex-start;gap:12px;margin:0;padding:5px 13px;background:#253e43;font-size:13px;overflow:hidden;pointer-events:auto}
+body.playing.desktop-input #game .possession-bar>b{flex-shrink:0;padding:0;background:none;border:0;font-size:inherit}
+body.playing.desktop-input #game .possession-bar>span{display:block;margin-left:auto;font-size:inherit}
+body.playing.desktop-input #game .court-wrap{position:relative;grid-column:1;grid-row:3;inset:auto;width:auto;height:auto;min-height:0;min-width:0}
+body.playing.desktop-input #game .court-tools{display:flex;bottom:10px;right:10px;z-index:2}
+body.playing.desktop-input #game .court-tools button{font-size:13px;min-height:38px;padding:7px 11px}
+body.playing.desktop-input #game #fullscreen{display:block}
+body.playing.desktop-input #game .player-tag{display:block;left:12px;bottom:10px;font-size:14px;padding:9px 12px;max-width:55%}
+body.playing.desktop-input #game .coach-line{position:relative;display:flex;grid-column:1;grid-row:4;font-size:14px;line-height:1.4;padding:5px 12px;white-space:normal;text-align:center;overflow:hidden}
+body.playing.desktop-input #game .controls{position:relative;display:flex;grid-column:1;grid-row:5;inset:auto;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:7px;min-height:0;padding:8px 12px 10px;margin:0;border:0;border-top:1px solid #3f555e;background:#142731;pointer-events:auto;touch-action:auto}
+body.playing.desktop-input #game .controls .movement,body.playing.desktop-input #game .controls .face-controls,body.playing.desktop-input #game .controls .desktop-keys{display:none}
+body.playing.desktop-input #game .controls .actions{position:static;display:block;order:1;align-self:stretch;flex:none;width:100%;min-width:0;margin:0;padding:0;pointer-events:auto}
+body.playing.desktop-input #game #passTargets{display:flex;gap:8px;min-height:34px;margin:0}
+body.playing.desktop-input #game #passTargets button{opacity:1;min-height:34px;padding:6px 9px;font-size:12px;line-height:1.2;border-color:#667e86;touch-action:manipulation}
+body.playing.desktop-input #game #passTargets b{font-size:13px;margin-right:7px}
+body.playing.desktop-input #game .defense-instruction{font-size:11px;min-height:34px;letter-spacing:.65px;color:#c1d4ce}
+body.playing.desktop-input #game .desktop-hud{display:grid;order:2;grid-template-columns:1.25fr 1.75fr repeat(5,minmax(0,1fr)) auto;gap:8px;align-items:center;min-width:0;padding-top:6px;border-top:1px solid #314a54}
+.desktop-hint{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;line-height:1.1}
+.desktop-hint>span{font:750 11px/1.15 ui-monospace,Consolas,monospace;letter-spacing:.5px;color:#bdd0d3}
+.desktop-hint>kbd{max-width:100%;padding:4px 6px;font-size:13px;line-height:1.1;color:#fff7de;background:#243d48;border-color:#718993;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.desktop-hint>small{font-size:11px;line-height:1.25;color:#c6d9d3}
+.desktop-shot>kbd{color:#ffe4ba;border-color:#ad8b62;background:#3b3730}
+.desktop-customize{font-size:12px;min-height:40px;padding:8px 10px;border-color:#58747d;background:#1c3540}
+body.playing.desktop-input.hide-desktop-hints #game .desktop-hud{display:flex;justify-content:flex-end;padding-top:0;border-top:0}
+body.playing.desktop-input.hide-desktop-hints #game .desktop-hint{display:none}
+body.playing.desktop-input.hide-desktop-hints #game .controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+body.playing.desktop-input #game .shot-meter{top:auto;bottom:62px;left:50%;transform:translateX(-50%);width:240px;max-width:65%;padding:10px 12px}
+body.playing.desktop-input #game .shot-meter>span{font-size:12px;line-height:1.25;margin-bottom:7px}
+body.playing.desktop-input #game .meter-track{height:20px}
+body.playing.desktop-input #game .release-feedback{top:auto;bottom:120px;left:50%;transform:translateX(-50%);max-width:80%;font-size:14px;padding:9px 14px}
+body.playing.desktop-input #game .court-message{top:15px;font-size:17px;padding:10px 16px}
+body.playing.desktop-input #game .playbook{padding:12px 4px;scrollbar-gutter:stable}
+body.playing.desktop-input #game .playbook>p{font-size:15px}
+body.playing.desktop-input #game .play-card b{font-size:15px}
+body.playing.desktop-input #game .play-card small{font-size:12px}
+body.playing.desktop-input #game .defenses button{font-size:13px}
+body.playing.desktop-input #game .player-card>span,body.playing.desktop-input #game .stamina-label,body.playing.desktop-input #game .sideline>span{font-size:11px}
+body.playing.desktop-input #game .player-card p{font-size:13px}
+body.playing.desktop-input #game .sideline p{font-size:15px}
+body.playing.desktop-input #game .sidebar-actions button{font-size:13px;min-height:44px}
+body.playing.desktop-input #game .sidebar-note{font-size:13px}
+#court:focus-visible{box-shadow:inset 0 0 0 2px #8bcbb77a}
+
+/* The binding editor remains a native, scrollable dialog at every viewport. */
+#desktopControlsDialog{width:min(820px,calc(100% - 24px))}
+#desktopControlsDialog .desktop-settings{margin-bottom:16px}
+#desktopControlsDialog .mouse-control-guide{padding:15px 17px;border:1px solid #49636e;border-left:3px solid var(--mint);background:#1c333e;border-radius:3px}
+#desktopControlsDialog .mouse-control-guide h3{font-size:17px;margin:0 0 10px}
+#desktopControlsDialog .mouse-control-guide p{font-size:14px;line-height:1.5;margin:8px 0 0}
+#desktopControlsDialog .mouse-control-guide .small-note{font-size:12px}
+.binding-heading{display:flex;align-items:baseline;justify-content:space-between;gap:14px;margin:24px 0 8px}
+.binding-heading h3{margin:0;font-size:20px}
+.binding-heading>span{color:var(--muted);font-size:12px;line-height:1.4;text-align:right}
+.key-bindings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
+.key-binding{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-width:0;padding:9px 10px;border:1px solid #3d5764;border-radius:3px;background:#1d333f}
+.key-binding label,.key-binding>span,.key-binding>strong{font-size:14px;line-height:1.3;color:#dce7e9}
+.key-binding button{min-height:40px;min-width:94px;max-width:180px;padding:7px 9px;font:700 12px/1.3 ui-monospace,Consolas,monospace;background:#263f4d;overflow-wrap:anywhere}
+.key-binding button.is-listening,.key-binding button[aria-pressed=true]{border-color:var(--accent);background:#4a402d;color:#fff1d4;box-shadow:0 0 0 2px #ffac5840}
+#desktopControlStatus{margin:15px 0;min-height:24px;color:var(--mint);line-height:1.5}
+.desktop-dialog-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}
+.desktop-dialog-actions button{min-height:48px;margin:0;font-size:14px;box-shadow:none}
+.desktop-help h3{margin:18px 0 9px;font-size:19px;color:var(--accent)}
+.desktop-help p{font-size:14px}
+.desktop-help kbd{font-size:12px;white-space:nowrap}
+
+@media(min-width:1600px) and (min-height:900px){
+  body.playing.desktop-input #game{gap:20px;padding:16px}
+  body.playing.desktop-input #game .game-console{grid-template-rows:88px 38px minmax(0,1fr) 39px auto}
+  body.playing.desktop-input #game .score-team>span{font-size:22px}
+  body.playing.desktop-input #game .score-team>strong{font-size:40px}
+  body.playing.desktop-input #game .game-clock>strong{font-size:31px}
+  body.playing.desktop-input #game .score-team small,body.playing.desktop-input #game .game-clock>span{font-size:12px}
+  body.playing.desktop-input #game .game-clock>small{font-size:11px}
+  body.playing.desktop-input #game .possession-bar,body.playing.desktop-input #game .coach-line{font-size:15px}
+  body.playing.desktop-input #game .controls{gap:10px;padding:10px 16px 12px}
+  body.playing.desktop-input #game #passTargets button{min-height:39px;font-size:14px}
+  body.playing.desktop-input #game #passTargets b{font-size:15px}
+  body.playing.desktop-input #game .desktop-hud{gap:12px;padding-top:9px}
+  .desktop-hint>span{font-size:12px}.desktop-hint>kbd{font-size:15px;padding:5px 8px}.desktop-hint>small{font-size:12px}.desktop-customize{font-size:14px;min-height:44px}
+  body.playing.desktop-input #game .playbook{padding:18px 6px}
+  body.playing.desktop-input #game .playbook h2{font-size:30px}
+  body.playing.desktop-input #game .playbook>p,body.playing.desktop-input #game .sideline p{font-size:16px}
+  body.playing.desktop-input #game .play-card{min-height:142px}
+  body.playing.desktop-input #game .play-card b{font-size:17px}
+  body.playing.desktop-input #game .play-card small{font-size:13px}
+  body.playing.desktop-input #game .defenses button,body.playing.desktop-input #game .sidebar-actions button{font-size:14px}
+  body.playing.desktop-input #game .player-card>strong{font-size:25px}
+  body.playing.desktop-input #game .player-card p{font-size:14px}
+}
+@media(max-height:800px) and (min-width:1001px){
+  body.playing.desktop-input #game{gap:12px;padding:8px;grid-template-columns:minmax(0,1fr) 280px}
+  body.playing.desktop-input #game .game-console{grid-template-rows:66px 30px minmax(0,1fr) 30px auto}
+  body.playing.desktop-input #game .scoreboard{gap:7px;padding:5px 10px}
+  body.playing.desktop-input #game .score-team>strong{font-size:30px}
+  body.playing.desktop-input #game .game-clock>strong{font-size:24px}
+  body.playing.desktop-input #game .controls{padding:6px 10px 7px;gap:6px}
+  body.playing.desktop-input #game .desktop-hud{padding-top:5px}
+  body.playing.desktop-input #game .coach-line{font-size:12px}
+  body.playing.desktop-input #game .playbook{padding:8px 4px}
+  body.playing.desktop-input #game .playbook h2{margin:10px 0 8px;font-size:25px}
+  body.playing.desktop-input #game .playbook>p{font-size:14px;min-height:0;margin-bottom:10px}
+  body.playing.desktop-input #game .play-card{min-height:105px;padding:8px}
+  body.playing.desktop-input #game .play-card[aria-pressed=true]{padding:7px}
+  body.playing.desktop-input #game .play-card svg{height:34px;margin-bottom:5px}
+  body.playing.desktop-input #game .play-card b{font-size:14px}
+  body.playing.desktop-input #game .defense-heading{margin-top:13px}
+  body.playing.desktop-input #game .player-card{padding:12px 0;margin-top:15px}
+  body.playing.desktop-input #game .sideline{margin:13px 0}
+}
+@media(max-width:1100px) and (min-width:761px) and (min-height:561px){
+  body.playing.desktop-input #game{grid-template-columns:minmax(0,1fr) 250px;gap:10px;padding:8px}
+  body.playing.desktop-input #game .scoreboard{grid-template-columns:minmax(0,1fr) 80px minmax(0,1fr) 38px 44px 40px;gap:5px;padding:6px}
+  body.playing.desktop-input #game .score-team{padding:0 4px;gap:0 5px}
+  body.playing.desktop-input #game .score-team>span{font-size:14px}
+  body.playing.desktop-input #game .score-team>strong{font-size:28px}
+  body.playing.desktop-input #game .desktop-hud{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+  .desktop-hint>small{font-size:10px}
+  .desktop-customize{min-height:34px}
+}
+@media(max-width:760px),(max-width:1000px) and (max-height:560px) and (orientation:landscape){
+  body.playing.desktop-input #game{display:block;padding:0}
+  body.playing.desktop-input #game .game-console{grid-template-rows:52px 27px minmax(0,1fr) 29px auto;border:0;border-radius:0}
+  body.playing.desktop-input #game .scoreboard{grid-template-columns:minmax(0,1fr) 62px minmax(0,1fr) 28px 44px 44px;gap:4px;padding:3px 6px}
+  body.playing.desktop-input #game .score-team{gap:0 4px;padding:0 2px;border-left-width:2px}
+  body.playing.desktop-input #game .score-team>span{font-size:12px}
+  body.playing.desktop-input #game .score-team>strong{font-size:24px}
+  body.playing.desktop-input #game .score-team small{font-size:9px;margin-top:1px}
+  body.playing.desktop-input #game .game-clock>span,body.playing.desktop-input #game .game-clock>small{font-size:8px}
+  body.playing.desktop-input #game .game-clock>strong{font-size:20px}
+  body.playing.desktop-input #game .shot-clock span{font-size:8px}
+  body.playing.desktop-input #game .shot-clock strong{font-size:21px}
+  body.playing.desktop-input #game .possession-bar{font-size:10px;padding:4px 8px}
+  body.playing.desktop-input #game .coach-line{font-size:11px;padding:4px 8px}
+  body.playing.desktop-input #game .controls{gap:5px;padding:5px 7px calc(6px + env(safe-area-inset-bottom))}
+  body.playing.desktop-input #game #passTargets{gap:5px;min-height:30px}
+  body.playing.desktop-input #game #passTargets button{min-height:30px;padding:4px;font-size:10px}
+  body.playing.desktop-input #game #passTargets b{font-size:11px;margin-right:4px}
+  body.playing.desktop-input #game .desktop-hud{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding-top:5px}
+  .desktop-hint{gap:3px}.desktop-hint>span{font-size:9px}.desktop-hint>kbd{font-size:11px;padding:3px 5px}.desktop-hint>small{display:none}.desktop-customize{font-size:11px;min-height:32px;padding:5px}
+  body.playing.desktop-input #game .court-tools{bottom:6px;right:6px;gap:5px}
+  body.playing.desktop-input #game .court-tools button{font-size:10px;min-height:28px;padding:4px 6px}
+  body.playing.desktop-input #game .player-tag{bottom:6px;left:6px;font-size:10px;padding:6px;max-width:46%}
+  body.playing.desktop-input #game .court-message{top:8px;font-size:12px;padding:6px 9px}
+  body.playing.desktop-input #game .shot-meter{bottom:42px;width:180px;padding:7px 9px}
+  body.playing.desktop-input #game .shot-meter>span{font-size:10px}
+  body.playing.desktop-input #game .meter-track{height:16px}
+  body.playing.desktop-input #game .release-feedback{bottom:95px;font-size:11px;padding:7px 9px}
+  body.playing.desktop-input #game .playbook{padding:14px}
+}
+@media(max-width:1000px) and (max-height:560px) and (orientation:landscape){
+  body.playing.desktop-input #game .game-console{grid-template-rows:48px 24px minmax(0,1fr) 25px auto}
+  body.playing.desktop-input #game .desktop-hud{grid-template-columns:1.15fr 1.15fr repeat(5,minmax(0,1fr)) auto;gap:5px}
+  body.playing.desktop-input #game .controls{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-top:4px;padding-bottom:5px}
+  body.playing.desktop-input #game #passTargets,body.playing.desktop-input #game #passTargets button{min-height:27px}
+  body.playing.desktop-input #game .desktop-hud{padding-top:4px}
+  body.playing.desktop-input #game .play-card b{font-size:11px}
+  body.playing.desktop-input #game .play-card small{font-size:9px}
+}
+@media(max-width:560px){
+  #desktopControlsDialog{padding:23px 18px}
+  #desktopControlsDialog .desktop-settings,.key-bindings{grid-template-columns:minmax(0,1fr)}
+  #desktopControlsDialog .desktop-settings{gap:10px}
+  .binding-heading{display:block}.binding-heading>span{display:block;text-align:left;margin-top:7px}
+  .key-binding button{max-width:170px}
+  .desktop-dialog-actions{grid-template-columns:1fr}
+}
