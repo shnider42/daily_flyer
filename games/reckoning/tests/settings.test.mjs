@@ -4,6 +4,15 @@ import { DEFAULT_SETTINGS, SETTINGS_KEY, SAVE_KEY, readSettings, normalizeSettin
 import { LEGACY_CONTROLS_KEY, CONTROL_ACTIONS, createDefaultBindings, normalizeBindings, actionForToken, actionHeld, eventToken, rebindControl, primaryBindings } from '../public/control-bindings.mjs';
 import { SETTINGS_KEYS, SETTINGS_TABS, SETTING_FIELDS, renderSettingsPanel, settingsResetPatch } from '../public/settings-panel.mjs';
 
+test('existing settings receive toggle crouch while an explicit hold preference survives reload',()=>{
+  const read=raw=>readSettings({getItem:key=>key===SETTINGS_KEY?JSON.stringify(raw):null});
+  assert.equal(read({volume:.2}).crouchMode,'toggle');
+  const held=read({crouchMode:'hold',volume:.2});assert.equal(held.crouchMode,'hold');assert.equal(held.volume,.2);
+  assert.equal(read({crouchMode:'invalid'}).crouchMode,'toggle');
+  assert.equal(settingsResetPatch(held,'audio').crouchMode,'hold');
+  assert.equal(settingsResetPatch(held,'controls').crouchMode,'toggle');
+});
+
 test('legacy settings and controls migrate together without writing or changing the campaign', () => {
   const campaign = JSON.stringify({ version: 1, chapterIndex: 12, flags: { leaveEarly: true } });
   const values = new Map([

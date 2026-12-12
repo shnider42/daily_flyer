@@ -116,10 +116,12 @@ test('explicit resume uses in-memory credentials when Safari session storage is 
   const blockedStorage = { getItem() { throw new Error('Blocked'); }, setItem() { throw new Error('Blocked'); }, removeItem() { throw new Error('Blocked'); } };
   const { client, socket } = await connected({ storage: blockedStorage });
   try {
+    client.update(0, { crouch: true }); client.clearInput({ preserveCrouch: true });
     socket.close(1006, 'Mobile network changed');
     const resumed = client.resume(session.code), replacement = FakeSocket.instances.at(-1); replacement.open();
     assert.deepEqual(replacement.sent[0], { type: 'resume', protocol: PROTOCOL, ...session });
     replacement.receive({ type: 'joined', session, room: fixture({ epoch: 2 }).room }); await resumed;
+    client.update(); assert.equal(inputs(replacement).at(-1).input.crouch, false, 'reconnection must not inherit a menu posture');
     await assert.rejects(client.resume('GHJKLM'), /no longer has/);
   } finally { client.leave(); }
 });
@@ -181,6 +183,45 @@ test('menu cancellation survives backpressure and arrives before a newly pressed
   } finally { client.leave(); }
 });
 
+test('an open menu keeps crouch beyond input expiry while every other control stays neutral', async () => {
+  const { client, socket, timers } = await connected({ autoTimers: true });
+  try {
+    client.update(0, { crouch: true, moveX: 1, fire: true, interact: true, sprint: true, smoke: true, reload: true });
+    const before = inputs(socket).length;
+    client.clearInput({ preserveCrouch: true }); timers.advance(1600);
+    client.clearInput({ preserveCrouch: true }); timers.advance(400);
+    const menuFrames = inputs(socket).slice(before);
+    assert.ok(menuFrames.length > 30, 'the menu continues sending posture over the normal input timer');
+    for (const frame of menuFrames) {
+      assert.equal(frame.cancelActions, true);
+      assert.deepEqual(frame.input, { ...EMPTY_INPUT, crouch: true });
+    }
+    client.sendInput({ crouch: true, moveY: -1 }); timers.advance(34);
+    assert.equal(inputs(socket).at(-1).cancelActions, undefined);
+    assert.equal(inputs(socket).at(-1).input.moveY, -1);
+    client.clearInput(); timers.advance(400);
+    assert.deepEqual(inputs(socket).at(-1).input, EMPTY_INPUT, 'ordinary clear releases passive crouch too');
+  } finally { client.leave(); }
+});
+
+test('buffered crouch cancellation releases old actions before fresh controls resume', async () => {
+  const { client, socket, timers } = await connected();
+  try {
+    client.update(0, { crouch: true, fire: true }); socket.bufferedAmount = 100;
+    client.sendInput({ crouch: true, moveX: 1, smoke: true }); client.clearInput({ preserveCrouch: true });
+    timers.advance(600); client.update();
+    client.sendInput({ reload: true }); socket.bufferedAmount = 0; client.update();
+    const cancelled = inputs(socket).at(-1);
+    assert.equal(cancelled.cancelActions, true);
+    assert.deepEqual(cancelled.input, { ...EMPTY_INPUT, crouch: true });
+    timers.advance(34); client.update(0, { reload: false });
+    const resumed = inputs(socket).at(-1);
+    assert.equal(resumed.input.reload, true); assert.equal(resumed.input.smoke, false);
+    assert.equal(resumed.input.crouch, false); assert.equal(resumed.input.fire, false); assert.equal(resumed.input.moveX, 0);
+    timers.advance(34); client.update(0, { reload: false }); assert.equal(inputs(socket).at(-1).input.reload, false);
+  } finally { client.leave(); }
+});
+
 test('stale movement becomes neutral and expired throw presses do not fire after a network stall', async () => {
   const { client, socket, timers } = await connected();
   try {
@@ -195,12 +236,12 @@ test('stale movement becomes neutral and expired throw presses do not fire after
 test('epoch and actor changes clear queued controls without inventing actor ownership or resetting sequence', async () => {
   const { client, socket, encoder, timers } = await connected();
   try {
-    client.update(0, { fire: true, moveX: 1 }); const seq = inputs(socket).at(-1).seq;
-    socket.bufferedAmount = 20; client.sendInput({ smoke: true });
+    client.update(0, { fire: true, moveX: 1, crouch: true }); const seq = inputs(socket).at(-1).seq;
+    socket.bufferedAmount = 20; client.sendInput({ smoke: true, crouch: true }); client.clearInput({ preserveCrouch: true });
     sendSnapshot(socket, encoder, fixture({ epoch: 2, tick: 3, actorId: 'squad-1' }), { reset: true });
     assert.equal(client.actorId, 'squad-1'); assert.equal(client.isHost, true); assert.equal(client.role, 'member');
     timers.advance(34); socket.bufferedAmount = 0; client.update();
-    const next = inputs(socket).at(-1); assert.ok(next.seq > seq); assert.equal(next.epoch, 2); assert.equal(next.cancelActions, true); assert.equal(next.input.smoke, false);
+    const next = inputs(socket).at(-1); assert.ok(next.seq > seq); assert.equal(next.epoch, 2); assert.equal(next.cancelActions, true); assert.deepEqual(next.input, EMPTY_INPUT);
     sendSnapshot(socket, encoder, fixture({ epoch: 1, tick: 30 }), { reset: true }); assert.equal(client.actorId, 'squad-1');
     sendSnapshot(socket, encoder, fixture({ epoch: 2, tick: 2, actorId: 'squad-1' }), { reset: true }); assert.equal(client.snapshot.tick, 3);
   } finally { client.leave(); }

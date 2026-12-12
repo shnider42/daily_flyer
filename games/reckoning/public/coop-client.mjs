@@ -279,6 +279,7 @@ export class CoopClient {
   sendInput(controls = {}) {
     if (!object(controls) || !Object.keys(controls).length) { this.clearInput(); return; }
     const input = cleanInput(controls), now = this.now();
+    this._passiveCrouch = false;
     for (const action of ONE_SHOT_ACTIONS) {
       if (input[action] && !this._buttons[action]) this._edges[action] = now;
       this._buttons[action] = !!input[action];
@@ -294,8 +295,12 @@ export class CoopClient {
     return sent;
   }
   tick(_now, controls) { return this.update(0, controls); }
-  clearInput() {
-    this._input = { ...EMPTY_INPUT }; this._edges = {}; this._buttons = {}; this._lastInputAt = this.now();
+  clearInput({ preserveCrouch = false } = {}) {
+    // Menus may retain only posture. Fresh controls or any ordinary lifecycle
+    // reset leave this passive state; no movement or action is kept alive.
+    const crouch = preserveCrouch === true && this._input.crouch === true;
+    this._passiveCrouch = crouch; this._cancelCrouch = crouch;
+    this._input = { ...EMPTY_INPUT, crouch }; this._edges = {}; this._buttons = {}; this._lastInputAt = this.now();
     this._cancelActionsPending = true;
     if (this.connected) this._sendInput(true);
   }
@@ -303,6 +308,7 @@ export class CoopClient {
   _resetInput() {
     this._input = { ...EMPTY_INPUT }; this._edges = {}; this._buttons = {}; this._lastInputAt = -Infinity;
     this._lastInputSentAt = -Infinity; this._cancelActionsPending = false;
+    this._passiveCrouch = false; this._cancelCrouch = false;
   }
   _sendInput(forceNeutral = false) {
     if (forceNeutral) this._cancelActionsPending = true;
@@ -310,12 +316,12 @@ export class CoopClient {
     const now = this.now();
     if (!forceNeutral && now - this._lastInputSentAt < INPUT_INTERVAL_MS - .1) return false;
     if ((this.socket?.bufferedAmount || 0) > 0) { this.skippedInputs++; return false; }
-    const stale = now - this._lastInputAt > INPUT_STALE_MS, cancelActions = this._cancelActionsPending || stale;
-    const input = cancelActions ? { ...EMPTY_INPUT } : { ...this._input };
+    const stale = now - this._lastInputAt > INPUT_STALE_MS, cancelActions = this._cancelActionsPending || stale || this._passiveCrouch;
+    const input = cancelActions ? { ...EMPTY_INPUT, crouch: this._cancelActionsPending ? this._cancelCrouch : this._passiveCrouch } : { ...this._input };
     for (const action of ONE_SHOT_ACTIONS) input[action] = !cancelActions && Number.isFinite(this._edges[action]) && now - this._edges[action] < EDGE_LIFETIME_MS;
     const frame = { type: 'input', seq: this._sequence + 1, epoch: this._room.epoch, input, ...(cancelActions ? { cancelActions: true } : {}) };
     if (!this._send(frame)) return false;
-    this._sequence = frame.seq; this._lastInputSentAt = now; this._cancelActionsPending = false;
+    this._sequence = frame.seq; this._lastInputSentAt = now; this._cancelActionsPending = false; this._cancelCrouch = false;
     // Cancellation must arrive before a newly pressed action after a menu closes.
     if (!cancelActions || stale) this._edges = {};
     return true;

@@ -4,7 +4,7 @@ import {once} from 'node:events';
 import {WebSocket} from 'ws';
 import {CoopRooms} from '../server/rooms.mjs';
 import {createCoopServer,allowedOrigin} from '../server/index.mjs';
-import {PROTOCOL,ACTOR_IDS,cleanInput,newSecret,secretHash,verifySecret,RateLimit} from '../server/protocol.mjs';
+import {PROTOCOL,ACTOR_IDS,EMPTY_INPUT,cleanInput,newSecret,secretHash,verifySecret,RateLimit} from '../server/protocol.mjs';
 import {SnapshotDeltaDecoder} from '../public/snapshot-delta.mjs';
 
 class Peer {
@@ -68,6 +68,23 @@ test('one-shot actions latch through coalesced controls, cancel in menus and can
   assert.equal(actor.smokes,smokes-1);
   command(host,'restart');const epoch=room.epoch,id=host.messages.at(-1).id;
   rooms.handle(host,{type:'restart',id,epoch:epoch-1});assert.equal(room.epoch,epoch,'a command acknowledgement is idempotent');
+});
+
+test('menu cancellation preserves only sanitized crouch and cancels queued actions in the shared simulation',()=>{
+  const {rooms,room,host,start,step,advance}=setup({count:1});start();
+  const actor=room.game.roster[0],before={x:actor.x,y:actor.y,ammo:actor.ammo,smokes:actor.smokes};
+  rooms.handle(host,{type:'input',seq:1,epoch:room.epoch,input:{smoke:true,reload:true,fire:true,moveX:1}});
+  rooms.handle(host,{type:'input',seq:2,epoch:room.epoch,cancelActions:true,input:{
+    crouch:true,moveX:1,moveY:-1,aimAngle:1,aimActive:true,fire:true,interact:true,sprint:true,reload:true,smoke:true,autoReload:true,
+  }});
+  assert.deepEqual(room.players[0].input,{...EMPTY_INPUT,crouch:true});
+  assert.deepEqual(room.players[0].actions,{reload:false,smoke:false});step(3);
+  assert.equal(actor.crouch,true);assert.equal(actor.sprinting,false);assert.equal(actor.reload,0);
+  assert.deepEqual({x:actor.x,y:actor.y,ammo:actor.ammo,smokes:actor.smokes},before);
+  rooms.handle(host,{type:'input',seq:3,epoch:room.epoch,cancelActions:true,input:{crouch:'true'}});step();
+  assert.equal(actor.crouch,false,'string values cannot latch stance');
+  rooms.handle(host,{type:'input',seq:4,epoch:room.epoch,cancelActions:true,input:{crouch:true}});step();
+  assert.equal(actor.crouch,true);advance(600);assert.equal(actor.crouch,false,'server input timeout still releases posture if the socket stops sending');
 });
 
 test('reconnect credentials are hashed, preserve physical state and reserve a disconnected slot',()=>{

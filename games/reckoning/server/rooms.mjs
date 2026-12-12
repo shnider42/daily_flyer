@@ -137,7 +137,12 @@ export class CoopRooms {
     if(type==='input') {
       if(!Number.isSafeInteger(message.seq)||message.seq<=player.seq||message.epoch!==room.epoch)return;
       const input=cleanInput(message.input);player.seq=message.seq;player.lastInput=this.now();
-      if(room.status!=='playing'||message.cancelActions===true){this._clearInput(player);return;}
+      if(room.status!=='playing'){this._clearInput(player);return;}
+      if(message.cancelActions===true){
+        this._clearInput(player);
+        // A menu can keep a soldier below cover, but cannot retain any action.
+        player.input.crouch=input.crouch;return;
+      }
       for(const action of ONE_SHOT_ACTIONS)player.actions[action] ||= input[action];
       player.input={...input,reload:false,smoke:false};return;
     }

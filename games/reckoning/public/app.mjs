@@ -194,7 +194,7 @@ function choose(id){
   $('chapter-screen').querySelector('.operation-dispatches')?.remove();appendOptionalOperations($('chapter-screen'));
 }
 function briefMarkup(c,needsChoice){return `<section class="mission-brief"><p class="eyebrow">FIELD BRIEFING · ${esc(settings.difficulty.toUpperCase())} DIFFICULTY</p><h3>${esc(c.mission.title||c.title)}</h3><p>${esc(c.mission.objective||'Complete the field tasks and get your squad out.')}</p><div class="control-legend">${controlLegend()}</div><p>${esc(c.mission.enemyLabel||'Opposing combatants')} are active in this sector. ${c.mission.operation&&c.mission.squadSize===0?'You serve in the occupied line under your NCO’s orders. Nearby infantry have their own assignments. Squad commands are not available yet.':c.mission.mode==='escape'||c.mission.squadSize===0?'You are moving alone.':'Your two squadmates follow unless ordered to hold.'} Stay close to cover, follow the amber marker, and hold Help / Interact at marked tasks. There is no kill quota.</p><div class="brief-actions"><button class="button primary" id="play-mission" ${needsChoice?'disabled':''}>Enter the field <span aria-hidden="true">↗</span></button><button class="button secondary" id="story-route" ${needsChoice?'disabled':''}>Follow the story only</button></div><button class="subtle-button" id="brief-settings">Difficulty & controls</button></section>`;}
-function controlLegend(){const b=input.getBindings();if(matchMedia('(pointer: coarse)').matches||settings.showTouch)return '<span>Left stick: move</span><span>Right stick: aim; push to outer ring to fire</span><span>Help: hold to interact</span><span>Smoke: conceal movement</span>';return `<span><kbd>${esc([b.moveUp,b.moveLeft,b.moveDown,b.moveRight].map(bindingLabel).join(''))}</kbd> Move</span><span><kbd>${esc(bindingLabel(b.fire))}</kbd> Fire</span><span><kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to interact</span><span><kbd>${esc(bindingLabel(b.reload))}</kbd> Reload</span><span><kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke</span>`;}
+function controlLegend(){const b=input.getBindings();if(matchMedia('(pointer: coarse)').matches||settings.showTouch)return `<span>Left stick: move</span><span>Right stick: aim; push to outer ring to fire</span><span>Help: hold to interact</span><span>Smoke: conceal movement</span><span>${settings.crouchMode==='hold'?'Hold Crouch to stay low':'Tap Crouch to stay low; tap Stand to rise'}</span>`;return `<span><kbd>${esc([b.moveUp,b.moveLeft,b.moveDown,b.moveRight].map(bindingLabel).join(''))}</kbd> Move</span><span><kbd>${esc(bindingLabel(b.fire))}</kbd> Fire</span><span><kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to interact</span><span><kbd>${esc(bindingLabel(b.reload))}</kbd> Reload</span><span><kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke</span><span><kbd>${esc(bindingLabel(b.crouch))}</kbd> ${settings.crouchMode==='hold'?'Hold to crouch':'Toggle crouch'}</span>`;}
 function startCombat(){
   if(chapter.decision&&!state.decisions.some(d=>d.chapterId===chapter.id))return;
   closeDialog(false);unmountNarrative();input.clear();unlock();recentFieldCue='';lastFieldMessage='';clearTimeout(fieldTimer);$('field-message').classList.remove('visible');$('orders-unread').hidden=true;hud=null;state.phase='combat';persist();switchScreen('game');
@@ -266,7 +266,7 @@ function showEnding(){
 }
 function updateHud(next){
   if(next.order&&next.order!==hud?.order||hud&&next.objective!==hud.objective)$('orders-unread').hidden=false;
-  hud=next;$('hud-objective').textContent=next.objective;$('hud-progress').textContent=next.fieldTest?`FIELD TEST · ${next.weaponLabel}`:`${next.operationStage?'ORDER':'TASK'} ${next.progress} · ${next.distance??0} m`;
+  hud=next;$('hud-stance').hidden=next.stance!=='Crouched';$('hud-objective').textContent=next.objective;$('hud-progress').textContent=next.fieldTest?`FIELD TEST · ${next.weaponLabel}`:`${next.operationStage?'ORDER':'TASK'} ${next.progress} · ${next.distance??0} m`;
   $('hud-compact-objective').textContent=compactObjective(next.objective);$('hud-compact-progress').textContent=next.fieldTest?`TEST · ${next.weaponLabel}`:`${next.progress} · ${next.distance??0} m`;
   $('orders-button').setAttribute('aria-label',`Current objective: ${next.objective}. ${coopBattle?'Read orders. The shared battle continues.':'Read orders and pause the action.'}`);
   $('hud-interaction').textContent=next.interaction||'';$('hud-health').textContent=next.health;$('health-fill').style.width=Math.max(0,next.health)+'%';$('health-fill').style.background=next.health<30?'#cf8e6a':'#b9c897';
@@ -289,7 +289,7 @@ function updateHud(next){
   }
   updateActionCue();
 }
-function updateHints(){if(!input)return;interwarScene?.setBindings(input.getAllBindings());const b=input.getBindings(),commands=chapter?.mission?.squadSize!==0;$('desktop-hints').innerHTML=`<kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to help &nbsp; <kbd>${esc(bindingLabel(b.reload))}</kbd> Reload &nbsp; <kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke<br>${commands?`<kbd>${esc(bindingLabel(b.regroup))}</kbd> Regroup &nbsp; `:''}<kbd>${esc(bindingLabel(b.crouch))}</kbd> Crouch &nbsp; <kbd>${esc(bindingLabel(b.map))}</kbd> Map &nbsp; <kbd>Esc</kbd> Pause`;}
+function updateHints(){if(!input)return;interwarScene?.setBindings(input.getAllBindings());const b=input.getBindings(),commands=chapter?.mission?.squadSize!==0;$('desktop-hints').innerHTML=`<kbd>${esc(bindingLabel(b.interact))}</kbd> Hold to help &nbsp; <kbd>${esc(bindingLabel(b.reload))}</kbd> Reload &nbsp; <kbd>${esc(bindingLabel(b.smoke))}</kbd> Smoke<br>${commands?`<kbd>${esc(bindingLabel(b.regroup))}</kbd> Regroup &nbsp; `:''}<kbd>${esc(bindingLabel(b.crouch))}</kbd> ${settings.crouchMode==='hold'?'Hold crouch':'Toggle crouch'} &nbsp; <kbd>${esc(bindingLabel(b.map))}</kbd> Map &nbsp; <kbd>Esc</kbd> Pause`;}
 function measureBattleLayout(){
   if(screen!=='game'||!input.enabled)return;
   const rect=canvas.getBoundingClientRect(),touch=$('touch-controls').classList.contains('has-touch');
@@ -316,7 +316,7 @@ function frame(now){
 }
 
 function openDialog(eyebrow,html,view){
-  if(coopBattle){coop.client.clearInput();coopOrderInput={regroup:false,hold:false};}
+  if(coopBattle){coop.client.sendInput({crouch:input.actionActive('crouch')});coop.client.clearInput({preserveCrouch:settings.crouchMode==='toggle'&&!coopResult});coopOrderInput={regroup:false,hold:false};}
   settingsPanel?.destroy();settingsPanel=null;audio.stopTest?.();cancelMoveOrder();
   if(screen==='civilian'&&interwarScene){saveInterwar(interwarScene.checkpoint(),true);interwarScene.setActive(false);}
   input.setEnabled(false,{preserveCrouch:screen==='game'});game.pause(true);narrativePlayer?.setActive(false);pendingBinding=null;dialogView=view;$('dialog-eyebrow').textContent=eyebrow;$('dialog-content').innerHTML=html;
@@ -440,10 +440,10 @@ function leaveOperation(){
 }
 function openSquadOrders(){
   if(coopBattle){openCoopSquad();return;}
-  if(screen!=='game'||!game.commandAvailable)return;input.clear();
+  if(screen!=='game'||!game.commandAvailable)return;input.clear({preserveCrouch:true});
   openDialog('SQUAD · ACTION PAUSED',`<h2 id="dialog-title">Your section</h2><p class="dialog-intro">Give one clear order, or take control of another soldier. Health, equipment and ammunition stay with that person.</p><div class="squad-roster">${game.roster.map((a,i)=>`<button class="roster-soldier ${a===game.player?'selected':''}" data-soldier="${i}" ${a.health<=0?'disabled':''}><span class="eyebrow">${a===game.player?'CONTROLLING':a.health<=0?'WOUNDED':String(i+1).padStart(2,'0')}</span><strong>${esc(a.name)}</strong><span>${esc(WEAPON_PROFILES[a.weapon]?.shortLabel||a.weapon)} · ${a.ammo} rounds</span><small>Condition ${Math.max(0,Math.ceil(a.health))}</small><i style="--condition:${Math.max(0,a.health)}%"></i></button>`).join('')}</div><div class="squad-orders-grid"><button class="button secondary" data-squad-command="move">Move to a point <small>Select ground for the squad</small></button><button class="button secondary" data-squad-command="follow">Regroup <small>Follow the controlled soldier</small></button><button class="button secondary" data-squad-command="hold">Hold <small>Watch independent sectors</small></button><button class="button secondary" data-squad-command="assist">Assist <small>Send help to the wounded</small></button></div><div class="dialog-actions"><button class="button primary" id="squad-resume">Return to field</button><button class="button secondary" id="squad-map">Field map</button></div>`,'squad');
   for(const button of document.querySelectorAll('[data-soldier]'))button.onclick=()=>switchSoldier(Number(button.dataset.soldier));
-  for(const button of document.querySelectorAll('[data-squad-command]'))button.onclick=()=>{if(button.dataset.squadCommand==='move')beginMoveOrder();else{closeDialog();input.clear();issueSquadOrder(button.dataset.squadCommand);}};
+  for(const button of document.querySelectorAll('[data-squad-command]'))button.onclick=()=>{if(button.dataset.squadCommand==='move')beginMoveOrder();else{closeDialog();input.clear({preserveCrouch:true});issueSquadOrder(button.dataset.squadCommand);}};
   $('squad-resume').onclick=()=>closeDialog();$('squad-map').onclick=openMap;
 }
 function switchSoldier(index){
@@ -456,15 +456,15 @@ function switchSoldier(index){
 function beginMoveOrder(point){
   if(screen!=='game'||!game.commandAvailable||game.finished)return;
   if(coopBattle&&!coop.canCommand){toast('The section leader gives AI squad orders. You control your own soldier.');return;}
-  input.clear();if($('overlay').open)closeDialog();
+  input.clear({preserveCrouch:true});if($('overlay').open)closeDialog();
   if(point?.immediate){issueSquadOrder('move',game.screenToWorld(point.x*game.viewport.w,point.y*game.viewport.h));return;}
-  if(coopBattle)coop.client.clearInput();
+  if(coopBattle){coop.client.sendInput({crouch:input.actionActive('crouch')});coop.client.clearInput({preserveCrouch:settings.crouchMode==='toggle'});}
   $('command-placement').querySelector('span').textContent=coopBattle?'Choose reachable ground. The shared battle continues.':'Choose reachable ground. The action is paused.';
-  commandPlacement=true;input.setEnabled(false);game.pause(true);audio.pause(true);$('command-placement').hidden=false;canvas.classList.add('placing-command');
+  commandPlacement=true;input.setEnabled(false,{preserveCrouch:true});game.pause(true);audio.pause(true);$('command-placement').hidden=false;canvas.classList.add('placing-command');
 }
 function cancelMoveOrder(resume=false){
   const wasPlacing=commandPlacement;commandPlacement=false;$('command-placement').hidden=true;canvas.classList.remove('placing-command');
-  if(wasPlacing&&resume&&screen==='game'&&!$('overlay').open){input.clear();input.setEnabled(true);game.pause(false);audio.pause(false);measureBattleLayout();}
+  if(wasPlacing&&resume&&screen==='game'&&!$('overlay').open){input.clear({preserveCrouch:true});input.setEnabled(true);game.pause(false);audio.pause(false);measureBattleLayout();}
 }
 canvas.addEventListener('pointerdown',event=>{
   if(!commandPlacement)return;event.preventDefault();event.stopImmediatePropagation();const rect=canvas.getBoundingClientRect(),point=game.screenToWorld(event.clientX-rect.left,event.clientY-rect.top);
@@ -501,7 +501,8 @@ function resetCoopBattle(){
   closeDialog(false);switchScreen('home');audio.pause(false);
 }
 function updateCoopBattle(dt,controls){
-  if(commandPlacement||!input.enabled||!coop.connected||coopResult)controls={};
+  if(commandPlacement||!input.enabled){coop.client.update(dt);updateCoopView(game,dt,{crouch:input.actionActive('crouch')});return;}
+  if(!coop.connected||coopResult)controls={};
   const networkInput=coopNetworkInput(controls,game,settings);
   if(controls.regroup&&!coopOrderInput.regroup)issueSquadOrder('follow');
   if(controls.hold&&!coopOrderInput.hold)issueSquadOrder('hold');
@@ -580,7 +581,7 @@ function openSettings(){
   const returnIntro=dialogView==='operation-brief'?lastOperationIntro:null,returnCoop=dialogView==='coop-room'||dialogView==='coop-entry';settingsReturn=returnCoop?()=>coop.open():returnIntro?()=>openOperationIntro(returnIntro.id,returnIntro.linked):null;
   openDialog('FIELD PREFERENCES','<h2 id="dialog-title">Settings</h2>','settings');
   settingsPanel=mountSettingsPanel($('dialog-content'),{getSettings:()=>settings,
-    onChange:next=>{settings=next;input.clear();applySettings();updateHints();},
+    onChange:next=>{const keepStance=next.crouchMode===settings.crouchMode;settings=next;input.clear({preserveCrouch:keepStance});if(coopBattle&&!keepStance)coop.client.clearInput();applySettings();updateHints();},
     onClose:()=>{const returning=!!settingsReturn;closeDialog();if(!returning&&screen==='chapter')renderChapter();},
     onTestAudio:bus=>audio.testBus?.(bus)});
 }
@@ -640,8 +641,8 @@ if(typeof ResizeObserver!=='undefined'){
 }
 window.visualViewport?.addEventListener('resize',()=>{if(screen==='game'){game.resize();measureBattleLayout();game.render();}else if(screen==='civilian')interwarScene?.resize();});
 document.fonts?.ready.then(()=>{if(screen==='home')opening.resize();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){audio.pause(true);if(screen==='civilian'&&interwarScene)saveInterwar(interwarScene.checkpoint(),true);if(['game','civilian'].includes(screen)&&!$('overlay').open)openPause();}else if(!$('overlay').open){if(screen==='civilian')interwarScene?.setActive(true);else audio.pause(false);}});
-window.addEventListener('blur',()=>{if(['game','civilian'].includes(screen)&&!$('overlay').open)openPause();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(coopBattle)coop.client.clearInput();audio.pause(true);if(screen==='civilian'&&interwarScene)saveInterwar(interwarScene.checkpoint(),true);if(['game','civilian'].includes(screen)&&!$('overlay').open)openPause();}else if(!$('overlay').open){if(screen==='civilian')interwarScene?.setActive(true);else audio.pause(false);}});
+window.addEventListener('blur',()=>{if(coopBattle)coop.client.clearInput();if(['game','civilian'].includes(screen)&&!$('overlay').open)openPause();});
 window.addEventListener('error',event=>{console.error('Reckoning runtime error:',event.error||event.message);if(screen==='game'){input.setEnabled(false);game.pause(true);if(coopBattle)coop.client.clearInput();}else if(screen==='civilian')interwarScene?.setActive(false);toast(coopBattle?'An error interrupted the battle view. Reload and use Reconnect to return to your soldier.':'An error interrupted this view. Your chapter checkpoint is saved; reload to resume.');});
 applySettings();showHome();
 const directParams=new URL(window.location.href).searchParams,directTest=directParams.get('test'),directOperation=directParams.get('operation'),directRoom=directParams.get('room');if(directRoom)openCoop({code:directRoom});else if(directOperation&&getOperation(directOperation))openOperationIntro(directOperation);else if(directTest&&getFieldTest(directTest))openFieldTestIntro(directTest);

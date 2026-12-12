@@ -59,6 +59,66 @@ function environment(t,saved={}){
 const point=(element,type,id,x,y)=>element.emit(type,{pointerId:id,clientX:x,clientY:y,pointerType:'touch',button:0});
 const angleGap=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
 
+test('crouch toggles once per key press and is shared by alternate mouse and touch controls',t=>{
+  const env=environment(t),{input,canvas,root}=env.make();
+  input.setSettings({keyBindings:normalizeBindings({crouch:['KeyC','Mouse3']})});
+  const button=root.querySelectorAll('[data-action]').find(b=>b.dataset.action==='crouch');
+  env.window.emit('keydown',{code:'KeyC'});
+  env.window.emit('keydown',{code:'KeyC',repeat:true});
+  env.window.emit('keydown',{code:'KeyC'});
+  env.window.emit('keyup',{code:'KeyC'});
+  for(let i=0;i<4;i++)assert.equal(input.sample().crouch,true);
+  assert.equal(button.textContent,'Stand');assert.equal(button.getAttribute('aria-pressed'),'true');
+  canvas.emit('pointerdown',{pointerId:7,pointerType:'mouse',button:3,clientX:100,clientY:100});
+  assert.equal(input.sample().crouch,false,'turning off must take effect even before releasing the alternate binding');
+  env.window.emit('pointerup',{pointerId:7,pointerType:'mouse',button:3});
+  point(button,'pointerdown',9);point(env.window,'pointerup',9);
+  assert.equal(input.sample().crouch,true);
+  button.emit('click',{detail:0});assert.equal(input.sample().crouch,false,'accessible activation uses the same latch');
+  assert.equal(button.textContent,'Crouch');assert.equal(button.getAttribute('aria-pressed'),'false');
+});
+
+test('hold crouch ends on key release, touch cancellation and focused-button release',t=>{
+  const env=environment(t),{input,root}=env.make();input.setSettings({crouchMode:'hold'});
+  const button=root.querySelectorAll('[data-action]').find(b=>b.dataset.action==='crouch');
+  env.window.emit('keydown',{code:'KeyC'});assert.equal(input.sample().crouch,true);
+  env.window.emit('keyup',{code:'KeyC'});assert.equal(input.sample().crouch,false);
+  point(button,'pointerdown',2);assert.equal(input.sample().crouch,true);
+  point(env.window,'pointercancel',2);assert.equal(input.sample().crouch,false);
+  button.emit('keydown',{code:'Space'});assert.equal(input.sample().crouch,true);
+  button.emit('keyup',{code:'Space'});assert.equal(input.sample().crouch,false);
+  point(button,'pointerdown',3);button.emit('lostpointercapture',{pointerId:3});assert.equal(input.sample().crouch,false);
+  assert.equal(button.getAttribute('aria-label'),'Hold to crouch');
+});
+
+test('crouch blocks automatic touch sprint; deliberate sprint stands up',t=>{
+  const env=environment(t),{input,root,move}=env.make();
+  env.window.emit('keydown',{code:'KeyC'});env.window.emit('keyup',{code:'KeyC'});
+  point(move,'pointerdown',1,80,610);point(move,'pointermove',1,140,610);
+  let state=input.sample();assert.equal(state.crouch,true);assert.equal(state.sprint,false);assert.equal(input.sticks.move.label.textContent,'Move');
+  env.window.emit('keydown',{code:'ShiftLeft'});state=input.sample();assert.equal(state.crouch,false);assert.equal(state.sprint,true);
+  env.window.emit('keyup',{code:'ShiftLeft'});point(env.window,'pointerup',1);
+  env.window.emit('keydown',{code:'KeyC'});env.window.emit('keyup',{code:'KeyC'});
+  const sprint=root.querySelectorAll('[data-action]').find(b=>b.dataset.action==='sprint');
+  point(sprint,'pointerdown',2);point(env.window,'pointerup',2);
+  state=input.sample();assert.equal(state.crouch,false);assert.equal(state.sprint,true);
+});
+
+test('menus keep keyboard crouch while releasing actions; mode changes and focus loss clear it',t=>{
+  const env=environment(t),{input}=env.make();
+  env.window.emit('keydown',{code:'KeyC'});env.window.emit('keyup',{code:'KeyC'});
+  env.window.emit('keydown',{code:'KeyW'});env.window.emit('keydown',{code:'KeyG'});
+  input.setEnabled(false,{preserveCrouch:true});input.setEnabled(true);
+  let state=input.sample();assert.equal(state.crouch,true);assert.equal(state.moveY,0);assert.equal(state.smoke,false);
+  input.setSettings({volume:.2});assert.equal(input.sample().crouch,true);
+  input.setSettings({crouchMode:'hold'});assert.equal(input.sample().crouch,false);
+  input.setSettings({crouchMode:'toggle'});
+  env.window.emit('keydown',{code:'KeyC'});env.window.emit('keyup',{code:'KeyC'});env.window.emit('blur');
+  assert.equal(input.sample().crouch,false);
+  env.window.emit('keydown',{code:'KeyC'});env.window.emit('keyup',{code:'KeyC'});input.clear();
+  assert.equal(input.sample().crouch,false,'changing soldiers or actions must not inherit the previous stance');
+});
+
 test('CHALK response preserves analog motion and separates an aim band from hysteretic fire',()=>{
   const half=stickVector(20,0,40);
   assert.ok(half.x>.4&&half.x<.5);assert.equal(half.y,0);

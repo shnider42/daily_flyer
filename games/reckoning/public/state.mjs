@@ -12,12 +12,12 @@ export const DEFAULT_SETTINGS=Object.freeze({
   hudScale:1,mobileHudScale:.85,hudDetail:'standard',mobileHudDetail:'compact',textSize:1,
   crosshairStyle:'cross',crosshairScale:1,aimColor:'amber',aimLine:false,
   touchOpacity:.38,touchScale:1,leftHanded:false,showTouch:false,aimSensitivity:.65,touchFireThreshold:.88,
-  aimAssist:true,autoReload:true,keyBindings:frozenBindings,
+  aimAssist:true,autoReload:true,crouchMode:'toggle',keyBindings:frozenBindings,
 });
 const SETTINGS_ENUMS = Object.freeze({
   difficulty:['story','standard','veteran'],storyMode:['full','brief'],casualtyDetail:['full','reduced'],
   graphicsQuality:['performance','balanced','high'],hudDetail:['standard','compact'],mobileHudDetail:['standard','compact'],
-  crosshairStyle:['cross','ring','dot'],aimColor:['white','amber','teal'],
+  crosshairStyle:['cross','ring','dot'],aimColor:['white','amber','teal'],crouchMode:['toggle','hold'],
 });
 const SETTINGS_RANGES = Object.freeze({
   volume:[0,1],weaponVolume:[0,1],explosionVolume:[0,1],ambienceVolume:[0,1],voiceVolume:[0,1],uiVolume:[0,1],

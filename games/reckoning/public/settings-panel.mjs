@@ -40,6 +40,7 @@ export const SETTINGS_TABS = Object.freeze([
   ] },
   { id: 'controls', number: '02', label: 'Controls', title: 'Movement, aim & orders', description: 'Tune your hands-on controls. Squad commands become available when the mission gives you a squad.', groups: [
     group('Aim & handling', [
+      select('crouchMode', 'Crouch behavior', 'Toggle stays crouched until you press again or deliberately sprint. Hold stays crouched while pressed. Applies to keys, mouse bindings and the touch button.', [['toggle', 'Toggle · press once'], ['hold', 'Hold · keep pressed']]),
       toggle('aimAssist', 'Touch aim assistance', 'Gently favor a visible nearby target when aiming with the thumbstick.'),
       range('aimSensitivity', 'Aim response', 'Lower values make changes of touch aim more gradual.', .2, 1.5),
       toggle('autoReload', 'Reload when empty', 'Begin reloading an empty weapon automatically. Reload is still available manually.'),

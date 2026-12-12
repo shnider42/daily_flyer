@@ -121,7 +121,7 @@ export class InputController {
     this.aimType = 'mouse';
     this.aimAngle = -Math.PI / 2;
     this.zoomDelta = 0;
-    this.settings = { touchOpacity: .5, touchScale: 1, leftHanded: false, aimSensitivity: 1, touchFireThreshold: DEFAULT_TOUCH_FIRE_THRESHOLD, showTouch: false };
+    this.settings = { touchOpacity: .5, touchScale: 1, leftHanded: false, aimSensitivity: 1, touchFireThreshold: DEFAULT_TOUCH_FIRE_THRESHOLD, showTouch: false, crouchMode: 'toggle' };
     this.listeners = [];
     this.sticks = { move: { id: null, x: 0, y: 0, amount: 0 }, aim: { id: null, x: 0, y: 0, amount: 0 } };
     this.pointerMedia = globalThis.matchMedia?.('(pointer: coarse)') || null;
@@ -174,12 +174,13 @@ export class InputController {
     event.preventDefault();
     if (event.repeat || this.held.has(event.code)) return;
     this.held.add(event.code);
-    if (CALLBACK_ACTIONS.has(action)) this.invoke(action);
-    else { this.pulses.add(action); if (action === 'interact') this.invoke(action); }
+    this.trigger(action);
+    this.updatePressed();
   }
 
   keyUp(event) {
     this.held.delete(event.code);
+    this.updatePressed();
   }
 
   pointerMove(event) {
@@ -198,9 +199,11 @@ export class InputController {
     if (!action) return;
     event.preventDefault(); this.pointerMove(event);
     if(action==='orderMove'){this.options.onMoveOrder?.({x:this.mouse.x,y:this.mouse.y,immediate:true});return;}
+    if(this.held.has(code))return;
     this.held.add(code);
-    if (CALLBACK_ACTIONS.has(action)) { this.invoke(action); return; }
-    else { this.pulses.add(action); if (action === 'interact') this.invoke(action); }
+    this.trigger(action);
+    this.updatePressed();
+    if (CALLBACK_ACTIONS.has(action) || !this.enabled) return;
     try { this.canvas.setPointerCapture(event.pointerId); } catch { /* capture may already be gone */ }
   }
 
@@ -284,19 +287,30 @@ export class InputController {
         if (!this.enabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
         event.preventDefault(); event.stopPropagation();
         if (event.pointerType !== 'mouse') this.detectTouch();
-        if (TOUCH_TOGGLES.has(action)) {
-          if (this.touchToggles.has(action)) this.touchToggles.delete(action);
-          else { this.touchToggles.add(action); this.touchToggles.delete(action === 'sprint' ? 'crouch' : 'sprint'); }
-        } else { this.touchHeld.set(event.pointerId, action); this.trigger(action); }
+        if (action === 'sprint') this.toggleTouchSprint();
+        else {
+          if (action !== 'crouch' || this.settings.crouchMode === 'hold') this.touchHeld.set(event.pointerId, action);
+          this.trigger(action);
+        }
         if(!this.enabled)return; // A command may open a modal and clear every pointer inside its callback.
         try { button.setPointerCapture(event.pointerId); } catch { /* unsupported capture */ }
         this.updatePressed();
       });
       this.listen(button, 'lostpointercapture', event => { this.touchHeld.delete(event.pointerId); this.updatePressed(); });
+      // Hold mode also works when the visible crouch button has keyboard focus.
+      this.listen(button, 'keydown', event => {
+        if (action !== 'crouch' || this.settings.crouchMode !== 'hold' || !this.enabled || !['Space', 'Enter'].includes(event.code)) return;
+        event.preventDefault(); event.stopPropagation();
+        if (!event.repeat) { this.touchHeld.set('button-' + event.code, action); this.trigger(action); this.updatePressed(); }
+      });
+      this.listen(button, 'keyup', event => { this.touchHeld.delete('button-' + event.code); this.updatePressed(); });
+      this.listen(button, 'blur', () => { this.touchHeld.delete('button-Space'); this.touchHeld.delete('button-Enter'); this.updatePressed(); });
       // Keyboard activation of accessible touch controls remains usable.
       this.listen(button, 'click', event => {
         if (event.detail !== 0 || !this.enabled) return;
-        this.trigger(action);
+        if (action === 'sprint') this.toggleTouchSprint();
+        else this.trigger(action);
+        this.updatePressed();
       });
       cluster.append(button);
     }
@@ -332,9 +346,9 @@ export class InputController {
     aim.firing = intent.firing;
     aim.element?.classList.toggle('is-aiming', intent.aiming && !intent.firing);
     aim.element?.classList.toggle('is-firing', intent.firing);
-    move.element?.classList.toggle('is-sprinting', intent.sprint && !this.touchToggles.has('crouch'));
+    move.element?.classList.toggle('is-sprinting', intent.sprint && !this.actionActive('crouch'));
     if (aim.label) aim.label.textContent = intent.firing ? 'Fire' : intent.aiming ? 'Aim' : 'Aim / fire';
-    if (move.label) move.label.textContent = intent.sprint && !this.touchToggles.has('crouch') ? 'Run' : 'Move';
+    if (move.label) move.label.textContent = intent.sprint && !this.actionActive('crouch') ? 'Run' : 'Move';
     return intent;
   }
 
@@ -357,21 +371,48 @@ export class InputController {
   updatePressed() {
     this.touchRoot?.querySelectorAll('[data-action]').forEach(button => {
       const action = button.dataset.action;
-      const pressed = this.touchToggles.has(action) || [...this.touchHeld.values()].includes(action);
+      const pressed = action === 'crouch' ? this.actionActive(action) : this.touchToggles.has(action) || [...this.touchHeld.values()].includes(action);
       button.classList.toggle('is-pressed', pressed);
       if (TOUCH_TOGGLES.has(action)) button.setAttribute('aria-pressed', String(pressed));
+      if (action === 'crouch') {
+        const toggle = this.settings.crouchMode === 'toggle';
+        button.textContent = toggle && pressed ? 'Stand' : 'Crouch';
+        button.setAttribute('aria-label', toggle ? pressed ? 'Stand up (currently crouched)' : 'Toggle crouch' : 'Hold to crouch');
+        button.setAttribute('title', toggle ? pressed ? 'Crouched · press to stand' : 'Press once to crouch; press again to stand' : 'Stay crouched while held');
+      }
     });
+  }
+
+  actionActive(action) {
+    if (action === 'crouch' && this.settings.crouchMode === 'toggle') return this.touchToggles.has('crouch');
+    return this.pulses.has(action) || this.touchToggles.has(action) || [...this.touchHeld.values()].includes(action) ||
+      (this.multiBindings ? actionHeld(action, this.held, this.multiBindings) : !!this.bindings[action] && this.held.has(this.bindings[action]));
+  }
+
+  toggleTouchSprint() {
+    if (this.touchToggles.has('sprint')) this.touchToggles.delete('sprint');
+    else { this.touchToggles.add('sprint'); this.touchToggles.delete('crouch'); }
   }
 
   trigger(action) {
     if (!this.enabled || !ACTION_IDS.has(action)) return;
+    if (action === 'crouch') {
+      this.touchToggles.delete('sprint');
+      if (this.settings.crouchMode === 'toggle') {
+        if (this.touchToggles.has('crouch')) this.touchToggles.delete('crouch');
+        else this.touchToggles.add('crouch');
+        return;
+      }
+      return; // Hold crouch is driven only by a held key or pointer, never an action pulse.
+    }
+    if (action === 'sprint') this.touchToggles.delete('crouch');
     if (CALLBACK_ACTIONS.has(action)) this.invoke(action);
     else { this.pulses.add(action); if (action === 'interact') this.invoke(action); }
   }
 
   sample(dt = 1 / 60) {
     if (!this.enabled) return { moveX: 0, moveY: 0, aimX: this.mouse.x, aimY: this.mouse.y, aimActive: false, fire: false, sprint: false, crouch: false, interact: false, reload: false, smoke: false, regroup: false, hold: false, zoomDelta: 0 };
-    const active = action => this.pulses.has(action) || this.touchToggles.has(action) || [...this.touchHeld.values()].includes(action) || (this.multiBindings?actionHeld(action,this.held,this.multiBindings):!!this.bindings[action]&&this.held.has(this.bindings[action]));
+    const active = action => this.actionActive(action);
     let moveX = (active('moveRight') ? 1 : 0) - (active('moveLeft') ? 1 : 0) + this.sticks.move.x;
     let moveY = (active('moveDown') ? 1 : 0) - (active('moveUp') ? 1 : 0) + this.sticks.move.y;
     const magnitude = Math.hypot(moveX, moveY);
@@ -392,7 +433,7 @@ export class InputController {
   }
 
   clear({preserveCrouch=false}={}) {
-    const crouched=preserveCrouch&&this.touchToggles.has('crouch');
+    const crouched=preserveCrouch&&this.settings.crouchMode==='toggle'&&this.touchToggles.has('crouch');
     this.held.clear(); this.pulses.clear(); this.touchHeld.clear(); this.touchToggles.clear();
     if(crouched)this.touchToggles.add('crouch');
     this.zoomDelta = 0; this.mouse.active = false;
@@ -411,6 +452,12 @@ export class InputController {
   }
 
   setSettings(settings = {}) {
+    if (['toggle', 'hold'].includes(settings.crouchMode) && settings.crouchMode !== this.settings.crouchMode) {
+      this.touchToggles.delete('crouch'); this.pulses.delete('crouch');
+      for (const token of this.held) if (this.actionFor(token) === 'crouch') this.held.delete(token);
+      for (const [pointer, action] of this.touchHeld) if (action === 'crouch') this.touchHeld.delete(pointer);
+      this.settings.crouchMode = settings.crouchMode;
+    }
     if(settings.keyBindings){this.multiBindings=normalizeBindings(settings.keyBindings);this.bindings=primaryBindings(this.multiBindings);}
     if (Number.isFinite(settings.touchOpacity)) this.settings.touchOpacity = clamp(settings.touchOpacity, 0, 1);
     if (Number.isFinite(settings.touchScale)) this.settings.touchScale = clamp(settings.touchScale, .7, 1.5);
@@ -424,6 +471,7 @@ export class InputController {
       this.touchRoot.classList.toggle('is-left-handed', this.settings.leftHanded);
     }
     this.updateTouchAvailability();
+    this.updatePressed();
   }
 
   getBindings() { return { ...this.bindings }; }

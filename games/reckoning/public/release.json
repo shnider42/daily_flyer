@@ -1,12 +1,12 @@
 {
   "name": "The Long Reckoning",
-  "version": "1.6.0",
-  "date": "2026-12-11",
-  "status": "battlefield and campaign expansion",
+  "version": "1.7.1",
+  "date": "2026-12-12",
+  "status": "battle co-op and crouch controls",
   "chapters": 22,
   "combatScenarios": 10,
   "missionVariants": 14,
-  "players": "single-player",
+  "players": "one-to-three-player-online-battle-coop",
   "opening": "animated-dugout",
   "squad": "move-hold-regroup-assist-and-soldier-switching",
   "audio": "national-weapon-palettes-five-buses-human-squad-orders",
@@ -24,5 +24,6 @@
   "historicalSources": 37,
   "visibility": "world-anchored-exploration-and-exact-actor-los",
   "environments": "authored-wwii-structural-destruction-rivers-bridges-civilians",
-  "vehicles": "autonomous-support-not-driveable"
+  "vehicles": "autonomous-support-not-driveable",
+  "crouch": "toggle-or-hold-with-visible-stance"
 }
