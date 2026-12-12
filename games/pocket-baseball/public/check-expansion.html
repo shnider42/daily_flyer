@@ -25,6 +25,15 @@
     async function until(test,label,timeout=15000){const start=performance.now();while(performance.now()-start<timeout){attachErrors();if(test())return;if(doc()?.getElementById('error-panel')?.hidden===false)throw new Error(doc().getElementById('error-message').textContent);await sleep(60);}throw new Error(`Timed out: ${label}`);}
     function assert(value,label){const row=document.createElement('li');row.className=value?'pass':'fail';row.textContent=`${value?'PASS':'FAIL'} · ${label}`;results.append(row);results.scrollTop=results.scrollHeight;if(!value)throw new Error(label);checks++;}
     function click(id){const element=doc().getElementById(id);if(!element||element.disabled||element.closest('[hidden]'))throw new Error(`Unavailable button ${id}`);element.click();}
+    async function closeDialog(dialogId,buttonId,label,settled=()=>true){
+      const dialog=doc().getElementById(dialogId);let closed=false;
+      // close() clears .open immediately, then queues the close event that
+      // restores the originating menu. Wait for that event and resulting state;
+      // a short timer can run before the event on a busy rendering thread.
+      const onClose=()=>{closed=true;};dialog.addEventListener('close',onClose,{once:true});
+      try{click(buttonId);await until(()=>closed&&!dialog.open&&settled(),label);}
+      finally{dialog.removeEventListener('close',onClose);}
+    }
     async function select(id,value){await until(()=>doc().getElementById('loading').hidden,'game preparation');const element=doc().getElementById(id);element.value=value;element.dispatchEvent(new (win().Event)('change',{bubbles:true}));await sleep(80);await until(()=>doc().getElementById('loading').hidden,'selection preparation');}
     async function size(width,height){device.style.width=`${width}px`;device.style.height=`${height}px`;await sleep(150);return `${width} × ${height}`;}
     function fits(id){const element=doc().getElementById(id),r=element.getBoundingClientRect();return r.left>=-1&&r.top>=-1&&r.right<=win().innerWidth+1&&r.bottom<=win().innerHeight+1&&element.scrollWidth<=element.clientWidth+1;}
@@ -41,14 +50,14 @@
         await select('team','evergreens');await select('opponent-team','firebirds');await select('pitcher','southpaw');await select('opponent-pitcher','heat104');await select('park','cascade');
         for(const [width,height] of [[375,667],[430,932],[932,430],[1280,720],[2560,1440]]){
           const viewport=await size(width,height);$('status').textContent=`Checking ${viewport}…`;
-          click('home-scout');await sleep(50);
+          click('home-scout');await until(()=>doc().getElementById('scout-dialog').open,'scouting report opens');
           assert(doc().getElementById('scout-dialog').open&&fits('scout-dialog'),`${viewport}: scouting opens and fits`);
           assert(doc().getElementById('scout-content').textContent.includes('Seattle Evergreens')&&doc().getElementById('scout-content').textContent.includes('Phoenix Firebirds'),`${viewport}: current clubs in report`);
           click('scout-pitches-tab');assert(doc().getElementById('scout-content').textContent.includes('12–6 curve')&&doc().getElementById('scout-content').textContent.includes('Splinker'),`${viewport}: selected pitchers include the new pitches`);
           assert(fits('scout-dialog'),`${viewport}: pitch descriptions do not overflow`);
           click('scout-park-tab');assert(doc().getElementById('scout-content').textContent.includes('Cascade Field'),`${viewport}: selected stadium report`);
           for(const id of ['scout-clubs-tab','scout-pitches-tab','scout-park-tab','close-scout'])assert(doc().getElementById(id).getBoundingClientRect().height>=43,`${viewport}: ${id} touch target`);
-          click('close-scout');await sleep(40);assert(!doc().getElementById('scout-dialog').open,`${viewport}: report closes`);
+          await closeDialog('scout-dialog','close-scout','scouting report returns to setup',()=>api().screen==='menu');assert(!doc().getElementById('scout-dialog').open,`${viewport}: report closes`);
           click('view-park');assert(!doc().getElementById('park-tour').hidden&&doc().getElementById('home-screen').hidden,`${viewport}: unobstructed park view`);
           const previous=doc().getElementById('tour-title').textContent;click('next-park');assert(doc().getElementById('tour-title').textContent!==previous,`${viewport}: next ballpark changes the scene`);
           assert(fits('close-tour')&&fits('previous-park')&&fits('next-park'),`${viewport}: park controls stay on screen`);
@@ -56,9 +65,10 @@
           await api().loadPitchingDemo('southpaw');await sleep(80);assert(api().screen==='game'&&doc().querySelectorAll('#pitch-selection button').length===5,`${viewport}: five-pitch game controls`);
           if(doc().getElementById('pitch-picker-toggle').getBoundingClientRect().width>0)click('pitch-picker-toggle');
           const curve=doc().querySelector('[data-pitch="twelveSix"]');assert(curve&&curve.getBoundingClientRect().height>=43,`${viewport}: new curve has a usable target`);curve.click();
-          click('pause-button');click('pause-scout');await sleep(50);assert(api().paused&&doc().getElementById('scout-dialog').open,`${viewport}: scout holds gameplay paused`);
-          click('close-scout');await sleep(50);assert(doc().getElementById('pause-dialog').open&&api().paused,`${viewport}: returns to pause menu`);
-          click('resume-button');await sleep(70);assert(!api().paused&&!doc().getElementById('pause-dialog').open,`${viewport}: resumes the same match`);
+          const match=api().game;click('pause-button');await until(()=>api().paused&&doc().getElementById('pause-dialog').open,'pause menu opens');
+          click('pause-scout');await until(()=>api().paused&&doc().getElementById('scout-dialog').open&&!doc().getElementById('pause-dialog').open,'paused scouting report opens');assert(api().paused&&doc().getElementById('scout-dialog').open,`${viewport}: scout holds gameplay paused`);
+          await closeDialog('scout-dialog','close-scout','scouting report restores the pause menu',()=>doc().getElementById('pause-dialog').open&&api().paused);assert(doc().getElementById('pause-dialog').open&&api().paused,`${viewport}: returns to pause menu`);
+          click('resume-button');await until(()=>!api().paused&&!doc().getElementById('pause-dialog').open,'match resumes');assert(api().game===match&&!api().paused&&!doc().getElementById('pause-dialog').open,`${viewport}: resumes the same match`);
           await menu();await select('park','cascade');
         }
         assert(errors.length===0,'No browser exceptions during checks');
