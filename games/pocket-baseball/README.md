@@ -68,6 +68,15 @@ and handedness combinations, immutable replay appearances, input preference
 round-trips, perspective mouse aiming, existing multiplayer rules, and the
 prepared-player geometry budget.
 
+Live release checks passed **53 desktop/input checks** and **103 expansion and
+responsive-interface checks**. These cover 1280×720, 1920×1080 and 2560×1440
+desktop layouts, portrait phones and landscape, actual pointer aiming and
+two-click pitching, right-click power contact, key remapping, and pause/settings
+transitions. A two-client online check also held gameplay while either player
+used Controls, resumed both clients, delivered a keyboard-selected splinker with
+the same result/count, and advanced through the next-play handshake. Browser
+checks used the compatibility picture; they are not physical-device FPS claims.
+
 ## Version 0.13.0: a bigger league and more expressive baseball
 
 ### Player animation

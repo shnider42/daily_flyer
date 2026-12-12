@@ -45,7 +45,7 @@
 </main>
 <script type="module">
   import * as THREE from './vendor/three.module.js';
-  import { BallparkRenderer, releaseHandBlend } from './renderer.mjs?v=0.14.0';
+  import { BallparkRenderer, playerAppearance, releaseHandBlend } from './renderer.mjs?v=0.14.0';
   import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.14.0';
   import { TEAM_ROSTERS, DELIVERIES } from './rosters.mjs?v=0.14.0';
   import { BODY_TYPES, BATTING_STANCES, SWING_STYLES, resolvePlayerStyle } from './player-styles.mjs?v=0.14.0';
@@ -148,10 +148,17 @@
       resize();draw();
     }catch(error){failed=true;$('status').textContent=`Preview could not open: ${error.message}`;console.error(error);}
   }
+  function previewCamera(actor,role,face,offset,width,height){
+    const view=face+offset,appearance=playerAppearance(actor),size=Math.max(appearance.height,appearance.build*.9,appearance.wheelchair?1:0),batting=role==='batter';
+    // Frame the full raised bat and side-on finish, with one stable camera for
+    // the whole clip. Style changes and scrubbing keep their comparison scale.
+    const distance=batting?4.15*size*Math.max(1,1.02*height/Math.max(1,width)):width<500?4.3:3.9;
+    const focus=batting?1.22*appearance.height:1.02;
+    return {eye:{x:Math.sin(view)*distance,y:batting?focus+1.35*size:2.45,z:actor.z+Math.cos(view)*distance},look:{x:0,y:focus,z:actor.z}};
+  }
   function draw(){
     if(failed||!rig)return;
-    const {state,actor,moving,face}=fixture(),view=face+Number(angle.value),distance=canvas.clientWidth<500?4.3:3.9;
-    const eye={x:Math.sin(view)*distance,y:2.45,z:actor.z+Math.cos(view)*distance},look={x:0,y:1.02,z:actor.z};
+    const {state,actor,moving,face}=fixture(),{eye,look}=previewCamera(actor,role,face,Number(angle.value),canvas.clientWidth,canvas.clientHeight);
     if(gpu){
       camera.position.set(eye.x,eye.y,eye.z);camera.lookAt(look.x,look.y,look.z);
       rig.pose(model,-actor.x,actor.z,state,{role,actor,moving,facing:face});

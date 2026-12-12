@@ -1576,7 +1576,7 @@ function updateHUD({force=true,now=performance.now()}={}) {
   visible(refs['status-tip'],!['result','half','final','brawl'].includes(phase));
   if(phase==='ready'){
     if(batting)setTips('WATCH THE PITCHER',touchMode?'Aim with your left thumb. Swing as the ball reaches the plate.':`Aim ${prefs.mouseAim==='field'?'at the plate with your mouse':'with the pad or your aim keys'}. Click or press ${controlKey('primary')} as the ball arrives.`);
-    else setTips(meter.active?'HIT THE GOLD':'PICK YOUR PITCH',meter.active?'Tap RELEASE as the marker crosses the gold target.':'Aim where it starts. Movement carries it away from the marker.');
+    else setTips(meter.active?'HIT THE GOLD':'PICK YOUR PITCH',meter.active?(touchMode?'Tap RELEASE as the marker crosses the gold target.':`Click or press ${controlKey('primary')} as the marker crosses the gold target.`):'Aim where it starts. Movement carries it away from the marker.');
   }else if(phase==='windup')setTips(batting?'HERE COMES THE PITCH':'DELIVERING',batting?'Stay patient. Let the ball come to the plate.':'Watch the hitter. Your fielders are ready.');
   else if(phase==='pitch'){
     if(batting)setTips(s.swing?'SWING COMMITTED':'READ IT IN',s.swing?'Watch the contact.':'Timing and location both matter. You can let a ball go.');
