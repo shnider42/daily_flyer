@@ -1089,7 +1089,7 @@
     "featureEligible": true,
     "title": "Dayboard",
     "subtitle": "A little room for what is next",
-    "description": "Plan tasks with a personal Kanban board, custom areas, recurring tasks and a Today shortlist. Preview task-file or pasted-text imports, customize the display, and use JSON backup and import to move board content between browsers. Personal boards save in the current browser.",
+    "description": "Plan tasks, projects and recurring work with custom areas, a Today shortlist and reviewed imports. Keep a board in this browser or sign in to sync your private board across devices, with adjustable display settings and backup/export.",
     "type": "tools",
     "subtype": "Personal board",
     "tags": [
@@ -1108,7 +1108,10 @@
       "Teams",
       "OneNote",
       "Area colors",
-      "Urgency emphasis"
+      "Urgency emphasis",
+      "Projects",
+      "Private account",
+      "Cross-device sync"
     ],
     "art": "dayboard",
     "url": "https://dfe-dayboard.onrender.com/",
@@ -1121,11 +1124,11 @@
       "Personal Kanban",
       "Life Board"
     ],
-    "updatedAt": "2026-11-28",
-    "updateSummary": "Preview and import task files or pasted work, customize Area colors and Urgency emphasis, and adjust task-title outlines with a saved live slider. Boards remain browser-local.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/706ca72dcec2c9024eec95fa9161ffbaf70dcbc5",
+    "updatedAt": "2026-12-12",
+    "updateSummary": "Optional private-account sync across devices, clearer sign-in and recovery, and Dayboard Core 1.0 shared with Mayhem Managed for consistent task cards, recurrence, imports and display rules. Each app keeps its own workspaces.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/4bae8aa3c70ed690456045c84c2a56812ce647b5",
     "featuredLabel": "Personal task board",
-    "featuredSummary": "Custom areas, a Today shortlist and recurring tasks, with task imports and adjustable colors, text and outlines. Saves in your browser.",
+    "featuredSummary": "Custom areas, projects, a Today shortlist and recurring tasks, with reviewed imports and adjustable display settings. Work locally or sign in to sync your private board across devices.",
     "device": {
       "best": "desktop",
       "note": "A wide board and keyboard suit planning; a phone works for quick Today check-ins."
@@ -2309,7 +2312,7 @@
     "id": "mayhem-managed",
     "title": "MayhemManaged",
     "subtitle": "Campaigns, projects and client context",
-    "description": "Organize a client’s campaigns, project tasks, calendar, notes and persona evidence in one workspace. Explore a fictional example or use a private account, with guided imports and source setup.",
+    "description": "Organize a client’s campaigns, Dayboard-powered project tasks, calendar, notes and persona evidence in one workspace. Explore a fictional example or use a private account, with guided imports and source setup. Client work stays separate from personal Dayboard boards.",
     "type": "tools",
     "subtype": "Client workspace",
     "tags": [
@@ -2325,7 +2328,10 @@
       "Microsoft Teams",
       "ClickUp",
       "CSV",
-      "Imports"
+      "Imports",
+      "Projects",
+      "Dayboard",
+      "Recurring tasks"
     ],
     "art": "mayhem-managed",
     "url": "https://dfe-mayhemmanaged.onrender.com/",
@@ -2343,9 +2349,9 @@
       "note": "Campaign tables, project boards and source previews are easiest on a larger screen; mobile supports quick reviews and task checks."
     },
     "featureWeight": 2,
-    "updatedAt": "2026-12-10",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/86004702bdfcbcf61ac366d2803003109d73552e",
-    "updateSummary": "Guided Sources setup and a no-account practice workshop show how GitHub issues, selected Slack/Teams messages, CSV reports and saved links become project tasks, campaign results and references.",
+    "updatedAt": "2026-12-12",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/4bae8aa3c70ed690456045c84c2a56812ce647b5",
+    "updateSummary": "Project tools now use Dayboard’s shared core for task cards, priorities, checklists, recurrence, project filters, Today pinning and archive/restore. Client work remains separate from personal Dayboard boards; guided Sources and practice imports remain available.",
     "linkKind": "app",
     "datePrecision": "day",
     "featureEligible": false
