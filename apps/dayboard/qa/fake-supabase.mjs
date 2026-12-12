@@ -5,15 +5,17 @@ const OWNER = '11111111-1111-4111-8111-111111111111';
 const MEMBER = '22222222-2222-4222-8222-222222222222';
 const WORKSPACE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const TOKEN = 'synthetic-owner-token-for-local-ui-checks';
+const PERSONAL = typeof __DAYBOARD_QA_PERSONAL__ !== 'undefined' && __DAYBOARD_QA_PERSONAL__;
+const EMPTY = PERSONAL && new URLSearchParams(globalThis.location?.search || '').get('empty') === '1';
 const clone = value => structuredClone(value);
 const stamp = () => new Date().toISOString();
 const authListeners = new Set(), channels = new Set(), qaListeners = new Set();
-const receipts = new Map(), taskNumbers = new Map([['qa-first', 1], ['qa-second', 2]]);
+const receipts = new Map(), createReceipts = new Map(), taskNumbers = new Map(EMPTY ? [] : [['qa-first', 1], ['qa-second', 2]]);
 let session = ownerSession(), nextNumber = 3, committed = 0, dropped = 0, remoteEdits = 0;
 let loseArmed = false, lossRequest = null, lossRemaining = 0, delayArmed = false;
 let online = true, liveUpdates = true;
-let lastEvent = 'Ready. Open Workspaces, then Test team.';
-let snapshot = initialSnapshot();
+let lastEvent = PERSONAL ? EMPTY ? 'No synthetic account board exists yet. Add a test task in This browser, then review Save this board to my account.' : 'The existing synthetic private board should open automatically.' : 'Ready. Open Workspaces, then Test team.';
+let snapshot = EMPTY ? null : initialSnapshot();
 
 function ownerSession() {
   return {access_token: TOKEN, user: {id: OWNER, email: 'owner@example.test', email_confirmed_at: stamp(), is_anonymous: false}};
@@ -24,24 +26,24 @@ function initialSnapshot() {
     schemaVersion: 2, revision: 1, updatedAt: stamp(),
     areas: [{id: 'general', name: 'General', color: 'blue'}], projects: [],
     tasks: [
-      makeTask({id: 'qa-first', number: 1, title: 'First shared task', area: 'general', status: 'next', notes: 'Synthetic team content. Edit this task to check conflicts or uncertain replies.'}),
-      makeTask({id: 'qa-second', number: 2, title: 'Second shared task', area: 'general', status: 'inbox', notes: 'Synthetic task assigned to another member.'}),
+      makeTask({id: 'qa-first', number: 1, title: PERSONAL ? 'Prepare the next DailyFlyer issue' : 'First shared task', area: 'general', status: 'next', today:PERSONAL, notes: PERSONAL ? 'Synthetic private content, including a Today pin. This is a visual fixture, not your real board.' : 'Synthetic team content. Edit this task to check conflicts or uncertain replies.'}),
+      makeTask({id: 'qa-second', number: 2, title: PERSONAL ? 'Review the imported project notes' : 'Second shared task', area: 'general', status: 'inbox', notes: PERSONAL ? 'Synthetic private task. Only this fixture owner belongs to the account board.' : 'Synthetic task assigned to another member.'}),
     ], settings: {},
   });
   return {
-    workspace: {id: WORKSPACE, name: 'Test team', role: 'owner', revision: 1}, data,
+    workspace: {id: WORKSPACE, name: PERSONAL ? 'My Dayboard' : 'Test team', role: 'owner', revision: 1,...(PERSONAL ? {kind:'personal',ownerId:OWNER} : {})}, data,
     versions: {areas: {general: 1}, projects: {}, tasks: {'qa-first': 1, 'qa-second': 1}, pins: {}},
-    assignees: {'qa-first': OWNER, 'qa-second': MEMBER},
-    audit: {'qa-first': {createdBy: OWNER, updatedBy: OWNER}, 'qa-second': {createdBy: MEMBER, updatedBy: MEMBER}},
+    assignees: PERSONAL ? {} : {'qa-first': OWNER, 'qa-second': MEMBER},
+    audit: {'qa-first': {createdBy: OWNER, updatedBy: OWNER}, 'qa-second': {createdBy: PERSONAL ? OWNER : MEMBER, updatedBy: PERSONAL ? OWNER : MEMBER}},
     members: [
       {userId: OWNER, email: 'owner@example.test', displayName: 'Synthetic owner', role: 'owner'},
-      {userId: MEMBER, email: 'member@example.test', displayName: 'Synthetic member', role: 'member'},
+      ...(PERSONAL ? [] : [{userId: MEMBER, email: 'member@example.test', displayName: 'Synthetic member', role: 'member'}]),
     ],
   };
 }
 
 export function qaState() {
-  return {signedIn: Boolean(session), online, liveUpdates, committed, dropped, revision: snapshot.workspace.revision, taskCount: snapshot.data.tasks.length, loseArmed, delayArmed, lastEvent};
+  return {personal:PERSONAL,hasBoard:Boolean(snapshot),signedIn: Boolean(session), online, liveUpdates, committed, dropped, revision: snapshot?.workspace.revision || 0, taskCount: snapshot?.data.tasks.length || 0, loseArmed, delayArmed, lastEvent};
 }
 
 export function subscribeQA(listener) { qaListeners.add(listener); listener(qaState()); return () => qaListeners.delete(listener); }
@@ -81,13 +83,13 @@ export function qaAction(action) {
       ? `Synthetic live notifications enabled.${online ? ' The subscription can reconnect.' : ' Reconnect the test connection to receive them.'}`
       : 'Synthetic polling-only mode: live notifications stop; HTTP snapshots and saves remain available while online.');
   } else if (action === 'remote') {
-    const task = snapshot.data.tasks.find(item => item.id === 'qa-first');
+    const task = snapshot?.data.tasks.find(item => item.id === 'qa-first');
     if (!task) { announce('The first synthetic task was removed. Reload this QA page to reset it.'); return; }
     remoteEdits++;
-    task.title = `Remote edit ${remoteEdits}: first shared task`;
-    task.notes = `A synthetic second member edited this task. Remote edit ${remoteEdits}.`;
+    task.title = `Remote edit ${remoteEdits}: ${PERSONAL ? 'private Dayboard task' : 'first shared task'}`;
+    task.notes = PERSONAL ? `The same synthetic owner edited this task in another browser. Remote edit ${remoteEdits}.` : `A synthetic second member edited this task. Remote edit ${remoteEdits}.`;
     task.updatedAt = stamp(); snapshot.versions.tasks[task.id]++;
-    snapshot.audit[task.id].updatedBy = MEMBER;
+    snapshot.audit[task.id].updatedBy = PERSONAL ? OWNER : MEMBER;
     advance(snapshot); broadcast();
     announce(`Synthetic remote edit ${remoteEdits} committed.${online && liveUpdates ? ' Live notification published.' : ' No live notification; a later snapshot can retrieve it.'} Any already-open editor should retain its draft and detect the conflict.`);
   } else if (action === 'expire') {
@@ -100,6 +102,29 @@ export function qaAction(action) {
 }
 
 function failure(code, message) { return {data: null, error: {code, message}}; }
+function createPersonal(args) {
+  if (!PERSONAL) return failure('QA_UNSUPPORTED', 'Private board creation is disabled in this shared-only fixture.');
+  if (typeof args.p_request_id !== 'string' || !args.p_request_id) return failure('QA_INVALID', 'A synthetic upload request ID is required.');
+  const prior = createReceipts.get(args.p_request_id);
+  if (prior) return {data:{...clone(snapshot),created:prior.created,receipt:{requestId:args.p_request_id,replayed:true}},error:null};
+  const created = !snapshot;
+  if (created) {
+    let data;
+    try { data = normalizeWorkspace(clone(args.p_board)); }
+    catch (error) { return failure('QA_INVALID', error.message); }
+    data.revision = 1; data.updatedAt = stamp();
+    snapshot = {
+      workspace:{id:WORKSPACE,name:'My Dayboard',kind:'personal',ownerId:OWNER,role:'owner',revision:1},data,
+      versions:{areas:Object.fromEntries(data.areas.map(row=>[row.id,1])),projects:Object.fromEntries(data.projects.map(row=>[row.id,1])),tasks:Object.fromEntries(data.tasks.map(row=>[row.id,1])),pins:Object.fromEntries(data.tasks.filter(row=>row.today).map(row=>[row.id,1]))},
+      assignees:{},audit:Object.fromEntries(data.tasks.map(row=>[row.id,{createdBy:OWNER,updatedBy:OWNER}])),
+      members:[{userId:OWNER,email:'owner@example.test',displayName:'Synthetic owner',role:'owner'}],
+    };
+    taskNumbers.clear(); for (const task of data.tasks) taskNumbers.set(task.id,task.number);
+    nextNumber = Math.max(0,...data.tasks.map(task=>task.number)) + 1; committed++; broadcast();
+  }
+  createReceipts.set(args.p_request_id,{created});
+  return {data:{...clone(snapshot),created,receipt:{requestId:args.p_request_id,replayed:false}},error:null};
+}
 function applyCommit(args) {
   const prior = receipts.get(args.p_request_id);
   if (prior) return {data: {...clone(snapshot), receipt: {...clone(prior), replayed: true}}, error: null};
@@ -152,17 +177,21 @@ async function runRPC(name, args, headers, signal) {
   if (signal?.aborted) throw new DOMException('Synthetic request aborted', 'AbortError');
   if (!online) return {data: null, error: {message: 'Synthetic connection is offline. No request reached the fixture server.'}};
   if (headers.Authorization !== `Bearer ${TOKEN}`) return failure('42501', 'The QA fixture requires its synthetic owner sign-in.');
-  if (name === 'dayboard_workspaces') return {data: [{...clone(snapshot.workspace), memberCount: 2}], error: null};
+  if (name === 'dayboard_personal_workspace') return PERSONAL ? {data:clone(snapshot),error:null} : failure('QA_UNSUPPORTED','Private boards are disabled in this shared-only fixture.');
+  if (name === 'dayboard_workspaces') return {data: snapshot ? [{...clone(snapshot.workspace), memberCount: PERSONAL ? 1 : 2}] : [], error: null};
   if (name === 'dayboard_capabilities') return {data: {mayCreateWorkspace: false, workspaceLimit: 1, ownedWorkspaceCount: 1}, error: null};
-  if (args.p_workspace_id !== WORKSPACE) return failure('QA_UNSUPPORTED', 'This QA fixture supports the existing Test team only.');
-  if (name === 'dayboard_snapshot') return {data: clone(snapshot), error: null};
-  if (name === 'dayboard_invitations') return {data: [], error: null};
-  if (name !== 'dayboard_commit') return failure('QA_UNSUPPORTED', 'This action is outside the local client/UI fixture. No hosted request was sent.');
+  const creating = name === 'dayboard_create_personal_workspace';
+  if (!creating) {
+    if (!snapshot || args.p_workspace_id !== WORKSPACE) return failure('QA_UNSUPPORTED', 'This QA fixture supports its existing synthetic board only.');
+    if (name === 'dayboard_snapshot') return {data: clone(snapshot), error: null};
+    if (name === 'dayboard_invitations') return {data: [], error: null};
+    if (name !== 'dayboard_commit') return failure('QA_UNSUPPORTED', 'This action is outside the local client/UI fixture. No hosted request was sent.');
+  }
   if (loseArmed) { lossRequest = args.p_request_id; loseArmed = false; }
   const delayed = delayArmed; delayArmed = false;
-  const result = applyCommit(args);
+  const result = creating ? createPersonal(args) : applyCommit(args);
   if (result.error) return result;
-  announce(result.data.receipt.replayed ? 'Original request replayed; no additional transaction was committed.' : 'Synthetic shared save committed.');
+  announce(result.data.receipt.replayed ? 'Original request replayed; no additional transaction was committed.' : creating && !result.data.created ? 'Existing synthetic account board opened unchanged.' : `Synthetic ${PERSONAL ? 'private' : 'shared'} save committed.`);
   if (delayed) await new Promise(resolve => setTimeout(resolve, 3000));
   if (signal?.aborted) throw new DOMException('Synthetic request aborted after commit', 'AbortError');
   if (!online) return {data: null, error: {message: 'Synthetic connection went offline before the save reply arrived.'}};
@@ -180,6 +209,11 @@ const client = {
     onAuthStateChange(listener) { authListeners.add(listener); return {data: {subscription: {unsubscribe() { authListeners.delete(listener); }}}}; },
     async signOut() { changeSession(null, 'SIGNED_OUT'); announce('Signed out of the synthetic account.'); return {error: null}; },
     async signInWithOtp() { return {error: {code: 'QA_UNSUPPORTED', message: 'No email is sent by this fixture. Use Restore test sign-in in the visible QA controls.'}}; },
+    async signInWithPassword({email,password}) {
+      if (!PERSONAL || email !== 'owner@example.test' || password !== 'synthetic-ui-only') return {data:null,error:{code:'QA_CREDENTIALS',message:'Synthetic QA only: use owner@example.test with password synthetic-ui-only. Do not enter real credentials.'}};
+      changeSession(ownerSession(),'SIGNED_IN');announce('Signed in with the documented synthetic credentials. No authentication request was sent.');
+      return {data:{session:clone(session),user:clone(session.user)},error:null};
+    },
   },
   rpc(name, args = {}) {
     const headers = {}; let signal, promise;

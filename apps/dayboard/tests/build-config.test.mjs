@@ -22,7 +22,7 @@ test('enabled releases require the named email provider and recorded admission/d
     const env = {...ready}; delete env[key];
     assert.throws(() => resolveTeamConfig({}, env), new RegExp(key));
   }
-  assert.deepEqual(resolveTeamConfig({}, ready), {enabled: true, url: 'https://example.supabase.co', publishableKey: ready.DAYBOARD_SUPABASE_PUBLISHABLE_KEY, hostingMode: 'dedicated', authMode: 'email-link', emailProvider: 'Test email provider'});
+  assert.deepEqual(resolveTeamConfig({}, ready), {enabled: true, sharedEnabled: true, personalEnabled: false, url: 'https://example.supabase.co', publishableKey: ready.DAYBOARD_SUPABASE_PUBLISHABLE_KEY, hostingMode: 'dedicated', authMode: 'email-link', emailProvider: 'Test email provider'});
 });
 
 const sharedPassword = {
@@ -70,4 +70,19 @@ test('release configuration rejects privileged keys and non-origin backend URLs'
   for (const url of ['http://example.supabase.co', 'https://user:password@example.supabase.co', 'https://example.supabase.co/path', 'https://example.supabase.co?secret=value']) {
     assert.throws(() => resolveTeamConfig({}, {...ready, DAYBOARD_SUPABASE_URL: url}), /HTTPS origin/);
   }
+});
+
+test('private account boards can be released without activating shared workspaces', () => {
+  const env = {...sharedPassword, DAYBOARD_TEAMS_ENABLED: 'false', DAYBOARD_PERSONAL_ENABLED: 'true', DAYBOARD_PERSONAL_ACCESS_VERIFIED: 'true'};
+  delete env.DAYBOARD_WORKSPACE_ACCESS_VERIFIED;
+  const config = resolveTeamConfig({}, env);
+  assert.equal(config.enabled, true);
+  assert.equal(config.personalEnabled, true);
+  assert.equal(config.sharedEnabled, false);
+  for (const key of ['DAYBOARD_SHARED_PROJECT_APPROVED', 'DAYBOARD_PERSONAL_ACCESS_VERIFIED', 'DAYBOARD_PASSWORD_AUTH_VERIFIED']) {
+    const incomplete = {...env}; delete incomplete[key];
+    assert.throws(() => resolveTeamConfig({}, incomplete), new RegExp(key));
+  }
+  assert.throws(() => resolveTeamConfig({}, {...env, DAYBOARD_TEAMS_ENABLED: 'true'}), /DAYBOARD_WORKSPACE_ACCESS_VERIFIED/);
+  assert.deepEqual(resolveTeamConfig({}, {...env, DAYBOARD_PERSONAL_ENABLED: 'false'}), {enabled: false, url: '', publishableKey: '', emailProvider: ''});
 });

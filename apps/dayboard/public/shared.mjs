@@ -1,4 +1,4 @@
-import {normalizeWorkspace} from './model.mjs';
+import {normalizeWorkspace, mergeWorkspaces} from './model.mjs';
 import {authOptions} from './team-auth.mjs';
 
 const AUTH_PREFIX = 'dfe.dayboard.auth.v1.';
@@ -168,14 +168,21 @@ export class TeamService {
     this._storeOptions = storeOptions;
     this._authSubscription = null;
     this._pendingCreates = new Map();
+    this._pendingPersonalCreates = new Map();
     this._requestDeadline = {timeout: Number.isFinite(requestTimeoutMs) && requestTimeoutMs > 0 ? requestTimeoutMs : 15000, schedule: scheduleTimeout, cancel: cancelTimeout};
   }
 
   get session() { return this._session; }
   get user() { return this._session?.user || null; }
+  get hasPendingPersonalCreate() { return this._pendingPersonalCreates.has(this.user?.id); }
 
   _requireConfiguration() {
     if (!this.configured) throw new TeamError('Shared workspaces are not enabled on this deployment yet.', {code: 'NOT_CONFIGURED'});
+  }
+
+  _requirePersonalConfiguration() {
+    this._requireConfiguration();
+    if (this.config.personalEnabled !== true) throw new TeamError('Account boards are not enabled on this deployment yet.', {code: 'PERSONAL_NOT_CONFIGURED'});
   }
 
   _requireUser(expectedId) {
@@ -306,12 +313,83 @@ export class TeamService {
         assertCurrent();
       } catch (error) { throw remoteError(error); }
       if (result.error) throw remoteError(result.error);
-      if (this.user?.id !== userId) throw new TeamError('The signed-in account changed before the request was confirmed. Reopen it with the original account.', {code: 'AUTH_CHANGED', uncertain: name === 'dayboard_commit'});
+      if (this.user?.id !== userId) throw new TeamError('The signed-in account changed before the request was confirmed. Reopen it with the original account.', {code: 'AUTH_CHANGED', uncertain: ['dayboard_commit', 'dayboard_create_personal_workspace'].includes(name)});
       return result.data;
     }, this._requestDeadline);
   }
 
   async listWorkspaces() { return await this._rpc('dayboard_workspaces'); }
+
+  /** A new browser only reads here; an absent board never triggers an upload. */
+  async getPersonalWorkspace() {
+    this._requirePersonalConfiguration();
+    await this.init();
+    const userId = this._requireUser();
+    const snapshot = await this._rpc('dayboard_personal_workspace', {}, userId);
+    this._requireUser(userId);
+    if (snapshot === null) return null;
+    this._assertPersonalSnapshot(snapshot, userId);
+    return this._openSnapshot(snapshot);
+  }
+
+  _assertPersonalSnapshot(snapshot, userId) {
+    if (snapshot?.workspace?.kind !== 'personal' || snapshot.workspace.ownerId !== userId || snapshot.workspace.role !== 'owner') {
+      throw new TeamError('The response did not identify your private account board. Nothing from this browser was replaced.', {code: 'INVALID_RESPONSE'});
+    }
+  }
+
+  /** The reviewed board is captured once; an uncertain retry keeps its exact payload. */
+  async createPersonalWorkspace(board) {
+    this._requirePersonalConfiguration();
+    await this.init();
+    const userId = this._requireUser();
+    const normalized = normalizeWorkspace(board);
+    const fingerprint = JSON.stringify(normalized);
+    if (fingerprint.length > MAX_BACKUP_LENGTH) throw new TypeError('Your account board must be at most 10 MB.');
+    let pending = this._pendingPersonalCreates.get(userId);
+    if (pending && pending.fingerprint !== fingerprint) {
+      throw new TeamError('The earlier upload still needs confirmation. Retry the original upload before sending a changed board.', {code: 'PENDING_PERSONAL_CREATE', uncertain: true});
+    }
+    if (!pending) {
+      pending = {userId, requestId: newID(), board: freeze(clone(normalized)), fingerprint, inFlight: null};
+      this._pendingPersonalCreates.set(userId, pending);
+    }
+    return await this._sendPersonalCreate(pending);
+  }
+
+  async retryPersonalWorkspace() {
+    this._requirePersonalConfiguration();
+    await this.init();
+    const pending = this._pendingPersonalCreates.get(this._requireUser());
+    if (!pending) throw new TeamError('There is no unfinished upload for this account. Open My Dayboard to check its saved copy.', {code: 'NO_PENDING_PERSONAL_CREATE'});
+    return await this._sendPersonalCreate(pending);
+  }
+
+  async _sendPersonalCreate(pending) {
+    this._requireUser(pending.userId);
+    if (pending.inFlight) return await pending.inFlight;
+    pending.inFlight = (async () => {
+      try {
+        const snapshot = await this._rpc('dayboard_create_personal_workspace', {p_board: pending.board, p_request_id: pending.requestId}, pending.userId);
+        this._requireUser(pending.userId);
+        this._assertPersonalSnapshot(snapshot, pending.userId);
+        if (typeof snapshot.created !== 'boolean') throw new TeamError('The response did not confirm whether your board was uploaded. Retry the original upload.', {code: 'INVALID_RESPONSE', uncertain: true});
+        if (snapshot.receipt?.requestId !== pending.requestId || typeof snapshot.receipt.replayed !== 'boolean') {
+          throw new TeamError('The response did not confirm this upload. Retry the original upload to check its result.', {code: 'RECEIPT', uncertain: true});
+        }
+        const store = this._openSnapshot(snapshot);
+        this._pendingPersonalCreates.delete(pending.userId);
+        return {store, created: snapshot.created};
+      } catch (error) {
+        // Invalid response content may follow a committed request. Keep its
+        // identity until the server confirms it; never reconstruct a payload.
+        const failure = error instanceof TeamError ? error : new TeamError('The upload could not be confirmed. Retry the original upload to check its result.', {code: 'RESPONSE', uncertain: true});
+        if (!failure.uncertain && !failure.accessDenied && failure.code !== 'INVALID_RESPONSE') this._pendingPersonalCreates.delete(pending.userId);
+        throw failure;
+      } finally { pending.inFlight = null; }
+    })();
+    return await pending.inFlight;
+  }
 
   async capabilities() {
     const value = await this._rpc('dayboard_capabilities');
@@ -424,16 +502,18 @@ export class SharedBoardStore {
     this.syncStatus = 'saved';
     this.updates = 'polling';
     this.loadIssue = null;
+    this.preferenceIssue = null;
     this.lastError = null;
     const workspaceId = uuid(snapshot?.workspace?.id, 'Workspace ID');
     this.preferencesKey = `${PREFS_PREFIX}${this.userId}.${workspaceId}`;
-    this._settings = clone(service.personalSettings || {});
+    const initialSettings = snapshot?.workspace?.kind === 'personal' ? snapshot.data?.settings || {} : service.personalSettings || {};
+    this._settings = clone(initialSettings);
     try {
       const raw = this.storage?.getItem(this.preferencesKey);
       if (raw !== null && raw !== undefined) this._settings = JSON.parse(raw);
       this._settings = normalizeWorkspace({...snapshot.data, settings: this._settings}).settings;
     } catch {
-      this._settings = normalizeWorkspace({...snapshot.data, settings: service.personalSettings || {}}).settings;
+      this._settings = normalizeWorkspace({...snapshot.data, settings: initialSettings}).settings;
     }
     this._applySnapshot(snapshot, {initial: true});
     if (autoSubscribe && globalThis.window?.addEventListener) this._startUpdates();
@@ -494,6 +574,9 @@ export class SharedBoardStore {
     uuid(workspace.id, 'Workspace ID');
     if (this.workspace && workspace.id !== this.workspace.id) throw new TypeError('The response belongs to another workspace.');
     if (typeof workspace.name !== 'string' || !workspace.name.trim() || !['owner', 'member'].includes(workspace.role)) throw new TypeError('The shared workspace details are invalid.');
+    const kind = workspace.kind || 'shared';
+    if (!['personal', 'shared'].includes(kind) || (this.workspace && (this.workspace.kind || 'shared') !== kind)) throw new TypeError('The workspace type is invalid or changed unexpectedly.');
+    if (kind === 'personal' && (workspace.ownerId !== this.userId || workspace.role !== 'owner')) throw new TeamError('This private board belongs to another account.', {code: '42501'});
     const state = normalizeWorkspace({...snapshot.data, settings: this._settings});
     if (workspace.revision !== state.revision) throw new TypeError('The shared workspace revision is inconsistent.');
     if (this.workspace && workspace.revision < this.workspace.revision) return false;
@@ -509,6 +592,7 @@ export class SharedBoardStore {
       return {userId: member.userId, email: emailAddress(member.email), displayName: typeof member.displayName === 'string' ? member.displayName : member.email, role: member.role};
     });
     if (!members.some(member => member.userId === this.userId)) throw new TeamError('You no longer have access to this shared workspace.', {code: '42501'});
+    if (kind === 'personal' && (members.length !== 1 || members[0].userId !== this.userId || members[0].role !== 'owner')) throw new TeamError('The private board returned unexpected sharing permissions.', {code: 'INVALID_RESPONSE'});
     const memberIds = new Set(members.map(member => member.userId));
     const assignees = Object.fromEntries(state.tasks.map(task => {
       const assigned = own(snapshot.assignees || {}, task.id) ? snapshot.assignees[task.id] : null;
@@ -525,7 +609,7 @@ export class SharedBoardStore {
     this.audit = freeze(audit);
     this.versions = freeze(versions);
     this._state = freeze(state);
-    this.loadIssue = null;
+    this.loadIssue = this.preferenceIssue || null;
     this.lastError = null;
     this.syncStatus = 'saved';
     // Freshness comes from an authorized, validated response, never a socket
@@ -620,18 +704,30 @@ export class SharedBoardStore {
     const next = normalizeWorkspace(draft);
     const changes = this._changes(next, assignments);
     const settingsChanged = !same(next.settings, this.state.settings);
-    if (settingsChanged && changes.length) throw new TypeError('Save personal display choices separately from shared work.');
-    if (settingsChanged) {
-      if (!this.storage) throw new Error('This browser cannot save personal display choices.');
-      this.storage.setItem(this.preferencesKey, JSON.stringify(next.settings));
-      this._settings = clone(next.settings);
-      this._state = freeze({...clone(this.state), settings: clone(next.settings)});
-      this._emit('preferences');
+    if (settingsChanged && changes.length && this.workspace.kind !== 'personal') throw new TypeError('Save personal display choices separately from shared work.');
+    if (settingsChanged && !changes.length) {
+      this._applyDeviceSettings(next.settings);
       return this.state;
     }
     if (!changes.length) return this.state;
-    this._pending = {requestId: newID(), changes, inverse: this._inverse(changes), undo: false};
+    this._pending = {requestId: newID(), changes, inverse: this._inverse(changes), undo: false, ...(settingsChanged ? {settings: clone(next.settings)} : {})};
     return await this._sendPending();
+  }
+
+  _applyDeviceSettings(settings, {requireStorage = true} = {}) {
+    try {
+      if (!this.storage) throw new Error('This browser cannot save personal display choices.');
+      this.storage.setItem(this.preferencesKey, JSON.stringify(settings));
+      if (this.loadIssue === this.preferenceIssue) this.loadIssue = null;
+      this.preferenceIssue = null;
+    } catch (error) {
+      if (requireStorage) throw error;
+      this.preferenceIssue = 'Your board was saved to your account, but this browser could not keep its display and review preferences.';
+      this.loadIssue = this.preferenceIssue;
+    }
+    this._settings = clone(settings);
+    this._state = freeze({...clone(this.state), settings: clone(settings)});
+    this._emit('preferences');
   }
 
   async _sendPending() {
@@ -669,6 +765,7 @@ export class SharedBoardStore {
       });
       this._applySnapshot(response, {responseMs});
       this._pending = null;
+      if (pending.settings) this._applyDeviceSettings(pending.settings, {requireStorage: false});
       if (pending.undo) this._history.pop();
       else if (inverse.length) {
         this._history.push(orderedChanges(inverse));
@@ -706,6 +803,7 @@ export class SharedBoardStore {
 
   exportJSON() {
     const board = clone(this.state);
+    if (this.workspace.kind === 'personal') return JSON.stringify(board, null, 2);
     // A shared work export excludes a member's private Today shortlist.
     for (const task of board.tasks) task.today = false;
     const byId = new Map(this.members.map(member => [member.userId, member]));
@@ -717,6 +815,11 @@ export class SharedBoardStore {
   }
 
   async importJSON(text, {mode = 'merge'} = {}) {
+    if (this.workspace.kind === 'personal') {
+      if (mode !== 'merge') throw new TypeError('Account board imports merge with saved work. Whole-board replacement is available only for the browser-local board.');
+      const {board} = readBackup(text);
+      return await this.commit(draft => Object.assign(draft, mergeWorkspaces(draft, board)));
+    }
     if (mode !== 'merge') throw new TypeError('Shared imports add new copies. Replacing the whole team workspace is not available.');
     const {board, assignments: importedAssignments} = readBackup(text);
     const areaIds = new Map(board.areas.map(area => [area.id, `area-${newID()}`]));

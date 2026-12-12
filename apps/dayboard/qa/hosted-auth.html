@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src BACKEND_ORIGIN; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Dayboard — verify account connection</title>
+  <link rel="stylesheet" href="./privacy.css">
+  <link rel="stylesheet" href="./auth.css">
+  <script type="module" src="./auth.js"></script>
+</head>
+<body>
+  <header class="privacy-header"><span class="wordmark">dayboard</span><span>Account connection check</span></header>
+  <main class="privacy-document">
+    <h1>Connect your Dayboard account</h1>
+    <p>This one-time check confirms that Dayboard can sign in with your existing MayhemManaged account and read your private board status.</p>
+    <p><strong>Your browser board is not uploaded or changed.</strong> This page cannot create or edit a board. It signs out after the check and does not save your password or session.</p>
+    <form id="account-check">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button type="submit">Verify account connection</button>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p id="error" role="alert" hidden></p>
+    <section id="verified" hidden>
+      <h2>Account connection verified</h2>
+      <p>Password sign-in and two independent private-board reads succeeded. Your board was not created, uploaded, or changed.</p>
+      <p id="board-status"></p>
+      <p>The verification session is signed out. Return to ChatGPT to finish activating Dayboard at its usual address.</p>
+    </section>
+    <footer class="privacy-footer"><span>HoltsniderTech · Dayboard setup</span></footer>
+  </main>
+</body>
+</html>

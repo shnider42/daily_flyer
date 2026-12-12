@@ -21,7 +21,7 @@
   </header>
   <main id="privacy-main" class="privacy-document">
     <h1>Privacy & data</h1>
-    <p class="policy-meta">Operator: HoltsniderTech<br>Policy version: December 11, 2026</p>
+    <p class="policy-meta">Operator: HoltsniderTech<br>Policy version: December 12, 2026</p>
 
     <section class="privacy-summary" aria-labelledby="status-title">
       <h2 id="status-title">Personal mode is available</h2>
@@ -29,14 +29,14 @@
       <p id="account-admission-notice"><strong>Finding the website does not give someone access to a team.</strong> The shared pilot, when activated, admits approved organizers and people invited to a workspace. It is not open registration for hosted boards.</p>
       <div id="shared-account-notice" hidden>
         <h3>Shared accounts with MayhemManaged</h3>
-        <p>Dayboard and MayhemManaged use the same account identity and password. Password changes, account closure, service limits, and service availability affect both applications. Their application data and workspace permissions remain separate; having an account does not automatically grant access to either app’s workspaces.</p>
+        <p>Dayboard and MayhemManaged use the same account identity and password. Password changes, account closure, service limits, and service availability affect both applications. Their application data and workspace permissions remain separate; having an account does not grant access to someone else’s board.</p>
         <p>This deployment uses existing verified accounts. Dayboard does not create accounts or reset passwords. Manage those through MayhemManaged. Signing in sends your credentials securely to Supabase; Dayboard keeps the resulting session, not a saved copy of your password.</p>
         <p>A request to remove Dayboard access can be limited to Dayboard membership. Closing the underlying shared account may affect both applications and must be reviewed with that scope in mind.</p>
       </div>
     </section>
 
     <nav class="privacy-contents" aria-label="On this page">
-      <a href="#personal">Personal board</a>
+      <a href="#personal">Browser and account boards</a>
       <a href="#shared">Shared workspaces</a>
       <a href="#access">Who can access data</a>
       <a href="#providers">Service providers</a>
@@ -45,11 +45,13 @@
     </nav>
 
     <section id="personal">
-      <h2>1. Your personal board</h2>
-      <p>Dayboard stores personal tasks, notes, checklists, projects, links, Areas, and board settings in your browser’s local storage. Opening the site, signing in, or joining a team does not automatically upload that board. Each browser and device has its own personal board.</p>
+      <h2>1. Your browser board and private account board</h2>
+      <p><strong>This browser</strong> stores tasks, notes, checklists, projects, links, Areas, and board settings in your browser’s local storage. Opening the site, signing in, or joining a team does not automatically upload that board. Each browser and device has its own local copy.</p>
+      <p><strong>My Dayboard</strong>, when enabled, is a private board saved to your signed-in account. The first transfer shows the destination and content counts before you confirm. It includes task notes, checklists, projects, Areas, dates, completed and archived work, Today selections, and imported source details. Subsequent changes made in My Dayboard are sent to the hosted database. Other ordinary accounts cannot read or edit it, and invitations cannot grant access to it. Privileged administrative access is described below.</p>
+      <p>Signing in reads an existing account board before offering any transfer. A new or empty browser cannot automatically replace your saved account board. The local original and an account-scoped migration backup remain in the source browser. They are independent recovery copies; editing them does not synchronize those edits to My Dayboard. Text size, colors, other display choices, and review preferences remain browser preferences. The initial transfer retains existing board settings as the starting preferences for new browsers.</p>
       <p>The main saved record uses <code>dfe.dayboard.v1</code>. Dayboard also keeps local recovery copies, including a previous snapshot and, when applicable, the original record from an Areas or import-format upgrade. Text size and contrast have a separate local preference record. These records are on your device; HoltsniderTech cannot retrieve them through Dayboard’s server.</p>
-      <p>JSON backups, CSV/TSV task exports, Excel (.xlsx) task exports, and pasted conversations or notes are read in your browser. The import review uses local parsing rules; it does not send content to an AI service or connect to Slack, Teams, OneNote, ClickUp, or Monday. Only approved items are added to the personal board. Imported tasks can retain source names, identifiers, original fields, excerpts, links, and import timestamps. These details stay with the task and are included in JSON backups. Source links are not fetched automatically. File previews stay in the current page’s memory until it is closed or a new import is started. A JSON or CSV export downloads a file to your device. You control where you keep or share that file. Exports may contain private notes, links, names, or other information you entered.</p>
-      <p>Clearing this site’s browser data removes its local records and can permanently remove your personal board. Download a backup first if you want to keep it. Removing a browser record does not erase files you previously downloaded or copies stored on other devices.</p>
+      <p>JSON backups, CSV/TSV task exports, Excel (.xlsx) task exports, and pasted conversations or notes are read in your browser. The import review uses local parsing rules; it does not send content to an AI service or connect to Slack, Teams, OneNote, ClickUp, or Monday. Only approved items are added to the selected board. If the destination is My Dayboard, the approved records are saved to your account after confirmation. Imported tasks can retain source names, identifiers, original fields, excerpts, links, and import timestamps. These details stay with the task and are included in JSON backups. Source links are not fetched automatically. File previews stay in the current page’s memory until it is closed or a new import is started. A JSON or CSV export downloads a file to your device. You control where you keep or share that file. Exports may contain private notes, links, names, or other information you entered.</p>
+      <p>Clearing this site’s browser data removes its local records and can permanently remove an unsynchronized local board. Download a backup first if you want to keep it. It does not delete My Dayboard from your account, files you previously downloaded, or copies stored on other devices. Signing out leaves the hosted account board intact and returns to This browser.</p>
     </section>
 
     <section id="shared">
@@ -83,7 +85,7 @@
     <section id="providers">
       <h2>4. Site delivery and service providers</h2>
       <p><strong>Render delivers this website.</strong> Loading it sends ordinary network and request information to the hosting infrastructure, such as your IP address, requested address, browser information supplied with the request, and request timing. This is separate from the task text saved only in your browser. Render’s static-site service does not provide HoltsniderTech with an application request-log viewer for individual visits.</p>
-      <p><strong>Supabase supports the shared pilot when it is enabled.</strong> It processes hosted account, authentication, database, and live-update data on HoltsniderTech’s behalf. Authentication and service operations can also produce security and diagnostic records. Opening the personal-only build does not start a Supabase sign-in or board connection.</p>
+      <p><strong>Supabase supports account boards and the shared pilot when enabled.</strong> It processes hosted account, authentication, database, and live-update data on HoltsniderTech’s behalf. Authentication and service operations can also produce security and diagnostic records. Opening a build with all account features disabled does not start a Supabase sign-in or board connection.</p>
       <p id="email-provider-notice">Dayboard cloud sign-in is not available in this build, so this build does not send sign-in emails. If the shared pilot is activated, this notice will identify the email delivery provider.</p>
       <p>Provider agreements and service configuration determine the processing location and retention of infrastructure records. This notice does not promise a particular log or backup retention window. Those details must be established before a wider hosted rollout.</p>
       <ul class="provider-links">
@@ -96,7 +98,8 @@
     <section id="retention">
       <h2>5. Retention, exports, and removal</h2>
       <p><strong>Archiving is organization, not erasure.</strong> Archived work remains in the workspace and can still be read by its members. Removing a person from a workspace stops future access but preserves the team’s existing work and authorship records.</p>
-      <p>The shared pilot currently retains live records, records marked as deleted, activity history, and save receipts. Some deleted-record content is retained to support conditional Undo and safe retry. There is no automatic age-based deletion schedule or self-service whole-workspace deletion in this version. A deletion request therefore needs operator review and an explicit explanation of what will be removed or retained.</p>
+      <p>Hosted private and shared boards currently retain live records, records marked as deleted, activity history, and save receipts. Some deleted-record content is retained to support conditional Undo and safe retry. There is no automatic age-based deletion schedule or self-service whole-workspace deletion in this version. A deletion request therefore needs operator review and an explicit explanation of what will be removed or retained.</p>
+      <p>A My Dayboard JSON backup includes its content and Today selections in the ordinary personal-board format. It can be imported into a local browser board. It does not contain your password, sign-in session, or permission records.</p>
       <p>Shared JSON exports contain board content and assignment references, including an assignee’s account identifier and email address. They exclude the exporting person’s Today pins. They are content backups, not full exports of authentication records, membership history, invitations, audit records, or server save receipts. Treat downloaded backups as sensitive to the same degree as the workspace they describe.</p>
       <p>If a sign-in expires during an edit, Dayboard may retain the unfinished draft and an unconfirmed save in the current tab’s memory for recovery by the same authorized account. Those in-memory drafts are lost when the tab closes. They do not become personal-board records automatically.</p>
       <p>Copies already held by other members, downloaded files, and provider backups may outlast removal from the active service. A response to a hosted-data deletion request should distinguish those copies and any records that must be retained for security or legal reasons. Dayboard does not promise immediate erasure from every backup.</p>

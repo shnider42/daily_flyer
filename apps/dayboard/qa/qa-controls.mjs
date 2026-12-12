@@ -10,14 +10,15 @@ function strip(inDialog = false) {
   const section = document.createElement('section');
   section.className = `qa-controls ${inDialog ? 'qa-controls--dialog' : 'qa-controls--page'}`;
   section.setAttribute('aria-label', 'Synthetic browser QA controls');
-  section.innerHTML = `<div class="qa-heading"><strong>SYNTHETIC QA · client UI only</strong><span>No backend or email requests. Team data resets on reload.</span></div><div class="qa-actions">${actions.map(([action, label]) => `<a href="#qa-${action}" role="button" data-qa-action="${action}">${label}</a>`).join('')}</div><p class="qa-state" aria-live="polite"></p>`;
+  const personal = qaState().personal;
+  section.innerHTML = `<div class="qa-heading"><strong>SYNTHETIC QA · ${personal ? 'PRIVATE BOARD' : 'client UI only'}</strong><span>No real accounts, backend, or email requests. ${personal ? 'Private' : 'Team'} fixture data resets on reload.${personal ? ' Test sign-in: owner@example.test / synthetic-ui-only. Do not enter real credentials.' : ''}</span></div><div class="qa-actions">${actions.map(([action, label]) => `<a href="#qa-${action}" role="button" data-qa-action="${action}">${label}</a>`).join('')}</div><p class="qa-state" aria-live="polite"></p>`;
   updateStrip(section, qaState());
   return section;
 }
 
 function updateStrip(section, state) {
   const text = section.querySelector('.qa-state');
-  const message = `${state.signedIn ? 'Owner signed in' : 'Signed out'} · Synthetic ${state.online ? 'online' : 'offline'} · ${state.liveUpdates ? 'Live notifications enabled' : 'Polling only'} · Server revision ${state.revision} · ${state.committed} committed saves · ${state.dropped} lost replies · ${state.taskCount} team tasks. ${state.lastEvent}`;
+  const message = `${state.signedIn ? 'Owner signed in' : 'Signed out'} · Synthetic ${state.online ? 'online' : 'offline'} · ${state.liveUpdates ? 'Live notifications enabled' : 'Polling only'} · Server revision ${state.revision} · ${state.committed} committed saves · ${state.dropped} lost replies · ${state.taskCount} ${state.personal ? 'private' : 'team'} tasks. ${state.lastEvent}`;
   if (text.textContent !== message) text.textContent = message;
   section.querySelector('[data-qa-action="lose"]').setAttribute('aria-pressed', String(state.loseArmed));
   section.querySelector('[data-qa-action="delay"]').setAttribute('aria-pressed', String(state.delayArmed));

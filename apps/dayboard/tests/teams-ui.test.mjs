@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createTeamsUI, preparePersonalCopy} from '../public/teams-ui.mjs';
-import {makeTask, normalizeWorkspace} from '../public/model.mjs';
+import {createTeamsUI, preparePersonalCopy, prepareAccountMigration, preserveAccountMigrationBackup} from '../public/teams-ui.mjs';
+import {BoardStore, makeTask, normalizeWorkspace} from '../public/model.mjs';
 
 const NOW = '2026-11-16T12:00:00.000Z';
 const project = (id, area, fields = {}) => ({id, area, name: id, url: '', description: '', starter: false, archived: false, ...fields});
@@ -135,12 +135,12 @@ function viewHarness({guard = () => true, hash = ''} = {}) {
   const documentListeners = new Map(), dialogListeners = new Map(), sessions = new Map();
   const add = (map, name, listener) => { if (!map.has(name)) map.set(name, new Set()); map.get(name).add(listener); };
   const remove = (map, name, listener) => map.get(name)?.delete(listener);
-  const node = () => ({innerHTML: '', textContent: '', hidden: false, focus() {}});
+  const node = () => ({innerHTML: '', textContent: '', hidden: false, children: [], dataset: {}, focus() {}, append(child) {this.children.push(child);}});
   let html = '', nodes = new Map();
   const dialog = {
     open: false,
     get innerHTML() { return html; },
-    set innerHTML(value) { html = value; nodes = new Map(['#team-error', '#team-status', '#team-workspace-list', '#team-create-controls', '#team-creation-note'].map(id => [id, node()])); },
+    set innerHTML(value) { html = value; nodes = new Map(['#team-error', '#team-status', '#team-workspace-list', '#team-create-controls', '#team-creation-note', '#personal-workspace-list'].map(id => [id, node()])); },
     querySelector(selector) { return selector === '[data-teams-content]' ? (html.includes('data-teams-content') ? {} : null) : (html.includes('data-teams-content') ? nodes.get(selector) || null : null); },
     querySelectorAll() { return []; },
     classList: {add() {}}, setAttribute() {}, removeAttribute() {},
@@ -149,6 +149,7 @@ function viewHarness({guard = () => true, hash = ''} = {}) {
     removeEventListener(name, listener) { remove(dialogListeners, name, listener); },
   };
   globalThis.document = {
+    createElement() { return node(); },
     body: {classList: {remove() {}}},
     querySelector(selector) { return selector === '#utility-dialog' ? dialog : null; },
     addEventListener(name, listener) { add(documentListeners, name, listener); },
@@ -160,10 +161,13 @@ function viewHarness({guard = () => true, hash = ''} = {}) {
     sessionStorage: {getItem: key => sessions.get(key), setItem: (key, value) => sessions.set(key, value), removeItem: key => sessions.delete(key)},
     addEventListener() {}, removeEventListener() {},
   };
-  let authListener, store = {kind: 'local'}, activated = 0;
+  const saved = new Map();
+  const storage = {getItem: key => saved.get(key) ?? null, setItem: (key,value) => saved.set(key,value), removeItem: key => saved.delete(key)};
+  const localStore = new BoardStore({storage, initialState: fixture()});
+  let authListener, store = localStore, activated = 0;
   const calls = {preview: 0}, notifications = [];
   const service = {
-    configured: true, user: {id: 'account-a', email: 'a@example.test'},
+    storage, configured: true, user: {id: 'account-a', email: 'a@example.test'},
     init: async () => null,
     onAuthChange(listener) { authListener = listener; return () => {}; },
     listWorkspaces: async () => [],
@@ -171,14 +175,15 @@ function viewHarness({guard = () => true, hash = ''} = {}) {
     previewInvite: async () => { calls.preview++; return {}; },
   };
   const ui = createTeamsUI({
-    service, localStore: store, getStore: () => store,
+    service, localStore, getStore: () => store,
     onBeforeSwitch: guard,
     onWorkspaceChange: async next => { activated++; store = next; },
     openUtility(_title, body) { dialog.innerHTML = body; dialog.open = true; },
     notify: message => notifications.push(message), esc: value => String(value), icon: () => '',
   });
   return {
-    ui, dialog, service, calls, sessions, notifications,
+    ui, dialog, service, calls, sessions, notifications, saved, localStore,
+    get store() { return store; },
     get activated() { return activated; },
     changeAccount() {
       const previousUserId = service.user.id;
@@ -246,7 +251,7 @@ test('the workspace click handler opens the chooser when shared configuration is
     await view.ui.init();
     await view.click('workspaces');
     assert.equal(view.dialog.open, true);
-    assert.match(view.dialog.innerHTML, /Shared workspaces are not available on this build yet/);
+    assert.match(view.dialog.innerHTML, /Account sync and shared workspaces are not available on this build yet/);
     assert.equal(view.notifications.length, 0);
   } finally { view.dispose(); }
 });
@@ -333,4 +338,175 @@ test('password submission clears the field before the request and opens the auth
     assert.equal(view.activated, 0, 'sign-in does not create or automatically open any board');
     assert.equal(view.sessions.size, 0);
   } finally { globalThis.FormData = savedFormData; view.dispose(); }
+});
+
+
+function privateStore(userId = 'account-a', id = 'private-a') {
+  return {kind: 'shared', userId, workspace: {id, name: 'My Dayboard', kind: 'personal', ownerId: userId, role: 'owner'}, state: fixture(), disposed: false, dispose() { this.disposed = true; }};
+}
+function enablePrivate(view) {
+  view.service.config = {personalEnabled: true, sharedEnabled: false, hostingMode: 'shared-project', authMode: 'password'};
+  view.service.getPersonalWorkspace = async () => null;
+  view.service.createPersonalWorkspace = async () => { throw new Error('Unexpected upload'); };
+}
+
+test('private migration preparation preserves Today, identities, history and imported source evidence', () => {
+  const source = fixture();
+  source.schemaVersion = 3;
+  source.tasks[0].source = {provider:'teams',scope:'Private',itemId:'',url:'',fingerprint:'source-1',original:{Message:'Saved reference'},importedAt:NOW,baseline:{}};
+  const before = JSON.stringify(source), migration = prepareAccountMigration(source);
+  assert.deepEqual(migration.board, source);
+  assert.equal(migration.tasks, source.tasks.length);
+  assert.equal(migration.archived, 2);
+  assert.equal(migration.sources, 1);
+  migration.board.tasks[0].notes = 'Different copy';
+  assert.equal(JSON.stringify(source), before);
+});
+
+test('migration backup preserves exact saved bytes once and never rewrites the active board', () => {
+  const values = new Map(), raw = '\n' + JSON.stringify(fixture(),null,3) + '\n';
+  values.set('dfe.dayboard.v1', raw);
+  const storage = {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};
+  const local = new BoardStore({storage});
+  const key = preserveAccountMigrationBackup(local, 'account-a');
+  assert.equal(values.get(key), raw);
+  assert.equal(values.get(local.key), raw);
+  local.commit(state=>{state.tasks[0].title='Later local edit';});
+  preserveAccountMigrationBackup(local, 'account-a');
+  assert.equal(values.get(key), raw, 'the first preserved copy is never replaced by later local edits');
+  assert.throws(()=>preserveAccountMigrationBackup({storage:null},'account-a'),/cannot keep/);
+});
+
+test('restoring an account session loads its existing private board without creating or uploading the local copy', async () => {
+  const view=viewHarness();enablePrivate(view);
+  const account=privateStore();let reads=0,uploads=0;
+  view.service.getPersonalWorkspace=async()=>{reads++;return account;};
+  view.service.createPersonalWorkspace=async()=>{uploads++;};
+  const before=view.localStore.exportJSON();
+  try {
+    await view.ui.init();
+    assert.equal(reads,1);
+    assert.equal(uploads,0);
+    assert.equal(view.store,account);
+    assert.equal(view.localStore.exportJSON(),before);
+    assert.equal(view.saved.get('dfe.dayboard.preferred-board.v1.account-a'),'account');
+  } finally {view.dispose();}
+});
+
+test('private account lookup honors a local draft and never autoloads over it', async () => {
+  const view=viewHarness({guard:()=>false});enablePrivate(view);let reads=0;
+  view.service.getPersonalWorkspace=async()=>{reads++;return privateStore();};
+  try {
+    await view.ui.init();
+    assert.equal(reads,0);
+    assert.equal(view.activated,0);
+    assert.equal(view.store,view.localStore);
+  } finally {view.dispose();}
+});
+
+test('an explicit browser-copy choice is remembered without disabling account sign-in elsewhere', async () => {
+  const view=viewHarness();enablePrivate(view);
+  view.saved.set('dfe.dayboard.preferred-board.v1.account-a','browser');let reads=0;
+  view.service.getPersonalWorkspace=async()=>{reads++;return privateStore();};
+  try {
+    await view.ui.init();assert.equal(reads,0);
+    await view.click('open-personal');
+    assert.equal(reads,1);assert.equal(view.store.workspace.kind,'personal');
+    await view.click('personal');
+    assert.equal(view.store,view.localStore);
+    assert.equal(view.saved.get('dfe.dayboard.preferred-board.v1.account-a'),'browser');
+  } finally {view.dispose();}
+});
+
+test('private-only chooser does not read shared permissions or expose collaboration actions', async () => {
+  const view=viewHarness();enablePrivate(view);
+  view.service.listWorkspaces=async()=>{throw new Error('Unexpected shared lookup');};
+  view.service.capabilities=async()=>{throw new Error('Unexpected shared permissions');};
+  try {
+    await view.ui.init();await view.ui.open();
+    assert.match(view.dialog.innerHTML,/My Dayboard|Shared projects/);
+    assert.match(view.dialog.querySelector('#personal-workspace-list').innerHTML,/Save this board to my account/);
+    assert.doesNotMatch(view.dialog.innerHTML,/data-team-action="members"|data-team-action="create"/);
+    await view.click('create');assert.doesNotMatch(view.dialog.innerHTML,/team-create-form/);
+  } finally {view.dispose();}
+});
+
+test('first private upload needs review, preserves local source, and opens only the confirmed account board', async () => {
+  const view=viewHarness();enablePrivate(view);const before=view.localStore.exportJSON(),rawBefore=view.saved.get(view.localStore.key);
+  let uploads=0;const account=privateStore();
+  view.service.createPersonalWorkspace=async board=>{uploads++;assert.deepEqual(board,JSON.parse(before));return {store:account,created:true};};
+  try {
+    await view.ui.init();await view.ui.open();assert.equal(uploads,0);
+    await view.click('review-personal-upload');
+    assert.match(view.dialog.innerHTML,/Today pins|imported tasks|Only your account/);
+    assert.equal(uploads,0);
+    await view.click('confirm-personal-upload');
+    assert.equal(uploads,1);assert.equal(view.store,account);
+    assert.equal(view.localStore.exportJSON(),before);
+    assert.equal(view.saved.get('dfe.dayboard.v1.before-account-v1.account-a'),rawBefore);
+    assert.match(view.dialog.innerHTML,/original local copy/);
+  } finally {view.dispose();}
+});
+
+test('changing the browser board after review updates the review without uploading stale content', async () => {
+  const view=viewHarness();enablePrivate(view);let uploads=0;
+  view.service.createPersonalWorkspace=async()=>{uploads++;return {store:privateStore(),created:true};};
+  try {
+    await view.ui.init();await view.ui.open();await view.click('review-personal-upload');
+    view.localStore.commit(state=>{state.tasks[0].title='Changed after review';});
+    await view.click('confirm-personal-upload');
+    assert.equal(uploads,0);
+    assert.match(view.dialog.querySelector('#team-error').textContent,/changed after the review/);
+    await view.click('confirm-personal-upload');assert.equal(uploads,1);
+  } finally {view.dispose();}
+});
+
+test('a simultaneous account board creation opens the existing board and explains that local content was not overwritten', async () => {
+  const view=viewHarness();enablePrivate(view);const account=privateStore();
+  view.service.createPersonalWorkspace=async()=>({store:account,created:false});
+  try {
+    await view.ui.init();await view.ui.open();await view.click('review-personal-upload');await view.click('confirm-personal-upload');
+    assert.equal(view.store,account);
+    assert.match(view.dialog.innerHTML,/already had a Dayboard|opened it unchanged|was not uploaded over it/);
+  } finally {view.dispose();}
+});
+
+test('a late private-board lookup from a previous account is disposed without activating', async () => {
+  const view=viewHarness();enablePrivate(view);const response=deferred(),requested=deferred();const old=privateStore();
+  view.service.getPersonalWorkspace=async()=>{requested.resolve();return response.promise;};
+  try {
+    const opening=view.ui.init();await requested.promise;
+    view.service.config.personalEnabled=false;
+    view.changeAccount();response.resolve(old);await opening;
+    assert.equal(view.activated,0);assert.equal(old.disposed,true);
+  } finally {view.dispose();}
+});
+
+
+test('an unconfirmed first upload exposes an original-request retry and never submits a changed local board', async () => {
+  const view=viewHarness();enablePrivate(view);let uploads=0,retries=0;
+  const original=view.localStore.exportJSON(),account=privateStore();
+  view.service.createPersonalWorkspace=async()=>{uploads++;view.service.hasPendingPersonalCreate=true;throw new Error('The upload reply was lost.');};
+  view.service.retryPersonalWorkspace=async()=>{retries++;view.service.hasPendingPersonalCreate=false;return {store:account,created:true};};
+  try {
+    await view.ui.init();await view.ui.open();await view.click('review-personal-upload');await view.click('confirm-personal-upload');
+    assert.equal(view.activated,0);
+    assert.equal(view.dialog.querySelector('#team-error').children[0].textContent,'Retry original upload');
+    view.localStore.commit(state=>{state.tasks[0].title='A newer local edit';});
+    await view.click('retry-personal-upload');
+    assert.equal(uploads,1);assert.equal(retries,1);assert.equal(view.store,account);
+    assert.notEqual(view.localStore.exportJSON(),original,'local edits remain in their independent copy');
+  } finally {view.dispose();}
+});
+
+test('a failed account lookup never offers first-upload controls as if no remote board existed', async () => {
+  const view=viewHarness();enablePrivate(view);
+  view.service.getPersonalWorkspace=async()=>{throw new Error('Account check unavailable');};
+  try {
+    await view.ui.init();await view.ui.open();
+    const panel=view.dialog.querySelector('#personal-workspace-list').innerHTML;
+    assert.match(panel,/could not check/);
+    assert.doesNotMatch(panel,/review-personal-upload|No account board yet/);
+    assert.equal(view.activated,0);
+  } finally {view.dispose();}
 });

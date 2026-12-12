@@ -1,5 +1,6 @@
 /** Describe confirmed work and update freshness separately. No network or storage access. */
 export function describeSharedConnection(store, {saving = false, saveError = '', now = Date.now()} = {}) {
+  const personal = store.workspace?.kind === 'personal';
   const connection = store.connection || {};
   const waiting = Boolean(saving || store.busy);
   const pending = Boolean(store.hasPending);
@@ -26,10 +27,10 @@ export function describeSharedConnection(store, {saving = false, saveError = '',
     detail = 'Showing the last confirmed copy while checking for changes. Your open draft stays in place.';
   } else if (store.loadIssue || stale) {
     label = 'Updates delayed'; tone = 'warning';
-    detail = 'The visible board may be out of date. Check for updates before relying on a teammate’s latest changes.';
+    detail = personal ? 'The visible board may be out of date. Check for updates to see changes saved in another browser.' : 'The visible board may be out of date. Check for updates before relying on a teammate’s latest changes.';
   } else if (connection.updates === 'live') {
     label = 'Live updates';
-    detail = 'Changes are checked when a shared update arrives, with periodic checks while this tab is visible.';
+    detail = personal ? 'Changes saved in another browser are checked when an update arrives, with periodic checks while this tab is visible.' : 'Changes are checked when a shared update arrives, with periodic checks while this tab is visible.';
   } else {
     label = `Checking every ${Math.round(interval / 1000)}s`;
     detail = `Live updates are unavailable. The board checks for changes about every ${Math.round(interval / 1000)} seconds while this tab is visible.`;
@@ -44,7 +45,7 @@ export function describeSharedConnection(store, {saving = false, saveError = '',
   const response = Number.isFinite(duration) && duration >= 0
     ? `Last confirmed request: ${duration < 1000 ? `${Math.round(duration)} ms` : `${(duration / 1000).toFixed(1)} s`}, including server processing.`
     : '';
-  const saveLabel = waiting ? (connection.slow ? 'Still saving…' : 'Saving…') : pending ? 'Save needs confirmation' : saveError ? 'Shared save needs attention' : 'Saved to shared workspace';
+  const saveLabel = waiting ? (connection.slow ? 'Still saving…' : 'Saving…') : pending ? 'Save needs confirmation' : saveError ? (personal ? 'Account save needs attention' : 'Shared save needs attention') : personal ? 'Saved to your account' : 'Saved to shared workspace';
   return {
     label, tone, detail, freshness, response, saveLabel,
     saveError: Boolean(saveError || (pending && !waiting)), saveWaiting: waiting,

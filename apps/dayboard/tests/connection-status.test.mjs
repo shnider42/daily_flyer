@@ -78,3 +78,17 @@ test('freshness and response duration use only confirmed measurements and explai
   store.connection.lastConfirmedAt = NOW + 10000;
   assert.equal(describe(store).freshness, 'Last confirmed just now.');
 });
+
+
+test('private account status separates saving from freshness without suggesting teammates have access', () => {
+  const store={workspace:{kind:'personal'},connection:{online:true,updates:'live',lastConfirmedAt:1000,pollIntervalMs:15000},hasPending:false,busy:false};
+  const current=describeSharedConnection(store,{now:2000});
+  assert.equal(current.saveLabel,'Saved to your account');
+  assert.match(current.detail,/another browser/);
+  const stale=describeSharedConnection(store,{now:90000});
+  assert.equal(stale.label,'Updates delayed');
+  assert.doesNotMatch(stale.detail,/teammate|members/);
+  const pending=describeSharedConnection({...store,hasPending:true},{now:2000});
+  assert.equal(pending.saveLabel,'Save needs confirmation');
+  assert.equal(pending.action,'retry-pending');
+});

@@ -23,6 +23,34 @@ The app starts on Personal as usual. Open **Workspaces → Test team** to enter 
 
 The synthetic team server and sign-in live only in memory and reset on page reload. Personal work uses the production app's ordinary browser storage on the local QA origin. The fixture itself never reads, resets, or seeds the personal-board storage key. When multiple preview paths share one origin, they also share that origin's personal browser storage.
 
+## Private-board UI fixture
+
+Build the private mode explicitly; omitting the flag preserves the shared-team fixture above:
+
+```sh
+DAYBOARD_QA_PERSONAL=true node qa/build.mjs
+```
+
+The flag is compiled into the synthetic transport. Its generated configuration enables private boards, disables shared workspaces, and uses the shared-project/password sign-in layout. It starts signed in as a synthetic owner with two private tasks, including one Today pin. The product should open **My Dayboard** automatically; **Account & boards** should also offer **This browser**, without member or assignment controls. These are proposed visual checks, not evidence that the hosted product has passed them.
+
+Use `/?empty=1` (or `/ui/?empty=1` when embedded below) to start without an account board. Add a synthetic task to **This browser**, then open **Account & boards → Save this board to my account** and inspect the explicit review. Creating the board uses the fixture's in-memory receipt handling. Reloading resets the synthetic account board; the independent browser copy remains on that QA origin. Do not import real work into this fixture.
+
+After **Expire test sign-in**, the product's sign-in form accepts only `owner@example.test` with password `synthetic-ui-only`. The visible QA strip repeats these credentials and the no-real-account warning. **Restore test sign-in** is also available. No authentication, backend, or email request leaves this synthetic page; it is not a test of account security or real cross-browser synchronization.
+
+## Read-only hosted account check
+
+`qa/build-hosted-auth.mjs` creates a separate `qa/auth-dist/` page using an approved backend URL and public publishable key. It does not require or change any production enablement flags:
+
+```sh
+DAYBOARD_SUPABASE_URL=https://your-approved-project.supabase.co \
+DAYBOARD_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_public_key \
+node qa/build-hosted-auth.mjs
+```
+
+This checker uses a real existing-account password sign-in, reads the account's private-board status twice, and signs out. Its session stays in memory. It does not create a board, upload local work, or enable the production application. A successful check confirms only those limited sign-in/read/sign-out operations.
+
+To include the already-built synthetic UI at `/ui/`, set `DAYBOARD_QA_INCLUDE_UI=true` when running that builder. Build the desired synthetic mode first; the hosted checker builder copies `qa/dist/` without rebuilding it. `/ui/` retains its synthetic warning, fake account, and `connect-src 'none'` policy. The real-account checker and synthetic UI are separate checks. The historical observations below retain their original scope and do not establish a result for either new flow.
+
 ## Visible QA controls
 
 The labelled strip also appears inside open dialogs, allowing checks while an editor is open. Its controls remain operable during deliberately stalled saves.
@@ -69,3 +97,11 @@ The following image shows the synthetic candidate after the conflict, lost-respo
 ## Privacy release verification
 
 `privacy-live.jpg` records the public privacy notice after the 1.2.1 release. The notice was inspected at desktop and 390px widths in the managed browser preview. The synthetic team fixture also verified that a full organizer allowance hides creation controls and that the signed-out panel explains invitation-only admission and links to the privacy notice before email entry. No hosted sign-in email or invitation was sent.
+
+## Private account hosted SQL verification (1.7.0)
+
+[`verify-hosted-personal.sql`](verify-hosted-personal.sql) runs all 26 assertions in one `BEGIN` / `ROLLBACK` transaction. It creates two synthetic `@example.invalid` Auth rows without password credentials, identities or sessions, assumes the actual `authenticated` role with transaction-local claims, and calls the production RPCs. It uses no DDL. The single JSON result reports aggregate pass/failure status without real account identifiers or content.
+
+Coverage includes read-only lookup, one private board without organizer approval, migration history/Today preservation, unchanged existing remote content on second-browser creation, request replay, independent edits, stale versions, lost replies, private invitation denial and owner/outsider table/RPC isolation. The revised script passed **26/26 locally and on the approved hosted backend**. A separate hosted post-rollback count confirmed **zero fixture users and zero Dayboard workspaces**; existing application counts remained unchanged.
+
+Run the complete script as one operator SQL request, retain its result, and independently verify fixture cleanup afterward. This proves the tested SQL authorization and transaction behavior. It does not establish successful password authentication, actual signed-in browsers, PostgREST transport, Realtime delivery or multi-connection lock scheduling. Successful hosted password login remains a release check; real-user cross-browser migration/reopen is post-activation acceptance in [the rollout record](../TEAM_ROLLOUT.md#private-account-release-170--staging-evidence).

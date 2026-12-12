@@ -5,6 +5,36 @@ const INVITE_SESSION_KEY = 'dfe.dayboard.pending-invite.v1';
 const copy = value => structuredClone(value);
 const countLabel = (count, label) => `${count} ${label}${count === 1 ? '' : 's'}`;
 const privacyLink = '<a href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy &amp; data</a>';
+const ACCOUNT_PREFERENCE_PREFIX = 'dfe.dayboard.preferred-board.v1.';
+
+/** Preparing a private migration never strips pins, history, or source evidence. */
+export function prepareAccountMigration(source) {
+  const board = normalizeWorkspace(copy(source));
+  return {
+    board,
+    tasks: board.tasks.length,
+    projects: board.projects.length,
+    areas: board.areas.length,
+    archived: board.tasks.filter(task => task.archived).length,
+    sources: board.tasks.filter(task => task.source).length,
+  };
+}
+
+/** Keep the exact original saved record once, independently of the active board. */
+export function preserveAccountMigrationBackup(localStore, userId) {
+  if (!userId || typeof userId !== 'string' || userId.length > 200) throw new Error('Sign in before saving a migration backup.');
+  const storage = localStore.storage;
+  if (!storage?.getItem || !storage?.setItem) throw new Error('This browser cannot keep the migration backup. Download your board before trying account setup again.');
+  const sourceKey = localStore.key || 'dfe.dayboard.v1';
+  const raw = storage.getItem(sourceKey) ?? localStore.exportJSON();
+  normalizeWorkspace(JSON.parse(raw));
+  const backupKey = `${sourceKey}.before-account-v1.${userId}`;
+  if (storage.getItem(backupKey) == null) {
+    storage.setItem(backupKey, raw);
+    if (storage.getItem(backupKey) !== raw) throw new Error('The migration backup could not be confirmed. Your account board has not been created.');
+  }
+  return backupKey;
+}
 
 /** An explicit selection, with only its dependencies; the source is never mutated. */
 export function preparePersonalCopy(source, areaIds) {
@@ -35,15 +65,23 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
   let copySource = null, copyDraft = null, copyAreaIds = [], copyDestination = null;
   let invitations = [], confirmation = null, unsubscribeAuth = null;
   let creationPermission = null;
+  let migration = null, privateRestoreGeneration = 0;
   const dialog = () => document.querySelector('#utility-dialog');
   const q = selector => dialog()?.querySelector(selector);
   const isOurs = () => Boolean(dialog()?.open && q('[data-teams-content]'));
   const userLabel = user => user?.email || 'Signed-in account';
-  const shared = () => getStore()?.kind === 'shared' ? getStore() : null;
+  const remote = () => getStore()?.kind === 'shared' ? getStore() : null;
+  const privateBoard = () => remote()?.workspace?.kind === 'personal' ? remote() : null;
+  const shared = () => remote() && !privateBoard() ? remote() : null;
+  const personalEnabled = () => service.configured && service.config?.personalEnabled === true;
+  const sharedEnabled = () => service.configured && service.config?.sharedEnabled !== false;
   const isOwner = store => store?.workspace?.role === 'owner';
   const action = (name, label, className = 'button', extra = '') => `<button type="button" class="${className}" data-team-action="${name}" ${extra}>${label}</button>`;
   const done = () => `<span class="spacer"></span>${action('close', 'Done', 'button primary')}`;
-  const localButton = () => `<button type="button" class="team-workspace-row ${shared() ? '' : 'is-current'}" data-team-action="personal"><span class="team-row-copy"><strong>Personal</strong><small>This browser · only your local board</small></span>${shared() ? '<span class="team-row-action">Open</span>' : '<span class="team-current">Current</span>'}</button>`;
+  const localButton = () => `<button type="button" class="team-workspace-row ${remote() ? '' : 'is-current'}" data-team-action="personal"><span class="team-row-copy"><strong>This browser</strong><small>Independent local copy · saved on this device</small></span>${remote() ? '<span class="team-row-action">Open</span>' : '<span class="team-current">Current</span>'}</button>`;
+  const preferenceKey = userId => `${ACCOUNT_PREFERENCE_PREFIX}${userId}`;
+  const rememberChoice = choice => { try { if (service.user?.id) service.storage?.setItem(preferenceKey(service.user.id), choice); } catch { /* Account access remains usable without a remembered choice. */ } };
+  const prefersBrowser = userId => { try { return service.storage?.getItem(preferenceKey(userId)) === 'browser'; } catch { return false; } };
   const formatDate = value => {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
@@ -99,9 +137,14 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
     catch (error) {
       if (current()) {
         feedback(''); feedback(error?.message || 'This change could not be saved. Your form is still here.', true);
-        if (shared()?.hasPending && q('#team-error')) {
+        if (remote()?.hasPending && q('#team-error')) {
           const retry = document.createElement('button');
           retry.type = 'button'; retry.className = 'button small team-retry'; retry.dataset.action = 'retry-pending'; retry.textContent = 'Retry original save';
+          q('#team-error').append(retry);
+        }
+        if (service.hasPendingPersonalCreate && q('#team-error')) {
+          const retry = document.createElement('button');
+          retry.type = 'button'; retry.className = 'button small team-retry'; retry.dataset.teamAction = 'retry-personal-upload'; retry.textContent = 'Retry original upload';
           q('#team-error').append(retry);
         }
       }
@@ -114,8 +157,9 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
       if (success && current()) {
         feedback('');
         await after?.(result);
-      } else if (success && result?.kind === 'shared' && result !== getStore()) {
-        result.dispose?.('The account or workspace panel changed before this board could be opened.');
+      } else if (success) {
+        const unopened = result?.store || result;
+        if (unopened?.kind === 'shared' && unopened !== getStore()) unopened.dispose?.('The account or workspace panel changed before this board could be opened.');
       }
     } catch (error) {
       if (current()) feedback(error?.message || 'The board could not be opened. Try opening it again.', true);
@@ -126,6 +170,7 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
       if (deferredAuthRefresh && !disposed) {
         deferredAuthRefresh = false;
         if (pendingInvite && service.user) void reviewInvite();
+        else if (personalEnabled() && service.user) void restorePrivateBoard({afterSignIn: true});
         else if (isOurs() && mode === 'workspaces') void open();
       }
     }
@@ -142,24 +187,24 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
 
   function refresh() {
     if (disposed) return;
-    const store = shared();
+    const store = remote(), personal = privateBoard();
     const button = document.querySelector('#workspace-switcher');
     if (button) {
-      const name = store?.workspace?.name || 'Personal';
+      const name = personal ? 'My Dayboard' : store?.workspace?.name || 'This browser';
       const nameLabel = button.querySelector('#workspace-name'), kindLabel = button.querySelector('#workspace-kind');
       if (nameLabel) nameLabel.textContent = name;
-      if (kindLabel) kindLabel.textContent = store ? 'Shared workspace' : 'This browser';
-      button.setAttribute('aria-label', `Workspaces: ${name}${store ? ', shared' : ', this browser'}`);
-      button.title = name;
-      button.dataset.shared = store ? 'true' : 'false';
+      if (kindLabel) kindLabel.textContent = personal ? 'Private · saved to your account' : store ? 'Shared workspace' : 'Account & boards';
+      button.setAttribute('aria-label', `Account and boards: ${name}${personal ? ', private account board' : store ? ', shared' : ', saved on this device'}`);
+      button.title = 'Account & boards';
+      button.dataset.shared = store && !personal ? 'true' : 'false';
     }
     const brand = document.querySelector('.brand-sub');
-    if (brand) brand.textContent = store ? 'TEAM WORKSPACE' : 'PERSONAL WORKSPACE';
+    if (brand) brand.textContent = personal ? 'PRIVATE DAYBOARD' : store ? 'TEAM WORKSPACE' : 'PERSONAL WORKSPACE';
     const scope = document.querySelector('#workspace-scope');
     if (scope) {
-      scope.textContent = store ? `${store.workspace.name} · shared` : 'Personal · this browser';
-      scope.title = store ? `Shared workspace: ${store.workspace.name}` : 'Your personal board in this browser';
-      scope.dataset.shared = store ? 'true' : 'false';
+      scope.textContent = personal ? 'My Dayboard · private account' : store ? `${store.workspace.name} · shared` : 'This browser · local copy';
+      scope.title = personal ? 'Your private account board, available in any browser' : store ? `Shared workspace: ${store.workspace.name}` : 'Your personal board in this browser';
+      scope.dataset.shared = store && !personal ? 'true' : 'false';
     }
   }
 
@@ -169,53 +214,150 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
     latestInvite = null;
     creationPermission = null;
     const store = shared();
-    let body = `<p class="team-intro">Choose where you want to work.</p><div class="team-workspace-list">${localButton()}</div>`;
+    let body = '<p class="team-intro">Choose where you want to work.</p>';
+    const browserSection = `<section class="team-section"><h3>On this device</h3><div class="team-workspace-list">${localButton()}</div></section>`;
     if (!service.configured) {
-      body += '<div class="team-note"><strong>Shared workspaces are not available on this build yet.</strong><p>Your personal board remains available in this browser.</p></div>';
-      show('Workspaces', body, done(), 'workspaces');
+      body += '<div class="team-note"><strong>Account sync and shared workspaces are not available on this build yet.</strong><p>Your personal board remains available in this browser.</p></div>' + browserSection;
+      show('Account & boards', body, done(), 'workspaces');
       return;
     }
     const methods = authOptions(service.config || {});
     const accountAppUrl = safeUrl(service.config?.accountAppUrl || '');
     const accountLink = accountAppUrl.startsWith('https:') ? `<a class="button small" href="${esc(accountAppUrl)}" target="_blank" rel="noopener noreferrer">Open MayhemManaged</a>` : '';
     const sharedAccountNotice = methods.sharedAccounts
-      ? `<div class="team-note"><strong>Your MayhemManaged account</strong><p>Dayboard uses the same account and password as MayhemManaged. Password changes, account removal, service limits, and availability apply to both apps. Their boards and permissions stay separate; signing in does not grant access to another app’s work.</p><p>Dayboard does not create or reset these accounts. Manage your account through MayhemManaged. ${accountLink}</p></div>`
+      ? `<details class="team-note"><summary>Your MayhemManaged account</summary><p>Dayboard uses the same account and password as MayhemManaged. Password changes, account removal, service limits, and availability apply to both apps. Their boards and permissions stay separate; signing in does not grant access to another app’s work.</p><p>Dayboard does not create or reset these accounts. Manage your account through MayhemManaged. ${accountLink}</p></details>`
       : '';
     if (!service.user) {
-      const passwordForm = methods.password ? `<form id="team-signin-form" data-signin-method="password"><div class="field"><label class="field-label" for="team-email">Email address</label><input id="team-email" name="email" type="email" maxlength="254" autocomplete="username" required></div><div class="field"><label class="field-label" for="team-password">Password</label><input id="team-password" name="password" type="password" maxlength="8192" autocomplete="current-password" required></div><button class="button primary" type="submit">Sign in with email and password</button></form>` : '';
+      const passwordForm = methods.password ? `<form id="team-signin-form" data-signin-method="password"><div class="field"><label class="field-label" for="team-email">Email address</label><input id="team-email" name="email" type="email" maxlength="254" autocomplete="username" required></div><div class="field"><label class="field-label" for="team-password">Password</label><input id="team-password" name="password" type="password" maxlength="8192" autocomplete="current-password" required></div><button class="button primary" type="submit">Sign in</button></form>` : '';
       const emailForm = methods.emailLink ? `<form id="${methods.password ? 'team-email-link-form' : 'team-signin-form'}" data-signin-method="email-link"><div class="field"><label class="field-label" for="${methods.password ? 'team-link-email' : 'team-email'}">Email address</label><input id="${methods.password ? 'team-link-email' : 'team-email'}" name="email" type="email" maxlength="254" autocomplete="email" required></div><button class="button primary" type="submit">Email me a sign-in link</button></form>` : '';
       const methodCopy = methods.password
         ? 'Your email and password are sent securely to the account provider to sign in. Dayboard stores the resulting sign-in session, not your password.'
         : 'Sign-in sends your email address to our authentication and email providers.';
-      body += `<section class="team-section"><h3>${pendingInvite ? 'Sign in to review your invitation' : 'Sign in to shared workspaces'}</h3><p>${pendingInvite ? 'Use the email address the invitation was sent to. You will review the workspace before joining.' : 'Dayboard workspace access requires an invitation or organizer approval. Your personal board stays in this browser.'}</p>${sharedAccountNotice}<p>${methodCopy} Signing in does not upload your personal board. ${privacyLink}</p>${passwordForm}${methods.password && methods.emailLink ? `<details class="team-email-option"><summary>Use an email link instead</summary><p>This sends a sign-in link to your existing account email.</p>${emailForm}</details>` : emailForm}${methods.password && !methods.emailLink ? '<p class="field-hint">Email links and new-account registration are not offered by this Dayboard release. Use an existing verified account.</p>' : ''}</section>`;
-      show('Workspaces', body, pendingInvite ? `${action('cancel-invite', 'Dismiss invitation', 'button plain')}<span class="spacer"></span>${action('close', 'Done', 'button primary')}` : done(), 'workspaces');
+      const introduction = pendingInvite ? 'Use the email address the invitation was sent to. You will review the workspace before joining.' : personalEnabled() ? 'Open the same private Dayboard in any browser. Your browser copy stays available; you choose when to bring it to your account.' : 'Shared workspace access requires an invitation or organizer approval. Your personal board stays in this browser.';
+      body += `<section class="team-section"><h3>${pendingInvite ? 'Sign in to review your invitation' : 'Sign in to Dayboard'}</h3><p>${introduction}</p>${sharedAccountNotice}${passwordForm}${methods.password && methods.emailLink ? `<details class="team-email-option"><summary>Use an email link instead</summary><p>This sends a sign-in link to your existing account email.</p>${emailForm}</details>` : emailForm}<p class="field-hint">${methodCopy} Signing in does not upload your personal board. ${privacyLink}</p>${methods.password && !methods.emailLink ? '<p class="field-hint">Use an existing verified account. Email links and new-account registration are not offered here.</p>' : ''}</section>${browserSection}`;
+      show('Account & boards', body, pendingInvite ? `${action('cancel-invite', 'Dismiss invitation', 'button plain')}<span class="spacer"></span>${action('close', 'Done', 'button primary')}` : done(), 'workspaces');
       return;
     }
-    body += `<div class="team-account"><span>Signed in as <strong>${esc(userLabel(service.user))}</strong></span>${action('signout', 'Sign out', 'button plain small')}</div>${sharedAccountNotice}<section class="team-section"><div class="team-section-heading"><h3>Shared workspaces</h3><span id="team-create-controls"></span></div><p id="team-creation-note" class="field-hint"></p><div id="team-workspace-list" class="team-workspace-list" aria-live="polite"><p class="team-loading">Loading your workspaces…</p></div></section>`;
-    if (store) body += `<div class="team-current-tools">${action('members', 'Members & invitations')}${action('copy', 'Copy from personal board')}</div>`;
+    body += `<div class="team-account"><span>Signed in as <strong>${esc(userLabel(service.user))}</strong></span>${action('signout', 'Sign out', 'button plain small')}</div>`;
+    if (personalEnabled()) body += '<section class="team-section account-board-section"><h3>My Dayboard</h3><p>Your private board, available wherever you sign in.</p><div id="personal-workspace-list" class="team-workspace-list" aria-live="polite"><p class="team-loading">Checking your account board…</p></div></section>';
+    body += browserSection;
+    if (sharedEnabled()) {
+      body += '<section class="team-section"><div class="team-section-heading"><h3>Shared workspaces</h3><span id="team-create-controls"></span></div><p id="team-creation-note" class="field-hint"></p><div id="team-workspace-list" class="team-workspace-list" aria-live="polite"><p class="team-loading">Loading your workspaces…</p></div></section>';
+      if (store) body += `<div class="team-current-tools">${action('members', 'Members & invitations')}${action('copy', 'Copy from this browser')}</div>`;
+    } else body += '<section class="team-section"><h3>Shared projects</h3><p class="field-hint">Project sharing is not enabled yet. My Dayboard is private to your account.</p></section>';
     if (pendingInvite) body += `<div class="team-note"><p>You have an invitation to review.</p>${action('review-invite', 'Review invitation', 'button primary')}</div>`;
-    const stamp = show('Workspaces', body, done(), 'workspaces');
-    try {
-      const userId = service.user.id;
-      const [workspaces, capabilities] = await Promise.all([service.listWorkspaces(), service.capabilities()]);
-      if (disposed || stamp !== generation || !isOurs() || mode !== 'workspaces') return;
-      if (service.user?.id !== userId) return;
-      creationPermission = {userId, ...capabilities};
-      const controls = q('#team-create-controls'), note = q('#team-creation-note');
-      if (controls) controls.innerHTML = capabilities.mayCreateWorkspace ? action('create', `${icon('plus')} Create workspace`, 'button small') : '';
-      if (note) note.textContent = capabilities.workspaceLimit ? `Organizer allowance: ${capabilities.ownedWorkspaceCount} of ${capabilities.workspaceLimit} workspaces.${capabilities.mayCreateWorkspace ? '' : ' Your allowance is full.'}` : 'New workspaces require organizer approval from HoltsniderTech. You can open workspaces you have joined or accept an invitation.';
-      const list = q('#team-workspace-list');
-      if (!list) return;
-      list.innerHTML = workspaces.length ? workspaces.map(workspace => `<button type="button" class="team-workspace-row ${workspace.id === shared()?.workspace.id ? 'is-current' : ''}" data-team-action="select" data-workspace-id="${esc(workspace.id)}"><span class="team-row-copy"><strong>${esc(workspace.name)}</strong><small>${countLabel(workspace.memberCount || 1, 'member')} · ${workspace.role === 'owner' ? 'Owner' : 'Member'}</small></span>${workspace.id === shared()?.workspace.id ? '<span class="team-current">Current</span>' : '<span class="team-row-action">Open</span>'}</button>`).join('') : `<p class="team-empty">You have no shared workspaces yet. ${capabilities.mayCreateWorkspace ? 'Create one or accept an invitation.' : 'Accept a workspace invitation to join a team.'}</p>`;
-    } catch (error) {
-      if (stamp === generation && isOurs()) {
-        const list = q('#team-workspace-list'); if (list) list.innerHTML = action('workspaces', 'Try loading workspaces again');
-        feedback(error?.message || 'Your shared workspaces could not be loaded.', true);
+    body += sharedAccountNotice;
+    const stamp = show('Account & boards', body, done(), 'workspaces');
+    const userId = service.user.id;
+    const jobs = [];
+    if (personalEnabled()) jobs.push(loadPersonalPanel(stamp, userId));
+    if (sharedEnabled()) jobs.push((async () => {
+      try {
+        const [allWorkspaces, capabilities] = await Promise.all([service.listWorkspaces(), service.capabilities()]);
+        if (disposed || stamp !== generation || !isOurs() || mode !== 'workspaces' || service.user?.id !== userId) return;
+        const workspaces = allWorkspaces.filter(workspace => workspace.kind !== 'personal');
+        creationPermission = {userId, ...capabilities};
+        const controls = q('#team-create-controls'), note = q('#team-creation-note');
+        if (controls) controls.innerHTML = capabilities.mayCreateWorkspace ? action('create', `${icon('plus')} Create workspace`, 'button small') : '';
+        if (note) note.textContent = capabilities.workspaceLimit ? `Organizer allowance: ${capabilities.ownedWorkspaceCount} of ${capabilities.workspaceLimit} workspaces.${capabilities.mayCreateWorkspace ? '' : ' Your allowance is full.'}` : 'New workspaces require organizer approval from HoltsniderTech. You can open workspaces you have joined or accept an invitation.';
+        const list = q('#team-workspace-list');
+        if (!list) return;
+        list.innerHTML = workspaces.length ? workspaces.map(workspace => `<button type="button" class="team-workspace-row ${workspace.id === shared()?.workspace.id ? 'is-current' : ''}" data-team-action="select" data-workspace-id="${esc(workspace.id)}"><span class="team-row-copy"><strong>${esc(workspace.name)}</strong><small>${countLabel(workspace.memberCount || 1, 'member')} · ${workspace.role === 'owner' ? 'Owner' : 'Member'}</small></span>${workspace.id === shared()?.workspace.id ? '<span class="team-current">Current</span>' : '<span class="team-row-action">Open</span>'}</button>`).join('') : `<p class="team-empty">You have no shared workspaces yet. ${capabilities.mayCreateWorkspace ? 'Create one or accept an invitation.' : 'Accept a workspace invitation to join a team.'}</p>`;
+      } catch (error) {
+        if (stamp === generation && isOurs() && service.user?.id === userId) {
+          const list = q('#team-workspace-list'); if (list) list.innerHTML = action('workspaces', 'Try loading workspaces again');
+          feedback(error?.message || 'Your shared workspaces could not be loaded.', true);
+        }
       }
+    })());
+    await Promise.all(jobs);
+  }
+
+  async function loadPersonalPanel(stamp, userId) {
+    let opened = null;
+    try {
+      opened = await service.getPersonalWorkspace();
+      if (disposed || stamp !== generation || !isOurs() || service.user?.id !== userId) return;
+      const panel = q('#personal-workspace-list');
+      if (!panel) return;
+      if (service.hasPendingPersonalCreate) {
+        panel.innerHTML = `<div class="team-note"><strong>Your original upload needs confirmation.</strong><p>It may already be saved. Retry the original upload to confirm it without making another board.</p>${action('retry-personal-upload', 'Retry original upload', 'button primary')}</div>`;
+      } else if (opened) {
+        panel.innerHTML = `<button type="button" class="team-workspace-row ${privateBoard() ? 'is-current' : ''}" data-team-action="open-personal"><span class="team-row-copy"><strong>My Dayboard</strong><small>Private · ${countLabel(opened.state.tasks.length, 'task')} · saved to your account</small></span>${privateBoard() ? '<span class="team-current">Current</span>' : '<span class="team-row-action">Open</span>'}</button><p class="field-hint">Your account board is already saved. Opening it will not replace it with this browser’s copy.</p>`;
+      } else {
+        const summary = prepareAccountMigration(localStore.state);
+        panel.innerHTML = `<div class="team-note"><strong>No account board yet.</strong><p>This browser has ${countLabel(summary.tasks, 'task')}, ${countLabel(summary.projects, 'project')}, and ${countLabel(summary.areas, 'area')}.</p><p>${summary.tasks ? 'Review this board before saving a private copy to your account.' : 'If your board is in another browser, open it there or import its JSON backup here first. You can also deliberately start an empty account board.'}</p>${action('review-personal-upload', summary.tasks ? 'Save this board to my account' : 'Review empty account board', 'button primary')}</div>`;
+      }
+    } catch (error) {
+      if (stamp === generation && isOurs() && service.user?.id === userId) {
+        const panel = q('#personal-workspace-list'); if (panel) panel.innerHTML = `<p>We could not check whether your account already has a board.</p>${action('workspaces', 'Check again')}`;
+        feedback(error?.message || 'Your account board could not be checked. Nothing has been uploaded.', true);
+      }
+    } finally { if (opened && opened !== getStore()) opened.dispose?.('The chooser only needed account board details.'); }
+  }
+
+  async function restorePrivateBoard({afterSignIn = false, explicit = false} = {}) {
+    if (!personalEnabled() || !service.user || disposed || busy || settling || pendingInvite) return;
+    const userId = service.user.id;
+    if (!explicit && !afterSignIn && prefersBrowser(userId)) return;
+    if (!await maySwitch()) return;
+    const stamp = generation, ticket = ++privateRestoreGeneration, previous = getStore();
+    let opened = null;
+    try {
+      opened = await service.getPersonalWorkspace();
+      if (disposed || ticket !== privateRestoreGeneration || service.user?.id !== userId || stamp !== generation || getStore() !== previous) return;
+      if (!opened) { if (afterSignIn || explicit) await open(); return; }
+      if (!await maySwitch()) return;
+      await activate(opened, afterSignIn ? 'Your private Dayboard is open.' : '');
+      rememberChoice('account');
+      if (isOurs()) dialog().close();
+    } catch (error) {
+      if (ticket === privateRestoreGeneration && service.user?.id === userId) {
+        notify(error?.message || 'Your account board could not be opened. This browser’s board is still available.', {error: true});
+        if (afterSignIn || explicit) await open();
+      }
+    } finally { if (opened && opened !== getStore()) opened.dispose?.('The account board was not activated.'); }
+  }
+
+  async function reviewPersonalUpload() {
+    if (!personalEnabled() || !service.user || !await maySwitch()) return;
+    if (service.hasPendingPersonalCreate) { await open(); return; }
+    localStore.reload();
+    if (localStore.loadIssue) throw new Error('Resolve this browser’s storage issue or import a valid backup before saving an account board.');
+    const summary = prepareAccountMigration(localStore.state);
+    migration = {...summary, userId: service.user.id, source: localStore.exportJSON()};
+    show('Save this board to my account', `<p class="team-intro">Create your private <strong>My Dayboard</strong> for <strong>${esc(userLabel(service.user))}</strong>.</p><div class="import-summary"><strong>${countLabel(summary.tasks, 'task')} · ${countLabel(summary.projects, 'project')} · ${countLabel(summary.areas, 'area')}</strong><br>${countLabel(summary.archived, 'archived task')} · ${summary.sources} with imported source details</div><p>Includes notes, checklists, dates, Today pins, completed work, archived work, and the original source details attached to imported tasks. Reading and display choices remain specific to each browser.</p><p>Only your account can open this board. This does not invite anyone or share a project. ${privacyLink}</p><div class="team-note"><p>We keep your browser copy and a separate local backup. Once saved, work in My Dayboard on each browser; the local copy remains independent.</p>${summary.tasks ? '' : '<p><strong>This board has no tasks.</strong> Import a backup first if you want to bring over an existing board.</p>'}</div>`, `${action('workspaces', 'Back')}<span class="spacer"></span>${action('confirm-personal-upload', summary.tasks ? 'Save private board to my account' : 'Create empty private board', 'button primary')}`, 'migrate-personal');
+  }
+
+  async function finishPersonalUpload(result) {
+    await activate(result.store);
+    rememberChoice('account');
+    migration = null;
+    show(result.created ? 'My Dayboard is ready' : 'Your saved Dayboard is open', result.created
+      ? '<p class="team-intro">Your private board is saved to your account. Sign in with the same account in another browser to open it.</p><p>Continue working in <strong>My Dayboard</strong>. Your original local copy is available under <strong>This browser</strong>.</p>'
+      : '<p class="team-intro">Your account already had a Dayboard, so we opened it unchanged.</p><p>This browser’s board was not uploaded over it. You can still open the local copy under <strong>This browser</strong>, download a backup, and review a merge into My Dayboard if needed.</p>', done(), 'personal-created');
+  }
+
+  async function confirmPersonalUpload() {
+    if (!migration || migration.userId !== service.user?.id || !personalEnabled()) throw new Error('The signed-in account changed. Review the board again.');
+    if (service.hasPendingPersonalCreate) return retryPersonalUpload();
+    localStore.reload();
+    if (localStore.loadIssue || localStore.exportJSON() !== migration.source) {
+      await reviewPersonalUpload();
+      feedback('This browser’s board changed after the review. Check the updated counts before continuing.', true);
+      return;
     }
+    preserveAccountMigrationBackup(localStore, migration.userId);
+    await mutate(() => service.createPersonalWorkspace(copy(migration.board)), finishPersonalUpload, 'Saving your private board…');
+  }
+
+  async function retryPersonalUpload() {
+    if (!service.hasPendingPersonalCreate) return open();
+    await mutate(() => service.retryPersonalWorkspace(), finishPersonalUpload, 'Confirming the original upload…');
   }
 
   function openCreate() {
+    if (!sharedEnabled()) return open();
     if (!service.user) return open();
     if (creationPermission?.userId !== service.user.id || !creationPermission.mayCreateWorkspace) {
       feedback('Creating a workspace requires organizer approval and an available allowance. Reopen Workspaces to check your access.', true);
@@ -234,6 +376,7 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
   }
 
   async function selectWorkspace(id) {
+    if (!sharedEnabled()) return open();
     if (!await maySwitch()) return;
     if (shared()?.workspace.id === id) { dialog().close(); return; }
     await mutate(() => service.openWorkspace(id), async store => { await activate(store); dialog().close(); }, 'Opening workspace…');
@@ -266,7 +409,7 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
   async function reviewInvite() {
     if (busy || settling || disposed) return;
     if (!pendingInvite) return open();
-    if (!service.configured || !service.user) return open();
+    if (!sharedEnabled() || !service.user) return open();
     if (!isOurs() && !await maySwitch()) return;
     const stamp = show('Review invitation', '<p class="team-loading">Checking the invitation for your account…</p>', `${action('cancel-invite', 'Cancel')}<span class="spacer"></span>`, 'invitation-loading');
     try {
@@ -291,7 +434,7 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
       const projects = copySource.projects.filter(project => project.area === area.id).length;
       return `<label class="team-copy-area"><input type="checkbox" name="areas" value="${esc(area.id)}" ${copyAreaIds.includes(area.id) ? 'checked' : ''}><span class="area-dot" data-color="${esc(area.color)}" aria-hidden="true"></span><span class="team-row-copy"><strong>${esc(area.name)}</strong><small>${countLabel(tasks, 'task')} · ${countLabel(projects, 'project')}</small></span></label>`;
     }).join('');
-    show('Copy personal work to a team', `<p class="team-intro">Choose Areas from your personal board to copy into <strong>${esc(store.workspace.name)}</strong>.</p><p>The copy includes tasks, notes, checklists, projects, links, and imported source details from those Areas, including completed and archived work. Every member of this workspace will be able to read it.</p><p>${privacyLink}</p><form id="team-copy-form"><fieldset class="team-copy-areas"><legend class="field-label">Areas to copy</legend>${areas}</fieldset><p id="team-copy-count" class="team-copy-count" role="status"></p></form><p class="field-hint">Your personal originals stay in this browser. The team receives independent copies. Personal Today selections and display choices stay personal.</p>`, `${action('workspaces', 'Cancel')}<span class="spacer"></span><button id="team-review-copy" class="button primary" type="submit" form="team-copy-form" ${copyAreaIds.length ? '' : 'disabled'}>Review copy</button>`, 'copy');
+    show('Copy personal work to a team', `<p class="team-intro">Choose Areas from <strong>This browser’s local copy</strong> to copy into <strong>${esc(store.workspace.name)}</strong>.</p><p>The copy includes tasks, notes, checklists, projects, links, and imported source details from those Areas, including completed and archived work. Every member of this workspace will be able to read it.</p><p>${privacyLink}</p><form id="team-copy-form"><fieldset class="team-copy-areas"><legend class="field-label">Areas to copy</legend>${areas}</fieldset><p id="team-copy-count" class="team-copy-count" role="status"></p></form><p class="field-hint">Your personal originals stay in this browser. The team receives independent copies. Personal Today selections and display choices stay personal.</p>`, `${action('workspaces', 'Cancel')}<span class="spacer"></span><button id="team-review-copy" class="button primary" type="submit" form="team-copy-form" ${copyAreaIds.length ? '' : 'disabled'}>Review copy</button>`, 'copy');
     updateCopyCount();
   }
 
@@ -339,9 +482,13 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
     try {
       if (name === 'workspaces') await open();
       else if (name === 'close') dialog()?.close();
+      else if (name === 'open-personal') await restorePrivateBoard({explicit: true});
+      else if (name === 'review-personal-upload') await reviewPersonalUpload();
+      else if (name === 'confirm-personal-upload') await confirmPersonalUpload();
+      else if (name === 'retry-personal-upload') await retryPersonalUpload();
       else if (name === 'create') openCreate();
       else if (name === 'select') await selectWorkspace(button.dataset.workspaceId);
-      else if (name === 'personal') { if (await maySwitch()) { await activate(localStore); dialog()?.close(); } }
+      else if (name === 'personal') { if (await maySwitch()) { privateRestoreGeneration++; await activate(localStore); rememberChoice('browser'); dialog()?.close(); } }
       else if (name === 'signout') {
         if (!await maySwitch()) return;
         await mutate(async () => { await activate(localStore); latestInvite = null; rememberInvite(''); await service.signOut(); }, () => open(), 'Signing out…');
@@ -356,7 +503,7 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
       else if (name === 'review-invite') await reviewInvite();
       else if (name === 'cancel-invite') { rememberInvite(''); await open(); }
       else if (name === 'accept-invite') {
-        if (!await maySwitch() || !pendingInvite) return;
+        if (!sharedEnabled() || !await maySwitch() || !pendingInvite) return;
         await mutate(() => service.acceptInvite(pendingInvite), async store => { rememberInvite(''); await activate(store, 'Shared workspace opened.'); dialog()?.close(); }, 'Joining workspace…');
       }
       else if (name === 'confirm-copy') {
@@ -422,7 +569,7 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
       if (!name) { feedback('Give the workspace a name.', true); return; }
       await mutate(() => service.createWorkspace(name), async store => {
         await activate(store);
-        show('Workspace created', `<p class="team-intro"><strong>${esc(store.workspace.name)}</strong> is ready. It starts empty, and only you have access.</p><p>Invite a member to collaborate, or choose work from your personal board to copy into this workspace.</p><div class="team-current-tools">${action('members', 'Invite a member', 'button primary')}${action('copy', 'Copy from personal board')}</div>`, done(), 'created');
+        show('Workspace created', `<p class="team-intro"><strong>${esc(store.workspace.name)}</strong> is ready. It starts empty, and only you have access.</p><p>Invite a member to collaborate, or choose work from this browser’s local copy to add to this workspace.</p><div class="team-current-tools">${action('members', 'Invite a member', 'button primary')}${action('copy', 'Copy from this browser')}</div>`, done(), 'created');
       }, 'Creating workspace…');
     } else if (form.id === 'team-invite-form') {
       const store = shared();
@@ -445,6 +592,7 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
     // A native close event can arrive after another dialog has already opened.
     if (dialog()?.open) return;
     generation += 1; mode = ''; latestInvite = null; copySource = null; copyDraft = null; confirmation = null;
+    if (!service.hasPendingPersonalCreate) migration = null;
     if (q('[data-teams-content]')) dialog().innerHTML = '';
   }
   function guardClose(event) {
@@ -469,7 +617,8 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
       const identityChanged = previousUserId !== (user?.id || null);
       const wasWorkspaceChooser = isOurs() && mode === 'workspaces';
       if (previousUserId && identityChanged) {
-        generation += 1;
+        generation += 1; privateRestoreGeneration++;
+        migration = null;
         latestInvite = null; invitations = []; confirmation = null; copySource = null; copyDraft = null; copyAreaIds = []; copyDestination = null;
         rememberInvite('');
         if (q('[data-teams-content]')) { dialog().close(); dialog().innerHTML = ''; mode = ''; }
@@ -478,6 +627,7 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
       if (!ready) return;
       if (busy || settling) { deferredAuthRefresh ||= identityChanged; return; }
       if (pendingInvite && user && identityChanged) void reviewInvite();
+      else if (personalEnabled() && user && identityChanged) void restorePrivateBoard({afterSignIn: true});
       else if (wasWorkspaceChooser || (isOurs() && mode === 'workspaces')) void open();
     });
     try {
@@ -485,11 +635,13 @@ export function createTeamsUI({service, localStore, getStore, onWorkspaceChange,
       ready = true;
       refresh();
       if (pendingInvite) await reviewInvite();
-    } catch (error) { ready = true; refresh(); notify(error?.message || 'Shared workspaces could not be connected. Your personal board is still available.', {error: true}); }
+      else if (personalEnabled() && service.user) await restorePrivateBoard();
+    } catch (error) { ready = true; refresh(); notify(error?.message || 'Your account could not be connected. This browser’s local board is still available.', {error: true}); }
   }
 
   function dispose() {
-    disposed = true; generation += 1;
+    disposed = true; generation += 1; privateRestoreGeneration++;
+    migration = null;
     latestInvite = null; copyDraft = null; copySource = null; invitations = [];
     unsubscribeAuth?.();
     document.removeEventListener('click', guardClose, true);

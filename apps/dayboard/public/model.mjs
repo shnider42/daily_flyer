@@ -509,7 +509,8 @@ function parseWorkspace(text) {
 }
 function emptyWorkspace() { return {schemaVersion: 2, revision: 0, updatedAt: timestampNow(), tasks: [], projects: [], areas: createDefaultAreas(), settings: {}}; }
 function errorText(error) { return error instanceof Error ? error.message : String(error); }
-function mergeWorkspaces(current, incoming) {
+/** Merge validated board content without mutating either source or device settings. */
+export function mergeWorkspaces(current, incoming) {
   const result = clone(current);
   result.schemaVersion = current.schemaVersion === 3 || incoming.schemaVersion === 3 ? 3 : 2;
   const knownAreas = new Set(result.areas.map(area => area.id));

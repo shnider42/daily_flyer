@@ -63,7 +63,9 @@ const retainedDrafts=new Map();
 const pendingEditors=new WeakMap();
 let editorStore=null, utilityEditorStore=null, editingTaskId=null;
 const teamService=new TeamService(TEAM_CONFIG,{storage,personalSettings:localStore.state.settings});
-const isShared=()=>store.kind==='shared';
+const isRemote=()=>store.kind==='shared';
+const isAccountBoard=()=>isRemote()&&store.workspace.kind==='personal';
+const isShared=()=>isRemote()&&!isAccountBoard();
 const currentDraft=()=>[...retainedDrafts.values()].find(draft=>draft.userId===teamService.user?.id);
 const recordVersion=(collection,id)=>store.versions?.[collection]?.[id]||0;
 let displayPreferences=readDisplayPreferences(storage);
@@ -97,6 +99,7 @@ const areaBadge = id => `<span class="area-label" data-area-id="${esc(id)}" titl
 const assigneeName = task => {const id=store.assignees?.[task.id];if(!id)return 'Unassigned';const member=store.members?.find(item=>item.userId===id);return member?.displayName||member?.email||'Former member';};
 const assignmentLine = task => isShared()?`<div class="task-assignee" title="${esc(assigneeName(task))}">${store.assignees?.[task.id]?'Assigned to ':''}${esc(assigneeName(task))}</div>`:'';
 const authorLabel = (taskId, field) => {
+  if(!isShared())return '';
   const userId=store.audit?.[taskId]?.[field];
   if(!userId)return '';
   const member=store.members?.find(item=>item.userId===userId);
@@ -122,7 +125,7 @@ function notify(message,{undo=false,error=false}={}){
 }
 function renderSaveStatus(){
   const el=$('#save-status');
-  const status=isShared()?describeSharedConnection(store,{saving:pendingSave,saveError:lastSaveError}):null;
+  const status=isRemote()?describeSharedConnection(store,{saving:pendingSave,saveError:lastSaveError}):null;
   const problem=status?status.saveError:lastSaveError||store.loadIssue;
   el.classList.toggle('error',Boolean(problem));
   el.classList.toggle('waiting',Boolean(status?.saveWaiting));
@@ -179,8 +182,8 @@ function renderNav(){
 function renderNotice(){
   let out='';
   if(store.hasPending&&!store.busy&&!pendingSave)out+=`<div class="notice error">${icon('info')}<div class="notice-copy"><strong>A save needs confirmation</strong><p>The reply did not arrive. Retry the original save before making another change.</p></div><button class="button small" data-action="retry-pending">Retry original save</button></div>`;
-  if(currentDraft())out+=`<div class="notice">${icon('note')}<div class="notice-copy"><strong>An unsaved team draft is kept in this tab</strong><p>Reopen its workspace to review the current record before saving. Keep this tab open until it is resolved.</p></div><button class="button small" data-action="restore-team-draft">Restore draft</button></div>`;
-  if(store.loadIssue&&!isShared())out+=`<div class="notice error">${icon('info')}<div class="notice-copy"><strong>Check your saved workspace</strong><p>${esc(store.loadIssue)}</p></div><button class="text-button" data-action="settings">Backup & restore</button></div>`;
+  if(currentDraft())out+=`<div class="notice">${icon('note')}<div class="notice-copy"><strong>An unsaved board draft is kept in this tab</strong><p>Reopen its workspace to review the current record before saving. Keep this tab open until it is resolved.</p></div><button class="button small" data-action="restore-team-draft">Restore draft</button></div>`;
+  if(store.loadIssue&&!isRemote())out+=`<div class="notice error">${icon('info')}<div class="notice-copy"><strong>Check your saved workspace</strong><p>${esc(store.loadIssue)}</p></div><button class="text-button" data-action="settings">Backup & restore</button></div>`;
   if(!store.state.settings.welcomeDismissed&&!store.state.tasks.length){out+=`<div class="notice">${icon('info')}<div class="notice-copy"><strong>Your workspace is ready.</strong><p>Add a task, paste a list, or import your prepared board. Nothing else to configure.</p></div><button class="text-button" data-action="import">Import board</button>${iconButton('close','dismiss-welcome','Dismiss introduction')}</div>`;}else if(!store.state.settings.welcomeDismissed){out+=`<div class="notice">${icon('info')}<div class="notice-copy"><strong>Your board is ready.</strong><p>Starter suggestions are editable. Pin a few to Today, or clear them and start with your own.</p></div><button class="text-button" data-action="clear-starters">Clear suggestions</button>${iconButton('close','dismiss-welcome','Dismiss introduction')}</div>`;}
   $('#notice-region').innerHTML=out;
 }
@@ -247,14 +250,14 @@ function renderProjects(){
 }
 function renderReview(){
   const all=activeTasks(), inbox=all.filter(t=>t.status==='inbox'),waiting=all.filter(t=>t.status==='waiting'),doing=all.filter(t=>t.status==='doing'),done=store.state.tasks.filter(t=>t.status==='done'&&!t.archived),focus=all.filter(t=>t.today),weekAgo=Date.now()-7*86400000,weekDone=done.filter(t=>t.completedAt&&Date.parse(t.completedAt)>=weekAgo);
-  return `<div class="content-pad"><div class="review-layout"><section class="review-main"><h2>Make a little room for the week.</h2><p>Clear the loose ends, check what is waiting, and choose the next few things. This is a checklist for reviewing your board, not a score.</p><div class="review-step"><span class="review-step-num">1</span><div><h3>Empty your head into Inbox</h3><p>${inbox.length} ${inbox.length===1?'task needs':'tasks need'} sorting. Move something to Next, Someday, or the archive.</p><button class="button small" data-view="inbox">Open Inbox</button></div></div><div class="review-step"><span class="review-step-num">2</span><div><h3>Check dates and people you are waiting on</h3><p>${waiting.length} ${waiting.length===1?'task is':'tasks are'} waiting. Add a follow-up date where a nudge would help.</p><button class="button small" data-view="upcoming">Review dates</button></div></div><div class="review-step"><span class="review-step-num">3</span><div><h3>Choose a manageable next step</h3><p>${doing.length} in progress. ${focus.length} pinned to Today. Choose what matters across your areas.</p><button class="button small" data-view="today">Choose your focus</button></div></div><div class="review-step"><span class="review-step-num">4</span><div><h3>Keep a copy of your work</h3><p>${isShared()?'Team work is saved to the shared workspace. Download a copy of its tasks, projects, areas, and assignments.':'Changes are saved on this browser. A downloaded backup can move them to another device or restore them later.'}</p><button class="button small" data-action="export">${icon('download')} Download backup</button></div></div><button class="button primary" data-action="finish-review">${icon('check')} Finish this review</button></section><aside class="review-aside"><h3>Your board, at a glance</h3><p>Counts describe what is on the board. They are not a measure of your day.</p>${store.state.areas.map(area=>`<div class="review-stat"><span>${areaBadge(area.id)} active tasks</span><strong>${all.filter(t=>t.area===area.id).length}</strong></div>`).join('')}<div class="review-stat"><span>Completed in 7 days</span><strong>${weekDone.length}</strong></div><div class="review-stat"><span>In Someday</span><strong>${store.state.tasks.filter(t=>!t.archived&&t.status==='someday').length}</strong></div><p>Last review: ${fullDate(store.state.settings.lastReviewAt)}<br>Last backup: ${fullDate(store.state.settings.lastBackupAt)}</p><button class="button small" data-action="archive-done" ${done.length?'':'disabled'}>Archive completed tasks</button></aside></div></div>`;
+  return `<div class="content-pad"><div class="review-layout"><section class="review-main"><h2>Make a little room for the week.</h2><p>Clear the loose ends, check what is waiting, and choose the next few things. This is a checklist for reviewing your board, not a score.</p><div class="review-step"><span class="review-step-num">1</span><div><h3>Empty your head into Inbox</h3><p>${inbox.length} ${inbox.length===1?'task needs':'tasks need'} sorting. Move something to Next, Someday, or the archive.</p><button class="button small" data-view="inbox">Open Inbox</button></div></div><div class="review-step"><span class="review-step-num">2</span><div><h3>Check dates and people you are waiting on</h3><p>${waiting.length} ${waiting.length===1?'task is':'tasks are'} waiting. Add a follow-up date where a nudge would help.</p><button class="button small" data-view="upcoming">Review dates</button></div></div><div class="review-step"><span class="review-step-num">3</span><div><h3>Choose a manageable next step</h3><p>${doing.length} in progress. ${focus.length} pinned to Today. Choose what matters across your areas.</p><button class="button small" data-view="today">Choose your focus</button></div></div><div class="review-step"><span class="review-step-num">4</span><div><h3>Keep a copy of your work</h3><p>${isAccountBoard()?'Your board is saved to your account. Download a backup of your tasks, projects, areas, and Today pins.':isShared()?'Team work is saved to the shared workspace. Download a copy of its tasks, projects, areas, and assignments.':'Changes are saved on this browser. A downloaded backup can move them to another device or restore them later.'}</p><button class="button small" data-action="export">${icon('download')} Download backup</button></div></div><button class="button primary" data-action="finish-review">${icon('check')} Finish this review</button></section><aside class="review-aside"><h3>Your board, at a glance</h3><p>Counts describe what is on the board. They are not a measure of your day.</p>${store.state.areas.map(area=>`<div class="review-stat"><span>${areaBadge(area.id)} active tasks</span><strong>${all.filter(t=>t.area===area.id).length}</strong></div>`).join('')}<div class="review-stat"><span>Completed in 7 days</span><strong>${weekDone.length}</strong></div><div class="review-stat"><span>In Someday</span><strong>${store.state.tasks.filter(t=>!t.archived&&t.status==='someday').length}</strong></div><p>Last review: ${fullDate(store.state.settings.lastReviewAt)}<br>Last backup: ${fullDate(store.state.settings.lastBackupAt)}</p><button class="button small" data-action="archive-done" ${done.length?'':'disabled'}>Archive completed tasks</button></aside></div></div>`;
 }
 function render({preserveInlineDraft=false}={}){
   lastRenderedDay=today();
   const quick=preserveInlineDraft&&$('#quick-title')?{value:$('#quick-title').value,area:$('#quick-capture select')?.value,id:$('#quick-capture').dataset.draftId,focused:document.activeElement===$('#quick-title')}:null;
   if(ui.area!=='all'&&!areaById(ui.area))ui.area='all';
   document.documentElement.dataset.theme=store.state.settings.theme;document.documentElement.dataset.density=store.state.settings.density;
-  const [baseTitle,baseDescription]=pageInfo[ui.view];const title=isShared()&&ui.view==='board'?store.workspace.name:baseTitle,description=isShared()&&ui.view==='board'?'Shared with this workspace’s members. Your Today shortlist stays personal.':baseDescription;$('#page-title').textContent=title;$('#page-description').textContent=description;$('#breadcrumb-view').textContent=title;
+  const [baseTitle,baseDescription]=pageInfo[ui.view];const title=isRemote()&&ui.view==='board'?(isAccountBoard()?'My Dayboard':store.workspace.name):baseTitle,description=isAccountBoard()&&ui.view==='board'?'Your private board, saved to your account and available in any browser.':isShared()&&ui.view==='board'?'Shared with this workspace’s members. Your Today shortlist stays personal.':baseDescription;$('#page-title').textContent=title;$('#page-description').textContent=description;$('#breadcrumb-view').textContent=title;
   $('#page-eyebrow').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}).toUpperCase();
   $('#theme-button').innerHTML=icon(store.state.settings.theme==='dark'?'sun':'moon');$('#theme-button').setAttribute('aria-label',`Switch to ${store.state.settings.theme==='dark'?'light':'dark'} mode`);
   renderNav();renderNotice();renderFocus();renderToolbar();
@@ -262,20 +265,20 @@ function render({preserveInlineDraft=false}={}){
   $('#workspace-content').innerHTML=content[ui.view]();
   applyAreaColors(store.state.areas,displayPreferences);
   if(quick&&$('#quick-title')){$('#quick-title').value=quick.value;$('#quick-capture').dataset.draftId=quick.id;if($$('#quick-capture select option').some(option=>option.value===quick.area))$('#quick-capture select').value=quick.area;if(quick.focused)$('#quick-title').focus();}
-  $('#workspace-footer').innerHTML=`<span>${isShared()?'Changes are shared with this workspace’s members.':'Changes stay on this browser.'} <button class="text-button" data-action="export">Download a backup</button></span><span class="footer-shortcuts"><span><kbd>N</kbd> new task</span><span><kbd>/</kbd> search</span><span><kbd>?</kbd> shortcuts</span></span>`;
-  $('.storage-note').textContent=isShared()?'Shared workspace · members only':'Local workspace · no cloud sync';
+  $('#workspace-footer').innerHTML=`<span>${isAccountBoard()?'Changes are saved to your private Dayboard.':isShared()?'Changes are shared with this workspace’s members.':'Changes stay on this browser.'} <button class="text-button" data-action="export">Download a backup</button></span><span class="footer-shortcuts"><span><kbd>N</kbd> new task</span><span><kbd>/</kbd> search</span><span><kbd>?</kbd> shortcuts</span></span>`;
+  $('.storage-note').textContent=isAccountBoard()?'Account board · only you':isShared()?'Shared workspace · members only':'Local copy · this browser only';
   for(const button of $$('.external-import-button'))button.hidden=isShared();
-  document.title=isShared()?`${store.workspace.name} — Dayboard`:'Dayboard — personal workspace';
+  document.title=isAccountBoard()?'My Dayboard — private account':isShared()?`${store.workspace.name} — Dayboard`:'Dayboard — this browser';
   renderSaveStatus();teamsUI?.refresh();
 }
 
 let confirmAction=null, openedTaskStamp=null, openedAreaSnapshot=null, openedProjectSnapshot=null, externalImporter=null;
 let openedTaskVersion=0,openedPinVersion=0,openedAreaVersion=0,openedProjectVersion=0;
 function openExternalImport(){
-  if(isShared()){notify('Open Personal to import from other tools, then copy selected work into this workspace.');return;}
+  if(isShared()){notify('Open This browser to import from other tools, then copy selected work into this shared workspace.');return;}
   if(document.querySelector('#utility-dialog').open)document.querySelector('#utility-dialog').close();
   document.body.classList.remove('sidebar-open');
-  externalImporter ||= createImportController({store:localStore,render,onImported:({area})=>{ui.area=area;setView('board');}});
+  externalImporter ||= createImportController({getStore:()=>store,render,onImported:({area})=>{ui.area=area;setView('board');}});
   externalImporter.open({area:selectedArea(),projectId:ui.project});
 }
 function taskSourceDetails(task){
@@ -425,14 +428,18 @@ function openAreaForm(id=null){
   $('#area-form').dataset.draftId=id||crypto.randomUUID();$('#utility-dialog').classList.add('areas-dialog');$('#area-name').focus();
 }
 function openSettings(){
-  const state=store.state,shared=isShared();
-  const locationCopy=shared
+  const state=store.state,shared=isShared(),account=isAccountBoard();
+  const locationCopy=account
+    ? 'This is My Dayboard, your private account board. Sign in with the same account in another browser to open it. Tasks, projects, areas, and Today pins are saved online; display choices remain specific to each browser.'
+    : shared
     ? `This is <strong>${esc(store.workspace.name)}</strong>, a shared workspace. Its members can read and edit its tasks, notes, projects, and areas. Your Today pins and display choices stay personal.`
-    : 'Tasks are saved on this device, in this browser. Opening Dayboard on another device starts a separate personal board. Personal task content stays in this browser until you explicitly copy or export it.';
-  const backupCopy=shared
+    : 'Tasks are saved on this device, in this browser. Open Account & boards to save it to your private account and use the same board in another browser. Nothing is uploaded until you review and confirm that step.';
+  const backupCopy=account
+    ? 'A JSON backup includes your tasks, projects, areas, and Today pins. Import merges with your account board; it never replaces the whole online board. This browser’s separate local copy remains available in Account & boards.'
+    : shared
     ? 'A downloaded copy includes board content and assignments. Import adds new copies; it does not replace the team’s existing work or invite members.'
     : 'Use a JSON backup to move your personal board between devices. Clearing browser data can remove it. Keep a backup somewhere you can find it.';
-  openUtility('Settings & backup',`<section class="settings-section"><h3>${shared?'Shared workspace':'Your personal workspace'}</h3><p>${locationCopy}</p><div class="settings-note"><p>${backupCopy}</p></div><div class="settings-actions"><button class="button primary" data-action="export">${icon('download')} Download backup</button><button class="button" data-action="import">${icon('upload')} ${shared?'Import as new work':'Import backup'}</button><button class="button" data-action="export-csv">Export CSV</button></div><p>Last backup download: <span id="settings-last-backup">${fullDate(state.settings.lastBackupAt)}</span><br>${state.tasks.length} tasks · ${state.projects.length} projects · ${state.areas.length} areas</p>${shared?'<button class="button" data-team-action="members">Members & invitations</button>':''}</section><section class="settings-section"><h3>Privacy &amp; data</h3><p>See what stays in this browser, what is shared with a team, who can access hosted data, and how to request deletion.</p><a class="button" href="./privacy.html" target="_blank" rel="noopener noreferrer">Read the privacy policy</a></section>${shared?'<section class="settings-section"><h3>Import from other tools</h3><p>Open Personal in Workspaces and use Import to review your files or pasted text. Then return to this shared workspace and choose Copy from personal board. You select and review the Areas before their contents are shared.</p><button class="button" data-team-action="workspaces">Open workspaces</button></section>':`<section class="settings-section"><h3>Import from other tools</h3><p>Review ClickUp CSV, Monday Excel, or selected text from Slack, Teams, and OneNote. Files and text are processed in this browser.</p><button class="button" data-action="import-work">Import work</button></section>`}<section class="settings-section"><h3>Display</h3><p>Choose your text size, spacing, contrast, area colors, and urgency badges.</p><button class="button" data-action="display">${icon('settings')} Open display settings</button><p class="field-hint">Your display choices do not change another member’s display.</p></section><section class="settings-section"><h3>Areas</h3><p>Rename your categories or add more. Customize their colors in Display.</p><button class="button" data-action="areas">Manage areas</button></section><section class="settings-section"><h3>Keep the board tidy</h3><p>Suggestions you have already changed are treated as your tasks.</p><div class="settings-actions"><button class="button" data-action="clear-starters">Clear untouched suggestions</button><button class="button" data-action="go-archive">Open archive</button></div><button class="text-button" data-action="reload-state">Reload saved workspace</button></section><section class="settings-section"><h3>A few useful controls</h3><p><kbd>N</kbd> new task · <kbd>/</kbd> search · <kbd>?</kbd> help<br>On desktop, drag a card between columns. On a phone, use the status menu at the bottom of each card.</p><p class="settings-note">Repeat creates the next task when you complete the current one. Due dates and follow-up dates appear in the board; they do not send notifications.</p></section>`);
+  openUtility('Settings & backup',`<section class="settings-section"><h3>${account?'My Dayboard · private account':shared?'Shared workspace':'This browser · local copy'}</h3><p>${locationCopy}</p><div class="settings-note"><p>${backupCopy}</p></div><div class="settings-actions"><button class="button primary" data-action="export">${icon('download')} Download backup</button><button class="button" data-action="import">${icon('upload')} ${shared?'Import as new work':'Import backup'}</button><button class="button" data-action="export-csv">Export CSV</button></div><p>Last backup download: <span id="settings-last-backup">${fullDate(state.settings.lastBackupAt)}</span><br>${state.tasks.length} tasks · ${state.projects.length} projects · ${state.areas.length} areas</p>${shared?'<button class="button" data-team-action="members">Members & invitations</button>':'<button class="button" data-team-action="workspaces">Account & boards</button>'}</section><section class="settings-section"><h3>Privacy &amp; data</h3><p>See what stays in this browser, what is shared with a team, who can access hosted data, and how to request deletion.</p><a class="button" href="./privacy.html" target="_blank" rel="noopener noreferrer">Read the privacy policy</a></section>${shared?'<section class="settings-section"><h3>Import from other tools</h3><p>Open This browser in Account & boards and use Import to review your files or pasted text. Then return to this shared workspace and choose Copy from this browser. You select and review the Areas before their contents are shared.</p><button class="button" data-team-action="workspaces">Open workspaces</button></section>':`<section class="settings-section"><h3>Import from other tools</h3><p>Review ClickUp CSV, Monday Excel, or selected text from Slack, Teams, and OneNote. Files and text are processed in this browser.</p><button class="button" data-action="import-work">Import work</button></section>`}<section class="settings-section"><h3>Display</h3><p>Choose your text size, spacing, contrast, area colors, and urgency badges.</p><button class="button" data-action="display">${icon('settings')} Open display settings</button><p class="field-hint">Reading and display choices stay specific to this browser.</p></section><section class="settings-section"><h3>Areas</h3><p>Rename your categories or add more. Customize their colors in Display.</p><button class="button" data-action="areas">Manage areas</button></section><section class="settings-section"><h3>Keep the board tidy</h3><p>Suggestions you have already changed are treated as your tasks.</p><div class="settings-actions"><button class="button" data-action="clear-starters">Clear untouched suggestions</button><button class="button" data-action="go-archive">Open archive</button></div><button class="text-button" data-action="reload-state">Reload saved workspace</button></section><section class="settings-section"><h3>A few useful controls</h3><p><kbd>N</kbd> new task · <kbd>/</kbd> search · <kbd>?</kbd> help<br>On desktop, drag a card between columns. On a phone, use the status menu at the bottom of each card.</p><p class="settings-note">Repeat creates the next task when you complete the current one. Due dates and follow-up dates appear in the board; they do not send notifications.</p></section>`);
 }
 function openCapture(){
   openUtility('Get it out of your head',`<p>One task per line. No formatting needed. Everything goes to Inbox.</p><textarea id="capture-text" class="list-paste" maxlength="30000" aria-label="Tasks to add, one per line" placeholder="Update the résumé summary\nBook an appointment\nReview one project idea"></textarea><div class="capture-controls"><select id="capture-area" aria-label="Default area for captured tasks">${selectOptions(areaEntries(),selectedArea())}</select><span class="capture-count" id="capture-count">0 tasks</span></div><p class="field-hint">Optional: add an area tag such as ${store.state.areas.slice(0,3).map(area=>`#${esc(areaCaptureTag(area,store.state.areas))}`).join(', ')} to a line to choose its area.</p>`,`<span class="spacer"></span><button class="button" data-action="close-utility">Cancel</button><button class="button primary" data-action="save-capture">Add to Inbox</button>`);setTimeout(()=>$('#capture-text').focus(),0);
@@ -442,7 +449,7 @@ function openProject(id=null){
   openedProjectSnapshot=id?JSON.stringify(p):null;openedProjectVersion=recordVersion('projects',id);
   openUtility(id?'Edit project':'Add a project',`<form id="project-form" data-project-id="${esc(id||'')}" data-draft-id="${esc(id||crypto.randomUUID())}"><div id="project-error"></div><div class="field"><label class="field-label" for="project-name">Project name</label><input id="project-name" name="name" value="${esc(p.name)}" maxlength="100" required placeholder="A project, a client, or a body of work"></div><div class="field"><label class="field-label" for="project-area">Area</label><select id="project-area" name="area">${selectOptions(areaEntries(),p.area)}</select></div><div class="field"><label class="field-label" for="project-url">Website or reference link</label><input id="project-url" name="url" type="url" maxlength="2048" value="${esc(p.url)}" placeholder="https://…"></div><div class="field"><label class="field-label" for="project-description">Context / where you left off</label><textarea id="project-description" name="description" maxlength="4000" rows="4">${esc(p.description)}</textarea></div></form>`,`<span class="spacer"></span><button class="button" data-action="close-utility">Cancel</button><button type="submit" form="project-form" class="button primary">Save project</button>`);setTimeout(()=>$('#project-name').focus(),0);
 }
-function openHelp(){openUtility('A small board, a simple routine',`<section class="settings-section"><h3>Capture → choose → finish</h3><p>Use Inbox for loose ends. Move something to Next when it is actionable. Put it In progress when you start, or Waiting when the next move belongs to someone else. Done keeps a record of what you finished.</p><p class="settings-note">Pin a few tasks to Today. It is a shortlist across your areas, independent of a task's status. Someday keeps ideas off the active board.</p></section><section class="settings-section"><h3>Keyboard shortcuts</h3><table class="shortcut-table"><tbody><tr><td>New task</td><td><kbd>N</kbd></td></tr><tr><td>Find a task</td><td><kbd>/</kbd></td></tr><tr><td>Save an open task</td><td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></td></tr><tr><td>Close a panel</td><td><kbd>Esc</kbd></td></tr><tr><td>Show this help</td><td><kbd>?</kbd></td></tr></tbody></table></section><section class="settings-section"><h3>Across devices</h3><p>${isShared()?'Sign in to the same account and open this shared workspace on another device. Saved changes are shared with its members. Your personal browser board remains separate.':'Download a JSON backup from Settings & backup, then import it on your other device. Merge keeps tasks from both boards; Replace restores the backup as a whole. Your personal board uses manual transfer.'}</p></section><section class="settings-section"><h3>On your phone</h3><p>Choose a column using the status tabs. Each card has a status menu, so dragging is never required. You can also use List view. In Safari, Share → Add to Home Screen gives the board its own icon.</p></section>`);}
+function openHelp(){openUtility('A small board, a simple routine',`<section class="settings-section"><h3>Capture → choose → finish</h3><p>Use Inbox for loose ends. Move something to Next when it is actionable. Put it In progress when you start, or Waiting when the next move belongs to someone else. Done keeps a record of what you finished.</p><p class="settings-note">Pin a few tasks to Today. It is a shortlist across your areas, independent of a task's status. Someday keeps ideas off the active board.</p></section><section class="settings-section"><h3>Keyboard shortcuts</h3><table class="shortcut-table"><tbody><tr><td>New task</td><td><kbd>N</kbd></td></tr><tr><td>Find a task</td><td><kbd>/</kbd></td></tr><tr><td>Save an open task</td><td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></td></tr><tr><td>Close a panel</td><td><kbd>Esc</kbd></td></tr><tr><td>Show this help</td><td><kbd>?</kbd></td></tr></tbody></table></section><section class="settings-section"><h3>Across devices</h3><p>${isAccountBoard()?'Sign in with the same account in another browser to open My Dayboard. Your saved tasks, projects, areas, and Today pins follow your account. Reading and display choices stay on each device.':isShared()?'Sign in to the same account and open this shared workspace on another device. Saved changes are shared with its members. Your personal board stays separate.':'Open Account & boards to save this browser’s board to your account. You can also download a JSON backup from Settings & backup and import it manually in another browser.'}</p></section><section class="settings-section"><h3>On your phone</h3><p>Choose a column using the status tabs. Each card has a status menu, so dragging is never required. You can also use List view. In Safari, Share → Add to Home Screen gives the board its own icon.</p></section>`);}
 
 function canSwitchWorkspace(){
   if(pendingSave||store.busy||store.hasPending){notify(store.hasPending?'Retry the original save before changing workspaces.':'Wait for the current save to finish.',{error:true});return false;}
@@ -465,10 +472,10 @@ function activateWorkspace(next,{forced=false}={}){
   ui={...ui,view:'board',area:'all',query:'',project:'',priority:'all',assignee:'all'};
   $('#search').value='';$('#toast').hidden=true;
   history.replaceState(null,'','#board');
-  if(isShared()){
+  if(isRemote()){
     unsubscribeStore=store.subscribe((changed,{type})=>{
       if(changed!==store)return;
-      if(type==='access-lost'){leaveUnavailableWorkspace(changed,'Your access to this workspace ended. Your personal board is open; any unfinished team draft is kept in this tab.');return;}
+      if(type==='access-lost'){leaveUnavailableWorkspace(changed,'Your access to this board ended. This browser’s local copy is open; any unfinished draft is kept in this tab.');return;}
       if(type==='state'||type==='preferences')render({preserveInlineDraft:true});
       else {renderSaveStatus();renderNotice();}
     });
@@ -542,6 +549,7 @@ function retainTeamDraft(target){
 function leaveUnavailableWorkspace(target,message){
   if(target!==store||target.kind!=='shared')return;
   retainTeamDraft(target);
+  externalImporter?.suspend();
   $('#utility-dialog').close();utilityDirty=false;
   activateWorkspace(localStore,{forced:true});
   notify(message,{error:true});
@@ -609,7 +617,7 @@ document.addEventListener('click',async event=>{
     'dismiss-welcome':()=>commit(state=>{state.settings.welcomeDismissed=true;},null,{undo:false}),
     'clear-starters':()=>{const count=store.state.tasks.filter(t=>t.starter).length;if(!count){notify('No untouched suggestions to clear.');return;}confirmDialog('Clear starter suggestions?',`Remove ${count} untouched starter suggestions. Tasks you have edited or moved will stay, and the project directory will stay. You can undo this.`,()=>commit(state=>{state.tasks=state.tasks.filter(t=>!t.starter);state.settings.welcomeDismissed=true;},'Starter suggestions cleared.'),'Clear suggestions');},
     theme:()=>commit(state=>{state.settings.theme=state.settings.theme==='dark'?'light':'dark';},null,{undo:false}),
-    undo:async()=>{if(!isShared()&&Number(button.dataset.revision)!==store.state.revision){notify('A newer change was saved. That undo is no longer available.');return;}await saveOperation(target=>target.undo(),'Last change undone.',{undo:false});},
+    undo:async()=>{if(!isRemote()&&Number(button.dataset.revision)!==store.state.revision){notify('A newer change was saved. That undo is no longer available.');return;}await saveOperation(target=>target.undo(),'Last change undone.',{undo:false});},
     'dismiss-toast':()=>{$('#toast').hidden=true;},
     export:exportBackup,
     'export-csv':()=>{download(`dayboard-tasks-${today()}.csv`,toCSV(store.state.tasks,store.state.areas),'text/csv;charset=utf-8');notify('CSV download started. Use a JSON backup to restore the full workspace.');},
@@ -617,10 +625,10 @@ document.addEventListener('click',async event=>{
     'confirm-import':async()=>{
       if(!pendingImport)return;
       if(utilityEditorStore!==store)throw new Error('The import destination changed. Choose the backup again.');
-      const mode=isShared()?'merge':$('input[name=import-mode]:checked')?.value||'merge';
+      const mode=isRemote()?'merge':$('input[name=import-mode]:checked')?.value||'merge';
       const text=pendingImport;
       const apply=async()=>{
-        const input=isShared()?text:JSON.stringify(readBoardBackup(text));
+        const input=isRemote()?text:JSON.stringify(readBoardBackup(text));
         if(await saveOperation(target=>target.importJSON(input,{mode}),isShared()?'Imported as new shared work.':'Backup imported.')){
           pendingImport=null;utilityDirty=false;$('#utility-dialog').close();
         }
@@ -635,7 +643,7 @@ document.addEventListener('click',async event=>{
     },
     'restore-team-draft':()=>restoreTeamDraft(),
     'refresh-shared':async()=>{
-      if(!isShared()||pendingSave||store.busy||store.hasPending)return;
+      if(!isRemote()||pendingSave||store.busy||store.hasPending)return;
       const target=store;
       try{await target.reload();}catch(error){if(store===target)notify(error.message||'Updates could not be checked. Your draft is still here.',{error:true});}
       if(store===target)renderSaveStatus();
@@ -735,7 +743,9 @@ $('#import-file').addEventListener('change',async event=>{
   if(file.size>8*1024*1024){notify('This backup is too large. The maximum is 8 MB.',{error:true});return;}
   try{
     const text=await file.text(),imported=readBoardBackup(text);pendingImport=text;
-    const modes=isShared()
+    const modes=isAccountBoard()
+      ? '<div class="settings-note"><p>Merge this backup into your private <strong>My Dayboard</strong>. Existing work stays in place. Matching tasks keep the newer version; no project is shared with anyone.</p></div>'
+      : isShared()
       ? `<div class="settings-note"><p>Add independent copies to <strong>${esc(store.workspace.name)}</strong>. Its members will be able to read the imported content. Current shared work stays in place; workspace membership is not imported. <a href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy &amp; data</a></p></div>`
       : '<label class="import-mode"><input type="radio" name="import-mode" value="merge" checked><span><strong>Merge with this board</strong><p>Keep your tasks and add the backup. For matching IDs, keep the newer task.</p></span></label><label class="import-mode"><input type="radio" name="import-mode" value="replace"><span><strong>Replace this board</strong><p>Restore all tasks, projects, areas, and settings from the backup.</p></span></label>';
     openUtility('Import a workspace backup',`<p>Review this file before changing your board.</p><div class="import-summary"><strong>${esc(file.name)}</strong><br>${imported.tasks.length} tasks · ${imported.projects.length} projects · ${imported.areas.length} areas</div>${modes}`,`<button class="button" data-action="export">Back up current board</button><span class="spacer"></span><button class="button primary" data-action="confirm-import">${isShared()?'Add to shared workspace':'Import backup'}</button>`);
@@ -769,7 +779,7 @@ window.addEventListener('storage',event=>{
     notify(store.loadIssue||'Board updated from another tab.',{error:Boolean(store.loadIssue)});
   }catch(error){notify(error.message,{error:true});}
 });
-window.addEventListener('beforeunload',event=>{if(dirty||externalImporter?.hasDraft()||utilityDirty||pendingSave||store.hasPending||retainedDrafts.size||$('#quick-title')?.value.trim()){event.preventDefault();event.returnValue='';}});
+window.addEventListener('beforeunload',event=>{if(dirty||externalImporter?.hasDraft()||utilityDirty||pendingSave||store.hasPending||teamService.hasPendingPersonalCreate||retainedDrafts.size||$('#quick-title')?.value.trim()){event.preventDefault();event.returnValue='';}});
 function refreshCalendarDay(){if(today()!==lastRenderedDay)render({preserveInlineDraft:true});}
 window.addEventListener('focus',refreshCalendarDay);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshCalendarDay();});
@@ -778,8 +788,8 @@ for(const el of $$('[data-icon]'))el.innerHTML=icon(el.dataset.icon);
 ui.view=views.includes(location.hash.slice(1))?location.hash.slice(1):'board';
 teamService.onAuthChange(({user})=>{
   if(user?.id!==teamService.user?.id)return;
-  if(isShared()&&store.userId!==user?.id){
-    leaveUnavailableWorkspace(store,'Your sign-in changed. Your personal board is open. Sign in with the original account to recover any unfinished team draft.');
+  if(isRemote()&&store.userId!==user?.id){
+    leaveUnavailableWorkspace(store,'Your sign-in changed. This browser’s local copy is open. Sign in with the original account to recover any unfinished board draft.');
   }else {renderNotice();teamsUI?.refresh();}
 });
 teamsUI=createTeamsUI({service:teamService,localStore,getStore:()=>store,onWorkspaceChange:next=>activateWorkspace(next),onBeforeSwitch:canSwitchWorkspace,openUtility,notify,esc,icon});
