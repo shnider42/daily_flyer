@@ -1,0 +1,73 @@
+/* Client presentation of Dayboard's shared cards. All rules stay inside the board. */
+.project-board { min-width:0; }
+.project-tools { display:flex; flex-wrap:wrap; align-items:end; gap:12px; padding:18px; border:1px solid var(--line); border-radius:var(--round); background:var(--paper); }
+.project-tools label { display:flex; flex-direction:column; gap:7px; min-width:135px; color:var(--muted); font-size:13px; }
+.project-tools input,.project-tools select { width:100%; min-height:40px; padding:9px 11px; border:1px solid var(--control-line); border-radius:7px; color:var(--ink); background:var(--control); }
+.project-tools .project-search { flex:1 1 220px; }
+.project-persona { align-self:end; }
+.project-summary { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:18px 2px 12px; color:var(--muted); font-size:13px; }
+.project-board .board-scroll { overflow-x:auto; padding-bottom:12px; }
+.project-board .board { display:grid; grid-template-columns:repeat(5,minmax(245px,1fr)); grid-auto-columns:minmax(245px,1fr); grid-auto-flow:column; gap:14px; min-width:1250px; align-items:start; }
+.project-board .column { padding:12px; background:var(--subtle); border:1px solid var(--line); border-radius:var(--round); min-height:230px; }
+.project-board .column.drag-over { outline:2px solid var(--focus-ring); outline-offset:-2px; }
+.project-board .column-header { margin:0; display:flex; align-items:center; gap:8px; font-size:15px; }
+.project-board .column-count { margin-left:auto; color:var(--muted); font-weight:500; font-size:13px; }
+.project-board .status-dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex-shrink:0; }
+.project-board .status-dot.next { background:#a9badc; }
+.project-board .status-dot.doing { background:#f4c786; }
+.project-board .status-dot.done { background:#a2cf9d; }
+.project-board .column-hint { min-height:35px; color:var(--muted); font-size:12px; line-height:1.45; margin:8px 0 12px; }
+.project-board .card-stack { display:flex; flex-direction:column; gap:12px; }
+.project-board .task-card { padding:15px; border:1px solid var(--line); border-radius:10px; background:var(--paper); min-width:0; }
+.project-board .task-card.is-quiet { opacity:.82; }
+.project-board .task-card.dragging { opacity:.45; }
+.project-board .task-title { border:0; background:none; padding:0; font-size:16px; line-height:1.4; font-weight:650; text-align:left; overflow-wrap:anywhere; width:100%; }
+.project-board .task-title:hover { text-decoration:underline; }
+.project-board .task-note { font-size:13px; line-height:1.5; color:var(--muted); overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.project-board .task-project { font-size:13px; color:var(--ink); margin-top:9px; overflow-wrap:anywhere; }
+.project-board .task-client { font-size:12px; color:var(--muted); margin-top:9px; overflow-wrap:anywhere; }
+.project-board .task-signals,.project-board .card-meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.project-board .area-label { display:none; }
+.project-board .urgency-badge,.project-board .tag { display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-size:11px; line-height:1.4; }
+.project-board .urgency-badge[data-urgency="overdue"] { color:var(--danger-ink); }
+.project-board .urgency-badge[data-urgency="today"],.project-board .tag.high { color:var(--gap-ink); }
+.project-board .urgency-badge[data-urgency="none"] { display:none; }
+.project-board .tag { border:1px solid var(--line); border-radius:5px; padding:3px 5px; }
+.project-board .tag svg,.project-board .urgency-badge svg { width:13px; height:13px; }
+.project-board .card-bottom { border-top:1px solid var(--line); margin-top:12px; padding-top:10px; display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+.project-board .issue-key { color:var(--muted); font-size:11px; }
+.project-board .card-status { width:100%; padding:7px 8px; border:1px solid var(--control-line); border-radius:5px; background:var(--control); color:var(--ink); font-size:12px; }
+.project-board .card-tools { display:flex; align-items:center; gap:4px; margin-left:auto; }
+.project-board .icon-button { border:0; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; padding:6px; background:none; color:var(--muted); text-decoration:none; }
+.project-board .icon-button:hover { background:var(--hover); color:var(--ink); }
+.project-board .pin.active { background:var(--badge); color:var(--badge-ink); }
+.project-board .column-add { display:flex; justify-content:center; align-items:center; gap:7px; width:100%; padding:12px 4px 3px; border:0; background:none; color:var(--muted); font-size:13px; }
+.project-board .column-empty { padding:23px 8px; display:flex; flex-direction:column; align-items:center; text-align:center; color:var(--muted); gap:8px; font-size:13px; }
+.project-board .column-empty p { margin:0; font-size:12px; line-height:1.5; }
+.project-board .column-empty strong { font-weight:500; }
+.project-board .mobile-status-tabs { display:none; }
+.project-attribution { color:var(--muted); font-size:12px; margin:12px 2px; }
+.project-archive { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); align-items:start; gap:15px; }
+.project-archive .card-tools,.project-archive .card-status { display:none; }
+.project-archive>div>.btn { margin-top:8px; }
+.project-manager-list { display:flex; flex-direction:column; gap:8px; margin-bottom:24px; }
+.project-manager-list .btn { justify-content:flex-start; overflow-wrap:anywhere; text-align:left; }
+@media(max-width:760px) {
+  .project-tools { padding:14px; gap:10px; }
+  .project-tools label { flex:1 1 130px; }
+  .project-tools .project-search { flex-basis:100%; }
+  .project-persona { width:100%; }
+  .project-persona select { max-width:100%; }
+  .project-summary>span:last-child { display:none; }
+  .project-board .board { display:block; min-width:0; }
+  .project-board .column { display:none; }
+  .project-board .column.mobile-active { display:block; }
+  .project-board .board-scroll { overflow:visible; }
+  .project-board .mobile-status-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .project-board .mobile-status-tabs button { border:1px solid var(--line); border-radius:6px; background:var(--paper); padding:9px 10px; font-size:12px; }
+  .project-board .mobile-status-tabs button.active { background:var(--badge); color:var(--badge-ink); border-color:var(--control-line); }
+  .project-board .mobile-status-tabs small { margin-left:6px; opacity:.8; }
+  .project-board .task-title { font-size:17px; }
+  .project-board .icon-button { width:38px; height:38px; }
+  .project-board .card-status { min-height:40px; font-size:14px; }
+}

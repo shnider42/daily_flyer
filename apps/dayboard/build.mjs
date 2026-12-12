@@ -3,6 +3,7 @@ import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {resolveTeamConfig} from './build-config.mjs';
+import {copyDayboardCore} from '../../shared/dayboard-core/build.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
 if(!existsSync(join(root,'node_modules','esbuild','package.json'))){
@@ -16,6 +17,7 @@ for(const script of readdirSync(join(root,'public')).filter(name=>/\.(?:m?js)$/.
 const tests=spawnSync(process.execPath,['--test',...readdirSync(join(root,'tests')).filter(f=>f.endsWith('.test.mjs')).map(f=>join(root,'tests',f))],{stdio:'inherit'});
 if(tests.status!==0)process.exit(tests.status||1);
 const out=join(root,'dist');rmSync(out,{recursive:true,force:true});mkdirSync(out,{recursive:true});cpSync(join(root,'public'),out,{recursive:true});
+const dayboardCore=copyDayboardCore(out);
 const {TEAM_CONFIG:sourceConfig}=await import('./public/team-config.mjs');
 const config=resolveTeamConfig(sourceConfig,process.env);
 const {enabled}=config, backendOrigin=config.url;
@@ -28,5 +30,5 @@ if(enabled){
 }
 const git=spawnSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'});
 const pkg=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
-writeFileSync(join(out,'build-info.json'),JSON.stringify({app:'Dayboard',version:pkg.version,commit:git.status===0?git.stdout.trim():null,teams:config.sharedEnabled?'configured':'disabled',personal:config.personalEnabled?'configured':'disabled',...(enabled?{hostingMode:config.hostingMode,authMode:config.authMode}:{})},null,2));
+writeFileSync(join(out,'build-info.json'),JSON.stringify({app:'Dayboard',version:pkg.version,dayboardCore,commit:git.status===0?git.stdout.trim():null,teams:config.sharedEnabled?'configured':'disabled',personal:config.personalEnabled?'configured':'disabled',...(enabled?{hostingMode:config.hostingMode,authMode:config.authMode}:{})},null,2));
 console.log(`Dayboard built in apps/dayboard/dist. Private account boards ${config.personalEnabled?'configured':'disabled'}; shared workspaces ${config.sharedEnabled?'configured':'disabled'}.`);

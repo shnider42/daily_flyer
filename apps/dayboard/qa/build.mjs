@@ -3,6 +3,7 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {build} from '../node_modules/esbuild/lib/main.js';
+import {copyDayboardCore} from '../../../shared/dayboard-core/build.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const source = join(root, '../public');
@@ -11,6 +12,7 @@ const personal = process.env.DAYBOARD_QA_PERSONAL === 'true';
 rmSync(output, {recursive: true, force: true});
 mkdirSync(output, {recursive: true});
 cpSync(source, output, {recursive: true});
+copyDayboardCore(output);
 cpSync(join(root, 'qa.css'), join(output, 'qa.css'));
 const config = {enabled:true,url:'https://dayboard-qa.invalid',publishableKey:'sb_publishable_synthetic_qa_no_backend',...(personal ? {personalEnabled:true,sharedEnabled:false,hostingMode:'shared-project',authMode:'password'} : {})};
 writeFileSync(join(output, 'team-config.mjs'), `export const TEAM_CONFIG = Object.freeze(${JSON.stringify(config)});\n`);

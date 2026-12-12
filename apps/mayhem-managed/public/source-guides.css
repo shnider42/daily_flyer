@@ -1,0 +1,75 @@
+.source-start { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 24px; overflow: hidden; }
+.source-start-heading { padding: 18px 20px 16px; }
+.source-start-heading h2 { font-size: 1.12rem; font-weight: 650; line-height: 1.35; }
+.source-start-heading > p { margin-top: 7px; color: var(--muted); font-size: .94rem; line-height: 1.5; }
+.source-start-heading strong { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.source-start-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.source-start-option { padding: 17px 18px; min-width: 0; }
+.source-start-option + .source-start-option { border-left: 1px solid var(--line); }
+.source-start-option h3 { display: flex; align-items: center; gap: 7px; font-size: 1rem; line-height: 1.4; font-weight: 650; }
+.source-start-option h3 > svg { color: var(--green); }
+.source-start-option p { color: var(--muted); font-size: .86rem; line-height: 1.55; margin-top: 8px; }
+.source-start-option p strong { color: var(--ink); font-weight: 500; }
+.source-start-option p > span { color: var(--green); margin-inline: 3px; }
+.source-start-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
+.source-start-actions .btn { font-size: .84rem; min-height: 44px; padding: 9px 11px; white-space: normal; text-align: center; }
+.source-start-actions .btn.primary { margin-top: 0; }
+.source-start-note { padding: 13px 20px 0; color: var(--muted); font-size: .84rem; line-height: 1.5; }
+.source-start-glossary { padding: 11px 20px 17px; }
+.source-start-glossary summary, .source-guide-more summary { cursor: pointer; color: var(--green); font-size: .88rem; line-height: 1.5; font-weight: 600; }
+.source-start-glossary summary:focus-visible, .source-guide-more summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; border-radius: 2px; }
+.source-start-glossary dl { display: grid; grid-template-columns: 160px minmax(0,1fr); gap: 10px 18px; margin: 16px 0 0; }
+.source-start-glossary dt { color: var(--ink); font-weight: 600; font-size: .86rem; line-height: 1.5; }
+.source-start-glossary dd { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.55; }
+.source-guide { border: 1px solid var(--line); border-radius: 8px; background: var(--subtle); padding: 16px; margin: 0 0 18px; overflow-wrap: anywhere; }
+.source-guide h3 { font-size: 1rem; line-height: 1.4; margin-bottom: 9px; }
+.source-guide-what { font-size: .94rem; line-height: 1.55; color: var(--ink); }
+.source-guide-essentials { margin: 14px 0 0; }
+.source-guide-essentials dt { font-size: .8rem; font-weight: 650; margin: 13px 0 5px; color: var(--muted); }
+.source-guide-essentials dd { margin: 0; font-size: .9rem; line-height: 1.55; }
+.source-guide-essentials ul { padding-left: 19px; margin: 0; }
+.source-guide-essentials li + li { margin-top: 4px; }
+.source-guide-destination { display: flex; align-items: center; gap: 6px; color: var(--green); font-size: .82rem; font-weight: 600; margin-top: 5px; }
+.source-guide-more { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.source-guide-steps { padding-left: 23px; margin: 14px 0; font-size: .9rem; line-height: 1.6; }
+.source-guide-steps li { padding-left: 3px; }
+.source-guide-steps li + li { margin-top: 9px; }
+.source-guide-input { border-left: 3px solid var(--line); padding-left: 11px; margin: 16px 0; }
+.source-guide-input strong { display: block; font-size: .8rem; line-height: 1.5; font-weight: 650; }
+.source-guide-input code { display: block; font-size: .81rem; white-space: pre-wrap; line-height: 1.6; margin-top: 5px; color: var(--ink); overflow-wrap: anywhere; }
+.source-guide-input p { font-size: .86rem; color: var(--muted); line-height: 1.5; margin-top: 6px; }
+.source-guide-terms { margin: 16px 0; }
+.source-guide-terms dt { font-size: .82rem; font-weight: 650; margin-top: 11px; }
+.source-guide-terms dd { font-size: .88rem; color: var(--muted); line-height: 1.55; margin: 5px 0 0; }
+.source-guide-note { font-size: .86rem; line-height: 1.55; color: var(--muted); margin: 13px 0 0; }
+.source-guide-docs { font-size: .83rem; margin-top: 12px; }
+.source-guide-sample { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--line); }
+.source-guide-sample p { font-size: .82rem; color: var(--muted); line-height: 1.5; max-width: 35ch; }
+.source-guide-sample .btn { font-size: .84rem; min-height: 44px; white-space: normal; flex-shrink: 0; }
+.source-guide--compact { padding: 13px 14px; }
+.source-guide--compact .source-guide-what { font-size: .89rem; }
+.source-guide--compact .source-guide-essentials { margin-top: 10px; }
+.source-guide--compact .source-guide-essentials dd { font-size: .87rem; }
+#importConfirm .formfoot { flex-wrap: wrap; }
+@media (max-width: 1100px) {
+  .source-start-options { grid-template-columns: 1fr; }
+  .source-start-option { display: grid; grid-template-columns: minmax(180px,1fr) minmax(220px,1fr); gap: 6px 20px; }
+  .source-start-option + .source-start-option { border-left: 0; border-top: 1px solid var(--line); }
+  .source-start-option p { margin-top: 0; }
+  .source-start-actions { grid-column: 2; grid-row: 1 / span 2; align-items: center; justify-content: flex-end; margin-top: 0; }
+}
+@media (max-width: 680px) {
+  .source-start-heading { padding: 16px; }
+  .source-start-option { display: block; padding: 15px 16px; }
+  .source-start-option p { margin-top: 6px; }
+  .source-start-actions { justify-content: flex-start; margin-top: 11px; }
+  .source-start-actions .btn { flex: 1; }
+  .source-start-note { padding-inline: 16px; }
+  .source-start-glossary { padding-inline: 16px; }
+  .source-start-glossary dl { grid-template-columns: 1fr; gap: 4px; }
+  .source-start-glossary dt:not(:first-child) { margin-top: 10px; }
+  .source-guide { padding: 14px; }
+  .source-guide-sample { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .source-guide-sample p { max-width: none; }
+  .source-guide-sample .btn { width: 100%; }
+}

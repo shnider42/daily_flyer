@@ -1,0 +1,51 @@
+name: Dayboard core consumer compatibility
+
+on:
+  push:
+    paths:
+      - 'shared/dayboard-core/**'
+      - 'apps/dayboard/**'
+      - 'apps/mayhem-managed/**'
+      - 'scripts/dayboard-*'
+      - '.github/workflows/dayboard-core-checks.yml'
+  pull_request:
+    paths:
+      - 'shared/dayboard-core/**'
+      - 'apps/dayboard/**'
+      - 'apps/mayhem-managed/**'
+      - 'scripts/dayboard-*'
+      - '.github/workflows/dayboard-core-checks.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dayboard-core-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compatibility:
+    name: Both consumers and shared core
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            apps/dayboard/package-lock.json
+            apps/mayhem-managed/package-lock.json
+      - name: Test, build and compare actual shared modules
+        run: node scripts/dayboard-verify.mjs --build --output "$RUNNER_TEMP/dayboard-compatibility.json"
+      - name: Preserve compatibility report
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dayboard-core-compatibility
+          path: ${{ runner.temp }}/dayboard-compatibility.json
+          retention-days: 14
+          if-no-files-found: error

@@ -6,6 +6,7 @@ import { TeamService, readBoardBackup } from './shared.mjs';
 import { TEAM_CONFIG } from './team-config.mjs';
 import { createTeamsUI } from './teams-ui.mjs';
 import { describeSharedConnection } from './connection-status.mjs';
+import { STATUS_NAMES, renderBoard as renderSharedBoard, renderUrgencyBadge as renderSharedUrgencyBadge } from './board-view.mjs';
 
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
@@ -15,9 +16,7 @@ const now = () => new Date().toISOString();
 const localDate = value => value ? new Date(`${value.slice(0,10)}T12:00:00`) : null;
 const dateLabel = value => { if(!value) return ''; if(value===today()) return 'Today'; return localDate(value).toLocaleDateString(undefined,{month:'short',day:'numeric'}); };
 const fullDate = value => value ? new Date(value).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'Never';
-const statusName = {inbox:'Inbox',next:'Next',doing:'In progress',waiting:'Waiting',done:'Done',someday:'Someday'};
-const statusList = Object.keys(statusName);
-const columnHints = {inbox:'Capture it. Sort it later.',next:'Ready when you are.',doing:'Keep this small.',waiting:'Give it a follow-up date.',done:'Finished means finished.'};
+const statusName = STATUS_NAMES;
 const iconPaths = {
   board:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16M5.5 8h1M11.5 8h1M17.5 8h1M5.5 12h1M11.5 12h1"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/>',
@@ -107,15 +106,8 @@ const authorLabel = (taskId, field) => {
 };
 const issueKey = task => `DB-${String(task.number).padStart(3,'0')}`;
 const dueValue = task => task.status==='waiting' ? [task.followUp,task.due].filter(Boolean).sort()[0]||'' : task.due;
-const urgencyBadge = task => {
-  const urgency=task.archived?'archived':task.status==='done'?'done':dueBucket(task,today());
-  const val=dueValue(task),followUp=task.status==='waiting'&&task.followUp===val;
-  const labels={overdue:followUp?'Follow-up overdue':'Overdue',today:followUp?'Follow up today':'Due today',soon:followUp?'Follow up soon':'Due soon',later:followUp?'Follow up later':'Later',none:'No date',done:'Done',archived:'Archived'};
-  const icons={overdue:'alert',today:'calendar',soon:'later',later:'calendar',none:'minus',done:'check',archived:'archive'};
-  const dated=val&&!['none','done','archived'].includes(urgency);
-  const description=`${labels[urgency]}${dated?` · ${followUp?'Follow-up':'Due'} ${val}`:''}${urgency==='soon'?' · Within 7 days':''}`;
-  return `<span class="urgency-badge" data-urgency="${urgency}" role="img" aria-label="${esc(description)}" title="${esc(description)}">${icon(icons[urgency])}<span class="urgency-label">${esc(labels[urgency])}</span>${dated&&urgency!=='today'?`<span class="urgency-date">${esc(dateLabel(val))}</span>`:''}</span>`;
-};
+const urgencyBadge = task => renderSharedUrgencyBadge(task,{today:today(),dateLabel,icon});
+const boardPresentation = () => ({icon,areaById,projectById,assignmentLine,issueKey,today:today(),dateLabel,mobileStatus:ui.mobileStatus});
 const taskSignals = task => `<div class="task-signals">${areaBadge(task.area)}${urgencyBadge(task)}</div>`;
 const quietTask = task => task.status==='done'||task.archived?' is-quiet':'';
 function notify(message,{undo=false,error=false}={}){
@@ -205,27 +197,11 @@ function renderToolbar(){
   if(ui.view==='board'){const count=filteredTasks().filter(t=>!t.archived&&t.status!=='someday').length;out+=`<span class="task-total">${count} tasks</span><div class="view-toggle" role="group" aria-label="Layout"><button class="icon-button ${ui.layout==='board'?'active':''}" data-layout="board" aria-label="Board layout" title="Board layout" aria-pressed="${ui.layout==='board'}">${icon('board')}</button><button class="icon-button ${ui.layout==='list'?'active':''}" data-layout="list" aria-label="List layout" title="List layout" aria-pressed="${ui.layout==='list'}">${icon('list')}</button></div>`;}
   el.innerHTML=out;
 }
-function taskCard(t){
-  const project=projectById(t.projectId);const checklist=t.checklist||[];
-  return `<article class="task-card area-surface${quietTask(t)} ${t.status==='done'?'done':''}" data-area-id="${esc(t.area)}" draggable="true" data-task-id="${esc(t.id)}" aria-label="${esc(t.title)}">
-    <button class="task-title" data-action="edit" data-id="${esc(t.id)}">${esc(t.title)}</button>
-    ${taskSignals(t)}
-    ${t.notes?`<p class="task-note">${esc(t.notes.replace(/^Starter suggestion\.?\s*:?\s*/i,''))}</p>`:''}
-    ${project?`<div class="task-project">${esc(project.name)}</div>`:''}
-    ${assignmentLine(t)}
-    <div class="card-meta">${t.priority==='high'?`<span class="tag high">${icon('flag')}High priority</span>`:t.priority==='low'?'<span class="tag low">Low priority</span>':''}${t.effort?`<span class="tag">${icon('later')}${t.effort}m</span>`:''}${checklist.length?`<span class="tag" title="Checklist progress">${icon('check')}${checklist.filter(c=>c.done).length}/${checklist.length}</span>`:''}${t.repeat!=='none'?`<span class="tag" title="Repeats ${esc(t.repeat)}">${icon('repeat')}</span>`:''}${t.starter?'<span class="tag suggestion">Suggestion</span>':''}</div>
-    <div class="card-bottom"><span class="issue-key">${issueKey(t)}</span><select class="card-status" data-status-id="${esc(t.id)}" aria-label="Status for ${esc(t.title)}">${taskOptions(t.status)}</select><div class="card-tools">${t.url&&safeUrl(t.url)?`<a class="icon-button" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener noreferrer" title="Open task link" aria-label="Open task link">${icon('external')}</a>`:''}<button class="icon-button pin ${t.today?'active':''}" data-action="pin" data-id="${esc(t.id)}" aria-pressed="${t.today}" aria-label="${t.today?'Remove from':'Pin to'} Today: ${esc(t.title)}" title="${t.today?'Remove from':'Pin to'} Today">${icon('pin')}</button>${iconButton(t.status==='done'?'review':'check',t.status==='done'?'reopen':'complete',t.status==='done'?'Reopen task':'Complete task',`data-id="${esc(t.id)}"`)}</div></div>
-  </article>`;
-}
 function emptyState(ico,title,copy,action='',button='') {return `<div class="empty-state">${icon(ico)}<h2>${esc(title)}</h2><p>${esc(copy)}</p>${action?`<button class="button" data-action="${action}">${esc(button)}</button>`:''}</div>`;}
 function renderBoard(){
   const tasks=filteredTasks().filter(t=>!t.archived&&t.status!=='someday');
   if(ui.layout==='list')return `<div class="content-pad">${renderList(tasks)}</div>`;
-  const columns=statusList.filter(s=>s!=='someday');
-  return `<div class="board-scroll"><div class="mobile-status-tabs" role="group" aria-label="Board column">${columns.map(s=>`<button data-mobile-status="${s}" class="${ui.mobileStatus===s?'active':''}" aria-pressed="${ui.mobileStatus===s}">${statusName[s]}<small>${tasks.filter(t=>t.status===s).length}</small></button>`).join('')}</div><div class="board">${columns.map(status=>{
-    const cards=tasks.filter(t=>t.status===status);const empty={inbox:['inbox','Nothing to sort','Add a thought, a task, or a loose end.'],next:['list','Room for a next step','Move something here when it is ready to act on.'],doing:['focus','One thing at a time','Move a task here when you actually start.'],waiting:['later','Nothing on hold','Waiting on a reply? Keep it here with a follow-up date.'],done:['check','Room for a finish','Completed tasks will show up here.']}[status];
-    return `<section class="column ${ui.mobileStatus===status?'mobile-active':''}" data-drop-status="${status}" aria-label="${statusName[status]}"><h2 class="column-header"><span class="status-dot ${status}"></span>${statusName[status]}<span class="column-count">${cards.length}</span>${iconButton('plus','new-task',`Add task to ${statusName[status]}`,`data-new-status="${status}"`)}</h2><p class="column-hint">${status==='doing'&&cards.length>3?'More than three active. Finish one before adding another.':columnHints[status]}</p><div class="card-stack">${cards.length?cards.map(taskCard).join(''):`<div class="column-empty">${icon(empty[0])}<strong>${empty[1]}</strong><p>${empty[2]}</p></div>`}</div><button class="column-add" data-action="new-task" data-new-status="${status}">${icon('plus')} Add task</button></section>`;
-  }).join('')}</div></div>`;
+  return renderSharedBoard(tasks,boardPresentation());
 }
 function taskRow(t){return `<div class="task-row area-surface${quietTask(t)}" data-area-id="${esc(t.area)}"><button class="complete-button ${t.status==='done'?'checked':''}" data-action="${t.status==='done'?'reopen':'complete'}" data-id="${esc(t.id)}" aria-label="${t.status==='done'?'Reopen':'Complete'} ${esc(t.title)}">${t.status==='done'?icon('check'):''}</button><div class="row-title"><button class="task-title" data-action="edit" data-id="${esc(t.id)}">${esc(t.title)}</button><div class="row-area-inline">${areaBadge(t.area)}</div><div class="row-subtitle">${issueKey(t)}${t.projectId?` · ${esc(projectById(t.projectId)?.name||'')}`:''}${t.priority==='high'?` · ${icon('flag')}High priority`:''}${t.starter?' · Starter suggestion':''}${t.archived?' · Archived':''}${isShared()?` · ${esc(assigneeName(t))}`:''}</div></div><div class="row-area">${areaBadge(t.area)}</div><div class="row-status">${t.archived?`<button class="button small" data-action="unarchive" data-id="${esc(t.id)}">Restore</button>`:`<select class="card-status" data-status-id="${esc(t.id)}" aria-label="Status for ${esc(t.title)}">${taskOptions(t.status)}</select>`}</div><div class="row-due">${urgencyBadge(t)}</div><button class="icon-button pin ${t.today?'active':''}" data-action="pin" data-id="${esc(t.id)}" aria-label="${t.today?'Unpin':'Pin'} ${esc(t.title)}" ${t.archived?'disabled':''}>${icon('pin')}</button></div>`;}
 function renderList(tasks,empty='No tasks here yet.',copy='Add a task, or adjust your filters.'){

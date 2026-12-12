@@ -1,0 +1,13 @@
+{
+  "name": "@daily-flyer/dayboard-core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared task rules, import readers, display preferences and board presentation for Dayboard and Mayhem Managed.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
