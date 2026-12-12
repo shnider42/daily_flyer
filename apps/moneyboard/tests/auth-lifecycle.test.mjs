@@ -7,13 +7,16 @@ import * as model from '../public/model.mjs';
 import * as ui from '../public/ui.mjs';
 import * as learning from '../public/learn.mjs';
 import {createMotion} from '../public/motion.mjs';
+import {containDialogFocus} from '../public/onboarding.mjs';
+import * as experience from '../public/experience.mjs';
+import * as experienceUi from '../public/experience-ui.mjs';
 import {accessView, authRequestError, canSendAccountEmail} from '../dist/access.mjs';
 
 function deferred() { let resolve, reject; const promise = new Promise((r, j) => {resolve = r; reject = j;}); return {promise, resolve, reject}; }
 function storage() { const values = new Map(); return {getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,String(v)), removeItem: k => values.delete(k)}; }
 const pause = () => new Promise(resolve => setTimeout(resolve, 10));
 
-async function harness() {
+async function harness({initialSignedIn=false,initializeWait=null,search=''}={}) {
   class Element {
     constructor() {this._html = ''; this._text = ''; this.handlers = {}; this.open = false; this.value = ''; this.dataset = {}; this.isConnected = true; this.classList = {add(){},remove(){},toggle(){},contains(){return false;}};}
     set innerHTML(value) {this._html = value; this._text = value.replace(/<[^>]+>/g,'');}
@@ -33,12 +36,12 @@ async function harness() {
   const node = selector => {if (!nodes.has(selector)) nodes.set(selector, new Element()); return nodes.get(selector);};
   const owner = {id: '00000000-0000-4000-8000-000000000001', email: 'private@example.com', email_confirmed_at: '2026-12-11T00:00:00Z', is_anonymous: false};
   const doc = model.blank('PRIVATE BUDGET OWNER'); doc.checking = 987654; doc.monthlyIncome = 222222;
-  let session = null;
-  const controls = {save: null, remove: null, signOut: null, savedDocument: null, emailReady: false, signIns: 0, signUps: 0, recoveries: 0, lastSubmit: null};
+  let session = initialSignedIn ? {user:owner} : null;
+  const controls = {save: null, remove: null, signOut: null, savedDocument: null, emailReady: false, signIns: 0, signUps: 0, recoveries: 0, lastSubmit: null, welcomeEligible: [], onboardingCancels: 0};
   const emit = (event, next) => {session = next; for (const cb of authCallbacks) cb(event,next);};
   const client = {auth: {
     onAuthStateChange(cb) {authCallbacks.add(cb); allAuthCallbacks.push(cb);return {data:{subscription:{unsubscribe(){authCallbacks.delete(cb);}}}};},
-    async initialize() {emit('INITIAL_SESSION',session);return {error:null};},
+    async initialize() {if(initializeWait)await initializeWait.promise;emit('INITIAL_SESSION',session);return {error:null};},
     async stopAutoRefresh() {},
     async signInWithPassword() {controls.signIns++;emit('SIGNED_IN',{user:owner});return {error:null};},
     async signUp() {controls.signUps++;return {data:{session:null},error:null};},
@@ -52,10 +55,10 @@ async function harness() {
   };
   const local = storage(), tab = storage();
   const context = {
-    ...model,...ui,...learning,createMotion,accessView,authRequestError,canSendAccountEmail:()=>controls.emailReady,
+    ...model,...ui,...learning,...experience,...experienceUi,createMotion,containDialogFocus,createOnboarding:()=>({maybeWelcome(options){controls.welcomeEligible.push(options.eligible);},cancel(){controls.onboardingCancels++;},afterRender(){},startTour(){},openWelcome(){}}),accessView,authRequestError,canSendAccountEmail:()=>controls.emailReady,
     accountClient: () => client, workspaceStore: () => remote,
     document: {querySelector: node, addEventListener(name,listener){handlers[name]=listener;}, documentElement:{dataset:{}},body:new Element(),createElement:()=>new Element()},
-    window: {addEventListener(){},scrollTo(){}}, location: {hash:'',origin:'https://moneyboard.test',pathname:'/'},
+    window: {addEventListener(){},scrollTo(){}}, location: {hash:'',search,origin:'https://moneyboard.test',pathname:'/'},
     localStorage: local,sessionStorage: tab,crypto:webcrypto,structuredClone,Blob,URL,
     FormData: class {constructor(form){this.entries=Object.entries(form.fields);} [Symbol.iterator](){return this.entries[Symbol.iterator]();}},
     setTimeout(fn,ms){const timer=setTimeout(fn,ms);timer.unref();return timer;},clearTimeout,console
@@ -146,4 +149,23 @@ test('pending email setup blocks provider requests even on programmatic submissi
   assert.equal(h.controls.recoveries,1);
   await h.click('sign-up');await h.submit('authSignup',{email:'new@example.com',password:'a-long-test-password'});
   assert.equal(h.controls.signUps,1);
+});
+
+
+test('welcome eligibility waits for resolved authentication and never becomes true for an existing signed-in session', async () => {
+  const wait=deferred();const h=await harness({initialSignedIn:true,initializeWait:wait});
+  assert.equal(h.controls.welcomeEligible.includes(true),false);
+  wait.resolve();await pause();await pause();
+  assert.equal(h.context.checkState().mode,'cloud');
+  assert.equal(h.controls.welcomeEligible.includes(true),false);
+  assert.ok(h.controls.onboardingCancels>0,'private workspace transition cancels first-visit UI');
+});
+
+test('welcome is eligible only after a signed-out initial session and is suppressed on email callbacks', async () => {
+  const wait=deferred();const h=await harness({initializeWait:wait});
+  assert.equal(h.controls.welcomeEligible.includes(true),false);
+  wait.resolve();await pause();
+  assert.equal(h.controls.welcomeEligible.at(-1),true);
+  const callback=await harness({search:'?code=confirmation-test-code'});
+  assert.equal(callback.controls.welcomeEligible.includes(true),false);
 });

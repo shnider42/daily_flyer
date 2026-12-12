@@ -1,0 +1,68 @@
+/* Experience changes density through disclosure, not smaller type or card insets. */
+.detail-section { min-width: 0; margin-top: 20px; }
+.stack > .detail-section { margin-top: 0; }
+.disclosure-summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; list-style: none; color: var(--ink); }
+.disclosure-summary::-webkit-details-marker { display: none; }
+.disclosure-summary strong { display: block; font-family: var(--display-font); font-size: 1.15rem; }
+.disclosure-summary small { display: block; margin-top: 5px; color: var(--muted); font-size: .81rem; }
+.disclosure-marker { flex: 0 0 24px; text-align: center; color: var(--accent-text); font-size: 1.55rem; line-height: 1; }
+.detail-section[open] > .disclosure-summary .disclosure-marker { transform: rotate(45deg); }
+.disclosure-body { padding-top: 16px; }
+.disclosure-body > .panel + .panel { margin-top: 0; }
+.experience-options { display: grid; gap: 12px; }
+.experience-option { display: grid; gap: 6px; width: 100%; text-align: left; border: 1px solid var(--control-line); background: var(--subtle); border-radius: 3px; padding: 14px 16px; }
+.experience-option:hover { background: var(--hover); }
+.experience-option.selected { border-color: var(--accent-line); background: var(--accent-soft); }
+.experience-option-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--accent-text); }
+.experience-option > span:not(:first-child) { font-size: .86rem; }
+.experience-option small { color: var(--muted); font-size: .75rem; }
+.experience-comparison { margin-top: 24px; }
+.experience-comparison caption { text-align: left; color: var(--muted); margin-bottom: 8px; }
+.experience-comparison table { min-width: 670px; }
+.experience-comparison td { min-width: 170px; white-space: normal; }
+.review-list, .assumption-list { margin: 0; padding: 0; }
+.review-list { list-style: none; }
+.review-list li { display: flex; justify-content: space-between; align-items: start; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.review-list li:first-child { padding-top: 0; }
+.review-list li:last-child { padding-bottom: 0; border: 0; }
+.review-list p { color: var(--muted); font-size: .81rem; margin-top: 4px; }
+.review-list strong { font-size: .9rem; }
+.assumption-list { padding-left: 20px; color: var(--muted); font-size: .82rem; }
+.assumption-list li + li { margin-top: 10px; }
+.plan-total { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; border-top: 1px solid var(--line); margin-top: 15px; padding-top: 13px; font-size: .87rem; }
+.plan-total strong { font-variant-numeric: tabular-nums; }
+.monthly-ledger { min-width: 560px; }
+.monthly-ledger td:not(:first-child) { font-variant-numeric: tabular-nums; }
+.ledger-legend button.legend-item { width: 100%; background: transparent; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; min-height: 44px; }
+.ledger-legend button.legend-item:hover { background: var(--hover); }
+.ledger-legend button.legend-item .legend-name { text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 4px; }
+.journal-summary { font-size: .76rem; }
+.journal-summary strong { color: var(--ink); }
+.learning-ledger > summary { padding: 0; }
+.learning-ledger[open] > summary { margin-bottom: 14px; }
+.experience-setting { grid-column: 1 / -1; }
+.experience-setting .experience-options { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.experience-help-button { font-size: .75rem; gap: 6px; }
+.help-actions { display: grid; gap: 12px; }
+.help-actions .btn { justify-content: flex-start; }
+:root[data-experience="expert"] .stack { gap: 20px; }
+:root[data-experience="expert"] .budget-table { min-width: 680px; }
+@media (max-width: 1020px) { .experience-setting .experience-options { grid-template-columns: 1fr; } }
+@media (max-width: 800px) {
+  .experience-help-button .icon { display: none; }
+  .topbar-tools { flex-wrap: wrap; justify-content: flex-end; }
+  .topbar-tools .account-label { display: none; }
+  .topbar-tools .account-short-label { display: inline; }
+  .topbar .breadcrumb { display: none; }
+  .topbar { flex-wrap: wrap; }
+  .topbar-tools { margin-left: auto; }
+}
+@media (min-width: 801px) { .account-short-label { display: none; } }
+@media (max-width: 400px) {
+  .topbar { column-gap: 4px; }
+  .topbar-tools { gap: 4px; }
+  .topbar-tools .btn { padding-inline: 8px; font-size: .73rem; }
+  .topbar-tools .icon-btn { width: 40px; min-width: 40px; }
+  .review-list li { flex-wrap: wrap; gap: 4px; }
+}
+@media print { .detail-section:not([open]) > .disclosure-body { display: block; } .disclosure-marker { display: none; } }

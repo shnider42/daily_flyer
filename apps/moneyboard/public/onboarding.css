@@ -1,0 +1,68 @@
+/* Reusable welcome / tour surfaces inherit the app's palette and card geometry. */
+body.onboarding-open { overflow: hidden; }
+.onboarding-modal { color: var(--ink); }
+.onboarding-welcome.card {
+  width: min(540px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: var(--card-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--paper);
+}
+.onboarding-welcome::backdrop { background: #06150e99; backdrop-filter: blur(1px); }
+.onboarding-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.onboarding-heading .icon-btn { flex: 0 0 auto; }
+.onboarding-modal h2 { font-size: clamp(1.45rem, 3vw, 1.85rem); line-height: 1.2; }
+.onboarding-modal h2:focus { outline: none; }
+.onboarding-intro { margin-top: 12px; color: var(--muted); font-size: .9rem; line-height: 1.6; }
+.onboarding-choices { display: grid; gap: 12px; margin-top: 22px; }
+.onboarding-choice { display: grid; grid-template-columns: 28px minmax(0, 1fr) 18px; align-items: center; gap: 12px; width: 100%; min-height: 82px; padding: 14px; text-align: left; border: 1px solid var(--control-line); border-radius: var(--round); background: var(--control); transition: background 150ms ease, border-color 150ms ease; }
+.onboarding-choice:hover { background: var(--hover); border-color: var(--accent-line); }
+.onboarding-choice strong { display: block; font-size: .95rem; line-height: 1.4; }
+.onboarding-choice small { display: block; margin-top: 4px; font-size: .78rem; color: var(--muted); line-height: 1.5; }
+.onboarding-choice-icon { color: var(--accent-text); }
+.onboarding-dismiss-hint { min-height: 2.8em; margin-top: 18px; font-size: .73rem; color: var(--faint); text-align: center; }
+.onboarding-tour {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
+}
+.onboarding-tour::backdrop { background: transparent; backdrop-filter: none; }
+.onboarding-tour.onboarding-no-target { background: #06150e99; }
+.onboarding-spotlight { position: fixed; z-index: 1; border: 2px solid var(--accent); border-radius: calc(var(--round) + 5px); box-shadow: 0 0 0 100vmax #06150e99; pointer-events: none; }
+.onboarding-coach.card { position: fixed; z-index: 2; bottom: 12px; right: auto; width: min(400px, calc(100% - 24px)); min-width: 0; max-height: calc(100dvh - 24px); padding: var(--card-inset); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--round); box-shadow: var(--shadow); background: var(--paper); }
+.onboarding-coach h2 { font-size: 1.4rem; }
+.onboarding-coach .onboarding-intro { font-size: .86rem; }
+.onboarding-progress { display: flex; gap: 6px; margin-top: 18px; }
+.onboarding-progress span { flex: 1; height: 3px; border-radius: 2px; background: var(--line); }
+.onboarding-progress span.current { background: var(--accent); }
+.onboarding-progress span.complete { background: var(--needs); }
+.onboarding-tour-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.onboarding-tour-actions > div { display: flex; gap: 8px; margin-left: auto; }
+.onboarding-tour-actions .btn { min-height: 44px; padding: 8px 12px; font-size: .8rem; }
+.onboarding-tour-actions > .text-btn { min-height: 44px; font-size: .78rem; }
+@media (max-width: 699px) {
+  .onboarding-coach.card { width: calc(100% - 24px); }
+  .onboarding-coach .onboarding-heading { margin-bottom: 8px; }
+  .onboarding-coach .onboarding-intro { margin-top: 8px; }
+  .onboarding-coach .onboarding-progress { margin-top: 12px; }
+  .onboarding-coach .onboarding-tour-actions { margin-top: 12px; }
+}
+@media (max-width: 360px) {
+  .onboarding-choice { grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 12px; }
+  .onboarding-choice > .icon { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-choice { transition: none; }
+}

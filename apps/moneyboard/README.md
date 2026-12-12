@@ -26,13 +26,29 @@ The primary address is **https://dfe-budgetboard.onrender.com/**. It deploys the
 
 Personal budgets remain in the same Supabase project and table; sign in with the same account at the new address. Browser-local examples, learning progress and preferences belong to their original hostname. To move a saved example, export it in Settings & data on the old host, then import it into the example at the new host and review the replacement confirmation. Select the display theme and experience again. No data, session, query string, recovery code or token fragment is automatically forwarded between hosts.
 
+## Welcome and quick tour
+
+The first confirmed signed-out visit shows a short welcome over the existing example. It offers **Sign in**, **Show me around**, and **Explore the example**. When account-email callbacks are enabled, the sign-in label also offers account creation. The current callback setup gate remains in force.
+
+Two separate clicks on the shaded background dismiss the welcome; the first click explains the second. A click inside the dialog resets that count. Close and Escape dismiss immediately. Dismissal is stored as `1` under `dfe.moneyboard.welcome.v1`, separate from the example, account session, and display preferences. If storage is unavailable the component remembers dismissal for the current page. A dismissal in another tab also closes the welcome. Existing signed-in sessions and email callback/recovery URLs do not show it; eligibility is checked only after authentication resolves.
+
+**Help** and **Settings & data → Getting started** replay the five-step tour. It points to live dashboard sections: available cash, upcoming bills, categories, the purchase check, and Experience. It has Back, Next, Done, Skip, Close and Escape controls. The tour never edits a budget, resets the example, or awards learning progress. Replaying from a private workspace guides that workspace without switching accounts or copying private data into the example. Auth and workspace transitions cancel onboarding and remove its DOM content.
+
+`public/onboarding.mjs` and `onboarding.css` form the reusable DFE component. The host supplies an eligibility decision, storage key, navigation callback, entry-choice callback, and step definitions. Targets can be selectors or functions for responsive alternatives. Dialog focus, live target positioning, reduced motion, and viewport changes stay within the component. No new external framework is required.
+
 ## Experience levels
 
-- **Simple:** three headline numbers, one next step, a three-stage setup, plain-language lessons, editable bills and categories.
-- **Moderate:** full overview with allocation and checking projection, category progress, bills, goals and contextual explanations.
-- **Expert:** detailed budget table, explicit calculation assumptions, debt amortization detail, the same data and learning progress.
+Experience is a device preference, not a second budget or a measure of financial ability. Simple is the first-time default; a returning user's saved choice is retained. Both the sidebar and the visible header control can switch levels. A comparison explains the differences before choosing, and keyboard focus stays with the chosen control.
 
-The level controls presentation only. It is a device preference, not a second budget or a measure of financial ability. The initial fictional example is Alex, age 23, at a clearly labeled December 11, 2026 snapshot. Income is $2,800 per month, $2,600 is assigned, and $200 is unassigned. The checking estimate is $420 minus $80 bills, $75 essentials, $25 transfers and a $200 cushion, leaving $40 before payday.
+- **Simple:** three headline cards, one prioritized next step, and upcoming bills. Allocation, savings, and the checking projection expand under **More of your overview**. Setup guides three steps; recent activity, goal timelines, calculation explanations and data tools remain available through clearly named disclosures.
+- **Moderate:** allocation, income percentages, checking projection, upcoming bills and the first savings goal are visible together. Suggested coaching and longer explanations are available on demand. Categories and recent activity remain expanded.
+- **Expert:** actionable review items replace the large coaching card. Monthly group and category tables separate planned, manually recorded, and remaining amounts. Calculation assumptions and per-goal timelines are visible, and the debt example's first twelve payment rows open by default. Optional coaching remains available.
+
+All levels retain spending, bills, goals, learning, scenarios, export/import, account and privacy tools. Allocation legends open category breakdowns. Debt schedules and goal timelines can be expanded without switching to Expert. Choosing a level changes neither financial data nor learning progress.
+
+Review items prioritize negative available cash, a passed payday, overdue unpaid bills, incomplete starting numbers, categories over plan, and monthly allocation differences. Example dates are checked against the fictional snapshot; private workspaces use the current date. A confirmed zero-income setup is valid. Income shares display a dash when no denominator exists, and values above 100% or negative remaining amounts stay visible.
+
+The initial fictional example is Alex, age 23, at a clearly labeled December 11, 2026 snapshot. Income is $2,800 per month, $2,600 is assigned, and $200 is unassigned. The checking estimate is $420 minus $80 bills, $75 essentials, $25 transfers and a $200 cushion, leaving $40 before payday. Unassigned monthly income is not available cash. Future-you allocations include extra debt payments and are not labeled a savings rate. Independently entered goal balances are not summed as total savings.
 
 ## Behavior and boundaries
 
@@ -92,6 +108,10 @@ Render static sites `dfe-budgetboard` (primary) and `dfe-moneyboard` (legacy): b
 
 ## Verification
 
-The build runs tests for cents arithmetic, budget validation, negative cash, bill idempotency, explicit snapshot/reserve treatment, goal/debt edge cases, unique XP, private owner isolation, unverified/anonymous rejection, managed-column restrictions and optimistic concurrency. Lifecycle tests cover private DOM erasure, obsolete auth events, delayed saves/deletes/imports, recovery-marker cleanup, and the email-setup gate while existing-account sign-in remains available.
+The build runs tests for cents arithmetic, budget validation, negative cash, bill idempotency, explicit snapshot/reserve treatment, goal/debt edge cases, unique XP, private owner isolation, unverified/anonymous rejection, managed-column restrictions and optimistic concurrency. Lifecycle tests cover private DOM erasure, obsolete auth events, delayed saves/deletes/imports, recovery-marker cleanup, the email-setup gate, and delayed authentication/returning-session welcome suppression. Experience tests cover review ordering, date boundaries, zero income, category overruns and immutable budget data.
 
 Browser checks cover the three levels, learning/scenario actions, spending/bill/goal entry, monthly rollover, and responsive layouts at 1440, 414 and 390 CSS pixels. The detailed budget table scrolls inside its container on small screens. Learning sources and their assumptions are shown inside the app.
+
+### Browser regression check
+
+Build the app, serve `apps/moneyboard/dist` locally, and run `tests/browser-onboarding.mjs` with Playwright installed. See the script header for its URL and browser executable settings. The script uses fictional fixtures and mocked authentication for deterministic account-state tests; it does not sign into a real account or write production data. It exercises the welcome choices/dismissal, the tour, experience data invariants, responsive widths, and shared card geometry.
