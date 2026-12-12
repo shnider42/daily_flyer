@@ -2,7 +2,7 @@
 
 ## Current boundary
 
-Release **1.7.0**, prepared on `feat/dayboard-personal-sync`, adds private cross-browser **My Dayboard** independently of shared teams. Code and migrations are ready for staged verification. Successful hosted password sign-in and production activation remain pending. Real-user migration and browser save/reopen are post-activation acceptance checks. **Shared teams remain disabled.** The public service retains its existing origin and browser storage key. **This browser** remains available without an account; signing in never uploads its content.
+Release **1.7.0**, prepared on `feat/dayboard-personal-sync`, adds private cross-browser **My Dayboard** independently of shared teams. Private release prerequisites are complete, including the user's December 12 report of a successful hosted account check. Deployment evidence is recorded in [PR 43](https://github.com/shnider42/daily_flyer/pull/43). Real-user migration and browser save/reopen remain post-activation acceptance checks. **Shared teams remain disabled.** The public service retains its existing origin and browser storage key. **This browser** remains available without an account; signing in never uploads its content.
 
 The dedicated Dayboard Supabase project is paused. Its restore attempt was refused because the account's two active Free-project slots are already occupied by MayhemManaged and SuggestionBox. The user explicitly approved using **MayhemManaged's existing backend for Dayboard, with separate boards and permissions, while staying on the Free plan**. Dayboard must not register its project-wide Before User Created hook on that shared project or change MayhemManaged's global Auth behavior. Existing verified accounts authenticate first. Dayboard permits one explicitly created private board for its owner and separately enforces organizer approval and membership for shared workspaces.
 
@@ -21,14 +21,15 @@ This document separates implemented protections from deployment evidence still r
 | Checks exercised | Read-only lookup; creation without organizer approval; original task/project/Area/settings/Today preservation; second empty-browser creation leaves saved content unchanged; exact-request receipts; independent edits; stale-record rejection; lost-response recovery; private invitation denial; owner and outsider direct-table denial; outsider snapshot/list/commit denial. |
 | Cleanup | A separate post-rollback query found **0 fixture users**, **0 Dayboard workspaces** and **0 organizer approvals**. Existing counts remained **1 Auth account**, **1 MayhemManaged workspace** and **0 Moneyboard budgets**. No current user's board was migrated. |
 | Anonymous public API | Private lookup through the public SDK returned HTTP **401**, SQLSTATE **42501**, and `data:null`. No private board was disclosed. |
-| Hosted password rejection | The production `TeamService` rejected invalid credentials with `invalid_credentials` and `signedIn:false`. No email or signup request was made. Successful password login remains unverified. |
+| Hosted password rejection | The production `TeamService` rejected invalid credentials with `invalid_credentials` and `signedIn:false`. No email or signup request was made. |
+| Successful existing-account check | On December 12 the user replied **“verified”** after being asked to report the checker's **Account connection verified** result. That success appears only after password sign-in, two independent private-board reads and sign-out. This is user-reported manual evidence, not an agent-observed login. |
 | Hosted advisers | No Dayboard warning or critical finding. Existing warnings were disabled leaked-password protection and the `mm_workspaces` RLS initplan finding. Private-table RLS-without-policy and unused-index/FK informational entries are expected for this design; no broad client policies were added. |
-| Remaining release evidence | Successful existing-account password login and sign-out, then private-only activation. The read-only checker does not create an empty actual-user board. |
+| Private-only activation | Sign-in prerequisite completed. Record the production deployment and live configuration/UI checks in PR 43; do not enable shared teams. The read-only checker did not create an empty actual-user board. |
 | Post-activation acceptance | Explicitly migrate the real board from its original browser or backup, then reopen and save from the second browser. This has not been performed. SQL role tests and independent-client tests do not establish real-user browser synchronization or Realtime. |
 
 Initial account creation is explicit and preserves the original browser record plus `dfe.dayboard.v1.before-account-v1.<account-id>`. The account has one owner-only board; invitations and extra members are rejected server-side. An already saved board always wins over a second browser's creation attempt. Private backup imports merge, and display/review preferences remain device-specific. The local original and the account board become independent copies; later edits on **This browser** do not automatically join account edits.
 
-For release, set only the private-account flags after the remaining evidence is recorded. Keep shared teams disabled. Shared organizer/invitation pilot gates below are separate and have not been declared complete by this private-board verification.
+For release, set only the private-account flags based on the recorded evidence. Keep shared teams disabled. Shared organizer/invitation pilot gates below are separate and have not been declared complete by this private-board verification.
 
 ## Historical shared-project checkpoint — December 11, 2026, 19:18 UTC
 
@@ -79,7 +80,7 @@ DAYBOARD_PERSONAL_ACCESS_VERIFIED=true
 DAYBOARD_PASSWORD_AUTH_VERIFIED=true
 ```
 
-A later shared-team release additionally requires `DAYBOARD_TEAMS_ENABLED=true` and `DAYBOARD_WORKSPACE_ACCESS_VERIFIED=true` after its separate hosted approval, membership, invitation and collaboration checks. The workspace-access attestation is not required for a private-only deployment. Set each flag only after its evidence is recorded; these manual attestations do not enforce server authorization. Production activation has not yet been recorded here.
+A later shared-team release additionally requires `DAYBOARD_TEAMS_ENABLED=true` and `DAYBOARD_WORKSPACE_ACCESS_VERIFIED=true` after its separate hosted approval, membership, invitation and collaboration checks. The workspace-access attestation is not required for a private-only deployment. Set each flag only after its evidence is recorded; these manual attestations do not enforce server authorization. See PR 43 for the production activation result.
 
 The dedicated defaults remain `hostingMode=dedicated` and `authMode=email-link`. Dedicated hosting still requires `DAYBOARD_AUTH_ADMISSION_VERIFIED=true`. Any email-link mode additionally requires a real `DAYBOARD_EMAIL_PROVIDER`, `DAYBOARD_SMTP_VERIFIED=true`, and `DAYBOARD_AUTH_CALLBACK_VERIFIED=true`. Password-only mode does not require SMTP and must not advertise sign-in emails, account registration, or password resets. An optional verified `DAYBOARD_ACCOUNT_APP_URL` provides an HTTPS link to the account application.
 
@@ -173,3 +174,11 @@ A JSON team export can recover content as new records, but it does not preserve 
 The corrected private QA fixture at `https://dfe-dayboard-account-check.onrender.com/ui/` passed browser checks on commit `b04138f802af5a047560139276000370a2b180d8`: existing account-board opening, confirmed task creation and Today pins, explicit first-upload review, and preservation of the separate local original. The initial browser check found a native timer receiver error; safe timer adapters and two strict regressions fixed it, and the full build now passes 199 tests. These are visibly synthetic UI results, separate from the 26 hosted database checks.
 
 The read-only account connection checker at `https://dfe-dayboard-account-check.onrender.com/` uses the production password client and private lookup RPC, then signs out. It cannot create or edit a board and does not persist its session. A successful existing-account login through that page remains the final activation check. No production release attestation has been set.
+
+## December 12 manual sign-in acceptance and release preflight
+
+After the account-help correction was deployed as `f4a8163ef72d84ed46bb509ba925912819f3e6a4`, the user reported **“verified”** in response to the instruction to report **Account connection verified**. The checker's success path requires successful existing-account password authentication, two private-board lookups and sign-out; it never creates, uploads or edits a board. This records the user's manual test report, without collecting credentials or claiming that the agent independently observed the signed-in session.
+
+The subsequent read-only preflight found the production branch still at `f0bc4290ad2f84b938e659ace117b0d43c46fe4f`, with the candidate four commits ahead and none behind. All 44 hosted Dayboard function signatures, security-definer flags and body hashes matched the previously verified baseline; the migration history was unchanged. Counts remained 1 Auth account, 1 MayhemManaged workspace, 0 Moneyboard budgets, 0 Dayboard boards and 0 organizer approvals. No user board has been migrated.
+
+These results clear private-only activation using the configured password mode and approved shared project. They do not declare shared-team, real-user migration, cross-browser save/reopen, Realtime or recovery acceptance complete. Deployment commit, status and live public UI checks are retained in PR 43.
