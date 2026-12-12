@@ -65,19 +65,54 @@ test('recording is bounded at every frame rate and shares only detached static c
   assert.ok(recorder.identities.size <= state.fielders.length);
 });
 
-test('new uniform details and low-spin seams survive replay without copying hidden wake forces',()=>{
+test('uniforms, nondefault player styles and low-spin seams survive actual recorded play without hidden wake forces',()=>{
   const game=new BaseballGame({seed:71,team:'queens',opponentTeam:'rivets',opponentPitcher:'knuckle',humanSides:[0,1]}),recorder=new ReplayRecorder();
+  game.state.batterIndex[0]=4;
   assert(game.command({type:'pitch',side:1,pitchType:'knuckleball',quality:.9,aim:{x:0,y:0}}));
+  const pitch=game.state.pitch;
+  // Use a visibly distinct new combination, not the resolver's neutral fallback.
+  const appearance=pitch.batter.appearance;
+  assert.deepEqual([appearance.bodyType,appearance.battingStance,appearance.swingStyle],['solid','wide','longArc']);
+  Object.assign(pitch,{target:{x:0,y:1,z:0},aimTarget:null,aiSwing:null,aiRead:null});
+  const beforeRecording=game.snapshot();
   recorder.observe(game.state);
+  assert.deepEqual(game.snapshot(),beforeRecording);
   const frame=recorder.frames.at(-1);
   assert.equal(frame.pitch.flutter.spinRps,game.state.pitch.flutter.spinRps);
   assert.deepEqual(Object.keys(frame.pitch.flutter),['spinRps']);
-  assert.deepEqual(frame.pitch.batter.appearance,game.state.pitch.batter.appearance);
+  assert.deepEqual(frame.pitch.batter.appearance,appearance);
+  assert.notEqual(frame.pitch.batter.appearance,appearance);
+  assert.ok(Object.isFrozen(frame.pitch.batter)&&Object.isFrozen(frame.pitch.batter.appearance));
   for(const person of frame.fielders){
     const original=game.state.fielders.find(p=>p.playerId===person.playerId);
     assert.deepEqual(person.appearance,original.appearance);
+    assert.notEqual(person.appearance,original.appearance);assert.ok(Object.isFrozen(person.appearance));
   }
-  assert(!JSON.stringify(frame).includes('knots'));
+  advance(game,recorder,state=>state.time>=state.pitch.contactAt-.01);
+  assert(game.command({type:'swing',side:0,aim:{x:0,y:0},time:game.state.time}));
+  advance(game,recorder,state=>state.phase==='live');
+  const running=recorder.frames.at(-1),runner=running.runners.find(person=>person.playerId===pitch.batter.id);
+  assert.ok(runner,'the same hitter must reach the baserunning representation');
+  assert.deepEqual(running.play.batter.appearance,appearance);
+  assert.deepEqual(runner.appearance,appearance);
+  assert.equal(running.play.batter.appearance,runner.appearance,'one runner identity is shared across render roles');
+  assert.equal(running.pitch.batter,frame.pitch.batter,'the original batting identity stays cached through contact');
+  advance(game,recorder,state=>state.phase==='result');
+  const clip=recorder.availableFor(game.state);assert.ok(clip);
+  const recordedBefore=JSON.stringify(clip);
+  pitch.batter.appearance={...appearance,swingStyle:'compact',bodyType:'lean'};
+  assert.equal(JSON.stringify(clip),recordedBefore,'live appearance changes must not rewrite recorded identities');
+  const beforePlayback=game.snapshot(),display=sampleReplay(clip,clip.duration/2);
+  assert.equal(display.pitch.batter.appearance.swingStyle,'longArc');
+  assert.throws(()=>{display.pitch.batter.appearance.swingStyle='level';},TypeError);
+  assert.deepEqual(game.snapshot(),beforePlayback);
+  assert.equal(JSON.stringify(clip),recordedBefore);
+  for(const recorded of clip.frames){
+    assert.deepEqual(Object.keys(recorded.pitch.flutter),['spinRps']);
+    assert.equal(recorded.pitch.batter.power,undefined);assert.equal(recorded.pitch.batter.contact,undefined);
+    assert.equal(recorded.pitch.aiRead,undefined);assert.equal(recorded.pitch.aiSwing,undefined);
+  }
+  assert(!recordedBefore.includes('knots'));
 });
 
 test('short online clock corrections replace predicted frames instead of breaking seek order', () => {
@@ -159,6 +194,8 @@ test('game home runs record actual exterior bounces and original batter through 
   assert.ok(clip.frames.some(frame => frame.homeRun?.lastImpact?.label === 'Outfield terrace roof'));
   assert.ok(clip.frames.some(frame => frame.homeRun?.active === false));
   assert.equal(clip.frames.at(-1).homeRun.batter.playerId, batter.id);
+  assert.deepEqual(clip.frames.at(-1).homeRun.batter.appearance,batter.appearance);
+  assert.ok(Object.isFrozen(clip.frames.at(-1).homeRun.batter.appearance));
   assert.equal(clip.frames.at(-1).homeRun.celebrationAllowed, true);
   assert.equal(clip.frames.at(-1).options.mode, 'exhibition');
 });

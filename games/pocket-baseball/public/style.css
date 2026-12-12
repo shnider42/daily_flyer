@@ -831,3 +831,294 @@ dialog{background:var(--ink-deep);color:var(--cream);border:1px solid rgba(238,2
 .graphics-close{position:absolute;top:6px;right:8px;display:grid;place-items:center;width:44px;min-height:44px;padding:10px;border:0;background:transparent;color:#e9e5d3}
 .graphics-close svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 @media(max-height:760px) and (orientation:portrait){.graphics-content{padding:17px 19px 16px}.graphics-content .dialog-eyebrow{margin-bottom:4px}.graphics-content h2{font-size:27px;margin-bottom:12px}.picture-setting+.picture-setting{margin-top:13px;padding-top:11px}.picture-setting p{margin-top:6px}.graphics-content .graphics-save-note{margin:12px 0 10px}}
+
+/* These wrappers preserve the existing phone layout; desktop gives them columns. */
+.home-intro,.setup-actions{display:contents}
+.desktop-aim-hint{display:none}
+
+/* Input choices and bindings use normal readable form controls on every device. */
+#input-dialog{width:820px;max-width:calc(100% - 28px);max-height:calc(100dvh - 32px);padding:0;overflow:auto;touch-action:pan-y}
+.input-shell{padding:24px 26px}
+.input-header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:22px}
+.input-header .dialog-eyebrow{font-size:12px;letter-spacing:1.1px;margin:0 0 7px}
+.input-header h2{font:400 32px/1.15 var(--display);margin:0}
+.input-header button{flex:0 0 auto;min-width:74px;min-height:44px;padding:10px 14px;border:1px solid #9aaa8c;background:#1d3b2d;color:var(--cream);font-size:13px;font-weight:700}
+.input-settings{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.input-settings label{font-size:14px;font-weight:700;color:#e4e8d7;line-height:1.4;letter-spacing:0}
+.input-settings select{min-height:44px;margin-top:7px;font-size:16px;padding:10px 28px 10px 11px}
+.input-note{font-size:14px;line-height:1.6;color:#cad7c1;margin:16px 0 20px}
+.key-settings{border-top:1px solid #72856b77;border-bottom:1px solid #72856b77;margin:18px 0;padding:0 0 4px}
+.key-settings>summary{padding:15px 0;min-height:48px;cursor:pointer;font-size:16px;font-weight:700;color:var(--cream)}
+.key-settings>summary:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.key-bindings{display:grid;grid-template-columns:1fr 1fr;gap:18px 26px;padding:4px 0 16px}
+.key-group{min-width:0}
+.key-group h3{margin:0 0 10px;color:#e7c993;font-size:12px;line-height:1.4;letter-spacing:.8px;text-transform:uppercase}
+.key-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid #53684e66;min-height:54px}
+.key-row>span{font-size:14px;line-height:1.4;color:#e2e7d7}
+.key-row>button{flex:0 0 auto;min-width:98px;max-width:58%;min-height:44px;padding:8px 10px;border:1px solid #8fa17b;background:#0f261d;color:#efe5c7;font:700 13px/1.35 var(--body);overflow-wrap:anywhere}
+.key-row>button[aria-pressed="true"],.key-row>button.is-listening{outline:2px solid var(--gold);outline-offset:2px;background:#3b422b;color:#ffe4ad}
+.input-shell #binding-status{min-height:24px;font-size:14px;line-height:1.5;color:#e9cb91;margin:12px 0}
+.input-shell #reset-bindings{min-height:44px;font-size:14px;margin-top:6px;padding:10px 14px}
+@media(max-width:600px){
+  .input-shell{padding:20px 17px}.input-header{gap:12px;margin-bottom:18px}.input-header h2{font-size:28px}
+  .input-header .dialog-eyebrow{font-size:11px}.input-settings,.key-bindings{grid-template-columns:1fr}
+  .input-settings{gap:14px}.key-bindings{gap:20px}.key-row>button{min-width:110px}
+}
+
+/* Mouse and keyboard layouts use the room on a desktop monitor. The app sets
+   desktop-mode from the selected input mode; touch layouts stay independent. */
+@media(min-width:901px){
+  #app.desktop-mode{
+    --desktop-edge:clamp(20px,1.4vw,36px);
+    --desktop-font:clamp(15px,.7vw,18px);
+    --desktop-small:clamp(12px,.6vw,15px);
+  }
+  #app.desktop-mode .home-screen{padding:24px clamp(24px,2vw,48px) 22px;gap:0;overflow-x:hidden}
+  #app.desktop-mode .home-masthead{flex:0 0 auto;min-height:24px;font-size:13px;letter-spacing:1.4px}
+  #app.desktop-mode .dfe-mark{font-size:17px}
+  #app.desktop-mode .venue-label{font-size:12px;letter-spacing:1px}
+  #app.desktop-mode .home-content{
+    display:grid;grid-template-columns:minmax(270px,.82fr) minmax(0,1.18fr);grid-template-rows:auto auto;
+    gap:20px clamp(24px,2vw,42px);align-items:start;align-content:center;
+    width:clamp(860px,65vw,1180px);max-width:100%;margin:auto 0;padding:24px 0 12px;
+  }
+  #app.desktop-mode .home-intro{display:block;grid-column:1;grid-row:1;min-width:0;padding-top:8px}
+  #app.desktop-mode .edition-line{font-size:var(--desktop-small);letter-spacing:1.2px;line-height:1.5;margin:0 0 16px}
+  #app.desktop-mode .edition-line span{padding:0 3px}
+  #app.desktop-mode h1{font-size:clamp(70px,4.3vw,112px);margin:0 0 24px;line-height:.96}
+  #app.desktop-mode .matchup{gap:10px;max-width:none;margin-bottom:18px;flex-wrap:nowrap}
+  #app.desktop-mode .club-mark{width:38px;height:43px;flex-basis:38px;font-size:30px}
+  #app.desktop-mode .matchup b{font-size:clamp(12px,.66vw,16px);line-height:1.45;letter-spacing:.3px}
+  #app.desktop-mode .matchup small{font-size:clamp(10px,.52vw,13px);letter-spacing:.3px;margin-top:4px}
+  #app.desktop-mode .matchup em{font-size:15px;padding:0 2px}
+  #app.desktop-mode .home-description{font-size:clamp(17px,.85vw,21px);line-height:1.55;margin:0 0 24px;max-width:390px}
+  #app.desktop-mode .park-field{display:grid;grid-template-columns:1fr;gap:9px;max-width:none;margin:0}
+  #app.desktop-mode .park-field label{font-size:var(--desktop-small);letter-spacing:.9px;color:#d9dfce}
+  #app.desktop-mode .park-field small{font-size:var(--desktop-small);line-height:1.55;white-space:pre-line;padding:0;color:#d6dfcb}
+  #app.desktop-mode .park-links{gap:16px;justify-content:flex-start}
+  #app.desktop-mode .park-links button{font-size:var(--desktop-small);min-height:36px;padding:5px 0}
+  #app.desktop-mode .setup{grid-column:2;grid-row:1;margin:0;padding:18px 20px;background:rgba(12,30,25,.90);border-top:2px solid #bc9b62;min-width:0}
+  #app.desktop-mode .setup label{font-size:var(--desktop-small);line-height:1.4;letter-spacing:.7px;color:#d7dfce}
+  #app.desktop-mode .setup-fields{grid-template-columns:.8fr 1.1fr 1.1fr;gap:10px}
+  #app.desktop-mode select{font-size:var(--desktop-font);line-height:1.3;min-height:44px;margin-top:6px;padding:10px 27px 10px 10px}
+  #app.desktop-mode .team-fields{gap:12px;margin-top:14px}
+  #app.desktop-mode .team-note{font-size:var(--desktop-small);line-height:1.45;margin:8px 0 11px;color:#cdd8c2}
+  #app.desktop-mode .pitcher-fields{gap:12px;margin-top:10px}
+  #app.desktop-mode .pitcher-fields small{font-size:var(--desktop-small);line-height:1.45;margin-top:7px;min-height:0;color:#cad6bd}
+  #app.desktop-mode .scouting-button{min-height:44px;margin-top:14px;padding:10px 12px;font-size:13px;letter-spacing:.4px;gap:14px}
+  #app.desktop-mode .scouting-button small{font-size:var(--desktop-small);line-height:1.4;letter-spacing:0}
+  #app.desktop-mode .setup-note{font-size:var(--desktop-small);line-height:1.45;margin:10px 0 12px;min-height:0}
+  #app.desktop-mode .setup-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #app.desktop-mode .setup-actions .play-button{grid-column:1 / -1;min-height:52px;padding:13px 15px;font-size:var(--desktop-font);letter-spacing:.7px}
+  #app.desktop-mode .setup-actions .practice-options{display:contents}
+  #app.desktop-mode .setup-actions .practice-button{min-height:44px;padding:10px 8px;margin:0;justify-content:center;font-size:var(--desktop-small);line-height:1.35;letter-spacing:.2px;text-align:center}
+  #app.desktop-mode .showdown-practice{min-height:44px;padding:8px 4px;font-size:var(--desktop-small);line-height:1.35;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px}
+  #app.desktop-mode .showdown-practice small{font-size:clamp(11px,.54vw,13px)}
+  #app.desktop-mode .friend-button{min-height:44px;padding:9px 10px;margin:0;font-size:var(--desktop-small);line-height:1.35;letter-spacing:.4px;flex-direction:column;justify-content:center;gap:3px}
+  #app.desktop-mode .friend-button small{font-size:clamp(11px,.54vw,14px)}
+  #app.desktop-mode .home-footer{grid-column:1 / -1;grid-row:2;gap:20px;margin:0;min-height:36px;align-items:center}
+  #app.desktop-mode .home-links{gap:10px 20px}
+  #app.desktop-mode .home-links .text-button{font-size:clamp(13px,.65vw,16px);min-height:36px}
+  #app.desktop-mode .home-footer .home-build{font-size:var(--desktop-small)}
+  #app.desktop-mode .home-build b{font-size:inherit}
+  #app.desktop-mode #home-update{grid-column:1 / -1;font-size:14px;text-align:left}
+  #app.desktop-mode .park-caption{right:var(--desktop-edge);bottom:24px;font-size:13px;letter-spacing:1px;max-width:calc(100% - 1230px)}
+  #app.desktop-mode .park-caption small{font-size:11px;letter-spacing:.7px;line-height:1.4}
+
+  /* Score and context are readable without occupying the center of play. */
+  #app.desktop-mode .scorebug,#app.desktop-mode .practicebug{top:var(--desktop-edge);left:var(--desktop-edge);width:clamp(284px,17vw,340px);display:block}
+  #app.desktop-mode .score-heading{padding:9px 12px;min-height:29px;font-size:clamp(10px,.55vw,13px);letter-spacing:.8px}
+  #app.desktop-mode .score-team{min-height:39px;padding:0 12px;gap:9px}
+  #app.desktop-mode .score-team b{font-size:clamp(15px,.8vw,19px);letter-spacing:.6px}
+  #app.desktop-mode .team-name{display:inline;font-size:clamp(11px,.6vw,14px);letter-spacing:.6px}
+  #app.desktop-mode .score-team strong{font-size:clamp(24px,1.2vw,30px);min-width:28px}
+  #app.desktop-mode .count-row{height:39px;padding:0 13px;gap:9px}
+  #app.desktop-mode .count-row b{font-size:18px}
+  #app.desktop-mode .count-row small{font-size:10px;letter-spacing:.5px}
+  #app.desktop-mode .outs i{width:8px;height:8px}
+  #app.desktop-mode .base-diamond{transform:scale(1.15);transform-origin:right center;margin-right:4px}
+  #app.desktop-mode .practice-totals{padding:14px 10px}
+  #app.desktop-mode .practice-totals strong{font-size:30px}
+  #app.desktop-mode .practice-totals small{font-size:11px;letter-spacing:.6px}
+  #app.desktop-mode .game-tools{top:var(--desktop-edge);right:var(--desktop-edge);gap:8px}
+  #app.desktop-mode .tool-button{width:44px;height:44px;min-height:44px;padding:11px}
+  #app.desktop-mode .help-button{padding:5px;font-size:25px}
+  #app.desktop-mode .role-banner{top:calc(var(--desktop-edge) + 2px);max-width:calc(100% - 700px);white-space:normal;line-height:1.35}
+  #app.desktop-mode .role-banner b{font-size:clamp(14px,.75vw,18px);letter-spacing:1.3px}
+  #app.desktop-mode .role-banner span{font-size:clamp(12px,.65vw,16px);line-height:1.4;margin-top:5px}
+  #app.desktop-mode .role-banner #batter-style{font-size:var(--desktop-small);color:#e3c98f;margin-top:4px}
+  #app.desktop-mode:is([data-phase="windup"],[data-phase="pitch"],[data-phase="live"]) #batter-style{display:none}
+  #app.desktop-mode .pitch-readout{left:var(--desktop-edge);top:calc(var(--desktop-edge) + 163px);gap:9px}
+  #app.desktop-mode .pitch-readout b{font-size:13px;letter-spacing:.6px}
+  #app.desktop-mode .pitch-readout span{font-size:16px}
+  #app.desktop-mode .connection-strip{top:calc(var(--desktop-edge) + 82px);font-size:12px;padding:7px 10px;max-width:calc(100% - 720px)}
+  #app.desktop-mode .connection-strip b{font-size:11px}
+  #app.desktop-mode .status-tip{top:auto;bottom:calc(var(--desktop-edge) + 176px);left:var(--desktop-edge);transform:none;text-align:left;width:284px;max-width:284px;padding:10px 12px;background:rgba(12,31,27,.72)}
+  #app.desktop-mode .status-tip b{font-size:12px;letter-spacing:.7px}
+  #app.desktop-mode .status-tip span{font-size:13px;line-height:1.5;margin-top:5px}
+  #app.desktop-mode.has-preplay .status-tip,#app.desktop-mode:is([data-phase="windup"],[data-phase="pitch"]) .status-tip{display:none}
+  #app.desktop-mode.is-live .status-tip{bottom:var(--desktop-edge);top:auto;left:var(--desktop-edge);width:310px;max-width:310px}
+
+  /* One lower action row replaces touch circles and the permanent aim pad. */
+  #app.desktop-mode .game-ui .controls{left:var(--desktop-edge);right:var(--desktop-edge);bottom:var(--desktop-edge);height:66px;align-items:flex-end}
+  #app.desktop-mode.field-mouse-aim .aim-control,#app.desktop-mode #pitch-picker-toggle{display:none!important}
+  #app.desktop-mode.field-mouse-aim.is-playing:is([data-phase="ready"],[data-phase="windup"],[data-phase="pitch"]) #ballpark{cursor:crosshair}
+  #app.desktop-mode.pad-mouse-aim .aim-control{position:absolute;left:0;bottom:0;display:block;text-align:center}
+  #app.desktop-mode.pad-mouse-aim .aim-pad{width:100px;height:100px}
+  #app.desktop-mode.pad-mouse-aim .control-label{font-size:11px;letter-spacing:.8px}
+  #app.desktop-mode.pad-mouse-aim .keyboard-hint{display:block;font-size:10px;letter-spacing:.6px}
+  #app.desktop-mode .desktop-aim-hint{display:block;position:absolute;left:0;bottom:0;width:250px;max-width:24vw;padding:10px 12px;border-left:2px solid #a9b997;background:rgba(12,31,27,.78);pointer-events:none}
+  #app.desktop-mode .desktop-aim-hint b{display:block;font-size:var(--desktop-font);line-height:1.35;color:#eee8d8}
+  #app.desktop-mode .desktop-aim-hint span{display:block;font-size:var(--desktop-small);line-height:1.5;color:#cfdbc4;margin-top:4px}
+  #app.desktop-mode.pad-mouse-aim .desktop-aim-hint{left:118px;width:230px;max-width:none}
+  #app.desktop-mode .action-area{position:absolute;right:0;bottom:0;padding:0;gap:8px;align-items:stretch}
+  #app.desktop-mode .secondary-swings{flex-direction:row;gap:8px;align-items:stretch}
+  #app.desktop-mode .action-button{width:132px;height:58px;min-height:58px;border-radius:3px;border-width:1px;box-shadow:none;gap:5px;padding:8px 12px}
+  #app.desktop-mode .action-button b{font-size:17px;letter-spacing:.5px}
+  #app.desktop-mode .action-button small{display:block;font-size:11px;letter-spacing:.5px;line-height:1.2}
+  #app.desktop-mode .secondary-swings .power-button,#app.desktop-mode .bunt-button{width:80px;height:58px;min-height:58px;border-radius:3px;padding:8px 5px;gap:5px;margin:0}
+  #app.desktop-mode .secondary-swings b{font-size:13px;letter-spacing:.3px}
+  #app.desktop-mode .secondary-swings small{display:block;font-size:11px;color:#d6dfca;letter-spacing:.3px}
+  #app.desktop-mode .bunt-warning{width:300px;font-size:11px;line-height:1.4;letter-spacing:.3px;bottom:calc(100% + 9px)}
+  #app.desktop-mode #pitch-selection{left:50%;right:auto;bottom:0;transform:translateX(-50%);width:min(580px,calc(100vw - 600px));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-height:none;overflow:visible;padding:0;border:0;background:none}
+  #app.desktop-mode #pitch-selection button{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:58px;padding:20px 8px 8px;border-radius:3px;font-size:12px;letter-spacing:.15px;text-align:center;line-height:1.3;background:rgba(12,31,27,.93)}
+  #app.desktop-mode #pitch-selection button.selected{border-width:2px;padding:19px 7px 7px;color:#f2d494;background:rgba(44,55,34,.96)}
+  #app.desktop-mode #pitch-selection button span{overflow-wrap:anywhere}
+  #app.desktop-mode #pitch-selection small{display:block;position:absolute;top:5px;left:6px;float:none;min-width:17px;padding:1px 3px;border:1px solid #a3ad8c77;border-radius:2px;opacity:1;font-size:10px;line-height:1.2;color:#e5e4cf}
+  #app.desktop-mode #pitch-meter{left:50%;right:auto;bottom:90px;transform:translateX(-50%);width:min(460px,calc(100vw - 600px));text-align:center}
+  #app.desktop-mode .meter-track{height:12px}
+  #app.desktop-mode .meter-sweet{height:12px}
+  #app.desktop-mode .meter-track>i:last-child{height:18px;width:4px;top:-4px}
+  #app.desktop-mode #pitch-meter>span{font-size:13px;letter-spacing:.5px;line-height:1.4;margin-top:9px}
+  #app.desktop-mode .timing-cue{left:50%;right:auto;bottom:calc(var(--desktop-edge) + 103px);transform:translateX(-50%);width:230px;text-align:center}
+  #app.desktop-mode .timing-track{height:7px}
+  #app.desktop-mode .timing-sweet{height:7px}
+  #app.desktop-mode #timing-marker{height:15px;width:4px}
+  #app.desktop-mode .timing-cue>span{font-size:12px;letter-spacing:.6px;margin-top:8px}
+  #app.desktop-mode #defensive-tactics{right:0;bottom:78px;width:230px;left:auto;background:rgba(12,31,27,.94)}
+  #app.desktop-mode #defensive-tactics summary{min-height:44px;padding:10px 12px;font-size:12px;letter-spacing:.5px}
+  #app.desktop-mode #tactics-summary{display:inline;font-size:12px}
+  #app.desktop-mode .tactics-content{position:absolute;right:-1px;bottom:calc(100% + 8px);width:290px;max-height:45vh;overflow:auto;padding:12px;background:#122d24;border:1px solid #97a08780}
+  #app.desktop-mode .tactics-content label{font-size:12px;letter-spacing:.5px}
+  #app.desktop-mode .tactics-content p{font-size:13px;line-height:1.5}
+  #app.desktop-mode #pitchout-button{min-height:44px;font-size:13px}
+  #app.desktop-mode #pitchout-button small{display:inline;font-size:11px}
+  #app.desktop-mode .preplay-controls{top:auto;bottom:calc(var(--desktop-edge) + 109px);left:var(--desktop-edge);transform:none;width:300px;max-width:none;padding:12px;z-index:7}
+  #app.desktop-mode #preplay-toolbar{display:none}
+  #app.desktop-mode #preplay-body{display:block;position:static;max-height:none;overflow:visible;padding:0;border:0;background:none;width:auto}
+  #app.desktop-mode .preplay-heading{font-size:12px;letter-spacing:.4px;margin-bottom:9px}
+  #app.desktop-mode .preplay-heading>span{font-size:11px}
+  #app.desktop-mode .preplay-controls .runner-picker button{min-height:36px;font-size:11px;padding:7px}
+  #app.desktop-mode .lead-actions button,#app.desktop-mode .pickoff-actions button{min-height:44px;font-size:11px;padding:8px 5px}
+  #app.desktop-mode .lead-actions small{display:inline;font-size:10px}
+  #app.desktop-mode .preplay-controls .live-control-hint{font-size:12px;line-height:1.4;margin-top:9px}
+  #app.desktop-mode.pad-mouse-aim .preplay-controls{bottom:calc(var(--desktop-edge) + 157px)}
+
+  /* Destination and throw choices form short desktop bars with visible keys. */
+  #app.desktop-mode .live-panel{right:var(--desktop-edge);bottom:var(--desktop-edge);padding:13px 15px 12px;box-shadow:none}
+  #app.desktop-mode .field-controls{width:390px}
+  #app.desktop-mode .live-panel-heading{font-size:13px;letter-spacing:.5px;margin-bottom:10px}
+  #app.desktop-mode .live-panel-heading>b{font-size:13px}
+  #app.desktop-mode .live-panel-heading>span{font-size:12px;line-height:1.4;letter-spacing:.2px}
+  #app.desktop-mode .throw-diamond{grid-template-columns:repeat(4,1fr);grid-template-rows:48px;gap:7px}
+  #app.desktop-mode .throw-diamond:before{display:none}
+  #app.desktop-mode .throw-diamond button{grid-row:1;min-height:48px;gap:8px}
+  #app.desktop-mode .throw-diamond [data-throw="1"]{grid-column:1}
+  #app.desktop-mode .throw-diamond [data-throw="2"]{grid-column:2}
+  #app.desktop-mode .throw-diamond [data-throw="3"]{grid-column:3}
+  #app.desktop-mode .throw-diamond [data-throw="4"]{grid-column:4}
+  #app.desktop-mode .throw-diamond button b{font-size:14px}
+  #app.desktop-mode .throw-diamond button small{display:inline;font-size:11px;border:1px solid #a3ad8c77;padding:2px 4px}
+  #app.desktop-mode .live-control-hint{font-size:12px;line-height:1.45;margin-top:9px}
+  #app.desktop-mode .runner-controls{width:510px}
+  #app.desktop-mode .runner-picker{gap:6px;margin-bottom:8px}
+  #app.desktop-mode .runner-picker button{min-height:36px;font-size:11px;line-height:1.3;padding:7px 8px;letter-spacing:.2px}
+  #app.desktop-mode .runner-summary{margin-bottom:10px}
+  #app.desktop-mode .runner-summary b{font-size:15px}
+  #app.desktop-mode .runner-summary span{font-size:13px}
+  #app.desktop-mode .runner-summary p{font-size:13px;margin-top:5px}
+  #app.desktop-mode .runner-decisions{grid-template-columns:1fr;gap:8px}
+  #app.desktop-mode .runner-diamond{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;height:auto}
+  #app.desktop-mode .runner-diamond svg{display:none}
+  #app.desktop-mode .runner-diamond button{position:static;left:auto;right:auto;top:auto;bottom:auto;transform:none;width:auto;height:48px;min-height:48px;padding:5px;gap:4px}
+  #app.desktop-mode .runner-diamond [data-run-base="1"]{grid-column:1;grid-row:1}
+  #app.desktop-mode .runner-diamond [data-run-base="2"]{grid-column:2;grid-row:1}
+  #app.desktop-mode .runner-diamond [data-run-base="3"]{grid-column:3;grid-row:1}
+  #app.desktop-mode .runner-diamond [data-run-base="4"]{grid-column:4;grid-row:1}
+  #app.desktop-mode .runner-diamond button b{font-size:14px}
+  #app.desktop-mode .runner-diamond button span{font-size:10px;line-height:1.25}
+  #app.desktop-mode .runner-secondary{grid-template-columns:repeat(3,1fr);gap:7px}
+  #app.desktop-mode .runner-secondary button{min-height:48px;padding:7px 18px 7px 7px;gap:4px}
+  #app.desktop-mode .runner-secondary b{font-size:13px}
+  #app.desktop-mode .runner-secondary span,#app.desktop-mode #run-slide span{font-size:11px;line-height:1.3}
+  #app.desktop-mode .runner-secondary kbd{display:block;top:5px;right:5px;font-size:10px;border:1px solid #a3ad8c77;padding:1px 3px}
+  #app.desktop-mode .runner-slide-hint,#app.desktop-mode #runner-control-hint{font-size:12px;line-height:1.4;margin-top:8px}
+
+  #app.desktop-mode .result-card{width:440px;top:25%;max-height:calc(100dvh - 180px);overflow:auto;padding:24px 26px 20px}
+  #app.desktop-mode .result-card>p:first-child{font-size:12px;letter-spacing:1.5px}
+  #app.desktop-mode .result-card h2{font-size:45px;line-height:1.15}
+  #app.desktop-mode .result-card #result-detail{font-size:15px;line-height:1.55}
+  #app.desktop-mode .contact-feedback{font-size:12px;line-height:1.5;padding:12px 0}
+  #app.desktop-mode .close-play-note>b{font-size:12px;line-height:1.4}
+  #app.desktop-mode .close-play-note>p{font-size:13px;line-height:1.5}
+  #app.desktop-mode .result-card .review-actions button{font-size:12px;min-height:44px}
+  #app.desktop-mode .result-card #next-button{font-size:14px;min-height:48px;padding:12px 14px}
+  #app.desktop-mode .line-score table{font-size:13px}
+  #app.desktop-mode .line-score th{font-size:11px}
+  #app.desktop-mode .event-toast{font-size:15px;line-height:1.4;padding:11px 16px;max-width:65%;white-space:normal}
+  #app.desktop-mode .performance-overlay{font-size:12px;line-height:1.5;top:calc(var(--desktop-edge) + 56px);right:var(--desktop-edge)}
+  #app.desktop-mode .replay-controls{width:min(700px,calc(100% - 48px));padding:18px 22px}
+  #app.desktop-mode .replay-controls p,#app.desktop-mode .replay-controls label{font-size:12px}
+  #app.desktop-mode .replay-controls button{font-size:13px;min-height:44px}
+  #app.desktop-mode .replay-controls h2{font-size:26px}
+  #app.desktop-mode .replay-review>span{font-size:13px}
+  #app.desktop-mode .replay-timeline output{font-size:13px}
+  #app.desktop-mode ~ dialog .dialog-content>p{font-size:15px;line-height:1.55}
+  #app.desktop-mode ~ dialog .dialog-content .dialog-primary,#app.desktop-mode ~ dialog .dialog-content .dialog-secondary{min-height:44px;font-size:14px}
+  #app.desktop-mode ~ #help-dialog{width:780px}
+  #app.desktop-mode ~ #help-dialog .guide-section h3{font-size:14px}
+  #app.desktop-mode ~ #help-dialog .guide-section p{font-size:15px;line-height:1.65}
+  #app.desktop-mode ~ #pause-dialog{width:460px}
+  #app.desktop-mode ~ #pause-dialog .pause-settings label{font-size:12px}
+  #app.desktop-mode ~ #pause-dialog select{min-height:44px;font-size:15px}
+}
+
+@media(min-width:901px) and (max-width:1450px){
+  #app.desktop-mode .park-caption{display:none}
+  #app.desktop-mode #pitch-selection{left:auto;right:155px;transform:none;width:460px}
+  #app.desktop-mode #pitch-meter{left:auto;right:155px;transform:none;width:460px}
+  #app.desktop-mode #defensive-tactics{bottom:146px}
+  #app.desktop-mode.is-pitching .desktop-aim-hint{max-width:240px}
+}
+@media(min-width:901px) and (max-width:1100px){
+  #app.desktop-mode .home-content{grid-template-columns:minmax(265px,.78fr) minmax(0,1.22fr);gap:16px 24px}
+  #app.desktop-mode .setup{padding:16px}
+  #app.desktop-mode #pitch-selection{right:150px;width:400px;gap:5px}
+  #app.desktop-mode #pitch-meter{right:150px;width:400px}
+  #app.desktop-mode #pitch-selection button{font-size:11px;padding-inline:5px}
+  #app.desktop-mode .desktop-aim-hint{width:210px;max-width:24vw}
+  #app.desktop-mode .role-banner{left:51%;max-width:230px}
+  #app.desktop-mode .connection-strip{max-width:280px;left:54%}
+}
+@media(min-width:901px) and (max-height:800px){
+  #app.desktop-mode .home-screen{padding-top:16px;padding-bottom:14px}
+  #app.desktop-mode .home-content{padding:16px 0 8px;gap:12px 28px;margin:8px 0}
+  #app.desktop-mode .home-intro{padding-top:3px}
+  #app.desktop-mode .edition-line{margin-bottom:12px}
+  #app.desktop-mode h1{font-size:76px;margin-bottom:18px}
+  #app.desktop-mode .matchup{margin-bottom:14px}
+  #app.desktop-mode .home-description{font-size:17px;margin-bottom:18px}
+  #app.desktop-mode .setup{padding:14px 16px}
+  #app.desktop-mode .setup label{font-size:12px}
+  #app.desktop-mode .team-fields{margin-top:10px}
+  #app.desktop-mode .team-note{font-size:12px;margin:6px 0 8px}
+  #app.desktop-mode .pitcher-fields{margin-top:8px}
+  #app.desktop-mode .pitcher-fields small{font-size:12px;line-height:1.4;margin-top:5px}
+  #app.desktop-mode .scouting-button{margin-top:10px;padding:8px 10px;min-height:40px;font-size:12px}
+  #app.desktop-mode .setup-note{font-size:12px;line-height:1.4;margin:8px 0 10px}
+  #app.desktop-mode .setup-actions .play-button{min-height:46px;padding:11px 13px}
+  #app.desktop-mode .home-footer{min-height:32px}
+  #app.desktop-mode .home-links .text-button{min-height:32px;font-size:13px}
+  #app.desktop-mode .status-tip{bottom:calc(var(--desktop-edge) + 150px)}
+  #app.desktop-mode .preplay-controls{bottom:calc(var(--desktop-edge) + 100px)}
+}

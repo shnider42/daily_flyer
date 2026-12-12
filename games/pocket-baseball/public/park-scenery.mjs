@@ -4,9 +4,9 @@
  * details, never game rules or RNG. Near-field facades dress existing buildings
  * and home-run collision volumes; large new silhouettes live in the distance.
  */
-import { getWallSegments, resolveParkId } from './parks.mjs?v=0.13.0';
-import { getExteriorProps } from './exterior-props.mjs?v=0.13.0';
-import { SHEA_BOWL, sheaBowlPoint } from './stadium-bowl.mjs?v=0.13.0';
+import { getWallSegments, resolveParkId } from './parks.mjs?v=0.14.0';
+import { getExteriorProps } from './exterior-props.mjs?v=0.14.0';
+import { SHEA_BOWL, sheaBowlPoint } from './stadium-bowl.mjs?v=0.14.0';
 
 const point = (x, y, z) => ({ x, y, z });
 const mix = (a, b, t) => a + (b - a) * t;

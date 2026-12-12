@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pocket Baseball · Desktop checks</title>
+  <style>
+    :root{font:14px/1.5 Arial,Helvetica,sans-serif;color:#eee8d8;background:#10251e;color-scheme:dark}
+    *{box-sizing:border-box}body{margin:0;padding:18px}h1{font-size:23px;margin:0 0 8px}p{max-width:1050px;color:#c8d4bf;margin:7px 0}
+    nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}button,a{font:inherit;min-height:44px;padding:10px 13px;color:#eee8d8;border:1px solid #7a9078;background:#204532;cursor:pointer;text-decoration:none}
+    button:disabled{opacity:.5;cursor:wait}button[aria-pressed="true"]{color:#10251e;background:#eee8d8}button:focus-visible,a:focus-visible{outline:3px solid #e1bd72;outline-offset:3px}
+    #status{font-weight:bold;color:#ebcc8c}#results{max-height:220px;overflow:auto;padding-left:26px;margin:12px 0}.pass{color:#a9deb1}.fail{color:#ffb8a5}#errors{white-space:pre-wrap;color:#ffb8a5}
+    .viewport-scroll{overflow:auto;max-width:100%;border:1px solid #59705c;background:#081b14}#device{width:1280px;height:720px;box-sizing:content-box}iframe{width:100%;height:100%;border:0;display:block}#dimensions{font-variant-numeric:tabular-nums}
+  </style>
+</head>
+<body>
+  <h1>Desktop controls and layout checks</h1>
+  <p>The actual game runs below with disposable preferences and the compatibility picture. Checks use the Controls dialog, keyboard events and projected field pointer events. Viewport sizes are real CSS pixels at 100% scale; scroll the preview to inspect a larger monitor. This page does not measure hardware performance or emulate a phone browser.</p>
+  <nav aria-label="Run checks"><button id="run" type="button">Run desktop checks</button><a href="./check-expansion.html">Expansion checks</a><a href="./">Play the game</a></nav>
+  <nav aria-label="Viewport sizes">
+    <button type="button" data-width="430" data-height="932" aria-pressed="false">Phone · 430 × 932</button>
+    <button type="button" data-width="1280" data-height="720" aria-pressed="true">1280 × 720</button>
+    <button type="button" data-width="1920" data-height="1080" aria-pressed="false">1920 × 1080</button>
+    <button type="button" data-width="2560" data-height="1440" aria-pressed="false">2560 × 1440</button>
+  </nav>
+  <nav aria-label="Gameplay fixtures">
+    <button id="fixture-batting" type="button">Batting</button><button id="fixture-pitching" type="button">Pitching · five pitches</button><button id="fixture-running" type="button">Running · live contact</button><button id="fixture-setup" type="button">Setup</button><button id="freeze" type="button">Freeze view</button>
+  </nav>
+  <p id="status" role="status" aria-live="polite">Loading the game…</p>
+  <p id="dimensions">1280 × 720 CSS pixels. Size buttons preserve the selected input mode; choose Touch in Controls to inspect touch controls.</p>
+  <ol id="results"></ol><p id="errors"></p>
+  <div class="viewport-scroll"><div id="device"><iframe id="game-frame" src="./?software=1&amp;debug=1&amp;qa=1" title="Pocket Baseball desktop test viewport" allow="autoplay; fullscreen"></iframe></div></div>
+  <script type="module">
+    import { AIM_AREA, PITCH_AIM_AREA, STEP } from './engine.mjs';
+
+    const $=id=>document.getElementById(id),frame=$('game-frame'),device=$('device'),results=$('results');
+    const doc=()=>frame.contentDocument,win=()=>frame.contentWindow,api=()=>win()?.__baseball;
+    const node=id=>doc()?.getElementById(id),app=()=>node('app');
+    const errors=[];
+    let busy=false,attached=null,passed=0,failed=0,lastError=null;
+
+    function attachErrors(){
+      if(!doc()||attached===doc())return;
+      attached=doc();
+      const record=message=>{errors.push(String(message));$('errors').textContent=errors.join('\n');};
+      win().addEventListener('error',event=>record(event.message));
+      win().addEventListener('unhandledrejection',event=>record(event.reason?.stack||event.reason));
+    }
+    frame.addEventListener('load',attachErrors);
+
+    // Poll a predicate, never infer completion from an arbitrary delay. Dialog
+    // close and rendered frames have their own event-based helpers below.
+    async function until(test,label,timeout=15000){
+      const deadline=performance.now()+timeout;
+      while(performance.now()<deadline){
+        attachErrors();
+        if(node('error-panel')?.hidden===false)throw new Error(node('error-message').textContent);
+        if(test())return;
+        await new Promise(resolve=>setTimeout(resolve,32));
+      }
+      throw new Error(`Timed out: ${label}`);
+    }
+    function renderedFrames(count=2){
+      return new Promise((resolve,reject)=>{
+        let request=0,remaining=count;
+        const timer=setTimeout(()=>{win().cancelAnimationFrame(request);reject(new Error('Timed out waiting for rendered frames'));},8000);
+        const next=()=>{if(--remaining===0){clearTimeout(timer);resolve();}else request=win().requestAnimationFrame(next);};
+        request=win().requestAnimationFrame(next);
+      });
+    }
+    function check(value,label,detail=''){
+      const row=document.createElement('li');row.className=value?'pass':'fail';
+      row.textContent=`${value?'PASS':'FAIL'} · ${label}${!value&&detail?` — ${detail}`:''}`;
+      results.append(row);results.scrollTop=results.scrollHeight;
+      if(value)passed++;else failed++;
+      return !!value;
+    }
+    function require(value,label){if(!value)throw new Error(label);}
+    function visible(element){
+      if(!element||element.closest('[hidden]'))return false;
+      const style=win().getComputedStyle(element),r=element.getBoundingClientRect();
+      return style.display!=='none'&&style.visibility!=='hidden'&&r.width>0&&r.height>0;
+    }
+    function fits(element){
+      if(typeof element==='string')element=node(element);
+      if(!visible(element))return false;
+      const r=element.getBoundingClientRect();
+      return r.left>=-1&&r.top>=-1&&r.right<=win().innerWidth+1&&r.bottom<=win().innerHeight+1;
+    }
+    function hitTarget(element){
+      if(typeof element==='string')element=node(element);
+      if(!fits(element)||element.disabled)return false;
+      const r=element.getBoundingClientRect(),hit=doc().elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+      return !!hit&&(hit===element||element.contains(hit));
+    }
+    const fontSize=element=>parseFloat(win().getComputedStyle(typeof element==='string'?node(element):element).fontSize);
+    const noHorizontal=element=>!!element&&element.scrollWidth<=element.clientWidth+1;
+    function click(id){
+      const element=typeof id==='string'?node(id):id;
+      require(element&&!element.disabled&&!element.closest('[hidden]'),`Unavailable control: ${typeof id==='string'?id:id?.textContent}`);
+      element.click();
+    }
+    function select(id,value){
+      const element=node(id);require(element,`Missing select: ${id}`);element.value=value;
+      require(element.value===value,`Unavailable ${id} choice: ${value}`);
+      element.dispatchEvent(new (win().Event)('change',{bubbles:true}));
+    }
+    function key(code,keyValue=code.startsWith('Key')?code.slice(3).toLowerCase():code){
+      const target=doc().activeElement||app();
+      for(const type of ['keydown','keyup'])target.dispatchEvent(new (win().KeyboardEvent)(type,{code,key:keyValue,bubbles:true,cancelable:true}));
+    }
+    async function closeInput(settled=()=>true){
+      const dialog=node('input-dialog');let closed=false;
+      const onClose=()=>{closed=true;};dialog.addEventListener('close',onClose,{once:true});
+      dialog.scrollTop=0;
+      try{click('close-input');await until(()=>closed&&!dialog.open&&settled(),'Controls closes and restores its origin');}
+      finally{dialog.removeEventListener('close',onClose);}
+    }
+    async function openInput(origin='menu'){
+      if(origin==='menu')click('home-input');
+      else if(origin==='pause')click('pause-input');
+      else {app().focus({preventScroll:true});key('KeyK');}
+      await until(()=>node('input-dialog').open,'Controls opens');
+    }
+    async function size(width,height){
+      device.style.width=`${width}px`;device.style.height=`${height}px`;
+      await until(()=>win().innerWidth===width&&win().innerHeight===height&&Math.abs(node('ballpark').getBoundingClientRect().width-width)<1,'viewport resize');
+      await renderedFrames();
+      for(const button of document.querySelectorAll('[data-width]'))button.setAttribute('aria-pressed',String(+button.dataset.width===width&&+button.dataset.height===height));
+      $('dimensions').textContent=`${width} × ${height} CSS pixels. Size buttons preserve the selected input mode; choose Touch in Controls to inspect touch controls.`;
+      return `${width} × ${height}`;
+    }
+    async function ready(){
+      await until(()=>api()&&node('loading')?.hidden,'game ready');
+      await until(()=>!doc().fonts||doc().fonts.status==='loaded','game fonts ready');
+    }
+    async function menu(){
+      api().returnHome();
+      await until(()=>api().screen==='menu'&&node('loading').hidden&&!node('input-dialog').open&&!node('pause-dialog').open,'setup ready');
+      await renderedFrames();
+      $('freeze').textContent='Freeze view';
+    }
+    async function configureDesktop(){
+      await openInput();select('input-mode','desktop');select('mouse-aim','field');
+      const details=doc().querySelector('.key-settings');details.open=true;
+      click('reset-bindings');details.open=false;
+      await until(()=>app().classList.contains('desktop-mode')&&app().classList.contains('field-mouse-aim'),'desktop mode applies');
+      await closeInput(()=>api().screen==='menu');
+    }
+    async function pitchingFixture(){
+      await api().loadPitchingDemo('southpaw');
+      await until(()=>api().screen==='game'&&!api().paused&&!api().game.isBatting&&api().game.state.phase==='ready'&&node('loading').hidden,'pitching fixture ready');
+      await renderedFrames();$('freeze').textContent='Freeze view';
+    }
+    async function battingFixture(runners=false){
+      await menu();click(runners?'start-runners':'start-practice');
+      await until(()=>api().screen==='game'&&!api().paused&&api().game.isBatting&&node('loading').hidden,'batting fixture ready');
+      await renderedFrames();
+    }
+    function advanceToPitch(contact=false){
+      // Fixture preparation only. Actual PointerEvent / KeyboardEvent handlers
+      // still create the pitch or swing being tested; no UI command is bypassed.
+      const game=api().game;
+      if(game.state.phase==='result')require(game.command({type:'next'}),'Could not reset batting fixture');
+      for(let tick=0;tick<3600&&game.state.phase!=='pitch';tick++)game.update(STEP);
+      require(game.state.phase==='pitch'&&!game.state.swing,'Could not reach an unswung pitch');
+      if(contact){
+        Object.assign(game.state.pitch,{target:{x:0,y:1,z:0},aimTarget:null,aiSwing:null,aiRead:null,hitByPitch:null});
+        for(let tick=0;tick<360&&game.state.time<game.state.pitch.contactAt;tick++)game.update(STEP);
+        require(game.state.phase==='pitch'&&game.state.time>=game.state.pitch.contactAt,'Could not reach the contact window');
+      }
+      api().updateHUD();
+    }
+    function fieldPoint(normalized){
+      const area=api().game.isBatting?AIM_AREA:PITCH_AIM_AREA,r=node('ballpark').getBoundingClientRect();
+      const point=api().renderer.project(normalized.x*area.x,area.centerY+normalized.y*area.y,-.045);
+      require(Number.isFinite(point.x)&&Number.isFinite(point.y),'Field projection must be finite');
+      return {clientX:r.left+point.x,clientY:r.top+point.y};
+    }
+    function fieldPointer(type,normalized,button=0){
+      const position=fieldPoint(normalized);
+      const event=new (win().PointerEvent)(type,{...position,bubbles:true,cancelable:true,pointerType:'mouse',pointerId:73,isPrimary:true,button,buttons:type==='pointerdown'?(button===2?2:1):0});
+      node('ballpark').dispatchEvent(event);
+      return position;
+    }
+    function fieldClick(normalized,button=0){
+      const point=fieldPointer('pointerdown',normalized,button);
+      node('ballpark').dispatchEvent(new (win().PointerEvent)('pointerup',{...point,bubbles:true,cancelable:true,pointerType:'mouse',pointerId:73,isPrimary:true,button,buttons:0}));
+      return point;
+    }
+    const aimNear=expected=>Math.abs(api().aim.x-expected.x)<.025&&Math.abs(api().aim.y-expected.y)<.025;
+    async function runningFixture(){
+      await battingFixture(true);advanceToPitch(true);click('action-button');
+      require(api().game.state.phase==='live','Running fixture must start with actual contact');
+      await until(()=>visible(node('runner-controls')),'runner controls visible');
+    }
+    function setBusy(value){busy=value;for(const button of document.querySelectorAll('body>nav button'))button.disabled=value;}
+
+    async function run(){
+      if(busy)return;setBusy(true);results.replaceChildren();passed=0;failed=0;lastError=null;errors.length=0;$('errors').textContent='';
+      try{
+        await ready();await menu();await size(1280,720);await configureDesktop();
+        const choices=['park','innings','difficulty','guidance','team','opponent-team','pitcher','opponent-pitcher'];
+        const primary=['start-exhibition','start-practice','start-runners','start-mound','open-online','home-scout','view-park','home-input'];
+        for(const [width,height] of [[1280,720],[1920,1080],[2560,1440]]){
+          await menu();const viewport=await size(width,height);$('status').textContent=`Checking ${viewport} setup, settings and action dock…`;
+          check(app().classList.contains('desktop-mode')&&!app().classList.contains('touch-mode'),`${viewport}: forced mouse and keyboard layout`);
+          check([doc().documentElement,node('home-screen'),doc().querySelector('.home-content'),node('setup')].every(noHorizontal),`${viewport}: setup has no horizontal overflow`);
+          const badChoices=choices.filter(id=>!fits(id)||fontSize(id)<15);
+          check(!badChoices.length,`${viewport}: setup choices fit with readable text`,badChoices.join(', '));
+          const badButtons=primary.filter(id=>!hitTarget(id));
+          check(!badButtons.length,`${viewport}: all primary setup buttons are visible and clickable`,badButtons.join(', '));
+
+          await openInput();await renderedFrames();
+          check(fits('input-dialog')&&hitTarget('close-input')&&['input-mode','mouse-aim','close-input'].every(id=>node(id).getBoundingClientRect().height>=43),`${viewport}: Controls dialog fits and primary targets are at least 44px`);
+          const details=doc().querySelector('.key-settings');if(!details.open)click(details.querySelector('summary'));
+          await renderedFrames();
+          const bindingButtons=[...doc().querySelectorAll('[data-bind-action]')];
+          check(fits('input-dialog')&&noHorizontal(node('input-dialog'))&&noHorizontal(node('key-bindings'))&&bindingButtons.length>20&&bindingButtons.every(button=>button.getBoundingClientRect().height>=43&&fontSize(button)>=13),`${viewport}: expanded bindings remain readable and scroll vertically`);
+          await closeInput(()=>api().screen==='menu'&&doc().activeElement===node('home-input'));
+          check(api().screen==='menu'&&doc().activeElement===node('home-input'),`${viewport}: closing Controls returns focus to setup`);
+
+          await pitchingFixture();
+          const pitchButtons=[...doc().querySelectorAll('#pitch-selection button')];
+          check(pitchButtons.length===5&&pitchButtons.every(button=>hitTarget(button)&&button.getBoundingClientRect().height>=43&&button.querySelector('small')?.textContent.trim()),`${viewport}: all five pitches and their keycaps are available`);
+          check(fits('scorebug')&&fontSize('away-abbrev')>=15&&fontSize('action-label')>=16&&hitTarget('action-button')&&visible(node('desktop-aim-hint'))&&!visible(node('aim-control')),`${viewport}: readable scoreboard and compact desktop action dock`);
+        }
+
+        await size(1920,1080);await pitchingFixture();$('status').textContent='Checking field mouse aim and two-click pitching…';
+        const first={x:-.6,y:.5},second={x:.55,y:-.4};
+        fieldPointer('pointermove',first);const firstAim=api().aim;
+        check(aimNear(first),'Projected upper-left world aim reaches the correct normalized target',JSON.stringify(firstAim));
+        fieldPointer('pointermove',second);const secondAim=api().aim;
+        check(aimNear(second)&&secondAim.x>firstAim.x&&secondAim.y<firstAim.y,'Opposite projected target moves aim in the correct direction on both axes',JSON.stringify(secondAim));
+        check(api().game.state.phase==='ready'&&!api().game.state.pitch,'Moving the mouse only aims; the pitcher remains ready');
+        fieldClick({x:0,y:0});await until(()=>app().classList.contains('meter-running'),'first click starts pitching meter');
+        check(api().game.state.phase==='ready'&&app().classList.contains('meter-running'),'First left-click starts the live pitching meter');
+        const started=api().game.state.time;await until(()=>api().game.state.time>started+STEP,'pitch meter advances');
+        fieldClick({x:0,y:0});await until(()=>!!api().game.state.pitch&&['windup','pitch'].includes(api().game.state.phase),'second click begins delivery');
+        check(!!api().game.state.pitch&&!app().classList.contains('meter-running'),'Second left-click creates an actual pitch and stops the meter');
+        await until(()=>api().game.state.phase==='pitch','delivered ball leaves the pitcher');
+        check(api().game.state.phase==='pitch'&&api().game.state.ball.visible,'The two-click delivery reaches ball flight');
+
+        await battingFixture();advanceToPitch(true);$('status').textContent='Checking power contact and remappable keyboard controls…';
+        const powerPoint=fieldClick({x:0,y:0},2);
+        check(api().game.state.swing?.power===true&&!api().game.state.swing?.bunt&&api().game.state.phase==='live'&&api().game.state.lastContact?.quality>.75,'Right-click produces a power swing and real fair contact');
+        const contextAllowed=node('ballpark').dispatchEvent(new (win().MouseEvent)('contextmenu',{...powerPoint,button:2,bubbles:true,cancelable:true}));
+        check(!contextAllowed,'The power click suppresses its context menu after contact changes the phase to live');
+
+        await battingFixture();const battingGame=api().game;await openInput('game');
+        check(api().paused&&api().game===battingGame&&node('input-dialog').open,'K opens Controls and holds the current game');
+        const keySettings=doc().querySelector('.key-settings');if(!keySettings.open)click(keySettings.querySelector('summary'));
+        const buntBinding=doc().querySelector('[data-bind-action="bunt"]');buntBinding.scrollIntoView({block:'nearest'});click(buntBinding);
+        check(doc().querySelector('[data-bind-action="bunt"]').getAttribute('aria-pressed')==='true','Selecting Bunt starts actual keyboard capture');
+        key('KeyG');
+        check(doc().querySelector('[data-bind-action="bunt"]').textContent==='G'&&node('bunt-button').querySelector('[data-key="bunt"]').textContent==='G'&&node('binding-status').textContent.includes('G'),'Capturing G updates the saved binding, on-field hint and status');
+        await closeInput(()=>!api().paused&&api().game===battingGame);
+        check(!api().paused&&api().game===battingGame,'Closing Controls resumes the same batting session');
+        advanceToPitch();app().focus({preventScroll:true});key('KeyF');
+        check(!api().game.state.swing,'The released F key no longer issues Bunt');
+        key('KeyG');check(api().game.state.swing?.bunt===true&&api().game.state.swing?.power===false,'The remapped G key issues a real bunt command');
+        await openInput('game');click('reset-bindings');
+        check(doc().querySelector('[data-bind-action="bunt"]').textContent==='F'&&node('bunt-button').querySelector('[data-key="bunt"]').textContent==='F','Restore default keys restores F and its on-field hint');
+        await closeInput(()=>!api().paused);
+
+        await pitchingFixture();const pausedGame=api().game;click('pause-button');
+        await until(()=>api().paused&&node('pause-dialog').open,'pause opens');
+        check(api().paused&&node('pause-dialog').open,'Pause opens without replacing the match');
+        await openInput('pause');const heldTime=api().game.state.time;await renderedFrames(3);
+        check(api().paused&&!node('pause-dialog').open&&api().game.state.time===heldTime,'Controls from Pause keeps simulation time stopped');
+        await closeInput(()=>node('pause-dialog').open&&api().paused);
+        check(api().paused&&node('pause-dialog').open,'Closing paused Controls restores the pause menu');
+        click('resume-button');await until(()=>!api().paused&&!node('pause-dialog').open&&api().game.state.time>heldTime,'same match resumes');
+        check(api().game===pausedGame&&!api().paused,'Resume continues the same match and clock');
+
+        $('status').textContent='Checking touch controls and the phone viewport…';await openInput('game');select('input-mode','touch');
+        await until(()=>app().classList.contains('touch-mode')&&!app().classList.contains('desktop-mode'),'forced touch mode applies');
+        await closeInput(()=>!api().paused);await renderedFrames();
+        check(app().classList.contains('touch-mode')&&!app().classList.contains('field-mouse-aim')&&visible(node('aim-control')),'Choosing Touch retains the aim pad at desktop width');
+        await size(430,932);await pitchingFixture();
+        check(win().innerWidth===430&&win().innerHeight===932&&fits('aim-pad'),'Phone viewport retains a visible aim pad');
+        check(hitTarget('action-button')&&!visible(node('desktop-aim-hint')),'Phone primary action remains clickable with touch hints');
+        check(noHorizontal(doc().documentElement)&&noHorizontal(app()),'Phone gameplay has no horizontal overflow');
+        await openInput('game');await renderedFrames();
+        check(fits('input-dialog')&&noHorizontal(node('input-dialog'))&&hitTarget('close-input'),'Controls also fits the phone viewport');
+        await closeInput(()=>!api().paused);
+
+        await menu();await size(1920,1080);await configureDesktop();await runningFixture();
+        check(api().game.state.phase==='live'&&visible(node('runner-controls'))&&fits('runner-controls'),'Running fixture exposes the real desktop runner controls');
+        await pitchingFixture();
+        check(errors.length===0,'No browser exceptions during the desktop checks',errors.join(' | '));
+        $('status').textContent=`${failed?'FAILED':'PASS'} · ${passed} passed, ${failed} failed. The pitching fixture is ready below; the manual fixtures remain available.`;
+      }catch(error){
+        lastError=error.message;check(false,`Stopped: ${error.message}`);$('status').textContent=`STOPPED · ${passed} passed, ${failed} failed · ${error.message}`;
+      }finally{setBusy(false);}
+    }
+
+    async function manual(label,work){
+      if(busy)return;setBusy(true);$('status').textContent=`Loading ${label}…`;
+      try{await ready();await work();$('status').textContent=`${label} ready. Use Freeze view for a still layout, or play directly in the iframe.`;}
+      catch(error){lastError=error.message;$('status').textContent=`${label}: ${error.message}`;}
+      finally{setBusy(false);}
+    }
+    $('run').addEventListener('click',run);
+    for(const button of document.querySelectorAll('[data-width]'))button.addEventListener('click',()=>manual(`${button.dataset.width} × ${button.dataset.height}`,()=>size(+button.dataset.width,+button.dataset.height)));
+    $('fixture-batting').addEventListener('click',()=>manual('Batting',()=>battingFixture()));
+    $('fixture-pitching').addEventListener('click',()=>manual('Pitching',pitchingFixture));
+    $('fixture-running').addEventListener('click',()=>manual('Running',runningFixture));
+    $('fixture-setup').addEventListener('click',()=>manual('Setup',menu));
+    $('freeze').addEventListener('click',()=>{
+      if(busy||api()?.screen!=='game')return;
+      if(api().paused){api().resumeGame();$('freeze').textContent='Freeze view';$('status').textContent='Fixture resumed.';}
+      else {api().pauseGame('Layout inspection.',false);$('freeze').textContent='Resume view';$('status').textContent='Fixture frozen without a dialog. Resume view enables play again.';}
+    });
+    window.__desktopChecks={run,get busy(){return busy;},get passed(){return passed;},get failed(){return failed;},get error(){return lastError;},get errors(){return [...errors];}};
+    ready().then(()=>{$('status').textContent='Ready. Run the focused desktop checks or choose a manual fixture.';}).catch(error=>{$('status').textContent=error.message;});
+  </script>
+</body>
+</html>

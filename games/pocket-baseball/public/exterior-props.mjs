@@ -1,5 +1,5 @@
 /** Permanent exterior solids shared by both pictures and post-fence physics. */
-import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.13.0';
+import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.14.0';
 const frozen = object => Object.freeze(object);
 const PARK_IDS = Object.keys(PARKS);
 

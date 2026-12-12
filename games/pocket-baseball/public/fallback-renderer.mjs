@@ -1,13 +1,13 @@
-import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.13.0';
-import { samplePlayerMotion, playerAppearance, playerJerseyName, presentationBatter, presentationHand, presentationBrawl, brawlCamera, outfieldSeatPosition, releaseHandBlend } from './renderer.mjs?v=0.13.0';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.13.0';
-import { getPitcher, getRoster, playerUniformName } from './rosters.mjs?v=0.13.0';
-import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.13.0';
-import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.13.0';
-import { getParkScenery } from './park-scenery.mjs?v=0.13.0';
-import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.13.0';
-import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.13.0';
-import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.13.0';
+import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.14.0';
+import { samplePlayerMotion, playerAppearance, playerJerseyName, playerTorsoRings, playerTorsoRadius, presentationBatter, presentationHand, presentationBrawl, brawlCamera, outfieldSeatPosition, releaseHandBlend } from './renderer.mjs?v=0.14.0';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.14.0';
+import { getPitcher, getRoster, playerUniformName } from './rosters.mjs?v=0.14.0';
+import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.14.0';
+import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.14.0';
+import { getParkScenery } from './park-scenery.mjs?v=0.14.0';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.14.0';
+import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.14.0';
+import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.14.0';
 
 // Perspective software renderer. Geometry uses the same metres and boundaries
 // as the simulation; only presentation is simplified when WebGL is unavailable.
@@ -464,7 +464,7 @@ export class CompatibilityRenderer {
     const moving=!!actor.moving||Math.hypot(actor.x-(actor.prevX??actor.x),actor.z-(actor.prevZ??actor.z))>.001;
     const p=samplePlayerMotion(state,role,{moving,actor,index:actor.number||0,facing});
     const hand=presentationHand(state,role,actor),lefty=hand==='L',throwingHand=lefty?'left':'right',gloveHand=lefty?'right':'left';
-    const appearance=playerAppearance(actor),jersey=role==='umpire'?'#38454b':appearance.jersey||(home?'#eee3c8':'#b74a46'),cap=role==='umpire'?'#263239':appearance.cap||(home?'#234c3b':'#233c55'),skin=appearance.skin,pants=appearance.pants||(home?'#e6dfcc':'#d4d6d0');
+    const appearance=playerAppearance(actor),physique=appearance.physique,jersey=role==='umpire'?'#38454b':appearance.jersey||(home?'#eee3c8':'#b74a46'),cap=role==='umpire'?'#263239':appearance.cap||(home?'#234c3b':'#233c55'),skin=appearance.skin,pants=appearance.pants||(home?'#e6dfcc':'#d4d6d0');
     const rotateX=(v,a)=>vec(v.x,v.y*Math.cos(a)-v.z*Math.sin(a),v.y*Math.sin(a)+v.z*Math.cos(a));
     const rotateY=(v,a)=>vec(v.x*Math.cos(a)+v.z*Math.sin(a),v.y,v.z*Math.cos(a)-v.x*Math.sin(a));
     const rotateZ=(v,a)=>vec(v.x*Math.cos(a)-v.y*Math.sin(a),v.x*Math.sin(a)+v.y*Math.cos(a),v.z);
@@ -505,15 +505,15 @@ export class CompatibilityRenderer {
       const lowerLeg=v=>leg(rotateX(v,p[name+'Knee']));
       const knee=add(hip,leg(vec(0,-.43,0))),ankle=add(knee,lowerLeg(vec(0,-.40,0)));
       const toe=add(ankle,lowerLeg(vec(0,-.055,.16)));
-      stroke(body(hip),body(knee),pants,.226,.18);
-      stroke(body(knee),body(ankle),appearance.highSocks?appearance.sockColor||cap:pants,.18,.125);
+      stroke(body(hip),body(knee),pants,.226*physique.thigh,.18*physique.thigh);
+      stroke(body(knee),body(ankle),appearance.highSocks?appearance.sockColor||cap:pants,.18*physique.calf,.125*physique.calf);
       if(appearance.highSocks)for(const t of[.16,.25]){
-        const stripe=vec(mix(knee.x,ankle.x,t),mix(knee.y,ankle.y,t),mix(knee.z,ankle.z,t)+.07);
-        stroke(body(add(stripe,vec(-.073,0,0))),body(add(stripe,vec(.073,0,0))),appearance.trim||pants,.017);
+        const stripe=vec(mix(knee.x,ankle.x,t),mix(knee.y,ankle.y,t),mix(knee.z,ankle.z,t)+.07*physique.calf);
+        stroke(body(add(stripe,vec(-.073*physique.calf,0,0))),body(add(stripe,vec(.073*physique.calf,0,0))),appearance.trim||pants,.017);
       }
       stroke(body(ankle),body(toe),'#27332f',.13,.155);
       stroke(body(add(ankle,vec(0,-.045,0))),body(add(toe,vec(0,-.025,0))),'#17221f',.13,.15);
-      if(role==='catcher')stroke(body(add(knee,vec(0,-.04,.08))),body(add(ankle,vec(0,.04,.08))),cap,.17);
+      if(role==='catcher')stroke(body(add(knee,vec(0,-.04,.08*physique.calf))),body(add(ankle,vec(0,.04,.08*physique.calf))),cap,.17*physique.calf);
       const shoulder=vec(side*.255,.46,0),armTransform=v=>rotateX(rotateZ(v,p[name+'Spread']),p[name+'Arm']);
       let elbow=add(shoulder,armTransform(vec(0,-.29,0)));
       let hand=add(elbow,armTransform(rotateX(vec(0,-.285,0),p[name+'Elbow'])));
@@ -521,7 +521,8 @@ export class CompatibilityRenderer {
       const releaseAge=role==='pitcher'&&state?.pitch?state.time-state.pitch.releaseAt:-100;
       const releaseWeight=name===throwingHand&&releaseAge>-.15&&releaseAge<.14?releaseHandBlend(releaseAge):0;
       const throwing=name===throwingHand&&actor.id===state?.play?.fielder&&state?.play?.stage==='throw'&&state.play.throw?.kind!=='carry'&&state.time-(state.play.throw.startedAt??state.time)<.05;
-      if(role==='batter'&&p.batVisible||taggingHand||releaseWeight>0||throwing){
+      const gripWeight=name===(lefty?'right':'left')?p.batTopGripWeight:1;
+      if(role==='batter'&&p.batVisible&&gripWeight>0||taggingHand||releaseWeight>0||throwing){
         if(taggingHand)hand=tagTarget;
         else if(releaseWeight>0){
           const current=torso(hand),start=state.pitch.start;
@@ -529,7 +530,8 @@ export class CompatibilityRenderer {
         }else if(throwing)hand=toTorso(state.play.throw.from);
         else{
         const grip=rotateX(rotateY(rotateZ(vec(0,name===(lefty?'left':'right')?.055:p.batTopGrip,0),p.bat[2]),p.bat[1]),p.bat[0]);
-        hand=add(vec(lefty?.015:-.015,p.batHeight,p.batReach),grip);
+        const target=add(vec(lefty?.015:-.015,p.batHeight,p.batReach),grip);
+        hand=vec(mix(hand.x,target.x,gripWeight),mix(hand.y,target.y,gripWeight),mix(hand.z,target.z,gripWeight));
         }
         const delta=sub(hand,shoulder),distance=clamp(Math.hypot(delta.x,delta.y,delta.z),.04,.572),direction=norm(delta),plane=vec(side,.15,-.25),along=dot(plane,direction),bend=norm(sub(plane,vec(direction.x*along,direction.y*along,direction.z*along))),cos=clamp((.29*.29+distance*distance-.285*.285)/(2*.29*distance),-1,1),sin=Math.sqrt(1-cos*cos);
         elbow=add(shoulder,vec(.29*(direction.x*cos+bend.x*sin),.29*(direction.y*cos+bend.y*sin),.29*(direction.z*cos+bend.z*sin)));
@@ -541,17 +543,21 @@ export class CompatibilityRenderer {
       if(throwing)hands[name]={...state.play.throw.from};
       const sleeve=vec(mix(shoulder.x,elbow.x,.17/.29),mix(shoulder.y,elbow.y,.17/.29),mix(shoulder.z,elbow.z,.17/.29));
       const sleeveSkin=appearance.sleeveSide===name?appearance.sleeveColor||cap:skin;
-      stroke(torso(shoulder),torso(sleeve),jersey,.205,.166);stroke(torso(sleeve),torso(elbow),sleeveSkin,.115,.105);stroke(torso(elbow),hands[name],sleeveSkin,.125,.088);
+      stroke(torso(shoulder),torso(sleeve),jersey,.205*physique.upperArm,.166*physique.upperArm);stroke(torso(sleeve),torso(elbow),sleeveSkin,.115*physique.upperArm,.105*physique.upperArm);stroke(torso(elbow),hands[name],sleeveSkin,.125*physique.forearm,.088*physique.forearm);
       if(!actor.celebration&&(role==='batter'||role==='runner'))stroke(torso(add(hand,vec(0,.025,0))),torso(hand),'#eeeadd',.095,.10);
     }
-    const frontDepth=this.cameraPoint(torso(vec(0,.3,.18))).z,backDepth=this.cameraPoint(torso(vec(0,.3,-.18))).z,faceFront=frontDepth<backDepth,faceZ=faceFront?.17:-.17;
-    const rings=[[.04,.184],[.13,.184],[.33,.213],[.44,.243],[.49,.228],[.56,.115]];
+    const frontDepth=this.cameraPoint(torso(vec(0,.3,.18*physique.chest))).z,backDepth=this.cameraPoint(torso(vec(0,.3,-.18*physique.chest))).z,faceFront=frontDepth<backDepth,faceZ=(faceFront?.17:-.17)*physique.chest;
+    const rings=playerTorsoRings(physique);
     const ringPoints=rings.map(([y,r])=>Array.from({length:10},(_,j)=>{const a=j/10*TAU;return torso(vec(Math.cos(a)*r,y,Math.sin(a)*r*.68));}));
     for(let row=0;row<rings.length-1;row++)for(let j=0;j<10;j++){
       const a=j/10*TAU,b=(j+1)/10*TAU,next=(j+1)%10,light=.79+.21*Math.cos((a+b)/2+.7);
       poly([ringPoints[row][j],ringPoints[row][next],ringPoints[row+1][next],ringPoints[row+1][j]],shade(jersey,light));
     }
-    stroke(body(vec(-.18,.07,.14)),body(vec(.18,.07,.14)),cap,.035);
+    // A separate hip contour makes a full lower body distinct from a tapered
+    // chest even when the two players have the same legacy height/build.
+    const hipRings=[[-.085,.165],[.055,.193]].map(([y,r])=>Array.from({length:10},(_,i)=>{const a=i/10*TAU;return body(vec(Math.cos(a)*r*physique.hips,y,Math.sin(a)*r*.71*physique.hips));}));
+    for(let i=0;i<10;i++){const next=(i+1)%10;poly([hipRings[0][i],hipRings[0][next],hipRings[1][next],hipRings[1][i]],shade(pants,.9+.1*Math.cos(i/10*TAU)));}
+    stroke(body(vec(-.18*physique.waist,.07,.14*physique.waist)),body(vec(.18*physique.waist,.07,.14*physique.waist)),cap,.035);
     stroke(torso(vec(0,.53,.004)),torso(vec(0,.65,.004)),skin,.118,.112);
     pieces.sort((a,b)=>b.depth-a.depth);
     for(const item of pieces)if(item.kind==='poly')this.drawPolygon(item.points,item.color);else{
@@ -565,15 +571,17 @@ export class CompatibilityRenderer {
     }
     const label=this.project(...Object.values(torso(vec(0,.31,faceZ*1.08))));
     if(scale>15&&role!=='umpire'){
-      const uniformInk=appearance.trim||cap,z=faceZ*1.09;
-      if(appearance.uniformStyle==='pinstripes')for(const x of[-.14,-.075,.075,.14])this.line(torso(vec(x,.10,z)),torso(vec(x,.49,z)),appearance.pinstripe||cap,Math.max(.6,scale*.005));
-      if(appearance.uniformStyle==='chestband')this.line(torso(vec(-.185,.37,z)),torso(vec(.185,.37,z)),uniformInk,Math.max(1,scale*.045));
-      if(appearance.uniformStyle==='shoulders')for(const side of[-1,1])this.line(torso(vec(side*.115,.48,z*.8)),torso(vec(side*.23,.43,z*.65)),uniformInk,Math.max(1,scale*.030));
-      if(appearance.uniformStyle==='piping'&&faceFront)this.line(torso(vec(0,.11,z)),torso(vec(0,.49,z)),uniformInk,Math.max(.6,scale*.014));
+      const uniformInk=appearance.trim||cap,z=faceZ*1.09,front=(x,y)=>(faceFront?1:-1)*(Math.sqrt(Math.max(.001,playerTorsoRadius(physique,y)**2-x*x))*.67+.010);
+      if(appearance.uniformStyle==='pinstripes')for(const x of[-.14,-.075,.075,.14])for(let i=0;i<4;i++){
+        const atX=x*physique.waist,a=.10+i*.095,b=a+.095;this.line(torso(vec(atX,a,front(atX,a))),torso(vec(atX,b,front(atX,b))),appearance.pinstripe||cap,Math.max(.6,scale*.005));
+      }
+      if(appearance.uniformStyle==='chestband')this.line(torso(vec(-.185*physique.chest,.37,z)),torso(vec(.185*physique.chest,.37,z)),uniformInk,Math.max(1,scale*.045));
+      if(appearance.uniformStyle==='shoulders')for(const side of[-1,1])this.line(torso(vec(side*.115*physique.shoulders,.48,z*.8)),torso(vec(side*.23*physique.shoulders,.43,z*.65)),uniformInk,Math.max(1,scale*.030));
+      if(appearance.uniformStyle==='piping'&&faceFront)for(let i=0;i<4;i++){const a=.10+i*.095,b=a+.095;this.line(torso(vec(0,a,front(0,a))),torso(vec(0,b,front(0,b))),uniformInk,Math.max(.6,scale*.014));}
     }
     if(scale>22&&role!=='catcher'&&role!=='umpire'){
       const club=playerUniformName(actor,home);
-      c.textAlign='center';c.fillStyle=appearance.trim||(home?'#244939':'#f3e7cc');c.font=`bold ${Math.max(4,scale*(faceFront?.071:.060))}px ${faceFront?'Georgia':'Arial'}`;c.fillText(faceFront?club:playerJerseyName(actor)||club,label.x,label.y-scale*.075,Math.max(12,scale*.32));
+      c.textAlign='center';c.fillStyle=appearance.trim||(home?'#244939':'#f3e7cc');c.font=`bold ${Math.max(4,scale*(faceFront?.071:.060))}px ${faceFront?'Georgia':'Arial'}`;c.fillText(faceFront?club:playerJerseyName(actor)||club,label.x,label.y-scale*.075,Math.max(12,scale*.32*physique.chest));
       c.font=`bold ${Math.max(5,scale*.18)}px Arial`;c.fillText(String(actor.number||1),label.x,label.y+scale*.11);
       if(faceFront){const button=this.project(...Object.values(torso(vec(.018,.47,faceZ*1.08))));c.fillStyle=home?'#b0a98e':'#eadcc2';c.fillRect(button.x,button.y,Math.max(1,scale*.014),Math.max(1,scale*.014));}
     }

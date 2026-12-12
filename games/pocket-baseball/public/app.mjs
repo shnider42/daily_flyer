@@ -1,18 +1,20 @@
-import { FrameStats } from './frame-stats.mjs?v=0.13.0';
-import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, BASES, BALL_RADIUS, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.13.0';
-import { BallparkRenderer } from './renderer.mjs?v=0.13.0';
-import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.13.0';
-import { BallparkAudio } from './audio.mjs?v=0.13.0';
-import { OnlineSession } from './online.mjs?v=0.13.0';
-import { ONLINE_API_BASE } from './online-config.mjs?v=0.13.0';
-import { DELIVERIES, TEAM_ROSTERS, clubStyle, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.13.0';
-import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.13.0';
-import { ReplayRecorder, ReplayController, REPLAY_SPEEDS, closePlayReviewState, homeRunPresentationActive } from './replay.mjs?v=0.13.0';
-import { runnerSlideStatus } from './close-play.mjs?v=0.13.0';
-import { matchupReport, renderMatchupReport } from './scouting.mjs?v=0.13.0';
-import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.13.0';
+import { FrameStats } from './frame-stats.mjs?v=0.14.0';
+import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, BASES, BALL_RADIUS, PARKS, FIGHT_ACTIONS, AIM_AREA, PITCH_AIM_AREA, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.14.0';
+import { BallparkRenderer } from './renderer.mjs?v=0.14.0';
+import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.14.0';
+import { BallparkAudio } from './audio.mjs?v=0.14.0';
+import { OnlineSession } from './online.mjs?v=0.14.0';
+import { ONLINE_API_BASE } from './online-config.mjs?v=0.14.0';
+import { DELIVERIES, TEAM_ROSTERS, clubStyle, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.14.0';
+import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.14.0';
+import { ReplayRecorder, ReplayController, REPLAY_SPEEDS, closePlayReviewState, homeRunPresentationActive } from './replay.mjs?v=0.14.0';
+import { runnerSlideStatus } from './close-play.mjs?v=0.14.0';
+import { matchupReport, renderMatchupReport } from './scouting.mjs?v=0.14.0';
+import { INPUT_ACTIONS, normalizeInputMode, normalizeMouseAim, normalizeBindings, resolveInputMode, bindingLabel, isBindableCode, rebindAction, actionForKey, keyHeld, keyboardAimVector, aimFromScreen } from './input-settings.mjs?v=0.14.0';
+import { resolvePlayerStyle } from './player-styles.mjs?v=0.14.0';
+import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.14.0';
 
-const BUILD_VERSION = '0.13.0';
+const BUILD_VERSION = '0.14.0';
 const $ = id => document.getElementById(id);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const text = (element, value) => { const next = String(value); if (element.textContent !== next) element.textContent = next; };
@@ -37,12 +39,16 @@ const prefs = {
   runnerOpacity: normalizeRunnerOpacity(saved.runnerOpacity),
   runnerPanelOpacity: normalizeRunnerPanelOpacity(saved.runnerPanelOpacity),
   showPerformance: saved.showPerformance === true,
+  inputMode: normalizeInputMode(saved.inputMode),
+  mouseAim: normalizeMouseAim(saved.mouseAim),
+  bindings: normalizeBindings(saved.bindings),
   pitcher: PITCHERS[saved.pitcher] ? saved.pitcher : defaults.pitcher,
   opponentPitcher: PITCHERS[saved.opponentPitcher] ? saved.opponentPitcher : defaults.opponentPitcher,
 };
 function savePrefs() { if(inspectionMode)return;try { localStorage.setItem('dfe.baseball.preferences.v1', JSON.stringify(prefs)); } catch {} }
 
 const refs = Object.fromEntries([
+  'input-dialog','input-title','input-mode','mouse-aim','input-mode-note','key-bindings','binding-status','close-input','home-input','pause-input','reset-bindings','desktop-aim-title','desktop-aim-detail','batter-style',
   'home-version','home-update','pause-update','build-info','performance-summary','show-performance','performance-overlay',
   'scout-dialog','scout-title','scout-content','scout-clubs-tab','scout-pitches-tab','scout-park-tab','close-scout','home-scout','pause-scout','catalog-counts','park-report',
   'park-tour','view-park','close-tour','previous-park','next-park','tour-title','tour-dimensions','tour-description','tour-count',
@@ -68,8 +74,9 @@ const audio = new BallparkAudio(prefs.sound);
 let renderer, rendererKind = 'webgl', game = new BaseballGame({ ...prefs, mode: 'exhibition', seed: 2003 });
 let screen = 'menu', paused = false, helpOrigin = null, lastFrame = performance.now();
 let graphicsOrigin = null;
+let inputOrigin = null, bindingCapture = null;
 let scoutOrigin = null, scoutReturnFocus = null, scoutSection = 'clubs', scoutSignature = '', tourActive = false;
-let aim = { x: 0, y: 0 }, aimPointer = null, pitchType = 'fastball', meter = { active: false, startedAt: 0, value: 0 };
+let aim = { x: 0, y: 0 }, aimPointer = null, fieldContextMenuConsumed = false, pitchType = 'fastball', meter = { active: false, startedAt: 0, value: 0 };
 let lastPhase = null, lastBattingSide = null, toastUntil = 0, frameError = false;
 let selectedRunnerId = null, selectedThrowBase = null, lastRepertoire = '', runnerPickerSignature = '';
 let preplayPickerSignature = '', online = null, onlineBusy = false, onlinePauseRequested = false, onlineAttempt = 0;
@@ -81,8 +88,12 @@ const renderOptions = {};
 const replayRecorder = new ReplayRecorder(), replay = new ReplayController();
 let skippedHomeRunId = null, handledHomeRunId = null, replayScrubbing = false, resumeAfterScrub = false;
 const pressed = new Set();
-let touchMode = matchMedia('(pointer: coarse)').matches;
+const pointerMedia=matchMedia('(pointer: coarse)');
+let lastInputPointer=null, touchMode=resolveInputMode(prefs.inputMode,pointerMedia.matches)==='touch';
 refs.app.classList.toggle('touch-mode', touchMode);
+refs.app.classList.toggle('desktop-mode', !touchMode);
+refs.app.classList.toggle('field-mouse-aim', !touchMode&&prefs.mouseAim==='field');
+refs.app.classList.toggle('pad-mouse-aim', !touchMode&&prefs.mouseAim==='pad');
 const compactHUD = matchMedia('(max-width: 700px), (max-height: 530px) and (orientation: landscape)');
 let secondaryPanel = null, meterRunning = false;
 function setSecondaryPanel(panel = null) {
@@ -445,6 +456,7 @@ function renderRoster(force=false) {
       row.classList.toggle('at-bat',atBat);
       row.append(rosterNode('td','batting-order',String(index+1)));
       const name=rosterNode('th','roster-player');name.scope='row';name.append(rosterNode('b','',player.name),rosterNode('small','',`#${player.number}${atBat?' · AT BAT':player.replaces?' · REPLACEMENT':''}`));row.append(name);
+      const style=resolvePlayerStyle(player);name.append(rosterNode('small','player-style',`${style.body.label} · ${style.stance.label} · ${style.swing.label}`));
       row.append(rosterNode('td','',player.position),rosterNode('td','handedness',player.bats),rosterNode('td','rating',String(playerRating(player.contact))),rosterNode('td','rating',String(playerRating(player.power))),rosterNode('td','rating',String(clamp(Math.round(player.speed/rosterTopSpeed*99),1,99))));
       row.append(rosterNode('td','rating',String(Math.round((player.arm??.65)*99))),rosterNode('td','rating',String(Math.round((player.accuracy??.8)*99))),rosterNode('td','rating',String(Math.round((player.fielding??.8)*99))));
       if(player.classicRatings){const rating=player.classicRatings;name.append(rosterNode('small','classic-ratings',`’97 /4 · Bat ${rating.batting} · Run ${rating.running} · Pitch ${rating.pitching} · Field ${rating.fielding}`));}
@@ -590,12 +602,12 @@ function onlineChanged() {
   }
   if(hasRoom&&!rosterPreparing&&['playing','paused','finished'].includes(room.status)&&(online.connected||(screen==='game'&&game===online.game))){
     if(screen!=='game'||game!==online.game)startOnlineGame();
-    if(room.status==='playing'&&!onlinePauseRequested&&paused&&!refs['roster-dialog'].open&&!refs['graphics-dialog'].open&&!refs['scout-dialog'].open){paused=false;if(refs['pause-dialog'].open)refs['pause-dialog'].close();resetFrameClock();unlockAudio();}
+    if(room.status==='playing'&&!onlinePauseRequested&&paused&&!refs['roster-dialog'].open&&!refs['graphics-dialog'].open&&!refs['scout-dialog'].open&&!refs['input-dialog'].open){paused=false;if(refs['pause-dialog'].open)refs['pause-dialog'].close();resetFrameClock();unlockAudio();}
     if(room.status==='paused'){
       if(!paused){audio.suspend();updatePerformanceInfo(true);}
       paused=true;resetInput();
       text(refs['pause-reason'],onlinePauseRequested?'Time is called. Resume when you are ready.':room.reason||'The match is paused while your opponent returns.');
-      if(!refs['pause-dialog'].open&&!refs['help-dialog'].open&&!refs['roster-dialog'].open&&!refs['graphics-dialog'].open&&!refs['scout-dialog'].open)refs['pause-dialog'].showModal();
+      if(!refs['pause-dialog'].open&&!refs['help-dialog'].open&&!refs['roster-dialog'].open&&!refs['graphics-dialog'].open&&!refs['scout-dialog'].open&&!refs['input-dialog'].open)refs['pause-dialog'].showModal();
     }
     updateOnlineStatus();updateHUD({force:false});renderRoster();refreshScouting();
   }
@@ -606,7 +618,7 @@ function onlineChanged() {
       paused=true;resetInput();text(refs['pause-reason'],room.reason||'This room has closed. Return to the ballpark to start a new match.');
       if(refs['help-dialog'].open){helpOrigin=null;refs['help-dialog'].close();}
       if(refs['graphics-dialog'].open){graphicsOrigin=null;refs['graphics-dialog'].close();}
-      dismissScouting();
+      dismissScouting();dismissInput();
       if(refs['roster-dialog'].open){rosterOrigin=null;rosterPauseAdded=false;rosterBusy=false;refs['roster-dialog'].close();}
       if(!refs['pause-dialog'].open){updatePerformanceInfo(true);refs['pause-dialog'].showModal();}
       updateOnlineStatus();
@@ -614,7 +626,7 @@ function onlineChanged() {
   }
 }
 function startOnlineGame() {
-  dismissScouting();closeParkTour(false);
+  dismissScouting();dismissInput();closeParkTour(false);
   resetHighlights();
   graphicsOrigin=null;if(refs['graphics-dialog'].open)refs['graphics-dialog'].close();
   audio.reset();fightBusy=false;chargeBusy=false;
@@ -683,7 +695,7 @@ refs['online-dialog'].addEventListener('cancel',event=>{event.preventDefault();$
 
 async function startGame(mode = 'exhibition', scenario = null) {
   if(rosterPreparing)return;
-  dismissScouting();closeParkTour(false);
+  dismissScouting();dismissInput();closeParkTour(false);
   rosterPreparing=true;visible(refs.loading,true);
   try { await renderer?.prepare?.(prefs); } catch(error) { fail(error); return; } finally { rosterPreparing=false;visible(refs.loading,false); }
   disconnectOnline();
@@ -703,6 +715,7 @@ async function startGame(mode = 'exhibition', scenario = null) {
   visible(refs['home-screen'], false); visible(refs['game-ui'], true); visible(refs['event-toast'], false);
   if (refs['pause-dialog'].open) refs['pause-dialog'].close();
   if (refs['help-dialog'].open) refs['help-dialog'].close();
+  dismissInput();
   graphicsOrigin = null;
   if (refs['graphics-dialog'].open) refs['graphics-dialog'].close();
   if(refs['roster-dialog'].open){rosterOrigin=null;refs['roster-dialog'].close();}
@@ -711,7 +724,7 @@ async function startGame(mode = 'exhibition', scenario = null) {
   refs.app.focus({ preventScroll: true });
 }
 function returnHome() {
-  dismissScouting();closeParkTour(false);
+  dismissScouting();dismissInput();closeParkTour(false);
   resetHighlights();
   disconnectOnline();
   audio.reset();fightBusy=false;chargeBusy=false;
@@ -719,11 +732,12 @@ function returnHome() {
   resetInput(); resetFrameClock();
   if (refs['pause-dialog'].open) refs['pause-dialog'].close();
   if (refs['help-dialog'].open) refs['help-dialog'].close();
+  dismissInput();
   graphicsOrigin = null;
   if (refs['graphics-dialog'].open) refs['graphics-dialog'].close();
   if(refs['roster-dialog'].open){rosterOrigin=null;rosterPauseAdded=false;rosterBusy=false;refs['roster-dialog'].close();}
   visible(refs['home-screen'], true); visible(refs['game-ui'], false);
-  refs.app.classList.add('is-menu'); refs.app.classList.remove('is-pitching','is-live','has-preplay','is-online','is-brawl');
+  refs.app.classList.add('is-menu'); refs.app.classList.remove('is-playing','is-pitching','is-live','has-preplay','is-online','is-brawl');
   refs.app.classList.remove('meter-running'); meterRunning = false;
   attribute(refs.app, 'data-phase', 'menu');
   game = new BaseballGame({ ...prefs, mode: 'exhibition', seed: 2003 });
@@ -738,7 +752,7 @@ function pauseGame(reason = 'Take your time. The next pitch can wait.', showDial
   if(online&&!onlinePauseRequested){onlinePauseRequested=true;online.pause().catch(onlineError);}
   updatePerformanceInfo(true); checkForUpdate();
   text(refs['pause-reason'], reason);
-  if (showDialog && !refs['pause-dialog'].open && !refs['help-dialog'].open && !refs['roster-dialog'].open && !refs['graphics-dialog'].open && !refs['scout-dialog'].open) refs['pause-dialog'].showModal();
+  if (showDialog && !refs['pause-dialog'].open && !refs['help-dialog'].open && !refs['roster-dialog'].open && !refs['graphics-dialog'].open && !refs['scout-dialog'].open && !refs['input-dialog'].open) refs['pause-dialog'].showModal();
 }
 function resumeGame() {
   if (screen !== 'game') return;
@@ -817,6 +831,88 @@ for(const id of ['clubs','pitches','park']){
   });
 }
 
+function controlKey(action) { return bindingLabel(prefs.bindings,action); }
+function updateControlHints() {
+  for(const element of document.querySelectorAll('[data-key]'))text(element,controlKey(element.dataset.key));
+  const directions=['aimUp','aimLeft','aimDown','aimRight'].map(id=>prefs.bindings[id][0]);
+  const hint=refs['aim-pad'].parentElement.querySelector('.keyboard-hint');
+  if(hint)text(hint,directions.map(code=>bindingLabel({key:[code]},'key')).join(' / '));
+  attribute(refs['aim-pad'],'aria-label',`Aim control. Drag to aim, or use ${['aimUp','aimDown','aimLeft','aimRight'].map(controlKey).join(', ')}.`);
+  attribute(refs['bunt-button'],'aria-label',`Bunt, key ${controlKey('bunt')}`);
+  attribute(refs['power-button'],'title',`Power swing · ${controlKey('power')}`);
+  attribute(refs['pause-button'],'title',`Pause · ${controlKey('pause')}`);
+  attribute(refs['roster-button'],'title',`Roster and bullpen · ${controlKey('roster')}`);
+  attribute(refs['help-button'],'title',`Field guide · ${controlKey('help')}`);
+  updatePitchButtons();
+}
+function refreshInputMode(pointer=null) {
+  if(pointer)lastInputPointer=pointer;
+  const next=resolveInputMode(prefs.inputMode,pointerMedia.matches,lastInputPointer)==='touch',changed=next!==touchMode;
+  touchMode=next;
+  refs.app.classList.toggle('touch-mode',touchMode);refs.app.classList.toggle('desktop-mode',!touchMode);
+  refs.app.classList.toggle('field-mouse-aim',!touchMode&&prefs.mouseAim==='field');
+  refs.app.classList.toggle('pad-mouse-aim',!touchMode&&prefs.mouseAim==='pad');
+  if(changed)resetInput();
+  text(refs['input-mode-note'],`${prefs.inputMode==='auto'?'Automatic layout is currently using':'Selected layout:'} ${touchMode?'touch controls':'mouse and keyboard'}.`);
+  if(screen==='game'&&changed)updateHUD();
+}
+function renderBindings() {
+  const groups=new Map();
+  for(const action of INPUT_ACTIONS){
+    let group=groups.get(action.group);
+    if(!group){group=document.createElement('section');group.className='key-group';const heading=document.createElement('h3');heading.textContent=action.group;group.append(heading);groups.set(action.group,group);}
+    const row=document.createElement('div'),label=document.createElement('span'),button=document.createElement('button');
+    row.className='key-row';label.textContent=action.label;button.type='button';button.dataset.bindAction=action.id;
+    button.textContent=bindingCapture===action.id?'PRESS A KEY…':controlKey(action.id);
+    button.setAttribute('aria-pressed',String(bindingCapture===action.id));button.setAttribute('aria-label',`Change ${action.label.toLowerCase()}, currently ${controlKey(action.id)}`);
+    row.append(label,button);group.append(row);
+  }
+  refs['key-bindings'].replaceChildren(...groups.values());
+}
+function openInput(origin='menu') {
+  if(refs['input-dialog'].open)return;
+  inputOrigin=screen==='menu'?'menu':origin==='pause'||paused?'pause':'game';bindingCapture=null;
+  if(screen==='game')pauseGame(undefined,false);
+  if(refs['pause-dialog'].open)refs['pause-dialog'].close();
+  refs['input-mode'].value=prefs.inputMode;refs['mouse-aim'].value=prefs.mouseAim;refreshInputMode();renderBindings();
+  text(refs['binding-status'],'');refs['input-dialog'].showModal();refs['input-title'].focus({preventScroll:true});refs['input-dialog'].scrollTop=0;
+}
+function dismissInput() {inputOrigin=null;bindingCapture=null;if(refs['input-dialog'].open)refs['input-dialog'].close();}
+refs['input-dialog'].addEventListener('close',()=>{
+  const origin=inputOrigin;inputOrigin=null;bindingCapture=null;resetFrameClock();
+  if(screen==='game'&&origin==='pause'){pauseGame();refs['pause-input'].focus({preventScroll:true});}
+  else if(screen==='game'&&origin==='game')resumeGame();
+  else if(screen==='menu'&&origin==='menu')refs['home-input'].focus({preventScroll:true});
+});
+refs['close-input'].addEventListener('click',()=>refs['input-dialog'].close());
+refs['home-input'].addEventListener('click',()=>openInput());
+refs['pause-input'].addEventListener('click',()=>openInput('pause'));
+refs['input-mode'].addEventListener('change',()=>{bindingCapture=null;prefs.inputMode=normalizeInputMode(refs['input-mode'].value);refreshInputMode();renderBindings();savePrefs();});
+refs['mouse-aim'].addEventListener('change',()=>{bindingCapture=null;prefs.mouseAim=normalizeMouseAim(refs['mouse-aim'].value);refreshInputMode();renderBindings();savePrefs();});
+refs['key-bindings'].addEventListener('click',event=>{
+  const button=event.target.closest('button[data-bind-action]');if(!button)return;
+  bindingCapture=button.dataset.bindAction;renderBindings();
+  refs['key-bindings'].querySelector(`[data-bind-action="${bindingCapture}"]`).focus({preventScroll:true});
+  text(refs['binding-status'],'Press the new key. Escape cancels.');
+});
+refs['reset-bindings'].addEventListener('click',()=>{bindingCapture=null;prefs.bindings=normalizeBindings();renderBindings();updateControlHints();savePrefs();text(refs['binding-status'],'Default keyboard controls restored.');});
+function captureBinding(event) {
+  if(!bindingCapture)return false;
+  if(event.ctrlKey||event.metaKey||event.altKey){text(refs['binding-status'],'Browser shortcuts stay available. Choose a key without Ctrl, Command, or Alt.');return true;}
+  if(event.code!=='Escape'&&!isBindableCode(event.code,bindingCapture)){
+    const action=bindingCapture;bindingCapture=null;renderBindings();refs['key-bindings'].querySelector(`[data-bind-action="${action}"]`).focus({preventScroll:true});
+    text(refs['binding-status'],'That key stays with the browser. Key change cancelled.');return true;
+  }
+  event.preventDefault();event.stopPropagation();if(event.repeat)return true;
+  if(event.code==='Escape'){bindingCapture=null;renderBindings();text(refs['binding-status'],'Key change cancelled.');return true;}
+  const result=rebindAction(prefs.bindings,bindingCapture,event.code);
+  if(!result.ok){text(refs['binding-status'],result.error);return true;}
+  const action=bindingCapture;prefs.bindings=result.bindings;bindingCapture=null;renderBindings();updateControlHints();savePrefs();
+  text(refs['binding-status'],`${INPUT_ACTIONS.find(a=>a.id===action).label}: ${controlKey(action)}.`);
+  refs['key-bindings'].querySelector(`[data-bind-action="${action}"]`).focus({preventScroll:true});return true;
+}
+pointerMedia.addEventListener('change',()=>refreshInputMode());
+
 function openGraphics(origin = 'menu') {
   if (refs['graphics-dialog'].open) return;
   graphicsOrigin = screen === 'menu' ? 'menu' : origin === 'pause' || paused ? 'pause' : 'game';
@@ -892,16 +988,16 @@ document.addEventListener('fullscreenchange', () => {text($('fullscreen-button')
 const pitchLabels = {fastball:'4-SEAM',changeup:'CHANGE',curveball:'CURVE',slider:'SLIDER',sinker:'SINKER',cutter:'CUTTER',splitter:'SPLITTER',knuckleball:'KNUCKLE',twoSeam:'2-SEAM',twoseam:'2-SEAM',sweeper:'SWEEPER',slurve:'SLURVE',screwball:'SCREW',eephus:'EEPHUS',circleChange:'CIRCLE CH',knuckleCurve:'K-CURVE',gyroSlider:'GYRO',forkball:'FORKBALL'};
 function updatePitchButtons() {
   const keys=game.availablePitches||game.activePitcher?.pitches||PITCHERS.balanced.pitches;
-  const signature=`${game.activePitcher?.id||''}:${keys.join('|')}`;
+  const repertoire=`${game.activePitcher?.id||''}:${keys.join('|')}`,signature=`${repertoire}#${keys.map((_,i)=>controlKey(`slot${i+1}`)).join('|')}`;
   if(signature!==lastRepertoire){
+    if(lastRepertoire.split('#')[0]!==repertoire)pitchType=keys[0];
     lastRepertoire=signature;
-    pitchType=keys[0];
     refs['pitch-selection'].replaceChildren();
     for(const [index,key] of keys.entries()){
       const button=document.createElement('button');button.type='button';button.dataset.pitch=key;
       const label=document.createElement('span');label.textContent=PITCHES[key].shortLabel||pitchLabels[key]||PITCHES[key].label.toUpperCase();
-      const hotkey=document.createElement('small');hotkey.textContent=String(index+1);button.append(label,hotkey);
-      button.setAttribute('aria-label',`${PITCHES[key].label}, key ${index+1}. ${PITCHES[key].description||''}`);
+      const hotkey=document.createElement('small');hotkey.dataset.key=`slot${index+1}`;hotkey.textContent=controlKey(`slot${index+1}`);button.append(label,hotkey);
+      button.setAttribute('aria-label',`${PITCHES[key].label}, key ${controlKey(`slot${index+1}`)}. ${PITCHES[key].description||''}`);
       button.title=`${PITCHES[key].label} · ${Math.round(game.activePitcher?.velocity?.[key]||PITCHES[key].mph)} mph. ${PITCHES[key].description||''}`;
       refs['pitch-selection'].append(button);
     }
@@ -915,6 +1011,7 @@ function updatePitchButtons() {
   text(refs['pitch-picker-toggle'], PITCHES[pitchType]?.shortLabel || pitchLabels[pitchType] || selectedPitch.toUpperCase());
   attribute(refs['pitch-picker-toggle'], 'aria-label', `Choose pitch, currently ${selectedPitch}`);
 }
+refreshInputMode();updateControlHints();
 function choosePitch(event) {
   const button=event.target.closest('button[data-pitch]');
   if(!button||screen!=='game'||paused||game.state.phase!=='ready'||game.isBatting)return;
@@ -1120,16 +1217,16 @@ function updateLiveControls(){
     setDisabled(button,blocked||!choice.enabled);
     button.classList.toggle('selected',choice.selected);
     attribute(button,'aria-pressed',choice.selected);
-    attribute(button,'aria-label',`${baseName(choice.base)}. ${choice.description}`);
-    attribute(button,'title',choice.description);
+    attribute(button,'aria-label',`${baseName(choice.base)}. ${choice.description} Key ${controlKey(`slot${choice.base}`)}.`);
+    attribute(button,'title',`${choice.description} · ${controlKey(`slot${choice.base}`)}`);
     text(button.querySelector('span'),choice.label);
   }
   text(refs['run-hold-label'],`AT ${baseName(controls.holdBase)}`);
   setDisabled(refs['run-hold'],blocked||!controls.canHold);
-  attribute(refs['run-hold'],'aria-label',`Hold at ${baseName(controls.holdBase)}${runner.tagQueued?', cancel the queued tag-up':''}. Key Q.`);
+  attribute(refs['run-hold'],'aria-label',`Hold at ${baseName(controls.holdBase)}${runner.tagQueued?', cancel the queued tag-up':''}. Key ${controlKey('hold')}.`);
   text(refs['run-return-label'],`TO ${baseName(controls.returnBase)}`);
   setDisabled(refs['run-return'],blocked||!controls.canReturn);
-  attribute(refs['run-return'],'aria-label',`${controls.returnReason} Key B.`);
+  attribute(refs['run-return'],'aria-label',`${controls.returnReason} Key ${controlKey('retreat')}.`);
   attribute(refs['run-return'],'title',controls.returnReason);
   const slide=runnerSlideStatus(runner);
   const needsMomentum=slide.window==='unavailable'&&slide.detail==='Build running momentum toward the base first.';
@@ -1138,7 +1235,7 @@ function updateLiveControls(){
     (needsMomentum?momentumLabel:runner.safe?'ON THE BAG':slide.base===1&&runner.fromBase===0&&runner.pathPosition<1?'RUN THROUGH':'GET CLOSER'));
   setDisabled(refs['run-slide'],blocked||!slide.enabled);
   attribute(refs['run-slide'],'data-window',slide.window);
-  attribute(refs['run-slide'],'aria-label',`Slide. ${slide.detail} Key V.`);
+  attribute(refs['run-slide'],'aria-label',`Slide. ${slide.detail} Key ${controlKey('slide')}.`);
   attribute(refs['run-slide'],'title',slide.detail);
   visible(refs['runner-slide-hint'],slide.window!=='unavailable'||needsMomentum);
   text(refs['runner-slide-hint'],slide.detail);
@@ -1182,7 +1279,7 @@ function triggerAction(event, power = false, bunt = false) {
     if(s.play?.fair===false)return;
     if(game.isBatting)controlRunner('advance');
     else if(selectedThrowBase!==null)throwToBase(selectedThrowBase);
-    else showToast('Choose 1ST, 2ND, 3RD, or HOME. Keys 1–4.',1.8);
+    else showToast(`Choose 1ST, 2ND, 3RD, or HOME. Keys ${[1,2,3,4].map(i=>controlKey(`slot${i}`)).join(' / ')}.`,1.8);
     return;
   }
   if(game.isBatting){
@@ -1275,19 +1372,49 @@ function setAimFromPointer(event) {
 function drawAimStick() { refs['aim-stick'].style.transform=`translate(${aim.x*31}px,${-aim.y*31}px)`; }
 refs['aim-pad'].addEventListener('pointerdown', event => {
   if(screen!=='game'||paused||aimPointer!==null)return;
+  if(event.pointerType&&event.pointerType!==lastInputPointer)refreshInputMode(event.pointerType);
   event.preventDefault();aimPointer=event.pointerId;
   refs['aim-pad'].setPointerCapture(event.pointerId);setAimFromPointer(event);unlockAudio();
-  if(event.pointerType==='touch'){touchMode=true;refs.app.classList.add('touch-mode');}
 });
 refs['aim-pad'].addEventListener('pointermove', event => {if(event.pointerId===aimPointer){event.preventDefault();setAimFromPointer(event);}});
 function releaseAim(event) {if(event.pointerId===aimPointer){aimPointer=null;try{refs['aim-pad'].releasePointerCapture(event.pointerId);}catch{}}}
 for(const name of ['pointerup','pointercancel','lostpointercapture']) window.addEventListener(name,releaseAim);
-document.addEventListener('pointerdown', event=>{if(event.pointerType==='touch'&&!touchMode){touchMode=true;refs.app.classList.add('touch-mode');}},{passive:true});
+document.addEventListener('pointerdown',event=>{if(event.pointerType&&event.pointerType!==lastInputPointer)refreshInputMode(event.pointerType);},{passive:true});
 refs['aim-pad'].addEventListener('contextmenu', event=>event.preventDefault());
 
-function isFormTarget(target) {return target instanceof Element && !!target.closest('input,select,textarea');}
+function canUseFieldPointer(event) {
+  return event.target?.id==='ballpark'&&!touchMode&&screen==='game'&&!paused&&!replay.active&&!isOnlineBlocked()
+    &&(!event.pointerType||['mouse','pen'].includes(event.pointerType))&&!event.ctrlKey&&!event.metaKey&&!event.altKey
+    &&['ready','windup','pitch'].includes(game.state.phase);
+}
+function setAimFromField(event) {
+  if(prefs.mouseAim!=='field'||!renderer?.project)return;
+  const rect=event.target.getBoundingClientRect();
+  const next=aimFromScreen({x:event.clientX-rect.left,y:event.clientY-rect.top},(x,y,z)=>renderer.project(x,y,z),game.isBatting?AIM_AREA:PITCH_AIM_AREA);
+  if(next){aim=next;drawAimStick();}
+}
+refs.app.addEventListener('pointermove',event=>{
+  if(event.pointerType==='mouse'&&lastInputPointer!=='mouse')refreshInputMode('mouse');
+  if(canUseFieldPointer(event))setAimFromField(event);
+});
+refs.app.addEventListener('pointerdown',event=>{
+  if(event.target?.id!=='ballpark')return;
+  if(event.button===2)fieldContextMenuConsumed=false;
+  if(event.pointerType&&event.pointerType!==lastInputPointer)refreshInputMode(event.pointerType);
+  if(!canUseFieldPointer(event)||![0,2].includes(event.button))return;
+  event.preventDefault();setAimFromField(event);refs.app.focus({preventScroll:true});unlockAudio();
+  if(event.button===2){fieldContextMenuConsumed=true;if(game.isBatting)triggerAction(event,true);}
+  else triggerAction(event,keyHeld(pressed,prefs.bindings,'power'));
+});
+refs.app.addEventListener('contextmenu',event=>{
+  if(event.target?.id==='ballpark'&&(fieldContextMenuConsumed||canUseFieldPointer(event))){event.preventDefault();fieldContextMenuConsumed=false;}
+});
+
+function isFormTarget(target) {return target instanceof Element && !!target.closest('input,select,textarea,[contenteditable="true"]');}
 window.addEventListener('keydown', event => {
-  if (refs['graphics-dialog'].open || refs['scout-dialog'].open) return;
+  if(refs['input-dialog'].open){captureBinding(event);return;}
+  if(event.ctrlKey||event.metaKey||event.altKey)return;
+  if (refs['graphics-dialog'].open || refs['scout-dialog'].open || refs['online-dialog'].open) return;
   if(tourActive){
     if(event.code==='Escape'){event.preventDefault();closeParkTour();}
     else if(event.code==='ArrowLeft'||event.code==='ArrowRight'){event.preventDefault();browsePark(event.code==='ArrowRight'?1:-1);}
@@ -1302,45 +1429,46 @@ window.addEventListener('keydown', event => {
     return;
   }
   if (isFormTarget(event.target)) return;
-  if (event.code==='Escape') {
-    if(refs['help-dialog'].open||refs['roster-dialog'].open)return;
-    if(screen==='game'){event.preventDefault();paused?resumeGame():pauseGame();}return;
-  }
-  if(screen!=='game'||paused||isOnlineBlocked()||refs['help-dialog'].open||refs['roster-dialog'].open)return;
-  if(game.state.phase==='brawl'){
-    const action={KeyA:'jab',Space:'jab',KeyS:'guard',KeyD:'dodge'}[event.code];
-    if(action){event.preventDefault();if(!event.repeat)fightAction(action);}
+  if(refs['help-dialog'].open||refs['roster-dialog'].open)return;
+  const phase=game.state.phase,context=phase==='brawl'?'fight':['result','half','final'].includes(phase)?'result':phase==='live'?(game.isBatting?'running':'fielding'):game.isBatting?'bat':'pitch';
+  const action=event.code==='Escape'?'pause':actionForKey(prefs.bindings,event.code,context);
+  if(!action)return;
+  if(['pause','controls','help','roster'].includes(action)){
+    event.preventDefault();if(event.repeat)return;refreshInputMode('keyboard');
+    if(action==='pause'){if(screen==='game')paused?resumeGame():pauseGame();}
+    else if(action==='controls')openInput(screen==='menu'?'menu':'game');
+    else if(action==='help')openHelp(screen==='menu'?'menu':'game');
+    else openRoster(screen==='menu'?'menu':'game');
     return;
   }
+  if(screen!=='game'||paused||isOnlineBlocked())return;
   // Let focused buttons and the tactics disclosure retain native activation.
   if(['Space','Enter'].includes(event.code)&&event.target instanceof Element&&event.target.closest('button,summary'))return;
-  const codes=['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Enter','Digit1','Digit2','Digit3','Digit4','Digit5','KeyE','KeyQ','KeyR','KeyB','KeyZ','KeyX','KeyC','KeyV','KeyF','KeyO'];
-  if(!codes.includes(event.code))return;
   event.preventDefault();
   if(event.repeat)return;
+  refreshInputMode('keyboard');
   pressed.add(event.code);
-  if(event.code==='Space')triggerAction(event,pressed.has('ShiftLeft')||pressed.has('ShiftRight'));
-  else if(event.code==='ShiftLeft'||event.code==='ShiftRight'){if(game.isBatting&&['windup','pitch'].includes(game.state.phase))triggerAction(event,true);}
-  else if(event.code==='Enter'&&['result','half','final'].includes(game.state.phase))nextPlay();
-  else if(event.code==='KeyF'&&game.isBatting)triggerAction(event,false,true);
-  else if(event.code==='KeyO'&&!game.isBatting)choosePitchout();
-  else if(game.isBatting&&['ready','windup','pitch'].includes(game.state.phase)){
-    if(event.code==='KeyZ')preplayCommand('lead','shorten');
-    else if(event.code==='KeyX')preplayCommand('lead','extend');
-    else if(event.code==='KeyC')preplayCommand('steal');
-    else if(event.code==='KeyR')cycleRunner();
+  if(context==='fight'){if(['jab','guard','dodge'].includes(action))fightAction(action);return;}
+  if(action==='primary')triggerAction(event,keyHeld(pressed,prefs.bindings,'power'));
+  else if(action==='power'){if(game.isBatting&&['windup','pitch'].includes(phase))triggerAction(event,true);}
+  else if(action==='next'&&context==='result')nextPlay();
+  else if(action==='bunt'&&game.isBatting)triggerAction(event,false,true);
+  else if(action==='pitchout'&&!game.isBatting)choosePitchout();
+  else if(context==='bat'){
+    if(action==='leadLess')preplayCommand('lead','shorten');
+    else if(action==='leadMore')preplayCommand('lead','extend');
+    else if(action==='steal')preplayCommand('steal');
+    else if(action==='cycleRunner')cycleRunner();
   }
-  else if(game.state.phase==='live'&&game.isBatting){
-    if(/^Digit[1-4]$/.test(event.code))controlRunner(null,+event.code.slice(-1));
-    else if(event.code==='KeyE')controlRunner('advance');
-    else if(event.code==='KeyQ')controlRunner('hold');
-    else if(event.code==='KeyB')controlRunner('retreat');
-    else if(event.code==='KeyV')controlRunner('slide');
-    else if(event.code==='KeyR')cycleRunner();
+  else if(context==='running'){
+    if(/^slot[1-4]$/.test(action))controlRunner(null,+action.slice(-1));
+    else if(['advance','hold','slide'].includes(action))controlRunner(action);
+    else if(action==='retreat')controlRunner('retreat');
+    else if(action==='cycleRunner')cycleRunner();
   }
-  else if(/^Digit[1-4]$/.test(event.code)&&!game.isBatting&&game.state.phase==='live')throwToBase(+event.code.slice(-1));
-  else if(event.code.startsWith('Digit')&&!game.isBatting&&game.state.phase==='ready'){
-    const key=(game.availablePitches||[])[+event.code.slice(-1)-1];if(key){pitchType=key;setSecondaryPanel();updatePitchButtons();updateTacticsControls();}
+  else if(/^slot[1-4]$/.test(action)&&context==='fielding')throwToBase(+action.slice(-1));
+  else if(action.startsWith('slot')&&context==='pitch'&&phase==='ready'){
+    const key=(game.availablePitches||[])[+action.slice(-1)-1];if(key){pitchType=key;setSecondaryPanel();updatePitchButtons();updateTacticsControls();}
   }
 });
 window.addEventListener('keyup',event=>pressed.delete(event.code));
@@ -1380,11 +1508,13 @@ function updateImmediateHUD(s, batting, phase) {
   setDisabled(refs['bunt-button'],isOnlineBlocked()||!canSwing);
   attribute(refs['bunt-button'],'title',s.strikes===2?'A foul bunt with two strikes is an out.':'Time the bunt at the plate. Aim to deaden the ball toward either side.');
   text(refs['action-label'],batting?(s.swing?(s.swing.bunt?'BUNTED':'SWUNG'):'SWING'):(meter.active?'RELEASE':pitchType==='pitchout'?'PITCHOUT':'PITCH'));
-  text(refs['action-hint'],'SPACE');
+  text(refs['action-hint'],controlKey('primary'));
+  text(refs['desktop-aim-title'],prefs.mouseAim==='field'?'Point at the plate':'Drag the aim pad');
+  text(refs['desktop-aim-detail'],batting?`Click swing · Right-click power · ${controlKey('bunt')} bunt`:`Click pitch, then release · ${controlKey('slot1')}–${controlKey(`slot${game.availablePitches?.length||4}`)} choose pitch`);
   if(!batting&&phase==='ready'){
     meter.value=meter.active?meterValue(s.time):0;
     refs['meter-marker'].style.left=`${meter.value*100}%`;
-    text(refs['meter-label'],meter.active?'TAP AGAIN IN THE GOLD':pitchType==='pitchout'?'PITCHOUT · BALL IF TAKEN':'TAP PITCH TO START');
+    text(refs['meter-label'],meter.active?(touchMode?'TAP AGAIN IN THE GOLD':`CLICK / ${controlKey('primary')} IN THE GOLD`):pitchType==='pitchout'?'PITCHOUT · BALL IF TAKEN':touchMode?'TAP PITCH TO START':`CLICK / ${controlKey('primary')} TO START`);
   }
   const showTiming=batting&&prefs.guidance==='simple'&&phase==='pitch'&&!s.swing;
   visible(refs['timing-cue'],showTiming);
@@ -1393,6 +1523,7 @@ function updateImmediateHUD(s, batting, phase) {
 
 function updateHUD({force=true,now=performance.now()}={}) {
   if(screen!=='game')return;
+  refs.app.classList.add('is-playing');
   const s=game.state,batting=game.isBatting,practice=game.options.mode==='practice',phase=s.phase;
   const phaseChanged=lastPhase!==phase,sideChanged=lastBattingSide!==s.battingSide;
   if(phaseChanged){
@@ -1432,6 +1563,9 @@ function updateHUD({force=true,now=performance.now()}={}) {
   const stamina=Math.round((practice?1:Math.max(0,1-pitchCount/pitcher.stamina))*100);
   text(refs['role-title'],phase==='live'?(s.play?.fair===false?'FOUL BALL':batting?'RUN THE BASES':'YOU’RE FIELDING'):batting?`AT BAT · ${batter.name} · ${batHand}HB`:`PITCHING · ${person.name} · ${person.throws}HP`);
   text(refs['role-detail'],phase==='live'?`${getRoster(s.battingSide,game.options).name} · ${shortName(batter.name)}`:`${batting?'Facing':'vs'} ${shortName(batting?person.name:batter.name)} · ${batting?`${person.throws}HP`:`${batHand}HB`} · ${pitchCount} P · ${stamina}% stamina`);
+  const batterStyle=resolvePlayerStyle(batter);
+  text(refs['batter-style'],`${batterStyle.stance.label} · ${batterStyle.swing.label}`);
+  visible(refs['batter-style'],phase==='ready');
   refs['role-detail'].title=`${person.name} · ${person.throws}HP · ${DELIVERIES[person.delivery]?.label||'Windup'} · ${pitchCount} pitches · ${stamina}% stamina`;
   visible(refs['role-banner'],!['result','half','final','brawl'].includes(phase));
   const pitchRead=!!s.pitch&&['live','result'].includes(phase);
@@ -1441,7 +1575,7 @@ function updateHUD({force=true,now=performance.now()}={}) {
   updatePreplayControls();updateOnlineStatus();
   visible(refs['status-tip'],!['result','half','final','brawl'].includes(phase));
   if(phase==='ready'){
-    if(batting)setTips('WATCH THE PITCHER','Aim with your left thumb. Swing as the ball reaches the plate.');
+    if(batting)setTips('WATCH THE PITCHER',touchMode?'Aim with your left thumb. Swing as the ball reaches the plate.':`Aim ${prefs.mouseAim==='field'?'at the plate with your mouse':'with the pad or your aim keys'}. Click or press ${controlKey('primary')} as the ball arrives.`);
     else setTips(meter.active?'HIT THE GOLD':'PICK YOUR PITCH',meter.active?'Tap RELEASE as the marker crosses the gold target.':'Aim where it starts. Movement carries it away from the marker.');
   }else if(phase==='windup')setTips(batting?'HERE COMES THE PITCH':'DELIVERING',batting?'Stay patient. Let the ball come to the plate.':'Watch the hitter. Your fielders are ready.');
   else if(phase==='pitch'){
@@ -1570,9 +1704,8 @@ function frame(now){
   const workStarted=performance.now();
   try{
     if(screen==='game'&&!paused&&!isOnlineBlocked()){
-      if(!replay.active&&aimPointer===null&&game.state.phase!=='brawl'){
-        const dx=(pressed.has('ArrowRight')||pressed.has('KeyD')?1:0)-(pressed.has('ArrowLeft')||pressed.has('KeyA')?1:0);
-        const dy=(pressed.has('ArrowUp')||pressed.has('KeyW')?1:0)-(pressed.has('ArrowDown')||pressed.has('KeyS')?1:0);
+      if(!replay.active&&aimPointer===null&&['ready','windup','pitch'].includes(game.state.phase)){
+        const {x:dx,y:dy}=keyboardAimVector(pressed,prefs.bindings);
         if(dx||dy){aim.x=clamp(aim.x+dx*dt*1.8,-1,1);aim.y=clamp(aim.y+dy*dt*1.8,-1,1);drawAimStick();}
       }
       if(online)online.update(dt);else if(!replay.active)game.update(dt);

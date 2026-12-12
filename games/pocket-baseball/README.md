@@ -1,8 +1,72 @@
-# Pocket Baseball — version 0.13.0
+# Pocket Baseball — version 0.14.0
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
 baseball games. Eleven original fictional clubs, plus a selectable fan-made Backyard Kids roster: 12 clubs, 240 players, 21 pitch types, and 12 parks.
+
+## Version 0.14.0: player identity and desktop controls
+
+### Builds, batting stances and swing styles
+
+All 240 roster players now have an explicit body, batting stance and swing style.
+Every club covers the complete catalog across its hitters, reserves and staff.
+The proportions are visual: existing height/build, playing ratings, joint lengths,
+strike-zone and hit-by-pitch bounds, swing timing and ball physics are unchanged.
+
+- **Eight body profiles:** balanced, lean, broad, stocky, compact, solid, rangy
+  and tapered. Shoulder, chest, waist and hip outlines, plus arm and leg thickness,
+  vary independently. Uniform details and accessories follow the new silhouettes.
+- **Eight stances:** balanced, upright, crouched, open, closed, wide, high hands
+  and low hands. Foot placement, torso set, hand height and bat waggle differ.
+- **Six swings:** compact, level, uppercut, long arc, two-handed finish and
+  one-handed finish. Each has its own load, stride, rotation, finish and recovery;
+  top-hand release happens after contact for the appropriate finishes.
+
+The two renderers share the descriptors and pose sampling. All 768 combinations
+of physique, stance, swing and handedness retain the same contact-frame bat tip
+and grips. Pitch-release targets, seated posture and bunts stay aligned. Replay
+identities retain all three style descriptors. Existing snapshots use safe defaults.
+
+The roster lists each player's style, and the at-bat header identifies the stance
+and swing between pitches. `check-players.html` lets you choose any named player,
+freeze a pose, compare preview-only styles, and jump to contact or release.
+Overrides never change the real roster or saved match.
+
+### A desktop layout and direct mouse aiming
+
+At widths of at least 901 CSS pixels, mouse/keyboard mode uses a two-column setup,
+readable scoreboard and labels, rectangular action buttons, visible pitch keycaps,
+and horizontal throwing/running controls. Touch keeps its compact layout.
+
+With **Point directly at the plate** selected, mouse position maps onto the actual
+projected plate plane, including perspective and mirrored field coordinates.
+Left-click swings or starts/releases the pitch meter; right-click makes a power
+swing. Ordinary buttons and keyboard actions remain available. The mouse is free
+and does not use pointer lock. **Drag the aim pad** remains an option.
+
+Open **Controls** in setup, **Controls & keyboard** in pause, or press **K**.
+Choose Automatic, Mouse & keyboard, or Touch controls. Automatic follows the input
+being used, including hybrid-device transitions. The current layout, mouse aim
+choice and keyboard bindings save with existing preferences on this device.
+
+There are 29 configurable keyboard actions across batting, pitching, aiming,
+base decisions, menus and mound showdowns. The binding editor rejects simultaneous
+conflicts, permits shared keys in separate game contexts, and keeps current key
+hints synchronized. Escape always remains available for pausing or cancelling;
+Tab and browser shortcuts remain available. Restore default keys is built in.
+Defaults retain Space, Shift, F, 1–5, WASD/arrows and existing runner controls;
+**L** opens the roster, **H** the field guide and **K** Controls.
+
+Developer browser checks in `check-desktop.html` cover real controls and menu
+transitions at laptop, HD and 1440p sizes, with a phone regression check and manual
+batting/pitching/running fixtures. `check-expansion.html` retains the broader
+responsive scouting/park/pitch checks. These checks do not measure physical
+Safari/iPhone GPU performance.
+
+The v0.14.0 automated regression suite passes **453 tests**, including all style
+and handedness combinations, immutable replay appearances, input preference
+round-trips, perspective mouse aiming, existing multiplayer rules, and the
+prepared-player geometry budget.
 
 ## Version 0.13.0: a bigger league and more expressive baseball
 

@@ -1,7 +1,7 @@
 /** Pregame and paused-match information, derived from the playable catalogs. */
-import { PITCHES, PITCHERS } from './engine.mjs?v=0.13.0';
-import { TEAM_ROSTERS, clubStyle, getRoster, getLineup } from './rosters.mjs?v=0.13.0';
-import { getPark, getWallSegments, fieldRadius, FEET_TO_METRES } from './parks.mjs?v=0.13.0';
+import { PITCHES, PITCHERS } from './engine.mjs?v=0.14.0';
+import { TEAM_ROSTERS, clubStyle, getRoster, getLineup } from './rosters.mjs?v=0.14.0';
+import { getPark, getWallSegments, fieldRadius, FEET_TO_METRES } from './parks.mjs?v=0.14.0';
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const average = (players, key) => players.reduce((sum, player) => sum + player[key], 0) / players.length;

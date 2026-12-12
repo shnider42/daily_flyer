@@ -1,13 +1,14 @@
 import * as THREE from './vendor/three.module.js';
-import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.13.0';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.13.0';
-import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher, playerUniformName } from './rosters.mjs?v=0.13.0';
-import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.13.0';
-import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.13.0';
-import { getParkScenery } from './park-scenery.mjs?v=0.13.0';
-import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.13.0';
-import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.13.0';
-import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.13.0';
+import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.14.0';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.14.0';
+import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher, playerUniformName } from './rosters.mjs?v=0.14.0';
+import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.14.0';
+import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.14.0';
+import { getParkScenery } from './park-scenery.mjs?v=0.14.0';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.14.0';
+import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.14.0';
+import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.14.0';
+import { resolvePlayerStyle } from './player-styles.mjs?v=0.14.0';
 
 // The simulation uses +x toward first base. Mirror x in the view so first base
 // appears on the right from behind home, without changing authoritative state.
@@ -28,7 +29,7 @@ export function outfieldSeatPosition(parkId, index) {
 }
 
 export function playerAppearance(actor = {}, number = actor.number || 1) {
-  const a=actor.appearance || {};
+  const a=actor.appearance || {},style=resolvePlayerStyle(actor);
   // These small, stable facial differences survive a role/hand change. Keep
   // anonymous reserve rigs in the same four shared geometry families.
   const identity=String(actor.playerId||actor.id||number%4);
@@ -38,10 +39,27 @@ export function playerAppearance(actor = {}, number = actor.number || 1) {
     hairStyle:a.hairStyle || 'short', wheelchair:!!a.wheelchair,
     faceWidth:clamp(a.faceWidth??(.96+(face%5)*.02),.91,1.08),
     jaw:clamp(a.jaw??(.92+((face>>>3)%5)*.035),.88,1.10),
-    nose:clamp(a.nose??(.88+((face>>>6)%4)*.07),.85,1.15) };
+    nose:clamp(a.nose??(.88+((face>>>6)%4)*.07),.85,1.15),
+    bodyType:style.bodyType,battingStance:style.battingStance,swingStyle:style.swingStyle,physique:style.body };
 }
-const personIdentity = (actor,number) => actor?.appearance ? actor.playerId || actor.id || JSON.stringify(actor.appearance) : `shared-${number%4}`;
+const personIdentity = (actor,number) => actor?.appearance ? `${actor.playerId || actor.id || JSON.stringify(actor.appearance)}:${resolvePlayerStyle(actor).bodyType}` : `shared-${number%4}`;
 export const playerJerseyName = actor => String(actor?.name||'').trim().split(/\s+/).at(-1)?.toUpperCase() || '';
+
+const torsoShapes=new Map();
+// Both pictures use the same shoulder/chest/waist outline. These are mesh
+// proportions only: stature, joint lengths and the simulated body stay intact.
+export function playerTorsoRings(physique) {
+  if(!torsoShapes.has(physique.id))torsoShapes.set(physique.id,Object.freeze([
+    [.04,.184*physique.waist],[.13,.184*physique.waist],[.33,.213*physique.chest],
+    [.44,.243*physique.shoulders],[.49,.228*physique.shoulders],[.56,.115],
+  ].map(Object.freeze)));
+  return torsoShapes.get(physique.id);
+}
+export function playerTorsoRadius(physique,y) {
+  const rings=playerTorsoRings(physique);
+  for(let i=1;i<rings.length;i++)if(y<=rings[i][0])return mix(rings[i-1][1],rings[i][1],clamp((y-rings[i-1][0])/(rings[i][0]-rings[i-1][0]),0,1));
+  return rings.at(-1)[1];
+}
 
 // A resolved pitch still belongs to the batter who saw it. The rules may have
 // advanced the lineup already; retain this player for the follow-through/recoil.
@@ -169,6 +187,7 @@ const PITCHER_SET = Object.freeze({ hipY: -.025, hipX: 0, hipZ: 0, lean: .025, r
   leftKnee: .17, rightKnee: .16, leftArm: -.76, rightArm: -.74,
   leftElbow: -1.55, rightElbow: -1.55, leftSpread: -.33, rightSpread: .33 });
 const PITCHER_SET_KEYS = Object.keys(PITCHER_SET);
+const STANCE_JOINTS = ['hipY','hipX','hipZ','lean','twist','head','leftHip','rightHip','leftKnee','rightKnee','leftLegOut','rightLegOut','leftLegTurn','rightLegTurn','batHeight','batReach'];
 function blendPitcherSet(p, weight, breath) {
   for (const key of PITCHER_SET_KEYS) p[key] = mix(p[key], PITCHER_SET[key] + (key === 'hipY' ? breath * .006 : 0), weight);
 }
@@ -186,7 +205,7 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     leftLegOut: .035, rightLegOut: -.035, leftLegTurn: 0, rightLegTurn: 0,
     leftArm: -.12, rightArm: -.12, leftElbow: -.16, rightElbow: -.16,
     leftSpread: .08, rightSpread: -.08, bat: [-.25, 0, -.32], batVisible: role === 'batter',
-    batHeight: .42, batReach: .27, batTopGrip: .145, slide: 0 };
+    batHeight: .42, batReach: .27, batTopGrip: .145, batTopGripWeight: 1, slide: 0 };
   if (state?.brawl && ['brawl', 'result'].includes(phase) && actor.brawlSide !== undefined) return sampleBrawlMotion(state, actor, p) || p;
   if (moving) {
     const observed=Number.isFinite(actor.prevX)&&Number.isFinite(actor.prevZ)
@@ -273,11 +292,13 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     p.twist = pump * .15; p.hipY += pump * .025; p.head = -.08 * pump;
   }
   if (role === 'batter') {
+    const {stance,swing}=resolvePlayerStyle(actor),swingDrive=.42*swing.recovery,swingRecover=.30*swing.recovery;
     p.hipY = -.045; p.leftHip = -.16; p.rightHip = .12; p.leftKnee = .28; p.rightKnee = .22;
     p.leftArm = -1.05; p.rightArm = -1.42; p.leftElbow = -1.28; p.rightElbow = -1.38;
     p.leftSpread = -.10; p.rightSpread = .12; p.twist = -.17; p.head = -.22;
     p.leftLegOut=.045;p.rightLegOut=-.045;
-    p.bat = [-.25 + breath * .035, Math.sin(time * 3.6) * .025, -.32];
+    const waggle=Math.sin(time*stance.waggleRate+identity*.23)*stance.waggle;
+    p.bat = [-.25 + waggle, Math.sin(time*stance.waggleRate*.72+identity*.31)*stance.waggle*.72, -.32];
     const age = state?.swing ? time - state.swing.time : -1;
     if (state?.swing?.bunt && age >= 0 && age < .72) {
       // A bunt meets the ball on the input frame, then gives slightly with the
@@ -293,42 +314,42 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
       p.batReach = mix(.19 - give, .27, recover);
       p.batTopGrip = mix(.30 - .04 * Math.abs(aimX) - .11 * Math.max(0, -aimY), .145, recover);
       p.bat = [mix(Math.PI / 2 - p.lean, -.25, recover), 0, mix(aimX * .16, -.32, recover)];
-    } else if (age >= 0 && age < .72) {
+    } else if (!state?.swing?.bunt && age >= 0 && age < swingDrive+swingRecover) {
       // Swing intent is impact, so the bat reaches the plate on that frame.
-      const u = smooth(age / .42), recover = smooth((age - .42) / .30);
-      p.twist = mix(u * 1.45, -.17, recover); p.lean = mix(.12, 0, recover);
-      p.leftArm = mix(-1.5 + u * .65, -1.05, recover); p.rightArm = mix(-1.5 - u * .4, -1.42, recover);
+      // Personality is applied after that shared frame, with a separate load,
+      // stride, extension and recovery for each batter's swing profile.
+      const u = smooth(age / swingDrive), recover = smooth((age - swingDrive) / swingRecover);
+      p.twist = mix(u * 1.45*swing.rotation, -.17, recover); p.lean = mix(.12, 0, recover);
+      p.leftArm = mix(-1.5 + u * .65*swing.wrap, -1.05, recover); p.rightArm = mix(-1.5 - u * .4*swing.lift, -1.42, recover);
       p.leftElbow = mix(-.12 - u * .9, -1.28, recover); p.rightElbow = mix(-.30 - u * 1.3, -1.38, recover);
-      p.bat = [mix(1.48 - u * 1.35, -.25, recover), mix(-u * 1.3, 0, recover), mix(.08 - u * .75, -.32, recover)];
-      p.rightHip = mix(.24 + u * .16,.12,recover); p.rightKnee = mix(.25,.22,recover); p.head = mix(-.1-u*.15,-.22,recover);
-      p.hipX = (-.055-.055*Math.sin(u*Math.PI))*(1-recover); p.roll = -.045 * (1 - recover);
-      p.hipZ = .065 * Math.sin(u * Math.PI) * (1 - recover); p.leftKnee = .19 + recover * .09;
-      p.hipY += .025 * Math.sin(u * Math.PI); p.leftHip -= .07 * Math.sin(u * Math.PI);
+      p.bat = [mix(1.48 - u * 1.35*swing.lift, -.25, recover), mix(-u * 1.3*swing.wrap, 0, recover), mix(.08 - u * .75*swing.wrap, -.32, recover)];
+      p.rightHip = mix(.24 + u * .16*swing.stride,.12,recover); p.rightKnee = mix(.25,.22,recover); p.head = mix(-.1-u*.15,-.22,recover);
+      p.hipX = (-.055-.055*Math.sin(u*Math.PI)*swing.stride)*(1-recover); p.roll = -.045 * (1 - recover);
+      p.hipZ = .065 * Math.sin(u * Math.PI) * (1 - recover)*swing.stride; p.leftKnee = .19 + recover * .09;
+      p.hipY += .025 * Math.sin(u * Math.PI)*swing.lift; p.leftHip -= .07 * Math.sin(u * Math.PI)*swing.legLift;
       // A power swing keeps its stronger finish without changing the impact
       // frame. The back heel/pelvis turns through while the front leg braces.
       const finish=Math.sin(u*Math.PI)*(1-recover),power=state.swing.power?1:0;
       p.twist+=finish*power*.18;p.lean+=finish*power*.035;
-      p.rightLegTurn=.34*finish;p.leftLegTurn=-.08*finish;
+      p.rightLegTurn=.34*finish*swing.rotation;p.leftLegTurn=-.08*finish*swing.stride;
       p.rightLegOut-=.055*finish;p.hipY-=.025*finish*power;
       p.headPitch=-.05*finish;
+      p.batHeight+=swing.finishHeight*smooth(age/.20)*(1-recover);
+      p.batReach+=.045*(swing.stride-1)*finish;
+      if(swing.finishHands===1)p.batTopGripWeight=1-smooth(age/.22)*(1-recover);
     } else if (pitch && ['windup', 'pitch'].includes(phase)) {
       const load = clamp((time - (pitch.releaseAt - .4)) / .6, 0, 1);
       const coil = Math.sin(load * Math.PI);
-      p.twist = -.17 - coil * .24; p.leftHip -= coil * .22; p.leftKnee += coil * .27;
-      p.hipX = coil * .055; p.hipY += coil * .018; p.bat[0] -= coil * .10;
+      p.twist = -.17 - coil * .24*swing.load*stance.coil; p.leftHip -= coil * .22*swing.legLift; p.leftKnee += coil * .27*swing.legLift;
+      p.hipX = coil * .055*swing.stride*stance.stride; p.hipY += coil * .018*swing.legLift; p.bat[0] -= coil * .10*swing.load;
+      p.hipZ-=coil*.035*(swing.load-1);p.rightLegTurn-=coil*.08*swing.load;
     }
     // Identity lives in the waiting/load pose. At contact every stance returns
     // to the same tracked bat path, keeping the animation aligned with timing.
-    const stanceWeight=age<0?1:smooth((age-.42)/.30),stance=actor.appearance?.battingStance;
-    if(stance==='upright'){
-      p.hipY+=.045*stanceWeight;p.leftKnee-=.07*stanceWeight;p.rightKnee-=.06*stanceWeight;
-      p.bat[0]+=.12*stanceWeight;p.bat[2]+=.20*stanceWeight;p.batHeight+=.035*stanceWeight;
-    }else if(stance==='crouched'){
-      p.hipY-=.065*stanceWeight;p.leftHip-=.09*stanceWeight;p.rightHip-=.06*stanceWeight;
-      p.leftKnee+=.13*stanceWeight;p.rightKnee+=.12*stanceWeight;p.batHeight-=.035*stanceWeight;
-    }else if(stance==='open'){
-      p.twist+=.15*stanceWeight;p.head-=.12*stanceWeight;p.leftHip-=.08*stanceWeight;
-      p.bat[2]-=.16*stanceWeight;p.hipX-=.025*stanceWeight;
+    const stanceWeight=age<0?1:state?.swing?.bunt?smooth((age-.42)/.30):smooth((age-swingDrive)/swingRecover);
+    if(stanceWeight>0){
+      for(const key of STANCE_JOINTS)p[key]+=stance[key]*stanceWeight;
+      p.bat[0]+=stance.batTilt*stanceWeight;p.bat[1]+=stance.batYaw*stanceWeight;p.bat[2]+=stance.batAngle*stanceWeight;
     }
     const hit = pitch?.hitByPitch, hitAge = hit ? time - hit.at : -1;
     if (hitAge >= 0 && !state?.swing) {
@@ -1443,8 +1464,10 @@ export class BallparkRenderer {
   }
 
   buildPlayer(home, number = 1, bat = false, role = 'fielder', handedness = 'R',person) {
+    const appearance=playerAppearance(person,number),physique=appearance.physique;
     const lathe=(name,points,segments=10)=>this.geometries[name] ||= new THREE.LatheGeometry(points.map(([r,y])=>new THREE.Vector2(r,y)),segments);
-    lathe('jersey',[[.184,-.25],[.184,-.16],[.213,.04],[.243,.15],[.228,.20],[.115,.27]],12);
+    const jerseyShape=`jersey-${physique.id}`;
+    lathe(jerseyShape,playerTorsoRings(physique).map(([y,r])=>[r,y-.29]),12);
     lathe('face',[[.018,-.143],[.062,-.132],[.089,-.103],[.112,-.045],[.119,.018],[.112,.076],[.078,.121],[.008,.143]],12);
     lathe('cap',[[.126,.055],[.133,.087],[.124,.133],[.086,.166],[.002,.181]],12);
     // Shared shaped limb meshes retain the same joint lengths as release IK.
@@ -1462,27 +1485,33 @@ export class BallparkRenderer {
     this.shadowMaterial ||= new THREE.MeshBasicMaterial({ color: 0x10271b, transparent: true, opacity: .23, depthWrite: false });
     const group = new THREE.Group(), body = new THREE.Group(), torso = new THREE.Group(), head = new THREE.Group();
     group.add(body); body.position.y = .93; body.add(torso); torso.add(head); head.position.set(0, .76, .015);
-    const appearance=playerAppearance(person,number);
     const jersey = role === 'umpire' ? 0x38454b : appearance.jersey || (home ? COLORS.home : COLORS.away);
     const cap = role === 'umpire' ? 0x263239 : appearance.cap || (home ? COLORS.homeCap : COLORS.awayCap);
     const skin = appearance.skin,pants=appearance.pants || (home ? 0xe6dfcc : 0xd4d6d0);
     body.scale.set(appearance.build,appearance.height,appearance.build);
-    this.mesh('jersey', jersey, 0, .29, 0, 1, 1, .67, torso);
-    this.mesh('sphere', pants, 0, .015, -.004, .199, .125, .142, body);
-    for (const side of [-1,1]) this.mesh('sphere', jersey, side*.212, .44, 0, .084, .098, .105, torso);
-    this.mesh('cylinder', cap, 0, .075, 0, .193, .042, .137, body);
-    this.box(0xbba06c, 0, .078, .140, .043, .034, .014, body);
+    this.mesh(jerseyShape, jersey, 0, .29, 0, 1, 1, .67, torso);
+    this.mesh('sphere', pants, 0, .015, -.004, .199*physique.hips, .125, .142*physique.hips, body);
+    for (const side of [-1,1]) this.mesh('sphere', jersey, side*.212*physique.shoulders, .44, 0, .084*physique.upperArm, .098, .105*physique.upperArm, torso);
+    this.mesh('cylinder', cap, 0, .075, 0, .193*physique.waist, .042, .137*physique.waist, body);
+    this.box(0xbba06c, 0, .078, .140*physique.waist, .043, .034, .014, body);
     // Collar, placket, sleeve bands and restrained pinstripes.
     this.mesh('cylinder', skin, 0, .60, .004, .059, .13, .059, torso);
     for(const side of [-1,1]){const collar=this.box(cap,side*.047,.528,.089,.096,.018,.018,torso);collar.rotation.z=side*.32;}
-    this.box(appearance.trim || (home ? 0xc0bca7 : 0x913a37), 0, .30, .173, .014, .40, .008, torso);
-    for (let i = 0; i < 4; i++) this.mesh('sphere', home ? 0xb9af95 : 0xeadbc4, .017, .40 - i * .075, .18, .012, .012, .008, torso);
-    if (appearance.uniformStyle==='pinstripes' || (!appearance.uniformStyle && home)) for (const x of [-.14, -.075, .075, .14]) {
-      this.box(appearance.pinstripe || 0xc9c4af, x, .29, .158, .005, .40, .006, torso);
-      this.box(appearance.pinstripe || 0xc9c4af, x, .29, -.158, .005, .40, .006, torso);
+    const shirtFront=(x,y)=>Math.sqrt(Math.max(.001,playerTorsoRadius(physique,y)**2-x*x))*.67+.010;
+    for(let i=0;i<4;i++){
+      const y=.14+i*.095,z=shirtFront(0,y);
+      this.mesh('plane',appearance.trim || (home ? 0xc0bca7 : 0x913a37),0,y,z,.014,.10,1,torso);
+      this.mesh('sphere',home?0xb9af95:0xeadbc4,.017,y+.02,shirtFront(.017,y+.02)+.006,.012,.012,.008,torso);
     }
-    if(appearance.uniformStyle==='shoulders')for(const side of[-1,1])this.mesh('sphere',appearance.trim||cap,side*.18,.47,-.005,.079,.025,.107,torso);
-    if(appearance.uniformStyle==='chestband')for(const z of[-.16,.17])this.box(appearance.trim||cap,0,.37,z,.38,.045,.008,torso);
+    if (appearance.uniformStyle==='pinstripes' || (!appearance.uniformStyle && home)) for (const x of [-.14, -.075, .075, .14]) {
+      for(const side of [-1,1])for(let i=0;i<4;i++){
+        const atX=x*physique.waist,a=.10+i*.095,b=a+.095,z1=shirtFront(atX,a),z2=shirtFront(atX,b);
+        const stripe=this.mesh('plane',appearance.pinstripe||0xc9c4af,atX,(a+b)/2,side*(z1+z2)/2,.005,Math.hypot(b-a,z2-z1),1,torso);
+        stripe.rotation.x=side*Math.atan2(z2-z1,b-a);stripe.rotation.y=side<0?Math.PI:0;
+      }
+    }
+    if(appearance.uniformStyle==='shoulders')for(const side of[-1,1])this.mesh('sphere',appearance.trim||cap,side*.18*physique.shoulders,.47,-.005,.079*physique.shoulders,.025,.107*physique.shoulders,torso);
+    if(appearance.uniformStyle==='chestband'){const radius=playerTorsoRadius(physique,.37)+.006;this.mesh('cylinder',appearance.trim||cap,0,.37,0,radius,.045,radius*.67,torso);}
     this.mesh('face', skin, 0, 0, .009, appearance.faceWidth,1,.94,head);
     this.mesh('sphere', skin, 0,-.102,.041,.071*appearance.jaw,.034,.053,head);
     this.mesh('sphere', appearance.hair, 0, .045, -.074, .108*appearance.faceWidth, .094, .045, head);
@@ -1533,29 +1562,29 @@ export class BallparkRenderer {
       // scene +x, matching the mirrored engine release at x=-0.32.
       const name = side < 0 ? 'right' : 'left';
       const leg = new THREE.Group(), shin = new THREE.Group(); leg.position.set(side * .125, 0, bat ? side * .06 * (handedness === 'L' ? -1 : 1) : 0); body.add(leg);
-      this.mesh('thigh',pants,0,0,-.005,1,1,.96,leg);
-      this.mesh('sphere', pants, 0, -.414, .004, .091, .084, .087, leg);
+      this.mesh('thigh',pants,0,0,-.005,physique.thigh,1,.96*physique.thigh,leg);
+      this.mesh('sphere', pants, 0, -.414, .004, .091*physique.thigh, .084, .087*physique.thigh, leg);
       shin.position.set(0, -.43, 0); leg.add(shin);
-      this.mesh('calf',appearance.highSocks?appearance.sockColor||cap:pants,0,0,.004,1,1,.94,shin);
-      this.mesh('cylinder', appearance.sockColor||cap, 0, -.345, .005, .064, .09, .061, shin);
-      if(appearance.highSocks)for(const y of[-.065,-.10])this.mesh('cylinder',appearance.trim||pants,0,y,.004,.075,.018,.071,shin);
+      this.mesh('calf',appearance.highSocks?appearance.sockColor||cap:pants,0,0,.004,physique.calf,1,.94*physique.calf,shin);
+      this.mesh('cylinder', appearance.sockColor||cap, 0, -.345, .005, .064*physique.calf, .09, .061*physique.calf, shin);
+      if(appearance.highSocks)for(const y of[-.065,-.10])this.mesh('cylinder',appearance.trim||pants,0,y,.004,.075*physique.calf,.018,.071*physique.calf,shin);
       this.mesh('sphere',0x26302e,0,-.423,.083,.080,.054,.163,shin);
       this.mesh('sphere',0x26302e,0,-.392,-.018,.068,.070,.072,shin);
       this.mesh('sphere',0x151e1b,0,-.470,.085,.082,.017,.163,shin);
       for(let lace=0;lace<3;lace++)this.box(0xb7baaa,0,-.373-lace*.005,.074+lace*.025,.075,.007,.009,shin);
       for(const x of[-.046,.046])for(const z of[-.025,.16])this.box(0x48534b,x,-.484,z,.023,.020,.026,shin);
-      if(!appearance.highSocks)this.box(home ? 0xbfbba9 : 0xabb5b2, side*.082, -.15, .006, .012, .29, .014, shin);
-      this.box(cap, side*.10, -.20, .005, .014, .36, .017, leg);
+      if(!appearance.highSocks)this.box(home ? 0xbfbba9 : 0xabb5b2, side*.082*physique.calf, -.15, .006, .012, .29, .014, shin);
+      this.box(cap, side*.10*physique.thigh, -.20, .005, .014, .36, .017, leg);
       const arm = new THREE.Group(), forearm = new THREE.Group(), hand = new THREE.Group();
       arm.position.set(side * .255, .46, 0); torso.add(arm);
-      this.mesh('sleeve',jersey,0,0,0,1,1,1,arm);
-      this.mesh('cylinder', cap, 0, -.192, 0, .084, .025, .084, arm);
+      this.mesh('sleeve',jersey,0,0,0,physique.upperArm,1,physique.upperArm,arm);
+      this.mesh('cylinder', cap, 0, -.192, 0, .084*physique.upperArm, .025, .084*physique.upperArm, arm);
       const sleeveSkin=appearance.sleeveSide===name?appearance.sleeveColor||cap:skin;
-      this.mesh('cylinder', sleeveSkin, 0, -.245, 0, .058, .10, .057, arm);
-      this.mesh('sphere',sleeveSkin,0,-.288,.002,.053,.052,.052,arm);
+      this.mesh('cylinder', sleeveSkin, 0, -.245, 0, .058*physique.upperArm, .10, .057*physique.upperArm, arm);
+      this.mesh('sphere',sleeveSkin,0,-.288,.002,.053*physique.upperArm,.052,.052*physique.upperArm,arm);
       forearm.position.set(0, -.29, 0); arm.add(forearm);
-      this.mesh('forearm',sleeveSkin,0,0,0,1,1,.94,forearm);
-      if (bat || role === 'runner') this.mesh('cylinder', appearance.wristband||cap, 0, -.242, 0, .049, .042, .047, forearm);
+      this.mesh('forearm',sleeveSkin,0,0,0,physique.forearm,1,.94*physique.forearm,forearm);
+      if (bat || role === 'runner') this.mesh('cylinder', appearance.wristband||cap, 0, -.242, 0, .049*physique.forearm, .042, .047*physique.forearm, forearm);
       hand.position.set(0, -.285, 0); forearm.add(hand);
       this.mesh('sphere', bat ? 0xe8e5d7 : skin, 0, -.006, .004, .051, .066, .043, hand);
       this.mesh('sphere', bat ? 0xe8e5d7 : skin, -side*.043, -.003, .015, .023, .036, .025, hand);
@@ -1571,14 +1600,14 @@ export class BallparkRenderer {
         this.box(0xd0a66d,-side*.078,.033,.087,.042,.058,.012,hand);
       }
       if (role === 'catcher') {
-        this.box(cap, 0, -.16, .091, .17, .30, .05, shin);
-        this.mesh('sphere', cap, 0, -.405, .087, .13, .10, .09, leg);
+        this.box(cap, 0, -.16, .091*physique.calf, .17*physique.calf, .30, .05, shin);
+        this.mesh('sphere', cap, 0, -.405, .087*physique.thigh, .13*physique.thigh, .10, .09, leg);
       }
       Object.assign(limbs, { [`${name}Leg`]: leg, [`${name}Shin`]: shin, [`${name}Arm`]: arm, [`${name}Forearm`]: forearm, [`${name}Hand`]: hand });
     }
     if (role === 'catcher') {
-      for (let i = 0; i < 5; i++) this.box(i % 2 ? cap : 0x324d41, 0, .16 + i * .068, .178, .34 - i * .014, .055, .046, torso);
-      this.box(cap, 0, .48, .18, .27, .07, .04, torso);
+      for (let i = 0; i < 5; i++){const y=.16+i*.068;this.box(i%2?cap:0x324d41,0,y,shirtFront(0,y)+.015,(.34-i*.014)*physique.chest,.055,.046,torso);}
+      this.box(cap, 0, .48, shirtFront(0,.48)+.02, .27*physique.shoulders, .07, .04, torso);
       for (const x of [-.12, .12]) this.box(0xb5b5a2, x, -.015, .165, .013, .25, .018, head);
       for (const y of [-.105, -.035, .035, .105]) this.box(0xb9b7a4, 0, y, .17, .26, .012, .02, head);
     }
@@ -1608,8 +1637,8 @@ export class BallparkRenderer {
     const model = { group, body, torso, head,chair, ...limbs, batPivot, home, number, role,person,appearance, hand: handedness, gloveSide: handedness === 'L' ? 'right' : 'left', lastX: null, lastZ: null, facing: 0, shadow };
     this.batchRig(model);
     if (role !== 'catcher' && role !== 'umpire') {
-      model.frontLabel = new THREE.Mesh(this.geometries.label, this.uniformMaterial(home, number, false,person)); model.frontLabel.position.set(0, .30, .178); torso.add(model.frontLabel);
-      model.backLabel = new THREE.Mesh(this.geometries.label, this.uniformMaterial(home, number, true,person)); model.backLabel.position.set(0, .30, -.174); model.backLabel.rotation.y = Math.PI; torso.add(model.backLabel);
+      model.frontLabel = new THREE.Mesh(this.geometries.label, this.uniformMaterial(home, number, false,person)); model.frontLabel.position.set(0, .30, .178*physique.chest);model.frontLabel.scale.x=physique.chest; torso.add(model.frontLabel);
+      model.backLabel = new THREE.Mesh(this.geometries.label, this.uniformMaterial(home, number, true,person)); model.backLabel.position.set(0, .30, -.174*physique.chest);model.backLabel.scale.x=physique.chest; model.backLabel.rotation.y = Math.PI; torso.add(model.backLabel);
     }
     model.heldBall = new THREE.Mesh(this.geometries.sphere, this.material(0xf6f0df));
     model.heldBall.scale.setScalar(.041); model.heldBall.position.set(0, -.025, .045); model.heldBall.visible = false; model[handedness === 'L' ? 'leftHand' : 'rightHand'].add(model.heldBall);
@@ -1743,7 +1772,7 @@ export class BallparkRenderer {
       if (p.batVisible) {
         model.group.updateMatrixWorld(true);
         this.reachHand(model, model.hand === 'L' ? 'left' : 'right', model.batPivot.localToWorld(V(0, .055, 0)));
-        this.reachHand(model, model.hand === 'L' ? 'right' : 'left', model.batPivot.localToWorld(V(0, p.batTopGrip, 0)));
+        this.reachHand(model, model.hand === 'L' ? 'right' : 'left', model.batPivot.localToWorld(V(0, p.batTopGrip, 0)),p.batTopGripWeight);
       }
     }
     model.shadow.scale.set(p.slide ? .8 : .43, p.slide ? .25 : .34, 1);

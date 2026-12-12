@@ -1,4 +1,5 @@
 /** Fictional clubs plus a fan-made Backyard Baseball roster. Engine ratings are game adaptations. */
+import { BODY_TYPES, BATTING_STANCES, SWING_STYLES } from './player-styles.mjs?v=0.14.0';
 const deepFreeze = value => { if (value && typeof value === 'object') { Object.freeze(value); for (const child of Object.values(value)) deepFreeze(child); } return value; };
 
 /** Release locations describe a right-handed delivery; the engine mirrors x for a lefty. */
@@ -43,7 +44,22 @@ export const CLUB_STYLES = deepFreeze({
 });
 const SKINS = ['#e3b58e','#b67d54','#70482f','#c58d66','#a76d48','#efc5a3','#8d593c','#cd9b78','#d5ad86'];
 const HAIR = ['#342820','#1d1714','#171412','#7c492e','#26201d','#a5683d','#3c2a21','#24211f','#201b18'];
-function fictionalAppearance(club, index, position) {
+const BODY_IDS=Object.keys(BODY_TYPES),STANCE_IDS=Object.keys(BATTING_STANCES),SWING_IDS=Object.keys(SWING_STYLES);
+const styleOffset = value => {
+  let hash=2166136261;for(const letter of value)hash=Math.imul(hash^letter.charCodeAt(0),16777619)>>>0;return hash;
+};
+function fictionalStyle(club,index) {
+  // Roster slot and independent club salts distribute the full catalog through
+  // every team. Skin, names, position, strength and other ratings are not inputs.
+  // Bench/staff use their own ordinal slots so no reserve inherits a starter's
+  // whole visual personality by sharing its old appearance index.
+  return {
+    bodyType:BODY_IDS[(index*3+styleOffset(`body/${club}`))%BODY_IDS.length],
+    battingStance:STANCE_IDS[(index*5+Math.floor(index/8)*3+styleOffset(`stance/${club}`))%STANCE_IDS.length],
+    swingStyle:SWING_IDS[(index*5+Math.floor(index/8)+styleOffset(`swing/${club}`))%SWING_IDS.length],
+  };
+}
+function fictionalAppearance(club, index, position, rosterIndex=index) {
   const style=CLUB_STYLES[club] || CLUB_STYLES.harbor, i = (index + style.offset) % SKINS.length;
   return {
     skin: SKINS[i], hair: HAIR[i], height: [.98,1.04,1.08,1.05,.99,1.02,.96,1.01,.94][i],
@@ -54,7 +70,7 @@ function fictionalAppearance(club, index, position) {
     glasses:i === 8, facialHair:['none','stubble','beard','none','goatee','mustache','none','stubble','none'][i],
     eyeBlack:[1,4,6].includes(i), highSocks:i%3 !== 1, sockColor:style.cap,
     sleeveSide:i%3===0?'left':i%3===1?'right':null, sleeveColor:style.cap,
-    wristband:style.trim, battingStance:['balanced','upright','crouched','open'][index%4],
+    wristband:style.trim, ...fictionalStyle(club,rosterIndex),
   };
 }
 const lineup = (club, rows, bench = false) => rows.map(([name, number, position, bats, speed, contact, power], i) => {
@@ -62,7 +78,7 @@ const lineup = (club, rows, bench = false) => rows.map(([name, number, position,
   return {
   id: `${club}-${name.toLowerCase().replaceAll(' ', '-')}`, clubId:club, name, number, position, bats,
   throws: ['1B','LF','CF','RF'].includes(position) && bats === 'L' ? 'L' : 'R', speed, contact, power,
-  arm, accuracy, fielding, appearance: fictionalAppearance(club, i + (bench ? 4 : 0), position),
+  arm, accuracy, fielding, appearance: fictionalAppearance(club, i + (bench ? 4 : 0), position, i + (bench ? 9 : 0)),
 }; });
 const STAFF_STYLE={queens:[1.07,1.04],rivets:[1.02,1.08],seals:[1.03,.96],outlaws:[.91,.95],
   evergreens:[1.10,1.08],firebirds:[.93,1.01],tides:[.97,.99],motors:[1.00,1.12],voyageurs:[1.13,.89]};
@@ -79,7 +95,7 @@ const staff = (club, names) => [
   id: `${club}-${profileId}`, clubId:club, name: names[i], number, profileId, throws, delivery, position: 'P', bats: throws,
   speed: 6.1 + (i % 3) * .18, contact: .84, power: .82,
   arm: [.62,.85,.64,.45,.96,.72,.61,.48][i], accuracy: [.80,.67,.86,.81,.59,.78,.82,.89][i],
-  fielding: [.72,.63,.77,.71,.56,.75,.78,.82][i], appearance: fictionalAppearance(club, i + 2, 'P'),...clubPitching(club,i),
+  fielding: [.72,.63,.77,.71,.56,.75,.78,.82][i], appearance: fictionalAppearance(club, i + 2, 'P', i + 12),...clubPitching(club,i),
 }));
 
 /**
@@ -138,6 +154,30 @@ const BACKYARD_LOOKS = {
   'Amir Khan': { skin:'#ba8657',hair:'#3c2a1e',height:.87,build:.95,hairStyle:'curly',cap:'#b76a38',jersey:'#d17c3f',trim:'#a64a31' },
   'Marky Dubois': { skin:'#e4b58c',hair:'#9d6437',height:.98,build:1.08,hairStyle:'short',cap:'#a27848',jersey:'#7391ad',trim:'#ded8bd' },
 };
+// Familiar silhouettes stay recognizable; batting personalities are original
+// game adaptations. Kenny uses the same upper-body vocabulary in his seated rig.
+const BACKYARD_STYLES = {
+  'Pete Wheeler':['lean','upright','compact'],
+  'Stephanie Morgan':['balanced','highHands','level'],
+  'Pablo Sanchez':['stocky','lowHands','uppercut'],
+  'Kiesha Phillips':['broad','wide','twoHand'],
+  'Achmed Khan':['solid','open','longArc'],
+  'Mikey Thomas':['stocky','crouched','compact'],
+  'Tony Delvecchio':['tapered','closed','oneHand'],
+  'Ernie Steele':['rangy','upright','longArc'],
+  'Annie Frazier':['balanced','lowHands','level'],
+  'Jocinda Smith':['broad','wide','twoHand'],
+  'Vicki Kawaguchi':['lean','closed','compact'],
+  'Dmitri Petrovich':['solid','lowHands','uppercut'],
+  'Kenny Kawaguchi':['compact','upright','twoHand'],
+  'Sally Dobbs':['balanced','open','oneHand'],
+  'Angela Delvecchio':['compact','closed','level'],
+  'Lisa Crocket':['lean','highHands','compact'],
+  'Ronny Dobbs':['compact','lowHands','twoHand'],
+  'Luanne Lui':['lean','wide','compact'],
+  'Amir Khan':['tapered','balanced','level'],
+  'Marky Dubois':['stocky','crouched','longArc'],
+};
 // Profile baselines retain short-relief/knuckleball tradeoffs. Card pitching
 // changes command and endurance, without turning every kid into the same arm.
 // These values and multipliers are game balancing, not original velocity claims.
@@ -149,6 +189,7 @@ function backyardPlayer(name, number, position, bats = 'R', extra = {}) {
   const [cards, hidden] = BACKYARD_SKILLS[name];
   const [batting,running,pitching,fieldingCard] = cards;
   const [power,contact,speed,catching,arm,accuracy,eye] = hidden;
+  const [bodyType,battingStance,swingStyle] = BACKYARD_STYLES[name];
   const base = BACKYARD_PITCHING_BASE[extra.profileId];
   const pitchingAttributes = base ? {
     control: +Math.min(1.18, base[0] * [0,.78,.90,1.01,1.14][pitching]).toFixed(3),
@@ -161,7 +202,7 @@ function backyardPlayer(name, number, position, bats = 'R', extra = {}) {
     power: +(.72 + power * .0045).toFixed(3), arm: arm / 100, accuracy: accuracy / 100,
     fielding: catching / 100, eye: eye / 100,
     classicRatings: { batting, running, pitching, fielding:fieldingCard, scale:4 },
-    appearance: { glasses:false, noCap:!['Pablo Sanchez','Stephanie Morgan','Kenny Kawaguchi','Lisa Crocket'].includes(name), ...BACKYARD_LOOKS[name] },
+    appearance: { glasses:false, noCap:!['Pablo Sanchez','Stephanie Morgan','Kenny Kawaguchi','Lisa Crocket'].includes(name), ...BACKYARD_LOOKS[name], bodyType, battingStance, swingStyle },
     ...pitchingAttributes, ...extra,
   };
 }

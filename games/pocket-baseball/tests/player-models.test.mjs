@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../public/vendor/three.module.js';
-import { BallparkRenderer, playerAppearance, samplePlayerMotion } from '../public/renderer.mjs';
+import { BallparkRenderer, playerAppearance, playerTorsoRings, samplePlayerMotion } from '../public/renderer.mjs';
 import { CompatibilityRenderer } from '../public/fallback-renderer.mjs';
 import { BaseballGame, STEP } from '../public/engine.mjs';
 import { presentationCelebration } from '../public/broadcast.mjs';
 import { getRoster } from '../public/rosters.mjs';
 import { DELIVERIES } from '../public/rosters.mjs';
+import { BODY_TYPES, BATTING_STANCES, SWING_STYLES } from '../public/player-styles.mjs';
 
 // Geometry/pose checks complement the existing release-point and real-browser
 // image checks. They measure proportions, batching, and behavior, never FPS.
@@ -225,5 +226,108 @@ test('received catches and tags finish smoothly even when their timestamp starts
     for(const key of ['hipY','hipX','hipZ','lean','twist','leftArm','rightArm','leftElbow','rightElbow','leftSpread','leftKnee','rightKnee'])assert(Math.abs(before[key]-after[key])<.00001,`${action} snapped at ${key}`);
     const future=samplePlayerMotion({phase:'live',time:-.1},'fielder',{actor});
     assert.deepEqual(future,samplePlayerMotion({phase:'live',time:-.1},'fielder',{actor:{...actor,action:null}}));
+  }
+});
+
+test('all eight physiques reshape torso and limbs without moving joint anchors or adding draw calls',()=>{
+  const r=renderer(),silhouettes=[];
+  for(const body of Object.values(BODY_TYPES)){
+    const actor={id:'profile-inspection',number:7,name:'Player Seven',appearance:{height:1,build:1,bodyType:body.id}},model=r.player(false,7,false,'fielder','R',actor);
+    assert.deepEqual(model.appearance.physique,body);assert.equal(model.body.scale.x,1);assert.equal(model.body.scale.y,1);
+    assert.deepEqual(model.leftArm.position.toArray(),[.255,.46,0]);assert.deepEqual(model.leftShin.position.toArray(),[0,-.43,0]);assert.deepEqual(model.leftForearm.position.toArray(),[0,-.29,0]);
+    const jersey=r.geometries[`jersey-${body.id}`];jersey.computeBoundingBox();
+    const width=jersey.boundingBox.max.x-jersey.boundingBox.min.x;
+    const arm=model.leftArm.children.find(o=>o.isMesh&&o.material===r.rigMaterial);arm.geometry.computeBoundingBox();
+    const armWidth=arm.geometry.boundingBox.max.x-arm.geometry.boundingBox.min.x;
+    silhouettes.push([width,armWidth,playerTorsoRings(body)[0][1]].map(v=>v.toFixed(4)).join('/'));
+    let draws=0;model.group.traverse(o=>{if(o.isMesh&&o.visible)draws++;if(o.geometry)for(const key of ['position','normal'])assert(o.geometry.attributes[key].array.every(Number.isFinite));});
+    assert(draws<=16,`${body.id} added unbatched body parts`);r.releaseModel(model);
+  }
+  assert.equal(new Set(silhouettes).size,8,'physiques must change actual meshes, not only their labels');
+  assert(playerTorsoRings(BODY_TYPES.stocky)[0][1]>playerTorsoRings(BODY_TYPES.lean)[0][1]*1.25);
+  assert(playerTorsoRings(BODY_TYPES.broad)[3][1]>playerTorsoRings(BODY_TYPES.lean)[3][1]*1.20);
+});
+
+test('compatibility silhouettes use the same distinct physique contours with unchanged contact hands',()=>{
+  const software=new CompatibilityRenderer(canvas()),outlines=[],hands=[];
+  const original=software.drawPolygon.bind(software);
+  for(const body of Object.values(BODY_TYPES)){
+    const points=[];software.drawPolygon=(vertices,color)=>{if(/^rgb\(\d+,0,0\)$/.test(color))points.push(...vertices);return original(vertices,color);};
+    const actor={id:'profile-inspection',number:7,hand:'R',throws:'R',x:0,z:0,appearance:{height:1,build:1,bodyType:body.id,jersey:'#c10000'}};
+    hands.push(software.person(actor,{time:1,phase:'pitch',swing:{time:1}},false,'batter',0));
+    assert(points.length>0);for(const point of points)assert(Object.values(point).every(Number.isFinite));
+    outlines.push([Math.min(...points.map(p=>p.x)),Math.max(...points.map(p=>p.x)),Math.min(...points.map(p=>p.z)),Math.max(...points.map(p=>p.z))].map(v=>v.toFixed(5)).join('/'));
+  }
+  assert.equal(new Set(outlines).size,8,'compatibility picture reused a generic torso');
+  for(const grip of hands)assert.deepEqual(grip,hands[0],'mesh proportions must not move the timed hand contact');
+});
+
+test('eight stances vary hands, feet, shoulder set and load without shifting the impact pose',()=>{
+  const state={time:1.4,phase:'ready'},poses={};
+  for(const stance of Object.values(BATTING_STANCES))poses[stance.id]=samplePlayerMotion(state,'batter',{actor:{number:7,appearance:{battingStance:stance.id}}});
+  assert.equal(new Set(Object.values(poses).map(p=>JSON.stringify([p.hipY,p.twist,p.batHeight,p.leftLegOut,p.leftLegTurn,p.bat]))).size,8);
+  assert(poses.highHands.batHeight-poses.lowHands.batHeight>.26);
+  assert(poses.wide.leftLegOut-poses.balanced.leftLegOut>.12);
+  assert(poses.open.leftLegTurn-poses.closed.leftLegTurn>.40);
+  const contact={...state,swing:{time:state.time}},reference=samplePlayerMotion(contact,'batter',{actor:{number:7}});
+  for(const stance of Object.values(BATTING_STANCES))assert.deepEqual(samplePlayerMotion(contact,'batter',{actor:{number:7,appearance:{battingStance:stance.id}}}),reference);
+});
+
+test('all body, stance, swing and hand combinations preserve exact batting contact and finite poses',()=>{
+  const r=renderer(),impact={time:2,phase:'pitch',swing:{time:2,power:false}},tips=new Map();
+  const source={id:'style-contract',name:'Contract Player',number:7,appearance:{height:1,build:1}};
+  for(const bodyType of Object.keys(BODY_TYPES))for(const hand of ['R','L']){
+    const base={...source,hand,throws:hand,appearance:{...source.appearance,bodyType}},model=r.player(false,7,true,'batter',hand,base),face=(hand==='L'?1:-1)*Math.PI/2;
+    for(const battingStance of Object.keys(BATTING_STANCES))for(const swingStyle of Object.keys(SWING_STYLES)){
+      const actor={...base,appearance:{...base.appearance,battingStance,swingStyle}},before=JSON.stringify(actor);
+      for(const time of [1.9,2,2.12,2.30,2.55,2.90]){
+        const pose=samplePlayerMotion({...impact,time},'batter',{actor});
+        for(const value of Object.values(pose))if(typeof value==='number')assert(Number.isFinite(value));assert(pose.bat.every(Number.isFinite));
+      }
+      const pose=r.pose(model,hand==='L'?-1.02:1.02,-.04,impact,{role:'batter',actor,facing:face});assert.equal(pose.batTopGripWeight,1);
+      for(const [side,height]of[[hand==='L'?'left':'right',.055],[hand==='L'?'right':'left',pose.batTopGrip]]){
+        const wanted=model.batPivot.localToWorld(new THREE.Vector3(0,height,0)),actual=model[`${side}Hand`].getWorldPosition(new THREE.Vector3());
+        assert(wanted.distanceTo(actual)<.006,`${bodyType}/${battingStance}/${swingStyle}/${hand} lost its contact grip`);
+      }
+      const tip=model.batPivot.localToWorld(new THREE.Vector3(0,.94,0));
+      if(!tips.has(hand))tips.set(hand,tip);else assert(tips.get(hand).distanceTo(tip)<1e-10,'style altered the timed bat path');
+      assert.equal(JSON.stringify(actor),before);
+    }
+    r.releaseModel(model);
+  }
+  const right=tips.get('R'),left=tips.get('L');assert(Math.abs(left.x+right.x)<1e-10);assert(Math.abs(left.y-right.y)<1e-10);assert(Math.abs(left.z-right.z)<1e-10);
+});
+
+test('one-handed finishes release only the top hand after contact in both pictures',()=>{
+  const r=renderer(),software=new CompatibilityRenderer(canvas()),signatures=[];
+  software.eye={x:3,y:2.4,z:4};software.look={x:0,y:1,z:0};software.cameraBasis();
+  for(const swingStyle of Object.keys(SWING_STYLES)){
+    const actor={id:'swing-inspection',number:7,appearance:{height:1,build:1,swingStyle}},state={time:2.28,phase:'pitch',swing:{time:2}};
+    const p=samplePlayerMotion(state,'batter',{actor});signatures.push(JSON.stringify([p.twist,p.bat,p.batHeight,p.batTopGripWeight,p.hipZ]));
+    assert.equal(p.batTopGripWeight,SWING_STYLES[swingStyle].finishHands===1?0:1);
+  }
+  assert.equal(new Set(signatures).size,6);
+  for(const hand of ['R','L']){
+    const actor={id:'one-hand-player',name:'Finish Player',number:7,hand,throws:hand,x:hand==='L'?1.02:-1.02,z:-.04,appearance:{height:1,build:1,swingStyle:'oneHand'}};
+    const model=r.player(false,7,true,'batter',hand,actor),state={time:2.30,phase:'pitch',swing:{time:2}},face=(hand==='L'?1:-1)*Math.PI/2;
+    const p=r.pose(model,-actor.x,actor.z,state,{role:'batter',actor,facing:face}),hands=software.person(actor,state,false,'batter',face);
+    const top=hand==='L'?'right':'left',bottom=hand==='L'?'left':'right';
+    const grip=model.batPivot.localToWorld(new THREE.Vector3(0,.055,0));assert(grip.distanceTo(model[`${bottom}Hand`].getWorldPosition(new THREE.Vector3()))<.006);
+    const released=model[`${top}Hand`].getWorldPosition(new THREE.Vector3()),topGrip=model.batPivot.localToWorld(new THREE.Vector3(0,p.batTopGrip,0));assert(released.distanceTo(topGrip)>.12);
+    for(const side of ['left','right']){const v=model[`${side}Hand`].getWorldPosition(new THREE.Vector3()),w=hands[side];assert(Math.hypot(v.x+w.x,v.y-w.y,v.z-w.z)<.008,'the two pictures disagree on the released hand');}
+    r.releaseModel(model);
+  }
+});
+
+test('physique variants retain every anatomical pitch release and seated posture',()=>{
+  const r=renderer();
+  for(const bodyType of Object.keys(BODY_TYPES))for(const delivery of Object.values(DELIVERIES))for(const hand of ['R','L']){
+    const actor={id:`release-${bodyType}-${delivery.id}`,number:21,throws:hand,appearance:{height:1,build:1,bodyType,wheelchair:delivery.id==='seated'}};
+    const start={...delivery.start,x:delivery.start.x*(hand==='L'?-1:1)},state={time:1,phase:'pitch',pitch:{releaseAt:1,delivery:delivery.id,windupDuration:delivery.duration,hand,start}};
+    const model=r.player(false,21,false,'pitcher',hand,actor),p=r.pose(model,0,18.44,state,{role:'pitcher',actor,facing:Math.PI}),side=hand==='L'?'left':'right';
+    const wanted=new THREE.Vector3(-start.x,start.y,start.z);r.reachHand(model,side,wanted);
+    assert(model[`${side}Hand`].getWorldPosition(new THREE.Vector3()).distanceTo(wanted)<.006,`${bodyType}/${delivery.id}/${hand} lost the pitch release`);
+    if(delivery.id==='seated'){assert(model.chair);assert.equal(p.hipY,-.35);assert.equal(p.leftHip,-Math.PI/2);assert.equal(p.rightKnee,Math.PI/2);}
+    r.releaseModel(model);
   }
 });
