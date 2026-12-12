@@ -42,7 +42,7 @@ export function getMovementSolids(world) {
 /** The enterable footprint containing a point, including its open threshold. */
 export function buildingAt(world, point) {
   if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return null;
-  return world?.buildings?.find(building => building.enterable && contains(building, point)) || null;
+  return world?.buildings?.find(building => building.enterable && !building.collapsed && contains(building, point)) || null;
 }
 
 /** Adds walk-in doors and simple rooms without consuming simulation RNG. */

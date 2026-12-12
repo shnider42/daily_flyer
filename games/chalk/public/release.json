@@ -1,20 +1,24 @@
 {
   "game": "CHALK",
-  "version": "1.26.0",
-  "date": "2026-12-03",
+  "version": "1.27.0",
+  "date": "2026-12-12",
   "missions": 19,
   "roles": [
     "leader",
     "member"
   ],
   "multiplayer": {
-    "mode": "private online co-op",
-    "humans": 2,
+    "mode": "private campaign co-op and Random Operations team rooms",
+    "humans": 8,
     "squadSize": 4,
     "aiFillsOpenSlots": true,
     "rolesSwappable": true,
     "reconnect": true,
-    "soldierSelection": "Each player can choose any free Hale/Mercer/Ames/Webb slot in the briefing or during a mission; occupied slots are labelled, inventory persists, host status stays separate from command."
+    "soldierSelection": "Choose an available soldier on your own team. Campaign uses the original four soldiers; Random Operations has four soldiers on each of Blue and Red. Inventory and reconnect state persist.",
+    "campaignHumans": 2,
+    "scenarioCoopHumans": 4,
+    "scenarioVersusHumans": 8,
+    "scenarioPlayersPerTeam": 4
   },
   "rendering": "Canvas 2D",
   "audio": "25 complete human performances: 15 clean squad/local recordings and 10 additional radio-only calls. Truthful contextual dispatch, local-only independent allied speech, real across-map fighting with propagation delay and distance/cover filtering. Routine orders share a 60-second cooldown; ordinary exact phrases rest for 180 seconds. Existing local/radio crossfades, room/street tails, voice slider and music remain.",
@@ -160,11 +164,11 @@
     "interiors": "shared walls, room partitions, decorative furnishings and automatic roof cutaways",
     "sharedCollision": "solo, AI navigation, bullets, sight lines, desktop aim and co-op prediction",
     "destruction": {
-      "type": "localized perimeter openings",
+      "type": "localized breaches, material-dependent cover and distributed structural damage",
       "maxPerBuilding": 4,
       "persistentForMission": true,
       "sharedWithCoop": true,
-      "scope": "Localized side-wall cuts and doorway-adjacent frontage damage; corner supports, remaining walls, partitions and roof stay intact; no structural collapse",
+      "scope": "Heavy ordnance damages distributed support bays; instability warns for1.6seconds before lethal collapse. Collapsed walls release navigation/LOS and leave persistent rubble. Scenario controls can disable collapse or all destruction.",
       "isolatedOpeningWidthsWorldUnits": [
         80,
         56,
@@ -173,7 +177,15 @@
       "doorwayExtensionWorldUnits": {
         "min": 36,
         "max": 80
-      }
+      },
+      "materials": [
+        "timber",
+        "masonry",
+        "reinforced"
+      ],
+      "collapse": true,
+      "collapseWarningSeconds": 1.6,
+      "collapseVictims": "Standing, downed, civilian and mounted occupants still inside the footprint; escaped actors survive."
     }
   },
   "squadRoles": [
@@ -186,7 +198,7 @@
     "night specialist",
     "armored assault"
   ],
-  "protocol": 16,
+  "protocol": 17,
   "squad": {
     "soloSelection": "HUD cards or rebindable soldier shortcuts, retaining each soldier state",
     "formation": "Wider travel-oriented positions, staggered movement, individual cover, responsive explicit orders and doorway compression",
@@ -489,7 +501,7 @@
     "mobileLimit": "CSS viewport frames and automated production gesture checks; no physical-phone multitouch or mobile Safari validation.",
     "audioLimit": "Automated routing, cached waveform bounds, component-gated machinery, propagation, terminal event deduplication, finite cosmetic cookoff and pause/mute teardown. Speaker/headphone balance remains to be playtested.",
     "missionCompletion": "All19 operation regressions use real navigation and interactions. Four large battlefields have separate quiet progression checks, original AI-crew infantry completion probes, and bounded Standard combat checks; no teleports, skipped stages, immunity or ammo refill in combat probes.",
-    "baselineRelease": "1.25.1",
+    "baselineRelease": "1.26.0",
     "desktopVisibilityPatch": {
       "version": "1.20.1",
       "frontendBuildTests": 561,
@@ -537,9 +549,6 @@
       "localTwoClientSmoke": "Passed against the real authored Motor Pool spawn/terrain with movement, driver/gunner actions, disconnect/resume and fresh fire, without authority mutation.",
       "productionTwoClientSmoke": "Passed against the live 1.24.0/protocol14 server: real Motor Pool boarding, independent driving and finite-ammo gunfire, ownership/stale-command rejection, disconnect/resume, fresh-trigger gate and safe station transitions; all four original actors retained."
     },
-    "fullTests": 871,
-    "frontendBuildTests": 837,
-    "authoritativeServerTests": 464,
     "browserLayoutChecksVersion": "1.24.0; retained prior-release checks",
     "battlefieldsRelease": {
       "version": "1.25.0",
@@ -580,7 +589,29 @@
       "fullTests": 871,
       "frontendBuildTests": 837,
       "authoritativeServerTests": 464
-    }
+    },
+    "randomOperationsRelease": {
+      "version": "1.27.0",
+      "protocol": 17,
+      "browserViewports": [
+        "1440x900",
+        "2560x1440",
+        "430x932",
+        "932x430"
+      ],
+      "browserChecks": "Native Chromium: builder preview/deploy, two opposing networked clients, eight-slot lobby and team restrictions, portrait/landscape scrolling, mobile smoke support map request/budget/cooldown, setup link roundtrip, preserved map on rerolled orders, Red solo, computers-only without input coaching, return to Cordon.",
+      "localEightClientSmoke": "Eight actual WebSocket clients,4Blue/4Red: deployed match, independent movement, team snapshots, capacity and team ownership, reconnect and stale-input rejection.",
+      "physicalObjectiveChecks": "Ordinary AI navigation from insertion, no teleport: case pickup/extraction, timed defense and planted demolition followed by actual collapse. Final friendly-fire-enabled demolition has all four planters/escorts withdraw and survive with full health. Combat isolated by emptying weapons.",
+      "limits": "No physical-phone Safari or eight humans on separate internet connections; no hardware FPS claim.",
+      "fullTests": 931,
+      "frontendBuildTests": 897,
+      "authoritativeServerTests": 524,
+      "finalScenarioTests": 64,
+      "lateChanges": "After full gates: targeted demolition escort withdrawal and online call-in acknowledgement across snapshot replacement. All64 scenario/structural tests passed on final code."
+    },
+    "fullTests": 931,
+    "frontendBuildTests": 897,
+    "authoritativeServerTests": 524
   },
   "fogDensity": {
     "setting": "Settings > Video > Fog of war density",
@@ -604,9 +635,14 @@
     "legacyMaximumIndependent": 2
   },
   "competitiveMultiplayer": {
-    "implemented": false,
-    "design": "docs/squad-versus-squad-design.md",
-    "proposal": "Design only: two four-soldier squads, initially one human/team, two main routes plus lateral links, finite NPC fireteams and reserves, relay side objective, contested recovery/extraction and server-owned team visibility/audio."
+    "implemented": true,
+    "mode": "Random Operations private team rooms",
+    "humansPerTeam": 4,
+    "maxHumans": 8,
+    "aiFill": true,
+    "publicMatchmaking": false,
+    "rules": "docs/random-operations.md",
+    "designArchive": "docs/squad-versus-squad-design.md"
   },
   "vehicleCrew": {
     "implemented": true,
@@ -818,5 +854,80 @@
     "terminalPresentationSeconds": 8,
     "terminalPresentationChangesSimulation": false,
     "privateState": "Heating deadlines, future burst times/budgets and controller targets remain authoritative and absent from public vehicle state."
+  },
+  "randomOperations": {
+    "version": 1,
+    "mapSeedIndependent": true,
+    "setupLinks": true,
+    "savedLocalSetup": true,
+    "presets": 7,
+    "gameTypes": [
+      "elimination",
+      "sectors",
+      "recovery",
+      "survival",
+      "demolition"
+    ],
+    "playModes": [
+      "solo",
+      "coop",
+      "versus",
+      "spectate"
+    ],
+    "mapTypes": [
+      "urban",
+      "rural",
+      "industrial",
+      "river"
+    ],
+    "mapWidth": [
+      1800,
+      4200
+    ],
+    "heightRatio": 0.8,
+    "extraSquadsPerTeam": [
+      0,
+      3
+    ],
+    "soldiersPerExtraSquad": 3,
+    "vehiclesPerTeam": [
+      0,
+      2
+    ],
+    "civilians": [
+      0,
+      24
+    ],
+    "timeLimitSeconds": [
+      0,
+      3600
+    ],
+    "sectorScoreLimit": [
+      5,
+      300
+    ],
+    "replacementTicketsPerTeam": [
+      0,
+      30
+    ],
+    "artilleryMissionsPerTeam": [
+      0,
+      10
+    ],
+    "reinforcementTeamsPerSide": [
+      0,
+      5
+    ],
+    "fixedSupportPerSide": {
+      "airstrikesWhenEnabled": 2,
+      "smoke": 3,
+      "supplyCrates": 2
+    },
+    "buildingDurability": [
+      0.5,
+      2
+    ],
+    "campaignProgressUnaffected": true,
+    "reference": "docs/random-operations.md"
   }
 }

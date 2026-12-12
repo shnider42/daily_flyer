@@ -1,6 +1,28 @@
 # CHALK
 
-Version **1.26.0** gives both sides detailed tank models, independent component failures and distinct destruction sequences. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, and outcomes are fictionalized.
+Version **1.27.0** adds **Random Operations**: generated battlefields, configurable scenarios, up to four-player co-op or private 4v4, computer-only battles, finite off-map support and lethal structural collapse. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Random Operations and structural collapse: version 1.27.0
+
+Choose **Random operations** in the main briefing, start from one of seven presets, and adjust the controls. The preview states the objective and end conditions before deployment. Separate map and orders seeds let you keep the terrain while changing the scenario; a setup link reproduces both seeds and every modifier. The last setup stays on the device without changing campaign progress.
+
+| Area | Available choices |
+| --- | --- |
+| Players | Solo, up to four-player co-op, private teams up to 4v4, or computers only; Blue/Red selection and optional AI fill |
+| Objectives | Elimination, three-sector control, case recovery and extraction, timed defense, structural demolition |
+| Terrain | Town blocks, fields and farmhouses, industrial quarter, river crossings; width 1,800–4,200 world units, height 80% of width |
+| Forces | Up to three additional three-person squads and two vehicles per side; tanks, APCs or mixed armor; eight existing soldier roles with individual loadouts |
+| Conditions | Dawn/day/dusk/night, up to 24 civilians, fog, friendly fire, suppression, revives, dynamic events, time/score limits and replacement tickets |
+| Support | Finite artillery missions, airstrikes, smoke screens, supplies and reserve fireteams; strike positions require current team sight |
+| Destruction | Separate breaching and collapse toggles, 0.5–2× building durability, material-dependent cover and structural damage |
+
+Campaign co-op keeps its existing two-human format. Random Operations has a separate two-team authoritative simulation and shares Chalk's terrain, navigation, roles, equipment, vehicle damage, visibility, renderer and controls. Both public services use **protocol 17**; reload open tabs after updating.
+
+Timber, masonry and reinforced structures have distributed support damage. Suitable heavy ordnance can destabilize them after damage at several support zones. Cracks and a short warning precede collapse; surviving walls are removed, rubble persists and occupants die, including mounted soldiers and civilians. A demolition objective completes only after the actual collapse. Long cover features have bounded destructible sections, so opening a hedge or wall changes navigation and sight locally. The structural system also applies to the authored missions through the shared destruction module.
+
+The Long Reckoning audit informed material damage, visible damage stages, physical evacuation and objective completion, stable geometry revisions and retained alternative routes. Seeded generation, the two-team simulation, building support/collapse, configurable call-ins and generated armor routes were built for Chalk. The detailed rules and verified limits are in [Random Operations](docs/random-operations.md). Earlier versus design notes remain in [the design archive](docs/squad-versus-squad-design.md); unimplemented proposals there are not current gameplay promises.
+
+Validation includes the existing campaign/crew regression gates, seeded route checks, actual collapse/casualty accounting, all-sector markers and team visibility, eight real local WebSocket clients, and native Chromium browser checks at 1440 × 900, 2560 × 1440, 430 × 932 and 932 × 430. Physical-phone Safari, perceived audio balance and eight humans playing over separate internet connections remain unmeasured. Current counts and scope are recorded in `public/release.json`.
 
 ## Tank systems and destruction: version 1.26.0
 

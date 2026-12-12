@@ -1,6 +1,6 @@
 # Squad versus squad: streets, pressure, and objectives
 
-Status: design proposal only. This release does not add a competitive mode, matchmaking, human opponents, additional network seats, or a lane-wave simulation. Numerical values below are starting points for a private prototype, not released balance promises. Vehicle crew plans are in [combined-arms-roles.md](combined-arms-roles.md).
+Status: historical design proposal. Version 1.27.0 implements private two-team play with up to eight humans through **Random Operations**; its actual settings and rules are documented in [random-operations.md](random-operations.md). The specific lane-wave, relay, overtime and commander proposals below remain design notes, and their numbers are not current balance promises. Random Operations has no public matchmaking. Vehicle crew plans are in [combined-arms-roles.md](combined-arms-roles.md).
 
 ## The game to test first
 

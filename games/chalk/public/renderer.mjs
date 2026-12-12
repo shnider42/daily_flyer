@@ -2,6 +2,8 @@ import { traceAim } from './desktop-input.mjs';
 import { roleProfile, canObserve, isSquadCommander } from './squad-roles.mjs';
 import { enemyInSharedSight, squadCanSeePoint, rayWallDistance, SharedSightLayer } from './visibility.mjs';
 import { getSolidWalls } from './building-geometry.mjs';
+import { drawCollapsedBuilding, drawStructuralDamage } from './structural-rendering.mjs';
+import { drawScenarioMarkers, drawScenarioMinimap, scenarioReplacesObjective } from './scenario-rendering.mjs';
 import { flashIntensity } from './hand-grenades.mjs';
 import { personAppearance } from './person-appearance.mjs';
 import { GunplayPresentation, GUNPLAY_LIMITS, flashVariation, projectileStreak } from './gunplay-visuals.mjs';
@@ -118,6 +120,7 @@ function housePortals(building) {
 /** Roof removal is a viewing aid, never a source of enemy visibility. */
 export function houseRevealed(building, state, view = {}) {
   if (!building.enterable || view.menu) return false;
+  if (building.collapsed) return true;
   const squad = state.squad || [];
   // Keep a separated teammate, including someone waiting for aid, readable.
   if (squad.some(actor => actor.alive !== false && insideBuilding(building, actor))) return true;
@@ -1045,6 +1048,7 @@ export class Renderer {
   }
 
   drawInterior(ctx, building) {
+    if (building.collapsed) { drawCollapsedBuilding(ctx, building); return; }
     const {x, y, w, h} = building, seed = x * 1.32 + y * 2.71;
     ctx.fillStyle = '#777762'; ctx.fillRect(x, y, w, h);
     for (let i = 0; i < (building.rooms || [building.interior]).length; i++) {
@@ -1106,7 +1110,7 @@ export class Renderer {
     this.lastHouseTime = time;
     for (const house of this.houseCutaways) {
       const target = houseRevealed(house.building, state, view) ? 1 : 0;
-      house.amount = view.reducedMotion ? target : target ? Math.min(1, house.amount + delta / .18) : Math.max(0, house.amount - delta / .22);
+      house.amount = view.reducedMotion || house.building.collapsed ? target : target ? Math.min(1, house.amount + delta / .18) : Math.max(0, house.amount - delta / .22);
     }
   }
 
@@ -1129,7 +1133,7 @@ export class Renderer {
 
   houseVisibility(point, view = {}) {
     if (view.showMap) return 1;
-    for (const house of this.houseCutaways) if (insideBuilding(house.building, point)) return view.menu ? 0 : house.amount;
+    for (const house of this.houseCutaways) if (insideBuilding(house.building, point)) return house.building.collapsed ? 1 : view.menu ? 0 : house.amount;
     return 1;
   }
 
@@ -1146,7 +1150,7 @@ export class Renderer {
   drawBreaches(ctx, state, view = {}) {
     if (view.menu) return;
     let rubbleBudget = view.quality === 'performance' ? BLAST_LIMITS.performanceRubblePerFrame : BLAST_LIMITS.rubblePerFrame;
-    for (const building of state.world?.buildings || []) for (const breach of building.breaches || []) {
+    for (const building of state.world?.buildings || []) for (const breach of building.collapsed ? [] : building.breaches || []) {
       if (!this.inView(breach.x, breach.y, 90)) continue;
       const half = finite(breach.width, 80) / 2, thickness = finite(breach.thickness, 10);
       const vertical = breach.side === 'east' || breach.side === 'west', center = vertical ? breach.y : breach.x;
@@ -1192,7 +1196,7 @@ export class Renderer {
   isDynamicProp(p) { return ['crash', 'helicopter', 'barricade', 'barrier', 'fire', 'checkpoint'].includes(p.type); }
 
   drawProp(ctx, p, time = 0, dynamic = true) {
-    if (p.cleared || p.removed || p.active === false && p.type === 'barricade') return;
+    if (p.destroyed || p.cleared || p.removed || p.active === false && p.type === 'barricade') return;
     const x = finite(p.x), y = finite(p.y), w = finite(p.w, 30), h = finite(p.h, 20), type = p.type || p.kind || 'rubble';
     ctx.save(); ctx.translate(x, y); ctx.rotate(finite(p.angle));
     if (type === 'stadium') {
@@ -1689,6 +1693,7 @@ export class Renderer {
   }
 
   drawObjective(state, time, view) {
+    if (scenarioReplacesObjective(state)) return;
     const o = state.objective;
     if (!o || !Number.isFinite(o.x) || !Number.isFinite(o.y) || view.menu) return;
     const ctx = this.ctx, r = finite(o.radius, 45), pulse = view.reducedMotion ? 0 : (time * .38) % 1;
@@ -2578,6 +2583,7 @@ export class Renderer {
     }
     this.drawHouseCutaways(ctx, view, {left, top, right, bottom});
     this.drawBreaches(ctx, state, view);
+    drawStructuralDamage(ctx, world, time, view, {left, top, right, bottom}, point => this.gunplayVisible(state, point, view));
     // Inert, previously observed ground details sit under the sight overlay.
     // New deaths are discovered by simulation sight, never by map exploration.
     this.drawBloodstains(ctx, state, view); this.drawBodies(ctx, state, view);
@@ -2594,6 +2600,7 @@ export class Renderer {
     for (const prop of world.props || []) if (this.isDynamicProp(prop) && this.inView(prop.x, prop.y, 150)) this.drawProp(ctx, prop, time, true);
     this.drawOperationObjects(ctx, state, view);
     this.drawObjective(state, time, view); this.drawStoryOpportunities(state, view); this.drawOrder(state, time, view);
+    drawScenarioMarkers(ctx, state, {...view, zoom}, {left, top, right, bottom});
     const crewPlayer = (state.squad || []).find(actor => actor.id === state.playerId);
     for (const v of state.vehicles || []) {
       const witnessedEnd = v.kind === 'tank' && !view.showMap && !view.menu && state.status !== 'playing' && this.tanks.terminalWitness(v.id);
@@ -2683,9 +2690,10 @@ export function renderMinimap(canvas, state, options = {}) {
   for (const t of fieldTerrain) if (['bridge', 'hedge', 'woodland', 'wall', 'rail', 'railcar'].includes(t.kind)) {
     ctx.fillStyle = terrainMapColor(t.kind); ctx.fillRect(t.x, t.y, t.w, t.h);
   }
+  for (const cell of world.destroyedCover || []) { ctx.fillStyle = '#756e57'; ctx.fillRect(cell.x, cell.y, cell.w, cell.h); }
   for (const b of world.buildings || []) {
-    ctx.fillStyle = b.enterable ? '#4b5645' : '#72806a'; ctx.fillRect(b.x, b.y, b.w ?? b.width, b.h ?? b.height);
-    if (!b.enterable) continue;
+    ctx.fillStyle = b.collapsed ? '#756e57' : b.enterable ? '#4b5645' : '#72806a'; ctx.fillRect(b.x, b.y, b.w ?? b.width, b.h ?? b.height);
+    if (!b.enterable || b.collapsed) continue;
     ctx.fillStyle = '#859075';
     for (const wall of b.walls || []) ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
     for (const door of b.doors || []) {
@@ -2696,7 +2704,8 @@ export function renderMinimap(canvas, state, options = {}) {
   }
   for (const v of state.vehicles || []) { if (v.team === 'enemy' && !enemyInSharedSight(state, v)) continue; ctx.fillStyle = v.team === 'enemy' ? '#c88b6b' : '#b7c5a1'; ctx.fillRect(v.x - 3 / scale, v.y - 1.5 / scale, 6 / scale, 3 / scale); }
   const o = state.objective;
-  if (o && Number.isFinite(o.x)) { circle(ctx, o.x, o.y, 5 / scale, 'rgba(237,191,112,.2)', COLORS.objective, 1.4 / scale); }
+  if (o && Number.isFinite(o.x) && !scenarioReplacesObjective(state)) { circle(ctx, o.x, o.y, 5 / scale, 'rgba(237,191,112,.2)', COLORS.objective, 1.4 / scale); }
+  drawScenarioMinimap(ctx, state, scale);
   for (const a of state.enemies || []) {
     if (a.alive === false) continue;
     const visible = enemyInSharedSight(state, a);

@@ -24,10 +24,11 @@
  * Shared play has no global pause: opening a local menu sends neutral input.
  * Explicit neutral frames carry cancelActions:true to discard pending one-shots.
  */
-// Version 16 adds authoritative tank components, repair identity and timed
+// Version 17 adds explicit team-owned Random Operations and 4v4 room seats.
+// Campaign rooms retain their two-player behavior. Version 16 added tank components, repair identity and timed
 // damage events. Private fire deadlines and burst schedules stay on the server.
 // Both ends refresh together; combat statistics remain server authoritative.
-export const PROTOCOL = 16;
+export const PROTOCOL = 17;
 export const SIMULATION_HZ = 30;
 export const INPUT_HZ = 30;
 export const SNAPSHOT_HZ = 10;
@@ -35,6 +36,8 @@ export const INPUT_TIMEOUT_MS = 500;
 export const DISCONNECT_GRACE_MS = 30000;
 export const HOST_PROMOTION_MS = 5000;
 export const MAX_HUMANS = 2;
+export const MAX_SCENARIO_HUMANS = 8;
+export const MAX_TEAM_HUMANS = 4;
 export const THROW_ACTIONS = Object.freeze(['frag','flashbang','grenade','smoke','rocket']);
 export const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
 export const normalizeRoomCode = code => String(code || '').trim().toUpperCase().replace(/[\s-]/g, '');

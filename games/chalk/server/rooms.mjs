@@ -1,5 +1,7 @@
 // Small invitation rooms using Farwake's single-authority, authenticated-session model.
 import {randomBytes} from 'node:crypto';
+import {normalizeScenarioConfig} from '../public/scenario-generator.mjs';
+import {createScenarioGame,stepScenario,scenarioView,scenarioCommand,setScenarioHumans} from '../public/scenario-combat.mjs';
 import {createGame,stepCoop,setHumanPlayers,issueCoopOrder,placePing,requestFieldSupport,getFieldSupportStatus,requestArmorOrder,requestVehicleAction,chooseStoryOption,campaignOutcome,getNextCampaignMission,MISSIONS,DIFFICULTIES} from '../public/sim.mjs';
 import {publicVehicleView} from '../public/armored-vehicles.mjs';
 import {squadCanSeePoint} from '../public/visibility.mjs';
@@ -17,6 +19,9 @@ const actorView = actor => {
 const stateFields=['missionIndex','mission','difficulty','seed','time','status','endReason','stageIndex','stageCount',
   'progress','radio','stats','order','leaderOrder','phaseTime','objective','convoyIndex','convoyClear','convoyCleared',
   'waitUntil','helpRequested','helpTargetId','aidTimer','coop','lastShot','interactionPrompt','interactionPrompts','humanIds','story','campaign','destruction','operation','pings','squadRoles','convoyVehicleIds'];
+const scenarioCapacity = room => room.scenario ? Math.min(4,room.scenario.humansPerTeam)*(room.scenario.playMode==='versus'?2:1) : MAX_HUMANS;
+const scenarioTeam = (room,slot) => room.game.squad[slot]?.faction || 'blue';
+const teamAllowed = (room,team) => ['blue','red'].includes(team)&&(room.scenario?.playMode==='versus'||team===room.scenario?.team);
 const statusOf = room => room.status==='lobby'?'lobby':room.game.status;
 const validMission = value => Number.isInteger(value)&&value>=0&&value<MISSIONS.length;
 const validDifficulty = value => Object.hasOwn(DIFFICULTIES,value);
@@ -39,8 +44,8 @@ export class CoopRooms {
   _newPlayer(slot,name){const token=newSecret();return {player:{id:newPlayerId(),name:cleanName(name,slot===0?'Squad leader':'Squad mate'),slot,
     tokenHash:secretHash(token),peer:null,seq:0,input:{...EMPTY_INPUT},actions:emptyActions(),fireNeedsRelease:false,lastInput:this.now(),disconnectedAt:null,commands:new Map()},token};}
   _newGame(room){
-    room.seed=this.seed();room.epoch++;room.tick=0;
-    room.game=createGame({mission:room.mission,difficulty:room.difficulty,role:'leader',seed:room.seed,campaign:room.campaign,squadRoles:room.squadRoles});
+    room.seed=room.scenario?room.scenario.seed:this.seed();room.epoch++;room.tick=0;
+    room.game=room.scenario?createScenarioGame({config:room.scenario,seed:room.seed}):createGame({mission:room.mission,difficulty:room.difficulty,role:'leader',seed:room.seed,campaign:room.campaign,squadRoles:room.squadRoles});
     for(const p of room.players){p.input={...EMPTY_INPUT};p.actions=emptyActions();p.lastInput=this.now();}
     this._syncHumans(room);
   }
@@ -48,7 +53,7 @@ export class CoopRooms {
     // Disconnected peers retain their real crew station during the reconnect
     // grace period. This private reservation never enters public snapshots.
     room.game.reservedHumanIds=room.players.map(p=>room.game.squad[p.slot].id);
-    setHumanPlayers(room.game,room.players.filter(p=>p.peer).map(p=>room.game.squad[p.slot].id));
+    (room.scenario?setScenarioHumans:setHumanPlayers)(room.game,room.players.filter(p=>p.peer).map(p=>room.game.squad[p.slot].id));
   }
   _refreshAssignments(room){
     // The physical squad stays intact. A fresh epoch discards controls that were
@@ -57,14 +62,16 @@ export class CoopRooms {
     for(const p of room.players){p.input={...EMPTY_INPUT};p.actions=emptyActions();p.fireNeedsRelease=true;p.lastInput=this.now();}
     this._syncHumans(room);
   }
-  _publicRoom(room){
+  _publicRoom(room,viewer=null){
+    const viewerTeam=viewer?scenarioTeam(room,viewer.slot):null;
     return {code:room.code,hostId:room.hostId,leaderId:room.players.find(p=>isSquadCommander(room.game.squad[p.slot]))?.id||null,status:statusOf(room),
-      mission:room.mission,difficulty:room.difficulty,squadRoles:[...room.squadRoles],epoch:room.epoch,reason:room.reason,capacity:MAX_HUMANS,
+      mission:room.mission,difficulty:room.difficulty,squadRoles:[...room.squadRoles],epoch:room.epoch,reason:room.reason,capacity:scenarioCapacity(room),...(room.scenario?{scenario:room.scenario,mode:'scenario',teamCapacity:room.scenario.humansPerTeam}:{}),
       players:room.players.map(p=>{const actor=room.game.squad[p.slot];return{id:p.id,name:p.name,actorId:actor.id,slot:p.slot,
-        role:isSquadCommander(actor)?'leader':'member',soldierName:actor.name,specialty:actor.role,connected:!!p.peer,ready:!!p.peer};}),
+        role:isSquadCommander(actor)?'leader':'member',...(room.scenario?{team:actor.faction}:{}),soldierName:actor.name,specialty:actor.role,connected:!!p.peer,ready:!!p.peer};}),
       soldiers:room.game.squad.map((actor,slot)=>{const owner=room.players.find(p=>p.slot===slot);return{
-        id:actor.id,slot,slotId:actor.slotId,name:actor.name,role:actor.role,commander:isSquadCommander(actor),alive:actor.alive,downed:actor.downed,
-        claimedBy:owner?.id||null,connected:!!owner?.peer,vehicleId:actor.vehicleId??null,vehicleSeat:actor.vehicleSeat??null};})};
+        id:actor.id,slot,slotId:actor.slotId,name:actor.name,role:actor.role,commander:isSquadCommander(actor),...(room.scenario?{team:actor.faction}:{}),
+        ...(room.scenario&&room.status!=='lobby'&&viewerTeam!==actor.faction?{}:{alive:actor.alive,downed:actor.downed}),
+        claimedBy:owner?.id||null,connected:!!owner?.peer,...(room.scenario&&room.status!=='lobby'&&viewerTeam!==actor.faction?{}:{vehicleId:actor.vehicleId??null,vehicleSeat:actor.vehicleSeat??null})};})};
   }
   _attach(room,p,peer,token){
     if(p.peer&&p.peer!==peer){const old=p.peer;old.roomCode=null;old.playerId=null;
@@ -72,7 +79,7 @@ export class CoopRooms {
     p.peer=peer;p.disconnectedAt=null;p.seq=0;p.input={...EMPTY_INPUT};p.actions=emptyActions();p.fireNeedsRelease=room.game.squad[p.slot].vehicleId!=null;p.lastInput=this.now();p.commands.clear();
     peer.roomCode=room.code;peer.playerId=p.id;peer.deltaEncoder=new SnapshotDeltaEncoder();peer.lastFullAt=0;
     room.lastActivity=this.now();room.emptySince=null;this._syncHumans(room);
-    peer.send({type:'joined',session:{code:room.code,playerId:p.id,token},room:this._publicRoom(room)});
+    peer.send({type:'joined',session:{code:room.code,playerId:p.id,token},room:this._publicRoom(room,p)});
     this.snapshot(room,{reset:true});
   }
   create(peer,message){
@@ -81,8 +88,10 @@ export class CoopRooms {
     if(!validMission(mission)||!validDifficulty(difficulty))return this.reject(peer,'Choose an available mission and difficulty.','configuration',true);
     if(message.squadRoles!==undefined&&!validSquadRoles(message.squadRoles))return this.reject(peer,'Choose an available loadout for each of the four soldiers.','configuration',true);
     let code;do{code=newRoomCode();}while(this.rooms.has(code));
-    const {player,token}=this._newPlayer(message.role==='member'?1:0,message.name);
-    const now=this.now(),room={code,hostId:player.id,players:[player],mission,difficulty,squadRoles:normalizeSquadRoles(message.squadRoles),epoch:0,seed:0,game:null,tick:0,transportTick:0,
+    let scenario=null;if(message.scenario!==undefined){if(!message.scenario||typeof message.scenario!=='object'||Array.isArray(message.scenario))return this.reject(peer,'Choose a valid Random Operation.','configuration',true);scenario=normalizeScenarioConfig(message.scenario);if(!['coop','versus'].includes(scenario.playMode))scenario={...scenario,playMode:'versus'};}
+    const initialSlot=scenario?((scenario.playMode==='versus'?(message.team==='red'?'red':'blue'):scenario.team)==='red'?4:0):message.role==='member'?1:0;
+    const {player,token}=this._newPlayer(initialSlot,message.name);
+    const now=this.now(),room={code,hostId:player.id,players:[player],scenario,mission,difficulty,squadRoles:normalizeSquadRoles(message.squadRoles),epoch:0,seed:0,game:null,tick:0,transportTick:0,
       status:'lobby',campaign:null,reason:'Share the squad code to invite a friend.',createdAt:now,lastActivity:now,emptySince:null};
     this._newGame(room);this.rooms.set(code,room);this._attach(room,player,peer,token);return true;
   }
@@ -95,8 +104,11 @@ export class CoopRooms {
         return this.reject(peer,'The reconnect pass expired or is invalid. Join again with the squad code.','invalid-session',true);
       this._attach(room,p,peer,message.token);return true;
     }
-    if(room.players.length>=MAX_HUMANS)return this.reject(peer,'This room already has two human players.','room-full',true);
-    const slot=room.game.squad.findIndex((actor,index)=>!room.players.some(p=>p.slot===index)&&(statusOf(room)!=='playing'||actor.alive&&!actor.downed));
+    if(room.players.length>=scenarioCapacity(room))return this.reject(peer,room.scenario?'All human seats are occupied.':'This room already has two human players.','room-full',true);
+    let requestedTeam=null;if(room.scenario){requestedTeam=message.team;if(requestedTeam!==undefined&&!teamAllowed(room,requestedTeam))return this.reject(peer,'Choose an available team.','configuration',true);
+      if(!requestedTeam){const blue=room.players.filter(p=>scenarioTeam(room,p.slot)==='blue').length,red=room.players.length-blue;requestedTeam=room.scenario.playMode==='versus'?(red<blue?'red':'blue'):room.scenario.team;}
+      if(room.players.filter(p=>scenarioTeam(room,p.slot)===requestedTeam).length>=room.scenario.humansPerTeam)return this.reject(peer,'That team already has its maximum human players.','team-full',true);}
+    const slot=room.game.squad.findIndex((actor,index)=>(!room.scenario||actor.faction===requestedTeam)&&!room.players.some(p=>p.slot===index)&&(statusOf(room)!=='playing'||actor.alive&&!actor.downed||room.scenario&&actor.active===false&&actor.hp>0));
     if(slot<0)return this.reject(peer,'No standing soldier is available to join. Ask your friend to return to the squad briefing.','no-soldier',true);
     const {player,token}=this._newPlayer(slot,message.name);
     room.players.push(player);room.reason=room.status==='lobby'?'Squad assembled. The host can deploy.':'Your squad mate joined the mission.';
@@ -139,17 +151,36 @@ export class CoopRooms {
     if(message.epoch!==room.epoch)return finish(false,'The squad changed. Wait for the current mission state.');
     const host=p.id===room.hostId;
     if(['start','restart','configure','swap_roles','return_lobby','continue_operation'].includes(type)&&!host)return finish(false,'Only the room host can change this setting.');
-    if(type==='configure'){
+    if(room.scenario&&type==='story_choice')return finish(false,'Random Operations use scenario objectives rather than campaign choices.');
+    if(room.scenario&&['order','tactical_ping','field_support','callin','vehicle_action','armor_order'].includes(type)){
+      if(statusOf(room)!=='playing')return finish(false,'Deploy before issuing battlefield commands.');
+      const actorId=room.game.squad[p.slot].id;
+      if(type==='vehicle_action'&&!cleanVehicleAction(message))return finish(false,'Choose an available vehicle action.');
+      const answer=scenarioCommand(room.game,actorId,{...message,type});if(!answer.ok)return finish(false,answer.reason);
+      if(type==='vehicle_action')this._refreshAssignments(room);finish(true,answer.reason);this.snapshot(room,{reset:type==='vehicle_action'});return true;
+    }
+    if(type==='choose_team'){
+      if(!room.scenario||room.status!=='lobby')return finish(false,'Choose a team in the Random Operations briefing.');
+      if(!teamAllowed(room,message.team))return finish(false,'Choose an available team.');
+      if(scenarioTeam(room,p.slot)===message.team)return finish(true);
+      if(room.players.filter(other=>scenarioTeam(room,other.slot)===message.team).length>=room.scenario.humansPerTeam)return finish(false,'That team has no available human seats.');
+      const slot=room.game.squad.findIndex((actor,index)=>actor.faction===message.team&&!room.players.some(other=>other.slot===index));
+      if(slot<0)return finish(false,'No available soldier on that team.');p.slot=slot;this._refreshAssignments(room);room.reason='Team assignment updated.';
+    }else if(type==='configure'){
       if(room.status!=='lobby')return finish(false,'Return to the lobby before changing the mission.');
       const mission=message.mission??room.mission,difficulty=message.difficulty??room.difficulty,squadRoles=message.squadRoles===undefined?room.squadRoles:message.squadRoles;
       if(!validMission(mission)||!validDifficulty(difficulty))return finish(false,'Choose an available mission and difficulty.');
       if(!validSquadRoles(squadRoles))return finish(false,'Choose an available loadout for each of the four soldiers.');
+      if(message.scenario!==undefined){if(!room.scenario||!message.scenario||typeof message.scenario!=='object'||Array.isArray(message.scenario))return finish(false,'Create a Random Operations room to configure a scenario.');
+        const next=normalizeScenarioConfig(message.scenario);if(!['coop','versus'].includes(next.playMode))return finish(false,'Online rooms require co-op or versus mode.');
+        for(const team of ['blue','red'])if(room.players.filter(member=>scenarioTeam(room,member.slot)===team).length>(team!==next.team&&next.playMode==='coop'?0:next.humansPerTeam))return finish(false,'The current players do not fit those team settings.');room.scenario=next;}
       room.mission=mission;room.difficulty=difficulty;room.squadRoles=[...squadRoles];room.campaign=null;this._newGame(room);room.reason='Squad briefing updated.';
     }else if(type==='start'||type==='restart'){
       if(type==='start'&&room.status!=='lobby')return finish(false,'The mission has already started.');
-      this._newGame(room);room.status='playing';room.reason='Stay together. Bring the squad home.';
+      if(room.scenario?.playMode==='versus'&&!room.scenario.aiFill&&['blue','red'].some(team=>!room.players.some(member=>scenarioTeam(room,member.slot)===team)))return finish(false,'Both teams need a human player when AI fill is disabled.');
+      this._newGame(room);room.status='playing';room.reason=room.scenario?'Random Operation deployed. Complete your team objective.':'Stay together. Bring the squad home.';
     }else if(type==='continue_operation'){
-      if(statusOf(room)!=='won'||getNextCampaignMission(room.mission)===null)return finish(false,'Finish this chapter before continuing to an available next chapter.');
+      if(room.scenario||statusOf(room)!=='won'||getNextCampaignMission(room.mission)===null)return finish(false,'Finish this chapter before continuing to an available next chapter.');
       room.campaign=campaignOutcome(room.game);room.mission=getNextCampaignMission(room.mission);this._newGame(room);room.status='playing';
       room.reason='The operation continues. Earlier supply, fatigue and civilian outcomes carry into this chapter.';
     }else if(type==='return_lobby'){
@@ -159,12 +190,14 @@ export class CoopRooms {
       if(!Number.isSafeInteger(message.actorId))return finish(false,'Choose one of the four squad soldiers.');
       const slot=room.game.squad.findIndex(actor=>actor.id===message.actorId),actor=room.game.squad[slot];
       if(!actor)return finish(false,'That soldier is not in this squad.');
+      if(room.scenario&&actor.faction!==scenarioTeam(room,p.slot))return finish(false,'Choose a soldier on your own team.');
       const owner=room.players.find(member=>member.slot===slot&&member!==p);
       if(owner)return finish(false,owner.peer?`${actor.name} is controlled by ${owner.name}. Choose an available soldier.`:`${actor.name} is reserved while ${owner.name} reconnects.`);
       if(statusOf(room)==='playing'&&(!actor.alive||actor.downed))return finish(false,actor.alive?`${actor.name} is down. Choose a standing soldier.`:`${actor.name} has been lost. Choose a standing soldier.`);
       if(p.slot===slot)return finish(true);
       p.slot=slot;this._refreshAssignments(room);room.reason=`${p.name} now controls ${actor.name}. AI controls the soldier they left.`;
     }else if(type==='swap_roles'){
+      if(room.scenario)return finish(false,'Select a soldier or choose a team in the briefing.');
       // Preserve the older host swap control after either person chooses Ames
       // or Webb: exchange actual assignments, never apply two-slot arithmetic.
       const slots=room.players.length===2?[room.players[1].slot,room.players[0].slot]:[room.players[0].slot===0?1:0];
@@ -213,6 +246,11 @@ export class CoopRooms {
     finish(true);this.snapshot(room,{reset:!['tactical_ping','field_support'].includes(type)});return true;
   }
   snapshotFor(room,p){
+    if(room.scenario){const actor=room.game.squad[p.slot],view=scenarioView(room.game,actor.faction,actor.id);
+      const {world,grid,gridCols,gridRows,stages,...state}=view;
+      return{type:'snapshot',tick:room.tick,serverTime:this.now(),selfId:p.id,actorId:actor.id,ack:p.seq,
+        init:{seed:room.seed,mission:room.mission,difficulty:room.difficulty,epoch:room.epoch,scenario:room.scenario,team:actor.faction},room:this._publicRoom(room,p),state,
+        worldProps:room.game.world.props.filter(prop=>!prop.faction||prop.faction===actor.faction||squadCanSeePoint(view,prop))};}
     const state={};for(const key of stateFields)if(room.game[key]!==undefined)state[key]=room.game[key];
     for(const key of ['squad','civilians','survivors'])state[key]=room.game[key].map(actorView);
     state.enemies=room.game.enemies.filter(a=>a.visible).map(actorView);
@@ -225,7 +263,7 @@ export class CoopRooms {
     const actor=room.game.squad[p.slot],actorId=actor.id;state.playerId=actorId;state.role=isSquadCommander(actor)?'leader':'member';
     return {type:'snapshot',tick:room.tick,serverTime:this.now(),selfId:p.id,actorId,ack:p.seq,
       init:{seed:room.seed,mission:room.mission,difficulty:room.difficulty,epoch:room.epoch,campaign:room.game.campaign,squadRoles:[...room.squadRoles]},
-      room:this._publicRoom(room),state,worldProps:room.game.world.props};
+      room:this._publicRoom(room,p),state,worldProps:room.game.world.props};
   }
   snapshot(room,{only=null,reset=false}={}){
     for(const p of room.players){const peer=p.peer;if(!peer||only&&peer!==only)continue;
@@ -274,7 +312,7 @@ export class CoopRooms {
           const fresh=now-p.lastInput<=INPUT_TIMEOUT_MS;
           inputs[room.game.squad[p.slot].id]=fresh?{...p.input,...p.actions}:{...EMPTY_INPUT};
           p.actions=emptyActions();}
-        stepCoop(room.game,inputs,dt);room.tick++;this.metrics.steps++;
+        (room.scenario?stepScenario:stepCoop)(room.game,inputs,dt);room.tick++;this.metrics.steps++;
         if(room.game.status!=='playing'){room.reason=room.game.endReason||'Mission complete.';changed=true;}
       }
       if(changed||room.transportTick%this.snapshotEvery===0)this.snapshot(room,{reset:changed});

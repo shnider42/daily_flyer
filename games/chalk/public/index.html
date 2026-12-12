@@ -4,17 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#141715">
-  <meta name="description" content="CHALK: a top-down squad game inspired by the Battle of Mogadishu. Lead four soldiers or follow an AI leader through four campaign chapters and fifteen fictional field operations, solo or with a friend.">
+  <meta name="description" content="CHALK: a top-down squad game inspired by the Battle of Mogadishu. Lead a squad through campaign missions or build seeded random operations, solo, with up to four cooperative players, or in private 4v4 team battles.">
   <title>CHALK — Mogadishu, 1993</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=1.26.0">
+  <link rel="stylesheet" href="style.css?v=1.27.0">
+  <link rel="stylesheet" href="scenario-builder.css?v=1.27.0">
 </head>
 <body class="in-menu" data-guidance="simple">
   <main id="game" aria-label="CHALK squad game">
     <div id="battlefield"><canvas id="world" tabindex="0" aria-label="Battlefield. Move with W A S D, aim with the mouse, hold left mouse to fire. E to assist, R to reload. Press Escape for controls."></canvas></div>
     <div class="film-grain" aria-hidden="true"></div>
     <div id="menu" class="menu-screen">
-      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">SQUAD OPERATIONS / 1.26.0</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
+      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">RANDOM OPERATIONS / 1.27.0</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
       <div class="menu-layout">
         <section class="title-block">
           <p class="eyebrow"><span class="small-cross" aria-hidden="true">+</span> MOGADISHU · 3–4 OCTOBER 1993</p>
@@ -29,6 +30,7 @@
         </section>
         <section class="operation-panel" aria-label="Mission selection">
           <div class="section-label"><span>FIELD ORDERS</span><span id="campaignCount">0 / 19 COMPLETE</span></div>
+          <button id="randomOperations" type="button" class="scenario-entry"><span><strong>Random operations</strong><small>Build a battle · Solo, co-op, up to 4v4, or all computers</small></span><span aria-hidden="true">↗</span></button>
           <button id="newBattlefields" type="button" class="battlefield-shortcut">Large battlefields · Tank crews</button>
           <div id="missionList" class="mission-list"></div>
           <div class="briefing"><p class="brief-time" id="briefTime"></p><h2 id="briefTitle">Cordon</h2><p id="briefDescription"></p><p id="briefGoal" class="brief-goal"></p><p id="briefCategory" class="brief-category"></p></div>
@@ -156,7 +158,8 @@
       <p>One soldier on foot can work on an infantry task while the rest of the crew covers them. When all human players are on foot, the commander—or a member with an AI commander—can use <kbd data-control="regroup">Q</kbd> <strong>Regroup / Ready</strong> to call AI crew back during those tasks. A reconnecting partner’s station stays reserved. At a vehicle pickup, bring the tank or APC to its own marker. Crew members count toward the squad while aboard.</p>
       <h3>Friendly support</h3><p>In Cordon, open <strong>Squad</strong> on mobile (<strong>Radio</strong> when following Hale) or use the desktop orders panel. Choose <strong>Request support here</strong>, then select a location on the map. The relief team travels there and reports its progress. One commitment is available; another friendly squad may already need it. A normal ping keeps current orders. When you reach a wounded ally, hold <strong>Assist</strong> to help them recover.</p>
       <h3>On a phone</h3><p>Drag the left stick to move; push it farther to sprint. The right stick starts where you touch: aim inside the dashed ring, push into the outer band to fire, and pull back to stop firing while keeping your aim. Lifting your thumb stops firing immediately. Change <strong>Distance to fire</strong> in Settings → Aim &amp; controls if you need more or less travel.</p><p>As leader, tap visible ground to move your squad. The small <strong>Regroup</strong> button brings them back to you; as a squad member, it becomes <strong>Ready</strong>. Open <strong>Squad</strong> (or <strong>Radio</strong> as a member) for soldier health, switching soldiers, other orders, support, and <strong>Ping a place</strong>. A ping only marks a location; tapping the overview map places a ping. Tap the objective arrow for its explanation. Change the two stick sizes separately in <strong>Settings → Aim &amp; controls</strong>.</p><p><strong>Reload</strong> stays above the left stick. Hold <strong>Assist</strong> when it appears. Open <strong>Gear</strong> to choose a grenade, then drag its throw button and release; drag back to cancel.</p>
-      <h3>Play with a friend</h3><p>Create a co-op squad and share the room code or invite link. Each person chooses one of the four soldiers. Click a free soldier in the briefing or on the squad cards during play. The other soldiers stay under computer control. A soldier claimed by your partner is labelled with their name. Menus and this guide do not pause an online mission.</p><p>Preferences stay in this browser. Reloading restarts a solo mission; an online session attempts to reconnect.</p>
+      <h3>Random operations</h3><p>Open <strong>Random operations</strong> in the briefing to generate a battlefield and choose its rules. Start with a preset, adjust the switches and sliders, then read the goal and end conditions beside the preview. Keep the map seed to replay the same terrain, or copy the setup link to share the configuration.</p><p>Choose solo, computers only, up to four-player co-op, or two teams of up to four people each. In a team room, choose Blue or Red and a free soldier on that side. Open <strong>Squad / Radio</strong> or the desktop orders panel for artillery, smoke, supplies, airstrikes and reinforcements. Select a request and then its destination on the map. Strike targets require team sight; commitments are limited.</p><p>Heavy ordnance can damage several structural supports and bring a building down. Cracks and a short instability warning precede collapse. Leave its footprint before it falls: anyone still inside can be killed, including teammates and civilians. The building-durability, destruction and collapse settings are in the builder.</p>
+      <h3>Play with a friend</h3><p>Create a co-op squad and share the room code or invite link. Campaign co-op supports two people; Random Operations supports up to four together or eight across two teams. Each person chooses one of their team's four soldiers. Click a free soldier in the briefing or on the squad cards during play. Unclaimed soldiers use the room's computer-fill setting. A soldier claimed by a partner is labelled with their name. Menus and this guide do not pause an online mission.</p><p>Preferences stay in this browser. Reloading restarts a solo mission; an online session attempts to reconnect.</p>
     </dialog>
     <dialog id="settingsDialog" class="settings-dialog" aria-labelledby="settingsTitle">
       <form method="dialog" class="settings-close"><button class="close-button" aria-label="Close settings">×</button></form>
@@ -273,6 +276,6 @@
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
   <noscript>This game needs JavaScript enabled.</noscript>
-  <script type="module" src="app.mjs?v=1.26.0"></script>
+  <script type="module" src="app.mjs?v=1.27.0"></script>
 </body>
 </html>

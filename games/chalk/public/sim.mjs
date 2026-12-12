@@ -8,7 +8,7 @@ import { recordDeadActors, recordBloodHit } from './bodies.mjs';
 import { initializeStory, updateStory, finalizeStory, chooseOption, storyInteraction } from './story.mjs';
 import { WORLD_UNITS_PER_METRE, ballisticProfile, enemyProfile, encounterBudget, canAddEnemy, withInitialFieldReserve } from './combat-profiles.mjs';
 import { squadCanSeePoint, observerVisionRange, observerVisionScale } from './visibility.mjs';
-import { createDestructionState, breachAtBlast } from './destruction.mjs';
+import { createDestructionState, applyEnvironmentBlast, advanceEnvironmentDamage } from './destruction.mjs';
 import { seedCivilianShelters, updateCivilianBehavior } from './civilian-behavior.mjs';
 export { campaignOutcome, normalizeCampaignCarry } from './story.mjs';
 export { getSolidWalls, buildingAt } from './building-geometry.mjs';
@@ -115,15 +115,41 @@ export function rebuildNavigationGrid(s){
 }
 export function applyBreach(s,impact){
   s.destruction ||= createDestructionState();
-  const result=breachAtBlast(s.world,s.destruction,impact);if(!result.changed)return result;
+  const result=applyEnvironmentBlast(s.world,s.destruction,{time:s.time,...impact},s.destructionOptions||s.world.destructionOptions);
+  for(const pending of result.pendingCollapses){
+    const b=s.world.buildings.find(b=>b.id===pending.buildingId);
+    if(b&&s.squad.some(a=>a.alive&&rectContains(b,a.x,a.y,90)))radio(s,'RADIO','Structure failing! Get everyone out of that building.');
+  }
+  if(!result.changed)return result;
+  refreshDamagedNavigation(s);
+  for(const opening of result.created)effect(s,'breach',opening.x,opening.y,.7,opening.angle,{seen:squadCanSeePoint(s,opening)});
+  return result;
+}
+function refreshDamagedNavigation(s){
   rebuildNavigationGrid(s);
   for(const a of [...s.squad,...(s.allies||[]),...s.enemies,...s.civilians,...s.survivors]){
     a.path=[];a.pathTarget=null;a.pathTimer=0;
     if(a.team==='enemy'){a.senseTimer=0;a.flankGoal=null;a.nextFlankAt=0;}
   }
   s.visibilityTimer=0;
-  for(const opening of result.created)effect(s,'breach',opening.x,opening.y,.7,opening.angle,{seen:squadCanSeePoint(s,opening)});
-  return result;
+}
+function updateEnvironmentDamage(s){
+  const result=advanceEnvironmentDamage(s.world,s.destruction,s.time,[...s.squad,...(s.allies||[]),...s.enemies,...s.civilians,...s.survivors]);
+  if(!result.changed)return;
+  refreshDamagedNavigation(s);
+  for(const collapse of result.collapsed){
+    const x=collapse.x+collapse.w/2,y=collapse.y+collapse.h/2;
+    effect(s,'collapse',x,y,2.4,0,{buildingId:collapse.buildingId,w:collapse.w,h:collapse.h});
+    soundEvent(s,'explosion',{id:collapse.sourceId,x,y,team:collapse.sourceTeam},{weapon:'tank-cannon',radius:Math.max(collapse.w,collapse.h)*.6,sourceTime:collapse.at,collapse:true,buildingId:collapse.buildingId});
+  }
+  for(const a of result.killed){
+    if(a.team==='civilian'){
+      a.harmed=true;
+      if(!a.chalkHarmed&&s.squad.some(soldier=>soldier.id===a.deathSourceId)){a.chalkHarmed=true;s.stats.civilianHarm++;}
+    }
+    if(a.team==='squad')radio(s,'RADIO',`${a.name} was lost in the collapse.`);
+  }
+  if(!s.coop&&result.killed.some(a=>a.id===s.playerId)){const replacement=s.squad.find(a=>a.alive&&!a.downed);if(replacement)selectSquadMember(s,replacement.id);}
 }
 
 // Per-world edge clearance is cached outside snapshots. Thin walls may sit
@@ -937,7 +963,7 @@ function explodeGrenade(s,g,sourceTime=s.time){
   // subsequent sight, movement and projectiles.
   // Fragments harm exposed actors but do not punch new doors through masonry.
   // The existing 40 mm round retains CHALK's structural breaching behavior.
-  const breach=weapon==='frag'?{changed:false,created:[]}:applyBreach(s,{x:g.x,y:g.y,radius,wallId:g.impactWallId});
+  const breach=applyBreach(s,{x:g.x,y:g.y,radius,wallId:g.impactWallId,weapon,time:sourceTime,sourceId:g.sourceActorId??g.owner,sourceTeam:g.team});
   let impact=g.impact;
   if(!impact&&breach.created.length){
     const opening=breach.created[0],dx=opening.outside.x-opening.x,dy=opening.outside.y-opening.y;
@@ -1666,6 +1692,7 @@ function advanceSimulation(s,input,dt){
   updateArmoredVehicles(s,dt,{combatLOS,isControlled:controlled,inputFor:(state,actor)=>inputFor(state,actor,input),fire:(state,vehicle,target,shot)=>fireVehicle(state,vehicle,target,shot,frameStart),tankEvent:tankDamageEvent,radio});
   syncVehicleCrew(s);
   updateBullets(s,dt,frameStart);updateGrenades(s,dt,frameStart);updateCivilians(s,dt);
+  updateEnvironmentDamage(s);
   updateVehicleRepairs(s,input,dt);
   if(!s.squad.some(a=>a.alive&&!a.downed)){s.status='lost';s.endReason='The entire chalk is down. Retry and keep the squad together.';}
   // A human may take over any standing AI squadmate. Losing the two initially

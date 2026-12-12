@@ -35,7 +35,7 @@ export async function createCoopServer({port=Number(process.env.PORT)||3000,host
   const configuredOrigins=Array.isArray(allowedOrigins)?allowedOrigins:String(allowedOrigins).split(/[\s,]+/);
   const origins=[...new Set([...configuredOrigins,process.env.RENDER_EXTERNAL_URL].map(originOf).filter(Boolean))];
   const rooms=new CoopRooms({now,maxRooms:finiteInteger(process.env.CHALK_MAX_ROOMS,16,1,64),...roomOptions});
-  const connectionLimit=maxConnections??rooms.maxRooms*3+8;
+  const connectionLimit=maxConnections??rooms.maxRooms*9+8;
   const sockets=new Set(),ipRates=new Map();let closing=false,tickTimer=null;
   const staticRoot=await realpath(resolve(staticDir));
   const originOK=req=>allowedOrigin(req.headers.origin,req.headers.host,origins);

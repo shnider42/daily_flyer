@@ -1,5 +1,7 @@
 import { getSolidWalls } from './building-geometry.mjs';
 import { rayWallDistance } from './visibility.mjs';
+import { validStructuralState, syncStructuralState, structuralRevision, structuralOptions, damageStructures, advanceStructuralCollapses, primeStructuralDemolition } from './structural-damage.mjs';
+export { buildingSupports, buildingMaterial, structuralOptions, COLLAPSE_WARNING_SECONDS } from './structural-damage.mjs';
 
 const WIDTHS = [80, 56, 48], GRID = 40, EDGE = 10, CLEARANCE = 17, MAX_OPENINGS = 4;
 const SIDES = ['north', 'south', 'east', 'west'];
@@ -69,19 +71,22 @@ function validRecord(building, wall, record, accepted) {
  */
 export function syncBuildingDamage(world, destruction) {
   if (!world || destruction?.version !== 1 || !Number.isSafeInteger(destruction.revision) || destruction.revision < 0 || !Array.isArray(destruction.breaches) || destruction.revision !== destruction.breaches.length) return unchanged(world?.geometryRevision);
-  if (world.geometryRevision === destruction.revision) return unchanged(world.geometryRevision);
+  if (!validStructuralState(world, destruction.structural)) return unchanged(world.geometryRevision);
+  const revision = destruction.revision + structuralRevision(destruction);
+  if (world.geometryRevision === revision && (world.breachRevision ?? world.geometryRevision) === destruction.revision && (world.structuralRevision || 0) === structuralRevision(destruction)) return unchanged(world.geometryRevision);
   const buildings = new Map((world.buildings || []).map(building => [building.id, building])), accepted = [];
   for (const record of destruction.breaches) {
     const building = buildings.get(record?.buildingId), wall = building?.baseWalls?.find(wall => wall.id === record.wallId);
     if (!validRecord(building, wall, record, accepted)) return unchanged(world.geometryRevision);
     accepted.push(record);
   }
+  const structural = syncStructuralState(world, destruction.structural);
   const buildingIds = [], bounds = { x: Infinity, y: Infinity, w: 0, h: 0 };
   let right = -Infinity, bottom = -Infinity;
   for (const building of buildings.values()) {
     if (!building.baseWalls) continue;
     const records = accepted.filter(record => record.buildingId === building.id);
-    if ((building.breaches || []).map(record => record.id).join('|') === records.map(record => record.id).join('|')) continue;
+    if ((building.breaches || []).map(record => record.id).join('|') === records.map(record => record.id).join('|') && !structural.changedBuildings.includes(building.id)) continue;
     const solids = [];
     for (const wall of building.baseWalls) {
       const cuts = records.filter(record => record.wallId === wall.id).sort((a, b) => a.from - b.from);
@@ -93,9 +98,9 @@ export function syncBuildingDamage(world, destruction) {
       for (const cut of cuts) { append(cut.from); cursor = cut.to; }
       append(end);
     }
-    building.walls = solids;
+    building.walls = building.collapsed ? [] : solids;
     building.breaches = records.map(record => openingFor(building, building.baseWalls.find(wall => wall.id === record.wallId), record));
-    building.wallRevision = destruction.revision;
+    building.wallRevision = revision;
     buildingIds.push(building.id);
     bounds.x = Math.min(bounds.x, building.x); bounds.y = Math.min(bounds.y, building.y);
     right = Math.max(right, building.x + building.w); bottom = Math.max(bottom, building.y + building.h);
@@ -107,8 +112,9 @@ export function syncBuildingDamage(world, destruction) {
     if (Array.isArray(world.walls)) world.walls.splice(0, world.walls.length, ...solids); else world.walls = solids;
     bounds.w = right - bounds.x; bounds.h = bottom - bounds.y;
   }
-  world.geometryRevision = destruction.revision;
-  return { changed: buildingIds.length > 0, revision: destruction.revision, buildingIds, bounds: buildingIds.length ? bounds : null, created: [] };
+  world.geometryRevision = revision;
+  world.breachRevision = destruction.revision; world.structuralRevision = structuralRevision(destruction);
+  return { changed: buildingIds.length > 0 || structural.coverChanged, revision, buildingIds, bounds: buildingIds.length ? bounds : null, created: [] };
 }
 
 /** Called only for an authoritative explosive impact. Each blast opens at
@@ -117,13 +123,14 @@ export function syncBuildingDamage(world, destruction) {
  */
 export function breachAtBlast(world, destruction, impact = {}) {
   if (!world || !finitePoint(impact) || destruction?.version !== 1 || !Number.isSafeInteger(destruction.revision) || !Array.isArray(destruction.breaches) || destruction.revision !== destruction.breaches.length) return unchanged(world?.geometryRevision);
-  if (world.geometryRevision !== destruction.revision) syncBuildingDamage(world, destruction);
-  if (world.geometryRevision !== destruction.revision) return unchanged(world?.geometryRevision);
+  const revision = destruction.revision + structuralRevision(destruction);
+  if (world.geometryRevision !== revision) syncBuildingDamage(world, destruction);
+  if (world.geometryRevision !== revision) return unchanged(world?.geometryRevision);
   const radius = Number.isFinite(impact.radius) ? impact.radius : 76, reach = Math.min(54, Math.max(0, radius) * .7);
   if (reach < 1) return unchanged(world.geometryRevision);
   const walls = getSolidWalls(world), candidates = [];
   for (const building of world.buildings || []) {
-    if (!building.enterable || destruction.breaches.filter(record => record.buildingId === building.id).length >= MAX_OPENINGS) continue;
+    if (!building.enterable || building.collapsed || destruction.breaches.filter(record => record.buildingId === building.id).length >= MAX_OPENINGS) continue;
     for (const wall of building.baseWalls || []) {
       if (wall.kind !== 'perimeter' || impact.wallId && wall.id !== impact.wallId) continue;
       const closest = { x: clamp(impact.x, wall.x, wall.x + wall.w), y: clamp(impact.y, wall.y, wall.y + wall.h) };
@@ -144,4 +151,36 @@ export function breachAtBlast(world, destruction, impact = {}) {
   const result = syncBuildingDamage(world, destruction);
   result.created = result.changed ? [candidate.opening] : [];
   return result;
+}
+
+/** Shared authoritative blast entry point for campaign and generated battles.
+ * Existing callers of breachAtBlast retain the original localized-cut API. */
+export function applyEnvironmentBlast(world, destruction, impact = {}, rawOptions = world?.destructionOptions || {}) {
+  const options = structuralOptions(rawOptions);
+  const empty = { ...unchanged(world?.geometryRevision), pendingCollapses: [], coverDestroyed: [], damagedBuildings: [] };
+  if (!world || !options.enabled || !finitePoint(impact) || destruction?.version !== 1 || !Number.isSafeInteger(destruction.revision) || destruction.revision < 0 || !Array.isArray(destruction.breaches) || destruction.revision !== destruction.breaches.length || !validStructuralState(world, destruction.structural)) return empty;
+  const weapon = impact.weapon || 'grenade';
+  // Smoke, flashbangs and bullets cannot open masonry or damage support bays.
+  if (!['frag','grenade','40mm','rocket','tank-cannon','artillery','airstrike','demolition'].includes(weapon)) return empty;
+  const breach = weapon === 'frag' ? unchanged(world.geometryRevision) : breachAtBlast(world, destruction, impact);
+  const structure = damageStructures(world, destruction, { ...impact, weapon }, options);
+  const synced = structure.changed ? syncBuildingDamage(world, destruction) : unchanged(world.geometryRevision);
+  return { ...synced, changed: breach.changed || synced.changed, created: breach.created,
+    buildingIds: [...new Set([...breach.buildingIds, ...synced.buildingIds])],
+    pendingCollapses: structure.pendingCollapses, coverDestroyed: structure.coverDestroyed, damagedBuildings: structure.damagedBuildings };
+}
+
+/** Run from the authoritative simulation clock. Snapshot clients only call
+ * syncBuildingDamage and never decide when buildings or occupants collapse. */
+export function advanceEnvironmentDamage(world, destruction, time, actors = []) {
+  const result = advanceStructuralCollapses(world, destruction, time, actors);
+  if (!result.changed) return { ...unchanged(world?.geometryRevision), collapsed: [], killed: [] };
+  return { ...syncBuildingDamage(world, destruction), collapsed: result.collapsed, killed: result.killed };
+}
+
+export function armBuildingDemolition(world, destruction, buildingId, impact = {}) {
+  const empty = { ...unchanged(world?.geometryRevision), pendingCollapses: [] };
+  if (!world || destruction?.version !== 1 || !Number.isSafeInteger(destruction.revision) || destruction.revision < 0 || !Array.isArray(destruction.breaches) || destruction.revision !== destruction.breaches.length) return empty;
+  const result = primeStructuralDemolition(world, destruction, buildingId, impact);
+  return result.changed ? { ...syncBuildingDamage(world, destruction), pendingCollapses: result.pendingCollapses } : empty;
 }

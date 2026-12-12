@@ -31,6 +31,7 @@ function declaration(name) {
 }
 const production = [
   declaration('neutralInput'), declaration('orderConfirmButton'),
+  declaration('scenarioSettings'), declaration('isSpectating'),
   block('function desktopControlHint(', 'function syncControlHints('),
   block('function canRegroupCrew()', 'function doOrder('),
   block('function clearInput()', 'function startMission('),
@@ -63,7 +64,7 @@ class Surface {
   releasePointerCapture() { this.captured = null; }
   getBoundingClientRect() { return { width: 432, height: 244 }; }
   querySelectorAll() { return []; }
-  closest() { return null; }
+  closest() { return this.parentElement || null; }
   focus() {}
   appendChild(child) { child.parentElement = this; }
   emit(type, options = {}) {
@@ -78,10 +79,11 @@ class Surface {
 function fixture({ role = 'grenadier', bindings = createDefaultBindings(), online = false, mission = 0 } = {}) {
   const canvas = new Surface(), window = new Surface(), document = new Surface(), elements = new Map(), calls = [];
   const element = id => { if (!elements.has(id)) elements.set(id, new Surface()); return elements.get(id); };
+  for (const id of ['coopMission','coopDifficulty','coopLoadouts']) element(id).parentElement = new Surface();
   for (const id of ['coopOverlay', 'pauseOverlay', 'resultOverlay', 'equipmentSelector']) element(id).hidden = true;
   const game = createGame({ seed: 41, mission, squadRoles: [role, 'rifleman', 'medic', 'support'] });
   const state = {
-    canvas, window, document, game, keys: new Set(),
+    canvas, window, document, game, soloScenario: null, keys: new Set(),
     preferences: { keyBindings: bindings, cameraZoom: 1, mobileCameraZoom: .75, guidance: 'expert', autoReload: false },
     mode: 'playing', paused: false, showMap: false, placingOrder: false, placingPing: false, gearOpen: false, crewPanelOpen: true, crewRegroupMode: false,
     touch: false, soldierSelectionPending: false, soldierSelectionCheck: null, vehicleActionPending: false, vehicleTransition: null, vehicleTransitionCheck: null, vehicleWeaponState: null, storyCardOpen: false, dialogOpen: false, isOnline: online,

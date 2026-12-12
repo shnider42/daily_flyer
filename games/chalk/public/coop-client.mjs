@@ -1,4 +1,5 @@
 import { createGame, rebuildNavigationGrid } from './sim.mjs';
+import { createScenarioGame, scenarioView } from './scenario-combat.mjs';
 import { syncBuildingDamage } from './destruction.mjs';
 import { getMovementSolids } from './building-geometry.mjs';
 import { pointBlockedByVehicle, publicVehicleView } from './armored-vehicles.mjs';
@@ -81,7 +82,7 @@ export class CoopStateHydrator {
     const epoch = `${packet.room.code}:${packet.init.epoch}`;
     const changedEpoch = !this.game || epoch !== this.epoch;
     if (changedEpoch) {
-      this.game = createGame({ seed: packet.init.seed, mission: packet.init.mission, difficulty: packet.init.difficulty, campaign: packet.init.campaign, squadRoles: packet.init.squadRoles });
+      this.game = packet.init.scenario ? scenarioView(createScenarioGame({config:packet.init.scenario,seed:packet.init.seed}),packet.init.team||'blue',packet.actorId) : createGame({ seed: packet.init.seed, mission: packet.init.mission, difficulty: packet.init.difficulty, campaign: packet.init.campaign, squadRoles: packet.init.squadRoles });
       // Reconstruct terrain only: NPC orders and unseen garrison posts belong
       // to the authority, and are not retained from the seeded local setup.
       delete this.game.fieldSquads;
@@ -199,15 +200,15 @@ export class CoopClient {
   get localPlayer() { return this._room?.players?.find(peer => peer.id === this._session?.playerId) || null; }
   get role() { return this.localPlayer?.role || this.game?.role || 'leader'; }
   get latency() { return { rtt:this._rtt, interpolationMs:this.interpolator.delayMs, snapshotAgeMs:this._receivedAt ? Math.max(0,this.now()-this._receivedAt) : 0, skippedInputs:this.skippedInputs, bufferedBytes:this.socket?.bufferedAmount || 0 }; }
-  async create({name='Player',role='leader',mission=0,difficulty='standard',squadRoles}={}) {
+  async create({name='Player',role='leader',mission=0,difficulty='standard',squadRoles,scenario,team}={}) {
     this._abandon();
-    return this._open({type:'create',protocol:PROTOCOL,name:String(name).trim().slice(0,24)||'Player',role:role==='member'?'member':'leader',mission,difficulty,squadRoles:normalizeSquadRoles(squadRoles)});
+    return this._open({type:'create',protocol:PROTOCOL,name:String(name).trim().slice(0,24)||'Player',role:role==='member'?'member':'leader',mission,difficulty,squadRoles:normalizeSquadRoles(squadRoles),...(scenario?{scenario,team:team==='red'?'red':'blue'}:{})});
   }
-  async join({code,name='Player'}={}) {
+  async join({code,name='Player',team}={}) {
     code=normalizeRoomCode(code);
     if (!validRoomCode(code)) throw this._report('Enter the six-character squad code. Check letters and numbers against the code your friend shared.');
     this._abandon();
-    return this._open({type:'join',protocol:PROTOCOL,code,name:String(name).trim().slice(0,24)||'Player'});
+    return this._open({type:'join',protocol:PROTOCOL,code,name:String(name).trim().slice(0,24)||'Player',...(team==='blue'||team==='red'?{team}:{})});
   }
   async resume() {
     if (!this._session) return false;
@@ -452,6 +453,8 @@ export class CoopClient {
   }
   order(type,point) { return this._command('order',{order:type,...(point?{point}: {})}); }
   ping(point) { return this._command('tactical_ping',{point}); }
+  chooseTeam(team) { this.clearInput({requireFreshFire:true}); return this._command('choose_team',{team}); }
+  callin(kind,point) { return this._command('callin',{kind,point}); }
   requestSupport(point) { return this._command('field_support',{point}); }
   selectSoldier(actorId) {
     const id=typeof actorId==='string'&&/^\d+$/.test(actorId)?Number(actorId):actorId;
@@ -463,7 +466,7 @@ export class CoopClient {
   continueOperation() { this.clearInput(); return this._command('continue_operation'); }
   start() { return this._command('start'); }
   restart() { return this._command('restart'); }
-  configure({mission,difficulty,squadRoles}={}) { return this._command('configure',{...(mission!==undefined?{mission}:{}),...(difficulty?{difficulty}:{}),...(squadRoles!==undefined?{squadRoles}:{})}); }
+  configure({mission,difficulty,squadRoles,scenario}={}) { return this._command('configure',{...(scenario?{scenario}:{}),...(mission!==undefined?{mission}:{}),...(difficulty?{difficulty}:{}),...(squadRoles!==undefined?{squadRoles}:{})}); }
   armorOrder(order) { return this._command('armor_order', { order }); }
   vehicleAction(action) {
     const intent=cleanVehicleAction(action);
