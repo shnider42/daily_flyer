@@ -5,7 +5,8 @@ import { BaseballGame, PARKS, PITCHERS } from '../public/engine.mjs';
 
 const seeds = [1, 23, 412, 2003];
 const pairings = [['harbor', 'foundry'], ['backyard', 'foundry'], ['foundry', 'backyard'], ['backyard', 'backyard'],
-  ['queens','rivets'],['seals','outlaws'],['rivets','seals'],['outlaws','queens']];
+  ['queens','rivets'],['seals','outlaws'],['rivets','seals'],['outlaws','queens'],
+  ['evergreens','firebirds'],['tides','motors'],['voyageurs','evergreens'],['firebirds','tides'],['motors','voyageurs']];
 const profiles=Object.keys(PITCHERS);
 const cases = Object.keys(PARKS).flatMap(park => seeds.flatMap((seed,seedIndex) => pairings.map(([team, opponentTeam],pairIndex) => ({
   park, seed, team, opponentTeam, pitcher:profiles[(pairIndex+seedIndex)%profiles.length], opponentPitcher:profiles[(pairIndex*3+seedIndex+2)%profiles.length],
@@ -14,7 +15,12 @@ const cases = Object.keys(PARKS).flatMap(park => seeds.flatMap((seed,seedIndex) 
 const parkFilter=process.argv.find(arg=>arg.startsWith('--park='))?.slice(7);
 if(parkFilter)assert(Object.hasOwn(PARKS,parkFilter),`Unknown park: ${parkFilter}`);
 const parkCases=parkFilter?cases.filter(options=>options.park===parkFilter):cases;
-const selected = process.argv.includes('--quick') ? parkCases.filter((_, i) => i % 8 === 0) : parkCases;
+// Four complete games per park, rotating club pairings across the whole league.
+// The quick check now includes every club and pitcher profile instead of always
+// selecting the first pairing at each venue.
+const parkIds=Object.keys(PARKS);
+const selected = process.argv.includes('--quick') ? parkCases.filter((options, i) =>
+  i % pairings.length === (parkIds.indexOf(options.park)*seeds.length+seeds.indexOf(options.seed)) % pairings.length) : parkCases;
 const summary = { games: 0, pitches: 0, runs: 0, hits: 0, errors: 0, simulatedSeconds: 0, longestLivePlay: 0, maxThrows: 0, maxInning: 0, bunts: 0, cutoffs: 0, relays: 0 };
 const began = performance.now();
 

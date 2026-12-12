@@ -22,9 +22,9 @@ function renderer(){
   r.parkId='harbor';r.buildActors();r.buildGuides();r.buildEffects();return r;
 }
 
-test('all nine parks share their exact playable outline with both rendering backends',()=>{
+test('all twelve parks share their exact playable outline with both rendering backends',()=>{
   const webgl=renderer(),software=new CompatibilityRenderer(canvas());
-  assert.equal(Object.keys(PARKS).length,9);
+  assert.deepEqual(Object.keys(PARKS),['harbor','fenway','wrigley','maple','sandlot','schoolyard','shea','pnc','oracle','cascade','mesa','tidewater']);
   for(const id of Object.keys(PARKS).sort()){
     webgl.setPark(id);software.setPark(id);
     const walls=getWallSegments(id);
@@ -52,7 +52,7 @@ test('all nine parks share their exact playable outline with both rendering back
 
 test('new stadium scoreboards face the field and open outfields never contain floating spectators',()=>{
   const webgl=renderer(),software=new CompatibilityRenderer(canvas());
-  for(const id of ['shea','pnc','oracle']){
+  for(const id of ['shea','pnc','oracle','cascade','mesa','tidewater']){
     webgl.setPark(id);software.setPark(id);
     const board=PARKS[id].stadium.board,prop=getExteriorProps(id).find(p=>p.id===`${id}-scoreboard`);
     assert(prop);for(const key of ['x','y','z','width','height','depth'])assert.equal(prop[key],board[key]);

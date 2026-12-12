@@ -4,9 +4,9 @@
  * details, never game rules or RNG. Near-field facades dress existing buildings
  * and home-run collision volumes; large new silhouettes live in the distance.
  */
-import { getWallSegments, resolveParkId } from './parks.mjs?v=0.12.0';
-import { getExteriorProps } from './exterior-props.mjs?v=0.12.0';
-import { SHEA_BOWL, sheaBowlPoint } from './stadium-bowl.mjs?v=0.12.0';
+import { getWallSegments, resolveParkId } from './parks.mjs?v=0.13.0';
+import { getExteriorProps } from './exterior-props.mjs?v=0.13.0';
+import { SHEA_BOWL, sheaBowlPoint } from './stadium-bowl.mjs?v=0.13.0';
 
 const point = (x, y, z) => ({ x, y, z });
 const mix = (a, b, t) => a + (b - a) * t;
@@ -20,6 +20,9 @@ const THEMES = Object.freeze({
   shea: 'A broad circular bowl, four deep colored decks, and an open Queens outfield',
   pnc: 'Golden bridge cables, a limestone riverwalk, and the Pittsburgh skyline',
   oracle: 'Brick arches, the bay and sailboats, a giant glove, and the Fan Lot bottle',
+  cascade: 'Cedar decks, evergreen groves, open steel canopies, and a mountain-backed rail viaduct',
+  mesa: 'Copper shade roofs, a sunburst scoreboard, sandstone terraces, and a desert garden',
+  tidewater: 'Art-deco pavilions, a turquoise wave terrace, palms, and a sunlit marina',
 });
 
 function builder(park) {
@@ -661,7 +664,213 @@ function oracle(b) {
   }
 }
 
-const BUILDERS = { fenway, wrigley, harbor, maple, sandlot, schoolyard, shea, pnc, oracle };
+function originalStadiumDetails(b, colors) {
+  const board=getExteriorProps(b.park).find(p=>p.kind==='scoreboard'),top=board.y+board.height/2;
+  b.box('scoreboard-crown',board.x,top+.45,board.z,board.width+1.5,.9,2,colors.trim);
+  b.label('stadium-name',b.park==='cascade'?'CASCADE FIELD':b.park==='mesa'?'MESA GROUNDS':'TIDEWATER PARK',
+    board.x,top+2.1,board.z-.72,board.width*.85,2.0,colors.wall,'#f2e4c3');
+  for(const side of[-1,1]) {
+    b.poleFlag(`scoreboard-flag-${side}`,board.x+side*(board.width/2+2),board.z,top+6,side<0?colors.trim:colors.wall,3.2,0);
+    b.ground(`entry-concourse-${side}`,side*61,2,18,38,colors.paving,0,.024);
+    b.box(`entry-gate-${side}`,side*63,3.4,-10,12,6.8,2.4,colors.wall);
+    b.box(`entry-canopy-${side}`,side*63,7.15,-9,15,.7,5.6,colors.trim);
+    for(let i=0;i<5;i++)b.box(`entry-gate-bars-${side}-${i}`,side*63-4.5+i*2.25,2.2,-11.24,.12,4.2,.12,'#596c63',1);
+    for(let i=0;i<4;i++)b.cylinder(`entry-bollard-${side}-${i}`,side*63-5+i*3.4,.65,-14,.12,1.3,colors.trim,2);
+  }
+  for(const [i,p] of getExteriorProps(b.park).filter(p=>p.kind==='building').entries()){
+    const front=p.z-p.depth/2-.12,top=p.y+p.height/2;
+    b.label(`pavilion-sign-${i}`,i?'VISITORS CLUBHOUSE':'HOME CLUBHOUSE',p.x,top-1.05,front,18,1.1,colors.wall,'#efe2c7',1);
+    for(let j=0;j<5;j++)b.box(`pavilion-door-${i}-${j}`,p.x-8+j*4,1.7,front,1.7,3.2,.06,colors.glass,1);
+    b.railing(`pavilion-terrace-rail-${i}`,p.x,top+.75,p.z-6.5,22,colors.trim,1);
+    for(let j=0;j<6;j++)b.box(`pavilion-upper-panel-${i}-${j}`,p.x-10+j*4,top-.35,front,2.9,.25,.08,colors.trim,2);
+  }
+}
+
+function evergreen(b,name,x,z,height=14,detail=0) {
+  b.cylinder(`${name}-trunk`,x,height*.27,z,.32,height*.54,'#73654e',detail);
+  for(let tier=0;tier<3;tier++) {
+    const y=height*(.25+tier*.19),r=height*(.29-tier*.045),tip=y+height*.48;
+    for(let face=0;face<4;face++) {
+      const a=face*Math.PI/2,c=(face+1)*Math.PI/2;
+      b.polygon(`${name}-crown-${tier}-${face}`,[point(x+Math.sin(a)*r,y,z+Math.cos(a)*r),point(x+Math.sin(c)*r,y,z+Math.cos(c)*r),point(x,tip,z)],
+        face%2?'#315d4b':'#456f53',detail);
+    }
+  }
+}
+
+function cascade(b) {
+  originalStadiumDetails(b,{wall:'#31574c',trim:'#b49a6d',paving:'#8e9483',glass:'#365962'});
+  b.ground('service-road',0,166,326,16,'#737d78',0,.027);
+  b.ground('forest-floor',0,231,410,94,'#738773',0,.023);
+  for(let i=0;i<12;i++)b.ground(`service-road-dash-${i}`,-150+i*27,166,9,.18,'#c5c3a5',1,.035);
+  // A parked-open roof and exposed trusses leave the field itself uncovered.
+  // All panels are shared polygons, so a long drive can strike the visible roof.
+  for(const side of[-1,1])for(let bay=0;bay<4;bay++) {
+    const x=side*(64+bay*4),z=-18+bay*19;
+    b.polygon(`open-canopy-roof-${side}-${bay}`,[point(x-side*10,20,z),point(x+side*11,23,z),point(x+side*11,23,z+18),point(x-side*10,20,z+18)],'#59796d');
+    b.box(`canopy-column-${side}-${bay}`,x+side*10,11,z+1,.8,22,.8,'#72887b');
+    b.line(`canopy-crossbrace-${side}-${bay}`,point(x+side*10,15,z+1),point(x-side*9,19.8,z+1),'#a7b29d',.18,0);
+    b.line(`canopy-rafter-${side}-${bay}`,point(x-side*9,20.15,z+9),point(x+side*10,23.15,z+9),'#b5bca4',.10,1);
+  }
+  b.box('rail-viaduct-deck',0,15,193,322,1.5,8,'#6f8684');
+  for(let i=0;i<8;i++) {
+    const x=-140+i*40;
+    b.box(`rail-viaduct-pier-${i}`,x,7,193,2.4,14,5.2,'#8d9b8d');
+    b.box(`rail-viaduct-pier-cap-${i}`,x,13.9,193,9,1.3,7,'#a5b09f',1);
+    b.line(`viaduct-truss-${i}`,point(x-17,15.9,188.9),point(x+18,19.5,188.9),'#537371',.16,1);
+  }
+  b.box('commuter-train',-65,17.2,193,47,3,3,'#d9d6c0');
+  b.box('commuter-train-band',-65,16.5,191.46,47,.5,.06,'#2f766d',0);
+  for(let i=0;i<12;i++)b.box(`commuter-train-window-${i}`,-85+i*3.7,17.6,191.45,2.4,.95,.08,'#426878',1);
+  for(let i=0;i<8;i++)evergreen(b,`evergreen-grove-${i}`,-29+i*8.2,145+(i%3)*7,13+i%3*2,0);
+  for(let i=0;i<9;i++)evergreen(b,`forest-pine-${i}`,-178+i*45,219+i%3*15,18+i%4*3,1);
+  // Low polygon ridges keep an unmistakable horizon even at Performance.
+  const mountains=[[-205,51,78],[-118,79,108],[-5,105,140],[126,67,100],[215,49,75]];
+  for(const [i,[x,h,w]] of mountains.entries()) {
+    const z=342+i%2*20;
+    b.polygon(`cascade-ridge-${i}`,[point(x-w/2,0,z),point(x+w/2,0,z),point(x+w*.10,h,z+5)],i%2?'#788e96':'#8b9da0');
+    b.polygon(`cascade-snow-${i}`,[point(x+w*.10,h,z+4.8),point(x-w*.14,h*.62,z+2.8),point(x+w*.05,h*.71,z+3.1),point(x+w*.29,h*.58,z+2.7)],'#d8dfd4');
+    b.polygon(`cascade-shadow-${i}`,[point(x+w*.10,h,z+5.1),point(x+w/2,0,z+.1),point(x+w*.08,0,z+.1)],'#6a8590',2);
+  }
+  const pavilion=getExteriorProps('cascade').find(p=>p.id==='cascade-pavilion-0');
+  const front=pavilion.z-pavilion.depth/2-.18;
+  for(let i=0;i<11;i++)b.box(`cedar-pavilion-slat-${i}`,pavilion.x-11+i*2.2,4,front,.18,5.5,.1,'#c2a77a',2);
+  b.label('cedar-deck-name','THE CEDAR DECK',pavilion.x,10.6,pavilion.z,20,1.6,'#31574c','#e5cba0');
+  b.box('cedar-deck-sign-frame',pavilion.x,10.6,pavilion.z+.15,21,2,.35,'#725e45');
+}
+
+function cactus(b,name,x,z,height=8) {
+  b.cylinder(`${name}-trunk`,x,height/2,z,.55,height,'#66805a');
+  b.sphere(`${name}-crown`,x,height,z,.55,'#6e8960',0);
+  for(const side of[-1,1]){
+    const y=height*(side<0?.48:.64),armX=x+side*1.8;
+    b.box(`${name}-arm-${side}`,x+side*.9,y,z,1.8,.85,.85,'#71865b');
+    b.cylinder(`${name}-arm-upright-${side}`,armX,y+1,z,.43,2,'#66805a');
+    b.sphere(`${name}-arm-tip-${side}`,armX,y+2,z,.43,'#71865b',0);
+    b.line(`${name}-rib-${side}`,point(x+side*.32,.6,z-.46),point(x+side*.32,height-.3,z-.46),'#8c9d6d',.035,2);
+  }
+}
+
+function mesa(b) {
+  originalStadiumDetails(b,{wall:'#7d5145',trim:'#d7b277',paving:'#ba9a78',glass:'#5d7977'});
+  b.ground('desert-floor',0,217,530,150,'#bc9d79',0,.023);
+  b.ground('terracotta-walk',0,153,252,13,'#b48869',0,.027);
+  for(let i=0;i<10;i++)b.ground(`walk-tile-band-${i}`,-118+i*26,153,.18,13,'#d1b28b',1,.035);
+  for(const [i,x] of[-211,-133,-42,68,174,256].entries()){
+    const width=78+i%3*13,h=[39,67,83,49,70,36][i],z=306+i%2*17;
+    b.polygon(`canyon-ridge-${i}`,[point(x-width*.60,0,z),point(x+width*.60,0,z),point(x+width*.40,h*.76,z+1),point(x+width*.22,h,z+1),point(x-width*.28,h,z+1),point(x-width*.40,h*.58,z+1)],i%2?'#b4876b':'#9d786c');
+    b.box(`canyon-layer-${i}`,x,h*.46,z-.05,width*.77,2,.12,'#c7a381',1);
+    b.box(`canyon-upper-layer-${i}`,x,h*.72,z-.06,width*.64,1.2,.12,'#d0ae86',2);
+  }
+  // Broad saw-tooth shade roofs rise over the first-base concourse, while the
+  // sandstone left pavilion and the open right porch remain visibly different.
+  for(let bay=0;bay<5;bay++){
+    const z=-23+bay*20,offset=Math.max(0,bay-2)*20;
+    b.polygon(`copper-canopy-roof-${bay}`,[point(45+offset,19,z),point(76+offset,23,z+3),point(76+offset,23,z+20),point(45+offset,19,z+17)],bay%2?'#9d6851':'#b57954');
+    for(const x of[48+offset,74+offset])b.box(`copper-canopy-post-${bay}-${x}`,x,9.5,z+6,.6,19,.6,'#c8ab7d');
+    b.line(`copper-canopy-beam-${bay}`,point(46+offset,18.8,z+8),point(75+offset,22.8,z+11),'#744d40',.20,0);
+    for(let panel=0;panel<3;panel++)b.line(`copper-roof-seam-${bay}-${panel}`,point(45+offset+panel*10,19+panel*1.3,z+1),point(45+offset+panel*10,19+panel*1.3,z+17),'#d6a46c',.06,2);
+  }
+  const board=getExteriorProps('mesa').find(p=>p.kind==='scoreboard'),center=point(board.x,board.y+board.height/2+10,board.z);
+  b.polygon('sunburst-disc',Array.from({length:16},(_,i)=>point(center.x+Math.cos(i*Math.PI/8)*5.5,center.y+Math.sin(i*Math.PI/8)*5.5,center.z)),'#d49e54');
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6;
+    b.line(`sunburst-ray-${i}`,point(center.x+Math.cos(a)*6.1,center.y+Math.sin(a)*6.1,center.z),point(center.x+Math.cos(a)*8.6,center.y+Math.sin(a)*8.6,center.z),'#e0b66a',.17,0);
+  }
+  b.box('sunburst-support',center.x,(center.y-5.5)/2,center.z+.4,.7,center.y-5.5,1,'#9e7050');
+  b.ground('desert-garden',-61,160,49,22,'#c7ac82',0,.031);
+  for(const [i,[x,z,h]] of[[-79,154,9],[-60,162,11],[-45,157,7],[101,145,10],[128,155,8]].entries())cactus(b,`garden-cactus-${i}`,x,z,h);
+  for(let i=0;i<8;i++){
+    const x=-81+i*5.2,z=153+i%3*4;
+    b.sphere(`desert-garden-rock-${i}`,x,.75+i%2*.25,z,1.2+i%3*.3,['#b38664','#a47e66','#c9a37d'][i%3],0);
+    b.sphere(`desert-garden-shrub-${i}`,x+2,.55,z+4,.8,'#88905f',1);
+  }
+  b.box('sandstone-terrace-base',-28,2.4,151,22,4.8,14,'#b28a66');
+  b.box('sandstone-terrace-cap',-28,5.1,151,24,.6,15,'#d2b38b');
+  for(let i=0;i<4;i++){
+    b.box(`sandstone-terrace-step-${i}`,-28,.6+i*.6,142+i*1.4,17,1.2+i*1.2,1.4,'#b99470');
+    b.box(`sandstone-terrace-course-${i}`,-28,1.0+i,143.95,22,.10,.08,'#d3ad83',2);
+  }
+  b.label('sun-deck-name','THE SUN DECK',-28,6.7,143.8,18,1.4,'#7d5145','#f0dab4');
+  b.box('sun-deck-sign-frame',-28,6.7,144,19,1.8,.35,'#88634d');
+  for(const x of[-35,-28,-21])b.picnic(`terrace-table-${x}`,x,153,'#a67950',1);
+}
+
+function palm(b,name,x,z,height=14) {
+  b.cylinder(`${name}-trunk`,x,height/2,z,.38,height,'#9a8160');
+  b.sphere(`${name}-crown`,x,height,z,.85,'#4c7c59',0);
+  for(let leaf=0;leaf<7;leaf++){
+    const a=leaf*Math.PI*2/7,dx=Math.cos(a),dz=Math.sin(a),across={x:-dz*.9,z:dx*.9};
+    b.polygon(`${name}-frond-${leaf}`,[point(x,height+.2,z),point(x+dx*3+across.x,height+.7,z+dz*3+across.z),point(x+dx*6,height-1.4,z+dz*6),point(x+dx*3-across.x,height+.7,z+dz*3-across.z)],leaf%2?'#528a5e':'#6d9d66');
+    b.line(`${name}-frond-spine-${leaf}`,point(x,height+.25,z),point(x+dx*5.5,height-1,z+dz*5.5),'#a3b878',.035,2);
+  }
+}
+
+function tidewater(b) {
+  originalStadiumDetails(b,{wall:'#327d82',trim:'#dca49a',paving:'#d5cbb0',glass:'#46838c'});
+  b.ground('marina-water',0,256,660,180,'#559d9d',0,.018);
+  b.ground('palm-promenade',0,154,310,17,'#d5cdb6',0,.028);
+  for(let i=0;i<16;i++)b.ground(`promenade-paver-${i}`,-145+i*20,154,.17,17,'#b7b29b',1,.034);
+  b.box('marina-pier',100,.65,179,142,1.3,8,'#c3bda4');
+  for(const x of[43,81,119,157]){
+    b.box(`marina-finger-${x}`,x,.65,195,5,1.3,28,'#b9b9a2');
+    b.box(`marina-piling-${x}`,x,.9,211,.65,1.8,.65,'#8f9c8b');
+  }
+  for(const [i,[x,z]] of[[58,195],[97,201],[134,192],[-87,225],[-145,246]].entries()){
+    b.box(`marina-boat-hull-${i}`,x,.9,z,10,1.8,3.2,i%2?'#e3d7bc':'#cce0ce');
+    b.box(`marina-boat-cabin-${i}`,x,2.3,z,4.8,1.0,2.5,'#e8e2c9');
+    b.box(`marina-boat-window-${i}`,x,2.35,z-1.29,3.8,.65,.06,'#4d8490',1);
+    b.line(`marina-boat-mast-${i}`,point(x,2.8,z),point(x,16,z),'#d1d5bb',.075,0);
+    b.polygon(`marina-boat-sail-${i}`,[point(x,15.5,z),point(x,3.1,z),point(x+5.3,3.1,z)],'#ece8ce');
+  }
+  for(const [i,x] of[-132,-104,-77,-3,22,99,128,154].entries())palm(b,`promenade-palm-${i}`,x,157+i%2*7,13+i%3*2);
+  // A faceted, open curl rather than a solid rectangular sculpture. Each face
+  // is the same visible polygon used for a post-fence ball contact.
+  b.box('wave-terrace-base',-39,2.1,151,27,4.2,16,'#e0cdb6');
+  b.box('wave-terrace-cap',-39,4.5,151,29,.6,17,'#d5a69a');
+  const center=point(-39,9.6,151),front=149.1,back=152.9;
+  for(let section=0;section<10;section++){
+    const a=.10+section*.36,c=a+.36;
+    const at=(angle,r,z)=>point(center.x+Math.cos(angle)*r,center.y+Math.sin(angle)*r,z);
+    b.polygon(`wave-crest-${section}`,[at(a,9,front),at(c,9,front),at(c,6,front),at(a,6,front)],section%2?'#3f9da0':'#5ab5b0');
+    b.polygon(`wave-back-${section}`,[at(a,6,back),at(c,6,back),at(c,9,back),at(a,9,back)],'#367e8b');
+    b.polygon(`wave-rim-${section}`,[at(a,9,front),at(a,9,back),at(c,9,back),at(c,9,front)],'#a8d6c2');
+    b.polygon(`wave-inner-${section}`,[at(c,6,front),at(c,6,back),at(a,6,back),at(a,6,front)],'#2f7985');
+  }
+  for(const [i,p] of getExteriorProps('tidewater').filter(p=>p.kind==='building').entries()){
+    const x=p.x+(i?-1:1)*8,z=p.z;
+    b.box(`deco-tower-${i}`,x,7.6,z,5.6,15.2,6,'#d3b7ad');
+    b.box(`deco-tower-cap-${i}`,x,15.7,z,6.8,1,7.2,'#95bab0');
+    b.box(`deco-tower-crown-${i}`,x,17.2,z,3.8,2,4.2,'#e1cbb2');
+    for(let stripe=0;stripe<4;stripe++)b.box(`deco-tower-band-${i}-${stripe}`,x,7.8+stripe*1.9,z-3.05,5.6,.22,.1,'#65a49f',1);
+  }
+  for(let i=0;i<7;i++){
+    const x=-230+i*67,h=17+i%3*8,z=311+i%2*20;
+    b.box(`coastal-hotel-${i}`,x,h/2,z,28,h,20,i%3?'#cfbfb2':'#abc6bc');
+    b.box(`coastal-hotel-crown-${i}`,x,h+.7,z,29,1.4,21,'#e2c5ac');
+    for(let row=0;row<4;row++)b.box(`coastal-hotel-balcony-${i}-${row}`,x,3+row*(h-4)/4,z-10.15,27,.35,1.1,'#e0d6bf',1);
+    for(let row=0;row<4;row++)for(let col=-2;col<=2;col++)b.box(`coastal-hotel-window-${i}-${row}-${col}`,x+col*4.5,4.3+row*(h-4)/4,z-10.05,2,1.4,.06,'#6a9a9d',2);
+  }
+  b.label('marina-name','TIDEWATER MARINA',98,3.0,174.85,25,1.5,'#327d82','#ece2c4');
+  b.box('marina-name-board',98,3.0,175.05,26,1.9,.30,'#61918b');
+  for(const x of[88,108])b.box(`marina-name-post-${x}`,x,1.3,175.05,.22,2.6,.22,'#8c9f8b');
+  for(let i=0;i<10;i++)b.box(`marina-water-glint-${i}`,-217+i*48,.025,235+i%3*15,15,.012,.60,'#8bbfba',1);
+}
+
+// Fine padded-wall seams give the existing venues scale without adding new
+// silhouettes, changing a boundary, or increasing the default detail budget.
+function wallPanelDetail(b) {
+  if(['maple','sandlot','schoolyard'].includes(b.park))return;
+  const walls=getWallSegments(b.park),total=walls.reduce((n,w)=>n+w.length,0);
+  for(let i=0;i<20;i++){
+    let distance=(i+.5)*total/20,wall=walls.at(-1);
+    for(const candidate of walls){if(distance<=candidate.length){wall=candidate;break;}distance-=candidate.length;}
+    const t=distance/wall.length,x=mix(wall.a.x,wall.b.x,t)-wall.normal.x*.022,z=mix(wall.a.z,wall.b.z,t)-wall.normal.z*.022;
+    b.line(`padding-seam-${i}`,point(x,.15,z),point(x,wall.height-.10,z),'#243f37',.023,2);
+  }
+}
+
+const BUILDERS = { fenway, wrigley, harbor, maple, sandlot, schoolyard, shea, pnc, oracle, cascade, mesa, tidewater };
 function freezeDeep(value) {
   if(value && typeof value==='object' && !Object.isFrozen(value)) {
     for(const child of Object.values(value))freezeDeep(child);
@@ -670,7 +879,7 @@ function freezeDeep(value) {
   return value;
 }
 const MASTER = Object.freeze(Object.fromEntries(Object.keys(BUILDERS).map(id=>{
-  const b=builder(id);dressCollisionBuildings(b);BUILDERS[id](b);
+  const b=builder(id);dressCollisionBuildings(b);BUILDERS[id](b);wallPanelDetail(b);
   return [id,freezeDeep({id,theme:THEMES[id],items:b.items})];
 })));
 const CACHE = new Map();

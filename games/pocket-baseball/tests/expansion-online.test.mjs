@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { RoomHub, phaseKey, commandPitchId } from '../multiplayer.mjs';
 import { createServer } from '../server.mjs';
 import { OnlineSession } from '../public/online.mjs';
-import { BaseballGame, STEP, getRoster, pitchPosition } from '../public/engine.mjs';
+import { BaseballGame, PITCHES, STEP, getRoster, pitchPosition } from '../public/engine.mjs';
 
 const fixtures = [
   { park: 'shea', team: 'queens', opponentTeam: 'rivets' },
   { park: 'pnc', team: 'seals', opponentTeam: 'outlaws' },
   { park: 'oracle', team: 'outlaws', opponentTeam: 'queens' },
+  { park: 'cascade', team: 'evergreens', opponentTeam: 'firebirds' },
+  { park: 'tidewater', team: 'tides', opponentTeam: 'motors' },
+  { park: 'mesa', team: 'voyageurs', opponentTeam: 'firebirds' },
 ];
 
 function pair({ park = 'shea', team = 'queens', opponentTeam = 'rivets', pitcher = 'knuckle' } = {}) {
@@ -40,7 +43,7 @@ function view(p, side) {
   return session;
 }
 
-test('the HTTP create, join and reconnect paths retain all three new parks and four new clubs', async t => {
+test('the HTTP create, join and reconnect paths retain expanded clubs and selected parks', async t => {
   const server = createServer({ automaticTicks: false });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -72,13 +75,15 @@ test('the HTTP create, join and reconnect paths retain all three new parks and f
 test('authoritative rooms accept new repertoire pitches for the defending seat and restore their exact flight', t => {
   const additions = [
     ['circleChange', 'movement'], ['knuckleCurve', 'power'], ['gyroSlider', 'heat104'], ['forkball', 'movement'],
+    ['twelveSix','southpaw'],['vulcanChange','sidearm'],['palmball','knuckle'],['splinker','heat104'],
   ];
   for (const [index, [pitchType, pitcher]] of additions.entries()) {
     const p = pair({ ...fixtures[index % fixtures.length], pitcher });
     t.after(() => p.hub.close());
     assert.equal(p.input(0, { type: 'pitch', pitchType, quality: 1, aim: { x: 0, y: .4 } }).code, 'wrong_side');
     const before = p.room.game.state.nextPitchId;
-    assert.equal(p.input(1, { type: 'pitch', pitchType: 'knuckleball', quality: 1, aim: { x: 0, y: .4 } }).ok, false);
+    const unavailable=Object.keys(PITCHES).find(type=>!p.room.game.availablePitches.includes(type));
+    assert.equal(p.input(1, { type: 'pitch', pitchType: unavailable, quality: 1, aim: { x: 0, y: .4 } }).ok, false);
     assert.equal(p.room.game.state.nextPitchId, before);
     assert.equal(p.input(1, { type: 'pitch', pitchType, quality: 1, aim: { x: 0, y: .4 } }).ok, true);
     p.tick(126);

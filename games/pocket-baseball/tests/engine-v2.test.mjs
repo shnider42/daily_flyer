@@ -45,8 +45,8 @@ function possession(game, id, point) {
   return f;
 }
 
-test('each pitcher enforces a distinct repertoire and knuckle specialist has only three choices', () => {
-  assert.deepEqual(PITCHERS.knuckle.pitches, ['knuckleball', 'fastball', 'changeup']);
+test('each pitcher enforces a distinct repertoire and the knuckle specialist includes its palmball alternative', () => {
+  assert.deepEqual(PITCHERS.knuckle.pitches, ['knuckleball', 'fastball', 'changeup', 'palmball']);
   for (const id of Object.keys(PITCHERS)) {
     const game = new BaseballGame({ pitcher: id }); game.state.half = 'bottom'; game.state.battingSide = 1;
     assert.equal(game.activePitcher.id, id); assert.deepEqual(game.availablePitches, PITCHERS[id].pitches);

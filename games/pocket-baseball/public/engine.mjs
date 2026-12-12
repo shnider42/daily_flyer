@@ -3,18 +3,18 @@
  * World units are metres. Home is (0, 0, 0), +z is centre field, +x is first.
  * Input and snapshots are deliberately independent from the browser renderer.
  */
-import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.12.0';
-import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.12.0';
-import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch, createKnuckleWake } from './pitch-flight.mjs?v=0.12.0';
-export { pitchPosition } from './pitch-flight.mjs?v=0.12.0';
-import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow, throwTravelTime } from './throwing.mjs?v=0.12.0';
-import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.12.0';
-import { advanceRunner, runnerTravelTime, runnerSprintSpeed } from './running.mjs?v=0.12.0';
-import { beginHomeRun, stepHomeRun } from './home-run.mjs?v=0.12.0';
-import { battedBallContact } from './batted-ball.mjs?v=0.12.0';
-import { runnerSlideStatus, beginRunnerSlide, advanceSlidingRunner, runnerTagRadius, reviewTagEvidence, fieldTagCall } from './close-play.mjs?v=0.12.0';
-export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.12.0';
-export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.12.0';
+import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.13.0';
+import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.13.0';
+import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch, createKnuckleWake } from './pitch-flight.mjs?v=0.13.0';
+export { pitchPosition } from './pitch-flight.mjs?v=0.13.0';
+import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow, throwTravelTime } from './throwing.mjs?v=0.13.0';
+import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.13.0';
+import { advanceRunner, runnerTravelTime, runnerSprintSpeed } from './running.mjs?v=0.13.0';
+import { beginHomeRun, stepHomeRun } from './home-run.mjs?v=0.13.0';
+import { battedBallContact } from './batted-ball.mjs?v=0.13.0';
+import { runnerSlideStatus, beginRunnerSlide, advanceSlidingRunner, runnerTagRadius, reviewTagEvidence, fieldTagCall } from './close-play.mjs?v=0.13.0';
+export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.13.0';
+export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.13.0';
 export const MOUND_RULES = Object.freeze({ hitsToOffer: 2, chargeDuration: 1.5, fightDuration: 10, separateDuration: 1.5 });
 export const FIGHT_ACTIONS = Object.freeze({
   jab: Object.freeze({ label: 'Jab', cost: 23, duration: .66, cooldown: .90, impact: .42 }),
@@ -34,34 +34,44 @@ export const AIM_AREA = Object.freeze({ x: 0.65, y: 0.70, centerY: 1.0 });
 export const PITCH_AIM_AREA = Object.freeze({ x: 1.15, y: 0.70, centerY: 1.0 });
 // A tactical throw outside the zone, separate from each pitcher's repertoire.
 export const PITCHOUT = Object.freeze({ label: 'Pitchout', mph: 88, breakX: 0, breakY: 0.03 });
+// Families and grip variants follow MLB's pitch glossary and pitcher interviews:
+// mlb.com/glossary/pitch-types/{curveball,changeup,splitter}
+// mlb.com/news/pirates-prospect-mike-burrows-pitching-breakdown
+// mlb.com/news/palmball-throwing-holdzkom-fans-three-in-mlb-debut/c-92749558
+// mlb.com/amp/news/jhoan-duran-on-his-unique-splinker-pitch.html
+// Speeds, movement amounts and timing curves are playable game tuning.
 export const PITCHES = Object.freeze({
-  fastball: { label: 'Four-seam', mph: 94, breakX: -0.04, breakY: 0.06 },
-  changeup: { label: 'Changeup', mph: 81, breakX: -0.16, breakY: 0.16 },
-  curveball: { label: 'Curveball', mph: 76, breakX: 0.18, breakY: 0.44 },
-  slider: { label: 'Slider', mph: 86, breakX: 0.36, breakY: 0.12 },
-  sinker: { label: 'Sinker', mph: 91, breakX: -0.25, breakY: 0.24, shape: 'late' },
-  cutter: { label: 'Cutter', mph: 90, breakX: 0.17, breakY: 0.07, shape: 'late' },
-  splitter: { label: 'Splitter', mph: 84, breakX: -0.05, breakY: 0.57, shape: 'late' },
-  knuckleball: { label: 'Knuckleball', mph: 68, breakX: 0.02, breakY: 0.12, shape: 'flutter' },
-  twoSeam: { label: 'Two-seam', mph: 93, breakX: -0.31, breakY: 0.17, shape: 'late' },
-  sweeper: { label: 'Sweeper', mph: 81, breakX: 0.66, breakY: 0.15, shape: 'late' },
-  slurve: { label: 'Slurve', mph: 78, breakX: 0.44, breakY: 0.35 },
-  screwball: { label: 'Screwball', mph: 74, breakX: -0.47, breakY: 0.38 },
-  eephus: { label: 'Eephus', mph: 52, breakX: 0.03, breakY: 1.85, shape: 'lob' },
-  circleChange: { label: 'Circle change', mph: 79, breakX: -0.35, breakY: 0.28 },
-  knuckleCurve: { label: 'Knuckle curve', mph: 81, breakX: 0.13, breakY: 0.56, shape: 'sharp' },
-  gyroSlider: { label: 'Gyro slider', mph: 88, breakX: 0.10, breakY: 0.31, shape: 'late' },
-  forkball: { label: 'Forkball', mph: 77, breakX: -0.07, breakY: 0.69, shape: 'drop' },
+  fastball: { label: 'Four-seam', shortLabel:'4-SEAM', family:'Fastball', description:'Firm, direct flight with little movement. Establish speed before changing pace.', mph: 94, breakX: -0.04, breakY: 0.06 },
+  changeup: { label: 'Changeup', shortLabel:'CHANGE', family:'Offspeed', description:'Slower than the fastball, with gentle arm-side fade and drop. Punishes an early swing.', mph: 81, breakX: -0.16, breakY: 0.16 },
+  curveball: { label: 'Curveball', shortLabel:'CURVE', family:'Breaking', description:'A slower, rounded break down and glove-side. Aim above where you want it to finish.', mph: 76, breakX: 0.18, breakY: 0.44 },
+  slider: { label: 'Slider', shortLabel:'SLIDER', family:'Breaking', description:'A firm glove-side break with modest drop. Work it toward the edge of the plate.', mph: 86, breakX: 0.36, breakY: 0.12 },
+  sinker: { label: 'Sinker', shortLabel:'SINKER', family:'Fastball', description:'Fast arm-side run with late sink. Keep its finish low for ground-ball contact.', mph: 91, breakX: -0.25, breakY: 0.24, shape: 'late' },
+  cutter: { label: 'Cutter', shortLabel:'CUTTER', family:'Fastball', description:'Fastball pace with a short, late glove-side cut. Useful near the hands or outside corner.', mph: 90, breakX: 0.17, breakY: 0.07, shape: 'late' },
+  splitter: { label: 'Splitter', shortLabel:'SPLIT', family:'Offspeed', description:'Looks firm before a steep late drop. Start it higher to finish near the bottom of the zone.', mph: 84, breakX: -0.05, breakY: 0.57, shape: 'late' },
+  knuckleball: { label: 'Knuckleball', shortLabel:'KNUCKLE', family:'Offspeed', description:'Slow, low-spin flight with irregular drift. Good releases dance; hangers lose movement.', mph: 68, breakX: 0.02, breakY: 0.12, shape: 'flutter' },
+  twoSeam: { label: 'Two-seam', shortLabel:'2-SEAM', family:'Fastball', description:'A fastball with stronger arm-side tail and less drop than the sinker.', mph: 93, breakX: -0.31, breakY: 0.17, shape: 'late' },
+  sweeper: { label: 'Sweeper', shortLabel:'SWEEPER', family:'Breaking', description:'Wide, late glove-side movement. Leave room for the sweep when choosing your aim line.', mph: 81, breakX: 0.66, breakY: 0.15, shape: 'late' },
+  slurve: { label: 'Slurve', shortLabel:'SLURVE', family:'Breaking', description:'A broad diagonal break between a slider and curve, with more time to read the ball.', mph: 78, breakX: 0.44, breakY: 0.35 },
+  screwball: { label: 'Screwball', shortLabel:'SCREW', family:'Breaking', description:'Breaks down and arm-side, opposite a conventional curve. Change the hitter’s expected direction.', mph: 74, breakX: -0.47, breakY: 0.38 },
+  eephus: { label: 'Eephus', shortLabel:'EEPHUS', family:'Offspeed', description:'A towering, very slow arc. A surprise change of pace that gives a patient hitter plenty of time.', mph: 52, breakX: 0.03, breakY: 1.85, shape: 'lob' },
+  circleChange: { label: 'Circle change', shortLabel:'CIRCLE', family:'Offspeed', description:'A slower changeup with stronger arm-side fade. Pair it with a fastball from the same delivery.', mph: 79, breakX: -0.35, breakY: 0.28 },
+  knuckleCurve: { label: 'Knuckle curve', shortLabel:'K-CURVE', family:'Breaking', description:'A firm spinning curve with sharp downward break. It is separate from the low-spin knuckleball.', mph: 81, breakX: 0.13, breakY: 0.56, shape: 'sharp' },
+  gyroSlider: { label: 'Gyro slider', shortLabel:'GYRO', family:'Breaking', description:'A hard slider with compact sideways movement and late downward bite.', mph: 88, breakX: 0.10, breakY: 0.31, shape: 'late' },
+  forkball: { label: 'Forkball', shortLabel:'FORK', family:'Offspeed', description:'A slower, deeper drop than the splitter. A low starting line can finish beneath the zone.', mph: 77, breakX: -0.07, breakY: 0.69, shape: 'drop' },
+  twelveSix: { label:'12–6 curve', shortLabel:'12–6', family:'Breaking', description:'A slow, nearly vertical curve with little sideways break. Change the hitter’s eye level.', mph:74, breakX:.02, breakY:.68, shape:'sharp' },
+  vulcanChange: { label:'Vulcan change', shortLabel:'VULCAN', family:'Offspeed', description:'Arm-side fade develops first, followed by a late downward tumble. Start above its intended finish.', mph:82, breakX:-.24, breakY:.49, shape:'lateFade' },
+  palmball: { label:'Palmball', shortLabel:'PALM', family:'Offspeed', description:'A slow change with little sideways movement and an earlier sinking path. Disrupt timing after a firm pitch.', mph:72, breakX:-.06, breakY:.37, shape:'sinking' },
+  splinker: { label:'Splinker', shortLabel:'SPLINK', family:'Fastball', description:'A hard sinker–splitter hybrid with late arm-side run and drop. Powerful movement with the reliever’s limited stamina.', mph:95, breakX:-.38, breakY:.40, shape:'powerDrop' },
 });
 /** Fictional gameplay profiles; repertoire and ratings are intentionally game balance. */
 export const PITCHERS = Object.freeze({
   balanced: { id: 'balanced', name: 'All-round starter', label: 'Balanced', description: 'Four familiar pitches and dependable command.', pitches: ['fastball', 'changeup', 'curveball', 'slider'], velocity: {}, weights: { fastball: 0.46, changeup: 0.21, curveball: 0.17, slider: 0.16 }, control: 1, stamina: 60, maxMph: 97 },
   power: { id: 'power', name: 'Power pitcher', label: 'Power', description: 'Hard fastball, cutter and slider, plus a splitter and a sharp knuckle curve.', pitches: ['fastball', 'slider', 'cutter', 'splitter', 'knuckleCurve'], velocity: { fastball: 97, slider: 88, cutter: 93, splitter: 86, knuckleCurve: 82 }, weights: { fastball: .40, slider: .20, cutter: .14, splitter: .14, knuckleCurve: .12 }, control: .88, stamina: 50, maxMph: 100 },
   movement: { id: 'movement', name: 'Movement specialist', label: 'Movement', description: 'Running sinker and circle change, a curve, cutter and deep-dropping forkball.', pitches: ['sinker', 'circleChange', 'curveball', 'cutter', 'forkball'], velocity: {}, weights: { sinker: .34, circleChange: .22, curveball: .16, cutter: .14, forkball: .14 }, control: .96, stamina: 55, maxMph: 94 },
-  knuckle: { id: 'knuckle', name: 'Knuckleball specialist', label: 'Knuckleball', description: 'Low-spin floaters drift and change direction with each release. An 82 mph fastball and changeup support the knuckler; a spinning hanger stays easy to hit.', pitches: ['knuckleball', 'fastball', 'changeup'], velocity: { knuckleball: 68, fastball: 82, changeup: 74 }, weights: { knuckleball: .73, fastball: .17, changeup: .10 }, control: .83, stamina: 70, maxMph: 85 },
-  heat104: { id: 'heat104', name: 'Flamethrower', label: '104 mph heat', description: 'Up to 104 mph, a compact gyro slider and a diving splitter. Short stamina and loose command demand careful use.', pitches: ['fastball', 'gyroSlider', 'splitter'], velocity: { fastball: 103, gyroSlider: 91, splitter: 89 }, weights: { fastball: .60, gyroSlider: .25, splitter: .15 }, control: .74, stamina: 24, maxMph: 104 },
-  southpaw: { id: 'southpaw', name: 'Left-handed starter', label: 'Southpaw', description: 'A lefty with a running two-seam, wide sweeper and fading circle change.', pitches: ['fastball', 'twoSeam', 'sweeper', 'circleChange'], velocity: { fastball: 94, twoSeam: 92, sweeper: 81, circleChange: 80 }, weights: { fastball: .32, twoSeam: .28, sweeper: .25, circleChange: .15 }, control: .98, stamina: 55, maxMph: 97 },
-  sidearm: { id: 'sidearm', name: 'Sidearm reliever', label: 'Sidearm', description: 'A low arm slot, running two-seam and sweeping slurve. A short relief option.', pitches: ['twoSeam', 'slider', 'changeup', 'slurve'], velocity: { twoSeam: 91, slider: 83, changeup: 77, slurve: 75 }, weights: { twoSeam: .42, slider: .24, changeup: .18, slurve: .16 }, control: .94, stamina: 28, maxMph: 94 },
+  knuckle: { id: 'knuckle', name: 'Knuckleball specialist', label: 'Knuckleball', description: 'Low-spin floaters drift with each release. An 82 mph fastball, changeup and sinking palmball give the hitter different speeds to judge.', pitches: ['knuckleball', 'fastball', 'changeup', 'palmball'], velocity: { knuckleball: 68, fastball: 82, changeup: 74 }, weights: { knuckleball: .65, fastball: .16, changeup: .10, palmball:.09 }, control: .83, stamina: 70, maxMph: 85 },
+  heat104: { id: 'heat104', name: 'Flamethrower', label: '104 mph heat', description: 'Up to 104 mph, a compact gyro slider, a diving splitter and a hard splinker. Short stamina and loose command demand careful use.', pitches: ['fastball', 'gyroSlider', 'splitter', 'splinker'], velocity: { fastball: 103, gyroSlider: 91, splitter: 89, splinker:95 }, weights: { fastball: .46, gyroSlider: .23, splitter: .14, splinker:.17 }, control: .74, stamina: 24, maxMph: 104 },
+  southpaw: { id: 'southpaw', name: 'Left-handed starter', label: 'Southpaw', description: 'A lefty with a running two-seam, wide sweeper, fading circle change and nearly vertical 12–6 curve.', pitches: ['fastball', 'twoSeam', 'sweeper', 'circleChange', 'twelveSix'], velocity: { fastball: 94, twoSeam: 92, sweeper: 81, circleChange: 80 }, weights: { fastball: .30, twoSeam: .25, sweeper: .21, circleChange: .14, twelveSix:.10 }, control: .98, stamina: 55, maxMph: 97 },
+  sidearm: { id: 'sidearm', name: 'Sidearm reliever', label: 'Sidearm', description: 'A low arm slot, running two-seam, sweeping slurve and late-tumbling Vulcan change. A short relief option.', pitches: ['twoSeam', 'slider', 'changeup', 'slurve', 'vulcanChange'], velocity: { twoSeam: 91, slider: 83, changeup: 77, slurve: 75, vulcanChange:80 }, weights: { twoSeam: .35, slider: .21, changeup: .16, slurve: .15, vulcanChange:.13 }, control: .94, stamina: 28, maxMph: 94 },
   finesse: { id: 'finesse', name: 'Left-handed trickster', label: 'Finesse', description: 'Left-handed submarine delivery, screwball and a towering eephus. Slow pitches need precise location.', pitches: ['fastball', 'screwball', 'curveball', 'eephus'], velocity: { fastball: 85, screwball: 74, curveball: 71, eephus: 52 }, weights: { fastball: .34, screwball: .34, curveball: .22, eephus: .10 }, control: 1.04, stamina: 35, maxMph: 88 },
 });
 export const FIELDING_POSITIONS = Object.freeze([

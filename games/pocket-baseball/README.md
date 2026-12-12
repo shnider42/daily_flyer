@@ -1,8 +1,105 @@
-# Pocket Baseball — version 0.12.0
+# Pocket Baseball — version 0.13.0
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
-baseball games. Six original fictional clubs, plus a selectable fan-made Backyard Kids roster: seven clubs, 140 players, 17 pitch types, and nine parks.
+baseball games. Eleven original fictional clubs, plus a selectable fan-made Backyard Kids roster: 12 clubs, 240 players, 21 pitch types, and 12 parks.
+
+## Version 0.13.0: a bigger league and more expressive baseball
+
+### Player animation
+
+The shared pose sampler now connects pitcher set, windup, release and recovery
+without a joint snap. The throwing hand eases into its exact simulated release
+point and back out along the follow-through. Both-handed delivery slots keep
+their actual release height, including the seated pitcher.
+
+Fielders shift their weight while waiting, gather as the pitch is delivered,
+track the visible ball with their head, and prepare differently for grounders
+and overhead catches. Catchers shift toward actual pitches and drop into a low
+block. Running has stable individual cadence, leg pivots and a gathering lean
+around a bag. Batters plant and turn their feet; a power swing has a stronger
+finish while preserving the same contact frame. Slides, out-runner aftermath,
+held-ball positioning, and tag replays retain their existing authority.
+
+Both the 3D and compatibility renderers use the same poses, including recorded
+replay time. The new articulation adds no player draw calls. No animation moves
+a simulation actor or determines a hit, catch, slide, tag or out.
+
+### Five new clubs
+
+Every club has nine starting hitters, three reserves, and eight named pitchers.
+The new clubs have original uniforms, individual player appearances and distinct
+strengths, with weaker areas that remain visible in play.
+
+| Club | Playing identity |
+| --- | --- |
+| Seattle Evergreens | Outfield range and reliable pitching; moderate power |
+| Phoenix Firebirds | Power and strong arms; weaker contact and gloves |
+| Miami Tides | Speed and versatile bats; inconsistent throwing accuracy |
+| Detroit Motors | Heavy arms, middle-order power and durable pitchers; slower runners |
+| Montreal Voyageurs | Contact, switch hitters and command; less power and pitching endurance |
+
+The original seven club IDs and ordering remain stable for saved options,
+replays and online snapshots. New teams work on either side of a private room.
+
+### Four more usable pitches
+
+| Pitch | Available pitcher | Base speed | Playing behavior |
+| --- | --- | --- | --- |
+| 12–6 curve | Southpaw | 74 mph | Nearly vertical break with a deeper drop |
+| Vulcan change | Sidearm | 80 mph | Arm-side fade followed by late downward tumble |
+| Palmball | Knuckleball | 72 mph | Mild fade and an earlier sinking path |
+| Splinker | Flamethrower | 95 mph | Hard, late arm-side run and downward break |
+
+These are gameplay tuning values. Every pitch is available in a repertoire;
+profiles remain at five choices or fewer. The default balanced starter is
+unchanged. New shapes preserve pitch-hand mirroring, release and endpoint
+continuity, deterministic snapshots and the CPU's visible-flight-only read.
+
+Primary grounding: MLB's [curveball](https://www.mlb.com/glossary/pitch-types/curveball),
+[changeup](https://www.mlb.com/glossary/pitch-types/changeup), and
+[splitter](https://www.mlb.com/glossary/pitch-types/splitter) definitions, plus its
+[Vulcan change discussion](https://www.mlb.com/news/pirates-prospect-mike-burrows-pitching-breakdown),
+[palmball example](https://www.mlb.com/news/palmball-throwing-holdzkom-fans-three-in-mlb-debut/c-92749558),
+and [splinker explanation](https://www.mlb.com/amp/news/jhoan-duran-on-his-unique-splinker-pitch.html).
+
+### Three new original stadiums
+
+| Stadium | Main distances | Shape and setting |
+| --- | --- | --- |
+| Cascade Field, Seattle | LF 326 / CF 408 / RF 318 ft | A 16-ft right wall, cedar pavilions, steel canopies, evergreens, commuter rail and mountain ridge |
+| Mesa Grounds, Phoenix | LF 338 / CF 402 / RF 315 ft | A 410-ft left-center notch and low right porch; sandstone terraces, copper roofs, cactus garden and canyon horizon |
+| Tidewater Park, Miami | LF 330 / CF 400 / RF 322 ft | A 418-ft left-center gap; art-deco pavilions, an open wave sculpture, palms, marina and waterfront promenade |
+
+The parks' walls and permanent exterior solids use shared collision and display
+geometry. A line drive can rebound from Cascade's high right wall while clearing
+the lower wall in Mesa or Tidewater. Canopies and architecture remain outside
+fair territory. Landmarks survive the Performance setting; additional detail is
+cached and tiered. Detailed quality also adds padding seams to existing stadium
+walls without changing their dimensions or rules.
+
+### Finding the new content
+
+**Scout the matchup** in setup or pause compares current club strengths, the
+active pitchers' repertoires, and the selected park. Pitch descriptions explain
+arm-side, glove-side, speed and drop. An open online report refreshes after a
+pitching or lineup change. **View ballpark** hides setup and lets the player
+browse all 12 parks; the chosen park is retained when returning to setup.
+**Park details** opens the park report directly. The desktop **V** slide shortcut
+now reaches the slide command, matching the existing on-screen label.
+
+Developer checks: `check-expansion.html` runs actual responsive game controls in
+an iframe with disposable preferences; `check-players.html` provides a close-up
+motion inspector; `check-parks.html` retains all-park scene previews. The complete
+game sweep's quick mode now rotates club pairings across 12 parks and all pitcher
+profiles instead of repeatedly checking only the first pairing.
+
+Validation: all **431 automated tests pass**. **48 complete simulated games** finished across all 12 parks, with
+3,116 pitches, 116 bunts, 20 cutoff catches and 18 relay throws. The longest
+continuous live play was 12.367 seconds. Automated tests cover roster integrity,
+new pitch trajectories, room reconnection, shared park surfaces, pose continuity,
+release/contact alignment, replay and close-play regressions. Browser layout
+checks and physical-device GPU performance are separate measurements.
 
 ## Version 0.12.0: readable close plays and physical slides
 

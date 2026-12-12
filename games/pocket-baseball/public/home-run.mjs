@@ -1,8 +1,8 @@
 /** Shared post-fence presentation physics. It never awards runs or consumes RNG. */
-import { PARKS, getWallSegments, resolveParkId } from './parks.mjs?v=0.12.0';
-import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.12.0';
-import { getParkScenery } from './park-scenery.mjs?v=0.12.0';
-export { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.12.0';
+import { PARKS, getWallSegments, resolveParkId } from './parks.mjs?v=0.13.0';
+import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.13.0';
+import { getParkScenery } from './park-scenery.mjs?v=0.13.0';
+export { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.13.0';
 
 const BALL_RADIUS = .037;
 const GRAVITY = 9.81;

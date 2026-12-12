@@ -115,7 +115,7 @@ test('swept collision catches a thin scoreboard even when both sampled endpoints
 });
 
 test('new park scoreboards use their exact metadata box as a physical impact surface',()=>{
-  for(const id of['shea','pnc','oracle']){
+  for(const id of['shea','pnc','oracle','cascade','mesa','tidewater']){
     const board=PARKS[id].stadium.board,prop=getExteriorProps(id).find(p=>p.kind==='scoreboard');
     for(const key of['x','y','z','width','height','depth'])assert.equal(prop[key],board[key]);
     const hit=homeRunCollision({x:board.x,y:board.y,z:board.z-4},{x:board.x,y:board.y,z:board.z+4},id);
@@ -124,6 +124,22 @@ test('new park scoreboards use their exact metadata box as a physical impact sur
     stepHomeRun(ball,flight,id,STEP,STEP);
     assert(ball.vz<0);assert.equal(flight.lastImpact.id,prop.id);
   }
+});
+
+test('new stadium canopies and the wave sculpture use their visible polygon faces for ball contact',()=>{
+  for(const [park,name] of[['cascade','open-canopy-roof-1-0'],['mesa','copper-canopy-roof-0'],['tidewater','wave-crest-3']]){
+    const id=`${park}-${name}`,surface=getHomeRunCollisionProps(park).find(p=>p.id===id);
+    assert(surface&&surface.shape==='polygon');
+    const center={x:0,y:0,z:0};for(const p of surface.points)for(const axis of['x','y','z'])center[axis]+=p[axis]/surface.points.length;
+    const before=Object.fromEntries(['x','y','z'].map(axis=>[axis,center[axis]+surface.normal[axis]*.5]));
+    const after=Object.fromEntries(['x','y','z'].map(axis=>[axis,center[axis]-surface.normal[axis]*.5]));
+    const hit=homeRunCollision(before,after,park);
+    assert.equal(hit?.prop.id,id);assert(hit.time>0&&hit.time<1);
+    near(Math.hypot(hit.normal.x,hit.normal.y,hit.normal.z),1);
+  }
+  const deck=getHomeRunCollisionProps('cascade').find(p=>p.id==='cascade-rail-viaduct-deck');
+  const hit=homeRunCollision({x:120,y:deck.y+1,z:deck.z},{x:120,y:deck.y,z:deck.z},'cascade');
+  assert.equal(hit?.prop.id,deck.id);assert.equal(hit.normal.y,1);
 });
 
 test('Shea apple and Oracle glove, bottle and cove boats are tangible post-fence targets',()=>{

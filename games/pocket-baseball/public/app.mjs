@@ -1,17 +1,18 @@
-import { FrameStats } from './frame-stats.mjs?v=0.12.0';
-import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, BASES, BALL_RADIUS, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.12.0';
-import { BallparkRenderer } from './renderer.mjs?v=0.12.0';
-import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.12.0';
-import { BallparkAudio } from './audio.mjs?v=0.12.0';
-import { OnlineSession } from './online.mjs?v=0.12.0';
-import { ONLINE_API_BASE } from './online-config.mjs?v=0.12.0';
-import { DELIVERIES, TEAM_ROSTERS, clubStyle, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.12.0';
-import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.12.0';
-import { ReplayRecorder, ReplayController, REPLAY_SPEEDS, closePlayReviewState, homeRunPresentationActive } from './replay.mjs?v=0.12.0';
-import { runnerSlideStatus } from './close-play.mjs?v=0.12.0';
-import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.12.0';
+import { FrameStats } from './frame-stats.mjs?v=0.13.0';
+import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, BASES, BALL_RADIUS, PARKS, FIGHT_ACTIONS, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.13.0';
+import { BallparkRenderer } from './renderer.mjs?v=0.13.0';
+import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.13.0';
+import { BallparkAudio } from './audio.mjs?v=0.13.0';
+import { OnlineSession } from './online.mjs?v=0.13.0';
+import { ONLINE_API_BASE } from './online-config.mjs?v=0.13.0';
+import { DELIVERIES, TEAM_ROSTERS, clubStyle, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.13.0';
+import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.13.0';
+import { ReplayRecorder, ReplayController, REPLAY_SPEEDS, closePlayReviewState, homeRunPresentationActive } from './replay.mjs?v=0.13.0';
+import { runnerSlideStatus } from './close-play.mjs?v=0.13.0';
+import { matchupReport, renderMatchupReport } from './scouting.mjs?v=0.13.0';
+import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.13.0';
 
-const BUILD_VERSION = '0.12.0';
+const BUILD_VERSION = '0.13.0';
 const $ = id => document.getElementById(id);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const text = (element, value) => { const next = String(value); if (element.textContent !== next) element.textContent = next; };
@@ -19,8 +20,11 @@ const attribute = (element, name, value) => { const next = String(value); if (el
 const setDisabled = (element, value) => { if (element.disabled !== !!value) element.disabled = !!value; };
 const visible = (element, show) => { if (element.hidden === show) element.hidden = !show; };
 const defaults = { innings: 3, difficulty: 'rookie', guidance: 'simple', sound: true, quality: 'auto', runnerOpacity: DEFAULT_RUNNER_OPACITY, showPerformance: false, pitcher: 'balanced', opponentPitcher: 'balanced', park: 'fenway', team: 'harbor', opponentTeam: 'foundry' };
+// Developer layout fixtures use disposable preferences; ordinary sessions keep
+// their existing club, park and accessibility settings on this device.
+const inspectionMode = new URLSearchParams(location.search).get('qa') === '1';
 let saved = {};
-try { saved = JSON.parse(localStorage.getItem('dfe.baseball.preferences.v1') || '{}') || {}; } catch { /* Private browsing can decline persistence. */ }
+try { if(!inspectionMode)saved = JSON.parse(localStorage.getItem('dfe.baseball.preferences.v1') || '{}') || {}; } catch { /* Private browsing can decline persistence. */ }
 const prefs = {
   team: resolveTeamId(saved.team, defaults.team),
   opponentTeam: resolveTeamId(saved.opponentTeam, defaults.opponentTeam),
@@ -36,10 +40,12 @@ const prefs = {
   pitcher: PITCHERS[saved.pitcher] ? saved.pitcher : defaults.pitcher,
   opponentPitcher: PITCHERS[saved.opponentPitcher] ? saved.opponentPitcher : defaults.opponentPitcher,
 };
-function savePrefs() { try { localStorage.setItem('dfe.baseball.preferences.v1', JSON.stringify(prefs)); } catch {} }
+function savePrefs() { if(inspectionMode)return;try { localStorage.setItem('dfe.baseball.preferences.v1', JSON.stringify(prefs)); } catch {} }
 
 const refs = Object.fromEntries([
   'home-version','home-update','pause-update','build-info','performance-summary','show-performance','performance-overlay',
+  'scout-dialog','scout-title','scout-content','scout-clubs-tab','scout-pitches-tab','scout-park-tab','close-scout','home-scout','pause-scout','catalog-counts','park-report',
+  'park-tour','view-park','close-tour','previous-park','next-park','tour-title','tour-dimensions','tour-description','tour-count',
   'graphics-dialog','graphics-title','graphics-quality-value','graphics-quality-note','runner-opacity','runner-opacity-value','runner-panel-opacity','runner-panel-value','close-graphics','pause-graphics',
   'app','home-screen','game-ui','loading','error-panel','error-message','scorebug','practicebug','inning-label','away-score','home-score','away-bat','home-bat','count','outs',
   'practice-pitches','practice-hits','practice-hr','practice-best','role-banner','role-title','role-detail','pitch-readout','pitch-name','pitch-speed','timing-cue','timing-marker','timing-label',
@@ -62,6 +68,7 @@ const audio = new BallparkAudio(prefs.sound);
 let renderer, rendererKind = 'webgl', game = new BaseballGame({ ...prefs, mode: 'exhibition', seed: 2003 });
 let screen = 'menu', paused = false, helpOrigin = null, lastFrame = performance.now();
 let graphicsOrigin = null;
+let scoutOrigin = null, scoutReturnFocus = null, scoutSection = 'clubs', scoutSignature = '', tourActive = false;
 let aim = { x: 0, y: 0 }, aimPointer = null, pitchType = 'fastball', meter = { active: false, startedAt: 0, value: 0 };
 let lastPhase = null, lastBattingSide = null, toastUntil = 0, frameError = false;
 let selectedRunnerId = null, selectedThrowBase = null, lastRepertoire = '', runnerPickerSignature = '';
@@ -108,6 +115,7 @@ for (const [key, alignment] of Object.entries(DEFENSIVE_ALIGNMENTS)) {
   refs['defense-alignment'].append(option);
 }
 text(refs['home-version'],`v${BUILD_VERSION}`);
+text(refs['catalog-counts'], `${TEAM_ROSTERS.length} clubs · ${Object.keys(PITCHES).length} pitches · ${Object.keys(PARKS).length} parks`);
 const shortName = name => { const parts=String(name||'Player').split(' '); return parts.length>1?`${parts[0][0]}. ${parts.slice(1).join(' ')}`:parts[0]; };
 const pitcherPerson = (side, profileId, options = game.options) => getRoster(side, options).pitchers.find(p=>p.profileId===profileId)||getRoster(side, options).pitchers[0];
 function fillPitchers() {
@@ -165,7 +173,7 @@ function shortDimensions(parkId) {
 function updateParkDisplay(parkId=prefs.park) {
   const park=getPark(parkId),dimensions=shortDimensions(park.id);
   text(refs['venue-name'],park.shortName);text(refs['edition-venue'],park.shortName);
-  const light=['fenway','harbor'].includes(park.id)?'UNDER THE LIGHTS':park.id==='sandlot'?'EVENING GAME':'DAY GAME';
+  const light=park.lighting||(['fenway','harbor'].includes(park.id)?'UNDER THE LIGHTS':park.id==='sandlot'?'EVENING GAME':'DAY GAME');
   text(refs['edition-time'],light);text(refs['park-caption-time'],light);
   text(refs['park-caption-note'],dimensions.toUpperCase());
   text(refs['pause-venue'],`${park.label} · ${dimensions}`);
@@ -179,24 +187,15 @@ function selectPark() {
     game.options.park=prefs.park;game.state.options.park=prefs.park;
     renderer?.setPark?.(prefs.park);updateParkDisplay();
   }
+  if(tourActive)updateParkTour();
   savePrefs();
 }
 selectPark();
 
-const pitcherNotes={
-  balanced:'Four pitches. Reliable location, even mix.',
-  power:'Five pitches. 97 mph heat and a sharp knuckle curve.',
-  movement:'Sinker, circle change, curve, cutter and a tumbling forkball.',
-  knuckle:'Low-spin drift changes each pitch. Less command; some knucklers hang.',
-  heat104:'Reaches 104, with a gyro slider and splitter. Short outings.',
-  southpaw:'Lefty with a high kick, arm-side run and a sweeper.',
-  sidearm:'Sidearm release. A low slot and wide movement.',
-  finesse:'Lefty submarine. Slow curves, screwball and eephus.',
-};
 function updatePitcherNotes() {
   for(const [id,key,note,side] of [['pitcher','pitcher','pitcher-note',0],['opponent-pitcher','opponentPitcher','opponent-note',1]]) {
     const profile=PITCHERS[refs[id].value]||PITCHERS.balanced;
-    prefs[key]=profile.id;text(refs[note],pitcherNotes[profile.id]||profile.description||'');
+    prefs[key]=profile.id;text(refs[note],`${profile.pitches.length} pitches · ${profile.pitches.map(id=>PITCHES[id].label).join(', ')}.`);
     const person=pitcherPerson(side,profile.id);
     refs[id].title=`${person.name} · ${person.throws}HP · ${DELIVERIES[person.delivery]?.label||'Windup'}. ${profile.description||profile.name}`;
     if(screen==='menu')game.setStartingPitcher?.(side,profile.id);
@@ -204,6 +203,32 @@ function updatePitcherNotes() {
   savePrefs();
 }
 updatePitcherNotes();
+
+function updateParkTour() {
+  const park=getPark(prefs.park),ids=Object.keys(PARKS);
+  text(refs['tour-title'],park.shortName);text(refs['tour-dimensions'],shortDimensions(park.id));
+  text(refs['tour-description'],park.description);text(refs['tour-count'],`${ids.indexOf(park.id)+1} / ${ids.length}`);
+  attribute(refs['tour-count'],'aria-label',`${park.label}, ballpark ${ids.indexOf(park.id)+1} of ${ids.length}`);
+}
+function openParkTour() {
+  if(screen!=='menu'||rosterPreparing||!renderer)return;
+  tourActive=true;updateParkTour();visible(refs['home-screen'],false);visible(refs['park-tour'],true);
+  refs.app.classList.add('is-touring');refs['tour-title'].focus({preventScroll:true});
+}
+function closeParkTour(focus=true) {
+  if(!tourActive)return;
+  tourActive=false;visible(refs['park-tour'],false);refs.app.classList.remove('is-touring');
+  if(screen==='menu'){visible(refs['home-screen'],true);if(focus)refs['view-park'].focus({preventScroll:true});}
+}
+function browsePark(direction) {
+  if(!tourActive)return;
+  const ids=Object.keys(PARKS),index=ids.indexOf(prefs.park);
+  refs.park.value=ids[(index+direction+ids.length)%ids.length];selectPark();
+}
+refs['view-park'].addEventListener('click',openParkTour);
+refs['close-tour'].addEventListener('click',()=>closeParkTour());
+refs['previous-park'].addEventListener('click',()=>browsePark(-1));
+refs['next-park'].addEventListener('click',()=>browsePark(1));
 function applyGuidance(value) {
   prefs.guidance = ['simple','moderate','expert'].includes(value) ? value : 'simple';
   refs.guidance.value = prefs.guidance; refs['pause-guidance'].value = prefs.guidance;
@@ -565,14 +590,14 @@ function onlineChanged() {
   }
   if(hasRoom&&!rosterPreparing&&['playing','paused','finished'].includes(room.status)&&(online.connected||(screen==='game'&&game===online.game))){
     if(screen!=='game'||game!==online.game)startOnlineGame();
-    if(room.status==='playing'&&!onlinePauseRequested&&paused&&!refs['roster-dialog'].open&&!refs['graphics-dialog'].open){paused=false;if(refs['pause-dialog'].open)refs['pause-dialog'].close();resetFrameClock();unlockAudio();}
+    if(room.status==='playing'&&!onlinePauseRequested&&paused&&!refs['roster-dialog'].open&&!refs['graphics-dialog'].open&&!refs['scout-dialog'].open){paused=false;if(refs['pause-dialog'].open)refs['pause-dialog'].close();resetFrameClock();unlockAudio();}
     if(room.status==='paused'){
       if(!paused){audio.suspend();updatePerformanceInfo(true);}
       paused=true;resetInput();
       text(refs['pause-reason'],onlinePauseRequested?'Time is called. Resume when you are ready.':room.reason||'The match is paused while your opponent returns.');
-      if(!refs['pause-dialog'].open&&!refs['help-dialog'].open&&!refs['roster-dialog'].open&&!refs['graphics-dialog'].open)refs['pause-dialog'].showModal();
+      if(!refs['pause-dialog'].open&&!refs['help-dialog'].open&&!refs['roster-dialog'].open&&!refs['graphics-dialog'].open&&!refs['scout-dialog'].open)refs['pause-dialog'].showModal();
     }
-    updateOnlineStatus();updateHUD({force:false});renderRoster();
+    updateOnlineStatus();updateHUD({force:false});renderRoster();refreshScouting();
   }
   if(hasRoom&&room.status==='closed'){
     text(refs['online-status'],room.reason||'This room has closed. Create a new game.');
@@ -581,6 +606,7 @@ function onlineChanged() {
       paused=true;resetInput();text(refs['pause-reason'],room.reason||'This room has closed. Return to the ballpark to start a new match.');
       if(refs['help-dialog'].open){helpOrigin=null;refs['help-dialog'].close();}
       if(refs['graphics-dialog'].open){graphicsOrigin=null;refs['graphics-dialog'].close();}
+      dismissScouting();
       if(refs['roster-dialog'].open){rosterOrigin=null;rosterPauseAdded=false;rosterBusy=false;refs['roster-dialog'].close();}
       if(!refs['pause-dialog'].open){updatePerformanceInfo(true);refs['pause-dialog'].showModal();}
       updateOnlineStatus();
@@ -588,6 +614,7 @@ function onlineChanged() {
   }
 }
 function startOnlineGame() {
+  dismissScouting();closeParkTour(false);
   resetHighlights();
   graphicsOrigin=null;if(refs['graphics-dialog'].open)refs['graphics-dialog'].close();
   audio.reset();fightBusy=false;chargeBusy=false;
@@ -656,6 +683,7 @@ refs['online-dialog'].addEventListener('cancel',event=>{event.preventDefault();$
 
 async function startGame(mode = 'exhibition', scenario = null) {
   if(rosterPreparing)return;
+  dismissScouting();closeParkTour(false);
   rosterPreparing=true;visible(refs.loading,true);
   try { await renderer?.prepare?.(prefs); } catch(error) { fail(error); return; } finally { rosterPreparing=false;visible(refs.loading,false); }
   disconnectOnline();
@@ -683,6 +711,7 @@ async function startGame(mode = 'exhibition', scenario = null) {
   refs.app.focus({ preventScroll: true });
 }
 function returnHome() {
+  dismissScouting();closeParkTour(false);
   resetHighlights();
   disconnectOnline();
   audio.reset();fightBusy=false;chargeBusy=false;
@@ -709,7 +738,7 @@ function pauseGame(reason = 'Take your time. The next pitch can wait.', showDial
   if(online&&!onlinePauseRequested){onlinePauseRequested=true;online.pause().catch(onlineError);}
   updatePerformanceInfo(true); checkForUpdate();
   text(refs['pause-reason'], reason);
-  if (showDialog && !refs['pause-dialog'].open && !refs['help-dialog'].open && !refs['roster-dialog'].open && !refs['graphics-dialog'].open) refs['pause-dialog'].showModal();
+  if (showDialog && !refs['pause-dialog'].open && !refs['help-dialog'].open && !refs['roster-dialog'].open && !refs['graphics-dialog'].open && !refs['scout-dialog'].open) refs['pause-dialog'].showModal();
 }
 function resumeGame() {
   if (screen !== 'game') return;
@@ -740,6 +769,53 @@ refs['help-dialog'].addEventListener('close', () => {
   else if (screen === 'game' && origin === 'game') resumeGame();
 });
 refs['pause-dialog'].addEventListener('cancel', event => { event.preventDefault(); resumeGame(); });
+
+function updateScouting(section=scoutSection,focus=false) {
+  scoutSection=['clubs','pitches','park'].includes(section)?section:'clubs';
+  for(const id of ['clubs','pitches','park']){
+    const tab=refs[`scout-${id}-tab`],selected=id===scoutSection;
+    attribute(tab,'aria-selected',selected);tab.tabIndex=selected?0:-1;
+  }
+  attribute(refs['scout-content'],'aria-labelledby',`scout-${scoutSection}-tab`);
+  renderMatchupReport(refs['scout-content'],scoutSection,matchupReport(game));
+  scoutSignature=scoutingSignature();
+  if(focus)refs[`scout-${scoutSection}-tab`].focus({preventScroll:true});
+}
+function scoutingSignature() {
+  return JSON.stringify([game.options.team,game.options.opponentTeam,game.options.park,
+    game.state.pitching?.map(side=>side.activeId),game.state.lineupChanges]);
+}
+function refreshScouting() {
+  if(refs['scout-dialog'].open&&scoutSignature!==scoutingSignature())updateScouting();
+}
+function openScouting(section='clubs',origin='menu',returnFocus=refs['home-scout']) {
+  if(refs['scout-dialog'].open)return;
+  scoutOrigin=screen==='menu'?'menu':origin==='pause'||paused?'pause':'game';scoutReturnFocus=returnFocus;
+  if(screen==='game')pauseGame(undefined,false);
+  if(refs['pause-dialog'].open)refs['pause-dialog'].close();
+  updateScouting(section);refs['scout-dialog'].showModal();refs['scout-title'].focus({preventScroll:true});refs['scout-dialog'].scrollTop=0;
+}
+function dismissScouting() {
+  scoutOrigin=null;scoutReturnFocus=null;if(refs['scout-dialog'].open)refs['scout-dialog'].close();
+}
+refs['scout-dialog'].addEventListener('close',()=>{
+  const origin=scoutOrigin,focus=scoutReturnFocus;scoutOrigin=null;scoutReturnFocus=null;resetFrameClock();
+  if(screen==='game'&&origin==='pause'){pauseGame();refs['pause-scout'].focus({preventScroll:true});}
+  else if(screen==='game'&&origin==='game')resumeGame();
+  else if(screen==='menu'&&origin==='menu')focus?.focus({preventScroll:true});
+});
+refs['close-scout'].addEventListener('click',()=>refs['scout-dialog'].close());
+refs['home-scout'].addEventListener('click',()=>openScouting());
+refs['park-report'].addEventListener('click',()=>openScouting('park','menu',refs['park-report']));
+refs['pause-scout'].addEventListener('click',()=>openScouting('clubs','pause',refs['pause-scout']));
+for(const id of ['clubs','pitches','park']){
+  const tab=refs[`scout-${id}-tab`];tab.addEventListener('click',()=>updateScouting(id));
+  tab.addEventListener('keydown',event=>{
+    const ids=['clubs','pitches','park'],index=ids.indexOf(id);
+    const target=event.key==='Home'?0:event.key==='End'?2:event.key==='ArrowRight'?(index+1)%3:event.key==='ArrowLeft'?(index+2)%3:null;
+    if(target!==null){event.preventDefault();updateScouting(ids[target],true);}
+  });
+}
 
 function openGraphics(origin = 'menu') {
   if (refs['graphics-dialog'].open) return;
@@ -816,17 +892,17 @@ document.addEventListener('fullscreenchange', () => {text($('fullscreen-button')
 const pitchLabels = {fastball:'4-SEAM',changeup:'CHANGE',curveball:'CURVE',slider:'SLIDER',sinker:'SINKER',cutter:'CUTTER',splitter:'SPLITTER',knuckleball:'KNUCKLE',twoSeam:'2-SEAM',twoseam:'2-SEAM',sweeper:'SWEEPER',slurve:'SLURVE',screwball:'SCREW',eephus:'EEPHUS',circleChange:'CIRCLE CH',knuckleCurve:'K-CURVE',gyroSlider:'GYRO',forkball:'FORKBALL'};
 function updatePitchButtons() {
   const keys=game.availablePitches||game.activePitcher?.pitches||PITCHERS.balanced.pitches;
-  const signature=keys.join('|');
+  const signature=`${game.activePitcher?.id||''}:${keys.join('|')}`;
   if(signature!==lastRepertoire){
     lastRepertoire=signature;
     pitchType=keys[0];
     refs['pitch-selection'].replaceChildren();
     for(const [index,key] of keys.entries()){
       const button=document.createElement('button');button.type='button';button.dataset.pitch=key;
-      const label=document.createElement('span');label.textContent=pitchLabels[key]||PITCHES[key].label.toUpperCase();
+      const label=document.createElement('span');label.textContent=PITCHES[key].shortLabel||pitchLabels[key]||PITCHES[key].label.toUpperCase();
       const hotkey=document.createElement('small');hotkey.textContent=String(index+1);button.append(label,hotkey);
-      button.setAttribute('aria-label',`${PITCHES[key].label}, key ${index+1}`);
-      button.title=`${PITCHES[key].label} · ${Math.round(game.activePitcher?.velocity?.[key]||PITCHES[key].mph)} mph`;
+      button.setAttribute('aria-label',`${PITCHES[key].label}, key ${index+1}. ${PITCHES[key].description||''}`);
+      button.title=`${PITCHES[key].label} · ${Math.round(game.activePitcher?.velocity?.[key]||PITCHES[key].mph)} mph. ${PITCHES[key].description||''}`;
       refs['pitch-selection'].append(button);
     }
   }
@@ -836,7 +912,7 @@ function updatePitchButtons() {
     button.classList.toggle('selected', selected); button.setAttribute('aria-pressed', String(selected));
   }
   const selectedPitch = pitchType === 'pitchout' ? PITCHOUT.label : PITCHES[pitchType].label;
-  text(refs['pitch-picker-toggle'], pitchLabels[pitchType] || selectedPitch.toUpperCase());
+  text(refs['pitch-picker-toggle'], PITCHES[pitchType]?.shortLabel || pitchLabels[pitchType] || selectedPitch.toUpperCase());
   attribute(refs['pitch-picker-toggle'], 'aria-label', `Choose pitch, currently ${selectedPitch}`);
 }
 function choosePitch(event) {
@@ -1211,7 +1287,12 @@ refs['aim-pad'].addEventListener('contextmenu', event=>event.preventDefault());
 
 function isFormTarget(target) {return target instanceof Element && !!target.closest('input,select,textarea');}
 window.addEventListener('keydown', event => {
-  if (refs['graphics-dialog'].open) return;
+  if (refs['graphics-dialog'].open || refs['scout-dialog'].open) return;
+  if(tourActive){
+    if(event.code==='Escape'){event.preventDefault();closeParkTour();}
+    else if(event.code==='ArrowLeft'||event.code==='ArrowRight'){event.preventDefault();browsePark(event.code==='ArrowRight'?1:-1);}
+    return;
+  }
   if(replay.active&&!refs['pause-dialog'].open&&!refs['help-dialog'].open&&!refs['roster-dialog'].open){
     if(event.code==='Escape'){event.preventDefault();closeReplay();return;}
     if(isFormTarget(event.target))return;
@@ -1233,7 +1314,7 @@ window.addEventListener('keydown', event => {
   }
   // Let focused buttons and the tactics disclosure retain native activation.
   if(['Space','Enter'].includes(event.code)&&event.target instanceof Element&&event.target.closest('button,summary'))return;
-  const codes=['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Enter','Digit1','Digit2','Digit3','Digit4','Digit5','KeyE','KeyQ','KeyR','KeyB','KeyZ','KeyX','KeyC','KeyF','KeyO'];
+  const codes=['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Enter','Digit1','Digit2','Digit3','Digit4','Digit5','KeyE','KeyQ','KeyR','KeyB','KeyZ','KeyX','KeyC','KeyV','KeyF','KeyO'];
   if(!codes.includes(event.code))return;
   event.preventDefault();
   if(event.repeat)return;

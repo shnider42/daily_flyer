@@ -16,6 +16,9 @@ const landmarks={
   shea:['horseshoe-deck-0-3','apple-leaf','queens-airplane-wings','scoreboard-orange-crown'],
   pnc:['allegheny-river','clemente-bridge-top-rail','downtown-pyramid-crown','clemente-wall-number'],
   oracle:['mccovey-cove','arcade-brick-face-5','glove-web-top','bay-bridge-deck'],
+  cascade:['rail-viaduct-deck','cascade-ridge-2','evergreen-grove-0-crown-0-0','open-canopy-roof-1-0'],
+  mesa:['sunburst-disc','copper-canopy-roof-0','sandstone-terrace-cap','garden-cactus-0-trunk'],
+  tidewater:['marina-water','wave-crest-0','deco-tower-0','promenade-palm-0-crown'],
 };
 
 test('Shea forms one continuous broad circular bowl with deep tiers and an open outfield',()=>{
@@ -122,6 +125,20 @@ test('neighborhood streets and yard ground leave the entire fair playing surface
       if(p.z<=0||Math.abs(p.x)>p.z)continue;
       const boundary=fieldRadius(Math.atan2(p.x,p.z),id);
       assert(Math.hypot(p.x,p.z)>=boundary,`${item.id} repaints fair territory`);
+    }
+  }
+});
+
+test('original stadium architecture stays beyond the fair field even above the outfield',()=>{
+  for(const id of['cascade','mesa','tidewater'])for(const item of getParkScenery(id,'low').items){
+    if(item.surfaceOf||item.ground||!['box','cylinder','sphere','polygon'].includes(item.kind))continue;
+    const samples=item.kind==='polygon'?[...item.points]:[-.5,0,.5].flatMap(a=>[-.5,0,.5].map(c=>({
+      x:item.x+a*(item.width??item.radius*2),z:item.z+c*(item.depth??item.radius*2),
+    })));
+    samples.push({x:samples.reduce((n,p)=>n+p.x,0)/samples.length,z:samples.reduce((n,p)=>n+p.z,0)/samples.length});
+    for(const p of samples){
+      if(p.z<=0||Math.abs(p.x)>p.z)continue;
+      assert(Math.hypot(p.x,p.z)>fieldRadius(Math.atan2(p.x,p.z),id),`${item.id} obstructs fair territory`);
     }
   }
 });

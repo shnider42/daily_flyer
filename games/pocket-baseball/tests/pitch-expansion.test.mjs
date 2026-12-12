@@ -3,16 +3,17 @@ import assert from 'node:assert/strict';
 import { BaseballGame, PITCHES, PITCHERS, STEP, pitchPosition } from '../public/engine.mjs';
 import { createKnuckleWake, pitchMovement, readVisiblePitch } from '../public/pitch-flight.mjs';
 
-const additions = { circleChange: 'movement', knuckleCurve: 'power', gyroSlider: 'heat104', forkball: 'movement' };
+const additions = { circleChange: 'movement', knuckleCurve: 'power', gyroSlider: 'heat104', forkball: 'movement',
+  twelveSix:'southpaw', vulcanChange:'sidearm', palmball:'knuckle', splinker:'heat104' };
 function deliver(type, { seed = 1729, quality = 1, hand = 'R' } = {}) {
   const game = new BaseballGame({ seed, humanSides: [0, 1], difficulty: 'club', opponentPitcher: additions[type] || 'knuckle' });
-  if (hand === 'L') Object.defineProperty(game, 'activePitcher', { value: { ...game.activePitcher, throws: 'L', hand: 'L' } });
+  Object.defineProperty(game, 'activePitcher', { value: { ...game.activePitcher, throws:hand, hand } });
   assert.equal(game.command({ type: 'pitch', pitchType: type, side: 1, quality, aim: { x: 0, y: .2 } }), true);
   return game;
 }
 const wakeAt = (pitch, t) => pitchMovement({ ...pitch, breakX: 0, breakY: 0 }, t);
 
-test('four new pitch shapes are selectable through real repertoires and enforce the same input rules', () => {
+test('expanded pitch shapes are selectable through real repertoires and enforce the same input rules', () => {
   for (const [type, profile] of Object.entries(additions)) {
     const game = deliver(type);
     assert.equal(game.activePitcher.id, profile);
@@ -25,6 +26,13 @@ test('four new pitch shapes are selectable through real repertoires and enforce 
     assert(Math.abs(profile.pitches.reduce((sum, type) => sum + profile.weights[type], 0) - 1) < 1e-9);
     assert(profile.pitches.every(type => PITCHES[type]));
   }
+  const reachable=new Set(Object.values(PITCHERS).flatMap(p=>p.pitches));
+  assert.deepEqual([...reachable].sort(),Object.keys(PITCHES).sort());
+  for(const type of Object.keys(PITCHES)){
+    assert(PITCHES[type].description.length>30,type);
+    assert(PITCHES[type].shortLabel.length<=8,type);
+    assert(['Fastball','Breaking','Offspeed'].includes(PITCHES[type].family),type);
+  }
 });
 
 test('the added pitches differ in speed, drop and lateral movement rather than only labels', () => {
@@ -35,6 +43,12 @@ test('the added pitches differ in speed, drop and lateral movement rather than o
   assert(fork.mph < PITCHES.splitter.mph - 5 && fork.breakY > PITCHES.splitter.breakY + .1);
   const gyroMid = pitchMovement(gyro, .5), gyroEnd = pitchMovement(gyro, 1);
   assert(Math.abs(gyroMid.y) < Math.abs(gyroEnd.y) * .12, 'gyro slider should hide most of its break until late');
+  assert(PITCHES.twelveSix.breakX<PITCHES.curveball.breakX/5&&PITCHES.twelveSix.breakY>PITCHES.curveball.breakY+.2);
+  assert(PITCHES.splinker.mph>PITCHES.splitter.mph+9&&Math.abs(PITCHES.splinker.breakX)>Math.abs(PITCHES.sinker.breakX));
+  assert(PITCHES.palmball.mph<PITCHES.changeup.mph-7&&Math.abs(PITCHES.palmball.breakX)<Math.abs(PITCHES.changeup.breakX)/2);
+  const vulcan=PITCHES.vulcanChange,middle=pitchMovement(vulcan,.6);
+  assert(Math.abs(middle.x/vulcan.breakX)>Math.abs(middle.y/vulcan.breakY)*2,'Vulcan fade develops before its downward tumble');
+  assert(Math.abs(pitchMovement(PITCHES.palmball,.5).y/PITCHES.palmball.breakY)>.25,'palmball begins sinking earlier than late-break pitches');
   for (const type of Object.keys(additions)) {
     const right = deliver(type).state.pitch, left = deliver(type, { hand: 'L' }).state.pitch;
     assert.equal(right.breakX, -left.breakX, type);

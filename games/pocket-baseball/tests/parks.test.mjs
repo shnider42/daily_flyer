@@ -271,3 +271,33 @@ test('new real-park snapshots preserve rules and wall rebounds deterministically
     assert.deepEqual(restored.snapshot(),game.snapshot());
   }
 });
+
+test('the original expansion parks preserve their distance anchors and genuinely different wall decisions',()=>{
+  const expected={cascade:[326,406,408,388,318],mesa:[338,410,402,360,315],tidewater:[330,418,400,370,322]};
+  for(const [id,distances] of Object.entries(expected)){
+    assert.equal(PARKS[id].original,true);assert.equal(resolveParkId(id),id);
+    assert.deepEqual(PARKS[id].dimensions.map(d=>d.feet),distances);
+    for(const d of PARKS[id].dimensions)near(fieldRadius(d.angle,id),d.feet*FEET_TO_METRES);
+  }
+  // The same trajectory into right field is live at Seattle's high wall and
+  // a home run over the lower Phoenix and Miami porches.
+  for(const park of['cascade','mesa','tidewater']){
+    const game=wallShot(live({park}),36,3);game.update(STEP);
+    if(park==='cascade'){
+      assert.equal(game.state.phase,'live');assert.equal(game.state.ball.wallBounced,true);assert.equal(game.state.score[0],0);
+    }else assert.equal(game.state.result.kind,'homeRun');
+  }
+  const left=wallShot(live({park:'mesa'}),-35,3),center=wallShot(live({park:'tidewater'}),0,3);
+  left.update(STEP);center.update(STEP);
+  assert.equal(left.state.ball.wallBounced,true);assert.equal(center.state.ball.wallBounced,true);
+  near(fieldRadius(radians(-13),'tidewater')/FEET_TO_METRES,418);
+});
+
+test('new original park wall caroms survive online-style snapshot restoration',()=>{
+  for(const park of['cascade','mesa','tidewater']){
+    const game=wallShot(live({park}),36,1),restored=new BaseballGame().restore(game.snapshot());
+    for(let tick=0;tick<90;tick++){game.update(STEP);restored.update(STEP);}
+    assert.deepEqual(restored.snapshot(),game.snapshot());
+    assert.equal(game.options.park,park);
+  }
+});

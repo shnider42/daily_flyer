@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pocket Baseball · Expansion checks</title>
+  <style>
+    :root{font:14px/1.5 Arial,sans-serif;color:#eee8d8;background:#10251e;color-scheme:dark}
+    *{box-sizing:border-box}body{margin:0;padding:18px}h1{font-size:23px;margin:0 0 8px}p{max-width:900px;color:#c8d4bf;margin:7px 0}button,a{font:inherit;min-height:44px;padding:10px 14px;color:#eee8d8;border:1px solid #7a9078;background:#204532;cursor:pointer;text-decoration:none}nav{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}button:disabled{opacity:.5}button:focus-visible,a:focus-visible{outline:3px solid #e1bd72;outline-offset:3px}#status{font-weight:bold;color:#ebcc8c}#results{max-height:280px;overflow:auto;padding-left:24px;margin:12px 0}.pass{color:#a9deb1}.fail{color:#ffb8a5}#device{width:430px;height:932px;border:2px solid #59705c;box-sizing:content-box}iframe{width:100%;height:100%;border:0;display:block}.viewport-scroll{overflow:auto;max-width:100%}#errors{white-space:pre-wrap;color:#ffb8a5}
+  </style>
+</head>
+<body>
+  <h1>Expansion and interface checks</h1>
+  <p>Uses the actual game in a separate iframe with disposable preferences. Checks catalog selection, scouting, park browsing, five-pitch controls and pause/resume at phone, landscape and desktop sizes. It does not measure physical iPhone performance or emulate Safari.</p>
+  <nav><button id="run" type="button">Run expansion checks</button><button id="phone" type="button">Phone · 430 × 932</button><button id="landscape" type="button">Landscape · 932 × 430</button><button id="desktop" type="button">Desktop · 1280 × 720</button><a href="./check-players.html">Player motion preview</a><a href="./check-parks.html">Park preview</a><a href="./">Play the game</a></nav>
+  <p id="status" role="status" aria-live="polite">Loading the game…</p>
+  <ol id="results"></ol><p id="errors"></p>
+  <div class="viewport-scroll"><div id="device"><iframe id="game-frame" src="./?software=1&amp;debug=1&amp;qa=1" title="Pocket Baseball test viewport" allow="autoplay; fullscreen"></iframe></div></div>
+  <script type="module">
+    const $=id=>document.getElementById(id),frame=$('game-frame'),device=$('device'),results=$('results');
+    const doc=()=>frame.contentDocument,win=()=>frame.contentWindow,api=()=>win()?.__baseball;
+    const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const errors=[];let busy=false,attached=null,checks=0;
+    function attachErrors(){if(attached===win())return;attached=win();attached.addEventListener('error',event=>{errors.push(event.message);$('errors').textContent=errors.join('\n');});attached.addEventListener('unhandledrejection',event=>{errors.push(String(event.reason));$('errors').textContent=errors.join('\n');});}
+    async function until(test,label,timeout=15000){const start=performance.now();while(performance.now()-start<timeout){attachErrors();if(test())return;if(doc()?.getElementById('error-panel')?.hidden===false)throw new Error(doc().getElementById('error-message').textContent);await sleep(60);}throw new Error(`Timed out: ${label}`);}
+    function assert(value,label){const row=document.createElement('li');row.className=value?'pass':'fail';row.textContent=`${value?'PASS':'FAIL'} · ${label}`;results.append(row);results.scrollTop=results.scrollHeight;if(!value)throw new Error(label);checks++;}
+    function click(id){const element=doc().getElementById(id);if(!element||element.disabled||element.closest('[hidden]'))throw new Error(`Unavailable button ${id}`);element.click();}
+    async function select(id,value){await until(()=>doc().getElementById('loading').hidden,'game preparation');const element=doc().getElementById(id);element.value=value;element.dispatchEvent(new (win().Event)('change',{bubbles:true}));await sleep(80);await until(()=>doc().getElementById('loading').hidden,'selection preparation');}
+    async function size(width,height){device.style.width=`${width}px`;device.style.height=`${height}px`;await sleep(150);return `${width} × ${height}`;}
+    function fits(id){const element=doc().getElementById(id),r=element.getBoundingClientRect();return r.left>=-1&&r.top>=-1&&r.right<=win().innerWidth+1&&r.bottom<=win().innerHeight+1&&element.scrollWidth<=element.clientWidth+1;}
+    async function menu(){if(api().screen!=='menu')api().returnHome();await until(()=>doc().getElementById('loading').hidden,'menu ready');}
+    async function run(){
+      if(busy)return;busy=true;$('run').disabled=true;results.replaceChildren();checks=0;errors.length=0;$('errors').textContent='';
+      try{
+        await until(()=>api()&&doc().getElementById('loading').hidden,'game ready');await menu();
+        assert(doc().getElementById('team').options.length===12,'All 12 clubs available');
+        assert(doc().getElementById('park').options.length===12,'All 12 ballparks available');
+        for(const team of ['evergreens','firebirds','tides','motors','voyageurs']){
+          await select('team',team);assert(api().game.options.team===team&&doc().getElementById('pitcher').options.length===8,`${team}: selected club and eight pitchers`);
+        }
+        await select('team','evergreens');await select('opponent-team','firebirds');await select('pitcher','southpaw');await select('opponent-pitcher','heat104');await select('park','cascade');
+        for(const [width,height] of [[375,667],[430,932],[932,430],[1280,720],[2560,1440]]){
+          const viewport=await size(width,height);$('status').textContent=`Checking ${viewport}…`;
+          click('home-scout');await sleep(50);
+          assert(doc().getElementById('scout-dialog').open&&fits('scout-dialog'),`${viewport}: scouting opens and fits`);
+          assert(doc().getElementById('scout-content').textContent.includes('Seattle Evergreens')&&doc().getElementById('scout-content').textContent.includes('Phoenix Firebirds'),`${viewport}: current clubs in report`);
+          click('scout-pitches-tab');assert(doc().getElementById('scout-content').textContent.includes('12–6 curve')&&doc().getElementById('scout-content').textContent.includes('Splinker'),`${viewport}: selected pitchers include the new pitches`);
+          assert(fits('scout-dialog'),`${viewport}: pitch descriptions do not overflow`);
+          click('scout-park-tab');assert(doc().getElementById('scout-content').textContent.includes('Cascade Field'),`${viewport}: selected stadium report`);
+          for(const id of ['scout-clubs-tab','scout-pitches-tab','scout-park-tab','close-scout'])assert(doc().getElementById(id).getBoundingClientRect().height>=43,`${viewport}: ${id} touch target`);
+          click('close-scout');await sleep(40);assert(!doc().getElementById('scout-dialog').open,`${viewport}: report closes`);
+          click('view-park');assert(!doc().getElementById('park-tour').hidden&&doc().getElementById('home-screen').hidden,`${viewport}: unobstructed park view`);
+          const previous=doc().getElementById('tour-title').textContent;click('next-park');assert(doc().getElementById('tour-title').textContent!==previous,`${viewport}: next ballpark changes the scene`);
+          assert(fits('close-tour')&&fits('previous-park')&&fits('next-park'),`${viewport}: park controls stay on screen`);
+          click('previous-park');click('close-tour');await sleep(40);assert(!doc().getElementById('home-screen').hidden,`${viewport}: returns to setup`);
+          await api().loadPitchingDemo('southpaw');await sleep(80);assert(api().screen==='game'&&doc().querySelectorAll('#pitch-selection button').length===5,`${viewport}: five-pitch game controls`);
+          if(doc().getElementById('pitch-picker-toggle').getBoundingClientRect().width>0)click('pitch-picker-toggle');
+          const curve=doc().querySelector('[data-pitch="twelveSix"]');assert(curve&&curve.getBoundingClientRect().height>=43,`${viewport}: new curve has a usable target`);curve.click();
+          click('pause-button');click('pause-scout');await sleep(50);assert(api().paused&&doc().getElementById('scout-dialog').open,`${viewport}: scout holds gameplay paused`);
+          click('close-scout');await sleep(50);assert(doc().getElementById('pause-dialog').open&&api().paused,`${viewport}: returns to pause menu`);
+          click('resume-button');await sleep(70);assert(!api().paused&&!doc().getElementById('pause-dialog').open,`${viewport}: resumes the same match`);
+          await menu();await select('park','cascade');
+        }
+        assert(errors.length===0,'No browser exceptions during checks');
+        await size(430,932);await select('park','tidewater');click('view-park');
+        $('status').textContent=`PASS · ${checks} checks completed. Inspect the selected park below.`;
+      }catch(error){const row=document.createElement('li');row.className='fail';row.textContent=`STOPPED · ${error.message}`;results.append(row);$('status').textContent=`FAILED after ${checks} checks · ${error.message}`;}
+      finally{busy=false;$('run').disabled=false;}
+    }
+    $('run').addEventListener('click',run);
+    for(const [id,width,height] of [['phone',430,932],['landscape',932,430],['desktop',1280,720]])$(id).addEventListener('click',()=>{if(!busy)size(width,height);});
+    until(()=>api()&&doc().getElementById('loading').hidden,'game ready').then(()=>{$('status').textContent='Ready. The fixture uses the compatibility picture.';}).catch(error=>{$('status').textContent=error.message;});
+  </script>
+</body>
+</html>

@@ -26,8 +26,8 @@ function delivery(type,hand,slot='classic') {
 }
 
 test('both renderers show righty glove-side pitches moving right and arm-side pitches moving left; lefties mirror', () => {
-  const directions={slider:1,sweeper:1,curveball:1,slurve:1,cutter:1,knuckleCurve:1,gyroSlider:1,
-    twoSeam:-1,sinker:-1,changeup:-1,screwball:-1,circleChange:-1,forkball:-1};
+  const directions={slider:1,sweeper:1,curveball:1,slurve:1,cutter:1,knuckleCurve:1,gyroSlider:1,twelveSix:1,
+    twoSeam:-1,sinker:-1,changeup:-1,screwball:-1,circleChange:-1,forkball:-1,vulcanChange:-1,palmball:-1,splinker:-1};
   for(const portrait of [false,true]) for(const renderer of projections(portrait)) {
     assert(renderer.project(1,1,0).x>renderer.project(-1,1,0).x,'First-base side is screen right in the batting camera');
     for(const hand of ['R','L']) for(const slot of Object.keys(DELIVERIES)) for(const [type,rightyDirection] of Object.entries(directions)) {
@@ -44,7 +44,7 @@ test('both renderers show righty glove-side pitches moving right and arm-side pi
 });
 
 test('arm slot and pitcher identity vary movement while preserving direction, downward break, and reproducibility', () => {
-  for(const type of ['slider','sweeper','twoSeam','sinker','curveball','changeup','circleChange','knuckleCurve','gyroSlider','forkball']) {
+  for(const type of ['slider','sweeper','twoSeam','sinker','curveball','changeup','circleChange','knuckleCurve','gyroSlider','forkball','twelveSix','vulcanChange','palmball','splinker']) {
     const values=new Set();
     for(const slot of Object.keys(DELIVERIES)) for(const playerId of ['harbor-balanced','foundry-balanced','backyard-kenny-kawaguchi']) {
       const person={delivery:slot,playerId,throws:'R'},a=pitcherMovement(PITCHES[type],person),b=pitcherMovement(PITCHES[type],{...person,throws:'L'});

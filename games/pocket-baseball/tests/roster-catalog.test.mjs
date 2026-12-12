@@ -35,15 +35,23 @@ test('each selectable team has a complete diamond, unique people and a full bull
   }
 });
 
-test('seven clubs offer distinct strengths and keep their uniform identity in every role',()=>{
-  assert.equal(TEAM_ROSTERS.length,7);
-  assert.equal(TEAM_ROSTERS.reduce((n,t)=>n+t.lineup.length+t.bench.length+t.pitchers.length,0),140);
+test('twelve clubs offer distinct strengths and keep their uniform identity in every role',()=>{
+  assert.equal(TEAM_ROSTERS.length,12);
+  assert.equal(TEAM_ROSTERS.reduce((n,t)=>n+t.lineup.length+t.bench.length+t.pitchers.length,0),240);
+  assert.deepEqual(TEAM_ROSTERS.slice(0,7).map(t=>t.id),['harbor','foundry','backyard','queens','rivets','seals','outlaws']);
   const average=(team,rating)=>getRoster(0,{team}).lineup.reduce((n,p)=>n+p[rating],0)/9;
   assert(average('seals','speed')>average('rivets','speed')+.7);
   assert(average('outlaws','power')>average('seals','power')+.12);
   assert(average('rivets','fielding')>average('outlaws','fielding')+.05);
   assert(average('queens','contact')>average('outlaws','contact')+.06);
   assert(getRoster(0,{team:'queens'}).pitchers[0].control>getRoster(0,{team:'outlaws'}).pitchers[0].control);
+  assert(average('evergreens','fielding')>average('firebirds','fielding')+.07);
+  assert(average('firebirds','power')>average('voyageurs','power')+.14);
+  assert(average('tides','speed')>average('motors','speed')+.7);
+  assert(average('motors','arm')>average('tides','arm')+.10);
+  assert(average('voyageurs','contact')>average('firebirds','contact')+.1);
+  assert(getRoster(0,{team:'voyageurs'}).pitchers[0].control>getRoster(0,{team:'motors'}).pitchers[0].control);
+  assert(getRoster(0,{team:'voyageurs'}).pitchers[0].stamina<getRoster(0,{team:'motors'}).pitchers[0].stamina);
   const uniforms=new Set();
   for(const club of TEAM_ROSTERS){
     const style=clubStyle(club.id);uniforms.add(`${style.cap}/${style.jersey}/${style.trim}`);
@@ -55,7 +63,7 @@ test('seven clubs offer distinct strengths and keep their uniform identity in ev
       assert.equal(playerUniformName({id:'runner-4',playerId:player.id},false),expected);
     }
   }
-  assert.equal(uniforms.size,7);
+  assert.equal(uniforms.size,12);
 });
 
 test('substituting a Backyard reserve keeps the slot and its new identity across roster reads', () => {

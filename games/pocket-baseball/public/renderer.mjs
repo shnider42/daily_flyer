@@ -1,13 +1,13 @@
 import * as THREE from './vendor/three.module.js';
-import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.12.0';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.12.0';
-import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher, playerUniformName } from './rosters.mjs?v=0.12.0';
-import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.12.0';
-import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.12.0';
-import { getParkScenery } from './park-scenery.mjs?v=0.12.0';
-import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.12.0';
-import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.12.0';
-import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.12.0';
+import { BASES, STEP, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, MOUND_RULES, FIGHT_ACTIONS, inStrikeZone } from './engine.mjs?v=0.13.0';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.13.0';
+import { DELIVERIES, getRoster, getBatter, getBatterHand, getPitcher, playerUniformName } from './rosters.mjs?v=0.13.0';
+import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.13.0';
+import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.13.0';
+import { getParkScenery } from './park-scenery.mjs?v=0.13.0';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.13.0';
+import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.13.0';
+import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.13.0';
 
 // The simulation uses +x toward first base. Mirror x in the view so first base
 // appears on the right from behind home, without changing authoritative state.
@@ -151,18 +151,39 @@ function sampleBrawlMotion(state, actor, base) {
 function mirrorMotion(p) {
   for (const joint of ['Hip', 'Knee', 'Arm', 'Elbow']) [p[`left${joint}`], p[`right${joint}`]] = [p[`right${joint}`], p[`left${joint}`]];
   [p.leftSpread, p.rightSpread] = [-p.rightSpread, -p.leftSpread];
+  [p.leftLegOut, p.rightLegOut] = [-p.rightLegOut, -p.leftLegOut];
+  [p.leftLegTurn, p.rightLegTurn] = [-p.rightLegTurn, -p.leftLegTurn];
   for (const key of ['hipX', 'roll', 'twist', 'head']) p[key] = -p[key];
   p.bat = [p.bat[0], -p.bat[1], -p.bat[2]];
   return p;
 }
 
+// Ease into and out of release alignment. At release the hand still meets the
+// authoritative ball exactly; outside that instant it follows the full arm arc.
+export function releaseHandBlend(age) {
+  return smooth((age + .15) / .12) * (1 - smooth((age - .025) / .115));
+}
+
+const PITCHER_SET = Object.freeze({ hipY: -.025, hipX: 0, hipZ: 0, lean: .025, roll: 0,
+  twist: -.06, head: .025, headPitch: .015, leftHip: -.06, rightHip: .07,
+  leftKnee: .17, rightKnee: .16, leftArm: -.76, rightArm: -.74,
+  leftElbow: -1.55, rightElbow: -1.55, leftSpread: -.33, rightSpread: .33 });
+const PITCHER_SET_KEYS = Object.keys(PITCHER_SET);
+function blendPitcherSet(p, weight, breath) {
+  for (const key of PITCHER_SET_KEYS) p[key] = mix(p[key], PITCHER_SET[key] + (key === 'hipY' ? breath * .006 : 0), weight);
+}
+
 // Both renderers sample the same joint poses. These are presentation values;
 // they never move a runner, change a throw, or influence a collision result.
-export function samplePlayerMotion(state, role, { moving = false, actor = {}, index = 0 } = {}) {
+export function samplePlayerMotion(state, role, { moving = false, actor = {}, index = 0, facing } = {}) {
   const time = state?.time || 0, phase = state?.phase || 'ready', pitch = state?.pitch, play = state?.play;
-  const breath = Math.sin(time * 2.4 + index * .63);
-  const p = { hipY: breath * .008, hipX: 0, hipZ: 0, roll: 0, lean: 0, twist: 0, head: 0, stride: 0,
+  // A roster identity, not a renderer's iteration order, sets the gait phase.
+  // Replays and both pictures therefore give the same person the same motion.
+  const identity = Number.isFinite(actor.number) ? actor.number : index;
+  const breath = Math.sin(time * 2.4 + identity * .63);
+  const p = { hipY: breath * .008, hipX: 0, hipZ: 0, roll: 0, lean: 0, twist: 0, head: 0, headPitch: 0, stride: 0,
     leftHip: .08, rightHip: .08, leftKnee: .12, rightKnee: .12,
+    leftLegOut: .035, rightLegOut: -.035, leftLegTurn: 0, rightLegTurn: 0,
     leftArm: -.12, rightArm: -.12, leftElbow: -.16, rightElbow: -.16,
     leftSpread: .08, rightSpread: -.08, bat: [-.25, 0, -.32], batVisible: role === 'batter',
     batHeight: .42, batReach: .27, batTopGrip: .145, slide: 0 };
@@ -170,7 +191,7 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
   if (moving) {
     const observed=Number.isFinite(actor.prevX)&&Number.isFinite(actor.prevZ)
       ? Math.hypot(actor.x-actor.prevX,actor.z-actor.prevZ)/STEP : actor.speed||6.8;
-    const effort=clamp(observed/7.6,.08,1),cycle=Math.sin(time*15+index*.73),opposite=-cycle;
+    const effort=clamp(observed/7.6,.08,1),beat=time*15*(1+(1-(actor.appearance?.height||1))*.24)+identity*.73,cycle=Math.sin(beat),opposite=-cycle;
     // The feet gather beneath the hips before the next drive. A player taking
     // a short adjustment step no longer uses the same stride as a full sprint.
     p.hipY = -.025+Math.abs(cycle)*.061*effort;p.hipX=cycle*.018*effort;p.roll=cycle*.027*effort;
@@ -179,14 +200,31 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     p.leftKnee=.18+Math.max(0,-cycle)*(.35+.90*effort);p.rightKnee=.18+Math.max(0,-opposite)*(.35+.90*effort);
     p.leftArm=-.15-cycle*(.18+.52*effort);p.rightArm=-.15+cycle*(.18+.52*effort);
     p.leftElbow=-.75-.32*effort-Math.max(0,cycle)*.20;p.rightElbow=-.75-.32*effort-Math.max(0,-cycle)*.20;
-    p.twist=-cycle*.13*effort;p.head=cycle*.06*effort;p.hipZ=Math.cos(time*30+index*1.46)*.018*effort;
+    p.twist=-cycle*.13*effort;p.head=cycle*.06*effort;p.hipZ=Math.cos(beat*2)*.018*effort;
+    p.headPitch=-p.lean*.65;
+    p.leftLegOut=.035+.025*effort;p.rightLegOut=-p.leftLegOut;
+    p.leftLegTurn=cycle*.06*effort;p.rightLegTurn=-cycle*.06*effort;
+    // Near a bag, shorten the stride and bank the torso into the next leg of
+    // the route. The authoritative runner still touches exactly the same bag.
+    if(role==='runner' && !actor.retired && Number.isFinite(actor.pathPosition)) {
+      const bag=Math.round(actor.pathPosition),rounding=bag>=1&&bag<=3&&actor.targetBase>bag;
+      const gather=rounding?1-smooth(Math.abs(actor.pathPosition-bag)/.12):0;
+      p.roll-=.14*gather*effort;p.hipY-=.035*gather;p.head+=.18*gather;
+      p.leftHip*=1-.18*gather;p.rightHip*=1-.18*gather;p.stride*=1-.18*gather;
+    }
   } else if (role === 'fielder') {
     const ready=phase==='pitch'||phase==='windup'||phase==='live';
-    p.hipY=ready?-.09:-.035;p.lean=ready?.13:.035;p.leftHip=p.rightHip=ready?-.19:-.08;
+    const shift=Math.sin(time*1.55+identity*.79),anticipate=phase==='windup'&&pitch?smooth((time-pitch.releaseAt+.24)/.20):0;
+    p.hipY=(ready?-.09:-.035)+breath*.008-anticipate*.025;p.lean=(ready?.13:.035)+breath*.008;p.leftHip=p.rightHip=ready?-.19:-.08;
     p.leftKnee=p.rightKnee=ready?.36:.20;p.leftElbow=ready?-.72:-.42;p.rightElbow=ready?-.58:-.30;
     p.leftArm=ready?-.23:-.08;p.rightArm=ready?-.18:-.08;
+    p.hipX=shift*(ready?.010:.027);p.roll=-shift*.015;
+    p.leftLegOut=ready?.09:.045;p.rightLegOut=-p.leftLegOut;
+    p.leftKnee+=anticipate*.05;p.rightKnee+=anticipate*.05;
+    p.headPitch=-p.lean*.45;
   }
-  if (role === 'pitcher' && pitch && ['windup', 'pitch'].includes(phase)) {
+  if (role === 'pitcher' && !moving && !play && ['ready','windup','pitch','result'].includes(phase)) blendPitcherSet(p,1,breath);
+  if (role === 'pitcher' && pitch && (['windup', 'pitch'].includes(phase) || phase==='result'&&!play)) {
     const release = time - pitch.releaseAt, delivery = pitch.delivery || 'classic';
     const duration = pitch.windupDuration || DELIVERIES[delivery]?.duration || .65;
     const highKick = delivery === 'highKick', compact = delivery === 'compact', sidearm = delivery === 'sidearm', submarine = delivery === 'submarine';
@@ -208,23 +246,25 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
         p.hipY -= drive * (submarine ? .18 : .035); p.rightKnee += drive * (submarine ? .34 : .10);
         if (submarine) p.hipZ = -.05 * drive;
       }
-    } else if (release < .78) {
-      const u = smooth(release / (compact ? .27 : .37)), recover = smooth((release - (compact ? .27 : .37)) / .41);
-      p.rightArm = mix(-2.60 + u * 3.25, -.12, recover); p.rightElbow = mix(-.50 + u * .30, -.16, recover);
-      p.leftArm = mix(-.65, -.12, recover); p.leftElbow = -.75 * (1 - recover);
-      p.lean = Math.sin(u * Math.PI / 2) * .48 * (1 - recover); p.twist = .38 * (1 - recover);
-      p.rightHip = .65 * Math.sin(u * Math.PI) * (1 - recover); p.rightKnee = .65 * (1 - recover) + .12;
-      p.leftHip = -.18 - .12 * Math.sin(u * Math.PI); p.leftKnee = .30 + .12 * Math.sin(u * Math.PI); p.hipY = -.045 * (1 - recover);
-      p.roll = -.075 * Math.sin(u * Math.PI) * (1 - recover); p.head = -.13 * (1 - recover);
-      p.leftSpread = .08 + .18 * Math.sin(u * Math.PI) * (1 - recover);
-      if (highKick) { p.hipY += .17 * (1 - recover); p.hipZ = .12 * (1 - recover); }
-      if (sidearm || submarine) {
-        p.rightArm = mix((submarine ? .18 : -1.10) + u * 1.25, -.12, recover);
-        p.rightSpread = mix((submarine ? -1.20 : -1.48) + u * 1.35, -.08, recover);
-        p.twist = (.12 + u * .72) * (1 - recover); p.lean = (submarine ? .95 - u * .28 : .21 + u * .17) * (1 - recover);
-        p.hipY = -(submarine ? .225 : .075) * (1 - recover);
-        if (submarine) p.hipZ = -.05 * (1 - recover);
-      }
+      p.headPitch=-p.lean*.50;p.head=0;
+      // Gather from the set before separating the hands; no first-frame snap.
+      blendPitcherSet(p,1-smooth(u/.20),breath);
+    } else if (release < 1.0) {
+      const u = smooth(release / (compact ? .27 : .37)), recover = smooth((release - (compact ? .27 : .37)) / .55);
+      // Every value at u=0 matches the final windup pose. The rear leg then
+      // swings through as the glove tucks and the throwing arm crosses the body.
+      p.rightArm=(submarine?.18:sidearm?-1.10:-2.60)+u*(sidearm||submarine?1.25:3.25);
+      p.rightElbow=(sidearm||submarine?-.22:-.50)+u*.30;
+      p.rightSpread=(submarine?-1.20:sidearm?-1.48:-.60)+u*(sidearm||submarine?1.35:.70);
+      p.leftArm=-.70+u*.45;p.leftElbow=-.90-u*.20;p.leftSpread=-.33;
+      p.lean=(submarine?.95:sidearm?.21:.23)+u*(submarine?-.28:sidearm?.17:.25);
+      p.twist=u*(sidearm||submarine?.72:.46);
+      p.rightHip=.10+Math.sin(u*Math.PI)*.65;p.rightKnee=.16+(submarine?.34:sidearm?.10:0)+Math.sin(u*Math.PI)*.62;
+      p.leftHip=-liftHeight*.52+u*(liftHeight*.52-.25);p.leftKnee=.22+Math.sin(u*Math.PI)*.12;
+      p.hipY=-.035+(highKick?.17:compact?-.035:submarine?-.18:sidearm?-.035:0)-Math.sin(u*Math.PI)*.025;
+      p.hipZ=(highKick?.12:submarine?-.05:0)+Math.sin(u*Math.PI)*.045;
+      p.roll=-.075*Math.sin(u*Math.PI);p.head=-u*.13;p.headPitch=-p.lean*.50;
+      blendPitcherSet(p,recover,breath);
     }
   }
   if (role === 'pitcher' && phase === 'result' && state?.result?.kind === 'strikeout') {
@@ -236,6 +276,7 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     p.hipY = -.045; p.leftHip = -.16; p.rightHip = .12; p.leftKnee = .28; p.rightKnee = .22;
     p.leftArm = -1.05; p.rightArm = -1.42; p.leftElbow = -1.28; p.rightElbow = -1.38;
     p.leftSpread = -.10; p.rightSpread = .12; p.twist = -.17; p.head = -.22;
+    p.leftLegOut=.045;p.rightLegOut=-.045;
     p.bat = [-.25 + breath * .035, Math.sin(time * 3.6) * .025, -.32];
     const age = state?.swing ? time - state.swing.time : -1;
     if (state?.swing?.bunt && age >= 0 && age < .72) {
@@ -263,6 +304,13 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
       p.hipX = (-.055-.055*Math.sin(u*Math.PI))*(1-recover); p.roll = -.045 * (1 - recover);
       p.hipZ = .065 * Math.sin(u * Math.PI) * (1 - recover); p.leftKnee = .19 + recover * .09;
       p.hipY += .025 * Math.sin(u * Math.PI); p.leftHip -= .07 * Math.sin(u * Math.PI);
+      // A power swing keeps its stronger finish without changing the impact
+      // frame. The back heel/pelvis turns through while the front leg braces.
+      const finish=Math.sin(u*Math.PI)*(1-recover),power=state.swing.power?1:0;
+      p.twist+=finish*power*.18;p.lean+=finish*power*.035;
+      p.rightLegTurn=.34*finish;p.leftLegTurn=-.08*finish;
+      p.rightLegOut-=.055*finish;p.hipY-=.025*finish*power;
+      p.headPitch=-.05*finish;
     } else if (pitch && ['windup', 'pitch'].includes(phase)) {
       const load = clamp((time - (pitch.releaseAt - .4)) / .6, 0, 1);
       const coil = Math.sin(load * Math.PI);
@@ -309,6 +357,14 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
         p.leftHip = p.rightHip = mix(-1.85, -1.05, receive);
         p.leftKnee = p.rightKnee = mix(1.85, 1.18, receive);
         p.lean = mix(.14, .04, receive);
+      } else if(state.ball.visible) {
+        const receive=smooth((4-state.ball.z)/3.4),low=smooth((.67-state.ball.y)/.45);
+        // Follow an actual low pitch down into a block, or shift the mitt and
+        // shoulders across the plate. No intended pitch target is consulted.
+        p.hipX=-clamp(state.ball.x,-.9,.9)*.12*receive;
+        p.hipY-=.07*low*receive;p.lean+=.16*low*receive;
+        p.leftLegOut=.15+.10*low*receive;p.rightLegOut=-p.leftLegOut;
+        p.headPitch=clamp((.9-state.ball.y)*.20,-.16,.20)*receive;
       }
     }
     if (phase === 'result' && !play) {
@@ -334,13 +390,33 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
   if (role === 'runner' && !moving && (actor.leadDistance > .1 || actor.stealQueued || actor.tagQueued)) {
     p.hipY = -.16; p.lean = .20; p.leftHip = p.rightHip = -.35; p.leftKnee = p.rightKnee = .65;
     p.leftArm = -.43; p.rightArm = -.40; p.leftElbow = p.rightElbow = -.8; p.head = -.18;
+    const rock=Math.sin(time*3.3+identity*.73);
+    p.hipX=rock*.025;p.hipY+=Math.abs(rock)*.012;p.leftLegOut=.11;p.rightLegOut=-.11;
+    p.leftKnee+=rock*.025;p.rightKnee-=rock*.025;p.headPitch=-.10;
   }
   if (!['batter','runner','umpire'].includes(role) && phase === 'live' && play?.stage === 'flight' && state?.ball?.visible) {
     const ball = state.ball, reach = clamp(1 - Math.hypot((actor.x||0)-ball.x,(actor.z||0)-ball.z)/2.1,0,1);
     if (reach > 0) {
-      if (ball.y < .8) { p.hipY -= reach*.19; p.lean += reach*.27; p.leftArm = mix(p.leftArm,-.72,reach); p.leftElbow = mix(p.leftElbow,-.25,reach); p.leftKnee += reach*.22; p.rightKnee += reach*.22; }
-      else { p.leftArm = mix(p.leftArm,-1.85,reach); p.leftElbow = mix(p.leftElbow,-.50,reach); p.head = -.08; }
+      if (ball.y < .8) {
+        p.hipY -= reach*.19; p.lean += reach*.27; p.leftArm = mix(p.leftArm,-.72,reach); p.leftElbow = mix(p.leftElbow,-.25,reach);
+        p.leftKnee += reach*.32; p.rightKnee += reach*.15;p.leftLegOut+=reach*.08;p.rightLegOut-=reach*.08;
+        p.rightArm=mix(p.rightArm,-.68,reach*.8);p.rightElbow=mix(p.rightElbow,-.28,reach*.8);
+      } else {
+        const high=clamp((ball.y-1.25)/1.1,0,1);
+        p.leftArm = mix(p.leftArm,-1.75-high*1.06,reach); p.leftElbow = mix(p.leftElbow,-.62+high*.43,reach);
+        p.leftSpread=mix(p.leftSpread,-.17,reach);p.rightArm=mix(p.rightArm,-.85,reach*.65);
+        p.lean-=reach*high*.11;p.leftKnee+=reach*.10;
+      }
     }
+  }
+  if (!['batter','umpire'].includes(role) && phase==='live' && state?.ball?.visible && Number.isFinite(actor.x) && Number.isFinite(actor.z) && !actor.retired) {
+    const ball=state.ball,dx=actor.x-ball.x,dz=ball.z-actor.z,range=Math.hypot(dx,dz);
+    const movingX=actor.x-(actor.prevX??actor.x),movingZ=actor.z-(actor.prevZ??actor.z);
+    const bodyFacing=Number.isFinite(facing)?facing:moving?Math.atan2(-movingX,movingZ):Math.atan2(actor.x,-actor.z);
+    const look=Math.atan2(Math.sin(Math.atan2(dx,dz)-bodyFacing),Math.cos(Math.atan2(dx,dz)-bodyFacing));
+    const lookWeight=role==='runner'?.45:.82,handSign=presentationHand(state,role,actor)==='L'&&role!=='runner'?-1:1;
+    p.head=mix(p.head,clamp(look,-.68,.68)*handSign-p.twist,lookWeight);
+    p.headPitch=clamp(-Math.atan2(ball.y-1.60,Math.max(1,range))-p.lean*.60,-.56,.30);
   }
   if (!moving && !['batter','runner','umpire'].includes(role) && play?.stage === 'throw' && actor.id === play.receiver) {
     const receive = smooth((play.throw?.elapsed || 0) / Math.max(.001, play.throw?.duration || 1));
@@ -355,6 +431,8 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     p.leftHip=mix(p.leftHip,-.16,drop);p.rightHip=mix(p.rightHip,-.55,drop);
     p.leftKnee=mix(p.leftKnee,.06,drop);p.rightKnee=mix(p.rightKnee,1.25,drop);
     p.leftArm=mix(p.leftArm,.55,drop);p.rightArm=mix(p.rightArm,.65,drop);p.leftElbow=mix(p.leftElbow,-.6,drop);p.rightElbow=mix(p.rightElbow,-.6,drop);
+    p.leftLegOut=mix(p.leftLegOut,.035,drop);p.rightLegOut=mix(p.rightLegOut,-.09,drop);
+    p.leftLegTurn=mix(p.leftLegTurn,0,drop);p.rightLegTurn=mix(p.rightLegTurn,-.16,drop);p.headPitch=mix(p.headPitch,.32,drop);
   }
   if (role === 'runner' && actor.retired && !moving && !actor.retiredSlide) {
     const react=Math.sin(clamp(actor.retiredAge/.8,0,1)*Math.PI);
@@ -368,18 +446,25 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
     p.leftElbow = p.rightElbow = stop ? -.35 : -.7;
   }
   // Presentation follows actual possession actions, including a missed scoop.
-  const actionAge=time-(actor.actionStartedAt ?? -100), actionLive=time<(actor.actionUntil ?? -1);
+  const actionAge=time-(actor.actionStartedAt ?? -100), actionLive=actionAge>=0&&time<(actor.actionUntil ?? -1);
   if(actionLive && !['batter','runner','umpire'].includes(role)) {
-    const duration=Math.max(.12,(actor.actionUntil||time)-(actor.actionStartedAt||time)),u=clamp(actionAge/duration,0,1),pulse=Math.sin(u*Math.PI);
+    const duration=Math.max(.12,(actor.actionUntil??time)-(actor.actionStartedAt??time)),u=clamp(actionAge/duration,0,1),pulse=Math.sin(u*Math.PI);
     if(actor.action==='pickup'||actor.action==='bobble') {
       p.hipY-=.18*pulse;p.lean+=.38*pulse;p.leftKnee+=.40*pulse;p.rightKnee+=.32*pulse;
       p.leftArm=mix(p.leftArm,-.50,pulse);p.leftElbow=mix(p.leftElbow,-.18,pulse);
       p.rightArm=mix(p.rightArm,-.70,pulse);
-      if(actor.action==='bobble'){p.twist+=Math.sin(u*TAU)*.20;p.head=-.20;p.rightSpread+=pulse*.25;}
+      if(actor.action==='bobble'){p.twist+=Math.sin(u*TAU)*.20;p.head=mix(p.head,-.20,pulse);p.rightSpread+=pulse*.25;}
     } else if(actor.action==='receive') {
-      p.leftArm=mix(-1.65,-1.0,u);p.leftElbow=mix(-.35,-1.1,u);p.lean=.10;p.twist=-.08*pulse;
+      const secure=smooth(u),give=Math.sin(Math.min(1,u*2)*Math.PI),weight=1-smooth((u-.65)/.35);
+      p.leftArm=mix(p.leftArm,mix(-1.65,-.90,secure),weight);p.leftElbow=mix(p.leftElbow,mix(-.35,-1.45,secure),weight);
+      p.lean=mix(p.lean,.10-.055*give,weight);p.twist=mix(p.twist,-.12*pulse,weight);
+      p.rightArm=mix(p.rightArm,-.82,secure*weight);p.rightElbow=mix(p.rightElbow,-1.45,secure*weight);
+      p.leftSpread=mix(p.leftSpread,-.19,secure*weight);p.rightSpread=mix(p.rightSpread,.19,secure*weight);
+      p.hipZ-=.045*give;p.leftKnee+=.09*pulse;p.rightKnee+=.06*pulse;
     } else if(actor.action==='tag') {
-      p.hipY-=.24*pulse;p.lean=.48*pulse;p.leftArm=-.72;p.leftElbow=-.12;p.leftSpread=-.28*pulse;p.leftKnee+=.42*pulse;p.rightKnee+=.25*pulse;
+      const weight=smooth(u/.12)*(1-smooth((u-.75)/.25));
+      p.hipY-=.24*pulse;p.lean=mix(p.lean,.48*pulse,weight);p.leftArm=mix(p.leftArm,-.72,weight);p.leftElbow=mix(p.leftElbow,-.12,weight);p.leftSpread=mix(p.leftSpread,-.28*pulse,weight);p.leftKnee+=.42*pulse;p.rightKnee+=.25*pulse;
+      p.rightArm=mix(p.rightArm,-.84,weight);p.rightElbow=mix(p.rightElbow,-1.48,weight);p.hipX-=.035*pulse;p.leftLegOut+=.08*pulse;
     }
   }
   // Only detached presentation actors receive this flag. A home-run state on
@@ -407,6 +492,7 @@ export function samplePlayerMotion(state, role, { moving = false, actor = {}, in
   if(actor.appearance?.wheelchair || (role==='pitcher' && pitch?.delivery==='seated')) {
     p.hipY=-.35;p.leftHip=p.rightHip=-Math.PI/2;p.leftKnee=p.rightKnee=Math.PI/2;
     p.roll*=.18;p.stride=0;p.lean=clamp(p.lean,-.12,.30);
+    p.leftLegOut=.035;p.rightLegOut=-.035;p.leftLegTurn=p.rightLegTurn=0;
     if(moving){const push=Math.sin(time*8);p.leftArm=p.rightArm=.20+push*.38;p.leftElbow=p.rightElbow=-.45-push*.25;p.twist=0;}
   }
   return presentationHand(state, role, actor) === 'L' && role !== 'runner' ? mirrorMotion(p) : p;
@@ -1644,10 +1730,10 @@ export class BallparkRenderer {
 
   pose(model, x, z, state, { moving = false, facing = model.facing || 0, role = model.role, actor = {}, index = 0 } = {}) {
     model.group.position.set(x, 0, z); model.group.rotation.y = facing; model.facing = facing;
-    const p = samplePlayerMotion(state, role, { moving, actor, index });
+    const p = samplePlayerMotion(state, role, { moving, actor, index, facing });
     model.body.position.set(p.hipX || 0, (.93 + p.hipY)*(model.appearance?.height||1), p.hipZ || 0); model.body.rotation.set(p.lean, 0, p.roll || 0);
-    model.torso.rotation.set(0, p.twist, 0); model.head.rotation.y = p.head;
-    model.leftLeg.rotation.set(p.leftHip, 0, .035); model.rightLeg.rotation.set(p.rightHip, 0, -.035);
+    model.torso.rotation.set(0, p.twist, 0); model.head.rotation.set(p.headPitch || 0, p.head, 0);
+    model.leftLeg.rotation.set(p.leftHip, p.leftLegTurn || 0, p.leftLegOut); model.rightLeg.rotation.set(p.rightHip, p.rightLegTurn || 0, p.rightLegOut);
     model.leftShin.rotation.x = p.leftKnee; model.rightShin.rotation.x = p.rightKnee;
     model.leftArm.rotation.set(p.leftArm, 0, p.leftSpread); model.rightArm.rotation.set(p.rightArm, 0, p.rightSpread);
     model.leftForearm.rotation.x = p.leftElbow; model.rightForearm.rotation.x = p.rightElbow;
@@ -1664,17 +1750,22 @@ export class BallparkRenderer {
     model.lastX = x; model.lastZ = z; return p;
   }
 
-  reachHand(model, side, target) {
+  reachHand(model, side, target, weight = 1) {
+    if(weight<=0)return;
     model.group.updateMatrixWorld(true);
+    // Scratch vectors are shared by sequential IK calls. Do not allocate seven
+    // vectors per hand, per frame while the batter and pitcher are close up.
+    const ik=this.armIK ||= {target:V(),local:V(),direction:V(),plane:V(),elbow:V(),end:V(),down:V(0,-1,0)};
     const arm = model[`${side}Arm`], forearm = model[`${side}Forearm`];
-    const local = model.torso.worldToLocal(target.clone()).sub(arm.position), distance = clamp(local.length(), .04, .572);
-    const direction = local.normalize(), plane = V(side === 'right' ? -1 : 1, .15, -.25);
+    if(weight<1)model[`${side}Hand`].getWorldPosition(ik.target).lerp(target,weight);else ik.target.copy(target);
+    const local = model.torso.worldToLocal(ik.local.copy(ik.target)).sub(arm.position), distance = clamp(local.length(), .04, .572);
+    const direction = ik.direction.copy(local).normalize(), plane = ik.plane.set(side === 'right' ? -1 : 1, .15, -.25);
     plane.addScaledVector(direction, -plane.dot(direction)).normalize();
     const cos = clamp((.29 * .29 + distance * distance - .285 * .285) / (2 * .29 * distance), -1, 1);
-    const elbow = direction.clone().multiplyScalar(.29 * cos).addScaledVector(plane, .29 * Math.sqrt(Math.max(0, 1 - cos * cos)));
-    arm.quaternion.setFromUnitVectors(V(0, -1, 0), elbow.normalize()); arm.updateMatrixWorld(true);
-    const end = arm.worldToLocal(target.clone()).sub(forearm.position).normalize();
-    forearm.quaternion.setFromUnitVectors(V(0, -1, 0), end);
+    const elbow = ik.elbow.copy(direction).multiplyScalar(.29 * cos).addScaledVector(plane, .29 * Math.sqrt(Math.max(0, 1 - cos * cos)));
+    arm.quaternion.setFromUnitVectors(ik.down, elbow.normalize()); arm.updateMatrixWorld(true);
+    const end = arm.worldToLocal(ik.end.copy(ik.target)).sub(forearm.position).normalize();
+    forearm.quaternion.setFromUnitVectors(ik.down, end);
     model.group.updateMatrixWorld(true);
   }
 
@@ -1782,9 +1873,9 @@ export class BallparkRenderer {
       model.group.visible = true;
       model.heldBall.visible = pitcher && !fielding && ['ready', 'windup'].includes(phase);
       const release = state?.pitch ? t - state.pitch.releaseAt : -100;
-      if (pitcher && !fielding && !brawl && release > -.065 && release < .035) {
+      if (pitcher && !fielding && !brawl && release > -.15 && release < .14) {
         const start = state.pitch.start;
-        this.reachHand(model, hand === 'L' ? 'left' : 'right', V(-start.x, start.y, start.z));
+        this.reachHand(model, hand === 'L' ? 'left' : 'right', V(-start.x, start.y, start.z),releaseHandBlend(release));
       }
       if (source && throwData?.kind !== 'carry' && state?.play?.stage === 'throw' && t - (throwData?.startedAt ?? t) < .05) {
         const from = throwData?.from;

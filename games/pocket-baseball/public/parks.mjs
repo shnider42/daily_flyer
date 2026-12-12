@@ -89,6 +89,12 @@ const sheaSegments = (() => {
 const pncSegments = outline([[-45,325,6],[-24,389,6],[-11,410,10],[0,399,10],[15,385,21],[26,375,21],[45,320,21]], 'pnc');
 const oracleSegments = outline([[-45,339,8],[-28,354,8],[-11,399,8],[0,391,8],[15,415,8],[28,365,24],[45,309,24]], 'oracle');
 
+// Original parks: asymmetric field plans and wall heights are deliberate game
+// designs. They are not replicas of the real clubs' ballparks in these cities.
+const cascadeSegments = outline([[-45,326,8],[-24,378,8],[-8,406,8],[0,408,12],[16,388,12],[33,350,16],[45,318,16]], 'cascade');
+const mesaSegments = outline([[-45,338,12],[-26,382,12],[-9,410,8],[0,402,8],[20,360,6],[45,315,6]], 'mesa');
+const tidewaterSegments = outline([[-45,330,8],[-27,382,8],[-13,418,12],[0,400,12],[22,370,6],[45,322,6]], 'tidewater');
+
 const stadium = (values, board) => Object.freeze({
   openOutfield:true, batterEye:false, ...values,
   rowColors:Object.freeze(values.rowColors),
@@ -168,9 +174,45 @@ export const PARKS = Object.freeze({
     stadium:stadium({seat:'#385e50',deck:'#b79a78',rowColors:['#355a4d','#426653','#365b51'],foulPole:'#dfb542',lights:true},
       {x:-14,y:21,z:146,width:40,height:18}),
   }),
+  cascade: Object.freeze({
+    id:'cascade', label:'Cascade Field', shortName:'CASCADE FIELD', style:'cascade', original:true,
+    city:'Seattle', homeClubId:'evergreens', lighting:'COOL EVENING',
+    description:'Cedar decks, open steel canopies, an evergreen grove, a rail viaduct, and a snow-capped mountain horizon.',
+    character:'Deep center and a 16-foot right-field wall reward gap contact and make low drives rebound.',
+    landmarks:Object.freeze(['Cedar pavilion','Evergreen grove','Rail viaduct','Cascade ridge']),
+    dimensionSummary:'LF 326 · LC 406 · CF 408 · RC 388 · RF 318 ft', maxRadius:408 * FEET_TO_METRES,
+    dimensions:Object.freeze([anchor('Left field',326,-45),anchor('Left-center',406,-8),anchor('Center field',408,0),anchor('Right-center',388,16),anchor('Right field',318,45)]),
+    palette:Object.freeze({grass:'#416e53',stripe:'#507c5e',dirt:'#a98764',wall:'#274f49',sky:'#607c96',horizon:'#b6c3bd'}),
+    stadium:stadium({seat:'#28594f',deck:'#868e80',rowColors:['#315c50','#426b5a','#547461'],foulPole:'#d6b956',lights:true},
+      {x:-44,y:22,z:147,width:34,height:16}),
+  }),
+  mesa: Object.freeze({
+    id:'mesa', label:'Mesa Grounds', shortName:'MESA GROUNDS', style:'mesa', original:true,
+    city:'Phoenix', homeClubId:'firebirds', lighting:'DESERT SUNSET',
+    description:'Sandstone terraces, copper shade roofs, a sunburst scoreboard, desert gardens, and layered canyon ridges.',
+    character:'The low 315-foot right-field porch contrasts with a 410-foot left-center notch and taller left wall.',
+    landmarks:Object.freeze(['Sandstone terrace','Copper sun canopy','Desert garden','Canyon ridge']),
+    dimensionSummary:'LF 338 · LC notch 410 · CF 402 · RC 360 · RF 315 ft', maxRadius:410 * FEET_TO_METRES,
+    dimensions:Object.freeze([anchor('Left field',338,-45),anchor('Left-center notch',410,-9),anchor('Center field',402,0),anchor('Right-center',360,20),anchor('Right field',315,45)]),
+    palette:Object.freeze({grass:'#5a7843',stripe:'#68864c',dirt:'#be8659',wall:'#744d43',sky:'#886a81',horizon:'#efbd88'}),
+    stadium:stadium({seat:'#705547',deck:'#c49d76',rowColors:['#704f48','#98704f','#b18a5c'],foulPole:'#e7c56a',lights:true},
+      {x:41,y:19,z:139,width:35,height:17}),
+  }),
+  tidewater: Object.freeze({
+    id:'tidewater', label:'Tidewater Park', shortName:'TIDEWATER PARK', style:'tidewater', original:true,
+    city:'Miami', homeClubId:'tides', lighting:'COASTAL AFTERNOON',
+    description:'Pastel art-deco pavilions, a turquoise wave terrace, palms, a broad marina, and a white waterfront promenade.',
+    character:'A 418-foot left-center gap rewards speed; lower right-field walls invite liners and corner caroms.',
+    landmarks:Object.freeze(['Wave terrace','Art-deco pavilions','Palm promenade','Marina']),
+    dimensionSummary:'LF 330 · LC 418 · CF 400 · RC 370 · RF 322 ft', maxRadius:418 * FEET_TO_METRES,
+    dimensions:Object.freeze([anchor('Left field',330,-45),anchor('Left-center',418,-13),anchor('Center field',400,0),anchor('Right-center',370,22),anchor('Right field',322,45)]),
+    palette:Object.freeze({grass:'#4a8564',stripe:'#5a946d',dirt:'#c69c73',wall:'#29777b',sky:'#63a6ba',horizon:'#ead6b4'}),
+    stadium:stadium({seat:'#468b91',deck:'#dfd3b9',rowColors:['#3a7d86','#70a5a4','#d3a0a0'],foulPole:'#edc86a',lights:false},
+      {x:44,y:20,z:145,width:42,height:18}),
+  }),
 });
 
-const SEGMENTS = Object.freeze({harbor:harborSegments,fenway:fenwaySegments,wrigley:wrigleySegments,maple:mapleSegments,sandlot:sandlotSegments,schoolyard:schoolyardSegments,shea:sheaSegments,pnc:pncSegments,oracle:oracleSegments});
+const SEGMENTS = Object.freeze({harbor:harborSegments,fenway:fenwaySegments,wrigley:wrigleySegments,maple:mapleSegments,sandlot:sandlotSegments,schoolyard:schoolyardSegments,shea:sheaSegments,pnc:pncSegments,oracle:oracleSegments,cascade:cascadeSegments,mesa:mesaSegments,tidewater:tidewaterSegments});
 
 export function resolveParkId(id) {
   const candidate = typeof id === 'object' && id !== null ? id.id : id;

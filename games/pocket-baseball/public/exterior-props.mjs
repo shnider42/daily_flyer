@@ -1,5 +1,5 @@
 /** Permanent exterior solids shared by both pictures and post-fence physics. */
-import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.12.0';
+import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.13.0';
 const frozen = object => Object.freeze(object);
 const PARK_IDS = Object.keys(PARKS);
 
@@ -95,7 +95,41 @@ function makeRealParkExterior(park) {
   return frozen(props);
 }
 
+function makeOriginalStadiumExterior(park) {
+  const props = [], meta = PARKS[park], board = meta.stadium.board;
+  const box = (name, label, kind, x, y, z, width, height, depth, color, restitution = .40, friction = .70) =>
+    props.push(frozen({id:`${park}-${name}`,label,kind,shape:'box',x,y,z,width,height,depth,color,restitution,friction}));
+  const palette = {
+    cascade:{wall:'#806d54',roof:'#3c6157',seat:'#678471',height:7.2,label:'Cedar pavilion'},
+    mesa:{wall:'#c3966c',roof:'#9e674c',seat:'#ae8863',height:8.4,label:'Sandstone pavilion'},
+    tidewater:{wall:'#dcc4b3',roof:'#629d9b',seat:'#79a8a3',height:6.8,label:'Art-deco pavilion'},
+  }[park];
+  box('scoreboard','Scoreboard','scoreboard',board.x,board.y,board.z,board.width,board.height,board.depth,meta.palette.wall,.50,.78);
+  const boardBottom = board.y-board.height/2;
+  for(const side of[-1,1])box(`scoreboard-leg-${side}`,'Scoreboard support','post',board.x+side*board.width*.36,boardBottom/2,board.z,
+    .8,boardBottom,1.2,meta.stadium.deck);
+  // These pavilions and terraces are solid in both pictures and post-fence
+  // flight. Placement clears every wall corner, including asymmetric gaps.
+  for(const [i,angle] of[-.53,.54].entries()) {
+    const p=exteriorPosition(park,angle,13,25,15),h=palette.height;
+    box(`pavilion-${i}`,palette.label,'building',p.x,h/2,p.z,24,h,14,palette.wall,.35,.72);
+    box(`pavilion-roof-${i}`,`${palette.label} roof`,'roof',p.x,h+.23,p.z,25,.46,15,palette.roof,.43,.72);
+    for(let row=0;row<4;row++)box(`pavilion-terrace-${i}-${row}`,'Terrace seats','bleachers',p.x,h+.7+row*.65,p.z+2+row*1.7,
+      20,.48,1.6,palette.seat,.34,.62);
+  }
+  const terrace=exteriorPosition(park,park==='tidewater'?-.27:.20,25,29,15);
+  for(let row=0;row<4;row++) {
+    const h=1.5+row*1.1;
+    box(`outfield-terrace-${row}`,'Outfield terrace','bleachers',terrace.x,h/2,terrace.z-5+row*3.7,28,h,3.7,palette.seat,.34,.62);
+  }
+  const eyeZ=fieldRadius(0,park)+4.8;
+  box('batter-eye','Center-field batter backdrop','backdrop',0,4,eyeZ,17,8,.8,
+    park==='mesa'?'#3d4840':park==='tidewater'?'#204e4d':'#183e35',.32,.70);
+  return frozen(props);
+}
+
 function makeExteriorProps(park) {
+  if(PARKS[park].original&&PARKS[park].stadium)return makeOriginalStadiumExterior(park);
   if(PARKS[park].stadium)return makeRealParkExterior(park);
   const props = [], neighborhood = ['maple', 'sandlot', 'schoolyard'].includes(park);
   const addBox = (id, label, kind, position, y, width, height, depth, color, restitution = .40, friction = .70) =>

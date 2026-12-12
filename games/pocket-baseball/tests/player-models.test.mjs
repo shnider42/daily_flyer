@@ -6,6 +6,7 @@ import { CompatibilityRenderer } from '../public/fallback-renderer.mjs';
 import { BaseballGame, STEP } from '../public/engine.mjs';
 import { presentationCelebration } from '../public/broadcast.mjs';
 import { getRoster } from '../public/rosters.mjs';
+import { DELIVERIES } from '../public/rosters.mjs';
 
 // Geometry/pose checks complement the existing release-point and real-browser
 // image checks. They measure proportions, batching, and behavior, never FPS.
@@ -165,4 +166,64 @@ test('the salute hand reaches the forehead instead of stopping below the chin',(
   const hand=m.rightHand.getWorldPosition(new THREE.Vector3()),forehead=m.head.localToWorld(new THREE.Vector3(-.07,.055,.12));
   assert(hand.distanceTo(forehead)<.16,`salute hand is ${hand.distanceTo(forehead)}m from the brow`);
   assert(hand.y>m.head.getWorldPosition(new THREE.Vector3()).y+.02);
+});
+
+test('each delivery has continuous joints at release and eases back into the set',()=>{
+  for(const delivery of Object.values(DELIVERIES))for(const hand of ['R','L']){
+    const state={time:1,phase:'pitch',pitch:{releaseAt:1,delivery:delivery.id,windupDuration:delivery.duration,hand}},actor={number:21,throws:hand,appearance:{wheelchair:delivery.id==='seated'}};
+    const before=samplePlayerMotion({...state,time:1-1e-7},'pitcher',{actor});
+    const after=samplePlayerMotion({...state,time:1+1e-7},'pitcher',{actor});
+    for(const key of Object.keys(before))if(typeof before[key]==='number')assert(Math.abs(before[key]-after[key])<.00001,`${delivery.id}/${hand} jumps at ${key}`);
+    const recovered=samplePlayerMotion({...state,time:2},'pitcher',{actor});
+    const set=samplePlayerMotion({...state,time:2,phase:'ready',pitch:null},'pitcher',{actor});
+    for(const key of ['hipY','hipZ','lean','twist','leftArm','rightArm','leftKnee','rightKnee'])assert(Math.abs(recovered[key]-set[key])<1e-10,`${delivery.id} did not recover ${key}`);
+  }
+});
+
+test('the same player keeps the same cadence regardless of renderer iteration order or replay seeking',()=>{
+  const actor={id:'LF',number:27,throws:'R',appearance:{height:1.04},x:2,z:30,prevX:2-6.8*STEP,prevZ:30};
+  const state={time:1.13,phase:'live',play:{stage:'flight'},ball:{x:6,y:7,z:34,visible:true}};
+  const before=JSON.stringify([state,actor]),first=samplePlayerMotion(state,'fielder',{actor,moving:true,index:1});
+  assert.deepEqual(first,samplePlayerMotion(state,'fielder',{actor,moving:true,index:8}));
+  samplePlayerMotion({...state,time:5.4},'fielder',{actor,moving:true,index:2});
+  assert.deepEqual(first,samplePlayerMotion(state,'fielder',{actor,moving:true,index:2}));
+  assert.equal(JSON.stringify([state,actor]),before);
+});
+
+test('fielders track visible fly-ball elevation and never read a hidden target',()=>{
+  const actor={id:'CF',number:8,x:0,z:70,prevX:0,prevZ:70,throws:'R'};
+  const state={time:2,phase:'live',play:{stage:'flight'},ball:{x:0,y:8,z:60,visible:true}};
+  const high=samplePlayerMotion(state,'fielder',{actor,facing:Math.PI});
+  const ground=samplePlayerMotion({...state,ball:{...state.ball,y:.2}},'fielder',{actor,facing:Math.PI});
+  assert(high.headPitch<ground.headPitch-.25,'the head should follow a high fly above eye level');
+  const hidden={...state,ball:{...state.ball,visible:false}};
+  assert.deepEqual(samplePlayerMotion(hidden,'fielder',{actor}),samplePlayerMotion({...hidden,pitch:{target:{x:99,y:99,z:99}}},'fielder',{actor}));
+});
+
+test('power swings share the contact frame and use a stronger planted finish',()=>{
+  const actor=getRoster(0).lineup[0],state={phase:'pitch',time:2,swing:{time:2,power:false}};
+  const contact=samplePlayerMotion(state,'batter',{actor});state.swing.power=true;
+  assert.deepEqual(samplePlayerMotion(state,'batter',{actor}),contact);
+  state.time=2.2;const power=samplePlayerMotion(state,'batter',{actor});state.swing.power=false;
+  const normal=samplePlayerMotion(state,'batter',{actor});
+  assert(power.twist>normal.twist+.14);assert(power.hipY<normal.hipY-.02);
+  assert(power.rightLegTurn>.30,'the rear leg should turn through the planted finish');
+});
+
+test('a continuing runner banks around the bag while a runner stopping there keeps a straight stride',()=>{
+  const state={time:1.1,phase:'live'},actor={number:7,x:19.4,z:19.4,prevX:19.4-.04,prevZ:19.4-.04,pathPosition:1,targetBase:2};
+  const corner=samplePlayerMotion(state,'runner',{actor,moving:true});
+  const stopping=samplePlayerMotion(state,'runner',{actor:{...actor,targetBase:1},moving:true});
+  assert(corner.roll<stopping.roll-.10);assert(Math.abs(corner.stride)<Math.abs(stopping.stride));
+});
+
+test('received catches and tags finish smoothly even when their timestamp starts at zero',()=>{
+  for(const action of ['receive','tag']){
+    const actor={id:'SS',number:4,throws:'R',action,actionStartedAt:0,actionUntil:.46};
+    const state={phase:'live',time:.46-1e-7};
+    const before=samplePlayerMotion(state,'fielder',{actor}),after=samplePlayerMotion({...state,time:.46+1e-7},'fielder',{actor});
+    for(const key of ['hipY','hipX','hipZ','lean','twist','leftArm','rightArm','leftElbow','rightElbow','leftSpread','leftKnee','rightKnee'])assert(Math.abs(before[key]-after[key])<.00001,`${action} snapped at ${key}`);
+    const future=samplePlayerMotion({phase:'live',time:-.1},'fielder',{actor});
+    assert.deepEqual(future,samplePlayerMotion({phase:'live',time:-.1},'fielder',{actor:{...actor,action:null}}));
+  }
 });

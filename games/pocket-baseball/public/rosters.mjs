@@ -20,6 +20,11 @@ const CLUB_DEFENSE = {
   rivets: [[.79,.92,.94],[.87,.84,.91],[.58,.89,.91],[.41,.64,.62],[.95,.79,.85],[.88,.88,.91],[.91,.90,.93],[.66,.84,.87],[.69,.93,.95]],
   seals: [[.64,.86,.89],[.77,.84,.93],[.69,.82,.83],[.49,.83,.84],[.81,.77,.82],[.40,.56,.55],[.79,.86,.85],[.50,.82,.88],[.57,.89,.91]],
   outlaws: [[.85,.73,.83],[.92,.68,.85],[.64,.78,.82],[.48,.54,.52],[.97,.70,.80],[.93,.69,.81],[.96,.74,.87],[.75,.62,.76],[.72,.83,.86]],
+  evergreens: [[.72,.88,.91],[.83,.87,.94],[.88,.85,.91],[.58,.86,.85],[.82,.86,.88],[.41,.60,.62],[.86,.88,.89],[.77,.83,.90],[.68,.91,.92]],
+  firebirds: [[.79,.72,.81],[.87,.73,.82],[.69,.79,.83],[.47,.55,.54],[.91,.71,.78],[.86,.73,.79],[.89,.76,.84],[.72,.70,.76],[.69,.82,.84]],
+  tides: [[.70,.81,.86],[.84,.78,.87],[.88,.73,.81],[.55,.78,.79],[.82,.76,.80],[.43,.53,.56],[.86,.78,.85],[.82,.73,.81],[.64,.85,.88]],
+  motors: [[.87,.87,.88],[.94,.79,.87],[.76,.82,.84],[.49,.57,.55],[.98,.82,.85],[.96,.85,.87],[.97,.88,.92],[.91,.77,.81],[.83,.86,.88]],
+  voyageurs: [[.65,.92,.93],[.70,.88,.91],[.75,.86,.86],[.48,.84,.86],[.78,.87,.87],[.40,.57,.60],[.82,.91,.92],[.57,.84,.87],[.62,.93,.94]],
 };
 // These are original clubs. Team colors, styles and ratings are game designs.
 export const CLUB_STYLES = deepFreeze({
@@ -30,6 +35,11 @@ export const CLUB_STYLES = deepFreeze({
   rivets:{shortName:'RIVETS',mark:'P',cap:'#24272a',jersey:'#272b2d',trim:'#e9bd49',pants:'#deded8',uniformStyle:'shoulders',offset:7,description:'Strong gloves, accurate throws, and a heavy-hitting heart of the order.'},
   seals:{shortName:'SEALS',mark:'S',cap:'#153d44',jersey:'#eee2c9',trim:'#dc693b',pants:'#e8dfce',uniformStyle:'chestband',offset:2,description:'The fastest club: gap hitters and rangy outfielders, with less home-run power.'},
   outlaws:{shortName:'OUTLAWS',mark:'A',cap:'#492d49',jersey:'#d6b77a',trim:'#492d49',pants:'#e0d6c0',uniformStyle:'piping',offset:8,description:'Big swings and big outfield arms; command and accuracy take more care.'},
+  evergreens:{shortName:'EVERGREENS',mark:'E',cap:'#153f35',jersey:'#dce5db',trim:'#97bf72',pants:'#dde1d7',uniformStyle:'piping',offset:4,homeParkId:'cascade',description:'Sure outfield gloves and durable, accurate pitching; built for gaps more than home runs.'},
+  firebirds:{shortName:'FIREBIRDS',mark:'P',cap:'#6b2b32',jersey:'#f3d5ab',trim:'#41a6a0',pants:'#e6d6c0',uniformStyle:'shoulders',offset:1,homeParkId:'mesa',description:'Power throughout the order and strong arms; less forgiving contact and uneven gloves.'},
+  tides:{shortName:'TIDES',mark:'M',cap:'#123f50',jersey:'#e26d76',trim:'#82ddd3',pants:'#e4eae7',uniformStyle:'chestband',offset:6,homeParkId:'tidewater',description:'Quick baserunners, lively outfield arms and versatile bats; throwing accuracy takes care.'},
+  motors:{shortName:'MOTORS',mark:'D',cap:'#142942',jersey:'#263d59',trim:'#ef8a3c',pants:'#d0d5d8',uniformStyle:'pinstripes',offset:0,description:'The strongest defensive arms, power in the middle and deep pitching stamina; slower on the bases.'},
+  voyageurs:{shortName:'VOYAGEURS',mark:'V',cap:'#284f86',jersey:'#eef0e8',trim:'#bd304a',pants:'#e0e3df',uniformStyle:'chestband',offset:3,description:'Contact, switch hitters and precise pitching; trade home-run power and stamina for control.'},
 });
 const SKINS = ['#e3b58e','#b67d54','#70482f','#c58d66','#a76d48','#efc5a3','#8d593c','#cd9b78','#d5ad86'];
 const HAIR = ['#342820','#1d1714','#171412','#7c492e','#26201d','#a5683d','#3c2a21','#24211f','#201b18'];
@@ -54,7 +64,8 @@ const lineup = (club, rows, bench = false) => rows.map(([name, number, position,
   throws: ['1B','LF','CF','RF'].includes(position) && bats === 'L' ? 'L' : 'R', speed, contact, power,
   arm, accuracy, fielding, appearance: fictionalAppearance(club, i + (bench ? 4 : 0), position),
 }; });
-const STAFF_STYLE={queens:[1.07,1.04],rivets:[1.02,1.08],seals:[1.03,.96],outlaws:[.91,.95]};
+const STAFF_STYLE={queens:[1.07,1.04],rivets:[1.02,1.08],seals:[1.03,.96],outlaws:[.91,.95],
+  evergreens:[1.10,1.08],firebirds:[.93,1.01],tides:[.97,.99],motors:[1.00,1.12],voyageurs:[1.13,.89]};
 function clubPitching(club,index){
   const style=STAFF_STYLE[club];if(!style)return {};
   return {control:+([1,.88,.96,.83,.74,.98,.94,1.04][index]*style[0]).toFixed(3),stamina:Math.round([60,50,55,70,24,55,28,35][index]*style[1])};
@@ -282,6 +293,76 @@ export const TEAM_ROSTERS = deepFreeze([
       ['Wyatt Keane',23,'UTIL','L',6.9,.96,1.08],['Marcel Harris',30,'UTIL','R',7.5,.97,1.03],['Evan Kimura',14,'UTIL','S',7.2,1.01,.97],
     ],true),
     pitchers:staff('outlaws',['Cody Barrett','Marcos Delgado','Ruben Shaw','Arlo Finch','Jett McCoy','Seth Alvarez','Tariq Moss','Owen Serrano']),
+  },
+  {
+    id:'evergreens', name:'Seattle Evergreens', abbrev:'SEA',
+    lineup:lineup('evergreens',[
+      ['Malcolm Avery',3,'SS','S',7.8,1.10,.91],['Ren Ishikawa',10,'CF','L',8.2,1.06,.94],
+      ['Hugo Serrano',26,'RF','R',7.6,1.08,1.02],['Elliot Vance',37,'1B','L',6.6,1.04,1.08],
+      ['Jasper Okoro',16,'3B','R',7.1,1.06,1.04],['Luca Torres',28,'DH','L',6.9,1.08,1.02],
+      ['Cristian Hale',8,'C','R',6.4,1.06,.93],['Felix Mendoza',24,'LF','L',8.0,1.03,.94],
+      ['Niko Lind',5,'2B','S',7.7,1.12,.88],
+    ]),
+    bench:lineup('evergreens',[
+      ['Eamon Blake',23,'UTIL','R',7.6,1.01,.91],['Yuto Reyes',29,'UTIL','L',7.4,1.04,.89],['Warren Seo',14,'UTIL','S',7.3,1.03,.92],
+    ],true),
+    pitchers:staff('evergreens',['Adrian Kline','Darius Bell','Emil Navarro','Russell Grove','Makai Lawson','Bennett Choi','Ismael Boone','Harlan Frost']),
+  },
+  {
+    id:'firebirds', name:'Phoenix Firebirds', abbrev:'PHX',
+    lineup:lineup('firebirds',[
+      ['Deshawn Kane',2,'SS','R',7.5,1.02,1.03],['Arturo Valdez',11,'CF','S',7.9,1.00,1.05],
+      ['Cruz Maxwell',25,'1B','R',6.4,.97,1.21],['Solomon Vega',40,'DH','L',6.1,.93,1.24],
+      ['Esteban Rojas',19,'RF','R',7.0,.99,1.17],['Gavin Saenz',17,'3B','R',6.8,1.01,1.14],
+      ['Micah Stone',7,'C','L',6.3,1.00,1.06],['Dante Leon',27,'LF','L',7.4,1.02,1.10],
+      ['Jude Castillo',6,'2B','S',7.3,1.05,.98],
+    ]),
+    bench:lineup('firebirds',[
+      ['Milo Herrera',23,'UTIL','R',7.1,.97,1.05],['Isaac Vaughn',30,'UTIL','L',6.7,1.00,1.02],['Benicio Moss',15,'UTIL','S',7.5,.99,.98],
+    ],true),
+    pitchers:staff('firebirds',['Roman Medina','Abel Cross','Santiago Nash','Gareth Moss','Ace Holloway','Vicente Redd','Dorian Clarke','Joel Espinoza']),
+  },
+  {
+    id:'tides', name:'Miami Tides', abbrev:'MIA',
+    lineup:lineup('tides',[
+      ['Julio Batista',1,'SS','S',8.2,1.08,.92],['Zaire Fletcher',9,'CF','L',8.5,1.05,.96],
+      ['Rene Cardenas',18,'RF','R',7.6,1.07,1.07],['Denzel Pierre',35,'1B','L',6.8,1.03,1.12],
+      ['Elian Ramos',13,'3B','R',7.4,1.05,1.06],['Orlando Vazquez',28,'DH','S',7.2,1.04,1.09],
+      ['Marvin Baptiste',8,'C','R',6.4,1.02,.99],['Tiago Campos',20,'LF','L',8.1,1.06,.96],
+      ['Dariel Costa',4,'2B','S',7.9,1.10,.89],
+    ]),
+    bench:lineup('tides',[
+      ['Camilo Diaz',22,'UTIL','L',7.8,1.00,.94],['Leonel Carr',29,'UTIL','R',7.5,1.02,.97],['Nate Toussaint',14,'UTIL','S',8.0,.99,.92],
+    ],true),
+    pitchers:staff('tides',['Raul Serrano','Kendrick Price','Matias Rios','Andre Delmar','Lazaro Banks','Nicolas Fuentes','Josue Wallace','Hector Duval']),
+  },
+  {
+    id:'motors', name:'Detroit Motors', abbrev:'DET',
+    lineup:lineup('motors',[
+      ['Khalil Mason',3,'SS','R',7.0,1.05,1.01],['Connor Aziz',10,'CF','L',7.5,1.02,1.05],
+      ['Reece Whitaker',25,'1B','L',6.2,1.00,1.19],['Damon Brooks',43,'DH','R',6.0,.94,1.25],
+      ['Trent Okafor',18,'RF','R',6.8,1.01,1.15],['Rafael Grant',12,'3B','R',6.5,1.04,1.12],
+      ['Omar Keene',7,'C','S',6.3,1.05,1.04],['Mason Aguirre',16,'LF','L',7.0,1.02,1.09],
+      ['Declan Park',6,'2B','S',7.1,1.08,.96],
+    ]),
+    bench:lineup('motors',[
+      ['Everett Long',23,'UTIL','R',6.8,.99,1.04],['Nelson Archer',30,'UTIL','L',7.0,1.00,1.00],['Jamal Russo',14,'UTIL','S',7.3,.98,.95],
+    ],true),
+    pitchers:staff('motors',['Jonas Keller','Terrell Bishop','Emilio Kwan','Cormac Doyle','Brady Knox','Amari Rhodes','Nolan Ibarra','Silvio Reed']),
+  },
+  {
+    id:'voyageurs', name:'Montreal Voyageurs', abbrev:'MTL',
+    lineup:lineup('voyageurs',[
+      ['Étienne Bouchard',2,'SS','S',7.4,1.16,.86],['Malik Gagnon',11,'CF','L',7.7,1.12,.90],
+      ['Alexis Moreau',19,'RF','R',7.0,1.14,1.00],['Cedric Laurent',36,'1B','L',6.4,1.08,1.07],
+      ['Luc Beaulieu',15,'3B','S',6.9,1.12,.98],['Armand Bélanger',27,'DH','R',6.7,1.10,1.03],
+      ['Jules Martel',8,'C','L',6.2,1.11,.92],['Isaiah Fortin',24,'LF','L',7.5,1.13,.90],
+      ['Pascal Nguyen',5,'2B','S',7.3,1.18,.84],
+    ]),
+    bench:lineup('voyageurs',[
+      ['Theo Dufour',22,'UTIL','S',7.1,1.06,.89],['Amine Lavoie',29,'UTIL','R',7.0,1.04,.93],['Remi Sinclair',14,'UTIL','L',7.4,1.05,.88],
+    ],true),
+    pitchers:staff('voyageurs',['Mathieu Desrosiers','Gabriel Fournier','Karim Lacroix','Louis Mercier','Antoine Deschamps','Bastien Aubry','Philippe Roy','Simon Haddad']),
   },
 ]);
 

@@ -1,13 +1,13 @@
-import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.12.0';
-import { samplePlayerMotion, playerAppearance, playerJerseyName, presentationBatter, presentationHand, presentationBrawl, brawlCamera, outfieldSeatPosition } from './renderer.mjs?v=0.12.0';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.12.0';
-import { getPitcher, getRoster, playerUniformName } from './rosters.mjs?v=0.12.0';
-import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.12.0';
-import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.12.0';
-import { getParkScenery } from './park-scenery.mjs?v=0.12.0';
-import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.12.0';
-import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.12.0';
-import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.12.0';
+import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.13.0';
+import { samplePlayerMotion, playerAppearance, playerJerseyName, presentationBatter, presentationHand, presentationBrawl, brawlCamera, outfieldSeatPosition, releaseHandBlend } from './renderer.mjs?v=0.13.0';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.13.0';
+import { getPitcher, getRoster, playerUniformName } from './rosters.mjs?v=0.13.0';
+import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.13.0';
+import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.13.0';
+import { getParkScenery } from './park-scenery.mjs?v=0.13.0';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.13.0';
+import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.13.0';
+import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.13.0';
 
 // Perspective software renderer. Geometry uses the same metres and boundaries
 // as the simulation; only presentation is simplified when WebGL is unavailable.
@@ -462,7 +462,7 @@ export class CompatibilityRenderer {
     // Include the whole animated body/bat, not just the feet, in the cull.
     if(foot.depth>2&&(foot.x+projectedScale*1.8<0||foot.x-projectedScale*1.8>this.width||foot.y+projectedScale*.5<0||foot.y-projectedScale*3.1>this.height))return;
     const moving=!!actor.moving||Math.hypot(actor.x-(actor.prevX??actor.x),actor.z-(actor.prevZ??actor.z))>.001;
-    const p=samplePlayerMotion(state,role,{moving,actor,index:actor.number||0});
+    const p=samplePlayerMotion(state,role,{moving,actor,index:actor.number||0,facing});
     const hand=presentationHand(state,role,actor),lefty=hand==='L',throwingHand=lefty?'left':'right',gloveHand=lefty?'right':'left';
     const appearance=playerAppearance(actor),jersey=role==='umpire'?'#38454b':appearance.jersey||(home?'#eee3c8':'#b74a46'),cap=role==='umpire'?'#263239':appearance.cap||(home?'#234c3b':'#233c55'),skin=appearance.skin,pants=appearance.pants||(home?'#e6dfcc':'#d4d6d0');
     const rotateX=(v,a)=>vec(v.x,v.y*Math.cos(a)-v.z*Math.sin(a),v.y*Math.sin(a)+v.z*Math.cos(a));
@@ -470,15 +470,18 @@ export class CompatibilityRenderer {
     const rotateZ=(v,a)=>vec(v.x*Math.cos(a)-v.y*Math.sin(a),v.x*Math.sin(a)+v.y*Math.cos(a),v.z);
     const add=(a,b)=>vec(a.x+b.x,a.y+b.y,a.z+b.z);
     const world=v=>{v=rotateY(v,facing);return vec(actor.x-v.x,v.y,actor.z+v.z);};
-    const body=v=>world(add(rotateZ(rotateX(vec(v.x*appearance.build,v.y*appearance.height,v.z*appearance.build),p.lean),p.roll||0),vec(p.hipX||0,(.93+p.hipY)*appearance.height,p.hipZ||0)));
+    const body=v=>world(add(rotateX(rotateZ(vec(v.x*appearance.build,v.y*appearance.height,v.z*appearance.build),p.roll||0),p.lean),vec(p.hipX||0,(.93+p.hipY)*appearance.height,p.hipZ||0)));
     const torso=v=>body(rotateY(v,p.twist));
+    const toTorso=point=>{
+      let local=rotateY(vec(actor.x-point.x,point.y,point.z-actor.z),-facing);
+      local=rotateZ(rotateX(sub(local,vec(p.hipX||0,(.93+p.hipY)*appearance.height,p.hipZ||0)),-p.lean),-(p.roll||0));
+      return rotateY(vec(local.x/appearance.build,local.y/appearance.height,local.z/appearance.build),-p.twist);
+    };
     const call=state?.closePlay,tagging=call?.type==='tag'&&call.fielderId===actor.id&&call.point&&state.time>=(call.tagAt??call.at)&&state.time<(call.tagAt??call.at)+.34;
     let tagTarget=null;
     if(tagging){
       const runner=state.runners?.find(r=>r.id===call.runnerId),low=runner?.sliding||runner?.outSliding||state.time<(runner?.slideUntil??-1);
-      let local=rotateY(vec(actor.x-call.point.x,low?.26:.70,call.point.z-actor.z),-facing);
-      local=rotateX(rotateZ(sub(local,vec(p.hipX||0,(.93+p.hipY)*appearance.height,p.hipZ||0)),-(p.roll||0)),-p.lean);
-      tagTarget=rotateY(vec(local.x/appearance.build,local.y/appearance.height,local.z/appearance.build),-p.twist);
+      tagTarget=toTorso({x:call.point.x,y:low?.26:.70,z:call.point.z});
     }
     const pieces=[],stroke=(a,b,color,width,endWidth=width)=>pieces.push({kind:'line',a,b,color,width,endWidth,depth:(this.cameraPoint(a).z+this.cameraPoint(b).z)/2});
     const poly=(points,color)=>pieces.push({kind:'poly',points,color,depth:points.reduce((v,q)=>v+this.cameraPoint(q).z,0)/points.length});
@@ -498,8 +501,10 @@ export class CompatibilityRenderer {
     const hands={},elbows={};
     for(const side of[-1,1]){
       const name=side<0?'right':'left',hip=vec(side*.125,0,role==='batter'?side*.06*(lefty?-1:1):0);
-      const knee=add(hip,rotateX(vec(0,-.43,0),p[name+'Hip'])),ankle=add(knee,rotateX(vec(0,-.40,0),p[name+'Hip']+p[name+'Knee']));
-      const toe=add(ankle,rotateX(vec(0,-.055,.16),p[name+'Hip']+p[name+'Knee']));
+      const leg=v=>rotateX(rotateY(rotateZ(v,p[name+'LegOut']),p[name+'LegTurn']),p[name+'Hip']);
+      const lowerLeg=v=>leg(rotateX(v,p[name+'Knee']));
+      const knee=add(hip,leg(vec(0,-.43,0))),ankle=add(knee,lowerLeg(vec(0,-.40,0)));
+      const toe=add(ankle,lowerLeg(vec(0,-.055,.16)));
       stroke(body(hip),body(knee),pants,.226,.18);
       stroke(body(knee),body(ankle),appearance.highSocks?appearance.sockColor||cap:pants,.18,.125);
       if(appearance.highSocks)for(const t of[.16,.25]){
@@ -513,8 +518,15 @@ export class CompatibilityRenderer {
       let elbow=add(shoulder,armTransform(vec(0,-.29,0)));
       let hand=add(elbow,armTransform(rotateX(vec(0,-.285,0),p[name+'Elbow'])));
       const taggingHand=tagTarget&&name===gloveHand;
-      if(role==='batter'&&p.batVisible||taggingHand){
+      const releaseAge=role==='pitcher'&&state?.pitch?state.time-state.pitch.releaseAt:-100;
+      const releaseWeight=name===throwingHand&&releaseAge>-.15&&releaseAge<.14?releaseHandBlend(releaseAge):0;
+      const throwing=name===throwingHand&&actor.id===state?.play?.fielder&&state?.play?.stage==='throw'&&state.play.throw?.kind!=='carry'&&state.time-(state.play.throw.startedAt??state.time)<.05;
+      if(role==='batter'&&p.batVisible||taggingHand||releaseWeight>0||throwing){
         if(taggingHand)hand=tagTarget;
+        else if(releaseWeight>0){
+          const current=torso(hand),start=state.pitch.start;
+          hand=toTorso({x:mix(current.x,start.x,releaseWeight),y:mix(current.y,start.y,releaseWeight),z:mix(current.z,start.z,releaseWeight)});
+        }else if(throwing)hand=toTorso(state.play.throw.from);
         else{
         const grip=rotateX(rotateY(rotateZ(vec(0,name===(lefty?'left':'right')?.055:p.batTopGrip,0),p.bat[2]),p.bat[1]),p.bat[0]);
         hand=add(vec(lefty?.015:-.015,p.batHeight,p.batReach),grip);
@@ -525,8 +537,8 @@ export class CompatibilityRenderer {
       }
       hands[name]=torso(hand);
       elbows[name]=torso(elbow);
-      if(name===throwingHand&&role==='pitcher'&&state?.pitch&&state.time-state.pitch.releaseAt>-.065&&state.time-state.pitch.releaseAt<.035)hands[name]={...state.pitch.start};
-      if(name===throwingHand&&actor.id===state?.play?.fielder&&state?.play?.stage==='throw'&&state.play.throw?.kind!=='carry'&&state.time-(state.play.throw.startedAt??state.time)<.05)hands[name]={...state.play.throw.from};
+      if(releaseWeight===1)hands[name]={...state.pitch.start};
+      if(throwing)hands[name]={...state.play.throw.from};
       const sleeve=vec(mix(shoulder.x,elbow.x,.17/.29),mix(shoulder.y,elbow.y,.17/.29),mix(shoulder.z,elbow.z,.17/.29));
       const sleeveSkin=appearance.sleeveSide===name?appearance.sleeveColor||cap:skin;
       stroke(torso(shoulder),torso(sleeve),jersey,.205,.166);stroke(torso(sleeve),torso(elbow),sleeveSkin,.115,.105);stroke(torso(elbow),hands[name],sleeveSkin,.125,.088);
@@ -569,7 +581,7 @@ export class CompatibilityRenderer {
     // Catcher's padded ribs are in front of the jersey.
     if(role==='catcher'&&faceFront)for(let i=pieces.length-5;i<pieces.length;i++){const a=pieces[i];if(a?.kind==='line')this.line(a.a,a.b,a.color,Math.max(1,a.width*scale));}
     if(role==='catcher'&&!faceFront)for(const side of[-1,1])this.line(torso(vec(side*.16,.49,-.18)),torso(vec(-side*.16,.12,-.18)),cap,Math.max(1,scale*.035));
-    const headWorld=v=>torso(add(vec(0,.76,.015),rotateY(v,p.head))),headPoint=headWorld(vec(0,0,0)),head=this.project(headPoint.x,headPoint.y,headPoint.z);
+    const headWorld=v=>torso(add(vec(0,.76,.015),rotateX(rotateY(v,p.head),p.headPitch||0))),headPoint=headWorld(vec(0,0,0)),head=this.project(headPoint.x,headPoint.y,headPoint.z);
     const headFront=this.cameraPoint(headWorld(vec(0,0,.12))).z<this.cameraPoint(headWorld(vec(0,0,-.12))).z;
     if(head.visible){
       const face=c.createRadialGradient(head.x-.045*scale,head.y-.04*scale,.015*scale,head.x,head.y,.18*scale);face.addColorStop(0,shade(skin,1.12));face.addColorStop(1,shade(skin,.79));c.fillStyle=face;

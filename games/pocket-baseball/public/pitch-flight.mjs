@@ -69,13 +69,17 @@ export function pitcherMovement(profile, pitcher = {}) {
 export function pitchMovement(pitch, progress) {
   const t = clamp(progress, 0, 1);
   const power = pitch.shape === 'late' ? 3.4 : pitch.shape === 'drop' ? 2.7 : pitch.shape === 'sharp' ? 2.9 : 2;
-  const bend = Math.pow(t, power);
+  // Some grips develop run and drop at different times. These smooth curves
+  // preserve the same release/endpoint contract without adding random forces.
+  const powerX = pitch.shape === 'lateFade' ? 2.15 : pitch.shape === 'powerDrop' ? 3.1 : pitch.shape === 'sinking' ? 1.85 : power;
+  const powerY = pitch.shape === 'lateFade' ? 3.8 : pitch.shape === 'powerDrop' ? 3.65 : pitch.shape === 'sinking' ? 1.75 : power;
+  const bendX = Math.pow(t, powerX), bendY = powerY === powerX ? bendX : Math.pow(t, powerY);
   const flutter = pitch.flutter, envelope = Math.sin(Math.PI * t / 2);
   const wake = flutter?.model === 'seam-wake' ? wakePosition(flutter, t) : null;
   // The old waveform remains readable for recorded pitches from older builds.
   const dx = wake ? wake.x : flutter ? envelope * flutter.amplitude * (Math.sin(t * 8 * Math.PI + flutter.phaseX) * .72 + Math.sin(t * 13 * Math.PI + flutter.phaseY) * .28) : 0;
   const dy = wake ? wake.y : flutter ? envelope * flutter.amplitude * (Math.sin(t * 7 * Math.PI + flutter.phaseY) * .55 + Math.sin(t * 11 * Math.PI + flutter.phaseX) * .25) : 0;
-  return { x: bend * pitch.breakX + dx, y: -bend * pitch.breakY + dy + (pitch.lobArc || 0) * 4 * t * (1 - t) };
+  return { x: bendX * pitch.breakX + dx, y: -bendY * pitch.breakY + dy + (pitch.lobArc || 0) * 4 * t * (1 - t) };
 }
 
 export function pitchPosition(pitch, absoluteTime) {
