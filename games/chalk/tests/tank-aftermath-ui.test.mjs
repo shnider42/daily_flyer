@@ -42,6 +42,7 @@ function fixture({ terminalTank = true } = {}) {
     preferences: { completed: {}, graphicsQuality: 'high', frameLimit: 60 },
     $: element, text: (id, value) => { element(id).textContent = String(value); }, escape: String, clock: String,
     audio, online: () => false, coop: { connected: true },
+    isSpectating: () => false, spectatorWatch: null, spectatorUI: null,
     clearInput() {}, closeOrders() {}, updateGuidance() {}, resetStoryUI() {}, save() {}, getNextCampaignMission: () => null,
     requestAnimationFrame() {}, ensureEquipmentActor() {}, renderView: () => ({}), positionEquipmentSelector() {},
     renderer: { updateCamera() {}, render(game) { renders.push(game.time); } }, canvas: { width: 1280, height: 720 },

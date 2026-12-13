@@ -38,6 +38,7 @@ function fixture(bindings = createDefaultBindings()) {
   const state = {
     canvas, window, keys, preferences: { keyBindings: bindings }, pointer: { x: 0, y: 0, valid: false, fire: false },
     desktopPointerId: null, mode: 'playing', paused: false, showMap: false, placingOrder: false, placingPing: false, gearOpen: false,
+    isSpectating: () => false, spectatorUI: null,
     document: { querySelector: () => null }, game: { role: 'leader' },
     screenPoint: event => ({ x: event.clientX, y: event.clientY, inside: true }),
     renderer: { screenToWorld: (x, y) => ({ x, y }) },
@@ -73,6 +74,7 @@ function wheelFixture() {
     desktopWheelZoom:new DesktopWheelZoom(),cameraZoomSaveTimer:null,
     equipmentSelection:new EquipmentSelection(),equipmentWheelSteps:new EquipmentWheelSteps(),scopeWheelSteps:new EquipmentWheelSteps(),observing:false,
     touch:false,mode:'playing',paused:false,showMap:false,placingOrder:false,placingPing:false,soldierSelectionPending:false,vehicleActionPending:false,
+    isSpectating:()=>false,spectatorUI:null,
     controlledActor:{id:1,alive:true,downed:false},dialogOpen:false,isOnline:false,coop:{connected:true},
     keys:new Set(['KeyW','ShiftLeft','Mouse0']),pointer:{x:640,y:360,valid:true,fire:true},
     $:id=>elements.get(id),text:(id,value)=>{elements.get(id).textContent=String(value);},

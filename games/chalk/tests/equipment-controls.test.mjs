@@ -83,7 +83,7 @@ function fixture({ role = 'grenadier', bindings = createDefaultBindings(), onlin
   for (const id of ['coopOverlay', 'pauseOverlay', 'resultOverlay', 'equipmentSelector']) element(id).hidden = true;
   const game = createGame({ seed: 41, mission, squadRoles: [role, 'rifleman', 'medic', 'support'] });
   const state = {
-    canvas, window, document, game, soloScenario: null, keys: new Set(),
+    canvas, window, document, game, soloScenario: null, spectatorUI: null, spectatorWatch: null, keys: new Set(),
     preferences: { keyBindings: bindings, cameraZoom: 1, mobileCameraZoom: .75, guidance: 'expert', autoReload: false },
     mode: 'playing', paused: false, showMap: false, placingOrder: false, placingPing: false, gearOpen: false, crewPanelOpen: true, crewRegroupMode: false,
     touch: false, soldierSelectionPending: false, soldierSelectionCheck: null, vehicleActionPending: false, vehicleTransition: null, vehicleTransitionCheck: null, vehicleWeaponState: null, storyCardOpen: false, dialogOpen: false, isOnline: online,

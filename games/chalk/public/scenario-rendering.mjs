@@ -1,5 +1,6 @@
 // Public mission markers only. This module never consults actors, private AI
-// routes, simulation objectives, or unfiltered opposing support requests.
+// routes or simulation objectives. Both teams' support requests appear only in
+// an explicitly local computer-battle observer projection.
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const valid=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
 const colors={blue:'#99cbe7',red:'#e5aa88',neutral:'#d8cda9',support:'#c8d2a5',case:'#edc482'};
@@ -8,7 +9,8 @@ const finite=(n,f=0)=>Number.isFinite(n)?n:f;
 
 export function scenarioMarkers(state,{showMap=false}={}){
   if(!state?.scenario||!state.scenarioState)return [];
-  const data=state.scenarioState,markers=[],mode=state.scenarioConfig?.gameType;
+  const data=state.scenarioState,markers=[],mode=state.scenarioConfig?.gameType,
+    observer=state.scenarioConfig?.playMode==='spectate'&&state.spectatorView===true&&state.spectatorOmniscient===true&&!state.coop;
   if(mode==='sectors')for(const [index,p] of (Array.isArray(data.sectors)?data.sectors:[]).slice(0,3).entries()){
     if(!valid(p))continue;
     const owner=['blue','red'].includes(p.owner)?p.owner:'neutral',capture=clamp(finite(p.capture),-1,1),letter=['A','B','C'][index];
@@ -16,7 +18,8 @@ export function scenarioMarkers(state,{showMap=false}={}){
       label:`${letter} · ${owner.toUpperCase()}`,shortLabel:letter,owner,capture,color:colors[owner]});
   }
   if(mode==='recovery'){
-    if(valid(data.extraction))markers.push({kind:'extraction',id:'your-extraction',x:data.extraction.x,y:data.extraction.y,radius:130,label:'YOUR EXTRACTION',shortLabel:'EX',color:colors[data.team]||colors.blue});
+    if(observer){for(const team of ['blue','red']){const p=data.deployments?.[team];if(valid(p))markers.push({kind:'extraction',id:`extraction-${team}`,x:p.x,y:p.y,radius:130,label:`${team.toUpperCase()} EXTRACTION`,shortLabel:'EX',color:colors[team]});}}
+    else if(valid(data.extraction))markers.push({kind:'extraction',id:'your-extraction',x:data.extraction.x,y:data.extraction.y,radius:130,label:'YOUR EXTRACTION',shortLabel:'EX',color:colors[data.team]||colors.blue});
     // A last-known marker is a copied observation, never a live hidden carrier.
     if(valid(data.recoveryCase))markers.push({kind:'case',id:'recovery-case',x:data.recoveryCase.x,y:data.recoveryCase.y,radius:40,
       label:data.recoveryCase.lastKnown?'LAST KNOWN CASE':data.recoveryCase.carried?'CASE CARRIER':'RECOVERY CASE',shortLabel:data.recoveryCase.lastKnown?'CASE ?':'CASE',color:colors.case});
@@ -27,13 +30,14 @@ export function scenarioMarkers(state,{showMap=false}={}){
   }
   for(const p of (Array.isArray(data.pendingSupport)?data.pendingSupport:[]).slice(0,32)){
     if(!valid(p)||!Object.hasOwn(supportNames,p.kind)||!Number.isFinite(p.at)||p.at<finite(state.time)-1)continue;
-    const existing=markers.find(m=>m.kind==='support'&&m.supportKind===p.kind&&Math.hypot(m.x-p.x,m.y-p.y)<100&&Math.abs(m.at-p.at)<3);
+    const team=observer&&['blue','red'].includes(p.team)?p.team:null;
+    const existing=markers.find(m=>m.kind==='support'&&m.supportKind===p.kind&&(!observer||m.team===team)&&Math.hypot(m.x-p.x,m.y-p.y)<100&&Math.abs(m.at-p.at)<3);
     if(existing){existing.count++;existing.at=Math.min(existing.at,p.at);continue;}
-    markers.push({kind:'support',id:`support-${p.kind}-${p.at}`,supportKind:p.kind,x:p.x,y:p.y,at:p.at,radius:60,count:1,color:colors.support});
+    markers.push({kind:'support',id:`support-${team?`${team}-`:''}${p.kind}-${p.at}`,supportKind:p.kind,x:p.x,y:p.y,at:p.at,radius:60,count:1,color:team?colors[team]:colors.support,...(observer?{team}:{})});
   }
   for(const m of markers)if(m.kind==='support'){
     const seconds=Math.max(0,Math.ceil(m.at-finite(state.time)));
-    m.label=`${supportNames[m.supportKind]}${m.count>1?` ×${m.count}`:''} · ${seconds}s`;m.shortLabel=String(seconds);
+    m.label=`${m.team?`${m.team.toUpperCase()} `:''}${supportNames[m.supportKind]}${m.count>1?` ×${m.count}`:''} · ${seconds}s`;m.shortLabel=String(seconds);
   }
   return markers;
 }

@@ -981,7 +981,7 @@ test('threatened civilians keep an unarmed bent posture without extra labels', (
   assert.equal(scales.length, 0, 'quiet homeward movement does not look like an active panic');
 });
 
-test('touch follow keeps the controlled soldier at the usable center at every world edge and through zoom or binocular changes', () => {
+test('touch follow fills the usable map at edges while keeping the soldier clear of controls and centering interior movement', () => {
   for (const [width, height, safeInsets] of [
     [390, 844, { top: 176, bottom: 196, left: 16, right: 16 }],
     [844, 390, { top: 86, bottom: 108, left: 14, right: 14 }],
@@ -992,11 +992,20 @@ test('touch follow keeps the controlled soldier at the usable center at every wo
     for (const [x, y] of positions) {
       actor.x = x; actor.y = y; renderer.updateCamera(state, view);
       const point = renderer.worldToScreen(actor.x, actor.y);
-      near(point.x, renderer.safeRect.cx); near(point.y, renderer.safeRect.cy);
+      const safe = renderer.safeRect;
+      assert.ok(point.x >= safe.left + 32 - 1e-8 && point.x <= safe.right - 32 + 1e-8);
+      assert.ok(point.y >= safe.top + 32 - 1e-8 && point.y <= safe.bottom - 32 + 1e-8);
+      if (x === 1200) { near(point.x, safe.cx); near(point.y, safe.cy); }
+      else {
+        const mapTopLeft = renderer.worldToScreen(0, 0), mapBottomRight = renderer.worldToScreen(2400, 1900);
+        assert.ok(mapTopLeft.x <= safe.left + 32 + 1e-8 && mapTopLeft.y <= safe.top + 32 + 1e-8, 'north/west blank ground is bounded by the soldier clearance');
+        assert.ok(mapBottomRight.x >= safe.right - 32 - 1e-8 && mapBottomRight.y >= safe.bottom - 32 - 1e-8, 'south/east blank ground is bounded by the soldier clearance');
+      }
       const before = { ...renderer.camera }; actor.x += 3; actor.y += 2;
       renderer.updateCamera(state, view);
-      near(renderer.camera.x - before.x, 3); near(renderer.camera.y - before.y, 2);
-      near(renderer.worldToScreen(actor.x, actor.y).x, renderer.safeRect.cx);
+      assert.ok(Math.abs(renderer.camera.x - before.x) <= 3 + 1e-8);
+      assert.ok(Math.abs(renderer.camera.y - before.y) <= 2 + 1e-8);
+      if (x === 1200) { near(renderer.camera.x - before.x, 3); near(renderer.camera.y - before.y, 2); }
     }
     actor.role = 'grenadier'; actor.observing = true;
     for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
@@ -1014,7 +1023,8 @@ test('touch follow keeps the controlled soldier at the usable center at every wo
     state.squad.push({ ...actor, id: 2, x: 27, y: 1850 }); state.playerId = 2;
     renderer.updateCamera(state, view);
     const selected = renderer.worldToScreen(27, 1850);
-    near(selected.x, renderer.safeRect.cx); near(selected.y, renderer.safeRect.cy);
+    assert.ok(selected.x >= renderer.safeRect.left + 32 - 1e-8 && selected.x <= renderer.safeRect.right - 32 + 1e-8);
+    assert.ok(selected.y >= renderer.safeRect.top + 32 - 1e-8 && selected.y <= renderer.safeRect.bottom - 32 + 1e-8);
     renderer.updateCamera(state, { ...view, showMap: true });
     const districtCenter = renderer.worldToScreen(state.world.width / 2, state.world.height / 2);
     near(districtCenter.x, renderer.safeRect.cx); near(districtCenter.y, renderer.safeRect.cy);
@@ -1032,6 +1042,32 @@ test('touch corner framing fills the whole viewport with matching ground outside
     const ground = fills[0], topLeft = renderer.worldToScreen(ground.x, ground.y), bottomRight = renderer.worldToScreen(ground.x + ground.w, ground.y + ground.h);
     assert.ok(topLeft.x <= 0 && topLeft.y <= 0 && bottomRight.x >= width && bottomRight.y >= height, 'the camera margin cannot expose an unpainted or dark background strip');
   }
+});
+
+test('transient mobile radio and hint panels do not shift interior framing and only clear an overlapping edge soldier', () => {
+  const { renderer, state, actor } = fixture(); renderer.resize(430, 932, 1);
+  const safeInsets = { top: 105, bottom: 282, left: 20, right: 20 };
+  const view = { touch: true, zoom: .75, safeInsets, reducedMotion: true };
+  renderer.updateCamera(state, view);
+  const interior = { ...renderer.camera };
+  safeInsets.obstacles = [
+    { left: 12, right: 418, top: 104, bottom: 146 },
+    { left: 49, right: 382, top: 614, bottom: 644 }
+  ];
+  renderer.updateCamera(state, view);
+  assert.deepEqual(renderer.camera, interior, 'a message does not change the persistent playable center');
+  actor.x = 1200; actor.y = 13;
+  renderer.updateCamera(state, view);
+  const north = renderer.worldToScreen(actor.x, actor.y);
+  assert.ok(north.y >= 178 - 1e-8, 'the north-edge soldier clears the temporary radio panel');
+  const mapTop = renderer.worldToScreen(0, 0).y;
+  assert.ok(mapTop < 180, 'only local HUD clearance may create empty top ground, not half the viewport');
+  actor.y = 1887;
+  renderer.updateCamera(state, view);
+  const south = renderer.worldToScreen(actor.x, actor.y);
+  assert.ok(south.y <= 582 + 1e-8, 'the south-edge soldier clears the context hint');
+  const point = renderer.screenToWorld(150, 400), screen = renderer.worldToScreen(point.x, point.y);
+  near(screen.x, 150); near(screen.y, 400);
 });
 
 test('Expert touch hides routine world text while retaining action markers and casualty cues; other touch labels avoid the controlled soldier', () => {

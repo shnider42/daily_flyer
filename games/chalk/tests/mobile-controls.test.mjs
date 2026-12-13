@@ -59,7 +59,7 @@ function fixture(settings={}){
   const state={
     $:id=>nodes[id],canvas:viewport,activeSticks:new Map(),stickVector,touchIntent,touchFireThresholds,tankCapabilities,thumbOrigin,thumbDisplayOrigin,renderDensity,touchControlLayout,squadRosterHome,
     touchInput:{moveX:0,moveY:0,aimX:0,aimY:0,aimStrength:0,wasFiring:false,interact:false},
-    pointer:{fire:false,valid:false},keys:new Set(),desktopPointerId:null,interactionPointer:null,vehicleWeaponState:null,
+    pointer:{fire:false,valid:false},keys:new Set(),desktopPointerId:null,interactionPointer:null,vehicleWeaponState:null,spectatorUI:null,spectatorWatch:null,
     desktopWheelZoom:new DesktopWheelZoom(),equipmentSelection:new EquipmentSelection(),equipmentWheelSteps:new EquipmentWheelSteps(),scopeWheelSteps:new EquipmentWheelSteps(),equipmentUiKey:'',equipmentFireBlocked:false,equipmentBlockedFireTokens:new Set(),
     touchAim:null,throwAim:null,observing:false,nightVision:false,scopeZoom:2,scopeInputEpoch:0,touchRocketLatched:false,equippedItem:'primary',touch:true,mode:'playing',viewportSize:'',canvasRect:viewport.bounds,
     devicePixelRatio:3,preferences:normalizePreferences(settings),defaults:normalizePreferences({}),

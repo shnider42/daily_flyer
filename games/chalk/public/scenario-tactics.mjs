@@ -4,7 +4,7 @@ import { getSolidWalls, getMovementSolids } from './building-geometry.mjs';
 import { segmentVehicleEntry } from './armored-vehicles.mjs';
 import { roleProfile, AI_FIRE_DISCIPLINE } from './squad-roles.mjs';
 
-export const SCENARIO_TACTICS = Object.freeze(['advance','cover','pinned','overwatch','flank','search','reload','recover','withdraw','hold']);
+export const SCENARIO_TACTICS = Object.freeze(['advance','cover','pinned','overwatch','flank','search','reload','recover','withdraw','hold','regroup']);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const standing = a => a?.active !== false && a.alive && !a.downed && a.vehicleId == null;
@@ -124,6 +124,12 @@ function state(a) {
     acquiredAt:0,lastVisibleAt:-100,lastMoveAt:-100,shots:0,pauseUntil:0,burstNumber:0,lastShotAt:-100,lastPosition:point(a),decision:null};plans.set(a,p);}return p;
 }
 export function resetScenarioTactics(a) {plans.delete(a);}
+/** New squad instructions replace movement intent immediately. Keep acquired
+ * contacts, reaction delays and burst recovery so orders cannot reset a gun. */
+export function resetScenarioOrderIntent(a) {
+  const p=plans.get(a);if(!p)return;
+  Object.assign(p,{decision:null,nextThink:0,cover:null,peek:null,peekUntil:0,nextBound:0,searchPoint:null,searchUntil:0,orderBound:null});
+}
 /** Called only after a real shot consumes a round. Pauses cannot be skipped by
  * target switches, lost sight or a failed friendly firing-lane check. */
 export function recordScenarioShot(a,time) {
@@ -184,7 +190,8 @@ function screened(ctx,from,to) {
 function plan(ctx,p,target,threat) {
   const a=ctx.actor,time=ctx.time,goal=ctx.goal||a,pinned=a.suppression>.58,
     reload=a.reloadTimer>0||a.reserve>0&&(a.ammo<=0||a.ammo<Math.max(2,a.magSize*.16)),
-    hurt=a.hp<a.maxHp*.42,age=threat?time-(threat.lastSeenAt??threat.lastHeardAt??time):Infinity;
+    hurt=a.hp<a.maxHp*.42,age=threat?time-(threat.lastSeenAt??threat.lastHeardAt??time):Infinity,
+    commandMove=ctx.commanded&&['move','follow','assist'].includes(ctx.order);
   const result={moveTarget:null,arrival:7,target,fire:false,reload:false,interact:true,smokeTarget:null,tactic:'hold'};
   if(ctx.urgentWithdrawal){p.cover=null;p.peek=null;return{...result,moveTarget:goal,arrival:18,tactic:'withdraw'};}
   if(pinned&&!threat){
@@ -193,7 +200,7 @@ function plan(ctx,p,target,threat) {
     return result;
   }
   if(!threat||age>6&&!pinned){
-    p.cover=null;p.peek=null;p.peekUntil=0;
+    p.cover=null;p.peek=null;p.peekUntil=0;p.orderBound=null;
     result.reload=reload;
     if(ctx.casualty){result.moveTarget=goal;result.arrival=44;result.tactic='recover';return result;}
     // Search a copied last-seen vicinity once, with a short local bound, when
@@ -203,18 +210,23 @@ function plan(ctx,p,target,threat) {
       p.searchKey=searchKey;p.searchPoint=bound({...ctx,goal:threat},threat,p);p.searchUntil=time+2.1;
     }
     if(searchAllowed&&p.searchPoint&&time<p.searchUntil&&distance(a,p.searchPoint)>10){result.moveTarget=p.searchPoint;result.tactic='search';return result;}
-    const spread=(ctx.squadmates||[]).filter(standing),center=spread.reduce((sum,b)=>({x:sum.x+b.x/spread.length,y:sum.y+b.y/spread.length}),{x:0,y:0});
-    const separated=spread.length>1&&distance(a,center)>210&&distance(a,goal)+100<distance(center,goal);
+    const spread=(ctx.squadmates||[]).filter(b=>standing(b)&&!b.human),center=spread.reduce((sum,b)=>({x:sum.x+b.x/spread.length,y:sum.y+b.y/spread.length}),{x:0,y:0});
+    // Cohesion paces autonomous patrols. A commander who sent the squad ahead
+    // must not become the stationary anchor that prevents completing Move.
+    const separated=ctx.order==='advance'&&!ctx.commanded&&spread.length>1&&distance(a,center)>210&&distance(a,goal)+100<distance(center,goal);
     if(separated){result.tactic='hold';return result;}
-    result.moveTarget=goal;result.arrival=ctx.order==='hold'?7:23;result.tactic=distance(a,goal)<26?'hold':'advance';return result;
+    result.moveTarget=goal;result.arrival=ctx.order==='hold'?7:23;result.tactic=distance(a,goal)<26?'hold':ctx.order==='follow'?'regroup':'advance';return result;
   }
   const protectedNow=scenarioCoverQuality(ctx,a,threat)>.99,emergency=pinned||hurt||reload||a.ammo<=0&&!ctx.casualty;
-  if(p.cover&&(!valid(ctx,p.cover)||scenarioCoverQuality(ctx,p.cover,threat)<.99||!unoccupied(ctx,p.cover)||distance(p.cover,a)>COVER_REACH+50)){
+  if(emergency)p.orderBound=null;
+  if(p.cover&&(!valid(ctx,p.cover)||scenarioCoverQuality(ctx,p.cover,threat)<.99||!unoccupied(ctx,p.cover)||distance(p.cover,a)>COVER_REACH+50||
+    commandMove&&!emergency&&distance(p.cover,goal)>distance(a,goal)+12)){
     p.cover=null;p.peek=null;p.peekUntil=0;
   }
-  if(!p.cover){const selected=findCover(ctx,threat,{emergency});if(selected){p.cover=selected.cover;p.peek=selected.peek;p.nextPeek=time+.55+noise(a.id)*.4;}}
+  if(!p.cover&&!p.orderBound){const selected=findCover(ctx,threat,{emergency,advance:commandMove&&!emergency&&distance(a,goal)>80});if(selected){p.cover=selected.cover;p.peek=selected.peek;p.nextPeek=time+.55+noise(a.id)*.4;}}
   if(p.cover)reserve(ctx,p.cover);
   if(emergency){
+    p.orderBound=null;
     result.moveTarget=p.cover;result.tactic=pinned?'pinned':reload?'reload':'cover';
     result.reload=reload&&(protectedNow||!p.cover||distance(a,p.cover)<12);
     if(!p.cover&&pinned&&a.smokes>0&&time>(p.nextSmoke||0)){result.smokeTarget={x:a.x+(threat.x-a.x)*.28,y:a.y+(threat.y-a.y)*.28};p.nextSmoke=time+9;}
@@ -227,13 +239,21 @@ function plan(ctx,p,target,threat) {
     if(a.smokes>0&&time>(p.nextSmoke||0)){result.smokeTarget={x:ctx.casualty.x+(threat.x-ctx.casualty.x)*.3,y:ctx.casualty.y+(threat.y-ctx.casualty.y)*.3};p.nextSmoke=time+10;}
     result.moveTarget=p.cover;result.tactic='cover';return result;
   }
+  // Finish a short accepted command bound before choosing another position.
+  // Otherwise the next 3 Hz replan can send the soldier back to old cover.
+  if(p.orderBound){
+    if(commandMove&&time<p.orderBoundUntil&&distance(a,p.orderBound)>9&&valid(ctx,p.orderBound)&&walkClear(ctx,a,p.orderBound)&&
+      (ctx.dangerAt?.(p.orderBound)||0)<1.6)return{...result,moveTarget:p.orderBound,tactic:'flank'};
+    p.orderBound=null;
+  }
   const squad=(ctx.squadmates||[a]).filter(standing).sort((x,y)=>(x.squadSlot??x.slot)-(y.squadSlot??y.slot)||x.id-y.id),index=Math.max(0,squad.findIndex(b=>b.id===a.id));
   const phase=Math.floor((time+noise(a.squadIndex??a.id)*2)/3.6)%2,moveTurn=index%2===phase,
-    support=supporting(ctx,threat),atObjective=distance(a,goal)<80,canAdvance=ctx.order!=='hold'&&!atObjective&&!pinned&&(support||!target&&age>2.2)&&moveTurn;
+    quietBound=commandMove&&a.suppression<.2&&(ctx.dangerAt?.(a)||0)<.65,
+    support=supporting(ctx,threat),atObjective=distance(a,goal)<80,canAdvance=ctx.order!=='hold'&&!atObjective&&!pinned&&(support||quietBound||!target&&age>2.2)&&moveTurn;
   if(canAdvance&&time>=p.nextBound&&time-p.acquiredAt>1.2){
     const next=findCover(ctx,threat,{advance:true});
     if(next){p.cover=next.cover;p.peek=next.peek;p.peekUntil=0;p.nextPeek=time+1.5;p.nextBound=time+3.6;reserve(ctx,p.cover);}
-    else if(!p.cover||age>2.8){const nextPoint=bound(ctx,threat,p);if(nextPoint)return{...result,moveTarget:nextPoint,tactic:'flank'};}
+    else if(commandMove||!p.cover||age>2.8){const nextPoint=bound(ctx,threat,p);if(nextPoint){if(commandMove){p.cover=null;p.peek=null;p.peekUntil=0;p.orderBound=nextPoint;p.orderBoundUntil=time+2.4;}return{...result,moveTarget:nextPoint,tactic:'flank'};}}
   }
   if(p.cover){
     if(distance(a,p.cover)>13&&(!p.peekUntil||distance(a,p.peek||p.cover)>130))return{...result,moveTarget:p.cover,tactic:'cover'};
@@ -245,7 +265,7 @@ function plan(ctx,p,target,threat) {
   }
   // Without a reachable barrier, one element covers while the other makes a
   // short bound. Suppression or an empty magazine never triggers a rush.
-  if(canAdvance&&time>=p.nextBound){const q=bound(ctx,threat,p);if(q)return{...result,moveTarget:q,tactic:'flank'};}
+  if(canAdvance&&time>=p.nextBound){const q=bound(ctx,threat,p);if(q){if(commandMove){p.orderBound=q;p.orderBoundUntil=time+2.4;}return{...result,moveTarget:q,tactic:'flank'};}}
   if(!scenarioFriendlyLaneClear(a,target,ctx.friends)&&time>=p.nextBound&&ctx.order!=='hold'){
     const q=bound({...ctx,goal:{x:a.x+Math.sin(a.angle)*85,y:a.y-Math.cos(a.angle)*85}},threat,p);if(q)return{...result,moveTarget:q,tactic:'flank'};
   }

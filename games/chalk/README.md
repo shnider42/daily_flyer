@@ -1,6 +1,16 @@
 # CHALK
 
-Version **1.29.0** adds persistent, budgeted navigation and stable squad approach preferences to **Random Operations**. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.30.0** adds a dedicated battle observer, steadier mobile map framing, and corrected player-led squad orders in **Random Operations**. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Battle observer and player command: version 1.30.0
+
+Computer-only battles have their own viewing controls. **Units** lists both teams, the main squads, independent squads and armor; the team selector filters that list without changing battlefield visibility. Follow a unit, cycle with the arrow buttons, drag to pan, pinch or scroll to zoom, and press **Follow** to return. The existing map button opens the full overview: selecting a unit follows it, while selecting empty ground jumps the free camera there. Downed soldiers remain selectable; an actual loss selects another survivor, preferably from the same squad.
+
+**Pause battle** stops the local simulation while leaving the camera and roster usable. **0.5× / 1× / 2×** alter the number of fixed simulation steps, not the step duration. Observer zoom is independent of saved gameplay zoom. Both teams' scores and standing/downed counts are visible. The observer sees the battlefield, but AI contacts and fog remain private to each soldier; viewing never transfers human ownership. Online rooms retain their player-only projection.
+
+Ordinary mobile play now frames actual terrain at the map edges instead of leaving a large unused area outside the world. The soldier stays clear of the HUD, and transient radio text or hints no longer shift the entire usable camera area. Desktop framing and scoped aiming retain their existing behavior.
+
+Random Operations now starts a human-led main squad following its commander. Explicit orders replace stale tactical intentions; soldiers sent ahead no longer wait for the stationary commander solely because of the autonomous cohesion rule. Cover, suppression and other immediate survival needs remain active. Independent support squads retain their own objectives. See [Observer and command controls](docs/observer-and-command.md) for behavior and validation scope. Protocol stays **17**.
 
 ## Squad approaches: version 1.29.0
 

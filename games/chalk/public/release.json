@@ -1,6 +1,6 @@
 {
   "game": "CHALK",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "date": "2026-12-12",
   "missions": 19,
   "roles": [
@@ -29,7 +29,7 @@
     "separateDesktopPreferences": true,
     "fullSizeTouchTargets": true,
     "directGroundOrders": true,
-    "camera": "Ordinary view centers the controlled soldier in usable space; scoped view may look downrange with a YOU bearing, while sticks/HUD remain clear.",
+    "camera": "Persistent HUD measurement and edge-aware usable-viewport framing retain a clear soldier margin while reducing empty outside-map ground. Transient radio/hints no longer shift the whole interior view. Scoped aiming is unchanged.",
     "guidance": "Healthy world names and roles appear in Simple only; Expert removes routine world labels and coaching while preserving target markers and critical casualty cues",
     "throwables": "Gear opens grenade types and drag-to-aim throw; tray clears during aiming and closes after a completed throw",
     "dock": "Independent smaller movement and larger aiming sticks; vertical Squad/Radio and Gear dock in portrait, horizontal in landscape; other controls follow actual pad geometry",
@@ -68,7 +68,7 @@
     "scope": "Gear > Scope; actual 2x/4x/6x magnification preserves one downrange aim point, with a context-only 44px cycle button, right-stick aim/fire, blocked-shot cue and an origin bearing.",
     "specialistGear": "Gear equips rockets or toggles night vision. Rocket right-stick launch is one-shot per physical outward gesture; Aid/throwing interruption cannot rearm it; empty launcher never becomes rifle fire.",
     "vehicleCrew": "Contextual Board/Crew uses the existing Gear dock. Small left stick drives; large right stick aims/fires only at gunner station. Crew panel selects stations, AI driver hold/resume and stopped dismount.",
-    "computerSpectating": "Follow squad opens a read-only roster; selecting a soldier changes the camera while computer control remains. Own-side behavior labels are available in portrait and landscape."
+    "computerSpectating": "Dedicated both-team Units roster including field squads and armor; drag/pinch camera, overview jump, return-to-follow, and independent battle pause/speed. Camera remains usable when the battle is paused."
   },
   "desktop": {
     "camera": "Controlled soldier and nearby living squadmates clear HUD panels at map edges when the formation fits; bounded framing falls back to the controlled soldier. Distant and lost members do not pull the view. Camera and mouse input share one transform.",
@@ -610,9 +610,9 @@
       "finalScenarioTests": 64,
       "lateChanges": "After full gates: targeted demolition escort withdrawal and online call-in acknowledgement across snapshot replacement. All64 scenario/structural tests passed on final code."
     },
-    "fullTests": 1002,
-    "frontendBuildTests": 968,
-    "authoritativeServerTests": 595,
+    "fullTests": 1047,
+    "frontendBuildTests": 1013,
+    "authoritativeServerTests": 626,
     "tacticalAwarenessRelease": {
       "version": "1.28.0",
       "protocol": 17,
@@ -1909,6 +1909,25 @@
         "932x430"
       ],
       "browserChecks": "Native Chromium local checks: visible approach preference, own-side AI behavior labels, phone Follow squad without taking control, no page overflow, desktop panel separation, and return to Cordon without Random Operations labels."
+    },
+    "observerCommandRelease": {
+      "version": "1.30.0",
+      "protocol": 17,
+      "limits": "Automated native Chromium viewport/gesture checks and real engine tests; no physical iPhone Safari or hardware frame-rate claim.",
+      "fullTests": 1047,
+      "newBehaviorTests": 45,
+      "browserViewports": [
+        "430x932",
+        "932x430",
+        "1440x900",
+        "320x740"
+      ],
+      "browserChecks": "Native Chromium: both-team main/field/armor roster, Red soldier and tank follow, drag/pinch/wheel zoom, independent zoom preferences, overview unit and ground selection, battle-only pause and playback speed, portrait/landscape rotation, campaign and local online transitions. Paused raw scenario state stays byte-for-byte identical after all viewer and attempted combat inputs.",
+      "mobileCamera": "Normal campaign/generated play: stable interior framing across radio expiry, safe north/south edge framing and no obsolete full-width transient margins. All viewer controls remain at least44x44 CSS pixels at320px width.",
+      "commandCoverage": "Ten real-engine cases cover follow at insertion, a long Move with a stationary commander, immediate Hold, main-vs-independent scope, member/leader authority, actual aid, suppression stop/resume, sustained progress under seen contact, and preserved weapon burst timing.",
+      "frontendBuildTests": 1013,
+      "authoritativeServerTests": 626,
+      "gateComposition": "All1047 full-suite tests pass on the frozen69-module runtime. Frontend gate includes851 renderer/control/campaign tests plus162 scenario/structural tests; server gate includes464 campaign/network tests plus162 scenario/structural tests. Suites overlap."
     }
   },
   "fogDensity": {
@@ -2258,7 +2277,8 @@
         "reload",
         "recover",
         "withdraw",
-        "hold"
+        "hold",
+        "regroup"
       ],
       "privacy": "Only own-side generic tactic labels are serialized. Private contacts, danger cells, intended targets and routes remain authoritative.",
       "limits": "Practical local tactics rather than global strategic learning; no cross-match memory, player profiling or campaign-AI rewrite. Browser viewport checks do not measure physical iPhone Safari performance."
@@ -2291,6 +2311,30 @@
         "roundRobinWorkSlice": 64
       },
       "observedDanger": "A substantial newly observed danger on the upcoming segment may request one replacement, with a 12-second cooldown and no repeated replan for unchanged cells. Weighted smoothing preserves avoidance; immediate tactical escape is not vetoed by current-position danger."
+    },
+    "spectator": {
+      "version": "1.30.0",
+      "scope": "Local computer-only Random Operations; no online spectator rooms or replays.",
+      "roster": "Both teams, main squads, field squads and vehicles. Downed soldiers remain followable; actual loss prefers another survivor from the same group/team.",
+      "camera": "Mouse/touch drag, pinch/wheel and +/- zoom, mapped movement keys to pan, overview unit selection and empty-place jump, return to follow. Observer zoom never writes gameplay camera preferences.",
+      "playbackSpeeds": [
+        0.5,
+        1,
+        2
+      ],
+      "simulationStepSeconds": 0.016666666666666666,
+      "pause": "Battle-only pause freezes simulation while camera, map and roster remain usable; menu pause still blocks inputs.",
+      "privacy": "Full battlefield visibility only in the explicitly local, unowned computer-only viewer. No changes to AI perception, command ownership, or online projection.",
+      "reference": "docs/observer-and-command.md"
+    },
+    "squadCommand": {
+      "version": "1.30.0",
+      "default": "The human commander\u2019s main squad follows at insertion. Field squads and armor keep independent goals.",
+      "priority": "Direct Move, Hold, Regroup and Assist replace cached movement/cover/search intent immediately. Contacts and weapon burst timing are retained.",
+      "cohesion": "A direct Move does not wait for the stationary commander who sent the squad ahead. Autonomous advance retains cohesion pacing.",
+      "contact": "Commanded short bounds retain progress and avoid returning to obsolete cover. Suppression, emergency shelter, reload, collision and safe aid still constrain movement.",
+      "authority": "Only the squad commander issues movement orders. Members\u2019 Ready/Wait/Help do not replace a human commander\u2019s plan; an AI commander can pause/resume its plan for Wait/Ready.",
+      "scope": "Main squad commands do not take control of independent field squads or autonomous armor."
     }
   }
 }
