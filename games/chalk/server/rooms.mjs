@@ -155,9 +155,11 @@ export class CoopRooms {
     if(room.scenario&&['order','tactical_ping','field_support','callin','vehicle_action','armor_order'].includes(type)){
       if(statusOf(room)!=='playing')return finish(false,'Deploy before issuing battlefield commands.');
       const actorId=room.game.squad[p.slot].id;
-      if(type==='vehicle_action'&&!cleanVehicleAction(message))return finish(false,'Choose an available vehicle action.');
-      const answer=scenarioCommand(room.game,actorId,{...message,type});if(!answer.ok)return finish(false,answer.reason);
-      if(type==='vehicle_action')this._refreshAssignments(room);finish(true,answer.reason);this.snapshot(room,{reset:type==='vehicle_action'});return true;
+      const vehicleIntent=type==='vehicle_action'?cleanVehicleAction(message):null;
+      if(type==='vehicle_action'&&!vehicleIntent)return finish(false,'Choose an available vehicle action.');
+      const answer=scenarioCommand(room.game,actorId,vehicleIntent?{...vehicleIntent,type}:{...message,type});if(!answer.ok)return finish(false,answer.reason);
+      const changedSeat=type==='vehicle_action'&&['board','seat','exit'].includes(vehicleIntent.action);
+      if(changedSeat)this._refreshAssignments(room);finish(true,answer.reason);this.snapshot(room,{reset:changedSeat});return true;
     }
     if(type==='choose_team'){
       if(!room.scenario||room.status!=='lobby')return finish(false,'Choose a team in the Random Operations briefing.');

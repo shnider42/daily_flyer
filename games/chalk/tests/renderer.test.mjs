@@ -78,6 +78,54 @@ test('ambient flames require current squad sight, clip to masonry, and stay bene
   assert.equal(drawn.length, 2, 'the former hidden source appears only after its sight obstruction is removed');
 });
 
+test('public recon flares add bounded night illumination under fog without admitting hidden actors', () => {
+  const { renderer, state, actor } = fixture(), images = [], order = [], actors = [];
+  state.mission = { lighting: 'night' }; state.time = 4;
+  const flare = { x: actor.x + 50, y: actor.y, radius: 900, createdAt: 1, expiresAt: 12 };
+  state.scenarioState = { vehicleRecon: { flares: [
+    { ...flare, id: 'expired', expiresAt: 3 }, { ...flare, id: 'future', createdAt: 5 },
+    { ...flare, id: 'invalid', x: NaN }, ...Array.from({ length: 8 }, (_, i) => ({ ...flare, id: i, x: flare.x + i })),
+  ], contacts: [{ x: 1280, y: 950, unconfirmed: true }] } };
+  state.enemies = [{ ...actor, id: 99, team: 'enemy', visible: false }];
+  const before = structuredClone(state.scenarioState);
+  renderer.radialSprite = key => ({ key });
+  renderer.ctx.drawImage = (image, ...args) => { if (image?.key === 'recon-flare-light') { images.push(args); order.push('flare'); } };
+  renderer.sharedSight.draw = () => order.push('fog');
+  renderer.drawActor = (_ctx, a) => actors.push(a.id);
+  renderer.render(state, { quality: 'performance', reducedMotion: true });
+  assert.equal(images.length, 6, 'a frame has at most six active public flare pools');
+  assert.ok(images.every(args => args.every(Number.isFinite) && args[2] <= 1200 && args[3] <= 1200));
+  assert.ok(order.lastIndexOf('flare') < order.indexOf('fog'), 'normal fog remains above the physical ground illumination');
+  assert.deepEqual(actors, [actor.id], 'the lighting pass cannot promote an authority-hidden actor');
+  assert.deepEqual(state.scenarioState, before, 'flare and anonymous contact data remain unchanged');
+  images.length = 0;
+  for (const view of [{ showMap: true }, { menu: true }]) renderer.drawVehicleFlareLight(renderer.ctx, state, view);
+  state.mission.lighting = 'day'; renderer.drawVehicleFlareLight(renderer.ctx, state);
+  assert.equal(images.length, 0, 'daylight, briefing and overview receive no lighting overlay');
+});
+
+test('flare light excludes intact interiors and follows the mounted viewing cone, with no passenger glow', () => {
+  const { renderer, state, actor } = fixture(), rectangles = [], arcs = [], clips = [], images = [];
+  renderer.camera = { x: actor.x, y: actor.y, zoom: 1 };
+  state.mission = { lighting: 'night' }; state.time = 4; state.personalVehicleSight = true;
+  state.scenarioState = { vehicleRecon: { flares: [{ id: 1, x: actor.x, y: actor.y, radius: 300, createdAt: 1, expiresAt: 12 }] } };
+  state.world.buildings = [{ id: 'closed-room', x: 1240, y: 930, w: 90, h: 80 }];
+  actor.vehicleId = 90; actor.vehicleSeat = 'driver';
+  state.vehicles = [{ id: 90, profileId: 'blue-heavy', kind: 'tank', x: actor.x, y: actor.y, angle: 0, turretAngle: Math.PI,
+    operation: { difficulty: 'hardcore', spotterAngle: Math.PI / 2 }, hp: 100 }];
+  renderer.radialSprite = () => ({}); renderer.ctx.drawImage = (...args) => images.push(args);
+  renderer.ctx.rect = (...args) => rectangles.push(args); renderer.ctx.arc = (...args) => arcs.push(args); renderer.ctx.clip = rule => clips.push(rule);
+  renderer.drawVehicleFlareLight(renderer.ctx, state);
+  assert.equal(images.length, 1); assert.ok(rectangles.some(rect => rect.join(',') === '1240,930,90,80'));
+  assert.equal(clips[0], 'evenodd', 'intact building footprints are cut out of the light');
+  const cone = arcs.find(arc => arc[2] > state.world.width);
+  assert.ok(cone); near(cone[3], -Math.PI * .31 / 2); near(cone[4], Math.PI * .31 / 2);
+  assert.equal(clips.length, 2, 'the exterior pool is also clipped to the actual driver port');
+  images.length = 0; actor.vehicleSeat = 'passenger1'; state.vehicles[0].profileId = 'blue-apc'; state.vehicles[0].kind = 'apc';
+  renderer.drawVehicleFlareLight(renderer.ctx, state);
+  assert.equal(images.length, 0, 'an enclosed Hardcore passenger receives no exterior illumination');
+});
+
 test('cursor world mapping uses CSS viewport dimensions at every render resolution', () => {
   let expected;
   for (const ratio of [.5,.75,1,1.5,2]) {

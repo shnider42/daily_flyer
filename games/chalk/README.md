@@ -1,6 +1,18 @@
 # CHALK
 
-Version **1.31.0** adds civilian observation, clean spectator views, adjustable combat interface opacity, and physical casualty care in **Random Operations** and authored combat. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.32.0** adds asymmetric vehicle crews, manual operations, component damage, recon and finite logistics in the **Random Operations** testbed. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Armored operations: version 1.32.0
+
+Start with **Random Operations → Armor field trial**. Choose **Basic**, **Medium**, or **Hardcore** vehicle controls independently of enemy difficulty, then select a class or a varied force. Each team has a distinct recon, light, medium, heavy and APC profile. Mass, acceleration, braking, 3–6 gears, turret traverse, caliber, directional armor and finite ammunition create different strengths and weaknesses. APCs carry six or eight passengers.
+
+Basic can combine driving and gunnery for one human; Medium separates the stations while assisting engine, gearbox and loading; Hardcore adds timed engine start, sequential R/N/forward gears, manual shell loading/unloading and individual seat vision. A spotter keeps an independent look direction, a longer observation cone, nearby all-around sight and crew pings. Enclosed Hardcore APC passengers have no exterior view. The bottom compass shows the hull, gun and observation bearings. Every operation is available from the Crew panel, with contextual touch controls and rebindable desktop keys.
+
+AP, HE, Smoke and recon Flares have separate effects and finite inventories. Shell selection never changes an already chambered round. Recon reveals exposed outdoor contacts; people inside buildings produce diffuse, frozen, anonymous last-known dots, including friendlies and civilians. Flares do not convert those dots into exact AI targets. Heavy vehicles can break suitable walls with sufficient momentum; reinforced walls remain obstacles and light HE may need multiple impacts.
+
+Engine, gun, turret, left/right tracks or wheels and ammunition-rack damage scale capability. Zero health disables the corresponding system. Rear and side hits matter; penetration, fire and finite ammunition cookoff use the actual projectile. A carried extinguisher can stop a recoverable fire. Field repairs use carried parts; team depots have finite ammo, parts and fuel and require six stationary seconds with the engine off. AI armor has real crew, observes through occupied stations, and returns for service when it needs supplies.
+
+Protocol is **18**. Board/seat/exit operations refresh ownership; ordinary vehicle controls retain the epoch and are validated and deduplicated by the host. An occupied or reconnect-reserved human station cannot be borrowed by Basic assistance. The authored campaign retains its established vehicles while Random Operations exercises the shared foundation. Full mechanics, design references and extension boundaries are in [Vehicle operations](docs/vehicle-operations.md).
 
 ## Civilian observation and casualty care: version 1.31.0
 

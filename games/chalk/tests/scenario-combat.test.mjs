@@ -47,7 +47,9 @@ test('crew ownership is per faction and W/S driving remains hull-relative',()=>{
   Object.assign(v,{x:450,y:500,angle:Math.PI/2,speed:0,holdPosition:true});Object.assign(b,{x:520,y:500});Object.assign(r,{x:520,y:500});
   assert.equal(scenarioCommand(s,r.id,{type:'vehicle_action',action:'board',vehicleId:v.id,seat:'driver'}).ok,false);
   assert.equal(scenarioCommand(s,b.id,{type:'vehicle_action',action:'board',vehicleId:v.id,seat:'driver'}).ok,true);
-  const before={x:v.x,y:v.y};run(s,.8,{[b.id]:{moveY:-1}});assert.ok(v.y>before.y+10);assert.ok(Math.abs(v.x-before.x)<1);assert.equal(b.x,v.x);assert.equal(b.y,v.y);
+  // Profiled heavy armor now starts its engine and builds speed with inertia.
+  // The assertion checks hull-relative travel after a real startup interval.
+  const before={x:v.x,y:v.y};run(s,1.8,{[b.id]:{moveY:-1}});assert.ok(v.y>before.y+10);assert.ok(Math.abs(v.x-before.x)<1);assert.equal(b.x,v.x);assert.equal(b.y,v.y);
   assert.equal(scenarioCommand(s,b.id,{type:'vehicle_action',action:'exit'}).ok,false);run(s,1.2);assert.equal(scenarioCommand(s,b.id,{type:'vehicle_action',action:'exit'}).ok,true);assert.equal(b.vehicleId,null);
 });
 

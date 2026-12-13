@@ -3,6 +3,8 @@
 import { getMovementSolids, getSolidWalls } from './building-geometry.mjs';
 import { missionLayoutDefinition } from './mission-layouts.mjs';
 import { initializeTankDamage, applyTankDamage, advanceTankDamage, tankCapabilities, tankRepairPlan, repairTankComponent, publicTankDamage } from './tank-damage.mjs';
+import { getVehicleProfile, vehicleSeats } from './vehicle-profiles.mjs';
+import { publicVehicleOperation } from './vehicle-operation.mjs';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -73,9 +75,9 @@ export function findArmoredVehicle(state, id) { return (state.vehicles || []).fi
 
 function normalizeVehicle(vehicle) {
   if (!activeHull(vehicle)) return;
-  const shape = shapes[vehicle.kind];
+  const shape = shapes[vehicle.kind], profile = getVehicleProfile(vehicle);
   vehicle.team ||= 'ally'; vehicle.name ||= vehicle.kind === 'truck' ? 'Transport' : 'Escort carrier';
-  vehicle.hullLength ||= shape.hullLength; vehicle.hullWidth ||= shape.hullWidth;
+  vehicle.hullLength ||= profile?.hullLength || shape.hullLength; vehicle.hullWidth ||= profile?.hullWidth || shape.hullWidth;
   vehicle.w = vehicle.hullLength; vehicle.h = vehicle.hullWidth;
   vehicle.armored = shape.armored; vehicle.maxHp ||= vehicle.hp > 0 ? Math.max(vehicle.hp, shape.maxHp) : shape.maxHp;
   vehicle.hp = Number.isFinite(vehicle.hp) ? Math.max(0, vehicle.hp) : vehicle.maxHp;
@@ -86,8 +88,8 @@ function normalizeVehicle(vehicle) {
   vehicle.preparing = false; vehicle.preparingUntil = 0; vehicle.holdPosition ||= false;
   vehicle.repairProgress = 0; vehicle.repairLocked ||= false;
   vehicle.visible = vehicle.team !== 'enemy';
-  if (vehicle.crewEnabled === true && ['apc', 'tank'].includes(vehicle.kind) && vehicle.team !== 'enemy') {
-    vehicle.crew = { driver: vehicle.crew?.driver ?? null, gunner: vehicle.crew?.gunner ?? null };
+  if (vehicle.crewEnabled === true && ['apc', 'tank'].includes(vehicle.kind) && (profile || vehicle.team !== 'enemy')) {
+    vehicle.crew = Object.fromEntries(vehicleSeats(vehicle).map(seat => [seat, vehicle.crew?.[seat] ?? null]));
     vehicle.speed = 0; vehicle.moving = false; vehicle.engineRunning = false; vehicle.repairLocked = false;
     if (vehicle.kind === 'tank') vehicle.cannonReload = 0;
   }
@@ -470,11 +472,12 @@ export function damageVehicle(state, vehicle, hit = {}) {
   const rejected = { accepted: false, damage: 0, mobilityDamage: 0, disabled: !!vehicle?.disabled, destroyed: !!vehicle?.wreck };
   if (!activeHull(vehicle) || vehicle.wreck || vehicle.hp <= 0 || !Number.isFinite(hit.damage) || hit.damage <= 0) return rejected;
   const kind = hit.kind || (hit.weapon === '40mm' ? '40mm' : hit.weapon === 'tank-cannon' ? 'cannon' : hit.weapon === 'rocket' ? 'rocket' : 'bullet');
+  const profile = getVehicleProfile(vehicle);
   const factors = vehicle.armored ? { bullet: vehicle.kind === 'tank' ? 0 : .025, fragment: .04, '40mm': .48, rocket: 1.2, cannon: 1, demolition: 1.3 } : { bullet: .45, fragment: .55, '40mm': .9, rocket: 1.3, cannon: 1.2, demolition: 1.3 };
   const factor = factors[kind]; if (factor === undefined) return rejected;
   const explosive = ['40mm', 'cannon', 'demolition', 'rocket'].includes(kind);
   let facing = null, protection = 1, trackFactor = 1;
-  if (vehicle.kind === 'tank' && vehicle.directionalArmor && explosive && Number.isFinite(hit.x) && Number.isFinite(hit.y)) {
+  if ((vehicle.kind === 'tank' || profile) && vehicle.directionalArmor && explosive && Number.isFinite(hit.x) && Number.isFinite(hit.y)) {
     const impact = localPoint(vehicle, hit), hull = dimensions(vehicle);
     if (Math.hypot(impact.x, impact.y) > 1) {
       facing = Math.abs(impact.x) / hull.length >= Math.abs(impact.y) / hull.width ? impact.x > 0 ? 'front' : 'rear' : 'side';
@@ -482,18 +485,35 @@ export function damageVehicle(state, vehicle, hit = {}) {
       trackFactor = facing === 'front' ? .45 : facing === 'rear' ? .8 : 1;
     }
   }
+  let penetrated;
+  if (profile && explosive) {
+    const ammoType = String(hit.ammoType || '').toUpperCase();
+    const armor = profile.armor[facing || 'front'];
+    // Impact-angle resistance is capped so grazing contacts remain legible.
+    const normal = facing === 'rear' ? (vehicle.angle || 0) + Math.PI : facing === 'side'
+      ? (vehicle.angle || 0) + (localPoint(vehicle, hit).y < 0 ? -Math.PI / 2 : Math.PI / 2) : vehicle.angle || 0;
+    const incidence = Number.isFinite(hit.angle) ? Math.max(.46, Math.abs(Math.cos(hit.angle - normal))) : 1;
+    const effectiveArmor = armor / incidence;
+    const penetration = Number.isFinite(hit.penetration) ? Math.max(0, hit.penetration) : kind === 'rocket' ? 215 : kind === 'demolition' ? 330 : kind === '40mm' ? 55 : 195;
+    penetrated = hit.direct !== false && penetration >= effectiveArmor;
+    if (ammoType === 'AP') protection = penetrated ? clamp(.85 + (penetration / effectiveArmor - 1) * .12, .85, 1.18) : .015;
+    else if (ammoType === 'HE') protection = penetrated ? .9 : clamp(18 / armor, .06, .48);
+    else protection = penetrated ? facing === 'rear' ? 1.2 : 1 : clamp(penetration / effectiveArmor * .13, .025, .16);
+    if (hit.direct === false) { protection *= ammoType === 'AP' ? .08 : .42; penetrated = false; }
+    trackFactor = (facing === 'side' ? .48 : facing === 'rear' ? .12 : .065) * (hit.direct === false ? .5 : 1);
+  }
   const damage = Math.max(0, hit.damage * factor * protection);
-  const mobilityDamage = explosive ? hit.damage * (kind === '40mm' ? .75 : kind === 'rocket' ? .48 : .55) * trackFactor : kind === 'fragment' ? hit.damage * .08 : 0;
+  const mobilityDamage = explosive ? hit.damage * (profile ? .28 : kind === '40mm' ? .75 : kind === 'rocket' ? .48 : .55) * trackFactor : kind === 'fragment' ? hit.damage * .08 : 0;
   initializeTankDamage(vehicle);
   vehicle.hp = Math.max(0, vehicle.hp - damage); vehicle.mobility = Math.max(0, vehicle.mobility - mobilityDamage);
-  const events = vehicle.kind === 'tank' ? applyTankDamage(state, vehicle, hit, { damage, mobilityDamage, kind, explosive, facing }) : [];
+  const events = vehicle.kind === 'tank' || profile ? applyTankDamage(state, vehicle, hit, { damage, mobilityDamage, kind, explosive, facing, penetrated }) : [];
   vehicle.disabled = vehicle.mobility <= 0; vehicle.wreck = vehicle.hp <= 0; vehicle.destroyed = vehicle.wreck;
   vehicle.lastHitAt = state.time; vehicle.preparing = false;
   if (vehicle.disabled || vehicle.wreck) { vehicle.moving = false; if (vehicle.crewEnabled) vehicle.speed = 0; }
   if (vehicle.wreck && vehicle.crewEnabled) vehicle.engineRunning = false;
   if (vehicle.wreck) { vehicle.disabled = true; vehicle.mobility = 0; vehicle.active = false; }
-  if (vehicle.kind === 'tank' && !tankCapabilities(vehicle).canMove) vehicle.disabled = true;
-  return { accepted: true, damage, mobilityDamage, disabled: vehicle.disabled, destroyed: vehicle.wreck, facing, events };
+  if ((vehicle.kind === 'tank' || profile) && !tankCapabilities(vehicle).canMove) vehicle.disabled = true;
+  return { accepted: true, damage, mobilityDamage, disabled: vehicle.disabled, destroyed: vehicle.wreck, facing, ...(profile ? { penetrated } : {}), events };
 }
 
 export function vehicleRepairTarget(state, actor) {
@@ -513,7 +533,7 @@ export function vehicleRepairTarget(state, actor) {
 export function repairVehicle(state, id, component) {
   const vehicle = findArmoredVehicle(state, id);
   if (!vehicle || vehicle.wreck || vehicle.team === 'enemy' || !activeHull(vehicle)) return false;
-  if (vehicle.kind === 'tank') {
+  if (vehicle.kind === 'tank' || getVehicleProfile(vehicle)) {
     if (!repairTankComponent(state, vehicle, component)) return false;
   } else { vehicle.mobility = vehicle.maxMobility || 100; vehicle.disabled = false; }
   // One repair restores one component. Hull health and ammunition stay finite.
@@ -549,9 +569,10 @@ export function publicVehicleView(vehicle) {
   for (const key of ['id', 'kind', 'armorKey', 'name', 'team', 'x', 'y', 'angle', 'turretAngle', 'hp', 'maxHp', 'mobility', 'maxMobility',
     'disabled', 'wreck', 'destroyed', 'armored', 'hullLength', 'hullWidth', 'w', 'h', 'collidable', 'active', 'convoy', 'holdPosition', 'moving', 'visible',
     'waiting', 'preparing', 'preparingUntil', 'shotAt', 'lastWeapon', 'muzzleUntil', 'lastHitAt', 'repairedAt', 'repairProgress', 'repairLocked',
-    'crewEnabled', 'speed', 'engineRunning', 'directionalArmor', 'cannonReload']) if (vehicle[key] !== undefined) view[key] = vehicle[key];
+    'crewEnabled', 'speed', 'engineRunning', 'directionalArmor', 'cannonReload', 'profileId']) if (vehicle[key] !== undefined) view[key] = vehicle[key];
   if (vehicle.ammo) view.ammo = { cannon: vehicle.ammo.cannon, mg: vehicle.ammo.mg };
-  if (vehicle.kind === 'tank') view.tankDamage = publicTankDamage(vehicle);
-  if (vehicle.crewEnabled) view.crew = { driver: vehicle.crew?.driver ?? null, gunner: vehicle.crew?.gunner ?? null };
+  if (vehicle.kind === 'tank' || getVehicleProfile(vehicle)) view.tankDamage = publicTankDamage(vehicle);
+  if (vehicle.operation) view.operation = publicVehicleOperation(vehicle);
+  if (vehicle.crewEnabled) view.crew = Object.fromEntries(vehicleSeats(vehicle).map(seat => [seat, vehicle.crew?.[seat] ?? null]));
   return view;
 }

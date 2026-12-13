@@ -1,5 +1,6 @@
 // Tank presentation consumes authoritative damage only. It never changes hull
 // geometry, ammunition, visibility, damage, or the simulation random stream.
+import { getVehicleProfile } from './vehicle-profiles.mjs';
 const TAU = Math.PI * 2;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
@@ -30,9 +31,11 @@ export const TANK_VISUAL_LIMITS = Object.freeze({ active: 18, performanceActive:
 
 /** Fictional visual identities share the same real collision footprint. */
 export function tankModelProfile(vehicle) {
-  const hostile = vehicle.team === 'enemy', wreck = !!vehicle.wreck || !!vehicle.destroyed || vehicle.hp === 0;
+  const chassis = getVehicleProfile(vehicle), hostile = chassis ? chassis.faction === 'red' : vehicle.team === 'enemy', wreck = !!vehicle.wreck || !!vehicle.destroyed || vehicle.hp === 0;
   return { hostile, wreck, length: finite(vehicle.hullLength, 94), width: finite(vehicle.hullWidth, 56),
-    silhouette: hostile ? 'low-rounded-turret' : 'angular-bustle-turret',
+    class: chassis?.class || 'medium', caliber: chassis?.caliber || 100,
+    turretScale: ({ recon: .66, light: .82, medium: 1, heavy: 1.13, apc: .56 })[chassis?.class] || 1,
+    silhouette: chassis ? `${chassis.class}-${hostile ? 'rounded' : 'angular'}` : hostile ? 'low-rounded-turret' : 'angular-bustle-turret',
     paint: wreck ? '#42473c' : hostile ? '#8c7458' : '#687854',
     light: wreck ? '#6a6b58' : hostile ? '#b29a73' : '#99a47b',
     shade: wreck ? '#252c25' : hostile ? '#594d3b' : '#3f503b',
@@ -58,13 +61,14 @@ export function tankTurretPose(vehicle, clock, reducedMotion = false) {
 
 function drawRunningGear(ctx, vehicle, profile, simulationTime, reducedMotion) {
   const l = profile.length, w = profile.width, moving = vehicle.moving && !profile.wreck && !vehicle.disabled && !reducedMotion;
+  const wheels = ({ recon: 4, light: 5, medium: 7, heavy: 8 })[profile.class] || 7;
   const phase = moving ? (simulationTime * Math.max(12, Math.abs(finite(vehicle.speed, 43))) * .12) % 7 : hash(vehicle.id) * 7;
   for (const side of [-1, 1]) {
     const failed = component(vehicle, side < 0 ? 'leftTrack' : 'rightTrack') <= 0;
     const y = side * (w * .5 - 6), motion = failed ? 0 : phase;
     round(ctx, -l * .48, y - 5.6, l * .96, 11.2, 5, '#222a25', '#151d19', 1.2);
-    for (let i = 0; i < 7; i++) {
-      const x = -l * .37 + i * l * .123;
+    for (let i = 0; i < wheels; i++) {
+      const x = -l * .37 + i * l * .74 / (wheels - 1);
       ellipse(ctx, x, y, 5.4, 4, '#535c49', '#17211d', 1);
       ellipse(ctx, x, y, 1.7, 1.4, profile.light, '#2e382d', .7);
       if (moving && !failed) line(ctx, x - Math.cos(motion) * 3, y - Math.sin(motion) * 2, x + Math.cos(motion) * 3, y + Math.sin(motion) * 2, '#828871', .7);
@@ -187,6 +191,26 @@ export function drawTankModel(ctx, vehicle, options = {}) {
     round(ctx, -l*.46, side*w*.24-3, 8, 6, 1.2, p.hostile ? '#6c6048' : '#899475', '#26362b', .7);
     ellipse(ctx, l*.43, side*w*.23, 2.2, 1.7, p.wreck ? '#3c4235' : '#d6c99b', '#35432d', .65);
   }
+  if (p.class === 'heavy') {
+    // Layered side skirts make the slower, wider chassis readable at game zoom.
+    for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
+      const x = -l * .37 + i * l * .155, y = side * w * .4;
+      polygon(ctx, [[x,y-4],[x+l*.13,y-4],[x+l*.12,y+4],[x+1,y+4]], p.paint, p.light, .8);
+      line(ctx, x+3, y-1, x+l*.1, y-1, p.shade, 1.5);
+    }
+    round(ctx, -l*.42, -w*.2, 12, w*.4, 2, p.shade, p.light, 1);
+  } else if (p.class === 'recon') {
+    // Flare launcher tubes and the observation mast identify the scout role.
+    for (let i = 0; i < 3; i++) {
+      const y = -w*.19+i*5;
+      line(ctx, -l*.32, y, -l*.43, y-2, '#c3bf91', 3);
+      ellipse(ctx, -l*.43, y-2, 1.4, 1.4, '#17251e');
+    }
+    line(ctx, -l*.12, w*.22, -l*.28, w*.65, '#aab99a', .9);
+    ellipse(ctx, -l*.28, w*.65, 2.2, 2.2, '#cad6b0');
+  } else if (p.class === 'light') {
+    for (const side of [-1, 1]) round(ctx, -l*.35, side*w*.21-3, 15, 6, 2, p.shade, p.light, .7);
+  }
   // Tow points, spare links, exhausts and faction markings survive normal use.
   for (const side of [-1,1]) { line(ctx, -l*.48, side*12, -l*.53, side*12, '#a0a184', 2.2); ellipse(ctx,-l*.53,side*12,2,1.5,null,'#737d61',1); }
   round(ctx, -l*.43, w*.27, 16, 4, 1, '#29382a', '#919a79', .7);
@@ -208,9 +232,52 @@ export function drawTankModel(ctx, vehicle, options = {}) {
   const turretVisible = !turretPose.detached || !options.visible || options.visible({x:turretPose.x,y:turretPose.groundY});
   if(turretVisible){
     ctx.save(); ctx.translate(turretPose.x,turretPose.y); ctx.rotate(turretPose.angle);
-    drawTurret(ctx,vehicle,p,time,reduced,options.crewSeat,zoom);ctx.restore();
+    const scale = p.turretScale;
+    ctx.scale(scale, scale);
+    // Compensate the barrel length so its muzzle remains at the physical reach.
+    drawTurret(ctx,vehicle,{...p,length:(p.length+30)/scale-30},time,reduced,options.crewSeat,zoom*scale);ctx.restore();
   }
   return { profile:p,turret:turretPose };
+}
+
+export function drawAPCModel(ctx, vehicle, options = {}) {
+  const p = tankModelProfile(vehicle), l = p.length, w = p.width;
+  const time = finite(options.simulationTime, finite(options.time)), zoom = Math.max(.1, finite(options.zoom, 1));
+  ctx.save(); ctx.translate(vehicle.x, vehicle.y); ctx.rotate(finite(vehicle.angle));
+  ellipse(ctx, 5, 6, l*.55, w*.56, '#111b1480');
+  if (options.crewSeat && !p.wreck) {
+    round(ctx,-l/2-7,-w/2-7,l+14,w+14,7,null,'#c4efda',1.7/zoom);
+    polygon(ctx,[[l/2+15,0],[l/2+8,-4],[l/2+8,4]],'#c4efda');
+  }
+  if (p.hostile) drawRunningGear(ctx, vehicle, p, time, !!options.reducedMotion);
+  else for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const x = -l*.32+i*l*.32, y = side*w*.44;
+    round(ctx,x-9,y-5,18,10,3,'#1d2820','#73816a',.8);
+    line(ctx,x-5,y,x+5,y,'#929a7c',1.2);
+  }
+  polygon(ctx,[[-l*.49,-w*.34],[l*.29,-w*.42],[l*.49,-w*.25],[l*.49,w*.25],[l*.29,w*.42],[-l*.49,w*.34]],p.paint,p.light,.9);
+  round(ctx,-l*.43,-w*.28,l*.45,w*.56,2,p.shade,p.light,.7);
+  const passengers = getVehicleProfile(vehicle)?.passengerCount || 6;
+  for (let i = 0; i < Math.min(4, Math.ceil(passengers/2)); i++) for (const side of [-1,1]) {
+    round(ctx,-l*.39+i*9,side*w*.18-3,7,6,1,p.paint,p.light,.6);
+  }
+  // Rear troop doors, narrow driving ports and forward engine louvers.
+  line(ctx,-l*.46,-w*.28,-l*.46,w*.28,p.light,1.8);
+  line(ctx,-l*.49,0,-l*.4,0,p.light,1.2);
+  for (const side of [-1,1]) {
+    line(ctx,l*.36,side*w*.18,l*.25,side*w*.29,p.glass,2.5);
+    ellipse(ctx,l*.45,side*w*.22,2,1.5,p.wreck?p.shade:'#ded7a6');
+  }
+  for(let i=0;i<4;i++)line(ctx,l*.22+i*3,-w*.15,l*.22+i*3,w*.15,p.shade,1.3);
+  if (p.wreck || component(vehicle,'engine')<=0) ellipse(ctx,l*.28,0,14,10,'#172016bf');
+  if (p.wreck) { ellipse(ctx,-l*.21,0,l*.2,w*.21,'#172016a0'); }
+  ctx.restore();
+  const pose = tankTurretPose(vehicle,finite(options.damageTime,time),!!options.reducedMotion);
+  if (!pose.detached || !options.visible || options.visible({x:pose.x,y:pose.groundY})) {
+    ctx.save();ctx.translate(pose.x,pose.y);ctx.rotate(pose.angle);ctx.scale(p.turretScale,p.turretScale);
+    drawTurret(ctx,vehicle,{...p,length:(l+30)/p.turretScale-30},time,!!options.reducedMotion,options.crewSeat,zoom*p.turretScale);ctx.restore();
+  }
+  return {profile:p,turret:pose};
 }
 
 const eventDuration = type => type === 'ammo-detonation' ? 4.4 : type === 'hull-destroyed' ? 2.4 : type === 'cookoff-burst' ? 1.35 : type === 'cookoff-started' ? 1.8 : type === 'impact' ? .65 : 1.05;
@@ -233,7 +300,7 @@ export class TankPresentation {
     if(!terminal){this.finishTime=null;this.finishSeen.clear();}
     if(!blocked)this.clock=terminal?Math.min(game+TANK_VISUAL_LIMITS.terminalSeconds,Math.max(game,this.clock)+dt):Math.min(game+.15,Math.max(game,this.clock)+dt);
     this.wallTime=now;this.gameTime=game;this.seen=new Set();
-    const vehicles=(state.vehicles||[]).filter(v=>v.kind==='tank'),byId=new Map(vehicles.map(v=>[v.id,v]));
+    const vehicles=(state.vehicles||[]).filter(v=>v.kind==='tank'||v.kind==='apc'&&v.operation),byId=new Map(vehicles.map(v=>[v.id,v]));
     for(const v of vehicles)if(canSee(v)){this.seen.add(v.id);if(terminal)this.finishSeen.add(v.id);}
     const add=(v,event,key)=>{
       if(this.eventIds.has(key))return;

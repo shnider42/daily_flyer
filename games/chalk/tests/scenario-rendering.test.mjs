@@ -69,3 +69,22 @@ test('generated rural, industrial and river scenery reaches the existing differe
     for(const solid of world.streetSolids){const prop=world.props.find(p=>p.id===solid.propId);assert.ok(prop);assert.deepEqual(prop.bounds,{x:solid.x,y:solid.y,w:solid.w,h:solid.h});}
   }
 });
+
+test('vehicle map markers use only finite own depot supplies and frozen anonymous recon projections',()=>{
+  const state=fixture('elimination');
+  state.scenarioState.vehicleLogistics={depots:[{id:'own-bay',x:200,y:300,radius:150,supplies:{ammo:44,parts:3,fuel:90}}]};
+  state.scenarioState.vehicleRecon={flares:[{id:'f1',x:650,y:600,radius:500,expiresAt:20}],contacts:[
+    {id:'c1',x:672,y:624,radius:35,expiresAt:20,observedAt:8,unconfirmed:true},
+    {id:'expired',x:200,y:300,expiresAt:9,unconfirmed:true},
+    {id:'invalid',x:200,y:300,expiresAt:20,unconfirmed:false},
+  ]};
+  for(const key of ['squad','enemies','allies','world','vehicleRecon','vehicleLogistics'])Object.defineProperty(state,key,{get(){throw new Error(`Private ${key} read`);}});
+  const markers=scenarioMarkers(state),dot=markers.find(m=>m.kind==='recon-contact');
+  assert.deepEqual(markers.map(m=>m.kind),['depot','flare','recon-contact']);
+  assert.equal(dot.label,'UNCONFIRMED · LAST KNOWN');assert.equal(dot.shortLabel,'?');
+  assert.equal('faction' in dot,false);assert.equal('actorId' in dot,false);
+  assert.equal(scenarioMarkers(state,{showMap:true}).find(m=>m.kind==='depot').label,'DEPOT · AMMO 44 · PARTS 3 · FUEL 90');
+  const {ctx,text,calls}=context();drawScenarioMarkers(ctx,state,{zoom:1,touch:true});drawScenarioMinimap(ctx,state,.1);
+  assert.ok(text.includes('SERVICE DEPOT'));assert.ok(text.includes('?'));assert.ok(calls.filter(c=>c.key==='arc').length>6,'anonymous dots have diffuse edges');
+  state.time=21;assert.deepEqual(scenarioMarkers(state).map(m=>m.kind),['depot']);
+});

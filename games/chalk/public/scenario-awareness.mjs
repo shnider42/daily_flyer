@@ -1,7 +1,9 @@
 // Random Operations AI knowledge. Nothing in this module is attached to an
 // actor, a public snapshot, or a radio message: authority owns the WeakMap.
 // A remembered point is a copy of an observation, never a live enemy reference.
-import { observerVisionRange, squadCanSeePoint } from './visibility.mjs';
+import { squadCanSeePoint } from './visibility.mjs';
+import { getVehicleProfile, vehicleSeats } from './vehicle-profiles.mjs';
+import { vehicleSeatVision } from './vehicle-operation.mjs';
 
 export const SCENARIO_AWARENESS_LIMITS = Object.freeze({
   observers: 64, subjects: 64, scansPerStep: 6, interval: .28,
@@ -53,20 +55,47 @@ function recordFor(db, a, now) {
   return r;
 }
 
-// Autonomous armor uses its turret and damaged optics, as a mounted gunner
-// would. In particular it cannot recover perfect eyes by using a proxy actor.
-function eyes(a) {
-  return armored(a) ? { id: a.id, x: a.x, y: a.y, angle: finite(a.turretAngle, finite(a.angle)),
+const profiledHull = a => armored(a) && !!getVehicleProfile(a);
+function occupiedEyes(s, vehicle) {
+  if (!vehicle.operation || !active(vehicle)) return [];
+  const roster = [...(s.squad || []), ...(s.allies || [])];
+  const occupants = [];
+  for (const seat of vehicleSeats(vehicle)) {
+    const id = vehicle.crew?.[seat];
+    if (id == null || vehicleSeatVision(vehicle, seat)?.blind) continue;
+    const actor = roster.find(person => person.id === id && person.alive === true && active(person) &&
+      finite(person.hp, 1) > 0 && person.faction === vehicle.faction && person.vehicleId === vehicle.id && person.vehicleSeat === seat);
+    if (!actor) continue;
+    // A physical crew member supplies the eyes, faction and flash impairment.
+    // Hull coordinates stay current even between pose movement and crew sync.
+    occupants.push({ id: actor.id, faction: actor.faction, x: vehicle.x, y: vehicle.y,
+      angle: seat === 'gunner' ? finite(vehicle.turretAngle, vehicle.angle) : seat === 'spotter' ? finite(vehicle.operation.spotterAngle, vehicle.angle) : finite(vehicle.angle),
+      alive: true, active: true, role: actor.role, vehicleId: vehicle.id, vehicleSeat: seat,
+      flashStartedAt: actor.flashStartedAt, flashUntil: actor.flashUntil, flashStrength: actor.flashStrength });
+  }
+  return occupants;
+}
+function canObserve(s, a) {
+  return active(a) && (!profiledHull(a) || occupiedEyes(s, a).length > 0);
+}
+
+// Legacy autonomous armor keeps its existing mounted-gunner model. Profiled
+// hulls observe only through real, conscious occupants and their actual seats.
+function eyes(s, a) {
+  if (profiledHull(a)) return occupiedEyes(s, a);
+  return armored(a) ? [{ id: a.id, faction: a.faction, x: a.x, y: a.y, angle: finite(a.turretAngle, finite(a.angle)),
     alive: true, active: true, role: 'sniper', observing: true, scopeZoom: 2,
-    vehicleId: a.id, vehicleSeat: 'gunner' } : a;
+    vehicleId: a.id, vehicleSeat: 'gunner' }] : [a];
 }
 function sees(s, a, p) {
   if (!active(a) || !point(p)) return false;
-  const observer = eyes(a);
-  if (distance(observer, p) > observerVisionRange(s, observer, p) + .01) return false;
+  const observers = eyes(s, a);
+  if (!observers.length) return false;
   // Deliberately independent of the player's fogOfWar display setting.
-  return squadCanSeePoint({ world: s.world, squad: [observer], vehicles: s.vehicles || [],
-    smokes: s.smokes || [], missionIndex: s.missionIndex, time: s.time }, p);
+  // The shared sight gate handles seat cones, damaged optics and flare range
+  // exceptions together; an early range test would incorrectly defeat flares.
+  return squadCanSeePoint({ world: s.world, squad: observers, vehicles: s.vehicles || [],
+    smokes: s.smokes || [], vehicleRecon:s.vehicleRecon, scenarioState:s.scenarioState, scenarioConfig:s.scenarioConfig, missionIndex: s.missionIndex, time: s.time }, p);
 }
 function contactFrom(a, now) {
   return { id: a.id, x: a.x, y: a.y, kind: a.kind || a.role || 'rifleman',
@@ -148,13 +177,13 @@ function hearAndObserveEvents(s, db, a, r, now) {
     const at = finite(event.sourceTime, finite(event.time, -Infinity));
     const eventId = event.id ?? `${event.type}:${at}:${event.x}:${event.y}`;
     if (!point(event) || at > now + .01 || now - at > L.eventSeconds || r.eventIds.has(eventId)) continue;
-    if (!['shot', 'grenade_launch', 'explosion', 'victim_hit'].includes(event.type)) continue;
-    const radius = event.type === 'explosion' ? 1000 : L.hearingRange;
+    if (!['shot', 'grenade_launch', 'explosion', 'victim_hit','vehicle_engine','tank_damage'].includes(event.type)) continue;
+    const radius = event.type === 'explosion' ? 1000 : event.type==='vehicle_engine'?560:L.hearingRange;
     if (distance(a, event) > radius) continue;
     r.eventIds.set(eventId, at);
     // A squad knows its own firing. Unknown fire never reveals its owner, role,
     // weapon, allegiance, target, or exact origin through a sound cue.
-    if ((event.type === 'shot' || event.type === 'grenade_launch') &&
+    if ((event.type === 'shot' || event.type === 'grenade_launch' || event.type === 'vehicle_engine' || event.type === 'tank_damage') &&
       (event.faction === a.faction || String(event.actorId) === r.id)) continue;
     if (sees(s, a, event)) {
       const amount = event.type === 'victim_hit' ? .6 : event.type === 'explosion' ? .5 : .2;
@@ -217,10 +246,11 @@ export function updateScenarioPerception(s, _dt = 1 / 30) {
   db.time = now;
   const subjects = [...(s.squad || []), ...(s.allies || []), ...(s.vehicles || [])].slice(0, L.subjects);
   db.subjects = new Map(subjects.map(a => [identity(a), a]));
-  const observers = subjects.filter(a => active(a) && (a.faction === 'blue' || a.faction === 'red')).slice(0, L.observers);
+  const observers = subjects.filter(a => canObserve(s, a) && (a.faction === 'blue' || a.faction === 'red')).slice(0, L.observers);
   const ids = new Set(observers.map(identity));
   for (const id of db.records.keys()) if (!ids.has(id)) db.records.delete(id);
-  db.reports = db.reports.filter(report => now - report.at <= L.reportSeconds);
+  db.reports = db.reports.filter(report => now - report.at <= L.reportSeconds &&
+    (!profiledHull(db.subjects.get(report.from)) || ids.has(report.from)));
   for (const a of observers) recordFor(db, a, now);
   let sampled = 0, visited = 0;
   while (visited < observers.length && sampled < L.scansPerStep) {
@@ -238,7 +268,7 @@ export function updateScenarioPerception(s, _dt = 1 / 30) {
  * Fresh smoke, moving hulls, and geometryRevision changes therefore need no
  * stale line-of-sight cache invalidation. */
 export function scenarioContactVisible(s, a, contact) {
-  if (!contact || !active(a)) return false;
+  if (!contact || !canObserve(s, a)) return false;
   const db = storeFor(s), r = recordFor(db, a, nowOf(s)), id = String(contact.id);
   if (!r.visible.has(id) || nowOf(s) - finite(contact.lastSeenAt, -Infinity) > L.visibleSeconds) return false;
   const actual = db.subjects.get(id);
@@ -256,7 +286,7 @@ function hazardView(r, now) {
  * another soldier knows. Reports and sounds never qualify as visible targets. */
 export function scenarioPerception(s, a) {
   const empty = { visible: [], target: null, remembered: [], threat: null, hazards: [], updatedAt: null };
-  if (!active(a)) return empty;
+  if (!canObserve(s, a)) return empty;
   const db = storeFor(s), now = nowOf(s), r = recordFor(db, a, now);
   const visible = [], remembered = [];
   for (const c of r.contacts.values()) {
@@ -276,7 +306,7 @@ export function scenarioPerception(s, a) {
 
 /** Modest route penalty from witnessed events, not a global enemy heatmap. */
 export function scenarioDangerAt(s, a, p) {
-  if (!active(a) || !point(p)) return 0;
+  if (!canObserve(s, a) || !point(p)) return 0;
   const now = nowOf(s), r = recordFor(storeFor(s), a, now);
   let danger = 0;
   // Cover scoring can ask about several candidates. Avoid materializing a

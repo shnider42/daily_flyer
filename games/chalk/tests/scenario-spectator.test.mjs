@@ -24,13 +24,21 @@ function divided(s) {
   rebuildNavigationGrid(s);
 }
 
-test('observer roster includes both main squads, independent groups and armor as copied display metadata', () => {
+test('observer roster includes main squads, independent groups, actual vehicle crew and armor as copied display metadata', () => {
   const s = game(), roster = scenarioSpectatorRoster(s);
   for (const team of ['blue', 'red']) {
     const own = roster.filter(a => a.team === team);
-    assert.equal(own.filter(a => a.type === 'soldier').length, 10);
+    assert.equal(own.filter(a => a.type === 'soldier' && a.vehicleId == null).length, 10, 'four main soldiers plus six field infantry');
+    assert.equal(own.filter(a => a.type === 'soldier' && a.vehicleId != null).length, 4, 'two actual crew members for each of two vehicles');
+    assert.equal(own.filter(a => a.type === 'soldier').length, 14);
     assert.equal(own.filter(a => a.type === 'vehicle').length, 2);
-    assert.deepEqual([...new Set(own.map(a => a.groupId))], [`${team}:main`, `${team}:field:0`, `${team}:field:1`, `${team}:armor`]);
+    const vehicles = s.vehicles.filter(vehicle => vehicle.faction === team);
+    assert.deepEqual([...new Set(own.map(a => a.groupId))], [`${team}:main`, `${team}:field:0`, `${team}:field:1`, ...vehicles.map(vehicle => `${team}:crew:${vehicle.id}`), `${team}:armor`]);
+    for (const vehicle of vehicles) for (const seat of ['driver', 'gunner']) {
+      const crew = own.find(row => row.id === vehicle.crew[seat]);
+      assert.equal(crew?.type, 'soldier'); assert.equal(crew.vehicleId, vehicle.id);
+      assert.equal(crew.x, vehicle.x); assert.equal(crew.y, vehicle.y);
+    }
     assert.ok(own.every(a => a.followable && a.label && a.groupLabel && a.roleLabel));
   }
   assert.deepEqual(roster.map(a => a.id), scenarioSpectatorRoster(s).map(a => a.id));
@@ -100,14 +108,15 @@ test('armor can be followed while disabled or burning, with safe fallback on wre
   assert.equal(scenarioSpectatorView(s, watch).spectatorTarget, null);
 });
 
-test('overview counts include independent squads, casualties, vehicles, scores and finite tickets', () => {
+test('overview counts include actual crew, independent squads, casualties, vehicles, scores and finite tickets', () => {
   const s = game(), blue = s.squad.filter(a => a.faction === 'blue');
   Object.assign(blue[0], { downed: true, hp: 0 }); Object.assign(blue[1], { alive: false, hp: 0 });
   s.vehicles.find(a => a.faction === 'blue').wreck = true;
   s.teams.blue.score = 12.7; s.teams.red.score = 8.4; s.teams.blue.tickets = 0; s.time = 23.5;
   const summary = scenarioSpectatorSummary(s);
-  assert.deepEqual(summary.teams.blue, { score: 12, standing: 8, downed: 1, lost: 1, vehicles: 1, tickets: 0 });
-  assert.equal(summary.teams.red.standing, 10); assert.equal(summary.teams.red.score, 8);
+  assert.equal(actors(s).filter(actor => actor.faction === 'blue' && actor.vehicleId != null).length, 4);
+  assert.deepEqual(summary.teams.blue, { score: 12, standing: 12, downed: 1, lost: 1, vehicles: 1, tickets: 0 });
+  assert.equal(summary.teams.red.standing, 14); assert.equal(summary.teams.red.score, 8);
   assert.equal(summary.timeRemaining, 576.5);
   s.scenarioConfig.timeLimit = 0; assert.equal(scenarioSpectatorSummary(s).timeRemaining, null);
   s.status = 'won'; s.winner = 'red'; assert.equal(scenarioSpectatorSummary(s).winner, 'red');
