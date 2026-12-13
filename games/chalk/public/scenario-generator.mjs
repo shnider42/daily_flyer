@@ -4,6 +4,9 @@
  */
 import { prepareBuildingInteriors, getMovementSolids } from './building-geometry.mjs';
 import { SQUAD_ROLES } from './squad-roles.mjs';
+import { SCENARIO_MAP_LAYOUTS, createScenarioLayout, roadOverlapsRect, distanceToRoad, shapeBounds } from './scenario-layouts.mjs';
+import { solidContainsPoint, segmentSolidEntry } from './terrain-geometry.mjs';
+export { SCENARIO_MAP_LAYOUTS } from './scenario-layouts.mjs';
 
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const numeric = (value, fallback) => typeof value === 'number' && Number.isFinite(value) ? value
@@ -20,10 +23,10 @@ const overlap = (a, b, pad = 0) => a.x < b.x + b.w + pad && a.x + a.w > b.x - pa
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export const SCENARIO_MAP_TYPES = freeze([
-  { id: 'urban', label: 'Town blocks', description: 'Interiors, alleys, masonry and intersecting streets.' },
+  { id: 'urban', label: 'Town & masonry', description: 'Town surfaces, masonry buildings and street cover.' },
   { id: 'rural', label: 'Fields & farmhouses', description: 'Open fields, timber barns, hedges and farm lanes.' },
   { id: 'industrial', label: 'Industrial quarter', description: 'Warehouses, concrete walls, metal cover and freight yards.' },
-  { id: 'river', label: 'River crossings', description: 'Two banks connected by several permanent crossing routes.' },
+  { id: 'river', label: 'Wet lowlands', description: 'Lowland ground and settlement materials. Braided river adds physical channels and crossings.' },
 ]);
 export const SCENARIO_GAME_TYPES = freeze([
   { id: 'elimination', label: 'Elimination', goal: 'Exhaust the opposing team and its available reinforcements.' },
@@ -49,7 +52,7 @@ export const SCENARIO_LIMITS = freeze({ minMapSize: 1800, maxMapSize: 4200, play
   maxBuildings: 60, maxCover: 90 });
 
 export const DEFAULT_SCENARIO_CONFIG = freeze({
-  version: 1, seed: 20261212, mapSeed: 20261212, mapType: 'urban', mapSize: 2600,
+  version: 1, seed: 20261212, mapSeed: 20261212, mapType: 'urban', mapLayout: 'auto', mapSize: 2600,
   timeOfDay: 'day', playMode: 'solo', observerMode: 'free', team: 'blue', humansPerTeam: 4, aiFill: true,
   alliedSquads: 1, enemySquads: 1, gameType: 'sectors',
   vehicles: false, vehicleCount: 1, vehicleType: 'mixed', vehicleClass: 'mixed', vehicleDifficulty: 'basic', civilians: true, civilianCount: 8,
@@ -97,6 +100,7 @@ export function normalizeScenarioConfig(raw = {}) {
   const config = {
     version: 1, seed, mapSeed,
     mapType: enumValue(raw.mapType, SCENARIO_MAP_TYPES.map(v => v.id), d.mapType),
+    mapLayout: enumValue(raw.mapLayout, ['auto', ...SCENARIO_MAP_LAYOUTS.map(v => v.id)], d.mapLayout),
     mapSize: integer(numeric(raw.mapSize, d.mapSize) / 200, d.mapSize / 200, 9, 21) * 200,
     timeOfDay: enumValue(raw.timeOfDay, ['dawn', 'day', 'dusk', 'night'], d.timeOfDay),
     playMode: enumValue(raw.playMode, SCENARIO_PLAY_MODES.map(v => v.id), d.playMode),
@@ -135,127 +139,96 @@ export function createScenarioRandom(seed) {
   };
 }
 
-function laneCenters(extent, count, random) {
-  const start = 180, end = extent - 180, step = (end - start) / (count - 1);
-  return Array.from({ length: count }, (_, i) => snap(start + step * i + (i && i < count - 1 ? (random() - .5) * Math.min(80, step * .12) : 0)));
-}
-
 function buildMap(config) {
-  const rng = createScenarioRandom(config.mapSeed ^ 0x91e10da5), pick = values => values[Math.floor(rng() * values.length)];
-  const width = config.mapSize, height = Math.round(width * .8 / 40) * 40;
-  const xs = laneCenters(width, clamp(Math.floor(width / 650) + 1, 3, 7), rng);
-  const ys = laneCenters(height, clamp(Math.floor(height / 550) + 1, 3, 6), rng);
-  const roadWidth = config.mapType === 'industrial' ? 200 : 180;
-  const riverWidth = config.mapType === 'river' ? 180 : 0, riverX = snap(width / 2 - riverWidth / 2);
-  const river = riverWidth ? { x: riverX, y: 0, w: riverWidth, h: height } : null;
-  const environment = { urban: 'urban', rural: 'hedgerow', industrial: 'industrial', river: 'river' }[config.mapType];
-  const world = { width, height, environment, biome: environment, buildings: [], roads: [], props: [], terrain: [],
-    navigationSolids: [], structuralSolids: [], streetSolids: [], districts: [], ambientFires: [],
-    reservedRoutes: [], scenerySites: [], fieldTraffic: {}, landmarks: [], geometryRevision: 0,
-    destructionOptions: { enabled: config.destruction, collapse: config.buildingCollapse, durability: config.buildingDurability } };
-  const makeRoad = (id, x, y, w, h) => {
-    world.roads.push({ id, x, y, w, h });
-    world.reservedRoutes.push({ id: `${id}:clear-lane`, x, y, w, h });
-  };
-  for (let i = 0; i < xs.length; i++) {
-    const x = xs[i];
-    if (!river || Math.abs(x - width / 2) > riverWidth / 2 + roadWidth / 2 + 20) makeRoad(`avenue-${i}`, x - roadWidth / 2, 0, roadWidth, height);
+  const rng=createScenarioRandom(config.mapSeed^0x91e10da5),pick=values=>values[Math.floor(rng()*values.length)];
+  const layout=createScenarioLayout(config,rng),{width,height}=layout;
+  const environment={urban:'urban',rural:'hedgerow',industrial:'industrial',river:'river'}[config.mapType];
+  const world={width,height,environment,biome:environment,buildings:[],roads:layout.roads,roadGraph:layout.roadGraph,
+    props:[],terrain:layout.terrain,navigationSolids:layout.navigationSolids,structuralSolids:layout.structuralSolids,streetSolids:[],
+    districts:[],ambientFires:[],reservedRoutes:layout.roads.map(r=>({...r,id:r.id+':clear-lane'})),
+    scenerySites:[],fieldTraffic:{},landmarks:[],geometryRevision:0,
+    layout:{id:layout.id,label:SCENARIO_MAP_LAYOUTS.find(item=>item.id===layout.id).label,version:1,crossings:layout.crossings,enclosures:layout.enclosures,
+      sites:layout.sites.map(site=>({...site})),objectiveSites:layout.objectiveSites.map(site=>({...site}))},
+    destructionOptions:{enabled:config.destruction,collapse:config.buildingCollapse,durability:config.buildingDurability}};
+  const homes=[layout.anchors.blue,layout.anchors.red];
+  const nearHome=(r,pad=0)=>homes.some(p=>overlap(r,{x:p.x-150-pad,y:p.y-160-pad,w:300+pad*2,h:320+pad*2}));
+  const hitsWater=(r,pad=0)=>world.navigationSolids.some(w=>overlap(r,w,pad));
+  const roadDistance=p=>Math.min(...world.roads.filter(r=>!r.footOnly).map(r=>distanceToRoad(p,r)));
+  const buildingClear=r=>r.x>=60&&r.y>=70&&r.x+r.w<=width-60&&r.y+r.h<=height-70&&!nearHome(r,28)&&
+    !world.roads.some(road=>roadOverlapsRect(road,r,32))&&!hitsWater(r,25)&&
+    !world.structuralSolids.some(solid=>overlap(r,solid,25)||overlap({x:r.x+r.w/2-65,y:r.y-60,w:130,h:r.h+120},solid))&&
+    !world.navigationSolids.some(solid=>[r.y-40,r.y+r.h+52].some(y=>[-20,20].some(dx=>solidContainsPoint(solid,{x:r.x+r.w/2+dx,y},16))))&&
+    !world.buildings.some(other=>overlap(r,other,64))&&roadDistance({x:r.x+r.w/2,y:r.y+r.h+48})<430;
+  for(const site of layout.sites) {
+    if(site.kind==='crossing')continue;
+    const size=config.mapType==='industrial'?460:380,enclosure=layout.enclosures.find(item=>item.siteId===site.id);
+    world.districts.push({id:site.id,...(enclosure?{x:enclosure.x,y:enclosure.y,w:enclosure.w,h:enclosure.h}:{x:site.x-size/2,y:site.y-size/2,w:size,h:size}),kind:config.mapType==='industrial'?'workshop':'residential',tone:rng(),variant:'generated',surface:'dust'});
   }
-  ys.forEach((y, i) => makeRoad(`crossing-${i}`, 0, y - roadWidth / 2, width, roadWidth));
-  if (river) {
-    world.terrain.push({ ...river, id: 'river', kind: 'river' });
-    let previous = 0;
-    ys.forEach((y, i) => {
-      const top = y - roadWidth / 2;
-      if (top > previous) world.navigationSolids.push({ id: `river-section-${i}`, x: riverX, y: previous, w: riverWidth, h: top - previous, kind: 'impassable-ground' });
-      world.terrain.push({ id: `crossing-span-${i}`, kind: 'bridge', x: riverX - 28, y: top, w: riverWidth + 56, h: roadWidth });
-      previous = y + roadWidth / 2;
-    });
-    if (previous < height) world.navigationSolids.push({ id: 'river-section-last', x: riverX, y: previous, w: riverWidth, h: height - previous, kind: 'impassable-ground' });
+  const density={settlements:.7,'old-town':1.75,radial:1,valley:.65,'braided-river':.7,compounds:1}[layout.id];
+  const target=Math.min(layout.id==='old-town'?48:36,Math.max(6,Math.round(width/160*density)));
+  for(let attempt=0;attempt<target*110&&world.buildings.length<target;attempt++) {
+    const site=layout.sites[attempt%layout.sites.length];
+    const a=rng()*Math.PI*2,reach=150+rng()*Math.min(470,width*.18);
+    const compact=layout.id==='old-town'||layout.id==='compounds'&&attempt<target*60;
+    const w=snap(compact?120+rng()*40:(config.mapType==='industrial'?190:130)+rng()*80),h=snap(compact?150+rng()*40:160+rng()*90);
+    let x=snap(site.x+Math.cos(a)*reach-w/2),y=snap(site.y+Math.sin(a)*reach-h/2);
+    if(layout.id==='old-town'&&attempt<target*65){x=snap(width*(.25+rng()*.5)-w/2);y=snap(height*(.24+rng()*.53)-h/2);}
+    if(layout.id==='compounds'&&attempt<target*60){const enclosure=layout.enclosures[attempt%layout.enclosures.length];x=snap(enclosure.x+35+rng()*Math.max(1,enclosure.w-w-70));y=snap(enclosure.y+55+rng()*Math.max(1,enclosure.h-h-110));}
+    const rect={x,y,w,h};
+    if(!buildingClear(rect))continue;
+    const timber=config.mapType==='rural'&&rng()<.65,style=timber?'barn':config.mapType==='industrial'?'workshop':pick(['plaster','masonry']);
+    const material=timber?'timber':config.mapType==='industrial'&&rng()<.4?'concrete':'masonry';
+    world.buildings.push({id:'building-'+world.buildings.length,...rect,style,material,tone:rng(),variation:rng(),districtId:site.id,districtKind:config.mapType==='industrial'?'workshop':'residential'});
   }
-  const coverRects = [];
-  const addCover = (id, rect, kind, material, useProp = false) => {
-    if (world.structuralSolids.length + world.streetSolids.length >= SCENARIO_LIMITS.maxCover ||
-      world.roads.some(road => overlap(rect, road, 26)) || river && overlap(rect, river, 30) ||
-      world.buildings.some(b => overlap(rect, b, 24)) || coverRects.some(other => overlap(rect, other, 18))) return false;
-    // Never obstruct a building's full north/south approach.
-    if (world.buildings.some(b => overlap(rect, { x: b.x + b.w / 2 - 70, y: b.y - 70, w: 140, h: b.h + 140 }))) return false;
-    coverRects.push(rect);
-    if (useProp) {
-      const propId = `${id}:prop`;
-      world.props.push({ id: propId, type: kind, x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: rect.w, h: rect.h, angle: 0, cover: true, bounds: { ...rect } });
-      world.streetSolids.push({ id, ...rect, kind: 'street-cover', material, propId });
-    } else {
-      world.structuralSolids.push({ id, ...rect, kind, material });
-      world.terrain.push({ id, ...rect, kind, material });
-    }
+  // Sparse small maps must still have a legitimate demolition structure.
+  if(!world.buildings.length)for(let y=80;y<height-250&&!world.buildings.length;y+=40)for(let x=80;x<width-220;x+=40){
+    const r={x,y,w:160,h:180};if(!buildingClear(r))continue;
+    world.buildings.push({id:'building-fallback',...r,style:'masonry',material:'masonry',tone:.5,variation:.5,districtId:'outer-settlement',districtKind:'residential'});break;
+  }
+  // Planned compound walls already own their geometry budget; ordinary cover
+  // can never consume it first and leave later sites without a perimeter.
+  const cover=[...world.structuralSolids];
+  const addCover=(id,r,kind,material,prop=false)=>{
+    if(cover.length>=SCENARIO_LIMITS.maxCover||r.x<36||r.y<36||r.x+r.w>width-36||r.y+r.h>height-36||nearHome(r,35)||
+      world.roads.some(road=>roadOverlapsRect(road,r,30))||hitsWater(r,14)||world.buildings.some(b=>overlap(r,b,26))||cover.some(c=>overlap(r,c,18)))return false;
+    // Keep both actual doors and their full approach strips usable.
+    if(world.buildings.some(b=>overlap(r,{x:b.x+b.w/2-68,y:b.y-95,w:136,h:b.h+190})))return false;
+    cover.push(r);
+    if(prop){const propId=id+':prop';world.props.push({id:propId,type:kind,x:r.x+r.w/2,y:r.y+r.h/2,w:r.w,h:r.h,angle:0,cover:true,bounds:{...r}});
+      world.streetSolids.push({id,...r,kind:'street-cover',material,propId});
+    }else{world.structuralSolids.push({id,...r,kind,material});world.terrain.push({id,...r,kind,material});}
     return true;
   };
-  const blocks = [];
-  for (let row = 0; row < ys.length - 1; row++) for (let col = 0; col < xs.length - 1; col++) {
-    const margin = roadWidth / 2 + 40;
-    const block = { id: `block-${row}-${col}`, x: xs[col] + margin, y: ys[row] + margin,
-      w: xs[col + 1] - xs[col] - margin * 2, h: ys[row + 1] - ys[row] - margin * 2, row, col };
-    if (block.w < 130 || block.h < 160) continue;
-    blocks.push(block);
-    const open = row === 0 && col === 0 || config.mapType === 'rural' && rng() < .47 || config.mapType === 'industrial' && rng() < .2;
-    const districtKind = config.mapType === 'industrial' ? 'workshop' : 'residential';
-    world.districts.push({ ...block, kind: districtKind, tone: rng(), variant: 'generated', surface: 'dust' });
-    if (open) {
-      world.terrain.push({ ...block, id: `${block.id}:field`, kind: config.mapType === 'rural' ? rng() < .25 ? 'orchard' : 'field' : 'yard', orientation: row % 2 ? 'vertical' : 'horizontal' });
-      continue;
-    }
-    const buildingWidth = Math.min(block.w, snap(config.mapType === 'industrial' ? 220 + rng() * 160 : 160 + rng() * 120));
-    const buildingHeight = Math.min(block.h, snap(160 + rng() * (config.mapType === 'industrial' ? 160 : 100)));
-    const bx = snap(block.x + (block.w - buildingWidth) * rng()), by = snap(block.y + (block.h - buildingHeight) * rng());
-    const footprint = { x: bx, y: by, w: buildingWidth, h: buildingHeight };
-    if (river && overlap(footprint, river, 45)) continue;
-    const timber = config.mapType === 'rural' && rng() < .65;
-    const style = timber ? 'barn' : config.mapType === 'industrial' ? 'workshop' : pick(['plaster', 'masonry']);
-    const material = timber ? 'timber' : config.mapType === 'industrial' && rng() < .4 ? 'concrete' : 'masonry';
-    world.buildings.push({ id: `building-${row}-${col}`, ...footprint, style, material,
-      tone: rng(), variation: rng(), districtId: block.id, districtKind });
+  // Irregular field patches use polygon outlines; local rectangular buildings
+  // stay aligned with their real doors/interiors, never merely rotated artwork.
+  for(let i=0;i<Math.max(8,Math.round(width/130));i++){
+    const x=80+rng()*(width-160),y=90+rng()*(height-180),w=100+rng()*240,h=90+rng()*180;
+    const points=[{x:x-w*.45,y:y-h*.4},{x:x+w*.35,y:y-h*.5},{x:x+w*.5,y:y+h*.25},{x:x-w*.25,y:y+h*.5}].map(p=>point(clamp(p.x,35,width-35),clamp(p.y,35,height-35)));
+    const rect=shapeBounds(points);
+    if(hitsWater(rect)||world.buildings.some(b=>overlap(rect,b,12)))continue;
+    const kind=config.mapType==='rural'?rng()<.25?'orchard':'field':config.mapType==='industrial'?'yard':'dust';
+    world.terrain.push({id:'ground-patch-'+i,...rect,points,kind,orientation:rng()<.5?'vertical':'horizontal'});
   }
-  // Guarantee a real demolition target even on sparse rural maps.
-  if (!world.buildings.length) {
-    const block = blocks.find(b => !river || !overlap(b, river, 40));
-    if (block) world.buildings.push({ id: 'building-fallback', x: block.x, y: block.y, w: Math.min(200, block.w), h: Math.min(180, block.h),
-      style: 'masonry', material: 'masonry', tone: .5, variation: .5, districtId: block.id, districtKind: 'residential' });
+  for(let attempt=0;attempt<target*30&&cover.length<Math.min(74,target*3);attempt++){
+    const site=layout.sites[attempt%layout.sites.length],a=rng()*Math.PI*2,reach=130+rng()*Math.min(550,width*.2),vertical=rng()<.5;
+    const long=65+Math.floor(rng()*95),short=22;
+    const rect={x:snap(site.x+Math.cos(a)*reach),y:snap(site.y+Math.sin(a)*reach),w:vertical?short:long,h:vertical?long:short};
+    const choices=config.mapType==='rural'?[['hedge','wood'],['wall','stone'],['barricade','sandbag']]:
+      config.mapType==='industrial'?[['wall','concrete'],['railcar','metal'],['crate','wood']]:[['wall','stone'],['barricade','sandbag'],['crate','wood']];
+    const [kind,material]=choices[attempt%choices.length];
+    addCover('shoulder-'+attempt,rect,kind,material,['crate','barricade'].includes(kind));
   }
-  // Cover occupies block shoulders, leaving every avenue and doorway connected.
-  for (const block of blocks) {
-    const options = config.mapType === 'rural' ? [['hedge', 'wood'], ['wall', 'stone'], ['barricade', 'sandbag']]
-      : config.mapType === 'industrial' ? [['wall', 'concrete'], ['railcar', 'metal'], ['crate', 'wood']]
-      : [['wall', 'stone'], ['barricade', 'sandbag'], ['crate', 'wood'], ['wall', 'wood']];
-    for (let k = 0; k < 3; k++) {
-      const [kind, material] = options[(k + block.row + block.col) % options.length], vertical = rng() < .4;
-      const long = Math.min(kind === 'crate' ? 54 : 80 + Math.floor(rng() * 80), vertical ? block.h - 20 : block.w - 20);
-      const short = kind === 'crate' ? 42 : kind === 'railcar' ? 44 : 22;
-      const rect = { x: snap(block.x + rng() * Math.max(0, block.w - (vertical ? short : long))),
-        y: snap(block.y + rng() * Math.max(0, block.h - (vertical ? long : short))), w: vertical ? short : long, h: vertical ? long : short };
-      addCover(`${block.id}:cover-${k}`, rect, kind, material, ['crate', 'barricade'].includes(kind));
-    }
-    const sx = snap(block.x + block.w / 2), sy = snap(block.y + block.h / 2);
-    world.scenerySites.push(point(sx, sy));
-    if (!world.buildings.some(b => overlap({ x: sx - 12, y: sy - 12, w: 24, h: 24 }, b)) && (!river || !overlap({ x: sx - 12, y: sy - 12, w: 24, h: 24 }, river)))
-      world.props.push({ id: `${block.id}:debris`, type: 'debris', x: sx, y: sy, w: 12, h: 10, angle: rng() * Math.PI * 2 });
-  }
-  // No layoutVersion until after this call: the authored street-dressing helper
-  // has fixed campaign placements, while this generator owns its own props.
+  for(const site of layout.sites)world.scenerySites.push(point(site.x,site.y));
   prepareBuildingInteriors(world);
-  Object.assign(world, { layoutVersion: 4, layoutSeed: config.mapSeed, layoutMission: -1 });
-  const middleY = ys[Math.floor(ys.length / 2)], leftX = xs[0], rightX = xs.at(-1);
-  const teamSpawns = (x, sign) => [{ x, y: middleY - 52 }, { x: x + sign * 52, y: middleY - 52 }, { x, y: middleY + 52 }, { x: x + sign * 52, y: middleY + 52 }];
-  const spawns = { blue: teamSpawns(leftX, 1), red: teamSpawns(rightX, -1) };
-  const intersections = [];
-  for (const y of ys) for (const x of xs) if (!river || Math.abs(x - width / 2) > riverWidth / 2 + 24 || Math.abs(y - middleY) < 1) intersections.push(point(x, y));
-  const center = point(width / 2, middleY);
-  world.landmarks = [{ name: 'Blue assembly', x: leftX, y: middleY + 120 }, { name: 'Red assembly', x: rightX, y: middleY + 120 },
-    { name: river ? 'Central crossing' : 'Central junction', x: center.x, y: middleY + 115 }];
-  world.missionLayout = { id: `scenario-${config.mapSeed}`, topology: `generated-${config.mapType}`, insertion: clone(spawns.blue),
-    anchors: { blue: point(leftX, middleY), red: point(rightX, middleY), center }, landmarks: clone(world.landmarks),
-    civilianSpawns: [], fieldRoutes: {}, resident: center, environment };
-  return { world, xs, ys, spawns, intersections, center };
+  Object.assign(world,{layoutVersion:5,layoutSeed:config.mapSeed,layoutMission:-1});
+  const teamSpawns=(home,sign)=>[{x:home.x,y:home.y-52},{x:home.x+sign*52,y:home.y-52},{x:home.x,y:home.y+52},{x:home.x+sign*52,y:home.y+52}];
+  const spawns={blue:teamSpawns(layout.anchors.blue,1),red:teamSpawns(layout.anchors.red,-1)};
+  const intersections=layout.roadGraph.nodes.filter(p=>isScenarioPointWalkable(world,p,16)).map(p=>point(p.x,p.y));
+  const center=point(layout.anchors.center.x,layout.anchors.center.y);
+  world.landmarks=[{name:'Blue assembly',x:homes[0].x,y:homes[0].y+115},{name:'Red assembly',x:homes[1].x,y:homes[1].y+115},...layout.landmarks];
+  world.missionLayout={id:'scenario-'+config.mapSeed,topology:'generated-'+layout.id,insertion:clone(spawns.blue),
+    anchors:{blue:clone(homes[0]),red:clone(homes[1]),center},landmarks:clone(world.landmarks),civilianSpawns:[],fieldRoutes:{},resident:center,environment};
+  return{world,spawns,intersections,center,anchors:layout.anchors,objectiveSites:layout.objectiveSites};
 }
 
 /** Public point query used by previews and tests; movement-only water is
@@ -263,21 +236,11 @@ function buildMap(config) {
 export function isScenarioPointWalkable(world, p, radius = 16) {
   if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || p.x < radius + 12 || p.y < radius + 12 ||
     p.x > world.width - radius - 12 || p.y > world.height - radius - 12) return false;
-  return !getMovementSolids(world).some(r => p.x > r.x - radius && p.x < r.x + r.w + radius && p.y > r.y - radius && p.y < r.y + r.h + radius);
+  return !getMovementSolids(world).some(r => solidContainsPoint(r,p,radius));
 }
 
-function clearSegment(world, a, b, radius) {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  for (const r of getMovementSolids(world)) {
-    let lo = 0, hi = 1, intersects = true;
-    for (const [origin, delta, low, high] of [[a.x, dx, r.x - radius, r.x + r.w + radius], [a.y, dy, r.y - radius, r.y + r.h + radius]]) {
-      if (Math.abs(delta) < 1e-9) { if (origin <= low || origin >= high) { intersects = false; break; } }
-      else { let first = (low - origin) / delta, last = (high - origin) / delta; if (first > last) [first, last] = [last, first];
-        lo = Math.max(lo, first); hi = Math.min(hi, last); if (lo >= hi) { intersects = false; break; } }
-    }
-    if (intersects && hi > 0 && lo < 1) return false;
-  }
-  return true;
+function clearSegment(world,a,b,radius) {
+  return !getMovementSolids(world).some(r=>Number.isFinite(segmentSolidEntry(a,b,r,radius)));
 }
 
 /** Armor follows connected road centerlines instead of driving diagonally
@@ -286,6 +249,7 @@ function clearSegment(world, a, b, radius) {
  * Recalculate when the assigned goal changes, not on every simulation tick. */
 export function scenarioVehicleRoute(world, from, target, clearance = 58) {
   if (!world || !from || !target || ![from.x, from.y, target.x, target.y].every(Number.isFinite)) return [];
+  if (world.roadGraph && world.roads?.some(r=>r.points?.length)) return organicVehicleRoute(world,from,target,clearance);
   const roads = (world.roads || []).filter(r => r.w >= clearance * 2 && r.h >= clearance * 2).map(r => ({ ...r, horizontal: r.w > r.h }));
   const nodes = [], byPoint = new Map(), roadNodes = roads.map(() => []);
   const add = (p, roadIndexes) => {
@@ -336,6 +300,56 @@ export function scenarioVehicleRoute(world, from, target, clearance = 58) {
   return route.filter((p, i) => i > 0 || distance(p, from) > 8);
 }
 
+const roadRouteCache=new WeakMap();
+function organicVehicleRoute(world,from,target,clearance) {
+  const graph=world.roadGraph;
+  if(!graph?.nodes?.length||!graph?.edges?.length)return [];
+  let cache=roadRouteCache.get(world);
+  const solids=getMovementSolids(world);
+  if(!cache||cache.graph!==graph||cache.revision!==world.geometryRevision||cache.solids!==solids){
+    cache={graph,revision:world.geometryRevision,solids,radii:new Map()};roadRouteCache.set(world,cache);
+  }
+  const radius=Math.ceil(clearance);
+  let network=cache.radii.get(radius);
+  if(!network){
+    const nodes=graph.nodes.map(p=>({x:p.x,y:p.y})),edges=[],adj=nodes.map(()=>[]);
+    for(const edge of graph.edges){
+      if(edge.footOnly||edge.width<radius*2+6)continue;
+      const a=nodes[edge.a],b=nodes[edge.b];
+      if(!isScenarioPointWalkable(world,a,radius)||!isScenarioPointWalkable(world,b,radius)||!clearSegment(world,a,b,radius))continue;
+      const length=distance(a,b);edges.push({...edge,length});adj[edge.a].push({id:edge.b,length});adj[edge.b].push({id:edge.a,length});
+    }
+    network={nodes,edges,adj};cache.radii.set(radius,network);
+  }
+  const{nodes,edges,adj}=network;
+  const candidates=nodes.map((p,i)=>({p,i,d:distance(p,from)})).filter(v=>adj[v.i].length).sort((a,b)=>a.d-b.d);
+  const start=candidates.find(v=>clearSegment(world,from,v.p,radius));
+  if(!start)return [];
+  const costs=new Float64Array(nodes.length).fill(Infinity),previous=new Int32Array(nodes.length).fill(-1),visited=new Uint8Array(nodes.length);
+  costs[start.i]=start.d;
+  for(let count=0;count<nodes.length;count++){
+    let at=-1;
+    for(let i=0;i<nodes.length;i++)if(!visited[i]&&(at<0||costs[i]<costs[at]))at=i;
+    if(at<0||!Number.isFinite(costs[at]))break;visited[at]=1;
+    for(const edge of adj[at])if(costs[at]+edge.length<costs[edge.id]){costs[edge.id]=costs[at]+edge.length;previous[edge.id]=at;}
+  }
+  let end=null;
+  for(const edge of edges){
+    const a=nodes[edge.a],b=nodes[edge.b],dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;
+    const t=l?clamp(((target.x-a.x)*dx+(target.y-a.y)*dy)/l,0,1):0,p={x:a.x+dx*t,y:a.y+dy*t};
+    if(!isScenarioPointWalkable(world,p,radius))continue;
+    const aCost=costs[edge.a]+edge.length*t,bCost=costs[edge.b]+edge.length*(1-t),cost=Math.min(aCost,bCost);
+    if(!Number.isFinite(cost))continue;
+    const d=distance(target,p),id=aCost<=bCost?edge.a:edge.b;
+    if(!end||d<end.d-.01||Math.abs(d-end.d)<.01&&cost<end.cost)end={p,d,id,cost};
+  }
+  if(!end)return [];
+  const route=[];let cursor=end.id;
+  while(cursor>=0){route.unshift(point(nodes[cursor].x,nodes[cursor].y));cursor=previous[cursor];}
+  if(!route.length||distance(route.at(-1),end.p)>1)route.push(point(end.p.x,end.p.y));
+  return route.filter((p,i)=>i>0||distance(from,p)>8);
+}
+
 function safePoint(world, preferred, fallbacks, radius = 16) {
   if (isScenarioPointWalkable(world, preferred, radius)) return point(preferred.x, preferred.y);
   const choices = [...fallbacks].sort((a, b) => distance(a, preferred) - distance(b, preferred));
@@ -366,25 +380,21 @@ export function generateScenario(rawConfig = {}, seedOverride) {
     const rolled = Array.from({ length: 4 }, (_, i) => i === 2 ? 'medic' : roles[Math.floor(rng() * roles.length)]);
     config.loadouts = { blue: [...rolled], red: [...rolled] };
   }
-  const { world, xs, ys, spawns, intersections, center } = buildMap(config);
+  const { world, spawns, intersections, center, anchors, objectiveSites } = buildMap(config);
   const sideSpawns = { blue: [], red: [] };
   for (const team of ['blue', 'red']) {
-    const homeX = team === 'blue' ? xs[0] : xs.at(-1), sign = team === 'blue' ? 1 : -1;
-    for (let i = 0; i < 9; i++) {
-      const y = ys[i % ys.length], x = homeX + sign * (28 + Math.floor(i / ys.length) * 44);
-      sideSpawns[team].push(safePoint(world, { x, y: y + (i % 2 ? 38 : -38) }, intersections));
-    }
+    const home=anchors[team],sign=team==='blue'?1:-1;
+    for(let i=0;i<9;i++)sideSpawns[team].push(safePoint(world,{x:home.x+sign*(38+(i%3)*38),y:home.y+(Math.floor(i/3)-1)*70},intersections));
   }
   const objective = (id, kind, preferred, extra = {}) => ({ id, kind, ...safePoint(world, preferred, intersections), radius: 92, ...extra });
   let objectives;
   if (config.gameType === 'sectors') {
-    const top = ys[0], middle = ys[Math.floor(ys.length / 2)], bottom = ys.at(-1);
-    const offset = config.mapType === 'river' ? 0 : (Math.floor(rng() * 3) - 1) * 80;
-    objectives = [objective('sector-a', 'sector', { x: world.width * .5 + offset, y: top }, { label: 'A · North' }),
-      objective('sector-b', 'sector', { x: world.width * .5 - offset, y: middle }, { label: 'B · Junction' }),
-      objective('sector-c', 'sector', { x: world.width * .5 + offset, y: bottom }, { label: 'C · South' })];
+    objectives=objectiveSites.map((site,i)=>objective('sector-'+String.fromCharCode(97+i),'sector',site,{label:String.fromCharCode(65+i)+' · '+site.name}));
   } else if (config.gameType === 'demolition') {
-    const targets = [...world.buildings].sort((a, b) => distance({ x: a.x + a.w / 2, y: a.y + a.h / 2 }, center) - distance({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, center));
+    const roadDistance=building=>Math.min(...world.roads.filter(road=>!road.footOnly).map(road=>distanceToRoad({x:building.doors[1].x,y:building.doors[1].y+48},road)));
+    const nearby=world.buildings.filter(building=>roadDistance(building)<270);
+    const targets = (nearby.length?nearby:[...world.buildings].sort((a,b)=>roadDistance(a)-roadDistance(b)).slice(0,1))
+      .sort((a, b) => distance({ x: a.x + a.w / 2, y: a.y + a.h / 2 }, center) - distance({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, center));
     const building = targets[Math.floor(rng() * Math.min(3, targets.length))];
     const door = building?.doors?.find(d => d.side === 'south');
     objectives = [objective('demolition-target', 'demolition', door ? { x: door.x, y: door.y + 48 } : center,
@@ -396,19 +406,22 @@ export function generateScenario(rawConfig = {}, seedOverride) {
   const civilianSpawns = [], allPositions = [...spawns.blue, ...spawns.red];
   if (config.civilians) for (let i = 0; i < config.civilianCount; i++) {
     const base = intersections[(i + Math.floor(rng() * intersections.length)) % intersections.length];
-    let p = safePoint(world, { x: base.x + (i % 2 ? -64 : 64), y: base.y + (i % 3 - 1) * 54 }, intersections, 12);
+    let p = safePoint(world, { x: base.x + (i % 2 ? -64 : 64), y: base.y + (i % 3 - 1) * 54 }, intersections, 16);
     for (let attempt = 0; attempt < 12 && allPositions.some(a => distance(a, p) < 30); attempt++)
-      p = safePoint(world, { x: base.x + (attempt % 2 ? -1 : 1) * (36 + attempt * 7), y: base.y + (attempt - 5) * 12 }, intersections, 12);
+      p = safePoint(world, { x: base.x + (attempt % 2 ? -1 : 1) * (36 + attempt * 7), y: base.y + (attempt - 5) * 12 }, intersections, 16);
     const shelterBuilding = [...world.buildings].filter(b => b.doors?.length).sort((a, b) => distance(a.doors[0].inside, p) - distance(b.doors[0].inside, p))[0];
     civilianSpawns.push({ ...p, shelter: shelterBuilding ? clone(shelterBuilding.doors[0].inside) : clone(p) });
     allPositions.push(p);
   }
   const vehicleSpawns = { blue: [], red: [] };
+  const vehicleNodeIds=new Set(world.roadGraph.edges.filter(edge=>!edge.footOnly&&edge.width>=122).flatMap(edge=>[edge.a,edge.b]));
+  const vehiclePositions=world.roadGraph.nodes.filter(node=>vehicleNodeIds.has(node.id));
   if (config.vehicles) for (const team of ['blue', 'red']) for (let i = 0; i < config.vehicleCount; i++) {
     // The first vehicle is a usable crew pickup at the main assembly. Extra
     // armor starts on another connected road so it cannot block that pickup.
-    const x = team === 'blue' ? xs[0] : xs.at(-1), y = ys[i === 0 ? Math.floor(ys.length / 2) : 0];
-    const p = safePoint(world, { x, y }, intersections, 58);
+    const home=anchors[team];
+    const extra=vehiclePositions.filter(p=>distance(p,home)>230&&distance(p,home)<500&&isScenarioPointWalkable(world,p,58)).sort((a,b)=>distance(a,home)-distance(b,home))[0];
+    const p=safePoint(world,i===0?home:extra||{x:home.x,y:home.y+230},vehiclePositions,58);
     // Match the role on each side; the actual chassis and handling are asymmetric.
     const classes = config.vehicleType === 'tank' ? ['medium', 'light', 'heavy', 'recon'] : ['medium', 'apc', 'recon', 'light', 'heavy'];
     const vehicleClass = config.vehicleClass !== 'mixed' ? config.vehicleClass : config.vehicleType === 'apc' ? 'apc' : classes[(config.seed + i * 2) % classes.length];
@@ -421,12 +434,13 @@ export function generateScenario(rawConfig = {}, seedOverride) {
   if (config.gameType === 'survival' && !numeric(rawConfig?.timeLimit, DEFAULT_SCENARIO_CONFIG.timeLimit)) notes.push('Hold out uses a five-minute timer when unlimited time is selected.');
   if (config.gameType === 'demolition') notes.push('Demolition requires environmental destruction and building collapse.');
   if (config.playMode === 'spectate') notes.push('Both four-person squads are computer controlled.');
-  if (config.mapType === 'river') notes.push(`${ys.length} open crossings preserve routes between both banks.`);
+  if (world.layout.crossings.length) notes.push(`${world.layout.crossings.length} open vehicle crossings preserve routes between the banks.`);
+  notes.push(`${world.layout.label} · connected vehicle roads, infantry passages and named landmarks.`);
   if (config.buildingCollapse) notes.push('Heavy explosive damage can collapse structures and kill people inside.');
   if (config.vehicles) notes.push(`${config.vehicleDifficulty[0].toUpperCase() + config.vehicleDifficulty.slice(1)} vehicle operation · four tank classes and an APC per team · finite ammunition and team service supplies.`);
   const crewCount = ['blue','red'].reduce((count,team)=>count + Math.max(0,vehicleSpawns[team].length -
     (config.playMode!=='spectate'&&(config.playMode==='versus'||team===config.team)?1:0))*2,0);
-  const summary = { ...text, mapLabel, seedLabel: `Map ${config.mapSeed} · Orders ${config.seed}`, width: world.width, height: world.height,
+  const summary = { ...text, mapLabel, layoutLabel:world.layout.label, layoutId:world.layout.id, seedLabel: `Map ${config.mapSeed} · Orders ${config.seed}`, width: world.width, height: world.height,
     combatants: 8 + (config.alliedSquads + config.enemySquads) * 3 + crewCount, vehicles: vehicleSpawns.blue.length + vehicleSpawns.red.length,
     civilians: civilianSpawns.length, notes };
   const mission = { id: 'random-scenario', title: text.title, name: text.title, description: text.goal, objective: text.goal,

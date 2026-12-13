@@ -2,6 +2,7 @@
 // All jobs, routes and counters stay outside the replicated game state. Geometry
 // is known terrain; dynamic hulls and hazards must be supplied observations.
 import { getMovementSolids } from './building-geometry.mjs';
+import { solidContainsPoint, segmentSolidEntry } from './terrain-geometry.mjs';
 import { segmentVehicleEntry } from './armored-vehicles.mjs';
 import { scenarioRoutePreferenceCost } from './scenario-squad-plans.mjs';
 
@@ -13,15 +14,10 @@ const copy=p=>({x:p.x,y:p.y});
 const point=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
 const live=a=>a&&a.active!==false&&a.alive!==false&&!a.downed&&a.vehicleId==null;
 const hash=n=>((Math.imul((Number(n)||1),2654435761)>>>0)%997)/997;
-const inside=(p,r,pad)=>p.x>=r.x-pad&&p.x<=r.x+r.w+pad&&p.y>=r.y-pad&&p.y<=r.y+r.h+pad;
+const inside=(p,r,pad)=>solidContainsPoint(r,p,pad);
 const key=(x,y)=>`${x},${y}`;
 function intersects(a,b,r,pad=0){
-  if(Math.max(a.x,b.x)<r.x-pad||Math.min(a.x,b.x)>r.x+r.w+pad||Math.max(a.y,b.y)<r.y-pad||Math.min(a.y,b.y)>r.y+r.h+pad)return false;
-  let low=0,high=1;
-  for(const[v,d,min,max]of[[a.x,b.x-a.x,r.x-pad,r.x+r.w+pad],[a.y,b.y-a.y,r.y-pad,r.y+r.h+pad]]){
-    if(Math.abs(d)<1e-9){if(v<min||v>max)return false;continue;}
-    const p=(min-v)/d,q=(max-v)/d;low=Math.max(low,Math.min(p,q));high=Math.min(high,Math.max(p,q));if(low>high)return false;
-  }return true;
+  return Number.isFinite(segmentSolidEntry(a,b,r,pad));
 }
 function terrain(world){
   const solids=getMovementSolids(world),previous=geometryStores.get(world);

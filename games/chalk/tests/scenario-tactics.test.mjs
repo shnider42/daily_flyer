@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planScenarioTactics, recordScenarioShot, scenarioCoverQuality, scenarioFriendlyLaneClear } from '../public/scenario-tactics.mjs';
 import { createScenarioGame, scenarioView, stepScenario, scenarioCommand, setScenarioHumans } from '../public/scenario-combat.mjs';
+import { solidContainsPoint, segmentSolidEntry } from '../public/terrain-geometry.mjs';
 
 const soldier=(id=1,extra={})=>({id,life:0,faction:'blue',squadId:'blue:main',squadIndex:0,squadSlot:id-1,
   x:440,y:500,angle:0,alive:true,active:true,downed:false,role:'rifleman',hp:120,maxHp:120,radius:13,
@@ -23,6 +24,17 @@ test('pinned squadmates reserve separate body-width shelter behind actual geomet
   assert.equal(scenarioCoverQuality(ca,da.moveTarget,target),1);assert.equal(scenarioCoverQuality(cb,db.moveTarget,target),1);
   assert.ok(Math.hypot(da.moveTarget.x-db.moveTarget.x,da.moveTarget.y-db.moveTarget.y)>=48);
   assert.equal(da.fire,false);assert.equal(db.fire,false);
+});
+
+test('tactical shelter uses the dry bank inside a river bounding box without crossing the water polygon',()=>{
+  const water={x:400,y:300,w:400,h:400,points:[{x:400,y:300},{x:800,y:300},{x:800,y:700}]};
+  const map=world([{x:500,y:390,w:60,h:80},{x:500,y:590,w:60,h:80}]);map.navigationSolids=[water];
+  const actor=soldier(1,{suppression:.9}),target=sight(),ctx=context(actor,{world:map});
+  const result=planScenarioTactics(perceive(ctx,target,1));
+  assert.equal(result.tactic,'pinned');assert.ok(result.moveTarget,'a dry legal shelter is not rejected by the river AABB');
+  assert.equal(solidContainsPoint(water,result.moveTarget,14),false);
+  assert.equal(segmentSolidEntry(actor,result.moveTarget,water,14),Infinity);
+  assert.equal(scenarioCoverQuality(ctx,result.moveTarget,target),1);
 });
 
 test('a real friendly hull supplies directional cover and an exposed side does not count',()=>{

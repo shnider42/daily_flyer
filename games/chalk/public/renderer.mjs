@@ -1,9 +1,10 @@
 import { traceAim } from './desktop-input.mjs';
 import { roleProfile, canObserve, isSquadCommander } from './squad-roles.mjs';
 import { enemyInSharedSight, squadCanSeePoint, rayWallDistance, SharedSightLayer } from './visibility.mjs';
-import { getSolidWalls } from './building-geometry.mjs';
+import { wallCandidatesForSegment, wallCandidatesInRadius } from './world-spatial-index.mjs';
+import { traceTerrainShape } from './terrain-geometry.mjs';
 import { drawCollapsedBuilding, drawStructuralDamage } from './structural-rendering.mjs';
-import { drawScenarioMarkers, drawScenarioMinimap, scenarioReplacesObjective } from './scenario-rendering.mjs?v=1.32.0';
+import { drawScenarioMarkers, drawScenarioMinimap, scenarioReplacesObjective } from './scenario-rendering.mjs?v=1.33.0';
 import { flashIntensity } from './hand-grenades.mjs';
 import { personAppearance } from './person-appearance.mjs';
 import { GunplayPresentation, GUNPLAY_LIMITS, flashVariation, projectileStreak } from './gunplay-visuals.mjs';
@@ -13,7 +14,7 @@ import { segmentVehicleEntry } from './armored-vehicles.mjs';
 import { mountedVehicleControls, vehicleStationLabel } from './vehicle-console.mjs';
 import { getVehicleProfile } from './vehicle-profiles.mjs';
 import { vehicleSeatVision } from './vehicle-operation.mjs';
-import { battlefieldCacheSize, battlefieldPalette, drawBattlefieldTerrain, drawBattlefieldRoad, terrainMapColor } from './battlefield-rendering.mjs';
+import { battlefieldCacheSize, battlefieldPalette, drawBattlefieldTerrain, drawBattlefieldRoad, traceBattlefieldRoad, terrainMapColor } from './battlefield-rendering.mjs';
 import { TankPresentation, TANK_VISUAL_LIMITS, drawTankModel, drawAPCModel, sampleTankDamage, sampleTankEvent, drawTankDamage } from './tank-rendering.mjs';
 import { isScenarioSpectator, isSpectatorOmniscient, resolveSpectatorTarget, spectatorZoomLimits } from './spectator-camera.mjs';
 import { isCivilianObserverView, cleanBattlefield, presentationActor, bleedPresentation } from './combat-presentation.mjs';
@@ -54,7 +55,7 @@ export function muzzleProfile(weapon) { return MUZZLE_PROFILES[weapon] || MUZZLE
 export function muzzleOrigin(event, world) {
   const angle = finite(event.angle), dx = Math.cos(angle), dy = Math.sin(angle), profile = muzzleProfile(event.weapon);
   let offset = profile.offset;
-  for (const wall of getSolidWalls(world || {})) {
+  for (const wall of wallCandidatesForSegment(world || {}, event, { x: event.x + dx * offset, y: event.y + dy * offset }, .5)) {
     const hit = rayWallDistance(event.x, event.y, dx, dy, wall, offset + .5);
     if (hit <= offset) offset = Math.max(0, hit - .4);
   }
@@ -63,7 +64,7 @@ export function muzzleOrigin(event, world) {
 
 /** A short light fan is computed once per actual shot and geometry revision. */
 export function muzzleLightPolygon(world, source, radius) {
-  const walls = getSolidWalls(world || {}).filter(wall => {
+  const walls = wallCandidatesInRadius(world || {}, source, radius).filter(wall => {
     const x = clamp(source.x, wall.x, wall.x + wall.w), y = clamp(source.y, wall.y, wall.y + wall.h);
     return (x - source.x) ** 2 + (y - source.y) ** 2 <= radius * radius;
   });
@@ -815,7 +816,7 @@ export class Renderer {
     }
     for (const district of world.districts || []) this.drawDistrict(ctx, district);
     for (const terrain of world.terrain || []) {
-      if (palette) {
+      if (palette || terrain.points?.length) {
         if (!['woodland', 'hedge', 'wall', 'bridge', 'rail', 'railcar'].includes(terrain.kind)) drawBattlefieldTerrain(ctx, terrain, world);
         continue;
       }
@@ -848,8 +849,8 @@ export class Renderer {
     for (const road of world.roads || []) this.drawRoad(ctx, road, palette, world.environment || world.biome);
     // Crossings and actual cover stay readable when a road meets them. The
     // authored road paint never erases a hedge, river crossing, or rail line.
-    if (palette) for (const terrain of world.terrain || []) {
-      if (['woodland', 'hedge', 'wall', 'bridge', 'rail', 'railcar'].includes(terrain.kind)) drawBattlefieldTerrain(ctx, terrain, world);
+    for (const terrain of world.terrain || []) {
+      if ((palette || terrain.points?.length) && ['woodland', 'hedge', 'wall', 'bridge', 'rail', 'railcar'].includes(terrain.kind)) drawBattlefieldTerrain(ctx, terrain, world);
     }
     // Dust, grit and old tire marks are all baked into the ground layer.
     for (let i = 0; i < 7800; i++) {
@@ -886,6 +887,7 @@ export class Renderer {
   drawDistrict(ctx, district) {
     const { x, y, w, h, kind } = district, tone = finite(district.tone, .5);
     ctx.save();
+    if (district.points?.length) { traceTerrainShape(ctx, district); ctx.clip(); }
     ctx.fillStyle = kind === 'workshop' ? 'rgba(64,68,58,.10)' : kind === 'market' ? 'rgba(185,153,104,.10)' : kind === 'courtyard' ? 'rgba(165,160,126,.08)' : 'rgba(150,137,108,.05)';
     ctx.fillRect(x, y, w, h);
     if (kind === 'courtyard') {
@@ -917,7 +919,7 @@ export class Renderer {
   }
 
   drawRoad(ctx, road, palette = null, environment = null) {
-    if (palette) { drawBattlefieldRoad(ctx, road, palette, environment); return; }
+    if (palette || road.points?.length) { drawBattlefieldRoad(ctx, road, palette, environment); return; }
     const { x, y } = road, w = road.w ?? road.width ?? 100, h = road.h ?? road.height ?? 100;
     ctx.fillStyle = '#6c6655'; ctx.fillRect(x - 8, y - 8, w + 16, h + 16);
     ctx.fillStyle = '#56564e'; ctx.fillRect(x, y, w, h);
@@ -1150,10 +1152,11 @@ export class Renderer {
     const revision = finite(world.geometryRevision);
     if (this.geometryWorld === world && this.mapGeometryRevision === revision) return;
     this.geometryWorld = world; this.mapGeometryRevision = revision;
+    const buildingsById = new Map((world.buildings || []).map(building => [building.id, building]));
     for (const house of this.houseCutaways) {
       // A restart or fresh co-op object may retain the same layout texture.
       // Rebind the small cutaways without keeping damaged building references.
-      house.building = (world.buildings || []).find(building => building.id === house.building.id) || house.building;
+      house.building = buildingsById.get(house.building.id) || house.building;
       const building = house.building, wallRevision = finite(building.wallRevision);
       if (finite(house.wallRevision) === wallRevision) continue;
       const ctx = house.canvas.getContext('2d', { alpha: false });
@@ -2781,7 +2784,7 @@ export class Renderer {
       sight.draw(ctx, {left, top, right, bottom}, {night:missionLighting(state) === 'night', map:view.showMap});
     }
     if (view.showMap && !this.cleanView) { ctx.strokeStyle = '#718272'; ctx.lineWidth = 1 / this.camera.zoom; ctx.strokeRect(0, 0, world.width, world.height); }
-    if (view.showMap && !this.cleanView && battlefieldPalette(world)) this.drawBattlefieldLandmarks(ctx, world, view);
+    if (view.showMap && !this.cleanView) this.drawBattlefieldLandmarks(ctx, world, view);
     for (const prop of world.props || []) if (this.isDynamicProp(prop) && this.inView(prop.x, prop.y, 150)) this.drawProp(ctx, prop, time, true);
     this.drawOperationObjects(ctx, state, view);
     this.drawObjective(state, time, view); this.drawStoryOpportunities(state, view); this.drawOrder(state, time, view);
@@ -2909,11 +2912,15 @@ export function renderMinimap(canvas, state, options = {}) {
   ctx.fillStyle = '#18251f'; ctx.fillRect(0, 0, width, height);
   ctx.save(); ctx.translate(ox, oy); ctx.scale(scale, scale);
   ctx.fillStyle = '#394439'; ctx.fillRect(0, 0, world.width, world.height);
-  const fieldTerrain = battlefieldPalette(world) ? world.terrain || [] : [];
-  for (const t of fieldTerrain) { ctx.fillStyle = terrainMapColor(t.kind); ctx.fillRect(t.x, t.y, t.w, t.h); }
-  for (const r of world.roads || []) { ctx.fillStyle = '#465245'; ctx.fillRect(r.x, r.y, r.w ?? r.width, r.h ?? r.height); }
+  const fieldTerrain = battlefieldPalette(world) || world.scenarioLayout || world.roads?.some(road => road.points?.length) ? world.terrain || [] : [];
+  const fillTerrain = t => { ctx.fillStyle = terrainMapColor(t.kind); if (t.points?.length) { traceTerrainShape(ctx, t); ctx.fill(); } else ctx.fillRect(t.x, t.y, t.w, t.h); };
+  for (const t of fieldTerrain) fillTerrain(t);
+  for (const r of world.roads || []) {
+    if (r.points?.length) { traceBattlefieldRoad(ctx, r); ctx.strokeStyle = r.kind === 'bridge' ? terrainMapColor('bridge') : '#465245'; ctx.lineWidth = r.roadWidth || 180; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); }
+    else { ctx.fillStyle = '#465245'; ctx.fillRect(r.x, r.y, r.w ?? r.width, r.h ?? r.height); }
+  }
   for (const t of fieldTerrain) if (['bridge', 'hedge', 'woodland', 'wall', 'rail', 'railcar'].includes(t.kind)) {
-    ctx.fillStyle = terrainMapColor(t.kind); ctx.fillRect(t.x, t.y, t.w, t.h);
+    fillTerrain(t);
   }
   for (const cell of world.destroyedCover || []) { ctx.fillStyle = '#756e57'; ctx.fillRect(cell.x, cell.y, cell.w, cell.h); }
   for (const b of world.buildings || []) {

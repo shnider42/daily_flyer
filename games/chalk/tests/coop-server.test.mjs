@@ -29,6 +29,39 @@ function setup({role='leader',duo=true,...options}={}){
   return {rooms,room,host,guest,command,step,advance,start};
 }
 
+test('campaign snapshots hide off-screen hostile rounds and the origins of visible incoming tracers',()=>{
+  const {rooms,room,host,start}=setup();start();
+  for(const key of ['buildings','walls','streetSolids','structuralSolids','navigationSolids'])room.game.world[key]=[];
+  room.game.world.geometryRevision++;
+  room.game.vehicles=[];room.game.allies=[];room.game.squad.forEach(a=>Object.assign(a,{x:200,y:200,vehicleId:null}));
+  const round={id:7001,x:260,y:200,px:1700,py:200,vx:-2200,vy:0,owner:9001,weapon:'hostile',team:'enemy',
+    sourceActorId:9001,originX:1800,originY:200,travelled:1540,rangeRemaining:260,maxRange:1800,ttl:.12,firedAt:1,damage:24};
+  room.game.bullets=[round,{...round,id:7002,x:2200,px:2230},
+    {...round,id:7003,x:2200,owner:room.game.squad[0].id,sourceActorId:room.game.squad[0].id,team:'squad'}];
+  rooms.snapshot(room,{reset:true});const bullets=host.latest.state.bullets;
+  assert.deepEqual(bullets.map(b=>b.id),[7001,7003]);
+  const incoming=bullets[0];
+  for(const key of ['owner','sourceActorId','originX','originY','travelled','rangeRemaining','maxRange','ttl','firedAt'])assert.equal(key in incoming,false,key);
+  assert.ok(Math.hypot(incoming.x-incoming.px,incoming.y-incoming.py)<=48.001);
+  assert.equal(bullets[1].owner,room.game.squad[0].id);
+  assert.equal(round.px,1700,'projection cannot alter authoritative flight');
+  room.game.soundEvents=[{id:8001,type:'shot',time:1.234,sourceTime:1.234,x:2200,y:800,actorId:9001,sourceActorId:9001,weapon:'hostile',team:'enemy'},
+    {id:8002,type:'near_pass',time:2,sourceTime:2,x:200,y:200,victimId:room.game.squad[0].id,actorId:9001,weapon:'hostile',speedMps:700,missDistance:20,originX:2200,originY:800,firedAt:1.234,bulletId:7001}];
+  rooms.snapshot(room,{reset:true});
+  const [report,crack]=host.latest.state.soundEvents;
+  assert.equal(report.coarse,true);assert.equal(report.x,2240);assert.equal(report.time,1.2);
+  assert.equal(report.actorId,undefined);assert.equal(crack.victimId,room.game.squad[0].id);
+  for(const key of ['originX','originY','firedAt','bulletId','actorId'])assert.equal(key in crack,false,key);
+  room.game.effects=[{id:8101,type:'muzzle',x:2200,y:800,actorId:9001,ttl:.1},{id:8102,type:'spark',x:260,y:200,sourceActorId:9001,ttl:.1}];
+  room.game.grenades=[{id:8201,x:2200,y:800,owner:9001},{id:8202,x:260,y:200,px:1200,py:200,owner:9001,startX:1800,startY:200,targetX:250,targetY:210,duration:1.2,firedAt:1,progress:.7}];
+  rooms.snapshot(room,{reset:true});
+  assert.deepEqual(host.latest.state.effects.map(e=>e.id),[8102]);
+  assert.equal(host.latest.state.effects[0].sourceActorId,undefined);
+  assert.deepEqual(host.latest.state.grenades.map(g=>g.id),[8202]);
+  for(const key of ['owner','startX','startY','targetX','targetY','duration','firedAt'])assert.equal(key in host.latest.state.grenades[0],false,key);
+  assert.equal(host.latest.state.grenades[0].progress,.7,'the visible grenade retains its rendered arc');
+});
+
 test('independent squad snapshots preserve hidden positions and orders on the authority',()=>{
   const {rooms,room,host,start}=setup();start();
   const soldier=room.game.squad[0];

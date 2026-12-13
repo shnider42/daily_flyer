@@ -1,4 +1,4 @@
-import { getSolidWalls } from './building-geometry.mjs';
+import { wallCandidatesForSegment, wallCandidatesInRadius } from './world-spatial-index.mjs';
 import { observationHalfAngle, visionRange } from './squad-roles.mjs';
 import { flashIntensity } from './flash-status.mjs';
 import { DEFAULT_FOG_DENSITY, ORIGINAL_FOG_STYLE, fogAppearance, fogDrawStrength } from './fog-appearance.mjs';
@@ -86,7 +86,6 @@ function smokeBlocks(state, observer, point, length) {
 
 export function squadCanSeePoint(state, point, { ignoreRange = false } = {}) {
   if (!state?.world || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return false;
-  const walls = getSolidWalls(state.world);
   const observers = sightObservers(state), damagedSights = observers.some(observer => observerVisionScale(state, observer) < 1 || !!mountedSight(state, observer));
   for (const observer of observers) {
     const dx = point.x - observer.x, dy = point.y - observer.y, length = Math.hypot(dx, dy);
@@ -99,7 +98,7 @@ export function squadCanSeePoint(state, point, { ignoreRange = false } = {}) {
     if ((!ignoreRange || dazzle > 0 || damagedSights) && length > observerVisionRange(state, observer, point) * (1 - dazzle * .8)) continue;
     if (length < .001) return true;
     let blocked = false;
-    for (const wall of walls) {
+    for (const wall of wallCandidatesForSegment(state.world, observer, point)) {
       if (rayWallDistance(observer.x, observer.y, dx / length, dy / length, wall, length + .001) <= length) { blocked = true; break; }
     }
     if (!blocked && !vehiclesBlockLine(state, observer, point, point.id) && !smokeBlocks(state, observer, point, length)) return true;
@@ -130,7 +129,7 @@ export function sightPolygon(state, observer) {
   if (dazzle >= .8) return { observerId: observer.id, origin: { x: observer.x, y: observer.y }, points: [] };
   const world = state.world, maxRange = observerVisionRange(state, observer) * recovery;
   const hulls = (state.vehicles || []).filter(v => Number.isFinite(segmentVehicleEntry(v, { x: v.x - 200, y: v.y }, v)) && segmentVehicleEntry(v, observer, observer) !== 0).map(vehicleHull);
-  const walls = [...getSolidWalls(world), ...hulls].filter(wall => {
+  const walls = [...wallCandidatesInRadius(world, observer, maxRange), ...hulls].filter(wall => {
     const x = clamp(observer.x, wall.x, wall.x + (wall.w ?? wall.width));
     const y = clamp(observer.y, wall.y, wall.y + (wall.h ?? wall.height));
     return (x - observer.x) ** 2 + (y - observer.y) ** 2 <= maxRange * maxRange;

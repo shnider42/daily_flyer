@@ -4,6 +4,8 @@ import { getMovementSolids } from './building-geometry.mjs';
 import { getVehicleProfile, VEHICLE_AMMO_TYPES } from './vehicle-profiles.mjs';
 import { syncVehicleAmmo } from './vehicle-operation.mjs';
 import { repairTankComponent, tankRepairPlan, syncTankFailures } from './tank-damage.mjs';
+import { projectPointToRoad } from './scenario-layouts.mjs';
+import { circleIntersectsSolid } from './terrain-geometry.mjs';
 
 const jobs = new WeakMap();
 const teams = ['blue', 'red'];
@@ -23,17 +25,21 @@ export const VEHICLE_LOGISTICS_LIMITS = Object.freeze({
 
 function depotPoint(state, faction) {
   const world = state.world || {}, width = finite(world.width, 2600), height = finite(world.height, 2000);
-  const spawn = state.spawns?.[faction]?.[0];
-  const base = point(spawn) ? spawn : { x: faction === 'blue' ? 180 : width - 180, y: height / 2 };
+  const spawn = state.spawns?.[faction]?.[0], anchor = world.missionLayout?.anchors?.[faction];
+  const base = point(anchor) ? anchor : point(spawn) ? spawn : { x: faction === 'blue' ? 180 : width - 180, y: height / 2 };
   const solids = getMovementSolids(world), clearance = 72;
   const clear = p => p.x >= clearance && p.y >= clearance && p.x <= width - clearance && p.y <= height - clearance &&
-    !solids.some(w => p.x + clearance > w.x && p.x - clearance < w.x + w.w && p.y + clearance > w.y && p.y - clearance < w.y + w.h);
+    !solids.some(w => circleIntersectsSolid(w,p.x,p.y,clearance));
   const candidates = (state.vehicles || []).filter(v => v.faction === faction && point(v)).map(v => ({ x: v.x, y: v.y }));
   candidates.push({ ...base });
-  for (const road of world.roads || []) candidates.push({
-    x: clamp(base.x, road.x + Math.min(clearance, road.w / 2), road.x + road.w - Math.min(clearance, road.w / 2)),
-    y: clamp(base.y, road.y + Math.min(clearance, road.h / 2), road.y + road.h - Math.min(clearance, road.h / 2)),
-  });
+  for (const road of world.roads || []) {
+    if(road.points?.length) {
+      if(!road.footOnly&&road.roadWidth>=clearance*2)candidates.push(projectPointToRoad(base,road));
+    } else candidates.push({
+      x: clamp(base.x, road.x + Math.min(clearance, road.w / 2), road.x + road.w - Math.min(clearance, road.w / 2)),
+      y: clamp(base.y, road.y + Math.min(clearance, road.h / 2), road.y + road.h - Math.min(clearance, road.h / 2)),
+    });
+  }
   candidates.sort((a, b) => distance(a, base) - distance(b, base));
   const direct = candidates.find(clear);
   if (direct) return direct;

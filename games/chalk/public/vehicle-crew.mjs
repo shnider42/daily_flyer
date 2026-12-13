@@ -1,6 +1,7 @@
 // Actual squad actors occupy crew stations. All continuous driving and weapon
 // control stays in the armor controller; this module owns discrete transitions.
 import { getMovementSolids } from './building-geometry.mjs';
+import { segmentSolidEntry } from './terrain-geometry.mjs';
 import { CREW_LIMITS, findArmoredVehicle, pointBlockedByVehicle, segmentVehicleEntry } from './armored-vehicles.mjs';
 import { missionActionTarget, operationItem } from './operations.mjs';
 import { vehicleSeats, getVehicleProfile } from './vehicle-profiles.mjs';
@@ -22,17 +23,8 @@ const COMPANION_REQUEST_SECONDS = 30;
 const reconnectReserved = (state, actor) => (state.reservedHumanIds || []).includes(actor.id) ||
   (state.multiplayer?.players || []).some(player => player.actorId === actor.id);
 
-function rayHitsBox(from, to, box, radius = 0) {
-  let near = 0, far = 1;
-  const dx = to.x - from.x, dy = to.y - from.y;
-  for (const [p, q] of [[-dx, from.x - box.x + radius], [dx, box.x + box.w + radius - from.x], [-dy, from.y - box.y + radius], [dy, box.y + box.h + radius - from.y]]) {
-    if (Math.abs(p) < 1e-9) { if (q < 0) return false; }
-    else { const t = q / p; if (p < 0) near = Math.max(near, t); else far = Math.min(far, t); if (near > far) return false; }
-  }
-  return true;
-}
 function clearApproach(state, vehicle, from, to, radius = 0) {
-  return !getMovementSolids(state.world).some(wall => rayHitsBox(from, to, wall, radius)) &&
+  return !getMovementSolids(state.world).some(wall => Number.isFinite(segmentSolidEntry(from, to, wall, radius))) &&
     !(state.vehicles || []).some(other => other.id !== vehicle.id && Number.isFinite(segmentVehicleEntry(other, from, to, radius)));
 }
 export function vehicleForActor(state, actorOrId) {

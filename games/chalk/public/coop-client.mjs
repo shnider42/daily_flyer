@@ -2,6 +2,7 @@ import { createGame, rebuildNavigationGrid } from './sim.mjs';
 import { createScenarioGame, scenarioView } from './scenario-combat.mjs';
 import { syncBuildingDamage } from './destruction.mjs';
 import { getMovementSolids } from './building-geometry.mjs';
+import { solidContainsPoint } from './terrain-geometry.mjs';
 import { pointBlockedByVehicle, publicVehicleView } from './armored-vehicles.mjs';
 import { roleProfile, movementSpeed, canObserve, canUseNightVision, isSquadCommander, normalizeSquadRoles } from './squad-roles.mjs';
 import { normalizeScopeZoom } from './specialist-optics.mjs';
@@ -52,7 +53,7 @@ export function predictMovement(actor, input, seconds, world, vehicles = []) {
   const controls = cleanInput(input), duration = Math.min(seconds, MAX_PREDICTION_MS / 1000);
   const radius = finite(actor.radius, 13), width = finite(world.width, 2400), height = finite(world.height, 1900);
   const free = (x, y) => x >= radius && y >= radius && x <= width-radius && y <= height-radius &&
-    !getMovementSolids(world).some(b => x >= b.x-radius && x <= b.x+b.w+radius && y >= b.y-radius && y <= b.y+b.h+radius) &&
+    !getMovementSolids(world).some(b => solidContainsPoint(b,{x,y},radius)) &&
     !pointBlockedByVehicle({ vehicles }, x, y, radius);
   result.observing = canObserve(actor) && controls.observe;
   result.nightVision = canUseNightVision(actor) && controls.nightVision;
@@ -196,7 +197,7 @@ export class CoopClient {
     this._reconnectAttempt=0; this._reconnecting=false; this._request=null; this._status='idle'; this._roomSignature=''; this._cancelConnect=null;
     this._lastMessageAt=0; this._lastInputAt=0; this._renderAt=null; this._authorityAt=null; this._authorityPlayer=null;
     this._receivedAt=0; this._latestState=null; this._latestTick=-1; this._latestEpoch=null; this._resyncRequested=false;
-    this._correction={x:0,y:0}; this._rtt=0; this._clockOffset=0; this._clockKnown=false; this.skippedInputs=0;
+    this._correction={x:0,y:0}; this._rtt=0; this._clockOffset=0; this._clockKnown=false; this.skippedInputs=0; this._serverPerformance=null;
   }
   get room() { return this._room; }
   get session() { return this._session ? {...this._session} : null; }
@@ -204,7 +205,7 @@ export class CoopClient {
   get isHost() { return !!this._session && this._room?.hostId === this._session.playerId; }
   get localPlayer() { return this._room?.players?.find(peer => peer.id === this._session?.playerId) || null; }
   get role() { return this.localPlayer?.role || this.game?.role || 'leader'; }
-  get latency() { return { rtt:this._rtt, interpolationMs:this.interpolator.delayMs, snapshotAgeMs:this._receivedAt ? Math.max(0,this.now()-this._receivedAt) : 0, skippedInputs:this.skippedInputs, bufferedBytes:this.socket?.bufferedAmount || 0 }; }
+  get latency() { return { rtt:this._rtt, interpolationMs:this.interpolator.delayMs, snapshotAgeMs:this._receivedAt ? Math.max(0,this.now()-this._receivedAt) : 0, skippedInputs:this.skippedInputs, bufferedBytes:this.socket?.bufferedAmount || 0, server:this._serverPerformance?{...this._serverPerformance}:null }; }
   async create({name='Player',role='leader',mission=0,difficulty='standard',squadRoles,scenario,team}={}) {
     this._abandon();
     return this._open({type:'create',protocol:PROTOCOL,name:String(name).trim().slice(0,24)||'Player',role:role==='member'?'member':'leader',mission,difficulty,squadRoles:normalizeSquadRoles(squadRoles),...(scenario?{scenario,team:team==='red'?'red':'blue'}:{})});
@@ -279,6 +280,8 @@ export class CoopClient {
           if (packet.ok) pending.resolve(packet); else pending.reject(this._report(packet.reason||'The squad could not complete that command.'));
         } else if (packet.type==='pong') {
           const nowWall=this.wallNow(); this._rtt=clamp(nowWall-finite(packet.sentAt,nowWall),0,10000);
+          this._serverPerformance=packet.performance&&Number.isFinite(packet.performance.tickP95Ms)?
+            Object.fromEntries(['samples','budgetMs','tickMeanMs','tickP95Ms','observedHz','overBudgetPercent','backlogMs'].map(key=>[key,Number.isFinite(packet.performance[key])?Math.max(0,packet.performance[key]):null])):null;
           if (Number.isFinite(packet.serverTime) && this._rtt<3000) {
             const offset=packet.serverTime-(finite(packet.sentAt,nowWall)+nowWall)/2;
             this._clockOffset=this._clockKnown ? this._clockOffset*.8+offset*.2 : offset; this._clockKnown=true;
@@ -495,7 +498,7 @@ export class CoopClient {
     try { this.socket?.close(1000,'Left squad'); } catch {}
     this.socket=null; this._saveSession(null); this._rejectCommands('You left the squad.'); this._resetPrediction();
     this.decoder.reset(); this.hydrator.reset(); this.game=null; this._latestState=null; this._latestTick=-1; this._latestEpoch=null;
-    this._room=null; this._roomSignature=''; this._reconnecting=false; this._reconnectAttempt=0;
+    this._room=null; this._roomSignature=''; this._reconnecting=false; this._reconnectAttempt=0; this._serverPerformance=null;
   }
   leave() { this._abandon(); this.onRoom(null); this._setStatus('idle'); }
 }

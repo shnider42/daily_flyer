@@ -66,8 +66,10 @@ test('supersonic bullets retain a fixed gameplay range instead of gaining range 
   const bullet=s.bullets[0],shot=s.soundEvents.find(e=>e.type==='shot');assert.ok(bullet);
   assert.equal(shot.sourceTime,0);assert.equal(shot.time,.05);assert.equal(bullet.firedAt,0);
   assert.ok(Math.abs(Math.hypot(bullet.vx,bullet.vy)-800*WORLD_UNITS_PER_METRE)<1e-8);assert.equal(bullet.speedMps,800);
-  step(s,{},.05);assert.equal(s.bullets.length,0);assert.ok(Math.abs(bullet.travelled-600)<1e-8);assert.ok(bullet.rangeRemaining<1e-8);
-  assert.ok(Math.abs(Math.hypot(bullet.x-bullet.originX,bullet.y-bullet.originY)-600)<1e-8);assert.equal(p.ammo,29);
+  step(s,{},.05);assert.ok(s.bullets.includes(bullet),'the round remains physical beyond its former 600-unit limit');
+  for(let i=0;i<4;i++)step(s,{},.05);
+  assert.equal(s.bullets.length,0);assert.ok(Math.abs(bullet.travelled-1800)<1e-8);assert.ok(bullet.rangeRemaining<1e-8);
+  assert.ok(Math.abs(Math.hypot(bullet.x-bullet.originX,bullet.y-bullet.originY)-1800)<1e-8);assert.equal(p.ammo,29);
 });
 
 test('same-tick hits and thin-wall impacts have coherent fractional source times and cannot precede their shot',()=>{
@@ -92,11 +94,12 @@ test('a real near pass carries its actual closest point and time once per bullet
 
 test('a direct hit, stopped endpoint, exhausted range and shielding wall cannot invent a near-pass crack',()=>{
   for(const scenario of ['hit','stop','range','shield']){
-    const {s}=arena();
+    const {s,p}=arena();
     if(scenario==='stop')s.world.walls=[{x:480,y:0,w:10,h:1900}];
     if(scenario==='shield')s.world.walls=[{x:0,y:513,w:2400,h:5}];
     projectile(s,{y:scenario==='hit'?500:525,range:scenario==='range'?180:600});step(s,{},.05);
     assert.equal(s.soundEvents.some(e=>e.type==='near_pass'),false,scenario);
+    if(scenario==='stop'||scenario==='shield')assert.equal(p.suppression,0,'a shielded bullet cannot suppress through the wall');
   }
 });
 

@@ -1,6 +1,18 @@
 # CHALK
 
-Version **1.32.0** adds asymmetric vehicle crews, manual operations, component damage, recon and finite logistics in the **Random Operations** testbed. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.33.0** adds six non-grid map families, longer projectile flight with damage falloff, shared polygon terrain collision, and measured performance improvements in the **Random Operations** testbed and shared combat systems. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Open terrain and longer-range fire: version 1.33.0
+
+**Random Operations → Map & atmosphere → Map layout** selects Scattered villages, Organic old town, Spokes & broken rings, Valley & side passes, Braided river, or Compounds & yards. Terrain and building style remain independent choices. The default selects a suitable family for the terrain; Surprise me can select any family. Separate map and orders seeds, saved settings and setup links retain the layout choice.
+
+Curved road centerlines drive the preview, battlefield, minimap, reserved building clearance and vehicle route graph. Polygon banks define the actual water boundary for infantry, vehicles and co-op prediction; bridge gaps remain traversable. Infantry passages and vehicle-width routes are distinct. Authored campaign maps retain their mission-specific layouts. Buildings retain real axis-aligned interiors and doors; valley terrain does not introduce simulated height or shooting over ridges. River crossings remain permanent.
+
+Ordinary rifle/SAW rounds now travel up to **1,800 world units** (previously 600), with full damage through their effective range and smooth damage falloff beyond it. Compact weapons, assault kits, pistols and scoped rifles use separate curves. AI sight and engagement ranges remain independent from physical projectile flight. AP/HE vehicle shells can travel 3,000 units; AP penetration weakens at extended range while HE blast payload stays intact. Utility ammunition retains its existing ranges. Projectiles stop on actual cover, and a bounded admission limit prevents overload without deleting older live rounds or spending ammo for an unspawned shot.
+
+A shared wall index avoids distant line-of-sight and projectile collision work; vehicle movement rejects distant objects before exact hull checks. These optimizations preserve collision and destruction invalidation. **Settings → Video → Performance display** includes browser FPS and frame timing, plus ping, snapshot age and aggregate server tick timing in co-op. `/health` exposes the same aggregate server timings; it contains no room identifiers or player positions. Server timing measures elapsed simulation/snapshot work, not CPU allocation or browser FPS.
+
+Protocol is **19** so clients reconstruct the same new terrain as the authority. Reload both players' tabs after updating. Existing campaign saves remain valid; older Random Operations setup links select the terrain's default new layout. See [Open terrain, ballistics and performance](docs/open-terrain.md) for the implementation boundaries and validation.
 
 ## Armored operations: version 1.32.0
 

@@ -31,6 +31,24 @@ function fixture({time=0,epoch=1,role='leader',squadRoles}={}) {
 }
 const session={code:'ABCDEF',playerId:'peer1',token:'t'.repeat(32)};
 
+test('co-op prediction follows polygon banks instead of their empty bounding corners',()=>{
+  const world={width:800,height:800,walls:[],navigationSolids:[{x:100,y:100,w:200,h:200,points:[{x:100,y:100},{x:300,y:100},{x:100,y:300}]}]};
+  const actor={id:1,x:270,y:270,radius:10,alive:true,role:'rifleman',angle:0};
+  const dry=predictMovement(actor,{moveX:1},.1,world);
+  assert.ok(dry.x>actor.x,'the dry corner inside the polygon bounding box stays walkable');
+  const bank=predictMovement({...actor,x:110,y:310},{moveY:-1},.2,world);
+  assert.ok(bank.y>=300,'prediction cannot cross the real bank');
+});
+
+test('heartbeat diagnostics keep server timing separate from network latency',async()=>{
+  const {client,socket,setTime}=await connectedClient();
+  setTime(25);socket.receive({type:'pong',sentAt:100000,serverTime:100010,performance:{samples:90,tickP95Ms:4.2,tickMeanMs:2,budgetMs:33.33,observedHz:30,backlogMs:0,overBudgetPercent:0,secret:'never retained'}});
+  assert.equal(client.latency.rtt,25);assert.equal(client.latency.server.tickP95Ms,4.2);
+  assert.equal(client.latency.server.observedHz,30);assert.equal('secret' in client.latency.server,false);
+  const copy=client.latency.server;copy.tickP95Ms=999;assert.equal(client.latency.server.tickP95Ms,4.2);
+  client.leave();assert.equal(client.latency.server,null);
+});
+
 test('co-op terrain reconstruction discards seeded NPC orders and any unseen local allies', () => {
   const hydrator=new CoopStateHydrator(), packet=fixture();
   assert.ok(packet.state.fieldSquads.groups.length,'fixture has the full solo seed');

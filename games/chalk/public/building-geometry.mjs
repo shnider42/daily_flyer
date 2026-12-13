@@ -33,9 +33,9 @@ export function getMovementSolids(world) {
   const solids = getSolidWalls(world), terrain = world?.navigationSolids;
   if (!Array.isArray(terrain) || !terrain.length) return solids;
   const old = movementCache.get(world), revision = world.geometryRevision || 0;
-  if (old?.solids === solids && old.terrain === terrain && old.count === terrain.length && old.revision === revision) return old.result;
+  if (old?.solids === solids && old.solidCount === solids.length && old.terrain === terrain && old.count === terrain.length && old.revision === revision) return old.result;
   const result = [...solids, ...terrain];
-  movementCache.set(world, { solids, terrain, count: terrain.length, revision, result });
+  movementCache.set(world, { solids, solidCount: solids.length, terrain, count: terrain.length, revision, result });
   return result;
 }
 

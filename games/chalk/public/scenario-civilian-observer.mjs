@@ -1,6 +1,7 @@
 // A local observer may inhabit one real, unarmed civilian. Ownership and
 // orders remain with the computer teams; losing this life never ends a match.
 import { getMovementSolids } from './building-geometry.mjs';
+import { solidContainsPoint } from './terrain-geometry.mjs';
 import { pointBlockedByVehicle } from './armored-vehicles.mjs';
 import { squadCanSeePoint } from './visibility.mjs';
 import { acousticHearingRange } from './acoustics.mjs';
@@ -25,8 +26,7 @@ function eligible(s) {
 function freePoint(s, p, solids, radius = 11) {
   return point(p) && p.x >= radius && p.y >= radius &&
     p.x <= s.world.width - radius && p.y <= s.world.height - radius &&
-    !solids.some(w => p.x >= w.x - radius && p.x <= w.x + (w.w ?? w.width) + radius &&
-      p.y >= w.y - radius && p.y <= w.y + (w.h ?? w.height) + radius) &&
+    !solids.some(w => solidContainsPoint(w, p, radius)) &&
     !pointBlockedByVehicle(s, p.x, p.y, radius);
 }
 

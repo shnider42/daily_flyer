@@ -28,7 +28,9 @@
 // Campaign rooms retain their two-player behavior. Version 16 added tank components, repair identity and timed
 // damage events. Private fire deadlines and burst schedules stay on the server.
 // Both ends refresh together; combat statistics remain server authoritative.
-export const PROTOCOL = 18;
+// Version 19 shares six seeded non-grid layouts, exact polygon banks and longer
+// projectile flight. Reload both ends so terrain reconstruction stays identical.
+export const PROTOCOL = 19;
 export const SIMULATION_HZ = 30;
 export const INPUT_HZ = 30;
 export const SNAPSHOT_HZ = 10;

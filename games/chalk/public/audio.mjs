@@ -2,6 +2,7 @@ import { getVehicleProfile } from './vehicle-profiles.mjs';
 // Field audio: credited recordings with bounded procedural fallbacks.
 // Source attribution and editing notes are in audio/CREDITS.txt.
 import { buildingAt } from './building-geometry.mjs';
+import { distanceToRoad } from './scenario-layouts.mjs';
 import { environmentAt, eventEnvironment, reverbImpulseData } from './audio-environments.mjs';
 import { streetReflectionPlan } from './street-reflections.mjs';
 import { fallbackReportData, IMPACT_PROFILES, impactProfile, impactReportData, NEAR_GUNFIRE, nearGunfireGain, armorLoopData, armorImpactData } from './weapon-reports.mjs';
@@ -1159,7 +1160,9 @@ export class GameAudio {
       if (travel > 43) {
         travel %= 43;
         if (audible && played < 2 && distance(actor, player) < 145 && !actor.downed && actor.alive !== false) {
-          const road = state.world?.roads?.some(r => actor.x >= r.x && actor.x <= r.x + r.w && actor.y >= r.y && actor.y <= r.y + r.h);
+          const road = state.world?.roads?.some(r => r.points?.length >= 2
+            ? distanceToRoad(actor, r) <= (r.roadWidth || 180) / 2
+            : actor.x >= r.x && actor.x <= r.x + r.w && actor.y >= r.y && actor.y <= r.y + r.h);
           const indoors = Boolean(buildingAt(state.world, actor)), surface = road || indoors ? 'stone' : 'earth';
           const s = this._spatial(actor, player, state.world), own = actor.id === player.id;
           const turn = this.footstepTurn++, recorded = this.samples.get(surface === 'stone' ? 'footStone' : 'footDirt');

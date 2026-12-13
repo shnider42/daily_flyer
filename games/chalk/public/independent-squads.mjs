@@ -2,7 +2,7 @@
 // doors, ammunition and projectiles as the playable chalk. No offscreen dice
 // damage, reinforcements behind the player, or omniscient destination tracking.
 import { roleProfile } from './squad-roles.mjs';
-import { enemyProfile, ballisticProfile } from './combat-profiles.mjs';
+import { enemyProfile } from './combat-profiles.mjs';
 import { initializeFieldSupport, beginFieldSupport, updateFieldSupport, chooseFieldRefuge, knownFieldThreats, fieldAidSafe, fieldCasualtyNeedsAid, FIELD_AID } from './field-support.mjs';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -36,7 +36,7 @@ function reliefStagingPosts(s,hooks){
     const point={x,y};
     if(posts.some(p=>distance(p,point)<70)||!clearPlacement(s,point,hooks,[],true))continue;
     if(s.enemies.some(a=>alive(a)&&(distance(a,point)<520||
-      distance(a,point)<=ballisticProfile(enemyProfile(a).weapon).range&&hooks.hasLineOfSight(s,a,point))))continue;
+      distance(a,point)<=enemyProfile(a).stagingRange&&hooks.hasLineOfSight(s,a,point))))continue;
     if(!hooks.findPath(s,point,approach).length)continue;
     posts.push(point);if(posts.length===3)return posts;
   }
@@ -136,7 +136,7 @@ export function initializeIndependentSquads(s,hooks){
   if(posts.length)addGroup(s,{id:'field-house-guard',team:'enemy',callsign:'House guard',assignment:'Holding a building approach',order:'garrison',cohesion:.68+(variant%3)*.07,route:posts,posts},hooks);
   if(routes?.reserve||!layout&&s.missionIndex===0){
     const reservePosts=routes?.reserve?points(routes.reserve.spawn).filter(p=>clearPlacement(s,p,hooks,[],true)&&
-      !s.enemies.some(a=>alive(a)&&(distance(a,p)<520||distance(a,p)<=ballisticProfile(enemyProfile(a).weapon).range&&hooks.hasLineOfSight(s,a,p)))&&
+      !s.enemies.some(a=>alive(a)&&(distance(a,p)<520||distance(a,p)<=enemyProfile(a).stagingRange&&hooks.hasLineOfSight(s,a,p)))&&
       routes.reserve.route?.length&&hooks.findPath(s,p,routes.reserve.route[0]).length):reliefStagingPosts(s,hooks);
     if(reservePosts.length===3)addGroup(s,{id:'field-relief',team:'allied',callsign:'Relief',assignment:'Standing by at the western staging area',order:'reserve',cohesion:.92,
       route:[{...reservePosts[0]}],posts:reservePosts},hooks);

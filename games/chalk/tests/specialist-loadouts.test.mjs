@@ -49,7 +49,7 @@ function enemy(state, x, y, extra = {}) {
 }
 
 test('specialist inputs are strict, finite and bounded without trusting loadout or stability claims', () => {
-  assert.equal(PROTOCOL, 18); assert.ok(THROW_ACTIONS.includes('rocket'));
+  assert.equal(PROTOCOL, 19); assert.ok(THROW_ACTIONS.includes('rocket'));
   for (const scopeZoom of [2, 4, 6]) assert.equal(cleanInput({ scopeZoom }).scopeZoom, scopeZoom);
   for (const scopeZoom of [null, undefined, '6', 8, -2, Infinity, NaN, {}, []]) assert.equal(cleanInput({ scopeZoom }).scopeZoom, null);
   const clean = cleanInput({ rocket: 1, nightVision: 'yes', observe: true, scopeStability: 1,
@@ -123,7 +123,8 @@ test('settled sniper fire actually reaches distant visible targets while walls a
     assert.equal(target.hp, 100, 'a distant shot cannot hit before its travel time');
     run(state, .4, aimed);
     assert.equal(actor.ammo, 4);
-    assert.equal(target.hp, obstruction === 'none' ? 20 : 100, obstruction);
+    if(obstruction==='none')assert.ok(target.hp>20&&target.hp<35,'long rifle retains most of its damage around 2000 units');
+    else assert.equal(target.hp,100,obstruction);
     assert.equal(state.bullets.some(b => b.owner === actor.id), false);
     if (obstruction !== 'none') {
       const impact = state.soundEvents.find(e => e.type === 'impact' && e.sourceActorId === actor.id);
@@ -146,16 +147,16 @@ test('long scoped sight remains directional, darker at night and blocked by smok
   assert.equal(squadCanSeePoint(state, far), false);
 });
 
-test('the extended squad rifle leaves enemy sniper acquisition and projectile reach unchanged', () => {
+test('long rifle physical reach is shared while enemy sniper acquisition stays unchanged', () => {
   assert.equal(ballisticProfile('sniper', 'squad').range, 2400);
-  for (const team of [undefined, 'enemy', 'allied']) assert.equal(ballisticProfile('sniper', team).range, 1120);
+  for (const team of [undefined, 'enemy', 'allied']) assert.equal(ballisticProfile('sniper', team).range, 2400);
   assert.equal(enemyProfile('sniper').range, 760); assert.equal(enemyProfile('sniper').nightRange, 520);
   const { state, actor } = arena();
   const hostile = enemy(state, 1000, 500, { kind: 'sniper', cooldown: 0, ammo: 5, magSize: 5,
     aimCharge: 1, aimTargetId: actor.id });
   step(state, {}, 1 / 30);
   const shot = state.bullets.find(b => b.owner === hostile.id);
-  assert.ok(shot); assert.equal(Math.round(shot.rangeRemaining + shot.travelled), 1120);
+  assert.ok(shot); assert.equal(Math.round(shot.rangeRemaining + shot.travelled), 2400);
   assert.equal(shot.weapon, 'sniper', 'existing weapon/audio identity is retained');
   const distant = arena();
   enemy(distant.state, 1800, 500, { kind: 'sniper', cooldown: 0, ammo: 5, magSize: 5 });

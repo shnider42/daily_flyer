@@ -1,12 +1,15 @@
-import { DEFAULT_SCENARIO_CONFIG, normalizeScenarioConfig, generateScenario, SCENARIO_PRESETS } from './scenario-generator.mjs';
+import { DEFAULT_SCENARIO_CONFIG, normalizeScenarioConfig, generateScenario, SCENARIO_PRESETS, SCENARIO_MAP_LAYOUTS } from './scenario-generator.mjs';
 import { SQUAD_ROLES } from './squad-roles.mjs';
 import { VEHICLE_PROFILES } from './vehicle-profiles.mjs';
 import { VEHICLE_DIFFICULTY_HELP, VEHICLE_DIFFICULTY_LABELS } from './vehicle-console.mjs';
+import { traceTerrainShape } from './terrain-geometry.mjs';
+import { traceBattlefieldRoad } from './battlefield-rendering.mjs';
 
 const STORAGE = 'dfe-chalk-random-operations-v1';
 const $ = id => document.getElementById(id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
-const MAPS = { urban:'City blocks', rural:'Farmland & villages', industrial:'Industrial district', river:'River crossings' };
+const MAPS = { urban:'Town', rural:'Farmland', industrial:'Industrial district', river:'River country' };
+const LAYOUTS = { auto:'Choose for this terrain', ...Object.fromEntries(SCENARIO_MAP_LAYOUTS.map(layout => [layout.id, layout.label])) };
 const MODES = { elimination:'Elimination', sectors:'Sector control', recovery:'Recover & extract', survival:'Hold the line', demolition:'Demolition' };
 const LIGHT = { dawn:'Dawn', day:'Day', dusk:'Dusk', night:'Night' };
 const GOALS = {
@@ -64,7 +67,9 @@ export class ScenarioBuilder {
       ${slider('enemySquads','Additional Red squads',0,3,1,'Independent computer squads support Red.')}
       </div></fieldset>
       <fieldset><legend>Map & atmosphere</legend><div class="scenario-grid">
-      ${select('mapType','Map type',MAPS)}
+      ${select('mapType','Terrain & buildings',MAPS)}
+      ${select('mapLayout','Map layout',LAYOUTS,'Choose the road network and geography independently from the terrain and building style.')}
+      <p id="scenarioLayoutHelp" class="scenario-vehicle-help"></p>
       ${slider('mapSize','Map size',1800,4200,200,'Bigger maps take longer to cross and use more processing power.')}
       ${select('timeOfDay','Time of day',LIGHT)}
       ${toggle('fogOfWar','Fog of war','Enemies need a clear line of sight to be seen.')}
@@ -117,7 +122,7 @@ export class ScenarioBuilder {
     $('scenarioPreset').addEventListener('change',event=>{const p=this.presets[Number(event.target.value)];if(event.target.value!==''&&p)this.set({...DEFAULT_SCENARIO_CONFIG,...(p.config||p.settings||p),seed:seed(),mapSeed:seed()});});
     $('scenarioSurprise').addEventListener('click',()=>{
       const p=this.presets[Math.floor(Math.random()*this.presets.length)];
-      this.set({...DEFAULT_SCENARIO_CONFIG,...(p?.config||p?.settings||{}),mapType:Object.keys(MAPS)[seed()%4],timeOfDay:Object.keys(LIGHT)[seed()%4],seed:seed(),mapSeed:seed()});
+      this.set({...DEFAULT_SCENARIO_CONFIG,...(p?.config||p?.settings||{}),mapType:Object.keys(MAPS)[seed()%4],mapLayout:SCENARIO_MAP_LAYOUTS[seed()%SCENARIO_MAP_LAYOUTS.length].id,timeOfDay:Object.keys(LIGHT)[seed()%4],seed:seed(),mapSeed:seed()});
     });
     $('scenarioRerollMap').addEventListener('click',()=>this.set({...this.config,mapSeed:seed()}));
     $('scenarioRerollOrders').addEventListener('click',()=>this.set({...this.config,seed:seed(),gameType:Object.keys(MODES)[seed()%5],timeOfDay:Object.keys(LIGHT)[seed()%4]}));
@@ -185,10 +190,16 @@ export class ScenarioBuilder {
       const {world,spawns,objectives}=this.generated,c=$('scenarioMapPreview'),ctx=c.getContext('2d');
       ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#1b241e';ctx.fillRect(0,0,c.width,c.height);
       const scale=Math.min(c.width/world.width,c.height/world.height);ctx.save();ctx.scale(scale,scale);
-      for(const r of world.terrain||[]){ctx.fillStyle=({river:'#294958',bridge:'#838678',field:'#555a32',woodland:'#273e28',yard:'#4a4c3d',wall:'#9b987d'})[r.kind]||'#303c2c';ctx.fillRect(r.x,r.y,r.w,r.h);}
-      for(const r of world.roads||[]){ctx.fillStyle='#41473e';ctx.fillRect(r.x,r.y,r.w,r.h);}
-      for(const r of world.water||world.waterways||[]){ctx.fillStyle='#294958';ctx.fillRect(r.x,r.y,r.w,r.h);}
+      for(const r of world.terrain||[]){ctx.fillStyle=({river:'#294958',bridge:'#838678',field:'#555a32',woodland:'#273e28',yard:'#4a4c3d',wall:'#9b987d',rock:'#777966'})[r.kind]||'#303c2c';traceTerrainShape(ctx,r);ctx.fill();}
+      for(const r of world.water||world.waterways||[]){ctx.fillStyle='#294958';traceTerrainShape(ctx,r);ctx.fill();}
+      ctx.lineCap='round';ctx.lineJoin='round';
+      for(const r of world.roads||[]){
+        const color=r.kind==='bridge'?'#9b9b83':r.footOnly?'#62654d':'#50564b';
+        if(r.points?.length>1){ctx.strokeStyle=color;ctx.lineWidth=r.roadWidth;traceBattlefieldRoad(ctx,r);ctx.stroke();}
+        else {ctx.fillStyle=color;ctx.fillRect(r.x,r.y,r.w,r.h);}
+      }
       for(const b of world.buildings||[]){ctx.fillStyle=b.material==='wood'?'#776b49':'#777c6d';ctx.fillRect(b.x,b.y,b.w,b.h);}
+      for(const wall of world.streetSolids||[]){ctx.fillStyle='#a6a38d';traceTerrainShape(ctx,wall);ctx.fill();}
       ctx.lineWidth=2/scale;ctx.font=`bold ${13/scale}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';
       for(const team of ['blue','red']){
         const positions=spawns?.[team]||[],p=positions[0];if(!p)continue;
@@ -196,12 +207,14 @@ export class ScenarioBuilder {
       }
       for(const o of objectives||[]){if(!Number.isFinite(o.x)||!Number.isFinite(o.y))continue;ctx.strokeStyle='#e2d09b';ctx.beginPath();ctx.moveTo(o.x,o.y-7/scale);ctx.lineTo(o.x+7/scale,o.y);ctx.lineTo(o.x,o.y+7/scale);ctx.lineTo(o.x-7/scale,o.y);ctx.closePath();ctx.stroke();}
       ctx.restore();
-      $('scenarioPreviewTitle').textContent=`${MODES[this.config.gameType]} / ${MAPS[this.config.mapType]}`;
+      $('scenarioPreviewTitle').textContent=`${MODES[this.config.gameType]} / ${world.layout?.label || MAPS[this.config.mapType]}`;
+      $('scenarioLayoutHelp').textContent=SCENARIO_MAP_LAYOUTS.find(layout=>layout.id===world.layout?.id)?.description || '';
       $('scenarioPreviewSummary').textContent=GOALS[this.config.gameType];
       const summary=this.generated.summary;
       if(summary)$('scenarioPreviewSummary').textContent=`${summary.goal} Win: ${summary.victory} Defeat: ${summary.defeat} A team with no recoverable playable soldier also loses.`;
       const rules=[['Play',this.config.playMode==='spectate'?'All computers':this.config.playMode==='versus'?`Up to ${this.config.humansPerTeam}v${this.config.humansPerTeam}`:this.config.playMode==='coop'?`Up to ${this.config.humansPerTeam} together`:'Solo'],['Time',this.config.timeLimit?`${Math.round(this.config.timeLimit/60)} minutes`:'No time limit'],['Light',LIGHT[this.config.timeOfDay]],['AI support',`${this.config.alliedSquads} Blue / ${this.config.enemySquads} Red squads`],['Lives',this.config.tickets?`${this.config.tickets} replacements / team`:'One life per soldier'],['Destruction',!this.config.destruction?'Off':this.config.buildingCollapse?'Breaching + collapse':'Breaching'],['Map seed',this.config.mapSeed],['Orders seed',this.config.seed]];
       if(this.config.vehicles)rules.splice(4,0,['Armor',`${VEHICLE_DIFFICULTY_LABELS[this.config.vehicleDifficulty] || 'Basic'} controls · ${this.config.vehicleClass || 'mixed'} · ${this.config.vehicleCount} / team`]);
+      rules.splice(1,0,['Layout',world.layout?.label || MAPS[this.config.mapType]],['Terrain',MAPS[this.config.mapType]]);
       if(this.config.playMode==='spectate')rules.splice(1,0,['Observer',this.config.observerMode==='civilian'?'Civilian · personal sight and hearing':'Free camera · whole battlefield']);
       $('scenarioPreviewRules').innerHTML=rules.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('');
     }catch(error){this.message(`This setup could not be generated: ${error.message}`);}

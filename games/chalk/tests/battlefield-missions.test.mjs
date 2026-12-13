@@ -84,7 +84,11 @@ function playBattlefield(state, { seconds = 480, combat = false } = {}) {
       if (actor.vehicleId == null) input = navigationInput(state, actor, state.objective);
     }
     if (combat && (actor.vehicleId == null || actor.vehicleSeat === 'gunner')) {
-      const targets = actor.vehicleId != null ? [...state.vehicles.filter(vehicle => vehicle.team === 'enemy' && !vehicle.wreck && vehicle.visible), ...state.enemies.filter(standing)] : state.enemies.filter(standing);
+      // Reserve the mounted main gun for observed armor. Spending the ready
+      // cannon on a rifleman can leave this two-person crew reloading when an
+      // armored patrol enters sight. Foot soldiers and the AI gunner still fight
+      // infantry; their ammunition, damage and visibility remain unchanged.
+      const targets = actor.vehicleId != null ? state.vehicles.filter(vehicle => vehicle.team === 'enemy' && !vehicle.wreck && vehicle.visible) : state.enemies.filter(standing);
       const target = targets.filter(enemy => enemy.visible && distance(actor, enemy) < (actor.vehicleId ? 1150 : 560) && hasLineOfSight(state, actor, enemy) &&
         (actor.vehicleId == null || distance(actor, enemy) > 220 && [...state.squad, ...state.allies, ...state.survivors, ...state.civilians].every(friendly => !friendly.alive || distance(friendly, enemy) > 150)))
         .sort((a, b) => (a.kind === 'tank' ? -600 : 0) - (b.kind === 'tank' ? -600 : 0) + distance(actor, a) - distance(actor, b))[0];

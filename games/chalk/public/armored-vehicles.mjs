@@ -1,10 +1,13 @@
 // Bounded armor shared by human crews and AI. Public poses live in s.vehicles; routes,
 // target selection and weapon timers live only in the private s.armorControl.
 import { getMovementSolids, getSolidWalls } from './building-geometry.mjs';
+import { polygonsOverlap } from './terrain-geometry.mjs';
 import { missionLayoutDefinition } from './mission-layouts.mjs';
 import { initializeTankDamage, applyTankDamage, advanceTankDamage, tankCapabilities, tankRepairPlan, repairTankComponent, publicTankDamage } from './tank-damage.mjs';
 import { getVehicleProfile, vehicleSeats } from './vehicle-profiles.mjs';
 import { publicVehicleOperation } from './vehicle-operation.mjs';
+import { ballisticProfile } from './combat-profiles.mjs';
+import { canSpawnProjectile } from './projectile-ballistics.mjs';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -139,6 +142,15 @@ export function initializeArmoredVehicles(state) {
 // Exact separating-axis overlap between an oriented vehicle and a world AABB.
 function hullOverlapsRect(vehicle, obstacle, padding = 0) {
   const { length, width } = dimensions(vehicle), angle = vehicle.angle || 0;
+  if (obstacle.points?.length >= 3) {
+    const along = { x: Math.cos(angle), y: Math.sin(angle) }, across = { x: -Math.sin(angle), y: Math.cos(angle) };
+    const halfLength = length / 2 + padding, halfWidth = width / 2 + padding;
+    const corners = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b]) => ({
+      x: vehicle.x + along.x * halfLength * a + across.x * halfWidth * b,
+      y: vehicle.y + along.y * halfLength * a + across.y * halfWidth * b,
+    }));
+    return polygonsOverlap(corners, obstacle.points);
+  }
   const axes = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: Math.cos(angle), y: Math.sin(angle) }, { x: -Math.sin(angle), y: Math.cos(angle) }];
   const delta = { x: obstacle.x + obstacle.w / 2 - vehicle.x, y: obstacle.y + obstacle.h / 2 - vehicle.y };
   const along = axes[2], across = axes[3];
@@ -173,7 +185,13 @@ function hullOverlapsHull(vehicle, other, padding = 0) {
 export function vehiclePoseClear(state, vehicle, pose) {
   const proposed = { ...vehicle, ...pose }, bounds = vehicleHull(proposed);
   if (bounds.x < 4 || bounds.y < 4 || bounds.x + bounds.w > state.world.width - 4 || bounds.y + bounds.h > state.world.height - 4) return false;
-  if (getMovementSolids(state.world).some(obstacle => hullOverlapsRect(proposed, obstacle, 3))) return false;
+  // Reject distant cover before allocating SAT axes or river-edge polygons.
+  // The three-unit oriented safety margin expands either AABB axis by at
+  // most 3 * sqrt(2), so five units conservatively retains every possible hit.
+  if (getMovementSolids(state.world).some(obstacle =>
+    obstacle.x <= bounds.x + bounds.w + 5 && obstacle.y <= bounds.y + bounds.h + 5 &&
+    obstacle.x + obstacle.w >= bounds.x - 5 && obstacle.y + obstacle.h >= bounds.y - 5 &&
+    hullOverlapsRect(proposed, obstacle, 3))) return false;
   for (const other of state.vehicles || []) if (other.id !== vehicle.id && activeHull(other) && hullOverlapsHull(proposed, other, 5)) return false;
   for (const actor of [...(state.squad || []), ...(state.allies || []), ...(state.enemies || []), ...(state.civilians || []), ...(state.survivors || [])]) {
     // Use the same physical radius as infantry collision. Extra invisible
@@ -409,6 +427,7 @@ function updateCrewVehicle(state, vehicle, control, dt, hooks) {
       control.warmup += dt; vehicle.preparing = true; vehicle.preparingUntil = state.time + Math.max(0, .85 - control.warmup);
       if (control.warmup < .85) return;
     }
+    if (!canSpawnProjectile(state)) return;
     const origin = muzzle(vehicle, vehicle.turretAngle, 'tank-cannon');
     if (getSolidWalls(state.world).some(wall => Number.isFinite(segmentBoxEntry(vehicle, origin, wall))) || vehiclesBlockLine(state, vehicle, origin, vehicle.id)) return;
     vehicle.ammo.cannon--; vehicle.shotAt = state.time; vehicle.lastWeapon = 'tank-cannon'; vehicle.preparing = false;
@@ -417,12 +436,12 @@ function updateCrewVehicle(state, vehicle, control, dt, hooks) {
     return;
   }
   control.warmup = 0;
-  if (!capabilities.canFireMG || vehicle.ammo.mg <= 0 || control.mgIn > 0 || activeHull(target) || !human && distance(vehicle, target) > ARMOR_LIMITS.mgRange) return;
+  if (!capabilities.canFireMG || vehicle.ammo.mg <= 0 || control.mgIn > 0 || activeHull(target) || !human && distance(vehicle, target) > ARMOR_LIMITS.mgRange || !canSpawnProjectile(state)) return;
   const origin = muzzle(vehicle, vehicle.turretAngle, 'vehicle-mg');
   if (getSolidWalls(state.world).some(wall => Number.isFinite(segmentBoxEntry(vehicle, origin, wall))) || vehiclesBlockLine(state, vehicle, origin, vehicle.id)) return;
   vehicle.ammo.mg--; vehicle.shotAt = state.time; vehicle.lastWeapon = 'vehicle-mg';
   control.burst = (control.burst + 1) % 5; control.mgIn = human ? .12 : control.burst ? .15 : 1.1;
-  hooks.fire?.(state, vehicle, target, { weapon: 'vehicle-mg', ...origin, angle: vehicle.turretAngle, speed: 900, damage: 18, range: 850, blastRadius: 0, actorId: gunner.id });
+  hooks.fire?.(state, vehicle, target, { weapon: 'vehicle-mg', ...origin, angle: vehicle.turretAngle, speed: 900, damage: 18, range: ballisticProfile('vehicle-mg').range, blastRadius: 0, actorId: gunner.id });
 }
 
 /** Fire hook contract: fire(state, vehicle, target, {weapon,x,y,angle,speed,
@@ -454,13 +473,14 @@ export function updateArmoredVehicles(state, dt, hooks = {}) {
       const warmup = vehicle.team === 'enemy' ? 1.35 : .85;
       control.warmup += dt; vehicle.preparing = true; vehicle.preparingUntil = state.time + Math.max(0, warmup - control.warmup);
       if (control.warmup < warmup) continue;
+      if (!canSpawnProjectile(state)) continue;
       const origin = muzzle(vehicle); vehicle.ammo.cannon--; vehicle.shotAt = state.time; vehicle.lastWeapon = 'tank-cannon'; vehicle.preparing = false;
       control.cannonIn = vehicle.team === 'enemy' ? 10 : 8; control.warmup = 0;
       hooks.fire?.(state, vehicle, target, { weapon: 'tank-cannon', ...origin, angle: vehicle.turretAngle, speed: 1150, damage: 145, range: 1100, blastRadius: 112 });
-    } else if (capabilities.canFireMG && vehicle.ammo.mg > 0 && control.mgIn <= 0 && distance(vehicle, target) <= ARMOR_LIMITS.mgRange && !activeHull(target)) {
+    } else if (capabilities.canFireMG && vehicle.ammo.mg > 0 && control.mgIn <= 0 && distance(vehicle, target) <= ARMOR_LIMITS.mgRange && !activeHull(target) && canSpawnProjectile(state)) {
       const origin = muzzle(vehicle, vehicle.turretAngle, 'vehicle-mg'); vehicle.ammo.mg--; vehicle.shotAt = state.time; vehicle.lastWeapon = 'vehicle-mg';
       control.burst = (control.burst + 1) % 4; control.mgIn = control.burst ? .15 : 2.2;
-      hooks.fire?.(state, vehicle, target, { weapon: 'vehicle-mg', ...origin, angle: vehicle.turretAngle, speed: 900, damage: vehicle.team === 'enemy' ? 12 : 18, range: 850, blastRadius: 0 });
+      hooks.fire?.(state, vehicle, target, { weapon: 'vehicle-mg', ...origin, angle: vehicle.turretAngle, speed: 900, damage: vehicle.team === 'enemy' ? 12 : 18, range: ballisticProfile('vehicle-mg').range, blastRadius: 0 });
     } else { control.warmup = 0; vehicle.preparing = false; }
   }
 }

@@ -1124,6 +1124,25 @@ test('footsteps use one quiet recorded contact, alternate real takes, and stop f
   assert.equal([...audio.voices].filter(v=>v.kind==='footstep').length, 0);
 });
 
+test('footsteps follow the actual curved road instead of its surrounding rectangular bounds', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = missionState(), player = state.squad[0];
+  state.world.roads = [{ x: 50, y: 50, w: 650, h: 650, roadWidth: 100,
+    points: [{ x: 100, y: 100 }, { x: 320, y: 280 }, { x: 600, y: 600 }] }];
+  state.world.buildings = [];
+  const stone = audio.context.createBuffer(1, 24000, 8000), earth = audio.context.createBuffer(1, 24000, 8000);
+  audio.samples.set('footStone', stone); audio.samples.set('footDirt', earth);
+  const stepAt = (x, y) => {
+    h.advance(.55); Object.assign(player, { x, y });
+    audio.footTravel.set(player.id, { x: x - 44, y, travel: 0 });
+    audio._movement(state, player, true);
+    return [...audio.voices].filter(voice => voice.kind === 'footstep').at(-1)?.source.buffer;
+  };
+  assert.equal(stepAt(160, 560), earth, 'dry ground inside the road bounding box keeps earth foley');
+  assert.equal(stepAt(320, 280), stone, 'the real curved junction produces the existing road foley');
+  assert.equal(stepAt(70, 80), stone, 'round road endpoints are included in the same footprint');
+});
+
 test('distant city activity reserves voices for real weapons and obeys ambience independently', async t => {
   const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
   const state = missionState({ time:10 }), player = state.squad[0];

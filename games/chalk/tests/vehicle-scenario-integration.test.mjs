@@ -90,7 +90,13 @@ function companionScenario(team) {
   const hostile = state.squad.find(person => person.faction !== team);
   for (const person of state.squad) if (person !== actor && person !== companion && person.faction === team)
     Object.assign(person, { alive: false, active: false });
-  Object.assign(companion, { x: vehicle.x, y: vehicle.y + 300 });
+  // Keep the approach distant while choosing physical ground; generated cover
+  // may now occupy the old hardcoded point beside the assembly route.
+  const approach = [0, -40, 40, -80, 80].map(offset => ({ x: vehicle.x + offset, y: vehicle.y + 300 }))
+    .find(point => isScenarioPointWalkable(state.world, point, companion.radius) &&
+      !pointBlockedByVehicle(state, point.x, point.y, companion.radius));
+  assert.ok(approach, 'companion starts on reachable ground outside every hull');
+  Object.assign(companion, approach);
   // Both are outside instant boarding range. The closer, standing opponent must
   // never become a requested companion. It is inactive so this is a recruitment
   // regression rather than an incidental firefight; the other opponents remain.
