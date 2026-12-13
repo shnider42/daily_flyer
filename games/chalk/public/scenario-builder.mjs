@@ -1,5 +1,7 @@
 import { DEFAULT_SCENARIO_CONFIG, normalizeScenarioConfig, generateScenario, SCENARIO_PRESETS } from './scenario-generator.mjs';
 import { SQUAD_ROLES } from './squad-roles.mjs';
+import { VEHICLE_PROFILES } from './vehicle-profiles.mjs';
+import { VEHICLE_DIFFICULTY_HELP, VEHICLE_DIFFICULTY_LABELS } from './vehicle-console.mjs';
 
 const STORAGE = 'dfe-chalk-random-operations-v1';
 const $ = id => document.getElementById(id);
@@ -74,10 +76,13 @@ export class ScenarioBuilder {
       <fieldset><legend>Armor & equipment</legend><div class="scenario-grid">
       ${toggle('vehicles','Vehicles','Armored vehicles can be crewed and destroyed.')}
       ${select('vehicleType','Vehicle type',{mixed:'Mixed armor',tank:'Tanks',apc:'APCs'})}
+      ${select('vehicleClass','Armor class',{mixed:'Varied force',recon:'Recon',light:'Light tank',medium:'Medium tank',heavy:'Heavy tank',apc:'Armored personnel carrier'},'Each side has a different chassis for every class. A mixed force draws from the available roster.')}
+      ${select('vehicleDifficulty','Vehicle controls',VEHICLE_DIFFICULTY_LABELS,'Crew complexity is separate from the strength of the enemy.')}
+      <p id="scenarioVehicleHelp" class="scenario-vehicle-help"></p>
       ${slider('vehicleCount','Vehicles per team',0,2,1)}
       ${select('loadoutPreset','Squad loadouts',{balanced:'Balanced',assault:'Assault',recon:'Recon',heavy:'Heavy weapons',random:'Random loadouts',custom:'Choose each soldier'})}
       ${toggle('friendlyFire','Friendly fire','Bullets and blast damage can hurt teammates.')}
-      </div><details id="scenarioLoadouts"><summary>Choose each soldier’s loadout</summary><div class="scenario-loadouts">${['blue','red'].map(team=>`<div><h4>${team==='blue'?'Blue':'Red'} team</h4>${Array.from({length:4},(_,i)=>`<label for="sc-role-${team}-${i}"><span>Soldier ${i+1}${i===0?' · Command':''}</span><select id="sc-role-${team}-${i}" data-scenario-role="${team}" data-slot="${i}">${optionList(Object.fromEntries(Object.entries(SQUAD_ROLES).map(([id,role])=>[id,role.label])))}</select></label>`).join('')}</div>`).join('')}</div></details></fieldset>
+      </div><details class="scenario-vehicle-roster"><summary>Vehicle roster · strengths and tradeoffs</summary><div id="scenarioVehicleRoster" class="vehicle-roster-list"></div></details><details id="scenarioLoadouts"><summary>Choose each soldier’s loadout</summary><div class="scenario-loadouts">${['blue','red'].map(team=>`<div><h4>${team==='blue'?'Blue':'Red'} team</h4>${Array.from({length:4},(_,i)=>`<label for="sc-role-${team}-${i}"><span>Soldier ${i+1}${i===0?' · Command':''}</span><select id="sc-role-${team}-${i}" data-scenario-role="${team}" data-slot="${i}">${optionList(Object.fromEntries(Object.entries(SQUAD_ROLES).map(([id,role])=>[id,role.label])))}</select></label>`).join('')}</div>`).join('')}</div></details></fieldset>
       <fieldset><legend>Goals & end conditions</legend><p id="scenarioGoalHelp" class="scenario-help"></p><div class="scenario-grid">
       ${slider('timeLimit','Time limit',0,3600,60,'0 means no time limit. The selected game type decides the outcome at the deadline.')}
       ${slider('scoreLimit','Sector score to win',5,300,5)}
@@ -131,7 +136,12 @@ export class ScenarioBuilder {
   }
   readField(field){
     const key=field.dataset.scenarioField,value=field.type==='checkbox'?field.checked:['range','number'].includes(field.type)?Number(field.value):field.value;
-    this.set({...this.config,[key]:value});
+    const next={...this.config,[key]:value};
+    // The broad legacy type and the new class chooser describe one force.
+    // Changing either must not leave an apparently contradictory selection.
+    if(key==='vehicleType')next.vehicleClass=value==='apc'?'apc':'mixed';
+    if(key==='vehicleClass')next.vehicleType=value==='apc'?'apc':value==='mixed'?'mixed':'tank';
+    this.set(next);
   }
   getConfig(){return structuredClone(this.config);}
   set(config){this.config=normalizeScenarioConfig(config);try{localStorage.setItem(STORAGE,JSON.stringify(this.config));}catch{}this.sync();}
@@ -153,7 +163,11 @@ export class ScenarioBuilder {
     disable('observerMode',this.config.playMode!=='spectate');
     disable('aiFill',this.config.playMode==='spectate');
     disable('civilianCount',!this.config.civilians);
-    disable('vehicleCount',!this.config.vehicles);disable('vehicleType',!this.config.vehicles);
+    disable('vehicleCount',!this.config.vehicles);disable('vehicleType',!this.config.vehicles);disable('vehicleClass',!this.config.vehicles);disable('vehicleDifficulty',!this.config.vehicles);
+    $('scenarioVehicleHelp').textContent = this.config.vehicles ? VEHICLE_DIFFICULTY_HELP[this.config.vehicleDifficulty] || '' : 'Enable vehicles to use armor, transport and team supply depots.';
+    const profiles = Object.values(VEHICLE_PROFILES).filter(profile => this.config.vehicleClass === 'mixed' || !this.config.vehicleClass || profile.class === this.config.vehicleClass);
+    const roster = profiles.map(profile => `<article class="vehicle-roster-card" data-team="${escape(profile.faction)}"><h4>${profile.faction === 'blue' ? 'Blue' : 'Red'} · ${escape(profile.name)} · ${escape(profile.role || profile.class)}</h4><p>${escape(profile.trait)}</p><p>${profile.caliber} mm gun · ${profile.gears} forward gears${profile.passengerCount ? ` · ${profile.passengerCount} passengers` : ''}</p><p>Armor front / side / rear: ${profile.armor.front} / ${profile.armor.side} / ${profile.armor.rear} mm · ${profile.mass} t</p><p>${escape(profile.weakness)}</p></article>`).join('');
+    if ($('scenarioVehicleRoster').innerHTML !== roster) $('scenarioVehicleRoster').innerHTML = roster;
     disable('destruction',this.config.gameType==='demolition');
     disable('buildingCollapse',!this.config.destruction||this.config.gameType==='demolition');disable('buildingDurability',!this.config.destruction);
     disable('artilleryBudget',!this.config.artillery);
@@ -187,6 +201,7 @@ export class ScenarioBuilder {
       const summary=this.generated.summary;
       if(summary)$('scenarioPreviewSummary').textContent=`${summary.goal} Win: ${summary.victory} Defeat: ${summary.defeat} A team with no recoverable playable soldier also loses.`;
       const rules=[['Play',this.config.playMode==='spectate'?'All computers':this.config.playMode==='versus'?`Up to ${this.config.humansPerTeam}v${this.config.humansPerTeam}`:this.config.playMode==='coop'?`Up to ${this.config.humansPerTeam} together`:'Solo'],['Time',this.config.timeLimit?`${Math.round(this.config.timeLimit/60)} minutes`:'No time limit'],['Light',LIGHT[this.config.timeOfDay]],['AI support',`${this.config.alliedSquads} Blue / ${this.config.enemySquads} Red squads`],['Lives',this.config.tickets?`${this.config.tickets} replacements / team`:'One life per soldier'],['Destruction',!this.config.destruction?'Off':this.config.buildingCollapse?'Breaching + collapse':'Breaching'],['Map seed',this.config.mapSeed],['Orders seed',this.config.seed]];
+      if(this.config.vehicles)rules.splice(4,0,['Armor',`${VEHICLE_DIFFICULTY_LABELS[this.config.vehicleDifficulty] || 'Basic'} controls · ${this.config.vehicleClass || 'mixed'} · ${this.config.vehicleCount} / team`]);
       if(this.config.playMode==='spectate')rules.splice(1,0,['Observer',this.config.observerMode==='civilian'?'Civilian · personal sight and hearing':'Free camera · whole battlefield']);
       $('scenarioPreviewRules').innerHTML=rules.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('');
     }catch(error){this.message(`This setup could not be generated: ${error.message}`);}

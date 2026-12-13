@@ -28,6 +28,22 @@ export function scenarioMarkers(state,{showMap=false}={}){
     const p=data.deployments?.[team];if(valid(p))markers.push({kind:'deployment',id:`deployment-${team}`,x:p.x,y:p.y,radius:25,
       label:`${team.toUpperCase()} ASSEMBLY`,shortLabel:team==='blue'?'B':'R',color:colors[team]});
   }
+  for(const p of (Array.isArray(data.vehicleLogistics?.depots)?data.vehicleLogistics.depots:[]).slice(0,4)){
+    if(!valid(p))continue;
+    const stock=p.supplies||{},ammo=Math.max(0,Math.floor(finite(stock.ammo))),parts=Math.max(0,Math.floor(finite(stock.parts))),fuel=Math.max(0,Math.floor(finite(stock.fuel)));
+    markers.push({kind:'depot',id:p.id,x:p.x,y:p.y,radius:clamp(finite(p.radius,150),30,220),
+      label:showMap?`DEPOT · AMMO ${ammo} · PARTS ${parts} · FUEL ${fuel}`:'SERVICE DEPOT',shortLabel:'S',color:colors.support});
+  }
+  for(const p of (Array.isArray(data.vehicleRecon?.flares)?data.vehicleRecon.flares:[]).slice(0,8)){
+    if(!valid(p)||!(p.expiresAt>finite(state.time)))continue;
+    markers.push({kind:'flare',id:p.id,x:p.x,y:p.y,radius:clamp(finite(p.radius,500),50,600),
+      label:`RECON FLARE · ${Math.ceil(p.expiresAt-finite(state.time))}s`,shortLabel:'✦',color:'#ead7a4'});
+  }
+  for(const p of (Array.isArray(data.vehicleRecon?.contacts)?data.vehicleRecon.contacts:[]).slice(0,96)){
+    if(!valid(p)||p.unconfirmed!==true||!(p.expiresAt>finite(state.time)))continue;
+    markers.push({kind:'recon-contact',id:p.id,x:p.x,y:p.y,radius:clamp(finite(p.radius,35),20,60),
+      label:'UNCONFIRMED · LAST KNOWN',shortLabel:'?',color:'#e48a75',alpha:clamp((p.expiresAt-finite(state.time))/5,.25,.8)});
+  }
   for(const p of (Array.isArray(data.pendingSupport)?data.pendingSupport:[]).slice(0,32)){
     if(!valid(p)||!Object.hasOwn(supportNames,p.kind)||!Number.isFinite(p.at)||p.at<finite(state.time)-1)continue;
     const team=observer&&['blue','red'].includes(p.team)?p.team:null;
@@ -74,6 +90,21 @@ export function drawScenarioMarkers(ctx,state,view={},bounds){
     }else if(m.kind==='deployment'){
       path(ctx,[[-8*pixel,8*pixel],[-8*pixel,-8*pixel],[8*pixel,-8*pixel],[8*pixel,8*pixel]]);
       label(ctx,m.label,26*pixel,zoom,m.color,view.touch);
+    }else if(m.kind==='depot'){
+      ctx.globalAlpha=.4;ctx.setLineDash([5*pixel,9*pixel]);ctx.beginPath();ctx.arc(0,0,m.radius,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+      ctx.fillRect(-11*pixel,-9*pixel,22*pixel,18*pixel);ctx.strokeRect(-11*pixel,-9*pixel,22*pixel,18*pixel);
+      path(ctx,[[-5*pixel,0],[5*pixel,0]]);path(ctx,[[0,-5*pixel],[0,5*pixel]]);
+      label(ctx,m.label,26*pixel,zoom,m.color,view.touch);
+    }else if(m.kind==='flare'){
+      ctx.globalAlpha=.2;ctx.setLineDash([3*pixel,12*pixel]);ctx.beginPath();ctx.arc(0,0,m.radius,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=.8;
+      path(ctx,[[-8*pixel,0],[8*pixel,0]]);path(ctx,[[0,-8*pixel],[0,8*pixel]]);
+      if(view.showMap)label(ctx,m.label,24*pixel,zoom,m.color,view.touch);
+    }else if(m.kind==='recon-contact'){
+      // Deliberately diffuse: this is a frozen, anonymous observation cell,
+      // never a precise target or the current location of a hidden actor.
+      ctx.fillStyle=m.color;
+      for(let ring=6;ring>=1;ring--){ctx.globalAlpha=m.alpha*.055;ctx.beginPath();ctx.arc(0,0,m.radius*ring/6,0,Math.PI*2);ctx.fill();}
+      ctx.globalAlpha=m.alpha;ctx.font=`600 ${11*pixel}px ui-monospace, monospace`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('?',0,0);
     }else{
       ctx.setLineDash([4*pixel,5*pixel]);ctx.beginPath();ctx.arc(0,0,17*pixel,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
       if(['artillery','airstrike'].includes(m.supportKind)){path(ctx,[[-7*pixel,-7*pixel],[7*pixel,7*pixel]]);path(ctx,[[-7*pixel,7*pixel],[7*pixel,-7*pixel]]);}
@@ -90,6 +121,10 @@ export function drawScenarioMinimap(ctx,state,scale){
   for(const m of scenarioMarkers(state,{showMap:true})){
     if(m.kind==='support')continue;
     ctx.save();ctx.translate(m.x,m.y);ctx.fillStyle='#14231c';ctx.strokeStyle=m.color;ctx.lineWidth=1/scale;
+    if(m.kind==='recon-contact'||m.kind==='flare'){
+      ctx.globalAlpha=m.kind==='recon-contact'?.45:.25;ctx.fillStyle=m.color;ctx.beginPath();ctx.arc(0,0,m.kind==='recon-contact'?4/scale:m.radius,0,Math.PI*2);
+      if(m.kind==='recon-contact')ctx.fill();else ctx.stroke();ctx.restore();continue;
+    }
     const size=(m.kind==='sector'?5:3)/scale;ctx.fillRect(-size,-size,size*2,size*2);ctx.strokeRect(-size,-size,size*2,size*2);
     if(m.kind==='sector'){ctx.font=`bold ${8/scale}px ui-monospace, monospace`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=m.color;ctx.fillText(m.shortLabel,0,0);}
     ctx.restore();

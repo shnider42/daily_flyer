@@ -207,6 +207,20 @@ test('crew interpolation keeps both local and remote occupants on the same inter
   assert.equal(exited.squad[1].y,550);
 });
 
+test('a spotter remains aligned with the interpolated observation bearing instead of the hull', () => {
+  const interpolator=new SquadInterpolator({delayMs:80});
+  const first={squad:[{id:1,x:300,y:500,angle:1,alive:true,vehicleId:90,vehicleSeat:'spotter'}],
+    vehicles:[{id:90,x:300,y:500,angle:0,turretAngle:.5,operation:{spotterAngle:1},crew:{spotter:1}}]};
+  const second=structuredClone(first);second.vehicles[0].x=330;second.vehicles[0].operation.spotterAngle=2;
+  interpolator.push(first,0);interpolator.push(second,100);
+  const view=structuredClone(second);interpolator.apply(view,130,1);
+  assert.equal(view.squad[0].x,view.vehicles[0].x);
+  assert.equal(view.squad[0].angle,view.vehicles[0].operation.spotterAngle);
+  assert.ok(view.squad[0].angle>1&&view.squad[0].angle<2);
+  assert.notEqual(view.squad[0].angle,view.vehicles[0].angle);
+  assert.equal(second.vehicles[0].operation.spotterAngle,2,'the authoritative snapshot stays unchanged');
+});
+
 test('vehicle commands cancel queued controls and held fire stays blocked until a fresh release',async()=>{
   const {client,socket}=await connectedClient();
   try{

@@ -180,12 +180,23 @@ test('field squads spawn clear of their own armor and can leave the deployment a
   const s = createScenarioGame({ config: { ...base, seed: 20261212, mapSeed: 20261212,
     mapType: 'industrial', mapSize: 4200, alliedSquads: 3, enemySquads: 3,
     vehicles: true, vehicleCount: 2, vehicleType: 'mixed', loadoutPreset: 'heavy' } });
-  for (const a of [...s.squad, ...s.allies]) {
+  const actors = [...s.squad, ...s.allies], crew = actors.filter(a => a.vehicleId != null);
+  for (const a of actors.filter(a => a.vehicleId == null)) {
     assert.equal(pointBlockedByVehicle(s, a.x, a.y, a.radius), false,
       `${a.name} started inside a vehicle's collision clearance`);
   }
-  const flankLeaders = s.allies.filter(a => a.slot === 0), start = new Map(flankLeaders.map(a => [a.id, { x: a.x, y: a.y }]));
+  assert.equal(crew.length, s.vehicles.length * 2, 'each computer vehicle has a real driver and gunner');
+  const assertCrewAttached = () => {
+    for (const a of crew.filter(actor => actor.vehicleId != null)) {
+      const vehicle = s.vehicles.find(v => v.id === a.vehicleId);
+      assert.ok(vehicle); assert.equal(vehicle.crew[a.vehicleSeat], a.id);
+      assert.equal(a.x, vehicle.x); assert.equal(a.y, vehicle.y);
+    }
+  };
+  assertCrewAttached();
+  const flankLeaders = s.allies.filter(a => a.vehicleId == null && a.slot === 0), start = new Map(flankLeaders.map(a => [a.id, { x: a.x, y: a.y }]));
   run(s, 3);
   assert.ok(flankLeaders.every(a => distance(a, start.get(a.id)) > 40),
     'an unobstructed field squad leader must be able to take its first route away from the armor');
+  assertCrewAttached();
 });

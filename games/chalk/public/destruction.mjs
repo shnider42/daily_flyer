@@ -162,7 +162,7 @@ export function applyEnvironmentBlast(world, destruction, impact = {}, rawOption
   const weapon = impact.weapon || 'grenade';
   // Smoke, flashbangs and bullets cannot open masonry or damage support bays.
   if (!['frag','grenade','40mm','rocket','tank-cannon','artillery','airstrike','demolition'].includes(weapon)) return empty;
-  const breach = weapon === 'frag' ? unchanged(world.geometryRevision) : breachAtBlast(world, destruction, impact);
+  const breach = weapon === 'frag' || impact.breachAllowed === false ? unchanged(world.geometryRevision) : breachAtBlast(world, destruction, impact);
   const structure = damageStructures(world, destruction, { ...impact, weapon }, options);
   const synced = structure.changed ? syncBuildingDamage(world, destruction) : unchanged(world.geometryRevision);
   return { ...synced, changed: breach.changed || synced.changed, created: breach.created,

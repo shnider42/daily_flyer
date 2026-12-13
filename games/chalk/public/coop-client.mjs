@@ -166,6 +166,7 @@ export class SquadInterpolator {
       actor.y = transition ? current.y : a.y+(b.y-a.y)*blend;
       actor.angle = transition ? current.angle : angleBetween(finite(a.angle),finite(b.angle),blend);
       if (key==='vehicles' && Number.isFinite(current.turretAngle)) actor.turretAngle=transition?current.turretAngle:angleBetween(finite(a.turretAngle),finite(b.turretAngle),blend);
+      if (key==='vehicles' && actor.operation && Number.isFinite(current.operation?.spotterAngle)) actor.operation.spotterAngle=transition?current.operation.spotterAngle:angleBetween(finite(a.operation?.spotterAngle,current.operation.spotterAngle),finite(b.operation?.spotterAngle,current.operation.spotterAngle),blend);
     }
     // Vehicle interpolation owns crew position, including the local player.
     // Independent soldier interpolation/prediction would make occupants appear
@@ -175,7 +176,7 @@ export class SquadInterpolator {
       const vehicle=game.vehicles?.find(item=>item.id===actor.vehicleId);
       if (vehicle) {
         actor.x=vehicle.x; actor.y=vehicle.y;
-        actor.angle=actor.vehicleSeat==='gunner'?finite(vehicle.turretAngle,vehicle.angle):vehicle.angle;
+        actor.angle=actor.vehicleSeat==='gunner'?finite(vehicle.turretAngle,vehicle.angle):actor.vehicleSeat==='spotter'?finite(vehicle.operation?.spotterAngle,vehicle.angle):vehicle.angle;
       }
     }
   }
@@ -480,7 +481,7 @@ export class CoopClient {
   vehicleAction(action) {
     const intent=cleanVehicleAction(action);
     if (!intent) return Promise.reject(this._report('Choose an available vehicle station or dismount action.'));
-    this.clearInput({requireFreshFire:true});
+    if(['board','seat','exit'].includes(intent.action))this.clearInput({requireFreshFire:true});
     return this._command('vehicle_action',intent);
   }
   swapRoles() { this.clearInput({requireFreshFire:true}); return this._command('swap_roles'); }

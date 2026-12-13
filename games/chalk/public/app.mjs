@@ -8,22 +8,23 @@ import { battlefieldFilter } from './combat-presentation.mjs';
 import { canUseDownedSidearm } from './casualties.mjs';
 import { getVehicleCrewStatus } from './vehicle-crew.mjs';
 import { tankCapabilities } from './tank-damage.mjs';
-import { Renderer } from './renderer.mjs?v=1.31.0';
+import { mountedVehicleControls, vehicleConsoleModel, vehicleStationLabel, vehicleDriveInput, VEHICLE_DIFFICULTY_HELP, AMMO_LABELS, AMMO_HELP } from './vehicle-console.mjs';
+import { Renderer } from './renderer.mjs?v=1.32.0';
 import { GameAudio } from './audio.mjs';
-import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.24.0';
-import { touchControlLayout } from './touch-layout.mjs?v=1.24.0';
+import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.32.0';
+import { touchControlLayout } from './touch-layout.mjs?v=1.32.0';
 import { CoopClient } from './coop-client.mjs';
 import { coopServerURL } from './network-config.mjs';
-import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.24.0';
-import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.24.0';
-import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.31.0';
+import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.32.0';
+import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.32.0';
+import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.32.0';
 import { FramePacer, FrameMeter } from './performance.mjs';
 import { buildingAt } from './building-geometry.mjs';
 import { roleProfile, SQUAD_ROLES, DEFAULT_SQUAD_ROLES, normalizeSquadRoles, canObserve, canUseNightVision, observationBlocksFire, isSquadCommander } from './squad-roles.mjs';
 import { normalizeScopeZoom, scopeStatus } from './specialist-optics.mjs';
 import { HAND_GRENADES, flashIntensity } from './hand-grenades.mjs';
-import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.24.0';
-import { ControlsEditor } from './controls-editor.mjs?v=1.24.0';
+import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.32.0';
+import { ControlsEditor } from './controls-editor.mjs?v=1.32.0';
 import { GuidanceSession, guidanceDescription, explainObjective, contextualGuidance, tankConditionGuidance } from './guidance.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -104,6 +105,7 @@ let vehicleActionPending = false;
 let vehicleTransition = null;
 let vehicleTransitionCheck = null;
 let vehicleWeaponState = null;
+let vehicleSystemPending = false;
 let objectiveExpanded = false;
 let observing = false;
 let scopeZoom = 2;
@@ -131,7 +133,7 @@ let coopCommandEpoch = null;
 let soldierSelectionPending = false;
 let soldierSelectionCheck = null;
 let lastRoomRoster = '';
-const neutralInput = () => ({ moveX:0,moveY:0,aimX:null,aimY:null,fire:false,interact:false,reload:false,smoke:false,grenade:false,rocket:false,frag:false,flashbang:false,observe:false,scopeZoom:2,nightVision:false,sprint:false });
+const neutralInput = () => ({ vehicleThrottle:0,vehicleSteer:0,moveX:0,moveY:0,aimX:null,aimY:null,fire:false,interact:false,reload:false,smoke:false,grenade:false,rocket:false,frag:false,flashbang:false,observe:false,scopeZoom:2,nightVision:false,sprint:false });
 const online = () => !!coop?.active || !!game?.coop;
 const keys = new Set();
 const pointer = { x: 0, y: 0, valid: false, fire: false };
@@ -488,6 +490,13 @@ function desktopControlHint(p = player()) {
   const movement = ['moveUp','moveLeft','moveDown','moveRight'].map(bind).join(' ');
   const stations = `${bind('crewDriver')} driver · ${bind('crewGunner')} gunner · ${bind('crewInteract')} dismount · ${bind('crewPanel')} crew`;
   const mountedWeapon = game?.vehicles.find(vehicle => vehicle.id === p?.vehicleId)?.kind === 'tank' ? 'cannon' : 'mounted MG';
+  const operation = p?.vehicleId && mountedVehicleControls(game, p);
+  if (operation?.vehicle?.operation) {
+    const manual = operation.vehicle.operation.difficulty === 'hardcore';
+    const drive = operation.canDrive ? `${bind('moveUp')} throttle · ${bind('moveDown')} brake / reverse · ${bind('moveLeft')}/${bind('moveRight')} hull turn${manual ? ` · ${bind('vehicleEngine')} engine · ${bind('vehicleGearDown')}/${bind('vehicleGearUp')} gears` : ''}` : '';
+    const fire = operation.canFire ? `Mouse aim · ${bind('fire')} fire · ${bind('reload')} load · ${bind('vehicleAmmo')} shell` : operation.canSpot ? `Mouse: look · ${bind('ping')} ping bearing` : 'Passenger · wait for a safe stop';
+    return [drive, fire, `${bind('crewPanel')} crew · ${bind('crewInteract')} dismount`].filter(Boolean).join(' · ');
+  }
   if (p?.vehicleId) return p.vehicleSeat === 'driver'
     ? `${movement} steer · Release movement: brake · Pull behind hull: reverse · ${stations} · ${bind('pause')} menu`
     : `Mouse aim · ${bind('fire')} ${mountedWeapon} · ${stations} · ${bind('crewHold')} AI driver hold / resume · ${bind('pause')} menu`;
@@ -1124,7 +1133,8 @@ async function operateVehicle(payload) {
     }
     if (vehicleTransition === transition && sameScene()) {
       audio.click();
-      toast(payload.action === 'exit' ? 'Dismounted. Your equipment is ready.' : payload.seat === 'driver' ? 'Driver · Release movement to brake; pull behind the hull to reverse.' : 'Gunner · Aim, then fire. Crew controls the driver.');
+      const vehicle = game.vehicles.find(item => item.id === payload.vehicleId);
+      toast(payload.action === 'exit' ? 'Dismounted. Your equipment is ready.' : vehicle?.operation ? `${vehicleStationLabel(payload.seat)} · ${vehicle.operation.difficulty === 'hardcore' && payload.seat === 'driver' ? 'Start the engine, select a gear, then throttle.' : payload.seat === 'spotter' ? 'Look around and ping a bearing for your crew.' : 'Your station controls are in Crew.'}` : payload.seat === 'driver' ? 'Driver · Release movement to brake; pull behind the hull to reverse.' : 'Gunner · Aim, then fire. Crew controls the driver.');
     }
   } catch (error) {
     if (!error.vehicleTransitionCancelled && vehicleTransition === transition && sameScene()) toast(error.message || 'The crew change could not be confirmed.');
@@ -1159,9 +1169,9 @@ function interactWithVehicle() {
   const status = getVehicleCrewStatus(game, game?.playerId);
   if (status.mounted) return operateVehicle({ action: 'exit', vehicleId: status.vehicle.id });
   if (!status.vehicle) { toast('Move beside a stopped friendly vehicle to board.'); return; }
-  const seat = !status.stations.driver ? 'driver' : !status.stations.gunner ? 'gunner' : null;
+  const seat = Object.keys(status.stations).find(key => !status.stations[key]);
   if (seat) return chooseVehicleStation(seat);
-  toast(`Both stations are occupied. ${bind('crewDriver')}: control driver · ${bind('crewGunner')}: control gunner.`);
+  toast(`Crew stations are occupied. Open Crew (${bind('crewPanel')}) to select an available computer crew member.`);
 }
 function orderVehicleDriver(order) {
   if (!canAct()) return;
@@ -1181,13 +1191,169 @@ function chooseVehicleStation(seat) {
   const status = getVehicleCrewStatus(game, game?.playerId);
   if (!status.vehicle) { toast('Move beside a friendly vehicle to choose a station.'); return; }
   const occupant = status.stations[seat];
-  if (occupant) {
+  if (occupant && game.squad.some(actor => actor.id === occupant.id)) {
     if (occupant.id !== game.playerId) switchSoldier(occupant.id);
     return;
   }
   return operateVehicle({ action: status.mounted ? 'seat' : 'board', vehicleId: status.vehicle.id, seat,
     withCompanion: !status.mounted && !!status.boardingCompanion && (game.humanIds?.length || 1) < 2 && $('crewCompanion').checked });
 }
+async function operateVehicleSystem(action, extra = {}) {
+  if (!canAct() || vehicleSystemPending) return;
+  const actor = player(), status = getVehicleCrewStatus(game, actor?.id), vehicle = status.vehicle;
+  if (!vehicle?.operation) { toast('Vehicle systems are available on Random Operations armor.'); return; }
+  const scene = game.seed, actorId = actor.id;
+  vehicleSystemPending = true;
+  if (['ammo', 'load', 'reload', 'unload'].includes(action)) {
+    blockEquipmentFire(); pointer.fire = false; touchInput.wasFiring = false;
+    syncTankWeaponInput(actor);
+    if (vehicleWeaponState) vehicleWeaponState.touchBlocked = true;
+  }
+  updateHUD();
+  try {
+    const payload = { action, vehicleId: vehicle.id, ...extra };
+    if (online()) await coop.vehicleAction(payload);
+    else {
+      const result = requestVehicleAction(game, actor.id, payload);
+      if (!result?.ok) throw new Error(result?.reason || 'That vehicle control is unavailable.');
+    }
+    if (game?.seed === scene && player()?.id === actorId) audio.click();
+  } catch (error) {
+    if (game?.seed === scene && player()?.id === actorId) toast(error.message || 'The vehicle command could not be completed.');
+  } finally {
+    vehicleSystemPending = false;
+    if (game?.seed === scene) updateHUD();
+  }
+}
+function cycleVehicleAmmo() {
+  const p = player(), status = getVehicleCrewStatus(game, p?.id), model = vehicleConsoleModel(game, p, status.vehicle);
+  if (!model?.canFire || !model.ammo.length) return;
+  const current = model.ammo.indexOf(model.operation.selectedAmmo);
+  const ammoType = model.ammo[(current + 1) % model.ammo.length];
+  operateVehicleSystem('ammo', { ammoType });
+}
+function pingVehicleBearing() {
+  if (!canAct()) return;
+  const p = player(), permissions = mountedVehicleControls(game, p), v = permissions.vehicle;
+  if (!v?.operation) return;
+  const angle = permissions.canSpot ? v.operation.spotterAngle : v.turretAngle;
+  const range = permissions.canSpot ? 850 : 650;
+  pingLocation({ x: v.x + Math.cos(angle || 0) * range, y: v.y + Math.sin(angle || 0) * range });
+}
+function enhancedCrewHint(model, actor) {
+  if (model.transitionRemaining > 0) return `Settling into the ${vehicleStationLabel(actor?.vehicleSeat).toLowerCase()} station · ${model.transitionRemaining.toFixed(1)}s`;
+  if (model.canSpot) return `${touch ? 'Right stick' : 'Mouse'}: look around · ${touch ? 'Ping bearing' : bind('ping')}: call a direction · Spotter sees around the hull and farther ahead.`;
+  if (actor?.vehicleSeat?.startsWith('passenger')) return model.manual ? 'Enclosed passenger compartment · no outside vision. Use Crew to dismount when stopped.' : 'Passenger · your crew drives and fights. Dismount when stopped at a clear hatch.';
+  const drive = model.canDrive ? model.manual
+    ? `${model.engine} · Gear ${model.gear}${model.shift} · ${touch ? '− / +: shift; stick up: throttle, down: brake; left/right: hull turn.' : `${bind('vehicleEngine')}: engine · ${bind('vehicleGearDown')}/${bind('vehicleGearUp')}: shift · ${bind('moveUp')}/${bind('moveDown')}: throttle/brake · ${bind('moveLeft')}/${bind('moveRight')}: hull turn.`}`
+    : `${touch ? 'Left stick' : 'Movement keys'}: throttle and hull steering · automatic engine and gears.` : '';
+  const gun = model.canFire ? `${touch ? 'Right stick' : 'Mouse'}: aim and fire · ${model.loading || `Chamber: ${model.loaded}`}${model.manual ? ` · ${touch ? 'Load' : bind('reload')}: load selected shell` : ' · automatic reload'}` : '';
+  return [drive, gun].filter(Boolean).join(' ');
+}
+function updateVehicleConsole(status, p) {
+  const v = status.vehicle, model = vehicleConsoleModel(game, p, v), mounted = !!status.mounted;
+  $('crewOperation').hidden = !model;
+  $('crewSpotter').hidden = !model?.seats.includes('spotter');
+  $('vehicleCompass').hidden = !model?.compass || mode !== 'playing' || paused || showMap;
+  flag(document.body, 'vehicle-combined', !!model?.combined);
+  flag(document.body, 'vehicle-spotter', mounted && status.seat === 'spotter');
+  flag(document.body, 'vehicle-passenger', mounted && status.seat?.startsWith('passenger'));
+  const passengerSeats = model?.seats.filter(seat => seat.startsWith('passenger')) || [];
+  $('crewPassengers').hidden = !passengerSeats.length;
+  if (!model) return null;
+  const available = mode === 'playing' && !paused && !vehicleActionPending && !vehicleSystemPending && !soldierSelectionPending && !model.transitionRemaining && p?.alive && !p?.downed && (!online() || coop.connected);
+  const peers = online() ? coop.room?.players || [] : [];
+  const updateSeat = (seat, button) => {
+    const actor = status.stations[seat], mine = actor?.id === p.id;
+    const owner = actor && peers.find(peer => peer.actorId === actor.id && actor.id !== p.id);
+    const reserved = owner || actor && (game.reservedHumanIds || []).includes(actor.id) && actor.id !== p.id;
+    const label = vehicleStationLabel(seat);
+    text(button, actor ? `${label}: ${mine ? 'You' : actor.name || 'Crew'}${owner ? ` · ${owner.name}` : mine ? '' : ' · AI'}` : `Take ${label.toLowerCase()} seat`);
+    button.disabled = !available || mine || !!reserved || !!actor && (!actor.alive || actor.downed) || !actor && !(mounted ? status.canSwitch : status.canBoard);
+    attr(button, 'aria-pressed', mine);
+    attr(button, 'title', reserved ? 'This station belongs to another player.' : actor ? `Control ${label.toLowerCase()}` : (mounted ? status.switchReason : status.boardReason) || `Board as ${label.toLowerCase()}`);
+  };
+  updateSeat('driver', $('crewDriver')); updateSeat('gunner', $('crewGunner'));
+  if (model.seats.includes('spotter')) updateSeat('spotter', $('crewSpotter'));
+  const passengerKey = passengerSeats.join('|');
+  if ($('crewPassengerSeats').dataset.seats !== passengerKey) {
+    $('crewPassengerSeats').dataset.seats = passengerKey;
+    $('crewPassengerSeats').innerHTML = passengerSeats.map(seat => `<button type="button" data-vehicle-seat="${escape(seat)}"></button>`).join('');
+  }
+  for (const button of $('crewPassengerSeats').querySelectorAll('[data-vehicle-seat]')) updateSeat(button.dataset.vehicleSeat, button);
+  const occupiedPassengers = passengerSeats.filter(seat => status.stations[seat]).length;
+  text('crewPassengerSummary', `Passengers · ${occupiedPassengers} / ${passengerSeats.length}`);
+  text('crewProfile', `${model.profile.role || model.profile.class} · ${model.profile.caliber} mm · ${model.profile.trait}`);
+  text('crewMode', `${model.difficulty} vehicle controls${model.combined ? ' · Driver + gunner' : ''} · ${model.profile.weakness}`);
+  attr($('crewMode'), 'title', VEHICLE_DIFFICULTY_HELP[model.operation.difficulty]);
+  text('crewStatus', `Hull ${Math.max(0, Math.round(v.hp / v.maxHp * 100))}% · ${model.ammo.reduce((sum, key) => sum + model.total(key), 0)} shells · ${v.wreck ? 'Wrecked' : v.disabled ? 'Immobilized' : status.stopped ? 'Stopped' : status.speed < 0 ? 'Reversing' : 'Moving'}`);
+  text('crewDriveStatus', `${model.engine} · Gear ${model.gear}${model.shift} · Speed ${model.speedPercent}% of maximum · Fuel ${model.fuelPercent}%`);
+  $('crewDriveControls').hidden = !mounted;
+  $('crewEngine').hidden = !model.canDrive;
+  text('crewEngine', model.operation.engineStartRemaining > 0 ? 'Cancel start' : v.engineRunning ? 'Stop engine' : 'Start engine');
+  $('crewEngine').disabled = !available || !model.canDrive || v.tankDamage?.components?.engine <= 0;
+  for (const [id, direction] of [['crewGearDown', -1], ['crewGearUp', 1]]) {
+    const button = $(id); button.hidden = !model.canDrive || !model.manual;
+    button.disabled = !available || !model.canDrive || !!model.operation.shiftRemaining || (direction < 0 ? model.operation.gear <= -1 : model.operation.gear >= model.profile.gears);
+  }
+  $('crewWeaponControls').hidden = !mounted || !model.canFire;
+  text('crewChamber', `Chamber: ${model.loaded} · Next: ${AMMO_LABELS[model.operation.selectedAmmo] || 'None'}${model.loading ? ` · ${model.loading}` : ''}`);
+  const ammoMarkup = model.ammo.map(key => `<button type="button" data-vehicle-ammo="${key}" aria-pressed="${model.operation.selectedAmmo === key}" title="${escape(AMMO_HELP[key])}"${!available || !model.canFire ? ' disabled' : ''}><strong>${AMMO_LABELS[key]}</strong><span>${model.total(key)} left</span></button>`).join('');
+  if ($('crewAmmoChoices').innerHTML !== ammoMarkup) $('crewAmmoChoices').innerHTML = ammoMarkup;
+  text('crewAmmoHelp', `${AMMO_HELP[model.operation.selectedAmmo] || ''}${model.operation.chamberedAmmo && model.operation.chamberedAmmo !== model.operation.selectedAmmo ? ` ${model.loaded} is still chambered; unload it to switch safely.` : ''}`);
+  $('crewLoad').disabled = !available || !model.canLoad; $('crewUnload').disabled = !available || !model.canUnload;
+  text('crewLoad', model.loading || (model.manual ? 'Load selected shell' : 'Load / assisted'));
+  const componentMarkup = model.components.map(item => `<div><dt>${escape(item.label)}</dt><dd data-damage="${item.percent <= 0 ? 'critical' : item.percent < 60 ? 'worn' : 'sound'}">${item.percent}%</dd></div>`).join('');
+  if ($('crewComponents').innerHTML !== componentMarkup) $('crewComponents').innerHTML = componentMarkup;
+  const service = model.operation.serviceStatus || 'Stop at your team’s depot and switch the engine off to repair and rearm.';
+  text('crewSupply', `Fuel ${model.fuelPercent}% · Field parts ${model.operation.repairParts ?? 0} · Extinguishers ${model.operation.extinguisherCharges ?? 0} · ${service}${model.operation.serviceDepotId ? ` (${Math.round(model.operation.serviceProgress * 100)}%)` : ''}`);
+  $('crewService').disabled = !available || !status.stopped || v.engineRunning || v.wreck || !!model.operation.serviceDepotId;
+  $('crewExtinguish').hidden = v.tankDamage?.fire !== 'burning';
+  text('crewExtinguish', model.operation.extinguishRemaining > 0 ? `Suppressing ${model.operation.extinguishRemaining.toFixed(1)}s` : 'Extinguish fire');
+  $('crewExtinguish').disabled = !available || !mounted || !(model.operation.extinguisherCharges > 0) || model.operation.extinguishRemaining > 0;
+  if (mounted) {
+    flag(document.body, 'vehicle-driver', model.canDrive && !model.canFire);
+    flag(document.body, 'vehicle-gunner', model.canFire && !model.canDrive);
+    text('moveStickLabel', model.canDrive ? v.disabled ? 'IMMOBILIZED' : model.manual ? 'THROTTLE / TURN' : 'DRIVE' : 'CREW DRIVES');
+    attr($('moveStick'), 'aria-disabled', !model.canDrive || v.disabled);
+    attr($('moveStick'), 'aria-label', model.canDrive ? 'Vehicle controls. Push up to accelerate, down to brake or reverse, left or right to turn the hull.' : 'This station cannot drive. Choose a driver in Crew.');
+    attr($('aimStick'), 'aria-disabled', !model.canFire && !model.canSpot);
+    attr($('aimStick'), 'aria-label', model.canSpot ? 'Look around with the right stick. Use Ping bearing to point something out to the crew.' : model.canFire ? 'Aim the turret. Push past the outer ring to fire the chambered shell.' : 'This station cannot aim or fire.');
+    text('weaponName', `${model.profile.name} · ${model.combined ? 'Drive + gun' : vehicleStationLabel(status.seat)}`);
+    text('ammo', model.canFire ? model.loaded : `${Math.round(Math.max(0, v.hp / v.maxHp) * 100)}%`);
+    text('reserve', model.canFire ? `${model.total(model.operation.selectedAmmo)} ${AMMO_LABELS[model.operation.selectedAmmo]} remaining` : 'hull');
+    text('reloadLabel', model.canFire ? model.loading || (model.operation.chamberedAmmo ? '' : 'LOAD SHELL') : model.canDrive ? `${model.engine} · ${model.gear}${model.shift}` : '');
+    text('equipmentHint', enhancedCrewHint(model, p));
+    text('specialtyText', `${model.difficulty} · ${model.engine} · Fuel ${model.fuelPercent}%`);
+    text('crewHint', `${enhancedCrewHint(model, p)} ${status.exitReason || 'Dismount when stopped at a clear hatch.'}`);
+    if ($('vehicleFault').hidden && model.canDrive && model.manual) {
+      if (!v.engineRunning) { text('vehicleFault', model.operation.engineStartRemaining > 0 ? 'ENGINE STARTING · Wait for ignition.' : model.fuelPercent <= 0 ? 'FUEL EMPTY · Service at a team depot.' : 'ENGINE OFF · Start engine, then select a gear.'); $('vehicleFault').hidden = false; }
+      else if (!model.operation.gear) { text('vehicleFault', 'NEUTRAL · Select R or 1 to drive.'); $('vehicleFault').hidden = false; }
+    }
+  }
+  const compass = model.compass;
+  if (compass) {
+    text('vehicleBearing', `${compass.bearing} ${compass.cardinal}`);
+    text('vehicleGearReadout', model.canDrive ? `Gear ${model.gear}${model.shift}` : vehicleStationLabel(status.seat));
+    const tape = compass.ticks.map(tick => `<span class="${tick.major ? 'major' : ''}" style="left:${tick.position.toFixed(2)}%">${tick.label}</span>`).join('') + compass.markers.map(marker => `<i data-kind="${marker.kind}" style="left:${marker.position.toFixed(2)}%" title="${marker.label} ${marker.bearing}">${marker.outside ? marker.position < 50 ? '‹' : '›' : marker.kind === 'hull' ? '▲' : marker.kind === 'turret' ? '│' : '◆'}</i>`).join('');
+    if ($('vehicleBearingTape').innerHTML !== tape) $('vehicleBearingTape').innerHTML = tape;
+    text('vehicleBearingDetail', compass.markers.map(marker => `${marker.label} ${marker.bearing}`).join(' · '));
+    attr($('vehicleCompass'), 'aria-label', `Vehicle bearing ${compass.bearing} ${compass.cardinal}. ${compass.markers.map(marker => `${marker.label} ${marker.bearing}`).join('. ')}`);
+    $('vehicleQuickDrive').hidden = !model.canDrive || !model.manual;
+    $('vehicleQuickGun').hidden = !model.canFire;
+    $('vehicleQuickPing').hidden = !model.canSpot;
+    text('vehicleQuickEngine', v.engineRunning ? 'Stop' : model.operation.engineStartRemaining > 0 ? 'Starting' : 'Start');
+    text('vehicleQuickAmmo', `${AMMO_LABELS[model.operation.selectedAmmo]} ↻`);
+    text('vehicleQuickLoad', model.loading ? `${model.operation.loadRemaining.toFixed(1)}s` : model.operation.chamberedAmmo ? 'Unload' : 'Load');
+    $('vehicleQuickLoad').dataset.vehicleAction = model.operation.chamberedAmmo ? 'unload' : 'reload';
+    $('vehicleQuickLoad').disabled = !available || !(model.canLoad || model.canUnload);
+    $('vehicleQuickAmmo').disabled = !available || model.ammo.length < 2;
+    $('vehicleQuickEngine').disabled = !available || v.tankDamage?.components?.engine <= 0;
+    for (const button of $('vehicleQuickDrive').querySelectorAll('[data-vehicle-action^="gear_"]')) button.disabled = !available || !!model.operation.shiftRemaining || (button.dataset.vehicleAction === 'gear_down' ? model.operation.gear <= -1 : model.operation.gear >= model.profile.gears);
+  }
+  return model;
+}
+
 function updateVehicleUI() {
   const p = player(), status = getVehicleCrewStatus(game, p?.id), v = status.vehicle;
   const mounted = !!status.mounted, driver = mounted && status.seat === 'driver';
@@ -1220,7 +1386,7 @@ function updateVehicleUI() {
   text('crewRepair', condition?.repairText || '');
   $('crewRepair').hidden = !condition?.repairText;
   for (const [key, value] of Object.entries({ vehicle: mounted ? v?.id || '' : '', station: status.seat || '', 'vehicle-hp': mounted ? Math.ceil(v?.hp || 0) : '', 'vehicle-ammo': mounted ? tank ? v?.ammo?.cannon ?? 0 : v?.ammo?.mg ?? v?.mgAmmo ?? 0 : '' })) attr($('hud'), `data-${key}`, value);
-  if (!v) return status;
+  if (!v) { $('vehicleCompass').hidden = true; $('crewOperation').hidden = true; $('crewSpotter').hidden = true; $('crewPassengers').hidden = true; flag(document.body, 'vehicle-combined', false); flag(document.body, 'vehicle-spotter', false); flag(document.body, 'vehicle-passenger', false); return status; }
   const peers = online() ? coop.room?.players || [] : [];
   const available = mode === 'playing' && !paused && !vehicleActionPending && !soldierSelectionPending && p?.alive && !p?.downed && (!online() || coop.connected);
   $('crewToggle').disabled = !available;
@@ -1276,7 +1442,8 @@ function updateVehicleUI() {
     $('touchScopeZoom').hidden = true;
     attr($('aimStick'), 'aria-label', driver ? 'The gunner controls aiming. Open Crew to control that station.' : condition?.gunnerHint || condition?.sightHint || 'Mounted gun aim thumbstick. Drag lightly to aim; cross the outer ring to fire.');
   }
-  return { ...status, condition };
+  const consoleModel = updateVehicleConsole(status, p);
+  return { ...status, condition, console: consoleModel };
 }
 
 async function selectCoopSoldier(id) {
@@ -1565,6 +1732,12 @@ $('touchGearClose').addEventListener('click', () => { clearInput(); closeGear();
 $('crewToggle').addEventListener('click', toggleCrewPanel);
 $('crewDriver').addEventListener('click', () => chooseVehicleStation('driver'));
 $('crewGunner').addEventListener('click', () => chooseVehicleStation('gunner'));
+$('crewSpotter').addEventListener('click', () => chooseVehicleStation('spotter'));
+$('crewPassengerSeats').addEventListener('click', event => { const seat = event.target.closest('[data-vehicle-seat]')?.dataset.vehicleSeat; if (seat) chooseVehicleStation(seat); });
+for (const button of document.querySelectorAll('[data-vehicle-action]')) button.addEventListener('click', () => operateVehicleSystem(button.dataset.vehicleAction));
+$('crewAmmoChoices').addEventListener('click', event => { const ammoType = event.target.closest('[data-vehicle-ammo]')?.dataset.vehicleAmmo; if (ammoType) operateVehicleSystem('ammo', { ammoType }); });
+$('vehicleQuickAmmo').addEventListener('click', cycleVehicleAmmo);
+$('vehicleQuickPing').addEventListener('click', pingVehicleBearing);
 $('crewExit').addEventListener('click', () => operateVehicle({ action: 'exit', vehicleId: player()?.vehicleId }));
 for (const [id, order] of [['crewHold', 'hold'], ['crewResume', 'advance']]) $(id).addEventListener('click', () => orderVehicleDriver(order));
 $('touchPing').addEventListener('click', beginTouchPing);
@@ -1578,7 +1751,7 @@ for (const [id, order] of [['armorHold', 'hold'], ['armorAdvance', 'advance']]) 
 });
 $('objectiveToggle').addEventListener('click', () => { objectiveExpanded = !objectiveExpanded; syncObjectiveDetails(); measureSafeInsets(); });
 $('cancelOrder')?.addEventListener('click', cancelOrder);
-$('touchReload').addEventListener('click', () => { if (canAct()) actions.reload = true; });
+$('touchReload').addEventListener('click', () => { if (canAct()) { if (mountedVehicleControls(game, player()).vehicle?.operation) operateVehicleSystem('reload'); else actions.reload = true; } });
 $('touchSmoke').addEventListener('click', () => selectThrowable());
 document.querySelectorAll('button[data-throwable]').forEach(button => button.addEventListener('click', () => selectThrowable(button.dataset.throwable)));
 $('touchThrow').addEventListener('pointerdown', event => {
@@ -1623,16 +1796,17 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('touc
 function updateTouchIntent() {
   const intent = touchIntent({ ...touchInput, fireThreshold: preferences.touchFireThreshold, blocked: !canAct() && !canFireSidearm() });
   if (player()?.downed) { intent.moveX = 0; intent.moveY = 0; intent.sprint = false; }
-  const p = player(), mounted = !!p?.vehicleId, driving = mounted && p?.vehicleSeat === 'driver';
+  const p = player(), mounted = !!p?.vehicleId, permissions = mountedVehicleControls(game, p), driving = mounted && permissions.canDrive && !permissions.canFire;
+  if (permissions.transitioning) { blockEquipmentFire(); pointer.fire = false; }
   const tankInput = syncTankWeaponInput(p);
   const scanning = observing && observationBlocksFire(player());
-  const suppressFire = driving || tankInput?.canFire === false || scanning || !!throwableDrag.pending || actions.frag || actions.flashbang || actions.smoke || touchInput.interact || held('interact');
+  const suppressFire = mounted && !permissions.canFire || driving || tankInput?.canFire === false || scanning || !!throwableDrag.pending || actions.frag || actions.flashbang || actions.smoke || touchInput.interact || held('interact');
   if (suppressFire) intent.firing = false;
   touchInput.wasFiring = intent.firing;
   flag($('aimStick'), 'aiming', intent.aiming && !intent.firing);
   flag($('aimStick'), 'firing', intent.firing);
   flag($('moveStick'), 'sprinting', intent.sprint && !suppressFire && !mounted);
-  text('aimStickLabel', driving ? 'GUNNER AIMS' : tankInput?.canFire === false ? tankInput.requiresRelease ? 'RELEASE TO REARM' : 'CANNON OUT' : scanning ? 'SCAN' : touch && equippedItem === 'rocket' ? intent.firing ? 'LAUNCH' : 'AIM ROCKET' : intent.firing ? 'FIRE' : intent.aiming ? 'AIM' : 'AIM / FIRE');
+  text('aimStickLabel', mounted && permissions.canSpot ? 'LOOK / PING' : mounted && !permissions.canFire ? driving ? 'GUNNER AIMS' : 'PASSENGER' : driving ? 'GUNNER AIMS' : tankInput?.canFire === false ? tankInput.requiresRelease ? 'RELEASE TO REARM' : 'CANNON OUT' : scanning ? 'SCAN' : touch && equippedItem === 'rocket' ? intent.firing ? 'LAUNCH' : 'AIM ROCKET' : intent.firing ? 'FIRE' : intent.aiming ? 'AIM' : 'AIM / FIRE');
   if (p?.downed) text('aimStickLabel', canUseDownedSidearm(p) ? intent.firing ? 'PISTOL' : 'AIM / PISTOL' : 'AWAITING AID');
   return intent;
 }
@@ -1652,7 +1826,8 @@ function bindStick(element, kind, civilian = false) {
   element.addEventListener('pointerdown', event => {
     if (!(civilian ? canMoveCivilian() : canAct() || kind === 'aim' && canFireSidearm()) || event.button > 0 || [...activeSticks.values()].some(record => record.kind === kind)) return;
     const p = player();
-    if (p?.vehicleId && (kind === 'aim' && p.vehicleSeat === 'driver' || kind === 'move' && p.vehicleSeat === 'gunner')) return;
+    const permissions = mountedVehicleControls(game, p);
+    if (p?.vehicleId && (kind === 'aim' && !permissions.canFire && !permissions.canSpot || kind === 'move' && !permissions.canDrive)) return;
     event.preventDefault(); pointer.fire = false; pointer.valid = false;
     const rect = element.getBoundingClientRect(), base = element.querySelector('.stick-base')?.getBoundingClientRect() || rect;
     const knob = element.querySelector('.stick-knob').getBoundingClientRect();
@@ -1771,6 +1946,11 @@ function dispatchControl(action) {
   if (action === 'crewInteract') { interactWithVehicle(); return; }
   if (action === 'crewDriver' || action === 'crewGunner') { chooseVehicleStation(action === 'crewDriver' ? 'driver' : 'gunner'); return; }
   if (action === 'crewHold') { orderVehicleDriver(); return; }
+  if (action === 'crewSpotter') { chooseVehicleStation('spotter'); return; }
+  const operationActions = { vehicleEngine: 'engine', vehicleGearUp: 'gear_up', vehicleGearDown: 'gear_down', vehicleUnload: 'unload', vehicleService: 'service', vehicleExtinguish: 'extinguish' };
+  if (operationActions[action]) { operateVehicleSystem(operationActions[action]); return; }
+  if (action === 'vehicleAmmo') { cycleVehicleAmmo(); return; }
+  if (action === 'reload' && mountedVehicleControls(game, player()).vehicle?.operation) { operateVehicleSystem('reload'); return; }
   if (action === 'moveOrder' && game.role === 'leader') { doOrder('move', pointer.valid ? renderer.screenToWorld(pointer.x, pointer.y) : undefined); return; }
   if (action === 'regroup') { doOrder(game.role === 'leader' ? 'follow' : 'ready'); return; }
   if (action === 'hold') { doOrder(game.role === 'leader' ? 'hold' : 'wait'); return; }
@@ -1890,7 +2070,8 @@ document.addEventListener('visibilitychange', () => { framePacer.reset(); frameM
 window.addEventListener('pagehide', flushCameraZoomSave);
 
 function syncTankWeaponInput(p) {
-  const vehicle = p?.vehicleSeat === 'gunner' && game?.vehicles.find(item => item.id === p.vehicleId && item.kind === 'tank');
+  const permissions = mountedVehicleControls(game, p);
+  const vehicle = permissions.canFire && (permissions.vehicle?.kind === 'tank' || permissions.vehicle?.operation) ? permissions.vehicle : null;
   if (!vehicle) { vehicleWeaponState = null; return null; }
   const owner = `${game.seed}:${game.missionIndex}:${p.id}:${vehicle.id}`;
   const revision = vehicle.tankDamage?.weaponRevision || 0;
@@ -1973,11 +2154,12 @@ function controls() {
   if (observe && observationBlocksFire(p) || throwableDrag.pending || throwing) fire = false;
   touchAim = intent.aiming && aim ? { ...aim, firing: fire } : null;
   if (p.vehicleId) {
-    const driver = p.vehicleSeat === 'driver';
-    // Carried equipment never activates through a vehicle station. The gunner
-    // cannot steer, and a driver's held trigger cannot become infantry fire.
-    return { ...neutralInput(), moveX: driver ? moveX : 0, moveY: driver ? moveY : 0,
-      aimX: aim?.x ?? null, aimY: aim?.y ?? null, fire: !driver && fire && !selecting && tankInput?.canFire !== false };
+    const permissions = mountedVehicleControls(game, p);
+    // The authority enforces these same station permissions. Basic can combine
+    // movement and fire; other stations never activate carried infantry gear.
+    return { ...neutralInput(), moveX: permissions.canDrive ? moveX : 0, moveY: permissions.canDrive ? moveY : 0,
+      ...(permissions.vehicle?.operation && permissions.canDrive ? vehicleDriveInput(moveX, moveY) : {}),
+      aimX: aim?.x ?? null, aimY: aim?.y ?? null, fire: permissions.canFire && fire && !selecting && tankInput?.canFire !== false };
   }
   if (touchInput.interact && !assistAction()) { touchInput.interact = false; $('touchInteract').classList.remove('working'); }
   const medicalUse = !touch && equippedItem === 'medkit' && p.medkits > 0 && useHeld;
@@ -2047,7 +2229,7 @@ function updateHUD() {
     attr(row.root, 'data-human', !!peer?.connected); attr(row.root, 'title', `${soldier.name} · ${profile.label} · ${ownership}${tactic?' · '+tactic:''}${routeApproach?' · '+routeApproach+' route preference':''}`);
     attr(row.root, 'aria-label', `${soldier.name}, ${profile.label}, ${ownership}${!soldier.alive ? ', lost' : soldier.downed ? ', down' : tactic?', '+tactic:''}${routeApproach?', '+routeApproach+' route preference':''}`);
     text(row.name, soldier.name); text(row.owner, !soldier.alive ? 'Lost' : soldier.downed ? 'Needs help' : ownership);
-    text(row.role, !soldier.alive ? 'LOST' : soldier.downed ? 'DOWN' : soldier.vehicleId ? `${game.vehicles.find(v => v.id === soldier.vehicleId)?.kind === 'tank' ? 'TANK' : 'APC'} ${soldier.vehicleSeat === 'driver' ? 'DRIVER' : 'GUNNER'}` : (preferences.guidance === 'simple' ? ({leader:'Leader',grenadier:'Grenades',medic:'Medic',support:'Machine gun'}[soldier.role] || profile.label) : profile.shortLabel) + (shared && !peer && preferences.guidance !== 'simple' ? ' · AI' : ''));
+    text(row.role, !soldier.alive ? 'LOST' : soldier.downed ? 'DOWN' : soldier.vehicleId ? `${game.vehicles.find(v => v.id === soldier.vehicleId)?.kind === 'tank' ? 'TANK' : 'APC'} ${vehicleStationLabel(soldier.vehicleSeat).toUpperCase()}` : (preferences.guidance === 'simple' ? ({leader:'Leader',grenadier:'Grenades',medic:'Medic',support:'Machine gun'}[soldier.role] || profile.label) : profile.shortLabel) + (shared && !peer && preferences.guidance !== 'simple' ? ' · AI' : ''));
     style(row.health, 'width', `${Math.round(clamp(soldier.hp / soldier.maxHp, 0, 1) * 100)}%`);
   });
   if (p) {
@@ -2164,8 +2346,9 @@ function updateHUD() {
   if (!touch && !showMap && !placingOrder && coaching) hint = `${coaching.title}. ${coaching.body}`;
   if (crew.vehicle && !crew.mounted && !assist && preferences.guidance !== 'expert') hint = `${crew.vehicle.kind === 'tank' ? 'Tank' : 'APC'} nearby · ${touch ? 'Tap Board to choose driver or gunner.' : `${bind('crewInteract')}: board · ${bind('crewDriver')}: driver · ${bind('crewGunner')}: gunner · ${bind('crewPanel')}: crew`}`;
   if (crew.mounted && preferences.guidance !== 'expert') hint = crew.seat === 'driver' ? `${touch ? 'Left stick' : 'Movement keys'}: steer · Release: brake · ${touch ? 'Pull behind hull: reverse' : `${bind('crewGunner')}: gunner · ${bind('crewInteract')}: dismount`}` : `${touch ? 'Right stick: aim and fire · Crew: driver / dismount' : `Mouse: aim · ${bind('fire')}: fire · ${bind('crewDriver')}: driver · ${bind('crewHold')}: AI hold / resume · ${bind('crewInteract')}: dismount`}`;
+  if (crew.console && crew.mounted) hint = enhancedCrewHint(crew.console, p);
   if (crew.mounted && crew.condition?.warning) hint = crew.condition.warning;
-  else if (crew.mounted && crew.condition && preferences.guidance !== 'expert') {
+  else if (crew.mounted && !crew.console && crew.condition && preferences.guidance !== 'expert') {
     const faultHint = crew.seat === 'driver' ? crew.condition.driverHint : crew.condition.gunnerHint;
     if (faultHint || crew.condition.sightHint) hint = [faultHint, crew.condition.sightHint].filter(Boolean).join(' ');
   }

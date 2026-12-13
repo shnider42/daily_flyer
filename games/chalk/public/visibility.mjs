@@ -4,6 +4,8 @@ import { flashIntensity } from './flash-status.mjs';
 import { DEFAULT_FOG_DENSITY, ORIGINAL_FOG_STYLE, fogAppearance, fogDrawStrength } from './fog-appearance.mjs';
 import { vehiclesBlockLine, vehicleHull, segmentVehicleEntry } from './armored-vehicles.mjs';
 import { tankVisionScale } from './tank-damage.mjs';
+import { vehicleSeatVision } from './vehicle-operation.mjs';
+import { reconCanReveal } from './vehicle-recon.mjs';
 
 const TAU = Math.PI * 2;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -12,7 +14,22 @@ export const FOG_STYLE = ORIGINAL_FOG_STYLE;
 
 /** Living, seeing eyes only. A casualty or blinded soldier cannot scout. */
 export function sightObservers(state) {
-  return (state.squad || []).filter(actor => actor.alive !== false && !actor.downed && flashIntensity(actor, state.time) < .8 && Number.isFinite(actor.x) && Number.isFinite(actor.y));
+  return (state.squad || []).filter(actor => (!state.personalVehicleSight || actor.id === state.playerId) && actor.alive !== false && !actor.downed && flashIntensity(actor, state.time) < .8 && Number.isFinite(actor.x) && Number.isFinite(actor.y));
+}
+
+export function mountedSight(state, observer) {
+  const vehicle = observer?.vehicleId == null ? null : (state.vehicles || []).find(item => item.id === observer.vehicleId);
+  return vehicle ? vehicleSeatVision(vehicle, observer.vehicleSeat) : null;
+}
+export function observerWithinVehicleArc(state, observer, point) {
+  const sight = mountedSight(state, observer);
+  if (!sight) return true;
+  if (sight.blind) return false;
+  if (!point || sight.cone >= TAU - .001) return true;
+  const dx = point.x - observer.x, dy = point.y - observer.y;
+  if (Math.hypot(dx, dy) <= sight.peripheralRadius) return true;
+  const delta = Math.atan2(Math.sin(Math.atan2(dy, dx) - sight.angle), Math.cos(Math.atan2(dy, dx) - sight.angle));
+  return Math.abs(delta) <= sight.cone / 2 + .00001;
 }
 
 /** Mounted eyes use their vehicle's damaged sights. Other soldiers can still
@@ -22,6 +39,8 @@ export function observerVisionScale(state, observer) {
   return vehicle ? tankVisionScale(vehicle, observer.vehicleSeat) : 1;
 }
 export function observerVisionRange(state, observer, point) {
+  const sight = mountedSight(state, observer);
+  if (sight) return sight.blind ? 0 : !point || observerWithinVehicleArc(state, observer, point) ? sight.radius : sight.peripheralRadius;
   return visionRange(observer, state.missionIndex, point) * observerVisionScale(state, observer);
 }
 
@@ -68,10 +87,13 @@ function smokeBlocks(state, observer, point, length) {
 export function squadCanSeePoint(state, point, { ignoreRange = false } = {}) {
   if (!state?.world || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return false;
   const walls = getSolidWalls(state.world);
-  const observers = sightObservers(state), damagedSights = observers.some(observer => observerVisionScale(state, observer) < 1);
+  const observers = sightObservers(state), damagedSights = observers.some(observer => observerVisionScale(state, observer) < 1 || !!mountedSight(state, observer));
   for (const observer of observers) {
     const dx = point.x - observer.x, dy = point.y - observer.y, length = Math.hypot(dx, dy);
     const dazzle = flashIntensity(observer, state.time);
+    const sight = mountedSight(state, observer);
+    if (sight?.blind) continue;
+    if (dazzle < .8 && observerWithinVehicleArc(state, observer, point) && reconCanReveal(state, observer.faction || state.scenarioState?.team || state.scenarioConfig?.team, point, observer)) return true;
     // A stale authoritative contact or a distant report cannot bypass the
     // current listener's impairment. Unaffected squad eyes still share sight.
     if ((!ignoreRange || dazzle > 0 || damagedSights) && length > observerVisionRange(state, observer, point) * (1 - dazzle * .8)) continue;
@@ -136,10 +158,11 @@ export function sightPolygon(state, observer) {
     const angle = Math.atan2(dy, dx);
     addAngle(angle - .00012); addAngle(angle); addAngle(angle + .00012);
   }
-  const halfAngle = observationHalfAngle(observer, state.missionIndex);
+  const seatSight = mountedSight(state, observer);
+  const halfAngle = seatSight ? seatSight.cone < TAU ? seatSight.cone / 2 : null : observationHalfAngle(observer, state.missionIndex);
   if (halfAngle !== null) {
     for (const side of [-1, 1]) {
-      const angle = (observer.angle || 0) + side * halfAngle;
+      const angle = (seatSight?.angle ?? observer.angle ?? 0) + side * halfAngle;
       addAngle(angle - .00012); addAngle(angle); addAngle(angle + .00012);
     }
   }
@@ -196,7 +219,9 @@ export class SharedSightLayer {
     const world = state.world;
     const geometryRevision = Number.isSafeInteger(world.geometryRevision) ? world.geometryRevision : 0;
     const geometryChanged = this.geometryRevision !== geometryRevision;
-    const key = `${state.seed ?? 'unseeded'}:${state.missionIndex}:${world.width}:${world.height}:${world.layoutVersion ?? ''}:${world.layoutSeed ?? ''}`;
+    const controlled = (state.squad || []).find(actor => actor.id === state.playerId);
+    const station = state.personalVehicleSight ? `${controlled?.id}:${controlled?.vehicleId}:${controlled?.vehicleSeat}` : 'shared';
+    const key = `${state.seed ?? 'unseeded'}:${state.missionIndex}:${world.width}:${world.height}:${world.layoutVersion ?? ''}:${world.layoutSeed ?? ''}:${station}`;
     const changed = this.sceneKey !== key || now < this.lastUpdate || (!Number.isFinite(state.seed) && this.world !== world);
     if (changed) {
       this.sceneKey = key; this.lastUpdate = -Infinity; this.resetCount++;
@@ -219,6 +244,29 @@ export class SharedSightLayer {
     const current = this.current.getContext('2d'), memory = this.remembered.getContext('2d');
     current.clearRect(0, 0, this.width, this.height);
     drawPolygons(current, this.polygons, this.scaleX, this.scaleY);
+    const flares = state.scenarioState?.vehicleRecon?.flares || [];
+    if (flares.length && !mountedSight(state, controlled)?.blind) {
+      // The overhead light reveals exterior ground only. Roofs remain closed;
+      // the separate anonymous contact snapshots never become moving people.
+      current.save(); current.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
+      current.beginPath(); current.rect(0, 0, world.width, world.height);
+      for (const building of world.buildings || []) if (!building.collapsed) current.rect(building.x, building.y, building.w, building.h);
+      current.clip('evenodd');
+      const sight = state.personalVehicleSight && mountedSight(state, controlled);
+      if (sight && sight.cone < TAU) {
+        const reach = Math.hypot(world.width, world.height);
+        current.beginPath(); current.moveTo(controlled.x, controlled.y);
+        current.arc(controlled.x, controlled.y, reach, sight.angle - sight.cone / 2, sight.angle + sight.cone / 2);
+        current.closePath();
+        if (sight.peripheralRadius > 0) current.arc(controlled.x, controlled.y, sight.peripheralRadius, 0, TAU);
+        current.clip();
+      }
+      current.fillStyle = '#fff';
+      for (const flare of flares.slice(0, 6)) if (flare.expiresAt > (state.time || 0)) {
+        current.beginPath(); current.arc(flare.x, flare.y, flare.radius, 0, TAU); current.fill();
+      }
+      current.restore();
+    }
     // Mask pixels accumulate explored terrain only, never units or contacts.
     memory.drawImage(this.current, 0, 0);
     this.compose();

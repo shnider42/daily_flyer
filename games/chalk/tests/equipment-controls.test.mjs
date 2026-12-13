@@ -6,6 +6,7 @@ import { createGame, step, requestVehicleAction, requestArmorOrder, selectSquadM
 import { getVehicleCrewStatus, crewBoardTarget } from '../public/vehicle-crew.mjs';
 import { tankCapabilities, initializeTankDamage } from '../public/tank-damage.mjs';
 import { tankConditionGuidance } from '../public/guidance.mjs';
+import { mountedVehicleControls, vehicleConsoleModel, vehicleStationLabel, vehicleDriveInput, VEHICLE_DIFFICULTY_HELP, AMMO_LABELS, AMMO_HELP } from '../public/vehicle-console.mjs';
 import { publicVehicleView } from '../public/armored-vehicles.mjs';
 import { CoopStateHydrator } from '../public/coop-client.mjs';
 import { roleProfile, canObserve, canUseNightVision, observationBlocksFire, isSquadCommander } from '../public/squad-roles.mjs';
@@ -51,6 +52,7 @@ const production = [
 
 class Surface {
   handlers = new Map();
+  dataset = {};
   hidden = false;
   attributes = {};
   style = { removeProperty(name) { delete this[name]; } };
@@ -87,8 +89,9 @@ function fixture({ role = 'grenadier', bindings = createDefaultBindings(), onlin
     canvas, window, document, game, soloScenario: null, spectatorUI: null, spectatorWatch: null, spectatorClean: false, civilianRunPointer: null, keys: new Set(),
     preferences: { keyBindings: bindings, cameraZoom: 1, mobileCameraZoom: .75, guidance: 'expert', autoReload: false },
     mode: 'playing', paused: false, showMap: false, placingOrder: false, placingPing: false, gearOpen: false, crewPanelOpen: true, crewRegroupMode: false,
-    touch: false, soldierSelectionPending: false, soldierSelectionCheck: null, vehicleActionPending: false, vehicleTransition: null, vehicleTransitionCheck: null, vehicleWeaponState: null, storyCardOpen: false, dialogOpen: false, isOnline: online,
+    touch: false, soldierSelectionPending: false, soldierSelectionCheck: null, vehicleActionPending: false, vehicleSystemPending: false, vehicleTransition: null, vehicleTransitionCheck: null, vehicleWeaponState: null, storyCardOpen: false, dialogOpen: false, isOnline: online,
     requestVehicleAction, requestArmorOrder, getVehicleCrewStatus, selectSquadMember, getStoryLeaderId, isSquadCommander, tankCapabilities, tankConditionGuidance, setTimeout, clearTimeout,
+    mountedVehicleControls, vehicleConsoleModel, vehicleStationLabel, vehicleDriveInput, VEHICLE_DIFFICULTY_HELP, AMMO_LABELS, AMMO_HELP,
     coopCommandEpoch: null, onlineConnection: 'connected', lastRoomRoster: '', coopBusy: false,
     pointer: { x: 240, y: 180, valid: true, fire: false }, desktopPointerId: null,
     desktopWheelZoom: new DesktopWheelZoom(), equipmentWheelSteps: new EquipmentWheelSteps(), scopeWheelSteps: new EquipmentWheelSteps(), equipmentSelection: new EquipmentSelection(),
@@ -679,7 +682,7 @@ test('station shortcuts move the same soldier into empty stations and honor the 
 
 test('rebound crew keys and mouse buttons update the existing panel, live hints and tank weapon label', () => {
   let bindings = rebindControl(createDefaultBindings(), 'crewPanel', 0, 'Mouse4').bindings;
-  bindings = rebindControl(bindings, 'crewGunner', 0, 'KeyI').bindings;
+  bindings = rebindControl(bindings, 'crewGunner', 0, 'KeyI', { resolveConflict: true }).bindings;
   const f = fixture({ mission: 15, bindings });
   f.state.updateHUD = () => f.state.updateVehicleUI();
   f.state.updateHUD();

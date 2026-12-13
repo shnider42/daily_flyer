@@ -7,8 +7,8 @@ import { getSolidWalls, getMovementSolids, prepareBuildingInteriors } from './bu
 import { createDestructionState, applyEnvironmentBlast, advanceEnvironmentDamage, armBuildingDemolition } from './destruction.mjs';
 import { rebuildNavigationGrid, segmentRectEntry } from './sim.mjs';
 import { squadCanSeePoint } from './visibility.mjs';
-import { damageVehicle, publicVehicleView, pointBlockedByVehicle, segmentVehicleEntry, vehiclesBlockLine, moveVehicleToward, vehiclePoseClear } from './armored-vehicles.mjs';
-import { initializeTankDamage, advanceTankDamage, tankCapabilities, tankRepairPlan, repairTankComponent } from './tank-damage.mjs';
+import { damageVehicle, publicVehicleView, pointBlockedByVehicle, segmentVehicleEntry, vehiclesBlockLine } from './armored-vehicles.mjs';
+import { initializeTankDamage, tankRepairPlan, repairTankComponent } from './tank-damage.mjs';
 import { cleanInput } from './coop-protocol.mjs';
 import { updateScenarioPerception, scenarioPerception, scenarioContactVisible, scenarioDangerAt, resetScenarioPerception } from './scenario-awareness.mjs';
 import { SCENARIO_TACTICS, planScenarioTactics, recordScenarioShot, resetScenarioTactics, resetScenarioOrderIntent, scenarioFriendlyLaneClear, scenarioMoveVector } from './scenario-tactics.mjs';
@@ -16,6 +16,13 @@ import { beginScenarioNavigation, retainScenarioMission, scenarioNavigationTarge
 import { scenarioRouteProfile } from './scenario-squad-plans.mjs';
 import { scenarioDisciplineProfile, scenarioCivilianFireClear } from './scenario-fire-discipline.mjs';
 import { updateScenarioCivilianControl } from './scenario-civilian-observer.mjs';
+import { applyVehicleProfile, profileForTeam, vehicleSeats, getVehicleProfile } from './vehicle-profiles.mjs';
+import { initializeVehicleOperation } from './vehicle-operation.mjs';
+import { requestVehicleAction as transitionVehicleCrew, syncVehicleCrew, applyVehicleCrewDamage, updateCrewRegroup, updateTankCrewSafety, crewBoardTarget } from './vehicle-crew.mjs';
+import { initializeVehicleLogistics, updateVehicleLogistics, requestVehicleService, publicVehicleLogistics, tryFieldVehicleRepair } from './vehicle-logistics.mjs';
+import { deployVehicleFlare, updateVehicleRecon, publicVehicleRecon } from './vehicle-recon.mjs';
+import { vehicleImpactEnvironment, ramVehicleWall } from './vehicle-breaching.mjs';
+import { updateScenarioVehicles } from './scenario-vehicle-control.mjs';
 import { CASUALTY_RULES, casualtyEquipment, recordCasualtyInjury, advanceCasualtyBleeding, bleedRemaining, bleedFraction,
   finishCasualtyTreatment, canRecoverCasualty, canUseDownedSidearm, spendDownedSidearmRound,
   beginCasualtyDrag, stopCasualtyDrag, releaseCasualtyLinks, moveCasualtyPair } from './casualties.mjs';
@@ -59,6 +66,7 @@ function safePoint(s,p,r=13,ignoreVehicle=null){
 function clearDeploymentHulls(s){
   const roster=fighters(s);
   for(const a of roster){
+    if(a.vehicleId!=null)continue;
     if(!pointBlockedByVehicle(s,a.x,a.y,a.radius))continue;
     const heading=Math.atan2(s.world.height/2-a.y,s.world.width/2-a.x);let selected=null;
     for(let ring=1;ring<=24&&!selected;ring++)for(let i=0;i<ring*8;i++){
@@ -92,7 +100,12 @@ function vehicle(s,faction,point,index){
     hullLength:tank?94:82,hullWidth:tank?56:44,hp:tank?420:260,maxHp:tank?420:260,mobility:100,maxMobility:100,
     armored:true,active:true,wreck:false,destroyed:false,disabled:false,collidable:true,visible:true,crewEnabled:true,crew:{driver:null,gunner:null},
     ammo:{cannon:tank?12:8,mg:180},speed:0,moving:false,engineRunning:false,directionalArmor:tank,cannonReload:0,fireCooldown:3,holdPosition:false};
-  initializeTankDamage(v);return v;
+  const profile = profileForTeam(faction,point.vehicleClass || (tank?'medium':'apc'));
+  applyVehicleProfile(v,profile.id);v.name=`${faction==='blue'?'Blue':'Red'} ${profile.name}`;
+  v.crew=Object.fromEntries(vehicleSeats(v).map(seat=>[seat,null]));
+  initializeTankDamage(v);initializeVehicleOperation(v,{difficulty:s.scenarioConfig.vehicleDifficulty});
+  v.fleetIndex=index;
+  return v;
 }
 function spawnList(raw,team){return Array.isArray(raw)?raw.filter(p=>p.faction===team||p.team===team):raw?.[team]||[];}
 
@@ -116,6 +129,18 @@ export function createScenarioGame({config={},seed}={}){
     for(let n=0;n<squads*3;n++){const base=s.spawns[faction][n%4],p=safePoint(s,generated.fieldSquadSpawns?.[faction]?.[n]||{x:base.x+(faction==='blue'?70:-70),y:base.y+(n%3-1)*48});s.allies.push(actor(s,faction,n,p,['rifleman','support','medic'][n%3],true));}
     if(c.vehicles)for(const [index,p] of spawnList(generated.vehicleSpawns,faction).slice(0,c.vehicleCount).entries())s.vehicles.push(vehicle(s,faction,p,index));
   }
+  // Armor has real, damageable crew. Reserve the first vehicle at a human
+  // assembly point; computer forces and support vehicles get existing actors.
+  for(const v of s.vehicles){
+    const reservedForHumans=c.playMode!=='spectate'&&v.fleetIndex===0&&(c.playMode==='versus'||v.faction===c.team);
+    if(reservedForHumans){v.holdPosition=true;continue;}
+    for(const [index,seat] of ['driver','gunner'].entries()){
+      const crew=actor(s,v.faction,s.allies.length,{x:v.x,y:v.y},'rifleman',true,{squadId:`${v.faction}:crew:${v.id}`,squadIndex:10+v.fleetIndex,squadSlot:index});
+      crew.name=`${v.name} ${seat}`;crew.vehicleId=v.id;crew.vehicleSeat=seat;crew.dedicatedCrew=true;
+      v.crew[seat]=crew.id;s.allies.push(crew);
+    }
+  }
+  if(c.vehicles)initializeVehicleLogistics(s);
   // Vehicle IDs remain stable, but their complete hulls must exist before final
   // foot placement. A displaced soldier also needs a clear first step outward.
   clearDeploymentHulls(s);
@@ -263,30 +288,85 @@ function hit(s,a,amount,source,kind='bullet',impact={}){
   sound(s,'victim_hit',a,{damage:amount,cause:kind,alive:a.alive,downed:a.downed,sourceId:source?.id});
 }
 function circleEntry(a,b,p,r){const dx=b.x-a.x,dy=b.y-a.y,ox=a.x-p.x,oy=a.y-p.y,c=ox*ox+oy*oy-r*r;if(c<=0)return 0;const l=dx*dx+dy*dy;if(l<1e-12)return Infinity;const d=ox*dx+oy*dy,disc=d*d-l*c;if(disc<0)return Infinity;const t=(-d-Math.sqrt(disc))/l;return t>=0&&t<=1?t:Infinity;}
-function blast(s,p,{radius=90,damage=100,weapon='grenade',faction=null,owner=null}={}){
+function blast(s,p,{radius=90,damage=100,weapon='grenade',faction=null,owner=null,excludeVehicleId=null,excludeActorIds=null,ammoType,caliber,penetration,structuralDamage,wallId,environment=true}={}){
   const source=fighters(s).find(a=>a.id===owner)||{id:owner,faction,x:p.x,y:p.y};
-  const impacted=actors(s).filter(a=>a.alive&&a.vehicleId==null&&distance(a,p)<=radius&&los(s,p,a));
+  const impacted=actors(s).filter(a=>a.alive&&a.vehicleId==null&&!excludeActorIds?.has(a.id)&&distance(a,p)<=radius&&los(s,p,a));
   for(const a of impacted)hit(s,a,damage*(1-distance(a,p)/radius*.65),source,'blast',{weapon,angle:Math.atan2(a.y-p.y,a.x-p.x)});
-  for(const v of s.vehicles)if(!v.wreck&&distance(v,p)<radius+v.hullLength/2&&(s.scenarioConfig.friendlyFire||v.faction!==faction)){
-    damageVehicle(s,v,{damage:weapon==='rocket'?240:damage,weapon,kind:weapon==='rocket'?'rocket':['tank-cannon','artillery','airstrike'].includes(weapon)?'cannon':'40mm',x:p.x,y:p.y});
+  for(const v of s.vehicles)if(v.id!==excludeVehicleId&&!v.wreck&&distance(v,p)<radius+v.hullLength/2&&(s.scenarioConfig.friendlyFire||v.faction!==faction)&&los(s,p,v)){
+    const falloff=clamp(1-Math.max(0,distance(v,p)-v.hullLength/2)/Math.max(1,radius),.05,1);
+    applyScenarioVehicleDamage(s,v,{damage:(weapon==='rocket'?240:damage)*falloff,weapon,kind:weapon==='rocket'?'rocket':['tank-cannon','artillery','airstrike'].includes(weapon)?'cannon':'40mm',x:p.x,y:p.y,direct:false,ammoType,caliber,penetration,sourceId:owner,sourceTeam:faction});
   }
-  const result=applyEnvironmentBlast(s.world,s.destruction,{x:p.x,y:p.y,radius,weapon,time:s.time,sourceId:owner,sourceTeam:faction},s.world.destructionOptions);
+  const impact={x:p.x,y:p.y,radius,weapon,time:s.time,sourceId:owner,sourceTeam:faction,wallId,structuralDamage};
+  const result=!environment?{changed:false}:Number.isFinite(structuralDamage)?vehicleImpactEnvironment(s,impact):applyEnvironmentBlast(s.world,s.destruction,impact,s.world.destructionOptions);
   if(result.changed){rebuildNavigationGrid(s);for(const a of fighters(s)){a.path=[];a.pathTimer=0;}}
   effect(s,'explosion',p,.85,{weapon,faction,blastRadius:radius,radius,seen:true});sound(s,'explosion',{...p,id:owner,faction},{weapon,radius});
+}
+
+function crewDamageHooks(s,sourceId,sourceFaction){
+  return {damage:(state,person,amount,id,cause)=>hit(state,person,amount,fighters(state).find(a=>a.id===id)||state.vehicles.find(v=>v.id===id)||{id:sourceId,faction:sourceFaction},cause),
+    radio:(state,speaker,text)=>radio(state,null,text)};
+}
+function scenarioTankEvent(s,v,event,timed=true){
+  effect(s,'tank-damage',event,event.type==='fire-started'?1:.5,{vehicleId:v.id,tankEventType:event.type,eventId:event.id,faction:v.faction});
+  if(event.type!=='impact')sound(s,'tank_damage',v,{weapon:'tank-cannon',vehicleId:v.id,tankEventType:event.type,tankEventId:event.id,component:event.component});
+  if(event.type==='fire-started')radio(s,v.faction,`${v.name}: fire aboard! Use the extinguisher or stop and bail out before the ammunition cooks off.`);
+  if(event.type==='component-failed')radio(s,v.faction,`${v.name}: ${event.component} disabled. Dismount and repair, or return to service.`);
+  if(timed&&event.destroyed&&!v.crewWreckHandled){
+    applyVehicleCrewDamage(s,v,{kind:'demolition',sourceId:event.sourceId},{accepted:true,damage:event.damage||180,destroyed:true},crewDamageHooks(s,event.sourceId,opponent(v.faction)));
+    v.crewWreckHandled=true;
+  }
+  if(event.blast)blast(s,event,{radius:event.blast.radius,damage:event.blast.damage,weapon:'tank-cannon',faction:v.faction,owner:v.id,excludeVehicleId:v.id,environment:false});
+}
+function applyScenarioVehicleDamage(s,v,impact){
+  const result=damageVehicle(s,v,impact);
+  for(const event of result.events||[])scenarioTankEvent(s,v,event,false);
+  if(!v.crewWreckHandled)applyVehicleCrewDamage(s,v,impact,result,crewDamageHooks(s,impact.sourceId,impact.sourceTeam));
+  if(result.destroyed)v.crewWreckHandled=true;
+  return result;
+}
+function fireScenarioVehicle(s,v,target,shot){
+  const origin={x:shot.x??v.x+Math.cos(shot.angle??v.turretAngle)*(v.hullLength/2+14),y:shot.y??v.y+Math.sin(shot.angle??v.turretAngle)*(v.hullLength/2+14)};
+  const angle=shot.angle??v.turretAngle,utility=['SMOKE','FLARE'].includes(shot.ammoType);
+  // A barrel poking through a wall cannot create a projectile on its far side.
+  let obstruction=Infinity;
+  for(const wall of getSolidWalls(s.world))obstruction=Math.min(obstruction,segmentRectEntry(v,origin,wall));
+  if(Number.isFinite(obstruction)){origin.x=v.x+(origin.x-v.x)*Math.max(0,obstruction-.001);origin.y=v.y+(origin.y-v.y)*Math.max(0,obstruction-.001);}
+  const range=utility?Math.min(shot.range,Math.max(30,distance(origin,target))):shot.range;
+  s.bullets.push({id:++s.nextId,...shot,...origin,px:origin.x,py:origin.y,angle,
+    vx:Math.cos(angle)*shot.speed,vy:Math.sin(angle)*shot.speed,ttl:range/shot.speed,rangeRemaining:range,
+    faction:v.faction,team:'ally',owner:v.id,sourceActorId:shot.actorId,originX:origin.x,originY:origin.y,firedAt:s.time,speedMps:shot.speed/4});
+  effect(s,'muzzle',origin,.15,{angle,actorId:v.id,faction:v.faction,weapon:'tank-cannon'});
+  sound(s,'shot',v,{weapon:'tank-cannon',ammoType:shot.ammoType,angle,sourceActorId:shot.actorId});
+}
+function detonateVehicleUtility(s,b){
+  if(b.ammoType==='SMOKE'){
+    s.smokes.push({id:++s.nextId,x:b.x,y:b.y,radius:160,ttl:22,faction:b.faction});sound(s,'smoke',b,{weapon:'smoke'});
+  }else if(b.ammoType==='FLARE'){
+    deployVehicleFlare(s,b,{faction:b.faction,owner:b.owner});effect(s,'flare',b,2,{faction:b.faction,radius:35});sound(s,'smoke',b,{weapon:'flare'});
+  }
 }
 function updateProjectiles(s,dt){
   for(const b of s.bullets){const old={x:b.x,y:b.y},end={x:b.x+b.vx*Math.min(dt,b.ttl),y:b.y+b.vy*Math.min(dt,b.ttl)};let t=Infinity,target=null,wall=null,hull=null;
     for(const w of getSolidWalls(s.world)){const q=segmentRectEntry(old,end,w);if(q<t){t=q;wall=w;target=null;hull=null;}}
     for(const v of s.vehicles){if(v.id===b.owner||v.wreck&&v.collidable===false||segmentVehicleEntry(v,old,old)===0)continue;const q=segmentVehicleEntry(v,old,end);if(q<t){t=q;hull=v;wall=null;target=null;}}
-    for(const a of actors(s)){if(!a.alive||a.active===false||a.id===b.owner||a.vehicleId!=null||a.faction===b.faction&&!s.scenarioConfig.friendlyFire)continue;const q=circleEntry(old,end,a,a.radius+2);if(q<t){t=q;target=a;wall=null;hull=null;}}
+    for(const a of actors(s)){if(['SMOKE','FLARE'].includes(b.ammoType)||!a.alive||a.active===false||a.id===b.owner||a.vehicleId!=null||a.faction===b.faction&&!s.scenarioConfig.friendlyFire)continue;const q=circleEntry(old,end,a,a.radius+2);if(q<t){t=q;target=a;wall=null;hull=null;}}
     b.px=b.x;b.py=b.y;b.x=Number.isFinite(t)?old.x+(end.x-old.x)*t:end.x;b.y=Number.isFinite(t)?old.y+(end.y-old.y)*t:end.y;b.ttl-=dt;b.rangeRemaining-=distance(old,b);
     if(s.scenarioConfig.suppression&&!b.blastRadius)for(const a of fighters(s)){if(!standing(a)||a.faction===b.faction||a===target||a.vehicleId!=null||!Number.isFinite(circleEntry(old,b,a,38)))continue;
       const dx=b.x-old.x,dy=b.y-old.y,len=dx*dx+dy*dy,f=len?clamp(((a.x-old.x)*dx+(a.y-old.y)*dy)/len,0,1):0,near={x:old.x+dx*f,y:old.y+dy*f};
       if(los(s,near,a))a.suppression=clamp(a.suppression+(b.weapon==='support'?.22:.12),0,1);
     }
-    if(Number.isFinite(t)){b.ttl=0;const source=fighters(s).find(a=>a.id===b.owner)||{id:b.owner,faction:b.faction,x:old.x,y:old.y};
-      if(b.blastRadius)blast(s,b,{radius:b.blastRadius,damage:b.damage,weapon:b.weapon,faction:b.faction,owner:b.owner});
-      else if(target)hit(s,target,b.damage,source);else if(hull&&(s.scenarioConfig.friendlyFire||hull.faction!==b.faction))damageVehicle(s,hull,{damage:b.damage,weapon:b.weapon,kind:'bullet',x:b.x,y:b.y});
+    if(Number.isFinite(t)||b.ammoType&&(b.ttl<=0||b.rangeRemaining<=0)){b.ttl=0;const source=fighters(s).find(a=>a.id===(b.sourceActorId??b.owner))||{id:b.owner,faction:b.faction,x:old.x,y:old.y};
+      if(['SMOKE','FLARE'].includes(b.ammoType)){detonateVehicleUtility(s,b);continue;}
+      // The direct penetration already injures these occupants. If it also
+      // opens the hatches, the same shell must not count a second hit on them.
+      // Later ammunition cookoffs remain independent explosions.
+      const directOccupants=hull?new Set(Object.values(hull.crew||{}).filter(id=>id!=null)):null;
+      if(hull&&(s.scenarioConfig.friendlyFire||hull.faction!==b.faction))applyScenarioVehicleDamage(s,hull,{damage:b.weapon==='rocket'?240:b.damage,weapon:b.weapon,
+        kind:b.weapon==='rocket'?'rocket':b.blastRadius?'cannon':'bullet',x:b.x,y:b.y,direct:true,angle:Math.atan2(b.vy,b.vx),
+        ammoType:b.ammoType,caliber:b.caliber,penetration:b.penetration,sourceId:b.sourceActorId??b.owner,sourceTeam:b.faction});
+      if(b.blastRadius)blast(s,b,{radius:b.blastRadius,damage:b.damage,weapon:b.weapon,faction:b.faction,owner:b.owner,excludeVehicleId:hull?.id,excludeActorIds:directOccupants,
+        ammoType:b.ammoType,caliber:b.caliber,penetration:b.penetration,structuralDamage:b.structuralDamage,wallId:wall?.id});
+      else if(target)hit(s,target,b.damage,source);
       else if(wall)effect(s,'impact',b,.16,{material:wall.material||'concrete',faction:b.faction});
     }
   }
@@ -368,8 +448,18 @@ function aid(s,a,input,dt){
   if(a.draggingId!=null&&(input.drag||Math.hypot(input.moveX||0,input.moveY||0)>.05)){s.interactionPrompts[a.id]='Dragging casualty · stop to treat, release Assist to let go';return true;}
   if(a.draggingId!=null)stopCasualtyDrag(a,actors(s));const casualty=nearbyCasualty(s,a);
   if(casualty&&!casualty.injury?.stabilized&&a.medkits>0&&s.teams[a.faction].revives>0){casualty.reviveProgress+=dt/roleProfile(a).reviveDuration;s.interactionPrompts[a.id]=`${casualty.injury?.amputated?'Stabilizing':'Reviving'} ${casualty.name}`;if(casualty.reviveProgress>=1){finishCasualtyTreatment(casualty);a.medkits--;s.teams[a.faction].revives--;s.teams[a.faction].stats.rescued++;}return true;}
-  const repair=s.vehicles.find(v=>v.faction===a.faction&&!v.wreck&&(v.disabled||tankRepairPlan(v))&&distance(a,v)<112&&!v.moving);
-  if(repair){repair.repairProgress=(repair.repairProgress||0)+dt;s.interactionPrompts[a.id]='Repairing vehicle';if(repair.repairProgress>=6){if(repair.kind==='tank')repairTankComponent(s,repair);else{repair.disabled=false;repair.mobility=100;}repair.repairProgress=0;}return true;}
+  const repair=s.vehicles.find(v=>v.faction===a.faction&&!v.wreck&&(v.disabled||tankRepairPlan(v))&&distance(a,v)<112&&!v.moving&&los(s,a,v));
+  if(repair){
+    const plan=tankRepairPlan(repair);
+    if(repair.operation&&plan?.component!=='fire'&&repair.operation.repairParts<=0){s.interactionPrompts[a.id]='No field parts · return to your service bay';return false;}
+    if(repair.repairActorId!==a.id||repair.repairComponent!==plan?.component){repair.repairProgress=0;repair.repairActorId=a.id;repair.repairComponent=plan?.component;}
+    repair.repairProgress=(repair.repairProgress||0)+dt;repair.repairWorkedAt=s.time;
+    s.interactionPrompts[a.id]=`${plan?.label||'Repairing vehicle'} · ${Math.min(100,Math.floor(repair.repairProgress/(plan?.duration||6)*100))}%`;
+    if(repair.repairProgress>=(plan?.duration||6)){
+      if(repair.operation)tryFieldVehicleRepair(s,repair,plan?.component);else if(repair.kind==='tank')repairTankComponent(s,repair);else{repair.disabled=false;repair.mobility=100;}
+      repair.repairProgress=0;
+    }return true;
+  }
   return false;
 }
 function updateFighters(s,inputs,dt){
@@ -411,7 +501,7 @@ function updateFighters(s,inputs,dt){
     if(a.vehicleId!=null){if(a.draggingId!=null)stopCasualtyDrag(a,actors(s));continue;}
     let input=a.human?cleanInput(inputs[a.id]):null;
     if(!a.human){
-      const friends=teams[a.faction],perception=scenarioPerception(s,a),casualty=healers.get(a.id),missionGoal=aiGoal(s,a),
+      const friends=teams[a.faction],perception=scenarioPerception(s,a),casualty=healers.get(a.id),missionGoal=crewBoardTarget(s,a)||aiGoal(s,a),
         withdrawing=c.gameType==='demolition'&&s.demolition.planted&&(a.faction==='blue'||s.demolition.detonated),
         urgentWithdrawal=withdrawing&&distance(a,s.demolition)<232,goal=urgentWithdrawal?missionGoal:casualty||missionGoal,
         demolitionTarget=c.gameType==='demolition'&&s.world.buildings.find(b=>b.id===s.demolition.buildingId);
@@ -445,39 +535,21 @@ function updateFighters(s,inputs,dt){
     a.interacting=!!input.interact;
   }
 }
-function exitVehicle(s,a){const v=s.vehicles.find(v=>v.id===a.vehicleId);if(!v)return{ok:false,reason:'You are not in a vehicle.'};if(Math.abs(v.speed||0)>4)return{ok:false,reason:'Stop the vehicle before dismounting.'};
-  for(let i=0;i<12;i++){const angle=v.angle+i/12*Math.PI*2,p={x:v.x+Math.cos(angle)*90,y:v.y+Math.sin(angle)*90};if(!free(s,p,13,v.id))continue;if(v.crew[a.vehicleSeat]===a.id)v.crew[a.vehicleSeat]=null;Object.assign(a,p,{vehicleId:null,vehicleSeat:null,cooldown:.35});return{ok:true,reason:'Dismounted.'};}return{ok:false,reason:'No clear exit beside this vehicle.'};}
-const armorContacts=new WeakMap();
 function updateVehicles(s,inputs,dt){
-  for(const v of s.vehicles){
-    for(const event of advanceTankDamage(s,v,dt)){if(event.blast)blast(s,event,{radius:event.blast.radius,damage:event.blast.damage,weapon:'tank-cannon',faction:v.faction,owner:v.id});else if(event.type==='cookoff-started')sound(s,'explosion',v,{weapon:'tank-cannon'});}
-    const capabilities=tankCapabilities(v);
-    if(v.wreck){for(const a of s.squad.filter(a=>a.vehicleId===v.id))kill(s,a,{faction:opponent(v.faction),id:v.id});v.crew.driver=null;v.crew.gunner=null;continue;}
-    const driver=s.squad.find(a=>a.id===v.crew.driver&&standing(a)),gunner=s.squad.find(a=>a.id===v.crew.gunner&&standing(a));
-    if(!driver)v.crew.driver=null;if(!gunner)v.crew.gunner=null;
-    v.fireCooldown=Math.max(0,v.fireCooldown-dt);v.cannonReload=v.fireCooldown;
-    const driving=driver?.human?cleanInput(inputs[driver.id]):null;
-    if(driving){const targetSpeed=capabilities.canMove?-driving.moveY*(driving.moveY>0?34:73):0;v.speed+=clamp(targetSpeed-v.speed,-110*dt,65*dt);const angle=v.angle+driving.moveX*.78*dt;
-      const pose={x:v.x+Math.cos(angle)*v.speed*dt,y:v.y+Math.sin(angle)*v.speed*dt,angle};
-      if(vehiclePoseClear(s,v,pose)){Object.assign(v,pose);v.moving=Math.abs(v.speed)>.5;}else{v.speed=0;v.moving=false;}}
-    else{const goal=aiGoal(s,v),old={x:v.x,y:v.y};
-      if(!v.routeGoal||distance(v.routeGoal,goal)>90||v.routeRevision!==s.world.geometryRevision){v.roadRoute=scenarioVehicleRoute(s.world,v,goal);v.routeGoal={x:goal.x,y:goal.y};v.routeRevision=s.world.geometryRevision;}
-      while(v.roadRoute?.length&&distance(v,v.roadRoute[0])<16)v.roadRoute.shift();
-      if(!v.holdPosition&&v.roadRoute?.length)moveVehicleToward(s,v,v.roadRoute[0],v.kind==='tank'?43:49,dt);else v.moving=false;v.speed=distance(old,v)/Math.max(dt,.001);}
-    const ginput=gunner?.human?cleanInput(inputs[gunner.id]):null;
-    const targets=scenarioPerception(s,v).visible.filter(contact=>distance(v,contact)<1000&&scenarioContactVisible(s,v,contact));
-    const target=ginput&&ginput.aimX!=null?{x:ginput.aimX,y:ginput.aimY}:targets[0];
-    let contact=armorContacts.get(v);if(!ginput&&target){if(contact?.id!==target.id||s.time-(contact.lastVisibleAt??-Infinity)>3){contact={id:target.id,readyAt:s.time+.65};armorContacts.set(v,contact);}contact.lastVisibleAt=s.time;}
-    if(target&&capabilities.canTraverse){const angle=Math.atan2(target.y-v.y,target.x-v.x),delta=Math.atan2(Math.sin(angle-v.turretAngle),Math.cos(angle-v.turretAngle));v.turretAngle+=clamp(delta,-1.05*dt,1.05*dt);}
-    if(target&&capabilities.canFireCannon&&v.fireCooldown<=0&&v.ammo.cannon>0&&(ginput?ginput.fire:s.time>=(contact?.readyAt??Infinity)&&scenarioFriendlyLaneClear(v,target,friendlies(s,v.faction))&&!friendlies(s,v.faction).some(a=>living(a)&&distance(a,target)<130))){
-      const angle=Math.atan2(target.y-v.y,target.x-v.x);if(Math.abs(Math.atan2(Math.sin(angle-v.turretAngle),Math.cos(angle-v.turretAngle)))<.12){
-        v.ammo.cannon--;v.fireCooldown=v.kind==='tank'?6:4;v.shotAt=s.time;v.muzzleUntil=s.time+.15;v.lastWeapon=v.kind==='tank'?'tank-cannon':'40mm';
-        const muzzle={x:v.x+Math.cos(v.turretAngle)*65,y:v.y+Math.sin(v.turretAngle)*65};
-        s.bullets.push({id:++s.nextId,...muzzle,px:muzzle.x,py:muzzle.y,vx:Math.cos(v.turretAngle)*1000,vy:Math.sin(v.turretAngle)*1000,faction:v.faction,team:'ally',owner:v.id,weapon:v.lastWeapon,damage:v.kind==='tank'?175:85,blastRadius:v.kind==='tank'?120:80,rangeRemaining:1500,ttl:1.5});sound(s,'shot',{...v,role:'support'},{weapon:v.lastWeapon});
-      }
+  updateScenarioVehicles(s,inputs,dt,{
+    goal:v=>aiGoal(s,v),
+    onTankEvent:(v,event)=>scenarioTankEvent(s,v,event),
+    fire:(v,target,shot)=>fireScenarioVehicle(s,v,target,shot),
+    ram:(v,pose)=>{const changed=ramVehicleWall(s,v,pose);if(changed){rebuildNavigationGrid(s);sound(s,'explosion',v,{weapon:'tank-cannon',radius:55});effect(s,'impact',v,.4,{material:'masonry'});}return changed;},
+    sound:(type,v,extra)=>sound(s,type,v,extra),radio:(faction,text)=>radio(s,faction,text),
+  });
+  for(const v of s.vehicles)if(v.operation?.extinguishRemaining>0){
+    v.operation.extinguishRemaining=Math.max(0,v.operation.extinguishRemaining-dt);
+    if(!v.operation.extinguishRemaining&&!v.wreck&&v.tankDamage?.fire==='burning'){
+      repairTankComponent(s,v,'fire');radio(s,v.faction,`${v.name}: fire suppressed. Inspect the engine and ammunition before restarting.`);
     }
-    v.engineRunning=v.moving;for(const a of [driver,gunner].filter(Boolean)){a.x=v.x;a.y=v.y;a.angle=a.vehicleSeat==='gunner'?v.turretAngle:v.angle;a.moving=v.moving;}
   }
+  syncVehicleCrew(s);
 }
 function completed(s,winner,reason){if(s.status!=='playing')return;s.winner=winner;s.status=winner===null?'draw':'won';s.endReason=reason;for(const faction of SCENARIO_TEAMS)radio(s,faction,reason);}
 function updateObjectives(s,inputs,dt){
@@ -548,7 +620,11 @@ export function stepScenario(s,inputsByActorId={},dt=1/60){
   if(!s?.scenario||s.status!=='playing')return s;dt=clamp(finite(dt),0,.05);if(!dt)return s;
   s.time+=dt;s.stats.elapsed=s.time;s.interactionPrompts={};
   for(const a of s.civilians)if(advanceCasualtyBleeding(a,dt,CASUALTY_RULES.civilianBleedDuration))kill(s,a,null);
+  syncVehicleCrew(s);updateCrewRegroup(s);
+  updateTankCrewSafety(s,{radio:(state,speaker,text)=>radio(state,null,text)});
   beginScenarioNavigation(s);updateScenarioPerception(s,dt);updateFighters(s,inputsByActorId,dt);updateVehicles(s,inputsByActorId,dt);updateProjectiles(s,dt);updateSupport(s,dt);updateCivilians(s,dt);
+  if(s.scenarioConfig.vehicles)updateVehicleLogistics(s,dt);updateVehicleRecon(s,dt);
+  for(const v of s.vehicles)if(v.repairWorkedAt!==s.time){v.repairProgress=0;v.repairActorId=null;}
   const environmental=advanceEnvironmentDamage(s.world,s.destruction,s.time,actors(s));
   if(environmental.changed){rebuildNavigationGrid(s);for(const a of fighters(s)){a.path=[];a.pathTimer=0;}}
   for(const a of environmental.killed||[]){const collapse=(environmental.collapsed||[]).find(item=>contains(item,a)),source=fighters(s).find(b=>b.id===a.deathSourceId)||s.vehicles.find(v=>v.id===a.deathSourceId)||{id:a.deathSourceId,faction:collapse?.sourceTeam};kill(s,a,source,true);}
@@ -569,7 +645,8 @@ export function getScenarioInteraction(s,actorId){
     if(distance(a,target)<(carrying?130:62)&&(carrying||!item.carrierId&&personalSight(s,a,item)))return{label:carrying?'Extract case':'Recover case',detail:'Hold Assist',progress:(carrying?item.extraction/4:item.progress/2),available:true,target,x:target.x,y:target.y,radius:carrying?130:62};}
   if(s.scenarioConfig.gameType==='demolition'&&distance(a,s.demolition)<75){const d=s.demolition,defuse=a.faction==='red';return{label:defuse?'Defuse charge':'Plant charge',detail:'Hold Assist',progress:(defuse?d.defuse:d.progress)/6,available:!d.detonated&&(defuse?d.planted:!d.planted),target:d,x:d.x,y:d.y,radius:75};}
   const repair=s.vehicles.find(v=>v.faction===a.faction&&!v.wreck&&(v.disabled||tankRepairPlan(v))&&distance(a,v)<112);
-  if(repair)return{label:'Repair vehicle',detail:'Hold Assist',progress:(repair.repairProgress||0)/6,available:!repair.moving,target:repair,x:repair.x,y:repair.y,radius:112};
+  if(repair){const plan=tankRepairPlan(repair),outOfParts=repair.operation&&plan?.component!=='fire'&&repair.operation.repairParts<=0;
+    return{label:plan?.label||'Repair vehicle',detail:outOfParts?'No field parts · return to your service bay':`Hold Assist · ${plan?.component==='fire'?'no spare part needed':`${repair.operation?.repairParts??'—'} field parts`}`,progress:(repair.repairProgress||0)/(plan?.duration||6),available:!repair.moving&&!outOfParts&&los(s,a,repair),target:repair,x:repair.x,y:repair.y,radius:112};}
   const supply=s.world.props.find(p=>p.type==='supply'&&p.faction===a.faction&&p.charges>0&&distance(a,p)<65);
   return supply?{label:'Collect supplies',detail:'Hold Assist',progress:0,available:true,target:supply,x:supply.x,y:supply.y,radius:65}:null;
 }
@@ -595,16 +672,36 @@ export function scenarioCommand(s,actorId,command={}){
     refreshMainOrder(s,a.faction);return{ok:true,reason:label};
   }
   if(type==='tactical_ping'){if(s.time-(a.lastPingAt??-10)<.6)return{ok:false,reason:'Wait before placing another ping.'};a.lastPingAt=s.time;s.pings.push({id:++s.nextId,actorId:a.id,faction:a.faction,x:point.x,y:point.y,createdAt:s.time,expiresAt:s.time+8});return{ok:true};}
-  if(type==='armor_order'){if(!['hold','advance'].includes(command.order))return{ok:false,reason:'Choose hold or advance.'};for(const v of s.vehicles.filter(v=>v.faction===a.faction))v.holdPosition=command.order==='hold';return{ok:true};}
+  if(type==='armor_order'){
+    if(!['hold','advance'].includes(command.order))return{ok:false,reason:'Choose hold or advance.'};
+    if(!a.commander&&!['gunner','spotter'].includes(a.vehicleSeat))return{ok:false,reason:'The squad leader or mounted gunner/spotter directs AI drivers.'};
+    let count=0;
+    for(const v of s.vehicles.filter(v=>v.faction===a.faction&&(a.commander||v.id===a.vehicleId))){
+      const driver=fighters(s).find(person=>person.id===v.crew.driver);
+      if(driver?.human||(s.reservedHumanIds||[]).includes(driver?.id))continue;
+      v.holdPosition=command.order==='hold';count++;
+    }return{ok:count>0,reason:count?'AI armor order updated.':'The human driver controls this vehicle.'};
+  }
   if(type==='vehicle_action'){
-    if(command.action==='exit')return exitVehicle(s,a);
-    const v=s.vehicles.find(v=>v.id===(command.vehicleId??a.vehicleId));if(!v||v.faction!==a.faction||v.wreck)return{ok:false,reason:'Choose a functioning vehicle on your team.'};
-    if(!['driver','gunner'].includes(command.seat))return{ok:false,reason:'Choose the driver or gunner station.'};
-    if(a.vehicleId!=null&&a.vehicleId!==v.id)return{ok:false,reason:'Dismount before entering another vehicle.'};
-    if(a.vehicleId==null&&distance(a,v)>112)return{ok:false,reason:'Move closer to board.'};
-    if(Math.abs(v.speed||0)>4)return{ok:false,reason:'Stop the vehicle before changing crew.'};
-    if(v.crew[command.seat]!=null&&v.crew[command.seat]!==a.id)return{ok:false,reason:'That station is occupied.'};
-    stopCasualtyDrag(a,actors(s));if(a.vehicleSeat&&v.crew[a.vehicleSeat]===a.id)v.crew[a.vehicleSeat]=null;v.crew[command.seat]=a.id;a.vehicleId=v.id;a.vehicleSeat=command.seat;a.x=v.x;a.y=v.y;v.fireCooldown=Math.max(v.fireCooldown,.3);return{ok:true,reason:`Assigned to ${command.seat}.`};
+    const v=s.vehicles.find(v=>v.id===(command.vehicleId??a.vehicleId));
+    if(command.action==='service')return requestVehicleService(s,v,a);
+    if(command.action==='extinguish'){
+      if(!v||v.faction!==a.faction||a.vehicleId!==v.id||v.crew?.[a.vehicleSeat]!==a.id)return{ok:false,reason:'Operate the extinguisher from a station in your vehicle.'};
+      if(v.wreck||v.tankDamage?.fire!=='burning')return{ok:false,reason:'There is no recoverable fire aboard.'};
+      if(v.operation.extinguishRemaining>0)return{ok:false,reason:'Fire suppression is already in progress.'};
+      if(!(v.operation.extinguisherCharges>0))return{ok:false,reason:'Extinguisher empty. Dismount and hold Assist beside the hull to fight the fire.'};
+      v.operation.extinguisherCharges--;v.operation.extinguishRemaining=2.5;v.engineRunning=false;v.operation.engineStartRemaining=0;
+      sound(s,'smoke',v,{weapon:'smoke'});return{ok:true,reason:'Fire suppression started. Keep clear if the ammunition begins cooking off.'};
+    }
+    const result=transitionVehicleCrew(s,actorId,command);
+    if(result.ok){
+      stopCasualtyDrag(a,actors(s));syncVehicleCrew(s);
+      if(['board','seat'].includes(command.action)){
+        const hull=s.vehicles.find(item=>item.id===result.vehicleId);
+        if(hull&&a.vehicleSeat==='gunner'&&hull.crew.driver!=null)hull.holdPosition=false;
+      }
+    }
+    return result;
   }
   if(type==='field_support')return scenarioCommand(s,actorId,{type:'callin',kind:'reinforcement',point});
   if(type==='callin'){
@@ -624,7 +721,7 @@ export function scenarioCommand(s,actorId,command={}){
 }
 
 const publicActor=(a,team,s=null)=>{
-  const out={};for(const key of ['id','name','role','kind','slot','slotId','commander','independent','x','y','angle','hp','maxHp','alive','active','downed','radius','ammo','magSize','reserve','smokes','medkits','grenades','rockets','frags','flashbangs','cooldown','reloadTimer','suppression','grenadeCooldown','rocketCooldown','handThrowCooldown','observing','scopeZoom','scopeStability','nightVision','reviveProgress','bleed','bleedDuration','draggingId','draggedById','sidearmAmmo','sidearmCooldown','visible','human','moving','vehicleId','vehicleSeat','flashStartedAt','flashStrength','flashUntil','deathTime'])if(a[key]!==undefined)out[key]=a[key];
+  const out={};for(const key of ['id','name','role','kind','slot','slotId','commander','independent','x','y','angle','hp','maxHp','alive','active','downed','radius','ammo','magSize','reserve','smokes','medkits','grenades','rockets','frags','flashbangs','cooldown','reloadTimer','suppression','grenadeCooldown','rocketCooldown','handThrowCooldown','observing','scopeZoom','scopeStability','nightVision','reviveProgress','bleed','bleedDuration','draggingId','draggedById','sidearmAmmo','sidearmCooldown','visible','human','moving','vehicleId','vehicleSeat','vehicleReadyAt','flashStartedAt','flashStrength','flashUntil','deathTime'])if(a[key]!==undefined)out[key]=a[key];
   if(a.injury)out.injury={...a.injury};
   if((team==='squad'||team==='allied')&&SCENARIO_TACTICS.includes(a.tactic))out.tactic=a.tactic;
   if(s&&(team==='squad'||team==='allied')&&!a.human&&a.vehicleId==null)out.routeApproach=scenarioRouteProfile(s,a).strategy;
@@ -643,25 +740,27 @@ function objectiveView(s,faction){
  * controller routes/targets never enter packets; unseen sounds use coarse cells. */
 export function scenarioView(s,faction='blue',actorId=null,{spectator=false}={}){
   faction=SCENARIO_TEAMS.includes(faction)?faction:'blue';const own=s.squad.filter(a=>a.faction===faction),selected=own.find(a=>a.id===actorId)||own.find(standing)||own[0];
-  const visible=p=>spectator||canSee(s,faction,p),known=new Set(own.map(a=>a.id));
+  const vehicle=selected?.vehicleId==null?null:s.vehicles.find(v=>v.id===selected.vehicleId);
+  const personalVehicleSight=!spectator&&!!vehicle?.operation&&vehicle.operation.difficulty!=='basic';
+  const visible=p=>spectator||(personalVehicleSight?personalSight(s,selected,p):canSee(s,faction,p)),known=new Set(own.map(a=>a.id));
   const enemies=fighters(s).filter(a=>a.faction!==faction&&a.active!==false&&visible(a));for(const a of enemies)known.add(a.id);
   const allies=s.allies.filter(a=>a.faction===faction&&a.active!==false&&visible(a));for(const a of allies)known.add(a.id);
   const mapTeam=team=>team===faction?'squad':'enemy';
   const destruction=clone(s.destruction);for(const record of destruction.structural?.buildings||[]){if(!known.has(record.sourceId))delete record.sourceId;delete record.sourceTeam;}
   const eventView=e=>{const out={...e};if(e.injury)out.injury={...e.injury};out.team=e.faction?mapTeam(e.faction):e.team;delete out.faction;for(const key of ['owner','actorId','sourceActorId','sourceId','victimId'])if(out[key]!=null&&!known.has(out[key]))delete out[key];delete out.targetId;delete out.nearPassIds;return out;};
-  const view={scenario:true,scenarioConfig:{...clone(s.scenarioConfig),team:faction},seed:s.seed,time:s.time,status:s.status==='playing'?'playing':s.winner===null?'draw':s.winner===faction?'won':'lost',endReason:s.endReason,winner:s.winner,
+  const view={scenario:true,personalVehicleSight,scenarioConfig:{...clone(s.scenarioConfig),team:faction},seed:s.seed,time:s.time,status:s.status==='playing'?'playing':s.winner===null?'draw':s.winner===faction?'won':'lost',endReason:s.endReason,winner:s.winner,
     world:s.world,grid:s.grid,gridCols:s.gridCols,gridRows:s.gridRows,missionIndex:s.missionIndex,mission:s.mission,difficulty:'standard',role:selected?.commander?'leader':'member',playerId:selected?.id,
     squad:own.map(a=>publicActor(a,'squad',s)),allies:allies.map(a=>publicActor(a,'allied',s)),enemies:enemies.map(a=>publicActor(a,'enemy')),civilians:s.civilians.filter(visible).map(a=>publicActor(a,'civilian')),survivors:[],
     vehicles:s.vehicles.filter(v=>v.faction===faction||visible(v)).map(v=>({...publicVehicleView(v),team:v.faction===faction?'ally':'enemy',visible:true})),
     bullets:s.bullets.filter(b=>b.faction===faction||visible(b)).map(b=>{const out=eventView(b);if(b.faction!==faction){delete out.originX;delete out.originY;delete out.owner;}return out;}),
     grenades:s.grenades.filter(b=>b.faction===faction||visible(b)).map(b=>{const out=eventView(b);if(b.faction!==faction){delete out.startX;delete out.startY;delete out.targetX;delete out.targetY;delete out.owner;}return out;}),effects:s.effects.filter(visible).map(eventView),smokes:s.smokes.filter(visible).map(eventView),
     bodies:s.bodies.filter(visible).map(b=>({...eventView(b),seen:true})),bloodstains:s.bloodstains.filter(visible).map(b=>({...b,seen:true})),
-    soundEvents:s.soundEvents.flatMap(e=>{if(e.faction===faction||visible(e))return[eventView(e)];if(['shot','explosion','grenade_launch','grenade_throw','smoke'].includes(e.type)&&own.some(a=>standing(a)&&distance(a,e)<850))return[{id:e.id,type:e.type,time:e.time,sourceTime:e.sourceTime,x:Math.round(e.x/160)*160,y:Math.round(e.y/160)*160,team:'enemy',weapon:e.weapon,coarse:true}];return[];}),
+    soundEvents:s.soundEvents.flatMap(e=>{if(e.faction===faction||visible(e))return[eventView(e)];if(['shot','explosion','grenade_launch','grenade_throw','smoke','vehicle_engine','tank_damage'].includes(e.type)&&(personalVehicleSight?[selected]:own).some(a=>standing(a)&&distance(a,e)<850))return[{id:e.id,type:e.type,time:e.time,sourceTime:e.sourceTime,x:Math.round(e.x/160)*160,y:Math.round(e.y/160)*160,team:'enemy',weapon:e.weapon,...(e.type==='tank_damage'?{tankEventType:e.tankEventType,tankEventId:`heard:${e.id}`}:{ }),coarse:true}];return[];}),
     destruction,radio:s.radio.filter(r=>r.faction==null||r.faction===faction).map(({faction,...r})=>({...r})),pings:s.pings.filter(p=>p.faction===faction).map(({faction,...p})=>({...p})),
     objective:objectiveView(s,faction),stageIndex:0,stageCount:1,progress:0,phaseTime:s.time,stages:[],stats:clone(s.teams[faction].stats),order:clone(s.teams[faction].order),leaderOrder:scenarioGoal(s.scenarioConfig.gameType,faction),
     squadRoles:normalizeSquadRoles(s.scenarioConfig.loadouts?.[faction]),humanIds:s.humanIds.filter(id=>own.some(a=>a.id===id)),coop:true,
     interactionPrompt:s.interactionPrompts?.[selected?.id]||'',interactionPrompts:Object.fromEntries(own.map(a=>[a.id,s.interactionPrompts?.[a.id]||''])),
-    scenarioState:{team:faction,deployments:{blue:{...s.spawns.blue[0]},red:{...s.spawns.red[0]}},extraction:{...s.spawns[faction][0]},
+    scenarioState:{team:faction,vehicleRecon:publicVehicleRecon(s,faction,personalVehicleSight?selected:null),vehicleLogistics:publicVehicleLogistics(s,faction),deployments:{blue:{...s.spawns.blue[0]},red:{...s.spawns.red[0]}},extraction:{...s.spawns[faction][0]},
       recoveryCase:s.scenarioConfig.gameType==='recovery'?publicCaseKnowledge(s,faction):null,scores:{blue:Math.floor(s.teams.blue.score),red:Math.floor(s.teams.red.score)},timeLimit:s.scenarioConfig.timeLimit,
       tickets:s.teams[faction].tickets,revives:s.teams[faction].revives,support:{artillery:s.teams[faction].artillery,airstrike:s.teams[faction].airstrikes,reinforcement:s.teams[faction].reinforcements,supply:s.teams[faction].supply,smoke:s.teams[faction].smoke,readyAt:s.teams[faction].callinReady},
       sectors:s.scenarioConfig.gameType==='sectors'?s.objectives.map(p=>({id:p.id,x:p.x,y:p.y,radius:p.radius,owner:p.owner,capture:p.capture})):[],

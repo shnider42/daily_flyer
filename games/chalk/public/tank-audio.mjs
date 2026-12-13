@@ -14,10 +14,20 @@ export const TANK_AUDIO_PROFILES = Object.freeze({
   hull: { duration: 1.2, gain: .32, range: 1100, lowpass: 2900, highpass: 55, wet: .17 },
   extinguish: { duration: .7, gain: .14, range: 350, lowpass: 4800, highpass: 400, wet: .04 },
   repair: { duration: .32, gain: .12, range: 250, lowpass: 2700, highpass: 180, wet: .04 },
+  starter: { duration: 1.4, gain: .22, range: 650, lowpass: 2300, highpass: 35, wet: .1 },
+  ignition: { duration: .75, gain: .24, range: 700, lowpass: 1900, highpass: 30, wet: .1 },
+  shutdown: { duration: .8, gain: .17, range: 500, lowpass: 1400, highpass: 30, wet: .08 },
+  shift: { duration: .38, gain: .12, range: 220, lowpass: 3100, highpass: 110, wet: .04 },
+  loading: { duration: .7, gain: .14, range: 160, lowpass: 4200, highpass: 160, wet: .08 },
+  unloading: { duration: .72, gain: .12, range: 160, lowpass: 3500, highpass: 160, wet: .08 },
+  breech: { duration: .26, gain: .17, range: 180, lowpass: 5000, highpass: 180, wet: .06 },
+  rumble: { duration: 1.12, gain: .18, range: 800, lowpass: 1400, highpass: 28, wet: .12 },
 });
 
 export function tankAudioKey(event) {
   if (event?.tankEventType === 'component-failed') return ({ leftTrack: 'track', rightTrack: 'track', engine: 'engine', turret: 'turret', gun: 'gun', optics: 'optics', ammoRack: 'stowage' })[event.component] || 'hull';
+  const operation = ({ 'engine-starting': 'starter', 'engine-started': 'ignition', 'engine-stopped': 'shutdown', gear: 'shift', loading: 'loading', unloading: 'unloading', loaded: 'breech', unloaded: 'breech', 'engine-running': 'rumble' })[event?.tankEventType || event?.vehicleEventType];
+  if (operation) return operation;
   return ({ 'fire-started': 'fire', 'cookoff-started': 'cookoff', 'cookoff-burst': 'burst', 'ammo-detonation': 'detonation', 'hull-destroyed': 'hull', 'fire-out': 'extinguish', 'component-repaired': 'repair' })[event?.tankEventType] || null;
 }
 export function tankAudioProfile(event) { return TANK_AUDIO_PROFILES[tankAudioKey(event)] || null; }
@@ -43,7 +53,22 @@ export function tankDamageAudioData(sampleRate, key) {
     mid += (white - mid) * (1 - Math.exp(-tau * 1650 / sampleRate));
     const high = white - mid;
     let value = 0;
-    if (key === 'track') {
+    if (key === 'starter') {
+      const pulse = Math.max(0, Math.sin(t * tau * 8)) ** 3;
+      value = (Math.sin(tau*(58*t+8*t*t))*.25 + low*2 + mid*.18) * (.25+.75*pulse) * Math.min(1,t*14);
+    } else if (key === 'ignition' || key === 'shutdown' || key === 'rumble') {
+      const rising = key === 'ignition', running = key === 'rumble';
+      const phase = tau*(58*t+(rising?24:running?0:-20)*t*t);
+      const envelope = running ? Math.sin(Math.PI*t/p.duration)**.35 : rising ? Math.min(1,t*30)*Math.exp(-t*2.5) : Math.exp(-t*4);
+      value = (Math.sin(phase)*.4+Math.sin(phase*2)*.13+low*1.8+mid*.08)*envelope*(.8+.2*Math.sin(t*39)**2);
+    } else if (key === 'shift') {
+      value = metal(t,0,169,.45)+metal(t,.13,342,.3)+mid*decay(t,.07,45)*.35+low*decay(t,0,18)*.4;
+    } else if (key === 'loading' || key === 'unloading') {
+      const reverse = key === 'unloading';
+      value = mid*.18*Math.sin(Math.PI*t/p.duration)**2 + metal(t,reverse?0:.42,reverse?340:160,.5)+metal(t,reverse?.4:.06,reverse?210:420,.27);
+    } else if (key === 'breech') {
+      value = metal(t,0,234,.6)+metal(t,.055,472,.2)+mid*decay(t,0,38)*.5;
+    } else if (key === 'track') {
       value = mid * (decay(t, 0, 25) + .55 * decay(t, .12, 28) + .3 * decay(t, .31, 22)) +
         metal(t, 0, 157, .6) + metal(t, .12, 284, .35) + metal(t, .31, 113, .3) + metal(t, .49, 210, .12);
     } else if (key === 'engine') {

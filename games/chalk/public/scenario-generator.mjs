@@ -52,7 +52,7 @@ export const DEFAULT_SCENARIO_CONFIG = freeze({
   version: 1, seed: 20261212, mapSeed: 20261212, mapType: 'urban', mapSize: 2600,
   timeOfDay: 'day', playMode: 'solo', observerMode: 'free', team: 'blue', humansPerTeam: 4, aiFill: true,
   alliedSquads: 1, enemySquads: 1, gameType: 'sectors',
-  vehicles: false, vehicleCount: 1, vehicleType: 'mixed', civilians: true, civilianCount: 8,
+  vehicles: false, vehicleCount: 1, vehicleType: 'mixed', vehicleClass: 'mixed', vehicleDifficulty: 'basic', civilians: true, civilianCount: 8,
   timeLimit: 600, scoreLimit: 100, tickets: 0,
   loadoutPreset: 'balanced', loadouts: { blue: ['rifleman', 'grenadier', 'medic', 'support'], red: ['rifleman', 'grenadier', 'medic', 'support'] },
   friendlyFire: false, suppression: true, dynamicEvents: true,
@@ -62,6 +62,8 @@ export const DEFAULT_SCENARIO_CONFIG = freeze({
 });
 
 export const SCENARIO_PRESETS = freeze([
+  { id: 'armor-training', name: 'Armor field trial', label: 'Armor field trial', description: 'A medium tank at your assembly point, opposing armor, and a service depot. Choose Basic, Medium or Hardcore vehicle operation.',
+    config: { mapType: 'rural', mapSize: 3000, gameType: 'sectors', alliedSquads: 1, enemySquads: 1, vehicles: true, vehicleCount: 1, vehicleType: 'tank', vehicleClass: 'medium', vehicleDifficulty: 'basic', loadoutPreset: 'heavy', artillery: false, dynamicEvents: false, timeLimit: 1200, scoreLimit: 300 } },
   { id: 'street-contact', name: 'Street contact', label: 'Street contact', description: 'A compact infantry fight with clear objectives.',
     config: { mapType: 'urban', mapSize: 2200, gameType: 'elimination', alliedSquads: 0, enemySquads: 1, vehicles: false, artillery: false, dynamicEvents: false, timeLimit: 480 } },
   { id: 'combined-arms', name: 'Combined arms', label: 'Combined arms', description: 'Wider fields, supporting squads, armor and artillery.',
@@ -105,6 +107,8 @@ export function normalizeScenarioConfig(raw = {}) {
     gameType: enumValue(raw.gameType, SCENARIO_GAME_TYPES.map(v => v.id), d.gameType),
     vehicles: bool(raw.vehicles, d.vehicles), vehicleCount: integer(raw.vehicleCount, d.vehicleCount, 0, 2),
     vehicleType: enumValue(raw.vehicleType, ['tank', 'apc', 'mixed'], d.vehicleType),
+    vehicleClass: enumValue(raw.vehicleClass, ['mixed', 'recon', 'light', 'medium', 'heavy', 'apc'], raw.vehicleType === 'apc' ? 'apc' : d.vehicleClass),
+    vehicleDifficulty: enumValue(raw.vehicleDifficulty, ['basic', 'medium', 'hardcore'], d.vehicleDifficulty),
     civilians: bool(raw.civilians, d.civilians), civilianCount: integer(raw.civilianCount, d.civilianCount, 0, 24),
     timeLimit: integer(raw.timeLimit, d.timeLimit, 0, 3600), scoreLimit: integer(raw.scoreLimit, d.scoreLimit, 5, 300),
     tickets: integer(raw.tickets, d.tickets, 0, 30), loadoutPreset: preset, loadouts: { blue: cleanRoles('blue'), red: cleanRoles('red') },
@@ -401,9 +405,14 @@ export function generateScenario(rawConfig = {}, seedOverride) {
   }
   const vehicleSpawns = { blue: [], red: [] };
   if (config.vehicles) for (const team of ['blue', 'red']) for (let i = 0; i < config.vehicleCount; i++) {
-    const x = team === 'blue' ? xs[0] : xs.at(-1), y = ys[i === 0 ? 0 : ys.length - 1];
+    // The first vehicle is a usable crew pickup at the main assembly. Extra
+    // armor starts on another connected road so it cannot block that pickup.
+    const x = team === 'blue' ? xs[0] : xs.at(-1), y = ys[i === 0 ? Math.floor(ys.length / 2) : 0];
     const p = safePoint(world, { x, y }, intersections, 58);
-    vehicleSpawns[team].push({ id: `${team}-vehicle-${i}`, ...p, kind: config.vehicleType === 'mixed' ? i % 2 ? 'apc' : 'tank' : config.vehicleType, angle: team === 'blue' ? 0 : Math.PI });
+    // Match the role on each side; the actual chassis and handling are asymmetric.
+    const classes = config.vehicleType === 'tank' ? ['medium', 'light', 'heavy', 'recon'] : ['medium', 'apc', 'recon', 'light', 'heavy'];
+    const vehicleClass = config.vehicleClass !== 'mixed' ? config.vehicleClass : config.vehicleType === 'apc' ? 'apc' : classes[(config.seed + i * 2) % classes.length];
+    vehicleSpawns[team].push({ id: `${team}-vehicle-${i}`, ...p, kind: vehicleClass === 'apc' ? 'apc' : 'tank', vehicleClass, angle: team === 'blue' ? 0 : Math.PI });
   }
   world.missionLayout.civilianSpawns = clone(civilianSpawns);
   world.missionLayout.anchors.extraction = clone(world.missionLayout.anchors[config.team]);
@@ -414,8 +423,11 @@ export function generateScenario(rawConfig = {}, seedOverride) {
   if (config.playMode === 'spectate') notes.push('Both four-person squads are computer controlled.');
   if (config.mapType === 'river') notes.push(`${ys.length} open crossings preserve routes between both banks.`);
   if (config.buildingCollapse) notes.push('Heavy explosive damage can collapse structures and kill people inside.');
+  if (config.vehicles) notes.push(`${config.vehicleDifficulty[0].toUpperCase() + config.vehicleDifficulty.slice(1)} vehicle operation · four tank classes and an APC per team · finite ammunition and team service supplies.`);
+  const crewCount = ['blue','red'].reduce((count,team)=>count + Math.max(0,vehicleSpawns[team].length -
+    (config.playMode!=='spectate'&&(config.playMode==='versus'||team===config.team)?1:0))*2,0);
   const summary = { ...text, mapLabel, seedLabel: `Map ${config.mapSeed} · Orders ${config.seed}`, width: world.width, height: world.height,
-    combatants: 8 + (config.alliedSquads + config.enemySquads) * 3, vehicles: vehicleSpawns.blue.length + vehicleSpawns.red.length,
+    combatants: 8 + (config.alliedSquads + config.enemySquads) * 3 + crewCount, vehicles: vehicleSpawns.blue.length + vehicleSpawns.red.length,
     civilians: civilianSpawns.length, notes };
   const mission = { id: 'random-scenario', title: text.title, name: text.title, description: text.goal, objective: text.goal,
     night: config.timeOfDay === 'night', timeOfDay: config.timeOfDay, lighting: config.timeOfDay === 'dusk' ? 'late-afternoon' : config.timeOfDay,

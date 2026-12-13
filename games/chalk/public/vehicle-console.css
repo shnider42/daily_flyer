@@ -1,0 +1,50 @@
+/* Crew controls share the existing HUD opacity and remain reachable on touch. */
+.crew-operation[hidden],.vehicle-compass[hidden],.crew-passengers[hidden],.crew-operation [hidden],.vehicle-compass [hidden]{display:none!important}
+.crew-operation{margin:10px 0;padding:10px 0 2px;border-top:1px solid #81936c60;border-bottom:1px solid #81936c60}
+.vehicle-crew .crew-profile{font-size:12px;color:#e2d2a5;margin:0 0 5px}
+.vehicle-crew .crew-mode{color:#aabca2;font-size:11px}
+.crew-drive-controls,.crew-weapon-controls{margin:9px 0}
+.crew-drive-controls>p,.crew-weapon-controls>p{font-variant-numeric:tabular-nums}
+.crew-ammo-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.vehicle-crew .crew-ammo-choices button{min-width:0;min-height:48px;padding:6px 3px;display:flex;flex-direction:column;gap:3px;align-items:center}
+.crew-ammo-choices button strong{font-size:12px}.crew-ammo-choices button span{font-size:11px;color:#bcc6ae}
+.vehicle-crew .crew-ammo-help{font-size:11px;margin-top:6px;color:#afbea4}
+.crew-diagnostics,.crew-passengers{margin:8px 0;color:#d4dfc6;font:12px/1.5 Arial,sans-serif}
+.crew-diagnostics summary,.crew-passengers summary{min-height:36px;display:list-item;align-content:center;cursor:pointer}
+.crew-components{margin:4px 0 9px;display:grid;grid-template-columns:1fr 1fr;gap:5px 10px}
+.crew-components>div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #72816535;padding-bottom:3px}
+.crew-components dt{font-size:11px;color:#bac7ad}.crew-components dd{margin:0;font:600 11px/1.5 var(--mono);color:#dfe7ca}
+.crew-components dd[data-damage=critical]{color:#f2a688}.crew-components dd[data-damage=worn]{color:#ead49a}
+.vehicle-crew .crew-passengers button{min-width:100px;min-height:44px}
+.crew-operation .crew-actions button{min-width:68px}
+.vehicle-compass{position:absolute;z-index:8;left:50%;bottom:42px;transform:translateX(-50%);width:310px;max-width:calc(100% - 32px);padding:6px 10px 5px;border:1px solid #a6b49166;border-radius:4px;background:#132119cf;color:#e2ead4;font:11px/1.3 var(--mono);pointer-events:none;box-shadow:0 2px 10px #0003;text-shadow:0 1px 2px #0008}
+.vehicle-compass header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
+.vehicle-compass header strong{color:#eee5c6;font-size:14px}.vehicle-compass header span{font-size:11px;color:#c3d2b7;text-align:right}
+.vehicle-bearing-tape{position:relative;height:24px;overflow:hidden;border-bottom:1px solid #8e9f7855;margin-top:3px}
+.vehicle-bearing-tape:before{content:'';position:absolute;left:calc(50% - 1px);top:0;bottom:0;width:2px;background:#ecdcaa88}
+.vehicle-bearing-tape>span{position:absolute;bottom:2px;transform:translateX(-50%);font:9px/1 var(--mono);color:#b5c5a4}
+.vehicle-bearing-tape>span:before{content:'';display:block;margin:0 auto 4px;width:1px;height:5px;background:#a7b38c}
+.vehicle-bearing-tape>span.major{color:#edf1d4;font-weight:700}
+.vehicle-bearing-tape>i{position:absolute;top:0;transform:translateX(-50%);font-style:normal;font-size:10px;color:#dbeabf}
+.vehicle-bearing-tape>i[data-kind=turret]{color:#efd397}.vehicle-bearing-tape>i[data-kind=ping]{color:#91d2e9}
+.vehicle-bearing-detail{margin:3px 0 0;font:10px/1.35 var(--mono);color:#b7c8ae;text-align:center;white-space:nowrap}
+.vehicle-quick-controls{display:none;gap:4px;margin-top:5px;pointer-events:auto}
+.vehicle-compass button{position:static;min-width:40px;min-height:44px;padding:6px 4px;border:1px solid #a5b58a70;border-radius:4px;background:#1a2c22ed;color:#e6ebd4;font:600 12px/1.2 Arial,sans-serif;flex:1;touch-action:manipulation;pointer-events:auto}
+.vehicle-compass button:disabled{opacity:.4}.vehicle-compass button:focus-visible{outline:2px solid #f4db95;outline-offset:2px}
+.vehicle-compass .vehicle-quick-ping{display:none;width:100%;margin-top:5px}
+.in-menu .vehicle-compass,.map-open .vehicle-compass,.scenario-spectating .vehicle-compass,.gear-open .vehicle-compass,.orders-open .vehicle-compass{display:none!important}
+.touch .vehicle-compass{bottom:max(14px,calc(env(safe-area-inset-bottom) + 10px));width:174px;max-width:calc(100% - 160px);padding:5px 5px 4px}
+.touch .vehicle-compass header strong{font-size:12px}.touch .vehicle-compass header span{font-size:10px}
+.touch .vehicle-bearing-detail{font-size:9px;overflow:hidden}.touch .vehicle-bearing-tape{height:22px}
+.touch .vehicle-quick-controls{display:flex}.touch .vehicle-compass .vehicle-quick-ping{display:block}
+.touch .crew-ammo-choices button{width:auto;min-width:0;min-height:48px;display:flex}
+.touch.vehicle-combined #aimStick,.touch.vehicle-spotter #aimStick{opacity:1}
+.touch.vehicle-passenger #aimStick,.touch.vehicle-passenger #moveStick,.touch.vehicle-spotter #moveStick{opacity:.25}
+.scenario-vehicle-help{grid-column:1/-1;margin:1px 0 0;color:#d6d8bb;font:13px/1.55 Arial,sans-serif}
+.scenario-vehicle-roster{margin-top:12px}.scenario-vehicle-roster summary{cursor:pointer;min-height:44px;align-content:center;color:#e2d4a9;font-size:14px}
+.scenario-vehicle-roster .vehicle-roster-list{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.vehicle-roster-card{padding:10px 11px;border:1px solid #74836a69;border-left:3px solid #8eafc0;background:#14231b9c;border-radius:3px}
+.vehicle-roster-card[data-team=red]{border-left-color:#c0937b}.vehicle-roster-card h4{margin:0 0 5px;font-size:13px;color:#e3e8d4}
+.vehicle-roster-card p{margin:3px 0;font:12px/1.45 Arial,sans-serif;color:#b6c8aa}.vehicle-roster-card p:last-child{color:#c9b9a5}
+@media(max-width:480px){.scenario-vehicle-roster .vehicle-roster-list{grid-template-columns:1fr}.touch .vehicle-compass{width:152px;max-width:calc(100% - 190px)}.touch .vehicle-compass header{gap:3px}.touch .vehicle-compass header span{max-width:70px}.touch .vehicle-bearing-detail{font-size:8px}}
+@media(max-height:520px) and (min-width:600px){.touch .vehicle-compass{bottom:8px;width:210px}.touch .vehicle-bearing-tape{height:17px}.touch .vehicle-bearing-detail{display:none}.touch .vehicle-compass header{font-size:10px}}

@@ -153,7 +153,8 @@ function blockedByForeignWall(world,from,to,buildingId,ignoredCover){
 export function damageStructures(world,destruction,impact,rawOptions={}){
   const options=structuralOptions(rawOptions),result={changed:false,pendingCollapses:[],coverDestroyed:[],damagedBuildings:[]};
   if(!options.enabled||![impact?.x,impact?.y].every(finite))return result;
-  const power=BUILDING_POWER[impact.weapon],coverPower=COVER_POWER[impact.weapon];
+  const scale=finite(impact.powerScale)?clamp(impact.powerScale,0,4):1;
+  const power=BUILDING_POWER[impact.weapon]*scale,coverPower=COVER_POWER[impact.weapon]*scale;
   if(!power&&!coverPower)return result;
   destruction.structural||=createStructuralState();const state=destruction.structural;
   if(!validStructuralState(world,state))return result;

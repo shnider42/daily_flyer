@@ -1,5 +1,6 @@
 // Fictional, deterministic component damage for CHALK's generic tanks. These
 // zones are readable game geometry, not specifications for real vehicles.
+import { getVehicleProfile } from './vehicle-profiles.mjs';
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const schedules = new WeakMap();
@@ -12,8 +13,22 @@ export const TANK_DAMAGE_LIMITS = Object.freeze({ fireSeconds: 8, dryFireSeconds
 const ids = Object.keys(TANK_COMPONENTS);
 const hasRounds = vehicle => (vehicle.ammo?.cannon || 0) > 0 || (vehicle.ammo?.mg || 0) > 0;
 
+function spendVehicleRounds(vehicle, rounds, mg) {
+  vehicle.ammo.cannon = Math.max(0, (vehicle.ammo.cannon || 0) - rounds);
+  vehicle.ammo.mg = Math.max(0, (vehicle.ammo.mg || 0) - mg);
+  const o = vehicle.operation;
+  if (!o) return;
+  let remaining = rounds;
+  for (const key of ['chamberedAmmo', 'loadingAmmo']) if (remaining > 0 && ['AP', 'HE'].includes(o[key])) { o[key] = null; remaining--; }
+  for (const type of ['AP', 'HE']) {
+    const spend = Math.min(remaining, Math.max(0, o.inventory?.[type] || 0));
+    o.inventory[type] -= spend; remaining -= spend;
+  }
+  if (!o.loadingAmmo) { o.loadRemaining = 0; o.loadAction = null; o.reloadAfterUnload = false; }
+}
+
 export function initializeTankDamage(vehicle) {
-  if (vehicle?.kind !== 'tank') return null;
+  if (vehicle?.kind !== 'tank' && !getVehicleProfile(vehicle)) return null;
   if (vehicle.tankDamage?.version === 1) return vehicle.tankDamage;
   const components = Object.fromEntries(ids.map(id => [id, 100]));
   if (vehicle.disabled) components.leftTrack = 0;
@@ -30,15 +45,16 @@ export function tankCapabilities(vehicle) {
   return {
     canMove: alive && !hot && !vehicle.disabled && (!c || c.leftTrack > 0 && c.rightTrack > 0 && c.engine > 0),
     canTraverse: alive && (!c || c.turret > 0),
-    canFireCannon: alive && !hot && (!c || c.gun > 0),
+    canFireCannon: alive && !hot && (!c || c.gun > 0 && (!getVehicleProfile(vehicle) || c.turret > 0)),
     canFireMG: alive && !hot,
     visionScale: !c ? 1 : c.optics <= 0 ? .18 : .4 + .6 * clamp(c.optics / 100, 0, 1),
     engineRunning: alive && (!c || c.engine > 0) && !hot,
+    traverseScale: !c ? 1 : c.turret <= 0 ? 0 : .18 + .82 * clamp(c.turret / 100, 0, 1),
   };
 }
 
 export function tankVisionScale(vehicle, seat) {
-  if (vehicle?.kind !== 'tank') return 1;
+  if (vehicle?.kind !== 'tank' && !getVehicleProfile(vehicle)) return 1;
   const scale = tankCapabilities(vehicle).visionScale;
   return seat === 'driver' ? Math.max(.22, scale) : scale;
 }
@@ -107,6 +123,15 @@ function destroy(state, vehicle, mode, type, details = {}) {
   const d = initializeTankDamage(vehicle), damage = vehicle.hp;
   vehicle.hp = 0; vehicle.wreck = true; vehicle.destroyed = true; vehicle.disabled = true; vehicle.mobility = 0;
   vehicle.speed = 0; vehicle.moving = false; vehicle.active = false; vehicle.engineRunning = false; vehicle.preparing = false;
+  const operation = vehicle.operation;
+  if (operation && (['SMOKE', 'FLARE'].includes(operation.loadingAmmo) ||
+      operation.loadAction === 'unload' && ['SMOKE', 'FLARE'].includes(operation.chamberedAmmo))) {
+    // Utility rounds do not fuel the ammunition blast. An interrupted round
+    // already taken from its reserve is lost with the loader, never refunded
+    // by a wreck snapshot or left running as an impossible reload timer.
+    operation.loadingAmmo = null; operation.loadRemaining = 0; operation.loadAction = null;
+    operation.reloadAfterUnload = false; vehicle.cannonReload = 0;
+  }
   d.destruction = mode; d.destroyedAt = finite(state.time); d.weaponRevision++;
   return event(state, vehicle, type, { destroyed: true, damage: Math.max(1, damage), ...details });
 }
@@ -134,7 +159,8 @@ export function applyTankDamage(state, vehicle, hit, context) {
   const d = initializeTankDamage(vehicle);
   if (!d) return [];
   const events = [], impact = tankImpactZone(vehicle, hit), kind = context.kind;
-  const penetrated = impact.precise && ['rocket', 'cannon', 'demolition'].includes(kind) && context.damage >= 50;
+  const profile = getVehicleProfile(vehicle);
+  const penetrated = impact.precise && (profile && typeof context.penetrated === 'boolean' ? context.penetrated : ['rocket', 'cannon', 'demolition'].includes(kind) && context.damage >= 50);
   const e = event(state, vehicle, 'impact', { x: finite(hit.x, vehicle.x), y: finite(hit.y, vehicle.y),
     localX: impact.localX, localY: impact.localY, angle: finite(hit.angle, Math.atan2(vehicle.y - finite(hit.y, vehicle.y), vehicle.x - finite(hit.x, vehicle.x))),
     zone: impact.zone, penetrated, kind });
@@ -145,6 +171,10 @@ export function applyTankDamage(state, vehicle, hit, context) {
     if (penetrated || external) {
       const multiplier = { leftTrack: .62, rightTrack: .62, engine: .65, turret: .63, gun: .72, optics: 1.1, ammoRack: .42 }[impact.zone];
       d.components[impact.zone] = Math.max(0, d.components[impact.zone] - context.damage * multiplier);
+    }
+    if (profile && context.facing === 'side') {
+      const track = impact.localY < 0 ? 'leftTrack' : 'rightTrack';
+      d.components[track] = Math.max(0, d.components[track] - context.mobilityDamage * 1.8);
     }
   }
   // Existing area-blast mobility damage remains valid, but attaches to one
@@ -157,10 +187,15 @@ export function applyTankDamage(state, vehicle, hit, context) {
     if (component === 'gun' || component === 'turret') d.weaponRevision++;
     events.push(event(state, vehicle, 'component-failed', { component, ...componentPoint(vehicle, component) }));
   }
-  const ammoHit = penetrated && impact.zone === 'ammoRack' && d.components.ammoRack <= 0 && hasRounds(vehicle);
+  // Profiled operations use a reproducible damage roll. Replaying a seed or
+  // receiving a second snapshot never rerolls an already-resolved hit.
+  let roll = Math.imul((state.scenario?.config?.seed || state.seed || 1) ^ vehicle.id, 0x45d9f3b) ^ Math.imul(d.revision, 0x27d4eb2d);
+  roll = ((roll ^ roll >>> 16) >>> 0) / 4294967296;
+  const ammoHit = penetrated && impact.zone === 'ammoRack' && d.components.ammoRack <= 0 && hasRounds(vehicle) &&
+    (!profile || roll < clamp(.4 + finite(hit.caliber, 90) / 300, .45, .9));
   if (ammoHit) {
     const rounds = vehicle.ammo.cannon || 0, mg = vehicle.ammo.mg || 0;
-    vehicle.ammo.cannon = 0; vehicle.ammo.mg = 0;
+    spendVehicleRounds(vehicle, rounds, mg);
     d.fire = 'burned-out';
     delete privateState(vehicle).heatingUntil;
     events.push(destroy(state, vehicle, 'ammo-detonation', 'ammo-detonation', { component: 'ammoRack', ...componentPoint(vehicle, 'ammoRack'),
@@ -169,7 +204,8 @@ export function applyTankDamage(state, vehicle, hit, context) {
     d.fire = 'burned-out';
     delete privateState(vehicle).heatingUntil;
     events.push(destroy(state, vehicle, 'hull', 'hull-destroyed', { sourceId: hit.sourceId }));
-  } else if (penetrated && impact.zone === 'engine' && d.components.engine <= 25 && d.fire === 'none') {
+  } else if (penetrated && impact.zone === 'engine' && d.components.engine <= (profile ? 48 : 25) && d.fire === 'none' &&
+      (!profile || roll < clamp(.38 + (100 - d.components.engine) / 150 + finite(hit.caliber, 90) / 900, .4, .95))) {
     d.fire = 'burning'; d.fireAt = finite(state.time); d.weaponRevision++;
     const pending = privateState(vehicle);
     pending.heatingUntil = finite(state.time) + (hasRounds(vehicle) ? TANK_DAMAGE_LIMITS.fireSeconds : TANK_DAMAGE_LIMITS.dryFireSeconds);
@@ -213,7 +249,7 @@ export function advanceTankDamage(state, vehicle, dt) {
     else {
       const roundsSpent = Math.min(cannon, Math.max(1, Math.ceil(cannon / pending.burstsLeft)));
       const mgSpent = Math.min(mg, Math.max(8, Math.ceil(mg / pending.burstsLeft)));
-      vehicle.ammo.cannon -= roundsSpent; vehicle.ammo.mg -= mgSpent;
+      spendVehicleRounds(vehicle, roundsSpent, mgSpent);
       events.push(event(state, vehicle, 'cookoff-burst', { component: 'ammoRack', ...componentPoint(vehicle, 'ammoRack'),
         blast: { damage: roundsSpent ? 24 + Math.min(18, roundsSpent * 3) : 14, radius: roundsSpent ? 74 : 48 },
         roundsSpent, mgSpent, sourceId: pending.sourceId }));

@@ -1,3 +1,4 @@
+import { getVehicleProfile } from './vehicle-profiles.mjs';
 // Field audio: credited recordings with bounded procedural fallbacks.
 // Source attribution and editing notes are in audio/CREDITS.txt.
 import { buildingAt } from './building-geometry.mjs';
@@ -661,7 +662,7 @@ export class GameAudio {
   _queueEvent(event, player, state, presentationTime) {
     const point = event.type === 'near_pass' ? { ...event, x: event.closestX ?? event.x, y: event.closestY ?? event.y } : event;
     const d = distance({ x: point.x ?? player.x, y: point.y ?? player.y }, player);
-    const hearingRange = event.type === 'tank_damage' ? tankAudioProfile(event)?.range || 0 : acousticHearingRange(event.type, state.world);
+    const hearingRange = event.type === 'tank_damage' ? tankAudioProfile(event)?.range || 0 : event.type === 'vehicle_engine' ? 800 : acousticHearingRange(event.type, state.world);
     if (!Number.isFinite(d) || d > hearingRange) return;
     if (event.type === 'near_pass' && (event.victimId !== player.id || !Number.isFinite(event.speedMps) ||
       !Number.isFinite(event.missDistance) || event.missDistance < 0 || event.missDistance > 100)) return;
@@ -928,6 +929,13 @@ export class GameAudio {
     }
     if (!player) return;
     if (event.type === 'tank_damage') { this._tankDamage(event, player, state); return; }
+    if (event.type === 'vehicle_engine') {
+      const vehicle = state?.vehicles?.find(item => item.id === (event.vehicleId ?? event.actorId));
+      // A known nearby engine already has a continuous loop; heard-only events
+      // add a coarse rumble without constructing or revealing a hidden hull.
+      if (vehicle && (vehicle.team !== 'enemy' || vehicle.visible === true) && distance(vehicle, player) < 650) return;
+      this._tankDamage({ ...event, tankEventType: 'engine-running' }, player, state); return;
+    }
     if (event.type === 'shot') { this._shot(event, player, state); this._combatSpeech(event, player, state); return; }
     if (event.type === 'near_pass') { this._nearPass(event, player, state); this._combatSpeech(event, player, state); return; }
     if (event.type === 'impact') { this._impact(event, player, state); return; }
@@ -1255,7 +1263,17 @@ export class GameAudio {
           gain: gain * s.gain * this.levels.armor, lowpass: Math.min(lowpass, s.lowpass), highpass: name === 'engine' ? 28 : name === 'track' ? 110 : 130,
           pan: s.pan, rate, bus: 'effects' });
       };
-      if (engineRunning(vehicle)) layer('engine', (vehicle.kind === 'tank' ? .13 : .11) + load * .02, vehicle.kind === 'tank' ? 850 : 1100, .76 + load * .3);
+      if (engineRunning(vehicle)) {
+        const profile = getVehicleProfile(vehicle), operation = vehicle.operation;
+        if (profile && operation) {
+          const gearSpeed = profile.forwardSpeed * Math.max(1, Math.abs(operation.gear)) / profile.gears;
+          const rpm = clamp(movement.speed / Math.max(10, gearSpeed), 0, 1);
+          const massPitch = 1.12 - profile.mass / 185, shiftDip = operation.shiftRemaining > 0 ? .82 : 1;
+          const condition = clamp((vehicle.tankDamage?.components?.engine ?? 100) / 100, 0, 1);
+          const uneven = .85 + condition * .15 + (1-condition) * Math.sin(time*21)**2 * .15;
+          layer('engine', (.105 + profile.mass/2000 + rpm*.025) * uneven, 750 + condition*400, (.76 + rpm*.45) * massPitch * shiftDip);
+        } else layer('engine', (vehicle.kind === 'tank' ? .13 : .11) + load * .02, vehicle.kind === 'tank' ? 850 : 1100, .76 + load * .3);
+      }
       if (load > .02) layer('track', .085 * load, 3200, .68 + load * .65);
       if (traverse > .03) layer('turret', .036 * traverse, 1500, .8 + traverse * .25);
     }

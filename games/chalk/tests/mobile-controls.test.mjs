@@ -9,6 +9,10 @@ import {observationBlocksFire} from '../public/squad-roles.mjs';
 import {DesktopWheelZoom} from '../public/desktop-input.mjs';
 import {EquipmentSelection,EquipmentWheelSteps} from '../public/equipment.mjs';
 import {tankCapabilities,initializeTankDamage} from '../public/tank-damage.mjs';
+import {mountedVehicleControls} from '../public/vehicle-console.mjs';
+import {applyVehicleProfile,profileForTeam} from '../public/vehicle-profiles.mjs';
+import {initializeVehicleOperation} from '../public/vehicle-operation.mjs';
+import {getVehicleCrewStatus,requestVehicleAction} from '../public/vehicle-crew.mjs';
 
 // Execute the shipped app listeners and resize cleanup with two separate
 // captured pointers. The fixture supplies geometry, not a second controller.
@@ -21,6 +25,7 @@ const section=(start,end)=>{
 const listeners=section('function updateTouchIntent()','function screenPoint(event)');
 const blockEquipmentFire=section('function blockEquipmentFire()','function clearEquipmentUse()');
 const tankWeaponInput=section('function syncTankWeaponInput(','function controls()');
+const vehicleCommand=section('async function operateVehicleSystem(','function cycleVehicleAmmo(');
 const clear=section('function clearInput()','function startMission(');
 const resize=section('function syncTouchLayout(rect)','function measureSafeInsets()');
 const closeMenus=section('function closeGear()','function syncObjectiveDetails()');
@@ -57,9 +62,9 @@ function fixture(settings={}){
   const squadRosterHome=new Surface();squadRosterHome.appendChild(nodes.squadRoster);
   const heldActions=new Set(),orders=[],savedSettings=[],appliedSettings=[];
   const state={
-    $:id=>nodes[id],canvas:viewport,activeSticks:new Map(),stickVector,touchIntent,touchFireThresholds,tankCapabilities,thumbOrigin,thumbDisplayOrigin,renderDensity,touchControlLayout,squadRosterHome,
+    $:id=>nodes[id],canvas:viewport,activeSticks:new Map(),stickVector,touchIntent,touchFireThresholds,tankCapabilities,mountedVehicleControls,getVehicleCrewStatus,requestVehicleAction,thumbOrigin,thumbDisplayOrigin,renderDensity,touchControlLayout,squadRosterHome,
     touchInput:{moveX:0,moveY:0,aimX:0,aimY:0,aimStrength:0,wasFiring:false,interact:false},
-    pointer:{fire:false,valid:false},keys:new Set(),desktopPointerId:null,interactionPointer:null,civilianRunPointer:null,vehicleWeaponState:null,spectatorUI:null,spectatorWatch:null,
+    pointer:{fire:false,valid:false},keys:new Set(),desktopPointerId:null,interactionPointer:null,civilianRunPointer:null,vehicleWeaponState:null,vehicleSystemPending:false,spectatorUI:null,spectatorWatch:null,
     desktopWheelZoom:new DesktopWheelZoom(),equipmentSelection:new EquipmentSelection(),equipmentWheelSteps:new EquipmentWheelSteps(),scopeWheelSteps:new EquipmentWheelSteps(),equipmentUiKey:'',equipmentFireBlocked:false,equipmentBlockedFireTokens:new Set(),
     touchAim:null,throwAim:null,observing:false,nightVision:false,scopeZoom:2,scopeInputEpoch:0,touchRocketLatched:false,equippedItem:'primary',touch:true,mode:'playing',viewportSize:'',canvasRect:viewport.bounds,
     devicePixelRatio:3,preferences:normalizePreferences(settings),defaults:normalizePreferences({}),
@@ -69,7 +74,7 @@ function fixture(settings={}){
     document:{body:new Surface(),querySelector:selector=>selector==='dialog[open]'&&state.dialogOpen?{}:null,querySelectorAll:selector=>selector==='.stick-knob'?[move.knob,aim.knob]:selector==='.joystick'?[move,aim]:[]},
     getComputedStyle:()=>({paddingLeft:'8px',paddingRight:'8px',paddingBottom:'14px'}),
     renderer:{width:390,height:844,resize(width,height){this.width=width;this.height=height;}},
-    online:()=>false,audio:{unlock(){}},text(id,value){const node=typeof id==='string'?nodes[id]:id;if(node)node.textContent=String(value);},
+    online:()=>false,audio:{unlock(){},click(){}},toast(){},text(id,value){const node=typeof id==='string'?nodes[id]:id;if(node)node.textContent=String(value);},
     flag(node,name,value){node.classList.toggle(name,!!value);},attr(node,name,value){node.setAttribute(name,value);},held:action=>heldActions.has(action),measureSafeInsets(){},enabled:true,
     game:{role:'leader',vehicles:[]},paused:false,showMap:false,placingOrder:false,placingPing:false,storyCardOpen:false,gearOpen:false,dialogOpen:false,
     updateHUD(){},updateStoryUI(){},doOrder:type=>orders.push(type),
@@ -79,7 +84,7 @@ function fixture(settings={}){
   state.canAct=()=>state.enabled;
   state.canFireSidearm=()=>false;state.canMoveCivilian=()=>false;
   state.player=()=>state.testPlayer;
-  vm.runInNewContext(blockEquipmentFire+'\n'+tankWeaponInput+'\n'+clear+'\n'+resize+'\n'+listeners+'\n'+closeMenus+'\n'+menuListeners+'\n'+settingsChange,state);
+  vm.runInNewContext(blockEquipmentFire+'\n'+tankWeaponInput+'\n'+vehicleCommand+'\n'+clear+'\n'+resize+'\n'+listeners+'\n'+closeMenus+'\n'+menuListeners+'\n'+settingsChange,state);
   state.fit();return{state,move,aim,viewport,nodes,heldActions,orders,savedSettings,appliedSettings};
 }
 function neutral(state){assert.equal(state.touchInput.moveX,0);assert.equal(state.touchInput.moveY,0);assert.equal(state.touchInput.aimX,0);assert.equal(state.touchInput.aimY,0);assert.equal(state.touchInput.aimStrength,0);assert.equal(state.touchInput.wasFiring,false);}
@@ -275,6 +280,7 @@ test('a mobile sniper scope keeps deliberate outer-ring firing while binoculars 
 
 test('mounted thumb controls only capture the active station and return to two-stick infantry control after dismount',()=>{
   const {state,move,aim}=fixture();state.testPlayer.vehicleId='apc';state.testPlayer.vehicleSeat='driver';
+  state.game.vehicles=[{id:'apc',kind:'apc'}];
   aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});assert.equal(state.activeSticks.size,0,'driver cannot capture the gunner thumbstick');
   move.emit('pointerdown',{pointerId:1,clientX:60,clientY:760});assert.equal(state.activeSticks.size,1);
   state.clearInput();state.testPlayer.vehicleSeat='gunner';
@@ -283,4 +289,44 @@ test('mounted thumb controls only capture the active station and return to two-s
   state.clearInput();state.testPlayer.vehicleId=null;state.testPlayer.vehicleSeat=null;
   move.emit('pointerdown',{pointerId:1,clientX:60,clientY:760});aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});
   assert.equal(state.activeSticks.size,2);assert.equal(state.touchInput.wasFiring,false,'a new infantry gesture starts neutral');
+});
+
+function mountedFixture(role='apc',difficulty='basic',seat='driver'){
+  const f=fixture(),{state}=f,profile=profileForTeam('blue',role);
+  const vehicle={id:900,x:500,y:500,angle:0,turretAngle:0,hp:profile.maxHp,maxHp:profile.maxHp,crewEnabled:true,crew:{[seat]:1},team:'squad',faction:'blue'};
+  applyVehicleProfile(vehicle,profile.id);initializeVehicleOperation(vehicle,{difficulty});initializeTankDamage(vehicle);
+  Object.assign(state.testPlayer,{id:1,x:500,y:500,alive:true,vehicleId:vehicle.id,vehicleSeat:seat,faction:'blue'});
+  Object.assign(state.game,{status:'playing',seed:42,playerId:1,humanIds:[1],squad:[state.testPlayer],vehicles:[vehicle],world:{width:1000,height:1000,buildings:[],props:[],water:[]}});
+  return {...f,vehicle};
+}
+
+test('Basic combines mobile driving and firing, while a spotter and enclosed passenger retain their own controls',()=>{
+  const {state,move,aim}=mountedFixture();
+  move.emit('pointerdown',{pointerId:1,clientX:60,clientY:760});aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});aimAt(aim,.98);
+  assert.equal(state.activeSticks.size,2);assert.equal(state.touchInput.wasFiring,true);
+  state.clearInput();state.testPlayer.vehicleSeat='spotter';state.game.vehicles[0].crew={spotter:1};state.game.vehicles[0].operation.difficulty='hardcore';
+  move.emit('pointerdown',{pointerId:1,clientX:60,clientY:760});aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});aimAt(aim,.98);
+  assert.equal(state.activeSticks.size,1);assert.equal(state.touchInput.wasFiring,false);
+  assert.equal(state.updateTouchIntent().aiming,true);
+  state.clearInput();state.testPlayer.vehicleSeat='passenger1';state.game.vehicles[0].crew={passenger1:1};
+  move.emit('pointerdown',{pointerId:1,clientX:60,clientY:760});aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});
+  assert.equal(state.activeSticks.size,0);
+});
+
+test('profiled APC cannon repair consumes a held mobile trigger until a physical inward gesture',()=>{
+  const {state,vehicle,aim}=mountedFixture('apc','hardcore','gunner');
+  aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});aimAt(aim,1);assert.equal(state.touchInput.wasFiring,true);
+  vehicle.tankDamage.components.gun=0;vehicle.tankDamage.weaponRevision++;assert.equal(state.updateTouchIntent().firing,false);
+  vehicle.tankDamage.components.gun=100;vehicle.tankDamage.weaponRevision++;assert.equal(state.updateTouchIntent().firing,false);
+  aimAt(aim,.4);aimAt(aim,1);assert.equal(state.touchInput.wasFiring,true);
+});
+
+test('changing ammunition consumes a captured thumb without discarding steering or requiring a station change',async()=>{
+  const {state,vehicle,move,aim}=mountedFixture('apc','basic','driver');
+  move.emit('pointerdown',{pointerId:1,clientX:60,clientY:760});move.emit('pointermove',{pointerId:1,clientX:60,clientY:720});
+  aim.emit('pointerdown',{pointerId:2,clientX:320,clientY:760});aimAt(aim,1);assert.equal(state.touchInput.wasFiring,true);
+  await state.operateVehicleSystem('ammo',{ammoType:'HE'});
+  assert.equal(vehicle.operation.selectedAmmo,'HE');assert.equal(state.updateTouchIntent().firing,false);assert.ok(state.touchInput.moveY<0);
+  aimAt(aim,1);assert.equal(state.touchInput.wasFiring,false);
+  aimAt(aim,.4);aimAt(aim,1);assert.equal(state.touchInput.wasFiring,true);
 });
