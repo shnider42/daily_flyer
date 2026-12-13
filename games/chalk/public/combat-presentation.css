@@ -1,0 +1,131 @@
+/* One opacity layer per independent control surface. Keep dialogs and the
+   recovery toggle readable, and never shrink a touch hit target. */
+body.combat-presentation-active #hud,
+body.combat-presentation-active #touchControls,
+body.combat-presentation-active .toast,
+body.combat-presentation-active .civilian-observer-hud,
+body.combat-presentation-active .civilian-controls {
+  opacity: var(--combat-hud-opacity, 1);
+}
+
+/* Clean viewing removes controls from keyboard / pointer navigation as well
+   as sight. Dialogs remain operable when explicitly opened with Escape. */
+body.spectator-clean-view #hud,
+body.spectator-clean-view #touchControls,
+body.spectator-clean-view .scenario-spectator,
+body.spectator-clean-view .spectator-roster,
+body.spectator-clean-view .civilian-observer-hud,
+body.spectator-clean-view .civilian-controls,
+body.spectator-clean-view #observerMenu,
+body.spectator-clean-view .toast {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.spectator-clean-view #hud *,
+body.spectator-clean-view #touchControls *,
+body.spectator-clean-view .scenario-spectator *,
+body.spectator-clean-view .spectator-roster *,
+body.spectator-clean-view .civilian-controls * {
+  pointer-events: none !important;
+}
+
+body.civilian-observing #hud,
+body.civilian-observing #touchControls { display: none !important; }
+.civilian-controls { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.civilian-controls[hidden] { display: none !important; }
+.civilian-controls .joystick { pointer-events: auto; }
+body:not(.touch) #civilianMoveStick { display: none; }
+.touch #civilianMoveStick {
+  left: max(8px, env(safe-area-inset-left));
+  right: auto;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: 120px;
+  height: 140px;
+}
+.touch #civilianMoveStick .stick-base {
+  --stick-size: 96px;
+  width: 96px;
+  height: 96px;
+  left: 50%;
+  top: 50%;
+}
+.touch #civilianMoveStick .stick-knob {
+  width: 40px;
+  height: 40px;
+  left: calc(50% - 20px);
+  top: calc(50% - 20px);
+}
+#civilianRun {
+  position: absolute;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(22px, calc(env(safe-area-inset-bottom) + 14px));
+  min-width: 68px;
+  min-height: 68px;
+  padding: 10px;
+  border: 1px solid #bdccb198;
+  border-radius: 50%;
+  background: #15271eb3;
+  color: #e4ead8;
+  font: 600 12px/1.3 Arial, sans-serif;
+  touch-action: none;
+  user-select: none;
+  pointer-events: auto;
+}
+#civilianRun[aria-pressed="true"], #civilianRun.active { background: #607952aa; border-color: #deebc4; }
+#civilianRun:focus-visible, #observerMenu:focus-visible { outline: 3px solid #f0d286; outline-offset: 3px; }
+#observerMenu {
+  position: absolute;
+  z-index: 19;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #9aa98c;
+  border-radius: 6px;
+  background: #17231fe8;
+  color: #e5e9d8;
+  font: 600 12px/1.2 Arial, sans-serif;
+  touch-action: manipulation;
+}
+#observerMenu[hidden] { display: none !important; }
+body.civilian-observing:not(.spectator-clean-view) .spectator-ui-toggle {
+  top: max(8px, env(safe-area-inset-top));
+  bottom: auto;
+  right: max(60px, calc(env(safe-area-inset-right) + 52px));
+}
+
+.spectator-ui-toggle {
+  position: absolute;
+  z-index: 19;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #e5e9d8;
+  border: 1px solid #9aa98c;
+  border-radius: 6px;
+  background: #17231fe8;
+  box-shadow: 0 1px 6px #0005;
+  font: 600 11px/1.2 Arial, sans-serif;
+  touch-action: manipulation;
+  pointer-events: auto;
+  opacity: 1;
+}
+.spectator-ui-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.spectator-ui-toggle:focus-visible { outline: 3px solid #f0d286; outline-offset: 3px; }
+.spectator-ui-toggle:hover { background: #304338; }
+.spectator-ui-toggle[hidden] { display: none !important; }
+body:not(.spectator-clean-view) .spectator-ui-toggle {
+  top: auto;
+  bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spectator-ui-toggle { transition: none; }
+}

@@ -52,6 +52,7 @@ export class ScenarioBuilder {
       <div class="scenario-starter"><label class="scenario-field" for="scenarioPreset"><span>Start with a preset</span><select id="scenarioPreset"><option value="">Custom operation</option>${presets.map((p,i)=>`<option value="${i}">${escape(p.label||p.name||p.title||p.id)}</option>`).join('')}</select></label><button type="button" id="scenarioSurprise" class="scenario-button">Surprise me</button></div>
       <fieldset><legend>Battle & teams</legend><div class="scenario-grid">
       ${select('playMode','Who is playing?',{solo:'Solo with computer teammates',coop:'Online co-op · up to 4 people',versus:'Online teams · up to 4v4',spectate:'Computers only · watch the battle'})}
+      ${select('observerMode','Observer perspective',{free:'Free camera · see the whole battle',civilian:'Civilian · survive in the battle'},'Civilian: movement and Run only, personal sight and hearing. If you die, the battle continues in free-camera mode. This is a local computers-only experience.')}
       ${select('gameType','Game type',MODES)}
       ${select('team','Your team',{blue:'Blue team',red:'Red team'})}
       ${slider('humansPerTeam','Human seats per team',1,4,1,'Each team has four playable soldiers. Open positions can be controlled by the computer.')}
@@ -149,6 +150,7 @@ export class ScenarioBuilder {
     const disable=(id,value)=>{$(`sc-${id}`).disabled=!!value;$(`sc-${id}`).closest('label').classList.toggle('unavailable',!!value);};
     disable('humansPerTeam',!['coop','versus'].includes(this.config.playMode));
     disable('team',this.config.playMode==='spectate');
+    disable('observerMode',this.config.playMode!=='spectate');
     disable('aiFill',this.config.playMode==='spectate');
     disable('civilianCount',!this.config.civilians);
     disable('vehicleCount',!this.config.vehicles);disable('vehicleType',!this.config.vehicles);
@@ -158,7 +160,7 @@ export class ScenarioBuilder {
     disable('reinforcementLimit',!this.config.reinforcements);
     disable('scoreLimit',this.config.gameType!=='sectors');
     $('scenarioGoalHelp').textContent=`${GOALS[this.config.gameType]} A team also loses when none of its playable soldiers can return to the fight.${this.config.gameType==='demolition'?' Destruction and collapse stay enabled for this objective.':this.config.gameType==='survival'?' Survival requires a timer of at least one minute.':''}`;
-    $('scenarioDeploy').textContent={solo:'DEPLOY SOLO',coop:'CREATE CO-OP ROOM',versus:'CREATE TEAM ROOM',spectate:'WATCH BATTLE'}[this.config.playMode];
+    $('scenarioDeploy').textContent=this.config.playMode==='spectate'&&this.config.observerMode==='civilian'?'ENTER AS CIVILIAN':{solo:'DEPLOY SOLO',coop:'CREATE CO-OP ROOM',versus:'CREATE TEAM ROOM',spectate:'WATCH BATTLE'}[this.config.playMode];
     $('scenarioSizeNote').hidden=this.config.mapSize<3400&&this.config.alliedSquads+this.config.enemySquads<5;
     if(this.frame!==null)cancelAnimationFrame(this.frame);
     this.frame=requestAnimationFrame(()=>{this.frame=null;this.preview();});
@@ -185,6 +187,7 @@ export class ScenarioBuilder {
       const summary=this.generated.summary;
       if(summary)$('scenarioPreviewSummary').textContent=`${summary.goal} Win: ${summary.victory} Defeat: ${summary.defeat} A team with no recoverable playable soldier also loses.`;
       const rules=[['Play',this.config.playMode==='spectate'?'All computers':this.config.playMode==='versus'?`Up to ${this.config.humansPerTeam}v${this.config.humansPerTeam}`:this.config.playMode==='coop'?`Up to ${this.config.humansPerTeam} together`:'Solo'],['Time',this.config.timeLimit?`${Math.round(this.config.timeLimit/60)} minutes`:'No time limit'],['Light',LIGHT[this.config.timeOfDay]],['AI support',`${this.config.alliedSquads} Blue / ${this.config.enemySquads} Red squads`],['Lives',this.config.tickets?`${this.config.tickets} replacements / team`:'One life per soldier'],['Destruction',!this.config.destruction?'Off':this.config.buildingCollapse?'Breaching + collapse':'Breaching'],['Map seed',this.config.mapSeed],['Orders seed',this.config.seed]];
+      if(this.config.playMode==='spectate')rules.splice(1,0,['Observer',this.config.observerMode==='civilian'?'Civilian · personal sight and hearing':'Free camera · whole battlefield']);
       $('scenarioPreviewRules').innerHTML=rules.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('');
     }catch(error){this.message(`This setup could not be generated: ${error.message}`);}
   }

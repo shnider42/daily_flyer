@@ -17,12 +17,15 @@ import { initializeOperations, updateOperations, operationWork, missionInteracti
 import { initializeEncounters, updateEncounters } from './encounters.mjs';
 import { HAND_GRENADES, flashIntensity, flashExposure, applyFlashStatus } from './hand-grenades.mjs';
 import { initializeIndependentSquads, updateIndependentOrders, moveOnAssignment, tryFieldGrenade } from './independent-squads.mjs';
-import { beginFieldSupport, fieldSupportStatus, advanceFieldCasualties, treatFieldCasualty, fieldAidSafe, FIELD_AID } from './field-support.mjs';
+import { beginFieldSupport, fieldSupportStatus, advanceFieldCasualties, treatFieldCasualty, fieldAidSafe, fieldCasualtyNeedsAid, knownFieldThreats, FIELD_AID } from './field-support.mjs';
 import { buildMissionLayout } from './mission-layouts.mjs';
 import { initializeArmoredVehicles, updateArmoredVehicles, damageVehicle, repairVehicle, vehicleRepairTarget, segmentVehicleEntry, pointBlockedByVehicle, vehiclesBlockLine, convoyVehicles, convoyLead, issueArmorOrder, moveVehicleToward } from './armored-vehicles.mjs';
 import { updateHostileShouts } from './hostile-shouts.mjs';
 import { requestVehicleAction as transitionVehicleCrew, vehicleForActor, syncVehicleCrew, applyVehicleCrewDamage, requestCrewRegroup, updateCrewRegroup, crewBoardTarget, updateTankCrewSafety } from './vehicle-crew.mjs';
 import { TANK_COMPONENTS } from './tank-damage.mjs';
+import { CASUALTY_RULES, casualtyEquipment, recordCasualtyInjury, advanceCasualtyBleeding, bleedRemaining, bleedFraction,
+  finishCasualtyTreatment, canBeEvacuated, canUseDownedSidearm, spendDownedSidearmRound, beginCasualtyDrag, stopCasualtyDrag,
+  releaseCasualtyLinks, moveCasualtyPair } from './casualties.mjs';
 export { MISSIONS, getNextCampaignMission } from './mission-definitions.mjs';
 
 export const DIFFICULTIES = { story:{enemyDamage:7,enemyHp:54,maxEnemies:13,spawnDelay:17,playerHp:140}, standard:{enemyDamage:10,enemyHp:72,maxEnemies:19,spawnDelay:18,playerHp:120}, veteran:{enemyDamage:15,enemyHp:92,maxEnemies:23,spawnDelay:14,playerHp:100} };
@@ -33,6 +36,7 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const sq=(x)=>x*x;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const finite=(n,f=0)=>Number.isFinite(n)?n:f;
+const casualtyRoster=s=>[...s.squad,...(s.allies||[]),...s.enemies,...s.civilians,...s.survivors];
 function random(s){s.rngState=(Math.imul(s.rngState,1664525)+1013904223)>>>0;return s.rngState/4294967296;}
 function range(s,a,b){return a+(b-a)*random(s);}
 function radio(s,speaker,text){const who=s.squad.find(a=>a.name.toUpperCase()===speaker);s.radio.push({id:++s.nextId,time:s.time,speaker,text,...(who?{actorId:who.id,x:who.x,y:who.y}:{})});if(s.radio.length>10)s.radio.shift();}
@@ -143,6 +147,7 @@ function updateEnvironmentDamage(s){
     soundEvent(s,'explosion',{id:collapse.sourceId,x,y,team:collapse.sourceTeam},{weapon:'tank-cannon',radius:Math.max(collapse.w,collapse.h)*.6,sourceTime:collapse.at,collapse:true,buildingId:collapse.buildingId});
   }
   for(const a of result.killed){
+    releaseCasualtyLinks(a,casualtyRoster(s));
     if(a.team==='civilian'){
       a.harmed=true;
       if(!a.chalkHarmed&&s.squad.some(soldier=>soldier.id===a.deathSourceId)){a.chalkHarmed=true;s.stats.civilianHarm++;}
@@ -208,6 +213,9 @@ export function findPath(s,from,to){
 }
 function move(s,a,dx,dy){
   if(a.vehicleId!=null)return;
+  if(a.draggingId!=null){const dragged=casualtyRoster(s).find(b=>b.id===a.draggingId);
+    if(dragged&&moveCasualtyPair(a,dragged,dx*CASUALTY_RULES.dragSpeed,dy*CASUALTY_RULES.dragSpeed,{free:(p,body)=>free(s,p.x,p.y,body.radius||13)&&!pointBlockedByVehicle(s,p.x,p.y,body.radius||13),clear:(p,q)=>hasLineOfSight(s,p,q)}))return;
+    stopCasualtyDrag(a,casualtyRoster(s));}
   const r=a.radius||13;const nx=clamp(a.x+dx,r,worldWidth(s)-r),ny=clamp(a.y+dy,r,worldHeight(s)-r);
   if(free(s,nx,a.y,r)&&!pointBlockedByVehicle(s,nx,a.y,r))a.x=nx;
   if(free(s,a.x,ny,r)&&!pointBlockedByVehicle(s,a.x,ny,r))a.y=ny;
@@ -480,7 +488,7 @@ function navigate(s,a,target,speed,dt,stop=12){
   if(stop>6&&!buildingAt(s.world,target)&&(s.world.buildings||[]).some(b=>b.enterable&&rectContains(b,a.x,a.y,radius+1)))stop=6;
   return finalDistance<=stop&&walkLine(s,a,target,radius);
 }
-function actor(s,team,name,kind,x,y,extra={}){return{id:++s.nextId,team,name,kind,x,y,angle:-Math.PI/2,hp:100,maxHp:100,alive:true,downed:false,radius:13,cooldown:range(s,.1,.8),suppression:0,reloadTimer:0,ammo:30,magSize:30,reserve:180,path:[],pathTimer:0,reviveProgress:0,bleed:0,visible:team!=='enemy',...extra};}
+function actor(s,team,name,kind,x,y,extra={}){return{id:++s.nextId,team,name,kind,x,y,angle:-Math.PI/2,hp:100,maxHp:100,alive:true,downed:false,radius:13,cooldown:range(s,.1,.8),suppression:0,reloadTimer:0,ammo:30,magSize:30,reserve:180,path:[],pathTimer:0,reviveProgress:0,...casualtyEquipment({team,kind},{bleedDuration:team==='allied'?FIELD_AID.bleedDuration:CASUALTY_RULES.campaignBleedDuration}),visible:team!=='enemy',...extra};}
 export function createGame({mission=0,role='leader',difficulty='standard',seed=19931003,campaign=null,squadRoles}={}){
   const missionIndex=clamp(Math.floor(finite(mission)),0,MISSIONS.length-1);if(!DIFFICULTIES[difficulty])difficulty='standard';role=role==='member'?'member':'leader';
   const s={missionIndex,mission:MISSIONS[missionIndex],role,difficulty,seed,rngState:(seed>>>0)||1,time:0,status:'playing',endReason:'',nextId:0,world:null,squad:[],enemies:[],civilians:[],survivors:[],vehicles:[],bullets:[],grenades:[],effects:[],soundEvents:[],smokes:[],bodies:[],bloodstains:[],objective:null,stageIndex:0,stageCount:0,progress:0,radio:[],stats:{shots:0,hits:0,squadDowns:0,rescued:0,civilianHarm:0,objectives:0,elapsed:0},order:{type:'follow',x:200,y:1720,label:'Regroup on you'},leaderOrder:'Move to the first rally point',playerId:null,waitUntil:0,spawnTimer:16,visibilityTimer:0,aidTimer:0,maxEnemies:DIFFICULTIES[difficulty].maxEnemies,convoyIndex:0,convoyClear:0,convoyCleared:[],lastLeaderState:'',lastCommand:-20,lastSniperAt:-100,lastFearAt:-100,phaseTime:0};
@@ -726,9 +734,9 @@ function updateObjective(s){
     if(carrier?.vehicleId!=null)detail=`${carrier.name} has ${item?.label?.toLowerCase()||'the item'} aboard · ${carrier.name} must dismount to deliver it`;
   }else if(kind==='hold'){
     detail=`${p.holdLabel||'Cover loading'} · ${Math.ceil(Math.max(0,p.duration-s.phaseTime))} sec`;
-    if(s.stageIndex===s.stages.length-1){const living=s.squad.filter(a=>a.alive),present=living.filter(a=>!a.downed&&distance(a,p)<p.radius).length;detail+=` · Squad ${present}/${living.length}`;}
+    if(s.stageIndex===s.stages.length-1){const living=s.squad.filter(a=>a.alive),present=living.filter(a=>canBeEvacuated(a)&&distance(a,p)<p.radius).length;detail+=` · Squad ${present}/${living.length}`;}
   }else if(kind==='extract'||kind==='escort'){
-    const living=s.squad.filter(a=>a.alive),inZone=living.filter(a=>!a.downed&&distance(a,p)<p.radius).length,crew=s.survivors.filter(a=>a.alive&&a.stabilized&&!a.missionWait),crewIn=crew.filter(a=>distance(a,p)<p.radius).length;
+    const living=s.squad.filter(a=>a.alive),inZone=living.filter(a=>canBeEvacuated(a)&&distance(a,p)<p.radius).length,crew=s.survivors.filter(a=>a.alive&&a.stabilized&&!a.missionWait),crewIn=crew.filter(a=>canBeEvacuated(a)&&distance(a,p)<p.radius).length;
     detail=`Squad ${inZone}/${living.length}${crew.length?` · People ${crewIn}/${crew.length}`:''}`;
     if(p.requiresTransmission&&!s.operation?.transmission?.complete)detail+=` · Report ${Math.ceil(s.operation?.transmission?.remaining||0)} sec`;
   }else detail=s.phaseTime>0?'Account for the chalk':'Bring the chalk to this street';
@@ -823,7 +831,7 @@ export function combatLOS(s,a,b){
 function targetFor(s,a,targets,maxRange){
   let best=null,bestDist=maxRange;for(const t of targets){if(!t.alive||t.downed||t.vehicleId!=null)continue;const d=distance(a,t);if(d<bestDist&&combatLOS(s,a,t)){best=t;bestDist=d;}}return best;
 }
-function tryReload(s,a){if(a.reloadTimer<=0&&a.ammo<a.magSize&&a.reserve>0){a.reloadTimer=a.team==='enemy'?enemyProfile(a).reload:roleProfile(a).reloadDuration;soundEvent(s,'reload_start',a);}}
+function tryReload(s,a){if(!a.downed&&a.draggingId==null&&a.reloadTimer<=0&&a.ammo<a.magSize&&a.reserve>0){a.reloadTimer=a.team==='enemy'?enemyProfile(a).reload:roleProfile(a).reloadDuration;soundEvent(s,'reload_start',a);}}
 export function squadShotSpread(a,isPlayer=false){
   const loadout=roleProfile(a);
   const scoped=a.observing&&loadout.observationMode==='scope';
@@ -840,6 +848,8 @@ function settleScope(a,dt,previousAngle,zoomChanged=false){
   a.scopeStability=clamp(Math.min(ceiling,finite(a.scopeStability)+dt/.85),0,1);
 }
 function shoot(s,a,angle,isPlayer=false,sourceTime=s.time){
+  if(a.downed)return shootDownedSidearm(s,a,angle,isPlayer,sourceTime);
+  if(a.draggingId!=null)return;
   if(a.downed||!a.alive||a.observing&&observationBlocksFire(a)||a.cooldown>0||a.reloadTimer>0)return;
   const dazzle=flashIntensity(a,s.time);if(!isPlayer&&dazzle>.25)return;
   if(a.ammo<=0){tryReload(s,a);return;}
@@ -864,6 +874,16 @@ function shoot(s,a,angle,isPlayer=false,sourceTime=s.time){
     speedMps:ballistics.speedMps,rangeRemaining:shotRange,firedAt:sourceTime,originX:x,originY:y,travelled:0,nearPassIds:[]});
   effect(s,'muzzle',x,y,.075,shotAngle,metadata);soundEvent(s,'shot',a,{x,y,sourceTime,sourceActorId:a.id,speedMps:ballistics.speedMps,angle:shotAngle});s.lastShot=s.time;if(isPlayer)s.stats.shots++;
   if(a.team==='squad'&&roleProfile(a).observationMode==='scope')a.scopeStability=Math.max(0,finite(a.scopeStability)-.65);
+}
+function shootDownedSidearm(s,a,angle,isPlayer=false,sourceTime=s.time){
+  if(flashIntensity(a,s.time)>.25||!spendDownedSidearmRound(a))return false;
+  const spread=.065+bleedFraction(a)*.12,shotAngle=angle+range(s,-spread,spread),speed=1400,shotRange=CASUALTY_RULES.sidearmRange;
+  s.bullets.push({id:++s.nextId,x:a.x,y:a.y,px:a.x,py:a.y,vx:Math.cos(shotAngle)*speed,vy:Math.sin(shotAngle)*speed,
+    team:a.team,owner:a.id,weapon:'pistol',damage:CASUALTY_RULES.sidearmDamage,ttl:shotRange/speed,rangeRemaining:shotRange,
+    speedMps:speed/WORLD_UNITS_PER_METRE,firedAt:sourceTime,originX:a.x,originY:a.y,travelled:0,nearPassIds:[]});
+  effect(s,'muzzle',a.x,a.y,.06,shotAngle,{team:a.team,actorId:a.id,weapon:'pistol'});
+  soundEvent(s,'shot',a,{weapon:'pistol',angle:shotAngle,sourceTime,sourceActorId:a.id,speedMps:speed/WORLD_UNITS_PER_METRE});
+  if(isPlayer)s.stats.shots++;return true;
 }
 function throwAim(a,input,type,reach){
   const point=input.throwTargets?.[type];
@@ -948,9 +968,9 @@ function explodeGrenade(s,g,sourceTime=s.time){
   const radius=weapon==='frag'?HAND_GRENADES.frag.radius:weapon==='tank-cannon'?(g.radius||112):weapon==='rocket'?(g.radius||72):76;
   const visual=effect(s,'explosion',g.x,g.y,.6,0,{radius,team:g.team,actorId:g.owner,weapon});
   for(const a of [...s.enemies,...s.squad,...(s.allies||[]),...s.civilians,...s.survivors]){
-    if(!a.alive||a.downed||a.vehicleId!=null)continue;
+    if(!a.alive||a.vehicleId!=null)continue;
     const d=distance(a,g);if(d>=radius||!hasLineOfSight(s,g,a))continue;
-    damage(s,a,Math.round((weapon==='frag'?96:weapon==='tank-cannon'?(g.damage||145):weapon==='rocket'?(g.damage||90):74)*(1-d/radius)+14),g.owner,'blast',Math.atan2(a.y-g.y,a.x-g.x),sourceTime);
+    damage(s,a,Math.round((weapon==='frag'?96:weapon==='tank-cannon'?(g.damage||145):weapon==='rocket'?(g.damage||90):74)*(1-d/radius)+14),g.owner,'blast',Math.atan2(a.y-g.y,a.x-g.x),sourceTime,weapon);
   }
   for(const vehicle of s.vehicles){
     const d=distance(vehicle,g);if(d>=radius+(vehicle.hullLength||vehicle.w||60)/2||!hasLineOfSight(s,g,vehicle))continue;
@@ -1005,8 +1025,15 @@ function safeShot(s,a,t){
   const dx=t.x-a.x,dy=t.y-a.y,len2=dx*dx+dy*dy,spread=squadShotSpread(a)+flashIntensity(a,s.time)*.13;
   return !s.civilians.some(c=>{if(!c.alive||c.downed)return false;const f=((c.x-a.x)*dx+(c.y-a.y)*dy)/len2;if(f<=0||f>=1)return false;return Math.hypot(c.x-a.x-f*dx,c.y-a.y-f*dy)<24+f*Math.sqrt(len2)*spread;});
 }
-function damage(s,a,amount,source,cause='bullet',angle,sourceTime=s.time){
-  if(!a.alive||a.downed||!Number.isFinite(amount)||amount<=0)return;
+function damage(s,a,amount,source,cause='bullet',angle,sourceTime=s.time,weapon=''){
+  if(!a.alive||!Number.isFinite(amount)||amount<=0)return;
+  if(a.downed){
+    if(cause==='blast')recordCasualtyInjury(a,{cause,damage:amount,weapon,time:sourceTime,angle,bleedDuration:a.bleedDuration});
+    if(a.injury?.stabilized)a.injury={...a.injury,stabilized:false};a.bleed=(a.bleed||0)+amount*.22;
+    if(cause!=='bullet'||amount>=30||bleedRemaining(a,CASUALTY_RULES.campaignBleedDuration)<=0){a.alive=false;a.deathTime=s.time;releaseCasualtyLinks(a,casualtyRoster(s));
+      if(!s.coop&&a.id===s.playerId){const replacement=s.squad.find(other=>other.alive&&!other.downed);if(replacement)selectSquadMember(s,replacement.id);}}
+    recordBloodHit(s,a,{cause,damage:amount,sourceId:source,angle});return;
+  }
   // Infantry armor reduces bullets only; blasts remain dangerous. Record the
   // actual health lost below so hit sounds, blood and snapshots agree.
   if(a.team==='squad'&&cause==='bullet')amount*=roleProfile(a).bulletDamageScale;
@@ -1021,6 +1048,8 @@ function damage(s,a,amount,source,cause='bullet',angle,sourceTime=s.time){
   }
   if((s.coop?s.humanIds.includes(source):source===s.playerId)&&a.team==='enemy')s.stats.hits++;
   if(a.hp<=0){
+    recordCasualtyInjury(a,{cause,damage:amount,weapon,time:sourceTime,angle,bleedDuration:a.team==='allied'?FIELD_AID.bleedDuration:CASUALTY_RULES.campaignBleedDuration});
+    releaseCasualtyLinks(a,casualtyRoster(s));
     a.downed=true;a.bleed=0;a.reviveProgress=0;a.path=[];
     if(a.team==='squad'){s.stats.squadDowns++;radio(s,a.name.toUpperCase(),`${a.name} down. Need help here.`);}
     else if(a.team==='enemy'){a.alive=false;a.deathTime=s.time;}
@@ -1072,7 +1101,7 @@ function updateBullets(s,dt,frameStart=s.time-dt){
     for(const wall of getSolidWalls(s.world)){const entry=segmentRectEntry(origin,end,wall);if(entry<hitTime){hitTime=entry;hitWall=wall;}}
     const targets=b.weapon==='rocket'?[...s.squad,...(s.allies||[]),...s.survivors,...s.enemies,...s.civilians].filter(a=>a.id!==b.owner):b.team==='enemy'?[...s.squad,...(s.allies||[]),...s.survivors]:[...s.enemies,...s.civilians];
     for(const a of targets){
-      if(!a.alive||a.downed||a.vehicleId!=null)continue;
+      if(!a.alive||a.vehicleId!=null)continue;
       const t=segmentActorEntry(origin,end,a,a.radius+2);
       if(t<hitTime){hitTime=t;hitActor=a;hitWall=null;}
     }
@@ -1118,9 +1147,9 @@ function tankSecondaryBlast(s,vehicle,event){
   const blast=event.blast;if(!(blast?.radius>0)||!(blast.damage>0))return;
   const origin={x:vehicle.x,y:vehicle.y},source=event.sourceId??vehicle.id;
   for(const a of [...s.enemies,...s.squad,...(s.allies||[]),...s.civilians,...s.survivors]){
-    if(!a.alive||a.downed||a.evacuated||a.vehicleId!=null)continue;
+    if(!a.alive||a.evacuated||a.vehicleId!=null)continue;
     const d=distance(a,origin);if(d>=blast.radius||!hasLineOfSight(s,origin,a))continue;
-    damage(s,a,Math.round(blast.damage*(1-d/blast.radius)),source,'blast',Math.atan2(a.y-origin.y,a.x-origin.x),event.at);
+    damage(s,a,Math.round(blast.damage*(1-d/blast.radius)),source,'blast',Math.atan2(a.y-origin.y,a.x-origin.x),event.at,'tank-cannon');
   }
   for(const other of s.vehicles){
     if(other===vehicle||other.wreck||!hasLineOfSight(s,origin,other))continue;
@@ -1174,8 +1203,10 @@ function fireVehicle(s,vehicle,target,shot,sourceTime=s.time){
   effect(s,'muzzle',shot.x,shot.y,shot.blastRadius ? .16 : .09,shot.angle,{actorId:vehicle.id,team:vehicle.team,weapon:shot.weapon});
 }
 function revive(s,target,helper,dt){
+  if(target.draggedById!=null||target.injury?.stabilized)return false;
   if(target.team==='allied')return treatFieldCasualty(s,target,helper,dt,fieldHooks);
-  target.reviveProgress+=dt*4/roleProfile(helper).reviveDuration;if(target.reviveProgress>=4){target.downed=false;target.hp=Math.round(target.maxHp*.65);target.bleed=0;target.reviveProgress=0;target.suppression=0;radio(s,helper.name.toUpperCase(),`${target.name} is back up. Stay close.`);effect(s,'heal',target.x,target.y,1);}
+  if(target.injury?.amputated&&helper.medkits<=0)return false;
+  target.reviveProgress+=dt*4/roleProfile(helper).reviveDuration;if(target.reviveProgress>=4){if(target.injury?.amputated)helper.medkits--;finishCasualtyTreatment(target,{healthFraction:.65});radio(s,helper.name.toUpperCase(),target.downed?`${target.name} stabilized. Move them behind cover.`:`${target.name} is back up. Stay close.`);effect(s,'heal',target.x,target.y,1);}
 }
 const convoyEscortSides=new WeakMap();
 const reconApproaches=new WeakMap();
@@ -1278,9 +1309,19 @@ function updateSquad(s,inputs,dt,frameStart=s.time-dt){
   const aidTarget=s.squad.find(a=>a.id===s.helpTargetId&&a.alive&&!a.downed)||pl;
   for(const a of s.squad){
     if(!a.alive)continue;
-    if(a.downed){a.observing=false;a.nightVision=false;a.scopeStability=0;a.bleed+=dt;if(a.bleed>85){a.alive=false;radio(s,'RADIO',`${a.name} could not be recovered in time.`);if(!s.coop&&a.id===s.playerId){const replacement=s.squad.find(other=>other.alive&&!other.downed);if(replacement)selectSquadMember(s,replacement.id);}}continue;}
+    if(a.downed){
+      a.observing=false;a.nightVision=false;a.scopeStability=0;
+      if(advanceCasualtyBleeding(a,dt,CASUALTY_RULES.campaignBleedDuration)){a.alive=false;a.deathTime=s.time;releaseCasualtyLinks(a,casualtyRoster(s));radio(s,'RADIO',`${a.name} could not be recovered in time.`);if(!s.coop&&a.id===s.playerId){const replacement=s.squad.find(other=>other.alive&&!other.downed);if(replacement)selectSquadMember(s,replacement.id);}}
+      else if(canUseDownedSidearm(a)){
+        const input=controlled(s,a)?inputFor(s,a,inputs):null;
+        if(input&&Number.isFinite(input.aimX)&&Number.isFinite(input.aimY))a.angle=Math.atan2(input.aimY-a.y,input.aimX-a.x);
+        if(input?.fire)shootDownedSidearm(s,a,a.angle,true,frameStart);
+        if(!controlled(s,a)){const target=targetFor(s,a,s.enemies,CASUALTY_RULES.sidearmRange);if(target&&safeShot(s,a,target)){a.angle=Math.atan2(target.y-a.y,target.x-a.x);shootDownedSidearm(s,a,a.angle,false,frameStart);}}
+      }
+      continue;
+    }
     a.target=null;
-    if(vehicleForActor(s,a)){a.moving=false;a.observing=false;a.nightVision=false;a.bandageProgress=0;continue;}
+    if(vehicleForActor(s,a)){if(a.draggingId!=null)stopCasualtyDrag(a,casualtyRoster(s));a.moving=false;a.observing=false;a.nightVision=false;a.bandageProgress=0;continue;}
     if(controlled(s,a)){
       const input=inputFor(s,a,inputs);
       const previousAngle=a.angle,previousZoom=normalizeScopeZoom(a.scopeZoom);
@@ -1288,10 +1329,13 @@ function updateSquad(s,inputs,dt,frameStart=s.time-dt){
       a.observing=canObserve(a)&&input.observe===true;
       a.nightVision=canUseNightVision(a)&&input.nightVision===true;
       let mx=finite(input.moveX),my=finite(input.moveY);const len=Math.hypot(mx,my);if(len>1){mx/=len;my/=len;}
-      a.moving=len>.05;const speed=movementSpeed(a,input.sprint);move(s,a,mx*speed*dt,my*speed*dt);
+      if(input.interact&&len>.05){const casualty=[...casualties,...fieldCasualties].filter(c=>(c.draggedById==null||c.draggedById===a.id)&&distance(a,c)<CASUALTY_RULES.dragReach&&hasLineOfSight(s,a,c)).sort((x,y)=>distance(a,x)-distance(a,y))[0];if(casualty)beginCasualtyDrag(a,casualty,{clear:(p,q)=>hasLineOfSight(s,p,q)});}
+      else if(a.draggingId!=null)stopCasualtyDrag(a,casualtyRoster(s));
+      a.moving=len>.05;const speed=movementSpeed(a,input.sprint&&a.draggingId==null);move(s,a,mx*speed*dt,my*speed*dt);
       if(Number.isFinite(input.aimX)&&Number.isFinite(input.aimY)&&Math.hypot(input.aimX-a.x,input.aimY-a.y)>2)a.angle=Math.atan2(input.aimY-a.y,input.aimX-a.x);else if(len>.05&&!input.fire)a.angle=Math.atan2(my,mx);
       if(input.reload)tryReload(s,a);
       settleScope(a,dt,previousAngle,previousZoom!==a.scopeZoom);
+      if(a.draggingId!=null){s.interactionPrompt='Dragging casualty · stop to treat, release Assist to let go';continue;}
       if(input.grenade&&!input.sprint)launchGrenade(s,a,input,frameStart);if(input.rocket&&!input.sprint)launchRocket(s,a,input,frameStart);if(input.fire&&!input.sprint)shoot(s,a,a.angle,true,frameStart);
       if(!input.sprint){if(input.frag)throwHandGrenade(s,a,input,'frag',frameStart);else if(input.flashbang)throwHandGrenade(s,a,input,'flashbang',frameStart);}
       if(input.smoke&&a.smokes>0){a.smokes--;const target=throwAim(a,input,'smoke',145),angle=Math.atan2(target.y-a.y,target.x-a.x),aim={x:a.x+Math.cos(angle)*145,y:a.y+Math.sin(angle)*145},p=nearbyFree(s,aim.x,aim.y);s.smokes.push({...p,radius:105,ttl:14});effect(s,'smoke',p.x,p.y,1);soundEvent(s,'smoke',a,{x:p.x,y:p.y});radio(s,a.name.toUpperCase(),'Smoke out. Keep moving.');}
@@ -1302,6 +1346,7 @@ function updateSquad(s,inputs,dt,frameStart=s.time-dt){
     }
     a.observing=false;
     a.nightVision=canUseNightVision(a)&&nightMission(s);
+    if(a!==helper&&a.draggingId!=null)stopCasualtyDrag(a,casualtyRoster(s));
     const previousAngle=a.angle;
     const evacuation=tankEvacuationTarget(s,a);
     if(evacuation){navigate(s,a,evacuation,movementSpeed(a)*1.12,dt,18);a.tactic='evacuating';continue;}
@@ -1309,7 +1354,19 @@ function updateSquad(s,inputs,dt,frameStart=s.time-dt){
     if(flashIntensity(a,s.time)>.25){a.moving=false;a.tactic='disoriented';continue;}
     const loadout=roleProfile(a),enemy=targetFor(s,a,s.enemies,nightMission(s)?loadout.aiNightRange:loadout.aiRange);a.target=enemy?.id||null;
     let work=false;const boarding=crewBoardTarget(s,a);
-    if(a===helper&&casualties.length){const wounded=casualties.sort((b,c)=>distance(a,b)-distance(a,c))[0];navigate(s,a,wounded,movementSpeed(a)*128/112,dt,40);if(distance(a,wounded)<65&&hasLineOfSight(s,a,wounded)){revive(s,wounded,a,dt);work=true;}a.medicTarget=wounded.id;}
+    if(a===helper&&casualties.some(c=>!c.injury?.stabilized&&(c.draggedById==null||c.draggedById===a.id))){
+      const wounded=casualties.filter(c=>!c.injury?.stabilized&&(c.draggedById==null||c.draggedById===a.id)).sort((b,c)=>distance(a,b)-distance(a,c))[0];
+      const exposed=enemy&&combatLOS(s,enemy,wounded);
+      if(exposed&&distance(a,wounded)<CASUALTY_RULES.dragReach){planCover(s,a,enemy,wounded,150,200);}
+      const dragGoal=exposed&&a.coverShelter&&!combatLOS(s,enemy,a.coverShelter)?a.coverShelter:null;
+      if(dragGoal&&beginCasualtyDrag(a,wounded,{clear:(p,q)=>hasLineOfSight(s,p,q)})){
+        navigate(s,a,dragGoal,movementSpeed(a),dt,8);a.tactic='drag';work=true;
+      }else{
+        stopCasualtyDrag(a,casualtyRoster(s));navigate(s,a,wounded,movementSpeed(a)*128/112,dt,40);
+        if(distance(a,wounded)<65&&hasLineOfSight(s,a,wounded)){revive(s,wounded,a,dt);work=true;}
+      }
+      a.medicTarget=wounded.id;
+    }
     else if(a===aidHelper&&s.helpRequested&&aidTarget.alive&&!aidTarget.downed&&aidTarget.vehicleId==null&&aidTarget.hp<aidTarget.maxHp){navigate(s,a,aidTarget,movementSpeed(a)*128/112,dt,55);if(distance(a,aidTarget)<72&&hasLineOfSight(s,a,aidTarget)){s.aidTimer+=dt*loadout.aidRate;work=true;if(s.aidTimer>3){aidTarget.hp=Math.min(aidTarget.maxHp,aidTarget.hp+55);a.medkits--;s.helpRequested=false;s.helpTargetId=null;s.aidTimer=0;radio(s,a.name.toUpperCase(),'You are patched. Stay with us.');}}}
     else if(phase(s)?.kind==='deliver'&&operationItem(s,phase(s).itemId)?.carrierId===a.id){navigate(s,a,phase(s),movementSpeed(a),dt,22);work=distance(a,phase(s))<phase(s).radius;}
     else if(a===helper&&phase(s)?.kind==='rescue'&&humanNear(s,s.survivors[phase(s).crew],220)){const crew=s.survivors[phase(s).crew];navigate(s,a,crew,movementSpeed(a)*122/112,dt,42);work=distance(a,crew)<70&&hasLineOfSight(s,a,crew);}
@@ -1359,6 +1416,35 @@ function updateSquad(s,inputs,dt,frameStart=s.time-dt){
     if(d>0&&d<gap){const n=(gap-d)*.25,dx=(a.x-b.x)/d*n,dy=(a.y-b.y)/d*n;separateSquadMember(s,a,dx,dy);separateSquadMember(s,b,-dx,-dy);}
   }
 }
+const fieldTransportPlans=new WeakMap();
+function fieldCasualtyTransport(s,helper,casualty,members,dt){
+  if(!casualty.injury?.stabilized)return false;
+  if(distance(helper,casualty)>CASUALTY_RULES.dragReach-2){navigate(s,helper,casualty,movementSpeed(helper),dt,42);helper.tactic='aid';return true;}
+  let plan=fieldTransportPlans.get(helper);
+  if(plan&&plan.targetId===casualty.id&&plan.point){
+    const remaining=distance(helper,plan.point);
+    if(remaining<plan.remaining-.5){plan.remaining=remaining;plan.progressAt=s.time;}
+  }
+  if(!plan||plan.targetId!==casualty.id||plan.revision!==s.world.geometryRevision||s.time-plan.progressAt>4){
+    const old=plan?.point,home=casualty.home||helper.fieldHome||helper.home||casualty,bearing=Math.atan2(home.y-casualty.y,home.x-casualty.x),threats=knownFieldThreats(s,members);
+    const candidates=coverCandidates(s).filter(p=>distance(p,casualty)>=72&&distance(p,casualty)<=175).map(p=>({...p,cover:true}));
+    for(const reach of [110,150])for(let i=0;i<8;i++){const angle=bearing+i*Math.PI/4;candidates.push({x:casualty.x+Math.cos(angle)*reach,y:casualty.y+Math.sin(angle)*reach});}
+    const available=candidates.filter(p=>(!old||distance(old,p)>20)&&free(s,p.x,p.y,15)&&!pointBlockedByVehicle(s,p.x,p.y,15)&&
+      walkLine(s,helper,p,helper.radius||13)&&walkLine(s,casualty,p,casualty.radius||13)&&
+      !vehiclesBlockLine(s,helper,p)&&!vehiclesBlockLine(s,casualty,p)&&
+      threats.every(threat=>[helper,casualty].every(from=>[.25,.5,.75,1].every(t=>!combatLOS(s,{x:from.x+(p.x-from.x)*t,y:from.y+(p.y-from.y)*t},threat)))));
+    available.sort((p,q)=>(distance(helper,p)+distance(home,p)*.1-(p.cover?80:0))-(distance(helper,q)+distance(home,q)*.1-(q.cover?80:0)));
+    const point=available[0];plan={targetId:casualty.id,point:point?{x:point.x,y:point.y}:null,revision:s.world.geometryRevision,progressAt:s.time,remaining:point?distance(helper,point):Infinity};fieldTransportPlans.set(helper,plan);
+  }
+  if(!plan.point){helper.moving=false;helper.tactic='aid';return true;}
+  if(!beginCasualtyDrag(helper,casualty,{clear:(p,q)=>hasLineOfSight(s,p,q)})){helper.moving=false;return true;}
+  navigate(s,helper,plan.point,movementSpeed(helper),dt,7);helper.tactic='drag';
+  if(distance(helper,plan.point)<12&&distance(casualty,plan.point)<65){
+    casualty.fieldTransportComplete=true;stopCasualtyDrag(helper,casualtyRoster(s));fieldTransportPlans.delete(helper);
+    radio(s,helper.callsign?.split(' ')[0]?.toUpperCase()||'FIELD',`${casualty.name} moved to the recovery point. Keep the route clear.`);
+  }
+  return true;
+}
 function updateAllies(s,dt,frameStart=s.time-dt){
   const standing=(s.allies||[]).filter(a=>a.alive&&!a.downed);
   if(!s.fieldSquads?.enabled||s.maxEnemies<=0){for(const a of standing)yieldToFriendlyVehicle(s,a,dt);return;}
@@ -1382,12 +1468,14 @@ function updateAllies(s,dt,frameStart=s.time-dt){
     }
     a.target=target?.id??null;
     const members=standing.filter(other=>other.fieldSquadId===a.fieldSquadId);
-    const casualty=(s.allies||[]).find(other=>other.id===a.fieldAidTargetId&&other.alive&&other.downed);
-    if(casualty&&a.medkits>0&&fieldAidSafe(s,a,casualty,members,fieldHooks)){
+    const casualty=(s.allies||[]).find(other=>other.id===a.fieldAidTargetId&&fieldCasualtyNeedsAid(other));
+    if(casualty&&(a.medkits>0||casualty.injury?.stabilized)&&fieldAidSafe(s,a,casualty,members,fieldHooks)){
+      if(fieldCasualtyTransport(s,a,casualty,members,dt))continue;
       navigate(s,a,casualty,78*(1-a.suppression*.2),dt,42);
       if(distance(a,casualty)<FIELD_AID.aidRange)treatFieldCasualty(s,casualty,a,dt,fieldHooks);
       a.tactic='aid';continue;
     }
+    if(a.draggingId!=null)stopCasualtyDrag(a,casualtyRoster(s));
     const remembered=a.lastKnown&&s.time-a.lastSeenAt<6;
     const settled=a.fieldWaiting||a.fieldRetreat&&distance(a,a.fieldGoal)<145;
     if(!target&&!remembered&&settled&&a.suppression<.25&&a.hp<a.maxHp*.65&&a.medkits>0){
@@ -1589,12 +1677,16 @@ function updateCivilians(s,dt){
   const yielding=new Set();for(const c of s.civilians)if(yieldToFriendlyVehicle(s,c,dt))yielding.add(c.id);
   updateCivilianBehavior(s,dt,{free,hasLineOfSight,findPath,walkLine,navigate:(state,c,...args)=>yielding.has(c.id)?false:navigate(state,c,...args),soundEvent});
   const lead=infantryAnchor(s),p=phase(s),extracting=p&&['extract','escort'].includes(p.kind)&&distance(lead,p)<p.radius*.85;
-  for(let i=0;i<s.survivors.length;i++){const c=s.survivors[i];if(c.alive&&c.stabilized&&!c.downed&&!c.missionWait){if(yieldToFriendlyVehicle(s,c,dt))continue;const target=survivorFollowPoint(s,c,lead,i);navigate(s,c,target,c.escortSpeed||119,dt,extracting?12:24);}}
+  for(let i=0;i<s.survivors.length;i++){const c=s.survivors[i];
+    // Authored rescue actors wait for their scripted initial treatment. New
+    // combat wounds after that use the same actual bleeding clock as soldiers.
+    if(c.injury&&advanceCasualtyBleeding(c,dt,CASUALTY_RULES.campaignBleedDuration)){c.alive=false;c.deathTime=s.time;releaseCasualtyLinks(c,casualtyRoster(s));}
+    if(c.alive&&c.stabilized&&!c.downed&&!c.missionWait){if(yieldToFriendlyVehicle(s,c,dt))continue;const target=survivorFollowPoint(s,c,lead,i);navigate(s,c,target,c.escortSpeed||119,dt,extracting?12:24);}}
 }
 function humanNear(s,p,range=p.radius){return humans(s).some(a=>a.alive&&!a.downed&&distance(a,p)<range);}
 function allHumansNear(s,p,range=p.radius){
   const living=humans(s).filter(a=>a.alive);
-  return living.length>0&&living.every(a=>!a.downed&&distance(a,p)<range);
+  return living.length>0&&living.every(a=>canBeEvacuated(a)&&distance(a,p)<range);
 }
 function humanWorking(s,p,inputs,range=p.radius){return humans(s).some(a=>a.alive&&!a.downed&&a.vehicleId==null&&distance(a,p)<range&&hasLineOfSight(s,a,p)&&inputFor(s,a,inputs).interact);}
 function squadIn(s,p){return aliveSquad(s).filter(a=>distance(a,p)<p.radius).length;}
@@ -1613,7 +1705,7 @@ function updateConvoy(s,inputs,dt){
     if(canWork){s.convoyClear+=dt;s.interactionPrompt=`${next.repair?'Restarting carrier':'Clearing obstruction'} · ${Math.round(s.convoyClear/duration*100)}%`;}
     if(s.convoyClear>=duration){s.convoyCleared.push(s.convoyIndex+1);s.convoyClear=0;if(next.repair)repairVehicle(s,v.id);const prop=s.world.props.find(p=>p.type==='barricade'&&distance(p,next)<10);if(prop)prop.cleared=true;radio(s,'HALE',next.repair?'Carrier running. Stay with the vehicles.':'Route is open. Keep up with the vehicles.');}
   }else{
-    const close=aliveSquad(s).filter(a=>distance(a,v)<265).length>=2&&allHumansNear(s,v,310)&&s.survivors.filter(c=>c.alive&&c.stabilized&&!c.missionWait).every(c=>!c.downed&&distance(c,v)<300);
+    const close=aliveSquad(s).filter(a=>distance(a,v)<265).length>=2&&allHumansNear(s,v,310)&&s.survivors.filter(c=>c.alive&&c.stabilized&&!c.missionWait).every(c=>canBeEvacuated(c)&&distance(c,v)<300);
     v.waiting=!close||v.disabled||v.holdPosition;
     if(close&&!v.disabled&&!v.holdPosition){moveVehicleToward(s,v,next,62,dt);if(distance(v,next)<8)s.convoyIndex++;}
   }
@@ -1642,7 +1734,7 @@ function updateMission(s,inputs,dt){
   if(p.kind==='rally')work=allHumansNear(s,p)&&squadIn(s,p)>=Math.min(3,aliveSquad(s).length);
   if(p.kind==='hold'){
     work=squadIn(s,p)>=Math.min(2,aliveSquad(s).length)&&allHumansNear(s,p,p.radius+100);
-    if(s.stageIndex===s.stages.length-1)work=work&&s.squad.filter(a=>a.alive).every(a=>!a.downed&&distance(a,p)<p.radius);
+    if(s.stageIndex===s.stages.length-1)work=work&&s.squad.filter(a=>a.alive).every(a=>canBeEvacuated(a)&&distance(a,p)<p.radius);
   }
   if(p.kind==='rescue'){
     const c=s.survivors[p.crew],medic=aiAidHelper(s);
@@ -1652,7 +1744,7 @@ function updateMission(s,inputs,dt){
   }
   if(p.kind==='escort'||p.kind==='extract'){
     const alive=s.squad.filter(a=>a.alive),crew=s.survivors.filter(a=>a.alive&&!a.missionWait);
-    work=alive.every(a=>!a.downed&&distance(a,p)<p.radius)&&crew.every(a=>a.stabilized&&!a.downed&&distance(a,p)<p.radius);
+    work=alive.every(a=>canBeEvacuated(a)&&distance(a,p)<p.radius)&&crew.every(a=>a.stabilized&&canBeEvacuated(a)&&distance(a,p)<p.radius);
     if(p.requiresTransmission&&!s.operation?.transmission?.complete)work=false;
   }
   if(work)s.phaseTime+=dt;
@@ -1684,7 +1776,7 @@ function advanceSimulation(s,input,dt){
   syncVehicleCrew(s);
   updateTankCrewSafety(s,{radio,onEvacuate:onTankEvacuate});
   updateCrewRegroup(s,{radio,onDismount:onCrewDismount});
-  for(const a of [...s.squad,...(s.allies||[]),...s.enemies]){a.cooldown=Math.max(0,(a.cooldown||0)-dt);a.grenadeCooldown=Math.max(0,(a.grenadeCooldown||0)-dt);a.rocketCooldown=Math.max(0,(a.rocketCooldown||0)-dt);a.handThrowCooldown=Math.max(0,(a.handThrowCooldown||0)-dt);a.suppression=Math.max(0,(a.suppression||0)-dt*.22);if(a.reloadTimer>0){a.reloadTimer-=dt;if(a.reloadTimer<=0){const add=Math.min(a.magSize-a.ammo,a.reserve);a.ammo+=add;a.reserve-=add;a.reloadTimer=0;soundEvent(s,'reload_end',a);}}}
+  for(const a of [...s.squad,...(s.allies||[]),...s.enemies]){a.sidearmCooldown=Math.max(0,(a.sidearmCooldown||0)-dt);a.cooldown=Math.max(0,(a.cooldown||0)-dt);a.grenadeCooldown=Math.max(0,(a.grenadeCooldown||0)-dt);a.rocketCooldown=Math.max(0,(a.rocketCooldown||0)-dt);a.handThrowCooldown=Math.max(0,(a.handThrowCooldown||0)-dt);a.suppression=Math.max(0,(a.suppression||0)-dt*.22);if(a.reloadTimer>0){a.reloadTimer-=dt;if(a.reloadTimer<=0){const add=Math.min(a.magSize-a.ammo,a.reserve);a.ammo+=add;a.reserve-=add;a.reloadTimer=0;soundEvent(s,'reload_end',a);}}}
   updateIndependentOrders(s,dt,fieldHooks);
   advanceFieldCasualties(s,dt,fieldHooks);
   updateSquad(s,input,dt,frameStart);updateAllies(s,dt,frameStart);updateEnemies(s,dt,frameStart);

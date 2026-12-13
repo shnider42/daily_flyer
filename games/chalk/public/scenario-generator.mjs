@@ -50,7 +50,7 @@ export const SCENARIO_LIMITS = freeze({ minMapSize: 1800, maxMapSize: 4200, play
 
 export const DEFAULT_SCENARIO_CONFIG = freeze({
   version: 1, seed: 20261212, mapSeed: 20261212, mapType: 'urban', mapSize: 2600,
-  timeOfDay: 'day', playMode: 'solo', team: 'blue', humansPerTeam: 4, aiFill: true,
+  timeOfDay: 'day', playMode: 'solo', observerMode: 'free', team: 'blue', humansPerTeam: 4, aiFill: true,
   alliedSquads: 1, enemySquads: 1, gameType: 'sectors',
   vehicles: false, vehicleCount: 1, vehicleType: 'mixed', civilians: true, civilianCount: 8,
   timeLimit: 600, scoreLimit: 100, tickets: 0,
@@ -76,6 +76,8 @@ export const SCENARIO_PRESETS = freeze([
     config: { playMode: 'versus', humansPerTeam: 4, aiFill: true, gameType: 'sectors', mapType: 'urban', mapSize: 2600, alliedSquads: 0, enemySquads: 0, vehicles: false, civilians: false, artillery: false, dynamicEvents: false, timeLimit: 600 } },
   { id: 'watch-battle', name: 'Watch a battle', label: 'Watch a battle', description: 'Let two computer forces fight a generated battle.',
     config: { playMode: 'spectate', gameType: 'sectors', mapType: 'rural', mapSize: 3000, alliedSquads: 2, enemySquads: 2, vehicles: true, vehicleCount: 1, timeLimit: 600 } },
+  { id: 'civilian-observer', name: 'Caught in the crossfire', label: 'Civilian observer', description: 'An unarmed civilian sees and hears the battle from the ground. Death returns to the free observer camera.',
+    config: { playMode: 'spectate', observerMode: 'civilian', gameType: 'sectors', mapType: 'urban', mapSize: 2600, alliedSquads: 1, enemySquads: 1, civilians: true, civilianCount: 10, timeLimit: 600 } },
 ]);
 
 /** Strict allowlist for share codes and network settings. Unknown keys never
@@ -96,6 +98,7 @@ export function normalizeScenarioConfig(raw = {}) {
     mapSize: integer(numeric(raw.mapSize, d.mapSize) / 200, d.mapSize / 200, 9, 21) * 200,
     timeOfDay: enumValue(raw.timeOfDay, ['dawn', 'day', 'dusk', 'night'], d.timeOfDay),
     playMode: enumValue(raw.playMode, SCENARIO_PLAY_MODES.map(v => v.id), d.playMode),
+    observerMode: enumValue(raw.observerMode, ['free', 'civilian'], d.observerMode),
     team: enumValue(raw.team, ['blue', 'red'], d.team),
     humansPerTeam: integer(raw.humansPerTeam, d.humansPerTeam, 1, 4), aiFill: bool(raw.aiFill, d.aiFill),
     alliedSquads: integer(raw.alliedSquads, d.alliedSquads, 0, 3), enemySquads: integer(raw.enemySquads, d.enemySquads, 0, 3),
@@ -112,6 +115,7 @@ export function normalizeScenarioConfig(raw = {}) {
   for (const key of ['friendlyFire', 'suppression', 'dynamicEvents', 'destruction', 'buildingCollapse', 'artillery', 'airSupport', 'reinforcements', 'revives', 'fogOfWar']) config[key] = bool(raw[key], d[key]);
   if (config.gameType === 'survival') config.timeLimit = Math.max(60, config.timeLimit || 300);
   if (config.playMode === 'spectate') config.aiFill = true;
+  else config.observerMode = 'free';
   if (!config.destruction) config.buildingCollapse = false;
   if (config.gameType === 'demolition') { config.destruction = true; config.buildingCollapse = true; }
   return config;

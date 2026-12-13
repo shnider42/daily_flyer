@@ -27,6 +27,8 @@ export function acousticArrivalTime(event, listener, fallback = 0) {
 // playback-rate variation. Credits describe the source and processing honestly.
 const profile = value => Object.freeze({ ...value, offsets: Object.freeze(value.offsets), tone: Object.freeze(value.tone) });
 export const REPORT_PROFILES = Object.freeze({
+  pistol: profile({ sample: 'pistol', offsets: [0], rate: 1, duration: .18, gain: .78, highpass: 110, lowpass: 10500, attack: .0003, wet: .43, reflectionDuration: .075,
+    tone: { frequency: 2100, gain: 1.2, q: .6 }, burstWindow: 0, burstGain: 1, burstWet: 1 }),
   rifle: profile({ sample: 'rifle', offsets: [0, .6, 1.2], rate: 1, duration: .42, gain: 1.05, highpass: 65, lowpass: 11000, attack: .00035, wet: .58, reflectionDuration: .115,
     tone: { frequency: 1800, gain: 1.6, q: .65 }, burstWindow: .23, burstGain: .95, burstWet: .8 }),
   support: profile({ sample: 'support', offsets: [0, .6, 1.2], rate: 1, duration: .28, gain: 1.04, highpass: 55, lowpass: 8800, attack: .00035, wet: .5, reflectionDuration: .095,

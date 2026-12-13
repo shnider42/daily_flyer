@@ -37,11 +37,11 @@ export function fallbackReportData(sampleRate, weapon = 'rifle') {
     data[0] = data[data.length - 1] = 0;
     return data;
   }
-  const cannon = weapon === 'tank-cannon';
+  const cannon = weapon === 'tank-cannon', pistol = weapon === 'pistol';
   const support = weapon === 'support' || weapon === 'hostile_support' || weapon === 'vehicle-mg', heavy = weapon === 'sniper';
-  const duration = cannon ? .86 : heavy ? .36 : support ? .23 : .29;
+  const duration = cannon ? .86 : pistol ? .19 : heavy ? .36 : support ? .23 : .29;
   const data = new Float32Array(Math.ceil(rate * duration));
-  let seed = cannon ? 27479 : heavy ? 15131 : support ? 5471 : weapon === 'hostile' ? 9127 : 3169;
+  let seed = cannon ? 27479 : pistol ? 14249 : heavy ? 15131 : support ? 5471 : weapon === 'hostile' ? 9127 : 3169;
   let low = 0, previous = 0, peak = 0;
   const smooth = Math.exp(-2 * Math.PI * (cannon ? 330 : 950) / rate);
   for (let i = 0; i < data.length; i++) {
@@ -49,7 +49,7 @@ export function fallbackReportData(sampleRate, weapon = 'rifle') {
     const white = seed / 2147483648 - 1, time = i / rate;
     low = low * smooth + white * (1 - smooth);
     const crack = (white - previous * .65) * Math.exp(-time / (cannon ? .008 : .0038));
-    const body = low * (cannon ? 2.6 : heavy ? 1.5 : 1.1) * Math.exp(-time / (cannon ? .12 : heavy ? .052 : .032));
+    const body = low * (cannon ? 2.6 : pistol ? .8 : heavy ? 1.5 : 1.1) * Math.exp(-time / (cannon ? .12 : pistol ? .018 : heavy ? .052 : .032));
     const pressure = Math.sin(2 * Math.PI * (cannon ? 58 : heavy ? 88 : support ? 126 : 142) * time) * (cannon ? .42 : .15) * Math.exp(-time / (cannon ? .15 : .026));
     // The cannon stays one real shot/one source. Its pressure body and brief
     // recoil mechanism sit inside that same cached report, never a second bang.

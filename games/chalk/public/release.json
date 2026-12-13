@@ -1,7 +1,7 @@
 {
   "game": "CHALK",
-  "version": "1.30.1",
-  "date": "2026-12-12",
+  "version": "1.31.0",
+  "date": "2026-12-13",
   "missions": 19,
   "roles": [
     "leader",
@@ -68,7 +68,16 @@
     "scope": "Gear > Scope; actual 2x/4x/6x magnification preserves one downrange aim point, with a context-only 44px cycle button, right-stick aim/fire, blocked-shot cue and an origin bearing.",
     "specialistGear": "Gear equips rockets or toggles night vision. Rocket right-stick launch is one-shot per physical outward gesture; Aid/throwing interruption cannot rearm it; empty launcher never becomes rifle fire.",
     "vehicleCrew": "Contextual Board/Crew uses the existing Gear dock. Small left stick drives; large right stick aims/fires only at gunner station. Crew panel selects stations, AI driver hold/resume and stopped dismount.",
-    "computerSpectating": "Dedicated both-team Units roster including field squads and armor; drag/pinch camera, overview jump, return-to-follow, and independent battle pause/speed. Camera remains usable when the battle is paused."
+    "computerSpectating": "Dedicated both-team Units roster including field squads and armor; drag/pinch camera, overview jump, return-to-follow, and independent battle pause/speed. Camera remains usable when the battle is paused.",
+    "combatHudOpacity": {
+      "default": 1,
+      "range": [
+        0.15,
+        1
+      ],
+      "path": "Settings > Interface > Combat controls & HUD opacity",
+      "menusUnaffected": true
+    }
   },
   "desktop": {
     "camera": "Controlled soldier and nearby living squadmates clear HUD panels at map edges when the formation fits; bounded framing falls back to the controlled soldier. Distant and lost members do not pull the view. Camera and mouse input share one transform.",
@@ -100,7 +109,7 @@
       "nearby gunfire level",
       "armored vehicle level"
     ],
-    "performance": "Cached effects, cropped map rendering, bounded render buffers, change-only HUD updates; large-world ground texture capped at2400\u00d71900 while actors, aim and collision retain full precision.",
+    "performance": "Cached effects, cropped map rendering, bounded render buffers, change-only HUD updates; large-world ground texture capped at2400×1900 while actors, aim and collision retain full precision.",
     "diagnostics": "F3: FPS, frame time and actual Canvas 2D buffer dimensions",
     "guidance": {
       "simple": "Larger text, plain explanations across objectives/squad/equipment/radio/settings, and a six-step action-driven introduction with skip/back/replay and saved progress.",
@@ -151,7 +160,7 @@
         "driverStation": "K",
         "gunnerStation": "L",
         "aiDriverHoldFollow": "O",
-        "soldierSelection": "1\u20134",
+        "soldierSelection": "1–4",
         "regroupReady": "Q"
       },
       "settings": "Settings > Aim & controls > Vehicle crew; two bindings per action, conflict handling and saved preferences.",
@@ -212,7 +221,7 @@
     "antiTank": "Two physical rockets; finite inventory, 4.6-second cycle, slower movement and reduced carbine reserves. Direct armor impact and shielded blast; friendly collateral remains possible.",
     "nightSpecialist": "Compact 24-round carbine and separately toggleable goggles. Night-only directional sight gain, reduced peripheral sight, existing wall/smoke/vehicle/flash gates. AI uses the kit at night."
   },
-  "worldVariation": "Six seeded legacy district identities, four compact authored non-grid layouts, the Motor Pool service route, and four larger 4800\u00d73800 fictional battlefields: hedged farms, forest roads, a river causeway with infantry footbridges, and ruined rail corridors. Physical terrain determines sight, movement, armor routes and infantry approaches.",
+  "worldVariation": "Six seeded legacy district identities, four compact authored non-grid layouts, the Motor Pool service route, and four larger 4800×3800 fictional battlefields: hedged farms, forest roads, a river causeway with infantry footbridges, and ruined rail corridors. Physical terrain determines sight, movement, armor routes and infantry approaches.",
   "visibility": "Shared current squad sight, remembered terrain and configurable unseen-ground density. Walls, smoke and physical vehicle hulls occlude contacts. Flash exposure reduces scouting. Fog preference never changes sight.",
   "enemies": {
     "types": [
@@ -229,7 +238,7 @@
     "weightedAndRoleLimits": true,
     "visibleSpawnExclusion": true,
     "sniperLimit": 1,
-    "encounters": "Finite coherent 3\u20134-person authored groups (one extra on Veteran), placed at nearby approaches before the player reaches them; independent safe-placement retries and expiry; no random around-player reinforcement ring",
+    "encounters": "Finite coherent 3–4-person authored groups (one extra on Veteran), placed at nearby approaches before the player reaches them; independent safe-placement retries and expiry; no random around-player reinforcement ring",
     "deliberateSniperOperations": [
       "First Crash",
       "Dawn Mile",
@@ -263,7 +272,13 @@
     "bloodToggle": true,
     "reducedMotionKeepsStaticMarks": true,
     "stainLimit": 512,
-    "bodyLimit": null
+    "bodyLimit": null,
+    "physicalCare": {
+      "drag": "Hold Assist + move; paired swept collision, reduced speed, no firing or healing while dragging. Stationary Assist treats.",
+      "severeWounds": "Actual incapacitating close heavy blast can remove one leg. Stabilization cannot restore the limb or return that soldier to combat. Blood setting controls wound marks.",
+      "sidearm": "Conscious armed downed soldiers may use7 finite pistol rounds; no reload, no use while dragged or unconscious; civilians never armed.",
+      "bleeding": "Increasing desaturation, steady vignette and bounded scene blur; reduced-motion lowers blur without flashes."
+    }
   },
   "acoustics": {
     "referenceMetresPerSecond": 343,
@@ -340,7 +355,7 @@
     },
     "fieldSpeech": "Independent allied speech stays physical/local; it never becomes a remote player radio message",
     "hostileCalls": "Rare nonverbal contact/advance calls from actual alert enemies, with actor/group/global spacing and existing physical propagation/occlusion. No added radio or reveal marker.",
-    "armorReports": "Cached tank/APC engines, motion-driven tracks and turret servo; at most2 known public nearby hulls with3 layers each. Deeper one-voice cannon body/recoil/tail and physical metal hull resonance within existing budgets. Separate armor slider0\u20131, default1; no duplicate generic engine for armored hulls.",
+    "armorReports": "Cached tank/APC engines, motion-driven tracks and turret servo; at most2 known public nearby hulls with3 layers each. Deeper one-voice cannon body/recoil/tail and physical metal hull resonance within existing budgets. Separate armor slider0–1, default1; no duplicate generic engine for armored hulls.",
     "hostileCallMinimumSpacingSeconds": {
       "global": 20,
       "soldier": 60,
@@ -385,7 +400,7 @@
       "Iron Junction"
     ],
     "continuation": "Chronological campaign only; Dawn Mile completes the campaign",
-    "battlefieldShortcut": "Large battlefields \u00b7 Tank crews"
+    "battlefieldShortcut": "Large battlefields · Tank crews"
   },
   "operations": {
     "interactions": [
@@ -555,11 +570,11 @@
       "version": "1.25.0",
       "coverage": "Four mission-sized navigation grids; far-edge movement, bullets, grenades and network input; all authored turning-hull routes; connected infantry objectives and building entrances; river width restrictions; tank cannon reload/ammunition, directional hits, real crew authority and snapshot privacy.",
       "nativeCanvasChecks": [
-        "1280\u00d7720 playable cameras",
-        "2560\u00d71440 playable cameras",
+        "1280×720 playable cameras",
+        "2560×1440 playable cameras",
         "four full-map overviews"
       ],
-      "renderBudget": "Ground texture remains2400\u00d71900 on4800\u00d73800 worlds; fog buffer remainsbounded640. No hardware FPS claim.",
+      "renderBudget": "Ground texture remains2400×1900 on4800×3800 worlds; fog buffer remainsbounded640. No hardware FPS claim.",
       "fullTests": 780,
       "frontendBuildTests": 747,
       "authoritativeServerTests": 420,
@@ -582,8 +597,8 @@
       "coverage": "Physical projectiles, all distinct component faults on both sides, independent movement/traverse/cannon/sight, real secondary damage and cover, finite ammunition, staged repairs, legal AI bailout and ownership, snapshot reconstruction, held-trigger recovery, clipped bounded visuals and terminal sound/animation.",
       "standardCombat": "All four larger battlefields complete through normal controls, current crew identities, Hold/route orders, finite cannon fire, full sequential component repairs and actual casualty Aid.",
       "nativeCanvasChecks": [
-        "1280\u00d7720 model and damage sequence sheets",
-        "2560\u00d71440 model and damage sequence sheets",
+        "1280×720 model and damage sequence sheets",
+        "2560×1440 model and damage sequence sheets",
         "in-level playable camera views"
       ],
       "localTwoClientSmoke": "Passed with two actual WebSocket clients and normal server timing using protocol16: large-map aim, physical tank driving, finite cannon fire, current station ownership, stale-input rejection, same-actor reconnect with reload persistence, fresh-trigger behavior and all four battlefield lobby selections. Test room cleaned up.",
@@ -610,9 +625,9 @@
       "finalScenarioTests": 64,
       "lateChanges": "After full gates: targeted demolition escort withdrawal and online call-in acknowledgement across snapshot replacement. All64 scenario/structural tests passed on final code."
     },
-    "fullTests": 1054,
-    "frontendBuildTests": 1020,
-    "authoritativeServerTests": 633,
+    "fullTests": 1114,
+    "frontendBuildTests": 1080,
+    "authoritativeServerTests": 671,
     "tacticalAwarenessRelease": {
       "version": "1.28.0",
       "protocol": 17,
@@ -1940,6 +1955,23 @@
       "frontendBuildTests": 1020,
       "authoritativeServerTests": 633,
       "gateComposition": "Frozen69-module runtime:1054 full-suite tests,851+169 frontend tests,464+169 backend tests; suites overlap."
+    },
+    "civilianCasualtyRelease": {
+      "version": "1.31.0",
+      "protocol": 17,
+      "fullTests": 1114,
+      "frontendBuildTests": 1080,
+      "authoritativeServerTests": 671,
+      "gateComposition": "Frozen runtime and tests: 1114 full-suite tests; frontend 888 + 192; authoritative server 479 + 192. All pass. Suites overlap.",
+      "browserViewports": [
+        "390x844",
+        "428x926",
+        "844x390",
+        "1280x720"
+      ],
+      "localBrowserChecks": "Native Chromium: real multi-touch civilian walking/running/release; portrait-landscape-portrait rotation; clean-view corner restoration; single-layer35percent combat opacity with opaque menus; ordinary desktop movement/fire/pause. A controlled native-projectile fixture verifies increasing bleed blur, real death, one corpse and free-camera fallback while the team match continues.",
+      "coverage": "Personal civilian LOS/hearing/fog memory, native input isolation, real projectile/flash exposure, finite wounds/sidearm/aid, physical paired collision and co-op interpolation, permanent injury extraction, AI transport and civilian fire-lane recognition. Coarse hidden sound events cannot create visible muzzle/gunplay/blast effects; visible exact events still can.",
+      "limits": "Local embodied civilian perspective only. No physical iPhone/Safari performance or hardware-touch validation; no full medical model or trained player-behavior system."
     }
   },
   "fogDensity": {
@@ -2293,7 +2325,8 @@
         "regroup"
       ],
       "privacy": "Only own-side generic tactic labels are serialized. Private contacts, danger cells, intended targets and routes remain authoritative.",
-      "limits": "Practical local tactics rather than global strategic learning; no cross-match memory, player profiling or campaign-AI rewrite. Browser viewport checks do not measure physical iPhone Safari performance."
+      "limits": "Practical local tactics rather than global strategic learning; no cross-match memory, player profiling or campaign-AI rewrite. Browser viewport checks do not measure physical iPhone Safari performance.",
+      "disciplineVariation": "Seeded individual reaction, settling, spread, burst/recovery variation; staggered own-sight civilian recognition blocks sustained firing through observed civilians without perfect instantaneous reactions or hidden-actor knowledge."
     },
     "navigation": {
       "version": "1.29.0",
@@ -2337,16 +2370,22 @@
       "simulationStepSeconds": 0.016666666666666666,
       "pause": "Battle-only pause freezes simulation while camera, map and roster remain usable; menu pause still blocks inputs.",
       "privacy": "Full battlefield visibility only in the explicitly local, unowned computer-only viewer. No changes to AI perception, command ownership, or online projection.",
-      "reference": "docs/observer-and-command.md",
-      "audio": "Neutral observer listener follows the camera, including opposing units, vehicles and free camera. View changes discard queued arrivals from the previous listener; ordinary and online audio ignore observer overrides."
+      "reference": "docs/observer-casualties.md",
+      "audio": "Free-camera listener follows rendered center; civilian listener follows real body with local footfalls, flash and injury hearing. Neither observer receives synthetic military radio or squad-command voice.",
+      "perspectives": [
+        "free",
+        "civilian"
+      ],
+      "civilian": "Local unarmed embodied observer with personal sight, fog memory, movement/run, physical collision and positional hearing; actual death returns to free camera without deciding the team match.",
+      "cleanView": "Hide every tactical world annotation and observer HUD/control surface; an opaque44px-or-larger corner Show UI button restores it."
     },
     "squadCommand": {
       "version": "1.30.0",
-      "default": "The human commander\u2019s main squad follows at insertion. Field squads and armor keep independent goals.",
+      "default": "The human commander’s main squad follows at insertion. Field squads and armor keep independent goals.",
       "priority": "Direct Move, Hold, Regroup and Assist replace cached movement/cover/search intent immediately. Contacts and weapon burst timing are retained.",
       "cohesion": "A direct Move does not wait for the stationary commander who sent the squad ahead. Autonomous advance retains cohesion pacing.",
       "contact": "Commanded short bounds retain progress and avoid returning to obsolete cover. Suppression, emergency shelter, reload, collision and safe aid still constrain movement.",
-      "authority": "Only the squad commander issues movement orders. Members\u2019 Ready/Wait/Help do not replace a human commander\u2019s plan; an AI commander can pause/resume its plan for Wait/Ready.",
+      "authority": "Only the squad commander issues movement orders. Members’ Ready/Wait/Help do not replace a human commander’s plan; an AI commander can pause/resume its plan for Wait/Ready.",
       "scope": "Main squad commands do not take control of independent field squads or autonomous armor."
     }
   }

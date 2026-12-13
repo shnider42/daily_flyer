@@ -50,16 +50,16 @@ class Surface{
   }
 }
 function fixture(settings={}){
-  const viewport=new Surface(rect(0,0,390,844)),move=new Surface(rect(4,690,128.7,140)),aim=new Surface(rect(257.3,690,128.7,140));
-  for(const pad of [move,aim]){pad.base=new Surface(rect(0,0,100,100));pad.knob=new Surface(rect(0,0,42,42));}
+  const viewport=new Surface(rect(0,0,390,844)),move=new Surface(rect(4,690,128.7,140)),aim=new Surface(rect(257.3,690,128.7,140)),civilianMove=new Surface(rect(10,690,120,140));
+  for(const pad of [move,aim,civilianMove]){pad.base=new Surface(rect(0,0,100,100));pad.knob=new Surface(rect(0,0,42,42));}
   const nodes={battlefield:viewport,moveStick:move,aimStick:aim,touchControls:new Surface(),touchThrow:new Surface(),touchInteract:new Surface(),aimStickLabel:new Surface(),
-    squadRoster:new Surface(),touchSquadRosterHost:new Surface(),touchOrder:new Surface(),touchRegroup:new Surface(),orderClose:new Surface(),touchGear:new Surface(),touchGearTray:new Surface(),equipmentSelector:new Surface()};
+    squadRoster:new Surface(),touchSquadRosterHost:new Surface(),touchOrder:new Surface(),touchRegroup:new Surface(),orderClose:new Surface(),touchGear:new Surface(),touchGearTray:new Surface(),equipmentSelector:new Surface(),civilianMoveStick:civilianMove,civilianRun:new Surface()};
   const squadRosterHome=new Surface();squadRosterHome.appendChild(nodes.squadRoster);
   const heldActions=new Set(),orders=[],savedSettings=[],appliedSettings=[];
   const state={
     $:id=>nodes[id],canvas:viewport,activeSticks:new Map(),stickVector,touchIntent,touchFireThresholds,tankCapabilities,thumbOrigin,thumbDisplayOrigin,renderDensity,touchControlLayout,squadRosterHome,
     touchInput:{moveX:0,moveY:0,aimX:0,aimY:0,aimStrength:0,wasFiring:false,interact:false},
-    pointer:{fire:false,valid:false},keys:new Set(),desktopPointerId:null,interactionPointer:null,vehicleWeaponState:null,spectatorUI:null,spectatorWatch:null,
+    pointer:{fire:false,valid:false},keys:new Set(),desktopPointerId:null,interactionPointer:null,civilianRunPointer:null,vehicleWeaponState:null,spectatorUI:null,spectatorWatch:null,
     desktopWheelZoom:new DesktopWheelZoom(),equipmentSelection:new EquipmentSelection(),equipmentWheelSteps:new EquipmentWheelSteps(),scopeWheelSteps:new EquipmentWheelSteps(),equipmentUiKey:'',equipmentFireBlocked:false,equipmentBlockedFireTokens:new Set(),
     touchAim:null,throwAim:null,observing:false,nightVision:false,scopeZoom:2,scopeInputEpoch:0,touchRocketLatched:false,equippedItem:'primary',touch:true,mode:'playing',viewportSize:'',canvasRect:viewport.bounds,
     devicePixelRatio:3,preferences:normalizePreferences(settings),defaults:normalizePreferences({}),
@@ -77,6 +77,7 @@ function fixture(settings={}){
     storyRenderKey:'',tutorialManual:false,observationBlocksFire,testPlayer:{role:'grenadier'},
   };
   state.canAct=()=>state.enabled;
+  state.canFireSidearm=()=>false;state.canMoveCivilian=()=>false;
   state.player=()=>state.testPlayer;
   vm.runInNewContext(blockEquipmentFire+'\n'+tankWeaponInput+'\n'+clear+'\n'+resize+'\n'+listeners+'\n'+closeMenus+'\n'+menuListeners+'\n'+settingsChange,state);
   state.fit();return{state,move,aim,viewport,nodes,heldActions,orders,savedSettings,appliedSettings};

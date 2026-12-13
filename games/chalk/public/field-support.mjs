@@ -1,8 +1,10 @@
 // A finite Cordon relief element and limited casualty care. All movement, cover,
 // treatment and ammunition belong to real actors; reports reveal no enemy state.
+import { advanceCasualtyBleeding, finishCasualtyTreatment, releaseCasualtyLinks } from './casualties.mjs';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const standing=a=>a.alive&&!a.downed;
 export const FIELD_AID=Object.freeze({bleedDuration:70,aidRange:70,buddyRange:240,ordinaryDuration:4.5,medicDuration:3,recoveredHealth:.52});
+export const fieldCasualtyNeedsAid=actor=>!!actor?.alive&&!!actor.downed&&(!actor.injury?.stabilized||!actor.fieldTransportComplete);
 
 export function initializeFieldSupport(s){
   const reserve=s.fieldSquads?.groups.find(g=>g.id==='field-relief');
@@ -136,15 +138,15 @@ export function fieldAidSafe(s,helper,target,members,hooks){
 /** Treatment consumes one real supply at completion. Recovered field troops
  * withdraw with their group instead of being added to CHALK or its objectives. */
 export function treatFieldCasualty(s,target,helper,dt,hooks){
-  if(!target?.alive||!target.downed||target.team!=='allied'||!standing(helper)||helper.medkits<=0)return false;
+  if(!target?.alive||!target.downed||target.injury?.stabilized||target.draggedById!=null||target.team!=='allied'||!standing(helper)||helper.medkits<=0)return false;
   if(distance(helper,target)>FIELD_AID.aidRange||!hooks.hasLineOfSight(s,helper,target))return false;
   if(target.fieldAidAt===s.time)return true;
   target.fieldAidAt=s.time;
   const duration=helper.role==='medic'?FIELD_AID.medicDuration:FIELD_AID.ordinaryDuration;
   target.reviveProgress=Math.min(4,(target.reviveProgress||0)+dt*4/duration);
   if(target.reviveProgress>=4){
-    helper.medkits--;target.downed=false;target.hp=Math.round(target.maxHp*FIELD_AID.recoveredHealth);
-    target.bleed=0;target.reviveProgress=0;target.suppression=.15;target.fieldRecovered=true;target.path=[];target.pathTimer=0;
+    helper.medkits--;finishCasualtyTreatment(target,{healthFraction:FIELD_AID.recoveredHealth});
+    target.suppression=.15;target.fieldRecovered=true;target.path=[];target.pathTimer=0;
     hooks.effect(s,'heal',target.x,target.y,1);
     hooks.radio(s,helper.team==='squad'?helper.name.toUpperCase():target.callsign?.split(' ')[0]?.toUpperCase()||'FIELD',`${target.name} stabilized. Withdrawing to recover.`);
   }
@@ -155,9 +157,9 @@ export function advanceFieldCasualties(s,dt,hooks){
   for(const a of s.allies||[]){
     if(!a.alive||!a.downed)continue;
     // Care remains a bounded opportunity, even if a helper is interrupted.
-    a.bleed=(a.bleed||0)+dt;
+    const expired=advanceCasualtyBleeding(a,dt,FIELD_AID.bleedDuration);
     if(a.fieldAidAt==null||s.time-a.fieldAidAt>.2)a.reviveProgress=Math.max(0,(a.reviveProgress||0)-dt*.3);
-    if(a.bleed>=FIELD_AID.bleedDuration){a.alive=false;a.deathTime=s.time;a.reviveProgress=0;
+    if(expired){a.alive=false;a.deathTime=s.time;a.reviveProgress=0;releaseCasualtyLinks(a,[...s.squad,...s.allies]);
       if(a.visible)hooks.radio(s,'FIELD',`${a.name} could not be recovered.`);}
   }
 }

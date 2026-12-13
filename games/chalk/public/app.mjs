@@ -3,9 +3,12 @@ import { ScenarioBuilder, decodeScenario } from './scenario-builder.mjs';
 import { createScenarioGame, stepScenario, scenarioView, scenarioCommand, setScenarioHumans, getScenarioInteraction } from './scenario-combat.mjs';
 import { createScenarioSpectator, scenarioSpectatorView } from './scenario-spectator.mjs';
 import { ScenarioObserver } from './scenario-observer-ui.mjs';
+import { initializeScenarioCivilianObserver, setScenarioCivilianInput, scenarioCivilianObserverView } from './scenario-civilian-observer.mjs';
+import { battlefieldFilter } from './combat-presentation.mjs';
+import { canUseDownedSidearm } from './casualties.mjs';
 import { getVehicleCrewStatus } from './vehicle-crew.mjs';
 import { tankCapabilities } from './tank-damage.mjs';
-import { Renderer } from './renderer.mjs?v=1.30.1';
+import { Renderer } from './renderer.mjs?v=1.31.0';
 import { GameAudio } from './audio.mjs';
 import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.24.0';
 import { touchControlLayout } from './touch-layout.mjs?v=1.24.0';
@@ -13,7 +16,7 @@ import { CoopClient } from './coop-client.mjs';
 import { coopServerURL } from './network-config.mjs';
 import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.24.0';
 import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.24.0';
-import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.24.0';
+import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.31.0';
 import { FramePacer, FrameMeter } from './performance.mjs';
 import { buildingAt } from './building-geometry.mjs';
 import { roleProfile, SQUAD_ROLES, DEFAULT_SQUAD_ROLES, normalizeSquadRoles, canObserve, canUseNightVision, observationBlocksFire, isSquadCommander } from './squad-roles.mjs';
@@ -65,6 +68,8 @@ let game = null;
 let soloScenario = null;
 let spectatorWatch = null;
 let spectatorUI = null;
+let spectatorClean = false;
+let civilianRunPointer = null;
 let scenarioBuilder = null;
 let pendingScenario = null;
 let pendingCallin = null;
@@ -147,7 +152,7 @@ const touchInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, aimStrength: 0, wasFi
 const actions = { reload: false, smoke: false, grenade: false, rocket: false, frag: false, flashbang: false };
 const activeSticks = new Map();
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-const player = () => game?.squad.find(s => s.id === game.playerId);
+const player = () => game?.civilianObserverView ? null : game?.squad.find(s => s.id === game.playerId);
 const held = action => actionHeld(action, keys, preferences.keyBindings);
 const bind = action => { const token = preferences.keyBindings[action]?.find(Boolean); return token ? bindingLabel(token) : action === 'pause' ? 'Esc' : 'Unbound'; };
 const orderConfirmButton = () => [0, 2, 1].find(button => !actionsForToken(`Mouse${button}`, preferences.keyBindings).includes('ping'));
@@ -156,17 +161,33 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 
 const scenarioSettings = () => game?.scenarioConfig || game?.scenario?.config || soloScenario?.config || null;
 const isSpectating = () => !!game?.scenario && !game.coop && scenarioSettings()?.playMode === 'spectate';
-const scenarioTacticLabels = Object.freeze({advance:'Advancing',cover:'Taking cover',pinned:'Pinned down',overwatch:'Covering',flank:'Flanking',search:'Checking contact',reload:'Reloading in cover',recover:'Helping wounded',withdraw:'Falling back',hold:'Holding position',regroup:'Regrouping'});
+const isCivilianObserving = () => isSpectating() && game?.civilianObserverView === true;
+const isFreeSpectating = () => isSpectating() && !isCivilianObserving();
+const scenarioTacticLabels = Object.freeze({advance:'Advancing',cover:'Taking cover',pinned:'Pinned down',overwatch:'Covering',flank:'Flanking',search:'Checking contact',reload:'Reloading in cover',recover:'Helping wounded',drag:'Dragging casualty',withdraw:'Falling back',hold:'Holding position',regroup:'Regrouping'});
 const scenarioRouteLabels = Object.freeze({direct:'Direct',cautious:'Cautious',wide:'Wide'});
 function refreshScenarioView(actorId = game?.playerId) {
   if (!soloScenario) return;
   const config = soloScenario.config || soloScenario.scenarioConfig;
-  const view = config.playMode === 'spectate' && spectatorWatch
+  let view = config.playMode === 'spectate' && spectatorWatch
     ? scenarioSpectatorView(soloScenario, spectatorWatch)
     : scenarioView(soloScenario, config.team, actorId);
   if (!view) return;
+  const previousCivilian = game?.civilianObserver;
+  if (config.playMode === 'spectate' && config.observerMode === 'civilian') {
+    view = scenarioCivilianObserverView(soloScenario, view) || view;
+  }
   view.coop=false;
-  if (game?.scenario) Object.assign(game, view); else game = view;
+  // Observer projections deliberately remove information. Replacing the view
+  // prevents a previous omniscient roster/contact from surviving a filter.
+  if (config.playMode === 'spectate' || !game?.scenario) game = view;
+  else Object.assign(game, view);
+  if (previousCivilian && !game.civilianObserverView) {
+    clearInput(); showMap = false;
+    spectatorWatch.speed = 1; spectatorWatch.battlePaused = false;
+    spectatorWatch.notice = 'The civilian has died. The battle continues in free-camera mode.';
+    if (spectatorUI) spectatorUI.camera = { mode: 'free', x: previousCivilian.x, y: previousCivilian.y, zoom: .85, targetId: null };
+    syncCombatPresentation(); syncControlHints(); measureSafeInsets();
+  }
 }
 function dispatchScenarioAction(command, actorId = game?.playerId) {
   if (!soloScenario || isSpectating()) return {ok:false,reason:'This battle is being observed.'};
@@ -177,6 +198,7 @@ function dispatchScenarioAction(command, actorId = game?.playerId) {
 function step(state, input, dt) {
   if (!state?.scenario || !soloScenario) return campaignStep(state,input,dt);
   const actorId=state.playerId;
+  if (isCivilianObserving()) setScenarioCivilianInput(soloScenario,input);
   stepScenario(soloScenario,isSpectating()?{}:{[actorId]:input},dt);
   refreshScenarioView(actorId);
 }
@@ -299,6 +321,14 @@ function fit() {
 }
 function measureSafeInsets() {
   desktopHudBounds = [];
+  if (isSpectating() && mode === 'playing' && (spectatorClean || isCivilianObserving())) {
+    const bounds = canvas.getBoundingClientRect();
+    const controls = isCivilianObserving() && touch && !spectatorClean
+      ? [$('civilianMoveStick'), $('civilianRun')].map(el => el.getBoundingClientRect()).filter(rect => rect.width && rect.height) : [];
+    safeInsets = { top: 0, right: 0, left: 0, bottom: controls.length ? Math.max(...controls.map(rect => bounds.bottom - rect.top + 10)) : 0 };
+    desktopObstacles = []; desktopObstacleKey = ''; updateDesktopHudHover();
+    return;
+  }
   if (isSpectating() && mode === 'playing') {
     const bounds = canvas.getBoundingClientRect();
     const top = document.querySelector('.topbar').getBoundingClientRect();
@@ -433,7 +463,8 @@ function applySettings(key) {
   syncControlHints();
   document.documentElement.style.setProperty('--hud-scale', String(preferences.hudScale));
   document.documentElement.style.setProperty('--mobile-hud-scale', String(preferences.mobileHudScale));
-  style(canvas, 'filter', preferences.battlefieldBrightness === 1 && preferences.battlefieldContrast === 1 ? 'none' : `brightness(${preferences.battlefieldBrightness}) contrast(${preferences.battlefieldContrast})`);
+  document.documentElement.style.setProperty('--combat-hud-opacity', String(preferences.combatHudOpacity));
+  style(canvas, 'filter', battlefieldFilter(preferences, game, { menu: mode === 'menu' }));
   const { start: fireThreshold } = touchFireThresholds(preferences.touchFireThreshold);
   $('aimStick').style.setProperty('--fire-threshold', String(fireThreshold));
   $('aimStick').style.setProperty('--fire-boundary-size', `${68 * (fireThreshold - TOUCH_AIM_DEAD_ZONE) / (1 - TOUCH_AIM_DEAD_ZONE)}%`);
@@ -472,6 +503,7 @@ function syncControlHints() {
   syncMapControlHints();
   text('soloSwitchHint', touch ? 'Tap an available soldier below, or open Squad / Radio during play to switch.' : `${bind('soldier1')} Hale · ${bind('soldier2')} Mercer · ${bind('soldier3')} Ames · ${bind('soldier4')} Webb. Switch on foot or while mounted; AI takes over the soldier you leave.`);
   controlsEditor?.sync();
+  if (isCivilianObserving()) attr(canvas, 'aria-label', `Civilian observer. Move with ${movement} or the left thumbstick. Hold ${bind('sprint')} or Run to run. You have no weapon or orders. Sight and sound come from this civilian. Escape or Menu opens settings. Hide UI removes the controls; Show UI restores them. If you die, the battle continues in free-camera mode.`);
 }
 function persistGuidance() {
   const value = JSON.stringify(guidanceSession.snapshot());
@@ -604,6 +636,8 @@ function missionMenu() {
 }
 function clearInput() {
   spectatorUI?.cancelGestures();
+  if (civilianRunPointer !== null) { try { $('civilianRun').releasePointerCapture(civilianRunPointer); } catch {} civilianRunPointer = null; }
+  attr($('civilianRun'), 'aria-pressed', false);
   scopeInputEpoch = (scopeInputEpoch + 1) >>> 0;
   desktopWheelZoom.reset(); scopeWheelSteps.reset();
   equipmentSelection.cancel(); equipmentWheelSteps.reset(); equipmentUiKey = '';
@@ -663,17 +697,20 @@ function startScenario(config) {
   onlineEpoch=null; onlineRole=null; pendingCallin=null; pendingScenario=null;
   soloScenario=createScenarioGame({config,seed:config.seed});
   spectatorWatch=config.playMode==='spectate'?createScenarioSpectator():null;
+  spectatorClean=false;
   spectatorUI?.reset();
   game=scenarioView(soloScenario,config.team,null,{spectator:config.playMode==='spectate'});
   game.coop=false;
   const actorId=game.squad.find(actor=>actor.alive&&!actor.downed)?.id;
   setScenarioHumans(soloScenario,config.playMode==='spectate'?[]:[actorId]);
+  if (config.playMode === 'spectate' && config.observerMode === 'civilian') initializeScenarioCivilianObserver(soloScenario);
   refreshScenarioView(actorId);
   resetStoryUI();
   mode='playing';paused=false;accumulator=0;showMap=false;placingOrder=false;placingPing=false;lastRadio='';hudTimer=0;
   clearInput();
   document.body.classList.remove('in-menu','online','orders-open','gear-open','map-open','placing-order','placing-ping','objective-expanded');
   document.body.classList.toggle('scenario-spectating',config.playMode==='spectate');
+  syncControlHints();
   objectiveExpanded=false;syncObjectiveDetails();
   $('menu').hidden=true;$('hud').hidden=false;$('pauseOverlay').hidden=true;$('resultOverlay').hidden=true;$('coopOverlay').hidden=true;$('coopBadge').hidden=true;
   $('touchControls').hidden=!touch||config.playMode==='spectate';$('mapLegend').hidden=true;$('orderHint').hidden=true;
@@ -682,7 +719,7 @@ function startScenario(config) {
   canvas.focus({preventScroll:true});syncMapUI();closeOrders();
   clearTimeout(toastTimer);$('toast').hidden=true;
   if(config.playMode!=='spectate')startGuidance();
-  else { updateGuidance(); toast('Watching the battle · Units: follow either team. Drag to look around.'); }
+  else { updateGuidance(); if (!isCivilianObserving()) toast('Watching the battle · Units: follow either team. Drag to look around.'); }
 }
 function initializeScenarios() {
   scenarioBuilder=new ScenarioBuilder({onDeploy:startScenario,onHost:config=>openCoop('create','',config),onJoin:config=>openCoop('join','',config),onOpen:()=>{clearInput();audio.unlock();},onClose:()=>{if(mode==='menu')$('randomOperations').focus({preventScroll:true});}});
@@ -693,7 +730,7 @@ function initializeScenarios() {
   support.addEventListener('click',event=>{const button=event.target.closest('[data-callin]');if(button&&!button.disabled)beginScenarioCallin(button.dataset.callin);});
   spectatorUI = new ScenarioObserver({ host: $('hud'), canvas, renderer,
     getState: () => game, getScenario: () => soloScenario, getWatch: () => spectatorWatch,
-    getStatus: () => ({ active: isSpectating() && mode === 'playing', paused, overview: showMap, touch }),
+    getStatus: () => ({ active: isFreeSpectating() && mode === 'playing', paused, overview: showMap, touch }),
     onSelection: () => { refreshScenarioView(); updateHUD(); },
     onOverview: value => { showMap = value; placingOrder = false; placingPing = false; syncMapUI(); spectatorUI.update(); },
     onPlayback: () => { accumulator = 0; refreshScenarioView(); updateHUD(); },
@@ -886,11 +923,59 @@ function syncMapUI() {
   measureSafeInsets();
 }
 function toggleMap() {
-  if (mode !== 'playing' || paused) return;
+  if (mode !== 'playing' || paused || isCivilianObserving()) return;
   clearInput(); closeOrders(); spectatorUI?.closeRoster(); showMap = !showMap; placingOrder = false; placingPing = false; syncMapUI(); updateGuidance(); spectatorUI?.update();
 }
 function cancelOrder() { clearInput(); placingOrder = false; placingPing = false; if (touch) showMap = false; syncMapUI(); }
 function canAct() { return mode === 'playing' && !isSpectating() && !paused && !soldierSelectionPending && !vehicleActionPending && !document.querySelector('dialog[open]') && (!online() || coop.connected) && !showMap && !placingOrder && !placingPing && !document.body.classList.contains('orders-open') && player()?.alive && !player()?.downed; }
+function canFireSidearm() { return mode === 'playing' && !isSpectating() && !paused && !soldierSelectionPending && !vehicleActionPending && !document.querySelector('dialog[open]') && (!online() || coop.connected) && !showMap && !placingOrder && !placingPing && !document.body.classList.contains('orders-open') && canUseDownedSidearm(player()); }
+
+function canMoveCivilian() {
+  const civilian = game?.civilianObserver;
+  return mode === 'playing' && isCivilianObserving() && !paused && !document.querySelector('dialog[open]') &&
+    civilian?.alive && !civilian.downed && civilian.draggedById == null;
+}
+function civilianControls() {
+  if (!canMoveCivilian()) return neutralInput();
+  return { ...neutralInput(),
+    moveX: Number(held('moveRight')) - Number(held('moveLeft')) + touchInput.moveX,
+    moveY: Number(held('moveDown')) - Number(held('moveUp')) + touchInput.moveY,
+    sprint: held('sprint') || civilianRunPointer !== null };
+}
+function syncCombatPresentation() {
+  const open = !!document.querySelector('dialog[open]');
+  const active = mode === 'playing' && !paused && !open;
+  const watching = isSpectating() && mode === 'playing';
+  const civilian = watching && isCivilianObserving();
+  flag(document.body, 'combat-presentation-active', active);
+  flag(document.body, 'spectator-clean-view', watching && spectatorClean && active);
+  flag(document.body, 'civilian-observing', civilian);
+  $('spectatorUiToggle').hidden = !watching || !active;
+  $('observerMenu').hidden = !civilian || !active;
+  $('civilianControls').hidden = !civilian || !touch || !active;
+  if (watching) $('touchControls').hidden = true;
+  $('civilianRun').disabled = !canMoveCivilian();
+  text('spectatorUiToggle', spectatorClean ? 'Show UI' : 'Hide UI');
+  attr($('spectatorUiToggle'), 'aria-label', spectatorClean ? 'Show observer interface' : 'Hide observer interface');
+  attr($('spectatorUiToggle'), 'aria-pressed', spectatorClean);
+}
+$('spectatorUiToggle').addEventListener('click', () => {
+  if (!isSpectating() || mode !== 'playing') return;
+  clearInput(); spectatorUI?.closeRoster(); spectatorClean = !spectatorClean;
+  if (spectatorClean) showMap = false;
+  syncCombatPresentation(); syncMapUI(); measureSafeInsets();
+  canvas.focus({ preventScroll: true });
+});
+$('observerMenu').addEventListener('click', () => { if (isSpectating()) pause(true); });
+$('civilianRun').addEventListener('pointerdown', event => {
+  if (!canMoveCivilian() || event.button > 0 || civilianRunPointer !== null) return;
+  event.preventDefault(); civilianRunPointer = event.pointerId;
+  $('civilianRun').setPointerCapture(event.pointerId); attr($('civilianRun'), 'aria-pressed', true);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('civilianRun').addEventListener(type, event => {
+  if (civilianRunPointer !== event.pointerId) return;
+  civilianRunPointer = null; attr($('civilianRun'), 'aria-pressed', false);
+});
 
 function blockEquipmentFire() {
   for (const token of preferences.keyBindings.fire || []) if (token && keys.has(token)) equipmentBlockedFireTokens.add(token);
@@ -1536,7 +1621,8 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('touc
 });
 
 function updateTouchIntent() {
-  const intent = touchIntent({ ...touchInput, fireThreshold: preferences.touchFireThreshold, blocked: !canAct() });
+  const intent = touchIntent({ ...touchInput, fireThreshold: preferences.touchFireThreshold, blocked: !canAct() && !canFireSidearm() });
+  if (player()?.downed) { intent.moveX = 0; intent.moveY = 0; intent.sprint = false; }
   const p = player(), mounted = !!p?.vehicleId, driving = mounted && p?.vehicleSeat === 'driver';
   const tankInput = syncTankWeaponInput(p);
   const scanning = observing && observationBlocksFire(player());
@@ -1547,9 +1633,10 @@ function updateTouchIntent() {
   flag($('aimStick'), 'firing', intent.firing);
   flag($('moveStick'), 'sprinting', intent.sprint && !suppressFire && !mounted);
   text('aimStickLabel', driving ? 'GUNNER AIMS' : tankInput?.canFire === false ? tankInput.requiresRelease ? 'RELEASE TO REARM' : 'CANNON OUT' : scanning ? 'SCAN' : touch && equippedItem === 'rocket' ? intent.firing ? 'LAUNCH' : 'AIM ROCKET' : intent.firing ? 'FIRE' : intent.aiming ? 'AIM' : 'AIM / FIRE');
+  if (p?.downed) text('aimStickLabel', canUseDownedSidearm(p) ? intent.firing ? 'PISTOL' : 'AIM / PISTOL' : 'AWAITING AID');
   return intent;
 }
-function bindStick(element, kind) {
+function bindStick(element, kind, civilian = false) {
   const update = event => {
     const record = activeSticks.get(event.pointerId); if (!record || record.element !== element) return;
     if (Math.hypot(event.clientX-record.startX,event.clientY-record.startY) > 4) record.dragged = true;
@@ -1560,10 +1647,10 @@ function bindStick(element, kind) {
     element.querySelector('.stick-knob').style.transform = `translate(${x*record.radius}px,${y*record.radius}px)`;
     touchInput[`${kind}X`] = x; touchInput[`${kind}Y`] = y;
     if (kind === 'aim') touchInput.aimStrength = strength;
-    updateTouchIntent();
+    if (!civilian) updateTouchIntent();
   };
   element.addEventListener('pointerdown', event => {
-    if (!canAct() || event.button > 0 || [...activeSticks.values()].some(record => record.kind === kind)) return;
+    if (!(civilian ? canMoveCivilian() : canAct() || kind === 'aim' && canFireSidearm()) || event.button > 0 || [...activeSticks.values()].some(record => record.kind === kind)) return;
     const p = player();
     if (p?.vehicleId && (kind === 'aim' && p.vehicleSeat === 'driver' || kind === 'move' && p.vehicleSeat === 'gunner')) return;
     event.preventDefault(); pointer.fire = false; pointer.valid = false;
@@ -1589,11 +1676,12 @@ function bindStick(element, kind) {
     if (kind === 'aim') { touchInput.aimStrength = 0; touchInput.wasFiring = false; touchAim = null; }
     element.querySelector('.stick-knob').style.transform = 'translate(0,0)'; element.classList.remove('active','aiming','firing','sprinting');
     element.style.removeProperty('--stick-origin-x'); element.style.removeProperty('--stick-origin-y');
-    updateTouchIntent();
+    if (!civilian) updateTouchIntent();
   };
   element.addEventListener('pointerup', release); element.addEventListener('pointercancel', release); element.addEventListener('lostpointercapture', release);
 }
 bindStick($('moveStick'), 'move'); bindStick($('aimStick'), 'aim');
+bindStick($('civilianMoveStick'), 'move', true);
 
 function screenPoint(event) { return clientToCanvasPoint(event.clientX, event.clientY, canvasRect, { width: renderer.width, height: renderer.height }); }
 canvas.addEventListener('wheel', event => {
@@ -1661,6 +1749,7 @@ function dispatchControl(action) {
     pause(true); return;
   }
   if (paused) return;
+  if (isCivilianObserving()) return;
   if (isSpectating()) {
     if (action === 'map') toggleMap();
     else if (/^soldier[1-4]$/.test(action)) spectatorUI?.followSlot(Number(action.slice(-1)) - 1);
@@ -1823,6 +1912,17 @@ function syncTankWeaponInput(p) {
 function controls() {
   ensureEquipmentActor();
   const p = player();
+  if (p?.downed) {
+    observing = false; nightVision = false; equippedItem = 'primary';
+    const intent = updateTouchIntent();
+    if (!canFireSidearm()) return neutralInput();
+    const length = Math.hypot(touchInput.aimX, touchInput.aimY);
+    const aim = touch && intent.aiming && length > 0
+      ? { x: p.x + touchInput.aimX / length * 285, y: p.y + touchInput.aimY / length * 285 }
+      : pointer.valid ? renderer.screenToWorld(pointer.x, pointer.y) : null;
+    return { ...neutralInput(), aimX: aim?.x ?? null, aimY: aim?.y ?? null,
+      fire: !!aim && (touch ? intent.firing : held('fire') && !equipmentFireBlocked) };
+  }
   const tankInput = syncTankWeaponInput(p);
   if (!canAct() && (activeSticks.size || touchInput.wasFiring || touchInput.interact)) clearInput();
   const intent = updateTouchIntent();
@@ -1894,7 +1994,9 @@ function controls() {
 
 function updateHUD() {
   if (!game) return;
+  syncCombatPresentation();
   updateScenarioHUD();
+  if (isCivilianObserving()) { measureSafeInsets(); return; }
   syncCrewRegroupHint();
   ensureEquipmentActor();
   syncEquipmentUI();
@@ -2021,6 +2123,14 @@ function updateHUD() {
     text('downedTitle', p.alive ? 'YOU ARE DOWN' : 'SOLDIER LOST');
     const freeStandingSoldier = game.squad.some(s => s.id !== p.id && s.alive && !s.downed && (!shared || !peers.some(peer => peer.actorId === s.id)));
     text('downedDetail', freeStandingSoldier ? touch ? `Open ${game.role === 'leader' ? 'Squad' : 'Radio'} to choose a standing soldier.` : 'Click a free standing soldier above to take control.' : p.alive ? 'Your squad is coming to help. Stay with them.' : shared ? 'Your partner is still in the mission. Stay with the squad.' : 'Your squad could not recover you.');
+    if (p.alive && p.downed) {
+      const sidearm = canUseDownedSidearm(p);
+      text('weaponName', 'Emergency sidearm'); text('ammo', p.sidearmAmmo ?? 0); text('reserve', 'No spare magazine');
+      text('reloadLabel', sidearm ? '' : p.sidearmAmmo <= 0 ? 'EMPTY' : 'UNABLE TO FIRE');
+      text('ammoExplanation', 'A few pistol rounds while conscious. You cannot move or reload.');
+      text('downedTitle', p.injury?.stabilized ? 'STABILIZED · NEEDS EVACUATION' : 'WOUNDED · BLEEDING');
+      text('downedDetail', `${sidearm ? touch ? 'Aim stick: limited pistol fire. ' : `${bind('fire')}: limited pistol fire. ` : ''}${freeStandingSoldier ? touch ? 'Open Squad / Radio to switch soldiers.' : 'Select a standing soldier to switch.' : 'Wait for aid.'}`);
+    }
     $('touchReload').disabled = !p.alive || p.downed || reloading || !p.reserve || p.ammo === p.magSize; $('touchSmoke').disabled = !p.alive || p.downed || !!throwableDrag.pending;
   }
   const crew = updateVehicleUI();
@@ -2376,11 +2486,12 @@ function initializeCoop() {
 }
 
 function renderView(now) {
+  syncCombatPresentation();
   syncDesktopHud();
   const followActorId = game?.coop && player()?.alive === false ? game.squad.find(s => s.alive && !s.downed)?.id : null;
-  const aimActive = !touch && pointer.valid && canAct() && !document.querySelector('dialog[open]');
+  const aimActive = !touch && pointer.valid && (canAct() || canFireSidearm()) && !document.querySelector('dialog[open]');
   flag(document.body, 'desktop-aim', aimActive);
-  return { time: now / 1000, menu: mode === 'menu', paused: paused || isSpectating() && !!spectatorWatch?.battlePaused, spectatorCamera: isSpectating() ? spectatorUI?.cameraView() : null, pointer: aimActive ? pointer : null, showMap, placingOrder,
+  return { time: now / 1000, menu: mode === 'menu', cleanView: isCivilianObserving() || isSpectating() && spectatorClean, paused: paused || isFreeSpectating() && !!spectatorWatch?.battlePaused, spectatorCamera: isFreeSpectating() ? spectatorUI?.cameraView() : null, pointer: aimActive ? pointer : null, showMap: !isCivilianObserving() && showMap, placingOrder,
     throwableAim: canAct() && throwableDrag.pending ? { ...targetForThrow(throwableDrag.vector(), dragThrowable), type: dragThrowable } : null,
     effectEpoch: online() ? `${coop.room?.code || ''}:${coop.room?.epoch ?? ''}` : null,
     observing: !player()?.vehicleId && observing && canObserve(player()) && canAct(), scopeZoom, scopeInputEpoch,
@@ -2409,7 +2520,7 @@ function frame(now) {
   ensureEquipmentActor();
   const blocked = paused || !!document.querySelector('dialog[open]');
   const watching = isSpectating() && mode === 'playing';
-  const battlePaused = watching && spectatorWatch?.battlePaused;
+  const battlePaused = watching && isFreeSpectating() && spectatorWatch?.battlePaused;
   const audioScene = mode === 'menu' ? 'menu' : !battlePaused && (mode === 'playing' || mode === 'result' && audio.tankAftermath) && !blocked && (!online() || coop.connected) ? 'mission' : 'paused';
   if (audio.scene !== audioScene) audio.setScene(audioScene);
   const cap = mode === 'playing' && !blocked ? preferences.frameLimit : 30;
@@ -2418,7 +2529,7 @@ function frame(now) {
   const began = performance.now();
   const timingMode = `${mode}:${blocked}:${game?.missionIndex}:${preferences.graphicsQuality}:${canvas.width}:${canvas.height}`;
   if (statsMode !== timingMode) { frameMeter.reset(); statsMode = timingMode; statsAt = -Infinity; }
-  if (watching && !blocked) spectatorUI?.tick(dt, Number(held('moveRight')) - Number(held('moveLeft')), Number(held('moveDown')) - Number(held('moveUp')));
+  if (watching && isFreeSpectating() && !blocked) spectatorUI?.tick(dt, Number(held('moveRight')) - Number(held('moveLeft')), Number(held('moveDown')) - Number(held('moveUp')));
   const view = renderView(now);
   // Input and drawing share exactly one camera transform for this frame.
   renderer.updateCamera(game || menuScene, view);
@@ -2438,9 +2549,9 @@ function frame(now) {
     if (hudTimer >= .1) { updateHUD(); hudTimer %= .1; }
     if (game.status !== 'playing') finishMission();
   } else if (game && mode === 'playing' && !blocked) {
-    if (!battlePaused) accumulator += dt * (watching ? spectatorWatch.speed : 1);
+    if (!battlePaused) accumulator += dt * (watching && isFreeSpectating() ? spectatorWatch.speed : 1);
     else accumulator = 0;
-    const input = watching ? neutralInput() : controls();
+    const input = isCivilianObserving() ? civilianControls() : watching ? neutralInput() : controls();
     let count = 0;
     const maxSteps = watching ? 12 : 6;
     // Speed changes the number of fixed steps, never collision/AI step size.
@@ -2458,11 +2569,12 @@ function frame(now) {
       accumulator -= 1 / 60;
       if (game.status !== 'playing') { finishMission(); break; }
     }
-    if (mode === 'playing' && !battlePaused) audio.tick(game, dt, watching ? { observerListener: spectatorUI?.audioListener?.() } : undefined);
+    if (mode === 'playing' && !battlePaused) audio.tick(game, dt, isFreeSpectating() ? { observerListener: spectatorUI?.audioListener?.() } : undefined);
     hudTimer += dt;
     if (hudTimer >= .1) { updateHUD(); hudTimer %= .1; }
   }
   if (game && mode === 'result' && !blocked) audio.tickTankAftermath(game, dt);
+  style(canvas, 'filter', battlefieldFilter(preferences, game, view));
   renderer.render(game || menuScene, { ...view, aim: touchAim, cameraPrepared: true });
   frameMeter.record(now, performance.now() - began);
   updatePerformance(now);

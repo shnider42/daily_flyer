@@ -69,6 +69,7 @@ export function recordDeadActors(state) {
       x: actor.x, y: actor.y, angle: Number.isFinite(actor.angle) ? actor.angle : 0,
       pose: hashId(actor.id) % 3, diedAt: Number.isFinite(actor.deathTime) ? actor.deathTime : now,
       seen: false,
+      ...(actor.injury ? { injury: { ...actor.injury } } : {}),
     };
     // A currently visible sniper can be seen beyond ordinary range. Preserve
     // that witnessed death, but recheck walls and smoke rather than trusting a

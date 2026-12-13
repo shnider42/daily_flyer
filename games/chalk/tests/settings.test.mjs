@@ -71,6 +71,21 @@ test('existing desktop preferences gain independent mobile defaults without over
   assert.equal(bounded.mobileCameraZoom, .45); assert.equal(bounded.mobileHudScale, 1.5); assert.equal(bounded.mobileHudDetail, 'compact');
 });
 
+test('combat control transparency migrates without hiding controls or changing the saved layout', () => {
+  const previous = { mobileHudScale: 1.1, hudScale: 1.2, completed: { cordon: true } };
+  const migrated = normalizePreferences(previous);
+  assert.equal(migrated.combatHudOpacity, 1);
+  assert.equal(migrated.mobileHudScale, previous.mobileHudScale);
+  assert.equal(migrated.hudScale, previous.hudScale);
+  assert.deepEqual(migrated.completed, previous.completed);
+  assert.equal(normalizePreferences({ ...migrated, combatHudOpacity: '0.45' }).combatHudOpacity, .45);
+  assert.equal(normalizePreferences({ combatHudOpacity: 0 }).combatHudOpacity, .15);
+  assert.equal(normalizePreferences({ combatHudOpacity: -2 }).combatHudOpacity, .15);
+  assert.equal(normalizePreferences({ combatHudOpacity: 2 }).combatHudOpacity, 1);
+  for (const value of [null, '', {}, NaN, Infinity, true])
+    assert.equal(normalizePreferences({ combatHudOpacity: value }).combatHudOpacity, 1);
+});
+
 test('touch firing distance migrates independently and survives saved slider values', () => {
   const older = normalizePreferences({ mobileHudScale: 1.1, cameraZoom: 1.2 });
   assert.equal(older.touchFireThreshold, .88);

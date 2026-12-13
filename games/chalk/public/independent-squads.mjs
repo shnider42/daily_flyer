@@ -3,7 +3,7 @@
 // damage, reinforcements behind the player, or omniscient destination tracking.
 import { roleProfile } from './squad-roles.mjs';
 import { enemyProfile, ballisticProfile } from './combat-profiles.mjs';
-import { initializeFieldSupport, beginFieldSupport, updateFieldSupport, chooseFieldRefuge, knownFieldThreats, fieldAidSafe, FIELD_AID } from './field-support.mjs';
+import { initializeFieldSupport, beginFieldSupport, updateFieldSupport, chooseFieldRefuge, knownFieldThreats, fieldAidSafe, fieldCasualtyNeedsAid, FIELD_AID } from './field-support.mjs';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const alive=a=>a.alive&&!a.downed;
@@ -158,11 +158,11 @@ function reportGroup(s,group,text,hooks){
 }
 function planBuddyAid(s,group,members,hooks){
   for(const a of members)a.fieldAidTargetId=null;
-  const casualties=(s.allies||[]).filter(a=>a.alive&&a.downed&&
+  const casualties=(s.allies||[]).filter(a=>fieldCasualtyNeedsAid(a)&&
     (a.fieldSquadId===group.id||(group.order==='reserve'||group.aidOthers)&&members.some(m=>distance(m,a)<FIELD_AID.buddyRange&&hooks.hasLineOfSight(s,m,a))));
   if(!casualties.length)return;
   const casualty=casualties.sort((a,b)=>b.bleed-a.bleed)[0];
-  const helper=members.filter(a=>a.medkits>0&&distance(a,casualty)<FIELD_AID.buddyRange)
+  const helper=members.filter(a=>(a.medkits>0||casualty.injury?.stabilized)&&(casualty.draggedById==null||casualty.draggedById===a.id)&&distance(a,casualty)<FIELD_AID.buddyRange)
     .sort((a,b)=>(a.role==='medic'?-100:0)+distance(a,casualty)-(b.role==='medic'?-100:0)-distance(b,casualty))
     .find(a=>fieldAidSafe(s,a,casualty,members,hooks)&&hooks.findPath(s,a,casualty).length);
   if(helper){helper.fieldAidTargetId=casualty.id;group.phase='aid';}
@@ -186,7 +186,7 @@ export function updateIndependentOrders(s,dt,hooks){
     const contacting=members.some(a=>a.target!=null&&a.lastSeenAt!=null&&s.time-a.lastSeenAt<1);
     if(contacting){group.lastContactAt=s.time;group.phase='contact';}
     const regrouping=s.time-group.lastContactAt<5,allied=group.team==='allied';
-    const casualty=allied&&(s.allies||[]).some(a=>a.fieldSquadId===group.id&&a.alive&&a.downed);
+    const casualty=allied&&(s.allies||[]).some(a=>a.fieldSquadId===group.id&&fieldCasualtyNeedsAid(a));
     const depleted=group.initialStrength>1&&members.length<=group.initialStrength*.5;
     const injured=allied&&members.some(a=>a.hp<=a.maxHp*.4||a.fieldRecovered);
     group.pressureTime=members.some(a=>a.suppression>.7)?(group.pressureTime||0)+FIELD_SQUAD_LIMITS.planningInterval:Math.max(0,(group.pressureTime||0)-.8);

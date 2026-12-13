@@ -1,6 +1,16 @@
 # CHALK
 
-Version **1.30.1** adds a dedicated battle observer, steadier mobile map framing, and corrected player-led squad orders in **Random Operations**. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.31.0** adds civilian observation, clean spectator views, adjustable combat interface opacity, and physical casualty care in **Random Operations** and authored combat. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Civilian observation and casualty care: version 1.31.0
+
+**Settings → Interface → Combat controls & HUD opacity** controls battle HUD and touch-control opacity from 15% to 100%. The setting saves on the device; pause/settings dialogs and the observer UI restore button stay readable. **Hide UI** in spectator mode removes panels and tactical world annotations, including wounded labels, unit rings, objectives, pings and aiming cues. **Show UI** remains in a 44px-or-larger safe-corner button.
+
+In **Random Operations → Computers only → Observer perspective**, choose **Free camera** or **Civilian**. The new Civilian observer preset supplies a starting setup. A civilian is a real unarmed actor with normal collision, movement and a hold-to-run control. Personal sight honors walls, smoke, darkness and flash exposure; it never borrows squad sight or military radio. Sound follows the civilian's actual position. A wounded civilian can bleed out; death returns to the free observer camera and leaves the actual team battle running. This perspective is local only, and does not occupy a human squad slot or grant command/weapon authority. Free-camera sound stays at the rendered camera center.
+
+Wounded soldiers can be dragged by holding **Assist and movement**. Stop moving while holding Assist to treat them; release Assist to put them down. Both bodies use real swept collision. Generated-battle AI can pull a nearby exposed casualty toward reachable cover based on its own known threat. Appropriate severe blast wounds can remove a leg; stabilization stops bleeding without restoring that limb or returning the casualty to the fight. Conscious downed soldiers have a finite seven-round emergency pistol, no reload, and cannot fire while being dragged or after losing consciousness. Civilian actors never receive that weapon. Bleeding progressively blurs/desaturates the battlefield and darkens the edges; reduced-motion and blood preferences are preserved.
+
+Generated infantry have seeded differences in reaction, aim settling, spread and burst recovery. They recognize visible civilians crossing a firing lane with bounded perception/reaction delay and then hold fire. They never select civilians as combat targets; existing projectile collision means crossfire remains dangerous. The observer's full map knowledge does not enter these decisions. Details and validation scope: [Civilian observation and casualty care](docs/observer-casualties.md). Protocol remains **17**; this release adds no client authority or combat-input fields.
 
 ## Observer sound follow-up: version 1.30.1
 

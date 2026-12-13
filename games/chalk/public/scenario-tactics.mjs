@@ -3,8 +3,9 @@
 import { getSolidWalls, getMovementSolids } from './building-geometry.mjs';
 import { segmentVehicleEntry } from './armored-vehicles.mjs';
 import { roleProfile, AI_FIRE_DISCIPLINE } from './squad-roles.mjs';
+import { scenarioDisciplineProfile } from './scenario-fire-discipline.mjs';
 
-export const SCENARIO_TACTICS = Object.freeze(['advance','cover','pinned','overwatch','flank','search','reload','recover','withdraw','hold','regroup']);
+export const SCENARIO_TACTICS = Object.freeze(['advance','cover','pinned','overwatch','flank','search','reload','recover','drag','withdraw','hold','regroup']);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const standing = a => a?.active !== false && a.alive && !a.downed && a.vehicleId == null;
@@ -133,11 +134,11 @@ export function resetScenarioOrderIntent(a) {
 /** Called only after a real shot consumes a round. Pauses cannot be skipped by
  * target switches, lost sight or a failed friendly firing-lane check. */
 export function recordScenarioShot(a,time) {
-  const p=state(a),discipline=AI_FIRE_DISCIPLINE[roleProfile(a).id];
+  const p=state(a),discipline=AI_FIRE_DISCIPLINE[roleProfile(a).id],individual=scenarioDisciplineProfile(a);
   p.shots++;p.lastShotAt=time;
-  const burst=roleProfile(a).weapon==='support'?Math.min(discipline.burst,8):discipline.burst;
+  const burst=Math.max(1,Math.min(roleProfile(a).weapon==='support'?8:discipline.burst+1,Math.round(discipline.burst*individual.burst)));
   if(p.shots>=burst){p.shots=0;p.burstNumber++;p.pauseUntil=time+discipline.recovery[0]+noise(a.id,p.burstNumber)*
-    (discipline.recovery[1]-discipline.recovery[0]);p.peekUntil=0;p.nextPeek=Math.max(p.nextPeek,p.pauseUntil-.15);}
+    (discipline.recovery[1]-discipline.recovery[0]);p.pauseUntil=time+(p.pauseUntil-time)*individual.recovery;p.peekUntil=0;p.nextPeek=Math.max(p.nextPeek,p.pauseUntil-.15);}
 }
 /** Check the physical lane even when the operation disables friendly damage. */
 export function scenarioFriendlyLaneClear(a,target,friends) {
@@ -236,6 +237,17 @@ function plan(ctx,p,target,threat) {
   if(ctx.casualty){
     const safe=scenarioCoverQuality(ctx,ctx.casualty,threat)>.66||screened(ctx,threat,ctx.casualty)||age>3.5;
     if(safe){result.moveTarget=goal;result.arrival=44;result.tactic='recover';return result;}
+    // A helper already beside the casualty can pull them into nearby shelter.
+    // Both bodies require a clear local route; no path through a wall is a rescue.
+    if(distance(a,ctx.casualty)<65&&!blocked(ctx,a,ctx.casualty)){
+      const shelter=findCover(ctx,threat,{emergency:true});
+      if(shelter){
+        const angle=Math.atan2(shelter.cover.y-threat.y,shelter.cover.x-threat.x),
+          deeper={x:shelter.cover.x+Math.cos(angle)*38,y:shelter.cover.y+Math.sin(angle)*38};
+        if(valid(ctx,deeper)&&walkClear(ctx,a,deeper)&&walkClear(ctx,ctx.casualty,deeper)&&distance(a,deeper)>12)
+          return{...result,moveTarget:deeper,arrival:10,tactic:'drag',drag:true,fire:false,reload:false};
+      }
+    }
     if(a.smokes>0&&time>(p.nextSmoke||0)){result.smokeTarget={x:ctx.casualty.x+(threat.x-ctx.casualty.x)*.3,y:ctx.casualty.y+(threat.y-ctx.casualty.y)*.3};p.nextSmoke=time+10;}
     result.moveTarget=p.cover;result.tactic='cover';return result;
   }
@@ -274,10 +286,10 @@ function plan(ctx,p,target,threat) {
 /** Bounded planning at ~3 Hz; contact/fire safety is checked every simulation
  * step. Context contains own units and sanitized observation records only. */
 export function planScenarioTactics(ctx) {
-  const a=ctx.actor,p=state(a),target=contact(ctx,p),threat=knownThreat(ctx,target),time=ctx.time;
+  const a=ctx.actor,p=state(a),target=contact(ctx,p),threat=knownThreat(ctx,target),time=ctx.time,individual=scenarioDisciplineProfile(a,ctx.seed);
   if(distance(a,p.lastPosition)>.25){p.lastMoveAt=time;p.lastPosition=point(a);}
   if(target){
-    if(p.contactId!==target.id||time-p.lastVisibleAt>3){p.contactId=target.id;p.acquiredAt=time;p.reactionUntil=time+.35+noise(a.id,Number(target.id)||0)*.4;}
+    if(p.contactId!==target.id||time-p.lastVisibleAt>3){p.contactId=target.id;p.acquiredAt=time;p.reactionUntil=time+individual.reaction+clamp(a.suppression||0,0,1)*.12;}
     p.lastVisibleAt=time;
   }
   if(!p.decision||time>=p.nextThink||ctx.urgentWithdrawal||a.suppression>.58&&p.decision.tactic!=='pinned'){
@@ -285,10 +297,10 @@ export function planScenarioTactics(ctx) {
   }
   const result={...p.decision,target,lookAt:target||threat};
   if(result.moveTarget&&distance(a,result.moveTarget)<result.arrival){result.moveTarget=null;if(result.tactic==='flank')p.nextThink=0;}
-  const kit=roleProfile(a),settle=kit.weapon==='sniper'?.65:kit.weapon==='support'?.32:.2;
+  const kit=roleProfile(a),settle=(kit.weapon==='sniper'?.65:kit.weapon==='support'?.32:.2)*individual.settle;
   const stationary=!result.moveTarget&&time-p.lastMoveAt>=settle;
   result.fire=!!target&&stationary&&time>=(p.reactionUntil||0)&&time>=p.pauseUntil&&a.suppression<.76&&
-    !ctx.urgentWithdrawal&&!['recover','pinned','reload'].includes(result.tactic)&&distance(a,target)<kit.range&&
+    !ctx.urgentWithdrawal&&!['recover','drag','pinned','reload'].includes(result.tactic)&&distance(a,target)<kit.range&&
     !blocked(ctx,a,target)&&scenarioFriendlyLaneClear(a,target,ctx.friends);
   // At a reached peek location, this is the supporting half of the squad.
   if(result.fire)result.tactic='overwatch';

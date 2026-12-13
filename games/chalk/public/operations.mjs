@@ -2,6 +2,7 @@
 import { canObserve } from './squad-roles.mjs';
 import { findArmoredVehicle, repairVehicle, releaseVehicle, segmentVehicleEntry } from './armored-vehicles.mjs';
 import { buildingAt } from './building-geometry.mjs';
+import { canBeEvacuated } from './casualties.mjs';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const standing=a=>a&&a.alive&&!a.downed;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -141,7 +142,7 @@ function crewOperationWork(s,p,dt,hooks){
   const atDestination=distance(vehicle,p)<(p.vehicleRadius||p.radius);
   const living=s.squad.filter(actor=>actor.alive);
   const survivors=p.requiresSurvivors?s.survivors.filter(actor=>!actor.missionWait):[];
-  const evacuees=survivors.filter(actor=>actor.alive&&actor.stabilized&&!actor.downed&&distance(actor,p)<p.radius);
+  const evacuees=survivors.filter(actor=>actor.stabilized&&canBeEvacuated(actor)&&distance(actor,p)<p.radius);
   let work=false;
   if(p.crewTask==='board'){
     work=crewed;
@@ -153,7 +154,7 @@ function crewOperationWork(s,p,dt,hooks){
     work=crewed&&atDestination&&Math.abs(vehicle.speed||0)<5&&evacuees.length===survivors.length;
     s.operation.crewPrompt=!crewed?`Crew ${seats}/2 · Keep both stations occupied`:!atDestination?`${vehicleLabel} must reach the cover point`:Math.abs(vehicle.speed||0)>=5?`Stop the ${vehicleLabel.toLowerCase()} to cover the position`:`Crew 2/2 · ${p.holdLabel||'Cover the position'} · ${Math.ceil(Math.max(0,p.duration-s.phaseTime))} sec${p.requiresSurvivors?` · People ${evacuees.length}/${survivors.length}`:''}`;
   }else if(p.crewTask==='extract'){
-    const present=living.filter(actor=>!actor.downed&&distance(actor,p)<p.radius);
+    const present=living.filter(actor=>canBeEvacuated(actor)&&distance(actor,p)<p.radius);
     const aboard=present.filter(actor=>actor.vehicleId!=null).length;
     const missing=living.filter(actor=>!present.includes(actor)).map(actor=>`${actor.name}${actor.downed?' (down)':''}`);
     // Surviving infantry must physically arrive too. Empty seats never grant

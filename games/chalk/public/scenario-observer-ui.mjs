@@ -3,7 +3,7 @@ import { createSpectatorCamera, panSpectatorCamera, zoomSpectatorCamera, pickSpe
 
 const clock = seconds => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
 const teamName = team => team === 'red' ? 'Red' : 'Blue';
-const tactics = { advance: 'Advancing', cover: 'Taking cover', pinned: 'Pinned down', overwatch: 'Covering', flank: 'Flanking', search: 'Checking contact', reload: 'Reloading', recover: 'Helping wounded', withdraw: 'Falling back', hold: 'Holding', regroup: 'Regrouping' };
+const tactics = { advance: 'Advancing', cover: 'Taking cover', pinned: 'Pinned down', overwatch: 'Covering', flank: 'Flanking', search: 'Checking contact', reload: 'Reloading', recover: 'Helping wounded', drag: 'Dragging casualty', withdraw: 'Falling back', hold: 'Holding', regroup: 'Regrouping' };
 const status = target => target.status === 'active' ? tactics[target.tactic] || 'Active' : ({ downed: 'Downed · awaiting aid', lost: 'Lost', disabled: 'Disabled', burning: 'Burning', wreck: 'Destroyed' }[target.status] || target.status);
 
 /** A local viewer: every callback changes presentation or playback, never orders

@@ -15,6 +15,7 @@ import { createDefaultBindings, rebindControl, eventToken, bindingLabel, actionL
 import { normalizeScopeZoom } from '../public/specialist-optics.mjs';
 import { DesktopWheelZoom } from '../public/desktop-input.mjs';
 import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from '../public/equipment.mjs';
+import { canUseDownedSidearm } from '../public/casualties.mjs';
 
 // Run the production gesture, dispatch and controls functions together. The
 // fixture replaces rendering/storage/transport, not equipment routing logic.
@@ -31,7 +32,7 @@ function declaration(name) {
 }
 const production = [
   declaration('neutralInput'), declaration('orderConfirmButton'),
-  declaration('scenarioSettings'), declaration('isSpectating'),
+  declaration('scenarioSettings'), declaration('isSpectating'), declaration('isCivilianObserving'), declaration('isFreeSpectating'),
   block('function desktopControlHint(', 'function syncControlHints('),
   block('function canRegroupCrew()', 'function doOrder('),
   block('function clearInput()', 'function startMission('),
@@ -83,7 +84,7 @@ function fixture({ role = 'grenadier', bindings = createDefaultBindings(), onlin
   for (const id of ['coopOverlay', 'pauseOverlay', 'resultOverlay', 'equipmentSelector']) element(id).hidden = true;
   const game = createGame({ seed: 41, mission, squadRoles: [role, 'rifleman', 'medic', 'support'] });
   const state = {
-    canvas, window, document, game, soloScenario: null, spectatorUI: null, spectatorWatch: null, keys: new Set(),
+    canvas, window, document, game, soloScenario: null, spectatorUI: null, spectatorWatch: null, spectatorClean: false, civilianRunPointer: null, keys: new Set(),
     preferences: { keyBindings: bindings, cameraZoom: 1, mobileCameraZoom: .75, guidance: 'expert', autoReload: false },
     mode: 'playing', paused: false, showMap: false, placingOrder: false, placingPing: false, gearOpen: false, crewPanelOpen: true, crewRegroupMode: false,
     touch: false, soldierSelectionPending: false, soldierSelectionCheck: null, vehicleActionPending: false, vehicleTransition: null, vehicleTransitionCheck: null, vehicleWeaponState: null, storyCardOpen: false, dialogOpen: false, isOnline: online,
@@ -97,7 +98,7 @@ function fixture({ role = 'grenadier', bindings = createDefaultBindings(), onlin
     actions: { reload: false, smoke: false, grenade: false, rocket: false, frag: false, flashbang: false },
     touchInput: { moveX: 0, moveY: 0, aimX: 0, aimY: 0, aimStrength: 0, wasFiring: false, interact: false },
     activeSticks: new Map(), interactionPointer: null, groundOrderTap: new GroundOrderTap(), throwableDrag: new ThrowableDrag(),
-    equipmentFor, normalizeEquipment, roleProfile, canObserve, canUseNightVision, observationBlocksFire, normalizeScopeZoom, HAND_GRENADES,
+    equipmentFor, normalizeEquipment, roleProfile, canObserve, canUseNightVision, observationBlocksFire, normalizeScopeZoom, HAND_GRENADES, canUseDownedSidearm,
     eventToken, actionLabel, actionsForToken, touchGroundAction, touchIntent, touchFireThresholds,
     renderer: { width: 1280, height: 720, screenToWorld: (x, y) => ({ x: x + 400, y: y + 500 }), worldToScreen: (x, y) => ({ x: x - 400, y: y - 500 }) },
     screenPoint: event => ({ x: event.clientX, y: event.clientY, inside: true }),
@@ -151,6 +152,32 @@ const useFields = ['fire', 'interact', 'reload', 'smoke', 'grenade', 'rocket', '
 function assertNoUse(input, message = 'no equipment activates') {
   for (const field of useFields) assert.equal(input[field], false, `${message}: ${field}`);
 }
+
+test('downed desktop controls permit only aimed finite sidearm input while movement and equipment stay disabled', () => {
+  const f = fixture(), actor = f.state.player();
+  Object.assign(actor, { downed: true, hp: 0, alive: true, bleed: 5, bleedDuration: 85, sidearmAmmo: 7 });
+  f.keydown('KeyW'); f.keydown('ShiftLeft'); f.keydown('KeyR'); f.keydown('KeyG'); f.mouseDown();
+  const input = f.frame();
+  assert.equal(input.fire, true); assert.equal(input.aimX, 640); assert.equal(input.aimY, 680);
+  assert.equal(input.moveX, 0); assert.equal(input.moveY, 0); assert.equal(input.sprint, false);
+  for (const key of useFields.filter(k => k !== 'fire')) assert.equal(input[key], false, key);
+  actor.sidearmAmmo = 0; assertNoUse(f.frame(), 'empty pistol');
+  actor.sidearmAmmo = 4; actor.draggedById = 3; assertNoUse(f.frame(), 'being dragged');
+  actor.draggedById = null; actor.bleed = 70; assertNoUse(f.frame(), 'lost consciousness');
+});
+
+test('downed mobile aiming uses the existing firing ring without granting walking or a civilian weapon', () => {
+  const f = fixture(), actor = f.state.player();
+  f.state.touch = true;
+  Object.assign(actor, { downed: true, hp: 0, alive: true, bleed: 1, bleedDuration: 85, sidearmAmmo: 7 });
+  Object.assign(f.state.touchInput, { moveX: 1, moveY: 1, aimX: 1, aimY: 0, aimStrength: 1 });
+  const input = f.frame();
+  assert.equal(input.fire, true); assert.equal(input.moveX, 0); assert.equal(input.moveY, 0);
+  assert.equal(input.aimX, actor.x + 285); assert.equal(input.aimY, actor.y);
+  f.state.touchInput.aimStrength = .4; assert.equal(f.frame().fire, false);
+  Object.assign(actor, { team: 'civilian', kind: 'civilian' }); f.state.touchInput.aimStrength = 1;
+  assertNoUse(f.frame(), 'civilian cannot acquire a pistol through ordinary controls');
+});
 
 test('hold and scroll previews real equipment without zooming or using it, while movement continues', () => {
   const f = fixture(), actor = f.state.player(), stock = actor.grenades;

@@ -60,7 +60,13 @@ function playBattlefield(state, { seconds = 480, combat = false } = {}) {
       if (actor.vehicleId != null && getVehicleCrewStatus(state, actor.id).canExit) {
         if (requestVehicleAction(state, actor.id, { action: 'exit', vehicleId: tank.id }).ok) dismounted++;
       }
-      if (actor.vehicleId == null) input = navigationInput(state, actor, casualty, { stopDistance: 35 });
+      if (actor.vehicleId == null) {
+        // A stabilized permanent injury needs physical transport rather than
+        // repeated treatment. Use the ordinary Assist + movement input and
+        // bring the actual casualty into the authored extraction circle.
+        const transporting = casualty.injury?.stabilized && ['extract', 'escort'].includes(phase.kind) && distance(actor, casualty) < 63;
+        input = navigationInput(state, actor, transporting ? state.objective : casualty, { stopDistance: transporting ? 12 : 35 });
+      }
     } else if (phase.crewTask) {
       if (actor.vehicleId == null) {
         if (distance(actor, tank) <= 111) {

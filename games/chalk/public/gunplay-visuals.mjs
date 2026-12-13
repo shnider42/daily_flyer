@@ -87,6 +87,8 @@ export class GunplayPresentation {
     for (const event of events) {
       if (!Number.isFinite(event.id) || event.id <= this.cursor) continue;
       this.cursor = event.id;
+      // Hearing an approximate cell cannot create visible casings or impacts.
+      if (event.coarse === true) continue;
       if (!['shot', 'impact', 'victim_hit'].includes(event.type) || !Number.isFinite(event.x) || !Number.isFinite(event.y)) continue;
       const age = gameTime - finite(event.sourceTime, finite(event.time, gameTime));
       if (age < -.05 || age > .28) continue;

@@ -167,6 +167,27 @@ test('mounted prediction cannot walk or turn a soldier out of an authoritative v
   assert.deepEqual(predicted,actor);
 });
 
+test('casualty dragging never predicts an independent helper and attachment changes discard old corrections',async()=>{
+  const actor={id:1,x:300,y:300,angle:0,alive:true,downed:false,draggingId:2,hp:100,ammo:17};
+  assert.deepEqual(predictMovement(actor,{moveX:1,sprint:true,fire:true},.2,{width:1000,height:1000,buildings:[],walls:[]}),actor);
+  const {client,socket,encoder,setTime}=await connectedClient();
+  try{
+    const send=(time,attached,x)=>{
+      const packet=fixture({time});const h=packet.state.squad[0],c=packet.state.squad[1];
+      Object.assign(h,{x,y:300,draggingId:attached?c.id:null});Object.assign(c,{x:x-40,y:300,hp:0,downed:true,draggedById:attached?h.id:null});
+      const prepared=encoder.prepare(packet);setTime(time*1000);socket.receive(prepared.packet);encoder.commit(prepared);return packet;
+    };
+    client._correction={x:22,y:7};send(.1,true,300);assert.deepEqual(client._correction,{x:0,y:0});
+    assert.ok(client.interpolator.frames.length>=2,'attachment keeps other actors interpolation history');
+    client.input({moveX:1,sprint:true,interact:true});setTime(150);client.getState(.05);
+    assert.equal(client.game.squad[0].x,300,'no solo prediction runs ahead of the casualty');
+    send(.2,true,306);setTime(250);client.getState(.05);
+    const [h,c]=client.game.squad;assert.ok(h.x>=300&&h.x<=306);assert.ok(Math.abs(h.x-c.x-40)<.001,'both ends share one interpolated drag interval');
+    client._correction={x:33,y:9};send(.3,false,312);assert.deepEqual(client._correction,{x:0,y:0});assert.ok(client.interpolator.frames.length>=4);
+    client.input({moveX:1});setTime(340);client.getState(.04);assert.ok(client.game.squad[0].x>312,'ordinary prediction resumes after a real release');
+  }finally{client.leave();}
+});
+
 test('crew interpolation keeps both local and remote occupants on the same interpolated hull', () => {
   const interpolator=new SquadInterpolator({delayMs:80});
   const first={squad:[{id:1,x:300,y:500,angle:0,alive:true,vehicleId:90,vehicleSeat:'driver'},

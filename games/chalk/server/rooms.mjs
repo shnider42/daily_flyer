@@ -13,7 +13,7 @@ import {PROTOCOL,MAX_HUMANS,SIMULATION_HZ,SNAPSHOT_HZ,INPUT_TIMEOUT_MS,DISCONNEC
 const emptyActions=()=>({reload:false,smoke:false,grenade:false,frag:false,flashbang:false,rocket:false,throwTargets:{}});
 
 const actorView = actor => {
-  const {path,pathTimer,pathTarget,target,senseTimer,sensedAt,perceivedTargetId,lastKnown,lastSeenAt,flankGoal,flankSide,nextFlankAt,flankExpiresAt,flankHoldUntil,flankReached,flankPlannedAt,settleTime,navStalled,lastDanger,nextShelterPlanAt,shelterRevision,shelterAssigned,wasAwaitingAid,shelterBlockedFor,lastThreatSoundId,coverPoint,coverShelter,nextCoverPlanAt,coverRevision,coverAnchor,formationGoal,formationOrderKey,nextFormationAt,fieldGoal,fieldHome,fieldPost,fieldWaiting,fieldCohesion,fieldSlot,fieldRetreat,fieldContactPoint,fieldAidTargetId,fieldAidAt,fieldBandageProgress,fieldCovering,fieldRecovered,home,...view}=actor;
+  const {path,pathTimer,pathTarget,target,senseTimer,sensedAt,perceivedTargetId,lastKnown,lastSeenAt,flankGoal,flankSide,nextFlankAt,flankExpiresAt,flankHoldUntil,flankReached,flankPlannedAt,settleTime,navStalled,lastDanger,nextShelterPlanAt,shelterRevision,shelterAssigned,wasAwaitingAid,shelterBlockedFor,lastThreatSoundId,coverPoint,coverShelter,nextCoverPlanAt,coverRevision,coverAnchor,formationGoal,formationOrderKey,nextFormationAt,fieldGoal,fieldHome,fieldPost,fieldWaiting,fieldCohesion,fieldSlot,fieldRetreat,fieldContactPoint,fieldAidTargetId,fieldAidAt,fieldBandageProgress,fieldCovering,fieldRecovered,fieldTransportComplete,dragDistance,home,...view}=actor;
   return view;
 };
 const stateFields=['missionIndex','mission','difficulty','seed','time','status','endReason','stageIndex','stageCount',
@@ -88,7 +88,7 @@ export class CoopRooms {
     if(!validMission(mission)||!validDifficulty(difficulty))return this.reject(peer,'Choose an available mission and difficulty.','configuration',true);
     if(message.squadRoles!==undefined&&!validSquadRoles(message.squadRoles))return this.reject(peer,'Choose an available loadout for each of the four soldiers.','configuration',true);
     let code;do{code=newRoomCode();}while(this.rooms.has(code));
-    let scenario=null;if(message.scenario!==undefined){if(!message.scenario||typeof message.scenario!=='object'||Array.isArray(message.scenario))return this.reject(peer,'Choose a valid Random Operation.','configuration',true);scenario=normalizeScenarioConfig(message.scenario);if(!['coop','versus'].includes(scenario.playMode))scenario={...scenario,playMode:'versus'};}
+    let scenario=null;if(message.scenario!==undefined){if(!message.scenario||typeof message.scenario!=='object'||Array.isArray(message.scenario))return this.reject(peer,'Choose a valid Random Operation.','configuration',true);scenario=normalizeScenarioConfig(message.scenario);if(!['coop','versus'].includes(scenario.playMode))scenario=normalizeScenarioConfig({...scenario,playMode:'versus'});}
     const initialSlot=scenario?((scenario.playMode==='versus'?(message.team==='red'?'red':'blue'):scenario.team)==='red'?4:0):message.role==='member'?1:0;
     const {player,token}=this._newPlayer(initialSlot,message.name);
     const now=this.now(),room={code,hostId:player.id,players:[player],scenario,mission,difficulty,squadRoles:normalizeSquadRoles(message.squadRoles),epoch:0,seed:0,game:null,tick:0,transportTick:0,

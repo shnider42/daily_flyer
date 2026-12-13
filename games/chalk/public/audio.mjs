@@ -13,6 +13,7 @@ import { roleProfile } from './squad-roles.mjs';
 import { tankCapabilities } from './tank-damage.mjs';
 import { TANK_AUDIO_PROFILES, tankAudioKey, tankAudioProfile, tankDamageAudioData } from './tank-audio.mjs';
 import { isScenarioSpectator } from './spectator-camera.mjs';
+import { isCivilianObserverView } from './combat-presentation.mjs';
 import { SOUND_SPEED_MPS, WORLD_UNITS_PER_METRE, MAX_PENDING_ARRIVALS, ARRIVAL_LOOKAHEAD,
   ARRIVAL_LATE_TOLERANCE, acousticSourceTime, acousticArrivalTime, acousticTravelDelay, acousticHearingRange,
   distantCombatMix, reportProfile, reportBurstMix } from './acoustics.mjs';
@@ -28,8 +29,10 @@ const SAMPLE_FILES = {
   ...VOICE_SAMPLE_FILES,
 };
 const SCENES = new Set(['menu', 'mission', 'paused']);
+const observerListener = state => isScenarioSpectator(state) || isCivilianObserverView(state);
 
 function audioListener(state, timing = {}) {
+  if (isCivilianObserverView(state)) return state.civilianObserver;
   if (!isScenarioSpectator(state)) return state?.squad?.find(actor => actor.id === state.playerId);
   const validPoint = point => Number.isFinite(point?.x) && Number.isFinite(point?.y);
   const supplied = validPoint(timing.observerListener) ? timing.observerListener : null;
@@ -188,7 +191,7 @@ export class GameAudio {
 
   _makeReports() {
     const c = this.context;
-    for (const weapon of ['rifle', 'support', 'hostile', 'hostile_support', 'sniper', 'vehicle-mg', 'tank-cannon', 'rocket']) {
+    for (const weapon of ['rifle', 'pistol', 'support', 'hostile', 'hostile_support', 'sniper', 'vehicle-mg', 'tank-cannon', 'rocket']) {
       const data = fallbackReportData(c.sampleRate, weapon), buffer = c.createBuffer(1, data.length, c.sampleRate);
       buffer.getChannelData(0).set(data); this.fallbackReports.set(weapon, buffer);
     }
@@ -982,10 +985,12 @@ export class GameAudio {
   _say(category, speaker, player, state = this.lastState) {
     if (!speaker || speaker.alive === false || !player || !this._ready() || this.scene !== 'mission' ||
         this.levels.master === 0 || this.levels.effects === 0 || this.levels.squad === 0) return false;
+    const observing = observerListener(state);
+    if (observing && speaker.radioOnly) return false;
     const policy = voicePolicy(category), now = this.context.currentTime;
     if (!policy) return false;
     const routeFor = (speaker, previous) => speaker.radioOnly ? squadVoiceRoute(state?.world, null, player)
-      : speaker.team === 'allied' ? fieldVoiceRoute(state?.world, speaker, player, previous)
+      : observing || speaker.team === 'allied' ? fieldVoiceRoute(state?.world, speaker, player, previous)
         : squadVoiceRoute(state?.world, speaker, player, previous);
     const route = routeFor(speaker);
     if (route.mode === 'inaudible') return false;
@@ -1023,7 +1028,7 @@ export class GameAudio {
       localOutput.connect(send); send.connect(this.speechReverbBanks[kind].input); sends[kind] = send;
     }
     voice.nodes.push(localLow, localHigh, localGain, radioLow, radioHigh, radioGain, pan, ...Object.values(sends));
-    this.activeSpeech = { voice, line, actorId: speaker.id, radioOnly: speaker.radioOnly, field: speaker.team === 'allied', priority: policy.priority, route,
+    this.activeSpeech = { voice, line, actorId: speaker.id, radioOnly: speaker.radioOnly, field: observing || speaker.team === 'allied', priority: policy.priority, route,
       localLow, localHigh, localGain, radioGain, pan, sends, nextMixAt: now };
     this.lastSpeech = { line: line.id, text: line.text, speakerId: speaker.id, route: route.mode };
     this.foregroundUntil = Math.max(this.foregroundUntil, now + line.duration + .25);
@@ -1045,13 +1050,15 @@ export class GameAudio {
     const now = this.context.currentTime, speech = this.activeSpeech;
     if (speech && (!this.voices.has(speech.voice) || now >= speech.voice.end)) this.activeSpeech = null;
     if (speech && this.activeSpeech) {
+      const observing = observerListener(state);
+      if (observing && speech.radioOnly) { this._clearSpeech(); return; }
       const speaker = speech.radioOnly ? FIELD_RADIO_SPEAKER
         : [...(state?.squad || []), ...(state?.allies || [])].find(actor => actor.id === speech.actorId);
       if (!speaker || speaker.alive === false) { this._clearSpeech(); return; }
       if (force || now >= speech.nextMixAt) {
         speech.nextMixAt = now + .07;
         const previous = speech.route.mode, route = speech.radioOnly ? squadVoiceRoute(state.world, null, player)
-          : speech.field ? fieldVoiceRoute(state.world, speaker, player, previous) : squadVoiceRoute(state.world, speaker, player, previous);
+          : observing || speech.field ? fieldVoiceRoute(state.world, speaker, player, previous) : squadVoiceRoute(state.world, speaker, player, previous);
         speech.route = route;
         speech.localGain.gain.setTargetAtTime(route.local * route.gain, now, .09);
         speech.radioGain.gain.setTargetAtTime(route.radio * .72, now, .09);
@@ -1082,12 +1089,15 @@ export class GameAudio {
     if (category) return this._say(category, speaker, player, state);
     // Unknown story lines retain their written wording; only off-map radio
     // gets a restrained carrier, never an unrelated movement recording.
-    if (!speaker && /^(?:RADIO|DRIVER)$/i.test(message?.speaker || '')) this._carrier();
+    if (!observerListener(state) && !speaker && /^(?:RADIO|DRIVER)$/i.test(message?.speaker || '')) this._carrier();
     return false;
   }
 
   _combatSpeech(event, player, state) {
     if (event.type === 'near_pass' && event.victimId === player.id) {
+      // Neither a camera nor an unarmed civilian owns a military headset or
+      // supplies a soldier's warning voice. The passing round remains audible.
+      if (observerListener(state)) return;
       if (player.alive !== false && !player.downed) {
         const variant = (Number(event.id) || 0) % 3;
         if (variant === 0) this._say('dispatch_attack', FIELD_RADIO_SPEAKER, player, state);
@@ -1129,7 +1139,9 @@ export class GameAudio {
     let played = 0;
     // A solo switch to the medic/grenadier must not put the controlled feet
     // behind two AI soldiers in the per-frame foley budget.
-    const actors = [...(state.squad || []), ...(state.allies || []), ...(state.enemies || [])].sort((a,b) =>
+    const actors = [...(state.squad || []), ...(state.allies || []), ...(state.enemies || [])];
+    if (isCivilianObserverView(state) && !actors.some(actor => actor.id === state.civilianObserver.id)) actors.push(state.civilianObserver);
+    actors.sort((a,b) =>
       Number(b.id === player.id) - Number(a.id === player.id) || distance(a,player) - distance(b,player));
     for (const actor of actors) {
       const previous = this.footTravel.get(actor.id);
@@ -1306,7 +1318,7 @@ export class GameAudio {
 
   tick(state, dt = 0, timing = {}) {
     if (!state) return;
-    const observer = isScenarioSpectator(state), player = audioListener(state, timing);
+    const observer = observerListener(state), player = audioListener(state, timing);
     const listenerId = player?.id ?? state.playerId;
     const sceneKey = state.seed == null ? null : `${state.seed}:${state.missionIndex}`;
     const changedListener = this.lastPlayerId != null && listenerId !== this.lastPlayerId;
@@ -1395,7 +1407,7 @@ export class GameAudio {
     }
     if (effectsAudible && player) {
       this._updateSpeech(state, player);
-      if (!skipBatch && !this.activeSpeech) {
+      if (!observer && !skipBatch && !this.activeSpeech) {
         const category = fieldRadioCue(this.fieldRadioDirector, state, player);
         if (category) this._say(category, FIELD_RADIO_SPEAKER, player, state);
       }

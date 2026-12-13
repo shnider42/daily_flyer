@@ -85,6 +85,8 @@ export class BlastPresentation {
     for (const event of events) {
       if (!Number.isFinite(event.id) || event.id <= this.cursor) continue;
       this.cursor = event.id;
+      // The coarse position of an audible blast is not a visible detonation.
+      if (event.coarse === true) continue;
       if (event.type !== 'explosion' || ![event.x, event.y].every(Number.isFinite)) continue;
       const age = gameTime - finite(event.sourceTime, finite(event.time, gameTime));
       if (age < -.05 || age > .45 || !canSee(event, event)) continue;

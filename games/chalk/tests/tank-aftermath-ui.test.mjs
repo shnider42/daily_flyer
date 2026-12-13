@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
+import { battlefieldFilter } from '../public/combat-presentation.mjs';
 
 // Exercise the actual mission-end and frame wiring. Audio synthesis and
 // destruction scheduling have their own tests; this guards against the UI
@@ -12,7 +13,12 @@ const section = (first, after) => {
   assert.ok(start >= 0 && end > start);
   return app.slice(start, end);
 };
-const production = section('function finishMission()', 'function updatePauseUI()') +
+const declaration = name => {
+  const found = app.match(new RegExp(`^const ${name} = .*;$`, 'm'))?.[0];
+  assert.ok(found, `production declaration ${name} is present`); return found;
+};
+const production = ['scenarioSettings', 'isSpectating', 'isCivilianObserving', 'isFreeSpectating'].map(declaration).join('\n') + '\n' +
+  section('function style(', '\nfunction ') + section('function finishMission()', 'function updatePauseUI()') +
   section('function frame(now)', 'controlsEditor = new ControlsEditor(');
 
 function fixture({ terminalTank = true } = {}) {
@@ -42,10 +48,10 @@ function fixture({ terminalTank = true } = {}) {
     preferences: { completed: {}, graphicsQuality: 'high', frameLimit: 60 },
     $: element, text: (id, value) => { element(id).textContent = String(value); }, escape: String, clock: String,
     audio, online: () => false, coop: { connected: true },
-    isSpectating: () => false, spectatorWatch: null, spectatorUI: null,
+    soloScenario: null, spectatorWatch: null, spectatorUI: null, battlefieldFilter,
     clearInput() {}, closeOrders() {}, updateGuidance() {}, resetStoryUI() {}, save() {}, getNextCampaignMission: () => null,
     requestAnimationFrame() {}, ensureEquipmentActor() {}, renderView: () => ({}), positionEquipmentSelector() {},
-    renderer: { updateCamera() {}, render(game) { renders.push(game.time); } }, canvas: { width: 1280, height: 720 },
+    renderer: { updateCamera() {}, render(game) { renders.push(game.time); } }, canvas: { width: 1280, height: 720, style: {} },
     framePacer: { next: () => 1 / 30 }, frameMeter: { reset() {}, record() {} }, performance: { now: () => 0 },
     statsMode: '', statsAt: 0, updatePerformance() {}, menuScene: {}, touchAim: null,
     accumulator: 0, controls: () => ({}), actions: {}, throwAim: null, hudTimer: 0, updateHUD() {},

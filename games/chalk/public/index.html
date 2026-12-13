@@ -7,15 +7,16 @@
   <meta name="description" content="CHALK: a top-down squad game inspired by the Battle of Mogadishu. Lead a squad through campaign missions or build seeded random operations, solo, with up to four cooperative players, or in private 4v4 team battles.">
   <title>CHALK — Mogadishu, 1993</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=1.30.1">
-  <link rel="stylesheet" href="scenario-builder.css?v=1.30.1">
+  <link rel="stylesheet" href="style.css?v=1.31.0">
+  <link rel="stylesheet" href="scenario-builder.css?v=1.31.0">
+  <link rel="stylesheet" href="combat-presentation.css?v=1.31.0">
 </head>
 <body class="in-menu" data-guidance="simple">
   <main id="game" aria-label="CHALK squad game">
     <div id="battlefield"><canvas id="world" tabindex="0" aria-label="Battlefield. Move with W A S D, aim with the mouse, hold left mouse to fire. E to assist, R to reload. Press Escape for controls."></canvas></div>
     <div class="film-grain" aria-hidden="true"></div>
     <div id="menu" class="menu-screen">
-      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">BATTLE OBSERVER / 1.30.1</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
+      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">CIVILIAN OBSERVER / 1.31.0</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
       <div class="menu-layout">
         <section class="title-block">
           <p class="eyebrow"><span class="small-cross" aria-hidden="true">+</span> MOGADISHU · 3–4 OCTOBER 1993</p>
@@ -93,6 +94,12 @@
       <div id="mapLegend" class="map-legend" hidden><span class="ally-key">● Squad</span><span class="objective-key">◇ Objective</span><span>○ Civilians</span><span class="ping-key">◇ Ping</span><span class="map-fog-explanation">Bright: visible now · Dim: seen before · Dark: not yet seen</span><span id="mapInstructions"></span></div>
     </div>
 
+    <button id="spectatorUiToggle" class="spectator-ui-toggle" type="button" aria-label="Hide observer interface" aria-pressed="false" hidden>Hide UI</button>
+    <button id="observerMenu" type="button" aria-label="Observer menu and settings" hidden>Menu</button>
+    <div id="civilianControls" class="civilian-controls" hidden>
+      <div id="civilianMoveStick" class="joystick civilian-move-stick" role="application" aria-label="Move civilian"><div class="stick-base"><div class="stick-cross"></div><span class="stick-knob"></span></div><span class="stick-label">MOVE</span></div>
+      <button id="civilianRun" type="button" aria-label="Hold to run" aria-pressed="false">Run</button>
+    </div>
     <div id="touchControls" class="touch-controls" hidden>
       <div id="moveStick" class="joystick" role="application" aria-label="Movement thumbstick"><div class="stick-base"><div class="stick-cross"></div><span class="stick-knob"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 3-3 3 3m-3-3v18m-3-3 3 3 3-3M6 9l-3 3 3 3m-3-3h18m-3-3 3 3-3 3"/></svg></span></div><span id="moveStickLabel" class="stick-label">MOVE</span></div>
       <div class="touch-actions">
@@ -159,6 +166,7 @@
       <h3>Friendly support</h3><p>In Cordon, open <strong>Squad</strong> on mobile (<strong>Radio</strong> when following Hale) or use the desktop orders panel. Choose <strong>Request support here</strong>, then select a location on the map. The relief team travels there and reports its progress. One commitment is available; another friendly squad may already need it. A normal ping keeps current orders. When you reach a wounded ally, hold <strong>Assist</strong> to help them recover.</p>
       <h3>On a phone</h3><p>Drag the left stick to move; push it farther to sprint. The right stick starts where you touch: aim inside the dashed ring, push into the outer band to fire, and pull back to stop firing while keeping your aim. Lifting your thumb stops firing immediately. Change <strong>Distance to fire</strong> in Settings → Aim &amp; controls if you need more or less travel.</p><p>As leader, tap visible ground to move your squad. The small <strong>Regroup</strong> button brings them back to you; as a squad member, it becomes <strong>Ready</strong>. Open <strong>Squad</strong> (or <strong>Radio</strong> as a member) for soldier health, switching soldiers, other orders, support, and <strong>Ping a place</strong>. A ping only marks a location; tapping the overview map places a ping. Tap the objective arrow for its explanation. Change the two stick sizes separately in <strong>Settings → Aim &amp; controls</strong>.</p><p><strong>Reload</strong> stays above the left stick. Hold <strong>Assist</strong> when it appears. Open <strong>Gear</strong> to choose a grenade, then drag its throw button and release; drag back to cancel.</p>
       <h3>Random operations</h3><p>Open <strong>Random operations</strong> in the briefing to generate a battlefield and choose its rules. Start with a preset, adjust the switches and sliders, then read the goal and end conditions beside the preview. Keep the map seed to replay the same terrain, or copy the setup link to share the configuration.</p><p>Choose solo, computers only, up to four-player co-op, or two teams of up to four people each. In a team room, choose Blue or Red and a free soldier on that side. Open <strong>Squad / Radio</strong> or the desktop orders panel for artillery, smoke, supplies, airstrikes and reinforcements. Select a request and then its destination on the map. Strike targets require team sight; commitments are limited.</p><p>Heavy ordnance can damage several structural supports and bring a building down. Cracks and a short instability warning precede collapse. Leave its footprint before it falls: anyone still inside can be killed, including teammates and civilians. The building-durability, destruction and collapse settings are in the builder.</p>
+      <h3>Observer perspectives</h3><p>In Random operations, choose <strong>Computers only</strong>, then <strong>Observer perspective</strong>. Free camera sees both teams. Civilian gives you one unarmed person: use the movement stick or your movement keys, and hold Run or your Sprint key to run. Personal sight, walls, darkness, smoke and hearing matter. A wounded civilian can bleed out; death returns to free-camera spectating without deciding the battle.</p><p><strong>Hide UI</strong> removes interface panels and battlefield labels, rings and markers. A small <strong>Show UI</strong> button stays in the corner. Civilian view never shows tactical labels, even with its controls visible. Adjust <strong>Settings → Interface → Combat controls &amp; HUD opacity</strong> for more transparent controls during ordinary play or spectating.</p><h3>Wounded soldiers</h3><p>Hold Assist near a wounded teammate and move to drag them; stop moving while holding Assist to give aid. Both people must fit through the route. While conscious, a downed soldier may aim and fire a limited pistol magazine, but cannot move, reload or use other equipment. Heavy blasts can cause severe injuries. Aid stops their bleeding but cannot restore a lost limb. Screen clarity fades as an untreated casualty approaches death. Blood effects and reduced-motion preferences still apply.</p>
       <p><strong>Computer squads</strong> look for protective cover, leave space for teammates and use short bursts. Heavy fire, injury and reloading can interrupt an advance. They remember where an enemy was last seen and can share delayed reports with nearby teammates, but cannot track hidden movement. Recent danger can make a squad choose a different approach. Your roster shows what computer soldiers are doing. In a computer-only battle on a phone, tap <strong>Follow squad</strong>, then a soldier, to follow them while the computer keeps control.</p>
       <h3>Play with a friend</h3><p>Create a co-op squad and share the room code or invite link. Campaign co-op supports two people; Random Operations supports up to four together or eight across two teams. Each person chooses one of their team's four soldiers. Click a free soldier in the briefing or on the squad cards during play. Unclaimed soldiers use the room's computer-fill setting. A soldier claimed by a partner is labelled with their name. Menus and this guide do not pause an online mission.</p><p>Preferences stay in this browser. Reloading restarts a solo mission; an online session attempts to reconnect.</p>
     </dialog>
@@ -232,6 +240,7 @@
         </section>
         <section id="settingsPanelInterface" class="settings-panel" role="tabpanel" aria-labelledby="settingsTabInterface" data-settings-panel="interface" hidden>
           <div class="settings-section-intro"><h3>Screen help &amp; text size</h3><p>The HUD is the information around the battlefield: your task, squad, health, and equipment.</p></div>
+          <label class="setting-field" for="combatHudOpacity"><span>Combat controls &amp; HUD opacity <output id="combatHudOpacityValue" for="combatHudOpacity">100%</output></span><input id="combatHudOpacity" data-setting="combatHudOpacity" type="range" min=".15" max="1" step=".05" value="1"><small>Lower values make the interface more transparent during battle, including mobile controls. Menus stay readable. Spectators can hide the whole interface with the corner button.</small></label>
           <div class="settings-grid">
             <label class="setting-field" for="hudScale"><span>Desktop panel size <output id="hudScaleValue" for="hudScale">100%</output></span><input id="hudScale" data-setting="hudScale" type="range" min=".65" max="1.8" step="0.05" value="1"><small>Make information and buttons larger or smaller. Enlarged panels fit the available screen space; your chosen size stays saved.</small></label>
             <label class="setting-field" for="hudDetail"><span>Desktop HUD detail</span><select id="hudDetail" data-setting="hudDetail"><option value="standard" selected>Standard</option><option value="compact">Compact</option></select><small>Compact trims secondary labels and extra radio history.</small></label>
@@ -240,7 +249,7 @@
             <label class="setting-field" for="settingsGuidance"><span>Guidance</span><select id="settingsGuidance" data-setting="guidance"><option value="simple" selected>Simple</option><option value="moderate">Moderate</option><option value="expert">Expert</option></select><small>Simple: larger text, plain explanations, and a short introduction. Moderate: readable labels and help when needed. Expert: brief cues. Difficulty changes the fighting separately.</small></label>
           </div>
           <button id="settingsReplayTutorial" type="button" class="secondary-button">Replay the introduction</button><p class="settings-note">The introduction teaches one control at a time during play. You can skip any step or hide it. Changing guidance does not change combat difficulty.</p>
-          <p class="settings-note">Your objective, health, ammunition, and wounded-soldier alerts stay visible. On mobile, open Squad or Radio to inspect all four soldiers.</p>
+          <p class="settings-note">During ordinary play, your objective, health, ammunition, and wounded-soldier alerts stay visible at your chosen opacity. On mobile, open Squad or Radio to inspect all four soldiers.</p>
         </section>
       </div>
       <footer class="settings-footer"><button id="settingsReset" type="button" class="text-button">Reset settings</button><span>Saved on this device</span><form method="dialog"><button class="settings-done">Done</button></form></footer>
@@ -277,6 +286,6 @@
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
   <noscript>This game needs JavaScript enabled.</noscript>
-  <script type="module" src="app.mjs?v=1.30.1"></script>
+  <script type="module" src="app.mjs?v=1.31.0"></script>
 </body>
 </html>

@@ -13,6 +13,10 @@ import { segmentVehicleEntry } from './armored-vehicles.mjs';
 import { battlefieldCacheSize, battlefieldPalette, drawBattlefieldTerrain, drawBattlefieldRoad, terrainMapColor } from './battlefield-rendering.mjs';
 import { TankPresentation, TANK_VISUAL_LIMITS, drawTankModel, sampleTankDamage, sampleTankEvent, drawTankDamage } from './tank-rendering.mjs';
 import { isScenarioSpectator, isSpectatorOmniscient, resolveSpectatorTarget, spectatorZoomLimits } from './spectator-camera.mjs';
+import { isCivilianObserverView, cleanBattlefield, presentationActor, bleedPresentation } from './combat-presentation.mjs';
+import { civilianObserverSightState } from './scenario-civilian-observer.mjs';
+import { casualtyLimbMissing, canUseDownedSidearm } from './casualties.mjs';
+import { drawCasualtyWound, casualtyVisualKey } from './casualty-rendering.mjs';
 
 const TAU = Math.PI * 2;
 const COLORS = {
@@ -23,10 +27,13 @@ const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 // Observer visibility is a local presentation choice. The simulation and
 // ordinary/online views continue to use their original sight calculations.
-const renderPointVisible = (state, point, options) => isSpectatorOmniscient(state) || squadCanSeePoint(state, point, options);
-const renderActorVisible = (state, actor) => isSpectatorOmniscient(state) || enemyInSharedSight(state, actor);
+const renderPointVisible = (state, point, options) => isCivilianObserverView(state) ?
+  squadCanSeePoint(civilianObserverSightState(state), point) : isSpectatorOmniscient(state) || squadCanSeePoint(state, point, options);
+const renderActorVisible = (state, actor) => isCivilianObserverView(state) ?
+  actor.id === state.civilianObserver.id || actor.visible !== false && renderPointVisible(state, actor) : isSpectatorOmniscient(state) || enemyInSharedSight(state, actor);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const MUZZLE_PROFILES = Object.freeze({
+  pistol: Object.freeze({ duration: .075, length: 12, width: 6, radius: 32, nightRadius: 52, offset: 0 }),
   rifle: Object.freeze({ duration: .11, length: 21, width: 10, radius: 62, nightRadius: 88, offset: 4 }),
   hostile: Object.freeze({ duration: .11, length: 23, width: 11, radius: 66, nightRadius: 92, offset: 4 }),
   support: Object.freeze({ duration: .135, length: 29, width: 13, radius: 78, nightRadius: 106, offset: 10 }),
@@ -126,12 +133,13 @@ function housePortals(building) {
 export function houseRevealed(building, state, view = {}) {
   if (!building.enterable || view.menu) return false;
   if (building.collapsed) return true;
-  if (isSpectatorOmniscient(state)) return true;
-  const squad = state.squad || [];
+  const personal = isCivilianObserverView(state);
+  if (!personal && isSpectatorOmniscient(state)) return true;
+  const squad = personal ? [state.civilianObserver] : state.squad || [];
   // Keep a separated teammate, including someone waiting for aid, readable.
   if (squad.some(actor => actor.alive !== false && insideBuilding(building, actor))) return true;
-  if ((state.survivors || []).some(actor => actor.stabilized && actor.alive !== false && insideBuilding(building, actor))) return true;
-  const player = squad.find(actor => view.followActorId && actor.id === view.followActorId) || squad.find(actor => actor.id === state.playerId) || squad[0];
+  if (!personal && (state.survivors || []).some(actor => actor.stabilized && actor.alive !== false && insideBuilding(building, actor))) return true;
+  const player = personal ? state.civilianObserver : squad.find(actor => view.followActorId && actor.id === view.followActorId) || squad.find(actor => actor.id === state.playerId) || squad[0];
   if (!player || player.alive === false) return false;
   // Approach through the actual opening. Walking alongside a solid wall does
   // not expose its rooms, and hostile/civilian occupants cannot lift a roof.
@@ -177,6 +185,8 @@ export class Renderer {
     this.sprites = new Map();
     this.atmosphereCache = null;
     this.sharedSight = new SharedSightLayer();
+    this.civilianSight = null;
+    this.civilianSightId = null;
     this.muzzleFlashes = [];
     this.muzzleCursor = 0;
     this.muzzleScene = null;
@@ -281,6 +291,7 @@ export class Renderer {
 
   muzzleVisible(state, flash, view = {}) {
     if (view.menu || view.showMap || view.paused || !this.inView(flash.x, flash.y, 100) || this.houseVisibility(flash, view) < .9) return false;
+    if (isCivilianObserverView(state)) return renderPointVisible(state, flash);
     if (isSpectatorOmniscient(state)) return true;
     // A distant night source may be briefly visible along an open street, but
     // it does not reveal the shooter, their marker, or remembered terrain.
@@ -310,6 +321,8 @@ export class Renderer {
     for (const event of events) {
       if (!Number.isFinite(event.id) || event.id <= this.muzzleCursor) continue;
       this.muzzleCursor = event.id;
+      // A heard cell is an estimate for audio, never a witnessed muzzle.
+      if (event.coarse === true) continue;
       if (event.type !== 'shot' || !Number.isFinite(event.x) || !Number.isFinite(event.y)) continue;
       const sourceTime = finite(event.sourceTime, finite(event.time, gameTime)), age = gameTime - sourceTime;
       if (age < -.05 || age > .22) continue;
@@ -453,7 +466,7 @@ export class Renderer {
   }
 
   drawTankOptics(state, view = {}) {
-    if (view.menu || view.showMap || isScenarioSpectator(state)) return;
+    if (view.menu || view.showMap || isScenarioSpectator(state) || isCivilianObserverView(state)) return;
     const player = (state.squad || []).find(actor => actor.id === (view.followActorId || state.playerId));
     const tank = player?.vehicleId == null ? null : (state.vehicles || []).find(v => v.id === player.vehicleId && v.kind === 'tank');
     if (!tank || tank.wreck || player.alive === false || !(tank.tankDamage?.components?.optics <= 0)) return;
@@ -695,7 +708,7 @@ export class Renderer {
   bodySprite(body) {
     const team = body.team === 'allied' ? 'squad' : ['squad', 'civilian', 'survivor'].includes(body.team) ? body.team : 'enemy';
     const kit = team === 'squad' ? roleProfile(body).id : ['sniper', 'gunner', 'flanker'].includes(body.kind) ? body.kind : 'rifleman';
-    const pose = Math.abs(Math.trunc(finite(body.pose))) % 3, key = `body:${team}:${kit}:${pose}`;
+    const pose = Math.abs(Math.trunc(finite(body.pose))) % 3, key = `body:${team}:${kit}:${pose}:${casualtyVisualKey(body)}`;
     if (this.sprites.has(key)) return this.sprites.get(key);
     const sprite = newCanvas(64, 48), ctx = sprite.getContext('2d');
     const civilian = team === 'civilian', uniform = team === 'squad' ? '#788062' : civilian ? '#91889b' : team === 'survivor' ? '#938e6d' : '#866b4f';
@@ -704,10 +717,14 @@ export class Renderer {
     ctx.fillStyle = 'rgba(23,27,21,.38)'; ctx.beginPath(); ctx.ellipse(-1, 3, 24, 10, .1, 0, TAU); ctx.fill();
     // Relaxed, uneven limbs and a dropped weapon distinguish a true death
     // from the tidy casualty pose, aid ring and HELP badge of a living soldier.
-    line(ctx, -9, -3, -18, -5 - bend * 3, uniform, 5);
-    line(ctx, -18, -5 - bend * 3, -25, -2 - bend * 5, gear, 4);
-    line(ctx, -9, 4, -19, 6 + bend * 3, uniform, 5);
-    line(ctx, -19, 6 + bend * 3, -23, 10 + bend * 2, gear, 4);
+    if (!casualtyLimbMissing(body, 'leftLeg')) {
+      line(ctx, -9, -3, -18, -5 - bend * 3, uniform, 5);
+      line(ctx, -18, -5 - bend * 3, -25, -2 - bend * 5, gear, 4);
+    }
+    if (!casualtyLimbMissing(body, 'rightLeg')) {
+      line(ctx, -9, 4, -19, 6 + bend * 3, uniform, 5);
+      line(ctx, -19, 6 + bend * 3, -23, 10 + bend * 2, gear, 4);
+    }
     line(ctx, 4, -5, 1 - bend * 4, -12, uniform, 4);
     line(ctx, 1 - bend * 4, -12, 8, -15 + bend * 2, civilian ? '#6c5649' : '#8a8464', 3);
     line(ctx, 4, 5, 10, 11 + bend, uniform, 4);
@@ -739,6 +756,7 @@ export class Renderer {
     if (view.menu || view.bloodEffects === false) return;
     for (const stain of state.bloodstains || []) {
       if (!stain.seen || !Number.isFinite(stain.x) || !Number.isFinite(stain.y) || !this.inView(stain.x, stain.y, 35)) continue;
+      if (isCivilianObserverView(state) && !renderPointVisible(state, stain)) continue;
       const visibility = this.houseVisibility(stain, view);
       if (visibility <= .01) continue;
       const width = 32 + clamp(finite(stain.amount, .5), 0, 1) * 18;
@@ -753,11 +771,13 @@ export class Renderer {
     if (view.menu) return;
     for (const body of state.bodies || []) {
       if (!body.seen || !Number.isFinite(body.x) || !Number.isFinite(body.y) || !this.inView(body.x, body.y, 40)) continue;
+      if (isCivilianObserverView(state) && !renderPointVisible(state, body)) continue;
       const visibility = this.houseVisibility(body, view);
       if (visibility <= .01) continue;
       ctx.save(); ctx.globalAlpha = Math.min(1, visibility); ctx.translate(body.x, body.y); ctx.rotate(finite(body.angle));
       if (view.bloodEffects !== false) ctx.drawImage(this.bloodSprite(body.pose), -31, -12, 58, 44);
-      ctx.drawImage(this.bodySprite(body), -32, -24); ctx.restore();
+      ctx.drawImage(this.bodySprite(body), -32, -24);
+      drawCasualtyWound(ctx, body, { bloodEffects: view.bloodEffects !== false, body: true }); ctx.restore();
     }
   }
 
@@ -1292,7 +1312,7 @@ export class Renderer {
         roundRect(ctx, i, -h / 2, Math.min(14, w / 2 - i), h, 4, type.startsWith('barr') ? '#8a7150' : '#9c9270', '#655f47');
         line(ctx, i + 5, -h / 2 + 2, i + 4, h / 2 - 2, 'rgba(204,191,144,.3)');
       }
-      if (type === 'barricade' && dynamic) {
+      if (type === 'barricade' && dynamic && !this.cleanView) {
         ctx.strokeStyle = 'rgba(233,185,105,.9)'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]); ctx.strokeRect(-w / 2 - 5, -h / 2 - 5, w + 10, h + 10); ctx.setLineDash([]);
       }
     } else if (type === 'crate' || type === 'supply') {
@@ -1443,6 +1463,8 @@ export class Renderer {
   }
 
   drawVehicle(ctx, v, time, simulationTime = time, crewSeat = null, view = {}, state = null) {
+    const clean = cleanBattlefield(state, view);
+    if (clean) crewSeat = null;
     if (v.kind === 'helicopter' || v.kind === 'crash') { this.drawHelicopter(ctx, v.x, v.y, finite(v.angle), false, time); return; }
     if (v.kind === 'tank') {
       const wrecked = v.wreck || v.destroyed || (v.hp ?? 1) <= 0;
@@ -1451,6 +1473,7 @@ export class Renderer {
       drawTankModel(ctx, v, { time, simulationTime, damageTime: this.tanks.clock, zoom: this.camera.zoom, crewSeat,
         reducedMotion: view.reducedMotion, visible: state ? point => this.tankVisible(state, v, view, point) : undefined });
       ctx.restore();
+      if (clean) return;
       if (crewSeat && !wrecked && this.camera.zoom > .45) this.worldLabel(v.x, v.y + finite(v.hullLength, 94) / 2 + 20 / this.camera.zoom, crewSeat === 'driver' ? 'YOU · DRIVER' : 'YOU · GUNNER', COLORS.player, 10);
       const fire = v.tankDamage?.fire, hostile = v.team === 'enemy';
       const warning = fire === 'cookoff' ? 'AMMO COOKOFF · KEEP CLEAR' :
@@ -1502,6 +1525,7 @@ export class Renderer {
     ctx.fillStyle = '#d0c696'; ctx.fillRect(w / 2 - 2, -h / 2 + 3, 3, 6); ctx.fillRect(w / 2 - 2, h / 2 - 9, 3, 6);
     if ((v.hp ?? 1) <= 0) { ctx.globalAlpha = .8; circle(ctx, 0, 0, h * .65, '#343b2d'); }
     ctx.restore();
+    if (clean) return;
     if (crewSeat && !wrecked && this.camera.zoom > .45) this.worldLabel(v.x, v.y + Math.max(w, h) / 2 + 20 / this.camera.zoom, crewSeat === 'driver' ? 'YOU · DRIVER' : 'YOU · GUNNER', COLORS.player, 10);
     if (v.disabled && !wrecked && this.camera.zoom > .55) this.worldLabel(v.x, v.y - h / 2 - 16, hostile ? 'IMMOBILIZED' : 'IMMOBILIZED · AID TO REPAIR', '#e1c798', 10);
     if (v.waiting && this.camera.zoom > .55) this.worldLabel(v.x, v.y - 34, typeof v.waiting === 'string' ? v.waiting : 'CONVOY WAITING', '#e1c798', 11);
@@ -1513,23 +1537,24 @@ export class Renderer {
 
   drawActor(ctx, actor, state, time, view) {
     if (actor.alive === false || actor.vehicleId != null) return;
+    const clean = cleanBattlefield(state, view);
     const isPlayer = !isScenarioSpectator(state) && actor.id === state.playerId, squadmate = actor.team === 'squad', alliedPatrol = actor.team === 'allied', ally = squadmate || alliedPatrol, civilian = actor.team === 'civilian', survivor = actor.team === 'survivor';
     const radius = Math.max(7, finite(actor.radius, 10)), profile = ally ? roleProfile(actor) : null;
     const appearance = personAppearance(actor);
     const angle = finite(actor.angle), pulse = .5 + Math.sin(time * 4) * .5;
     const flinch = this.gunplay.flinch(actor.id, time, view.reducedMotion || view.menu);
     ctx.save(); ctx.translate(actor.x + flinch.x, actor.y + flinch.y);
-    if (!view.menu && isPlayer) {
+    if (!view.menu && !clean && isPlayer) {
       const ringRadius = radius + (view.touch ? 5 : 7);
       ctx.fillStyle = 'rgba(133,205,175,.08)'; ctx.beginPath(); ctx.arc(0, 0, ringRadius + 2, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(12,25,20,.72)'; ctx.lineWidth = 4 / this.camera.zoom; ctx.beginPath(); ctx.arc(0, 0, ringRadius, .15, TAU - .15); ctx.stroke();
       ctx.strokeStyle = COLORS.player; ctx.lineWidth = 1.7 / this.camera.zoom; ctx.beginPath(); ctx.arc(0, 0, ringRadius, .15, TAU - .15); ctx.stroke();
       ctx.save(); ctx.rotate(angle); ctx.fillStyle = COLORS.player; ctx.beginPath(); ctx.moveTo(radius + 13, 0); ctx.lineTo(radius + 7, -3.5); ctx.lineTo(radius + 7, 3.5); ctx.fill(); ctx.restore();
-    } else if (!view.menu && ally) {
+    } else if (!view.menu && !clean && ally) {
       ctx.strokeStyle = actor.downed ? '#e2a16c' : alliedPatrol ? 'rgba(147,185,205,.7)' : 'rgba(135,202,180,.65)'; ctx.lineWidth = 1.4 / this.camera.zoom;
       if (alliedPatrol) ctx.setLineDash([5 / this.camera.zoom, 4 / this.camera.zoom]);
       ctx.beginPath(); ctx.arc(0, 0, radius + 4, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-    } else if (!view.menu && (civilian || survivor)) {
+    } else if (!view.menu && !clean && (civilian || survivor)) {
       ctx.strokeStyle = 'rgba(206,204,231,.45)'; ctx.lineWidth = 1 / this.camera.zoom;
       ctx.beginPath(); ctx.moveTo(0, -radius - 5); ctx.lineTo(radius + 5, 0); ctx.lineTo(0, radius + 5); ctx.lineTo(-radius - 5, 0); ctx.closePath(); ctx.stroke();
     }
@@ -1541,7 +1566,21 @@ export class Renderer {
       ctx.fillStyle = 'rgba(21,27,22,.45)'; ctx.beginPath(); ctx.ellipse(4, 5, 17, 9, 0, 0, TAU); ctx.fill();
       roundRect(ctx, -13, -5, 24, 10, 4, uniform);
       circle(ctx, 12, 0, 5, appearance.headwear === 'helmet' ? uniform : appearance.skin);
-      line(ctx, -13, -3, -20, -6, gear, 4); line(ctx, -13, 3, -19, 8, gear, 4);
+      if (!casualtyLimbMissing(actor, 'leftLeg')) line(ctx, -13, -3, -20, -6, gear, 4);
+      if (!casualtyLimbMissing(actor, 'rightLeg')) line(ctx, -13, 3, -19, 8, gear, 4);
+      drawCasualtyWound(ctx, actor, { bloodEffects: view.bloodEffects !== false });
+      if (canUseDownedSidearm(actor)) {
+        // A conscious casualty may raise one compact sidearm. This is physical
+        // equipment: hiding the UI never hides the pistol or its real shot.
+        const kick = this.gunplay.kick(actor.id, time, view.reducedMotion || view.menu) * .35;
+        ctx.save(); ctx.translate(-kick, 0);
+        line(ctx, 3, -4, 11, -5, uniform, 3);
+        circle(ctx, 11, -5, 1.7, appearance.skin);
+        line(ctx, 10, -6, 19, -6, '#25342b', 2.5);
+        line(ctx, 12, -5, 10.5, -1.5, '#3c4435', 2.3);
+        line(ctx, 14, -6.5, 18, -6.5, '#979a7e', .7);
+        ctx.restore();
+      }
     } else {
       ctx.fillStyle = view.touch ? 'rgba(17,22,18,.56)' : 'rgba(21,27,22,.4)'; ctx.beginPath(); ctx.ellipse(5, 6, 12, 9, -.2, 0, TAU); ctx.fill();
       const walk = actor.moving || Math.hypot(actor.vx || 0, actor.vy || 0) > 3;
@@ -1647,6 +1686,7 @@ export class Renderer {
       }
     }
     ctx.restore(); ctx.restore();
+    if (clean) return;
     if (actor.downed && !view.menu) {
       const p = this.worldToScreen(actor.x, actor.y - 22);
       this.screenBadge(p.x, p.y, ally ? 'HELP' : 'WOUNDED', '#edb37b', .8 + pulse * .2);
@@ -1669,7 +1709,7 @@ export class Renderer {
   }
 
   worldLabel(x, y, text, color = '#dedbc5', fontSize = 12) {
-    if (!text || this.menuView || this.touchView && this.guidanceView === 'expert') return;
+    if (!text || this.menuView || this.cleanView || this.touchView && this.guidanceView === 'expert') return;
     const p = this.worldToScreen(x, y), ctx = this.ctx;
     const bounds = this.touchView && !this.mapView ? this.safeRect : null;
     if (bounds && (p.y < bounds.top + 7 || p.y > bounds.bottom - 7 || p.x < bounds.left || p.x > bounds.right)) return;
@@ -1691,7 +1731,7 @@ export class Renderer {
   }
 
   screenBadge(x, y, text, color, alpha = 1) {
-    if (this.menuView) return;
+    if (this.menuView || this.cleanView) return;
     if (this.touchView && !this.mapView && (y < this.safeRect.top + 8 || y > this.safeRect.bottom - 8)) return;
     const ctx = this.ctx; ctx.save(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); ctx.globalAlpha = alpha;
     ctx.font = '700 10px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1700,6 +1740,7 @@ export class Renderer {
   }
 
   drawObjective(state, time, view) {
+    if (cleanBattlefield(state, view)) return;
     if (scenarioReplacesObjective(state)) return;
     const o = state.objective;
     if (!o || !Number.isFinite(o.x) || !Number.isFinite(o.y) || view.menu) return;
@@ -1780,7 +1821,7 @@ export class Renderer {
   }
 
   drawStoryOpportunities(state, view = {}) {
-    if (view.menu) return;
+    if (view.menu || cleanBattlefield(state, view)) return;
     const player = (state.squad || []).find(actor => actor.id === (view.followActorId || state.playerId));
     const ctx = this.ctx, size = 11 / this.camera.zoom;
     for (const opportunity of state.story?.opportunities || []) {
@@ -1800,6 +1841,7 @@ export class Renderer {
 
   drawObjectiveIndicator(state, view) {
     this.objectiveIndicator = null;
+    if (cleanBattlefield(state, view)) return;
     const o = state.objective;
     if (!o || view.menu || view.showMap || !Number.isFinite(o.x) || !Number.isFinite(o.y)) return;
     const p = this.worldToScreen(o.x, o.y), bounds = this.markerBounds(view);
@@ -1816,6 +1858,7 @@ export class Renderer {
   }
 
   drawLeaderIndicator(state, view) {
+    if (cleanBattlefield(state, view)) return;
     if (state.role !== 'member' || view.menu || view.showMap) return;
     const player = (state.squad || []).find(a => a.id === state.playerId);
     const leader = (state.squad || []).find(a => isSquadCommander(a) && a.alive !== false && !a.downed && a.id !== state.playerId)
@@ -1852,6 +1895,7 @@ export class Renderer {
   }
 
   drawTouchAim(state, view) {
+    if (cleanBattlefield(state, view)) return;
     if (!view.touch || !view.aim || view.menu || view.showMap) return;
     const player = (state.squad || []).find(a => a.id === state.playerId);
     if (!player || player.downed || player.alive === false || player.vehicleSeat === 'driver' || !Number.isFinite(view.aim.x) || !Number.isFinite(view.aim.y)) return;
@@ -1877,6 +1921,7 @@ export class Renderer {
   }
 
   drawDesktopAim(state, view) {
+    if (cleanBattlefield(state, view)) return;
     if (view.touch || !view.pointer || view.menu || view.showMap || view.paused) return;
     const {x,y} = view.pointer, player = state.squad?.find(actor => actor.id === state.playerId);
     if (!Number.isFinite(x) || !Number.isFinite(y) || !player?.alive || player.downed || player.vehicleSeat === 'driver') return;
@@ -1921,6 +1966,7 @@ export class Renderer {
   }
 
   drawOrder(state, time, view) {
+    if (cleanBattlefield(state, view)) return;
     if (view.menu) return;
     const quick = view.quickOrder;
     if (quick?.active && Number.isFinite(quick.point?.x) && Number.isFinite(quick.point?.y)) {
@@ -1946,6 +1992,7 @@ export class Renderer {
   }
 
   drawPings(state, view) {
+    if (cleanBattlefield(state, view)) return;
     if (view.menu) return;
     const ctx=this.ctx,zoom=this.camera.zoom,color='#99cdf4';
     for (const ping of (state.pings||[]).slice(-4)) {
@@ -1961,6 +2008,7 @@ export class Renderer {
   }
 
   drawPingIndicator(state, view) {
+    if (cleanBattlefield(state, view)) return;
     if (view.menu||view.showMap) return;
     // The latest offscreen ping gets one edge cue; the map retains every marker.
     const bounds=this.markerBounds(view),ping=(state.pings||[]).findLast(item=>{
@@ -2014,7 +2062,7 @@ export class Renderer {
     }
     this.drawGunplay(ctx, state, time, view);
     this.drawBlasts(ctx, state, time, view);
-    const explosionEvents = (state.soundEvents || []).filter(event => event.type === 'explosion');
+    const explosionEvents = (state.soundEvents || []).filter(event => event.type === 'explosion' && event.coarse !== true);
     for (const e of state.effects || []) {
       // The shot event ring survives simulation catch-up and co-op snapshots;
       // those flashes are composited after the atmosphere below.
@@ -2096,7 +2144,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(9,24,26,.42)'; ctx.fillRect(0, 0, w, h);
       // A limited pool of practical light follows each teammate through the night.
       ctx.save(); ctx.globalCompositeOperation = 'screen';
-      for (const actor of state.squad || []) {
+      for (const actor of isCivilianObserverView(state) ? [] : state.squad || []) {
         if (actor.alive === false || actor.downed || !this.inView(actor.x, actor.y, 160)) continue;
         const p = this.worldToScreen(actor.x, actor.y), r = 165 * this.camera.zoom;
         const light = this.radialSprite('night-light', [[0,'rgba(191,194,148,.08)'], [1,'rgba(191,194,148,0)']], 4);
@@ -2125,20 +2173,20 @@ export class Renderer {
       ctx.globalAlpha = view.menu ? .48 : this.quality === 'high' ? .3 : .22;
       ctx.drawImage(this.atmosphereSprites().vignette, 0, 0, w, h); ctx.globalAlpha = 1;
     }
-    const player = (state.squad || []).find(s => s.id === state.playerId);
-    if (player && !view.menu && !isScenarioSpectator(state)) {
+    const player = presentationActor(state, view);
+    if (player) {
       const pressure = clamp(finite(player.suppression), 0, 1);
       const injured = 1 - clamp(player.hp / (player.maxHp || 100), 0, 1);
       if (pressure > .1 || injured > .5) {
         // Health/suppression feedback stays present at every graphics level.
         ctx.globalAlpha = Math.max(pressure * .25, (injured - .5) * .5);
-        ctx.drawImage(this.atmosphereSprites().damage, 0, 0, w, h); ctx.globalAlpha = 1;
+        ctx.drawImage(view.bloodEffects === false ? this.atmosphereSprites().vignette : this.atmosphereSprites().damage, 0, 0, w, h); ctx.globalAlpha = 1;
       }
     }
   }
 
   opticsActor(state, view = {}) {
-    if (isScenarioSpectator(state)) return null;
+    if (isScenarioSpectator(state) || isCivilianObserverView(state)) return null;
     return (state.squad || []).find(actor => actor.id === (view.followActorId || state.playerId));
   }
 
@@ -2187,6 +2235,7 @@ export class Renderer {
   }
 
   drawObservation(state, view) {
+    if (cleanBattlefield(state, view)) return;
     if (view.menu || view.showMap) return;
     const player = this.opticsActor(state, view);
     if (!player || player.vehicleId || !canObserve(player) || player.downed || player.alive === false || !(player.observing || view.observing)) return;
@@ -2296,6 +2345,7 @@ export class Renderer {
   }
 
   drawThrowableAim(state, view) {
+    if (cleanBattlefield(state, view)) return;
     const target = view.throwableAim, player = state.squad?.find(actor => actor.id === state.playerId);
     if (view.menu || view.showMap || !player?.alive || player.downed || !Number.isFinite(target?.x) || !Number.isFinite(target?.y)) return;
     const trace = traceAim(state.world, player, target), landing = trace?.point || target;
@@ -2309,8 +2359,8 @@ export class Renderer {
 
   drawFlashExposure(state, view = {}) {
     if (view.menu || isScenarioSpectator(state)) return;
-    const player = state.squad?.find(actor => actor.id === state.playerId);
-    if (!player || player.alive === false || player.downed) return;
+    const player = presentationActor(state, view);
+    if (!player || player.alive === false || player.downed && !isCivilianObserverView(state)) return;
     const intensity = flashIntensity(player, state.time);
     if (intensity <= .001) return;
     const ctx = this.ctx;
@@ -2320,6 +2370,15 @@ export class Renderer {
     ctx.globalAlpha = intensity * .96;
     ctx.fillStyle = view.reducedMotion ? '#17201f' : '#dfded0';
     ctx.fillRect(0, 0, this.width, this.height); ctx.restore();
+  }
+
+  drawBleedExposure(state, view = {}) {
+    const injury = bleedPresentation(state, view);
+    if (injury.vignette <= .001) return;
+    const ctx = this.ctx;
+    const sprite = this.radialSprite(`bleed-vignette:${injury.tint}`, [[0, `rgba(${injury.tint},0)`], [.38, `rgba(${injury.tint},0)`], [1, `rgba(${injury.tint},1)`]]);
+    ctx.save(); ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); ctx.globalAlpha = injury.vignette;
+    ctx.drawImage(sprite, 0, 0, this.width, this.height); ctx.restore();
   }
 
   keepDesktopActorClear(player, world, obstacles, squad = []) {
@@ -2458,11 +2517,11 @@ export class Renderer {
   centerTouchCamera(state, view) {
     if (!view.touch || view.menu || view.showMap || !this.safeRect || isScenarioSpectator(state)) return;
     const squad = state.squad || [];
-    const player = squad.find(actor => view.followActorId && actor.id === view.followActorId) || squad.find(actor => actor.id === state.playerId) || squad[0];
+    const player = isCivilianObserverView(state) ? state.civilianObserver : squad.find(actor => view.followActorId && actor.id === view.followActorId) || squad.find(actor => actor.id === state.playerId) || squad[0];
     if (!player) return;
     this.camera.x = player.x - (this.safeRect.cx - this.width / 2) / this.camera.zoom;
     this.camera.y = player.y - (this.safeRect.cy - this.height / 2) / this.camera.zoom;
-    const frame = this.scopeFraming(state, player, view, this.camera.zoom, this.camera, 0, false);
+    const frame = isCivilianObserverView(state) ? null : this.scopeFraming(state, player, view, this.camera.zoom, this.camera, 0, false);
     if (frame) {
       this.scopeFrame = frame;
       this.camera.x = frame.cameraX; this.camera.y = frame.cameraY;
@@ -2511,6 +2570,7 @@ export class Renderer {
       else { this.makeMap(world, state.missionIndex); this.mapSeed = state.seed; this.cameraReady = false; }
     }
     this.touchView = !!view.touch; this.mapView = !!view.showMap; this.menuView = !!view.menu; this.guidanceView = view.guidance;
+    this.cleanView = cleanBattlefield(state, view);
     this.safeRect = this.playableRect(isScenarioSpectator(state) && !view.touch && !view.menu ?
       { ...view, touch: true, safeInsets: { top: 0, right: 0, bottom: 0, left: 0, ...view.safeInsets } } : view);
     if (isScenarioSpectator(state) && !view.menu) {
@@ -2518,11 +2578,12 @@ export class Renderer {
       return;
     }
     if (this.spectatorCameraActive) { this.cameraReady = false; this.spectatorCameraActive = false; }
-    const player = (state.squad || []).find(s => view.followActorId && s.id === view.followActorId) || (state.squad || []).find(s => s.id === state.playerId) || state.squad?.[0] || { x: world.width / 2, y: world.height / 2 };
+    const civilian = isCivilianObserverView(state);
+    const player = civilian ? state.civilianObserver : (state.squad || []).find(s => view.followActorId && s.id === view.followActorId) || (state.squad || []).find(s => s.id === state.playerId) || state.squad?.[0] || { x: world.width / 2, y: world.height / 2 };
     const safe = this.safeRect;
     let zoom = (view.touch ? (this.height > this.width ? 1.1 : 1.04) : this.width < 600 ? 1.02 : this.width < 1000 ? 1.08 : 1.2) * clamp(finite(view.zoom, 1), view.touch ? .45 : .5, view.touch ? 1.6 : 2);
-    const observing = canObserve(player) && !player.downed && player.alive !== false && (player.observing || view.observing) && !view.menu && !view.showMap;
-    const scoped = this.isScoped(player, view);
+    const observing = !civilian && canObserve(player) && !player.downed && player.alive !== false && (player.observing || view.observing) && !view.menu && !view.showMap;
+    const scoped = !civilian && this.isScoped(player, view);
     if (observing) zoom *= scoped ? scopeProfile(view.scopeZoom ?? player.scopeZoom).cameraMagnification : .76;
     if (!scoped) { this.scopeFrame = null; this.scopeContext = null; this.scopeBearing = null; this.scopeAimDistance = null; this.scopeWantedBearing = null; this.scopeWantedDistance = null; this.scopeInputBearing = null; this.scopeInputRadius = null; this.scopeInputActive = false; this.scopeReticle = null; }
     let tx = player.x, ty = player.y;
@@ -2547,7 +2608,7 @@ export class Renderer {
       tx = world.width * .55 + (view.reducedMotion ? 0 : Math.sin(time * .025) * 140);
       ty = world.height * .48 + (view.reducedMotion ? 0 : Math.cos(time * .023) * 80);
     }
-    if (!scoped && !view.touch && !view.menu && !view.showMap && view.pointer && finite(view.lookahead) > 0) {
+    if (!civilian && !scoped && !view.touch && !view.menu && !view.showMap && view.pointer && finite(view.lookahead) > 0) {
       const amount = clamp(finite(view.lookahead), 0, 2);
       tx += clamp((view.pointer.x - this.width / 2) / this.width, -.5, .5) * 240 / zoom * amount;
       ty += clamp((view.pointer.y - this.height / 2) / this.height, -.5, .5) * 160 / zoom * amount;
@@ -2567,7 +2628,8 @@ export class Renderer {
       ty = world.height <= halfH * 2 ? world.height / 2 : clamp(ty, halfH - edgeAllowance, world.height - halfH + edgeAllowance);
     }
     const layoutKey = `${this.width}:${this.height}:${safe.left}:${safe.top}:${safe.right}:${safe.bottom}:${!!view.touch}`;
-    const snap = !this.cameraReady || this.lastPlayerId !== state.playerId || view.showMap || this.lastMapView !== !!view.showMap || this.lastMenuView !== !!view.menu || this.lastLayoutKey !== layoutKey;
+    const cameraActorId = civilian ? `civilian:${player.id}` : state.playerId;
+    const snap = !this.cameraReady || this.lastPlayerId !== cameraActorId || view.showMap || this.lastMapView !== !!view.showMap || this.lastMenuView !== !!view.menu || this.lastLayoutKey !== layoutKey;
     const smoothing = snap || view.reducedMotion ? 1 : 1 - Math.exp(-delta * (view.touch ? 12 : 18));
     const previousCamera = scoped ? {...this.camera} : null;
     this.camera.x += (tx - this.camera.x) * smoothing; this.camera.y += (ty - this.camera.y) * smoothing; this.camera.zoom += (zoom - this.camera.zoom) * smoothing;
@@ -2586,9 +2648,9 @@ export class Renderer {
     // Apply the visibility constraint after smoothing so it cannot interpolate
     // through a HUD panel. Input mapping then uses this exact camera all frame.
     if (!view.touch && !view.menu && !view.showMap && !scoped)
-      this.keepDesktopActorClear(player,world,view.desktopObstacles,state.squad);
+      this.keepDesktopActorClear(player,world,view.desktopObstacles,civilian ? [player] : state.squad);
     this.focusScreen = !view.menu && !view.showMap ? this.worldToScreen(player.x, player.y) : null;
-    this.cameraReady = true; this.lastPlayerId = state.playerId; this.lastMapView = !!view.showMap; this.lastMenuView = !!view.menu;
+    this.cameraReady = true; this.lastPlayerId = cameraActorId; this.lastMapView = !!view.showMap; this.lastMenuView = !!view.menu;
     this.lastLayoutKey = layoutKey;
   }
 
@@ -2618,6 +2680,7 @@ export class Renderer {
 
   render(state, view = {}) {
     if (!state?.world) return;
+    this.cleanView = cleanBattlefield(state, view);
     if (!view.cameraPrepared || !this.cameraReady) this.updateCamera(state, view);
     // A scoped shot used the prepared world point. Keep that point and camera
     // unchanged after the simulation moves its shooter; follow on the next
@@ -2658,21 +2721,28 @@ export class Renderer {
     // Ambient flames and smoke share the same terrain occlusion as a person.
     // Cached light fans keep their glow out of intact buildings and unseen rooms.
     this.drawAmbientFires(ctx, state, time, view);
-    if (!view.menu && !isSpectatorOmniscient(state)) {
-      this.sharedSight.update(state, time);
-      this.sharedSight.setDensity(view.fogDensity);
-      this.sharedSight.draw(ctx, {left, top, right, bottom}, {night:missionLighting(state) === 'night', map:view.showMap});
+    const personal = isCivilianObserverView(state);
+    if (!view.menu && (personal || !isSpectatorOmniscient(state))) {
+      if (personal && (!this.civilianSight || this.civilianSightId !== state.civilianObserver.id)) {
+        this.civilianSight = new SharedSightLayer(); this.civilianSightId = state.civilianObserver.id;
+      }
+      // Personal terrain memory begins with this observer. The team's explored
+      // map is never copied into it, even after switching from a free camera.
+      const sight = personal ? this.civilianSight : this.sharedSight;
+      sight.update(personal ? civilianObserverSightState(state) : state, time);
+      sight.setDensity(view.fogDensity);
+      sight.draw(ctx, {left, top, right, bottom}, {night:missionLighting(state) === 'night', map:view.showMap});
     }
-    if (view.showMap) { ctx.strokeStyle = '#718272'; ctx.lineWidth = 1 / this.camera.zoom; ctx.strokeRect(0, 0, world.width, world.height); }
-    if (view.showMap && battlefieldPalette(world)) this.drawBattlefieldLandmarks(ctx, world, view);
+    if (view.showMap && !this.cleanView) { ctx.strokeStyle = '#718272'; ctx.lineWidth = 1 / this.camera.zoom; ctx.strokeRect(0, 0, world.width, world.height); }
+    if (view.showMap && !this.cleanView && battlefieldPalette(world)) this.drawBattlefieldLandmarks(ctx, world, view);
     for (const prop of world.props || []) if (this.isDynamicProp(prop) && this.inView(prop.x, prop.y, 150)) this.drawProp(ctx, prop, time, true);
     this.drawOperationObjects(ctx, state, view);
     this.drawObjective(state, time, view); this.drawStoryOpportunities(state, view); this.drawOrder(state, time, view);
-    drawScenarioMarkers(ctx, state, {...view, zoom}, {left, top, right, bottom});
-    const crewPlayer = isScenarioSpectator(state) ? null : (state.squad || []).find(actor => actor.id === state.playerId);
+    if (!this.cleanView) drawScenarioMarkers(ctx, state, {...view, zoom}, {left, top, right, bottom});
+    const crewPlayer = isScenarioSpectator(state) || personal ? null : (state.squad || []).find(actor => actor.id === state.playerId);
     for (const v of state.vehicles || []) {
       const witnessedEnd = v.kind === 'tank' && !view.showMap && !view.menu && state.status !== 'playing' && this.tanks.terminalWitness(v.id);
-      if ((v.team !== 'enemy' || renderActorVisible(state, v) || witnessedEnd) && this.inView(v.x, v.y, 140) && (v.kind !== 'tank' || this.houseVisibility(v, view) > .9))
+      if ((personal ? renderActorVisible(state, v) : v.team !== 'enemy' || renderActorVisible(state, v) || witnessedEnd) && this.inView(v.x, v.y, 140) && (v.kind !== 'tank' || this.houseVisibility(v, view) > .9))
         this.drawVehicle(ctx, v, time, state.time || 0, crewPlayer?.vehicleId === v.id ? crewPlayer.vehicleSeat : null, view, state);
     }
     this.visibleEnemies.length = 0;
@@ -2680,7 +2750,8 @@ export class Renderer {
     this.visibleAllies.length = 0;
     for (const actor of state.allies || []) if (actor.alive !== false && this.inView(actor.x, actor.y, 65) && this.houseVisibility(actor, view) > .01 && this.actorVisible(state, actor)) this.visibleAllies.push(actor);
     const actors = this.actorBuffer; actors.length = 0;
-    for (const group of [state.civilians, state.survivors, this.visibleEnemies, this.visibleAllies, state.squad]) for (const actor of group || []) if (actor.alive !== false && this.inView(actor.x, actor.y, 65)) actors.push(actor);
+    for (const group of [state.civilians, state.survivors, this.visibleEnemies, this.visibleAllies, state.squad]) for (const actor of group || []) if (actor.alive !== false && this.inView(actor.x, actor.y, 65) && (!personal || renderActorVisible(state, actor))) actors.push(actor);
+    if (personal && state.civilianObserver.alive !== false && !actors.some(actor => actor.id === state.civilianObserver.id)) actors.push(state.civilianObserver);
     actors.sort((a, b) => a.y - b.y);
     for (const actor of actors) {
       const visibility = this.houseVisibility(actor, view);
@@ -2708,14 +2779,14 @@ export class Renderer {
       ctx.save(); ctx.translate(this.width / 2, this.height / 2); ctx.scale(this.camera.zoom, this.camera.zoom); ctx.translate(-this.camera.x, -this.camera.y);
       this.drawMuzzleFlashes(ctx, state, view); ctx.restore();
     }
-    if (isScenarioSpectator(state)) this.drawSpectatorTarget(state, view);
-    else {
+    if (!this.cleanView && isScenarioSpectator(state)) this.drawSpectatorTarget(state, view);
+    else if (!this.cleanView) {
       this.drawTouchAim(state, view); this.drawObjectiveIndicator(state, view); this.drawLeaderIndicator(state, view); this.drawPingIndicator(state, view);
       this.drawDesktopAim(state, view);
       this.drawObservation(state, view);
       this.drawThrowableAim(state, view);
     }
-    if (view.showMap) {
+    if (view.showMap && !this.cleanView) {
       ctx.fillStyle = '#e2d9bb'; ctx.font = '600 12px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.fillText(battlefieldPalette(world) ? 'BATTLEFIELD MAP' : 'DISTRICT MAP', safe.cx, view.touch ? safe.top + 5 : 22);
       ctx.fillStyle = '#b9c7ad'; ctx.font = '11px ui-monospace, monospace';
       if (view.mapHint !== false) ctx.fillText(view.mapHint || (view.touch ? (view.placingOrder ? 'Tap a street or room to set the destination' : 'Squad and objective positions') : state.role === 'leader' ? 'Select MOVE, then a street or room • M to close' : 'Stay with the marked squad • M to close'), safe.cx, view.touch ? safe.bottom - 4 : this.height - 22);
@@ -2726,9 +2797,11 @@ export class Renderer {
     }
     this.drawTankOptics(state, view);
     this.drawFlashExposure(state, view);
+    this.drawBleedExposure(state, view);
   }
 
   drawSpectatorTarget(state, view = {}) {
+    if (cleanBattlefield(state, view)) return;
     const target = resolveSpectatorTarget(state, view.spectatorCamera?.targetId);
     if (!target || !this.inView(target.x, target.y, 24)) return;
     const point = this.worldToScreen(target.x, target.y), ctx = this.ctx;
@@ -2753,7 +2826,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  renderMinimap(canvas, state) { return renderMinimap(canvas, state, { camera: this.camera, viewport: { width: this.width, height: this.height } }); }
+  renderMinimap(canvas, state) { return renderMinimap(canvas, state, { cleanView: this.cleanView, camera: this.camera, viewport: { width: this.width, height: this.height } }); }
 }
 
 /** A compact tactical map. Does not reveal enemies beyond the squad's line of sight. */
@@ -2761,6 +2834,7 @@ export function renderMinimap(canvas, state, options = {}) {
   if (!canvas || !state?.world) return;
   const ctx = canvas.getContext('2d'), width = canvas.width, height = canvas.height, world = state.world;
   ctx.clearRect(0, 0, width, height);
+  if (cleanBattlefield(state, options)) return;
   const scale = Math.min((width - 12) / world.width, (height - 12) / world.height);
   const ox = (width - world.width * scale) / 2, oy = (height - world.height * scale) / 2;
   ctx.fillStyle = '#18251f'; ctx.fillRect(0, 0, width, height);

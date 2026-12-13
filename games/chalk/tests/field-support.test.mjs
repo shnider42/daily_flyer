@@ -131,6 +131,23 @@ test('the added medic team can treat a nearby other squad with its own finite su
   assert.equal(s.squad.length,4);assert.equal(s.stats.rescued,0);
 });
 
+test('a stabilized permanent field casualty is physically moved to recovery instead of trapping its medic in endless aid',()=>{
+  const s=quiet(clearWorld(createGame({seed:17})));s.vehicles=[];
+  const {members}=positionGroup(s,'field-raven',[{x:500,y:500},{x:550,y:500},{x:500,y:560}]);
+  const casualty=members[0],start={x:casualty.x,y:casualty.y};
+  Object.assign(casualty,{hp:1,downed:true,bleed:0,bleedDuration:18,injury:{cause:'blast',region:'leftLeg',severity:'critical',amputated:true,stabilized:true}});
+  for(const actor of members)actor.medkits=0;
+  for(let i=0;i<450&&!casualty.fieldTransportComplete;i++){
+    const previous={x:casualty.x,y:casualty.y};step(s,{},1/30);
+    assert.ok(distance(previous,casualty)<4,'recovery cannot teleport the casualty');
+    assert.equal(casualty.downed,true);assert.equal(casualty.hp,1);
+  }
+  assert.equal(casualty.fieldTransportComplete,true);assert.ok(distance(start,casualty)>40);
+  assert.equal(casualty.draggedById,null);assert.ok(members.every(actor=>actor.medkits===0));
+  const resting={x:casualty.x,y:casualty.y};run(s,2);assert.ok(distance(resting,casualty)<.01);
+  assert.ok(members.every(actor=>actor.fieldAidTargetId!==casualty.id),'completed transport releases the helper');
+});
+
 test('a blocked or exposed aid approach waits instead of sending every buddy into the same fire',()=>{
   const s=quiet(clearWorld(createGame({seed:17}))),{members}=positionGroup(s,'field-raven',[{x:500,y:500},{x:550,y:500},{x:500,y:560}]);
   const casualty=members[0];Object.assign(casualty,{hp:0,downed:true,bleed:5});

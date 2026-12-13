@@ -601,6 +601,91 @@ function missionState(extra = {}) {
 }
 const distressVoices = audio => [...audio.voices].filter(voice => voice.bus === 'distress');
 
+function observerAudioState(kind, extra = {}) {
+  const civilian = { id: 'civilian-observer', team: 'civilian', kind: 'civilian',
+    x: 0, y: 0, hp: 45, maxHp: 45, alive: true, downed: false };
+  return missionState({ scenario: true, coop: false, time: 10,
+    scenarioConfig: { playMode: 'spectate', observerMode: kind === 'civilian' ? 'civilian' : 'free' },
+    civilianObserverView: kind === 'civilian', civilianObserver: kind === 'civilian' ? civilian : undefined,
+    spectatorView: kind !== 'civilian', spectatorOmniscient: kind !== 'civilian',
+    spectatorTarget: { id: 'camera', x: 0, y: 0 }, civilians: kind === 'civilian' ? [civilian] : [],
+    allies: [], enemies: [], objective: { id: 'observer', kind: 'observe' }, ...extra });
+}
+
+for (const kind of ['civilian', 'free']) test(`${kind} observers hear real reports without synthetic military radio or their own soldier warning`, async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = observerAudioState(kind, { enemies: [{ id: 'seen', x: 100, y: 0, visible: true, alive: true, moving: true }] });
+  audio.tick(state, .016);
+  const listener = kind === 'civilian' ? state.civilianObserver : audio.lastObserverListener;
+  assert.equal(audio.activeSpeech, null, 'a moving contact cannot manufacture observer dispatch radio');
+  assert.equal(audio._say('dispatch_ammo', FIELD_RADIO_SPEAKER, listener, state), false);
+  for (const id of [3, 4, 5]) audio._combatSpeech({ type: 'near_pass', id, victimId: listener.id }, listener, state);
+  audio._radio({ speaker: 'RADIO', text: 'Unmapped radio message.' }, listener, state);
+  assert.equal([...audio.voices].some(voice => ['squad-speech', 'radio-carrier'].includes(voice.kind)), false);
+  audio._event({ type: 'shot', id: 90, actorId: 'seen', team: 'enemy', weapon: 'rifle', x: 100, y: 0 }, listener, state);
+  assert.ok([...audio.voices].some(voice => voice.kind === 'report'), 'physical combat reports keep their normal spatial path');
+  h.advance(2); delete state.soundEvents; state.stats.shots = 4; state.time += 2;
+  audio.tick(state, .016);
+  assert.equal([...audio.voices].some(voice => voice.kind === 'report'), false, 'battle shot statistics cannot arm an observer');
+});
+
+for (const kind of ['civilian', 'free']) test(`${kind} observers hear nearby soldiers through physical speech only, including during an ongoing phrase`, async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = observerAudioState(kind), speaker = state.squad[0]; speaker.x = 100;
+  audio.tick(state, .016);
+  const listener = kind === 'civilian' ? state.civilianObserver : audio.lastObserverListener;
+  assert.equal(audio._say('move', speaker, listener, state), true);
+  const speech = audio.activeSpeech, source = speech.voice.source;
+  assert.equal(speech.route.mode, 'local'); assert.equal(speech.radioGain.gain.value, 0);
+  h.advance(.1); speaker.x = 400; audio._updateSpeech(state, listener);
+  assert.equal(speech.route.mode, 'inaudible'); assert.equal(speech.localGain.gain.value, 0);
+  assert.equal(speech.radioGain.gain.value, 0); assert.equal(speech.voice.source, source);
+  state.world = { roads: [], buildings: [], walls: [{ x: 45, y: -120, w: 12, h: 240 }] };
+  speaker.x = 100; h.advance(.1); audio._updateSpeech(state, listener);
+  assert.equal(speech.route.mode, 'inaudible', 'a solid wall does not create a radio connection');
+  assert.equal(speech.radioGain.gain.value, 0);
+  state.world = { roads: [], buildings: [], walls: [] }; h.advance(.1); audio._updateSpeech(state, listener);
+  assert.equal(speech.route.mode, 'local'); assert.equal(speech.voice.source, source);
+  assert.equal(speech.radioGain.gain.value, 0);
+});
+
+test('the unarmed civilian produces one own footstep per physical contact and stops when downed', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = observerAudioState('civilian', { squad: [] }), civilian = state.civilianObserver;
+  state.world.roads = [{ x: 0, y: 0, w: 800, h: 120 }];
+  const bank = audio.context.createBuffer(1, 24000, 8000); audio.samples.set('footStone', bank);
+  audio._movement(state, civilian, true);
+  for (let i = 0; i < 3; i++) {
+    h.advance(.55); civilian.x += 44; audio._movement(state, civilian, true);
+    const steps = [...audio.voices].filter(voice => voice.kind === 'footstep');
+    assert.equal(steps.length, 1); assert.equal(steps[0].actorId, civilian.id);
+    assert.equal(steps[0].source.buffer, bank); assert.equal(steps[0].gain, .0125);
+    assert.equal([...audio.voices].some(voice => ['report', 'squad-speech', 'radio-carrier'].includes(voice.kind)), false);
+  }
+  h.advance(1); civilian.downed = true; civilian.x += 44; audio._movement(state, civilian, true);
+  assert.equal([...audio.voices].some(voice => voice.kind === 'footstep'), false);
+});
+
+test('civilian audio keeps real injury and flash exposure, then clears personal cues when death returns to the camera', async t => {
+  const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
+  const state = observerAudioState('civilian'), civilian = state.civilianObserver;
+  Object.assign(civilian, { hp: 12, flashStartedAt: state.time, flashUntil: state.time + 2.5, flashStrength: 1 });
+  state.world.width = 4000; state.world.height = 3000;
+  state.soundEvents = [{ id: 1, type: 'shot', actorId: 'far', team: 'enemy', weapon: 'rifle', x: 1600, y: 0, sourceTime: state.time }];
+  audio.tick(state, .016, { observerListener: { id: 'wrong-camera', x: 3000, y: 2000 } });
+  assert.equal(audio.lastPlayerId, civilian.id); assert.equal(audio.lastHealth, 12);
+  assert.ok(audio.hearingFilter.frequency.value < 2000);
+  assert.ok([...audio.voices].some(voice => voice.kind === 'flash-ringing'));
+  assert.equal(audio.pendingArrivals.length, 1);
+  state.civilianObserverView = false; state.civilianObserver = undefined;
+  state.spectatorView = true; state.spectatorOmniscient = true; state.time += .05; h.advance(.05);
+  audio.tick(state, .05, { observerListener: { id: 'free', x: 200, y: 100 } });
+  assert.equal(audio.lastPlayerId, 'observer:free'); assert.equal(audio.lastHealth, null);
+  assert.equal(audio.hearingFilter.frequency.value, 20000);
+  assert.equal(audio.pendingArrivals.length, 0); assert.equal(audio.lastEventId, 1);
+  assert.equal([...audio.voices].some(voice => voice.kind === 'flash-ringing'), false);
+});
+
 test('a hidden hostile alarm uses a real spatial event without an actor lookup, friendly words, or a radio route', async t => {
   const h = setup(t), { audio } = h; audio.setScene('mission'); await h.unlock();
   const state = missionState({ coop: true, enemies: [], time: 10 }), player = state.squad[0];

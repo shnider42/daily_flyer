@@ -46,7 +46,9 @@ export function readCoopSession(storage = defaultStorage()) {
 /** Cosmetic movement only. Damage, ammunition, rescue, and mission work stay authoritative. */
 export function predictMovement(actor, input, seconds, world, vehicles = []) {
   const result = { ...actor };
-  if (!actor || actor.alive === false || actor.downed || actor.vehicleId != null || !world || !Number.isFinite(seconds) || seconds <= 0) return result;
+  // A drag pair has coupled collision on the authority. Predicting only the
+  // helper would pull it through a stopped body or invent a faster rescue.
+  if (!actor || actor.alive === false || actor.downed || actor.draggingId != null || actor.vehicleId != null || !world || !Number.isFinite(seconds) || seconds <= 0) return result;
   const controls = cleanInput(input), duration = Math.min(seconds, MAX_PREDICTION_MS / 1000);
   const radius = finite(actor.radius, 13), width = finite(world.width, 2400), height = finite(world.height, 1900);
   const free = (x, y) => x >= radius && y >= radius && x <= width-radius && y <= height-radius &&
@@ -156,6 +158,8 @@ export class SquadInterpolator {
       const a = left.groups[key].find(a => a.id === actor.id) || current;
       const b = right.groups[key].find(a => a.id === actor.id) || a;
       const transition = a.alive !== current.alive || b.alive !== current.alive || a.downed !== current.downed || b.downed !== current.downed ||
+        (a.draggingId??null)!==(current.draggingId??null)||(b.draggingId??null)!==(current.draggingId??null)||
+        (a.draggedById??null)!==(current.draggedById??null)||(b.draggedById??null)!==(current.draggedById??null)||
         a.vehicleId !== current.vehicleId || b.vehicleId !== current.vehicleId || a.vehicleSeat !== current.vehicleSeat || b.vehicleSeat !== current.vehicleSeat ||
         Math.hypot(a.x-current.x,a.y-current.y)>150 || Math.hypot(b.x-current.x,b.y-current.y)>150;
       actor.x = transition ? current.x : a.x+(b.x-a.x)*blend;
@@ -392,14 +396,16 @@ export class CoopClient {
     this._authorityAt=now-wireAge;
     const authoritative=this.game.squad.find(actor => actor.id===this.game.playerId);
     const changedStation=this._authorityPlayer?.vehicleId!==authoritative?.vehicleId||this._authorityPlayer?.vehicleSeat!==authoritative?.vehicleSeat;
+    const changedDrag=(this._authorityPlayer?.draggingId??null)!==(authoritative?.draggingId??null);
     const transition=hydrated.changedEpoch||hydrated.changedActor||changedStation||!this._authorityPlayer||this._authorityPlayer.downed!==authoritative?.downed||this._authorityPlayer.alive!==authoritative?.alive;
     if ((this._authorityPlayer && (hydrated.changedEpoch||hydrated.changedActor||changedStation)) || (!this._authorityPlayer && authoritative?.vehicleId != null)) this._fireNeedsRelease=true;
     if (transition) { this._resetPrediction(); this._authorityAt=now; this.interpolator.reset(); }
+    else if(changedDrag){this._history=[];this._unacknowledged=[];this._renderAt=now;this._authorityAt=now;}
     else if(hydrated.changedGeometry){this._history=[];this._unacknowledged=[];this._renderAt=now;this._authorityAt=now;}
     this._authorityPlayer=authoritative ? {...authoritative} : null;
     const predicted=this._predictAt(now);
     const error=displayed&&predicted ? Math.hypot(displayed.x-predicted.x,displayed.y-predicted.y) : Infinity;
-    if (transition||hydrated.changedGeometry||error>140) { this._correction={x:0,y:0}; if (error>140) { this._history=[]; this._input={...EMPTY_INPUT}; this._edges={}; } }
+    if (transition||changedDrag||authoritative?.draggingId!=null||hydrated.changedGeometry||error>140) { this._correction={x:0,y:0}; if (error>140) { this._history=[]; this._input={...EMPTY_INPUT}; this._edges={}; } }
     else this._correction={x:displayed.x-predicted.x,y:displayed.y-predicted.y};
     this.interpolator.push(packet.state,this._authorityAt,now);
     this.onState(this.game);
@@ -429,9 +435,12 @@ export class CoopClient {
     this._renderAt=now;
     while (this._history.length && this._history[0].to<now-MAX_HISTORY_MS) this._history.shift();
     if (this._history.length>90) this._history.splice(0,this._history.length-90);
-    this.interpolator.apply(this.game,now,this.game.playerId);
+    const dragging=this._authorityPlayer?.draggingId!=null;
+    // Both ends of a rescue use the same snapshot interval, just as mounted
+    // crew share their hull. Other remote interpolation keeps its history.
+    this.interpolator.apply(this.game,now,dragging?null:this.game.playerId);
     const local=this.game.squad.find(actor => actor.id===this.game.playerId), predicted=this._predictAt(now);
-    if (local && predicted && local.vehicleId == null) {
+    if (local && predicted && local.vehicleId == null && !dragging) {
       const decay=Math.exp(-clamp(finite(dt),0,.1)*18); this._correction.x*=decay; this._correction.y*=decay;
       local.x=predicted.x+this._correction.x; local.y=predicted.y+this._correction.y; local.angle=predicted.angle; local.moving=predicted.moving;
     }

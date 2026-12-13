@@ -5,6 +5,9 @@ import vm from 'node:vm';
 import { createScenarioGame, scenarioCommand, scenarioView, stepScenario } from '../public/scenario-combat.mjs';
 import { rebuildNavigationGrid } from '../public/sim.mjs';
 import { createScenarioSpectator, scenarioSpectatorView } from '../public/scenario-spectator.mjs';
+import { initializeScenarioCivilianObserver, getScenarioCivilianObserver, setScenarioCivilianInput,
+  scenarioCivilianObserverView } from '../public/scenario-civilian-observer.mjs';
+import { battlefieldFilter } from '../public/combat-presentation.mjs';
 
 // Execute the app's real authority boundary. The world on the other side is the
 // actual deterministic scenario engine, so observing must leave the battle as
@@ -20,9 +23,10 @@ function declaration(name) {
   assert.ok(found, `production declaration ${name} is present`);
   return found;
 }
-const authority = [declaration('scenarioSettings'), declaration('isSpectating'),
+const observerHelpers = ['scenarioSettings', 'isSpectating', 'isCivilianObserving', 'isFreeSpectating'].map(declaration).join('\n');
+const authority = [observerHelpers,
   section('function dispatchScenarioAction(', 'function issueOrder(')].join('\n');
-const input = [declaration('scenarioSettings'), declaration('isSpectating'), declaration('neutralInput'),
+const input = [observerHelpers, declaration('neutralInput'),
   section('function canAct()', '\nfunction '), section('function controls()', 'function updateHUD()')].join('\n');
 const base = { seed: 1791, mapSeed: 1791, mapSize: 1800, mapType: 'rural',
   playMode: 'spectate', team: 'blue', alliedSquads: 0, enemySquads: 0,
@@ -35,17 +39,20 @@ const attemptedInput = { moveX: 1, moveY: -1, aimX: 900, aimY: 900, fire: true,
   frag: true, flashbang: true, observe: true, nightVision: true, sprint: true };
 
 function authorityFixture(config = {}) {
-  const soloScenario = createScenarioGame({ config: { ...base, ...config } }), calls = [], inputs = [], refreshes = [], campaign = [];
+  const soloScenario = createScenarioGame({ config: { ...base, ...config } }), calls = [], inputs = [], civilianInputs = [], refreshes = [], campaign = [];
   const spectatorWatch = soloScenario.scenarioConfig.playMode === 'spectate' ? createScenarioSpectator() : null;
-  const game = spectatorWatch ? scenarioSpectatorView(soloScenario, spectatorWatch) : scenarioView(soloScenario, 'blue');
+  if (soloScenario.scenarioConfig.observerMode === 'civilian') initializeScenarioCivilianObserver(soloScenario);
+  let game = spectatorWatch ? scenarioSpectatorView(soloScenario, spectatorWatch) : scenarioView(soloScenario, 'blue');
+  game = scenarioCivilianObserverView(soloScenario, game) || game;
   game.coop = false;
   const context = { soloScenario, game, spectatorWatch, spectatorUI: null, online: () => false,
     refreshScenarioView: id => refreshes.push(id),
     scenarioCommand: (world, id, command) => { calls.push({ id, command }); return scenarioCommand(world, id, command); },
+    setScenarioCivilianInput: (world, value) => { civilianInputs.push(value); return setScenarioCivilianInput(world, value); },
     stepScenario: (world, value, dt) => { inputs.push(value); return stepScenario(world, value, dt); },
     campaignStep: (...args) => { campaign.push(args); return 'campaign step'; } };
   vm.createContext(context); vm.runInContext(authority, context);
-  return { context, world: soloScenario, calls, inputs, refreshes, campaign };
+  return { context, world: soloScenario, calls, inputs, civilianInputs, refreshes, campaign };
 }
 
 test('spectator authority rejects orders, pings, support and vehicle commands without mutating the battle', () => {
@@ -78,6 +85,48 @@ test('spectator app steps discard attempted combat input and preserve the exact 
     const before = positions.find(p => p.id === a.id);
     return Math.hypot(a.x - before.x, a.y - before.y) > 5;
   }), 'the comparison advances a moving battle, not an inert fixture');
+});
+
+test('civilian app steps send movement to the civilian boundary while both computer teams receive no human input', () => {
+  const f = authorityFixture({ observerMode: 'civilian' }), expected = createScenarioGame({ config: { ...base, observerMode: 'civilian' } });
+  const civilian = getScenarioCivilianObserver(f.world), initial = { x: civilian.x, y: civilian.y };
+  initializeScenarioCivilianObserver(expected);
+  for (let frame = 0; frame < 12; frame++) {
+    f.context.step(f.context.game, attemptedInput, 1 / 30);
+    setScenarioCivilianInput(expected, { moveX: 1, moveY: -1, sprint: true });
+    stepScenario(expected, {}, 1 / 30);
+  }
+  assert.equal(f.civilianInputs.length, 12); assert.equal(f.inputs.length, 12);
+  assert.ok(f.inputs.every(value => Object.keys(value).length === 0));
+  assert.equal(snapshot(f.world), snapshot(expected), 'combat, grenade, optics and assist flags cannot change the physical battle');
+  assert.ok(Math.hypot(civilian.x - initial.x, civilian.y - initial.y) > 10);
+  assert.deepEqual(f.world.humanIds, []); assert.equal(civilian.ammo, undefined);
+  assert.equal(f.context.dispatchScenarioAction({ type: 'order', order: 'hold' }).ok, false);
+  assert.equal(f.calls.length, 0);
+});
+
+test('civilian app projection hands a real death to the free camera once without claiming a soldier or ending the battle', () => {
+  const f = authorityFixture({ observerMode: 'civilian' }), civilian = getScenarioCivilianObserver(f.world), lifecycle = [];
+  Object.assign(f.context, { scenarioSpectatorView, scenarioCivilianObserverView, scenarioView,
+    showMap: true, spectatorUI: { camera: { mode: 'follow', targetId: f.world.squad[0].id } },
+    clearInput: () => lifecycle.push('clear'), syncCombatPresentation: () => lifecycle.push('presentation'),
+    syncControlHints: () => lifecycle.push('hints'), measureSafeInsets: () => lifecycle.push('insets') });
+  vm.runInContext(section('function refreshScenarioView(', 'function dispatchScenarioAction('), f.context);
+  Object.assign(civilian, { x: 444, y: 555 }); f.context.refreshScenarioView();
+  f.context.spectatorWatch.speed = 2; f.context.spectatorWatch.battlePaused = true;
+  const playerId = f.context.game.playerId; Object.assign(civilian, { alive: false, downed: false, hp: 0 });
+  f.context.refreshScenarioView();
+  assert.equal(f.context.game.civilianObserverView, undefined);
+  assert.equal(f.context.game.spectatorOmniscient, true); assert.equal(f.context.game.playerId, playerId);
+  assert.equal(f.context.showMap, false); assert.equal(f.context.spectatorWatch.speed, 1);
+  assert.equal(f.context.spectatorWatch.battlePaused, false);
+  assert.equal(snapshot(f.context.spectatorUI.camera), snapshot({ mode: 'free', x: 444, y: 555, zoom: .85, targetId: null }));
+  assert.match(f.context.spectatorWatch.notice, /civilian has died.*battle continues/i);
+  assert.deepEqual(lifecycle, ['clear', 'presentation', 'hints', 'insets']);
+  f.context.refreshScenarioView(); assert.deepEqual(lifecycle, ['clear', 'presentation', 'hints', 'insets'], 'handoff does not repeat each refresh');
+  f.context.step(f.context.game, attemptedInput, 1 / 30);
+  assert.equal(f.civilianInputs.length, 0); assert.equal(Object.keys(f.inputs[0]).length, 0);
+  assert.deepEqual(f.world.humanIds, []); assert.ok(f.world.time > 0); assert.equal(f.world.status, 'playing');
 });
 
 test('solo scenario controls still forward input and commands to the selected human', () => {
@@ -161,24 +210,28 @@ test('spectator keyboard dispatch permits map and view selection while blocking 
   assert.deepEqual(f.world.humanIds, []);
 });
 
-function frameFixture({ speed = 1, battlePaused = false, menuPaused = false, delta = 1 / 60 } = {}) {
-  const steps = [], pans = [], listeners = [], listener = { x: 900, y: 700, id: 'follow:12' }, context = { mode: 'playing', paused: menuPaused,
-    game: { scenario: true, coop: false, time: 0, playerId: 1, status: 'playing' },
+function frameFixture({ speed = 1, battlePaused = false, menuPaused = false, delta = 1 / 60, civilian = false } = {}) {
+  const steps = [], inputs = [], pans = [], listeners = [], listener = { x: 900, y: 700, id: 'follow:12' }, context = { mode: 'playing', paused: menuPaused,
+    game: { scenario: true, coop: false, time: 0, playerId: 1, status: 'playing',
+      scenarioConfig: { playMode: 'spectate', observerMode: civilian ? 'civilian' : 'free' },
+      civilianObserverView: civilian, civilianObserver: civilian ? { id: 99, team: 'civilian', x: 500, y: 500, alive: true, downed: false } : undefined },
     spectatorWatch: { speed, battlePaused }, spectatorUI: { tick: (...args) => pans.push(args), audioListener: () => listener },
-    isSpectating: () => true, requestAnimationFrame() {}, ensureEquipmentActor() {},
+    soloScenario: null, requestAnimationFrame() {}, ensureEquipmentActor() {},
     document: { hidden: false, querySelector: () => null }, online: () => false,
     audio: { scene: 'mission', setScene(value) { this.scene = value; }, tick(_state, _dt, timing) { listeners.push(timing?.observerListener); } },
     preferences: { frameLimit: 60, graphicsQuality: 'standard' }, framePacer: { next: () => delta },
     performance: { now: () => 0 }, statsMode: '', statsAt: 0, frameMeter: { reset() {}, record() {} },
-    canvas: { width: 430, height: 932 }, held: action => action === 'moveRight',
+    canvas: { width: 430, height: 932, style: {} }, held: action => action === 'moveRight',
+    touchInput: { moveX: 0, moveY: 0 }, civilianRunPointer: null, battlefieldFilter,
     renderView: () => ({}), renderer: { updateCamera() {}, render() {} }, positionEquipmentSelector() {},
     menuScene: {}, accumulator: 0, hudTimer: 0, actions: {}, throwAim: null, touchAim: null,
     updateHUD() {}, updatePerformance() {}, controls: () => { throw new Error('spectator frames must not read combat controls'); },
-    step: (_state, _input, dt) => { steps.push(dt); context.game.time += dt; },
+    step: (_state, input, dt) => { steps.push(dt); inputs.push({ ...input }); context.game.time += dt; },
     finishMission: () => { throw new Error('the fixture must remain in play'); } };
   vm.createContext(context);
-  vm.runInContext(declaration('neutralInput') + '\n' + section('function frame(now)', '\ncontrolsEditor = '), context);
-  return { context, steps, pans, listeners, listener };
+  vm.runInContext([observerHelpers, declaration('neutralInput'), section('function style(', '\nfunction '),
+    section('function canMoveCivilian()', 'function syncCombatPresentation()'), section('function frame(now)', '\ncontrolsEditor = ')].join('\n'), context);
+  return { context, steps, inputs, pans, listeners, listener };
 }
 
 test('frame audio follows the observer camera only in spectator play and stops on battle pause', () => {
@@ -187,7 +240,7 @@ test('frame audio follows the observer camera only in spectator play and stops o
   assert.equal(observer.context.game.playerId, 1, 'listening does not change actor ownership');
   const paused = frameFixture({ battlePaused: true }); paused.context.frame(0);
   assert.equal(paused.listeners.length, 0);
-  const ordinary = frameFixture(); ordinary.context.isSpectating = () => false; ordinary.context.controls = () => ({});
+  const ordinary = frameFixture(); ordinary.context.game.scenarioConfig.playMode = 'solo'; ordinary.context.controls = () => ({});
   ordinary.context.frame(0); assert.deepEqual(ordinary.listeners, [undefined]);
 });
 
@@ -202,6 +255,18 @@ test('spectator playback speed changes fixed-step count without stretching the s
   const stalled = frameFixture({ speed: 2, delta: 10 }); stalled.context.frame(0);
   assert.ok(stalled.steps.length <= 12, 'a stall cannot create an unlimited catch-up loop');
   assert.ok(stalled.steps.every(dt => dt === 1 / 60));
+});
+
+test('civilian frames stay at normal speed and physical listening even with stale free-camera playback settings', () => {
+  for (const speed of [.5, 2]) {
+    const f = frameFixture({ civilian: true, speed, battlePaused: true });
+    for (let frame = 0; frame < 12; frame++) f.context.frame(frame * 1000 / 60);
+    assert.equal(f.steps.length, 12, 'an embodied civilian always receives 1× simulation time');
+    assert.ok(f.steps.every(dt => dt === 1 / 60)); assert.equal(f.pans.length, 0);
+    assert.ok(f.inputs.every(input => input.moveX === 1 && !input.fire && !input.interact));
+    assert.deepEqual(f.listeners, Array(12).fill(undefined), 'the audio engine uses the civilian body, never a remote camera override');
+    assert.equal(f.context.audio.scene, 'mission');
+  }
 });
 
 test('quick spectator pause freezes combat while camera panning still runs; the full menu pauses both', () => {

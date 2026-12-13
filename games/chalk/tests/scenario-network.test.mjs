@@ -12,6 +12,15 @@ class Peer{constructor(){this.messages=[];this.states=[];this.decoder=new Snapsh
 function setup(overrides={}){let time=100000;const rooms=new CoopRooms({now:()=>time}),host=new Peer();rooms.handle(host,{type:'create',protocol:PROTOCOL,name:'Host',team:'blue',scenario:{...config,...overrides}});const room=rooms.rooms.get(host.session.code);let next=0;
   return{rooms,room,host,command:(p,type,args={})=>rooms.handle(p,{type,id:`cmd-${++next}`,epoch:room.epoch,...args}),join(team){const p=new Peer();rooms.handle(p,{type:'join',protocol:PROTOCOL,code:room.code,team,name:`${team} peer`});return p;},step(n=1){for(let i=0;i<n;i++){time+=1000/30;rooms.step(1/30);}},advance(ms){time+=ms;rooms.step(1/30);}};}
 
+test('online rooms normalize local civilian perspective away before assigning a human',()=>{
+  const t=setup({playMode:'spectate',observerMode:'civilian'});
+  assert.equal(t.room.scenario.playMode,'versus');assert.equal(t.room.scenario.observerMode,'free');
+  assert.equal(t.room.game.scenarioConfig.observerMode,'free');
+  assert.equal(t.host.latest.state.civilianObserverView,undefined);
+  assert.ok(t.host.latest.state.squad.some(a=>a.id===t.host.latest.actorId));
+  assert.equal(t.room.game.civilians.some(a=>a.civilianObserver),false);
+});
+
 test('eight human seats are four per faction and a ninth client is refused',()=>{
   const t=setup(),peers=[t.host];for(let i=1;i<4;i++)peers.push(t.join('blue'));
   const fullTeam=t.join('blue');assert.equal(fullTeam.session,undefined);assert.equal(fullTeam.messages.at(-1).code,'team-full');
