@@ -173,6 +173,19 @@ test('vehicle perception respects damaged optics and gives sanitized armored con
   for (const key of ['hp', 'ammo', 'crew', 'tankDamage', 'targetId', 'path']) assert.equal(Object.hasOwn(armor, key), false);
 });
 
+test('an observed hull angle is a copied pose and cannot track hidden vehicle motion', () => {
+  const { s, blue, red } = fixture(); red.x = 1800;
+  const vehicle = { id: 31, faction: 'red', kind: 'apc', x: 340, y: 220, angle: .45,
+    hp: 260, active: true, wreck: false, hullLength: 82, hullWidth: 44 };
+  s.vehicles.push(vehicle); advance(s, .5);
+  const seen = scenarioPerception(s, blue).visible.find(c => c.id === vehicle.id);
+  assert.ok(seen); assert.equal(seen.angle, .45);
+  wall(s); Object.assign(vehicle, { x: 800, y: 500, angle: 1.7 }); advance(s, .5);
+  const remembered = scenarioPerception(s, blue).remembered.find(c => c.id === vehicle.id);
+  assert.ok(remembered); assert.equal(remembered.angle, .45); assert.equal(remembered.x, 340); assert.equal(remembered.y, 220);
+  assert.equal(scenarioContactVisible(s, blue, seen), false);
+});
+
 test('memory is private, returned records are copies, and new lives reset without resetting on control handoff', () => {
   const { s, blue } = fixture(); const fields = Object.keys(s), actorFields = Object.keys(blue); advance(s, .5);
   const first = scenarioPerception(s, blue).visible[0]; first.x = -999;

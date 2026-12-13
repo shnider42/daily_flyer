@@ -24,3 +24,6 @@
 .scenario-watch-follow{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));z-index:24;min-height:44px;min-width:116px;padding:10px 14px;border:1px solid #879171;border-radius:4px;background:rgba(26,39,28,.92);color:#e6ebd7;font:600 14px/1.3 Arial,sans-serif;pointer-events:auto;cursor:pointer}.scenario-watch-follow:focus-visible{outline:2px solid #d9d28a;outline-offset:3px}.scenario-watch-follow[aria-expanded=true]{background:#3a482d}
 .scenario-spectating #orderButtons,.scenario-spectating #touchPing,.scenario-spectating #fieldSupport,.scenario-spectating #armorSupport,.scenario-spectating #vehicleCrew{display:none!important}.scenario-spectating:not(.touch) #squadOrders{display:none}.scenario-spectating.touch #squadOrders{padding-bottom:74px}
 .scenario-spectating:not(.touch) .weapon-panel{margin-left:auto}.scenario-spectating .desktop-hint,.scenario-spectating .throwable-picker,.scenario-spectating .throwable-keys,.scenario-spectating .throwable-explanation,.scenario-spectating .ammo-explanation,.scenario-spectating #equipmentHint,.scenario-spectating .specialty-text{display:none!important}
+
+.squad-approach{margin:0;font:500 12px/1.4 Arial,sans-serif;color:#bacba8;letter-spacing:.01em}
+.touch .squad-approach{margin-top:7px;font-size:12px}

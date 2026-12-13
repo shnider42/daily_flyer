@@ -5,6 +5,8 @@
 //   node scripts/scenario-ai-probe.mjs - max.json maximum-spectate 20261212,6721,17 120
 // An archived public-dir permits a like-for-like baseline comparison. The default
 // runs solo, spectator and combined-arms profiles with three fixed seeds.
+// When available, private navigation diagnostics are sampled outside the timed
+// step to report route reuse, retries and deterministic work-budget violations.
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
@@ -37,7 +39,12 @@ const names = selected || Object.keys(profiles).filter(name => name !== 'maximum
 if (names.some(name => !Object.hasOwn(profiles, name))) throw new Error(`Profiles: ${Object.keys(profiles).join(', ')}`);
 const runtimeHashes = Object.fromEntries(await Promise.all((await readdir(source)).filter(name => name.endsWith('.mjs')).sort()
   .map(async name => [name, createHash('sha256').update(await readFile(join(source, name))).digest('hex')])));
-const metadata = { source, nodeVersion: process.version, dt: 1 / 30, duration, profiles: names, seeds, runtimeHashes };
+const navigationModule = Object.hasOwn(runtimeHashes, 'scenario-navigation.mjs')
+  ? await import(pathToFileURL(join(source, 'scenario-navigation.mjs'))) : null;
+const readNavigation = navigationModule?.getScenarioNavigationDiagnostics;
+if (navigationModule && typeof readNavigation !== 'function') throw new Error('The navigation module must export getScenarioNavigationDiagnostics.');
+const metadata = { source, nodeVersion: process.version, dt: 1 / 30, duration, profiles: names, seeds,
+  navigationDiagnostics: !!readNavigation, runtimeHashes };
 
 const round = value => Number.isFinite(value) ? Number(value.toFixed(3)) : null;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -64,6 +71,11 @@ for (const name of names) for (const seed of seeds) {
   const result = { name, seed, initial: snapshot(s), firstContact: null, firstDown: null,
     firstPlayableDown: null, firstSectorCapture: null, checkpoints: {} };
   const timing = [], slowSteps = [], tacticalModes = {};
+  const navigation = readNavigation ? { available: true, totals: {}, budget: {},
+    expanded: 0, work: 0, localChecks: 0, initializations: 0,
+    peakExpanded: 0, peakWork: 0, peakLocalChecks: 0, peakInitializations: 0, peakQueue: 0,
+    queuedTicks: 0, budgetViolationTicks: 0,
+    budgetViolations: { expanded: 0, work: 0, localChecks: 0, initializations: 0 } } : { available: false };
   let samples = 0, overlapSamples = 0, overlapPairs = 0, closePairs = 0, nearEnemySamples = 0, shelteredSamples = 0;
   const cpuStart = process.cpuUsage(), wallStart = performance.now();
   for (let tick = 1; tick <= Math.ceil(duration * 30) && s.status === 'playing'; tick++) {
@@ -71,8 +83,25 @@ for (const name of names) for (const seed of seeds) {
     stepScenario(s, {}, 1 / 30);
     const stepMs = performance.now() - before;
     timing.push(stepMs);
+    const report = readNavigation?.(s);
+    if (report) {
+      navigation.totals = report.totals;
+      navigation.budget = report.budget;
+      let exceeded = false;
+      for (const [counter, peak] of [['expanded', 'peakExpanded'], ['work', 'peakWork'],
+        ['localChecks', 'peakLocalChecks'], ['initializations', 'peakInitializations']]) {
+        const value = report.tick[counter] || 0;
+        navigation[counter] += value;
+        navigation[peak] = Math.max(navigation[peak], value);
+        if (value > report.budget[counter]) { navigation.budgetViolations[counter]++; exceeded = true; }
+      }
+      navigation.peakQueue = Math.max(navigation.peakQueue, report.queue);
+      if (report.queue > 0) navigation.queuedTicks++;
+      if (exceeded) navigation.budgetViolationTicks++;
+    }
     if (stepMs > 20) slowSteps.push({ time: round(s.time), stepMs: round(stepMs),
-      livingFighters: fighters(s).filter(standing).length, bullets: s.bullets.length });
+      livingFighters: fighters(s).filter(standing).length, bullets: s.bullets.length,
+      ...(report ? { navigation: { ...report.tick, queue: report.queue } } : {}) });
     const actors = fighters(s);
     if (result.firstContact === null && (teams.some(team => s.teams[team].stats.shots > 0) || s.soundEvents.some(e => e.type === 'shot'))) {
       result.firstContact = round(s.time);
@@ -116,6 +145,7 @@ for (const name of names) for (const seed of seeds) {
   }
   Object.assign(result, { final: last, endReason: s.endReason,
     secondsAfterContact: result.firstContact === null ? null : round(s.time - result.firstContact),
+    navigation,
     sampling: { samples, overlapSamplePct: round(overlapSamples / Math.max(1, samples) * 100),
       meanOverlapPairs: round(overlapPairs / Math.max(1, samples)), meanClosePairs: round(closePairs / Math.max(1, samples)),
       nearEnemyActorSamples: nearEnemySamples, shelteredNearEnemyPct: round(shelteredSamples / Math.max(1, nearEnemySamples) * 100), tacticalModes },

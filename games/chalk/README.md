@@ -1,6 +1,14 @@
 # CHALK
 
-Version **1.28.0** improves **Random Operations AI**: real cover selection, squad spacing, supported advances, fire discipline and private memory of observed contacts and dangerous ground. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.29.0** adds persistent, budgeted navigation and stable squad approach preferences to **Random Operations**. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Squad approaches: version 1.29.0
+
+Computer infantry retain useful routes instead of replacing them on a one-second timer. A mission route survives a temporary move into cover or a casualty response. Changed goals, blocked upcoming segments and a sustained lack of progress can request a replacement. Longer searches share a bounded work allowance across simulation steps, and failed searches wait before retrying. A clear short move into nearby cover remains immediately available.
+
+Each squad receives a stable **Direct**, **Cautious** or **Wide** route preference for the round. These preferences can select different connected approaches when the terrain permits them; they do not change the objective or invent a passage through an obstacle. Individual soldiers retain their own cover choices, firing decisions and spacing. Precise orders, interaction work and emergency withdrawal take priority over route style. A small roster label names the own-side squad's preference without exposing enemy routes or private observations.
+
+This is a navigation foundation for more independent squads. It does not add a separate commander intelligence system or trained player-behavior models. See [Squad navigation](docs/squad-navigation.md) for the rules, performance measurements and remaining limits. Protocol remains **17**.
 
 ## Tactical awareness: version 1.28.0
 

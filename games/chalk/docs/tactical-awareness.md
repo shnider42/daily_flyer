@@ -1,5 +1,7 @@
 # Random Operations tactical awareness — 1.28.0
 
+The measurements below describe the 1.28.0 release. Version 1.29.0 changes route retention, search scheduling and squad approach preferences; see [Squad navigation](squad-navigation.md) for the current navigation rules and comparison.
+
 ## Problem and scope
 
 The initial Random Operations controller moved toward a visible opponent and fired continuously. Suppression mostly increased spread. Individual sector choices split squads, and wounded soldiers could attract several helpers into the same exposed location. This produced crowded, very short battles despite the existing physical cover and visibility systems.

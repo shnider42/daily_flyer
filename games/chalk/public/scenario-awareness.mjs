@@ -71,6 +71,7 @@ function sees(s, a, p) {
 function contactFrom(a, now) {
   return { id: a.id, x: a.x, y: a.y, kind: a.kind || a.role || 'rifleman',
     role: armored(a) ? null : a.role || a.kind || 'rifleman', vehicle: armored(a),
+    ...(armored(a) ? { angle: finite(a.angle) } : {}),
     lastSeenAt: now, confidence: 1, uncertainty: 0, source: 'sight' };
 }
 function agedContact(c, now) {

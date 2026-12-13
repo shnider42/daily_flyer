@@ -1,6 +1,6 @@
 {
   "game": "CHALK",
-  "version": "1.28.0",
+  "version": "1.29.0",
   "date": "2026-12-12",
   "missions": 19,
   "roles": [
@@ -100,7 +100,7 @@
       "nearby gunfire level",
       "armored vehicle level"
     ],
-    "performance": "Cached effects, cropped map rendering, bounded render buffers, change-only HUD updates; large-world ground texture capped at2400×1900 while actors, aim and collision retain full precision.",
+    "performance": "Cached effects, cropped map rendering, bounded render buffers, change-only HUD updates; large-world ground texture capped at2400\u00d71900 while actors, aim and collision retain full precision.",
     "diagnostics": "F3: FPS, frame time and actual Canvas 2D buffer dimensions",
     "guidance": {
       "simple": "Larger text, plain explanations across objectives/squad/equipment/radio/settings, and a six-step action-driven introduction with skip/back/replay and saved progress.",
@@ -151,7 +151,7 @@
         "driverStation": "K",
         "gunnerStation": "L",
         "aiDriverHoldFollow": "O",
-        "soldierSelection": "1–4",
+        "soldierSelection": "1\u20134",
         "regroupReady": "Q"
       },
       "settings": "Settings > Aim & controls > Vehicle crew; two bindings per action, conflict handling and saved preferences.",
@@ -212,7 +212,7 @@
     "antiTank": "Two physical rockets; finite inventory, 4.6-second cycle, slower movement and reduced carbine reserves. Direct armor impact and shielded blast; friendly collateral remains possible.",
     "nightSpecialist": "Compact 24-round carbine and separately toggleable goggles. Night-only directional sight gain, reduced peripheral sight, existing wall/smoke/vehicle/flash gates. AI uses the kit at night."
   },
-  "worldVariation": "Six seeded legacy district identities, four compact authored non-grid layouts, the Motor Pool service route, and four larger 4800×3800 fictional battlefields: hedged farms, forest roads, a river causeway with infantry footbridges, and ruined rail corridors. Physical terrain determines sight, movement, armor routes and infantry approaches.",
+  "worldVariation": "Six seeded legacy district identities, four compact authored non-grid layouts, the Motor Pool service route, and four larger 4800\u00d73800 fictional battlefields: hedged farms, forest roads, a river causeway with infantry footbridges, and ruined rail corridors. Physical terrain determines sight, movement, armor routes and infantry approaches.",
   "visibility": "Shared current squad sight, remembered terrain and configurable unseen-ground density. Walls, smoke and physical vehicle hulls occlude contacts. Flash exposure reduces scouting. Fog preference never changes sight.",
   "enemies": {
     "types": [
@@ -229,7 +229,7 @@
     "weightedAndRoleLimits": true,
     "visibleSpawnExclusion": true,
     "sniperLimit": 1,
-    "encounters": "Finite coherent 3–4-person authored groups (one extra on Veteran), placed at nearby approaches before the player reaches them; independent safe-placement retries and expiry; no random around-player reinforcement ring",
+    "encounters": "Finite coherent 3\u20134-person authored groups (one extra on Veteran), placed at nearby approaches before the player reaches them; independent safe-placement retries and expiry; no random around-player reinforcement ring",
     "deliberateSniperOperations": [
       "First Crash",
       "Dawn Mile",
@@ -340,7 +340,7 @@
     },
     "fieldSpeech": "Independent allied speech stays physical/local; it never becomes a remote player radio message",
     "hostileCalls": "Rare nonverbal contact/advance calls from actual alert enemies, with actor/group/global spacing and existing physical propagation/occlusion. No added radio or reveal marker.",
-    "armorReports": "Cached tank/APC engines, motion-driven tracks and turret servo; at most2 known public nearby hulls with3 layers each. Deeper one-voice cannon body/recoil/tail and physical metal hull resonance within existing budgets. Separate armor slider0–1, default1; no duplicate generic engine for armored hulls.",
+    "armorReports": "Cached tank/APC engines, motion-driven tracks and turret servo; at most2 known public nearby hulls with3 layers each. Deeper one-voice cannon body/recoil/tail and physical metal hull resonance within existing budgets. Separate armor slider0\u20131, default1; no duplicate generic engine for armored hulls.",
     "hostileCallMinimumSpacingSeconds": {
       "global": 20,
       "soldier": 60,
@@ -385,7 +385,7 @@
       "Iron Junction"
     ],
     "continuation": "Chronological campaign only; Dawn Mile completes the campaign",
-    "battlefieldShortcut": "Large battlefields · Tank crews"
+    "battlefieldShortcut": "Large battlefields \u00b7 Tank crews"
   },
   "operations": {
     "interactions": [
@@ -555,11 +555,11 @@
       "version": "1.25.0",
       "coverage": "Four mission-sized navigation grids; far-edge movement, bullets, grenades and network input; all authored turning-hull routes; connected infantry objectives and building entrances; river width restrictions; tank cannon reload/ammunition, directional hits, real crew authority and snapshot privacy.",
       "nativeCanvasChecks": [
-        "1280×720 playable cameras",
-        "2560×1440 playable cameras",
+        "1280\u00d7720 playable cameras",
+        "2560\u00d71440 playable cameras",
         "four full-map overviews"
       ],
-      "renderBudget": "Ground texture remains2400×1900 on4800×3800 worlds; fog buffer remainsbounded640. No hardware FPS claim.",
+      "renderBudget": "Ground texture remains2400\u00d71900 on4800\u00d73800 worlds; fog buffer remainsbounded640. No hardware FPS claim.",
       "fullTests": 780,
       "frontendBuildTests": 747,
       "authoritativeServerTests": 420,
@@ -582,8 +582,8 @@
       "coverage": "Physical projectiles, all distinct component faults on both sides, independent movement/traverse/cannon/sight, real secondary damage and cover, finite ammunition, staged repairs, legal AI bailout and ownership, snapshot reconstruction, held-trigger recovery, clipped bounded visuals and terminal sound/animation.",
       "standardCombat": "All four larger battlefields complete through normal controls, current crew identities, Hold/route orders, finite cannon fire, full sequential component repairs and actual casualty Aid.",
       "nativeCanvasChecks": [
-        "1280×720 model and damage sequence sheets",
-        "2560×1440 model and damage sequence sheets",
+        "1280\u00d7720 model and damage sequence sheets",
+        "2560\u00d71440 model and damage sequence sheets",
         "in-level playable camera views"
       ],
       "localTwoClientSmoke": "Passed with two actual WebSocket clients and normal server timing using protocol16: large-map aim, physical tank driving, finite cannon fire, current station ownership, stale-input rejection, same-actor reconnect with reload persistence, fresh-trigger behavior and all four battlefield lobby selections. Test room cleaned up.",
@@ -610,9 +610,9 @@
       "finalScenarioTests": 64,
       "lateChanges": "After full gates: targeted demolition escort withdrawal and online call-in acknowledgement across snapshot replacement. All64 scenario/structural tests passed on final code."
     },
-    "fullTests": 969,
-    "frontendBuildTests": 935,
-    "authoritativeServerTests": 562,
+    "fullTests": 1002,
+    "frontendBuildTests": 968,
+    "authoritativeServerTests": 595,
     "tacticalAwarenessRelease": {
       "version": "1.28.0",
       "protocol": 17,
@@ -840,6 +840,1075 @@
         "remainingLimit": "Largest settings still have occasional route-search hitches despite correcting infantry trapped inside friendly hulls."
       },
       "limits": "Within-match observation and danger memory; no player profiling, cross-match learning or campaign AI rewrite. No physical iPhone Safari measurement or eight humans on separate internet connections."
+    },
+    "navigationRelease": {
+      "version": "1.29.0",
+      "protocol": 17,
+      "baselineCommit": "a9245310f3b15edadbec2110b941a4709c1c73ba",
+      "nodeVersion": "v24.24.0",
+      "seeds": [
+        20261212,
+        6721,
+        17
+      ],
+      "secondsPerRun": 120,
+      "simulationHz": 30,
+      "method": "One isolated before and one isolated after pass in identical profile/seed order, with unchanged input.12 runs each; stop at match end or120 seconds. Geometry-based cover and body overlap are evaluator-only, not AI inputs. Per-step timings exclude diagnostic sampling and rendering. Changed paths also change combat outcomes and the amount of later combat work.",
+      "profileSummary": {
+        "default-solo": {
+          "before": {
+            "runs": 3,
+            "simulatedTicks": 10598,
+            "weightedMeanStepMs": 0.442,
+            "medianRunP95StepMs": 1.095,
+            "medianRunP99StepMs": 1.865,
+            "worstObservedStepMs": 32.636,
+            "runsWithSectorCapture": 3,
+            "weightedShelterPct": 39.239,
+            "weightedOverlapSamplePct": 0.592
+          },
+          "after": {
+            "runs": 3,
+            "simulatedTicks": 9889,
+            "weightedMeanStepMs": 0.481,
+            "medianRunP95StepMs": 1.172,
+            "medianRunP99StepMs": 3.031,
+            "worstObservedStepMs": 32.806,
+            "runsWithSectorCapture": 3,
+            "weightedShelterPct": 42.357,
+            "weightedOverlapSamplePct": 0.0
+          }
+        },
+        "default-spectate": {
+          "before": {
+            "runs": 3,
+            "simulatedTicks": 8045,
+            "weightedMeanStepMs": 0.365,
+            "medianRunP95StepMs": 0.838,
+            "medianRunP99StepMs": 1.356,
+            "worstObservedStepMs": 8.591,
+            "runsWithSectorCapture": 3,
+            "weightedShelterPct": 29.056,
+            "weightedOverlapSamplePct": 0.397
+          },
+          "after": {
+            "runs": 3,
+            "simulatedTicks": 9426,
+            "weightedMeanStepMs": 0.38,
+            "medianRunP95StepMs": 0.971,
+            "medianRunP99StepMs": 1.618,
+            "worstObservedStepMs": 8.042,
+            "runsWithSectorCapture": 2,
+            "weightedShelterPct": 34.512,
+            "weightedOverlapSamplePct": 0.335
+          }
+        },
+        "combined-spectate": {
+          "before": {
+            "runs": 3,
+            "simulatedTicks": 10685,
+            "weightedMeanStepMs": 1.246,
+            "medianRunP95StepMs": 2.91,
+            "medianRunP99StepMs": 6.286,
+            "worstObservedStepMs": 101.668,
+            "runsWithSectorCapture": 3,
+            "weightedShelterPct": 39.267,
+            "weightedOverlapSamplePct": 0.0
+          },
+          "after": {
+            "runs": 3,
+            "simulatedTicks": 9566,
+            "weightedMeanStepMs": 1.076,
+            "medianRunP95StepMs": 2.108,
+            "medianRunP99StepMs": 4.077,
+            "worstObservedStepMs": 33.895,
+            "runsWithSectorCapture": 3,
+            "weightedShelterPct": 34.524,
+            "weightedOverlapSamplePct": 0.66
+          }
+        },
+        "maximum-spectate": {
+          "before": {
+            "runs": 3,
+            "simulatedTicks": 10800,
+            "weightedMeanStepMs": 2.141,
+            "medianRunP95StepMs": 4.464,
+            "medianRunP99StepMs": 8.621,
+            "worstObservedStepMs": 196.027,
+            "runsWithSectorCapture": 3,
+            "weightedShelterPct": 33.889,
+            "weightedOverlapSamplePct": 0.29
+          },
+          "after": {
+            "runs": 3,
+            "simulatedTicks": 10779,
+            "weightedMeanStepMs": 1.803,
+            "medianRunP95StepMs": 3.385,
+            "medianRunP99StepMs": 6.47,
+            "worstObservedStepMs": 34.129,
+            "runsWithSectorCapture": 3,
+            "weightedShelterPct": 36.406,
+            "weightedOverlapSamplePct": 0.291
+          }
+        }
+      },
+      "cases": [
+        {
+          "profile": "default-solo",
+          "seed": 20261212,
+          "before": {
+            "firstSectorCaptureSeconds": 109.933,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                0,
+                10.1
+              ],
+              "standing": [
+                5,
+                6
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 0.506,
+              "p95StepMs": 1.293,
+              "p99StepMs": 2.61,
+              "maxStepMs": 32.636
+            },
+            "shelterPct": 43.841,
+            "overlapSamplePct": 0.87
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 55.667,
+            "ending": {
+              "time": 100.967,
+              "status": "won",
+              "winner": "red",
+              "score": [
+                0,
+                100.067
+              ],
+              "standing": [
+                7,
+                7
+              ],
+              "reason": "Red reached 100 sector points."
+            },
+            "timing": {
+              "ticks": 3029,
+              "meanStepMs": 0.701,
+              "p95StepMs": 2.437,
+              "p99StepMs": 4.491,
+              "maxStepMs": 32.806
+            },
+            "shelterPct": 31.531,
+            "overlapSamplePct": 0
+          },
+          "navigation": {
+            "totals": {
+              "started": 462,
+              "completed": 95,
+              "failed": 0,
+              "reused": 16538,
+              "restored": 136,
+              "invalidated": 427,
+              "stalled": 0,
+              "retries": 0,
+              "direct": 38,
+              "cancelled": 367,
+              "hullWaits": 0
+            },
+            "peakExpanded": 461,
+            "peakWork": 4608,
+            "peakLocalChecks": 15,
+            "peakInitializations": 4,
+            "peakQueue": 13,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "default-solo",
+          "seed": 6721,
+          "before": {
+            "firstSectorCaptureSeconds": 57.9,
+            "ending": {
+              "time": 113.267,
+              "status": "won",
+              "winner": "red",
+              "score": [
+                0,
+                100.067
+              ],
+              "standing": [
+                6,
+                8
+              ],
+              "reason": "Red reached 100 sector points."
+            },
+            "timing": {
+              "ticks": 3398,
+              "meanStepMs": 0.466,
+              "p95StepMs": 1.095,
+              "p99StepMs": 1.865,
+              "maxStepMs": 11.617
+            },
+            "shelterPct": 48.348,
+            "overlapSamplePct": 0
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 50.133,
+            "ending": {
+              "time": 115.3,
+              "status": "won",
+              "winner": "red",
+              "score": [
+                0,
+                100.067
+              ],
+              "standing": [
+                7,
+                9
+              ],
+              "reason": "Red reached 100 sector points."
+            },
+            "timing": {
+              "ticks": 3459,
+              "meanStepMs": 0.445,
+              "p95StepMs": 1.172,
+              "p99StepMs": 3.031,
+              "maxStepMs": 17.223
+            },
+            "shelterPct": 55.956,
+            "overlapSamplePct": 0
+          },
+          "navigation": {
+            "totals": {
+              "started": 536,
+              "completed": 68,
+              "failed": 0,
+              "reused": 19259,
+              "restored": 122,
+              "invalidated": 508,
+              "stalled": 0,
+              "retries": 0,
+              "direct": 38,
+              "cancelled": 468,
+              "hullWaits": 0
+            },
+            "peakExpanded": 474,
+            "peakWork": 4608,
+            "peakLocalChecks": 14,
+            "peakInitializations": 4,
+            "peakQueue": 13,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "default-solo",
+          "seed": 17,
+          "before": {
+            "firstSectorCaptureSeconds": 89.1,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                0,
+                74.867
+              ],
+              "standing": [
+                4,
+                10
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 0.354,
+              "p95StepMs": 0.931,
+              "p99StepMs": 1.619,
+              "maxStepMs": 25.038
+            },
+            "shelterPct": 26.274,
+            "overlapSamplePct": 0.87
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 37.667,
+            "ending": {
+              "time": 113.367,
+              "status": "won",
+              "winner": "red",
+              "score": [
+                0,
+                100.067
+              ],
+              "standing": [
+                3,
+                10
+              ],
+              "reason": "Red reached 100 sector points."
+            },
+            "timing": {
+              "ticks": 3401,
+              "meanStepMs": 0.322,
+              "p95StepMs": 0.815,
+              "p99StepMs": 1.8,
+              "maxStepMs": 12.799
+            },
+            "shelterPct": 35.907,
+            "overlapSamplePct": 0
+          },
+          "navigation": {
+            "totals": {
+              "started": 387,
+              "completed": 89,
+              "failed": 0,
+              "reused": 16177,
+              "restored": 163,
+              "invalidated": 371,
+              "stalled": 0,
+              "retries": 0,
+              "direct": 40,
+              "cancelled": 298,
+              "hullWaits": 0
+            },
+            "peakExpanded": 388,
+            "peakWork": 4608,
+            "peakLocalChecks": 11,
+            "peakInitializations": 4,
+            "peakQueue": 13,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "default-spectate",
+          "seed": 20261212,
+          "before": {
+            "firstSectorCaptureSeconds": 58.867,
+            "ending": {
+              "time": 62.333,
+              "status": "won",
+              "winner": "red",
+              "score": [
+                0,
+                3.467
+              ],
+              "standing": [
+                3,
+                10
+              ],
+              "reason": "Blue has no standing soldier or reserve arrival."
+            },
+            "timing": {
+              "ticks": 1870,
+              "meanStepMs": 0.34,
+              "p95StepMs": 0.826,
+              "p99StepMs": 1.356,
+              "maxStepMs": 7.527
+            },
+            "shelterPct": 22.602,
+            "overlapSamplePct": 0
+          },
+          "after": {
+            "firstSectorCaptureSeconds": null,
+            "ending": {
+              "time": 74.2,
+              "status": "won",
+              "winner": "red",
+              "score": [
+                0,
+                0
+              ],
+              "standing": [
+                1,
+                9
+              ],
+              "reason": "Blue has no standing soldier or reserve arrival."
+            },
+            "timing": {
+              "ticks": 2226,
+              "meanStepMs": 0.38,
+              "p95StepMs": 0.971,
+              "p99StepMs": 1.618,
+              "maxStepMs": 5.573
+            },
+            "shelterPct": 14.828,
+            "overlapSamplePct": 0
+          },
+          "navigation": {
+            "totals": {
+              "started": 272,
+              "completed": 53,
+              "failed": 0,
+              "reused": 9912,
+              "restored": 66,
+              "invalidated": 244,
+              "stalled": 1,
+              "retries": 0,
+              "direct": 30,
+              "cancelled": 219,
+              "hullWaits": 0
+            },
+            "peakExpanded": 461,
+            "peakWork": 4606,
+            "peakLocalChecks": 11,
+            "peakInitializations": 4,
+            "peakQueue": 14,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "default-spectate",
+          "seed": 6721,
+          "before": {
+            "firstSectorCaptureSeconds": 75.467,
+            "ending": {
+              "time": 85.833,
+              "status": "won",
+              "winner": "red",
+              "score": [
+                1.067,
+                10.367
+              ],
+              "standing": [
+                2,
+                7
+              ],
+              "reason": "Blue has no standing soldier or reserve arrival."
+            },
+            "timing": {
+              "ticks": 2575,
+              "meanStepMs": 0.381,
+              "p95StepMs": 0.838,
+              "p99StepMs": 1.216,
+              "maxStepMs": 6.894
+            },
+            "shelterPct": 30.218,
+            "overlapSamplePct": 0
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 23.367,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                0,
+                91.667
+              ],
+              "standing": [
+                2,
+                9
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 0.322,
+              "p95StepMs": 0.871,
+              "p99StepMs": 1.607,
+              "maxStepMs": 7.881
+            },
+            "shelterPct": 43.002,
+            "overlapSamplePct": 0
+          },
+          "navigation": {
+            "totals": {
+              "started": 562,
+              "completed": 78,
+              "failed": 0,
+              "reused": 17110,
+              "restored": 142,
+              "invalidated": 526,
+              "stalled": 1,
+              "retries": 0,
+              "direct": 38,
+              "cancelled": 484,
+              "hullWaits": 0
+            },
+            "peakExpanded": 474,
+            "peakWork": 4607,
+            "peakLocalChecks": 12,
+            "peakInitializations": 4,
+            "peakQueue": 14,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "default-spectate",
+          "seed": 17,
+          "before": {
+            "firstSectorCaptureSeconds": 31.233,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                0,
+                92.5
+              ],
+              "standing": [
+                3,
+                10
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 0.366,
+              "p95StepMs": 0.88,
+              "p99StepMs": 1.812,
+              "maxStepMs": 8.591
+            },
+            "shelterPct": 31.273,
+            "overlapSamplePct": 0.87
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 39.267,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                44.533,
+                80.767
+              ],
+              "standing": [
+                6,
+                6
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 0.437,
+              "p95StepMs": 1.059,
+              "p99StepMs": 1.993,
+              "maxStepMs": 8.042
+            },
+            "shelterPct": 38.053,
+            "overlapSamplePct": 0.87
+          },
+          "navigation": {
+            "totals": {
+              "started": 637,
+              "completed": 92,
+              "failed": 0,
+              "reused": 20882,
+              "restored": 207,
+              "invalidated": 588,
+              "stalled": 0,
+              "retries": 0,
+              "direct": 46,
+              "cancelled": 545,
+              "hullWaits": 0
+            },
+            "peakExpanded": 394,
+            "peakWork": 4608,
+            "peakLocalChecks": 13,
+            "peakInitializations": 4,
+            "peakQueue": 14,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "combined-spectate",
+          "seed": 20261212,
+          "before": {
+            "firstSectorCaptureSeconds": 51.9,
+            "ending": {
+              "time": 117.033,
+              "status": "won",
+              "winner": "red",
+              "score": [
+                0,
+                100.067
+              ],
+              "standing": [
+                7,
+                8
+              ],
+              "reason": "Red reached 100 sector points."
+            },
+            "timing": {
+              "ticks": 3511,
+              "meanStepMs": 1.094,
+              "p95StepMs": 2.237,
+              "p99StepMs": 6.162,
+              "maxStepMs": 36.92
+            },
+            "shelterPct": 43.74,
+            "overlapSamplePct": 0
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 40.2,
+            "ending": {
+              "time": 100.733,
+              "status": "won",
+              "winner": "blue",
+              "score": [
+                76.7,
+                33.833
+              ],
+              "standing": [
+                9,
+                3
+              ],
+              "reason": "Red has no standing soldier or reserve arrival."
+            },
+            "timing": {
+              "ticks": 3022,
+              "meanStepMs": 1.063,
+              "p95StepMs": 2.108,
+              "p99StepMs": 3.821,
+              "maxStepMs": 33.895
+            },
+            "shelterPct": 37.876,
+            "overlapSamplePct": 1.053
+          },
+          "navigation": {
+            "totals": {
+              "started": 643,
+              "completed": 131,
+              "failed": 0,
+              "reused": 27113,
+              "restored": 182,
+              "invalidated": 617,
+              "stalled": 1,
+              "retries": 0,
+              "direct": 73,
+              "cancelled": 512,
+              "hullWaits": 0
+            },
+            "peakExpanded": 463,
+            "peakWork": 4608,
+            "peakLocalChecks": 20,
+            "peakInitializations": 4,
+            "peakQueue": 20,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "combined-spectate",
+          "seed": 6721,
+          "before": {
+            "firstSectorCaptureSeconds": 43.567,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                64.867,
+                7.333
+              ],
+              "standing": [
+                4,
+                12
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 1.231,
+              "p95StepMs": 2.91,
+              "p99StepMs": 6.286,
+              "maxStepMs": 101.668
+            },
+            "shelterPct": 36.161,
+            "overlapSamplePct": 0
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 27.7,
+            "ending": {
+              "time": 98.133,
+              "status": "won",
+              "winner": "red",
+              "score": [
+                0,
+                100.033
+              ],
+              "standing": [
+                2,
+                12
+              ],
+              "reason": "Red reached 100 sector points."
+            },
+            "timing": {
+              "ticks": 2944,
+              "meanStepMs": 1.176,
+              "p95StepMs": 2.199,
+              "p99StepMs": 6.337,
+              "maxStepMs": 22.439
+            },
+            "shelterPct": 29.247,
+            "overlapSamplePct": 0
+          },
+          "navigation": {
+            "totals": {
+              "started": 616,
+              "completed": 129,
+              "failed": 0,
+              "reused": 26374,
+              "restored": 183,
+              "invalidated": 582,
+              "stalled": 0,
+              "retries": 0,
+              "direct": 63,
+              "cancelled": 487,
+              "hullWaits": 2
+            },
+            "peakExpanded": 493,
+            "peakWork": 4608,
+            "peakLocalChecks": 20,
+            "peakInitializations": 4,
+            "peakQueue": 20,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "combined-spectate",
+          "seed": 17,
+          "before": {
+            "firstSectorCaptureSeconds": 62.8,
+            "ending": {
+              "time": 119.133,
+              "status": "won",
+              "winner": "red",
+              "score": [
+                0,
+                100.033
+              ],
+              "standing": [
+                4,
+                8
+              ],
+              "reason": "Red reached 100 sector points."
+            },
+            "timing": {
+              "ticks": 3574,
+              "meanStepMs": 1.411,
+              "p95StepMs": 3.767,
+              "p99StepMs": 7.363,
+              "maxStepMs": 38.441
+            },
+            "shelterPct": 38.301,
+            "overlapSamplePct": 0
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 69.2,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                80.233,
+                32.867
+              ],
+              "standing": [
+                9,
+                8
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 1.005,
+              "p95StepMs": 1.898,
+              "p99StepMs": 4.077,
+              "maxStepMs": 17.372
+            },
+            "shelterPct": 35.677,
+            "overlapSamplePct": 0.87
+          },
+          "navigation": {
+            "totals": {
+              "started": 866,
+              "completed": 125,
+              "failed": 2,
+              "reused": 28517,
+              "restored": 225,
+              "invalidated": 824,
+              "stalled": 0,
+              "retries": 1,
+              "direct": 66,
+              "cancelled": 739,
+              "hullWaits": 8
+            },
+            "peakExpanded": 428,
+            "peakWork": 4608,
+            "peakLocalChecks": 17,
+            "peakInitializations": 4,
+            "peakQueue": 20,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "maximum-spectate",
+          "seed": 20261212,
+          "before": {
+            "firstSectorCaptureSeconds": 38.267,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                59.4,
+                2.033
+              ],
+              "standing": [
+                8,
+                9
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 2.519,
+              "p95StepMs": 5.276,
+              "p99StepMs": 9.469,
+              "maxStepMs": 196.027
+            },
+            "shelterPct": 33.283,
+            "overlapSamplePct": 0
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 41.6,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                44.267,
+                62.133
+              ],
+              "standing": [
+                13,
+                7
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 1.732,
+              "p95StepMs": 3.231,
+              "p99StepMs": 6.241,
+              "maxStepMs": 34.129
+            },
+            "shelterPct": 35.254,
+            "overlapSamplePct": 0
+          },
+          "navigation": {
+            "totals": {
+              "started": 798,
+              "completed": 153,
+              "failed": 0,
+              "reused": 40365,
+              "restored": 314,
+              "invalidated": 728,
+              "stalled": 0,
+              "retries": 0,
+              "direct": 77,
+              "cancelled": 645,
+              "hullWaits": 0
+            },
+            "peakExpanded": 415,
+            "peakWork": 4608,
+            "peakLocalChecks": 17,
+            "peakInitializations": 4,
+            "peakQueue": 26,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "maximum-spectate",
+          "seed": 6721,
+          "before": {
+            "firstSectorCaptureSeconds": 61.933,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                0,
+                83.2
+              ],
+              "standing": [
+                6,
+                15
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 2.219,
+              "p95StepMs": 4.464,
+              "p99StepMs": 8.621,
+              "maxStepMs": 125.323
+            },
+            "shelterPct": 33.783,
+            "overlapSamplePct": 0.87
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 75.867,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                43,
+                10.1
+              ],
+              "standing": [
+                6,
+                8
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 1.794,
+              "p95StepMs": 3.385,
+              "p99StepMs": 6.633,
+              "maxStepMs": 33.782
+            },
+            "shelterPct": 41.829,
+            "overlapSamplePct": 0.87
+          },
+          "navigation": {
+            "totals": {
+              "started": 889,
+              "completed": 174,
+              "failed": 0,
+              "reused": 39373,
+              "restored": 274,
+              "invalidated": 817,
+              "stalled": 0,
+              "retries": 0,
+              "direct": 69,
+              "cancelled": 715,
+              "hullWaits": 4
+            },
+            "peakExpanded": 465,
+            "peakWork": 4608,
+            "peakLocalChecks": 20,
+            "peakInitializations": 4,
+            "peakQueue": 26,
+            "budgetViolationTicks": 0
+          }
+        },
+        {
+          "profile": "maximum-spectate",
+          "seed": 17,
+          "before": {
+            "firstSectorCaptureSeconds": 55.833,
+            "ending": {
+              "time": 120,
+              "status": "playing",
+              "winner": null,
+              "score": [
+                29.433,
+                39.667
+              ],
+              "standing": [
+                10,
+                4
+              ],
+              "reason": ""
+            },
+            "timing": {
+              "ticks": 3600,
+              "meanStepMs": 1.686,
+              "p95StepMs": 3.097,
+              "p99StepMs": 6.065,
+              "maxStepMs": 52.955
+            },
+            "shelterPct": 34.725,
+            "overlapSamplePct": 0
+          },
+          "after": {
+            "firstSectorCaptureSeconds": 47.867,
+            "ending": {
+              "time": 119.3,
+              "status": "won",
+              "winner": "blue",
+              "score": [
+                82.267,
+                26.833
+              ],
+              "standing": [
+                10,
+                5
+              ],
+              "reason": "Red has no standing soldier or reserve arrival."
+            },
+            "timing": {
+              "ticks": 3579,
+              "meanStepMs": 1.883,
+              "p95StepMs": 3.516,
+              "p99StepMs": 6.47,
+              "maxStepMs": 32.885
+            },
+            "shelterPct": 30.703,
+            "overlapSamplePct": 0
+          },
+          "navigation": {
+            "totals": {
+              "started": 746,
+              "completed": 179,
+              "failed": 0,
+              "reused": 41372,
+              "restored": 225,
+              "invalidated": 709,
+              "stalled": 0,
+              "retries": 0,
+              "direct": 107,
+              "cancelled": 567,
+              "hullWaits": 1
+            },
+            "peakExpanded": 433,
+            "peakWork": 4608,
+            "peakLocalChecks": 18,
+            "peakInitializations": 4,
+            "peakQueue": 26,
+            "budgetViolationTicks": 0
+          }
+        }
+      ],
+      "navigationBudgetChecks": {
+        "simulatedTicks": 39660,
+        "violationTicks": 0,
+        "observedPeakExpanded": 493,
+        "observedPeakWork": 4608,
+        "observedPeakLocalChecks": 20,
+        "observedPeakInitializations": 4,
+        "peakPendingQueue": 26
+      },
+      "counterDefinitions": "started counts enqueued requests, including requests cancelled by an immediate clear leg before initialization. reused counts waypoint returns during movement, not distinct routes or a cache-hit percentage. Baseline has no equivalent route counters.",
+      "changedRuntimeHashes": {
+        "app.mjs": "bf3ea7822ab64ef3429f7a29d097b7051d34b564dcafff8703cdf8e39e287edc",
+        "scenario-awareness.mjs": "ff3de7f3933f063b70f1b5cfec0f745333404d850ba35ff5013d17b43e4fcdf5",
+        "scenario-combat.mjs": "7364d949e11a339a32c01111f39189b9a5bba418098d9abf69624ed86c741c00",
+        "scenario-navigation.mjs": "761dfcda4a75668edded099e61ae9e3ae4e9a459bce9bab229551d6c31a004ba",
+        "scenario-squad-plans.mjs": "2a9d842e8a1489f20b4d522a28483b3d25d2e89da0b8c87dc2810041f5ed8db1"
+      },
+      "probeSHA256": "0b6519fd4338740d91fa66172c7d48ac90dbf014b04e1f742d939d8a3026d2e2",
+      "limits": "No universal speedup: default solo and spectator weighted means are slightly higher.11/12 final runs captured a sector versus12/12 before; default-spectator seed20261212 ends by squad defeat at74.2seconds before a capture. Cover and combat balance vary by profile. No physical-phone Safari FPS measurement.",
+      "focusedCoverage": "14 navigation lifecycle/work/hazard tests;8 actual route-integration tests;3 projection/wreck privacy tests;7 squad preference tests;1 added observed-hull-angle regression. Existing8 tactical physical tests and full campaign/network controls remain required.",
+      "fullTests": 1002,
+      "frontendBuildTests": 968,
+      "authoritativeServerTests": 595,
+      "finalScenarioTests": 131,
+      "newTests": 33,
+      "browserViewports": [
+        "2560x1440",
+        "430x932",
+        "932x430"
+      ],
+      "browserChecks": "Native Chromium local checks: visible approach preference, own-side AI behavior labels, phone Follow squad without taking control, no page overflow, desktop panel separation, and return to Cordon without Random Operations labels."
     }
   },
   "fogDensity": {
@@ -1193,6 +2262,35 @@
       ],
       "privacy": "Only own-side generic tactic labels are serialized. Private contacts, danger cells, intended targets and routes remain authoritative.",
       "limits": "Practical local tactics rather than global strategic learning; no cross-match memory, player profiling or campaign-AI rewrite. Browser viewport checks do not measure physical iPhone Safari performance."
+    },
+    "navigation": {
+      "version": "1.29.0",
+      "scope": "Authoritative Random Operations infantry and panicked civilians. Vehicle road navigation and authored campaign AI retain their existing systems.",
+      "layers": "Retained mission route, separate temporary tactical route, and immediate radius-safe local movement. Useful routes persist until a meaningful goal, clearance or progress change.",
+      "squadPreferences": [
+        "direct",
+        "cautious",
+        "wide"
+      ],
+      "preferenceLifetime": "Seeded per squad and round; stable across actor replacement lives. Members keep personal offsets, cover, firing and spacing decisions.",
+      "preferenceCostCaps": {
+        "direct": 1.08,
+        "cautious": 1.25,
+        "wide": 1.25
+      },
+      "orders": "Explicit move/follow/hold, casualty help, exact objective work and urgent demolition withdrawal bypass squad style.",
+      "obstacles": "Revision-aware static geometry cache, copied observed hostile hulls, personally visible hostile wrecks, and friendly hulls. Dynamic bodies are not permanent grid walls.",
+      "privacy": "Route jobs, goals, costs and diagnostics stay private. Only a generic own-side AI routeApproach label is added to snapshots; no human or opposing route labels.",
+      "limits": "Known static map geometry remains available; no per-soldier map exploration model. Independent commander decisions, strategic inter-squad planning and persistent learned player profiles remain future work.",
+      "reference": "docs/squad-navigation.md",
+      "workBudgetPerSimulationStep": {
+        "expandedNodes": 512,
+        "trackedSearchOperations": 4608,
+        "localClearanceChecks": 192,
+        "jobInitializations": 4,
+        "roundRobinWorkSlice": 64
+      },
+      "observedDanger": "A substantial newly observed danger on the upcoming segment may request one replacement, with a 12-second cooldown and no repeated replan for unchanged cells. Weighted smoothing preserves avoidance; immediate tactical escape is not vetoed by current-position danger."
     }
   }
 }
