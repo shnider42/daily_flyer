@@ -76,14 +76,25 @@ test('the meter bounds its rolling window at 120 samples and computes a nearest-
   near(sample.frameMS,12); near(sample.fps,1000/12); assert.equal(sample.workMS,2);
 });
 
-test('meter gaps and resets discard stale measurements while invalid timestamps do not poison samples', () => {
+test('the meter reports sustained foreground stalls longer than one second', () => {
+  const meter = new FrameMeter();
+  meter.record(0, 4);
+  meter.record(1500, 1400); meter.record(3500, 1900); meter.record(4700, 1100);
+  const sample = meter.sample();
+  assert.equal(sample.samples, 3);
+  near(sample.frameMS, 4700 / 3); near(sample.fps, 3000 / 4700);
+  assert.equal(sample.p95, 2000); near(sample.workMS, 4400 / 3);
+});
+
+test('explicit visibility resets discard stale measurements while invalid timestamps do not poison samples', () => {
   const meter=new FrameMeter();
   meter.record(0,2); meter.record(20,2); meter.record(NaN,2);
   near(meter.sample().fps,50);
-  meter.record(5020,2);
+  meter.reset(); meter.record(5020,2);
   assert.deepEqual(meter.sample(),{fps:0,frameMS:0,p95:0,workMS:0,samples:0});
   meter.record(5040,3); near(meter.sample().fps,50);
   meter.record(5040,Infinity); assert.equal(meter.sample().samples,1);
+  meter.record(5030,2); assert.equal(meter.sample().samples,0, 'backward clock starts a new window');
   meter.reset(); assert.equal(meter.sample().samples,0);
   meter.record(0,2); meter.record(10,NaN); assert.equal(meter.sample().workMS,0);
 });

@@ -1,6 +1,6 @@
 # Open terrain, ballistics and performance
 
-Chalk 1.33.0 / wire protocol 19. Random Operations is the map-generation testbed; the shared combat and collision improvements also apply where used by authored missions.
+Chalk 1.33.1 / wire protocol 19. Random Operations is the map-generation testbed; the shared combat and collision improvements also apply where used by authored missions.
 
 ## Layout selection and reproducibility
 
@@ -56,7 +56,7 @@ The static game runs Canvas 2D in the browser. The co-op service runs authoritat
 
 A static wall index returns conservative candidates for sight and projectile tests. Exact tests still decide hits and visibility. Index validity includes geometry revision, source-array identity and count. Rotated vehicle hull tests first reject distant objects by their bounding rectangles, then perform exact geometry only for nearby candidates. Building cutaway lookup also reuses an ID map instead of repeatedly scanning the full building array. The desktop HUD avoids rewriting an unchanged scale before measuring panel layout.
 
-**Settings → Video → Performance display** reports browser FPS, frame interval/p95 and render buffer resolution. During co-op it additionally reports network round-trip time, age of the latest received update and aggregate server tick p95. These numbers answer different questions:
+**Settings → Video → Performance display** reports browser FPS, frame interval/p95 and render buffer resolution. During co-op it additionally reports network round-trip time, age of the latest received update and aggregate server tick p95. Foreground frame intervals longer than one second remain in the meter instead of resetting it to “Measuring.” Visibility and scene changes still start a fresh sample window; low frame rates retain one decimal place. These numbers answer different questions:
 
 - Low FPS with healthy updates points toward browser rendering or local work.
 - Old updates and high ping can indicate connection or scheduling delay.

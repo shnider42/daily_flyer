@@ -1,6 +1,5 @@
 const FRAME_LIMITS = new Set([0, 15, 30, 60, 120]);
 const SAMPLE_LIMIT = 120;
-const DISCONTINUITY_MS = 1000;
 
 export class FramePacer {
   constructor() { this.reset(); }
@@ -60,8 +59,9 @@ export class FrameMeter {
     const elapsed = now - this.lastFrame;
     if (elapsed === 0) return;
     this.lastFrame = now;
-    // Paused/background tabs start a fresh window; sub-second stalls count.
-    if (elapsed < 0 || elapsed >= DISCONTINUITY_MS) {
+    // The app resets on visibility and scene changes. A long foreground frame
+    // is evidence of a stall, so keep it instead of silently emptying the meter.
+    if (elapsed < 0) {
       this.frames.length = 0; this.work.length = 0; this.cursor = 0;
       return;
     }

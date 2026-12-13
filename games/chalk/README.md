@@ -1,6 +1,10 @@
 # CHALK
 
-Version **1.33.0** adds six non-grid map families, longer projectile flight with damage falloff, shared polygon terrain collision, and measured performance improvements in the **Random Operations** testbed and shared combat systems. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.33.1** includes six non-grid map families, longer projectile flight with damage falloff, shared polygon terrain collision, and measured performance improvements in the **Random Operations** testbed and shared combat systems. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Foreground frame timing: version 1.33.1
+
+The performance display now retains frame intervals longer than one second, so sustained foreground stalls produce useful measurements instead of an endless “Measuring” label. Low frame rates show a decimal place. Visibility changes and scene transitions still reset the sample window; simulation pacing and combat are unchanged.
 
 ## Open terrain and longer-range fire: version 1.33.0
 
