@@ -12,6 +12,7 @@ import { flashIntensity } from './hand-grenades.mjs';
 import { roleProfile } from './squad-roles.mjs';
 import { tankCapabilities } from './tank-damage.mjs';
 import { TANK_AUDIO_PROFILES, tankAudioKey, tankAudioProfile, tankDamageAudioData } from './tank-audio.mjs';
+import { isScenarioSpectator } from './spectator-camera.mjs';
 import { SOUND_SPEED_MPS, WORLD_UNITS_PER_METRE, MAX_PENDING_ARRIVALS, ARRIVAL_LOOKAHEAD,
   ARRIVAL_LATE_TOLERANCE, acousticSourceTime, acousticArrivalTime, acousticTravelDelay, acousticHearingRange,
   distantCombatMix, reportProfile, reportBurstMix } from './acoustics.mjs';
@@ -28,6 +29,20 @@ const SAMPLE_FILES = {
 };
 const SCENES = new Set(['menu', 'mission', 'paused']);
 
+function audioListener(state, timing = {}) {
+  if (!isScenarioSpectator(state)) return state?.squad?.find(actor => actor.id === state.playerId);
+  const validPoint = point => Number.isFinite(point?.x) && Number.isFinite(point?.y);
+  const supplied = validPoint(timing.observerListener) ? timing.observerListener : null;
+  const target = validPoint(state.spectatorTarget) ? state.spectatorTarget : null;
+  const point = supplied || target;
+  const key = supplied && ['string', 'number'].includes(typeof supplied.id) ? supplied.id : target ? `follow:${target.id}` : 'overview';
+  // The camera is an acoustic position, not a controlled soldier. Do not copy
+  // health, flash exposure, crew seats or actor IDs into personal audio cues.
+  return { id: `observer:${key}`, observer: true, alive: true,
+    x: point?.x ?? (Number.isFinite(state.world?.width) ? state.world.width / 2 : 0),
+    y: point?.y ?? (Number.isFinite(state.world?.height) ? state.world.height / 2 : 0) };
+}
+
 export class GameAudio {
   constructor() {
     this.enabled = true; this.context = null; this.master = null; this.noise = null;
@@ -39,7 +54,7 @@ export class GameAudio {
     this.fallbackReports = new Map(); this.reportTurns = new Map(); this.reportBursts = new Map(); this.earlyReflectionBus = null; this.lastReport = null;
     this.impactBuffers = new Map(); this.impactTurn = 0;
     this.armorBuffers = new Map(); this.armorMotion = new Map(); this.tankDamageBuffers = new Map(); this.tankAftermath = null; this.heardTankEvents = new Set();
-    this.unavailable = false; this.lastState = null; this.lastPlayerId = null; this.lastHealth = null;
+    this.unavailable = false; this.lastState = null; this.lastPlayerId = null; this.lastHealth = null; this.lastObserverListener = null;
     this.lastEventId = 0; this.seenEffects = new WeakSet(); this.effectIds = new Set();
     this.lastShots = 0; this.lastRadio = null; this.shotBudget = 8;
     this.distantShotBudget = 4; this.threatShotBudget = 4; this.distantShooters = new Map();
@@ -1291,9 +1306,10 @@ export class GameAudio {
 
   tick(state, dt = 0, timing = {}) {
     if (!state) return;
-    const player = state.squad?.find(a => a.id === state.playerId);
+    const observer = isScenarioSpectator(state), player = audioListener(state, timing);
+    const listenerId = player?.id ?? state.playerId;
     const sceneKey = state.seed == null ? null : `${state.seed}:${state.missionIndex}`;
-    const changedListener = this.lastPlayerId != null && state.playerId !== this.lastPlayerId;
+    const changedListener = this.lastPlayerId != null && listenerId !== this.lastPlayerId;
     const changedEpoch = timing.epoch != null && this.transportEpoch != null && timing.epoch !== this.transportEpoch;
     const rewound = state.time < this.lastStateTime - .05;
     if (state.coop && sceneKey === this.lastSceneKey && rewound && !changedEpoch) return;
@@ -1323,7 +1339,8 @@ export class GameAudio {
     }
     this.transportEpoch = timing.epoch ?? this.transportEpoch;
     this.lastState = state; this.lastSceneKey = sceneKey; this.lastStateTime = state.time;
-    if (state.playerId !== this.lastPlayerId) { this.lastHealth = player?.hp ?? null; this.lastPlayerId = state.playerId; }
+    this.lastObserverListener = observer ? player : null;
+    if (listenerId !== this.lastPlayerId) { this.lastHealth = player?.hp ?? null; this.lastPlayerId = listenerId; }
     const seconds = clamp(Number(dt) || 0, 0, .25), shots = Number(state.stats?.shots) || 0;
     this.shotBudget = Math.min(8, this.shotBudget + seconds * 24);
     this.distantShotBudget = Math.min(4, this.distantShotBudget + seconds * 8);
@@ -1363,7 +1380,7 @@ export class GameAudio {
           this._event({ ...effect, type: effect.type === 'smoke' ? 'smoke' : 'impact', material: effect.type === 'dust' ? 'concrete' : 'body' }, player);
         }
       }
-      if (effectsAudible && player && !skipBatch) for (let i = 0; i < Math.min(2, Math.max(0, shots - this.lastShots - playerMuzzles)); i++) this._shot({ ...player, actorId: player.id, weapon: roleProfile(player).weapon }, player);
+      if (effectsAudible && player && !observer && !skipBatch) for (let i = 0; i < Math.min(2, Math.max(0, shots - this.lastShots - playerMuzzles)); i++) this._shot({ ...player, actorId: player.id, weapon: roleProfile(player).weapon }, player);
       if (this.effectIds.size > 600) this.effectIds = new Set([...this.effectIds].slice(-300));
     }
     if (effectsAudible && player && !skipBatch) this._drainArrivals(state, player);
@@ -1406,7 +1423,8 @@ export class GameAudio {
   finishTankDestruction(state) {
     const sceneKey = `${state?.seed}:${state?.missionIndex}:${state?.time}`;
     if (this.tankAftermath?.sceneKey === sceneKey) return true;
-    const player = state?.squad?.find(actor => actor.id === state.playerId);
+    const observer = isScenarioSpectator(state);
+    const player = observer && this.lastSceneKey === `${state.seed}:${state.missionIndex}` && this.lastObserverListener || audioListener(state);
     const events = (state?.soundEvents || []).filter(event => event.type === 'tank_damage' &&
       ['ammo-detonation', 'cookoff-started', 'hull-destroyed'].includes(event.tankEventType) && state.time - (event.sourceTime ?? event.time) <= .2 &&
       !this.heardTankEvents.has(event.tankEventId || `${event.id}:${event.tankEventType}`));
@@ -1422,18 +1440,19 @@ export class GameAudio {
         for (let i = 0; i < count; i++) pending.push({ ...event, tankEventId: `${event.tankEventId || event.id}:terminal:${i}`, tankEventType: 'cookoff-burst', sourceTime: state.time + .35 + i * 1.2, due: .35 + i * 1.2 });
       }
     }
-    this.tankAftermath = { sceneKey, elapsed: 0, playerId: player.id, pending: pending.sort((a, b) => a.due - b.due) };
+    this.tankAftermath = { sceneKey, elapsed: 0, playerId: player.id, observerListener: observer ? { ...player } : null, pending: pending.sort((a, b) => a.due - b.due) };
     this._drainArrivals(state, player); return true;
   }
 
   tickTankAftermath(state, dt = 0) {
     const aftermath = this.tankAftermath;
     if (!aftermath) return false;
-    if (aftermath.sceneKey !== `${state.seed}:${state.missionIndex}:${state.time}` || aftermath.playerId !== state.playerId || this.scene !== 'mission' || !this._ready() ||
+    const player = isScenarioSpectator(state) ? aftermath.observerListener || audioListener(state) : audioListener(state);
+    if (aftermath.sceneKey !== `${state.seed}:${state.missionIndex}:${state.time}` || aftermath.playerId !== (player?.id ?? state.playerId) || this.scene !== 'mission' || !this._ready() ||
       !this.levels.master || !this.levels.effects || !this.levels.armor) { this.setScene('paused'); return false; }
     aftermath.elapsed += clamp(Number(dt) || 0, 0, .25);
     if (aftermath.elapsed >= 8) { this.setScene('paused'); return false; }
-    const player = state.squad.find(actor => actor.id === state.playerId), presentationTime = state.time + aftermath.elapsed;
+    const presentationTime = state.time + aftermath.elapsed;
     while (aftermath.pending.length && aftermath.pending[0].due <= aftermath.elapsed) {
       const event = aftermath.pending.shift(); this._queueEvent(event, player, state, presentationTime);
     }

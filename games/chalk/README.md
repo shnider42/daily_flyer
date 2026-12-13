@@ -1,6 +1,10 @@
 # CHALK
 
-Version **1.30.0** adds a dedicated battle observer, steadier mobile map framing, and corrected player-led squad orders in **Random Operations**. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.30.1** adds a dedicated battle observer, steadier mobile map framing, and corrected player-led squad orders in **Random Operations**. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Observer sound follow-up: version 1.30.1
+
+Battle audio now listens from the observer camera, including Red units, vehicles and free camera. Changing the followed target drops pending sounds from the previous viewpoint. The viewer has no soldier health, flash or crew state, and does not borrow Blue’s first soldier’s hearing. Ordinary gameplay and online player audio retain their existing listener rules.
 
 ## Battle observer and player command: version 1.30.0
 

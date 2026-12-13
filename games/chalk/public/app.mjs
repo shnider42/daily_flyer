@@ -5,7 +5,7 @@ import { createScenarioSpectator, scenarioSpectatorView } from './scenario-spect
 import { ScenarioObserver } from './scenario-observer-ui.mjs';
 import { getVehicleCrewStatus } from './vehicle-crew.mjs';
 import { tankCapabilities } from './tank-damage.mjs';
-import { Renderer } from './renderer.mjs?v=1.30.0';
+import { Renderer } from './renderer.mjs?v=1.30.1';
 import { GameAudio } from './audio.mjs';
 import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.24.0';
 import { touchControlLayout } from './touch-layout.mjs?v=1.24.0';
@@ -2458,7 +2458,7 @@ function frame(now) {
       accumulator -= 1 / 60;
       if (game.status !== 'playing') { finishMission(); break; }
     }
-    if (mode === 'playing' && !battlePaused) audio.tick(game, dt);
+    if (mode === 'playing' && !battlePaused) audio.tick(game, dt, watching ? { observerListener: spectatorUI?.audioListener?.() } : undefined);
     hudTimer += dt;
     if (hudTimer >= .1) { updateHUD(); hudTimer %= .1; }
   }

@@ -1,5 +1,5 @@
 import { selectScenarioSpectator, cycleScenarioSpectator, setScenarioSpectatorTeam, setScenarioSpectatorSpeed, setScenarioSpectatorPaused } from './scenario-spectator.mjs';
-import { createSpectatorCamera, panSpectatorCamera, zoomSpectatorCamera, pickSpectatorTarget } from './spectator-camera.mjs';
+import { createSpectatorCamera, panSpectatorCamera, zoomSpectatorCamera, pickSpectatorTarget, spectatorCameraFocus } from './spectator-camera.mjs';
 
 const clock = seconds => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
 const teamName = team => team === 'red' ? 'Red' : 'Blue';
@@ -57,6 +57,10 @@ export class ScenarioObserver {
     if (!this.camera) this.camera = createSpectatorCamera(target, .85);
     this.camera.targetId = this.getWatch()?.targetId ?? null;
     return { ...this.camera, ...(this.getStatus().overview ? { mode: 'overview' } : {}) };
+  }
+  audioListener() {
+    const camera = this.cameraView();
+    return { ...spectatorCameraFocus(this.frame()), id: camera.mode === 'follow' ? `follow:${this.getWatch()?.targetId ?? 'none'}` : camera.mode };
   }
   reset() { this.cancelGestures(); this.camera = null; this.closeRoster(); this.root.hidden = true; this.rosterKey = ''; }
   closeRoster(focus = false) {

@@ -1,4 +1,4 @@
-# Observer and command controls — 1.30.0
+# Observer and command controls — 1.30.1
 
 ## Watching a computer battle
 
@@ -9,6 +9,8 @@ The unit list includes both playable squads, independent field squads and vehicl
 Drag the battlefield with mouse or touch to release automatic following and pan. Pinch, scroll or use the zoom buttons. Movement keys also pan. **Follow** returns to the selected unit. The existing map button opens an overview; select a unit to follow it or empty terrain to jump the free camera there. Observer zoom is local to the viewer and does not change the player's saved mobile or desktop zoom.
 
 **Pause battle** stops simulation time but leaves the camera, map and roster available. The top menu's pause opens the usual menu and blocks battlefield gestures. Playback offers 0.5×, 1× and 2×; it changes the fixed-step accumulator, with each simulation step still 1/60 second. Bounded catch-up limits work when a device falls behind rather than increasing the collision or AI timestep. Faster playback can therefore run slower than its requested speed on a constrained device.
+
+The observer hears the battlefield from the camera position. Following the opposing team, armor or a free-camera location no longer leaves the sound listener with Blue’s first soldier. Listener changes cancel pending old-perspective sounds; the observer does not inherit a soldier’s health, flash exposure or crew state.
 
 ## Authority and visibility
 
@@ -32,6 +34,6 @@ The command regressions include a long Move order with a stationary commander: a
 
 ## Verification scope
 
-Focused tests exercise the observer against an otherwise identical seeded simulation, actor/vehicle losses and replacements, full-view authorization, live player isolation, camera transforms, fixed-step playback, actual app input handlers, and player-led orders. Browser checks exercise the real controls at phone portrait, phone landscape and desktop viewport sizes. The frozen runtime passes all **1,047** full-suite tests, **1,013** frontend build tests and **626** backend tests. These suites overlap. The 45 added cases cover the new behavior; current counts are also in `public/release.json`.
+Focused tests exercise the observer against an otherwise identical seeded simulation, actor/vehicle losses and replacements, full-view authorization, live player isolation, camera transforms, fixed-step playback, actual app input handlers, and player-led orders. Browser checks exercise the real controls at phone portrait, phone landscape and desktop viewport sizes. The frozen runtime passes all **1,054** full-suite tests, **1,020** frontend build tests and **633** backend tests. These suites overlap. The 52 added cases cover the new behavior; current counts are also in `public/release.json`.
 
 These checks do not measure physical iPhone Safari touch behavior or a particular device's frame rate. This release does not add replays, online spectator seats, a strategic commander model, or persistent learning between matches.

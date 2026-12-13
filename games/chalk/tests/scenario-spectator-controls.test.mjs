@@ -162,12 +162,12 @@ test('spectator keyboard dispatch permits map and view selection while blocking 
 });
 
 function frameFixture({ speed = 1, battlePaused = false, menuPaused = false, delta = 1 / 60 } = {}) {
-  const steps = [], pans = [], context = { mode: 'playing', paused: menuPaused,
+  const steps = [], pans = [], listeners = [], listener = { x: 900, y: 700, id: 'follow:12' }, context = { mode: 'playing', paused: menuPaused,
     game: { scenario: true, coop: false, time: 0, playerId: 1, status: 'playing' },
-    spectatorWatch: { speed, battlePaused }, spectatorUI: { tick: (...args) => pans.push(args) },
+    spectatorWatch: { speed, battlePaused }, spectatorUI: { tick: (...args) => pans.push(args), audioListener: () => listener },
     isSpectating: () => true, requestAnimationFrame() {}, ensureEquipmentActor() {},
     document: { hidden: false, querySelector: () => null }, online: () => false,
-    audio: { scene: 'mission', setScene(value) { this.scene = value; }, tick() {} },
+    audio: { scene: 'mission', setScene(value) { this.scene = value; }, tick(_state, _dt, timing) { listeners.push(timing?.observerListener); } },
     preferences: { frameLimit: 60, graphicsQuality: 'standard' }, framePacer: { next: () => delta },
     performance: { now: () => 0 }, statsMode: '', statsAt: 0, frameMeter: { reset() {}, record() {} },
     canvas: { width: 430, height: 932 }, held: action => action === 'moveRight',
@@ -178,8 +178,18 @@ function frameFixture({ speed = 1, battlePaused = false, menuPaused = false, del
     finishMission: () => { throw new Error('the fixture must remain in play'); } };
   vm.createContext(context);
   vm.runInContext(declaration('neutralInput') + '\n' + section('function frame(now)', '\ncontrolsEditor = '), context);
-  return { context, steps, pans };
+  return { context, steps, pans, listeners, listener };
 }
+
+test('frame audio follows the observer camera only in spectator play and stops on battle pause', () => {
+  const observer = frameFixture(); observer.context.frame(0);
+  assert.deepEqual(observer.listeners, [observer.listener]);
+  assert.equal(observer.context.game.playerId, 1, 'listening does not change actor ownership');
+  const paused = frameFixture({ battlePaused: true }); paused.context.frame(0);
+  assert.equal(paused.listeners.length, 0);
+  const ordinary = frameFixture(); ordinary.context.isSpectating = () => false; ordinary.context.controls = () => ({});
+  ordinary.context.frame(0); assert.deepEqual(ordinary.listeners, [undefined]);
+});
 
 test('spectator playback speed changes fixed-step count without stretching the simulation timestep', () => {
   for (const [speed, count] of [[.5, 6], [1, 12], [2, 24]]) {

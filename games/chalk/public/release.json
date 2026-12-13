@@ -1,6 +1,6 @@
 {
   "game": "CHALK",
-  "version": "1.30.0",
+  "version": "1.30.1",
   "date": "2026-12-12",
   "missions": 19,
   "roles": [
@@ -610,9 +610,9 @@
       "finalScenarioTests": 64,
       "lateChanges": "After full gates: targeted demolition escort withdrawal and online call-in acknowledgement across snapshot replacement. All64 scenario/structural tests passed on final code."
     },
-    "fullTests": 1047,
-    "frontendBuildTests": 1013,
-    "authoritativeServerTests": 626,
+    "fullTests": 1054,
+    "frontendBuildTests": 1020,
+    "authoritativeServerTests": 633,
     "tacticalAwarenessRelease": {
       "version": "1.28.0",
       "protocol": 17,
@@ -1928,6 +1928,18 @@
       "frontendBuildTests": 1013,
       "authoritativeServerTests": 626,
       "gateComposition": "All1047 full-suite tests pass on the frozen69-module runtime. Frontend gate includes851 renderer/control/campaign tests plus162 scenario/structural tests; server gate includes464 campaign/network tests plus162 scenario/structural tests. Suites overlap."
+    },
+    "observerAudioRelease": {
+      "version": "1.30.1",
+      "scope": "Observer camera sound position, listener changes, neutral injury/flash state and ordinary/online listener isolation.",
+      "fullTests": 1054,
+      "newTests": 7,
+      "focusedAudioTests": 80,
+      "appControlTests": 11,
+      "coverage": "Neutral camera listener for Red/vehicle/free/overview, strict ordinary/online isolation, switched-listener arrival cancellation, continuous-pan identity, neutral flash/health/crew behavior, physical terminal tank aftermath and actual app frame wiring.",
+      "frontendBuildTests": 1020,
+      "authoritativeServerTests": 633,
+      "gateComposition": "Frozen69-module runtime:1054 full-suite tests,851+169 frontend tests,464+169 backend tests; suites overlap."
     }
   },
   "fogDensity": {
@@ -2313,7 +2325,7 @@
       "observedDanger": "A substantial newly observed danger on the upcoming segment may request one replacement, with a 12-second cooldown and no repeated replan for unchanged cells. Weighted smoothing preserves avoidance; immediate tactical escape is not vetoed by current-position danger."
     },
     "spectator": {
-      "version": "1.30.0",
+      "version": "1.30.1",
       "scope": "Local computer-only Random Operations; no online spectator rooms or replays.",
       "roster": "Both teams, main squads, field squads and vehicles. Downed soldiers remain followable; actual loss prefers another survivor from the same group/team.",
       "camera": "Mouse/touch drag, pinch/wheel and +/- zoom, mapped movement keys to pan, overview unit selection and empty-place jump, return to follow. Observer zoom never writes gameplay camera preferences.",
@@ -2325,7 +2337,8 @@
       "simulationStepSeconds": 0.016666666666666666,
       "pause": "Battle-only pause freezes simulation while camera, map and roster remain usable; menu pause still blocks inputs.",
       "privacy": "Full battlefield visibility only in the explicitly local, unowned computer-only viewer. No changes to AI perception, command ownership, or online projection.",
-      "reference": "docs/observer-and-command.md"
+      "reference": "docs/observer-and-command.md",
+      "audio": "Neutral observer listener follows the camera, including opposing units, vehicles and free camera. View changes discard queued arrivals from the previous listener; ordinary and online audio ignore observer overrides."
     },
     "squadCommand": {
       "version": "1.30.0",
