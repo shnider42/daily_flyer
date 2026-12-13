@@ -4,7 +4,7 @@ import { enemyInSharedSight, squadCanSeePoint, rayWallDistance, SharedSightLayer
 import { wallCandidatesForSegment, wallCandidatesInRadius } from './world-spatial-index.mjs';
 import { traceTerrainShape } from './terrain-geometry.mjs';
 import { drawCollapsedBuilding, drawStructuralDamage } from './structural-rendering.mjs';
-import { drawScenarioMarkers, drawScenarioMinimap, scenarioReplacesObjective } from './scenario-rendering.mjs?v=1.33.0';
+import { drawScenarioMarkers, drawScenarioMinimap, scenarioReplacesObjective } from './scenario-rendering.mjs?v=1.33.1';
 import { flashIntensity } from './hand-grenades.mjs';
 import { personAppearance } from './person-appearance.mjs';
 import { GunplayPresentation, GUNPLAY_LIMITS, flashVariation, projectileStreak } from './gunplay-visuals.mjs';
