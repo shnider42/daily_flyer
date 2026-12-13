@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {WebSocketServer,WebSocket} from 'ws';
 import {CoopRooms} from './rooms.mjs';
 import {FixedStepClock} from './timing.mjs';
+import {ServerPerformance} from './performance.mjs';
 import {RateLimit,PROTOCOL,SIMULATION_HZ,SNAPSHOT_HZ,INPUT_HZ} from './protocol.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
@@ -34,7 +35,11 @@ export async function createCoopServer({port=Number(process.env.PORT)||3000,host
   maxConnections,maxPayload=8192,logger=console}={}){
   const configuredOrigins=Array.isArray(allowedOrigins)?allowedOrigins:String(allowedOrigins).split(/[\s,]+/);
   const origins=[...new Set([...configuredOrigins,process.env.RENDER_EXTERNAL_URL].map(originOf).filter(Boolean))];
-  const rooms=new CoopRooms({now,maxRooms:finiteInteger(process.env.CHALK_MAX_ROOMS,16,1,64),...roomOptions});
+  const clock=new FixedStepClock({hz:SIMULATION_HZ,now:now()});
+  const performanceMeter=new ServerPerformance({hz:SIMULATION_HZ});
+  // A partial step is normal interpolation time, not an overloaded queue.
+  const performanceReport=()=>performanceMeter.sample(performance.now(),Math.max(0,clock.accumulator-clock.dt)*1000);
+  const rooms=new CoopRooms({now,maxRooms:finiteInteger(process.env.CHALK_MAX_ROOMS,16,1,64),performanceReport,...roomOptions});
   const connectionLimit=maxConnections??rooms.maxRooms*9+8;
   const sockets=new Set(),ipRates=new Map();let closing=false,tickTimer=null;
   const staticRoot=await realpath(resolve(staticDir));
@@ -51,7 +56,7 @@ export async function createCoopServer({port=Number(process.env.PORT)||3000,host
     if(pathname==='/health'){
       const payload=JSON.stringify({ok:!closing,service:'chalk-coop',protocol:PROTOCOL,rooms:rooms.rooms.size,
         players:[...rooms.rooms.values()].reduce((count,room)=>count+room.players.filter(player=>player.peer).length,0),
-        simulationHz:SIMULATION_HZ,snapshotHz:SNAPSHOT_HZ,inputHz:INPUT_HZ});
+        simulationHz:SIMULATION_HZ,snapshotHz:SNAPSHOT_HZ,inputHz:INPUT_HZ,performance:performanceReport()});
       sendHttp(res,closing?503:200,req.method==='HEAD'?'':payload,'application/json; charset=utf-8');return;
     }
     if(pathname==='/ws'){sendHttp(res,426,'Connect with WebSocket.');return;}
@@ -116,10 +121,11 @@ export async function createCoopServer({port=Number(process.env.PORT)||3000,host
     for(const ws of sockets){if(!ws.isAlive){ws.terminate();continue;}ws.isAlive=false;if(ws.readyState===WebSocket.OPEN)ws.ping();}
     const time=now();for(const [address,rate] of ipRates)if(time-rate.at>5*60*1000)ipRates.delete(address);
   },heartbeatIntervalMs);heartbeat.unref?.();
-  const clock=new FixedStepClock({hz:SIMULATION_HZ,now:now()});
   const tick=()=>{
     if(closing)return;
-    try{clock.advance(now(),dt=>rooms.step(dt));}catch(error){logger?.error?.('CHALK simulation failed:',error);}
+    try{clock.advance(now(),dt=>{
+      const began=performance.now();rooms.step(dt);performanceMeter.record(performance.now()-began,performance.now());
+    });}catch(error){logger?.error?.('CHALK simulation failed:',error);}
     tickTimer=setTimeout(tick,clock.nextDelay(now()));tickTimer.unref?.();
   };
   if(autoTick)tickTimer=setTimeout(tick,clock.nextDelay(now()));

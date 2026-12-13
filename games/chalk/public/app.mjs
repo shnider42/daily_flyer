@@ -9,22 +9,22 @@ import { canUseDownedSidearm } from './casualties.mjs';
 import { getVehicleCrewStatus } from './vehicle-crew.mjs';
 import { tankCapabilities } from './tank-damage.mjs';
 import { mountedVehicleControls, vehicleConsoleModel, vehicleStationLabel, vehicleDriveInput, VEHICLE_DIFFICULTY_HELP, AMMO_LABELS, AMMO_HELP } from './vehicle-console.mjs';
-import { Renderer } from './renderer.mjs?v=1.32.0';
+import { Renderer } from './renderer.mjs?v=1.33.0';
 import { GameAudio } from './audio.mjs';
-import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.32.0';
-import { touchControlLayout } from './touch-layout.mjs?v=1.32.0';
+import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.33.0';
+import { touchControlLayout } from './touch-layout.mjs?v=1.33.0';
 import { CoopClient } from './coop-client.mjs';
 import { coopServerURL } from './network-config.mjs';
-import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.32.0';
-import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.32.0';
-import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.32.0';
+import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.33.0';
+import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.33.0';
+import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.33.0';
 import { FramePacer, FrameMeter } from './performance.mjs';
 import { buildingAt } from './building-geometry.mjs';
 import { roleProfile, SQUAD_ROLES, DEFAULT_SQUAD_ROLES, normalizeSquadRoles, canObserve, canUseNightVision, observationBlocksFire, isSquadCommander } from './squad-roles.mjs';
 import { normalizeScopeZoom, scopeStatus } from './specialist-optics.mjs';
 import { HAND_GRENADES, flashIntensity } from './hand-grenades.mjs';
-import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.32.0';
-import { ControlsEditor } from './controls-editor.mjs?v=1.32.0';
+import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.33.0';
+import { ControlsEditor } from './controls-editor.mjs?v=1.33.0';
 import { GuidanceSession, guidanceDescription, explainObjective, contextualGuidance, tankConditionGuidance } from './guidance.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -350,7 +350,8 @@ function measureSafeInsets() {
     const horizontalFit = (renderer.width - 60) / Math.max(1, Math.max(stack.offsetWidth, orders.offsetWidth) + weapon.offsetWidth);
     const verticalFit = (renderer.height - 150) / Math.max(1, objective.offsetHeight + stack.offsetHeight + orders.offsetHeight);
     const fittedScale = Math.max(.65, Math.min(preferences.hudScale, horizontalFit, verticalFit));
-    document.documentElement.style.setProperty('--hud-scale', String(Math.round(fittedScale * 1000) / 1000));
+    const scaleValue=String(Math.round(fittedScale * 1000) / 1000);
+    if(document.documentElement.style.getPropertyValue('--hud-scale')!==scaleValue)document.documentElement.style.setProperty('--hud-scale',scaleValue);
   } else if (touch && mode === 'playing') {
     // Scope power, flash status and larger text change the weapon panel's real
     // height. Reserve that space without resetting either held thumb.
@@ -2694,8 +2695,10 @@ function updatePerformance(now) {
   if (!preferences.showFPS) return;
   const stats = frameMeter.sample();
   const label = stats.samples > 2 ? `${Math.round(stats.fps)} FPS · ${stats.frameMS.toFixed(1)} ms · p95 ${stats.p95.toFixed(1)} ms` : 'Measuring frame rate…';
-  text('performanceStats', `${label} · Canvas 2D · ${canvas.width} × ${canvas.height}`);
-  $('performanceStats').dataset.report = JSON.stringify({ ...stats, backend: 'Canvas 2D', width: renderer.width, height: renderer.height, bufferWidth: canvas.width, bufferHeight: canvas.height, quality: preferences.graphicsQuality, mode, paused, mission: game?.missionIndex ?? null });
+  const network=online()?coop.latency:null;
+  const connection=network?`\nPing ${Math.round(network.rtt)} ms · Update age ${Math.round(network.snapshotAgeMs)} ms${network.server?.samples?` · Server p95 ${network.server.tickP95Ms.toFixed(1)} ms`:''}`:'';
+  text('performanceStats', `${label}\nCanvas 2D · ${canvas.width} × ${canvas.height}${connection}`);
+  $('performanceStats').dataset.report = JSON.stringify({ ...stats, backend: 'Canvas 2D', width: renderer.width, height: renderer.height, bufferWidth: canvas.width, bufferHeight: canvas.height, quality: preferences.graphicsQuality, mode, paused, mission: game?.missionIndex ?? null, network });
 }
 function frame(now) {
   requestAnimationFrame(frame);

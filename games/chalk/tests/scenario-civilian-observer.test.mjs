@@ -6,6 +6,7 @@ import { initializeScenarioCivilianObserver, getScenarioCivilianObserver, setSce
   civilianObserverSightState, scenarioCivilianObserverView } from '../public/scenario-civilian-observer.mjs';
 import { rebuildNavigationGrid } from '../public/sim.mjs';
 import { getMovementSolids } from '../public/building-geometry.mjs';
+import { solidContainsPoint } from '../public/terrain-geometry.mjs';
 import { pointBlockedByVehicle } from '../public/armored-vehicles.mjs';
 import { squadCanSeePoint } from '../public/visibility.mjs';
 import { Renderer } from '../public/renderer.mjs';
@@ -42,10 +43,22 @@ test('civilian mode creates one deterministic native body even with the civilian
     assert.deepEqual(s.humanIds, []); assert.deepEqual(s.reservedHumanIds, []);
     assert.ok(s.squad.every(a => !a.human)); assert.equal(observer.faction, undefined);
     assert.ok(!pointBlockedByVehicle(s, observer.x, observer.y, observer.radius));
-    assert.ok(!getMovementSolids(s.world).some(w => observer.x >= w.x - observer.radius && observer.x <= w.x + w.w + observer.radius &&
-      observer.y >= w.y - observer.radius && observer.y <= w.y + w.h + observer.radius));
+    assert.ok(!getMovementSolids(s.world).some(w => solidContainsPoint(w, observer, observer.radius)));
     assert.deepEqual(Object.fromEntries(Object.entries(s.teams).map(([k, v]) => [k, v.order])), orders);
   }
+});
+
+test('a fallback civilian can inhabit a dry bank inside the river polygon bounding box', () => {
+  const river = { x: 300, y: 150, w: 500, h: 400,
+    points: [{ x: 300, y: 150 }, { x: 400, y: 150 }, { x: 800, y: 550 }, { x: 700, y: 550 }] };
+  const s = { scenario: true, scenarioConfig: { playMode: 'spectate', observerMode: 'civilian' },
+    seed: 3, status: 'playing', nextId: 0, squad: [], allies: [], civilians: [], vehicles: [],
+    humanIds: [], reservedHumanIds: [], teams: { blue: {}, red: {} }, spawns: { blue: [], red: [] },
+    world: { width: 900, height: 600, walls: [], navigationSolids: [river] } };
+  const observer = initializeScenarioCivilianObserver(s);
+  assert.ok(observer);
+  assert.equal(observer.x, 450); assert.ok(Math.abs(observer.y - 408) < 1e-8, 'the preferred dry point does not need an artificial detour');
+  assert.equal(solidContainsPoint(river, observer, observer.radius), false);
 });
 
 test('existing civilian selection reuses a living actor without inventing a squad or changing randomness', () => {

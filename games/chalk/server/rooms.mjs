@@ -6,6 +6,8 @@ import {createGame,stepCoop,setHumanPlayers,issueCoopOrder,placePing,requestFiel
 import {publicVehicleView} from '../public/armored-vehicles.mjs';
 import {squadCanSeePoint} from '../public/visibility.mjs';
 import {SnapshotDeltaEncoder} from '../public/snapshot-delta.mjs';
+import {publicProjectileView} from '../public/projectile-ballistics.mjs';
+import {publicCombatSoundView,publicCombatVisualView} from '../public/combat-network-view.mjs';
 import {normalizeSquadRoles,validSquadRoles,isSquadCommander} from '../public/squad-roles.mjs';
 import {PROTOCOL,MAX_HUMANS,SIMULATION_HZ,SNAPSHOT_HZ,INPUT_TIMEOUT_MS,DISCONNECT_GRACE_MS,HOST_PROMOTION_MS,
   normalizeRoomCode,validRoomCode,cleanInput,cleanVehicleAction,EMPTY_INPUT,THROW_ACTIONS,newRoomCode,newPlayerId,newSecret,secretHash,verifySecret,cleanName} from './protocol.mjs';
@@ -29,10 +31,11 @@ const aliases={swapRoles:'swap_roles',returnLobby:'return_lobby',selectSoldier:'
 
 export class CoopRooms {
   constructor({now=()=>Date.now(),maxRooms=16,idleMs=15*60*1000,emptyMs=60000,graceMs=DISCONNECT_GRACE_MS,
-    hostPromotionMs=HOST_PROMOTION_MS,snapshotHz=SNAPSHOT_HZ,seed=()=>randomBytes(4).readUInt32LE()}={}){
+    hostPromotionMs=HOST_PROMOTION_MS,snapshotHz=SNAPSHOT_HZ,seed=()=>randomBytes(4).readUInt32LE(),performanceReport=()=>null}={}){
     this.now=now;this.maxRooms=Math.max(1,Math.min(64,Number(maxRooms)||16));this.idleMs=idleMs;this.emptyMs=emptyMs;
     this.graceMs=graceMs;this.hostPromotionMs=hostPromotionMs;this.snapshotEvery=Math.max(1,Math.round(SIMULATION_HZ/snapshotHz));
     this.seed=seed;this.rooms=new Map();this.shuttingDown=false;
+    this.performanceReport=performanceReport;
     this.metrics={snapshots:0,bytes:0,skipped:0,steps:0};
   }
   reject(peer,reason,code='unavailable',fatal=false){peer.send({type:'error',reason,code});if(fatal)peer.close?.(4001,reason.slice(0,100));return false;}
@@ -117,7 +120,7 @@ export class CoopRooms {
   handle(peer,message){
     if(!message||typeof message!=='object'||Array.isArray(message)||typeof message.type!=='string')return;
     const type=aliases[message.type]||message.type;
-    if(type==='ping'){peer.send({type:'pong',sentAt:Number.isFinite(message.sentAt)?message.sentAt:0,serverTime:this.now()});return;}
+    if(type==='ping'){peer.send({type:'pong',sentAt:Number.isFinite(message.sentAt)?message.sentAt:0,serverTime:this.now(),performance:this.performanceReport()});return;}
     if(this.shuttingDown)return this.reject(peer,'The squad service is restarting. Rejoin shortly.','restarting',true);
     if(['create','join','resume'].includes(type)){
       if(peer.roomCode)return this.reject(peer,'Leave your current squad before joining another.');
@@ -261,7 +264,25 @@ export class CoopRooms {
     state.allies=(room.game.allies||[]).filter(a=>a.visible).map(actorView);
     state.support=getFieldSupportStatus(room.game);
     state.vehicles=room.game.vehicles.filter(v=>v.team!=='enemy'||squadCanSeePoint(room.game,v)).map(v=>({...publicVehicleView(v),visible:true}));
-    for(const key of ['bullets','grenades','effects','soundEvents','smokes','bodies','bloodstains'])state[key]=room.game[key];
+    for(const key of ['smokes','bodies','bloodstains'])state[key]=room.game[key];
+    const ownedIds=new Set(state.squad.map(a=>a.id));
+    const knownSourceIds=new Set([...state.squad,...state.allies,...state.enemies,...state.vehicles].map(a=>a.id));
+    for(const person of [...state.civilians,...state.survivors])if(squadCanSeePoint(room.game,person))knownSourceIds.add(person.id);
+    for(const key of ['effects','grenades'])state[key]=room.game[key].flatMap(event=>{
+      const grenade=key==='grenades',owned=grenade&&(ownedIds.has(event.owner)||ownedIds.has(event.sourceActorId));
+      const out=publicCombatVisualView(event,{owned,visible:owned||squadCanSeePoint(room.game,event),knownSourceIds,grenade});
+      return out?[out]:[];
+    });
+    state.bullets=room.game.bullets.flatMap(b=>{
+      const owned=ownedIds.has(b.owner)||ownedIds.has(b.sourceActorId);
+      const out=publicProjectileView(b,{owned,visible:owned||squadCanSeePoint(room.game,b),knownSourceIds});
+      return out?[out]:[];
+    });
+    state.soundEvents=room.game.soundEvents.flatMap(event=>{
+      const owned=ownedIds.has(event.actorId)||ownedIds.has(event.sourceActorId);
+      const out=publicCombatSoundView(event,{owned,visible:squadCanSeePoint(room.game,event),knownSourceIds,ownedIds});
+      return out?[out]:[];
+    });
     const actor=room.game.squad[p.slot],actorId=actor.id;state.playerId=actorId;state.role=isSquadCommander(actor)?'leader':'member';
     return {type:'snapshot',tick:room.tick,serverTime:this.now(),selfId:p.id,actorId,ack:p.seq,
       init:{seed:room.seed,mission:room.mission,difficulty:room.difficulty,epoch:room.epoch,campaign:room.game.campaign,squadRoles:[...room.squadRoles]},

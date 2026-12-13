@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, step, stepCoop, setHumanPlayers, selectSquadMember, requestVehicleAction, requestArmorOrder, getMissionInteraction, rebuildNavigationGrid } from '../public/sim.mjs';
 import { initializeArmoredVehicles, pointBlockedByVehicle, vehiclePoseClear, publicVehicleView } from '../public/armored-vehicles.mjs';
 import { getVehicleCrewStatus, vehicleForActor, vehicleExitPoint } from '../public/vehicle-crew.mjs';
+import { segmentSolidEntry, solidContainsPoint } from '../public/terrain-geometry.mjs';
 
 function arena({ companion = false, mg = 24 } = {}) {
   const state = createGame({ mission: 0, seed: 71, squadRoles: ['rifleman', 'grenadier', 'medic', 'support'] });
@@ -144,6 +145,21 @@ test('safe exits reject a fully blocked hatch area and station swaps preserve on
   assert.equal(requestVehicleAction(state, actor.id, { action: 'exit' }).ok, true);
   assert.deepEqual(vehicle.crew, { driver: null, gunner: null });
   assert.equal(pointBlockedByVehicle(state, actor.x, actor.y, actor.radius), false);
+});
+
+test('boarding and dismounting use the dry side of a sloping river rather than its bounding box', () => {
+  const game = arena(), { state, actor, vehicle } = game;
+  const river = { x: 450, y: 200, w: 450, h: 500,
+    points: [{ x: 450, y: 200 }, { x: 550, y: 200 }, { x: 900, y: 700 }, { x: 800, y: 700 }] };
+  state.world.navigationSolids = [river]; state.world.geometryRevision++;
+  assert.equal(segmentSolidEntry(actor, vehicle, river, actor.radius), Infinity);
+  board(game);
+  const exit = vehicleExitPoint(state, vehicle, actor);
+  assert.ok(exit, 'the physically dry hatch is usable inside the enclosing AABB');
+  assert.equal(solidContainsPoint(river, exit, actor.radius), false);
+  assert.equal(segmentSolidEntry(vehicle, exit, river, actor.radius), Infinity);
+  assert.equal(requestVehicleAction(state, actor.id, { action: 'exit' }).ok, true);
+  assert.equal(solidContainsPoint(river, actor, actor.radius), false);
 });
 
 test('human gunner requires a fresh trigger, aims independently and actual finite MG projectiles hit the target', () => {

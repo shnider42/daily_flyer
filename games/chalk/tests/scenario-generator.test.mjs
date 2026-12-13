@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getMovementSolids } from '../public/building-geometry.mjs';
 import { SQUAD_ROLES } from '../public/squad-roles.mjs';
+import { segmentSolidEntry } from '../public/terrain-geometry.mjs';
 import { DEFAULT_SCENARIO_CONFIG, SCENARIO_PRESETS, SCENARIO_MAP_TYPES, SCENARIO_GAME_TYPES,
   generateScenario, normalizeScenarioConfig, isScenarioPointWalkable, scenarioVehicleRoute } from '../public/scenario-generator.mjs';
 
@@ -91,16 +92,7 @@ test('styles produce distinct terrain, materials and bounded quantities', () => 
 });
 
 function segmentClear(a, b, solids, radius = 13) {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  for (const r of solids) {
-    let lo = 0, hi = 1, intersects = true;
-    for (const [origin, delta, low, high] of [[a.x, dx, r.x - radius, r.x + r.w + radius], [a.y, dy, r.y - radius, r.y + r.h + radius]]) {
-      if (Math.abs(delta) < 1e-8) { if (origin <= low || origin >= high) { intersects = false; break; } }
-      else { let t1 = (low - origin) / delta, t2 = (high - origin) / delta; if (t1 > t2) [t1, t2] = [t2, t1]; lo = Math.max(lo, t1); hi = Math.min(hi, t2); if (lo >= hi) { intersects = false; break; } }
-    }
-    if (intersects && hi > 0 && lo < 1) return false;
-  }
-  return true;
+  return !solids.some(solid=>Number.isFinite(segmentSolidEntry(a,b,solid,radius)));
 }
 
 function floodWorld(scenario) {

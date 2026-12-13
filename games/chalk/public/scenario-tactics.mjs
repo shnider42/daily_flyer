@@ -4,6 +4,8 @@ import { getSolidWalls, getMovementSolids } from './building-geometry.mjs';
 import { segmentVehicleEntry } from './armored-vehicles.mjs';
 import { roleProfile, AI_FIRE_DISCIPLINE } from './squad-roles.mjs';
 import { scenarioDisciplineProfile } from './scenario-fire-discipline.mjs';
+import { weaponEngagementRange } from './projectile-ballistics.mjs';
+import { solidContainsPoint, segmentSolidEntry } from './terrain-geometry.mjs';
 
 export const SCENARIO_TACTICS = Object.freeze(['advance','cover','pinned','overwatch','flank','search','reload','recover','drag','withdraw','hold','regroup']);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -60,11 +62,11 @@ function hulls(ctx) { return (ctx.vehicles||[]).filter(v=>v.collidable!==false);
 function valid(ctx,p,r=14) {
   if (p.x<r||p.y<r||p.x>ctx.world.width-r||p.y>ctx.world.height-r) return false;
   if ((ctx.forbidden||[]).some(rect=>inRect(p,rect,rect.padding??24))) return false;
-  if (query(terrain(ctx.world).moveBins,p,p,r).some(rect=>inRect(p,rect,r))) return false;
+  if (query(terrain(ctx.world).moveBins,p,p,r).some(rect=>solidContainsPoint(rect,p,r))) return false;
   return !hulls(ctx).some(v=>segmentVehicleEntry(v,p,p,r)===0);
 }
 function walkClear(ctx,a,b) {
-  if (query(terrain(ctx.world).moveBins,a,b,14).some(r=>Number.isFinite(entry(a,b,r,14)))) return false;
+  if (query(terrain(ctx.world).moveBins,a,b,14).some(r=>Number.isFinite(segmentSolidEntry(a,b,r,14)))) return false;
   return !hulls(ctx).some(v=>Number.isFinite(segmentVehicleEntry(v,a,b,14)));
 }
 function blocked(ctx,a,b) {
@@ -300,7 +302,7 @@ export function planScenarioTactics(ctx) {
   const kit=roleProfile(a),settle=(kit.weapon==='sniper'?.65:kit.weapon==='support'?.32:.2)*individual.settle;
   const stationary=!result.moveTarget&&time-p.lastMoveAt>=settle;
   result.fire=!!target&&stationary&&time>=(p.reactionUntil||0)&&time>=p.pauseUntil&&a.suppression<.76&&
-    !ctx.urgentWithdrawal&&!['recover','drag','pinned','reload'].includes(result.tactic)&&distance(a,target)<kit.range&&
+    !ctx.urgentWithdrawal&&!['recover','drag','pinned','reload'].includes(result.tactic)&&distance(a,target)<weaponEngagementRange(kit)&&
     !blocked(ctx,a,target)&&scenarioFriendlyLaneClear(a,target,ctx.friends);
   // At a reached peek location, this is the supporting half of the squad.
   if(result.fire)result.tactic='overwatch';

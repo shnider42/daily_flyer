@@ -3,7 +3,12 @@
 // use CHALK's existing shared modules. All combat outcomes run on one authority.
 import { generateScenario, normalizeScenarioConfig, scenarioVehicleRoute } from './scenario-generator.mjs';
 import { roleProfile, movementSpeed, normalizeSquadRoles, canObserve, canUseNightVision, observationBlocksFire } from './squad-roles.mjs';
-import { getSolidWalls, getMovementSolids, prepareBuildingInteriors } from './building-geometry.mjs';
+import { getMovementSolids, prepareBuildingInteriors } from './building-geometry.mjs';
+import { WORLD_UNITS_PER_METRE, ballisticProfile } from './combat-profiles.mjs';
+import { canSpawnProjectile, infantryBallistics, projectileFlightFields, projectileDistance, projectileImpact, projectileStepTime, firstProjectilePass, publicProjectileView } from './projectile-ballistics.mjs';
+import { solidContainsPoint } from './terrain-geometry.mjs';
+import { wallCandidatesForSegment } from './world-spatial-index.mjs';
+import { publicCombatSoundView } from './combat-network-view.mjs';
 import { createDestructionState, applyEnvironmentBlast, advanceEnvironmentDamage, armBuildingDemolition } from './destruction.mjs';
 import { rebuildNavigationGrid, segmentRectEntry } from './sim.mjs';
 import { squadCanSeePoint } from './visibility.mjs';
@@ -56,8 +61,8 @@ const choose=(s,array)=>array[Math.floor(random(s)*array.length)];
 const validPoint=(s,p)=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&p.x>=0&&p.y>=0&&p.x<=s.world.width&&p.y<=s.world.height;
 const clone=value=>structuredClone(value);
 const contains=(b,p,pad=0)=>p.x>=b.x-pad&&p.x<=b.x+b.w+pad&&p.y>=b.y-pad&&p.y<=b.y+b.h+pad;
-const los=(s,a,b)=>!getSolidWalls(s.world).some(w=>Number.isFinite(segmentRectEntry(a,b,w)))&&!vehiclesBlockLine(s,a,b,b.vehicleId??b.id);
-function free(s,p,r=13,ignoreVehicle=null){return p.x>=r&&p.y>=r&&p.x<=s.world.width-r&&p.y<=s.world.height-r&&!getMovementSolids(s.world).some(w=>contains(w,p,r))&&!pointBlockedByVehicle(s,p.x,p.y,r,ignoreVehicle);}
+const los=(s,a,b)=>!wallCandidatesForSegment(s.world,a,b).some(w=>Number.isFinite(segmentRectEntry(a,b,w)))&&!vehiclesBlockLine(s,a,b,b.vehicleId??b.id);
+function free(s,p,r=13,ignoreVehicle=null){return p.x>=r&&p.y>=r&&p.x<=s.world.width-r&&p.y<=s.world.height-r&&!getMovementSolids(s.world).some(w=>solidContainsPoint(w,p,r))&&!pointBlockedByVehicle(s,p.x,p.y,r,ignoreVehicle);}
 function safePoint(s,p,r=13,ignoreVehicle=null){
   if(free(s,p,r,ignoreVehicle))return{x:p.x,y:p.y};
   for(let ring=1;ring<18;ring++)for(let i=0;i<ring*8;i++){const a=i/(ring*8)*Math.PI*2,q={x:p.x+Math.cos(a)*ring*20,y:p.y+Math.sin(a)*ring*20};if(free(s,q,r,ignoreVehicle))return q;}
@@ -227,27 +232,27 @@ function shoot(s,a,input){
   if(a.downed)return shootSidearm(s,a,input);
   const kit=roleProfile(a);if(!standing(a)||a.cooldown>0||a.reloadTimer>0||a.observing&&observationBlocksFire(a)||a.flashUntil>s.time)return false;
   if(a.draggingId!=null)return false;
-  if(a.ammo<=0){reload(s,a);return false;}a.ammo--;a.cooldown=kit.fireInterval;
+  if(a.ammo<=0){reload(s,a);return false;}if(!canSpawnProjectile(s))return false;a.ammo--;a.cooldown=kit.fireInterval;
   const accuracy=a.human?(a.observing&&kit.scopedSpread?kit.scopedSpread:kit.spread):kit.aiSpread*scenarioDisciplineProfile(a,s.seed).spread;
   const spread=accuracy+(a.moving?kit.movingSpread:0)+(s.scenarioConfig.suppression?a.suppression*.07:0),angle=a.angle+(random(s)*2-1)*spread;
-  const speed=kit.weapon==='sniper'?2500:2200,range=kit.range;
+  const ballistics=infantryBallistics(kit.weapon,kit),speed=kit.weapon==='sniper'?2500:2200,range=ballistics.range;
   s.bullets.push({id:++s.nextId,x:a.x,y:a.y,px:a.x,py:a.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,team:a.team,faction:a.faction,owner:a.id,weapon:kit.weapon,damage:kit.damage,
-    ttl:range/speed,rangeRemaining:range,originX:a.x,originY:a.y,firedAt:s.time,speedMps:speed/4});
-  effect(s,'muzzle',a,.07,{angle,faction:a.faction,actorId:a.id,team:a.team,weapon:kit.weapon});sound(s,'shot',a,{angle,speedMps:speed/4});
+    ttl:range/speed,rangeRemaining:range,...projectileFlightFields(ballistics),originX:a.x,originY:a.y,firedAt:s.time,speedMps:speed/WORLD_UNITS_PER_METRE});
+  effect(s,'muzzle',a,.07,{angle,faction:a.faction,actorId:a.id,team:a.team,weapon:kit.weapon});sound(s,'shot',a,{angle,speedMps:speed/WORLD_UNITS_PER_METRE});
   s.teams[a.faction].stats.shots++;if(!a.human)recordScenarioShot(a,s.time);return true;
 }
 function shootSidearm(s,a,input){
-  if(a.flashUntil>s.time||!spendDownedSidearmRound(a))return false;
-  const angle=a.angle+(random(s)*2-1)*(.065+bleedFraction(a)*.12),speed=1400,range=CASUALTY_RULES.sidearmRange;
+  if(a.flashUntil>s.time||!canSpawnProjectile(s)||!spendDownedSidearmRound(a))return false;
+  const ballistics=ballisticProfile('pistol'),angle=a.angle+(random(s)*2-1)*(.065+bleedFraction(a)*.12),speed=1400,range=ballistics.range;
   s.bullets.push({id:++s.nextId,x:a.x,y:a.y,px:a.x,py:a.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,team:a.team,faction:a.faction,
-    owner:a.id,weapon:'pistol',damage:CASUALTY_RULES.sidearmDamage,ttl:range/speed,rangeRemaining:range,originX:a.x,originY:a.y,firedAt:s.time,speedMps:speed/4});
-  effect(s,'muzzle',a,.06,{angle,faction:a.faction,actorId:a.id,team:a.team,weapon:'pistol'});sound(s,'shot',a,{angle,weapon:'pistol',speedMps:speed/4});
+    owner:a.id,weapon:'pistol',damage:CASUALTY_RULES.sidearmDamage,ttl:range/speed,rangeRemaining:range,...projectileFlightFields(ballistics),originX:a.x,originY:a.y,firedAt:s.time,speedMps:speed/WORLD_UNITS_PER_METRE});
+  effect(s,'muzzle',a,.06,{angle,faction:a.faction,actorId:a.id,team:a.team,weapon:'pistol'});sound(s,'shot',a,{angle,weapon:'pistol',speedMps:speed/WORLD_UNITS_PER_METRE});
   if(a.faction)s.teams[a.faction].stats.shots++;return true;
 }
 function throwOrLaunch(s,a,input,type){
   if(!standing(a)||a.draggingId!=null||a.handThrowCooldown>0||a.reloadTimer>0||a.observing)return false;
   const inventory={frag:'frags',flashbang:'flashbangs',smoke:'smokes',grenade:'grenades',rocket:'rockets'}[type];
-  if(!(a[inventory]>0)||type==='rocket'&&a.rocketCooldown>0||type==='grenade'&&a.grenadeCooldown>0)return false;
+  if(!(a[inventory]>0)||type==='rocket'&&(a.rocketCooldown>0||!canSpawnProjectile(s))||type==='grenade'&&a.grenadeCooldown>0)return false;
   const point=input.throwTargets?.[type]||{x:input.throwAimX??input.aimX??a.x+Math.cos(a.angle)*200,y:input.throwAimY??input.aimY??a.y+Math.sin(a.angle)*200};
   const angle=Math.atan2(point.y-a.y,point.x-a.x),reach=clamp(distance(a,point),type==='smoke'&&input.dropSmoke?0:45,type==='rocket'?1000:type==='grenade'?380:250);
   a[inventory]--;a.handThrowCooldown=1;a.cooldown=Math.max(a.cooldown,.35);
@@ -325,16 +330,17 @@ function applyScenarioVehicleDamage(s,v,impact){
   return result;
 }
 function fireScenarioVehicle(s,v,target,shot){
+  if(!canSpawnProjectile(s))return;
   const origin={x:shot.x??v.x+Math.cos(shot.angle??v.turretAngle)*(v.hullLength/2+14),y:shot.y??v.y+Math.sin(shot.angle??v.turretAngle)*(v.hullLength/2+14)};
   const angle=shot.angle??v.turretAngle,utility=['SMOKE','FLARE'].includes(shot.ammoType);
   // A barrel poking through a wall cannot create a projectile on its far side.
   let obstruction=Infinity;
-  for(const wall of getSolidWalls(s.world))obstruction=Math.min(obstruction,segmentRectEntry(v,origin,wall));
+  for(const wall of wallCandidatesForSegment(s.world,v,origin))obstruction=Math.min(obstruction,segmentRectEntry(v,origin,wall));
   if(Number.isFinite(obstruction)){origin.x=v.x+(origin.x-v.x)*Math.max(0,obstruction-.001);origin.y=v.y+(origin.y-v.y)*Math.max(0,obstruction-.001);}
   const range=utility?Math.min(shot.range,Math.max(30,distance(origin,target))):shot.range;
   s.bullets.push({id:++s.nextId,...shot,...origin,px:origin.x,py:origin.y,angle,
     vx:Math.cos(angle)*shot.speed,vy:Math.sin(angle)*shot.speed,ttl:range/shot.speed,rangeRemaining:range,
-    faction:v.faction,team:'ally',owner:v.id,sourceActorId:shot.actorId,originX:origin.x,originY:origin.y,firedAt:s.time,speedMps:shot.speed/4});
+    faction:v.faction,team:'ally',owner:v.id,sourceActorId:shot.actorId,originX:origin.x,originY:origin.y,travelled:0,firedAt:s.time,speedMps:shot.speed/WORLD_UNITS_PER_METRE});
   effect(s,'muzzle',origin,.15,{angle,actorId:v.id,faction:v.faction,weapon:'tank-cannon'});
   sound(s,'shot',v,{weapon:'tank-cannon',ammoType:shot.ammoType,angle,sourceActorId:shot.actorId});
 }
@@ -346,31 +352,37 @@ function detonateVehicleUtility(s,b){
   }
 }
 function updateProjectiles(s,dt){
-  for(const b of s.bullets){const old={x:b.x,y:b.y},end={x:b.x+b.vx*Math.min(dt,b.ttl),y:b.y+b.vy*Math.min(dt,b.ttl)};let t=Infinity,target=null,wall=null,hull=null;
-    for(const w of getSolidWalls(s.world)){const q=segmentRectEntry(old,end,w);if(q<t){t=q;wall=w;target=null;hull=null;}}
+  const soldiers=fighters(s),targets=[...soldiers,...s.civilians];
+  for(const b of s.bullets){
+    const travelTime=projectileStepTime(b,dt);if(travelTime<=0){b.ttl=0;continue;}
+    const distanceBefore=projectileDistance(b),old={x:b.x,y:b.y},end={x:b.x+b.vx*travelTime,y:b.y+b.vy*travelTime};let t=Infinity,target=null,wall=null,hull=null;
+    for(const w of wallCandidatesForSegment(s.world,old,end)){const q=segmentRectEntry(old,end,w);if(q<t){t=q;wall=w;target=null;hull=null;}}
     for(const v of s.vehicles){if(v.id===b.owner||v.wreck&&v.collidable===false||segmentVehicleEntry(v,old,old)===0)continue;const q=segmentVehicleEntry(v,old,end);if(q<t){t=q;hull=v;wall=null;target=null;}}
-    for(const a of actors(s)){if(['SMOKE','FLARE'].includes(b.ammoType)||!a.alive||a.active===false||a.id===b.owner||a.vehicleId!=null||a.faction===b.faction&&!s.scenarioConfig.friendlyFire)continue;const q=circleEntry(old,end,a,a.radius+2);if(q<t){t=q;target=a;wall=null;hull=null;}}
-    b.px=b.x;b.py=b.y;b.x=Number.isFinite(t)?old.x+(end.x-old.x)*t:end.x;b.y=Number.isFinite(t)?old.y+(end.y-old.y)*t:end.y;b.ttl-=dt;b.rangeRemaining-=distance(old,b);
-    if(s.scenarioConfig.suppression&&!b.blastRadius)for(const a of fighters(s)){if(!standing(a)||a.faction===b.faction||a===target||a.vehicleId!=null||!Number.isFinite(circleEntry(old,b,a,38)))continue;
+    for(const a of targets){if(['SMOKE','FLARE'].includes(b.ammoType)||!a.alive||a.active===false||a.id===b.owner||a.vehicleId!=null||a.faction===b.faction&&!s.scenarioConfig.friendlyFire)continue;const q=circleEntry(old,end,a,a.radius+2);if(q<t){t=q;target=a;wall=null;hull=null;}}
+    b.px=b.x;b.py=b.y;b.x=Number.isFinite(t)?old.x+(end.x-old.x)*t:end.x;b.y=Number.isFinite(t)?old.y+(end.y-old.y)*t:end.y;
+    const travelled=distance(old,b);b.travelled=distanceBefore+travelled;b.ttl-=dt;
+    if(Number.isFinite(b.rangeRemaining))b.rangeRemaining=Math.max(0,b.rangeRemaining-travelled);
+    if(b.rangeRemaining<=1e-7)b.ttl=0;
+    if(s.scenarioConfig.suppression&&!b.blastRadius)for(const a of soldiers){if(!standing(a)||a.faction===b.faction||a===target||a.vehicleId!=null||!Number.isFinite(circleEntry(old,b,a,38)))continue;
       const dx=b.x-old.x,dy=b.y-old.y,len=dx*dx+dy*dy,f=len?clamp(((a.x-old.x)*dx+(a.y-old.y)*dy)/len,0,1):0,near={x:old.x+dx*f,y:old.y+dy*f};
-      if(los(s,near,a))a.suppression=clamp(a.suppression+(b.weapon==='support'?.22:.12),0,1);
+      if(los(s,near,a)&&firstProjectilePass(b,a.id))a.suppression=clamp(a.suppression+(b.weapon==='support'?.22:.12),0,1);
     }
-    if(Number.isFinite(t)||b.ammoType&&(b.ttl<=0||b.rangeRemaining<=0)){b.ttl=0;const source=fighters(s).find(a=>a.id===(b.sourceActorId??b.owner))||{id:b.owner,faction:b.faction,x:old.x,y:old.y};
+    if(Number.isFinite(t)||b.ammoType&&(b.ttl<=0||b.rangeRemaining<=0)){b.ttl=0;const source=soldiers.find(a=>a.id===(b.sourceActorId??b.owner))||{id:b.owner,faction:b.faction,x:old.x,y:old.y},impact=projectileImpact(b);
       if(['SMOKE','FLARE'].includes(b.ammoType)){detonateVehicleUtility(s,b);continue;}
       // The direct penetration already injures these occupants. If it also
       // opens the hatches, the same shell must not count a second hit on them.
       // Later ammunition cookoffs remain independent explosions.
       const directOccupants=hull?new Set(Object.values(hull.crew||{}).filter(id=>id!=null)):null;
-      if(hull&&(s.scenarioConfig.friendlyFire||hull.faction!==b.faction))applyScenarioVehicleDamage(s,hull,{damage:b.weapon==='rocket'?240:b.damage,weapon:b.weapon,
+      if(hull&&(s.scenarioConfig.friendlyFire||hull.faction!==b.faction))applyScenarioVehicleDamage(s,hull,{damage:b.weapon==='rocket'?240:impact.damage,weapon:b.weapon,
         kind:b.weapon==='rocket'?'rocket':b.blastRadius?'cannon':'bullet',x:b.x,y:b.y,direct:true,angle:Math.atan2(b.vy,b.vx),
-        ammoType:b.ammoType,caliber:b.caliber,penetration:b.penetration,sourceId:b.sourceActorId??b.owner,sourceTeam:b.faction});
+        ammoType:b.ammoType,caliber:b.caliber,penetration:impact.penetration,sourceId:b.sourceActorId??b.owner,sourceTeam:b.faction});
       if(b.blastRadius)blast(s,b,{radius:b.blastRadius,damage:b.damage,weapon:b.weapon,faction:b.faction,owner:b.owner,excludeVehicleId:hull?.id,excludeActorIds:directOccupants,
-        ammoType:b.ammoType,caliber:b.caliber,penetration:b.penetration,structuralDamage:b.structuralDamage,wallId:wall?.id});
-      else if(target)hit(s,target,b.damage,source);
+        ammoType:b.ammoType,caliber:b.caliber,penetration:impact.penetration,structuralDamage:b.structuralDamage,wallId:wall?.id});
+      else if(target)hit(s,target,impact.damage,source);
       else if(wall)effect(s,'impact',b,.16,{material:wall.material||'concrete',faction:b.faction});
     }
   }
-  s.bullets=s.bullets.filter(b=>b.ttl>0&&b.rangeRemaining>0).slice(-400);
+  s.bullets=s.bullets.filter(b=>b.ttl>0&&(!Number.isFinite(b.rangeRemaining)||b.rangeRemaining>0)&&b.x>=0&&b.y>=0&&b.x<=s.world.width&&b.y<=s.world.height);
   for(const g of s.grenades){g.px=g.x;g.py=g.y;g.progress=Math.min(1,g.progress+dt/g.duration);g.x=g.startX+(g.targetX-g.startX)*g.progress;g.y=g.startY+(g.targetY-g.startY)*g.progress;g.landed=g.progress>=1;
     if(s.time<g.fuseUntil)continue;g.detonated=true;
     if(g.weapon==='smoke'){s.smokes.push({id:++s.nextId,x:g.x,y:g.y,radius:110,ttl:14,faction:g.faction});sound(s,'smoke',g,{weapon:'smoke'});}
@@ -742,7 +754,7 @@ export function scenarioView(s,faction='blue',actorId=null,{spectator=false}={})
   faction=SCENARIO_TEAMS.includes(faction)?faction:'blue';const own=s.squad.filter(a=>a.faction===faction),selected=own.find(a=>a.id===actorId)||own.find(standing)||own[0];
   const vehicle=selected?.vehicleId==null?null:s.vehicles.find(v=>v.id===selected.vehicleId);
   const personalVehicleSight=!spectator&&!!vehicle?.operation&&vehicle.operation.difficulty!=='basic';
-  const visible=p=>spectator||(personalVehicleSight?personalSight(s,selected,p):canSee(s,faction,p)),known=new Set(own.map(a=>a.id));
+  const visible=p=>spectator||(personalVehicleSight?personalSight(s,selected,p):canSee(s,faction,p)),ownedIds=new Set(own.map(a=>a.id)),known=new Set(ownedIds);
   const enemies=fighters(s).filter(a=>a.faction!==faction&&a.active!==false&&visible(a));for(const a of enemies)known.add(a.id);
   const allies=s.allies.filter(a=>a.faction===faction&&a.active!==false&&visible(a));for(const a of allies)known.add(a.id);
   const mapTeam=team=>team===faction?'squad':'enemy';
@@ -752,10 +764,12 @@ export function scenarioView(s,faction='blue',actorId=null,{spectator=false}={})
     world:s.world,grid:s.grid,gridCols:s.gridCols,gridRows:s.gridRows,missionIndex:s.missionIndex,mission:s.mission,difficulty:'standard',role:selected?.commander?'leader':'member',playerId:selected?.id,
     squad:own.map(a=>publicActor(a,'squad',s)),allies:allies.map(a=>publicActor(a,'allied',s)),enemies:enemies.map(a=>publicActor(a,'enemy')),civilians:s.civilians.filter(visible).map(a=>publicActor(a,'civilian')),survivors:[],
     vehicles:s.vehicles.filter(v=>v.faction===faction||visible(v)).map(v=>({...publicVehicleView(v),team:v.faction===faction?'ally':'enemy',visible:true})),
-    bullets:s.bullets.filter(b=>b.faction===faction||visible(b)).map(b=>{const out=eventView(b);if(b.faction!==faction){delete out.originX;delete out.originY;delete out.owner;}return out;}),
+    bullets:s.bullets.filter(b=>b.faction===faction||visible(b)).map(b=>eventView(publicProjectileView(b,{owned:b.faction===faction,visible:true,knownSourceIds:known}))),
     grenades:s.grenades.filter(b=>b.faction===faction||visible(b)).map(b=>{const out=eventView(b);if(b.faction!==faction){delete out.startX;delete out.startY;delete out.targetX;delete out.targetY;delete out.owner;}return out;}),effects:s.effects.filter(visible).map(eventView),smokes:s.smokes.filter(visible).map(eventView),
     bodies:s.bodies.filter(visible).map(b=>({...eventView(b),seen:true})),bloodstains:s.bloodstains.filter(visible).map(b=>({...b,seen:true})),
-    soundEvents:s.soundEvents.flatMap(e=>{if(e.faction===faction||visible(e))return[eventView(e)];if(['shot','explosion','grenade_launch','grenade_throw','smoke','vehicle_engine','tank_damage'].includes(e.type)&&(personalVehicleSight?[selected]:own).some(a=>standing(a)&&distance(a,e)<850))return[{id:e.id,type:e.type,time:e.time,sourceTime:e.sourceTime,x:Math.round(e.x/160)*160,y:Math.round(e.y/160)*160,team:'enemy',weapon:e.weapon,...(e.type==='tank_damage'?{tankEventType:e.tankEventType,tankEventId:`heard:${e.id}`}:{ }),coarse:true}];return[];}),
+    soundEvents:s.soundEvents.flatMap(e=>{const owned=ownedIds.has(e.actorId)||ownedIds.has(e.sourceActorId),seen=visible(e);
+      if(!owned&&!seen&&!(personalVehicleSight?[selected]:own).some(a=>standing(a)&&distance(a,e)<850))return[];
+      const out=publicCombatSoundView(e,{owned,visible:seen,knownSourceIds:known,ownedIds});return out?[eventView(out)]:[];}),
     destruction,radio:s.radio.filter(r=>r.faction==null||r.faction===faction).map(({faction,...r})=>({...r})),pings:s.pings.filter(p=>p.faction===faction).map(({faction,...p})=>({...p})),
     objective:objectiveView(s,faction),stageIndex:0,stageCount:1,progress:0,phaseTime:s.time,stages:[],stats:clone(s.teams[faction].stats),order:clone(s.teams[faction].order),leaderOrder:scenarioGoal(s.scenarioConfig.gameType,faction),
     squadRoles:normalizeSquadRoles(s.scenarioConfig.loadouts?.[faction]),humanIds:s.humanIds.filter(id=>own.some(a=>a.id===id)),coop:true,

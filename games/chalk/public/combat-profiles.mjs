@@ -3,36 +3,38 @@ export const WORLD_UNITS_PER_METRE = 8;
 
 const freeze = value => Object.freeze(value);
 export const BALLISTIC_PROFILES = freeze({
-  rifle: freeze({ speedMps: 800, range: 600 }),
-  support: freeze({ speedMps: 800, range: 600 }),
-  hostile: freeze({ speedMps: 700, range: 600 }),
-  hostile_support: freeze({ speedMps: 750, range: 600 }),
-  sniper: freeze({ speedMps: 850, range: 1120 }),
+  rifle: freeze({ speedMps: 800, range: 1800, effectiveRange: 600, minDamageScale: .45 }),
+  support: freeze({ speedMps: 800, range: 1800, effectiveRange: 600, minDamageScale: .45 }),
+  hostile: freeze({ speedMps: 700, range: 1800, effectiveRange: 600, minDamageScale: .45 }),
+  hostile_support: freeze({ speedMps: 750, range: 1800, effectiveRange: 600, minDamageScale: .45 }),
+  compact: freeze({ speedMps: 800, range: 1200, effectiveRange: 360, minDamageScale: .28 }),
+  assault: freeze({ speedMps: 800, range: 1500, effectiveRange: 460, minDamageScale: .38 }),
+  pistol: freeze({ speedMps: 175, range: 780, effectiveRange: 285, minDamageScale: .25 }),
+  sniper: freeze({ speedMps: 850, range: 2400, effectiveRange: 1600, minDamageScale: .72 }),
   rocket: freeze({ speedMps: 90, range: 760 }),
   'tank-cannon': freeze({ speedMps: 1150 / WORLD_UNITS_PER_METRE, range: 1100 }),
-  'vehicle-mg': freeze({ speedMps: 900 / WORLD_UNITS_PER_METRE, range: 850 }),
+  'vehicle-mg': freeze({ speedMps: 900 / WORLD_UNITS_PER_METRE, range: 1800, effectiveRange: 850, minDamageScale: .5 }),
 });
-// Keep the original hostile projectile/safe-staging reach. Only the playable
-// squad's long rifle receives the extended range; weapon identity and speed
-// remain shared with its existing sound and impact presentation.
-const squadSniperBallistics = freeze({ ...BALLISTIC_PROFILES.sniper, range: 2400 });
+// Both sides use the same physical flight limits; perception and fire discipline
+// retain their own ranges in role profiles.
 export function ballisticProfile(weapon, team) {
-  if (weapon === 'sniper' && team === 'squad') return squadSniperBallistics;
   return BALLISTIC_PROFILES[weapon] || BALLISTIC_PROFILES.rifle;
 }
 
+// Staging buffers protect initial placement from hostile acquisition without
+// coupling authored squad counts to a projectile's maximum stray-shot reach.
 export const ENEMY_ROLES = freeze({
   rifleman: freeze({ kind:'rifleman', name:'Armed fighter', weapon:'hostile', cost:1, speed:57, advanceSpeed:49,
-    range:450, nightRange:370, stop:270, magazine:30, reserve:300, reload:2.2,
+    range:450, nightRange:370, stagingRange:600, stop:270, magazine:30, reserve:300, reload:2.2,
     burst:4, interval:.13, recovery:[1.35,1.95], spread:[.1,.17], suppression:.1 }),
   gunner: freeze({ kind:'gunner', name:'Support gunner', weapon:'hostile_support', cost:3, speed:42, advanceSpeed:35,
-    range:460, nightRange:380, stop:330, magazine:60, reserve:180, reload:4.4,
+    range:460, nightRange:380, stagingRange:600, stop:330, magazine:60, reserve:180, reload:4.4,
     burst:12, interval:.1, recovery:[1.65,2.35], spread:[.15,.22], suppression:.16, braceDuration:.8 }),
   flanker: freeze({ kind:'flanker', name:'Mobile fighter', weapon:'hostile', cost:1, speed:70, advanceSpeed:60,
-    range:390, nightRange:340, stop:225, magazine:30, reserve:180, reload:2.4,
+    range:390, nightRange:340, stagingRange:600, stop:225, magazine:30, reserve:180, reload:2.4,
     burst:3, interval:.14, recovery:[1.5,2.1], spread:[.11,.17], suppression:.1, flankInterval:3.5, memorySeconds:6 }),
   sniper: freeze({ kind:'sniper', name:'Sniper', weapon:'sniper', cost:3, speed:35, advanceSpeed:35,
-    range:760, nightRange:520, stop:410, magazine:5, reserve:25, reload:3,
+    range:760, nightRange:520, stagingRange:1120, stop:410, magazine:5, reserve:25, reload:3,
     burst:1, interval:3.4, recovery:[3.4,4.2], spread:[.012,.012], suppression:.1, braceDuration:1.55 }),
 });
 export function enemyProfile(actorOrKind) {

@@ -2,6 +2,7 @@
 // primitives let the scenario and campaign use the same finite machine state.
 import { getVehicleProfile, VEHICLE_AMMO_TYPES, VEHICLE_DIFFICULTIES } from './vehicle-profiles.mjs';
 import { tankCapabilities } from './tank-damage.mjs';
+import { canSpawnProjectile } from './projectile-ballistics.mjs';
 
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
@@ -232,17 +233,19 @@ export function vehicleDriveStep(vehicle, dt, { throttle = 0, steer = 0, brake =
 
 export function takeVehicleShot(state, vehicle, { actorId } = {}) {
   const o = vehicle?.operation, p = getVehicleProfile(vehicle), caps = tankCapabilities(vehicle);
-  if (!o || !p || !alive(vehicle) || !caps.canFireCannon || o.loadRemaining > 0 || !o.chamberedAmmo ||
+  if (!o || !p || !alive(vehicle) || !caps.canFireCannon || !canSpawnProjectile(state) || o.loadRemaining > 0 || !o.chamberedAmmo ||
       finite(vehicle.tankDamage?.components?.turret, 100) <= 0) return null;
   const type = o.chamberedAmmo; o.chamberedAmmo = null; o.manualEmpty = false;
   vehicle.shotAt = finite(state.time); vehicle.lastWeapon = 'tank-cannon'; event(state, vehicle, 'shot'); syncVehicleAmmo(vehicle);
-  const utility = type === 'SMOKE' || type === 'FLARE';
+  const utility = type === 'SMOKE' || type === 'FLARE', range = type === 'SMOKE' ? 850 : utility ? p.range : 3000;
   return { weapon: 'tank-cannon', ammoType: type, caliber: p.caliber, profileId: p.id,
     penetration: type === 'AP' ? p.penetration : type === 'HE' ? p.caliber * .48 : 0,
     damage: utility ? 0 : type === 'AP' ? p.apDamage : p.heDamage,
     blastRadius: utility ? 0 : type === 'AP' ? 28 : p.blastRadius,
     structuralDamage: utility ? 0 : type === 'AP' ? p.structuralDamage * .42 : p.structuralDamage,
-    speed: utility ? 720 : 1150, range: type === 'SMOKE' ? 850 : p.range,
+    speed: utility ? 720 : 1150, range, maxRange: range, travelled: 0,
+    damageFalloffStart: range, minDamageScale: 1,
+    ...(type === 'AP' ? { penetrationFalloffStart: p.range, minPenetrationScale: .72 } : {}),
     flareRadius: p.flareRadius || 0, flareSeconds: p.flareSeconds || 0,
     ...(actorId != null ? { actorId } : {}) };
 }

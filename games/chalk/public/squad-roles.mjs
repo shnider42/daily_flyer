@@ -12,7 +12,9 @@ const base = {
   observationMode: null, observeMoveScale: .24, observeRange: 900,
   observeNightRange: 650, observeHalfAngle: .55,
 };
-const profile = values => Object.freeze({ ...base, ...values });
+// Engagement reach is independent of the projectile's physical flight limit.
+const profile = values => Object.freeze({ ...base, ...values,
+  engagementRange: values.engagementRange ?? values.range ?? base.range });
 export const SQUAD_ROLES = Object.freeze({
   rifleman: profile({ id: 'rifleman', label: 'Rifleman', shortLabel: 'RIFLE',
     description: 'A balanced carbine loadout with extra ammunition and smoke.',
