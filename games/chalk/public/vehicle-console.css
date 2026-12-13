@@ -34,10 +34,10 @@
 .vehicle-compass .vehicle-quick-ping{display:none;width:100%;margin-top:5px}
 .in-menu .vehicle-compass,.map-open .vehicle-compass,.scenario-spectating .vehicle-compass,.gear-open .vehicle-compass,.orders-open .vehicle-compass{display:none!important}
 /* Use the resolved touch layout so bearings never cover the dock, sticks or assist. */
-.touch{--vehicle-compass-bottom:max(var(--tray-bottom,296px),calc(var(--assist-bottom,196px) + 52px));--vehicle-compass-clearance:126px}
+.touch{--vehicle-compass-bottom:max(var(--tray-bottom,296px),calc(var(--assist-bottom,196px) + 52px));--vehicle-compass-clearance:134px}
 .touch .vehicle-compass{left:calc(var(--tray-left,12px) + var(--tray-width,351px)/2);bottom:var(--vehicle-compass-bottom);width:min(210px,var(--tray-width,351px));max-width:calc(100% - 24px);padding:5px 5px 4px}
-.touch:has(#vehicleCompass:not([hidden])) .context-hint,.touch:has(#vehicleCompass:not([hidden])) .toast{bottom:calc(var(--vehicle-compass-bottom) + var(--vehicle-compass-clearance))}
-.touch .vehicle-compass header strong{font-size:12px}.touch .vehicle-compass header span{font-size:10px}
+.touch:not(.gear-open):not(.orders-open):has(#vehicleCompass:not([hidden])) .context-hint,.touch:not(.gear-open):not(.orders-open):has(#vehicleCompass:not([hidden])) .toast{bottom:calc(var(--vehicle-compass-bottom) + var(--vehicle-compass-clearance))}
+.touch .vehicle-compass header strong{font-size:12px}.touch .vehicle-compass header span{font-size:10px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .touch .vehicle-bearing-detail{font-size:9px;overflow:hidden}.touch .vehicle-bearing-tape{height:22px}
 .touch .vehicle-quick-controls{display:flex}.touch .vehicle-compass .vehicle-quick-ping{display:block}
 .touch .crew-ammo-choices button{width:auto;min-width:0;min-height:48px;display:flex}
@@ -49,5 +49,5 @@
 .vehicle-roster-card{padding:10px 11px;border:1px solid #74836a69;border-left:3px solid #8eafc0;background:#14231b9c;border-radius:3px}
 .vehicle-roster-card[data-team=red]{border-left-color:#c0937b}.vehicle-roster-card h4{margin:0 0 5px;font-size:13px;color:#e3e8d4}
 .vehicle-roster-card p{margin:3px 0;font:12px/1.45 Arial,sans-serif;color:#b6c8aa}.vehicle-roster-card p:last-child{color:#c9b9a5}
-@media(max-width:480px){.scenario-vehicle-roster .vehicle-roster-list{grid-template-columns:1fr}.touch .vehicle-compass header{gap:3px}.touch .vehicle-compass header span{max-width:70px}.touch .vehicle-bearing-detail{font-size:8px}}
-@media(orientation:landscape) and (max-height:600px){.touch{--vehicle-compass-clearance:108px}.touch .vehicle-bearing-tape{height:17px}.touch .vehicle-bearing-detail{display:none}.touch .vehicle-compass header{font-size:10px}}
+@media(max-width:480px){.scenario-vehicle-roster .vehicle-roster-list{grid-template-columns:1fr}.touch .vehicle-compass header{gap:3px}.touch .vehicle-bearing-detail{font-size:8px}}
+@media(orientation:landscape) and (max-height:600px){.touch{--vehicle-compass-clearance:108px}.touch .vehicle-bearing-tape{height:17px}.touch .vehicle-bearing-detail{display:none}.touch .vehicle-compass header{font-size:10px}.touch:not(.gear-open):not(.orders-open):has(#vehicleCompass:not([hidden])) .context-hint{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}}
