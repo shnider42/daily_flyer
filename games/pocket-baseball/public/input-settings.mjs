@@ -5,6 +5,7 @@ export const INPUT_ACTIONS = freeze([
   {id:'primary',label:'Swing / pitch / throw / advance',group:'At the plate & on the mound',contexts:['bat','pitch','running','fielding','result'],keys:['Space']},
   {id:'power',label:'Power swing',group:'At the plate & on the mound',contexts:['bat'],keys:['ShiftLeft','ShiftRight']},
   {id:'bunt',label:'Bunt',group:'At the plate & on the mound',contexts:['bat'],keys:['KeyF']},
+  {id:'callTime',label:'Call time (6 / 9 innings)',group:'At the plate & on the mound',contexts:['bat'],keys:['KeyT']},
   {id:'pitchout',label:'Pitchout',group:'At the plate & on the mound',contexts:['pitch'],keys:['KeyO']},
   ...['up','down','left','right'].map((direction,i)=>({id:`aim${direction[0].toUpperCase()}${direction.slice(1)}`,label:`Aim ${direction}`,group:'Aim',contexts:['bat','pitch'],keys:[['KeyW','KeyS','KeyA','KeyD'][i],`Arrow${direction[0].toUpperCase()}${direction.slice(1)}`]})),
   ...[1,2,3,4,5].map(slot=>({id:`slot${slot}`,label:slot<5?`Pitch ${slot} / ${['first','second','third','home'][slot-1]} base`:'Pitch 5',group:'Pitches & bases',contexts:slot<5?['pitch','running','fielding']:['pitch'],keys:[`Digit${slot}`]})),
@@ -62,6 +63,13 @@ export function normalizeBindings(saved){
     if(!Array.isArray(values)||!values.length||values.length>2)continue;
     const keys=[...new Set(values)];
     if(keys.every(code=>isBindableCode(code,action.id))){result[action.id]=keys;if(keys.join('|')!==action.keys.join('|'))custom.add(action.id);}
+  }
+  // An older saved layout may already use T. Give the new action a free key
+  // instead of silently discarding a player's existing batting controls.
+  if(!Object.hasOwn(saved,'callTime')){
+    const candidates=['KeyT','KeyY','KeyU','KeyJ',...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter=>`Key${letter}`)];
+    const free=candidates.find(code=>!bindingConflict(result,'callTime',code));
+    if(free)result.callTime=[free];
   }
   // Load the whole saved mapping first: a key may legitimately have moved away
   // from another action. Resolve only actual conflicts in the final mapping.

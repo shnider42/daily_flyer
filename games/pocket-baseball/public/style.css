@@ -1122,3 +1122,30 @@ dialog{background:var(--ink-deep);color:var(--cream);border:1px solid rgba(238,2
   #app.desktop-mode .status-tip{bottom:calc(var(--desktop-edge) + 150px)}
   #app.desktop-mode .preplay-controls{bottom:calc(var(--desktop-edge) + 100px)}
 }
+
+/* The longer games explain the short dead-ball interval at the player's name. */
+.cadence-note{font-size:12px;line-height:1.45;color:#d9d7bd;margin:9px 0 12px}
+.cadence-status{display:block;margin-top:8px;padding:8px 10px;background:rgba(12,31,27,.84);border-left:2px solid var(--gold);text-align:left;white-space:normal}
+#app .role-banner .cadence-status>b{display:block;font-size:12px;line-height:1.35;letter-spacing:.6px;color:#ebcc8c;white-space:normal}
+#app .role-banner .cadence-status>small{display:block;font-size:12px;line-height:1.4;color:#e0e5d5;margin:3px 0 0}
+.cadence-status>i{display:block;height:2px;background:rgba(238,232,216,.2);margin-top:7px;overflow:hidden}
+#cadence-progress{display:block;width:100%;height:100%;background:var(--gold);transform:scaleX(0);transform-origin:left center}
+.call-time-button{width:68px;height:52px;min-height:44px;margin:0;border-radius:4px;border:1px solid #dfc58e;background:rgba(19,41,35,.9);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;padding:5px;pointer-events:auto}
+.call-time-button b{font-size:10px;letter-spacing:.3px;color:#f0d69d}
+.call-time-button small{font-size:10px;color:var(--muted)}
+.result-card .auto-continue-note{font-size:12px;line-height:1.4;color:#ebcc8c;margin:10px 0}
+@media(max-width:700px),(max-height:530px) and (orientation:landscape){
+  #app .call-time-button{width:58px;height:52px;min-height:44px;padding:4px}
+  #app .role-banner .cadence-status{margin-top:6px;padding:6px 8px;max-width:270px}
+  #app .role-banner .cadence-status>b{font-size:11px;letter-spacing:.4px}
+  #app .role-banner .cadence-status>small{font-size:11px;line-height:1.35}
+  .cadence-note{font-size:11px;margin:7px 0 9px}
+}
+@media(min-width:901px) and (min-height:531px){
+  #app.desktop-mode .cadence-note{font-size:var(--desktop-small);line-height:1.45}
+  #app.desktop-mode .call-time-button{width:90px;height:58px;min-height:58px;padding:8px 5px;gap:5px}
+  #app.desktop-mode .call-time-button b{font-size:13px}
+  #app.desktop-mode .call-time-button small{font-size:11px}
+  #app.desktop-mode .role-banner .cadence-status>b{font-size:14px}
+  #app.desktop-mode .role-banner .cadence-status>small{font-size:13px}
+}

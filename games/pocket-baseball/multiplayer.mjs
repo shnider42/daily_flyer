@@ -4,10 +4,10 @@ import { BaseballGame, PITCHERS, DEFENSIVE_ALIGNMENTS, resolveParkId, resolveTea
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const GAME_INPUTS = new Set(['pitch', 'swing', 'throw', 'run', 'lead', 'steal', 'pickoff', 'defense', 'changePitcher', 'chargeMound', 'fight']);
-const BAT_INPUTS = new Set(['swing', 'run', 'lead', 'steal']);
+const GAME_INPUTS = new Set(['pitch', 'swing', 'throw', 'run', 'lead', 'steal', 'pickoff', 'defense', 'changePitcher', 'chargeMound', 'fight', 'callTime']);
+const BAT_INPUTS = new Set(['swing', 'run', 'lead', 'steal', 'callTime']);
 const MAX_REWIND = .2;
-export const phaseKey = state => `${state.phase}:${state.phaseStartedAt}:${state.inning}:${state.half}:${state.nextPitchId}`;
+export const phaseKey = state => `${state.phase}:${state.phaseStartedAt}:${state.inning}:${state.half}:${state.nextPitchId}:${state.cadence?.kind || ''}`;
 export const commandPitchId = state => state.phase === 'ready' ? state.nextPitchId : (state.pitch?.id ?? state.nextPitchId);
 
 export class RoomError extends Error {
@@ -237,6 +237,7 @@ export class RoomHub {
     if (!GAME_INPUTS.has(input.type)) fail(400, 'Unknown baseball input.', 'bad_input');
     if (BAT_INPUTS.has(input.type) ? player.side !== s.battingSide : player.side === s.battingSide) fail(403, 'That action belongs to your opponent.', 'wrong_side');
     if (!Number.isInteger(input.pitchId) || input.pitchId !== commandPitchId(s)) fail(409, 'That input belongs to a different pitch.', 'stale_pitch');
+    if (game.longCadence && ['pitch', 'callTime', 'pickoff', 'lead', 'steal'].includes(input.type) && s.phase === 'ready' && envelope.phaseKey !== phaseKey(s)) fail(409, 'The batter reset while that input was in transit. Wait for the new set.', 'stale_phase');
     const clean = { type: input.type, side: player.side, pitchId: input.pitchId };
     if (input.type === 'pitch') {
       if (typeof input.pitchType !== 'string' || !Number.isFinite(input.quality)) fail(400, 'Choose a pitch and release the meter.', 'bad_pitch');
@@ -289,7 +290,13 @@ export class RoomHub {
         } else if (now - player.lastChallengeAt >= 1500) this._challenge(room, player);
       }
       const status = this.status(room);
-      if (status === 'playing') room.game.update(Math.max(0, Math.min(dt, .25)));
+      if (status === 'playing') {
+        const previousPhase = phaseKey(room.game.state);
+        room.game.update(Math.max(0, Math.min(dt, .25)));
+        // A count-only result can continue without the two-player NEXT
+        // handshake. A pending ready click must not leak into a later play.
+        if (previousPhase !== phaseKey(room.game.state)) room.players.forEach(player => { if (player) player.ready = false; });
+      }
       if (now - room.lastBroadcastAt >= (status === 'playing' ? 50 : 1000)) this.broadcast(room);
     }
     this.prune();

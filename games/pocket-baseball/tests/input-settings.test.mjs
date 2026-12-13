@@ -15,6 +15,17 @@ test('default bindings keep context-dependent baseball and showdown commands dis
   assert.equal(actionForKey(b,'KeyS','bat'),'aimDown');assert.equal(actionForKey(b,'KeyS','fight'),'guard');
   assert.equal(actionForKey(b,'Digit4','fielding'),'slot4');assert.equal(actionForKey(b,'Digit5','running'),null);
   assert.equal(actionForKey(b,'Escape','fight'),'pause');assert.equal(actionForKey(b,'KeyV','running'),'slide');
+  assert.equal(actionForKey(b,'KeyT','bat'),'callTime');assert.equal(actionForKey(b,'KeyT','pitch'),null);
+});
+test('adding Time preserves older saved batting bindings that already use T',()=>{
+  const legacy={...normalizeBindings(),bunt:['KeyT']};delete legacy.callTime;
+  const migrated=normalizeBindings(legacy);
+  assert.equal(actionForKey(migrated,'KeyT','bat'),'bunt');
+  assert.equal(actionForKey(migrated,migrated.callTime[0],'bat'),'callTime');
+  assert.deepEqual(normalizeBindings(migrated),migrated,'new Time mapping survives the next reload');
+  const remapped=rebindAction(migrated,'callTime','KeyG');
+  assert.equal(remapped.ok,true);assert.equal(actionForKey(remapped.bindings,'KeyG','bat'),'callTime');
+  assert.equal(rebindAction(migrated,'callTime','Space').ok,false,'Time cannot also swing');
 });
 test('rebinding rejects simultaneous conflicts and preserves separate contexts',()=>{
   const b=normalizeBindings(),before=JSON.stringify(b);

@@ -1,17 +1,18 @@
-import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.14.0';
-import { samplePlayerMotion, playerAppearance, playerJerseyName, playerTorsoRings, playerTorsoRadius, presentationBatter, presentationHand, presentationBrawl, brawlCamera, outfieldSeatPosition, releaseHandBlend } from './renderer.mjs?v=0.14.0';
-import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.14.0';
-import { getPitcher, getRoster, playerUniformName } from './rosters.mjs?v=0.14.0';
-import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.14.0';
-import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.14.0';
-import { getParkScenery } from './park-scenery.mjs?v=0.14.0';
-import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.14.0';
-import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.14.0';
-import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.14.0';
+import { BASES, STRIKE_ZONE, AIM_AREA, PITCH_AIM_AREA, inStrikeZone } from './engine.mjs?v=0.15.0';
+import { samplePlayerMotion, playerAppearance, playerJerseyName, playerTorsoRings, playerTorsoRadius, playerTorsoCenter, playerTorsoSurface, presentationBatter, presentationHand, presentationBrawl, presentationBallReturn, pitcherGroundOffset, brawlCamera, outfieldSeatPosition, releaseHandBlend } from './renderer.mjs?v=0.15.0';
+import { getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.15.0';
+import { getPitcher, getRoster, playerUniformName } from './rosters.mjs?v=0.15.0';
+import { getExteriorProps, getLegacyExteriorProps, getOutfieldStandSurfaces } from './exterior-props.mjs?v=0.15.0';
+import { broadcastShot, broadcastRevision, presentationCelebration, scoreboardRevision } from './broadcast.mjs?v=0.15.0';
+import { getParkScenery } from './park-scenery.mjs?v=0.15.0';
+import { normalizeGraphicsQuality, normalizeRunnerOpacity } from './graphics-settings.mjs?v=0.15.0';
+import { sheaSpectator, sheaOverview } from './stadium-bowl.mjs?v=0.15.0';
+import { presentationRunner, tagReplayShot, fieldCues, possessionFielder } from './play-presentation.mjs?v=0.15.0';
 
 // Perspective software renderer. Geometry uses the same metres and boundaries
 // as the simulation; only presentation is simplified when WebGL is unavailable.
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 const mix = (a,b,t) => a+(b-a)*t;
 const vec = (x=0,y=0,z=0) => ({x,y,z});
 const sub = (a,b) => vec(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -97,10 +98,10 @@ export class CompatibilityRenderer {
     const skin=[[0,-3]];for(let i=0;i<=48;i++){const a=-Math.PI/4+i/48*Math.PI/2;skin.push([Math.sin(a)*42.5,Math.cos(a)*42.5]);}
     this.ground(skin,'#b88861');
     this.ground([[0,6.4],[14.9,21.2],[0,35.8],[-14.9,21.2]],'#417749',.025);
-    this.disc(0,0,4.1,'#bc8c66');this.disc(0,18.44,2.9,'#c1936b');
+    this.disc(0,0,4.1,'#bc8c66');this.disc(0,18.44,2.9,'#c1936b');this.disc(0,18.44,2.7,'#bd8d64',.21);
     for(const p of BASES.slice(1,4)){this.disc(p.x,p.z,2.3,'#bc8d65');this.ground([[p.x-.31,p.z],[p.x,p.z+.31],[p.x+.31,p.z],[p.x,p.z-.31]],'#fff0cc',.08);}
     this.ground([[-.215,.215],[.215,.215],[.215,0],[0,-.215],[-.215,0]],'#fff0d2',.06);
-    this.ground([[-.31,18.36],[.31,18.36],[.31,18.52],[-.31,18.52]],'#fff2d2',.07);
+    this.ground([[-.31,18.36],[.31,18.36],[.31,18.52],[-.31,18.52]],'#fff2d2',.24);
     this.parkLines=[];
     const line=(a,b,color,width=1)=>this.parkLines.push({a,b,color,width});
     for(const sign of[-1,1]){
@@ -457,7 +458,8 @@ export class CompatibilityRenderer {
     return hands;
   }
   person(actor,state,home,role='fielder',facing=0){
-    const c=this.ctx,foot=this.project(actor.x,0,actor.z);if(foot.depth<.15)return;
+    const ground=pitcherGroundOffset(state,role,actor),returning=role==='pitcher'||role==='catcher'?presentationBallReturn(state):null;
+    const c=this.ctx,foot=this.project(actor.x,ground?.228:0,actor.z);if(foot.depth<.15)return;
     const projectedScale=this.focal/Math.max(.2,foot.depth),scale=clamp(projectedScale,0,180);
     // Include the whole animated body/bat, not just the feet, in the cull.
     if(foot.depth>2&&(foot.x+projectedScale*1.8<0||foot.x-projectedScale*1.8>this.width||foot.y+projectedScale*.5<0||foot.y-projectedScale*3.1>this.height))return;
@@ -469,11 +471,11 @@ export class CompatibilityRenderer {
     const rotateY=(v,a)=>vec(v.x*Math.cos(a)+v.z*Math.sin(a),v.y,v.z*Math.cos(a)-v.x*Math.sin(a));
     const rotateZ=(v,a)=>vec(v.x*Math.cos(a)-v.y*Math.sin(a),v.x*Math.sin(a)+v.y*Math.cos(a),v.z);
     const add=(a,b)=>vec(a.x+b.x,a.y+b.y,a.z+b.z);
-    const world=v=>{v=rotateY(v,facing);return vec(actor.x-v.x,v.y,actor.z+v.z);};
+    const world=v=>{v=rotateY(v,facing);return vec(actor.x-v.x,v.y+ground,actor.z+v.z);};
     const body=v=>world(add(rotateX(rotateZ(vec(v.x*appearance.build,v.y*appearance.height,v.z*appearance.build),p.roll||0),p.lean),vec(p.hipX||0,(.93+p.hipY)*appearance.height,p.hipZ||0)));
     const torso=v=>body(rotateY(v,p.twist));
     const toTorso=point=>{
-      let local=rotateY(vec(actor.x-point.x,point.y,point.z-actor.z),-facing);
+      let local=rotateY(vec(actor.x-point.x,point.y-ground,point.z-actor.z),-facing);
       local=rotateZ(rotateX(sub(local,vec(p.hipX||0,(.93+p.hipY)*appearance.height,p.hipZ||0)),-p.lean),-(p.roll||0));
       return rotateY(vec(local.x/appearance.build,local.y/appearance.height,local.z/appearance.build),-p.twist);
     };
@@ -521,9 +523,11 @@ export class CompatibilityRenderer {
       const releaseAge=role==='pitcher'&&state?.pitch?state.time-state.pitch.releaseAt:-100;
       const releaseWeight=name===throwingHand&&releaseAge>-.15&&releaseAge<.14?releaseHandBlend(releaseAge):0;
       const throwing=name===throwingHand&&actor.id===state?.play?.fielder&&state?.play?.stage==='throw'&&state.play.throw?.kind!=='carry'&&state.time-(state.play.throw.startedAt??state.time)<.05;
+      const returnWeight=returning?(role==='pitcher'&&name===gloveHand&&returning.progress>.62?smooth((returning.progress-.62)/.38):role==='catcher'&&name===throwingHand&&returning.progress<.12?1-smooth(returning.progress/.12):0):0;
       const gripWeight=name===(lefty?'right':'left')?p.batTopGripWeight:1;
-      if(role==='batter'&&p.batVisible&&gripWeight>0||taggingHand||releaseWeight>0||throwing){
+      if(role==='batter'&&p.batVisible&&gripWeight>0||taggingHand||releaseWeight>0||throwing||returnWeight>0){
         if(taggingHand)hand=tagTarget;
+        else if(returnWeight>0){const target=toTorso(role==='pitcher'?returning.end:returning.start);hand=vec(mix(hand.x,target.x,returnWeight),mix(hand.y,target.y,returnWeight),mix(hand.z,target.z,returnWeight));}
         else if(releaseWeight>0){
           const current=torso(hand),start=state.pitch.start;
           hand=toTorso({x:mix(current.x,start.x,releaseWeight),y:mix(current.y,start.y,releaseWeight),z:mix(current.z,start.z,releaseWeight)});
@@ -532,10 +536,11 @@ export class CompatibilityRenderer {
         const grip=rotateX(rotateY(rotateZ(vec(0,name===(lefty?'left':'right')?.055:p.batTopGrip,0),p.bat[2]),p.bat[1]),p.bat[0]);
         const target=add(vec(lefty?.015:-.015,p.batHeight,p.batReach),grip);
         hand=vec(mix(hand.x,target.x,gripWeight),mix(hand.y,target.y,gripWeight),mix(hand.z,target.z,gripWeight));
+        if(p.routineHand&&name===(lefty?'right':'left'))hand=vec(mix(hand.x,p.routineHand[0],p.routineHandWeight),mix(hand.y,p.routineHand[1],p.routineHandWeight),mix(hand.z,p.routineHand[2],p.routineHandWeight));
         }
-        const delta=sub(hand,shoulder),distance=clamp(Math.hypot(delta.x,delta.y,delta.z),.04,.572),direction=norm(delta),plane=vec(side,.15,-.25),along=dot(plane,direction),bend=norm(sub(plane,vec(direction.x*along,direction.y*along,direction.z*along))),cos=clamp((.29*.29+distance*distance-.285*.285)/(2*.29*distance),-1,1),sin=Math.sqrt(1-cos*cos);
-        elbow=add(shoulder,vec(.29*(direction.x*cos+bend.x*sin),.29*(direction.y*cos+bend.y*sin),.29*(direction.z*cos+bend.z*sin)));
-        if(taggingHand){const reach=norm(sub(hand,elbow));hand=add(elbow,vec(reach.x*.285,reach.y*.285,reach.z*.285));}
+        const delta=sub(hand,shoulder),length=Math.hypot(delta.x,delta.y,delta.z),stretch=clamp(length/.572,1,1.65),upper=.29*stretch,lower=.285*stretch,distance=clamp(length,.04,.572*stretch),direction=norm(delta),plane=vec(side,.15,-.25),along=dot(plane,direction),bend=norm(sub(plane,vec(direction.x*along,direction.y*along,direction.z*along))),cos=clamp((upper*upper+distance*distance-lower*lower)/(2*upper*distance),-1,1),sin=Math.sqrt(1-cos*cos);
+        elbow=add(shoulder,vec(upper*(direction.x*cos+bend.x*sin),upper*(direction.y*cos+bend.y*sin),upper*(direction.z*cos+bend.z*sin)));
+        if(taggingHand){const reach=norm(sub(hand,elbow));hand=add(elbow,vec(reach.x*lower,reach.y*lower,reach.z*lower));}
       }
       hands[name]=torso(hand);
       elbows[name]=torso(elbow);
@@ -546,9 +551,9 @@ export class CompatibilityRenderer {
       stroke(torso(shoulder),torso(sleeve),jersey,.205*physique.upperArm,.166*physique.upperArm);stroke(torso(sleeve),torso(elbow),sleeveSkin,.115*physique.upperArm,.105*physique.upperArm);stroke(torso(elbow),hands[name],sleeveSkin,.125*physique.forearm,.088*physique.forearm);
       if(!actor.celebration&&(role==='batter'||role==='runner'))stroke(torso(add(hand,vec(0,.025,0))),torso(hand),'#eeeadd',.095,.10);
     }
-    const frontDepth=this.cameraPoint(torso(vec(0,.3,.18*physique.chest))).z,backDepth=this.cameraPoint(torso(vec(0,.3,-.18*physique.chest))).z,faceFront=frontDepth<backDepth,faceZ=(faceFront?.17:-.17)*physique.chest;
+    const frontDepth=this.cameraPoint(torso(vec(0,.3,playerTorsoSurface(physique,0,.3)))).z,backDepth=this.cameraPoint(torso(vec(0,.3,playerTorsoSurface(physique,0,.3,-1)))).z,faceFront=frontDepth<backDepth,faceZ=playerTorsoSurface(physique,0,.3,faceFront?1:-1);
     const rings=playerTorsoRings(physique);
-    const ringPoints=rings.map(([y,r])=>Array.from({length:10},(_,j)=>{const a=j/10*TAU;return torso(vec(Math.cos(a)*r,y,Math.sin(a)*r*.68));}));
+    const ringPoints=rings.map(([y,r])=>Array.from({length:10},(_,j)=>{const a=j/10*TAU;return torso(vec(Math.cos(a)*r,y,Math.sin(a)*r*.67*physique.depth+playerTorsoCenter(physique,y)));}));
     for(let row=0;row<rings.length-1;row++)for(let j=0;j<10;j++){
       const a=j/10*TAU,b=(j+1)/10*TAU,next=(j+1)%10,light=.79+.21*Math.cos((a+b)/2+.7);
       poly([ringPoints[row][j],ringPoints[row][next],ringPoints[row+1][next],ringPoints[row+1][j]],shade(jersey,light));
@@ -571,7 +576,7 @@ export class CompatibilityRenderer {
     }
     const label=this.project(...Object.values(torso(vec(0,.31,faceZ*1.08))));
     if(scale>15&&role!=='umpire'){
-      const uniformInk=appearance.trim||cap,z=faceZ*1.09,front=(x,y)=>(faceFront?1:-1)*(Math.sqrt(Math.max(.001,playerTorsoRadius(physique,y)**2-x*x))*.67+.010);
+      const uniformInk=appearance.trim||cap,z=faceZ*1.09,front=(x,y)=>playerTorsoSurface(physique,x,y,faceFront?1:-1);
       if(appearance.uniformStyle==='pinstripes')for(const x of[-.14,-.075,.075,.14])for(let i=0;i<4;i++){
         const atX=x*physique.waist,a=.10+i*.095,b=a+.095;this.line(torso(vec(atX,a,front(atX,a))),torso(vec(atX,b,front(atX,b))),appearance.pinstripe||cap,Math.max(.6,scale*.005));
       }
@@ -603,7 +608,7 @@ export class CompatibilityRenderer {
       const nose=headWorld(vec(0,-.018,.140)),n=this.project(nose.x,nose.y,nose.z);
       if(headFront&&scale>15){
         c.fillStyle=shade(skin,.96);c.beginPath();c.ellipse(n.x,n.y,.020*scale*appearance.nose,.031*scale,0,0,TAU);c.fill();
-        for(const side of[-1,1]){const eye=headWorld(vec(side*.047,.023,.110)),q=this.project(eye.x,eye.y,eye.z);c.fillStyle='#302923';c.beginPath();c.ellipse(q.x,q.y,Math.max(.6,.010*scale),Math.max(.5,.0065*scale),0,0,TAU);c.fill();this.line(headWorld(vec(side*.047-.015,.048,.104)),headWorld(vec(side*.047+.015,.048,.104)),appearance.hair,Math.max(.5,scale*.006));}
+        for(const side of[-1,1]){const x=side*.047*appearance.eyes,eye=headWorld(vec(x,.023,.110)),q=this.project(eye.x,eye.y,eye.z);c.fillStyle='#302923';c.beginPath();c.ellipse(q.x,q.y,Math.max(.6,.010*scale),Math.max(.5,.0065*scale),0,0,TAU);c.fill();this.line(headWorld(vec(x-.015*appearance.brow,.048,.104)),headWorld(vec(x+.015*appearance.brow,.048,.104)),appearance.hair,Math.max(.5,scale*.006));}
         this.line(headWorld(vec(-.021,-.076,.103)),headWorld(vec(.021,-.076,.103)),'#785240',Math.max(.6,scale*.006));
         if(['beard','stubble','goatee'].includes(appearance.facialHair)){
           const full=appearance.facialHair!=='goatee',a=headWorld(vec(0,-.104,.106)),q=this.project(a.x,a.y,a.z);
@@ -661,7 +666,7 @@ export class CompatibilityRenderer {
     if((globalThis.devicePixelRatio||1)!==this.deviceDpr)this.resize();
     dt=clamp(dt||0,0,.1);this.time+=dt;
     const menu=!!options.menu||!state,phase=state?.phase||'ready',fielding=!menu&&(phase==='live'||(phase==='result'&&state?.play));
-    const ball=state?.ball,portrait=this.width<this.height,brawl=!menu&&presentationBrawl(state);
+    const ball=presentationBallReturn(state)||state?.ball,portrait=this.width<this.height,brawl=!menu&&presentationBrawl(state);
     const celebration=menu?null:presentationCelebration(state,options),replay=!!options.replay?.active;
     const shot=!menu&&(tagReplayShot(state,portrait,options)||broadcastShot(state,portrait,options)),revision=broadcastRevision(state,options,shot),cut=this.broadcastKey!=null&&this.broadcastKey!==revision;
     if(cut){this.trail=[];this.lastTick=-1;}this.broadcastKey=revision;

@@ -3,18 +3,20 @@
  * World units are metres. Home is (0, 0, 0), +z is centre field, +x is first.
  * Input and snapshots are deliberately independent from the browser renderer.
  */
-import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.14.0';
-import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.14.0';
-import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch, createKnuckleWake } from './pitch-flight.mjs?v=0.14.0';
-export { pitchPosition } from './pitch-flight.mjs?v=0.14.0';
-import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow, throwTravelTime } from './throwing.mjs?v=0.14.0';
-import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.14.0';
-import { advanceRunner, runnerTravelTime, runnerSprintSpeed } from './running.mjs?v=0.14.0';
-import { beginHomeRun, stepHomeRun } from './home-run.mjs?v=0.14.0';
-import { battedBallContact } from './batted-ball.mjs?v=0.14.0';
-import { runnerSlideStatus, beginRunnerSlide, advanceSlidingRunner, runnerTagRadius, reviewTagEvidence, fieldTagCall } from './close-play.mjs?v=0.14.0';
-export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.14.0';
-export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.14.0';
+import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.15.0';
+import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.15.0';
+import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch, createKnuckleWake } from './pitch-flight.mjs?v=0.15.0';
+export { pitchPosition } from './pitch-flight.mjs?v=0.15.0';
+import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow, throwTravelTime } from './throwing.mjs?v=0.15.0';
+import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.15.0';
+import { advanceRunner, runnerTravelTime, runnerSprintSpeed } from './running.mjs?v=0.15.0';
+import { beginHomeRun, stepHomeRun } from './home-run.mjs?v=0.15.0';
+import { battedBallContact } from './batted-ball.mjs?v=0.15.0';
+import { runnerSlideStatus, beginRunnerSlide, advanceSlidingRunner, runnerTagRadius, reviewTagEvidence, fieldTagCall } from './close-play.mjs?v=0.15.0';
+import { usesLongCadence, createPitchCadence, restorePitchCadence, cadenceStatus } from './cadence.mjs?v=0.15.0';
+export { cadenceStatus } from './cadence.mjs?v=0.15.0';
+export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.15.0';
+export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.15.0';
 export const MOUND_RULES = Object.freeze({ hitsToOffer: 2, chargeDuration: 1.5, fightDuration: 10, separateDuration: 1.5 });
 export const FIGHT_ACTIONS = Object.freeze({
   jab: Object.freeze({ label: 'Jab', cost: 23, duration: .66, cooldown: .90, impact: .42 }),
@@ -186,10 +188,11 @@ export class BaseballGame {
       hitterReads: [null, null],
       pitching: this._initialPitching(),
       lineupChanges: [{}, {}], ejections: [[], []], temper: [0, 0], confrontation: null, brawl: null,
-      pickoffAttempts: 0, readyActionChecked: false,
+      pickoffAttempts: 0, readyActionChecked: false, cadence: null, batterTimeUsed: false,
       practice: { pitches: 0, swings: 0, contacts: 0, hits: 0, homeRuns: 0, bestDistance: 0, hitByPitches: 0 },
     };
     this.state.fielders = this._newFielders();
+    this.state.cadence = createPitchCadence(this.state, this.currentBatter, { newBatter: true });
     if (this.options.scenario === 'runners') this._setupRunningPractice();
     if (this.options.scenario === 'mound') this._setupMoundPractice();
   }
@@ -206,6 +209,10 @@ export class BaseballGame {
     return { ...profile, ...person, id: profile.id, playerId: person.id, hand: person.throws };
   }
   get availablePitches() { return [...this.activePitcher.pitches]; }
+  get longCadence() { return usesLongCadence(this.options); }
+  get canPitch() { const s = this.state; return s.phase === 'ready' && (!this.longCadence || !s.cadence || s.cadence.ready === true && s.time + 1e-9 >= s.cadence.readyAt); }
+  get canCallTime() { const s = this.state; return this.longCadence && s.phase === 'ready' && !s.batterTimeUsed && !s.runners.some(r => r.stealing && !r.out && !r.scored); }
+  get autoContinueAt() { const s = this.state; return this.longCadence && s.phase === 'result' && s.pending === 'pitch' && Number.isFinite(s.result?.autoContinueAt) ? s.result.autoContinueAt : null; }
   resetClock() { this._accumulator = 0; }
 
   _initialPitching() {
@@ -406,6 +413,7 @@ export class BaseballGame {
     this.state.pitching[side] = this._initialPitching()[side];
     this.state.lineupChanges[side] = {}; this.state.ejections[side] = [];
     this._syncFielderRoster();
+    if (side === this.state.battingSide) this.state.cadence = createPitchCadence(this.state, this.currentBatter, { newBatter: true });
     return true;
   }
 
@@ -457,6 +465,7 @@ export class BaseballGame {
   _leadCommand(input) {
     const s = this.state;
     if (s.phase !== 'ready') return this._reject('Set your lead before the pitcher starts the delivery.');
+    if (s.cadence?.kind === 'timeout' && !this.canPitch) return this._reject('Time is called. Wait until the batter returns.');
     this._syncPreRunners();
     const runner = s.runners.find(r => r.id === input.runnerId);
     if (!runner || runner.stealing) return this._reject('Choose a runner holding a base.');
@@ -472,6 +481,7 @@ export class BaseballGame {
   _stealCommand(input) {
     const s = this.state;
     if (!['ready', 'windup', 'pitch'].includes(s.phase)) return this._reject('Call the steal before or during the pitch.');
+    if (s.phase === 'ready' && s.cadence?.kind === 'timeout' && !this.canPitch) return this._reject('Time is called. Wait until the batter returns.');
     this._syncPreRunners();
     const runner = s.runners.find(r => r.id === input.runnerId && !r.out && !r.scored);
     if (!runner || runner.fromBase < 1 || runner.fromBase > 3) return this._reject('Choose a runner on first, second or third.');
@@ -562,6 +572,7 @@ export class BaseballGame {
   _pickoffCommand(input) {
     const s = this.state, base = input.base;
     if (s.phase !== 'ready') return this._reject('A pickoff must start before the delivery.');
+    if (!this.canPitch) return this._reject('Wait until the batter and pitcher are ready.');
     if (!Number.isInteger(base) || base < 1 || base > 3 || !s.bases[base - 1]) return this._reject('Choose an occupied base for the pickoff.');
     if ((s.pickoffAttempts || 0) >= 2) return this._reject('Two pickoff attempts used for this batter. Deliver a pitch.');
     this._syncPreRunners(); this._startPickoff(base); return true;
@@ -744,6 +755,8 @@ export class BaseballGame {
     });
     this.state.temper = [0, 1].map(side => Math.max(0, Math.floor(finite(this.state.temper?.[side]))));
     this.state.confrontation ??= null; this.state.brawl ??= null; this.state.homeRun ??= null; this.state.closePlay ??= null;
+    this.state.batterTimeUsed = this.state.batterTimeUsed === true;
+    this.state.cadence = restorePitchCadence(this.state, this.currentBatter);
     if (this.state.fielders.some(f => !f.playerId)) this._syncFielderRoster();
     this._accumulator = clamp(finite(snapshot.accumulator), 0, STEP);
     this._events = [];
@@ -751,14 +764,14 @@ export class BaseballGame {
     if (this.state.phase === 'live') this._normaliseLive();
     return this;
   }
-  _phase(phase) { this.state.phase = phase; this.state.phaseStartedAt = this.state.time; this.state.phaseTime = 0; }
+  _phase(phase) { this.state.phase = phase; this.state.phaseStartedAt = this.state.time; this.state.phaseTime = 0; if (phase !== 'ready') this.state.cadence = null; }
   _reject(reason) { this.lastRejection = reason; return false; }
 
   command(input = {}) {
     const s = this.state;
     this.lastRejection = null;
     if (input.side !== undefined && (input.side !== 0 && input.side !== 1 || !this.options.humanSides.includes(input.side))) return this._reject('That player does not control a side in this game.');
-    const battingCommand = ['swing', 'run', 'lead', 'steal'].includes(input.type);
+    const battingCommand = ['swing', 'run', 'lead', 'steal', 'callTime'].includes(input.type);
     const fieldingCommand = ['pitch', 'throw', 'pickoff', 'defense'].includes(input.type);
     if (battingCommand && !this._commandIsBatting(input) || fieldingCommand && this._commandIsBatting(input)) return this._reject('That action belongs to the other side.');
     // A transport can bind a command to the pitch the player actually saw.
@@ -773,6 +786,7 @@ export class BaseballGame {
     if (input.type === 'defense') return this._defenseCommand(input);
     if (input.type === 'changePitcher') return this._changePitcher(input);
     if (input.type === 'challenge') return this._challengeCall(input);
+    if (input.type === 'callTime') return this._callTime();
     if (input.type === 'next') {
       if (s.phase === 'result') {
         if (s.confrontation && !this.isHumanBatting) return this._reject('The hit batter is deciding whether to charge.');
@@ -787,6 +801,7 @@ export class BaseballGame {
     }
     if (input.type === 'pitch') {
       if (s.phase !== 'ready' || this._commandIsBatting(input)) return this._reject('Wait until your pitcher is ready.');
+      if (!this.canPitch) return this._reject(`${cadenceStatus(s).label}. Wait for the pitcher to come set.`);
       if (input.pitchType !== 'pitchout' && !Object.hasOwn(PITCHES, input.pitchType)) return this._reject('Unknown pitch.');
       if (input.pitchType !== 'pitchout' && !this.availablePitches.includes(input.pitchType)) return this._reject('That pitch is not in this pitcher’s repertoire.');
       this._startPitch(input.pitchType, pitchAimWorld(input.aim), clamp(finite(input.quality, 0.5), 0, 1));
@@ -834,11 +849,13 @@ export class BaseballGame {
     s.tick++; s.time = s.tick * STEP; s.phaseTime = s.time - s.phaseStartedAt;
     b.prevX = b.x; b.prevY = b.y; b.prevZ = b.z;
     for (const f of s.fielders) { f.prevX = f.x; f.prevZ = f.z; }
-    if (['ready', 'windup', 'pitch'].includes(s.phase)) this._updatePreRunners();
+    if (['ready', 'windup', 'pitch'].includes(s.phase) && !(s.phase === 'ready' && s.cadence?.kind === 'timeout' && !this.canPitch)) this._updatePreRunners();
     if (s.phase === 'ready') {
+      if (s.cadence && s.time + 1e-9 >= s.cadence.readyAt) s.cadence.ready = true;
       this._cpuBullpen();
-      this._cpuRunningDecisions();
-      if (s.phase === 'ready' && !this.isHumanFielding && s.phaseTime >= (s.bases.some(Boolean) ? 4 : 1.6)) this._cpuPitch();
+      if (this.canPitch) this._cpuRunningDecisions();
+      const pitchReady = s.cadence ? this.canPitch && s.time + 1e-9 >= s.cadence.cpuPitchAt : s.phaseTime >= (s.bases.some(Boolean) ? 4 : 1.6);
+      if (s.phase === 'ready' && !this.isHumanFielding && pitchReady) this._cpuPitch();
     }
     else if (s.phase === 'windup') {
       if (s.time + 1e-9 >= s.pitch.releaseAt) {
@@ -858,7 +875,24 @@ export class BaseballGame {
         }
       }
       if (s.confrontation && !this.isHumanBatting && s.phaseTime >= 1.0) this._chargeMound({ side: s.battingSide }, true);
+      if (this.autoContinueAt !== null && s.time + 1e-9 >= this.autoContinueAt) this._ready();
     }
+  }
+
+  _callTime() {
+    const s = this.state;
+    if (!this.longCadence) return this._reject('Batter time is available in six- and nine-inning games.');
+    if (s.phase !== 'ready') return this._reject('Call time before the pitcher begins the delivery.');
+    if (s.batterTimeUsed) return this._reject('Your one time-out for this plate appearance has been used.');
+    if (s.runners.some(r => r.stealing && !r.out && !r.scored)) return this._reject('A runner is already in motion. Finish the play.');
+    s.batterTimeUsed = true;
+    // A fresh ready-phase key invalidates a pitch meter released against the
+    // old set. It does not consume a pitch or reset the count/RNG/runner plans.
+    this._phase('ready');
+    s.cadence = createPitchCadence(s, this.currentBatter, { timeout: true });
+    for (const runner of s.runners) { runner.prevX = runner.x; runner.prevZ = runner.z; runner.prevPathPosition = runner.pathPosition; }
+    this._event('batter-time', { battingSide: s.battingSide, batterId: this.currentBatter.id, readyAt: s.cadence.readyAt });
+    return true;
   }
 
   _cpuPitch() {
@@ -2142,6 +2176,7 @@ export class BaseballGame {
     }
     if (s.play) s.play.stage = 'settled';
     s.result = { title, detail, kind, ...extra };
+    if (this.longCadence && next === 'pitch' && ['ball', 'strike', 'foul'].includes(kind)) s.result.autoContinueAt = s.time + (kind === 'foul' ? 1.85 : 1.55);
     s.pending = next;
     this._phase('result'); this._event('result', { ...s.result });
   }
@@ -2260,15 +2295,16 @@ export class BaseballGame {
     }
     return 'half';
   }
-  _ready() {
-    const s = this.state, newBatter = s.pending === 'batter';
-    if (newBatter) { s.balls = 0; s.strikes = 0; s.pickoffAttempts = 0; }
+  _ready({ newHalf = false } = {}) {
+    const s = this.state, newBatter = s.pending === 'batter' || newHalf, previousKind = s.result?.kind;
+    if (newBatter) { s.balls = 0; s.strikes = 0; s.pickoffAttempts = 0; s.batterTimeUsed = false; }
     s.pending = null; s.pitch = null; s.swing = null; s.play = null; s.result = null; s.homeRun = null; s.closePlay = null; s.confrontation = null; s.brawl = null; s.readyActionChecked = false; s.cpuRunnerChecked = false;
     this._cpuDefense(); s.fielders = this._newFielders();
     Object.assign(s.ball, { visible: false, x: 0, y: 1.85, z: 18.44, prevX: 0, prevY: 1.85, prevZ: 18.44, bounced: false, groundBounced: false, wallBounced: false, wallImpactY: null });
     s.runners = s.bases.flatMap((runner, i) => runner ? [this._liveRunner(runner, i + 1)] : []);
     if (this.options.scenario === 'runners') this._setupRunningPractice();
     this._phase('ready');
+    s.cadence = createPitchCadence(s, this.currentBatter, { newBatter, previousKind });
     if (this.options.scenario === 'mound') this._setupMoundPractice();
   }
   _nextHalf() {
@@ -2277,7 +2313,7 @@ export class BaseballGame {
     else { s.half = 'top'; s.battingSide = 0; s.inning++; }
     for (const line of s.lineScore) while (line.length < s.inning) line.push(0);
     s.outs = 0; s.balls = 0; s.strikes = 0; s.bases = [null, null, null]; s.pending = null; s.pickoffAttempts = 0;
-    this._ready();
+    this._ready({ newHalf: true });
   }
   _final() {
     const s = this.state;

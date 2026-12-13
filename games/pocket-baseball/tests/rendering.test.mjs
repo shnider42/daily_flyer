@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../public/vendor/three.module.js';
-import { BallparkRenderer, samplePlayerMotion, presentationBatter, presentationBrawl, brawlCamera } from '../public/renderer.mjs';
+import { BallparkRenderer, samplePlayerMotion, presentationBatter, presentationBrawl, brawlCamera, presentationBallReturn } from '../public/renderer.mjs';
 import { BaseballGame, pitchPosition, AIM_AREA, PITCH_AIM_AREA } from '../public/engine.mjs';
 import { CompatibilityRenderer } from '../public/fallback-renderer.mjs';
 import { getWallSegments } from '../public/parks.mjs';
@@ -422,4 +422,34 @@ test('fight camera frames both players at portrait and landscape sizes and clear
     assert.equal(renderer.zone.visible,true);assert.equal(presentationBrawl(state),null);
     state.brawl=old;state.phase='brawl';
   }
+});
+
+
+test('long-game dead-ball return uses one shared visual arc without mutating the authority',()=>{
+  const game=new BaseballGame({innings:6,humanSides:[0,1]}),state=game.state,renderer=scene(),software=new CompatibilityRenderer(canvas());
+  Object.assign(state,{phase:'ready',time:.55,pitch:null,cadence:{kind:'reset',startedAt:0,resetUntil:1.15,routineAt:1.15,routineUntil:2,setAt:2,readyAt:3,routine:'settle'}});
+  state.ball.visible=false;
+  const original=JSON.stringify(state),toss=presentationBallReturn(state);assert(toss&&toss.y>2);
+  renderer.render(state,1/60,{});
+  assert.equal(renderer.ball.visible,true);assert(renderer.ball.position.distanceTo(new THREE.Vector3(-toss.x,toss.y,toss.z))<1e-10);
+  assert.equal(renderer.models.get('P').heldBall.visible,false,'pitcher must not hold a duplicate ball during the return');
+  let matched=false;const project=software.project.bind(software);
+  software.project=(x,y,z)=>{if(Math.abs(x-toss.x)+Math.abs(y-toss.y)+Math.abs(z-toss.z)<1e-9)matched=true;return project(x,y,z);};
+  software.render(state,1/60,{});assert(matched,'compatibility must draw the same arc');
+  assert.equal(JSON.stringify(state),original);
+  for(const kind of ['timeout','walkup'])assert.equal(presentationBallReturn({...state,cadence:{...state.cadence,kind}}),null);
+  for(const phase of ['windup','pitch','live','result'])assert.equal(presentationBallReturn({...state,phase}),null);
+  assert.equal(presentationBallReturn({...state,options:{...state.options,innings:3}}),null);
+  assert.equal(presentationBallReturn({...state,time:1.15}),null);
+  renderer.render({...state,options:{...state.options,innings:3}},1/60,{});assert.equal(renderer.ball.visible,false);
+});
+
+test('pitcher ready feet and shadow sit on the mound rather than in its geometry',()=>{
+  const renderer=scene(),state=new BaseballGame({innings:6}).state;state.time=1.2;
+  renderer.render(state,1/60,{});
+  const model=renderer.models.get('P');model.group.updateMatrixWorld(true);
+  const left=new THREE.Box3().setFromObject(model.leftShin),right=new THREE.Box3().setFromObject(model.rightShin);
+  const sole=Math.min(left.min.y,right.min.y);
+  assert(sole>.18&&sole<.26,`pitcher sole at ${sole} misses the .21m mound`);
+  assert(Math.abs(model.shadow.getWorldPosition(new THREE.Vector3()).y-.228)<1e-10);
 });

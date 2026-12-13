@@ -5,9 +5,9 @@ import { BallparkRenderer, playerAppearance, playerTorsoRings, samplePlayerMotio
 import { CompatibilityRenderer } from '../public/fallback-renderer.mjs';
 import { BaseballGame, STEP } from '../public/engine.mjs';
 import { presentationCelebration } from '../public/broadcast.mjs';
-import { getRoster } from '../public/rosters.mjs';
+import { TEAM_ROSTERS, getRoster } from '../public/rosters.mjs';
 import { DELIVERIES } from '../public/rosters.mjs';
-import { BODY_TYPES, BATTING_STANCES, SWING_STYLES } from '../public/player-styles.mjs';
+import { BODY_TYPES, BATTING_STANCES, SWING_STYLES, BATTING_ROUTINES } from '../public/player-styles.mjs';
 
 // Geometry/pose checks complement the existing release-point and real-browser
 // image checks. They measure proportions, batching, and behavior, never FPS.
@@ -229,7 +229,7 @@ test('received catches and tags finish smoothly even when their timestamp starts
   }
 });
 
-test('all eight physiques reshape torso and limbs without moving joint anchors or adding draw calls',()=>{
+test('all twelve physiques reshape torso and limbs without moving joint anchors or adding draw calls',()=>{
   const r=renderer(),silhouettes=[];
   for(const body of Object.values(BODY_TYPES)){
     const actor={id:'profile-inspection',number:7,name:'Player Seven',appearance:{height:1,build:1,bodyType:body.id}},model=r.player(false,7,false,'fielder','R',actor);
@@ -243,7 +243,7 @@ test('all eight physiques reshape torso and limbs without moving joint anchors o
     let draws=0;model.group.traverse(o=>{if(o.isMesh&&o.visible)draws++;if(o.geometry)for(const key of ['position','normal'])assert(o.geometry.attributes[key].array.every(Number.isFinite));});
     assert(draws<=16,`${body.id} added unbatched body parts`);r.releaseModel(model);
   }
-  assert.equal(new Set(silhouettes).size,8,'physiques must change actual meshes, not only their labels');
+  assert.equal(new Set(silhouettes).size,12,'physiques must change actual meshes, not only their labels');
   assert(playerTorsoRings(BODY_TYPES.stocky)[0][1]>playerTorsoRings(BODY_TYPES.lean)[0][1]*1.25);
   assert(playerTorsoRings(BODY_TYPES.broad)[3][1]>playerTorsoRings(BODY_TYPES.lean)[3][1]*1.20);
 });
@@ -258,7 +258,7 @@ test('compatibility silhouettes use the same distinct physique contours with unc
     assert(points.length>0);for(const point of points)assert(Object.values(point).every(Number.isFinite));
     outlines.push([Math.min(...points.map(p=>p.x)),Math.max(...points.map(p=>p.x)),Math.min(...points.map(p=>p.z)),Math.max(...points.map(p=>p.z))].map(v=>v.toFixed(5)).join('/'));
   }
-  assert.equal(new Set(outlines).size,8,'compatibility picture reused a generic torso');
+  assert.equal(new Set(outlines).size,12,'compatibility picture reused a generic torso');
   for(const grip of hands)assert.deepEqual(grip,hands[0],'mesh proportions must not move the timed hand contact');
 });
 
@@ -328,6 +328,78 @@ test('physique variants retain every anatomical pitch release and seated posture
     const wanted=new THREE.Vector3(-start.x,start.y,start.z);r.reachHand(model,side,wanted);
     assert(model[`${side}Hand`].getWorldPosition(new THREE.Vector3()).distanceTo(wanted)<.006,`${bodyType}/${delivery.id}/${hand} lost the pitch release`);
     if(delivery.id==='seated'){assert(model.chair);assert.equal(p.hipY,-.35);assert.equal(p.leftHip,-Math.PI/2);assert.equal(p.rightKnee,Math.PI/2);}
+    r.releaseModel(model);
+  }
+});
+
+test('actual short, tall, narrow and heavy rigs have visibly different standing dimensions',()=>{
+  const r=renderer(),sizes=[];
+  for(const [height,build,bodyType]of[[.85,.8,'wiry'],[1.16,.8,'rangy'],[.85,1.25,'heavyweight'],[1.16,1.25,'powerful']]){
+    const actor={id:`size-${height}-${build}-${bodyType}`,number:7,appearance:{height,build,bodyType}};
+    const model=r.player(false,7,false,'fielder','R',actor);r.pose(model,0,0,{time:0,phase:'ready'},{actor});model.group.updateMatrixWorld(true);
+    sizes.push(new THREE.Box3().setFromObject(model.body).getSize(new THREE.Vector3()));r.releaseModel(model);
+  }
+  assert(sizes[1].y>sizes[0].y*1.35,'height must be visible in the actual model');
+  assert(sizes[2].x>sizes[0].x*1.5,'heavy players must have a substantially wider silhouette');
+  assert(sizes[2].z>sizes[0].z*1.25,'weight also changes the body depth');
+  assert(sizes[3].y>sizes[2].y*1.30,'short heavy and tall muscular cannot be the same scaled silhouette');
+});
+
+test('roster stature extremes preserve actual release targets for every pitching delivery',()=>{
+  const r=renderer();
+  const staff=TEAM_ROSTERS.flatMap(team=>team.pitchers);
+  for(const actor of staff){
+    const delivery=DELIVERIES[actor.delivery],hand=actor.throws;
+    const start={...delivery.start,x:delivery.start.x*(hand==='L'?-1:1)},state={time:1,phase:'pitch',pitch:{releaseAt:1,delivery:delivery.id,windupDuration:delivery.duration,hand,start}};
+    const model=r.player(false,actor.number,false,'pitcher',hand,actor);r.pose(model,0,18.44,state,{role:'pitcher',actor,facing:Math.PI});
+    const side=hand==='L'?'left':'right',wanted=new THREE.Vector3(-start.x,start.y,start.z);r.reachHand(model,side,wanted);
+    const error=model[`${side}Hand`].getWorldPosition(new THREE.Vector3()).distanceTo(wanted);
+    assert(error<.008,`${actor.name} (${actor.appearance.height}/${actor.appearance.build}/${delivery.id}) release is off by ${error}`);
+    r.releaseModel(model);
+  }
+});
+
+const routineState=(routine,time=1.5,extra={})=>({time,phase:'ready',options:{innings:6},cadence:{kind:'walkup',routine,startedAt:0,resetUntil:.4,routineAt:.4,routineUntil:3.15,setAt:3.15,readyAt:3.95,fullRoutine:true,...extra}});
+test('all everyday and signature routines have deterministic visible cues, then return to the exact ready pose',()=>{
+  const poses=[];
+  for(const routine of Object.keys(BATTING_ROUTINES))for(const hand of ['R','L']){
+    const actor={number:7,hand,appearance:{battingRoutine:routine}},state=routineState(routine),before=JSON.stringify([state,actor]);
+    const pose=samplePlayerMotion(state,'batter',{actor});
+    assert.deepEqual(pose,samplePlayerMotion(state,'batter',{actor}));
+    if(hand==='R')poses.push(JSON.stringify(pose));
+    assert.equal(JSON.stringify([state,actor]),before);
+    for(const time of [-.001,0,.05,.3,.4,.55,1.3,2.3,3.149,3.15,3.949,3.95,4.3]){
+      const p=samplePlayerMotion(routineState(routine,time),'batter',{actor});
+      for(const value of Object.values(p))if(typeof value==='number')assert(Number.isFinite(value));
+      assert(p.bat.every(Number.isFinite));
+    }
+    const end=routineState(routine,3.95),neutral={...end,cadence:null};
+    assert.deepEqual(samplePlayerMotion(end,'batter',{actor}),samplePlayerMotion(neutral,'batter',{actor}));
+    const short={...state,options:{innings:3}};
+    assert.deepEqual(samplePlayerMotion(short,'batter',{actor}),samplePlayerMotion({...short,cadence:null},'batter',{actor}));
+    for(const phase of ['windup','pitch','live','result']){
+      const active={...state,phase,pitch:{releaseAt:1,windupDuration:.65},swing:{time:1.5}};
+      assert.deepEqual(samplePlayerMotion(active,'batter',{actor}),samplePlayerMotion({...active,cadence:null},'batter',{actor}));
+    }
+  }
+  assert.equal(new Set(poses).size,Object.keys(BATTING_ROUTINES).length);
+  const actor={number:7,hand:'R'};
+  assert.deepEqual(samplePlayerMotion(routineState('batWaggle',1.5,{fullRoutine:false}),'batter',{actor}),samplePlayerMotion(routineState('settle',1.5,{fullRoutine:false}),'batter',{actor}),'a routine reset must not repeat the full signature');
+});
+
+test('routine grips and free hand cues agree between both pictures and both batting sides',()=>{
+  const r=renderer(),software=new CompatibilityRenderer(canvas());
+  software.eye={x:3,y:2.4,z:4};software.look={x:0,y:1,z:0};software.cameraBasis();
+  for(const hand of ['R','L'])for(const routine of Object.keys(BATTING_ROUTINES)){
+    const actor={id:`routine-${routine}`,number:7,hand,throws:hand,x:hand==='L'?1.02:-1.02,z:-.04,appearance:{height:1.07,build:1.12,battingRoutine:routine}};
+    const model=r.player(false,7,true,'batter',hand,actor),face=(hand==='L'?1:-1)*Math.PI/2;
+    for(const time of [.15,.55,1.5,2.85,3.2]){
+      const state=routineState(routine,time,{kind:'timeout'}),pose=r.pose(model,-actor.x,actor.z,state,{role:'batter',actor,facing:face}),hands=software.person(actor,state,false,'batter',face);
+      for(const side of ['left','right']){const v=model[`${side}Hand`].getWorldPosition(new THREE.Vector3()),w=hands[side];assert(Math.hypot(v.x+w.x,v.y-w.y,v.z-w.z)<.009,`${routine}/${hand}/${time} disagrees on ${side} hand`);}
+      const bottom=hand==='L'?'left':'right',grip=model.batPivot.localToWorld(new THREE.Vector3(0,.055,0));
+      assert(grip.distanceTo(model[`${bottom}Hand`].getWorldPosition(new THREE.Vector3()))<.008,`${routine}/${hand} lost the held bat`);
+      assert(pose.batVisible);
+    }
     r.releaseModel(model);
   }
 });

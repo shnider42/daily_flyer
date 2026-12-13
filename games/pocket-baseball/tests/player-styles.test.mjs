@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BODY_TYPES, BATTING_STANCES, SWING_STYLES, resolvePlayerStyle } from '../public/player-styles.mjs';
+import { BODY_TYPES, BATTING_STANCES, SWING_STYLES, BATTING_ROUTINES, resolvePlayerStyle, resolveBattingRoutine } from '../public/player-styles.mjs';
 import { TEAM_ROSTERS, getBatterBody } from '../public/rosters.mjs';
 import { BaseballGame, STEP, AIM_AREA } from '../public/engine.mjs';
 
@@ -12,7 +12,7 @@ const swingMultipliers=['load','legLift','stride','rotation','lift','wrap','reco
 const everyone=TEAM_ROSTERS.flatMap(team=>[...team.lineup,...team.bench,...team.pitchers]);
 
 test('style catalogs offer distinct, named and frozen shapes within the shared rig limits',()=>{
-  assert.equal(Object.keys(BODY_TYPES).length,8);
+  assert.equal(Object.keys(BODY_TYPES).length,12);
   assert.equal(Object.keys(BATTING_STANCES).length,8);
   assert.equal(Object.keys(SWING_STYLES).length,6);
   for(const id of ['balanced','upright','crouched','open'])assert.ok(Object.hasOwn(BATTING_STANCES,id),'old stance IDs remain readable');
@@ -29,7 +29,8 @@ test('style catalogs offer distinct, named and frozen shapes within the shared r
     assert.equal(shapes.size,Object.keys(catalog).length,'every label needs a distinct visual profile');
   }
   for(const body of Object.values(BODY_TYPES)){
-    for(const key of bodyFields)assert.ok(body[key]>=.85&&body[key]<=1.20,`${body.id}.${key} changes joint proportions too far`);
+    for(const key of bodyFields)assert.ok(body[key]>=.70&&body[key]<=1.60,`${body.id}.${key} exceeds the verified mesh envelope`);
+    assert.ok(body.depth>=.8&&body.depth<=1.25&&body.belly>=0&&body.belly<=.07);
     for(const key of ['height','build','speed','power','contact','arm','legLength','torsoLength'])assert.ok(!Object.hasOwn(body,key),'style must not carry a gameplay rating or change joint length');
   }
   for(const stance of Object.values(BATTING_STANCES)){
@@ -52,16 +53,52 @@ test('all roster roles have explicit style IDs and every club offers the full ca
     for(const [field,catalog] of Object.entries(catalogs)){
       const ids=actors.map(actor=>actor.appearance[field]);
       assert.ok(ids.every(id=>typeof id==='string'&&Object.hasOwn(catalog,id)),`${team.id} has a missing ${field}`);
-      assert.deepEqual([...new Set(ids)].sort(),Object.keys(catalog).sort(),`${team.id} is missing visible variety`);
+      const expected=team.id==='backyard'&&field==='bodyType'?['balanced','broad','compact','lean','rangy','solid','stocky','tapered']:Object.keys(catalog);
+      assert.deepEqual([...new Set(ids)].sort(),expected.sort(),`${team.id} is missing visible variety`);
     }
     for(const section of [team.lineup,team.bench,team.pitchers]){
-      const identities=section.map(actor=>JSON.stringify(Object.keys(catalogs).map(key=>actor.appearance[key])));
+      const identities=section.map(actor=>JSON.stringify([...Object.keys(catalogs),'battingRoutine','height','build'].map(key=>actor.appearance[key])));
       assert.equal(new Set(identities).size,section.length,`${team.id} repeats an entire visual personality within a role`);
     }
   }
   const kenny=everyone.find(actor=>actor.name==='Kenny Kawaguchi');
   assert.equal(kenny.appearance.wheelchair,true);assert.equal(kenny.delivery,'seated');
   assert.equal(resolvePlayerStyle(kenny).swing.finishHands,2);
+});
+
+test('fictional players have a broad and independent range of stature, build, tone and face',()=>{
+  const fictional=everyone.filter(actor=>!actor.id.startsWith('backyard-'));
+  assert.equal(new Set(fictional.map(a=>a.appearance.skin)).size,16);
+  const heights=fictional.map(a=>a.appearance.height),builds=fictional.map(a=>a.appearance.build);
+  assert.ok(Math.max(...heights)/Math.min(...heights)>1.35,'tall and short players must differ visibly');
+  assert.ok(Math.max(...builds)/Math.min(...builds)>1.5,'overall build must vary independently of the profile');
+  for(const skin of new Set(fictional.map(a=>a.appearance.skin))){
+    const people=fictional.filter(a=>a.appearance.skin===skin);
+    assert.ok(new Set(people.map(a=>a.appearance.height)).size>=5,'a skin tone was attached to one stature');
+    assert.ok(new Set(people.map(a=>a.appearance.build)).size>=5,'a skin tone was attached to one weight');
+  }
+  for(const field of ['faceWidth','jaw','nose'])assert.ok(new Set(fictional.map(a=>a.appearance[field])).size>=6);
+  for(const team of TEAM_ROSTERS.filter(t=>t.id!=='backyard')){
+    assert.ok(team.lineup.some(a=>a.appearance.height<=.93));
+    assert.ok(team.lineup.some(a=>a.appearance.height>=1.09));
+    assert.ok(team.lineup.some(a=>a.appearance.build<=.92));
+    assert.ok(team.lineup.some(a=>a.appearance.build>=1.16));
+  }
+});
+
+test('signature routines are a deliberate minority while the everyday lineup retains variety',()=>{
+  const fictional=TEAM_ROSTERS.filter(t=>t.id!=='backyard'),routines=new Set();
+  for(const team of fictional){
+    assert.equal(team.lineup.filter(a=>resolveBattingRoutine(a).signature).length,2);
+    for(const actor of [...team.lineup,...team.bench,...team.pitchers]){
+      assert.ok(Object.hasOwn(BATTING_ROUTINES,actor.appearance.battingRoutine));routines.add(actor.appearance.battingRoutine);
+    }
+    assert.ok([...team.bench,...team.pitchers].every(a=>!resolveBattingRoutine(a).signature));
+    assert.ok(new Set(team.lineup.filter(a=>!resolveBattingRoutine(a).signature).map(a=>a.appearance.battingRoutine)).size>=3);
+  }
+  assert.deepEqual([...routines].sort(),Object.keys(BATTING_ROUTINES).sort());
+  for(const id of [null,{},'unknown','constructor','__proto__'])assert.equal(resolveBattingRoutine({appearance:{battingRoutine:id}}),BATTING_ROUTINES.settle);
+  assert.equal(resolveBattingRoutine(null),BATTING_ROUTINES.settle);
 });
 
 test('appearance tones do not determine body shapes or batting personalities',()=>{

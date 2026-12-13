@@ -1,8 +1,103 @@
-# Pocket Baseball — version 0.14.0
+# Pocket Baseball — version 0.15.0
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
 baseball games. Eleven original fictional clubs, plus a selectable fan-made Backyard Kids roster: 12 clubs, 240 players, 21 pitch types, and 12 parks.
+
+## Version 0.15.0: more individual players and a baseball rhythm
+
+### Visible player variety
+
+Twelve physique profiles now separate shoulder width, chest, waist, hips, arm
+and leg thickness, torso depth and belly contour. The original eight shapes
+are more distinct, with new wiry, muscular, barrel and heavy profiles. Individual
+height and overall build vary independently: the fictional roster spans
+0.85–1.16 in height scale and 0.80–1.25 in build scale. Every original club's
+starting lineup includes shorter, taller, lighter and heavier players.
+
+Sixteen skin tones use a separate stable sequence from height, weight, face
+proportions, hair and playing abilities. Face width, jaw, nose, brows and eyes
+also vary. Existing Backyard characters retain their individual identities,
+including Kenny's seated setup. Appearances persist on the bases, in the field
+and in replays.
+
+Playing ratings, swing timing and strike-zone rules are unchanged. As before,
+individual height/build scale the existing hit-by-pitch body capsule; physique
+profile details and routines do not choose the result of a pitch. The short and
+tall pitching rigs now reach the actual release point in both renderers, and
+the mound presentation keeps the pitcher grounded while preserving that release.
+
+### Batting routines
+
+Most hitters have ordinary settling, bat-tap, shoulder-roll or foot-set routines.
+Two hitters in each original club have a signature routine: 22 of the 132
+fictional hitters including reserves. These use original player names and are
+stylized interpretations of the requested inspirations:
+
+| Inspiration | In-game routine |
+| --- | --- |
+| Nomar Garciaparra | Glove adjustments and toe taps |
+| David Ortiz | Hand clap and a broad, measured settle |
+| Gary Sheffield | Fast, pronounced bat waggle |
+| Ichiro Suzuki | Upright bat point and sleeve touch |
+| Richie Sexson | Tall, rangy setup with a quiet stretch |
+| Kevin Youkilis | Narrow feet, high hands and an upright bat |
+
+Boston Harbor's Evan Ward has the glove-and-tap routine; its fourth hitter has
+the clap-and-settle routine. The roster identifies special routines beneath
+the player's style. The player-motion preview adds routine selection, a frozen
+routine frame and a Time/step-out clip. Preview overrides never edit the roster.
+
+Primary visual references: MLB's [Nomar routine video](https://www.mlb.com/video/nomar-s-pre-at-bat-routine-c2298319983),
+[stance history](https://www.mlb.com/news/top-batting-stances-in-baseball-history),
+[stance team](https://www.mlb.com/news/mlb-all-batting-stance-team), and
+[Sexson feature](https://www.mlb.com/cut4/richie-sexson-smashes-his-scoreboard-face-with-mammoth-homer/c-66228674).
+
+### Six- and nine-inning flow
+
+| Format | Pace |
+| --- | --- |
+| 3 innings | Existing pitch timing and manual Next controls |
+| 6 or 9 innings | Walk-up/reset, routine or occasional step-out, pitcher set, delivery |
+| Practice | Existing quick pace, regardless of the saved innings selection |
+
+Ordinary longer-game resets take roughly 2–3 seconds. A new hitter or occasional
+step-out usually takes roughly 3–4 seconds. The catcher returns the ball during
+a normal reset; the batter visibly settles before the pitcher becomes ready.
+Full signature routines mainly occur on entry or a step-out, with smaller
+motions between ordinary pitches. These are deliberately compressed game
+timings, not a recreation of every second of a professional game.
+
+Balls and strikes automatically continue after 1.55 seconds, and fouls after
+1.85 seconds. Completed plate appearances, live plays, inning changes,
+challenges and home-run highlights keep their review/continue opportunities.
+The control can still advance an ordinary count card early.
+
+**TIME**, or the configurable **T** key, grants a 3.95-second batter reset before
+the delivery, once per plate appearance. It preserves the count, cannot cancel
+a windup, airborne pitch or live baserunning play, and does not replenish after
+a foul or pitching change. A new plate appearance or half inning restores it.
+The regular Pause remains available for longer breaks. Old keyboard layouts
+that already use T retain that binding and receive a free key for Time.
+
+The same rules apply online. The server owns the deadlines and Time allowance;
+calling Time cancels an opponent's active pitching meter. Repeated or stale
+commands cannot erase a pitch. Pauses and disconnections freeze the clock,
+reconnections retain Time usage, and automatic count continuation clears old
+Next signals. Cosmetic cadence choices do not consume outcome randomness.
+
+The cadence label stays visible even with Expert guidance and compact phone
+controls, so an unavailable Pitch button always has a visible explanation.
+
+Validation: **473 automated tests pass**, including complete six- and nine-inning
+games, 1,152 physique/stance/swing/hand combinations, all 96 roster-pitcher
+release targets, deterministic cadence, replay identity, Time ownership, stale
+input rejection and reconnect state. **192 browser checks pass**: 53 desktop,
+103 expansion/responsive, 27 cadence/appearance and 9 two-client online checks.
+These include 2560×1440 desktop and 430×932 phone layouts, actual touch/keyboard
+Time input, paused deadlines, automatic count continuation, WebGL startup and
+an opponent's Time cancelling a running pitch meter through reconnect. Browser
+checks are not physical iPhone or GPU-performance measurements.
 
 ## Version 0.14.0: player identity and desktop controls
 

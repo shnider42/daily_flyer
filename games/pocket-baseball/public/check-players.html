@@ -23,7 +23,7 @@
   <nav aria-label="Player preview settings">
     <label>CLUB<select id="club"></select></label>
     <label>PLAYER<select id="player"></select></label>
-    <label>ACTION<select id="action"><option value="pitch">Pitch delivery</option><option value="swing">Contact swing</option><option value="power">Power swing</option><option value="bunt">Bunt</option><option value="run">Running stride</option><option value="round">Rounding a bag</option><option value="lead">Leading off</option><option value="slide">Feet-first slide</option><option value="ready">Fielding ready</option><option value="ground">Ground-ball gather</option><option value="fly">High catch</option><option value="receive">Receive and transfer</option><option value="tag">Tag</option><option value="catcher">Catcher · low block</option></select></label>
+    <label>ACTION<select id="action"><option value="routine">Batting routine · 6/9 innings</option><option value="timeout">Call time and step out</option><option value="pitch">Pitch delivery</option><option value="swing">Contact swing</option><option value="power">Power swing</option><option value="bunt">Bunt</option><option value="run">Running stride</option><option value="round">Rounding a bag</option><option value="lead">Leading off</option><option value="slide">Feet-first slide</option><option value="ready">Fielding ready</option><option value="ground">Ground-ball gather</option><option value="fly">High catch</option><option value="receive">Receive and transfer</option><option value="tag">Tag</option><option value="catcher">Catcher · low block</option></select></label>
     <label>DELIVERY<select id="delivery"><option value="player">Player's delivery</option></select></label>
     <label>HAND<select id="hand"><option value="R">Right</option><option value="L">Left</option></select></label>
     <label>VIEW<select id="angle"><option value="0.55">Three-quarter</option><option value="0">Front</option><option value="1.57">Side</option><option value="3.14">Back</option></select></label>
@@ -34,6 +34,7 @@
     <label>PHYSIQUE<select id="body"><option value="">Player's physique</option></select></label>
     <label>BATTING STANCE<select id="stance"><option value="">Player's stance</option></select></label>
     <label>SWING STYLE<select id="swing"><option value="">Player's swing</option></select></label>
+    <label>BATTING ROUTINE<select id="routine"><option value="">Player's routine</option></select></label>
     <button id="restore" type="button">RESTORE PLAYER STYLE</button>
   </nav>
   <p id="style-description"></p>
@@ -45,23 +46,23 @@
 </main>
 <script type="module">
   import * as THREE from './vendor/three.module.js';
-  import { BallparkRenderer, playerAppearance, releaseHandBlend } from './renderer.mjs?v=0.14.0';
-  import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.14.0';
-  import { TEAM_ROSTERS, DELIVERIES } from './rosters.mjs?v=0.14.0';
-  import { BODY_TYPES, BATTING_STANCES, SWING_STYLES, resolvePlayerStyle } from './player-styles.mjs?v=0.14.0';
-  import { STEP } from './engine.mjs?v=0.14.0';
+  import { BallparkRenderer, playerAppearance, releaseHandBlend } from './renderer.mjs?v=0.15.0';
+  import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.15.0';
+  import { TEAM_ROSTERS, DELIVERIES } from './rosters.mjs?v=0.15.0';
+  import { BODY_TYPES, BATTING_STANCES, SWING_STYLES, BATTING_ROUTINES, resolvePlayerStyle, resolveBattingRoutine } from './player-styles.mjs?v=0.15.0';
+  import { STEP } from './engine.mjs?v=0.15.0';
 
-  const $=id=>document.getElementById(id),club=$('club'),player=$('player'),action=$('action'),delivery=$('delivery'),hand=$('hand'),angle=$('angle'),software=$('software'),timeline=$('time'),bodyStyle=$('body'),stanceStyle=$('stance'),swingStyle=$('swing');
+  const $=id=>document.getElementById(id),club=$('club'),player=$('player'),action=$('action'),delivery=$('delivery'),hand=$('hand'),angle=$('angle'),software=$('software'),timeline=$('time'),bodyStyle=$('body'),stanceStyle=$('stance'),swingStyle=$('swing'),routineStyle=$('routine');
   for(const team of TEAM_ROSTERS)club.add(new Option(team.name,team.id));
   for(const value of Object.values(DELIVERIES))delivery.add(new Option(value.label,value.id));
-  for(const [select,catalog]of[[bodyStyle,BODY_TYPES],[stanceStyle,BATTING_STANCES],[swingStyle,SWING_STYLES]])for(const value of Object.values(catalog))select.add(new Option(value.label,value.id));
+  for(const [select,catalog]of[[bodyStyle,BODY_TYPES],[stanceStyle,BATTING_STANCES],[swingStyle,SWING_STYLES],[routineStyle,BATTING_ROUTINES]])for(const value of Object.values(catalog))select.add(new Option(value.label,value.id));
   const query=new URLSearchParams(location.search);if(query.has('club'))club.value=query.get('club');if(!club.value)club.value='harbor';
   if(query.has('action'))action.value=query.get('action');if(!action.value)action.value='pitch';
   if(query.has('delivery'))delivery.value=query.get('delivery');if(!delivery.value)delivery.value='player';
-  for(const [select,key]of[[bodyStyle,'body'],[stanceStyle,'stance'],[swingStyle,'swing']])if(query.has(key)){select.value=query.get(key);if(!select.value)select.value='';}
+  for(const [select,key]of[[bodyStyle,'body'],[stanceStyle,'stance'],[swingStyle,'swing'],[routineStyle,'routine']])if(query.has(key)){select.value=query.get(key);if(!select.value)select.value='';}
   software.checked=query.get('software')==='1';
   let rig=null,model=null,canvas=$('field'),gpu=null,scene=null,camera=null,ball=null,ground=null,context=null,person=null,role='pitcher',playing=true,elapsed=0,last=performance.now(),kind='',failed=false;
-  const releaseAt=1.1,clipDuration=2.4;
+  const releaseAt=1.1,clipDuration=()=>['routine','timeout'].includes(action.value)?4.8:2.4;
   const roster=()=>TEAM_ROSTERS.find(t=>t.id===club.value)||TEAM_ROSTERS[0];
   const selectedPlayer=()=>[...roster().lineup,...roster().bench,...roster().pitchers].find(p=>p.id===player.value)||roster().lineup[0];
   function populatePlayers(preferred){
@@ -75,11 +76,11 @@
   function setPlayerHand(){const source=selectedPlayer();hand.value=action.value==='pitch'?source.throws||'R':source.bats==='L'?'L':'R';}
   populatePlayers(query.get('player'));
   function fixture(){
-    const chosen=action.value,pitching=chosen==='pitch',running=['run','round','lead','slide'].includes(chosen),batting=['swing','power','bunt'].includes(chosen);
+    const chosen=action.value,pitching=chosen==='pitch',running=['run','round','lead','slide'].includes(chosen),batting=['routine','timeout','swing','power','bunt'].includes(chosen);
     role=pitching?'pitcher':running?'runner':batting?'batter':chosen==='catcher'?'catcher':'fielder';
     const source=selectedPlayer();
     person={...source,playerId:source.id,id:pitching?'P':'SS',hand:hand.value,throws:hand.value,appearance:{...source.appearance}};
-    if(bodyStyle.value)person.appearance.bodyType=bodyStyle.value;if(stanceStyle.value)person.appearance.battingStance=stanceStyle.value;if(swingStyle.value)person.appearance.swingStyle=swingStyle.value;
+    if(bodyStyle.value)person.appearance.bodyType=bodyStyle.value;if(stanceStyle.value)person.appearance.battingStance=stanceStyle.value;if(swingStyle.value)person.appearance.swingStyle=swingStyle.value;if(routineStyle.value)person.appearance.battingRoutine=routineStyle.value;
     const deliveryId=person.appearance.wheelchair?'seated':DELIVERIES[delivery.value]?delivery.value:source.delivery||'classic';
     if(pitching&&deliveryId==='seated')person.appearance.wheelchair=true;
     const actor={...person,x:0,z:pitching?18.44:0,prevX:0,prevZ:pitching?18.44:0},state={time:elapsed,phase:'ready',phaseTime:elapsed,ball:{x:0,y:1,z:0,visible:false}};
@@ -90,6 +91,8 @@
       state.phase=elapsed<releaseAt-d.duration?'ready':released?'pitch':'windup';
       state.pitch=state.phase==='ready'?null:{type:'fastball',hand:hand.value,delivery:d.id,windupDuration:d.duration,releaseAt,start:{...d.start,x:d.start.x*(hand.value==='L'?-1:1)}};
       state.ball=state.pitch?{...state.pitch.start,z:state.pitch.start.z-Math.max(0,elapsed-releaseAt)*25,visible:released&&elapsed<releaseAt+.18}:state.ball;
+    }else if(chosen==='routine'||chosen==='timeout'){
+      state.options={innings:6};state.cadence={kind:chosen==='timeout'?'timeout':'walkup',routine:resolveBattingRoutine(actor).id,startedAt:0,resetUntil:.6,routineAt:.6,routineUntil:3.3,setAt:3.3,readyAt:4.1,batterId:actor.playerId};
     }else if(batting){
       state.phase=elapsed<.30?'windup':'pitch';state.pitch={releaseAt:.30,contactAt:.65,hand:'R',batter:actor};state.swing=elapsed>=.65?{time:.65,bunt:chosen==='bunt',power:chosen==='power',aim:{x:0,y:0}}:null;
     }else if(running){
@@ -140,11 +143,12 @@
         context=canvas.getContext('2d',{alpha:false});if(!context)throw new Error('Canvas picture unavailable');
         rig=Object.create(CompatibilityRenderer.prototype);Object.assign(rig,{canvas,ctx:context,width:1,height:1,fov:40,eye:{x:3,y:2.4,z:3},look:{x:0,y:1,z:0}});kind=software.checked?'Compatibility · selected':'Compatibility · WebGL unavailable';
       }
-      const style=resolvePlayerStyle(person),overridden=!!(bodyStyle.value||stanceStyle.value||swingStyle.value);
+      const style=resolvePlayerStyle(person),routine=resolveBattingRoutine(person),overridden=!!(bodyStyle.value||stanceStyle.value||swingStyle.value||routineStyle.value);
       $('name').textContent=`${person.name} · #${person.number}`;$('description').textContent=`${roster().name} · ${action.selectedOptions[0].textContent} · ${hand.value==='L'?'left':'right'} hand`;
-      $('identity').textContent=`${style.body.label} · ${style.stance.label} · ${style.swing.label}${overridden?' · preview override':''}`;
-      $('style-description').textContent=`${style.body.description} ${style.stance.description} ${style.swing.description}`;
-      $('keyframe').textContent=role==='pitcher'?'RELEASE FRAME':role==='batter'?'CONTACT FRAME':'ACTION FRAME';
+      $('identity').textContent=`${style.body.label} · ${style.stance.label} · ${style.swing.label} · ${routine.label}${overridden?' · preview override':''}`;
+      $('style-description').textContent=`${style.body.description} ${style.stance.description} ${style.swing.description} ${routine.description}`;
+      $('keyframe').textContent=['routine','timeout'].includes(action.value)?'ROUTINE FRAME':role==='pitcher'?'RELEASE FRAME':role==='batter'?'CONTACT FRAME':'ACTION FRAME';
+      timeline.max=clipDuration();elapsed=Math.min(elapsed,clipDuration());
       resize();draw();
     }catch(error){failed=true;$('status').textContent=`Preview could not open: ${error.message}`;console.error(error);}
   }
@@ -180,15 +184,15 @@
   club.addEventListener('change',()=>{populatePlayers();build();});
   player.addEventListener('change',()=>{setPlayerHand();build();});
   action.addEventListener('change',()=>{elapsed=0;setPlayerHand();build();});
-  for(const input of[delivery,hand,software,bodyStyle,stanceStyle,swingStyle])input.addEventListener('change',build);
-  $('restore').addEventListener('click',()=>{bodyStyle.value=stanceStyle.value=swingStyle.value='';build();});
+  for(const input of[delivery,hand,software,bodyStyle,stanceStyle,swingStyle,routineStyle])input.addEventListener('change',build);
+  $('restore').addEventListener('click',()=>{bodyStyle.value=stanceStyle.value=swingStyle.value=routineStyle.value='';build();});
   angle.addEventListener('change',draw);timeline.addEventListener('input',()=>{playing=false;elapsed=Number(timeline.value);$('play').textContent='PLAY';draw();});
   $('play').addEventListener('click',()=>{playing=!playing;$('play').textContent=playing?'PAUSE':'PLAY';draw();});
   $('restart').addEventListener('click',()=>{elapsed=0;draw();});
-  $('keyframe').addEventListener('click',()=>{playing=false;elapsed=role==='pitcher'?releaseAt:role==='batter'?.65:.80;$('play').textContent='PLAY';draw();});
+  $('keyframe').addEventListener('click',()=>{playing=false;elapsed=['routine','timeout'].includes(action.value)?1.7:role==='pitcher'?releaseAt:role==='batter'?.65:.80;$('play').textContent='PLAY';draw();});
   window.addEventListener('resize',()=>{resize();draw();});
   document.addEventListener('visibilitychange',()=>{last=performance.now();});
-  function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(playing&&!document.hidden&&!failed){elapsed=(elapsed+dt)%clipDuration;draw();}requestAnimationFrame(frame);}
+  function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;if(playing&&!document.hidden&&!failed){elapsed=(elapsed+dt)%clipDuration();draw();}requestAnimationFrame(frame);}
   build();requestAnimationFrame(frame);
 </script>
 </body>
