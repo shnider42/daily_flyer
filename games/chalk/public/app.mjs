@@ -2,29 +2,29 @@ import { MISSIONS, createGame, step as campaignStep, issueOrder as campaignIssue
 import { ScenarioBuilder, decodeScenario } from './scenario-builder.mjs';
 import { createScenarioGame, stepScenario, scenarioView, scenarioCommand, setScenarioHumans, getScenarioInteraction } from './scenario-combat.mjs';
 import { createScenarioSpectator, scenarioSpectatorView } from './scenario-spectator.mjs';
-import { ScenarioObserver } from './scenario-observer-ui.mjs';
+import { ScenarioObserver, syncNetworkSpectatorWatch } from './scenario-observer-ui.mjs';
 import { initializeScenarioCivilianObserver, setScenarioCivilianInput, scenarioCivilianObserverView } from './scenario-civilian-observer.mjs';
 import { battlefieldFilter } from './combat-presentation.mjs';
 import { canUseDownedSidearm } from './casualties.mjs';
 import { getVehicleCrewStatus } from './vehicle-crew.mjs';
 import { tankCapabilities } from './tank-damage.mjs';
 import { mountedVehicleControls, vehicleConsoleModel, vehicleStationLabel, vehicleDriveInput, VEHICLE_DIFFICULTY_HELP, AMMO_LABELS, AMMO_HELP } from './vehicle-console.mjs';
-import { Renderer } from './renderer.mjs?v=1.33.1';
+import { Renderer } from './renderer.mjs?v=1.34.0';
 import { GameAudio } from './audio.mjs';
-import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.33.1';
-import { touchControlLayout } from './touch-layout.mjs?v=1.33.1';
+import { stickVector, touchIntent, touchFireThresholds, TOUCH_AIM_DEAD_ZONE, GroundOrderTap, ThrowableDrag, touchGroundAction, thumbOrigin, thumbDisplayOrigin } from './touch-input.mjs?v=1.34.0';
+import { touchControlLayout } from './touch-layout.mjs?v=1.34.0';
 import { CoopClient } from './coop-client.mjs';
 import { coopServerURL } from './network-config.mjs';
-import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.33.1';
-import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.33.1';
-import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.33.1';
+import { clientToCanvasPoint, DesktopWheelZoom } from './desktop-input.mjs?v=1.34.0';
+import { equipmentFor, normalizeEquipment, EquipmentSelection, EquipmentWheelSteps } from './equipment.mjs?v=1.34.0';
+import { createDefaults, normalizePreferences, renderDensity } from './settings.mjs?v=1.34.0';
 import { FramePacer, FrameMeter } from './performance.mjs';
 import { buildingAt } from './building-geometry.mjs';
 import { roleProfile, SQUAD_ROLES, DEFAULT_SQUAD_ROLES, normalizeSquadRoles, canObserve, canUseNightVision, observationBlocksFire, isSquadCommander } from './squad-roles.mjs';
 import { normalizeScopeZoom, scopeStatus } from './specialist-optics.mjs';
 import { HAND_GRENADES, flashIntensity } from './hand-grenades.mjs';
-import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.33.1';
-import { ControlsEditor } from './controls-editor.mjs?v=1.33.1';
+import { eventToken, bindingLabel, actionLabel, actionsForToken, actionHeld } from './control-bindings.mjs?v=1.34.0';
+import { ControlsEditor } from './controls-editor.mjs?v=1.34.0';
 import { GuidanceSession, guidanceDescription, explainObjective, contextualGuidance, tankConditionGuidance } from './guidance.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -126,6 +126,7 @@ let throwAim = null;
 let coop = null;
 let onlineEpoch = null;
 let onlineRole = null;
+let lastOnlineCivilian = null;
 let onlineConnection = 'idle';
 let coopDialogMode = 'create';
 let coopBusy = false;
@@ -162,7 +163,7 @@ const clock = value => `${String(Math.floor(value / 60)).padStart(2, '0')}:${Str
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const scenarioSettings = () => game?.scenarioConfig || game?.scenario?.config || soloScenario?.config || null;
-const isSpectating = () => !!game?.scenario && !game.coop && scenarioSettings()?.playMode === 'spectate';
+const isSpectating = () => !!game?.scenario && (game.networkObserver === true && (game.participantRole === 'civilian' && game.civilianObserverView === true || game.participantRole === 'spectator' && game.spectatorView === true && game.spectatorOmniscient === true) || !game.coop && scenarioSettings()?.playMode === 'spectate');
 const isCivilianObserving = () => isSpectating() && game?.civilianObserverView === true;
 const isFreeSpectating = () => isSpectating() && !isCivilianObserving();
 const scenarioTacticLabels = Object.freeze({advance:'Advancing',cover:'Taking cover',pinned:'Pinned down',overwatch:'Covering',flank:'Flanking',search:'Checking contact',reload:'Reloading in cover',recover:'Helping wounded',drag:'Dragging casualty',withdraw:'Falling back',hold:'Holding position',regroup:'Regrouping'});
@@ -507,7 +508,7 @@ function syncControlHints() {
   for (const node of document.querySelectorAll('[data-control]')) text(node, bind(node.dataset.control));
   const movement = ['moveUp','moveLeft','moveDown','moveRight'].map(bind).join(' ');
   text('desktopHint', desktopControlHint());
-  attr(canvas, 'aria-label', isSpectating() ? `Battle observer. Drag or use ${movement} to pan. Pinch or scroll to zoom. Select Units to follow a soldier or vehicle on either team. ${bind('map')} opens the map. Pause battle freezes the battle while keeping the camera available. Escape closes the list or map, then opens the menu.` : `Battlefield. Move with ${movement}. Aim with the mouse. Scroll up to zoom in on your soldier; scroll down to zoom out. Hold ${bind('equipmentSelect')} and scroll to select carried equipment; release to equip it. ${bind('fire')} fires or uses the equipped item; ${bind('interact')} helps. ${bind('ping')} places a marker without moving the squad. Escape cancels equipment selection or opens the mission menu.`);
+  attr(canvas, 'aria-label', isSpectating() ? `Battle observer. Drag or use ${movement} to pan. Pinch or scroll to zoom. Select Units to follow a soldier or vehicle on either team. ${bind('map')} opens the map. ${game?.coop ? 'The online battle continues while you view it or open menus.' : 'Pause battle freezes the battle while keeping the camera available.'} Escape closes the list or map, then opens the menu.` : `Battlefield. Move with ${movement}. Aim with the mouse. Scroll up to zoom in on your soldier; scroll down to zoom out. Hold ${bind('equipmentSelect')} and scroll to select carried equipment; release to equip it. ${bind('fire')} fires or uses the equipped item; ${bind('interact')} helps. ${bind('ping')} places a marker without moving the squad. Escape cancels equipment selection or opens the mission menu.`);
   attr($('mapToggle'), 'title', `Map (${actionLabel('map', preferences.keyBindings)})`);
   attr($('pauseButton'), 'title', `Mission menu (${actionLabel('pause', preferences.keyBindings)})`);
   syncMapControlHints();
@@ -732,27 +733,35 @@ function startScenario(config) {
   else { updateGuidance(); if (!isCivilianObserving()) toast('Watching the battle · Units: follow either team. Drag to look around.'); }
 }
 function initializeScenarios() {
-  scenarioBuilder=new ScenarioBuilder({onDeploy:startScenario,onHost:config=>openCoop('create','',config),onJoin:config=>openCoop('join','',config),onOpen:()=>{clearInput();audio.unlock();},onClose:()=>{if(mode==='menu')$('randomOperations').focus({preventScroll:true});}});
+  scenarioBuilder=new ScenarioBuilder({onDeploy:startScenario,onHost:(config,choice)=>openCoop('create','',config,choice),onJoin:config=>openCoop('join','',config),onOpen:()=>{clearInput();audio.unlock();},onClose:()=>{if(mode==='menu')$('randomOperations').focus({preventScroll:true});}});
   $('randomOperations').addEventListener('click',()=>scenarioBuilder.open());
   const support=document.createElement('section');support.id='scenarioCommands';support.className='scenario-command-panel';support.hidden=true;
   support.innerHTML='<h3>OFF-MAP SUPPORT</h3><div class="scenario-callins"><button type="button" data-callin="artillery">Artillery</button><button type="button" data-callin="airstrike">Airstrike</button><button type="button" data-callin="smoke">Smoke screen</button><button type="button" data-callin="supply">Supply drop</button><button type="button" data-callin="reinforcement">Reinforcements</button></div><p id="scenarioSupportState"></p>';
   $('armorSupport').before(support);
   support.addEventListener('click',event=>{const button=event.target.closest('[data-callin]');if(button&&!button.disabled)beginScenarioCallin(button.dataset.callin);});
   spectatorUI = new ScenarioObserver({ host: $('hud'), canvas, renderer,
-    getState: () => game, getScenario: () => soloScenario, getWatch: () => spectatorWatch,
-    getStatus: () => ({ active: isFreeSpectating() && mode === 'playing', paused, overview: showMap, touch }),
-    onSelection: () => { refreshScenarioView(); updateHUD(); },
+    getState: () => game, getScenario: () => soloScenario || game, getWatch: () => spectatorWatch,
+    getStatus: () => ({ active: isFreeSpectating() && mode === 'playing', paused, overview: showMap, touch, online: !!game?.coop }),
+    onSelection: () => { if (game?.coop) syncNetworkSpectatorWatch(game, spectatorWatch); else refreshScenarioView(); updateHUD(); },
     onOverview: value => { showMap = value; placingOrder = false; placingPing = false; syncMapUI(); spectatorUI.update(); },
     onPlayback: () => { accumulator = 0; refreshScenarioView(); updateHUD(); },
     onCamera: () => { if (game) renderer.updateCamera(game, renderView(performance.now())); },
   });
-  const connectTeam=document.createElement('label');connectTeam.id='coopTeamLabel';connectTeam.innerHTML='Team for a random operation<select id="coopTeam"><option value="blue">Blue</option><option value="red">Red</option></select>';
+  const connectTeam=document.createElement('label');connectTeam.id='coopTeamLabel';connectTeam.innerHTML='Join as<select id="coopTeam"></select><small id="coopParticipationHelp" class="scenario-participation-help"></small>';
   $('coopName').closest('label').after(connectTeam);connectTeam.hidden=true;
   const teamPicker=document.createElement('div');teamPicker.id='scenarioTeamPicker';teamPicker.className='scenario-team-picker';teamPicker.hidden=true;
-  teamPicker.innerHTML='<label for="scenarioLobbyTeam">Your team<select id="scenarioLobbyTeam"><option value="blue">Blue</option><option value="red">Red</option></select></label><p id="scenarioTeamCount"></p>';
+  teamPicker.innerHTML='<label for="scenarioLobbyTeam">Your place in this room<select id="scenarioLobbyTeam"></select></label><p id="scenarioTeamCount" aria-live="polite"></p><p id="scenarioParticipationHelp" class="scenario-participation-help"></p>';
   $('coopRoster').before(teamPicker);
   const rules=document.createElement('p');rules.id='scenarioRoomRules';rules.className='scenario-room-rules';rules.hidden=true;teamPicker.before(rules);
-  $('scenarioLobbyTeam').addEventListener('change',event=>runCoopAction(()=>coop.chooseTeam(event.target.value)));
+  const participants=document.createElement('section');participants.id='scenarioParticipants';participants.className='scenario-participants';participants.hidden=true;participants.setAttribute('aria-label','People in this room');$('coopRoster').before(participants);
+  const enableComputers=document.createElement('button');enableComputers.id='scenarioEnableComputers';enableComputers.className='secondary-button';enableComputers.type='button';enableComputers.textContent='Enable computer soldiers';enableComputers.hidden=true;$('coopStart').before(enableComputers);
+  enableComputers.addEventListener('click',()=>{if(coop?.isHost&&coop.room?.scenario&&coop.room.status==='lobby')runCoopAction(()=>coop.configure({scenario:{...coop.room.scenario,aiFill:true}}));});
+  $('coopTeam').addEventListener('change',()=>text('coopParticipationHelp',participationHelp($('coopTeam').value)));
+  $('scenarioLobbyTeam').addEventListener('change',event=>{
+    if(event.target.value===participationChoice(coop?.localPlayer))return;
+    const request=participationRequest(event.target.value);
+    runCoopAction(()=>coop.chooseParticipation(request.participantRole,request.team));
+  });
   const code=new URLSearchParams(location.search).get('scenario');
   if(code){try{scenarioBuilder.open(decodeScenario(code));}catch(error){toast(error.message);}}
 }
@@ -808,7 +817,7 @@ function pause(value = true) {
   paused = value; accumulator = 0; clearInput(); closeOrders();
   $('pauseOverlay').hidden = !value;
   updatePauseUI(); updateGuidance(); spectatorUI?.update();
-  audio.setScene(value || isSpectating() && spectatorWatch?.battlePaused ? 'paused' : 'mission');
+  audio.setScene(value || !game?.coop && isSpectating() && spectatorWatch?.battlePaused ? 'paused' : 'mission');
   if (value) { $('resume').focus(); } else { audio.unlock(); audio.setEnabled(preferences.sound); canvas.focus({ preventScroll: true }); }
 }
 function canRegroupCrew() {
@@ -943,7 +952,7 @@ function canFireSidearm() { return mode === 'playing' && !isSpectating() && !pau
 function canMoveCivilian() {
   const civilian = game?.civilianObserver;
   return mode === 'playing' && isCivilianObserving() && !paused && !document.querySelector('dialog[open]') &&
-    civilian?.alive && !civilian.downed && civilian.draggedById == null;
+    (!online() || coop.connected) && civilian?.alive && !civilian.downed && civilian.draggedById == null;
 }
 function civilianControls() {
   if (!canMoveCivilian()) return neutralInput();
@@ -2415,10 +2424,10 @@ function finishMission() {
 function updatePauseUI() {
   const shared = online();
   $('pauseTitle').textContent = shared ? 'Field menu.' : 'Paused.';
-  $('pauseDescription').textContent = isSpectating() ? 'The battle is paused. Resume to use the viewing controls.' : shared ? (coop.connected ? 'The online mission continues while this menu is open.' : onlineConnection === 'error' ? 'The connection ended. Leave this squad to create or join another.' : 'Reconnecting to your squad. Your soldier is covered by AI while disconnected.') : 'The squad is waiting.';
+  $('pauseDescription').textContent = shared ? (coop.connected ? 'The online battle continues while this menu is open.' : onlineConnection === 'error' ? 'The connection ended. Leave this room to create or join another.' : isSpectating() ? 'Reconnecting to your room. Your place stays reserved for a short time.' : 'Reconnecting to your squad. Your soldier is covered by AI while disconnected.') : isSpectating() ? 'The battle is paused. Resume to use the viewing controls.' : 'The squad is waiting.';
   $('switchRole').textContent = shared ? 'Swap our soldiers (host)' : game?.role === 'leader' ? 'Switch to squad member' : 'Take command of the squad';
   $('switchRole').disabled = vehicleActionPending || soldierSelectionPending || shared && (!coop.isHost || !coop.connected || coopCommandEpoch !== null);
-  $('switchRole').hidden = !shared;
+  $('switchRole').hidden = !shared || !!game?.scenario;
   $('soloSquadPicker').hidden = !game || isSpectating(); $('soloSwitchHint').hidden = !game || isSpectating();
   text('soloSwitchHint', shared ? 'Choose any free soldier. Your partner’s soldier stays assigned to them.' : 'Take control of any standing soldier. Your saved shortcuts work here too.');
   if (game) $('soloSquadPicker').innerHTML = game.squad.map((soldier,i) => {
@@ -2427,9 +2436,10 @@ function updatePauseUI() {
     const owner = mine ? 'You' : peer ? peer.name + (peer.connected ? ' · Taken' : ' · Reconnecting') : 'Select';
     return `<button type="button" data-soldier="${escape(soldier.id)}" aria-pressed="${mine}" ${disabled ? 'disabled' : ''}><strong>${escape(soldier.name)} · ${escape(owner)}</strong><small>${escape(roleProfile(soldier).label)}${!soldier.alive ? ' · Lost' : soldier.downed ? ' · Down' : !touch ? ' · '+escape(bind('soldier'+(i+1))) : ''}</small></button>`;
   }).join('');
-  $('restart').textContent = shared ? 'Restart for squad' : isSpectating() ? 'Restart battle' : 'Restart mission';
+  $('restart').textContent = shared ? game?.scenario ? 'Restart operation' : 'Restart for squad' : isSpectating() ? 'Restart battle' : 'Restart mission';
   $('restart').disabled = shared && (!coop.isHost || !coop.connected || coopCommandEpoch !== null);
-  $('returnMenu').textContent = shared ? 'Leave squad' : 'Field orders';
+  $('returnMenu').textContent = shared ? game?.scenario ? 'Leave room' : 'Leave squad' : 'Field orders';
+  text('coopLobbyButton',game?.scenario?'Room briefing':'Squad briefing');
   $('coopLobbyButton').hidden = !shared || !coop.isHost;
   $('coopLobbyButton').disabled = shared && (!coop.connected || coopCommandEpoch !== null);
   $('coopPauseInfo').hidden = !shared;
@@ -2437,7 +2447,7 @@ function updatePauseUI() {
     const room = coop.room;
     const humans = room?.players.filter(p => p.connected).length || 0;
     $('coopPauseSummary').textContent = `Room ${room?.code || '—'} · ${humans} human${humans === 1 ? '' : 's'} + ${4-humans} AI · You ${game?.role === 'leader' ? 'lead' : 'follow'}.${coop.isHost ? ' You host this room.' : ' Choose any free soldier above.'}`;
-    if(room?.scenario){const team=game.scenarioState?.team||scenarioSettings()?.team;const own=room.players.filter(p=>p.connected&&p.team===team).length;text('coopPauseSummary',`Room ${room.code} · ${team.toUpperCase()} team · ${own} human${own===1?'':'s'}${room.scenario.aiFill?` + ${4-own} computer soldiers`:''}.${coop.isHost?' You host this room.':''}`);}
+    if(room?.scenario){const local=coop.localPlayer;text('coopPauseSummary',`Room ${room.code} · ${humans}/${room.capacity||8} connected · ${participationLabel(local)}.${coop.isHost?' You host this room.':''} Change roles in the room briefing.`);}
   }
 }
 
@@ -2486,20 +2496,50 @@ function updateCoopStatus(status) {
   if (coop?.room) renderCoopRoom(coop.room);
   if (paused) updatePauseUI();
 }
-function openCoop(kind, code = '', scenario = null) {
+function participationRequest(choice) {
+  if (choice === 'civilian' || choice === 'spectator') return { participantRole: choice };
+  return { participantRole: 'combatant', ...(['blue','red'].includes(choice) ? { team: choice } : {}) };
+}
+function participationChoice(peer) {
+  return peer?.participantRole === 'civilian' || peer?.participantRole === 'spectator' ? peer.participantRole : peer?.team || 'auto';
+}
+function participationLabel(peer) {
+  if (peer?.participantRole === 'civilian') return peer.role === 'spectator' || peer.civilianLost ? 'Civilian · now spectating' : 'Civilian';
+  if (peer?.participantRole === 'spectator') return 'Spectator';
+  return `${peer?.team === 'red' ? 'Red' : 'Blue'} team`;
+}
+function participationHelp(choice) {
+  if (choice === 'civilian') return 'Your own unarmed civilian. Move and run with personal sight and hearing. If you die, you become a spectator while the battle continues.';
+  if (choice === 'spectator') return 'Watch both teams with a free camera or follow a unit. The online battle keeps running while you open menus.';
+  return 'Control a soldier on your chosen side. Civilians and spectators can share the room. Everyone chooses their own role before deployment.';
+}
+function setParticipationOptions(element, config, auto = false) {
+  const choices = auto ? [['auto', 'Soldier · choose an available team']] : [];
+  for (const team of ['blue','red']) if (!config || config.playMode !== 'coop' || team === config.team) choices.push([team, `${team === 'blue' ? 'Blue' : 'Red'} team · soldier`]);
+  choices.push(['civilian', 'Civilian · move and survive'], ['spectator', 'Spectator · free camera']);
+  const options = choices.map(([value,label]) => `<option value="${value}">${label}</option>`).join('');
+  if (element.innerHTML !== options) element.innerHTML = options;
+}
+function openCoop(kind, code = '', scenario = null, choice = null) {
   if (!coopServerURL()) { toast('The co-op service is not available in this build.'); return; }
   if (online()) returnToMenu();
   pendingScenario=scenario;
   coopDialogMode = kind; coopBusy = false;
   $('coopOverlay').hidden = false; $('coopConnectForm').hidden = false; $('coopLobby').hidden = true;
-  $('coopTitle').textContent = kind === 'join' ? 'Join your squad.' : 'Stay together.';
+  text('coopEyebrow', scenario ? 'PRIVATE ROOM · UP TO 8 PEOPLE' : kind === 'join' ? 'JOIN A PRIVATE ROOM' : 'PRIVATE CO-OP · TWO PLAYERS');
+  $('coopTitle').textContent = kind === 'join' ? 'Join a room.' : scenario ? 'Build your room.' : 'Stay together.';
   $('coopDescription').textContent = 'Two people. Four soldiers. AI fills the open positions.';
-  if(scenario)$('coopDescription').textContent=scenario.playMode==='versus'?`Two teams · up to ${scenario.humansPerTeam} people per side. Choose your team below.`:`One team · up to ${scenario.humansPerTeam} people. Fight the opposing computer squad together.`;
-  if($('coopTeamLabel')){$('coopTeamLabel').hidden=!scenario&&kind!=='join';$('coopTeam').value=scenario?.team||'blue';}
+  if (scenario || kind === 'join') text('coopDescription', 'Random Operations rooms hold up to 8 people. Join a combat side, enter as your own civilian, or watch as a spectator.');
+  if($('coopTeamLabel')){
+    $('coopTeamLabel').hidden=!scenario&&kind!=='join';
+    setParticipationOptions($('coopTeam'),kind==='join'?null:scenario,kind==='join');
+    $('coopTeam').value=choice || (kind==='join'?'auto':scenario?.team||'blue');
+    text('coopParticipationHelp',participationHelp($('coopTeam').value));
+  }
   $('coopCodeLabel').hidden = kind !== 'join'; $('coopCode').required = kind === 'join'; $('coopCode').value = code.toUpperCase();
   $('coopName').value = preferences.callsign || 'Player';
-  $('coopConnect').textContent = kind === 'join' ? 'JOIN SQUAD' : 'CREATE SQUAD'; $('coopConnect').disabled = false;
-  $('coopConnectBrief').textContent = kind === 'join' ? 'Enter the code your friend shared. Choose a free soldier in the briefing.' : `${MISSIONS[selectedMission].title} · ${preferences.difficulty} · You ${preferences.role === 'leader' ? 'lead as Hale' : 'play as Mercer; your friend can lead'}.`;
+  $('coopConnect').textContent = kind === 'join' ? 'JOIN ROOM' : scenario ? 'CREATE ROOM' : 'CREATE SQUAD'; $('coopConnect').disabled = false;
+  $('coopConnectBrief').textContent = kind === 'join' ? 'Enter the shared room code. Civilian and spectator roles are available in Random Operations; campaign squads use soldier seats.' : `${MISSIONS[selectedMission].title} · ${preferences.difficulty} · You ${preferences.role === 'leader' ? 'lead as Hale' : 'play as Mercer; your friend can lead'}.`;
   if(scenario&&kind!=='join')text('coopConnectBrief',`${scenario.gameType} · ${scenario.mapType} · ${scenario.timeOfDay} · map seed ${scenario.mapSeed}`);
   coopMessage(''); $('coopName').focus();
 }
@@ -2508,7 +2548,11 @@ function renderCoopRoom(room) {
   vehicleTransitionCheck?.();
   if (!room) return;
   if (room.scenario) { renderScenarioRoom(room); return; }
-  for(const id of ['scenarioTeamPicker','scenarioRoomRules'])if($(id))$(id).hidden=true;
+  for(const id of ['scenarioTeamPicker','scenarioRoomRules','scenarioParticipants','scenarioEnableComputers'])if($(id))$(id).hidden=true;
+  $('coopRoster').hidden=false;
+  $('coopPickHint').hidden=false;
+  text('coopEyebrow','PRIVATE CO-OP · TWO PLAYERS');
+  text('coopLeave','Leave squad');
   $('coopMission').closest('label').hidden=false;$('coopDifficulty').closest('label').hidden=false;
   $('coopLoadouts').parentElement.hidden=false;$('coopSwapLobby').hidden=false;
   text('coopStart','DEPLOY SQUAD');
@@ -2552,41 +2596,61 @@ function renderCoopRoom(room) {
 function renderScenarioRoom(room) {
   if(coopCommandEpoch!==null&&room.epoch!==coopCommandEpoch)coopCommandEpoch=null;
   const config=room.scenario,peers=room.players||[],connected=peers.filter(p=>p.connected);
-  const local=peers.find(p=>p.id===coop.session?.playerId),team=local?.team||config.team||'blue';
+  const local=peers.find(p=>p.id===coop.session?.playerId),choice=participationChoice(local);
+  const team=local?.participantRole==='combatant'||!local?.participantRole?local?.team||config.team:null;
   const canManage=coop.connected&&coop.isHost&&coopCommandEpoch===null;
-  const capacity=config.humansPerTeam*(config.playMode==='versus'?2:1);
-  text('coopBadge',onlineConnection==='connected'?`${connected.length}/${capacity} · ${team.toUpperCase()}`:onlineConnection==='error'?'OFFLINE':'REJOINING');
-  $('coopBadge').hidden=false;$('coopBadge').setAttribute('aria-label',`Room ${room.code}, ${team} team. Open room details`);
+  const capacity=room.capacity||8, count=key=>peers.filter(p=>key==='blue'||key==='red'?p.team===key:p.participantRole===key).length;
+  text('coopBadge',onlineConnection==='connected'?`${connected.length}/${capacity} · ${participationLabel(local).toUpperCase()}`:onlineConnection==='error'?'OFFLINE':'REJOINING');
+  $('coopBadge').hidden=false;$('coopBadge').setAttribute('aria-label',`Room ${room.code}, ${participationLabel(local)}. Open room details`);
   text('coopRoomCode',room.code);
+  text('coopEyebrow','PRIVATE ROOM · UP TO 8 PEOPLE');
+  text('coopLeave','Leave room');
+  $('coopPickHint').hidden=!team;
   const setup=$('scenarioTeamPicker');
   if(setup){
-    setup.hidden=false;$('scenarioLobbyTeam').value=team;
-    $('scenarioLobbyTeam').disabled=!coop.connected||room.status!=='lobby'||config.playMode!=='versus'||coopCommandEpoch!==null;
-    text('scenarioTeamCount',`Blue ${connected.filter(p=>p.team==='blue').length}/${config.humansPerTeam} · Red ${connected.filter(p=>p.team==='red').length}/${config.playMode==='versus'?config.humansPerTeam:0}`);
+    setup.hidden=false;setParticipationOptions($('scenarioLobbyTeam'),config);$('scenarioLobbyTeam').value=choice;
+    $('scenarioLobbyTeam').disabled=!coop.connected||room.status!=='lobby'||coopCommandEpoch!==null;
+    text('scenarioTeamCount',`${peers.length}/${capacity} places · Blue ${count('blue')}/${config.playMode==='coop'&&config.team!=='blue'?0:config.humansPerTeam} · Red ${count('red')}/${config.playMode==='coop'&&config.team!=='red'?0:config.humansPerTeam} · ${count('civilian')} civilian${count('civilian')===1?'':'s'} · ${count('spectator')} spectator${count('spectator')===1?'':'s'}`);
+    text('scenarioParticipationHelp',`${participationHelp(choice)}${room.status==='lobby'?'':' Return to the room briefing to change roles.'}`);
     $('scenarioRoomRules').hidden=false;
-    text('scenarioRoomRules',`${config.gameType.toUpperCase()} · ${config.mapType} · ${config.timeOfDay} · ${config.timeLimit?Math.round(config.timeLimit/60)+' min':'no time limit'} · ${config.aiFill?'AI fills open soldiers':'empty seats stay out'} · Map ${config.mapSeed} / orders ${config.seed}`);
+    text('scenarioRoomRules',`${config.gameType.toUpperCase()} · ${config.mapType} · ${config.timeOfDay} · ${config.timeLimit?Math.round(config.timeLimit/60)+' min':'no time limit'} · ${config.aiFill?'Computer soldiers fill open positions':'Unclaimed soldiers stay out'} · Map ${config.mapSeed} / orders ${config.seed}`);
   }
-  $('coopRoster').innerHTML=(room.soldiers||[]).map(soldier=>{
-    const peer=peers.find(p=>p.id===soldier.claimedBy),mine=peer?.id===coop.session?.playerId,own=soldier.team===team;
-    const available=own&&coop.connected&&!soldierSelectionPending&&!vehicleActionPending&&(!peer||mine)&&soldier.alive!==false&&!soldier.downed;
+  $('scenarioParticipants').hidden=false;
+  const people=peers.map(peer=>{
+    const mine=peer.id===coop.session?.playerId;
+    return `<div class="scenario-person ${mine?'mine':''}" data-participation="${escape(peer.participantRole||'combatant')}"><div><strong>${escape(peer.name)}${mine?' · You':''}${peer.id===room.hostId?' · Host':''}</strong><span>${escape(participationLabel(peer))}</span></div><small>${peer.connected?'Connected':'Reconnecting · place reserved'}</small></div>`;
+  }).join('');
+  if($('scenarioParticipants').innerHTML!==people)$('scenarioParticipants').innerHTML=people;
+  const soldiers=team?(room.soldiers||[]).filter(soldier=>soldier.team===team):[];
+  const roster=soldiers.map(soldier=>{
+    const peer=peers.find(p=>p.id===soldier.claimedBy),mine=peer?.id===coop.session?.playerId;
+    const available=coop.connected&&!soldierSelectionPending&&!vehicleActionPending&&(!peer||mine)&&soldier.alive!==false&&!soldier.downed;
     const occupant=mine?'You':peer?`${peer.name}${peer.connected?'':' · Reconnecting'}`:config.aiFill?'Computer':'Empty';
-    const badge=!own?soldier.team.toUpperCase():mine?'YOU':peer?'TAKEN':soldier.alive===false?'LOST':soldier.downed?'DOWN':'SELECT';
+    const badge=mine?'YOU':peer?'TAKEN':soldier.alive===false?'LOST':soldier.downed?'DOWN':'SELECT';
     return `<button type="button" data-coop-soldier="${escape(soldier.id)}" aria-pressed="${mine}" ${available?'':'disabled'} class="coop-roster-row ${mine?'mine':''}"><span><strong>${escape(soldier.name)} · ${escape(soldier.team.toUpperCase())}</strong><small>${escape(roleProfile(soldier).label)} · ${escape(occupant)}</small></span><span class="coop-seat ${peer?.connected?'human':''}">${badge}</span></button>`;
   }).join('');
+  if($('coopRoster').innerHTML!==roster)$('coopRoster').innerHTML=roster;
+  $('coopRoster').hidden=!team;
   $('coopMission').closest('label').hidden=true;$('coopDifficulty').closest('label').hidden=true;
   $('coopLoadouts').parentElement.hidden=true;$('coopSwapLobby').hidden=true;
-  $('coopStart').disabled=!canManage;
+  const requiredTeams=config.playMode==='versus'?['blue','red']:[config.team];
+  const needsComputers=!config.aiFill&&requiredTeams.some(side=>!count(side));
+  $('coopStart').disabled=!canManage||needsComputers;
   text('coopStart','DEPLOY OPERATION');
-  text('coopLobbyHint',coop.isHost?'Your setup is ready. Share the room link, choose your soldiers, then deploy. Players can also join during play.':'Choose your team and a free soldier. The host starts the operation.');
+  $('scenarioEnableComputers').hidden=!needsComputers||!coop.isHost||room.status!=='lobby';
+  $('scenarioEnableComputers').disabled=!canManage;
+  text('coopLobbyHint',needsComputers?'Add a soldier to each playable side, or enable computer soldiers so civilian-only rooms have a battle to observe.':coop.isHost?'Share the room link. Each person chooses their own role within the room and team limits above. Deploy when everyone is ready.':'Choose your own role above. The host starts the operation. Roles stay fixed during play; new people can still join.');
   if(room.status==='lobby'){
     const entering=$('coopLobby').hidden||mode!=='menu';
-    mode='menu';paused=false;game=null;soloScenario=null;showMap=false;placingOrder=false;placingPing=false;onlineEpoch=null;onlineRole=null;
+    mode='menu';paused=false;game=null;soloScenario=null;showMap=false;placingOrder=false;placingPing=false;onlineEpoch=null;onlineRole=null;lastOnlineCivilian=null;
+    spectatorWatch=null;spectatorUI?.reset();
     clearInput();closeOrders();audio.setScene('menu');
-    document.body.classList.add('in-menu','online');document.body.classList.remove('touch','map-open','placing-order','scenario-spectating');
+    document.body.classList.add('in-menu','online');document.body.classList.remove('touch','map-open','placing-order','scenario-spectating','civilian-observing');
     $('menu').hidden=false;$('hud').hidden=true;$('touchControls').hidden=true;$('pauseOverlay').hidden=true;$('resultOverlay').hidden=true;
+    $('civilianControls').hidden=true;$('spectatorUiToggle').hidden=true;$('observerMenu').hidden=true;
     $('coopOverlay').hidden=false;$('coopConnectForm').hidden=true;$('coopLobby').hidden=false;
-    text('coopTitle','Operation briefing.');text('coopDescription',config.playMode==='versus'?'Choose Blue or Red, then select a free soldier on your team.':'Choose a free soldier. Your squad fights the computer opposition.');
-    fit();if(entering)(canManage?$('coopStart'):$('coopCopyLink')).focus();
+    text('coopTitle','Operation briefing.');text('coopDescription','One room, up to 8 people. Choose your role below: soldier, civilian, or spectator. Every civilian has their own character.');
+    fit();if(entering)(canManage?$('scenarioLobbyTeam'):$('coopCopyLink')).focus();
   }
   if(paused)updatePauseUI();
   if(mode==='result'){$('replay').disabled=!canManage;$('nextMission').disabled=!canManage;$('nextMission').hidden=!coop.isHost;$('coopResultWait').hidden=coop.isHost;}
@@ -2596,31 +2660,45 @@ function receiveCoopState(state) {
   vehicleTransitionCheck?.(state);
   const room = coop?.room; if (!room || room.status === 'lobby' || !state) return;
   const fresh = onlineEpoch !== room.epoch || !game?.coop;
-  const changedRole = onlineRole !== null && onlineRole !== state.role;
+  const viewRole = ['civilian','spectator'].includes(state.participantRole) ? state.participantRole : state.role;
+  const changedRole = onlineRole !== null && onlineRole !== viewRole;
+  const lostCivilian = onlineRole === 'civilian' && viewRole === 'spectator';
+  const previousCivilian = lastOnlineCivilian;
   const sameMission = game?.coop && game.seed === state.seed && game.missionIndex === state.missionIndex;
   const keepMenu = paused && sameMission;
   game = state;
   soloScenario=null;
   if (fresh) {
-    spectatorWatch = null; spectatorUI?.reset();
+    spectatorWatch = null; spectatorUI?.reset();spectatorClean=false;
     resetStoryUI();
     onlineEpoch = room.epoch; if(!state.scenario)selectedMission = state.missionIndex;
     mode = 'playing'; paused = !!keepMenu; accumulator = 0; showMap = false; placingOrder = false; placingPing = false; lastRadio = ''; hudTimer = 0;
     clearInput(); closeOrders(); audio.setScene(paused ? 'paused' : 'mission');
     document.body.classList.remove('in-menu','orders-open','map-open','placing-order'); document.body.classList.add('online');
-    document.body.classList.remove('scenario-spectating');
-    $('menu').hidden = true; $('coopOverlay').hidden = true; $('hud').hidden = false; $('pauseOverlay').hidden = !paused; $('resultOverlay').hidden = true; $('touchControls').hidden = !touch;
+    $('menu').hidden = true; $('coopOverlay').hidden = true; $('hud').hidden = false; $('pauseOverlay').hidden = !paused; $('resultOverlay').hidden = true;
     $('missionName').textContent = game.mission.title.toUpperCase();
     syncMapUI(); if (!paused) { audio.unlock(); audio.setEnabled(preferences.sound); } fit();
     if (!document.querySelector('dialog[open]')) (paused ? $('resume') : canvas).focus({preventScroll:true});
   }
+  if (isFreeSpectating()) {
+    spectatorWatch ||= createScenarioSpectator();
+    syncNetworkSpectatorWatch(game,spectatorWatch);
+    if (lostCivilian) {
+      spectatorWatch.notice='Your civilian has died. The battle continues in free-camera mode.';
+      if(previousCivilian&&spectatorUI)spectatorUI.camera={mode:'free',x:previousCivilian.x,y:previousCivilian.y,zoom:.85,targetId:null};
+    }
+  }
+  document.body.classList.toggle('scenario-spectating',isSpectating());
+  $('touchControls').hidden=!touch||isSpectating();
   if (fresh || changedRole) {
     clearInput(); closeOrders(); placingOrder = false; placingPing = false; showMap = false; syncMapUI(); updateOrders();
-    if (changedRole) toast(state.role === 'leader' ? 'You now lead the squad.' : `You now control ${player()?.name || 'a squad member'}.`);
+    syncCombatPresentation();syncControlHints();measureSafeInsets();
+    if (changedRole) toast(lostCivilian?'Your civilian has died. You can keep watching the battle.':viewRole==='civilian'?'You control your own civilian. Move and run to shelter.':viewRole==='spectator'?'You are watching the battle.':state.role === 'leader' ? 'You now lead the squad.' : `You now control ${player()?.name || 'a squad member'}.`);
   }
-  onlineRole = state.role;
+  onlineRole = viewRole;
+  lastOnlineCivilian = state.civilianObserverView && state.civilianObserver ? {x:state.civilianObserver.x,y:state.civilianObserver.y} : null;
   if (paused) updatePauseUI();
-  if (fresh) { startGuidance(); updateHUD(); }
+  if (fresh || changedRole) { if(isSpectating())updateGuidance();else if(fresh)startGuidance();updateHUD(); }
   if (state.status !== 'playing' && mode !== 'result') finishMission();
 }
 async function copyCoopInvite() {
@@ -2641,8 +2719,8 @@ function initializeCoop() {
     coopBusy=true; $('coopConnect').disabled=true;
     preferences.callsign=$('coopName').value.trim().slice(0,20)||'Player'; save();
     try {
-      if(coopDialogMode==='join') await coop.join({code:$('coopCode').value.trim().toUpperCase(),name:preferences.callsign,team:$('coopTeam')?.value||'blue'});
-      else await coop.create({name:preferences.callsign,role:preferences.role,squadRoles:preferences.squadRoles,mission:selectedMission,difficulty:preferences.difficulty,...(pendingScenario?{scenario:pendingScenario,team:$('coopTeam')?.value||pendingScenario.team}:{})});
+      if(coopDialogMode==='join') await coop.join({code:$('coopCode').value.trim().toUpperCase(),name:preferences.callsign,...participationRequest($('coopTeam')?.value)});
+      else await coop.create({name:preferences.callsign,role:preferences.role,squadRoles:preferences.squadRoles,mission:selectedMission,difficulty:preferences.difficulty,...(pendingScenario?{scenario:pendingScenario,...participationRequest($('coopTeam')?.value||pendingScenario.team)}:{})});
     } catch { /* onError owns the visible message. */ }
     finally { coopBusy=false; $('coopConnect').disabled=false; }
   });
@@ -2675,7 +2753,7 @@ function renderView(now) {
   const followActorId = game?.coop && player()?.alive === false ? game.squad.find(s => s.alive && !s.downed)?.id : null;
   const aimActive = !touch && pointer.valid && (canAct() || canFireSidearm()) && !document.querySelector('dialog[open]');
   flag(document.body, 'desktop-aim', aimActive);
-  return { time: now / 1000, menu: mode === 'menu', cleanView: isCivilianObserving() || isSpectating() && spectatorClean, paused: paused || isFreeSpectating() && !!spectatorWatch?.battlePaused, spectatorCamera: isFreeSpectating() ? spectatorUI?.cameraView() : null, pointer: aimActive ? pointer : null, showMap: !isCivilianObserving() && showMap, placingOrder,
+  return { time: now / 1000, menu: mode === 'menu', cleanView: isCivilianObserving() || isSpectating() && spectatorClean, paused: paused || !game?.coop && isFreeSpectating() && !!spectatorWatch?.battlePaused, spectatorCamera: isFreeSpectating() ? spectatorUI?.cameraView() : null, pointer: aimActive ? pointer : null, showMap: !isCivilianObserving() && showMap, placingOrder,
     throwableAim: canAct() && throwableDrag.pending ? { ...targetForThrow(throwableDrag.vector(), dragThrowable), type: dragThrowable } : null,
     effectEpoch: online() ? `${coop.room?.code || ''}:${coop.room?.epoch ?? ''}` : null,
     observing: !player()?.vehicleId && observing && canObserve(player()) && canAct(), scopeZoom, scopeInputEpoch,
@@ -2706,7 +2784,7 @@ function frame(now) {
   ensureEquipmentActor();
   const blocked = paused || !!document.querySelector('dialog[open]');
   const watching = isSpectating() && mode === 'playing';
-  const battlePaused = watching && isFreeSpectating() && spectatorWatch?.battlePaused;
+  const battlePaused = watching && !game?.coop && isFreeSpectating() && spectatorWatch?.battlePaused;
   const audioScene = mode === 'menu' ? 'menu' : !battlePaused && (mode === 'playing' || mode === 'result' && audio.tankAftermath) && !blocked && (!online() || coop.connected) ? 'mission' : 'paused';
   if (audio.scene !== audioScene) audio.setScene(audioScene);
   const cap = mode === 'playing' && !blocked ? preferences.frameLimit : 30;
@@ -2721,14 +2799,16 @@ function frame(now) {
   renderer.updateCamera(game || menuScene, view);
   positionEquipmentSelector();
   if (game?.coop && mode === 'playing') {
-    coop.input(!blocked ? controls() : neutralInput());
+    coop.input(blocked ? neutralInput() : isCivilianObserving() ? civilianControls() : watching ? neutralInput() : controls());
     game = coop.getState(dt) || game;
+    if (isFreeSpectating()) syncNetworkSpectatorWatch(game,spectatorWatch);
     actions.reload = false; actions.smoke = false; actions.grenade = false; actions.rocket = false; actions.frag = false; actions.flashbang = false; throwAim = null;
     if (!blocked && coop.connected) {
       const latency = coop.latency;
       audio.tick(game, dt, {
         presentationTime: game.time + clamp(((latency.snapshotAgeMs || 0) + (latency.rtt || 0) / 2) / 1000, 0, .25),
         epoch: `${coop.room?.code || ''}:${coop.room?.epoch ?? ''}`,
+        ...(isFreeSpectating()?{observerListener:spectatorUI?.audioListener?.()}:{}),
       });
     }
     hudTimer += dt;

@@ -7,7 +7,10 @@ const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
 /** A civilian observes through one physical person's eyes, never a team. */
 export function isCivilianObserverView(state) {
   const actor = state?.civilianObserver;
-  return state?.civilianObserverView === true && !state.coop && actor?.team === 'civilian' &&
+  const online = state?.coop === true && state.scenario === true && state.networkObserver === true &&
+    state.participantRole === 'civilian' && state.role === 'civilian' && actor?.id != null && state.playerId === actor.id &&
+    state.spectatorView === false && state.spectatorOmniscient === false;
+  return state?.civilianObserverView === true && (!state.coop || online) && actor?.team === 'civilian' &&
     Number.isFinite(actor.x) && Number.isFinite(actor.y);
 }
 

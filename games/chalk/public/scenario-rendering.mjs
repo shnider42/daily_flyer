@@ -1,6 +1,7 @@
 // Public mission markers only. This module never consults actors, private AI
 // routes or simulation objectives. Both teams' support requests appear only in
-// an explicitly local computer-battle observer projection.
+// an explicitly authorized observer projection.
+import { isSpectatorOmniscient } from './spectator-camera.mjs';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const valid=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
 const colors={blue:'#99cbe7',red:'#e5aa88',neutral:'#d8cda9',support:'#c8d2a5',case:'#edc482'};
@@ -10,7 +11,7 @@ const finite=(n,f=0)=>Number.isFinite(n)?n:f;
 export function scenarioMarkers(state,{showMap=false}={}){
   if(!state?.scenario||!state.scenarioState)return [];
   const data=state.scenarioState,markers=[],mode=state.scenarioConfig?.gameType,
-    observer=state.scenarioConfig?.playMode==='spectate'&&state.spectatorView===true&&state.spectatorOmniscient===true&&!state.coop;
+    observer=isSpectatorOmniscient(state);
   if(mode==='sectors')for(const [index,p] of (Array.isArray(data.sectors)?data.sectors:[]).slice(0,3).entries()){
     if(!valid(p))continue;
     const owner=['blue','red'].includes(p.owner)?p.owner:'neutral',capture=clamp(finite(p.capture),-1,1),letter=['A','B','C'][index];

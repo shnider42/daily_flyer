@@ -1,6 +1,14 @@
 # CHALK
 
-Version **1.33.1** includes six non-grid map families, longer projectile flight with damage falloff, shared polygon terrain collision, and measured performance improvements in the **Random Operations** testbed and shared combat systems. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.34.0** adds mixed **Random Operations** rooms for up to eight people: Blue soldiers, Red soldiers, independently controlled civilians, and spectators in the same battle. The recent non-grid maps, longer projectile flight, shared polygon terrain collision, and performance diagnostics remain available. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Mixed civilian rooms: version 1.34.0
+
+Choose **Random Operations → Shared crossfire** for a starting setup with two combatant places per side, or choose **Civilian observer → Play with friends** to create a room as a civilian. In the connection form and room briefing, each person selects **Blue**, **Red**, **Civilian**, or **Spectator**. A room has **eight total places** across all roles; each combat side has its own configured limit of one to four humans. The host can take any role. Asymmetric teams, several civilians, and rooms containing only civilians or spectators are supported with computer soldiers enabled. Campaign co-op retains its existing two-human limit.
+
+Each civilian controls a separate unarmed body with movement and Run, personal sight and hearing, and the existing collision and casualty systems. Death moves only that person's view to the spectator camera while the battle continues; their chosen civilian role is retained for the next deployment. Disconnects reserve the same body during reconnect grace. Role/team changes happen in the briefing. Online menus and spectator controls do not pause or change the speed of the shared battle.
+
+Protocol **20** requires open clients to refresh after the update. Automated coverage checks mixed ownership, recipient-specific visibility, denied civilian combat commands, death, reconnect, lobby changes, and spectator presentation. Real WebSocket and browser-emulation checks passed for the four-civilian/two-per-side composition, with desktop, touch-emulated phone, and 1440p layouts. This establishes the connected behavior, not performance on eight physical devices. See [Mixed civilian rooms](docs/mixed-rooms.md) for setup, limits, and verification scope. Earlier sections below describe their respective historical versions.
 
 ## Foreground frame timing: version 1.33.1
 
@@ -78,7 +86,7 @@ Choose **Random operations** in the main briefing, start from one of seven prese
 
 | Area | Available choices |
 | --- | --- |
-| Players | Solo, up to four-player co-op, private teams up to 4v4, or computers only; Blue/Red selection and optional AI fill |
+| Players | Solo, computers only, or private rooms with up to eight participants: Blue/Red combatants, individual civilians and spectators; up to four combatants per side, optional AI fill, and roles chosen in the briefing |
 | Objectives | Elimination, three-sector control, case recovery and extraction, timed defense, structural demolition |
 | Terrain | Town blocks, fields and farmhouses, industrial quarter, river crossings; width 1,800–4,200 world units, height 80% of width |
 | Forces | Up to three additional three-person squads and two vehicles per side; tanks, APCs or mixed armor; eight existing soldier roles with individual loadouts |
@@ -86,7 +94,7 @@ Choose **Random operations** in the main briefing, start from one of seven prese
 | Support | Finite artillery missions, airstrikes, smoke screens, supplies and reserve fireteams; strike positions require current team sight |
 | Destruction | Separate breaching and collapse toggles, 0.5–2× building durability, material-dependent cover and structural damage |
 
-Campaign co-op keeps its existing two-human format. Random Operations has a separate two-team authoritative simulation and shares Chalk's terrain, navigation, roles, equipment, vehicle damage, visibility, renderer and controls. Both public services use **protocol 17**; reload open tabs after updating.
+Campaign co-op keeps its existing two-human format. Random Operations has a separate two-team authoritative simulation and shares Chalk's terrain, navigation, roles, equipment, vehicle damage, visibility, renderer and controls. The current client and authoritative service use **protocol 20** for mixed rooms; reload open tabs after updating.
 
 Timber, masonry and reinforced structures have distributed support damage. Suitable heavy ordnance can destabilize them after damage at several support zones. Cracks and a short warning precede collapse; surviving walls are removed, rubble persists and occupants die, including mounted soldiers and civilians. A demolition objective completes only after the actual collapse. Long cover features have bounded destructible sections, so opening a hedge or wall changes navigation and sight locally. The structural system also applies to the authored missions through the shared destruction module.
 

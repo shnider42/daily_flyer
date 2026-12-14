@@ -1,10 +1,56 @@
 import { selectScenarioSpectator, cycleScenarioSpectator, setScenarioSpectatorTeam, setScenarioSpectatorSpeed, setScenarioSpectatorPaused } from './scenario-spectator.mjs';
-import { createSpectatorCamera, panSpectatorCamera, zoomSpectatorCamera, pickSpectatorTarget, spectatorCameraFocus } from './spectator-camera.mjs';
+import { createSpectatorCamera, panSpectatorCamera, zoomSpectatorCamera, pickSpectatorTarget, spectatorCameraFocus, isNetworkScenarioSpectator } from './spectator-camera.mjs';
 
 const clock = seconds => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
-const teamName = team => team === 'red' ? 'Red' : 'Blue';
+const teamName = team => team === 'civilian' ? 'Civilian' : team === 'red' ? 'Red' : 'Blue';
 const tactics = { advance: 'Advancing', cover: 'Taking cover', pinned: 'Pinned down', overwatch: 'Covering', flank: 'Flanking', search: 'Checking contact', reload: 'Reloading', recover: 'Helping wounded', drag: 'Dragging casualty', withdraw: 'Falling back', hold: 'Holding', regroup: 'Regrouping' };
 const status = target => target.status === 'active' ? tactics[target.tactic] || 'Active' : ({ downed: 'Downed · awaiting aid', lost: 'Lost', disabled: 'Disabled', burning: 'Burning', wreck: 'Destroyed' }[target.status] || target.status);
+const networkSelections = new WeakMap();
+const publicRoster = state => isNetworkScenarioSpectator(state) && Array.isArray(state.spectatorRoster) ? state.spectatorRoster : [];
+const followable = row => row?.followable === true && Number.isFinite(row.x) && Number.isFinite(row.y);
+
+/** Reconcile only public display data. No simulation, faction ownership or
+ * remote playback state is changed when an online observer follows someone. */
+export function syncNetworkSpectatorWatch(state, watch) {
+  if (!isNetworkScenarioSpectator(state) || !watch || typeof watch !== 'object') return null;
+  const roster = publicRoster(state), remembered = networkSelections.get(watch),
+    current = roster.find(row => row.id === watch.targetId), previous = current || (remembered?.id === watch.targetId ? remembered : null);
+  watch.speed = 1; watch.battlePaused = false;
+  if (!['all', 'blue', 'red', 'civilian'].includes(watch.teamFilter)) watch.teamFilter = 'all';
+  let target = followable(current) ? current : null;
+  if (!target) {
+    let candidates = roster.filter(followable);
+    if (!previous && watch.teamFilter !== 'all') {
+      const filtered = candidates.filter(row => row.team === watch.teamFilter);
+      if (filtered.length) candidates = filtered;
+    }
+    const rank = row => (previous ? row.groupId === previous.groupId ? 0 : row.team === previous.team ? 20 : 100 : 0) +
+      (row.downed ? 10 : 0) + (row.type === 'vehicle' ? 5 : 0);
+    candidates.sort((a, b) => rank(a) - rank(b)); target = candidates[0] || null;
+    watch.targetId = target?.id ?? null;
+    watch.notice = target ? previous ? `${previous.label} was lost. Following ${target.label}.` : '' : 'No surviving units to follow.';
+  }
+  if (target) networkSelections.set(watch, { ...target });
+  state.spectatorTarget = target ? { ...target } : null;
+  state.spectatorState = { targetId: watch.targetId, teamFilter: watch.teamFilter, speed: 1, battlePaused: false, notice: String(watch.notice || '') };
+  return state.spectatorTarget;
+}
+
+function selectNetworkTarget(state, watch, id) {
+  if (!watch || typeof watch !== 'object') return false;
+  const target = publicRoster(state).find(row => String(row.id) === String(id) && followable(row));
+  if (!target) return false;
+  watch.targetId = target.id; watch.notice = ''; syncNetworkSpectatorWatch(state, watch); return true;
+}
+
+function cycleNetworkTarget(state, watch, direction) {
+  if (!watch || typeof watch !== 'object') return false;
+  const candidates = publicRoster(state).filter(row => followable(row) && (watch.teamFilter === 'all' || row.team === watch.teamFilter));
+  if (!candidates.length) return false;
+  const step = Number(direction) < 0 ? -1 : 1, found = candidates.findIndex(row => row.id === watch.targetId),
+    index = found < 0 ? step > 0 ? -1 : 0 : found;
+  return selectNetworkTarget(state, watch, candidates[(index + step + candidates.length) % candidates.length].id);
+}
 
 /** A local viewer: every callback changes presentation or playback, never orders
  * or actor ownership. The simulation remains authoritative for the roster. */
@@ -14,14 +60,14 @@ export class ScenarioObserver {
     this.camera = null; this.pointers = new Map(); this.rows = new Map(); this.rosterKey = ''; this.open = false;
     this.root = document.createElement('section');
     this.root.id = 'scenarioSpectator'; this.root.className = 'scenario-spectator'; this.root.hidden = true;
-    this.root.setAttribute('aria-label', 'Computer battle viewer');
+    this.root.setAttribute('aria-label', 'Battle observer');
     this.root.innerHTML = `<div class="spectator-scoreboard"><div data-team="blue"><strong id="spectatorBlueScore"></strong><span id="spectatorBlueUnits"></span></div><div class="spectator-clock"><span>WATCHING</span><strong id="spectatorClock"></strong></div><div data-team="red"><strong id="spectatorRedScore"></strong><span id="spectatorRedUnits"></span></div></div>
       <div class="spectator-target"><div><strong id="spectatorTargetName"></strong><span id="spectatorTargetStatus"></span></div><span id="spectatorCameraMode"></span></div>
-      <div class="spectator-actions"><button id="spectatorPrevious" type="button" aria-label="Follow previous unit">‹</button><button id="scenarioWatchSquad" type="button" aria-controls="spectatorRoster" aria-expanded="false">Units</button><button id="spectatorNext" type="button" aria-label="Follow next unit">›</button><button id="spectatorFollow" type="button">Follow</button><button id="spectatorPause" type="button" aria-pressed="false">Pause battle</button><label class="spectator-speed"><span class="sr-only">Battle speed</span><select id="spectatorSpeed" aria-label="Battle speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><button id="spectatorZoomOut" type="button" aria-label="Zoom out">−</button><button id="spectatorZoomIn" type="button" aria-label="Zoom in">+</button></div>
+      <div class="spectator-actions"><button id="spectatorPrevious" type="button" aria-label="Follow previous unit">‹</button><button id="scenarioWatchSquad" type="button" aria-controls="spectatorRoster" aria-expanded="false">Units</button><button id="spectatorNext" type="button" aria-label="Follow next unit">›</button><button id="spectatorFollow" type="button">Follow</button><button id="spectatorPause" type="button" aria-pressed="false">Pause battle</button><label id="spectatorSpeedControl" class="spectator-speed"><span class="sr-only">Battle speed</span><select id="spectatorSpeed" aria-label="Battle speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><button id="spectatorZoomOut" type="button" aria-label="Zoom out">−</button><button id="spectatorZoomIn" type="button" aria-label="Zoom in">+</button></div>
       <p id="spectatorHint" class="spectator-hint"></p><p id="spectatorNotice" class="spectator-notice" role="status" aria-live="polite"></p>`;
     this.roster = document.createElement('section'); this.roster.id = 'spectatorRoster'; this.roster.className = 'spectator-roster'; this.roster.hidden = true;
     this.roster.setAttribute('aria-label', 'Units to follow');
-    this.roster.innerHTML = `<header><h2>Follow a unit</h2><button id="spectatorRosterClose" type="button" aria-label="Close unit list">×</button></header><label class="spectator-filter">Show<select id="spectatorTeamFilter" aria-label="Filter units by team"><option value="all">Both teams</option><option value="blue">Blue team</option><option value="red">Red team</option></select></label><p id="spectatorGoal"></p><div id="spectatorUnitList" class="spectator-unit-list"></div><p class="spectator-roster-note">The whole battlefield is visible to you. Soldiers still use their own sight and reports.</p>`;
+    this.roster.innerHTML = `<header><h2>Follow a unit</h2><button id="spectatorRosterClose" type="button" aria-label="Close unit list">×</button></header><label class="spectator-filter">Show<select id="spectatorTeamFilter" aria-label="Filter units by team"><option value="all">All units</option><option value="blue">Blue team</option><option value="red">Red team</option><option id="spectatorCivilianFilter" value="civilian" hidden>Civilians</option></select></label><p id="spectatorGoal"></p><div id="spectatorUnitList" class="spectator-unit-list"></div><p class="spectator-roster-note">The whole battlefield is visible to you. Soldiers still use their own sight and reports.</p>`;
     host.append(this.root, this.roster);
     this.elements = Object.fromEntries([...this.root.querySelectorAll('[id]'), ...this.roster.querySelectorAll('[id]')].map(el => [el.id, el]));
     this.elements.spectatorPrevious.addEventListener('click', () => this.cycle(-1));
@@ -30,17 +76,13 @@ export class ScenarioObserver {
     this.elements.spectatorRosterClose.addEventListener('click', () => this.closeRoster(true));
     this.elements.spectatorFollow.addEventListener('click', () => this.follow());
     this.elements.spectatorPause.addEventListener('click', () => {
-      if (!this.available()) return;
-      const watch = this.getWatch(); setScenarioSpectatorPaused(watch, !watch.battlePaused);
-      this.onPlayback(); this.update();
+      this.setPlaybackPaused(!this.getWatch()?.battlePaused);
     });
     this.elements.spectatorSpeed.addEventListener('change', event => {
-      if (!this.available()) return;
-      setScenarioSpectatorSpeed(this.getWatch(), event.target.value); this.onPlayback(); this.update();
+      this.setPlaybackSpeed(event.target.value);
     });
     this.elements.spectatorTeamFilter.addEventListener('change', event => {
-      if (!this.available()) return;
-      setScenarioSpectatorTeam(this.getScenario(), this.getWatch(), event.target.value); this.update();
+      this.filterTeam(event.target.value);
     });
     this.elements.spectatorZoomIn.addEventListener('click', () => this.zoom(1.2));
     this.elements.spectatorZoomOut.addEventListener('click', () => this.zoom(1 / 1.2));
@@ -50,6 +92,24 @@ export class ScenarioObserver {
   }
 
   available() { const state = this.getStatus(); return state.active && !state.paused && !document.querySelector('dialog[open]'); }
+  canControlPlayback() { return !this.getState()?.coop && !this.getStatus().online; }
+  setPlaybackPaused(value) {
+    if (!this.available() || !this.canControlPlayback()) return false;
+    setScenarioSpectatorPaused(this.getWatch(), value); this.onPlayback(); this.update(); return true;
+  }
+  setPlaybackSpeed(value) {
+    if (!this.available() || !this.canControlPlayback()) return false;
+    setScenarioSpectatorSpeed(this.getWatch(), value); this.onPlayback(); this.update(); return true;
+  }
+  filterTeam(team) {
+    if (!this.available()) return false;
+    const state = this.getState(), watch = this.getWatch();
+    if (isNetworkScenarioSpectator(state)) {
+      if (!watch || !['all', 'blue', 'red', 'civilian'].includes(team)) return false;
+      watch.teamFilter = team;
+    } else if (!setScenarioSpectatorTeam(this.getScenario(), watch, team)) return false;
+    this.update(); return true;
+  }
   frame() { return { camera: this.renderer.camera, width: this.renderer.width, height: this.renderer.height, safeRect: this.renderer.safeRect, world: this.getState()?.world }; }
   text(id, value) { const el = this.elements[id]; if (el.textContent !== String(value)) el.textContent = value; }
   cameraView() {
@@ -78,7 +138,10 @@ export class ScenarioObserver {
   }
   selected() { return (this.getState()?.spectatorRoster || []).find(a => a.id === this.getWatch()?.targetId); }
   select(id) {
-    if (!this.available() || !selectScenarioSpectator(this.getScenario(), this.getWatch(), id)) return;
+    if (!this.available()) return;
+    const state = this.getState(), selected = isNetworkScenarioSpectator(state)
+      ? selectNetworkTarget(state, this.getWatch(), id) : selectScenarioSpectator(this.getScenario(), this.getWatch(), id);
+    if (!selected) return;
     this.onSelection(); this.follow(); this.closeRoster(); this.canvas.focus({ preventScroll: true });
   }
   followSlot(index) {
@@ -86,7 +149,10 @@ export class ScenarioObserver {
     if (rows[index]) this.select(rows[index].id);
   }
   cycle(direction) {
-    if (!this.available() || !cycleScenarioSpectator(this.getScenario(), this.getWatch(), direction)) return;
+    if (!this.available()) return;
+    const state = this.getState(), selected = isNetworkScenarioSpectator(state)
+      ? cycleNetworkTarget(state, this.getWatch(), direction) : cycleScenarioSpectator(this.getScenario(), this.getWatch(), direction);
+    if (!selected) return;
     this.onSelection(); this.follow();
   }
   follow() {
@@ -169,6 +235,13 @@ export class ScenarioObserver {
     this.root.hidden = !ui.active || ui.paused || !watch || !summary;
     if (this.root.hidden) { this.closeRoster(); return; }
     const target = this.selected(), camera = this.cameraView();
+    const localPlayback = this.canControlPlayback();
+    this.root.dataset.online = String(!localPlayback);
+    this.elements.spectatorPause.hidden = !localPlayback;
+    this.elements.spectatorPause.disabled = !localPlayback;
+    this.elements.spectatorSpeedControl.hidden = !localPlayback;
+    this.elements.spectatorSpeed.disabled = !localPlayback;
+    this.elements.spectatorCivilianFilter.hidden = !isNetworkScenarioSpectator(state);
     Object.assign(this.root.dataset, { follow: String(watch.targetId ?? ''), mode: camera.mode, speed: String(watch.speed), paused: String(watch.battlePaused), time: String(state.time), humans: String(this.getScenario()?.humanIds?.length || 0), cameraX: String(this.renderer.camera.x), cameraY: String(this.renderer.camera.y), zoom: String(this.renderer.camera.zoom) });
     for (const team of ['blue', 'red']) {
       const prefix = teamName(team), info = summary.teams[team];

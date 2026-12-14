@@ -65,6 +65,23 @@ test('normal and online player audio ignore observer overrides and retain actual
   }
 });
 
+test('an explicitly authorized online observer listens at the camera while a living civilian retains their own body hearing', () => {
+  const online = { coop: true, networkObserver: true, participantRole: 'spectator', role: 'spectator',
+    playerId: null, scenarioConfig: { playMode: 'versus' } };
+  const observer = fixture(online);
+  observer.audio.tick(observer.state, .016, { observerListener: { id: 'free', x: 1600, y: 1200 } });
+  assert.deepEqual(observer.listeners.at(-1), { id: 'observer:free', observer: true, alive: true, x: 1600, y: 1200 });
+  assert.equal(observer.audio.lastHealth, null);
+  const civilian = { id: 90, team: 'civilian', x: 900, y: 600, alive: true, downed: true,
+    hp: 0, maxHp: 45, flashStartedAt: 20, flashUntil: 24, flashStrength: 1 };
+  const embodied = fixture({ ...online, participantRole: 'civilian', role: 'civilian', playerId: civilian.id,
+    spectatorView: false, spectatorOmniscient: false, civilianObserverView: true, civilianObserver: civilian, civilians: [civilian] });
+  embodied.audio.tick(embodied.state, .016, { observerListener: { id: 'free', x: 3000, y: 2000 } });
+  assert.equal(embodied.listeners.at(-1), civilian);
+  assert.ok(embodied.audio.hearingFilter.frequency.value < 2000);
+  assert.equal(embodied.state.playerId, civilian.id);
+});
+
 test('observer target or mode switches cancel old arrivals without replaying the event ring; continuous pan keeps its listener identity', () => {
   const { audio, state, advance } = fixture();
   state.soundEvents = [{ id: 1, type: 'shot', actorId: 20, team: 'enemy', weapon: 'rifle', x: 3500, y: 900, sourceTime: 20 }];

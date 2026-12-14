@@ -38,6 +38,19 @@ test('observer and menu cameras never borrow a followed soldier’s injury, whil
   assert.equal(isCivilianObserverView({ ...observed, coop: true }), false);
 });
 
+test('online civilian presentation requires the assigned body and all explicit neutral projection flags', () => {
+  const civilian = { ...casualty(15), id: 99, team: 'civilian' }, soldier = casualty(29);
+  const view = { scenario: true, coop: true, networkObserver: true, participantRole: 'civilian', role: 'civilian',
+    playerId: civilian.id, civilianObserverView: true, civilianObserver: civilian, spectatorView: false,
+    spectatorOmniscient: false, squad: [soldier] };
+  assert.ok(isCivilianObserverView(view)); assert.equal(presentationActor(view), civilian);
+  assert.equal(bleedPresentation(view).danger, .5); assert.ok(cleanBattlefield(view));
+  for (const change of [{ networkObserver: false }, { participantRole: 'combatant' }, { role: 'leader' },
+    { playerId: soldier.id }, { spectatorView: true }, { spectatorOmniscient: true }, { coop: {} }]) {
+    assert.equal(isCivilianObserverView({ ...view, ...change }), false);
+  }
+});
+
 test('bleed filtering composes saved scene contrast and brightness without pulsing or forcing blood', () => {
   const state = stateFor(casualty(29));
   const ordinary = bleedPresentation(state), reduced = bleedPresentation(state, { reducedMotion: true, bloodEffects: false });

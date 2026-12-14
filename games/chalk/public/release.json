@@ -1,6 +1,6 @@
 {
   "game": "CHALK",
-  "version": "1.31.0",
+  "version": "1.34.0",
   "date": "2026-12-13",
   "missions": 19,
   "roles": [
@@ -8,17 +8,23 @@
     "member"
   ],
   "multiplayer": {
-    "mode": "private campaign co-op and Random Operations team rooms",
+    "mode": "private campaign co-op and mixed-role Random Operations rooms",
     "humans": 8,
     "squadSize": 4,
     "aiFillsOpenSlots": true,
     "rolesSwappable": true,
     "reconnect": true,
-    "soldierSelection": "Choose an available soldier on your own team. Campaign uses the original four soldiers; Random Operations has four soldiers on each of Blue and Red. Inventory and reconnect state persist.",
+    "soldierSelection": "Combatants choose an unclaimed soldier on their own side. Civilian bodies and spectators are assigned separately. Campaign rooms retain two humans in four soldier slots.",
     "campaignHumans": 2,
-    "scenarioCoopHumans": 4,
+    "scenarioCoopHumans": 8,
     "scenarioVersusHumans": 8,
-    "scenarioPlayersPerTeam": 4
+    "scenarioPlayersPerTeam": 4,
+    "scenarioParticipantRoles": [
+      "combatant",
+      "civilian",
+      "spectator"
+    ],
+    "scenarioRoleChanges": "Choose roles and sides in the briefing; live late joins are allowed, live role changes are rejected."
   },
   "rendering": "Canvas 2D",
   "audio": "25 complete human performances: 15 clean squad/local recordings and 10 additional radio-only calls. Truthful contextual dispatch, local-only independent allied speech, real across-map fighting with propagation delay and distance/cover filtering. Routine orders share a 60-second cooldown; ordinary exact phrases rest for 180 seconds. Existing local/radio crossfades, room/street tails, voice slider and music remain.",
@@ -77,7 +83,8 @@
       ],
       "path": "Settings > Interface > Combat controls & HUD opacity",
       "menusUnaffected": true
-    }
+    },
+    "mixedRooms": "Each online participant chooses Blue, Red, Civilian or Spectator before deploying. Civilians have a separate Move stick and Run button, personal camera/sight/audio, and a safe-corner UI restore control. Online spectator playback stays at normal shared speed."
   },
   "desktop": {
     "camera": "Controlled soldier and nearby living squadmates clear HUD panels at map edges when the formation fits; bounded framing falls back to the controlled soldier. Distant and lost members do not pull the view. Camera and mouse input share one transform.",
@@ -208,7 +215,7 @@
     "night specialist",
     "armored assault"
   ],
-  "protocol": 17,
+  "protocol": 20,
   "squad": {
     "soloSelection": "HUD cards or rebindable soldier shortcuts, retaining each soldier state",
     "formation": "Wider travel-oriented positions, staggered movement, individual cover, responsive explicit orders and doorway compression",
@@ -507,13 +514,12 @@
   "validation": {
     "suitesOverlap": true,
     "browserLayoutChecks": [
-      "375x667 portrait browser frame",
-      "812x375 landscape browser frame",
-      "1024x768 desktop browser frame",
-      "1363x936 full-window touch controls"
+      "1280x800 desktop Chromium",
+      "414x896 touch-emulated phone Chromium",
+      "2560x1440 desktop Chromium"
     ],
     "mobileControls": "Actual production event handlers cover independent sticks, fire hysteresis, one rocket per physical outward gesture, no rearm through Aid/throw suppression, pause/selection/resize cancellation and context-only scope zoom.",
-    "browserChecks": "Prior1.24 browser checks covered Board/Crew, companion boarding, station selection, AI driver hold, dismount and restored carried equipment in three CSS viewport sizes. Current1.25 browser checks are recorded separately below.",
+    "browserChecks": "Current 1.34.0 checks exercised one eight-person mixed room with four civilians and two soldiers per side. Earlier browser coverage is recorded in its release-specific blocks below.",
     "mobileLimit": "CSS viewport frames and automated production gesture checks; no physical-phone multitouch or mobile Safari validation.",
     "audioLimit": "Automated routing, cached waveform bounds, component-gated machinery, propagation, terminal event deduplication, finite cosmetic cookoff and pause/mute teardown. Speaker/headphone balance remains to be playtested.",
     "missionCompletion": "All19 operation regressions use real navigation and interactions. Four large battlefields have separate quiet progression checks, original AI-crew infantry completion probes, and bounded Standard combat checks; no teleports, skipped stages, immunity or ammo refill in combat probes.",
@@ -625,9 +631,9 @@
       "finalScenarioTests": 64,
       "lateChanges": "After full gates: targeted demolition escort withdrawal and online call-in acknowledgement across snapshot replacement. All64 scenario/structural tests passed on final code."
     },
-    "fullTests": 1114,
-    "frontendBuildTests": 1080,
-    "authoritativeServerTests": 671,
+    "fullTests": 1306,
+    "frontendBuildTests": 1271,
+    "authoritativeServerTests": 839,
     "tacticalAwarenessRelease": {
       "version": "1.28.0",
       "protocol": 17,
@@ -657,7 +663,7 @@
         "method": "Identical fixed seeds and inputs. Standing unmounted computer soldiers within650units of an opponent are sheltered only if a wall within60units blocks its ray. Sampled every second after5seconds. Ground-truth geometry is evaluator-only, never AI input. Overlap checks standing unmounted friendly bodies within26units.",
         "defaultSpectator": {
           "before": {
-            "nearEnemyShelterPct": 5.0,
+            "nearEnemyShelterPct": 5,
             "samplesWithFriendlyBodyOverlapPct": 67.7,
             "runsWithSectorCapture": 0,
             "runs": [
@@ -733,8 +739,8 @@
         },
         "combinedSpectator": {
           "before": {
-            "nearEnemyShelterPct": 4.0,
-            "samplesWithFriendlyBodyOverlapPct": 100.0,
+            "nearEnemyShelterPct": 4,
+            "samplesWithFriendlyBodyOverlapPct": 100,
             "runsWithSectorCapture": 1,
             "runs": [
               {
@@ -771,7 +777,7 @@
           },
           "after": {
             "nearEnemyShelterPct": 39.3,
-            "samplesWithFriendlyBodyOverlapPct": 0.0,
+            "samplesWithFriendlyBodyOverlapPct": 0,
             "runsWithSectorCapture": 3,
             "runs": [
               {
@@ -891,7 +897,7 @@
             "worstObservedStepMs": 32.806,
             "runsWithSectorCapture": 3,
             "weightedShelterPct": 42.357,
-            "weightedOverlapSamplePct": 0.0
+            "weightedOverlapSamplePct": 0
           }
         },
         "default-spectate": {
@@ -928,7 +934,7 @@
             "worstObservedStepMs": 101.668,
             "runsWithSectorCapture": 3,
             "weightedShelterPct": 39.267,
-            "weightedOverlapSamplePct": 0.0
+            "weightedOverlapSamplePct": 0
           },
           "after": {
             "runs": 3,
@@ -1972,6 +1978,32 @@
       "localBrowserChecks": "Native Chromium: real multi-touch civilian walking/running/release; portrait-landscape-portrait rotation; clean-view corner restoration; single-layer35percent combat opacity with opaque menus; ordinary desktop movement/fire/pause. A controlled native-projectile fixture verifies increasing bleed blur, real death, one corpse and free-camera fallback while the team match continues.",
       "coverage": "Personal civilian LOS/hearing/fog memory, native input isolation, real projectile/flash exposure, finite wounds/sidearm/aid, physical paired collision and co-op interpolation, permanent injury extraction, AI transport and civilian fire-lane recognition. Coarse hidden sound events cannot create visible muzzle/gunplay/blast effects; visible exact events still can.",
       "limits": "Local embodied civilian perspective only. No physical iPhone/Safari performance or hardware-touch validation; no full medical model or trained player-behavior system."
+    },
+    "validatedVersion": "1.34.0",
+    "mixedRoomsRelease": {
+      "version": "1.34.0",
+      "protocol": 20,
+      "date": "2026-12-13",
+      "fullTests": 1306,
+      "frontendBuildTests": 1271,
+      "authoritativeServerTests": 839,
+      "gateComposition": "All gates passed. Full suite:1306. Frontend:933+253+85. Authoritative server:509+253+77. These suites overlap.",
+      "requestedComposition": {
+        "totalParticipants": 8,
+        "civilians": 4,
+        "blueCombatants": 2,
+        "redCombatants": 2
+      },
+      "coverage": "Unique civilian ownership, eight-civilian and asymmetric rooms, separate total/team capacity, movement-only authority, personal sight/hearing/flash exposure, hidden civilian death metadata, own-client death handoff, reconnect reservations, host promotion, lobby role changes, safe null ownership, camera/follow/audio and online pause isolation.",
+      "realWebSockets": "Eight connected clients create, join, deploy and receive separate civilian/team projections through the actual server transport.",
+      "browserBackend": "Chromium Canvas 2D",
+      "browserViewports": [
+        "1280x800",
+        "414x896 touch emulation",
+        "2560x1440"
+      ],
+      "browserChecks": "Civilian preset Play with friends; civilian host; lobby role changes; visible eight-person roster without phone overflow; independent desktop movement and mobile Move/Run presentation; full-room reload restores the same civilian; a local fixture ends one civilian life and only that browser becomes a spectator; civilian follow and Hide/Show UI; online playback controls absent; menus leave the battle running. No client page errors or server errors in the connected session.",
+      "limits": "Functional and layout verification with browser emulation. No physical iPhone/Safari, eight-device Internet-latency or hardware FPS claim. Release verification does not represent persistent matches across deployment."
     }
   },
   "fogDensity": {
@@ -2358,8 +2390,8 @@
       "observedDanger": "A substantial newly observed danger on the upcoming segment may request one replacement, with a 12-second cooldown and no repeated replan for unchanged cells. Weighted smoothing preserves avoidance; immediate tactical escape is not vetoed by current-position danger."
     },
     "spectator": {
-      "version": "1.30.1",
-      "scope": "Local computer-only Random Operations; no online spectator rooms or replays.",
+      "version": "1.34.0",
+      "scope": "Local computer battles and authorized civilian/spectator participants in private online Random Operations rooms.",
       "roster": "Both teams, main squads, field squads and vehicles. Downed soldiers remain followable; actual loss prefers another survivor from the same group/team.",
       "camera": "Mouse/touch drag, pinch/wheel and +/- zoom, mapped movement keys to pan, overview unit selection and empty-place jump, return to follow. Observer zoom never writes gameplay camera preferences.",
       "playbackSpeeds": [
@@ -2368,16 +2400,23 @@
         2
       ],
       "simulationStepSeconds": 0.016666666666666666,
-      "pause": "Battle-only pause freezes simulation while camera, map and roster remain usable; menu pause still blocks inputs.",
-      "privacy": "Full battlefield visibility only in the explicitly local, unowned computer-only viewer. No changes to AI perception, command ownership, or online projection.",
+      "pause": "Offline battle-only pause freezes simulation while the camera, map and roster remain usable. In online rooms the battle continues at normal speed, including while an observer opens a local menu.",
+      "privacy": "Full battlefield visibility is available to the local computer-battle viewer and explicitly authorized online spectators, including a civilian whose assigned life ended. Living civilians receive only their own sight and hearing. Observer camera choices never change AI perception or grant combatant control.",
       "reference": "docs/observer-casualties.md",
       "audio": "Free-camera listener follows rendered center; civilian listener follows real body with local footfalls, flash and injury hearing. Neither observer receives synthetic military radio or squad-command voice.",
       "perspectives": [
         "free",
         "civilian"
       ],
-      "civilian": "Local unarmed embodied observer with personal sight, fog memory, movement/run, physical collision and positional hearing; actual death returns to free camera without deciding the team match.",
-      "cleanView": "Hide every tactical world annotation and observer HUD/control surface; an opaque44px-or-larger corner Show UI button restores it."
+      "civilian": "Local or per-participant unarmed body with movement/run, personal sight, collision and positional hearing. Actual death switches only that participant to free camera without deciding the team match.",
+      "cleanView": "Hide every tactical world annotation and observer HUD/control surface; an opaque44px-or-larger corner Show UI button restores it.",
+      "onlinePlayback": {
+        "speed": 1,
+        "pause": false,
+        "simulationStepSeconds": 0.03333333333333333
+      },
+      "onlineRoster": "Soldiers on both sides, field squads, vehicles and civilians. Following is a local camera choice and never transfers ownership.",
+      "playbackScope": "The listed playback speeds and 1/60-second simulation step apply to offline computer battles only. Online rooms use the shared server clock."
     },
     "squadCommand": {
       "version": "1.30.0",
@@ -2387,6 +2426,26 @@
       "contact": "Commanded short bounds retain progress and avoid returning to obsolete cover. Suppression, emergency shelter, reload, collision and safe aid still constrain movement.",
       "authority": "Only the squad commander issues movement orders. Members’ Ready/Wait/Help do not replace a human commander’s plan; an AI commander can pause/resume its plan for Wait/Ready.",
       "scope": "Main squad commands do not take control of independent field squads or autonomous armor."
+    },
+    "mixedRooms": {
+      "version": "1.34.0",
+      "protocol": 20,
+      "capacity": 8,
+      "combatantsPerTeam": [
+        1,
+        4
+      ],
+      "roles": [
+        "combatant",
+        "civilian",
+        "spectator"
+      ],
+      "compositions": "Any mix within the room and side limits, including four civilians and two combatants on each side, asymmetric sides, all civilians, or all spectators. Computer fill is required when a playable side has no human combatant.",
+      "ownership": "Authenticated participant ID owns one soldier or one civilian; spectators own no body. Reconnect grace keeps civilian body/injury with neutral input.",
+      "perception": "Each living civilian receives its own filtered actor/effect/audio projection; no shared squad eyes, radio, support markers or unseen death hints in room roster.",
+      "death": "Selected civilian role persists in the roster; effective view becomes spectator only for that participant, and a new deployment assigns a new civilian life.",
+      "lobby": "Individual role choices and a separate human roster. Return to briefing to change roles.",
+      "docs": "docs/mixed-rooms.md"
     }
   }
 }

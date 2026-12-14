@@ -36,8 +36,8 @@ export const SCENARIO_GAME_TYPES = freeze([
   { id: 'demolition', label: 'Demolition', goal: 'Blue must destroy the marked building or plant a charge. Red must protect it.' },
 ]);
 export const SCENARIO_PLAY_MODES = freeze([
-  { id: 'solo', label: 'Solo with computers' }, { id: 'coop', label: 'Co-op against computers' },
-  { id: 'versus', label: 'Two teams · up to 4v4' }, { id: 'spectate', label: 'Computers only' },
+  { id: 'solo', label: 'Solo with computers' }, { id: 'coop', label: 'Co-op with civilians & spectators' },
+  { id: 'versus', label: 'Mixed online room · 8 people' }, { id: 'spectate', label: 'Computers only' },
 ]);
 export const SCENARIO_LOADOUT_PRESETS = freeze({
   balanced: { label: 'Balanced squad', roles: ['rifleman', 'grenadier', 'medic', 'support'] },
@@ -77,6 +77,8 @@ export const SCENARIO_PRESETS = freeze([
     config: { mapType: 'river', mapSize: 3000, gameType: 'survival', timeOfDay: 'dawn', alliedSquads: 1, enemySquads: 2, vehicles: true, vehicleCount: 1, timeLimit: 300, artilleryBudget: 2 } },
   { id: 'demolition', name: 'Structural demolition', label: 'Structural demolition', description: 'Attack or defend a marked structure with explosive support.',
     config: { mapType: 'industrial', mapSize: 2600, gameType: 'demolition', loadoutPreset: 'heavy', destruction: true, buildingCollapse: true, vehicles: true, vehicleCount: 1, artillery: true, artilleryBudget: 3, timeLimit: 600 } },
+  { id: 'shared-crossfire', name: 'Shared crossfire', label: 'Shared crossfire · civilians + two teams', description: 'An eight-person room: try four civilians, two Blue soldiers and two Red soldiers. Everyone chooses their own role in the briefing.',
+    config: { playMode: 'versus', humansPerTeam: 2, aiFill: true, gameType: 'sectors', mapType: 'urban', mapSize: 2600, alliedSquads: 1, enemySquads: 1, civilians: true, civilianCount: 10, vehicles: false, timeLimit: 600 } },
   { id: 'four-v-four', name: '4v4 match', label: '4v4 match', description: 'Two four-person teams with computer fill for empty places.',
     config: { playMode: 'versus', humansPerTeam: 4, aiFill: true, gameType: 'sectors', mapType: 'urban', mapSize: 2600, alliedSquads: 0, enemySquads: 0, vehicles: false, civilians: false, artillery: false, dynamicEvents: false, timeLimit: 600 } },
   { id: 'watch-battle', name: 'Watch a battle', label: 'Watch a battle', description: 'Let two computer forces fight a generated battle.',

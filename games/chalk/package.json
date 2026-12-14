@@ -1,9 +1,9 @@
 {
   "name": "dfe-chalk",
-  "version": "1.33.1",
+  "version": "1.34.0",
   "private": true,
   "type": "module",
-  "description": "CHALK \u2014 squad campaign, generated operations, four-player co-op and private 4v4 battles.",
+  "description": "CHALK \u2014 squad campaign, generated operations and private eight-person rooms with combatants, civilians and spectators.",
   "scripts": {
     "dev": "node server/index.mjs",
     "start": "node server/index.mjs",

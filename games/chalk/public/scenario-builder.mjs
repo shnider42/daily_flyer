@@ -56,11 +56,11 @@ export class ScenarioBuilder {
       <div class="scenario-body"><section class="scenario-controls" aria-label="Scenario settings">
       <div class="scenario-starter"><label class="scenario-field" for="scenarioPreset"><span>Start with a preset</span><select id="scenarioPreset"><option value="">Custom operation</option>${presets.map((p,i)=>`<option value="${i}">${escape(p.label||p.name||p.title||p.id)}</option>`).join('')}</select></label><button type="button" id="scenarioSurprise" class="scenario-button">Surprise me</button></div>
       <fieldset><legend>Battle & teams</legend><div class="scenario-grid">
-      ${select('playMode','Who is playing?',{solo:'Solo with computer teammates',coop:'Online co-op · up to 4 people',versus:'Online teams · up to 4v4',spectate:'Computers only · watch the battle'})}
-      ${select('observerMode','Observer perspective',{free:'Free camera · see the whole battle',civilian:'Civilian · survive in the battle'},'Civilian: movement and Run only, personal sight and hearing. If you die, the battle continues in free-camera mode. This is a local computers-only experience.')}
+      ${select('playMode','Who is playing?',{solo:'Solo with computer teammates',coop:'Online co-op · civilians welcome',versus:'Online room · teams, civilians & spectators',spectate:'Computers only · watch the battle'},'Online rooms hold 8 people total, with up to 4 soldiers per side. Each person chooses soldier, civilian or spectator in the room.')}
+      ${select('observerMode','Observer perspective',{free:'Free camera · see the whole battle',civilian:'Civilian · survive in the battle'},'Move and Run with personal sight and hearing. Death returns you to the free camera. Play with friends creates a room where everyone chooses their own role.')}
       ${select('gameType','Game type',MODES)}
       ${select('team','Your team',{blue:'Blue team',red:'Red team'})}
-      ${slider('humansPerTeam','Human seats per team',1,4,1,'Each team has four playable soldiers. Open positions can be controlled by the computer.')}
+      ${slider('humansPerTeam','Human soldiers per team',1,4,1,'This limits soldiers on each side. Civilians and spectators use the shared 8-person room capacity instead.')}
       ${toggle('aiFill','Computer teammates','Fill unused playable positions with AI.')}
       ${toggle('revives','Revive wounded soldiers','A teammate must reach the casualty and provide aid.')}
       ${slider('alliedSquads','Additional Blue squads',0,3,1,'Independent computer squads support Blue.')}
@@ -73,8 +73,8 @@ export class ScenarioBuilder {
       ${slider('mapSize','Map size',1800,4200,200,'Bigger maps take longer to cross and use more processing power.')}
       ${select('timeOfDay','Time of day',LIGHT)}
       ${toggle('fogOfWar','Fog of war','Enemies need a clear line of sight to be seen.')}
-      ${toggle('civilians','Civilians','People flee combat and can be caught in crossfire or collapses.')}
-      ${slider('civilianCount','Civilian population',0,24,1)}
+      ${toggle('civilians','Computer civilians','Residents flee combat and can be caught in crossfire or collapses. Human civilians can join online even when this is off.')}
+      ${slider('civilianCount','Computer civilian population',0,24,1)}
       ${toggle('dynamicEvents','Changing battlefield','Periodic battlefield events interrupt the fighting.')}
       ${toggle('suppression','Suppression','Incoming fire affects a soldier’s fighting ability.')}
       </div></fieldset>
@@ -107,7 +107,7 @@ export class ScenarioBuilder {
       </div></fieldset>
       <details class="scenario-sharing"><summary>Seeds & saved setup</summary><p class="scenario-help">The map seed fixes the terrain. The scenario seed varies the operation. The same setup recreates the starting battle.</p><div class="scenario-grid"><label class="scenario-field" for="sc-mapSeed"><span>Map seed</span><input id="sc-mapSeed" data-scenario-field="mapSeed" type="number" min="1" max="4294967295" inputmode="numeric"></label><label class="scenario-field" for="sc-seed"><span>Scenario seed</span><input id="sc-seed" data-scenario-field="seed" type="number" min="1" max="4294967295" inputmode="numeric"></label></div><div class="scenario-share-actions"><button type="button" id="scenarioCopy" class="scenario-button">Copy setup link</button><button type="button" id="scenarioImport" class="scenario-button">Load pasted setup</button></div><label class="scenario-field" for="scenarioCode"><span>Setup link or code</span><textarea id="scenarioCode" rows="2" maxlength="12000" spellcheck="false" placeholder="Paste a saved setup here"></textarea></label></details>
       </section><aside class="scenario-preview" aria-label="Battle preview"><div class="scenario-preview-sticky"><p class="eyebrow">RECON MAP / PREVIEW</p><canvas id="scenarioMapPreview" width="560" height="448" aria-label="Generated map, team insertions and objectives"></canvas><p class="scenario-map-key"><span>▰ Buildings</span><span>◇ Objective</span><span>B / R Insertions</span></p><h3 id="scenarioPreviewTitle"></h3><p id="scenarioPreviewSummary"></p><dl id="scenarioPreviewRules"></dl><div class="scenario-roll-actions"><button type="button" id="scenarioRerollMap" class="scenario-button">Reroll map</button><button type="button" id="scenarioRerollOrders" class="scenario-button">Reroll orders</button></div><p class="scenario-help">Rerolling orders keeps this terrain. Your yes/no modifiers stay in place.</p><p id="scenarioSizeNote" class="scenario-size-note" hidden>Large battles can cost frame rate on a phone. Start at 2,600 with one extra squad per side.</p></div></aside></div>
-      <footer class="scenario-footer"><p id="scenarioMessage" role="status" aria-live="polite">Your setup is saved on this device.</p><div><button type="button" id="scenarioJoin" class="scenario-button">Join room</button><button type="button" id="scenarioDeploy" class="primary-button">DEPLOY SOLO</button></div></footer>`;
+      <footer class="scenario-footer"><p id="scenarioMessage" role="status" aria-live="polite">Your setup is saved on this device.</p><div><button type="button" id="scenarioJoin" class="scenario-button">Join room</button><button type="button" id="scenarioHost" class="scenario-button">Play with friends</button><button type="button" id="scenarioDeploy" class="primary-button">DEPLOY SOLO</button></div></footer>`;
     document.getElementById('game').append(dialog); this.dialog=dialog;
     $('scenarioClose').addEventListener('click',()=>this.close());
     dialog.addEventListener('close',()=>this.callbacks.onClose?.());
@@ -130,6 +130,12 @@ export class ScenarioBuilder {
       this.close();
       if(['coop','versus'].includes(this.config.playMode))this.callbacks.onHost?.(this.getConfig());
       else this.callbacks.onDeploy?.(this.getConfig());
+    });
+    $('scenarioHost').addEventListener('click',()=>{
+      const watching=this.config.playMode==='spectate';
+      const choice=watching?(this.config.observerMode==='civilian'?'civilian':'spectator'):this.config.team;
+      const config=normalizeScenarioConfig({...this.getConfig(),playMode:watching?'versus':'coop',...(watching?{aiFill:true}:{})});
+      this.close();this.callbacks.onHost?.(config,choice);
     });
     $('scenarioJoin').addEventListener('click',()=>{this.close();this.callbacks.onJoin?.(this.getConfig());});
     $('scenarioCopy').addEventListener('click',async()=>{
@@ -180,6 +186,7 @@ export class ScenarioBuilder {
     disable('scoreLimit',this.config.gameType!=='sectors');
     $('scenarioGoalHelp').textContent=`${GOALS[this.config.gameType]} A team also loses when none of its playable soldiers can return to the fight.${this.config.gameType==='demolition'?' Destruction and collapse stay enabled for this objective.':this.config.gameType==='survival'?' Survival requires a timer of at least one minute.':''}`;
     $('scenarioDeploy').textContent=this.config.playMode==='spectate'&&this.config.observerMode==='civilian'?'ENTER AS CIVILIAN':{solo:'DEPLOY SOLO',coop:'CREATE CO-OP ROOM',versus:'CREATE TEAM ROOM',spectate:'WATCH BATTLE'}[this.config.playMode];
+    $('scenarioHost').hidden=['coop','versus'].includes(this.config.playMode);
     $('scenarioSizeNote').hidden=this.config.mapSize<3400&&this.config.alliedSquads+this.config.enemySquads<5;
     if(this.frame!==null)cancelAnimationFrame(this.frame);
     this.frame=requestAnimationFrame(()=>{this.frame=null;this.preview();});
@@ -212,9 +219,10 @@ export class ScenarioBuilder {
       $('scenarioPreviewSummary').textContent=GOALS[this.config.gameType];
       const summary=this.generated.summary;
       if(summary)$('scenarioPreviewSummary').textContent=`${summary.goal} Win: ${summary.victory} Defeat: ${summary.defeat} A team with no recoverable playable soldier also loses.`;
-      const rules=[['Play',this.config.playMode==='spectate'?'All computers':this.config.playMode==='versus'?`Up to ${this.config.humansPerTeam}v${this.config.humansPerTeam}`:this.config.playMode==='coop'?`Up to ${this.config.humansPerTeam} together`:'Solo'],['Time',this.config.timeLimit?`${Math.round(this.config.timeLimit/60)} minutes`:'No time limit'],['Light',LIGHT[this.config.timeOfDay]],['AI support',`${this.config.alliedSquads} Blue / ${this.config.enemySquads} Red squads`],['Lives',this.config.tickets?`${this.config.tickets} replacements / team`:'One life per soldier'],['Destruction',!this.config.destruction?'Off':this.config.buildingCollapse?'Breaching + collapse':'Breaching'],['Map seed',this.config.mapSeed],['Orders seed',this.config.seed]];
+      const rules=[['Play',this.config.playMode==='spectate'?'All computers':this.config.playMode==='versus'?`8-person room · up to ${this.config.humansPerTeam} soldiers / side`:this.config.playMode==='coop'?`8-person room · ${this.config.humansPerTeam} co-op soldiers`:'Solo'],['Time',this.config.timeLimit?`${Math.round(this.config.timeLimit/60)} minutes`:'No time limit'],['Light',LIGHT[this.config.timeOfDay]],['AI support',`${this.config.alliedSquads} Blue / ${this.config.enemySquads} Red squads`],['Lives',this.config.tickets?`${this.config.tickets} replacements / team`:'One life per soldier'],['Destruction',!this.config.destruction?'Off':this.config.buildingCollapse?'Breaching + collapse':'Breaching'],['Map seed',this.config.mapSeed],['Orders seed',this.config.seed]];
       if(this.config.vehicles)rules.splice(4,0,['Armor',`${VEHICLE_DIFFICULTY_LABELS[this.config.vehicleDifficulty] || 'Basic'} controls · ${this.config.vehicleClass || 'mixed'} · ${this.config.vehicleCount} / team`]);
       rules.splice(1,0,['Layout',world.layout?.label || MAPS[this.config.mapType]],['Terrain',MAPS[this.config.mapType]]);
+      if(['coop','versus'].includes(this.config.playMode))rules.splice(1,0,['Room roles','Soldiers, civilians & spectators']);
       if(this.config.playMode==='spectate')rules.splice(1,0,['Observer',this.config.observerMode==='civilian'?'Civilian · personal sight and hearing':'Free camera · whole battlefield']);
       $('scenarioPreviewRules').innerHTML=rules.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('');
     }catch(error){this.message(`This setup could not be generated: ${error.message}`);}

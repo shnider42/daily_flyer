@@ -1094,3 +1094,15 @@ body:not(.touch) #squadOrders:has(#vehicleCrew:not([hidden])){max-height:calc(10
 /* A direct entry into the larger operations without replacing saved choices. */
 .battlefield-shortcut{display:block;width:100%;margin:12px 0 4px;padding:11px 12px;border:1px solid #b39c6399;border-radius:4px;background:#b39c6314;color:#e0d5b5;font:600 15px/1.35 var(--mono);text-align:left;min-height:44px}
 .battlefield-shortcut:hover,.battlefield-shortcut:focus-visible{background:#b39c632b;border-color:#d9c183}
+
+/* The human roster is separate from the four soldiers on either side. */
+.scenario-participants{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0}
+.scenario-person{min-width:0;padding:12px;border:1px solid #8fa88b42;border-radius:8px;background:#0e1a15;text-align:left}
+.scenario-person.mine{border-color:#d8c28a;background:#d8c28a0b}
+.scenario-person>div{display:flex;flex-direction:column;gap:4px}.scenario-person strong{font-size:15px;overflow-wrap:anywhere}
+.scenario-person span{font-size:14px;color:#d4c899}.scenario-person small{display:block;margin-top:6px;font-size:12px;color:#9caf9d}
+.scenario-person[data-participation="civilian"] span{color:#b0d4bf}.scenario-person[data-participation="spectator"] span{color:#b2c4de}
+.scenario-participation-help{display:block;font:14px/1.5 Arial,sans-serif;color:#bbc9b8;margin:8px 0 0;letter-spacing:normal;text-transform:none}
+#scenarioTeamCount{font-size:14px;line-height:1.6;overflow-wrap:anywhere}#scenarioLobbyTeam,#coopTeam{min-height:44px;max-width:100%;font-size:16px}
+#scenarioEnableComputers{margin-bottom:10px}#scenarioParticipants[hidden]{display:none}
+@media(max-width:480px){.scenario-participants{grid-template-columns:1fr}.scenario-person{padding:10px 12px}.scenario-person>div{flex-direction:row;justify-content:space-between;gap:10px}.scenario-person span{text-align:right;flex-shrink:0;font-size:13px}.scenario-person strong{font-size:14px}.scenario-footer>div{flex-wrap:wrap}}
