@@ -1,0 +1,2524 @@
+{
+  "as_of": "2026-12-14",
+  "season": "2026/27",
+  "competition": "Premier League",
+  "coverage_note": "Revisado em 14/12/2026: os 15 resultados de Arsenal e Manchester City na Premier League, os seis jogos de cada clube na Champions, copas selecionadas e sete compromissos confirmados para dezembro. A tabela dos 20 clubes é de 14/12. Os históricos dos outros clubes são parciais. Esta é uma edição datada; os próximos jogos podem mudar e não há placar ao vivo.",
+  "standings_as_of": "2026-12-14",
+  "teams": [
+    {
+      "id": "MCI",
+      "name": "Manchester City",
+      "short": "Man City",
+      "color": "#6CABDD",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/382.png"
+    },
+    {
+      "id": "ARS",
+      "name": "Arsenal",
+      "short": "Arsenal",
+      "color": "#EF4135",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+    },
+    {
+      "id": "BHA",
+      "name": "Brighton & Hove Albion",
+      "short": "Brighton",
+      "color": "#2C84D8",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/331.png"
+    },
+    {
+      "id": "LIV",
+      "name": "Liverpool",
+      "short": "Liverpool",
+      "color": "#E63B48",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/364.png"
+    },
+    {
+      "id": "CHE",
+      "name": "Chelsea",
+      "short": "Chelsea",
+      "color": "#4B6FD8",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/363.png"
+    },
+    {
+      "id": "EVE",
+      "name": "Everton",
+      "short": "Everton",
+      "color": "#4169E1",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/368.png"
+    },
+    {
+      "id": "BOU",
+      "name": "Bournemouth",
+      "short": "Bournemouth",
+      "color": "#DA3444",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/349.png"
+    },
+    {
+      "id": "BRE",
+      "name": "Brentford",
+      "short": "Brentford",
+      "color": "#E94C59",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/337.png"
+    },
+    {
+      "id": "LEE",
+      "name": "Leeds United",
+      "short": "Leeds",
+      "color": "#F5D45C",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/357.png"
+    },
+    {
+      "id": "AVL",
+      "name": "Aston Villa",
+      "short": "Aston Villa",
+      "color": "#AD6283",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/362.png"
+    },
+    {
+      "id": "TOT",
+      "name": "Tottenham Hotspur",
+      "short": "Tottenham",
+      "color": "#CBD5E1",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/367.png"
+    },
+    {
+      "id": "NEW",
+      "name": "Newcastle United",
+      "short": "Newcastle",
+      "color": "#BAC4CE",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/361.png"
+    },
+    {
+      "id": "HUL",
+      "name": "Hull City",
+      "short": "Hull City",
+      "color": "#F6A623",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/306.png"
+    },
+    {
+      "id": "IPS",
+      "name": "Ipswich Town",
+      "short": "Ipswich",
+      "color": "#5591E4",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/373.png"
+    },
+    {
+      "id": "FUL",
+      "name": "Fulham",
+      "short": "Fulham",
+      "color": "#E5E7EB",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/370.png"
+    },
+    {
+      "id": "NFO",
+      "name": "Nottingham Forest",
+      "short": "Nott. Forest",
+      "color": "#F14C50",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/393.png"
+    },
+    {
+      "id": "COV",
+      "name": "Coventry City",
+      "short": "Coventry",
+      "color": "#8FCBE8",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/388.png"
+    },
+    {
+      "id": "MUN",
+      "name": "Manchester United",
+      "short": "Man United",
+      "color": "#F05454",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/360.png"
+    },
+    {
+      "id": "SUN",
+      "name": "Sunderland",
+      "short": "Sunderland",
+      "color": "#E85B66",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/366.png"
+    },
+    {
+      "id": "CRY",
+      "name": "Crystal Palace",
+      "short": "Crystal Palace",
+      "color": "#6899E8",
+      "source": "https://www.mancity.com/tables/mens",
+      "league": true,
+      "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/384.png"
+    },
+    {
+      "id": "RBL",
+      "name": "RB Leipzig",
+      "short": "RB Leipzig",
+      "color": "#E14961",
+      "source": "https://www.mancity.com/results",
+      "league": false
+    },
+    {
+      "id": "NAP",
+      "name": "Napoli",
+      "short": "Napoli",
+      "color": "#51B7E7",
+      "source": "https://www.mancity.com/results",
+      "league": false
+    },
+    {
+      "id": "AEK",
+      "name": "AEK Atenas",
+      "short": "AEK Atenas",
+      "color": "#F3CA4A",
+      "source": "https://www.mancity.com/results",
+      "league": false
+    },
+    {
+      "id": "PSG",
+      "name": "Paris Saint-Germain",
+      "short": "PSG",
+      "color": "#7C9AC9",
+      "source": "https://www.mancity.com/results",
+      "league": false
+    },
+    {
+      "id": "BAR",
+      "name": "FC Barcelona",
+      "short": "Barcelona",
+      "color": "#A83963",
+      "source": "https://www.mancity.com/fixtures/mens",
+      "league": false
+    },
+    {
+      "id": "RMA",
+      "name": "Real Madrid",
+      "short": "Real Madrid",
+      "color": "#EEEAE2",
+      "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "league": false
+    },
+    {
+      "id": "BVB",
+      "name": "Borussia Dortmund",
+      "short": "Dortmund",
+      "color": "#FDE100",
+      "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "league": false
+    },
+    {
+      "id": "BAY",
+      "name": "Bayern München",
+      "short": "Bayern",
+      "color": "#DC052D",
+      "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "league": false
+    },
+    {
+      "id": "SLP",
+      "name": "Slavia Praha",
+      "short": "Slavia Praha",
+      "color": "#D71920",
+      "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "league": false
+    },
+    {
+      "id": "LIL",
+      "name": "Lille",
+      "short": "Lille",
+      "color": "#D71920",
+      "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "league": false
+    },
+    {
+      "id": "FCP",
+      "name": "FC Porto",
+      "short": "Porto",
+      "color": "#0066B2",
+      "source": "https://www.mancity.com/results/mens",
+      "league": false
+    },
+    {
+      "id": "NOR",
+      "name": "Norwich City",
+      "short": "Norwich",
+      "color": "#F5D900",
+      "source": "https://www.mancity.com/results/mens",
+      "league": false
+    },
+    {
+      "id": "BRD",
+      "name": "Bradford City",
+      "short": "Bradford",
+      "color": "#76232F",
+      "source": "https://www.mancity.com/fixtures/mens",
+      "league": false
+    }
+  ],
+  "games": [
+    {
+      "id": "2026-08-16-ars-mci",
+      "date": "2026-08-16",
+      "competition": "Community Shield",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 3
+      },
+      "away": {
+        "team": "MCI",
+        "score": 0
+      },
+      "source": "https://www.mancity.com/results/mens",
+      "source_checked_at": "2026-12-14"
+    },
+    {
+      "id": "2026-08-21-ars-cov",
+      "date": "2026-08-21T19:00:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 3
+      },
+      "away": {
+        "team": "COV",
+        "score": 0
+      },
+      "source": "https://www.premierleague.com/en/news/4689188/match-report",
+      "source_checked_at": "2026-12-14",
+      "venue": "Emirates Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-08-23-mci-bou",
+      "date": "2026-08-23",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 2
+      },
+      "away": {
+        "team": "BOU",
+        "score": 1
+      },
+      "source": "https://www.mancity.com/results"
+    },
+    {
+      "id": "2026-08-28-cry-mci",
+      "date": "2026-08-28",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "CRY",
+        "score": 1
+      },
+      "away": {
+        "team": "MCI",
+        "score": 4
+      },
+      "source": "https://www.mancity.com/results"
+    },
+    {
+      "id": "2026-08-31-avl-ars",
+      "date": "2026-08-31T19:00:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "AVL",
+        "score": 0
+      },
+      "away": {
+        "team": "ARS",
+        "score": 1
+      },
+      "source": "https://www.premierleague.com/en/news/4705019/aston-villa-0-1-arsenal",
+      "source_checked_at": "2026-12-14",
+      "venue": "Villa Park",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-09-05-mci-cov",
+      "date": "2026-09-05",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 1
+      },
+      "away": {
+        "team": "COV",
+        "score": 0
+      },
+      "source": "https://www.mancity.com/results"
+    },
+    {
+      "id": "2026-09-06-ars-che",
+      "date": "2026-09-06T15:30:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 2
+      },
+      "away": {
+        "team": "CHE",
+        "score": 1
+      },
+      "source": "https://www.premierleague.com/en/news/4711928/match-report-arsenal-2-1-chelsea",
+      "source_checked_at": "2026-12-14",
+      "venue": "Emirates Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-09-08-fcp-mci",
+      "date": "2026-09-08",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "FCP",
+        "score": 0
+      },
+      "away": {
+        "team": "MCI",
+        "score": 2
+      },
+      "source": "https://www.mancity.com/results/mens",
+      "source_checked_at": "2026-12-14"
+    },
+    {
+      "id": "2026-09-09-nap-ars",
+      "date": "2026-09-09",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "NAP",
+        "score": 0
+      },
+      "away": {
+        "team": "ARS",
+        "score": 1
+      },
+      "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "source_checked_at": "2026-12-14"
+    },
+    {
+      "id": "2026-09-12-sun-ars",
+      "date": "2026-09-12T19:00:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "SUN",
+        "score": 0
+      },
+      "away": {
+        "team": "ARS",
+        "score": 2
+      },
+      "source": "https://www.premierleague.com/en/news/4713394/match-report",
+      "source_checked_at": "2026-12-14",
+      "venue": "Stadium of Light",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-09-13-mun-mci",
+      "date": "2026-09-13",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MUN",
+        "score": 0
+      },
+      "away": {
+        "team": "MCI",
+        "score": 1
+      },
+      "source": "https://www.mancity.com/results"
+    },
+    {
+      "id": "2026-09-17-mci-nor",
+      "date": "2026-09-17",
+      "competition": "Copa da Liga Inglesa",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 5
+      },
+      "away": {
+        "team": "NOR",
+        "score": 0
+      },
+      "source": "https://www.mancity.com/results/mens",
+      "source_checked_at": "2026-12-14",
+      "venue": "Etihad Stadium"
+    },
+    {
+      "id": "2026-09-19-bha-ars",
+      "date": "2026-09-19T14:00:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "BHA",
+        "score": 3
+      },
+      "away": {
+        "team": "ARS",
+        "score": 0
+      },
+      "source": "https://www.premierleague.com/en/news/4721218/saturday-mw5-wrap",
+      "source_checked_at": "2026-12-14",
+      "venue": "American Express Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-09-20-mci-sun",
+      "date": "2026-09-20",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 5
+      },
+      "away": {
+        "team": "SUN",
+        "score": 3
+      },
+      "source": "https://www.mancity.com/results"
+    },
+    {
+      "id": "2026-10-10-ars-lee",
+      "date": "2026-10-10T11:30:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 2
+      },
+      "away": {
+        "team": "LEE",
+        "score": 1
+      },
+      "source": "https://www.premierleague.com/en/news/4731669/what-weve-learned-from-saturdays-matches/",
+      "source_checked_at": "2026-12-14",
+      "venue": "Emirates Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-10-11-liv-mci",
+      "date": "2026-10-11",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "LIV",
+        "score": 0
+      },
+      "away": {
+        "team": "MCI",
+        "score": 3
+      },
+      "source": "https://www.mancity.com/results"
+    },
+    {
+      "id": "2026-10-13-ars-lil",
+      "date": "2026-10-13",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 3
+      },
+      "away": {
+        "team": "LIL",
+        "score": 0
+      },
+      "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "source_checked_at": "2026-12-14",
+      "venue": "Emirates Stadium"
+    },
+    {
+      "id": "2026-10-14-mci-psg",
+      "date": "2026-10-14",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 2
+      },
+      "away": {
+        "team": "PSG",
+        "score": 4
+      },
+      "source": "https://www.mancity.com/results"
+    },
+    {
+      "id": "2026-10-17-mci-ips",
+      "date": "2026-10-17",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 3
+      },
+      "away": {
+        "team": "IPS",
+        "score": 2
+      },
+      "source": "https://www.mancity.com/results"
+    },
+    {
+      "id": "2026-10-18-nfo-ars",
+      "date": "2026-10-18T15:30:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "NFO",
+        "score": 0
+      },
+      "away": {
+        "team": "ARS",
+        "score": 1
+      },
+      "source": "https://www.premierleague.com/en/news/4736789/match-report",
+      "source_checked_at": "2026-12-14",
+      "venue": "The City Ground",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-10-20-mci-aek",
+      "date": "2026-10-20",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 5
+      },
+      "away": {
+        "team": "AEK",
+        "score": 1
+      },
+      "source": "https://www.mancity.com/results"
+    },
+    {
+      "id": "2026-10-21-bay-ars",
+      "date": "2026-10-21",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "BAY",
+        "score": 2
+      },
+      "away": {
+        "team": "ARS",
+        "score": 2
+      },
+      "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "source_checked_at": "2026-12-14"
+    },
+    {
+      "id": "2026-10-24-avl-mci",
+      "date": "2026-10-24",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "AVL",
+        "score": 2
+      },
+      "away": {
+        "team": "MCI",
+        "score": 1
+      },
+      "source": "https://www.mancity.com/news/mens/aston-villa-v-city-premier-league-match-report-63928435",
+      "venue": "Villa Park"
+    },
+    {
+      "id": "2026-10-24-ars-eve",
+      "date": "2026-10-24T14:00:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 2
+      },
+      "away": {
+        "team": "EVE",
+        "score": 0
+      },
+      "source": "https://www.premierleague.com/en/news/4746263/everton-defeated-at-arsenal",
+      "source_checked_at": "2026-12-14",
+      "venue": "Emirates Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-10-28-mci-bha",
+      "date": "2026-10-28",
+      "competition": "Copa da Liga Inglesa",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 2
+      },
+      "away": {
+        "team": "BHA",
+        "score": 2
+      },
+      "source": "https://www.mancity.com/results",
+      "penalties": {
+        "home": 4,
+        "away": 3
+      }
+    },
+    {
+      "id": "2026-10-31-mci-bha",
+      "date": "2026-10-31",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 0
+      },
+      "away": {
+        "team": "BHA",
+        "score": 1
+      },
+      "source": "https://www.mancity.com/news/mens/city-v-brighton-premier-league-match-report-31-oct-63929055",
+      "venue": "Etihad Stadium"
+    },
+    {
+      "id": "2026-11-01-liv-ars",
+      "date": "2026-11-01T16:30:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "LIV",
+        "score": 0
+      },
+      "away": {
+        "team": "ARS",
+        "score": 1
+      },
+      "source": "https://www.liverpoolfc.com/matches/mens-team/liverpool-v-arsenal-english-premier-league-20261101",
+      "source_checked_at": "2026-12-14",
+      "venue": "Anfield",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-11-04-rbl-mci",
+      "date": "2026-11-04",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "RBL",
+        "score": 2
+      },
+      "away": {
+        "team": "MCI",
+        "score": 3
+      },
+      "source": "https://www.mancity.com/news/mens/rb-leipzig-manchester-city-uefa-champions-league-match-report-63929402",
+      "venue": "Red Bull Arena"
+    },
+    {
+      "id": "2026-11-04-slp-ars",
+      "date": "2026-11-04",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "SLP",
+        "score": 1
+      },
+      "away": {
+        "team": "ARS",
+        "score": 2
+      },
+      "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "source_checked_at": "2026-12-14"
+    },
+    {
+      "id": "2026-11-07-nfo-mci",
+      "date": "2026-11-07",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "NFO",
+        "score": 3
+      },
+      "away": {
+        "team": "MCI",
+        "score": 1
+      },
+      "source": "https://www.mancity.com/news/mens/nottingham-forest-manchester-city-match-report-premier-league-63929666",
+      "venue": "The City Ground"
+    },
+    {
+      "id": "2026-11-07-ars-hul",
+      "date": "2026-11-07T15:00:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 1
+      },
+      "away": {
+        "team": "HUL",
+        "score": 0
+      },
+      "source": "https://www.premierleague.com/en/news/4755237/match-report",
+      "source_checked_at": "2026-12-14",
+      "venue": "Emirates Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-11-21-mci-ful",
+      "date": "2026-11-21T12:30:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 1
+      },
+      "away": {
+        "team": "FUL",
+        "score": 1
+      },
+      "source": "https://www.mancity.com/news/mens/manchester-city-v-fulham-premier-league-21-nov-match-report-63930859",
+      "venue": "Etihad Stadium"
+    },
+    {
+      "id": "2026-11-21-new-ars",
+      "date": "2026-11-21T17:30:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "NEW",
+        "score": 2
+      },
+      "away": {
+        "team": "ARS",
+        "score": 2
+      },
+      "source": "https://www.premierleague.com/en/clubs/3/arsenal",
+      "source_checked_at": "2026-12-14",
+      "venue": "St James’ Park",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-11-24-ars-bvb",
+      "date": "2026-11-24",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 1
+      },
+      "away": {
+        "team": "BVB",
+        "score": 1
+      },
+      "source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "source_checked_at": "2026-12-14",
+      "venue": "Emirates Stadium"
+    },
+    {
+      "id": "2026-11-24-mci-nap",
+      "date": "2026-11-24T20:00:00Z",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 2
+      },
+      "away": {
+        "team": "NAP",
+        "score": 2
+      },
+      "source": "https://www.mancity.com/news/mens/manchester-city-v-napoli-uefa-champions-league-match-report-63931143",
+      "venue": "Etihad Stadium"
+    },
+    {
+      "id": "2026-11-29-ars-mci",
+      "date": "2026-11-29T16:30:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 2
+      },
+      "away": {
+        "team": "MCI",
+        "score": 2
+      },
+      "source": "https://www.mancity.com/news/mens/arsenal-v-city-november-29-premier-league-match-report-63931564",
+      "venue": "Emirates Stadium",
+      "source_checked_at": "2026-12-14",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-12-02-mci-lee",
+      "date": "2026-12-02T19:30:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 2
+      },
+      "away": {
+        "team": "LEE",
+        "score": 0
+      },
+      "source": "https://www.mancity.com/news/mens/manchester-city-leeds-united-202627-match-report-63931835",
+      "source_checked_at": "2026-12-14",
+      "venue": "Etihad Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-12-02-bre-ars",
+      "date": "2026-12-02T20:15:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "BRE",
+        "score": 1
+      },
+      "away": {
+        "team": "ARS",
+        "score": 1
+      },
+      "source": "https://www.premierleague.com/en/news/4781332/brentford-1-arsenal-1-late-ouattara-equaliser-earns-bees-deserved-point",
+      "source_checked_at": "2026-12-14",
+      "venue": "Gtech Community Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-12-05-bre-mci",
+      "date": "2026-12-05T20:00:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "BRE",
+        "score": 1
+      },
+      "away": {
+        "team": "MCI",
+        "score": 1
+      },
+      "source": "https://www.mancity.com/news/mens/brentford-man-city-202627-match-report-63932095",
+      "source_checked_at": "2026-12-14",
+      "venue": "Gtech Community Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-12-06-tot-ars",
+      "date": "2026-12-06T16:30:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "TOT",
+        "score": 1
+      },
+      "away": {
+        "team": "ARS",
+        "score": 1
+      },
+      "source": "https://www.premierleague.com/en/news/4787090/key-talking-points-from-sundays-matches",
+      "source_checked_at": "2026-12-14",
+      "venue": "Tottenham Hotspur Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-12-08-bar-mci",
+      "date": "2026-12-08T20:00:00Z",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "BAR",
+        "score": 2
+      },
+      "away": {
+        "team": "MCI",
+        "score": 1
+      },
+      "source": "https://www.mancity.com/news/mens/barcelona-away-champions-league-match-report-december-2026-63932350",
+      "source_checked_at": "2026-12-14",
+      "venue": "Spotify Camp Nou",
+      "kickoff_source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/"
+    },
+    {
+      "id": "2026-12-09-ars-rma",
+      "date": "2026-12-09T20:00:00Z",
+      "competition": "Champions League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 2
+      },
+      "away": {
+        "team": "RMA",
+        "score": 4
+      },
+      "source": "https://www.uefa.com/uefachampionsleague/news/02ac-2244b9dcbe25-4147e55a5c4c-1000--champions-league-highlights-and-round-up-real-madrid-win/",
+      "source_checked_at": "2026-12-14",
+      "venue": "Emirates Stadium",
+      "kickoff_source": "https://help.arsenal.com/support/solutions/articles/101000593887-champions-league-group-phase"
+    },
+    {
+      "id": "2026-12-12-mci-che",
+      "date": "2026-12-12T17:30:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "MCI",
+        "score": 3
+      },
+      "away": {
+        "team": "CHE",
+        "score": 3
+      },
+      "source": "https://www.mancity.com/news/mens/manchester-city-v-chelsea-match-report-12-december-2026-63932691",
+      "source_checked_at": "2026-12-14",
+      "venue": "Etihad Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-12-13-ars-bou",
+      "date": "2026-12-13T14:00:00Z",
+      "competition": "Premier League",
+      "completed": true,
+      "status": "FT",
+      "home": {
+        "team": "ARS",
+        "score": 4
+      },
+      "away": {
+        "team": "BOU",
+        "score": 1
+      },
+      "source": "https://www.premierleague.com/en/news/4794059/key-talking-points-from-sundays-premier-league-matches/",
+      "source_checked_at": "2026-12-14",
+      "venue": "Emirates Stadium",
+      "kickoff_source": "https://www.premierleague.com/en/news/4675097"
+    },
+    {
+      "id": "2026-12-15-mci-brd",
+      "date": "2026-12-15T20:00:00Z",
+      "competition": "Copa da Liga Inglesa",
+      "completed": false,
+      "status": "Scheduled",
+      "home": {
+        "team": "MCI",
+        "score": null
+      },
+      "away": {
+        "team": "BRD",
+        "score": null
+      },
+      "source": "https://www.mancity.com/news/mens/city-v-bradford-match-preview-carabao-cup-15-dec-63932679",
+      "source_checked_at": "2026-12-14",
+      "venue": "Etihad Stadium"
+    },
+    {
+      "id": "2026-12-19-mci-hul",
+      "date": "2026-12-19T15:00:00Z",
+      "competition": "Premier League",
+      "completed": false,
+      "status": "Scheduled",
+      "home": {
+        "team": "MCI",
+        "score": null
+      },
+      "away": {
+        "team": "HUL",
+        "score": null
+      },
+      "source": "https://www.mancity.com/fixtures/mens",
+      "source_checked_at": "2026-12-14",
+      "venue": "Etihad Stadium"
+    },
+    {
+      "id": "2026-12-20-ars-mun",
+      "date": "2026-12-20T16:30:00Z",
+      "competition": "Premier League",
+      "completed": false,
+      "status": "Scheduled",
+      "home": {
+        "team": "ARS",
+        "score": null
+      },
+      "away": {
+        "team": "MUN",
+        "score": null
+      },
+      "source": "https://www.premierleague.com/en/news/4675097",
+      "source_checked_at": "2026-12-14",
+      "venue": "Emirates Stadium"
+    },
+    {
+      "id": "2026-12-26-new-mci",
+      "date": "2026-12-26T20:00:00Z",
+      "competition": "Premier League",
+      "completed": false,
+      "status": "Scheduled",
+      "home": {
+        "team": "NEW",
+        "score": null
+      },
+      "away": {
+        "team": "MCI",
+        "score": null
+      },
+      "source": "https://www.mancity.com/fixtures/mens",
+      "source_checked_at": "2026-12-14",
+      "venue": "St James’ Park"
+    },
+    {
+      "id": "2026-12-27-cry-ars",
+      "date": "2026-12-27T19:00:00Z",
+      "competition": "Premier League",
+      "completed": false,
+      "status": "Scheduled",
+      "home": {
+        "team": "CRY",
+        "score": null
+      },
+      "away": {
+        "team": "ARS",
+        "score": null
+      },
+      "source": "https://www.premierleague.com/en/news/4675097",
+      "source_checked_at": "2026-12-14",
+      "venue": "Selhurst Park"
+    },
+    {
+      "id": "2026-12-29-eve-mci",
+      "date": "2026-12-29T20:15:00Z",
+      "competition": "Premier League",
+      "completed": false,
+      "status": "Scheduled",
+      "home": {
+        "team": "EVE",
+        "score": null
+      },
+      "away": {
+        "team": "MCI",
+        "score": null
+      },
+      "source": "https://www.mancity.com/fixtures/mens",
+      "source_checked_at": "2026-12-14",
+      "venue": "Hill Dickinson Stadium"
+    },
+    {
+      "id": "2026-12-30-ful-ars",
+      "date": "2026-12-30T19:30:00Z",
+      "competition": "Premier League",
+      "completed": false,
+      "status": "Scheduled",
+      "home": {
+        "team": "FUL",
+        "score": null
+      },
+      "away": {
+        "team": "ARS",
+        "score": null
+      },
+      "source": "https://www.premierleague.com/en/news/4675097",
+      "source_checked_at": "2026-12-14",
+      "venue": "Craven Cottage"
+    }
+  ],
+  "standings": [
+    {
+      "team": "ARS",
+      "rank": 1,
+      "played": 15,
+      "w": 10,
+      "d": 4,
+      "l": 1,
+      "gf": 25,
+      "ga": 12,
+      "gd": 13,
+      "points": 34,
+      "form": [
+        "D",
+        "D",
+        "D",
+        "D",
+        "W"
+      ]
+    },
+    {
+      "team": "MCI",
+      "rank": 2,
+      "played": 15,
+      "w": 8,
+      "d": 4,
+      "l": 3,
+      "gf": 30,
+      "ga": 20,
+      "gd": 10,
+      "points": 28,
+      "form": [
+        "D",
+        "D",
+        "W",
+        "D",
+        "D"
+      ]
+    },
+    {
+      "team": "BHA",
+      "rank": 3,
+      "played": 15,
+      "w": 8,
+      "d": 3,
+      "l": 4,
+      "gf": 28,
+      "ga": 11,
+      "gd": 17,
+      "points": 27,
+      "form": [
+        "L",
+        "L",
+        "D",
+        "D",
+        "W"
+      ]
+    },
+    {
+      "team": "LIV",
+      "rank": 4,
+      "played": 15,
+      "w": 7,
+      "d": 5,
+      "l": 3,
+      "gf": 21,
+      "ga": 15,
+      "gd": 6,
+      "points": 26,
+      "form": [
+        "W",
+        "D",
+        "W",
+        "L",
+        "D"
+      ]
+    },
+    {
+      "team": "BRE",
+      "rank": 5,
+      "played": 15,
+      "w": 6,
+      "d": 7,
+      "l": 2,
+      "gf": 28,
+      "ga": 13,
+      "gd": 15,
+      "points": 25,
+      "form": [
+        "W",
+        "W",
+        "D",
+        "D",
+        "W"
+      ]
+    },
+    {
+      "team": "HUL",
+      "rank": 6,
+      "played": 15,
+      "w": 6,
+      "d": 6,
+      "l": 3,
+      "gf": 21,
+      "ga": 14,
+      "gd": 7,
+      "points": 24,
+      "form": [
+        "L",
+        "W",
+        "W",
+        "D",
+        "W"
+      ]
+    },
+    {
+      "team": "LEE",
+      "rank": 7,
+      "played": 15,
+      "w": 6,
+      "d": 6,
+      "l": 3,
+      "gf": 19,
+      "ga": 12,
+      "gd": 7,
+      "points": 24,
+      "form": [
+        "W",
+        "W",
+        "L",
+        "W",
+        "D"
+      ]
+    },
+    {
+      "team": "CHE",
+      "rank": 8,
+      "played": 15,
+      "w": 7,
+      "d": 2,
+      "l": 6,
+      "gf": 30,
+      "ga": 27,
+      "gd": 3,
+      "points": 23,
+      "form": [
+        "L",
+        "L",
+        "W",
+        "W",
+        "D"
+      ]
+    },
+    {
+      "team": "AVL",
+      "rank": 9,
+      "played": 15,
+      "w": 5,
+      "d": 7,
+      "l": 3,
+      "gf": 27,
+      "ga": 23,
+      "gd": 4,
+      "points": 22,
+      "form": [
+        "D",
+        "D",
+        "W",
+        "D",
+        "W"
+      ]
+    },
+    {
+      "team": "NEW",
+      "rank": 10,
+      "played": 15,
+      "w": 6,
+      "d": 4,
+      "l": 5,
+      "gf": 21,
+      "ga": 20,
+      "gd": 1,
+      "points": 22,
+      "form": [
+        "D",
+        "W",
+        "W",
+        "L",
+        "W"
+      ]
+    },
+    {
+      "team": "BOU",
+      "rank": 11,
+      "played": 15,
+      "w": 6,
+      "d": 4,
+      "l": 5,
+      "gf": 21,
+      "ga": 21,
+      "gd": 0,
+      "points": 22,
+      "form": [
+        "W",
+        "W",
+        "D",
+        "L",
+        "L"
+      ]
+    },
+    {
+      "team": "TOT",
+      "rank": 12,
+      "played": 15,
+      "w": 5,
+      "d": 5,
+      "l": 5,
+      "gf": 16,
+      "ga": 15,
+      "gd": 1,
+      "points": 20,
+      "form": []
+    },
+    {
+      "team": "EVE",
+      "rank": 13,
+      "played": 15,
+      "w": 4,
+      "d": 6,
+      "l": 5,
+      "gf": 17,
+      "ga": 21,
+      "gd": -4,
+      "points": 18,
+      "form": [
+        "L",
+        "D",
+        "L",
+        "D",
+        "L"
+      ]
+    },
+    {
+      "team": "NFO",
+      "rank": 14,
+      "played": 15,
+      "w": 3,
+      "d": 6,
+      "l": 6,
+      "gf": 15,
+      "ga": 20,
+      "gd": -5,
+      "points": 15,
+      "form": [
+        "L",
+        "W",
+        "D",
+        "D",
+        "D"
+      ]
+    },
+    {
+      "team": "COV",
+      "rank": 15,
+      "played": 15,
+      "w": 5,
+      "d": 0,
+      "l": 10,
+      "gf": 16,
+      "ga": 33,
+      "gd": -17,
+      "points": 15,
+      "form": [
+        "W",
+        "L",
+        "W",
+        "L",
+        "L"
+      ]
+    },
+    {
+      "team": "FUL",
+      "rank": 16,
+      "played": 15,
+      "w": 2,
+      "d": 7,
+      "l": 6,
+      "gf": 15,
+      "ga": 20,
+      "gd": -5,
+      "points": 13,
+      "form": [
+        "D",
+        "L",
+        "D",
+        "D",
+        "L"
+      ]
+    },
+    {
+      "team": "SUN",
+      "rank": 17,
+      "played": 15,
+      "w": 3,
+      "d": 4,
+      "l": 8,
+      "gf": 12,
+      "ga": 23,
+      "gd": -11,
+      "points": 13,
+      "form": [
+        "D",
+        "L",
+        "L",
+        "W",
+        "D"
+      ]
+    },
+    {
+      "team": "IPS",
+      "rank": 18,
+      "played": 15,
+      "w": 3,
+      "d": 3,
+      "l": 9,
+      "gf": 18,
+      "ga": 31,
+      "gd": -13,
+      "points": 12,
+      "form": [
+        "L",
+        "D",
+        "L",
+        "L",
+        "L"
+      ]
+    },
+    {
+      "team": "MUN",
+      "rank": 19,
+      "played": 15,
+      "w": 2,
+      "d": 5,
+      "l": 8,
+      "gf": 19,
+      "ga": 32,
+      "gd": -13,
+      "points": 11,
+      "form": [
+        "L",
+        "L",
+        "L",
+        "W",
+        "L"
+      ]
+    },
+    {
+      "team": "CRY",
+      "rank": 20,
+      "played": 15,
+      "w": 3,
+      "d": 2,
+      "l": 10,
+      "gf": 20,
+      "ga": 36,
+      "gd": -16,
+      "points": 11,
+      "form": [
+        "L",
+        "L",
+        "L",
+        "D",
+        "W"
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "id": "city-bradford-quarter-final-dec14",
+      "date": "2026-12-14",
+      "title": "Bradford: uma vaga na semifinal em jogo",
+      "safe_title": "O próximo jogo de copa do City",
+      "summary": "O City recebe o Bradford em 15 de dezembro, às 17h de Brasília, pelas quartas da Copa da Liga.",
+      "context": "A partida é eliminatória; não altera a tabela da Premier League.",
+      "detail": "Maresca sinalizou rotação do elenco. A escalação ainda depende da confirmação antes do jogo.",
+      "teams": [
+        "MCI"
+      ],
+      "spoiler": false,
+      "source": "https://www.mancity.com/news/mens/city-v-bradford-match-preview-carabao-cup-15-dec-63932679",
+      "publisher": "Manchester City",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "Bradford visit with a semi-final place at stake",
+          "safe_title": "City’s next cup fixture",
+          "summary": "City host Bradford on 15 December at 20:00 GMT in the League Cup quarter-final.",
+          "context": "This is a knockout tie; Premier League points are not involved.",
+          "detail": "Maresca indicated he could rotate the squad. The starting team is still to be confirmed."
+        },
+        "pl-PL": {
+          "title": "Bradford i walka o półfinał",
+          "safe_title": "Najbliższy mecz pucharowy City",
+          "summary": "City podejmie Bradford 15 grudnia o 21:00 czasu polskiego w ćwierćfinale Pucharu Ligi.",
+          "context": "To mecz pucharowy; nie wpływa na punkty w Premier League.",
+          "detail": "Maresca zapowiedział możliwość rotacji. Wyjściowy skład poznamy przed spotkaniem."
+        }
+      },
+      "secondary_source": "https://www.mancity.com/news/mens/enzo-maresca-bradford-city-preview-1-63932838"
+    },
+    {
+      "id": "arsenal-december-lookahead-dec14",
+      "date": "2026-12-14",
+      "title": "United, Palace e Fulham na agenda do Arsenal",
+      "safe_title": "Os próximos compromissos do Arsenal",
+      "summary": "O Arsenal recebe o Manchester United em 20 de dezembro, às 13h30 de Brasília.",
+      "context": "Depois, visita o Crystal Palace no dia 27 e o Fulham no dia 30.",
+      "detail": "São partidas da Premier League. Os horários publicados são 16h e 16h30 de Brasília; podem mudar.",
+      "teams": [
+        "ARS"
+      ],
+      "spoiler": false,
+      "source": "https://www.premierleague.com/en/news/4675097",
+      "publisher": "Premier League",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "United, Palace and Fulham next for Arsenal",
+          "safe_title": "Arsenal’s upcoming league fixtures",
+          "summary": "Arsenal host Manchester United on 20 December at 16:30 GMT.",
+          "context": "Away games at Crystal Palace on 27 December and Fulham on 30 December follow.",
+          "detail": "The published kick-offs are 19:00 and 19:30 GMT. These Premier League fixtures remain subject to change."
+        },
+        "pl-PL": {
+          "title": "United, Palace i Fulham w terminarzu Arsenalu",
+          "safe_title": "Najbliższe ligowe mecze Arsenalu",
+          "summary": "Arsenal podejmie Manchester United 20 grudnia o 17:30 czasu polskiego.",
+          "context": "Następnie zagra na wyjeździe z Crystal Palace 27 grudnia i Fulham 30 grudnia.",
+          "detail": "Zaplanowane godziny to 20:00 i 20:30 czasu polskiego. Terminy Premier League mogą się zmienić."
+        }
+      },
+      "secondary_source": "https://help.arsenal.com/support/solutions/articles/101000594163-fixture-and-event-timings-for-local-residents"
+    },
+    {
+      "id": "arsenal-bournemouth-rebound-dec13",
+      "date": "2026-12-13",
+      "title": "Arsenal volta a vencer e abre seis pontos",
+      "safe_title": "Arsenal e Bournemouth no Emirates",
+      "summary": "O Arsenal venceu o Bournemouth por 4 a 1. Ødegaard marcou duas vezes; Havertz e Bruno Guimarães completaram.",
+      "context": "A vitória encerrou seis jogos sem vencer em todas as competições.",
+      "detail": "Após a rodada, o Arsenal tem 34 pontos, contra 28 do City. A vantagem não decide o campeonato.",
+      "teams": [
+        "ARS",
+        "BOU"
+      ],
+      "spoiler": true,
+      "source": "https://www.premierleague.com/en/news/4794059/key-talking-points-from-sundays-premier-league-matches/",
+      "publisher": "Premier League",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "Arsenal return to winning ways, six points clear",
+          "safe_title": "Arsenal’s meeting with Bournemouth",
+          "summary": "Arsenal beat Bournemouth 4–1. Ødegaard scored twice, with Havertz and Bruno Guimarães also on target.",
+          "context": "The result ended a six-match winless run across all competitions.",
+          "detail": "Arsenal have 34 league points to City’s 28. The six-point lead is the current position, not a settled title race."
+        },
+        "pl-PL": {
+          "title": "Arsenal znów wygrywa i ma sześć punktów przewagi",
+          "safe_title": "Arsenal kontra Bournemouth",
+          "summary": "Arsenal pokonał Bournemouth 4:1. Dwa gole strzelił Ødegaard, a po jednym Havertz i Bruno Guimarães.",
+          "context": "Zwycięstwo zakończyło serię sześciu meczów bez wygranej we wszystkich rozgrywkach.",
+          "detail": "Arsenal ma 34 punkty, a City 28. Sześciopunktowa przewaga nie oznacza jeszcze rozstrzygnięcia walki o tytuł."
+        }
+      },
+      "secondary_source": "https://www.premierleague.com/en/news/4793733/hills-maiden-cherries-goal-proves-in-vain"
+    },
+    {
+      "id": "city-chelsea-six-goals-dec12",
+      "date": "2026-12-12",
+      "title": "City e Chelsea empatam em jogo de seis gols",
+      "safe_title": "O encontro entre City e Chelsea",
+      "summary": "City e Chelsea empataram por 3 a 3. Haaland, Ndiaye e um gol contra de Colwill deram os gols do City.",
+      "context": "O empate levou o City a 28 pontos em 15 jogos de liga.",
+      "detail": "O City buscou a igualdade aos 84 minutos. O próximo compromisso é a Copa da Liga contra o Bradford.",
+      "teams": [
+        "MCI",
+        "CHE"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/manchester-city-v-chelsea-match-report-12-december-2026-63932691",
+      "publisher": "Manchester City",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "City and Chelsea share six goals",
+          "safe_title": "City’s meeting with Chelsea",
+          "summary": "City drew 3–3 with Chelsea. Haaland, Ndiaye and a Colwill own goal accounted for City’s goals.",
+          "context": "The draw took City to 28 points from 15 league matches.",
+          "detail": "City’s final equaliser arrived in the 84th minute. Bradford in the League Cup is the next covered fixture."
+        },
+        "pl-PL": {
+          "title": "Sześć goli i remis City z Chelsea",
+          "safe_title": "City kontra Chelsea",
+          "summary": "City zremisowało z Chelsea 3:3. Bramki dla City zdobyli Haaland, Ndiaye i samobójczo Colwill.",
+          "context": "Po tym meczu City ma 28 punktów w 15 ligowych spotkaniach.",
+          "detail": "Ostatnie wyrównanie padło w 84. minucie. Najbliższy uwzględniony mecz to pucharowe spotkanie z Bradford."
+        }
+      },
+      "secondary_source": "https://www.mancity.com/tables/mens"
+    },
+    {
+      "id": "champions-matchday-six-dec09",
+      "date": "2026-12-09",
+      "title": "Arsenal e City fora do top oito após seis rodadas",
+      "safe_title": "A situação dos dois clubes na Champions",
+      "summary": "Após seis jogos da fase de liga, o Arsenal está em nono, com 11 pontos; o City, em 11º, com dez.",
+      "context": "Os oito primeiros avançam diretamente às oitavas; do nono ao 24º, há playoff.",
+      "detail": "Restam duas rodadas, em janeiro. Essas posições são provisórias e não alteram a Premier League.",
+      "teams": [
+        "ARS",
+        "MCI"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/tables/mens",
+      "publisher": "Manchester City / UEFA",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "Arsenal and City outside the Champions League top eight",
+          "safe_title": "Where both clubs stand in Europe",
+          "summary": "After six league-phase matches, Arsenal are ninth on 11 points; City are 11th on ten.",
+          "context": "The top eight advance directly to the last 16; ninth through 24th enter play-offs.",
+          "detail": "Two January rounds remain. These are provisional European positions, separate from the Premier League."
+        },
+        "pl-PL": {
+          "title": "Arsenal i City poza czołową ósemką Ligi Mistrzów",
+          "safe_title": "Sytuacja obu klubów w Europie",
+          "summary": "Po sześciu kolejkach Arsenal jest dziewiąty z 11 punktami, a City jedenaste z dziesięcioma.",
+          "context": "Pierwsza ósemka awansuje bezpośrednio do 1/8 finału; miejsca 9–24 oznaczają baraże.",
+          "detail": "Pozostały dwie styczniowe kolejki. To tymczasowe pozycje w Europie, niezależne od tabeli Premier League."
+        }
+      },
+      "secondary_source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/"
+    },
+    {
+      "id": "arsenal-real-madrid-dec09",
+      "date": "2026-12-09",
+      "title": "Real Madrid vence no Emirates",
+      "safe_title": "Arsenal recebe o Real Madrid na Champions",
+      "summary": "O Arsenal perdeu por 4 a 2 para o Real Madrid. Ødegaard e Gyökeres marcaram para os londrinos.",
+      "context": "Todos os seis gols saíram antes do intervalo.",
+      "detail": "Mbappé marcou duas vezes. Foi a primeira derrota do Arsenal nesta fase de liga da Champions.",
+      "teams": [
+        "ARS",
+        "RMA"
+      ],
+      "spoiler": true,
+      "source": "https://www.uefa.com/uefachampionsleague/news/02ac-2244b9dcbe25-4147e55a5c4c-1000--champions-league-highlights-and-round-up-real-madrid-win/",
+      "publisher": "UEFA",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "Real Madrid win at the Emirates",
+          "safe_title": "Arsenal’s Champions League meeting with Madrid",
+          "summary": "Arsenal lost 4–2 to Real Madrid, with Ødegaard and Gyökeres scoring for the hosts.",
+          "context": "All six goals arrived before half-time.",
+          "detail": "Mbappé scored twice. This was Arsenal’s first defeat of the Champions League league phase."
+        },
+        "pl-PL": {
+          "title": "Real Madryt wygrywa na Emirates",
+          "safe_title": "Arsenal kontra Real Madryt w Lidze Mistrzów",
+          "summary": "Arsenal przegrał z Realem Madryt 2:4. Dla gospodarzy strzelali Ødegaard i Gyökeres.",
+          "context": "Wszystkie sześć bramek padło przed przerwą.",
+          "detail": "Mbappé zdobył dwa gole. Była to pierwsza porażka Arsenalu w tej fazie ligowej Ligi Mistrzów."
+        }
+      },
+      "secondary_source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/"
+    },
+    {
+      "id": "city-barcelona-dec08",
+      "date": "2026-12-08",
+      "title": "Barcelona supera o City por 2 a 1",
+      "safe_title": "O City visita o Barcelona",
+      "summary": "O City perdeu por 2 a 1 em Barcelona. Haaland empatou aos 73 minutos; Raphinha decidiu cinco minutos depois.",
+      "context": "O resultado pertence à Champions, não à Premier League.",
+      "detail": "Khusanov acertou a trave nos acréscimos. O City ainda precisa das rodadas de janeiro para definir sua classificação.",
+      "teams": [
+        "MCI",
+        "BAR"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/barcelona-away-champions-league-match-report-december-2026-63932350",
+      "publisher": "Manchester City",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "Barcelona edge City 2–1",
+          "safe_title": "City’s visit to Barcelona",
+          "summary": "City lost 2–1 in Barcelona. Haaland equalised in the 73rd minute; Raphinha restored the lead five minutes later.",
+          "context": "This result affects the Champions League, not Premier League points.",
+          "detail": "Khusanov hit the post in stoppage time. City’s final European position depends on January’s remaining rounds."
+        },
+        "pl-PL": {
+          "title": "Barcelona pokonuje City 2:1",
+          "safe_title": "Wyjazd City do Barcelony",
+          "summary": "City przegrało w Barcelonie 1:2. Haaland wyrównał w 73. minucie; pięć minut później trafił Raphinha.",
+          "context": "Wynik dotyczy Ligi Mistrzów, a nie punktów w Premier League.",
+          "detail": "Khusanov trafił w słupek w doliczonym czasie. Ostateczna sytuacja City zależy od styczniowych kolejek."
+        }
+      },
+      "secondary_source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/"
+    },
+    {
+      "id": "arsenal-north-london-derby-dec06",
+      "date": "2026-12-06",
+      "title": "Gabriel garante empate no clássico",
+      "safe_title": "O clássico do norte de Londres",
+      "summary": "Arsenal e Tottenham empataram por 1 a 1. Gabriel respondeu ao gol de Mohammed Kudus.",
+      "context": "Foi o quarto empate seguido do Arsenal na Premier League.",
+      "detail": "O gol do Arsenal nasceu de uma falta cobrada por Declan Rice. A série seria encerrada contra o Bournemouth.",
+      "teams": [
+        "ARS",
+        "TOT"
+      ],
+      "spoiler": true,
+      "source": "https://www.premierleague.com/en/news/4787090/key-talking-points-from-sundays-matches",
+      "publisher": "Premier League",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "Gabriel secures a derby point",
+          "safe_title": "The north London derby",
+          "summary": "Arsenal drew 1–1 at Tottenham, with Gabriel cancelling out Mohammed Kudus’s opener.",
+          "context": "It was Arsenal’s fourth consecutive Premier League draw.",
+          "detail": "Gabriel headed in Declan Rice’s free-kick. Arsenal subsequently ended the league draw sequence against Bournemouth."
+        },
+        "pl-PL": {
+          "title": "Gabriel zapewnia punkt w derbach",
+          "safe_title": "Derby północnego Londynu",
+          "summary": "Arsenal zremisował z Tottenhamem 1:1. Gabriel odpowiedział na gola Mohammeda Kudusa.",
+          "context": "Był to czwarty kolejny remis Arsenalu w Premier League.",
+          "detail": "Gabriel wykorzystał dośrodkowanie Rice’a z rzutu wolnego. Seria ligowych remisów zakończyła się później meczem z Bournemouth."
+        }
+      },
+      "secondary_source": "https://www.premierleague.com/en/news/4794059/key-talking-points-from-sundays-premier-league-matches/"
+    },
+    {
+      "id": "city-brentford-late-equaliser-dec05",
+      "date": "2026-12-05",
+      "title": "Brentford empata perto do fim",
+      "safe_title": "A visita do City ao Brentford",
+      "summary": "O City empatou por 1 a 1 com o Brentford. Haaland marcou de pênalti; Igor Thiago igualou aos 88 minutos.",
+      "context": "O gol tardio impediu duas vitórias seguidas do City na liga.",
+      "detail": "Semenyo voltou a começar uma partida após a lesão. O próximo jogo daquela sequência seria em Barcelona.",
+      "teams": [
+        "MCI",
+        "BRE"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/brentford-man-city-202627-match-report-63932095",
+      "publisher": "Manchester City",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "Brentford deny City late on",
+          "safe_title": "City’s visit to Brentford",
+          "summary": "City drew 1–1 at Brentford. Haaland scored a penalty before Igor Thiago’s 88th-minute equaliser.",
+          "context": "The late goal denied City back-to-back league wins.",
+          "detail": "Semenyo returned to the starting side after injury. Barcelona was the next match in that sequence."
+        },
+        "pl-PL": {
+          "title": "Brentford odbiera City zwycięstwo w końcówce",
+          "safe_title": "Wyjazd City do Brentford",
+          "summary": "City zremisowało z Brentford 1:1. Haaland wykorzystał karny, a Igor Thiago wyrównał w 88. minucie.",
+          "context": "Późny gol odebrał City drugą kolejną wygraną w lidze.",
+          "detail": "Semenyo wrócił do wyjściowego składu po kontuzji. Kolejnym rywalem była Barcelona."
+        }
+      },
+      "secondary_source": "https://www.mancity.com/results/mens"
+    },
+    {
+      "id": "city-leeds-return-to-winning-dec02",
+      "date": "2026-12-02",
+      "title": "City volta a vencer contra o Leeds",
+      "safe_title": "City recebe o Leeds",
+      "summary": "O City venceu o Leeds por 2 a 0, com gols de Enzo Fernández e Haaland.",
+      "context": "Foi a primeira vitória do clube na liga desde 17 de outubro.",
+      "detail": "Haaland chegou a cem gols no Etihad. Semenyo também voltou a jogar após quase dois meses afastado.",
+      "teams": [
+        "MCI",
+        "LEE"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/manchester-city-leeds-united-202627-match-report-63931835",
+      "publisher": "Manchester City",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "City return to winning ways against Leeds",
+          "safe_title": "City’s meeting with Leeds",
+          "summary": "City beat Leeds 2–0 through Enzo Fernández and Haaland.",
+          "context": "It was City’s first league win since 17 October.",
+          "detail": "Haaland reached 100 goals at the Etihad. Semenyo also returned to action after almost two months out."
+        },
+        "pl-PL": {
+          "title": "City wraca do wygrywania z Leeds",
+          "safe_title": "City kontra Leeds",
+          "summary": "City pokonało Leeds 2:0 po golach Enzo Fernándeza i Haalanda.",
+          "context": "Była to pierwsza ligowa wygrana City od 17 października.",
+          "detail": "Haaland osiągnął sto goli na Etihad. Semenyo wrócił do gry po prawie dwóch miesiącach przerwy."
+        }
+      },
+      "secondary_source": "https://www.mancity.com/results/mens"
+    },
+    {
+      "id": "arsenal-brentford-dec02",
+      "date": "2026-12-02",
+      "title": "Ouattara tira a vitória do Arsenal",
+      "safe_title": "Arsenal visita o Brentford",
+      "summary": "O Arsenal empatou por 1 a 1 com o Brentford. Eze abriu o placar; Ouattara empatou perto do fim.",
+      "context": "Foi o terceiro empate seguido do Arsenal na liga.",
+      "detail": "A sequência começou contra Newcastle e City e continuaria no clássico com o Tottenham.",
+      "teams": [
+        "ARS",
+        "BRE"
+      ],
+      "spoiler": true,
+      "source": "https://www.premierleague.com/en/news/4781332/brentford-1-arsenal-1-late-ouattara-equaliser-earns-bees-deserved-point",
+      "publisher": "Premier League / Brentford",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "Ouattara denies Arsenal victory",
+          "safe_title": "Arsenal’s visit to Brentford",
+          "summary": "Arsenal drew 1–1 at Brentford. Eze opened the scoring before Ouattara equalised late on.",
+          "context": "It was Arsenal’s third consecutive league draw.",
+          "detail": "The sequence began against Newcastle and City and continued in the derby at Tottenham."
+        },
+        "pl-PL": {
+          "title": "Ouattara odbiera Arsenalowi zwycięstwo",
+          "safe_title": "Arsenal na wyjeździe z Brentford",
+          "summary": "Arsenal zremisował z Brentford 1:1. Eze otworzył wynik, a Ouattara wyrównał w końcówce.",
+          "context": "Był to trzeci kolejny ligowy remis Arsenalu.",
+          "detail": "Seria zaczęła się przeciw Newcastle i City, a następnie trwała także w derbach z Tottenhamem."
+        }
+      },
+      "secondary_source": "https://www.premierleague.com/en/clubs/3/arsenal"
+    },
+    {
+      "id": "arsenal-city-draw-nov29",
+      "date": "2026-11-29",
+      "title": "Arsenal e City dividem os pontos",
+      "safe_title": "Arsenal recebe o Manchester City",
+      "summary": "Arsenal e City empataram por 2 a 2 no Emirates. Timber marcou o último empate aos 83 minutos.",
+      "context": "Haaland e Enzo Fernández deram vantagem ao City em momentos diferentes.",
+      "detail": "Havertz fez o primeiro gol do Arsenal. O City terminou aquele dia em segundo, a seis pontos do Arsenal.",
+      "teams": [
+        "ARS",
+        "MCI"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/arsenal-v-city-november-29-premier-league-match-report-63931564",
+      "publisher": "Manchester City",
+      "source_checked_at": "2026-12-14",
+      "translations": {
+        "en-US": {
+          "title": "Arsenal and City share the points",
+          "safe_title": "Arsenal’s meeting with Manchester City",
+          "summary": "Arsenal and City drew 2–2 at the Emirates. Timber scored the final equaliser in the 83rd minute.",
+          "context": "Haaland and Enzo Fernández had each put City ahead.",
+          "detail": "Havertz scored Arsenal’s first goal. City finished the day second, six points behind Arsenal."
+        },
+        "pl-PL": {
+          "title": "Arsenal i City dzielą się punktami",
+          "safe_title": "Arsenal kontra Manchester City",
+          "summary": "Arsenal i City zremisowały na Emirates 2:2. Timber wyrównał w 83. minucie.",
+          "context": "Haaland i Enzo Fernández dwukrotnie wyprowadzali City na prowadzenie.",
+          "detail": "Pierwszego gola Arsenalu zdobył Havertz. City kończyło dzień na drugim miejscu, sześć punktów za Arsenalem."
+        }
+      },
+      "secondary_source": "https://www.premierleague.com/en/clubs/3/arsenal"
+    },
+    {
+      "id": "city-champions-table-nov26",
+      "date": "2026-11-26",
+      "title": "City fecha a quinta rodada da Champions em oitavo",
+      "safe_title": "A situação do City na fase de liga da Champions",
+      "summary": "A tabela oficial de 26 de novembro mostra o City em oitavo, com 10 pontos em cinco jogos: três vitórias, um empate e uma derrota.",
+      "context": "Os oito primeiros ao fim da fase de liga avançam diretamente às oitavas. Do nono ao 24º, os clubes disputam um playoff. A posição atual ainda não garante a classificação.",
+      "detail": "Na tabela de 26 de novembro, o City somava 14 gols marcados e nove sofridos, saldo de cinco. Naquele momento, ainda enfrentaria Barcelona fora, em 8 de dezembro, Lens fora, em 20 de janeiro, e Sporting em casa, em 27 de janeiro. Consulte o resumo de dezembro para a situação após a sexta rodada.",
+      "teams": [
+        "MCI"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/tables/mens",
+      "publisher": "Manchester City",
+      "secondary_source": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-and-results-by-team/"
+    },
+    {
+      "id": "arsenal-away-preview-nov25",
+      "date": "2026-11-25",
+      "title": "Antes do jogo: Arsenal fora de casa em 29 de novembro",
+      "safe_title": "A prévia de novembro para Arsenal e City",
+      "summary": "O City visita o Arsenal no domingo, 29 de novembro, às 13h30 de Brasília, no Emirates Stadium, pela Premier League.",
+      "context": "O calendário seguinte traz Leeds em casa em 2 de dezembro, Brentford fora no dia 5 e Barcelona fora no dia 8. O encontro com o Barcelona vale pela Champions, em uma classificação separada.",
+      "detail": "Os horários publicados para esses três jogos são 16h30, 17h e 17h de Brasília, respectivamente. A prévia do Arsenal informa que a entrevista de Enzo Maresca será em 27 de novembro; a disponibilidade final dos jogadores para domingo ainda depende dessa atualização. Datas e horários podem mudar.",
+      "teams": [
+        "MCI",
+        "ARS"
+      ],
+      "spoiler": false,
+      "source": "https://www.mancity.com/news/mens/arsenal-v-city-match-preview-pl-29-nov-63931129",
+      "publisher": "Manchester City",
+      "secondary_source": "https://www.mancity.com/fixtures/mens"
+    },
+    {
+      "id": "napoli-two-comebacks-nov24",
+      "date": "2026-11-24",
+      "title": "City busca o empate duas vezes contra o Napoli",
+      "safe_title": "O encontro com o Napoli pela Champions",
+      "summary": "O City empatou por 2 a 2 com o Napoli no Etihad. Ayyoub Bouaddi marcou seu primeiro gol pelo clube e Rayan Cherki fez o segundo empate aos 86 minutos.",
+      "context": "O ponto conta para a fase de liga da Champions e não altera a tabela da Premier League. O resultado manteve o City com uma vitória nos últimos cinco jogos, considerando todas as competições.",
+      "detail": "Rasmus Højlund abriu o placar no segundo tempo. Bouaddi igualou, Noa Lang recolocou o Napoli na frente e Cherki respondeu perto do fim. Kevin De Bruyne voltou ao Etihad como jogador do Napoli.",
+      "teams": [
+        "MCI"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/manchester-city-v-napoli-uefa-champions-league-match-report-63931143",
+      "publisher": "Manchester City",
+      "secondary_source": "https://www.mancity.com/news/mens/haaland-post-napoli-reaction-ucl-24-nov-63931155"
+    },
+    {
+      "id": "fulham-draw-nov21",
+      "date": "2026-11-21",
+      "title": "Anderson empata, mas City segue sem vencer na liga",
+      "safe_title": "A volta à Premier League contra o Fulham",
+      "summary": "City e Fulham empataram por 1 a 1 no Etihad. Rodrigo Muniz marcou aos 16 minutos, e Elliot Anderson respondeu aos 57.",
+      "context": "Depois das derrotas para Aston Villa, Brighton e Nottingham Forest, o City chegou ao quarto jogo seguido sem vencer na Premier League. O empate vale um ponto para cada time.",
+      "detail": "Anderson marcou de voleio após um escanteio. Haaland teve um gol anulado ainda no primeiro tempo. O resultado encerrou a sequência de 20 vitórias consecutivas do City contra o Fulham.",
+      "teams": [
+        "MCI",
+        "FUL"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/manchester-city-v-fulham-premier-league-21-nov-match-report-63930859",
+      "publisher": "Manchester City"
+    },
+    {
+      "id": "city-after-international-break",
+      "date": "2026-11-16",
+      "title": "Fulham, Napoli e Arsenal vêm depois da pausa",
+      "safe_title": "Os próximos compromissos do City",
+      "summary": "O calendário conferido em 16 de novembro mantém Fulham em casa no dia 21, Napoli em casa no dia 24 e Arsenal fora no dia 29.",
+      "context": "Fulham e Arsenal são jogos da Premier League. O encontro com o Napoli vale pela Champions League: cada competição tem sua própria classificação.",
+      "detail": "Horários publicados: City × Fulham às 12h30 UTC; City × Napoli às 20h UTC; Arsenal × City às 16h30 UTC. Em Brasília, são 09h30, 17h e 13h30, respectivamente. O jogo com o Arsenal foi transferido para domingo, 29/11. A programação pode mudar.",
+      "teams": [
+        "MCI"
+      ],
+      "spoiler": false,
+      "source": "https://www.mancity.com/news/mens/fulham-premier-league-november-2026-match-preview-63930344",
+      "publisher": "Manchester City",
+      "secondary_source": "https://www.mancity.com/fixtures"
+    },
+    {
+      "id": "internationals-nov15",
+      "date": "2026-11-15",
+      "title": "Doku marca; Anderson é expulso pela Inglaterra",
+      "safe_title": "Os jogadores do City na rodada das seleções",
+      "summary": "A Inglaterra venceu a Espanha por 3 a 2, com expulsão de Elliot Anderson. Doku marcou na vitória da Bélgica por 4 a 1 sobre a Itália.",
+      "context": "Os jogadores estão representando suas seleções durante a pausa no calendário dos clubes. Esses resultados não alteram a tabela da Premier League.",
+      "detail": "Anderson recebeu vermelho direto aos 63 minutos. Doku enfrentou o companheiro de City Donnarumma. Cherki atuou por 82 minutos na vitória da França por 2 a 1 sobre a Turquia. Não se deve deduzir a disponibilidade de um jogador na Premier League apenas deste relato internacional.",
+      "teams": [
+        "MCI"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/international-round-up-15-november-63930376",
+      "publisher": "Manchester City"
+    },
+    {
+      "id": "haaland-norway-nov14",
+      "date": "2026-11-14",
+      "title": "Haaland participa de dois gols pela Noruega",
+      "safe_title": "Haaland em ação pela seleção norueguesa",
+      "summary": "Haaland deu uma assistência e marcou de pênalti na vitória da Noruega por 3 a 1 sobre o País de Gales.",
+      "context": "Este é um resultado de seleções, separado da campanha do Manchester City.",
+      "detail": "O atacante serviu Schjelderup no segundo gol e fez o terceiro no fim. Após os demais resultados do grupo, a Noruega ficou em terceiro, com seis pontos, e enfrenta a Dinamarca em 17 de novembro.",
+      "teams": [
+        "MCI"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/international-roundup-norway-portugal-argentina-brazil-63930279",
+      "publisher": "Manchester City"
+    },
+    {
+      "id": "forest-third-league-defeat",
+      "date": "2026-11-07",
+      "title": "Derrota para o Forest amplia a sequência negativa na liga",
+      "safe_title": "O encontro com o Nottingham Forest",
+      "summary": "O City perdeu por 3 a 1 no City Ground e chegou à terceira derrota seguida na Premier League.",
+      "context": "Depois de sete vitórias nas sete primeiras rodadas, a sequência de derrotas deixou o City seis pontos atrás do Arsenal antes da pausa para as seleções.",
+      "detail": "Jair Cunha abriu o placar e Liam Delap fez 2 a 0 ainda aos 18 minutos. Cherki descontou no segundo tempo, mas Delap voltou a marcar em um contra-ataque. O City precisou buscar o resultado desde cedo e não conseguiu a recuperação.",
+      "teams": [
+        "MCI"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/nottingham-forest-manchester-city-match-report-premier-league-63929666",
+      "publisher": "Manchester City"
+    },
+    {
+      "id": "leipzig-haaland-winner",
+      "date": "2026-11-04",
+      "title": "Haaland decide a vitória em Leipzig",
+      "safe_title": "A viagem a Leipzig pela Champions",
+      "summary": "O City venceu o RB Leipzig por 3 a 2, com gol de Haaland aos 78 minutos.",
+      "context": "Foi a terceira vitória do time em quatro jogos da Champions League. O resultado colocou o City em 7º na fase de liga naquele momento.",
+      "detail": "Um gol contra de Lukeba abriu o placar. Baku empatou, Enzo Fernández recolocou o City na frente e Nusa buscou outro empate antes do gol decisivo de Haaland. A classificação europeia é separada da Premier League.",
+      "teams": [
+        "MCI"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/rb-leipzig-manchester-city-uefa-champions-league-match-report-63929402",
+      "publisher": "Manchester City"
+    },
+    {
+      "id": "brighton-home-loss",
+      "date": "2026-10-31",
+      "title": "Brighton vence no Etihad por 1 a 0",
+      "safe_title": "O jogo contra o Brighton no Etihad",
+      "summary": "Yasin Ayari marcou aos 11 minutos. O City pressionou, mas terminou a partida sem fazer gols.",
+      "context": "Os times tinham se enfrentado pela Copa da Liga três dias antes. A partida do dia 31 valia pontos na Premier League e teve um resultado diferente.",
+      "detail": "O Brighton aproveitou um erro defensivo cedo. O City passou a dominar boa parte do jogo, mas criou poucas oportunidades claras para exigir do goleiro Bart Verbruggen. Foi a segunda derrota consecutiva do City na liga.",
+      "teams": [
+        "MCI"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/city-v-brighton-premier-league-match-report-31-oct-63929055",
+      "publisher": "Manchester City"
+    },
+    {
+      "id": "villa-perfect-start-ends",
+      "date": "2026-10-24",
+      "title": "Aston Villa encerra o início perfeito do City",
+      "safe_title": "A partida no Villa Park",
+      "summary": "O Aston Villa venceu por 2 a 1 e interrompeu a sequência de sete vitórias do City no começo da Premier League.",
+      "context": "O City buscava a oitava vitória seguida na competição. A derrota foi a primeira do time na liga naquela temporada.",
+      "detail": "Nicolas Jackson fez os dois gols do Villa. Haaland empatou de cabeça aos 52 minutos, mas Jackson voltou a marcar aos 60. O City criou chances e parou também nas defesas de Zion Suzuki.",
+      "teams": [
+        "MCI"
+      ],
+      "spoiler": true,
+      "source": "https://www.mancity.com/news/mens/aston-villa-v-city-premier-league-match-report-63928435",
+      "publisher": "Manchester City"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "league-format",
+      "title": "Como funciona a Premier League?",
+      "body": "São 20 times. Cada um enfrenta os outros duas vezes, em casa e fora, totalizando 38 jogos. Vitória vale três pontos; empate, um. O campeão é quem terminar com mais pontos.",
+      "detail": "Os três últimos colocados são rebaixados para a Championship. A rodada reúne os jogos de uma etapa da liga, mas adiamentos podem deixar times com números diferentes de partidas disputadas.",
+      "source": "https://www.premierleague.com/en/news/58905"
+    },
+    {
+      "id": "score-and-table",
+      "title": "Placar, pontos e saldo de gols",
+      "body": "O placar mostra os gols de uma partida. Os pontos mostram a campanha no campeonato. Ganhar por 1 a 0 ou por 4 a 0 vale os mesmos três pontos na Premier League.",
+      "detail": "J = jogos; V = vitórias; E = empates; D = derrotas; GP = gols pró; GC = gols contra; SG = saldo de gols. O saldo é GP menos GC e é o primeiro desempate depois dos pontos; a seguir vêm os gols marcados.",
+      "source": "https://www.premierleague.com/en/news/58905"
+    },
+    {
+      "id": "competitions",
+      "title": "Por que o City joga campeonatos diferentes?",
+      "body": "A Premier League é o campeonato nacional por pontos corridos. A Champions League reúne clubes europeus. A Copa da Liga Inglesa é outra competição, com confrontos eliminatórios.",
+      "detail": "Um resultado de copa ou da Champions não soma pontos à Premier League. Observe o nome da competição em cada jogo: a forma recente na liga pode ser diferente da sequência considerando todos os torneios.",
+      "source": "https://www.premierleague.com/en/news/4324541/how-the-premier-league-fixture-list-is-compiled"
+    },
+    {
+      "id": "offside",
+      "title": "O que é impedimento?",
+      "body": "No momento em que um companheiro joga a bola, o atacante pode estar em posição de impedimento se estiver no campo adversário e mais perto da linha do gol do que a bola e o penúltimo adversário.",
+      "detail": "A posição sozinha não é infração: é preciso participar do lance, interferir no adversário ou tirar vantagem nessa situação. Braços e mãos não contam para definir a posição. Não há impedimento ao receber a bola diretamente de lateral, tiro de meta ou escanteio.",
+      "source": "https://www.theifab.com/laws/latest/offside/"
+    },
+    {
+      "id": "match-clock",
+      "title": "Por que o jogo passa dos 90 minutos?",
+      "body": "A partida tem dois tempos de 45 minutos. O árbitro acrescenta tempo para compensar interrupções, como substituições, atendimento a jogadores e revisões do VAR.",
+      "detail": "O painel indica um mínimo de acréscimos, que pode aumentar. Por isso, 90 + 5 não significa que o apito final precisa ocorrer exatamente aos 95 minutos. Acréscimos e prorrogação são coisas diferentes.",
+      "source": "https://www.theifab.com/laws/latest/the-duration-of-the-match/"
+    },
+    {
+      "id": "draws-and-penalties",
+      "title": "Empate, prorrogação e disputa de pênaltis",
+      "body": "Quando os times terminam com o mesmo número de gols, o jogo está empatado. Se a competição exigir um vencedor, seu regulamento define o desempate, que pode usar prorrogação e/ou disputa de pênaltis.",
+      "detail": "A disputa de pênaltis acontece depois do jogo e tem placar separado. Um empate por 2 a 2 com decisão de 4 a 3 nos pênaltis continua registrado como 2 a 2, com a classificação decidida nas cobranças. A prorrogação, quando prevista, usa dois tempos de até 15 minutos.",
+      "source": "https://www.theifab.com/laws/latest/determining-the-outcome-of-a-match/"
+    }
+  ],
+  "sources": [
+    {
+      "label": "Resultados oficiais do Manchester City",
+      "url": "https://www.mancity.com/results",
+      "labels": {
+        "en-US": "Official Manchester City results",
+        "pl-PL": "Oficjalne wyniki Manchesteru City"
+      }
+    },
+    {
+      "label": "Próximos jogos do Manchester City",
+      "url": "https://www.mancity.com/fixtures/mens",
+      "labels": {
+        "en-US": "Manchester City fixtures",
+        "pl-PL": "Terminarz Manchesteru City"
+      }
+    },
+    {
+      "label": "Classificação da Premier League publicada pelo Manchester City — 24/11/2026",
+      "url": "https://www.mancity.com/tables/mens",
+      "labels": {
+        "en-US": "Premier League table published by Manchester City — November 24, 2026",
+        "pl-PL": "Tabela Premier League opublikowana przez Manchester City — 24 listopada 2026"
+      }
+    },
+    {
+      "label": "Classificação da Champions League publicada pelo Manchester City — 26/11/2026",
+      "url": "https://www.mancity.com/tables/mens",
+      "labels": {
+        "en-US": "Champions League table published by Manchester City — November 26, 2026",
+        "pl-PL": "Tabela Ligi Mistrzów opublikowana przez Manchester City — 26 listopada 2026"
+      }
+    },
+    {
+      "label": "Premier League: horários revisados de novembro",
+      "url": "https://www.premierleague.com/en/news/4725574/fixture-amendments-for-premier-league-matches-in-november",
+      "labels": {
+        "en-US": "Premier League: November fixture amendments",
+        "pl-PL": "Premier League: zmiany listopadowego terminarza"
+      }
+    },
+    {
+      "label": "Premier League: formato e pontuação",
+      "url": "https://www.premierleague.com/en/news/58905",
+      "labels": {
+        "en-US": "Premier League: format and points",
+        "pl-PL": "Premier League: format i punktacja"
+      }
+    },
+    {
+      "label": "IFAB: regras oficiais do futebol",
+      "url": "https://www.theifab.com/laws/latest/",
+      "labels": {
+        "en-US": "IFAB: official Laws of the Game",
+        "pl-PL": "IFAB: oficjalne przepisy gry"
+      }
+    },
+    {
+      "label": "Manchester City: resultados — conferidos em 14/12/2026",
+      "url": "https://www.mancity.com/results/mens",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Manchester City: results — checked December 14, 2026",
+        "pl-PL": "Manchester City: wyniki — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Manchester City: calendário — conferido em 14/12/2026",
+      "url": "https://www.mancity.com/fixtures/mens",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Manchester City: fixtures — checked December 14, 2026",
+        "pl-PL": "Manchester City: terminarz — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Tabelas da Premier League e Champions — 14/12/2026",
+      "url": "https://www.mancity.com/tables/mens",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Premier League and Champions League tables — December 14, 2026",
+        "pl-PL": "Tabele Premier League i Ligi Mistrzów — 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Premier League: calendário e horários — conferidos em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4675097",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Premier League: fixtures and kick-off times — checked December 14, 2026",
+        "pl-PL": "Premier League: terminarz i godziny — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Premier League: perfil do Arsenal — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/clubs/3/arsenal",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Premier League: Arsenal club overview — checked December 14, 2026",
+        "pl-PL": "Premier League: profil Arsenalu — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "UEFA: jogos por clube — conferidos em 14/12/2026",
+      "url": "https://www.uefa.com/uefachampionsleague/news/02a8-2176fa83582b-d99f0b27f405-1000--champions-league-league-phase-fixtures-by-team/",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "UEFA: league-phase matches by club — checked December 14, 2026",
+        "pl-PL": "UEFA: mecze fazy ligowej według klubów — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Man City × Bradford, 2026-12-15 — conferido em 14/12/2026",
+      "url": "https://www.mancity.com/news/mens/city-v-bradford-match-preview-carabao-cup-15-dec-63932679",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Man City × Bradford, 2026-12-15 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Man City × Bradford, 2026-12-15 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Manchester City: preparação para o Bradford — 14/12/2026",
+      "url": "https://www.mancity.com/news/mens/enzo-maresca-bradford-city-preview-1-63932838",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Manchester City: Bradford squad preview — December 14, 2026",
+        "pl-PL": "Manchester City: zapowiedź meczu z Bradford — 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Arsenal × Bournemouth, 2026-12-13 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4794059/key-talking-points-from-sundays-premier-league-matches/",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Arsenal × Bournemouth, 2026-12-13 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Arsenal × Bournemouth, 2026-12-13 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Man City × Chelsea, 2026-12-12 — conferido em 14/12/2026",
+      "url": "https://www.mancity.com/news/mens/manchester-city-v-chelsea-match-report-12-december-2026-63932691",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Man City × Chelsea, 2026-12-12 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Man City × Chelsea, 2026-12-12 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Arsenal × Real Madrid, 2026-12-09 — conferido em 14/12/2026",
+      "url": "https://www.uefa.com/uefachampionsleague/news/02ac-2244b9dcbe25-4147e55a5c4c-1000--champions-league-highlights-and-round-up-real-madrid-win/",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Arsenal × Real Madrid, 2026-12-09 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Arsenal × Real Madrid, 2026-12-09 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Barcelona × Man City, 2026-12-08 — conferido em 14/12/2026",
+      "url": "https://www.mancity.com/news/mens/barcelona-away-champions-league-match-report-december-2026-63932350",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Barcelona × Man City, 2026-12-08 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Barcelona × Man City, 2026-12-08 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Tottenham × Arsenal, 2026-12-06 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4787090/key-talking-points-from-sundays-matches",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Tottenham × Arsenal, 2026-12-06 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Tottenham × Arsenal, 2026-12-06 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Brentford × Man City, 2026-12-05 — conferido em 14/12/2026",
+      "url": "https://www.mancity.com/news/mens/brentford-man-city-202627-match-report-63932095",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Brentford × Man City, 2026-12-05 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Brentford × Man City, 2026-12-05 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Man City × Leeds, 2026-12-02 — conferido em 14/12/2026",
+      "url": "https://www.mancity.com/news/mens/manchester-city-leeds-united-202627-match-report-63931835",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Man City × Leeds, 2026-12-02 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Man City × Leeds, 2026-12-02 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Brentford × Arsenal, 2026-12-02 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4781332/brentford-1-arsenal-1-late-ouattara-equaliser-earns-bees-deserved-point",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Brentford × Arsenal, 2026-12-02 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Brentford × Arsenal, 2026-12-02 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Arsenal × Man City, 2026-11-29 — conferido em 14/12/2026",
+      "url": "https://www.mancity.com/news/mens/arsenal-v-city-november-29-premier-league-match-report-63931564",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Arsenal × Man City, 2026-11-29 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Arsenal × Man City, 2026-11-29 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Arsenal × Coventry, 2026-08-21 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4689188/match-report",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Arsenal × Coventry, 2026-08-21 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Arsenal × Coventry, 2026-08-21 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Aston Villa × Arsenal, 2026-08-31 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4705019/aston-villa-0-1-arsenal",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Aston Villa × Arsenal, 2026-08-31 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Aston Villa × Arsenal, 2026-08-31 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Arsenal × Chelsea, 2026-09-06 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4711928/match-report-arsenal-2-1-chelsea",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Arsenal × Chelsea, 2026-09-06 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Arsenal × Chelsea, 2026-09-06 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Sunderland × Arsenal, 2026-09-12 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4713394/match-report",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Sunderland × Arsenal, 2026-09-12 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Sunderland × Arsenal, 2026-09-12 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Brighton × Arsenal, 2026-09-19 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4721218/saturday-mw5-wrap",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Brighton × Arsenal, 2026-09-19 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Brighton × Arsenal, 2026-09-19 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Arsenal × Leeds, 2026-10-10 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4731669/what-weve-learned-from-saturdays-matches/",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Arsenal × Leeds, 2026-10-10 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Arsenal × Leeds, 2026-10-10 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Nott. Forest × Arsenal, 2026-10-18 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4736789/match-report",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Nott. Forest × Arsenal, 2026-10-18 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Nott. Forest × Arsenal, 2026-10-18 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Arsenal × Everton, 2026-10-24 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4746263/everton-defeated-at-arsenal",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Arsenal × Everton, 2026-10-24 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Arsenal × Everton, 2026-10-24 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Liverpool × Arsenal, 2026-11-01 — conferido em 14/12/2026",
+      "url": "https://www.liverpoolfc.com/matches/mens-team/liverpool-v-arsenal-english-premier-league-20261101",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Liverpool × Arsenal, 2026-11-01 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Liverpool × Arsenal, 2026-11-01 — sprawdzono 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Relato / prévia: Arsenal × Hull City, 2026-11-07 — conferido em 14/12/2026",
+      "url": "https://www.premierleague.com/en/news/4755237/match-report",
+      "checked_at": "2026-12-14",
+      "labels": {
+        "en-US": "Match report / preview: Arsenal × Hull City, 2026-11-07 — checked December 14, 2026",
+        "pl-PL": "Relacja / zapowiedź: Arsenal × Hull City, 2026-11-07 — sprawdzono 14 grudnia 2026"
+      }
+    }
+  ],
+  "season_start": "2026-08-01",
+  "complete_results_teams": [
+    "ARS",
+    "MCI"
+  ],
+  "standings_checked_at": "2026-12-14",
+  "standings_form_notes": {
+    "TOT": "The source’s recent-form icons were not consistent with its updated table row; form is omitted pending verification."
+  },
+  "coverage_notes": {
+    "pt-BR": "Revisado em 14/12/2026: os 15 resultados de Arsenal e Manchester City na Premier League, os seis jogos de cada clube na Champions, copas selecionadas e sete compromissos confirmados para dezembro. A tabela dos 20 clubes é de 14/12. Os históricos dos outros clubes são parciais. Esta é uma edição datada; os próximos jogos podem mudar e não há placar ao vivo.",
+    "en-US": "Reviewed December 14, 2026: all 15 Premier League results for Arsenal and Manchester City, all six Champions League games for each, selected domestic cups and seven confirmed December fixtures. The 20-club table is dated December 14. Other clubs have partial match histories. This is a dated edition; upcoming fixtures can change and scores do not update live.",
+    "pl-PL": "Sprawdzono 14 grudnia 2026: wszystkie 15 wyników Premier League Arsenalu i Manchesteru City, po sześć meczów każdego klubu w Lidze Mistrzów, wybrane puchary krajowe i siedem potwierdzonych grudniowych spotkań. Tabela 20 klubów pochodzi z 14 grudnia. Historie pozostałych klubów są częściowe. To wydanie z określoną datą; terminy mogą się zmienić, a wyniki nie aktualizują się na żywo."
+  },
+  "results_as_of": "2026-12-14",
+  "fixtures_checked_at": "2026-12-14",
+  "fixtures_coverage_through": "2026-12-31",
+  "story_coverage_as_of": "2026-12-14"
+}

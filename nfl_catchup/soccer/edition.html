@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#181a1b">
-<meta name="description" content="Your club, your season. Football fixtures, standings and a little more understanding.">
+<meta name="description" content="Catch up with your club: sourced stories, results, upcoming fixtures and Premier League standings in English and Polish.">
 <title>HUDDLE / Soccer</title>
 <link rel="preload" as="image" href="./images/thierry-henry-2012.jpg" fetchpriority="high">
 <link rel="stylesheet" href="./fonts/fonts.css">
@@ -98,6 +98,36 @@ main { max-width: 1184px; min-width: 0; padding: 0 var(--inset-right) 0 var(--in
 #view { min-height: 50svh; min-width: 0; padding-bottom: 16px; overflow-anchor: none; }
 .dashboard { display: grid; grid-template-columns: minmax(0,2fr) minmax(230px,.85fr); align-items: start; gap: 64px; padding-top: 32px; }
 .match-feed, .overview-rail { min-width: 0; }
+.snapshot-status { border-bottom: 1px solid var(--line); font-size: .875rem; color: var(--muted); }
+.snapshot-status summary { flex-wrap: wrap; gap: 4px 14px; padding-block: 8px; }
+.snapshot-status summary > span:first-child { color: var(--ink); font-weight: 500; }
+.snapshot-status summary > small { font-size: .8125rem; }
+.snapshot-status details > p { margin: 8px 0 14px; max-width: 80ch; line-height: 1.7; }
+.snapshot-warning { margin: 12px 0; padding-left: 12px; border-left: 2px solid var(--accent); color: var(--ink); }
+.snapshot-dates { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.snapshot-sources { display: flex; flex-wrap: wrap; gap: 0 24px; padding: 0 0 14px; margin: 0; list-style: none; }
+.snapshot-sources li { min-width: 0; overflow-wrap: anywhere; }
+.snapshot-sources .text-link { font-size: .8125rem; }
+.catchup { margin-bottom: 32px; }
+.catchup > .section-heading h2 { font: 500 2rem/1.1 var(--serif); letter-spacing: -.025em; }
+.catchup-intro { color: var(--muted); font-size: .875rem; line-height: 1.7; }
+.story-card { padding: 22px 0; border-bottom: 1px solid var(--line); min-width: 0; overflow-wrap: break-word; }
+.story-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: .8125rem; margin-bottom: 9px; }
+.story-card h3 { font: 500 1.65rem/1.15 var(--serif); letter-spacing: -.02em; text-wrap: pretty; }
+.story-card p { margin-top: 12px; line-height: 1.7; }
+.story-context { margin-top: 16px; padding-left: 14px; border-left: 2px solid var(--line); color: var(--muted); }
+.story-context > strong { font-size: .8125rem; font-weight: 600; color: var(--ink); }
+.story-context > p { margin-top: 5px; font-size: .9375rem; }
+.story-card details { margin-top: 10px; color: var(--muted); }
+.story-card details > p { margin-top: 0; font-size: .9375rem; }
+.story-card summary { color: var(--ink); }
+.story-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0 20px; margin-top: 8px; }
+.story-locked { color: var(--muted); font-size: .9375rem; }
+.catchup-more > summary { padding-block: 12px; }
+.catchup-more .story-card:first-of-type { padding-top: 8px; }
+.controls #custom-period { grid-column: 1/-1; }
+.controls #custom-period[hidden] { display: none; }
+.controls input[type='date'] { width: 100%; min-width: 0; color: var(--ink); }
 .section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 18px; margin-bottom: 14px; }
 .section-heading h2 { font-size: .875rem; line-height: 1.4; font-weight: 650; }
 .section-heading small { color: var(--muted); font-size: .8125rem; }
@@ -357,6 +387,7 @@ footer button { padding: 8px 0; border: 0; border-radius: 0; background: transpa
 <main>
   <div id="club-header"></div>
   <nav id="nav" aria-label="Soccer navigation"></nav>
+  <section id="edition-status" class="snapshot-status"></section>
   <div id="view" tabindex="-1"></div>
   <footer id="footer"></footer>
 </main>
@@ -373,6 +404,9 @@ const packs = {
     "period": "Period",
     "week": "Last week",
     "month": "Last month",
+    "fortnight": "Last two weeks",
+    "custom": "Choose a date",
+    "startDate": "Catch up since",
     "season": "Season",
     "hide": "Hide scores",
     "depth": "Knowledge",
@@ -392,7 +426,7 @@ const packs = {
     "next": "Upcoming matches",
     "recent": "Recent matches",
     "empty": "No match data is available in this selection yet.",
-    "coverage": "Coverage is limited to the verified snapshot. This is not a live scoreboard or a complete season record.",
+    "coverage": "This is a dated, sourced edition. Check Sources and coverage for the included clubs and competitions; future schedules can change.",
     "source": "Official sources",
     "all": "Entire league",
     "rank": "Position",
@@ -464,7 +498,7 @@ const packs = {
     "henryCaption": "Arsenal, 2012",
     "photoTreatment": "Cropped and shaded for display.",
     "pageOptions": "Page options",
-    "nextMatch": "Next match",
+    "nextMatch": "Next covered match",
     "moreMatches": "More matches",
     "fromClub": "From the club",
     "fromLeague": "From the league",
@@ -472,7 +506,28 @@ const packs = {
     "officialLeague": "Official league site",
     "home": "Home",
     "away": "Away",
-    "recentEmpty": "No recent results are available for this selection."
+    "recentEmpty": "No recent results are included for this selection.",
+    "noUpcoming": "No future fixture is included for this selection. Check the official schedule.",
+    "pending": "Awaiting update",
+    "pendingMatches": "Awaiting a verified update",
+    "pendingNote": "These fixtures need a new confirmation. A listed kickoff has passed or the schedule has changed; no final score is recorded here.",
+    "catchup": "Catch up",
+    "catchupLittle": "The key developments, with the background explained.",
+    "catchupBasics": "What changed and why it matters. Open the details for more.",
+    "catchupWell": "The latest developments, with the full detail and sources.",
+    "storyEmpty": "No reviewed stories in English match this club and period. Try an earlier date or check the official club source.",
+    "storyHidden": "A story from this period",
+    "storyProtected": "The headline and context are hidden because they may reveal a result.",
+    "revealStory": "Reveal story",
+    "storyContext": "To understand",
+    "storyDetails": "More detail",
+    "moreStories": "More from this period",
+    "anotherSource": "Additional source",
+    "coverageTitle": "Sources and coverage",
+    "verified": "Checked",
+    "standingsDate": "Standings",
+    "sourceWarning": "External sources may reveal scores and match outcomes.",
+    "staleSnapshot": "This edition is more than two days old. New results and schedule changes may be missing; consult the linked sources."
   },
   "pl-PL": {
     "settings": "Ustawienia",
@@ -482,6 +537,9 @@ const packs = {
     "period": "Okres",
     "week": "Ostatni tydzień",
     "month": "Ostatni miesiąc",
+    "fortnight": "Ostatnie dwa tygodnie",
+    "custom": "Wybierz datę",
+    "startDate": "Nadrób od",
     "season": "Sezon",
     "hide": "Ukryj wyniki",
     "depth": "Znajomość gry",
@@ -501,7 +559,7 @@ const packs = {
     "next": "Nadchodzące mecze",
     "recent": "Ostatnie mecze",
     "empty": "W tym zakresie nie ma jeszcze danych o meczach.",
-    "coverage": "Dane obejmują ograniczony, zweryfikowany zakres. To nie są wyniki na żywo ani pełny zapis sezonu.",
+    "coverage": "To datowane wydanie oparte na źródłach. Uwzględnione kluby i rozgrywki opisano w sekcji Źródła i zakres. Terminy przyszłych meczów mogą się zmienić.",
     "source": "Oficjalne źródła",
     "all": "Cała liga",
     "rank": "Miejsce",
@@ -573,7 +631,7 @@ const packs = {
     "henryCaption": "Arsenal, 2012",
     "photoTreatment": "Zdjęcie wykadrowane i przyciemnione na potrzeby strony.",
     "pageOptions": "Opcje strony",
-    "nextMatch": "Najbliższy mecz",
+    "nextMatch": "Najbliższy uwzględniony mecz",
     "moreMatches": "Kolejne mecze",
     "fromClub": "Z klubu",
     "fromLeague": "Z ligi",
@@ -581,7 +639,28 @@ const packs = {
     "officialLeague": "Oficjalna strona ligi",
     "home": "U siebie",
     "away": "Na wyjeździe",
-    "recentEmpty": "Brak dostępnych wyników z wybranego okresu."
+    "recentEmpty": "Nie uwzględniono wyników z wybranego okresu.",
+    "noUpcoming": "W tym zakresie nie uwzględniono przyszłych meczów. Sprawdź oficjalny terminarz.",
+    "pending": "Oczekuje na aktualizację",
+    "pendingMatches": "Oczekują na potwierdzenie",
+    "pendingNote": "Te mecze wymagają nowego potwierdzenia. Podana godzina rozpoczęcia już minęła lub zmienił się terminarz. Nie zapisano tu wyniku końcowego.",
+    "catchup": "Nadrób zaległości",
+    "catchupLittle": "Najważniejsze wydarzenia wraz z wyjaśnieniem ich tła.",
+    "catchupBasics": "Co się zmieniło i dlaczego to ważne. Rozwiń szczegóły, aby dowiedzieć się więcej.",
+    "catchupWell": "Najnowsze wydarzenia ze szczegółami i źródłami.",
+    "storyEmpty": "Brak sprawdzonych informacji po polsku dla tego klubu i okresu. Wybierz wcześniejszą datę lub zajrzyj do oficjalnego źródła klubu.",
+    "storyHidden": "Informacja z tego okresu",
+    "storyProtected": "Nagłówek i kontekst są ukryte, ponieważ mogą zdradzić wynik meczu.",
+    "revealStory": "Pokaż informację",
+    "storyContext": "Warto wiedzieć",
+    "storyDetails": "Więcej szczegółów",
+    "moreStories": "Więcej z tego okresu",
+    "anotherSource": "Dodatkowe źródło",
+    "coverageTitle": "Źródła i zakres",
+    "verified": "Sprawdzono",
+    "standingsDate": "Tabela",
+    "sourceWarning": "Zewnętrzne źródła mogą zdradzić wyniki i rozstrzygnięcia meczów.",
+    "staleSnapshot": "To wydanie ma ponad dwa dni. Może brakować nowych wyników i zmian w terminarzu. Sprawdź podane źródła."
   }
 };
 const params = new URLSearchParams(location.search);
@@ -617,9 +696,12 @@ if (params.get('team')) state.team = params.get('team');
 if (!Object.hasOwn(tabs, state.tab)) state.tab = 'brief';
 if (!['little','basics','well'].includes(state.depth)) state.depth = 'basics';
 if (!['dark','light'].includes(state.theme)) state.theme = 'dark';
-if (!['7','30','season'].includes(state.period)) state.period = '30';
+if (!['7','14','30','season','custom'].includes(state.period)) state.period = '30';
 state.spoilers = state.spoilers === true;
 const revealed = new Set();
+const revealedStories = new Set();
+let D;
+const isDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
 let query = '';
 let renderedHero = '';
 let renderedFooter = '';
@@ -632,6 +714,7 @@ const date = value => new Date(value.length === 10 ? value + 'T12:00:00Z' : valu
   dateStyle:'medium', ...(value.length === 10 ? {} : {timeStyle:'short'})
 });
 function persist() {
+  if (D) state.since = periodStart();
   let savedState = false;
   try {
     localStorage.setItem(key, JSON.stringify({...state, locale}));
@@ -672,11 +755,10 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape' && $(
 $('sport').onchange = () => location.assign('../?sport=nfl');
 $('lang').onchange = () => {
   const nextLocale = $('lang').value;
-  if (nextLocale === 'pt-BR') { location.assign('./?lang=pt-BR'); return; }
-  const destination = new URL('./edition.html', location.href);
+  const destination = new URL(nextLocale === 'pt-BR' ? './' : './edition.html', location.href);
   destination.searchParams.set('lang', nextLocale);
-  // A language change keeps the same club, section and display preferences.
-  destination.hash = 'soccer=' + encodeURIComponent(JSON.stringify({...state, locale:nextLocale}));
+  // All language changes retain the selected club, range and display preferences.
+  destination.hash = 'soccer=' + encodeURIComponent(JSON.stringify(navigationState(nextLocale)));
   location.assign(destination.href);
 };
 $('theme').onclick = () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; applyTheme(); };
@@ -684,32 +766,28 @@ $('share').onclick = async () => {
   const shared = new URL(location.href);
   shared.searchParams.set('lang', locale);
   shared.searchParams.set('team', state.team);
-  shared.hash = 'soccer=' + encodeURIComponent(JSON.stringify({...state, locale, spoilers:true}));
+  shared.hash = 'soccer=' + encodeURIComponent(JSON.stringify({...navigationState(locale), spoilers:true}));
   try { await navigator.clipboard.writeText(shared.href); notify(t('copied')); }
   catch { prompt(t('share'), shared.href); }
 };
 applyTheme();
 $('view').innerHTML = '<p class="empty-state" role="status">' + t('loadingData') + '</p>';
-let D;
 try {
-  const response = await fetch('./index.html');
+  const response = await fetch('./data.json', {cache:'no-cache'});
   if (!response.ok) throw Error('data');
-  const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-  D = JSON.parse(doc.getElementById('soccer-data').textContent);
+  D = await response.json();
+  if (!isDate(D.as_of) || !['teams','games','standings','stories'].every(key => Array.isArray(D[key]))) throw Error('data');
 } catch {
   $('view').innerHTML = '<p class="empty-state" role="alert">' + t('fail') + '</p>';
   return;
 }
 const teams = Object.fromEntries(D.teams.map(team => [team.id, team]));
-// Existing provisional fixtures from the November 28 snapshot, preserved by this visual pass.
-for (const [id, kickoff, home, away] of [
-  ['2026-12-02-bre-ars','2026-12-02T20:15:00Z','BRE','ARS'],
-  ['2026-12-06-tot-ars','2026-12-06T16:30:00Z','TOT','ARS']
-]) {
-  if (!D.games.some(g => g.id === id || (g.date.slice(0,10) === kickoff.slice(0,10) && g.home.team === home && g.away.team === away))) {
-    D.games.push({id, date:kickoff, competition:'Premier League', completed:false, home:{team:home,score:null}, away:{team:away,score:null}, source:'https://www.arsenal.com/fixtures'});
-  }
+// A linked date can arrive from the Portuguese edition without a period preset.
+if (isDate(linked.since) && !Object.hasOwn(linked, 'period')) {
+  state.since = linked.since;
+  state.period = ['7','14','30','season'].find(period => presetStart(period) === linked.since) || 'custom';
 }
+state.since = periodStart();
 if (state.team !== 'ALL' && !teams[state.team]?.league) state.team = 'ARS';
 if ((location.hash.startsWith('#soccer=') || params.has('team')) && persist()) {
   // Link state is an initial selection; later saved changes must win on reload.
@@ -732,6 +810,32 @@ function matches() {
     && (state.tab !== 'games' || !query || (name(g.home.team) + ' ' + name(g.away.team)).toLocaleLowerCase(locale).includes(query.toLocaleLowerCase(locale))))
     .sort((a,b) => a.date.localeCompare(b.date));
 }
+function presetStart(period) {
+  const start = isDate(D.season_start) ? D.season_start : D.as_of;
+  if (period === 'season') return start;
+  const cutoff = new Date(Date.parse(D.as_of + 'T12:00:00Z') - Number(period) * 86400000).toISOString().slice(0,10);
+  return cutoff < start ? start : cutoff;
+}
+function periodStart() {
+  if (state.period !== 'custom') return presetStart(state.period);
+  const value = isDate(state.since) ? state.since : presetStart('30');
+  const start = isDate(D.season_start) ? D.season_start : D.as_of;
+  return value < start ? start : value > D.as_of ? D.as_of : value;
+}
+function periodLabel() {
+  return t(({7:'week',14:'fortnight',30:'month',season:'season',custom:'custom'})[state.period]);
+}
+function navigationState(nextLocale) {
+  return {locale:nextLocale, team:state.team, teamFocus:state.team === 'ALL' ? state.teamFocus || 'ARS' : state.team,
+    tab:state.tab, depth:state.depth, theme:state.theme, spoilers:state.spoilers, period:state.period, since:isDate(D?.as_of) ? periodStart() : isDate(state.since) ? state.since : undefined};
+}
+function fixtureState(game, now = Date.now()) {
+  if (game.completed) return 'final';
+  if (/postpon|cancel|suspend|abandon|^pst$|^ppd$/i.test(game.status || '')) return 'pending';
+  const cutoff = Math.max(now, Date.parse(D.as_of + 'T00:00:00Z'));
+  const kickoff = Date.parse(isDate(game.date) ? game.date + 'T23:59:59Z' : game.date);
+  return Number.isFinite(kickoff) && kickoff > cutoff ? 'upcoming' : 'pending';
+}
 function fixtureDate(value) {
   return new Date(value.length === 10 ? value + 'T12:00:00Z' : value).toLocaleDateString(locale, {timeZone:value.length === 10 ? 'UTC' : zone, weekday:'short', day:'numeric', month:'short'});
 }
@@ -742,26 +846,72 @@ function card(g, featured = false) {
   const hidden = g.completed && state.spoilers && !revealed.has(g.id);
   const context = state.team === 'ALL' ? '' : t(g.home.team === state.team ? 'home' : 'away');
   const kickoff = fixtureTime(g.date);
+  const status = fixtureState(g);
   const teamRow = side => '<div class="match-team">' + badge(side.team) + '<span class="match-team-name">' + club(side.team) + '</span>'
     + (g.completed ? '<strong class="match-team-score"' + (hidden ? ' aria-label="' + t('hidden') + '"' : '') + '>' + (hidden ? '—' : esc(side.score)) + '</strong>' : '') + '</div>';
   return '<article class="match-card' + (featured ? ' featured' : '') + '" data-game-id="' + esc(g.id) + '" aria-label="' + esc(name(g.home.team) + ' · ' + name(g.away.team)) + '">'
-    + '<div class="match-meta"><time datetime="' + esc(g.date) + '">' + esc(fixtureDate(g.date)) + '</time><span class="competition">' + esc(competition(g.competition)) + '</span>' + (g.completed ? '<span class="match-state">' + t('final') + '</span>' : '') + '</div>'
+    + '<div class="match-meta"><time datetime="' + esc(g.date) + '">' + esc(fixtureDate(g.date)) + '</time><span class="competition">' + esc(competition(g.competition)) + '</span>' + (status !== 'upcoming' ? '<span class="match-state">' + t(status === 'final' ? 'final' : 'pending') + '</span>' : '') + '</div>'
     + '<div class="match">' + teamRow(g.home) + teamRow(g.away) + '</div>'
-    + '<div class="kickoff">' + (!g.completed && kickoff ? '<strong>' + esc(kickoff) + '</strong>' : '') + (context ? '<span>' + context + '</span>' : '') + '</div>'
+    + '<div class="kickoff">' + (status === 'upcoming' && kickoff ? '<strong>' + esc(kickoff) + '</strong>' : '') + (context ? '<span>' + context + '</span>' : '') + '</div>'
     + '<div class="match-actions">' + link(g.source, t('details'), 'fixture-link') + (hidden ? '<button type="button" data-reveal="' + esc(g.id) + '">' + t('reveal') + '</button>' : '') + '</div></article>';
 }
 function list(games, featured = false) { return games.length ? games.map((game, index) => card(game, featured && index === 0)).join('') : empty(); }
 function matchGroups(games, overview = false) {
-  const cutoff = state.period === 'season' ? D.season_start : new Date(Date.parse(D.as_of) - Number(state.period) * 86400000).toISOString().slice(0,10);
+  const cutoff = periodStart();
   const recent = games.filter(g => g.completed && g.date >= cutoff).reverse();
-  const next = games.filter(g => !g.completed);
-  const period = t(state.period === 'season' ? 'season' : state.period === '7' ? 'week' : 'month');
-  if (overview) return '<section class="match-group next-fixture">' + sectionHeading(t('nextMatch'), t('local')) + (next[0] ? card(next[0], true) : empty()) + '</section>'
+  const next = games.filter(g => fixtureState(g) === 'upcoming');
+  const pending = games.filter(g => fixtureState(g) === 'pending' && g.date >= cutoff);
+  const pendingGroup = pending.length ? '<section class="match-group pending-fixtures">' + sectionHeading(t('pendingMatches')) + '<p class="coverage-gap">' + t('pendingNote') + '</p>' + list(pending) + '</section>' : '';
+  if (overview) return '<section class="match-group next-fixture">' + sectionHeading(t('nextMatch'), t('local')) + (next[0] ? card(next[0], true) : empty(t('noUpcoming'))) + '</section>'
     + summary()
     + (next.length > 1 ? '<section class="match-group">' + sectionHeading(t('moreMatches')) + list(next.slice(1,3)) + '</section>' : '')
-    + (recent.length ? '<section class="match-group">' + sectionHeading(t('recent'), period) + list(recent.slice(0,5)) + '</section>' : '<p class="coverage-gap">' + t('recentEmpty') + '</p>');
-  return '<section class="match-group">' + sectionHeading(t('next'),t('local')) + list(next) + '</section>'
-    + '<section class="match-group">' + sectionHeading(t('recent'), period) + list(recent) + '</section>';
+    + pendingGroup
+    + (recent.length ? '<section class="match-group">' + sectionHeading(t('recent'), periodLabel()) + list(recent.slice(0,5)) + '</section>' : '<p class="coverage-gap">' + t('recentEmpty') + '</p>');
+  return '<section class="match-group">' + sectionHeading(t('next'),t('local')) + (next.length ? list(next) : empty(t('noUpcoming'))) + '</section>'
+    + pendingGroup
+    + '<section class="match-group">' + sectionHeading(t('recent'), periodLabel()) + list(recent) + '</section>';
+}
+function localStory(story) {
+  const copy = story.translations?.[locale];
+  return copy && typeof copy.title === 'string' && typeof copy.summary === 'string' ? copy : null;
+}
+function storyCard(story) {
+  const copy = localStory(story);
+  if (!copy) return '';
+  const hidden = state.spoilers && story.spoiler !== false && !revealedStories.has(story.id);
+  const title = hidden ? copy.safe_title || t('storyHidden') : copy.title;
+  let body = hidden ? '<p class="story-locked">' + t('storyProtected') + '</p>' : '<p class="story-summary">' + esc(copy.summary) + '</p>';
+  if (!hidden) {
+    if (state.depth !== 'well' && copy.context) body += '<div class="story-context"><strong>' + t('storyContext') + '</strong><p>' + esc(copy.context) + '</p></div>';
+    if (copy.detail && state.depth === 'well') body += '<p class="story-detail">' + esc(copy.detail) + '</p>';
+    if (copy.detail && state.depth === 'basics') body += '<details class="story-detail"><summary>' + t('storyDetails') + '<span class="chevron">' + icon('chevron') + '</span></summary><p>' + esc(copy.detail) + '</p></details>';
+    if (copy.context && state.depth === 'well') body += '<details class="story-background"><summary>' + t('storyContext') + '<span class="chevron">' + icon('chevron') + '</span></summary><p>' + esc(copy.context) + '</p></details>';
+  }
+  return '<article class="story-card" data-story-id="' + esc(story.id) + '"><div class="story-meta"><time datetime="' + esc(story.date) + '">' + esc(date(story.date)) + '</time><span>' + esc(story.publisher || '') + '</span></div>'
+    + '<h3 tabindex="-1">' + esc(title) + '</h3>' + body + '<div class="story-actions">'
+    + (hidden ? '<button type="button" class="text-button" data-reveal-story="' + esc(story.id) + '">' + t('revealStory') + '</button>' : '')
+    + link(story.source, t('source')) + (story.secondary_source ? link(story.secondary_source, t('anotherSource')) : '') + '</div></article>';
+}
+function catchup() {
+  const stories = D.stories.filter(story => story.date >= periodStart() && story.date <= D.as_of
+    && (state.team === 'ALL' || story.teams?.includes(state.team)) && localStory(story))
+    .sort((a,b) => b.date.localeCompare(a.date));
+  return '<section class="catchup" aria-labelledby="catchup-title"><div class="section-heading"><h2 id="catchup-title">' + t('catchup') + '</h2><small>' + esc(periodLabel()) + '</small></div>'
+    + '<p class="catchup-intro">' + t(state.depth === 'little' ? 'catchupLittle' : state.depth === 'well' ? 'catchupWell' : 'catchupBasics') + '</p>'
+    + (stories.length ? stories.slice(0,3).map(storyCard).join('') + (stories.length > 3 ? '<details class="catchup-more"><summary>' + t('moreStories') + ' · ' + (stories.length - 3) + '<span class="chevron">' + icon('chevron') + '</span></summary>' + stories.slice(3).map(storyCard).join('') + '</details>' : '') : empty(t('storyEmpty')))
+    + '</section>';
+}
+function renderCoverage() {
+  const checked = date(D.as_of);
+  const age = Math.floor((Date.now() - Date.parse(D.as_of + 'T23:59:59Z')) / 86400000);
+  const note = D.coverage_notes?.[locale] || t('coverage');
+  const sources = (D.sources || []).filter(item => url(item.url) !== '#');
+  $('edition-status').setAttribute('aria-label', t('coverageTitle'));
+  $('edition-status').innerHTML = (age >= 2 ? '<p class="snapshot-warning" role="status">' + t('staleSnapshot') + '</p>' : '')
+    + '<details><summary><span>' + t('coverageTitle') + '</span><small>' + t('verified') + ' ' + esc(checked) + '</small><span class="chevron">' + icon('chevron') + '</span></summary>'
+    + '<p class="snapshot-dates"><span>' + t('verified') + ': ' + esc(checked) + '</span><span>' + t('standingsDate') + ': ' + esc(date(D.standings_as_of || D.as_of)) + '</span></p>'
+    + '<p>' + esc(note) + '</p><p>' + t('sourceWarning') + '</p><ul class="snapshot-sources">'
+    + sources.map(item => '<li>' + link(item.url, item.labels?.[locale] || item.publisher || new URL(item.url).hostname.replace(/^www\./,'')) + '</li>').join('') + '</ul></details>';
 }
 function standings() {
   if (state.spoilers) return empty(t('hidden'), true);
@@ -807,7 +957,8 @@ function clearResearch() {
 function initializeControls() {
   $('controls').innerHTML = '<h2 class="controls-title">' + t('settings') + '</h2><div class="controls">'
     + '<label for="team">' + t('club') + '<select id="team"><option value="ALL">' + t('all') + '</option>' + D.teams.filter(team => team.league).map(team => '<option value="' + esc(team.id) + '">' + club(team.id) + '</option>').join('') + '</select></label>'
-    + '<label for="period">' + t('period') + '<select id="period"><option value="7">' + t('week') + '</option><option value="30">' + t('month') + '</option><option value="season">' + t('season') + '</option></select></label>'
+    + '<label for="period">' + t('period') + '<select id="period"><option value="7">' + t('week') + '</option><option value="14">' + t('fortnight') + '</option><option value="30">' + t('month') + '</option><option value="season">' + t('season') + '</option><option value="custom">' + t('custom') + '</option></select></label>'
+    + '<label id="custom-period" for="since" hidden>' + t('startDate') + '<input id="since" type="date" min="' + esc(D.season_start || D.as_of) + '" max="' + esc(D.as_of) + '"></label>'
     + '<label for="depth">' + t('depth') + '<select id="depth"><option value="little">' + t('begin') + '</option><option value="basics">' + t('basic') + '</option><option value="well">' + t('expert') + '</option></select></label>'
     + '<label class="spoiler-control" for="hide"><input type="checkbox" id="hide">' + t('hide') + '</label></div>';
   $('team').onchange = e => {
@@ -816,8 +967,9 @@ function initializeControls() {
     navigate(state.tab, true);
   };
   $('period').onchange = e => { state.period = e.target.value; render(); };
-  $('depth').onchange = e => { state.depth = e.target.value; persist(); };
-  $('hide').onchange = e => { state.spoilers = e.target.checked; revealed.clear(); clearResearch(); render(); };
+  $('since').onchange = e => { if (isDate(e.target.value)) { state.since = e.target.value; state.period = 'custom'; } render(); };
+  $('depth').onchange = e => { state.depth = e.target.value; render(); };
+  $('hide').onchange = e => { state.spoilers = e.target.checked; revealed.clear(); revealedStories.clear(); clearResearch(); render(); };
   $('nav').innerHTML = Object.entries(tabs).map(([tab, label]) => {
     const shortLabel = packs[locale][label + 'Nav'] || packs['en-US'][label + 'Nav'] || t(label);
     const accessibleLabel = shortLabel === t(label) ? t(label) : t(label) + ' · ' + shortLabel;
@@ -857,6 +1009,8 @@ function render(animate = false) {
   document.title = (state.team === 'ALL' ? t('all') : name(state.team)) + ' · HUDDLE';
   $('team').value = state.team;
   $('period').value = state.period;
+  $('custom-period').hidden = state.period !== 'custom';
+  $('since').value = periodStart();
   $('depth').value = state.depth;
   $('hide').checked = state.spoilers;
   $('nav').querySelectorAll('[data-tab]').forEach(button => {
@@ -870,8 +1024,8 @@ function render(animate = false) {
     $('club-header').innerHTML = header;
     renderedHero = header;
   }
-  let out = '';
-  if (state.tab === 'brief') out += '<div class="dashboard"><div class="match-feed">' + matchGroups(matches(), true) + '</div>' + sidebar() + '</div>';
+  let out = state.spoilers ? '<p class="coverage-gap">' + t('sourceWarning') + '</p>' : '';
+  if (state.tab === 'brief') out += '<div class="dashboard"><div class="match-feed">' + catchup() + matchGroups(matches(), true) + '</div>' + sidebar() + '</div>';
   if (state.tab === 'games') out += '<div class="view-content"><label class="field-label search-field" for="search">' + t('search') + '<input type="search" id="search" placeholder="' + t('searchPlaceholder') + '" value="' + esc(query) + '"></label><div id="match-results">' + matchGroups(matches()) + '</div></div>';
   if (state.tab === 'teams') out += '<section class="view-content">' + sectionHeading(t('clubs'), 'Premier League') + '<div class="club-grid">' + D.teams.filter(team => team.league).map(team => '<button type="button" class="club-tile' + (team.id === state.team ? ' active' : '') + '" aria-pressed="' + String(team.id === state.team) + '" data-club="' + esc(team.id) + '" style="--tile-club:' + color(team.id) + '">' + badge(team.id) + '<span class="club-tile-name">' + club(team.id) + (team.id === state.team ? '<small>' + t('following') + '</small>' : '') + '</span>' + (team.id === state.team ? '<span class="club-selected" aria-hidden="true">' + icon('check') + '</span>' : '') + '</button>').join('') + '</div></section>';
   if (state.tab === 'league') out += '<section class="view-content">' + sectionHeading(t('table'), date(D.standings_as_of)) + standings() + '</section>';
@@ -883,7 +1037,7 @@ function render(animate = false) {
     renderedFooter = footer;
   }
   $('reset').onclick = () => {
-    state = {...defaults}; query = ''; revealed.clear(); clearResearch(); research.draft = '';
+    state = {...defaults}; query = ''; revealed.clear(); revealedStories.clear(); clearResearch(); research.draft = '';
     const clean = new URL(location.href);
     clean.hash = '';
     clean.searchParams.delete('team');
@@ -915,6 +1069,16 @@ function render(animate = false) {
   }
 }
 function bindReveals() {
+  $('view').querySelectorAll('[data-reveal-story]').forEach(button => button.onclick = () => {
+    const story = D.stories.find(item => item.id === button.dataset.revealStory);
+    if (!story) return;
+    revealedStories.add(story.id);
+    const replacement = document.createElement('template');
+    replacement.innerHTML = storyCard(story);
+    const result = replacement.content.firstElementChild;
+    button.closest('article').replaceWith(result);
+    result.querySelector('h3').focus({preventScroll:true});
+  });
   $('view').querySelectorAll('[data-reveal]').forEach(button => button.onclick = () => {
     const game = D.games.find(g => g.id === button.dataset.reveal);
     revealed.add(game.id);
@@ -953,6 +1117,7 @@ async function ask(event) {
   }
 }
 initializeControls();
+renderCoverage();
 render(true);
 })();
 

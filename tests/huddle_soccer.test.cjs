@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const C = require('../static/huddle_soccer/core.js');
 const Sports = require('../static/nfl_catch_up/sports.js');
 const D = require('../daily_flyer_v2/data/huddle_soccer.json');
+const fs = require('node:fs');
+const path = require('node:path');
 
 test('soccer opens in Brazilian Portuguese with Manchester City and independent defaults', () => {
   const state = C.normalize({}, D);
@@ -16,7 +18,7 @@ test('soccer opens in Brazilian Portuguese with Manchester City and independent 
 
 test('malformed links and preferences cannot introduce invalid states', () => {
   const state = C.normalize({since: '2026-02-31', spoilers: 'true', tab: 'invalid', game: 'missing', query: 'x'.repeat(1000)}, D);
-  assert.equal(state.since, '2026-10-27'); assert.equal(state.spoilers, false);
+  assert.equal(state.since, new Date(Date.parse(D.as_of + 'T12:00:00Z') - 30 * 86400000).toISOString().slice(0, 10)); assert.equal(state.spoilers, false);
   assert.equal(state.tab, 'brief'); assert.equal(state.game, null); assert.equal(state.query.length, 100);
   assert.equal(C.normalize(null, D).team, 'MCI');
   assert.equal(C.normalize([], D).team, 'MCI');
@@ -45,23 +47,32 @@ test('dated snapshot has consistent team identities, goal totals and league poin
   }
 });
 
-test('complete City league results agree with the official table and exclude cup games', () => {
-  const brief = C.teamBrief(D, 'MCI', D.season_start);
-  assert.equal(brief.complete, true); assert.equal(brief.covered.played, 11);
-  for (const key of ['played', 'w', 'd', 'l', 'gf', 'ga', 'gd', 'points']) assert.equal(brief.covered[key], brief.table[key], key);
-  const window = C.teamBrief(D, 'MCI', '2026-10-24');
-  assert.deepEqual([window.delta.w, window.delta.d, window.delta.l, window.delta.points], [0, 1, 3, 1]);
-  assert.equal(window.before.points, 21);
-  assert.equal(C.teamBrief(D, 'ARS', D.season_start).complete, false);
-  assert.equal(brief.next.home.team, 'ARS');
-  assert.equal(brief.next.away.team, 'MCI');
+test('complete Arsenal and City league results reconcile with the official table and exclude cup games', () => {
+  for (const id of ['ARS', 'MCI']) {
+    const brief = C.teamBrief(D, id, D.season_start);
+    assert.equal(brief.complete, true);
+    assert.equal(brief.covered.played, 15);
+    for (const key of ['played', 'w', 'd', 'l', 'gf', 'ga', 'gd', 'points']) assert.equal(brief.covered[key], brief.table[key], id + ': ' + key);
+  }
+  const window = C.teamBrief(D, 'MCI', '2026-11-29');
+  assert.deepEqual([window.delta.w, window.delta.d, window.delta.l, window.delta.points], [1, 3, 0, 6]);
+  assert.equal(window.before.points, 22);
+  assert.equal(C.teamBrief(D, 'CHE', D.season_start).complete, false);
+  const next = C.teamBrief(D, 'MCI', D.season_start, Date.parse(D.as_of + 'T12:00:00Z')).next;
+  assert.equal(next.home.team, 'MCI');
+  assert.equal(next.date.slice(0, 10), '2026-12-15');
 });
 
 test('date and team filters never claim a missing match was not played', () => {
   const state = C.normalize({team: 'MCI', since: D.season_start}, D);
-  assert.equal(C.filterGames(D, state).length, 20);
-  assert.equal(C.filterGames(D, {...state, gameStatus: 'scheduled'}).length, 4);
-  assert.equal(C.filterGames(D, {...state, team: 'CHE'}).length, 0);
+  const cityGames = D.games.filter(g => g.home.team === 'MCI' || g.away.team === 'MCI');
+  assert.equal(C.filterGames(D, state).length, cityGames.length);
+  for (const game of C.filterGames(D, {...state, gameStatus: 'scheduled'})) {
+    assert.equal(game.completed, false);
+    assert.ok(game.date.length === 10 ? game.date >= C.localDate(Date.now()) : Date.parse(game.date) > Date.now());
+  }
+  const selected = D.standings.map(row => row.team).find(id => !D.games.some(g => g.home.team === id || g.away.team === id));
+  if (selected) assert.equal(C.filterGames(D, {...state, team: selected}).length, 0);
   assert.equal(C.filterGames(D, {...state, query: 'Napoli'}).length, 1);
   const ids = C.filterStories(D, state).map(story => story.id);
   for (const depth of ['little', 'basics', 'well']) assert.deepEqual(C.filterStories(D, {...state, depth}).map(story => story.id), ids);
@@ -110,3 +121,62 @@ test('older NFL language and share links override remembered soccer without redi
   const dynamic = Sports.destination('https://huddle.example/v2?product=nfl_catch_up', 'nfl', 'soccer');
   assert.equal(dynamic.pathname, '/v2'); assert.equal(dynamic.searchParams.get('product'), 'huddle_soccer');
 });
+
+test('all three soccer editions publish the same reviewed snapshot', () => {
+  const root = path.resolve(__dirname, '..');
+  const exported = JSON.parse(fs.readFileSync(path.join(root, 'nfl_catchup/soccer/data.json'), 'utf8'));
+  const html = fs.readFileSync(path.join(root, 'nfl_catchup/soccer/index.html'), 'utf8');
+  const match = html.match(/<script type="application\/json" id="soccer-data">([\s\S]*?)<\/script>/);
+  assert.ok(match, 'Portuguese export contains its snapshot');
+  assert.deepEqual(exported, D);
+  assert.deepEqual(JSON.parse(match[1]), D);
+  assert.equal(D.as_of, '2026-12-14');
+  assert.equal(D.standings_as_of, '2026-12-14');
+  for (const locale of ['en-US', 'pl-PL', 'pt-BR']) assert.ok(D.coverage_notes[locale].length > 60, locale + ' coverage');
+});
+
+test('reviewed match records are unique and recent outcomes reach both club briefings', () => {
+  const identities = D.games.map(g => [g.date.slice(0, 10), g.home.team, g.away.team, g.competition].join('/'));
+  assert.equal(new Set(identities).size, identities.length, 'No duplicate fixtures with different IDs');
+  for (const game of D.games.filter(g => g.completed)) {
+    for (const side of [game.home, game.away]) assert.ok(Number.isInteger(side.score) && side.score >= 0);
+  }
+  for (const [date, home, homeScore, awayScore] of [['2026-12-13', 'ARS', 4, 1], ['2026-12-12', 'MCI', 3, 3]]) {
+    const game = D.games.find(g => g.date.slice(0, 10) === date && g.home.team === home);
+    assert.ok(game?.completed, home + ' latest result');
+    assert.deepEqual([game.home.score, game.away.score], [homeScore, awayScore]);
+  }
+});
+
+test('current catch-up stories are localized, dated and backed by safe source links', () => {
+  const stories = D.stories.filter(story => story.date >= '2026-11-27');
+  assert.ok(stories.length >= 5, 'Current editorial coverage exists');
+  assert.equal(new Set(D.stories.map(story => story.id)).size, D.stories.length);
+  for (const team of ['ARS', 'MCI']) {
+    assert.ok(stories.some(story => story.teams.includes(team) && story.date >= '2026-12-08'), team);
+  }
+  for (const story of stories) {
+    assert.ok(story.date <= D.as_of);
+    assert.equal(typeof story.spoiler, 'boolean');
+    assert.ok(C.safeURL(story.source).startsWith('https://'));
+    for (const locale of ['en-US', 'pl-PL']) {
+      for (const field of ['title', 'safe_title', 'summary', 'context', 'detail']) {
+        assert.ok(typeof story.translations?.[locale]?.[field] === 'string' && story.translations[locale][field].trim(), story.id + ': ' + locale + '/' + field);
+      }
+    }
+  }
+});
+
+test('elapsed unconfirmed fixtures cannot remain the next match', () => {
+  const now = Date.parse('2026-12-14T22:00:00Z');
+  const pending = {id: 'pending', date: '2026-12-13T15:00:00Z', completed: false, home: {team: 'MCI', score: null}, away: {team: 'ARS', score: null}};
+  const upcoming = {...pending, id: 'future', date: '2026-12-15T20:00:00Z'};
+  assert.equal(C.fixtureState(pending, D, now), 'pending');
+  assert.equal(C.fixtureState(upcoming, D, now), 'upcoming');
+  assert.equal(C.fixtureState({...pending, completed: true}, D, now), 'final');
+  assert.equal(C.fixtureState({...upcoming, status: 'postponed'}, D, now), 'pending');
+  const sample = {...D, games: [pending, upcoming]};
+  assert.equal(C.teamBrief(sample, 'MCI', D.season_start, now).next.id, 'future');
+});
+
+require('./huddle_soccer_edition.test.cjs');
