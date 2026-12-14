@@ -625,7 +625,7 @@ test('brief blood impacts require witnessed and current sight and respect both v
   renderer.drawEffects(renderer.ctx, state, 1); assert.equal(droplets.length, 0, 'unwitnessed impacts do not appear retroactively');
 });
 
-test('corpse and ground-mark textures are small and shared across repeated frames and snapshots', t => {
+test('personal corpse textures survive repeated snapshots and stay within a bounded cache', t => {
   const original = globalThis.OffscreenCanvas, created = [];
   globalThis.OffscreenCanvas = class {
     constructor(width, height) {
@@ -635,15 +635,34 @@ test('corpse and ground-mark textures are small and shared across repeated frame
     getContext() { return this.context; }
   };
   t.after(() => { if (original === undefined) delete globalThis.OffscreenCanvas; else globalThis.OffscreenCanvas = original; });
-  const { renderer } = fixture(), body = { team: 'squad', role: 'support', pose: 2 };
+  const { renderer } = fixture(), body = { actorId: 42, team: 'squad', role: 'support', pose: 2 };
   const sprite = renderer.bodySprite(body), blood = renderer.bloodSprite(5);
   const count = created.length;
   for (let frame = 0; frame < 100; frame++) {
-    assert.equal(renderer.bodySprite({ ...body, actorId: frame }), sprite);
+    assert.equal(renderer.bodySprite(JSON.parse(JSON.stringify(body))), sprite);
     assert.equal(renderer.bloodSprite(5 + frame * 4), blood);
   }
   assert.equal(created.length, count, 'new snapshot objects reuse the existing texture');
-  assert.ok(created.every(canvas => canvas.width <= 64 && canvas.height <= 48));
+  assert.equal(sprite.width, 160); assert.equal(sprite.height, 128);
+  assert.notEqual(renderer.bodySprite({ ...body, actorId: 99 }), sprite, 'another person retains their own clothes and skin');
+  assert.notEqual(renderer.bodySprite({ ...body, injury: { region: 'leftLeg', amputated: true } }), sprite, 'physical leg loss updates the cached silhouette');
+  for (let actorId = 100; actorId < 400; actorId++) renderer.bodySprite({ ...body, actorId });
+  assert.ok(renderer.bodySprites.size <= 192, 'long operations cannot grow the body texture cache without limit');
+  assert.equal(renderer.bloodSprite(5), blood, 'body eviction never evicts unrelated effect textures');
+  const battlefieldBodies = Array.from({ length: 180 }, (_, i) => ({ ...body, actorId: i + 500 }));
+  for (const casualty of battlefieldBodies) renderer.bodySprite(casualty);
+  const warmCount = created.length;
+  for (let frame = 0; frame < 3; frame++) for (const casualty of battlefieldBodies) renderer.bodySprite({ ...casualty });
+  assert.equal(created.length, warmCount, 'the maximum Random Operations body count cannot rerasterize on every frame');
+  for (const casualty of battlefieldBodies) {
+    const native = renderer.bodySprite(casualty, 1);
+    assert.equal(native.width, 80); assert.equal(native.height, 64);
+  }
+  const bothLevels = created.length;
+  for (let frame = 0; frame < 3; frame++) for (const casualty of battlefieldBodies) {
+    renderer.bodySprite({ ...casualty }, 1); renderer.bodySprite({ ...casualty }, 2);
+  }
+  assert.equal(created.length, bothLevels, 'zooming between detail levels retains every body without cache thrash');
 });
 
 test('field aid markers appear only for revealed unresolved opportunities', () => {
@@ -1024,9 +1043,9 @@ test('threatened civilians keep an unarmed bent posture without extra labels', (
   assert.ok(scales.some(scale => scale.x === .88 && scale.y === .86));
   assert.deepEqual(labels, []);
   scales.length = 0; civilian.civilianState = 'idle'; renderer.drawActor(renderer.ctx, civilian, state, 1, {});
-  assert.equal(scales.length, 0);
+  assert.equal(scales.some(scale => scale.x === .88 && scale.y === .86), false, 'build variation never supplies the panic crouch');
   civilian.civilianState = 'fleeing'; civilian.panicked = 0; renderer.drawActor(renderer.ctx, civilian, state, 1, {});
-  assert.equal(scales.length, 0, 'quiet homeward movement does not look like an active panic');
+  assert.equal(scales.some(scale => scale.x === .88 && scale.y === .86), false, 'quiet homeward movement does not look like an active panic');
 });
 
 test('touch follow fills the usable map at edges while keeping the soldier clear of controls and centering interior movement', () => {

@@ -200,10 +200,10 @@ export function civilianObserverSightState(s, actor = s?.civilianObserver) {
   return cached.view;
 }
 
-const actorFields = ['id', 'name', 'kind', 'role', 'team', 'x', 'y', 'angle', 'alive', 'active', 'downed',
+const actorFields = ['id', 'name', 'kind', 'role', 'team', 'appearanceKey', 'x', 'y', 'angle', 'alive', 'active', 'downed',
   'hp', 'maxHp', 'radius', 'moving', 'suppression', 'bleed', 'bleedDuration', 'draggedById',
   'flashUntil', 'flashStartedAt', 'flashStrength', 'deathTime', 'vehicleId', 'vehicleSeat',
-  'draggingId', 'sidearmAmmo', 'sidearmCooldown'];
+  'draggingId', 'sidearmAmmo', 'sidearmCooldown', 'commander', 'nightVision', 'observing', 'reloadTimer', 'civilianState', 'panicked'];
 function visibleActor(actor) {
   const copy = { visible: true };
   for (const key of actorFields) if (actor[key] !== undefined) copy[key] = actor[key];

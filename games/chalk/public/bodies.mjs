@@ -1,4 +1,5 @@
 import { squadCanSeePoint } from './visibility.mjs';
+import { personAppearanceKey } from './person-appearance.mjs';
 
 // Corpse state is plain serializable mission data. The weak clock is only a
 // local work throttle; replacing a snapshot or restarting never depends on it.
@@ -66,9 +67,14 @@ export function recordDeadActors(state) {
     const body = {
       id: `body:${key}`, actorId: actor.id, team: actor.team || (group === 'enemies' ? 'enemy' : group === 'civilians' ? 'civilian' : group === 'survivors' ? 'survivor' : 'squad'),
       kind: actor.kind || actor.role || 'rifleman', role: actor.role || '',
+      // Preserve the person's cosmetic identity before role defaults or actor
+      // cleanup can change their clothing, skin, build or headwear.
+      appearanceKey: personAppearanceKey(actor),
       x: actor.x, y: actor.y, angle: Number.isFinite(actor.angle) ? actor.angle : 0,
-      pose: hashId(actor.id) % 3, diedAt: Number.isFinite(actor.deathTime) ? actor.deathTime : now,
+      pose: hashId(actor.id) % 6, diedAt: Number.isFinite(actor.deathTime) ? actor.deathTime : now,
       seen: false,
+      ...(typeof actor.commander === 'boolean' ? { commander: actor.commander } : {}),
+      ...(typeof actor.nightVision === 'boolean' ? { nightVision: actor.nightVision } : {}),
       ...(actor.injury ? { injury: { ...actor.injury } } : {}),
     };
     // A currently visible sniper can be seen beyond ordinary range. Preserve
