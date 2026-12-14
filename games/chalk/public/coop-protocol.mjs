@@ -30,7 +30,13 @@
 // Both ends refresh together; combat statistics remain server authoritative.
 // Version 19 shares six seeded non-grid layouts, exact polygon banks and longer
 // projectile flight. Reload both ends so terrain reconstruction stays identical.
-export const PROTOCOL = 19;
+// Version 20 separates a Random Operation participant from a soldier slot.
+// create/join accept participantRole:'combatant'|'civilian'|'spectator' and an
+// optional combat team. choose_participation changes this choice in the lobby.
+// Scenario rooms have eight total people; humansPerTeam caps combatants only.
+// Civilian snapshots contain their own sight/hearing; lost civilians become
+// observers until the next deployment. A spectator has no controllable actor.
+export const PROTOCOL = 20;
 export const SIMULATION_HZ = 30;
 export const INPUT_HZ = 30;
 export const SNAPSHOT_HZ = 10;

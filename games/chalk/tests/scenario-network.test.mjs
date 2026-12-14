@@ -65,7 +65,7 @@ test('late join with AI fill disabled deploys only an unused slot and reconnect 
 });
 test('co-op can assign four humans to the selected Red side while Blue remains computer controlled',()=>{
   const t=setup({playMode:'coop',team:'red'});assert.equal(t.host.latest.state.scenarioState.team,'red');
-  for(let i=1;i<4;i++)assert.ok(t.join('red').session);assert.equal(t.room.players.length,4);assert.equal(t.host.latest.room.capacity,4);assert.equal(t.join('blue').session,undefined);
+  for(let i=1;i<4;i++)assert.ok(t.join('red').session);assert.equal(t.room.players.length,4);assert.equal(t.host.latest.room.capacity,8);assert.equal(t.join('blue').session,undefined);
   t.command(t.host,'start');assert.ok(t.room.game.humanIds.every(id=>t.room.game.squad.find(a=>a.id===id).faction==='red'));assert.ok(t.room.game.squad.filter(a=>a.faction==='blue').every(a=>a.alive&&!a.human));
 });
 

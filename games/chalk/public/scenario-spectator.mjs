@@ -67,12 +67,25 @@ function vehicleEntry(a, index) {
 
 /** The roster contains copied display fields only. Group IDs are local observer
  * labels; private path, goal, hazard, contact and preference records stay out. */
-export function scenarioSpectatorRoster(s, { team = 'all' } = {}) {
-  if (!canObserveScenario(s)) return [];
+export function scenarioSpectatorRoster(s, options = {}) {
+  return canObserveScenario(s) ? spectatorRoster(s, options) : [];
+}
+
+function spectatorRoster(s, { team = 'all', includeCivilians = false } = {}) {
   const filter = teamFilter(team), roster = fighters(s).filter(a => a.active !== false && validTeam(a.faction) && point(a))
     .map(a => infantryEntry(s, a));
   for (const [index, a] of (s.vehicles || []).entries()) {
     if (a.active !== false && validTeam(a.faction) && point(a)) roster.push(vehicleEntry(a, index));
+  }
+  if (includeCivilians) for (const [index, a] of (s.civilians || []).entries()) {
+    if (a.active === false || !point(a)) continue;
+    const alive = a.alive !== false;
+    roster.push({ id: a.id, type: 'civilian', team: 'civilian', label: a.name || 'Civilian',
+      role: 'civilian', roleLabel: 'Civilian', groupId: 'civilians', groupLabel: 'Civilians',
+      groupIndex: 2000, slot: index, status: !alive ? 'lost' : a.downed ? 'downed' : 'active',
+      alive, downed: alive && !!a.downed, followable: alive, hp: Math.max(0, finite(a.hp)),
+      maxHp: Math.max(1, finite(a.maxHp, 45)), x: a.x, y: a.y, angle: finite(a.angle),
+      vehicleId: null, tactic: '', routeApproach: '' });
   }
   return roster.filter(a => filter === 'all' || a.team === filter)
     .sort((a, b) => (a.team === 'red') - (b.team === 'red') || a.groupIndex - b.groupIndex ||
@@ -80,8 +93,11 @@ export function scenarioSpectatorRoster(s, { team = 'all' } = {}) {
 }
 
 export function scenarioSpectatorSummary(s) {
-  if (!canObserveScenario(s)) return null;
-  const roster = scenarioSpectatorRoster(s), mode = s.scenarioConfig.gameType;
+  return canObserveScenario(s) ? spectatorSummary(s, spectatorRoster(s)) : null;
+}
+
+function spectatorSummary(s, roster) {
+  const mode = s.scenarioConfig.gameType;
   const teams = {};
   for (const team of ['blue', 'red']) {
     const own = roster.filter(a => a.team === team), infantry = own.filter(a => a.type === 'soldier');
@@ -158,6 +174,30 @@ export function reconcileScenarioSpectator(s, watch) {
 export function scenarioSpectatorView(s, watch) {
   if (!canObserveScenario(s) || !watch || typeof watch !== 'object') return null;
   const target = reconcileScenarioSpectator(s, watch), roster = scenarioSpectatorRoster(s), summary = scenarioSpectatorSummary(s);
+  return spectatorView(s, watch, target, roster, summary);
+}
+
+/** The room authority invokes this only for an authenticated spectator or a
+ * civilian whose assigned life ended. This explicit path keeps player views
+ * and the local-computers-only guard separate. It never mutates the game or
+ * offers global pause/speed control to a connected observer. */
+export function scenarioNetworkSpectatorView(s) {
+  if (!s?.scenario || !s.teams?.blue || !s.teams?.red || !s.spawns ||
+      !Number.isFinite(s.nextId) || !Array.isArray(s.squad)) return null;
+  const roster = spectatorRoster(s, { includeCivilians: true }), summary = spectatorSummary(s, roster),
+    watch = { targetId: null, teamFilter: 'all', speed: 1, battlePaused: false, notice: '' };
+  const view = spectatorView(s, watch, null, roster, summary);
+  view.coop = true; view.networkObserver = true; view.participantRole = 'spectator';
+  view.role = 'spectator'; view.playerId = null; view.status = s.status;
+  view.civilianObserverView = false; view.civilianObserver = null;
+  view.humanIds = []; view.radio = []; view.pings = []; view.order = null;
+  view.leaderOrder = ''; view.support = { available: false, text: '' };
+  view.scenarioSupport = null; view.scenarioState.team = null;
+  view.scenarioState.support = null;
+  return view;
+}
+
+function spectatorView(s, watch, target, roster, summary) {
   const view = scenarioView(s, 'blue', null, { spectator: true });
   view.coop = false; view.spectatorView = true; view.spectatorOmniscient = true;
   view.spectatorState = { targetId: watch.targetId ?? null, teamFilter: teamFilter(watch.teamFilter), speed: speed(watch.speed),

@@ -87,6 +87,23 @@ test('civilian camera follows its own body on portrait and desktop without inher
   }
 });
 
+test('an online civilian keeps their own camera and personal fog even when other players are on combat teams', () => {
+  const { renderer, state, soldier } = fixture(390, 844), observer = civilianView(state), drawn = [];
+  Object.assign(state, { scenario: true, coop: true, networkObserver: true, participantRole: 'civilian',
+    role: 'civilian', playerId: observer.id, scenarioConfig: { playMode: 'versus' } });
+  soldier.x = 1410; state.world.walls = [{ x: 1280, y: 0, w: 15, h: 1900 }];
+  state.enemies = [{ ...soldier, id: 30, team: 'enemy', visible: true }];
+  const view = { touch: true, reducedMotion: true, safeInsets: { top: 70, bottom: 120 }, quality: 'performance' };
+  renderer.updateCamera(state, view);
+  const center = renderer.worldToScreen(observer.x, observer.y);
+  near(center.x, renderer.safeRect.cx); near(center.y, renderer.safeRect.cy);
+  renderer.drawActor = (_ctx, actor) => drawn.push(actor.id);
+  renderer.render(state, { ...view, cameraPrepared: true });
+  assert.deepEqual(drawn, [observer.id], 'a teammate or opponent behind the wall cannot lend the civilian their sight');
+  assert.deepEqual(renderer.civilianSight.polygons.map(polygon => polygon.observerId), [observer.id]);
+  assert.equal(renderer.opticsActor(state, view), null); assert.equal(state.playerId, observer.id);
+});
+
 test('civilian sight rejects team knowledge and stale visibility for every actor group, and keeps an independent fog memory', () => {
   const { renderer, state, soldier } = fixture(), drawn = [];
   soldier.x = 1410;

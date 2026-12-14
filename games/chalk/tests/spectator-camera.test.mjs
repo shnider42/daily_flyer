@@ -62,6 +62,26 @@ test('camera follows units from either side, independent squads and vehicles wit
   assert.equal(resolveSpectatorTarget(state, 999), null);
 });
 
+test('an authorized online observer follows civilians and either side or pans freely without acquiring a soldier', () => {
+  const { renderer, state, blue, red } = fixture(390, 844, 2);
+  const civilian = { id: 90, x: 700, y: 750, angle: 0, team: 'civilian', alive: true };
+  Object.assign(state, { scenario: true, coop: true, networkObserver: true, participantRole: 'spectator',
+    role: 'spectator', playerId: null, scenarioConfig: { playMode: 'versus' }, civilians: [civilian] });
+  const originalSquad = [...state.squad];
+  for (const target of [blue, red, civilian]) {
+    const view = { touch: true, safeInsets: { left: 12, right: 12, top: 90, bottom: 110 },
+      spectatorCamera: createSpectatorCamera(target, 1.1) };
+    renderer.updateCamera(state, view);
+    const screen = renderer.worldToScreen(target.x, target.y);
+    near(screen.x, renderer.safeRect.cx); near(screen.y, renderer.safeRect.cy);
+    assert.equal(resolveSpectatorTarget(state, target.id), target);
+    assert.equal(renderer.opticsActor(state, view), null);
+  }
+  renderer.updateCamera(state, { spectatorCamera: { mode: 'free', x: 420, y: 640, zoom: .9 } });
+  near(renderer.camera.x, 420); near(renderer.camera.y, 640);
+  assert.equal(state.playerId, null); assert.deepEqual(state.squad, originalSquad);
+});
+
 test('follow uses the mobile safe center and ignores scopes and normal camera preferences', () => {
   const { renderer, state, red } = fixture(390, 844, 2);
   red.role = 'sniper'; red.observing = true; red.scopeZoom = 6;

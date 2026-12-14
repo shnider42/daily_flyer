@@ -8,6 +8,7 @@ import { createScenarioSpectator, scenarioSpectatorView } from '../public/scenar
 import { initializeScenarioCivilianObserver, getScenarioCivilianObserver, setScenarioCivilianInput,
   scenarioCivilianObserverView } from '../public/scenario-civilian-observer.mjs';
 import { battlefieldFilter } from '../public/combat-presentation.mjs';
+import { syncNetworkSpectatorWatch } from '../public/scenario-observer-ui.mjs';
 
 // Execute the app's real authority boundary. The world on the other side is the
 // actual deterministic scenario engine, so observing must leave the battle as
@@ -277,6 +278,30 @@ test('quick spectator pause freezes combat while camera panning still runs; the 
   assert.equal(quick.context.audio.scene, 'paused');
   const menu = frameFixture({ menuPaused: true }); menu.context.frame(0);
   assert.equal(menu.steps.length, 0); assert.equal(menu.pans.length, 0);
+});
+
+test('online civilian and spectator frames use their own controls and listener without local playback', () => {
+  for (const civilian of [true, false]) {
+    const f = frameFixture({ civilian, speed: 2, battlePaused: true }), sent = [];
+    Object.assign(f.context.game, { coop: true, networkObserver: true,
+      participantRole: civilian ? 'civilian' : 'spectator', role: civilian ? 'civilian' : 'spectator',
+      spectatorView: !civilian, spectatorOmniscient: !civilian, spectatorRoster: [],
+      scenarioConfig: { playMode: 'versus' }, playerId: civilian ? 99 : null });
+    Object.assign(f.context, { online: () => true, syncNetworkSpectatorWatch, clamp: (value,min,max)=>Math.max(min,Math.min(max,value)),
+      coop: { connected: true, room: { code: 'ABCDEF', epoch: 2 }, latency: {},
+        input(value) { sent.push({ ...value }); }, getState() { return f.context.game; } } });
+    f.context.frame(0);
+    assert.equal(f.steps.length, 0, 'the browser never steps the shared simulation');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].moveX, civilian ? 1 : 0);
+    assert.equal(sent[0].fire, false); assert.equal(sent[0].interact, false);
+    assert.equal(f.context.audio.scene, 'mission', 'stale local pause cannot pause online audio');
+    assert.deepEqual(f.listeners, [civilian ? undefined : f.listener]);
+    f.context.coop.connected = false;
+    f.context.frame(17);
+    assert.equal(sent[1].moveX, 0, 'disconnected civilians cannot keep moving through client prediction');
+    assert.equal(f.listeners.length, 1, 'disconnection stops the local audio presentation');
+  }
 });
 
 function orderFixture() {

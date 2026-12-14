@@ -1,19 +1,31 @@
-// A local observer may inhabit one real, unarmed civilian. Ownership and
-// orders remain with the computer teams; losing this life never ends a match.
+// Civilians remain real, unarmed bodies in the shared battle. Local observers
+// and authenticated room participants use separate authority records; losing
+// one life never takes control from another participant or ends the match.
 import { getMovementSolids } from './building-geometry.mjs';
 import { solidContainsPoint } from './terrain-geometry.mjs';
 import { pointBlockedByVehicle } from './armored-vehicles.mjs';
 import { squadCanSeePoint } from './visibility.mjs';
 import { acousticHearingRange } from './acoustics.mjs';
 import { tankAudioProfile } from './tank-audio.mjs';
+import { scenarioView } from './scenario-combat.mjs';
+import { publicCombatVisualView } from './combat-network-view.mjs';
 
-const controls = new WeakMap(), sightStates = new WeakMap();
+const controls = new WeakMap(), participants = new WeakMap(), sightStates = new WeakMap();
 const idle = Object.freeze({ moveX: 0, moveY: 0, sprint: false });
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const point = a => Number.isFinite(a?.x) && Number.isFinite(a?.y);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const fighters = s => [...(s.squad || []), ...(s.allies || [])];
+
+function authoritative(s) {
+  return !!s?.scenario && Array.isArray(s.civilians) && !!s.teams?.blue &&
+    !!s.teams?.red && !!s.spawns && Number.isFinite(s.nextId);
+}
+
+function participantEligible(s) {
+  return authoritative(s) && ['coop', 'versus'].includes(s.scenarioConfig?.playMode);
+}
 
 function eligible(s) {
   return !!s?.scenario && s.scenarioConfig?.playMode === 'spectate' &&
@@ -34,6 +46,7 @@ function civilianSpawn(s) {
   const solids = getMovementSolids(s.world), roster = fighters(s),
     start = { x: s.world.width * .5 + ((s.seed >>> 0) % 7 - 3) * 24, y: s.world.height * .68 },
     safe = p => freePoint(s, p, solids) && !roster.some(a => a.alive && distance(a, p) < 80) &&
+      !s.civilians.some(a => a.alive && distance(a, p) < 30) &&
       [[28, 0], [-28, 0], [0, 28], [0, -28]].some(([dx, dy]) => freePoint(s, { x: p.x + dx, y: p.y + dy }, solids));
   if (safe(start)) return start;
   // Bounded, deterministic placement uses no combat random numbers. Generated
@@ -46,18 +59,14 @@ function civilianSpawn(s) {
   return null;
 }
 
-/** Call once for a local computers-only source. Calling again cannot grant a
- * second life, claim a soldier, or reset the simulation's random stream. */
-export function initializeScenarioCivilianObserver(s) {
-  if (!eligible(s)) return null;
-  if (controls.has(s)) return getScenarioCivilianObserver(s);
-  if (s.status !== 'playing') return null;
+function chooseCivilian(s) {
   const center = { x: s.world.width / 2, y: s.world.height * .68 };
-  let actor = s.civilians.filter(a => a.alive && a.active !== false && !a.downed && point(a))
+  let actor = s.civilians.filter(a => a.alive && a.active !== false && !a.downed &&
+    !a.civilianObserver && point(a))
     .sort((a, b) => distance(a, center) - distance(b, center) || a.id - b.id)[0];
   if (!actor) {
     const p = civilianSpawn(s);
-    if (!p) { controls.set(s, { actorId: null, ended: true, input: idle }); return null; }
+    if (!p) return null;
     actor = { id: ++s.nextId, name: 'Civilian', team: 'civilian', kind: 'civilian',
       ...p, home: { ...p }, shelter: { ...p }, path: [], pathTimer: 0,
       angle: -Math.PI / 2, radius: 11, hp: 45, maxHp: 45,
@@ -67,8 +76,71 @@ export function initializeScenarioCivilianObserver(s) {
   actor.civilianObserver = true;
   actor.path = []; actor.pathTimer = 0; actor.moving = false;
   actor.bleed = finite(actor.bleed); actor.suppression = finite(actor.suppression);
-  controls.set(s, { actorId: actor.id, ended: false, input: idle });
   return actor;
+}
+
+/** Call once for a local computers-only source. Calling again cannot grant a
+ * second life, claim a soldier, or reset the simulation's random stream. */
+export function initializeScenarioCivilianObserver(s) {
+  if (!eligible(s)) return null;
+  if (controls.has(s)) return getScenarioCivilianObserver(s);
+  if (s.status !== 'playing') return null;
+  const actor = chooseCivilian(s);
+  controls.set(s, { actorId: actor?.id ?? null, ended: !actor, input: idle });
+  return actor;
+}
+
+/** Room authority only. The caller authenticates the participant and enforces
+ * room capacity/role changes. Display snapshots never contain this private
+ * owner map, and an existing record cannot silently obtain another life. */
+export function initializeScenarioCivilianParticipant(s, ownerId) {
+  if (!participantEligible(s) || typeof ownerId !== 'string' || !ownerId || ownerId.length > 120) return null;
+  let registry = participants.get(s);
+  if (!registry) { registry = { byOwner: new Map(), byActor: new Map() }; participants.set(s, registry); }
+  if (registry.byOwner.has(ownerId)) return getScenarioCivilianParticipant(s, ownerId);
+  if (s.status !== 'playing' || registry.byOwner.size >= 8) return null;
+  const actor = chooseCivilian(s);
+  // A failed assignment may be retried without disturbing an existing role.
+  if (!actor) return null;
+  const record = { actorId: actor.id, ended: false, input: idle };
+  registry.byOwner.set(ownerId, record); registry.byActor.set(actor.id, record);
+  return actor;
+}
+
+/** Downed participants retain their own eyes and can still be treated. A
+ * real death is permanent for this assignment, even if an actor is mutated. */
+export function getScenarioCivilianParticipant(s, ownerId, { includeLost = false } = {}) {
+  const record = s && participants.get(s)?.byOwner.get(ownerId);
+  if (!record) return null;
+  const actor = participantEligible(s) && s.civilians.find(a => a.id === record.actorId);
+  if (!actor?.alive || actor.active === false) { record.ended = true; record.input = idle; }
+  return actor && (includeLost || !record.ended) ? actor : null;
+}
+
+/** Called for a lobby role change, explicit leave, or expired reconnect grace.
+ * Disconnect alone retains the body; neutral movement keeps its AI dormant. */
+export function releaseScenarioCivilianParticipant(s, ownerId) {
+  const registry = s && participants.get(s), record = registry?.byOwner.get(ownerId);
+  if (!record) return false;
+  registry.byOwner.delete(ownerId); registry.byActor.delete(record.actorId);
+  const actor = s.civilians?.find(a => a.id === record.actorId);
+  if (actor) { delete actor.civilianObserver; actor.moving = false; actor.path = []; actor.pathTimer = 0; }
+  return true;
+}
+
+function movementInput(input = {}) {
+  let moveX = clamp(finite(input?.moveX), -1, 1), moveY = clamp(finite(input?.moveY), -1, 1);
+  const length = Math.hypot(moveX, moveY);
+  if (length > 1) { moveX /= length; moveY /= length; }
+  return { moveX, moveY, sprint: input?.sprint === true };
+}
+
+/** Each room participant has a separate consumed movement sample. Unsupported
+ * weapon, interaction, aim, vehicle and actor-override fields never cross it. */
+export function setScenarioCivilianParticipantInput(s, ownerId, input = {}) {
+  if (!getScenarioCivilianParticipant(s, ownerId) || s.status !== 'playing') return false;
+  participants.get(s).byOwner.get(ownerId).input = movementInput(input);
+  return true;
 }
 
 /** The living body remains the listener while downed. A real death, removal or
@@ -86,18 +158,17 @@ export function getScenarioCivilianObserver(s) {
 export function setScenarioCivilianInput(s, input = {}) {
   const actor = getScenarioCivilianObserver(s);
   if (!actor || s.status !== 'playing') return false;
-  let moveX = clamp(finite(input?.moveX), -1, 1), moveY = clamp(finite(input?.moveY), -1, 1);
-  const length = Math.hypot(moveX, moveY);
-  if (length > 1) { moveX /= length; moveY /= length; }
-  controls.get(s).input = { moveX, moveY, sprint: input?.sprint === true };
+  controls.get(s).input = movementInput(input);
   return true;
 }
 
 /** Internal scenario-combat hook: reuse its swept collision movement. The
  * native civilian stays in civilian collision/casualty arrays, never a squad. */
 export function updateScenarioCivilianControl(s, actor, dt, move) {
-  const control = controls.get(s);
-  if (!control || control.actorId !== actor.id || getScenarioCivilianObserver(s) !== actor) return false;
+  const local = controls.get(s), registered = participants.get(s)?.byActor.get(actor.id);
+  const control = registered || (local?.actorId === actor.id ? local : null);
+  if (!control || control.ended || registered && !participantEligible(s) ||
+    !registered && getScenarioCivilianObserver(s) !== actor) return false;
   const input = control.input; control.input = idle;
   actor.suppression = Math.max(0, finite(actor.suppression) - Math.max(0, finite(dt)) * .18);
   if (actor.downed || actor.draggedById != null || s.status !== 'playing') { actor.moving = false; return true; }
@@ -111,9 +182,11 @@ export function updateScenarioCivilianControl(s, actor, dt, move) {
  * a team. Cached wrappers never change source actors or share squad eyes. */
 export function civilianObserverSightState(s, actor = s?.civilianObserver) {
   if (!s || !actor) return s;
-  let cached = sightStates.get(s);
-  if (!cached || cached.actor !== actor) {
-    cached = { actor, eye: {}, view: { ...s, squad: [] } }; sightStates.set(s, cached);
+  let observers = sightStates.get(s);
+  if (!observers) { observers = new WeakMap(); sightStates.set(s, observers); }
+  let cached = observers.get(actor);
+  if (!cached) {
+    cached = { actor, eye: {}, view: { squad: [] } }; observers.set(actor, cached);
     cached.view.squad = [cached.eye];
   }
   Object.assign(cached.eye, { id: actor.id, x: actor.x, y: actor.y, angle: actor.angle,
@@ -121,7 +194,9 @@ export function civilianObserverSightState(s, actor = s?.civilianObserver) {
     observing: false, nightVision: false, flashUntil: actor.flashUntil,
     flashStartedAt: actor.flashStartedAt, flashStrength: actor.flashStrength });
   Object.assign(cached.view, { time: s.time, world: s.world, missionIndex: s.missionIndex,
-    smokes: s.smokes, vehicles: s.vehicles });
+    smokes: s.smokes, vehicles: s.vehicles, scenario: true,
+    scenarioConfig: { team: null, fogOfWar: true }, scenarioState: { team: null },
+    vehicleRecon: null, personalVehicleSight: false });
   return cached.view;
 }
 
@@ -150,6 +225,25 @@ function hearingRange(event, world) {
 export function scenarioCivilianObserverView(s, omniView) {
   const actor = getScenarioCivilianObserver(s);
   if (!actor || !omniView?.scenario || omniView.coop || omniView.spectatorOmniscient !== true) return null;
+  return civilianView(s, actor, omniView);
+}
+
+/** Per-recipient authority projection. This path does not relax the local
+ * observer guard and it cannot claim an unassigned civilian. Call only after
+ * the room authenticates a civilian participant. A null result means that
+ * this life ended; the room may then send an explicit spectator projection. */
+export function scenarioCivilianParticipantView(s, ownerId, omniView = null) {
+  const actor = getScenarioCivilianParticipant(s, ownerId);
+  if (!actor) return null;
+  const source = omniView || scenarioView(s, 'blue', null, { spectator: true });
+  const view = civilianView(s, actor, source);
+  view.coop = true; view.networkObserver = true; view.participantRole = 'civilian';
+  view.role = 'civilian'; view.playerId = actor.id; view.status = s.status;
+  view.scenarioConfig.team = null;
+  return view;
+}
+
+function civilianView(s, actor, omniView) {
   const sight = civilianObserverSightState(s, actor), visible = p => squadCanSeePoint(sight, p),
     observer = { ...visibleActor(actor), civilianObserver: true };
   const view = { ...omniView, scenarioConfig: { ...omniView.scenarioConfig, fogOfWar: true },
@@ -171,7 +265,7 @@ export function scenarioCivilianObserverView(s, omniView) {
   const known = new Set([actor.id, ...['squad', 'allies', 'enemies', 'civilians', 'survivors', 'vehicles']
     .flatMap(key => view[key].map(a => a.id))]);
   const eventView = event => {
-    const out = { ...event };
+    const out = publicCombatVisualView(event, { visible: true, knownSourceIds: known });
     delete out.faction; delete out.targetId; delete out.nearPassIds;
     for (const key of ['owner', 'actorId', 'sourceActorId', 'sourceId', 'victimId']) if (!known.has(out[key])) delete out[key];
     for (const key of ['originX', 'originY', 'startX', 'startY', 'targetX', 'targetY']) delete out[key];

@@ -12,7 +12,7 @@ import { SnapshotDeltaDecoder } from './snapshot-delta.mjs';
 // Adapted from Farwake's network.mjs transport: latest-input coalescing,
 // backpressure, authenticated session recovery, separate delta baselines,
 // bounded prediction, and delayed remote interpolation. CHALK's movement and
-// four-person room projection are deliberately independent of Farwake's ships.
+// participant projection are deliberately independent of Farwake's ships.
 export const COOP_SESSION_KEY = 'dfe-chalk-coop-v1';
 const MAX_PREDICTION_MS = 220;
 const MAX_HISTORY_MS = 650;
@@ -25,6 +25,20 @@ const defaultStorage = () => { try { return globalThis.sessionStorage; } catch {
 const actorCollections = ['squad', 'allies', 'enemies', 'civilians', 'survivors', 'vehicles'];
 const staticKeys = new Set(['world', 'grid', 'gridCols', 'gridRows', 'stages', 'fieldSquads', 'fieldSupport', 'armorControl', '__proto__', 'constructor', 'prototype']);
 const angleBetween = (from, to, fraction) => from + Math.atan2(Math.sin(to-from), Math.cos(to-from)) * fraction;
+const participationRole = role => ['civilian', 'spectator'].includes(role) ? role : 'combatant';
+const controlledActor = game => {
+  if (!game || game.spectatorView === true || game.role === 'spectator' || game.participantRole === 'spectator') return null;
+  if (game.civilianObserverView === true || game.participantRole === 'civilian') {
+    return game.civilians?.find(actor => actor.id === game.playerId) || null;
+  }
+  return game.squad?.find(actor => actor.id === game.playerId) || null;
+};
+function participantInput(controls, participantRole, role) {
+  if (participantRole === 'spectator' || role === 'spectator') return { ...EMPTY_INPUT, throwTargets: {} };
+  const input = cleanInput(controls);
+  return participantRole === 'civilian' || role === 'civilian'
+    ? { ...EMPTY_INPUT, throwTargets: {}, moveX: input.moveX, moveY: input.moveY, sprint: input.sprint } : input;
+}
 
 export function socketURL(value = globalThis.location?.origin) {
   const url = new URL(value || 'http://localhost:3000', globalThis.location?.href || 'http://localhost:3000');
@@ -49,8 +63,8 @@ export function predictMovement(actor, input, seconds, world, vehicles = []) {
   const result = { ...actor };
   // A drag pair has coupled collision on the authority. Predicting only the
   // helper would pull it through a stopped body or invent a faster rescue.
-  if (!actor || actor.alive === false || actor.downed || actor.draggingId != null || actor.vehicleId != null || !world || !Number.isFinite(seconds) || seconds <= 0) return result;
-  const controls = cleanInput(input), duration = Math.min(seconds, MAX_PREDICTION_MS / 1000);
+  if (!actor || actor.alive === false || actor.downed || actor.draggingId != null || actor.draggedById != null || actor.vehicleId != null || !world || !Number.isFinite(seconds) || seconds <= 0) return result;
+  const controls = participantInput(input, actor.team === 'civilian' ? 'civilian' : 'combatant', actor.role), duration = Math.min(seconds, MAX_PREDICTION_MS / 1000);
   const radius = finite(actor.radius, 13), width = finite(world.width, 2400), height = finite(world.height, 1900);
   const free = (x, y) => x >= radius && y >= radius && x <= width-radius && y <= height-radius &&
     !getMovementSolids(world).some(b => solidContainsPoint(b,{x,y},radius)) &&
@@ -96,6 +110,11 @@ export class CoopStateHydrator {
       this.epoch = epoch;
     }
     const game = this.game;
+    // Observer capabilities belong to each received projection. A previous
+    // character or seeded local simulation cannot leave observer state behind.
+    Object.assign(game, { cleanView: false, networkObserver: false, spectatorView: false, spectatorOmniscient: false,
+      civilianObserverView: false, civilianObserver: null, spectatorTarget: null,
+      spectatorRoster: [], spectatorSummary: null, spectatorState: null });
     for (const [key, value] of Object.entries(packet.state)) if (!staticKeys.has(key)) game[key] =
       key==='vehicles' ? (Array.isArray(value)?value.map(publicVehicleView):[]) : clone(value);
     const changedGeometry=syncBuildingDamage(game.world,game.destruction).changed;
@@ -112,10 +131,17 @@ export class CoopStateHydrator {
       game.world.props.length = packet.worldProps.length;
     }
     const local = packet.room.players?.find(peer => peer.id === playerId) || packet.room.players?.find(peer => peer.id === packet.selfId);
-    const actorId = local?.actorId ?? packet.actorId;
-    const role = local?.role || (isSquadCommander(game.squad.find(actor => actor.id === actorId)) ? 'leader' : 'member');
+    const actorId = local && Object.hasOwn(local, 'actorId') ? local.actorId : packet.actorId ?? null;
+    const role = local?.role || (['civilian', 'spectator'].includes(packet.state.role) ? packet.state.role :
+      isSquadCommander(game.squad.find(actor => actor.id === actorId)) ? 'leader' : 'member');
     const changedActor = this.actorId !== actorId;
     game.playerId = actorId; game.role = role; game.coop = true;
+    game.participantRole = participationRole(packet.state.participantRole || local?.participantRole || role);
+    if (game.civilianObserverView === true) {
+      // The camera, sound listener and prediction must share the actual body,
+      // not a second detached copy of its position from the same packet.
+      game.civilianObserver = game.civilians?.find(actor => actor.id === actorId) || null;
+    }
     game.multiplayer = { code: packet.room.code, selfId: playerId || packet.selfId, hostId: packet.room.hostId, players: clone(packet.room.players || []) };
     this.actorId = actorId;
     return { game, changedEpoch, changedActor, changedGeometry };
@@ -153,7 +179,7 @@ export class SquadInterpolator {
     }
     const blend = right.at > left.at ? clamp((target-left.at)/(right.at-left.at),0,1) : 1;
     for (const key of actorCollections) for (const actor of game[key] || []) {
-      if (key === 'squad' && actor.id === localActorId) continue;
+      if ((key === 'squad' || key === 'civilians') && actor.id === localActorId) continue;
       const current = latest.groups[key].find(a => a.id === actor.id);
       if (!current) continue;
       const a = left.groups[key].find(a => a.id === actor.id) || current;
@@ -205,16 +231,17 @@ export class CoopClient {
   get isHost() { return !!this._session && this._room?.hostId === this._session.playerId; }
   get localPlayer() { return this._room?.players?.find(peer => peer.id === this._session?.playerId) || null; }
   get role() { return this.localPlayer?.role || this.game?.role || 'leader'; }
+  get participantRole() { return participationRole(this.localPlayer?.participantRole || this.game?.participantRole || this.role); }
   get latency() { return { rtt:this._rtt, interpolationMs:this.interpolator.delayMs, snapshotAgeMs:this._receivedAt ? Math.max(0,this.now()-this._receivedAt) : 0, skippedInputs:this.skippedInputs, bufferedBytes:this.socket?.bufferedAmount || 0, server:this._serverPerformance?{...this._serverPerformance}:null }; }
-  async create({name='Player',role='leader',mission=0,difficulty='standard',squadRoles,scenario,team}={}) {
+  async create({name='Player',role='leader',participantRole='combatant',mission=0,difficulty='standard',squadRoles,scenario,team}={}) {
     this._abandon();
-    return this._open({type:'create',protocol:PROTOCOL,name:String(name).trim().slice(0,24)||'Player',role:role==='member'?'member':'leader',mission,difficulty,squadRoles:normalizeSquadRoles(squadRoles),...(scenario?{scenario,team:team==='red'?'red':'blue'}:{})});
+    return this._open({type:'create',protocol:PROTOCOL,name:String(name).trim().slice(0,24)||'Player',role:role==='member'?'member':'leader',participantRole:participationRole(participantRole),mission,difficulty,squadRoles:normalizeSquadRoles(squadRoles),...(scenario?{scenario,...(participantRole==='combatant'?{team:team==='red'?'red':'blue'}:{})}:{})});
   }
-  async join({code,name='Player',team}={}) {
+  async join({code,name='Player',team,participantRole='combatant'}={}) {
     code=normalizeRoomCode(code);
     if (!validRoomCode(code)) throw this._report('Enter the six-character squad code. Check letters and numbers against the code your friend shared.');
     this._abandon();
-    return this._open({type:'join',protocol:PROTOCOL,code,name:String(name).trim().slice(0,24)||'Player',...(team==='blue'||team==='red'?{team}:{})});
+    return this._open({type:'join',protocol:PROTOCOL,code,name:String(name).trim().slice(0,24)||'Player',participantRole:participationRole(participantRole),...(participantRole==='combatant'&&(team==='blue'||team==='red')?{team}:{})});
   }
   async resume() {
     if (!this._session) return false;
@@ -228,9 +255,9 @@ export class CoopClient {
   _report(reason) { const error=reason instanceof Error ? reason : new Error(String(reason)); this.onError(error); return error; }
   _updateRoom(room) {
     if (!room) { this._room=null; this._roomSignature=''; this.onRoom(null); return; }
-    const previousActor=this.localPlayer?.actorId, previousRole=this.localPlayer?.role;
+    const previousActor=this.localPlayer?.actorId, previousRole=this.localPlayer?.role, previousParticipation=this.localPlayer?.participantRole;
     this._room=clone(room);
-    if (previousActor !== undefined && (previousActor !== this.localPlayer?.actorId || previousRole !== this.localPlayer?.role)) this.clearInput();
+    if (previousActor !== undefined && (previousActor !== this.localPlayer?.actorId || previousRole !== this.localPlayer?.role || previousParticipation !== this.localPlayer?.participantRole)) this.clearInput({requireFreshFire:true});
     const signature=JSON.stringify(room);
     if (signature !== this._roomSignature) { this._roomSignature=signature; this.onRoom(this._room); }
   }
@@ -313,7 +340,7 @@ export class CoopClient {
           this._saveSession(null); this._updateRoom(null); this._setStatus('error',event.reason||'The squad session is no longer available.'); return;
         }
         if (this._session && this.autoReconnect) {
-          this._reconnecting=true; this._setStatus('reconnecting','Connection interrupted. Your soldier is covered by AI while you reconnect.'); this._scheduleReconnect();
+          this._reconnecting=true; this._setStatus('reconnecting',this.participantRole==='combatant'?'Connection interrupted. Your soldier is covered by AI while you reconnect.':'Connection interrupted. Rejoining your place in the room…'); this._scheduleReconnect();
         } else this._setStatus('error',event.reason||'Could not connect to the squad server.');
       });
     });
@@ -340,7 +367,7 @@ export class CoopClient {
   }
   input(controls={}) {
     if (!controls || !Object.keys(controls).length) { this.clearInput(); return; }
-    const now=this.now(), input=cleanInput(controls);
+    const now=this.now(), input=participantInput(controls,this.participantRole,this.role);
     // A held touch stick or mouse trigger must not carry across boarding,
     // dismounting, seat changes or taking over a different soldier. Only a real
     // controls update with the trigger released rearms it; menu neutral packets
@@ -372,7 +399,7 @@ export class CoopClient {
     for(const type of THROW_ACTIONS)if(input[type])input.throwTargets[type]={x:this._edges[type].aimX,y:this._edges[type].aimY};
     const throwType=THROW_ACTIONS.find(type=>input[type]);
     if(throwType){input.throwAimX=this._edges[throwType].aimX;input.throwAimY=this._edges[throwType].aimY;}
-    const frame={type:'input',seq:this._sequence+1,epoch:this._room.epoch,input,...(cancelActions?{cancelActions:true}:{})};
+    const frame={type:'input',seq:this._sequence+1,epoch:this._room.epoch,input:participantInput(input,this.participantRole,this.role),...(cancelActions?{cancelActions:true}:{})};
     if (!this._send(frame)) return false;
     this._sequence=frame.seq; this._cancelActionsPending=false;
     // A new press after clearInput belongs after the cancellation packet. Keep
@@ -389,7 +416,7 @@ export class CoopClient {
     const epoch=`${packet.room?.code}:${packet.init?.epoch}`;
     if (epoch===this._latestEpoch && Number.isFinite(packet.tick) && packet.tick<this._latestTick) return;
     this._latestEpoch=epoch; this._latestTick=finite(packet.tick,this._latestTick);
-    const now=this.now(), oldGame=this.game, oldPlayer=oldGame?.squad?.find(actor => actor.id===oldGame.playerId);
+    const now=this.now(), oldGame=this.game, oldPlayer=controlledActor(oldGame);
     const displayed=oldPlayer ? {x:oldPlayer.x,y:oldPlayer.y} : null;
     this._updateRoom(packet.room);
     const hydrated=this.hydrator.apply(packet,this._session?.playerId); if (!hydrated) return;
@@ -398,10 +425,12 @@ export class CoopClient {
     if (!this._clockKnown && Number.isFinite(packet.serverTime)) { this._clockOffset=packet.serverTime-this.wallNow(); this._clockKnown=true; }
     const wireAge=Number.isFinite(packet.serverTime) ? clamp(this.wallNow()+this._clockOffset-packet.serverTime,0,MAX_PREDICTION_MS) : this._rtt/2;
     this._authorityAt=now-wireAge;
-    const authoritative=this.game.squad.find(actor => actor.id===this.game.playerId);
+    const authoritative=controlledActor(this.game);
     const changedStation=this._authorityPlayer?.vehicleId!==authoritative?.vehicleId||this._authorityPlayer?.vehicleSeat!==authoritative?.vehicleSeat;
-    const changedDrag=(this._authorityPlayer?.draggingId??null)!==(authoritative?.draggingId??null);
-    const transition=hydrated.changedEpoch||hydrated.changedActor||changedStation||!this._authorityPlayer||this._authorityPlayer.downed!==authoritative?.downed||this._authorityPlayer.alive!==authoritative?.alive;
+    const changedDrag=(this._authorityPlayer?.draggingId??null)!==(authoritative?.draggingId??null)||
+      (this._authorityPlayer?.draggedById??null)!==(authoritative?.draggedById??null);
+    const transition=hydrated.changedEpoch||hydrated.changedActor||changedStation||!!this._authorityPlayer!==!!authoritative||
+      this._authorityPlayer?.downed!==authoritative?.downed||this._authorityPlayer?.alive!==authoritative?.alive;
     if ((this._authorityPlayer && (hydrated.changedEpoch||hydrated.changedActor||changedStation)) || (!this._authorityPlayer && authoritative?.vehicleId != null)) this._fireNeedsRelease=true;
     if (transition) { this._resetPrediction(); this._authorityAt=now; this.interpolator.reset(); }
     else if(changedDrag){this._history=[];this._unacknowledged=[];this._renderAt=now;this._authorityAt=now;}
@@ -439,11 +468,11 @@ export class CoopClient {
     this._renderAt=now;
     while (this._history.length && this._history[0].to<now-MAX_HISTORY_MS) this._history.shift();
     if (this._history.length>90) this._history.splice(0,this._history.length-90);
-    const dragging=this._authorityPlayer?.draggingId!=null;
+    const dragging=this._authorityPlayer?.draggingId!=null||this._authorityPlayer?.draggedById!=null;
     // Both ends of a rescue use the same snapshot interval, just as mounted
     // crew share their hull. Other remote interpolation keeps its history.
     this.interpolator.apply(this.game,now,dragging?null:this.game.playerId);
-    const local=this.game.squad.find(actor => actor.id===this.game.playerId), predicted=this._predictAt(now);
+    const local=controlledActor(this.game), predicted=this._predictAt(now);
     if (local && predicted && local.vehicleId == null && !dragging) {
       const decay=Math.exp(-clamp(finite(dt),0,.1)*18); this._correction.x*=decay; this._correction.y*=decay;
       local.x=predicted.x+this._correction.x; local.y=predicted.y+this._correction.y; local.angle=predicted.angle; local.moving=predicted.moving;
@@ -467,6 +496,11 @@ export class CoopClient {
   order(type,point) { return this._command('order',{order:type,...(point?{point}: {})}); }
   ping(point) { return this._command('tactical_ping',{point}); }
   chooseTeam(team) { this.clearInput({requireFreshFire:true}); return this._command('choose_team',{team}); }
+  chooseParticipation(participantRole, team) {
+    this.clearInput({requireFreshFire:true});
+    const role=participationRole(participantRole);
+    return this._command('choose_participation',{participantRole:role,...(role==='combatant'&&(team==='blue'||team==='red')?{team}:{})});
+  }
   callin(kind,point) { return this._command('callin',{kind,point}); }
   requestSupport(point) { return this._command('field_support',{point}); }
   selectSoldier(actorId) {

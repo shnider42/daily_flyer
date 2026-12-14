@@ -1,10 +1,18 @@
-// Local computer-only observers own a camera, never a combatant or sight source.
+// Observers own a camera, never a combatant or sight source. Online viewing
+// additionally requires the server's explicit neutral observer projection.
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const pointValid = point => Number.isFinite(point?.x) && Number.isFinite(point?.y);
 
+export function isNetworkScenarioSpectator(state) {
+  return state?.scenario === true && state.coop === true && state.networkObserver === true &&
+    state.participantRole === 'spectator' && state.role === 'spectator' && state.playerId == null &&
+    state.spectatorView === true && state.spectatorOmniscient === true && state.civilianObserverView !== true;
+}
+
 export function isScenarioSpectator(state) {
-  return state?.spectatorView === true && state.scenarioConfig?.playMode === 'spectate' && !state.coop;
+  return isNetworkScenarioSpectator(state) ||
+    state?.spectatorView === true && state.scenarioConfig?.playMode === 'spectate' && !state.coop;
 }
 
 export function isSpectatorOmniscient(state) {
@@ -14,7 +22,7 @@ export function isSpectatorOmniscient(state) {
 export function resolveSpectatorTarget(state, targetId) {
   const id = targetId ?? state?.spectatorTarget?.id;
   if (id == null) return pointValid(state?.spectatorTarget) ? state.spectatorTarget : null;
-  for (const group of [state?.squad, state?.allies, state?.enemies, state?.vehicles]) {
+  for (const group of [state?.squad, state?.allies, state?.enemies, state?.vehicles, state?.civilians, state?.survivors, state?.spectatorRoster]) {
     const actor = group?.find(candidate => candidate.id === id && pointValid(candidate));
     if (actor) return actor;
   }

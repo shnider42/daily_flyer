@@ -4,20 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#141715">
-  <meta name="description" content="CHALK: a top-down squad game inspired by the Battle of Mogadishu. Lead a squad through campaign missions or build seeded random operations, solo, with up to four cooperative players, or in private 4v4 team battles.">
+  <meta name="description" content="CHALK: a top-down squad game inspired by the Battle of Mogadishu. Lead a squad through campaign missions or build seeded random operations, solo, with private rooms for up to eight people mixing soldiers, civilians and spectators.">
   <title>CHALK — Mogadishu, 1993</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=1.33.1">
-  <link rel="stylesheet" href="scenario-builder.css?v=1.33.1">
-  <link rel="stylesheet" href="combat-presentation.css?v=1.33.1">
-  <link rel="stylesheet" href="vehicle-console.css?v=1.33.1">
+  <link rel="stylesheet" href="style.css?v=1.34.0">
+  <link rel="stylesheet" href="scenario-builder.css?v=1.34.0">
+  <link rel="stylesheet" href="combat-presentation.css?v=1.34.0">
+  <link rel="stylesheet" href="vehicle-console.css?v=1.34.0">
 </head>
 <body class="in-menu" data-guidance="simple">
   <main id="game" aria-label="CHALK squad game">
     <div id="battlefield"><canvas id="world" tabindex="0" aria-label="Battlefield. Move with W A S D, aim with the mouse, hold left mouse to fire. E to assist, R to reload. Press Escape for controls."></canvas></div>
     <div class="film-grain" aria-hidden="true"></div>
     <div id="menu" class="menu-screen">
-      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">OPEN TERRAIN / 1.33.1</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
+      <header class="menu-header"><a href="https://dfe-directory.onrender.com/" class="dfe-link">DAILY FLYER <span>GAMES</span></a><div class="menu-header-actions"><span class="edition">SHARED ROOMS / 1.34.0</span><button id="menuSettings" class="menu-settings-button" data-dialog="settingsDialog"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button></div></header>
       <div class="menu-layout">
         <section class="title-block">
           <p class="eyebrow"><span class="small-cross" aria-hidden="true">+</span> MOGADISHU · 3–4 OCTOBER 1993</p>
@@ -32,7 +32,7 @@
         </section>
         <section class="operation-panel" aria-label="Mission selection">
           <div class="section-label"><span>FIELD ORDERS</span><span id="campaignCount">0 / 19 COMPLETE</span></div>
-          <button id="randomOperations" type="button" class="scenario-entry"><span><strong>Random operations</strong><small>Build a battle · Solo, co-op, up to 4v4, or all computers</small></span><span aria-hidden="true">↗</span></button>
+          <button id="randomOperations" type="button" class="scenario-entry"><span><strong>Random operations</strong><small>Build a battle · Teams, civilians & spectators in one room</small></span><span aria-hidden="true">↗</span></button>
           <button id="newBattlefields" type="button" class="battlefield-shortcut">Large battlefields · Tank crews</button>
           <div id="missionList" class="mission-list"></div>
           <div class="briefing"><p class="brief-time" id="briefTime"></p><h2 id="briefTitle">Cordon</h2><p id="briefDescription"></p><p id="briefGoal" class="brief-goal"></p><p id="briefCategory" class="brief-category"></p></div>
@@ -180,7 +180,7 @@
       <p>One soldier on foot can work on an infantry task while the rest of the crew covers them. When all human players are on foot, the commander—or a member with an AI commander—can use <kbd data-control="regroup">Q</kbd> <strong>Regroup / Ready</strong> to call AI crew back during those tasks. A reconnecting partner’s station stays reserved. At a vehicle pickup, bring the tank or APC to its own marker. Crew members count toward the squad while aboard.</p>
       <h3>Friendly support</h3><p>In Cordon, open <strong>Squad</strong> on mobile (<strong>Radio</strong> when following Hale) or use the desktop orders panel. Choose <strong>Request support here</strong>, then select a location on the map. The relief team travels there and reports its progress. One commitment is available; another friendly squad may already need it. A normal ping keeps current orders. When you reach a wounded ally, hold <strong>Assist</strong> to help them recover.</p>
       <h3>On a phone</h3><p>Drag the left stick to move; push it farther to sprint. The right stick starts where you touch: aim inside the dashed ring, push into the outer band to fire, and pull back to stop firing while keeping your aim. Lifting your thumb stops firing immediately. Change <strong>Distance to fire</strong> in Settings → Aim &amp; controls if you need more or less travel.</p><p>As leader, tap visible ground to move your squad. The small <strong>Regroup</strong> button brings them back to you; as a squad member, it becomes <strong>Ready</strong>. Open <strong>Squad</strong> (or <strong>Radio</strong> as a member) for soldier health, switching soldiers, other orders, support, and <strong>Ping a place</strong>. A ping only marks a location; tapping the overview map places a ping. Tap the objective arrow for its explanation. Change the two stick sizes separately in <strong>Settings → Aim &amp; controls</strong>.</p><p><strong>Reload</strong> stays above the left stick. Hold <strong>Assist</strong> when it appears. Open <strong>Gear</strong> to choose a grenade, then drag its throw button and release; drag back to cancel.</p>
-      <h3>Random operations</h3><p>Open <strong>Random operations</strong> in the briefing to generate a battlefield and choose its rules. Start with a preset, adjust the switches and sliders, then read the goal and end conditions beside the preview. Keep the map seed to replay the same terrain, or copy the setup link to share the configuration.</p><p>Choose solo, computers only, up to four-player co-op, or two teams of up to four people each. In a team room, choose Blue or Red and a free soldier on that side. Open <strong>Squad / Radio</strong> or the desktop orders panel for artillery, smoke, supplies, airstrikes and reinforcements. Select a request and then its destination on the map. Strike targets require team sight; commitments are limited.</p><p>Heavy ordnance can damage several structural supports and bring a building down. Cracks and a short instability warning precede collapse. Leave its footprint before it falls: anyone still inside can be killed, including teammates and civilians. The building-durability, destruction and collapse settings are in the builder.</p>
+      <h3>Random operations</h3><p>Open <strong>Random operations</strong> in the briefing to generate a battlefield and choose its rules. Start with a preset, adjust the switches and sliders, then read the goal and end conditions beside the preview. Keep the map seed to replay the same terrain, or copy the setup link to share the configuration.</p><p>Choose solo, computers only, or a private room with up to <strong>eight people</strong>. Each person chooses Blue or Red as a soldier, <strong>Civilian</strong>, or <strong>Spectator</strong> in the briefing; each side allows up to four combatants. Every civilian has their own unarmed body, movement and run controls, personal sight and hearing. If that civilian dies, only that player becomes a free-camera spectator. Online battles continue while menus are open; return to the room briefing to change roles. Combatants can choose a free soldier on their side and open <strong>Squad / Radio</strong> or the desktop orders panel for artillery, smoke, supplies, airstrikes and reinforcements. Select a request and then its destination on the map. Strike targets require team sight; commitments are limited.</p><p>Heavy ordnance can damage several structural supports and bring a building down. Cracks and a short instability warning precede collapse. Leave its footprint before it falls: anyone still inside can be killed, including teammates and civilians. The building-durability, destruction and collapse settings are in the builder.</p>
       <h3>Random operations armor</h3><p>Choose a varied force or a specific <strong>Recon, Light, Medium, Heavy or APC</strong> class. Blue and Red each have their own chassis, armor, gun, gearbox and tradeoff. Open <strong>Vehicle roster</strong> in the builder to compare them. Vehicle controls have their own difficulty: <strong>Basic</strong> lets a lone driver aim and shoot, with an assisted engine, gearbox and loader; <strong>Medium</strong> separates driver, gunner and spotter while retaining those assists; <strong>Hardcore</strong> gives each station its manual responsibilities. Another human’s station stays theirs, including during reconnects.</p>
       <p><strong>Hardcore driving:</strong> <kbd data-control="vehicleEngine">I</kbd> starts or stops the engine. <kbd data-control="vehicleGearDown">[</kbd> and <kbd data-control="vehicleGearUp">]</kbd> shift through Reverse, Neutral and each forward gear; wait for the change to finish. Movement controls are relative to the hull: forward accelerates, back brakes, and left/right turns. Select Reverse to back up. Heavy vehicles need more room to stop and turn. On a phone, the bearing panel has Start and − / + buttons beside the driving stick.</p>
       <p><strong>Gunnery:</strong> choose <strong>AP</strong> for armor, <strong>HE</strong> for infantry and breakable walls, <strong>Smoke</strong> to conceal movement, or a recon vehicle’s <strong>Flare</strong> to illuminate and scout. <kbd data-control="vehicleAmmo">;</kbd> cycles the next shell. The Crew panel distinguishes the shell already chambered from the next selection: in Hardcore, <kbd data-control="vehicleUnload">\</kbd> unloads, and <kbd data-control="reload">R</kbd> loads. Loading takes time and ammunition is finite. Mobile crews have shell and Load / Unload buttons in the bearing panel. Release the trigger after changing ammunition or repairing the weapon.</p>
@@ -277,7 +277,7 @@
     <div id="coopOverlay" class="overlay coop-overlay" hidden>
       <section class="dialog-card coop-card" role="dialog" aria-modal="true" aria-labelledby="coopTitle">
         <button id="coopClose" class="close-button" aria-label="Close online squad">×</button>
-        <p class="eyebrow">PRIVATE CO-OP · TWO PLAYERS</p>
+        <p id="coopEyebrow" class="eyebrow">PRIVATE CO-OP · TWO PLAYERS</p>
         <h2 id="coopTitle">Stay together.</h2>
         <p id="coopDescription">Two people. Four soldiers. AI fills the open positions.</p>
         <form id="coopConnectForm" class="coop-connect-form">
@@ -289,7 +289,7 @@
         </form>
         <div id="coopLobby" hidden>
           <div class="coop-room-code"><div><span>ROOM CODE</span><strong id="coopRoomCode"></strong></div><button id="coopCopyLink" class="secondary-button">Copy invite link</button></div>
-          <p class="coop-pick-hint">Choose your soldier. You can switch to another free soldier during play.</p><div id="coopRoster" class="coop-roster" role="group" aria-label="Choose a squad soldier"></div>
+          <p id="coopPickHint" class="coop-pick-hint">Choose your soldier. You can switch to another free soldier during play.</p><div id="coopRoster" class="coop-roster" role="group" aria-label="Choose a squad soldier"></div>
           <div class="coop-room-options">
             <label>Mission<select id="coopMission"></select></label>
             <label>Difficulty<select id="coopDifficulty"><option value="story">Story</option><option value="standard">Standard</option><option value="veteran">Veteran</option></select></label>
@@ -306,6 +306,6 @@
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
   <noscript>This game needs JavaScript enabled.</noscript>
-  <script type="module" src="app.mjs?v=1.33.1"></script>
+  <script type="module" src="app.mjs?v=1.34.0"></script>
 </body>
 </html>
