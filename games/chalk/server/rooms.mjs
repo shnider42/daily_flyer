@@ -56,7 +56,13 @@ export class CoopRooms {
     tokenHash:secretHash(token),peer:null,seq:0,input:{...EMPTY_INPUT},actions:emptyActions(),fireNeedsRelease:false,lastInput:this.now(),disconnectedAt:null,commands:new Map()},token};}
   _newGame(room){
     room.seed=room.scenario?room.scenario.seed:this.seed();room.epoch++;room.tick=0;
-    room.game=room.scenario?createScenarioGame({config:room.scenario,seed:room.seed}):createGame({mission:room.mission,difficulty:room.difficulty,role:'leader',seed:room.seed,campaign:room.campaign,squadRoles:room.squadRoles});
+    // Reserve a pickup hull only for a faction with a real combatant seat.
+    // A disconnected participant still owns that seat throughout their grace
+    // period. Civilian/spectator hosts do not reserve either combat faction.
+    const humanCombatantFactions=room.scenario?[...new Set(room.players.filter(combatant).map(p=>
+      room.game?scenarioTeam(room,p.slot):Number.isInteger(p.slot)&&p.slot>=0&&p.slot<8?(p.slot<4?'blue':'red'):null
+    ).filter(Boolean))]:undefined;
+    room.game=room.scenario?createScenarioGame({config:room.scenario,seed:room.seed,humanCombatantFactions}):createGame({mission:room.mission,difficulty:room.difficulty,role:'leader',seed:room.seed,campaign:room.campaign,squadRoles:room.squadRoles});
     for(const p of room.players){p.input={...EMPTY_INPUT};p.actions=emptyActions();p.lastInput=this.now();p.actorId=null;}
     this._syncHumans(room);
     if(room.scenario)for(const p of room.players)if(participantRole(p)==='civilian')p.actorId=initializeScenarioCivilianParticipant(room.game,p.id)?.id??null;

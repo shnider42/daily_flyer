@@ -1,6 +1,14 @@
 # CHALK
 
-Version **1.35.0** rebuilds the people and battlefield casualties with original, articulated Chalk artwork: shaped uniforms, layered equipment, readable limbs, individual materials and six permanent fallen poses. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.35.1** fixes AI armor movement and crew assignment in civilian battles, following the original articulated people and casualty artwork in 1.35.0. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## Armor in civilian battles: version 1.35.1
+
+AI drivers now pass their route waypoints instead of braking just outside the arrival distance. They still brake for turns and the final destination, and the entire hull remains collision checked. The same driver logic applies to solo observation and shared battles.
+
+At an online deployment, only a faction with human soldiers reserves its first vehicle as a crew pickup. Forces without human soldiers receive actual AI drivers and gunners in every enabled vehicle, including rooms containing only civilians or spectators. This assignment happens when the battle starts; a disconnect or a dead crew does not create replacement crew. Normal human boarding and reconnect reservations remain intact.
+
+The **Civilian observer** preset now includes one armored vehicle per side. **Shared crossfire** includes two per side, providing computer armor support even when both teams have human soldiers and reserve one vehicle for them. Vehicle class and count remain configurable; an explicitly saved Vehicles-off setup stays infantry-only. Select the preset again to adopt its new defaults. Protocol remains **20**.
 
 ## People and aftermath: version 1.35.0
 

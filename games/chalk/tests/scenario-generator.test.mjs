@@ -156,6 +156,19 @@ test('every advertised preset produces a playable, finite specification', () => 
   }
 });
 
+test('civilian presets include armor while an explicit vehicles-off setup stays infantry-only', () => {
+  for (const [id, perTeam] of [['civilian-observer', 1], ['shared-crossfire', 2]]) {
+    const preset = SCENARIO_PRESETS.find(p => p.id === id);
+    const scenario = generateScenario(preset.config);
+    assert.equal(scenario.vehicleSpawns.blue.length, perTeam, id);
+    assert.equal(scenario.vehicleSpawns.red.length, perTeam, id);
+    assert.equal(scenario.summary.vehicles, perTeam * 2, id);
+    const infantry = generateScenario({ ...preset.config, vehicles: false });
+    assert.equal(infantry.vehicleSpawns.blue.length + infantry.vehicleSpawns.red.length, 0, id);
+    assert.equal(infantry.config.vehicles, false, id);
+  }
+});
+
 test('armor routes stay on connected roads with full hull clearance in every biome', () => {
   for (const mapType of SCENARIO_MAP_TYPES.map(v => v.id)) for (const gameType of ['survival', 'demolition', 'recovery']) {
     const scenario = generateScenario({ mapType, gameType, mapSize: 2600, seed: 42, vehicles: true, vehicleCount: 2 });

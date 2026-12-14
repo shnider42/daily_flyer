@@ -36,6 +36,14 @@ The **Shared crossfire** preset is a starting setup, not a fixed allocation of r
 
 For a room with no human soldiers, leave computer soldiers enabled. With AI fill disabled, each playable combat side needs at least one human before deployment. The briefing explains this and gives the host an **Enable computer soldiers** action when needed. A scenario's objectives, time limit, and victory rules continue to determine when the match ends.
 
+## Armor in civilian battles
+
+From version **1.35.1**, the **Civilian observer** preset enables one armored vehicle per side and **Shared crossfire** enables two. A faction with human soldiers keeps its first hull available as a crew pickup; its additional hull has an AI crew. A faction with no human soldiers starts every enabled hull with a real AI driver and gunner. Civilian-only and spectator-only online rooms therefore have active armor on both sides. Crews use the existing movement, sight, ammunition, damage and service systems.
+
+Crew allocation uses the participant roles present at deployment. Leaving, reconnecting, or killing a crew does not create new crew or commandeer a human station. A fresh deployment or restart uses the room's current roles. A late-arriving human soldier does not evict an existing AI crew.
+
+Vehicle type, class and count remain available under **Armor & equipment**. Existing saved setups keep their settings, including an explicit Vehicles-off choice; select a preset again to use its new defaults. Civilian players still cannot board or command armor.
+
 ## Civilian controls and perception
 
 Each participant controls one unique native civilian body. The game reuses an available living resident or creates a civilian at a valid position when necessary, including when the ambient civilian population is disabled. Civilians retain the existing wall, water, and vehicle collision rules.

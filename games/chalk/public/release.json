@@ -1,6 +1,6 @@
 {
   "game": "CHALK",
-  "version": "1.35.0",
+  "version": "1.35.1",
   "date": "2026-12-14",
   "missions": 19,
   "roles": [
@@ -2046,6 +2046,20 @@
         },
         "limits": "Dense aftermath still costs more in the synthetic software test. Cold cache timings varied. Physical iPhone/Safari and user hardware frame rates remain unverified."
       }
+    },
+    "civilianArmorRelease": {
+      "version": "1.35.1",
+      "frontendBuildTests": 1294,
+      "addedRegressions": 14,
+      "coverage": [
+        "Civilian and spectator rooms assign real crews to both sides at deployment",
+        "Mixed rooms reserve pickup hulls only for factions with human combatants",
+        "Generated urban routes advance every hull beyond a real corner in Basic, Medium and Hardcore",
+        "Four-hull physical movement, final-stop stability and collision checks",
+        "Human boarding, briefing role changes, restart, disconnect grace, late joins and finite crew deaths",
+        "Civilian preset armor defaults and explicit Vehicles-off settings"
+      ],
+      "protocol": 20
     }
   },
   "fogDensity": {
@@ -2488,6 +2502,21 @@
       "death": "Selected civilian role persists in the roster; effective view becomes spectator only for that participant, and a new deployment assigns a new civilian life.",
       "lobby": "Individual role choices and a separate human roster. Return to briefing to change roles.",
       "docs": "docs/mixed-rooms.md"
+    },
+    "civilianArmor": {
+      "version": "1.35.1",
+      "routing": "AI drivers consume route waypoints before braking for the end of the route; turns and swept hull collision remain physical.",
+      "crews": "Online deployment reserves the first hull only for factions with actual human combatants. Other enabled hulls start with real finite AI driver and gunner actors.",
+      "ownership": "Crew allocation happens at deployment; reconnects and casualties never create replacement crew or take over human reservations.",
+      "presets": {
+        "civilian-observer": {
+          "vehiclesPerTeam": 1
+        },
+        "shared-crossfire": {
+          "vehiclesPerTeam": 2
+        }
+      },
+      "savedSetups": "Explicit Vehicles-off configurations remain off. Selecting a preset adopts its revised defaults."
     }
   }
 }

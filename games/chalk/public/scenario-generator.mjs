@@ -77,14 +77,14 @@ export const SCENARIO_PRESETS = freeze([
     config: { mapType: 'river', mapSize: 3000, gameType: 'survival', timeOfDay: 'dawn', alliedSquads: 1, enemySquads: 2, vehicles: true, vehicleCount: 1, timeLimit: 300, artilleryBudget: 2 } },
   { id: 'demolition', name: 'Structural demolition', label: 'Structural demolition', description: 'Attack or defend a marked structure with explosive support.',
     config: { mapType: 'industrial', mapSize: 2600, gameType: 'demolition', loadoutPreset: 'heavy', destruction: true, buildingCollapse: true, vehicles: true, vehicleCount: 1, artillery: true, artilleryBudget: 3, timeLimit: 600 } },
-  { id: 'shared-crossfire', name: 'Shared crossfire', label: 'Shared crossfire · civilians + two teams', description: 'An eight-person room: try four civilians, two Blue soldiers and two Red soldiers. Everyone chooses their own role in the briefing.',
-    config: { playMode: 'versus', humansPerTeam: 2, aiFill: true, gameType: 'sectors', mapType: 'urban', mapSize: 2600, alliedSquads: 1, enemySquads: 1, civilians: true, civilianCount: 10, vehicles: false, timeLimit: 600 } },
+  { id: 'shared-crossfire', name: 'Shared crossfire', label: 'Shared crossfire · civilians + two teams', description: 'An eight-person room with computer armor support: try four civilians, two Blue soldiers and two Red soldiers. Everyone chooses their own role in the briefing.',
+    config: { playMode: 'versus', humansPerTeam: 2, aiFill: true, gameType: 'sectors', mapType: 'urban', mapSize: 2600, alliedSquads: 1, enemySquads: 1, civilians: true, civilianCount: 10, vehicles: true, vehicleCount: 2, vehicleType: 'mixed', timeLimit: 600 } },
   { id: 'four-v-four', name: '4v4 match', label: '4v4 match', description: 'Two four-person teams with computer fill for empty places.',
     config: { playMode: 'versus', humansPerTeam: 4, aiFill: true, gameType: 'sectors', mapType: 'urban', mapSize: 2600, alliedSquads: 0, enemySquads: 0, vehicles: false, civilians: false, artillery: false, dynamicEvents: false, timeLimit: 600 } },
   { id: 'watch-battle', name: 'Watch a battle', label: 'Watch a battle', description: 'Let two computer forces fight a generated battle.',
     config: { playMode: 'spectate', gameType: 'sectors', mapType: 'rural', mapSize: 3000, alliedSquads: 2, enemySquads: 2, vehicles: true, vehicleCount: 1, timeLimit: 600 } },
-  { id: 'civilian-observer', name: 'Caught in the crossfire', label: 'Civilian observer', description: 'An unarmed civilian sees and hears the battle from the ground. Death returns to the free observer camera.',
-    config: { playMode: 'spectate', observerMode: 'civilian', gameType: 'sectors', mapType: 'urban', mapSize: 2600, alliedSquads: 1, enemySquads: 1, civilians: true, civilianCount: 10, timeLimit: 600 } },
+  { id: 'civilian-observer', name: 'Caught in the crossfire', label: 'Civilian observer', description: 'An unarmed civilian sees and hears infantry and armor fighting from the ground. Death returns to the free observer camera.',
+    config: { playMode: 'spectate', observerMode: 'civilian', gameType: 'sectors', mapType: 'urban', mapSize: 2600, alliedSquads: 1, enemySquads: 1, civilians: true, civilianCount: 10, vehicles: true, vehicleCount: 1, vehicleType: 'mixed', timeLimit: 600 } },
 ]);
 
 /** Strict allowlist for share codes and network settings. Unknown keys never
@@ -439,7 +439,7 @@ export function generateScenario(rawConfig = {}, seedOverride) {
   if (world.layout.crossings.length) notes.push(`${world.layout.crossings.length} open vehicle crossings preserve routes between the banks.`);
   notes.push(`${world.layout.label} · connected vehicle roads, infantry passages and named landmarks.`);
   if (config.buildingCollapse) notes.push('Heavy explosive damage can collapse structures and kill people inside.');
-  if (config.vehicles) notes.push(`${config.vehicleDifficulty[0].toUpperCase() + config.vehicleDifficulty.slice(1)} vehicle operation · four tank classes and an APC per team · finite ammunition and team service supplies.`);
+  if (config.vehicles) notes.push(`${config.vehicleDifficulty[0].toUpperCase() + config.vehicleDifficulty.slice(1)} vehicle operation · ${config.vehicleCount} armored vehicle${config.vehicleCount === 1 ? '' : 's'} per team · finite ammunition and team service supplies.`);
   const crewCount = ['blue','red'].reduce((count,team)=>count + Math.max(0,vehicleSpawns[team].length -
     (config.playMode!=='spectate'&&(config.playMode==='versus'||team===config.team)?1:0))*2,0);
   const summary = { ...text, mapLabel, layoutLabel:world.layout.label, layoutId:world.layout.id, seedLabel: `Map ${config.mapSeed} · Orders ${config.seed}`, width: world.width, height: world.height,
