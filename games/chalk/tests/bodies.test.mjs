@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recordDeadActors, recordBloodHit } from '../public/bodies.mjs';
 import { createGame, step } from '../public/sim.mjs';
+import { personAppearance } from '../public/person-appearance.mjs';
 
 function fixture() {
   return {
@@ -12,6 +13,32 @@ function fixture() {
   };
 }
 const casualty = (id, team, more = {}) => ({ id, team, x: 200, y: 100, angle: .7, alive: false, downed: true, ...more });
+
+test('death and network snapshots retain the same individual clothing, skin and build', () => {
+  const state = fixture();
+  const actors = [
+    casualty(210, 'squad', { role: 'medic', commander: true }),
+    casualty(211, 'allied', { role: 'support', commander: false }),
+    casualty(212, 'enemy', { kind: 'sniper', nightVision: true }),
+    casualty(213, 'civilian'),
+    casualty(214, 'survivor'),
+  ];
+  state.squad.push(actors[0]); state.allies = [actors[1]];
+  state.enemies = [actors[2]]; state.civilians = [actors[3]]; state.survivors = [actors[4]];
+  const livingLooks = new Map(actors.map(actor => [actor.id, personAppearance(actor)]));
+  recordDeadActors(state);
+  const snapshot = JSON.parse(JSON.stringify(state.bodies));
+  for (const body of snapshot) {
+    assert.deepEqual(personAppearance(body), livingLooks.get(body.actorId));
+    assert.ok(body.pose >= 0 && body.pose < 6);
+    const source = actors.find(actor => actor.id === body.actorId);
+    assert.equal(body.commander, source.commander, 'a commander keeps their radio with any loadout');
+    assert.equal(body.nightVision, source.nightVision, 'the position of worn optics survives death');
+  }
+  state.squad = []; state.allies = []; state.enemies = []; state.civilians = []; state.survivors = [];
+  recordDeadActors(state);
+  assert.deepEqual(state.bodies, snapshot, 'render identity survives removal of the original actors');
+});
 
 test('true deaths of every team persist while living casualties remain recoverable actors', () => {
   const s = fixture();

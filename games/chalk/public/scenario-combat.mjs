@@ -9,6 +9,7 @@ import { canSpawnProjectile, infantryBallistics, projectileFlightFields, project
 import { solidContainsPoint } from './terrain-geometry.mjs';
 import { wallCandidatesForSegment } from './world-spatial-index.mjs';
 import { publicCombatSoundView } from './combat-network-view.mjs';
+import { personAppearanceKey } from './person-appearance.mjs';
 import { createDestructionState, applyEnvironmentBlast, advanceEnvironmentDamage, armBuildingDemolition } from './destruction.mjs';
 import { rebuildNavigationGrid, segmentRectEntry } from './sim.mjs';
 import { squadCanSeePoint } from './visibility.mjs';
@@ -265,7 +266,8 @@ function kill(s,a,source,alreadyDead=false){
   const mounted=s.vehicles.find(v=>v.id===a.vehicleId);if(mounted&&mounted.crew?.[a.vehicleSeat]===a.id)mounted.crew[a.vehicleSeat]=null;
   if(a.team==='civilian'&&!a.harmed&&source?.faction){a.harmed=true;s.teams[source.faction].civilianHarm++;s.teams[source.faction].stats.civilianHarm++;s.teams[source.faction].score=Math.max(0,s.teams[source.faction].score-5);radio(s,source.faction,'Civilian casualty in the collapse. Five objective points lost.');}
   releaseCasualtyLinks(a,actors(s));a.alive=false;a.downed=false;a.hp=0;a.deathTime=s.time;a.moving=false;a.vehicleId=null;a.vehicleSeat=null;
-  s.bodies.push({id:`body:${a.id}:${a.life||0}`,actorId:a.id,team:a.team,faction:a.faction,kind:a.kind,role:a.role,x:a.x,y:a.y,angle:a.angle,pose:a.id%3,diedAt:s.time,seen:true,
+  s.bodies.push({id:`body:${a.id}:${a.life||0}`,actorId:a.id,team:a.team,faction:a.faction,kind:a.kind,role:a.role,appearanceKey:personAppearanceKey(a),x:a.x,y:a.y,angle:a.angle,pose:(a.id+(a.life||0))%6,diedAt:s.time,seen:true,
+    ...(typeof a.commander==='boolean'?{commander:a.commander}:{}),...(typeof a.nightVision==='boolean'?{nightVision:a.nightVision}:{}),
     ...(a.injury?{injury:{...a.injury}}:{})});if(s.bodies.length>180)s.bodies.shift();
   if(a.faction){const enemy=source&&source.faction!==a.faction?source.faction:null;if(enemy)s.teams[enemy].kills++;
     if(!a.independent&&s.teams[a.faction].tickets>0){s.teams[a.faction].tickets--;a.respawnAt=s.time+12;}}
@@ -737,6 +739,9 @@ const publicActor=(a,team,s=null)=>{
   if(a.injury)out.injury={...a.injury};
   if((team==='squad'||team==='allied')&&SCENARIO_TACTICS.includes(a.tactic))out.tactic=a.tactic;
   if(s&&(team==='squad'||team==='allied')&&!a.human&&a.vehicleId==null)out.routeApproach=scenarioRouteProfile(s,a).strategy;
+  // Team is relative to the recipient. Keep cosmetic identity anchored to
+  // the same real person so a faction projection or death cannot reroll it.
+  out.appearanceKey=personAppearanceKey(a);
   out.team=team;out.visible=true;return out;
 };
 function objectiveView(s,faction){

@@ -1,10 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createScenarioGame,stepScenario,scenarioView,scenarioCommand,setScenarioHumans,getScenarioInteraction} from '../public/scenario-combat.mjs';
+import {personAppearance} from '../public/person-appearance.mjs';
 const base={seed:142,mapSeed:221,mapSize:1800,mapType:'rural',playMode:'versus',aiFill:true,alliedSquads:0,enemySquads:0,civilians:false,vehicles:false,dynamicEvents:false,reinforcements:false,fogOfWar:false,gameType:'elimination',timeLimit:120};
 function game(config={}){const s=createScenarioGame({config:{...base,...config}});setScenarioHumans(s,s.squad.map(a=>a.id));return s;}
 const run=(s,seconds,inputs={})=>{for(let i=0;i<Math.ceil(seconds*30)&&s.status==='playing';i++)stepScenario(s,inputs,1/30);return s;};
 function emptyMap(s){s.world.buildings=[];s.world.walls=[];s.world.streetSolids=[];s.world.structuralSolids=[];s.world.navigationSolids=[];s.world.geometryRevision++;for(const [i,a] of s.squad.entries()){a.x=100+i*180;a.y=1300;}}
+
+test('each side sees the same individual appearance before and after a real combat death',()=>{
+  const s=game({revives:false});emptyMap(s);
+  const source=s.squad[0],target=s.squad[4];
+  Object.assign(source,{x:200,y:300,angle:0});Object.assign(target,{x:320,y:300,hp:1,role:'night',commander:true,nightVision:true});
+  const before=new Map(['blue','red'].map(team=>{
+    const view=scenarioView(s,team);
+    const person=[...view.squad,...view.enemies].find(a=>a.id===target.id);
+    return[team,personAppearance(person)];
+  }));
+  run(s,.2,{[source.id]:{fire:true,aimX:target.x,aimY:target.y},[target.id]:{nightVision:true}});
+  assert.equal(target.alive,false);
+  for(const team of ['blue','red']){
+    const body=scenarioView(s,team).bodies.find(b=>b.id===`body:${target.id}:0`);
+    assert.ok(body,'the visible body is projected to both teams');
+    assert.deepEqual(personAppearance(JSON.parse(JSON.stringify(body))),before.get(team),`${team} keeps the same clothing, skin and build through its team projection`);
+    assert.equal(body.commander,true);assert.equal(body.nightVision,true);
+  }
+});
 
 test('symmetric infantry weapons, damage and finite reloads work for both factions',()=>{
   const s=game({revives:false});emptyMap(s);const b=s.squad[0],r=s.squad[4];Object.assign(b,{x:200,y:300,angle:0});Object.assign(r,{x:400,y:300,angle:Math.PI});

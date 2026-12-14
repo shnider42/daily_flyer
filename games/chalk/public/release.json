@@ -1,7 +1,7 @@
 {
   "game": "CHALK",
-  "version": "1.34.0",
-  "date": "2026-12-13",
+  "version": "1.35.0",
+  "date": "2026-12-14",
   "missions": 19,
   "roles": [
     "leader",
@@ -285,6 +285,14 @@
       "severeWounds": "Actual incapacitating close heavy blast can remove one leg. Stabilization cannot restore the limb or return that soldier to combat. Blood setting controls wound marks.",
       "sidearm": "Conscious armed downed soldiers may use7 finite pistol rounds; no reload, no use while dragged or unconscious; civilians never armed.",
       "bleeding": "Increasing desaturation, steady vignette and bounded scene blur; reduced-motion lowers blur without flashes."
+    },
+    "art": {
+      "version": "1.35.0",
+      "fallenPoses": 6,
+      "appearance": "The original person’s opaque cosmetic key survives campaign and Random Operations death, actor cleanup and recipient-specific co-op projections.",
+      "posture": "Recoverable people use a guarded, jointed pose; permanent bodies use six asymmetrical resting poses and dropped equipment.",
+      "injury": "Authoritative missing legs retain a clothed stump, aligned wound or treatment wrap; blood-off never hides the person or a treatment wrap.",
+      "cache": "At most 192 personal body entries keep 80×64 native and optional 160×128 detail textures, both drawn at an 80×64 world footprint; maximum 18.75 MiB of pixel storage. This covers all 180 Random Operations bodies without warm or zoom cache thrash. Living art uses separately bounded composed layers and continuous articulated legs."
     }
   },
   "acoustics": {
@@ -510,7 +518,7 @@
     "mechanics": "Presentation changes retain projectile physics and aim coordinates; no added ricochet physics",
     "mobileAim": "Version 1.18 keeps neutral actual-thumb pickup and widens the aim-only range; default fire start .88, release .78, adjustable distance with shared visual feedback."
   },
-  "people": "Stable clothing, skin, headwear, load-bearing kit and small build differences; boots, shoulder seams, packs, radios, hands and readable specialties. Individual gait phases, restrained idle movement, reload gestures and reduced-motion support. Independent friendly squads use a distinct ring and leader callsign.",
+  "people": "Original articulated Chalk figures with shaped cloth, jointed elbows and knees, separate hands and boots, layered armor/webbing/pouches, distinct weapons and headwear. Stable personal skin, clothing and build persist into wounded and dead states; walking, bracing, reloads and civilian fear share the same anatomy.",
   "validation": {
     "suitesOverlap": true,
     "browserLayoutChecks": [
@@ -2004,6 +2012,40 @@
       ],
       "browserChecks": "Civilian preset Play with friends; civilian host; lobby role changes; visible eight-person roster without phone overflow; independent desktop movement and mobile Move/Run presentation; full-room reload restores the same civilian; a local fixture ends one civilian life and only that browser becomes a spectator; civilian follow and Hide/Show UI; online playback controls absent; menus leave the battle running. No client page errors or server errors in the connected session.",
       "limits": "Functional and layout verification with browser emulation. No physical iPhone/Safari, eight-device Internet-latency or hardware FPS claim. Release verification does not represent persistent matches across deployment."
+    },
+    "peopleArtworkRelease": {
+      "version": "1.35.0",
+      "frontendBuildTests": 1280,
+      "focusedRegressionTests": 136,
+      "layouts": [
+        "2560×1440 desktop, 1920×1080 Canvas 2D buffer",
+        "430×932 touch emulation, 430×932 buffer"
+      ],
+      "browserChecks": [
+        "original and revised character sheets at normal and enlarged scale",
+        "12 source-to-body appearance comparisons",
+        "blood-off and treatment wraps",
+        "physical radios, goggles and dropped weapons",
+        "clean spectator and civilian observer UI",
+        "no page errors or horizontal overflow"
+      ],
+      "performance": {
+        "environment": "Linux Chromium software Canvas 2D with raster readback; isolated artwork only, not game FPS",
+        "animatedPeople": 96,
+        "livingMedianMs": {
+          "previous": 14.1,
+          "revised": 15.7
+        },
+        "combinedPeopleAndBodies": [
+          96,
+          96
+        ],
+        "combinedMedianMs": {
+          "previous": 22.8,
+          "revised": 39.4
+        },
+        "limits": "Dense aftermath still costs more in the synthetic software test. Cold cache timings varied. Physical iPhone/Safari and user hardware frame rates remain unverified."
+      }
     }
   },
   "fogDensity": {

@@ -1,6 +1,14 @@
 # CHALK
 
-Version **1.34.0** adds mixed **Random Operations** rooms for up to eight people: Blue soldiers, Red soldiers, independently controlled civilians, and spectators in the same battle. The recent non-grid maps, longer projectile flight, shared polygon terrain collision, and performance diagnostics remain available. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+Version **1.35.0** rebuilds the people and battlefield casualties with original, articulated Chalk artwork: shaped uniforms, layered equipment, readable limbs, individual materials and six permanent fallen poses. CHALK is a standalone Daily Flyer top-down squad game with a four-chapter campaign inspired by the Battle of Mogadishu, 3–4 October 1993, and fifteen explicitly fictional standalone operations. The four-person squad, dialogue, outcomes and generated operations are fictionalized.
+
+## People and aftermath: version 1.35.0
+
+Living soldiers and civilians now share a jointed anatomy with their wounded and fallen counterparts. Shaped shoulders, sleeves, hands, knees and boots replace the old oval torso and thick-line limbs. Military kit includes webbing, pouches, role equipment, cloth shading, smaller shaped helmets and distinct weapon silhouettes. Civilians keep unarmed clothing, individual skin and hair, and separate walking, running and sheltering postures. The Long Reckoning informed the level of anatomy and material detail; Chalk’s geometry and equipment are newly authored.
+
+A living casualty uses a guarded pose and retains the existing aid and sidearm rules. Permanent bodies have six asymmetrical poses, different limb bends and dropped equipment. Skin, clothing, build and headwear retain the original person’s cosmetic identity after actor cleanup or a co-op snapshot; Random Operations preserves it through each recipient’s friendly/hostile projection. Blood uses smaller, muted irregular stains, and the existing blood toggle, treatment wraps and reduced-motion setting remain respected.
+
+Static torso, head, weapon and corpse artwork is cached with explicit memory limits. Movement, aiming, collision radius, damage, visibility and authority remain unchanged. Protocol remains **20**; cosmetic identity is an optional presentation field and older snapshots have a fallback. See [People artwork](docs/people-art.md) for the rendering boundaries and verification. Earlier sections below describe their respective historical versions.
 
 ## Mixed civilian rooms: version 1.34.0
 

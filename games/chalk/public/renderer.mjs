@@ -7,6 +7,8 @@ import { drawCollapsedBuilding, drawStructuralDamage } from './structural-render
 import { drawScenarioMarkers, drawScenarioMinimap, scenarioReplacesObjective } from './scenario-rendering.mjs?v=1.33.1';
 import { flashIntensity } from './hand-grenades.mjs';
 import { personAppearance } from './person-appearance.mjs';
+import { drawLivingPerson } from './human-art.mjs';
+import { drawDownedPerson, drawFallenPerson, fallenPersonKey } from './fallen-person-art.mjs';
 import { GunplayPresentation, GUNPLAY_LIMITS, flashVariation, projectileStreak } from './gunplay-visuals.mjs';
 import { BlastPresentation, BLAST_LIMITS, blastStrength, sampleBlast, breachRubble } from './blast-effects.mjs';
 import { SCOPE_FOCUS, scopeProfile, scopeStatus, opticsBearing, scopeControls, scopeAngleDelta, followScopeAngle, scopeRayTarget } from './specialist-optics.mjs';
@@ -19,8 +21,8 @@ import { TankPresentation, TANK_VISUAL_LIMITS, drawTankModel, drawAPCModel, samp
 import { isScenarioSpectator, isSpectatorOmniscient, resolveSpectatorTarget, spectatorZoomLimits } from './spectator-camera.mjs';
 import { isCivilianObserverView, cleanBattlefield, presentationActor, bleedPresentation } from './combat-presentation.mjs';
 import { civilianObserverSightState } from './scenario-civilian-observer.mjs';
-import { casualtyLimbMissing, canUseDownedSidearm } from './casualties.mjs';
-import { drawCasualtyWound, casualtyVisualKey } from './casualty-rendering.mjs';
+import { canUseDownedSidearm } from './casualties.mjs';
+import { drawCasualtyWound } from './casualty-rendering.mjs';
 
 const TAU = Math.PI * 2;
 const COLORS = {
@@ -189,6 +191,7 @@ export class Renderer {
     this.visibleAllies = [];
     this.actorBuffer = [];
     this.sprites = new Map();
+    this.bodySprites = new Map();
     this.atmosphereCache = null;
     this.sharedSight = new SharedSightLayer();
     this.civilianSight = null;
@@ -678,13 +681,23 @@ export class Renderer {
     if (this.sprites.has(key)) return this.sprites.get(key);
     const sprite = newCanvas(64, 48), ctx = sprite.getContext('2d');
     ctx.translate(32, 24);
-    // A few irregular, dried marks read at phone scale without a glossy pool
-    // or a separate particle simulation. These four small textures are reused.
-    ctx.fillStyle = 'rgba(126,45,38,.9)';
-    ctx.beginPath(); ctx.ellipse(-3, 0, 14, 7, -.25 + variation * .17, 0, TAU); ctx.fill();
-    for (let i = 0; i < 10; i++) {
-      const seed = variation * 31 + i * 7, angle = hash(seed + 4) * TAU, reach = 8 + hash(seed + 9) * 17;
-      circle(ctx, Math.cos(angle) * reach, Math.sin(angle) * reach * .61, 1 + hash(seed + 12) * 2.7, i % 3 ? 'rgba(135,43,36,.9)' : 'rgba(156,53,43,.83)');
+    // Small matte, soil-level stains: broken contours and sparse droplets
+    // avoid a bright circular pool competing with the person's silhouette.
+    ctx.fillStyle = 'rgba(91,43,36,.72)';
+    ctx.beginPath();
+    for (let i = 0; i < 18; i++) {
+      const angle = i / 18 * TAU, reach = 9 + hash(variation * 43 + i * 9 + 2) * 6;
+      const x = -2 + Math.cos(angle) * reach, y = 2 + Math.sin(angle) * reach * .58;
+      if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(64,34,30,.43)';
+    ctx.beginPath(); ctx.ellipse(-1, 3, 8, 3.8, -.3, 0, TAU); ctx.fill();
+    for (let i = 0; i < 7; i++) {
+      const seed = variation * 31 + i * 7, angle = hash(seed + 4) * TAU, reach = 12 + hash(seed + 9) * 13;
+      ctx.fillStyle = i % 3 ? 'rgba(100,43,35,.75)' : 'rgba(74,36,31,.7)';
+      ctx.beginPath(); ctx.ellipse(Math.cos(angle) * reach, Math.sin(angle) * reach * .61,
+        .6 + hash(seed + 12) * 1.5, .45 + hash(seed + 15), angle, 0, TAU); ctx.fill();
     }
     this.sprites.set(key, sprite); return sprite;
   }
@@ -711,51 +724,27 @@ export class Renderer {
     this.sprites.set(key, sprite); return sprite;
   }
 
-  bodySprite(body) {
-    const team = body.team === 'allied' ? 'squad' : ['squad', 'civilian', 'survivor'].includes(body.team) ? body.team : 'enemy';
-    const kit = team === 'squad' ? roleProfile(body).id : ['sniper', 'gunner', 'flanker'].includes(body.kind) ? body.kind : 'rifleman';
-    const pose = Math.abs(Math.trunc(finite(body.pose))) % 3, key = `body:${team}:${kit}:${pose}:${casualtyVisualKey(body)}`;
-    if (this.sprites.has(key)) return this.sprites.get(key);
-    const sprite = newCanvas(64, 48), ctx = sprite.getContext('2d');
-    const civilian = team === 'civilian', uniform = team === 'squad' ? '#788062' : civilian ? '#91889b' : team === 'survivor' ? '#938e6d' : '#866b4f';
-    const gear = team === 'squad' ? '#414b38' : '#514c3b', bend = [-1, 1, .35][pose];
-    ctx.translate(32, 24); ctx.lineCap = 'round';
-    ctx.fillStyle = 'rgba(23,27,21,.38)'; ctx.beginPath(); ctx.ellipse(-1, 3, 24, 10, .1, 0, TAU); ctx.fill();
-    // Relaxed, uneven limbs and a dropped weapon distinguish a true death
-    // from the tidy casualty pose, aid ring and HELP badge of a living soldier.
-    if (!casualtyLimbMissing(body, 'leftLeg')) {
-      line(ctx, -9, -3, -18, -5 - bend * 3, uniform, 5);
-      line(ctx, -18, -5 - bend * 3, -25, -2 - bend * 5, gear, 4);
+  bodySprite(body, rasterScale = 2) {
+    rasterScale = rasterScale > 1 ? 2 : 1;
+    const key = fallenPersonKey(body), cached = this.bodySprites.get(key);
+    if (cached?.[rasterScale]) {
+      // Touch only this person's cached texture; unrelated effects keep their
+      // own cache. Network snapshots carry the same stable appearance key.
+      this.bodySprites.delete(key); this.bodySprites.set(key, cached);
+      return cached[rasterScale];
     }
-    if (!casualtyLimbMissing(body, 'rightLeg')) {
-      line(ctx, -9, 4, -19, 6 + bend * 3, uniform, 5);
-      line(ctx, -19, 6 + bend * 3, -23, 10 + bend * 2, gear, 4);
-    }
-    line(ctx, 4, -5, 1 - bend * 4, -12, uniform, 4);
-    line(ctx, 1 - bend * 4, -12, 8, -15 + bend * 2, civilian ? '#6c5649' : '#8a8464', 3);
-    line(ctx, 4, 5, 10, 11 + bend, uniform, 4);
-    line(ctx, 10, 11 + bend, 17, 9 + bend * 3, civilian ? '#6c5649' : '#8a8464', 3);
-    roundRect(ctx, -12, -6, 22, 12, 4, uniform, 'rgba(37,42,31,.5)');
-    if (!civilian) {
-      roundRect(ctx, -7, -5, kit === 'grenadier' ? 13 : kit === 'flanker' ? 6 : 10, 10, 2, gear);
-      line(ctx, -5, -3, -5, 3, '#9d9673', 1);
-      if (kit === 'medic') {
-        ctx.fillStyle = '#aeb698'; ctx.fillRect(-10, -6, 5, 5);
-        line(ctx, -7.5, -5, -7.5, -2, '#5c6b51', 1); line(ctx, -9, -3.5, -6, -3.5, '#5c6b51', 1);
-      }
-    }
-    circle(ctx, 13, bend, 4.7, civilian ? '#695449' : '#908767', 'rgba(40,43,32,.55)', 1);
-    if (!civilian) {
-      ctx.fillStyle = team === 'squad' ? '#808568' : '#8d7d5d';
-      ctx.beginPath(); ctx.ellipse(14, bend - 1, 4.5, 3.5, -.2, 0, TAU); ctx.fill();
-      if (team !== 'survivor') {
-        const beltFed = kit === 'support' || kit === 'gunner', length = beltFed || kit === 'sniper' ? 26 : kit === 'flanker' ? 18 : 20;
-        line(ctx, -3, 16, -3 + length, 13, '#30382b', beltFed ? 3 : 2);
-        line(ctx, 0, 15.6, 6, 15, '#5e6148', 3.5);
-        if (beltFed) { ctx.fillStyle = '#626546'; ctx.fillRect(4, 16, 5, 3); }
-      }
-    }
-    this.sprites.set(key, sprite); return sprite;
+    const sprite = newCanvas(80 * rasterScale, 64 * rasterScale), ctx = sprite.getContext('2d');
+    ctx.scale(rasterScale, rasterScale); ctx.translate(40, 32);
+    drawFallenPerson(ctx, body, { appearance: personAppearance(body),
+      profile: ['squad', 'allied'].includes(body.team) ? roleProfile(body) : null });
+    // Native-size images avoid repeatedly resampling dense aftermath at
+    // normal zoom; the detail image stays crisp when magnified. Keep both
+    // levels per person so zooming cannot evict the other level. 192 people
+    // cover all 180 generated-battle bodies, at most 18.75 MiB of pixels.
+    const entry = cached || {};
+    entry[rasterScale] = sprite;
+    if (!cached && this.bodySprites.size >= 192) this.bodySprites.delete(this.bodySprites.keys().next().value);
+    this.bodySprites.delete(key); this.bodySprites.set(key, entry); return sprite;
   }
 
   drawBloodstains(ctx, state, view = {}) {
@@ -775,14 +764,17 @@ export class Renderer {
 
   drawBodies(ctx, state, view = {}) {
     if (view.menu) return;
+    const transform = ctx.getTransform?.();
+    const density = transform ? Math.hypot(transform.a, transform.b) : this.camera.zoom * this.dpr;
+    const rasterScale = density > 1.15 ? 2 : 1;
     for (const body of state.bodies || []) {
       if (!body.seen || !Number.isFinite(body.x) || !Number.isFinite(body.y) || !this.inView(body.x, body.y, 40)) continue;
       if (isCivilianObserverView(state) && !renderPointVisible(state, body)) continue;
       const visibility = this.houseVisibility(body, view);
       if (visibility <= .01) continue;
       ctx.save(); ctx.globalAlpha = Math.min(1, visibility); ctx.translate(body.x, body.y); ctx.rotate(finite(body.angle));
-      if (view.bloodEffects !== false) ctx.drawImage(this.bloodSprite(body.pose), -31, -12, 58, 44);
-      ctx.drawImage(this.bodySprite(body), -32, -24);
+      if (view.bloodEffects !== false) ctx.drawImage(this.bloodSprite(body.pose), -24, -8, 46, 34.5);
+      ctx.drawImage(this.bodySprite(body, rasterScale), -40, -32, 80, 64);
       drawCasualtyWound(ctx, body, { bloodEffects: view.bloodEffects !== false, body: true }); ctx.restore();
     }
   }
@@ -1567,125 +1559,26 @@ export class Renderer {
       ctx.beginPath(); ctx.moveTo(0, -radius - 5); ctx.lineTo(radius + 5, 0); ctx.lineTo(0, radius + 5); ctx.lineTo(-radius - 5, 0); ctx.closePath(); ctx.stroke();
     }
     ctx.save(); ctx.rotate(angle);
-    const frightened = civilian && !actor.downed && (['sheltered', 'cowering'].includes(actor.civilianState) || finite(actor.panicked) > 0);
-    if (frightened) ctx.scale(.88, .86);
-    const uniform = appearance.uniform, gear = appearance.gear;
     if (actor.downed) {
-      ctx.fillStyle = 'rgba(21,27,22,.45)'; ctx.beginPath(); ctx.ellipse(4, 5, 17, 9, 0, 0, TAU); ctx.fill();
-      roundRect(ctx, -13, -5, 24, 10, 4, uniform);
-      circle(ctx, 12, 0, 5, appearance.headwear === 'helmet' ? uniform : appearance.skin);
-      if (!casualtyLimbMissing(actor, 'leftLeg')) line(ctx, -13, -3, -20, -6, gear, 4);
-      if (!casualtyLimbMissing(actor, 'rightLeg')) line(ctx, -13, 3, -19, 8, gear, 4);
+      drawDownedPerson(ctx, actor, { appearance, profile, time,
+        reducedMotion: view.reducedMotion || view.menu, bloodEffects: view.bloodEffects !== false });
       drawCasualtyWound(ctx, actor, { bloodEffects: view.bloodEffects !== false });
       if (canUseDownedSidearm(actor)) {
-        // A conscious casualty may raise one compact sidearm. This is physical
-        // equipment: hiding the UI never hides the pistol or its real shot.
+        // A conscious casualty may raise one compact sidearm. This remains
+        // physical equipment in clean civilian/spectator viewing too.
         const kick = this.gunplay.kick(actor.id, time, view.reducedMotion || view.menu) * .35;
         ctx.save(); ctx.translate(-kick, 0);
-        line(ctx, 3, -4, 11, -5, uniform, 3);
-        circle(ctx, 11, -5, 1.7, appearance.skin);
         line(ctx, 10, -6, 19, -6, '#25342b', 2.5);
         line(ctx, 12, -5, 10.5, -1.5, '#3c4435', 2.3);
         line(ctx, 14, -6.5, 18, -6.5, '#979a7e', .7);
         ctx.restore();
       }
     } else {
-      ctx.fillStyle = view.touch ? 'rgba(17,22,18,.56)' : 'rgba(21,27,22,.4)'; ctx.beginPath(); ctx.ellipse(5, 6, 12, 9, -.2, 0, TAU); ctx.fill();
-      const walk = actor.moving || Math.hypot(actor.vx || 0, actor.vy || 0) > 3;
-      const braced = actor.kind === 'gunner' && actor.braced || (ally && actor.role === 'support' && !walk && actor.tactic === 'contact'), cowering = frightened && !walk;
-      const animationTime = view.reducedMotion ? 0 : time;
-      const stride = !view.reducedMotion && walk && !braced ? Math.sin(animationTime * (frightened ? 20 : 16) + appearance.phase) * 3.1 : 0;
-      const breath = !walk && !view.reducedMotion ? Math.sin(animationTime * 2.8 + appearance.phase) * .28 : 0;
-      line(ctx, -5, -4, (braced ? -14 : cowering ? -7 : -10) + stride, braced ? -8 : cowering ? -8 : -5, '#494b36', 4);
-      line(ctx, -5, 4, (braced ? -14 : cowering ? -7 : -10) - stride, braced ? 8 : cowering ? 8 : 5, '#494b36', 4);
-      // Separate boots, shoulder seams and worn cloth keep the silhouettes
-      // legible at normal zoom; the simulation still uses the same radius.
-      line(ctx, -10 + stride, -5, -12 + stride, -5.5, '#30382d', 3.3);
-      line(ctx, -10 - stride, 5, -12 - stride, 5.5, '#30382d', 3.3);
-      ctx.translate(breath, 0);
-      ctx.fillStyle = uniform; ctx.beginPath(); ctx.ellipse(-1, 0, 8, 10 * appearance.width, 0, 0, TAU); ctx.fill();
-      if (view.touch) { ctx.strokeStyle = 'rgba(24,31,24,.8)'; ctx.lineWidth = 1.2; ctx.stroke(); }
-      line(ctx, -4, -8, 2, -8, '#c2b697', .8); line(ctx, -4, 8, 2, 8, '#625e49', .8);
-      if (appearance.pack) roundRect(ctx, -11, -5.5, 6, 11, 1.7, gear, '#3f4938');
-      if (!civilian) {
-        ctx.fillStyle = gear; ctx.fillRect(-6, -6, actor.kind === 'flanker' ? 4 : 7, 12);
-        if (actor.kind === 'gunner') { ctx.fillStyle = '#6c6a4c'; ctx.fillRect(-10, -7, 4, 6); ctx.fillRect(-10, 2, 4, 6); }
-        if (profile?.id === 'grenadier') { ctx.fillStyle = '#596445'; ctx.fillRect(-11, -8, 7, 16); line(ctx, -9, -6, -9, 5, '#aaa37a', 2); }
-        if (profile?.id === 'heavy') { roundRect(ctx, -7, -9, 12, 18, 2, '#59614d', '#9da485'); line(ctx, -4, -7, 3, -7, '#303b31', 1.8); line(ctx, -4, 7, 3, 7, '#303b31', 1.8); }
-        if (profile?.id === 'sniper') { line(ctx, -11, -8, -4, -9, '#a2aa8a', 2); line(ctx, -11, 8, -4, 9, '#727f60', 2); }
-        if (profile?.id === 'anti_tank') {
-          line(ctx, -15, -12, -15, 11, '#303c31', 6);
-          line(ctx, -15, -9, -15, 8, '#899074', 2.4);
-          line(ctx, -19, -9, -11, -9, '#525f49', 2);
-        }
-        ctx.fillStyle = '#b4ad83'; ctx.fillRect(-5, -5, 2, 3); ctx.fillRect(-5, 2, 2, 3);
-        line(ctx, -5, -7, 5, 5, '#3f4635', 1.1);
-        if (ally && (isSquadCommander(actor) || alliedPatrol && actor.role === 'leader')) {
-          ctx.fillStyle = '#384734'; ctx.fillRect(-7, -8, 3, 5); line(ctx, -7, -8, -12, -14, '#28392c', .9);
-        }
-      }
-      if (!civilian && !survivor) {
-        const reloading = finite(actor.reloadTimer) > 0;
-        const kick = reloading ? 0 : this.gunplay.kick(actor.id, time, view.reducedMotion || view.menu);
-        ctx.save(); ctx.translate(-kick, 0); ctx.rotate(-kick * .009);
-        const reloadReach = reloading ? 5 + (!view.reducedMotion ? Math.sin(time * 7 + appearance.phase) * 1.5 : 0) : 11;
-        line(ctx, 2, -6, 10, -3, uniform, 4); line(ctx, 2, 6, reloadReach, 3, uniform, 4);
-        circle(ctx, 10, -3, 1.8, appearance.skin); circle(ctx, reloadReach, 3, 1.8, appearance.skin);
-        if (profile?.id === 'grenadier' && actor.observing) {
-          // Slung launcher and raised binoculars, rather than a second HUD panel.
-          line(ctx, 0, 8, 18, 8, '#29392e', 3);
-          ctx.fillStyle = '#25362c'; ctx.fillRect(8, -6, 8, 4); ctx.fillRect(8, 2, 8, 4);
-          line(ctx, 11, -2, 11, 2, '#8d9d83', 2);
-        } else {
-          const beltFed = profile?.weapon === 'support' || actor.kind === 'gunner';
-          const sniper = profile?.id === 'sniper' || actor.kind === 'sniper';
-          const barrel = beltFed ? 30 : sniper ? 34 : actor.kind === 'flanker' ? 21 : 24;
-          line(ctx, 4, 2, barrel, 2, '#202d25', beltFed ? 3.8 : 3);
-          ctx.fillStyle = '#48513c'; ctx.fillRect(10, 0, 5, 5);
-          if (beltFed) {
-            ctx.fillStyle = '#6f7550'; ctx.fillRect(10, 4, 8, 6);
-            const spread = actor.kind === 'gunner' ? 2 + clamp(finite(actor.braceProgress), 0, 1) * 4 : 5;
-            line(ctx, 24, 2, 27, 2 - spread, '#293a2d', 1.5); line(ctx, 24, 2, 27, 2 + spread, '#293a2d', 1.5);
-          } else if (profile?.id === 'grenadier') line(ctx, 10, 6, 22, 6, '#556047', 4);
-          else if (sniper) { ctx.fillStyle = '#657359'; ctx.fillRect(12, -1, 10, 3); circle(ctx, 22, .5, 1.5, '#a0b8a6'); }
-          if (view.touch) line(ctx, 15, 1, barrel - 1, 1, '#8b9078', .7);
-        }
-        ctx.restore();
-      } else if (frightened) {
-        // Bent shoulders and empty hands close to the head distinguish a
-        // person seeking cover without adding another tactical label.
-        line(ctx, -1, -7, 6, -6, uniform, 3.5); line(ctx, 6, -6, 7, -2, '#806957', 2.4);
-        line(ctx, -1, 7, 6, 6, uniform, 3.5); line(ctx, 6, 6, 7, 2, '#806957', 2.4);
-      } else {
-        line(ctx, 0, -7, 8, -8, uniform, 3.5); line(ctx, 0, 7, 8, 8, uniform, 3.5);
-      }
-      circle(ctx, 3.5, 0, 4.8, appearance.skin);
-      if (appearance.headwear === 'helmet') {
-        circle(ctx, 1, 0, 6.2, uniform, gear, 1.2);
-        line(ctx, 0, -3, 6, -3, '#c0b997', 1.1); circle(ctx, -2, 1, 2, '#747b59');
-        line(ctx, -1, 4, 5, 4, '#4b523e', .8);
-      } else if (appearance.headwear === 'wrap') {
-        circle(ctx, 1.5, 0, 5.6, '#b7ad91', gear, .7);
-        line(ctx, -2, -3, 5, -2, '#84785c', 1); line(ctx, -2, 3, 4, 3, '#d0c5a5', .8);
-      } else {
-        circle(ctx, 1, 0, 4.6, appearance.headwear === 'cap' ? gear : appearance.hair);
-        if (appearance.headwear === 'cap') line(ctx, 4, -3, 7, 3, gear, 2.3);
-      }
-      if (profile?.hasNightVision) {
-        const raised = !actor.nightVision;
-        line(ctx, raised ? 2 : 7, -4, raised ? 2 : 7, 4, '#2b3d2d', 2);
-        circle(ctx, raised ? 2 : 8, -3, 1.7, raised ? '#5d7154' : '#a4c393', '#2b3d2d', .7);
-        circle(ctx, raised ? 2 : 8, 3, 1.7, raised ? '#5d7154' : '#a4c393', '#2b3d2d', .7);
-      }
-      if (profile?.id === 'medic' || actor.kind === 'medic') {
-        ctx.fillStyle = '#d6ddbd'; ctx.fillRect(-7, -9, 6, 6);
-        line(ctx, -4, -8, -4, -4, '#66765b', 1.2); line(ctx, -6, -6, -2, -6, '#66765b', 1.2);
-      } else if (profile?.id === 'leader') {
-        line(ctx, -4, -7, -1, -9, '#d4d2a6', 1); line(ctx, -1, -9, 2, -7, '#d4d2a6', 1);
-      }
+      drawLivingPerson(ctx, actor, { appearance, profile, time,
+        kick: this.gunplay.kick(actor.id, time, view.reducedMotion || view.menu),
+        reducedMotion: view.reducedMotion || view.menu, touch: !!view.touch, menu: !!view.menu });
       if (actor.team === 'enemy' && actor.kind === 'sniper' && actor.aimCharge > .1 && !view.menu) {
-        // Called only for a currently sighted actor: the glint cannot reveal a
-        // gunman through masonry or smoke, including stale network snapshots.
+        // This actor has already passed the renderer's current-sight check.
         const charge = clamp(actor.aimCharge, 0, 1), size = 2.5 + charge * 2;
         ctx.save(); ctx.globalAlpha = .35 + charge * .6;
         circle(ctx, 17, -1, size * .55, '#f0d4a0');

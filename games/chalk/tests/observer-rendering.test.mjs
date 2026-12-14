@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Renderer, houseRevealed, renderMinimap } from '../public/renderer.mjs';
+import { downedPersonPose } from '../public/fallen-person-art.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} differs from ${expected}`);
 
@@ -163,15 +164,25 @@ test('clean civilian viewing retains flash blindness and physical smoke, with no
 test('an amputated leg changes only the authoritative casualty silhouette while blood can be disabled', () => {
   const { renderer, state, soldier, calls } = fixture();
   soldier.downed = true;
-  const leg = call => call.name === 'lineTo' && call.args[0] === -20 && call.args[1] === -6;
+  const pose = downedPersonPose(soldier), styles = [];
+  let fillStyle;
+  Object.defineProperty(renderer.ctx, 'fillStyle', { configurable: true,
+    get: () => fillStyle, set: value => { fillStyle = value; styles.push(value); } });
+  const calfAt = point => call => ['lineTo','moveTo'].includes(call.name) && Math.hypot(call.args[0]-point[0],call.args[1]-point[1]) < 3.5;
+  const bootAt = point => call => call.name === 'translate' && call.args[0] === point[0] && call.args[1] === point[1];
+  const leg = calfAt(pose.leftLeg.at(-1)), healthyLeg = calfAt(pose.rightLeg.at(-1));
   renderer.drawActor(renderer.ctx, soldier, state, 1, { cleanView: true, bloodEffects: false });
   assert.ok(calls.some(leg));
+  assert.ok(calls.some(healthyLeg));
   calls.length = 0;
   soldier.injury = { region: 'leftLeg', amputated: true, severity: 'critical' };
   const before = structuredClone(soldier);
   renderer.drawActor(renderer.ctx, soldier, state, 1, { cleanView: true, bloodEffects: false });
-  assert.equal(calls.some(leg), false);
-  assert.ok(calls.some(call => call.name === 'lineTo' && call.args[0] === -19 && call.args[1] === 8), 'uninjured leg remains');
+  assert.equal(calls.some(leg), false, 'authoritative missing lower leg is absent');
+  assert.equal(calls.some(bootAt(pose.leftLeg.at(-1))), false, 'the absent leg has no disconnected boot');
+  assert.ok(calls.some(healthyLeg), 'uninjured lower leg and foot remain');
+  assert.ok(calls.some(bootAt(pose.rightLeg.at(-1))), 'the healthy foot retains its boot');
+  assert.equal(styles.includes('#542c28'), false, 'turning blood off removes the wound mark without restoring the limb');
   assert.deepEqual(soldier, before);
   assert.equal(calls.filter(call => call.name === 'fillText').length, 0);
 });
