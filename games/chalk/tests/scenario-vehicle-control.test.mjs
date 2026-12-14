@@ -6,6 +6,7 @@ import { initializeTankDamage } from '../public/tank-damage.mjs';
 import { updateScenarioVehicles } from '../public/scenario-vehicle-control.mjs';
 import { updateScenarioPerception } from '../public/scenario-awareness.mjs';
 import { initializeVehicleLogistics, updateVehicleLogistics } from '../public/vehicle-logistics.mjs';
+import { vehiclePoseClear } from '../public/armored-vehicles.mjs';
 
 function arena({ difficulty = 'basic', stations = ['driver'], humans = [1], profileId = 'blue-medium' } = {}) {
   const v = { id: 100, profileId, faction: 'blue', team: 'ally', x: 500, y: 500, angle: 0, turretAngle: 0,
@@ -153,6 +154,26 @@ test('AI can engage gear from neutral and turn a perpendicular hull onto its roa
   run(g, 15);
   assert.ok(g.v.x > 530, 'the AI starts the engine, engages first gear, turns and advances');
   assert.ok(Math.abs(g.v.angle) < .3);
+});
+
+test('AI passes the former stopping band, turns at an intersection, and stays stopped at its destination', () => {
+  const g = arena({ stations: ['driver', 'gunner'], humans: [] });
+  g.v.x = 1100;
+  const goal = { x: 1200, y: 800 };
+  g.hooks.goal = () => goal;
+  let maximumTurn = 0, crossedIntersection = false;
+  run(g, 35, {}, () => {
+    maximumTurn = Math.max(maximumTurn, Math.abs(g.v.angle));
+    crossedIntersection ||= g.v.y > 550;
+    assert.ok(vehiclePoseClear(g.s, g.v, g.v), 'turning hull stays on legal ground');
+  });
+  assert.ok(crossedIntersection, 'driver consumes the intersection waypoint and follows the next road');
+  assert.ok(maximumTurn > 1, 'driver makes the perpendicular road turn');
+  assert.ok(Math.hypot(g.v.x - goal.x, g.v.y - goal.y) < 15, 'driver reaches the final arrival radius');
+  assert.equal(g.v.speed, 0, 'final route completion applies the brake');
+  const stopped = { x: g.v.x, y: g.v.y, angle: g.v.angle };
+  run(g, 3);
+  assert.deepEqual({ x: g.v.x, y: g.v.y, angle: g.v.angle }, stopped, 'completed route does not restart or drift');
 });
 
 test('engine sounds use bounded periodic events and discrete operation IDs', () => {

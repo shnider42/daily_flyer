@@ -1,6 +1,6 @@
 {
   "name": "dfe-chalk",
-  "version": "1.35.0",
+  "version": "1.35.1",
   "private": true,
   "type": "module",
   "description": "CHALK \u2014 squad campaign, generated operations and private eight-person rooms with combatants, civilians and spectators.",

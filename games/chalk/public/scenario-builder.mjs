@@ -79,7 +79,7 @@ export class ScenarioBuilder {
       ${toggle('suppression','Suppression','Incoming fire affects a soldier’s fighting ability.')}
       </div></fieldset>
       <fieldset><legend>Armor & equipment</legend><div class="scenario-grid">
-      ${toggle('vehicles','Vehicles','Armored vehicles can be crewed and destroyed.')}
+      ${toggle('vehicles','Vehicles','Armored vehicles can be crewed and destroyed. Forces without human soldiers use computer crews.')}
       ${select('vehicleType','Vehicle type',{mixed:'Mixed armor',tank:'Tanks',apc:'APCs'})}
       ${select('vehicleClass','Armor class',{mixed:'Varied force',recon:'Recon',light:'Light tank',medium:'Medium tank',heavy:'Heavy tank',apc:'Armored personnel carrier'},'Each side has a different chassis for every class. A mixed force draws from the available roster.')}
       ${select('vehicleDifficulty','Vehicle controls',VEHICLE_DIFFICULTY_LABELS,'Crew complexity is separate from the strength of the enemy.')}

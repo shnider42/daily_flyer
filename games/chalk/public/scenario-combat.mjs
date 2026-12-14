@@ -115,7 +115,7 @@ function vehicle(s,faction,point,index){
 }
 function spawnList(raw,team){return Array.isArray(raw)?raw.filter(p=>p.faction===team||p.team===team):raw?.[team]||[];}
 
-export function createScenarioGame({config={},seed}={}){
+export function createScenarioGame({config={},seed,humanCombatantFactions}={}){
   const generated=generateScenario(config,seed),c=generated.config||normalizeScenarioConfig(config),world=generated.world;
   if(!Array.isArray(world.walls))prepareBuildingInteriors(world);
   world.destructionOptions={enabled:c.destruction,collapse:c.buildingCollapse,durability:c.buildingDurability};
@@ -135,10 +135,16 @@ export function createScenarioGame({config={},seed}={}){
     for(let n=0;n<squads*3;n++){const base=s.spawns[faction][n%4],p=safePoint(s,generated.fieldSquadSpawns?.[faction]?.[n]||{x:base.x+(faction==='blue'?70:-70),y:base.y+(n%3-1)*48});s.allies.push(actor(s,faction,n,p,['rifleman','support','medic'][n%3],true));}
     if(c.vehicles)for(const [index,p] of spawnList(generated.vehicleSpawns,faction).slice(0,c.vehicleCount).entries())s.vehicles.push(vehicle(s,faction,p,index));
   }
-  // Armor has real, damageable crew. Reserve the first vehicle at a human
-  // assembly point; computer forces and support vehicles get existing actors.
+  // Only the room authority supplies participant factions; this is deliberately
+  // outside the shareable scenario config. An explicit empty list means that
+  // everyone is a civilian/spectator. Omission retains solo/direct-call pickup
+  // defaults. Crew are created once here, never replenished after a death or
+  // connection change during the operation.
+  const playableFactions=c.playMode==='spectate'?[]:c.playMode==='versus'?SCENARIO_TEAMS:[c.team];
+  const pickupFactions=new Set(Array.isArray(humanCombatantFactions)?
+    humanCombatantFactions.filter(faction=>playableFactions.includes(faction)):playableFactions);
   for(const v of s.vehicles){
-    const reservedForHumans=c.playMode!=='spectate'&&v.fleetIndex===0&&(c.playMode==='versus'||v.faction===c.team);
+    const reservedForHumans=v.fleetIndex===0&&pickupFactions.has(v.faction);
     if(reservedForHumans){v.holdPosition=true;continue;}
     for(const [index,seat] of ['driver','gunner'].entries()){
       const crew=actor(s,v.faction,s.allies.length,{x:v.x,y:v.y},'rifleman',true,{squadId:`${v.faction}:crew:${v.id}`,squadIndex:10+v.fleetIndex,squadSlot:index});

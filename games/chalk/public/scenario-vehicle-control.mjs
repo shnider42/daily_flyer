@@ -67,8 +67,10 @@ function aiDrive(s, v, c, hooks, serviceGoal = null) {
   const steer = clamp(delta * 2, -1, 1), brakingDistance = v.speed * v.speed / (2 * getVehicleProfile(v).brake);
   // Stop before a road corner, then pivot. The full hull remains collision checked.
   const needsTurn = Math.abs(delta) > .2;
+  // Arrival is handled by consuming the waypoint above. Braking outside that
+  // radius strands a stopped hull just short of the point it needs to consume.
   return { throttle: needsTurn ? 0 : clamp((gap - 10) / Math.max(45, brakingDistance + 15), 0, 1),
-    steer, brake: needsTurn && Math.abs(v.speed) > 3 || gap < 17 };
+    steer, brake: needsTurn && Math.abs(v.speed) > 3 };
 }
 function aiService(s, v, c, driver) {
   if (v.operation.serviceDepotId) { c.servicing = true; return { hold: true, goal: null }; }
