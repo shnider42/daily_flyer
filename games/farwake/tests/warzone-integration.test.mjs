@@ -135,12 +135,16 @@ test('ceasefire does not clear a neutral attacker or restore suspended service',
   assert.equal(game.warzoneAction({ action: 'ceasefire' }).ok, false); assert.deepEqual(game.state.warzone.hostileFactions, ['freewake']);
 });
 
-test('nearby fleets fighting each other do not falsely lock a neutral captain out of their airlock', () => {
+test('walking the occupied deck stays available during nearby fleet fighting and direct pursuit', () => {
   const game = visit('neutral-airlock'), nearby = game.system.enemies.find(ship => ship.warzonePicket);
   Object.assign(nearby, { x: game.state.ship.x + 160, y: game.state.ship.y, active: true, warzoneTargetKind: 'fleet', targetVesselId: null });
   ok(game.enterCabin()); ok(game.exitCabin());
   Object.assign(nearby, { warzoneTargetKind: 'player', targetVesselId: game.state.ship.id });
-  assert.equal(game.enterCabin().code, 'combat');
+  const ship = game.state.ship, pose = { x: ship.x, y: ship.y, vx: ship.vx, vy: ship.vy, angle: ship.angle };
+  ok(game.enterCabin());assert.equal(game.state.ship, ship);assert.equal(game.state.interior.location.vesselId, ship.id);
+  assert.deepEqual({ x: ship.x, y: ship.y, vx: ship.vx, vy: ship.vy, angle: ship.angle }, pose);
+  assert.equal(nearby.active, true);assert.equal(nearby.targetVesselId, ship.id);assert.equal(game.state.mode, 'person');
+  ok(game.quickHelm());assert.equal(game.state.ship, ship);assert.equal(game.state.mode, 'ship');
 });
 
 test('warzone save normalization bounds counters and refuses forged allegiance or completed reward replay', () => {

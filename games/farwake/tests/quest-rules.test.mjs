@@ -26,7 +26,7 @@ const contactTarget=id=>{const c=questContact(id);return{...c,entityId:`quest:${
 function accept(game,id){const q=questThread(id);go(game,contactTarget(q.offeredBy));return ok(game.threadAction({threadId:id,action:'accept',entityId:`quest:${q.offeredBy}`}));}
 function fireAt(game,enemy,count){
  Object.assign(game.state.ship,{x:enemy.x-155,y:enemy.y,angle:0,vx:0,vy:0,energy:game.state.ship.maxEnergy});
- for(let i=0;i<count;i++){game._shotTimer=0;ok(game.fireWeapons());game._updateBullets(.25,[game]);}
+ for(let i=0;i<count;i++){game._shotTimer=0;(game.state.ship.gunneryCooldowns||={}).fore=0;ok(game.fireWeapons());game._updateBullets(.25,[game]);}
 }
 function progress(game,id,choices={}){
  const def=questThread(id),record=game.state.narrative.quests[id],step=def.stages[record.stage];
@@ -215,12 +215,12 @@ test('a boarded bounty hull keeps a durable wreck record without inheriting its 
  // scout remains too small to board; the warrant can still be negotiated.
  Object.assign(enemy,enemyHullProfile('hauler'));
  Object.assign(owned.ship,{x:enemy.x-155,y:enemy.y,angle:0,vx:0,vy:0,energy:owned.ship.maxEnergy});
- for(let shot=0;shot<3;shot++){source._shotTimer=0;ok(source.fireWeapons(captain.id));room.coordinator._updateBullets(.25,[source]);}assert.equal(enemy.disabled,true);
+ for(let shot=0;shot<3;shot++){source._shotTimer=0;(source.state.ship.gunneryCooldowns||={}).fore=0;ok(source.fireWeapons(captain.id));room.coordinator._updateBullets(.25,[source]);}assert.equal(enemy.disabled,true);
  owned.ship.x=enemy.x-100;ok(await realm.command(captain,'boardEnemy',{id:enemy.id}));const prize=realm.vessels.get(enemy.canonicalVesselId),prizeActor=realm._actor(prize);assert.ok(prize);
  assert.equal(source.narrativeBerths(),1);assert.equal(prizeActor.narrativeBerths(),0,'the borrowed actor state must not place the private fare aboard the prize');prizeActor.recordPassengerDamage(5);assert.equal(captain.game.state.narrative.passenger.damageTaken,0);
  ok(await realm.command(captain,'returnToOwnShip'));const primary=realm._actor(owned),targetActor=realm._actor(prize),credits=captain.game.state.credits,pickups=room.runtime.pickups.length;
  Object.assign(owned.ship,{x:prize.ship.x-155,y:prize.ship.y,angle:0,vx:0,vy:0,energy:owned.ship.maxEnergy});
- for(let shot=0;shot<12&&!prize.destroyed;shot++){primary._shotTimer=0;ok(primary.fireWeapons(captain.id));room.coordinator._updateBullets(.25,[primary,targetActor]);}
+ for(let shot=0;shot<12&&!prize.destroyed;shot++){primary._shotTimer=0;(primary.state.ship.gunneryCooldowns||={}).fore=0;ok(primary.fireWeapons(captain.id));room.coordinator._updateBullets(.25,[primary,targetActor]);}
  assert.equal(prize.destroyed,true);assert.equal(room.record.defeated.filter(id=>id===enemy.id).length,1);assert.equal(room.record.enemyHealth[enemy.id],undefined);assert.equal(captain.game.state.credits,credits);assert.equal(room.runtime.pickups.length,pickups);
  realm._destroyVessel(prize);assert.equal(room.record.defeated.filter(id=>id===enemy.id).length,1);
  const restored=new Realm({id:realm.id,snapshot:realm.document(),persistence}),returned=restored.captains.get(captain.id);ok(restored.attach(returned,{close(){}}));assert.equal(restored.vessels.get(prize.id).destroyed,true);assert.ok(!restored._room('hearth').runtime.enemies.some(e=>e.id===enemy.id));

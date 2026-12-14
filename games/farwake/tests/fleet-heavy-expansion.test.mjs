@@ -85,7 +85,7 @@ test('Judicator batteries have immutable physical mounts inside their wedge and 
   assert.equal(shot.ownerId,'crew-gunner');assert.equal(shot.vesselId,game.state.ship.id);near(shot.damage,hull.stats.damage*.38);
  }
  near(game.state.ship.energy,before-22);near(game._shotTimer,.75);assert.equal(game.drainEvents().filter(event=>event.type==='shot').length,1);
- assert.equal(game.fireWeapons().code,'cooldown');game._shotTimer=0;game.state.ship.energy=21;assert.equal(game.fireWeapons().code,'energy');
+ assert.equal(game.fireWeapons().code,'cooldown');game._shotTimer=0;(game.state.ship.gunneryCooldowns||={}).fore=0;game.state.ship.energy=21;assert.equal(game.fireWeapons().code,'energy');
 });
 
 test('a hostile line destroyer uses the same physical battery origins instead of floating guns beside its bow',()=>{

@@ -215,8 +215,8 @@ export function getPerspectiveAction(game,{shared=false,connected=true,fleet=[],
   result=action('Port services','openPortServices','Find work, buy passenger passage, or visit the shipwright.');
  }else if(state.mode==='ship'){
   result=action('Walk deck','enterCabin','Leave the helm and walk inside this ship. Its momentum continues.');
+  // The occupied hull remains exposed while its helmsman walks the deck.
   if(dead(state.ship))result=blocked(result,'This hull is no longer intact.');
-  else if(!shared&&game.system?.enemies?.some(enemy=>enemy.hp>0&&enemy.active&&(!enemy.warzone||enemy.warzoneTargetKind==='player'&&enemy.targetVesselId===state.ship.id)&&distance(enemy,state.ship)<600))result=blocked(result,'Clear the immediate attack before leaving the helm.');
  }else if(interior?.kind==='site'||state.exploration&&!state.exploration.outdoor){
   const exit=surface?.entities?.find(entity=>entity.type==='siteExit'&&!entity.hidden);
   result=action('Exit site','exitSite','Return through this place’s entrance to the surface.',exit?.id||`${state.locationId}:exit`);

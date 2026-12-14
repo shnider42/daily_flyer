@@ -32,7 +32,7 @@ export function screeningGuidePrompt(game){
 
 /** Nearby entries are supplied by the same proximity/visibility rule as E/Use. */
 export function createCrewCommsUI({getGame,getNetwork=()=>null,getAwareness=()=>null,getContacts=()=>[],dialog,invoke,acceptResult,
- openCrew,openOnline,openRecentMessages,onChange=()=>{}}){
+ openCrew,openOnline,openRecentMessages,openDuty=null,onChange=()=>{}}){
  let revision=0,pending=false,view=null,signature='';
  const element=(tag,className='',value='')=>{const node=document.createElement(tag);node.className=className;node.textContent=text(value);return node;};
  const append=(parent,tag,className,value)=>{const node=element(tag,className,value);parent.append(node);return node;};
@@ -55,6 +55,7 @@ export function createCrewCommsUI({getGame,getNetwork=()=>null,getAwareness=()=>
   if(status)row(root,{id:'custody',label:status.identity,detail:status.compact,action:openCustody});
   const screening=screeningPresentation(game);if(screening)row(root,{id:'sol-screening',label:screening.identity,detail:screening.compact,action:openScreening});
   const crew=game?.livingCrew||[],names=crew.slice(0,2).map(member=>member.name).filter(Boolean).join(', ');
+  if(openDuty&&game?.crewDutyStatus?.())row(root,{id:'crew-duty',label:'Crew stations & orders',detail:'Relief pilot, NPC guns and damage control',action:openDuty});
   row(root,{id:'manifest',label:'Crew manifest',detail:crew.length?`${crew.length} living crewmate${crew.length===1?'':'s'}${names?' · '+names:''}${crew.length>2?' +'+(crew.length-2):''}`:'Crew, berths, health and hiring',action:openCrew});
   row(root,{id:'shared-crew',label:network?'Shared crew & boarding':'Play together',detail:network?.connected?awareness?.detail||'Captains, invitations and ship permissions':network?'Reconnecting to your galaxy':'Create or join a shared galaxy',action:openOnline});
   if(contacts.length){append(root,'h3','comms-section-title','Within reach');for(const contact of contacts)row(root,{id:'contact:'+contact.id,label:contact.label||'Open channel',detail:contact.detail,action:()=>{

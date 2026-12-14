@@ -107,7 +107,7 @@ test('player ship fire is protected by default and becomes bilateral only after 
   target.ship.x = 130; realm._cabin(one, source); assert.equal(realm._command(one, 'declareHostility', { vesselId: target.id }).ok, false);
   one.game.state.mode = 'ship'; one.game.state.interior = null; source.helmOwner = one.id; one.crewRole = 'helm';
   assert.equal(realm._command(one, 'declareHostility', { vesselId: target.id }).ok, true); assert.equal(realm._shipsHostile(target, source), true);
-  room.runtime.bullets = []; target.ship.shield = 0; shooter._shotTimer = 0; shooter.fireWeapons(one.id); tick(realm, 10); assert.ok(target.ship.hull < target.ship.maxHull);
+  room.runtime.bullets = []; target.ship.shield = 0; shooter._shotTimer = 0; (shooter.state.ship.gunneryCooldowns ||= {}).fore = 0; shooter.fireWeapons(one.id); tick(realm, 10); assert.ok(target.ship.hull < target.ship.maxHull);
   assert.equal(realm._canHostileBoard(one, target), false, 'A healthy hull still rejects a hostile boarder.');
 });
 
@@ -116,7 +116,7 @@ test('both unattended source and boarded target remain vulnerable to actual thir
   const enemy = enemyFixture(room, source); realm._command(boarder, 'boardEnemy', { id: enemy.id }); const target = realm.vessels.get(boarder.aboard);
   source.ship.shield = 0; assert.equal(realm._command(raider, 'declareHostility', { vesselId: source.id }).ok, true);
   const gun = realm._actor(third); gun.fireWeapons(raider.id); tick(realm, 10); assert.ok(source.ship.hull < source.ship.maxHull); assert.equal(boarder.aboard, target.id);
-  Object.assign(third.ship, { x: target.ship.x + 160, y: target.ship.y, angle: Math.PI }); gun._shotTimer = 0; const before = target.ship.hull; gun.fireWeapons(raider.id); tick(realm, 10);
+  Object.assign(third.ship, { x: target.ship.x + 160, y: target.ship.y, angle: Math.PI }); gun._shotTimer = 0; (gun.state.ship.gunneryCooldowns ||= {}).fore = 0; const before = target.ship.hull; gun.fireWeapons(raider.id); tick(realm, 10);
   assert.ok(target.ship.hull < before); assert.equal(source.dockedAt, null); assert.equal(target.dockedAt, null);
 });
 
