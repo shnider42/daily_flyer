@@ -407,6 +407,7 @@ const packs = {
     "fortnight": "Last two weeks",
     "custom": "Choose a date",
     "startDate": "Catch up since",
+    "sinceDate": "Since",
     "season": "Season",
     "hide": "Hide scores",
     "depth": "Knowledge",
@@ -540,6 +541,7 @@ const packs = {
     "fortnight": "Ostatnie dwa tygodnie",
     "custom": "Wybierz datę",
     "startDate": "Nadrób od",
+    "sinceDate": "Od",
     "season": "Sezon",
     "hide": "Ukryj wyniki",
     "depth": "Znajomość gry",
@@ -823,6 +825,7 @@ function periodStart() {
   return value < start ? start : value > D.as_of ? D.as_of : value;
 }
 function periodLabel() {
+  if (state.period === 'custom') return t('sinceDate') + ' ' + date(periodStart());
   return t(({7:'week',14:'fortnight',30:'month',season:'season',custom:'custom'})[state.period]);
 }
 function navigationState(nextLocale) {

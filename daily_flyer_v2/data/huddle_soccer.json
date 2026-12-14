@@ -1620,7 +1620,7 @@
       "safe_title": "Os próximos compromissos do Arsenal",
       "summary": "O Arsenal recebe o Manchester United em 20 de dezembro, às 13h30 de Brasília.",
       "context": "Depois, visita o Crystal Palace no dia 27 e o Fulham no dia 30.",
-      "detail": "São partidas da Premier League. Os horários publicados são 16h e 16h30 de Brasília; podem mudar.",
+      "detail": "O jogo fora contra o Crystal Palace está marcado para 27 de dezembro, às 16h de Brasília; a visita ao Fulham, para 30 de dezembro, às 16h30. São partidas da Premier League e os horários podem mudar.",
       "teams": [
         "ARS"
       ],
@@ -1634,14 +1634,14 @@
           "safe_title": "Arsenal’s upcoming league fixtures",
           "summary": "Arsenal host Manchester United on 20 December at 16:30 GMT.",
           "context": "Away games at Crystal Palace on 27 December and Fulham on 30 December follow.",
-          "detail": "The published kick-offs are 19:00 and 19:30 GMT. These Premier League fixtures remain subject to change."
+          "detail": "The away match at Crystal Palace is scheduled for 27 December at 19:00 GMT, followed by Fulham away on 30 December at 19:30 GMT. These Premier League fixtures remain subject to change."
         },
         "pl-PL": {
           "title": "United, Palace i Fulham w terminarzu Arsenalu",
           "safe_title": "Najbliższe ligowe mecze Arsenalu",
           "summary": "Arsenal podejmie Manchester United 20 grudnia o 17:30 czasu polskiego.",
           "context": "Następnie zagra na wyjeździe z Crystal Palace 27 grudnia i Fulham 30 grudnia.",
-          "detail": "Zaplanowane godziny to 20:00 i 20:30 czasu polskiego. Terminy Premier League mogą się zmienić."
+          "detail": "Wyjazdowy mecz z Crystal Palace zaplanowano na 27 grudnia o 20:00 czasu polskiego, a spotkanie na wyjeździe z Fulham na 30 grudnia o 20:30. Terminy Premier League mogą się zmienić."
         }
       },
       "secondary_source": "https://help.arsenal.com/support/solutions/articles/101000594163-fixture-and-event-timings-for-local-residents"
@@ -2204,62 +2204,6 @@
   ],
   "sources": [
     {
-      "label": "Resultados oficiais do Manchester City",
-      "url": "https://www.mancity.com/results",
-      "labels": {
-        "en-US": "Official Manchester City results",
-        "pl-PL": "Oficjalne wyniki Manchesteru City"
-      }
-    },
-    {
-      "label": "Próximos jogos do Manchester City",
-      "url": "https://www.mancity.com/fixtures/mens",
-      "labels": {
-        "en-US": "Manchester City fixtures",
-        "pl-PL": "Terminarz Manchesteru City"
-      }
-    },
-    {
-      "label": "Classificação da Premier League publicada pelo Manchester City — 24/11/2026",
-      "url": "https://www.mancity.com/tables/mens",
-      "labels": {
-        "en-US": "Premier League table published by Manchester City — November 24, 2026",
-        "pl-PL": "Tabela Premier League opublikowana przez Manchester City — 24 listopada 2026"
-      }
-    },
-    {
-      "label": "Classificação da Champions League publicada pelo Manchester City — 26/11/2026",
-      "url": "https://www.mancity.com/tables/mens",
-      "labels": {
-        "en-US": "Champions League table published by Manchester City — November 26, 2026",
-        "pl-PL": "Tabela Ligi Mistrzów opublikowana przez Manchester City — 26 listopada 2026"
-      }
-    },
-    {
-      "label": "Premier League: horários revisados de novembro",
-      "url": "https://www.premierleague.com/en/news/4725574/fixture-amendments-for-premier-league-matches-in-november",
-      "labels": {
-        "en-US": "Premier League: November fixture amendments",
-        "pl-PL": "Premier League: zmiany listopadowego terminarza"
-      }
-    },
-    {
-      "label": "Premier League: formato e pontuação",
-      "url": "https://www.premierleague.com/en/news/58905",
-      "labels": {
-        "en-US": "Premier League: format and points",
-        "pl-PL": "Premier League: format i punktacja"
-      }
-    },
-    {
-      "label": "IFAB: regras oficiais do futebol",
-      "url": "https://www.theifab.com/laws/latest/",
-      "labels": {
-        "en-US": "IFAB: official Laws of the Game",
-        "pl-PL": "IFAB: oficjalne przepisy gry"
-      }
-    },
-    {
       "label": "Manchester City: resultados — conferidos em 14/12/2026",
       "url": "https://www.mancity.com/results/mens",
       "checked_at": "2026-12-14",
@@ -2284,6 +2228,30 @@
       "labels": {
         "en-US": "Premier League and Champions League tables — December 14, 2026",
         "pl-PL": "Tabele Premier League i Ligi Mistrzów — 14 grudnia 2026"
+      }
+    },
+    {
+      "label": "Premier League: horários revisados de novembro",
+      "url": "https://www.premierleague.com/en/news/4725574/fixture-amendments-for-premier-league-matches-in-november",
+      "labels": {
+        "en-US": "Premier League: November fixture amendments",
+        "pl-PL": "Premier League: zmiany listopadowego terminarza"
+      }
+    },
+    {
+      "label": "Premier League: formato e pontuação",
+      "url": "https://www.premierleague.com/en/news/58905",
+      "labels": {
+        "en-US": "Premier League: format and points",
+        "pl-PL": "Premier League: format i punktacja"
+      }
+    },
+    {
+      "label": "IFAB: regras oficiais do futebol",
+      "url": "https://www.theifab.com/laws/latest/",
+      "labels": {
+        "en-US": "IFAB: official Laws of the Game",
+        "pl-PL": "IFAB: oficjalne przepisy gry"
       }
     },
     {

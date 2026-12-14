@@ -78,6 +78,7 @@ test('edition catch-up intersects club, date range and available translation', (
   C.state.period = 'custom';
   C.state.since = '2026-12-14';
   assert.deepEqual(ids(), []);
+  assert.equal(C.periodLabel(), 'Since 2026-12-14');
 });
 
 test('edition knowledge setting changes the amount and presentation of context', () => {
