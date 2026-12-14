@@ -36,7 +36,7 @@ function act(game, id, action = 'advance', extra = {}) {
 function reachStep(game, id) { const step = stepFor(game, id); reach(game, earthStageTarget(game, step, record(game, id))); game.syncNarrativeWorld(); return step; }
 function disable(game, enemy) {
   Object.assign(game.state.ship, { x: enemy.x - 150, y: enemy.y, angle: 0, vx: 0, vy: 0 });
-  for (let i = 0; i < 25 && enemy.hp > 0 && !enemy.disabled; i++) { game._shotTimer = 0; game.state.ship.energy = game.state.ship.maxEnergy; ok(game.fireWeapons()); game._updateBullets(.25, [game]); }
+  for (let i = 0; i < 25 && enemy.hp > 0 && !enemy.disabled; i++) { game._shotTimer = 0; (game.state.ship.gunneryCooldowns ||= {}).fore = 0; game.state.ship.energy = game.state.ship.maxEnergy; ok(game.fireWeapons()); game._updateBullets(.25, [game]); }
   assert.ok(enemy.disabled || enemy.hp <= 0);
 }
 function defend(game, id) {

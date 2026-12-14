@@ -14,13 +14,13 @@ import { stepMilitaryPassage, militaryPassageStatus, settleMilitaryPassage } fro
 import { shipRecoveryContext } from './ship-recovery.mjs';
 import { initializeNavyOperation, stepNavyOperation, performNavyOrder, navyOperationAssist, navyOperationAllowsContacts, navyOperationFireAccess, navyOperationStatus, retireNavyOperation } from './navy-operations.mjs';
 import { initializeNavyCrew, stepNavyCrew } from './navy-crew.mjs';
+import { planShipFlight } from './ship-tactics.mjs';
 
 const clone=value=>JSON.parse(JSON.stringify(value));
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const hash=value=>{let result=2166136261;for(const char of String(value))result=Math.imul(result^char.charCodeAt(0),16777619);return result>>>0;};
-const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const inventoryFields=['cargo','upgrades','crew','formerCrew','memorial','boardingHistory','boarding'];
 const active=game=>game.state.npcContract?.active===true?game.state.npcContract:null;
 const ok=data=>({ok:true,...data});
@@ -548,30 +548,26 @@ export function stepNpcContract(game,delta,input={}){
 /** Ordinary flight inputs: heading and velocity always retain their inertia. */
 export function npcContractPilot(game){
  const contract=active(game);if(!contract||game.state.ship.id!==contract.vesselId)return null;
- const ship=game.state.ship,still={thrust:0,turn:0,strafe:0,brake:1,flightAssist:true,fire:false,mine:false};
- if(contract.phase==='working'&&contract.dockedAt||['boarding','docked','failed'].includes(contract.phase))return still;
- let target=contract.phase==='returning'?contract.dockPoint:contract.workPoint,desiredHeading,stopDistance=navy(contract)&&contract.phase==='returning'?0:12;
- if(navy(contract)&&contract.phase==='returning'&&contract.navy.route?.remote&&contract.navy.route.reached&&!contract.navy.route.returned&&game.state.systemId!==contract.origin.systemId)target=contract.navy.route.remoteGate;
- if(contract.phase==='working'){
+ const ship=game.state.ship,naval=!!navy(contract);
+ let mode='travel',destination=contract.phase==='returning'?{...contract.dockPoint,bodyId:contract.origin.bodyId}:contract.workPoint,arrivalRadius=naval&&contract.phase==='returning'?0:12,contacts=[];
+ if(naval&&contract.phase==='returning'&&contract.navy.route?.remote&&contract.navy.route.reached&&!contract.navy.route.returned&&game.state.systemId!==contract.origin.systemId)destination=contract.navy.route.remoteGate;
+ if(contract.phase==='working'&&contract.dockedAt||['boarding','docked','failed'].includes(contract.phase))mode='hold';
+ else if(contract.phase==='working'){
   const complication=contract.assignment?.complication,attack=modern(contract)?complication.type==='attack'&&complication.started&&!complication.resolved:contract.roleId==='gunner'&&contract.incidentStarted;
-  const enemy=navy(contract)?contract.navy.targetIds.map(id=>navyTarget(game,id)).filter(enemy=>enemy&&enemy.hp>0&&!enemy.disabled&&!enemy.capturedBy&&!enemy.promotedVesselId).sort((a,b)=>distance(a,ship)-distance(b,ship))[0]:!contract.aborted&&!contract.work.done&&attack&&targetEnemy(game,contract);
-  if(!enemy||enemy.crewContractId!==contract.id||enemy.professionJobId!==contract.id||enemy.disabled||enemy.hp<=0||enemy.capturedBy||enemy.promotedVesselId){
-   if(navy(contract)&&contract.navy.escort?.hull>0){target=contract.navy.escort;stopDistance=320;}
-   else return still;
-  }else{
-  // Keep the employee's real target inside both the gun and auto-aim envelope.
-  // Normal flight also recovers an older save whose target has drifted away;
-  // the captain never teleports the contact or fires on the employee's behalf.
-   target=enemy;stopDistance=Math.min(430,Math.max(120,finite(ship.range,700)*.65));
-  }
+  const ids=new Set(naval?contract.navy.targetIds:!contract.aborted&&!contract.work.done&&attack?[contract.work.enemyId]:[]);
+  // Only the physically present, identified work contacts are pilot targets.
+  // A saved spawn record or another operation's enemy is not live perception.
+  contacts=game.system.enemies.filter(enemy=>ids.has(enemy.id)&&enemy.crewContractId===contract.id&&enemy.professionJobId===contract.id&&enemy.hp>0&&!enemy.disabled&&!enemy.capturedBy&&!enemy.promotedVesselId&&!enemy.canonicalVesselId);
+  if(contacts.length)mode='engage';
+  else if(naval&&contract.navy.escort?.hull>0){destination=contract.navy.escort;arrivalRadius=320;}
+  else mode='hold';
  }
- const dx=target.x-ship.x,dy=target.y-ship.y,range=Math.hypot(dx,dy),speed=Math.hypot(ship.vx,ship.vy);
- desiredHeading=Math.atan2(dy,dx);
- const error=angleDelta(desiredHeading,ship.angle),desiredSpeed=Math.min(145,Math.max(0,(range-stopDistance)*.75));
- const direction=range?{x:dx/range,y:dy/range}:{x:0,y:0};
- const forwardSpeed=ship.vx*direction.x+ship.vy*direction.y;
- const brake=range<stopDistance+20||speed>desiredSpeed+10||Math.abs(error)>1.15?1:0;
- return{thrust:!brake&&Math.abs(error)<.6&&forwardSpeed<desiredSpeed?clamp((desiredSpeed-forwardSpeed)/60,.12,1):0,turn:clamp(error*2.5-finite(ship.angularVelocity)*1.1,-1,1),strafe:0,brake,boost:false,flightAssist:true,fire:false,mine:false};
+ const humanBattery=game._activeCrewContext?.humanBatteryIds?.[0]||(game.state.stationView==='gunnery'?game.state.person.gunneryBatteryId||'fore':null);
+ const batteryId=!naval||contract.navy.training?'fore':humanBattery||undefined;
+ const ships=[...(game.system.enemies||[]),...(game.system.traffic||[]),...(game.system.parkedShips||[])].filter(other=>other.id!==ship.id&&distance(other,ship)<1800).sort((a,b)=>distance(a,ship)-distance(b,ship)).slice(0,64);
+ const plan=planShipFlight(ship,{mode,destination,contacts,obstacles:game.system.bodies,ships,memory:contract.pilotMemory,time:game.state.stats.time,arrivalRadius,maxSpeed:145,batteryId,preferredRange:Math.min(430,Math.max(120,finite(ship.range,700)*.65))});
+ contract.pilotMemory=plan.memory;contract.pilotIntent=plan.intent;
+ return plan.input;
 }
 
 function workerAccess(game,contract,worker,playerId,station){

@@ -40,3 +40,7 @@ body.touch-layout.touch-landscape.person-mode.combat-active:not(.welcome-active)
 /* A holding deck offers movement and nearby use, without weapon controls. */
 body.touch-layout.custody-detained:not(.welcome-active) #fireButton[data-custody-use="true"]{display:flex!important;bottom:var(--fw-flight-aim-bottom);background:#21403ded;border-color:#90bca4;color:#e7f0da}
 @media(max-width:350px){body.touch-layout #controlDeck{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}}
+
+/* Crew duty stays readable while the selected standing order is disabled. */
+.crew-duty .comms-status p{white-space:pre-line}
+.crew-duty .comms-row[aria-pressed="true"]{opacity:1;border-color:var(--accent,#9ecac6);background:rgba(108,170,163,.13)}

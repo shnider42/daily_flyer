@@ -58,7 +58,7 @@ export function gunneryStatus(game,{worker=game,ship=game.state.ship}={}){
  const battery=batteries[selected.index],{arcCenter,arcHalfAngle,cooldownRemaining}=battery;
  const targetIds=contract?.navy?.targetIds||[contract?.work?.enemyId].filter(Boolean);
  return{assigned,available,active,reason,vesselId,shipName:ship?.name||contract?.shipName||'Assigned ship',
-  npcPilot,pilotLabel:npcPilot?'NPC pilot':'Crew helm / coasting',selectedBatteryId:battery.id,batteryName:battery.name,direction:battery.direction,batteryIndex:battery.index,batteryCount:batteries.length,batteries,
+  npcPilot,pilotLabel:npcPilot?'NPC pilot':ship.crewWatch?.npcHelm?ship.crewWatch.pilot:'Crew helm / coasting',selectedBatteryId:battery.id,batteryName:battery.name,direction:battery.direction,batteryIndex:battery.index,batteryCount:batteries.length,batteries,
   station:{...point,role:'weapons',entityId:`${location?.id||state.locationId||`ship:${vesselId}`}:station:security`},
   aimAngle:clampGunneryAim(person.gunneryAimAngle,arcCenter,arcHalfAngle),arcCenter,arcHalfAngle,origin:battery.origin,
   range:battery.range,cooldown:battery.cooldown,cooldownRemaining,energy:finite(ship?.energy),energyCost:battery.energyCost,
@@ -86,7 +86,7 @@ export const GunneryRules={
   const status=this.gunneryStatus();if(!status.available)return this._fail(status.reason,'gunnery');
   this.state.stationView='gunnery';this.state.person.gunneryBatteryId=status.selectedBatteryId;this.state.person.gunneryAimAngle=status.arcCenter;
   Object.assign(this.state.person,{moving:false,vx:0,vy:0,weaponDrawn:false,aimTargetId:null});
-  const text=`${status.batteryName} selected. ${status.batteryCount>1?'Choose 1–4 or a battery button to cover another direction. ':''}${status.npcPilot?'The NPC captain keeps the helm.':'The ship stays under its existing helm control or coasts.'}`;
+  const text=`${status.batteryName} selected. ${status.batteryCount>1?'Choose 1–4 or a battery button to cover another direction. ':''}${status.npcPilot?'The NPC captain keeps the helm.':this.state.ship.crewWatch?.npcHelm?'Your relief pilot keeps the helm.':'The crew follows your standing orders; an empty helm needs a navigator.'}`;
   this._event('gunnery-view',{active:true,vesselId:status.vesselId,batteryId:status.selectedBatteryId,text});
   return this._ok({text,gunnery:this.gunneryStatus()});
  },

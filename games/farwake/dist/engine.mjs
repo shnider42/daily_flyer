@@ -36,6 +36,7 @@ import { CROSSWIND_SYSTEM_ID, CROSSWIND_ARRIVAL } from './warzone-content.mjs';
 import { installWarzoneSpace, stepWarzoneSpace, captureWarzoneSpace, notifyWarzoneDestroyed, recordWarzoneAggression as recordFleetAggression } from './warzone-space.mjs';
 import { WarzoneRules } from './warzone-rules.mjs';
 import { GunneryRules, clampGunneryAim, applyGunneryAim } from './gunnery.mjs';
+import { ActiveCrewRules } from './active-crew.mjs';
 import { getGunneryBattery, batteryCooldown, advanceGunneryCooldowns } from './gunnery-batteries.mjs';
 import { navyDutyAccess } from './navy-duty.mjs';
 import { normalizeCharacter, normalizeAppearance, characterModifiers } from './character.mjs';
@@ -245,6 +246,7 @@ export class Game {
     this.initializeNpcContracts();
     this.initializeVoyageMemory();
     this.initializeGunnery();
+    this.initializeActiveCrew();
     this.state.ship.powerPriority=powerProfile(this.state.ship).mode;
     this.state.ship.powerRerouteRemaining=clamp(finite(this.state.ship.powerRerouteRemaining),0,2);
     if(this.state.pendingEncounter&&!pendingSourceAvailable(this,this.state.pendingEncounter))this.state.pendingEncounter=null;
@@ -665,6 +667,8 @@ export class Game {
     advanceGunneryCooldowns(this.state.ship,dt);
     this.stepNpcContract(dt,input);
     const sh=this.state.ship;
+    const crewContext=options.crewContext||{humanPrimaryFire:this.state.mode==='ship'&&!!input.fire};
+    this.stepActiveCrewDuty(dt,crewContext);
     sh.powerRerouteRemaining=Math.max(0,Math.min(2,finite(sh.powerRerouteRemaining))-dt);
     if(this.hasActiveVessel&&!sh.impoundedBy){this.stepInteriorDamage(dt);this.stepRescueOccupants(dt);}
     this.system.miningBeams ||= {};delete this.system.miningBeams[this.playerId];
@@ -676,7 +680,7 @@ export class Game {
     const operate=this.hasActiveVessel&&!sh.impoundedBy&&(this.state.mode==='ship'||['ship','eva'].includes(this.state.interior?.kind));
     if(!operate){this.state.cosmicWarning=null;sh.energy=Math.min(sh.maxEnergy,sh.energy+dt*14);this._checkChapters();return;}
     const pilotConscious=this._damageHumans!==undefined||this.state.person.health>0&&!this.state.person.down;
-    const helmInput=this.npcContractPilot()||(pilotConscious&&(this.state.mode==='ship'||options.operateShip)?input:{});
+    const helmInput=this.npcContractPilot()||this.activeCrewPilotInput()||(pilotConscious&&(this.state.mode==='ship'||options.operateShip)?input:{});
     const flight=normaliseFlightInput(helmInput),boosting=flight.boost&&flight.thrust>0&&sh.energy>8;
     const oldX=sh.x,oldY=sh.y;
     Object.assign(sh,advanceShip(sh,dt,flight,{worldRadius:this.system.radius}));
@@ -691,6 +695,7 @@ export class Game {
     if(!this._hitTimer)sh.shield=Math.min(sh.maxShield,sh.shield+getHullSystems(sh.classId).shieldRecharge*powerProfile(sh).shieldRate*dt);
     if(helmInput.fire)this.fireWeapons();
     else if(!this._sharedWorld&&this.state.stationView==='gunnery'&&!this.state.npcContract?.active&&input.fire)this.fireWeapons(this.playerId,applyGunneryAim(this,this,input));
+    if(!this._sharedWorld)this.stepActiveCrewWeapons(dt,crewContext);
     if(helmInput.mine)this._mine(dt);
     this._checkChapters();
   }
@@ -757,7 +762,8 @@ export class Game {
     if(this.state.mode!=='ship'&&this.state.interior?.kind!=='ship')return this._fail('Ship weapons require a vessel in space.', 'mode');
     const battery=fireControl?.manual?getGunneryBattery(this.state.ship,fireControl.batteryId||'fore'):null;
     if(fireControl?.manual&&!battery)return this._fail('This vessel does not have that gun battery.','battery');
-    if(battery?batteryCooldown(this.state.ship,battery.id)>0:this._shotTimer>0)return this._fail('The pulse emitter is cycling.', 'cooldown');
+    const cooldown=battery?batteryCooldown(this.state.ship,battery.id):this.state.ship.gunneryCooldowns?batteryCooldown(this.state.ship,'fore'):this._shotTimer;
+    if(cooldown>0)return this._fail('The pulse emitter is cycling.', 'cooldown');
     if(!(this.state.ship.damage>0&&this.state.ship.range>0))return this._fail('This hull has no operational guns.','no-guns');
     if(this.state.ship.energy<(battery?.energyCost??getHullSystems(this.state.ship.classId).pulseEnergy))return this._fail('The pulse emitter needs reactor charge.', 'energy');
     this._fire(shooterId,fireControl);return this._ok();
@@ -851,7 +857,7 @@ export class Game {
       bullets.push(bullet);this.system.bullets.push(bullet);
     }
     sh.energy-=battery?.energyCost??system.pulseEnergy;this._shotTimer=Math.max(this._shotTimer||0,battery?.cooldown??system.pulseCooldown/powerProfile(sh).gunRate);
-    if(battery){sh.gunneryCooldowns||={};sh.gunneryCooldowns[battery.id]=battery.cooldown;}
+    sh.gunneryCooldowns||={};sh.gunneryCooldowns[battery?.id||'fore']=battery?.cooldown??system.pulseCooldown/powerProfile(sh).gunRate;
     const fleetClock=this.system.warzone?.clock,previous=sh.lastShot;
     const liveMuzzles=Number.isFinite(fleetClock)&&previous?.clock==='warzone'&&previous.systemId===this.state.systemId&&Number.isFinite(previous.at)&&previous.at<=fleetClock&&previous.until>fleetClock&&Array.isArray(previous.muzzles)
       ?previous.muzzles.slice(-8).filter(muzzle=>Number.isFinite(muzzle.x)&&Number.isFinite(muzzle.y)&&Number.isFinite(muzzle.angle)&&muzzle.until>fleetClock&&muzzle.until<=fleetClock+.18).map(muzzle=>({...muzzle})):[];
@@ -1555,7 +1561,6 @@ export class Game {
     const vesselAccess=this.ownShipAccess();if(!vesselAccess.ok)return vesselAccess;
     if (this.state.mode !== 'ship') return this._fail('Take the helm before entering the cabin.', 'mode');
     if (this.state.pendingEncounter) return this._fail('Resolve the open transmission first.', 'encounter');
-    if (this.system.enemies.some(e => e.active && (!e.warzone||e.warzoneTargetKind==='player'&&e.targetVesselId===this.state.ship.id) && distance(e, this.state.ship) < 600)) return this._fail('You need to clear immediate danger before leaving the helm.', 'combat');
     return this._enterInterior(this._cabinLocation(), 'ship');
   }
   exitCabin() { return this.dockedPortInfo()?this.disembark():this.state.interior?.kind === 'ship' ? this._leaveInterior() : this._fail('You are not in your cabin.', 'mode'); }
@@ -1748,7 +1753,7 @@ export class Game {
     });
     if(kind==='assault')enemy.deck ||= {shipClass,enemies:freshEnemies(),cleared:false,rewardClaimed:false,occupation:null,shotSerial:0};
     const enemies=kind==='assault'?enemy.deck.enemies:freshEnemies();
-    const allies=this.livingCrew.map((crew,i)=>({id:`${id}:crew:${crew.id}`,crewId:crew.id,name:crew.name,species:normalizeSpecies(crew.species),role:crew.role,...layout.crewSpawns[i%layout.crewSpawns.length],health:crew.health,maxHealth:crew.maxHealth,team:'friendly',color:crew.color,facing:'left',damage:CREW_ROLES[crew.role]?.damage||8,cooldown:.8+i*.15,speed:crew.role==='security'?64:50,status:'active'}));
+    const allies=this.livingCrew.map((crew,i)=>({id:`${id}:crew:${crew.id}`,crewId:crew.id,name:crew.name,species:normalizeSpecies(crew.species),role:crew.role,...(kind==='defense'&&Number.isFinite(crew.x)&&Number.isFinite(crew.y)&&isCabinWalkable(layout,crew.x,crew.y,6)?{x:crew.x,y:crew.y}:layout.crewSpawns[i%layout.crewSpawns.length]),health:crew.health,maxHealth:crew.maxHealth,team:'friendly',color:crew.color,facing:'left',damage:CREW_ROLES[crew.role]?.damage||8,cooldown:.8+i*.15,speed:crew.role==='security'?64:50,status:'active'}));
     const leaderId=this._boardingLeaderId||this.playerId,originVesselId=this.netVesselId||this.state.ship.id;
     enemy.boardingTargetId=leaderId;enemy.boardingOriginId=originVesselId;enemy.boardingCharge=0;
     if(kind==='assault')enemy.occupation=enemy.deck.occupation={boarderId:leaderId,controllerId:enemy.deck.occupation?.controllerId||enemy.capturedBy||null,contested:!enemy.deck.cleared};
@@ -2032,6 +2037,10 @@ export class Game {
 
   _finishBoarding(phase) {
     const boarding=this.state.boarding;if(boarding?.phase!=='active')return;
+    if(boarding.kind==='defense'){
+      for(const actor of boarding.allies||[]){const crew=this.state.crew.find(member=>member.id===actor.crewId);if(crew&&Number.isFinite(actor.x)&&Number.isFinite(actor.y))Object.assign(crew,{x:actor.x,y:actor.y,moving:false});}
+      this._damageCrewPositions=this.state.crew.filter(member=>member.health>0&&Number.isFinite(member.x)&&Number.isFinite(member.y)).map(member=>({crewId:member.id,x:member.x,y:member.y}));
+    }
     boarding.phase=phase;boarding.endedAt=this.state.stats.time;this.state.person.weaponDrawn=false;for(const human of this._boardingHumans||[])human.state.person.weaponDrawn=false;
     this.syncRescueCombat();
     this.state.boardingHistory.push({id:boarding.id,kind:boarding.kind,phase,vesselId:boarding.vesselId,originVesselId:boarding.originVesselId,systemId:this.state.systemId,time:this.state.stats.time,casualties:boarding.allies.filter(a=>a.health<=0).map(a=>a.crewId)});
@@ -2427,6 +2436,6 @@ export class Game {
 }
 
 Object.assign(Game.prototype, ExpeditionRules, NarrativeRules, ProfessionRules, MilitaryCareerRules, RescueRules, ShipRecoveryRules, InteriorDamageRules, LivelihoodRules, NpcContractRules, OpeningMissionRules, PersonalGearRules);
-Object.assign(Game.prototype,GunneryRules,GamblingRules,FieldWorkRules,PersonalFireRules);
+Object.assign(Game.prototype,GunneryRules,GamblingRules,FieldWorkRules,PersonalFireRules,ActiveCrewRules);
 Object.assign(Game.prototype,MilitaryRecoveryRules,WarzoneRules,MedicalRecoveryRules,VoyageMemoryRules,SolCustodyRules,SolScreeningRules);
 export default Game;

@@ -28,7 +28,7 @@ function toCurrent(game){const step=current(game);go(game,earthStageTarget(game,
 function act(game,action='advance',extra={}){const step=current(game);return game.threadAction({threadId:id,action,entityId:step.at.entityId,...extra});}
 function disable(game,enemy){
  Object.assign(game.state.ship,{x:enemy.x-155,y:enemy.y,angle:0,vx:0,vy:0,energy:game.state.ship.maxEnergy});
- for(let i=0;i<20&&enemy.hp>0&&!enemy.disabled;i++){game._shotTimer=0;game.state.ship.energy=game.state.ship.maxEnergy;ok(game.fireWeapons());game._updateBullets(.25,[game]);}
+ for(let i=0;i<20&&enemy.hp>0&&!enemy.disabled;i++){game._shotTimer=0;(game.state.ship.gunneryCooldowns||={}).fore=0;game.state.ship.energy=game.state.ship.maxEnergy;ok(game.fireWeapons());game._updateBullets(.25,[game]);}
  assert.ok(enemy.disabled||enemy.hp<=0,enemy.name);
 }
 function winDefense(game){
@@ -160,7 +160,7 @@ test('normalization bounds mission state and discards invented survivors and inv
 test('losing an escort carrier allocates fresh wave identities after repickup and reconnect',()=>{
  let game=fresh('earth-escort-replay');setStep(game,'sable-rescue');toCurrent(game);ok(act(game));toCurrent(game);ok(act(game,'beginDefense'));
  const first=game.system.enemies.find(enemy=>enemy.earthCampaign),oldId=first.id;disable(game,first);
- for(let i=0;i<12&&first.hp>0;i++){game._shotTimer=0;game.state.ship.energy=game.state.ship.maxEnergy;ok(game.fireWeapons());game._updateBullets(.25,[game]);}
+ for(let i=0;i<12&&first.hp>0;i++){game._shotTimer=0;(game.state.ship.gunneryCooldowns||={}).fore=0;game.state.ship.energy=game.state.ship.maxEnergy;ok(game.fireWeapons());game._updateBullets(.25,[game]);}
  assert.ok(game._record().defeated.includes(oldId));ok({ok:game.earthCarrierLost(game.state.ship.id).affected});
  game=Game.fromSave(game.save());assert.equal(current(game).id,'sable-rescue');toCurrent(game);ok(act(game));toCurrent(game);ok(act(game,'beginDefense'));
  const freshTarget=game.system.enemies.find(enemy=>enemy.earthCampaign);assert.ok(freshTarget);assert.notEqual(freshTarget.id,oldId);assert.equal(freshTarget.hp,freshTarget.maxHp);assert.equal(game.earthCampaignStatus().neutralized,0);

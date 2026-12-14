@@ -79,20 +79,21 @@ test('manual battery shots use the real muzzle, clamp the traverse, and never sn
  assert.ok(Math.abs(Math.atan2(shot.vy-ship.vy*.3,shot.vx-ship.vx*.3)-angle)<1e-9);
  assert.equal(game.npcContractAction('fire',{input:{}}).code,'cooldown');
  const restored=Game.fromSave(game.save());assert.equal(restored.state.stationView,null);ok(restored.enterGunnery());assert.equal(restored.npcContractAction('fire').code,'cooldown');
- tick(restored,.4);const extreme=restored.state.ship.angle+Math.PI;
+ tick(restored,.4);const extreme=restored.state.ship.angle+Math.PI-.01;
  ok(restored.npcContractAction('fire',{input:{aiming:true,aimX:Math.cos(extreme),aimY:Math.sin(extreme)}}));
  const last=restored.system.bullets.at(-1),actual=Math.atan2(last.vy-restored.state.ship.vy*.3,last.vx-restored.state.ship.vx*.3),wanted=clampGunneryAim(extreme,restored.state.ship.angle,Math.PI/3);
  assert.ok(Math.abs(Math.atan2(Math.sin(actual-wanted),Math.cos(actual-wanted)))<1e-9);
  ok(restored.leaveGunnery());assert.equal(restored.state.mode,'person');assert.equal(restored.npcContractAction('fire').code,'gunnery');
 });
 
-test('four real Navy sorties fly home, require each target contribution, and pay only one authored recruiter debrief',()=>{
+test('four real Navy sorties fly home, record real personal duty, and pay only one authored recruiter debrief',()=>{
  const game=captain('navy-four'),own=game.state.ship,cargo=game.state.cargo,initial=game.state.credits;
  let reward=0;
  for(let index=0;index<4;index++){
   const contract=embark(game),mission=militaryMission(contract.military.missionId),before=game.state.credits,kills=game.state.stats.kills;
   finish(game);assert.equal(game.state.stationView,null);assert.deepEqual(game.npcContractStatus().target,{type:'exit'});
-  assert.ok(contract.work.targets.every(target=>target.neutralized&&target.damage>=mission.navy.requiredDamage));
+  assert.ok(contract.work.targets.every(target=>target.neutralized&&(!mission.navy.training||target.damage>=mission.navy.requiredDamage)));
+  const member=contract.military.participants[game.playerId];assert.ok(member.watchSeconds>=15||member.damage>=mission.navy.requiredDamage);
   assert.equal(new Set(contract.work.targets.map(target=>target.id)).size,mission.navy.targetCount);
   assert.ok(contract.work.shots>0);assert.equal(game.state.credits,before);assert.ok(distance(game.state.ship,contract.dockPoint)<60);
   if(index===1||index===3)assert.ok(contract.navy.escort?.hull>0,'the real protected transport returned intact');

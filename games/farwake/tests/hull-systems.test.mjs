@@ -82,7 +82,7 @@ test('paired mounts launch two attributed hits but count as one trigger use',()=
  near(bullets.reduce((sum,b)=>sum+b.damage,0),game.state.ship.damage*1.2);near(game.state.ship.energy,energy-5);
  assert.equal(game.drainEvents().filter(e=>e.type==='shot').length,1);assert.equal(game.fireWeapons().code,'cooldown');
  game._updateBullets(.2,[game]);near(enemy.hp,200-game.state.ship.damage*1.2);
- game._shotTimer=0;game.state.ship.energy=4;assert.equal(game.fireWeapons().code,'energy');
+ game._shotTimer=0;(game.state.ship.gunneryCooldowns||={}).fore=0;game.state.ship.energy=4;assert.equal(game.fireWeapons().code,'energy');
 });
 
 test('hostile escorts use the same paired mount geometry and damage fraction',()=>{

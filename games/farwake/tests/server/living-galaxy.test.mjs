@@ -47,7 +47,7 @@ async function finishClinic(realm,captain,job){
 function fire(realm,captain,enemy,count=1){
  const vessel=realm.vessels.get(captain.ownedVesselId),actor=realm._actor(vessel),room=realm._room(vessel.systemId);
  Object.assign(vessel.ship,{x:enemy.x-155,y:enemy.y,angle:0,vx:0,vy:0,energy:vessel.ship.maxEnergy});
- for(let index=0;index<count;index++){actor._shotTimer=0;ok(actor.fireWeapons(captain.id));room.coordinator._updateBullets(.25,[actor]);}
+ for(let index=0;index<count;index++){actor._shotTimer=0;(actor.state.ship.gunneryCooldowns||={}).fore=0;ok(actor.fireWeapons(captain.id));room.coordinator._updateBullets(.25,[actor]);}
 }
 async function bountyReady(realm,captain){
  await land(realm,captain,'kettle');await acceptStory(realm,captain,'paper_bounty','orin-dax');await land(realm,captain,'morrow');walk(realm,captain,'morrow:site:orchard-pump');ok(await realm.command(captain,'enterSite',{siteId:'orchard-pump'}));

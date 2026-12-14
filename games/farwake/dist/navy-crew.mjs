@@ -1,6 +1,7 @@
 /** The service ship's company belongs to the hull, not to a player's hired crew. */
 import { cabinLayout, isCabinWalkable } from './interior-layouts.mjs';
 import { normalizeSpecies } from './species.mjs';
+import { moveCrewMember } from './crew-damage-control.mjs';
 
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -127,8 +128,20 @@ export function stepNavyCrew(game,contract,delta){
  for(const member of crew){
   if(!member.serviceCrew||!live(member))continue;
   const definition=NAVY_SHIP_COMPANY.find(value=>value.id===member.serviceId),trip=plan.get(member.serviceId);if(!definition||!trip)continue;
-  if(combat){member.moving=false;continue;}
+  if(combat||member.down||member.incapacitated||['incapacitated','unconscious','captured','missing','released','reserve','ashore'].includes(member.status)){member.moving=false;continue;}
   const watch=member.serviceWatch,old={x:member.x,y:member.y};member.moving=false;
+  // Station work and emergency duties own their physical movement. Remember
+  // the interruption so their next routine tick cannot snap back to a patrol.
+  if(member.damageControlJob||member.crewDuty?.active){watch.interrupted=true;continue;}
+  if(watch.interrupted){watch.interrupted=false;watch.returning=true;watch.distance=0;watch.direction=1;watch.hold=8;}
+  if(watch.returning){
+   const arrived=moveCrewMember(member,game.state.ship,trip.home,dt,{range:.01,speed:22+hash(member.id)%9});
+   member.activity=arrived?definition.activity:`Returning to ${definition.department.toLowerCase()} watch`;
+   member.life={activity:member.moving?'walking':'working',label:member.activity,item:definition.item,carrying:member.moving?definition.item:null};
+   member.greeting=contextGreeting(definition,contract,member);
+   if(arrived)delete watch.returning;
+   continue;
+  }
   if(member.serviceId!=='pilot'&&trip.length>0){
    if(watch.hold>0)watch.hold=Math.max(0,watch.hold-dt);
    else{
@@ -165,6 +178,7 @@ export function syncNavyCrewSurface(surface,crew){
 export function sampleNavyCrewConversation(surface,contract,person,{lastKey=null}={}){
  if(!navy(contract)||surface?.vesselId!==contract.vesselId||!person||person.health<=0)return null;
  if(contract.navy.spawned&&contract.work?.targets?.some(target=>!target.neutralized))return null;
+ if((surface.entities||[]).some(entity=>entity.life?.duty==='damage-control'))return null;
  const window=Math.floor(finite(contract.clock)/30),key=`${contract.id}:${window}`;
  if(key===lastKey||finite(contract.clock)%30<3)return null;
  const layout=layoutFor(contract.classId||'leviathan'),audible=entity=>{const length=distance(entity,person),steps=Math.ceil(length/8);for(let step=1;step<steps;step++)if(!isCabinWalkable(layout,person.x+(entity.x-person.x)*step/steps,person.y+(entity.y-person.y)*step/steps,0))return false;return true;};

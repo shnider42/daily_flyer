@@ -1,8 +1,20 @@
 # FARWAKE — The Quiet Earth
 
-**Version 0.42.0 · DailyFlyer · Solo voyages and persistent shared galaxies for up to 10 online captains**
+**Version 0.43.0 · DailyFlyer · Solo voyages and persistent shared galaxies for up to 10 online captains**
 
 [Play Farwake](https://dfe-farwake.onrender.com/) · [Multiplayer service and direct game](https://dfe-farwake-universe.onrender.com/)
+
+## 0.43.0 — Working ship crews
+
+Hired gunners now walk to their station and fire real batteries against known attackers of their ship while a human pilots. Human gun stations have priority; taking over a battery retains its actual reload and charge cost. NPCs hold fire around obstructed lanes, disabled contacts and unrelated ships. Navy gunnery support follows the same rules outside human training exercises.
+
+Hired navigators physically relieve an empty helm. They can hold position, maintain combat range or withdraw, using the ship's acceleration, inertia, braking and available firing arcs. Navy pilots use the same flight planner for their existing routes and combat assignments. **Walk deck** remains available during an attack on your own ship; taking the helm again returns control to the player.
+
+Engineers travel through the actual cabin to suppress fires, patch breaches and repair damaged compartments. Work takes time and spends the existing reactor charge and ore. Casualties, blocked paths, unavailable supplies and active boarding interrupt duty. A harmless shield graze does not create a repair emergency, and compartment work does not repair global hull integrity for free.
+
+Open **Crew & comms → Crew stations & orders** to see who is at the helm, which batteries NPCs cover and what the engineers are doing. Owners and permitted shared helmsmen can set weapons, relief-pilot and engineering orders. Employer ships retain their captain's command authority. Orders and working positions survive supported saves; a shared hull advances its crew once regardless of the number of humans aboard.
+
+The 26-system chart, story progress and **`quiet-earth-v2`** epoch continue. This release uses world content revision **19**; refresh existing clients before reconnecting. See [working crew behavior and authority](docs/active-crew.md) for the implementation boundaries and next milestones.
 
 ## 0.42.0 — Situations, consequences and continuity
 

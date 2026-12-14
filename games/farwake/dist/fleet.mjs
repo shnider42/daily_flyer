@@ -90,10 +90,10 @@ export function normalizeStarterShip(id, options = {}) {
 }
 
 export const CREW_ROLES = Object.freeze({
-  engineer:{name:'Engineer',cost:160,health:100,damage:9,description:'Adds 10 hull integrity and can repair ship systems.',color:'#d8b878'},
-  navigator:{name:'Navigator',cost:140,health:90,damage:7,description:'Extends scanner range by 45 metres.',color:'#88bbb7'},
+  engineer:{name:'Engineer',cost:160,health:100,damage:9,description:'Adds 10 hull integrity. Travels to damaged compartments and spends reactor charge and ore on damage control.',color:'#d8b878'},
+  navigator:{name:'Navigator',cost:140,health:90,damage:7,description:'Extends scanner range by 45 metres and covers an empty helm under your standing orders.',color:'#88bbb7'},
   medic:{name:'Medic',cost:150,health:100,damage:7,description:'Adds 10 reactor capacity and treats injured crew during boarding.',color:'#acb8d6'},
-  gunner:{name:'Gunner',cost:210,health:110,damage:12,description:'Adds 3 pulse damage and supports the defense of your ship.',color:'#e5b17a'},
+  gunner:{name:'Gunner',cost:210,health:110,damage:12,description:'Adds 3 pulse damage and operates an available battery against known attackers. Human gunners take priority.',color:'#e5b17a'},
   security:{name:'Security officer',cost:230,health:140,damage:16,description:'A trained defender with stronger armor and boarding weapons.',color:'#c1a3da'},
   scientist:{name:'Scientist',cost:180,health:90,damage:7,description:'Adds 30 scanner range and improves mining yield speed by 10%.',color:'#8dcab6'},
   quartermaster:{name:'Quartermaster',cost:175,health:105,damage:9,description:'Adds 8 cargo spaces and keeps boarding supplies organized.',color:'#d1c191'}
