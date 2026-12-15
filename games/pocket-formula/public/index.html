@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <div id="gameRoot">
@@ -30,6 +30,7 @@
     <div id="settings">
       <button id="angle" title="Change camera">Camera <strong>Angled</strong></button>
       <button id="quality" title="Change graphics quality">Detail <strong>Auto</strong></button>
+      <button id="mixBtn" title="Sound mix (M)" aria-keyshortcuts="M"><svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 2v7m0 4v3M9 2v3m0 4v7M15 2v8m0 4v2M0 11h6M6 7h6m0 5h6"/></svg>Sound<span>›</span></button>
       <button id="controllerBtn" hidden><svg viewBox="0 0 28 20" width="20" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h10q5 0 6 6l1 6q0 5-5 2l-4-4h-6l-4 4q-5 3-5-2l1-6q1-6 6-6Z"/><path d="M6 8.5h6M9 5.5v6M18 9h2M21 6h2"/></svg>Controller<span>›</span></button>
       <button id="tune" hidden>Steering <span>›</span></button>
     </div>
@@ -65,7 +66,7 @@
   <button id="acknowledge" hidden>End race ↗</button>
   <div id="tools">
     <button id="engine" aria-keyshortcuts="E" aria-label="Engine ignition" aria-pressed="true"><span id="engineLabel">V10</span><strong id="engineState">ON</strong></button>
-    <button id="sound" aria-label="All game audio" aria-pressed="true">SFX<strong id="soundState">ON</strong></button>
+    <button id="sound" title="Tap to mute or unmute. Hold for sound mix (M)." aria-label="All game audio" aria-pressed="true">SFX<strong id="soundState">ON</strong></button>
     <button id="pause" aria-label="Pause"><i></i></button>
   </div>
   <canvas id="map" width="260" height="300"></canvas>
@@ -86,6 +87,31 @@
 </section>
 <div id="padNotice" hidden role="status"></div>
 <div id="overlay" hidden>
+ <section class="sheet" id="soundMix" role="dialog" aria-modal="true" aria-labelledby="mixTitle" hidden>
+  <header><h2 id="mixTitle">Sound mix</h2><span id="mixSeries" class="legend"></span></header>
+  <div id="mixMain">
+   <div id="mixVolume"></div>
+   <button id="mixMute" aria-pressed="false">Mute</button>
+  </div>
+  <div id="mixChoices" class="choices" role="group" aria-label="Sound preset">
+   <button data-mix="custom">Custom</button>
+   <button data-mix="driver">Driver</button>
+   <button data-mix="trackside">Trackside</button>
+   <button data-mix="night">Night</button>
+  </div>
+  <div id="mixGroups">
+   <div><h3>Your car</h3><div id="mixCar"></div></div>
+   <div><h3>Track sounds</h3><div id="mixTrack"></div></div>
+  </div>
+  <div id="mixRadio" hidden><div id="mixVoice"></div><button id="mixVoiceToggle" aria-label="Spotter voice"></button></div>
+  <div id="mixFooter">
+   <div id="mixAudition">
+    <button id="mixPreview" aria-pressed="false"><i aria-hidden="true"></i><span id="mixPlay">Preview</span></button>
+    <span id="mixCue"></span>
+   </div>
+   <div class="sheetActions"><button id="mixReset" title="Reset this series to the original mix">Reset</button><button class="primary" id="mixDone">Done</button></div>
+  </div>
+ </section>
  <section class="sheet" id="controllerSetup" role="dialog" aria-modal="true" aria-labelledby="padTitle" hidden>
   <div class="padHeading"><h2 id="padTitle">Controller</h2><span id="padProfile" class="legend"></span></div>
   <div class="padDevice"><span id="padLamp"></span><div><b id="padDevice">Waiting for a controller</b>
@@ -196,12 +222,14 @@
 <script src="wreckage.js?v=12"></script>
 <script src="view.js?v=14"></script>
 <script src="driver.js?v=12"></script>
-<script src="audio.js?v=14"></script>
+<script src="audio.js?v=15"></script>
 <script src="viewport.js?v=12"></script>
-<script src="garage.js?v=14"></script>
+<script src="garage.js?v=15"></script>
 <script src="online.js?v=12"></script>
 <script src="gamepad.js?v=1"></script>
 <script src="rumble.js?v=1"></script>
-<script src="controller.js?v=1"></script>
-<script src="game.js?v=14"></script>
+<script src="controller.js?v=15"></script>
+<script src="sound-demo.js?v=15"></script>
+<script src="mixer.js?v=15"></script>
+<script src="game.js?v=15"></script>
 </body></html>

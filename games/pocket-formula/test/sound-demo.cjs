@@ -1,0 +1,73 @@
+'use strict'
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const {readFileSync}=require('node:fs')
+const {join}=require('node:path')
+const {runInNewContext}=require('node:vm')
+const read=name=>readFileSync(join(__dirname,'../public/'+name+'.js'),'utf8')
+const demo=read('sound-demo')
+
+test('the audio preview is opt-in, stops cleanly and can switch series',()=>{
+  const events=[]
+  const RaceAudio={
+    unlock:()=>events.push('unlock'),silence:()=>events.push('silence'),
+    update:c=>events.push(c.stock?'V8':'V10')
+  }
+  const preview=runInNewContext(demo+';SoundDemo',{RaceAudio})
+  preview.step(1)
+  preview.stop()
+  assert.equal(preview.playing,false)
+  assert.deepEqual(events,[])
+  preview.start(false)
+  assert.equal(preview.playing,true)
+  assert.equal(preview.cue,'V10 upshifts')
+  preview.stop()
+  preview.step(.1)
+  preview.start(true)
+  assert.equal(preview.cue,'V8 upshifts')
+  preview.stop()
+  preview.stop()
+  assert.deepEqual(events,['silence','unlock','V10','silence','silence','unlock','V8','silence'])
+  assert.equal(preview.cue,'')
+})
+
+for(const stock of [false,true])test((stock?'Stock':'Formula')+' preview auditions each group without driving the real cars',()=>{
+  // Use the actual transmission even on a test host without audio hardware.
+  const real=require('../public/audio.js')
+  const me=Object.freeze({id:32,stock,s:121,t:-1,v:81})
+  const gears=new Set(),scenes=new Set()
+  let calls=0,contacts=0,slip=0,crew=0,far=0,passed=0,radio=0,field
+  const RaceAudio={...real,update(c,dt,throttle,impact,on,grid){
+    assert.notEqual(c,me)
+    assert.notEqual(c.id,me.id)
+    assert.equal(c.stock,stock)
+    assert.equal(on,true)
+    assert.ok(Number.isFinite(dt)&&dt>=0&&dt<=.25)
+    assert.ok(grid.length>=2)
+    if(!field)field=grid
+    assert.equal(field,grid)
+    if(c.spotter==='Green flag')radio++
+    if(impact>0)contacts++
+    if(c.tireSlip>.3)slip++
+    if(c.pit?.phase==='service'&&c.pit.remaining>2.04&&c.pit.remaining<2.42)crew++
+    if(c.engineOff&&grid.every(b=>!b.engineOff&&b.s<c.s-180))far++
+    if(c.engineOff&&grid.some(b=>!b.engineOff&&Math.abs(b.s-c.s)<15))passed++
+    real.update(c,dt,throttle,impact,on,grid)
+    assert.ok(Number.isFinite(c.rpm))
+    gears.add(c.gear)
+    calls++
+  }}
+  const preview=runInNewContext(demo+';SoundDemo',{RaceAudio,me,cars:Object.freeze([me])})
+  preview.start(stock)
+  for(let i=0;i<32*30;i++){
+    preview.step(1/30)
+    scenes.add(preview.cue)
+  }
+  assert.equal(calls,961)
+  assert.equal(contacts,2)
+  assert.ok(slip&&crew&&far&&passed)
+  assert.equal(radio>0,stock)
+  assert.ok(gears.size>=4)
+  assert.equal(scenes.size,6)
+  preview.stop()
+})

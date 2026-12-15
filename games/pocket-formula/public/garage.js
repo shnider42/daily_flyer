@@ -12,8 +12,9 @@ const Garage=(()=>{
     return {laps,track,level,gridSize,compounds:[tire],drivers:[driver]}
   }
   function modal(id=''){
+    if(openSheet==='soundMix'&&id!==openSheet)Mixer.leave()
     openSheet=id
-    for(const name of ['garage','styles','lobby','pitPlan','steeringSetup','controllerSetup'])$(name).hidden=id!==name
+    for(const name of ['garage','styles','lobby','pitPlan','steeringSetup','controllerSetup','soundMix'])$(name).hidden=id!==name
     $('overlay').hidden=!id
     menu.inert=!!id
     if(id)$(id).scrollTop=0
@@ -90,6 +91,11 @@ const Garage=(()=>{
     race.track=track
     update()
   }
+  function setVoice(on){
+    voice=!!on
+    store('spotterVoice',voice?'on':'off')
+    syncVoice()
+  }
   function syncVoice(){
     $('spotterVoice').setAttribute('aria-pressed',String(voice))
     $('voiceState').textContent=voice?'On':'Off'
@@ -148,9 +154,7 @@ const Garage=(()=>{
     race=series==='stock'||series!=='formula'&&pref('track','')==='talladega'?stock:formula
     voice=pref('spotterVoice','on')!=='off'
     syncVoice()
-    $('spotterVoice').onclick=()=>{
-      voice=!voice;store('spotterVoice',voice?'on':'off');syncVoice()
-    }
+    $('spotterVoice').onclick=()=>setVoice(!voice)
     fillSeats()
     $('driver').onchange=e=>{race.driver=e.target.value===''?null:Number(e.target.value);update()}
     for(const b of document.querySelectorAll('[data-series]'))b.onclick=()=>choose(b.dataset.series==='stock'?'talladega':formula.track)
@@ -231,5 +235,5 @@ const Garage=(()=>{
     if(clock<me.released)return 'Take control'
     return ''
   }
-  return {init,options,driverFor,compoundFor,refresh,hud,modal,back,selectPit,label,get sheet(){return openSheet}}
+  return {init,options,setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,label,get sheet(){return openSheet}}
 })()

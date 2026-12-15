@@ -1,0 +1,196 @@
+'use strict'
+const Mixer=(()=>{
+  // Channel mixes follow the car being driven, including a guest who
+  // joined a different series. Master volume and the quick mute are global.
+  const presets={
+    custom:{engine:100,gearbox:100,tires:100,wind:100,near:100,far:100,impact:100,trackside:100,spotter:100},
+    driver:{engine:94,gearbox:68,tires:100,wind:52,near:75,far:40,impact:72,trackside:64,spotter:100},
+    trackside:{engine:32,gearbox:18,tires:78,wind:42,near:100,far:100,impact:81,trackside:100,spotter:80},
+    night:{engine:42,gearbox:20,tires:42,wind:24,near:44,far:30,impact:20,trackside:32,spotter:52}
+  }
+  const profiles={},rows={}
+  const series=()=>me.stock?'stock':'formula'
+  const profile=()=>profiles[series()]
+  const values=()=>profile().choice==='custom'?profile().custom:presets[profile().choice]
+  const valid=n=>Number.isInteger(n)&&n>=0&&n<=100
+  let master=100,live=false,opener
+  function read(name){
+    let data
+    try{data=JSON.parse(pref('mix.'+name,'null'))}catch{}
+    const choice=typeof data?.choice==='string'&&Object.hasOwn(presets,data.choice)?data.choice:'custom'
+    const custom={...presets.custom}
+    for(const k of Object.keys(custom)){
+      const v=data?.custom?.[k]
+      if(valid(v)&&(k!=='spotter'||v>0))custom[k]=v
+    }
+    return {choice,custom}
+  }
+  function apply(){
+    if(!profiles.formula||!me)return
+    RaceAudio.setMix({...values(),master:sfx?master:0})
+  }
+  function paint(key,value){
+    const {slider,out}=rows[key]
+    if(Number(slider.value)!==value)slider.value=String(value)
+    const pct=value+'%'
+    slider.style.setProperty('--fill',pct)
+    slider.setAttribute('aria-valuetext',pct)
+    out.textContent=pct
+  }
+  function cue(){
+    const playing=SoundDemo.playing
+    const message=!sfx?'Sound muted':live?'Live race audio':playing?
+      RaceAudio.needsGesture?'Click to enable audio':SoundDemo.cue:
+      touch?'Hold SFX to mix':'M or D-pad ↓ on track'
+    if($('mixCue').textContent!==message)$('mixCue').textContent=message
+  }
+  function transport(){
+    const playing=SoundDemo.playing
+    const preview=$('mixPreview')
+    preview.hidden=live
+    preview.disabled=!sfx
+    preview.setAttribute('aria-pressed',String(playing))
+    $('mixPlay').textContent=playing?'Stop':'Preview'
+    $('mixMute').textContent=sfx?'Mute':'Unmute'
+    $('mixMute').setAttribute('aria-pressed',String(!sfx))
+    $('mixVoiceToggle').textContent=Garage.voice?'On':'Off'
+    $('mixVoiceToggle').setAttribute('aria-pressed',String(Garage.voice))
+    cue()
+  }
+  function show(){
+    const mix=values()
+    $('mixSeries').textContent=me.stock?'Stock cars · V8':'Formula · V10'
+    rows.engine.title.textContent=me.stock?'V8 engine':'V10 engine'
+    $('mixRadio').hidden=!me.stock
+    for(const b of $('mixChoices').querySelectorAll('button'))b.setAttribute('aria-pressed',String(profile().choice===b.dataset.mix))
+    paint('master',sfx?master:0)
+    for(const key of Object.keys(mix))paint(key,key==='spotter'&&!Garage.voice?0:mix[key])
+    transport()
+  }
+  function commit(){
+    store('mix.'+series(),JSON.stringify(profile()))
+    apply();show()
+  }
+  function enable(on){
+    if(!on)SoundDemo.stop()
+    if(sfx!==on)setAudio(on)
+    else apply()
+    paint('master',sfx?master:0)
+    transport()
+  }
+  function change(key,v){
+    if(key==='master'){
+      if(v>0){master=v;store('mix.master',String(master))}
+      enable(v>0)
+      return
+    }
+    if(key==='spotter'){
+      if(Garage.voice!==(v>0))Garage.setVoice(v>0)
+      if(!v){show();return}
+    }
+    // Presets are immutable. Editing one seeds the next custom mix.
+    if(profile().choice!=='custom'){
+      profile().custom={...values()}
+      profile().choice='custom'
+    }
+    profile().custom[key]=v
+    commit()
+  }
+  function row(parent,key,name){
+    const wrap=document.createElement('label'),title=document.createElement('span')
+    const slider=document.createElement('input'),out=document.createElement('output')
+    title.textContent=name;title.id='mixLabel-'+key
+    slider.type='range';slider.id='mix-'+key
+    slider.min=0;slider.max=100;slider.step=1
+    slider.setAttribute('aria-labelledby',title.id)
+    out.setAttribute('for',slider.id)
+    slider.oninput=()=>change(key,Number(slider.value))
+    wrap.append(title,slider,out)
+    $(parent).append(wrap)
+    rows[key]={slider,title,out}
+  }
+  function open(){
+    if(Garage.sheet)return
+    opener=document.activeElement
+    live=state==='run'&&(Online.active||!!me.d.out)
+    if(!live)RaceAudio.silence()
+    Garage.modal('soundMix')
+    show()
+    rows.master.slider.focus({preventScroll:true})
+  }
+  function leave(){
+    SoundDemo.stop()
+    if(state==='run'&&!live){
+      last=performance.now()
+      if(sfx)RaceAudio.unlock()
+    }
+    live=false
+    const previous=opener
+    opener=null
+    queueMicrotask(()=>{if(!Garage.sheet&&previous?.isConnected)previous.focus?.({preventScroll:true})})
+  }
+  function step(dt){
+    if(!SoundDemo.playing)return
+    SoundDemo.step(Math.min(dt,.2))
+    cue()
+  }
+  function init(){
+    profiles.formula=read('formula');profiles.stock=read('stock')
+    const volume=Number(pref('mix.master','100'))
+    if(valid(volume)&&volume>0)master=volume
+    row('mixVolume','master','Master')
+    row('mixCar','engine','Engine')
+    row('mixCar','gearbox','Gearbox')
+    row('mixCar','tires','Tires & gravel')
+    row('mixCar','wind','Wind')
+    row('mixTrack','near','Nearby cars')
+    row('mixTrack','far','Distant cars')
+    row('mixTrack','impact','Crashes & debris')
+    row('mixTrack','trackside','Pits & footsteps')
+    row('mixVoice','spotter','Spotter voice')
+    for(const b of $('mixChoices').querySelectorAll('button'))b.onclick=()=>{
+      profile().choice=b.dataset.mix
+      commit()
+    }
+    $('mixBtn').onclick=open
+    $('mixDone').onclick=()=>Garage.back()
+    $('mixMute').onclick=()=>enable(!sfx)
+    $('mixVoiceToggle').onclick=()=>{Garage.setVoice(!Garage.voice);show()}
+    $('mixReset').onclick=()=>{
+      profiles[series()]={choice:'custom',custom:{...presets.custom}}
+      commit()
+    }
+    $('mixPreview').onclick=()=>{
+      if(!sfx||live)return
+      if(SoundDemo.playing)SoundDemo.stop()
+      else SoundDemo.start(!!me.stock)
+      transport()
+    }
+    const stopPreview=()=>{
+      if(SoundDemo.playing){SoundDemo.stop();transport()}
+    }
+    window.addEventListener('pagehide',stopPreview)
+    window.addEventListener('blur',stopPreview)
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPreview()})
+    // A tap keeps the original instant mute. A hold opens the same mix
+    // even when the player is watching from a retired car with no pause.
+    let hold,held=false
+    const sound=$('sound')
+    const cancel=()=>clearTimeout(hold)
+    sound.onpointerdown=e=>{
+      if(e.button!==0)return
+      cancel();held=false
+      hold=setTimeout(()=>{
+        if(state!=='run'||document.hidden||Garage.sheet)return
+        held=true;open()
+      },500)
+    }
+    sound.onpointerup=sound.onpointerleave=sound.onpointercancel=cancel
+    sound.oncontextmenu=e=>e.preventDefault()
+    sound.onclick=e=>{
+      if(held&&e?.detail!==0){held=false;return}
+      setAudio(!sfx)
+    }
+  }
+  return {init,open,leave,apply,step}
+})()

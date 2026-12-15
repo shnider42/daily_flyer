@@ -1,0 +1,62 @@
+'use strict'
+
+// A short score for the regular race mixer. Only these throwaway cars
+// receive gear/rpm updates. Neither the race clock nor driver inputs move.
+const SoundDemo=(()=>{
+  // Leave room between passes so each Doppler sweep cuts through. A
+  // tightly bunched group engages the pack limiter for the whole clip.
+  const arrival=[13.1,14.66]
+  const service={phase:'service',remaining:0}
+  let listener,traffic,time,cue=''
+
+  function car(id,stock,t){
+    return {id,stock,s:0,t,v:0,yaw:0,pedal:0,d:{engine:0,drive:0,out:''}}
+  }
+  function start(stock){
+    RaceAudio.silence()
+    RaceAudio.unlock()
+    listener=car(-1,!!stock,-6.5)
+    traffic=arrival.map((_,i)=>{
+      const rival=car(i,!!stock,i%2?1.8:-2)
+      rival.v=76-i*1.2
+      rival.pedal=.9
+      return rival
+    })
+    time=0
+    step(0)
+  }
+  function step(dt){
+    if(!listener)return
+    const c=listener,prev=time
+    dt=Number.isFinite(dt)?Math.max(0,Math.min(.25,dt)):0
+    time=(time+dt)%16
+    // A brief launch, lift and braking zone. Cross the contact point
+    // once per lap even if the display skips a frame.
+    c.v=Math.max(0,Math.min((time-.4)*14,(7.6-time)*26))
+    c.pedal=time<.4?.23:time<5?1:time<7.6?-.77:0
+    c.spotter=c.stock&&time<1.1?'Green flag':''
+    c.tireSlip=Math.max(0,Math.min(.57,(time-5.35)*2.3,(6.75-time)*1.3))
+    const impact=prev<6.55&&time>=6.55?.36:0
+    c.pit=time>=7.6&&time<10.2?service:null
+    if(c.pit)service.remaining=10.2-time
+    c.engineOff=time>=10.2
+
+    // Feed real approach positions during service, well before the
+    // pass. This warms up propagation delay and the Doppler history.
+    for(let i=0;i<traffic.length;i++){
+      const rival=traffic[i]
+      rival.engineOff=time<7.6
+      rival.s=(time-arrival[i])*rival.v
+    }
+    cue=time<5.35?(c.stock?'V8 upshifts':'V10 upshifts'):
+      time<6.55?'Tire squeal':time<7.6?'Light contact':
+      time<10.2?'Pit crew':time<12?'Distant cars':'Cars passing'
+    RaceAudio.update(c,dt,c.pedal,impact,true,traffic)
+  }
+  function stop(){
+    if(!listener)return
+    listener=traffic=null;cue=''
+    RaceAudio.silence()
+  }
+  return {start,step,stop,get playing(){return !!listener},get cue(){return cue}}
+})()

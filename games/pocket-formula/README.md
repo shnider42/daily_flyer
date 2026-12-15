@@ -41,6 +41,14 @@ Tap **V10** or **V8**, or press **E** to switch the engine off and coast. Steeri
 
 Pause with P, Escape or the pause button for a close-up of the car, current damage, camera and quality controls. Camera smoothing defaults to 35%. Increase it for a more gradual turn or choose 0% for instant tracking. Restart to clear the car. Setup returns to the grid to change damage level. Preferences are local to the browser.
 
+## Sound
+
+Open **Sound** on the grid or pause menu. On track, hold **SFX** for half a second, press **M** or press **D-pad down**. Left and right on the D-pad change a slider by five percentage points. Tap **SFX** to mute or restore the previous volume.
+
+**Master** and mute apply to both series. This browser saves the other levels separately for Formula and Stock Cars. **Driver** emphasizes your car and tires. **Trackside** brings out passing and distant engines. **Night** softens loud effects, especially impacts. Adjust a channel to save a **Custom** mix. **Reset** restores the original channel levels for the current series and keeps your master and voice switches.
+
+Select **Preview** to hear a repeating 16-second sequence of shifts, tire squeal, contact, pit service and passing cars. Stock Cars also has a **Spotter voice** slider. On supported browsers, volume changes apply to the next call and mute cuts the current call. Opening Sound directly on track pauses a solo drive. In multiplayer or after retirement, the race continues and you can adjust the live sound.
+
 ## On foot
 
 Once the race starts, stop clear of the pit lane and turn off the engine. Tap **Get out** or press **F**. This also works once a retired car stops. The race continues and the car stays in place. Run with the left thumbstick or WASD / arrow keys. The camera and sound follow the driver. Track direction stays up the screen. The arrow and distance lead back to the car.

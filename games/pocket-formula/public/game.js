@@ -24,6 +24,7 @@ $('pads').hidden=!touch
 $('help').textContent=touch?'Left thumb steers  •  Hold Accelerate or Brake':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake     •     P  Pause'
 function time(seconds=clock){let n=Math.floor(seconds*100);return Math.floor(n/6000)+':'+((n%6000)/100).toFixed(2).padStart(5,'0')}
 function settings(){
+  if(typeof Mixer!=='undefined')Mixer.apply()
   for(const b of document.querySelectorAll('[data-level]'))b.setAttribute('aria-pressed',String(level===b.dataset.level))
   $('hint').textContent=(me.stock?stockLevels:levels)[level]
   $('angle').querySelector('strong').textContent=angled?'Angled':'Flat'
@@ -45,7 +46,14 @@ for(const b of document.querySelectorAll('[data-level]'))b.onclick=()=>{
 }
 $('angle').onclick=()=>{angled=!angled;store('camera',angled?'angled':'flat');settings()}
 $('quality').onclick=()=>{quality=qualities[(qualities.indexOf(quality)+1)%3];store('quality',quality);sizeScreen();settings()}
-$('sound').onclick=()=>{sfx=!sfx;if(sfx)RaceAudio.unlock();else RaceAudio.silence();store('sound',sfx?'on':'off');settings()}
+function setAudio(on){
+  sfx=on
+  if(!on)RaceAudio.silence()
+  else if(state==='run')RaceAudio.unlock()
+  store('sound',sfx?'on':'off')
+  settings()
+}
+$('sound').onclick=()=>setAudio(!sfx)
 let engineDisplay=''
 function syncEngine(){
   const retired=!!me.d?.out,auto=!!me.pit&&!retired
@@ -231,6 +239,8 @@ for(const type of ['touchstart','touchend','touchcancel']){
 window.addEventListener('pagehide',pause)
 window.addEventListener('orientationchange',clearInput)
 function beginRace(){
+  if(Garage.sheet==='soundMix')Garage.modal()
+  if(typeof Mixer!=='undefined')Mixer.apply()
   clearInput();state='run';menu.hidden=true;$('hud').hidden=false
   $('hud').classList.toggle('retired',!!me.d?.out)
   $('gameRoot').classList.toggle('stock',!!me.stock)
@@ -274,6 +284,12 @@ $('start').onclick=()=>play();$('again').onclick=()=>play(true);$('pause').oncli
 $('back').onclick=()=>showMenu('grid')
 onkeydown=e=>{
   if(e.repeat)return
+  if(e.code==='KeyM'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&typeof Mixer!=='undefined'&&(!Garage.sheet||Garage.sheet==='soundMix')){
+    e.preventDefault()
+    if(Garage.sheet)Garage.back()
+    else Mixer.open()
+    return
+  }
   if(Garage.sheet){
     if(e.code==='Escape'){e.preventDefault();Garage.back()}
     return
@@ -303,7 +319,9 @@ function controls(){
 function frame(now){
   if(typeof Controller!=='undefined')Controller.poll(now)
   const dt=max(0,(now-last)/1000);last=now
-  if(state==='run'&&(!Garage.sheet||Online.active)){
+  if(Garage.sheet==='soundMix')Mixer.step(dt)
+  const racing=state==='run'&&(!Garage.sheet||Online.active||Garage.sheet==='soundMix'&&me.d.out)
+  if(racing){
     sampleFrame(dt)
     const walking=!!me.walk,hit=!!me.walk?.hit
     const command=controls(),{turn,throttle}=command
@@ -327,10 +345,12 @@ function frame(now){
       drawHud(throttle)
     }
   }
-  if(state==='run'&&(!Garage.sheet||Online.active)||dirty){drawWorld(clock+retireTime);dirty=false}
+  if(racing||dirty){drawWorld(clock+retireTime);dirty=false}
   if(state!=='run'&&state!=='grid'&&menuArtDirty){inspectCar(clock+retireTime);menuArtDirty=false}
   requestAnimationFrame(frame)
 }
-installRaceViewport();Garage.init();showMenu('grid');Online.init()
+installRaceViewport();Garage.init()
+if(typeof Mixer!=='undefined')Mixer.init()
+showMenu('grid');Online.init()
 if(typeof Controller!=='undefined')Controller.init()
 requestAnimationFrame(frame)

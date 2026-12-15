@@ -200,12 +200,19 @@ const Controller=(()=>{
       el.selectedIndex=(el.selectedIndex+step+el.options.length)%el.options.length
       el.dispatchEvent(new Event('change',{bubbles:true}))
     }else{
-      if(step>0)el.stepUp()
-      else el.stepDown()
+      const ticks=Garage.sheet==='soundMix'?5:1
+      if(step>0)el.stepUp(ticks)
+      else el.stepDown(ticks)
       el.dispatchEvent(new Event('input',{bubbles:true}))
     }
   }
-  function driving(pressed){
+  function driving(pressed,now){
+    if(pressed.includes(13)&&typeof Mixer!=='undefined'){
+      repeatAt=now+340
+      Mixer.open()
+      focus($('mix-master'))
+      return
+    }
     const hit=name=>pressed.includes(map[name])
     if(hit('pause')){
       if(!me.d.out)pause()
@@ -321,7 +328,7 @@ const Controller=(()=>{
     }
     sample=input
     if(input.gas||input.brake||input.turn||input.walkX||input.walkY||input.look.x||input.look.y||pressed.length)active=true
-    if(pressed.length)driving(pressed)
+    if(pressed.length)driving(pressed,now)
   }
   function feedback(car,impact,dt){
     if(!sample||!active||!pad||Garage.sheet)return
@@ -345,7 +352,7 @@ const Controller=(()=>{
     window.addEventListener('pagehide',suspend)
     document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
     const gesture=()=>{
-      if(state==='run'&&!Garage.sheet&&sfx&&RaceAudio.needsGesture)RaceAudio.unlock()
+      if((state==='run'&&!Garage.sheet||Garage.sheet==='soundMix')&&sfx&&RaceAudio.needsGesture)RaceAudio.unlock()
     }
     window.addEventListener('pointerdown',()=>{focus(null);gesture()},true)
     window.addEventListener('keydown',gesture,true)

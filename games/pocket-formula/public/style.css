@@ -538,3 +538,103 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #settings:has(#tune:not([hidden])) #controllerBtn{font-size:0;gap:0}
  #settings:has(#tune:not([hidden])) #controllerBtn span{display:none}
 }
+
+/* Sound controls remain available in the grid and the pause menu. */
+#settings #mixBtn{display:inline-flex;align-items:center;gap:5px;color:#eff6fa}
+#settings #mixBtn :is(svg,span){color:var(--lime)}
+#settings #mixBtn span{font-weight:bold;font-size:16px;line-height:.8}
+#settings{flex-wrap:wrap;row-gap:0}
+#soundMix{width:min(100%,804px);padding:24px 26px 20px;scrollbar-width:thin;scroll-padding-bottom:78px}
+#soundMix header,#mixMain,#mixRadio,#mixFooter,#mixAudition{display:flex;align-items:center;gap:14px}
+#soundMix header,#mixFooter{justify-content:space-between}
+#soundMix header{margin:0 0 18px}
+#mixTitle{margin:0;font-size:27px;letter-spacing:-.02em}
+#mixSeries{color:var(--lime);text-align:right}
+#mixMain{background:#172937;padding:5px 14px;border-radius:4px;gap:16px}
+#mixVolume,#mixVoice{flex:1;min-width:0}
+#soundMix #mixMute,#soundMix #mixVoiceToggle{min-height:34px;height:34px;width:78px;font-size:14px;background:#2b4050;padding:0}
+#soundMix #mixMute[aria-pressed=true]{background:#ffac77;color:#0a131b}
+#mixChoices{margin:16px 0 22px}
+#mixChoices button{min-height:40px;font-size:14px}
+#mixGroups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px}
+#mixGroups h3{display:flex;align-items:center;gap:12px;margin:0 0 5px;font:italic 800 18px Arial}
+#mixGroups h3:after{content:'';height:1px;background:#334554;flex:1}
+#soundMix label{display:grid;align-items:center;grid-template-columns:120px 1fr 44px;gap:12px;margin:0;min-height:45px;font:700 14px/1.2 Arial;color:#e5edf4}
+#mixMain label{grid-template-columns:64px 1fr 44px;font-size:16px;color:white}
+#soundMix output{font:bold 14px/1 monospace;color:var(--lime);text-align:right}
+#soundMix input{width:100%;min-width:0;height:38px;cursor:pointer;margin:0;accent-color:var(--lime);touch-action:none;appearance:none;-webkit-appearance:none;border:0;border-radius:3px;background:linear-gradient(to right,var(--lime) var(--fill,100%),#405564 var(--fill,100%)) center/100% 5px no-repeat}
+#soundMix input::-webkit-slider-thumb{box-sizing:border-box;appearance:none;-webkit-appearance:none;width:16px;height:16px;border:0;border-radius:50%;background:var(--lime);box-shadow:0 0 0 2px #0c1a24}
+#soundMix input::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--lime);box-shadow:0 0 0 2px #0c1a24}
+#soundMix input:focus-visible{outline:2px solid white;outline-offset:1px}
+#mixRadio{border-top:1px solid #334554;margin-top:9px;padding-top:8px}
+#soundMix #mixVoiceToggle[aria-pressed=true]{color:var(--lime)}
+#mixFooter{position:sticky;bottom:0;border-top:1px solid #334554;background:#09131b;box-shadow:0 22px 0 #09131b,0 -8px 0 #09131b;margin-top:17px;padding-top:16px;gap:12px}
+#mixAudition{min-width:0}
+#mixCue{font:14px/1.25 Arial;color:#bcd0e0}
+#mixFooter .sheetActions{width:min(280px,42%);flex-shrink:0}
+#soundMix #mixPreview{display:flex;align-items:center;justify-content:center;gap:9px;min-width:119px;font-size:14px;color:var(--lime);border:1px solid var(--lime);background:transparent}
+#mixPreview i{width:0;height:0;border:6px solid transparent;border-left:10px solid currentColor;border-right:none}
+#mixPreview[aria-pressed=true] i{width:10px;height:10px;border:0;background:currentColor}
+#mixPreview:disabled{opacity:.5;cursor:default}
+#soundMix #mixDone{flex:1.4}
+@media(max-width:950px),(max-height:540px){
+ #settings:has(#mixBtn){gap:clamp(6px,1.7vw,14px);row-gap:0}
+ #settings #mixBtn{gap:3px}
+}
+@media(max-width:710px){
+ #soundMix{width:min(100%,476px);padding:17px 18px 15px}
+ #soundMix header{margin-bottom:12px}
+ #mixTitle{font-size:23px}
+ #mixSeries{font-size:10px}
+ #mixMain{gap:8px;padding:4px 8px}
+ #mixChoices{gap:4px;margin:12px 0 15px}
+ #mixChoices button{font-size:13px}
+ #mixGroups{grid-template-columns:1fr;gap:10px}
+ #mixGroups h3{font-size:16px;margin-bottom:1px}
+ #soundMix label{grid-template-columns:110px 1fr 39px;gap:10px;font-size:13px;min-height:39px}
+ #mixMain label{grid-template-columns:53px 1fr 39px;font-size:14px}
+ #mixRadio{margin-top:6px;padding-top:6px;gap:8px}
+ #mixRadio label{grid-template-columns:90px 1fr 39px}
+ #soundMix output{font-size:13px}
+ #soundMix #mixMute,#soundMix #mixVoiceToggle{font-size:12px;width:61px}
+ #soundMix input::-webkit-slider-thumb{width:20px;height:20px}
+ #mixFooter{margin-top:10px;padding-top:11px;gap:7px}
+ #mixAudition{display:block;flex:1}
+ #mixFooter .sheetActions{width:56%;align-self:flex-start;gap:5px}
+ #soundMix #mixPreview{width:100%;min-width:0;gap:5px}
+ #mixCue{display:block;font:12px/1.25 Arial;margin-top:5px;text-align:center}
+ #mixFooter button,#soundMix #mixPreview{font-size:13px;padding:8px 5px;min-height:40px}
+ #mixFooter:has(#mixPreview[hidden]) #mixCue{margin:0}
+}
+@media(max-width:375px){
+ #settings #mixBtn svg,#settings #mixBtn span{display:none}
+ #settings:has(#mixBtn){gap:7px;row-gap:0}
+ #settings:has(#mixBtn) button{font-size:12px}
+ #soundMix{padding:13px}
+ #mixChoices button{font-size:12px}
+ #soundMix label{grid-template-columns:98px 1fr 35px;font-size:12px;gap:7px}
+ #mixMain label{grid-template-columns:43px 1fr 35px}
+ #mixRadio label{grid-template-columns:82px 1fr 35px}
+ #soundMix output{font-size:12px}
+}
+@media(orientation:landscape) and (max-height:550px){
+ #settings:has(#mixBtn){gap:8px;row-gap:0}
+ #settings #mixBtn svg,#settings #mixBtn span{display:none}
+ #soundMix{width:min(100%,804px);padding:10px 15px}
+ #soundMix header{margin-bottom:7px}
+ #mixTitle{font-size:20px}
+ #mixMain{padding:0 8px}
+ #mixGroups{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+ #mixGroups h3{font-size:15px;margin-bottom:2px}
+ #mixChoices{margin:6px 0 10px}
+ #mixChoices button{min-height:34px;padding:4px}
+ #soundMix label{grid-template-columns:100px 1fr 37px;font-size:12px;min-height:34px;gap:7px}
+ #soundMix input{height:34px}
+ #soundMix output{font-size:12px}
+ #mixRadio{padding-top:4px;margin-top:4px}
+ #mixFooter{margin-top:6px;padding-top:7px;box-shadow:0 11px 0 #09131b,0 -4px 0 #09131b}
+ #mixAudition{display:flex;gap:8px}
+ #mixCue{font-size:12px;text-align:left;margin:0}
+ #mixFooter .sheetActions{width:37%;align-self:center}
+ #mixFooter button,#soundMix #mixPreview{width:auto;min-width:0;min-height:36px;font-size:13px;padding:6px 9px}
+}
