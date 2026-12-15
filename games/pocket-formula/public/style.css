@@ -59,9 +59,16 @@ li:before{content:' / ';color:#ffb564}
 #speed{position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);text-align:center;padding:7px 15px;font:italic 900 clamp(24px,4vh,40px) Arial;font-variant-numeric:tabular-nums}
 #speed small{color:var(--lime);letter-spacing:.04em}
 #rpm{height:3px;background:var(--lime);transform-origin:left;margin-top:3px}
-#pads div{pointer-events:auto;position:absolute;bottom:max(29px,var(--bottom));background:#070e169e;border:2px solid #fff8;border-radius:50px;display:flex;align-items:center;justify-content:space-between;color:white;padding:10px;font-size:18px}
+#left{pointer-events:auto;position:absolute;bottom:max(29px,var(--bottom));background:#070e169e;border:2px solid #fff8;border-radius:50px;display:flex;align-items:center;justify-content:space-between;color:white;padding:10px;font-size:18px}
 #left{left:max(5vw,var(--left));width:158px;height:74px}
-#right{right:max(6vw,var(--right));width:74px;height:158px;flex-direction:column}
+#pedals{position:absolute;right:max(5vw,var(--right));bottom:max(29px,var(--bottom));display:grid;gap:10px;width:clamp(112px,16vw,148px)}
+#pedals button{pointer-events:auto;touch-action:none;-webkit-touch-callout:none;appearance:none;height:clamp(56px,15vh,72px);border:2px solid var(--accent);border-radius:17px;background:#071019c9;color:white;font:italic 900 clamp(13px,1.6vw,16px) Arial;text-transform:uppercase;box-shadow:inset 0 -4px 0 #0004,0 2px 5px #0002}
+#accelerate{--accent:var(--lime)}
+#brake{--accent:#ff705c}
+#pedals button[aria-pressed=true]{filter:none;color:#081016;background:var(--accent);box-shadow:inset 0 3px 0 #0002}
+@media(orientation:landscape) and (max-height:355px){#pedals{bottom:var(--bottom);gap:7px}#pedals button{height:50px}}
+@media(orientation:portrait) and (max-width:400px){#speed{left:43%;padding-inline:8px}}
+@media(max-width:340px){#left{width:140px}}
 b{position:absolute;left:50%;top:50%;width:52px;height:52px;background:#fff9;border:3px solid #fff;border-radius:50%;margin:-26px}
 @media(orientation:portrait){
  main{align-items:flex-end;background:linear-gradient(transparent 14%,#09131af5 49%,#071118);padding:var(--top) 6vw max(4vh,var(--bottom))}

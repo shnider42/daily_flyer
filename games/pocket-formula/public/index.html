@@ -44,7 +44,10 @@
   <div id="speed"><span id="speedNum"></span> <small>km/h</small><div id="rpm"></div></div>
   <div id="pads">
     <div id="left" aria-label="Steer">◀︎<b></b>▶︎</div>
-    <div id="right" aria-label="Accelerate and brake">▲<b></b>▼</div>
+    <div id="pedals">
+      <button id="accelerate" type="button" aria-pressed="false">Accelerate</button>
+      <button id="brake" type="button" aria-pressed="false">Brake</button>
+    </div>
   </div>
 </section>
 <script src="track.js"></script><script src="damage.js"></script>

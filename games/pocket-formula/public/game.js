@@ -14,7 +14,7 @@ if(!qualities.includes(quality))quality='Auto'
 let state='grid',steer=0,gas=0,keys={},audio,osc,gain,sfx=pref('sound','on')!=='off'
 let last=performance.now(),carry=0,menuArtDirty=true
 $('pads').hidden=!touch
-$('help').textContent=touch?'Left thumb steers  •  Hold ↑ for gas, ↓ to brake':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake     •     P  Pause'
+$('help').textContent=touch?'Left thumb steers  •  Hold Accelerate or Brake':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake     •     P  Pause'
 function time(){let n=Math.floor(clock*100);return Math.floor(n/6000)+':'+((n%6000)/100).toFixed(2).padStart(5,'0')}
 function settings(){
   for(const b of document.querySelectorAll('[data-level]'))b.setAttribute('aria-pressed',String(level===b.dataset.level))
@@ -30,26 +30,44 @@ for(const b of document.querySelectorAll('[data-level]'))b.onclick=()=>{
 $('angle').onclick=()=>{angled=!angled;store('camera',angled?'angled':'flat');settings()}
 $('quality').onclick=()=>{quality=qualities[(qualities.indexOf(quality)+1)%3];store('quality',quality);sizeScreen();settings()}
 $('sound').onclick=()=>{sfx=!sfx;store('sound',sfx?'on':'off');settings()}
+const stick=$('left'),pedals=[$('accelerate'),$('brake')]
+function updatePedals(){
+  gas=pedals[1].pid!=null?-1:pedals[0].pid!=null?1:0
+  for(const el of pedals)el.setAttribute('aria-pressed',String(el.pid!=null))
+}
+function centerStick(){
+  steer=0
+  stick.querySelector('b').style.transform=''
+}
 function clearInput(){
-  keys={};steer=gas=0
-  for(let id of ['left','right']){$(id).pid=null;$(id).querySelector('b').style.transform=''}
+  keys={}
+  for(const el of [stick,...pedals])el.pid=null
+  centerStick()
+  updatePedals()
 }
-for(const id of ['left','right']){
-  const el=$(id),horizontal=id==='left'
-  function move(e){
-    if(el.pid!==e.pointerId)return
-    const r=el.getBoundingClientRect()
-    const raw=horizontal?e.clientX-r.left-r.width/2:r.top+r.height/2-e.clientY
-    const v=Math.sign(raw)*clamp((abs(raw)-4)/44,0,1)
-    if(horizontal)steer=v;else gas=v
-    el.querySelector('b').style.transform=horizontal?'translateX('+v*48+'px)':'translateY('+(-v*48)+'px)'
+function holdControl(el,press,release){
+  el.onpointerdown=e=>{
+    if(state!=='run'||el.pid!=null)return
+    el.setPointerCapture(e.pointerId)
+    el.pid=e.pointerId
+    press(e)
   }
-  el.onpointerdown=e=>{if(el.pid!=null)return;el.pid=e.pointerId;el.setPointerCapture(e.pointerId);move(e)}
-  el.onpointermove=move
   el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>{
-    if(e.pointerId===el.pid){el.pid=null;if(horizontal)steer=0;else gas=0;el.querySelector('b').style.transform=''}
+    if(e.pointerId!==el.pid)return
+    el.pid=null
+    release()
   }
 }
+function moveStick(e){
+  if(stick.pid!==e.pointerId)return
+  const r=stick.getBoundingClientRect()
+  const raw=e.clientX-r.left-r.width/2
+  steer=Math.sign(raw)*clamp((abs(raw)-4)/44,0,1)
+  stick.querySelector('b').style.transform='translateX('+steer*48+'px)'
+}
+holdControl(stick,moveStick,centerStick)
+stick.onpointermove=moveStick
+for(const el of pedals)holdControl(el,updatePedals,updatePedals)
 function startSound(){
   if(!audio&&window.AudioContext){
     audio=new AudioContext();osc=audio.createOscillator();gain=audio.createGain()

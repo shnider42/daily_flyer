@@ -2,7 +2,7 @@
 
 A buildless, single-player, one-lap race at Spa with car 42 and five CPU cars. Serve `public/` at the web root. Test from the repository root with `node --test games/pocket-formula/test/*.cjs`. The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
-Use the left pad to steer and hold the right pad up or down for throttle or brakes. Let go to coast. Arrow keys or WASD work on desktop. Pause with P or Escape for a close-up of the car, current damage, camera and quality controls. Restart to clear the car. Setup returns to the grid to change damage level. Preferences are local to the browser.
+Use the left pad to steer and hold Accelerate or Brake on the right. Release both to coast. Brake takes priority if both are held. Arrow keys or WASD work on desktop. Pause with P or Escape for a close-up of the car, current damage, camera and quality controls. Restart to clear the car. Setup returns to the grid to change damage level. Preferences are local to the browser.
 
 ## Design
 
