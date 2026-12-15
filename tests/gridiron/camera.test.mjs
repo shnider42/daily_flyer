@@ -157,3 +157,39 @@ test('a new replay clip resumes following while leaving the live camera pinned',
  assert.equal(next.manual,false);assert.notDeepEqual(next.center,replayTarget);
  const resumedLive=live.frame(liveInput);assert.equal(resumedLive.manual,true);assert.deepEqual(resumedLive.center,liveTarget);
 });
+
+import {clearView} from '../../daily_flyer/themes/pocket_gridiron_assets/camera.js';
+
+test('phone projection clears thumb controls and kick instructions at both goal lines',()=>{
+ for(const [width,height] of [[428,746],[375,580],[320,568],[844,390],[926,428]]){
+  const wide=width>height,top=wide?94:108;
+  const bounds={left:0,right:width,top,width,height:height-top};
+  const controls={stick:{right:132},actions:{left:width-228}};
+  const bottom=height-(wide?36:176);
+  const view=clearView(bounds,controls,top+94,bottom,wide);
+  for(const cameraMode of ['fit','follow','full'])for(const cameraZoom of [1,1.4,2.2])for(const x of [1,26,52])for(const y of [-8,3,50,98,108]){
+   const player={x,y};
+   const f=new GridironCamera().frame(base({...view,compact:true,settings:settings({cameraMode,cameraZoom,cameraLead:8}),player,ball:player}));
+   const q=f.screenPoint(player),px=(f.left+q.x)*width/360,py=top+(f.top+q.y)*width/360;
+   assert.ok(py<=bottom&&py>=top+94,JSON.stringify({width,height,x,y,py,cameraMode}));
+   if(wide)assert.ok(px>132&&px<width-228);
+  }
+ }
+});
+
+test('upfield framing adjusts independently of zoom and manual panning',()=>{
+ const input=base({compact:true,height:260,settings:settings({cameraLead:15})}),c=new GridironCamera(),f=c.frame(input);
+ assert.ok(Math.abs(f.screenPoint(input.player).y-169)<.01);
+ assert.equal(f.scale,1.4);
+ c.panTo(f.worldPoint(input.player));
+ assert.equal(c.frame(input).screenPoint(input.player).y,130);
+});
+
+test('compact tracking eases HUD removal and keeps sudden changes of returner in frame',()=>{
+ const c=new GridironCamera(),input=base({compact:true,height:180,top:90,returnSetup:true,settings:settings({cameraZoom:2.2}),player:{x:3,y:1}});
+ c.frame(input);
+ const player={x:50,y:55},next=c.frame({...input,player,top:0,height:270});
+ assert.ok(next.top>60&&next.top<90);
+ const q=next.screenPoint(player);
+ assert.ok(q.y>0&&q.y<next.height&&q.x>0&&q.x<next.width);
+});

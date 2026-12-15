@@ -139,3 +139,18 @@ test('squibs bounce short and a surprise onside must travel ten yards for kickin
  g.tick(.05);assert.equal(g.phase,'kick_loose');b.y=54;b.ty=54;g.defenders[0].y=54;g.tick(.05);
  assert.equal(g.phase,'dead');assert.equal(g.pending.offense,0);assert.equal(g.pending.spot,46);
 });
+
+test('coverage waits behind the kick line through charge and launch, including safety kicks',()=>{
+ for(const format of [7,11])for(const spot of [20,35])for(const style of ['deep','squib','onside']){
+  const g=make();g.format=format;g.beginKick('kickoff',0,spot);
+  assert.equal(g.defenders.length,format);
+  assert.ok(g.chooseKickStyle(style));
+  const line=100-spot;
+  const check=()=>g.defenders.forEach((p,i)=>i===6?assert.equal(p.y,line):assert.ok(p.y>line));
+  check();g.kickAction();g.tick(.05,{x:0,y:0});check();g.kickAction();check();
+  assert.equal(g.special.ball.sy,line);
+  assert.equal(g.phase,'kick_flight');
+  g.beginKick('punt',0,40);
+  assert.equal(g.defenders[6].y,67);assert.equal(g.defenders[0].y,60);
+ }
+});

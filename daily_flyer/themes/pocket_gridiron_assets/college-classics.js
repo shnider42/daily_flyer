@@ -1,5 +1,5 @@
-import {Game,clamp,distance} from './engine.js?v=33';
-import {ChallengeGame} from './challenges.js?v=33';
+import {Game,clamp,distance} from './engine.js?v=37';
+import {ChallengeGame} from './challenges.js?v=37';
 import {collegeClassicTeam,COLLEGE_CLASSIC_TEAMS} from './college-classic-teams.js?v=33';
 import {athleticSpeed} from './conditioning.js?v=33';
 import {routeFor} from './plays.js?v=33';

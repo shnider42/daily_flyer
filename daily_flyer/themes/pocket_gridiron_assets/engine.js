@@ -626,7 +626,9 @@ export class Game {
   this.resetPlay();this.special={type,kickingTeam,kickSpot,seriesTarget,seriesDown,aim:0,power:0,meterTime:0,ball:null,fair:false,looseTime:0,returnPlan:'middle',kickStyle:'deep'};
   const receive=availableTeam(this,this.offense),kicking=availableTeam(this,kickingTeam),returnUnit=specialUnit(receive,type),kickUnit=specialUnit(kicking,type);
   this.players=(this.format===11?fillSpecial(receive,returnUnit.receiving):returnUnit.receiving).map((p,i)=>animate(p,i,[20,26.5,7,46,34,16,39,10,23,30,43][i],[27,12,24,24,28,34,34,40,44,44,40][i]));
-  this.playClock=25;this.defenders=(this.format===11?fillSpecial(kicking,kickUnit.coverage):kickUnit.coverage).map((p,i)=>animate(p,i,[4,49,12,20,33,41,26.5,8,16,37,45][i],i===6?100-kickSpot+(type==='punt'?7:0):type==='punt'?100-kickSpot:45));
+  // Receiving coordinates run downhill on a kick. Coverage waits one yard
+  // behind the tee, including on safety free kicks. Punt alignment is separate.
+  this.playClock=25;this.defenders=(this.format===11?fillSpecial(kicking,kickUnit.coverage):kickUnit.coverage).map((p,i)=>animate(p,i,[4,49,12,20,33,41,26.5,8,16,37,45][i],100-kickSpot+(type==='punt'?(i===6?7:0):(i===6?0:1))));
   this.carrier=this.players[1];this.carrier.y=clamp(this.kickTarget(.7,0).y,3,90);
   const shift=this.carrier.y-12;for(const p of this.players){if(p!==this.carrier)p.y=clamp(p.y+shift,5,95);}
   if(type==='kickoff'){
@@ -688,7 +690,6 @@ export class Game {
    // Give the player control of the nearest receiver in his actual stance.
    this.carrier=this.players.reduce((best,p)=>distance(p,target)<distance(best,target)?p:best,this.carrier);
    if(s.kickStyle==='onside'){
-    for(const d of this.defenders)d.y=100-s.kickSpot;
     s.readDelay=.55+(100-(this.carrier.recognition||75))*.009;
     s.hopSide=(this.rng()<.5?-1:1)*(3+s.power*5);
    }

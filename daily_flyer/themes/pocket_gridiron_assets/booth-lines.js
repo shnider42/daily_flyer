@@ -1,6 +1,6 @@
-import {addCoachInterview} from './coach-interview.js?v=33';
+import {addCoachInterview} from './coach-interview.js?v=37';
 import {EXTRA_EXCHANGES} from './booth-extras.js?v=33';
-import {addSideline} from './sideline.js?v=33';
+import {addSideline} from './sideline.js?v=37';
 import {wordTimeline,wordAt} from './booth-chatter.js?v=33';
 // Original fictional fan-tribute exchanges, not transcripts or voice imitations.
 // Each topic has eight exchanges: John explains, Al responds, John buttons it.

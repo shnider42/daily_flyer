@@ -56,3 +56,24 @@ test('halftime gives both teams footage when available, and clearly labels the e
  assert.deepEqual(new Set(clips.map(s=>s.clip.team)),new Set([0,1]));assert.ok(clips.length<=3);
  const fallback=halftimeBroadcast(report,[]).segments.find(s=>s.visual==='diagram');assert.match(fallback.al,/not a replay/);assert.match(fallback.caption,/no eligible/);
 });
+
+import {giveBoothVoice,BoothVoices} from '../../daily_flyer/themes/pocket_gridiron_assets/booth-lines.js';
+test('Casey rotates through actual game stories and coach follow-ups even in rain',()=>{
+ const g=game();g.weather.kind='rain';g.scores=[7,3];
+ g.injuries=[{team:0,name:'Test Starter',backup:'Test Backup',returned:false}];
+ Object.assign(g.box[0],{attempts:6,completions:4,passYards:60,rushYards:25,longest:{player:'Test Runner',kind:'rush',yards:22}});
+ const report=halftimeBroadcast(halftimeReport(g)),before=JSON.stringify(report);
+ let voices=new BoothVoices();const reports=[],questions=[];
+ for(let i=0;i<8;i++){
+  const {segments}=giveBoothVoice(report,voices);
+  voices=new BoothVoices(voices.snapshot());
+  const field=segments.find(s=>s.sideline&&!s.interview),coach=segments.find(s=>s.interview);
+  assert.ok(segments.some(s=>s.topic==='weather'&&!s.sideline));
+  reports.push(field.turns[1].text);questions.push(coach.turns[1].text);
+  assert.doesNotMatch(JSON.stringify([field,coach]),/undefined|NaN/);
+ }
+ assert.match(reports[0],/Test Backup/);assert.match(reports[2],/Test Runner/);
+ assert.match(reports[4],/4 of 6/);assert.match(reports[6],/25 yards/);
+ assert.ok(new Set(questions).size>=4);
+ assert.equal(JSON.stringify(report),before);
+});

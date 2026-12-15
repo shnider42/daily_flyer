@@ -1,4 +1,4 @@
-import {GridironCamera,cameraPreferences,gridironBall,edgeMarker,minimapLayout} from './camera.js?v=35';
+import {GridironCamera,clearView,cameraPreferences,gridironBall,edgeMarker,minimapLayout} from './camera.js?v=37';
 import {uiPreferences,gridironStickInput} from './ui-settings.js?v=36';
 import {bindInterfacePanel} from './ui-panel.js?v=36';
 import {bindMinimapInput} from '../pocket_sports_assets/core/minimap-input.js?v=1';
@@ -7,14 +7,14 @@ import {bindHuddleSwipe} from './huddle-input.js?v=33';
 import {OFFENSIVE_SYSTEMS} from './offensive-systems.js?v=33';
 import {DECADE_TEAMS,decadeTeam} from './decades.js?v=33';
 import {COLLEGE_TEAMS,collegeTeam} from './college-teams.js?v=33';
-import {COLLEGE_CLASSICS,COLLEGE_CLASSIC_TEAMS,collegeClassicTeam,CollegeChallengeGame} from './college-classics.js?v=33';
+import {COLLEGE_CLASSICS,COLLEGE_CLASSIC_TEAMS,collegeClassicTeam,CollegeChallengeGame} from './college-classics.js?v=37';
 import {commercialFor,paintCommercial} from './commercials.js?v=33';
 import {injurySummary} from './injuries.js?v=33';
 import {WEATHER,createWeather,weatherLabel,weatherAdvice,windFor,windArrow,kickConditions} from './weather.js?v=33';
 import {weatherSurface,weatherParticles,weatherFeet} from './weather-presentation.js?v=33';
 import {runLandmark} from './rushing.js?v=33';
 import {CLASSICS,HISTORIC_TEAMS,historicTeam} from './history.js?v=33';
-import {ChallengeGame,DRILLS,guideText,saveProgress} from './challenges.js?v=33';
+import {ChallengeGame,DRILLS,guideText,saveProgress} from './challenges.js?v=37';
 import {SPECIAL_SLOTS,RETURN_PLANS,kickHeight} from './special-teams.js?v=33';
 import {FORMATIONS,PERSONNEL,packageOf,personnelLabel,supportsPersonnel} from './packages.js?v=33';
 import {uniformFor} from './uniforms.js?v=33';
@@ -24,7 +24,7 @@ import {HalftimeShow} from './halftime.js?v=33';
 import {pregameReport,halftimeBroadcast,postgameReport} from './broadcast.js?v=33';
 import {passPlacement,passAim} from './passing.js?v=33';
 import {ReplayTape} from './replay.js?v=33';
-import {BoothVoices,giveBoothVoice} from './booth-lines.js?v=33';
+import {BoothVoices,giveBoothVoice} from './booth-lines.js?v=37';
 import {FAMILY_NAMES} from './music.js?v=33';
 import {showOffensiveRoutes,suggestions,kickOptions,coachText,hitDefender,BOOK_FILTERS,bookPage} from './presentation.js?v=33';
 import {teamStrengths,withOffensiveSystem} from './teams.js?v=33';
@@ -32,7 +32,7 @@ import {RATING_LABELS,visibleRatings} from './ratings.js?v=33';
 import {bindAudioActivation} from './device-audio.js?v=33';
 import {StadiumAudio} from './audio.js?v=33';
 import {bindGameButton, protectGameSurface, setGameButtonEnabled,primaryCommand,movementInput} from './controls.js?v=33';
-import {Game,PLAYS,DEFENSE,clamp} from './engine.js?v=33';
+import {Game,PLAYS,DEFENSE,clamp} from './engine.js?v=37';
 import {TEAMS,buildTeam,fetchFreshRoster,validateRoster} from './roster.js?v=33';
 const $=id=>document.getElementById(id);const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const safeRead=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
@@ -103,6 +103,9 @@ function resizeField(){
 function syncCameraSettings(){
  for(const prefix of ['setup','pause']){
   $(prefix+'CameraMode').value=cameraSettings.cameraMode;$(prefix+'CameraFocus').value=cameraSettings.cameraFocus;
+  $(prefix+'CameraLead').value=cameraSettings.cameraLead;
+  $(prefix+'CameraLead').disabled=cameraSettings.cameraMode==='full';
+  $(prefix+'CameraLeadValue').textContent=cameraSettings.cameraLead+'%';
   $(prefix+'CameraZoom').value=cameraSettings.cameraZoom;$(prefix+'CameraZoom').disabled=cameraSettings.cameraMode!=='follow';
   $(prefix+'CameraZoomValue').textContent=cameraSettings.cameraMode==='follow'?cameraSettings.cameraZoom.toFixed(2)+'×':'Fitted';
   $(prefix+'CameraSteady').checked=cameraSettings.cameraSteady;$(prefix+'CameraOverview').checked=cameraSettings.cameraOverview;
@@ -112,7 +115,8 @@ function syncCameraSettings(){
  safeWrite('pg-camera',cameraSettings);
 }
 for(const prefix of ['setup','pause']){
- for(const [name,key] of [['Mode','cameraMode'],['Focus','cameraFocus']])$(prefix+'Camera'+name).onchange=e=>{minimapInput.cancel();cameraSettings=cameraPreferences({...cameraSettings,[key]:e.target.value});syncCameraSettings();};
+ for(const [name,key] of [['Mode','cameraMode'],['Focus','cameraFocus']])$(prefix+'Camera'+name).onchange=e=>{minimapInput.cancel();cameraSettings=cameraPreferences({...cameraSettings,[key]:e.target.value});liveCamera.reset();replayCamera.reset();syncCameraSettings();};
+ $(prefix+'CameraLead').oninput=e=>{cameraSettings=cameraPreferences({...cameraSettings,cameraLead:Number(e.target.value)});liveCamera.reset();replayCamera.reset();syncCameraSettings();};
  $(prefix+'CameraZoom').oninput=e=>{cameraSettings=cameraPreferences({...cameraSettings,cameraZoom:Number(e.target.value)});syncCameraSettings();};
  for(const [name,key] of [['Steady','cameraSteady'],['Overview','cameraOverview']])$(prefix+'Camera'+name).onchange=e=>{cameraSettings={...cameraSettings,[key]:e.target.checked};syncCameraSettings();};
 }
@@ -434,14 +438,30 @@ function drawField(c,canvas,camera,home,away,time=0,full=false,arena=home,rules=
  for(const [y1,y2,t] of [[100,110,away],[-10,0,home]]){const top=py(y2),bottom=py(y1);if(bottom>0&&top<h){rect(c,29,top,302,bottom-top,t?.color||'#245443');for(let x=32;x<329;x+=12)rect(c,x,top+3,5,3,t?.accent||'#d4da9a');const endName=(t?.field?.endZoneLabel||t?.displayAbbr&&t?.nickname||t?.city||'POCKET GRIDIRON').toUpperCase();txt(c,endName,180,(top+bottom)/2+5,Math.min(18,276/(endName.length*.63)),'#efe8cd');}}
  for(let yard=0;yard<=100;yard++){const y=py(yard);if(y<0||y>h)continue;if(yard%5===0){rect(c,29,y,302,yard%10===0?2:1,white);if(yard>0&&yard<100&&yard%10===0){const n=yard<=50?yard:100-yard;txt(c,n,55,y+16,13,'#cbd6ac');txt(c,n,306,y+16,13,'#cbd6ac');}}else{for(const x of [31,...(rules?.hashMarksYards||(arena?.college?[20,33.333333]:[23.583333,29.75])).map(n=>px(n)-2),325])rect(c,x,y,4,1,arena?.college?'#d7e4d4':'#9fbb8c');}}
  rect(c,23,0,3,h,'#6c8770');rect(c,334,0,3,h,'#6c8770');return {px,py,scale};}
+const stickZone=document.querySelector('.controls .movezone'),actionZone=document.querySelector('.controls .actions');
+function playView(){
+ if(!compactGame.matches)return fieldSurface;
+ const bounds=fieldWrap.getBoundingClientRect();
+ if(!bounds.width||!bounds.height)return fieldSurface;
+ const landscape=window.innerWidth>window.innerHeight;
+ const stick=stickZone.getBoundingClientRect(),actions=actionZone.getBoundingClientRect();
+ let top=bounds.top,bottom=landscape?bounds.bottom:Math.min(stick.top,actions.top)-6;
+ for(const panel of [$('kickPanel'),$('readiness'),$('coach')]){
+  if(!panel.hidden)top=Math.max(top,panel.getBoundingClientRect().bottom+4);
+ }
+ for(const panel of [$('playerLabel'),aimCue]){
+  if(!panel.hidden&&panel.offsetHeight)bottom=Math.min(bottom,panel.getBoundingClientRect().top-4);
+ }
+ return {...clearView(bounds,{stick,actions},top,bottom,landscape),compact:true};
+}
 function beginCamera(frame){
  ctx.setTransform(field.width/fieldSurface.width,0,0,field.height/fieldSurface.height,0,0);ctx.imageSmoothingEnabled=false;
  rect(ctx,0,0,fieldSurface.width,fieldSurface.height,'#162e2c');ctx.save();
- ctx.translate(frame.width/2,frame.height/2);ctx.scale(frame.scale,frame.scale);ctx.translate(-frame.center.x,-frame.center.y);
+ ctx.translate(frame.left+frame.width/2,frame.top+frame.height/2);ctx.scale(frame.scale,frame.scale);ctx.translate(-frame.center.x,-frame.center.y);
 }
 function drawCameraOverlay(frame,ball,player,people=[],receivers=[]){
  const {width,height,screenPoint,scale}=frame;
- ctx.save();
+ ctx.save();ctx.translate(frame.left,frame.top);
  function marker(point,label,color){
   if(!point)return;const screen=screenPoint(point),edge=edgeMarker(screen,width,height,21);if(!edge)return;
   ctx.save();ctx.translate(edge.x,edge.y);ctx.rotate(edge.angle);ctx.fillStyle='#101d25ef';ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-8,-8);ctx.lineTo(-5,0);ctx.lineTo(-8,8);ctx.closePath();ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();ctx.restore();
@@ -452,10 +472,10 @@ function drawCameraOverlay(frame,ball,player,people=[],receivers=[]){
  for(const {p,label} of receivers)marker(p,label,'#c3e9ff');
  if(player&&frame.zoomed){const q=screenPoint(player);if(q.x>20&&q.x<width-20&&q.y>34*scale&&q.y<height-18){const y=q.y-21*scale;rect(ctx,q.x-13,y-9,26,11,'#192c28dd');txt(ctx,'YOU',q.x,y,7,'#f9da7d');}}
 
- drawMinimap(frame,ball,player,people);
+ drawMinimap(frame,ball,player,people,receivers);
  ctx.restore();
 }
-function drawMinimap(frame,ball,player,people){
+function drawMinimap(frame,ball,player,people,receivers){
  currentMapFrame=frame;
  // The compact playbook occupies the field; leave every card/page button clear.
  const compactPlaybook=compactGame.matches&&game?.phase==='call'&&!quick.hidden;
@@ -464,6 +484,17 @@ function drawMinimap(frame,ball,player,people){
  const label=frame.manual&&frame.prefs.cameraMode!=='full'?'MANUAL':frame.prefs.cameraMode==='full'?'TAP TO ZOOM':'DRAG TO PAN';
  if(mapStatus.textContent!==label)mapStatus.textContent=label;
  cameraMap.dataset.manual=String(frame.manual);mapFollow.setAttribute('aria-label',frame.manual?'Resume following play':'Recenter on play');
+ // Let the play show through the overview without moving its touch target.
+ let overlap=false;
+ if(compactGame.matches&&!cameraMap.dataset.dragging&&!frame.manual){
+  const map=cameraMap.getBoundingClientRect(),fieldRect=fieldWrap.getBoundingClientRect(),unit=fieldRect.width/360;
+  overlap=[ball,player,...receivers.map(r=>r.p)].some(subject=>{
+   if(!subject)return false;
+   const q=frame.screenPoint(subject),x=fieldRect.left+(frame.left+q.x)*unit,y=fieldRect.top+(frame.top+q.y)*unit;
+   return x>map.left-18&&x<map.right+18&&y>map.top-18&&y<map.bottom+34;
+  });
+ }
+ cameraMap.style.opacity=overlap?'0.12':'';
  const r=mapPad.getBoundingClientRect();if(!r.width||!r.height)return;
  const dpr=Math.min(window.devicePixelRatio||1,2),w=r.width,h=r.height;
  if(mapCanvas.width!==Math.round(w*dpr)||mapCanvas.height!==Math.round(h*dpr)){mapCanvas.width=Math.round(w*dpr);mapCanvas.height=Math.round(h*dpr);}
@@ -482,7 +513,7 @@ function drawGame(dt=1/60){if(!game)return;
  if(currentMapCamera!==liveCamera){minimapInput.cancel();currentMapCamera=liveCamera;}
  const g=game,ball=gridironBall(g),player=g.controlled||g.carrier;
  if(cameraOffense!==g.offense){liveCamera.reset();cameraOffense=g.offense;}
- const camera=liveCamera.frame({...fieldSurface,format:g.format,ball,player,settings:cameraSettings,dt,scene:cameraMatch(),match:cameraMatch(),returnSetup:g.userOffense&&!g.userKicking&&!g.special?.goal&&g.phase.startsWith('kick_')}),view={width:360,height:camera.worldHeight};
+ const camera=liveCamera.frame({...playView(),format:g.format,ball,player,settings:cameraSettings,dt,scene:cameraMatch(),match:cameraMatch(),returnSetup:g.userOffense&&!g.userKicking&&!g.special?.goal&&g.phase.startsWith('kick_')}),view={width:360,height:camera.worldHeight};
  beginCamera(camera);
  const {px,py}=drawField(ctx,view,camera.fieldCamera,g.teams[g.offense],g.teams[1-g.offense],g.time,g.format===11,g.teams[0],g.rules);weatherSurface(ctx,view,{px,py},g.weather);if(!g.special&&!g.returnInfo){const lineY=py(g.spot),targetY=py(g.target);rect(ctx,29,lineY,302,2,'#70c5ee');rect(ctx,29,targetY,302,2,'#efc65b');txt(ctx,'1ST',322,targetY-5,8,'#f8dc86');}
  if(showOffensiveRoutes(g)){
@@ -503,7 +534,7 @@ function drawGame(dt=1/60){if(!game)return;
   const d=g.controlled,role=roleFor(g.defenseDefinition,d.slot,g.format,g.personnel);
   txt(ctx,role.label.toUpperCase(),clamp(px(d.x),62,298),Math.max(13,py(d.y)-15),8,'#ffe58c');
  }
- const bounds=field.getBoundingClientRect();defenderHits=g.defenders.map((d,index)=>{const p=camera.screenPoint(d);return {index,x:p.x*bounds.width/fieldSurface.width,y:p.y*bounds.height/fieldSurface.height};}).filter(p=>p.x>=0&&p.x<=bounds.width&&p.y>=0&&p.y<=bounds.height);
+ const bounds=field.getBoundingClientRect();defenderHits=g.defenders.map((d,index)=>{const p=camera.screenPoint(d);return {index,x:(camera.left+p.x)*bounds.width/fieldSurface.width,y:(camera.top+p.y)*bounds.height/fieldSurface.height};}).filter(p=>p.x>=0&&p.x<=bounds.width&&p.y>=0&&p.y<=bounds.height);
  const special=g.special;
  if(special&&!special.goal&&g.phase.startsWith('kick_')){
   const b=special.ball,target=b?{x:b.tx,y:b.ty}:g.kickTarget(g.phase==='kick_charge'?special.power:.7,special.aim),kicker=g.defenders[6];
@@ -531,7 +562,7 @@ function drawGame(dt=1/60){if(!game)return;
 function drawReplay(f,dt=1/60){
  if(!f)return;if(currentMapCamera!==replayCamera||replayCameraClip!==replay.active?.clip){minimapInput.cancel();currentMapCamera=replayCamera;replayCameraClip=replay.active?.clip;}const flip=f.anchor===1,xy=p=>({x:flip?53-p.x:p.x,y:flip?100-p.y:p.y});
  const ball=xy(f.ball),selected=f.people.find(p=>p.selected)||f.people.find(p=>p.carrier),player=selected?xy(selected):ball;
- const camera=replayCamera.frame({...fieldSurface,format:game.format,ball,player,settings:cameraSettings,dt,scene:replay.active?.clip,match:cameraMatch(replayCamera)}),view={width:360,height:camera.worldHeight};
+ const camera=replayCamera.frame({...playView(),format:game.format,ball,player,settings:cameraSettings,dt,scene:replay.active?.clip,match:cameraMatch(replayCamera)}),view={width:360,height:camera.worldHeight};
  beginCamera(camera);
  const {px,py}=drawField(ctx,view,camera.fieldCamera,game.teams[f.anchor],game.teams[1-f.anchor],0,game.format===11,game.teams[0],game.rules);weatherSurface(ctx,view,{px,py},f.weather||game.weather);
  if(!f.returning){for(const [yard,color] of [[f.spot,'#70c5ee'],[f.target,'#efc65b']])rect(ctx,29,py(flip?100-yard:yard),302,2,color);}
@@ -673,7 +704,7 @@ $('newForecast').onclick=()=>{weatherSeed=(weatherSeed+104729)>>>0;forecastKey='
 setMode('exhibition');if(window.PGI_DUEL){$('matchOptions').querySelector('.gamepace').hidden=true;document.querySelector('.modehub').hidden=true;$('eraRow').hidden=true;$('fieldFormat').parentElement.hidden=true;for(const id of ['offenseSystem','awayOffenseSystem','defensePackage','pauseDefensePackage'])$(id).parentElement.hidden=true;for(const id of ['offenseSystemInfo','defenseSystemInfo','pauseDefenseInfo'])$(id).hidden=true;}
 
 if(window.PGI_DUEL){
- const {setupDuel}=await import('./duel-ui.js?v=33');
+ const {setupDuel}=await import('./duel-ui.js?v=37');
  duel=setupDuel({
   state(view,fresh){
    // Preserve already received events until the next paint drains them.
