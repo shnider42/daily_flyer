@@ -54,11 +54,16 @@ function camera(){
   const scale=grid?(portrait?min(W/32,H/111):H/65):
     angled?min(W/(23+6*speed),H/(29+28*speed)):
     min(W/29,H/(55+speed*51),W/(20+speed*12))
-  const k=max(corner/200,scale)
+  const k=max(corner/(circuit==='indy'?175:200),scale)
   const p=point(s,grid?0:me.t)
   const rot=grid?-p.a-PI/2+.31:-chaseHeading(p.a+me.yaw)-PI/2
   const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k}
-  if(!grid&&angled)cam.hill=roadProfile(cam)
+  if(!grid&&angled){
+    cam.hill=roadProfile(cam)
+    // Project the raised outer side of the oval into the same plane as
+    // the tires. Let the camera lean partway with the car on the banking.
+    if(circuit==='indy')cam.bank=-.56*Math.tan(at(s).bank)*sr/cr*cos(rot+p.a+PI/2)
+  }
   return cam
 }
 // Elevation in the plane of sight. Curved scanlines keep the original
@@ -99,7 +104,7 @@ function roadProfile(cam){
 }
 function ground(cam,p){
   const x=(p.x-cam.p.x)*cam.k,y=(p.y-cam.p.y)*cam.k
-  const dx=x*cam.co-y*cam.si,row=x*cam.si+y*cam.co
+  const dx=x*cam.co-y*cam.si,row=x*cam.si+y*cam.co+(cam.bank||0)*dx
   const dy=cam.hill?cam.hill.projectRow(row):row
   const z=1-dy*cam.sr/cam.f
   if(z<=.2)return null
@@ -115,6 +120,7 @@ function project(cam,p,yaw){
   const hill=cam.hill
   const stretch=hill?(hill.projectRow(center.row+.02)-hill.projectRow(center.row-.02))/.04:1
   g.setTransform(D*k,0,D*k*(u-cam.x)*cam.sr/cam.f*stretch,D*k*cam.cr/z*stretch,u*D,v*D)
+  if(cam.bank)g.transform(1,cam.bank,0,1,0,0)
   g.rotate(yaw+cam.rot)
   return true
 }
@@ -200,7 +206,20 @@ function drawMap(){
   mini.lineJoin='round'
   mini.strokeStyle='#07111ce0';mini.lineWidth=101*scale;mini.stroke(outline)
   mini.strokeStyle='#f4f6f5';mini.lineWidth=38*scale;mini.stroke(outline)
+  for(const c of cars)if(c.hazard){
+    mini.beginPath()
+    for(let j=Flags.range(c.hazard);j>=0;j-=6){
+      const p=at(c.s-j)
+      mini.lineTo(p.x,p.y)
+    }
+    mini.lineWidth=72*scale;mini.strokeStyle='#ffce22';mini.stroke()
+    const p=at(c.s)
+    mini.beginPath();mini.arc(p.x,p.y,122*scale,0,7)
+    mini.fillStyle='#ffda35';mini.fill()
+    mini.strokeStyle='#1a2024';mini.lineWidth=16*scale;mini.stroke()
+  }
   for(const c of cars){
+    if(c.finished&&c!==me)continue
     const p=at(c.s)
     mini.fillStyle=c.d.out?'#888':c.color;mini.lineWidth=19*scale;mini.strokeStyle=c.human&&c!==me?'#fff':'#09131c'
     mini.beginPath();mini.arc(p.x,p.y,(c===me?106:c.human?85:65)*scale,0,7);mini.fill();mini.stroke()
@@ -209,20 +228,23 @@ function drawMap(){
 const profile=$('climb').getContext('2d')
 let skyline,profileTrack,peak
 function drawProfile(){
+  const oval=circuit==='indy'
+  const value=p=>oval?p.bank:p.height
   if(profileTrack!==circuit){
-    profileTrack=circuit;peak=1
-    for(const p of road)peak=max(peak,p.height)
+    profileTrack=circuit;peak=.01
+    for(const p of road)peak=max(peak,value(p))
     skyline=new Path2D()
-    for(let x=0;x<=200;x++)skyline.lineTo(8+x,40-32*at(x*L/200).height/peak)
+    for(let x=0;x<=200;x++)skyline.lineTo(8+x,40-32*value(at(x*L/200))/peak)
   }
   const p=at(me.s),slope=Math.round(p.grade*100)
-  const x=8+200*wrap(me.s)/L,y=40-32*p.height/peak
+  const x=8+200*wrap(me.s)/L,y=40-32*value(p)/peak
   profile.clearRect(0,0,216,48)
   profile.lineWidth=4;profile.strokeStyle='#c3d0db';profile.stroke(skyline)
   profile.beginPath();profile.arc(x,y,7.5,0,7)
   profile.fillStyle=slope<-4?'#ffaf59':'#dcff39'
   profile.fill();profile.lineWidth=2;profile.strokeStyle='#0c1116';profile.stroke()
-  textAt('grade',(slope>0?'↗ +':slope<0?'↘ −':'→ ')+abs(slope)+'%')
+  textAt('grade',oval?(p.turn?'T'+p.turn+' · '+(p.bank*180/PI).toFixed(1)+'°':'Flat'):
+    (slope>0?'↗ +':slope<0?'↘ −':'→ ')+abs(slope)+'%')
 }
 function monitor(d){
   const ctx=$('monitor').getContext('2d')
@@ -255,6 +277,15 @@ function showLights(){
   gantry.setAttribute('aria-label',count<=0?'Lights out':lit+' of 5 starting lights')
   for(let i=0;i<5;i++)gantry.children[i].classList.toggle('lit',i<lit)
 }
+function showFlag(){
+  const flag=Flags.local(me,cars,clock+retireTime,L),panel=$('caution')
+  panel.hidden=!flag
+  if(!flag)return
+  panel.classList.toggle('clear',!flag.level)
+  panel.classList.toggle('double',flag.level===2)
+  textAt('cautionText',flag.level===0?'Green · Clear':
+    (flag.level===2?'Double yellow':'Yellow')+' · '+(flag.distance>4?5*Math.round(flag.distance/5)+' m':'Here'))
+}
 function drawHud(throttle=0){
   $('map').hidden=count>-.45
   $('profile').hidden=count>-.45||!!me.d.out
@@ -274,9 +305,11 @@ function drawHud(throttle=0){
   }
   const p=at(me.s)
   const pit=Garage.hud()
-  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?'Engine off · Tap V10':cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':abs(me.t)>8.6?'Off track':
+  const off=circuit==='indy'?me.t<-(p.halfWidth+1):abs(me.t)>8.6
+  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?'Engine off · Tap V10':cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?'Off track':
     me.v>p.safe-2&&p.safe<85?'Brake':'')
   showLights()
+  showFlag()
   textAt('warning',count>0?'':warn)
 }
 function carReport(){

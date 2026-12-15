@@ -10,7 +10,7 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const COMPOUNDS = ['soft','medium','hard']
 const LEVELS = ['basic','medium','hardcore']
 const LAPS = [1,3,5,10]
-const TRACKS = ['spa','laguna']
+const TRACKS = ['spa','laguna','indy']
 const GRIDS = [6,12,22]
 const HOST = 'https://dfe-pocket-formula.onrender.com'
 const allowed = origin => origin === HOST ||
@@ -19,7 +19,7 @@ const allowed = origin => origin === HOST ||
 function raceFactory() {
   // Read only the local game modules. Each factory call gives the room
   // independent car, race, particle, strategy and pit state.
-  const files = ['track','roster','damage','skid','strategy','pit','race']
+  const files = ['track','roster','damage','skid','strategy','pit','flags','race']
   const source = files.map(f => readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
   const factory = new Function('module', '"use strict";\n'+source+'\n;return onlineRace;')
   return options => factory(undefined)(options)
@@ -180,6 +180,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         const code=typeof m.code==='string'?m.code.trim().toUpperCase():''
         r=rooms.get(code)
         if(!r||r.race||r.peers[1])return problem(peer,'Room not found, full, or already racing.')
+        if(r.options.track==='indy'&&!m.indy)return problem(peer,'Reload Pocket Formula to race at Indianapolis.')
         r.peers[1]=peer
         r.options.compounds[1]=compound
         r.options.drivers[1]=driver

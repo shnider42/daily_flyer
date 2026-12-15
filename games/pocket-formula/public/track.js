@@ -98,6 +98,36 @@ const lagunaElevation=[
   [2880,5,0], [3040,6.2,0], [3250,2.7,0]
 ]
 
+// Indianapolis Motor Speedway oval. The 5/8 mile straights, 1/8 mile
+// chutes and four 1/4 mile quarter-circles are scaled to the metre grid.
+// https://www.indycar.com/news/2023/05/05-19-setup-indy
+function sampleIndy(){
+  const long=L/4,short=L/20,arc=L/10,r=arc*2/PI
+  const x=short/2+r,y=long/2+r
+  // Start halfway down the west straight, racing south, infield on the left.
+  const starts=[[-x,-long/2,PI/2,long],[-short/2,y,0,short],
+    [x,long/2,-PI/2,long],[short/2,-y,-PI,short]]
+  for(let i=0;i<L;i++){
+    let s=wrap(i+long/2),j=0
+    while(j<3&&s>=starts[j][3]+arc){
+      s-=starts[j][3]+arc
+      j++
+    }
+    const [a,b,heading,len]=starts[j],d=min(s,len),theta=heading-(s-d)/r
+    const turn=s>=len?j+1:0
+    // Ease in the crossfall and extra ten feet of pavement near each
+    // tangent. The centre line stays level, the outside wall rises.
+    const u=clamp(min(s-len,len+arc-s)/42,0,1),banking=u*u*(3-2*u)
+    road.push({
+      x:a+d*cos(heading)+r*(sin(heading)-sin(theta)),
+      y:b+d*sin(heading)+r*(cos(theta)-cos(heading)),
+      turn,bank:banking*9.2*PI/180,halfWidth:(25+5*banking)*.3048,
+      groove:turn?sin(PI*(s-len)/arc)**2:0,
+      height:0,grade:0,vertical:0
+    })
+  }
+}
+
 function sampleElevation(profile){
   // Close the cubic Hermite curve through the timing line with the same
   // height and tangent on each lap.
@@ -129,17 +159,19 @@ function sampleElevation(profile){
 }
 
 function setTrack(name){
-  if(name!=='laguna')name='spa'
+  if(name!=='laguna'&&name!=='indy')name='spa'
   if(name===circuit)return
   circuit=name
-  L=name==='spa'?7004:3602
-  gravelBeds=name==='spa'?spaGravel:lagunaGravel
+  const oval=name==='indy'
+  L=oval?4023:name==='spa'?7004:3602
+  gravelBeds=oval?[]:name==='spa'?spaGravel:lagunaGravel
   if(trackCache.has(name)){road=trackCache.get(name);return}
   road=[]
-  if(name==='spa')sampleSpa()
+  if(oval)sampleIndy()
+  else if(name==='spa')sampleSpa()
   else sampleLaguna()
   const r=name==='spa'?8:4,n=2*r+1
-  for(let k=0;k<3;k++){
+  for(let k=0;!oval&&k<3;k++){
     road=road.map((p,i)=>{
       let x=0,y=0
       for(let j=-r;j<=r;j++){x+=at(i+j).x;y+=at(i+j).y}
@@ -147,8 +179,14 @@ function setTrack(name){
     })
   }
   road.forEach((p,i)=>{let a=at(i-4),b=at(i+4);p.a=atan2(b.y-a.y,b.x-a.x)})
-  road.forEach((p,i)=>{p.k=angle(at(i+16).a-at(i-16).a)/32;p.limit=clamp(sqrt(17/(abs(p.k)+.00025)),18,89)})
-  sampleElevation(name==='spa'?spaElevation:lagunaElevation)
+  road.forEach((p,i)=>{
+    p.k=angle(at(i+16).a-at(i-16).a)/32
+    // The long, constant-radius oval can be taken under sustained
+    // aerodynamic load. Banking carries part of the lateral acceleration.
+    const lateral=oval?24+9.81*sin(p.bank):17
+    p.limit=clamp(sqrt(lateral/(abs(p.k)+.00025)),18,89)
+  })
+  if(!oval)sampleElevation(name==='spa'?spaElevation:lagunaElevation)
   // Energy balance to each braking target. A rise dissipates kinetic
   // energy, while a descent calls for earlier braking. The corner speed
   // limit at this metre always applies.
@@ -173,6 +211,10 @@ function setTrack(name){
 // Called after translating to the minimap centre. Return the inverse scale
 // adjustment to keep markers and stroke widths consistent between tracks.
 function mapTransform(mini){
+  if(circuit==='indy'){
+    mini.scale(.174,.174)
+    return .118/.174
+  }
   if(circuit==='laguna'){
     mini.scale(.23,.23)
     mini.translate(-535,-424)
@@ -191,7 +233,10 @@ function point(s,t=0){
 }
 
 function depth(s,side){return side<0?at(s).left:at(s).right}
-function barrier(s,side){return 12.6+depth(s,side)}
+function barrier(s,side){
+  if(circuit==='indy'&&side>0)return at(s).halfWidth+.55
+  return 12.6+depth(s,side)
+}
 function gravel(s,t){return abs(t)>9.5 && depth(s,t)>.35}
 
 setTrack("spa")

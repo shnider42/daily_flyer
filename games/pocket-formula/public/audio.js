@@ -78,11 +78,72 @@ const RaceAudio=(()=>{
     return ctx.createPeriodicWave(real,imag)
   }
 
+  // A long pressure train rather than one identical pulse on repeat.
+  // One unit of phase is two revolutions. Bake small changes in burn
+  // energy, timing, exhaust ringing and turbulent edges for each firing.
+  // 256 samples per cycle leaves room for Doppler at 19,000 rpm.
+  const period=256
+  function combustion(ctx){
+    const cycles=173,n=period*cycles
+    const buffer=ctx.createBuffer(1,n,ctx.sampleRate),data=buffer.getChannelData(0)
+    let seed=42759
+    function variation(){
+      seed=(Math.imul(1664525,seed)+1013904223)>>>0
+      return seed/2147483648-1
+    }
+    const pipes=[.99,.69,.86,.72,1,.61,.79,.76,.91,.58]
+    let drift=0
+    for(let i=0;i<cycles*10;i++){
+      drift=.82*drift+.32*variation()
+      const energy=pipes[i%10]*(1+.19*variation()+.14*drift)
+      const when=(i+.04*variation()+.045*drift+(i%2)*.065)*period/10
+      const tune=1+.08*variation()+.045*sin(i*1.9)
+      let hiss=0
+      for(let j=Math.ceil(when);j<when+115;j++){
+        const x=(j-when)*tune
+        hiss=.64*hiss+.36*variation()
+        const blow=(1-exp(-x*1.3))*exp(-x*.153)
+        const pipe=exp(-x*.047)*(.47*sin(x*.49)+.21*sin(x*.97)+.17*sin(x*1.39))
+        const edge=exp(-x*.062)*(.31*variation()+.61*hiss)
+        data[(j+n)%n]+=energy*(blow+pipe+edge)
+      }
+    }
+    let mean=0,peak=0
+    for(const x of data)mean+=x/n
+    for(const x of data)peak=max(peak,Math.abs(x-mean))
+    for(let i=0;i<n;i++)data[i]=(data[i]-mean)/peak
+    return buffer
+  }
+  // Early reflections from barriers and grandstands. No feedback loop:
+  // the last return dies away even if the game is muted between frames.
+  function reflections(ctx,bus){
+    if(!ctx.createDelay||!ctx.createChannelMerger)return bus
+    const dry=ctx.createGain(),wall=ctx.createBiquadFilter()
+    dry.connect(bus);dry.connect(wall)
+    wall.type='lowpass';wall.frequency.value=2850
+    const stereo=ctx.createChannelMerger(2)
+    stereo.connect(bus)
+    for(const [seconds,gain,ear] of [[.024,.164,0],[.036,.148,1],[.093,.082,1],[.149,.064,0]]){
+      const tap=ctx.createDelay(.16),level=ctx.createGain()
+      tap.delayTime.value=seconds;level.gain.value=gain
+      wall.connect(tap);tap.connect(level);level.connect(stereo,0,ear)
+    }
+    return dry
+  }
   function build(ctx){
     const bus=ctx.createGain()
     bus.gain.value=0
     bus.connect(ctx.destination)
-    function voice(source,filter,freq,q=0){
+    const field=reflections(ctx,bus)
+    const cycle=combustion(ctx)
+    function firing(offset){
+      const source=ctx.createBufferSource()
+      source.buffer=cycle;source.loop=true
+      source.playbackRate.value=30*period/ctx.sampleRate
+      source.start(0,offset*cycle.length/ctx.sampleRate)
+      return source
+    }
+    function voice(source,filter,freq,q=0,output=bus){
       const level=ctx.createGain()
       level.gain.value=0
       if(filter){
@@ -90,7 +151,7 @@ const RaceAudio=(()=>{
         tone.type=filter;tone.frequency.value=freq;tone.Q.value=q
         source.connect(tone);tone.connect(level)
       }else source.connect(level)
-      level.connect(bus)
+      level.connect(output)
       return level.gain
     }
     const motor=ctx.createOscillator()
@@ -99,10 +160,15 @@ const RaceAudio=(()=>{
     const intake=ctx.createBiquadFilter()
     intake.type='lowpass';intake.Q.value=-2
     motor.connect(intake)
-    const body=voice(intake)
-    // Bring the firing note forward as it sweeps through the open intake.
-    // This is a send from the crank oscillator so both paths stay in phase.
-    const trumpets=voice(motor,'bandpass',1490,2.8)
+    const body=voice(intake,null,0,0,field)
+    const pulses=firing(0)
+    const collector=ctx.createBiquadFilter()
+    collector.type='lowpass';collector.frequency.value=4800;collector.Q.value=-1
+    pulses.connect(collector)
+    const bark=voice(collector,null,0,0,field)
+    const chest=voice(pulses,'bandpass',515,.86,field)
+    // Broader intake resonance opens under load and breaks up on lift.
+    const trumpets=voice(pulses,'bandpass',1490,1.25,field)
     const box=ctx.createOscillator()
     const gears=voice(box)
     const rumble=ctx.createOscillator()
@@ -112,7 +178,7 @@ const RaceAudio=(()=>{
       new Float32Array([0,.12,.82,.18,-.09,.61,.12,-.06]),
       new Float32Array([0,.18,.1,-.1,.06,.27,-.07,.05])
     ))
-    const bass=voice(rumble)
+    const bass=voice(rumble,null,0,0,field)
 
     // One loop supplies all filtered noise. Keep audio independent of the
     // simulation's random stream so switching sound never changes a race.
@@ -127,7 +193,16 @@ const RaceAudio=(()=>{
     noise.buffer=data;noise.loop=true
     const wind=voice(noise,'lowpass',780,-3)
     const air=voice(noise,'bandpass',2500,.7)
-    const crackle=voice(noise,'bandpass',620,.6)
+    const crackle=voice(noise,'bandpass',620,.6,field)
+    // Small, a-rate crank speed fluctuations keep long full-throttle
+    // stretches alive even when the visual frame rate drops on a phone.
+    if(motor.detune&&pulses.detune){
+      const drift=ctx.createBiquadFilter(),depth=ctx.createGain()
+      drift.type='lowpass';drift.frequency.value=38
+      depth.gain.value=202
+      noise.connect(drift);drift.connect(depth)
+      for(const src of [motor,pulses,rumble,box])depth.connect(src.detune)
+    }
     const dirt=voice(noise,'bandpass',930,.8)
     const scrape=voice(noise,'bandpass',1750,.45)
     const socket=ctx.createBiquadFilter()
@@ -140,49 +215,125 @@ const RaceAudio=(()=>{
     squeal.type='bandpass';squeal.Q.value=18
     noise.connect(squeal)
     const rubber=voice(squeal)
-    // Reuse five engines for any grid size. No per-rival buffers or effects.
-    const traffic=Array.from({length:5},()=>{
+    // A fixed pool shares the pressure sample and noise with the player.
+    // Different headers and phase offsets keep a pack from phasing in unison.
+    const traffic=Array.from({length:5},(_,i)=>{
       const engine=ctx.createOscillator(),level=ctx.createGain()
       const pan=ctx.createStereoPanner?.()
       level.gain.value=0
       engine.setPeriodicWave(wave)
-      engine.connect(level)
-      if(pan){level.connect(pan);pan.connect(bus)}
-      else level.connect(bus)
+      const burst=firing(.13+i*.177),throat=ctx.createGain(),tone=ctx.createGain()
+      const pass=ctx.createBiquadFilter(),air=ctx.createBiquadFilter(),wash=ctx.createGain()
+      tone.gain.value=.86;throat.gain.value=2.25;wash.gain.value=0
+      pass.type='lowpass';pass.frequency.value=4300;pass.Q.value=-1.5
+      air.type='bandpass';air.frequency.value=970+i*61;air.Q.value=.6
+      engine.connect(tone);tone.connect(pass)
+      burst.connect(throat);throat.connect(pass)
+      noise.connect(air);air.connect(wash);wash.connect(pass)
+      pass.connect(level)
+      if(pan){level.connect(pan);pan.connect(field)}
+      else level.connect(field)
       engine.start()
-      return {level:level.gain,freq:engine.frequency,pan:pan?.pan,key:null,revs:transmission()}
+      return {level:level.gain,freq:engine.frequency,rate:burst.playbackRate,filter:pass.frequency,
+        wash:wash.gain,pan:pan?.pan,key:null,revs:transmission()}
     })
     const nearest=traffic.map(()=>({}))
     const thud=ctx.createOscillator()
     const knock=voice(thud)
     for(const v of [motor,box,rumble,noise,thud])v.start()
-    return {ctx,traffic,nearest,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
+    return {ctx,traffic,nearest,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
+      burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
       body,trumpets,gears,bass,wind,air,crackle,dirt,scrape,knock,wrench,spin:socket.frequency}
   }
 
-  // Keep the nearest five in a fixed scratch array, independent of grid
-  // order. A muted engine can still contribute a nearby skidding tire.
+  // Sound travels across the infield. Project each velocity onto the
+  // listener-to-source ray, even on an opposite straight or another lap.
+  function pose(car,s=car.s){
+    const p=typeof point==='function'?point(s,car.t):{x:s,y:car.t,a:0,height:0}
+    const forward=car.v*cos(car.yaw||0),lateral=car.u||0
+    const ca=cos(p.a),sa=sin(p.a)
+    p.vx=forward*ca-lateral*sa;p.vy=forward*sa+lateral*ca
+    p.speed=car.v;p.pedal=pitInput(car,car.pedal??(car.v>1?.8:0))
+    return p
+  }
+  const range2=(a,b)=>(b.x-a.x)**2+(b.y-a.y)**2+(b.height-a.height)**2
+  // Keep ten seconds of source positions and throttle at 20 Hz per car.
+  // A gear change across the lake should arrive seconds after it happened.
+  // Use the emission time for position too so pan and pitch agree.
+  function heard(s,key,listener,current){
+    const now=s.elapsed
+    let h=s.history.get(key)
+    if(!h){
+      h={samples:[],first:0,size:0,out:{}}
+      s.history.set(key,h)
+    }
+    const ring=h.samples
+    if(!h.size||now-h.last>=.05){
+      if(h.size===208){h.first=(h.first+1)%208;h.size--}
+      const index=(h.first+h.size++)%208
+      current.time=now
+      ring[index]=current;h.last=now
+    }
+    if(h.size<2)return current
+    // Binary search for the last sample whose sound has reached the ear.
+    // A race car moves much slower than sound so arrivals stay ordered.
+    let left=0,right=h.size
+    while(left+1<right){
+      const mid=(left+right)>>1,p=ring[(h.first+mid)%208]
+      if(range2(listener,p)<=((now-p.time)*343)**2)left=mid
+      else right=mid
+    }
+    const a=ring[(h.first+left)%208],b=right===h.size?current:ring[(h.first+right)%208]
+    const early=now-a.time-Math.sqrt(range2(listener,a))/343
+    const late=(b===current?now:b.time)-now+Math.sqrt(range2(listener,b))/343
+    if(early<=0)return a
+    const f=clip(early/max(1e-6,early+late)),out=h.out
+    for(const field of dimensions)out[field]=a[field]+(b[field]-a[field])*f
+    return out
+  }
+  const dimensions=['x','y','height','vx','vy','speed','pedal']
+  // Keep the strongest five sources in a fixed pool. Stopped cars can't
+  // drown out a distant group, and a silent engine can still skid.
   function mixTraffic(s,c,grid,dt,set){
     const {traffic,nearest}=s
-    let n=0,furthest=0,slip=0
+    s.elapsed+=min(.25,dt)
+    const listener=pose(c),heading=listener.a+(c.yaw||0),ca=cos(heading),sa=sin(heading)
+    const watching=c.engineOff||c.d.out||c.d.cut
+    let n=0,weakest=0,slip=0
     for(const b of grid){
-      if(!b||b===c||(c.id!=null&&b.id===c.id)||b.finished)continue
-      const forward=trackGap(c,b),side=b.t-c.t
-      const d2=forward*forward+side*side
-      if(!(d2<65*65))continue
-      if(!b.gravel&&!b.pit&&b.tireSlip&&d2<36*36){
-        slip=max(slip,.42*clip(b.tireSlip)*(1-Math.sqrt(d2)/36))
+      if(!b||b===c||(c.id!=null&&b.id===c.id))continue
+      const key=b.id??b
+      const geo=typeof point==='function'
+      const now=pose(b,geo?b.s:c.s+trackGap(c,b))
+      if(!b.finished&&!b.gravel&&!b.pit&&b.tireSlip){
+        const d=Math.sqrt(range2(listener,now))
+        if(d<36)slip=max(slip,.42*clip(b.tireSlip)*(1-d/36))
       }
-      // A pile-up can leave a stationary rival droning beside the listener.
-      // Keep those idles out of the five pass-by voices when switched off.
-      if(b.d.out||b.d.cut||b.engineOff||c.engineOff&&b.v<=.5)continue
-      if(n===nearest.length&&d2>=nearest[furthest].d2)continue
-      const pick=nearest[n<nearest.length?n++:furthest]
-      pick.car=b;pick.key=b.id??b;pick.forward=forward;pick.side=side;pick.d2=d2
+      if(b.finished||b.d.out||b.d.cut||b.engineOff){
+        s.history.delete(key)
+        continue
+      }
+      const p=geo?heard(s,key,listener,now):now
+      const distance=Math.sqrt(range2(listener,p))
+      if(!(distance<3200))continue
+      const moving=clip((p.speed-.5)/3)
+      const idle=c.engineOff?0:clip(1-distance/75)
+      const activity=idle+(1-idle)*moving
+      const focus=watching?1.42+.74*clip(distance/260):.84-.47*clip(distance/300)
+      const air=clip((3200-distance)/900)
+      const attenuation=air*air*(3-2*air)/(1+distance/16)**.62
+      const gain=(b.pit?.phase==='service'?.018:.061+.031*clip(p.pedal))*activity*attenuation*focus
+      if(gain<=0)continue
+      // Hysteresis prevents constant switching at the edges of a bunch.
+      const score=gain*(traffic.some(v=>v.key===key)?1.08:1)
+      if(n===nearest.length&&score<=nearest[weakest].score)continue
+      const pick=nearest[n<nearest.length?n++:weakest]
+      pick.car=b;pick.key=key;pick.p=p;pick.distance=distance
+      pick.gain=gain;pick.score=score
       if(n===nearest.length){
-        furthest=0
-        for(let i=1;i<n;i++)if(nearest[i].d2>nearest[furthest].d2)furthest=i
+        weakest=0
+        for(let i=1;i<n;i++)if(nearest[i].score<nearest[weakest].score)weakest=i
       }
     }
     // Reserve returning drivers first. Overtakes, snapshot replacement and
@@ -190,43 +341,42 @@ const RaceAudio=(()=>{
     for(const v of traffic)v.active=false
     let total=0
     for(let i=0;i<n;i++){
-      const p=nearest[i],b=p.car
+      const p=nearest[i]
       p.voice=null
       for(const v of traffic)if(v.key===p.key){v.active=true;p.voice=v;break}
-      p.distance=Math.sqrt(p.d2)
-      const throttle=pitInput(b,b.pedal??(b.v>1?.8:0))
-      p.throttle=throttle
-      p.gain=(b.pit?.phase==='service'?.018:.039+.016*clip(throttle))*
-        (1-p.distance/65)/(1+p.distance*.066)
-      if(c.engineOff)p.gain*=clip((b.v-.5)/3)
       total+=p.gain
     }
-    // Bound the sum even with a whole pack alongside the player.
-    const trim=.12/max(.12,total),ca=cos(c.yaw||0),sa=sin(c.yaw||0)
+    const trim=.12/max(.12,total)
     for(let i=0;i<n;i++){
-      const p=nearest[i],b=p.car
-      let v=p.voice
+      const pick=nearest[i],b=pick.car,p=pick.p,d=pick.distance
+      let v=pick.voice
       if(!v){
         for(const slot of traffic)if(!slot.active){v=slot;break}
-        v.key=p.key;v.active=true
+        v.key=pick.key;v.active=true
         transmission(v.revs)
         const id=Number.isFinite(b.id)?b.id:i
         v.revs.t=id*.37
-        v.tune=.995+(id*.00237)%.011
+        v.tune=.993+(id*.00371)%.015
       }
-      const power=revs(v.revs,b.v,dt,p.throttle,b.d,b.pit,!p.voice)
-      const closing=((c.v*ca-b.v*cos(b.yaw||0))*p.forward+((c.u||0)-(b.u||0))*p.side)/max(1,p.distance)
-      const doppler=343/(343-max(-70,min(70,closing)))
-      set(v.freq,v.revs.rpm/120*doppler*v.tune,p.voice?.032:.004)
-      set(v.level,power*p.gain*trim,.044)
+      const power=revs(v.revs,p.speed,dt,p.pedal,b.d,b.pit,!pick.voice)
+      const dx=p.x-listener.x,dy=p.y-listener.y
+      const along=(dx*listener.vx+dy*listener.vy)/max(1,d)
+      const away=(dx*p.vx+dy*p.vy)/max(1,d)
+      const doppler=(343+max(-92,min(92,along)))/(343+max(-92,min(92,away)))
+      const hz=v.revs.rpm/120*doppler*v.tune
+      set(v.freq,hz,pick.voice?.026:.005)
+      set(v.rate,hz*s.cycleRate,pick.voice?.026:.005)
+      set(v.filter,610+(5940+2010*clip(p.pedal))/(1+d/104),.055)
+      set(v.wash,.49*clip(Math.hypot(listener.vx-p.vx,listener.vy-p.vy)/70)*clip(1-d/32),.03)
+      set(v.level,power*pick.gain*trim,.039+.066*clip(d/200))
       if(v.pan){
-        const right=p.side*ca-p.forward*sa
-        set(v.pan,max(-.9,min(.9,right/max(p.distance*.55,5))),.033)
+        const right=dy*ca-dx*sa
+        set(v.pan,max(-.92,min(.92,right/max(d*.8,4)))/ (1+.00032*d),.033)
       }
     }
     for(const v of traffic)if(!v.active){
       v.key=null
-      set(v.level,0,.044)
+      set(v.level,0,.05)
     }
     return slip
   }
@@ -246,6 +396,7 @@ const RaceAudio=(()=>{
   function silence(){
     if(!enabled||!sound)return
     enabled=false
+    sound.history.clear()
     const {ctx,master}=sound
     master.setTargetAtTime(0,ctx.currentTime,.006)
     clearTimeout(nap)
@@ -256,7 +407,7 @@ const RaceAudio=(()=>{
     if(c!==owner&&(!owner||c.id==null||c.id!==owner.id||
        (c.s<0&&!c.v&&(owner.v||owner.d.out)))){
       m=transmission()
-      if(sound)for(const v of sound.traffic)v.key=null
+      if(sound){sound.history.clear();for(const v of sound.traffic)v.key=null}
     }
     owner=c
     const d=c.d
@@ -276,15 +427,19 @@ const RaceAudio=(()=>{
     const hz=m.rpm/120*(1+shake)
     set(s.master,.68,.008)
     set(s.motor,hz,.012)
+    set(s.burn,hz*s.cycleRate,.012)
+    set(s.colour,1420+rev*1710+load*3840,.019)
+    set(s.bark,power*(.155+.216*load+.091*rev+.056*overrun),.009)
+    set(s.chest,power*(.125+.104*load+.111*overrun),.018)
     set(s.low,hz,.012)
     set(s.gearbox,hz*(13.85+d.drive*.18*sin(m.t*30)),.015)
     set(s.gate,940+rev*1750+load*3060,.028)
-    set(s.body,power*(.095+load*.121+rev*.042),.009)
-    set(s.trumpets,power*load*rev*rev*.14,.011)
-    set(s.bass,power*(.089+load*.025+overrun*.026)*(1-.24*rev),.014)
-    set(s.gears,power*drive*(.009+.009*load+.01*overrun+d.drive*.018))
+    set(s.body,power*(.042+load*.057+rev*.020),.009)
+    set(s.trumpets,power*load*rev*rev*.215,.011)
+    set(s.bass,power*(.064+load*.019+overrun*.034)*(1-.28*rev),.014)
+    set(s.gears,power*drive*(.0018+.002*load+.0035*overrun+d.drive*.014))
     set(s.wind,.19*drive*drive,.09)
-    set(s.air,power*(.035*load*rev+.09*m.lift)+.055*brake,.025)
+    set(s.air,power*(.049*load*rev+.13*m.lift)+.055*brake,.025)
     // A short exhaust bark on ignition cut or rev matching, with a second
     // softer pulse when the pedal snaps shut. Schedule on the audio clock
     // to keep the transients short even on a slow frame.

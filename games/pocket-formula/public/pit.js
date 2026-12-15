@@ -4,6 +4,9 @@
 const Pit=(()=>{
   const entry=-230,open=-180,limit=-96,release=72,exit=150
   const lane=16,stall=21,cap=80/3.6
+  // Lane planning uses unsigned distances toward the garages. Mirror at
+  // the road interface so service, queues and release all share one route.
+  const side=()=>circuit==='indy'?-1:1
   const {min,max,abs,sqrt}=Math
   const clearance=7.2,turnIn=10,hold=12
   // Every team gets one physical crew and bay, even if its two drivers
@@ -57,7 +60,7 @@ const Pit=(()=>{
       const gap=relative(c,b)
       return gap>=0&&gap<clearance+max(0,c.v*c.v-b.v*b.v)/82+2
     }))return false
-    c.pit={phase:'entry',remaining:0,line,start:max(open,s+10),offset:c.t,stop:box(c.id,cars),
+    c.pit={phase:'entry',remaining:0,line,start:max(open,s+10),offset:side()*c.t,stop:box(c.id,cars),
       box:c.order.box,repair:c.order.repair,target:6,served:false}
     c.order=null
     c.gravel=false
@@ -67,15 +70,16 @@ const Pit=(()=>{
 
   function canMerge(c,cars,s){
     // Look ahead to where the access road joins the racing surface.
-    // Stay behind the divider while a fast car on the right passes.
+    // Stay behind the divider while a fast car on the pit side passes.
     const p=c.pit
     const eta=(release-s)/cap+2
     p.target=6
     for(const b of cars){
-      if(b===c||b.finished||b.pit||b.t<2)continue
+      const offset=side()*b.t
+      if(b===c||b.finished||b.pit||offset<2)continue
       const gap=relative(c,b)
       if(b.v<2){
-        if(gap>32&&gap<90&&abs(p.target-b.t)<4)p.target=b.t<=6?10.5:1
+        if(gap>32&&gap<90&&abs(p.target-offset)<4)p.target=offset<=6?10.5:1
         continue
       }
       const ahead=gap+eta*b.v*Math.cos(b.yaw)-(130-s)
@@ -148,8 +152,8 @@ const Pit=(()=>{
     c.v=next>=exit?v:max(0,min(v,(next-s)/dt))
     c.s=p.line+next
     const slope=(route(p,next+.01)-route(p,next-.01))/.02
-    c.yaw=Math.atan(slope)
-    c.t=route(p,next)
+    c.yaw=side()*Math.atan(slope)
+    c.t=side()*route(p,next)
     c.u=c.v*Math.sin(c.yaw)
     if(!p.served&&next>=p.stop){
       c.v=c.u=c.yaw=0
@@ -162,5 +166,7 @@ const Pit=(()=>{
     else if(next>=limit)p.phase='lane'
     return true
   }
-  return {entry,open,limit,release,exit,lane,stall,cap,path,layout,box,outer,step}
+  return {entry,open,limit,release,exit,cap,layout,box,step,
+    get side(){return side()},get lane(){return side()*lane},get stall(){return side()*stall},
+    path:s=>side()*path(s),outer:s=>side()*outer(s)}
 })()

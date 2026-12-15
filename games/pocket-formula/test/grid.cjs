@@ -4,7 +4,7 @@ const {test}=require('node:test')
 const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 
-const source=['track','roster','damage','skid','strategy','pit','race'].map(name=>
+const source=['track','roster','damage','skid','strategy','pit','flags','race'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')
 ).join('\n')
 const sim=new Function(source+`
@@ -16,7 +16,7 @@ return {
 }`)()
 const dt=1/90
 
-for(const track of ['spa','laguna']){
+for(const track of ['spa','laguna','indy']){
   test(track+' grid slots fit the straight with the player at the back',()=>{
     for(const gridSize of [undefined,6,12,22]){
       sim.reset('medium',()=>.7,{gridSize,track})

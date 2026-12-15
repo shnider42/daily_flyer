@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div id="gameRoot">
@@ -55,6 +55,7 @@
   <canvas id="map" width="260" height="300"></canvas>
   <div id="profile" hidden><canvas id="climb" width="216" height="48" aria-label="Circuit elevation"></canvas><span id="grade"></span></div>
   <div id="gantry" hidden role="img" aria-label="Starting lights"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="caution" hidden role="status"><i aria-hidden="true"></i><span id="cautionText"></span></div>
   <div id="warning"></div>
   <div id="status" hidden><canvas id="monitor" width="90" height="144"></canvas><div><small id="carLabel">Car 42</small><div id="fault"></div></div></div>
   <div id="speed"><span id="gear" aria-label="Gear"></span> <span id="speedNum"></span> <small>km/h</small><div id="rpm"></div></div>
@@ -86,8 +87,9 @@
   <div class="legend">DFE &nbsp; / &nbsp; Race setup</div>
   <h2>Circuit</h2>
   <div class="choices" id="trackChoice">
-    <button data-track="spa">Spa <small>Belgium · 7.004 km</small></button>
-    <button data-track="laguna">Laguna Seca <small>USA · 3.602 km</small></button>
+    <button data-track="spa">Spa <small>7.004 km</small></button>
+    <button data-track="laguna">Laguna Seca <small>3.602 km</small></button>
+    <button data-track="indy">Indy Oval <small>4.023 km</small></button>
   </div>
   <h2>Laps</h2>
   <div class="choices" id="lengths"><button data-laps="1">1</button><button data-laps="3">3</button><button data-laps="5">5</button><button data-laps="10">10</button></div>
@@ -130,19 +132,20 @@
  </section>
 </div>
 </div>
-<script src="track.js?v=4"></script>
-<script src="roster.js?v=4"></script>
-<script src="damage.js?v=4"></script>
-<script src="skid.js?v=4"></script>
-<script src="strategy.js?v=4"></script>
-<script src="pit.js?v=4"></script>
-<script src="race.js?v=5"></script>
-<script src="terrain.js?v=4"></script>
-<script src="cars.js?v=4"></script>
-<script src="view.js?v=5"></script>
-<script src="audio.js?v=5"></script>
-<script src="viewport.js?v=4"></script>
-<script src="garage.js?v=4"></script>
-<script src="online.js?v=5"></script>
-<script src="game.js?v=5"></script>
+<script src="track.js?v=6"></script>
+<script src="roster.js?v=6"></script>
+<script src="damage.js?v=6"></script>
+<script src="skid.js?v=6"></script>
+<script src="strategy.js?v=6"></script>
+<script src="pit.js?v=6"></script>
+<script src="flags.js?v=6"></script>
+<script src="race.js?v=6"></script>
+<script src="terrain.js?v=6"></script>
+<script src="cars.js?v=6"></script>
+<script src="view.js?v=6"></script>
+<script src="audio.js?v=6"></script>
+<script src="viewport.js?v=6"></script>
+<script src="garage.js?v=6"></script>
+<script src="online.js?v=6"></script>
+<script src="game.js?v=6"></script>
 </body></html>

@@ -4,7 +4,7 @@ const {test}=require('node:test')
 const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 
-const source=['track','roster','damage','skid','strategy','pit','race'].map(name=>
+const source=['track','roster','damage','skid','strategy','pit','flags','race'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')
 ).join('\n')
 const sim=new Function(source+`
@@ -26,7 +26,7 @@ function turnTowardsRoad(c){
   return Math.sign(rate)*(Math.sqrt(.55**2+4*.45*desired)-.55)/.9
 }
 
-for(const track of ['spa','laguna'])test(track+' full grid completes three laps with a tire stop and a timed finish',()=>{
+for(const track of ['spa','laguna','indy'])test(track+' full grid completes three laps with a tire stop and a timed finish',()=>{
   sim.reset('medium',()=>.7,{track,gridSize:22,laps:3,compounds:['soft']})
   const c=sim.me,times=[],phases=new Set()
   assert.equal(c.compound,'soft')

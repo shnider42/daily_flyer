@@ -5,7 +5,7 @@ const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
 const {runInNewContext} = require('node:vm')
 
-const code = ['track','roster','damage','skid','strategy','pit','race'].map(name =>
+const code = ['track','roster','damage','skid','strategy','pit','flags','race'].map(name =>
   readFileSync(join(__dirname, '..', 'public', name + '.js'), 'utf8')
 ).join('\n')
 const sim = runInNewContext(code + `

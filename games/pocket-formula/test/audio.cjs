@@ -92,14 +92,14 @@ function audioGraph(stereo=true){
       waves.push(wave)
       return wave
     }
-    createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
+    createBuffer(_,n){const data=new Float32Array(n);return {length:n,getChannelData:()=>data}}
     createOscillator(){
       voices++
       const o={start(){},connect(node){this.level=node.gain},frequency:param(),setPeriodicWave(w){this.wave=w}}
       oscillators.push(o)
       return o
     }
-    createBufferSource(){return this.createOscillator()}
+    createBufferSource(){return Object.assign(this.createOscillator(),{playbackRate:param()})}
     createStereoPanner(){const pan=param();pans.push(pan);return {pan,connect(){}}}
     createGain(){const gain=param();if(!master)master=gain;return {gain,connect(node){if(node?.pan)node.pan.level=gain}}}
     createBiquadFilter(){
@@ -177,9 +177,10 @@ test('host and guest each hear the other five cars across timing lines and lap d
       assert.ok(pans.every(p=>p.level.value>0))
       assert.ok(pans[4].value>0)
       assert.ok(squeal.level.value>0)
+      const nearby=pans[4].level.value
       rival.s+=100
       a.update(c,.016,1,0,true,grid)
-      assert.equal(pans[4].level.value,0)
+      assert.ok(pans[4].level.value>0&&pans[4].level.value<nearby)
       assert.equal(squeal.level.value,0)
       rival.s=c.s-lap-2
       rival.t=-4
@@ -212,7 +213,7 @@ test('snapshot replacement keeps engine state and a fresh grid resets it',()=>{
 test('pit limiter pulses only near the speed cap and service idles despite held throttle',()=>{
   const {a,filters}=audioGraph()
   const c={id:5,v:22.2,d:damage,pit:{phase:'lane'}}
-  const motor=filters.find(f=>f.Q.value===-2)
+  const motor=filters.find(f=>f.Q.value===-1) // pulsed collector carries most of the power
   function levels(){
     const volume=[]
     for(let i=0;i<80;i++){
@@ -323,7 +324,7 @@ test('top-gear soft cut modulates full throttle only near the redline',()=>{
   }
 })
 
-test('a 22-car field uses five nearest engines across the line, stable through reordering',()=>{
+test('a 22-car field uses five strongest engines across the line, stable through reordering',()=>{
   const graph=audioGraph()
   const {a,context,pans,voices,oscillators,waves,filters}=graph
   context.L=3602
@@ -365,17 +366,18 @@ test('a 22-car field uses five nearest engines across the line, stable through r
 })
 
 test('mono fallback still mixes closing and receding opponents with Doppler shift',()=>{
-  const {a,oscillators,waves,pans}=audioGraph(false)
+  const {a,oscillators,waves,pans,filters}=audioGraph(false)
   const me={id:21,v:75,s:0,t:0,d:damage}
   const b={id:19,v:45,s:8,t:0,pedal:1,d:damage}
   const rival=oscillators.filter(o=>o.wave===waves[0])[1]
   a.update(me,.016,1,0,true,[me,b])
-  const closing=rival.frequency.value,gas=rival.level.value
+  const level=filters.find(f=>f.Q.value===-1.5).level
+  const closing=rival.frequency.value,gas=level.value
   b.s=-8;b.pedal=-1
   a.update(me,.016,1,0,true,[me,b])
   assert.equal(pans.length,0)
   assert.ok(closing>rival.frequency.value*1.1)
-  assert.ok(gas>rival.level.value&&rival.level.value>0)
+  assert.ok(gas>level.value&&level.value>0)
 })
 
 test('engine switch winds down the V10 and cancels exhaust pops while keeping brakes, tires and pass-bys',()=>{
@@ -397,7 +399,7 @@ test('engine switch winds down the V10 and cancels exhaust pops while keeping br
   c.tireSlip=.45
   for(let i=0;i<45;i++)tick(1)
   assert.ok(c.rpm<1)
-  assert.ok([motor,bass,voice(1490),voice(2500),pops].every(p=>p.value===0))
+  assert.ok([motor,bass,voice(1490),voice(2500),pops,voice(515),filters.find(f=>f.Q.value===-1).level].every(p=>p.value===0))
   assert.ok(!pops.events.some(e=>e.v>0))
   assert.ok(master.value>0&&filters.find(f=>f.Q.value===18).level.value>0)
   assert.equal(pans[0].level.value,0)
@@ -422,4 +424,69 @@ test('engine switch winds down the V10 and cancels exhaust pops while keeping br
   c.engineOff=false
   tick(1)
   assert.equal(motor.value,0)
+})
+
+test('pressure sample is a shared multi-cycle firing train with zero DC, variable burns and rpm tracking',()=>{
+  const {a,oscillators}=audioGraph()
+  const sources=oscillators.filter(o=>o.buffer?.length===173*256)
+  assert.equal(sources.length,6)
+  assert.ok(sources.every(o=>o.buffer===sources[0].buffer&&o.loop))
+  const input=sources[0].buffer.getChannelData(0)
+  const dc=input.reduce((a,b)=>a+b)/input.length
+  let variance=0,delta=0
+  for(let i=256;i<input.length;i++){
+    variance+=input[i]**2;delta+=(input[i]-input[i-256])**2
+  }
+  assert.ok(Math.abs(dc)<1e-6&&variance>200&&delta/variance>.15)
+  const c={id:0,d:damage,s:0,t:0,v:85}
+  for(let i=0;i<55;i++)a.update(c,1/60,1,0,true)
+  assert.ok(Math.abs(sources[0].playbackRate.value*44100/256-c.rpm/120)<1)
+})
+
+test('watching brings out distant motors, with continuous attenuation, treble loss and finite range',()=>{
+  const {a,pans,filters,context}=audioGraph()
+  context.L=21000
+  const c={id:0,d:damage,s:0,t:0,v:0},rival={...c,id:1,v:73,pedal:1}
+  const rolloff=filters.find(f=>f.Q.value===-1.5).frequency
+  const listen=s=>{
+    rival.s=s
+    a.update(c,.016,0,0,true,[c,rival])
+    return [pans[0].level.value,rolloff.value]
+  }
+  const idle=listen(1600)
+  c.engineOff=true
+  const samples=[12,64,66,300,800,1600,2300,3050].map(listen)
+  assert.ok(samples[5][0]>3*idle[0]&&samples[5][0]>.003)
+  assert.ok(samples[1][0]/samples[2][0]<1.03)
+  for(let i=1;i<samples.length;i++){
+    assert.ok(samples[i][0]>0&&samples[i][0]<samples[i-1][0])
+    assert.ok(samples[i][1]<samples[i-1][1])
+  }
+  assert.equal(listen(4000)[0],0)
+  c.engineOff=false;c.d={...damage,out:'Crash'}
+  assert.equal(listen(1600)[0],samples[5][0])
+  rival.v=0
+  assert.equal(listen(1600)[0],0)
+})
+
+test('Indy backstretch is audible across the infield with delayed acceleration and stereo orientation',()=>{
+  const {a,context,pans,filters,oscillators,waves}=audioGraph()
+  const track=require('node:fs').readFileSync(require('node:path').join(__dirname,'../public/track.js'),'utf8')
+  require('node:vm').runInNewContext(track+"\nsetTrack('indy')",context)
+  const c={id:0,d:damage,s:0,t:0,v:0,engineOff:true,yaw:0},rival={...c,id:1,s:4023/2,v:20,pedal:1,engineOff:false}
+  const tick=()=>a.update(c,.05,0,0,true,[c,rival])
+  const voice=oscillators.filter(o=>o.wave===waves[0])[1]
+  tick()
+  assert.ok(pans[0].level.value>.008&&pans[0].value<-.6)
+  const cutoff=filters.find(f=>f.Q.value===-1.5).frequency.value
+  assert.ok(cutoff>1500&&cutoff<1800,'filter uses 714m across the infield')
+  const low=voice.frequency.value
+  rival.v=85;c.yaw=Math.PI
+  for(let i=0;i<36;i++)tick()
+  assert.ok(pans[0].value>.6)
+  assert.ok(Math.abs(voice.frequency.value-low)<.001)
+  for(let i=0;i<16;i++)tick()
+  assert.ok(voice.frequency.value>1.24*low)
+  for(let i=0;i<300;i++)tick()
+  assert.ok(Number.isFinite(pans[0].level.value)&&pans[0].level.value>0)
 })

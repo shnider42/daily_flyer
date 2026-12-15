@@ -3,7 +3,7 @@ let colors=[],raceLaps=1,startGrid
 let cars,me,clock,count,startDuration,particles,contacts,retireTime,impactPulse
 function reset(level,random=Math.random,options={}){
   raceLaps=[1,3,5,10].includes(options.laps)?options.laps:1
-  setTrack(options.track==='laguna'?'laguna':'spa')
+  setTrack(options.track)
   startGrid=Roster.grid(options.drivers,options.gridSize)
   colors=startGrid.map(car=>car.color)
   cars=colors.map((color,id)=>{
@@ -12,7 +12,8 @@ function reset(level,random=Math.random,options={}){
     const c={...startGrid[id],slot,human:slot>=0,engineOff:false,order:null,pit:null,stops:0,
       completed:0,lapStart:0,lastLap:0,bestLap:0,finishTime:0,place:0,impact:0,
       color,id,s:-7-id*8,t:side*3,v:0,u:0,wallLock:0,
-      lane:side,pace:.92-.105*rank,accel:.943-.107*rank,
+      lane:side,pace:circuit==='indy'?.98-.07*rank:.92-.105*rank,
+      accel:circuit==='indy'?.995-.058*rank:.943-.107*rank,
       gravel:false,gravelTime:0,dust:0,finished:false,retired:0,yaw:0,steer:0}
     Damage.init(c,level,random)
     Strategy.fit(c,slot>=0?options.compounds?.[slot]||'medium':['soft','medium','hard'][id%3])
@@ -81,13 +82,16 @@ function steeringRate(v,grip=1){
 function hillForces(c){
   const n=Math.floor(c.s),p=at(n),q=at(n+1),u=c.s-n
   const forward=cos(c.yaw)
-  const slope=((1-u)*p.grade+u*q.grade)*forward
+  const bank=circuit==='indy'?p.bank*(1-u)+q.bank*u:0
+  const slope=((1-u)*p.grade+u*q.grade)*forward+(bank?Math.tan(bank)*sin(c.yaw):0)
   const vertical=((1-u)*p.vertical+u*q.vertical)*forward*forward
   const scale=1/sqrt(1+slope*slope),v2=c.v*c.v
   const gravity=-9.81*slope*scale
   // Vertical curvature contributes v²/r. Aero load and suspension soften
   // its effect on usable grip, with bounded response at sharp transitions.
-  const normal=v2*vertical*scale*scale*scale
+  // The bank adds tire load at speed without adding any steering input.
+  const bankLoad=bank?v2*abs(p.k)*sin(bank)*forward*forward:0
+  const normal=v2*vertical*scale*scale*scale+bankLoad
   const load=1+.16*Math.tanh(normal/(.42*(9.81+.0022*v2)))
   return {gravity,load}
 }
@@ -156,7 +160,7 @@ function traffic(c,p,grip,hill){
   const pace=p.safe*c.pace*sqrt(max(.62,grip*min(1,hill.load)))
   const brakingRate=min(15.5,18*hill.load-hill.gravity)
   const horizon=25+c.v*2,scale=clamp(1-c.t*p.k,.55,1.45)
-  let target=pace,lo=-6.7,hi=6.7,oppositeFree=true,pass=false
+  let target=Flags.pace(c,pace),lo=-6.7,hi=6.7,oppositeFree=true,pass=false
   const line=c.lane*3.25
   for(const b of cars){
     if(b===c||b.finished||abs(b.t)>12)continue
@@ -170,7 +174,7 @@ function traffic(c,p,grip,hill){
     }
     if(gap<max(23,c.v*.7)&&gap>min(-12,(c.v-ahead)*1.1)&&abs(b.t+line)<3.5)oppositeFree=false
     if(gap<=0)continue
-    if(gap<max(24,c.v*.95)&&abs(b.t-line)<3.45&&
+    if(gap<max(b.hazard===2?60:24,c.v*.95)&&abs(b.t-line)<3.45&&
       (b.d.out||ahead<pace-3&&ahead<c.v+1))pass=true
     // Keep enough clearance to pass a stopped car straddling both lanes.
     if(gap<40&&ahead<2&&abs(b.t)<1.3){
@@ -223,7 +227,7 @@ function drive(c,dt,turn,throttle){
   const health=Damage.step(c,dt,throttle)
   if(c.d.out)return
   c.wallLock=max(0,c.wallLock-dt)
-  const off=abs(c.t)>8.6
+  const off=circuit==='indy'?c.t<-(p.halfWidth+1):abs(c.t)>8.6
   c.gravel=gravel(c.s,c.t)
   c.gravelTime=c.gravel?c.gravelTime+dt:0
   // Let a slow car crawl out of gravel. A fast car retains its lateral
@@ -387,6 +391,7 @@ function simulate(dt,turn,throttle,inputs=null){
   }
   collide();particlesStep(dt)
   for(const c of cars)score(c)
+  Flags.step(cars,clock+retireTime,L)
   if(inputs)return
   if(me.d.out){retireTime+=dt;return}
   if(me.finished)return 'done'
@@ -408,7 +413,7 @@ function onlineRace(options){
     snapshot(){
       const grid=cars.map(c=>{
         const {id,s,t,v,u,yaw,steer,compound,gravel,completed,lastLap,bestLap,stops,finished,retired,finishTime,order,d,pit}=c
-        return {id,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
+        return {id,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
           finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
           pit:pit?{phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,

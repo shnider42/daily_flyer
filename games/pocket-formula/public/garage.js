@@ -1,7 +1,7 @@
 'use strict'
 const Garage=(()=>{
   let track,laps,gridSize,tire,driver,change,openSheet='',lastPit=null
-  const label=name=>name==='laguna'?'Laguna Seca':'Spa-Francorchamps'
+  const label=name=>name==='indy'?'Indianapolis Oval':name==='laguna'?'Laguna Seca':'Spa-Francorchamps'
   function options(){return {laps,track,level,gridSize,compounds:[tire],drivers:[driver]}}
   function modal(id=''){
     openSheet=id
@@ -17,8 +17,8 @@ const Garage=(()=>{
     $('venue').disabled=!grid
     $('editRace').hidden=!grid
     $('trackName').textContent=label(circuit)
-    $('venue').classList.toggle('laguna',circuit==='laguna')
-    $('eventName').textContent=circuit==='laguna'?'DFE  /  California':'DFE  /  Belgian GP'
+    $('venue').classList.toggle('laguna',circuit==='laguna'||circuit==='indy')
+    $('eventName').textContent=circuit==='indy'?'DFE  /  Indianapolis':circuit==='laguna'?'DFE  /  California':'DFE  /  Belgian GP'
     if(grid){
       const entry=Roster.entries[driver]||Roster.home
       $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+gridSize+' CARS / '+tire.toUpperCase()+' / #'+entry.number+' '+entry.team.toUpperCase()
@@ -69,7 +69,8 @@ const Garage=(()=>{
     closePit()
   }
   function init(){
-    track=pref('track','spa')==='laguna'?'laguna':'spa'
+    track=pref('track','spa')
+    if(!['spa','laguna','indy'].includes(track))track='spa'
     laps=Number(pref('laps','1'));if(![1,3,5,10].includes(laps))laps=1
     tire=pref('compound','medium');if(!Object.hasOwn(Strategy.compounds,tire))tire='medium'
     gridSize=Roster.size(Number(pref('grid','22')))

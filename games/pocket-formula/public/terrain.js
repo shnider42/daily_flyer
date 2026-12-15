@@ -68,7 +68,7 @@ const Terrain=(()=>{
     // Concrete crew apron, stop mark and matching overhead fascia.
     // Scale only the building. The car and the crew keep their sizes.
     const width=9
-    g.save();g.scale(spacing/(2*width),1)
+    g.save();g.scale(spacing/(2*width),Pit.side)
     box(-width,3,width*2+.08,16,'#28333e')
     box(-width,3,width*2,.78,paint)
     box(-width,3.85,width*2,.46,'#060e17')
@@ -83,8 +83,10 @@ const Terrain=(()=>{
       for(let j=0;j<5;j++)box(side*5.7-1.06,6.3+.8*j,1.98,.48,'#647782')
     }
     box(-3.1,5.5,6.2,6.2,charcoal);box(-3.1,5.5,6.2,.82,paint)
-    lettering(String(number).padStart(2,'0'),-.18,8.9,3.1,white)
+    g.scale(1,Pit.side) // Keep the number legible at the mirrored garages.
+    lettering(String(number).padStart(2,'0'),-.18,8.9*Pit.side,3.1,white)
     g.restore()
+    g.scale(1,Pit.side)
     // Keep the middle clear for the live pit crew and stopped car.
     box(-5.2,-2.46,10.4,4.92,paint+'52')
     const equipment=min(6.9,spacing/2-.67)
@@ -106,36 +108,36 @@ const Terrain=(()=>{
     g.closePath();g.fillStyle=ink;g.fill();g.restore()
   }
   function pitLane(){
-    const {entry,open,limit,release,exit,path,outer,lane}=Pit
+    const {entry,open,limit,release,exit,path,outer,lane,side}=Pit
     const yellow='#ffdc48',white='#f3f4de'
     // Lay continuous asphalt over the curb and wall in the two openings.
     // The wall on the inside of the access road is rebuilt only between
     // the limiter lines. Traffic in either direction sees the same gap.
     g.beginPath()
     for(let i=open;i<=exit;i+=2){
-      const p=point(i,7.81);g.lineTo(p.x,p.y)
+      const p=point(i,side<0?-7.54:7.81);g.lineTo(p.x,p.y)
     }
     for(let i=exit;i>=open;i-=2){
       const p=point(i,outer(i));g.lineTo(p.x,p.y)
     }
     g.closePath();g.fillStyle='#505961';g.fill()
-    trace(open,exit,7.95,.22,white)
+    trace(open,exit,side<0?-7.62:7.95,.22,white)
     trace(open,exit,outer,.86,'#23313b')
-    trace(open,exit,i=>outer(i)-.16,.33,'#dae3e5')
-    trace(limit,release,21.2,5.65,'#899096')
-    trace(limit,release,18.42,.2,white)
-    trace(limit,release,12.6,1.16,'#202a31')
-    trace(limit,release,12.53,.7,'#c0c8c9')
+    trace(open,exit,i=>outer(i)-side*.16,.33,'#dae3e5')
+    trace(limit,release,side*21.2,5.65,'#899096')
+    trace(limit,release,side*18.42,.2,white)
+    trace(limit,release,side*12.6,1.16,'#202a31')
+    trace(limit,release,side*12.53,.7,'#c0c8c9')
     for(let i=limit;i<release;i+=8){
-      trace(i,min(i+4,release),12.53,.65,'#e5523d')
+      trace(i,min(i+4,release),side*12.53,.65,'#e5523d')
       trace(i,min(i+4,release),lane,.16,'#c8d2cd')
     }
     for(const [start,end] of [[open,limit],[release,exit]]){
       trace(start,end,path,.26,yellow)
       for(let i=start+5;i<end-3;i+=10){
-        trace(i,i+4,12.6,.2,white)
-        if(abs(path(i)-12.6)>2.6&&outer(i)>13.2){
-          local(i,12.6);dot(.11,.1,.37,'#17222e');dot(0,0,.32,'#ff6928');dot(0,0,.14,white);g.restore()
+        trace(i,i+4,side*12.6,.2,white)
+        if(abs(path(i)-side*12.6)>2.6&&abs(outer(i))>13.2){
+          local(i,side*12.6);dot(.11,.1,.37,'#17222e');dot(0,0,.32,'#ff6928');dot(0,0,.14,white);g.restore()
         }
       }
       for(let i=start+8;i<end-5;i+=17){
@@ -144,15 +146,15 @@ const Terrain=(()=>{
       }
     }
     for(const i of [entry+8,open-12]){
-      local(i,6.12);box(-2.2,-1.66,4.4,3.32,'#223642')
+      local(i,side*6.12);box(-2.2,-1.66,4.4,3.32,'#223642')
       lettering('PIT',0,0,1.78,yellow);g.restore()
-      arrow(i+5,6.32,.28,yellow)
+      arrow(i+5,side*6.32,side*.28,yellow)
     }
     local(limit-11,path(limit-11))
     dot(0,0,2.45,'#de342f');dot(0,0,1.97,'#fffdf7');lettering('80',0,0,2.13,'#101923')
     g.restore()
     for(const i of [limit,release]){
-      local(i,13.1);box(-.18,0,.36,10.5,white)
+      local(i,side*13.1);g.scale(1,side);box(-.18,0,.36,10.5,white)
       box(-.8,-1.1,1.6,1.2,'#202733')
       dot(0,-.55,.43,i===limit?'#f9422e':'#55f393')
       g.restore()
@@ -160,13 +162,7 @@ const Terrain=(()=>{
     const {spacing,bays}=Pit.layout(grid)
     bays.forEach((bay,i)=>garage(bay,spacing,i+1))
   }
-  function build(n,density){
-    ppm=density;span=size/ppm
-    const lo=n-276,hi=n+276
-    center=point(n)
-    g.setTransform(1,0,0,1,0,0);box(0,0,size,size,dry?'#b5a36f':'#426f40')
-    g.setTransform(ppm,0,0,ppm,size/2-center.x*ppm,size/2-center.y*ppm)
-    g.lineJoin='round'
+  function roadCourse(lo,hi){
     repeats(lo,hi,i=>{
       const s=wrap(i+L/2)-L/2
       for(const side of [-1,1]){
@@ -212,6 +208,123 @@ const Terrain=(()=>{
     })
     trace(lo,hi,0,16.35,'#faf7ed');trace(lo,hi,0,15.85,'#40464c')
     for(let t of [-4.5,-2,2,4.5])trace(lo,hi,t,1.4,'#161b221f')
+  }
+
+  // Indy has bleachers covering much of the lap. Reuse eight small
+  // textured sections instead of redrawing every spectator at speed.
+  const bleachers=[]
+  function stands(i){
+    const slot=(i/6)%8
+    let strip=bleachers[slot]
+    if(!strip){
+      strip=bleachers[slot]=document.createElement('canvas')
+      strip.width=40;strip.height=96
+      const seats=strip.getContext('2d')
+      seats.fillStyle='#263341';seats.fillRect(0,0,40,96)
+      const shirts=['#ec5842','#546980','#f0ebdd','#1a3445','#dba330','#368dba']
+      for(let y=5;y<90;y+=8){
+        seats.fillStyle='#96a5ae';seats.fillRect(0,y-3,40,1)
+        for(let x=3;x<40;x+=5){
+          const offset=rnd()*1.8
+          seats.fillStyle=shirts[Math.floor(rnd()*shirts.length)]
+          seats.fillRect(x-2,y+offset,4,4)
+          seats.fillStyle='#e0bfa4';seats.fillRect(x-1,y-1+offset,2,2)
+        }
+      }
+      seats.fillStyle='#bbc3c8';seats.fillRect(0,88,40,5)
+    }
+    local(i,14);g.drawImage(strip,-3.35,0,6.7,15);g.restore()
+  }
+  function oval(lo,hi){
+    const width=i=>at(i).halfWidth
+    // Mown infield, service road and grandstands on the outside wall.
+    for(let j=0;j<7;j++)trace(lo,hi,-16-8*j,4.05,'#83a74650',4)
+    trace(lo,hi,-47,9,'#7d817e',4)
+    trace(lo,hi,-47,.2,'#e8e8d0',4)
+    trace(lo,hi,18,16,'#58636b')
+    trace(lo,hi,11.55,5.7,'#a5adaf')
+    trace(lo,hi,13.8,.45,'#434d54')
+    repeats(lo,hi,(i,len)=>{
+      const p=at(i)
+      seed=i*72613+231
+      if(p.turn||i<1250||i>2770){
+        // Split the bleachers with stairs and a darker deck behind.
+        if(i%78)stands(i)
+        else{
+          local(i,14)
+          for(let j=0;j<12;j++)box(-3,j*1.1,6.2,.86,'#a9b1b7')
+          g.restore()
+        }
+      }else{
+        local(i,23)
+        for(let j=0;j<3;j++)tree(rnd()*5-2,j*7+rnd()*3,4+rnd())
+        g.restore()
+      }
+      // Turn markers and staggered lettering on the grass.
+      if(i%108===0&&p.turn){
+        local(i,-19);g.rotate(PI/2)
+        box(-4.2,-3.8,8.4,7.6,'#284a38')
+        box(-3.7,-3.4,7.4,6.8,'#e9e9da')
+        box(-3.3,-3,6.6,6,'#173a4c')
+        g.rotate(-PI/2);lettering('T'+p.turn,0,0,3.9,'#f4f6e6');g.restore()
+      }
+      if(i%282===0&&(i>220&&i<L-220)){
+        local(i,-29);g.rotate(-PI/2)
+        lettering('INDIANAPOLIS',0,0,4.5,'#f5f0dc')
+        g.restore()
+      }
+    })
+    // Variable-width racing surface and a dashed line on the apron.
+    trace(lo,hi,0,20.8,'#525a60')
+    trace(lo,hi,-11.6,2.55,'#55833d')
+    trace(lo,hi,-12.6,.76,'#c9ccbe')
+    trace(lo,hi,-12.89,.29,'#354238')
+    for(const sign of [-1,1]){
+      trace(lo,hi,i=>sign*(width(i)-3),6.1,'#41484d')
+      trace(lo,hi,i=>sign*width(i),.22,'#f8f7e9')
+    }
+    trace(lo,hi,0,6,'#41484d')
+    // The rubbered groove moves down from the outside of the straight
+    // towards the left-hand apex, with a lighter secondary high line.
+    for(const t of [-1,1]){
+      trace(lo,hi,i=>2.8+t-7*at(i).groove,.92,'#1b20292a')
+      trace(lo,hi,i=>5.3+t-4*at(i).groove,.82,'#111a2219')
+    }
+    trace(lo,hi,i=>barrier(i,1),1.22,'#faf9ee')
+    trace(lo,hi,i=>barrier(i,1)+.65,.48,'#273241')
+    trace(lo,hi,i=>barrier(i,1)+1.3,.8,'#6c7981')
+    trace(lo,hi,i=>barrier(i,1)+1.55,.2,'#d7e4e9')
+    repeats(lo,hi,(i,len)=>{
+      // Fence stanchions cast their shadows across the wall. Mark the
+      // inside edge at intervals rather than adding another solid line.
+      local(i,barrier(i,1))
+      box(-.11,.55,.24,2.4,'#253341')
+      box(-.11,1.75,.12,1.2,'#e3e5e6')
+      g.rotate(.28);box(-.12,-3.2,.27,3.8,'#0b16244c')
+      g.restore()
+      trace(i,i+min(2,len),j=>-width(j)-.74,.18,'#ebd977',1)
+    })
+  }
+  function bricks(){
+    // One yard of exposed brick across the finish, flanked in white.
+    local(0)
+    box(-.62,-7.6,1.24,15.2,'#faf8ed')
+    box(-.4572,-7.6,.9144,15.2,'#773a2e')
+    seed=1909
+    for(let j=0;j<4;j++)for(let i=0;i<38;i++){
+      box(-.4572+.2286*j,-7.6+.4*i,.206,.365,rnd()<.55?'#be603f':'#d18057')
+    }
+    g.restore()
+  }
+  function build(n,density){
+    ppm=density;span=size/ppm
+    const lo=n-276,hi=n+276
+    center=point(n)
+    g.setTransform(1,0,0,1,0,0);box(0,0,size,size,dry?'#b5a36f':course==='indy'?'#4b793d':'#426f40')
+    g.setTransform(ppm,0,0,ppm,size/2-center.x*ppm,size/2-center.y*ppm)
+    g.lineJoin='round'
+    if(course==='indy')oval(lo,hi)
+    else roadCourse(lo,hi)
     repeats(lo,hi,i=>{
       seed=i*8793
       local(i)
@@ -223,9 +336,12 @@ const Terrain=(()=>{
     })
     if(lo<Pit.exit&&hi>Pit.entry)pitLane()
     if(lo<=0&&hi>=-10-(grid.length-1)*8){
-      local(0)
-      for(let i=0;i<32;i++)for(let j=0;j<3;j++)box(j*.5,i*.5-8,.51,.51,(i+j)%2?'#13171a':'#fff')
-      g.restore()
+      if(course==='indy')bricks()
+      else{
+        local(0)
+        for(let i=0;i<32;i++)for(let j=0;j<3;j++)box(j*.5,i*.5-8,.51,.51,(i+j)%2?'#13171a':'#fff')
+        g.restore()
+      }
       for(let i=0;i<grid.length;i++){
         local(-7-i*8,i%2?3:-3)
         box(3,-2,.13,4,'#eee');box(2.05,-1.2,.1,2.4,'#fadb50')
@@ -250,6 +366,7 @@ const Terrain=(()=>{
     const sy=top*k+2
     b.setTransform(1,0,0,1,0,0);b.fillStyle=dry?'#b5a36f':'#426f40';b.fillRect(0,0,sw,sh)
     b.setTransform(k,0,0,k,sw*.5,sy)
+    if(cam.bank)b.transform(1,cam.bank,0,1,0,0)
     b.rotate(cam.rot)
     b.drawImage(canvas,(center.x-cam.p.x-span/2)*cam.k,(center.y-cam.p.y-span/2)*cam.k,span*cam.k,span*cam.k)
     const stride=max(1,Math.round(h/(compact?350:fine?850:500)))

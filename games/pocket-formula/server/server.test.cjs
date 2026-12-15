@@ -248,7 +248,7 @@ test('two clients drive the shared simulation and the guest races on after host 
 // Exercise the actual front-end room and frame handlers over two loopback
 // sockets. The DOM, buttons and clock are the only stand-ins for a browser.
 function gameClient(peer,options){
-  const source=['track','roster','damage','skid','strategy','pit','race','online']
+  const source=['track','roster','damage','skid','strategy','pit','flags','race','online']
     .map(f=>readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
   const fields={}
   const $=id=>fields[id]??={value:''}
@@ -361,4 +361,27 @@ test('a guest can cut and restart on a live grid independently of the host',{tim
   assert.ok(guest.app.me.v>0)
   host.app.Online.stop()
   guest.app.Online.stop()
+})
+
+test('Indy room negotiates track support and publishes a stalled guest to approaching drivers',{timeout:8000},async t=>{
+  const {connect,advance}=await setup(t,true)
+  const host=await connect(),guest=await connect()
+  host.send({type:'create',track:'indy',gridSize:6,indy:true})
+  const {code}=await host.read('room')
+  guest.send({type:'join',code})
+  assert.match((await guest.read('error')).message,/Reload/)
+  guest.send({type:'join',code,indy:true})
+  assert.equal((await guest.read('room')).track,'indy')
+  assert.equal((await host.read('room')).track,'indy')
+  host.send({type:'start'})
+  await Promise.all([host.read('state'),guest.read('state')])
+  let msg
+  for(let i=0;i<42;i++){
+    advance(250)
+    msg=await host.read('state')
+    await guest.read('state')
+  }
+  assert.ok(msg.state.clock>2.5)
+  assert.equal(msg.state.cars[4].hazard,2)
+  assert.ok(msg.state.cars[0].v>20)
 })

@@ -33,8 +33,8 @@ function node(id){
 const ui={document:{getElementById:node,createElement:()=>node('buffer')},
   Path2D:class {lineTo(){} closePath(){}},devicePixelRatio:1,innerWidth:926,innerHeight:428,
   me:{s:195,t:0,v:0,yaw:0,d:{out:''}},state:'run',angled:true,quality:'Low',cars:[],particles:[],
-  time:()=>'',position:()=>1,Damage:{status:()=>''},count:-1,clock:0,smoothing:35,colors:['red','blue','cyan','white','yellow','lime'],Garage:{hud:noop}}
-const code=['track','roster','pit','terrain','skid','view'].map(name=>
+  time:()=>'',position:()=>1,Damage:{status:()=>''},count:-1,clock:0,retireTime:0,smoothing:35,colors:['red','blue','cyan','white','yellow','lime'],Garage:{hud:noop}}
+const code=['track','roster','pit','terrain','skid','flags','view'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')
 ).join('\n')
 const view=runInNewContext(code+'\n;({camera,project,ground,point,sizeScreen,drawWorld,drawHud,setTrack,length:()=>L,Roster,Pit})',ui)
@@ -188,7 +188,7 @@ test('wrong-way cue tracks real heading and yields to retirement',()=>{
 })
 test('each field paints its grid and shared service bays in the same place on every lap',()=>{
   ui.quality='High'
-  for(const track of ['spa','laguna'])for(const size of [6,12,22]){
+  for(const track of ['spa','laguna','indy'])for(const size of [6,12,22]){
     view.setTrack(track)
     ui.startGrid=view.Roster.grid([],size)
     ui.colors=ui.startGrid.map(car=>car.color)
@@ -214,4 +214,24 @@ test('each field paints its grid and shared service bays in the same place on ev
       view.drawWorld(0)
     }
   }
+})
+
+test('oval banking lifts the outer wall with the car still at the pivot, and local flags clear',()=>{
+  view.setTrack('indy')
+  ui.angled=true;ui.smoothing=0;ui.clock=13
+  ui.me={id:0,s:700,t:0,v:72,yaw:0,d:{out:''}}
+  const cam=view.camera(),outer=view.ground(cam,view.point(700,8)),inner=view.ground(cam,view.point(700,-8))
+  assert.ok(outer.y<inner.y)
+  near(view.ground(cam,cam.p).y,cam.y)
+  ui.cars=[ui.me,{id:1,s:850,t:0,hazard:2,d:{out:'Crash'}}]
+  view.drawHud()
+  assert.equal(node('grade').textContent,'T1 · 9.2°')
+  assert.equal(node('cautionText').textContent,'Double yellow · 150 m')
+  ui.me.s=875;ui.clock+=.15;view.drawHud()
+  assert.equal(node('cautionText').textContent,'Green · Clear')
+  ui.clock+=2;view.drawHud()
+  assert.ok(node('caution').hidden)
+  ui.angled=false;ui.me.s=700
+  const flat=view.camera()
+  near(view.ground(flat,view.point(700,8)).y,flat.y)
 })
