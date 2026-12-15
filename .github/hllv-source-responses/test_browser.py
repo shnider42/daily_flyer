@@ -14,7 +14,11 @@ with sync_playwright() as pw:
  b=getattr(pw,a.engine).launch(**({'executable_path':'/usr/bin/chromium'} if a.system_chromium else {}));ctx=b.new_context(viewport={'width':1280,'height':900});errors=[];posts=[]
  ctx.route('https://cdn.jsdelivr.net/**',lambda r:r.fulfill(body=SDK,content_type='application/javascript',headers={'Access-Control-Allow-Origin':'*'}));ctx.route('https://*.supabase.co/**',lambda r:r.abort())
  ctx.route('**/official-feed.json',lambda route:route.fulfill(json=feed));page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:posts.append(r.url) if r.method!='GET' else None)
- page.goto(a.url,wait_until='networkidle');host=page.locator('#staffResponses');expect(host).to_contain_text('1 of 2');expect(host).to_contain_text('Coverage is incomplete');expect(host.locator('img')).to_have_count(0)
+ page.goto(a.url,wait_until='networkidle')
+ coverage=page.locator('#trackerEvidence')
+ if coverage.count() and coverage.get_attribute('open') is None:
+  coverage.locator(':scope > summary').click()
+ host=page.locator('#staffResponses');expect(host).to_contain_text('1 of 2');expect(host).to_contain_text('Coverage is incomplete');expect(host.locator('img')).to_have_count(0)
  host.locator('.response-entry>summary').first.click();expect(host).to_contain_text('Historical baseline');expect(host.locator('a',has_text='Read this staff response')).to_have_attribute('href',url+'?ctp=2#c100')
  page.select_option('#responseFilter','changes');expect(page.locator('#staffResponseList')).to_contain_text('No new or edited');expect(page.locator('#staffResponseList')).to_contain_text('Incomplete coverage')
  updated=copy.deepcopy(monitor);updated['threads'][0]['replies']+=[{**r,'id':'101','response_url':url+'#c101','published_at':'2026-10-14T15:00:00Z','change_kind':'edited','last_changed_at':at,'excerpt':'Changed synthetic response.'}]

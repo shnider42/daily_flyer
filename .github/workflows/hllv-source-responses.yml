@@ -10,20 +10,20 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test-collect-publish-verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 1
-      - name: Integrate response collector and coverage presentation
+      - name: Validate staff identities, review holds and source collectors
         id: scope
         run: |
-          python3 .github/hllv-source-responses/install.py
+          python3 .github/hllv-source-responses/test_snapshot.py
           python3 .github/hllv-source-responses/test_collector.py
           python3 .github/hllv-source-responses/test_content_review.py
           python3 .github/hllv-ux-20261012/test_feed.py
-          node --check .github/hllv-source-responses/responses.js
+          node --check .github/hllv-source-discovery/responses.js
           node --check .github/hllv-ux-20261012/feed.js
           git diff --check
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
@@ -31,17 +31,23 @@ jobs:
           from pathlib import Path
           print('publish='+str(json.loads(Path('.github/hllv-source-responses/release.json').read_text())['publish']).lower())
           PY
-      - name: Collect existing public threads and record exact coverage
+      # Only run the legacy installer and its account journeys for an explicit
+      # installer release. Registry edits use the deployed UI and the saved feed.
+      - name: Install and collect for a requested monitor release
+        if: steps.scope.outputs.publish == 'true'
         run: |
+          python3 .github/hllv-source-responses/install.py
           python3 .github/hllv-source-responses/collector.py
           python3 .github/hllv-source-responses/content_review.py
+      - name: Record discussion coverage from the snapshot being tested
+        run: |
           mkdir -p artifacts
           python3 - <<'PY'
           import json
           from pathlib import Path
           r=json.loads(Path('hllv_tracker/official-feed.json').read_text())['response_monitor']
           Path('artifacts/response-coverage.json').write_text(json.dumps(r,indent=2)+'\n')
-          print(json.dumps({k:v for k,v in r.items() if k!='threads'}))
+          print(json.dumps({k:v for k,v in r.items() if k not in ('threads','discovery','affiliate_monitor')}))
           for t in r['threads']:
               print(t['url'],t['state'],t['failure_kind'],t['pages_checked'],t['pages_expected'],len(t['replies']))
               for a in t['identities_pending']: print('IDENTITY_REVIEW',json.dumps(a))
@@ -49,8 +55,9 @@ jobs:
       - name: Install isolated browser dependencies
         run: |
           python3 -m pip install --quiet playwright==1.55.0
+          npm install --no-save --package-lock=false @playwright/test@1.55.0
           python3 -m playwright install --with-deps chromium webkit >/tmp/responses-browsers.log 2>&1 || { tail -40 /tmp/responses-browsers.log; exit 1; }
-      - name: Verify coverage display and unchanged member moderator journeys
+      - name: Verify the staff response UI and any installer changes
         run: |
           set -euo pipefail
           python3 -m http.server 8765 --bind 127.0.0.1 --directory hllv_tracker >/tmp/responses-http.log 2>&1 &
@@ -58,10 +65,17 @@ jobs:
           trap 'kill "$PID" || true' EXIT
           for engine in chromium webkit; do
             python3 .github/hllv-source-responses/test_browser.py --engine "$engine"
-            python3 .github/hllv-submission-threads/test_browser.py --engine "$engine"
-            python3 .github/hllv-member-registration/test_browser.py --engine "$engine"
+            if [[ "${{ steps.scope.outputs.publish }}" == "true" ]]; then
+              python3 .github/hllv-submission-threads/test_browser.py --engine "$engine"
+              python3 .github/hllv-member-registration/test_browser.py --engine "$engine"
+            else
+              HLLV_BROWSER_ENGINE="$engine" node .github/hllv-homepage/test_browser.cjs
+            fi
           done
           node .github/hllv-evidence/test_evidence.cjs
+          if [[ "${{ steps.scope.outputs.publish }}" != "true" ]]; then
+            git diff --exit-code -- hllv_tracker
+          fi
       - name: Publish only tested monitor source and static site files
         if: steps.scope.outputs.publish == 'true'
         run: |
@@ -107,7 +121,7 @@ jobs:
               r=json.loads(p.read_text())
               with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
                   f.write('\nExisting Steam threads only. No bug-status, account, moderation or private-data changes.\n\n')
-                  f.write(json.dumps({k:v for k,v in r.items() if k!='threads'},indent=2))
+                  f.write(json.dumps({k:v for k,v in r.items() if k not in ('threads','discovery','affiliate_monitor')},indent=2))
               if r['state']!='complete':print('::warning::Discussion coverage is not complete; inspect the per-thread report. A successful pipeline is not an all-clear.')
               if r.get('content_reviews_pending'):print('::warning::A source response has a withheld preview pending editorial context review. Author verification is not content approval.')
           PY
