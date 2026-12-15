@@ -22,13 +22,16 @@ function sampleFrame(seconds){
 // All sprites, debris and tire marks share the road's perspective division.
 let followedCar,followHeading,followTime
 function chaseHeading(target){
+  // Rendered online poses advance between server snapshots. Use the same
+  // frame cadence for the camera as for the sliding car on screen.
+  const time=typeof Online!=='undefined'&&Online.active?performance.now()/1000:clock
   // Follow the car only. A short response time filters small corrections.
   // Limit sudden swings after contact and take the short arc across ±π.
   if(followedCar!==me){
     followedCar=me
     followHeading=target
   }else if(!me.d.out){
-    const dt=max(0,clock-followTime)
+    const dt=max(0,time-followTime)
     const delta=angle(target-followHeading)
     if(smoothing===0)followHeading=target
     else if(dt>0){
@@ -37,7 +40,7 @@ function chaseHeading(target){
       followHeading+=clamp(delta*response,-limit,limit)
     }
   }
-  followTime=clock
+  followTime=time
   return followHeading
 }
 // A trackside view stays local to the driver. Forward on the stick is

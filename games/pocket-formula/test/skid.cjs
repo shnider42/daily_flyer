@@ -103,3 +103,14 @@ test('heavy overlapping skid activity remains bounded',()=>{
   }
   assert.equal(draw().length,384)
 })
+
+test('a rear kick can scrub the rear tires before the front tires slide',()=>{
+  const c=car()
+  c.skating={along:55,rate:-1.9}
+  c.u=2.6
+  roll(c,0,0,4)
+  const marks=draw()
+  assert.equal(marks.length,2)
+  assert.ok(marks.every(m=>m.width>4))
+  assert.ok(c.tireSlip>0)
+})

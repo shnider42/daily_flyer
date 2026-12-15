@@ -6,14 +6,14 @@ const Online=(()=>{
   let socket,room,sequence=0,sendLoop,retryTimer,requestEpoch=0,started=false,order=null
   let latest,previous,arrived,notice='',final=false,latency=0,localInput=null
   let actionSeq=0,pending=null
-  const sent=new Map()
+  const sent=new Map(),slideFrames=new Map()
   const status=msg=>textAt('roomMessage',msg)
   function stop(){
     requestEpoch++
     clearTimeout(retryTimer);clearInterval(sendLoop)
     const ws=socket
     socket=room=latest=previous=order=localInput=null
-    sequence=latency=actionSeq=0;pending=null;sent.clear()
+    sequence=latency=actionSeq=0;pending=null;sent.clear();slideFrames.clear()
     started=final=false;notice=''
     if(ws)ws.close()
   }
@@ -130,6 +130,24 @@ const Online=(()=>{
     }))
     return {clock:update.clock,count:update.count,startDuration:base.startDuration,cars}
   }
+  // Follow the sliding car and its immediate neighbours at the same time.
+  // Remember the last affected snapshot even when the slide flag clears,
+  // so ordinary prediction can resume without leaping forward two frames.
+  const recovery=.18
+  function trackSlides(){
+    const sliding=latest.cars.filter(c=>c.sliding)
+    if(!sliding.length&&!slideFrames.size)return
+    const time=latest.clock
+    if(!previous||time-previous.clock>=.15)slideFrames.clear()
+    for(const c of latest.cars){
+      const frame=slideFrames.get(c.id)
+      if(c.finished||c.pit||c.d.out||c.walk)slideFrames.delete(c.id)
+      else if(sliding.some(b=>abs(roadGap(c,b))<16)){
+        if(frame)frame.last=time
+        else slideFrames.set(c.id,{first:time,last:time})
+      }else if(frame&&previous.clock-frame.last>=recovery)slideFrames.delete(c.id)
+    }
+  }
   function receive(packet){
     if(!room)return
     if(!started){
@@ -142,6 +160,7 @@ const Online=(()=>{
     const stamp=sent.get(packet.ack[room.slot])
     if(stamp!=null)latency+=(now-stamp-latency)*.15
     previous=latest;latest=unpack(packet.state,previous);arrived=now
+    trackSlides()
     const self=latest.cars[me.id]
     if(pending&&self.actionSeq>=pending.actionSeq)pending=null
     if(self.pit||self.d.out||self.finished||self.walk)order=null
@@ -215,16 +234,23 @@ const Online=(()=>{
           c.s+=(1-ahead)*(old.s-next.s);c.t+=(1-ahead)*(old.t-next.t)
           c.yaw+=(1-ahead)*angle(old.yaw-next.yaw)
         }
-      }else if(!contact&&!c.finished&&!c.d.out&&old&&count<=0&&c.impact<.04&&old.impact<.04){
+      }else if(old&&count<=0&&!c.finished&&!c.d.out&&!c.pit&&!old.pit&&abs(next.s-old.s)<16&&span>.01){
         // Use one time for the whole field so that overtakes cannot show
         // cars a car-length apart from their real contact point.
-        const progress=min(.07,dt+latency*.0002)
-        const a=clamp(progress/span,-1,1.6)
-        if(abs(next.s-old.s)<16&&span>.01&&!next.pit&&!old.pit){
-          c.s+=a*(next.s-old.s);c.t+=a*(next.t-old.t)
-          c.yaw+=a*angle(next.yaw-old.yaw)
-          if(c===me&&localInput)c.steer+=.45*(localInput.turn-c.steer)
+        const predict=!contact&&c.impact<.04&&old.impact<.04
+        let a=predict?min(1.6,min(.07,dt+latency*.0002)/span):0
+        const slide=slideFrames.get(c.id)
+        if(slide){
+          // Accept the first impact pose immediately. Then only interpolate
+          // confirmed motion, including a reversal or a turn through ±π.
+          const back=slide.first===clock?0:min(1,dt/span)-1
+          const u=slide.last===clock?0:clamp((previous.clock-slide.last+dt)/recovery,0,1)
+          a=final?0:back+(a-back)*u*u*(3-2*u)
+          c.u+=min(0,a)*(next.u-old.u)
         }
+        c.s+=a*(next.s-old.s);c.t+=a*(next.t-old.t)
+        c.yaw+=a*angle(next.yaw-old.yaw)
+        if(predict&&c===me&&localInput)c.steer+=.45*(localInput.turn-c.steer)
       }
       if(elapsed>0)Skid.step(c,elapsed,c.pedal,clock)
     }

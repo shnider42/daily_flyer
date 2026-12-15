@@ -755,3 +755,55 @@ test('both clients see both cars break up in an offset wrong-way collision on Me
   host.app.Online.stop()
   guest.app.Online.stop()
 })
+
+test('a fishtail and the car beside it stay on one confirmed timeline for both clients',{timeout:8000},async t=>{
+  // Stage a yaw wrap and a lateral reversal at known sample times. Only
+  // the server sees the poses. Both clients receive the compact rows.
+  const fixture={}
+  const factory=new Function('fixture','options',roomSource()+`
+    const race=onlineRace(options)
+    return {...race,snapshot(){
+      if(!fixture.pose)return race.snapshot()
+      const {s,t,u,yaw,sliding}=fixture.pose
+      Object.assign(me,{s,t,u,yaw,v:45,impact:sliding?.4:0,skating:sliding?{along:44,rate:3}:null})
+      Object.assign(cars.at(-2),{s:s+8,t:-3,v:45})
+      const state=race.snapshot()
+      me.skating=null
+      return state
+    }}
+  `)
+  const {host,guest,tick}=await indyRoom(t,options=>factory(fixture,options))
+  const id=host.app.me.id,peer=guest.app.me.id
+  const pose=async(s,t,u,yaw,sliding,ms=50)=>{
+    fixture.pose={s,t,u,yaw,sliding}
+    await tick(ms)
+    assert.deepEqual(host.snapshot.rows,guest.snapshot.rows)
+    return host.snapshot.rows[id][9]?.sliding
+  }
+  assert.equal(await pose(300,2,8,3.06,true),true)
+  const start=host.snapshot.clock
+  assert.equal(await pose(302,2.4,-4,-3.06,true),undefined,'the slide flag persists without being resent')
+  const half=(host.snapshot.clock-start)*500
+  for(const client of [host,guest]){
+    const field=client.app.cars,car=field[id]
+    assert.ok(car.sliding&&!car.skating)
+    client.app.Online.advance(half)
+    assert.ok(Math.abs(car.s-301)<.001&&Math.abs(field[peer].s-309)<.001)
+    assert.ok(Math.abs(car.t-2.2)<.001&&Math.abs(car.u-2)<.001)
+    assert.ok(Math.abs(Math.abs(car.yaw)-Math.PI)<.001)
+    client.app.Online.advance(100)
+    assert.equal(car.s,302,'never predict the spinning car through a reversal')
+    assert.equal(field[peer].s,310)
+    client.app.Online.advance(0)
+    assert.equal(car.s,300,'rendering did not mutate the received frames')
+  }
+  assert.equal(await pose(304,2,-2,-2.99,false),false)
+  assert.equal(host.app.me.s,302,'recovery starts from the last confirmed pose')
+  for(let i=1;i<=6;i++)await pose(304+2*i,2,0,-2.99,false)
+  host.app.Online.advance(25)
+  assert.ok(host.app.me.s>316,'ordinary prediction resumes after recovery')
+  await pose(327,2,0,-2.96,true,250)
+  assert.equal(host.app.me.s,327,'discard a stale frame after a stall')
+  host.app.Online.stop()
+  guest.app.Online.stop()
+})

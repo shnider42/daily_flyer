@@ -271,3 +271,72 @@ test('ignition cuts thrust without losing steering, braking or the ability to re
   assert.equal(c.d.out,'Engine failure')
   assert.equal(setup().engineOff,false)
 })
+
+// Place two cars at first contact on the Indy straight. The pursuing
+// driver's front corner meets the other car at the specified overlap.
+function clipRear({mode='hardcore',ai=false,side=1,v=68,across=5.5,offset=4}={}){
+  sim.reset(mode,()=>.74,{track:'indy',gridSize:6,online:!ai})
+  sim.start()
+  const [lead,chase]=sim.cars.slice(-2)
+  for(const b of sim.cars)if(b!==lead&&b!==chase)b.finished=true
+  const yaw=Math.asin(across/v)
+  const edge=1.43*(1+Math.cos(yaw))+2.88*Math.sin(yaw)
+  Object.assign(lead,{s:300,t:0,v,yaw:0})
+  Object.assign(chase,{s:300-offset,t:side*(.02-edge),yaw:side*yaw,v,u:side*across})
+  sim.collide()
+  return [lead,chase]
+}
+test('the rear quarter rotates with momentum while the front contact can recover on either side',()=>{
+  for(const side of [-1,1])for(const ai of [true,false]){
+    const [lead,chase]=clipRear({side,ai})
+    assert.ok(lead.skating.rate*side< -1)
+    assert.ok(Math.abs(chase.skating.rate)<Math.abs(lead.skating.rate))
+    for(let i=0;i<82;i++)sim.simulate(dt,0,0)
+    assert.ok(lead.yaw*side< -1.25&&lead.s>348&&lead.skating.along>44)
+    assert.ok(lead.tireSlip>.85&&lead.hazard===2)
+    assert.ok(!lead.d.out&&!chase.d.out)
+    assert.ok(!chase.skating&&Math.abs(chase.yaw)<.15)
+  }
+})
+test('leverage, speed and damage level separate a spin from a nudge',()=>{
+  for(const settings of [{offset:0},{v:19},{mode:'medium'},{mode:'basic'}]){
+    const [c,chase]=clipRear(settings)
+    chase.finished=true
+    assert.ok(c.impact>0)
+    if(settings.mode==='basic'||settings.offset===0)assert.ok(!c.skating)
+    for(let i=0;i<75;i++)sim.simulate(dt,0,0)
+    assert.ok(!c.d.out&&!c.skating&&Math.abs(c.yaw)<.28)
+  }
+})
+test('a measured countersteer catches a rear slide and heavy braking unloads the rear tires',()=>{
+  function run(velocity,input){
+    const [c,chase]=clipRear({across:velocity})
+    chase.finished=true
+    for(let i=0;i<90;i++){
+      const turn=input==='save'&&i>=17&&i<30?1:0
+      sim.simulate(dt,turn,input==='brake'?-1:0)
+    }
+    return c
+  }
+  const caught=run(3.3,'save')
+  assert.ok(!caught.skating&&Math.abs(caught.yaw)<.09&&caught.v>53)
+  assert.ok(Math.abs(run(3.3).yaw)>.7)
+  assert.ok(Math.abs(run(2.5,'brake').yaw)>Math.abs(run(2.5).yaw)+.5)
+})
+test('a sliding car settles on the road or against a barrier without creating speed',()=>{
+  for(const track of ['spa','laguna','nord','indy']){
+    const [c]=clipRear()
+    const motion={...c.skating},u=c.u
+    sim.reset('hardcore',()=>.7,{track,gridSize:6})
+    sim.start()
+    const car=sim.me
+    for(const other of sim.cars)if(car!==other)other.finished=true
+    Object.assign(car,{s:125,t:0,u,v:c.v,skating:motion})
+    for(let i=0;i<900;i++){
+      sim.simulate(dt,0,0)
+      assert.ok(Number.isFinite(car.s+car.t+car.yaw+car.u+car.v))
+      assert.ok(car.v<75)
+    }
+    assert.ok(!car.skating)
+  }
+})

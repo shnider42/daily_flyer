@@ -235,3 +235,20 @@ test('oval banking lifts the outer wall with the car still at the pivot, and loc
   const flat=view.camera()
   near(view.ground(flat,view.point(700,8)).y,flat.y)
 })
+
+test('online chase rotation advances between packets while the race clock stands still',()=>{
+  let ms=100
+  ui.performance={now:()=>ms}
+  ui.Online.active=true
+  ui.smoothing=35
+  ui.me={...ui.me,walk:null,s:82,t:0,v:50,yaw:0,d:{out:''}}
+  ui.state='run'
+  const start=view.camera().rot
+  ui.me.yaw=.5
+  ms+=16
+  const next=view.camera().rot
+  ms+=16
+  const third=view.camera().rot
+  assert.ok(start>next&&next>third&&start-third<.15)
+  ui.Online.active=false
+})

@@ -90,12 +90,16 @@ function hit(c,zone,side,severity,speed,wall=0,frontal=0){
     // Keep a compact, immutable launch pose per fracture. At most five
     // per car. Late multiplayer frames can reconstruct the same scatter.
     const event={mask,parts:attached&~fittings(d),side,wall,zone,s:c.s,t:c.t,yaw:c.yaw,
-      speed,along:c.slide?.along??(c.human&&!retired?c.v*cos(c.yaw):c.v),across:c.u,
+      speed,along:c.slide?.along??c.skating?.along??(c.human&&!retired?c.v*cos(c.yaw):c.v),across:c.u,
       time:Math.round(1000*(clock+retireTime))/1000}
     c.breaks=[...(c.breaks||[]),event]
     // The breakup emits its own wings, wheels and shards.
     d.events.length=first
     if(!retired&&!wall)c.slide={along:event.along,spin:side*min(6,speed*.058)}
+  }
+  if(c.d.out&&c.skating){
+    c.slide??={along:c.skating.along,spin:c.skating.rate}
+    c.skating=null
   }
   if(retired&&!mask)return
   c.impact=max(c.impact,severity)
@@ -162,7 +166,7 @@ function wallContact(c,side,limit){
   // Positive normal speed means driving into the barrier. Measure the
   // slope where the gravel runoff rejoins the track.
   const slope=(barrier(c.s+2,side)-barrier(c.s-2,side))/4
-  const along=c.v*cos(c.yaw)
+  const along=c.skating?.along??c.v*cos(c.yaw)
   const normal=max(0,(side*c.u-along*slope)/hypot(1,slope))
   const severity=clamp((normal+.035*c.v)/23,0,1)
   if(c.wallLock<=0&&severity>.05){
@@ -191,6 +195,15 @@ function wallContact(c,side,limit){
     c.v*=1-.58*severity
   }
   c.t=side*(limit-.07)
+  if(c.skating||c.slide){
+    const motion=c.skating||c.slide
+    const k=c.v/max(.01,hypot(along,c.u))
+    motion.along=k*along
+    c.u=k*c.u-side*1.28*k*normal
+    c.v=hypot(motion.along,c.u)
+    if(c.skating)c.skating.rate*=.54
+    return
+  }
   if(c.human&&normal>0){
     const wallAngle=side*Math.atan(slope)
     const incidence=angle(c.yaw-wallAngle)
@@ -373,6 +386,57 @@ function traffic(c,p,grip,hill){
   const turn=clamp((desired-c.t)*.35,-1,1)
   return {turn,throttle:clamp((target-c.v)*.48,-1,c.accel*(1-.085*save))}
 }
+// During a slide, velocity travels independently of the chassis. Project
+// each axle's velocity onto its own tire direction, then limit the force
+// each axle can generate by its vertical load and remaining traction.
+const frontArm=1.78,rearArm=1.44,inertia=2.12 // distances in m, yaw inertia / mass in m²
+function advanceSlide(c,dt,turn,throttle,grip,prevSpeed,p){
+  const m=c.skating
+  m.age+=dt
+  const ratio=c.v/max(.01,prevSpeed)
+  let vx=m.along*ratio,vy=c.u*ratio
+  const co=cos(c.yaw),si=sin(c.yaw)
+  const forward=vx*co+vy*si,across=vy*co-vx*si
+  const speed=max(8,abs(forward))
+  const slip=atan2(across,speed)
+  // AI needs time to react, then steers into the slide. It cannot reset
+  // its heading to its racing line while the rear wheels have broken loose.
+  if(!c.human)turn=m.age<.22?0:clamp(slip*4.2-m.rate*.37,-1,1)
+  c.steer+=(turn-c.steer)*(1-Math.exp(-dt*17))
+  const steer=c.steer*clamp(10/speed,.14,.43)
+  const suspension=c.d.suspension,tires=c.d.tires
+  const frontGrip=1-.38*max(tires[0],tires[1])-.2*max(suspension[0],suspension[1])
+  const rearGrip=1-.45*max(tires[2],tires[3])-.24*max(suspension[2],suspension[3])
+  // Braking moves load onto the front axle. A powered rear axle also
+  // spends part of its grip accelerating instead of arresting yaw.
+  const frontLoad=rearArm/(frontArm+rearArm)+.11*max(0,-throttle)-.05*max(0,throttle)
+  const capacity=grip*(13+.0032*forward*forward)*min(1,c.v/6)
+  const fa=atan2(across+frontArm*m.rate,speed)-steer*Math.sign(forward)
+  const ra=atan2(across-rearArm*m.rate,speed)
+  const rearSlip=clamp((abs(ra)-.065)/.17,0,1)
+  const front=-capacity*frontLoad*frontGrip*Math.tanh(11*fa)
+  const rear=-capacity*(1-frontLoad)*rearGrip*Math.tanh(11*ra)*
+    (1-.43*rearSlip-.12*abs(throttle))
+  const restoring=(frontArm*front-rearArm*rear)/inertia
+  m.rate=clamp(m.rate+dt*(restoring-m.rate*(.87+6*max(0,1-c.v/20))),-5.8,5.8)
+  const dv=dt*(front+rear)
+  vx-=si*dv;vy+=co*dv
+  // Scrubbing sideways cannot create speed. Use the same track-space
+  // projection as the driver, rotating the velocity frame on bends.
+  const pace=hypot(vx,vy),cap=min(1,c.v/max(.01,pace))
+  vx*=cap;vy*=cap
+  c.s+=vx*dt/max(.45,1-c.t*at(c.s).k)
+  c.t+=vy*dt
+  const delta=angle(p.a-point(c.s).a)
+  c.yaw=angle(c.yaw+dt*m.rate+delta)
+  m.along=vx*cos(delta)-vy*sin(delta)
+  c.u=vx*sin(delta)+vy*cos(delta)
+  c.v=hypot(m.along,c.u)
+  if(c.v<2||m.age>.16&&abs(m.rate)<.15&&abs(slip)<.047&&forward>0){
+    c.skating=null
+    if(c.human)c.u=c.v*sin(c.yaw)
+  }
+}
 function drive(c,dt,turn,throttle){
   if(c.finished)return
   if(c.walk){
@@ -407,13 +471,15 @@ function drive(c,dt,turn,throttle){
     Skid.step(c,dt,0,clock+retireTime)
     return
   }
-  if(ai&&!c.pit&&!c.order&&canBox(c)&&wrap(c.s)>L+Pit.entry-20&&c.s>0)c.order=Strategy.plan(c,raceLaps)
-  if((c.pit||c.order&&!c.engineOff)&&Pit.step(c,dt,cars,raceLaps)){
+  if(!c.skating&&ai&&!c.pit&&!c.order&&canBox(c)&&wrap(c.s)>L+Pit.entry-20&&c.s>0)c.order=Strategy.plan(c,raceLaps)
+  if(!c.skating&&(c.pit||c.order&&!c.engineOff)&&Pit.step(c,dt,cars,raceLaps)){
     c.tireSlip=0;c.pedal=0
     return
   }
   const hill=hillForces(c)
-  if(ai){
+  if(ai&&c.skating){
+    turn=0;throttle=0
+  }else if(ai){
     const controls=traffic(c,p,Strategy.step(c,0,0).grip,hill)
     turn=controls.turn
     throttle=controls.throttle
@@ -424,7 +490,10 @@ function drive(c,dt,turn,throttle){
   c.pedal=throttle
   const rubber=Strategy.step(c,dt,throttle)
   const health=Damage.step(c,dt,throttle)
-  if(c.d.out)return
+  if(c.d.out){
+    if(c.skating){c.slide={along:c.skating.along,spin:c.skating.rate};c.skating=null}
+    return
+  }
   c.wallLock=max(0,c.wallLock-dt)
   const off=circuit==='indy'?c.t<-(p.halfWidth+1):abs(c.t)>8.6
   c.gravel=gravel(c.s,c.t)
@@ -439,10 +508,15 @@ function drive(c,dt,turn,throttle){
   const prevSpeed=c.v
   // Hold a stationary car until the driver applies throttle.
   if(c.v>0||throttle>0){
-    const acceleration=force*throttle+hill.gravity-1.1-.00132*c.v*c.v-health.drag-drag
+    // Once the car is sliding backwards the driven wheels scrub off
+    // speed. Throttle cannot accelerate it in reverse or across its tires.
+    const alignment=c.skating?(c.skating.along*cos(c.yaw)+c.u*sin(c.yaw))/max(.1,c.v):1
+    const driveForce=force*throttle*(throttle>0?max(0,alignment):1)
+    const acceleration=driveForce+hill.gravity-1.1-.00132*c.v*c.v-health.drag-drag+11*min(0,alignment)
     c.v=clamp(c.v+dt*acceleration,0,91)
   }
-  if(ai){
+  if(c.skating)advanceSlide(c,dt,turn,throttle,grip,prevSpeed,point(c.s))
+  else if(ai){
     const lateral=turn*11*grip+health.pull-(off?c.t*.49:0)+loose*2*sin(clock*16)
     c.u+=(lateral-c.u)*min(1,dt*(1+5*grip))
     c.steer=turn
@@ -479,6 +553,7 @@ function footprint(c,h=contactHull(c)){
 function moveFootprint(body,dx,dy,margin=1.35){
   const {c,p,heading}=body
   const slip=c.human?c.u-c.v*sin(c.yaw):0
+  const motion=c.skating||c.slide
   // Race distance isn't world distance. Invert the road projection locally,
   // keeping unwrapped lap progress and the car's original world heading.
   for(let i=0;i<5;i++){
@@ -493,10 +568,14 @@ function moveFootprint(body,dx,dy,margin=1.35){
   const t=clamp(c.t,margin-barrier(c.s,-1),barrier(c.s,1)-margin)
   if(t!==c.t){c.t=t;body.p=point(c.s,c.t)}
   c.yaw=angle(heading-body.p.a)
-  if(c.human&&!c.d.out)c.u=c.v*sin(c.yaw)+slip
+  if(motion){
+    const delta=p.a-body.p.a,u=c.u
+    c.u=u*cos(delta)+motion.along*sin(delta)
+    motion.along=motion.along*cos(delta)-u*sin(delta)
+  }else if(c.human&&!c.d.out)c.u=c.v*sin(c.yaw)+slip
 }
 function contactSpeed({c,p},nx,ny){
-  const along=c.slide?.along??(c.human&&!c.d.out?c.v*cos(c.yaw):c.v)
+  const along=c.slide?.along??c.skating?.along??(c.human&&!c.d.out?c.v*cos(c.yaw):c.v)
   return (nx*cos(p.a)+ny*sin(p.a))*along+(ny*cos(p.a)-nx*sin(p.a))*c.u
 }
 // A pair of oncoming cars can close by two metres during one 90 Hz step.
@@ -522,7 +601,7 @@ function noseContact(a,b,dx,dy){
   const engagement=.32+.68*min(1,fraction/.65)
   return {nx,ny,speed:closing*engagement,frontal:fraction}
 }
-function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0){
+function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0,squeeze=false){
   const {c,p,x,y}=body
   const forward=x*nx+y*ny
   if(fresh){
@@ -535,6 +614,29 @@ function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0){
     body.h=contactHull(c)
   }
   if(fixed)return
+  // Estimate the common contact patch halfway along the overlap.
+  // Its signed distance perpendicular to the impulse is the moment arm.
+  // A centered shove transfers momentum without adding angular velocity.
+  const arm=clamp((dx*ny-dy*nx)*.5,-2.45,2.45)
+  const response=c.d.level==='hardcore'?1:c.d.level==='medium'?.46:0
+  // A side rub can develop into a hard squeeze after the first touch.
+  // Only the initial contact rolls damage, and only one angular impulse
+  // per pair is permitted during the separation passes of each step.
+  const engaged=(fresh||squeeze)&&!frontal&&!c.d.out&&response&&c.v>14&&speed>1&&abs(arm)>(abs(forward)>.7?.62:.22)
+  if(engaged||c.skating){
+    const along=contactSpeed(body,cos(p.a),sin(p.a))
+    const impulse=.56*speed/(1+.15*arm*arm)
+    const next=along-impulse*(nx*cos(p.a)+ny*sin(p.a))
+    c.u-=impulse*(ny*cos(p.a)-nx*sin(p.a))
+    const rate=c.skating?.rate||0
+    // The leading car's rear axle loses lateral support, while tires
+    // behind a front contact can still stabilize the pursuing car.
+    const rear=clamp(.5-(dx*x+dy*y)/5,0,1)
+    const kick=engaged?arm*impulse/inertia*response*(.46+.54*rear)*clamp((c.v-12)/34,0,1):0
+    c.skating={along:next,rate:clamp(rate-kick,-5.8,5.8),age:c.skating?.age||0}
+    c.v=hypot(next,c.u)
+    return
+  }
   const impulse=.56*speed
   c.u-=impulse*(ny*cos(p.a)-nx*sin(p.a))
   if(c.slide){
@@ -585,8 +687,9 @@ function collide(){
       const fixedB=b.c.walk||b.c.pit||b.c.d.out&&b.c.v===0
       const nose=fresh&&noseContact(a,b,dx,dy)
       const axis=nose||{nx,ny,speed:closing,frontal:0}
-      if(!a.c.pit)bump(a,axis.nx,axis.ny,dx,dy,axis.speed,fresh,fixedA,axis.frontal)
-      if(!b.c.pit)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed,fresh,fixedB,axis.frontal)
+      const squeeze=!pass&&!fresh&&!a.c.skating&&!b.c.skating&&closing>2.5&&abs(a.x*nx+a.y*ny)<.4&&abs(b.x*nx+b.y*ny)<.4
+      if(!a.c.pit)bump(a,axis.nx,axis.ny,dx,dy,axis.speed,fresh,fixedA,axis.frontal,squeeze)
+      if(!b.c.pit)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed,fresh,fixedB,axis.frontal,squeeze)
       contacts.add(key)
       if(fixedA&&fixedB)continue
       // A following car yields the lost distance in a rear-end hit.
@@ -692,7 +795,7 @@ function onlineRace(options){
             thrown:!!w.thrown,throwTime:quant(w.throwTime??.5)}:null,
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
-        return {id,...driver,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
+        return {id,...driver,sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
           finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
           pit:pit?{phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,

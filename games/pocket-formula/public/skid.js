@@ -39,12 +39,16 @@ const Skid=(()=>{
     }
     // Motion across the road while pointing into a corner is normal.
     // Only the sideways component in excess of that heading is sliding.
-    const sliding=unit((abs(c.u-c.v*sin(c.yaw))-3.5)/9)
+    const spin=c.skating
+    const lateral=spin?c.u*cos(c.yaw)-spin.along*sin(c.yaw):c.u-c.v*sin(c.yaw)
     const brake=c.d.out?0:unit((-throttle-.72)/.28)*unit((c.v-19)/34)
     const overload=unit((abs(c.steer||0)-.86)/.14)*unit((c.v-38)/28)
     const p=point(c.s,c.t),a=p.a+c.yaw,dx=cos(a),dy=sin(a)
     for(let i=0;i<4;i++){
       const w=wheels[i],rear=i>=2,side=i%2?1:-1,along=rear?-1.51:1.56
+      // At the start of a fishtail, the rear contact patches can scrub
+      // the road before the front tires lose their line.
+      const sliding=unit((abs(lateral+along*(spin?.rate||0))-3.5)/9)
       const wear=c.d.tires[i]
       const defect=.64*unit((wear-.57)/.18)
       // Stronger front marks during braking, rear marks during a spin.
