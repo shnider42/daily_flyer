@@ -33,7 +33,7 @@ function mobile(prefs=new Map()) {
     RaceAudio:{unlock(){},update(){},silence(){}}, me:{}, cars:[], impactPulse:0,
     reset(){}, installRaceViewport(){}, sizeScreen(){}, carReport(){}, position:()=>6,
     drawWorld(){}, drawHud(){}, sampleFrame(){},
-    clock:0, retireTime:0, dirty:true, frameSum:0, samples:0,
+    count:-1, clock:0, retireTime:0, dirty:true, frameSum:0, samples:0,
     simulate:(dt,turn,pedal)=>{samples.push([turn,pedal])},
     abs:Math.abs, min:Math.min, max:Math.max,
     clamp:(v,a,b)=>Math.max(a,Math.min(b,v))
@@ -47,6 +47,21 @@ function mobile(prefs=new Map()) {
   }
   return {game, $, point, samples, listeners, captured, env}
 }
+
+test('a stalled frame counts down the grid in real time but caps race movement',()=>{
+  const {env,game,samples}=mobile()
+  env.count=5
+  env.simulate=dt=>{
+    env.count-=dt
+    if(env.count<=0)samples.push(dt)
+  }
+  game.frame(1000)
+  assert.ok(Math.abs(env.count-4)<.012)
+  game.frame(7700)
+  assert.ok(samples.length>=22&&samples.length<=24)
+  game.frame(9000)
+  assert.ok(samples.length>=44&&samples.length<=46)
+})
 
 test('camera smoothing starts at 35%, remembers zero, and ignores invalid stored values',()=>{
   const prefs=new Map()

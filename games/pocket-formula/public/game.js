@@ -168,7 +168,9 @@ function frame(now){
     sampleFrame(dt)
     const turn=clamp(steer+!!(keys.ArrowRight||keys.KeyD)-!!(keys.ArrowLeft||keys.KeyA),-1,1)
     const throttle=clamp(gas+!!(keys.ArrowUp||keys.KeyW)-!!(keys.ArrowDown||keys.KeyS),-1,1)
-    carry+=min(.25,dt)
+    // The stationary grid can catch up to real time even on a slow display.
+    // Keep the quarter-second cap on moving cars after lights out.
+    carry+=min(.25+max(0,count),dt)
     while(carry>=1/90&&state==='run'){
       const finish=simulate(1/90,turn,throttle)
       carry-=1/90
