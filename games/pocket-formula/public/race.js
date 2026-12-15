@@ -374,7 +374,10 @@ const Speedway=(()=>{
       const safe=sqrt(v*v+2*(urgent?14:12)*max(0,room))
       const pace=v+room*(urgent?1.15:.73)
       const maintenance=!urgent&&room>=-1&&v>22?feed/.5:0
-      target=min(target,max(0,min(safe,pace)+maintenance))
+      // At green the pack accelerates as a group. Waiting to see the
+      // next car open a gap sends a braking wave to the back row.
+      const launch=!yellow&&!urgent?clamp(6-now,0,1)*clamp(1+room-closing,0,1)*max(0,2-2*feed):0
+      target=min(target,max(0,min(safe,pace)+maintenance+launch))
       if(gap<7.6&&abs(dy)<width)blocked=true
     }
     for(const b of cars){

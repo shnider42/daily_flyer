@@ -44,6 +44,18 @@ test('Two abreast at pace before green, with a moving field and a stopped clock'
   assert.ok(sim.cars.every(c=>!c.stock&&c.v===0))
 })
 
+test('Holding accelerate at the rolling start gives the back row room to launch cleanly',()=>{
+  grid()
+  const partner=sim.cars[30]
+  for(let tick=0;tick<9*90;tick++){
+    sim.simulate(dt,0,1)
+    assert.ok(partner.s-sim.me.s>5.2)
+  }
+  assert.ok(sim.me.v>70&&sim.me.tow>=80)
+  assert.deepEqual(sim.Damage.report(sim.me),[])
+  assert.equal(sim.flag,null)
+})
+
 test('Slipstream, tandem and side draft follow alignment and work across the lap seam',()=>{
   const [a,b]=pair(),speedway=sim.Speedway
   speedway.prepare(dt)
