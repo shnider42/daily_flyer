@@ -1,5 +1,52 @@
 [
   {
+    "id": "pocket-formula",
+    "featureEligible": false,
+    "title": "Pocket Formula",
+    "subtitle": "A full grid. Every corner matters.",
+    "description": "Race open-wheel cars at Spa, Laguna Seca, Indianapolis and the Nürburgring Nordschleife. Choose a 6-, 12- or 22-car field, tire strategy and three damage levels; race solo or in private two-driver rooms.",
+    "type": "games",
+    "subtype": "Sports",
+    "tags": [
+      "Racing",
+      "Formula",
+      "Open-wheel",
+      "Motorsport",
+      "Solo",
+      "Online 1v1",
+      "Damage",
+      "Pit stops",
+      "Touch",
+      "Keyboard"
+    ],
+    "art": "pocket-formula",
+    "url": "https://dfe-pocket-formula.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-formula/games/pocket-formula",
+    "createdAt": "2026-12-14",
+    "datePrecision": "day",
+    "dateSource": "First Pocket Formula commit and Render service created December 14, 2026 at 23:45 America/New_York; first build finished shortly afterward.",
+    "aliases": [
+      "DFE Pocket Formula",
+      "F1 Racing",
+      "Formula Racing",
+      "Open Wheel",
+      "Nordschleife",
+      "Nurburgring",
+      "Indianapolis",
+      "Laguna Seca",
+      "Spa"
+    ],
+    "updatedAt": "2026-12-15",
+    "updateSummary": "Four circuits, individualized AI drivers, tire wear and pit service, spatial V10 audio, persistent wrecks and trackside movement join more detailed Hardcore deformation, weight transfer and recoverable spins.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/f14cb2a57cfe003576695f58de5d69c718f9af16",
+    "device": {
+      "best": "mobile",
+      "note": "Hold-to-accelerate and brake buttons with adjustable touch steering on phones; WASD or arrow keys and camera settings support desktop racing."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "moneyboard",
     "featureEligible": false,
     "title": "Budgetboard",
@@ -39,7 +86,10 @@
       "best": "both",
       "note": "Review bills and practice short decisions on a phone; a keyboard and larger screen help when entering a full budget."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "updatedAt": "2026-12-12",
+    "updateSummary": "A first-visit welcome, optional guided tour and more distinct Simple, Moderate and Expert experiences make the budgeting example and account workflow easier to explore.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1ae926e05443c072b37593c33834e45f8a47a1ec"
   },
   {
     "id": "pocket-boxing",
@@ -112,7 +162,10 @@
       "best": "desktop",
       "note": "A larger map and mouse make unit selection, orders and battle planning easier."
     },
-    "featureWeight": 4
+    "featureWeight": 4,
+    "updatedAt": "2026-11-04",
+    "updateSummary": "Hands-on ground, naval and air tutorials, three guidance tiers, clearer touch orders and a looping menu arrangement improve learning and presentation.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/8a34e89333c31e34ee86b7be58c559f1f11e605d"
   },
   {
     "id": "gridiron",
@@ -220,7 +273,7 @@
     "featureEligible": true,
     "title": "BREACH",
     "subtitle": "Enter. Adapt. Get out.",
-    "description": "Take on first-person missions with weapons, exploration, progression and co-op.",
+    "description": "Explore first-person missions with equipment, puzzles, branching outcomes and private co-op for up to four players.",
     "type": "games",
     "subtype": "Action",
     "tags": [
@@ -244,7 +297,10 @@
       "best": "desktop",
       "note": "Mouse aiming and keyboard shortcuts help with combat and equipment."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-11-01",
+    "updateSummary": "Tomorrow adds a branching mission with three endings, four-player co-op and friendly fire, distinct room types, consequential NPC factions, mimics and trapdoors.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/c454d3b1610a96cde33bc5eaca659fbe735244cd"
   },
   {
     "id": "irish-today",
@@ -333,7 +389,10 @@
       "best": "desktop",
       "note": "Mouse look and a larger view make clues and first-person navigation easier."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-11-07",
+    "updateSummary": "Dead Air adds a seeded four-room communications annex with relay, route, listening and interlock puzzles, three guidance tiers, independent solo saves and four-player co-op.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/665ae350f7967b51012e330d32a707e4dd706c60"
   },
   {
     "id": "mypassages",
@@ -363,7 +422,10 @@
       "best": "both",
       "note": "Browse coaching and short exercises on either screen; a keyboard helps with longer reflections."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-10-22",
+    "updateSummary": "The services-first landing page features direct coaching navigation, a visual experience portfolio and a private draft-and-publish portfolio editor.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/df0dcbfd940b8e47dbf70d0169712b2122dd5308"
   },
   {
     "id": "saltbound",
@@ -612,7 +674,10 @@
       "best": "desktop",
       "note": "Charts, tables and player comparisons benefit from a larger screen."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-09-30",
+    "updateSummary": "Shared sports charts support multiple players, unrestricted overlays and interpretation lines, with expanded baseball and bowling views.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/ef532d855269decba7a40bbd49b0ea59abe4e68f"
   },
   {
     "id": "magic-catch-up",
@@ -817,7 +882,7 @@
     "id": "sleeve-notes",
     "title": "The Sleeve Notes",
     "subtitle": "Follow the people behind the records",
-    "description": "Trace musicians, producers and album credits, then keep a shelf of your own records.",
+    "description": "Explore an interactive music journal, trace musicians, producers and album credits, and discover connections across records.",
     "type": "tools",
     "subtype": "Music discovery",
     "tags": [
@@ -842,7 +907,10 @@
       "best": "desktop",
       "note": "A larger screen helps trace music connections and compare album credits."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-10-17",
+    "updateSummary": "The interactive Peter Asher music journal connects records, artists and credits with guided listening and discovery.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/f82ee1c545c77fb466027f8a4b86007830444a97"
   },
   {
     "id": "battlezone",
@@ -870,7 +938,10 @@
       "best": "desktop",
       "note": "Keyboard steering and a clear view of distant targets suit arcade tank combat."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-10-29",
+    "updateSummary": "The hosted arcade build adds bonus targets to its original vector tank play.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/ea9cc9d426467d4da0b5764fef463ad3c7f6dda2"
   },
   {
     "id": "when-ants-stare",
@@ -928,7 +999,10 @@
       "best": "desktop",
       "note": "Driving, police chases and switching to on-foot play benefit from keyboard controls."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-11-04",
+    "updateSummary": "Expanded Boston–Cambridge streets, interiors, city atmosphere and street stories join improved mobile on-foot guidance and sound captions.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/c95677eb6197d9e1cc9bc0565e40a703826c48fe"
   },
   {
     "id": "afterglow",
@@ -985,7 +1059,10 @@
       "best": "desktop",
       "note": "Mouse aiming and quick weapon or barricade choices are easier on a larger screen."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-11-04",
+    "updateSummary": "A two-floor Executive Retreat map joins the original house, with stairs, height-aware navigation and combat, new enemy roles, aim assist and adjustable touch controls.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/7b7036414a811b1f0e9d279697f05ee705cb6c76"
   },
   {
     "id": "magic-duel",
@@ -1140,7 +1217,7 @@
     "featureEligible": true,
     "title": "Pocket Baseball",
     "subtitle": "Read the pitch. Play the whole field.",
-    "description": "Play solo or private 1v1 baseball across nine distinct parks, with seven clubs, 17 pitch types, varied fielders and full baserunning choices.",
+    "description": "Play solo or private 1v1 baseball in 12 parks, with 12 clubs, 240 players, 21 pitch types, varied fielders and full baserunning choices.",
     "type": "games",
     "subtype": "Sports",
     "tags": [
@@ -1163,16 +1240,16 @@
       "Oracle Park",
       "Knuckleball"
     ],
-    "updatedAt": "2026-12-07",
-    "updateSummary": "Readable out animations, possession cues and timed slides improve phone play. Tag replays and eligible solo challenges join matching scenery collisions, revised hard contact and smarter decisions on extra bases.",
+    "updatedAt": "2026-12-12",
+    "updateSummary": "Version 0.15.0 adds distinct player physiques, six stylized signature batting routines, Time calls and longer-game walkups and resets. Three innings and practice keep their quick pace; the expanded game also has dedicated desktop controls.",
     "linkKind": "app",
     "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-baseball",
     "datePrecision": "day",
     "dateSource": "First game build and Render deployment verified; America/New_York calendar date.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/59bfc718cac6c2fc47826a7152b1e6d1079c4737",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/f68434ae7e878cb3fcf665c5337fc7e992d43c78",
     "device": {
       "best": "mobile",
-      "note": "Mobile-first touch controls; a larger desktop field view can help with pitching, fielding and baserunning."
+      "note": "Touch-first on phones; desktop has a larger field, dedicated pitch controls and keyboard shortcuts, including Time."
     },
     "featureWeight": 3
   },
@@ -1518,7 +1595,7 @@
     "featureEligible": true,
     "title": "CHALK",
     "subtitle": "Stay with your squad",
-    "description": "Lead a four-person squad through 19 top-down missions, solo or in two-player online co-op. Fight on foot or crew tanks and APCs with AI teammates, component damage, repairs and distinct destruction effects.",
+    "description": "Lead a four-person squad through 19 top-down missions, solo or in two-player campaign co-op. Generate configurable battles with up to eight participants across combatant, civilian and spectator roles, with AI and drivable armor.",
     "type": "games",
     "subtype": "Squad action",
     "tags": [
@@ -1538,7 +1615,13 @@
       "Motor Pool",
       "Tanks",
       "Combined arms",
-      "Crew repairs"
+      "Crew repairs",
+      "Tactics",
+      "Random Operations",
+      "Civilian",
+      "Spectator",
+      "Vehicles",
+      "8 players"
     ],
     "art": "chalk",
     "url": "https://dfe-chalk.onrender.com/",
@@ -1558,9 +1641,9 @@
       "note": "Mouse aiming, squad orders, map pings and rebindable shortcuts suit desktop play."
     },
     "featureWeight": 4,
-    "updatedAt": "2026-12-03",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/c99f570253733b39ff796f929791037c5658322a",
-    "updateSummary": "Four larger battlefields add playable tank crews; separate track, engine, gun and optics damage can disable vehicles or lead to fires, cookoffs and ammunition detonations, with crew bailout and repairs."
+    "updatedAt": "2026-12-14",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/66e0f5e55d95b4f9ced13948f02944795064af25",
+    "updateSummary": "Random Operations adds six terrain layout families, longer-range ballistics, configurable armor crews and eight-player mixed-role rooms. Version 1.35.1 improves AI armor in civilian battles and follows the original articulated character and casualty artwork."
   },
   {
     "id": "lmw",
@@ -1963,12 +2046,12 @@
     ],
     "device": {
       "best": "mobile",
-      "note": "Use the left stick and action buttons on a phone, or keyboard movement and shooting on desktop. The court adapts to portrait and landscape."
+      "note": "Use touch controls on a phone, or direct mouse shooting, remappable keyboard controls and a larger court on desktop."
     },
     "featureWeight": 0,
-    "updatedAt": "2026-11-29",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/4bb6dbc373079636f73d984440f03f18a0583931",
-    "updateSummary": "Reliable nearest-player switching, quick layups and dunks, visible inbound passes, playable free throws and moving officials make possessions and restarts easier to follow."
+    "updatedAt": "2026-12-11",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/faff242889b1e439716ed5a2756456612f7cefdc",
+    "updateSummary": "A larger desktop court, direct mouse targeting and shooting, contextual keyboard prompts, saved key presets, camera shortcuts and fullscreen support complement the existing touch-first game."
   },
   {
     "id": "downsight",
@@ -2251,9 +2334,9 @@
       "DFE space horror",
       "Dead Space inspired"
     ],
-    "updatedAt": "2026-12-03",
-    "updateSummary": "Wall- and door-clipped visibility, searching enemies and two optional station areas add the Roll Call route, with checkpoint-compatible progression and a recoverable journal.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/138e1632d9915b5e4e9568ebe069c30547c90742",
+    "updatedAt": "2026-12-11",
+    "updateSummary": "Version 0.3.1 improves desktop frame pacing, shared customizable settings, persistent aftermath, room-aware sound, and caption clearance at enlarged HUD sizes.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1ed73085a492304b168198f45cb2cab13ccb1401",
     "device": {
       "best": "desktop",
       "note": "Mouse aiming and rebindable keys suit precise combat; adjustable twin-stick touch controls also support phones and tablets."
@@ -2304,9 +2387,9 @@
       "note": "Rebindable keyboard and mouse controls or adjustable twin-stick touch controls; historical reading and campaign choices work on either screen."
     },
     "featureWeight": 1,
-    "updatedAt": "2026-12-11",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/0d5a3c4d081cc5e4eddf049f3f8bf97a7c3f1012",
-    "updateSummary": "Online battle co-op for up to three players joins expanded WWII operations, destructible terrain, fuller settings, smoother visibility and a Brief story option. Room codes and invite links connect independent soldiers, with AI filling empty positions."
+    "updatedAt": "2026-12-12",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/17a3d5ae56aa2c101f6c04e9f42d35b033325157",
+    "updateSummary": "Three-player battle co-op now supports room-wide field-test restart and per-player reload and aim preferences. Configurable crouch toggle or hold works across keyboard, mouse and touch, preserving posture through ordinary menus."
   },
   {
     "id": "mayhem-managed",
@@ -2427,9 +2510,9 @@
       "note": "Short club briefings, fixture cards and score hiding suit catching up on a phone; tables also work on desktop."
     },
     "featureWeight": 3,
-    "updatedAt": "2026-11-29",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/17f0e5dc7f639a41e7145fb4db02f7a5daf8a24c",
-    "updateSummary": "English, Polish and Brazilian Portuguese editions save language and club choices, with Henry photography for English/Polish and smoother mobile navigation.",
+    "updatedAt": "2026-12-14",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/d3ddf2c8d5557d524333788714983f91da908a6b",
+    "updateSummary": "The December 14 dated edition refreshes Arsenal and Manchester City league and Champions League results, the 20-team table and December fixtures. Custom date ranges and source labels are clearer in all three languages.",
     "linkKind": "app",
     "datePrecision": "day",
     "featureEligible": false

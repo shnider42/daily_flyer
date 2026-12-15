@@ -9,6 +9,7 @@ export const ART_PALETTES = Object.freeze({
   'arcade-classics':{background:'#090311',foreground:'#ffe867',accent:'#67e8ff'},
   'nissan-z-daily':{background:'#090908',foreground:'#f7f3eb',accent:'#d5ac62'},
   moneyboard:{background:'#10211f',foreground:'#eee9d9',accent:'#dce884'},
+  'pocket-formula':{background:'#161a21',foreground:'#f7eee3',accent:'#e74b35'},
   'pocket-boxing':{background:'#14191f',foreground:'#f2ead7',accent:'#d6b36f'},
   'the-long-reckoning':{background:'#171b18',foreground:'#e7e3d2',accent:'#caa16a'},
   'rising-earth':{background:'#173d3d',foreground:'#fff0cf',accent:'#f3b845'},
@@ -285,6 +286,29 @@ const covers={
       <g fill="#e17f72" stroke="#132720" stroke-width="2"><circle cx="349" cy="274" r="9"/><path d="m369 235 10 16h-20Z"/><rect x="365" y="300" width="16" height="16" transform="rotate(-20 373 308)"/></g>
       ${line('M299 299 337 280','#f0e9d6',2,'stroke-dasharray="6 5"')}<path d="m324 268 6 13 14 3-11 8 1 14-11-9-13 6 5-13-8-11 14 1Z" fill="#eebc68"/>
       ${note('PUSH THE LANE. BREAK THE CORE.',31,393,'#f0e9d6',{size:12,spacing:1.6})}${paper(u,.12)}`,
+  }),
+  'pocket-formula':u=>({
+    body:`${rect(0,0,640,420,'#161a21')}${rect(24,24,592,372,'none','stroke="#59616a" stroke-width="1"')}
+      ${note('OPEN-WHEEL RACING',40,54,'#f06a4e',{size:12,spacing:2.1})}
+      ${type('POCKET',34,120,71,'#f7eee3',{width:343,family:'sans',weight:800,italic:true})}
+      ${type('FORMULA',33,194,88,'#f7eee3',{width:567,family:'sans',weight:900,italic:true})}
+      ${line('M40 213H600','#e74b35',4)}
+      <path d="M40 367L324 235H600V367Z" fill="#262b30"/><path d="M40 367L324 235H374L139 367Z" fill="#676b6e"/>
+      <path d="M40 367L324 235H338L66 367Z" fill="#e74b35"/><path d="M96 367L352 235H368L118 367Z" fill="#f7eee3"/>
+      <path d="M211 367 453 235M415 367 572 235" fill="none" stroke="#969b9d" stroke-width="2" stroke-dasharray="18 12"/>
+      <g transform="translate(370 302) rotate(61)">
+        <ellipse cx="6" cy="8" rx="51" ry="97" fill="#111418" opacity=".68"/>
+        <rect x="-48" y="-63" width="24" height="43" rx="6" fill="#080b0e"/><rect x="24" y="-63" width="24" height="43" rx="6" fill="#080b0e"/>
+        <rect x="-49" y="35" width="30" height="48" rx="6" fill="#080b0e"/><rect x="19" y="35" width="30" height="48" rx="6" fill="#080b0e"/>
+        <path d="M-31-41H31M-30 57H30" stroke="#8a949a" stroke-width="6"/>
+        <path d="M-42-71H42V-62H-42Z M-42 74H42V85H-42Z" fill="#e74b35"/>
+        <path d="M-8-77H8L12-35 25-12 24 30 14 71H-14L-24 30-25-12-12-35Z" fill="#e74b35" stroke="#f9ad82" stroke-width="2"/>
+        <path d="M-7-69H7L10-30 17-10 12 57H-12L-17-10-10-30Z" fill="#f7eee3"/>
+        <ellipse cy="3" rx="12" ry="19" fill="#212630"/><ellipse cy="-1" rx="8" ry="10" fill="#e6b54b"/>
+        <path d="M-19 24-12 61H12L19 24" fill="#b93626"/><path d="M-7 49V66M7 49V66" stroke="#f5bba4" stroke-width="2"/>
+      </g>
+      <g transform="translate(548 256) rotate(61) scale(.35)" opacity=".9"><rect x="-48" y="-63" width="24" height="43" rx="6" fill="#101318"/><rect x="24" y="-63" width="24" height="43" rx="6" fill="#101318"/><rect x="-49" y="35" width="30" height="48" rx="6" fill="#101318"/><rect x="19" y="35" width="30" height="48" rx="6" fill="#101318"/><path d="M-42-71H42V-61H-42ZM-40 74H40V85H-40ZM-8-77H8L12-35 25-12 24 30 14 71H-14L-24 30-25-12-12-35Z" fill="#d3b87e"/><ellipse cy="3" rx="12" ry="19" fill="#22262c"/></g>
+      ${note('22-CAR FIELD / V10 / CIRCUIT RACING',40,389,'#c7c7c2',{size:11,spacing:1.2})}${paper(u,.13)}`,
   }),
   northline:u=>({
     body:`${rect(0,0,640,420,'#111b20')}${rect(24,24,592,372,'none','stroke="#536167" stroke-width="1"')}

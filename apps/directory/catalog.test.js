@@ -33,7 +33,7 @@ test('approximate dates never present a fictional exact day',()=>{
   assert.equal(formatAddedDate({createdAt:'2026-11-08',datePrecision:'day'}),'Nov 8, 2026');
 });
 test('recent updates surface older projects without changing their creation order',()=>{
-  const base=catalog.find(p=>p.id==='dsl');
+  const {updatedAt: _updated, updateSummary: _summary, updateSource: _source, ...base}=catalog.find(p=>p.id==='dsl');
   const sample=[
     {...base,id:'older-updated',createdAt:'2026-09-01',updatedAt:'2026-11-14'},
     {...base,id:'new-release',createdAt:'2026-11-12'},
@@ -44,7 +44,7 @@ test('recent updates surface older projects without changing their creation orde
   assert.deepEqual(selectProjects(sample,{sort:'newest'}).map(p=>p.id),['new-release','earlier-update','older-updated','unrecorded']);
 });
 test('game subtype filter distinguishes sports from the other games',()=>{
-  assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),['corner-pocket','pocket-baseball','pocket-boxing','pocket-basketball','gridiron','hockey','soccer','volleyball','shenanigans-golf','sunday-broadcast']);
+  assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),['corner-pocket','pocket-baseball','pocket-boxing','pocket-basketball','pocket-formula','gridiron','hockey','soccer','volleyball','shenanigans-golf','sunday-broadcast']);
 });
 
 
@@ -194,4 +194,24 @@ test('OverDem0 retains RLCS historical search and one canonical card',()=>{
  test('default sort is recently updated and Pocket titles are mobile-first',()=>{
   assert.deepEqual(selectProjects(catalog).map(p=>p.id),selectProjects(catalog,{sort:'updated'}).map(p=>p.id));
   for(const p of catalog.filter(p=>/pocket/i.test(p.title))) assert.equal(p.device.best,'mobile',p.title);
+});
+
+test('Pocket Formula has a single public racing card and searches by legacy F1 terms',()=>{
+  const formula=catalog.find(p=>p.id==='pocket-formula');
+  assert.ok(formula);
+  assert.equal(new URL(formula.url).hostname,'dfe-pocket-formula.onrender.com');
+  assert.equal(formula.featureEligible,false);
+  assert.equal(formula.art,'pocket-formula');
+  assert.ok(selectProjects(catalog,{query:'F1 Racing'}).some(p=>p.id===formula.id));
+  assert.ok(selectProjects(catalog,{query:'Nordschleife'}).some(p=>p.id===formula.id));
+  assert.equal(catalog.filter(p=>p.url.includes('dfe-pocket-formula-race')).length,0);
+});
+test('the catalog refresh preserves the approved Featured pool and accurate release dates',()=>{
+  assert.equal(catalog.filter(p=>p.featureEligible===true).length,15);
+  assert.ok(catalog.every(p=>!p.updatedAt||p.updatedAt>=p.createdAt));
+  for(const id of ['moneyboard','pocket-baseball','chalk','pocket-basketball','hollow-reach','the-long-reckoning','huddle-soccer']){
+    const p=catalog.find(p=>p.id===id);
+    assert.ok(p.updatedAt>='2026-12-11',id);
+    assert.match(p.updateSource,/github\.com\/shnider42\/daily_flyer\/commit\/[0-9a-f]{40}$/);
+  }
 });
