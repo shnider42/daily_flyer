@@ -508,3 +508,57 @@ test('traffic sound follows the runner and returns to the cockpit on re-entry',(
   c.walk=null
   assert.equal(tick(),fromCar)
 })
+
+test('structural cracks follow each new section once, including a second strike after retirement',()=>{
+  const graph=audioGraph()
+  const {a,filters,voices}=graph
+  const snap=filters.find(f=>f.frequency.value===3640).level
+  const ring=filters.find(f=>f.Q.value===10)
+  const crush=filters.find(f=>f.frequency.value===325).level
+  const levels=[snap,ring.level,crush]
+  const reset=()=>{for(const p of levels)p.events=[]}
+  const tick=(broken,impact=0)=>a.update({id:0,s:-20,t:0,v:0,d:{...damage,broken,out:broken?'Crash':''}},
+    1/60,0,impact,true)
+  const hits=p=>p.events.filter(e=>e.v>0)
+  reset()
+  tick(0)
+  tick(31,1)
+  assert.equal(hits(snap).length,5)
+  assert.equal(hits(crush).length,2)
+  assert.ok(hits(ring.level).length>=5)
+  assert.ok(hits(ring.level).at(-1).t>.7)
+  for(const p of levels){
+    assert.equal(p.events.at(-1).v,0)
+    assert.ok(p.events.every(e=>e.v<=.56))
+  }
+  reset()
+  tick(31,1)
+  assert.ok(levels.every(p=>!p.events.length))
+  a.silence()
+  a.unlock()
+  reset()
+  tick(1)
+  assert.equal(snap.events.length,0)
+  tick(9)
+  assert.equal(hits(snap).length,1)
+  assert.equal(graph.voices,voices)
+  a.silence()
+  assert.ok(levels.every(p=>p.events.every(e=>!e.v)))
+})
+
+test('a nearby pileup shares one delayed breakup sound and distant wrecks stay quiet',()=>{
+  const {a,filters}=audioGraph()
+  const snap=filters.find(f=>f.frequency.value===3640).level
+  const c={id:3,s:240,t:0,v:0,d:damage,walk:{s:0,t:0,yaw:0,speed:0}}
+  const tick=masks=>a.update(c,1/60,0,0,true,masks.map((broken,id)=>({
+    id,s:[162,62,12][id],t:0,v:0,d:{...damage,broken,out:broken?'Crash':''}
+  })))
+  snap.events=[]
+  tick([0,0,0])
+  tick([31,0,0])
+  assert.equal(snap.events.length,0)
+  tick([31,31,1])
+  assert.equal(snap.events.length,2)
+  assert.ok(snap.events[0].v>0&&snap.events[0].v<.17)
+  assert.ok(Math.abs(snap.events[0].t-.004-12/343)<1e-8)
+})

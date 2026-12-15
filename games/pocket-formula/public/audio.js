@@ -205,6 +205,13 @@ const RaceAudio=(()=>{
     }
     const dirt=voice(noise,'bandpass',930,.8)
     const scrape=voice(noise,'bandpass',1750,.45)
+    // A single set of voices for a pileup, using the same noise loop.
+    const crush=voice(noise,'bandpass',325,.85,field)
+    const snap=voice(noise,'bandpass',3640,.72,field)
+    const ring=ctx.createBiquadFilter()
+    ring.type='bandpass';ring.Q.value=10
+    noise.connect(ring)
+    const clatter=voice(ring,null,0,0,field)
     const socket=ctx.createBiquadFilter()
     socket.type='bandpass';socket.Q.value=6
     noise.connect(socket)
@@ -244,6 +251,7 @@ const RaceAudio=(()=>{
     const knock=voice(thud)
     for(const v of [motor,box,rumble,noise,thud])v.start()
     return {ctx,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
+      broken:new Map(),crush,snap,clatter,ring:ring.frequency,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
       body,trumpets,gears,bass,wind,air,crackle,dirt,scrape,knock,wrench,spin:socket.frequency}
@@ -295,6 +303,40 @@ const RaceAudio=(()=>{
     return out
   }
   const dimensions=['x','y','height','vx','vy','speed','pedal']
+  // Damage survives network snapshots, silence and retirement. Establish
+  // a baseline on first sight, then play only newly torn sections.
+  function separated(s,c){
+    const key=c.id??c,mask=c.d.broken|0
+    const before=s.broken.get(key)
+    if(before===mask)return 0
+    s.broken.set(key,mask)
+    return before==null?0:mask&~before
+  }
+  function breakup(s,mask,volume,delay){
+    const t=s.ctx.currentTime+delay
+    for(const level of [s.crush,s.snap,s.clatter,s.ring])level.cancelScheduledValues(t)
+    s.clatter.setTargetAtTime(0,t,.005)
+    function pulse(level,after,gain,length){
+      level.setTargetAtTime(gain*volume,t+after,.001)
+      level.setTargetAtTime(0,t+after+.006,length)
+    }
+    // The frame buckles first. Stagger the sharp cracks as each piece
+    // separates, then let lighter fragments skip and ring on the road.
+    const heavy=!!(mask&8)
+    pulse(s.crush,0,heavy?.56:.36,.07)
+    if(mask&16)pulse(s.crush,.105,.32,.055)
+    let offset=.004
+    for(let bit=1;bit<=16;bit*=2)if(mask&bit){
+      pulse(s.snap,offset,bit===8?.24:.17,.014)
+      offset+=.014+.0019*bit
+    }
+    const scale=heavy?.78:1
+    for(const [time,hz,gain] of [[.09,1050,.52],[.162,2370,.39],[.288,880,.33],
+          [.343,1920,.31],[.46,1470,.24],[.624,2440,.16],[.78,1820,.105]]){
+      s.ring.setTargetAtTime(scale*hz,t+time,.001)
+      pulse(s.clatter,time,gain,.021)
+    }
+  }
   // Keep the strongest five sources in a fixed pool. Stopped cars can't
   // drown out a distant group, and a silent engine can still skid.
   function mixTraffic(s,c,grid,dt,set){
@@ -304,12 +346,21 @@ const RaceAudio=(()=>{
     const listener=w?pose({s:w.s,t:w.t,v:w.speed,yaw:w.yaw,u:w.speed*sin(w.yaw)}):pose(c)
     const heading=listener.a+(w?0:c.yaw||0),ca=cos(heading),sa=sin(heading)
     const watching=c.engineOff||c.d.out||c.d.cut
+    let broken=separated(s,c)
+    let breakDistance=broken&&w?Math.sqrt(range2(listener,pose(c))):0
+    let volume=broken?clip(1-breakDistance/125)/(1+breakDistance/15):0
     let n=0,weakest=0,slip=0
     for(const b of grid){
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
       const key=b.id??b
       const geo=typeof point==='function'
       const now=pose(b,geo?b.s:(w||c).s+trackGap(w||c,b))
+      const lost=separated(s,b)
+      if(lost){
+        const d=Math.sqrt(range2(listener,now))
+        const gain=.78*clip(1-d/125)/(1+d/15)
+        if(gain>volume){broken=lost;volume=gain;breakDistance=d}
+      }
       if(!b.finished&&!b.gravel&&!b.pit&&b.tireSlip){
         const d=Math.sqrt(range2(listener,now))
         if(d<36)slip=max(slip,.42*clip(b.tireSlip)*(1-d/36))
@@ -340,6 +391,7 @@ const RaceAudio=(()=>{
         for(let i=1;i<n;i++)if(nearest[i].score<nearest[weakest].score)weakest=i
       }
     }
+    if(volume)breakup(s,broken,volume,breakDistance/343)
     // Reserve returning drivers first. Overtakes, snapshot replacement and
     // grid reordering should never swap a driver's pitch or gear history.
     for(const v of traffic)v.active=false
@@ -401,7 +453,12 @@ const RaceAudio=(()=>{
     if(!enabled||!sound)return
     enabled=false
     sound.history.clear()
+    sound.broken.clear()
     const {ctx,master}=sound
+    for(const level of [sound.crush,sound.snap,sound.clatter]){
+      level.cancelScheduledValues(ctx.currentTime)
+      level.setTargetAtTime(0,ctx.currentTime,.004)
+    }
     master.setTargetAtTime(0,ctx.currentTime,.006)
     clearTimeout(nap)
     nap=setTimeout(()=>ctx.suspend().catch(()=>{}),65)
@@ -409,9 +466,9 @@ const RaceAudio=(()=>{
   function update(c,dt,throttle,impact,sfx,grid=[]){
     // A network snapshot can replace the local object without changing seats.
     if(c!==owner&&(!owner||c.id==null||c.id!==owner.id||
-       (c.s<0&&!c.v&&(owner.v||owner.d.out)))){
+       (c.s<0&&!c.v&&!c.d.out&&(owner.v||owner.d.out)))){
       m=transmission()
-      if(sound){sound.history.clear();for(const v of sound.traffic)v.key=null}
+      if(sound){sound.history.clear();sound.broken.clear();for(const v of sound.traffic)v.key=null}
     }
     owner=c
     const d=c.d
@@ -488,7 +545,8 @@ const RaceAudio=(()=>{
     set(s.wrench,.24*burst*(.72+.28*sin(m.t*67)),.009)
     set(s.spin,950+1200*burst+90*sin(m.t*44),.015)
     if(impact>.06){
-      const v=clip(impact)
+      // Leave headroom for the structural sounds over the impact thump.
+      const v=clip(impact)*(d.broken?.63:1)
       for(const param of [s.scrape,s.knock,s.bump])param.cancelScheduledValues(t)
       set(s.scrape,.36*v,.002)
       set(s.knock,.31*v,.002)

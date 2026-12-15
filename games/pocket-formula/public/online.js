@@ -165,7 +165,7 @@ const Online=(()=>{
     const ahead=!final&&span>.01?min(1,dt/span,.05/span):0
     for(const next of latest.cars){
       const c=cars[next.id],old=previous?.cars[next.id]
-      if(elapsed>0){
+      if(elapsed>0&&next.d.broken===c.d.broken){
         for(let i=0;i<4;i++)if(c.d.tires[i]<1&&next.d.tires[i]===1)scatter(c,'wheel',i%2?1:-1,i)
         for(const zone of ['front','rear'])if(c.d[zone]<1&&next.d[zone]===1)scatter(c,'wing',1,0,zone)
         for(let i=0;i<6;i++)if(c.d.crush[i]<.42&&next.d.crush[i]>=.42){

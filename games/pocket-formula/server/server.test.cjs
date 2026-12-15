@@ -23,7 +23,8 @@ async function setup(t,real=false) {
       ended:()=>engine.end
     }
   }
-  const app=createRaceServer({factory:real?raceFactory():factory,now:()=>time,manual:true})
+  const simulation=typeof real==='function'?real:real?raceFactory():factory
+  const app=createRaceServer({factory:simulation,now:()=>time,manual:true})
   app.http.listen(0,'127.0.0.1')
   await once(app.http,'listening')
   t.after(()=>app.close())
@@ -246,11 +247,15 @@ test('two clients drive the shared simulation and the guest races on after host 
   assert.ok(state.cars[20].v>0)
 })
 
+function roomSource(...extra){
+  return ['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race',...extra]
+    .map(f=>readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
+}
+
 // Exercise the actual front-end room and frame handlers over two loopback
 // sockets. The DOM, buttons and clock are the only stand-ins for a browser.
 function gameClient(peer,options){
-  const source=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race','online']
-    .map(f=>readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
+  const source=roomSource('wreckage','online')
   const fields={}
   const $=id=>fields[id]??={value:''}
   const controls={turn:0,throttle:0,walkX:0,walkY:0}
@@ -262,7 +267,7 @@ function gameClient(peer,options){
     WebSocket:function(){return wire},setTimeout(){},setInterval(fn){poll=fn},
     performance:{now:()=>0}
   }
-  const run=new Function(...Object.keys(deps),source+'\nreturn {Online,get me(){return me},get cars(){return cars}}')
+  const run=new Function(...Object.keys(deps),source+'\nreturn {Online,Wreckage,get me(){return me},get cars(){return cars},get particles(){return particles}}')
   const app=run(...Object.values(deps))
   app.Online.init()
   $('onlineBtn').onclick()
@@ -281,6 +286,7 @@ function gameClient(peer,options){
     },
     async receive(type){
       const message=await peer.read(type)
+      if(type==='state')this.snapshot=message.state
       const data=JSON.stringify(message)
       wire.onmessage({data})
       if(type==='state'){
@@ -291,6 +297,72 @@ function gameClient(peer,options){
     }
   }
 }
+
+test('an Indy wall strike sends one breakup pose to both compact clients without replaying parts',{timeout:5000},async t=>{
+  // Start both clients with an intact car. Only the server receives this
+  // starting pose, one simulation update away from a 180 mph wall impact.
+  const factory=new Function('options',roomSource()+`
+    const race=onlineRace(options)
+    count=-1;clock=20
+    Object.assign(me,{s:300,t:2.5,v:80.4672,u:80.4672,yaw:Math.PI/2})
+    me.d.random=()=>.75
+    return race
+  `)
+  const {connect,advance}=await setup(t,factory)
+  const options={track:'indy',gridSize:6,laps:3,level:'hardcore',drivers:[3],compounds:['medium']}
+  const host=gameClient(await connect(),options),guest=gameClient(await connect(),options)
+  const both=(type)=>Promise.all([host.receive(type),guest.receive(type)])
+  host.open()
+  await host.receive('room')
+  guest.open(host.$('invite').textContent)
+  await both('room')
+  host.$('launch').onclick()
+  await both('state')
+  const id=host.app.me.id
+  assert.equal(host.snapshot.cars[id].d.broken,0)
+  assert.equal(guest.app.cars[id].d.broken,0)
+  advance(50)
+  await both('state')
+  const delta=host.snapshot.rows[id][9]
+  assert.deepEqual(guest.snapshot.rows[id][9],delta)
+  assert.equal(delta.d.broken,31)
+  assert.deepEqual(delta.d.tires,[1,1,1,1])
+  assert.equal(delta.d.front,1)
+  assert.equal(delta.d.rear,1)
+  assert.equal(delta.breaks.length,1)
+  const event=delta.breaks[0]
+  assert.equal(event.mask,31)
+  assert.equal(event.parts,63,'four wheels and both wings')
+  assert.equal(event.wall,1)
+  assert.equal(event.s,300)
+  assert.ok(event.time>20&&event.time<=20.05&&event.speed>79)
+  assert.ok(event.t>5.3&&event.t<5.5&&Math.abs(event.yaw-Math.PI/2)<.001)
+  const sample=client=>{
+    const car=client.app.cars[id]
+    assert.equal(car.d.broken,31)
+    assert.deepEqual(car.breaks,delta.breaks)
+    assert.ok(!client.app.particles.some(p=>p.type==='wheel'||p.type==='wing'))
+    return client.app.Wreckage.sample(car,car.breaks[0],client.snapshot.clock-event.time)
+  }
+  const debris=sample(host)
+  assert.deepEqual(sample(guest),debris)
+  assert.equal(debris.filter(p=>p.type==='wheel').length,4)
+  assert.equal(debris.filter(p=>p.type==='wing').length,2)
+  const initialHeight=debris[0].z
+  for(let i=0;i<3;i++){
+    advance(50)
+    await both('state')
+    for(const client of [host,guest]){
+      assert.equal(client.snapshot.rows[id][9]?.breaks,undefined)
+      client.app.Online.advance(10)
+    }
+    assert.equal(sample(host),debris,'keep advancing the original pieces')
+    assert.deepEqual(sample(guest),debris)
+  }
+  assert.notEqual(debris[0].z,initialHeight)
+  host.app.Online.stop()
+  guest.app.Online.stop()
+})
 
 test('two game clients join a 22-car race, share compact state and drive different cars',{timeout:8000},async t=>{
   const {connect,advance}=await setup(t,true)

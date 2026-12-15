@@ -27,7 +27,7 @@ const Damage = (() => {
       suspension: [0, 0, 0, 0], floor: 0, leak: 0, heat: 0,
       // Left/right pairs for the nose, sidepods and tail respectively.
       // Structural deformation persists even when the crew swaps panels.
-      crush: [0, 0, 0, 0, 0, 0],
+      crush: [0, 0, 0, 0, 0, 0], broken: 0,
       fire: false, blast: false, out: '', cut: false, phase: 0, events: [],
       remaining: level === 'hardcore' ? distanceToFault(random) : Infinity
     }
@@ -70,9 +70,41 @@ const Damage = (() => {
     }
   }
 
-  // Called once per contact onset. Normalized severity measures closing
-  // speed into the surface, independent of speed parallel to it.
-  function impact(c, zone, side, severity) {
+  // A separate range above the ordinary damage scale. Use squared speed
+  // into the obstacle, in m/s. An already buckled impact zone absorbs less
+  // energy on the next strike. These thresholds are arcade tuning.
+  // Bits correspond to the nose, left/right pods, rear assembly and floor.
+  function impact(c,zone,side,severity,speed=0) {
+    const d=c.d
+    const prior=d.out
+    const area=(zone==='front'?0:zone==='rear'?4:2)+(side>0?1:0)
+    const energy=speed*speed*(1+.28*d.crush[area])
+    damagePanels(c,zone,side,severity)
+    if(d.level!=='hardcore'||speed<=0||energy<30**2)return
+    const pod=side<0?2:4
+    const end=zone==='rear'?8:zone==='front'?1:0
+    let mask=end||pod
+    if(energy>=40**2)mask|=end?pod:16
+    if(energy>=48**2)mask|=16|(end?0:1)
+    if(energy>=57**2)mask|=6
+    if(energy>=68**2)mask=31
+    const lost=mask&~d.broken
+    if(!lost)return
+    d.broken|=lost
+    d.body=1
+    if(lost&16)d.floor=1
+    for(let i=0;i<6;i++)if(lost&[1,1,2,4,8,8][i])d.crush[i]=1
+    if(lost&1)d.front=1
+    if(lost&8)d.rear=d.engine=d.drive=1
+    for(let i=0;i<4;i++){
+      if(lost&(i<2?1:8))d.tires[i]=d.suspension[i]=1
+    }
+    if(!prior&&!d.fire)d.out=d.broken===31?'Car destroyed':'Chassis failure'
+  }
+
+  // Normalized damage, including the original single fire roll. A secondary
+  // impact can strip a wreck without rerolling the cause of retirement.
+  function damagePanels(c, zone, side, severity) {
     const d = c.d
     const s = clip(severity)
     if (s < .04) return
@@ -207,18 +239,26 @@ const Damage = (() => {
   function report(c) {
     const d = c.d
     const issues = d.out ? [d.out] : []
+    if(d.broken){
+      if(d.broken&1)issues.push('Nose torn off')
+      if(d.broken&8)issues.push('Rear assembly separated')
+      if(d.broken&6)issues.push((d.broken&6)===6?'Both sidepods lost':(d.broken&2?'Left':'Right')+' sidepod lost')
+      if(d.broken&16)issues.push('Floor torn away')
+      const count=d.tires.filter(v=>v===1).length
+      if(count)issues.push(count+(count===1?' wheel lost':' wheels lost'))
+    }
     if (!d.out && (d.engine > .5 || d.heat >= .6)) issues.push('Overheating · lift')
     d.tires.forEach((v, i) => {
-      if (v === 1 && d.fire) issues.push(wheels[i] + ' wheel lost')
+      if (v === 1 && d.fire && !d.broken) issues.push(wheels[i] + ' wheel lost')
       if (v >= .75 && v < 1) issues.push(wheels[i] + ' puncture')
     })
-    if (d.front === 1) issues.push('Front wing lost')
-    if (d.rear === 1) issues.push('Rear wing lost')
+    if (d.front === 1 && !(d.broken&1)) issues.push('Front wing lost')
+    if (d.rear === 1 && !(d.broken&8)) issues.push('Rear wing lost')
     if (d.leak > 0) issues.push('Coolant leak')
     const crush = d.crush || []
     for (let i=0; i<6; i+=2) {
       const severity = Math.max(crush[i],crush[i+1])
-      if (!severity) continue
+      if (!severity || d.broken&[1,0,6,0,8][i]) continue
       const area = i===0 ? 'nose' : i===2 ? 'sidepod' : 'tail'
       const location = crush[i]===crush[i+1] ? ['Nose','Sidepods','Tail'][i/2] :
         (crush[i]>crush[i+1] ? 'Left ' : 'Right ') + area
@@ -227,7 +267,7 @@ const Damage = (() => {
     d.suspension.forEach((v,i) => {
       if (v > 0 && d.tires[i] < 1) issues.push(wheels[i] + (v >= .45 ? ' suspension bent' : ' misalignment'))
     })
-    if (d.floor > 0) issues.push(d.floor >= .4 ? 'Floor cracked' : 'Floor scraped')
+    if (d.floor > 0 && !(d.broken&16)) issues.push(d.floor >= .4 ? 'Floor cracked' : 'Floor scraped')
     if (d.electric >= .18 && d.electric < 1) issues.push('Electrical cuts')
     if (d.drive > 0 && d.drive < 1) issues.push('Powertrain loss')
     if (d.engine > 0 && d.engine <= .5) issues.push('Engine power loss')
@@ -236,10 +276,10 @@ const Damage = (() => {
     d.tires.forEach((v, i) => {
       if (v >= .2 && v < .75) issues.push(wheels[i] + ' tire wear')
     })
-    if (d.body > 0) issues.push(d.body > .35 ? 'Bodywork cracked' : 'Bodywork scuffed')
+    if (d.body > 0 && !d.broken) issues.push(d.body > .35 ? 'Bodywork cracked' : 'Bodywork scuffed')
     return issues
   }
-  const status = c => report(c)[0] || ''
+  const status = c => c.d.out || report(c)[0] || ''
   return {init, impact, step, report, status}
 })()
 if (typeof module !== 'undefined') module.exports = Damage

@@ -4,7 +4,7 @@ const qualities=['Auto','Low','High']
 const levels={
   basic:'Light scuffs and small handling penalties. No car failures.',
   medium:'Crashes can cost a wing or puncture a tire. You can drive on.',
-  hardcore:'Full damage. Wheel loss, mechanical failures and rare fires can end your race.'
+  hardcore:'Full damage. Heavy impacts can tear the car apart. Mechanical failures and rare fires are possible.'
 }
 function pref(key,fallback){try{return localStorage.getItem('pf.'+key)||fallback}catch{return fallback}}
 function store(key,v){try{localStorage.setItem('pf.'+key,v)}catch{}}

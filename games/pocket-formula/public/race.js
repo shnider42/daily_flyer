@@ -73,8 +73,31 @@ function particlesStep(dt){
   }
   if(particles.length)particles=particles.filter(p=>p.age<p.life)
 }
-function hit(c,zone,side,severity){
-  Damage.impact(c,zone,side,severity)
+// Six attachments in addition to the structural sections. Only eject what
+// was on the chassis immediately before contact, even in a pile-up.
+function fittings(d){
+  let bits=(d.front<1?16:0)|(d.rear<1?32:0)
+  for(let i=0;i<4;i++)if(d.tires[i]<1)bits|=1<<i
+  return bits
+}
+function hit(c,zone,side,severity,speed,wall=0){
+  const d=c.d,before=d.broken,retired=!!d.out
+  const attached=speed>=26?fittings(d):0
+  const first=d.events.length
+  Damage.impact(c,zone,side,severity,speed)
+  const mask=d.broken&~before
+  if(mask){
+    // Keep a compact, immutable launch pose per fracture. At most five
+    // per car. Late multiplayer frames can reconstruct the same scatter.
+    const event={mask,parts:attached&~fittings(d),side,wall,zone,s:c.s,t:c.t,yaw:c.yaw,
+      speed,along:c.slide?.along??(c.human&&!retired?c.v*cos(c.yaw):c.v),across:c.u,
+      time:Math.round(1000*(clock+retireTime))/1000}
+    c.breaks=[...(c.breaks||[]),event]
+    // The breakup emits its own wings, wheels and shards.
+    d.events.length=first
+    if(!retired&&!wall)c.slide={along:event.along,spin:side*min(6,speed*.058)}
+  }
+  if(retired&&!mask)return
   c.impact=max(c.impact,severity)
   if(c===me)impactPulse=max(impactPulse,severity)
 }
@@ -143,8 +166,28 @@ function wallContact(c,side,limit){
   const normal=max(0,(side*c.u-along*slope)/hypot(1,slope))
   const severity=clamp((normal+.035*c.v)/23,0,1)
   if(c.wallLock<=0&&severity>.05){
-    hit(c,normal>14&&abs(sin(c.yaw))>.26?'front':'side',side,severity)
+    const wallAngle=side*Math.atan(slope),incidence=angle(c.yaw-wallAngle)
+    const facing=side*sin(incidence)
+    const zone=normal>14&&abs(facing)>.26?(facing>0?'front':'rear'):'side'
+    const corner=cos(incidence)<0?-side:side
+    // Keep the full normal speed. A modest shear term accounts for an
+    // oblique snag, but a fast brush parallel to the wall stays a brush.
+    const tangent=(along+side*c.u*slope)/hypot(1,slope)
+    const speed=hypot(normal,.21*tangent*min(1,normal/22))
+    c.t=side*limit
+    hit(c,zone,corner,severity,speed,side)
     c.wallLock=.85
+    if(c.d.broken){
+      // The tub slides independently of the direction it now points.
+      // Avoid swinging it instantly parallel to the wall on a square hit.
+      const slide=.44*tangent,bounce=normal*.105
+      const vx=(slide+bounce*slope)/hypot(1,slope)
+      c.u=side*(slide*slope-bounce)/hypot(1,slope)
+      c.slide={along:vx,spin:-corner*(1.2+min(5,abs(tangent)*.12))}
+      c.v=hypot(vx,c.u)
+      c.t=side*(limit-.07)
+      return
+    }
     c.v*=1-.58*severity
   }
   c.t=side*(limit-.07)
@@ -245,6 +288,21 @@ function drive(c,dt,turn,throttle){
   if(c.d.out){
     if(!c.retired){c.finishTime=clock;c.order=null;c.pit=null}
     c.retired+=dt
+    if(c.slide){
+      const slide=c.slide
+      // A wreck scrubs speed against the road until it can be exited.
+      const drag=max(0,1-dt*(.85+7.2/max(.001,c.v)))
+      slide.along*=drag;c.u*=drag;slide.spin*=drag
+      c.s+=slide.along*dt
+      c.yaw=angle(c.yaw+dt*slide.spin)
+      c.t+=c.u*dt
+      const side=c.t>0?1:-1,limit=barrier(c.s,side)-1.35
+      if(abs(c.t)>limit){
+        c.t=side*limit;c.u=-side*abs(c.u)*.23
+      }
+      c.v=hypot(slide.along,c.u)
+      return
+    }
     c.v=max(0,c.v-dt*(15+c.v*.92))
     c.u*=1-dt*3
     c.s+=dt*c.v
@@ -296,16 +354,28 @@ function drive(c,dt,turn,throttle){
     c.t+=c.u*dt*min(1,c.v/10)
     c.s+=c.v*dt*clamp(1+c.t*p.k,.85,1.15)
   }else advancePlayer(c,dt,turn,grip,loose,health.pull,prevSpeed)
-  const side=c.t>0?1:-1,limit=barrier(c.s,side)-1.35
+  // Present the leading edge to the wall. With the nose pointed at
+  // the barrier, the wing reaches it well before the side of the tub.
+  const side=c.t>0?1:-1
+  const span=max(1.35,2.78*abs(sin(c.yaw))+1.11*abs(cos(c.yaw)))
+  const limit=barrier(c.s,side)-span
   if(abs(c.t)>=limit)wallContact(c,side,limit)
   Skid.step(c,dt,throttle,clock+retireTime)
 }
 // CarArt spans 5.6 m wing to wing and up to 2.78 m at full steering lock.
 // Use the same world pose as the renderer, including on the inside of bends.
 const carHalfLength=2.88,carHalfWidth=1.43
+const completeHull={length:carHalfLength,width:carHalfWidth,offset:0}
+function contactHull(c){
+  const mask=c.d.broken
+  if(!mask)return completeHull
+  const front=mask&1?1.16:carHalfLength,rear=mask&8?1.12:carHalfLength
+  const width=(mask&9)===9?((mask&22)===22?.79:1.11):carHalfWidth
+  return {length:(front+rear)/2,width,offset:(front-rear)/2}
+}
 function footprint(c){
   const p=point(c.s,c.t),heading=p.a+c.yaw
-  return {c,p,heading,x:cos(heading),y:sin(heading)}
+  return {c,p,heading,x:cos(heading),y:sin(heading),h:contactHull(c)}
 }
 function moveFootprint(body,dx,dy){
   const {c,p,heading}=body
@@ -327,7 +397,7 @@ function moveFootprint(body,dx,dy){
   if(c.human&&!c.d.out)c.u=c.v*sin(c.yaw)+slip
 }
 function contactSpeed({c,p},nx,ny){
-  const along=c.human&&!c.d.out?c.v*cos(c.yaw):c.v
+  const along=c.slide?.along??(c.human&&!c.d.out?c.v*cos(c.yaw):c.v)
   return (nx*cos(p.a)+ny*sin(p.a))*along+(ny*cos(p.a)-nx*sin(p.a))*c.u
 }
 function bump(body,nx,ny,dx,dy,speed,fresh,fixed){
@@ -336,13 +406,17 @@ function bump(body,nx,ny,dx,dy,speed,fresh,fixed){
   if(fresh){
     const zone=abs(forward)<.71?'side':forward>0?'front':'rear'
     const side=x*dy-y*dx>0?1:-1,severity=min(1,speed/(zone==='side'?21:34))
-    if(c.d.out)Damage.impact(c,zone,side,severity)
-    else hit(c,zone,side,severity)
+    // In a car-to-car hit the closing speed is shared by two structures.
+    hit(c,zone,side,severity,speed*.58)
+    if(c.d.broken)body.h=contactHull(c)
   }
   if(fixed)return
   const impulse=.56*speed
-  c.v=clamp(c.v-impulse*forward,0,91)
   c.u-=impulse*(ny*cos(p.a)-nx*sin(p.a))
+  if(c.slide){
+    c.slide.along-=impulse*(nx*cos(p.a)+ny*sin(p.a))
+    c.v=hypot(c.slide.along,c.u)
+  }else c.v=clamp(c.v-impulse*forward,0,91)
 }
 function collide(){
   // Retired cars are still visible, so they remain solid. Revisit pairs
@@ -353,7 +427,8 @@ function collide(){
     for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
       const a=boxes[i],b=boxes[j],key=i*boxes.length+j
       if(!a||!b||a.c.pit&&b.c.pit)continue
-      const dx=b.p.x-a.p.x,dy=b.p.y-a.p.y
+      const dx=b.p.x-a.p.x+b.h.offset*b.x-a.h.offset*a.x
+      const dy=b.p.y-a.p.y+b.h.offset*b.y-a.h.offset*a.y
       if(dx*dx+dy*dy>64){
         if(!pass&&contacts.size)contacts.delete(key)
         continue
@@ -361,10 +436,11 @@ function collide(){
       // Separating axis test. Project both rectangles onto each car's
       // forward and right axes and resolve along the shallowest overlap.
       const dot=abs(a.x*b.x+a.y*b.y),cross=abs(a.x*b.y-a.y*b.x)
-      const length=carHalfLength*(1+dot)+carHalfWidth*cross
-      const width=carHalfWidth*(1+dot)+carHalfLength*cross
       let depth=Infinity,nx,ny
-      for(const {x,y} of [a,b]){
+      for(const body of [a,b]){
+        const {x,y,h}=body,other=body===a?b.h:a.h
+        const length=h.length+other.length*dot+other.width*cross
+        const width=h.width+other.width*dot+other.length*cross
         const f=x*dx+y*dy,r=x*dy-y*dx
         if(length-abs(f)<depth){
           depth=length-abs(f);nx=f<0?-x:x;ny=f<0?-y:y
@@ -484,11 +560,11 @@ function onlineRace(options){
             thrown:!!w.thrown,throwTime:quant(w.throwTime??.5)}:null,
           helmet:h?{s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
-        return {id,...driver,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
+        return {id,...driver,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
           finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
           pit:pit?{phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,
-          d:{front:d.front,rear:d.rear,body:d.body,frontSide:d.frontSide,rearSide:d.rearSide,bodySide:d.bodySide,
+          d:{broken:d.broken,front:d.front,rear:d.rear,body:d.body,frontSide:d.frontSide,rearSide:d.rearSide,bodySide:d.bodySide,
              tires:d.tires.slice(),suspension:d.suspension.slice(),crush:d.crush.map(quant),floor:d.floor,leak:d.leak,heat:quant(d.heat),engine:quant(d.engine),drive:quant(d.drive),electric:quant(d.electric),
              fire:d.fire,blast:d.blast,out:d.out,cut:d.cut}}
       })

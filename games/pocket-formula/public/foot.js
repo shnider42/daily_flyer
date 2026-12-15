@@ -46,7 +46,8 @@ const Foot=(()=>{
       const q=point(b.s,b.t),dx=p.x-q.x,dy=p.y-q.y
       if(dx*dx+dy*dy>16)continue
       const heading=q.a+b.yaw,x=cos(heading),y=sin(heading)
-      if(abs(x*dx+y*dy)>carHalfLength+radius||abs(x*dy-y*dx)>carHalfWidth+radius)continue
+      const h=contactHull(b)
+      if(abs(x*dx+y*dy-h.offset)>h.length+radius||abs(x*dy-y*dx)>h.width+radius)continue
       if(!still(b))return 'hit'
       blocked=true
     }

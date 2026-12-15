@@ -64,9 +64,10 @@ function camera(){
     return walkingCamera(me.walk)
   }
   const portrait=H>W,grid=state==='grid',s=grid?me.s+20:me.s
-  const pitch=grid?(cars.length>6?.63:.24):angled?60*PI/180:0
   const speed=clamp(me.v/90,0,1)
-  const y=H*(grid?(portrait?.188:.48):portrait?.643:.695)
+  const wreck=me.d.broken&&!grid?min(1,me.retired*1.65):0
+  const pitch=grid?(cars.length>6?.63:.24):angled?(60-16*wreck)*PI/180:0
+  const y=H*(grid?(portrait?.188:.48):portrait?.643-.12*wreck:.695-.17*wreck)
   const x=W*(grid&&!portrait?.74:.5)
   const f=H*(grid?1.32:2.38),cr=cos(pitch),sr=sin(pitch)
   // The upper corners are the farthest part of the ground projection. Keep
@@ -76,7 +77,7 @@ function camera(){
   const scale=grid?(portrait?min(W/32,H/111):H/65):
     angled?min(W/(23+6*speed),H/(29+28*speed)):
     min(W/29,H/(55+speed*51),W/(20+speed*12))
-  const k=max(corner/(circuit==='indy'?175:200),scale)
+  const k=max(corner/(circuit==='indy'?175:200),scale*(1+.43*wreck))
   const p=point(s,grid?0:me.t)
   const rot=grid?-p.a-PI/2+.31:-chaseHeading(p.a+me.yaw)-PI/2
   const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k}
@@ -182,13 +183,13 @@ function pitCrew(c,t){
   }
   g.restore()
 }
-function drawWorld(t){
-  const cam=camera()
+function drawWorld(t,cam=camera()){
   g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
   Terrain.move(cam,g,state!=='grid'&&(quality==='Low'||(quality==='Auto'&&autoBudget<1050000)))
   g.setTransform(D,0,0,D,0,0)
   Skid.draw(g,cam)
-  const visible=[]
+  const visible=[],flying=[]
+  for(const c of cars)if(c.breaks)Wreckage.draw(g,cam,c,t,flying)
   for(const c of cars){
     if(c.finished&&c!==me)continue
     const p=point(c.s,c.t),center=ground(cam,p)
@@ -203,6 +204,7 @@ function drawWorld(t){
     CarArt.effects(g,c,t)
     if(c.d.blast)explosion(g,c.retired)
   }
+  for(const part of flying)Wreckage.drawPart(g,cam,part)
   for(const c of cars){
     if(c.helmet)DriverArt.debris(g,c,t,cam)
     if(c.walk)DriverArt.draw(g,c,t,cam)
@@ -287,7 +289,7 @@ function monitor(d){
   bar(6,2,78,12,d.front);bar(7,127,76,13,d.rear)
   const [fl,fr,l,r,rl,rr]=d.crush||[0,0,0,0,0,0]
   bar(38,14,14,44,max(d.front,fl,fr));bar(26,53,38,37,max(d.body,l,r))
-  bar(34,92,22,33,max(d.engine,d.drive,d.electric))
+  bar(34,92,22,33,max(d.engine,d.drive,d.electric,d.broken&8?1:0))
   for(let i=0;i<4;i++){
     bar(i%2?68:2,i>1?90:22,20,31,d.tires[i])
     bar(i%2?52:22,i>1?101:32,16,7,d.suspension[i])
@@ -366,14 +368,16 @@ function drawHud(throttle=0){
 }
 function carReport(){
   const list=Damage.report(me)
+  const crash=me.breaks?.[0]
   textAt('damageHead','#'+me.number+' · '+me.team+' / '+me.d.level)
-  textAt('stint',me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left · '+me.stops+' stop'+(me.stops===1?'':'s')+
+  $('stint').style.textTransform=crash?.wall?'none':''
+  textAt('stint',crash?.wall?Math.round(hypot(crash.along,crash.across)/.44704)+' mph · Wall impact':me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left · '+me.stops+' stop'+(me.stops===1?'':'s')+
     (me.bestLap?' · Best '+time(me.bestLap):''))
   textAt('condition',list.shift()||'No damage')
   const carry=Strategy.persistent(me)
   const repair=Strategy.serviceTime(me,true)
   const severe=me.d.out||me.finished
-  const assessment=carry.length?'Lasting damage · '+carry.join(', '):''
+  const assessment=me.d.broken?'':carry.length?'Lasting damage · '+carry.join(', '):''
   const repairable=!severe&&canBox(me)&&(repair>2.5||me.d.tires.some(x=>x>.01))
   textAt('repairReport',[repairable?'Tires + repairs · '+repair.toFixed(1)+' s':'',assessment].filter(Boolean).join('\n'))
   $('condition').style.color=me.d.out?'#ff8c58':list.length?'#ffce7b':''
@@ -384,6 +388,9 @@ function carReport(){
 function inspectCar(t){
   const ctx=$('closeup').getContext('2d')
   ctx.resetTransform();ctx.clearRect(0,0,360,620)
-  ctx.translate(180,310);ctx.scale(96,96);ctx.rotate(.08)
-  CarArt.draw(ctx,me,t);CarArt.effects(ctx,me,t)
+  const lost=me.d.broken||0,both=(lost&9)===9
+  const k=both?154:lost&9?110:96
+  ctx.translate(180,310+(both?0:lost&1?-82:lost&8?82:0));ctx.scale(k,k);ctx.rotate(.08)
+  CarArt.draw(ctx,me,t)
+  if(!lost)CarArt.effects(ctx,me,t)
 }

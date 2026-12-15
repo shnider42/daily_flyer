@@ -46,8 +46,53 @@ const CarArt = (() => {
   function deformation(d){
     const [fl=0,fr=0,l=0,r=0,rl=0,rr=0]=d.crush||[]
     const f=max(fl,fr),b=max(rl,rr)
+    const lost=d.broken||0
     return {f,b,l,r,dx:(fl-fr)*.63,dy:f*1.04+.34*min(fl,fr),
-      tx:(rl-rr)*.52,ty:b*.76+.21*min(rl,rr)}
+      tx:(rl-rr)*.52,ty:b*.76+.21*min(rl,rr),
+      lost,noNose:lost&1,noTail:lost&8,noFloor:lost&16}
+  }
+  const missingPod=(m,side)=>m.lost&(side<0?2:4)
+
+  // The torn ends keep a little paint from the livery. Light exposed
+  // honeycomb and black fracture edges read even at racing scale.
+  function frontBulkhead(g,c){
+    shape(g,edge,-.48,.36,-.49,-.47,-.36,-.71,-.42,-.96,-.19,-.89,
+      -.11,-1.08,.09,-.92,.33,-1.04,.39,-.72,.54,-.32,.43,.38)
+    shape(g,c.color,-.47,-.24,-.33,-.83,-.16,-.7,.1,-.84,.32,-.73,.47,-.23,.42,.3,-.4,.29)
+    shape(g,'#fffa',-.39,-.39,-.33,-.83,-.21,-.76,-.31,-.45)
+    shape(g,'#5f4936',-.36,-.91,-.18,-.84,-.1,-1.01,.08,-.87,.29,-.99,.32,-.77,
+      .12,-.81,-.09,-.72,-.31,-.8)
+    line(g,'#e2b476',.048,-.34,-.89,-.2,-.82,-.1,-.96,-.05,-.8,.09,-.85,.28,-.94,.27,-.79)
+    line(g,'#929ba0',.035,-.37,-.7,-.16,-.66,.07,-.76,.28,-.68,.39,-.74)
+  }
+  function rearBulkhead(g,c,d){
+    // A split roll hoop fairing, two exposed mounting lugs and the
+    // orange loom that broke away from the detached power unit.
+    shape(g,edge,-.41,.12,.41,.12,.46,.65,.33,.57,.38,.93,.18,.78,.06,.94,
+      -.12,.76,-.31,.91,-.27,.69,-.43,.78)
+    shape(g,d.fire?'#393333':c.color,-.39,.18,.39,.18,.38,.55,.21,.43,.24,.64,
+      .05,.55,-.13,.65,-.09,.44,-.34,.58)
+    shape(g,'#fffb',-.39,.18,-.25,.18,-.24,.48,-.34,.58)
+    shape(g,edge,-.19,.34,.19,.34,.13,.51,-.13,.51)
+    line(g,'#7b8790',.061,-.33,.64,-.22,.57,-.14,.69,.06,.61,.21,.69,.33,.56)
+    for(const side of [-1,1]){
+      disc(g,'#d2c9ad',side*.24,.72,.079)
+      disc(g,edge,side*.24,.72,.034)
+    }
+    line(g,edge,.096,-.07,.59,-.17,.87,.07,.84,.18,1.06,.32,.99)
+    line(g,'#e58436',.05,-.07,.59,-.17,.87,.07,.84,.18,1.06,.32,.99)
+  }
+  function tornFlank(g,c,side){
+    // Both pods separate independently. Keep the split lips staggered
+    // so a stripped tub never has a perfectly mirrored silhouette.
+    const lip=side<0?-.23:.18
+    shape(g,edge,.28,-.57,.51,-.53,.46,-.35,.59,-.17,.47,.06,.55,.17,.46,.31,
+      .59,.61,.39,.47,.31,.78,.18,.42)
+    shape(g,c.color,.32,-.52,.46,-.48,.42,-.31,.49,-.14,.4,.1,.49,.14,.41,.36,.32,.43)
+    line(g,'#7f8b93',.044,.49,-.37,.45,-.25,.55,-.18,.42,.08,.51,.18,.41,.34,.52,.54)
+    shape(g,carbon,.42,lip-.14,.73,lip+.03,.59,lip+.06,.64,lip+.21,.43,lip+.16)
+    shape(g,'#b6bdbf',.48,lip-.07,.67,lip+.02,.57,lip+.06,.49,lip+.02)
+    line(g,side<0?'#c17546':'#6eafb9',.053,.39,lip+.08,.59,lip+.17,.55,lip+.32,.71,lip+.39)
   }
 
   // Fractured composite shell around an exposed, corrugated crash box.
@@ -56,8 +101,9 @@ const CarArt = (() => {
     const kink=x*.31+(x<0?.085:-.085)*m.f
     const joint=-.75+(y+.75)*.58
     const width=.235+.085*m.f
+    const end=m.noTail?.71:1.67
     shape(g,edge,-.41,-.71,kink-.33,joint,x-width,y,x+width,y,
-      kink+.33,joint,.41,-.71,.54,.08,.26,1.67,-.26,1.67,-.54,.08)
+      kink+.33,joint,.41,-.71,.54,.08,.26,end,-.26,end,-.54,.08)
     shape(g,c.color,-.4,-.64,kink-.3,joint,kink-.09,joint+.11,
       kink+.07,joint-.06,kink+.31,joint+.14,.4,-.65,.46,.4,-.46,.4)
     shape(g,'#fff7',-.35,-.68,kink-.29,joint,kink-.11,joint+.09,-.18,-.69)
@@ -139,12 +185,34 @@ const CarArt = (() => {
     g.restore()
   }
 
+  // Shared footprint for the broken floor, contact patch and cast shadow.
+  function brokenPlan(g,m,color,shadow){
+    const width=side=>{
+      const panel=missingPod(m,side)?.49:.85-.35*(side<0?m.l:m.r)
+      return shadow?max(panel,m.noFloor?.43:.88):m.noFloor?.43:.88
+    }
+    const l=width(-1),r=width(1)
+    const nose=m.noNose?0:m.dx,front=m.noNose?-.91:-2.45+m.dy
+    const tail=m.noTail?0:m.tx,end=m.noTail?.72:2.41-m.ty
+    const h=m.noTail?.31:.54
+    shape(g,color,nose-.29,front,nose+.29,front,.43,-.61,r,-.27,r-.06,.13,
+      r+.03,.37,r-.04,m.noTail?.57:.97,tail+h,end,tail-h,end,
+      -l,m.noTail?.46:1.04,-l+.03,.19,-l,-.29,-.4,-.62)
+  }
   function floor(g,m) {
     // Ground shadow, flat floor, tail crash structure, and rear diffuser.
-    shape(g,'#0007',m.dx-.21,-2.44+m.dy,m.dx+.41,-2.44+m.dy,.69,-.47,1-.33*m.r,.07,
-      1.02-.24*m.r,1.39,m.tx+.71,2.48-m.ty,m.tx-.55,2.48-m.ty,-.71,1.18,-.81+.24*m.l,-.08,-.3,-.66)
-    shape(g,edge,-.91+.31*m.l,-.26,.91-.31*m.r,-.26,.94-.22*m.r,1.09,
-      m.tx+.65,2.23-m.ty,m.tx-.65,2.23-m.ty,-.94+.22*m.l,1.09)
+    if(m.lost){
+      g.save();g.translate(.08,.09)
+      brokenPlan(g,m,'#0007',true)
+      g.restore()
+      brokenPlan(g,m,edge,false)
+      if(m.noTail)return
+    }else{
+      shape(g,'#0007',m.dx-.21,-2.44+m.dy,m.dx+.41,-2.44+m.dy,.69,-.47,1-.33*m.r,.07,
+        1.02-.24*m.r,1.39,m.tx+.71,2.48-m.ty,m.tx-.55,2.48-m.ty,-.71,1.18,-.81+.24*m.l,-.08,-.3,-.66)
+      shape(g,edge,-.91+.31*m.l,-.26,.91-.31*m.r,-.26,.94-.22*m.r,1.09,
+        m.tx+.65,2.23-m.ty,m.tx-.65,2.23-m.ty,-.94+.22*m.l,1.09)
+    }
     g.save()
     g.translate(m.tx,-m.ty)
     rect(g,carbon,-.5,1.52,1,1)
@@ -162,9 +230,10 @@ const CarArt = (() => {
       g.restore()
     }
   }
-  function nose(g,paint,accent,d) {
+  function nose(g,paint,accent,d,m) {
     // Tapered nose and lower monocoque.
-    shape(g,carbon,-.25,-2.53,.25,-2.53,.41,-.85,.54,.08,.26,1.67,-.26,1.67,-.54,.08,-.41,-.85)
+    const end=m.noTail?.71:1.67
+    shape(g,carbon,-.25,-2.53,.25,-2.53,.41,-.85,.54,.08,.26,end,-.26,end,-.54,.08,-.41,-.85)
     shape(g,paint,-.17,-2.58,.17,-2.58,.39,-.67,.46,.4,-.46,.4,-.39,-.67)
     shape(g,'#fff7',-.15,-2.48,-.08,-2.48,-.16,-.6,-.34,-.6)
     shape(g,'#11182761',.095,-2.56,.165,-2.56,.375,-.64,.26,-.64)
@@ -177,13 +246,20 @@ const CarArt = (() => {
   }
   function body(g,c,d,m) {
     const paint = c.color, accent = c.accent || trim[c.id] || '#fff'
-    if(m.f>.14)brokenNose(g,c,m)
-    else nose(g,paint,accent,d)
+    if(m.noNose)frontBulkhead(g,c)
+    else if(m.f>.14)brokenNose(g,c,m)
+    else nose(g,paint,accent,d,m)
     // Mirror stalks, inlets, undercuts and paint on each sidepod.
     for(let side of [-1,1]){
       const wear=side===d.bodySide ? d.body : 0
       g.save()
       g.scale(side,1)
+      if(missingPod(m,side)){
+        tornFlank(g,c,side)
+        g.restore()
+        continue
+      }
+      if(m.noTail)g.transform(1,0,0,.66,0,-.16)
       const crush=side>0?m.r:m.l
       if(crush>.13)foldedPod(g,c,crush)
       else pod(g,paint,accent,side,wear)
@@ -228,6 +304,7 @@ const CarArt = (() => {
     }
   }
   function engine(g,c,d,m) {
+    if(m.noTail)return rearBulkhead(g,c,d)
     const paint=c.color
     g.save()
     g.transform(1,0,m.tx*.54,1-m.ty*.43,-m.tx*.19,m.ty*.15)
@@ -315,7 +392,7 @@ const CarArt = (() => {
   const panels=[chassis,cover,driver,front,rear]
   function skin(c,d,view) {
     if(typeof document==='undefined')return null
-    const key=[c.id,c.number,c.color,c.accent,occupant(c),d.front,d.rear,d.body,d.frontSide,d.rearSide,d.bodySide,d.engine>=.4,d.fire,d.leak>0,d.crush].join('|')
+    const key=[c.id,c.number,c.color,c.accent,occupant(c),d.front,d.rear,d.body,d.frontSide,d.rearSide,d.bodySide,d.engine>=.4,d.fire,d.leak>0,d.crush,d.broken].join('|')
     let entry=skins.get(c)
     const small=view&&view.center.k*(typeof D==='number'?D:1)<=px/2
     const scale=small && entry?.scale!==1 ? .5 : 1
@@ -491,7 +568,8 @@ const CarArt = (() => {
       const sx=.3*cos(a)-.18*sin(a),sy=.3*sin(a)+.18*cos(a)
       g.save()
       g.translate(sx,sy)
-      shape(g,'#05090c69',m.dx-.33,-2.34+m.dy,m.dx+.33,-2.34+m.dy,.94-.31*m.r,-.19,
+      if(m.lost)brokenPlan(g,m,'#05090c69',true)
+      else shape(g,'#05090c69',m.dx-.33,-2.34+m.dy,m.dx+.33,-2.34+m.dy,.94-.31*m.r,-.19,
         .89-.24*m.r,1.21,m.tx+.47,2.55-m.ty,m.tx-.47,2.55-m.ty,-.89+.24*m.l,1.21,-.94+.31*m.l,-.19)
       if(d.rear<1)rect(g,'#05090c52',m.tx-span(true,d.rearSide===-1?d.rear:0),2.06-m.ty,1.12+span(true,d.rear),.58)
       g.restore()
@@ -500,13 +578,13 @@ const CarArt = (() => {
       }
     }
     floor(g,m)
-    if(d.floor>.04){
+    if(d.floor>.04&&!m.noFloor){
       g.save()
       g.scale(d.bodySide||1,1)
-      const tip=1.24+.69*d.floor-.35*m.ty
+      const tip=m.noTail?.66:1.24+.69*d.floor-.35*m.ty
       shape(g,edge,.64,.28,.99,.09,.93,.57,1.04,.75,.83,tip,.65,1.15)
       line(g,'#c2b4a4',.064,.93,.36,.91,.64,1,.77,.82,tip)
-      if(d.floor>.3)line(g,'#9b8874',.067,.49,1.43-.38*m.ty,.28,2.27-m.ty,.54,2.45-m.ty)
+      if(d.floor>.3&&!m.noTail)line(g,'#9b8874',.067,.49,1.43-.38*m.ty,.28,2.27-m.ty,.54,2.45-m.ty)
       g.restore()
     }
     if(y>0)spoiler()
@@ -515,6 +593,18 @@ const CarArt = (() => {
       const side=i%2?1:-1, back=i>=2, axle=back?1.51:-1.56
       const wear=max(d.tires[i],(c.wear?.[i]||0)-.42)
       g.save()
+      if(back?m.noTail:m.noNose){
+        // Torn wishbones end at the bulkhead. The old exposed wheel
+        // hubs would float a full metre beyond the shortened chassis.
+        g.translate(x*.21,y*.21)
+        g.scale(side,back?-1:1)
+        const end=[-.88,-1.11,-.72,-.86][i]
+        line(g,edge,.099,.31,-.38,.66,end+.16,.81,end)
+        line(g,'#aeb4b9',.04,.36,-.42,.68,end+.13,.81,end)
+        if(i===0||i===3)line(g,'#ab6337',.045,.33,-.61,.47,end,.71,end-.05,.64,end+.14)
+        g.restore()
+        return
+      }
       g.translate(x*.24,axle+y*.24)
       g.scale(side,1)
       if(wear>=1){
@@ -552,13 +642,22 @@ const CarArt = (() => {
     const nearSide=abs(x)>.7?(x<0?1:0):-1
     for(let i=0;i<4;i++)if(i%2!==nearSide)wheel(i)
     if(raised){
+      const end=m.noTail?.63:1.47
       for(const side of [-1,1]){
-        const outer=side*(.86-.37*(side<0?m.l:m.r))
-        face(m.dx+.17*side,-2.58+m.dy,.39*side,-.67,.23+.066*m.dy,.36,carbon)
+        const outer=side*(missingPod(m,side)?.45:.86-.37*(side<0?m.l:m.r))
+        if(m.noNose)face(.31*side,-.94,.39*side,-.67,.28,.36,carbon)
+        else face(m.dx+.17*side,-2.58+m.dy,.39*side,-.67,.23+.066*m.dy,.36,carbon)
         face(outer,-.32,outer,.55,.38,.44,edge)
-        face(outer,.55,.35*side,1.47,.44,.5,carbon)
+        face(outer,.55,.35*side,end,.44,.5,carbon)
       }
-      face(-.35,1.47,.35,1.47,.5,.5,carbon)
+      face(-.35,end,.35,end,.5,.5,carbon)
+      if(m.noNose)face(-.31,-.94,.31,-.94,.28,.28,edge)
+      if(m.noTail){
+        for(let i=-2;i<=2;i++){
+          const u=i*.13
+          face(u,end,u+.07,end,.32,.42,i%2?'#555b63':'#323943')
+        }
+      }
     }
     panel(chassis,.4,.066)
     if(raised){
@@ -570,6 +669,7 @@ const CarArt = (() => {
     if(nearSide>=0){wheel(nearSide);wheel(nearSide+2)}
     if(y>0)splitter()
     if(y<=0)spoiler()
+    if(m.noTail){g.restore();return}
     g.transform(1,m.tx*.68,0,1,m.tx,-m.ty)
     const outage=d.fire || m.b>.76 || d.cut || d.electric>=1 || (d.electric>.1 && sin(time*27)>.24)
     if(raised){
@@ -601,13 +701,16 @@ const CarArt = (() => {
     const alpha=g.globalAlpha
     const flow=min(1,(c.v||0)/39)
     const age=c.retired||0
+    const lost=d.broken||0,noTail=lost&8
     const flame=d.fire?max(0,min(1,(16-age)/11)):0
-    const steam=min(1,.75*(d.leak||0)+max(0,(d.heat||0)-.56)*1.55)
+    const drain=noTail?max(0,1-age/6):1
+    const steam=min(1,.75*(d.leak||0)+max(0,(d.heat||0)-.56)*1.55)*drain
     if(steam>0&&!d.fire){
       const side=d.bodySide||1
+      const offset=(lost&(side<0?2:4))?.42:.76
       for(let i=0;i<9;i++){
         const k=(time*(.86+flow)+i/9)%1
-        const x=side*(.76+k*(.84-.48*flow)+k*.41*sin(i*3.7+time*4))
+        const x=side*(offset+k*(.84-.48*flow)+k*.41*sin(i*3.7+time*4))
         const y=.07+k*(flow*4.6-.95)+.21*sin(i*5)
         g.globalAlpha=alpha*(1-k)*(.25+.52*steam)
         disc(g,i%2?'#d5f6ff':'#fff',x,y,(.13+.61*k)*(.57+steam*.54))
@@ -615,13 +718,13 @@ const CarArt = (() => {
       g.globalAlpha=alpha
     }
     // Emitter offsets and phases are stable across frames, including a pause.
-    if(d.engine>=.4 || d.fire){
-      const intensity=d.fire ? .38+.62*flame : d.engine
+    if((d.engine>=.4&&drain>0)||d.fire){
+      const intensity=d.fire ? .38+.62*flame : d.engine*drain
       const n=d.fire?7+Math.round(12*flame):11
       for(let i=n-1;i>=0;i--){
         const k=(time*(.55+flow*.7)+i/n)%1
         const x=k*(1.78*(1-flow)+sin(i*2.17+k*4)*1.02)
-        const y=1.4+k*(2.7+flow*5)+.22*cos(i*4)
+        const y=(noTail?.71:1.4)+k*(2.7+flow*5)+.22*cos(i*4)
         g.globalAlpha=alpha*(.82-k*.82)*intensity
         disc(g,d.fire ? (i%2?'#302c30':'#171a20') : (i%2?'#cdd0d2':'#a4a6aa'),x,y,(.38+k*.96)*intensity)
       }
@@ -630,7 +733,7 @@ const CarArt = (() => {
     if(flame>0){
       for(let i=0;i<7;i++){
         const k=(time*2+i/7)%1,x=sin(i*8.9)*.46
-        const y=1.11+1.27*k
+        const y=noTail?.54+.38*k:1.11+1.27*k
         const tip=x+.35*sin(i+time*14)+.5*(1-flow)
         const length=(.98+.41*sin(time*19+i*5)+flow*.43)*flame
         g.globalAlpha=alpha*(1-.55*k)*flame
@@ -640,7 +743,7 @@ const CarArt = (() => {
         disc(g,'#fff2a0',x,y,.14)
       }
       g.globalAlpha=alpha*flame
-      sparks(g,0,2.18,time,6,'#ff792d')
+      sparks(g,0,noTail?.82:2.18,time,6,'#ff792d')
       g.globalAlpha=alpha
     }
     if(d.electric>.14 && (d.cut || sin(time*9)>.76)){
@@ -649,13 +752,13 @@ const CarArt = (() => {
     }
     if(c.v>2){
       if(d.floor>.04&&!c.gravel&&flow*(.3+d.floor)>.33+.24*sin(31*time)){
-        sparks(g,(d.bodySide||1)*.57,2.07,time,3+Math.round(9*d.floor),'#ffb233')
+        sparks(g,(d.bodySide||1)*.57,noTail?.59:2.07,time,3+Math.round(9*d.floor),'#ffb233')
       }
       for(let i=0;i<4;i++)if(d.suspension?.[i]>.45&&d.tires[i]<1&&!c.gravel){
         sparks(g,(i%2?1:-1)*.78,i>1?1.85:-1.13,time+i,5,'#ff8128')
       }
-      if(d.drive>.42 || (d.rear>=1 && sin(time*6)>.23)) sparks(g,0,2.49,time,6,'#ff9a29')
-      for(let i=0;i<4;i++) if(d.tires[i]>=.75){
+      if(!noTail&&(d.drive>.42 || (d.rear>=1 && sin(time*6)>.23))) sparks(g,0,2.49,time,6,'#ff9a29')
+      for(let i=0;i<4;i++) if(d.tires[i]>=.75&&!(lost&(i<2?1:8))){
         const x=i%2?1:-1,y=i>=2?1.7:-1.4
         sparks(g,x,y,time+i,d.tires[i]===1?9:4,'#ff822a')
         for(let j=0;j<4;j++){
@@ -688,6 +791,61 @@ const CarArt = (() => {
       rect(g,p.color,0,.04,2.1,.2)
       rect(g,'#cbcdd2',0,.34,1.92,.04)
       rect(g,edge,0,-.05,.1,.57)
+    } else if(p.type==='nose'){
+      // Striped nose cone with the fasteners ripped out at the wide end.
+      shape(g,edge,-.18,-.7,.16,-.67,.29,.59,.09,.49,.03,.71,-.1,.55,-.28,.64)
+      shape(g,p.color,-.15,-.62,.13,-.61,.25,.45,.05,.39,-.06,.57,-.24,.48)
+      shape(g,'#fff9',-.14,-.61,-.07,-.61,-.12,.43,-.22,.46)
+      shape(g,'#0811288c',.06,-.6,.13,-.61,.25,.45,.1,.4)
+      rect(g,carbon,-.18,-.48,.36,.13)
+      rect(g,p.accent||'#fff',-.07,-.3,.14,.48)
+      line(g,'#bfc2ba',.043,-.26,.5,-.06,.59,.06,.4,.25,.47)
+    } else if(p.type==='pod'){
+      g.scale(p.side<0?-1:1,1)
+      shape(g,edge,-.32,-.77,.19,-.83,.34,-.6,.3,.12,-.21,.84,-.15,.4,-.3,.21,-.2,-.25)
+      shape(g,p.color,-.27,-.72,.17,-.78,.3,-.58,.27,.03,.08,-.17,-.07,-.08,-.22,-.31)
+      shape(g,carbon,-.18,-.65,.11,-.69,.21,-.56,.12,-.42,-.16,-.47)
+      line(g,'#fff9',.044,-.22,-.67,.12,-.71,.24,-.54)
+      for(let i=0;i<4;i++)line(g,i%2?'#a8bec4':'#607078',.055,-.19,-.01+i*.11,.12,-.1+i*.11)
+      shape(g,p.color,.28,-.15,.26,.1,-.16,.71,-.05,.36,.14,.19,.09,.05)
+      line(g,'#cd844a',.051,-.18,-.22,-.22,.31,-.11,.38,-.26,.55)
+      line(g,p.accent||'#fff',.07,-.2,-.28,.28,-.35)
+    } else if(p.type==='tail'){
+      // Split cowling around the cylinder banks and exhaust collectors.
+      shape(g,edge,-.6,-.52,-.29,-.46,-.16,-.74,.12,-.56,.42,-.7,.61,-.37,
+        .53,.22,.27,.32,.21,.73,-.23,.68,-.3,.33,-.62,.13)
+      for(const side of [-1,1]){
+        g.save();g.scale(side,1)
+        shape(g,p.color,.03,-.49,.36,-.62,.53,-.42,.18,-.27,.09,-.16)
+        rect(g,'#596570',.1,-.34,.2,.56)
+        for(let i=0;i<5;i++){
+          const y=-.33+i*.114
+          line(g,i%2?'#a77f59':'#deb884',.066,.22,y,.43,y-.06,.5,y+.06,.27,.33)
+        }
+        line(g,'#91999d',.082,.52,.16,.18,.4,.11,.58)
+        line(g,'#dee4e4',.036,.15,-.32,.15,.18)
+        g.restore()
+      }
+      rect(g,carbon,-.105,-.4,.21,.72)
+      rect(g,p.color,-.08,-.38,.16,.31)
+      rect(g,'#626d72',-.13,.37,.26,.23)
+      rect(g,edge,-.09,.48,.18,.14)
+      line(g,'#b96b42',.049,-.52,-.5,-.63,-.65,-.45,-.71)
+    } else if(p.type==='floor'){
+      shape(g,edge,-.3,-.85,.12,-.55,.24,-.69,.3,.31,.08,.77,-.06,.61,-.24,.85)
+      shape(g,'#29333c',-.24,-.72,-.02,-.51,.03,.51,-.19,.69)
+      line(g,'#69757a',.038,-.26,-.77,-.2,.68)
+      line(g,'#a58055',.072,.15,-.5,.18,.21,.04,.62)
+      line(g,'#b9b9ab',.032,-.15,.72,-.06,.57,.07,.73,.17,.53)
+    } else if(p.type==='arm'){
+      line(g,edge,.099,-.34,-.38,.14,-.28,.36,.02,-.31,.37)
+      line(g,'#a4b0b1',.031,-.32,-.4,.16,-.3,.37,.02,-.32,.35)
+      disc(g,edge,.33,.03,.115)
+      disc(g,'#aa8052',.33,.03,.062)
+    } else if(p.type==='carbon'){
+      if(p.index%2)g.scale(.62,1.3)
+      shape(g,edge,-.19,-.15,.06,-.09,.2,-.17,.09,.12,-.17,.17,-.08,.03)
+      shape(g,p.index%3?'#53606b':p.color,-.14,-.12,.04,-.05,.14,-.1,.07,.02)
     } else if(p.type==='panel'){
       shape(g,edge,-.62,-.26,-.16,-.43,.51,-.24,.25,.05,.6,.39,.09,.32,-.34,.46)
       shape(g,p.color,-.56,-.24,-.14,-.39,.45,-.22,-.06,.14,-.27,.34)

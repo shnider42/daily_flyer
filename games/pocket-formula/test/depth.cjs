@@ -222,3 +222,71 @@ test('distant poses reuse one draw until the strike, wheel loss or steering chan
   draw()
   assert.equal(panels.length,1)
 })
+
+function separate(d,mask){
+  Object.assign(d,{broken:mask,front:mask&1?1:0,rear:mask&8?1:0,
+    tires:[1,1,8,8].map(bit=>mask&bit?1:0),floor:mask&16?1:0,
+    crush:[1,1,2,4,8,8].map(bit=>mask&bit?1:0)})
+}
+
+test('severed ends disappear from the silhouette, axle hardware and cast shadow independently',()=>{
+  for(const flat of [true,false]){
+    const {car,draw,points,colors,panels}=render()
+    for(const mask of [1,8,31]){
+      separate(car.d,mask)
+      draw(0,flat)
+      assert.equal(colors.includes('#e2b476'),!!(mask&1))
+      assert.equal(colors.includes('#e58436'),!!(mask&8))
+      assert.equal(colors.includes('#ff3631'),!(mask&8))
+      assert.equal(panels.length,mask===31?3:4)
+      // No exposed hub left hanging at a detached axle.
+      assert.ok(!colors.includes('#ff8044'))
+      if(flat){
+        const ys=points.map(p=>p[1])
+        assert.equal(Math.min(...ys)>-1.2,!!(mask&1))
+        // Paths here are captured before the inboard sidepod transform.
+        assert.equal(Math.max(...ys)<1.7,!!(mask&8))
+        if(mask===31)assert.ok(Math.max(...ys)<1.2)
+      }
+      assert.ok(colors.includes('#3b96ff')&&colors.includes(car.color))
+    }
+  }
+})
+
+test('changing the missing sidepod invalidates the cached pose even with unchanged crush',()=>{
+  const {car,center,draw,colors,panels}=render()
+  center.k=11
+  center.z=1.4
+  car.d.crush=[0,0,1,1,0,0]
+  for(const mask of [2,4,6]){
+    car.d.broken=mask
+    draw()
+    assert.equal(colors.includes('#c17546'),!!(mask&2))
+    assert.equal(colors.includes('#6eafb9'),!!(mask&4))
+    draw()
+    assert.equal(panels.length,1)
+  }
+  separate(car.d,31)
+  draw()
+  assert.ok(colors.includes('#3b96ff'))
+  car.walk={s:0}
+  draw()
+  assert.ok(colors.includes('#435568')&&!colors.includes('#3b96ff'))
+})
+
+test('no phantom exhaust, wheel sparks or coolant plume from a missing drivetrain',()=>{
+  const {car,colors,effects}=render()
+  separate(car.d,31)
+  Object.assign(car.d,{engine:1,drive:1,leak:1,suspension:[1,1,1,1]})
+  car.v=22
+  effects()
+  assert.ok(!colors.includes('#ff9a29')&&!colors.includes('#ff822a'))
+  assert.ok(colors.includes('#ffb233')&&colors.includes('#d5f6ff'))
+  car.v=0
+  car.retired=9
+  effects()
+  assert.equal(colors.length,0)
+  car.d.fire=true
+  effects()
+  assert.ok(colors.includes('#ff4713'))
+})
