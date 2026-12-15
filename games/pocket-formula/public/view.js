@@ -43,6 +43,39 @@ function chaseHeading(target){
   followTime=time
   return followHeading
 }
+// Keep the right stick's angle separate from the chase filter. A retired
+// car freezes its chase heading and race clock, but can still look around.
+let lookCar,lookTime,lookYaw=0,lookRate=0
+function lookAround(){
+  const stick=typeof Controller!=='undefined'&&Controller?.look
+  if(!stick||state!=='run'||me.walk||(typeof Garage!=='undefined'&&Garage.sheet)){
+    lookCar=null
+    return 0
+  }
+  const now=performance.now()/1000
+  if(lookCar!==me){
+    lookCar=me
+    lookTime=now
+    lookYaw=lookRate=0
+  }
+  const dt=max(0,now-lookTime)
+  lookTime=now
+  const {x,y}=stick
+  // Light deflections glance partway to either side. Beyond half travel
+  // the stick points directly into the scene, including straight back.
+  const target=atan2(x,max(0,.5-hypot(x,y))-y)
+  // Exact critically damped spring step. Wrap only the error so crossing
+  // the rear seam preserves both the camera's angle and its turning rate.
+  const error=angle(lookYaw-target),omega=25
+  if(!target&&abs(error)<.0001&&abs(lookRate)<.002){
+    lookYaw=lookRate=0
+    return 0
+  }
+  const decay=Math.exp(-omega*dt),drift=(lookRate+omega*error)*dt
+  lookYaw+=(error+drift)*decay-error
+  lookRate=(lookRate-omega*drift)*decay
+  return lookYaw
+}
 // A trackside view stays local to the driver. Forward on the stick is
 // always up the circuit. Offset the framing to keep passing cars in view.
 function walkingCamera(w){
@@ -62,6 +95,7 @@ function walkingCamera(w){
   return cam
 }
 function camera(){
+  const look=lookAround()
   if(me.walk&&state!=='grid'){
     followedCar=null
     return walkingCamera(me.walk)
@@ -82,7 +116,7 @@ function camera(){
     min(W/29,H/(55+speed*51),W/(20+speed*12))
   const k=max(corner/(me.stock?165:circuit==='indy'?175:200),scale*(1+.43*wreck))
   const p=point(s,grid?0:me.t)
-  const rot=grid?-p.a-PI/2+.31:-chaseHeading(p.a+me.yaw)-PI/2
+  const rot=grid?-p.a-PI/2+.31:-chaseHeading(p.a+me.yaw)-PI/2-look
   const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k}
   if(!grid&&angled){
     cam.hill=roadProfile(cam)
@@ -402,16 +436,17 @@ function trackside(){
   $('enterCar').hidden=locked||!Foot.canEnter(me)
   $('jumpWall').disabled=!Foot.canJump(me)
   textAt('jumpText',w.safe?'Jump back':'Jump wall')
-  textAt('jumpTip',w.jump?'In air':$('jumpWall').disabled?'Get closer':touch?'Vault':'Space')
+  const key=name=>typeof Controller!=='undefined'?Controller.key?.(name):''
+  textAt('jumpTip',w.jump?'In air':$('jumpWall').disabled?'Get closer':key('jump')||(touch?'Vault':'Space'))
   const h=me.helmet,get=w.thrown&&Helmet.canPickup(me)
   $('throwHelmet').disabled=locked||!(get||Helmet.canThrow(me))
   textAt('throwText',w.thrown?'Pick up':'Throw helmet')
-  let tip=touch?'Face to aim':'H'
+  let tip=key('pit')||(touch?'Face to aim':'H')
   if(w.thrown&&h){
     const along=roadGap(h,w),across=h.t-w.t
     const dir=abs(along)>abs(across)?(along>0?'↑':'↓'):(across>0?'→':'←')
     const otherSide=h.safe!==w.safe||w.safe&&h.t*w.t<0
-    tip=get?(touch?'Wear helmet':'H · Wear'):dir+' '+Math.ceil(hypot(along,across))+' m'+(otherSide?' · Wall':'')
+    tip=get?(key('pit')?key('pit')+' · Wear':touch?'Wear helmet':'H · Wear'):dir+' '+Math.ceil(hypot(along,across))+' m'+(otherSide?' · Wall':'')
   }
   textAt('throwTip',tip)
 }

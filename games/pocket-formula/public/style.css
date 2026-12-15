@@ -472,3 +472,69 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #garage{scroll-padding-bottom:56px}
  #setupActions{position:sticky;bottom:0;background:#09131b;box-shadow:0 -5px 0 #09131b,0 15px 0 #09131b}
 }
+
+/* Controller settings share the garage colors and controls. */
+#settings #controllerBtn{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+#controllerBtn svg{color:#becbd4}
+#controllerBtn.connected svg,#controllerBtn span,#controllerSetup .legend{color:var(--lime)}
+#controllerBtn span{font:700 16px/.8 Arial}
+#settings:has(#controllerBtn:not([hidden])){gap:clamp(9px,1.6vw,22px);flex-wrap:wrap;row-gap:0}
+#controllerSetup{width:min(100%,808px);padding:clamp(14px,3vw,26px)}
+.padHeading,.padSub,.padBind,.padDevice{display:flex;align-items:center;gap:10px}
+.padHeading,.padSub,.padBind{justify-content:space-between}
+#controllerSetup h2{font-size:26px;margin:0}
+.padHeading .legend{text-align:right}
+.padDevice{margin:14px 0 20px;padding:12px 14px;background:#142330;line-height:1.4}
+.padDevice>div{min-width:0}
+#padDevice{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#padLamp{width:9px;height:9px;border-radius:50%;background:#9bafbf;flex-shrink:0}
+#padLamp.connected{background:#85f9b2;box-shadow:0 0 8px #85f9b280}
+#padHint,#controllerSetup p.padNote{font:14px/1.4 Arial;color:#c4d2dc}
+#padColumns{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:30px}
+#padColumns>div{display:flex;flex-direction:column;min-width:0}
+#padReadings{padding:9px 13px;background:#050c12;display:grid;gap:7px}
+.padTrack{display:grid;grid-template-columns:47px 1fr 52px;gap:8px;align-items:center;font:700 13px Arial}
+#controllerSetup output{font:bold 14px monospace;text-align:right;font-variant-numeric:tabular-nums}
+.padRail{position:relative;height:8px;background:#283743}
+.padRail i,#padPedals i:before{display:block;height:100%;width:100%;transform:scaleX(0);background:var(--lime);transform-origin:left}
+#padWheel i{position:absolute;width:50%;left:50%;background:white}
+#padWheel:before{content:'';position:absolute;left:50%;width:2px;top:-2px;bottom:-2px;background:#e5ebf0}
+#padBrake i,#padPedals i:first-child:before{background:#ff7967}
+#padGas i,#padPedals i+ i:before{background:#b9f745}
+#padSliders{margin-top:10px}
+#padSliders label{display:grid;align-items:center;grid-template-columns:126px 1fr 45px;gap:8px;font:700 14px Arial;margin:0}
+#padSliders input{height:36px;margin:0;min-width:0;width:100%;accent-color:var(--lime);cursor:pointer;touch-action:none}
+#padSliders output{color:var(--lime)}
+#controllerSetup p.padNote{margin:12px 0}
+#controllerSetup .sheetActions{margin-top:auto}
+#controllerSetup button{font-size:14px;padding:8px}
+#controllerSetup button:disabled{opacity:.52;cursor:default}
+.padSub{font:italic 800 18px Arial;margin:0 0 8px}
+#padType{font:700 12px Arial;letter-spacing:.08em;text-transform:uppercase;color:#c3cfdb}
+#padBindings{display:grid;gap:3px}
+#controllerSetup .padBind{min-height:37px;width:100%;padding:5px 12px;line-height:1.2;text-align:left}
+#controllerSetup .padBind:hover{background:#344754}
+#controllerSetup .padBind[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--lime);color:var(--lime)}
+.padBind kbd{display:inline-block;text-align:center;min-width:25px;background:#0b141f;padding:4px 7px;border-radius:6px;font:bold 14px Arial;color:white;white-space:nowrap}
+#padBindings [data-key="A"]{color:#92e864}
+#padBindings [data-key="B"]{color:#ff816e}
+#padBindings [data-key="X"]{color:#71bcff}
+#padBindings [data-key="Y"]{color:#ffd166}
+#padMessage{min-height:2.8em}
+#gameRoot .padFocus{outline:2px solid white;outline-offset:-2px}
+#panel #start.padFocus{background:white}
+#padNotice{pointer-events:none;position:absolute;z-index:6;left:50%;bottom:12%;transform:translateX(-50%);width:max-content;max-width:90%;background:#08131bed;border-left:4px solid var(--lime);color:white;padding:12px 18px;font:bold 15px/1.3 Arial}
+#padPedals{display:grid;gap:4px;grid-template-columns:1fr 1fr;margin-top:6px}
+#padPedals i{background:#425261;height:4px}
+#padPedals i:before{content:'';transform:scaleX(var(--pressure,0))}
+#padPedals i:first-child:before{transform-origin:right}
+@media(max-width:710px){
+ #padColumns{grid-template-columns:1fr;gap:22px}
+ #padSliders label{grid-template-columns:108px 1fr 40px;gap:5px;font-size:13px}
+ #padSliders output{font-size:12px}
+ #settings #controllerBtn{gap:3px}
+}
+@media(max-width:900px){
+ #settings:has(#tune:not([hidden])) #controllerBtn{font-size:0;gap:0}
+ #settings:has(#tune:not([hidden])) #controllerBtn span{display:none}
+}

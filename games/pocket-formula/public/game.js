@@ -146,6 +146,7 @@ function releaseControl(id){
   }catch{} // The OS may already have removed the pointer.
 }
 function clearInput(){
+  if(typeof Controller!=='undefined')Controller.clear()
   keys={};footAction=null
   for(const id of contactsById.keys())releaseControl(id)
 }
@@ -295,10 +296,12 @@ document.onvisibilitychange=()=>{if(document.hidden){clearInput();pause()}}
 function controls(){
   const x=!!(keys.ArrowRight||keys.KeyD)-!!(keys.ArrowLeft||keys.KeyA)
   const y=!!(keys.ArrowUp||keys.KeyW)-!!(keys.ArrowDown||keys.KeyS)
+  if(typeof Controller!=='undefined')return Controller.combine(!!me.walk,x,y,me.walk?footX:steer,me.walk?footY:gas)
   if(me.walk)return {turn:0,throttle:0,walkX:clamp(footX+x,-1,1),walkY:clamp(footY+y,-1,1)}
   return {turn:clamp(steer+x,-1,1),throttle:clamp(gas+y,-1,1),walkX:0,walkY:0}
 }
 function frame(now){
+  if(typeof Controller!=='undefined')Controller.poll(now)
   const dt=max(0,(now-last)/1000);last=now
   if(state==='run'&&(!Garage.sheet||Online.active)){
     sampleFrame(dt)
@@ -319,6 +322,7 @@ function frame(now){
       if(walking!==!!me.walk||hit!==!!me.walk?.hit)clearInput()
       syncEngine()
       RaceAudio.update(me,dt,throttle,impactPulse,sfx,Online.ended?undefined:cars)
+      if(typeof Controller!=='undefined')Controller.feedback(me,impactPulse,dt)
       impactPulse=0
       drawHud(throttle)
     }
@@ -328,4 +332,5 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 installRaceViewport();Garage.init();showMenu('grid');Online.init()
+if(typeof Controller!=='undefined')Controller.init()
 requestAnimationFrame(frame)

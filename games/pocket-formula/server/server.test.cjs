@@ -272,7 +272,8 @@ function gameClient(peer,options){
   }
   const run=new Function(...Object.keys(deps),source+`
     return {Online,Wreckage,Roster,get trackLength(){return L},get me(){return me},get caution(){return caution},
-      get cars(){return cars},get particles(){return particles}}
+      get cars(){return cars},get particles(){return particles},
+      set state(value){state=value},set sheet(value){Garage.sheet=value}}
   `)
   const app=run(...Object.values(deps))
   app.Online.init()
@@ -302,6 +303,89 @@ function gameClient(peer,options){
       return data.length
     }
   }
+}
+
+for(const [track,gridSize] of [['indy',6],['talladega',33]]){
+  test(track+' transmits proportional steering and pedals for both seats and releases held axes',{timeout:6000},async t=>{
+    // Isolate the two cars on a straight after the start. Inspect inputs at
+    // the physics boundary, before rounding to the compact snapshot format.
+    const fixture={}
+    const factory=new Function('fixture','options',roomSource()+`
+      const race=onlineRace(options)
+      count=-1
+      for(const c of cars){
+        if(!c.human)c.finished=true
+        else Object.assign(c,{s:c.stock?1300:300,t:c.slot?3:-3,v:38})
+      }
+      return {...race,step(dt,inputs){
+        fixture.axes=inputs.map(i=>[i.turn,i.throttle,i.walkX,i.walkY])
+        race.step(dt,inputs)
+      }}
+    `)
+    const {connect,advance}=await setup(t,options=>factory(fixture,options))
+    const options={track,gridSize,laps:3,level:'medium',drivers:[null],compounds:['medium']}
+    const host=gameClient(await connect(),options),guest=gameClient(await connect(),options)
+    const both=type=>Promise.all([host.receive(type),guest.receive(type)])
+    host.open()
+    await host.receive('room')
+    guest.open(host.$('invite').textContent)
+    await both('room')
+    host.$('launch').onclick()
+    await both('state')
+    const accelerate=[.314159,.732653,0,0],brake=[-.42153,-.217295,0,0],idle=[0,0,0,0]
+    function hold(driver,[turn,throttle]){
+      // Walking axes must never leak through when driving.
+      Object.assign(driver.controls,{turn,throttle,walkX:.37,walkY:-.84})
+    }
+    async function check(first,second,ms=50){
+      await Promise.all([host.input(),guest.input()])
+      advance(ms)
+      await both('state')
+      assert.deepEqual(fixture.axes,[first,second])
+      for(const [driver,other,[turn,throttle]] of [[host,guest,first],[guest,host,second]]){
+        const id=driver.app.me.id
+        const [steer,pedal]=driver.snapshot.rows[id].slice(5,7)
+        assert.equal(pedal,Math.round(throttle*1000)/1000)
+        assert.equal(driver.app.me.pedal,pedal)
+        assert.equal(other.app.cars[id].pedal,pedal)
+        assert.equal(other.app.cars[id].steer,steer)
+        if(!turn)assert.equal(steer,0)
+        else assert.ok(steer*turn>0&&Math.abs(steer)<Math.abs(turn))
+      }
+    }
+    hold(host,accelerate)
+    hold(guest,brake)
+    await check(accelerate,brake)
+    assert.ok(host.app.me.v>38&&guest.app.me.v<38)
+    const speeds=[host.app.me.v,guest.app.me.v]
+    hold(host,brake)
+    hold(guest,accelerate)
+    await check(brake,accelerate)
+    assert.ok(host.app.me.v<speeds[0]&&guest.app.me.v>speeds[1])
+    host.app.state='paused'
+    await check(idle,accelerate)
+    guest.app.sheet='pit'
+    await check(idle,idle)
+    host.app.state='run'
+    await check(brake,idle)
+    guest.app.sheet=null
+    hold(host,[-1,-1])
+    hold(guest,[1,1])
+    await check([-1,-1,0,0],[1,1,0,0])
+    // A suspended tab can miss its final release packet altogether. Keep
+    // the guest active to check that only the stale driver's axes expire.
+    hold(host,brake)
+    hold(guest,accelerate)
+    await check(brake,accelerate,250)
+    await guest.input()
+    advance(250)
+    await both('state')
+    assert.deepEqual(fixture.axes,[idle,accelerate])
+    assert.equal(host.app.me.pedal,0)
+    assert.equal(guest.app.cars[host.app.me.id].steer,0)
+    host.app.Online.stop()
+    guest.app.Online.stop()
+  })
 }
 
 test('an Indy wall strike sends one breakup pose to both compact clients without replaying parts',{timeout:5000},async t=>{

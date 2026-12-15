@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <div id="gameRoot">
@@ -30,6 +30,7 @@
     <div id="settings">
       <button id="angle" title="Change camera">Camera <strong>Angled</strong></button>
       <button id="quality" title="Change graphics quality">Detail <strong>Auto</strong></button>
+      <button id="controllerBtn" hidden><svg viewBox="0 0 28 20" width="20" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h10q5 0 6 6l1 6q0 5-5 2l-4-4h-6l-4 4q-5 3-5-2l1-6q1-6 6-6Z"/><path d="M6 8.5h6M9 5.5v6M18 9h2M21 6h2"/></svg>Controller<span>›</span></button>
       <button id="tune" hidden>Steering <span>›</span></button>
     </div>
     <label id="follow" for="smoothing">
@@ -74,7 +75,7 @@
   <div id="spotter" hidden></div>
   <div id="warning"></div>
   <div id="status" hidden><canvas id="monitor" width="90" height="144"></canvas><div><small id="carLabel">Car 42</small><div id="fault"></div></div></div>
-  <div id="speed"><span id="gear" aria-label="Gear"></span> <span id="speedNum"></span> <small id="speedUnit">km/h</small><div id="rpm"></div></div>
+  <div id="speed"><span id="gear" aria-label="Gear"></span> <span id="speedNum"></span> <small id="speedUnit">km/h</small><div id="rpm"></div><div id="padPedals" hidden aria-hidden="true"><i></i><i></i></div></div>
   <div id="pads">
     <div id="left" class="steering" aria-label="Steer"><i></i><b></b></div>
     <div id="pedals">
@@ -83,7 +84,31 @@
     </div>
   </div>
 </section>
+<div id="padNotice" hidden role="status"></div>
 <div id="overlay" hidden>
+ <section class="sheet" id="controllerSetup" role="dialog" aria-modal="true" aria-labelledby="padTitle" hidden>
+  <div class="padHeading"><h2 id="padTitle">Controller</h2><span id="padProfile" class="legend"></span></div>
+  <div class="padDevice"><span id="padLamp"></span><div><b id="padDevice">Waiting for a controller</b>
+    <div id="padHint" role="status">Connect a controller and press a button while this window is active.</div></div></div>
+  <div id="padColumns">
+   <div>
+    <div id="padReadings">
+     <div class="padTrack"><span>Steer</span><div class="padRail" id="padWheel"><i></i></div><output id="wheelOut">0%</output></div>
+     <div class="padTrack"><span>Gas</span><div class="padRail" id="padGas"><i></i></div><output id="gasOut">0%</output></div>
+     <div class="padTrack"><span>Brake</span><div class="padRail" id="padBrake"><i></i></div><output id="brakeOut">0%</output></div>
+    </div>
+    <div id="padSliders"></div>
+    <p class="padNote">More curve softens small turns. Speed damping adds precision on fast straights. Full lock stays available.</p>
+    <div class="sheetActions"><button id="padReset">Reset tuning</button><button id="padBuzz" disabled>Test vibration</button></div>
+   </div>
+   <div>
+    <div class="padSub">Button layout <span id="padType">Xbox</span></div>
+    <div id="padBindings"></div>
+    <p id="padMessage" class="padNote" role="status"></p>
+    <div class="sheetActions"><button id="padRestore">Reset layout</button><button class="primary" id="padDone">Done</button></div>
+   </div>
+  </div>
+ </section>
  <section class="sheet" id="steeringSetup" role="dialog" aria-modal="true" aria-label="Thumb steering" hidden>
   <div class="legend">DFE &nbsp; / &nbsp; Controls</div>
   <h2>Thumb steering</h2>
@@ -169,11 +194,14 @@
 <script src="terrain.js?v=12"></script>
 <script src="cars.js?v=12"></script>
 <script src="wreckage.js?v=12"></script>
-<script src="view.js?v=12"></script>
+<script src="view.js?v=14"></script>
 <script src="driver.js?v=12"></script>
-<script src="audio.js?v=12"></script>
+<script src="audio.js?v=14"></script>
 <script src="viewport.js?v=12"></script>
-<script src="garage.js?v=12"></script>
+<script src="garage.js?v=14"></script>
 <script src="online.js?v=12"></script>
-<script src="game.js?v=12"></script>
+<script src="gamepad.js?v=1"></script>
+<script src="rumble.js?v=1"></script>
+<script src="controller.js?v=1"></script>
+<script src="game.js?v=14"></script>
 </body></html>

@@ -668,6 +668,7 @@ const RaceAudio=(()=>{
       s.bump.setTargetAtTime(d.blast?31:53,t+.01,.037)
     }
   }
-  return {unlock,update,silence,setSpotter,transmission,revs,redline,stockRedline}
+  return {unlock,update,silence,setSpotter,transmission,revs,redline,stockRedline,
+    get needsGesture(){return enabled&&sound?.ctx.state==='suspended'}}
 })()
 if(typeof module!=='undefined')module.exports=RaceAudio

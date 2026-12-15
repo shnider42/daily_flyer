@@ -1,0 +1,134 @@
+'use strict'
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const {readFileSync}=require('node:fs')
+const {join}=require('node:path')
+const {runInNewContext}=require('node:vm')
+
+// Load separate browser scripts in page order so initialization, session
+// recovery and button dispatch run through the same code as a desktop race.
+const source=['gamepad','rumble','controller','game'].map(name=>readFileSync(join(__dirname,'../public',name+'.js'),'utf8'))
+function desktop(prefs=new Map()){
+  const nodes=new Map(),events={},inputs=[]
+  const noop=()=>{}
+  function create(id){
+    const children=[],classes=new Set()
+    return {id,children,style:{setProperty:noop},dataset:{},textContent:'',
+      get firstElementChild(){return children[0]||$(id+'i')},
+      get lastElementChild(){return children.at(-1)||$(id+'ii')},
+      append(...els){children.push(...els)},
+      setAttribute(k,v){this[k]=v},querySelector:s=>$(id+s),
+      querySelectorAll(){return id==='panel'?[$('start'),$('controllerBtn')]:children},
+      getClientRects:()=>[{}],focus:noop,scrollIntoView:noop,click(){this.onclick?.()},
+      classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k),
+        toggle(k,on){if(on)classes.add(k);else classes.delete(k)}}}
+  }
+  function $(id){
+    if(!nodes.has(id))nodes.set(id,create(id))
+    return nodes.get(id)
+  }
+  const pad={id:'Xbox Wireless Controller',index:2,mapping:'standard',axes:[0,0,0,0],
+    buttons:Array.from({length:17},()=>({value:0,pressed:false}))}
+  let connected=true,now=0,focus=true
+  const env={
+    $,window:{addEventListener:(name,fn)=>events[name]=fn},
+    document:{createElement:create,querySelector:$,querySelectorAll:()=>[],addEventListener:noop,hasFocus:()=>focus},
+    navigator:{getGamepads:()=>[null,null,connected?pad:null]},matchMedia:()=>({matches:false}),
+    localStorage:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)},
+    onkeydown:null,onkeyup:null,onblur:null,
+    performance:{now:()=>now},requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop,
+    RaceAudio:{unlock:noop,update:noop,silence:noop},
+    Online:{init:noop,stop:noop,advance:noop},
+    Garage:{init:noop,refresh:noop,options:noop,back(){this.modal('')},modal(sheet){this.sheet=sheet;api.clearInput()}},
+    me:{v:0,d:{},engineOff:false},cars:[],impactPulse:0,
+    reset:noop,installRaceViewport:noop,sizeScreen:noop,sampleFrame:noop,
+    position:()=>3,clock:0,count:-1,retireTime:0,dirty:true,frameSum:0,samples:0,raceLaps:3,
+    drawWorld:noop,drawHud:noop,inspectCar:noop,carReport:noop,
+    simulate:(dt,x,y)=>{inputs.push([x,y])},
+    abs:Math.abs,min:Math.min,max:Math.max,clamp:(x,lo,hi)=>Math.max(lo,Math.min(hi,x))
+  }
+  for(const script of source)runInNewContext(script,env)
+  const api=runInNewContext('({frame,controls,clearInput,get state(){return state},get look(){return Controller.look}})',env)
+  const tick=()=>api.frame(now+=20)
+  const press=(i,v)=>{pad.buttons[i]={value:v,pressed:v>.5};tick()}
+  const tap=i=>{press(i,1);press(i,0)}
+  return {api,$,env,pad,inputs,tick,press,tap,connect(v){connected=v;tick()},
+    blur(){focus=false;events.blur();env.onblur();tick()},refocus(){focus=true;tick()}}
+}
+
+test('first press only wakes the pad, then a held button toggles exactly once',()=>{
+  const {press,tap,api,env,pad,inputs}=desktop()
+  press(0,1);press(0,0)
+  assert.equal(api.state,'grid')
+  tap(0)
+  assert.equal(api.state,'run')
+  press(1,1);press(1,1)
+  assert.equal(env.me.engineOff,true)
+  press(1,0);tap(1)
+  assert.equal(env.me.engineOff,false)
+  pad.axes=[.6,0,-1,0]
+  press(7,.35)
+  const [steer,throttle]=inputs.at(-1)
+  assert.ok(steer>.4&&steer<.7&&throttle>.31&&throttle<.36)
+  assert.equal(api.look.x,-1)
+  press(6,.25)
+  assert.ok(inputs.at(-1)[1]<-.2&&inputs.at(-1)[1]>-.26)
+  tap(9)
+  assert.equal(api.state,'paused')
+  assert.equal(api.controls().turn,0)
+  assert.equal(api.controls().throttle,0)
+})
+
+test('blur clears a held trigger until release and small drift does not lock the pad',()=>{
+  const {tick,press,tap,pad,blur,refocus,api}=desktop(new Map([['pf.pad.formula','{"dead":0}']]))
+  tick();tap(0);press(7,1)
+  blur();refocus()
+  assert.equal(api.state,'paused')
+  tap(9)
+  assert.equal(api.state,'run')
+  assert.equal(api.controls().throttle,0)
+  pad.axes[0]=.045
+  press(7,0);press(7,1)
+  assert.equal(api.controls().throttle,1)
+})
+
+test('hot unplug pauses solo, neutralizes online and allows keyboard fallback',()=>{
+  for(const online of [false,true]){
+    const {tick,tap,env,api,press,connect}=desktop()
+    tick();tap(0);env.Online.active=online
+    press(7,1);connect(false)
+    assert.equal(api.state,online?'run':'paused')
+    assert.equal(api.controls().throttle,0)
+    env.onkeydown({code:'KeyW'})
+    assert.equal(api.controls().throttle,1)
+    press(1,1);connect(true)
+    assert.equal(env.me.engineOff,false)
+  }
+})
+
+test('live tuning and remapped actions survive reload, stick gain is separate for each series',()=>{
+  const prefs=new Map(),first=desktop(prefs)
+  first.tick();first.$('controllerBtn').click()
+  const slider=first.$('padSliders').children[2].children[0]
+  slider.value='135';slider.oninput()
+  first.$('padBindings').children[3].click();first.tap(4)
+  const {$,tick,tap,env}=desktop(prefs)
+  tick();$('controllerBtn').click()
+  assert.equal($('padSliders').children[2].children[0].value,135)
+  $('padDone').click();env.me.stock=true;$('controllerBtn').click()
+  assert.equal($('padSliders').children[2].children[0].value,90)
+  $('padDone').click();tap(0);tap(4)
+  assert.equal(env.me.engineOff,true)
+  tap(1)
+  assert.equal(env.me.engineOff,true)
+})
+
+test('blocked controller API does not interrupt a keyboard race',()=>{
+  const {tick,env,$,inputs}=desktop()
+  env.navigator.getGamepads=()=>{throw Error('blocked')}
+  tick();$('start').click()
+  env.onkeydown({code:'ArrowUp'})
+  tick()
+  assert.deepEqual(inputs.at(-1),[0,1])
+  assert.match($('padDevice').textContent,/unavailable/)
+})

@@ -12,6 +12,27 @@ The speedometer reads mph. A five-speed V8 and the surrounding pack replace the 
 
 Major incidents bring a nine-second full-course caution with an automatic 100 mph limit. Keep steering and watch for stopped cars. A three-second countdown precedes the restart. Local flags continue to mark remaining hazards. This simplified rule set has no physical pace car or enforced running order. For a stop, request service before the last lap and leave space to move onto the inside apron. If traffic blocks entry, the crew can defer the stop. Pit road has 33 stalls and a 55 mph speed limit.
 
+## Desktop controller
+
+Connect a controller by USB or Bluetooth. Focus the game and press a button to wake it. Open **Controller** from the grid or pause menu. The steering and pedal bars show the actual commands after dead zones. Check that a resting stick reads zero and the triggers ramp up smoothly. If you start with the pad and the browser keeps audio suspended, click the game or press a key once.
+
+| Xbox | PlayStation | Driving | On foot |
+| --- | --- | --- | --- |
+| Left stick | Left stick | Steer | Run |
+| Right stick | Right stick | Look around, pull down for rear view | Fixed track view |
+| RT / LT | R2 / L2 | Accelerate / brake | — |
+| B | Circle | Engine or nearby idling sounds | — |
+| X | Square | Pit strategy | Throw or retrieve helmet |
+| Y | Triangle | Get out once stopped with engine off | Get in near the car |
+| A | Cross | Select in menus | Jump the wall |
+| Menu | Options | Pause, resume or acknowledge retirement | Pause or acknowledge retirement |
+
+Use the D-pad to move through controls. Left and right adjust sliders and the driver selector. A selects and B goes back. On track, release both triggers to coast. Brake takes priority when both triggers are held. The bars beneath the tachometer show brake pressure on the left and throttle on the right. The right stick recenters on release and works even after retirement.
+
+The controller page saves steering, trigger and vibration settings separately for each series in this browser. Formula responds more quickly near center. Stock cars have a gentler curve with more damping at speed. Both retain full lock and soften damping during slides. For a linear steering demand, set sensitivity to 100% and curve and damping to zero. Raise the stick dead zone just enough to remove drift. **Reset tuning** restores this series. **Reset layout** restores the buttons and stick assignments for this controller layout in both series. Select a button row and press a replacement to swap assignments. Menu navigation stays fixed.
+
+This uses the browser [standard gamepad mapping](https://www.w3.org/TR/gamepad/#remapping). Input quality and vibration depend on the device and browser. A driver that only supplies pressed or released values cannot supply partial pressure. The game can also learn extra full-range trigger axes on some nonstandard layouts. Use **Test vibration** if available. An active pad disconnect pauses a solo drive. Online races continue with neutral controller input. After switching windows, return the sticks and triggers to neutral before driving again.
+
 ## Driving
 
 Use the left pad to steer. Adaptive mode centers under a thumb that lands near the middle. Slide sideways to turn, or tap the left or right arrow for a sharp turn. Release for straight wheels. On touchscreens, open **Steering** on the grid or in the pause menu to try the pad, tune sensitivity, or choose a fixed center. Slide your right thumb between Brake on the left and Accelerate on the right. Release both to coast. Brake takes priority if both are held. Arrow keys or WASD work on desktop. In Formula, five pairs of red lights illuminate one second apart, then go out together after a variable hold. You can rev on the grid. The car moves and the clock starts at lights out.

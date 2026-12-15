@@ -13,7 +13,7 @@ const Garage=(()=>{
   }
   function modal(id=''){
     openSheet=id
-    for(const name of ['garage','styles','lobby','pitPlan','steeringSetup'])$(name).hidden=id!==name
+    for(const name of ['garage','styles','lobby','pitPlan','steeringSetup','controllerSetup'])$(name).hidden=id!==name
     $('overlay').hidden=!id
     menu.inert=!!id
     if(id)$(id).scrollTop=0
