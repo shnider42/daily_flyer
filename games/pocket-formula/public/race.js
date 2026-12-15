@@ -15,6 +15,12 @@ function reset(level,random=Math.random,options={}){
       lane:side,pace:circuit==='indy'?.98-.07*rank:.92-.105*rank,
       accel:circuit==='indy'?.995-.058*rank:.943-.107*rank,
       gravel:false,gravelTime:0,dust:0,finished:false,retired:0,yaw:0,steer:0}
+    if(!c.human){
+      c.style=Roster.styles[c.number]
+      c.commitUntil=0
+      // Once the pack spreads out, the grid order matters less.
+      c.pace+=(rank-.5)*.043
+    }
     Damage.init(c,level,random)
     Strategy.fit(c,slot>=0?options.compounds?.[slot]||'medium':['soft','medium','hard'][id%3])
     return c
@@ -154,14 +160,25 @@ function wallContact(c,side,limit){
     c.u=c.v*sin(c.yaw)-side*min(4,.17*normal)
   }else c.u=-side*min(12,normal*.42)
 }
-// Hold a predictable side in traffic. Look for a free passing lane before
-// catching slower traffic and brake for the car ahead while crossing over.
+// Choose a passing opportunity and a line, then constrain the move by
+// actual gaps. Driver preferences never override the collision envelope.
 function traffic(c,p,grip,hill){
-  const pace=p.safe*c.pace*sqrt(max(.62,grip*min(1,hill.load)))
+  const style=c.style,now=clock+retireTime
+  const yellow=c.yellowGap<Infinity||c.doubleGap<Infinity
+  const finalRun=c.s>(raceLaps-.35)*L
+  const wear=1-Strategy.life(c)
+  const save=finalRun?0:style.care*clamp((wear-.22)*1.8,0,1)
+  const risk=clamp(style.attack+(finalRun?.18:0)-save*.35-c.d.front*.3,0,1)
+  // Offset the normal braking point by up to 8 m on the approach only.
+  const approach=p.safe<p.limit-.5
+  const marker=approach&&!yellow?at(c.s+Math.round(8-16*style.brake+5*save)).safe:p.safe
+  const pace=min(p.limit,clamp(marker,p.safe-3,p.safe+3))*c.pace*
+    sqrt(max(.62,grip*min(1,hill.load)))*(1-.038*save)
   const brakingRate=min(15.5,18*hill.load-hill.gravity)
   const horizon=25+c.v*2,scale=clamp(1-c.t*p.k,.55,1.45)
   let target=Flags.pace(c,pace),lo=-6.7,hi=6.7,oppositeFree=true,pass=false
   const line=c.lane*3.25
+  let avoid=false,pressure=0,escape=0
   for(const b of cars){
     if(b===c||b.finished||abs(b.t)>12)continue
     const gap=roadGap(b,c)*scale
@@ -173,9 +190,25 @@ function traffic(c,p,grip,hill){
       else lo=max(lo,b.t+3.55)
     }
     if(gap<max(23,c.v*.7)&&gap>min(-12,(c.v-ahead)*1.1)&&abs(b.t+line)<3.5)oppositeFree=false
-    if(gap<=0)continue
-    if(gap<max(b.hazard===2?60:24,c.v*.95)&&abs(b.t-line)<3.45&&
-      (b.d.out||ahead<pace-3&&ahead<c.v+1))pass=true
+    if(gap<=0){
+      // Cover the next corner before a rival pulls alongside. Once the
+      // trailing car overlaps, the separation rules take precedence.
+      if(gap< -8&&ahead>c.v+.25)pressure=max(pressure,1+gap/24)
+      continue
+    }
+    if(abs(b.t-line)<3.45){
+      const blocked=b.hazard||b.d.out||ahead<4||c.v-ahead>17
+      if(blocked&&gap<max(b.hazard===2?60:24,c.v*.95))avoid=true
+      if(!yellow&&now>=c.commitUntil&&gap<max(24,c.v*(.68+.48*risk))&&
+          ahead<pace-(4.8-3.9*risk)&&ahead<c.v+.5+risk)pass=true
+    }
+    // A parked car can leave a third path along the outside. Use it
+    // if the normal passing lane stays occupied. Keep the line until
+    // the gap checks alongside the wreck have taken over.
+    if(gap<52&&ahead<2&&(b.human||b.d.out)&&c.lane*b.t>1.3&&
+       c.lane*b.t<=3.05&&abs(b.yaw)<.2&&barrier(b.s,c.lane)>9){
+      escape=c.lane*6.7
+    }
     // Keep enough clearance to pass a stopped car straddling both lanes.
     if(gap<40&&ahead<2&&abs(b.t)<1.3){
       if(c.lane<0)hi=min(hi,b.t-4)
@@ -186,13 +219,19 @@ function traffic(c,p,grip,hill){
     const braking=sqrt(ahead*ahead+2*brakingRate*max(0,room))
     target=min(target,braking,max(0,ahead+room*1.25))
   }
-  if(pass&&oppositeFree)c.lane*=-1
-  const apex=clamp(at(c.s+14).k*130,-1.35,1.35)
-  const desired=lo>hi?clamp(c.t,-6.7,6.7):clamp(c.lane*3.25+apex,lo,hi)
+  if(oppositeFree&&(pass||avoid)){
+    escape=0
+    c.lane*=-1
+    c.commitUntil=now+1.55-.64*risk
+  }
+  const bend=clamp(at(c.s+14).k*130,-1.35,1.35)
+  const cover=yellow?0:style.defend*pressure*clamp(at(c.s+40).k*250,-1,1)
+  const apex=bend*(.55+.85*style.apex)+cover
+  const desired=lo>hi?clamp(c.t,-6.7,6.7):clamp(escape||c.lane*3.25+apex,lo,hi)
   const turn=clamp((desired-c.t)*.35,-1,1)
   // A driver stopped behind a wreck needs enough roll to steer clear.
   if(target<3&&abs(desired-c.t)>.2)target=3
-  return {turn,throttle:clamp((target-c.v)*.48,-1,c.accel)}
+  return {turn,throttle:clamp((target-c.v)*.48,-1,c.accel*(1-.085*save))}
 }
 function drive(c,dt,turn,throttle){
   if(c.finished)return

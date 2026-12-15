@@ -14,6 +14,37 @@ const Roster=(()=>{
     ['Audi','#b8c1cc','#ff422d',27,'Nico Hülkenberg',5,'Gabriel Bortoleto'],
     ['Cadillac','#3b414f','#f8fbff',11,'Sergio Pérez',77,'Valtteri Bottas']
   ]
+  // Fictional racecraft profiles, anchored to a driver number so changing
+  // seats or grid size never transfers one opponent's habits to another.
+  // Scores from 1 to 5: initiative, late braking, apex, tire care, defense.
+  function style(attack,brake,apex,care,defend,note){
+    return {attack:(attack-1)/4,brake:(brake-1)/4,apex:(apex-1)/4,
+      care:(care-1)/4,defend:(defend-1)/4,note}
+  }
+  const styles={
+    16:style(5,5,4,2,3,'Attacks small gaps and brakes late into the apex.'),
+    44:style(3,4,3,5,4,'Protects the tires and covers the inside under pressure.'),
+    63:style(4,4,5,3,4,'Turns in tight and defends the inside early.'),
+    12:style(5,3,4,1,2,'Goes for the first opening and pushes on worn tires.'),
+     1:style(4,3,2,4,2,'Takes a wider arc and saves tires for the finish.'),
+    81:style(3,4,5,4,3,'Waits for a clear run and clips the apex.'),
+     3:style(5,5,5,2,5,'Brakes deep, hugs the inside and defends it firmly.'),
+     6:style(4,5,2,2,2,'Brakes late on a wide line and commits early to passes.'),
+    14:style(2,4,4,4,5,'Picks passing chances carefully and guards the inside.'),
+    18:style(3,2,2,3,4,'Brakes early and holds a wide arc in clean air.'),
+    23:style(2,2,3,5,4,'Leaves room under braking and runs long on tires.'),
+    55:style(3,3,4,5,3,'Holds a tight line and stretches the stint.'),
+    10:style(4,4,3,2,3,'Looks for early openings and carries speed into bends.'),
+    43:style(5,4,2,1,3,'Attacks on a wide line and spends tire grip freely.'),
+    31:style(3,5,4,3,5,'Defends the inside and brakes at the last moment.'),
+    87:style(4,3,5,2,2,'Cuts a tight apex and moves quickly into open space.'),
+    30:style(5,4,3,2,5,'Challenges small gaps and fights to hold the inside.'),
+    41:style(4,2,4,2,1,'Moves out early to pass and leaves room in defense.'),
+    27:style(2,5,2,3,3,'Waits for a speed advantage and brakes deep on a wide line.'),
+     5:style(2,2,5,4,2,'Slows early to hold a tight line and preserve grip.'),
+    11:style(1,3,2,5,3,'Waits for a big opening and saves tires for long runs.'),
+    77:style(2,3,1,4,1,'Uses the widest arc and leaves space for a faster car.')
+  }
   const entries=teams.flatMap(([team,color,accent,...pair])=>[0,2].map(i=>({
     team,color,accent,number:String(pair[i]),name:pair[i+1]
   })))
@@ -49,5 +80,5 @@ const Roster=(()=>{
     }
     return field.slice(0,size(gridSize)-seats.length).concat(seats)
   }
-  return {home,entries,valid,grid,size,saved}
+  return {home,entries,valid,grid,size,saved,styles}
 })()

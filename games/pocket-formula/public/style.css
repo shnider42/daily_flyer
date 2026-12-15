@@ -230,7 +230,7 @@ li:before{content:' / ';color:#ffb564}
  #garage #gridTitle{grid-area:7/1;margin:0;align-self:center}
  #garage #gridSizes{grid-area:7/1;justify-self:end;width:calc(100% - 83px)}
  #garage #gridSizes button{font-size:13px;padding-inline:2px}
- #garage #apply{grid-area:7/2}
+ #garage #setupActions{grid-area:7/2}
  #pitPlan{width:min(590px,100%)}
  #lobby{width:min(560px,100%)}
  #lobby .or{margin:8px auto}
@@ -322,3 +322,11 @@ li:before{content:' / ';color:#ffb564}
  #garage #trackChoice button{font-size:12px}
  #garage #trackChoice small{font-size:10px}
 }
+
+#setupActions button{font-size:14px;padding-inline:5px}
+#styles header{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;background:#09131b;box-shadow:0 -30px #09131b;padding-bottom:5px}
+#styles header h2{margin:0}
+#styles header button{color:var(--lime)}
+#opponents>div{display:flex;gap:10px;padding:12px 0;border-top:1px solid #304151;font:14px/1.35 Arial;color:#c4d0dc}
+#opponents b{min-width:38px;font:italic 900 19px Arial}
+#opponents strong{display:block;margin-bottom:3px;color:white}

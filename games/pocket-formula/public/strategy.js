@@ -126,15 +126,16 @@ const Strategy = (() => {
     const wing = max(d.front, d.rear)
     const repair = wing >= .18 || d.body >= .44 || d.suspension.some(b => adjustable(b) && b >= .12)
     const urgent = wing >= .48 || d.body >= .83 || max(...d.tires) >= .69
-    const reserve = [.10,.04,.07,.12,.06,.08][c.id%6] ?? .08
+    const reserve = c.style ? .14-.11*c.style.care : [.10,.04,.07,.12,.06,.08][c.id%6] ?? .08
     const next = compounds[c.compound].rate * (2*lap - c.s % lap)/referenceDistance *
       (1 + 1.2*max(...d.suspension))
     if (!urgent && life(c) >= next + reserve) return null
     // Use a short soft run for the flag. On a longer race some drivers
     // prefer the pace of a medium stint, others run longer on hards.
     const distanceLeft = (laps * lap - c.s)/referenceDistance
+    const shortStint = c.style ? c.style.care < .5 : c.id % 2 === 1
     const box = distanceLeft <= 2.22 ? 'soft' :
-      distanceLeft <= 4.22 || (distanceLeft > 6.22 && c.id % 2 === 1) ? 'medium' : 'hard'
+      distanceLeft <= 4.22 || (distanceLeft > 6.22 && shortStint) ? 'medium' : 'hard'
     return {box, repair}
   }
 

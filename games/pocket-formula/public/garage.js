@@ -5,7 +5,7 @@ const Garage=(()=>{
   function options(){return {laps,track,level,gridSize,compounds:[tire],drivers:[driver]}}
   function modal(id=''){
     openSheet=id
-    for(const name of ['garage','lobby','pitPlan','steeringSetup'])$(name).hidden=id!==name
+    for(const name of ['garage','styles','lobby','pitPlan','steeringSetup'])$(name).hidden=id!==name
     $('overlay').hidden=!id
     menu.inert=!!id
     if(id)$(id).scrollTop=0
@@ -94,6 +94,18 @@ const Garage=(()=>{
     }
     $('venue').onclick=()=>{if(state==='grid'){sync();modal('garage')}}
     $('apply').onclick=()=>modal()
+    $('rivals').onclick=()=>{
+      $('opponents').replaceChildren(...cars.filter(c=>!c.human).map(c=>{
+        const row=document.createElement('div'),num=document.createElement('b')
+        const entry=document.createElement('div'),name=document.createElement('strong')
+        num.style.color=c.color;num.textContent='#'+c.number
+        name.textContent=c.name+' · '+c.team
+        entry.append(name,c.style.note);row.append(num,entry)
+        return row
+      }))
+      modal('styles')
+    }
+    $('toSetup').onclick=back
     $('pitBtn').onclick=selectPit
     $('repairs').onchange=estimate
     $('requestStop').onclick=()=>orderStop({box:change,repair:$('repairs').checked})
@@ -102,7 +114,8 @@ const Garage=(()=>{
     $('acknowledge').onclick=()=>{if(me.d.out)showMenu('retired')}
   }
   function back(){
-    if(openSheet==='lobby')Online.leave()
+    if(openSheet==='styles')modal('garage')
+    else if(openSheet==='lobby')Online.leave()
     else if(openSheet==='pitPlan')closePit()
     else modal()
   }

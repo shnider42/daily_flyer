@@ -34,3 +34,17 @@ test('stored driver follows team and number changes, or falls back to the custom
   assert.equal(R.saved('dfe','4'),null)
   assert.equal(R.saved('6','4'),7)
 })
+
+test('all AI styles are unique, tied to the driver and independent of seat or field size',()=>{
+  assert.equal(new Set(R.entries.map(c=>R.styles[c.number].note)).size,22)
+  const scores=R.entries.map(c=>{
+    const {attack,brake,apex,care,defend}=R.styles[c.number]
+    const values=[attack,brake,apex,care,defend]
+    assert.ok(values.every(n=>n>=0&&n<=1))
+    return values.join()
+  })
+  assert.equal(new Set(scores).size,22)
+  for(const count of [6,12,22])for(const grid of [R.grid([],count),R.grid([0,4],count)]){
+    for(const c of grid)if(c!==R.home)assert.ok(R.styles[c.number])
+  }
+})

@@ -100,7 +100,12 @@
   <select id="driver"></select>
   <h2>Starting tires</h2>
   <div id="tires" class="choices"></div><p id="tireNote"></p>
-  <button class="primary" id="apply">Done</button>
+  <div id="setupActions" class="sheetActions"><button id="rivals">Driver styles</button><button class="primary" id="apply">Done</button></div>
+ </section>
+ <section class="sheet" id="styles" role="dialog" aria-label="Driver styles" aria-modal="true" hidden>
+  <header><h2>Driver styles</h2><button id="toSetup">‹ Setup</button></header>
+  <p>Simulated driving styles for the AI on this grid. Human drivers have full control.</p>
+  <div id="opponents"></div>
  </section>
  <section class="sheet" id="pitPlan" role="dialog" aria-modal="true" aria-label="Pit strategy" hidden>
   <div class="legend" id="pitTitle">Pit strategy</div>
