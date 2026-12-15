@@ -47,58 +47,103 @@ const CarArt = (() => {
     const [fl=0,fr=0,l=0,r=0,rl=0,rr=0]=d.crush||[]
     const f=max(fl,fr),b=max(rl,rr)
     const lost=d.broken||0
-    return {f,b,l,r,dx:(fl-fr)*.63,dy:f*1.04+.34*min(fl,fr),
-      tx:(rl-rr)*.52,ty:b*.76+.21*min(rl,rr),
+    // Beyond a dent the crash boxes concertina into the bulkheads.
+    // Keep the leading edge, broken floor, wings and rain light together.
+    const fold=v=>min(1,max(0,(v-.14)/.58))
+    const front=fold(f),rear=fold(b)
+    return {f,b,l,r,dx:(fl-fr)*(.63+.12*front),dy:f*1.04+.34*min(fl,fr)+front*(.22-.12*min(fl,fr)),
+      tx:(rl-rr)*(.52+.09*rear),ty:b*.76+.21*min(rl,rr)+.2*rear,
+      twist:lost===31?(d.bodySide||1):0,
       lost,noNose:lost&1,noTail:lost&8,noFloor:lost&16}
   }
   const missingPod=(m,side)=>m.lost&(side<0?2:4)
 
+  // Two overhanging ridges with opposite folds. The dark underside,
+  // narrow bright lip and torn paint need to survive downsampling.
+  function pleats(g,paint,x,y,width,depth){
+    g.save()
+    g.translate(x,y)
+    g.scale(width,depth)
+    shape(g,edge,-.43,.06,-.21,.22,.11,0,.5,.18,.32,.36,.49,.62,.31,1,-.39,.94,-.51,.62)
+    for(let i=0;i<2;i++){
+      shape(g,'#59636d',-.48,.11,-.16,.27,.12,.06,.47,.19,.27,.43,-.08,.31,-.39,.52)
+      shape(g,paint,-.48,.11,-.16,.27,-.4,.5,-.55,.35)
+      shape(g,'#253039',-.16,.27,.12,.06,.06,.32,-.37,.51)
+      shape(g,'#bbc4c6',.12,.06,.47,.19,.26,.23,.07,.3)
+      line(g,'#e5e6d9',.048,-.49,.12,-.16,.27,.12,.06,.46,.18)
+      g.translate(0,.46)
+      g.scale(-.94,1)
+    }
+    g.restore()
+  }
+
   // The torn ends keep a little paint from the livery. Light exposed
   // honeycomb and black fracture edges read even at racing scale.
-  function frontBulkhead(g,c){
+  function frontBulkhead(g,c,d,m){
+    g.save()
+    g.scale(m.twist||d.frontSide||1,1)
     shape(g,edge,-.48,.36,-.49,-.47,-.36,-.71,-.42,-.96,-.19,-.89,
       -.11,-1.08,.09,-.92,.33,-1.04,.39,-.72,.54,-.32,.43,.38)
     shape(g,c.color,-.47,-.24,-.33,-.83,-.16,-.7,.1,-.84,.32,-.73,.47,-.23,.42,.3,-.4,.29)
-    shape(g,'#fffa',-.39,-.39,-.33,-.83,-.21,-.76,-.31,-.45)
-    shape(g,'#5f4936',-.36,-.91,-.18,-.84,-.1,-1.01,.08,-.87,.29,-.99,.32,-.77,
-      .12,-.81,-.09,-.72,-.31,-.8)
-    line(g,'#e2b476',.048,-.34,-.89,-.2,-.82,-.1,-.96,-.05,-.8,.09,-.85,.28,-.94,.27,-.79)
-    line(g,'#929ba0',.035,-.37,-.7,-.16,-.66,.07,-.76,.28,-.68,.39,-.74)
+    shape(g,edge,-.38,-.43,-.66,-.93,-.41,-.89,-.49,-1.15,-.18,-.98,
+      .02,-1.13,.07,-.93,.46,-1.03,.28,-.53)
+    shape(g,'#916540',-.49,-.95,-.21,-.99,-.03,-1.06,.08,-.87,.38,-.98,.2,-.7,-.34,-.7)
+    line(g,'#e2b476',.052,-.43,-.99,-.28,-.91,-.21,-.97,-.15,-.88,-.03,-1.04,.08,-.87,.32,-.95)
+    pleats(g,c.color,-.05,-.89,.87,.48)
+    shape(g,c.color,-.47,-.36,-.6,-.87,-.44,-.81,-.45,-1.07,-.26,-.88,-.44,-.66,-.32,-.57)
+    line(g,'#ffffffbd',.041,-.56,-.82,-.45,-.79,-.44,-1.04,-.31,-.87)
+    g.restore()
   }
-  function rearBulkhead(g,c,d){
+  function rearBulkhead(g,c,d,m){
     // A split roll hoop fairing, two exposed mounting lugs and the
     // orange loom that broke away from the detached power unit.
-    shape(g,edge,-.41,.12,.41,.12,.46,.65,.33,.57,.38,.93,.18,.78,.06,.94,
-      -.12,.76,-.31,.91,-.27,.69,-.43,.78)
-    shape(g,d.fire?'#393333':c.color,-.39,.18,.39,.18,.38,.55,.21,.43,.24,.64,
-      .05,.55,-.13,.65,-.09,.44,-.34,.58)
-    shape(g,'#fffb',-.39,.18,-.25,.18,-.24,.48,-.34,.58)
-    shape(g,edge,-.19,.34,.19,.34,.13,.51,-.13,.51)
-    line(g,'#7b8790',.061,-.33,.64,-.22,.57,-.14,.69,.06,.61,.21,.69,.33,.56)
+    const paint=d.fire?'#393333':c.color
+    g.save()
+    g.scale(m.twist||d.rearSide||1,1)
+    shape(g,edge,-.41,.12,.41,.21,.64,.64,.49,.61,.62,1.02,.27,.81,.06,.94,
+      -.12,.76,-.31,.91,-.27,.69,-.56,.82)
+    shape(g,paint,-.39,.18,.34,.23,.55,.56,.24,.43,.29,.64,.05,.55,-.13,.65,-.09,.44,-.45,.62)
+    shape(g,'#fffb',-.39,.18,-.21,.2,-.23,.41,-.45,.62)
+    shape(g,edge,-.22,.3,.19,.37,.13,.51,-.17,.48)
+    pleats(g,paint,.02,.42,.86,.43)
+    shape(g,paint,.26,.5,.49,.64,.55,.91,.36,.74,.24,.83,.37,.65)
+    line(g,'#dce6e1',.033,.29,.55,.47,.65,.55,.91)
     for(const side of [-1,1]){
-      disc(g,'#d2c9ad',side*.24,.72,.079)
-      disc(g,edge,side*.24,.72,.034)
+      disc(g,'#d2c9ad',side*.24,.73+side*.05,.079)
+      disc(g,edge,side*.24,.73+side*.05,.034)
     }
-    line(g,edge,.096,-.07,.59,-.17,.87,.07,.84,.18,1.06,.32,.99)
-    line(g,'#e58436',.05,-.07,.59,-.17,.87,.07,.84,.18,1.06,.32,.99)
+    line(g,edge,.11,-.09,.6,-.4,.75,-.3,1.04,.07,.84,.18,1.06,.32,.99)
+    line(g,'#e58436',.052,-.09,.6,-.4,.75,-.3,1.04,.07,.84,.18,1.06,.32,.99)
+    g.restore()
   }
-  function tornFlank(g,c,side){
+  function tornFlank(g,c,side,m){
     // Both pods separate independently. Keep the split lips staggered
     // so a stripped tub never has a perfectly mirrored silhouette.
     const lip=side<0?-.23:.18
+    if(m.twist){
+      // The folded sill is crushed inward on the struck side. A shard of
+      // the opposite side's livery fans out past the exposed carbon.
+      if(side===m.twist)g.transform(.84,-.24,.1,1,0,.05)
+      else {
+        shape(g,edge,.32,-.35,.69,-.58,.61,-.29,.79,-.04,.59,.6,.37,.45)
+        shape(g,c.color,.41,-.26,.64,-.5,.57,-.26,.72,-.04,.51,.19)
+        shape(g,c.accent||'#fff',.48,-.1,.7,-.07,.61,.08,.48,.03)
+      }
+    }
     shape(g,edge,.28,-.57,.51,-.53,.46,-.35,.59,-.17,.47,.06,.55,.17,.46,.31,
       .59,.61,.39,.47,.31,.78,.18,.42)
     shape(g,c.color,.32,-.52,.46,-.48,.42,-.31,.49,-.14,.4,.1,.49,.14,.41,.36,.32,.43)
     line(g,'#7f8b93',.044,.49,-.37,.45,-.25,.55,-.18,.42,.08,.51,.18,.41,.34,.52,.54)
-    shape(g,carbon,.42,lip-.14,.73,lip+.03,.59,lip+.06,.64,lip+.21,.43,lip+.16)
-    shape(g,'#b6bdbf',.48,lip-.07,.67,lip+.02,.57,lip+.06,.49,lip+.02)
+    shape(g,edge,.42,lip-.14,.77,lip-.08,.59,lip+.06,.7,lip+.23,.43,lip+.16)
+    shape(g,'#b6bdbf',.48,lip-.07,.69,lip-.04,.55,lip+.06,.49,lip+.02)
+    shape(g,'#52616a',.53,lip+.06,.66,lip+.2,.47,lip+.12)
     line(g,side<0?'#c17546':'#6eafb9',.053,.39,lip+.08,.59,lip+.17,.55,lip+.32,.71,lip+.39)
   }
 
   // Fractured composite shell around an exposed, corrugated crash box.
   function brokenNose(g,c,m){
     const x=m.dx,y=-2.58+m.dy
-    const kink=x*.31+(x<0?.085:-.085)*m.f
+    const kink=x*.24+(x<0?.19:-.19)*m.f
     const joint=-.75+(y+.75)*.58
     const width=.235+.085*m.f
     const end=m.noTail?.71:1.67
@@ -116,11 +161,19 @@ const CarArt = (() => {
     line(g,'#dde2dd',.043,kink-.29,joint,kink-.09,joint+.11,kink+.07,joint-.06,kink+.31,joint+.14)
     shape(g,carbon,x-width-.02,y-.03,x-.08,y+.04,x+.08,y-.11,x+width,y+.07,x+.19,y+.2,x-.23,y+.14)
     if(m.f>.36){
+      const s=x<0?-1:1
+      // A buckled crash box peels paint out either side of the crease.
+      const fold=joint-.21
+      pleats(g,c.color,kink,fold,.69+.25*m.f,.47)
+      shape(g,edge,kink-s*.23,fold+.13,kink-s*.61,fold-.16,kink-s*.52,fold+.11,
+        kink-s*.66,fold+.17,kink-s*.31,fold+.53)
+      shape(g,c.color,kink-s*.29,fold+.19,kink-s*.54,fold-.06,kink-s*.46,fold+.15,
+        kink-s*.57,fold+.19,kink-s*.34,fold+.43)
+      line(g,'#e5e6d9',.044,kink-s*.52,fold-.02,kink-s*.43,fold+.15,kink-s*.56,fold+.2)
       for(let j=0;j<4;j++){
         const u=x-.2+j*.108
         line(g,'#c4985f',.049,u,y+.12,u+.05,y+.02,u+.105,y+.11)
       }
-      const s=x<0?-1:1
       shape(g,edge,kink+s*.19,joint-.07,x+s*.24,y+.06,x+s*.46,y-.18,x+s*.34,y+.15,kink+s*.37,joint+.2)
       shape(g,c.color,kink+s*.28,joint+.03,x+s*.43,y-.12,x+s*.31,y+.18)
       line(g,'#a4a9aa',.036,x-.16,y+.05,x-.23,y-.11,x-.32,y-.05)
@@ -246,7 +299,7 @@ const CarArt = (() => {
   }
   function body(g,c,d,m) {
     const paint = c.color, accent = c.accent || trim[c.id] || '#fff'
-    if(m.noNose)frontBulkhead(g,c)
+    if(m.noNose)frontBulkhead(g,c,d,m)
     else if(m.f>.14)brokenNose(g,c,m)
     else nose(g,paint,accent,d,m)
     // Mirror stalks, inlets, undercuts and paint on each sidepod.
@@ -255,7 +308,7 @@ const CarArt = (() => {
       g.save()
       g.scale(side,1)
       if(missingPod(m,side)){
-        tornFlank(g,c,side)
+        tornFlank(g,c,side,m)
         g.restore()
         continue
       }
@@ -304,7 +357,7 @@ const CarArt = (() => {
     }
   }
   function engine(g,c,d,m) {
-    if(m.noTail)return rearBulkhead(g,c,d)
+    if(m.noTail)return rearBulkhead(g,c,d,m)
     const paint=c.color
     g.save()
     g.transform(1,0,m.tx*.54,1-m.ty*.43,-m.tx*.19,m.ty*.15)
@@ -332,13 +385,10 @@ const CarArt = (() => {
     if(m.b>.15){
       const hit=1.62-.57*m.b
       shape(g,edge,-.32,hit-.16,.02,hit-.01,.28,hit-.24,.39,hit+.16,.18,2.06,-.24,1.89,-.41,hit+.29)
-      for(let i=0;i<3;i++){
-        const rib=hit+i*.17
-        line(g,'#a3a4aa',.065,-.21,rib+.09,-.03,rib-.07,.23,rib+.04)
-      }
+      pleats(g,paint,-.02,hit-.12,.82+.2*m.b,.58+.25*m.b)
       line(g,'#d07b3b',.056,-.33,hit-.07,-.16,hit+.21,-.27,hit+.5,.12,1.91)
-      shape(g,paint,.14,hit-.09,.42,hit-.37,.29,hit-.03,.45,hit+.12,.22,hit+.39)
-      line(g,'#ede1c4',.047,.14,hit-.09,.41,hit-.36,.29,hit-.03)
+      shape(g,paint,.14,hit-.09,.52,hit-.37,.29,hit-.03,.56,hit+.12,.22,hit+.39)
+      line(g,'#ede1c4',.047,.14,hit-.09,.51,hit-.36,.29,hit-.03)
     }
     if(d.fire){
       shape(g,'#1b191a',-.37,.56,.03,.77,.38,.46,.31,1.19,.15,1.95,-.17,1.9,-.35,1.01)
@@ -349,9 +399,13 @@ const CarArt = (() => {
   function occupant(c){
     return c.walk?'empty':c.helmetThrown?'hood':'helmet'
   }
-  function cockpit(g,c) {
+  function cockpit(g,c,d,m) {
     const paint=c.color,seat=occupant(c)
     // The carbon tub and halo stay with the car when its driver leaves.
+    if(m.twist){
+      g.save()
+      g.rotate(-.26*m.twist)
+    }
     disc(g,carbon,0,-.12,.48)
     disc(g,edge,0,-.1,.4)
     if(seat==='empty'){
@@ -371,8 +425,18 @@ const CarArt = (() => {
     }
     line(g,edge,.11,-.38,-.03,-.4,-.28,-.27,-.47,0,-.56,.27,-.47,.4,-.28,.38,-.03)
     line(g,paint,.06,-.38,-.03,-.4,-.28,-.27,-.47,0,-.56,.27,-.47,.4,-.28,.38,-.03)
-    rect(g,edge,-.055,-.81,.11,.29)
-    rect(g,'#f2f3ef',-.04,-.79,.034,.23)
+    if(m.twist){
+      // Cockpit remains recognisable inside the torn shroud. The seat
+      // and halo cant together, whichever occupant is currently cached.
+      g.scale(m.twist,1)
+      shape(g,edge,-.07,-.54,.04,-.75,.31,-.79,.16,-.65,.05,-.52)
+      line(g,'#f2f3ef',.04,0,-.56,.07,-.71,.26,-.74)
+      line(g,'#a7b5bb',.046,.29,-.39,.37,-.28,.36,-.18)
+      g.restore()
+    }else{
+      rect(g,edge,-.055,-.81,.11,.29)
+      rect(g,'#f2f3ef',-.04,-.79,.034,.23)
+    }
   }
 
   // One packed sheet per car. Each surface moves independently as the
@@ -518,8 +582,12 @@ const CarArt = (() => {
   function paintCar(g,c,d,time,view,raised,x,y,atlas){
     const band=compounds[c.compound]||compounds.medium
     const m=atlas?.m||deformation(d)
-    const bend=i=>max(d.suspension?.[i]||0,.57*(d.crush?.[i<2?i:i+2]||0))
-    const setback=i=>(i<2?.4:-.4)*bend(i)
+    const bend=i=>{
+      const depth=d.crush?.[i<2?i:i+2]||0
+      return max(d.suspension?.[i]||0,.57*depth+.26*max(0,depth-.14))
+    }
+    const setback=(i,bend)=>(i<2?1:-1)*(.4*bend+.35*max(0,bend-.14))
+    const hub=bend=>1-.13*bend-.13*max(0,bend-.14)
     function panel(part,height,slope=0,offset=0){
       // Plane z = height + slope * localY, e.g. the tapered engine cover.
       g.save()
@@ -574,7 +642,8 @@ const CarArt = (() => {
       if(d.rear<1)rect(g,'#05090c52',m.tx-span(true,d.rearSide===-1?d.rear:0),2.06-m.ty,1.12+span(true,d.rear),.58)
       g.restore()
       for(let i=0;i<4;i++)if(d.tires[i]<1){
-        rect(g,'#0008',(i%2?1:-1)*(1-.13*bend(i))-.33+sx*.32,(i<2?-1.56:1.51)-.38+sy*.32+setback(i),.67,.86)
+        const angle=bend(i)
+        rect(g,'#0008',(i%2?1:-1)*hub(angle)-.33+sx*.32,(i<2?-1.56:1.51)-.38+sy*.32+setback(i,angle),.67,.86)
       }
     }
     floor(g,m)
@@ -598,40 +667,48 @@ const CarArt = (() => {
         // hubs would float a full metre beyond the shortened chassis.
         g.translate(x*.21,y*.21)
         g.scale(side,back?-1:1)
-        const end=[-.88,-1.11,-.72,-.86][i]
-        line(g,edge,.099,.31,-.38,.66,end+.16,.81,end)
-        line(g,'#aeb4b9',.04,.36,-.42,.68,end+.13,.81,end)
+        const end=[-.88,-1.09,-.72,-.86][i]
+        line(g,edge,.099,.31,-.38,.66,end+.16,.75,end)
+        line(g,'#aeb4b9',.04,.36,-.42,.68,end+.13,.75,end)
         if(i===0||i===3)line(g,'#ab6337',.045,.33,-.61,.47,end,.71,end-.05,.64,end+.14)
         g.restore()
         return
       }
       g.translate(x*.24,axle+y*.24)
       g.scale(side,1)
+      const damage=bend(i),shift=setback(i,damage)
       if(wear>=1){
-        g.translate(0,setback(i))
+        g.translate(0,shift)
         line(g,edge,.105,.23,-.27,.64,-.06,.72,.23)
         line(g,'#bab6a9',.045,.31,.29,.68,.1)
         disc(g,'#322e2e',.68,.1,.15)
         disc(g,'#ff8044',.68,.1,.079)
-        if(bend(i)>.25){
+        if(damage>.25){
           line(g,'#aea699',.079,.29,.24,.58,.39,.83,.3,1.01,.47)
           line(g,'#994b28',.051,.59,-.14,.73,-.27,.91,-.13,.83,.18)
         }
       } else {
-        const damage=bend(i),hub=1-.13*damage,shift=setback(i)
-        line(g,edge,.10,.19,-.36,hub-.14,shift,.24,.4)
-        line(g,'#65717b',.036,.24,-.34,hub-.2,shift-.02)
-        line(g,carbon,.13,.2,0,.52,-.22*damage,hub-.12,shift)
-        if(damage>.12)line(g,'#e3c4a1',.068,.29,.06,.52,-.22*damage,hub-.19,shift)
-        const turn=(back?0:(c.steer||0)*.32)+side*damage*(1.03+.08*sin(time*min(c.v||0,18)))
+        const arm=hub(damage)
+        line(g,edge,.10,.19,-.36,arm-.14,shift,.24,.4)
+        line(g,'#65717b',.036,.24,-.34,arm-.2,shift-.02)
+        const kink=damage>.14?(back?1:-1)*damage*.26:-.22*damage
+        line(g,carbon,.13,.2,0,.52,kink,arm-.12,shift)
+        if(damage>.12)line(g,'#e3c4a1',.068,.29,.06,.52,kink,arm-.19,shift)
+        if(damage>.39){
+          // Buckled upper arm and exposed link, doubled back under the tire.
+          line(g,edge,.117,.25,shift*.46,.61,kink,.8,kink*.4,arm,shift)
+          line(g,'#bac2c1',.048,.25,shift*.46,.61,kink,.8,kink*.4,arm,shift)
+        }
+        const toe=1.03*damage+.5*max(0,damage-.14)
+        const turn=(back?0:(c.steer||0)*.32)+side*(toe+.08*damage*sin(time*min(c.v||0,18)))
         g.scale(side,1)
         if(raised&&wear<.75){
           const radius=back?.375:.335,offset=radius-.24
-          g.translate(side*hub+x*offset,shift+y*offset)
+          g.translate(side*arm+x*offset,shift+y*offset)
           g.rotate(turn)
           slick(g,x*cos(turn)+y*sin(turn),y*cos(turn)-x*sin(turn),back,radius,band,wear)
         }else{
-          g.translate(side*hub,shift)
+          g.translate(side*arm,shift)
           g.rotate(turn)
           tire(g,wear,c.v>0?time*min(36,c.v*2):0,back,band)
         }
@@ -649,9 +726,19 @@ const CarArt = (() => {
         else face(m.dx+.17*side,-2.58+m.dy,.39*side,-.67,.23+.066*m.dy,.36,carbon)
         face(outer,-.32,outer,.55,.38,.44,edge)
         face(outer,.55,.35*side,end,.44,.5,carbon)
+        if(missingPod(m,side)){
+          face(outer,-.32,side*.59,.07,.29,.18,'#39434d')
+          face(side*.59,.07,outer,.51,.18,.35,'#212a32')
+          face(outer,.23,side*.51,.49,.33,.09,c.color)
+        }
       }
       face(-.35,end,.35,end,.5,.5,carbon)
-      if(m.noNose)face(-.31,-.94,.31,-.94,.28,.28,edge)
+      if(m.noNose){
+        face(-.31,-.94,.31,-.94,.28,.28,edge)
+        face(-.31,-.94,-.13,-1.04,.26,.1,'#4b565f')
+        face(-.13,-1.04,.07,-.98,.1,.32,'#232b32')
+        face(.07,-.98,.29,-.94,.32,.13,'#93673d')
+      }
       if(m.noTail){
         for(let i=-2;i<=2;i++){
           const u=i*.13
@@ -659,13 +746,18 @@ const CarArt = (() => {
         }
       }
     }
-    panel(chassis,.4,.066)
+    // Tilt the sheared end up toward the halo. Otherwise a low chase
+    // camera hides the exposed honeycomb directly behind the helmet.
+    panel(chassis,m.twist?.34:.4,m.noNose?-.12:.066)
+    const reverseCover=m.noTail&&y>0
+    const coverHeight=m.twist?.43:.69
+    if(reverseCover)panel(cover,coverHeight,-.151)
     if(raised){
       disc(g,edge,x*.4,-.12+y*.4,.47)
       face(-.42,-.12,.42,-.12,.59,.59,carbon)
     }
-    panel(driver,.745)
-    panel(cover,.69,-.151)
+    panel(driver,m.twist?.56:.745)
+    if(!reverseCover)panel(cover,coverHeight,-.151)
     if(nearSide>=0){wheel(nearSide);wheel(nearSide+2)}
     if(y>0)splitter()
     if(y<=0)spoiler()

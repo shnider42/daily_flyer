@@ -6,6 +6,9 @@ const Flags=(()=>{
   const {abs,min,max,round,sqrt}=Math
   const green={level:0}
   const range=level=>level===2?330:level===1?240:0
+  // A retired driver's body still occupies its own stretch of road.
+  // Its location may change again while the car stays at the first stop.
+  const exposed=w=>w&&!w.safe
   function classify(c,now){
     if(c.finished||c.pit||abs(c.t)>12.6){
       c.slowSince=c.holdUntil=undefined
@@ -40,7 +43,7 @@ const Flags=(()=>{
     // Only scan the field for active incidents, never once per AI car
     // on a clear circuit. All drivers use the same pre-movement distances.
     for(const b of cars){
-      const onTrack=b.walk&&!b.walk.safe&&!b.walk.hit
+      const onTrack=exposed(b.walk)
       if(!b.hazard&&!onTrack)continue
       for(const c of cars){
         if(c===b||c.human||c.pit||c.finished||c.d.out)continue
@@ -70,7 +73,7 @@ const Flags=(()=>{
     let nearest=null,distance=Infinity,level=0
     for(const b of cars){
       if(b.id===c.id)continue
-      if(b.walk&&!b.walk.safe&&!b.walk.hit){
+      if(exposed(b.walk)){
         const d=gap(c,b.walk,lap,2)
         if(d<distance){nearest=b;distance=d;level=2}
       }

@@ -97,6 +97,27 @@ test('AI reduces speed progressively, never speeds up a slow corner and accelera
   assert.equal(driver.v,65)
 })
 
+test('double yellows follow a fallen driver on later laps independently of their car',()=>{
+  const driver=car(0,lap*2-43),other=car(1,700)
+  const cars=[driver,other]
+  other.d.out='Driver hit'
+  other.walk={s:7,t:-3,hit:true,safe:false,fall:1.4}
+  for(const [now,s] of [[100,7],[101,15],[500,15]]){
+    other.walk.s=s
+    Flags.step(cars,now,lap)
+    assert.equal(driver.doubleGap,43+s)
+    assert.deepEqual(Flags.local(driver,cars,now,lap),{level:2,distance:43+s,id:other.id})
+  }
+  driver.s+=80
+  Flags.step(cars,501,lap)
+  assert.equal(driver.doubleGap,Infinity)
+  assert.deepEqual(Flags.local(driver,cars,501,lap),{level:0})
+  driver.s=lap*2+670
+  Flags.step(cars,530,lap)
+  assert.equal(driver.doubleGap,30)
+  assert.equal(Flags.local(driver,cars,530,lap).distance,30)
+})
+
 test('both drivers receive the same incident via simulation snapshots and only approaching traffic sees yellow',()=>{
   const source=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race'].map(name=>
     readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')).join('\n')

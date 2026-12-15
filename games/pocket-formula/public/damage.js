@@ -57,7 +57,7 @@ const Damage = (() => {
     const {crushCap} = modes[d.level]
     const i = (zone === 'front' ? 0 : zone === 'side' ? 2 : 4) + (side > 0 ? 1 : 0)
     const x = (s - .32) / (1 - .32)
-    const depth = crushCap * x * (.42 + .58*x)
+    const depth = crushCap * x * (d.level==='basic' ? .42+.58*x : 1+.38*(1-x))
     const old = d.crush[i]
     d.crush[i] = Math.min(crushCap, old + depth)
     if (old < .42 && d.crush[i] >= .42) emit('panel')
@@ -65,7 +65,7 @@ const Damage = (() => {
     // Keep the opposite sidepod intact on a one-sided strike.
     if (zone !== 'side' && s > .62) {
       const opposite = i ^ 1
-      const spread = depth * (s-.62) * 1.35
+      const spread = depth * (s-.62) * (d.level==='basic'?1.35:2.15)
       d.crush[opposite] = Math.min(crushCap, d.crush[opposite] + spread)
     }
   }
@@ -74,13 +74,29 @@ const Damage = (() => {
   // into the obstacle, in m/s. An already buckled impact zone absorbs less
   // energy on the next strike. These thresholds are arcade tuning.
   // Bits correspond to the nose, left/right pods, rear assembly and floor.
-  function impact(c,zone,side,severity,speed=0) {
+  function impact(c,zone,side,severity,speed=0,frontal=0) {
     const d=c.d
     const prior=d.out
     const area=(zone==='front'?0:zone==='rear'?4:2)+(side>0?1:0)
     const energy=speed*speed*(1+.28*d.crush[area])
     damagePanels(c,zone,side,severity)
-    if(d.level!=='hardcore'||speed<=0||energy<30**2)return
+    if(speed<=0||d.level==='basic')return
+    // Load spreads from the bulkhead to the floor and both sides. Use
+    // the intercepted width to distinguish a direct hit from a wheel clip.
+    if(zone==='front'&&frontal>0&&speed>15){
+      const load=clip((speed-15)/35)*(d.level==='medium'?.7:1)
+      const i=side>0?1:0
+      d.crush[i^1]=Math.max(d.crush[i^1],load*frontal)
+      d.crush[2+i]=Math.max(d.crush[2+i],load*.95)
+      d.crush[3-i]=Math.max(d.crush[3-i],load*frontal*.87)
+      d.suspension[i^1]=Math.max(d.suspension[i^1],load*frontal*.76)
+      d.body=Math.max(d.body,load)
+      d.floor=Math.max(d.floor,load*.78)
+    }
+    // Medium normally stays driveable. A very high-energy head-on can
+    // now separate the front assembly, while Hardcore can shed everything.
+    const extreme=d.level==='medium'&&zone==='front'&&frontal>=.35&&speed>=72
+    if(!extreme&&(d.level!=='hardcore'||energy<30**2))return
     const pod=side<0?2:4
     const end=zone==='rear'?8:zone==='front'?1:0
     let mask=end||pod
@@ -88,6 +104,7 @@ const Damage = (() => {
     if(energy>=48**2)mask|=16|(end?0:1)
     if(energy>=57**2)mask|=6
     if(energy>=68**2)mask=31
+    if(extreme)mask=1|16|pod
     const lost=mask&~d.broken
     if(!lost)return
     d.broken|=lost

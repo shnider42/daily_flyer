@@ -53,21 +53,55 @@ const Foot=(()=>{
     }
     return blocked?'blocked':null
   }
-  // A single, capped impulse. Use the car's travel vector rather than
-  // its nose, which can point backwards during a spin or a wreck slide.
-  function strike(w,body){
-    const p=point(w.s,w.t),q=body.p
+  const smooth=t=>{const u=clamp(t,0,1);return u*u*(3-2*u)}
+  // Retirement happens once. Each new contact supplies a bounded impulse,
+  // retaining the pose and some momentum if the driver is still tumbling.
+  function strike(w,body,nx=0,ny=0){
+    const p=point(w.s,w.t),q=body.p,old=w.motion
     const vx=contactSpeed(body,1,0),vy=contactSpeed(body,0,1)
     const speed=hypot(vx,vy)
     const offset=((p.y-q.y)*vx-(p.x-q.x)*vy)/max(.1,speed)
     const glance=clamp(offset/1.65,-1,1)
-    const strength=.15+.85*min(1,speed/72)
-    const heading=atan2(vy,vx)+.52*glance
-    w.hit=true
+    const again=w.hit
+    const along=old?old.pace*cos(old.heading):0,across=old?old.pace*sin(old.heading):0
+    const closing=max(0,(vx-along)*nx+(vy-across)*ny)
+    const impulse=again?min(82,.28*speed+.8*closing):speed
+    const strength=again?.08+.92*min(1,impulse/72):.15+.85*min(1,speed/72)
+    let heading=atan2(vy,vx)+.52*glance
+    let pace=.55+7*strength,rise=.12+3.55*strength
+    if(again){
+      w.rehits=(w.rehits||0)+1
+      const x=.38*along+.76*pace*cos(heading)+2.3*strength*nx
+      const y=.38*across+.76*pace*sin(heading)+2.3*strength*ny
+      heading=atan2(y,x);pace=min(9,hypot(x,y))
+      rise=min(3.2,max(0,old?.rise||0)*.4+2.85*strength)
+    }else{
+      w.hit=true
+      w.tip=w.twist=w.rehits=0
+      w.tipDuration=w.tipTime=.36+.21*strength
+      w.touching=new Map()
+    }
+    w.touching.set(body.c,null)
     w.speed=w.jump=w.fall=0
     w.roll=sideOf(offset)*strength
-    w.motion={heading,pace:.55+7*strength,rise:.12+3.55*strength,
-      align:angle(heading-p.a-w.yaw),spin:w.roll*(1.3+2.6*abs(glance))}
+    const spin=w.roll*(1.3+2.6*abs(glance))
+    w.motion={heading,pace,rise,from:w.twist||0,
+      align:angle(heading-p.a-w.yaw)*(again?.38:1),
+      spin:again?spin*1.8+(old?.spin||0)*.3:spin}
+    // A small bump is felt from the cockpit without invoking car damage.
+    body.c.impact=max(body.c.impact||0,.065+.045*strength)
+  }
+  // The same pose drives the footprint and renderer. A second strike can
+  // roll the driver over but never replays the upright part of the fall.
+  function pose(w,m,dt){
+    const time=w.fall,power=abs(w.roll),side=sideOf(w.roll)
+    if(w.tipTime>0){
+      w.tipTime=max(0,w.tipTime-dt)
+      w.tip=smooth(1-w.tipTime/w.tipDuration)
+    }
+    const loose=smooth(time/.17)*(1-smooth(time/1.4))*power
+    const twist=w.rehits?side*power*(power>.55?3.7:1.25):side*(power>.61?PI-.12:.23)
+    w.twist=angle(m.from+twist*smooth((time-.06)/.8)+side*.68*loose*sin(10*time))
   }
   // Only the simulation needs these velocities. Both renderers use the
   // position, fall time and signed strength, even with a stopped race clock.
@@ -75,6 +109,7 @@ const Foot=(()=>{
     const m=w.motion
     if(!m)return
     w.fall=min(1.4,w.fall+dt)
+    pose(w,m,dt)
     const a=point(w.s).a,dir=m.heading-a
     w.s+=cos(dir)*m.pace*dt/max(.55,1-at(w.s).k*w.t)
     w.t+=sin(dir)*m.pace*dt
@@ -109,6 +144,82 @@ const Foot=(()=>{
       w.z=0
       delete w.motion
     }
+  }
+  // A prone driver has a long axis from boots to helmet. Test it against
+  // actual vehicle hulls, including detached ends, using world coordinates
+  // so a car on another lap is still solid. Keep the contact latched until
+  // the pair have parted. A different car can strike on the very next tick.
+  function onGround(w,dt,cars){
+    w.touching??=new Map()
+    w.tip??=1
+    const shape={length:.32+.63*w.tip,width:.37,offset:0}
+    const person=footprint(w,shape),near=[]
+    for(const c of cars){
+      if(!c.finished&&abs(roadGap(c,w))<24){
+        const b=footprint(c)
+        if(hypot(person.p.x-b.p.x,person.p.y-b.p.y)<9){
+          near.push(b)
+          continue
+        }
+      }
+      w.touching.delete(c)
+    }
+    let event
+    for(let pass=0;pass<6;pass++){
+      let moved=false
+      for(const b of near){
+        const dx=person.p.x-b.p.x-b.h.offset*b.x,dy=person.p.y-b.p.y-b.h.offset*b.y
+        const {depth,nx,ny}=overlap(b,person,dx,dy)
+        if(!pass&&depth<-.85)w.touching.delete(b.c)
+        if(depth<=0)continue
+        const speed=contactSpeed(b,nx,ny)
+        if(!w.touching.has(b.c)&&!still(b.c)&&speed>=-.1){
+          strike(w,b,nx,ny)
+          event='rehit'
+        }
+
+        // Choose a side once per approach. A guardrail can leave too
+        // little room beyond that side of the car, so slide toward the
+        // other end of the wing instead of getting dragged down the wall.
+        const car=b.c,fwd=dx*b.x+dy*b.y,lateral=dy*b.x-dx*b.y
+        const margin=shape.length*abs(sin(w.yaw))+shape.width*abs(cos(w.yaw))
+        const side=sideOf(lateral)
+        const out=side*sideOf(cos(car.yaw))
+        const blocked=wall(w.s,out)-out*car.t<b.h.width+2*margin+.25
+        let escape=w.touching.get(car)??side
+        if(blocked)escape=-side
+        else if(!w.touching.get(car)&&near.some(other=>{
+          if(other===b)return false
+          const x=other.p.x-b.p.x,y=other.p.y-b.p.y
+          const gap=(y*b.x-x*b.y)*side
+          return gap>1&&gap<4.9&&abs(x*b.x+y*b.y-fwd)<6
+        }))escape=-side
+        w.touching.set(car,escape)
+        const slide=pass||still(car)?0:escape*min(.7*(depth+.02),dt*(1.5+.46*min(car.v,72)))
+        let x=nx*(depth+.009),y=ny*(depth+.009)
+        if(escape!==side&&abs(fwd)>b.h.length-.85){
+          // The nearest separating axis can point straight through
+          // the rail. Separate on the nose or tail instead.
+          const extent=shape.length*abs(person.x*b.x+person.y*b.y)+
+            shape.width*abs(person.x*b.y-person.y*b.x)
+          const push=sideOf(fwd)*(b.h.length+extent-abs(fwd)+.012)
+          x=b.x*push;y=b.y*push
+        }
+        moveFootprint(person,x-b.y*slide,y+b.x*slide,margin)
+        moved=true
+        const m=w.motion
+        if(m&&still(b.c)){
+          // Deflect off a parked car or a wreck, without adding energy.
+          const x=cos(m.heading),y=sin(m.heading),toward=x*nx+y*ny
+          if(toward<0){
+            m.heading=atan2(y-1.26*toward*ny,x-1.26*toward*nx)
+            m.pace*=.66
+          }
+        }
+      }
+      if(!moved)break
+    }
+    return event
   }
   function exit(c,cars){
     // Step out beside the cockpit on the nearer side. If it is pinned to a
@@ -167,7 +278,10 @@ const Foot=(()=>{
     if(action==='exit'&&canExit(c))return exit(c,cars)
     const w=c.walk
     if(!w)return
-    if(w.hit)return tumble(w,dt)
+    if(w.hit){
+      tumble(w,dt)
+      return onGround(w,dt,cars)
+    }
     if(action==='enter'&&canEnter(c)){
       c.walk=null
       return 'enter'
@@ -191,6 +305,7 @@ const Foot=(()=>{
       const result=contact(w.s,w.t,cars)
       if(result&&result!=='blocked'){
         strike(w,result)
+        onGround(w,dt,cars)
         return 'hit'
       }
       if(result==='blocked'&&!w.jump){

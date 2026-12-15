@@ -97,11 +97,13 @@ const DriverArt=(()=>{
   function fallPose(w){
     const time=w.fall??1.4,side=w.roll<0?-1:1,power=abs(w.roll||.15)
     const smooth=x=>{const u=min(1,max(0,x));return u*u*(3-2*u)}
-    const tip=smooth(time/(.36+.21*power))
-    const settle=smooth((time-.06)/.8)
-    const loose=smooth(time/.17)*(1-smooth(time/1.4))*power
-    const pitch=tip*PI/2+.13*loose*sin(13*time)
-    const roll=side*((power>.61?PI-.12:.23)*settle+.68*loose*sin(10*time))
+    // The first fall sets the posture. Only the brief limb recoil starts
+    // over when another car strikes, even in the middle of a roll.
+    const again=w.rehits>0
+    const tip=w.tip??(again?1:smooth(time/(.36+.21*power)))
+    const loose=power*smooth(time/(again?.075:.17))*(1-smooth(time/(again?.9:1.4)))
+    const pitch=tip*PI/2+loose*(again?-.18*cos(12*time):.13*sin(13*time))
+    const roll=w.twist??side*((power>.61?PI-.12:.23)*smooth((time-.06)/.8)+.68*loose*sin(10*time))
     return {time,side,tip,loose,cp:cos(pitch),sp:sin(pitch),cr:cos(roll),sr:sin(roll)}
   }
 
@@ -133,7 +135,7 @@ const DriverArt=(()=>{
         const front=forward*cr-right*sr
         right=right*cr+forward*sr
         forward=(up-hip)*sp+front*cp
-        up=max(.105,.19+(up-.19)*cp-front*sp)
+        up=max(.105-air,.19+(hip-.19)*max(0,cp)+(up-hip)*cp-front*sp)
       }
       const z=up+air
       const dx=right*co+forward*si
@@ -163,7 +165,9 @@ const DriverArt=(()=>{
         // The trailing knee folds later than the leading knee. Keep both
         // segments at their walking length as the boots swing free.
         const {time,tip,loose}=pose,lead=side*pose.side
-        const split=tip*(.23+.12*lead)+.37*loose*sin(11*time+lead)
+        // Resting limbs follow the body's orientation. Impact direction
+        // only changes their motion, so a second hit cannot swap the legs.
+        const split=tip*(.23+.12*side*pose.cr)+.37*loose*sin(11*time+lead)
         const kick=.14+.53*loose*sin(13*time+lead)
         const fold=kick-.32-.59*loose*(1+sin(12*time-.5+lead))
         const r=.124+.42*sin(split),f=.42*sin(kick)*cos(split)
@@ -199,8 +203,8 @@ const DriverArt=(()=>{
       let hand=joint(side*(.25+.385*tuck),lean+.08+.205*drive+.14*run,hip-.022+.32*run+.202*drive+.29*tuck)
       if(pose){
         const {time,tip,loose}=pose,lead=side*pose.side
-        const reach=.18+tip*(.88+.32*lead)+.84*loose*sin(12*time+lead)
-        const bend=reach+.42*lead*tip+.7*loose*sin(14*time-1+lead)
+        const reach=.18+tip*(.88+.32*side*pose.cr)+.84*loose*sin(12*time+lead)
+        const bend=reach+.42*side*pose.cr*tip+.7*loose*sin(14*time-1+lead)
         const r=.236+.31*sin(reach),h=hip+.51-.31*cos(reach)
         elbow=joint(side*r,lean-.04,h)
         hand=joint(side*(r+.28*sin(bend)),lean+.054,h-.28*cos(bend))

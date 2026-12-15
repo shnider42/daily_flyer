@@ -260,7 +260,7 @@ function drawMap(){
   }
   for(const c of cars){
     if(c.finished&&c!==me)continue
-    if(c.walk&&!c.walk.safe&&!c.walk.hit){
+    if(c.walk&&!c.walk.safe){
       const w=at(c.walk.s)
       mini.fillStyle='#ffda35';mini.fillRect(w.x-85*scale,w.y-85*scale,170*scale,170*scale)
     }

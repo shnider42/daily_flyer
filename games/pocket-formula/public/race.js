@@ -80,11 +80,11 @@ function fittings(d){
   for(let i=0;i<4;i++)if(d.tires[i]<1)bits|=1<<i
   return bits
 }
-function hit(c,zone,side,severity,speed,wall=0){
+function hit(c,zone,side,severity,speed,wall=0,frontal=0){
   const d=c.d,before=d.broken,retired=!!d.out
   const attached=speed>=26?fittings(d):0
   const first=d.events.length
-  Damage.impact(c,zone,side,severity,speed)
+  Damage.impact(c,zone,side,severity,speed,frontal)
   const mask=d.broken&~before
   if(mask){
     // Keep a compact, immutable launch pose per fracture. At most five
@@ -209,7 +209,7 @@ function wallContact(c,side,limit){
 // can change direction far more quickly than a car can change lanes.
 function crossing(c,w,scale,now){
   const gap=roadGap(w,c)*scale
-  if(w.safe||w.hit||gap< -4||gap>30+2*c.v){
+  if(w.safe||gap< -4||gap>30+2*c.v){
     c.sight?.delete(w)
     return
   }
@@ -218,6 +218,14 @@ function crossing(c,w,scale,now){
   c.sight??=new WeakMap()
   if(!c.sight.has(w))c.sight.set(w,now+.17+.09*(1-c.style.brake))
   if(now<c.sight.get(w))return
+  // A fallen driver's yaw is their pose, not a direction of travel.
+  // Leave more space for a sideways body. Re-evaluate on every tick so
+  // the field reacts if another car displaces them again.
+  if(w.hit){
+    if(gap>14+1.55*c.v)return
+    const room=2.7+.52*abs(sin(w.yaw))
+    return {gap,across:0,left:w.t-room,right:w.t+room}
+  }
   const across=w.speed*sin(w.yaw),closing=max(5,c.v-w.speed*cos(w.yaw))
   // Allow traffic to settle around the parked car before turning again
   // for a stationary person farther ahead. A crossing needs more notice.
@@ -242,7 +250,16 @@ function traffic(c,p,grip,hill){
     sqrt(max(.62,grip*min(1,hill.load)))*(1-.038*save)
   const brakingRate=min(15.5,18*hill.load-hill.gravity)
   const horizon=25+c.v*2,scale=clamp(1-c.t*p.k,.55,1.45)
-  let target=Flags.pace(c,pace),lo=-6.7,hi=6.7,oppositeFree=true,pass=false
+  let target=Flags.pace(c,pace),lo=-6.7,hi=6.7,oppositeFree=true,pass=false,headway=8.8
+  // A car and a fallen driver can occupy both normal lines. Make the
+  // shoulders available for avoiding them, respecting Indy's outer wall.
+  if(c.doubleGap<125&&cars.some(b=>b.walk?.hit)){
+    lo=-8.15
+    hi=min(8.15,barrier(c.s,1)-1.7)
+    // Diving inside around a fallen driver compresses the gap to the
+    // car ahead on a tight bend. Start leaving extra room before the apex.
+    headway+=clamp((at(c.s+15).k*c.t-.08)*30,0,7)
+  }
   const line=c.lane*3.25,merge=1.25-.22*risk
   let avoid=false,pressure=0,detour=null,walkers=false,canRoll=true
   for(const b of cars){
@@ -277,7 +294,9 @@ function traffic(c,p,grip,hill){
     // A queue needn't merge to single file if there is space for both
     // lines. Split around a central obstruction or offset both lines
     // toward the open side. Keep the order of cars already alongside.
-    if(stopped&&gap<120&&abs(b.t)<width+4){
+    // When the body is well upstream of the wreck, clear it first.
+    const bodyGap=b.walk?.hit?roadGap(b.walk,c)*scale:-Infinity
+    if(stopped&&gap<120&&abs(b.t)<width+4&&(bodyGap< -4||gap<bodyGap+45)){
       const side=b.t<0?-1:1
       const split=abs(b.t)+width<=6.15
       const room=abs(b.t)-width
@@ -300,7 +319,7 @@ function traffic(c,p,grip,hill){
     const following=yellow&&!b.human&&!b.d.out&&!b.pit&&b.lane===c.lane
     if(!following&&abs(lateral)>width-.1&&(!b.human||abs(lateral+drift)>width-.1))continue
     if(gap<9)canRoll=false
-    const room=gap-(ahead<3?14:8.8)-.14*c.v
+    const room=gap-(ahead<3?14:headway)-.14*c.v
     const braking=sqrt(ahead*ahead+2*brakingRate*max(0,room))
     target=min(target,braking,max(0,ahead+room*1.25))
   }
@@ -344,8 +363,12 @@ function traffic(c,p,grip,hill){
       }
     }
     const blocked=desired>left+.4&&desired<right-.4
-    if(blocked||projected>left+.4&&projected<right-.4)
-      target=min(target,max(blocked?0:3,sqrt(2*brakingRate*max(0,gap-7))))
+    if(blocked||projected>left+.4&&projected<right-.4){
+      // A runner can finish crossing. A settled driver cannot, so keep
+      // enough steering speed to clear a narrow gap beside the wreck.
+      const crawl=blocked?(b.walk.hit?8:0):3
+      target=min(target,max(crawl,sqrt(2*brakingRate*max(0,gap-7))))
+    }
   }
   const turn=clamp((desired-c.t)*.35,-1,1)
   return {turn,throttle:clamp((target-c.v)*.48,-1,c.accel*(1-.085*save))}
@@ -440,19 +463,22 @@ function drive(c,dt,turn,throttle){
 const carHalfLength=2.88,carHalfWidth=1.43
 const completeHull={length:carHalfLength,width:carHalfWidth,offset:0}
 function contactHull(c){
-  const mask=c.d.broken
-  if(!mask)return completeHull
-  const front=mask&1?1.16:carHalfLength,rear=mask&8?1.12:carHalfLength
+  const d=c.d,mask=d.broken
+  if(!mask&&d.front!==1&&d.rear!==1)return completeHull
+  // A folded end no longer occupies the original wing's full reach.
+  // Keep the surviving tires solid even when the structure folds shorter.
+  const front=mask&1?1.16:d.front===1?2.65-.65*max(d.crush[0],d.crush[1]):carHalfLength
+  const rear=mask&8?1.12:d.rear===1?2.77-.69*max(d.crush[4],d.crush[5]):carHalfLength
   const width=(mask&9)===9?((mask&22)===22?.79:1.11):carHalfWidth
   return {length:(front+rear)/2,width,offset:(front-rear)/2}
 }
-function footprint(c){
+function footprint(c,h=contactHull(c)){
   const p=point(c.s,c.t),heading=p.a+c.yaw
-  return {c,p,heading,x:cos(heading),y:sin(heading),h:contactHull(c)}
+  return {c,p,heading,x:cos(heading),y:sin(heading),h}
 }
-function moveFootprint(body,dx,dy){
+function moveFootprint(body,dx,dy,margin=1.35){
   const {c,p,heading}=body
-  const slip=c.u-c.v*sin(c.yaw)
+  const slip=c.human?c.u-c.v*sin(c.yaw):0
   // Race distance isn't world distance. Invert the road projection locally,
   // keeping unwrapped lap progress and the car's original world heading.
   for(let i=0;i<5;i++){
@@ -464,7 +490,7 @@ function moveFootprint(body,dx,dy){
     c.t+=y*ca-x*sa
     body.p=point(c.s,c.t)
   }
-  const t=clamp(c.t,1.35-barrier(c.s,-1),barrier(c.s,1)-1.35)
+  const t=clamp(c.t,margin-barrier(c.s,-1),barrier(c.s,1)-margin)
   if(t!==c.t){c.t=t;body.p=point(c.s,c.t)}
   c.yaw=angle(heading-body.p.a)
   if(c.human&&!c.d.out)c.u=c.v*sin(c.yaw)+slip
@@ -473,15 +499,40 @@ function contactSpeed({c,p},nx,ny){
   const along=c.slide?.along??(c.human&&!c.d.out?c.v*cos(c.yaw):c.v)
   return (nx*cos(p.a)+ny*sin(p.a))*along+(ny*cos(p.a)-nx*sin(p.a))*c.u
 }
-function bump(body,nx,ny,dx,dy,speed,fresh,fixed){
+// A pair of oncoming cars can close by two metres during one 90 Hz step.
+// After penetration the shallowest axis may be sideways, even though the
+// wings met first. Rewind their relative motion to the front plane and
+// measure how much of the noses actually met. Keep side rubs on normal SAT.
+function noseContact(a,b,dx,dy){
+  if(a.x*b.x+a.y*b.y>-.76)return
+  const length=hypot(a.x-b.x,a.y-b.y)
+  const nx=(a.x-b.x)/length,ny=(a.y-b.y)/length
+  const closing=contactSpeed(a,nx,ny)-contactSpeed(b,nx,ny)
+  if(closing<=0)return
+  const reach=(a.h.length+b.h.length)*(a.x*nx+a.y*ny)+
+    (a.h.width+b.h.width)*abs(a.x*ny-a.y*nx)
+  const distance=dx*nx+dy*ny
+  if(distance<reach-closing/90-.52||distance<reach*.48)return
+  const across=contactSpeed(a,-ny,nx)-contactSpeed(b,-ny,nx)
+  const offset=abs(dy*nx-dx*ny+across*clamp((reach-distance)/closing,0,1/90))
+  const fraction=clamp(1-offset/(a.h.width+b.h.width),0,1)
+  if(fraction<=0)return
+  // An offset corner still catches the suspension. A square impact loads
+  // both rails. Preserve some forward motion on a slight wheel clip.
+  const engagement=.32+.68*min(1,fraction/.65)
+  return {nx,ny,speed:closing*engagement,frontal:fraction}
+}
+function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0){
   const {c,p,x,y}=body
   const forward=x*nx+y*ny
   if(fresh){
     const zone=abs(forward)<.71?'side':forward>0?'front':'rear'
     const side=x*dy-y*dx>0?1:-1,severity=min(1,speed/(zone==='side'?21:34))
-    // In a car-to-car hit the closing speed is shared by two structures.
-    hit(c,zone,side,severity,speed*.58)
-    if(c.d.broken)body.h=contactHull(c)
+    // The two structures share the closing load. Opposing noses drive
+    // deformation farther down the chassis than a same-direction bump.
+    const load=speed*(.58+.24*min(1,frontal/.55))
+    hit(c,zone,side,severity,load,0,frontal)
+    body.h=contactHull(c)
   }
   if(fixed)return
   const impulse=.56*speed
@@ -490,6 +541,25 @@ function bump(body,nx,ny,dx,dy,speed,fresh,fixed){
     c.slide.along-=impulse*(nx*cos(p.a)+ny*sin(p.a))
     c.v=hypot(c.slide.along,c.u)
   }else c.v=clamp(c.v-impulse*forward,0,91)
+}
+// Shared by vehicle pairs and drivers on the ground. The normal points
+// from a toward b. Negative depth gives a separation on at least one axis.
+function overlap(a,b,dx,dy){
+  const dot=abs(a.x*b.x+a.y*b.y),cross=abs(a.x*b.y-a.y*b.x)
+  let depth=Infinity,nx,ny
+  for(const body of [a,b]){
+    const {x,y,h}=body,other=body===a?b.h:a.h
+    const length=h.length+other.length*dot+other.width*cross
+    const width=h.width+other.width*dot+other.length*cross
+    const f=x*dx+y*dy,r=x*dy-y*dx
+    if(length-abs(f)<depth){
+      depth=length-abs(f);nx=f<0?-x:x;ny=f<0?-y:y
+    }
+    if(width-abs(r)<depth){
+      depth=width-abs(r);nx=r<0?y:-y;ny=r<0?-x:x
+    }
+  }
+  return {depth,nx,ny}
 }
 function collide(){
   // Retired cars are still visible, so they remain solid. Revisit pairs
@@ -506,30 +576,17 @@ function collide(){
         if(!pass&&contacts.size)contacts.delete(key)
         continue
       }
-      // Separating axis test. Project both rectangles onto each car's
-      // forward and right axes and resolve along the shallowest overlap.
-      const dot=abs(a.x*b.x+a.y*b.y),cross=abs(a.x*b.y-a.y*b.x)
-      let depth=Infinity,nx,ny
-      for(const body of [a,b]){
-        const {x,y,h}=body,other=body===a?b.h:a.h
-        const length=h.length+other.length*dot+other.width*cross
-        const width=h.width+other.width*dot+other.length*cross
-        const f=x*dx+y*dy,r=x*dy-y*dx
-        if(length-abs(f)<depth){
-          depth=length-abs(f);nx=f<0?-x:x;ny=f<0?-y:y
-        }
-        if(width-abs(r)<depth){
-          depth=width-abs(r);nx=r<0?y:-y;ny=r<0?-x:x
-        }
-      }
+      const {depth,nx,ny}=overlap(a,b,dx,dy)
       if(!pass&&depth<-.45)contacts.delete(key)
       if(depth<=0)continue
       const closing=max(0,contactSpeed(a,nx,ny)-contactSpeed(b,nx,ny))
       const fresh=!contacts.has(key)
       const fixedA=a.c.walk||a.c.pit||a.c.d.out&&a.c.v===0
       const fixedB=b.c.walk||b.c.pit||b.c.d.out&&b.c.v===0
-      if(!a.c.pit)bump(a,nx,ny,dx,dy,closing,fresh,fixedA)
-      if(!b.c.pit)bump(b,-nx,-ny,-dx,-dy,closing,fresh,fixedB)
+      const nose=fresh&&noseContact(a,b,dx,dy)
+      const axis=nose||{nx,ny,speed:closing,frontal:0}
+      if(!a.c.pit)bump(a,axis.nx,axis.ny,dx,dy,axis.speed,fresh,fixedA,axis.frontal)
+      if(!b.c.pit)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed,fresh,fixedB,axis.frontal)
       contacts.add(key)
       if(fixedA&&fixedB)continue
       // A following car yields the lost distance in a rear-end hit.
@@ -574,7 +631,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
     c.impact=max(0,c.impact-dt*2)
     const input=c.human&&inputs?.[c.slot]
     if(input){
-      if(input.disconnected)c.walk=null
+      if(input.disconnected&&!c.walk?.hit)c.walk=null
       if(input.disconnected&&!c.finished&&!c.d.out){
         c.d.out='Disconnected';c.pit=c.order=null;c.finished=true
         continue
@@ -593,11 +650,11 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
     const command=inputs?inputs[c.slot]:local
     if(!c.finished&&(c.walk||command?.action)){
       const wasHit=c.walk?.hit
-      Foot.step(c,dt,command||{},cars)
+      const event=Foot.step(c,dt,command||{},cars)
       if(!wasHit&&c.walk?.hit){
         if(!c.d.out){c.d.out='Driver hit';c.finishTime=clock}
         if(c===me)impactPulse=.45
-      }
+      }else if(event==='rehit'&&c===me)impactPulse=max(impactPulse,.12+.28*abs(c.walk.roll))
     }
     if(c.helmet)Helmet.step(c,dt,cars)
   }
@@ -630,7 +687,8 @@ function onlineRace(options){
           actionSeq:c.actionSeq,helmetThrown:!!c.helmetThrown,
           walk:w?{s:quant(w.s),t:quant(w.t),yaw:quant(w.yaw),z:quant(w.z),speed:quant(w.speed),
             stride:quant(w.stride),jump:quant(w.jump||0),safe:!!w.safe,hit:!!w.hit,
-            ...(w.hit?{fall:quant(w.fall),roll:quant(w.roll)}:{}),
+            ...(w.hit?{fall:quant(w.fall),roll:quant(w.roll),rehits:w.rehits,
+              tip:quant(w.tip),twist:quant(w.twist)}:{}),
             thrown:!!w.thrown,throwTime:quant(w.throwTime??.5)}:null,
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}

@@ -8,7 +8,7 @@ const code=readFileSync(join(__dirname,'../public/cars.js'),'utf8')
 
 function render(){
   const panels=[],colors=[],numbers=[],arcs=[],rotations=[],alpha=[]
-  const points=[],matrices=[]
+  const points=[],matrices=[],translations=[]
   let depth=0
   const noop=()=>{}
   const g={
@@ -20,7 +20,7 @@ function render(){
     arc(x,y,r){arcs.push(r)},
     beginPath:noop,moveTo:(x,y)=>points.push([x,y]),lineTo:(x,y)=>points.push([x,y]),
     closePath:noop,fill:noop,stroke:noop,clearRect:noop,
-    fillRect:noop,translate:noop,rotate(a){rotations.push(a)},scale:noop,setTransform:noop,
+    fillRect:noop,translate(x,y){translations.push([x,y])},rotate(a){rotations.push(a)},scale:noop,setTransform:noop,
     get globalAlpha(){return 1},set globalAlpha(a){alpha.push(a)}
   }
   const document={createElement:()=>({getContext:()=>g})}
@@ -30,7 +30,7 @@ function render(){
   const cam={cr:.5,sr:Math.sqrt(.75),f:1000,x:200,y:500,rot:.4}
   const center={x:200,y:500,z:1,k:42}
   function draw(rotation=0,flat=false){
-    points.length=matrices.length=panels.length=colors.length=arcs.length=rotations.length=0
+    translations.length=points.length=matrices.length=panels.length=colors.length=arcs.length=rotations.length=0
     art.draw(g,car,0,flat?undefined:{cam,center,rotation})
     assert.equal(depth,0)
   }
@@ -40,7 +40,7 @@ function render(){
     assert.equal(depth,0)
     assert.ok(alpha.every(a=>a>=0&&a<=1))
   }
-  return {car,draw,cam,center,panels,colors,numbers,arcs,effects,rotations,alpha,points,matrices}
+  return {car,draw,cam,center,panels,colors,numbers,arcs,effects,rotations,alpha,points,matrices,translations}
 }
 
 test('raised rear wing follows vertical perspective at two different headings',()=>{
@@ -201,6 +201,35 @@ test('independent crushed pods expose fins and bent tail displaces the rain ligh
   assert.ok(colors.includes('#251a21'))
 })
 
+test('heavy compression folds both ends toward the seat, while Basic dents keep the shell intact',()=>{
+  const {car,draw,colors,points,matrices,rotations}=render()
+  Object.assign(car.d,{front:.34,rear:.34,body:.35,crush:Array(6).fill(.13)})
+  draw(0,true)
+  assert.ok(rotations.every(a=>Math.abs(a)<.1))
+  assert.ok(!colors.includes('#e5e6d9')&&!colors.includes('#bac2c1'))
+  assert.ok(Math.min(...points.map(p=>p[1]))< -2.5)
+  Object.assign(car.d,{front:1,rear:1,crush:[1,1,0,0,1,1]})
+  draw(0,true)
+  const tip=Math.min(...points.map(p=>p[1]))
+  const light=2.77+matrices.at(-1)[5]
+  assert.ok(tip> -1.4&&tip< -1.2)
+  assert.ok(light<1.7&&light>1.5)
+  assert.ok(colors.filter(c=>c==='#e5e6d9').length>=4)
+})
+
+test('bent front and rear wheels move inboard and toward the cockpit independently',()=>{
+  const {car,draw,colors,translations,rotations}=render()
+  car.d.suspension=[0,.9,.9,0]
+  draw(0,true)
+  assert.ok(translations.some(([x,y])=>x>.7&&x<.85&&y>.55))
+  assert.ok(translations.some(([x,y])=>x<-.7&&x>-.85&&y<-.55))
+  for(const side of [-1,1]){
+    assert.ok(translations.some(([x,y])=>x===side&&y===0))
+    assert.ok(rotations.some(a=>side*a>1.2))
+  }
+  assert.equal(colors.filter(c=>c==='#bac2c1').length,2)
+})
+
 test('distant poses reuse one draw until the strike, wheel loss or steering changes',()=>{
   const {car,draw,center,panels}=render()
   center.k=11
@@ -228,6 +257,30 @@ function separate(d,mask){
     tires:[1,1,8,8].map(bit=>mask&bit?1:0),floor:mask&16?1:0,
     crush:[1,1,2,4,8,8].map(bit=>mask&bit?1:0)})
 }
+
+test('a stripped cell cants away from either strike and retains the correct occupant in both views',()=>{
+  const {car,draw,panels,colors,rotations,numbers}=render()
+  separate(car.d,31)
+  for(const side of [-1,1]){
+    car.d.bodySide=side
+    draw()
+    assert.ok(rotations.some(a=>a*side<-.2))
+    assert.ok(colors.includes(car.color)&&colors.includes(car.accent))
+    assert.ok(colors.includes('#3b96ff')&&!colors.includes('#435568'))
+    assert.ok(colors.includes('#e58436')&&colors.includes('#e2b476'))
+    assert.equal(numbers.length,0)
+    const seat=panels[1].args
+    draw(Math.PI)
+    assert.deepEqual(panels.at(-1).args,seat)
+  }
+  car.walk={s:9}
+  draw()
+  assert.ok(colors.includes('#435568')&&!colors.includes('#3b96ff'))
+  car.walk=null
+  car.helmetThrown=true
+  draw()
+  assert.ok(colors.includes('#edf1ee')&&!colors.includes('#3b96ff'))
+})
 
 test('severed ends disappear from the silhouette, axle hardware and cast shadow independently',()=>{
   for(const flat of [true,false]){

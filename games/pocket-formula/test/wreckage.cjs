@@ -119,3 +119,67 @@ test('each part follows the same trajectory at different frame rates and settles
   assert.ok(last.every(p=>p.z===0&&Number.isFinite(p.angle)&&Math.abs(p.t)<=sim.barrier(p.s,Math.sign(p.t))))
   assert.deepEqual(items(91),[])
 })
+
+function pair(level,v1,v2,offset,penetration,opposing=true){
+  sim.reset(level,()=>.74,{gridSize:6,track:'indy',online:true})
+  const [a,b]=sim.cars.slice(-2)
+  Object.assign(a,{s:300,t:-offset/2,v:v1,yaw:0})
+  Object.assign(b,{s:305.76-penetration,t:offset/2,v:v2,yaw:opposing?Math.PI:0})
+  sim.collide()
+  return [a,b]
+}
+test('offset wrong-way impacts break both cars even when they cross the front plane early in the tick',()=>{
+  const v=160*.44704
+  for(const level of ['hardcore','medium','basic']){
+    for(const offset of [-1.5,-1,0,1,1.5])for(let i=0;i<10;i++){
+      const cars=pair(level,v,v,offset,2*v/90*(i+.5)/10)
+      for(const c of cars){
+        if(level==='basic'){
+          assert.ok(!c.d.out&&!c.d.broken&&!c.breaks)
+          assert.ok(c.d.crush.every(n=>n<=.13))
+          continue
+        }
+        assert.equal(c.breaks.length,1)
+        const event=c.breaks[0]
+        assert.equal(event.zone,'front')
+        assert.ok(c.d.out&&!c.d.fire&&c.d.floor===1)
+        assert.ok(c.d.crush[0]===1&&c.d.crush[1]===1)
+        assert.ok(c.d.tires[0]===1&&c.d.tires[1]===1)
+        if(level==='hardcore'){
+          assert.equal(c.d.broken,31)
+          assert.equal(event.parts,63)
+          assert.ok(sim.contactHull(c).width<.8)
+        }else{
+          assert.equal(c.d.broken,1|16|(event.side>0?4:2))
+          assert.equal(event.parts,19)
+          assert.ok(!c.d.rear&&!c.d.tires[2]&&!c.d.tires[3])
+        }
+      }
+    }
+  }
+})
+test('a wheel clip, lower closing speed and a same-direction racing tap spare more structure',()=>{
+  for(const depth of [.01,.5,1.35]){
+    for(const c of pair('hardcore',72,72,2.75,depth)){
+      assert.equal(c.d.broken,1)
+      assert.ok(c.d.crush[4]===0&&c.d.crush[5]===0)
+    }
+    for(const c of pair('medium',72,72,2.75,depth))assert.ok(!c.d.out&&!c.d.broken)
+  }
+  for(const c of pair('hardcore',25,30,0,.23)){
+    assert.ok(c.d.out&&c.d.broken!==31)
+    assert.ok(c.d.crush[2]>.6&&c.d.crush[3]>.6)
+  }
+  for(const c of pair('hardcore',82,76,.8,.05,false)){
+    assert.ok(!c.d.out&&!c.d.broken&&c.d.crush.every(n=>!n))
+  }
+})
+test('a crushed attached nose loses reach while the tail stays solid',()=>{
+  const [c]=pair('medium',29,32,0,.18)
+  assert.ok(!c.d.out&&!c.d.broken&&c.d.front===1)
+  const hull=sim.contactHull(c)
+  assert.ok(hull.length+hull.offset<2.3&&hull.length+hull.offset>=2)
+  assert.ok(Math.abs(hull.length-hull.offset-2.88)<.001)
+  assert.ok(c.d.crush.slice(0,4).every(n=>n>.5))
+  assert.ok(c.d.suspension[0]>.3&&c.d.suspension[1]>.3)
+})

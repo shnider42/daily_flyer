@@ -84,6 +84,45 @@ test('the driver tumbles with the hit, then holds a fixed pose regardless of rac
   }
 })
 
+test('secondary impacts recoil from the current pose without standing up or swapping limbs',()=>{
+  const {cam,c,draw}=setup()
+  const length=frame=>frame.commands.find(args=>args.length===7)[3] // shadow half-length
+  for(const cr of [1,.5]){
+    Object.assign(cam,{cr,sr:Math.sqrt(1-cr*cr),bank:-.08})
+    for(const thrown of [false,true]){
+      const w=Object.assign(c.walk,{hit:true,speed:0,fall:1.4,roll:.98,z:0,thrown,
+        rehits:0,tip:1,twist:Math.PI-.12})
+      const rest=draw()
+      Object.assign(w,{rehits:1,fall:0,roll:-.9})
+      assert.deepEqual(draw(),rest)
+      w.fall=.085
+      const kick=draw()
+      w.roll=-.1
+      const nudge=draw()
+      assert.ok(length(kick)>1&&length(kick)<length(nudge)&&length(nudge)<length(rest))
+      w.roll=.9
+      const returnHit=draw()
+      assert.notDeepEqual(returnHit.commands,kick.commands,'opposite impulse changes the limb swing')
+      w.twist=.4
+      assert.notDeepEqual(draw().commands,returnHit.commands)
+      w.twist=Math.PI-.12
+      w.fall=1.4
+      assert.deepEqual(draw(),rest)
+    }
+  }
+})
+
+test('a second contact mid-fall keeps the current tip and airborne pose',()=>{
+  const {c,draw}=setup()
+  const w=Object.assign(c.walk,{hit:true,speed:0,fall:0,roll:-.9,z:.42,
+    rehits:2,tip:.64,twist:2.3})
+  const air=draw()
+  const shadow=air.commands.find(args=>args.length===7)
+  assert.ok(Math.abs(shadow[3]-(.33+.72*Math.sin(w.tip*Math.PI/2)))<1e-9)
+  w.z=0
+  assert.notDeepEqual(draw().commands,air.commands)
+})
+
 test('throwing changes the arm pose and leaves a separate helmet with a stationary ground shadow',()=>{
   const {c,draw}=setup()
   Object.assign(c.walk,{thrown:true,throwTime:0})

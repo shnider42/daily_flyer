@@ -110,6 +110,38 @@ test('a last-second obstruction can still be hit before the driver can react',()
   assert.equal(w.hit,true)
 })
 
+test('traffic steers around a resting driver on another lap and keeps moving',()=>{
+  for(const t of [-3.25,0,3.25]){
+    const {a,b,w,player}=encounter(70,t)
+    player.d.out='Driver hit'
+    Object.assign(w,{hit:true,fall:1.4,tip:1,twist:0,rehits:0,roll:.83,yaw:Math.PI/2})
+    Object.assign(b,{finished:false,s:a.s,t:-3.25,lane:-1,v:25})
+    const s=w.s
+    let closest=Infinity
+    for(let i=0;i<540;i++){
+      sim.simulate(dt,0,0)
+      assert.equal(sim.touching,0)
+      for(const c of [a,b]){
+        if(Math.abs(s-sim.L-c.s)<3.5)closest=Math.min(closest,Math.abs(c.t-w.t))
+      }
+    }
+    assert.equal(w.s,s)
+    assert.equal(w.t,t)
+    assert.ok(closest>2.4&&Number.isFinite(closest))
+    assert.ok(Math.min(a.s,b.s)>s-sim.L+10)
+  }
+})
+
+test('a fallen driver beside a wreck does not trap both lines of traffic',()=>{
+  const {a,b,w,player}=encounter(90,-3.25)
+  player.d.out='Driver hit'
+  player.s=w.s-sim.L
+  Object.assign(w,{hit:true,fall:1.4,tip:1,twist:0,rehits:0,roll:.83,yaw:Math.PI/2})
+  Object.assign(b,{finished:false,s:a.s,t:-3.25,lane:-1,v:25})
+  for(let i=0;i<90*10;i++)sim.simulate(dt,0,0)
+  for(const c of [a,b])assert.ok(c.s>player.s+10&&!c.d.out)
+})
+
 test('side-by-side cars leave room around a diagonal wreck without stopping or swapping lanes',()=>{
   const {a,b,player}=encounter(80,0)
   Object.assign(player,{walk:null,s:230,t:3.25,yaw:.87})

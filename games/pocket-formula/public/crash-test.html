@@ -25,13 +25,17 @@ nav,div.controls,.readout{min-width:0;display:flex;gap:7px;align-items:center}
 nav button{flex:1;font-size:14px;padding-inline:5px}
 nav button[aria-pressed=true]{color:var(--lime);background:#222f32;border-color:var(--lime)}
 .readout{justify-content:space-between;font-size:14px;margin-bottom:10px;text-shadow:0 1px 4px #000}
+#pair:not([hidden]){display:flex;gap:8px;justify-content:space-between;grid-column:1/-1;margin-bottom:8px;font-size:13px}
+#pair span{display:flex;gap:5px;align-items:center}
+#pair span:before{content:'';width:5px;height:13px;background:var(--paint);transform:skew(-13deg)}
 output{font:700 13px monospace;color:var(--lime)}
 .controls{margin-top:8px}
 #play{background:var(--lime);color:#06111b;min-width:100px}
 input{cursor:pointer;accent-color:var(--lime);flex:1;min-width:0;height:38px;margin:0 6px;touch-action:none}
 @media(max-width:520px){button,a{font-size:13px;padding-inline:10px}nav button{font-size:12px}#play{min-width:77px}small{font-size:10px}.readout{font-size:13px}}
-@media(max-width:360px){input{margin:0}button{padding-inline:7px}nav button{font-size:11px}.readout{font-size:12px}output{font-size:11px}}
+@media(max-width:360px){input{margin:0}button{padding-inline:7px}nav button{font-size:11px;padding-inline:2px}.readout{font-size:12px}output,#pair:not([hidden]){font-size:11px}}
 @media(max-height:520px) and (orientation:landscape){header{padding-block:9px 18px}h1{font-size:24px}small{font-size:9px}footer{padding-block:12px max(6px,env(safe-area-inset-bottom))}section{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px}.readout{grid-column:1/-1;margin-bottom:2px}.controls{margin:0}button,nav button{font-size:12px;min-height:40px;padding:6px}#play{min-width:66px}}
+@media(max-width:710px) and (orientation:landscape){nav,div.controls{gap:4px}nav button{font-size:11px;padding-inline:2px}input{margin:0}}
 </style>
 </head>
 <body>
@@ -42,10 +46,12 @@ input{cursor:pointer;accent-color:var(--lime);flex:1;min-width:0;height:38px;mar
   <footer>
     <section aria-label="Crash replay">
       <div class="readout"><span id="result"></span><output id="timer" aria-live="off"></output></div>
+      <div id="pair" hidden><span id="home"></span><span id="away"></span></div>
       <nav aria-label="Impact scenario">
-        <button data-mph="120">120 mph<br>Head-on</button>
-        <button data-mph="180" aria-pressed="true">180 mph<br>Head-on</button>
+        <button data-mph="120">120 mph<br>Wall</button>
+        <button data-mph="180" aria-pressed="true">180 mph<br>Wall</button>
         <button data-mph="180" data-glance>180 mph<br>Glancing</button>
+        <button data-mph="160" data-rival>Two cars<br>Head-on</button>
       </nav>
       <div class="controls">
         <button id="play">Replay</button>
@@ -56,39 +62,65 @@ input{cursor:pointer;accent-color:var(--lime);flex:1;min-width:0;height:38px;mar
     </section>
   </footer>
 </div>
-<script src="track.js?v=9"></script>
-<script src="roster.js?v=9"></script>
-<script src="damage.js?v=9"></script>
-<script src="skid.js?v=9"></script>
-<script src="strategy.js?v=9"></script>
-<script src="pit.js?v=9"></script>
-<script src="flags.js?v=9"></script>
-<script src="race.js?v=9"></script>
-<script src="terrain.js?v=9"></script>
-<script src="cars.js?v=9"></script>
-<script src="wreckage.js?v=9"></script>
-<script src="view.js?v=9"></script>
-<script src="audio.js?v=9"></script>
+<script src="track.js?v=10"></script>
+<script src="roster.js?v=10"></script>
+<script src="damage.js?v=10"></script>
+<script src="skid.js?v=10"></script>
+<script src="strategy.js?v=10"></script>
+<script src="pit.js?v=10"></script>
+<script src="flags.js?v=10"></script>
+<script src="race.js?v=10"></script>
+<script src="terrain.js?v=10"></script>
+<script src="cars.js?v=10"></script>
+<script src="wreckage.js?v=10"></script>
+<script src="view.js?v=10"></script>
+<script src="audio.js?v=10"></script>
 <script>
 'use strict'
 // Isolated solo run. Use the game's fixed step, models, audio and collision
 // code, without touching stored race settings or opening a multiplayer room.
 const quality='Auto',state='run',angled=true,smoothing=0
 const variants=document.querySelectorAll('nav button'),slider=$('scrub'),end=+slider.max
-let selected=variants[1],frame=0,playing=false,rate=.25,soundOn=true,elapsed=0,last=0
+let selected=location.hash==='#head-on'?variants[3]:variants[1]
+let frame=0,playing=false,rate=.25,soundOn=true,elapsed=0,last=0
+let rival
 function prepare(){
-  reset('hardcore',()=>.74,{track:'indy',gridSize:6})
-  for(const b of cars)if(b!==me)b.finished=true
+  const pair='rival' in selected.dataset
+  // Two controlled seats coast straight toward each other, so evasive AI
+  // cannot change an identical replay. No socket or input service is used.
+  reset('hardcore',()=>.74,{track:'indy',gridSize:6,online:pair,drivers:pair?[null,0]:[]})
+  rival=pair?cars.at(-2):null
+  for(const b of cars)if(b!==me&&b!==rival)b.finished=true
   count=-1
-  const yaw=('glance' in selected.dataset?5:90)*PI/180
+  frame=0;elapsed=0
+  $('pair').hidden=!pair
+  canvas.setAttribute('aria-label',pair?'Indianapolis wrong-way collision':'Indianapolis wall impact')
   const speed=selected.dataset.mph*.44704
   const v=speed+(1.1+.00132*speed**2)*12/90
+  if(pair){
+    const distance=carHalfLength+(speed+v)*.5*11.9/90
+    Object.assign(me,{s:300+distance,t:0,yaw:PI,v})
+    Object.assign(rival,{s:300-distance,t:0,yaw:0,v})
+    $('home').style.setProperty('--paint',me.color)
+    $('away').style.setProperty('--paint',rival.color)
+    return
+  }
+  const yaw=('glance' in selected.dataset?5:90)*PI/180
   const edge=max(1.35,2.78*sin(yaw)+1.11*cos(yaw))
   const t=barrier(300,1)-edge-(speed+v)*.5*sin(yaw)*11.6/90
   Object.assign(me,{s:300,t,yaw,v,u:v*sin(yaw)})
-  frame=0;elapsed=0
 }
 function pose(){
+  if(rival){
+    const s=(me.s+rival.s)/2,p=point(s,(me.t+rival.t)/2)
+    const portrait=H>W,rot=-p.a-(portrait?PI/2:PI)+.12,pitch=.62
+    // Hold both noses in view at impact, then tighten on the two wrecks.
+    const u=clamp(frame/28,0,1)
+    const span=max(abs(me.s-rival.s)+7.8,34-18*u*u*(3-2*u))
+    const k=portrait?min(W/12,max(H*.35,H-250)/span):min(W/span,H/17)
+    return {x:W/2,y:H*.43,k,p,s,rot,co:cos(rot),si:sin(rot),pitch,
+      cr:cos(pitch),sr:sin(pitch),f:H*2.8,radius:hypot(W,H)/k}
+  }
   const p=point(me.s,2.55),rot=-p.a-PI+.14,pitch=.68
   const k=min(W/14,H/18)
   return {x:W/2,y:H*(H>W?.46:.48),k,p,s:me.s,rot,co:cos(rot),si:sin(rot),
@@ -99,6 +131,14 @@ function show(){
   slider.value=frame
   const duration=(frame-12)/90
   textAt('timer',(duration<0?'−':'+')+abs(duration).toFixed(2)+' s')
+  if(rival){
+    const outcome=(c,label)=>'#'+c.number+'  '+(c.d.out?'DNF · '+c.d.out.replace('Car destroyed','Destroyed'):label)
+    const mph=+selected.dataset.mph
+    textAt('result',2*mph+' mph closing · '+mph+' mph each')
+    textAt('home',outcome(me,'Wrong way'))
+    textAt('away',outcome(rival,'Oncoming'))
+    return
+  }
   textAt('result',frame<12?'Approaching wall':me.d.broken?
     me.d.out+' · '+me.d.tires.filter(t=>t===1).length+' wheels lost':Damage.status(me)||'Still running')
 }
@@ -131,9 +171,13 @@ function tick(now){
   last=now
   requestAnimationFrame(tick)
 }
-for(const b of variants)b.onclick=()=>{
+function select(b){
   selected=b
   for(const item of variants)item.setAttribute('aria-pressed',String(item===b))
+}
+for(const b of variants)b.onclick=()=>{
+  select(b)
+  history.replaceState(null,'','rival' in b.dataset?'#head-on':location.pathname+location.search)
   start(true)
 }
 $('play').onclick=()=>playing?stop():start($('play').textContent==='Replay')
@@ -148,7 +192,7 @@ $('sound').onclick=()=>{
 slider.oninput=()=>{seek(+slider.value);stop()}
 document.onvisibilitychange=()=>{if(document.hidden&&playing)stop()}
 window.onresize=()=>{sizeScreen();show()}
-sizeScreen();prepare();seek(46);requestAnimationFrame(tick)
+select(selected);sizeScreen();prepare();seek(46);requestAnimationFrame(tick)
 </script>
 </body>
 </html>

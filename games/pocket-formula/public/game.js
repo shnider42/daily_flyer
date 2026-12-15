@@ -3,7 +3,7 @@ const menu=document.querySelector('main'),touch=navigator.maxTouchPoints>0||matc
 const qualities=['Auto','Low','High']
 const levels={
   basic:'Light scuffs and small handling penalties. No car failures.',
-  medium:'Crashes can cost a wing or puncture a tire. You can drive on.',
+  medium:'Wing loss, punctures and crumpling. Extreme head-on crashes can end your race.',
   hardcore:'Full damage. Heavy impacts can tear the car apart. Mechanical failures and rare fires are possible.'
 }
 function pref(key,fallback){try{return localStorage.getItem('pf.'+key)||fallback}catch{return fallback}}

@@ -163,6 +163,11 @@ const Online=(()=>{
     const contact=latest.cars.some(c=>(c.impact>.04||c.d.out&&c.v>0)&&abs(roadGap(own,c))<16)
     const span=previous?max(.001,latest.clock-previous.clock):0
     const ahead=!final&&span>.01?min(1,dt/span,.05/span):0
+    // Keep cars near a fallen driver on the same confirmed timeline. A
+    // predicted nose can otherwise appear to pass through a resting body
+    // several metres before the server reports the next contact.
+    const fallen=latest.cars.slice(-2).filter(b=>b.walk?.hit)
+    const sameFall=(w,last)=>last?.hit&&w.rehits===last.rehits&&!final&&span<.15
     for(const next of latest.cars){
       const c=cars[next.id],old=previous?.cars[next.id]
       if(elapsed>0&&next.d.broken===c.d.broken){
@@ -197,12 +202,18 @@ const Online=(()=>{
             abs(w.s-last.s)<2&&abs(w.t-last.t)<2){
           w.s+=ahead*(w.s-last.s);w.t+=ahead*(w.t-last.t)
           w.stride+=ahead*angle(w.stride-last.stride)
-        }else if(last?.hit&&w.hit&&w.fall>last.fall&&w.fall<1.4&&!final){
+        }else if(w.hit&&sameFall(w,last)){
           // Render the tumble one frame behind. Interpolate only confirmed
           // motion so a bounce cannot carry a driver through the guardrail.
           const back=1-ahead
-          for(const key of ['s','t','fall','z'])w[key]+=back*(last[key]-w[key])
+          for(const key of ['s','t','fall','z','tip'])w[key]+=back*(last[key]-w[key])
+          w.twist+=back*angle(last.twist-w.twist)
           w.yaw+=back*angle(last.yaw-w.yaw)
+        }
+      }else if(fallen.some(b=>abs(roadGap(next,b.walk))<13)){
+        if(old&&abs(next.s-old.s)<16&&fallen.every(b=>sameFall(b.walk,previous.cars[b.id].walk))){
+          c.s+=(1-ahead)*(old.s-next.s);c.t+=(1-ahead)*(old.t-next.t)
+          c.yaw+=(1-ahead)*angle(old.yaw-next.yaw)
         }
       }else if(!contact&&!c.finished&&!c.d.out&&old&&count<=0&&c.impact<.04&&old.impact<.04){
         // Use one time for the whole field so that overtakes cannot show
@@ -219,7 +230,9 @@ const Online=(()=>{
     }
     if(elapsed>0){
       particlesStep(min(.1,elapsed))
-      impactPulse=me.impact>0&&me.impact>(previous?.cars[me.id]?.impact||0)?me.impact:0
+      const prior=previous?.cars[me.id]
+      impactPulse=me.impact>0&&me.impact>(prior?.impact||0)?me.impact:0
+      if(me.walk?.hit&&me.walk.rehits!==prior?.walk?.rehits)impactPulse=.12+.28*abs(me.walk.roll)
     }
   }
   function hud(){

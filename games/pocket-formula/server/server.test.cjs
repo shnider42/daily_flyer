@@ -517,8 +517,8 @@ test('on-foot rooms match client capabilities, validate commands and stop a stal
   assert.deepEqual([stopped.walkX,stopped.walkY,stopped.action,stopped.actionSeq,stopped.engineOff],[0,0,null,0,true])
 })
 
-async function indyRoom(t){
-  const {connect,advance}=await setup(t,true)
+async function indyRoom(t,factory=true){
+  const {connect,advance}=await setup(t,factory)
   const options={track:'indy',gridSize:6,laps:3,level:'medium',drivers:[3],compounds:['medium']}
   const host=gameClient(await connect(),options),guest=gameClient(await connect(),options)
   host.open()
@@ -538,7 +538,7 @@ async function indyRoom(t){
     }
   }
   for(let i=0;i<30;i++)await tick()
-  return {host,guest,tick}
+  return {host,guest,tick,advance}
 }
 
 test('both clients see a stopped host climb outside Indy, vault back, return and throw once',{timeout:8000},async t=>{
@@ -627,8 +627,19 @@ test('both drivers see a helmet clear the rail, get picked up after a vault and 
   guest.app.Online.stop()
 })
 
-test('a guest hit on foot tumbles, settles and remains a spectator while the host keeps racing',{timeout:8000},async t=>{
-  const {host,guest,tick}=await indyRoom(t)
+test('a retired guest stays on track and both clients see a later car move the settled driver',{timeout:8000},async t=>{
+  // Only set up the arrival of the next car on the server. The contacts,
+  // retirement, animation and network updates all run through the real room.
+  const fixture={}
+  const factory=new Function('fixture','options',roomSource()+`
+    const race=onlineRace(options)
+    fixture.approach=()=>{
+      const w=cars.at(-2).walk
+      Object.assign(cars[0],{s:L+w.s-4.3,t:w.t,v:52,u:0,yaw:0})
+    }
+    return race
+  `)
+  const {host,guest,tick,advance}=await indyRoom(t,options=>factory(fixture,options))
   const local=guest.app.me
   local.engineOff=true
   guest.app.Online.action('exit')
@@ -643,6 +654,7 @@ test('a guest hit on foot tumbles, settles and remains a spectator while the hos
   for(let i=0;i<45&&!local.walk.hit;i++)await tick(50)
   assert.ok(local.walk.hit&&local.d.out)
   const before=host.app.me.s,impact={...local.walk}
+  const parked=local.s,finish=local.finishTime
   assert.ok(Math.abs(impact.roll)>0&&impact.fall<.1)
   assert.equal(impact.motion,undefined)
   guest.controls.walkY=1
@@ -656,9 +668,90 @@ test('a guest hit on foot tumbles, settles and remains a spectator while the hos
   const still={...local.walk}
   assert.equal(still.z,0)
   assert.equal(still.fall,1.4)
+  assert.equal(still.tip,1)
+  assert.equal(still.rehits,0)
   await tick()
   assert.deepEqual(local.walk,still)
   assert.ok(host.app.me.s>before&&!host.app.Online.ended)
+
+  fixture.approach()
+  await tick(50)
+  const update=host.snapshot.rows[local.id][9]?.walk
+  assert.ok(update,'the next pass must produce a compact update for the fallen driver')
+  assert.deepEqual(update,guest.snapshot.rows[local.id][9].walk)
+  assert.equal(update.rehits,1)
+  assert.equal(update.motion,undefined)
+  assert.equal(update.touching,undefined)
+  assert.equal(update.tip,1,'the next impact starts prone')
+  assert.ok(Number.isFinite(update.twist))
+  assert.ok(update.hit&&update.fall<.1)
+  assert.deepEqual(local.walk,update,'do not blend a fresh contact with the settled pose')
+  const nose=host.snapshot.rows[0][0]
+  for(let i=0;i<5;i++){
+    await tick(50)
+    assert.equal(local.walk.tip,1)
+    if(i===0){
+      // The body and the car pressing against it use the same confirmed
+      // time. Neither should run a frame ahead of the other.
+      const row=host.snapshot.rows[0],next=host.snapshot.rows[local.id][9].walk
+      for(const client of [host,guest]){
+        client.app.Online.advance(25)
+        const field=client.app.cars,w=field[local.id].walk
+        const fraction=(w.fall-update.fall)/(next.fall-update.fall)
+        assert.ok(fraction>0&&fraction<1)
+        assert.ok(Math.abs(field[0].s-nose-fraction*(row[0]-nose))<.001)
+      }
+    }
+  }
+  assert.ok(Math.hypot(local.walk.s-still.s,local.walk.t-still.t)>.1)
+  assert.notEqual(local.walk.twist,still.twist)
+  for(let i=0;i<6;i++)await tick()
+  assert.equal(local.walk.rehits,1,'one passing car only causes one new tumble')
+  assert.equal(local.walk.fall,1.4)
+  for(const c of [local,host.app.cars[local.id]]){
+    assert.equal(c.d.out,'Driver hit')
+    assert.equal(c.s,parked)
+    assert.equal(c.finishTime,finish)
+    assert.ok(c.walk.hit&&!c.finished)
+  }
+  assert.ok(!host.app.Online.ended&&!guest.app.Online.ended)
+  guest.app.Online.stop()
+  await host.receive('left')
+  advance(250)
+  await host.receive('state')
+  assert.deepEqual(host.app.cars[local.id].walk,local.walk,'leaving the room cannot clear the track')
+  host.app.Online.stop()
+})
+
+test('both clients see both cars break up in an offset wrong-way collision on Medium',{timeout:8000},async t=>{
+  const fixture={}
+  const factory=new Function('fixture','options',roomSource()+`
+    const race=onlineRace(options)
+    fixture.arrive=()=>{
+      Object.assign(cars.at(-1),{s:306,t:.75,v:79,u:0,yaw:PI})
+      Object.assign(cars.at(-2),{s:300,t:-.75,v:79,u:0,yaw:0})
+    }
+    return race
+  `)
+  const {host,guest,tick}=await indyRoom(t,options=>factory(fixture,options))
+  fixture.arrive()
+  await tick(50)
+  for(const id of [host.app.me.id,guest.app.me.id]){
+    const delta=host.snapshot.rows[id][9]
+    assert.deepEqual(guest.snapshot.rows[id][9],delta)
+    assert.equal(delta.breaks.length,1)
+    assert.equal(delta.breaks[0].parts,19)
+    assert.equal(delta.breaks[0].zone,'front')
+    for(const player of [host,guest]){
+      const c=player.app.cars[id]
+      assert.equal(c.d.out,'Chassis failure')
+      assert.deepEqual(c.d.tires,[1,1,0,0])
+      assert.deepEqual(c.breaks,delta.breaks)
+      assert.ok(c.d.broken&1&&c.d.broken&16)
+    }
+  }
+  await tick(250)
+  assert.ok(!host.app.Online.ended&&!guest.app.Online.ended)
   host.app.Online.stop()
   guest.app.Online.stop()
 })

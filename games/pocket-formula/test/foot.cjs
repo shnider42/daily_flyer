@@ -131,7 +131,7 @@ test('protected strip follows gravel tapers, handles the lap seam and respects p
   }
 })
 
-test('moving cars can sideline a driver, including a car on a different lap, only once',()=>{
+test('a sustained push across laps cannot trigger a second retirement or replay the tumble',()=>{
   setTrack('indy')
   const c=car()
   act(c,'exit')
@@ -170,8 +170,12 @@ test('fall distance, direction and spin reflect the striking car, including a sl
   function knock(v,offset,changes={}){
     const c=car(400,0)
     act(c,'exit')
+    // Give the tumble space in both directions, away from the parked car.
+    run(c,0,-1,200)
     const w=c.walk,{s,t}=w
-    const other={...car(s,t-offset),v,...changes}
+    // Present the approaching face, including the side of a sliding wreck.
+    const along=changes.slide?0:changes.human?3.17:-3.17
+    const other={...car(s+along,t-offset+(changes.slide?1.72:0)),v,...changes}
     assert.equal(step(c,{},[c,other]),'hit')
     run(c,0,0,135)
     return {along:w.s-s,across:w.t-t,yaw:w.yaw,roll:w.roll}
@@ -253,4 +257,88 @@ test('a fresh exit alone cannot restore an unrecovered helmet',()=>{
   assert.equal(c.walk.thrown,true)
   act(c,'throw',2)
   assert.equal(launches,before)
+})
+
+// The driver's car stays well away. Only the encounter is staged.
+function fallen(){
+  setTrack('indy')
+  const c=car(120,0)
+  act(c,'exit')
+  const w=c.walk
+  w.s=300;w.t=0
+  const b={...car(296.9,0),v:45}
+  assert.equal(step(c,{},[c,b]),'hit')
+  for(let i=0;i<180;i++){
+    b.s+=b.v*dt
+    step(c,{},[c,b])
+  }
+  assert.equal(w.rehits,0)
+  assert.ok(w.tip===1&&!w.motion&&w.fall===1.4)
+  return {c,w,b}
+}
+
+test('a driver stays solid for later laps, and a returning car can knock them clear again',()=>{
+  const {c,w,b}=fallen()
+  // Advancing the simulation for two minutes cannot clear a resting driver.
+  const old={...w}
+  for(let i=0;i<90*120;i++)step(c,{},[c,b])
+  assert.deepEqual(w,old)
+  for(let lap=1;lap<=3;lap++){
+    const s=w.s,t=w.t
+    Object.assign(b,{s:lap*length()+s-9,t,v:lap===1?90:24})
+    let events=0
+    for(let i=0;i<240;i++){
+      b.s+=dt*b.v
+      if(step(c,{walkY:1},[c,b])==='rehit')events++
+      assert.ok(w.hit&&w.tip===1&&w.z>=0)
+      // On this straight neither the driver's centre nor an arm's width
+      // around it can pass through the moving car.
+      assert.ok(Math.abs(b.t-w.t)>=1.75||Math.abs(b.s-lap*length()-w.s)>=3.2)
+    }
+    assert.equal(events,1)
+    assert.equal(w.rehits,lap)
+    assert.ok(Math.hypot(w.s-s,w.t-t)>1)
+    assert.ok(!w.motion&&w.fall===1.4&&w.z===0)
+    assert.ok(!Foot.canEnter(c)&&!Foot.canJump(c))
+  }
+  assert.equal(c.s,120)
+})
+
+test('a second car can catch a tumble immediately without resetting the pose or helmet',()=>{
+  const {c,w}=fallen()
+  w.thrown=c.helmetThrown=true
+  const first={...car(w.s-3,w.t),v:62}
+  assert.equal(step(c,{},[c,first]),'rehit')
+  run(c,0,0,8)
+  const z=w.z,twist=w.twist
+  const second={...car(w.s+3,w.t),human:true,yaw:Math.PI,v:70}
+  assert.equal(step(c,{},[c,second]),'rehit')
+  assert.ok(w.z>=z&&w.z>0&&w.tip===1)
+  assert.ok(Math.abs(w.twist-twist)<.1)
+  assert.ok(w.rehits===2&&w.fall===0&&w.thrown)
+  assert.ok(Math.cos(w.motion.heading)<0)
+})
+
+test('guardrails, stationary cars and missing nose sections still constrain a fallen driver',()=>{
+  const {c,w}=fallen()
+  const wreck=car(w.s-3,w.t)
+  Object.assign(wreck.d,{out:'Chassis failure',broken:1})
+  const atRest={...w}
+  step(c,{},[c,wreck])
+  assert.deepEqual(w,atRest,'inside the missing nose is clear')
+  wreck.s=w.s-1
+  step(c,{},[c,wreck])
+  assert.ok(w.s>atRest.s&&w.rehits===0,'the fixed tub pushes out without a new impulse')
+  for(const side of [1,-1]){
+    const s=w.s
+    w.t=side*(barrier(s,side)-1.25)
+    const b={...car(s-10,w.t),v:84}
+    for(let i=0;i<180;i++){
+      b.s+=b.v*dt
+      step(c,{},[c,b])
+      assert.ok(Math.abs(w.t)<barrier(w.s,side))
+      assert.ok(Math.abs(w.s-b.s)>3.2||Math.abs(w.t-b.t)>1.75)
+    }
+    assert.ok(w.s-s<16,'slides off instead of riding the front wing')
+  }
 })
