@@ -9,7 +9,7 @@ function installRaceViewport(){
   // canceled on every pedal tap, even when the other thumb is held down.
   // Leave native clicks on the menus and pause/sound buttons alone.
   function drivingTouch(e){
-    if(hud.hidden)return
+    if(hud.hidden||e.target.closest?.('#overlay')&&!pads.contains(e.target))return
     if(!pads.contains(e.target)&&e.target.closest?.('button,a,input,select,textarea,[contenteditable]'))return
     prevent(e)
   }

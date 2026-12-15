@@ -1,11 +1,18 @@
 'use strict'
-const colors=['#ff3b33','#32ddff','#ff9324','#a287ff','#eeeeef','#d7ff20']
+let colors=[],raceLaps=1,startGrid
 let cars,me,clock,count,startDuration,particles,contacts,retireTime,impactPulse
-function reset(level,random=Math.random){
+function reset(level,random=Math.random,options={}){
+  raceLaps=[1,3,5,10].includes(options.laps)?options.laps:1
+  setTrack(options.track==='laguna'?'laguna':'spa')
+  startGrid=Roster.grid(options.drivers)
+  colors=startGrid.map(car=>car.color)
   cars=colors.map((color,id)=>{
-    const c={color,id,s:-7-id*8,t:id%2?3:-3,v:0,u:0,wallLock:0,
+    const slot=id===5?0:options.online&&id===4?1:-1
+    const c={...startGrid[id],slot,human:slot>=0,order:null,pit:null,stops:0,
+      completed:0,lapStart:0,lastLap:0,bestLap:0,finishTime:0,place:0,impact:0,color,id,s:-7-id*8,t:id%2?3:-3,v:0,u:0,wallLock:0,
       gravel:false,gravelTime:0,dust:0,finished:false,retired:0,yaw:0,steer:0}
     Damage.init(c,level,random)
+    Strategy.fit(c,slot>=0?options.compounds?.[slot]||'medium':['soft','medium','hard','soft','medium'][id])
     return c
   })
   me=cars[5];clock=retireTime=impactPulse=0;particles=[];contacts=new Set()
@@ -17,7 +24,14 @@ function reset(level,random=Math.random){
 function litPairs(){
   return count<=0?0:clamp(Math.floor(startDuration-count+.5000001),0,5)
 }
-function position(){return 1+cars.filter(c=>!c.d.out&&c.s>me.s).length}
+function position(driver=me){
+  return driver.place||1+cars.filter(c=>c!==driver&&!c.d.out&&(c.finished||c.s>driver.s)).length
+}
+function lapOf(c){return min(raceLaps,c.completed+1)}
+function roadGap(a,b){return wrap(a.s-b.s+L/2)-L/2}
+function canBox(c){
+  return raceLaps>1&&!c.pit&&!c.d.out&&!c.finished&&c.s<(raceLaps-1)*L+Pit.open
+}
 function scatter(c,type,side,index=0,zone='side'){
   const wheel=type==='wheel',spark=type==='spark',sand=type==='sand'
   const n=spark?9:type==='shard'?4:1
@@ -47,6 +61,7 @@ function particlesStep(dt){
 }
 function hit(c,zone,side,severity){
   Damage.impact(c,zone,side,severity)
+  c.impact=max(c.impact,severity)
   if(c===me)impactPulse=max(impactPulse,severity)
 }
 // Turn input produces a yaw rate in world space. Tire grip limits how
@@ -97,7 +112,7 @@ function wallContact(c,side,limit){
     c.v*=1-.58*severity
   }
   c.t=side*(limit-.07)
-  if(c===me&&normal>0){
+  if(c.human&&normal>0){
     const wallAngle=side*Math.atan(slope)
     const incidence=angle(c.yaw-wallAngle)
     // Oblique impacts glance off. A near-head-on hit sheds most of
@@ -112,8 +127,9 @@ function wallContact(c,side,limit){
 }
 function drive(c,dt,turn,throttle){
   if(c.finished)return
-  const p=at(c.s),ai=c!==me
+  const p=at(c.s),ai=!c.human
   if(c.d.out){
+    if(!c.retired){c.finishTime=clock;c.order=null;c.pit=null}
     c.retired+=dt
     c.v=max(0,c.v-dt*(15+c.v*.92))
     c.u*=1-dt*3
@@ -123,21 +139,28 @@ function drive(c,dt,turn,throttle){
     Skid.step(c,dt,0,clock+retireTime)
     return
   }
+  if(ai&&!c.pit&&!c.order&&canBox(c)&&wrap(c.s)>L+Pit.entry-20&&c.s>0)c.order=Strategy.plan(c,raceLaps)
+  if((c.pit||c.order)&&Pit.step(c,dt,cars,raceLaps)){
+    c.tireSlip=0;c.pedal=0
+    return
+  }
   if(ai){
-    let target=p.safe*(.895-c.id*.026)
+    let target=p.safe*(.895-c.id*.026)*sqrt(max(.62,Strategy.step(c,0,0).grip))
     let lane=sin(c.s*.008+c.id*2)*2.7+clamp(at(c.s+18).k*250,-3,3)
-    for(const b of cars)if(!b.finished&&!b.d.out&&b.s>c.s&&b.s-c.s<22&&abs(b.t-c.t)<3.8){
+    for(const b of cars)if(!b.finished&&roadGap(b,c)>0&&roadGap(b,c)<22&&abs(b.t-c.t)<3.8){
       lane=b.t>0?-4:4
-      if(b.s-c.s<10)target=min(target,b.v)
+      if(roadGap(b,c)<10)target=min(target,b.v)
     }
     // Avoid turning into a car that is still alongside.
-    for(const b of cars)if(b!==c&&!b.finished&&!b.d.out&&abs(c.s-b.s)<7){
+    for(const b of cars)if(b!==c&&!b.finished&&abs(roadGap(c,b))<7){
       lane=c.t<b.t?min(lane,b.t-3.25):max(lane,b.t+3.25)
     }
     lane=clamp(lane,-6,6)
     turn=clamp((lane-c.t)*.42,-1,1)
     throttle=clamp((target-c.v)*.5,-1,.85-c.id*.045)
   }
+  c.pedal=throttle
+  const rubber=Strategy.step(c,dt,throttle)
   const health=Damage.step(c,dt,throttle)
   if(c.d.out)return
   c.wallLock=max(0,c.wallLock-dt)
@@ -147,9 +170,9 @@ function drive(c,dt,turn,throttle){
   // Let a slow car crawl out of gravel. A fast car retains its lateral
   // momentum while longitudinal drag builds and braking effectiveness falls.
   const loose=c.gravel?clamp(c.v/32,.18,1):0
-  const grip=health.grip*(1-.8*loose)
+  const grip=health.grip*rubber.grip*(1-.8*loose)
   const drag=c.gravel?min(41,c.v*1.05):off?c.v*.76:0
-  const force=throttle>0?12*health.power*(1-.65*loose):20*health.braking*(1-.6*loose)
+  const force=throttle>0?12*health.power*(1+(rubber.traction-1)*max(.12,1-c.v/50))*(1-.65*loose):20*health.braking*rubber.braking*(1-.6*loose)
   const prevSpeed=c.v
   c.v=clamp(c.v+dt*(force*throttle-1.1-.00132*c.v*c.v-health.drag-drag),0,91)
   if(ai){
@@ -188,10 +211,10 @@ function moveFootprint(body,dx,dy){
   const t=clamp(c.t,1.35-barrier(c.s,-1),barrier(c.s,1)-1.35)
   if(t!==c.t){c.t=t;body.p=point(c.s,c.t)}
   c.yaw=angle(heading-body.p.a)
-  if(c===me&&!c.d.out)c.u=c.v*sin(c.yaw)+slip
+  if(c.human&&!c.d.out)c.u=c.v*sin(c.yaw)+slip
 }
 function contactSpeed({c,p},nx,ny){
-  const along=c===me&&!c.d.out?c.v*cos(c.yaw):c.v
+  const along=c.human&&!c.d.out?c.v*cos(c.yaw):c.v
   return (nx*cos(p.a)+ny*sin(p.a))*along+(ny*cos(p.a)-nx*sin(p.a))*c.u
 }
 function bump(body,nx,ny,dx,dy,speed,fresh){
@@ -213,7 +236,7 @@ function collide(){
     let changed=false
     for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
       const a=boxes[i],b=boxes[j],key=i*boxes.length+j
-      if(!a||!b)continue
+      if(!a||!b||a.c.pit&&b.c.pit)continue
       const dx=b.p.x-a.p.x,dy=b.p.y-a.p.y
       if(dx*dx+dy*dy>64){
         if(!pass)contacts.delete(key)
@@ -238,8 +261,9 @@ function collide(){
       if(depth<=0)continue
       const closing=max(0,contactSpeed(a,nx,ny)-contactSpeed(b,nx,ny))
       const fresh=!contacts.has(key)
-      bump(a,nx,ny,dx,dy,closing,fresh)
-      bump(b,-nx,-ny,-dx,-dy,closing,fresh)
+      const fixedA=a.c.pit||a.c.d.out&&a.c.v===0,fixedB=b.c.pit||b.c.d.out&&b.c.v===0
+      if(!fixedA)bump(a,nx,ny,dx,dy,closing,fresh)
+      if(!fixedB)bump(b,-nx,-ny,-dx,-dy,closing,fresh)
       contacts.add(key)
       // A following car yields the lost distance in a rear-end hit.
       // Otherwise share the correction, including head-on collisions.
@@ -247,6 +271,8 @@ function collide(){
       let share=.5
       if(!pass&&fa>.71&&fb>.71)share=1
       if(!pass&&fa<-.71&&fb<-.71)share=0
+      if(fixedA&&!fixedB)share=0
+      if(fixedB&&!fixedA)share=1
       // Over-relax on repeat passes to free a queue against a wall.
       const push=depth*(pass?1.45:1)+.012
       if(share)moveFootprint(a,-nx*push*share,-ny*push*share)
@@ -256,14 +282,70 @@ function collide(){
     if(!changed)break
   }
 }
-function simulate(dt,turn,throttle){
+
+function score(c){
+  if(c.finished||c.d.out||c.s<(c.completed+1)*L)return
+  const now=clock+retireTime
+  c.lastLap=now-c.lapStart
+  c.bestLap=c.bestLap?min(c.lastLap,c.bestLap):c.lastLap
+  c.lapStart=now
+  if(++c.completed===raceLaps){
+    c.place=1+cars.filter(b=>b.finished&&!b.d.out).length
+    c.finishTime=now;c.finished=true
+  }
+}
+function simulate(dt,turn,throttle,inputs=null){
   count-=dt
   if(count>0)return
-  if(!me.d.out)clock+=dt
+  if(!me.d.out||inputs)clock+=dt
   impactPulse=max(0,impactPulse-dt*2)
-  for(const c of cars)drive(c,dt,turn,throttle)
+  for(const c of cars){
+    c.impact=max(0,c.impact-dt*2)
+    const input=c.human&&inputs?.[c.slot]
+    if(input){
+      if(input.disconnected&&!c.finished&&!c.d.out){
+        c.d.out='Disconnected';c.pit=c.order=null;c.finished=true
+        continue
+      }
+      const request=Object.hasOwn(Strategy.compounds,input.box)
+      if(!request)c.orderLock=false
+      if(c.pit)c.orderLock=true
+      c.order=request&&!c.orderLock&&canBox(c)?{box:input.box,repair:input.repair}:null
+      drive(c,dt,input.turn,input.throttle)
+    }else drive(c,dt,turn,throttle)
+  }
   collide();particlesStep(dt)
-  for(const c of cars)if(c!==me&&!c.d.out&&c.s>=L){c.finished=true;c.s=L+10}
-  if(me.d.out){retireTime+=dt;return retireTime>3.2?'retired':null}
-  if(me.s>=L)return 'done'
+  for(const c of cars)score(c)
+  if(inputs)return
+  if(me.d.out){retireTime+=dt;return}
+  if(me.finished)return 'done'
+}
+
+// Each room runs its own instance of these same physics and strategy rules.
+// Only input and pit requests cross the network from either player.
+function onlineRace(options){
+  reset(options.level,Math.random,{...options,online:true})
+  const done=c=>c.finished||!!c.d.out&&c.retired>=3.2
+  const quant=n=>Math.round(n*1000)/1000
+  return {
+    step(dt,inputs){simulate(dt,0,0,inputs)},
+    ended(){
+      // A retired driver can remain with the wreck until the field finishes.
+      if(cars[5].finished&&cars[4].finished)return true
+      return cars.every(done)
+    },
+    snapshot(){
+      const grid=cars.map(c=>{
+        const {id,s,t,v,u,yaw,steer,compound,gravel,completed,lastLap,bestLap,stops,finished,retired,finishTime,order,d,pit}=c
+        return {id,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
+          pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
+          finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
+          pit:pit?{phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,
+          d:{front:d.front,rear:d.rear,body:d.body,frontSide:d.frontSide,rearSide:d.rearSide,bodySide:d.bodySide,
+             tires:d.tires.slice(),suspension:d.suspension.slice(),floor:d.floor,leak:d.leak,heat:quant(d.heat),engine:quant(d.engine),drive:quant(d.drive),electric:quant(d.electric),
+             fire:d.fire,blast:d.blast,out:d.out,cut:d.cut}}
+      })
+      return {clock:quant(clock),count:quant(count),startDuration,cars:grid}
+    }
+  }
 }

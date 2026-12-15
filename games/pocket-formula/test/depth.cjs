@@ -1,0 +1,143 @@
+'use strict'
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const {readFileSync}=require('node:fs')
+const {join}=require('node:path')
+const {runInNewContext}=require('node:vm')
+const code=readFileSync(join(__dirname,'../public/cars.js'),'utf8')
+
+function render(){
+  const panels=[],colors=[],numbers=[],arcs=[],rotations=[],alpha=[]
+  let depth=0
+  const noop=()=>{}
+  const g={
+    save(){depth++},restore(){assert.ok(depth>0);depth--},
+    transform(...m){assert.ok(m.every(Number.isFinite));this.last=m},
+    drawImage(image,...args){panels.push({m:this.last,args})},
+    set fillStyle(color){colors.push(color)},set strokeStyle(color){colors.push(color)},
+    fillText(n){numbers.push(n)},
+    arc(x,y,r){arcs.push(r)},
+    beginPath:noop,moveTo:noop,lineTo:noop,closePath:noop,fill:noop,stroke:noop,
+    fillRect:noop,translate:noop,rotate(a){rotations.push(a)},scale:noop,setTransform:noop,
+    get globalAlpha(){return 1},set globalAlpha(a){alpha.push(a)}
+  }
+  const document={createElement:()=>({getContext:()=>g})}
+  const art=runInNewContext(code+'\nCarArt',{document})
+  const car={id:5,color:'#fa3635',accent:'#ffe783',number:'16',compound:'soft',
+    d:{front:0,rear:0,body:0,engine:0,electric:0,tires:[0,0,0,0]}}
+  const cam={cr:.5,sr:Math.sqrt(.75),f:1000,x:200,y:500,rot:.4}
+  const center={x:200,y:500,z:1,k:42}
+  function draw(rotation=0,flat=false){
+    panels.length=colors.length=arcs.length=rotations.length=0
+    art.draw(g,car,0,flat?undefined:{cam,center,rotation})
+    assert.equal(depth,0)
+  }
+  function effects(){
+    colors.length=alpha.length=0
+    art.effects(g,car,0)
+    assert.equal(depth,0)
+    assert.ok(alpha.every(a=>a>=0&&a<=1))
+  }
+  return {car,draw,cam,center,panels,colors,numbers,arcs,effects,rotations,alpha}
+}
+
+test('raised rear wing follows vertical perspective at two different headings',()=>{
+  const {draw,cam,center,panels}=render()
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9)
+  draw()
+  assert.equal(panels.length,5)
+  near(panels.at(-1).m[5],2.09-.72*cam.sr/cam.cr)
+  center.x+=150
+  center.z=1.15
+  center.y+=cam.f*cam.cr*(1-center.z)/(cam.sr*center.z)
+  const turn=.52
+  draw(turn)
+  const [, , , ,x,y]=panels.at(-1).m
+  const dx=x*Math.cos(turn)-(y-2.09)*Math.sin(turn)
+  const dy=x*Math.sin(turn)+(y-2.09)*Math.cos(turn)
+  const u=(center.x-cam.x)/cam.f,v=(center.y-cam.y)/cam.f
+  near(dx+dy*u*cam.sr,.72*u*cam.cr)
+  near(dy*cam.cr/center.z,.72*(v*cam.cr-cam.sr))
+  draw(0,true)
+  near(panels.at(-1).m[5],2.09)
+})
+
+test('sidewalls, tire markings, and removed wings follow the current car state',()=>{
+  const {draw,car,colors,panels,arcs}=render()
+  draw(Math.PI/2)
+  assert.equal(arcs.filter(r=>r===.072).length,4)
+  assert.equal(colors.filter(c=>c==='#ff535d').length,8)
+  car.d.front=car.d.rear=1
+  car.d.tires=[1,.9,0,0]
+  car.wear=[0,0,.99,.96]
+  car.compound='hard'
+  draw(Math.PI/2)
+  assert.equal(panels.length,3)
+  assert.equal(arcs.filter(r=>r===.072).length,2)
+  assert.equal(colors.filter(c=>c==='#f0f3fa').length,4)
+  assert.ok(colors.includes('#ff8044')&&colors.includes('#ff8235'))
+  assert.ok(!colors.includes('#ff535d'))
+})
+
+test('a single team skin survives camera and tire changes, then updates after repairs and driver changes',()=>{
+  const {draw,car,colors,numbers}=render()
+  draw()
+  assert.ok(colors.includes(car.accent))
+  car.compound='medium'
+  draw(.7)
+  assert.ok(colors.includes('#ffd641'))
+  draw(0,true)
+  assert.deepEqual(numbers,['16'])
+  car.d.rear=1
+  draw()
+  car.d.rear=0
+  draw()
+  car.number='55'
+  draw()
+  assert.deepEqual(numbers,['16','16','16','55'])
+})
+
+test('small cars upgrade their texture once for inspection, even when returning to the race',()=>{
+  const {draw,center,numbers}=render()
+  center.k=13
+  draw()
+  center.k=24
+  draw()
+  assert.equal(numbers.length,1)
+  draw(0,true)
+  draw()
+  assert.equal(numbers.length,2)
+})
+
+test('suspension twists the struck wheel, floor and corner sparks stop when stationary',()=>{
+  const {draw,car,effects,colors,rotations}=render()
+  car.d.suspension=[0,.7,0,0]
+  car.d.floor=.55
+  draw()
+  assert.ok(rotations.some(a=>a>.5))
+  assert.ok(colors.includes('#c2b4a4'))
+  car.v=44
+  effects()
+  assert.ok(colors.includes('#ffb233')&&colors.includes('#ff8128'))
+  car.v=0
+  effects()
+  assert.equal(colors.length,0)
+})
+
+test('white steam thickens with heat, fire settles to smoke and scorched bodywork',()=>{
+  const {draw,car,effects,colors,alpha}=render()
+  car.d.leak=.28
+  effects()
+  const cold=alpha[0]
+  car.d.heat=.94
+  effects()
+  assert.ok(colors.includes('#d5f6ff')&&alpha[0]>cold)
+  car.d.fire=true
+  effects()
+  assert.ok(colors.includes('#ff4713'))
+  car.retired=18
+  effects()
+  assert.ok(!colors.includes('#ff4713')&&colors.includes('#302c30'))
+  draw()
+  assert.ok(colors.includes('#1b191a'))
+})

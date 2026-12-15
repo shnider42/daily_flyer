@@ -7,7 +7,19 @@ const RaceAudio=(()=>{
   const clip=x=>max(0,min(1,x))
   const shiftAt=[27,37,47,57,66,74,82,94] // m/s at 12,800 rpm
   const transmission=()=>({gear:1,rpm:3600,shift:0,load:0,lift:0,t:0})
-  function revs(m,speed,dt,throttle,d){
+  function trackGap(c,other){
+    const lap=typeof L==='number'&&L>0?L:7004
+    const gap=other.s-c.s
+    return gap-Math.round(gap/lap)*lap
+  }
+  function pitInput(c,throttle){
+    if(!c.pit)return throttle
+    if(c.pit.phase==='service'||c.v<.5)return 0
+    if(c.pit.phase==='entry')return c.v>23?-.32:.24
+    if(c.pit.phase==='exit')return .54
+    return c.v<20?.38:.22
+  }
+  function revs(m,speed,dt,throttle,d,pit){
     dt=min(.25,max(0,dt))
     m.t+=dt
     const running=!d.out&&!d.cut
@@ -31,7 +43,9 @@ const RaceAudio=(()=>{
     const target=min(13400,max(idle,coupled,free*clutch+7900*(1-clutch))+950*blip)
     const time=m.shift?.027:clutch>.2?.095:.045
     m.rpm+=((d.out?0:target)-m.rpm)*(1-exp(-dt/time))
-    return running?(1-.73*clip(m.shift/.105))*(1-.5*d.engine):0
+    // Pulse the exhaust at the pit-lane cap while road speed stays steady.
+    const limiter=pit?.phase==='lane'?clip((speed-20)/2)*(.5+.5*sin(52*m.t)):0
+    return running?(1-.73*clip(m.shift/.105))*(1-.5*d.engine)*(1-.34*limiter):0
   }
 
   // One waveform spans a four-stroke cycle. Six uneven exhaust pulses give
@@ -93,6 +107,10 @@ const RaceAudio=(()=>{
     const air=voice(noise,'bandpass',2500,.7)
     const dirt=voice(noise,'bandpass',930,.8)
     const scrape=voice(noise,'bandpass',1750,.45)
+    const socket=ctx.createBiquadFilter()
+    socket.type='bandpass';socket.Q.value=6
+    noise.connect(socket)
+    const wrench=voice(socket)
     // A broad scrub underneath a narrow, pitch-varying tire resonance.
     const tire=voice(noise,'bandpass',1420,2)
     const squeal=ctx.createBiquadFilter()
@@ -117,7 +135,7 @@ const RaceAudio=(()=>{
     for(const v of [motor,box,rumble,noise,thud])v.start()
     return {ctx,traffic,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
-      body,gears,bass,wind,air,dirt,scrape,knock}
+      body,gears,bass,wind,air,dirt,scrape,knock,wrench,spin:socket.frequency}
   }
 
   let sound,owner,m,nap,enabled=false
@@ -141,9 +159,13 @@ const RaceAudio=(()=>{
     nap=setTimeout(()=>ctx.suspend().catch(()=>{}),65)
   }
   function update(c,dt,throttle,impact,sfx,grid=[]){
-    if(c!==owner){owner=c;m=transmission()}
+    // A network snapshot can replace the local object without changing seats.
+    if(c!==owner&&(!owner||c.id==null||c.id!==owner.id||
+       (c.s<0&&!c.v&&(owner.v||owner.d.out))))m=transmission()
+    owner=c
     const d=c.d
-    const power=revs(m,c.v,dt,throttle,d)
+    throttle=pitInput(c,throttle)
+    const power=revs(m,c.v,dt,throttle,d,c.pit)
     c.gear=m.gear
     c.rpm=m.rpm
     if(!sfx){silence();return}
@@ -168,32 +190,42 @@ const RaceAudio=(()=>{
     set(s.dirt,c.gravel?clip(c.v/22)*(.26+.08*sin(m.t*53)):0,.012)
     // Spin, lockup and puncture share the tire-mark signal. Nearby cars
     // feed the same fixed pair of voices at lower, distance-limited gain.
-    let slip=c.gravel?0:clip(c.tireSlip||0)
-    for(const other of grid){
-      if(other===c||other.finished||other.gravel||!other.tireSlip)continue
-      const distance=Math.hypot(other.s-c.s,other.t-c.t)
-      slip=max(slip,.42*other.tireSlip*clip(1-distance/36))
+    let slip=c.gravel||c.pit?0:clip(c.tireSlip||0)
+    const rivals=grid.filter(b=>b&&b!==c&&(c.id==null||b.id!==c.id))
+    for(let i=0;i<s.traffic.length;i++){
+      const other=rivals[i],voice=s.traffic[i]
+      if(!other||other.finished){
+        set(voice.level,0,.06)
+        continue
+      }
+      const forward=trackGap(c,other),side=other.t-c.t,distance=Math.hypot(forward,side)
+      if(!other.gravel&&!other.pit&&other.tireSlip){
+        slip=max(slip,.42*clip(other.tireSlip)*clip(1-distance/36))
+      }
+      if(other.d.out||other.d.cut||distance>=65){
+        set(voice.level,0,.06)
+        continue
+      }
+      const power=revs(voice.revs,other.v,dt,pitInput(other,other.v>1?.8:0),other.d,other.pit)
+      const closing=(c.v*Math.cos(c.yaw||0)-other.v*Math.cos(other.yaw||0))*forward/Math.max(1,distance)
+      const doppler=343/(343-Math.max(-70,Math.min(70,closing)))
+      set(voice.freq,voice.revs.rpm/120*doppler*(1+i*.004),.04)
+      set(voice.level,power*(other.pit?.phase==='service'?.018:.042)*clip(1-distance/65)/(1+distance*.066),.055)
+      if(voice.pan){
+        const right=side*Math.cos(c.yaw||0)-forward*Math.sin(c.yaw||0)
+        set(voice.pan,Math.max(-.9,Math.min(.9,right/Math.max(distance*.55,5))),.04)
+      }
     }
     set(s.tire,.20*slip,.023)
     set(s.rubber,.62*slip,.025)
     set(s.resonance,840+360*slip+185*drive+60*sin(m.t*26)+30*sin(m.t*44),.014)
-    for(let i=0;i<s.traffic.length;i++){
-      const other=grid[i],voice=s.traffic[i]
-      if(!other||other===c||other.finished||other.d.out||other.d.cut||Math.abs(other.s-c.s)>65){
-        set(voice.level,0,.06)
-        continue
-      }
-      const forward=other.s-c.s,side=other.t-c.t,distance=Math.hypot(forward,side)
-      revs(voice.revs,other.v,dt,other.v>1?.8:0,other.d)
-      const closing=(c.v*Math.cos(c.yaw)-other.v)*forward/Math.max(1,distance)
-      const doppler=343/(343-Math.max(-70,Math.min(70,closing)))
-      set(voice.freq,voice.revs.rpm/120*doppler*(1+i*.004),.04)
-      set(voice.level,.042*clip(1-distance/65)/(1+distance*.066),.055)
-      if(voice.pan){
-        const right=side*Math.cos(c.yaw)-forward*Math.sin(c.yaw)
-        set(voice.pan,Math.max(-.9,Math.min(.9,right/Math.max(distance*.55,5))),.04)
-      }
-    }
+    // Two short pneumatic bursts. Only the final tire change has tool noise,
+    // even for longer wing repairs or a car waiting for a gap after service.
+    const left=c.pit?.phase==='service'&&!d.out?(c.pit.remaining||0):0
+    const elapsed=(left>1.5?2.42:1.13)-left
+    const burst=clip(elapsed/.055)*clip((.46-elapsed)/.12)
+    set(s.wrench,.24*burst*(.72+.28*sin(m.t*67)),.009)
+    set(s.spin,950+1200*burst+90*sin(m.t*44),.015)
     if(impact>.06){
       const v=clip(impact)
       for(const param of [s.scrape,s.knock,s.bump])param.cancelScheduledValues(t)

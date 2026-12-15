@@ -123,3 +123,118 @@ b{position:absolute;left:50%;top:50%;width:52px;height:52px;background:#fff9;bor
  #speed small{font-size:10px}
 }
 @media(orientation:landscape) and (max-width:570px){#speed{bottom:calc(85px + var(--bottom))}}
+
+/* Circuit selector and timing instruments */
+#venue{width:100%;text-align:left;gap:9px;flex-wrap:wrap}
+#venue.laguna:before{background:linear-gradient(#28457c 0 0) 0 0/45% 55% no-repeat,repeating-linear-gradient(#e64650 0 8%,#fff 8% 16%)}
+#editRace{font-size:13px;font-style:italic;color:var(--lime);padding:4px 0}
+#info{letter-spacing:-.02em}
+#onlineBtn{font-size:13px;padding:12px 0;letter-spacing:.025em}
+#stint{font:14px/1.4 Arial;margin:0 0 10px;text-transform:capitalize}
+#timing{border-radius:5px 5px 0 0}
+#pitBtn,#netInfo,#acknowledge{position:absolute;background:#071019ee;border-radius:4px;color:#fff}
+#pitBtn{pointer-events:auto;top:calc(var(--top) + 57px);left:var(--left);display:flex;align-items:center;gap:7px;padding:6px 10px;min-height:37px;font:italic bold 14px Arial;text-transform:uppercase}
+#pitBtn:disabled{pointer-events:none;opacity:1}
+#pitBtn i{font:italic 900 14px Arial;color:var(--compound);border:2px solid var(--compound);border-radius:50%;width:23px;height:23px;line-height:19px}
+#boxLabel{color:var(--lime)}
+#boxLabel:empty{display:none}
+#netInfo{top:calc(var(--top) + 100px);left:var(--left);font:700 11px/1.4 Arial;text-transform:none;padding:5px 9px;max-width:155px}
+#acknowledge{pointer-events:auto;left:50%;transform:translateX(-50%);bottom:max(6vh,var(--bottom));padding:13px 20px;color:var(--lime);font:bold italic 16px Arial;border:1px solid #dbff37b8;text-transform:uppercase;white-space:nowrap}
+#status{top:calc(var(--top) + 101px)}
+#netInfo:not([hidden])~#status{top:calc(var(--top) + 138px)}
+#warning.service{background:#09131bee;color:var(--lime);border-bottom:2px solid var(--lime);font-size:clamp(12px,2vw,18px)}
+#hud.retired #pads,#hud.retired #speed,#hud.retired #pitBtn{display:none}
+#hud.retired #status{top:calc(var(--top) + 64px)}
+#hud.retired #netInfo{display:none}
+#hud.retired #warning{background:#09131be0;color:#ffbe8c}
+#overlay{position:absolute;inset:0;background:#050c14a8;display:grid;place-items:center;padding:var(--top) var(--right) var(--bottom) var(--left);z-index:5}
+.sheet{width:min(100%,440px);max-height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:clamp(14px,4vw,25px);border:1px solid #495666;border-top:4px solid var(--lime);background:#09131b;color:#fff;box-shadow:0 24px 80px #0007;border-radius:6px}
+#overlay,#overlay *{touch-action:pan-y}
+#overlay{grid-template-rows:minmax(0,1fr)}
+.sheet .legend{color:var(--lime)}
+.sheet h2,.sheet label{display:block;font:italic 800 19px Arial;color:white;margin:18px 0 8px;line-height:1.1}
+.sheet label small{margin-left:8px;color:#b7c2c8;font-size:10px;letter-spacing:.08em}
+.sheet p{margin:9px 0 14px;font:14px/1.36 Arial;color:#cad7df}
+.sheet button,.sheet select,.sheet input[type=text]{border:0;background:#22313f;color:white;font:bold 15px Arial;min-height:44px;padding:10px 12px;border-radius:3px}
+.sheet select,.sheet input[type=text]{width:100%;font-size:16px}
+.sheet #code{text-transform:uppercase;min-width:0;letter-spacing:.11em;user-select:text;-webkit-user-select:text}
+.sheet .choices,.sheetActions{display:flex;gap:6px;align-items:stretch}
+.choices button,.sheetActions>*{flex:1}
+.choices button{padding:9px 3px;line-height:1.2;border-bottom:3px solid transparent}
+.choices button small{display:block;font:12px Arial;text-transform:none;letter-spacing:0;margin-top:4px;color:#c4d1dc}
+.choices button[aria-pressed=true]{background:#34434a;color:var(--lime);border-color:var(--tone,var(--lime))}
+.choices [data-rubber]:before{content:'';display:inline-block;border:3px solid var(--tone);border-radius:50%;width:10px;height:10px;margin-right:6px;vertical-align:-2px}
+.sheet button.primary{color:#091118;background:var(--lime);font:bold italic 16px Arial;text-transform:uppercase;width:100%}
+.sheet .check{display:flex;align-items:center;gap:8px;font:700 15px Arial}
+.check input{margin:0;accent-color:var(--lime);height:21px;width:21px}
+#requestStop{flex:1.55}
+.or{font:14px Arial;text-align:center;margin:18px auto;color:#c4cfdb}
+#invite{font:bold 28px/44px monospace;letter-spacing:.1em;color:var(--lime);user-select:text;-webkit-user-select:text}
+#seats{margin:12px 0;font:700 15px/1.75 Arial;white-space:pre-line}
+#roomMessage{min-height:38px;white-space:pre-line}
+#leaveRoom{width:100%}
+#joinRoom{flex:.42}
+@media(orientation:portrait){
+ #warning.service,#hud.retired #warning{top:auto;bottom:calc(var(--bottom) + 172px)}
+ #hud.retired #warning{bottom:calc(max(6vh,var(--bottom)) + 57px)}
+ #help{font-size:12px}#info{font-size:13px}
+}
+@media(orientation:landscape) and (max-height:530px){
+ #pitBtn{top:calc(var(--top) + 42px);min-height:32px;font-size:12px;gap:5px;padding:4px 8px}
+ #netInfo{top:calc(var(--top) + 79px)}
+ #status{top:calc(var(--top) + 80px)}
+ #netInfo:not([hidden])~#status{top:calc(var(--top) + 115px)}
+ #hud.retired #status{top:calc(var(--top) + 49px)}
+ #info{font-size:11px}#editRace{font-size:12px}
+}
+@media(max-width:400px),(orientation:landscape) and (max-height:530px){
+ .actions{gap:10px}#onlineBtn{font-size:12px}#start{padding:12px 16px;font-size:15px}
+ #venue{font-size:16px}
+ #netInfo{font-size:10px}
+}
+@media(max-width:370px){#editRace{font-size:11px}#info{font-size:11px}#onlineBtn{font-size:11px}#start{font-size:14px}}
+@media(orientation:portrait){#gantry{top:calc(var(--top) + 120px)}}
+@media(orientation:landscape) and (max-height:640px){
+ .sheet{padding:14px 18px}
+ .sheet p{margin:6px 0 10px;font-size:13px}
+ .sheet h2,.sheet label{margin:9px 0 6px;font-size:17px}
+ .sheet .check{font-size:14px}
+ #garage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(765px,100%);column-gap:20px;align-items:start}
+ #garage .legend{grid-column:span 2}
+ #garage h2:nth-of-type(1){grid-area:2/1}
+ #garage #trackChoice{grid-area:3/1}
+ #garage h2:nth-of-type(2){grid-area:4/1}
+ #garage #lengths{grid-area:5/1}
+ #garage #raceNote{grid-area:6/1}
+ #garage label{grid-area:2/2}
+ #garage #driver{grid-area:3/2;min-height:44px;align-self:stretch}
+ #garage h2:nth-of-type(3){grid-area:4/2}
+ #garage #tires{grid-area:5/2}
+ #garage #tireNote{grid-area:6/2}
+ #garage #apply{grid-area:7/1/8/3}
+ #pitPlan{width:min(590px,100%)}
+ #lobby{width:min(560px,100%)}
+ #lobby .or{margin:8px auto}
+}
+@media(orientation:landscape) and (max-height:360px){
+ #overlay{padding-block:6px}
+ .sheet{padding-block:9px}
+ .sheet button{min-height:38px;font-size:13px}
+ .sheet .choices button{padding:7px 2px}
+ .sheet .choices button small{font-size:10px}
+ .sheet p{margin:4px 0 6px}
+ #roomMessage{min-height:20px}
+}
+@media(max-width:360px){.sheet .choices button{font-size:13px}.sheet label small{letter-spacing:0;font-size:9px}}
+#repairReport,#estimate,#roomSettings{white-space:pre-line}
+#repairReport{font:700 14px/1.45 Arial;color:#ffd2a0}
+#repairReport:empty{display:none}
+#report>div{max-height:68vh;overflow-y:auto;overscroll-behavior:contain}
+#report>div,#report>div *{touch-action:pan-y}
+#hud.retired #place{color:#ffae7a;font-size:19px}
+#hud.retired #timing{border-left-color:#ffae7a}
+#hud.retired #warning{display:none}
+#hud.retired #acknowledge{font-size:13px;background:#071019bf;border:1px solid #bdcf8187}
+#fault{max-width:min(36vw,210px)}
+@media(orientation:portrait){#report>div{max-height:34vh}#fault{max-width:33vw}}
+@media(orientation:landscape) and (max-height:530px){#repairReport,#stint{font-size:12px}}

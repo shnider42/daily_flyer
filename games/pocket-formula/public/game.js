@@ -17,7 +17,7 @@ let state='grid',steer=0,gas=0,keys={},sfx=pref('sound','on')!=='off'
 let last=performance.now(),carry=0,menuArtDirty=true
 $('pads').hidden=!touch
 $('help').textContent=touch?'Left thumb steers  •  Hold Accelerate or Brake':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake     •     P  Pause'
-function time(){let n=Math.floor(clock*100);return Math.floor(n/6000)+':'+((n%6000)/100).toFixed(2).padStart(5,'0')}
+function time(seconds=clock){let n=Math.floor(seconds*100);return Math.floor(n/6000)+':'+((n%6000)/100).toFixed(2).padStart(5,'0')}
 function settings(){
   for(const b of document.querySelectorAll('[data-level]'))b.setAttribute('aria-pressed',String(level===b.dataset.level))
   $('hint').textContent=levels[level]
@@ -98,7 +98,7 @@ function moveControl(e){
 for(const el of [stick,...pedals]){
   el.oncontextmenu=e=>e.preventDefault()
   el.onpointerdown=e=>{
-    if(state!=='run'||(e.pointerType==='mouse'&&e.button!==0))return
+    if(state!=='run'||Garage.sheet||me.d?.out||(e.pointerType==='mouse'&&e.button!==0))return
     e.preventDefault()
     // A fresh press must always be able to replace a missing release.
     for(const [id,press] of contactsById){
@@ -131,50 +131,79 @@ for(const type of ['touchstart','touchend','touchcancel']){
 }
 window.addEventListener('pagehide',pause)
 window.addEventListener('orientationchange',clearInput)
-function play(restart=false){
-  if(state!=='paused'||restart)reset(level)
+function beginRace(){
   clearInput();state='run';menu.hidden=true;$('hud').hidden=false
+  $('hud').classList.toggle('retired',!!me.d?.out)
   samples=frameSum=carry=0;last=performance.now()
   if(sfx)RaceAudio.unlock()
 }
+let wasOnline=false
+function play(restart=false){
+  if(state!=='paused'&&wasOnline){showMenu('grid');return}
+  if(state!=='paused'||restart)reset(level,Math.random,Garage.options())
+  beginRace()
+}
 function showMenu(next){
-  if(next==='grid')reset(level)
+  const grid=next==='grid',paused=next==='paused'
+  const online=Online.active
+  if(Garage.sheet)Garage.modal()
+  if(!paused){wasOnline=!grid&&online;Online.stop()}
+  if(grid)reset(level,Math.random,Garage.options())
   RaceAudio.silence()
   state=next;dirty=true;clearInput()
-  const grid=state==='grid',paused=state==='paused'
   menu.hidden=false;$('hud').hidden=true;menu.classList.toggle('results',!grid)
-  $('report').hidden=grid;$('setup').hidden=paused
-  $('again').hidden=!paused;$('back').hidden=!paused
-  $('title').innerHTML=grid?'POCKET<br><em>FORMULA</em>':paused?'PAUSED':state==='retired'?'RETIRED':'FINISH <em>P'+position()+'</em>'
-  $('info').textContent=grid?'1 LAP  /  6 CARS  /  7.004 KM':time()+'  /  '+(paused?'P'+position()+' OF 6':state==='retired'?max(0,Math.round(me.s))+' M  /  DNF':'1 LAP')
-  $('start').innerHTML=(grid?'Start race':paused?'Resume':'Race again')+' <span>➜</span>'
-  if(!grid){carReport();menuArtDirty=true}
-  settings()
+  $('report').hidden=grid;$('setup').hidden=!grid
+  $('again').hidden=!paused||online
+  $('back').hidden=!paused&&(grid||online)
+  $('back').textContent=paused&&online?'Leave race':'Setup'
+  $('title').innerHTML=grid?'POCKET<br><em>FORMULA</em>':paused?(online?'OPTIONS':'PAUSED'):state==='retired'?'RETIRED':'FINISH <em>P'+position()+'</em>'
+  if(!grid){
+    const elapsed=time(me.finishTime||clock)
+    $('info').textContent=paused&&online?'ONLINE  /  RACE CONTINUES':elapsed+'  /  '+(paused?'P'+position()+' OF 6':state==='retired'?max(0,Math.round(me.s))+' M  /  DNF':raceLaps+(raceLaps===1?' LAP':' LAPS'))
+    carReport();menuArtDirty=true
+  }
+  $('start').innerHTML=(grid?'Start race':paused?'Resume':online?'Setup':'Race again')+' <span>➜</span>'
+  settings();Garage.refresh()
 }
-function pause(){if(state==='run')showMenu('paused')}
-$('start').onclick=()=>play();$('again').onclick=()=>play(true);$('pause').onclick=pause
+function pause(){if(state==='run'&&!me.d?.out)showMenu('paused')}
+$('start').onclick=()=>play();$('again').onclick=()=>play(true);$('pause').onclick=()=>{
+  if(me.d?.out)showMenu('retired')
+  else pause()
+}
 $('back').onclick=()=>showMenu('grid')
 onkeydown=e=>{
   if(e.repeat)return
+  if(Garage.sheet){
+    if(e.code==='Escape'){e.preventDefault();Garage.back()}
+    return
+  }
+  if(e.code==='KeyB'&&state==='run'){Garage.selectPit();return}
   if(['KeyP','Escape'].includes(e.code)){if(state==='run')pause();else if(state==='paused')play();return}
-  if((e.code==='Space'||e.code==='Enter')&&state!=='run'&&e.target.tagName!=='BUTTON'){e.preventDefault();play();return}
+  if((e.code==='Space'||e.code==='Enter')&&state!=='run'&&!['BUTTON','INPUT','SELECT'].includes(e.target.tagName)){e.preventDefault();play();return}
   keys[e.code]=1
 }
 onkeyup=e=>delete keys[e.code];onblur=pause
 document.onvisibilitychange=()=>{if(document.hidden)pause()}
+function controls(){
+  return {
+    turn:clamp(steer+!!(keys.ArrowRight||keys.KeyD)-!!(keys.ArrowLeft||keys.KeyA),-1,1),
+    throttle:clamp(gas+!!(keys.ArrowUp||keys.KeyW)-!!(keys.ArrowDown||keys.KeyS),-1,1)
+  }
+}
 function frame(now){
   const dt=max(0,(now-last)/1000);last=now
-  if(state==='run'){
+  if(state==='run'&&(!Garage.sheet||Online.active)){
     sampleFrame(dt)
-    const turn=clamp(steer+!!(keys.ArrowRight||keys.KeyD)-!!(keys.ArrowLeft||keys.KeyA),-1,1)
-    const throttle=clamp(gas+!!(keys.ArrowUp||keys.KeyW)-!!(keys.ArrowDown||keys.KeyS),-1,1)
-    // The stationary grid can catch up to real time even on a slow display.
-    // Keep the quarter-second cap on moving cars after lights out.
-    carry+=min(.25+max(0,count),dt)
-    while(carry>=1/90&&state==='run'){
-      const finish=simulate(1/90,turn,throttle)
-      carry-=1/90
-      if(finish)showMenu(finish)
+    const {turn,throttle}=controls()
+    if(Online.active)Online.advance(now)
+    else{
+      // A stationary grid can catch up to real time after a slow frame.
+      carry+=min(.25+max(0,count),dt)
+      while(carry>=1/90&&state==='run'){
+        const finish=simulate(1/90,turn,throttle)
+        carry-=1/90
+        if(finish)showMenu(finish)
+      }
     }
     if(state==='run'){
       RaceAudio.update(me,dt,throttle,impactPulse,sfx,cars)
@@ -182,9 +211,9 @@ function frame(now){
       drawHud()
     }
   }
-  if(state==='run'||dirty){drawWorld(clock+retireTime);dirty=false}
+  if(state==='run'&&(!Garage.sheet||Online.active)||dirty){drawWorld(clock+retireTime);dirty=false}
   if(state!=='run'&&state!=='grid'&&menuArtDirty){inspectCar(clock+retireTime);menuArtDirty=false}
   requestAnimationFrame(frame)
 }
-installRaceViewport();showMenu('grid')
+installRaceViewport();Garage.init();showMenu('grid');Online.init()
 requestAnimationFrame(frame)

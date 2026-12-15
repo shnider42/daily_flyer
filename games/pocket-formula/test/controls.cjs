@@ -31,6 +31,7 @@ function mobile(prefs=new Map()) {
     window:{addEventListener(name,cb){listeners[name]=cb}}, performance:{now:()=>0}, requestAnimationFrame(){},
     onkeydown:null, onkeyup:null, onresize:null, onblur:null,
     RaceAudio:{unlock(){},update(){},silence(){}}, me:{}, cars:[], impactPulse:0,
+    Garage:{init(){},refresh(){},options(){return {}}},Online:{init(){},stop(){}},raceLaps:1,
     reset(){}, installRaceViewport(){}, sizeScreen(){}, carReport(){}, position:()=>6,
     drawWorld(){}, drawHud(){}, sampleFrame(){},
     count:-1, clock:0, retireTime:0, dirty:true, frameSum:0, samples:0,

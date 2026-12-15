@@ -189,3 +189,56 @@ test('hardcore fire and blast probability boundaries apply to all hit directions
     for (const mode of ['basic', 'medium']) assert.equal(hit(1, 0, 0, mode).d.fire, false)
   }
 })
+
+test('suspension and floor penalties start on medium, cooling leaks only on hardcore',()=>{
+  for (const mode of ['basic','medium','hardcore']) {
+    const c=car(mode)
+    Damage.impact(c,'side',-1,.69)
+    const d=c.d
+    assert.equal(d.suspension[0]>0, mode!=='basic')
+    assert.equal(d.floor>0, mode!=='basic')
+    assert.equal(d.leak>0, mode==='hardcore')
+    assert.deepEqual(d.suspension.slice(1), [0,0,0])
+    assert.ok(!d.out)
+  }
+  const c=car()
+  Damage.impact(c,'rear',1,.77)
+  assert.ok(c.d.suspension[3]>0 && c.d.leak>0)
+  assert.ok(Damage.report(c).includes('Coolant leak'))
+})
+
+test('suspension pulls toward bent corner, floor loss is strongest at speed',()=>{
+  for(const i of [0,1,2,3]){
+    const c=car()
+    c.d.suspension[i]=.65
+    const h=tick(c)
+    assert.equal(Math.sign(h.pull),i%2?1:-1)
+    assert.ok(h.drag>0&&h.braking<1&&h.grip<1)
+    assert.match(Damage.status(c),/suspension bent/)
+  }
+  const c=car()
+  c.d.floor=.55
+  const fast=tick(c)
+  c.v=8
+  const slow=tick(c)
+  assert.ok(fast.drag>slow.drag&&fast.grip<slow.grip&&fast.braking<slow.braking)
+  assert.equal(Damage.status(c),'Floor cracked')
+})
+
+test('throttle management controls heat and power loss after a coolant leak',()=>{
+  const c=car()
+  Damage.impact(c,'side',1,.80)
+  const leak=c.d.leak
+  for(let i=0;i<90*45;i++)tick(c,1)
+  assert.ok(c.d.heat>=.6&&c.d.heat<1)
+  assert.equal(Damage.status(c),'Overheating · lift')
+  c.d.phase=1
+  const hot=tick(c).power
+  for(let i=0;i<90*25;i++)tick(c,0)
+  c.d.phase=1
+  assert.ok(c.d.heat<.1&&tick(c).power>hot)
+  assert.equal(c.d.leak,leak)
+  for(let i=0;i<90*90;i++)tick(c,1)
+  assert.equal(c.d.out,'Cooling failure')
+  assert.equal(tick(c).power,0)
+})

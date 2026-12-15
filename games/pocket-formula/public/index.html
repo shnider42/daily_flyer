@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
-<title>Pocket Formula • Belgian GP | DFE</title>
-<link rel="stylesheet" href="style.css">
+<title>Pocket Formula • DFE</title>
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div id="gameRoot">
 <div id="world" aria-hidden="true"><canvas id="track"></canvas><canvas id="scene"></canvas></div>
 <main>
   <div id="panel">
-    <div id="brand"><i></i> DFE &nbsp; / &nbsp; Belgian GP</div>
+    <div id="brand"><i></i><span id="eventName">DFE &nbsp; / &nbsp; Belgian GP</span></div>
     <h1 id="title">POCKET<br><em>FORMULA</em></h1>
-    <div id="venue">Spa-Francorchamps</div>
+    <button id="venue" aria-label="Race setup"><span id="trackName">Spa-Francorchamps</span><span id="editRace">Race setup ›</span></button>
     <p id="info">1 LAP &nbsp; / &nbsp; 6 CARS &nbsp; / &nbsp; 7.004 KM</p>
     <div id="setup">
       <div class="legend">Damage</div>
@@ -32,22 +32,25 @@
       <input type="range" id="smoothing" min="0" max="100" step="5" value="35">
       <output id="smoothingValue" for="smoothing">35%</output>
     </label>
-    <div class="actions"><button id="start">Start race <span>➜</span></button><button id="again" hidden>Restart</button><button id="back" hidden>Setup</button></div>
+    <div class="actions"><button id="start">Start race <span>➜</span></button><button id="onlineBtn">Multiplayer</button><button id="again" hidden>Restart</button><button id="back" hidden>Setup</button></div>
     <div id="help"></div>
   </div>
   <aside hidden id="report">
     <canvas id="closeup" width="360" height="620"></canvas>
     <div><div class="legend" id="damageHead">Car 42</div>
-    <h2 id="condition"></h2><ul id="issues"></ul></div>
+    <h2 id="condition"></h2><p id="stint"></p><ul id="issues"></ul><p id="repairReport"></p></div>
   </aside>
 </main>
 <section id="hud" hidden>
-  <div id="timing"><em id="place">P6</em><div>Lap 1/1<br><span id="timer"></span></div></div>
+  <div id="timing"><em id="place">P6</em><div><span id="lapText">Lap 1/1</span><br><span id="timer"></span></div></div>
+  <button id="pitBtn" title="Plan a stop (B)"><i id="rubber"></i><span id="remaining"></span><span id="boxLabel">Pit ›</span></button>
+  <div id="netInfo" hidden></div>
+  <button id="acknowledge" hidden>End race ↗</button>
   <div id="tools"><button id="sound">SFX ON</button><button id="pause" aria-label="Pause"><i></i></button></div>
   <canvas id="map" width="260" height="300"></canvas>
   <div id="gantry" hidden role="img" aria-label="Starting lights"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="warning"></div>
-  <div id="status" hidden><canvas id="monitor" width="90" height="144"></canvas><div><small>Car 42</small><div id="fault"></div></div></div>
+  <div id="status" hidden><canvas id="monitor" width="90" height="144"></canvas><div><small id="carLabel">Car 42</small><div id="fault"></div></div></div>
   <div id="speed"><span id="gear" aria-label="Gear"></span> <span id="speedNum"></span> <small>km/h</small><div id="rpm"></div></div>
   <div id="pads">
     <div id="left" aria-label="Steer"><b></b></div>
@@ -57,9 +60,66 @@
     </div>
   </div>
 </section>
+<div id="overlay" hidden>
+ <section class="sheet" id="garage" role="dialog" aria-modal="true" aria-label="Race setup" hidden>
+  <div class="legend">DFE &nbsp; / &nbsp; Race setup</div>
+  <h2>Circuit</h2>
+  <div class="choices" id="trackChoice">
+    <button data-track="spa">Spa <small>Belgium · 7.004 km</small></button>
+    <button data-track="laguna">Laguna Seca <small>USA · 3.602 km</small></button>
+  </div>
+  <h2>Laps</h2>
+  <div class="choices" id="lengths"><button data-laps="1">1</button><button data-laps="3">3</button><button data-laps="5">5</button><button data-laps="10">10</button></div>
+  <p id="raceNote"></p>
+  <label for="driver">Driver <small>2024 Belgian GP grid</small></label>
+  <select id="driver"></select>
+  <h2>Starting tires</h2>
+  <div id="tires" class="choices"></div><p id="tireNote"></p>
+  <button class="primary" id="apply">Done</button>
+ </section>
+ <section class="sheet" id="pitPlan" role="dialog" aria-modal="true" aria-label="Pit strategy" hidden>
+  <div class="legend" id="pitTitle">Pit strategy</div>
+  <h2>Next set</h2>
+  <div class="choices" id="changes"></div>
+  <p id="changeNote"></p>
+  <label for="repairs" class="check"><input type="checkbox" id="repairs" checked> Repair bodywork and minor alignment</label>
+  <p id="estimate"></p>
+  <p>Auto entry on the main straight. The 80 km/h limiter takes over until pit exit. Mechanical faults stay with the car.</p>
+  <div class="sheetActions"><button class="primary" id="requestStop">Box this lap</button><button id="stayOut">Stay out</button></div>
+ </section>
+ <section class="sheet" id="lobby" role="dialog" aria-modal="true" aria-label="Multiplayer" hidden>
+  <div class="legend">DFE &nbsp; / &nbsp; Multiplayer</div>
+  <h2>Private race</h2>
+  <p id="roomSettings"></p>
+  <div id="connect">
+    <button class="primary" id="createRoom">Create room</button>
+    <div class="or">or join a friend</div>
+    <div class="sheetActions"><input type="text" id="code" aria-label="Room code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="Room code" maxlength="6"><button id="joinRoom">Join</button></div>
+  </div>
+  <div id="waiting" hidden>
+    <div class="legend">Room code</div>
+    <div class="sheetActions"><output id="invite"></output><button id="copy">Copy link</button></div>
+    <div id="seats"></div>
+    <button class="primary" id="launch" hidden>Start race</button>
+  </div>
+  <p id="roomMessage" role="status"></p>
+  <button id="leaveRoom">Back</button>
+ </section>
 </div>
-<script src="track.js"></script><script src="damage.js"></script>
-<script src="skid.js"></script><script src="race.js"></script><script src="terrain.js"></script>
-<script src="cars.js"></script><script src="view.js"></script><script src="audio.js"></script>
-<script src="viewport.js"></script><script src="game.js"></script>
+</div>
+<script src="track.js?v=3"></script>
+<script src="roster.js?v=3"></script>
+<script src="damage.js?v=3"></script>
+<script src="skid.js?v=3"></script>
+<script src="strategy.js?v=3"></script>
+<script src="pit.js?v=3"></script>
+<script src="race.js?v=3"></script>
+<script src="terrain.js?v=3"></script>
+<script src="cars.js?v=3"></script>
+<script src="view.js?v=3"></script>
+<script src="audio.js?v=3"></script>
+<script src="viewport.js?v=3"></script>
+<script src="garage.js?v=3"></script>
+<script src="online.js?v=3"></script>
+<script src="game.js?v=3"></script>
 </body></html>

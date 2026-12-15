@@ -24,6 +24,7 @@ const Damage = (() => {
       front: 0, rear: 0, body: 0,
       frontSide: 1, rearSide: 1, bodySide: 1,
       tires: [0, 0, 0, 0], engine: 0, drive: 0, electric: 0,
+      suspension: [0, 0, 0, 0], floor: 0, leak: 0, heat: 0,
       fire: false, blast: false, out: '', cut: false, phase: 0, events: [],
       remaining: level === 'hardcore' ? distanceToFault(random) : Infinity
     }
@@ -63,6 +64,16 @@ const Damage = (() => {
     d.body = Math.min(rules.bodyCap, d.body + force * (lateral ? .3 + .54 * s : .22 + .26 * s))
     emit('spark')
     if (s >= .26) emit('shard')
+    if (d.level !== 'basic') {
+      // Use the same corner as the tire strike, without an extra random draw.
+      const bend = Math.max(0, s - (lateral ? .19 : .34)) * (lateral ? 1.34 : .82)
+      d.suspension[index] = Math.min(full ? 1 : .55, d.suspension[index] + rules.scale*bend)
+      const floorHit = Math.max(0, s - .28) * (lateral ? .89 : .52)
+      d.floor = Math.min(full ? 1 : .55, d.floor + rules.scale*floorHit)
+      if (full && (lateral || rear) && s > .54) {
+        d.leak = clip(d.leak + (s - .54) * (lateral ? 2.25 : 1))
+      }
+    }
 
     if (!lateral && d[zone] < 1) {
       d[zone + 'Side'] = side
@@ -122,7 +133,14 @@ const Damage = (() => {
       const stress = 1 + 8 * (d.engine ** 2 + d.drive ** 2 + d.electric ** 2)
       d.remaining -= c.v * dt * (.25 + .5 * load + .25 * speed) * stress
       if (d.remaining <= 0) fault(d)
-      // A compromised cooling system can finish if the driver lifts.
+      // Heat can dissipate, while the underlying leak persists. Extra
+      // airflow and easing off help keep the car below the shutdown limit.
+      if (!d.out && d.leak > 0) {
+        const heating = .085*d.leak*Math.max(0, load-.7)
+        const cooling = (.025+.035*speed)*Math.max(0, .75-load)
+        d.heat = clip(d.heat + dt*(heating-cooling))
+        if (d.heat === 1) shutdown(d, 'Cooling failure')
+      }
       if (!d.out && d.engine > .5 && load > .75) {
         d.engine = clip(d.engine + dt * (load - .75) * (.01 + .08 * (d.engine - .5)))
         if (d.engine === 1) shutdown(d, 'Engine failure', d.random() < .14)
@@ -133,30 +151,41 @@ const Damage = (() => {
     // Intermittent power cuts differ from a continuous engine derate.
     d.phase = (d.phase + dt) % 3.2
     d.cut = d.electric >= .18 && d.phase < d.electric * 1.1
-    const power = d.cut ? 0 : Math.max(.3, 1 - .64 * d.engine - .46 * d.drive - .18 * d.electric)
+    const derate = .32 * clip((d.heat-.4)/.6)
+    const power = d.cut ? 0 : Math.max(.3, 1 - .64 * d.engine - .46 * d.drive - .18 * d.electric - derate)
     const aero = .22 + .78 * speed * speed
     const [fl, fr, rl, rr] = d.tires
     const flats = (fl >= .75) + (fr >= .75) + (rl >= .75) + (rr >= .75)
     const wear = fl + fr + rl + rr
-    const pull = (fr - fl + .68 * (rr - rl)) * 2.1 * clip(c.v / 24)
-    const gripLoss = aero * (.49 * d.front + .32 * d.rear) + .13 * wear + .25 * flats
-    const brakeLoss = aero * (.08 * d.front + .25 * d.rear) + .13 * (fl + fr) + .12 * flats
+    const [bendFL,bendFR,bendRL,bendRR] = d.suspension
+    const bent = bendFL+bendFR+bendRL+bendRR
+    const bias = (bendFR-bendFL)*2.2 + (bendRR-bendRL)*1.25
+    const pull = ((fr - fl + .68 * (rr - rl)) * 2.1 + bias) * clip(c.v / 24)
+    const gripLoss = aero * (.49 * d.front + .32 * d.rear + .38*d.floor) +
+      .13 * wear + .25 * flats + .13*bent
+    const brakeLoss = aero * (.08 * d.front + .25 * d.rear + .17*d.floor) +
+      .13 * (fl + fr) + .12 * flats + .11*(bendFL+bendFR) + .045*(bendRL+bendRR)
     // Rolling resistance goes to zero at rest so a damaged car can restart.
-    const drag = speed * speed * (2.8 * d.body + .9 * d.front) +
-      clip(c.v / 35) * (.72 * wear + 7.6 * flats + 1.8 * d.drive)
+    const drag = speed * speed * (2.8 * d.body + .9 * d.front + 1.65*d.floor) +
+      clip(c.v / 35) * (.72 * wear + 7.6 * flats + 1.8 * d.drive + .81*bent)
     return {power, grip: Math.max(.32, 1 - gripLoss), drag, pull, braking: Math.max(.36, 1 - brakeLoss)}
   }
 
   function report(c) {
     const d = c.d
     const issues = d.out ? [d.out] : []
-    if (d.engine > .5 && d.engine < 1) issues.push('Overheating · lift')
+    if (!d.out && (d.engine > .5 || d.heat >= .6)) issues.push('Overheating · lift')
     d.tires.forEach((v, i) => {
       if (v === 1 && d.fire) issues.push(wheels[i] + ' wheel lost')
       if (v >= .75 && v < 1) issues.push(wheels[i] + ' puncture')
     })
     if (d.front === 1) issues.push('Front wing lost')
     if (d.rear === 1) issues.push('Rear wing lost')
+    if (d.leak > 0) issues.push('Coolant leak')
+    d.suspension.forEach((v,i) => {
+      if (v > 0 && d.tires[i] < 1) issues.push(wheels[i] + (v >= .45 ? ' suspension bent' : ' misalignment'))
+    })
+    if (d.floor > 0) issues.push(d.floor >= .4 ? 'Floor cracked' : 'Floor scraped')
     if (d.electric >= .18 && d.electric < 1) issues.push('Electrical cuts')
     if (d.drive > 0 && d.drive < 1) issues.push('Powertrain loss')
     if (d.engine > 0 && d.engine <= .5) issues.push('Engine power loss')

@@ -93,17 +93,45 @@ function explosion(ctx,t){
   }
   ctx.restore()
 }
+function pitCrew(c,t){
+  // The four wheel crews work beside the car while the jack crew holds it.
+  g.save()
+  for(let i=0;i<6;i++){
+    const side=i%2?1:-1
+    g.save()
+    if(i<4)g.translate(side*1.98,i<2?-1.56:1.51)
+    else {g.translate(0,side*3.63);g.rotate(PI/2)}
+    g.scale(side,1)
+    g.fillStyle='#08101b';g.fillRect(-.72,-.09,.83,.18)
+    g.fillStyle='#a5aab0';g.fillRect(-.65,-.06,.24,.12)
+    g.translate(.07*cos(17*t+i),.06*sin(12*t+i))
+    g.fillStyle='#17191f';g.fillRect(-.2,-.4,.57,.8)
+    g.fillStyle=c.color;g.fillRect(-.25,-.36,.49,.72)
+    g.fillStyle='#111722';g.beginPath();g.arc(-.14,0,.245,0,7);g.fill()
+    g.fillStyle='#e9f0f3';g.beginPath();g.arc(-.1,0,.175,0,7);g.fill()
+    g.fillStyle=c.accent;g.fillRect(-.18,-.145,.08,.29)
+    g.restore()
+  }
+  g.restore()
+}
 function drawWorld(t){
   const cam=camera()
   g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
   Terrain.move(cam,g,state!=='grid'&&(quality==='Low'||(quality==='Auto'&&autoBudget<1050000)))
   g.setTransform(D,0,0,D,0,0)
   Skid.draw(g,cam)
+  const visible=[]
   for(const c of cars){
-    if(c.finished)continue
-    const p=point(c.s,c.t)
-    if(!project(cam,p,p.a+PI/2+c.yaw))continue
-    CarArt.draw(g,c,t)
+    if(c.finished&&c!==me)continue
+    const p=point(c.s,c.t),center=ground(cam,p)
+    if(center)visible.push({c,p,center})
+  }
+  visible.sort((a,b)=>b.center.z-a.center.z)
+  for(const {c,p,center} of visible){
+    const yaw=p.a+PI/2+c.yaw
+    if(!project(cam,p,yaw))continue
+    CarArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
+    if(c.pit?.phase==='service'&&c.pit.remaining>0)pitCrew(c,t)
     CarArt.effects(g,c,t)
     if(c.d.blast)explosion(g,c.retired)
   }
@@ -117,19 +145,25 @@ function drawWorld(t){
     g.globalAlpha=1
   }
 }
-const mini=$('map').getContext('2d'),outline=new Path2D()
-for(let i=0;i<L;i+=6)outline.lineTo(at(i).x,at(i).y)
-outline.closePath()
+const mini=$('map').getContext('2d')
+let outline,outlineTrack
 function drawMap(){
+  if(outlineTrack!==circuit||!outline){
+    outlineTrack=circuit
+    outline=new Path2D()
+    for(let i=0;i<L;i+=6)outline.lineTo(at(i).x,at(i).y)
+    outline.closePath()
+  }
   mini.resetTransform();mini.clearRect(0,0,260,300)
-  mini.translate(130,150);mini.rotate(-.48);mini.scale(.118,.118);mini.translate(-590,-1000)
+  mini.translate(130,150)
+  const scale=mapTransform(mini)||1
   mini.lineJoin='round'
-  mini.strokeStyle='#07111ce0';mini.lineWidth=101;mini.stroke(outline)
-  mini.strokeStyle='#f4f6f5';mini.lineWidth=38;mini.stroke(outline)
+  mini.strokeStyle='#07111ce0';mini.lineWidth=101*scale;mini.stroke(outline)
+  mini.strokeStyle='#f4f6f5';mini.lineWidth=38*scale;mini.stroke(outline)
   for(const c of cars){
     const p=at(c.s)
-    mini.fillStyle=c.d.out?'#888':c.color;mini.lineWidth=19;mini.strokeStyle='#09131c'
-    mini.beginPath();mini.arc(p.x,p.y,c===me?106:65,0,7);mini.fill();mini.stroke()
+    mini.fillStyle=c.d.out?'#888':c.color;mini.lineWidth=19*scale;mini.strokeStyle=c.human&&c!==me?'#fff':'#09131c'
+    mini.beginPath();mini.arc(p.x,p.y,(c===me?106:c.human?85:65)*scale,0,7);mini.fill();mini.stroke()
   }
 }
 function monitor(d){
@@ -143,7 +177,12 @@ function monitor(d){
   bar(6,2,78,12,d.front);bar(7,127,76,13,d.rear)
   bar(38,14,14,44,d.front);bar(26,53,38,37,d.body)
   bar(34,92,22,33,max(d.engine,d.drive,d.electric))
-  for(let i=0;i<4;i++)bar(i%2?68:2,i>1?90:22,20,31,d.tires[i])
+  for(let i=0;i<4;i++){
+    bar(i%2?68:2,i>1?90:22,20,31,d.tires[i])
+    bar(i%2?52:22,i>1?101:32,16,7,d.suspension[i])
+  }
+  bar(14,58,8,28,d.floor);bar(68,58,8,28,d.floor)
+  if(d.leak>0)bar(48,92,12,30,max(d.leak,d.heat))
 }
 function textAt(id,value){if($(id).textContent!==value)$(id).textContent=value}
 function showLights(){
@@ -157,8 +196,8 @@ function showLights(){
   for(let i=0;i<5;i++)gantry.children[i].classList.toggle('lit',i<lit)
 }
 function drawHud(){
-  $('map').hidden=count>0
-  if(count<=0)drawMap()
+  $('map').hidden=count>-.45
+  if(count<=-.45)drawMap()
   textAt('place','P'+position());textAt('timer',time())
   textAt('speedNum',String(Math.round(me.v*3.6)))
   textAt('gear',me.d.out?'–':String(me.gear||1))
@@ -167,17 +206,29 @@ function drawHud(){
   $('rpm').style.background=revs>.95?'#ff7351':'var(--lime)'
   const msg=Damage.status(me)
   $('status').hidden=!msg
-  if(msg){monitor(me.d);textAt('fault',msg)}
+  if(msg){
+    monitor(me.d)
+    textAt('fault',msg+(me.d.heat>.05&&!me.d.out?' · '+Math.round(me.d.heat*100)+'% heat':''))
+  }
   const p=at(me.s)
-  const warn=me.d.out?'Retired':cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':abs(me.t)>8.6?'Off track':
-    me.v>p.safe-2&&p.safe<85?'Brake':''
+  const pit=Garage.hud()
+  const warn=pit|| (me.d.out?'Retired':cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':abs(me.t)>8.6?'Off track':
+    me.v>p.safe-2&&p.safe<85?'Brake':'')
   showLights()
   textAt('warning',count>0?'':warn)
 }
 function carReport(){
   const list=Damage.report(me)
-  textAt('damageHead','Car 42 / '+me.d.level)
+  textAt('damageHead','#'+me.number+' · '+me.team+' / '+me.d.level)
+  textAt('stint',me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left · '+me.stops+' stop'+(me.stops===1?'':'s')+
+    (me.bestLap?' · Best '+time(me.bestLap):''))
   textAt('condition',list.shift()||'No damage')
+  const carry=Strategy.persistent(me)
+  const repair=Strategy.serviceTime(me,true)
+  const severe=me.d.out||me.finished
+  const assessment=carry.length?'Lasting damage · '+carry.join(', '):''
+  const repairable=!severe&&canBox(me)&&(repair>2.5||me.d.tires.some(x=>x>.01))
+  textAt('repairReport',[repairable?'Tires + repairs · '+repair.toFixed(1)+' s':'',assessment].filter(Boolean).join('\n'))
   $('condition').style.color=me.d.out?'#ff8c58':list.length?'#ffce7b':''
   $('issues').replaceChildren(...list.map(s=>{
     const item=document.createElement('li');item.textContent=s;return item

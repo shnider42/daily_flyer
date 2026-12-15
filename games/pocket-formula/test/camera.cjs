@@ -23,8 +23,8 @@ function node(id){
 const ui={document:{getElementById:node,createElement:()=>node('buffer')},
   Path2D:class {lineTo(){} closePath(){}},devicePixelRatio:1,innerWidth:926,innerHeight:428,
   me:{s:195,t:0,v:0,yaw:0,d:{out:''}},state:'run',angled:true,quality:'Low',cars:[],particles:[],
-  time:()=>'',position:()=>1,Damage:{status:()=>''},count:-1,clock:0,smoothing:35}
-const code=['track','terrain','skid','view'].map(name=>
+  time:()=>'',position:()=>1,Damage:{status:()=>''},count:-1,clock:0,smoothing:35,colors:['red','blue','cyan','white','yellow','lime'],Garage:{hud:noop}}
+const code=['track','pit','terrain','skid','view'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')
 ).join('\n')
 const view=runInNewContext(code+'\n;({camera,project,ground,point,sizeScreen,drawWorld,drawHud})',ui)

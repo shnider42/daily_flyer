@@ -66,7 +66,7 @@ test('no audio device is required for simulation',()=>{
   audio.silence()
 })
 
-test('fixed Web Audio graph and finite mix parameters survive mute, crash and restart',()=>{
+function audioGraph(){
   const {runInNewContext}=require('node:vm')
   const js=require('node:fs').readFileSync(require('node:path').join(__dirname,'../public/audio.js'),'utf8')
   let voices=0,contexts=0,suspends=0,master
@@ -93,7 +93,7 @@ test('fixed Web Audio graph and finite mix parameters survive mute, crash and re
     }
     createBufferSource(){return this.createOscillator()}
     createStereoPanner(){const pan=param();pans.push(pan);return {pan,connect(){}}}
-    createGain(){const gain=param();if(!master)master=gain;return {gain,connect(){}}}
+    createGain(){const gain=param();if(!master)master=gain;return {gain,connect(node){if(node?.pan)node.pan.level=gain}}}
     createBiquadFilter(){
       const f={frequency:param(),Q:param(),connect(node){this.level=node.gain}}
       filters.push(f)
@@ -102,12 +102,19 @@ test('fixed Web Audio graph and finite mix parameters survive mute, crash and re
     async resume(){this.state='running'}
     async suspend(){suspends++;this.state='suspended'}
   }
-  const a=runInNewContext(js+'\nRaceAudio',{
+  const context={
     window:{webkitAudioContext:FakeAudioContext},
     setTimeout(fn){fn()},clearTimeout(){}
-  })
+  }
+  const a=runInNewContext(js+'\nRaceAudio',context)
   a.unlock()
-  const started=voices
+  return {a,context,filters,master,pans,get voices(){return voices},get contexts(){return contexts},get suspends(){return suspends}}
+}
+
+test('fixed Web Audio graph and finite mix parameters survive mute, crash and restart',()=>{
+  const graph=audioGraph()
+  const {a,filters,master,pans}=graph
+  const started=graph.voices
   const c={v:50,d:damage,gravel:true,s:6,t:1,yaw:0,steer:1}
   const pack=[{s:8,t:-3,v:60,d:damage},{s:4,t:4,v:42,d:damage}]
   for(let i=0;i<500;i++)a.update(c,.016,i%3-1,i%10?0:1,true,pack)
@@ -132,14 +139,111 @@ test('fixed Web Audio graph and finite mix parameters survive mute, crash and re
   assert.equal(squeal.level.value,0)
   a.update(c,.016,0,0,false)
   assert.equal(master.value,0)
-  assert.equal(suspends,1)
+  assert.equal(graph.suspends,1)
   a.update(c,.016,0,0,false)
   assert.ok(c.gear>1&&c.rpm>8000)
   a.silence()
-  assert.equal(suspends,1)
+  assert.equal(graph.suspends,1)
   a.unlock()
   a.update({...c,v:0},.016,0,0,true)
-  assert.equal(contexts,1)
-  assert.equal(voices,started)
+  assert.equal(graph.contexts,1)
+  assert.equal(graph.voices,started)
   assert.ok(master.value>0)
+})
+
+test('host and guest each hear the other five cars across timing lines and lap differences',()=>{
+  const {a,context,pans,filters}=audioGraph()
+  const squeal=filters.find(f=>f.Q.value===18)
+  for(const lap of [7004,3602,7004]){
+    if(lap!==7004||context.L)context.L=lap
+    for(const local of [4,5]){
+      const grid=Array.from({length:6},(_,id)=>({id,v:48,t:0,s:lap-3,d:damage,yaw:0}))
+      const rival=grid[local===4?5:4]
+      rival.s=3*lap+2
+      rival.t=4
+      rival.tireSlip=1
+      const c={...grid[local]} // cloned network snapshot
+      grid[local].tireSlip=1
+      a.update(c,.016,1,0,true,grid)
+      assert.ok(pans.every(p=>p.level.value>0))
+      assert.ok(pans[4].value>0)
+      assert.ok(squeal.level.value>0)
+      rival.s+=100
+      a.update(c,.016,1,0,true,grid)
+      assert.equal(pans[4].level.value,0)
+      assert.equal(squeal.level.value,0)
+      rival.s=c.s-lap-2
+      rival.t=-4
+      a.update(c,.016,1,0,true,grid)
+      assert.ok(pans[4].level.value>0&&pans[4].value<0)
+      rival.finished=true
+      a.update(c,.016,1,0,true,grid)
+      assert.equal(pans[4].level.value,0)
+      assert.equal(squeal.level.value,0)
+    }
+  }
+})
+
+test('snapshot replacement keeps engine state and a fresh grid resets it',()=>{
+  const {a}=audioGraph()
+  let c={id:4,d:damage,s:30,v:87}
+  for(let i=0;i<60;i++){
+    c={...c}
+    a.update(c,.016,1,0,true)
+  }
+  assert.ok(c.rpm>11600&&c.gear===8)
+  const reset={...c,s:-35,v:0}
+  a.update(reset,.016,0,0,true)
+  assert.ok(reset.rpm<3800&&reset.gear===1)
+})
+
+test('pit limiter pulses only near the speed cap and service idles despite held throttle',()=>{
+  const {a,filters}=audioGraph()
+  const c={id:5,v:22.2,d:damage,pit:{phase:'lane'}}
+  const motor=filters.find(f=>f.Q.value===-2)
+  function levels(){
+    const volume=[]
+    for(let i=0;i<80;i++){
+      a.update(c,1/60,1,0,true)
+      if(i>40)volume.push(motor.level.value)
+    }
+    return Math.max(...volume)-Math.min(...volume)
+  }
+  assert.ok(levels()>.03)
+  c.v=16
+  assert.ok(levels()<.001)
+  c.v=0
+  c.pit={phase:'service',remaining:2.5}
+  levels()
+  assert.ok(c.rpm>3300&&c.rpm<3900)
+  c.pit=null
+  levels()
+  assert.ok(c.rpm>8000)
+})
+
+test('service produces two short spinning socket bursts, with no noise while held in the stall',()=>{
+  const graph=audioGraph()
+  const {a,filters,voices}=graph
+  const socket=filters.find(f=>f.Q.value===6)
+  const c={id:4,v:0,d:damage,pit:{phase:'service'}}
+  let bursts=0,active=false,lo=Infinity,hi=0
+  for(let i=600;i>=0;i--){
+    c.pit.remaining=i/60
+    a.update(c,1/60,1,0,true)
+    const on=socket.level.value>0
+    if(on&&!active)bursts++
+    active=on
+    if(on){
+      assert.ok(c.pit.remaining<2.5&&c.pit.remaining>.5)
+      lo=Math.min(lo,socket.frequency.value)
+      hi=Math.max(hi,socket.frequency.value)
+    }
+  }
+  assert.equal(bursts,2)
+  assert.ok(hi-lo>800)
+  assert.equal(socket.level.value,0)
+  c.pit={phase:'exit',remaining:2.2}
+  a.update(c,.016,1,0,true)
+  assert.equal(socket.level.value,0)
+  assert.equal(graph.voices,voices)
 })

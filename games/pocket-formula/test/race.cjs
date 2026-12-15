@@ -5,7 +5,7 @@ const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
 const {runInNewContext} = require('node:vm')
 
-const code = ['track','damage','skid','race'].map(name =>
+const code = ['track','roster','damage','skid','strategy','pit','race'].map(name =>
   readFileSync(join(__dirname, '..', 'public', name + '.js'), 'utf8')
 ).join('\n')
 const sim = runInNewContext(code + `
@@ -126,7 +126,8 @@ test('a forced wall blast sheds a wheel, coasts to rest, retires and resets clea
   const time = sim.clock
   let status
   for (let i=0; !status && i<400; i++) status = sim.simulate(dt, 0, 1)
-  assert.equal(status, 'retired')
+  assert.equal(status, undefined)
+  assert.ok(c.retired>4)
   assert.equal(sim.clock, time)
   assert.equal(c.v, 0)
   sim.reset('medium')
@@ -216,4 +217,15 @@ test('equal speeds in opposing directions produce a nose-to-nose collision acros
   assert.ok(c.d.front>0 && rival.d.front>0 && c.d.rear===0 && rival.d.rear===0)
   assert.ok(c.v<10 && rival.v<10)
   assert.ok(c.s<0 && rival.s<0)
+})
+
+test('a wreck stays in view without player input while traffic carries on',()=>{
+  const c=setup('medium',5),other=sim.cars[0]
+  c.d.out='Engine failure'
+  const before=other.s
+  for(let i=0;i<900;i++)assert.equal(sim.simulate(dt,1,1),undefined)
+  assert.equal(c.s,-47)
+  assert.equal(c.v,0)
+  assert.ok(other.s>before+100)
+  assert.ok(c.retired>9.99)
 })
