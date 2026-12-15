@@ -227,9 +227,9 @@
       "Bug Tracker",
       "Hell Let Loose Vietnam"
     ],
-    "updatedAt": "2026-12-11",
-    "updateSummary": "Hotfix 2.0.1 reviewed across 158 issue dossiers, 83 content topics, 36 Catch Up briefings and 12 release summaries; planned 2.0.2 changes remain separate.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/c7469a18032223e970be7dc0c0b7909f024f9fd0",
+    "updatedAt": "2026-12-15",
+    "updateSummary": "Hotfix 2.0.2 covers a PS5 audio crash, Community Servers in Quick Deploy, Hard Capture Points and helicopter visuals. Choose Last patch in Catch Up for all four changes.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/a80270f6e8b246f0ce8d58ce629a1bc1a68ecea8",
     "device": {
       "best": "both",
       "note": "Read briefings on a phone; use a larger screen to compare issues and evidence."

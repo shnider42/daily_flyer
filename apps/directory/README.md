@@ -19,6 +19,8 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+The December 15 Infierno Liberado editorial release covers Hotfix 2.0.2, with 160 issue dossiers, 85 content topics, 38 Catch Up briefings and 13 release summaries. Last patch opens the four changes from the latest release. Twelve Team17 replies and the new reports about server counts and fog are recorded separately from the patch notes.
+
 The December 15, 2026 audit brings the directory to **71 themes: 41 games, 19 tools, 7 catch-ups and 4 stories**. Pocket Formula is a new mobile-first open-wheel racing entry with a distinct original cover and a verified public Render deployment, covering four circuits, up to 22 cars, private two-driver races, tire strategy and configurable damage. Its creation date is December 14 in New York; its latest checked release is December 15. The multiplayer server is not a second listing. Explicitly private Side A, the separate private Halo project, previews, personal projects and match infrastructure remain outside the catalog.
 
 Refreshed live release metadata for Budgetboard, Pocket College Hoops, Pocket Baseball, CHALK, Hollow Reach, The Long Reckoning and Huddle Soccer, plus missed earlier releases for DSL, BREACH, Night Transfer, Last Exit, Claim Denied, MyPassages, The Sleeve Notes, Soph(more) Slump(?) and Battlezone. Each date refers to the deployed feature release rather than the directory edit. Huddle NFL retains its last verified NFL release date; Infierno Liberado's automated source collections do not reset its editorial release date. Existing catalog IDs, favorites, default sorting, URL routes and the 15 approved Featured themes are unchanged.
