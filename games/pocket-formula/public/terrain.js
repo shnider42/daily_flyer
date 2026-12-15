@@ -3,7 +3,8 @@
 // between sections. All distances below use the physics path in metres.
 const Terrain=(()=>{
   const canvas=document.getElementById('track'),g=canvas.getContext('2d',{alpha:false})
-  const size=2048,ppm=6,span=size/ppm
+  const size=2048
+  let ppm,span
   canvas.width=canvas.height=size
   let tile,center,seed
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -48,8 +49,9 @@ const Terrain=(()=>{
     }
     g.restore()
   }
-  function build(n){
-    const lo=n-228,hi=n+228
+  function build(n,density){
+    ppm=density;span=size/ppm
+    const lo=n-276,hi=n+276
     center=point(n)
     g.setTransform(1,0,0,1,0,0);box(0,0,size,size,'#426f40')
     g.setTransform(ppm,0,0,ppm,size/2-center.x*ppm,size/2-center.y*ppm)
@@ -96,7 +98,7 @@ const Terrain=(()=>{
       }
       g.restore()
     }
-    if(abs(n)<230||n>L-230){
+    if(abs(n)<276||n>L-276){
       local(0)
       for(let i=0;i<32;i++)for(let j=0;j<3;j++)box(j*.5,i*.5-8,.51,.51,(i+j)%2?'#13171a':'#fff')
       g.restore()
@@ -113,28 +115,39 @@ const Terrain=(()=>{
   // In that case rotate into a compact buffer and sample horizontal rows
   // with the inverse ground projection. Keep the same camera and collisions.
   function software(cam,ctx){
-    const w=ctx.canvas.width,h=ctx.canvas.height,scale=w/W
-    const sw=Math.ceil(w*1.04),sh=Math.ceil(h*1.04)
+    const w=ctx.canvas.width,h=ctx.canvas.height
+    // Project the top and bottom of the actual viewport into the reference
+    // plane. A fixed pad sized for the old tilt cuts off the approaching road.
+    const den=cam.cr-cam.y*cam.sr/cam.f
+    const top=cam.y/den,bottom=(H-cam.y)/(cam.cr+(H-cam.y)*cam.sr/cam.f)
+    const k=min(w/W*den/cam.cr,h/(top+bottom))
+    const sw=Math.ceil(W*k*cam.cr/den)+4,sh=Math.ceil((top+bottom)*k)+4
     if(buffer.width!==sw||buffer.height!==sh){buffer.width=sw;buffer.height=sh}
-    const k=scale*.68
-    const sy=cam.y*1.67*k
+    const sy=top*k+2
     b.setTransform(1,0,0,1,0,0);b.fillStyle='#426f40';b.fillRect(0,0,sw,sh)
     b.setTransform(k,0,0,k,sw*.5,sy)
     b.rotate(cam.rot)
     b.drawImage(canvas,(center.x-cam.p.x-span/2)*cam.k,(center.y-cam.p.y-span/2)*cam.k,span*cam.k,span*cam.k)
     const stride=max(1,Math.floor(h/420))
+    let row=-top
     for(let y=0;y<h;y+=stride){
-      const v=(y+stride*.5)/scale-cam.y
-      const den=cam.cr+v*cam.sr/cam.f
-      const srcY=sy+k*v/den
-      const srcW=w*.68*cam.cr/den
-      const srcH=stride*.68*cam.cr/(den*den)
-      ctx.drawImage(buffer,(sw-srcW)*.5,srcY-srcH*.5,srcW,srcH,0,y,w,stride)
+      const rows=min(stride,h-y),v=(y+rows)*H/h-cam.y
+      const next=v/(cam.cr+v*cam.sr/cam.f)
+      const srcW=W*k*(1-(row+next)*.5*cam.sr/cam.f)
+      ctx.drawImage(buffer,(sw-srcW)*.5,sy+k*row,srcW,(next-row)*k,0,y,w,rows)
+      row=next
     }
   }
   function move(cam,ctx,compact){
-    const n=Math.round((cam.s+24)/48)*48
-    if(tile!==n){build(n);tile=n}
+    // Allow for a 24 m step either way from the tile centre and up to 23 m
+    // of lateral runoff. Change density only when the tile needs replacing.
+    const n=Math.round(cam.s/48)*48
+    if(tile!==n||cam.radius+50>span/2){
+      build(n,cam.radius<=120?6:cam.radius<=154?5:4)
+      tile=n
+    }
+    if(canvas.hidden!==compact)canvas.hidden=compact
+    if(compact){software(cam,ctx);return}
     const x=(center.x-cam.p.x-span/2)*cam.k,y=(center.y-cam.p.y-span/2)*cam.k
     canvas.style.transform='translate('+cam.x+'px,'+cam.y+'px) perspective('+cam.f+'px) rotateX('+cam.pitch+'rad) rotate('+cam.rot+'rad) translate('+x+'px,'+y+'px) scale('+cam.k/ppm+')'
   }

@@ -21,20 +21,30 @@ function sampleFrame(seconds){
 }
 // Use the exact perspective division of the CSS ground plane. Draw at the
 // projected center and scale by depth; the sprites stay flat and legible.
+let followedCar,followHeading
 function camera(){
   const portrait=H>W,grid=state==='grid',s=grid?-27:me.s
-  const pitch=grid?.24:angled?PI/6:0
+  const pitch=grid?.24:angled?46*PI/180:0
   const speed=clamp(me.v/90,0,1)
-  const y=grid?(portrait?.188:.48):portrait?.625:.685
-  const k=grid?(portrait?min(W/32,H/111):H/65):
-    max(H/118,min(W/29,H/(angled?41+speed*38:55+speed*51),W/(20+speed*12)))
-  const p=point(s,grid?0:me.t*.61)
-  // Look through the bend, without rotating the camera with tire slip.
-  const ahead=point(s+6+speed*9)
-  const a=p.a+angle(ahead.a-p.a)*.35
-  const rot=-a-PI/2+(grid?.31:0)
-  return {x:W*(grid&&!portrait?.74:.5),y:H*y,k,pitch,f:H*1.32,rot,p,s,
-    co:cos(rot),si:sin(rot),cr:cos(pitch),sr:sin(pitch)}
+  const y=H*(grid?(portrait?.188:.48):portrait?.625:.685)
+  const x=W*(grid&&!portrait?.74:.5)
+  const f=H*(grid?1.32:1.8),cr=cos(pitch),sr=sin(pitch)
+  // The upper corners are the farthest part of the ground projection. Keep
+  // them on the cached terrain even on an ultrawide display or in reverse.
+  const topDen=cr-y*sr/f
+  const corner=hypot(max(x,W-x)*cr,y)/topDen
+  const scale=grid?(portrait?min(W/32,H/111):H/65):
+    min(W/29,H/(angled?41+speed*38:55+speed*51),W/(20+speed*12))
+  const k=max(corner/200,scale)
+  const p=point(s,grid?0:me.t)
+  // Keep the car at the pivot. Only steering and physical deflections change
+  // the chase heading. Hold the last heading while the wreck spins down.
+  if(!grid&&(followedCar!==me||!me.d.out)){
+    followedCar=me
+    followHeading=p.a+me.yaw
+  }
+  const rot=grid?-p.a-PI/2+.31:-followHeading-PI/2
+  return {x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k}
 }
 function project(cam,p,yaw){
   const x=(p.x-cam.p.x)*cam.k,y=(p.y-cam.p.y)*cam.k
@@ -118,12 +128,15 @@ function drawHud(){
   drawMap()
   textAt('place','P'+position());textAt('timer',time())
   textAt('speedNum',String(Math.round(me.v*3.6)))
-  $('rpm').style.transform='scaleX('+me.v/91+')'
+  textAt('gear',me.d.out?'–':String(me.gear||1))
+  const revs=clamp((me.rpm||0)/13400,0,1)
+  $('rpm').style.transform='scaleX('+revs+')'
+  $('rpm').style.background=revs>.95?'#ff7351':'var(--lime)'
   const msg=Damage.status(me)
   $('status').hidden=!msg
   if(msg){monitor(me.d);textAt('fault',msg)}
   const p=at(me.s)
-  const warn=me.d.out?'Retired':me.gravel?'Gravel · low grip':abs(me.t)>8.6?'Off track':
+  const warn=me.d.out?'Retired':cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':abs(me.t)>8.6?'Off track':
     me.v>p.safe-2&&p.safe<85?'Brake':''
   const lights=count>-.75
   $('warning').classList.toggle('lights',lights)

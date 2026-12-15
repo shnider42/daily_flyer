@@ -11,7 +11,7 @@ function store(key,v){try{localStorage.setItem('pf.'+key,v)}catch{}}
 let level=pref('damage','medium'),quality=pref('quality','Auto'),angled=pref('camera','angled')!=='flat'
 if(!Object.hasOwn(levels,level))level='medium'
 if(!qualities.includes(quality))quality='Auto'
-let state='grid',steer=0,gas=0,keys={},audio,osc,gain,sfx=pref('sound','on')!=='off'
+let state='grid',steer=0,gas=0,keys={},sfx=pref('sound','on')!=='off'
 let last=performance.now(),carry=0,menuArtDirty=true
 $('pads').hidden=!touch
 $('help').textContent=touch?'Left thumb steers  •  Hold Accelerate or Brake':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake     •     P  Pause'
@@ -29,74 +29,103 @@ for(const b of document.querySelectorAll('[data-level]'))b.onclick=()=>{
 }
 $('angle').onclick=()=>{angled=!angled;store('camera',angled?'angled':'flat');settings()}
 $('quality').onclick=()=>{quality=qualities[(qualities.indexOf(quality)+1)%3];store('quality',quality);sizeScreen();settings()}
-$('sound').onclick=()=>{sfx=!sfx;store('sound',sfx?'on':'off');settings()}
+$('sound').onclick=()=>{sfx=!sfx;if(sfx)RaceAudio.unlock();else RaceAudio.silence();store('sound',sfx?'on':'off');settings()}
 const stick=$('left'),pedals=[$('accelerate'),$('brake')]
+const contactsById=new Map()
 function updatePedals(){
-  gas=pedals[1].pid!=null?-1:pedals[0].pid!=null?1:0
-  for(const el of pedals)el.setAttribute('aria-pressed',String(el.pid!=null))
+  let accelerate=false,brake=false
+  for(const press of contactsById.values()){
+    if(press.pedal===pedals[0])accelerate=true
+    if(press.pedal===pedals[1])brake=true
+  }
+  gas=brake?-1:accelerate?1:0
+  pedals[0].setAttribute('aria-pressed',String(accelerate))
+  pedals[1].setAttribute('aria-pressed',String(brake))
 }
 function centerStick(){
   steer=0
   stick.querySelector('b').style.transform=''
 }
+function releaseControl(id){
+  const press=contactsById.get(id)
+  if(!press)return
+  contactsById.delete(id)
+  if(press.source===stick)centerStick()
+  else updatePedals()
+  try{
+    if(press.source.hasPointerCapture?.(id))press.source.releasePointerCapture(id)
+  }catch{} // The OS may already have removed the pointer.
+}
 function clearInput(){
   keys={}
-  for(const el of [stick,...pedals])el.pid=null
-  centerStick()
-  updatePedals()
-}
-function holdControl(el,press,release){
-  el.onpointerdown=e=>{
-    if(state!=='run'||el.pid!=null)return
-    el.setPointerCapture(e.pointerId)
-    el.pid=e.pointerId
-    press(e)
-  }
-  el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>{
-    if(e.pointerId!==el.pid)return
-    el.pid=null
-    release()
-  }
+  for(const id of contactsById.keys())releaseControl(id)
 }
 function moveStick(e){
-  if(stick.pid!==e.pointerId)return
   const r=stick.getBoundingClientRect()
   const raw=e.clientX-r.left-r.width/2
   steer=Math.sign(raw)*clamp((abs(raw)-4)/44,0,1)
   stick.querySelector('b').style.transform='translateX('+steer*48+'px)'
 }
-holdControl(stick,moveStick,centerStick)
-stick.onpointermove=moveStick
-for(const el of pedals)holdControl(el,updatePedals,updatePedals)
-function startSound(){
-  if(!audio&&window.AudioContext){
-    audio=new AudioContext();osc=audio.createOscillator();gain=audio.createGain()
-    gain.gain.value=0;osc.type='triangle';osc.connect(gain).connect(audio.destination);osc.start()
-  }
-  audio?.resume().catch(()=>{})
+function moveControl(e){
+  const press=contactsById.get(e.pointerId)
+  if(!press)return
+  if(e.pointerType==='mouse'&&e.buttons===0)return releaseControl(e.pointerId)
+  if(press.source===stick)return moveStick(e)
+  // A captured pointer keeps its original event target as the thumb slides.
+  // Cross the gap without dropping power; enter the other button to switch.
+  const a=pedals[0].getBoundingClientRect(),b=pedals[1].getBoundingClientRect()
+  const x=e.clientX,y=e.clientY
+  let next=press.pedal
+  if(x<a.left-18||x>a.right+18||y<a.top-18||y>b.bottom+18)next=null
+  else if(y<=a.bottom)next=pedals[0]
+  else if(y>=b.top)next=pedals[1]
+  if(press.pedal!==next){press.pedal=next;updatePedals()}
 }
-function effects(){
-  if(!gain)return
-  gain.gain.value=sfx&&!me.d.out&&!me.d.cut?.034:0
-  osc.frequency.value=90+me.v*3+(me.v%15)*8+me.d.drive*20*sin(clock*58)
-  if(sfx&&impactPulse>.06){
-    const crash=audio.createOscillator(),vol=audio.createGain(),now=audio.currentTime
-    crash.type=me.d.blast?'sawtooth':'triangle'
-    crash.frequency.setValueAtTime(180,now);crash.frequency.exponentialRampToValueAtTime(28,now+.18)
-    vol.gain.setValueAtTime(impactPulse*.18,now);vol.gain.exponentialRampToValueAtTime(.0001,now+(me.d.blast?.9:.35))
-    crash.connect(vol).connect(audio.destination);crash.start();crash.stop(now+1)
+for(const el of [stick,...pedals]){
+  el.oncontextmenu=e=>e.preventDefault()
+  el.onpointerdown=e=>{
+    if(state!=='run'||(e.pointerType==='mouse'&&e.button!==0))return
+    e.preventDefault()
+    // A fresh press must always be able to replace a missing release.
+    for(const [id,press] of contactsById){
+      if(id===e.pointerId||press.source===el||
+        (e.pointerType==='touch'&&e.isPrimary&&press.touch))releaseControl(id)
+    }
+    contactsById.set(e.pointerId,{source:el,pedal:el===stick?null:el,touch:e.pointerType==='touch'})
+    try{el.setPointerCapture(e.pointerId)}catch{} // Window listeners also route uncaptured events.
+    if(el===stick)moveStick(e)
+    else updatePedals()
   }
-  impactPulse=0
+  el.onlostpointercapture=e=>{
+    if(contactsById.get(e.pointerId)?.source===el)releaseControl(e.pointerId)
+  }
 }
+window.addEventListener('pointermove',moveControl,true)
+for(const type of ['pointerup','pointercancel']){
+  window.addEventListener(type,e=>releaseControl(e.pointerId),true)
+}
+// iOS can end a touch during a system gesture without delivering pointerup
+// to its original element. Touch.target remains the initial contact surface.
+function reconcileTouches(e){
+  if(!contactsById.size)return
+  for(const [id,press] of contactsById){
+    if(press.touch&&!Array.from(e.touches).some(t=>press.source.contains(t.target)))releaseControl(id)
+  }
+}
+for(const type of ['touchstart','touchend','touchcancel']){
+  window.addEventListener(type,reconcileTouches,{capture:true,passive:true})
+}
+window.addEventListener('pagehide',pause)
+window.addEventListener('orientationchange',clearInput)
 function play(restart=false){
   if(state!=='paused'||restart)reset(level)
   clearInput();state='run';menu.hidden=true;$('hud').hidden=false
   samples=frameSum=carry=0;last=performance.now()
-  startSound()
+  if(sfx)RaceAudio.unlock()
 }
 function showMenu(next){
   if(next==='grid')reset(level)
-  if(gain)gain.gain.value=0
+  RaceAudio.silence()
   state=next;dirty=true;clearInput()
   const grid=state==='grid',paused=state==='paused'
   menu.hidden=false;$('hud').hidden=true;menu.classList.toggle('results',!grid)
@@ -132,7 +161,11 @@ function frame(now){
       carry-=1/90
       if(finish)showMenu(finish)
     }
-    if(state==='run'){effects();drawHud()}
+    if(state==='run'){
+      RaceAudio.update(me,dt,throttle,impactPulse,sfx,cars)
+      impactPulse=0
+      drawHud()
+    }
   }
   if(state==='run'||dirty){drawWorld(clock+retireTime);dirty=false}
   if(state!=='run'&&state!=='grid'&&menuArtDirty){inspectCar(clock+retireTime);menuArtDirty=false}

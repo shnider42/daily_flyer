@@ -239,7 +239,7 @@ const CarArt = (() => {
         line(g,'#65717b',.036,.24,-.34,.8,-.02)
         rect(g,carbon,.2,-.06,.68,.13)
         g.translate(1,0)
-        if(!rear) g.rotate(side*max(-.27,min(.27,(c.u||0)*.021)))
+        if(!rear) g.rotate(side*(c.steer||0)*.32)
         tire(g,wear,c.v>0?time*min(36,c.v*2):0,rear)
       }
       g.restore()

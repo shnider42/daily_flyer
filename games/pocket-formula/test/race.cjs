@@ -10,13 +10,22 @@ const code = ['track','damage','race'].map(name =>
 ).join('\n')
 const sim = runInNewContext(code + `
 ;({
-  reset, simulate, collide, drive, at, barrier, gravel, position, L,
+  reset, simulate, collide, drive, at, barrier, gravel, position, L, point, angle, steeringRate,
   get me(){return me}, get cars(){return cars}, get particles(){return particles},
   get impact(){return impactPulse}, get clock(){return clock},
   start(){count=0}
 })`)
 const dt = 1/90
-const steerBack = c => Math.max(-1, Math.min(1, -c.t))
+// The test driver must steer into bends and unwind the wheel on exit.
+// Follow a target a short distance ahead using pure pursuit. This code
+// runs only in tests and does not supply the player with steering.
+function steerBack(c){
+  const target=sim.point(c.s+Math.max(6,c.v*.36)),p=sim.point(c.s,c.t)
+  const a=sim.angle(Math.atan2(target.y-p.y,target.x-p.x)-p.a-c.yaw)
+  const rate=2*Math.sin(a)*c.v/Math.hypot(target.x-p.x,target.y-p.y)
+  const desired=Math.min(1,Math.abs(rate)/Math.max(.15,sim.steeringRate(c.v)))
+  return Math.sign(rate)*(Math.sqrt(.55**2+4*.45*desired)-.55)/.9
+}
 function setup(level='hardcore', rivals=0) {
   sim.reset(level, () => .7)
   sim.start()
@@ -86,7 +95,7 @@ test('a gravel trap slows the car and throws dust, then permits recovery', () =>
   for (let i=0; i<30; i++) sim.simulate(dt, 0, 1)
   assert.ok(c.gravel && c.v < 50)
   assert.ok(sim.particles.some(p => p.type === 'sand'))
-  for (let i=0; i<360; i++) sim.simulate(dt, steerBack(c), 1)
+  for (let i=0; i<540; i++) sim.simulate(dt, steerBack(c), 1)
   assert.ok(!c.gravel && Math.abs(c.t) < 8 && c.v > 20 && !c.d.out)
   assert.ok(!sim.particles.some(p => p.type === 'sand'))
 })
@@ -130,11 +139,11 @@ for (const mode of ['basic','medium','hardcore']) {
     sim.reset(mode, () => .7)
     assert.equal(sim.cars.length, 6)
     assert.equal(sim.position(), 6)
-    let result
+    let result,turn=0
     for (let i=0; i<90*480 && !result; i++) {
       const c = sim.me
       const p = sim.at(c.s)
-      const turn = Math.max(-1, Math.min(1, (p.k*c.v*c.v*.37 - c.t*2)/11))
+      if(i%9===0)turn=Math.round(steerBack(c)*20)/20
       result = sim.simulate(dt, turn, c.v > p.safe ? -1 : 1)
       if (i === 89) assert.equal(sim.clock, 0)
     }
@@ -144,3 +153,51 @@ for (const mode of ['basic','medium','hardcore']) {
     assert.ok(sim.position() >= 1 && sim.position() <= 6)
   })
 }
+
+function heading(c){return sim.point(c.s).a+c.yaw}
+test('neutral steering holds an actual straight line across a curved section',()=>{
+  const c=setup()
+  Object.assign(c,{s:209,t:0,v:30})
+  const start=sim.point(c.s,c.t), a=heading(c)
+  for(let i=0;i<90;i++){
+    sim.simulate(dt,0,0)
+    const p=sim.point(c.s,c.t)
+    assert.ok(Math.abs(sim.angle(heading(c)-a))<1e-7)
+    assert.ok(Math.abs((p.y-start.y)*Math.cos(a)-(p.x-start.x)*Math.sin(a))<.001)
+  }
+  assert.ok(c.t < -3 && Math.abs(c.yaw)>.4)
+})
+test('letting go centers the tires without straightening the car to the course',()=>{
+  const c=setup()
+  Object.assign(c,{s:60,t:0,v:30})
+  const start=heading(c)
+  for(let i=0;i<16;i++)sim.simulate(dt,1,0)
+  const release=heading(c)
+  assert.ok(sim.angle(release-start)>.08)
+  for(let i=0;i<60;i++)sim.simulate(dt,0,0)
+  assert.equal(c.steer,0)
+  assert.ok(Math.abs(sim.angle(heading(c)-release))<1e-7)
+  assert.ok(c.t>1.5)
+})
+test('throttle alone runs wide at La Source and reaches the gravel',()=>{
+  const c=setup('medium')
+  for(let i=0;i<900&&!c.gravel;i++)sim.simulate(dt,0,1)
+  assert.ok(c.gravel && c.s>210 && c.s<270)
+})
+test('driving the wrong way cannot advance lap distance',()=>{
+  const c=setup()
+  Object.assign(c,{s:65,t:1,v:25,yaw:Math.PI})
+  for(let i=0;i<90;i++)sim.simulate(dt,0,0)
+  assert.ok(c.s<45)
+})
+
+test('equal speeds in opposing directions produce a nose-to-nose collision across the line',()=>{
+  const c=setup('medium',1)
+  const rival=sim.cars[0]
+  Object.assign(c,{s:-sim.L+3,t:1,v:40,yaw:Math.PI})
+  Object.assign(rival,{s:-2.5,t:1,v:40,yaw:0})
+  sim.collide()
+  assert.ok(c.d.front>0 && rival.d.front>0 && c.d.rear===0 && rival.d.rear===0)
+  assert.ok(c.v<10 && rival.v<10)
+  assert.ok(c.s<0 && rival.s<0)
+})

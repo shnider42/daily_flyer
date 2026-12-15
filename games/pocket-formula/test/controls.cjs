@@ -9,20 +9,27 @@ const script = readFileSync(join(__dirname, '..', 'public', 'game.js'), 'utf8')
 // Exercise the game's real handlers and fixed-step input dispatch without
 // requiring a browser or an audio device on the Render build host.
 function mobile() {
-  const nodes = new Map(), samples = []
+  const nodes = new Map(), samples = [], listeners={}, captured=new Set()
   function $(id) {
     if (!nodes.has(id)) nodes.set(id, {
       id, style:{}, classList:{toggle(){}, add(){}, remove(){}},
-      setAttribute(){}, setPointerCapture(){},
+      setAttribute(name,value){this[name]=value},
+      setPointerCapture(pointerId){captured.add(pointerId)},
+      hasPointerCapture(pointerId){return captured.has(pointerId)},
+      releasePointerCapture(pointerId){captured.delete(pointerId)},
+      contains(target){return target===this||(id==='left'&&target===$('leftb'))},
       querySelector: selector => $(id + selector),
-      getBoundingClientRect: () => ({left:0, top:0, width:158, height:74})
+      getBoundingClientRect: () => ({
+        left:0,right:158,top:id==='brake'?84:0,bottom:id==='brake'?158:74,width:158,height:74
+      })
     })
     return nodes.get(id)
   }
   const env = {
     $, document:{querySelector:$, querySelectorAll:()=>[]}, navigator:{maxTouchPoints:2},
-    window:{}, performance:{now:()=>0}, requestAnimationFrame(){},
+    window:{addEventListener(name,cb){listeners[name]=cb}}, performance:{now:()=>0}, requestAnimationFrame(){},
     onkeydown:null, onkeyup:null, onresize:null, onblur:null,
+    RaceAudio:{unlock(){},update(){},silence(){}}, me:{}, cars:[], impactPulse:0,
     reset(){}, sizeScreen(){}, carReport(){}, position:()=>6,
     drawWorld(){}, drawHud(){}, sampleFrame(){},
     clock:0, retireTime:0, dirty:true, frameSum:0, samples:0,
@@ -32,10 +39,12 @@ function mobile() {
   }
   const game = runInNewContext(script + '\n;({frame,get gas(){return gas},get steer(){return steer}})', env)
   $('start').onclick()
-  function point(id, type, pointerId, clientX=79) {
-    $(id)['on'+type]({type,pointerId,clientX,clientY:37,button:0,pointerType:'touch',preventDefault(){}})
+  function point(id, type, pointerId, clientX=79, clientY=37, extra={}) {
+    const e={type,pointerId,clientX,clientY,button:0,pointerType:'touch',preventDefault(){},...extra}
+    listeners[type]?.(e)
+    $(id)['on'+type]?.(e)
   }
-  return {game, $, point, samples}
+  return {game, $, point, samples, listeners, captured, env}
 }
 
 for (const [id,value] of [['accelerate',1],['brake',-1]]) {
@@ -98,4 +107,96 @@ test('pausing clears held touches, and stale releases cannot cancel new presses'
   assert.equal(game.gas,1)
   point('accelerate','pointerup',3)
   assert.equal(game.gas,0)
+})
+
+test('a missed release cannot permanently lock a control or a recycled pointer ID', () => {
+  const {game,point,captured} = mobile()
+  point('left','pointerdown',11,5)
+  point('left','pointerdown',12,145)
+  assert.equal(game.steer,1)
+  assert.equal(captured.has(11),false)
+  point('left','pointerup',11)
+  assert.equal(game.steer,1)
+  point('brake','pointerdown',13)
+  point('accelerate','pointerdown',13)
+  point('brake','lostpointercapture',13)
+  assert.equal(game.gas,1)
+  point('accelerate','pointerdown',14)
+  point('accelerate','pointerup',13)
+  assert.equal(game.gas,1)
+  point('brake','pointerdown',15,79,113,{isPrimary:true})
+  point('brake','pointerup',15)
+  assert.equal(game.gas,0)
+  assert.equal(game.steer,0)
+})
+
+test('moving a captured thumb between buttons changes pedals without lifting or latching', () => {
+  const {game,point,$} = mobile()
+  point('left','pointerdown',1,130)
+  point('accelerate','pointerdown',2)
+  point('accelerate','pointermove',2,79,80)
+  assert.equal(game.gas,1)
+  point('accelerate','pointermove',2,79,110)
+  assert.equal(game.gas,-1)
+  assert.equal($('accelerate')['aria-pressed'],'false')
+  assert.equal($('brake')['aria-pressed'],'true')
+  point('accelerate','pointermove',2,79,38)
+  assert.equal(game.gas,1)
+  point('accelerate','pointermove',2,190,38)
+  assert.equal(game.gas,0)
+  point('accelerate','pointermove',2,79,120)
+  assert.equal(game.gas,-1)
+  point('accelerate','pointerup',2)
+  assert.equal(game.gas,0)
+  assert.equal(game.steer,1)
+})
+
+test('capture denial still permits steering and an off-target release or cancellation', () => {
+  const {game,point,$} = mobile()
+  $('left').setPointerCapture=$('accelerate').setPointerCapture=()=>{throw Error('pointer gone')}
+  point('left','pointerdown',12,140)
+  point('accelerate','pointerdown',13)
+  assert.equal(game.gas,1)
+  assert.equal(game.steer,1)
+  point('world','pointermove',12,16)
+  assert.equal(game.steer,-1)
+  point('world','pointercancel',12)
+  assert.equal(game.steer,0)
+  assert.equal(game.gas,1)
+  point('world','pointerup',13)
+  assert.equal(game.gas,0)
+})
+
+test('native touch reconciliation clears only missing contacts after an OS interruption', () => {
+  const {game,point,$,listeners} = mobile()
+  point('left','pointerdown',1,130)
+  point('brake','pointerdown',2)
+  listeners.touchcancel({touches:[{target:$('leftb')}]})
+  assert.equal(game.steer,1)
+  assert.equal(game.gas,0)
+  point('accelerate','pointerdown',3)
+  listeners.touchstart({touches:[{target:$('leftb')},{target:$('accelerate')}]})
+  point('accelerate','pointermove',3,79,110)
+  listeners.touchend({touches:[{target:$('accelerate')}]})
+  assert.equal(game.steer,0)
+  assert.equal(game.gas,-1)
+  listeners.touchend({touches:[]})
+  assert.equal(game.gas,0)
+})
+
+test('uninterrupted long holds survive until focus, rotation or page lifecycle changes', () => {
+  for(const event of ['blur','orientationchange','pagehide','hidden']){
+    const {game,point,listeners,captured,env} = mobile()
+    point('left','pointerdown',1,130)
+    point('accelerate','pointerdown',2)
+    for(let i=0; i<900; i++)game.frame(i*100)
+    assert.equal(game.gas,1)
+    assert.equal(game.steer,1)
+    if(event==='blur')env.onblur()
+    else if(event==='hidden'){env.document.hidden=true;env.document.onvisibilitychange()}
+    else listeners[event]()
+    assert.equal(game.gas,0)
+    assert.equal(game.steer,0)
+    assert.equal(captured.size,0)
+  }
 })

@@ -41,9 +41,9 @@
   <canvas id="map" width="260" height="300"></canvas>
   <div id="warning"></div>
   <div id="status" hidden><canvas id="monitor" width="90" height="144"></canvas><div><small>Car 42</small><div id="fault"></div></div></div>
-  <div id="speed"><span id="speedNum"></span> <small>km/h</small><div id="rpm"></div></div>
+  <div id="speed"><span id="gear" aria-label="Gear"></span> <span id="speedNum"></span> <small>km/h</small><div id="rpm"></div></div>
   <div id="pads">
-    <div id="left" aria-label="Steer">◀︎<b></b>▶︎</div>
+    <div id="left" aria-label="Steer"><b></b></div>
     <div id="pedals">
       <button id="accelerate" type="button" aria-pressed="false">Accelerate</button>
       <button id="brake" type="button" aria-pressed="false">Brake</button>
@@ -52,5 +52,5 @@
 </section>
 <script src="track.js"></script><script src="damage.js"></script>
 <script src="race.js"></script><script src="terrain.js"></script>
-<script src="cars.js"></script><script src="view.js"></script><script src="game.js"></script>
+<script src="cars.js"></script><script src="view.js"></script><script src="audio.js"></script><script src="game.js"></script>
 </body></html>

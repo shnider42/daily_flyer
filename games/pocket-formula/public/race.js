@@ -4,7 +4,7 @@ let cars,me,clock,count,particles,contacts,retireTime,impactPulse
 function reset(level,random=Math.random){
   cars=colors.map((color,id)=>{
     const c={color,id,s:-7-id*8,t:id%2?3:-3,v:0,u:0,wallLock:0,
-      gravel:false,gravelTime:0,dust:0,finished:false,retired:0,yaw:0}
+      gravel:false,gravelTime:0,dust:0,finished:false,retired:0,yaw:0,steer:0}
     Damage.init(c,level,random)
     return c
   })
@@ -41,6 +41,67 @@ function particlesStep(dt){
 function hit(c,zone,side,severity){
   Damage.impact(c,zone,side,severity)
   if(c===me)impactPulse=max(impactPulse,severity)
+}
+// Turn input produces a yaw rate in world space. Tire grip limits how
+// quickly the car can rotate at speed. The road never supplies steering.
+function steeringRate(v,grip=1){
+  return min(v*.155,1.92, (25+.0022*v*v)/max(1,v))*grip
+}
+function advancePlayer(c,dt,turn,grip,loose,pull,prevSpeed){
+  const origin=point(c.s,c.t)
+  // Higher precision near center on the stick. Release centers the front
+  // tires without turning the body back toward the circuit.
+  const demand=turn*(.55+.45*abs(turn))
+  if(!demand)c.steer=0
+  else c.steer+=(demand-c.steer)*(1-Math.exp(-dt*14))
+  if(abs(c.steer)<.0001)c.steer=0
+  const delta=dt*(c.steer*steeringRate(c.v,grip)+pull*.033)
+  const heading=origin.a+c.yaw
+  const direction=heading+.5*delta
+  const slip=(c.u-prevSpeed*sin(c.yaw))*Math.exp(-dt*(9-6*loose))
+  const drift=slip+loose*1.4*sin(16*clock)
+  const x=origin.x+dt*(cos(direction)*c.v-sin(origin.a)*drift)
+  const y=origin.y+dt*(sin(direction)*c.v+cos(origin.a)*drift)
+  // Convert the new world position back to race distance and offset.
+  // Use the local tangent scale (inside and outside lines differ in length).
+  for(let i=0;i<3;i++){
+    const p=point(c.s,c.t)
+    const dx=x-p.x,dy=y-p.y
+    if(abs(dx)+abs(dy)<1e-7)break
+    const q=point(c.s+.05,c.t)
+    const ca=cos(p.a),sa=sin(p.a)
+    const scale=((q.x-p.x)*ca+(q.y-p.y)*sa)/.05
+    c.s+=clamp((dx*ca+dy*sa)/max(.1,scale),-4,4)
+    c.t+=dy*ca-dx*sa
+  }
+  c.yaw=angle(heading+delta-point(c.s).a)
+  c.u=c.v*sin(c.yaw)+slip
+}
+function wallContact(c,side,limit){
+  // Positive normal speed means driving into the barrier. Measure the
+  // slope where the gravel runoff rejoins the track.
+  const slope=(barrier(c.s+2,side)-barrier(c.s-2,side))/4
+  const along=c.v*cos(c.yaw)
+  const normal=max(0,(side*c.u-along*slope)/hypot(1,slope))
+  const severity=clamp((normal+.035*c.v)/23,0,1)
+  if(c.wallLock<=0&&severity>.05){
+    hit(c,normal>14&&abs(sin(c.yaw))>.26?'front':'side',side,severity)
+    c.wallLock=.85
+    c.v*=1-.58*severity
+  }
+  c.t=side*(limit-.07)
+  if(c===me&&normal>0){
+    const wallAngle=side*Math.atan(slope)
+    const incidence=angle(c.yaw-wallAngle)
+    // Oblique impacts glance off. A near-head-on hit sheds most of
+    // its speed, leaving the driver to steer back onto the circuit.
+    if(side*sin(incidence)>0){
+      c.v*=max(.22,abs(cos(incidence)))
+      const rebound=clamp(abs(sin(incidence))*.44,.045,.44)
+      c.yaw=angle(wallAngle+(cos(incidence)<0?PI+side*rebound:-side*rebound))
+    }
+    c.u=c.v*sin(c.yaw)-side*min(4,.17*normal)
+  }else c.u=-side*min(12,normal*.42)
 }
 function drive(c,dt,turn,throttle){
   if(c.finished)return
@@ -81,45 +142,57 @@ function drive(c,dt,turn,throttle){
   const grip=health.grip*(1-.8*loose)
   const drag=c.gravel?min(41,c.v*1.05):off?c.v*.76:0
   const force=throttle>0?12*health.power*(1-.65*loose):20*health.braking*(1-.6*loose)
+  const prevSpeed=c.v
   c.v=clamp(c.v+dt*(force*throttle-1.1-.00132*c.v*c.v-health.drag-drag),0,91)
-  let slide=ai?0:clamp(-p.k*c.v*c.v*.37,-22,22)
-  const lateral=turn*11*grip+slide+health.pull-(off?c.t*.49:0)+loose*2*sin(clock*16)
-  c.u+=(lateral-c.u)*min(1,dt*(1+5*grip))
-  c.yaw=clamp(c.u/(c.v+15),-.34,.34)+loose*.13*sin(c.gravelTime*9)
-  c.t+=c.u*dt*min(1,c.v/10)
-  c.s+=c.v*dt*clamp(1+c.t*p.k,.85,1.15)
+  if(ai){
+    const lateral=turn*11*grip+health.pull-(off?c.t*.49:0)+loose*2*sin(clock*16)
+    c.u+=(lateral-c.u)*min(1,dt*(1+5*grip))
+    c.steer=turn
+    c.yaw=clamp(c.u/(c.v+15),-.34,.34)+loose*.13*sin(c.gravelTime*9)
+    c.t+=c.u*dt*min(1,c.v/10)
+    c.s+=c.v*dt*clamp(1+c.t*p.k,.85,1.15)
+  }else advancePlayer(c,dt,turn,grip,loose,health.pull,prevSpeed)
   const side=c.t>0?1:-1,limit=barrier(c.s,side)-1.35
-  if(abs(c.t)>=limit){
-    // The barrier also slopes inward at the end of a gravel trap.
-    const normal=max(0,side*c.u*min(1,c.v/10)+c.v*(barrier(c.s-2,side)-barrier(c.s+2,side))/4)
-    const severity=clamp((normal+.045*c.v)/22,0,1)
-    if(c.wallLock<=0&&severity>.05){
-      hit(c,normal>14&&abs(c.yaw)>.26?'front':'side',side,severity)
-      c.wallLock=.85
-      c.v*=1-.52*severity
-    }
-    c.t=side*(limit-.07);c.u=-side*min(12,normal*.42)
-  }
+  if(abs(c.t)>=limit)wallContact(c,side,limit)
 }
 function collide(){
   for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){
     const a=cars[i],b=cars[j],key=i*6+j
-    const ds=abs(a.s-b.s),dt=abs(a.t-b.t)
+    const gap=wrap(b.s-a.s+L/2)-L/2
+    const ds=abs(gap),dt=abs(a.t-b.t)
     if(ds>6.2||dt>3.1){contacts.delete(key);continue}
     if(a.finished||b.finished||a.d.out||b.d.out||ds>=5.55||dt>=2.62)continue
-    const side=a.t>b.t?-1:1,back=a.s<b.s?a:b,front=back===a?b:a
-    const deltaV=max(0,back.v-front.v)
-    const nose=ds>4.5&&5.55-ds<2.62-dt
+    const side=a.t>b.t?-1:1,back=gap>0?a:b,front=back===a?b:a
+    const rearDir=cos(back.yaw),leadDir=cos(front.yaw)
+    const deltaV=max(0,back.v*rearDir-front.v*leadDir)
+    const nose=(ds>4.5&&5.55-ds<2.62-dt)||ds+deltaV/90>=5.55
     if(!contacts.has(key)){
       const closing=max(0,side*(a.u-b.u))
       const severity=clamp(nose?deltaV/34+closing/65:closing/21+deltaV/78,0,1)
-      hit(a,nose?(a===back?'front':'rear'):'side',side,severity)
-      hit(b,nose?(b===back?'front':'rear'):'side',-side,severity)
+      for(const car of [a,b]){
+        const dir=cos(car.yaw)
+        const forward=(car===back?dir:-dir)>0
+        const zone=nose&&abs(dir)>.5?(forward?'front':'rear'):'side'
+        const face=dir<0?-1:1
+        hit(car,zone,(car===a?side:-side)*face,severity)
+      }
       contacts.add(key)
     }
     if(nose){
-      back.s=front.s-5.56
-      back.v-=deltaV*.7;front.v=min(91,front.v+deltaV*.33)
+      // Separate in local race distance even when straddling the line.
+      // Retain the player's world heading during positional correction.
+      const before=point(me.s).a+me.yaw
+      const correction=5.56-ds
+      if(leadDir<0)front.s+=correction
+      else back.s-=correction
+      if(front===me||back===me)me.yaw=angle(before-point(me.s).a)
+      if(rearDir>0&&leadDir<0){
+        back.v=max(0,back.v-deltaV*.6);front.v=max(0,front.v-deltaV*.6)
+      }else if(leadDir<0){
+        front.v=max(0,front.v-deltaV*.7);back.v=min(91,back.v+deltaV*.33)
+      }else{
+        back.v=max(0,back.v-deltaV*.7);front.v=min(91,front.v+deltaV*.33)
+      }
     }else{
       const d=(2.63-dt)*.5*side
       a.t-=d;b.t+=d
