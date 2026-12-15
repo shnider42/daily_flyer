@@ -8,11 +8,11 @@ const script = readFileSync(join(__dirname, '..', 'public', 'game.js'), 'utf8')
 
 // Exercise the game's real handlers and fixed-step input dispatch without
 // requiring a browser or an audio device on the Render build host.
-function mobile() {
+function mobile(prefs=new Map()) {
   const nodes = new Map(), samples = [], listeners={}, captured=new Set()
   function $(id) {
     if (!nodes.has(id)) nodes.set(id, {
-      id, style:{}, classList:{toggle(){}, add(){}, remove(){}},
+      id, style:{}, offsetWidth:158, classList:{toggle(){}, add(){}, remove(){}},
       setAttribute(name,value){this[name]=value},
       setPointerCapture(pointerId){captured.add(pointerId)},
       hasPointerCapture(pointerId){return captured.has(pointerId)},
@@ -20,17 +20,18 @@ function mobile() {
       contains(target){return target===this||(id==='left'&&target===$('leftb'))},
       querySelector: selector => $(id + selector),
       getBoundingClientRect: () => ({
-        left:0,right:158,top:id==='brake'?84:0,bottom:id==='brake'?158:74,width:158,height:74
+        left:id==='accelerate'?168:0,right:id==='accelerate'?326:158,top:0,bottom:74,width:158,height:74
       })
     })
     return nodes.get(id)
   }
   const env = {
+    localStorage:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)},
     $, document:{querySelector:$, querySelectorAll:()=>[]}, navigator:{maxTouchPoints:2},
     window:{addEventListener(name,cb){listeners[name]=cb}}, performance:{now:()=>0}, requestAnimationFrame(){},
     onkeydown:null, onkeyup:null, onresize:null, onblur:null,
     RaceAudio:{unlock(){},update(){},silence(){}}, me:{}, cars:[], impactPulse:0,
-    reset(){}, sizeScreen(){}, carReport(){}, position:()=>6,
+    reset(){}, installRaceViewport(){}, sizeScreen(){}, carReport(){}, position:()=>6,
     drawWorld(){}, drawHud(){}, sampleFrame(){},
     clock:0, retireTime:0, dirty:true, frameSum:0, samples:0,
     simulate:(dt,turn,pedal)=>{samples.push([turn,pedal])},
@@ -46,6 +47,17 @@ function mobile() {
   }
   return {game, $, point, samples, listeners, captured, env}
 }
+
+test('camera smoothing starts at 35%, remembers zero, and ignores invalid stored values',()=>{
+  const prefs=new Map()
+  const {$}=mobile(prefs)
+  assert.equal($('smoothing').value,'35')
+  $('smoothing').oninput({target:{value:'0'}})
+  assert.equal($('smoothingValue').textContent,'0%')
+  assert.equal(mobile(prefs).$('smoothing').value,'0')
+  prefs.set('pf.smoothing','bad')
+  assert.equal(mobile(prefs).$('smoothing').value,'35')
+})
 
 for (const [id,value] of [['accelerate',1],['brake',-1]]) {
   test(id+' stays active while held, then coasts on release', () => {
@@ -134,17 +146,17 @@ test('moving a captured thumb between buttons changes pedals without lifting or 
   const {game,point,$} = mobile()
   point('left','pointerdown',1,130)
   point('accelerate','pointerdown',2)
-  point('accelerate','pointermove',2,79,80)
+  point('accelerate','pointermove',2,163,37)
   assert.equal(game.gas,1)
-  point('accelerate','pointermove',2,79,110)
+  point('accelerate','pointermove',2,79,37)
   assert.equal(game.gas,-1)
   assert.equal($('accelerate')['aria-pressed'],'false')
   assert.equal($('brake')['aria-pressed'],'true')
-  point('accelerate','pointermove',2,79,38)
+  point('accelerate','pointermove',2,240,38)
   assert.equal(game.gas,1)
-  point('accelerate','pointermove',2,190,38)
+  point('accelerate','pointermove',2,360,38)
   assert.equal(game.gas,0)
-  point('accelerate','pointermove',2,79,120)
+  point('accelerate','pointermove',2,79,37)
   assert.equal(game.gas,-1)
   point('accelerate','pointerup',2)
   assert.equal(game.gas,0)
@@ -176,12 +188,36 @@ test('native touch reconciliation clears only missing contacts after an OS inter
   assert.equal(game.gas,0)
   point('accelerate','pointerdown',3)
   listeners.touchstart({touches:[{target:$('leftb')},{target:$('accelerate')}]})
-  point('accelerate','pointermove',3,79,110)
+  point('accelerate','pointermove',3,79,37)
   listeners.touchend({touches:[{target:$('accelerate')}]})
   assert.equal(game.steer,0)
   assert.equal(game.gas,-1)
   listeners.touchend({touches:[]})
   assert.equal(game.gas,0)
+})
+
+test('steering travel and horizontal pedal hit areas survive a 2× Safari zoom and pan', () => {
+  const {game,point,$}=mobile()
+  for(const id of ['left','accelerate','brake']){
+    const r=$(id).getBoundingClientRect()
+    $(id).getBoundingClientRect=()=>({
+      left:110+r.left/2,right:110+r.right/2,width:r.width/2,top:42,bottom:42+r.height/2
+    })
+  }
+  point('left','pointerdown',1,110+79/2,60)
+  assert.equal(game.steer,0)
+  point('left','pointermove',1,110+(79+48)/2,60)
+  assert.equal(game.steer,1)
+  point('left','pointermove',1,110+(79-26)/2,60)
+  assert.equal(game.steer,-.5)
+  point('accelerate','pointerdown',2,110+245/2,60)
+  point('accelerate','pointermove',2,110+79/2,60)
+  assert.equal(game.gas,-1)
+  point('accelerate','pointermove',2,110+320/2,60)
+  assert.equal(game.gas,1)
+  point('accelerate','pointermove',2,110+(326+20)/2,60)
+  assert.equal(game.gas,0)
+  assert.equal(game.steer,-.5)
 })
 
 test('uninterrupted long holds survive until focus, rotation or page lifecycle changes', () => {

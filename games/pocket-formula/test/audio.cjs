@@ -70,7 +70,7 @@ test('fixed Web Audio graph and finite mix parameters survive mute, crash and re
   const {runInNewContext}=require('node:vm')
   const js=require('node:fs').readFileSync(require('node:path').join(__dirname,'../public/audio.js'),'utf8')
   let voices=0,contexts=0,suspends=0,master
-  const pans=[]
+  const pans=[],filters=[]
   const param=()=>({
     cancelScheduledValues(){},
     setTargetAtTime(v,t,tau){
@@ -94,7 +94,11 @@ test('fixed Web Audio graph and finite mix parameters survive mute, crash and re
     createBufferSource(){return this.createOscillator()}
     createStereoPanner(){const pan=param();pans.push(pan);return {pan,connect(){}}}
     createGain(){const gain=param();if(!master)master=gain;return {gain,connect(){}}}
-    createBiquadFilter(){return {frequency:param(),Q:param(),connect(){}}}
+    createBiquadFilter(){
+      const f={frequency:param(),Q:param(),connect(node){this.level=node.gain}}
+      filters.push(f)
+      return f
+    }
     async resume(){this.state='running'}
     async suspend(){suspends++;this.state='suspended'}
   }
@@ -109,6 +113,23 @@ test('fixed Web Audio graph and finite mix parameters survive mute, crash and re
   for(let i=0;i<500;i++)a.update(c,.016,i%3-1,i%10?0:1,true,pack)
   assert.ok(pans[0].value<0 && pans[1].value>0)
   assert.ok(master.value>0)
+  const squeal=filters.find(f=>f.Q.value===18)
+  c.tireSlip=1
+  a.update(c,.016,1,0,true)
+  assert.equal(squeal.level.value,0) // gravel
+  c.gravel=false
+  a.update(c,.016,1,0,true)
+  const own=squeal.level.value
+  assert.ok(own>0)
+  c.tireSlip=0
+  a.update(c,.016,1,0,true)
+  assert.equal(squeal.level.value,0)
+  pack[0].tireSlip=1
+  a.update(c,.016,1,0,true,pack)
+  assert.ok(squeal.level.value>0 && squeal.level.value<own)
+  pack[0].s=90
+  a.update(c,.016,1,0,true,pack)
+  assert.equal(squeal.level.value,0)
   a.update(c,.016,0,0,false)
   assert.equal(master.value,0)
   assert.equal(suspends,1)

@@ -93,7 +93,12 @@ const RaceAudio=(()=>{
     const air=voice(noise,'bandpass',2500,.7)
     const dirt=voice(noise,'bandpass',930,.8)
     const scrape=voice(noise,'bandpass',1750,.45)
-    const tire=voice(noise,'bandpass',1280,5)
+    // A broad scrub underneath a narrow, pitch-varying tire resonance.
+    const tire=voice(noise,'bandpass',1420,2)
+    const squeal=ctx.createBiquadFilter()
+    squeal.type='bandpass';squeal.Q.value=18
+    noise.connect(squeal)
+    const rubber=voice(squeal)
     // The five grid slots reuse the same filtered exhaust wave. Their
     // levels stay below the player's engine, even in a tight pack.
     const traffic=Array.from({length:5},()=>{
@@ -110,7 +115,7 @@ const RaceAudio=(()=>{
     const thud=ctx.createOscillator()
     const knock=voice(thud)
     for(const v of [motor,box,rumble,noise,thud])v.start()
-    return {ctx,traffic,tire,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
+    return {ctx,traffic,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
       body,gears,bass,wind,air,dirt,scrape,knock}
   }
@@ -161,9 +166,17 @@ const RaceAudio=(()=>{
     set(s.wind,.19*drive*drive,.09)
     set(s.air,.018*power*load+.055*brake+.094*m.lift,.025)
     set(s.dirt,c.gravel?clip(c.v/22)*(.26+.08*sin(m.t*53)):0,.012)
-    // Steering close to the grip limit produces a short tire scrub.
-    const scrub=clip(((Math.abs(c.steer||0)+brake*.3)-.66)/.34)
-    set(s.tire,c.gravel?0:.105*scrub*clip((c.v-13)/18),.05)
+    // Spin, lockup and puncture share the tire-mark signal. Nearby cars
+    // feed the same fixed pair of voices at lower, distance-limited gain.
+    let slip=c.gravel?0:clip(c.tireSlip||0)
+    for(const other of grid){
+      if(other===c||other.finished||other.gravel||!other.tireSlip)continue
+      const distance=Math.hypot(other.s-c.s,other.t-c.t)
+      slip=max(slip,.42*other.tireSlip*clip(1-distance/36))
+    }
+    set(s.tire,.20*slip,.023)
+    set(s.rubber,.62*slip,.025)
+    set(s.resonance,840+360*slip+185*drive+60*sin(m.t*26)+30*sin(m.t*44),.014)
     for(let i=0;i<s.traffic.length;i++){
       const other=grid[i],voice=s.traffic[i]
       if(!other||other===c||other.finished||other.d.out||other.d.cut||Math.abs(other.s-c.s)>65){

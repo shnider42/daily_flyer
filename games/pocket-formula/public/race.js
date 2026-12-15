@@ -1,6 +1,6 @@
 'use strict'
 const colors=['#ff3b33','#32ddff','#ff9324','#a287ff','#eeeeef','#d7ff20']
-let cars,me,clock,count,particles,contacts,retireTime,impactPulse
+let cars,me,clock,count,startDuration,particles,contacts,retireTime,impactPulse
 function reset(level,random=Math.random){
   cars=colors.map((color,id)=>{
     const c={color,id,s:-7-id*8,t:id%2?3:-3,v:0,u:0,wallLock:0,
@@ -8,7 +8,14 @@ function reset(level,random=Math.random){
     Damage.init(c,level,random)
     return c
   })
-  me=cars[5];clock=retireTime=impactPulse=0;count=3;particles=[];contacts=new Set()
+  me=cars[5];clock=retireTime=impactPulse=0;particles=[];contacts=new Set()
+  // Half a second to settle on the grid. Five pairs come on one second
+  // apart, then hold for 0.5–2.5 seconds before going out together.
+  count=startDuration=5+random()*2
+  Skid.reset()
+}
+function litPairs(){
+  return count<=0?0:clamp(Math.floor(startDuration-count+.5000001),0,5)
 }
 function position(){return 1+cars.filter(c=>!c.d.out&&c.s>me.s).length}
 function scatter(c,type,side,index=0,zone='side'){
@@ -113,6 +120,7 @@ function drive(c,dt,turn,throttle){
     c.s+=dt*c.v
     c.t=clamp(c.t+dt*c.u,1.5-barrier(c.s,-1),barrier(c.s,1)-1.5)
     c.yaw+=Math.sign(c.t||1)*dt*min(1.4,c.v*.042)
+    Skid.step(c,dt,0,clock+retireTime)
     return
   }
   if(ai){
@@ -154,51 +162,98 @@ function drive(c,dt,turn,throttle){
   }else advancePlayer(c,dt,turn,grip,loose,health.pull,prevSpeed)
   const side=c.t>0?1:-1,limit=barrier(c.s,side)-1.35
   if(abs(c.t)>=limit)wallContact(c,side,limit)
+  Skid.step(c,dt,throttle,clock+retireTime)
+}
+// CarArt spans 5.6 m wing to wing and up to 2.78 m at full steering lock.
+// Use the same world pose as the renderer, including on the inside of bends.
+const carHalfLength=2.88,carHalfWidth=1.43
+function footprint(c){
+  const p=point(c.s,c.t),heading=p.a+c.yaw
+  return {c,p,heading,x:cos(heading),y:sin(heading)}
+}
+function moveFootprint(body,dx,dy){
+  const {c,p,heading}=body
+  const slip=c.u-c.v*sin(c.yaw)
+  // Race distance isn't world distance. Invert the road projection locally,
+  // keeping unwrapped lap progress and the car's original world heading.
+  for(let i=0;i<5;i++){
+    const r=body.p,x=p.x+dx-r.x,y=p.y+dy-r.y
+    if(abs(x)+abs(y)<1e-6)break
+    const q=point(c.s+.05,c.t),ca=cos(r.a),sa=sin(r.a)
+    const scale=((q.x-r.x)*ca+(q.y-r.y)*sa)/.05
+    c.s+=clamp((x*ca+y*sa)/max(.1,scale),-5,5)
+    c.t+=y*ca-x*sa
+    body.p=point(c.s,c.t)
+  }
+  const t=clamp(c.t,1.35-barrier(c.s,-1),barrier(c.s,1)-1.35)
+  if(t!==c.t){c.t=t;body.p=point(c.s,c.t)}
+  c.yaw=angle(heading-body.p.a)
+  if(c===me&&!c.d.out)c.u=c.v*sin(c.yaw)+slip
+}
+function contactSpeed({c,p},nx,ny){
+  const along=c===me&&!c.d.out?c.v*cos(c.yaw):c.v
+  return (nx*cos(p.a)+ny*sin(p.a))*along+(ny*cos(p.a)-nx*sin(p.a))*c.u
+}
+function bump(body,nx,ny,dx,dy,speed,fresh){
+  const {c,p,x,y}=body
+  const forward=x*nx+y*ny
+  if(fresh){
+    const zone=abs(forward)<.71?'side':forward>0?'front':'rear'
+    hit(c,zone,x*dy-y*dx>0?1:-1,min(1,speed/(zone==='side'?21:34)))
+  }
+  const impulse=.56*speed
+  c.v=clamp(c.v-impulse*forward,0,91)
+  c.u-=impulse*(ny*cos(p.a)-nx*sin(p.a))
 }
 function collide(){
-  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){
-    const a=cars[i],b=cars[j],key=i*6+j
-    const gap=wrap(b.s-a.s+L/2)-L/2
-    const ds=abs(gap),dt=abs(a.t-b.t)
-    if(ds>6.2||dt>3.1){contacts.delete(key);continue}
-    if(a.finished||b.finished||a.d.out||b.d.out||ds>=5.55||dt>=2.62)continue
-    const side=a.t>b.t?-1:1,back=gap>0?a:b,front=back===a?b:a
-    const rearDir=cos(back.yaw),leadDir=cos(front.yaw)
-    const deltaV=max(0,back.v*rearDir-front.v*leadDir)
-    const nose=(ds>4.5&&5.55-ds<2.62-dt)||ds+deltaV/90>=5.55
-    if(!contacts.has(key)){
-      const closing=max(0,side*(a.u-b.u))
-      const severity=clamp(nose?deltaV/34+closing/65:closing/21+deltaV/78,0,1)
-      for(const car of [a,b]){
-        const dir=cos(car.yaw)
-        const forward=(car===back?dir:-dir)>0
-        const zone=nose&&abs(dir)>.5?(forward?'front':'rear'):'side'
-        const face=dir<0?-1:1
-        hit(car,zone,(car===a?side:-side)*face,severity)
+  // Retired cars are still visible, so they remain solid. Revisit pairs
+  // after a correction in case another car or a barrier blocked the push.
+  const boxes=cars.map(c=>c.finished?null:footprint(c))
+  for(let pass=0;pass<48;pass++){
+    let changed=false
+    for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
+      const a=boxes[i],b=boxes[j],key=i*boxes.length+j
+      if(!a||!b)continue
+      const dx=b.p.x-a.p.x,dy=b.p.y-a.p.y
+      if(dx*dx+dy*dy>64){
+        if(!pass)contacts.delete(key)
+        continue
       }
+      // Separating axis test. Project both rectangles onto each car's
+      // forward and right axes and resolve along the shallowest overlap.
+      const dot=abs(a.x*b.x+a.y*b.y),cross=abs(a.x*b.y-a.y*b.x)
+      const length=carHalfLength*(1+dot)+carHalfWidth*cross
+      const width=carHalfWidth*(1+dot)+carHalfLength*cross
+      let depth=Infinity,nx,ny
+      for(const {x,y} of [a,b]){
+        const f=x*dx+y*dy,r=x*dy-y*dx
+        if(length-abs(f)<depth){
+          depth=length-abs(f);nx=f<0?-x:x;ny=f<0?-y:y
+        }
+        if(width-abs(r)<depth){
+          depth=width-abs(r);nx=r<0?y:-y;ny=r<0?-x:x
+        }
+      }
+      if(!pass&&depth<-.45)contacts.delete(key)
+      if(depth<=0)continue
+      const closing=max(0,contactSpeed(a,nx,ny)-contactSpeed(b,nx,ny))
+      const fresh=!contacts.has(key)
+      bump(a,nx,ny,dx,dy,closing,fresh)
+      bump(b,-nx,-ny,-dx,-dy,closing,fresh)
       contacts.add(key)
+      // A following car yields the lost distance in a rear-end hit.
+      // Otherwise share the correction, including head-on collisions.
+      const fa=a.x*nx+a.y*ny,fb=b.x*nx+b.y*ny
+      let share=.5
+      if(!pass&&fa>.71&&fb>.71)share=1
+      if(!pass&&fa<-.71&&fb<-.71)share=0
+      // Over-relax on repeat passes to free a queue against a wall.
+      const push=depth*(pass?1.45:1)+.012
+      if(share)moveFootprint(a,-nx*push*share,-ny*push*share)
+      if(share<1)moveFootprint(b,nx*push*(1-share),ny*push*(1-share))
+      changed=true
     }
-    if(nose){
-      // Separate in local race distance even when straddling the line.
-      // Retain the player's world heading during positional correction.
-      const before=point(me.s).a+me.yaw
-      const correction=5.56-ds
-      if(leadDir<0)front.s+=correction
-      else back.s-=correction
-      if(front===me||back===me)me.yaw=angle(before-point(me.s).a)
-      if(rearDir>0&&leadDir<0){
-        back.v=max(0,back.v-deltaV*.6);front.v=max(0,front.v-deltaV*.6)
-      }else if(leadDir<0){
-        front.v=max(0,front.v-deltaV*.7);back.v=min(91,back.v+deltaV*.33)
-      }else{
-        back.v=max(0,back.v-deltaV*.7);front.v=min(91,front.v+deltaV*.33)
-      }
-    }else{
-      const d=(2.63-dt)*.5*side
-      a.t-=d;b.t+=d
-      const push=side*max(0,side*(a.u-b.u))*.56
-      a.u-=push;b.u+=push
-    }
+    if(!changed)break
   }
 }
 function simulate(dt,turn,throttle){

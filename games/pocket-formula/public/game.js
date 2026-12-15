@@ -9,6 +9,8 @@ const levels={
 function pref(key,fallback){try{return localStorage.getItem('pf.'+key)||fallback}catch{return fallback}}
 function store(key,v){try{localStorage.setItem('pf.'+key,v)}catch{}}
 let level=pref('damage','medium'),quality=pref('quality','Auto'),angled=pref('camera','angled')!=='flat'
+let smoothing=Number(pref('smoothing','35'))
+if(!Number.isFinite(smoothing)||smoothing<0||smoothing>100)smoothing=35
 if(!Object.hasOwn(levels,level))level='medium'
 if(!qualities.includes(quality))quality='Auto'
 let state='grid',steer=0,gas=0,keys={},sfx=pref('sound','on')!=='off'
@@ -22,6 +24,14 @@ function settings(){
   $('angle').querySelector('strong').textContent=angled?'Angled':'Flat'
   $('quality').querySelector('strong').textContent=quality
   $('sound').textContent=sfx?'SFX ON':'SFX OFF'
+  $('smoothing').value=String(smoothing)
+  $('smoothingValue').textContent=smoothing+'%'
+  dirty=true
+}
+$('smoothing').oninput=e=>{
+  smoothing=Number(e.target.value)
+  $('smoothingValue').textContent=smoothing+'%'
+  store('smoothing',String(smoothing))
   dirty=true
 }
 for(const b of document.querySelectorAll('[data-level]'))b.onclick=()=>{
@@ -62,9 +72,12 @@ function clearInput(){
 }
 function moveStick(e){
   const r=stick.getBoundingClientRect()
-  const raw=e.clientX-r.left-r.width/2
-  steer=Math.sign(raw)*clamp((abs(raw)-4)/44,0,1)
-  stick.querySelector('b').style.transform='translateX('+steer*48+'px)'
+  if(!r.width)return
+  // getBoundingClientRect includes the inverse scale applied for Safari zoom.
+  const raw=(e.clientX-r.left-r.width/2)*stick.offsetWidth/r.width
+  const travel=clamp((stick.offsetWidth-56)/2,10,48)
+  steer=Math.sign(raw)*clamp((abs(raw)-4)/(travel-4),0,1)
+  stick.querySelector('b').style.transform='translateX('+steer*travel+'px)'
 }
 function moveControl(e){
   const press=contactsById.get(e.pointerId)
@@ -74,11 +87,12 @@ function moveControl(e){
   // A captured pointer keeps its original event target as the thumb slides.
   // Cross the gap without dropping power; enter the other button to switch.
   const a=pedals[0].getBoundingClientRect(),b=pedals[1].getBoundingClientRect()
+  const slop=18*a.width/pedals[0].offsetWidth
   const x=e.clientX,y=e.clientY
   let next=press.pedal
-  if(x<a.left-18||x>a.right+18||y<a.top-18||y>b.bottom+18)next=null
-  else if(y<=a.bottom)next=pedals[0]
-  else if(y>=b.top)next=pedals[1]
+  if(x<b.left-slop||x>a.right+slop||y<min(a.top,b.top)-slop||y>max(a.bottom,b.bottom)+slop)next=null
+  else if(x>=a.left)next=pedals[0]
+  else if(x<=b.right)next=pedals[1]
   if(press.pedal!==next){press.pedal=next;updatePedals()}
 }
 for(const el of [stick,...pedals]){
@@ -148,7 +162,6 @@ onkeydown=e=>{
 }
 onkeyup=e=>delete keys[e.code];onblur=pause
 document.onvisibilitychange=()=>{if(document.hidden)pause()}
-onresize=sizeScreen
 function frame(now){
   const dt=max(0,(now-last)/1000);last=now
   if(state==='run'){
@@ -171,5 +184,5 @@ function frame(now){
   if(state!=='run'&&state!=='grid'&&menuArtDirty){inspectCar(clock+retireTime);menuArtDirty=false}
   requestAnimationFrame(frame)
 }
-sizeScreen();showMenu('grid')
+installRaceViewport();showMenu('grid')
 requestAnimationFrame(frame)

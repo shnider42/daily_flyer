@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),canvas=$('scene'),g=canvas.getContext('2d')
 let W,H,D,autoBudget=1750000,frameSum=0,samples=0,dirty=true
 function sizeScreen(){
-  W=innerWidth;H=innerHeight
+  W=$('gameRoot')?.clientWidth||innerWidth;H=$('gameRoot')?.clientHeight||innerHeight
   const pixels=quality==='High'?4500000:quality==='Low'?690000:autoBudget
   D=min(devicePixelRatio||1,sqrt(pixels/(W*H)))
   canvas.width=Math.round(W*D);canvas.height=Math.round(H*D)
@@ -21,39 +21,60 @@ function sampleFrame(seconds){
 }
 // Use the exact perspective division of the CSS ground plane. Draw at the
 // projected center and scale by depth; the sprites stay flat and legible.
-let followedCar,followHeading
+let followedCar,followHeading,followTime
+function chaseHeading(target){
+  // Follow the car only. A short response time filters small corrections.
+  // Limit sudden swings after contact and take the short arc across ±π.
+  if(followedCar!==me){
+    followedCar=me
+    followHeading=target
+  }else if(!me.d.out){
+    const dt=max(0,clock-followTime)
+    const delta=angle(target-followHeading)
+    if(smoothing===0)followHeading=target
+    else if(dt>0){
+      const response=1-Math.exp(-dt/(.0045*smoothing))
+      const limit=(2.25+40/smoothing)*dt
+      followHeading+=clamp(delta*response,-limit,limit)
+    }
+  }
+  followTime=clock
+  return followHeading
+}
 function camera(){
   const portrait=H>W,grid=state==='grid',s=grid?-27:me.s
-  const pitch=grid?.24:angled?46*PI/180:0
+  const pitch=grid?.24:angled?60*PI/180:0
   const speed=clamp(me.v/90,0,1)
-  const y=H*(grid?(portrait?.188:.48):portrait?.625:.685)
+  const y=H*(grid?(portrait?.188:.48):portrait?.643:.695)
   const x=W*(grid&&!portrait?.74:.5)
-  const f=H*(grid?1.32:1.8),cr=cos(pitch),sr=sin(pitch)
+  const f=H*(grid?1.32:2.38),cr=cos(pitch),sr=sin(pitch)
   // The upper corners are the farthest part of the ground projection. Keep
   // them on the cached terrain even on an ultrawide display or in reverse.
   const topDen=cr-y*sr/f
   const corner=hypot(max(x,W-x)*cr,y)/topDen
   const scale=grid?(portrait?min(W/32,H/111):H/65):
-    min(W/29,H/(angled?41+speed*38:55+speed*51),W/(20+speed*12))
+    angled?min(W/(23+6*speed),H/(29+28*speed)):
+    min(W/29,H/(55+speed*51),W/(20+speed*12))
   const k=max(corner/200,scale)
   const p=point(s,grid?0:me.t)
-  // Keep the car at the pivot. Only steering and physical deflections change
-  // the chase heading. Hold the last heading while the wreck spins down.
-  if(!grid&&(followedCar!==me||!me.d.out)){
-    followedCar=me
-    followHeading=p.a+me.yaw
-  }
-  const rot=grid?-p.a-PI/2+.31:-followHeading-PI/2
+  const rot=grid?-p.a-PI/2+.31:-chaseHeading(p.a+me.yaw)-PI/2
   return {x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k}
 }
-function project(cam,p,yaw){
+function ground(cam,p){
   const x=(p.x-cam.p.x)*cam.k,y=(p.y-cam.p.y)*cam.k
   const dx=x*cam.co-y*cam.si,dy=x*cam.si+y*cam.co
   const z=1-dy*cam.sr/cam.f
-  if(z<=.2)return false
-  const u=cam.x+dx/z,v=cam.y+dy*cam.cr/z,k=cam.k/z
+  if(z<=.2)return null
+  return {x:cam.x+dx/z,y:cam.y+dy*cam.cr/z,k:cam.k/z,z}
+}
+function project(cam,p,yaw){
+  const center=ground(cam,p)
+  if(!center)return false
+  const {x:u,y:v,k,z}=center
   if(u< -k*10||v< -k*14||u>W+k*10||v>H+k*10)return false
-  g.setTransform(D*k,0,0,D*k*(.42+.58*cam.cr/z),u*D,v*D)
+  // Local derivatives of the road projection. Both axes, including shear
+  // near the edges, must match the metre-sized hitbox even on small screens.
+  g.setTransform(D*k,0,D*k*(u-cam.x)*cam.sr/cam.f,D*k*cam.cr/z,u*D,v*D)
   g.rotate(yaw+cam.rot)
   return true
 }
@@ -76,11 +97,12 @@ function drawWorld(t){
   const cam=camera()
   g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
   Terrain.move(cam,g,state!=='grid'&&(quality==='Low'||(quality==='Auto'&&autoBudget<1050000)))
+  g.setTransform(D,0,0,D,0,0)
+  Skid.draw(g,cam)
   for(const c of cars){
     if(c.finished)continue
     const p=point(c.s,c.t)
     if(!project(cam,p,p.a+PI/2+c.yaw))continue
-    if(H<520&&state==='run')g.scale(1.11,1.11)
     CarArt.draw(g,c,t)
     CarArt.effects(g,c,t)
     if(c.d.blast)explosion(g,c.retired)
@@ -124,8 +146,19 @@ function monitor(d){
   for(let i=0;i<4;i++)bar(i%2?68:2,i>1?90:22,20,31,d.tires[i])
 }
 function textAt(id,value){if($(id).textContent!==value)$(id).textContent=value}
+function showLights(){
+  const gantry=$('gantry')
+  gantry.hidden=count<-.45
+  if(gantry.hidden)return
+  const lit=litPairs(),stage=count<=0?'out':String(lit)
+  if(gantry.dataset.stage===stage)return
+  gantry.dataset.stage=stage
+  gantry.setAttribute('aria-label',count<=0?'Lights out':lit+' of 5 starting lights')
+  for(let i=0;i<5;i++)gantry.children[i].classList.toggle('lit',i<lit)
+}
 function drawHud(){
-  drawMap()
+  $('map').hidden=count>0
+  if(count<=0)drawMap()
   textAt('place','P'+position());textAt('timer',time())
   textAt('speedNum',String(Math.round(me.v*3.6)))
   textAt('gear',me.d.out?'–':String(me.gear||1))
@@ -138,9 +171,8 @@ function drawHud(){
   const p=at(me.s)
   const warn=me.d.out?'Retired':cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':abs(me.t)>8.6?'Off track':
     me.v>p.safe-2&&p.safe<85?'Brake':''
-  const lights=count>-.75
-  $('warning').classList.toggle('lights',lights)
-  textAt('warning',lights?(count>0?String(Math.ceil(count)):'Go!'):warn)
+  showLights()
+  textAt('warning',count>0?'':warn)
 }
 function carReport(){
   const list=Damage.report(me)

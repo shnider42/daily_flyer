@@ -5,7 +5,7 @@ const {readFileSync} = require('node:fs')
 const {join} = require('node:path')
 const {runInNewContext} = require('node:vm')
 
-const code = ['track','damage','race'].map(name =>
+const code = ['track','damage','skid','race'].map(name =>
   readFileSync(join(__dirname, '..', 'public', name + '.js'), 'utf8')
 ).join('\n')
 const sim = runInNewContext(code + `
@@ -13,9 +13,25 @@ const sim = runInNewContext(code + `
   reset, simulate, collide, drive, at, barrier, gravel, position, L, point, angle, steeringRate,
   get me(){return me}, get cars(){return cars}, get particles(){return particles},
   get impact(){return impactPulse}, get clock(){return clock},
-  start(){count=0}
+  start(){count=0},litPairs,get count(){return count}
 })`)
 const dt = 1/90
+test('five red light pairs, a variable hold, then the whole grid can launch together',()=>{
+  for(const draw of [0,.25,.99]){
+    sim.reset('medium',()=>draw)
+    assert.equal(sim.count,5+draw*2)
+    const slots=sim.cars.map(c=>c.s)
+    for(let tick=0;sim.count>0;tick++){
+      assert.equal(sim.litPairs(),Math.min(5,Math.floor((tick+45)/90)))
+      assert.equal(sim.clock,0)
+      assert.deepEqual(sim.cars.map(c=>c.s),slots)
+      sim.simulate(dt,1,1)
+    }
+    assert.equal(sim.litPairs(),0)
+    assert.ok(sim.cars.every((c,i)=>c.v>0&&c.s>slots[i]))
+    assert.equal(sim.clock,dt)
+  }
+})
 // The test driver must steer into bends and unwind the wheel on exit.
 // Follow a target a short distance ahead using pure pursuit. This code
 // runs only in tests and does not supply the player with steering.

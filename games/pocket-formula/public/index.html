@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="gameRoot">
 <div id="world" aria-hidden="true"><canvas id="track"></canvas><canvas id="scene"></canvas></div>
 <main>
   <div id="panel">
@@ -26,6 +27,11 @@
       <button id="angle" title="Change camera">Camera <strong>Angled</strong></button>
       <button id="quality" title="Change graphics quality">Detail <strong>Auto</strong></button>
     </div>
+    <label id="follow" for="smoothing">
+      Camera smoothing
+      <input type="range" id="smoothing" min="0" max="100" step="5" value="35">
+      <output id="smoothingValue" for="smoothing">35%</output>
+    </label>
     <div class="actions"><button id="start">Start race <span>➜</span></button><button id="again" hidden>Restart</button><button id="back" hidden>Setup</button></div>
     <div id="help"></div>
   </div>
@@ -39,18 +45,21 @@
   <div id="timing"><em id="place">P6</em><div>Lap 1/1<br><span id="timer"></span></div></div>
   <div id="tools"><button id="sound">SFX ON</button><button id="pause" aria-label="Pause"><i></i></button></div>
   <canvas id="map" width="260" height="300"></canvas>
+  <div id="gantry" hidden role="img" aria-label="Starting lights"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="warning"></div>
   <div id="status" hidden><canvas id="monitor" width="90" height="144"></canvas><div><small>Car 42</small><div id="fault"></div></div></div>
   <div id="speed"><span id="gear" aria-label="Gear"></span> <span id="speedNum"></span> <small>km/h</small><div id="rpm"></div></div>
   <div id="pads">
     <div id="left" aria-label="Steer"><b></b></div>
     <div id="pedals">
-      <button id="accelerate" type="button" aria-pressed="false">Accelerate</button>
       <button id="brake" type="button" aria-pressed="false">Brake</button>
+      <button id="accelerate" type="button" aria-pressed="false">Accelerate</button>
     </div>
   </div>
 </section>
+</div>
 <script src="track.js"></script><script src="damage.js"></script>
-<script src="race.js"></script><script src="terrain.js"></script>
-<script src="cars.js"></script><script src="view.js"></script><script src="audio.js"></script><script src="game.js"></script>
+<script src="skid.js"></script><script src="race.js"></script><script src="terrain.js"></script>
+<script src="cars.js"></script><script src="view.js"></script><script src="audio.js"></script>
+<script src="viewport.js"></script><script src="game.js"></script>
 </body></html>
