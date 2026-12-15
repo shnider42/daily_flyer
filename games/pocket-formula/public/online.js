@@ -1,10 +1,11 @@
 'use strict'
-// Only steering, pedals, ignition and pit orders are client controlled.
-// Authoritative race snapshots supply damage, timing, scoring and contact.
+// Only input is client controlled. The server owns both car and foot
+// positions, transitions at the barrier, damage, timing and scoring.
 const Online=(()=>{
   const endpoint='wss://dfe-pocket-formula-race.onrender.com/'
   let socket,room,sequence=0,sendLoop,retryTimer,requestEpoch=0,started=false,order=null
   let latest,previous,arrived,notice='',final=false,latency=0,localInput=null
+  let actionSeq=0,pending=null
   const sent=new Map()
   const status=msg=>textAt('roomMessage',msg)
   function stop(){
@@ -12,7 +13,7 @@ const Online=(()=>{
     clearTimeout(retryTimer);clearInterval(sendLoop)
     const ws=socket
     socket=room=latest=previous=order=localInput=null
-    sequence=latency=0;sent.clear()
+    sequence=latency=actionSeq=0;pending=null;sent.clear()
     started=final=false;notice=''
     if(ws)ws.close()
   }
@@ -54,7 +55,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,foot:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     const id=++requestEpoch,deadline=performance.now()+85000
     $('connect').hidden=true
@@ -69,7 +70,7 @@ const Online=(()=>{
         const msg=JSON.parse(e.data)
         if(msg.type==='room'){
           clearTimeout(timeout)
-          if(!msg.gridSize)return lobby('The race server is updating. Try again in a minute.')
+          if(!msg.gridSize||!msg.foot)return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
         else if(msg.type==='state')receive(msg)
@@ -96,12 +97,29 @@ const Online=(()=>{
   function lobbyError(msg){
     stop();showMenu('grid');lobby(msg)
   }
+  // The server samples the latest input at each tick. Repeat a tap until
+  // the simulation acknowledges that specific attempt, even if rejected.
+  function action(name){
+    if(!started||final||state!=='run'||Garage.sheet||count>0||pending||
+      me.finished||me.walk?.hit||socket?.readyState!==1)return
+    pending={action:name,actionSeq:++actionSeq}
+    send()
+  }
   function send(){
-    if(!started||!socket||socket.readyState!==1||socket.bufferedAmount>8192)return
-    const command=state==='run'&&!Garage.sheet&&!me.d.out?controls():{turn:0,throttle:0}
+    if(!started||final||socket?.readyState!==1||socket.bufferedAmount>8192)return
+    const command={turn:0,throttle:0,walkX:0,walkY:0}
+    if(state==='run'&&!Garage.sheet&&!me.finished&&!me.walk?.hit){
+      if(me.walk){
+        const axes=controls()
+        command.walkX=axes.walkX??0;command.walkY=axes.walkY??0
+      }else if(!me.d.out){
+        const axes=controls()
+        command.turn=axes.turn;command.throttle=axes.throttle
+      }
+    }
     localInput=command
     sent.set(++sequence,performance.now());sent.delete(sequence-64)
-    socket.send(JSON.stringify({type:'input',...command,engineOff:!!me.engineOff,seq:sequence,box:order?.box||null,repair:!!order?.repair}))
+    socket.send(JSON.stringify({type:'input',...command,...pending,engineOff:!!me.engineOff,seq:sequence,box:order?.box||null,repair:!!order?.repair}))
   }
   // Each compact row corresponds to the same grid slot as its last full
   // snapshot. Keep both frames immutable for the render loop's interpolation.
@@ -125,7 +143,8 @@ const Online=(()=>{
     if(stamp!=null)latency+=(now-stamp-latency)*.15
     previous=latest;latest=unpack(packet.state,previous);arrived=now
     const self=latest.cars[me.id]
-    if(self.pit||self.d.out||self.finished)order=null
+    if(pending&&self.actionSeq>=pending.actionSeq)pending=null
+    if(self.pit||self.d.out||self.finished||self.walk)order=null
     if(packet.ended){final=true;clearInterval(sendLoop)}
     if(state!=='run'||self.finished||packet.ended)advance(now)
     if(self.finished&&!self.d.out)showMenu('done')
@@ -142,6 +161,8 @@ const Online=(()=>{
     // A distant pit stop or impact must not freeze prediction for everyone.
     const own=latest.cars[me.id]
     const contact=latest.cars.some(c=>(c.impact>.04||c.d.out&&c.v>0)&&abs(roadGap(own,c))<16)
+    const span=previous?max(.001,latest.clock-previous.clock):0
+    const ahead=!final&&span>.01?min(1,dt/span,.05/span):0
     for(const next of latest.cars){
       const c=cars[next.id],old=previous?.cars[next.id]
       if(elapsed>0){
@@ -158,8 +179,26 @@ const Online=(()=>{
       Object.assign(c,next)
       if(c===me&&!next.pit)c.engineOff=engineOff
       c.d=Object.assign(d,next.d)
-      if(!contact&&!c.finished&&!c.d.out&&old&&count<=0&&c.impact<.04&&old.impact<.04){
-        const span=max(.001,latest.clock-previous.clock)
+      // Small, short-lived objects use at most 50 ms of prediction. Never
+      // write render offsets into a previous or compact baseline snapshot.
+      if(next.helmet){
+        const h=c.helmet={...next.helmet},prior=old?.helmet
+        if(prior&&h.z>0&&h.age>prior.age){
+          h.s+=ahead*(h.s-prior.s);h.t+=ahead*(h.t-prior.t)
+          h.z=max(0,h.z+ahead*(h.z-prior.z))
+          h.angle+=ahead*angle(h.angle-prior.angle)
+        }
+      }
+      if(next.walk){
+        // A driver can walk after retiring. Never extrapolate a vault,
+        // contact, or a change of side across the barrier.
+        const w=c.walk={...next.walk},last=old?.walk
+        if(last&&!final&&!w.hit&&!last.hit&&!w.jump&&!last.jump&&w.safe===last.safe&&
+            abs(w.s-last.s)<2&&abs(w.t-last.t)<2){
+          w.s+=ahead*(w.s-last.s);w.t+=ahead*(w.t-last.t)
+          w.stride+=ahead*angle(w.stride-last.stride)
+        }
+      }else if(!contact&&!c.finished&&!c.d.out&&old&&count<=0&&c.impact<.04&&old.impact<.04){
         // Use one time for the whole field so that overtakes cannot show
         // cars a car-length apart from their real contact point.
         const progress=min(.07,dt+latency*.0002)
@@ -180,7 +219,7 @@ const Online=(()=>{
   function hud(){
     $('netInfo').hidden=false
     const other=cars[cars.length-2+room.slot]
-    const detail=other.d.out?'retired':other.finished?'finished':other.pit?'in pits':'P'+other.place
+    const detail=other.walk&&!other.walk.hit?'on foot':other.d.out?'retired':other.finished?'finished':other.pit?'in pits':'P'+other.place
     textAt('netInfo',notice||('You #'+me.number+'  ·  #'+other.number+' '+detail))
   }
   function init(){
@@ -203,5 +242,5 @@ const Online=(()=>{
     const invite=location.hash.match(/^#room=([A-Z0-9]{6})$/i)
     if(invite){$('code').value=invite[1];lobby('Your room code is filled in. Tap Join to take the second seat.')}
   }
-  return {init,leave,stop,hud,advance,get active(){return started},get ended(){return final},get order(){return order},set order(v){order=v}}
+  return {init,leave,stop,hud,advance,action,get active(){return started},get ended(){return final},get order(){return order},set order(v){order=v}}
 })()

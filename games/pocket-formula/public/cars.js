@@ -269,16 +269,29 @@ const CarArt = (() => {
     }
     g.restore()
   }
+  function occupant(c){
+    return c.walk?'empty':c.helmetThrown?'hood':'helmet'
+  }
   function cockpit(g,c) {
-    const paint=c.color
-    // Cockpit tub, helmet, dark visor, and safety halo.
+    const paint=c.color,seat=occupant(c)
+    // The carbon tub and halo stay with the car when its driver leaves.
     disc(g,carbon,0,-.12,.48)
     disc(g,edge,0,-.1,.4)
-    disc(g,'#fff',0,-.065,.292)
-    disc(g,helmets[c.number==='42'?5:c.id%helmets.length]||'#ff7b44',0,-.065,.253)
-    rect(g,'#fff',-.049,-.18,.098,.36)
-    shape(g,'#112436',-.245,-.21,-.065,-.28,.065,-.28,.245,-.21,.24,-.13,0,-.16,-.24,-.13)
-    line(g,'#ade3ff',.027,-.178,-.219,-.04,-.245,.08,-.234)
+    if(seat==='empty'){
+      for(const side of [-1,1])
+        line(g,'#435568',.065,.17*side,.13,.08*side,-.17,.19*side,-.32)
+    }else if(seat==='hood'){
+      disc(g,'#a1adb9',0,-.065,.186)
+      disc(g,'#edf1ee',-.014,-.085,.156)
+      line(g,'#72808b',.02,0,.09,0,-.20)
+      line(g,edge,.054,-.114,-.177,0,-.208,.114,-.177)
+    }else{
+      disc(g,'#fff',0,-.065,.292)
+      disc(g,helmets[c.number==='42'?5:c.id%helmets.length]||'#ff7b44',0,-.065,.253)
+      rect(g,'#fff',-.049,-.18,.098,.36)
+      shape(g,'#112436',-.245,-.21,-.065,-.28,.065,-.28,.245,-.21,.24,-.13,0,-.16,-.24,-.13)
+      line(g,'#ade3ff',.027,-.178,-.219,-.04,-.245,.08,-.234)
+    }
     line(g,edge,.11,-.38,-.03,-.4,-.28,-.27,-.47,0,-.56,.27,-.47,.4,-.28,.38,-.03)
     line(g,paint,.06,-.38,-.03,-.4,-.28,-.27,-.47,0,-.56,.27,-.47,.4,-.28,.38,-.03)
     rect(g,edge,-.055,-.81,.11,.29)
@@ -302,7 +315,7 @@ const CarArt = (() => {
   const panels=[chassis,cover,driver,front,rear]
   function skin(c,d,view) {
     if(typeof document==='undefined')return null
-    const key=[c.id,c.number,c.color,c.accent,d.front,d.rear,d.body,d.frontSide,d.rearSide,d.bodySide,d.engine>=.4,d.fire,d.leak>0,d.crush].join('|')
+    const key=[c.id,c.number,c.color,c.accent,occupant(c),d.front,d.rear,d.body,d.frontSide,d.rearSide,d.bodySide,d.engine>=.4,d.fire,d.leak>0,d.crush].join('|')
     let entry=skins.get(c)
     const small=view&&view.center.k*(typeof D==='number'?D:1)<=px/2
     const scale=small && entry?.scale!==1 ? .5 : 1

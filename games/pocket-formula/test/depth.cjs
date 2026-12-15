@@ -111,6 +111,31 @@ test('small cars upgrade their texture once for inspection, even when returning 
   assert.equal(numbers.length,2)
 })
 
+test('the cockpit updates on exit and re-entry, including the cached distant pose',()=>{
+  for(const mode of ['flat','near','distant']){
+    const {car,draw,center,colors,panels,numbers}=render()
+    if(mode==='distant'){center.k=11;center.z=1.45}
+    const helmet='#3b96ff',harness='#435568',hood='#edf1ee'
+    function expectSeat(paint){
+      draw(0,mode==='flat')
+      assert.deepEqual([helmet,harness,hood].filter(c=>colors.includes(c)),[paint])
+      assert.ok(panels.length>1)
+    }
+    expectSeat(helmet)
+    car.walk={s:0}
+    expectSeat(harness)
+    car.walk={s:9,thrown:true}
+    car.helmetThrown=true
+    draw(0,mode==='flat')
+    assert.equal(numbers.length,2)
+    if(mode==='distant')assert.equal(panels.length,1)
+    car.walk=null
+    expectSeat(hood)
+    car.helmetThrown=false
+    expectSeat(helmet)
+  }
+})
+
 test('suspension twists the struck wheel, floor and corner sparks stop when stationary',()=>{
   const {draw,car,effects,colors,rotations}=render()
   car.d.suspension=[0,.7,0,0]

@@ -40,7 +40,29 @@ function chaseHeading(target){
   followTime=clock
   return followHeading
 }
+// A trackside view stays local to the driver. Forward on the stick is
+// always up the circuit. Offset the framing to keep passing cars in view.
+function walkingCamera(w){
+  const s=w.s,side=Math.sign(w.t)
+  const k=min(W/(16+min(12,abs(w.t)*.77)),H/17)
+  const x=W*.5,y=H*.52
+  const pitch=angled?.84:0,cr=cos(pitch),sr=sin(pitch),f=H*2.25
+  // The scanline renderer projects around the screen centre. Bias the
+  // camera in world space so feet and helmets stay aligned with the wall.
+  const p=point(s,w.t-side*min(W*.265/k,abs(w.t)*.55)),rot=-p.a-PI/2
+  const radius=hypot(max(x,W-x)*cr,y)/(cr-y*sr/f)/k
+  const cam={x,y,p,s,k,rot,co:cos(rot),si:sin(rot),f,cr,sr,pitch,radius,walking:true}
+  if(angled){
+    cam.hill=roadProfile(cam)
+    if(circuit==='indy')cam.bank=-.56*Math.tan(at(s).bank)*sr/cr
+  }
+  return cam
+}
 function camera(){
+  if(me.walk&&state!=='grid'){
+    followedCar=null
+    return walkingCamera(me.walk)
+  }
   const portrait=H>W,grid=state==='grid',s=grid?me.s+20:me.s
   const pitch=grid?(cars.length>6?.63:.24):angled?60*PI/180:0
   const speed=clamp(me.v/90,0,1)
@@ -181,6 +203,10 @@ function drawWorld(t){
     CarArt.effects(g,c,t)
     if(c.d.blast)explosion(g,c.retired)
   }
+  for(const c of cars){
+    if(c.helmet)DriverArt.debris(g,c,t,cam)
+    if(c.walk)DriverArt.draw(g,c,t,cam)
+  }
   for(const p of particles){
     if(!project(cam,p,p.angle))continue
     g.globalAlpha=clamp(2*(1-p.age/p.life),0,1)
@@ -220,6 +246,10 @@ function drawMap(){
   }
   for(const c of cars){
     if(c.finished&&c!==me)continue
+    if(c.walk&&!c.walk.safe&&!c.walk.hit){
+      const w=at(c.walk.s)
+      mini.fillStyle='#ffda35';mini.fillRect(w.x-85*scale,w.y-85*scale,170*scale,170*scale)
+    }
     const p=at(c.s)
     mini.fillStyle=c.d.out?'#888':c.color;mini.lineWidth=19*scale;mini.strokeStyle=c.human&&c!==me?'#fff':'#09131c'
     mini.beginPath();mini.arc(p.x,p.y,(c===me?106:c.human?85:65)*scale,0,7);mini.fill();mini.stroke()
@@ -279,17 +309,39 @@ function showLights(){
 }
 function showFlag(){
   const flag=Flags.local(me,cars,clock+retireTime,L),panel=$('caution')
-  panel.hidden=!flag
+  panel.hidden=!flag||!!me.walk
   if(!flag)return
   panel.classList.toggle('clear',!flag.level)
   panel.classList.toggle('double',flag.level===2)
   textAt('cautionText',flag.level===0?'Green · Clear':
     (flag.level===2?'Double yellow':'Yellow')+' · '+(flag.distance>4?5*Math.round(flag.distance/5)+' m':'Here'))
 }
+function trackside(){
+  const w=me.walk
+  $('leaveCar').hidden=count>0||Online.ended||!Foot.canExit(me)
+  $('hud').classList.toggle('walking',!!w)
+  $('spectator').hidden=!w
+  if(!w)return
+  const hit=w.hit,locked=hit||Online.ended
+  $('hud').classList.toggle('safe',w.safe)
+  $('hud').classList.toggle('struck',locked)
+  const ds=roadGap(me,w),dt=me.t-w.t
+  const distance=Math.round(hypot(ds,dt))
+  const arrow=abs(ds)>abs(dt)?(ds>0?'↑':'↓'):(dt>0?'→':'←')
+  textAt('where',hit?'Driver hit':Online.ended?'Session ended':w.jump?'Jumping':w.safe?'Behind wall':'Live track')
+  textAt('carDistance',hit?'Out of the race':Online.ended?'Race over':arrow+' Car '+me.number+' · '+distance+' m')
+  $('enterCar').hidden=locked||!Foot.canEnter(me)
+  $('jumpWall').disabled=!Foot.canJump(me)
+  textAt('jumpText',w.safe?'Jump back':'Jump wall')
+  textAt('jumpTip',w.jump?'In air':$('jumpWall').disabled?'Get closer':touch?'Vault':'Space')
+  $('throwHelmet').disabled=!Helmet.canThrow(me)
+  textAt('throwTip',w.thrown?'Thrown':touch?'Face to aim':'H')
+}
 function drawHud(throttle=0){
+  trackside()
   $('map').hidden=count>-.45
   $('profile').hidden=count>-.45||!!me.d.out
-  if(count<=-.45){drawMap();if(!me.d.out)drawProfile()}
+  if(count<=-.45&&!me.walk){drawMap();if(!me.d.out)drawProfile()}
   textAt('fieldSize',me.d.out?'':'/'+cars.length)
   textAt('place','P'+position());textAt('timer',time())
   textAt('speedNum',String(Math.round(me.v*3.6)))

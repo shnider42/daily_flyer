@@ -238,10 +238,12 @@ const RaceAudio=(()=>{
         wash:wash.gain,pan:pan?.pan,key:null,revs:transmission()}
     })
     const nearest=traffic.map(()=>({}))
+    const soles=voice(noise,'lowpass',435,1)
+    const shell=voice(noise,'bandpass',1270,2.6,field)
     const thud=ctx.createOscillator()
     const knock=voice(thud)
     for(const v of [motor,box,rumble,noise,thud])v.start()
-    return {ctx,traffic,nearest,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
+    return {ctx,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
       body,trumpets,gears,bass,wind,air,crackle,dirt,scrape,knock,wrench,spin:socket.frequency}
@@ -298,14 +300,16 @@ const RaceAudio=(()=>{
   function mixTraffic(s,c,grid,dt,set){
     const {traffic,nearest}=s
     s.elapsed+=min(.25,dt)
-    const listener=pose(c),heading=listener.a+(c.yaw||0),ca=cos(heading),sa=sin(heading)
+    const w=c.walk
+    const listener=w?pose({s:w.s,t:w.t,v:w.speed,yaw:w.yaw,u:w.speed*sin(w.yaw)}):pose(c)
+    const heading=listener.a+(w?0:c.yaw||0),ca=cos(heading),sa=sin(heading)
     const watching=c.engineOff||c.d.out||c.d.cut
     let n=0,weakest=0,slip=0
     for(const b of grid){
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
       const key=b.id??b
       const geo=typeof point==='function'
-      const now=pose(b,geo?b.s:c.s+trackGap(c,b))
+      const now=pose(b,geo?b.s:(w||c).s+trackGap(w||c,b))
       if(!b.finished&&!b.gravel&&!b.pit&&b.tireSlip){
         const d=Math.sqrt(range2(listener,now))
         if(d<36)slip=max(slip,.42*clip(b.tireSlip)*(1-d/36))
@@ -460,6 +464,19 @@ const RaceAudio=(()=>{
     // feed the same fixed pair of voices at lower, distance-limited gain.
     const own=c.gravel||c.pit?0:clip(c.tireSlip||0)
     const slip=max(own,mixTraffic(s,c,grid,dt,set))
+    // The listener goes with the driver. Short, noise-based footfalls
+    // alternate with the gait, plus a harder landing and helmet clatter.
+    const w=c.walk,h=c.helmet
+    const foot=w&&w.speed>1&&!w.hit&&!w.jump?sin(w.stride)>0?1:2:0
+    function tap(volume,level,decay){
+      volume.cancelScheduledValues(t)
+      set(volume,level,.002)
+      volume.setTargetAtTime(0,t+.012,decay)
+    }
+    if(foot&&foot!==s.foot)tap(s.soles,.27*clip(w.speed/6),.033)
+    if(w&&!w.jump&&s.airborne)tap(s.soles,.46,.065)
+    if(h&&s.lastZ>.002&&h.z===0)tap(s.shell,.21*clip(1-Math.abs(trackGap(w||c,h))/34),.034)
+    s.foot=foot;s.airborne=!!w?.jump;s.lastZ=h?.z||0
     set(s.tire,.20*slip,.023)
     set(s.rubber,.62*slip,.025)
     set(s.resonance,840+360*slip+185*drive+60*sin(m.t*26)+30*sin(m.t*44),.014)

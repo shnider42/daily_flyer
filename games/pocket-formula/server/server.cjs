@@ -19,7 +19,7 @@ const allowed = origin => origin === HOST ||
 function raceFactory() {
   // Read only the local game modules. Each factory call gives the room
   // independent car, race, particle, strategy and pit state.
-  const files = ['track','roster','damage','skid','strategy','pit','flags','race']
+  const files = ['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race']
   const source = files.map(f => readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
   const factory = new Function('module', '"use strict";\n'+source+'\n;return onlineRace;')
   return options => factory(undefined)(options)
@@ -37,12 +37,16 @@ function neutral(disconnected=false) {
   return { turn:0, throttle:0, box:null, repair:false, disconnected }
 }
 
-function control(message) {
-  const { turn, throttle, seq, box=null, repair=false, engineOff=false } = message
-  if (typeof engineOff!=='boolean' || ![turn,throttle].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
+function control(message,foot) {
+  const { turn, throttle, seq, box=null, repair=false, engineOff=false,
+    walkX=0, walkY=0, action=null, actionSeq=0 } = message
+  if (typeof engineOff!=='boolean' || ![turn,throttle,walkX,walkY].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
       (seq!==undefined && (!Number.isSafeInteger(seq) || seq<0)) ||
+      !Number.isSafeInteger(actionSeq) || actionSeq<0 ||
+      (action!==null && (!['exit','jump','enter','throw'].includes(action) || !actionSeq)) ||
+      (!foot && (walkX || walkY || action || actionSeq)) ||
       (box!==null && !COMPOUNDS.includes(box)) || typeof repair!=='boolean') return null
-  return { turn, throttle, box, repair, engineOff, disconnected:false }
+  return { turn, throttle, box, repair, engineOff, walkX, walkY, action, actionSeq, disconnected:false }
 }
 
 // WebSockets are ordered and reliable. Send one full grid, then the nine
@@ -114,7 +118,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
   }
   function lobby(r) {
     for(const peer of r.peers)if(peer)send(peer,{
-      type:'room',code:r.code,slot:peer.slot,players:r.peers[1]?2:1,
+      type:'room',code:r.code,slot:peer.slot,players:r.peers[1]?2:1,foot:r.foot,
       ...r.options
     })
   }
@@ -165,14 +169,15 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(r)return problem(peer,'Already in a room.')
       // The previous client has six fixed car slots and different driver IDs.
       if(m.wire!==2)return problem(peer,'Reload Pocket Formula to join the new grid.')
-      const {compound='medium',driver=null}=m
+      const {compound='medium',driver=null,foot=false}=m
+      if(typeof foot!=='boolean')return problem(peer,'Invalid room settings.')
       if(!COMPOUNDS.includes(compound))return problem(peer,'Unknown tire compound.')
       if(driver!==null&&(!Number.isInteger(driver)||driver<0||driver>21))return problem(peer,'Unknown driver.')
       if(m.type==='create'){
         if(rooms.size>=16)return problem(peer,'All rooms are busy. Please try again soon.')
         const {laps=1,level='medium',track='spa',gridSize=22}=m
         if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track)||!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
-        r={code:inviteCode(rooms),peers:[peer,null],created:ms,frame:0,
+        r={code:inviteCode(rooms),peers:[peer,null],created:ms,frame:0,foot,
           options:{laps,level,track,gridSize,compounds:[compound,null],drivers:[driver,null]}}
         rooms.set(r.code,r)
         peer.slot=0
@@ -181,6 +186,9 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         r=rooms.get(code)
         if(!r||r.race||r.peers[1])return problem(peer,'Room not found, full, or already racing.')
         if(r.options.track==='indy'&&!m.indy)return problem(peer,'Reload Pocket Formula to race at Indianapolis.')
+        // Do not put an invisible runner on an older driver's track.
+        if(foot!==r.foot)return problem(peer,foot?'Ask the host to reload Pocket Formula and create a new room.':
+          'Reload Pocket Formula to join a room with on-foot drivers.')
         r.peers[1]=peer
         r.options.compounds[1]=compound
         r.options.drivers[1]=driver
@@ -206,7 +214,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       }catch(e){abort(r,e)}
     }else if(m.type==='input'){
       if(!r.race)return
-      const input=control(m)
+      const input=control(m,r.foot)
       if(!input)return problem(peer,'Invalid driver input.')
       if(m.seq!==undefined&&m.seq<=peer.seq)return
       peer.input=input
@@ -247,7 +255,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(r.carry<DT)continue
       const inputs=r.peers.map(p=>{
         if(!p)return neutral(true)
-        if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0}
+        if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,action:null,actionSeq:0}
         return {...p.input}
       })
       const batch=Math.floor(r.frame/4)

@@ -15,6 +15,7 @@ function reset(level,random=Math.random,options={}){
       lane:side,pace:circuit==='indy'?.98-.07*rank:.92-.105*rank,
       accel:circuit==='indy'?.995-.058*rank:.943-.107*rank,
       gravel:false,gravelTime:0,dust:0,finished:false,retired:0,yaw:0,steer:0}
+    if(c.human){c.walk=c.helmet=null;c.actionSeq=0}
     if(!c.human){
       c.style=Roster.styles[c.number]
       c.commitUntil=0
@@ -43,7 +44,7 @@ function roadGap(a,b){
   return d-L*Math.round(d/L)
 }
 function canBox(c){
-  return raceLaps>1&&!c.pit&&!c.d.out&&!c.finished&&c.s<(raceLaps-1)*L+Pit.open
+  return raceLaps>1&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<(raceLaps-1)*L+Pit.open
 }
 function scatter(c,type,side,index=0,zone='side'){
   const wheel=type==='wheel',spark=type==='spark',sand=type==='sand'
@@ -235,6 +236,11 @@ function traffic(c,p,grip,hill){
 }
 function drive(c,dt,turn,throttle){
   if(c.finished)return
+  if(c.walk){
+    if(c.d.out)c.retired+=dt
+    c.pedal=c.v=c.u=c.steer=c.tireSlip=0
+    return
+  }
   const p=at(c.s),ai=!c.human
   if(c.d.out){
     if(!c.retired){c.finishTime=clock;c.order=null;c.pit=null}
@@ -371,10 +377,12 @@ function collide(){
       if(depth<=0)continue
       const closing=max(0,contactSpeed(a,nx,ny)-contactSpeed(b,nx,ny))
       const fresh=!contacts.has(key)
-      const fixedA=a.c.pit||a.c.d.out&&a.c.v===0,fixedB=b.c.pit||b.c.d.out&&b.c.v===0
+      const fixedA=a.c.walk||a.c.pit||a.c.d.out&&a.c.v===0
+      const fixedB=b.c.walk||b.c.pit||b.c.d.out&&b.c.v===0
       if(!a.c.pit)bump(a,nx,ny,dx,dy,closing,fresh,fixedA)
       if(!b.c.pit)bump(b,-nx,-ny,-dx,-dy,closing,fresh,fixedB)
       contacts.add(key)
+      if(fixedA&&fixedB)continue
       // A following car yields the lost distance in a rear-end hit.
       // Otherwise share the correction, including head-on collisions.
       const fa=a.x*nx+a.y*ny,fb=b.x*nx+b.y*ny
@@ -394,7 +402,7 @@ function collide(){
 }
 
 function score(c){
-  if(c.finished||c.d.out||c.s<(c.completed+1)*L)return
+  if(c.finished||c.walk||c.d.out||c.s<(c.completed+1)*L)return
   const now=clock+retireTime
   c.lastLap=now-c.lapStart
   c.bestLap=c.bestLap?min(c.lastLap,c.bestLap):c.lastLap
@@ -404,10 +412,10 @@ function score(c){
     c.finishTime=now;c.finished=true
   }
 }
-function simulate(dt,turn,throttle,inputs=null){
+function simulate(dt,turn,throttle,inputs=null,local=null){
   // The ignition works even while the grid is waiting for lights out.
   if(inputs)for(const c of cars)if(c.human&&!c.d.out){
-    c.engineOff=!c.pit&&inputs[c.slot]?.engineOff===true
+    c.engineOff=!!c.walk||!c.pit&&inputs[c.slot]?.engineOff===true
   }
   count-=dt
   if(count>0)return
@@ -417,6 +425,7 @@ function simulate(dt,turn,throttle,inputs=null){
     c.impact=max(0,c.impact-dt*2)
     const input=c.human&&inputs?.[c.slot]
     if(input){
+      if(input.disconnected)c.walk=null
       if(input.disconnected&&!c.finished&&!c.d.out){
         c.d.out='Disconnected';c.pit=c.order=null;c.finished=true
         continue
@@ -428,7 +437,22 @@ function simulate(dt,turn,throttle,inputs=null){
       drive(c,dt,input.turn,input.throttle)
     }else drive(c,dt,turn,throttle)
   }
-  collide();particlesStep(dt)
+  collide()
+  // The parked car keeps its own lap position, collision body and damage.
+  // A driver on foot never scores laps, even by crossing the timing line.
+  for(const c of cars)if(c.human){
+    const command=inputs?inputs[c.slot]:local
+    if(!c.finished&&(c.walk||command?.action)){
+      const wasHit=c.walk?.hit
+      Foot.step(c,dt,command||{},cars)
+      if(!wasHit&&c.walk?.hit){
+        if(!c.d.out){c.d.out='Driver hit';c.finishTime=clock}
+        if(c===me)impactPulse=.45
+      }
+    }
+    if(c.helmet)Helmet.step(c,dt,cars)
+  }
+  particlesStep(dt)
   for(const c of cars)score(c)
   Flags.step(cars,clock+retireTime,L)
   if(inputs)return
@@ -452,7 +476,15 @@ function onlineRace(options){
     snapshot(){
       const grid=cars.map(c=>{
         const {id,s,t,v,u,yaw,steer,compound,gravel,completed,lastLap,bestLap,stops,finished,retired,finishTime,order,d,pit}=c
-        return {id,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
+        const w=c.walk,h=c.helmet
+        const driver=c.human?{
+          actionSeq:c.actionSeq,helmetThrown:!!c.helmetThrown,
+          walk:w?{s:quant(w.s),t:quant(w.t),yaw:quant(w.yaw),z:quant(w.z),speed:quant(w.speed),
+            stride:quant(w.stride),jump:quant(w.jump||0),safe:!!w.safe,hit:!!w.hit,
+            thrown:!!w.thrown,throwTime:quant(w.throwTime??.5)}:null,
+          helmet:h?{s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
+        }:{}
+        return {id,...driver,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
           finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
           pit:pit?{phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,

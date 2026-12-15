@@ -2,8 +2,8 @@
 const menu=document.querySelector('main'),touch=navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
 const qualities=['Auto','Low','High']
 const levels={
-  basic:'Light scuffs and small handling penalties. No retirements.',
-  medium:'Impacts can cost a wing or puncture a tire. You can still finish.',
+  basic:'Light scuffs and small handling penalties. No car failures.',
+  medium:'Crashes can cost a wing or puncture a tire. You can drive on.',
   hardcore:'Full damage. Wheel loss, mechanical failures and rare fires can end your race.'
 }
 function pref(key,fallback){try{return localStorage.getItem('pf.'+key)||fallback}catch{return fallback}}
@@ -57,7 +57,7 @@ function syncEngine(){
   $('engineState').textContent=value
 }
 function toggleEngine(){
-  if(state!=='run'||Garage.sheet||me.pit&&!me.d?.out)return
+  if(state!=='run'||Garage.sheet||me.walk||me.pit&&!me.d?.out)return
   me.engineOff=!me.engineOff
   syncEngine()
 }
@@ -90,6 +90,27 @@ $('restoreSteer').onclick=()=>{adaptive=true;sensitivity=100;saveTuning()}
 $('saveSteer').onclick=()=>Garage.modal()
 showTuning()
 const contactsById=new Map()
+const runPad=$('runPad')
+let footX=0,footY=0,footAction=null
+$('hud').classList.toggle('touch',touch)
+function requestAction(action){
+  if(state!=='run'||Garage.sheet||count>0||Online.ended||me.walk?.hit)return
+  if(Online.active)Online.action(action)
+  else footAction={action,actionSeq:(me.actionSeq||0)+1}
+}
+$('leaveCar').onclick=()=>requestAction('exit')
+$('enterCar').onclick=()=>requestAction('enter')
+$('jumpWall').onclick=()=>requestAction('jump')
+$('throwHelmet').onclick=()=>requestAction('throw')
+function runStick(e,press){
+  const r=press.rect
+  const x=e?(e.clientX-r.left-r.width/2)/(.33*r.width):0
+  const y=e?(r.top+r.height/2-e.clientY)/(.33*r.height):0
+  const distance=Math.hypot(x,y)
+  const gain=distance<.09?0:1/max(1,distance)
+  footX=x*gain;footY=y*gain
+  runPad.querySelector('i').style.transform='translate('+footX*32+'px,'+(-footY*32)+'px)'
+}
 function updatePedals(){
   let accelerate=false,brake=false
   for(const press of contactsById.values()){
@@ -111,14 +132,15 @@ function releaseControl(id){
   const press=contactsById.get(id)
   if(!press)return
   contactsById.delete(id)
-  if(press.steering)setSteering(press.source,0)
+  if(press.source===runPad)runStick(null,press)
+  else if(press.steering)setSteering(press.source,0)
   else updatePedals()
   try{
     if(press.source.hasPointerCapture?.(id))press.source.releasePointerCapture(id)
   }catch{} // The OS may already have removed the pointer.
 }
 function clearInput(){
-  keys={}
+  keys={};footAction=null
   for(const id of contactsById.keys())releaseControl(id)
 }
 function moveStick(e,press){
@@ -148,6 +170,7 @@ function moveControl(e){
   const press=contactsById.get(e.pointerId)
   if(!press)return
   if(e.pointerType==='mouse'&&e.buttons===0)return releaseControl(e.pointerId)
+  if(press.source===runPad)return runStick(e,press)
   if(press.steering)return moveStick(e,press)
   // A captured pointer keeps its original event target as the thumb slides.
   // Cross the gap without dropping power; enter the other button to switch.
@@ -160,11 +183,12 @@ function moveControl(e){
   else if(x<=b.right)next=pedals[1]
   if(press.pedal!==next){press.pedal=next;updatePedals()}
 }
-for(const el of [stick,demo,...pedals]){
+for(const el of [stick,demo,runPad,...pedals]){
   el.oncontextmenu=e=>e.preventDefault()
   el.onpointerdown=e=>{
     if(e.pointerType==='mouse'&&e.button!==0)return
-    if(el===demo?Garage.sheet!=='steeringSetup':state!=='run'||Garage.sheet||me.d?.out)return
+    if(el===demo?Garage.sheet!=='steeringSetup':state!=='run'||Garage.sheet)return
+    if(el===runPad?(!me.walk||me.walk.hit):el!==demo&&(me.walk||me.d?.out))return
     e.preventDefault()
     // A fresh press must always be able to replace a missing release.
     for(const [id,press] of contactsById){
@@ -174,7 +198,8 @@ for(const el of [stick,demo,...pedals]){
     const press={source:el,steering:el===stick||el===demo,pedal:pedals.includes(el)?el:null,touch:e.pointerType==='touch'}
     contactsById.set(e.pointerId,press)
     try{el.setPointerCapture(e.pointerId)}catch{} // Window listeners also route uncaptured events.
-    if(press.steering)moveStick(e,press)
+    if(el===runPad){press.rect=el.getBoundingClientRect();runStick(e,press)}
+    else if(press.steering)moveStick(e,press)
     else updatePedals()
   }
   el.onlostpointercapture=e=>{
@@ -245,36 +270,43 @@ onkeydown=e=>{
     if(e.code==='Escape'){e.preventDefault();Garage.back()}
     return
   }
-  if(e.code==='KeyB'&&state==='run'){Garage.selectPit();return}
+  if(e.code==='KeyF'&&state==='run'){e.preventDefault();requestAction(me.walk?'enter':'exit');return}
+  if(state==='run'&&me.walk&&['Space','KeyH'].includes(e.code)){
+    e.preventDefault();requestAction(e.code==='Space'?'jump':'throw');return
+  }
+  if(e.code==='KeyB'&&state==='run'&&!me.walk){Garage.selectPit();return}
   if(e.code==='KeyE'&&state==='run'){toggleEngine();return}
   if(['KeyP','Escape'].includes(e.code)){if(state==='run')pause();else if(state==='paused')play();return}
   if((e.code==='Space'||e.code==='Enter')&&state!=='run'&&!['BUTTON','INPUT','SELECT'].includes(e.target.tagName)){e.preventDefault();play();return}
   keys[e.code]=1
 }
-onkeyup=e=>delete keys[e.code];onblur=pause
-document.onvisibilitychange=()=>{if(document.hidden)pause()}
+onkeyup=e=>delete keys[e.code];onblur=()=>{clearInput();pause()}
+document.onvisibilitychange=()=>{if(document.hidden){clearInput();pause()}}
 function controls(){
-  return {
-    turn:clamp(steer+!!(keys.ArrowRight||keys.KeyD)-!!(keys.ArrowLeft||keys.KeyA),-1,1),
-    throttle:clamp(gas+!!(keys.ArrowUp||keys.KeyW)-!!(keys.ArrowDown||keys.KeyS),-1,1)
-  }
+  const x=!!(keys.ArrowRight||keys.KeyD)-!!(keys.ArrowLeft||keys.KeyA)
+  const y=!!(keys.ArrowUp||keys.KeyW)-!!(keys.ArrowDown||keys.KeyS)
+  if(me.walk)return {turn:0,throttle:0,walkX:clamp(footX+x,-1,1),walkY:clamp(footY+y,-1,1)}
+  return {turn:clamp(steer+x,-1,1),throttle:clamp(gas+y,-1,1),walkX:0,walkY:0}
 }
 function frame(now){
   const dt=max(0,(now-last)/1000);last=now
   if(state==='run'&&(!Garage.sheet||Online.active)){
     sampleFrame(dt)
-    const {turn,throttle}=controls()
+    const walking=!!me.walk,hit=!!me.walk?.hit
+    const command=controls(),{turn,throttle}=command
     if(Online.active)Online.advance(now)
     else{
       // A stationary grid can catch up to real time after a slow frame.
       carry+=min(.25+max(0,count),dt)
       while(carry>=1/90&&state==='run'){
-        const finish=simulate(1/90,turn,throttle)
+        const finish=simulate(1/90,turn,throttle,null,footAction?{...command,...footAction}:command)
+        footAction=null
         carry-=1/90
         if(finish)showMenu(finish)
       }
     }
     if(state==='run'){
+      if(walking!==!!me.walk||hit!==!!me.walk?.hit)clearInput()
       syncEngine()
       RaceAudio.update(me,dt,throttle,impactPulse,sfx,Online.ended?undefined:cars)
       impactPulse=0

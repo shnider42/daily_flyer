@@ -490,3 +490,21 @@ test('Indy backstretch is audible across the infield with delayed acceleration a
   for(let i=0;i<300;i++)tick()
   assert.ok(Number.isFinite(pans[0].level.value)&&pans[0].level.value>0)
 })
+
+test('traffic sound follows the runner and returns to the cockpit on re-entry',()=>{
+  const {a,pans,context}=audioGraph()
+  context.L=21000
+  const c={id:0,d:damage,s:0,t:0,v:0,engineOff:true}
+  const rival={id:1,d:damage,s:280,t:0,v:76,pedal:1}
+  const tick=()=>{
+    a.update(c,.016,0,0,true,[c,rival])
+    return pans[0].level.value
+  }
+  const fromCar=tick()
+  c.walk={s:280,t:10,speed:6,yaw:Math.PI/2,stride:1,safe:true}
+  const fromWall=tick()
+  assert.ok(fromWall>fromCar*2)
+  assert.ok(pans[0].value<-.5)
+  c.walk=null
+  assert.equal(tick(),fromCar)
+})

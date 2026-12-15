@@ -98,7 +98,7 @@ test('AI reduces speed progressively, never speeds up a slow corner and accelera
 })
 
 test('both drivers receive the same incident via simulation snapshots and only approaching traffic sees yellow',()=>{
-  const source=['track','roster','damage','skid','strategy','pit','flags','race'].map(name=>
+  const source=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race'].map(name=>
     readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')).join('\n')
   const sim=new Function(source+';return {onlineRace,get cars(){return cars},start(){count=0}}')()
   const race=sim.onlineRace({level:'medium',track:'indy',gridSize:6,laps:3})

@@ -26,10 +26,10 @@ const Flags=(()=>{
     const blocking=obstacle&&abs(c.t)<(c.hazard===2?9:8.6)
     return c.d.fire||blocking?2:1
   }
-  function gap(c,b,lap){
+  function gap(c,b,lap,level=b.hazard){
     const diff=b.s-c.s
     const metres=diff-lap*round(diff/lap)
-    if(metres< -12||metres>range(b.hazard))return Infinity
+    if(metres< -12||metres>range(level))return Infinity
     return max(0,metres)
   }
   function step(cars,now,lap){
@@ -39,9 +39,13 @@ const Flags=(()=>{
     }
     // Only scan the field for active incidents, never once per AI car
     // on a clear circuit. All drivers use the same pre-movement distances.
-    for(const b of cars)if(b.hazard){
+    for(const b of cars){
+      const onTrack=b.walk&&!b.walk.safe&&!b.walk.hit
+      if(!b.hazard&&!onTrack)continue
       for(const c of cars){
         if(c===b||c.human||c.pit||c.finished||c.d.out)continue
+        if(onTrack)c.doubleGap=min(c.doubleGap,gap(c,b.walk,lap,2))
+        if(!b.hazard)continue
         const d=gap(c,b,lap)
         if(b.hazard===2)c.doubleGap=min(c.doubleGap,d)
         else c.yellowGap=min(c.yellowGap,d)
@@ -63,17 +67,22 @@ const Flags=(()=>{
       c.lastYellow=undefined
       return null
     }
-    let nearest=null,distance=Infinity
+    let nearest=null,distance=Infinity,level=0
     for(const b of cars){
-      if(!b.hazard||b.id===c.id)continue
+      if(b.id===c.id)continue
+      if(b.walk&&!b.walk.safe&&!b.walk.hit){
+        const d=gap(c,b.walk,lap,2)
+        if(d<distance){nearest=b;distance=d;level=2}
+      }
+      if(!b.hazard)continue
       const d=gap(c,b,lap)
-      if(d<distance||nearest&&d===distance&&b.hazard>nearest.hazard){
-        nearest=b;distance=d
+      if(d<distance||nearest&&d===distance&&b.hazard>level){
+        nearest=b;distance=d;level=b.hazard
       }
     }
     if(!nearest)return c.lastYellow!=null&&now-c.lastYellow<1.6?green:null
     c.lastYellow=now
-    return {level:nearest.hazard,distance:round(distance),id:nearest.id}
+    return {level,distance:round(distance),id:nearest.id}
   }
   return {step,pace,local,range}
 })()

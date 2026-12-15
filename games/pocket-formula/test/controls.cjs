@@ -350,3 +350,40 @@ test('ignition and SFX are independent during driving, pause, pit handoff and re
   assert.equal($('soundState').textContent,'ON')
   assert.equal(c.engineOff,true)
 })
+
+test('mobile runner can aim and throw once while holding the pad, including after retirement',()=>{
+  const {env,game,point,$}=mobile()
+  const commands=[]
+  Object.assign(env.me,{walk:{hit:false},d:{out:'Crash'},actionSeq:2})
+  env.simulate=(dt,turn,gas,net,cmd)=>{commands.push(cmd)}
+  point('runPad','pointerdown',61,158,0)
+  point('accelerate','pointerdown',62)
+  $('throwHelmet').onclick()
+  game.frame(50)
+  assert.ok(commands.length>=3)
+  assert.ok(commands.every(cmd=>cmd.walkX>.5&&cmd.walkY>.5&&cmd.turn===0&&cmd.throttle===0))
+  assert.deepEqual(commands.filter(cmd=>cmd.action).map(cmd=>[cmd.action,cmd.actionSeq]),[['throw',3]])
+  point('runPad','pointercancel',61)
+  game.frame(100)
+  assert.ok(!commands.at(-1).walkX&&!commands.at(-1).walkY)
+  assert.equal(game.gas,0)
+})
+
+test('on-foot input is released on return to the cockpit',()=>{
+  const {env,game,point,$}=mobile()
+  env.me.walk={}
+  let last
+  env.simulate=(dt,turn,gas,net,cmd)=>{
+    last=cmd
+    if(cmd.action==='enter')env.me.walk=null
+  }
+  point('runPad','pointerdown',61,148,14)
+  $('enterCar').onclick()
+  game.frame(50)
+  assert.equal(env.me.walk,null)
+  game.frame(100)
+  assert.ok(!last.turn&&!last.throttle&&!last.walkX&&!last.walkY)
+  env.me.walk={}
+  game.frame(150)
+  assert.ok(!last.walkX&&!last.walkY)
+})

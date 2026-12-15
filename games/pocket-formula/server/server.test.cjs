@@ -141,7 +141,8 @@ test('same state, ordered inputs, neutral after timeout, guest retirement and fi
   assert.deepEqual(state,await guest.read('state'))
   assert.deepEqual(state.ack,[3,1])
   assert.equal(state.frame,4)
-  assert.deepEqual(engine.inputs[0],{turn:.2,throttle:1,box:'soft',repair:true,engineOff:false,disconnected:false})
+  assert.deepEqual(engine.inputs[0],{turn:.2,throttle:1,box:'soft',repair:true,engineOff:false,disconnected:false,
+    walkX:0,walkY:0,action:null,actionSeq:0})
   assert.equal(engine.inputs[1].throttle,-1)
   advance(460)
   await host.read('state')
@@ -248,11 +249,11 @@ test('two clients drive the shared simulation and the guest races on after host 
 // Exercise the actual front-end room and frame handlers over two loopback
 // sockets. The DOM, buttons and clock are the only stand-ins for a browser.
 function gameClient(peer,options){
-  const source=['track','roster','damage','skid','strategy','pit','flags','race','online']
+  const source=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race','online']
     .map(f=>readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
   const fields={}
   const $=id=>fields[id]??={value:''}
-  const controls={turn:0,throttle:0}
+  const controls={turn:0,throttle:0,walkX:0,walkY:0}
   const wire={readyState:1,bufferedAmount:0,send:s=>peer.ws.send(s),close:()=>peer.ws.close()}
   let poll
   const deps={
@@ -384,4 +385,136 @@ test('Indy room negotiates track support and publishes a stalled guest to approa
   assert.ok(msg.state.clock>2.5)
   assert.equal(msg.state.cars[4].hazard,2)
   assert.ok(msg.state.cars[0].v>20)
+})
+
+test('on-foot rooms match client capabilities, validate commands and stop a stale runner',{timeout:5000},async t=>{
+  const {connect,engine,advance}=await setup(t)
+  const host=await connect(),guest=await connect(),legacy=await connect()
+  legacy.send({type:'create'})
+  guest.send({type:'join',code:(await legacy.read('room')).code,foot:true})
+  assert.match((await guest.read('error')).message,/reload/)
+  host.send({type:'create',foot:true})
+  const {code,foot}=await host.read('room')
+  assert.equal(foot,true)
+  guest.send({type:'join',code})
+  assert.match((await guest.read('error')).message,/Reload/)
+  guest.send({type:'join',code,foot:true})
+  await Promise.all([host.read('room'),guest.read('room')])
+  host.send({type:'start'})
+  await Promise.all([host.read('state'),guest.read('state')])
+  const command={type:'input',turn:0,throttle:0,engineOff:true,walkX:.6,walkY:-.8,action:'jump',actionSeq:2}
+  host.send({...command,seq:3})
+  for(const invalid of [{walkX:-2},{walkY:'1'},{action:'teleport'},{actionSeq:1.5},{actionSeq:0}]){
+    host.send({...command,...invalid,seq:4})
+    assert.match((await host.read('error')).message,/Invalid driver input/)
+  }
+  advance(50)
+  assert.deepEqual((await host.read('state')).ack,[3,-1])
+  assert.equal(engine.inputs[0].action,'jump')
+  assert.equal(engine.inputs[0].walkX,.6)
+  advance(460)
+  await host.read('state')
+  const stopped=engine.inputs[0]
+  assert.deepEqual([stopped.walkX,stopped.walkY,stopped.action,stopped.actionSeq,stopped.engineOff],[0,0,null,0,true])
+})
+
+async function indyRoom(t){
+  const {connect,advance}=await setup(t,true)
+  const options={track:'indy',gridSize:6,laps:3,level:'medium',drivers:[3],compounds:['medium']}
+  const host=gameClient(await connect(),options),guest=gameClient(await connect(),options)
+  host.open()
+  await host.receive('room')
+  guest.open(host.$('invite').textContent)
+  await Promise.all([host.receive('room'),guest.receive('room')])
+  host.$('launch').onclick()
+  await Promise.all([host.receive('state'),guest.receive('state')])
+  async function tick(ms=250){
+    await Promise.all([host.input(),guest.input()])
+    advance(ms)
+    await Promise.all([host.receive('state'),guest.receive('state')])
+    for(const [driver,peer] of [[host,guest],[guest,host]]){
+      const local=driver.app.me,remote=peer.app.cars[local.id]
+      assert.deepEqual(remote.walk,local.walk)
+      assert.deepEqual(remote.helmet,local.helmet)
+    }
+  }
+  for(let i=0;i<30;i++)await tick()
+  return {host,guest,tick}
+}
+
+test('both clients see a stopped host climb outside Indy, vault back, return and throw once',{timeout:8000},async t=>{
+  const {host,guest,tick}=await indyRoom(t)
+  const local=host.app.me,remote=guest.app.cars[local.id]
+  const parked=local.s
+  host.app.Online.action('exit')
+  await tick()
+  assert.equal(local.actionSeq,1)
+  assert.equal(local.walk,null,'an idling engine prevents exit')
+  local.engineOff=true
+  host.app.Online.action('exit')
+  await tick()
+  assert.equal(local.actionSeq,2)
+  assert.ok(local.walk&&!local.walk.safe)
+  assert.match(guest.$('netInfo').textContent,/on foot/)
+  host.app.Online.action('jump')
+  await tick()
+  assert.ok(local.walk.z>0)
+  await tick();await tick()
+  assert.ok(local.walk.safe)
+  assert.equal(local.walk.jump,0)
+  const near=local.walk.s
+  host.controls.throttle=1
+  host.controls.walkY=1
+  await tick()
+  assert.ok(local.walk.s>near+1)
+  assert.equal(remote.s,parked)
+  const actual=local.walk.s
+  host.app.Online.advance(50)
+  assert.ok(local.walk.s>actual&&local.walk.s<actual+.5)
+  host.app.Online.advance(0)
+  assert.equal(local.walk.s,actual,'smoothing does not change the baseline snapshot')
+  host.controls.walkY=0
+  host.app.Online.action('jump')
+  await tick();await tick();await tick()
+  assert.equal(local.walk.safe,false)
+  host.app.Online.action('enter')
+  await tick()
+  assert.equal(local.walk,null)
+  assert.equal(remote.engineOff,true)
+  host.app.Online.action('exit')
+  await tick()
+  host.app.Online.action('throw')
+  await tick(75)
+  assert.ok(remote.walk.thrown&&remote.helmet)
+  assert.equal(local.actionSeq,7)
+  assert.equal(local.s,parked)
+  host.app.Online.stop()
+  guest.app.Online.stop()
+  assert.doesNotThrow(()=>host.app.Online.action('jump'))
+})
+
+test('a guest hit on foot remains a spectator while the host keeps racing',{timeout:8000},async t=>{
+  const {host,guest,tick}=await indyRoom(t)
+  const local=guest.app.me
+  local.engineOff=true
+  guest.app.Online.action('exit')
+  await tick()
+  guest.controls.walkY=1
+  await tick();await tick()
+  guest.controls.walkY=0
+  guest.controls.walkX=1
+  for(let i=0;i<4;i++)await tick()
+  guest.controls.walkX=0
+  host.controls.throttle=1
+  for(let i=0;i<9&&!local.walk.hit;i++)await tick()
+  assert.ok(local.walk.hit&&local.d.out)
+  const before=host.app.me.s,still={...local.walk}
+  guest.controls.walkY=1
+  guest.app.Online.action('jump')
+  await tick()
+  assert.equal(local.actionSeq,1)
+  assert.deepEqual(local.walk,still)
+  assert.ok(host.app.me.s>before&&!host.app.Online.ended)
+  host.app.Online.stop()
+  guest.app.Online.stop()
 })

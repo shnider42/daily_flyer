@@ -8,9 +8,19 @@ Tap **V10** or press **E** to switch the engine off and coast. Steering and brak
 
 Pause with P, Escape or the pause button for a close-up of the car, current damage, camera and quality controls. Camera smoothing defaults to 35%. Increase it for a more gradual turn or choose 0% for instant tracking. Restart to clear the car. Setup returns to the grid to change damage level. Preferences are local to the browser.
 
+## On foot
+
+After lights out, stop clear of the pit lane and turn off the engine. Tap **Get out** or press **F**. This also works once a retired car stops. The race continues and the car stays in place. Run with the left thumbstick or WASD / arrow keys. The camera and sound follow the driver. Track direction stays up the screen. The arrow and distance lead back to the car.
+
+Use **Jump wall** or **Space** near a barrier to watch from behind it. **Jump back** brings you onto the live track. A hit ends your drive even at Basic damage. You can still watch until you select **End race**. To resume in a driveable car, return to it, select **Get in** or press **F**, then restart with **V10** or **E**.
+
+Face the intended direction and tap **Throw helmet** or press **H**. You get one helmet per race. It bounces and rolls, then remains as loose debris for up to 90 seconds from release. Cars can kick it up and take a small front wing scuff. The helmet alone cannot take a car out of the race. In multiplayer both players share the same trackside action.
+
 ## Race setup and strategy
 
 Select **Race setup** beside the circuit name. Choose Spa, Laguna Seca or Indy Oval, 1/3/5/10 laps, grid size, starting compound and either DFE car 42 or a driver from the [2026 season-opening line-up](https://www.formula1.com/en/latest/article/who-are-the-2026-formula-1-drivers.3mVj9UTWK7Puz2QuScnzuz). Cars have original team-inspired colors and equal performance. Car 42 takes one regular seat. Pick a roster driver to race with all 11 team pairs on the full grid. Teammates share a pit box and queue if they arrive together.
+
+**Driver styles** lists the 22 simulated personalities. These are gameplay choices. They vary how drivers approach a corner, defend, commit to a pass, conserve tires and choose a stop. The drivers take more risks late in a race.
 
 The tire readout shows remaining life on the weakest tire. Soft has the most grip, medium is balanced and hard lasts longest. Wear depends on distance, corner loads, braking, sliding and damage. For races longer than one lap, tap **Pit** under the timer or press B. Choose replacement tires and optional wing, bodywork and minor alignment repairs. **Stay out** cancels your call. The pit plan pauses solo play only. On the last approach to the line, an active call hands control to the crew for the marked lane, 80 km/h limit, service and merge. The car returns to the driver before the first turn. Stops are optional and unavailable on the final lap.
 

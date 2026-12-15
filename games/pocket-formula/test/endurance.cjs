@@ -4,7 +4,7 @@ const {test}=require('node:test')
 const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 
-const source=['track','roster','damage','skid','strategy','pit','flags','race'].map(name=>
+const source=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')
 ).join('\n')
 const sim=new Function(source+`

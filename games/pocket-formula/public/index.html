@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div id="gameRoot">
@@ -46,6 +46,17 @@
   <div id="timing"><div><em id="place">P22</em><span id="fieldSize"></span></div><div><span id="lapText">Lap 1/1</span><br><span id="timer"></span></div></div>
   <button id="pitBtn" title="Plan a stop (B)"><i id="rubber"></i><span id="remaining"></span><span id="boxLabel">Pit ›</span></button>
   <div id="netInfo" hidden></div>
+  <button id="leaveCar" hidden aria-keyshortcuts="F">Get out <kbd>F</kbd></button>
+  <div id="spectator" hidden>
+    <div id="footStatus"><strong id="where"></strong><span id="carDistance"></span></div>
+    <div id="runPad" aria-label="Run in any direction"><i></i></div>
+    <div id="footButtons">
+      <button id="enterCar" aria-keyshortcuts="F" hidden>Get in <kbd>F</kbd></button>
+      <button id="jumpWall" aria-keyshortcuts="Space"><span id="jumpText">Jump wall</span><small id="jumpTip"></small></button>
+      <button id="throwHelmet" aria-keyshortcuts="H"><span>Throw helmet</span><small id="throwTip"></small></button>
+    </div>
+    <span id="walkingHelp">WASD / Arrows to run</span>
+  </div>
   <button id="acknowledge" hidden>End race ↗</button>
   <div id="tools">
     <button id="engine" aria-keyshortcuts="E" aria-label="Engine ignition" aria-pressed="true"><span id="engineLabel">V10</span><strong id="engineState">ON</strong></button>
@@ -137,20 +148,23 @@
  </section>
 </div>
 </div>
-<script src="track.js?v=6"></script>
-<script src="roster.js?v=6"></script>
-<script src="damage.js?v=6"></script>
-<script src="skid.js?v=6"></script>
-<script src="strategy.js?v=6"></script>
-<script src="pit.js?v=6"></script>
-<script src="flags.js?v=6"></script>
-<script src="race.js?v=6"></script>
-<script src="terrain.js?v=6"></script>
-<script src="cars.js?v=6"></script>
-<script src="view.js?v=6"></script>
-<script src="audio.js?v=6"></script>
-<script src="viewport.js?v=6"></script>
-<script src="garage.js?v=6"></script>
-<script src="online.js?v=6"></script>
-<script src="game.js?v=6"></script>
+<script src="track.js?v=7"></script>
+<script src="roster.js?v=7"></script>
+<script src="damage.js?v=7"></script>
+<script src="skid.js?v=7"></script>
+<script src="strategy.js?v=7"></script>
+<script src="pit.js?v=7"></script>
+<script src="flags.js?v=7"></script>
+<script src="helmet.js?v=7"></script>
+<script src="foot.js?v=7"></script>
+<script src="race.js?v=7"></script>
+<script src="terrain.js?v=7"></script>
+<script src="cars.js?v=7"></script>
+<script src="view.js?v=7"></script>
+<script src="driver.js?v=7"></script>
+<script src="audio.js?v=7"></script>
+<script src="viewport.js?v=7"></script>
+<script src="garage.js?v=7"></script>
+<script src="online.js?v=7"></script>
+<script src="game.js?v=7"></script>
 </body></html>

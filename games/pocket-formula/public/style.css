@@ -30,7 +30,7 @@ button:focus-visible{outline:2px solid white;outline-offset:2px}
 #smoothing{min-width:65px;width:100%;height:36px;margin:0;cursor:pointer;accent-color:var(--lime)}
 #smoothingValue{min-width:3em;text-align:right;color:var(--lime);font:bold 14px monospace}
 strong{color:#fff}
-strong:after{content:' ↻';color:var(--lime)}
+#settings strong:after,#tools strong:after{content:' ↻';color:var(--lime)}
 .actions{display:flex;align-items:center;gap:16px}
 .actions button{text-transform:uppercase;font-size:14px}
 #start{display:flex;justify-content:space-between;align-items:center;font:italic 900 18px Arial;background:var(--lime);color:#081016;padding:15px 26px;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);width:min(95%,260px);white-space:nowrap}
@@ -330,3 +330,38 @@ li:before{content:' / ';color:#ffb564}
 #opponents>div{display:flex;gap:10px;padding:12px 0;border-top:1px solid #304151;font:14px/1.35 Arial;color:#c4d0dc}
 #opponents b{min-width:38px;font:italic 900 19px Arial}
 #opponents strong{display:block;margin-bottom:3px;color:white}
+/* Leave the driving controls behind when the camera follows the driver. */
+#leaveCar,#footButtons button{pointer-events:auto;touch-action:none;min-height:46px;color:#fff;background:#0a141eee;border-radius:8px;padding:9px 13px;font:italic 900 14px Arial;border:1px solid #c8d9e46b;box-shadow:0 2px 6px #0005}
+#leaveCar{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--bottom);border-color:var(--lime)}
+#hud:has(#leaveCar:not([hidden])) #speed{visibility:hidden}
+#hud.retired #leaveCar{bottom:calc(max(6vh,var(--bottom)) + 52px)}
+kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px 5px;margin-left:5px;color:var(--lime)}
+#hud.walking :is(#timing,#status,#pitBtn,#warning,#netInfo,#speed,#engine,#map,#pads,#profile,#caution){display:none}
+#footStatus{position:absolute;left:var(--left);top:var(--top);display:grid;gap:3px;background:#07121cee;border-left:4px solid var(--signal);padding:8px 12px;color:white;font:italic 900 14px Arial;border-radius:4px;--signal:#ffc146}
+#where{color:var(--signal)}
+#carDistance{font:700 12px Arial;letter-spacing:.03em}
+#hud.safe #footStatus{--signal:#79efb1}
+#hud.struck #footStatus{--signal:#ff8565}
+#footButtons{position:absolute;right:var(--right);bottom:var(--bottom);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;width:min(282px,56vw)}
+#footButtons button{padding:9px 4px;line-height:1.05}
+#footButtons #enterCar{position:absolute;right:0;bottom:calc(100% + 8px);width:max(46%,88px);color:var(--lime)}
+#footButtons :is(#jumpWall,#throwHelmet){min-height:64px}
+#footButtons small{display:block;font:bold 11px Arial;letter-spacing:0;color:var(--lime);margin-top:5px;text-transform:none}
+#footButtons button:disabled{color:#b1bac1;background:#09131ab8}
+#footButtons button:disabled small{color:#bac3c9}
+#footButtons button:enabled{border-color:var(--lime)}
+#footButtons #throwHelmet:enabled{border-color:#ff9959}
+#footButtons #throwHelmet:enabled small{color:#ffad7d}
+#walkingHelp{position:absolute;bottom:var(--bottom);left:var(--left);font-size:12px;padding:8px 12px;background:#09131bca;border-radius:4px}
+#hud.touch :is(kbd,#walkingHelp),#hud:not(.touch) #runPad,#hud.struck :is(#footButtons,#runPad,#walkingHelp){display:none}
+#runPad{pointer-events:auto;position:absolute;bottom:var(--bottom);left:var(--left);width:min(106px,30vw);aspect-ratio:1;border-radius:50%;border:2px solid #eee9;background:#081019ac;display:grid;place-items:center}
+#runPad:before{content:"";width:76%;height:76%;position:absolute;background:linear-gradient(#fff5,#fff5) center/2px 100% no-repeat,linear-gradient(#fff5,#fff5) center/100% 2px no-repeat}
+#runPad i{width:37%;height:37%;border:3px solid white;background:#e8eee89e;border-radius:50%}
+#hud.walking:not(.struck) #acknowledge{left:auto;right:var(--right);transform:none;top:calc(var(--top) + 50px);bottom:auto}
+@media(orientation:portrait){
+ #hud:not(.retired) #leaveCar{bottom:calc(106px + max(29px,var(--bottom)))}
+}
+@media(orientation:landscape) and (max-width:765px){#hud:not(.retired) #leaveCar{left:46%}}
+@media(orientation:landscape) and (max-width:570px){#hud:not(.retired) #leaveCar{bottom:calc(85px + var(--bottom))}}
+@media(max-width:440px){#footButtons button{font-size:13px}#footButtons small{font-size:10px}}
+@media(max-width:360px){#footButtons{gap:4px}#footButtons button{font-size:12px}}
