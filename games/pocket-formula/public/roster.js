@@ -110,7 +110,7 @@ const Roster=(()=>{
         color:j?accent:color,accent:j?color:accent}
     }))
   function stockGrid(drivers){
-    const selected=id=>valid(id,'talladega')?stockEntries[id]:stockHome
+    const selected=id=>valid(id,null,'stock')?stockEntries[id]:stockHome
     const host=selected(drivers[0]),seats=[host]
     if(drivers.length>1){
       let guest=selected(drivers[1])
@@ -126,7 +126,10 @@ const Roster=(()=>{
     if(!seats.includes(stockHome))field.push(stockHome)
     return field.concat(seats)
   }
-  const valid=(id,track)=>Number.isInteger(id)&&!!(track==='talladega'?stockEntries:entries)[id]
+  // Saved races and older clients selected the car type through the track.
+  // An explicit series always wins, even on either of the two ovals.
+  const series=(track,choice)=>choice??(track==='talladega'?'stock':'formula')
+  const valid=(id,track,choice)=>Number.isInteger(id)&&!!(series(track,choice)==='stock'?stockEntries:entries)[id]
   const sizes=[6,12,22]
   const size=n=>n===33||sizes.includes(n)?n:22
   // The previous garage saved array offsets. Migrate by driver, so a team
@@ -136,8 +139,8 @@ const Roster=(()=>{
     if(key){const id=entries.findIndex(c=>c.number===key);return valid(id)?id:null}
     return oldGrid[legacy]??null
   }
-  function grid(drivers=[],gridSize,track){
-    if(track==='talladega')return stockGrid(drivers)
+  function grid(drivers=[],gridSize,track,choice){
+    if(series(track,choice)==='stock')return stockGrid(drivers)
     const host=valid(drivers[0])?drivers[0]:null
     let guest=valid(drivers[1])?drivers[1]:null
     if(guest===host&&guest!==null)guest^=1
@@ -158,7 +161,7 @@ const Roster=(()=>{
     }
     return field.slice(0,Math.min(22,size(gridSize))-seats.length).concat(seats)
   }
-  return {home,entries,valid,grid,size,saved,styles,stockEntries,stockHome,stockStyles}
+  return {home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles}
 })()
 
 if(typeof module!=='undefined'&&module.exports)module.exports=Roster

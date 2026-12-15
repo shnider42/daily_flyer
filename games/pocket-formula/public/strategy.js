@@ -63,10 +63,10 @@ const Strategy = (() => {
       const front = .11*brake + .72*lock + .8*slip
       const rear = .13*push*(1-.52*speed) + (.97-.63*brake)*slip
       const perMeter = tire.rate/tireDistance()
-      // A stock car holding its lane still loads the right-side tires on
-      // a banked left turn, even when the steering control is centered.
-      const ovalLoad = c.stock && typeof at==='function' ?
-        .13*unit(-at(c.s).k*c.v*c.v/15) : 0
+      // A car holding its lane on a banked oval still loads the right
+      // tires. On road courses either shoulder can be outside the turn.
+      const ovalLoad = typeof circuit!=='undefined' && typeof at==='function' &&
+        (circuit==='talladega'||circuit==='indy') ? .13*unit(-at(c.s).k*c.v*c.v/15) : 0
       // FL, FR, RL, RR. Right turns load the left shoulders and vice versa.
       for (let i=0; i<4; i++) {
         const load = rolling + (i<2 ? front : rear)

@@ -127,7 +127,7 @@ test('same state, ordered inputs, neutral after timeout, guest retirement and fi
   const start=await host.read('state')
   assert.deepEqual(start,await guest.read('state'))
   assert.equal(start.frame,0)
-  assert.deepEqual(engine.options,{track:'laguna',gridSize:12,drivers:[7,7],compounds:['hard','soft'],laps:5,level:'hardcore'})
+  assert.deepEqual(engine.options,{track:'laguna',series:'formula',gridSize:12,drivers:[7,7],compounds:['hard','soft'],laps:5,level:'hardcore'})
   const input={type:'input',turn:.2,throttle:1,box:'soft',repair:true}
   host.send({...input,seq:3})
   host.send({...input,seq:2,turn:-1})
@@ -260,18 +260,19 @@ function gameClient(peer,options){
   const $=id=>fields[id]??={value:''}
   const controls={turn:0,throttle:0,walkX:0,walkY:0}
   const wire={readyState:1,bufferedAmount:0,send:s=>peer.ws.send(s),close:()=>peer.ws.close()}
-  let poll
+  let poll,copied
   const deps={
-    $,textAt:(id,value)=>{$(id).textContent=value},location:{hash:''},sfx:false,state:'run',
+    $,textAt:(id,value)=>{$(id).textContent=value},location:{hash:'',origin,pathname:'/'},sfx:false,state:'run',
+    navigator:{clipboard:{writeText:async text=>{copied=text}}},
     Garage:{modal(){},options:()=>options,label:t=>t,
-      driverFor:track=>track==='talladega'?options.stockDriver??null:options.formulaDriver??null,
-      compoundFor:track=>track==='talladega'?options.stockTire:options.formulaTire},
+      driverFor:series=>series==='stock'?options.stockDriver??null:options.formulaDriver??null,
+      compoundFor:series=>series==='stock'?options.stockTire:options.formulaTire},
     controls:()=>controls,beginRace(){},
     WebSocket:function(){return wire},setTimeout(){},setInterval(fn){poll=fn},
     performance:{now:()=>0}
   }
   const run=new Function(...Object.keys(deps),source+`
-    return {Online,Wreckage,Roster,get trackLength(){return L},get me(){return me},get caution(){return caution},
+    return {Online,Wreckage,Roster,get track(){return circuit},get trackLength(){return L},get me(){return me},get caution(){return caution},
       get cars(){return cars},get particles(){return particles},
       set state(value){state=value},set sheet(value){Garage.sheet=value}}
   `)
@@ -279,7 +280,7 @@ function gameClient(peer,options){
   app.Online.init()
   $('onlineBtn').onclick()
   return {
-    app,$,controls,
+    app,$,controls,get copied(){return copied},
     open(code=''){
       $('code').value=code
       $(code?'joinRoom':'createRoom').onclick()
@@ -895,7 +896,7 @@ test('a fishtail and the car beside it stay on one confirmed timeline for both c
   guest.app.Online.stop()
 })
 
-test('Talladega rooms require compatible clients, 33 stock cars and valid driver IDs',{timeout:5000},async t=>{
+test('legacy Talladega rooms require compatible clients, 33 stock cars and valid driver IDs',{timeout:5000},async t=>{
   const {connect}=await setup(t)
   const host=await connect(),guest=await connect()
   const race={type:'create',track:'talladega',stock:true,foot:true}
@@ -918,6 +919,92 @@ test('Talladega rooms require compatible clients, 33 stock cars and valid driver
   assert.deepEqual((await guest.read('room')).drivers,[31,30])
   assert.deepEqual((await host.read('room')).drivers,[31,30])
 })
+
+test('a room cannot mix old circuit-based cars with independently selected cars',{timeout:5000},async t=>{
+  const {connect}=await setup(t)
+  const legacy=await connect(),host=await connect()
+  const capabilities={indy:true,nord:true,stock:true,foot:true}
+  for(const invalid of [
+    {series:'unknown'}, {series:null},
+    {series:'stock',track:'spa',gridSize:12},
+    {series:'formula',track:'talladega',gridSize:33},
+    {series:'formula',track:'talladega',driver:23}
+  ]){
+    host.send({type:'create',...capabilities,...invalid})
+    await host.read('error')
+  }
+  legacy.send({type:'create',track:'suzuka',...capabilities})
+  assert.match((await legacy.read('error')).message,/Reload/)
+  for(const [track,series] of [['talladega','formula'],['spa','stock'],['monaco','formula']]){
+    const modern=await connect()
+    modern.send({type:'create',...capabilities,track,series})
+    const {code,gridSize}=await modern.read('room')
+    assert.equal(gridSize,series==='stock'?33:22)
+    legacy.send({type:'join',...capabilities,code})
+    assert.match((await legacy.read('error')).message,/Reload/)
+  }
+})
+
+test('a new client leaves a legacy server before it can assign a seat by track',async ()=>{
+  let closed=false
+  const old={ws:{send(){},close(){closed=true}},read:async()=>({
+    type:'room',track:'talladega',gridSize:33,foot:true,slot:1,players:2,code:'ABCDEF'
+  })}
+  const guest=gameClient(old,{track:'talladega',series:'formula',gridSize:22,laps:3,
+    level:'medium',drivers:[3],compounds:['soft']})
+  guest.open('ABCDEF')
+  await guest.receive('room')
+  assert.equal(closed,true)
+  assert.equal(guest.$('waiting').hidden,true)
+  assert.match(guest.$('roomMessage').textContent,/updating/)
+})
+
+// Join from the other garage on the very same track. This catches driver
+// and compound resolution that still compares circuit names or IDs.
+for(const track of ['spa','laguna','indy','nord','talladega','suzuka','imola','monaco']){
+  for(const series of ['formula','stock']){
+    test(series+' at '+track+' keeps the right grid, guest seat and start on both clients',{timeout:8000},async t=>{
+      const {connect,advance}=await setup(t,true)
+      const stock=series==='stock',gridSize=stock?33:22
+      const options={track,series,gridSize,laps:3,level:'medium',drivers:[stock?30:20],compounds:['medium']}
+      const host=gameClient(await connect(),options)
+      const guest=gameClient(await connect(),{...options,series:stock?'formula':'stock',gridSize:stock?22:33,
+        drivers:[1],compounds:['soft'],formulaDriver:21,stockDriver:31,
+        stockTire:stock?'hard':'soft',formulaTire:stock?'soft':'hard'})
+      const both=type=>Promise.all([host.receive(type),guest.receive(type)])
+      host.open()
+      await host.receive('room')
+      const code=host.$('invite').textContent
+      await host.$('copy').onclick()
+      assert.equal(host.copied,origin+'/?series='+series+'&track='+track+'#room='+code)
+      guest.open(code)
+      await both('room')
+      assert.equal(host.$('seats').textContent,guest.$('seats').textContent)
+      assert.match(guest.$('roomSettings').textContent,stock?/Stock cars/:/Formula/)
+      host.$('launch').onclick()
+      await both('state')
+      const roster=stock?host.app.Roster.stockEntries:host.app.Roster.entries
+      for(const client of [host,guest]){
+        assert.equal(client.app.track,track)
+        assert.equal(client.app.cars.length,gridSize)
+        assert.ok(client.app.cars.every(c=>!!c.stock===stock))
+        assert.equal(client.app.cars.at(-1).name,roster.at(-2).name)
+        assert.equal(client.app.cars.at(-2).name,roster.at(-1).name)
+        assert.equal(client.app.cars.at(-2).compound,'hard')
+        assert.ok(client.$('seats').textContent.includes(roster.at(-1).name))
+      }
+      const start=host.app.me.s
+      advance(80)
+      await both('state')
+      assert.equal(host.snapshot.rows.length,gridSize)
+      assert.deepEqual(host.snapshot,guest.snapshot)
+      assert.equal(host.app.me.s>start,stock,'only stock cars move before the green')
+      assert.equal(host.app.me.s,guest.app.cars.at(-1).s)
+      host.app.Online.stop()
+      guest.app.Online.stop()
+    })
+  }
+}
 
 test('a Formula guest uses their stock seat and both clients follow the full Talladega rolling grid',{timeout:10000},async t=>{
   const {connect,advance}=await setup(t,true)

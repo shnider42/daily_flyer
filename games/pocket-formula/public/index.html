@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div id="gameRoot">
@@ -151,15 +151,25 @@
   <div class="sheetActions"><button id="restoreSteer">Reset</button><button class="primary" id="saveSteer">Done</button></div>
  </section>
  <section class="sheet" id="garage" role="dialog" aria-modal="true" aria-label="Race setup" hidden>
-  <div class="legend">DFE &nbsp; / &nbsp; Race setup</div>
-  <h2>Circuit</h2>
-  <div class="choices" id="trackChoice">
-    <button data-track="spa">Spa <small>7.004 km</small></button>
-    <button data-track="laguna">Laguna Seca <small>3.602 km</small></button>
-    <button data-track="indy">Indy Oval <small>4.023 km</small></button>
-    <button data-track="nord">Nürburgring <small>20.832 km</small></button>
-    <button data-track="talladega">Talladega <small>Stock cars · 2.66 mi</small></button>
+  <div class="courses">
+    <div class="postcard">
+      <canvas width="960" height="318" id="landscape" aria-hidden="true"></canvas>
+      <div><h2 id="circuitName">Spa-Francorchamps</h2><span id="region"></span></div>
+    </div>
+    <div class="choices" id="trackChoice" role="group" aria-label="Circuit">
+      <button data-track="spa"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Spa<small>7.004 km</small></span></button>
+      <button data-track="laguna"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Laguna Seca<small>3.602 km</small></span></button>
+      <button data-track="suzuka"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Suzuka<small>5.807 km</small></span></button>
+      <button data-track="imola"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Imola<small>4.909 km</small></span></button>
+      <button data-track="monaco"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Monaco<small>3.337 km</small></span></button>
+      <button data-track="nord"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Nürburgring<small>20.832 km</small></span></button>
+      <button data-track="indy"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Indy Oval<small>4.023 km</small></span></button>
+      <button data-track="talladega"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Talladega<small>2.66 mi</small></span></button>
+    </div>
+    <p id="courseNotes"></p>
   </div>
+  <div class="raceConfig">
+    <div class="legend" id="meeting"></div>
   <h2>Laps</h2>
   <div class="choices" id="lengths"><button data-laps="1">1</button><button data-laps="3">3</button><button data-laps="5">5</button><button data-laps="10">10</button></div>
   <p id="raceNote"></p>
@@ -170,6 +180,7 @@
   <select id="driver"></select>
   <h2>Starting tires</h2>
   <div id="tires" class="choices"></div><p id="tireNote"></p>
+  </div>
   <div id="setupActions" class="sheetActions"><button id="rivals">Driver styles</button><button class="primary" id="apply">Done</button></div>
  </section>
  <section class="sheet" id="styles" role="dialog" aria-label="Driver styles" aria-modal="true" hidden>
@@ -207,29 +218,31 @@
  </section>
 </div>
 </div>
-<script src="track.js?v=12"></script>
-<script src="roster.js?v=12"></script>
+<script src="track.js?v=16"></script>
+<script src="roster.js?v=16"></script>
 <script src="damage.js?v=12"></script>
-<script src="skid.js?v=12"></script>
-<script src="strategy.js?v=12"></script>
-<script src="pit.js?v=12"></script>
+<script src="skid.js?v=16"></script>
+<script src="strategy.js?v=16"></script>
+<script src="pit.js?v=16"></script>
 <script src="flags.js?v=12"></script>
 <script src="helmet.js?v=12"></script>
-<script src="foot.js?v=12"></script>
-<script src="race.js?v=13"></script>
-<script src="terrain.js?v=12"></script>
+<script src="foot.js?v=16"></script>
+<script src="race.js?v=16"></script>
+<script src="terrain.js?v=16"></script>
 <script src="cars.js?v=12"></script>
 <script src="wreckage.js?v=12"></script>
-<script src="view.js?v=14"></script>
+<script src="view.js?v=16"></script>
+<script src="landmarks.js?v=16"></script>
 <script src="driver.js?v=12"></script>
-<script src="audio.js?v=15"></script>
+<script src="audio.js?v=16"></script>
 <script src="viewport.js?v=12"></script>
-<script src="garage.js?v=15"></script>
-<script src="online.js?v=12"></script>
+<script src="paddock.js?v=16"></script>
+<script src="garage.js?v=16"></script>
+<script src="online.js?v=16"></script>
 <script src="gamepad.js?v=1"></script>
-<script src="rumble.js?v=1"></script>
+<script src="rumble.js?v=16"></script>
 <script src="controller.js?v=15"></script>
 <script src="sound-demo.js?v=15"></script>
-<script src="mixer.js?v=15"></script>
-<script src="game.js?v=15"></script>
+<script src="mixer.js?v=16"></script>
+<script src="game.js?v=16"></script>
 </body></html>

@@ -214,16 +214,142 @@ const nordGravel=[
   [6440,6720,-1],[7510,7740,1],[9110,9410,-1],[11510,11860,-1],
   [14350,14740,-1],[14800,14960,1],[15590,15840,-1],[20180,20390,-1]
 ]
-function sampleNord(){
+// Original, metre-paced arcade layouts. Corner order and lap lengths use
+// the FIA circuit maps (Japan 2026, Imola and Monaco 2025). Turn directions
+// were checked against github.com/bacinger/f1-circuits. Signed arcs and
+// vertical profiles are tuned for the game. Monaco's hairpin opens
+// a little wider and the timing seams leave room for both grids.
+// Each section starts at a lap metre and groups its bends as
+// [apex metre, span in metres, signed heading change in degrees].
+const worldTracks={
+  suzuka:{
+    length:5807,heading:23,map:[-494,251,.145,PI/4],
+    sections:[
+      [0,'Main straight'],
+      [525,'First Curve',[650,170,75.217],[805,128,103.642]],
+      [966,'S Curves',[1082,100,-51.477],[1213,113,76.323],[1375,115,-71.553],[1544,158,109.117]],
+      [1610,'Dunlop',[1722,125,-71.515],[1970,252,-72.548]],
+      [2180,'Degner 1',[2295,80,52.241]],
+      [2360,'Degner 2',[2440,77,88.569]],
+      [2510,'Underpass'],
+      [2660,'Hairpin',[2763,85,28.558],[2900,90,-179.425]],
+      [3010,'200R',[3200,259,71.007],[3522,217,41.897]],
+      [3620,'Spoon',[3790,155,-103.286],[3972,134,-105.524]],
+      [4095,'Back straight',[4270,318,-19.199]],
+      [4700,'Overpass'],
+      [4840,'130R',[4988,228,-63.448]],
+      [5200,'Casio Triangle',[5295,52,83.565],[5360,56,-79.267]],
+      [5400,'Final Curve',[5450,125,87.106]],
+      [5610,'Main straight']
+    ],
+    gravel:[
+      [570,935,-1],[996,1155,1],[1150,1290,-1],[1300,1450,1],[1480,1620,-1],
+      [1680,1940,1],[2215,2380,-1],[2350,2520,-1],[2835,2995,1],
+      [3690,4080,1],[4895,5130,1],[5230,5360,-1],[5310,5430,1]
+    ],
+    // The drop into the first complex reverses through the Esses. The
+    // back straight carries the circuit above the exit from Degner.
+    elevation:[
+      [0,24,-.025],[420,11,-.035],[715,0,0],[1090,8,.021],
+      [1430,13,.022],[1780,28,.044],[1960,32,0],[2190,28,-.026],
+      [2450,20,-.021],[2580,18,0],[2760,21,.025],[3020,27,.02],
+      [3460,35,.02],[3710,40,0],[3950,34,-.033],[4220,31,0],
+      [4610,31,0],[4790,29,-.009],[5020,27,0],[5330,33,0],[5525,31,-.021]
+    ]
+  },
+  imola:{
+    length:4909,heading:200,map:[-234,354,.153,-PI/4],
+    sections:[
+      [0,'Rettifilo',[270,110,-13.61]],
+      [565,'Tamburello',[704,65,-69.199],[776,67,48.168],[897,116,-43.462]],
+      [1155,'Villeneuve',[1275,86,-36.991],[1367,68,61.732]],
+      [1490,'Tosa',[1600,132,-144.075]],
+      [1750,'Salita',[1962,135,17.647]],
+      [2090,'Piratella',[2193,138,-73.858],[2353,130,-28.706]],
+      [2480,'Acque Minerali',[2585,96,43.485],[2694,79,76.04],[2784,100,-23.653]],
+      [2970,'Variante Alta',[3140,60,66.384],[3208,55,-80.139]],
+      [3340,'Discesa',[3470,212,-15.966],[3758,150,18.691]],
+      [3840,'Rivazza',[3940,90,-90.387],[4115,114,-87.671]],
+      [4270,'Variante Bassa',[4511,166,15.57]],
+      [4660,'Rettifilo']
+    ],
+    gravel:[
+      [617,813,1],[721,864,-1],[837,1020,1],[1205,1335,1],[1310,1455,-1],
+      [1510,1730,1],[2090,2350,1],[2515,2775,-1],[2715,2880,1],
+      [3050,3190,-1],[3140,3300,1],[3850,4215,1]
+    ],
+    // Climb from Tosa to Piratella, brake downhill into the double
+    // right, climb again to Variante Alta and plunge towards Rivazza.
+    elevation:[
+      [0,3,0],[715,2,0],[1320,4,.002],[1570,6,.019],[1860,20,.065],
+      [2100,34,.029],[2170,35,0],[2340,30,-.056],[2540,18,-.063],
+      [2675,12,0],[2785,16,.063],[3010,29,.031],[3205,31,0],
+      [3510,29,-.012],[3700,24,-.051],[3915,8,-.055],[4130,0,0],[4530,2,.006]
+    ]
+  },
+  monaco:{
+    length:3337,heading:-90,map:[411,-133,.257,-.122],
+    sections:[
+      [0,'Boulevard Albert I'],
+      [165,'Sainte Dévote',[241,57,84.05]],
+      [280,'Beau Rivage',[435,107,-8.307]],
+      [675,'Massenet',[780,153,-104.6]],
+      [865,'Casino',[906,87,96.824]],
+      [1040,'Mirabeau Haute',[1142,60,119.168]],
+      [1195,'Fairmont Hairpin',[1262,65,-179.283]],
+      [1320,'Mirabeau Bas',[1368,57,94.861]],
+      [1415,'Portier',[1468,68,97.796]],
+      [1520,'Tunnel',[1720,235,54.155]],
+      [1911,'Port Hercule'],
+      [2050,'Nouvelle Chicane',[2140,42,-43.449],[2190,44,85.928],[2254,41,-16.858]],
+      [2320,'Tabac',[2424,65,-86.696]],
+      [2510,'Piscine',[2620,52,-51.687],[2677,53,39.506],[2760,44,58.427],[2815,42,-73.721]],
+      [2880,'La Rascasse',[2960,75,107.67]],
+      [3001,'Anthony Noghès',[3024,50,86.216]],
+      [3130,'Boulevard Albert I']
+    ],
+    gravel:[],
+    // Sea level at the quay, a long climb to Casino Square and a
+    // downhill switchback through the hotel district to Portier.
+    elevation:[
+      [0,3,0],[194,3,0],[325,9,.078],[562,31,.083],[755,42,.026],
+      [851,43,0],[965,40,-.061],[1100,29,-.075],[1210,22,-.047],
+      [1375,14,-.055],[1470,10,-.009],[1660,12,.002],[1840,10,-.02],
+      [2070,1,-.014],[2200,0,0],[2530,1,0],[2890,0,0],[3065,2,.009]
+    ]
+  }
+}
+
+function dressWorldTrack(layout){
+  let section=0
+  for(let i=0;i<L;i++){
+    if(layout.sections[section+1]?.[0]<=i)section++
+    const p=road[i]
+    p.section=layout.sections[section][1]
+    if(circuit==='suzuka'){
+      p.underpass=abs(i-2580)<=17
+      p.bridge=abs(i-4790)<=17
+    }
+    if(circuit==='monaco'){
+      p.tunnel=p.section==='Tunnel'
+      const u=clamp(max(182-i,i-L+268)/32,0,1),apron=u*u*(3-2*u)
+      p.halfWidth=6.5+.95*apron
+      p.wall=7.75+4.85*apron
+    }
+  }
+}
+
+function sampleBends(sections,heading){
   let turns=new Float64Array(L)
-  for(const [,,...bends] of nordSections){
+  for(const [,,...bends] of sections){
     for(const [centre,length,angle] of bends){
       const start=centre-Math.floor(length/2)
       turns.fill(angle*PI/(180*length),start,start+length)
     }
   }
   // Smooth curvature before integration to keep one metre per step,
-  // including at tight corners. There is no turn within 200 m of T13.
+  // including at tight corners. Every course has clear straight pavement
+  // on either side of the timing line.
   for(let pass=0;pass<3;pass++){
     const eased=new Float64Array(L)
     let sum=0
@@ -233,7 +359,7 @@ function sampleNord(){
     }
     turns=eased
   }
-  let x=0,y=0,a=-145*PI/180
+  let x=0,y=0,a=heading*PI/180
   for(const delta of turns){
     road.push({x,y})
     x+=cos(a+delta/2);y+=sin(a+delta/2)
@@ -306,22 +432,24 @@ function sampleElevation(profile){
 }
 
 function setTrack(name){
-  if(name!=='nord'&&name!=='laguna'&&name!=='indy'&&name!=='talladega')name='spa'
+  const layout=Object.hasOwn(worldTracks,name)?worldTracks[name]:null
+  if(!layout&&name!=='nord'&&name!=='laguna'&&name!=='indy'&&name!=='talladega')name='spa'
   if(name===circuit)return
   circuit=name
   const speedway=name==='talladega',oval=name==='indy'||speedway
   const nord=name==='nord'
-  L=nord?20832:speedway?4281:oval?4023:name==='spa'?7004:3602
-  gravelBeds=nord?nordGravel:oval?[]:name==='spa'?spaGravel:lagunaGravel
+  L=layout?layout.length:nord?20832:speedway?4281:oval?4023:name==='spa'?7004:3602
+  gravelBeds=layout?layout.gravel:nord?nordGravel:oval?[]:name==='spa'?spaGravel:lagunaGravel
   if(trackCache.has(name)){road=trackCache.get(name);return}
   road=[]
-  if(nord)sampleNord()
+  if(layout)sampleBends(layout.sections,layout.heading)
+  else if(nord)sampleBends(nordSections,-145)
   else if(speedway)sampleTalladega()
   else if(oval)sampleIndy()
   else if(name==='spa')sampleSpa()
   else sampleLaguna()
   const r=name==='spa'?8:4,n=2*r+1
-  for(let k=0;!oval&&!nord&&k<3;k++){
+  for(let k=0;!oval&&!nord&&!layout&&k<3;k++){
     road=road.map((p,i)=>{
       let x=0,y=0
       for(let j=-r;j<=r;j++){x+=at(i+j).x;y+=at(i+j).y}
@@ -329,6 +457,7 @@ function setTrack(name){
     })
   }
   if(nord)dressNord()
+  if(layout)dressWorldTrack(layout)
   road.forEach((p,i)=>{let a=at(i-4),b=at(i+4);p.a=atan2(b.y-a.y,b.x-a.x)})
   road.forEach((p,i)=>{
     p.k=angle(at(i+16).a-at(i-16).a)/32
@@ -337,7 +466,7 @@ function setTrack(name){
     const lateral=(oval?24:17)+(p.bank?9.81*sin(p.bank):0)
     p.limit=clamp(sqrt(lateral/(abs(p.k)+.00025)),18,89)
   })
-  if(!oval)sampleElevation(nord?nordElevation:name==='spa'?spaElevation:lagunaElevation)
+  if(!oval)sampleElevation(layout?layout.elevation:nord?nordElevation:name==='spa'?spaElevation:lagunaElevation)
   // Energy balance to each braking target. A rise dissipates kinetic
   // energy, while a descent calls for earlier braking. The corner speed
   // limit at this metre always applies.
@@ -362,6 +491,13 @@ function setTrack(name){
 // Called after translating to the minimap centre. Return the inverse scale
 // adjustment to keep markers and stroke widths consistent between tracks.
 function mapTransform(mini){
+  if(worldTracks[circuit]){
+    const [x,y,r,rotation]=worldTracks[circuit].map
+    mini.rotate(rotation)
+    mini.scale(r,r)
+    mini.translate(-x,-y)
+    return .118/r
+  }
   if(circuit==='talladega'){
     mini.scale(.145,.145)
     return .118/.145
@@ -395,6 +531,7 @@ function point(s,t=0){
 
 function depth(s,side){return side<0?at(s).left:at(s).right}
 function barrier(s,side){
+  if(circuit==='monaco')return at(s).wall
   if((circuit==='indy'||circuit==='talladega')&&side>0)return at(s).halfWidth+.55
   return 12.6+depth(s,side)
 }

@@ -11,9 +11,9 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const COMPOUNDS = ['soft','medium','hard']
 const LEVELS = ['basic','medium','hardcore']
 const LAPS = [1,3,5,10]
-const TRACKS = ['spa','laguna','indy','nord','talladega']
+const CLASSIC_TRACKS = ['spa','laguna','indy','nord','talladega']
+const TRACKS = [...CLASSIC_TRACKS,'suzuka','imola','monaco']
 const GRIDS = [6,12,22]
-const stock = track => track==='talladega'
 const HOST = 'https://dfe-pocket-formula.onrender.com'
 const allowed = origin => origin === HOST ||
   /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(origin)
@@ -37,6 +37,18 @@ function inviteCode(rooms) {
 
 function neutral(disconnected=false) {
   return { turn:0, throttle:0, box:null, repair:false, disconnected }
+}
+
+// The old stock flag advertises support for the larger grid. The series
+// field independently identifies a garage and support for the new circuits.
+function incompatible(m,track,series) {
+  if(m.series===undefined&&(!CLASSIC_TRACKS.includes(track)||series!==Roster.series(track)))
+    return 'Reload Pocket Formula to race this series and circuit together.'
+  if(series==='stock'&&m.stock!==true)return 'Reload Pocket Formula to race '+(track==='talladega'?'at Talladega.':'stock cars.')
+  if(m.type==='join'){
+    if(track==='nord'&&m.nord!==true)return 'Reload Pocket Formula to race at the Nürburgring.'
+    if(track==='indy'&&!m.indy)return 'Reload Pocket Formula to race at Indianapolis.'
+  }
 }
 
 function control(message,foot) {
@@ -171,37 +183,38 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(r)return problem(peer,'Already in a room.')
       // The previous client has six fixed car slots and different driver IDs.
       if(m.wire!==2)return problem(peer,'Reload Pocket Formula to join the new grid.')
+      if(m.series!==undefined&&!['formula','stock'].includes(m.series))return problem(peer,'Unknown racing series.')
       const {compound='medium',driver=null,foot=false}=m
       if(typeof foot!=='boolean')return problem(peer,'Invalid room settings.')
       if(!COMPOUNDS.includes(compound))return problem(peer,'Unknown tire compound.')
       if(m.type==='create'){
         if(rooms.size>=16)return problem(peer,'All rooms are busy. Please try again soon.')
-        const {laps=1,level='medium',track='spa',gridSize=stock(track)?33:22}=m
-        if(stock(track)&&m.stock!==true)return problem(peer,'Reload Pocket Formula to race at Talladega.')
-        if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track)||
-           (stock(track)?gridSize!==33:!GRIDS.includes(gridSize)))return problem(peer,'Invalid race settings.')
-        if(driver!==null&&!Roster.valid(driver,track))return problem(peer,'Unknown driver.')
+        const {laps=1,level='medium',track='spa',series=Roster.series(track),gridSize=series==='stock'?33:22}=m
+        if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track))return problem(peer,'Invalid race settings.')
+        const error=incompatible(m,track,series)
+        if(error)return problem(peer,error)
+        if(series==='stock'?gridSize!==33:!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
+        if(driver!==null&&!Roster.valid(driver,track,series))return problem(peer,'Unknown driver.')
         r={code:inviteCode(rooms),peers:[peer,null],created:ms,frame:0,foot,
-          options:{laps,level,track,gridSize,compounds:[compound,null],drivers:[driver,null]}}
+          options:{laps,level,track,series,gridSize,compounds:[compound,null],drivers:[driver,null]}}
         rooms.set(r.code,r)
         peer.slot=0
       }else{
         const code=typeof m.code==='string'?m.code.trim().toUpperCase():''
         r=rooms.get(code)
         if(!r||r.race||r.peers[1])return problem(peer,'Room not found, full, or already racing.')
-        const track=r.options.track
-        if(stock(track)&&m.stock!==true)return problem(peer,'Reload Pocket Formula to race at Talladega.')
-        if(track==='nord'&&m.nord!==true)return problem(peer,'Reload Pocket Formula to race at the Nürburgring.')
-        if(track==='indy'&&!m.indy)return problem(peer,'Reload Pocket Formula to race at Indianapolis.')
+        const {track,series}=r.options
+        const error=incompatible(m,track,series)
+        if(error)return problem(peer,error)
         // Do not put an invisible runner on an older driver's track.
         if(foot!==r.foot)return problem(peer,foot?'Ask the host to reload Pocket Formula and create a new room.':
           'Reload Pocket Formula to join a room with on-foot drivers.')
         // Guests may follow an invite while their other garage is active.
         // Never interpret a stock car ID as the same-numbered Formula seat.
-        const switchSeries=m.track!==undefined&&stock(m.track)!==stock(track)
+        const switchSeries=Roster.series(m.track??track,m.series)!==series
         const seat=switchSeries?(m.otherDriver??null):driver
         const tire=switchSeries?(m.otherCompound??compound):compound
-        if(seat!==null&&!Roster.valid(seat,track))return problem(peer,'Unknown driver.')
+        if(seat!==null&&!Roster.valid(seat,track,series))return problem(peer,'Unknown driver.')
         if(!COMPOUNDS.includes(tire))return problem(peer,'Unknown tire compound.')
         r.peers[1]=peer
         r.options.compounds[1]=tire

@@ -1,14 +1,18 @@
 'use strict'
-let colors=[],raceLaps=1,startGrid,caution=null
+let colors=[],raceLaps=1,startGrid,caution=null,stockSeries=false
+const ovalCourse=()=>circuit==='indy'||circuit==='talladega'
+const stockOval=()=>stockSeries&&ovalCourse()
 let cars,me,clock,count,startDuration,particles,contacts,retireTime,impactPulse
 function reset(level,random=Math.random,options={}){
   raceLaps=[1,3,5,10].includes(options.laps)?options.laps:1
   setTrack(options.track)
-  const stock=circuit==='talladega'
+  const stock=Roster.series(circuit,options.series)==='stock'
+  stockSeries=stock
+  const oval=ovalCourse()
   caution=null
   if(stock)count=startDuration=4
   const gridSize=stock?33:options.gridSize===33?22:options.gridSize
-  startGrid=Roster.grid(options.drivers,gridSize,circuit)
+  startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series)
   colors=startGrid.map(car=>car.color)
   cars=colors.map((color,id)=>{
     const slot=id===colors.length-1?0:options.online&&id===colors.length-2?1:-1
@@ -16,8 +20,8 @@ function reset(level,random=Math.random,options={}){
     const c={...startGrid[id],slot,human:slot>=0,engineOff:false,order:null,pit:null,stops:0,
       completed:0,lapStart:0,lastLap:0,bestLap:0,finishTime:0,place:0,impact:0,
       color,id,s:-7-id*8,t:side*3,v:0,u:0,wallLock:0,
-      lane:side,pace:circuit==='indy'?.98-.07*rank:.92-.105*rank,
-      accel:circuit==='indy'?.995-.058*rank:.943-.107*rank,
+      lane:side,pace:oval?.98-.07*rank:.92-.105*rank,
+      accel:oval?.995-.058*rank:.943-.107*rank,
       gravel:false,gravelTime:0,dust:0,finished:false,retired:0,yaw:0,steer:0}
     if(c.human){c.walk=c.helmet=null;c.actionSeq=0}
     if(!c.human){
@@ -62,7 +66,7 @@ function scatter(c,type,side,index=0,zone='side'){
     const v=c.v*(sand?.08:wheel?.8:.48)+Math.random()*4
     const u=(Math.random()-.5)*(spark?14:7)+side*(wheel?6:2)
     const kind=wingPart(c,type,zone)
-    particles.push({type:kind,color:c.color,x:p.x,y:p.y,age:0,angle:Math.random()*6,
+    particles.push({type:kind,color:c.color,s:c.s,x:p.x,y:p.y,age:0,angle:Math.random()*6,
       life:sand?.85:wheel?4:spark?.15+Math.random()*.32:2.6,
       vx:cos(p.a)*v-sin(p.a)*u,vy:sin(p.a)*v+cos(p.a)*u})
   }
@@ -256,26 +260,31 @@ function crossing(c,w,scale,now){
   const rear=w.t+across*clamp((gap+3.4)/closing,0,1.3)
   return {gap,across,left:min(front,rear)-2.95,right:max(front,rear)+2.95}
 }
-// Banked oval race control. Make decisions from a common frame before
+// Stock car race control. Make decisions from a common frame before
 // moving any car, so the front row has no advantage in measuring gaps.
 const Speedway=(()=>{
-  const band=3.8,roll=48,limit=44.704
+  const band=3.8,limit=44.704
   const line=t=>clamp(Math.round(t/band),-1,1)
   const neutral=()=>caution&&caution.phase!=='green'
   function grid(c){
     const row=c.id>>1
-    c.lane=(c.id&1)-1
-    c.t=c.lane*band
-    c.s=-startDuration*roll-row*8.9-4-(c.id&1)*.45
-    c.v=roll
+    // A road grid lines up two abreast with breathing room to brake
+    // into turn one. Keep the back row clear of the last corner.
+    const oval=ovalCourse()
+    c.v=oval?48:18
+    c.s=-startDuration*c.v-row*(oval?8.9:10.5)-4-(c.id&1)*.45
     c.tow=0;c.pushed=false
-    c.pace=.971+.007*sin(c.id*2.17)
-    c.accel=.985+.012*cos(c.id*1.65)
     c.commitUntil=2+(c.id%6)*.22
     c.wake=0;c.suction=0
+    if(oval){
+      c.lane=(c.id&1)-1
+      c.t=c.lane*band
+      c.pace=.971+.007*sin(c.id*2.17)
+      c.accel=.985+.012*cos(c.id*1.65)
+    }
   }
   function parade(dt){
-    for(const c of cars)c.s+=dt*roll
+    for(const c of cars)c.s+=dt*c.v
   }
   function raceControl(dt){
     if(caution){
@@ -304,6 +313,9 @@ const Speedway=(()=>{
         if(c===b||b.pit||b.finished||b.d.out||b.v<24||abs(b.yaw)>.38)continue
         const gap=roadGap(b,c)
         if(gap< -12||gap>46)continue
+        // The wake follows the other car's heading. Two cars on the
+        // opposite legs of a hairpin cannot tow one another.
+        if(!ovalCourse()&&abs(angle(at(b.s).a+b.yaw-at(c.s).a-c.yaw))>.31)continue
         const across=abs(b.t-c.t)
         // The wake widens and weakens with distance. Moving up the side
         // costs the car ahead a little top speed until the pass is clear.
@@ -325,6 +337,10 @@ const Speedway=(()=>{
   }
   function prepare(dt){
     raceControl(dt)
+    if(!ovalCourse()){
+      for(const c of cars)air(c)
+      return
+    }
     for(const c of cars){
       air(c)
       c.nextLane=c.lane
@@ -383,6 +399,7 @@ const Speedway=(()=>{
     for(const b of cars){
       if(b===c||b.finished)continue
       const gap=roadGap(b,c)*scale
+      if(b.order)target=min(target,Pit.yieldSpeed(c,b,gap))
       if(b.walk&&!b.walk.safe){
         const path=crossing(c,b.walk,scale,now)
         if(path)consider(path.gap,b.walk.t,0,2.42,(path.left+path.right)/2,true)
@@ -443,9 +460,10 @@ const Speedway=(()=>{
 // Choose a passing opportunity and a line, then constrain the move by
 // actual gaps. Driver preferences never override the collision envelope.
 function traffic(c,p,grip,hill){
-  if(c.stock)return {turn:c.stockTurn??0,throttle:c.stockPedal??0}
+  if(stockOval())return {turn:c.stockTurn??0,throttle:c.stockPedal??0}
   const style=c.style,now=clock+retireTime
-  const yellow=c.yellowGap<Infinity||c.doubleGap<Infinity
+  const controlled=c.stock&&Speedway.neutral()
+  const yellow=controlled||c.yellowGap<Infinity||c.doubleGap<Infinity
   const finalRun=c.s>(raceLaps-.35)*L
   const wear=1-Strategy.life(c)
   const save=finalRun?0:style.care*clamp((wear-.22)*1.8,0,1)
@@ -457,7 +475,12 @@ function traffic(c,p,grip,hill){
     sqrt(max(.62,grip*min(1,hill.load)))*(1-.038*save)
   const brakingRate=min(15.5,18*hill.load-hill.gravity)
   const horizon=25+c.v*2,scale=clamp(1-c.t*p.k,.55,1.45)
-  let target=Flags.pace(c,pace),lo=-6.7,hi=6.7,oppositeFree=true,pass=false,headway=8.8
+  let target=Flags.pace(c,controlled?min(Speedway.limit,pace):pace),lo=-6.7,hi=6.7,oppositeFree=true,pass=false,headway=8.8
+  // The back rows of both series need a clean launch. Once a Formula
+  // driver crosses the timing line they can begin fighting for position.
+  // The 17 tightly packed stock rows need more time to stretch out
+  // under braking. Opening the gaps too quickly stalls the last rows.
+  const launch=yellow?0:c.stock?clamp((10-now)/6,0,1):c.s<0?clamp((6-now)/2,0,1):0
   // A car and a fallen driver can occupy both normal lines. Make the
   // shoulders available for avoiding them, respecting Indy's outer wall.
   if(c.doubleGap<125&&cars.some(b=>b.walk?.hit)){
@@ -472,12 +495,23 @@ function traffic(c,p,grip,hill){
   for(const b of cars){
     if(b===c||b.finished)continue
     if(b.walk)walkers=true
-    if(abs(b.t)>12)continue
+    const joining=b.pit?.phase==='exit'
+    if(abs(b.t)>12&&!joining)continue
     const gap=roadGap(b,c)*scale
     if(gap< -125||gap>horizon&&!(b.hazard===2&&gap<120))continue
     const lateral=b.t-c.t
     const ahead=b.d.out?0:b.human?max(0,b.v*cos(b.yaw)):b.v
     const closing=c.v-ahead
+    // A car emerging from the garages is still following its guide
+    // line. Leave room at the merge before its nose crosses the paint.
+    if(joining&&abs(gap)<50){
+      const remaining=Pit.exit-(b.s-b.pit.line)
+      const intercept=gap-(c.v-b.v)*remaining/max(1,b.v)
+      if(abs(intercept)<12||abs(gap)<10){
+        if(Pit.side>0)hi=min(hi,b.pit.target-3.9)
+        else lo=max(lo,3.9-b.pit.target)
+      }
+    }
     // Check both ends of a lane change. A fast car can be well outside
     // the side-by-side window now but alongside by the time we move over.
     if(gap< -24&&gap< -10+closing*merge)continue
@@ -488,7 +522,10 @@ function traffic(c,p,grip,hill){
     // A car broadside across the road occupies more than a single line.
     const width=stopped?max(3.55,2+carHalfLength*abs(sin(b.yaw))+carHalfWidth*abs(cos(b.yaw))):3.55
     const rearRoom=ahead<3?6.8:9+max(0,ahead-c.v)*.7
-    if(gap<7&&gap> -rearRoom&&(gap>=-6||abs(lateral)>1.5)){
+    // Dense fields and narrow streets leave little room to open
+    // the steering after an apex. Protect the adjacent lane early.
+    const alongside=(c.stock||circuit==='monaco')&&abs(b.t-line)>2.5?.75:1.5
+    if(gap<7&&gap> -rearRoom&&(gap>=-6||abs(lateral)>alongside)){
       if(lateral>0)hi=min(hi,b.t-width)
       else lo=max(lo,b.t+width)
     }
@@ -518,7 +555,7 @@ function traffic(c,p,grip,hill){
     }else if(abs(b.t-line)<width-.1){
       const blocked=b.hazard||b.d.out||ahead<4||c.v-ahead>17
       if(blocked&&gap<max(b.hazard===2?60:24,c.v*.95))avoid=true
-      if(!yellow&&now>=c.commitUntil&&gap<max(24,c.v*(.68+.48*risk))&&
+      if(!launch&&!yellow&&now>=c.commitUntil&&gap<max(24,c.v*(.68+.48*risk))&&
           ahead<pace-(4.8-3.9*risk)&&ahead<c.v+.5+risk)pass=true
     }
     // In a diversion the car in front may already be offset a full car
@@ -526,9 +563,13 @@ function traffic(c,p,grip,hill){
     const following=yellow&&!b.human&&!b.d.out&&!b.pit&&b.lane===c.lane
     if(!following&&abs(lateral)>width-.1&&(!b.human||abs(lateral+drift)>width-.1))continue
     if(gap<9)canRoll=false
-    const room=gap-(ahead<3?14:headway)-.14*c.v
+    const spacing=ahead<3?14:headway
+    const room=gap-spacing-.14*c.v+(ahead>=3?launch*(spacing+.14*c.v-7.4):0)
     const braking=sqrt(ahead*ahead+2*brakingRate*max(0,room))
-    target=min(target,braking,max(0,ahead+room*1.25))
+    // Roll into the throttle together. Waiting for the next car to
+    // pull away first sends a braking wave down the starting rows.
+    const surge=launch&&ahead>12?2.15*launch*clamp(room-closing,0,1):0
+    target=min(target,min(braking,max(0,ahead+room*1.25))+surge)
   }
   if(pass&&!avoid){
     // Don't start a lunge at turn-in. A committed attacker will take
@@ -577,8 +618,16 @@ function traffic(c,p,grip,hill){
       target=min(target,max(crawl,sqrt(2*brakingRate*max(0,gap-7))))
     }
   }
+  // Keep the leading tires clear of the Armco even at the narrowest
+  // point of a street circuit and on the outside of the tri-oval.
+  if(circuit==='monaco'||circuit==='talladega'){
+    const look=c.s+max(12,c.v*.5)
+    desired=clamp(desired,1.95-min(barrier(c.s,-1),barrier(look,-1)),
+      min(barrier(c.s,1),barrier(look,1))-1.95)
+  }
   const turn=clamp((desired-c.t)*.35,-1,1)
-  return {turn,throttle:clamp((target-c.v)*.48,-1,c.accel*(1-.085*save))}
+  const accel=c.accel*(1-.085*save)
+  return {turn,throttle:clamp((target-c.v)*.48,-1,accel+launch*(1-accel))}
 }
 // During a slide, velocity travels independently of the chassis. Project
 // each axle's velocity onto its own tire direction, then limit the force
@@ -695,14 +744,14 @@ function drive(c,dt,turn,throttle){
     return
   }
   c.wallLock=max(0,c.wallLock-dt)
-  const off=c.stock?c.t< -10.9:circuit==='indy'?c.t<-(p.halfWidth+1):abs(c.t)>8.6
+  const off=circuit==='talladega'?c.t< -10.9:circuit==='indy'?c.t<-(p.halfWidth+1):abs(c.t)>(p.halfWidth??8.6)
   c.gravel=gravel(c.s,c.t)
   c.gravelTime=c.gravel?c.gravelTime+dt:0
   // Let a slow car crawl out of gravel. A fast car retains its lateral
   // momentum while longitudinal drag builds and braking effectiveness falls.
   const loose=c.gravel?clamp(c.v/32,.18,1):0
   const grip=health.grip*rubber.grip*hill.load*(1-.8*loose)
-  const drag=c.gravel?min(41,c.v*1.05):off?c.v*.76:c.stock&&c.t< -7.4?3.4:0
+  const drag=c.gravel?min(41,c.v*1.05):off?c.v*.76:circuit==='talladega'&&c.t< -7.4?3.4:0
   const force=throttle>0?12*health.power*(1+(rubber.traction-1)*max(.12,1-c.v/50))*(1-.65*loose):
     20*health.braking*rubber.braking*hill.load*(1-.6*loose)
   const prevSpeed=c.v
@@ -881,7 +930,9 @@ function collide(){
       if(!a||!b||a.c.pit&&b.c.pit)continue
       const dx=b.p.x-a.p.x+b.h.offset*b.x-a.h.offset*a.x
       const dy=b.p.y-a.p.y+b.h.offset*b.y-a.h.offset*a.y
-      if(dx*dx+dy*dy>64){
+      // At Suzuka a car on the bridge can be directly above a car
+      // leaving Degner. Its two-dimensional footprint is on another deck.
+      if(dx*dx+dy*dy>64||abs(a.p.height-b.p.height)>3){
         if(!pass&&contacts.size)contacts.delete(key)
         continue
       }

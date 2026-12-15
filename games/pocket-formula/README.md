@@ -2,15 +2,26 @@
 
 An arcade race for one or two human drivers. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock cars always run a 33-car field. Solo play runs entirely in the browser. Serve `public/` at the web root. Test from the repository root with `node --test games/pocket-formula/test/*.cjs`. The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
+## Circuits
+
+Choose **Formula** or **Stock cars** on the grid, then open **Race setup**. Both series can race all eight circuits in solo and multiplayer. Switching series keeps the circuit on screen. Each series remembers its own driver, tire and race length. To share a specific combination, include both `series` and `track` in the URL.
+
+- [Suzuka](https://dfe-pocket-formula.onrender.com/?series=formula&track=suzuka) has a moving Ferris wheel, blossom-lined Esses and a figure eight. Cars, drivers and debris on the bridge stay separate from the traffic below. On the return leg, carry speed toward 130R and brake for the final chicane.
+- [Imola](https://dfe-pocket-formula.onrender.com/?series=formula&track=imola) runs past the red timing tower, riverside stands and hillside villas. Follow the tricolor kerbs at Tamburello, climb through Acque Minerali and watch for the downhill braking zone at Rivazza. The pits are on the left.
+- [Monaco](https://dfe-pocket-formula.onrender.com/?series=formula&track=monaco) climbs away from the harbor and winds back down through the hairpin. Listen for the engine echo under the amber tunnel lights. Brake for the chicane as the daylight returns, then follow the yachts and pool around the waterfront.
+- Spa, Laguna Seca, the Nürburgring Nordschleife, Indianapolis Oval and Talladega complete the calendar.
+
+The three new tracks use hand-shaped arcade layouts. Corner radii, barriers and pit approaches allow room for both types of cars, including a wider turn at Monaco’s hairpin. The angled camera shows the trackside landmarks. The flat camera keeps the same elevation and grip model.
+
 ## Stock cars (experimental)
 
-Select **Stock cars** or [open Talladega directly](https://dfe-pocket-formula.onrender.com/?series=stock). This original NASCAR-style mode has fictional teams, drivers and liveries. The banked tri-oval approximates Talladega with a 2.66-mile lap, 33° turns and three racing lanes. The first race defaults to three laps on medium tires. Formula and stock cars save their driver, tire and lap selections separately.
+Select **Stock cars** or [open Talladega directly](https://dfe-pocket-formula.onrender.com/?series=stock&track=talladega). This original NASCAR-style mode has fictional teams, drivers and liveries. The banked tri-oval approximates Talladega with a 2.66-mile lap, 33° turns and three racing lanes. The first race defaults to three laps on medium tires.
 
-The field rolls two abreast for four seconds. Hold **Accelerate** to launch as soon as the green flag appears. You take over steering at green. Tuck in behind a car to reduce drag. The draft percentage describes the strength of the tow. An aligned bumper push at low closing speed can help both cars. Pull alongside a rear quarter to slow the leading car slightly through side drafting. In Hardcore, an off-center hit at speed can spin either car. Damage can tear the bumper, hood, doors and spoiler away, and a crushed front end can take the V8 out.
+The field rolls two abreast for four seconds at a lower speed on road circuits than on the ovals. Hold **Accelerate** to launch as soon as the green flag appears. You take over steering at green. Tuck in behind a car to reduce drag. The draft percentage describes the strength of the tow. An aligned bumper push at low closing speed can help both cars. Pull alongside a rear quarter to slow the leading car slightly through side drafting. In Hardcore, an off-center hit at speed can spin either car. Damage can tear the bumper, hood, doors and spoiler away, and a crushed front end can take the V8 out.
 
-The speedometer reads mph. A five-speed V8 and the surrounding pack replace the Formula engine mix. Look for **Inside**, **Outside**, **Three wide** and **Clear** beside the draft indicator. **Race setup → Spotter voice** toggles spoken calls on browsers with speech support. The screen still shows calls with audio off.
+The speedometer reads mph. A five-speed V8 and the surrounding pack replace the Formula engine mix. Look for **Inside**, **Outside**, **Three wide** and **Clear** beside the draft indicator. On road circuits the spotter calls **Car left** or **Car right** for a car alongside. **Race setup → Spotter voice** toggles spoken calls on browsers with speech support. The screen still shows calls with audio off.
 
-Major incidents bring a nine-second full-course caution with an automatic 100 mph limit. Keep steering and watch for stopped cars. A three-second countdown precedes the restart. Local flags continue to mark remaining hazards. This simplified rule set has no physical pace car or enforced running order. For a stop, request service before the last lap and leave space to move onto the inside apron. If traffic blocks entry, the crew can defer the stop. Pit road has 33 stalls and a 55 mph speed limit.
+Major incidents bring a nine-second full-course caution with an automatic 100 mph limit. Keep steering and watch for stopped cars. A three-second countdown precedes the restart. Local flags continue to mark remaining hazards. This simplified rule set has no physical pace car or enforced running order. For a stop, request service before the last lap and leave space to move toward pit entry. If traffic blocks entry, the crew can defer the stop. Stock cars have a 55 mph pit speed limit. The ovals have 33 stalls. On road circuits, teammates share 17 stalls.
 
 ## Desktop controller
 
@@ -47,6 +58,8 @@ Open **Sound** on the grid or pause menu. On track, hold **SFX** for half a seco
 
 **Master** and mute apply to both series. This browser saves the other levels separately for Formula and Stock Cars. **Driver** emphasizes your car and tires. **Trackside** brings out passing and distant engines. **Night** softens loud effects, especially impacts. Adjust a channel to save a **Custom** mix. **Reset** restores the original channel levels for the current series and keeps your master and voice switches.
 
+Use **Track ambience** to adjust grandstands, trees, river water and harbor sounds. The engine reflections follow your position in the tunnel or under the bridge.
+
 Select **Preview** to hear a repeating 16-second sequence of shifts, tire squeal, contact, pit service and passing cars. Stock Cars also has a **Spotter voice** slider. On supported browsers, volume changes apply to the next call and mute cuts the current call. Opening Sound directly on track pauses a solo drive. In multiplayer or after retirement, the race continues and you can adjust the live sound.
 
 ## On foot
@@ -59,7 +72,7 @@ Face the intended direction and tap **Throw helmet** or press **H**. The button 
 
 ## Formula setup and strategy
 
-Select **Race setup** beside the circuit name. Choose Spa, Laguna Seca, Indy Oval or Nürburgring, 1/3/5/10 laps, grid size, starting compound and either DFE car 42 or a driver from the [2026 season-opening line-up](https://www.formula1.com/en/latest/article/who-are-the-2026-formula-1-drivers.3mVj9UTWK7Puz2QuScnzuz). Cars have original team-inspired colors and equal performance. Car 42 takes one regular seat. Pick a roster driver to race with all 11 team pairs on the full grid. Teammates share a pit box and queue if they arrive together.
+Select **Race setup** beside the circuit name. Choose a circuit, 1/3/5/10 laps, grid size, starting compound and either DFE car 42 or a driver from the [2026 season-opening line-up](https://www.formula1.com/en/latest/article/who-are-the-2026-formula-1-drivers.3mVj9UTWK7Puz2QuScnzuz). Cars have original team-inspired colors and equal performance. Car 42 takes one regular seat. Pick a roster driver to race with all 11 team pairs on the full grid. Teammates share a pit box and queue if they arrive together.
 
 **Driver styles** lists the 22 simulated personalities. These are gameplay choices. They vary how drivers approach a corner, defend, commit to a pass, conserve tires and choose a stop. The drivers take more risks late in a race. Before changing lanes they check for closing traffic, lateral movement and turn-in. They plan a path around stopped cars and anticipate where a runner is going. Each driver needs time to react, so stepping out in front of a car can still end your race.
 
@@ -77,7 +90,7 @@ Local yellow flags show the distance to an incident. The minimap highlights the 
 
 ## Multiplayer
 
-Choose **Multiplayer** to create a private room or join with a six-character code. A host sets track, laps, grid size and damage. The other 4, 10 or 20 Formula drivers or 31 stock car drivers are AI. Both drivers can choose their own tires and car in setup. The second seat defaults to another available driver if both request car 42, or the first driver's teammate for matching roster choices. The host starts when both seats are filled. Online menus release input while the race clock keeps running. A lost connection retires that driver. An active race supports no late joins or reconnections.
+Choose **Multiplayer** to create a private room or join with a six-character code. The host sets the series, track, laps, grid size and damage. The other 4, 10 or 20 Formula drivers or 31 stock car drivers are AI. Both drivers can choose their own tires and car in setup. The second seat defaults to another available driver if both request car 42, or the first driver's teammate for matching roster choices. The host starts when both seats are filled. Online menus release input while the race clock keeps running. A lost connection retires that driver. An active race supports no late joins or reconnections.
 
 The Render service runs one in-memory Node process on the same branch. It simulates each room independently at 90 Hz and publishes 22.5 updates per second. The browser requests compact changes between full snapshots. Structural breaks carry the time, impact pose and missing parts once in the compact stream. Each client reconstructs the trajectories at 90 Hz. A slow connection resumes with a fresh full snapshot. The server supports up to 88 cars across active rooms. Use Node 20 or newer. In `server/`, run `npm ci --omit=dev --ignore-scripts`, `npm test` and `npm start`. The default port is 10000 and the readiness endpoint is `/health`. For a local pair of clients, set the endpoint in `public/online.js` to your local server and use a localhost static preview. The public server can take time to wake after inactivity. An instance restart clears rooms.
 

@@ -66,15 +66,20 @@ const Rumble=(()=>{
   // Match the drawn striped band, including a tire just crossing the
   // white line. Neither oval has raised curbs on the apron.
   function kerb(c){
-    if(c.stock||typeof circuit!=='undefined'&&(circuit==='indy'||circuit==='talladega'))return false
+    if(typeof circuit!=='undefined'&&(circuit==='indy'||circuit==='talladega'))return false
     if(typeof Pit!=='undefined'&&typeof L==='number'&&c.t*Pit.side>0){
       const offset=c.s-L*Math.round(c.s/L)
       if(offset>=Pit.open&&offset<=Pit.exit)return false
     }
     const yaw=c.yaw||0,track=cos(yaw),axle=1.54*sin(yaw)
+    // Monaco only has narrow striped kerbs at the apex. Keep the
+    // drains and ordinary edge lines quiet.
+    const street=typeof circuit!=='undefined'&&circuit==='monaco'?at(c.s):null
+    if(street&&(street.wall>=9.25||Math.sign(c.t)*street.k<=.002))return false
+    const edge=street?street.halfWidth+.32:8.8,span=street?.55:.78
     for(const side of [-1,1]){
       const t=c.t+side*track
-      if(abs(abs(t+axle)-8.8)<.78||abs(abs(t-axle)-8.8)<.78)return true
+      if(abs(abs(t+axle)-edge)<span||abs(abs(t-axle)-edge)<span)return true
     }
     return false
   }

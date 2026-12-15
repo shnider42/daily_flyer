@@ -44,7 +44,7 @@ const Foot=(()=>{
     for(const b of cars){
       if(b.finished)continue
       const q=point(b.s,b.t),dx=p.x-q.x,dy=p.y-q.y
-      if(dx*dx+dy*dy>16)continue
+      if(dx*dx+dy*dy>16||abs(p.height-q.height)>3)continue
       const heading=q.a+b.yaw,x=cos(heading),y=sin(heading)
       const h=contactHull(b)
       if(abs(x*dx+y*dy-h.offset)>h.length+radius||abs(x*dy-y*dx)>h.width+radius)continue

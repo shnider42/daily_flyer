@@ -22,7 +22,7 @@ const Online=(()=>{
     if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
   }
   function description(o){
-    return Garage.label(o.track)+(o.track==='talladega'?' · Stock cars':'')+
+    return Garage.label(o.track)+(Roster.series(o.track,o.series)==='stock'?' · Stock cars':' · Formula')+
       ' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage'+
       '\n2 drivers + '+(Roster.size(o.gridSize)-2)+' AI'
   }
@@ -36,7 +36,7 @@ const Online=(()=>{
   }
   function waiting(packet){
     room=packet
-    const host=!room.slot,grid=Roster.grid(room.drivers,room.gridSize,room.track)
+    const host=!room.slot,grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series)
     const seat=slot=>{
       const car=grid[grid.length-1-slot]
       return '#'+car.number+'  '+car.name+'  ·  '+room.compounds[slot]
@@ -57,9 +57,9 @@ const Online=(()=>{
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
     const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,nord:true,foot:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
-      gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
+      series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     if(joining){
-      const other=opts.track==='talladega'?'spa':'talladega'
+      const other=packet.series==='stock'?'formula':'stock'
       packet.otherDriver=Garage.driverFor(other)
       packet.otherCompound=Garage.compoundFor(other)
     }
@@ -76,7 +76,10 @@ const Online=(()=>{
         const msg=JSON.parse(e.data)
         if(msg.type==='room'){
           clearTimeout(timeout)
-          if(!msg.gridSize||!msg.foot)return lobby('The race server is updating. Try again in a minute.')
+          // During a rolling deployment an older server would infer the
+          // driver's garage from the circuit, even for a guest's saved seat.
+          if(!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
+            return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
         else if(msg.type==='state')receive(msg)
@@ -182,7 +185,7 @@ const Online=(()=>{
     const dt=max(0,min(.12,(now-arrived)/1000))
     const before=clock
     clock=latest.clock;count=latest.count;startDuration=latest.startDuration
-    if(room.track==='talladega')caution=latest.caution??null
+    if(room.series==='stock')caution=latest.caution??null
     const elapsed=max(0,clock-before)
     // A distant pit stop or impact must not freeze prediction for everyone.
     const own=latest.cars[me.id]
@@ -190,7 +193,7 @@ const Online=(()=>{
     // Stock cars are moving under pace control before the race clock runs.
     // Use the decreasing formation timer to pace those render frames and
     // keep input locked until the authoritative green flag arrives.
-    const rolling=room.track==='talladega'&&(count>0||previous?.count>0)
+    const rolling=room.series==='stock'&&(count>0||previous?.count>0)
     const span=previous?max(.001,rolling?previous.count-count:latest.clock-previous.clock):0
     if(rolling&&count>0)count=max(.001,count-dt)
     const ahead=!final&&span>.01?min(1,dt/span,.05/span):0
@@ -292,8 +295,7 @@ const Online=(()=>{
     }
     $('copy').onclick=async()=>{
       if(!room)return
-      const series=room.track==='talladega'?'stock':'formula'
-      const link=location.origin+location.pathname+'?series='+series+'#room='+room.code
+      const link=location.origin+location.pathname+'?series='+room.series+'&track='+room.track+'#room='+room.code
       try{await navigator.clipboard.writeText(link);textAt('copy','Copied')}
       catch{status('Share room code '+room.code+' or this link: '+link)}
     }

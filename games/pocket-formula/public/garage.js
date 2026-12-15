@@ -1,15 +1,25 @@
 'use strict'
 const Garage=(()=>{
   let formula,stock,race,change,voice,openSheet='',lastPit=null
-  const label=name=>name==='talladega'?'Talladega':name==='nord'?'Nürburgring':name==='indy'?'Indianapolis Oval':name==='laguna'?'Laguna Seca':'Spa-Francorchamps'
+  const venues={
+    spa:['Spa-Francorchamps','Belgian GP','Ardennes forest','Climb through Eau Rouge and over the crest at Raidillon.'],
+    laguna:['Laguna Seca','California','Monterey hills','Brake before the blind drop into the Corkscrew.'],
+    indy:['Indianapolis Oval','Indianapolis','The Brickyard','Four banked turns linked by two long straights and two short chutes.'],
+    nord:['Nürburgring','Nordschleife','Eifel forest','A full lap through the forest, from Hatzenbach to the long Döttinger Höhe straight.'],
+    talladega:['Talladega','Superspeedway','Alabama','Carry speed through the banking and draft down the backstretch.'],
+    suzuka:['Suzuka','Japanese GP','Mie, Japan','Find a rhythm through the Esses, duck under the bridge and climb back over it toward 130R.'],
+    imola:['Imola','Emilia-Romagna','Emilia-Romagna, Italy','Clip the tricolour kerbs at Tamburello and brake early for the descent to Rivazza.'],
+    monaco:['Monaco','Monaco GP','Monte Carlo','Watch the walls at the hairpin and brake for the harbour chicane as you leave the tunnel.']
+  }
+  const label=name=>(venues[name]||venues.spa)[0]
   const isStock=()=>race===stock
   const entry=()=>isStock()?Roster.stockEntries[race.driver]||Roster.stockHome:Roster.entries[race.driver]||Roster.home
-  const setupFor=track=>track==='talladega'?stock:formula
-  const driverFor=track=>setupFor(track).driver
-  const compoundFor=track=>setupFor(track).tire
+  const setupFor=series=>series==='stock'||series==='talladega'?stock:formula
+  const driverFor=series=>setupFor(series).driver
+  const compoundFor=series=>setupFor(series).tire
   function options(){
     const {laps,track,gridSize,tire,driver}=race
-    return {laps,track,level,gridSize,compounds:[tire],drivers:[driver]}
+    return {series:isStock()?'stock':'formula',laps,track,level,gridSize,compounds:[tire],drivers:[driver]}
   }
   function modal(id=''){
     if(openSheet==='soundMix'&&id!==openSheet)Mixer.leave()
@@ -21,20 +31,19 @@ const Garage=(()=>{
     clearInput()
   }
   function refresh(){
-    const grid=state==='grid',oval=circuit==='talladega'
-    $('gameRoot').classList.toggle('stock',oval)
+    const grid=state==='grid',v8=!!me.stock
+    $('gameRoot').classList.toggle('stock',v8)
     $('series').hidden=!grid
     $('onlineBtn').hidden=!grid
     $('venue').disabled=!grid
     $('editRace').hidden=!grid
     $('trackName').textContent=label(circuit)
-    $('venue').classList.toggle('laguna',oval||circuit==='laguna'||circuit==='indy')
-    $('venue').classList.toggle('nord',circuit==='nord')
-    $('eventName').textContent=oval?'DFE  /  Superspeedway':circuit==='nord'?'DFE  /  Nordschleife':circuit==='indy'?'DFE  /  Indianapolis':circuit==='laguna'?'DFE  /  California':'DFE  /  Belgian GP'
+    $('venue').setAttribute('data-course',circuit)
+    $('eventName').textContent='DFE  /  '+venues[circuit][1]
     if(grid){
       const {laps,gridSize,tire}=race,car=entry()
-      buttons('series',oval?'stock':'formula','series')
-      $('title').innerHTML=oval?'POCKET<br><em>STOCK</em>':'POCKET<br><em>FORMULA</em>'
+      buttons('series',v8?'stock':'formula','series')
+      $('title').innerHTML=v8?'POCKET<br><em>STOCK</em>':'POCKET<br><em>FORMULA</em>'
       $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+gridSize+' CARS / '+tire.toUpperCase()+' / #'+car.number+' '+car.team.toUpperCase()
     }
   }
@@ -43,22 +52,28 @@ const Garage=(()=>{
   }
   function sync(){
     const {track,laps,gridSize,tire,driver}=race
-    const oval=isStock()
-    $('gridTitle').textContent=oval?'33 cars · Rolling start':'Grid size'
-    $('gridSizes').hidden=oval
-    $('spotterVoice').hidden=!oval
-    $('rosterName').textContent=oval?'Stock car roster':'2026 starting roster'
+    $('circuitName').textContent=label(track)
+    $('region').textContent=venues[track][2]
+    $('courseNotes').textContent=venues[track][3]
+    $('meeting').textContent=(isStock()?'Stock cars':'Formula')+'  /  Race setup'
+    if(typeof Paddock!=='undefined')Paddock.show(track)
+    const v8=isStock()
+    $('gridTitle').textContent=v8?'33 cars · Rolling start':'Grid size'
+    $('gridSizes').hidden=v8
+    $('spotterVoice').hidden=!v8
+    $('rosterName').textContent=v8?'Stock car roster':'2026 starting roster'
     buttons('trackChoice',track,'track');buttons('lengths',laps,'laps');buttons('gridSizes',gridSize,'grid');buttons('tires',tire,'rubber')
     $('driver').value=driver===null?'':String(driver)
     $('driver').style.borderLeft='5px solid '+entry().color
     $('tireNote').textContent=Strategy.compounds[tire].description+' depending on driving style.'
-    const distance=oval?(laps*L/1609.344).toFixed(2)+' mi':(track==='nord'?'Nordschleife · ':'')+(laps*L/1000).toFixed(3)+' km'
+    const distance=v8?(laps*L/1609.344).toFixed(2)+' mi':(track==='nord'?'Nordschleife · ':'')+(laps*L/1000).toFixed(3)+' km'
     $('raceNote').textContent=distance+'  ·  '+(laps===1?'Sprint, no pit stops':'Pit calls available before the last lap')
   }
   function update(){
     const {track,laps,tire}=race
     store('track',track)
-    store('formulaTrack',formula.track)
+    store('series',isStock()?'stock':'formula')
+    store(isStock()?'stockTrack':'formulaTrack',track)
     if(!isStock())store('grid',String(race.gridSize))
     const key=isStock()?'stock.':''
     store(key+'laps',String(laps));store(key+'compound',tire)
@@ -72,20 +87,20 @@ const Garage=(()=>{
     const list=isStock()?Roster.stockEntries:Roster.entries
     list.forEach((c,i)=>select.add(new Option(c.team+'  ·  #'+c.number+' '+c.name,i)))
   }
-  function choose(track){
-    if(state!=='grid'||track===race.track)return
-    const next=setupFor(track)
+  function choose(track,next=race){
+    if(state!=='grid'||!Object.hasOwn(venues,track)||(track===race.track&&race===next))return
     if(next!==race){
       race=next
       fillSeats()
-      // A shared series link selects the starting tab. Once the user changes
-      // series, refreshing the tab should respect the new choice.
-      if(location.search){
-        const url=new URL(location.href)
-        if(url.searchParams.has('series')){
-          url.searchParams.delete('series')
-          history.replaceState(null,'',url.pathname+url.search+url.hash)
-        }
+    }
+    // An explicit link chooses an initial event. After an edit, refreshing
+    // should preserve the local selection and any multiplayer room hash.
+    if(location.search){
+      const url=new URL(location.href)
+      if(url.searchParams.has('series')||url.searchParams.has('track')){
+        url.searchParams.delete('series')
+        url.searchParams.delete('track')
+        history.replaceState(null,'',url.pathname+url.search+url.hash)
       }
     }
     race.track=track
@@ -118,9 +133,8 @@ const Garage=(()=>{
     const order=Online.active?Online.order:me.order
     change=order?.box||me.compound
     $('repairs').checked=order?.repair??true
-    $('pitInfo').textContent=me.stock?
-      'Auto entry on the inside. The pit limiter holds 55 mph until exit. Mechanical faults stay with the car.':
-      'Auto entry on the main straight. The 80 km/h limiter takes over until pit exit. Mechanical faults stay with the car.'
+    $('pitInfo').textContent='Auto entry on the '+(Pit.side<0?'left':'right')+'. The limiter holds '+
+      (me.stock?'55 mph':'80 km/h')+' until pit exit. Leave a gap or the crew may defer your stop. Mechanical faults stay with the car.'
     $('pitTitle').textContent='Lap '+lapOf(me)+' / '+raceLaps+'  ·  '+(Online.active?'Race continues':'Pit strategy')
     $('requestStop').textContent=me.s>0&&wrap(me.s)>L+Pit.open?'Box next lap':'Box this lap'
     estimate();modal('pitPlan')
@@ -132,32 +146,35 @@ const Garage=(()=>{
     }
     closePit()
   }
-  function savedSetup(oval){
-    const key=oval?'stock.':''
-    const laps=Number(pref(key+'laps',oval?'3':'1'))
+  function savedSetup(v8){
+    const key=v8?'stock.':''
+    const laps=Number(pref(key+'laps',v8?'3':'1'))
     const tire=pref(key+'compound','medium')
     const number=pref(key+'driverNumber','')
-    const id=oval?Roster.stockEntries.findIndex(c=>c.number===number):Roster.saved(number,pref('driver','dfe'))
-    const track=pref('formulaTrack',pref('track','spa'))
+    const id=v8?Roster.stockEntries.findIndex(c=>c.number===number):Roster.saved(number,pref('driver','dfe'))
+    const lastTrack=pref('track','spa')
+    const track=v8?pref('stockTrack','talladega'):pref('formulaTrack',lastTrack==='talladega'?'spa':lastTrack)
     const size=Number(pref('grid','22'))
     return {
-      track:oval?'talladega':['laguna','indy','nord'].includes(track)?track:'spa',
+      track:Object.hasOwn(venues,track)?track:v8?'talladega':'spa',
       laps:[1,3,5,10].includes(laps)?laps:1,
       tire:Object.hasOwn(Strategy.compounds,tire)?tire:'medium',
-      gridSize:oval?33:size===33?22:Roster.size(size),
+      gridSize:v8?33:size===33?22:Roster.size(size),
       driver:id===-1?null:id
     }
   }
   function init(){
     formula=savedSetup(false);stock=savedSetup(true)
-    const series=new URLSearchParams(location.search).get('series')
-    race=series==='stock'||series!=='formula'&&pref('track','')==='talladega'?stock:formula
+    const params=new URLSearchParams(location.search),track=params.get('track'),series=params.get('series')
+    const legacy=pref('track','')==='talladega'?'stock':'formula'
+    race=setupFor(series==='stock'||series==='formula'?series:pref('series',legacy))
+    if(Object.hasOwn(venues,track))race.track=track
     voice=pref('spotterVoice','on')!=='off'
     syncVoice()
     $('spotterVoice').onclick=()=>setVoice(!voice)
     fillSeats()
     $('driver').onchange=e=>{race.driver=e.target.value===''?null:Number(e.target.value);update()}
-    for(const b of document.querySelectorAll('[data-series]'))b.onclick=()=>choose(b.dataset.series==='stock'?'talladega':formula.track)
+    for(const b of document.querySelectorAll('[data-series]'))b.onclick=()=>choose(race.track,setupFor(b.dataset.series))
     for(const b of document.querySelectorAll('[data-track]'))b.onclick=()=>choose(b.dataset.track)
     for(const b of document.querySelectorAll('[data-laps]'))b.onclick=()=>{race.laps=Number(b.dataset.laps);update()}
     for(const b of document.querySelectorAll('[data-grid]'))b.onclick=()=>{if(!isStock()){race.gridSize=Roster.size(Number(b.dataset.grid));update()}}

@@ -342,3 +342,15 @@ test('guardrails, stationary cars and missing nose sections still constrain a fa
     assert.ok(w.s-s<16,'slides off instead of riding the front wing')
   }
 })
+
+test('drivers on foot only collide with cars on their own level of the Suzuka crossing',()=>{
+  setTrack('suzuka')
+  for(const [s,other] of [[2580,4790],[4790,2580]]){
+    const same=car(s,0),crossing=car(other,0)
+    crossing.v=53
+    assert.equal(Foot.contact(s,0,[crossing]),null)
+    assert.equal(Foot.contact(s,0,[same,crossing]),'blocked')
+    same.v=23
+    assert.equal(Foot.contact(s,0,[crossing,same]).c,same)
+  }
+})

@@ -2,7 +2,8 @@
 // Cache the circuit on a plane. The camera only moves the plane's transform
 // between sections. All distances below use the physics path in metres.
 const Terrain=(()=>{
-  const canvas=document.getElementById('track'),g=canvas.getContext('2d',{alpha:false})
+  const canvas=document.getElementById('track')
+  let g=canvas.getContext('2d',{alpha:false})
   const size=2048
   let ppm,span
   canvas.width=canvas.height=size
@@ -153,19 +154,20 @@ const Terrain=(()=>{
   function pitLane(lo,hi){
     const {entry,open,limit,release,exit,path,outer,lane,side}=Pit
     const yellow='#ffdc48',white='#f3f4de'
-    const speedway=course==='talladega'
+    const speedway=course==='talladega',numbered=grid[0]?.stock&&(speedway||course==='indy')
     // Lay continuous asphalt over the curb and wall in the two openings.
     // The wall on the inside of the access road is rebuilt only between
     // the limiter lines. Traffic in either direction sees the same gap.
+    const pitEdge=i=>course==='monaco'?gpWidth(i)-.18:side<0?7.54:7.81
     g.beginPath()
     for(let i=open;i<=exit;i+=2){
-      const p=point(i,side<0?-7.54:7.81);g.lineTo(p.x,p.y)
+      const p=point(i,side*pitEdge(i));g.lineTo(p.x,p.y)
     }
     for(let i=exit;i>=open;i-=2){
       const p=point(i,outer(i));g.lineTo(p.x,p.y)
     }
     g.closePath();g.fillStyle=speedway?'#646970':'#505961';g.fill()
-    if(!speedway)trace(open,exit,side<0?-7.62:7.95,.22,white)
+    if(!speedway)trace(open,exit,i=>side*(pitEdge(i)+.14),.22,white)
     trace(open,exit,outer,.86,'#23313b')
     trace(open,exit,i=>outer(i)-side*.16,.33,'#dae3e5')
     trace(limit,release,side*21.2,5.65,'#899096')
@@ -195,7 +197,7 @@ const Terrain=(()=>{
       arrow(i+5,side*6.32,side*.28,yellow)
     }
     local(limit-11,path(limit-11))
-    dot(0,0,2.45,'#de342f');dot(0,0,1.97,'#fffdf7');lettering(speedway?'55':'80',0,0,2.13,'#101923')
+    dot(0,0,2.45,'#de342f');dot(0,0,1.97,'#fffdf7');lettering(Pit.cap>24?'55':'80',0,0,2.13,'#101923')
     g.restore()
     for(const i of [limit,release]){
       local(i,side*13.1);g.scale(1,side);box(-.18,0,.36,10.5,white)
@@ -205,7 +207,7 @@ const Terrain=(()=>{
     }
     const {spacing,bays}=Pit.layout(grid)
     bays.forEach((bay,i)=>{
-      if(bay.stop>=lo-12&&bay.stop<=hi+12)garage(bay,spacing,speedway?grid[bay.id].number:i+1)
+      if(bay.stop>=lo-12&&bay.stop<=hi+12)garage(bay,spacing,numbered?grid[bay.id].number:i+1)
     })
   }
   // Campers and fans gather behind the rail in the open spectator areas.
@@ -308,6 +310,630 @@ const Terrain=(()=>{
       }
     }
   }
+  function gravelTrap(lo,hi,side){
+    // A bed tapers to the same barrier the simulation uses.
+    for(const [a,b,bank] of gravelBeds){
+      if(bank!==side||(wrap(a-lo)>hi-lo&&wrap(lo-a)>b-a))continue
+      g.beginPath()
+      for(let i=a;i<=b;i+=2){let p=point(i,side*9.5);g.lineTo(p.x,p.y)}
+      for(let i=b;i>=a;i-=2){let p=point(i,side*(barrier(i,side)-.4));g.lineTo(p.x,p.y)}
+      g.closePath();g.fillStyle=dry?'#e0c395':'#c8a77a';g.fill()
+      seed=a
+      for(let i=a;i<b;i++){
+        local(i)
+        for(let j=0;j<17;j++)box(rnd(),side*(9.6+rnd()*(2.4+depth(i,side))),.18+rnd()*.36,.15,rnd()<.5?'#96775199':'#f5deac99')
+        g.restore()
+      }
+    }
+  }
+  // Small reusable brushes are painted at the sharpest terrain resolution.
+  // The brushes, positions and palette choices depend on fixed lap metres,
+  // so reversing through the same corner never moves trees, boats or fans.
+  const brushes=new Map()
+  function stamp(key,w,h,draw,x=0,y=0){
+    let brush=brushes.get(key)
+    if(!brush){
+      const trackPen=g,state=seed
+      brush=document.createElement('canvas')
+      brush.width=Math.ceil(w*6);brush.height=Math.ceil(h*6)
+      try{
+        g=brush.getContext('2d')
+        g.setTransform(6,0,0,6,w*3,h*3)
+        seed=53
+        for(const ch of key)seed=seed*31+ch.charCodeAt(0)|0
+        draw()
+        brushes.set(key,brush)
+      }finally{
+        g=trackPen;seed=state
+      }
+    }
+    g.drawImage(brush,x-w/2,y-h/2,w,h)
+  }
+  function poly(ink,...xy){
+    g.beginPath()
+    for(let i=0;i<xy.length;i+=2)g.lineTo(xy[i],xy[i+1])
+    g.closePath();g.fillStyle=ink;g.fill()
+  }
+  function garden(x,y,kind){
+    const palm=kind==='palm',cypress=kind==='cypress',sakura=kind==='sakura'
+    stamp(kind+Math.floor(rnd()*3),12,12,()=>{
+      dot(1.55,1.3,cypress?1.85:3.9,'#1023214d')
+      if(palm){
+        for(let i=0;i<15;i++){
+          g.rotate(2.39)
+          const r=2+rnd()*2.7
+          poly(i<7?'#164b44':'#34754c',0,0,r*.68,-.63,r,.24,r*.57,.35)
+          poly(i<7?'#498850':'#8aad51',0,0,r*.66,-.47,r,.24)
+        }
+        dot(0,0,.38,'#d9d25b')
+        return
+      }
+      if(cypress){
+        poly('#182f2985',-.3,1.4,4.9,2.66,.66,-1.5)
+        dot(0,0,1.86,'#173731');dot(-.28,-.1,1.49,'#295532')
+        dot(-.55,-.44,1.16,'#3b713c');dot(-.87,-1,.46,'#7b9b49')
+        return
+      }
+      const tones=sakura?['#744953','#b66b86','#df8ca5','#ffaec3','#ffcbcf','#ffe6d9']:
+        kind==='olive'?['#364830','#58683b','#718441','#829547','#9ba952','#adb95b']:
+          ['#163d34','#20533b','#32673f','#477d44','#639246','#87aa50']
+      dot(0,0,3.53,tones[0])
+      for(let i=0;i<30;i++){
+        const a=i*2.4,r=(3.5-.095*i)*(.8+rnd()*.27),u=r*cos(a)-.7,v=r*sin(a)-.65
+        const tone=1+Math.floor(i/10)
+        dot(u,v,1.11+rnd()*.51,tones[tone])
+        dot(u-.3,v-.42,.76+rnd()*.4,tones[tone+1])
+        dot(u-.64,v-.66,.42,tones[tone+2])
+      }
+    },x,y)
+  }
+  function terrace(i){
+    const italy=course==='imola'
+    const shirts=italy?['#da2928','#af1d18','#fd4538','#ffb348','#f6f4d8','#1b3850','#d6201d']:
+      ['#efefec','#be3035','#f5eeee','#285380','#fac049','#212f45','#f0f7f6']
+    stamp(course+'seats'+(i/6%6),6.35,15,()=>{
+      box(-3.2,-7.5,6.4,15,'#263747')
+      for(let y=-6.3;y<6;y+=.98){
+        box(-3.2,y-.46,6.4,.21,'#82919a')
+        for(let x=-2.76;x<3;x+=.78){
+          const v=y+rnd()*.25
+          dot(x,v,.405,shirts[Math.floor(rnd()*7)])
+          dot(x-.075,v-.13,.203,'#efc193')
+          if(rnd()<.22)box(x-.29,v-.1,.56,.24,rnd()>.45?'#faf3de':'#bb2224')
+        }
+      }
+      box(-3.2,6.5,6.4,.98,'#bdc6cc')
+      box(-3.2,-7.5,6.4,.45,italy?'#d6232a':'#eee9dd')
+    },0,7.5)
+    if(i%72===0){
+      for(let j=0;j<14;j++)box(-1,j+.28,2,.81,'#acb6ba')
+    }else if(i%36===12){
+      box(-2.4,.33,5.15,3.47,'#12263388')
+      box(-2.65,0,5.15,3.47,'#f9f6e7')
+      if(italy){
+        box(-2.65,0,1.7,3.47,'#158559')
+        box(.8,0,1.7,3.47,'#e62c34')
+      }else if(course==='monaco')box(-2.65,0,5.15,1.74,'#d61f39')
+      else dot(0,1.72,1.18,'#ce1738')
+    }
+  }
+  // A clay tile roof, pale courtyard and rows of shutters in the trees
+  // above the Santerno. The Suzuka version has blue slate and broad eaves.
+  function villa(x,y,japan){
+    stamp('villa'+japan,24,19,()=>{
+      const roof=japan?['#263945','#446274','#56758a','#799099']:['#8e432e','#ae553c','#ce6d46','#ec8e55']
+      box(-8,-5.6,19,14.4,'#1c26245e');box(-9.6,-7.2,18.7,14.6,japan?'#b1aa95':'#edd3ae')
+      for(let j=0;j<6;j++){
+        box(-8.7+j*2.98,-7.19,1.34,.9,'#254444')
+        box(-8.7+j*2.98,6.52,1.34,.9,'#254444')
+      }
+      box(-10,-6.43,19.4,13.1,roof[0])
+      box(-10,-6.33,19.4,6.24,roof[2])
+      poly(roof[3],-10,-6.33,-5,-.16,-10,6.56)
+      poly(roof[1],9.4,-6.33,4.4,-.16,9.4,6.56)
+      for(let j=-9.6;j<9.4;j+=.62)box(j,-6.35,.14,12.75,'#fff1d729')
+      box(-5.42,-.26,10.38,.43,roof[3])
+      for(const a of [-6,3.7]){
+        box(a,-3.6,1.7,2.1,'#3b27259c')
+        box(a-.4,-4.14,1.42,1.65,'#f6e4c8')
+        box(a-.17,-3.93,.98,1,'#383831')
+      }
+    },x,y)
+  }
+  // The river is an underlay. Tree canopies and grandstands break up the
+  // view of the far bank, with occasional gaps at the Tamburello chicane.
+  function santerno(lo,hi){
+    const a=max(lo,255),b=min(hi,1435)
+    if(a>b)return
+    const river=i=>max(barrier(i,1)+31,50+sin(i*.016)*5+sin(i*.009)*5)
+    trace(a,b,river,28,'#938765')
+    trace(a,b,river,24,'#cabb94')
+    trace(a,b,river,20,'#548683')
+    trace(a,b,i=>river(i)+1.7,11,'#417478')
+    repeats(a,b,i=>{
+      local(i,river(i))
+      for(let j=0;j<5;j++)box(rnd()*6-3,rnd()*18-9,.9+rnd()*2,.2,'#e3f9e483')
+      g.restore()
+    })
+  }
+  function parkland(lo,hi){
+    const japan=course==='suzuka'
+    if(!japan)santerno(lo,hi)
+    for(const side of [-1,1]){
+      // Broad rows of tea and alternating banks of closely cut grass.
+      if(japan){
+        for(let j=0;j<4;j++)trace(lo,hi,side*(33+j*12),5.4,j%2?'#769749':'#83a24e',4)
+      }
+      repeats(lo,hi,i=>{
+        const s=wrap(i+L/2)-L/2,edge=barrier(i,side)
+        const garage=side===Pit.side&&s>=Pit.open-10&&s<=Pit.exit+10
+        const main=side!==Pit.side&&s>-252&&s<184
+        const fans=main||(japan?
+          side<0&&(i>450&&i<1090||i>1240&&i<1450||i>2680&&i<2980||i>5120&&i<L-252):
+          side>0&&(i>636&&i<902||i>3950&&i<4450)||side<0&&(i>1670&&i<1900||i>2820&&i<3130))
+        const river=!japan&&side>0&&i>262&&i<1428
+        const bend=side*at(i).k
+        seed=i*9719+side*737
+        local(i,side*(edge+1.9));g.scale(1,side)
+        if(fans){
+          // A bank on the outside of a bend covers a longer arc than
+          // its six corresponding metres at the centre of the road.
+          g.save();g.scale(max(.94,1-bend*(edge+12)),1);terrace(i);g.restore()
+        }
+        const close=garage?32:fans?19:6
+        const orchard=japan&&(i>2800&&i<4460||i>1180&&i<1670)
+        if(orchard&&!fans&&bend<.007){
+          for(let j=0;j<6;j++){
+            box(-4,15+j*5.1,8.1,4.2,'#294b35')
+            box(-4,15+j*5.1,8.1,2.95,'#487537')
+            box(-4,15+j*5.1,8.1,.83,'#72a342')
+          }
+        }else if(!river&&bend<.012&&i%12===0){
+          for(let j=0;j<4;j++)garden(rnd()*9-4,close+10+j*6+rnd()*4,!japan&&j%2?'olive':'oak')
+        }
+        if(!river&&i%210===0&&bend<.01)villa(0,close+10,japan)
+        if(!garage&&!fans){
+          const blossom=japan&&((i%438)<112||s< -246&&s> -450||s>154&&s<560)
+          if(!japan&&(i%72<34||s> -400&&s<415)){
+            garden(-1.8,4,'cypress');garden(1.3,4,'cypress')
+          }else if(blossom||rnd()>.27)garden(0,close+rnd()*3,blossom?'sakura':japan?'oak':'olive')
+        }else if(!river)garden(0,close+rnd()*4,japan?'sakura':'oak')
+        g.restore()
+      })
+    }
+    // Break the bleachers around the wheel and the timing tower. These
+    // are their permanent paved footprints, even in the overhead view.
+    const pad=japan?-148:-87
+    if(pad<lo-14||pad>hi+14)return
+    local(pad,japan?-21:17.8)
+    g.scale(1,japan?-1:1)
+    const w=japan?11.4:7.8,y=japan?-7.45:-4.35
+    box(-w,y,w*2,15.8,'#314451')
+    box(-w+.45,y+.4,w*2-.9,14.94,'#c6c4b9')
+    for(let i=1;i<8;i++)box(-w+.45,y+1.91*i,w*2-.9,.16,'#a0a19d')
+    for(let i=2;i<w*2;i+=2)box(-w+i,y+.45,.16,14.86,'#a0a19d')
+    if(japan){
+      dot(0,0,6.51,'#777e85');dot(0,0,5.94,'#fff6e6');dot(0,0,3.8,'#cc213a')
+      for(const x of [-8.4,8.4])for(const t of [-4,4])parasol(x,t,'#ce2030')
+    }else{
+      box(-5.7,-2.92,12.3,7.4,'#273242')
+      box(-5.7,-2.92,11.4,5.78,'#c1362a')
+      for(let j=0;j<4;j++)box(-3.1,3.1+j*.48,6.2,.3,'#f6e6c9')
+      for(const x of [-5,5])garden(x,8,'cypress')
+    }
+    g.restore()
+  }
+  function parasol(x,y,c){
+    dot(x+.35,y+.44,1.43,'#40342f66')
+    dot(x,y,1.38,'#fcf0d8')
+    for(let j=0;j<8;j+=2){
+      const a=j*PI/4,b=a+PI/4
+      poly(c,x,y,x+1.41*cos(a),y+1.41*sin(a),x+1.41*cos(b),y+1.41*sin(b))
+    }
+    dot(x,y,.18,'#ffdb9d')
+  }
+  function hotel(x,y,n){
+    stamp('hotel'+n,19,24,()=>{
+      const wall=['#e1ad83','#ebd7af','#dfa899','#e8bf94','#d8bcad'][n]
+      const trim=['#177781','#b74033','#25526d','#8c3436','#257367'][n]
+      box(-8,-8,17,19.6,'#2527366e')
+      box(-9,-8.6,18,18.2,wall)
+      // Deep shaded galleries and alternating sun blinds face the street.
+      for(let j=0;j<5;j++){
+        const u=j*3.5-8.2
+        box(u,-8.5,2.62,2.6,'#3b4349')
+        box(u+.28,-8.33,1.8,1.9,'#256078')
+        box(u+.44,-7.84,1.8,.34,'#b7e2dc')
+        box(u,-8.7,2.62,.84,trim)
+        box(u,-8.7,1.05,.84,'#fff7df')
+      }
+      box(-9,-9,18,.39,'#fff8da');box(-9,-6,18,.75,'#f3dfbe')
+      box(-8.2,-5.25,16.4,14.2,'#897971')
+      box(-7.9,-4.9,15.8,13.45,'#d8c6aa')
+      if(n===2){
+        // Bronze parapet, pitched glass skylight over an indoor atrium.
+        box(-7.1,-4.3,14.2,12.2,'#b08e66')
+        box(-6.9,-4.1,13.8,11.8,'#284c5f')
+        poly('#407785',-6.9,-4.1,6.9,-4.1,5,1.8,-5,1.8)
+        for(let j=0;j<=7;j++)box(-6.9+j*1.95,-4.1,.24,11.8,'#9abdc5')
+        for(let j=0;j<5;j++)box(-6.9,-4.1+2.86*j,13.8,.24,'#bfd0d5')
+        box(-7.1,1.4,14.2,.52,'#fff0cb')
+      }else if(n===3){
+        // Garden terrace with chessboard tiles and terracotta planters.
+        for(let j=0;j<7;j++)for(let k=0;k<6;k++)
+          if((j+k)%2)box(-7.7+j*2.2,-4.8+k*2.2,2.2,2.2,'#f4e9d5')
+        for(let j=0;j<4;j++){
+          const u=-5.8+j*3.83
+          box(u-1.3,5.2,2.7,2.6,'#ad633c')
+          dot(u,6.2,1.3,'#40643d');dot(u-.2,5.7,.86,'#7b9b59')
+        }
+        for(let j=0;j<3;j++)parasol(j*5.2-5.2,-2,'#bc4343')
+        box(-5.2,1.3,10.4,1.7,'#604a3a');box(-5.4,1,10.4,1.7,'#f4e9d5')
+      }else if(n===1){
+        box(-6,-3,12,8,'#f1f0de')
+        box(-5.45,-2.46,10.9,6.92,'#2098ac')
+        box(-5.45,-2.46,10.56,6.45,'#5fd8df')
+        for(let j=0;j<8;j++)box(rnd()*9-4,rnd()*6-2,.62,.11,'#c6ffff')
+        for(let j=0;j<3;j++)parasol(j*5.1-5,6.45,trim)
+      }else{
+        box(-7.8,-4.8,15.6,8,n?'#a95e4c':'#c06f53')
+        for(let j=0;j<28;j++)box(-7.6+j*.55,-4.8,.19,7.8,'#ed9670')
+        poly('#ba5c43',-7.8,3.2,-4,-.8,4,-.8,7.8,3.2)
+        box(-4,-1,8,.42,'#f9b480')
+        for(let j=0;j<4;j++){
+          box(-7+3.9*j,4,2.9,3.2,'#635b55')
+          box(-7.28+3.9*j,3.85,2.7,2.95,'#f4e2be')
+          dot(-5.97+3.9*j,5.27,.93,'#9a9d91')
+        }
+      }
+      for(let j=0;j<4;j++)box(-7+4*j,-10.5,2,1.3,'#7c635754')
+    },x,y)
+  }
+  // Port Hercule. Each yacht is backed up to the quay. Reflected hulls,
+  // teak swim platforms, raised cabins and tinted windows read at speed.
+  function yacht(x,y,n){
+    stamp('yacht'+n,12,32,()=>{
+      const pane=n===0?'#13354b':n===1?'#184563':'#1e5266'
+      const paint=n===0?'#eae4d3':n===2?'#c8d8d8':'#f3f7ef'
+      poly('#123d5c76',-3,-13,5,-13,5,5,3.7,11,1.2,16,-1.7,11,-3,5)
+      box(-2.86,-14.3,5.72,2.3,'#eec187')
+      const hull=n===2?3.34:3.85
+      poly(n===2?pane:'#c8e6df',-4,-13,4,-13,4,5,3,10,0,15,-3,10,-4,5)
+      poly(paint,-hull,-13,hull,-13,hull,5,2.78,10,0,14.4,-2.78,10,-hull,5)
+      box(-3.1,-12.8,6.2,6,'#d19f69')
+      for(let i=0;i<9;i++)box(-3+i*.73,-12.8,.12,6,'#f6d1a0')
+      for(const d of [-1,1]){
+        box(d*3.68-.15,-10,.35,16,pane)
+        box(d*2.9-.45,-11,.9,2.8,paint)
+        box(d*1.6-.87,-12,1.74,1,paint)
+        for(let j=0;j<5;j++)box(d*3.67-.18,-9+j*2.6,.38,.6,paint)
+      }
+      box(-2.74,-9,6,15,'#20435c')
+      box(-3.18,-9.35,6.07,14.1,paint)
+      box(-2.93,-9.05,5.53,3.09,n===1?'#51d3e1':'#e6c094')
+      poly(pane,-2.91,-5.6,2.7,-5.6,2.7,3,2.1,6,0,7,-2.4,6,-2.91,3)
+      box(-2.37,-5,4.55,8.71,'#fffdf2')
+      box(-2.37,3.39,4.55,.56,'#94acb2')
+      for(const d of [-1,1]){
+        dot(d*1.36+.1,-2,.68,'#697f8b');dot(d*1.36,-2.2,.56,paint)
+        box(d*1.1-.61,8.24,1.22,2.4,'#dbab73')
+      }
+      box(-.53,-3.71,1.06,5.85,'#9cb4ba')
+      box(-2.1,-.45,4.2,.55,'#acbfc1')
+      dot(0,0,.47,'#f8f5df')
+    },x,y)
+  }
+  function port(lo,hi){
+    const a=max(lo,1820-L),b=min(hi,3000-L)
+    if(b<a)return
+    for(const [t,width,color] of [[-86,146,'#126081'],[-46,66,'#117c98'],[-25,25,'#169aab'],[-16,7,'#38b8c3']]){
+      trace(a,b,t,width,color)
+    }
+    trace(a,b,-10.5,5.35,'#cdbda7')
+    trace(a,b,-12.88,.73,'#866957')
+    repeats(a,b,i=>{
+      seed=i*7327
+      local(i,-13.1);g.scale(1,-1)
+      for(let j=0;j<28;j++){
+        box(rnd()*7-3,rnd()*74,.5+rnd()*2.8,.12+rnd()*.23,j%4?'#b2ffff55':'#0a537e40')
+      }
+      if(i%12===0&&(i<2110||i>2260&&i<2570||i>2840&&i<2940)){
+        g.rotate((rnd()-.5)*.24)
+        const k=.57+rnd()*.51
+        g.scale(k,k)
+        yacht(0,15.7,Math.floor(rnd()*3))
+        box(-.38,-1,.76,2.6,'#f5eee4')
+      }
+      g.restore()
+    })
+    // The sea-blue Olympic basin nestles between the two chicanes.
+    const pool=2705
+    if(a<=pool-L+54&&b>=pool-L-54){
+      local(pool,-32)
+      box(-31,-16,62,36,'#d8c8a7')
+      box(-26,-12.5,52,25,'#f6f2de')
+      box(-25,-11.4,50,22.8,'#2ecad7')
+      for(let j=0;j<8;j++){
+        box(-24,-10+j*2.86,48,.43,'#0693b9')
+        for(const end of [-23,23])box(end,-10.65+j*2.86,.38,1.65,'#087197')
+      }
+      for(let j=0;j<10;j++)parasol(-26+5.7*j,14,'#d44040')
+      g.restore()
+    }
+  }
+  // Behind the course the apartment blocks keep a fixed alignment, even
+  // when the racing surface folds back on itself at the Fairmont.
+  function quartier(){
+    box(-54,-54,108,108,'#cdbfab')
+    box(-53.8,-3.8,107.6,7.6,'#777675')
+    box(-3.8,-54,7.6,108,'#777675')
+    for(let j=0;j<4;j++){
+      g.rotate(PI/2)
+      for(let l=0;l<6;l++)box(-3.4+l*1.2,-7,.55,2.1,'#dbd6c4')
+      for(let l=0;l<9;l++)box(-.14,9+l*5,.28,2.8,'#e7dabb')
+      for(let l=0;l<4;l++){
+        const x=10+l*10
+        if(rnd()>.24)garden(x,7.4,l%2?'palm':'oak')
+        box(x-1.4,3.77,4.3,2.3,'#342d2860')
+        box(x-2,3.4,4.3,1.98,['#e1bf4e','#c3c9cb','#a53632','#35586c'][l])
+        box(x-1.24,3.55,2.64,1.69,'#1b374b')
+        box(x-.68,3.48,1.43,1.8,'#ccd8dc')
+      }
+      for(let x=0;x<2;x++)for(let y=0;y<2;y++){
+        const u=20+x*21,v=20+y*21
+        if(j===1&&y===0){
+          box(u-10,v-9,20,18,'#6c8b48')
+          box(u-10,v-.8,20,1.6,'#e4d5b7')
+          for(let i=0;i<3;i++)for(const sign of [-1,1])garden(u-6+i*6,v+sign*5,i?'palm':'olive')
+        }else hotel(u,v,Math.floor(rnd()*5))
+      }
+    }
+  }
+  function riviera(lo,hi){
+    // Reuse a single painted neighbourhood for the distant rooftops.
+    const x0=Math.floor((center.x-span/2)/108),y0=Math.floor((center.y-span/2)/108)
+    for(let x=x0;x*108<center.x+span/2;x++)for(let y=y0;y*108<center.y+span/2;y++)
+      stamp('quartier',108,108,quartier,x*108+54,y*108+54)
+    trace(lo,hi,0,56,'#b4a18f')
+    trace(lo,hi,0,28,'#d1c1a7')
+    port(lo,hi)
+    if(lo<=1370&&hi>=1140){
+      trace(1140,1370,-20,23.6,'#627e45')
+      local(1262,-46)
+      box(-10,-24,20,48,'#a5a462')
+      box(-8,-23,16,46,'#467244')
+      box(-1,-24,2,48,'#ebd5ab')
+      for(let i=0;i<5;i++)for(const sign of [-1,1]){
+        const x=sign*5.2,y=-19+i*9.4
+        dot(x,y,3.38,'#daba93');dot(x,y,2.9,'#c34e4e')
+        garden(x,y,i%2?'palm':'olive')
+      }
+      for(let i=0;i<4;i++)for(let j=-1;j<=1;j++){
+        garden(j*(7+i*2),-27-i*5,(i+j)%2?'oak':'olive')
+      }
+      g.restore()
+    }
+    for(const side of [-1,1])repeats(lo,hi,i=>{
+      const s=wrap(i+L/2)-L/2
+      const water=side<0&&i>=1830&&i<2976
+      const garage=side>0&&s>=Pit.open-10&&s<=Pit.exit+10
+      const plaza=i>715&&i<920&&side<0
+      const hairpin=side<0&&i>1140&&i<1370
+      const fans=side>0&&i>2330&&i<2930
+      seed=i*6761+side*41411
+      local(i,side*(barrier(i,side)+.5));g.scale(1,side)
+      if(!water&&!hairpin&&!at(i).tunnel){
+        const near=garage?30:fans?18:plaza?21:4.4,bend=side*at(i).k
+        const step=bend<-.014?12:bend>.009?24:18
+        if(i%step===0&&bend<.018){
+          if(rnd()<.22){
+            box(-9.2,near,18.4,20,'#71884b')
+            box(-9.2,near+7.6,18.4,1.68,'#e8d6aa')
+            for(let j=0;j<3;j++){
+              garden(j*5.8-5.8,near+14,'oak')
+              garden(j*5.8-5.8,near+3.5,'palm')
+            }
+          }else hotel(0,near+10,Math.floor(rnd()*5))
+        }else if(bend<-.013||bend>=.018){
+          garden(0,near+7+rnd()*3,'palm')
+          garden(0,near+13+rnd()*4,'olive')
+        }
+        if(fans)terrace(i)
+        if(plaza){
+          box(-3.9,1,7.8,17,'#819447')
+          box(-3.9,9.7,7.8,1.85,'#ebd7a9')
+          if(abs(i-797)>12){
+            garden(0,14.8,i%18?'cypress':'palm')
+            dot(0,7.2,1.67,'#437646');dot(0,7.2,1.31,'#d14647')
+          }
+        }
+      }
+      box(-3.44,0,6.88,4.48,'#cdbda7')
+      box(-3.44,3.7,6.88,.22,'#f9e7c9')
+      box(-3.32,0,.15,4.5,'#8c8176')
+      if(!garage&&!at(i).tunnel&&!hairpin){
+        if(water){
+          box(-3.7,4.33,7.4,.73,'#866957')
+          dot(0,4,.5,'#3c4349')
+          if(i%60===0)dot(1,1.5,.64,'#ff6628')
+        }else if(i%30===0)garden(0,4.2,'palm')
+        else if((i%24===0||plaza||abs(s)<250)&&!fans)parasol(0,2.4,i%18?'#c13c36':'#267088')
+      }
+      g.restore()
+    })
+    for(const [s,t] of [[797,-18],[1262,-18]]){
+      if(s<lo-40||s>hi+40)continue
+      local(s,t)
+      dot(0,0,9,'#e5d6ad');dot(0,0,8.4,'#285747');dot(0,0,7.8,'#65994c')
+      for(let j=0;j<42;j++)dot(6.91*cos(j*.15),6.91*sin(j*.15),.65,j%3?'#ff6e65':'#ffeece')
+      if(s===797){
+        dot(0,0,5.52,'#fbefce');dot(0,0,5,'#28c1c5');dot(0,0,3.25,'#76d7d0');dot(0,0,1.5,'#f0fff1')
+      }else garden(0,0,'palm')
+      g.restore()
+    }
+  }
+  // The harbour walls close up after Sainte Dévote. Keep all the street
+  // details on the same metre profile as the collision surface.
+  const gpWidth=i=>course==='monaco'?at(i).halfWidth:7.92
+  function ribbon(a,b,left,right,c){
+    g.beginPath()
+    for(let i=a;i<=b;i++){const p=point(i,left(i));g.lineTo(p.x,p.y)}
+    for(let i=b;i>=a;i--){const p=point(i,right(i));g.lineTo(p.x,p.y)}
+    g.closePath();g.fillStyle=c;g.fill()
+  }
+  function tunnelSides(lo,hi){
+    // The lap midpoint falls inside the tunnel. Unwrap both halves to
+    // the same portal coordinates and taper the dark surround at the ends.
+    const lap=hi<0?-L:0,a=max(1520,lo-lap),b=min(1910,hi-lap)
+    if(a>=b)return
+    const mid=wrap((lo+hi)/2)
+    if(mid>=1400&&mid<=2010)for(const k of [3.7,2.9,2.1,1.3]){
+      const extent=i=>min(230,19+k*min(i-1520,1910-i))
+      ribbon(a,b,i=>-extent(i),extent,k===1.3?'#091222':'#091222b5')
+    }
+    trace(a,b,0,38,'#101d31')
+    trace(a,b,0,27.2,'#1e2d43')
+    repeats(a,b,i=>{
+      for(const side of [-1,1]){
+        local(i,side*7.75);g.scale(1,side)
+        stamp('shoulder',6.2,11,()=>{
+          box(-3.1,-5.5,6.2,10.9,'#142337')
+          box(-3.1,-5.5,6.2,4.7,'#304056')
+          box(-3.1,-1.55,6.2,.23,'#536277')
+          box(-3.1,-.94,6.2,.53,'#101b2a')
+          box(-3.1,-.78,6.2,.13,'#8291a2')
+          for(let n=0;n<8;n++)box(-2.9+n*.76,.31,.38,2.8,'#263548')
+          box(-3.1,-5.5,.36,10.9,'#0b1629')
+          box(-2.74,-5.5,.15,10.9,'#526177')
+          for(let n=0;n<25;n++){
+            const light=(1-n/25)**2
+            box(-2.7,-5.5+n*.27,5.7,.28,'rgba(254,161,65,'+(.93*light)+')')
+          }
+          box(-2.2,-5.44,4.4,.46,'#ffe8a5')
+        },0,5.5)
+        g.restore()
+      }
+    })
+  }
+  function street(lo,hi){
+    tunnelSides(lo,hi)
+    ribbon(lo,hi,i=>-barrier(i,-1),i=>barrier(i,1),'#96918b')
+    ribbon(lo,hi,i=>-gpWidth(i),gpWidth,'#55565b')
+    repeats(lo,hi,i=>{
+      const w=gpWidth(i)
+      local(i)
+      if(at(i).tunnel){
+        box(-3.14,-w-.13,6.28,2*w+.26,'#141827c9')
+        for(let j=0;j<4;j++)box(-3+j*.42,-w,6-j*.84,2*w,'#ffb3690d')
+        for(const side of [-1,1])for(let j=0;j<4;j++)
+          box(-2.7+j*.38,side*(w-.2)-1,4.9-j*.8,2,'#ffc25e22')
+      }else if(i%72===0){
+        // Repaired tarmac, cast iron access cover and inset drain slots.
+        box(-2.35,1.28,4.5,2.9,'#24252e23')
+        dot(-.5,2.21,.49,'#24262c');dot(-.41,2.23,.35,'#77716b')
+        for(let j=0;j<3;j++)box(-.62+j*.2,2,.09,.45,'#20252d')
+      }
+      if(i%12===0)box(-2.08,-.084,4.16,.17,'#fff3d674')
+      for(const side of [-1,1]){
+        const h=side*(w-.42)
+        if(i%24===0){
+          box(-1.12,h-.23,2.24,.46,'#171d24')
+          for(let j=0;j<7;j++)box(-1+j*.3,h-.23,.1,.46,'#77767a')
+        }
+      }
+      g.restore()
+    })
+    for(const i of [158,518,946,1140,1430,2320,2550,2994]){
+      if(wrap(i-lo)>hi-lo)continue
+      local(i)
+      for(let j=-5;j<=5;j++)box(-1.85,j*1.02-.28,3.7,.56,'#edeec671')
+      box(-3.4,-5.8,.19,11.6,'#faf4de82')
+      g.restore()
+    }
+  }
+  function worldRoad(lo,hi){
+    const city=course==='monaco',japan=course==='suzuka'
+    if(city){riviera(lo,hi);street(lo,hi)}
+    else{
+      parkland(lo,hi)
+      for(const side of [-1,1]){
+        trace(lo,hi,i=>side*(barrier(i,side)-.6),3.9,japan?'#83a650':'#688742')
+        gravelTrap(lo,hi,side)
+      }
+      // Imola's tricolore aprons, Suzuka's green runoffs and white combs.
+      trace(lo,hi,0,20.78,japan?'#1b8462':'#148058')
+      trace(lo,hi,0,19.12,'#f4f4df')
+      trace(lo,hi,0,15.94,japan?'#3b434b':'#504f4c')
+    }
+    for(const side of [-1,1]){
+      const rail=i=>side*barrier(i,side)
+      if(!city&&!japan)trace(lo,hi,side*10.84,.91,'#d73e39')
+      trace(lo,hi,i=>side*gpWidth(i),.26,'#fffbea',1)
+      trace(lo,hi,rail,city?1.17:1.49,'#1c2c35')
+      trace(lo,hi,i=>rail(i)-.32*side,.36,city?'#f1f2ed':'#e1dfcb')
+      trace(lo,hi,i=>rail(i)+.4*side,.45,city?'#778287':'#304338')
+      repeats(lo,hi,(i,len)=>{
+        const p=at(i),apex=side*p.k>.002
+        if(!city){
+          trace(i,i+min(len,3),side*8.81,1.52,'#d52d36',1)
+          const band=Math.floor(i/12)%3
+          trace(i,i+len,rail,.76,(japan?['#e02f34','#edf4de','#148062']:['#178552','#fff6da','#d9252d'])[band],1)
+          if(japan&&apex){
+            local(i,side*10)
+            for(let j=0;j<6;j++)box(j,-.36,.27,.72,'#eff0db')
+            g.restore()
+          }
+        }else if(!p.tunnel&&apex&&barrier(i,side)<9.25){
+          trace(i,i+len,s=>side*(gpWidth(s)+.32),.78,'#f8ebcd',1)
+          trace(i,i+min(len,3),s=>side*(gpWidth(s)+.32),.78,'#db3739',1)
+        }
+        local(i,rail(i));g.scale(1,side)
+        box(-.15,.12,.3,1.1,'#1e2a31')
+        box(-.13,.95,.26,.23,'#c6d5d5')
+        if(city){
+          box(-.19,-.03,.38,.43,'#4e555d')
+          if(p.tunnel)box(.4,-.23,3,.45,'#ffba60')
+          else if(i%30<12)box(0,-.31,len*.99,.58,i%30<6?'#b52831':'#fff9ea')
+        }
+        g.rotate(.45);box(-.09,-3.8,.22,4,'#08152547')
+        g.restore()
+      })
+    }
+    for(const t of [-3.1,-1.25,1.25,3.1])trace(lo,hi,t,1.25,'#16151b19')
+    // Rubber darkens the line into the apex rather than painting an
+    // ideal line on the road. Match the approach, then wash back out.
+    for(const d of [-.95,.95])trace(lo,hi,i=>d+3.8*clamp(at(i).k*62,-1,1),.75,'#0d111a1c')
+    const names=city?[[727,'CASINO'],[1220,'FAIRMONT'],[2102,'PORT HERCULE'],[2574,'PISCINE'],[2940,'RASCASSE']]:
+      japan?[[1042,'S CURVES'],[2250,'DEGNER'],[2825,'HAIRPIN'],[3748,'SPOON'],[4860,'130R'],[5310,'SUZUKA']]:
+      [[643,'TAMBURELLO'],[1220,'VILLENEUVE'],[1540,'TOSA'],[2130,'PIRATELLA'],[2580,'ACQUE MINERALI'],[3084,'VARIANTE ALTA'],[3890,'RIVAZZA']]
+    names.push([38,course.toUpperCase()],[-166,course.toUpperCase()])
+    for(const [s,name] of names){
+      if(wrap(s-lo)>hi-lo)continue
+      const side=abs(s)<200?-Pit.side:at(s+56).k<0?1:-1
+      local(s,side*(barrier(s,side)+2.42))
+      const width=max(6,name.length*.88+1.3)
+      g.transform(1,0,-.16,1,0,0)
+      box(-width,-1.78,2*width,3.56,'#162c39')
+      box(-width,-1.78,2*width,.28,'#fff5d4')
+      box(-width,1.51,2*width,.27,'#e03537')
+      g.scale(.041,.042);g.font='italic 900 64px Arial';g.textAlign='center';g.textBaseline='middle'
+      g.fillStyle='#fff9ea';g.fillText(name,0,2,(2*width-1)/.041)
+      g.restore()
+    }
+    if(lo<=15&&hi>=0){
+      local(0)
+      lettering(course.toUpperCase(),6,0,2.32,'#fff7e6be')
+      const side=-Pit.side
+      box(4,side*6.72-1.01,3.1,2.02,'#fff9ed')
+      if(japan)dot(5.55,side*6.72,.71,'#cf1236')
+      else if(city)box(5.55,side*6.72-1.01,1.55,2.02,'#e1363c')
+      else{
+        box(4,side*6.72-1.01,3.1,.67,'#13724a')
+        box(4,side*6.72+.34,3.1,.67,'#cf3035')
+      }
+      g.restore()
+    }
+  }
   function roadCourse(lo,hi){
     const nord=course==='nord'
     repeats(lo,hi,i=>{
@@ -315,11 +941,11 @@ const Terrain=(()=>{
       for(const side of [-1,1]){
         seed=i*72613+side*4237
         const stands=side<0&&abs(s)<144
-        const garages=side>0&&s>=Pit.open-6&&s<=Pit.exit+6
+        const garages=side===Pit.side&&s>=Pit.open-6&&s<=Pit.exit+6
         if(stands)crowd(i)
         const spectators=nord&&side>0&&['Adenauer Forst','Brünnchen','Pflanzgarten'].includes(at(i).section)
         if(spectators)camp(i,side)
-        const trees=stands?37:garages?Pit.outer(s)+20:(spectators?30:21)+depth(i,side)
+        const trees=stands?37:garages?abs(Pit.outer(s))+20:(spectators?30:21)+depth(i,side)
         local(i,side*trees)
         if(nord)forest(side)
         else for(let j=0;j<9;j++){
@@ -334,20 +960,7 @@ const Terrain=(()=>{
     for(const side of [-1,1]){
       trace(lo,hi,i=>side*(10.5+depth(i,side)*.5),5,verge)
       trace(lo,hi,i=>side*(barrier(i,side)-1.45),3,verge)
-      // A bed tapers to the same barrier the simulation uses.
-      for(const [a,b,bank] of gravelBeds){
-        if(bank!==side||(wrap(a-lo)>hi-lo&&wrap(lo-a)>b-a))continue
-        g.beginPath()
-        for(let i=a;i<=b;i+=2){let p=point(i,side*9.5);g.lineTo(p.x,p.y)}
-        for(let i=b;i>=a;i-=2){let p=point(i,side*(barrier(i,side)-.4));g.lineTo(p.x,p.y)}
-        g.closePath();g.fillStyle=dry?'#e0c395':'#c8a77a';g.fill()
-        seed=a
-        for(let i=a;i<b;i++){
-          local(i)
-          for(let j=0;j<17;j++)box(rnd(),side*(9.6+rnd()*(2.4+depth(i,side))),.18+rnd()*.36,.15,rnd()<.5?'#96775199':'#f5deac99')
-          g.restore()
-        }
-      }
+      gravelTrap(lo,hi,side)
       if(nord){armco(lo,hi,side);continue}
       trace(lo,hi,i=>side*barrier(i,side),1.15,'#1c2932')
       trace(lo,hi,i=>side*(barrier(i,side)-.33),.42,'#ecedda')
@@ -575,7 +1188,7 @@ const Terrain=(()=>{
     const edge=at(0).halfWidth
     trace(lo,hi,-edge,.81,'#161d25')
     for(const off of [-.245,.245])trace(lo,hi,-edge+off,.28,'#ffdb25')
-    // Rolling starts need a single timing stripe with no stationary boxes.
+    // Either series crosses the same timing stripe.
     if(lo>32||hi< -32)return
     local(0)
     box(-1.12,-7,2.24,14.3,'#fffdf2')
@@ -587,15 +1200,20 @@ const Terrain=(()=>{
     g.restore()
     speedwaySign(0,-19.8,'TALLADEGA')
   }
+  function background(){
+    return dry?'#b5a36f':course==='indy'?'#4b793d':course==='talladega'?'#548643':course==='nord'?'#31583b':
+      course==='monaco'?'#c3af9b':course==='imola'?'#728747':course==='suzuka'?'#639047':'#426f40'
+  }
   function build(n,density){
     ppm=density;span=size/ppm
     const lo=n-276,hi=n+276
     center=point(n)
-    g.setTransform(1,0,0,1,0,0);box(0,0,size,size,dry?'#b5a36f':course==='indy'?'#4b793d':course==='talladega'?'#548643':course==='nord'?'#31583b':'#426f40')
+    g.setTransform(1,0,0,1,0,0);box(0,0,size,size,background())
     g.setTransform(ppm,0,0,ppm,size/2-center.x*ppm,size/2-center.y*ppm)
     g.lineJoin='round'
     if(course==='indy')oval(lo,hi)
     else if(course==='talladega')talladega(lo,hi)
+    else if(course==='monaco'||course==='imola'||course==='suzuka')worldRoad(lo,hi)
     else roadCourse(lo,hi)
     repeats(lo,hi,i=>{
       seed=i*8793
@@ -607,14 +1225,16 @@ const Terrain=(()=>{
       g.restore()
     })
     if(lo<Pit.exit&&hi>Pit.entry)pitLane(lo,hi)
-    if(course==='talladega'){speedwayPaint(lo,hi);return}
+    if(course==='talladega')speedwayPaint(lo,hi)
     if(lo<=0&&hi>=-10-(grid.length-1)*8){
       if(course==='indy')bricks()
-      else{
+      else if(course!=='talladega'){
         local(0)
-        for(let i=0;i<32;i++)for(let j=0;j<3;j++)box(j*.5,i*.5-8,.51,.51,(i+j)%2?'#13171a':'#fff')
+        const half=course==='monaco'?7.5:8
+        for(let i=0;i<4*half;i++)for(let j=0;j<3;j++)box(j*.5,i*.5-half,.51,.51,(i+j)%2?'#13171a':'#fff')
         g.restore()
       }
+      if(grid[0]?.stock)return
       for(let i=0;i<grid.length;i++){
         local(-7-i*8,i%2?3:-3)
         box(3,-2,.13,4,'#eee');box(2.05,-1.2,.1,2.4,'#fadb50')
@@ -637,7 +1257,7 @@ const Terrain=(()=>{
     const sw=Math.ceil(W*k*cam.cr/den)+4,sh=Math.ceil((top+bottom)*k)+4
     if(buffer.width!==sw||buffer.height!==sh){buffer.width=sw;buffer.height=sh}
     const sy=top*k+2
-    b.setTransform(1,0,0,1,0,0);b.fillStyle=dry?'#b5a36f':'#426f40';b.fillRect(0,0,sw,sh)
+    b.setTransform(1,0,0,1,0,0);b.fillStyle=background();b.fillRect(0,0,sw,sh)
     b.setTransform(k,0,0,k,sw*.5,sy)
     if(cam.bank)b.transform(1,cam.bank,0,1,0,0)
     b.rotate(cam.rot)

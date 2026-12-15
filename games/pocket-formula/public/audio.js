@@ -140,13 +140,17 @@ const RaceAudio=(()=>{
   }
   // Early reflections from barriers and grandstands. No feedback loop:
   // the last return dies away even if the game is muted between frames.
-  function reflections(ctx,bus){
+  function reflections(ctx,bus,room){
     if(!ctx.createDelay||!ctx.createChannelMerger)return bus
     const dry=ctx.createGain(),wall=ctx.createBiquadFilter()
     dry.connect(bus);dry.connect(wall)
     wall.type='lowpass';wall.frequency.value=2850
     const stereo=ctx.createChannelMerger(2)
-    stereo.connect(bus)
+    if(room){
+      const level=ctx.createGain()
+      stereo.connect(level);level.connect(bus)
+      room.early=level.gain
+    }else stereo.connect(bus)
     for(const [seconds,gain,ear] of [[.024,.164,0],[.036,.148,1],[.093,.082,1],[.149,.064,0]]){
       const tap=ctx.createDelay(.16),level=ctx.createGain()
       tap.delayTime.value=seconds;level.gain.value=gain
@@ -154,7 +158,37 @@ const RaceAudio=(()=>{
     }
     return dry
   }
-  function build(ctx,stock){
+
+  // Build this small, stereo impulse only for Monaco. Different wall and
+  // ceiling paths reach each ear first, followed by increasingly diffuse,
+  // darker returns. The exhaust, passing cars and breakup sounds enter
+  // after their individual faders, before the master and radio ducking.
+  function tunnel(ctx,field,bus){
+    if(!ctx.createConvolver)return
+    const wet=ctx.createConvolver(),out=ctx.createGain()
+    const rate=ctx.sampleRate,ir=ctx.createBuffer(2,Math.round(.36*rate),rate)
+    let seed=71349
+    for(let ear=0;ear<2;ear++){
+      const data=ir.getChannelData(ear)
+      const times=ear?[.016,.028,.044,.079,.126]:[.013,.021,.051,.065,.109]
+      times.forEach((t,j)=>data[Math.round(t*rate)]=.38/(1+j*.44))
+      let tail=0
+      for(let i=Math.round(.033*rate);i<data.length;i++){
+        seed=(Math.imul(1664525,seed)+1013904223)>>>0
+        tail=.65*tail+.35*(seed/2147483648-1)
+        data[i]+=tail*.047*Math.sqrt(44100/rate)*exp(-14*(i/rate-.033))
+      }
+    }
+    wet.normalize=false;wet.buffer=ir
+    out.gain.value=0
+    field.connect(wet);wet.connect(out);out.connect(bus)
+    return out.gain
+  }
+  function venue(){
+    if(typeof circuit==='undefined'||typeof at!=='function'||typeof wrap!=='function')return null
+    return circuit==='monaco'||circuit==='suzuka'||circuit==='imola'?circuit:null
+  }
+  function build(ctx,stock,place){
     const bus=ctx.createGain()
     const faders={},levels=[]
     function fader(name,output=bus){
@@ -167,7 +201,9 @@ const RaceAudio=(()=>{
     }
     bus.gain.value=0
     bus.connect(fader('master',ctx.destination))
-    const field=reflections(ctx,bus)
+    const room=place?{place}:null
+    const field=reflections(ctx,bus,room)
+    if(place==='monaco')room.tail=tunnel(ctx,field,bus)
     // Route scheduled effects through the same controls as continuous
     // sounds. Dry and reflected paths keep their original sound placement.
     const exhaustBus=fader('engine',field),tires=fader('tires')
@@ -312,18 +348,105 @@ const RaceAudio=(()=>{
     const shell=voice(noise,'bandpass',1270,2.6,fader('trackside',field))
     const thud=sourceNode(ctx.createOscillator())
     const knock=voice(thud,null,0,0,impact)
+    if(room){
+      // The crowd and the scenery share the race's noise source. Keep
+      // the two sound fields apart, including on a mono-only device.
+      const group=ctx.createStereoPanner?.(),land=ctx.createStereoPanner?.()
+      group?.connect(trackside);land?.connect(trackside)
+      room.crowdPan=group?.pan;room.landPan=land?.pan
+      room.crowd=voice(noise,'bandpass',515,2.85,group||trackside)
+      room.cheer=voice(noise,'bandpass',1040,4.2,group||trackside)
+      room.wash=voice(noise,'lowpass',place==='monaco'?480:860,-2.4,land||trackside)
+      room.rustle=voice(noise,'bandpass',place==='monaco'?1530:2950,.95,land||trackside)
+      // One quiet local accent. A boat's two low notes, a pair of fan
+      // horns, or a resonant drum, grouped with the appropriate scenery.
+      const horn=sourceNode(ctx.createOscillator())
+      const harmonics=place==='monaco'?[0,0,0,1,.76,.07,.46,.03,.28,.17]:
+        place==='imola'?[0,0,0,0,1,.6,0,0,.47,.05,.33,.05,.18]:[0,1,.45,.12,.19,.04]
+      horn.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(harmonics.length),new Float32Array(harmonics)))
+      room.accent=voice(horn,null,0,0,(place==='monaco'?land:group)||trackside)
+      room.note=horn.frequency;horn.start()
+      if(room.tail)levels.push(room.tail)
+    }
     for(const v of [motor,box,rumble,noise,thud])v.start()
-    return {ctx,stock,dispose,faders,levels,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
+    return {ctx,stock,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
       broken:new Map(),crush,snap,clatter,ring:ring.frequency,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
       body,trumpets,gears,bass,wind,air,crackle,dirt,scrape,knock,wrench,spin:socket.frequency}
   }
 
+  // Signed side and extent of the spectator banks, in lap metres. Fade
+  // across the lap seam so a runner can turn back past the finish line.
+  const stands={
+    suzuka:[[-252,184,-1],[450,1090,-1],[1240,1450,-1],[2680,2980,-1],[5120,5555,-1]],
+    imola:[[-252,184,1],[636,902,1],[1670,1900,-1],[2820,3130,-1],[3950,4450,1]],
+    monaco:[[-210,160,-1],[2330,2930,1]]
+  }
+  function cover(s){
+    if(!Number.isFinite(s))return 0
+    const p=at(s)
+    return p.tunnel||p.underpass?1:0
+  }
+  function ambience(room,c,t,set){
+    const car=c.walk||c,monaco=room.place==='monaco',italy=room.place==='imola'
+    // The sound preview is deliberately neutral for A/B comparisons.
+    if(c.id===-1||!Number.isFinite(car.s)){
+      for(const param of [room.crowd,room.cheer,room.wash,room.rustle,room.accent,room.tail])if(param)set(param,0)
+      if(room.early)set(room.early,1)
+      return 0
+    }
+    const position=wrap(car.s),roof=cover(position)
+    function zone(a,b,fade){
+      const x=position-(a+b)/2
+      const d=Math.abs(x-L*Math.round(x/L))
+      return clip(1+((b-a)/2-d)/fade)
+    }
+    let crowd=0,side=0
+    for(const [a,b,direction] of stands[room.place]){
+      const amount=zone(a,b,140)
+      if(amount>crowd){crowd=amount;side=direction}
+    }
+    const water=monaco?zone(1910,2985,150):italy?zone(255,1435,125):0
+    const face=c.walk?1:cos(c.yaw||0)
+    const cheer=(.38+.62*room.activity)*(.86+.12*sin(t*4.2)+.13*sin(t*2.35))
+    const proximity=clip(.5+(car.t||0)*side/30)
+    const fans=crowd*cheer*(1-roof)*(.65+.70*proximity)
+    if(room.crowdPan)set(room.crowdPan,face*side*.58*crowd,.16)
+    if(room.landPan)set(room.landPan,face*(water?(italy?.55:-.62)*water:.34*sin(position*.017)),.23)
+    set(room.crowd,fans*.17,.18)
+    set(room.cheer,fans*(.088+.029*sin(t*11.2)),.13)
+    // Slow water surges, breeze in the trees and wind over tea fields.
+    const air=(1-roof)*(.70+.18*sin(t*1.34)+.12*cos(t*3.1))
+    set(room.wash,air*(.015+water*.054),.2)
+    const leaves=italy?.015:.009+.007*max(zone(1180,1670,150),zone(2800,4460,180))
+    set(room.rustle,air*(monaco?.027*water:leaves),.15)
+    if(monaco){
+      const call=(t+6.3)%25.7
+      set(room.note,43+.18*sin(t*5))
+      set(room.accent,.013*water*(1-roof)*clip(call*5)*clip((1.65-call)*3),.09)
+    }else if(italy){
+      const call=(t+14.1)%19.8
+      set(room.note,92+.6*sin(t*22)+.28*sin(t*4.6))
+      set(room.accent,.010*fans*(call<.27||call>.50&&call<1.06?1:0),.044)
+    }else{
+      const beat=(t+2.1)%11.7,pulse=exp(-12*(beat%.44))
+      set(room.note,109+43*pulse,.025)
+      set(room.accent,.019*fans*(beat<2.6?pulse:0),.025)
+    }
+    // Round the change over a few metres at the portal, letting the tail
+    // spill out behind the car as it emerges into the harbour.
+    const enclosed=(cover(car.s-6)+2*roof+cover(car.s+6))/4
+    if(room.early)set(room.early,(monaco?1.52:.67)+crowd*.58+enclosed*1.45,.038)
+    if(room.tail)set(room.tail,.93*enclosed,roof?.033:.092)
+    return enclosed
+  }
+
   // Sound travels across the infield. Project each velocity onto the
   // listener-to-source ray, even on an opposite straight or another lap.
   function pose(car,s=car.s){
     const p=typeof point==='function'?point(s,car.t):{x:s,y:car.t,a:0,height:0}
+    p.roof=sound?.room?cover(s):0
     const forward=car.v*cos(car.yaw||0),lateral=car.u||0
     const ca=cos(p.a),sa=sin(p.a)
     p.vx=forward*ca-lateral*sa;p.vy=forward*sa+lateral*ca
@@ -365,7 +488,7 @@ const RaceAudio=(()=>{
     for(const field of dimensions)out[field]=a[field]+(b[field]-a[field])*f
     return out
   }
-  const dimensions=['x','y','height','vx','vy','speed','pedal']
+  const dimensions=['x','y','height','vx','vy','speed','pedal','roof']
   // Damage survives network snapshots, silence and retirement. Establish
   // a baseline on first sight, then play only newly torn sections.
   function separated(s,c){
@@ -413,6 +536,7 @@ const RaceAudio=(()=>{
     let breakDistance=broken&&w?Math.sqrt(range2(listener,pose(c))):0
     let volume=broken?clip(1-breakDistance/125)/(1+breakDistance/15):0
     let n=0,weakest=0,slip=0,packGain=0,packLevel=0,packPitch=0
+    let activityNear=clip((listener.speed||0)/55)
     for(const b of grid){
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
       const key=b.id??b
@@ -435,6 +559,14 @@ const RaceAudio=(()=>{
       const p=geo?heard(s,key,listener,now):now
       const distance=Math.sqrt(range2(listener,p))
       if(!(distance<3200))continue
+      let wall=0
+      if(s.room&&c.id!==-1){
+        // Same-level cars near a portal still have a direct path. The
+        // deck above Suzuka's underpass blocks even a close crossing.
+        const deck=clip((Math.abs(listener.height-p.height)-4)/6)
+        wall=Math.abs(listener.roof-p.roof)*max(deck,clip((distance-6)/34))
+        activityNear=max(activityNear,clip(p.speed/55)*clip(1-distance/120)*(1-wall))
+      }
       const moving=clip((p.speed-.5)/3)
       const idle=c.engineOff?0:clip(1-distance/75)
       const activity=idle+(1-idle)*moving
@@ -446,7 +578,7 @@ const RaceAudio=(()=>{
       // Blend over a broad distance range. Rank by audible level so that
       // muting a nearby pack frees voices for cars across the infield.
       const u=clip((distance-45)/135)
-      const level=gain*(mix.near+(mix.far-mix.near)*u*u*(3-2*u))
+      const level=gain*(mix.near+(mix.far-mix.near)*u*u*(3-2*u))*(1-wall*.70)
       if(s.pack){
         packGain+=gain
         packLevel+=level
@@ -457,7 +589,7 @@ const RaceAudio=(()=>{
       if(n===nearest.length&&score<=nearest[weakest].score)continue
       const pick=nearest[n<nearest.length?n++:weakest]
       pick.car=b;pick.key=key;pick.p=p;pick.distance=distance
-      pick.gain=gain;pick.level=level;pick.score=score
+      pick.gain=gain;pick.level=level;pick.score=score;pick.wall=wall
       if(n===nearest.length){
         weakest=0
         for(let i=1;i<n;i++)if(nearest[i].score<nearest[weakest].score)weakest=i
@@ -509,7 +641,7 @@ const RaceAudio=(()=>{
       const hz=v.revs.rpm/120*doppler*v.tune
       set(v.freq,hz,pick.voice?.026:.005)
       set(v.rate,hz*s.cycleRate,pick.voice?.026:.005)
-      set(v.filter,(s.stock?375:610)+(5940+2010*clip(p.pedal))/(1+d/104),.055)
+      set(v.filter,(s.stock?375:610)+(5940+2010*clip(p.pedal))*(1-pick.wall*.88)/(1+d/104),.055)
       set(v.wash,.49*clip(Math.hypot(listener.vx-p.vx,listener.vy-p.vy)/70)*clip(1-d/32),.03)
       set(v.level,power*pick.level*trim,.039+.066*clip(d/200))
       if(v.pan){
@@ -521,13 +653,15 @@ const RaceAudio=(()=>{
       v.key=null
       set(v.level,0,.05)
     }
+    if(s.room)s.room.activity=activityNear
     return slip
   }
 
   // Optional radio calls. The HUD is the fallback on browsers that don't
   // provide speech or refuse a voice. Never queue a warning after a pass.
   let radio=true,utterance,candidate='',lastCall='',stable=0,cooldown=0,callAge=0
-  const calls=new Set(['Inside','Outside','Three wide','Clear','Caution','Green flag','Get ready','Two to go','Final lap'])
+  const overlap=['Inside','Outside','Car left','Car right','Three wide']
+  const calls=new Set([...overlap,'Clear','Caution','Green flag','Get ready','Two to go','Final lap'])
   function stopRadio(){
     candidate=lastCall='';stable=cooldown=0
     if(utterance){
@@ -562,7 +696,7 @@ const RaceAudio=(()=>{
     }
     const urgent=message==='Caution'||message==='Green flag'
     if(message===lastCall||!urgent&&(stable<.11||cooldown>0))return
-    if(message==='Clear'&&!['Inside','Outside','Three wide'].includes(lastCall))return
+    if(message==='Clear'&&!overlap.includes(lastCall))return
     try{
       const synth=window.speechSynthesis
       if(!synth||!window.SpeechSynthesisUtterance)return
@@ -578,10 +712,10 @@ const RaceAudio=(()=>{
   }
 
   let sound,owner,m,nap,enabled=false
-  function selectSeries(ctx,stock){
-    if(sound?.ctx===ctx&&sound.stock===stock)return
+  function selectSeries(ctx,stock,place=venue()){
+    if(sound?.ctx===ctx&&sound.stock===stock&&(sound.room?.place||null)===place)return
     sound?.dispose()
-    sound=build(ctx,stock)
+    sound=build(ctx,stock,place)
   }
   function unlock(){
     if(typeof window==='undefined')return
@@ -633,7 +767,7 @@ const RaceAudio=(()=>{
     c.rpm=m.rpm
     if(!sfx){silence();return}
     if(!enabled||!sound||sound.ctx.state!=='running')return
-    if(sound.stock!==stock)selectSeries(sound.ctx,stock)
+    selectSeries(sound.ctx,stock)
     announce(c,min(.25,max(0,dt)))
     const s=sound,t=s.ctx.currentTime
     const set=(param,value,tau=.024)=>param.setTargetAtTime(value,t,tau)
@@ -656,7 +790,6 @@ const RaceAudio=(()=>{
     set(s.trumpets,power*load*rev*rev*(stock?.129:.215),.011)
     set(s.bass,power*(.064+load*.019+overrun*.034)*(stock?1.53-.28*rev:1-.28*rev),.014)
     set(s.gears,power*drive*(.0018+.002*load+.0035*overrun+d.drive*.014)*(stock?.5:1))
-    set(s.wind,.19*drive*drive,.09)
     // The same hiss filter carries intake noise and the short brake hiss.
     set(s.air,mix.engine*power*(.049*load*rev+.13*m.lift)+mix.tires*.055*brake,.025)
     // A short exhaust bark on ignition cut or rev matching, with a second
@@ -679,6 +812,8 @@ const RaceAudio=(()=>{
     // feed the same fixed pair of voices at lower, distance-limited gain.
     const own=c.gravel||c.pit?0:clip(c.tireSlip||0)
     const slip=max(own,mixTraffic(s,c,grid,dt,set))
+    const enclosed=s.room?ambience(s.room,c,s.elapsed,set):0
+    set(s.wind,.19*drive*drive*(1-.38*enclosed),.09)
     // The listener goes with the driver. Short, noise-based footfalls
     // alternate with the gait, plus a harder landing and helmet clatter.
     const w=c.walk,h=c.helmet

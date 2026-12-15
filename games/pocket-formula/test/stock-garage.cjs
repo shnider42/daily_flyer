@@ -99,7 +99,8 @@ test('the shared stock link selects Talladega and the race uses the stock driver
   assert.equal(app.cars.length,12)
   assert.equal(app.me.number,'16')
   assert.equal(app.me.compound,'soft')
-  assert.equal(app.Garage.options().track,'laguna')
+  assert.equal(app.Garage.options().track,'talladega')
+  assert.equal(app.Garage.options().series,'formula')
   assert.equal(app.Garage.driverFor('talladega'),31)
   assert.equal(app.Garage.compoundFor('talladega'),'hard')
   assert.equal($('driver').children.length,23)
@@ -112,20 +113,45 @@ test('the shared stock link selects Talladega and the race uses the stock driver
   assert.equal(restored.app.Garage.options().laps,5)
 })
 
-test('selecting a different circuit switches the series and restores the saved Formula grid',()=>{
+test('changing circuits keeps the selected series, and changing series keeps the selected circuit',()=>{
   const prefs={'pf.track':'indy','pf.grid':'6'}
   const {app,click,$}=game(prefs)
   $('venue').onclick()
-  click('trackChoice','talladega')
-  assert.equal(app.cars.length,33)
-  assert.equal($('series').children[1]['aria-pressed'],'true')
-  assert.equal(prefs['pf.grid'],'6')
-  const reload=game(prefs)
-  assert.equal(reload.app.cars.length,33)
-  reload.click('series','formula')
-  assert.equal(reload.app.Garage.options().track,'indy')
-  click('trackChoice','spa')
-  assert.equal(app.cars.length,6)
-  assert.ok(!$('gridSizes').hidden&&$('spotterVoice').hidden)
-  assert.equal($('series').children[0]['aria-pressed'],'true')
+  const choices=$('trackChoice').children.map(b=>b.dataset.track)
+  assert.deepEqual(choices.sort(),['imola','indy','laguna','monaco','nord','spa','suzuka','talladega'])
+  for(const track of choices){
+    for(const series of ['formula','stock']){
+      click('series',series)
+      click('trackChoice',track)
+      const v8=series==='stock'
+      assert.equal(app.Garage.options().series,series)
+      assert.equal(app.Garage.options().track,track)
+      assert.equal(app.cars.length,v8?33:6)
+      assert.ok(app.cars.every(c=>!!c.stock===v8))
+      assert.equal($('series').children[+v8]['aria-pressed'],'true')
+      assert.equal($('gridSizes').hidden,v8)
+      assert.equal($('spotterVoice').hidden,!v8)
+      assert.equal(prefs['pf.grid'],'6')
+      const reload=game(prefs)
+      assert.equal(reload.app.cars.length,app.cars.length)
+      assert.equal(reload.app.Garage.options().track,track)
+    }
+    click('series','formula')
+    assert.equal(app.Garage.options().track,track)
+  }
+})
+
+test('a direct venue link respects series, saved driver and room code without locking future selections',()=>{
+  const prefs={'pf.track':'talladega','pf.grid':'12','pf.driverNumber':'16'}
+  const {app,location,click}=game(prefs,'https://example.test/?track=monaco&series=formula#room=ABCDEF')
+  assert.equal(app.Garage.options().track,'monaco')
+  assert.equal(app.me.number,'16')
+  assert.equal(app.cars.length,12)
+  click('trackChoice','imola')
+  assert.equal(location.search,'')
+  assert.equal(location.hash,'#room=ABCDEF')
+  assert.equal(game(prefs).app.Garage.options().track,'imola')
+  const stock=game(prefs,'https://example.test/?series=stock&track=suzuka')
+  assert.equal(stock.app.Garage.options().track,'suzuka')
+  assert.ok(stock.app.me.stock)
 })

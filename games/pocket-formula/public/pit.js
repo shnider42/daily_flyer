@@ -2,23 +2,36 @@
 // Positions are signed metres from the timing line. The same geometry is
 // used for the painted lane and the route taken after a pit request.
 const Pit=(()=>{
-  const formula={entry:-230,open:-180,limit:-96,release:72,exit:150,cap:80/3.6,target:6}
-  const stock={entry:-920,open:-850,limit:-700,release:-180,exit:-50,cap:55*.44704,target:9.3}
-  const course=()=>circuit==='talladega'?stock:formula
+  // The car determines the limiter and crew. The venue determines
+  // which side to enter, where the garages fit and where to rejoin.
+  const stock=()=>typeof stockSeries==='boolean'?stockSeries:circuit==='talladega'
+  const speedLimit=()=>stock()?55*.44704:80/3.6
+  const standard={entry:-230,open:-180,limit:-96,release:72,exit:150,target:6}
+  const compact={...standard,entry:-262,open:-212,limit:-128}
+  const monaco={...compact,target:4.4}
+  const indy={entry:-460,open:-390,limit:-246,release:258,exit:388,target:6}
+  const talladega={entry:-920,open:-850,limit:-700,release:-180,exit:-50,target:9.3}
+  function course(){
+    if(circuit==='talladega')return talladega
+    if(circuit==='monaco')return monaco
+    if(!stock())return standard
+    return circuit==='indy'?indy:compact
+  }
   const lane=16,stall=21
   // Lane planning uses unsigned distances toward the garages. Mirror at
   // the road interface so service, queues and release all share one route.
-  const side=()=>circuit==='indy'||circuit==='talladega'?-1:1
+  const side=()=>circuit==='indy'||circuit==='talladega'||circuit==='imola'?-1:1
   const {min,max,abs,sqrt}=Math
   const clearance=7.2,turnIn=10,hold=12
-  // Formula teammates share one crew. On the oval every stock car has
-  // a separate crew, even for cars entered by the same team.
+  // Both ovals have room for 33 individual stock crews. Shorter pit
+  // roads use one bay per team, with teammates queuing for service.
   function layout(grid){
     const venue=course(),{limit,release}=venue
+    const separate=stock()&&(venue===talladega||venue===indy)
     const teams=new Map(),bays=[],stops=[]
     grid.forEach((car,index)=>{
       const id=car.id??index
-      const team=venue===stock?id:car.team??(grid.length>12?Math.floor(id/2):id)
+      const team=separate?id:car.team??(grid.length>12?Math.floor(id/2):id)
       if(!teams.has(team)){
         const bay={id,drivers:[]}
         bays.push(bay);teams.set(team,bay)
@@ -26,8 +39,8 @@ const Pit=(()=>{
       teams.get(team).drivers.push(id)
     })
     const spacing=min(18,Math.floor((release-limit-2*hold)/max(1,bays.length-1)))
-    const middle=venue===formula&&bays.length<=6?-5:(limit+release)/2
-    if(venue===stock)bays.reverse() // Let the lead row run to the far end.
+    const middle=venue===standard&&bays.length<=6?-5:(limit+release)/2
+    if(stock())bays.reverse() // Let the lead row run to the far end.
     bays.forEach((bay,i)=>{
       bay.stop=middle+(i-(bays.length-1)/2)*spacing
       for(const id of bay.drivers)stops[id]=bay.stop
@@ -43,7 +56,7 @@ const Pit=(()=>{
   const outer=s=>12.6+(24-12.6)*ramp(s)
   function path(s){
     const venue=course()
-    const road=venue===formula&&s<venue.release?7:venue.target
+    const road=venue!==talladega&&s<venue.release?7:venue.target
     return road+(lane-road)*ramp(s)
   }
   const relative=(c,b)=>wrap(b.s-c.s+L/2)-L/2
@@ -53,24 +66,41 @@ const Pit=(()=>{
     if(s<limit){
       // Join the guide line from the driver's actual position, even when
       // requested late or approaching on the other side of the straight.
-      // Stock cars move onto the apron before braking down to pit speed.
-      const blend=ease((s-p.start)/(venue===stock?76:limit-p.start))
+      // At Talladega, move onto the apron before braking down to pit speed.
+      const blend=ease((s-p.start)/(venue===talladega?76:limit-p.start))
       return p.offset+(path(s)-p.offset)*blend
     }
     if(s>release)return lane+(p.target-lane)*ease((s-release)/(exit-release))
     return lane+(stall-lane)*ease(1-abs(s-p.stop)/turnIn)
   }
 
+  // On fast ovals an unbroken line of cars on the inside can make
+  // every pit call impossible. An early signal gives the inside car
+  // time to ease off and leave room before the assisted turn begins.
+  function yieldSpeed(c,b,gap){
+    if(c.order||b.v<30||gap< -3||gap>17||c.t>=b.t-1.6||b.s<0)return Infinity
+    const {entry,open}=course(),s=wrap(b.s)-L
+    if(s<entry-330||s>open)return Infinity
+    return b.v+max(-4.4,.7*(gap-12))
+  }
+
   function blockedEntry(c,cars){
     // An entire group boxing together can file into the slow lane. With
     // through traffic nearby, leave the driver in control until a gap
     // opens across every lane between the car and the apron.
+    const venue=course()
     const through=cars.some(b=>b!==c&&!b.finished&&!b.order&&!b.pit&&abs(relative(c,b))<45)
     return through&&cars.some(b=>{
-      if(b===c||b.finished||b.t< -12||b.t>c.t+2.6&&!b.pit)return false
+      if(b===c||b.finished||side()*b.t>12||side()*(b.t-c.t)<-2.6&&!b.pit)return false
       const gap=relative(c,b)
+      // Cars already clear ahead can be followed under the road-course
+      // auto brake. Never turn across a car alongside or coming from behind.
+      if(venue!==talladega&&gap>7.5)return false
+      // A tight line of stock cars can run nose to tail. Keep the
+      // wider crossing margin for cars on a different line.
+      const margin=(venue===indy||venue===talladega)&&abs(c.t-b.t)<1.6?5.7:7.5
       const projected=gap+(b.v-c.v)*1.15
-      return min(gap,projected)<7.5&&max(gap,projected)>-7.5
+      return min(gap,projected)<margin&&max(gap,projected)>-margin
     })
   }
 
@@ -87,8 +117,8 @@ const Pit=(()=>{
       const gap=relative(c,b)
       return gap>=0&&gap<clearance+max(0,c.v*c.v-b.v*b.v)/82+2
     }))return false
-    if(venue===stock&&blockedEntry(c,cars))return false
-    c.pit={phase:'entry',remaining:0,line,start:venue===stock?max(entry+34,s+12):max(open,s+10),
+    if(blockedEntry(c,cars))return false
+    c.pit={phase:'entry',remaining:0,line,start:venue===talladega?max(entry+34,s+12):max(open,s+10),
       offset:side()*c.t,stop:box(c.id,cars),box:c.order.box,repair:c.order.repair,target:venue.target,served:false}
     c.order=null
     c.gravel=false
@@ -99,23 +129,23 @@ const Pit=(()=>{
   function canMerge(c,cars,s){
     // Look ahead to where the access road joins the racing surface.
     // Stay behind the divider while a fast car on the pit side passes.
-    const venue=course(),{release,exit,cap}=venue,p=c.pit
+    const venue=course(),{release,exit}=venue,speed=speedLimit(),p=c.pit
     // At Talladega stay on the apron, clear of the inside racing line.
     // Predict the arrival at the merge assuming the usual 10 m/s² pullout.
     const merge=exit-20
-    const eta=(release-s)/cap+(venue===stock?(sqrt(cap*cap+20*(merge-release))-cap)/10:2)
+    const eta=(release-s)/speed+(venue===talladega||venue===indy?(sqrt(speed*speed+20*(merge-release))-speed)/10:2)
     p.target=venue.target
-    if(venue===stock)for(const b of cars){
+    if(venue===talladega)for(const b of cars){
       if(b===c||b.finished||b.pit||b.v>=2)continue
       const gap=relative(c,b)
       if(gap>=exit-s-50&&gap<=exit-s+25&&abs(p.target-side()*b.t)<3.5)p.target=4
     }
     for(const b of cars){
       const offset=side()*b.t
-      if(b===c||b.finished||b.pit||offset<(venue===stock?p.target-3.5:2))continue
+      if(b===c||b.finished||b.pit||offset<(venue===talladega?p.target-3.5:2))continue
       const gap=relative(c,b)
       if(b.v<2){
-        if(venue===formula&&gap>32&&gap<90&&abs(p.target-offset)<4)p.target=offset<=6?10.5:1
+        if(venue!==talladega&&abs(gap-(exit-s))<50&&abs(p.target-offset)<4)p.target=venue!==monaco&&offset<=6?10.5:offset-4
         continue
       }
       const ahead=gap+eta*b.v*Math.cos(b.yaw)-(merge-s)
@@ -126,7 +156,7 @@ const Pit=(()=>{
 
   function step(c,dt,cars,laps){
     if(!c.pit&&!enter(c,cars,laps))return false
-    const venue=course(),{limit,release,exit,cap}=venue
+    const venue=course(),{limit,release,exit}=venue,limiter=speedLimit()
     const p=c.pit,s=c.s-p.line
     if(p.phase==='service'){
       p.remaining=max(0,p.remaining-dt)
@@ -149,7 +179,8 @@ const Pit=(()=>{
     // Cap speed against distance still available to brake, then follow
     // the car ahead. Seven metres covers rotated cars and the timing seam.
     let end=p.served?exit:p.stop
-    let speed=s<limit?min(91,sqrt(cap*cap+82*(limit-s))):s<release?cap:venue===stock?55:39
+    let speed=s<limit?min(91,sqrt(limiter*limiter+82*(limit-s))):s<release?limiter:
+      venue===talladega?55:venue===monaco?32:39
     if(!p.served)speed=min(speed,sqrt(34*(p.stop-s)))
     if(p.served&&s<=release&&!canMerge(c,cars,s)){
       end=release
@@ -171,7 +202,7 @@ const Pit=(()=>{
         speed=min(speed,ahead+room*.92,sqrt(ahead*ahead+38*room))
         // On the oval a new car may draw alongside during the approach.
         // Match its speed without snapping to a halt in the racing pack.
-        if(venue===formula)end=min(end,s+max(0,gap-clearance))
+        if(venue!==talladega&&venue!==indy)end=min(end,s+max(0,gap-clearance))
         continue
       }
       if(gap<0||gap===0&&b.id>c.id)continue
@@ -198,7 +229,7 @@ const Pit=(()=>{
       speed=min(speed,sqrt(b.v*b.v+38*room))
     }
     let v=min(c.v+10*dt,speed)
-    if(s<limit&&s+v*dt>=limit)v=min(v,cap)
+    if(s<limit&&s+v*dt>=limit)v=min(v,limiter)
     const next=min(end,s+dt*v)
     // Clip position at the control handoff without braking the car for
     // the unused fraction of this tick. Queues still need the speed cap.
@@ -219,9 +250,9 @@ const Pit=(()=>{
     else if(next>=limit)p.phase='lane'
     return true
   }
-  return {layout,box,step,
+  return {layout,box,step,yieldSpeed,
     get entry(){return course().entry},get open(){return course().open},get limit(){return course().limit},
-    get release(){return course().release},get exit(){return course().exit},get cap(){return course().cap},
+    get release(){return course().release},get exit(){return course().exit},get cap(){return speedLimit()},
     get side(){return side()},get lane(){return side()*lane},get stall(){return side()*stall},
     path:s=>side()*path(s),outer:s=>side()*outer(s)}
 })()

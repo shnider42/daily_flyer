@@ -11,7 +11,7 @@ const Skid=(()=>{
     cursor=count=now=0
     trails=new WeakMap()
   }
-  function trace(w,x,y,level,rear){
+  function trace(w,x,y,level,rear,s){
     if(w.active){
       const d2=(x-w.x)**2+(y-w.y)**2
       if(d2<1.2)return
@@ -20,6 +20,7 @@ const Skid=(()=>{
         line.a.x=w.x;line.a.y=w.y;line.b.x=x;line.b.y=y
         line.width=rear?.42:.35
         line.opacity=.16+level*.6
+        line.s=s
         line.time=now
         cursor=(cursor+1)%tracks.length
         count=min(count+1,tracks.length)
@@ -60,7 +61,7 @@ const Skid=(()=>{
         continue
       }
       c.tireSlip=max(c.tireSlip,slip)
-      trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,slip,rear)
+      trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,slip,rear,c.s)
     }
   }
   function draw(g,cam){
@@ -73,6 +74,7 @@ const Skid=(()=>{
       const age=now-line.time
       if(age>32)break
       if((line.a.x-cam.p.x)**2+(line.a.y-cam.p.y)**2>(cam.radius+3)**2)continue
+      if(typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,line.s))continue
       const a=ground(cam,line.a),b=ground(cam,line.b)
       if(!a||!b)continue
       if(max(a.x,b.x)<-8||max(a.y,b.y)<-8||min(a.x,b.x)>W+8||min(a.y,b.y)>H+8)continue

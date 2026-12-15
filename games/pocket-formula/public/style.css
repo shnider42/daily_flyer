@@ -141,9 +141,12 @@ li:before{content:' / ';color:#ffb564}
 @media(orientation:landscape) and (max-width:570px){#speed{bottom:calc(85px + var(--bottom))}}
 
 /* Circuit selector and timing instruments */
+#venue[data-course=suzuka]:before{background:radial-gradient(circle,#bc0034 0 .28em,white .30em)}
+#venue[data-course=imola]:before{background:linear-gradient(90deg,#009246 33.3%,white 33.3% 66.7%,#ce2b37 66.7%)}
+#venue[data-course=monaco]:before{background:linear-gradient(#ee183a 50%,white 50%)}
 #venue{width:100%;text-align:left;gap:9px;flex-wrap:wrap}
-#venue.nord:before{background:linear-gradient(#08090b 33%,#e43a36 33% 66%,#ffcf29 66%)}
-#venue.laguna:before{background:linear-gradient(#28457c 0 0) 0 0/45% 55% no-repeat,repeating-linear-gradient(#e64650 0 8%,#fff 8% 16%)}
+#venue[data-course=nord]:before{background:linear-gradient(#08090b 33%,#e43a36 33% 66%,#ffcf29 66%)}
+#venue:is([data-course=indy],[data-course=talladega],[data-course=laguna]):before{background:linear-gradient(#28457c 0 0) 0 0/45% 55% no-repeat,repeating-linear-gradient(#e64650 0 8%,#fff 8% 16%)}
 #editRace{font-size:13px;font-style:italic;color:var(--lime);padding:4px 0}
 #info{letter-spacing:-.02em}
 #onlineBtn{font-size:13px;padding:12px 0;letter-spacing:.025em}
@@ -216,22 +219,6 @@ li:before{content:' / ';color:#ffb564}
  .sheet p{margin:6px 0 10px;font-size:13px}
  .sheet h2,.sheet label{margin:9px 0 6px;font-size:17px}
  .sheet .check{font-size:14px}
- #garage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(765px,100%);column-gap:20px;align-items:start}
- #garage .legend{grid-column:span 2}
- #garage h2:nth-of-type(1){grid-area:2/1}
- #garage #trackChoice{grid-area:3/1}
- #garage h2:nth-of-type(2){grid-area:4/1}
- #garage #lengths{grid-area:5/1}
- #garage #raceNote{grid-area:6/1}
- #garage label{grid-area:2/2}
- #garage #driver{grid-area:3/2;min-height:44px;align-self:stretch}
- #garage h2:nth-of-type(4){grid-area:4/2}
- #garage #tires{grid-area:5/2}
- #garage #tireNote{grid-area:6/2}
- #garage #gridTitle{grid-area:7/1;margin:0;align-self:center}
- #garage #gridSizes{grid-area:7/1;justify-self:end;width:calc(100% - 83px)}
- #garage #gridSizes button{font-size:13px;padding-inline:2px}
- #garage #setupActions{grid-area:7/2}
  #pitPlan{width:min(590px,100%)}
  #lobby{width:min(560px,100%)}
  #lobby .or{margin:8px auto}
@@ -285,10 +272,6 @@ li:before{content:' / ';color:#ffb564}
  #settings{gap:min(20px,2vw)}
 }
 @media(orientation:landscape) and (max-width:710px){
- #garage{column-gap:10px}
- #garage #gridTitle{font-size:14px}
- #garage #gridSizes{width:calc(100% - 68px)}
- #garage #gridSizes button{font-size:11px}
  #settings button{font-size:12px}
  #testStick{width:135px}
 }
@@ -323,16 +306,7 @@ li:before{content:' / ';color:#ffb564}
  #caution{font-size:12px;padding:5px 8px}
  #caution:not([hidden])~#warning{top:calc(var(--top) + 30px)}
 }
-@media(max-width:380px),(orientation:landscape) and (max-width:685px){
- #garage #trackChoice button{font-size:12px}
- #garage #trackChoice small{font-size:10px}
-}
 
-#garage #trackChoice button{font-size:13px}
-@media(max-width:470px),(orientation:landscape) and (max-height:640px) and (max-width:825px){
- #garage #trackChoice{display:grid;grid-template-columns:1fr 1fr}
- #garage #trackChoice button{padding-block:6px}
-}
 #setupActions button{font-size:14px;padding-inline:5px}
 #styles header{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;background:#09131b;box-shadow:0 -30px #09131b;padding-bottom:5px}
 #styles header h2{margin:0}
@@ -385,14 +359,10 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 #series small{font:800 10px Arial;letter-spacing:.05em;color:#ffc368}
 #series [aria-pressed=true] small{color:#5d3006}
 #series button:hover,#spotterVoice:hover{filter:brightness(1.16)}
-#garage #trackChoice{display:grid;grid-template-columns:1fr 1fr}
-#garage [data-track=talladega]{display:flex;grid-column:1/-1;align-items:center;justify-content:center;gap:10px}
-#garage [data-track=talladega] small{margin-top:0;color:#ffcb70;font-weight:bold}
 #spotterVoice{color:var(--lime);width:100%;display:flex;align-items:center;justify-content:space-between}
 #spotterVoice strong{display:flex;align-items:center;gap:7px}
 #spotterVoice strong:after{content:'';border:2px solid currentColor;width:19px;height:10px;border-radius:10px;background:radial-gradient(circle at 5px 50%,currentColor 3px,transparent 4px)}
 #spotterVoice[aria-pressed=true] strong:after{color:var(--lime);background-position:9px 0}
-#garage #driver{min-width:0;max-width:100%}
 #info{font-variant-numeric:tabular-nums}
 #panel{max-height:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #panel,#panel *:not(input){touch-action:pan-y}
@@ -403,9 +373,6 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #series{width:100%}
  #levels,#follow{max-width:none;width:100%}
  #info{font-size:clamp(11px,3vw,14px)}
- #garage h2,#garage label{margin:13px 0 6px}
- #garage p{margin:6px 0 10px;font-size:13px}
- #garage .choices button{min-height:40px}
 }
 @media(max-height:790px) and (orientation:landscape){
  #panel h1{font-size:min(7vw,11vh)}
@@ -417,12 +384,6 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #series small{font-size:9px}
 }
 @media(orientation:landscape) and (max-height:640px){
- #garage #spotterVoice{grid-area:7/1;justify-self:end;width:calc(100% - 105px);font-size:13px;padding:6px}
- .stock #garage #gridTitle{max-width:100px;font-size:15px}
- #garage #trackChoice button{min-height:37px;padding-block:4px}
- #garage #driver{align-self:start}
- #garage #trackChoice small{margin-top:1px}
- #garage #trackChoice [data-track=talladega]{min-height:35px}
  main:not(.results) #title br{display:none}
  main:not(.results) #title em:before{content:' '}
  main:not(.results) #panel h1{font-size:min(4.2vw,8vh);margin:.22em 0 .3em}
@@ -432,12 +393,8 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  main:not(.results) :is(#brand,#help){display:none}
  #panel #hint{font-size:12px;min-height:2.7em}
  #series{margin-bottom:6px}
- #garage .choices button{font-size:13px}
- #garage #raceNote,#garage #tireNote{font-size:12px}
 }
 @media(orientation:landscape) and (max-width:710px){
- #garage #spotterVoice{width:calc(100% - 78px);font-size:11px;gap:2px}
- .stock #garage #gridTitle{max-width:74px;font-size:13px}
  #series button{font-size:13px;gap:4px}
  #series small{font-size:8px}
  #panel #info{font-size:10px}
@@ -445,7 +402,6 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 @media(orientation:landscape) and (max-height:350px){
  #panel #hint{font-size:11px}
  #series button{min-height:30px}
- #garage .choices button{min-height:37px}
 }
 @media(max-width:360px){
  #series button{font-size:13px}
@@ -466,11 +422,9 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #spotter{top:auto;bottom:calc(max(29px,var(--bottom)) + 78px);font-size:12px;padding:5px 9px}
  #caution:not([hidden])~#spotter{display:none}
 }
-/* Always leave Done within reach on compact phones. The tire options
-   above it scroll into view and remain reachable in either orientation. */
+
 @media (max-height:760px) and (orientation:portrait), (max-height:385px) and (orientation:landscape){
- #garage{scroll-padding-bottom:56px}
- #setupActions{position:sticky;bottom:0;background:#09131b;box-shadow:0 -5px 0 #09131b,0 15px 0 #09131b}
+
 }
 
 /* Controller settings share the garage colors and controls. */
@@ -637,4 +591,60 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #mixCue{font-size:12px;text-align:left;margin:0}
  #mixFooter .sheetActions{width:37%;align-self:center}
  #mixFooter button,#soundMix #mixPreview{width:auto;min-width:0;min-height:36px;font-size:13px;padding:6px 9px}
+}
+
+/* A venue is independent of the car class. Keep all eight silhouettes in
+   the same order and use the longer right column for race settings. */
+#garage{display:grid;width:min(940px,100%);grid-template-columns:1.12fr 1fr;grid-template-rows:auto auto;align-items:start;column-gap:30px;scroll-padding-bottom:68px;scrollbar-width:thin}
+#garage .courses,#garage .raceConfig{min-width:0}
+#garage .courses{grid-row:span 2}
+#garage #meeting{padding:4px 0 2px}
+#garage .postcard{position:relative;isolation:isolate;overflow:hidden;border-radius:3px}
+#landscape{display:block;width:100%;height:auto}
+#garage .postcard>div{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:5px;padding:5% 4%;background:linear-gradient(25deg,#050d16f2,transparent 65%)}
+#garage .postcard h2{font-size:clamp(24px,3.3vw,35px);font-weight:900;letter-spacing:-.04em;margin:0;line-height:1}
+#region{font:800 11px Arial;color:#fff;letter-spacing:.14em;text-transform:uppercase}
+#garage #trackChoice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px;gap:6px}
+#garage #trackChoice button{display:flex;align-items:center;text-align:left;gap:8%;padding:9px 6%;border:1px solid transparent;border-left:3px solid transparent;font-size:15px;min-height:65px;background:#192a38}
+#garage #trackChoice button:hover{background:#293948}
+#garage #trackChoice button[aria-pressed=true]{border-left-color:var(--lime);background:#323f42;color:var(--lime)}
+#trackChoice canvas{width:32%;min-width:0;max-width:68px}
+#trackChoice small{font:12px/1.1 monospace;color:#c0d3df}
+#garage #courseNotes{margin:13px 0 0;line-height:1.45}
+#garage #driver{max-width:100%;min-width:0}
+#garage #setupActions{position:sticky;bottom:0;align-self:end;isolation:isolate;padding-top:12px;box-shadow:0 -4px 0 #09131b,0 25px 0 #09131b;background:#09131b}
+#garage p{font-size:14px;margin:8px 0 0}
+#garage .raceConfig :is(h2,label){margin:17px 0 7px}
+@media(max-width:850px),(max-height:590px){
+ #garage{column-gap:16px;padding:14px}
+ #garage .raceConfig :is(h2,label){font-size:16px;margin:10px 0 6px}
+ #garage #trackChoice button{min-height:52px;padding:6px 4%;font-size:13px;gap:5%}
+ #garage p{font-size:13px}
+ #garage .raceConfig button,#garage #setupActions button{padding:6px 4px;font-size:13px;min-height:39px}
+ #garage #driver{padding:6px;min-height:39px}
+ #garage #rosterName{letter-spacing:0}
+}
+@media(max-width:720px) and (orientation:landscape){
+ #garage{padding:10px;column-gap:13px}
+ #garage #trackChoice button{font-size:12px;min-height:43px}
+ #garage #trackChoice small{font-size:10px}
+ #garage #trackChoice{gap:4px;margin-top:6px}
+ #garage #meeting{font-size:10px}
+ #garage #courseNotes{font-size:12px;margin-top:6px}
+ #garage #rosterName{display:none}
+ #garage .postcard h2{font-size:20px}
+}
+@media(max-width:675px) and (orientation:portrait),(max-width:540px){
+ #garage{display:block;width:min(450px,100%);padding:14px}
+ #garage #trackChoice{margin-top:8px}
+ #garage #trackChoice button{padding:5px 5%;gap:8%;min-height:48px}
+ #garage #courseNotes{font-size:13px;margin:8px 0 14px}
+ #garage #meeting{padding:11px 0 2px;border-top:1px solid #314659;font-size:11px}
+ #garage #setupActions{margin-top:6px}
+}
+@media(max-width:374px){
+ #garage{padding:10px}
+ #garage #trackChoice button{padding:5px 3%;font-size:12px;gap:5%}
+ #garage #trackChoice small{font-size:11px}
+ #garage #trackChoice canvas{width:28%}
 }

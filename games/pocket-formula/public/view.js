@@ -100,12 +100,14 @@ function camera(){
     followedCar=null
     return walkingCamera(me.walk)
   }
-  const portrait=H>W,grid=state==='grid',s=grid?me.s+20:me.s
+  const portrait=H>W,grid=state==='grid'
+  const jp=grid&&circuit==='suzuka',it=grid&&circuit==='imola'
+  const s=grid?(jp?-155:it?-89:me.s+20):me.s
   const speed=clamp(me.v/90,0,1)
   const wreck=me.d.broken&&!grid?min(1,me.retired*1.65):0
   const pitch=grid?(cars.length>6?.63:.24):angled?(60-16*wreck)*PI/180:0
   const y=H*(grid?(portrait?.188:.48):portrait?.643-.12*wreck:.695-.17*wreck)
-  const x=W*(grid&&!portrait?.74:.5)
+  const x=W*(grid&&!portrait?(jp?.83:it?.669:.74):.5)
   const f=H*(grid?1.32:2.38),cr=cos(pitch),sr=sin(pitch)
   // The upper corners are the farthest part of the ground projection. Keep
   // them on the cached terrain even on an ultrawide display or in reverse.
@@ -170,9 +172,10 @@ function ground(cam,p){
   if(z<=.2)return null
   return {x:cam.x+dx/z,y:cam.y+dy*cam.cr/z,k:cam.k/z,z,row}
 }
-function project(cam,p,yaw){
+function project(cam,p,yaw,lift=0){
   const center=ground(cam,p)
   if(!center)return false
+  if(lift)center.y-=lift*center.k*cam.sr
   const {x:u,y:v,k,z}=center
   if(u< -k*10||v< -k*14||u>W+k*10||v>H+k*10)return false
   // Local derivatives of the road projection. Both axes, including shear
@@ -225,10 +228,12 @@ function drawWorld(t,cam=camera()){
   Terrain.move(cam,g,state!=='grid'&&(quality==='Low'||(quality==='Auto'&&autoBudget<1050000)))
   g.setTransform(D,0,0,D,0,0)
   Skid.draw(g,cam)
+  const art=typeof CircuitArt!=='undefined'
+  if(art)CircuitArt.draw(cam,t)
   const visible=[],flying=[]
-  for(const c of cars)if(c.breaks)Wreckage.draw(g,cam,c,t,flying)
+  for(const c of cars)if(c.breaks&&!(art&&CircuitArt.otherDeck(cam,c.s)))Wreckage.draw(g,cam,c,t,flying)
   for(const c of cars){
-    if(c.finished&&c!==me)continue
+    if(c.finished&&c!==me||art&&CircuitArt.otherDeck(cam,c.s))continue
     const p=point(c.s,c.t),center=ground(cam,p)
     if(center)visible.push({c,p,center})
   }
@@ -243,11 +248,11 @@ function drawWorld(t,cam=camera()){
   }
   for(const part of flying)Wreckage.drawPart(g,cam,part)
   for(const c of cars){
-    if(c.helmet)DriverArt.debris(g,c,t,cam)
-    if(c.walk)DriverArt.draw(g,c,t,cam)
+    if(c.helmet&&!(art&&CircuitArt.otherDeck(cam,c.helmet.s)))DriverArt.debris(g,c,t,cam)
+    if(c.walk&&!(art&&CircuitArt.otherDeck(cam,c.walk.s)))DriverArt.draw(g,c,t,cam)
   }
   // Mark only the local driver's loose helmet, at a constant screen size.
-  if(me.walk&&!me.walk.hit&&me.helmet&&Helmet.ready(me.helmet)){
+  if(me.walk&&!me.walk.hit&&me.helmet&&Helmet.ready(me.helmet)&&!(art&&CircuitArt.otherDeck(cam,me.helmet.s))){
     const h=ground(cam,point(me.helmet.s,me.helmet.t))
     if(h&&h.x>0&&h.x<W&&h.y>0&&h.y<H){
       g.save()
@@ -259,6 +264,7 @@ function drawWorld(t,cam=camera()){
     }
   }
   for(const p of particles){
+    if(art&&CircuitArt.otherDeck(cam,p.s))continue
     if(!project(cam,p,p.angle))continue
     g.globalAlpha=clamp(2*(1-p.age/p.life),0,1)
     if(p.type==='sand'){
@@ -267,6 +273,7 @@ function drawWorld(t,cam=camera()){
     }else CarArt.debris(g,p)
     g.globalAlpha=1
   }
+  if(art)CircuitArt.foreground(cam,t)
 }
 const mini=$('map').getContext('2d')
 let outline,outlineTrack
@@ -325,7 +332,7 @@ function drawProfile(){
   profile.fillStyle=slope<-4?'#ffaf59':'#dcff39'
   profile.fill();profile.lineWidth=2;profile.strokeStyle='#0c1116';profile.stroke()
   textAt('sector',p.section||'')
-  textAt('grade',me.stock?(p.bank*180/PI).toFixed(1)+'°':oval?(p.turn?'T'+p.turn+' · '+(p.bank*180/PI).toFixed(1)+'°':'Flat'):
+  textAt('grade',oval&&me.stock?(p.bank*180/PI).toFixed(1)+'°':oval?(p.turn?'T'+p.turn+' · '+(p.bank*180/PI).toFixed(1)+'°':'Flat'):
     (slope>0?'↗ +':slope<0?'↘ −':'→ ')+abs(slope)+'%')
 }
 function monitor(d){
@@ -385,7 +392,8 @@ function stockSpotter(){
     if(b.t<me.t-1.1)inside=true
     if(b.t>me.t+1.1)outside=true
   }
-  const near=inside&&outside?'Three wide':inside?'Inside':outside?'Outside':''
+  const oval=circuit==='indy'||circuit==='talladega'
+  const near=inside&&outside?'Three wide':inside?(oval?'Inside':'Car left'):outside?(oval?'Outside':'Car right'):''
   if(near)me.wasBeside=today
   const side=near||(today-me.wasBeside<.85?'Clear':'')
   const lapsLeft=raceLaps-me.completed
@@ -471,8 +479,8 @@ function drawHud(throttle=0){
   }
   const p=at(me.s)
   const pit=Garage.hud()
-  const off=me.stock?me.t< -7.4:circuit==='indy'?me.t<-(p.halfWidth+1):abs(me.t)>8.6
-  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?'Engine off · Tap '+(me.stock?'V8':'V10'):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(me.stock?'Apron':'Off track'):
+  const off=circuit==='talladega'?me.t< -7.4:circuit==='indy'?me.t<-(p.halfWidth+1):abs(me.t)>(p.halfWidth??8.6)
+  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?'Engine off · Tap '+(me.stock?'V8':'V10'):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(circuit==='talladega'?'Apron':'Off track'):
     me.v>p.safe-2&&p.safe<85?'Brake':'')
   showLights()
   stockSpotter()
