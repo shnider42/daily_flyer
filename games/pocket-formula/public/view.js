@@ -1,0 +1,146 @@
+'use strict'
+const $=id=>document.getElementById(id),canvas=$('scene'),g=canvas.getContext('2d')
+let W,H,D,autoBudget=1750000,frameSum=0,samples=0,dirty=true
+function sizeScreen(){
+  W=innerWidth;H=innerHeight
+  const pixels=quality==='High'?4500000:quality==='Low'?690000:autoBudget
+  D=min(devicePixelRatio||1,sqrt(pixels/(W*H)))
+  canvas.width=Math.round(W*D);canvas.height=Math.round(H*D)
+  dirty=true
+}
+function sampleFrame(seconds){
+  if(quality!=='Auto'||seconds>1.5||document.hidden)return
+  frameSum+=min(seconds,.2);samples++
+  if(frameSum>=2){
+    const fps=samples/frameSum,old=autoBudget
+    if(fps<36)autoBudget=max(680000,Math.round(autoBudget*.75))
+    else if(fps>55&&autoBudget<1750000)autoBudget=min(1750000,Math.round(autoBudget*1.13))
+    samples=frameSum=0
+    if(autoBudget!==old)sizeScreen()
+  }
+}
+// Use the exact perspective division of the CSS ground plane. Draw at the
+// projected center and scale by depth; the sprites stay flat and legible.
+function camera(){
+  const portrait=H>W,grid=state==='grid',s=grid?-27:me.s
+  const pitch=grid?.24:angled?PI/6:0
+  const speed=clamp(me.v/90,0,1)
+  const y=grid?(portrait?.188:.48):portrait?.625:.685
+  const k=grid?(portrait?min(W/32,H/111):H/65):
+    max(H/118,min(W/29,H/(angled?41+speed*38:55+speed*51),W/(20+speed*12)))
+  const p=point(s,grid?0:me.t*.61)
+  // Look through the bend, without rotating the camera with tire slip.
+  const ahead=point(s+6+speed*9)
+  const a=p.a+angle(ahead.a-p.a)*.35
+  const rot=-a-PI/2+(grid?.31:0)
+  return {x:W*(grid&&!portrait?.74:.5),y:H*y,k,pitch,f:H*1.32,rot,p,s,
+    co:cos(rot),si:sin(rot),cr:cos(pitch),sr:sin(pitch)}
+}
+function project(cam,p,yaw){
+  const x=(p.x-cam.p.x)*cam.k,y=(p.y-cam.p.y)*cam.k
+  const dx=x*cam.co-y*cam.si,dy=x*cam.si+y*cam.co
+  const z=1-dy*cam.sr/cam.f
+  if(z<=.2)return false
+  const u=cam.x+dx/z,v=cam.y+dy*cam.cr/z,k=cam.k/z
+  if(u< -k*10||v< -k*14||u>W+k*10||v>H+k*10)return false
+  g.setTransform(D*k,0,0,D*k*(.42+.58*cam.cr/z),u*D,v*D)
+  g.rotate(yaw+cam.rot)
+  return true
+}
+function explosion(ctx,t){
+  if(t>=1)return
+  ctx.save()
+  ctx.translate(0,.9)
+  const r=1+5*sqrt(t)
+  ctx.globalAlpha=(1-t)**2
+  ctx.fillStyle='#ff7625';ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill()
+  ctx.fillStyle='#ffde6f';ctx.beginPath();ctx.arc(0,0,r*.79,0,7);ctx.fill()
+  for(let i=0;i<24;i++){
+    ctx.rotate(2.4)
+    ctx.fillStyle=i%2?'#fff1ba':'#ff661c'
+    ctx.fillRect(r*(1+.5*sin(i)),0,1.4,.13)
+  }
+  ctx.restore()
+}
+function drawWorld(t){
+  const cam=camera()
+  g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
+  Terrain.move(cam,g,state!=='grid'&&(quality==='Low'||(quality==='Auto'&&autoBudget<1050000)))
+  for(const c of cars){
+    if(c.finished)continue
+    const p=point(c.s,c.t)
+    if(!project(cam,p,p.a+PI/2+c.yaw))continue
+    if(H<520&&state==='run')g.scale(1.11,1.11)
+    CarArt.draw(g,c,t)
+    CarArt.effects(g,c,t)
+    if(c.d.blast)explosion(g,c.retired)
+  }
+  for(const p of particles){
+    if(!project(cam,p,p.angle))continue
+    g.globalAlpha=clamp(2*(1-p.age/p.life),0,1)
+    if(p.type==='sand'){
+      g.fillStyle='#e2c59873';g.beginPath();g.arc(0,0,.42+p.age*2,0,7);g.fill()
+      g.fillStyle='#d6ac77';g.fillRect(-.45,-.8,.15,.18)
+    }else CarArt.debris(g,p)
+    g.globalAlpha=1
+  }
+}
+const mini=$('map').getContext('2d'),outline=new Path2D()
+for(let i=0;i<L;i+=6)outline.lineTo(at(i).x,at(i).y)
+outline.closePath()
+function drawMap(){
+  mini.resetTransform();mini.clearRect(0,0,260,300)
+  mini.translate(130,150);mini.rotate(-.48);mini.scale(.118,.118);mini.translate(-590,-1000)
+  mini.lineJoin='round'
+  mini.strokeStyle='#07111ce0';mini.lineWidth=101;mini.stroke(outline)
+  mini.strokeStyle='#f4f6f5';mini.lineWidth=38;mini.stroke(outline)
+  for(const c of cars){
+    const p=at(c.s)
+    mini.fillStyle=c.d.out?'#888':c.color;mini.lineWidth=19;mini.strokeStyle='#09131c'
+    mini.beginPath();mini.arc(p.x,p.y,c===me?106:65,0,7);mini.fill();mini.stroke()
+  }
+}
+function monitor(d){
+  const ctx=$('monitor').getContext('2d')
+  ctx.clearRect(0,0,90,144)
+  function bar(x,y,w,h,v){
+    ctx.fillStyle=v>=.75?'#f94b32':v>.01?'#ffc145':'#cbdfdc'
+    ctx.fillRect(x,y,w,h)
+    if(v===1){ctx.fillStyle='#291c1a';ctx.fillRect(x+4,y+4,w-8,h-8)}
+  }
+  bar(6,2,78,12,d.front);bar(7,127,76,13,d.rear)
+  bar(38,14,14,44,d.front);bar(26,53,38,37,d.body)
+  bar(34,92,22,33,max(d.engine,d.drive,d.electric))
+  for(let i=0;i<4;i++)bar(i%2?68:2,i>1?90:22,20,31,d.tires[i])
+}
+function textAt(id,value){if($(id).textContent!==value)$(id).textContent=value}
+function drawHud(){
+  drawMap()
+  textAt('place','P'+position());textAt('timer',time())
+  textAt('speedNum',String(Math.round(me.v*3.6)))
+  $('rpm').style.transform='scaleX('+me.v/91+')'
+  const msg=Damage.status(me)
+  $('status').hidden=!msg
+  if(msg){monitor(me.d);textAt('fault',msg)}
+  const p=at(me.s)
+  const warn=me.d.out?'Retired':me.gravel?'Gravel · low grip':abs(me.t)>8.6?'Off track':
+    me.v>p.safe-2&&p.safe<85?'Brake':''
+  const lights=count>-.75
+  $('warning').classList.toggle('lights',lights)
+  textAt('warning',lights?(count>0?String(Math.ceil(count)):'Go!'):warn)
+}
+function carReport(){
+  const list=Damage.report(me)
+  textAt('damageHead','Car 42 / '+me.d.level)
+  textAt('condition',list.shift()||'No damage')
+  $('condition').style.color=me.d.out?'#ff8c58':list.length?'#ffce7b':''
+  $('issues').replaceChildren(...list.map(s=>{
+    const item=document.createElement('li');item.textContent=s;return item
+  }))
+}
+function inspectCar(t){
+  const ctx=$('closeup').getContext('2d')
+  ctx.resetTransform();ctx.clearRect(0,0,360,620)
+  ctx.translate(180,310);ctx.scale(96,96);ctx.rotate(.08)
+  CarArt.draw(ctx,me,t);CarArt.effects(ctx,me,t)
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#09121a">
+<title>Pocket Formula • Belgian GP | DFE</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="world" aria-hidden="true"><canvas id="track"></canvas><canvas id="scene"></canvas></div>
+<main>
+  <div id="panel">
+    <div id="brand"><i></i> DFE &nbsp; / &nbsp; Belgian GP</div>
+    <h1 id="title">POCKET<br><em>FORMULA</em></h1>
+    <div id="venue">Spa-Francorchamps</div>
+    <p id="info">1 LAP &nbsp; / &nbsp; 6 CARS &nbsp; / &nbsp; 7.004 KM</p>
+    <div id="setup">
+      <div class="legend">Damage</div>
+      <div id="levels" role="group" aria-label="Damage level">
+        <button data-level="basic">Basic</button><button data-level="medium">Medium</button><button data-level="hardcore">Hardcore</button>
+      </div>
+      <p id="hint" aria-live="polite"></p>
+    </div>
+    <div id="settings">
+      <button id="angle" title="Change camera">Camera <strong>Angled</strong></button>
+      <button id="quality" title="Change graphics quality">Detail <strong>Auto</strong></button>
+    </div>
+    <div class="actions"><button id="start">Start race <span>➜</span></button><button id="again" hidden>Restart</button><button id="back" hidden>Setup</button></div>
+    <div id="help"></div>
+  </div>
+  <aside hidden id="report">
+    <canvas id="closeup" width="360" height="620"></canvas>
+    <div><div class="legend" id="damageHead">Car 42</div>
+    <h2 id="condition"></h2><ul id="issues"></ul></div>
+  </aside>
+</main>
+<section id="hud" hidden>
+  <div id="timing"><em id="place">P6</em><div>Lap 1/1<br><span id="timer"></span></div></div>
+  <div id="tools"><button id="sound">SFX ON</button><button id="pause" aria-label="Pause"><i></i></button></div>
+  <canvas id="map" width="260" height="300"></canvas>
+  <div id="warning"></div>
+  <div id="status" hidden><canvas id="monitor" width="90" height="144"></canvas><div><small>Car 42</small><div id="fault"></div></div></div>
+  <div id="speed"><span id="speedNum"></span> <small>km/h</small><div id="rpm"></div></div>
+  <div id="pads">
+    <div id="left" aria-label="Steer">◀︎<b></b>▶︎</div>
+    <div id="right" aria-label="Accelerate and brake">▲<b></b>▼</div>
+  </div>
+</section>
+<script src="track.js"></script><script src="damage.js"></script>
+<script src="race.js"></script><script src="terrain.js"></script>
+<script src="cars.js"></script><script src="view.js"></script><script src="game.js"></script>
+</body></html>

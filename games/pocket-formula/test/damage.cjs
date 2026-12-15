@@ -1,0 +1,191 @@
+'use strict'
+const {test} = require('node:test')
+const assert = require('node:assert/strict')
+const Damage = require('../public/damage.js')
+
+function car(mode = 'hardcore', ...draws) {
+  const c = {v: 62, t: 0, s: 0}
+  Damage.init(c, mode, () => draws.shift() ?? .65)
+  return c
+}
+const tick = (c, throttle = 1) => Damage.step(c, 1/90, throttle)
+
+test('clean car has no penalties and restarting clears every fault', () => {
+  const c = car()
+  const clean = {power:1, grip:1, drag:0, pull:0, braking:1}
+  assert.deepEqual(tick(c), clean)
+  Damage.impact(c, 'side', -1, 1)
+  assert.ok(c.d.out)
+  Damage.init(c, 'basic')
+  assert.deepEqual(tick(c), clean)
+  assert.deepEqual(c.d.events, [])
+  assert.deepEqual(Damage.report(c), [])
+  assert.equal(Damage.status(c), '')
+})
+
+test('basic mode caps cumulative damage and remains drivable after repeated hits', () => {
+  const c = car('basic')
+  for (let i=0; i<10; i++) {
+    for (const zone of ['front','rear','side']) Damage.impact(c, zone, 1, 1)
+  }
+  const m = tick(c)
+  assert.equal(c.d.out, '')
+  assert.ok(c.d.tires.every(t => t < .75))
+  assert.ok(c.d.events.every(e => e.type !== 'wheel' && e.type !== 'wing'))
+  assert.ok(m.grip > .7 && m.grip < 1 && m.power === 1)
+})
+
+test('medium permits a lost wing and puncture but no terminal damage', () => {
+  const c = car('medium')
+  Damage.impact(c, 'front', -1, .95)
+  Damage.impact(c, 'side', 1, .95)
+  Damage.impact(c, 'front', -1, 1)
+  assert.equal(c.d.front, 1)
+  assert.equal(c.d.events.filter(e => e.type === 'wing').length, 1)
+  assert.equal(c.d.out, '')
+  assert.ok(c.d.tires[1] >= .75 && c.d.tires[1] < 1)
+  assert.ok(!c.d.fire && tick(c).power > 0)
+  c.v = 0
+  assert.equal(tick(c).drag, 0)
+})
+
+test('glancing contact has localized, small consequences', () => {
+  const c = car()
+  Damage.impact(c, 'front', -1, .10)
+  assert.equal(c.d.frontSide, -1)
+  assert.equal(c.d.bodySide, -1)
+  assert.ok(c.d.front > 0 && c.d.front < .10)
+  assert.equal(c.d.rear, 0)
+  assert.ok(c.d.tires[0] > 0)
+  assert.equal(Damage.status(c), 'Front wing chip')
+  assert.deepEqual(c.d.events.map(e => e.type), ['spark'])
+  assert.ok(tick(c).grip < 1)
+})
+
+test('front and rear wing loss generate matching debris and stronger effects at speed', () => {
+  for (const zone of ['front', 'rear']) {
+    const c = car()
+    Damage.impact(c, zone, 1, .66)
+    assert.equal(c.d[zone], 1)
+    assert.ok(c.d.events.some(e => e.type === 'wing' && e.side === 1 && e.zone === zone))
+    const fast = tick(c)
+    c.v = 14
+    const slow = tick(c)
+    assert.ok(fast.grip < slow.grip && fast.braking < slow.braking)
+    assert.ok(fast.drag > slow.drag)
+    assert.equal(c.d.out, '')
+  }
+})
+
+test('punctures on either axle pull towards the correct side', () => {
+  for (const side of [-1, 1]) {
+    for (const rear of [false, true]) {
+      const c = car('hardcore', .65, rear ? .2 : .8)
+      Damage.impact(c, 'side', side, .56)
+      const m = tick(c)
+      const idx = (rear ? 2 : 0) + (side > 0)
+      assert.ok(c.d.tires[idx] >= .75 && c.d.tires[idx] < 1)
+      assert.equal(Math.sign(m.pull), side)
+      assert.ok(m.grip < .8 && m.braking < .95 && m.drag > 7)
+      assert.match(Damage.status(c), /puncture/)
+      assert.equal(c.d.out, '')
+    }
+  }
+})
+
+test('a wheel loss retires only that car and emits one debris event', () => {
+  const c = car('hardcore', .6, .3)
+  const other = car()
+  Damage.impact(c, 'side', -1, .86)
+  Damage.impact(c, 'side', -1, .86)
+  assert.equal(c.d.tires[2], 1)
+  assert.equal(c.d.out, 'RL wheel lost')
+  assert.equal(tick(c).power, 0)
+  assert.deepEqual(c.d.events.filter(e => e.type === 'wheel'),
+    [{type:'wheel', index:2, zone:'side', side:-1}])
+  assert.equal(tick(other).power, 1)
+  assert.equal(other.d.events.length, 0)
+})
+
+test('a severe rear impact may ignite the engine or be survivable', () => {
+  const fire = car('hardcore', .6, .01)
+  const safe = car('hardcore', .6, .95)
+  for (const c of [fire, safe]) Damage.impact(c, 'rear', -1, .95)
+  assert.ok(fire.d.fire)
+  assert.equal(fire.d.out, 'Engine fire')
+  assert.equal(tick(fire).power, 0)
+  assert.equal(safe.d.out, '')
+  assert.ok(tick(safe).power < 1)
+  const level = safe.d.engine
+  for (let i=0; i<900; i++) tick(safe, .7)
+  assert.equal(safe.d.engine, level)
+  for (let i=0; i<9000; i++) tick(safe, 1)
+  assert.equal(safe.d.out, 'Engine failure')
+})
+
+test('engine, powertrain and electrical faults have both partial and terminal forms', () => {
+  for (const [key, draw] of [['engine',.25], ['drive',.56], ['electric',.90]]) {
+    const reduced = car('hardcore', 0, draw, .4)
+    const m = tick(reduced)
+    assert.ok(m.power < 1 && reduced.d[key] > 0 && !reduced.d.out)
+    if (key === 'electric') {
+      assert.equal(m.power, 0)
+      Damage.step(reduced, 1, 1)
+      assert.ok(tick(reduced).power > 0)
+    }
+    const terminal = car('hardcore', 0, draw, .01)
+    assert.equal(tick(terminal).power, 0)
+    assert.ok(terminal.d.out)
+    assert.equal(terminal.d[key], 1)
+  }
+})
+
+test('mechanical fault exposure follows distance, load and damage independent of step rate', () => {
+  const a = car(), b = car(), parked = car(), lifted = car(), worn = car()
+  parked.v = 0
+  Damage.impact(worn, 'rear', 1, .75)
+  for (let i=0; i<900; i++) tick(a)
+  for (let i=0; i<300; i++) Damage.step(b, 1/30, 1)
+  for (let i=0; i<900; i++) {
+    tick(parked)
+    tick(lifted, .2)
+    tick(worn)
+  }
+  assert.ok(Math.abs(a.d.remaining - b.d.remaining) < .00001)
+  assert.ok(parked.d.remaining > lifted.d.remaining)
+  assert.ok(lifted.d.remaining > a.d.remaining && worn.d.remaining < a.d.remaining)
+  for (const mode of ['basic', 'medium']) {
+    const c = car(mode, 0)
+    for (let i=0; i<900; i++) tick(c)
+    assert.equal(c.d.remaining, Infinity)
+    assert.deepEqual(Damage.report(c), [])
+  }
+})
+
+test('hardcore fire and blast probability boundaries apply to all hit directions', () => {
+  for (const [zone, lo, hi] of [['front', .002, .01], ['side', .006, .02], ['rear', .02, .06]]) {
+    function hit(severity, fireDraw, blastDraw, mode='hardcore') {
+      const c = car(mode, .6, ...(zone==='side' ? [.6] : []), fireDraw, blastDraw)
+      Damage.impact(c, zone, 1, severity)
+      return c
+    }
+    for (const [s, chance] of [[.83, lo], [.915, (lo+hi)/2], [1, hi]]) {
+      assert.equal(hit(s, chance + .00001, 0).d.fire, false)
+      const flame = hit(s, chance - .00001, .025)
+      assert.ok(flame.d.fire && !flame.d.blast)
+      assert.equal(flame.d.out, 'Engine fire')
+      const explosion = hit(s, chance - .00001, .02499)
+      assert.ok(explosion.d.fire && explosion.d.blast)
+      assert.equal(explosion.d.out, 'Engine explosion')
+      assert.equal(tick(explosion).power, 0)
+      if (s === 1 && zone !== 'rear') {
+        assert.ok(explosion.d.events.some(e => e.type === 'wheel'))
+        assert.ok(Damage.report(explosion).some(item => item.includes('wheel lost')))
+      }
+      Damage.init(explosion, 'hardcore')
+      assert.ok(!explosion.d.blast && !explosion.d.fire)
+    }
+    assert.equal(hit(.829, 0, 0).d.fire, false)
+    for (const mode of ['basic', 'medium']) assert.equal(hit(1, 0, 0, mode).d.fire, false)
+  }
+})
