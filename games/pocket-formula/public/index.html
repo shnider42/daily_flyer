@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div id="gameRoot">
@@ -28,7 +28,7 @@
       <p id="hint" aria-live="polite"></p>
     </div>
     <div id="settings">
-      <button id="angle" title="Change camera">Camera <strong>Angled</strong></button>
+      <button id="angle" title="Cycle camera (C)" aria-keyshortcuts="C">Camera <strong>Angled</strong></button>
       <button id="quality" title="Change graphics quality">Detail <strong>Auto</strong></button>
       <button id="mixBtn" title="Sound mix (M)" aria-keyshortcuts="M"><svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 2v7m0 4v3M9 2v3m0 4v7M15 2v8m0 4v2M0 11h6M6 7h6m0 5h6"/></svg>Sound<span>›</span></button>
       <button id="controllerBtn" hidden><svg viewBox="0 0 28 20" width="20" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h10q5 0 6 6l1 6q0 5-5 2l-4-4h-6l-4 4q-5 3-5-2l1-6q1-6 6-6Z"/><path d="M6 8.5h6M9 5.5v6M18 9h2M21 6h2"/></svg>Controller<span>›</span></button>
@@ -65,6 +65,10 @@
   </div>
   <button id="acknowledge" hidden>End race ↗</button>
   <div id="tools">
+    <button id="cycleCam" aria-keyshortcuts="C" title="Cycle camera (C)" aria-label="Cycle camera">
+      <svg viewBox="0 0 24 16" width="21" height="14" fill="currentColor" aria-hidden="true"><path d="M2 1H13Q15 1 15 3V13Q15 15 13 15H2Q0 15 0 13V3Q0 1 2 1ZM17 5L23 2V14L17 11Z"/></svg>
+      <span id="camLabel" aria-live="polite">Angle</span>
+    </button>
     <button id="engine" aria-keyshortcuts="E" aria-label="Engine ignition" aria-pressed="true"><span id="engineLabel">V10</span><strong id="engineState">ON</strong></button>
     <button id="sound" title="Tap to mute or unmute. Hold for sound mix (M)." aria-label="All game audio" aria-pressed="true">SFX<strong id="soundState">ON</strong></button>
     <button id="pause" aria-label="Pause"><i></i></button>
@@ -163,6 +167,7 @@
       <button data-track="imola"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Imola<small>4.909 km</small></span></button>
       <button data-track="monaco"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Monaco<small>3.337 km</small></span></button>
       <button data-track="nord"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Nürburgring<small>20.832 km</small></span></button>
+      <button data-track="sonoma"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Sonoma<small>1.99 mi</small></span></button>
       <button data-track="indy"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Indy Oval<small>4.023 km</small></span></button>
       <button data-track="talladega"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Talladega<small>2.66 mi</small></span></button>
     </div>
@@ -218,31 +223,32 @@
  </section>
 </div>
 </div>
-<script src="track.js?v=16"></script>
-<script src="roster.js?v=16"></script>
-<script src="damage.js?v=12"></script>
-<script src="skid.js?v=16"></script>
-<script src="strategy.js?v=16"></script>
-<script src="pit.js?v=16"></script>
-<script src="flags.js?v=12"></script>
-<script src="helmet.js?v=12"></script>
-<script src="foot.js?v=16"></script>
-<script src="race.js?v=16"></script>
-<script src="terrain.js?v=16"></script>
-<script src="cars.js?v=12"></script>
-<script src="wreckage.js?v=12"></script>
-<script src="view.js?v=16"></script>
-<script src="landmarks.js?v=16"></script>
-<script src="driver.js?v=12"></script>
-<script src="audio.js?v=16"></script>
-<script src="viewport.js?v=12"></script>
-<script src="paddock.js?v=16"></script>
-<script src="garage.js?v=16"></script>
-<script src="online.js?v=16"></script>
-<script src="gamepad.js?v=1"></script>
-<script src="rumble.js?v=16"></script>
-<script src="controller.js?v=15"></script>
-<script src="sound-demo.js?v=15"></script>
-<script src="mixer.js?v=16"></script>
-<script src="game.js?v=16"></script>
+<script src="track.js?v=17"></script>
+<script src="roster.js?v=17"></script>
+<script src="damage.js?v=17"></script>
+<script src="skid.js?v=17"></script>
+<script src="strategy.js?v=17"></script>
+<script src="pit.js?v=17"></script>
+<script src="flags.js?v=17"></script>
+<script src="helmet.js?v=17"></script>
+<script src="foot.js?v=17"></script>
+<script src="race.js?v=17"></script>
+<script src="terrain.js?v=17"></script>
+<script src="cars.js?v=17"></script>
+<script src="wreckage.js?v=17"></script>
+<script src="view.js?v=17"></script>
+<script src="landmarks.js?v=17"></script>
+<script src="onboard.js?v=17"></script>
+<script src="driver.js?v=17"></script>
+<script src="audio.js?v=17"></script>
+<script src="viewport.js?v=17"></script>
+<script src="paddock.js?v=17"></script>
+<script src="garage.js?v=17"></script>
+<script src="online.js?v=17"></script>
+<script src="gamepad.js?v=17"></script>
+<script src="rumble.js?v=17"></script>
+<script src="controller.js?v=17"></script>
+<script src="sound-demo.js?v=17"></script>
+<script src="mixer.js?v=17"></script>
+<script src="game.js?v=17"></script>
 </body></html>

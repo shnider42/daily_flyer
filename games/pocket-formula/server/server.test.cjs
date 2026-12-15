@@ -272,7 +272,7 @@ function gameClient(peer,options){
     performance:{now:()=>0}
   }
   const run=new Function(...Object.keys(deps),source+`
-    return {Online,Wreckage,Roster,get track(){return circuit},get trackLength(){return L},get me(){return me},get caution(){return caution},
+    return {Online,Wreckage,Damage,Roster,get track(){return circuit},get trackLength(){return L},get me(){return me},get caution(){return caution},
       get cars(){return cars},get particles(){return particles},
       set state(value){state=value},set sheet(value){Garage.sheet=value}}
   `)
@@ -388,6 +388,47 @@ for(const [track,gridSize] of [['indy',6],['talladega',33]]){
     guest.app.Online.stop()
   })
 }
+
+test('a stock rollover travels once and both clients reconstruct it from the retirement clock',{timeout:8000},async t=>{
+  const factory=new Function('options',roomSource()+`
+    const race=onlineRace(options)
+    count=-1;clock=20
+    Object.assign(me,{s:1200,t:0,v:58})
+    me.d.random=()=>.18
+    const step=race.step
+    race.step=(dt,inputs)=>{
+      if(!me.breaks)hit(me,'side',1,1,38,0,0,1)
+      step(dt,inputs)
+    }
+    return race
+  `)
+  const {connect,advance}=await setup(t,factory)
+  const options={track:'sonoma',series:'stock',gridSize:33,laps:3,level:'hardcore',drivers:[3],compounds:['medium']}
+  const host=gameClient(await connect(),options),guest=gameClient(await connect(),options)
+  const both=type=>Promise.all([host.receive(type),guest.receive(type)])
+  host.open()
+  await host.receive('room')
+  guest.open(host.$('invite').textContent)
+  await both('room')
+  host.$('launch').onclick()
+  await both('state')
+  const id=host.app.me.id
+  assert.equal(host.app.Damage.roll(host.app.me),null)
+  const pose=client=>client.app.Damage.roll(client.app.cars[id])
+  for(let frame=0;frame<9;frame++){
+    advance(200)
+    await both('state')
+    const breaks=host.snapshot.rows[id][9]?.breaks
+    assert.deepEqual(breaks,guest.snapshot.rows[id][9]?.breaks)
+    if(!frame)assert.equal(breaks[0].roll,-1)
+    else assert.equal(breaks,undefined)
+    assert.deepEqual(pose(guest),pose(host))
+    if(frame===2)assert.ok(pose(host).lift>1.7&&pose(host).angle< -2)
+  }
+  assert.equal(pose(host),null)
+  host.app.Online.stop()
+  guest.app.Online.stop()
+})
 
 test('an Indy wall strike sends one breakup pose to both compact clients without replaying parts',{timeout:5000},async t=>{
   // Start both clients with an intact car. Only the server receives this
@@ -945,6 +986,18 @@ test('a room cannot mix old circuit-based cars with independently selected cars'
   }
 })
 
+test('a client with series support but no Sonoma layout must reload before joining',async t=>{
+  const {connect}=await setup(t)
+  const host=await connect(),guest=await connect()
+  const caps={series:'stock',stock:true,foot:true}
+  host.send({type:'create',...caps,track:'sonoma',sonoma:true})
+  const {code}=await host.read('room')
+  guest.send({type:'join',...caps,code,track:'talladega'})
+  assert.match((await guest.read('error')).message,/Reload.*Sonoma/)
+  guest.send({type:'join',...caps,code,track:'talladega',sonoma:true})
+  assert.equal((await guest.read('room')).track,'sonoma')
+})
+
 test('a new client leaves a legacy server before it can assign a seat by track',async ()=>{
   let closed=false
   const old={ws:{send(){},close(){closed=true}},read:async()=>({
@@ -961,7 +1014,7 @@ test('a new client leaves a legacy server before it can assign a seat by track',
 
 // Join from the other garage on the very same track. This catches driver
 // and compound resolution that still compares circuit names or IDs.
-for(const track of ['spa','laguna','indy','nord','talladega','suzuka','imola','monaco']){
+for(const track of ['spa','laguna','indy','nord','talladega','suzuka','imola','monaco','sonoma']){
   for(const series of ['formula','stock']){
     test(series+' at '+track+' keeps the right grid, guest seat and start on both clients',{timeout:8000},async t=>{
       const {connect,advance}=await setup(t,true)

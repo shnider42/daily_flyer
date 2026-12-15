@@ -31,7 +31,7 @@ function checkSpace(cars,stock){
   }
 }
 
-for(const track of ['spa','laguna','indy','nord','talladega','suzuka','imola','monaco']){
+for(const track of ['spa','laguna','indy','nord','talladega','suzuka','imola','monaco','sonoma']){
   for(const series of ['stock','formula'])test(track+' · '+series+' crews service the full field two abreast',()=>{
     sim.reset('medium',()=>.6,{track,series,laps:3})
     assert.equal(sim.track,track)
@@ -83,7 +83,7 @@ for(const track of ['spa','laguna','indy','nord','talladega','suzuka','imola','m
 }
 
 test('automatic turn-in waits for road traffic on either pit side in both series',()=>{
-  for(const track of ['suzuka','imola'])for(const series of ['stock','formula']){
+  for(const track of ['suzuka','imola','sonoma'])for(const series of ['stock','formula']){
     sim.reset('medium',()=>.6,{track,series,laps:3})
     const [a,b]=sim.cars
     const request={box:'soft',repair:false}

@@ -7,6 +7,7 @@ const Garage=(()=>{
     indy:['Indianapolis Oval','Indianapolis','The Brickyard','Four banked turns linked by two long straights and two short chutes.'],
     nord:['Nürburgring','Nordschleife','Eifel forest','A full lap through the forest, from Hatzenbach to the long Döttinger Höhe straight.'],
     talladega:['Talladega','Superspeedway','Alabama','Carry speed through the banking and draft down the backstretch.'],
+    sonoma:['Sonoma Raceway','Sears Point','Wine Country, California','Crest the hill at Turn 3a, dive down the Chute and brake early for the Turn 7 hairpin.'],
     suzuka:['Suzuka','Japanese GP','Mie, Japan','Find a rhythm through the Esses, duck under the bridge and climb back over it toward 130R.'],
     imola:['Imola','Emilia-Romagna','Emilia-Romagna, Italy','Clip the tricolour kerbs at Tamburello and brake early for the descent to Rivazza.'],
     monaco:['Monaco','Monaco GP','Monte Carlo','Watch the walls at the hairpin and brake for the harbour chicane as you leave the tunnel.']

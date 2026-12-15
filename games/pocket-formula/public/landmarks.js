@@ -111,7 +111,35 @@ const Landmark=(()=>{
     line('#fff7d8',1,-80,-26,-80,-42)
     box(-90,-40,10,4,'#e7333d');box(-90,-36,10,4,'#fff5e3')
   }
-  return {brush,wheel,tower,palm,yacht}
+  // The LED scoring tower on the climb to Turn 1. Render the visible
+  // race order without reordering the simulation's car array.
+  function pylon(g,order=[]){
+    const {box,poly}=brush(g)
+    const fog='#d0cbc2'
+    box(-7,-18,14,18,'#26354a')
+    box(-4,-18,4,18,'#8693a0')
+    box(-13,-2,26,2,fog)
+    poly('#2f4052',9,-100,15,-97,15,-17,9,-12)
+    box(-13,-101,23,89,'#0a1627')
+    box(-13,-101,23,1.3,fog)
+    box(-13,-100,23,10,'#225983')
+    box(-13,-91,23,1.8,'#ffc334')
+    box(-13,-15,23,2,'#ecb546')
+    g.save();g.scale(.1,.1)
+    g.textAlign='center';g.textBaseline='middle'
+    g.font='900 43px Arial';g.fillStyle='#fffcee';g.fillText('SONOMA',-16,-950,204)
+    for(let j=0;j<6;j++){
+      const row=order[j]
+      if(!row)break
+      const y=-829+j*115
+      box(-121,y+48,210,5,'#3a4252')
+      box(-64,y-40,14,79,row.color)
+      g.font='bold 57px Arial';g.fillStyle='#ffcc51';g.fillText(j+1,-96,y,45)
+      g.font='900 92px Arial';g.fillStyle='#fffbe0';g.fillText(row.number,18,y,127)
+    }
+    g.restore()
+  }
+  return {brush,wheel,tower,palm,yacht,pylon}
 })()
 
 // World-space track furniture. Anchor every sprite, bridge corner and
@@ -119,6 +147,8 @@ const Landmark=(()=>{
 const CircuitArt=(()=>{
   const {box,disc,poly,ellipse,line}=Landmark.brush(g)
   const routes={
+    sonoma:{pylon:[[227,-17,23.5]],flags:[[-228,144,-1],[372,475,-1],
+      [695,795,-1],[1332,1488,-1],[2388,2538,-1],[2694,2862,-1]]},
     suzuka:{wheel:[[-148,-21,24]],flags:[[-206,-125,-1],[20,144,-1],[569,730,-1],[1056,1220,1],
       [2370,2470,-1],[2870,2962,1],[3876,4060,1],[5145,5300,-1]]},
     imola:{tower:[[-87,17.8,19]],flags:[[-221,126,1],[633,934,1],[1318,1406,-1],
@@ -145,6 +175,16 @@ const CircuitArt=(()=>{
       const x=j*.211,y=wave(x),Y=wave(x+.216)
       const c=kind==='imola'?(phase%3===1?'#e4272f':['#039258','#fffde2','#e32838'][Math.floor(j/3)]):'#fffdf5'
       poly(c,x,y,x+.22,Y,x+.22,Y+1.19,x,y+1.19)
+      if(kind==='sonoma'){
+        for(let n=0;n<7;n++){
+          const a=n*.182
+          poly('#bf293b',x,y+a,x+.22,Y+a,x+.22,Y+a+.093,x,y+a+.093)
+        }
+        if(j<4){
+          poly('#193f6a',x,y,x+.22,Y,x+.22,Y+.64,x,y+.64)
+          for(let n=0;n<3;n++)disc(x+.11,y+.13+n*.19,.046,'#fffdf0')
+        }
+      }
       if(kind==='monaco')poly('#e52a3f',x,y,x+.22,Y,x+.22,Y+.6,x,y+.6)
       if(y>Y)poly('#08253825',x,y,x+.22,Y,x+.22,Y+1.19,x,y+1.19)
     }
@@ -159,7 +199,7 @@ const CircuitArt=(()=>{
       if(!p||p.x+h*p.k<0||p.x-h*p.k>W||p.y< -4||p.y-h*p.k>H||p.z<.54)return
       list.push({p,h,type,atS,u})
     }
-    for(const kind of ['wheel','tower','palm'])for(const entry of route[kind]||[])add(...entry,kind)
+    for(const kind of ['wheel','tower','palm','pylon'])for(const entry of route[kind]||[])add(...entry,kind)
     for(const [a,b,side] of route.flags){
       const center=s>L/2&&a<0?s-L:s
       if(center<a-radius||center>b+radius)continue
@@ -181,7 +221,11 @@ const CircuitArt=(()=>{
       else{
         const unit=h/(type==='wheel'?236:type==='tower'?221:103)
         g.scale(unit,unit)
-        Landmark[type](g,type==='wheel'?t:atS)
+        if(type==='pylon'){
+          const order=cars.filter(c=>!c.d.out).sort((a,b)=>a.finished&&b.finished?a.place-b.place:
+            a.finished?-1:b.finished?1:b.s-a.s)
+          Landmark.pylon(g,order)
+        }else Landmark[type](g,type==='wheel'?t:atS)
       }
       g.restore()
     }

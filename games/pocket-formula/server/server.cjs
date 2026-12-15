@@ -12,7 +12,7 @@ const COMPOUNDS = ['soft','medium','hard']
 const LEVELS = ['basic','medium','hardcore']
 const LAPS = [1,3,5,10]
 const CLASSIC_TRACKS = ['spa','laguna','indy','nord','talladega']
-const TRACKS = [...CLASSIC_TRACKS,'suzuka','imola','monaco']
+const TRACKS = [...CLASSIC_TRACKS,'suzuka','imola','monaco','sonoma']
 const GRIDS = [6,12,22]
 const HOST = 'https://dfe-pocket-formula.onrender.com'
 const allowed = origin => origin === HOST ||
@@ -46,6 +46,7 @@ function incompatible(m,track,series) {
     return 'Reload Pocket Formula to race this series and circuit together.'
   if(series==='stock'&&m.stock!==true)return 'Reload Pocket Formula to race '+(track==='talladega'?'at Talladega.':'stock cars.')
   if(m.type==='join'){
+    if(track==='sonoma'&&m.sonoma!==true)return 'Reload Pocket Formula to race at Sonoma Raceway.'
     if(track==='nord'&&m.nord!==true)return 'Reload Pocket Formula to race at the Nürburgring.'
     if(track==='indy'&&!m.indy)return 'Reload Pocket Formula to race at Indianapolis.'
   }

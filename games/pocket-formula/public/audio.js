@@ -186,7 +186,7 @@ const RaceAudio=(()=>{
   }
   function venue(){
     if(typeof circuit==='undefined'||typeof at!=='function'||typeof wrap!=='function')return null
-    return circuit==='monaco'||circuit==='suzuka'||circuit==='imola'?circuit:null
+    return circuit==='monaco'||circuit==='suzuka'||circuit==='imola'||circuit==='sonoma'?circuit:null
   }
   function build(ctx,stock,place){
     const bus=ctx.createGain()
@@ -200,7 +200,12 @@ const RaceAudio=(()=>{
       return node
     }
     bus.gain.value=0
-    bus.connect(fader('master',ctx.destination))
+    const main=fader('master',ctx.destination)
+    bus.connect(main)
+    // Route the spotter outside the engine ducking bus. Both voice and
+    // speaker faders remain live for the duration of a transmission.
+    const receiver=stock&&ctx.decodeAudioData?fader('spotter',main):null
+    if(receiver)loadRadio(ctx)
     const room=place?{place}:null
     const field=reflections(ctx,bus,room)
     if(place==='monaco')room.tail=tunnel(ctx,field,bus)
@@ -369,7 +374,7 @@ const RaceAudio=(()=>{
       if(room.tail)levels.push(room.tail)
     }
     for(const v of [motor,box,rumble,noise,thud])v.start()
-    return {ctx,stock,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
+    return {ctx,stock,receiver,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
       broken:new Map(),crush,snap,clatter,ring:ring.frequency,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
@@ -379,6 +384,7 @@ const RaceAudio=(()=>{
   // Signed side and extent of the spectator banks, in lap metres. Fade
   // across the lap seam so a runner can turn back past the finish line.
   const stands={
+    sonoma:[[-245,170,-1],[384,501,-1],[1310,1490,-1],[2705,2885,-1]],
     suzuka:[[-252,184,-1],[450,1090,-1],[1240,1450,-1],[2680,2980,-1],[5120,5555,-1]],
     imola:[[-252,184,1],[636,902,1],[1670,1900,-1],[2820,3130,-1],[3950,4450,1]],
     monaco:[[-210,160,-1],[2330,2930,1]]
@@ -425,6 +431,11 @@ const RaceAudio=(()=>{
       const call=(t+6.3)%25.7
       set(room.note,43+.18*sin(t*5))
       set(room.accent,.013*water*(1-roof)*clip(call*5)*clip((1.65-call)*3),.09)
+    }else if(room.place==='sonoma'){
+      // A whistle rises from the banks around Turn 7 and the last hairpin.
+      const call=(t+7.1)%14.7
+      set(room.note,730+107*sin(call*5.5))
+      set(room.accent,.008*fans*clip(call*6)*clip((.64-call)*7),.05)
     }else if(italy){
       const call=(t+14.1)%19.8
       set(room.note,92+.6*sin(t*22)+.28*sin(t*4.6))
@@ -657,17 +668,72 @@ const RaceAudio=(()=>{
     return slip
   }
 
-  // Optional radio calls. The HUD is the fallback on browsers that don't
-  // provide speech or refuse a voice. Never queue a warning after a pass.
-  let radio=true,utterance,candidate='',lastCall='',stable=0,cooldown=0,callAge=0
-  const overlap=['Inside','Outside','Car left','Car right','Three wide']
-  const calls=new Set([...overlap,'Clear','Caution','Green flag','Get ready','Two to go','Final lap'])
+  // A single local audio sprite. Offsets are mono 16 kHz source frames,
+  // converted to seconds so the device can resample to its native rate.
+  const clips={
+    Ready:[0,26784],
+    Ready2:[28384,16996],
+    Green:[46980,18383],
+    Inside:[66963,14308],
+    Outside:[82871,14707],
+    Inside2:[99178,16576],
+    Outside2:[117354,16147],
+    Left:[135101,13700],
+    Right:[150401,14474],
+    Left2:[166475,15445],
+    Right2:[183520,15782],
+    Wide:[200902,18517],
+    Wide2:[221019,23876],
+    High:[246495,21672],
+    Low:[269767,20972],
+    Stay:[292339,13694],
+    Stay2:[307633,17578],
+    Clear:[326811,15482],
+    Clear2:[343893,14806],
+    Clear3:[360299,18744],
+    Caution:[380643,19294],
+    Two:[401537,17794],
+    White:[420931,23115],
+  }
+  const lines={
+    'Get ready':['Ready','Ready2'],'Green flag':['Green'],Caution:['Caution'],
+    Inside:['Inside','Inside2'],Outside:['Outside','Outside2'],
+    'Car left':['Left','Left2'],'Car right':['Right','Right2'],
+    'Three wide':['Wide','Wide2'],'Three wide high':['High'],'Three wide low':['Low'],
+    Clear:['Clear','Clear2','Clear3'],Stay:['Stay','Stay2'],
+    'Two to go':['Two'],'Final lap':['White']
+  }
+  const fallback={'Three wide':"You're three wide!",'Three wide high':'Three wide, stay high!',
+    'Three wide low':'Three wide, stay low!',Stay:'Still there.',Clear:"You're all clear.",
+    'Green flag':'Green, green, green!','Get ready':'All right, bud. Get ready.',
+    'Final lap':'White flag. One to go!',Caution:"Caution! Yellow’s out!"}
+  const variants=Object.create(null)
+  let recording,loading=false,unavailable=false
+  function loadRadio(ctx){
+    if(recording||loading||typeof fetch!=='function')return
+    loading=true;unavailable=false
+    fetch('spotter.mp3?v=17').then(res=>{
+      if(!res.ok)throw Error('Radio unavailable')
+      return res.arrayBuffer()
+    }).then(bytes=>ctx.decodeAudioData(bytes)).then(buffer=>{
+      if(!(buffer?.duration>27))throw Error('Incomplete radio')
+      recording=buffer
+    }).catch(()=>{unavailable=true}).finally(()=>{loading=false})
+  }
+  let radio=true,utterance,candidate='',lastCall='',stable=0,cooldown=0,callAge=0,reminder=0
+  const overlap=['Inside','Outside','Car left','Car right','Three wide','Three wide high','Three wide low']
+  function cutCall(){
+    const line=utterance
+    if(!line)return
+    utterance=null
+    try{
+      if(line.stop){line.stop();line.disconnect?.()}
+      else window.speechSynthesis.cancel()
+    }catch{}
+  }
   function stopRadio(){
-    candidate=lastCall='';stable=cooldown=0
-    if(utterance){
-      utterance=null
-      try{window.speechSynthesis.cancel()}catch{}
-    }
+    candidate=lastCall='';stable=cooldown=reminder=0
+    cutCall()
   }
   function setSpotter(on){
     radio=!!on
@@ -676,44 +742,68 @@ const RaceAudio=(()=>{
   if(typeof document!=='undefined')document.addEventListener?.('visibilitychange',()=>{
     if(document.hidden)stopRadio()
   })
+  function speak(message){
+    if(recording&&sound.receiver){
+      const options=lines[message],index=variants[message]||0
+      const [start,length]=clips[options[index%options.length]]
+      variants[message]=index+1
+      const line=sound.ctx.createBufferSource()
+      line.buffer=recording
+      line.playbackRate.value=1.055
+      line.connect(sound.receiver)
+      line.onended=()=>{line.disconnect?.();if(utterance===line)utterance=null}
+      line.start(0,start/16000,length/16000)
+      return line
+    }
+    // Do not enqueue a stale call when a slow download completes.
+    if(loading&&!unavailable&&stable<.72)return
+    const synth=window.speechSynthesis
+    if(!synth||!window.SpeechSynthesisUtterance||synth.pending||synth.speaking)return
+    const line=new window.SpeechSynthesisUtterance(fallback[message]||message)
+    line.lang='en-US';line.rate=1.14;line.pitch=.91;line.volume=.76*mix.master*mix.spotter
+    const regional=synth.getVoices?.().find(v=>/^en[-_]US/i.test(v.lang)&&/southern|texas|carolina/i.test(v.name))
+    if(regional)line.voice=regional
+    line.onend=line.onerror=()=>{if(utterance===line)utterance=null}
+    synth.speak(line)
+    return line
+  }
   function announce(c,dt){
     if(!radio||!mix.master||!mix.spotter||!c.stock||c.walk||c.pit||c.engineOff||c.finished||c.d.out||
        (typeof document!=='undefined'&&document.hidden)){
       if(candidate||lastCall||utterance)stopRadio()
       return
     }
-    // Cancel a call a browser held behind a permission / voice delay.
-    if(utterance&&(callAge+=dt)>1.8){
-      utterance=null
-      try{window.speechSynthesis.cancel()}catch{}
-    }
-    const message=calls.has(c.spotter)?c.spotter:''
-    if(candidate!==message){candidate=message;stable=0}
+    if(utterance&&(callAge+=dt)>1.85)cutCall()
+    const message=Object.hasOwn(lines,c.spotter)?c.spotter:''
+    if(candidate!==message){candidate=message;stable=0;reminder=0}
     stable+=dt;cooldown=max(0,cooldown-dt)
     if(!message){
       if(stable>.5)lastCall=''
       return
     }
-    const urgent=message==='Caution'||message==='Green flag'
-    if(message===lastCall||!urgent&&(stable<.11||cooldown>0))return
+    // Cautions and a new three-wide overlap can break in immediately.
+    // Repeat a held overlap sparingly, never a stale instruction to move.
+    const flag=message==='Caution'||message==='Green flag'
+    const urgent=flag||message.startsWith('Three wide')
+    const repeat=message===lastCall&&overlap.includes(message)&&stable>3.4+reminder*5.5
+    if(!repeat&&message===lastCall||!flag&&stable<.11||!urgent&&cooldown>0)return
     if(message==='Clear'&&!overlap.includes(lastCall))return
+    if(utterance){
+      if(urgent||overlap.includes(message)&&lastCall==='Clear'||message==='Clear'&&callAge>.48)cutCall()
+      else return
+    }
     try{
-      const synth=window.speechSynthesis
-      if(!synth||!window.SpeechSynthesisUtterance)return
-      if(utterance&&urgent){utterance=null;synth.cancel()}
-      else if(synth.pending||synth.speaking)return
-      const line=new window.SpeechSynthesisUtterance(message)
-      line.lang='en-US';line.rate=1.14;line.pitch=.91;line.volume=.76*mix.master*mix.spotter
-      line.onend=line.onerror=()=>{if(utterance===line)utterance=null}
-      utterance=line;callAge=0
-      lastCall=message;cooldown=1.05
-      synth.speak(line)
+      utterance=speak(repeat?'Stay':message)
+      if(!utterance)return
+      if(repeat)reminder++
+      callAge=0;lastCall=message;cooldown=.48
     }catch{utterance=null;lastCall=message}
   }
 
   let sound,owner,m,nap,enabled=false
   function selectSeries(ctx,stock,place=venue()){
     if(sound?.ctx===ctx&&sound.stock===stock&&(sound.room?.place||null)===place)return
+    if(sound)stopRadio()
     sound?.dispose()
     sound=build(ctx,stock,place)
   }

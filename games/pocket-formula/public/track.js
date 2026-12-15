@@ -214,14 +214,54 @@ const nordGravel=[
   [6440,6720,-1],[7510,7740,1],[9110,9410,-1],[11510,11860,-1],
   [14350,14740,-1],[14800,14960,1],[15590,15840,-1],[20180,20390,-1]
 ]
-// Original, metre-paced arcade layouts. Corner order and lap lengths use
-// the FIA circuit maps (Japan 2026, Imola and Monaco 2025). Turn directions
-// were checked against github.com/bacinger/f1-circuits. Signed arcs and
-// vertical profiles are tuned for the game. Monaco's hairpin opens
+// Original, metre-paced arcade layouts. The three GP courses use FIA maps
+// (Japan 2026, Imola and Monaco 2025) for corner order and lap lengths.
+// GP turn directions were checked against github.com/bacinger/f1-circuits.
+// Signed arcs and grades are tuned for the game. Monaco's hairpin opens
 // a little wider and the timing seams leave room for both grids.
 // Each section starts at a lap metre and groups its bends as
 // [apex metre, span in metres, signed heading change in degrees].
 const worldTracks={
+  // Sonoma's NASCAR Chute. Lap length and turn order follow the guide at
+  // sonomaraceway.com/media/press-releases/sonoma-nascar-track-layout-why-challenges-even-best.html.
+  // The game puts pit entry after Turn 12 so both grids fit the straight.
+  sonoma:{
+    length:3203,heading:180,map:[-254,-238,.231,PI/6],
+    sections:[
+      [0,'Front straight'],
+      [174,'Turn 1',[265,118,-64.922]],
+      [345,'Turn 2',[420,89,114.126]],
+      [558,'Turn 3',[651,95,-58.073]],
+      [703,'Turn 3a',[756,84,65.296]],
+      [865,'Turn 4',[987,75,80.431]],
+      [1040,'Turn 4a',[1110,66,-54.23]],
+      [1150,'The Chute'],
+      [1330,'Turn 7',[1430,77,156.954]],
+      [1505,'Turn 8',[1590,98,-44.388]],
+      [1670,'Turn 8a',[1750,112,56.429]],
+      [1820,'The Esses',[1920,127,-62.454],[2065,123,32.949]],
+      [2150,'Turn 9',[2250,149,-53.315]],
+      [2350,'Turn 10',[2450,163,39.519]],
+      [2665,'Calamity Corner',[2790,76,177.388]],
+      [2842,'Turn 12',[2878,56,-25.71]],
+      [2950,'Front straight']
+    ],
+    gravel:[
+      [203,348,1],[358,528,-1],[587,710,1],[695,838,-1],
+      [906,1070,-1],[1043,1195,1],[1344,1520,-1],
+      [1530,1670,1],[1675,1830,-1],[2170,2340,1],[2702,2880,-1]
+    ],
+    // The real high and low points are 174 ft at the blind Turn 3a
+    // crest and 14 ft at Turn 10. Intermediate grades are hand tuned.
+    elevation:[
+      [0,5,.021],[140,12,.08],[293,27,.094],[398,32,0],
+      [487,30.7,0],[576,35.2,.095],[676,45.1,.093],[756,48.77,0],
+      [879,42,-.09],[1022,30,-.061],[1124,26,-.035],
+      [1280,17,-.061],[1430,11,0],[1610,15,.021],[1738,17,0],
+      [1970,9,-.047],[2140,5,-.012],[2275,4,-.022],[2450,0,0],
+      [2650,1,.005],[2790,1,0],[3030,2,.011]
+    ]
+  },
   suzuka:{
     length:5807,heading:23,map:[-494,251,.145,PI/4],
     sections:[

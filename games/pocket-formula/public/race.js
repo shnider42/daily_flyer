@@ -93,11 +93,11 @@ function fittings(d){
   for(let i=0;i<4;i++)if(d.tires[i]<1)bits|=1<<i
   return bits
 }
-function hit(c,zone,side,severity,speed,wall=0,frontal=0){
+function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
   const d=c.d,before=d.broken,retired=!!d.out
-  const attached=speed>=26?fittings(d):0
+  const attached=(c.stock||speed>=26)?fittings(d):0
   const first=d.events.length
-  Damage.impact(c,zone,side,severity,speed,frontal)
+  Damage.impact(c,zone,side,severity,speed,frontal,axle)
   const mask=d.broken&~before
   if(mask){
     // Keep a compact, immutable launch pose per fracture. At most five
@@ -105,13 +105,21 @@ function hit(c,zone,side,severity,speed,wall=0,frontal=0){
     const event={mask,parts:attached&~fittings(d),side,wall,zone,s:c.s,t:c.t,yaw:c.yaw,
       speed,along:c.slide?.along??c.skating?.along??(c.human&&!retired?c.v*cos(c.yaw):c.v),across:c.u,
       time:Math.round(1000*(clock+retireTime))/1000}
+    // Trip a stock car only on a hard broadside hit or at a wheel-catching
+    // angle to a wall. A straight-on collision folds both rails instead.
+    if(c.stock&&d.level==='hardcore'&&!retired&&!c.walk&&speed>=32){
+      const trip=wall?abs(event.along)>51&&frontal<.72:zone==='side'&&speed>=36
+      if(trip&&d.random()<min(.42,.18+(speed-32)*.008))event.roll=-side
+    }
     c.breaks=[...(c.breaks||[]),event]
     // The breakup emits its own wings, wheels and shards.
     d.events.length=first
     if(!retired&&!wall)c.slide={along:event.along,spin:side*min(6,speed*.058)}
   }
-  if(c.d.out&&c.skating){
-    c.slide??={along:c.skating.along,spin:c.skating.rate}
+  if(c.d.out&&(c.skating||c.stock&&!retired&&!c.walk)){
+    // Keep the incoming heading when even a single lost wheel ends a run.
+    c.slide??={along:c.skating?.along??(c.human?c.v*cos(c.yaw):c.v),
+      spin:c.skating?.rate??side*min(4,speed*.073)}
     c.skating=null
   }
   if(retired&&!mask)return
@@ -179,10 +187,10 @@ function wallContact(c,side,limit){
   // Positive normal speed means driving into the barrier. Measure the
   // slope where the gravel runoff rejoins the track.
   const slope=(barrier(c.s+2,side)-barrier(c.s-2,side))/4
-  const along=c.skating?.along??c.v*cos(c.yaw)
+  const along=c.slide?.along??c.skating?.along??c.v*cos(c.yaw)
   const normal=max(0,(side*c.u-along*slope)/hypot(1,slope))
   const severity=clamp((normal+.035*c.v)/23,0,1)
-  if(c.wallLock<=0&&severity>.05){
+  if((c.wallLock<=0||c.stock&&c.wallSide!==side)&&severity>.05){
     const wallAngle=side*Math.atan(slope),incidence=angle(c.yaw-wallAngle)
     const facing=side*sin(incidence)
     const zone=normal>14&&abs(facing)>.26?(facing>0?'front':'rear'):'side'
@@ -192,12 +200,13 @@ function wallContact(c,side,limit){
     const tangent=(along+side*c.u*slope)/hypot(1,slope)
     const speed=hypot(normal,.21*tangent*min(1,normal/22))
     c.t=side*limit
-    hit(c,zone,corner,severity,speed,side)
-    c.wallLock=.85
+    hit(c,zone,corner,severity,speed,side,c.stock?abs(facing):0,facing<0?-1:1)
+    c.wallLock=c.stock?.32:.85
+    c.wallSide=side
     if(c.d.broken){
       // The tub slides independently of the direction it now points.
       // Avoid swinging it instantly parallel to the wall on a square hit.
-      const slide=.44*tangent,bounce=normal*.105
+      const slide=(c.stock?.64:.44)*tangent,bounce=normal*(c.stock?.21:.105)
       const vx=(slide+bounce*slope)/hypot(1,slope)
       c.u=side*(slide*slope-bounce)/hypot(1,slope)
       c.slide={along:vx,spin:-corner*(1.2+min(5,abs(tangent)*.12))}
@@ -492,6 +501,7 @@ function traffic(c,p,grip,hill){
   }
   const line=c.lane*3.25,merge=1.25-.22*risk
   let avoid=false,pressure=0,detour=null,walkers=false,canRoll=true
+  let splitLeft=Infinity,splitRight=-Infinity
   for(const b of cars){
     if(b===c||b.finished)continue
     if(b.walk)walkers=true
@@ -545,13 +555,14 @@ function traffic(c,p,grip,hill){
       const split=abs(b.t)+width<=6.15
       const room=abs(b.t)-width
       if(split){
-        if(c.lane<0)hi=min(hi,b.t-width-.22)
-        else lo=max(lo,b.t+width+.22)
+        splitLeft=min(splitLeft,b.t-width-.22)
+        splitRight=max(splitRight,b.t+width+.22)
+        detour??=line
       }else{
         if(side>0)hi=min(hi,room-.22)
         else lo=max(lo,.22-room)
+        detour=side*(c.lane===side?min(3.25,room-.4):clamp(room-5,-6.1,-3.25))
       }
-      detour=split?line:side*(c.lane===side?min(3.25,room-.4):clamp(room-5,-6.1,-3.25))
     }else if(abs(b.t-line)<width-.1){
       const blocked=b.hazard||b.d.out||ahead<4||c.v-ahead>17
       if(blocked&&gap<max(b.hazard===2?60:24,c.v*.95))avoid=true
@@ -562,7 +573,17 @@ function traffic(c,p,grip,hill){
     // width. Keep following it as it turns, even before our own turn-in.
     const following=yellow&&!b.human&&!b.d.out&&!b.pit&&b.lane===c.lane
     if(!following&&abs(lateral)>width-.1&&(!b.human||abs(lateral+drift)>width-.1))continue
-    if(gap<9)canRoll=false
+    // The last few metres of a detour require some steering speed.
+    // Keep the longer safety margin behind a moving queue.
+    if(gap<9){
+      if(!stopped)canRoll=false
+      else{
+        const h=contactHull(b),own=contactHull(c),co=cos(b.yaw),si=sin(b.yaw)
+        const reach=h.length*abs(co)+h.width*abs(si)-h.offset*co
+        const span=h.length*abs(si)+h.width*abs(co)
+        if(gap<own.length+own.offset+reach+.35&&abs(lateral+h.offset*si)<own.width+span+.12)canRoll=false
+      }
+    }
     const spacing=ahead<3?14:headway
     const room=gap-spacing-.14*c.v+(ahead>=3?launch*(spacing+.14*c.v-7.4):0)
     const braking=sqrt(ahead*ahead+2*brakingRate*max(0,room))
@@ -570,6 +591,12 @@ function traffic(c,p,grip,hill){
     // pull away first sends a braking wave down the starting rows.
     const surge=launch&&ahead>12?2.15*launch*clamp(room-closing,0,1):0
     target=min(target,min(braking,max(0,ahead+room*1.25))+surge)
+  }
+  // Another wreck may close one route around a central obstruction.
+  // Resolve the preferred lane after seeing all cars, in either order.
+  if(splitLeft<Infinity){
+    if(lo>splitLeft||hi>=splitRight&&c.lane>0)lo=max(lo,splitRight)
+    else hi=min(hi,splitLeft)
   }
   if(pass&&!avoid){
     // Don't start a lunge at turn-in. A committed attacker will take
@@ -694,16 +721,28 @@ function drive(c,dt,turn,throttle){
     if(c.slide){
       const slide=c.slide
       // A wreck scrubs speed against the road until it can be exited.
-      const drag=max(0,1-dt*(.85+7.2/max(.001,c.v)))
+      const roll=c.stock&&Damage.roll(c)
+      const landed=roll&&c.retired>=1.25&&c.retired-dt<1.25
+      const dragRate=roll&&roll.lift>.1?.13:.85+7.2/max(.001,c.v)
+      const drag=landed?.74:max(0,1-dt*dragRate)
+      if(landed){
+        c.d.floor=max(.65,c.d.floor)
+        c.impact=max(.45,c.impact)
+        if(c===me)impactPulse=max(.45,impactPulse)
+      }
       slide.along*=drag;c.u*=drag;slide.spin*=drag
       c.s+=slide.along*dt
       c.yaw=angle(c.yaw+dt*slide.spin)
       c.t+=c.u*dt
-      const side=c.t>0?1:-1,limit=barrier(c.s,side)-1.35
-      if(abs(c.t)>limit){
-        c.t=side*limit;c.u=-side*abs(c.u)*.23
-      }
+      const side=c.t>0?1:-1,limit=barrier(c.s,side)-(c.stock?stockSpan(c,side):1.35)
       c.v=hypot(slide.along,c.u)
+      if(c.stock)c.wallLock=max(0,c.wallLock-dt)
+      if(abs(c.t)>limit){
+        // A first crash can send a still-moving stock wreck back into
+        // another wall. That hit can shear off its remaining structure.
+        if(c.stock)wallContact(c,side,limit)
+        else{c.t=side*limit;c.u=-side*abs(c.u)*.23;c.v=hypot(slide.along,c.u)}
+      }
       return
     }
     c.v=max(0,c.v-dt*(15+c.v*.92))
@@ -777,7 +816,7 @@ function drive(c,dt,turn,throttle){
   // Present the leading edge to the wall. With the nose pointed at
   // the barrier, the wing reaches it well before the side of the tub.
   const side=c.t>0?1:-1
-  const span=c.stock?2.6*abs(sin(c.yaw))+1.17*abs(cos(c.yaw)):max(1.35,2.78*abs(sin(c.yaw))+1.11*abs(cos(c.yaw)))
+  const span=c.stock?stockSpan(c,side):max(1.35,2.78*abs(sin(c.yaw))+1.11*abs(cos(c.yaw)))
   const limit=barrier(c.s,side)-span
   if(abs(c.t)>=limit)wallContact(c,side,limit)
   Skid.step(c,dt,throttle,clock+retireTime)
@@ -787,14 +826,19 @@ function drive(c,dt,turn,throttle){
 const carHalfLength=2.88,carHalfWidth=1.43
 const completeHull={length:carHalfLength,width:carHalfWidth,offset:0}
 const stockHull={length:2.6,width:1.17,offset:0}
+function stockSpan(c,side){
+  const h=contactHull(c),y=sin(c.yaw)
+  return h.length*abs(y)+h.width*abs(cos(c.yaw))+h.offset*side*y
+}
 function contactHull(c){
   const d=c.d,mask=d.broken
-  if(!mask&&d.front!==1&&d.rear!==1)return c.stock?stockHull:completeHull
   if(c.stock){
-    const f=mask&1?1.16:2.6-.53*max(d.crush[0],d.crush[1])
-    const r=mask&8?1.12:2.6-.56*max(d.crush[4],d.crush[5])
-    return {length:(f+r)*.5,width:(mask&9)===9?.94:1.17,offset:(f-r)*.5}
+    if(!mask&&!d.crush[0]&&!d.crush[1]&&!d.crush[4]&&!d.crush[5])return stockHull
+    const f=mask&1?1.10:2.6-.90*max(d.crush[0],d.crush[1])
+    const r=mask&8?1.06:2.6-.92*max(d.crush[4],d.crush[5])
+    return {length:(f+r)*.5,width:(mask&9)===9?.91:1.17,offset:(f-r)*.5}
   }
+  if(!mask&&d.front!==1&&d.rear!==1)return completeHull
   // A folded end no longer occupies the original wing's full reach.
   // Keep the surviving tires solid even when the structure folds shorter.
   const front=mask&1?1.16:d.front===1?2.65-.65*max(d.crush[0],d.crush[1]):carHalfLength
@@ -857,6 +901,33 @@ function noseContact(a,b,dx,dy){
   const engagement=.32+.68*min(1,fraction/.65)
   return {nx,ny,speed:closing*engagement,frontal:fraction}
 }
+// A stock car can travel a metre in a single step. At a rear quarter or
+// across a spun car, the shallowest axis after impact can have zero closing
+// speed. Trace the overlapping hulls back to the first face they crossed.
+function stockContact(a,b,dx,dy){
+  const vx=contactSpeed(a,1,0)-contactSpeed(b,1,0)
+  const vy=contactSpeed(a,0,1)-contactSpeed(b,0,1)
+  if(vx*vx+vy*vy<14**2)return
+  let time=1/90+.002,hit
+  const reach=(o,x,y)=>o.h.length*abs(o.x*x+o.y*y)+o.h.width*abs(o.x*y-o.y*x)
+  function inspect(x,y){
+    const sign=x*dx+y*dy<0?-1:1,nx=sign*x,ny=sign*y
+    const speed=vx*nx+vy*ny
+    if(speed<=0)return
+    const back=(reach(a,nx,ny)+reach(b,nx,ny)-nx*dx-ny*dy)/speed
+    if(back>time)return
+    time=back
+    const offset=abs(nx*(dy+back*vy)-ny*(dx+back*vx))
+    const width=reach(a,-ny,nx)+reach(b,-ny,nx)
+    const overlap=clamp((width-offset)/width,0,1)
+    // A glancing corner can tear away a wheel without absorbing the
+    // same load as two squarely aligned bumpers.
+    hit={nx,ny,speed:speed*(.34+.66*min(1,overlap/.5)),frontal:0}
+  }
+  inspect(a.x,a.y);inspect(-a.y,a.x)
+  inspect(b.x,b.y);inspect(-b.y,b.x)
+  return hit
+}
 function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0,squeeze=false){
   const {c,p,x,y}=body
   const forward=x*nx+y*ny
@@ -866,7 +937,7 @@ function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0,squeeze=false){
     // The two structures share the closing load. Opposing noses drive
     // deformation farther down the chassis than a same-direction bump.
     const load=speed*(.58+.24*min(1,frontal/.55))
-    hit(c,zone,side,severity,load,0,frontal)
+    hit(c,zone,side,severity,load,0,frontal,x*dx+y*dy<0?-1:1)
     body.h=contactHull(c)
   }
   if(fixed)return
@@ -922,12 +993,18 @@ function overlap(a,b,dx,dy){
 function collide(){
   // Retired cars are still visible, so they remain solid. Revisit pairs
   // after a correction in case another car or a barrier blocked the push.
-  const boxes=cars.map(c=>c.finished?null:footprint(c))
+  // A high arc can clear another car. Break the contact latch during
+  // that interval so landing back on the same car counts as a new hit.
+  const boxes=cars.map(c=>c.finished||c.stock&&Damage.roll(c)?.lift>1.35?null:footprint(c))
   for(let pass=0;pass<48;pass++){
     let changed=false
     for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
       const a=boxes[i],b=boxes[j],key=i*boxes.length+j
-      if(!a||!b||a.c.pit&&b.c.pit)continue
+      if(!a||!b){
+        if(!pass&&contacts.size)contacts.delete(key)
+        continue
+      }
+      if(a.c.pit&&b.c.pit)continue
       const dx=b.p.x-a.p.x+b.h.offset*b.x-a.h.offset*a.x
       const dy=b.p.y-a.p.y+b.h.offset*b.y-a.h.offset*a.y
       // At Suzuka a car on the bridge can be directly above a car
@@ -948,8 +1025,8 @@ function collide(){
       const tandem=a.c.stock&&closing<5.5&&a.c.v>30&&b.c.v>30&&!fixedA&&!fixedB&&
         !a.c.skating&&!b.c.skating&&!a.c.d.out&&!b.c.d.out&&a.x*b.x+a.y*b.y>.997&&
         abs(a.x*nx+a.y*ny)>.98&&abs(a.x*dy-a.y*dx)<.68
-      const nose=fresh&&noseContact(a,b,dx,dy)
-      const axis=nose||{nx,ny,speed:closing,frontal:0}
+      const strike=fresh&&(noseContact(a,b,dx,dy)||a.c.stock&&stockContact(a,b,dx,dy))
+      const axis=strike||{nx,ny,speed:closing,frontal:0}
       const squeeze=!pass&&!fresh&&!a.c.skating&&!b.c.skating&&closing>2.5&&abs(a.x*nx+a.y*ny)<.4&&abs(b.x*nx+b.y*ny)<.4
       if(!a.c.pit)bump(a,axis.nx,axis.ny,dx,dy,axis.speed,fresh&&!tandem,fixedA,axis.frontal,squeeze)
       if(!b.c.pit)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed,fresh&&!tandem,fixedB,axis.frontal,squeeze)

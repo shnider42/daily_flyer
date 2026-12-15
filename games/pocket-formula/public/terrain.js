@@ -375,6 +375,7 @@ const Terrain=(()=>{
         return
       }
       const tones=sakura?['#744953','#b66b86','#df8ca5','#ffaec3','#ffcbcf','#ffe6d9']:
+        kind==='liveoak'?['#383724','#36442c','#465832','#62733d','#848e4a','#b2ac63']:
         kind==='olive'?['#364830','#58683b','#718441','#829547','#9ba952','#adb95b']:
           ['#163d34','#20533b','#32673f','#477d44','#639246','#87aa50']
       dot(0,0,3.53,tones[0])
@@ -414,7 +415,11 @@ const Terrain=(()=>{
         box(-2.65,0,1.7,3.47,'#158559')
         box(.8,0,1.7,3.47,'#e62c34')
       }else if(course==='monaco')box(-2.65,0,5.15,1.74,'#d61f39')
-      else dot(0,1.72,1.18,'#ce1738')
+      else if(course==='sonoma'){
+        for(let j=0;j<7;j++)box(-2.65,j*.53,5.15,.27,'#bb2c3b')
+        box(-2.65,0,2.14,1.84,'#233d62')
+        for(let j=0;j<12;j++)dot(-2.39+.51*(j%4),.38+.5*Math.floor(j/4),.11,'#fffee9')
+      }else dot(0,1.72,1.18,'#ce1738')
     }
   }
   // A clay tile roof, pale courtyard and rows of shutters in the trees
@@ -851,10 +856,167 @@ const Terrain=(()=>{
       g.restore()
     }
   }
+  // Sonoma's sun-bleached slopes. Place low relief and grass in world
+  // coordinates so even a hairpin has a continuous field on its inside.
+  function hills(){
+    // Long contours run across the valley, independent of the road.
+    const x=Math.floor((center.x-span/2)/12)*12
+    const y=Math.floor((center.y-span/2-25)/45)*45
+    for(let v=y;v<center.y+span/2+45;v+=45){
+      for(const [offset,width,ink] of [[0,22,'#aa7f3633'],[13,6,'#f4cf7835'],[23,11,'#fde28c31']]){
+        g.beginPath()
+        for(let u=x;u<center.x+span/2+24;u+=12){
+          g.lineTo(u,v+offset+13*sin(.031*u+v*.015)+7*cos(.057*u-v*.008))
+        }
+        g.lineWidth=width;g.strokeStyle=ink;g.stroke()
+      }
+    }
+    const size=96
+    const x0=Math.floor((center.x-span/2)/size),y0=Math.floor((center.y-span/2)/size)
+    for(let x=x0;x*size<center.x+span/2;x++)for(let y=y0;y*size<center.y+span/2;y++){
+      stamp('pasture'+((x*3+y)&3),size,size,()=>{
+        for(let i=0;i<16;i++){
+          const u=(rnd()-.5)*65,v=(rnd()-.5)*65
+          const d=3+rnd()*9
+          poly(i%2?'#f9d47e6e':'#ab6a3938',u-d,v+1,u-2,v-d*.35,u+5,v-d*.46,u+d,v-2,u+1,v+1)
+        }
+        for(let i=0;i<600;i++){
+          const u=(rnd()-.5)*size,v=(rnd()-.5)*size
+          box(u,v,.54+rnd()*1.1,.18+rnd()*.29,i%2?'#fff1b38a':'#89502f55')
+          if(i%5===0)poly('#97783992',u,v,u-.3,v-.74,u+.24,v-.25,u+.84,v-.75,u+.7,v)
+        }
+      },(x+.5)*size,(y+.5)*size)
+    }
+  }
+  // Trellises follow the slope in staggered blocks. Gaps of bare earth
+  // separate the vine rows, with a post and brace at each end.
+  function vineyard(i,side){
+    local(i,side*(barrier(i,side)+27))
+    g.scale(clamp(1-50*side*at(i).k,.64,1),side)
+    g.rotate(.08*sin(i*.413))
+    stamp('vines',39,32,()=>{
+      box(-19.5,-16,39,32,'#b88a4d')
+      for(let j=-14;j<16;j+=3.5){
+        box(-17.8,j,36.5,1.28,'#78542f')
+        box(-18,j-.5,36,.93,'#344627')
+        for(let k=-17;k<18;k+=.92){
+          dot(k,j+.27,.89,'#465c2c')
+          dot(k-.24,j-.25,.71,rnd()<.5?'#738333':'#859541')
+          dot(k-.37,j-.53,.34,'#b5b856')
+        }
+        for(const k of [-18,18]){
+          box(k-.22,j-.66,.44,1.13,'#573421')
+          box(k-.22,j-.66,.44,.52,'#efc589')
+        }
+      }
+    })
+    g.restore()
+  }
+  function searsPoint(lo,hi){
+    hills()
+    trace(lo,hi,0,25.4,'#9a994c')
+    if(lo<160&&hi>-240){
+      // Paved paddock behind the crew bays and the grandstand concourse.
+      trace(-222,150,34,19.5,'#8a8881')
+      trace(-222,150,42,.28,'#fbe3ae')
+      trace(-232,154,-34.5,4.6,'#d7c398')
+      for(let i=-216;i<=144;i+=12){
+        trace(i,i+6,42,.17,'#7b7166')
+        if(i>Pit.limit-9&&i<Pit.release+9)continue
+        seed=i*4873
+        local(i,32);g.rotate(PI*.5)
+        // Team canopies either end of pit road.
+        const paint=colors[Math.floor(rnd()*colors.length)]
+        box(-5.6,-3.4,12,8.6,'#29364870')
+        for(const u of [-5.8,.35]){
+          box(u,-4,5.8,8,paint)
+          poly('#fff6',u,-4,u+5.8,-4,u+2.9,0)
+          poly('#1015236b',u,4,u+5.8,4,u+2.9,0)
+        }
+        g.restore()
+      }
+    }
+    for(const side of [-1,1]){
+      trace(lo,hi,i=>side*(barrier(i,side)+1.2),3.3,'#ad8258')
+      repeats(lo,hi,i=>{
+        const s=wrap(i+L/2)-L/2
+        const pits=side===Pit.side&&s>Pit.open-24&&s<Pit.exit+24
+        const straight=side!==Pit.side&&s>-228&&s<160
+        const deck=side<0&&i>=372&&i<486
+        const fans=straight||deck||side<0&&(i>690&&i<810||i>1332&&i<1490||
+          i>2388&&i<2538||i>2694&&i<2862)
+        const rv=side<0&&(i>810&&i<1260||i>1488&&i<1890)
+        const bend=at(i).k*side,edge=barrier(i,side)
+        seed=i*12437+side*947
+        if(fans){
+          local(i,side*(edge+2));g.scale(max(.94,1-bend*(edge+12)),side)
+          terrace(i)
+          if(straight){
+            // Cantilever roof over the back rows, red fascia, blue braces.
+            box(-3.2,7.7,6.4,8.4,'#12233788')
+            box(-3.2,10,6.4,8,'#ebe8d9')
+            box(-3.2,9.31,6.4,.7,'#b5322a')
+            box(-3.2,16.1,6.4,1.9,'#203751')
+            for(const x of [-2.5,-1,.5,2])box(x,10,.17,6.1,'#9ea4aa')
+            box(-.26,9.26,.52,8.8,'#4280a2')
+          }else if(deck){
+            box(-3.3,8.4,6.6,7.5,'#75452e')
+            for(let j=0;j<8;j++)box(-3.3,8.6+j*.9,6.6,.74,'#be7545')
+            if(i%18)parasol(0,11.13,i%12?'#ce392d':'#23648e')
+          }
+          g.restore()
+        }
+        if(pits||bend>.014)return
+        if(rv&&i%18===0)campers(i,side*(edge+10))
+        const crop=!fans&&!rv&&(i>516&&i<1038||i>1134&&i<1314||
+          i>1800&&i<2334||side<0&&i>2544&&i<2694)
+        if(crop&&i%42===0&&abs(bend)<.009&&!depth(i,side)&&
+          !depth(i-22,side)&&!depth(i+22,side))vineyard(i,side)
+        if(i%12===0&&(deck||rnd()<.26)){
+          const d=deck?18:straight?30:fans?21:rv?22:crop||side>0&&i>2544?7:7+rnd()*13
+          local(i,side*(edge+d))
+          const r=.87+rnd()*.61
+          g.scale(r,r);garden(0,0,'liveoak');g.restore()
+        }
+      })
+      gravelTrap(lo,hi,side)
+    }
+    if(wrap(227-lo)<=hi-lo){
+      local(227,-17)
+      box(-4,-4,8,8,'#94948a');box(-3.8,-3.6,7.6,7.1,'#d9d3bd')
+      g.restore()
+    }
+    // Tire packs on the outside of the major braking zones. The stacks
+    // stop at the real wall used for contact, even along tapered gravel.
+    for(const [a,b,side] of [[383,474,-1],[923,1024,-1],[1370,1500,-1],
+      [2406,2514,-1],[2714,2860,-1]]){
+      if(wrap(a-lo)>hi-lo&&wrap(lo-a)>b-a)continue
+      for(let i=a;i<b;i+=3){
+        const edge=barrier(i,side)
+        local(i,side*(edge+1.2))
+        g.scale(1-side*at(i).k*(edge+1.2),side)
+        stamp('tires',3.18,1.74,()=>{
+          box(-1.59,-.84,3.18,1.68,'#1c2026')
+          for(let j=0;j<2;j++)for(let k=0;k<4;k++){
+            const x=k*.8-1.2,y=j*.8-.4
+            dot(x,y,.4,'#454850')
+            dot(x,y+.04,.26,'#12181f')
+          }
+        })
+        g.restore()
+      }
+    }
+  }
   function worldRoad(lo,hi){
     const city=course==='monaco',japan=course==='suzuka'
+    const wine=course==='sonoma'
     if(city){riviera(lo,hi);street(lo,hi)}
-    else{
+    else if(wine){
+      searsPoint(lo,hi)
+      trace(lo,hi,0,20.6,'#c7bca5')
+      trace(lo,hi,0,19.1,'#214e80')
+      trace(lo,hi,0,15.94,'#41444a')
+    }else{
       parkland(lo,hi)
       for(const side of [-1,1]){
         trace(lo,hi,i=>side*(barrier(i,side)-.6),3.9,japan?'#83a650':'#688742')
@@ -867,7 +1029,7 @@ const Terrain=(()=>{
     }
     for(const side of [-1,1]){
       const rail=i=>side*barrier(i,side)
-      if(!city&&!japan)trace(lo,hi,side*10.84,.91,'#d73e39')
+      if(!city&&!japan&&!wine)trace(lo,hi,side*10.84,.91,'#d73e39')
       trace(lo,hi,i=>side*gpWidth(i),.26,'#fffbea',1)
       trace(lo,hi,rail,city?1.17:1.49,'#1c2c35')
       trace(lo,hi,i=>rail(i)-.32*side,.36,city?'#f1f2ed':'#e1dfcb')
@@ -875,9 +1037,9 @@ const Terrain=(()=>{
       repeats(lo,hi,(i,len)=>{
         const p=at(i),apex=side*p.k>.002
         if(!city){
-          trace(i,i+min(len,3),side*8.81,1.52,'#d52d36',1)
+          trace(i,i+min(len,3),side*8.81,1.52,wine?'#ffce38':'#d52d36',1)
           const band=Math.floor(i/12)%3
-          trace(i,i+len,rail,.76,(japan?['#e02f34','#edf4de','#148062']:['#178552','#fff6da','#d9252d'])[band],1)
+          trace(i,i+len,rail,.76,wine?(i%48<12?'#266598':'#ece7d6'):(japan?['#e02f34','#edf4de','#148062']:['#178552','#fff6da','#d9252d'])[band],1)
           if(japan&&apex){
             local(i,side*10)
             for(let j=0;j<6;j++)box(j,-.36,.27,.72,'#eff0db')
@@ -904,6 +1066,7 @@ const Terrain=(()=>{
     // ideal line on the road. Match the approach, then wash back out.
     for(const d of [-.95,.95])trace(lo,hi,i=>d+3.8*clamp(at(i).k*62,-1,1),.75,'#0d111a1c')
     const names=city?[[727,'CASINO'],[1220,'FAIRMONT'],[2102,'PORT HERCULE'],[2574,'PISCINE'],[2940,'RASCASSE']]:
+      wine?[[218,'TURN 1'],[364,'TURN 2'],[705,'3A'],[1048,'THE CHUTE'],[1360,'TURN 7'],[1806,'ESSES'],[2400,'TURN 10'],[2714,'TURN 11']]:
       japan?[[1042,'S CURVES'],[2250,'DEGNER'],[2825,'HAIRPIN'],[3748,'SPOON'],[4860,'130R'],[5310,'SUZUKA']]:
       [[643,'TAMBURELLO'],[1220,'VILLENEUVE'],[1540,'TOSA'],[2130,'PIRATELLA'],[2580,'ACQUE MINERALI'],[3084,'VARIANTE ALTA'],[3890,'RIVAZZA']]
     names.push([38,course.toUpperCase()],[-166,course.toUpperCase()])
@@ -927,7 +1090,11 @@ const Terrain=(()=>{
       box(4,side*6.72-1.01,3.1,2.02,'#fff9ed')
       if(japan)dot(5.55,side*6.72,.71,'#cf1236')
       else if(city)box(5.55,side*6.72-1.01,1.55,2.02,'#e1363c')
-      else{
+      else if(wine){
+        for(let j=0;j<7;j++)box(4,side*6.72-1.01+j*.31,3.1,.16,'#bb2c3b')
+        box(4,side*6.72-1.01,1.35,1.08,'#233d62')
+        for(let j=0;j<12;j++)dot(4.15+.32*(j%4),side*6.72-.84+.34*Math.floor(j/4),.07,'#fffee9')
+      }else{
         box(4,side*6.72-1.01,3.1,.67,'#13724a')
         box(4,side*6.72+.34,3.1,.67,'#cf3035')
       }
@@ -1201,10 +1368,11 @@ const Terrain=(()=>{
     speedwaySign(0,-19.8,'TALLADEGA')
   }
   function background(){
-    return dry?'#b5a36f':course==='indy'?'#4b793d':course==='talladega'?'#548643':course==='nord'?'#31583b':
+    return course==='sonoma'?'#ceb16c':dry?'#b5a36f':course==='indy'?'#4b793d':course==='talladega'?'#548643':course==='nord'?'#31583b':
       course==='monaco'?'#c3af9b':course==='imola'?'#728747':course==='suzuka'?'#639047':'#426f40'
   }
   function build(n,density){
+    roadTexture=null
     ppm=density;span=size/ppm
     const lo=n-276,hi=n+276
     center=point(n)
@@ -1213,7 +1381,7 @@ const Terrain=(()=>{
     g.lineJoin='round'
     if(course==='indy')oval(lo,hi)
     else if(course==='talladega')talladega(lo,hi)
-    else if(course==='monaco'||course==='imola'||course==='suzuka')worldRoad(lo,hi)
+    else if(course==='monaco'||course==='imola'||course==='suzuka'||course==='sonoma')worldRoad(lo,hi)
     else roadCourse(lo,hi)
     repeats(lo,hi,i=>{
       seed=i*8793
@@ -1244,6 +1412,40 @@ const Terrain=(()=>{
     }
   }
   const buffer=document.createElement('canvas'),b=buffer.getContext('2d',{alpha:false})
+  // At low camera heights the far end of the track occupies almost the
+  // entire rotated buffer. Sample the original tile directly instead, so
+  // the road under the nose doesn't get reduced to a handful of pixels.
+  // A CanvasPattern takes a snapshot. Reuse it until build repaints the tile.
+  let roadTexture
+  function closeRoad(cam,ctx,top,w,h,stride){
+    if(roadTexture===null)roadTexture=ctx.createPattern?.(canvas,'no-repeat')
+    if(!roadTexture?.setTransform)return false
+    const scale=cam.k/ppm,bank=cam.bank||0
+    const co=cam.co,si=cam.si
+    const dx=(center.x-cam.p.x-span/2)*cam.k,dy=(center.y-cam.p.y-span/2)*cam.k
+    const u=co*dx-si*dy,v=si*dx+co*dy+bank*u
+    // Rotate and bank in track space. Each strip then has its own
+    // horizontal perspective scale and vertical grade correction.
+    const m={a:0,b:0,c:0,d:0,e:0,f:0}
+    ctx.save()
+    if(bank){ctx.fillStyle=background();ctx.fillRect(0,0,w,h)}
+    ctx.fillStyle=roadTexture
+    let row=-top,source=row
+    for(let y=0;y<h;y+=stride){
+      const rows=min(stride,h-y),end=(y+rows)*H/h-cam.y
+      const next=end/(cam.cr+end*cam.sr/cam.f)
+      const stop=cam.hill?cam.hill.inverse(next):next
+      const sx=w/(W*(1-(row+next)*.5*cam.sr/cam.f)),sy=rows/(stop-source)
+      m.a=sx*co*scale;m.b=sy*(si+bank*co)*scale
+      m.c=-sx*si*scale;m.d=sy*(co-bank*si)*scale
+      m.e=w*.5+sx*u;m.f=y+sy*(v-source)
+      roadTexture.setTransform(m)
+      ctx.fillRect(0,y,w,rows)
+      row=next;source=stop
+    }
+    ctx.restore()
+    return true
+  }
   // Rotate once into a buffer, then sample the inverse perspective and
   // elevation for each screen band. The buffer stays fixed as grades change.
   function software(cam,ctx,compact){
@@ -1253,6 +1455,8 @@ const Terrain=(()=>{
     const den=cam.cr-cam.y*cam.sr/cam.f
     const top=cam.y/den,bottom=(H-cam.y)/(cam.cr+(H-cam.y)*cam.sr/cam.f)
     const fine=!compact&&quality==='High'
+    const stride=max(1,Math.round(h/(compact?350:fine?850:500)))
+    if((cam.onboard||cam.chase)&&closeRoad(cam,ctx,top,w,h,stride))return
     const k=min(w/W*den/cam.cr,h/(top+bottom))*(compact?1:fine?1.65:1.22)
     const sw=Math.ceil(W*k*cam.cr/den)+4,sh=Math.ceil((top+bottom)*k)+4
     if(buffer.width!==sw||buffer.height!==sh){buffer.width=sw;buffer.height=sh}
@@ -1262,7 +1466,6 @@ const Terrain=(()=>{
     if(cam.bank)b.transform(1,cam.bank,0,1,0,0)
     b.rotate(cam.rot)
     b.drawImage(canvas,(center.x-cam.p.x-span/2)*cam.k,(center.y-cam.p.y-span/2)*cam.k,span*cam.k,span*cam.k)
-    const stride=max(1,Math.round(h/(compact?350:fine?850:500)))
     let row=-top,source=row
     for(let y=0;y<h;y+=stride){
       const rows=min(stride,h-y),v=(y+rows)*H/h-cam.y

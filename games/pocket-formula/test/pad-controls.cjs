@@ -132,3 +132,23 @@ test('blocked controller API does not interrupt a keyboard race',()=>{
   assert.deepEqual(inputs.at(-1),[0,1])
   assert.match($('padDevice').textContent,/unavailable/)
 })
+
+test('RB, C and the on-screen button cycle the same saved view without releasing either pedal',()=>{
+  const prefs=new Map(),{env,api,$,press,tap,inputs}=desktop(prefs)
+  tap(0);tap(0);press(7,.64);press(5,1);press(5,1)
+  assert.equal(prefs.get('pf.camera'),'chase')
+  assert.ok(inputs.at(-1)[1]>.55)
+  press(5,0)
+  const key={code:'KeyC',preventDefault(){}}
+  env.onkeydown(key);env.onkeydown({...key,repeat:true});env.onkeydown({...key,ctrlKey:true})
+  assert.equal(prefs.get('pf.camera'),'onboard')
+  assert.equal(desktop(prefs).$('anglestrong').textContent,'Onboard')
+  $('cycleCam').click()
+  assert.equal(prefs.get('pf.camera'),'flat')
+  tap(5)
+  assert.equal(prefs.get('pf.camera'),'angled')
+  env.me.walk={}
+  tap(5);env.onkeydown(key)
+  assert.equal(prefs.get('pf.camera'),'angled')
+  assert.equal(api.state,'run')
+})

@@ -22,6 +22,8 @@ const Foot=(()=>{
     return 0
   }
   function canExit(c){
+    // A secondary contact may arrest horizontal motion before touchdown.
+    if(c.breaks?.[0]?.roll&&c.retired<1.65)return false
     return !c.walk&&!c.finished&&!c.pit&&still(c)&&!!(c.engineOff||c.d.out)
   }
   function canEnter(c){

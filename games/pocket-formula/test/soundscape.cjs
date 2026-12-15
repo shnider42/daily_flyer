@@ -129,7 +129,7 @@ test('mono stock cars keep side and clear calls without optional Web Audio nodes
     me.spotter=phrase
     for(let i=0;i<30;i++)tick(1550+i)
   }
-  assert.deepEqual(calls,['Car left','Clear','Car right','Clear'])
+  assert.deepEqual(calls,['Car left',"You're all clear.",'Car right',"You're all clear."])
   for(const track of ['imola','suzuka','spa']){
     race.setTrack(track);tick(-70)
     assert.ok(me.gear>0&&me.rpm>0)

@@ -45,9 +45,9 @@ function coursePainter(){
   }}
 }
 
-test('all eight circuits repaint the start markings and pit limit on a series change',()=>{
+test('all nine circuits repaint the start markings and pit limit on a series change',()=>{
   const {setup,draw}=coursePainter()
-  for(const track of ['spa','laguna','indy','nord','talladega','suzuka','imola','monaco']){
+  for(const track of ['spa','laguna','indy','nord','talladega','sonoma','suzuka','imola','monaco']){
     for(const series of ['stock','formula']){
       const length=setup(track,series),stock=series==='stock'
       const grid=draw(0)
@@ -63,6 +63,7 @@ test('all eight circuits repaint the start markings and pit limit on a series ch
 test('venue signs and scenic brushes survive distant corners and both halves of the tunnel',()=>{
   const {setup,draw}=coursePainter()
   for(const [track,s,label] of [
+    ['sonoma',364,'TURN 2'],['sonoma',1048,'THE CHUTE'],['sonoma',1806,'ESSES'],['sonoma',2714,'TURN 11'],
     ['suzuka',1050,'S CURVES'],['suzuka',4900,'130R'],['imola',650,'TAMBURELLO'],
     ['imola',2580,'ACQUE MINERALI'],['monaco',1260,'FAIRMONT'],
     ['monaco',2100,'PORT HERCULE'],['monaco',2640,'PISCINE']
@@ -75,4 +76,24 @@ test('venue signs and scenic brushes survive distant corners and both halves of 
     assert.deepEqual(draw(s-length),corner)
   }
   for(const s of [1520,1610,1668,1669,1790,1910])assert.ok(draw(s).images>0)
+})
+
+test('Sonoma scoring tower follows live order without moving cars in the simulation',()=>{
+  const labels=[]
+  const pen=new Proxy({fillText(text){labels.push(text)}},{get:(obj,key)=>obj[key]??(()=>{})})
+  const cars=[280,240,275,250,290,223,204,208].map((s,i)=>({s,number:40+i,d:{out:i===4}}))
+  const draw=new Function('g','cars',`
+    const D=1,W=800,H=600,ground=()=>({x:200,y:240,z:1,k:4})
+    ${readFileSync(join(__dirname,'../public/track.js'),'utf8')}
+    ${readFileSync(join(__dirname,'../public/landmarks.js'),'utf8')}
+    setTrack('sonoma')
+    return ()=>CircuitArt.draw({s:210,sr:.85,pitch:1,x:400,radius:30},0)
+  `)(pen,cars)
+  draw()
+  assert.deepEqual(labels,['SONOMA',1,40,2,42,3,43,4,41,5,45,6,47])
+  assert.equal(cars[1].number,41)
+  cars[1].s=300
+  labels.length=0
+  draw()
+  assert.deepEqual(labels.slice(0,5),['SONOMA',1,41,2,40])
 })

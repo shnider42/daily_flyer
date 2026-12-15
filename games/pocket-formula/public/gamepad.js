@@ -5,8 +5,8 @@ const PadInput=(()=>{
   const clip=(n,a=0,b=1)=>Number.isFinite(n)?Math.min(b,Math.max(a,n)):0
   const xbox=['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS']
   const ps=['×','○','□','△','L1','R1','L2','R2','Share','Options','L3','R3']
-  const actions={gas:'Accelerate',brake:'Brake',engine:'Engine',pit:'Pit / helmet',car:'Get in or out',jump:'Jump wall',pause:'Pause'}
-  const standard={gas:7,brake:6,engine:1,pit:2,car:3,jump:0,pause:9}
+  const actions={gas:'Accelerate',brake:'Brake',engine:'Engine',pit:'Pit / helmet',car:'Get in or out',jump:'Jump wall',pause:'Pause',camera:'Cycle camera'}
+  const standard={gas:7,brake:6,engine:1,pit:2,car:3,jump:0,pause:9,camera:5}
   const limits={dead:[0,30],trigger:[0,25],sensitivity:[55,150],curve:[0,80],speed:[0,60],rumble:[0,100]}
   const playstation=pad=>/dualshock|dualsense|playstation|sony|054c|wireless controller(?!.*xbox)/i.test(pad?.id||'')&&!/xbox/i.test(pad?.id||'')
   function keyName(pad,key){
@@ -26,7 +26,10 @@ const PadInput=(()=>{
     const clean={swap:saved?.swap===true}
     const used=new Set()
     for(const name of Object.keys(actions)){
-      const v=saved?.[name]
+      // Preserve layouts made before the camera action existed, including
+      // drivers who already assigned their right bumper to another action.
+      let v=saved?.[name]
+      if(name==='camera'&&v===undefined)v=[5,4,11,10,8,9,3,2,1,0].find(i=>!used.has(i))
       const button=Number.isInteger(v)&&v>=0&&(v<12||v>16&&v<32)
       const axis=typeof v==='string'&&/^[+-]([4-9]|1[0-5])$/.test(v)
       if(used.has(v)||!(button||axis))return {...standard,swap:false}

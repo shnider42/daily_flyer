@@ -34,7 +34,7 @@ const SoundDemo=(()=>{
     // once per lap even if the display skips a frame.
     c.v=Math.max(0,Math.min((time-.4)*14,(7.6-time)*26))
     c.pedal=time<.4?.23:time<5?1:time<7.6?-.77:0
-    c.spotter=c.stock&&time<1.1?'Green flag':''
+    c.spotter=!c.stock?'':time<1.1?'Green flag':time>=2.3&&time<4?'Three wide':time>=4&&time<5?'Clear':''
     c.tireSlip=Math.max(0,Math.min(.57,(time-5.35)*2.3,(6.75-time)*1.3))
     const impact=prev<6.55&&time>=6.55?.36:0
     c.pit=time>=7.6&&time<10.2?service:null

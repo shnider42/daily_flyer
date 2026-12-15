@@ -104,27 +104,44 @@ function camera(){
   const jp=grid&&circuit==='suzuka',it=grid&&circuit==='imola'
   const s=grid?(jp?-155:it?-89:me.s+20):me.s
   const speed=clamp(me.v/90,0,1)
+  // Keep the chase filter running in all modes. The short mount follows
+  // the chassis more closely, but never rotates toward the next bend.
+  const p=point(s,grid?0:me.t)
+  const heading=grid?p.a-.31:chaseHeading(p.a+me.yaw)
+  const mode=typeof cameraMode==='string'?cameraMode:angled?'angled':'flat'
   const wreck=me.d.broken&&!grid?min(1,me.retired*1.65):0
-  const pitch=grid?(cars.length>6?.63:.24):angled?(60-16*wreck)*PI/180:0
-  const y=H*(grid?(portrait?.188:.48):portrait?.643-.12*wreck:.695-.17*wreck)
+  const pullback=!grid&&me.d.out?clamp((me.retired||0)*2.6,0,1):0
+  const close=grid||!angled?0:(1-pullback)
+  const chase=mode==='chase'?close:0
+  const onboard=mode==='onboard'?close:0
+  const pitch=grid?(cars.length>6?.63:.24):angled?(60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
+  const y=H*(grid?(portrait?.188:.48):(portrait?.643-.12*wreck:.695-.17*wreck)+
+    chase*(portrait?.092:.05)+onboard*(portrait?.196:.19))
   const x=W*(grid&&!portrait?(jp?.83:it?.669:.74):.5)
-  const f=H*(grid?1.32:2.38),cr=cos(pitch),sr=sin(pitch)
-  // The upper corners are the farthest part of the ground projection. Keep
-  // them on the cached terrain even on an ultrawide display or in reverse.
+  const cr=cos(pitch),sr=sin(pitch)
+  const normal=angled?min(W/(23+6*speed),H/(29+28*speed)):min(W/29,H/(55+speed*51),W/(20+speed*12))
+  const scale=grid?(portrait?min(W/32,H/111):H/65):
+    normal*(1-chase-onboard)+chase*min(W/(10+speed*2),H/(12+speed*3))+
+    onboard*min(W/(portrait?8.2+speed:5.5+speed),H/(4.6+.48*speed))
+  // Leave enough visible track to brake at top speed, with the vanishing
+  // point safely past the top scanline in either screen orientation.
+  const range=me.stock?165:circuit==='indy'?175:200
+  const target=(110+speed*30)*chase+(range-10)*(1-chase)
+  const ratio=hypot(max(x,W-x)*cr,y)/(scale*target)
+  const weight=clamp((chase+onboard)*2,0,1)
+  const f=grid?H*1.32:H*2.38*(1-weight)+weight*y*sr/max(.025,cr-min(cr*.83,ratio))
   const topDen=cr-y*sr/f
   const corner=hypot(max(x,W-x)*cr,y)/topDen
-  const scale=grid?(portrait?min(W/32,H/111):H/65):
-    angled?min(W/(23+6*speed),H/(29+28*speed)):
-    min(W/29,H/(55+speed*51),W/(20+speed*12))
-  const k=max(corner/(me.stock?165:circuit==='indy'?175:200),scale*(1+.43*wreck))
-  const p=point(s,grid?0:me.t)
-  const rot=grid?-p.a-PI/2+.31:-chaseHeading(p.a+me.yaw)-PI/2-look
-  const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k}
+  const k=max(corner/range,scale*(1+.43*wreck))
+  const bearing=heading+onboard*angle(p.a+me.yaw-heading)*.84
+  const rot=-bearing-PI/2-look
+  const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k,
+    onboard,chase,look,slip:angle(p.a+me.yaw-bearing)}
   if(!grid&&angled){
     cam.hill=roadProfile(cam)
     // Project the raised outer side of the oval into the same plane as
     // the tires. Let the camera lean partway with the car on the banking.
-    if(at(s).bank)cam.bank=-.56*Math.tan(at(s).bank)*sr/cr*cos(rot+p.a+PI/2)
+    if(at(s).bank)cam.bank=-.56*Math.tan(at(s).bank)*min(sr/cr,1.74)*cos(rot+p.a+PI/2)
   }
   return cam
 }
@@ -229,10 +246,13 @@ function drawWorld(t,cam=camera()){
   g.setTransform(D,0,0,D,0,0)
   Skid.draw(g,cam)
   const art=typeof CircuitArt!=='undefined'
+  const mounted=cam.onboard>.52&&typeof Onboard!=='undefined'
+  if(mounted)Onboard.distance(g,cam)
   if(art)CircuitArt.draw(cam,t)
   const visible=[],flying=[]
   for(const c of cars)if(c.breaks&&!(art&&CircuitArt.otherDeck(cam,c.s)))Wreckage.draw(g,cam,c,t,flying)
   for(const c of cars){
+    if(c===me&&mounted)continue
     if(c.finished&&c!==me||art&&CircuitArt.otherDeck(cam,c.s))continue
     const p=point(c.s,c.t),center=ground(cam,p)
     if(center)visible.push({c,p,center})
@@ -243,7 +263,7 @@ function drawWorld(t,cam=camera()){
     if(!project(cam,p,yaw))continue
     CarArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
     if(c.pit?.phase==='service'&&c.pit.remaining>0)pitCrew(c,t)
-    CarArt.effects(g,c,t)
+    CarArt.effects(g,c,t,{cam,center,rotation:yaw+cam.rot})
     if(c.d.blast)explosion(g,c.retired)
   }
   for(const part of flying)Wreckage.drawPart(g,cam,part)
@@ -273,6 +293,7 @@ function drawWorld(t,cam=camera()){
     }else CarArt.debris(g,p)
     g.globalAlpha=1
   }
+  if(mounted)Onboard.draw(g,cam,me,t)
   if(art)CircuitArt.foreground(cam,t)
 }
 const mini=$('map').getContext('2d')
@@ -386,14 +407,19 @@ function stockSpotter(){
   strip.hidden=true
   if(me.walk||me.finished||me.d.out||me.pit)return
   const today=clock+retireTime
-  let inside=false,outside=false
+  let left=0,right=0,minLeft=Infinity,minRight=Infinity
   for(const b of cars){
-    if(b===me||b.finished||b.pit||abs(roadGap(b,me))>5.6||abs(b.t-me.t)>6.2)continue
-    if(b.t<me.t-1.1)inside=true
-    if(b.t>me.t+1.1)outside=true
+    if(b===me||b.finished||b.pit||abs(roadGap(b,me))>5.6||abs(b.t-me.t)>7.6)continue
+    const d=b.t-me.t
+    if(d< -1.1){left=max(left,-d);minLeft=min(minLeft,-d)}
+    if(d>1.1){right=max(right,d);minRight=min(minRight,d)}
   }
   const oval=circuit==='indy'||circuit==='talladega'
-  const near=inside&&outside?'Three wide':inside?(oval?'Inside':'Car left'):outside?(oval?'Outside':'Car right'):''
+  // A pair nose-to-tail in one lane is not a three-wide pack. Only
+  // call a high/low line when two distinct inside/outside lanes overlap.
+  const near=left&&right?'Three wide':oval&&left-minLeft>1.95?'Three wide high':
+    oval&&right-minRight>1.95?'Three wide low':left?(oval?'Inside':'Car left'):
+    right?(oval?'Outside':'Car right'):''
   if(near)me.wasBeside=today
   const side=near||(today-me.wasBeside<.85?'Clear':'')
   const lapsLeft=raceLaps-me.completed
@@ -460,6 +486,7 @@ function trackside(){
 }
 function drawHud(throttle=0){
   trackside()
+  $('hud').classList.toggle('mounted',typeof cameraMode==='string'&&cameraMode==='onboard'&&!me.d.out)
   $('map').hidden=count>-.45
   $('profile').hidden=count>-.45||!!me.d.out
   if(count<=-.45&&!me.walk){drawMap();if(!me.d.out)drawProfile()}

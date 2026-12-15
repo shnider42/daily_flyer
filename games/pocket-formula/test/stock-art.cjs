@@ -4,7 +4,7 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 const {runInNewContext}=require('node:vm')
-const source=['roster','cars','wreckage'].map(name=>
+const source=['roster','damage','cars','wreckage'].map(name=>
   readFileSync(join(__dirname,'../public',name+'.js'),'utf8')).join('\n;\n')
 function fixture(cache=false){
   const points=[],colors=[],numbers=[],layers=[]
@@ -14,7 +14,7 @@ function fixture(cache=false){
   const g={
     save(){depth++},restore(){assert.ok(--depth>=0)},
     scale:record,transform:record,setTransform:record,rotate:record,
-    translate:record,lineTo:record,moveTo:record,fillRect:record,arc:record,
+    translate:record,lineTo:record,moveTo:record,fillRect:record,arc:record,ellipse:record,
     clearRect:empty,beginPath:empty,closePath:empty,stroke:empty,fill:empty,
     drawImage(image,...args){layers.push(image);record(...args)},
     strokeText:empty,fillText(value){numbers.push(value)},
@@ -22,8 +22,9 @@ function fixture(cache=false){
     globalAlpha:1
   }
   const document=cache?{createElement:()=>({getContext:()=>g})}:undefined
-  const {CarArt,Roster,Wreckage}=runInNewContext(source+';({CarArt,Roster,Wreckage})',{
+  const {CarArt,Roster,Wreckage,Damage}=runInNewContext(source+';({CarArt,Roster,Wreckage,Damage})',{
     document,barrier:()=>12,clamp:(n,a,b)=>Math.min(b,Math.max(a,n)),
+    point:(s,t)=>({x:s,y:t,a:0}),roadGap:(a,b)=>a.s-b.s,project:()=>true,
     sin:Math.sin,cos:Math.cos,PI:Math.PI,min:Math.min,max:Math.max,abs:Math.abs
   })
   const c={...Roster.stockHome,id:32,v:81,pedal:0,
@@ -35,7 +36,7 @@ function fixture(cache=false){
     CarArt.draw(g,c,1,rotation===undefined?undefined:view)
     assert.equal(depth,0)
   }
-  return {draw,g,c,CarArt,Roster,Wreckage,numbers,colors,points,layers}
+  return {draw,g,c,CarArt,Roster,Wreckage,Damage,numbers,colors,points,layers}
 }
 
 test('stock roof, door, cockpit and brake lamps follow the car in flat and chase views',()=>{
@@ -112,10 +113,79 @@ test('stock wreckage replaces Formula parts, repaints both doors and matches bet
   const event={mask:31,parts:63,s:45,t:0,yaw:.4,along:72,across:9,side:-1,speed:82}
   const parts=Wreckage.sample(c,event,.44)
   const types=parts.map(p=>p.type)
-  for(const type of ['hood','deck','bumper','lip'])assert.ok(types.includes(type))
+  for(const type of ['hood','deck','bumper','lip','axle','radiator','block','splinter'])assert.ok(types.includes(type))
+  assert.equal(types.filter(n=>n==='fender').length,4)
   for(const type of ['wing','nose','pod','tail'])assert.ok(!types.includes(type))
   assert.equal(types.filter(n=>n==='door').length,2)
   for(const p of parts)CarArt.debris(g,p)
   assert.deepEqual(numbers,['42','42'])
   assert.deepEqual(parts,Wreckage.sample(structuredClone(c),event,.44))
+})
+
+test('a hard rear impact folds the same shell upward in chase view and shortens it in plan',()=>{
+  const {draw,c,Damage,colors,points}=fixture()
+  const tail=()=>Math.max(...points.filter(p=>p.length===2).map(p=>p[1]))
+  Damage.init(c,'hardcore',()=>.91)
+  draw()
+  const straight=tail()
+  Damage.impact(c,'rear',-1,.55,18)
+  assert.ok(!c.d.broken&&c.d.crush[4]>.6)
+  draw()
+  assert.ok(tail()<straight-.5)
+  draw(0)
+  assert.ok(colors.includes('#f1ebdc')&&colors.includes('#dbeaf6'))
+  Damage.impact(c,'rear',-1,1,35)
+  draw(0)
+  assert.ok(c.d.broken&8)
+  assert.ok(!colors.includes('#f1ebdc')&&!colors.includes('#ffc889'))
+  assert.ok(colors.includes('#647381'))
+})
+
+test('a rolling stock wreck lifts, exposes its underside, then returns to its cached upright pose',()=>{
+  for(const dir of [-1,1]){
+    const {draw,c,colors,layers,Damage,points,CarArt,g}=fixture(true)
+    Damage.init(c,'hardcore',()=>.91)
+    Damage.impact(c,'side',-dir,.9,37)
+    c.breaks=[{roll:dir}]
+    const pose=t=>{c.retired=t;draw(.08,12)}
+    pose(0)
+    assert.ok(!colors.includes('#14191f'))
+    pose(.625)
+    assert.ok(colors.includes('#14191f')&&layers.length>1)
+    assert.ok(points.some(p=>p.length===6&&p[0]<-.99&&p[5]<-3))
+    const inverted=JSON.stringify(points)
+    pose(.625)
+    assert.equal(JSON.stringify(points),inverted)
+    c.d.engine=1
+    const view={cam:{x:0,y:0,f:900,rot:0,cr:.5,sr:Math.sqrt(.75)},center:{x:0,y:0,z:1,k:12},rotation:0}
+    CarArt.effects(g,c,0,view)
+    assert.ok(!colors.includes('#ffb233')&&!colors.includes('#ff822a'))
+    for(let j=0;j<16;j++)pose(j*1.25/16)
+    pose(1.6);pose(1.61)
+    assert.equal(layers.length,1)
+  }
+})
+
+test('front and rear debris release independently and the impact cloud clears',()=>{
+  const {c,g,Wreckage,colors}=fixture()
+  const event={mask:1,parts:19,s:18,t:0,yaw:.09,along:67,across:9,side:1,speed:37,time:1,zone:'front'}
+  const second={...event,time:2,mask:8,parts:44,zone:'rear'}
+  c.breaks=[event,second]
+  const first=Wreckage.sample(c,event,.1),last=Wreckage.sample(c,second,.1)
+  assert.ok(first.some(p=>p.type==='radiator')&&!first.some(p=>p.type==='axle'))
+  assert.ok(last.some(p=>p.type==='axle')&&!last.some(p=>p.type==='radiator'))
+  for(const group of [first,last])assert.equal(group.filter(p=>p.type==='fender').length,2)
+  const cam={s:18,rot:0,cr:.5,sr:Math.sqrt(.75),radius:100}
+  const draw=now=>{
+    const flying=[]
+    colors.length=0
+    Wreckage.draw(g,cam,c,now,flying)
+    for(const part of flying)Wreckage.drawPart(g,cam,part)
+  }
+  draw(2.17)
+  assert.ok(colors.includes('#d6d1c9'))
+  draw(3.15)
+  assert.ok(!colors.includes('#d6d1c9'))
+  draw(22)
+  assert.ok(colors.includes('#859099')&&colors.includes('#6b717a'))
 })

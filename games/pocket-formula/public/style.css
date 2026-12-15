@@ -146,7 +146,7 @@ li:before{content:' / ';color:#ffb564}
 #venue[data-course=monaco]:before{background:linear-gradient(#ee183a 50%,white 50%)}
 #venue{width:100%;text-align:left;gap:9px;flex-wrap:wrap}
 #venue[data-course=nord]:before{background:linear-gradient(#08090b 33%,#e43a36 33% 66%,#ffcf29 66%)}
-#venue:is([data-course=indy],[data-course=talladega],[data-course=laguna]):before{background:linear-gradient(#28457c 0 0) 0 0/45% 55% no-repeat,repeating-linear-gradient(#e64650 0 8%,#fff 8% 16%)}
+#venue:is([data-course=indy],[data-course=talladega],[data-course=laguna],[data-course=sonoma]):before{background:linear-gradient(#28457c 0 0) 0 0/45% 55% no-repeat,repeating-linear-gradient(#e64650 0 8%,#fff 8% 16%)}
 #editRace{font-size:13px;font-style:italic;color:var(--lime);padding:4px 0}
 #info{letter-spacing:-.02em}
 #onlineBtn{font-size:13px;padding:12px 0;letter-spacing:.025em}
@@ -647,4 +647,28 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #garage #trackChoice button{padding:5px 3%;font-size:12px;gap:5%}
  #garage #trackChoice small{font-size:11px}
  #garage #trackChoice canvas{width:28%}
+}
+
+#hud.walking #cycleCam{display:none}
+#tools #cycleCam{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 3px}
+#camLabel{font:800 10px/1 Arial;text-transform:uppercase;color:var(--lime)}
+@media(max-width:410px){
+ #tools {gap:3px}
+ #tools button {min-width:40px;padding-inline:3px}
+ #timing {font-size:11px;gap:5px;padding-inline:7px}
+ #place {font-size:22px}
+}
+@media(max-width:355px){
+ #tools button{min-width:36px}
+ #timing #fieldSize{display:none}
+ #timing {padding-inline:5px}
+}
+@media(min-width:850px) and (min-height:590px){
+ #garage #trackChoice{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #garage #trackChoice button{flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;min-height:89px;padding:7px 10px}
+ #garage #trackChoice canvas{width:54px;align-self:center}
+ #garage #trackChoice span{display:flex;flex-direction:column;gap:2px}
+}
+@media(orientation:landscape){
+ #hud.mounted:not(.touch) #speed{left:var(--left);transform:none}
 }

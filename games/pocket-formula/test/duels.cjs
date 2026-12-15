@@ -155,3 +155,21 @@ test('side-by-side cars leave room around a diagonal wreck without stopping or s
   }
   assert.ok(a.s>240&&b.s>240)
 })
+
+test('a queue at Sonoma can crawl past two overlapping wrecks in either roster order',()=>{
+  for(const series of ['stock','formula'])for(const reversed of [false,true]){
+    sim.reset('hardcore',()=>.62,{track:'sonoma',series,laps:3})
+    sim.start()
+    for(const c of sim.cars)c.finished=c.id>=3
+    const [a,b,c]=sim.cars
+    const [left,center]=reversed?[b,a]:[a,b]
+    Object.assign(left,{s:5262.55,t:-2.573,v:0,yaw:-.114,retired:5})
+    Object.assign(center,{s:5266.11,t:-.419,v:0,yaw:1.618,retired:5})
+    left.d.out=center.d.out='FL wheel lost'
+    Object.assign(c,{s:left.s-8,t:-.977,lane:-1,v:0})
+    assert.ok(drive(c).turn>.5)
+    for(let i=0;i<90*8;i++)sim.simulate(dt,0,0)
+    assert.ok(c.s>center.s+15&&c.v>1&&!c.d.out)
+    assert.equal(c.d.body,0)
+  }
+})

@@ -120,3 +120,41 @@ test('grid, pause, walking, a fresh car and no controller all clear the glance',
   delete ui.Controller
   near(view.camera().rot,base.rot)
 })
+
+test('all four views stay on the graded surface and inside the terrain budget at race speed',()=>{
+  for(const track of ['sonoma','talladega','monaco','spa','laguna','suzuka','nord','indy','imola']){
+    start(track)
+    for(const [w,h] of [[393,852],[926,428],[3440,1440]]){
+      ui.innerWidth=w;ui.innerHeight=h;view.sizeScreen()
+      for(const stock of [true,false]){
+        ui.me.stock=stock;ui.me.v=88
+        let last=0
+        for(const mode of ['flat','angled','chase','onboard']){
+          ui.cameraMode=mode;ui.angled=mode!=='flat'
+          const cam=view.camera()
+          const den=cam.cr-cam.y*cam.sr/cam.f
+          const forward=cam.y/den/cam.k
+          assert.ok(cam.radius<=200.01&&den>.01)
+          assert.ok(forward>42,track+' '+mode+' '+forward)
+          if(mode!=='flat')assert.ok(cam.pitch>last)
+          last=cam.pitch
+          near(view.ground(cam,cam.p).y,cam.y)
+          if(cam.hill){
+            let prev=-Infinity
+            for(let y=-cam.y/den;y<h-cam.y;y+=10){
+              const value=cam.hill.projectRow(y)
+              assert.ok(value>prev)
+              prev=value
+            }
+          }
+        }
+      }
+    }
+    ui.me.d={out:'Crash',broken:9}
+    ui.me.retired=.6
+    const wreck=view.camera()
+    assert.equal(wreck.onboard,0)
+    assert.ok(wreck.pitch<1)
+    delete ui.cameraMode
+  }
+})

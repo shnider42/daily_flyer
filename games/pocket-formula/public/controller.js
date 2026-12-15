@@ -37,7 +37,7 @@ const Controller=(()=>{
       (Rumble.supported(pad)?'Vibration available.':'Vibration unavailable.'):
       failed?'Open the game in a browser with gamepad access. Keyboard and touch still work.':
         'Connect by USB or Bluetooth, then press a button with the game in focus.'
-    $('help').textContent=connected?'D-pad  Move   •   '+label(0)+'  Select   •   '+label(map.gas)+'  Gas   •   '+label(map.brake)+'  Brake   •   '+label(map.pause)+'  Pause':help
+    $('help').textContent=connected?'D-pad  Move   •   '+label(0)+'  Select   •   '+label(map.gas)+'  Gas   •   '+label(map.brake)+'  Brake   •   '+label(map.camera)+'  Camera   •   '+label(map.pause)+'  Pause':help
     $('walkingHelp').textContent=connected?(map.swap?'Right':'Left')+' stick to run':'WASD / Arrows to run'
     for(const name of ['leaveCar','enterCar'])$(name).querySelector('kbd').textContent=connected?label(map.car):'F'
     $('acknowledge').textContent=connected?'End race · '+label(map.pause):'End race ↗'
@@ -219,6 +219,7 @@ const Controller=(()=>{
       else if(!$('acknowledge').hidden)$('acknowledge').click()
       return
     }
+    if(hit('camera')&&!me.walk){cycleCamera();return}
     if(hit('car')){
       if(me.walk)requestAction('enter')
       else if(count<=0&&Foot.canExit(me))requestAction('exit')

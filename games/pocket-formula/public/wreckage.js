@@ -8,14 +8,14 @@ const Wreckage=(()=>{
   function launch(c,e){
     let seed=(Math.round(e.s*100)^Math.imul(c.id+1,16807)^Math.imul(e.mask,31337))>>>0
     const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
-    const pieces=[],co=cos(e.yaw),si=sin(e.yaw)
+    const stock=c.stock,pieces=[],co=cos(e.yaw),si=sin(e.yaw)
     const power=clamp(e.speed/75,.4,1.24)
     // Each piece starts at its own mounting point in the incoming pose.
     function add(type,x,y,mass,radius,index=0){
-      const wheel=type==='wheel',chip=type==='carbon'
+      const wheel=type==='wheel',chip=type==='carbon'||type==='splinter'
       const s=e.s+y*co-x*si,t=e.t+x*co+y*si
       const theta=rnd()*2*PI,burst=(4+12*rnd())*power/mass
-      const vx=e.along*(wheel?.37:.17)+burst*cos(theta)-si*x*3
+      const vx=e.along*(wheel ? .37 : stock ? .29 : .17)+burst*cos(theta)-si*x*3
       const vy=e.wall?-e.wall*(2+rnd()*burst):e.across*.16+burst*sin(theta)+co*x*3
       const spin=(rnd()-.5)*34/mass
       pieces.push({type,color:c.color,accent:c.accent,number:c.number,index,side:Math.sign(x)||e.side,
@@ -24,21 +24,33 @@ const Wreckage=(()=>{
         bounce:wheel?.54:chip?.28:.32,drag:wheel?.72:chip?3.8:2.55,
         scale:chip?.25+rnd()*.65:1,life:chip?8+rnd()*9:life})
     }
-    const stock=c.stock
-    if(e.mask&1)add(stock?'hood':'nose',0,1.68,1.14,stock?.84:.6)
+    if(e.mask&1){
+      add(stock?'hood':'nose',0,1.68,1.14,stock?.84:.6)
+      if(stock){
+        add('radiator',0,2.04,1.73,.57)
+        if(e.mask&16)add('block',0,1.39,3.65,.51)
+        for(const side of [-1,1])add('fender',side*.92,1.58,1.05,.55)
+      }
+    }
     if(e.mask&2)add(stock?'door':'pod',stock?-1.07:-.78,-.31,1,stock?.82:.54)
     if(e.mask&4)add(stock?'door':'pod',stock?1.07:.78,-.31,1,stock?.82:.54)
-    if(e.mask&8)add(stock?'deck':'tail',0,-1.75,1.86,.72)
+    if(e.mask&8){
+      add(stock?'deck':'tail',0,-1.75,1.86,.72)
+      if(stock){
+        add('axle',0,-1.57,2.27,.64)
+        for(const side of [-1,1])add('fender',side*.97,-1.63,1.16,.56,1)
+      }
+    }
     if(e.mask&16)for(const side of [-1,1])add('floor',side*.62,-.3,1.21,.65)
     if(e.parts&16)add(stock?'bumper':'wing',0,2.54,1,.8)
     if(e.parts&32)add(stock?'lip':'wing',0,stock?-2.4:-2.55,1,.8)
     for(let i=0;i<4;i++)if(e.parts&(1<<i)){
-      const side=i%2?1:-1,y=i<2?1.46:-1.7
+      const side=i%2?1:-1,y=stock?(i<2?1.54:-1.54):(i<2?1.46:-1.7)
       add('wheel',side*1.04,y,.97,.47,i)
       add('arm',side*.57,y,.92,.33,i)
     }
     const count=7+Math.round(16*power)
-    for(let i=0;i<count;i++)add('carbon',rnd()*1.8-.9,rnd()*3-1.5,.78,.09)
+    for(let i=0;i<count;i++)add(stock?'splinter':'carbon',rnd()*1.8-.9,rnd()*3-1.5,.78,.09,stock?i:0)
     return {pieces,frame:0}
   }
   function advance(p){
@@ -74,12 +86,25 @@ const Wreckage=(()=>{
     }
     return state.pieces
   }
-  function sparks(g,cam,e,age){
-    if(age>.52)return
+  function sparks(g,cam,e,age,stock){
+    if(age>(stock?.91:.52))return
     const y=e.zone==='side'?0:e.zone==='rear'?-2.55:2.55,x=y?0:e.side
     const pos=point(e.s+y*cos(e.yaw)-x*sin(e.yaw),e.t+y*sin(e.yaw)+x*cos(e.yaw))
     if(!project(cam,pos,pos.a))return
     g.save()
+    if(stock){
+      // A brief, expanding cloud of rubber and pulverized bodywork. Use
+      // only the launch pose and event age so a replay can seek into it.
+      const power=clamp(e.speed/65,.38,1.25),t=age/.91
+      for(let i=0;i<11;i++){
+        const burst=(1.1+i%4)*power*t
+        const along=sin(i*8.1)*burst+.094*e.along*t
+        const across=cos(i*2.7)*burst+.081*e.across*t
+        g.globalAlpha=(1-t)*(1-t)*.38
+        g.fillStyle=i%3===0?'#5d5754':'#d6d1c9'
+        g.beginPath();g.arc(along,across,.17+(.81+i%3*.33)*t,0,2*PI);g.fill()
+      }
+    }
     g.lineCap='round'
     for(let i=0;i<24;i++){
       const t=age/(.16+.36*((i*43)%29)/29)
@@ -101,7 +126,7 @@ const Wreckage=(()=>{
     const alpha=clamp(p.life-p.age,0,1)
     const angle=p.angle+pos.a+PI/2+cam.rot
     const tilt=1-.73*min(1,p.z*2)*abs(sin(p.angle*1.4))
-    if(p.type!=='carbon'){
+    if(p.type!=='carbon'&&p.type!=='splinter'){
       g.save()
       g.globalAlpha=.31*alpha/(1+p.z*.6);g.fillStyle='#050913'
       g.translate(.08+.14*p.z,.09+.17*p.z);g.rotate(angle)
@@ -110,7 +135,7 @@ const Wreckage=(()=>{
         g.beginPath();g.ellipse(0,0,r*tilt,r,0,0,PI*2);g.fill()
       }else if(p.type==='wing')g.fillRect(-1,-.24,2,.48)
       else if(p.type==='bumper'||p.type==='lip')g.fillRect(-1,-.17,2,.34)
-      else if(p.type==='deck'||p.type==='hood'||p.type==='door')g.fillRect(-r,-r*.58,r*2,r*1.16)
+      else if(['deck','hood','door','radiator','axle'].includes(p.type))g.fillRect(-r,-r*.58,r*2,r*1.16)
       else g.fillRect(-r*.56,-r,1.12*r,r*2)
       g.restore()
     }
@@ -131,7 +156,7 @@ const Wreckage=(()=>{
     for(const e of c.breaks){
       const age=max(0,now-e.time)
       if(age>=life||abs(roadGap(e,cam))>cam.radius+100)continue
-      sparks(g,cam,e,age)
+      sparks(g,cam,e,age,c.stock)
       for(const p of sample(c,e,age)){
         if(age>=p.life)continue
         p.age=age

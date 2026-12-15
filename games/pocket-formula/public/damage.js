@@ -70,17 +70,56 @@ const Damage = (() => {
     }
   }
 
-  // A separate range above the ordinary damage scale. Use squared speed
-  // into the obstacle, in m/s. An already buckled impact zone absorbs less
-  // energy on the next strike. These thresholds are arcade tuning.
-  // Bits correspond to the nose, left/right pods, rear assembly and floor.
-  function impact(c,zone,side,severity,speed=0,frontal=0) {
-    const d=c.d
-    const prior=d.out
-    const area=(zone==='front'?0:zone==='rear'?4:2)+(side>0?1:0)
-    const energy=speed*speed*(1+.28*d.crush[area])
-    damagePanels(c,zone,side,severity)
-    if(speed<=0||d.level==='basic')return
+  // Equivalent impact speed (m/s) after sharing the load with another
+  // vehicle. Buckled rails and a split floor leave less room to absorb
+  // the next hit. These are gameplay thresholds, not measured crash data.
+  function stockFailure(d,zone,side,speed,frontal,axle) {
+    const full=d.level==='hardcore',v=full?speed:.62*speed
+    if(v<=6)return 0
+    const i=side>0?1:0,door=side>0?4:2
+    const lateral=zone==='side',rear=zone==='rear'||(lateral&&axle<0)
+    const end=rear?8:1,rail=(rear?4:0)+i,wheel=(rear?2:0)+i
+    const bend=clip((v-6)/16)*(full?1:.7)
+    const spread=clip((v-11)/19)*(full?1:.7)
+    const buckle=(index,amount)=>{d.crush[index]=Math.max(d.crush[index],amount)}
+    // A quarter-panel strike folds its fender into the corresponding
+    // tire. A broad frontal blow pushes both rails into the firewall.
+    if(lateral){
+      buckle(rail,.83*bend)
+      buckle(2+i,bend)
+      buckle((rear?0:4)+i,.56*spread)
+    }else{
+      buckle(rail,bend)
+      buckle(rail^1,bend*frontal)
+      buckle(2+i,.85*spread)
+      buckle(3-i,.72*frontal*spread)
+      d.suspension[wheel^1]=Math.max(d.suspension[wheel^1],bend*frontal*.84)
+    }
+    d.suspension[wheel]=Math.max(d.suspension[wheel],bend*.94)
+    d.floor=Math.max(d.floor,.92*spread)
+    d.body=Math.max(d.body,bend)
+    if(full&&!d.out){
+      if(rear){
+        // The rear clip carries the driven axle. A hard rear blow can
+        // end the race even if the whole clip remains attached.
+        d.drive=clip(d.drive+1.5*spread)
+        if(d.drive===1)shutdown(d,'Rear axle failure')
+      }else{
+        d.leak=Math.max(d.leak,spread)
+        d.engine=clip(d.engine+.58*spread)
+        if(d.engine===1)shutdown(d,'Engine failure')
+      }
+    }
+    if(v<(lateral?21:24))return 0
+    let mask=lateral?door:end
+    if(v>=30)mask|=lateral?16:door
+    if(v>=35)mask|=16|end
+    if(v>=41)mask|=6
+    if(v>=(lateral?46:49))mask=31
+    return mask
+  }
+
+  function formulaFailure(d,zone,side,speed,frontal,energy) {
     // Load spreads from the bulkhead to the floor and both sides. Use
     // the intercepted width to distinguish a direct hit from a wheel clip.
     if(zone==='front'&&frontal>0&&speed>15){
@@ -96,7 +135,7 @@ const Damage = (() => {
     // Medium normally stays driveable. A very high-energy head-on can
     // now separate the front assembly, while Hardcore can shed everything.
     const extreme=d.level==='medium'&&zone==='front'&&frontal>=.35&&speed>=72
-    if(!extreme&&(d.level!=='hardcore'||energy<30**2))return
+    if(!extreme&&(d.level!=='hardcore'||energy<30**2))return 0
     const pod=side<0?2:4
     const end=zone==='rear'?8:zone==='front'?1:0
     let mask=end||pod
@@ -104,7 +143,21 @@ const Damage = (() => {
     if(energy>=48**2)mask|=16|(end?0:1)
     if(energy>=57**2)mask|=6
     if(energy>=68**2)mask=31
-    if(extreme)mask=1|16|pod
+    return extreme?1|16|pod:mask
+  }
+
+  // Bits correspond to the nose, left/right side panels, rear and floor.
+  // A single shared fracture path detaches only newly separated parts.
+  function impact(c,zone,side,severity,speed=0,frontal=0,axle=0) {
+    const d=c.d,prior=d.out
+    const area=(zone==='front'?0:zone==='rear'?4:2)+(side>0?1:0)
+    const fatigue=c.stock?.56*d.crush[area]+.22*d.floor:.28*d.crush[area]
+    const energy=speed*speed*(1+fatigue)
+    if(c.stock&&zone==='side'&&!prior&&!axle&&severity>=.04)axle=d.random()<.5?-1:1
+    damagePanels(c,zone,side,severity,speed,axle)
+    if(speed<=0||d.level==='basic')return
+    const mask=c.stock?stockFailure(d,zone,side,Math.sqrt(energy),frontal,axle):
+      formulaFailure(d,zone,side,speed,frontal,energy)
     const lost=mask&~d.broken
     if(!lost)return
     d.broken|=lost
@@ -122,7 +175,7 @@ const Damage = (() => {
 
   // Normalized damage, including the original single fire roll. A secondary
   // impact can strip a wreck without rerolling the cause of retirement.
-  function damagePanels(c, zone, side, severity) {
+  function damagePanels(c, zone, side, severity, speed, axle) {
     const d = c.d
     const s = clip(severity)
     if (s < .04) return
@@ -130,7 +183,7 @@ const Damage = (() => {
     const full = d.level === 'hardcore'
     const lateral = zone === 'side'
     const engineEnd=c.stock?'front':'rear'
-    const rear = zone === 'rear' || (lateral && !d.out && d.random() < .5)
+    const rear = zone === 'rear' || (lateral && !d.out && (c.stock&&axle ? axle<0 : d.random()<.5))
     const index = (rear ? 2 : 0) + (side > 0 ? 1 : 0)
     const emit = type => d.events.push({type, side, zone, index})
     emit('spark')
@@ -173,8 +226,11 @@ const Damage = (() => {
     }
     if (!full) return
 
-    // Wheel detachment and fire can occur in the same impact.
-    if (s >= .83 && d.random() < fireChance(c.stock&&!lateral?(rear?'front':'rear'):zone,s)) {
+    // One fire draw even if a wheel and the engine separate together.
+    // A stock car can rupture its front engine bay or the rear fuel cell.
+    const risk=fireChance(c.stock&&!lateral?(rear?'front':'rear'):zone,s)
+    const rupture=c.stock?clip((speed-22)/42)**2*(lateral?.05:.06):0
+    if (s >= .83 && d.random() < risk+rupture) {
       d.engine = 1
       shutdown(d, 'Engine failure', true)
     }
@@ -258,6 +314,7 @@ const Damage = (() => {
   function report(c) {
     const d = c.d
     const issues = d.out ? [d.out] : []
+    if(c.breaks?.[0]?.roll)issues.push('Rollover')
     if(d.broken){
       if(d.broken&1)issues.push('Nose torn off')
       if(d.broken&8)issues.push('Rear assembly separated')
@@ -298,11 +355,20 @@ const Damage = (() => {
     if (d.body > 0 && !d.broken) issues.push(d.body > .35 ? 'Bodywork cracked' : 'Bodywork scuffed')
     if(c.stock)return issues.map(issue=>issue.replace('Front wing','Front bumper')
       .replace('Rear wing','Spoiler').replace('front wing','front bumper')
+      .replace('Nose torn off','Front clip torn off').replace('Rear assembly separated','Rear clip torn off')
       .replace('sidepod','door').replace('Sidepods','Doors')
       .replace('Nose','Hood').replace('nose','hood').replace('Tail','Trunk').replace('tail','trunk'))
     return issues
   }
+  // One rotation before landing and a small rebound. The simulation and
+  // both clients use the same retirement clock, even if the lap timer froze.
+  function roll(c) {
+    if(!c.breaks?.[0]?.roll||c.retired>=1.6)return null
+    const t=c.retired||0
+    const lift=4.905*(t<1.25?t*(1.25-t):(t-1.25)*(1.6-t))
+    return {angle:c.breaks[0].roll*2*Math.PI*Math.min(1,t/1.25),lift}
+  }
   const status = c => c.d.out || report(c)[0] || ''
-  return {init, impact, step, report, status}
+  return {init, impact, step, roll, report, status}
 })()
 if (typeof module !== 'undefined') module.exports = Damage

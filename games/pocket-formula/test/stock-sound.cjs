@@ -28,7 +28,7 @@ test('rolling V8 starts in gear and maintains a five-speed 9,000 RPM range witho
   assert.ok(c.rpm>18000)
 })
 
-function fake(){
+function fake(audioClip=false){
   const sources=[],waves=[],filters=[],calls=[]
   let contexts=0,cancels=0
   const param=()=>({cancelScheduledValues(){},setTargetAtTime(v,t,tau){
@@ -42,7 +42,7 @@ function fake(){
       Object.assign(this,{sampleRate:44100,currentTime:0,state:'running'})
     }
     createOscillator(){
-      const o={...node(),frequency:param(),setPeriodicWave(w){this.wave=w},start(){},stop(){this.stopped=true}}
+      const o={...node(),frequency:param(),setPeriodicWave(w){this.wave=w},start(...args){this.args=args},stop(){this.stopped=true}}
       sources.push(o)
       return o
     }
@@ -56,13 +56,14 @@ function fake(){
     async resume(){this.state='running'}
     async suspend(){this.state='suspended'}
   }
+  if(audioClip)Context.prototype.decodeAudioData=async()=>({duration:28})
   const window={
     AudioContext:Context,
     speechSynthesis:{speak(line){calls.push(line)},cancel(){cancels++}},
     SpeechSynthesisUtterance:class{constructor(text){this.text=text}}
   }
   const me=car()
-  const api=runInNewContext(source+'\nRaceAudio',{me,window,clearTimeout(){},setTimeout(fn){fn()}})
+  const api=runInNewContext(source+'\nRaceAudio',{me,window,fetch:async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(0)}),clearTimeout(){},setTimeout(fn){fn()}})
   api.unlock()
   const tick=(grid=[],sfx=true)=>api.update(me,.05,1,0,sfx,grid)
   return {api,window,me,tick,sources,waves,filters,calls,get contexts(){return contexts},get cancels(){return cancels}}
@@ -116,7 +117,7 @@ test('radio reports stable changes once, allows urgent overrides and shuts off f
   assert.deepEqual(calls.map(c=>c.text),['Outside'])
   hear('Three wide')
   hear('Caution',1)
-  assert.deepEqual(calls.map(c=>c.text),['Outside','Three wide','Caution'])
+  assert.deepEqual(calls.map(c=>c.text),['Outside',"You're three wide!","Caution! Yellow’s out!"])
   api.setSpotter(false)
   hear('Green flag')
   assert.equal(calls.length,3)
@@ -138,4 +139,58 @@ test('radio reports stable changes once, allows urgent overrides and shuts off f
   delete window.speechSynthesis
   hear('Green flag')
   assert.equal(calls.length,4)
+})
+
+test('local radio plays the right clip, interrupts, varies, reminds and silences in progress',async()=>{
+  const g=fake(true)
+  await new Promise(resolve=>setImmediate(resolve))
+  const {me,tick,sources,calls,api}=g
+  const hear=(s,n=4)=>{
+    me.spotter=s
+    for(let i=0;i<n;i++)tick()
+    return sources.at(-1)
+  }
+  const a=hear('Inside')
+  assert.ok(a.args[1]>4&&a.args[1]<5)
+  const wide=hear('Three wide')
+  assert.ok(a.stopped)
+  assert.ok(wide.args[1]>12&&wide.args[1]<13)
+  const yellow=hear('Caution',1)
+  assert.ok(wide.stopped)
+  assert.ok(yellow.args[1]>23)
+  yellow.onended()
+  const b=hear('Inside',16)
+  assert.notEqual(a.args[1],b.args[1])
+  b.onended()
+  const hold=hear('Inside',60)
+  assert.ok(hold.args[1]>18&&hold.args[1]<20)
+  api.setMix({spotter:34})
+  assert.equal(hold.level.value,.34)
+  api.setMix({master:0})
+  assert.ok(hold.stopped)
+  assert.equal(calls.length,0)
+  assert.ok(readFileSync(join(__dirname,'../public/spotter.mp3')).length>100000)
+})
+
+test('spotter distinguishes multiple lanes from nose-to-tail cars and handles the timing seam',()=>{
+  const code=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race','view']
+    .map(n=>readFileSync(join(__dirname,'../public/'+n+'.js'),'utf8')).join('\n;\n')
+  const radio=runInNewContext(code+`
+    ;(track,offsets)=>{
+      reset('hardcore',()=>.8,{track,series:'stock'})
+      count=-1;clock=15;me.t=me.s=0
+      for(const [i,c] of cars.entries()){
+        if(c===me)continue
+        c.s=i%2?3:L-3;c.t=offsets[i];c.finished=i>=offsets.length
+      }
+      stockSpotter()
+      return me.spotter
+    }
+  `,{document:{getElementById:()=>({getContext:()=>({})})}})
+  assert.equal(radio('talladega',[-2.7,2.8]),'Three wide')
+  assert.equal(radio('talladega',[-2.7,-5.4]),'Three wide high')
+  assert.equal(radio('indy',[2.7,5.4]),'Three wide low')
+  assert.equal(radio('indy',[2.7,2.9]),'Outside')
+  assert.equal(radio('sonoma',[2.7,2.9]),'Car right')
+  assert.equal(radio('sonoma',[-2.7,2.9]),'Three wide')
 })

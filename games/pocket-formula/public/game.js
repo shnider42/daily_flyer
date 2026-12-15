@@ -8,12 +8,15 @@ const levels={
 }
 const stockLevels={
   basic:'Light scuffs and small handling penalties. No car failures.',
-  medium:'Dented panels and punctures. A severe head-on hit can end your race.',
-  hardcore:'Rear hits can spin you out. Heavy crashes can tear your car apart.'
+  medium:'Crushed panels and punctures. Extreme impacts can tear off wheels or end your race.',
+  hardcore:'Axle failures, fires and rollovers. Violent hits can strip a car down to its cage.'
 }
 function pref(key,fallback){try{return localStorage.getItem('pf.'+key)||fallback}catch{return fallback}}
 function store(key,v){try{localStorage.setItem('pf.'+key,v)}catch{}}
-let level=pref('damage','medium'),quality=pref('quality','Auto'),angled=pref('camera','angled')!=='flat'
+let level=pref('damage','medium'),quality=pref('quality','Auto'),cameraMode=pref('camera','angled')
+const cameras={angled:['Angled','Angle'],chase:['Chase','Chase'],onboard:['Onboard','Onbrd'],flat:['Flat','Flat']}
+if(!Object.hasOwn(cameras,cameraMode))cameraMode='angled'
+let angled=cameraMode!=='flat'
 let smoothing=Number(pref('smoothing','35'))
 if(!Number.isFinite(smoothing)||smoothing<0||smoothing>100)smoothing=35
 if(!Object.hasOwn(levels,level))level='medium'
@@ -21,13 +24,13 @@ if(!qualities.includes(quality))quality='Auto'
 let state='grid',steer=0,gas=0,keys={},sfx=pref('sound','on')!=='off'
 let last=performance.now(),carry=0,menuArtDirty=true
 $('pads').hidden=!touch
-$('help').textContent=touch?'Left thumb steers  •  Hold Accelerate or Brake':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake     •     P  Pause'
+$('help').textContent=touch?'Left thumb steers  •  Hold Accelerate or Brake':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake     •     C  Camera     •     P  Pause'
 function time(seconds=clock){let n=Math.floor(seconds*100);return Math.floor(n/6000)+':'+((n%6000)/100).toFixed(2).padStart(5,'0')}
 function settings(){
   if(typeof Mixer!=='undefined')Mixer.apply()
   for(const b of document.querySelectorAll('[data-level]'))b.setAttribute('aria-pressed',String(level===b.dataset.level))
   $('hint').textContent=(me.stock?stockLevels:levels)[level]
-  $('angle').querySelector('strong').textContent=angled?'Angled':'Flat'
+  cameraLabel()
   $('quality').querySelector('strong').textContent=quality
   $('soundState').textContent=sfx?'ON':'OFF'
   $('sound').setAttribute('aria-pressed',String(sfx))
@@ -44,7 +47,22 @@ $('smoothing').oninput=e=>{
 for(const b of document.querySelectorAll('[data-level]'))b.onclick=()=>{
   level=b.dataset.level;store('damage',level);settings()
 }
-$('angle').onclick=()=>{angled=!angled;store('camera',angled?'angled':'flat');settings()}
+function cameraLabel(){
+  const [name,short]=cameras[cameraMode]
+  $('angle').querySelector('strong').textContent=name
+  $('camLabel').textContent=cameraMode==='onboard'?(me.stock?'Hood':'Nose'):short
+  $('cycleCam').setAttribute('aria-label',name+' view. Cycle camera (C)')
+}
+function cycleCamera(){
+  if(Garage.sheet||state==='run'&&me.walk)return
+  const modes=Object.keys(cameras)
+  cameraMode=modes[(modes.indexOf(cameraMode)+1)%modes.length]
+  angled=cameraMode!=='flat'
+  store('camera',cameraMode)
+  cameraLabel()
+  dirty=true
+}
+$('angle').onclick=$('cycleCam').onclick=cycleCamera
 $('quality').onclick=()=>{quality=qualities[(qualities.indexOf(quality)+1)%3];store('quality',quality);sizeScreen();settings()}
 function setAudio(on){
   sfx=on
@@ -294,6 +312,7 @@ onkeydown=e=>{
     if(e.code==='Escape'){e.preventDefault();Garage.back()}
     return
   }
+  if(e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();cycleCamera();return}
   if(e.code==='KeyF'&&state==='run'){e.preventDefault();requestAction(me.walk?'enter':'exit');return}
   if(state==='run'&&me.walk&&['Space','KeyH'].includes(e.code)){
     e.preventDefault()

@@ -12,7 +12,7 @@ const sim=new Function('module',source+`
     get flag(){return caution},get contacts(){return contacts}}
 `)()
 const dt=1/90
-const tracks=['spa','laguna','indy','nord','talladega','suzuka','imola','monaco']
+const tracks=['spa','laguna','indy','nord','talladega','suzuka','imola','monaco','sonoma']
 function grid(track,series){
   sim.reset('hardcore',()=>.62,{track,series,gridSize:22})
   assert.equal(sim.track,track)

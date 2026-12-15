@@ -88,3 +88,13 @@ test('linear stick and triggers reach the real steering rate and drive forces pr
   near(run(0,.35,0).v-coast.v,.35*gas)
   near(run(0,0,.42).v-coast.v,.42*brake)
 })
+
+test('old button profiles retain assigned bumpers when adding a camera binding',()=>{
+  const old={...standard,gas:5,brake:4}
+  delete old.camera
+  const upgraded=Pad.layout(old)
+  assert.equal(upgraded.gas,5)
+  assert.equal(upgraded.brake,4)
+  assert.equal(upgraded.camera,11)
+  assert.equal(Pad.keyName({id:'DualSense'},Pad.layout().camera),'R1')
+})

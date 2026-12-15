@@ -118,7 +118,7 @@ test('changing circuits keeps the selected series, and changing series keeps the
   const {app,click,$}=game(prefs)
   $('venue').onclick()
   const choices=$('trackChoice').children.map(b=>b.dataset.track)
-  assert.deepEqual(choices.sort(),['imola','indy','laguna','monaco','nord','spa','suzuka','talladega'])
+  assert.deepEqual(choices.sort(),['imola','indy','laguna','monaco','nord','sonoma','spa','suzuka','talladega'])
   for(const track of choices){
     for(const series of ['formula','stock']){
       click('series',series)
@@ -154,4 +154,31 @@ test('a direct venue link respects series, saved driver and room code without lo
   const stock=game(prefs,'https://example.test/?series=stock&track=suzuka')
   assert.equal(stock.app.Garage.options().track,'suzuka')
   assert.ok(stock.app.me.stock)
+})
+
+test('Sonoma’s postcard shows the chosen grid and every track has a circuit outline',()=>{
+  const rows=[],outlines=new Set()
+  const g=new Proxy({
+    fillText(label){rows.push(label)},
+    createLinearGradient(){return {addColorStop(){}}},
+    stroke(path){if(path)outlines.add(path)}
+  },{get:(o,k)=>o[k]??(()=>{})})
+  const canvas={getContext:()=>g}
+  const controls=Array.from(index.matchAll(/<button data-track="([^"]+)"/g),([,track])=>({
+    dataset:{track},querySelector:()=>canvas
+  }))
+  const $=id=>id==='landscape'?canvas:{querySelectorAll:()=>controls}
+  const show=new Function('g','$','Path2D',read('landmarks.js')+'\n;\n'+read('paddock.js')+`
+    let me,startGrid
+    return grid=>{startGrid=grid;me=grid.at(-1);Paddock.show('sonoma')}
+  `)(g,$,class {constructor(path){assert.match(path,/^M[0-9, ]+Z$/)}})
+  for(const series of ['stock','formula'])for(const driver of [null,0]){
+    const grid=Roster.grid([driver],series==='stock'?33:22,'sonoma',series)
+    show(grid)
+    assert.equal(outlines.size,controls.length)
+    assert.deepEqual(rows,['SONOMA',...grid.slice(0,6).flatMap((c,i)=>[i+1,c.number])])
+    rows.length=0
+    show(grid)
+    assert.deepEqual(rows,[],'an unchanged field should reuse the poster')
+  }
 })
