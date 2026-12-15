@@ -21,27 +21,32 @@ const Online=(()=>{
     if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
   }
   function description(o){
-    return Garage.label(o.track)+' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage'
+    return Garage.label(o.track)+' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage'+
+      '\n2 drivers + '+(Roster.size(o.gridSize)-2)+' AI'
   }
   function lobby(msg=''){
     stop()
     Garage.modal('lobby')
     $('connect').hidden=false;$('waiting').hidden=true
-    $('roomSettings').textContent=description(Garage.options())+'\n2 drivers + 4 AI · Host sets the race.'
+    $('roomSettings').textContent=description(Garage.options())+' · Host sets the race.'
     $('leaveRoom').textContent='Back'
     status(msg||'Pick your driver and tires in Race setup. Race time keeps running if you pause online.')
   }
   function waiting(packet){
     room=packet
-    const host=!room.slot,grid=Roster.grid(room.drivers)
-    const seat=i=>'#'+grid[i].number+'  '+grid[i].name+'  ·  '+room.compounds[5-i]
+    const host=!room.slot,grid=Roster.grid(room.drivers,room.gridSize)
+    const seat=slot=>{
+      const car=grid[grid.length-1-slot]
+      return '#'+car.number+'  '+car.name+'  ·  '+room.compounds[slot]
+    }
     $('connect').hidden=true;$('waiting').hidden=false
     textAt('roomSettings',description(room))
     textAt('invite',room.code)
-    textAt('seats','Host    '+seat(5)+'\nGuest  '+(room.players===2?seat(4):'Open seat'))
+    textAt('seats','Host    '+seat(0)+'\nGuest  '+(room.players===2?seat(1):'Open seat'))
     textAt('copy','Copy link')
     textAt('leaveRoom','Leave room')
     $('launch').hidden=!host||room.players!==2
+    $('launch').disabled=false
     status(host?room.players===2?'Both drivers ready.':'Give your friend the code or the invite link.':'Waiting for the host to start.')
   }
   function join(joining){
@@ -49,7 +54,8 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',code,laps:opts.laps,level:opts.level,track:opts.track,driver:opts.drivers[0],compound:opts.compounds[0]}
+    const packet={type:joining?'join':'create',wire:2,compact:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+      gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     const id=++requestEpoch,deadline=performance.now()+85000
     $('connect').hidden=true
     status('Connecting to race server… The first room can take a minute to wake up.')
@@ -61,11 +67,16 @@ const Online=(()=>{
       ws.onmessage=e=>{
         if(ws!==socket)return
         const msg=JSON.parse(e.data)
-        if(msg.type==='room'){clearTimeout(timeout);waiting(msg)}
+        if(msg.type==='room'){
+          clearTimeout(timeout)
+          if(!msg.gridSize)return lobby('The race server is updating. Try again in a minute.')
+          waiting(msg)
+        }
         else if(msg.type==='state')receive(msg)
         else if(msg.type==='left')notice='Other driver left'
         else if(msg.type==='error'){
           if(started){if(!me.d.out)lobbyError(msg.message)}
+          else if(room&&msg.retry){$('launch').disabled=false;status(msg.message)}
           else lobby(msg.message)
         }
       }
@@ -92,18 +103,27 @@ const Online=(()=>{
     sent.set(++sequence,performance.now());sent.delete(sequence-64)
     socket.send(JSON.stringify({type:'input',...command,seq:sequence,box:order?.box||null,repair:!!order?.repair}))
   }
+  // Each compact row corresponds to the same grid slot as its last full
+  // snapshot. Keep both frames immutable for the render loop's interpolation.
+  function unpack(update,base){
+    if(update.cars)return update
+    const cars=update.rows.map(([s,t,v,u,yaw,steer,pedal,impact,place,changes],i)=>({
+      ...base.cars[i],...changes,s,t,v,u,yaw,steer,pedal,impact,place
+    }))
+    return {clock:update.clock,count:update.count,startDuration:base.startDuration,cars}
+  }
   function receive(packet){
     if(!room)return
     if(!started){
       reset(room.level,Math.random,{...room,online:true})
-      me=cars[5-room.slot];started=true;Garage.modal()
+      me=cars[cars.length-1-room.slot];started=true;Garage.modal()
       beginRace()
       sendLoop=setInterval(send,35);send()
     }
     const now=performance.now()
     const stamp=sent.get(packet.ack[room.slot])
     if(stamp!=null)latency+=(now-stamp-latency)*.15
-    previous=latest;latest=packet.state;arrived=now
+    previous=latest;latest=unpack(packet.state,previous);arrived=now
     const self=latest.cars[me.id]
     if(self.pit||self.d.out||self.finished)order=null
     if(packet.ended){final=true;clearInterval(sendLoop)}
@@ -119,12 +139,17 @@ const Online=(()=>{
     const before=clock
     clock=latest.clock;count=latest.count;startDuration=latest.startDuration
     const elapsed=max(0,clock-before)
-    const contact=latest.cars.some(c=>c.impact>.04||c.pit||c.d.out&&c.v>0)
+    // A distant pit stop or impact must not freeze prediction for everyone.
+    const own=latest.cars[me.id]
+    const contact=latest.cars.some(c=>(c.impact>.04||c.d.out&&c.v>0)&&abs(roadGap(own,c))<16)
     for(const next of latest.cars){
       const c=cars[next.id],old=previous?.cars[next.id]
       if(elapsed>0){
         for(let i=0;i<4;i++)if(c.d.tires[i]<1&&next.d.tires[i]===1)scatter(c,'wheel',i%2?1:-1,i)
         for(const zone of ['front','rear'])if(c.d[zone]<1&&next.d[zone]===1)scatter(c,'wing',1,0,zone)
+        for(let i=0;i<6;i++)if(c.d.crush[i]<.42&&next.d.crush[i]>=.42){
+          scatter(c,'panel',i%2?1:-1,i<2?0:2,i<2?'front':i<4?'side':'rear')
+        }
         if(next.impact>.12&&next.impact>c.impact+.05)scatter(c,'spark',1)
       }
       const d=c.d
@@ -151,7 +176,7 @@ const Online=(()=>{
   }
   function hud(){
     $('netInfo').hidden=false
-    const other=cars[me.id===5?4:5]
+    const other=cars[cars.length-2+room.slot]
     const detail=other.d.out?'retired':other.finished?'finished':other.pit?'in pits':'P'+other.place
     textAt('netInfo',notice||('You #'+me.number+'  ·  #'+other.number+' '+detail))
   }
@@ -161,7 +186,11 @@ const Online=(()=>{
     $('joinRoom').onclick=()=>join(true)
     $('code').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();join(true)}}
     $('leaveRoom').onclick=leave
-    $('launch').onclick=()=>{if(room?.players===2&&room.slot===0)socket.send(JSON.stringify({type:'start'}))}
+    $('launch').onclick=()=>{
+      if(room?.players!==2||room.slot!==0||socket?.readyState!==1)return
+      $('launch').disabled=true
+      socket.send(JSON.stringify({type:'start'}))
+    }
     $('copy').onclick=async()=>{
       if(!room)return
       const link=location.origin+location.pathname+'#room='+room.code

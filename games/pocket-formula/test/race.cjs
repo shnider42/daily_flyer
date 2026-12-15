@@ -43,7 +43,7 @@ function steerBack(c){
   return Math.sign(rate)*(Math.sqrt(.55**2+4*.45*desired)-.55)/.9
 }
 function setup(level='hardcore', rivals=0) {
-  sim.reset(level, () => .7)
+  sim.reset(level, () => .7, {gridSize:6})
   sim.start()
   for (const c of sim.cars) if (c !== sim.me && c.id >= rivals) c.finished = true
   return sim.me
@@ -153,7 +153,7 @@ test('a forced high-speed car impact can start a fire without a blast', () => {
 
 for (const mode of ['basic','medium','hardcore']) {
   test(mode + ' six-car sprint reaches the flag with steering and braking', () => {
-    sim.reset(mode, () => .7)
+    sim.reset(mode, () => .7, {gridSize:6})
     assert.equal(sim.cars.length, 6)
     assert.equal(sim.position(), 6)
     let result,turn=0
@@ -195,6 +195,20 @@ test('letting go centers the tires without straightening the car to the course',
   assert.equal(c.steer,0)
   assert.ok(Math.abs(sim.angle(heading(c)-release))<1e-7)
   assert.ok(c.t>1.5)
+})
+test('a direct reversal gets a faster response, releasing still centers instantly',()=>{
+  const c=setup()
+  Object.assign(c,{s:60,t:0,v:20})
+  sim.simulate(dt,1,0)
+  const initial=c.steer
+  assert.ok(initial>.24&&initial<.3)
+  sim.simulate(dt,-1,0)
+  assert.ok(c.steer<0)
+  assert.ok((initial-c.steer)/(initial+1)>initial)
+  const a=heading(c)
+  sim.simulate(dt,0,0)
+  assert.equal(c.steer,0)
+  assert.ok(Math.abs(sim.angle(heading(c)-a))<1e-7)
 })
 test('throttle alone runs wide at La Source and reaches the gravel',()=>{
   const c=setup('medium')

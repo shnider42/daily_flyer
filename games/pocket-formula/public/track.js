@@ -73,6 +73,61 @@ function sampleLaguna(){
   }
 }
 
+// Distance along the lap (m), elevation (m), uphill grade (fraction).
+// Spa's official access map, p. 3, gives altitude markers from 373 to
+// 470 m. Intervening points fit the compression, 17% climb and crest.
+const spaElevation=[
+  [0,418,.029], [220,424,0], [310,419,-.057], [690,403,-.059],
+  [890,391,-.055], [920,390.2,0], [1060,403.46,.17], [1130,415,.158],
+  [1260,430.2,.085], [1490,446,.04], [2200,463,.028], [2470,470,0],
+  [2870,455,-.061], [3110,438,-.08], [3600,402,-.057], [4280,377,-.012],
+  [4740,375,-.005], [5100,373,0], [5700,388,.033], [6000,398,.028],
+  [6540,408,.015]
+]
+
+// Approximate Laguna profile, matching IMSA's 55 m relief and the raceway's
+// racing line guide. T6 dips before the climb. From 2147 m the Corkscrew
+// drops 59 ft in 450 ft, reaching 12% at T8 and 18% at T8A, then continues
+// downhill for a total of 109 ft to the Rainey Curve. Control tangents
+// include the allowance for smoothing so these are the final road grades.
+const lagunaElevation=[
+  [0,8,.038], [220,15.3,0], [496,3.2,-.017], [770,0,0], [955,1.2,0],
+  [1300,.8,0], [1570,19.2,0], [1645,18,0], [1760,25,.101],
+  [2000,51,.096], [2080,55,0], [2147,53.45,-.057], [2170,51.3,-.13],
+  [2257,39.9,-.1907], [2284,35.47,-.138], [2420,20.23,-.07],
+  [2880,5,0], [3040,6.2,0], [3250,2.7,0]
+]
+
+function sampleElevation(profile){
+  // Close the cubic Hermite curve through the timing line with the same
+  // height and tangent on each lap.
+  const h=new Float64Array(L)
+  for(let j=0;j<profile.length;j++){
+    const [a,y,g]=profile[j],[b,z,k]=profile[(j+1)%profile.length]
+    const span=(b||L)-a
+    for(let i=0;i<span;i++){
+      const u=i/span
+      h[a+i]=y+(z-y)*u*u*(3-2*u)+i*(1-u)*(g*(1-u)-k*u)
+    }
+  }
+  // Round the curvature changes at survey points over a short distance
+  // so the vertical tire load changes continuously over crests and dips.
+  const radius=9
+  let sum=0,low=Infinity
+  for(let i=-radius;i<=radius;i++)sum+=h[wrap(i)]
+  for(let i=0;i<L;i++){
+    road[i].height=sum/(2*radius+1)
+    low=min(low,road[i].height)
+    sum+=h[wrap(i+radius+1)]-h[wrap(i-radius)]
+  }
+  for(const p of road)p.height-=low
+  road.forEach((p,i)=>{
+    const a=at(i-1).height,b=at(i+1).height
+    p.grade=(b-a)/2
+    p.vertical=a+b-2*p.height
+  })
+}
+
 function setTrack(name){
   if(name!=='laguna')name='spa'
   if(name===circuit)return
@@ -93,7 +148,18 @@ function setTrack(name){
   }
   road.forEach((p,i)=>{let a=at(i-4),b=at(i+4);p.a=atan2(b.y-a.y,b.x-a.x)})
   road.forEach((p,i)=>{p.k=angle(at(i+16).a-at(i-16).a)/32;p.limit=clamp(sqrt(17/(abs(p.k)+.00025)),18,89)})
-  road.forEach((p,i)=>{p.safe=89;for(let j=0;j<330;j+=4)p.safe=min(p.safe,sqrt(at(i+j).limit**2+23*j))})
+  sampleElevation(name==='spa'?spaElevation:lagunaElevation)
+  // Energy balance to each braking target. A rise dissipates kinetic
+  // energy, while a descent calls for earlier braking. The corner speed
+  // limit at this metre always applies.
+  road.forEach((p,i)=>{
+    let speed2=p.limit**2
+    for(let j=4;j<330;j+=4){
+      const q=at(i+j)
+      speed2=min(speed2,q.limit**2+23*j+2*9.81*(q.height-p.height))
+    }
+    p.safe=min(p.limit,sqrt(speed2))
+  })
   for (const p of road) {p.left=0; p.right=0}
   for (const [from,to,side] of gravelBeds) {
     for(let i=from;i<=to;i++){
@@ -121,7 +187,7 @@ function mapTransform(mini){
 function angle(a){return atan2(sin(a),cos(a))}
 function point(s,t=0){
  let n=Math.floor(s),p=at(n),q=at(n+1),u=s-n,a=p.a+angle(q.a-p.a)*u
- return {x:p.x+(q.x-p.x)*u-sin(a)*t,y:p.y+(q.y-p.y)*u+cos(a)*t,a}
+ return {x:p.x+(q.x-p.x)*u-sin(a)*t,y:p.y+(q.y-p.y)*u+cos(a)*t,a,height:p.height+(q.height-p.height)*u}
 }
 
 function depth(s,side){return side<0?at(s).left:at(s).right}

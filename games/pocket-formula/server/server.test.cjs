@@ -2,6 +2,8 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { once } = require('node:events')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
 const { WebSocket } = require('ws')
 const { createRaceServer, raceFactory } = require('./server.cjs')
 
@@ -38,7 +40,7 @@ async function setup(t,real=false) {
     await once(ws,'open')
     return {
       ws,closed,
-      send:msg=>ws.send(JSON.stringify(msg)),
+      send:msg=>ws.send(JSON.stringify({wire:2,...msg})),
       async read(type) {
         const msg=queue.length?queue.shift():await new Promise(resolve=>waiting.push(resolve))
         assert.equal(msg.type,type,JSON.stringify(msg))
@@ -59,25 +61,40 @@ test('health is readable during startup, websocket origin and path are checked',
   await connect('https://dfe-pocket-formula.onrender.com','/')
 })
 
+test('an old six-slot client is prompted to reload before joining a larger grid',{timeout:4000},async t=>{
+  const {connect}=await setup(t)
+  const old=await connect()
+  old.ws.send(JSON.stringify({type:'create',driver:1}))
+  assert.match((await old.read('error')).message,/Reload/)
+  const host=await connect()
+  host.send({type:'create'})
+  const room=await host.read('room')
+  old.ws.send(JSON.stringify({type:'join',code:room.code}))
+  assert.match((await old.read('error')).message,/Reload/)
+})
+
 test('host owns settings, guest can be replaced, empty seats and unknown codes cannot start',{timeout:4000},async t=>{
   const {connect}=await setup(t)
   const host=await connect(),guest=await connect(),extra=await connect()
-  for(const bad of [{laps:9},{track:'oval'},{level:1},{driver:20},{compound:'wet'}]){
+  for(const bad of [{laps:9},{track:'oval'},{level:1},{driver:22},{compound:'wet'}]){
     host.send({type:'create',...bad})
     await host.read('error')
   }
   host.send({type:'create',laps:3,level:'basic',driver:0})
-  const {code,track,slot,players}=await host.read('room')
+  const {code,track,slot,players,gridSize}=await host.read('room')
   assert.match(code,/^[A-HJ-NP-Z2-9]{6}$/)
-  assert.deepEqual([track,slot,players],['spa',0,1])
+  assert.deepEqual([track,slot,players,gridSize],['spa',0,1,22])
   host.send({type:'start'})
   // The 6th invalid request closes an abusive sender.
   await host.read('error')
   assert.equal((await host.closed)[0],1008)
   guest.send({type:'join',code})
   await guest.read('error')
-  guest.send({type:'create'})
+  guest.send({type:'create',gridSize:23})
+  await guest.read('error')
+  guest.send({type:'create',gridSize:6})
   const room=await guest.read('room')
+  assert.equal(room.gridSize,6)
   extra.send({type:'join',code:room.code.toLowerCase(),compound:'hard',driver:3})
   assert.equal((await extra.read('room')).slot,1)
   assert.deepEqual((await guest.read('room')).drivers,[null,3])
@@ -100,16 +117,16 @@ test('host owns settings, guest can be replaced, empty seats and unknown codes c
 test('same state, ordered inputs, neutral after timeout, guest retirement and finish',{timeout:4000},async t=>{
   const {connect,engine,advance}=await setup(t)
   const host=await connect(), guest=await connect()
-  host.send({type:'create',track:'laguna',driver:7,compound:'hard',laps:5,level:'hardcore'})
+  host.send({type:'create',track:'laguna',gridSize:12,driver:7,compound:'hard',laps:5,level:'hardcore'})
   const {code}=await host.read('room')
-  guest.send({type:'join',code,driver:7,compound:'soft',laps:10})
+  guest.send({type:'join',code,gridSize:22,driver:7,compound:'soft',laps:10})
   await guest.read('room')
   await host.read('room')
   host.send({type:'start'})
   const start=await host.read('state')
   assert.deepEqual(start,await guest.read('state'))
   assert.equal(start.frame,0)
-  assert.deepEqual(engine.options,{track:'laguna',drivers:[7,7],compounds:['hard','soft'],laps:5,level:'hardcore'})
+  assert.deepEqual(engine.options,{track:'laguna',gridSize:12,drivers:[7,7],compounds:['hard','soft'],laps:5,level:'hardcore'})
   const input={type:'input',turn:.2,throttle:1,box:'soft',repair:true}
   host.send({...input,seq:3})
   host.send({...input,seq:2,turn:-1})
@@ -172,8 +189,8 @@ test('floods and malformed frames close the offending socket',{timeout:4000},asy
 test('real Spa and Laguna Seca simulations have independent cars, clocks and results',()=>{
   const factory=raceFactory()
   const options={laps:3,level:'basic',compounds:['soft','hard'],drivers:[0,1]}
-  const spa=factory({...options,track:'spa'})
-  const laguna=factory({...options,track:'laguna'})
+  const spa=factory({...options,track:'spa',gridSize:6})
+  const laguna=factory({...options,track:'laguna',gridSize:12})
   const idle={turn:0,throttle:0,box:null,repair:false,disconnected:false}
   const gas={...idle,throttle:1}
   const left={...idle,disconnected:true}
@@ -192,8 +209,9 @@ test('real Spa and Laguna Seca simulations have independent cars, clocks and res
   spa.step(1/90,[left,left])
   assert.equal(spa.ended(),true)
   for(let i=0;i<8*90;i++)laguna.step(1/90,[idle,gas])
-  assert.ok(laguna.snapshot().cars[4].v>0)
-  assert.equal(laguna.snapshot().cars[5].v,0)
+  assert.equal(laguna.snapshot().cars.length,12)
+  assert.ok(laguna.snapshot().cars[10].v>0)
+  assert.equal(laguna.snapshot().cars[11].v,0)
   assert.equal(laguna.ended(),false)
 })
 
@@ -221,7 +239,94 @@ test('two clients drive the shared simulation and the guest races on after host 
   advance(100)
   const {state,ended}=await guest.read('state')
   assert.equal(ended,false)
-  assert.equal(state.cars[5].d.out,'Disconnected')
-  assert.equal(state.cars[4].compound,'hard')
-  assert.ok(state.cars[4].v>0)
+  assert.equal(state.cars.length,22)
+  assert.equal(state.cars[21].d.out,'Disconnected')
+  assert.equal(state.cars[20].compound,'hard')
+  assert.ok(state.cars[20].v>0)
+})
+
+// Exercise the actual front-end room and frame handlers over two loopback
+// sockets. The DOM, buttons and clock are the only stand-ins for a browser.
+function gameClient(peer,options){
+  const source=['track','roster','damage','skid','strategy','pit','race','online']
+    .map(f=>readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
+  const fields={}
+  const $=id=>fields[id]??={value:''}
+  const controls={turn:0,throttle:0}
+  const wire={readyState:1,bufferedAmount:0,send:s=>peer.ws.send(s),close:()=>peer.ws.close()}
+  let poll
+  const deps={
+    $,textAt:(id,value)=>{$(id).textContent=value},location:{hash:''},sfx:false,state:'run',
+    Garage:{modal(){},options:()=>options,label:t=>t},controls:()=>controls,beginRace(){},
+    WebSocket:function(){return wire},setTimeout(){},setInterval(fn){poll=fn},
+    performance:{now:()=>0}
+  }
+  const run=new Function(...Object.keys(deps),source+'\nreturn {Online,get me(){return me},get cars(){return cars}}')
+  const app=run(...Object.values(deps))
+  app.Online.init()
+  $('onlineBtn').onclick()
+  return {
+    app,$,controls,
+    open(code=''){
+      $('code').value=code
+      $(code?'joinRoom':'createRoom').onclick()
+      wire.onopen()
+    },
+    async input(){
+      poll()
+      const processed=once(peer.ws,'pong')
+      peer.ws.ping()
+      await processed
+    },
+    async receive(type){
+      const message=await peer.read(type)
+      const data=JSON.stringify(message)
+      wire.onmessage({data})
+      if(type==='state'){
+        app.Online.advance(0)
+        app.Online.hud()
+      }
+      return data.length
+    }
+  }
+}
+
+test('two game clients join a 22-car race, share compact state and drive different cars',{timeout:8000},async t=>{
+  const {connect,advance}=await setup(t,true)
+  const settings={laps:3,track:'spa',gridSize:22,level:'medium',drivers:[21],compounds:['soft']}
+  const host=gameClient(await connect(),settings)
+  const guest=gameClient(await connect(),{...settings,gridSize:6,compounds:['hard']})
+  host.open()
+  await host.receive('room')
+  guest.open(host.$('invite').textContent)
+  await Promise.all([host.receive('room'),guest.receive('room')])
+  assert.match(guest.$('roomSettings').textContent,/20 AI/)
+  assert.equal(guest.$('seats').textContent,host.$('seats').textContent)
+  host.$('launch').onclick()
+  const [initial]=await Promise.all([host.receive('state'),guest.receive('state')])
+  assert.equal(host.app.me.number,'77')
+  assert.equal(guest.app.me.number,'11')
+  assert.equal(guest.app.me.compound,'hard')
+  assert.equal(host.app.cars.filter(c=>!c.human).length,20)
+  host.controls.throttle=1
+  guest.controls.throttle=1
+  guest.app.Online.order={box:'medium',repair:true}
+  let bytes=0
+  for(let i=0;i<56;i++){
+    if(i===37)guest.controls.turn=-1
+    await Promise.all([host.input(),guest.input()])
+    advance(250)
+    const [a,b]=await Promise.all([host.receive('state'),guest.receive('state')])
+    assert.equal(a,b)
+    bytes+=a
+  }
+  assert.ok(bytes/56<initial/3,'Expected compact frames')
+  assert.equal(host.app.cars[20].order.box,'medium')
+  assert.equal(host.app.cars[20].s,guest.app.me.s)
+  assert.equal(guest.app.cars[21].s,host.app.me.s)
+  assert.notEqual(guest.app.me.s,host.app.me.s)
+  assert.ok(guest.app.me.d.crush.some(depth=>depth>0))
+  assert.deepEqual(host.app.cars[20].d.crush,guest.app.me.d.crush)
+  host.app.Online.stop()
+  guest.app.Online.stop()
 })

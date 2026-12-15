@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="gameRoot">
@@ -15,7 +15,7 @@
     <div id="brand"><i></i><span id="eventName">DFE &nbsp; / &nbsp; Belgian GP</span></div>
     <h1 id="title">POCKET<br><em>FORMULA</em></h1>
     <button id="venue" aria-label="Race setup"><span id="trackName">Spa-Francorchamps</span><span id="editRace">Race setup ›</span></button>
-    <p id="info">1 LAP &nbsp; / &nbsp; 6 CARS &nbsp; / &nbsp; 7.004 KM</p>
+    <p id="info">1 LAP &nbsp; / &nbsp; 22 CARS &nbsp; / &nbsp; 7.004 KM</p>
     <div id="setup">
       <div class="legend">Damage</div>
       <div id="levels" role="group" aria-label="Damage level">
@@ -26,6 +26,7 @@
     <div id="settings">
       <button id="angle" title="Change camera">Camera <strong>Angled</strong></button>
       <button id="quality" title="Change graphics quality">Detail <strong>Auto</strong></button>
+      <button id="tune" hidden>Steering <span>›</span></button>
     </div>
     <label id="follow" for="smoothing">
       Camera smoothing
@@ -42,18 +43,19 @@
   </aside>
 </main>
 <section id="hud" hidden>
-  <div id="timing"><em id="place">P6</em><div><span id="lapText">Lap 1/1</span><br><span id="timer"></span></div></div>
+  <div id="timing"><div><em id="place">P22</em><span id="fieldSize"></span></div><div><span id="lapText">Lap 1/1</span><br><span id="timer"></span></div></div>
   <button id="pitBtn" title="Plan a stop (B)"><i id="rubber"></i><span id="remaining"></span><span id="boxLabel">Pit ›</span></button>
   <div id="netInfo" hidden></div>
   <button id="acknowledge" hidden>End race ↗</button>
   <div id="tools"><button id="sound">SFX ON</button><button id="pause" aria-label="Pause"><i></i></button></div>
   <canvas id="map" width="260" height="300"></canvas>
+  <div id="profile" hidden><canvas id="climb" width="216" height="48" aria-label="Circuit elevation"></canvas><span id="grade"></span></div>
   <div id="gantry" hidden role="img" aria-label="Starting lights"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="warning"></div>
   <div id="status" hidden><canvas id="monitor" width="90" height="144"></canvas><div><small id="carLabel">Car 42</small><div id="fault"></div></div></div>
   <div id="speed"><span id="gear" aria-label="Gear"></span> <span id="speedNum"></span> <small>km/h</small><div id="rpm"></div></div>
   <div id="pads">
-    <div id="left" aria-label="Steer"><b></b></div>
+    <div id="left" class="steering" aria-label="Steer"><i></i><b></b></div>
     <div id="pedals">
       <button id="brake" type="button" aria-pressed="false">Brake</button>
       <button id="accelerate" type="button" aria-pressed="false">Accelerate</button>
@@ -61,6 +63,21 @@
   </div>
 </section>
 <div id="overlay" hidden>
+ <section class="sheet" id="steeringSetup" role="dialog" aria-modal="true" aria-label="Thumb steering" hidden>
+  <div class="legend">DFE &nbsp; / &nbsp; Controls</div>
+  <h2>Thumb steering</h2>
+  <div id="steerModes" class="choices" role="group" aria-label="Steering center">
+    <button data-mode="adaptive">Adaptive</button><button data-mode="fixed">Fixed</button>
+  </div>
+  <p id="steerNote"></p>
+  <label for="sensitivity">Sensitivity <output id="sensValue" for="sensitivity"></output></label>
+  <input type="range" id="sensitivity" min="65" max="150" step="5" value="100">
+  <div id="sensEnds"><span>More travel</span><span>Quicker turns</span></div>
+  <div id="trial"><div id="testStick" class="steering" aria-label="Try steering"><i></i><b></b></div>
+    <div>Test here<output id="sampleTurn">Center</output></div>
+  </div>
+  <div class="sheetActions"><button id="restoreSteer">Reset</button><button class="primary" id="saveSteer">Done</button></div>
+ </section>
  <section class="sheet" id="garage" role="dialog" aria-modal="true" aria-label="Race setup" hidden>
   <div class="legend">DFE &nbsp; / &nbsp; Race setup</div>
   <h2>Circuit</h2>
@@ -71,7 +88,9 @@
   <h2>Laps</h2>
   <div class="choices" id="lengths"><button data-laps="1">1</button><button data-laps="3">3</button><button data-laps="5">5</button><button data-laps="10">10</button></div>
   <p id="raceNote"></p>
-  <label for="driver">Driver <small>2024 Belgian GP grid</small></label>
+  <h2 id="gridTitle">Grid size</h2>
+  <div class="choices" id="gridSizes"><button data-grid="6">6 cars</button><button data-grid="12">12 cars</button><button data-grid="22">22 cars</button></div>
+  <label for="driver">Driver <small>2026 starting roster</small></label>
   <select id="driver"></select>
   <h2>Starting tires</h2>
   <div id="tires" class="choices"></div><p id="tireNote"></p>
@@ -107,19 +126,19 @@
  </section>
 </div>
 </div>
-<script src="track.js?v=3"></script>
-<script src="roster.js?v=3"></script>
-<script src="damage.js?v=3"></script>
-<script src="skid.js?v=3"></script>
-<script src="strategy.js?v=3"></script>
-<script src="pit.js?v=3"></script>
-<script src="race.js?v=3"></script>
-<script src="terrain.js?v=3"></script>
-<script src="cars.js?v=3"></script>
-<script src="view.js?v=3"></script>
-<script src="audio.js?v=3"></script>
-<script src="viewport.js?v=3"></script>
-<script src="garage.js?v=3"></script>
-<script src="online.js?v=3"></script>
-<script src="game.js?v=3"></script>
+<script src="track.js?v=4"></script>
+<script src="roster.js?v=4"></script>
+<script src="damage.js?v=4"></script>
+<script src="skid.js?v=4"></script>
+<script src="strategy.js?v=4"></script>
+<script src="pit.js?v=4"></script>
+<script src="race.js?v=4"></script>
+<script src="terrain.js?v=4"></script>
+<script src="cars.js?v=4"></script>
+<script src="view.js?v=4"></script>
+<script src="audio.js?v=4"></script>
+<script src="viewport.js?v=4"></script>
+<script src="garage.js?v=4"></script>
+<script src="online.js?v=4"></script>
+<script src="game.js?v=4"></script>
 </body></html>

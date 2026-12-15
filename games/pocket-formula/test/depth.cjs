@@ -8,16 +8,18 @@ const code=readFileSync(join(__dirname,'../public/cars.js'),'utf8')
 
 function render(){
   const panels=[],colors=[],numbers=[],arcs=[],rotations=[],alpha=[]
+  const points=[],matrices=[]
   let depth=0
   const noop=()=>{}
   const g={
     save(){depth++},restore(){assert.ok(depth>0);depth--},
-    transform(...m){assert.ok(m.every(Number.isFinite));this.last=m},
+    transform(...m){assert.ok(m.every(Number.isFinite));this.last=m;matrices.push(m)},
     drawImage(image,...args){panels.push({m:this.last,args})},
     set fillStyle(color){colors.push(color)},set strokeStyle(color){colors.push(color)},
     fillText(n){numbers.push(n)},
     arc(x,y,r){arcs.push(r)},
-    beginPath:noop,moveTo:noop,lineTo:noop,closePath:noop,fill:noop,stroke:noop,
+    beginPath:noop,moveTo:(x,y)=>points.push([x,y]),lineTo:(x,y)=>points.push([x,y]),
+    closePath:noop,fill:noop,stroke:noop,clearRect:noop,
     fillRect:noop,translate:noop,rotate(a){rotations.push(a)},scale:noop,setTransform:noop,
     get globalAlpha(){return 1},set globalAlpha(a){alpha.push(a)}
   }
@@ -28,7 +30,7 @@ function render(){
   const cam={cr:.5,sr:Math.sqrt(.75),f:1000,x:200,y:500,rot:.4}
   const center={x:200,y:500,z:1,k:42}
   function draw(rotation=0,flat=false){
-    panels.length=colors.length=arcs.length=rotations.length=0
+    points.length=matrices.length=panels.length=colors.length=arcs.length=rotations.length=0
     art.draw(g,car,0,flat?undefined:{cam,center,rotation})
     assert.equal(depth,0)
   }
@@ -38,7 +40,7 @@ function render(){
     assert.equal(depth,0)
     assert.ok(alpha.every(a=>a>=0&&a<=1))
   }
-  return {car,draw,cam,center,panels,colors,numbers,arcs,effects,rotations,alpha}
+  return {car,draw,cam,center,panels,colors,numbers,arcs,effects,rotations,alpha,points,matrices}
 }
 
 test('raised rear wing follows vertical perspective at two different headings',()=>{
@@ -140,4 +142,58 @@ test('white steam thickens with heat, fire settles to smoke and scorched bodywor
   assert.ok(!colors.includes('#ff4713')&&colors.includes('#302c30'))
   draw()
   assert.ok(colors.includes('#1b191a'))
+})
+
+test('front crush shortens the nose and folds it away from the strike while the driver stays put',()=>{
+  const {car,draw,points,panels,colors}=render()
+  car.d.front=1
+  const tip=()=>points.reduce((a,b)=>a[1]<b[1]?a:b)
+  for(const flat of [false,true]){
+    car.d.crush=[0,0,0,0,0,0]
+    draw(0,flat)
+    const original=tip(),seat=panels[1].m
+    for(const side of [-1,1]){
+      car.d.crush=[side<0?.94:.28,side>0?.94:.28,0,0,0,0]
+      draw(0,flat)
+      assert.ok(tip()[1]>original[1]+.8)
+      assert.ok(tip()[0]*side<-.2)
+      assert.ok(colors.includes('#c4985f'))
+      assert.deepEqual(panels[1].m,seat)
+    }
+  }
+})
+
+test('independent crushed pods expose fins and bent tail displaces the rain light',()=>{
+  const {car,draw,matrices,colors}=render()
+  car.d.crush=[0,0,.85,0,0,0]
+  draw()
+  assert.ok(colors.includes('#bc784d'))
+  assert.ok(!colors.includes('#d07b3b'))
+  car.d.crush[5]=.94
+  draw()
+  assert.ok(colors.includes('#bc784d')&&colors.includes('#d07b3b'))
+  assert.ok(matrices.some(m=>m[4]<-.4&&m[5]<-.65))
+  assert.ok(colors.includes('#251a21'))
+})
+
+test('distant poses reuse one draw until the strike, wheel loss or steering changes',()=>{
+  const {car,draw,center,panels}=render()
+  center.k=11
+  center.z=1.45
+  car.d.crush=[0,0,0,0,0,0]
+  draw()
+  assert.ok(panels.length>1)
+  draw()
+  assert.equal(panels.length,1)
+  car.d.crush[0]=.65
+  draw()
+  assert.ok(panels.length>1)
+  car.d.tires[0]=1
+  draw()
+  assert.ok(panels.length>1)
+  car.steer=.8
+  draw()
+  assert.ok(panels.length>1)
+  draw()
+  assert.equal(panels.length,1)
 })

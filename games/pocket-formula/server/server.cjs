@@ -11,6 +11,7 @@ const COMPOUNDS = ['soft','medium','hard']
 const LEVELS = ['basic','medium','hardcore']
 const LAPS = [1,3,5,10]
 const TRACKS = ['spa','laguna']
+const GRIDS = [6,12,22]
 const HOST = 'https://dfe-pocket-formula.onrender.com'
 const allowed = origin => origin === HOST ||
   /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(origin)
@@ -44,6 +45,37 @@ function control(message) {
   return { turn, throttle, box, repair, disconnected:false }
 }
 
+// WebSockets are ordered and reliable. Send one full grid, then the nine
+// rapidly moving values per car and any other fields which actually changed.
+// Damage and its nested arrays retain their full authoritative precision.
+function equalValue(a,b) {
+  if(a===b)return true
+  if(!a||!b||typeof a!=='object'||typeof b!=='object')return false
+  if(Array.isArray(a)){
+    if(a.length!==b.length)return false
+    for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false
+  }else{
+    for(const key in a)if(!equalValue(a[key],b[key]))return false
+    for(const key in b)if(!(key in a))return false
+  }
+  return true
+}
+const MOTION=new Set(['id','s','t','v','u','yaw','steer','pedal','impact','place'])
+function changes(state,previous) {
+  const rows=state.cars.map((c,i)=>{
+    const old=previous.cars[i]
+    const row=[c.s,c.t,c.v,c.u,c.yaw,c.steer,c.pedal,c.impact,c.place]
+    let updates
+    for(const key in c)if(!MOTION.has(key)&&!equalValue(c[key],old[key])){
+      if(!updates)updates={}
+      updates[key]=c[key]
+    }
+    if(updates)row.push(updates)
+    return row
+  })
+  return {clock:state.clock,count:state.count,rows}
+}
+
 // Each process owns its rooms. Run one instance; a cold start opens a new
 // set of rooms. A guest can replace a lobby seat, never a car in a live race.
 function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), manual=false }={}) {
@@ -53,7 +85,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     res.setHeader('Content-Type','application/json')
     if(allowed(req.headers.origin))res.setHeader('Access-Control-Allow-Origin',req.headers.origin)
     if((req.method==='GET'||req.method==='HEAD')&&['/','/health'].includes(req.url)){
-      res.end('{"ok":true,"service":"pocket-formula","protocol":1}')
+      res.end('{"ok":true,"service":"pocket-formula","protocol":2}')
     }else{
       res.writeHead(404)
       res.end('{"error":"Not found"}')
@@ -106,13 +138,24 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     else {r.options.compounds[1]=null;r.options.drivers[1]=null;lobby(r)}
   }
   function broadcast(r,ended=false) {
-    const packet=JSON.stringify({type:'state',frame:r.frame,ack:r.peers.map(p=>p?.seq??-1),
-      state:r.race.snapshot(),ended})
+    const state=r.race.snapshot()
+    const header={type:'state',frame:r.frame,ack:r.peers.map(p=>p?.seq??-1),ended}
+    let delta,full
     for(const peer of r.peers)if(peer){
-      // Skip obsolete snapshots on a slow link, never queue a growing backlog.
-      if(peer.ws.bufferedAmount>524288)peer.ws.terminate()
-      else if(ended||peer.ws.bufferedAmount<65536)send(peer,packet)
+      // Never build a backlog. Resume a slow link with a fresh full snapshot
+      // so it cannot miss a lost wheel, a pit order or the finish flag.
+      if(peer.ws.bufferedAmount>524288){peer.ws.terminate();continue}
+      if(!ended&&peer.ws.bufferedAmount>=32768){peer.resync=true;continue}
+      if(peer.compact&&r.previous&&!peer.resync&&!ended){
+        delta??=JSON.stringify({...header,state:changes(state,r.previous)})
+        send(peer,delta)
+      }else{
+        full??=JSON.stringify({...header,state})
+        send(peer,full)
+      }
+      peer.resync=false
     }
+    r.previous=state
     if(ended)finish(r)
   }
   function handle(peer,m,ms) {
@@ -120,15 +163,17 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     let r=peer.room
     if(m.type==='create'||m.type==='join'){
       if(r)return problem(peer,'Already in a room.')
+      // The previous client has six fixed car slots and different driver IDs.
+      if(m.wire!==2)return problem(peer,'Reload Pocket Formula to join the new grid.')
       const {compound='medium',driver=null}=m
       if(!COMPOUNDS.includes(compound))return problem(peer,'Unknown tire compound.')
-      if(driver!==null&&(!Number.isInteger(driver)||driver<0||driver>19))return problem(peer,'Unknown driver.')
+      if(driver!==null&&(!Number.isInteger(driver)||driver<0||driver>21))return problem(peer,'Unknown driver.')
       if(m.type==='create'){
         if(rooms.size>=16)return problem(peer,'All rooms are busy. Please try again soon.')
-        const {laps=1,level='medium',track='spa'}=m
-        if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track))return problem(peer,'Invalid race settings.')
+        const {laps=1,level='medium',track='spa',gridSize=22}=m
+        if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track)||!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
         r={code:inviteCode(rooms),peers:[peer,null],created:ms,frame:0,
-          options:{laps,level,track,compounds:[compound,null],drivers:[driver,null]}}
+          options:{laps,level,track,gridSize,compounds:[compound,null],drivers:[driver,null]}}
         rooms.set(r.code,r)
         peer.slot=0
       }else{
@@ -140,12 +185,17 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         r.options.drivers[1]=driver
         peer.slot=1
       }
+      peer.compact=m.compact===true
       peer.room=r
       return lobby(r)
     }
     if(!r)return problem(peer,'Create or join a room first.')
     if(m.type==='start'){
       if(peer.slot!==0||!r.peers[1]||r.race)return problem(peer,'The host can start once both players join.')
+      // A full 22-car grid costs more CPU than a six-car sprint.
+      let seats=r.options.gridSize
+      for(const other of rooms.values())if(other.race)seats+=other.options.gridSize
+      if(seats>88)return send(peer,{type:'error',retry:true,message:'The race server is busy. Please try again shortly.'})
       try{
         r.race=factory(r.options)
         r.started=r.last=now()

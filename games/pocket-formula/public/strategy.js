@@ -80,6 +80,7 @@ const Strategy = (() => {
   const adjustable = bend => bend > 0 && bend < .45
   function persistent(c) {
     const d = c.d, issues = []
+    if (d.crush?.some(v => v > 0)) issues.push('Chassis')
     if (d.suspension.some(bend => bend >= .45)) issues.push('Suspension')
     if (d.floor > 0) issues.push('Floor')
     if (d.leak > 0) issues.push('Cooling')
@@ -125,7 +126,7 @@ const Strategy = (() => {
     const wing = max(d.front, d.rear)
     const repair = wing >= .18 || d.body >= .44 || d.suspension.some(b => adjustable(b) && b >= .12)
     const urgent = wing >= .48 || d.body >= .83 || max(...d.tires) >= .69
-    const reserve = [.10,.04,.07,.12,.06,.08][c.id] ?? .08
+    const reserve = [.10,.04,.07,.12,.06,.08][c.id%6] ?? .08
     const next = compounds[c.compound].rate * (2*lap - c.s % lap)/referenceDistance *
       (1 + 1.2*max(...d.suspension))
     if (!urgent && life(c) >= next + reserve) return null

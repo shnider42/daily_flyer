@@ -7,12 +7,22 @@ const {runInNewContext}=require('node:vm')
 
 const nodes=new Map()
 let rows=[],pivot,matrix
+let slots=[],garages=[]
 const noop=()=>{}
 function node(id){
   if(nodes.has(id))return nodes.get(id)
   const el={style:{},hidden:false,classList:{toggle:noop}}
+  const stack=[]
+  let origin
   const ctx=new Proxy({
     canvas:el,
+    save(){stack.push(origin)},
+    restore(){origin=stack.pop()},
+    translate(x,y){origin={x,y}},
+    fillRect(x,y,w,h){if(id==='track'&&this.fillStyle==='#eee'&&h===4)slots.push(origin)},
+    fillText(label){
+      if(id==='track'&&Number(label)<=12)garages.push({label,origin:stack.at(-1)})
+    },
     setTransform(...args){if(id==='scene'){pivot=args.slice(-2);matrix=args}},
     drawImage(...args){if(id==='scene')rows.push(args)}
   },{get:(target,key)=>target[key]??noop})
@@ -24,10 +34,12 @@ const ui={document:{getElementById:node,createElement:()=>node('buffer')},
   Path2D:class {lineTo(){} closePath(){}},devicePixelRatio:1,innerWidth:926,innerHeight:428,
   me:{s:195,t:0,v:0,yaw:0,d:{out:''}},state:'run',angled:true,quality:'Low',cars:[],particles:[],
   time:()=>'',position:()=>1,Damage:{status:()=>''},count:-1,clock:0,smoothing:35,colors:['red','blue','cyan','white','yellow','lime'],Garage:{hud:noop}}
-const code=['track','pit','terrain','skid','view'].map(name=>
+const code=['track','roster','pit','terrain','skid','view'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')
 ).join('\n')
-const view=runInNewContext(code+'\n;({camera,project,ground,point,sizeScreen,drawWorld,drawHud})',ui)
+const view=runInNewContext(code+'\n;({camera,project,ground,point,sizeScreen,drawWorld,drawHud,setTrack,length:()=>L,Roster,Pit})',ui)
+ui.startGrid=view.Roster.grid([],6)
+ui.colors=ui.startGrid.map(car=>car.color)
 const near=(actual,wanted)=>assert.ok(Math.abs(actual-wanted)<1e-7,actual+' vs '+wanted)
 function ahead(cam){return cam.y/(cam.k*(cam.cr-cam.y*cam.sr/cam.f))}
 test('chase view follows driver heading through a bend without turning early',()=>{
@@ -126,10 +138,45 @@ test('both projections cover the viewport at speed with no clipped buffer sample
       assert.equal(sum,node('scene').height)
     }
     ui.angled=true;ui.quality='High';view.sizeScreen()
+    rows=[]
+    view.drawWorld(0)
+    assert.ok(node('track').hidden)
+    assert.equal(rows.reduce((n,row)=>n+row[8],0),node('scene').height)
+    ui.angled=false
     view.drawWorld(0)
     assert.ok(!node('track').hidden)
     assert.match(node('track').style.transform,/perspective\(.*rotateX\(/)
   }
+})
+test('graded terrain stays aligned through crests, full lock and the lap seam',()=>{
+  for(const track of ['laguna','spa']){
+    view.setTrack(track)
+    ui.angled=true;ui.quality='Auto';ui.smoothing=0
+    for(const [w,h] of [[428,926],[926,428],[2560,1440]]){
+      ui.innerWidth=w;ui.innerHeight=h;view.sizeScreen()
+      for(const s of [-10,0,210,920,1060,2010,2085,2170,2257,2480,view.length()-.5]){
+        for(const yaw of [0,Math.PI/3,Math.PI]){
+          ui.me={s,v:81,t:-3,yaw,d:{out:''}}
+          const cam=view.camera(),curve=cam.hill
+          const top=-cam.y/(cam.cr-cam.y*cam.sr/cam.f)
+          const bottom=(h-cam.y)/(cam.cr+(h-cam.y)*cam.sr/cam.f)
+          const zero=curve.projectRow(0)
+          near(zero,0)
+          let last=top-1
+          for(let j=0;j<=180;j++){
+            const y=top+(bottom-top)*j/180,projected=curve.projectRow(y)
+            assert.ok(projected>last)
+            near(curve.inverse(projected),y)
+            last=projected
+          }
+          if(yaw===0&&track==='laguna'&&s===2257)assert.ok(curve.projectRow(-5)>-4)
+          if(yaw===0&&track==='spa'&&s===1060)assert.ok(curve.projectRow(-5)<-6)
+        }
+      }
+    }
+  }
+  view.setTrack('spa')
+  ui.smoothing=35
 })
 test('wrong-way cue tracks real heading and yields to retirement',()=>{
   ui.me.yaw=Math.PI
@@ -138,4 +185,33 @@ test('wrong-way cue tracks real heading and yields to retirement',()=>{
   view.drawHud();assert.equal(node('warning').textContent,'Retired')
   ui.me.d.out='';ui.me.yaw=0
   view.drawHud();assert.notEqual(node('warning').textContent,'Wrong way')
+})
+test('each field paints its grid and shared service bays in the same place on every lap',()=>{
+  ui.quality='High'
+  for(const track of ['spa','laguna'])for(const size of [6,12,22]){
+    view.setTrack(track)
+    ui.startGrid=view.Roster.grid([],size)
+    ui.colors=ui.startGrid.map(car=>car.color)
+    const {bays}=view.Pit.layout(ui.startGrid)
+    const checkPoint=(drawn,p)=>{near(drawn.x,p.x);near(drawn.y,p.y)}
+    for(const lap of [0,3]){
+      slots=[];garages=[]
+      const s=lap*view.length()
+      ui.me.s=s-7-8*(size-1)
+      view.drawWorld(0)
+      assert.equal(slots.length,size)
+      slots.forEach((p,id)=>checkPoint(p,view.point(s-7-8*id,id%2?3:-3)))
+      assert.equal(garages.length,bays.length)
+      garages.forEach(({label,origin},i)=>{
+        assert.equal(Number(label),i+1)
+        checkPoint(origin,view.point(s+bays[i].stop,view.Pit.stall))
+      })
+      // Returning to the same canonical tile reuses the previous lap.
+      ui.me.s+=view.length()
+      view.drawWorld(0)
+      assert.equal(slots.length,size)
+      ui.me.s=s+400
+      view.drawWorld(0)
+    }
+  }
 })

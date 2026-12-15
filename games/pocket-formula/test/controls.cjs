@@ -224,7 +224,7 @@ test('steering travel and horizontal pedal hit areas survive a 2× Safari zoom a
   assert.equal(game.steer,0)
   point('left','pointermove',1,110+(79+48)/2,60)
   assert.equal(game.steer,1)
-  point('left','pointermove',1,110+(79-26)/2,60)
+  point('left','pointermove',1,110+(79-20.25)/2,60)
   assert.equal(game.steer,-.5)
   point('accelerate','pointerdown',2,110+245/2,60)
   point('accelerate','pointermove',2,110+79/2,60)
@@ -251,4 +251,60 @@ test('uninterrupted long holds survive until focus, rotation or page lifecycle c
     assert.equal(game.steer,0)
     assert.equal(captured.size,0)
   }
+})
+
+test('adaptive neutral follows the first touch, stays put while held, and resets on release',()=>{
+  const {game,point}=mobile()
+  point('left','pointerdown',1,99)
+  assert.equal(game.steer,0)
+  point('left','pointermove',1,100,-86)
+  assert.equal(game.steer,0)
+  point('left','pointermove',1,104,-86)
+  assert.ok(game.steer>.08&&game.steer<.11)
+  point('left','pointermove',1,138,90)
+  assert.equal(game.steer,1)
+  point('left','pointermove',1,99,100)
+  assert.equal(game.steer,0)
+  point('left','pointermove',1,60,100)
+  assert.equal(game.steer,-1)
+  point('left','pointerup',1,60)
+  point('left','pointerdown',2,60)
+  assert.equal(game.steer,0)
+})
+
+test('thumb calibration saves travel, allows fixed center and does not steer the race',()=>{
+  const prefs=new Map([['pf.steerMode','fixed']])
+  const {game,point,$,env}=mobile(prefs)
+  point('left','pointerdown',1,99)
+  const normal=game.steer
+  assert.ok(normal>.45&&normal<.55)
+  point('left','pointerup',1)
+  env.Garage.sheet='steeringSetup'
+  $('sensitivity').oninput({target:{value:150}})
+  point('testStick','pointerdown',2,99)
+  assert.equal(game.steer,0)
+  assert.equal($('sampleTurn').textContent,'Right 76%')
+  point('testStick','pointerup',2)
+  assert.equal($('sampleTurn').textContent,'Center')
+  const copy=mobile(prefs)
+  copy.point('left','pointerdown',1,99)
+  assert.ok(copy.game.steer>normal*1.45)
+  copy.$('restoreSteer').onclick()
+  assert.equal(copy.game.steer,0)
+  assert.equal(prefs.get('pf.steerSensitivity'),'100')
+  assert.equal(prefs.get('pf.steerMode'),'adaptive')
+})
+
+test('sensitivity does not move the center, and steering avoids layout reads during a drag',()=>{
+  const {game,point,$}=mobile(new Map([['pf.steerSensitivity','65']]))
+  const box=$('left').getBoundingClientRect
+  let reads=0
+  $('left').getBoundingClientRect=()=>{reads++;return box()}
+  point('left','pointerdown',1,90)
+  assert.equal(game.steer,0)
+  for(let x=90;x<=129;x++)point('left','pointermove',1,x)
+  assert.ok(game.steer>.6&&game.steer<.68)
+  assert.equal(reads,1)
+  point('left','pointermove',1,155)
+  assert.equal(game.steer,1)
 })

@@ -40,7 +40,33 @@ for(const b of document.querySelectorAll('[data-level]'))b.onclick=()=>{
 $('angle').onclick=()=>{angled=!angled;store('camera',angled?'angled':'flat');settings()}
 $('quality').onclick=()=>{quality=qualities[(qualities.indexOf(quality)+1)%3];store('quality',quality);sizeScreen();settings()}
 $('sound').onclick=()=>{sfx=!sfx;if(sfx)RaceAudio.unlock();else RaceAudio.silence();store('sound',sfx?'on':'off');settings()}
-const stick=$('left'),pedals=[$('accelerate'),$('brake')]
+const stick=$('left'),demo=$('testStick'),pedals=[$('accelerate'),$('brake')]
+let sensitivity=Number(pref('steerSensitivity','100')),adaptive=pref('steerMode','adaptive')!=='fixed'
+if(!Number.isFinite(sensitivity)||sensitivity<65||sensitivity>150)sensitivity=100
+$('tune').hidden=!touch
+function showTuning(){
+  $('sensitivity').value=String(sensitivity)
+  $('sensValue').textContent=sensitivity+'%'
+  for(const el of document.querySelectorAll('[data-mode]')){
+    el.setAttribute('aria-pressed',String((el.dataset.mode==='adaptive')===adaptive))
+  }
+  $('steerNote').textContent=adaptive?
+    'Rest your thumb near the middle, then slide left or right. Tap an arrow for a sharp turn.':
+    'The middle of the pad is always straight ahead. Press either side to turn.'
+  $('help').textContent=touch?(adaptive?'Slide to steer  •  Tap an arrow for full lock':'Left thumb steers  •  Hold Accelerate or Brake'):$('help').textContent
+}
+function saveTuning(){
+  clearInput()
+  store('steerSensitivity',String(sensitivity))
+  store('steerMode',adaptive?'adaptive':'fixed')
+  showTuning()
+}
+$('tune').onclick=()=>Garage.modal('steeringSetup')
+$('sensitivity').oninput=e=>{sensitivity=Number(e.target.value);saveTuning()}
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{adaptive=b.dataset.mode==='adaptive';saveTuning()}
+$('restoreSteer').onclick=()=>{adaptive=true;sensitivity=100;saveTuning()}
+$('saveSteer').onclick=()=>Garage.modal()
+showTuning()
 const contactsById=new Map()
 function updatePedals(){
   let accelerate=false,brake=false
@@ -52,15 +78,18 @@ function updatePedals(){
   pedals[0].setAttribute('aria-pressed',String(accelerate))
   pedals[1].setAttribute('aria-pressed',String(brake))
 }
-function centerStick(){
-  steer=0
-  stick.querySelector('b').style.transform=''
+function setSteering(el,value,offset=0){
+  if(el===stick)steer=value
+  else $('sampleTurn').textContent=value?(value<0?'Left ':'Right ')+Math.round(100*abs(value))+'%':'Center'
+  el.querySelector('b').style.transform=offset?'translateX('+offset+'px)':''
+  el.querySelector('i').style.transform='scaleX('+value+')'
+  el.classList.toggle('held',!!offset||!!value)
 }
 function releaseControl(id){
   const press=contactsById.get(id)
   if(!press)return
   contactsById.delete(id)
-  if(press.source===stick)centerStick()
+  if(press.steering)setSteering(press.source,0)
   else updatePedals()
   try{
     if(press.source.hasPointerCapture?.(id))press.source.releasePointerCapture(id)
@@ -70,20 +99,34 @@ function clearInput(){
   keys={}
   for(const id of contactsById.keys())releaseControl(id)
 }
-function moveStick(e){
-  const r=stick.getBoundingClientRect()
-  if(!r.width)return
-  // getBoundingClientRect includes the inverse scale applied for Safari zoom.
-  const raw=(e.clientX-r.left-r.width/2)*stick.offsetWidth/r.width
-  const travel=clamp((stick.offsetWidth-56)/2,10,48)
-  steer=Math.sign(raw)*clamp((abs(raw)-4)/(travel-4),0,1)
-  stick.querySelector('b').style.transform='translateX('+steer*travel+'px)'
+function moveStick(e,press){
+  const el=press.source
+  // Measure once per contact, in unzoomed CSS pixels. Only X matters, so
+  // drifting up the screen with a thumb never drops or amplifies a turn.
+  if(press.origin===undefined){
+    const r=el.getBoundingClientRect(),width=el.offsetWidth
+    if(!r.width)return
+    press.scale=width/r.width
+    press.mid=r.left+r.width/2
+    press.limit=max(20,(width-54)/2)
+    press.travel=min(39,press.limit)*100/sensitivity
+    const x=(e.clientX-press.mid)*press.scale
+    // A middle landing sets neutral under the thumb. Blend continuously
+    // out to the arrow so edge taps still request lock without a swipe.
+    const inner=width*.15,outer=width*.315
+    const intent=clamp((abs(x)-inner)/(outer-inner),0,1)
+    press.origin=adaptive?x*(1-intent):0
+  }
+  const x=(e.clientX-press.mid)*press.scale
+  const raw=x-press.origin
+  const value=Math.sign(raw)*clamp((abs(raw)-1.5)/(press.travel-1.5),0,1)
+  setSteering(el,value,clamp(x,-press.limit,press.limit))
 }
 function moveControl(e){
   const press=contactsById.get(e.pointerId)
   if(!press)return
   if(e.pointerType==='mouse'&&e.buttons===0)return releaseControl(e.pointerId)
-  if(press.source===stick)return moveStick(e)
+  if(press.steering)return moveStick(e,press)
   // A captured pointer keeps its original event target as the thumb slides.
   // Cross the gap without dropping power; enter the other button to switch.
   const a=pedals[0].getBoundingClientRect(),b=pedals[1].getBoundingClientRect()
@@ -95,19 +138,21 @@ function moveControl(e){
   else if(x<=b.right)next=pedals[1]
   if(press.pedal!==next){press.pedal=next;updatePedals()}
 }
-for(const el of [stick,...pedals]){
+for(const el of [stick,demo,...pedals]){
   el.oncontextmenu=e=>e.preventDefault()
   el.onpointerdown=e=>{
-    if(state!=='run'||Garage.sheet||me.d?.out||(e.pointerType==='mouse'&&e.button!==0))return
+    if(e.pointerType==='mouse'&&e.button!==0)return
+    if(el===demo?Garage.sheet!=='steeringSetup':state!=='run'||Garage.sheet||me.d?.out)return
     e.preventDefault()
     // A fresh press must always be able to replace a missing release.
     for(const [id,press] of contactsById){
       if(id===e.pointerId||press.source===el||
         (e.pointerType==='touch'&&e.isPrimary&&press.touch))releaseControl(id)
     }
-    contactsById.set(e.pointerId,{source:el,pedal:el===stick?null:el,touch:e.pointerType==='touch'})
+    const press={source:el,steering:el===stick||el===demo,pedal:pedals.includes(el)?el:null,touch:e.pointerType==='touch'}
+    contactsById.set(e.pointerId,press)
     try{el.setPointerCapture(e.pointerId)}catch{} // Window listeners also route uncaptured events.
-    if(el===stick)moveStick(e)
+    if(press.steering)moveStick(e,press)
     else updatePedals()
   }
   el.onlostpointercapture=e=>{
@@ -159,7 +204,7 @@ function showMenu(next){
   $('title').innerHTML=grid?'POCKET<br><em>FORMULA</em>':paused?(online?'OPTIONS':'PAUSED'):state==='retired'?'RETIRED':'FINISH <em>P'+position()+'</em>'
   if(!grid){
     const elapsed=time(me.finishTime||clock)
-    $('info').textContent=paused&&online?'ONLINE  /  RACE CONTINUES':elapsed+'  /  '+(paused?'P'+position()+' OF 6':state==='retired'?max(0,Math.round(me.s))+' M  /  DNF':raceLaps+(raceLaps===1?' LAP':' LAPS'))
+    $('info').textContent=paused&&online?'ONLINE  /  RACE CONTINUES':elapsed+'  /  '+(paused?'P'+position()+' OF '+cars.length:state==='retired'?max(0,Math.round(me.s))+' M  /  DNF':raceLaps+(raceLaps===1?' LAP':' LAPS'))
     carReport();menuArtDirty=true
   }
   $('start').innerHTML=(grid?'Start race':paused?'Resume':online?'Setup':'Race again')+' <span>➜</span>'

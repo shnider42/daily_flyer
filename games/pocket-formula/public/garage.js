@@ -1,11 +1,11 @@
 'use strict'
 const Garage=(()=>{
-  let track,laps,tire,driver,change,openSheet='',lastPit=null
+  let track,laps,gridSize,tire,driver,change,openSheet='',lastPit=null
   const label=name=>name==='laguna'?'Laguna Seca':'Spa-Francorchamps'
-  function options(){return {laps,track,level,compounds:[tire],drivers:[driver]}}
+  function options(){return {laps,track,level,gridSize,compounds:[tire],drivers:[driver]}}
   function modal(id=''){
     openSheet=id
-    for(const name of ['garage','lobby','pitPlan'])$(name).hidden=id!==name
+    for(const name of ['garage','lobby','pitPlan','steeringSetup'])$(name).hidden=id!==name
     $('overlay').hidden=!id
     menu.inert=!!id
     if(id)$(id).scrollTop=0
@@ -21,21 +21,22 @@ const Garage=(()=>{
     $('eventName').textContent=circuit==='laguna'?'DFE  /  California':'DFE  /  Belgian GP'
     if(grid){
       const entry=Roster.entries[driver]||Roster.home
-      $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+tire.toUpperCase()+' / #'+entry.number+' '+entry.team.toUpperCase()
+      $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+gridSize+' CARS / '+tire.toUpperCase()+' / #'+entry.number+' '+entry.team.toUpperCase()
     }
   }
   function buttons(id,current,attr){
     for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset[attr]===String(current)))
   }
   function sync(){
-    buttons('trackChoice',track,'track');buttons('lengths',laps,'laps');buttons('tires',tire,'rubber')
+    buttons('trackChoice',track,'track');buttons('lengths',laps,'laps');buttons('gridSizes',gridSize,'grid');buttons('tires',tire,'rubber')
     $('driver').value=driver===null?'':String(driver)
     $('driver').style.borderLeft='5px solid '+(Roster.entries[driver]||Roster.home).color
     $('tireNote').textContent=Strategy.compounds[tire].description+' depending on driving style.'
     $('raceNote').textContent=(laps*L/1000).toFixed(3)+' km  ·  '+(laps===1?'Sprint, no pit stops':'Pit calls available before the last lap')
   }
   function update(){
-    store('track',track);store('laps',String(laps));store('compound',tire);store('driver',driver===null?'dfe':String(driver))
+    store('track',track);store('laps',String(laps));store('compound',tire);store('grid',String(gridSize))
+    store('driverNumber',Roster.entries[driver]?.number||'dfe')
     reset(level,Math.random,options())
     sync();refresh();dirty=true
   }
@@ -71,12 +72,14 @@ const Garage=(()=>{
     track=pref('track','spa')==='laguna'?'laguna':'spa'
     laps=Number(pref('laps','1'));if(![1,3,5,10].includes(laps))laps=1
     tire=pref('compound','medium');if(!Object.hasOwn(Strategy.compounds,tire))tire='medium'
-    driver=Number(pref('driver','dfe'));if(!Roster.valid(driver))driver=null
+    gridSize=Roster.size(Number(pref('grid','22')))
+    driver=Roster.saved(pref('driverNumber',''),pref('driver','dfe'))
     $('driver').add(new Option('DFE  ·  #42',''))
     Roster.entries.forEach((c,i)=>$('driver').add(new Option(c.team+'  ·  #'+c.number+' '+c.name,i)))
     $('driver').onchange=e=>{driver=e.target.value===''?null:Number(e.target.value);update()}
     for(const b of document.querySelectorAll('[data-track]'))b.onclick=()=>{track=b.dataset.track;update()}
     for(const b of document.querySelectorAll('[data-laps]'))b.onclick=()=>{laps=Number(b.dataset.laps);update()}
+    for(const b of document.querySelectorAll('[data-grid]'))b.onclick=()=>{gridSize=Roster.size(Number(b.dataset.grid));update()}
     for(const [name,spec] of Object.entries(Strategy.compounds)){
       for(const id of ['tires','changes']){
         const b=document.createElement('button')

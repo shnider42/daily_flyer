@@ -74,3 +74,64 @@ test('minimaps leave room for the largest marker on both circuits',()=>{
     }
   }
 })
+
+test('elevation and its derivatives are smooth and periodic across the timing line',()=>{
+  for(const name of ['spa','laguna']){
+    setTrack(name)
+    const {road,L}=track.state
+    let low=Infinity,high=-Infinity,netRise=0
+    for(const [i,p] of road.entries()){
+      low=Math.min(low,p.height)
+      high=Math.max(high,p.height)
+      netRise+=p.grade
+      const a=at(i-1),b=at(i+1)
+      assert.ok(Math.abs(p.grade-(b.height-a.height)/2)<1e-9)
+      assert.ok(Math.abs(p.vertical-(b.grade-a.grade)/2)<.00008)
+      assert.ok(Math.abs(b.vertical-p.vertical)<.00025)
+      assert.ok(Math.abs(p.grade)<=.181&&Math.abs(p.vertical)<.0035)
+      assert.ok(p.safe>0&&p.safe<=p.limit)
+    }
+    assert.equal(low,0)
+    assert.ok(Math.abs(high-(name==='spa'?97:55))<.05)
+    assert.ok(Math.abs(netRise)<1e-8)
+    for(const s of [-L,-1,0,910,2170,L-1,3*L+10]){
+      const expected=at(s).height*.75+at(s+1).height*.25
+      assert.ok(Math.abs(point(s+.25,-5).height-expected)<1e-9)
+      assert.equal(point(s+.25,-5).height,point(s+L+.25,5).height)
+    }
+  }
+})
+
+test('Spa passes the survey markers and climbs out of Eau Rouge at up to 17%',()=>{
+  setTrack('spa')
+  for(const [s,alt] of [[0,418],[220,424],[890,391],[1130,415],[1490,446],
+    [2470,470],[3110,438],[3600,402],[5100,373],[6540,408]]){
+    assert.ok(Math.abs(at(s).height+373-alt)<.1)
+  }
+  assert.ok(at(690).grade<-.05&&at(900).vertical>.001)
+  assert.ok(Math.abs(at(1260).height-at(920).height-40)<.1)
+  assert.ok(Math.abs(at(1060).grade-.17)<.003&&at(1170).vertical<-.0005)
+})
+
+test('Laguna crests after the T6 dip, then drops 59 ft through the Corkscrew and 109 ft to T9',()=>{
+  setTrack('laguna')
+  assert.ok(at(1570).height>at(1645).height&&at(1760).grade>.09)
+  assert.ok(at(2080).height>54.9&&at(2080).vertical<0)
+  assert.ok(Math.abs(at(2170).grade+.12)<.001&&Math.abs(at(2257).grade+.18)<.001)
+  const start=at(2147).height
+  assert.ok(Math.abs(start-at(2147+137).height-59*.3048)<.1)
+  assert.ok(Math.abs(start-at(2420).height-109*.3048)<.1)
+})
+
+test('the braking target allows more speed into a climb and less on a descent',()=>{
+  for(const [name,climb,descent] of [['spa',1079,3371],['laguna',1831,291]]){
+    setTrack(name)
+    function flat(s){
+      let speed=at(s).limit
+      for(let j=4;j<330;j+=4)speed=Math.min(speed,Math.sqrt(at(s+j).limit**2+23*j))
+      return speed
+    }
+    assert.ok(at(climb).safe>flat(climb)+1)
+    assert.ok(at(descent).safe<flat(descent)-1)
+  }
+})

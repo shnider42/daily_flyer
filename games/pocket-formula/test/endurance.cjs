@@ -26,8 +26,8 @@ function turnTowardsRoad(c){
   return Math.sign(rate)*(Math.sqrt(.55**2+4*.45*desired)-.55)/.9
 }
 
-for(const track of ['spa','laguna'])test(track+' three-lap race includes a tire stop and a timed finish',()=>{
-  sim.reset('medium',()=>.7,{track,laps:3,compounds:['soft']})
+for(const track of ['spa','laguna'])test(track+' full grid completes three laps with a tire stop and a timed finish',()=>{
+  sim.reset('medium',()=>.7,{track,gridSize:22,laps:3,compounds:['soft']})
   const c=sim.me,times=[],phases=new Set()
   assert.equal(c.compound,'soft')
   c.order={box:'hard',repair:true}
@@ -54,7 +54,11 @@ for(const track of ['spa','laguna'])test(track+' three-lap race includes a tire 
   assert.equal(c.order,null)
   assert.equal(c.pit,null)
   assert.deepEqual([...phases],['entry','lane','service','exit'])
-  assert.ok(c.place>=1&&c.place<=6)
+  assert.ok(c.place>=1&&c.place<=sim.cars.length)
+  for(let i=0;i<90*180&&!sim.cars.every(b=>b.finished);i++)sim.simulate(dt,0,0)
+  assert.equal(sim.cars.length,22)
+  assert.ok(sim.cars.every(b=>b.finished&&b.completed===3))
+  assert.equal(new Set(sim.cars.map(b=>b.place)).size,22)
 })
 
 for(const laps of [5,10])test(laps+' laps require a distinct crossing for each lap',()=>{
@@ -79,9 +83,9 @@ for(const laps of [5,10])test(laps+' laps require a distinct crossing for each l
   }
 })
 
-function room(){
+function room(gridSize=6){
   const race=sim.onlineRace({
-    level:'medium',track:'spa',laps:3,compounds:['soft','hard'],drivers:[0,0]
+    level:'medium',track:'spa',gridSize,laps:3,compounds:['soft','hard'],drivers:[0,0]
   })
   sim.start()
   return race
@@ -89,38 +93,40 @@ function room(){
 const idle={turn:0,throttle:0}
 
 test('two drivers have separate controls, compounds and pit orders on the shared grid',()=>{
-  const race=room(),host=sim.cars[5],guest=sim.cars[4]
+  const race=room(22),host=sim.cars.at(-1),guest=sim.cars.at(-2)
   assert.equal(host.slot,0)
   assert.equal(guest.slot,1)
   assert.notEqual(host.number,guest.number)
   assert.equal(host.team,guest.team)
   const before=race.snapshot()
-  assert.equal(before.cars[5].compound,'soft')
-  assert.equal(before.cars[4].compound,'hard')
+  assert.equal(before.cars.length,22)
+  assert.deepEqual(before.cars.at(-1).d.crush,[0,0,0,0,0,0])
+  assert.equal(before.cars.at(-1).compound,'soft')
+  assert.equal(before.cars.at(-2).compound,'hard')
   const inputs=[{turn:1,throttle:1,box:'medium',repair:true},idle]
   for(let i=0;i<90;i++)race.step(dt,inputs)
   const moving=race.snapshot()
-  assert.ok(moving.cars[5].v>0&&moving.cars[5].steer>0)
-  assert.equal(moving.cars[4].v,0)
-  assert.deepEqual(moving.cars[5].order,{box:'medium',repair:true})
-  assert.equal(moving.cars[4].order,null)
+  assert.ok(moving.cars.at(-1).v>0&&moving.cars.at(-1).steer>0)
+  assert.equal(moving.cars.at(-2).v,0)
+  assert.deepEqual(moving.cars.at(-1).order,{box:'medium',repair:true})
+  assert.equal(moving.cars.at(-2).order,null)
   Object.assign(host,{s:sim.L-225,t:0,yaw:0,u:0,v:60})
   race.step(dt,inputs)
   const entering=race.snapshot()
-  assert.equal(entering.cars[5].pit.phase,'entry')
-  assert.equal(entering.cars[4].pit,null)
+  assert.equal(entering.cars.at(-1).pit.phase,'entry')
+  assert.equal(entering.cars.at(-2).pit,null)
   for(let i=0;i<90*35&&host.pit;i++)race.step(dt,inputs)
   const after=race.snapshot()
-  assert.equal(after.cars[5].stops,1)
-  assert.equal(after.cars[5].completed,1)
-  assert.equal(after.cars[5].compound,'medium')
-  assert.equal(after.cars[4].compound,'hard')
-  assert.equal(after.cars[5].pit,null)
+  assert.equal(after.cars.at(-1).stops,1)
+  assert.equal(after.cars.at(-1).completed,1)
+  assert.equal(after.cars.at(-1).compound,'medium')
+  assert.equal(after.cars.at(-2).compound,'hard')
+  assert.equal(after.cars.at(-1).pit,null)
   race.step(dt,inputs)
-  assert.equal(race.snapshot().cars[5].order,null,'a held request must not book another stop')
+  assert.equal(race.snapshot().cars.at(-1).order,null,'a held request must not book another stop')
   race.step(dt,[idle,idle])
   race.step(dt,inputs)
-  assert.equal(race.snapshot().cars[5].order.box,'medium')
+  assert.equal(race.snapshot().cars.at(-1).order.box,'medium')
   assert.equal(race.ended(),false)
 })
 
@@ -132,43 +138,43 @@ test('two retired drivers can watch the remaining field through the finish',()=>
   const snap=race.snapshot()
   assert.equal(race.ended(),false)
   assert.ok(snap.cars[0].s>100)
-  for(const c of snap.cars.slice(4)){
+  for(const c of snap.cars.slice(-2)){
     assert.equal(c.d.out,'Engine failure')
     assert.equal(c.finished,false)
     assert.ok(c.retired>7.9)
     assert.equal(c.v,0)
   }
-  for(const c of sim.cars.slice(0,4))Object.assign(c,{
+  for(const c of sim.cars.slice(0,-2))Object.assign(c,{
     completed:2,s:sim.L*3-.1-c.id*9,t:0,v:36
   })
   for(let i=0;i<180&&!race.ended();i++)race.step(dt,inputs)
   assert.equal(race.ended(),true)
-  assert.ok(race.snapshot().cars.slice(0,4).every(c=>c.finished))
+  assert.ok(race.snapshot().cars.slice(0,-2).every(c=>c.finished))
 })
 
 test('a late disconnect is excluded from classification without changing a recorded finish',()=>{
-  const race=room(),host=sim.cars[5],guest=sim.cars[4]
+  const race=room(12),host=sim.cars.at(-1),guest=sim.cars.at(-2)
   Object.assign(host,{completed:2,s:sim.L*3-.2,t:0,v:36})
   Object.assign(guest,{completed:2,s:sim.L*3-.1,t:5,v:35})
   assert.equal(sim.position(host),2)
   const gone={...idle,disconnected:true}
   race.step(dt,[idle,gone])
   const result=race.snapshot()
-  assert.equal(result.cars[4].d.out,'Disconnected')
-  assert.equal(result.cars[4].finishTime,0)
-  assert.equal(result.cars[5].place,1)
-  assert.ok(result.cars[5].finishTime>0)
+  assert.equal(result.cars.at(-2).d.out,'Disconnected')
+  assert.equal(result.cars.at(-2).finishTime,0)
+  assert.equal(result.cars.at(-1).place,1)
+  assert.ok(result.cars.at(-1).finishTime>0)
   assert.equal(race.ended(),true)
   race.step(dt,[gone,gone])
-  const final=race.snapshot().cars[5]
+  const final=race.snapshot().cars.at(-1)
   assert.equal(final.d.out,'')
-  assert.equal(final.finishTime,result.cars[5].finishTime)
+  assert.equal(final.finishTime,result.cars.at(-1).finishTime)
   assert.equal(final.place,1)
 })
 
 test('a full multiplayer race keeps the room active until both drivers finish',()=>{
   const race=room()
-  const pair=[sim.cars[5],sim.cars[4]]
+  const pair=[sim.cars.at(-1),sim.cars.at(-2)]
   const inputs=pair.map(()=>({turn:0,throttle:0}))
   let sawLeaderFinish=false
   for(let i=0;i<90*900&&!race.ended();i++){
@@ -186,7 +192,7 @@ test('a full multiplayer race keeps the room active until both drivers finish',(
   }
   assert.ok(sawLeaderFinish)
   assert.equal(race.ended(),true)
-  const snap=race.snapshot(),host=snap.cars[5],guest=snap.cars[4]
+  const snap=race.snapshot(),host=snap.cars.at(-1),guest=snap.cars.at(-2)
   assert.equal(host.stops,1)
   assert.equal(guest.stops,0)
   assert.ok(host.finished&&guest.finished)

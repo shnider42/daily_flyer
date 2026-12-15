@@ -40,6 +40,71 @@ const CarArt = (() => {
     g.fill()
   }
 
+  // The survival cell stays rigid. The impact absorbers shorten toward it,
+  // shearing away from the harder-hit side. Folded geometry is shared by
+  // the inspection drawing, projected surfaces, shadows and attachments.
+  function deformation(d){
+    const [fl=0,fr=0,l=0,r=0,rl=0,rr=0]=d.crush||[]
+    const f=max(fl,fr),b=max(rl,rr)
+    return {f,b,l,r,dx:(fl-fr)*.63,dy:f*1.04+.34*min(fl,fr),
+      tx:(rl-rr)*.52,ty:b*.76+.21*min(rl,rr)}
+  }
+
+  // Fractured composite shell around an exposed, corrugated crash box.
+  function brokenNose(g,c,m){
+    const x=m.dx,y=-2.58+m.dy
+    const kink=x*.31+(x<0?.085:-.085)*m.f
+    const joint=-.75+(y+.75)*.58
+    const width=.235+.085*m.f
+    shape(g,edge,-.41,-.71,kink-.33,joint,x-width,y,x+width,y,
+      kink+.33,joint,.41,-.71,.54,.08,.26,1.67,-.26,1.67,-.54,.08)
+    shape(g,c.color,-.4,-.64,kink-.3,joint,kink-.09,joint+.11,
+      kink+.07,joint-.06,kink+.31,joint+.14,.4,-.65,.46,.4,-.46,.4)
+    shape(g,'#fff7',-.35,-.68,kink-.29,joint,kink-.11,joint+.09,-.18,-.69)
+    shape(g,'#101d3d77',.29,-.68,kink+.14,joint+.08,kink+.29,joint+.15,.39,-.68)
+    // Torn, overlapping skins form light and dark facets across the fold.
+    shape(g,c.color,x-width+.04,y,x+width-.03,y+.04,kink+.27,joint-.04,
+      kink+.01,joint-.16,kink-.13,joint+.02,kink-.3,joint-.11)
+    shape(g,'#030b1c8c',x+width-.03,y+.04,kink+.27,joint-.04,
+      kink+.01,joint-.16,x-.03,y+.11)
+    line(g,'#dde2dd',.043,kink-.29,joint,kink-.09,joint+.11,kink+.07,joint-.06,kink+.31,joint+.14)
+    shape(g,carbon,x-width-.02,y-.03,x-.08,y+.04,x+.08,y-.11,x+width,y+.07,x+.19,y+.2,x-.23,y+.14)
+    if(m.f>.36){
+      for(let j=0;j<4;j++){
+        const u=x-.2+j*.108
+        line(g,'#c4985f',.049,u,y+.12,u+.05,y+.02,u+.105,y+.11)
+      }
+      const s=x<0?-1:1
+      shape(g,edge,kink+s*.19,joint-.07,x+s*.24,y+.06,x+s*.46,y-.18,x+s*.34,y+.15,kink+s*.37,joint+.2)
+      shape(g,c.color,kink+s*.28,joint+.03,x+s*.43,y-.12,x+s*.31,y+.18)
+      line(g,'#a4a9aa',.036,x-.16,y+.05,x-.23,y-.11,x-.32,y-.05)
+    }
+  }
+
+  function foldedPod(g,c,crush){
+    const outer=.86-.37*crush,split=.06+.2*crush
+    shape(g,carbon,.2,-.48,outer,-.39,outer+.08,.07,outer-.06,.32,outer+.11,.68,.37,1.44,.2,1.6)
+    shape(g,c.color,.24,-.49,outer-.02,-.48,outer+.04,-.29,outer-.12,split,
+      outer,split+.04,.33,.64,.32,.05)
+    shape(g,'#fffffe87',.39,-.41,outer-.02,-.48,outer+.04,-.29,.36,-.24)
+    line(g,'#cad2d5',.039,outer,-.29,outer-.12,split,outer+.02,split+.05)
+    // Inboard radiator fins beneath an outer skin peeling away at the seam.
+    if(crush>.32){
+      shape(g,edge,.42,-.11,outer+.15,-.07,outer+.08,.65,.41,.84)
+      for(let i=0;i<5;i++)line(g,i%2?'#687780':'#bbc3bb',.056,.43,.09+i*.13,outer+.1,-.02+i*.13)
+      line(g,'#bc784d',.06,outer+.16,.01,outer+.04,.29,outer+.17,.62)
+    }
+    const corner=.93+.21*crush
+    shape(g,edge,outer,.5,corner-.22,.26,corner-.24,.39,corner,.25,corner-.15,.55,corner-.04,.7,.44,1.24,.37,.82)
+    shape(g,c.color,outer,.5,corner-.25,.35,corner-.32,.54,corner-.07,.34,corner-.22,.62,.46,1.09)
+    shape(g,'#fff7',outer,.5,corner-.25,.35,corner-.31,.58)
+    line(g,'#bfc7c7',.034,corner-.06,.32,corner-.2,.51,corner-.1,.63,.61,.94)
+    if(crush<.47){
+      line(g,carbon,.08,.33,-.45,.73,-.58)
+      shape(g,c.color,.59,-.69,.87,-.61,.81,-.46,.57,-.53)
+    }
+  }
+
   // Render just one half of an aerofoil. A damaged outboard section folds
   // first, then sheds the endplate, then leaves only an inboard splinter.
   function span(rear,wear){
@@ -74,13 +139,18 @@ const CarArt = (() => {
     g.restore()
   }
 
-  function floor(g) {
+  function floor(g,m) {
     // Ground shadow, flat floor, tail crash structure, and rear diffuser.
-    shape(g,'#0007',-.21,-2.44,.41,-2.44,.69,-.47,1,.07,1.02,1.39,.71,2.48,-.55,2.48,-.71,1.18,-.81,-.08,-.3,-.66)
-    shape(g,edge,-.91,-.26,.91,-.26,.94,1.09,.69,1.6,.71,2.23,-.71,2.23,-.69,1.6,-.94,1.09)
+    shape(g,'#0007',m.dx-.21,-2.44+m.dy,m.dx+.41,-2.44+m.dy,.69,-.47,1-.33*m.r,.07,
+      1.02-.24*m.r,1.39,m.tx+.71,2.48-m.ty,m.tx-.55,2.48-m.ty,-.71,1.18,-.81+.24*m.l,-.08,-.3,-.66)
+    shape(g,edge,-.91+.31*m.l,-.26,.91-.31*m.r,-.26,.94-.22*m.r,1.09,
+      m.tx+.65,2.23-m.ty,m.tx-.65,2.23-m.ty,-.94+.22*m.l,1.09)
+    g.save()
+    g.translate(m.tx,-m.ty)
     rect(g,carbon,-.5,1.52,1,1)
     for(let i=-3;i<=3;i++) rect(g,'#323943',i*.18-.025,1.83,.05,.48)
     rect(g,edge,-.21,2.31,.42,.39)
+    g.restore()
   }
   function aerofoil(g,c,d,rear) {
     const name=rear?'rear':'front'
@@ -92,8 +162,7 @@ const CarArt = (() => {
       g.restore()
     }
   }
-  function body(g,c,d) {
-    const paint = c.color, accent = c.accent || trim[c.id] || '#fff'
+  function nose(g,paint,accent,d) {
     // Tapered nose and lower monocoque.
     shape(g,carbon,-.25,-2.53,.25,-2.53,.41,-.85,.54,.08,.26,1.67,-.26,1.67,-.54,.08,-.41,-.85)
     shape(g,paint,-.17,-2.58,.17,-2.58,.39,-.67,.46,.4,-.46,.4,-.39,-.67)
@@ -105,38 +174,19 @@ const CarArt = (() => {
       shape(g,edge,-.21,-2.65,.23,-2.65,.25,-2.28,.06,-2.39,-.05,-2.19,-.19,-2.35)
       line(g,'#b2ad98',.04,-.16,-2.32,-.05,-2.2,.07,-2.38,.18,-2.33)
     }
+  }
+  function body(g,c,d,m) {
+    const paint = c.color, accent = c.accent || trim[c.id] || '#fff'
+    if(m.f>.14)brokenNose(g,c,m)
+    else nose(g,paint,accent,d)
     // Mirror stalks, inlets, undercuts and paint on each sidepod.
     for(let side of [-1,1]){
       const wear=side===d.bodySide ? d.body : 0
       g.save()
       g.scale(side,1)
-      shape(g,paint,.2,-.48,.69,-.5,.86,-.32,.86,.55,.35,1.47,.19,1.63)
-      shape(g,side===1 ? '#0b142949' : '#ffffff45',.84,-.28,.86,.52,.35,1.47,.65,.45)
-      shape(g,carbon,.44,-.4,.69,-.39,.8,-.29,.72,-.15,.48,-.21)
-      line(g,'#ffffffbf',.038,.46,-.4,.69,-.39,.8,-.29)
-      shape(g,accent,.43,.17,.86,.11,.86,.32,.41,.42)
-      shape(g,carbon,.37,.52,.84,.4,.77,.59,.32,.73)
-      if(wear<.5) {
-        line(g,carbon,.076,.36,-.45,.73,-.69)
-        rect(g,paint,.67,-.76,.28,.17)
-        rect(g,edge,.68,-.63,.25,.055)
-      }
-      if(wear>.01){
-        const scratch = .13+wear*.34
-        for(let j=0;j<3;j++){
-          const x=.77-j*.1, y=-.11+j*.18
-          line(g,edge,.063,x,y,x-.075,y+scratch,x-.05,y+scratch+.14)
-          line(g,'#b9b5ab',.028,x+.04,y,x-.038,y+scratch)
-        }
-        if(wear>.27){
-          shape(g,carbon,.86,-.16,.64,.05,.77,.09,.59,.28,.75,.22,.65,.6,.87,.57)
-          line(g,'#9ca1a1',.04,.85,-.12,.64,.05,.77,.09,.59,.28)
-        }
-        if(wear>.6){
-          shape(g,edge,.87,-.31,.52,-.15,.61,.06,.47,.53,.6,.42,.42,.91,.88,.67)
-          for(let j=0;j<4;j++) line(g,'#666c70',.058,.58,j*.13,.8,j*.13-.05)
-        }
-      }
+      const crush=side>0?m.r:m.l
+      if(crush>.13)foldedPod(g,c,crush)
+      else pod(g,paint,accent,side,wear)
       if(d.leak>0 && side===(d.bodySide||1)){
         shape(g,'#151d23',.79,-.17,.53,.09,.71,.03,.58,.46,.82,.17)
         line(g,'#9bdadf',.046,.73,.05,.65,.27,.74,.18,.72,.48)
@@ -148,8 +198,39 @@ const CarArt = (() => {
       g.restore()
     }
   }
-  function engine(g,c,d) {
+  function pod(g,paint,accent,side,wear){
+    shape(g,paint,.2,-.48,.69,-.5,.86,-.32,.86,.55,.35,1.47,.19,1.63)
+    shape(g,side===1 ? '#0b142949' : '#ffffff45',.84,-.28,.86,.52,.35,1.47,.65,.45)
+    shape(g,carbon,.44,-.4,.69,-.39,.8,-.29,.72,-.15,.48,-.21)
+    line(g,'#ffffffbf',.038,.46,-.4,.69,-.39,.8,-.29)
+    shape(g,accent,.43,.17,.86,.11,.86,.32,.41,.42)
+    shape(g,carbon,.37,.52,.84,.4,.77,.59,.32,.73)
+    if(wear<.5) {
+      line(g,carbon,.076,.36,-.45,.73,-.69)
+      rect(g,paint,.67,-.76,.28,.17)
+      rect(g,edge,.68,-.63,.25,.055)
+    }
+    if(wear>.01){
+      const scratch = .13+wear*.34
+      for(let j=0;j<3;j++){
+        const x=.77-j*.1, y=-.11+j*.18
+        line(g,edge,.063,x,y,x-.075,y+scratch,x-.05,y+scratch+.14)
+        line(g,'#b9b5ab',.028,x+.04,y,x-.038,y+scratch)
+      }
+      if(wear>.27){
+        shape(g,carbon,.86,-.16,.64,.05,.77,.09,.59,.28,.75,.22,.65,.6,.87,.57)
+        line(g,'#9ca1a1',.04,.85,-.12,.64,.05,.77,.09,.59,.28)
+      }
+      if(wear>.6){
+        shape(g,edge,.87,-.31,.52,-.15,.61,.06,.47,.53,.6,.42,.42,.91,.88,.67)
+        for(let j=0;j<4;j++) line(g,'#666c70',.058,.58,j*.13,.8,j*.13-.05)
+      }
+    }
+  }
+  function engine(g,c,d,m) {
     const paint=c.color
+    g.save()
+    g.transform(1,0,m.tx*.54,1-m.ty*.43,-m.tx*.19,m.ty*.15)
     // Upper engine fairing with race number and central airbox.
     shape(g,carbon,-.43,.05,.43,.05,.46,.71,.2,2.09,-.2,2.09,-.46,.71)
     shape(g,paint,-.38,.1,.38,.1,.41,.7,.15,1.98,-.15,1.98,-.41,.7)
@@ -171,10 +252,22 @@ const CarArt = (() => {
       shape(g,'#242126',-.34,.77,-.12,.9,.13,.75,.28,1.31,.1,1.77,-.17,1.63)
       line(g,'#b99465',.038,-.29,.86,-.01,1,.07,1.26,.21,1.41)
     }
+    if(m.b>.15){
+      const hit=1.62-.57*m.b
+      shape(g,edge,-.32,hit-.16,.02,hit-.01,.28,hit-.24,.39,hit+.16,.18,2.06,-.24,1.89,-.41,hit+.29)
+      for(let i=0;i<3;i++){
+        const rib=hit+i*.17
+        line(g,'#a3a4aa',.065,-.21,rib+.09,-.03,rib-.07,.23,rib+.04)
+      }
+      line(g,'#d07b3b',.056,-.33,hit-.07,-.16,hit+.21,-.27,hit+.5,.12,1.91)
+      shape(g,paint,.14,hit-.09,.42,hit-.37,.29,hit-.03,.45,hit+.12,.22,hit+.39)
+      line(g,'#ede1c4',.047,.14,hit-.09,.41,hit-.36,.29,hit-.03)
+    }
     if(d.fire){
       shape(g,'#1b191a',-.37,.56,.03,.77,.38,.46,.31,1.19,.15,1.95,-.17,1.9,-.35,1.01)
       line(g,'#746562',.05,-.23,.83,.08,1.02,-.09,1.33,.09,1.74)
     }
+    g.restore()
   }
   function cockpit(g,c) {
     const paint=c.color
@@ -182,7 +275,7 @@ const CarArt = (() => {
     disc(g,carbon,0,-.12,.48)
     disc(g,edge,0,-.1,.4)
     disc(g,'#fff',0,-.065,.292)
-    disc(g,helmets[c.id]||'#ff7b44',0,-.065,.253)
+    disc(g,helmets[c.number==='42'?5:c.id%helmets.length]||'#ff7b44',0,-.065,.253)
     rect(g,'#fff',-.049,-.18,.098,.36)
     shape(g,'#112436',-.245,-.21,-.065,-.28,.065,-.28,.245,-.21,.24,-.13,0,-.16,-.24,-.13)
     line(g,'#ade3ff',.027,-.178,-.219,-.04,-.245,.08,-.234)
@@ -209,7 +302,7 @@ const CarArt = (() => {
   const panels=[chassis,cover,driver,front,rear]
   function skin(c,d,view) {
     if(typeof document==='undefined')return null
-    const key=[c.id,c.number,c.color,c.accent,d.front,d.rear,d.body,d.frontSide,d.rearSide,d.bodySide,d.engine>=.4,d.fire,d.leak>0].join('|')
+    const key=[c.id,c.number,c.color,c.accent,d.front,d.rear,d.body,d.frontSide,d.rearSide,d.bodySide,d.engine>=.4,d.fire,d.leak>0,d.crush].join('|')
     let entry=skins.get(c)
     const small=view&&view.center.k*(typeof D==='number'?D:1)<=px/2
     const scale=small && entry?.scale!==1 ? .5 : 1
@@ -218,12 +311,13 @@ const CarArt = (() => {
       image.width=px*3*scale
       image.height=Math.ceil(rows*scale)
       let b=image.getContext('2d')
+      const m=deformation(d)
       b.lineJoin='round'
       for(const part of panels){
         b.setTransform(px*scale,0,0,px*scale,px*1.5*scale,(part.y-part.top*px)*scale)
-        part.paint(b,c,d)
+        part.paint(b,c,d,m)
       }
-      entry={key,image,scale}
+      entry={key,image,scale,m}
       skins.set(c,entry)
     }
     return entry
@@ -309,15 +403,39 @@ const CarArt = (() => {
     const d=c.d || clean
     const raised=view && view.cam.sr>0
     const {x,y}=raised?rise(view):{x:0,y:0}
-    const band=compounds[c.compound]||compounds.medium
     const atlas=skin(c,d,view)
-    const bend=i=>d.suspension?.[i]||0
+    // Distant cars in a full grid can share their last rendered pose across
+    // frames. Keep dynamic smoke and debris out of this cache. Near cars
+    // always get continuous steering, perspective and suspension movement.
+    if(atlas && view && view.center.z>1.10 && view.center.k<=17 && abs(x)<2.1 && abs(y)<4){
+      const stamp=atlas.stamp
+      const pose=[c.compound,Math.round((c.steer||0)*3),d.tires,d.suspension,d.floor,
+        d.cut,d.electric>.1&&sin(time*27)>.24,c.wear?.some(v=>v>.77)].join('|')
+      if(!stamp||stamp.pose!==pose||abs(stamp.x-x)>.13||abs(stamp.y-y)>.13){
+        const image=stamp?.image||document.createElement('canvas')
+        if(!stamp){image.width=168;image.height=288}
+        const b=image.getContext('2d')
+        b.setTransform(24,0,0,24,84,144)
+        b.clearRect(-3.5,-6,7,12)
+        paintCar(b,c,d,time,view,raised,x,y,atlas)
+        atlas.stamp={pose,image,x,y}
+      }
+      g.drawImage(atlas.stamp.image,-3.5,-6,7,12)
+      return
+    }
+    paintCar(g,c,d,time,view,raised,x,y,atlas)
+  }
+  function paintCar(g,c,d,time,view,raised,x,y,atlas){
+    const band=compounds[c.compound]||compounds.medium
+    const m=atlas?.m||deformation(d)
+    const bend=i=>max(d.suspension?.[i]||0,.57*(d.crush?.[i<2?i:i+2]||0))
+    const setback=i=>(i<2?.4:-.4)*bend(i)
     function panel(part,height,slope=0,offset=0){
       // Plane z = height + slope * localY, e.g. the tapered engine cover.
       g.save()
       g.transform(1,0,x*slope,1+y*slope,x*height,offset+y*height)
       if(atlas)g.drawImage(atlas.image,0,part.y*atlas.scale,atlas.image.width,part.h*atlas.scale,-1.5,part.top,3,part.h/px)
-      else part.paint(g,c,d)
+      else part.paint(g,c,d,m)
       g.restore()
     }
     function face(a,b,u,v,h,k,color){
@@ -325,6 +443,8 @@ const CarArt = (() => {
     }
     function spoiler(){
       if(d.rear>=1)return
+      g.save()
+      g.transform(1,m.tx*.67,0,1,m.tx,-m.ty)
       if(raised){
         for(const side of [-1,1]){
           const wear=side===d.rearSide?d.rear:0
@@ -341,6 +461,14 @@ const CarArt = (() => {
         }
       }
       panel(rear,.72,0,2.09)
+      g.restore()
+    }
+    function splitter(){
+      if(d.front>=1)return
+      g.save()
+      g.transform(1,-m.dx*.8,0,1,m.dx,m.dy)
+      panel(front,.20,0,-2.8)
+      g.restore()
     }
     g.save()
     if(raised){
@@ -350,25 +478,26 @@ const CarArt = (() => {
       const sx=.3*cos(a)-.18*sin(a),sy=.3*sin(a)+.18*cos(a)
       g.save()
       g.translate(sx,sy)
-      shape(g,'#05090c69',-.33,-2.34,.33,-2.34,.94,-.19,.89,1.21,.47,2.55,-.47,2.55,-.89,1.21,-.94,-.19)
-      if(d.rear<1)rect(g,'#05090c52',-span(true,d.rearSide===-1?d.rear:0),2.06,1.12+span(true,d.rear),.58)
+      shape(g,'#05090c69',m.dx-.33,-2.34+m.dy,m.dx+.33,-2.34+m.dy,.94-.31*m.r,-.19,
+        .89-.24*m.r,1.21,m.tx+.47,2.55-m.ty,m.tx-.47,2.55-m.ty,-.89+.24*m.l,1.21,-.94+.31*m.l,-.19)
+      if(d.rear<1)rect(g,'#05090c52',m.tx-span(true,d.rearSide===-1?d.rear:0),2.06-m.ty,1.12+span(true,d.rear),.58)
       g.restore()
       for(let i=0;i<4;i++)if(d.tires[i]<1){
-        rect(g,'#0008',(i%2?1:-1)*(1-.13*bend(i))-.33+sx*.32,(i<2?-1.56:1.51)-.38+sy*.32+.3*bend(i),.67,.86)
+        rect(g,'#0008',(i%2?1:-1)*(1-.13*bend(i))-.33+sx*.32,(i<2?-1.56:1.51)-.38+sy*.32+setback(i),.67,.86)
       }
     }
-    floor(g)
+    floor(g,m)
     if(d.floor>.04){
       g.save()
       g.scale(d.bodySide||1,1)
-      const tip=1.24+.69*d.floor
+      const tip=1.24+.69*d.floor-.35*m.ty
       shape(g,edge,.64,.28,.99,.09,.93,.57,1.04,.75,.83,tip,.65,1.15)
       line(g,'#c2b4a4',.064,.93,.36,.91,.64,1,.77,.82,tip)
-      if(d.floor>.3)line(g,'#9b8874',.067,.49,1.43,.28,2.27,.54,2.45)
+      if(d.floor>.3)line(g,'#9b8874',.067,.49,1.43-.38*m.ty,.28,2.27-m.ty,.54,2.45-m.ty)
       g.restore()
     }
     if(y>0)spoiler()
-    if(y<=0&&d.front<1)panel(front,.20,0,-2.8)
+    if(y<=0)splitter()
     function wheel(i){
       const side=i%2?1:-1, back=i>=2, axle=back?1.51:-1.56
       const wear=max(d.tires[i],(c.wear?.[i]||0)-.42)
@@ -376,25 +505,30 @@ const CarArt = (() => {
       g.translate(x*.24,axle+y*.24)
       g.scale(side,1)
       if(wear>=1){
+        g.translate(0,setback(i))
         line(g,edge,.105,.23,-.27,.64,-.06,.72,.23)
         line(g,'#bab6a9',.045,.31,.29,.68,.1)
         disc(g,'#322e2e',.68,.1,.15)
         disc(g,'#ff8044',.68,.1,.079)
+        if(bend(i)>.25){
+          line(g,'#aea699',.079,.29,.24,.58,.39,.83,.3,1.01,.47)
+          line(g,'#994b28',.051,.59,-.14,.73,-.27,.91,-.13,.83,.18)
+        }
       } else {
-        const damage=bend(i),hub=1-.13*damage,setback=.3*damage
-        line(g,edge,.10,.19,-.36,hub-.14,setback,.24,.4)
-        line(g,'#65717b',.036,.24,-.34,hub-.2,setback-.02)
-        line(g,carbon,.13,.2,0,.52,-.22*damage,hub-.12,setback)
-        if(damage>.12)line(g,'#e3c4a1',.068,.29,.06,.52,-.22*damage,hub-.19,setback)
-        const turn=(back?0:(c.steer||0)*.32)+side*damage*(.8+.08*sin(time*min(c.v||0,18)))
+        const damage=bend(i),hub=1-.13*damage,shift=setback(i)
+        line(g,edge,.10,.19,-.36,hub-.14,shift,.24,.4)
+        line(g,'#65717b',.036,.24,-.34,hub-.2,shift-.02)
+        line(g,carbon,.13,.2,0,.52,-.22*damage,hub-.12,shift)
+        if(damage>.12)line(g,'#e3c4a1',.068,.29,.06,.52,-.22*damage,hub-.19,shift)
+        const turn=(back?0:(c.steer||0)*.32)+side*damage*(1.03+.08*sin(time*min(c.v||0,18)))
         g.scale(side,1)
         if(raised&&wear<.75){
           const radius=back?.375:.335,offset=radius-.24
-          g.translate(side*hub+x*offset,setback+y*offset)
+          g.translate(side*hub+x*offset,shift+y*offset)
           g.rotate(turn)
           slick(g,x*cos(turn)+y*sin(turn),y*cos(turn)-x*sin(turn),back,radius,band,wear)
         }else{
-          g.translate(side*hub,setback)
+          g.translate(side*hub,shift)
           g.rotate(turn)
           tire(g,wear,c.v>0?time*min(36,c.v*2):0,back,band)
         }
@@ -406,9 +540,10 @@ const CarArt = (() => {
     for(let i=0;i<4;i++)if(i%2!==nearSide)wheel(i)
     if(raised){
       for(const side of [-1,1]){
-        face(.17*side,-2.58,.39*side,-.67,.23,.36,carbon)
-        face(.86*side,-.32,.86*side,.55,.38,.44,edge)
-        face(.86*side,.55,.35*side,1.47,.44,.5,carbon)
+        const outer=side*(.86-.37*(side<0?m.l:m.r))
+        face(m.dx+.17*side,-2.58+m.dy,.39*side,-.67,.23+.066*m.dy,.36,carbon)
+        face(outer,-.32,outer,.55,.38,.44,edge)
+        face(outer,.55,.35*side,1.47,.44,.5,carbon)
       }
       face(-.35,1.47,.35,1.47,.5,.5,carbon)
     }
@@ -420,9 +555,10 @@ const CarArt = (() => {
     panel(driver,.745)
     panel(cover,.69,-.151)
     if(nearSide>=0){wheel(nearSide);wheel(nearSide+2)}
-    if(y>0&&d.front<1)panel(front,.20,0,-2.8)
+    if(y>0)splitter()
     if(y<=0)spoiler()
-    const outage=d.fire || d.cut || d.electric>=1 || (d.electric>.1 && sin(time*27)>.24)
+    g.transform(1,m.tx*.68,0,1,m.tx,-m.ty)
+    const outage=d.fire || m.b>.76 || d.cut || d.electric>=1 || (d.electric>.1 && sin(time*27)>.24)
     if(raised){
       face(-.63,2.26,.63,2.26,.16,.16,edge)
       for(const side of [-1,1]){
@@ -539,6 +675,11 @@ const CarArt = (() => {
       rect(g,p.color,0,.04,2.1,.2)
       rect(g,'#cbcdd2',0,.34,1.92,.04)
       rect(g,edge,0,-.05,.1,.57)
+    } else if(p.type==='panel'){
+      shape(g,edge,-.62,-.26,-.16,-.43,.51,-.24,.25,.05,.6,.39,.09,.32,-.34,.46)
+      shape(g,p.color,-.56,-.24,-.14,-.39,.45,-.22,-.06,.14,-.27,.34)
+      shape(g,'#fff8',-.53,-.22,-.18,-.36,-.08,.09)
+      line(g,'#c3b9ac',.062,.22,-.02,.39,.21,.09,.15,.19,.37)
     } else if(p.type==='spark'){
       line(g,'#ff7f2b',.093,0,-.38,0,.38)
       line(g,'#fff6bc',.057,0,-.38,0,.15)

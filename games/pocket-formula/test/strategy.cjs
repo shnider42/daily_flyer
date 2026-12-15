@@ -213,3 +213,14 @@ test('service estimate charges for minor alignment and leaves structural and mec
   assert.equal(c.d.heat,.49)
   assert.equal(Strategy.serviceTime(c,true),2.5)
 })
+
+test('service replaces panels without straightening permanently crushed structure',()=>{
+  const c=car()
+  Damage.impact(c,'front',1,.62)
+  const before=[...c.d.crush]
+  assert.ok(before.some(v=>v>0))
+  assert.equal(Strategy.service(c,'hard',true),true)
+  assert.equal(c.d.front,0)
+  assert.deepEqual(c.d.crush,before)
+  assert.ok(Strategy.persistent(c).includes('Chassis'))
+})

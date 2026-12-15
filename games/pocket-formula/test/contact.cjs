@@ -12,7 +12,7 @@ const sim = runInNewContext(code + `
 ;({
   collide, point, angle, barrier, simulate,
   grid(n){
-    reset('medium',()=>.7)
+    reset('medium',()=>.7,{gridSize:6})
     count=0
     for(const c of cars)c.finished=c!==me && c.id>=n-1
     return [me,...cars.slice(0,n-1)]
@@ -76,6 +76,20 @@ test('a sideways car hits the side of a visible retired car with its nose',()=>{
   sim.collide()
   clear([a,b])
   assert.ok(a.v<22 && a.d.front>0 && a.d.rear===0)
+})
+
+test('a second impact crushes a stationary wreck without moving or reclassifying it',()=>{
+  const [wreck,car]=sim.grid(2)
+  Object.assign(wreck,{s:70,t:0,retired:5})
+  wreck.d.out='Engine failure'
+  Object.assign(car,{s:64.6,t:0,v:43})
+  sim.collide()
+  clear([wreck,car])
+  assert.ok(wreck.d.crush.some(n=>n>0))
+  assert.equal(wreck.d.out,'Engine failure')
+  assert.equal(wreck.s,70)
+  assert.equal(wreck.v,0)
+  assert.equal(wreck.impact,0)
 })
 
 test('a wall cannot absorb the space needed to separate a chain of cars',()=>{

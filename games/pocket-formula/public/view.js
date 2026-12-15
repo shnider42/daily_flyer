@@ -19,8 +19,7 @@ function sampleFrame(seconds){
     if(autoBudget!==old)sizeScreen()
   }
 }
-// Use the exact perspective division of the CSS ground plane. Draw at the
-// projected center and scale by depth; the sprites stay flat and legible.
+// All sprites, debris and tire marks share the road's perspective division.
 let followedCar,followHeading,followTime
 function chaseHeading(target){
   // Follow the car only. A short response time filters small corrections.
@@ -42,8 +41,8 @@ function chaseHeading(target){
   return followHeading
 }
 function camera(){
-  const portrait=H>W,grid=state==='grid',s=grid?-27:me.s
-  const pitch=grid?.24:angled?60*PI/180:0
+  const portrait=H>W,grid=state==='grid',s=grid?me.s+20:me.s
+  const pitch=grid?(cars.length>6?.63:.24):angled?60*PI/180:0
   const speed=clamp(me.v/90,0,1)
   const y=H*(grid?(portrait?.188:.48):portrait?.643:.695)
   const x=W*(grid&&!portrait?.74:.5)
@@ -58,14 +57,53 @@ function camera(){
   const k=max(corner/200,scale)
   const p=point(s,grid?0:me.t)
   const rot=grid?-p.a-PI/2+.31:-chaseHeading(p.a+me.yaw)-PI/2
-  return {x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k}
+  const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k}
+  if(!grid&&angled)cam.hill=roadProfile(cam)
+  return cam
+}
+// Elevation in the plane of sight. Curved scanlines keep the original
+// track texture, its kerbs and every ground contact on the same surface.
+// Fade the vertical offset at the frame edges to bound the terrain cache.
+function roadProfile(cam){
+  const top=-cam.y/(cam.cr-cam.y*cam.sr/cam.f)
+  const bottom=(H-cam.y)/(cam.cr+(H-cam.y)*cam.sr/cam.f)
+  const facing=cos(cam.rot+cam.p.a+PI/2)
+  const slope=cam.k*cam.sr/cam.cr
+  const n=64,step=-top/n,end=bottom/n
+  const rows=new Float64Array(2*n+1)
+  function depth(i){return (i-n)*(i<n?step:end)}
+  for(let i=0;i<=2*n;i++){
+    const y=depth(i),s=cam.s-y*facing/cam.k
+    const f=Math.floor(s),u=s-f
+    const rise=at(f).height*(1-u)+at(f+1).height*u-cam.p.height
+    rows[i]=y-slope*rise*(1-((i-n)/n)**2)
+  }
+  // Use the exact same tangent either side of the player's front and
+  // rear contact patches, despite the unequal sampling intervals.
+  const tangent=1+facing*(at(cam.s+1).height-at(cam.s-1).height)*.5*cam.sr/cam.cr
+  rows[n]=0;rows[n+1]=end*tangent;rows[n-1]=-step*tangent
+  // Samples are monotonic at both circuits' grades. Terrain requests
+  // their inverse in order from the top of the screen to the bottom.
+  let cursor=0
+  function inverse(y){
+    while(cursor<2*n-1&&rows[cursor+1]<y)cursor++
+    while(cursor>0&&rows[cursor]>y)cursor--
+    return depth(cursor)+(y-rows[cursor])*(cursor<n?step:end)/(rows[cursor+1]-rows[cursor])
+  }
+  function projectRow(y){
+    if(y<=top||y>=bottom)return y
+    const u=n+y/(y<0?step:end),i=Math.floor(u)
+    return rows[i]+(u-i)*(rows[i+1]-rows[i])
+  }
+  return {projectRow,inverse}
 }
 function ground(cam,p){
   const x=(p.x-cam.p.x)*cam.k,y=(p.y-cam.p.y)*cam.k
-  const dx=x*cam.co-y*cam.si,dy=x*cam.si+y*cam.co
+  const dx=x*cam.co-y*cam.si,row=x*cam.si+y*cam.co
+  const dy=cam.hill?cam.hill.projectRow(row):row
   const z=1-dy*cam.sr/cam.f
   if(z<=.2)return null
-  return {x:cam.x+dx/z,y:cam.y+dy*cam.cr/z,k:cam.k/z,z}
+  return {x:cam.x+dx/z,y:cam.y+dy*cam.cr/z,k:cam.k/z,z,row}
 }
 function project(cam,p,yaw){
   const center=ground(cam,p)
@@ -74,7 +112,9 @@ function project(cam,p,yaw){
   if(u< -k*10||v< -k*14||u>W+k*10||v>H+k*10)return false
   // Local derivatives of the road projection. Both axes, including shear
   // near the edges, must match the metre-sized hitbox even on small screens.
-  g.setTransform(D*k,0,D*k*(u-cam.x)*cam.sr/cam.f,D*k*cam.cr/z,u*D,v*D)
+  const hill=cam.hill
+  const stretch=hill?(hill.projectRow(center.row+.02)-hill.projectRow(center.row-.02))/.04:1
+  g.setTransform(D*k,0,D*k*(u-cam.x)*cam.sr/cam.f*stretch,D*k*cam.cr/z*stretch,u*D,v*D)
   g.rotate(yaw+cam.rot)
   return true
 }
@@ -166,6 +206,24 @@ function drawMap(){
     mini.beginPath();mini.arc(p.x,p.y,(c===me?106:c.human?85:65)*scale,0,7);mini.fill();mini.stroke()
   }
 }
+const profile=$('climb').getContext('2d')
+let skyline,profileTrack,peak
+function drawProfile(){
+  if(profileTrack!==circuit){
+    profileTrack=circuit;peak=1
+    for(const p of road)peak=max(peak,p.height)
+    skyline=new Path2D()
+    for(let x=0;x<=200;x++)skyline.lineTo(8+x,40-32*at(x*L/200).height/peak)
+  }
+  const p=at(me.s),slope=Math.round(p.grade*100)
+  const x=8+200*wrap(me.s)/L,y=40-32*p.height/peak
+  profile.clearRect(0,0,216,48)
+  profile.lineWidth=4;profile.strokeStyle='#c3d0db';profile.stroke(skyline)
+  profile.beginPath();profile.arc(x,y,7.5,0,7)
+  profile.fillStyle=slope<-4?'#ffaf59':'#dcff39'
+  profile.fill();profile.lineWidth=2;profile.strokeStyle='#0c1116';profile.stroke()
+  textAt('grade',(slope>0?'↗ +':slope<0?'↘ −':'→ ')+abs(slope)+'%')
+}
 function monitor(d){
   const ctx=$('monitor').getContext('2d')
   ctx.clearRect(0,0,90,144)
@@ -175,13 +233,15 @@ function monitor(d){
     if(v===1){ctx.fillStyle='#291c1a';ctx.fillRect(x+4,y+4,w-8,h-8)}
   }
   bar(6,2,78,12,d.front);bar(7,127,76,13,d.rear)
-  bar(38,14,14,44,d.front);bar(26,53,38,37,d.body)
+  const [fl,fr,l,r,rl,rr]=d.crush||[0,0,0,0,0,0]
+  bar(38,14,14,44,max(d.front,fl,fr));bar(26,53,38,37,max(d.body,l,r))
   bar(34,92,22,33,max(d.engine,d.drive,d.electric))
   for(let i=0;i<4;i++){
     bar(i%2?68:2,i>1?90:22,20,31,d.tires[i])
     bar(i%2?52:22,i>1?101:32,16,7,d.suspension[i])
   }
-  bar(14,58,8,28,d.floor);bar(68,58,8,28,d.floor)
+  bar(14,58,8,28,max(d.floor,l));bar(68,58,8,28,max(d.floor,r))
+  if(rl>0||rr>0){bar(28,92,5,30,rl);bar(57,92,5,30,rr)}
   if(d.leak>0)bar(48,92,12,30,max(d.leak,d.heat))
 }
 function textAt(id,value){if($(id).textContent!==value)$(id).textContent=value}
@@ -197,11 +257,13 @@ function showLights(){
 }
 function drawHud(){
   $('map').hidden=count>-.45
-  if(count<=-.45)drawMap()
+  $('profile').hidden=count>-.45||!!me.d.out
+  if(count<=-.45){drawMap();if(!me.d.out)drawProfile()}
+  textAt('fieldSize',me.d.out?'':'/'+cars.length)
   textAt('place','P'+position());textAt('timer',time())
   textAt('speedNum',String(Math.round(me.v*3.6)))
   textAt('gear',me.d.out?'–':String(me.gear||1))
-  const revs=clamp((me.rpm||0)/13400,0,1)
+  const revs=me.rpm?clamp(me.rpm/RaceAudio.redline,0,1):0
   $('rpm').style.transform='scaleX('+revs+')'
   $('rpm').style.background=revs>.95?'#ff7351':'var(--lime)'
   const msg=Damage.status(me)

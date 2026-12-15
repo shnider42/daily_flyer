@@ -5,9 +5,9 @@ const Damage = (() => {
   const wheels = ['FL', 'FR', 'RL', 'RR']
   const clip = x => Math.max(0, Math.min(1, x))
   const modes = {
-    basic:    {scale: .32, wingCap: .34, tireCap: .18, bodyCap: .35},
-    medium:   {scale: .65, wingCap: 1,   tireCap: .92, bodyCap: .85},
-    hardcore: {scale: 1,   wingCap: 1,   tireCap: .98, bodyCap: 1}
+    basic:    {scale: .32, wingCap: .34, tireCap: .18, bodyCap: .35, crushCap: .13},
+    medium:   {scale: .65, wingCap: 1,   tireCap: .92, bodyCap: .85, crushCap: .70},
+    hardcore: {scale: 1,   wingCap: 1,   tireCap: .98, bodyCap: 1, crushCap: 1}
   }
 
   // Gameplay tuning, not historical telemetry. One clean 7.004 km lap at
@@ -25,6 +25,9 @@ const Damage = (() => {
       frontSide: 1, rearSide: 1, bodySide: 1,
       tires: [0, 0, 0, 0], engine: 0, drive: 0, electric: 0,
       suspension: [0, 0, 0, 0], floor: 0, leak: 0, heat: 0,
+      // Left/right pairs for the nose, sidepods and tail respectively.
+      // Structural deformation persists even when the crew swaps panels.
+      crush: [0, 0, 0, 0, 0, 0],
       fire: false, blast: false, out: '', cut: false, phase: 0, events: [],
       remaining: level === 'hardcore' ? distanceToFault(random) : Infinity
     }
@@ -47,23 +50,47 @@ const Damage = (() => {
     return .002 + .008 * t
   }
 
+  // Glancing contacts mark the paint and wings first. Above that threshold
+  // additional closing speed progressively folds the structure underneath.
+  function deform(d, zone, side, s, emit) {
+    if (s <= .32) return
+    const {crushCap} = modes[d.level]
+    const i = (zone === 'front' ? 0 : zone === 'side' ? 2 : 4) + (side > 0 ? 1 : 0)
+    const x = (s - .32) / (1 - .32)
+    const depth = crushCap * x * (.42 + .58*x)
+    const old = d.crush[i]
+    d.crush[i] = Math.min(crushCap, old + depth)
+    if (old < .42 && d.crush[i] >= .42) emit('panel')
+    // A square hit collapses more of the nose or tail than a glancing blow.
+    // Keep the opposite sidepod intact on a one-sided strike.
+    if (zone !== 'side' && s > .62) {
+      const opposite = i ^ 1
+      const spread = depth * (s-.62) * 1.35
+      d.crush[opposite] = Math.min(crushCap, d.crush[opposite] + spread)
+    }
+  }
+
   // Called once per contact onset. Normalized severity measures closing
   // speed into the surface, independent of speed parallel to it.
   function impact(c, zone, side, severity) {
     const d = c.d
     const s = clip(severity)
-    if (d.out || s < .04) return
+    if (s < .04) return
     const rules = modes[d.level]
     const full = d.level === 'hardcore'
     const lateral = zone === 'side'
-    const rear = zone === 'rear' || (lateral && d.random() < .5)
+    const rear = zone === 'rear' || (lateral && !d.out && d.random() < .5)
     const index = (rear ? 2 : 0) + (side > 0 ? 1 : 0)
     const emit = type => d.events.push({type, side, zone, index})
+    emit('spark')
+    if (s >= .26) emit('shard')
+    deform(d,zone,side,s,emit)
+    // A fresh strike on a wreck can crumple it further. Preserve the
+    // original retirement cause, missing wheels, fire and reliability roll.
+    if (d.out) return
     const force = rules.scale * s
     d.bodySide = side
     d.body = Math.min(rules.bodyCap, d.body + force * (lateral ? .3 + .54 * s : .22 + .26 * s))
-    emit('spark')
-    if (s >= .26) emit('shard')
     if (d.level !== 'basic') {
       // Use the same corner as the tire strike, without an extra random draw.
       const bend = Math.max(0, s - (lateral ? .19 : .34)) * (lateral ? 1.34 : .82)
@@ -159,14 +186,20 @@ const Damage = (() => {
     const wear = fl + fr + rl + rr
     const [bendFL,bendFR,bendRL,bendRR] = d.suspension
     const bent = bendFL+bendFR+bendRL+bendRR
-    const bias = (bendFR-bendFL)*2.2 + (bendRR-bendRL)*1.25
+    // A shortened nose reduces turn-in, a crumpled tail hurts stability
+    // under braking, and asymmetric drag pulls toward the damaged side.
+    const [nl,nr,sl,sr,tl,tr] = d.crush
+    const nose = Math.max(nl,nr), flank = Math.max(sl,sr), tail = Math.max(tl,tr)
+    const imbalance = .45*(nr-nl) + .85*(sr-sl) + .33*(tr-tl)
+    const bias = (bendFR-bendFL)*2.2 + (bendRR-bendRL)*1.25 + imbalance*speed
     const pull = ((fr - fl + .68 * (rr - rl)) * 2.1 + bias) * clip(c.v / 24)
     const gripLoss = aero * (.49 * d.front + .32 * d.rear + .38*d.floor) +
-      .13 * wear + .25 * flats + .13*bent
+      .13 * wear + .25 * flats + .13*bent + aero*(.11*nose + .07*tail)
     const brakeLoss = aero * (.08 * d.front + .25 * d.rear + .17*d.floor) +
-      .13 * (fl + fr) + .12 * flats + .11*(bendFL+bendFR) + .045*(bendRL+bendRR)
+      .13 * (fl + fr) + .12 * flats + .11*(bendFL+bendFR) + .045*(bendRL+bendRR) + aero*.09*tail
     // Rolling resistance goes to zero at rest so a damaged car can restart.
-    const drag = speed * speed * (2.8 * d.body + .9 * d.front + 1.65*d.floor) +
+    const drag = speed * speed * (2.8 * d.body + .9 * d.front + 1.65*d.floor +
+      .65*nose + 1.6*flank + .85*tail) +
       clip(c.v / 35) * (.72 * wear + 7.6 * flats + 1.8 * d.drive + .81*bent)
     return {power, grip: Math.max(.32, 1 - gripLoss), drag, pull, braking: Math.max(.36, 1 - brakeLoss)}
   }
@@ -182,6 +215,15 @@ const Damage = (() => {
     if (d.front === 1) issues.push('Front wing lost')
     if (d.rear === 1) issues.push('Rear wing lost')
     if (d.leak > 0) issues.push('Coolant leak')
+    const crush = d.crush || []
+    for (let i=0; i<6; i+=2) {
+      const severity = Math.max(crush[i],crush[i+1])
+      if (!severity) continue
+      const area = i===0 ? 'nose' : i===2 ? 'sidepod' : 'tail'
+      const location = crush[i]===crush[i+1] ? ['Nose','Sidepods','Tail'][i/2] :
+        (crush[i]>crush[i+1] ? 'Left ' : 'Right ') + area
+      issues.push(location + (severity >= .42 ? ' crushed' : ' dented'))
+    }
     d.suspension.forEach((v,i) => {
       if (v > 0 && d.tires[i] < 1) issues.push(wheels[i] + (v >= .45 ? ' suspension bent' : ' misalignment'))
     })

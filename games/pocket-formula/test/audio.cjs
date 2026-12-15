@@ -25,6 +25,7 @@ test('eight gears, upshift dip, shift hysteresis and rev matching on downshifts'
   const m=audio.transmission()
   hold(m,26.9)
   const high=m.rpm
+  assert.ok(high>18400&&high<18600)
   const power=audio.revs(m,27.1,.02,1,damage)
   assert.ok(m.rpm<high && power<.5 && m.gear===2)
   hold(m,26.8)
@@ -36,9 +37,11 @@ test('eight gears, upshift dip, shift hysteresis and rev matching on downshifts'
   for(let v=0;v<=91;v+=.5){
     hold(m,v)
     gears.add(m.gear)
-    assert.ok(m.rpm<=13400)
+    assert.ok(m.rpm<=audio.redline)
   }
   assert.equal(gears.size,8)
+  assert.equal(audio.redline,19000)
+  assert.ok(m.rpm>18800)
   hold(m,0,0)
   assert.equal(m.gear,1)
 })
@@ -66,15 +69,16 @@ test('no audio device is required for simulation',()=>{
   audio.silence()
 })
 
-function audioGraph(){
+function audioGraph(stereo=true){
   const {runInNewContext}=require('node:vm')
   const js=require('node:fs').readFileSync(require('node:path').join(__dirname,'../public/audio.js'),'utf8')
   let voices=0,contexts=0,suspends=0,master
-  const pans=[],filters=[]
+  const pans=[],filters=[],waves=[],oscillators=[]
   const param=()=>({
-    cancelScheduledValues(){},
+    cancelScheduledValues(t){if(this.events)this.events=this.events.filter(e=>e.t<t)},
     setTargetAtTime(v,t,tau){
       assert.ok(Number.isFinite(v)&&Number.isFinite(t)&&tau>0)
+      this.events?.push({v,t,tau})
       this.value=v
     }
   })
@@ -84,12 +88,16 @@ function audioGraph(){
     }
     createPeriodicWave(real,imag){
       assert.equal(real.length,imag.length)
-      assert.ok(real[6]>0)
+      const wave={real,imag}
+      waves.push(wave)
+      return wave
     }
     createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
     createOscillator(){
       voices++
-      return {start(){},connect(){},frequency:param(),setPeriodicWave(){}}
+      const o={start(){},connect(node){this.level=node.gain},frequency:param(),setPeriodicWave(w){this.wave=w}}
+      oscillators.push(o)
+      return o
     }
     createBufferSource(){return this.createOscillator()}
     createStereoPanner(){const pan=param();pans.push(pan);return {pan,connect(){}}}
@@ -102,13 +110,14 @@ function audioGraph(){
     async resume(){this.state='running'}
     async suspend(){suspends++;this.state='suspended'}
   }
+  if(!stereo)delete FakeAudioContext.prototype.createStereoPanner
   const context={
     window:{webkitAudioContext:FakeAudioContext},
     setTimeout(fn){fn()},clearTimeout(){}
   }
   const a=runInNewContext(js+'\nRaceAudio',context)
   a.unlock()
-  return {a,context,filters,master,pans,get voices(){return voices},get contexts(){return contexts},get suspends(){return suspends}}
+  return {a,context,filters,master,pans,oscillators,waves,get voices(){return voices},get contexts(){return contexts},get suspends(){return suspends}}
 }
 
 test('fixed Web Audio graph and finite mix parameters survive mute, crash and restart',()=>{
@@ -185,16 +194,19 @@ test('host and guest each hear the other five cars across timing lines and lap d
 })
 
 test('snapshot replacement keeps engine state and a fresh grid resets it',()=>{
-  const {a}=audioGraph()
-  let c={id:4,d:damage,s:30,v:87}
+  const {a,oscillators,waves}=audioGraph()
+  const rival=oscillators.filter(o=>o.wave===waves[0])[1]
+  let c={id:4,d:damage,s:30,t:0,v:87}
   for(let i=0;i<60;i++){
     c={...c}
-    a.update(c,.016,1,0,true)
+    a.update(c,.016,1,0,true,[{...c,id:1,s:38}])
   }
   assert.ok(c.rpm>11600&&c.gear===8)
+  assert.ok(rival.frequency.value>140)
   const reset={...c,s:-35,v:0}
-  a.update(reset,.016,0,0,true)
+  a.update(reset,.016,0,0,true,[{...reset,id:1,s:-27}])
   assert.ok(reset.rpm<3800&&reset.gear===1)
+  assert.ok(rival.frequency.value<32)
 })
 
 test('pit limiter pulses only near the speed cap and service idles despite held throttle',()=>{
@@ -246,4 +258,122 @@ test('service produces two short spinning socket bursts, with no noise while hel
   a.update(c,.016,1,0,true)
   assert.equal(socket.level.value,0)
   assert.equal(graph.voices,voices)
+})
+
+test('a shared ten-pulse waveform carries the firing note, bank note and upper harmonics',()=>{
+  const {a,oscillators,waves}=audioGraph()
+  const {real,imag}=waves[0]
+  const amps=Array.from(real,(r,i)=>Math.hypot(r,imag[i]))
+  assert.equal(amps[0],0)
+  assert.equal(Math.max(...amps),amps[10])
+  assert.ok(amps[5]>.25*amps[10]&&amps[20]>.4*amps[10]&&amps[30]>.15*amps[10])
+  const engines=oscillators.filter(o=>o.wave===waves[0])
+  assert.equal(engines.length,6)
+  const c={id:21,v:26.99,d:damage,t:0,s:200}
+  for(let i=0;i<60;i++)a.update(c,1/60,1,0,true)
+  const firingHz=engines[0].frequency.value*10
+  assert.ok(firingHz>1540&&firingHz<1560)
+})
+
+test('load opens the intake, shifts cut power and lift-off fires two timed exhaust pulses',()=>{
+  const {a,filters,oscillators,waves}=audioGraph()
+  const motor=filters.find(f=>f.Q.value===-2)
+  const intake=filters.find(f=>f.frequency.value===1490)
+  const pops=filters.find(f=>f.frequency.value===620).level
+  const bass=oscillators.find(o=>o.wave===waves[1]).level
+  const c={id:21,v:0,t:0,s:0,d:damage}
+  function run(v,load,frames=1){
+    c.v=v
+    for(let i=0;i<frames;i++)a.update(c,1/60,load,0,true)
+  }
+  run(0,0,30)
+  assert.ok(bass.value>0&&motor.level.value>0)
+  assert.equal(intake.level.value,0)
+  run(46.9,1,60)
+  const full=motor.level.value,open=motor.frequency.value
+  assert.ok(intake.level.value>.12)
+  pops.events=[]
+  run(47.1,1)
+  assert.ok(motor.level.value<full*.25)
+  assert.ok(pops.events[0].v>0&&pops.events[1].v===0&&pops.events[1].t<.02)
+  run(50,1,30)
+  assert.ok(motor.level.value>full*.9)
+  run(50,0)
+  assert.ok(motor.frequency.value<open*.5&&motor.level.value<full*.6)
+  assert.ok(bass.value>0&&intake.level.value===0)
+  assert.deepEqual(pops.events.map(e=>e.v>0),[true,false,true,false])
+  assert.ok(pops.events[2].t>.06&&pops.events[3].t<.1)
+  run(50,0,30)
+  assert.equal(pops.events.length,4)
+  run(40,-1)
+  assert.ok(intake.level.value>0) // downshift blip
+  c.d={...damage,cut:true}
+  run(40,1)
+  assert.equal(pops.events.length,1)
+  assert.equal(pops.events[0].v+motor.level.value+bass.value+intake.level.value,0)
+})
+
+test('top-gear soft cut modulates full throttle only near the redline',()=>{
+  const m=audio.transmission()
+  for(const [speed,gas,limited] of [[89,1,false],[91,1,true],[91,0,false]]){
+    hold(m,speed,gas)
+    const power=Array.from({length:60},()=>audio.revs(m,speed,1/60,gas,damage))
+    assert.equal(Math.max(...power)-Math.min(...power)>.25,limited)
+    assert.ok(m.rpm<=audio.redline)
+  }
+})
+
+test('a 22-car field uses five nearest engines across the line, stable through reordering',()=>{
+  const graph=audioGraph()
+  const {a,context,pans,voices,oscillators,waves,filters}=graph
+  context.L=3602
+  const grid=Array.from({length:22},(_,id)=>({id,s:20+id,t:-3,v:54,pedal:1,d:damage}))
+  const me=grid[21]
+  Object.assign(me,{s:3599,t:0})
+  for(let i=16;i<=20;i++)Object.assign(grid[i],{s:3602*2+i-16,t:i-15,v:46+i})
+  const engines=oscillators.filter(o=>o.wave===waves[0]).slice(1)
+  const pitches=()=>engines.map(o=>o.frequency.value)
+  const update=(g=grid)=>a.update({...me},1/60,1,0,true,g)
+  update()
+  assert.equal(pans.length,5)
+  assert.ok(pans.every(p=>p.level.value>0&&p.value>0))
+  assert.ok(pans.reduce((sum,p)=>sum+p.level.value,0)<=.120001)
+  const first=pitches()
+  update(grid.slice().reverse().map(b=>({...b})))
+  assert.deepEqual(pitches(),first)
+  // An excluded driver's skid is still audible. Pulling alongside should
+  // replace the farthest engine, without resetting the other four.
+  const squeal=filters.find(f=>f.Q.value===18)
+  grid[0].tireSlip=1
+  update()
+  assert.ok(squeal.level.value>0)
+  grid[0].s=me.s
+  update()
+  assert.equal(pans.filter(p=>p.value<0).length,1)
+  assert.equal(pitches().filter((x,i)=>x===first[i]).length,4)
+  grid[0].d={...damage,cut:true}
+  update()
+  assert.ok(pans.every(p=>p.value>0))
+  grid[0].d=damage
+  for(let i=0;i<600;i++){
+    for(const b of grid)if(b!==me)b.s=me.s+40*Math.sin(i*.1+b.id)
+    update()
+    assert.ok(pans.reduce((sum,p)=>sum+p.level.value,0)<=.120001)
+  }
+  assert.equal(graph.voices,voices)
+  assert.equal(graph.waves.length,2)
+})
+
+test('mono fallback still mixes closing and receding opponents with Doppler shift',()=>{
+  const {a,oscillators,waves,pans}=audioGraph(false)
+  const me={id:21,v:75,s:0,t:0,d:damage}
+  const b={id:19,v:45,s:8,t:0,pedal:1,d:damage}
+  const rival=oscillators.filter(o=>o.wave===waves[0])[1]
+  a.update(me,.016,1,0,true,[me,b])
+  const closing=rival.frequency.value,gas=rival.level.value
+  b.s=-8;b.pedal=-1
+  a.update(me,.016,1,0,true,[me,b])
+  assert.equal(pans.length,0)
+  assert.ok(closing>rival.frequency.value*1.1)
+  assert.ok(gas>rival.level.value&&rival.level.value>0)
 })

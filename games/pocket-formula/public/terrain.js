@@ -6,7 +6,7 @@ const Terrain=(()=>{
   const size=2048
   let ppm,span
   canvas.width=canvas.height=size
-  let tile,center,seed,course,palette,dry
+  let tile,center,seed,course,palette,grid,dry
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   function box(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
   function dot(x,y,r,c){g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=c;g.fill()}
@@ -62,11 +62,13 @@ const Terrain=(()=>{
     g.font='900 64px Arial';g.textAlign='center';g.textBaseline='middle'
     g.fillStyle=ink;g.fillText(text,0,0);g.restore()
   }
-  function garage(id){
+  function garage({id,stop},spacing,number){
     const paint=colors[id],white='#f8faf7',charcoal='#222e37'
-    const width=(Pit.box(1)-Pit.box(0))*.5
-    local(Pit.box(id),Pit.stall)
+    local(stop,Pit.stall)
     // Concrete crew apron, stop mark and matching overhead fascia.
+    // Scale only the building. The car and the crew keep their sizes.
+    const width=9
+    g.save();g.scale(spacing/(2*width),1)
     box(-width,3,width*2+.08,16,'#28333e')
     box(-width,3,width*2,.78,paint)
     box(-width,3.85,width*2,.46,'#060e17')
@@ -81,17 +83,19 @@ const Terrain=(()=>{
       for(let j=0;j<5;j++)box(side*5.7-1.06,6.3+.8*j,1.98,.48,'#647782')
     }
     box(-3.1,5.5,6.2,6.2,charcoal);box(-3.1,5.5,6.2,.82,paint)
-    lettering(String(id+1).padStart(2,'0'),-.18,8.9,3.1,white)
+    lettering(String(number).padStart(2,'0'),-.18,8.9,3.1,white)
+    g.restore()
     // Keep the middle clear for the live pit crew and stopped car.
     box(-5.2,-2.46,10.4,4.92,paint+'52')
+    const equipment=min(6.9,spacing/2-.67)
     for(const side of [-1,1]){
       box(-5.2,side*2.3-.1,10.4,.22,paint)
       box(side*5.1-.12,-2.4,.24,4.8,white)
       box(-1.1,side*1.78-.09,3.6,.2,white)
       box(2.5,side*1.33-.42,.25,.86,white)
-      box(side*6.9-.8,1.35,1.6,1.32,charcoal)
-      box(side*6.9-.8,1.45,1.6,.46,paint)
-      dot(side*6.7,.33,.53,'#152029');dot(side*6.7,.33,.21,'#929fa5')
+      box(side*equipment-.58,1.35,1.16,1.32,charcoal)
+      box(side*equipment-.58,1.45,1.16,.46,paint)
+      dot(side*equipment,.33,.53,'#152029');dot(side*equipment,.33,.21,'#929fa5')
     }
     g.restore()
   }
@@ -153,7 +157,8 @@ const Terrain=(()=>{
       dot(0,-.55,.43,i===limit?'#f9422e':'#55f393')
       g.restore()
     }
-    colors.forEach((_,id)=>garage(id))
+    const {spacing,bays}=Pit.layout(grid)
+    bays.forEach((bay,i)=>garage(bay,spacing,i+1))
   }
   function build(n,density){
     ppm=density;span=size/ppm
@@ -217,29 +222,29 @@ const Terrain=(()=>{
       g.restore()
     })
     if(lo<Pit.exit&&hi>Pit.entry)pitLane()
-    if(lo<=0&&hi>=-76){
+    if(lo<=0&&hi>=-10-(grid.length-1)*8){
       local(0)
       for(let i=0;i<32;i++)for(let j=0;j<3;j++)box(j*.5,i*.5-8,.51,.51,(i+j)%2?'#13171a':'#fff')
       g.restore()
-      for(let i=0;i<10;i++){
-        local(-4-i*8,i%2?3:-3)
-        box(0,-2,.13,4,'#eee');box(-.95,-1.2,.1,2.4,'#fadb50')
-        for(let t of [-2,2])box(-2,t,2,.13,'#eee')
+      for(let i=0;i<grid.length;i++){
+        local(-7-i*8,i%2?3:-3)
+        box(3,-2,.13,4,'#eee');box(2.05,-1.2,.1,2.4,'#fadb50')
+        for(let t of [-2,2])box(1,t,2,.13,'#eee')
         g.restore()
       }
     }
   }
   const buffer=document.createElement('canvas'),b=buffer.getContext('2d',{alpha:false})
-  // Small compositors can struggle with a large CSS layer tilted in 3D.
-  // In that case rotate into a compact buffer and sample horizontal rows
-  // with the inverse ground projection. Keep the same camera and collisions.
-  function software(cam,ctx){
+  // Rotate once into a buffer, then sample the inverse perspective and
+  // elevation for each screen band. The buffer stays fixed as grades change.
+  function software(cam,ctx,compact){
     const w=ctx.canvas.width,h=ctx.canvas.height
     // Project the top and bottom of the actual viewport into the reference
     // plane. A fixed pad sized for the old tilt cuts off the approaching road.
     const den=cam.cr-cam.y*cam.sr/cam.f
     const top=cam.y/den,bottom=(H-cam.y)/(cam.cr+(H-cam.y)*cam.sr/cam.f)
-    const k=min(w/W*den/cam.cr,h/(top+bottom))
+    const fine=!compact&&quality==='High'
+    const k=min(w/W*den/cam.cr,h/(top+bottom))*(compact?1:fine?1.65:1.22)
     const sw=Math.ceil(W*k*cam.cr/den)+4,sh=Math.ceil((top+bottom)*k)+4
     if(buffer.width!==sw||buffer.height!==sh){buffer.width=sw;buffer.height=sh}
     const sy=top*k+2
@@ -247,14 +252,15 @@ const Terrain=(()=>{
     b.setTransform(k,0,0,k,sw*.5,sy)
     b.rotate(cam.rot)
     b.drawImage(canvas,(center.x-cam.p.x-span/2)*cam.k,(center.y-cam.p.y-span/2)*cam.k,span*cam.k,span*cam.k)
-    const stride=max(1,Math.floor(h/420))
-    let row=-top
+    const stride=max(1,Math.round(h/(compact?350:fine?850:500)))
+    let row=-top,source=row
     for(let y=0;y<h;y+=stride){
       const rows=min(stride,h-y),v=(y+rows)*H/h-cam.y
       const next=v/(cam.cr+v*cam.sr/cam.f)
       const srcW=W*k*(1-(row+next)*.5*cam.sr/cam.f)
-      ctx.drawImage(buffer,(sw-srcW)*.5,sy+k*row,srcW,(next-row)*k,0,y,w,rows)
-      row=next
+      const stop=cam.hill?cam.hill.inverse(next):next
+      ctx.drawImage(buffer,(sw-srcW)*.5,sy+k*source,srcW,(stop-source)*k,0,y,w,rows)
+      row=next;source=stop
     }
   }
   function move(cam,ctx,compact){
@@ -262,13 +268,14 @@ const Terrain=(()=>{
     // of lateral runoff. Change density only when the tile needs replacing.
     const n=Math.round((wrap(cam.s+L/2)-L/2)/48)*48
     const paint=colors.join(',')
-    if(tile!==n||cam.radius+50>span/2||course!==circuit||palette!==paint){
-      course=circuit;dry=circuit==='laguna';palette=paint
+    if(tile!==n||cam.radius+50>span/2||course!==circuit||palette!==paint||grid!==startGrid){
+      course=circuit;dry=circuit==='laguna';palette=paint;grid=startGrid
       build(n,cam.radius<=120?6:cam.radius<=154?5:4)
       tile=n
     }
-    if(canvas.hidden!==compact)canvas.hidden=compact
-    if(compact){software(cam,ctx);return}
+    const scan=compact||!!cam.hill
+    if(canvas.hidden!==scan)canvas.hidden=scan
+    if(scan){software(cam,ctx,compact);return}
     const x=(center.x-cam.p.x-span/2)*cam.k,y=(center.y-cam.p.y-span/2)*cam.k
     canvas.style.transform='translate('+cam.x+'px,'+cam.y+'px) perspective('+cam.f+'px) rotateX('+cam.pitch+'rad) rotate('+cam.rot+'rad) translate('+x+'px,'+y+'px) scale('+cam.k/ppm+')'
   }

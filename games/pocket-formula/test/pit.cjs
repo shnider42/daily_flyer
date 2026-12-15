@@ -4,10 +4,11 @@ const {test}=require('node:test')
 const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 const {runInNewContext}=require('node:vm')
-const code=['track','damage','strategy','pit'].map(name=>
+const code=['track','roster','damage','strategy','pit'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')
 ).join('\n')
-const {Pit,Damage,Strategy,L,point}=runInNewContext(code+';({Pit,Damage,Strategy,L,point})')
+const {Pit,Roster,Damage,Strategy,L,point,setTrack,length}=runInNewContext(code+
+  ';({Pit,Roster,Damage,Strategy,L,point,setTrack,length:()=>L})')
 const dt=1/90
 
 function car(id=0){
@@ -28,6 +29,17 @@ test('pit assist only takes a requested intermediate-lap stop in the entry windo
   assert.equal(Pit.step(c,dt,[c],1),false)
   c.order=null
   assert.equal(Pit.step(c,dt,[c],2),false)
+})
+
+test('a car in the pit exit cannot trigger a new stop at the start of the following lap',()=>{
+  const c=car(),ahead=car(1)
+  c.s=L+15
+  ahead.s=L+35
+  ahead.v=22
+  ahead.pit={phase:'lane',line:L}
+  assert.equal(Pit.step(c,dt,[c,ahead],4),false)
+  assert.ok(c.order)
+  assert.equal(c.pit,null)
 })
 
 test('late entry, limiter, timed repair across the line and smooth release',()=>{
@@ -52,7 +64,7 @@ test('late entry, limiter, timed repair across the line and smooth release',()=>
       assert.ok(c.t>=Pit.lane&&c.t<=Pit.stall)
     }
     if(c.pit.phase==='service'){
-      assert.equal(c.s,L+Pit.box(c.id))
+      assert.equal(c.s,L+Pit.box(c.id,[c]))
       assert.equal(c.v,0)
       assert.equal(c.t,Pit.stall)
       assert.equal(c.compound,'soft')
@@ -72,34 +84,55 @@ test('late entry, limiter, timed repair across the line and smooth release',()=>
   assert.ok(c.v>22&&c.v<=39)
 })
 
+function checkSeparation(cars,i){
+  for(const a of cars)for(const b of cars)if(a.id<b.id&&a.pit&&b.pit){
+    if(Math.abs((a.s-a.pit.line)-(b.s-b.pit.line))>8)continue
+    const p=point(a.s,a.t),q=point(b.s,b.t)
+    const dx=q.x-p.x,dy=q.y-p.y
+    const sep=[p.a+a.yaw,q.a+b.yaw].some(axis=>{
+      const ca=Math.cos(axis),sa=Math.sin(axis)
+      const dot=Math.abs(Math.cos(p.a+a.yaw-q.a-b.yaw))
+      const cross=Math.abs(Math.sin(p.a+a.yaw-q.a-b.yaw))
+      return Math.abs(dx*ca+dy*sa)>=2.88*(1+dot)+1.43*cross||
+        Math.abs(dy*ca-dx*sa)>=1.43*(1+dot)+2.88*cross
+    })
+    assert.ok(sep,`cars ${a.id} and ${b.id} on tick ${i}: ${a.s},${a.t} vs ${b.s},${b.t}`)
+  }
+}
+
+function simulateOrders(cars){
+  let queued=false
+  for(let i=0;i<90*90;i++){
+    for(const c of cars)if(!c.finished){
+      const before=c.s
+      if(!Pit.step(c,dt,cars,4))c.s+=c.v*dt
+      assert.ok(c.s>=before&&c.s-before<=91*dt+1e-6)
+      if(!c.pit&&c.stops)c.finished=true
+      if(!c.pit)continue
+      const pos=c.s-c.pit.line
+      if(pos>=Pit.limit&&pos<=Pit.release)assert.ok(c.v<=Pit.cap+1e-8)
+      if(c.pit.phase==='service'){
+        assert.equal(c.t,Pit.stall)
+        assert.equal(pos,c.pit.stop)
+      }
+      if(!c.pit.served&&c.v===0&&c.t===Pit.lane&&pos===c.pit.stop-12)queued=true
+    }
+    checkSeparation(cars,i)
+    if(cars.every(c=>c.finished))break
+  }
+  assert.ok(cars.every(c=>c.finished&&c.stops===1&&c.compound==='hard'),
+    JSON.stringify(cars.filter(c=>!c.finished).map(c=>[c.id,c.s,c.v,c.pit?.phase,c.pit?.stop])))
+  return queued
+}
+
 test('six simultaneous orders stay clear while stopping and leaving the boxes',()=>{
-  const cars=[0,1,2,3,4,5].map(id=>{
+  simulateOrders([0,1,2,3,4,5].map(id=>{
     const c=car(id)
     c.s+=id*8
     c.t=id%2?-4:4
     c.v=69
     return c
-  })
-  for(let i=0;i<90*65;i++){
-    for(const c of cars)if(!c.finished){
-      Pit.step(c,dt,cars,3)
-      if(!c.pit&&c.stops)c.finished=true
-    }
-    for(const a of cars)for(const b of cars)if(a.id<b.id&&a.pit&&b.pit){
-      const p=point(a.s,a.t),q=point(b.s,b.t)
-      const dx=q.x-p.x,dy=q.y-p.y
-      const sep=[p.a+a.yaw,q.a+b.yaw].some(axis=>{
-        const ca=Math.cos(axis),sa=Math.sin(axis)
-        const dot=Math.abs(Math.cos(p.a+a.yaw-q.a-b.yaw))
-        const cross=Math.abs(Math.sin(p.a+a.yaw-q.a-b.yaw))
-        return Math.abs(dx*ca+dy*sa)>=2.88*(1+dot)+1.43*cross||
-          Math.abs(dy*ca-dx*sa)>=1.43*(1+dot)+2.88*cross
-      })
-      assert.ok(sep,`cars ${a.id} and ${b.id} on tick ${i}`)
-    }
-    if(cars.every(c=>c.finished))break
-  }
-  assert.ok(cars.every(c=>c.finished&&c.stops===1))
+  }))
 })
 
 test('exit yields to faster traffic on another lap, then resumes',()=>{
@@ -116,3 +149,38 @@ test('exit yields to faster traffic on another lap, then resumes',()=>{
   for(let i=0;c.pit&&i<90*10;i++)Pit.step(c,dt,[c,b],3)
   assert.equal(c.pit,null)
 })
+
+test('pit exit preserves road speed when the handoff falls between ticks',()=>{
+  for(const fraction of [.01,.25,.5,.99]){
+    const c=car(5)
+    c.v=39
+    c.s=L+Pit.exit-c.v*dt*fraction
+    c.t=6
+    c.pit={phase:'exit',served:true,line:L,target:6}
+    assert.ok(Pit.step(c,dt,[c],3))
+    assert.equal(c.pit,null)
+    assert.equal(c.s,L+Pit.exit)
+    assert.equal(c.v,39)
+  }
+})
+
+for(const track of ['spa','laguna'])for(const count of [6,12,22]){
+  test(`${track} · ${count} cars enter side by side and complete team stops across laps`,()=>{
+    setTrack(track)
+    const grid=Roster.grid([],count)
+    const {bays,stops,spacing}=Pit.layout(grid)
+    assert.equal(bays.length,new Set(grid.map(d=>d.team)).size)
+    assert.ok(spacing>=13&&bays[0].stop>=Pit.limit+12&&bays.at(-1).stop<=Pit.release-12)
+    const cars=grid.map((driver,id)=>{
+      const c=Object.assign(car(id),driver)
+      assert.equal(stops[id],Pit.box(id,grid))
+      c.s=(1+id%2)*length()+Pit.entry-14*Math.floor(id/2)
+      c.t=id%2?3:-3
+      c.v=72
+      if(id===0)c.d.rear=.8
+      return c
+    })
+    const queued=simulateOrders(cars)
+    if(count===22)assert.ok(queued)
+  })
+}

@@ -242,3 +242,74 @@ test('throttle management controls heat and power loss after a coolant leak',()=
   assert.equal(c.d.out,'Cooling failure')
   assert.equal(tick(c).power,0)
 })
+
+test('crush follows the struck region, side and selected damage setting',()=>{
+  for (const [region,zone] of ['front','side','rear'].entries()) {
+    for (const side of [-1,1]) {
+      const index=2*region+(side>0)
+      const depths=['basic','medium','hardcore'].map(mode=>{
+        const c=car(mode)
+        Damage.impact(c,zone,side,.21)
+        assert.deepEqual(c.d.crush,[0,0,0,0,0,0])
+        Damage.impact(c,zone,side,.76)
+        assert.ok(c.d.crush[index]>0 && c.d.crush[index]<=1)
+        for(let i=0; i<6; i++){
+          if(i===index)continue
+          if((i^1)===index&&zone!=='side'){
+            assert.ok(c.d.crush[i]>0 && c.d.crush[i]<c.d.crush[index])
+          } else assert.equal(c.d.crush[i],0)
+        }
+        return c.d.crush[index]
+      })
+      assert.ok(depths[0]<depths[1] && depths[1]<depths[2])
+      assert.ok(depths[2]>.42)
+    }
+  }
+})
+
+test('repeated hits fold a panel once and a repaired wing does not straighten the chassis',()=>{
+  const Strategy=require('../public/strategy.js')
+  const c=car('medium')
+  for(let i=0;i<8;i++)Damage.impact(c,'front',-1,.59)
+  assert.equal(c.d.crush[0],.7)
+  assert.equal(c.d.crush[1],0)
+  Damage.impact(c,'front',1,.58)
+  assert.ok(c.d.crush[1]>0)
+  assert.equal(c.d.events.filter(e=>e.type==='panel').length,1)
+  const shape=c.d.crush.slice()
+  assert.ok(Strategy.service(c,'medium',true))
+  assert.equal(c.d.front,0)
+  assert.deepEqual(c.d.crush,shape)
+  assert.ok(Damage.report(c).includes('Left nose crushed'))
+  Damage.init(c,'medium')
+  assert.deepEqual(c.d.crush,[0,0,0,0,0,0])
+})
+
+test('front, side and tail damage affect different aspects of driving',()=>{
+  const damaged=index=>{
+    const c=car()
+    c.d.crush[index]=.7
+    return tick(c)
+  }
+  const nose=damaged(0), left=damaged(2), right=damaged(3), tail=damaged(4)
+  assert.ok(nose.grip<tail.grip && tail.grip<1)
+  assert.ok(tail.braking<nose.braking)
+  assert.ok(left.drag>nose.drag && left.drag>tail.drag)
+  assert.ok(left.pull<0 && left.pull===-right.pull)
+})
+
+test('another car hitting a wreck adds deformation without repeating retirements or fire rolls',()=>{
+  const c=car('hardcore',.6,.4,.9)
+  Damage.impact(c,'side',-1,.9)
+  assert.equal(c.d.out,'RL wheel lost')
+  const history=JSON.stringify(c.d.tires)
+  c.d.random=()=>assert.fail('a wreck cannot roll for further failures')
+  c.d.events.length=0
+  Damage.impact(c,'rear',1,1)
+  Damage.impact(c,'side',1,.9)
+  assert.ok(c.d.crush[5]===1 && c.d.crush[3]>.5)
+  assert.ok(c.d.events.some(e=>e.type==='panel'))
+  assert.equal(c.d.out,'RL wheel lost')
+  assert.equal(JSON.stringify(c.d.tires),history)
+  assert.ok(!c.d.fire && !c.d.blast)
+})

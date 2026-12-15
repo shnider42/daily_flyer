@@ -2,10 +2,32 @@
 // Positions are signed metres from the timing line. The same geometry is
 // used for the painted lane and the route taken after a pit request.
 const Pit=(()=>{
-  const entry=-230,open=-180,limit=-80,release=72,exit=150
+  const entry=-230,open=-180,limit=-96,release=72,exit=150
   const lane=16,stall=21,cap=80/3.6
-  const box=id=>-50+id*18
   const {min,max,abs,sqrt}=Math
+  const clearance=7.2,turnIn=10,hold=12
+  // Every team gets one physical crew and bay, even if its two drivers
+  // start far apart. Fit the crew apron, jack men and turn-in between bays.
+  function layout(grid){
+    const teams=new Map(),bays=[],stops=[]
+    grid.forEach((car,index)=>{
+      const id=car.id??index
+      const team=car.team??(grid.length>12?Math.floor(id/2):id)
+      if(!teams.has(team)){
+        const bay={id,drivers:[]}
+        bays.push(bay);teams.set(team,bay)
+      }
+      teams.get(team).drivers.push(id)
+    })
+    const spacing=min(18,Math.floor((release-limit-2*hold)/max(1,bays.length-1)))
+    const middle=bays.length<=6?-5:(limit+release)/2
+    bays.forEach((bay,i)=>{
+      bay.stop=middle+(i-(bays.length-1)/2)*spacing
+      for(const id of bay.drivers)stops[id]=bay.stop
+    })
+    return {spacing,bays,stops}
+  }
+  const box=(id,grid)=>layout(grid).stops[id]
   const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x)
   const ramp=s=>ease((s-open)/(limit-open))-ease((s-release)/(exit-release))
   const outer=s=>12.6+(24-12.6)*ramp(s)
@@ -20,13 +42,22 @@ const Pit=(()=>{
       return p.offset+(path(s)-p.offset)*blend
     }
     if(s>release)return lane+(p.target-lane)*ease((s-release)/(exit-release))
-    return lane+(stall-lane)*ease(1-abs(s-p.stop)/14)
+    return lane+(stall-lane)*ease(1-abs(s-p.stop)/turnIn)
   }
 
-  function enter(c,laps){
+  function enter(c,cars,laps){
     const lap=Math.ceil(c.s/L),line=lap*L,s=c.s-line
-    if(!c.order||lap<1||lap>=laps||s<entry||s>open||Math.cos(c.yaw)<=0)return false
-    c.pit={phase:'entry',remaining:0,line,start:s,offset:c.t,stop:box(c.id),
+    const queueStart=entry-clearance*(cars.length-1)
+    if(!c.order||lap<1||lap>=laps||s<queueStart||s>open||Math.cos(c.yaw)<=0)return false
+    // A busy lane may back up past the pit sign. Admit requested cars
+    // to the queue before they reach the back of a stopped row, while
+    // keeping them in their approach lanes up to the normal entry line.
+    if(s<entry&&!cars.some(b=>{
+      if(!b.pit)return false
+      const gap=relative(c,b)
+      return gap>=0&&gap<clearance+max(0,c.v*c.v-b.v*b.v)/82+2
+    }))return false
+    c.pit={phase:'entry',remaining:0,line,start:max(open,s+10),offset:c.t,stop:box(c.id,cars),
       box:c.order.box,repair:c.order.repair,target:6,served:false}
     c.order=null
     c.gravel=false
@@ -54,7 +85,7 @@ const Pit=(()=>{
   }
 
   function step(c,dt,cars,laps){
-    if(!c.pit&&!enter(c,laps))return false
+    if(!c.pit&&!enter(c,cars,laps))return false
     const p=c.pit,s=c.s-p.line
     if(p.phase==='service'){
       p.remaining=max(0,p.remaining-dt)
@@ -68,7 +99,9 @@ const Pit=(()=>{
       // including to cars on another lap passing the same physical stall.
       for(const b of cars)if(b!==c&&b.pit&&b.pit.phase!=='service'){
         const gap=relative(c,b)
-        if(gap>-27&&gap<8)return true
+        // Leave approaching traffic its braking distance. A stopped
+        // teammate at the waiting line must never block the release.
+        if(gap>-(clearance+b.v*b.v/38)&&gap<clearance)return true
       }
       p.phase='lane'
     }
@@ -82,17 +115,37 @@ const Pit=(()=>{
       speed=min(speed,sqrt(34*(release-s)))
     }
     for(const b of cars){
-      if(b===c||!b.pit||b.pit.phase==='service')continue
+      if(b===c||!b.pit)continue
       const gap=relative(c,b)
       if(gap<0||gap===0&&b.id>c.id)continue
-      const room=max(0,gap-7.2)
+      // Queue on the through lane before turning in. Reserve the box
+      // while the teammate is approaching, working or waiting to pull out.
+      if(!p.served&&p.stop===b.pit.stop&&(!b.pit.served||b.pit.phase==='service')){
+        const wait=max(0,p.stop-hold-s)
+        end=min(end,s+wait)
+        speed=min(speed,sqrt(34*wait))
+      }
+      if(b.pit.phase==='service')continue
+      // Use the remaining length of the two-lane approach to fall in
+      // behind a car alongside. Both roll forward until the merge.
+      if(s<p.start&&gap<clearance+1.5&&abs(c.t-b.t)>3){
+        const straight=b.pit.start-(b.s-b.pit.line)
+        if(straight>0){
+          const fraction=min(1,max(0,1-(clearance+1.5-gap)/straight))
+          speed=min(speed,b.v*fraction)
+          continue
+        }
+      }
+      const room=max(0,gap-clearance)
       end=min(end,s+room)
       speed=min(speed,sqrt(b.v*b.v+38*room))
     }
     let v=min(c.v+10*dt,speed)
     if(s<limit&&s+v*dt>=limit)v=min(v,cap)
     const next=min(end,s+dt*v)
-    c.v=max(0,min(v,(next-s)/dt))
+    // Clip position at the control handoff without braking the car for
+    // the unused fraction of this tick. Queues still need the speed cap.
+    c.v=next>=exit?v:max(0,min(v,(next-s)/dt))
     c.s=p.line+next
     const slope=(route(p,next+.01)-route(p,next-.01))/.02
     c.yaw=Math.atan(slope)
@@ -109,5 +162,5 @@ const Pit=(()=>{
     else if(next>=limit)p.phase='lane'
     return true
   }
-  return {entry,open,limit,release,exit,lane,stall,cap,path,box,outer,step}
+  return {entry,open,limit,release,exit,lane,stall,cap,path,layout,box,outer,step}
 })()
