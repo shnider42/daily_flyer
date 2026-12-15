@@ -439,6 +439,448 @@ const CarArt = (() => {
     }
   }
 
+  // A stock car has a full-width shell around the tires. The door sills,
+  // hood, deck and roof are separate planes so that the window posts stay
+  // anchored to the body when the driver spins or the camera turns.
+  function stockShape(c,d){
+    const m=deformation(d),[fl=0,fr=0,,,rl=0,rr=0]=d.crush||[]
+    const cell=m.noNose&&m.noTail
+    const half=cell?.91:1.12
+    const width=side=>half-(missingPod(m,side)?min(.21,half-.68):.20*(side<0?m.l:m.r))
+    const tip=m.noNose?-1.10:-2.54+.38*m.f+.09*min(fl,fr)+(d.front===1?.08:0)
+    const end=m.noTail?1.06:2.52-.43*m.b-.10*min(rl,rr)
+    const nose=m.noNose?0:(fl-fr)*.19,tail=m.noTail?0:(rl-rr)*.12
+    const back=m.noTail?.96:min(1.62,end-.36)
+    const w=half-.18,h=half-.10
+    const plan=[nose-w,tip,nose+w,tip,half,tip+.23,
+      half,-.82,width(1),-.18,width(1),.58,half,.96,half,end-.12,
+      tail+h,end,tail-h,end,-half,end-.12,-half,.96,-width(-1),.58,
+      -width(-1),-.18,-half,-.82,-half,tip+.23]
+    return {...m,half,width,tip,end,nose,tail,plan,back,
+      deck:.78-(m.twist?.13:0),crown:m.twist?1.06:1.30,roof:min(.74,half-.13),
+      glass:min(.97,half-.055),roofBack:min(.78,back-.38),roofFront:m.noNose?-.47:-.39,
+      glassFront:m.noNose?-.98:-1.12,pattern:(c.livery??c.id??0)%8}
+  }
+  // Black keyline and a narrow colored backplate keep the roof number
+  // readable in a three-wide group at phone scale.
+  function raceNumber(g,c,x,y,k){
+    g.save()
+    g.translate(x,y)
+    g.scale(.01*k,.01*k)
+    g.transform(1,0,-.16,1,0,0)
+    g.font='900 103px Arial, sans-serif'
+    g.textAlign='center'
+    g.textBaseline='middle'
+    g.lineJoin='round'
+    const label=String(c.number??'42')
+    if(g.strokeText){
+      g.lineWidth=20;g.strokeStyle=c.accent||'#ffd539';g.strokeText(label,-2,7,112)
+      g.lineWidth=13;g.strokeStyle='#08111c';g.strokeText(label,0,3,112)
+    }
+    g.fillStyle='#fffdef'
+    g.fillText(label,0,3,112)
+    g.restore()
+  }
+  function roofPaint(g,c,d,m){
+    const w=m.roof,f=m.roofFront,b=m.roofBack
+    const accent=c.accent||'#fff'
+    shape(g,edge,-w+.1,f-.03,w-.1,f-.03,w+.04,f+.08,w+.04,b-.03,w-.04,b+.04,
+      -w+.04,b+.04,-w-.04,b-.03,-w-.04,f+.08)
+    shape(g,c.color,-w+.08,f+.01,w-.08,f+.01,w,f+.1,w,b-.06,w-.06,b,-w+.06,b,-w,b-.06,-w,f+.1)
+    if(m.pattern%3===0)rect(g,accent,-.17,f+.02,.34,b-f-.03)
+    if(m.pattern%3===1)shape(g,accent,-w,b-.05,.4,f+.02,w-.07,f+.02,-.28,b)
+    if(m.pattern%3===2)rect(g,carbon,-w+.03,f+.04,2*w-.06,b-f-.06)
+    for(const s of [-1,1]){
+      const x=s*(w-.074)
+      line(g,s>0?'#0e112daa':'#ffffff9e',.048,x,f+.06,x,b-.05)
+      line(g,'#1b264d77',.019,x-s*.065,b-.17,x-s*.31,b-.17,x-s*.33,b-.04)
+    }
+    raceNumber(g,c,0,(f+b)*.5,min(w*1.4,b-f-.1))
+    if(m.twist){
+      shape(g,edge,w,b-.04,w-.45,b-.12,w-.11,b-.24,w-.24,b-.31,w+.11,b-.49)
+      shape(g,accent,w+.08,b-.37,w-.16,b-.27,w-.02,b-.19,w-.35,b-.08,w,b+.07)
+      line(g,edge,.084,-w+.05,b-.05,-.24,b-.3,-.11,b-.18,.28,b-.42,w,b-.32)
+      line(g,'#f1f1e8',.035,-w+.03,b-.09,-.24,b-.34,-.11,b-.22,.28,b-.46,w,b-.36)
+    }
+  }
+  function hoodPaint(g,c,d,m){
+    const stripe=m.pattern>=6?c.color:c.accent||'#fff'
+    // Map each livery onto the remaining length of the crushed hood.
+    const len=-m.tip-1.10
+    g.save()
+    g.transform(1,0,-m.nose,len,m.nose,m.tip)
+    shape(g,'#121b3152',-.76,.04,.79,.04,.67,.95,-.66,.95)
+    shape(g,c.color,-.72,.05,.72,.05,.62,.97,-.61,.97)
+    if(m.pattern<2){
+      const x=m.pattern?-.38:0
+      rect(g,stripe,x-.26,0,.22,.94)
+      rect(g,stripe,x+.04,0,.22,.94)
+      line(g,edge,.035,x-.31,.05,x-.31,.87)
+      line(g,edge,.035,x+.31,.05,x+.31,.87)
+    }else if(m.pattern<4){
+      if(m.pattern===3)g.scale(-1,1)
+      shape(g,edge,-.92,.04,-.33,.04,.76,.93,.25,.93)
+      shape(g,stripe,-.72,.04,-.21,.04,.8,.91,.48,.91)
+      shape(g,stripe,-.92,.1,.14,.94,-.13,.94,-.92,.34)
+    }else if(m.pattern<6){
+      for(const s of [-1,1]){
+        g.save();g.scale(s,1)
+        shape(g,stripe,0,.17,.87,.49,.71,.74,0,.43)
+        shape(g,edge,0,.42,.57,.68,.44,.77,0,.59)
+        g.restore()
+      }
+      if(m.pattern===5)rect(g,carbon,-.21,.02,.42,.94)
+    }else{
+      shape(g,carbon,-.68,.05,.67,.05,.57,.91,-.57,.91)
+      if(m.pattern===6){
+        shape(g,stripe,-.4,.05,.03,.05,.29,.37,-.01,.37,.36,.86,-.31,.42,-.09,.42)
+      }else for(let j=0;j<3;j++)shape(g,stripe,-.54+j*.35,.67,-.27+j*.35,.19,
+          -.07+j*.35,.19,-.33+j*.35,.67)
+    }
+    g.restore()
+    for(const s of [-1,1]){
+      g.save();g.scale(s,1)
+      const h=m.tip
+      // Headlamp decals, hood pins, wheel arch flares and cooling louvers.
+      const t=.88+s*m.nose
+      shape(g,edge,t-.4,h+.04,t+.06,h+.03,1.08,h+.24,.85,h+.21)
+      line(g,'#fffbe6',.066,t-.31,h+.09,t+.03,h+.09,1.01,h+.18)
+      line(g,'#ffac39',.039,1.01,h+.23,1.03,h+.34)
+      shape(g,'#fff6',.83,h+.24,.98,h+.34,1.03,-.89,.80,-1.16)
+      shape(g,'#10142061',.84,h+.22,.77,h+.34,.75,-1.20,.85,-1.13)
+      for(let i=0;i<3;i++){
+        const y=-1.22-i*.091
+        line(g,carbon,.059,.24,y,.57,y-.048)
+        line(g,'#ffffff92',.026,.24,y+.03,.57,y-.012)
+      }
+      disc(g,edge,.69,h+.29,.061);disc(g,'#e6e4db',.69,h+.29,.031)
+      g.restore()
+    }
+    if(d.front<1)line(g,edge,.088,m.nose-.92,m.tip,m.nose+.94,m.tip)
+    if(d.front>.05){
+      g.save()
+      g.scale(d.frontSide||1,1)
+      line(g,edge,.052,.99,m.tip+.13,.75,m.tip+.43,.64,m.tip+.36,.39,m.tip+.49)
+      line(g,'#eee9db',.033,1,m.tip+.17,.74,m.tip+.47,.6,m.tip+.41)
+      g.restore()
+    }
+  }
+  function deckPaint(g,c,d,m){
+    const paint=c.color,accent=c.accent||'#fff'
+    shape(g,edge,...m.plan)
+    g.save()
+    g.scale(.97,.982)
+    shape(g,paint,...m.plan)
+    g.restore()
+    if(!m.noNose)hoodPaint(g,c,d,m)
+    // Lost wheels rip an opening in the fender. In plan view the outer
+    // tire is otherwise fully enclosed by the stock car's wider shell.
+    for(let i=0;i<4;i++){
+      const wear=d.tires[i]
+      if(wear<.75||(i<2?m.noNose:m.noTail))continue
+      const rear=i>=2
+      const axle=(rear?1:-1)*(1.54-.43*(d.crush?.[rear?i+2:i]||0))
+      g.save()
+      g.translate(0,axle)
+      g.scale(i%2?1:-1,rear?-1:1)
+      shape(g,edge,1.13,-.42,.91,-.31,.69,-.46,.74,.17,.54,.29,1.06,.38)
+      line(g,'#dec9b0',.067,.72,-.27,1.04,-.16,.84,.1,1.07,.21)
+      if(wear===1){
+        line(g,'#616d78',.11,.76,.05,.97,-.02)
+        disc(g,'#f18543',.88,.07,.092)
+      }else{
+        line(g,'#c1beb6',.05,.74,-.18,.69,.06,.84,.18)
+      }
+      g.restore()
+    }
+    if(!m.noTail){
+      const y=m.end
+      shape(g,'#0e1b3375',-.98,m.back,.96,m.back,1.04,y-.08,-1.04,y-.08)
+      shape(g,paint,-.74,m.back,.74,m.back,.84,y-.12,-.84,y-.12)
+      shape(g,accent,-.86,y-.36,-.36,y-.36,.03,y-.1,-.43,y-.1)
+      shape(g,accent,-.25,y-.36,.03,y-.36,.37,y-.1,.09,y-.1)
+      for(const s of [-1,1]){
+        line(g,'#fff9',.04,s*.88,m.back,s*.9,y-.11)
+        line(g,edge,.102,s*.48,y-.067,s*.98,y-.067)
+        line(g,'#fe454a',.061,s*.55,y-.067,s*.93,y-.067)
+      }
+    }
+    for(const side of [-1,1]){
+      g.save();g.scale(side,1)
+      const w=m.width(side),fold=side>0?m.r:m.l
+      if(missingPod(m,side)){
+        shape(g,edge,w-.19,-.78,m.half+.02,-.84,m.half,.95,w-.24,.69)
+        line(g,'#88909a',.06,w-.07,-.77,w+.08,-.59,w-.19,-.16,w+.06,.48,w-.08,.67)
+        line(g,paint,.09,w+.18,-.7,w+.03,-.4,w+.15,-.26,w,.13)
+      }else{
+        line(g,side<0?'#fff9':'#141c2a88',.096,1.02,-.86,w-.05,-.12,w-.05,.55,1.01,.96)
+        if(fold>.1||d.body>.17&&d.bodySide===side){
+          line(g,carbon,.08,1,-.62,w-.15,-.47,w-.05,-.33,w-.18,.04,w,.39)
+          line(g,'#c1c8cd',.038,1.04,-.58,w-.1,-.47,w,-.32,w-.12,.05,w+.04,.39)
+        }
+      }
+      g.restore()
+    }
+    for(const front of [true,false]){
+      const removed=front?m.noNose:m.noTail
+      const fold=front?m.f:m.b
+      if(!removed&&fold<.15)continue
+      const from=front?m.tip:-m.end
+      g.save()
+      g.scale(front?(d.frontSide||1):(d.rearSide||1),front?1:-1)
+      if(removed){
+        rect(g,edge,-m.half,from-.05,m.half*2,.28)
+        pleats(g,paint,0,from-.03,m.half*1.94,.44)
+      }else{
+        const y=from+.13
+        const reach=min(1,.24+fold)
+        shape(g,edge,-reach,y+.05,.09,y+.24,.44,y+.07,.68,y+.18,1.1,y-.13,
+          .96,y+.38,.67,y+.54,.24,y+.25,-.22,y+.4)
+        pleats(g,paint,.41-.26*fold,y,.36+reach,.3+.27*fold)
+        shape(g,paint,.55,y+.29,1.13,y-.03,.91,y+.4,.63,y+.58)
+        line(g,'#fff9',.047,.48,y+.33,1.13,y-.03,.94,y+.39)
+      }
+      g.restore()
+    }
+  }
+  function doorPaint(g,c,d,m){
+    const accent=c.accent||'#fff'
+    rect(g,c.color,-1.10,-.35,2.20,.70)
+    rect(g,'#061a3f72',-1.1,-.35,2.2,.7)
+    rect(g,'#09111d',-1.10,.25,2.20,.12)
+    shape(g,accent,-1.10,.23,-.57,.15,1.10,-.35,1.1,-.07,-.34,.23)
+    line(g,'#ffffff80',.044,-1.1,-.34,1.1,-.34)
+    raceNumber(g,c,.09,0,.62)
+    for(let j=0;j<3;j++)rect(g,j===1?accent:'#f3f5eb',.71,-.25+.134*j,.24,.079)
+    line(g,carbon,.036,-.98,.16,-.66,.16)
+  }
+  function fascia(g,c,d,m){
+    const w=1.12
+    rect(g,edge,-w,-.37,2*w,.74)
+    rect(g,c.color,-w,-.30,2*w,.46)
+    rect(g,'#06112482',-w,-.30,2*w,.46)
+    if(!m.noTail){
+      rect(g,edge,-w,-.24,2*w,.22)
+      for(const s of [-1,1]){
+        line(g,'#b52637',.113,s*.38,-.13,s*.97,-.13)
+        line(g,'#ff6c55',.035,s*.44,-.16,s*.91,-.16)
+      }
+      line(g,edge,.065,-.44,.07,.44,.07)
+      for(let i=-3;i<=3;i++)rect(g,'#505561',i*.21-.026,.18,.052,.16)
+    }
+  }
+  function intake(g,c,d,m){
+    const w=1.12
+    rect(g,edge,-w,-.37,2*w,.74)
+    if(d.front===1){
+      for(let j=-4;j<=4;j++){
+        rect(g,'#4a5360',j*.2-.05,-.27,.12,.5)
+        rect(g,'#a3aba7',j*.2-.05,-.27,.04,.39)
+      }
+      line(g,c.color,.09,-1,.08,-.68,.2,-.44,.14,.23,.28,.49,.13,.75,.15,1,.04)
+      return
+    }
+    rect(g,c.color,-w,-.34,2*w,.53)
+    rect(g,'#1418225f',-w,-.34,2*w,.53)
+    shape(g,edge,-.66,.22,-.49,-.15,.49,-.15,.66,.22)
+    for(let i=0;i<3;i++)rect(g,'#343c48',-.48,-.09+.094*i,.96,.034)
+    for(const s of [-1,1]){
+      line(g,edge,.18,s*.49,-.24,s*1.06,-.17)
+      line(g,'#fff1c7',.089,s*.58,-.25,s*1,-.19)
+      line(g,carbon,.12,s*.79,.06,s*1,.09)
+    }
+  }
+  // Draw the cockpit as a frustum. The glass is an inclined plane,
+  // never a second top-down outline laid over the windscreen.
+  function greenhouse(g,c,d,m,x,y){
+    const shift=m.twist*.095
+    const left=x*m.deck,right=x*m.crown+shift
+    const toe=y*m.deck,top=y*m.crown
+    const a=m.glassFront+toe,b=m.back+toe,u=m.roofFront+top,v=m.roofBack+top
+    const w=m.glass,r=m.roof
+    // A dark interior under the windscreen prevents road showing at the
+    // steepest camera angles and between two adjacent antialiased panes.
+    shape(g,edge,left-w,a,left+w,a,left+w,b,left-w,b)
+    for(const s of [-1,1]){
+      const near=left+s*w,far=right+s*r
+      if(s*(near-far)<=0)continue
+      shape(g,c.color,near,a,far,u,far,v,near,b)
+      shape(g,edge,near,a+.16,far,u+.07,far,v-.085,near,b-.19)
+      const x1=near+.14*(far-near),x2=near+.83*(far-near)
+      const y1=a+.19+.14*(u-a),y2=u+.07+.17*(a-u)
+      shape(g,'#213145',x1,y1,x2,y2,x2,v-.13+.17*(b-v),x1,b-.25+.14*(v-b))
+      line(g,'#88a6bb',.028,near,a+.16,far,u+.07)
+      line(g,carbon,.1,near,toe+.39,far,top+.33)
+      line(g,carbon,.067,near,b-.19,far,v-.085)
+      if(s===-1&&abs(x)>.36){
+        // Driver net on the left and a visible helmet when occupied.
+        const seatX=(x1+x2)*.5,seatY=(toe+top)*.5-.09
+        if(occupant(c)!=='empty'){
+          disc(g,edge,seatX,seatY,.22)
+          disc(g,c.helmetThrown?'#edf1ee':(helmets[c.number==='42'?5:c.id%6]||'#3b96ff'),seatX,seatY,.18)
+          line(g,carbon,.076,seatX-.12,seatY-.07,seatX+.09,seatY-.12)
+        }
+        for(let i=0;i<4;i++)line(g,'#030a12a1',.031,x1,toe+.24-i*.18,x2,top+.24-i*.18)
+      }
+    }
+    // Connect corresponding points on the windshield and upper frame.
+    for(const front of [true,false]){
+      const lo=front?a:b,hi=front?u:v
+      if((front?hi-lo:lo-hi)<=0)continue
+      const hue=front?'#213751':'#162337'
+      shape(g,edge,left-w,lo,left+w,lo,right+r,hi,right-r,hi)
+      const pt=(side,f)=>[left+(right-left)*f+side*(w+(r-w)*f),lo+(hi-lo)*f]
+      shape(g,hue,...pt(-.9,.08),...pt(.9,.08),...pt(.91,.90),...pt(-.91,.90))
+      shape(g,front?'#557996':'#304e69',...pt(-.9,.11),...pt(-.65,.11),...pt(.24,.89),...pt(-.47,.89))
+      shape(g,front?'#a2c8d8':'#57738f',...pt(-.52,.11),...pt(-.41,.11),...pt(.37,.89),...pt(.26,.89))
+      if(front){
+        const [xx,yy]=pt(-.43,.53)
+        const seat=occupant(c)
+        g.save();g.translate(xx,yy);g.scale(1,min(1.22,abs(hi-lo)*.98))
+        disc(g,'#09121f',0,0,.244)
+        if(seat==='empty'){
+          line(g,'#435568',.058,-.13,-.13,-.03,.11,.13,-.13)
+        }else{
+          disc(g,seat==='hood'?'#edf1ee':(helmets[c.number==='42'?5:c.id%6]||'#3b96ff'),0,0,.185)
+          line(g,'#f3f3ea',.048,-.02,-.16,-.02,.17)
+          line(g,edge,.078,-.15,-.06,0,-.1,.15,-.06)
+        }
+        g.restore()
+      }
+      for(const s of [-1,1]){
+        line(g,carbon,.044,...pt(s*(front?.13:.45),.08),...pt(s*(front?.13:.45),.95))
+        line(g,c.color,.072,...pt(s,0),...pt(s,1))
+      }
+      line(g,'#ffffff85',.04,...pt(-.91,.07),...pt(.91,.07))
+      if((front?m.f:m.b)>.41||m.twist){
+        const side=front?d.frontSide||1:d.rearSide||1
+        line(g,'#dbeaf6',.028,...pt(.84*side,.02),...pt(.44*side,.36),...pt(.58*side,.48),...pt(.13*side,.86))
+        line(g,'#90afc2',.029,...pt(.44*side,.36),...pt(.22*side,.23),...pt(-.32*side,.53))
+      }
+    }
+  }
+  function stockCar(g,c,d,time,view,x,y,atlas){
+    const m=atlas?.m||stockShape(c,d)
+    const z=m.deck,dx=x*z,dy=y*z
+    const outline=m.plan,edgeCount=outline.length
+    function tile(part){
+      if(atlas)g.drawImage(atlas.image,0,part.y*atlas.scale,atlas.image.width,part.h*atlas.scale,
+        -1.5,part.top,3,part.h/px)
+      else part.paint(g,c,d,m)
+    }
+    g.save()
+    // Ground shadow plus the shaded strip connecting each visible lower
+    // sill to its raised flank. Reuse the deck outline for crushed ends.
+    const angle=view?view.cam.rot-view.rotation:0
+    g.save()
+    g.translate(.28*cos(angle)-.16*sin(angle),.28*sin(angle)+.16*cos(angle))
+    shape(g,'#05090c78',...outline)
+    g.restore()
+    shape(g,edge,...outline)
+    if(dx||dy){
+      for(let i=0;i<edgeCount;i+=2){
+        const j=(i+2)%edgeCount
+        const l=outline[i],a=outline[i+1],r=outline[j],b=outline[j+1]
+        if((r-l)*dy-(b-a)*dx<=0)continue
+        shape(g,edge,l,a,r,b,r+dx,b+dy,l+dx,a+dy)
+        shape(g,c.color,l+dx*.21,a+dy*.21,r+dx*.21,b+dy*.21,r+dx,b+dy,l+dx,a+dy)
+        shape(g,'#0013377d',l+dx*.21,a+dy*.21,r+dx*.21,b+dy*.21,r+dx,b+dy,l+dx,a+dy)
+      }
+    }
+    if(abs(x)>.025){
+      const side=x<0?1:-1
+      const w=m.width(side)
+      g.save()
+      g.transform(0,-side,-x,-y,side*w+x*.41,y*.41+.04)
+      if(!missingPod(m,side)){
+        tile(stockDoor)
+        if((side<0?m.l:m.r)>.23){
+          shape(g,edge,-.49,-.31,-.13,-.08,.53,-.23,.35,.03,.82,.28,-.27,.17)
+          line(g,'#a5abb7',.059,-.36,-.22,-.13,-.08,.44,-.17,.32,.01,.54,.21)
+          line(g,c.color,.051,-.61,.01,-.08,.09,.25,.08)
+        }
+      }else{
+        rect(g,edge,-.79,-.36,1.58,.72)
+        line(g,'#889498',.078,-.81,-.34,.78,.29,-.72,.34,.78,-.29)
+        line(g,'#dcb867',.052,-.81,.22,-.32,.08,.17,.26,.64,.17)
+      }
+      g.restore()
+      for(const rear of [false,true]){
+        if(rear?m.noTail:m.noNose)continue
+        const i=(side>0?1:0)+(rear?2:0),wear=d.tires[i]
+        const bent=max(d.suspension?.[i]||0,d.crush?.[rear?i+2:i]||0)
+        const axle=(rear?1:-1)*(1.54-.43*bent)
+        const height=wear>=.75?.22:.365
+        // Actual circles in the vertical (wheel) plane. The fender
+        // conceals the tread and exposes the hub on the nearer side.
+        g.save()
+        g.transform(0,-side,-x,-y,side*1.125+x*height,axle+y*height)
+        disc(g,edge,0,0,.403)
+        if(wear===1){
+          disc(g,'#694e3c',0,0,.194)
+          disc(g,'#df8738',0,0,.104)
+          line(g,'#a5b0bb',.051,-.24,.06,.05,.14,.17,.31)
+        }else{
+          if(wear>.74)g.scale(1,.62)
+          disc(g,carbon,0,0,.347)
+          disc(g,'#e7b341',0,0,.31)
+          disc(g,edge,0,0,.278)
+          disc(g,'#7d8796',0,0,.222)
+          disc(g,'#1c232f',0,0,.167)
+          disc(g,'#c7caca',0,0,.067)
+        }
+        g.restore()
+      }
+    }
+    if(abs(y)>.025){
+      const tail=y<0
+      g.save()
+      const width=m.half-(tail?.10:.18)
+      g.transform((tail?1:-1)*width/1.12,0,-x,-y,
+        (tail?m.tail:m.nose)+x*min(.4,z/2),(tail?m.end:m.tip)+y*min(.4,z/2))
+      if(tail?m.noTail:m.noNose){
+        rect(g,edge,-1.12,-.28,2.24,.56)
+        pleats(g,c.color,0,-.24,1.94,.51)
+      }else{
+        tile(tail?stockRear:stockFront)
+        if(tail&&c.pedal<-.12&&!d.fire&&!d.cut&&m.b<.65){
+          for(const s of [-1,1]){
+            line(g,'#ff2828',.163,s*.39,-.13,s*.98,-.13)
+            line(g,'#ffc889',.063,s*.42,-.13,s*.95,-.13)
+          }
+        }
+      }
+      g.restore()
+    }
+    g.save();g.translate(dx,dy);tile(stockDeck);g.restore()
+    greenhouse(g,c,d,m,x,y)
+    g.save();g.translate(x*m.crown+m.twist*.095,y*m.crown);tile(stockRoof);g.restore()
+    if(m.twist){
+      // A separated roll cage keeps its roof and recognizable number.
+      // Broken windshield rails fold over the exposed window net.
+      g.save()
+      g.translate(dx,dy);g.scale(m.twist,1)
+      shape(g,edge,-.88,-.83,-.67,-1.09,-.52,-.72,-.33,-.81,-.57,-.32)
+      line(g,'#bac4c9',.058,-.91,-.86,-.65,-1.04,-.54,-.75,-.35,-.8)
+      line(g,carbon,.081,.08,.78,.48,.63,.59,1.03,.89,.91,.78,1.07)
+      line(g,'#ba6733',.046,.19,.77,.47,.72,.61,1.08,.75,.98)
+      g.restore()
+    }
+    if(!m.noTail&&d.rear<1){
+      const end=m.end-.10
+      const h=.206*(1-.5*m.b)
+      const x0=m.tail+dx,y0=end+dy
+      for(const side of [-1,1]){
+        const bend=side===d.rearSide?d.rear:0
+        const w=side*(bend>.65?.44:1.02),tip=end+.27*bend
+        shape(g,edge,x0,y0,x0+w,tip+dy,x0+w+x*h,tip+dy+y*h,x0+x*h,y0+y*h)
+        line(g,'#070b10',.136,x0+x*h,y0+y*h,x0+w+x*h,tip+dy+y*h)
+        line(g,c.accent||'#fff',.053,x0+x*h,y0+y*h-.017,x0+w+x*h,tip+dy+y*h-.017)
+      }
+    }
+    g.restore()
+  }
+
   // One packed sheet per car. Each surface moves independently as the
   // car and camera rotate. Use 36 pixels per metre for small cars, then
   // upgrade once for close-ups instead of rebuilding as speeds fluctuate.
@@ -454,20 +896,30 @@ const CarArt = (() => {
   const front=plate((g,c,d)=>aerofoil(g,c,d,false),-.05,1.06)
   const rear=plate((g,c,d)=>aerofoil(g,c,d,true),-.27,.76)
   const panels=[chassis,cover,driver,front,rear]
+  // The two classes reuse the same atlas budget, never both at once.
+  const formulaRows=rows
+  rows=0
+  const stockDeck=plate(deckPaint,-2.71,2.71),stockRoof=plate(roofPaint,-.56,.87)
+  const stockDoor=plate(doorPaint,-.44,.44),stockRear=plate(fascia,-.41,.41)
+  const stockFront=plate(intake,-.41,.41)
+  const stockPanels=[stockDeck,stockRoof,stockDoor,stockRear,stockFront]
   function skin(c,d,view) {
     if(typeof document==='undefined')return null
-    const key=[c.id,c.number,c.color,c.accent,occupant(c),d.front,d.rear,d.body,d.frontSide,d.rearSide,d.bodySide,d.engine>=.4,d.fire,d.leak>0,d.crush,d.broken].join('|')
+    const openings=c.stock&&d.tires.map(t=>t===1?2:t>=.75?1:0)
+    const key=[c.stock,c.livery,openings,c.id,c.number,c.color,c.accent,occupant(c),
+      d.front,d.rear,d.body,d.frontSide,d.rearSide,d.bodySide,
+      d.engine>=.4,d.fire,d.leak>0,d.crush,d.broken].join('|')
     let entry=skins.get(c)
     const small=view&&view.center.k*(typeof D==='number'?D:1)<=px/2
     const scale=small && entry?.scale!==1 ? .5 : 1
     if(!entry || entry.key!==key || entry.scale!==scale){
       let image=entry?.image || document.createElement('canvas')
       image.width=px*3*scale
-      image.height=Math.ceil(rows*scale)
+      image.height=Math.ceil((c.stock?rows:formulaRows)*scale)
       let b=image.getContext('2d')
-      const m=deformation(d)
+      const m=c.stock?stockShape(c,d):deformation(d)
       b.lineJoin='round'
-      for(const part of panels){
+      for(const part of c.stock?stockPanels:panels){
         b.setTransform(px*scale,0,0,px*scale,px*1.5*scale,(part.y-part.top*px)*scale)
         part.paint(b,c,d,m)
       }
@@ -561,10 +1013,14 @@ const CarArt = (() => {
     // Distant cars in a full grid can share their last rendered pose across
     // frames. Keep dynamic smoke and debris out of this cache. Near cars
     // always get continuous steering, perspective and suspension movement.
-    if(atlas && view && view.center.z>1.10 && view.center.k<=17 && abs(x)<2.1 && abs(y)<4){
+    const distant=view&&(c.stock?view.center.k<11||view.center.z>1.05&&view.center.k<=22:
+      view.center.z>1.10&&view.center.k<=17)
+    if(atlas && distant && abs(x)<(c.stock?1.65:2.1) && abs(y)<(c.stock?3.9:4)){
       const stamp=atlas.stamp
-      const pose=[c.compound,Math.round((c.steer||0)*3),d.tires,d.suspension,d.floor,
-        d.cut,d.electric>.1&&sin(time*27)>.24,c.wear?.some(v=>v>.77)].join('|')
+      // Enclosed tires need no steer-angle redraw in distant stock cars.
+      const pose=c.stock?[c.pedal<-.12,d.suspension,d.cut].join('|'):
+        [c.compound,Math.round((c.steer||0)*3),d.tires,d.suspension,d.floor,
+          d.cut,d.electric>.1&&sin(time*27)>.24,c.wear?.some(v=>v>.77)].join('|')
       if(!stamp||stamp.pose!==pose||abs(stamp.x-x)>.13||abs(stamp.y-y)>.13){
         const image=stamp?.image||document.createElement('canvas')
         if(!stamp){image.width=168;image.height=288}
@@ -580,6 +1036,7 @@ const CarArt = (() => {
     paintCar(g,c,d,time,view,raised,x,y,atlas)
   }
   function paintCar(g,c,d,time,view,raised,x,y,atlas){
+    if(c.stock)return stockCar(g,c,d,time,view,x,y,atlas)
     const band=compounds[c.compound]||compounds.medium
     const m=atlas?.m||deformation(d)
     const bend=i=>{
@@ -795,7 +1252,9 @@ const CarArt = (() => {
     const age=c.retired||0
     const lost=d.broken||0,noTail=lost&8
     const flame=d.fire?max(0,min(1,(16-age)/11)):0
-    const drain=noTail?max(0,1-age/6):1
+    const missingMotor=c.stock?lost&1:noTail
+    const motor=c.stock?(missingMotor?-.68:-1.67):(noTail?.71:1.4)
+    const drain=missingMotor?max(0,1-age/6):1
     const steam=min(1,.75*(d.leak||0)+max(0,(d.heat||0)-.56)*1.55)*drain
     if(steam>0&&!d.fire){
       const side=d.bodySide||1
@@ -816,7 +1275,7 @@ const CarArt = (() => {
       for(let i=n-1;i>=0;i--){
         const k=(time*(.55+flow*.7)+i/n)%1
         const x=k*(1.78*(1-flow)+sin(i*2.17+k*4)*1.02)
-        const y=(noTail?.71:1.4)+k*(2.7+flow*5)+.22*cos(i*4)
+        const y=motor+k*(2.7+flow*5)+.22*cos(i*4)
         g.globalAlpha=alpha*(.82-k*.82)*intensity
         disc(g,d.fire ? (i%2?'#302c30':'#171a20') : (i%2?'#cdd0d2':'#a4a6aa'),x,y,(.38+k*.96)*intensity)
       }
@@ -825,7 +1284,7 @@ const CarArt = (() => {
     if(flame>0){
       for(let i=0;i<7;i++){
         const k=(time*2+i/7)%1,x=sin(i*8.9)*.46
-        const y=noTail?.54+.38*k:1.11+1.27*k
+        const y=c.stock?motor+.75*k:noTail?.54+.38*k:1.11+1.27*k
         const tip=x+.35*sin(i+time*14)+.5*(1-flow)
         const length=(.98+.41*sin(time*19+i*5)+flow*.43)*flame
         g.globalAlpha=alpha*(1-.55*k)*flame
@@ -835,7 +1294,7 @@ const CarArt = (() => {
         disc(g,'#fff2a0',x,y,.14)
       }
       g.globalAlpha=alpha*flame
-      sparks(g,0,noTail?.82:2.18,time,6,'#ff792d')
+      sparks(g,0,c.stock?motor+.32:noTail?.82:2.18,time,6,'#ff792d')
       g.globalAlpha=alpha
     }
     if(d.electric>.14 && (d.cut || sin(time*9)>.76)){
@@ -877,6 +1336,38 @@ const CarArt = (() => {
       }
       disc(g,'#ffab45',0,0,.087)
       rect(g,'#ffce46',-.1,-.411,.2,.069)
+    } else if(p.type==='bumper'){
+      shape(g,edge,-1.07,-.18,.48,-.18,.72,-.04,1.03,-.13,.92,.31,.52,.16,-.61,.19,-1,.28)
+      shape(g,p.color,-1,-.14,.46,-.14,.7,.01,.94,-.07,.91,.2,.55,.11,-.72,.15,-.94,.19)
+      shape(g,carbon,-.59,.13,-.44,-.08,.43,-.08,.56,.13)
+      line(g,'#fffce4',.057,-.91,-.06,-.58,-.08)
+      line(g,'#aebbcc',.043,.31,-.15,.45,.02,.64,.01,.81,.18)
+    } else if(p.type==='lip'){
+      shape(g,edge,-1.03,-.15,.5,-.14,.69,.04,.97,-.05,1.03,.12,.61,.25,.32,.1,-1,.09)
+      line(g,p.accent||p.color,.071,-.98,-.08,.46,-.08,.69,.09,.96,.03)
+      rect(g,'#626873',-.6,.09,.08,.11)
+    } else if(p.type==='hood'){
+      shape(g,edge,-.88,-.56,.51,-.61,.91,-.24,.75,.53,.21,.39,-.16,.61,-.75,.36)
+      shape(g,p.color,-.81,-.52,.44,-.55,.87,-.22,.7,.41,.28,.32,-.13,.52,-.71,.29)
+      shape(g,'#fff6',-.79,-.48,-.62,-.5,-.5,.28,-.7,.24)
+      shape(g,p.accent||'#fff',-.31,-.53,.05,-.53,.44,.31,.17,.36)
+      shape(g,'#081223a8',-.8,-.16,.04,.07,.83,-.14,.63,.41,.3,.31,-.12,.53,-.72,.31)
+      line(g,'#ffffffb0',.048,-.79,-.15,.01,.09,.81,-.14)
+      for(const s of [-1,1])for(let i=0;i<3;i++)
+        line(g,edge,.05,s*.24,.14+i*.087,s*.52,.08+i*.085)
+    } else if(p.type==='door'){
+      shape(g,edge,-.92,-.32,-.6,-.67,.45,-.69,.91,-.26,.83,.19,.46,.35,-.71,.31)
+      shape(g,p.color,-.87,-.27,.86,-.22,.76,.17,.32,.32,-.68,.28)
+      line(g,p.accent||'#fff',.068,-.8,-.24,-.57,-.63,.43,-.65,.8,-.22)
+      line(g,carbon,.038,-.28,-.25,-.38,-.64)
+      shape(g,'#0812236a',-.71,.08,.32,-.08,.76,.15,.3,.29,-.67,.27)
+      raceNumber(g,p,.06,-.01,.58)
+    } else if(p.type==='deck'){
+      shape(g,edge,-.87,-.43,.35,-.5,.64,-.31,.97,-.38,.95,.48,-.67,.41,-.94,.53)
+      shape(g,p.color,-.81,-.37,.37,-.44,.61,-.21,.9,-.3,.89,.33,-.68,.37,-.88,.46)
+      shape(g,p.accent||'#fff',-.75,-.25,-.36,-.29,.08,.16,-.31,.13)
+      line(g,carbon,.21,-.83,.27,.89,.22)
+      for(const side of [-1,1])line(g,'#ea4747',.085,side*.41,.26,side*.74,.25)
     } else if(p.type==='wing'){
       g.translate(-1.05,-.25)
       rect(g,edge,0,0,2.1,.47)

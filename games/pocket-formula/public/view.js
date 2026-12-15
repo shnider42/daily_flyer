@@ -80,7 +80,7 @@ function camera(){
   const scale=grid?(portrait?min(W/32,H/111):H/65):
     angled?min(W/(23+6*speed),H/(29+28*speed)):
     min(W/29,H/(55+speed*51),W/(20+speed*12))
-  const k=max(corner/(circuit==='indy'?175:200),scale*(1+.43*wreck))
+  const k=max(corner/(me.stock?165:circuit==='indy'?175:200),scale*(1+.43*wreck))
   const p=point(s,grid?0:me.t)
   const rot=grid?-p.a-PI/2+.31:-chaseHeading(p.a+me.yaw)-PI/2
   const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k}
@@ -275,7 +275,7 @@ function drawMap(){
 const profile=$('climb').getContext('2d')
 let skyline,profileTrack,peak
 function drawProfile(){
-  const oval=circuit==='indy'
+  const oval=circuit==='indy'||circuit==='talladega'
   const value=p=>oval?p.bank:p.height
   if(profileTrack!==circuit){
     profileTrack=circuit;peak=.01
@@ -291,7 +291,7 @@ function drawProfile(){
   profile.fillStyle=slope<-4?'#ffaf59':'#dcff39'
   profile.fill();profile.lineWidth=2;profile.strokeStyle='#0c1116';profile.stroke()
   textAt('sector',p.section||'')
-  textAt('grade',oval?(p.turn?'T'+p.turn+' · '+(p.bank*180/PI).toFixed(1)+'°':'Flat'):
+  textAt('grade',me.stock?(p.bank*180/PI).toFixed(1)+'°':oval?(p.turn?'T'+p.turn+' · '+(p.bank*180/PI).toFixed(1)+'°':'Flat'):
     (slope>0?'↗ +':slope<0?'↘ −':'→ ')+abs(slope)+'%')
 }
 function monitor(d){
@@ -301,6 +301,17 @@ function monitor(d){
     ctx.fillStyle=v>=.75?'#f94b32':v>.01?'#ffc145':'#cbdfdc'
     ctx.fillRect(x,y,w,h)
     if(v===1){ctx.fillStyle='#291c1a';ctx.fillRect(x+4,y+4,w-8,h-8)}
+  }
+  if(me.stock){
+    const [fl,fr,l,r,rl,rr]=d.crush
+    bar(8,5,74,9,d.front)
+    bar(12,16,32,25,max(d.engine,fl));bar(46,16,32,25,max(d.engine,fr))
+    bar(12,43,14,58,max(d.body,l));bar(64,43,14,58,max(d.body,r))
+    bar(28,43,34,58,max(d.floor,d.electric))
+    bar(12,103,32,24,max(d.drive,rl));bar(46,103,32,24,max(d.drive,rr))
+    bar(8,129,74,9,d.rear)
+    for(let i=0;i<4;i++)bar(i%2?78:1,i>1?93:21,11,28,max(d.tires[i],d.suspension[i]))
+    return
   }
   bar(6,2,78,12,d.front);bar(7,127,76,13,d.rear)
   const [fl,fr,l,r,rl,rr]=d.crush||[0,0,0,0,0,0]
@@ -317,7 +328,7 @@ function monitor(d){
 function textAt(id,value){if($(id).textContent!==value)$(id).textContent=value}
 function showLights(){
   const gantry=$('gantry')
-  gantry.hidden=count<-.45
+  gantry.hidden=!!me.stock||count<-.45
   if(gantry.hidden)return
   const lit=litPairs(),stage=count<=0?'out':String(lit)
   if(gantry.dataset.stage===stage)return
@@ -325,8 +336,48 @@ function showLights(){
   gantry.setAttribute('aria-label',count<=0?'Lights out':lit+' of 5 starting lights')
   for(let i=0;i<5;i++)gantry.children[i].classList.toggle('lit',i<lit)
 }
+// Spotter calls use longitudinal separation including the timing seam.
+// Hold a clear call long enough to read, but never hide a new overlap.
+function stockSpotter(){
+  const strip=$('spotter')
+  if(!me.stock){strip.hidden=true;return}
+  me.spotter=''
+  strip.hidden=true
+  if(me.walk||me.finished||me.d.out||me.pit)return
+  const today=clock+retireTime
+  let inside=false,outside=false
+  for(const b of cars){
+    if(b===me||b.finished||b.pit||abs(roadGap(b,me))>5.6||abs(b.t-me.t)>6.2)continue
+    if(b.t<me.t-1.1)inside=true
+    if(b.t>me.t+1.1)outside=true
+  }
+  const near=inside&&outside?'Three wide':inside?'Inside':outside?'Outside':''
+  if(near)me.wasBeside=today
+  const side=near||(today-me.wasBeside<.85?'Clear':'')
+  const lapsLeft=raceLaps-me.completed
+  const lapCall=me.completed&&today-me.lapStart<2.4?
+    (lapsLeft===1?'Final lap':lapsLeft===2?'Two to go':''):''
+  const call=count>0?'Get ready':caution?.phase==='yellow'?'Caution':caution?.phase==='restart'?'Get ready':
+    today<1.2||caution?.phase==='green'?'Green flag':''
+  me.spotter=call||side||lapCall
+  const tow=me.tow>=20?'Draft '+me.tow+'%':me.pushed?'Push':''
+  const line=count>0?'Hold accelerate':[(side||lapCall),tow].filter(Boolean).join(' · ')
+  if(line){
+    strip.hidden=false
+    textAt('spotter',line)
+  }
+}
 function showFlag(){
   const flag=Flags.local(me,cars,clock+retireTime,L),panel=$('caution')
+  if(me.stock&&!me.walk&&(caution||count>0||clock+retireTime<1.3)){
+    const green=count<=0&&(!caution||caution.phase==='green')
+    panel.hidden=false
+    panel.classList.toggle('clear',green)
+    panel.classList.toggle('double',false)
+    textAt('cautionText',count>0?'Rolling start · '+Math.ceil(count):green?'Green flag':
+      caution.phase==='restart'?'Restart · '+Math.ceil(caution.remaining):'Caution · 100 mph')
+    return
+  }
   panel.hidden=!flag||!!me.walk
   if(!flag)return
   panel.classList.toggle('clear',!flag.level)
@@ -371,9 +422,10 @@ function drawHud(throttle=0){
   if(count<=-.45&&!me.walk){drawMap();if(!me.d.out)drawProfile()}
   textAt('fieldSize',me.d.out?'':'/'+cars.length)
   textAt('place','P'+position());textAt('timer',time())
-  textAt('speedNum',String(Math.round(me.v*3.6)))
+  textAt('speedUnit',me.stock?'mph':'km/h')
+  textAt('speedNum',String(Math.round(me.stock?me.v/.44704:me.v*3.6)))
   textAt('gear',me.d.out?'–':me.engineOff?'N':String(me.gear||1))
-  const revs=me.rpm?clamp(me.rpm/RaceAudio.redline,0,1):0
+  const revs=me.rpm?clamp(me.rpm/(me.stock?RaceAudio.stockRedline:RaceAudio.redline),0,1):0
   $('rpm').style.transform='scaleX('+revs+')'
   $('rpm').style.background=revs>.95?'#ff7351':'var(--lime)'
   const msg=Damage.status(me)
@@ -384,10 +436,11 @@ function drawHud(throttle=0){
   }
   const p=at(me.s)
   const pit=Garage.hud()
-  const off=circuit==='indy'?me.t<-(p.halfWidth+1):abs(me.t)>8.6
-  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?'Engine off · Tap V10':cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?'Off track':
+  const off=me.stock?me.t< -7.4:circuit==='indy'?me.t<-(p.halfWidth+1):abs(me.t)>8.6
+  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?'Engine off · Tap '+(me.stock?'V8':'V10'):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(me.stock?'Apron':'Off track'):
     me.v>p.safe-2&&p.safe<85?'Brake':'')
   showLights()
+  stockSpotter()
   showFlag()
   textAt('warning',count>0?'':warn)
 }
@@ -403,7 +456,7 @@ function carReport(){
   const repair=Strategy.serviceTime(me,true)
   const severe=me.d.out||me.finished
   const assessment=me.d.broken?'':carry.length?'Lasting damage · '+carry.join(', '):''
-  const repairable=!severe&&canBox(me)&&(repair>2.5||me.d.tires.some(x=>x>.01))
+  const repairable=!severe&&canBox(me)&&(repair>(me.stock?9.5:2.5)||me.d.tires.some(x=>x>.01))
   textAt('repairReport',[repairable?'Tires + repairs · '+repair.toFixed(1)+' s':'',assessment].filter(Boolean).join('\n'))
   $('condition').style.color=me.d.out?'#ff8c58':list.length?'#ffce7b':''
   $('issues').replaceChildren(...list.map(s=>{

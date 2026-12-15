@@ -22,7 +22,8 @@ const Online=(()=>{
     if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
   }
   function description(o){
-    return Garage.label(o.track)+' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage'+
+    return Garage.label(o.track)+(o.track==='talladega'?' · Stock cars':'')+
+      ' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage'+
       '\n2 drivers + '+(Roster.size(o.gridSize)-2)+' AI'
   }
   function lobby(msg=''){
@@ -35,7 +36,7 @@ const Online=(()=>{
   }
   function waiting(packet){
     room=packet
-    const host=!room.slot,grid=Roster.grid(room.drivers,room.gridSize)
+    const host=!room.slot,grid=Roster.grid(room.drivers,room.gridSize,room.track)
     const seat=slot=>{
       const car=grid[grid.length-1-slot]
       return '#'+car.number+'  '+car.name+'  ·  '+room.compounds[slot]
@@ -55,8 +56,13 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,nord:true,foot:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,nord:true,foot:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
+    if(joining){
+      const other=opts.track==='talladega'?'spa':'talladega'
+      packet.otherDriver=Garage.driverFor(other)
+      packet.otherCompound=Garage.compoundFor(other)
+    }
     const id=++requestEpoch,deadline=performance.now()+85000
     $('connect').hidden=true
     status('Connecting to race server… The first room can take a minute to wake up.')
@@ -128,7 +134,7 @@ const Online=(()=>{
     const cars=update.rows.map(([s,t,v,u,yaw,steer,pedal,impact,place,changes],i)=>({
       ...base.cars[i],...changes,s,t,v,u,yaw,steer,pedal,impact,place
     }))
-    return {clock:update.clock,count:update.count,startDuration:base.startDuration,cars}
+    return {clock:update.clock,count:update.count,caution:update.caution,startDuration:base.startDuration,cars}
   }
   // Follow the sliding car and its immediate neighbours at the same time.
   // Remember the last affected snapshot even when the slide flag clears,
@@ -176,11 +182,17 @@ const Online=(()=>{
     const dt=max(0,min(.12,(now-arrived)/1000))
     const before=clock
     clock=latest.clock;count=latest.count;startDuration=latest.startDuration
+    if(room.track==='talladega')caution=latest.caution??null
     const elapsed=max(0,clock-before)
     // A distant pit stop or impact must not freeze prediction for everyone.
     const own=latest.cars[me.id]
     const contact=latest.cars.some(c=>(c.impact>.04||c.d.out&&c.v>0)&&abs(roadGap(own,c))<16)
-    const span=previous?max(.001,latest.clock-previous.clock):0
+    // Stock cars are moving under pace control before the race clock runs.
+    // Use the decreasing formation timer to pace those render frames and
+    // keep input locked until the authoritative green flag arrives.
+    const rolling=room.track==='talladega'&&(count>0||previous?.count>0)
+    const span=previous?max(.001,rolling?previous.count-count:latest.clock-previous.clock):0
+    if(rolling&&count>0)count=max(.001,count-dt)
     const ahead=!final&&span>.01?min(1,dt/span,.05/span):0
     // Keep cars near a fallen driver on the same confirmed timeline. A
     // predicted nose can otherwise appear to pass through a resting body
@@ -234,7 +246,7 @@ const Online=(()=>{
           c.s+=(1-ahead)*(old.s-next.s);c.t+=(1-ahead)*(old.t-next.t)
           c.yaw+=(1-ahead)*angle(old.yaw-next.yaw)
         }
-      }else if(old&&count<=0&&!c.finished&&!c.d.out&&!c.pit&&!old.pit&&abs(next.s-old.s)<16&&span>.01){
+      }else if(old&&(count<=0||rolling)&&!c.finished&&!c.d.out&&!c.pit&&!old.pit&&abs(next.s-old.s)<16&&span>.01){
         // Use one time for the whole field so that overtakes cannot show
         // cars a car-length apart from their real contact point.
         const predict=!contact&&c.impact<.04&&old.impact<.04
@@ -280,7 +292,8 @@ const Online=(()=>{
     }
     $('copy').onclick=async()=>{
       if(!room)return
-      const link=location.origin+location.pathname+'#room='+room.code
+      const series=room.track==='talladega'?'stock':'formula'
+      const link=location.origin+location.pathname+'?series='+series+'#room='+room.code
       try{await navigator.clipboard.writeText(link);textAt('copy','Copied')}
       catch{status('Share room code '+room.code+' or this link: '+link)}
     }

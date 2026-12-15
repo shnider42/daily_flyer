@@ -7,8 +7,10 @@ const RaceAudio=(()=>{
   const clip=x=>max(0,min(1,x))
   const redline=19000,upshift=18600
   const shiftAt=[27,37,47,57,66,74,82,89.5] // m/s at the shift point
-  function transmission(m={}){
-    m.gear=1;m.rpm=3600;m.shift=m.load=m.lift=m.pop=m.t=0
+  const stockRedline=9000,stockShifts=[31,46,60,75,90]
+  function transmission(m={},stock=false){
+    m.stock=stock
+    m.gear=1;m.rpm=stock?1450:3600;m.shift=m.load=m.lift=m.pop=m.t=0
     return m
   }
   function trackGap(c,other){
@@ -34,9 +36,10 @@ const RaceAudio=(()=>{
     if(lift){m.lift=clip(speed/45);m.pop=m.lift}
     m.load=load
     m.shift-=Math.sign(m.shift)*min(dt,Math.abs(m.shift))
-    const before=m.gear
-    while(m.gear<8&&speed>=shiftAt[m.gear-1])m.gear++
-    while(m.gear>1&&speed<shiftAt[m.gear-2]*.88)m.gear--
+    const before=m.gear,stock=m.stock,shifts=stock?stockShifts:shiftAt
+    const limit=stock?stockRedline:redline,change=stock?8800:upshift
+    while(m.gear<shifts.length&&speed>=shifts[m.gear-1])m.gear++
+    while(m.gear>1&&speed<shifts[m.gear-2]*.88)m.gear--
     // When a moving car enters earshot, start in gear without a false shift.
     if(fresh)m.shift=0
     else if(m.gear!==before){
@@ -47,16 +50,16 @@ const RaceAudio=(()=>{
     // Clutch slip at launch, brief ignition cut on upshifts and a small
     // throttle blip to match revs on downshifts. Coasting stays in gear.
     const clutch=max(0,1-speed/19)
-    const idle=3600+95*sin(m.t*19)+60*sin(m.t*10)
-    const free=idle+load*4700
-    const coupled=upshift*speed/shiftAt[m.gear-1]
+    const idle=stock?1450+60*sin(m.t*15)+34*sin(m.t*8):3600+95*sin(m.t*19)+60*sin(m.t*10)
+    const free=idle+load*(stock?3500:4700)
+    const coupled=change*speed/shifts[m.gear-1]
     const blip=clip(-m.shift/.145)
-    const target=min(redline,max(idle,coupled,free*clutch+10300*(1-clutch))+1300*blip)
+    const target=min(limit,max(idle,coupled,free*clutch+(stock?4900:10300)*(1-clutch))+(stock?650:1300)*blip)
     const time=m.shift?.027:clutch>.2?.095:.045
     m.rpm+=((d.out||engineOff?0:target)-m.rpm)*(fresh?1:1-exp(-dt/time))
     // A fast soft cut in top gear, a slower one under the pit limiter.
     const limiter=pit?.phase==='lane'?clip((speed-20)/2)*(.5+.5*sin(52*m.t)):
-      load*clip((coupled-upshift-50)/250)*(.5+.5*sin(79*m.t))
+      load*clip((coupled-change-50)/(stock?150:250))*(.5+.5*sin(79*m.t))
     return running?(1-.85*clip(m.shift/.105))*(1-.5*d.engine)*(1-.38*limiter):0
   }
 
@@ -64,13 +67,17 @@ const RaceAudio=(()=>{
   // its 1,550 Hz wail at the shift point. The alternating banks have slightly
   // different pulse strengths and exhaust path lengths, leaving a 5th order
   // component at half that frequency and softer sidebands between orders.
-  function exhaust(ctx){
+  // Eight evenly spaced firings per two revolutions, but the cross-plane
+  // crank feeds each exhaust collector at uneven intervals. The opposite
+  // bank has a slightly longer, quieter route to the driver's ear.
+  const stockBank=[1,.44,.91,1.01,.54,.94,.42,.51]
+  function exhaust(ctx,stock){
     const real=new Float32Array(71),imag=new Float32Array(71)
-    const bank=[1,.56,.92,.68,.95,.51,.89,.66,.98,.61]
+    const bank=stock?stockBank:[1,.56,.92,.68,.95,.51,.89,.66,.98,.61]
     for(let h=1;h<real.length;h++){
-      const rolloff=exp(-h/23)/(1+h*.026)
+      const rolloff=stock?exp(-h/32)/(1+h*.036):exp(-h/23)/(1+h*.026)
       bank.forEach((strength,i)=>{
-        const phase=h*(i*PI/5+.015*sin(i*5))
+        const phase=stock?h*(i*PI/4+(strength<.6?.078:0)+.012*sin(i*5)):h*(i*PI/5+.015*sin(i*5))
         real[h]+=strength*rolloff*cos(phase)
         imag[h]+=strength*rolloff*sin(phase)
       })
@@ -82,29 +89,32 @@ const RaceAudio=(()=>{
   // One unit of phase is two revolutions. Bake small changes in burn
   // energy, timing, exhaust ringing and turbulent edges for each firing.
   // 256 samples per cycle leaves room for Doppler at 19,000 rpm.
-  const period=256
-  function combustion(ctx){
-    const cycles=173,n=period*cycles
+  function combustion(ctx,stock,period){
+    const cycles=stock?127:173,n=period*cycles
     const buffer=ctx.createBuffer(1,n,ctx.sampleRate),data=buffer.getChannelData(0)
     let seed=42759
     function variation(){
       seed=(Math.imul(1664525,seed)+1013904223)>>>0
       return seed/2147483648-1
     }
-    const pipes=[.99,.69,.86,.72,1,.61,.79,.76,.91,.58]
+    const pipes=stock?stockBank:[.99,.69,.86,.72,1,.61,.79,.76,.91,.58]
     let drift=0
-    for(let i=0;i<cycles*10;i++){
+    for(let i=0;i<cycles*pipes.length;i++){
       drift=.82*drift+.32*variation()
-      const energy=pipes[i%10]*(1+.19*variation()+.14*drift)
-      const when=(i+.04*variation()+.045*drift+(i%2)*.065)*period/10
+      const pipeGain=pipes[i%pipes.length],energy=pipeGain*(1+.19*variation()+.14*drift)
+      const delay=stock?(pipeGain<.6?.10:0):(i%2)*.065
+      const when=(i+.04*variation()+.045*drift+delay)*period/pipes.length
       const tune=1+.08*variation()+.045*sin(i*1.9)
       let hiss=0
-      for(let j=Math.ceil(when);j<when+115;j++){
+      for(let j=Math.ceil(when);j<when+(stock?172:115);j++){
         const x=(j-when)*tune
         hiss=.64*hiss+.36*variation()
-        const blow=(1-exp(-x*1.3))*exp(-x*.153)
-        const pipe=exp(-x*.047)*(.47*sin(x*.49)+.21*sin(x*.97)+.17*sin(x*1.39))
-        const edge=exp(-x*.062)*(.31*variation()+.61*hiss)
+        // Longer pressure decay, reflected pulses and a ragged edge on
+        // throttle give the stock car its deeper side-exit exhaust bark.
+        const blow=(1-exp(-x*1.3))*exp(-x*(stock?.081:.153))
+        const pipe=stock?exp(-x*.026)*(.54*sin(x*.202)+.26*sin(x*.39)+.17*sin(x*.76)):
+          exp(-x*.047)*(.47*sin(x*.49)+.21*sin(x*.97)+.17*sin(x*1.39))
+        const edge=exp(-x*(stock?.042:.062))*(.31*variation()+.61*hiss)
         data[(j+n)%n]+=energy*(blow+pipe+edge)
       }
     }
@@ -130,16 +140,28 @@ const RaceAudio=(()=>{
     }
     return dry
   }
-  function build(ctx){
+  function build(ctx,stock){
     const bus=ctx.createGain()
     bus.gain.value=0
     bus.connect(ctx.destination)
     const field=reflections(ctx,bus)
-    const cycle=combustion(ctx)
+    const period=stock?512:256
+    const cycle=combustion(ctx,stock,period)
+    // Reuse the AudioContext across series. Never leave an inaudible
+    // second engine graph running in the background on mobile.
+    const sources=[]
+    function sourceNode(node){sources.push(node);return node}
+    function dispose(){
+      bus.disconnect?.()
+      for(const node of sources){
+        node.stop?.()
+        node.disconnect?.()
+      }
+    }
     function firing(offset){
-      const source=ctx.createBufferSource()
+      const source=sourceNode(ctx.createBufferSource())
       source.buffer=cycle;source.loop=true
-      source.playbackRate.value=30*period/ctx.sampleRate
+      source.playbackRate.value=(stock?12:30)*period/ctx.sampleRate
       source.start(0,offset*cycle.length/ctx.sampleRate)
       return source
     }
@@ -154,8 +176,8 @@ const RaceAudio=(()=>{
       level.connect(output)
       return level.gain
     }
-    const motor=ctx.createOscillator()
-    const wave=exhaust(ctx)
+    const motor=sourceNode(ctx.createOscillator())
+    const wave=exhaust(ctx,stock)
     motor.setPeriodicWave(wave)
     const intake=ctx.createBiquadFilter()
     intake.type='lowpass';intake.Q.value=-2
@@ -166,15 +188,18 @@ const RaceAudio=(()=>{
     collector.type='lowpass';collector.frequency.value=4800;collector.Q.value=-1
     pulses.connect(collector)
     const bark=voice(collector,null,0,0,field)
-    const chest=voice(pulses,'bandpass',515,.86,field)
+    const chest=voice(pulses,'bandpass',stock?275:515,.86,field)
     // Broader intake resonance opens under load and breaks up on lift.
-    const trumpets=voice(pulses,'bandpass',1490,1.25,field)
-    const box=ctx.createOscillator()
+    const trumpets=voice(pulses,'bandpass',stock?1060:1490,1.25,field)
+    const box=sourceNode(ctx.createOscillator())
     const gears=voice(box)
-    const rumble=ctx.createOscillator()
+    const rumble=sourceNode(ctx.createOscillator())
     // Blend crank rotation and the note of an individual bank. This layer
     // stays prominent at idle and under engine braking, below the high howl.
-    rumble.setPeriodicWave(ctx.createPeriodicWave(
+    rumble.setPeriodicWave(stock?ctx.createPeriodicWave(
+      new Float32Array([0,.1,.6,.37,-.48,.32,.23,-.14,.22]),
+      new Float32Array([0,.18,.21,.37,.12,.15,-.13,.06,.07])
+    ):ctx.createPeriodicWave(
       new Float32Array([0,.12,.82,.18,-.09,.61,.12,-.06]),
       new Float32Array([0,.18,.1,-.1,.06,.27,-.07,.05])
     ))
@@ -189,11 +214,11 @@ const RaceAudio=(()=>{
       seed=(Math.imul(1664525,seed)+1013904223)>>>0
       pcm[i]=seed/2147483648-1
     }
-    const noise=ctx.createBufferSource()
+    const noise=sourceNode(ctx.createBufferSource())
     noise.buffer=data;noise.loop=true
     const wind=voice(noise,'lowpass',780,-3)
     const air=voice(noise,'bandpass',2500,.7)
-    const crackle=voice(noise,'bandpass',620,.6,field)
+    const crackle=voice(noise,'bandpass',stock?445:620,.6,field)
     // Small, a-rate crank speed fluctuations keep long full-throttle
     // stretches alive even when the visual frame rate drops on a phone.
     if(motor.detune&&pulses.detune){
@@ -225,13 +250,13 @@ const RaceAudio=(()=>{
     // A fixed pool shares the pressure sample and noise with the player.
     // Different headers and phase offsets keep a pack from phasing in unison.
     const traffic=Array.from({length:5},(_,i)=>{
-      const engine=ctx.createOscillator(),level=ctx.createGain()
+      const engine=sourceNode(ctx.createOscillator()),level=ctx.createGain()
       const pan=ctx.createStereoPanner?.()
       level.gain.value=0
       engine.setPeriodicWave(wave)
       const burst=firing(.13+i*.177),throat=ctx.createGain(),tone=ctx.createGain()
       const pass=ctx.createBiquadFilter(),air=ctx.createBiquadFilter(),wash=ctx.createGain()
-      tone.gain.value=.86;throat.gain.value=2.25;wash.gain.value=0
+      tone.gain.value=stock?1.04:.86;throat.gain.value=stock?2:2.25;wash.gain.value=0
       pass.type='lowpass';pass.frequency.value=4300;pass.Q.value=-1.5
       air.type='bandpass';air.frequency.value=970+i*61;air.Q.value=.6
       engine.connect(tone);tone.connect(pass)
@@ -242,15 +267,23 @@ const RaceAudio=(()=>{
       else level.connect(field)
       engine.start()
       return {level:level.gain,freq:engine.frequency,rate:burst.playbackRate,filter:pass.frequency,
-        wash:wash.gain,pan:pan?.pan,key:null,revs:transmission()}
+        wash:wash.gain,pan:pan?.pan,key:null,revs:transmission({},stock)}
     })
+    // The rest of a superspeedway pack blends into two bands of distant
+    // roar. Reuse the noise loop and keep the five individual pass-bys.
+    const pack=stock?[.5,1].map(order=>{
+      const band=ctx.createBiquadFilter()
+      band.type='bandpass';band.Q.value=3.6;band.frequency.value=490*order
+      noise.connect(band)
+      return {pitch:band.frequency,level:voice(band,null,0,0,field),order}
+    }):null
     const nearest=traffic.map(()=>({}))
     const soles=voice(noise,'lowpass',435,1)
     const shell=voice(noise,'bandpass',1270,2.6,field)
-    const thud=ctx.createOscillator()
+    const thud=sourceNode(ctx.createOscillator())
     const knock=voice(thud)
     for(const v of [motor,box,rumble,noise,thud])v.start()
-    return {ctx,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
+    return {ctx,stock,dispose,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
       broken:new Map(),crush,snap,clatter,ring:ring.frequency,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
@@ -349,7 +382,7 @@ const RaceAudio=(()=>{
     let broken=separated(s,c)
     let breakDistance=broken&&w?Math.sqrt(range2(listener,pose(c))):0
     let volume=broken?clip(1-breakDistance/125)/(1+breakDistance/15):0
-    let n=0,weakest=0,slip=0
+    let n=0,weakest=0,slip=0,packGain=0,packPitch=0
     for(const b of grid){
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
       const key=b.id??b
@@ -380,6 +413,10 @@ const RaceAudio=(()=>{
       const attenuation=air*air*(3-2*air)/(1+distance/16)**.62
       const gain=(b.pit?.phase==='service'?.018:.061+.031*clip(p.pedal))*activity*attenuation*focus
       if(gain<=0)continue
+      if(s.pack){
+        packGain+=gain
+        packPitch+=gain*p.speed
+      }
       // Hysteresis prevents constant switching at the edges of a bunch.
       const score=gain*(traffic.some(v=>v.key===key)?1.08:1)
       if(n===nearest.length&&score<=nearest[weakest].score)continue
@@ -401,6 +438,16 @@ const RaceAudio=(()=>{
       p.voice=null
       for(const v of traffic)if(v.key===p.key){v.active=true;p.voice=v;break}
       total+=p.gain
+      if(s.pack)packPitch-=p.gain*p.p.speed
+    }
+    if(s.pack){
+      const far=max(0,packGain-total)
+      const speed=far>.0001?clip(packPitch/(far*90)):0
+      const roar=min(.17,far*.54)*speed
+      for(const band of s.pack){
+        set(band.pitch,(155+420*speed)*band.order,.16)
+        set(band.level,roar*(band.order===1?1:1.3),.14)
+      }
     }
     const trim=.12/max(.12,total)
     for(let i=0;i<n;i++){
@@ -409,7 +456,7 @@ const RaceAudio=(()=>{
       if(!v){
         for(const slot of traffic)if(!slot.active){v=slot;break}
         v.key=pick.key;v.active=true
-        transmission(v.revs)
+        transmission(v.revs,s.stock)
         const id=Number.isFinite(b.id)?b.id:i
         v.revs.t=id*.37
         v.tune=.993+(id*.00371)%.015
@@ -422,7 +469,7 @@ const RaceAudio=(()=>{
       const hz=v.revs.rpm/120*doppler*v.tune
       set(v.freq,hz,pick.voice?.026:.005)
       set(v.rate,hz*s.cycleRate,pick.voice?.026:.005)
-      set(v.filter,610+(5940+2010*clip(p.pedal))/(1+d/104),.055)
+      set(v.filter,(s.stock?375:610)+(5940+2010*clip(p.pedal))/(1+d/104),.055)
       set(v.wash,.49*clip(Math.hypot(listener.vx-p.vx,listener.vy-p.vy)/70)*clip(1-d/32),.03)
       set(v.level,power*pick.gain*trim,.039+.066*clip(d/200))
       if(v.pan){
@@ -437,7 +484,65 @@ const RaceAudio=(()=>{
     return slip
   }
 
+  // Optional radio calls. The HUD is the fallback on browsers that don't
+  // provide speech or refuse a voice. Never queue a warning after a pass.
+  let radio=true,utterance,candidate='',lastCall='',stable=0,cooldown=0,callAge=0
+  const calls=new Set(['Inside','Outside','Three wide','Clear','Caution','Green flag','Get ready','Two to go','Final lap'])
+  function stopRadio(){
+    candidate=lastCall='';stable=cooldown=0
+    if(utterance){
+      utterance=null
+      try{window.speechSynthesis.cancel()}catch{}
+    }
+  }
+  function setSpotter(on){
+    radio=!!on
+    if(!radio)stopRadio()
+  }
+  if(typeof document!=='undefined')document.addEventListener?.('visibilitychange',()=>{
+    if(document.hidden)stopRadio()
+  })
+  function announce(c,dt){
+    if(!radio||!c.stock||c.walk||c.pit||c.engineOff||c.finished||c.d.out||
+       (typeof document!=='undefined'&&document.hidden)){
+      if(candidate||lastCall||utterance)stopRadio()
+      return
+    }
+    // Cancel a call a browser held behind a permission / voice delay.
+    if(utterance&&(callAge+=dt)>1.8){
+      utterance=null
+      try{window.speechSynthesis.cancel()}catch{}
+    }
+    const message=calls.has(c.spotter)?c.spotter:''
+    if(candidate!==message){candidate=message;stable=0}
+    stable+=dt;cooldown=max(0,cooldown-dt)
+    if(!message){
+      if(stable>.5)lastCall=''
+      return
+    }
+    const urgent=message==='Caution'||message==='Green flag'
+    if(message===lastCall||!urgent&&(stable<.11||cooldown>0))return
+    if(message==='Clear'&&!['Inside','Outside','Three wide'].includes(lastCall))return
+    try{
+      const synth=window.speechSynthesis
+      if(!synth||!window.SpeechSynthesisUtterance)return
+      if(utterance&&urgent){utterance=null;synth.cancel()}
+      else if(synth.pending||synth.speaking)return
+      const line=new window.SpeechSynthesisUtterance(message)
+      line.lang='en-US';line.rate=1.14;line.pitch=.91;line.volume=.76
+      line.onend=line.onerror=()=>{if(utterance===line)utterance=null}
+      utterance=line;callAge=0
+      lastCall=message;cooldown=1.05
+      synth.speak(line)
+    }catch{utterance=null;lastCall=message}
+  }
+
   let sound,owner,m,nap,enabled=false
+  function selectSeries(ctx,stock){
+    if(sound?.ctx===ctx&&sound.stock===stock)return
+    sound?.dispose()
+    sound=build(ctx,stock)
+  }
   function unlock(){
     if(typeof window==='undefined')return
     const Context=window.AudioContext||window.webkitAudioContext
@@ -445,11 +550,13 @@ const RaceAudio=(()=>{
     clearTimeout(nap)
     enabled=true
     try{
-      if(!sound||sound.ctx.state==='closed')sound=build(new Context())
+      const ctx=!sound||sound.ctx.state==='closed'?new Context():sound.ctx
+      selectSeries(ctx,typeof me!=='undefined'?me?.stock===true:!!owner?.stock)
       sound.ctx.resume().catch(()=>{})
     }catch{} // Sound is optional when a browser blocks audio.
   }
   function silence(){
+    stopRadio()
     if(!enabled||!sound)return
     enabled=false
     sound.history.clear()
@@ -465,40 +572,45 @@ const RaceAudio=(()=>{
   }
   function update(c,dt,throttle,impact,sfx,grid=[]){
     // A network snapshot can replace the local object without changing seats.
-    if(c!==owner&&(!owner||c.id==null||c.id!==owner.id||
-       (c.s<0&&!c.v&&!c.d.out&&(owner.v||owner.d.out)))){
-      m=transmission()
+    const stock=c.stock===true
+    const fresh=m?.stock!==stock||c!==owner&&(!owner||c.id==null||c.id!==owner.id||
+       (c.s<0&&!c.v&&!c.d.out&&(owner.v||owner.d.out)))
+    if(fresh){
+      stopRadio()
+      m=transmission({},stock)
       if(sound){sound.history.clear();sound.broken.clear();for(const v of sound.traffic)v.key=null}
     }
     owner=c
     const d=c.d
     throttle=pitInput(c,throttle)
-    const power=revs(m,c.v,dt,throttle,d,c.pit,false,c.engineOff)
+    const power=revs(m,c.v,dt,throttle,d,c.pit,fresh&&stock,c.engineOff)
     c.gear=m.gear
     c.rpm=m.rpm
     if(!sfx){silence();return}
     if(!enabled||!sound||sound.ctx.state!=='running')return
+    if(sound.stock!==stock)selectSeries(sound.ctx,stock)
+    announce(c,min(.25,max(0,dt)))
     const s=sound,t=s.ctx.currentTime
     const set=(param,value,tau=.024)=>param.setTargetAtTime(value,t,tau)
     const drive=clip(c.v/90),brake=clip(-throttle)*clip(c.v/18)
     const load=max(m.load,clip(-m.shift/.145)*.65)
-    const rev=m.rpm/redline
+    const rev=m.rpm/(stock?stockRedline:redline)
     const overrun=(1-load)*clip((c.v-9)/22)
-    const shake=.002*sin(m.t*23)+d.engine*.017*sin(m.t*49)
+    const shake=(stock?.0035:.002)*sin(m.t*23)+d.engine*.017*sin(m.t*49)
     const hz=m.rpm/120*(1+shake)
-    set(s.master,.68,.008)
+    set(s.master,utterance?.47:.68,stock?.018:.008)
     set(s.motor,hz,.012)
     set(s.burn,hz*s.cycleRate,.012)
-    set(s.colour,1420+rev*1710+load*3840,.019)
-    set(s.bark,power*(.155+.216*load+.091*rev+.056*overrun),.009)
-    set(s.chest,power*(.125+.104*load+.111*overrun),.018)
+    set(s.colour,stock?940+rev*1430+load*3410:1420+rev*1710+load*3840,.019)
+    set(s.bark,power*(.155+.216*load+.091*rev+.056*overrun)*(stock?1.08:1),.009)
+    set(s.chest,power*(.125+.104*load+.111*overrun)*(stock?1.34:1),.018)
     set(s.low,hz,.012)
     set(s.gearbox,hz*(13.85+d.drive*.18*sin(m.t*30)),.015)
     set(s.gate,940+rev*1750+load*3060,.028)
-    set(s.body,power*(.042+load*.057+rev*.020),.009)
-    set(s.trumpets,power*load*rev*rev*.215,.011)
-    set(s.bass,power*(.064+load*.019+overrun*.034)*(1-.28*rev),.014)
-    set(s.gears,power*drive*(.0018+.002*load+.0035*overrun+d.drive*.014))
+    set(s.body,power*(.042+load*.057+rev*.020)*(stock?1.26:1),.009)
+    set(s.trumpets,power*load*rev*rev*(stock?.129:.215),.011)
+    set(s.bass,power*(.064+load*.019+overrun*.034)*(stock?1.53-.28*rev:1-.28*rev),.014)
+    set(s.gears,power*drive*(.0018+.002*load+.0035*overrun+d.drive*.014)*(stock?.5:1))
     set(s.wind,.19*drive*drive,.09)
     set(s.air,power*(.049*load*rev+.13*m.lift)+.055*brake,.025)
     // A short exhaust bark on ignition cut or rev matching, with a second
@@ -556,6 +668,6 @@ const RaceAudio=(()=>{
       s.bump.setTargetAtTime(d.blast?31:53,t+.01,.037)
     }
   }
-  return {unlock,update,silence,transmission,revs,redline}
+  return {unlock,update,silence,setSpotter,transmission,revs,redline,stockRedline}
 })()
 if(typeof module!=='undefined')module.exports=RaceAudio

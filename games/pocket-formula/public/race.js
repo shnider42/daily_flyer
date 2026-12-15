@@ -1,10 +1,14 @@
 'use strict'
-let colors=[],raceLaps=1,startGrid
+let colors=[],raceLaps=1,startGrid,caution=null
 let cars,me,clock,count,startDuration,particles,contacts,retireTime,impactPulse
 function reset(level,random=Math.random,options={}){
   raceLaps=[1,3,5,10].includes(options.laps)?options.laps:1
   setTrack(options.track)
-  startGrid=Roster.grid(options.drivers,options.gridSize)
+  const stock=circuit==='talladega'
+  caution=null
+  if(stock)count=startDuration=4
+  const gridSize=stock?33:options.gridSize===33?22:options.gridSize
+  startGrid=Roster.grid(options.drivers,gridSize,circuit)
   colors=startGrid.map(car=>car.color)
   cars=colors.map((color,id)=>{
     const slot=id===colors.length-1?0:options.online&&id===colors.length-2?1:-1
@@ -17,11 +21,12 @@ function reset(level,random=Math.random,options={}){
       gravel:false,gravelTime:0,dust:0,finished:false,retired:0,yaw:0,steer:0}
     if(c.human){c.walk=c.helmet=null;c.actionSeq=0}
     if(!c.human){
-      c.style=Roster.styles[c.number]
+      c.style=(stock?Roster.stockStyles:Roster.styles)[c.number]
       c.commitUntil=0
       // Once the pack spreads out, the grid order matters less.
       c.pace+=(rank-.5)*.043
     }
+    if(stock)Speedway.grid(c)
     Damage.init(c,level,random)
     Strategy.fit(c,slot>=0?options.compounds?.[slot]||'medium':['soft','medium','hard'][id%3])
     return c
@@ -29,7 +34,7 @@ function reset(level,random=Math.random,options={}){
   me=cars.at(-1);clock=retireTime=impactPulse=0;particles=[];contacts=new Set()
   // Half a second to settle on the grid. Five pairs come on one second
   // apart, then hold for 0.5–2.5 seconds before going out together.
-  count=startDuration=5+random()*2
+  if(!stock)count=startDuration=5+random()*2
   Skid.reset()
 }
 function litPairs(){
@@ -46,6 +51,9 @@ function roadGap(a,b){
 function canBox(c){
   return raceLaps>1&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<(raceLaps-1)*L+Pit.open
 }
+function wingPart(c,type,zone){
+  return c.stock&&type==='wing'?(zone==='front'?'bumper':'lip'):type
+}
 function scatter(c,type,side,index=0,zone='side'){
   const wheel=type==='wheel',spark=type==='spark',sand=type==='sand'
   const n=spark?9:type==='shard'?4:1
@@ -53,7 +61,8 @@ function scatter(c,type,side,index=0,zone='side'){
   for(let j=0;j<n && particles.length<180;j++){
     const v=c.v*(sand?.08:wheel?.8:.48)+Math.random()*4
     const u=(Math.random()-.5)*(spark?14:7)+side*(wheel?6:2)
-    particles.push({type,color:c.color,x:p.x,y:p.y,age:0,angle:Math.random()*6,
+    const kind=wingPart(c,type,zone)
+    particles.push({type:kind,color:c.color,x:p.x,y:p.y,age:0,angle:Math.random()*6,
       life:sand?.85:wheel?4:spark?.15+Math.random()*.32:2.6,
       vx:cos(p.a)*v-sin(p.a)*u,vy:sin(p.a)*v+cos(p.a)*u})
   }
@@ -247,9 +256,191 @@ function crossing(c,w,scale,now){
   const rear=w.t+across*clamp((gap+3.4)/closing,0,1.3)
   return {gap,across,left:min(front,rear)-2.95,right:max(front,rear)+2.95}
 }
+// Banked oval race control. Make decisions from a common frame before
+// moving any car, so the front row has no advantage in measuring gaps.
+const Speedway=(()=>{
+  const band=3.8,roll=48,limit=44.704
+  const line=t=>clamp(Math.round(t/band),-1,1)
+  const neutral=()=>caution&&caution.phase!=='green'
+  function grid(c){
+    const row=c.id>>1
+    c.lane=(c.id&1)-1
+    c.t=c.lane*band
+    c.s=-startDuration*roll-row*8.9-4-(c.id&1)*.45
+    c.v=roll
+    c.tow=0;c.pushed=false
+    c.pace=.971+.007*sin(c.id*2.17)
+    c.accel=.985+.012*cos(c.id*1.65)
+    c.commitUntil=2+(c.id%6)*.22
+    c.wake=0;c.suction=0
+  }
+  function parade(dt){
+    for(const c of cars)c.s+=dt*roll
+  }
+  function raceControl(dt){
+    if(caution){
+      caution.remaining-=dt
+      if(caution.remaining<=0){
+        if(caution.phase==='green')caution=null
+        else if(caution.phase==='restart')caution={phase:'green',remaining:1.8}
+        else caution={phase:'restart',remaining:3}
+      }
+    }
+    // One full-course intervention per incident. Stationary wrecks still
+    // receive local flags after the restart without locking an endless yellow.
+    let incident=false
+    for(const b of cars){
+      const danger=!b.pit&&!b.finished&&(b.d.out||b.walk?.hit||
+        b.skating&&abs(b.yaw)>.92||b.hazard===2&&b.v<4)
+      if(danger&&!b.flagged)incident=true
+      b.flagged=!!danger
+    }
+    if(incident&&(!neutral()||caution.phase==='restart'))caution={phase:'yellow',remaining:9}
+  }
+  function air(c){
+    let tow=0,push=0,side=0
+    if(!neutral()&&!c.finished&&!c.d.out&&!c.pit&&!c.walk&&c.v>23&&abs(c.yaw)<.36){
+      for(const b of cars){
+        if(c===b||b.pit||b.finished||b.d.out||b.v<24||abs(b.yaw)>.38)continue
+        const gap=roadGap(b,c)
+        if(gap< -12||gap>46)continue
+        const across=abs(b.t-c.t)
+        // The wake widens and weakens with distance. Moving up the side
+        // costs the car ahead a little top speed until the pass is clear.
+        if(gap>4.3){
+          const aligned=max(0,1-across/(2.6+.016*gap))
+          tow=max(tow,aligned*clamp((46-gap)/40,0,1))
+        }else if(gap< -4.3&&across<1.4){
+          push=max(push,(1-across/1.4)*clamp((12+gap)/6,0,1))
+        }else if(gap<1&&gap> -4.3&&across>2.2&&across<4.2){
+          side=max(side,(4.2-across)*.5*max(0,1-abs(gap+1.9)/3))
+        }
+      }
+    }
+    const factor=clamp((c.v-23)/36,0,1)
+    c.wake=tow*factor
+    c.tow=5*Math.round(c.wake*20)
+    c.pushed=push>.55&&factor>.6
+    c.suction=(.235*tow+.09*push-.082*side)*factor
+  }
+  function prepare(dt){
+    raceControl(dt)
+    for(const c of cars){
+      air(c)
+      c.nextLane=c.lane
+      c.ovalSpeed=c.skating?.along??(c.human?c.v*cos(c.yaw):c.v)
+    }
+    for(const c of cars)if(!c.human&&!c.pit&&!c.finished&&!c.d.out&&!c.skating)plan(c)
+    for(const c of cars)c.lane=c.nextLane
+  }
+  // The same drag model feeds the AI's maintenance throttle. Without
+  // that term even matched cars back out of the draft on the straights.
+  const resistance=c=>1.1+.00132*c.v*c.v*(1-c.suction)
+  function plan(c){
+    const p=at(c.s),scale=1-c.t*p.k,now=clock+retireTime
+    const style=c.style,late=c.s>(raceLaps-.5)*L
+    const yellow=neutral()||c.yellowGap<Infinity||c.doubleGap<Infinity
+    const risk=style.attack+(late?.35:0)
+    const lanes=c.lines??=Array.from({length:3},()=>({}))
+    for(const row of lanes){
+      row.open=true;row.ahead=200;row.speed=90;row.block=false;row.help=0
+    }
+    let target=min(89.8,p.safe*c.pace+3.35*c.wake+(c.pushed?.95:0))
+    if(neutral())target=limit
+    target=Flags.pace(c,target)
+    let lo=-9.35,hi=5.85,obstacle=false,blocked=false,detours=null
+    const feed=resistance(c)/12
+    // Consider the occupied lane and the lane being entered. Leave a
+    // pass open only if both front and rear gaps will survive the move.
+    function consider(gap,t,v,width,aim,urgent){
+      const closing=c.v-v
+      const shift=clamp(gap-.95*closing,-250,250)
+      for(let i=0;i<3;i++){
+        const pos=band*(i-1),row=lanes[i]
+        if((t-pos)*(aim-pos)>0&&min(abs(t-pos),abs(aim-pos))>width)continue
+        if(min(gap,shift)<9&&max(gap,shift)>-8.2)row.open=false
+        if(gap>0&&gap<row.ahead){row.ahead=gap;row.speed=v;row.block=urgent}
+        if(gap<0&&gap> -16)row.help=max(row.help,1+gap/16)
+      }
+      const dy=t-c.t
+      if(gap> -6.1&&gap<6.1&&abs(dy)>1.45){
+        if(dy<0)lo=max(lo,t+width)
+        else hi=min(hi,t-width)
+      }
+      if(gap<=0||abs(dy)>width&&abs(aim-c.t)>width&&(t-c.t)*(aim-c.t)>0)return
+      if(urgent&&gap<130)obstacle=true
+      const spacing=urgent?9.8:yellow?8.4+.04*c.v:7.45+.013*c.v
+      const room=gap-spacing
+      const safe=sqrt(v*v+2*(urgent?14:12)*max(0,room))
+      const pace=v+room*(urgent?1.15:.73)
+      const maintenance=!urgent&&room>=-1&&v>22?feed/.5:0
+      target=min(target,max(0,min(safe,pace)+maintenance))
+      if(gap<7.6&&abs(dy)<width)blocked=true
+    }
+    for(const b of cars){
+      if(b===c||b.finished)continue
+      const gap=roadGap(b,c)*scale
+      if(b.walk&&!b.walk.safe){
+        const path=crossing(c,b.walk,scale,now)
+        if(path)consider(path.gap,b.walk.t,0,2.42,(path.left+path.right)/2,true)
+      }
+      if(gap< -45||gap>245||abs(b.t)>12)continue
+      const urgent=b.d.out||b.v<18||b.hazard===2||b.skating||c.v-b.v>15
+      const width=2.72+min(1.72,abs(sin(b.yaw))*2.2)
+      if(gap> -9&&gap<142&&(b.d.out||b.human&&b.v<3||b.pit&&b.v<4)){
+        ;(detours??=[]).push({gap,t:b.t,width:width+.38})
+      }
+      const aim=b.human||b.pit||urgent?b.t+clamp(b.u*.5,-3,3):b.lane*band
+      consider(gap,b.t,max(0,b.ovalSpeed),width,aim,urgent)
+    }
+    const here=lanes[c.lane+1]
+    const forced=obstacle||here.block&&here.ahead<130
+    if((forced||!yellow&&now>c.commitUntil)&&abs(c.t-band*c.lane)<1.25){
+      let best=forced?-10:.96-.65*risk
+      for(const other of [c.lane-1,c.lane+1]){
+        const option=lanes[other+1]
+        if(!option?.open||option.block&&option.ahead<72)continue
+        const partner=option.ahead<35&&option.speed>=c.v-1
+        const run=here.ahead<32?clamp(c.v-here.speed,-3,5)+max(0,16-here.ahead)*.048:-1
+        const score=run+(partner?.55:0)+.43*option.help-.28*abs(other)+
+          (other===-1?.23*style.apex:.14*style.defend)-(option.ahead<here.ahead&&option.speed<c.v?2:0)
+        if(score>best){best=score;c.nextLane=other}
+      }
+      if(c.nextLane!==c.lane)c.commitUntil=now+2.8-.9*style.attack
+    }
+    let desired=clamp(c.nextLane*band,lo,hi)
+    if(detours){
+      // A stopped car can occupy an entire groove. Look for a corridor
+      // on the apron or between the actual edges of adjacent wrecks.
+      let best=Infinity
+      const route=t=>{
+        if(t<lo||t>hi)return
+        let score=abs(t-c.t)+.8*abs(t-band*c.lane)
+        for(const b of detours){
+          if(abs(b.t-t)<b.width-.01)return
+          if((b.t-c.t)*(b.t-t)<0)score+=2
+        }
+        if(score<best){desired=t;best=score}
+      }
+      route(desired)
+      for(const b of detours){route(b.t-b.width);route(b.t+b.width)}
+      if(best<Infinity){
+        c.nextLane=line(desired)
+        if(target<4&&abs(desired-c.t)>.14)target=4
+      }
+    }
+    if(target<4&&abs(desired-c.t)>.25&&!blocked)target=4
+    c.stockTurn=clamp((desired-c.t)*.26,-.64,.64)
+    c.stockPedal=clamp((target-c.v)*.5,-1,c.accel)
+    if(c.v<3&&abs(desired-c.t)>.18&&!blocked)c.stockPedal=max(.28,c.stockPedal)
+  }
+  return {grid,parade,prepare,resistance,neutral,limit}
+})()
+
 // Choose a passing opportunity and a line, then constrain the move by
 // actual gaps. Driver preferences never override the collision envelope.
 function traffic(c,p,grip,hill){
+  if(c.stock)return {turn:c.stockTurn??0,throttle:c.stockPedal??0}
   const style=c.style,now=clock+retireTime
   const yellow=c.yellowGap<Infinity||c.doubleGap<Infinity
   const finalRun=c.s>(raceLaps-.35)*L
@@ -486,6 +677,12 @@ function drive(c,dt,turn,throttle){
   }
   // The ignition disconnects the engine, leaving brakes, steering, gravity
   // and collisions active. It never changes a mechanical fault or retirement.
+  if(c.stock&&Speedway.neutral()&&!c.skating){
+    // Keep steering and braking in the driver's hands. The yellow limiter
+    // rolls out of the throttle before slowing to 100 mph across the field.
+    const margin=Speedway.limit-c.v
+    throttle=min(throttle,clamp(Speedway.resistance(c)/12+.5*margin,-.43,1))
+  }
   if(c.engineOff)throttle=min(0,throttle)
   c.pedal=throttle
   const rubber=Strategy.step(c,dt,throttle)
@@ -495,14 +692,14 @@ function drive(c,dt,turn,throttle){
     return
   }
   c.wallLock=max(0,c.wallLock-dt)
-  const off=circuit==='indy'?c.t<-(p.halfWidth+1):abs(c.t)>8.6
+  const off=c.stock?c.t< -10.9:circuit==='indy'?c.t<-(p.halfWidth+1):abs(c.t)>8.6
   c.gravel=gravel(c.s,c.t)
   c.gravelTime=c.gravel?c.gravelTime+dt:0
   // Let a slow car crawl out of gravel. A fast car retains its lateral
   // momentum while longitudinal drag builds and braking effectiveness falls.
   const loose=c.gravel?clamp(c.v/32,.18,1):0
   const grip=health.grip*rubber.grip*hill.load*(1-.8*loose)
-  const drag=c.gravel?min(41,c.v*1.05):off?c.v*.76:0
+  const drag=c.gravel?min(41,c.v*1.05):off?c.v*.76:c.stock&&c.t< -7.4?3.4:0
   const force=throttle>0?12*health.power*(1+(rubber.traction-1)*max(.12,1-c.v/50))*(1-.65*loose):
     20*health.braking*rubber.braking*hill.load*(1-.6*loose)
   const prevSpeed=c.v
@@ -512,7 +709,8 @@ function drive(c,dt,turn,throttle){
     // speed. Throttle cannot accelerate it in reverse or across its tires.
     const alignment=c.skating?(c.skating.along*cos(c.yaw)+c.u*sin(c.yaw))/max(.1,c.v):1
     const driveForce=force*throttle*(throttle>0?max(0,alignment):1)
-    const acceleration=driveForce+hill.gravity-1.1-.00132*c.v*c.v-health.drag-drag+11*min(0,alignment)
+    const resistance=c.stock?Speedway.resistance(c):1.1+.00132*c.v*c.v
+    const acceleration=driveForce+hill.gravity-resistance-health.drag-drag+11*min(0,alignment)
     c.v=clamp(c.v+dt*acceleration,0,91)
   }
   if(c.skating)advanceSlide(c,dt,turn,throttle,grip,prevSpeed,point(c.s))
@@ -527,7 +725,7 @@ function drive(c,dt,turn,throttle){
   // Present the leading edge to the wall. With the nose pointed at
   // the barrier, the wing reaches it well before the side of the tub.
   const side=c.t>0?1:-1
-  const span=max(1.35,2.78*abs(sin(c.yaw))+1.11*abs(cos(c.yaw)))
+  const span=c.stock?2.6*abs(sin(c.yaw))+1.17*abs(cos(c.yaw)):max(1.35,2.78*abs(sin(c.yaw))+1.11*abs(cos(c.yaw)))
   const limit=barrier(c.s,side)-span
   if(abs(c.t)>=limit)wallContact(c,side,limit)
   Skid.step(c,dt,throttle,clock+retireTime)
@@ -536,9 +734,15 @@ function drive(c,dt,turn,throttle){
 // Use the same world pose as the renderer, including on the inside of bends.
 const carHalfLength=2.88,carHalfWidth=1.43
 const completeHull={length:carHalfLength,width:carHalfWidth,offset:0}
+const stockHull={length:2.6,width:1.17,offset:0}
 function contactHull(c){
   const d=c.d,mask=d.broken
-  if(!mask&&d.front!==1&&d.rear!==1)return completeHull
+  if(!mask&&d.front!==1&&d.rear!==1)return c.stock?stockHull:completeHull
+  if(c.stock){
+    const f=mask&1?1.16:2.6-.53*max(d.crush[0],d.crush[1])
+    const r=mask&8?1.12:2.6-.56*max(d.crush[4],d.crush[5])
+    return {length:(f+r)*.5,width:(mask&9)===9?.94:1.17,offset:(f-r)*.5}
+  }
   // A folded end no longer occupies the original wing's full reach.
   // Keep the surviving tires solid even when the structure folds shorter.
   const front=mask&1?1.16:d.front===1?2.65-.65*max(d.crush[0],d.crush[1]):carHalfLength
@@ -685,11 +889,16 @@ function collide(){
       const fresh=!contacts.has(key)
       const fixedA=a.c.walk||a.c.pit||a.c.d.out&&a.c.v===0
       const fixedB=b.c.walk||b.c.pit||b.c.d.out&&b.c.v===0
+      // A straight, low closing speed bump can push a drafting partner.
+      // A quarter-panel hit, stopped car or oblique push uses full contact.
+      const tandem=a.c.stock&&closing<5.5&&a.c.v>30&&b.c.v>30&&!fixedA&&!fixedB&&
+        !a.c.skating&&!b.c.skating&&!a.c.d.out&&!b.c.d.out&&a.x*b.x+a.y*b.y>.997&&
+        abs(a.x*nx+a.y*ny)>.98&&abs(a.x*dy-a.y*dx)<.68
       const nose=fresh&&noseContact(a,b,dx,dy)
       const axis=nose||{nx,ny,speed:closing,frontal:0}
       const squeeze=!pass&&!fresh&&!a.c.skating&&!b.c.skating&&closing>2.5&&abs(a.x*nx+a.y*ny)<.4&&abs(b.x*nx+b.y*ny)<.4
-      if(!a.c.pit)bump(a,axis.nx,axis.ny,dx,dy,axis.speed,fresh,fixedA,axis.frontal,squeeze)
-      if(!b.c.pit)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed,fresh,fixedB,axis.frontal,squeeze)
+      if(!a.c.pit)bump(a,axis.nx,axis.ny,dx,dy,axis.speed,fresh&&!tandem,fixedA,axis.frontal,squeeze)
+      if(!b.c.pit)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed,fresh&&!tandem,fixedB,axis.frontal,squeeze)
       contacts.add(key)
       if(fixedA&&fixedB)continue
       // A following car yields the lost distance in a rear-end hit.
@@ -727,8 +936,12 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
     c.engineOff=!!c.walk||!c.pit&&inputs[c.slot]?.engineOff===true
   }
   count-=dt
-  if(count>0)return
+  if(count>0){
+    if(me.stock)Speedway.parade(dt)
+    return
+  }
   if(!me.d.out||inputs)clock+=dt
+  if(me.stock)Speedway.prepare(dt)
   impactPulse=max(0,impactPulse-dt*2)
   for(const c of cars){
     c.impact=max(0,c.impact-dt*2)
@@ -795,7 +1008,7 @@ function onlineRace(options){
             thrown:!!w.thrown,throwTime:quant(w.throwTime??.5)}:null,
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
-        return {id,...driver,sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
+        return {id,...driver,...(c.stock?{stock:true,tow:c.tow,pushed:c.pushed}:{}),sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
           finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
           pit:pit?{phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,
@@ -803,7 +1016,8 @@ function onlineRace(options){
              tires:d.tires.slice(),suspension:d.suspension.slice(),crush:d.crush.map(quant),floor:d.floor,leak:d.leak,heat:quant(d.heat),engine:quant(d.engine),drive:quant(d.drive),electric:quant(d.electric),
              fire:d.fire,blast:d.blast,out:d.out,cut:d.cut}}
       })
-      return {clock:quant(clock),count:quant(count),startDuration,cars:grid}
+      return {clock:quant(clock),count:quant(count),startDuration,cars:grid,
+        caution:caution?{phase:caution.phase,remaining:quant(caution.remaining)}:null}
     }
   }
 }

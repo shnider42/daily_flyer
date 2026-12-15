@@ -128,6 +128,50 @@ function sampleIndy(){
   }
 }
 
+// Talladega. Approximate circular turns and a shallow front dogleg joined
+// by tangent straights. Distance and crossfall references:
+// https://www.talladegasuperspeedway.com/track-facts/
+// https://www.nascar.com/news-media/2020/10/01/talladega-101-tv-schedule-key-stats-goodyear-tires-more/
+// https://www.nascar.com/news-media/2022/04/21/cup-series-2022-talladega-superspeedway-start-finish-line-placement/
+function sampleTalladega(){
+  const foot=.3048,front=2150*foot,back=2000*foot,finish=1250*foot
+  const bend=L/2-front-back,straight=480,tri=front-straight
+  // Solve the chute angle so that the tri-oval arc meets the chute
+  // exactly. Reflect this half lap across the centre of the backstretch.
+  let low=.1,high=.25
+  for(let i=0;i<44;i++){
+    const a=(low+high)/2
+    if(back+(bend/(PI-a)-tri/a)*sin(a)>straight*cos(a))high=a
+    else low=a
+  }
+  const a=(low+high)/2,r=bend/(PI-a),nose=tri/a,cs=cos(a),sn=sin(a)
+  const cx=(nose-r)*cs-straight*sn
+  const ease=d=>{const u=clamp(.5+d/108,0,1);return u*u*(3-2*u)}
+  for(let i=0;i<L;i++){
+    const lap=wrap(i+finish),sign=lap>L/2?-1:1,s=min(lap,L-lap)
+    let x,y,turn=0,section
+    if(s<tri){
+      x=cx-nose*cos(s/nose);y=nose*sin(s/nose)
+      section='Tri-oval'
+    }else if(s<front){
+      x=-r*cs-(front-s)*sn;y=back+r*sn-(front-s)*cs
+      section='Frontstretch'
+    }else if(s<front+bend){
+      const theta=a+(s-front)/r
+      x=-r*cos(theta);y=back+r*sin(theta)
+      const half=s<front+bend/2?1:2
+      turn=sign>0?half:5-half
+      section='Turn '+turn
+    }else{
+      x=r;y=L/2-s
+      section='Backstretch'
+    }
+    const bank=3+13.5*ease(tri-s)+30*ease(s-front)-31*ease(s-front-bend)
+    road.push({x,y:y*sign,turn,section,bank:bank*PI/180,
+      halfWidth:24*foot,height:0,grade:0,vertical:0})
+  }
+}
+
 // Original arcade layout for the Nordschleife. Each section starts at a
 // lap metre. Each bend specifies centre, span in metres and signed turn in
 // degrees. Long arcs, short links and room for the T13 grid are intentional.
@@ -262,16 +306,17 @@ function sampleElevation(profile){
 }
 
 function setTrack(name){
-  if(name!=='nord'&&name!=='laguna'&&name!=='indy')name='spa'
+  if(name!=='nord'&&name!=='laguna'&&name!=='indy'&&name!=='talladega')name='spa'
   if(name===circuit)return
   circuit=name
-  const oval=name==='indy'
+  const speedway=name==='talladega',oval=name==='indy'||speedway
   const nord=name==='nord'
-  L=nord?20832:oval?4023:name==='spa'?7004:3602
+  L=nord?20832:speedway?4281:oval?4023:name==='spa'?7004:3602
   gravelBeds=nord?nordGravel:oval?[]:name==='spa'?spaGravel:lagunaGravel
   if(trackCache.has(name)){road=trackCache.get(name);return}
   road=[]
   if(nord)sampleNord()
+  else if(speedway)sampleTalladega()
   else if(oval)sampleIndy()
   else if(name==='spa')sampleSpa()
   else sampleLaguna()
@@ -317,6 +362,10 @@ function setTrack(name){
 // Called after translating to the minimap centre. Return the inverse scale
 // adjustment to keep markers and stroke widths consistent between tracks.
 function mapTransform(mini){
+  if(circuit==='talladega'){
+    mini.scale(.145,.145)
+    return .118/.145
+  }
   if(circuit==='nord'){
     mini.rotate(-.35)
     mini.scale(.042,.042)
@@ -346,7 +395,7 @@ function point(s,t=0){
 
 function depth(s,side){return side<0?at(s).left:at(s).right}
 function barrier(s,side){
-  if(circuit==='indy'&&side>0)return at(s).halfWidth+.55
+  if((circuit==='indy'||circuit==='talladega')&&side>0)return at(s).halfWidth+.55
   return 12.6+depth(s,side)
 }
 function gravel(s,t){return abs(t)>9.5 && depth(s,t)>.35}

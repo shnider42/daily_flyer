@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <div id="gameRoot">
@@ -14,6 +14,10 @@
   <div id="panel">
     <div id="brand"><i></i><span id="eventName">DFE &nbsp; / &nbsp; Belgian GP</span></div>
     <h1 id="title">POCKET<br><em>FORMULA</em></h1>
+    <div id="series" role="group" aria-label="Racing series">
+      <button data-series="formula" aria-pressed="true">Formula</button>
+      <button data-series="stock" aria-pressed="false">Stock cars <small>Experimental</small></button>
+    </div>
     <button id="venue" aria-label="Race setup"><span id="trackName">Spa-Francorchamps</span><span id="editRace">Race setup ›</span></button>
     <p id="info">1 LAP &nbsp; / &nbsp; 22 CARS &nbsp; / &nbsp; 7.004 KM</p>
     <div id="setup">
@@ -67,9 +71,10 @@
   <div id="profile" hidden><canvas id="climb" width="216" height="48" aria-label="Circuit elevation"></canvas><span id="grade"></span><span id="sector"></span></div>
   <div id="gantry" hidden role="img" aria-label="Starting lights"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="caution" hidden role="status"><i aria-hidden="true"></i><span id="cautionText"></span></div>
+  <div id="spotter" hidden></div>
   <div id="warning"></div>
   <div id="status" hidden><canvas id="monitor" width="90" height="144"></canvas><div><small id="carLabel">Car 42</small><div id="fault"></div></div></div>
-  <div id="speed"><span id="gear" aria-label="Gear"></span> <span id="speedNum"></span> <small>km/h</small><div id="rpm"></div></div>
+  <div id="speed"><span id="gear" aria-label="Gear"></span> <span id="speedNum"></span> <small id="speedUnit">km/h</small><div id="rpm"></div></div>
   <div id="pads">
     <div id="left" class="steering" aria-label="Steer"><i></i><b></b></div>
     <div id="pedals">
@@ -102,13 +107,15 @@
     <button data-track="laguna">Laguna Seca <small>3.602 km</small></button>
     <button data-track="indy">Indy Oval <small>4.023 km</small></button>
     <button data-track="nord">Nürburgring <small>20.832 km</small></button>
+    <button data-track="talladega">Talladega <small>Stock cars · 2.66 mi</small></button>
   </div>
   <h2>Laps</h2>
   <div class="choices" id="lengths"><button data-laps="1">1</button><button data-laps="3">3</button><button data-laps="5">5</button><button data-laps="10">10</button></div>
   <p id="raceNote"></p>
   <h2 id="gridTitle">Grid size</h2>
   <div class="choices" id="gridSizes"><button data-grid="6">6 cars</button><button data-grid="12">12 cars</button><button data-grid="22">22 cars</button></div>
-  <label for="driver">Driver <small>2026 starting roster</small></label>
+  <button id="spotterVoice" hidden aria-pressed="true">Spotter voice <strong id="voiceState">On</strong></button>
+  <label for="driver">Driver <small id="rosterName">2026 starting roster</small></label>
   <select id="driver"></select>
   <h2>Starting tires</h2>
   <div id="tires" class="choices"></div><p id="tireNote"></p>
@@ -126,7 +133,7 @@
   <p id="changeNote"></p>
   <label for="repairs" class="check"><input type="checkbox" id="repairs" checked> Repair bodywork and minor alignment</label>
   <p id="estimate"></p>
-  <p>Auto entry on the main straight. The 80 km/h limiter takes over until pit exit. Mechanical faults stay with the car.</p>
+  <p id="pitInfo">Auto entry on the main straight. The 80 km/h limiter takes over until pit exit. Mechanical faults stay with the car.</p>
   <div class="sheetActions"><button class="primary" id="requestStop">Box this lap</button><button id="stayOut">Stay out</button></div>
  </section>
  <section class="sheet" id="lobby" role="dialog" aria-modal="true" aria-label="Multiplayer" hidden>
@@ -149,24 +156,24 @@
  </section>
 </div>
 </div>
-<script src="track.js?v=11"></script>
-<script src="roster.js?v=11"></script>
-<script src="damage.js?v=11"></script>
-<script src="skid.js?v=11"></script>
-<script src="strategy.js?v=11"></script>
-<script src="pit.js?v=11"></script>
-<script src="flags.js?v=11"></script>
-<script src="helmet.js?v=11"></script>
-<script src="foot.js?v=11"></script>
-<script src="race.js?v=11"></script>
-<script src="terrain.js?v=11"></script>
-<script src="cars.js?v=11"></script>
-<script src="wreckage.js?v=11"></script>
-<script src="view.js?v=11"></script>
-<script src="driver.js?v=11"></script>
-<script src="audio.js?v=11"></script>
-<script src="viewport.js?v=11"></script>
-<script src="garage.js?v=11"></script>
-<script src="online.js?v=11"></script>
-<script src="game.js?v=11"></script>
+<script src="track.js?v=12"></script>
+<script src="roster.js?v=12"></script>
+<script src="damage.js?v=12"></script>
+<script src="skid.js?v=12"></script>
+<script src="strategy.js?v=12"></script>
+<script src="pit.js?v=12"></script>
+<script src="flags.js?v=12"></script>
+<script src="helmet.js?v=12"></script>
+<script src="foot.js?v=12"></script>
+<script src="race.js?v=12"></script>
+<script src="terrain.js?v=12"></script>
+<script src="cars.js?v=12"></script>
+<script src="wreckage.js?v=12"></script>
+<script src="view.js?v=12"></script>
+<script src="driver.js?v=12"></script>
+<script src="audio.js?v=12"></script>
+<script src="viewport.js?v=12"></script>
+<script src="garage.js?v=12"></script>
+<script src="online.js?v=12"></script>
+<script src="game.js?v=12"></script>
 </body></html>

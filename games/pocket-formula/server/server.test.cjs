@@ -263,12 +263,15 @@ function gameClient(peer,options){
   let poll
   const deps={
     $,textAt:(id,value)=>{$(id).textContent=value},location:{hash:''},sfx:false,state:'run',
-    Garage:{modal(){},options:()=>options,label:t=>t},controls:()=>controls,beginRace(){},
+    Garage:{modal(){},options:()=>options,label:t=>t,
+      driverFor:track=>track==='talladega'?options.stockDriver??null:options.formulaDriver??null,
+      compoundFor:track=>track==='talladega'?options.stockTire:options.formulaTire},
+    controls:()=>controls,beginRace(){},
     WebSocket:function(){return wire},setTimeout(){},setInterval(fn){poll=fn},
     performance:{now:()=>0}
   }
   const run=new Function(...Object.keys(deps),source+`
-    return {Online,Wreckage,get trackLength(){return L},get me(){return me},
+    return {Online,Wreckage,Roster,get trackLength(){return L},get me(){return me},get caution(){return caution},
       get cars(){return cars},get particles(){return particles}}
   `)
   const app=run(...Object.values(deps))
@@ -806,4 +809,182 @@ test('a fishtail and the car beside it stay on one confirmed timeline for both c
   assert.equal(host.app.me.s,327,'discard a stale frame after a stall')
   host.app.Online.stop()
   guest.app.Online.stop()
+})
+
+test('Talladega rooms require compatible clients, 33 stock cars and valid driver IDs',{timeout:5000},async t=>{
+  const {connect}=await setup(t)
+  const host=await connect(),guest=await connect()
+  const race={type:'create',track:'talladega',stock:true,foot:true}
+  host.send({...race,stock:false})
+  assert.match((await host.read('error')).message,/Reload/)
+  for(const settings of [{gridSize:22},{gridSize:33,track:'indy'},{driver:32},{driver:'3'}]){
+    host.send({...race,...settings})
+    await host.read('error')
+  }
+  host.send({...race,driver:31})
+  const {code,gridSize}=await host.read('room')
+  assert.equal(gridSize,33)
+  guest.send({type:'join',code,foot:true,nord:true})
+  assert.match((await guest.read('error')).message,/Talladega/)
+  for(const selection of [{driver:32},{driver:-1},{track:'spa',otherDriver:999}]){
+    guest.send({type:'join',code,stock:true,foot:true,...selection})
+    assert.match((await guest.read('error')).message,/driver/)
+  }
+  guest.send({type:'join',code,driver:30,stock:true,foot:true})
+  assert.deepEqual((await guest.read('room')).drivers,[31,30])
+  assert.deepEqual((await host.read('room')).drivers,[31,30])
+})
+
+test('a Formula guest uses their stock seat and both clients follow the full Talladega rolling grid',{timeout:10000},async t=>{
+  const {connect,advance}=await setup(t,true)
+  const options={laps:3,track:'talladega',gridSize:33,level:'hardcore',drivers:[31],compounds:['medium']}
+  const host=gameClient(await connect(),options)
+  const guest=gameClient(await connect(),{...options,track:'spa',gridSize:6,drivers:[2],stockDriver:30,stockTire:'hard'})
+  const both=type=>Promise.all([host.receive(type),guest.receive(type)])
+  host.open()
+  await host.receive('room')
+  guest.open(host.$('invite').textContent)
+  await both('room')
+  assert.match(host.$('roomSettings').textContent,/Stock cars.*\n2 drivers \+ 31 AI/)
+  assert.equal(host.$('seats').textContent,guest.$('seats').textContent)
+  host.$('launch').onclick()
+  const [initial]=await both('state')
+  for(const client of [host,guest]){
+    assert.equal(client.app.trackLength,4281)
+    const field=client.app.cars
+    assert.equal(field.filter(c=>c.stock&&!c.human).length,31)
+    assert.equal(new Set(field.map(c=>c.number)).size,33)
+    assert.equal(field[32].name,client.app.Roster.stockEntries[31].name)
+    assert.equal(field[31].name,client.app.Roster.stockEntries[30].name)
+    assert.equal(field[31].compound,'hard')
+    assert.match(client.$('seats').textContent,new RegExp(field[31].name))
+    assert.deepEqual(client.snapshot,host.snapshot)
+  }
+  const start=host.app.me.s
+  advance(50)
+  const [compact]=await both('state')
+  assert.ok(compact<initial/2)
+  assert.equal(host.snapshot.rows.length,33)
+  assert.ok(host.snapshot.count>0&&host.app.me.s>start)
+  const frame=host.app.me.s
+  for(const client of [host,guest]){
+    client.app.Online.advance(20)
+    assert.ok(client.app.cars[32].s>frame,'moving grid must advance between snapshots while clock is zero')
+  }
+  host.controls.throttle=guest.controls.throttle=1
+  for(let i=0;i<40&&host.snapshot.clock<.5;i++){
+    await Promise.all([host.input(),guest.input()])
+    advance(250)
+    await both('state')
+    assert.deepEqual(host.snapshot,guest.snapshot)
+  }
+  assert.ok(host.snapshot.clock>=.5&&host.app.me.v>0&&guest.app.me.v>0)
+  assert.equal(host.app.cars[31].s,guest.app.me.s)
+  assert.equal(guest.app.cars[32].s,host.app.me.s)
+  assert.ok(!host.app.me.d.out&&!guest.app.me.d.out)
+  host.app.Online.stop()
+  guest.app.Online.stop()
+})
+
+test('a stock guest joins a Formula race with their saved Formula driver',{timeout:5000},async t=>{
+  const {connect}=await setup(t,true)
+  const options={laps:1,track:'spa',gridSize:12,level:'medium',drivers:[0],compounds:['soft']}
+  const host=gameClient(await connect(),options)
+  const guest=gameClient(await connect(),{...options,track:'talladega',gridSize:33,drivers:[31],formulaDriver:21,formulaTire:'medium'})
+  host.open()
+  await host.receive('room')
+  guest.open(host.$('invite').textContent)
+  await Promise.all([host.receive('room'),guest.receive('room')])
+  host.$('launch').onclick()
+  await Promise.all([host.receive('state'),guest.receive('state')])
+  assert.equal(guest.app.cars.length,12)
+  assert.ok(guest.app.cars.every(c=>!c.stock))
+  assert.equal(guest.app.me.name,host.app.Roster.entries[21].name)
+  assert.equal(guest.app.me.compound,'medium')
+  assert.equal(host.app.cars[10].number,guest.app.me.number)
+  assert.equal(guest.app.me.v,0)
+  host.app.Online.stop()
+  guest.app.Online.stop()
+})
+
+test('a stock incident reaches both clients through yellow, restart, green and clear',{timeout:10000},async t=>{
+  // Set a pair up nose-to-tail on the straight, then introduce an incident
+  // off the racing line. All phases are driven by the real 90 Hz server.
+  const fixture={}
+  const factory=new Function('fixture','options',roomSource()+`
+    const race=onlineRace(options)
+    count=-1
+    Object.assign(cars.at(-1),{s:1300,t:0,v:50})
+    Object.assign(cars.at(-2),{s:1306.7,t:0,v:50})
+    fixture.incident=()=>{
+      Object.assign(cars[0],{s:1000,t:-9.6,v:0})
+      cars[0].d.out='Chassis failure'
+    }
+    return race
+  `)
+  const {connect,advance}=await setup(t,options=>factory(fixture,options))
+  const settings={laps:1,track:'talladega',gridSize:33,level:'medium',drivers:[null],compounds:['medium']}
+  const host=gameClient(await connect(),settings),guest=gameClient(await connect(),settings)
+  const both=type=>Promise.all([host.receive(type),guest.receive(type)])
+  host.open()
+  await host.receive('room')
+  guest.open(host.$('invite').textContent)
+  await both('room')
+  host.$('launch').onclick()
+  await both('state')
+  assert.notEqual(host.app.me.number,guest.app.me.number)
+  host.controls.throttle=guest.controls.throttle=1
+  async function tick(ms){
+    await Promise.all([host.input(),guest.input()])
+    advance(ms)
+    await both('state')
+    assert.equal(host.snapshot.rows.length,33)
+    assert.deepEqual(host.snapshot.caution,guest.snapshot.caution)
+    assert.deepEqual(host.app.caution,host.snapshot.caution)
+    assert.deepEqual(guest.app.caution,host.snapshot.caution)
+  }
+  await tick(50)
+  assert.ok(host.app.me.tow>0&&host.app.me.tow%5===0)
+  assert.equal(guest.app.me.pushed,true)
+  fixture.incident()
+  await tick(50)
+  assert.equal(host.app.me.tow,0)
+  assert.equal(guest.app.me.pushed,false)
+  const phases=[host.app.caution.phase]
+  for(let i=0;i<60;i++){
+    await tick(250)
+    const phase=host.app.caution?.phase??null
+    if(phase!==phases.at(-1))phases.push(phase)
+  }
+  assert.deepEqual(phases,['yellow','restart','green',null])
+  assert.ok(host.app.me.v>45&&guest.app.me.v>45)
+  host.app.Online.stop()
+  guest.app.Online.stop()
+})
+
+test('two Talladega races and a full Formula field occupy the shared room budget',{timeout:6000},async t=>{
+  const {connect}=await setup(t)
+  async function start(gridSize){
+    const host=await connect(),guest=await connect()
+    host.send({type:'create',track:gridSize===33?'talladega':'spa',stock:true,gridSize})
+    guest.send({type:'join',code:(await host.read('room')).code,stock:true})
+    await Promise.all([host.read('room'),guest.read('room')])
+    host.send({type:'start'})
+    return {host,guest}
+  }
+  const rooms=[]
+  for(const n of [33,33,22]){
+    const pair=await start(n)
+    await Promise.all([pair.host.read('state'),pair.guest.read('state')])
+    rooms.push(pair)
+  }
+  const {host,guest}=await start(6)
+  assert.equal((await host.read('error')).retry,true)
+  const freed=rooms.pop()
+  freed.host.ws.close()
+  await freed.guest.read('left')
+  freed.guest.ws.close()
+  await freed.guest.closed
+  host.send({type:'start'})
+  await Promise.all([host.read('state'),guest.read('state')])
 })

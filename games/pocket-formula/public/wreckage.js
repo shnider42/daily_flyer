@@ -18,19 +18,20 @@ const Wreckage=(()=>{
       const vx=e.along*(wheel?.37:.17)+burst*cos(theta)-si*x*3
       const vy=e.wall?-e.wall*(2+rnd()*burst):e.across*.16+burst*sin(theta)+co*x*3
       const spin=(rnd()-.5)*34/mass
-      pieces.push({type,color:c.color,accent:c.accent,index,side:Math.sign(x)||e.side,
+      pieces.push({type,color:c.color,accent:c.accent,number:c.number,index,side:Math.sign(x)||e.side,
         s,t:clamp(t,radius-barrier(s,-1),barrier(s,1)-radius),vx,vy,radius,
         z:.22+rnd()*.5,vz:(2.1+5.1*rnd())*power/mass,angle:e.yaw,spin,
         bounce:wheel?.54:chip?.28:.32,drag:wheel?.72:chip?3.8:2.55,
         scale:chip?.25+rnd()*.65:1,life:chip?8+rnd()*9:life})
     }
-    if(e.mask&1)add('nose',0,1.68,1.14,.6)
-    if(e.mask&2)add('pod',-.78,-.31,1,.54)
-    if(e.mask&4)add('pod',.78,-.31,1,.54)
-    if(e.mask&8)add('tail',0,-1.75,1.86,.72)
+    const stock=c.stock
+    if(e.mask&1)add(stock?'hood':'nose',0,1.68,1.14,stock?.84:.6)
+    if(e.mask&2)add(stock?'door':'pod',stock?-1.07:-.78,-.31,1,stock?.82:.54)
+    if(e.mask&4)add(stock?'door':'pod',stock?1.07:.78,-.31,1,stock?.82:.54)
+    if(e.mask&8)add(stock?'deck':'tail',0,-1.75,1.86,.72)
     if(e.mask&16)for(const side of [-1,1])add('floor',side*.62,-.3,1.21,.65)
-    if(e.parts&16)add('wing',0,2.54,1,.8)
-    if(e.parts&32)add('wing',0,-2.55,1,.8)
+    if(e.parts&16)add(stock?'bumper':'wing',0,2.54,1,.8)
+    if(e.parts&32)add(stock?'lip':'wing',0,stock?-2.4:-2.55,1,.8)
     for(let i=0;i<4;i++)if(e.parts&(1<<i)){
       const side=i%2?1:-1,y=i<2?1.46:-1.7
       add('wheel',side*1.04,y,.97,.47,i)
@@ -108,6 +109,8 @@ const Wreckage=(()=>{
       if(p.type==='wheel'){
         g.beginPath();g.ellipse(0,0,r*tilt,r,0,0,PI*2);g.fill()
       }else if(p.type==='wing')g.fillRect(-1,-.24,2,.48)
+      else if(p.type==='bumper'||p.type==='lip')g.fillRect(-1,-.17,2,.34)
+      else if(p.type==='deck'||p.type==='hood'||p.type==='door')g.fillRect(-r,-r*.58,r*2,r*1.16)
       else g.fillRect(-r*.56,-r,1.12*r,r*2)
       g.restore()
     }

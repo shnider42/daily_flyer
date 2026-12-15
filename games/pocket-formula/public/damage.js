@@ -112,7 +112,8 @@ const Damage = (() => {
     if(lost&16)d.floor=1
     for(let i=0;i<6;i++)if(lost&[1,1,2,4,8,8][i])d.crush[i]=1
     if(lost&1)d.front=1
-    if(lost&8)d.rear=d.engine=d.drive=1
+    if(lost&8)d.rear=d.drive=1
+    if(lost&(c.stock?1:8))d.engine=1
     for(let i=0;i<4;i++){
       if(lost&(i<2?1:8))d.tires[i]=d.suspension[i]=1
     }
@@ -128,6 +129,7 @@ const Damage = (() => {
     const rules = modes[d.level]
     const full = d.level === 'hardcore'
     const lateral = zone === 'side'
+    const engineEnd=c.stock?'front':'rear'
     const rear = zone === 'rear' || (lateral && !d.out && d.random() < .5)
     const index = (rear ? 2 : 0) + (side > 0 ? 1 : 0)
     const emit = type => d.events.push({type, side, zone, index})
@@ -146,7 +148,7 @@ const Damage = (() => {
       d.suspension[index] = Math.min(full ? 1 : .55, d.suspension[index] + rules.scale*bend)
       const floorHit = Math.max(0, s - .28) * (lateral ? .89 : .52)
       d.floor = Math.min(full ? 1 : .55, d.floor + rules.scale*floorHit)
-      if (full && (lateral || rear) && s > .54) {
+      if (full && (lateral || zone===engineEnd) && s > .54) {
         d.leak = clip(d.leak + (s - .54) * (lateral ? 2.25 : 1))
       }
     }
@@ -172,13 +174,13 @@ const Damage = (() => {
     if (!full) return
 
     // Wheel detachment and fire can occur in the same impact.
-    if (s >= .83 && d.random() < fireChance(zone, s)) {
+    if (s >= .83 && d.random() < fireChance(c.stock&&!lateral?(rear?'front':'rear'):zone,s)) {
       d.engine = 1
       shutdown(d, 'Engine failure', true)
     }
     if (d.out) return
 
-    if (zone === 'rear') {
+    if (zone === engineEnd) {
       d.drive = clip(d.drive + Math.max(0, s - .44) * 1.25)
       d.engine = clip(d.engine + Math.max(0, s - .5) * 1.2)
       if (d.engine === 1) shutdown(d, 'Engine failure')
@@ -294,6 +296,10 @@ const Damage = (() => {
       if (v >= .2 && v < .75) issues.push(wheels[i] + ' tire wear')
     })
     if (d.body > 0 && !d.broken) issues.push(d.body > .35 ? 'Bodywork cracked' : 'Bodywork scuffed')
+    if(c.stock)return issues.map(issue=>issue.replace('Front wing','Front bumper')
+      .replace('Rear wing','Spoiler').replace('front wing','front bumper')
+      .replace('sidepod','door').replace('Sidepods','Doors')
+      .replace('Nose','Hood').replace('nose','hood').replace('Tail','Trunk').replace('tail','trunk'))
     return issues
   }
   const status = c => c.d.out || report(c)[0] || ''

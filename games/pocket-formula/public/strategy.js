@@ -63,10 +63,14 @@ const Strategy = (() => {
       const front = .11*brake + .72*lock + .8*slip
       const rear = .13*push*(1-.52*speed) + (.97-.63*brake)*slip
       const perMeter = tire.rate/tireDistance()
+      // A stock car holding its lane still loads the right-side tires on
+      // a banked left turn, even when the steering control is centered.
+      const ovalLoad = c.stock && typeof at==='function' ?
+        .13*unit(-at(c.s).k*c.v*c.v/15) : 0
       // FL, FR, RL, RR. Right turns load the left shoulders and vice versa.
       for (let i=0; i<4; i++) {
         const load = rolling + (i<2 ? front : rear)
-        const side = 1 + (i%2 ? -.45 : .45)*turn
+        const side = 1 + (i%2 ? -1 : 1)*(.45*turn-ovalLoad)
         const defect = 1 + .4*c.d.tires[i] + 1.2*c.d.suspension[i]
         c.wear[i] = unit(c.wear[i] + distance * perMeter * load * side * defect)
       }
@@ -96,7 +100,8 @@ const Strategy = (() => {
   // Time at rest, independent of the speed limit and transit through pit lane.
   function serviceTime(c, repair) {
     if (terminal(c)) return 0
-    let seconds = 2.5
+    // Four-tire stop with one stock crew working around the car.
+    let seconds = c.stock ? 9.5 : 2.5
     if (repair) {
       const d = c.d
       if (d.front > 0) seconds += 2 + 3*d.front
@@ -132,7 +137,11 @@ const Strategy = (() => {
     const reserve = c.style ? .14-.11*c.style.care : [.10,.04,.07,.12,.06,.08][c.id%6] ?? .08
     const next = compounds[c.compound].rate * (2*lap - c.s % lap)/tireDistance() *
       (1 + 1.2*max(...d.suspension))
-    if (!urgent && life(c) >= next + reserve) return null
+    // Under a full-course caution, use the slower pack to take an
+    // otherwise imminent stop one lap earlier. Stay out on fresh tires.
+    const yellow = c.stock && remaining >= 2 && typeof caution!=='undefined' && caution?.phase==='yellow'
+    const extra = yellow ? compounds[c.compound].rate * lap / tireDistance() : 0
+    if (!urgent && life(c) >= next + extra + reserve) return null
     // Use a short soft run for the flag. On a longer race some drivers
     // prefer the pace of a medium stint, others run longer on hards.
     const distanceLeft = (laps * lap - c.s)/tireDistance()

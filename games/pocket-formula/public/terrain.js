@@ -150,9 +150,10 @@ const Terrain=(()=>{
     g.lineTo(.26,1.1);g.lineTo(-1.6,1.1);g.lineTo(.1,0)
     g.closePath();g.fillStyle=ink;g.fill();g.restore()
   }
-  function pitLane(){
+  function pitLane(lo,hi){
     const {entry,open,limit,release,exit,path,outer,lane,side}=Pit
     const yellow='#ffdc48',white='#f3f4de'
+    const speedway=course==='talladega'
     // Lay continuous asphalt over the curb and wall in the two openings.
     // The wall on the inside of the access road is rebuilt only between
     // the limiter lines. Traffic in either direction sees the same gap.
@@ -163,8 +164,8 @@ const Terrain=(()=>{
     for(let i=exit;i>=open;i-=2){
       const p=point(i,outer(i));g.lineTo(p.x,p.y)
     }
-    g.closePath();g.fillStyle='#505961';g.fill()
-    trace(open,exit,side<0?-7.62:7.95,.22,white)
+    g.closePath();g.fillStyle=speedway?'#646970':'#505961';g.fill()
+    if(!speedway)trace(open,exit,side<0?-7.62:7.95,.22,white)
     trace(open,exit,outer,.86,'#23313b')
     trace(open,exit,i=>outer(i)-side*.16,.33,'#dae3e5')
     trace(limit,release,side*21.2,5.65,'#899096')
@@ -194,7 +195,7 @@ const Terrain=(()=>{
       arrow(i+5,side*6.32,side*.28,yellow)
     }
     local(limit-11,path(limit-11))
-    dot(0,0,2.45,'#de342f');dot(0,0,1.97,'#fffdf7');lettering('80',0,0,2.13,'#101923')
+    dot(0,0,2.45,'#de342f');dot(0,0,1.97,'#fffdf7');lettering(speedway?'55':'80',0,0,2.13,'#101923')
     g.restore()
     for(const i of [limit,release]){
       local(i,side*13.1);g.scale(1,side);box(-.18,0,.36,10.5,white)
@@ -203,7 +204,9 @@ const Terrain=(()=>{
       g.restore()
     }
     const {spacing,bays}=Pit.layout(grid)
-    bays.forEach((bay,i)=>garage(bay,spacing,i+1))
+    bays.forEach((bay,i)=>{
+      if(bay.stop>=lo-12&&bay.stop<=hi+12)garage(bay,spacing,speedway?grid[bay.id].number:i+1)
+    })
   }
   // Campers and fans gather behind the rail in the open spectator areas.
   function camp(i,side){
@@ -363,7 +366,7 @@ const Terrain=(()=>{
   // Indy has bleachers covering much of the lap. Reuse eight small
   // textured sections instead of redrawing every spectator at speed.
   const bleachers=[]
-  function stands(i){
+  function stands(i,edge=14){
     const slot=(i/6)%8
     let strip=bleachers[slot]
     if(!strip){
@@ -383,7 +386,7 @@ const Terrain=(()=>{
       }
       seats.fillStyle='#bbc3c8';seats.fillRect(0,88,40,5)
     }
-    local(i,14);g.drawImage(strip,-3.35,0,6.7,15);g.restore()
+    local(i,edge);g.drawImage(strip,-3.35,0,6.7,15);g.restore()
   }
   function oval(lo,hi){
     const width=i=>at(i).halfWidth
@@ -466,14 +469,133 @@ const Terrain=(()=>{
     }
     g.restore()
   }
+  // Original trackside artwork. Speed is most apparent at the two edges:
+  // fence posts pass close to the high groove and the 12 ft apron follows
+  // the inside pair of yellow stripes all the way around to pit entry.
+  function speedwaySign(i,t,name,scale=1){
+    local(i,t);g.scale(scale,scale)
+    const half=name.length*1.14+3.4
+    g.transform(1,0,-.21,1,0,0)
+    box(-half,-2.75,half*2,5.5,'#163445')
+    box(-half,-2.75,half*2,.36,'#ef432b')
+    box(-half,2.39,half*2,.36,'#fbf5de')
+    for(const d of [-1,1])for(let j=0;j<3;j++)
+      box(d*(half-1.8+.62*j)-.21,-2.4,.42,4.8,['#f5f6e9','#31b0dd','#f94427'][j])
+    g.scale(.047,.050)
+    g.font='900 64px Arial';g.textAlign='center';g.textBaseline='middle'
+    g.fillStyle='#fffdf2';g.fillText(name,0,2,(half*2-5)/.047)
+    g.restore()
+  }
+  function campers(i,depth){
+    local(i,depth+rnd()*3);g.rotate((rnd()-.5)*.55)
+    const paint=['#1264a6','#ee5830','#d4a13b','#242f46'][Math.floor(rnd()*4)]
+    // Motorhome with a striped awning, rooftop vents and picnic table.
+    box(-4.7,-1.25,10.5,4,'#18261664')
+    box(-5,-1.8,9.9,3.4,'#596876');box(-4.85,-1.65,9.6,3.1,'#eee8d9')
+    box(3.78,-1.55,.79,2.93,'#1b3a4c')
+    for(let k=0;k<3;k++){
+      box(-3.88+2.52*k,-.81,1.52,1.62,'#758489')
+      box(-4.01+2.52*k,-.93,1.43,1.53,'#bdc6c8')
+    }
+    box(-4,1.6,7.5,2.6,paint)
+    for(let j=0;j<8;j++)box(-4+j*.96,1.6,.43,2.6,'#fff9')
+    box(-1.8,5.6,3.7,1.25,'#e2c287')
+    for(let k=0;k<6;k++)dot(-1.4+k%3*1.4,5.1+Math.floor(k/3)*2.2,.35,k%2?paint:'#f5f1df')
+    g.restore()
+  }
+  function talladega(lo,hi){
+    const edge=at(0).halfWidth,outer=barrier(0,1),apron=edge+12*.3048
+    // Mowing bands, infield service road and the outer catch-fence walk.
+    for(let j=0;j<8;j++)trace(lo,hi,-16-j*8,4.05,'#94b95655',4)
+    trace(lo,hi,-49,7.4,'#7c8078',4)
+    trace(lo,hi,-49,.15,'#f0ebb8',4)
+    trace(lo,hi,17,12,'#596873',4)
+    trace(lo,hi,17,5.4,'#61794b',4)
+    trace(lo,hi,10.5,4.4,'#97a1a2')
+    trace(lo,hi,12.45,.38,'#354553')
+    repeats(lo,hi,i=>{
+      const s=wrap(i+L/2)-L/2
+      seed=i*72613+503
+      if(s>-1130&&s<275){
+        if(i%84){
+          stands(i,12.8);stands(i,28)
+          local(i,27.7)
+          box(-3,-.5,6.2,1.7,'#152839')
+          box(-3,-.5,6.2,.51,i%168<84?'#d83430':'#27b2d7')
+          g.restore()
+        }else{
+          local(i,12.8)
+          for(let j=0;j<24;j++)box(-3,j*1.22,6.2,1.03,'#bbc5c8')
+          g.restore()
+        }
+      }else{
+        local(i,17)
+        for(let j=0;j<5;j++)if(rnd()>.26)tree(9*rnd()-4,6+j*9+rnd()*8,3.5+rnd()*4)
+        g.restore()
+      }
+      // Use a separate seed so cached spectators never move the camp.
+      seed=i*9719+307
+      if(i%18===0&&rnd()<.67)campers(i,-65)
+      if(s<Pit.open-40||s>Pit.exit+40){
+        if(i%18===0&&rnd()<.78)campers(i,-40)
+        if(i!==0&&i%162===0){
+          const p=at(i)
+          speedwaySign(i,-19.8,p.turn?'TURN '+p.turn:'TALLADEGA')
+        }
+      }
+    })
+    for(const i of [Pit.limit-88,Pit.release+62]){
+      if(i>lo-31&&i<hi+31)speedwaySign(i,-33,'TALLADEGA',2.2)
+    }
+    // Repaved strips and the paired rubber paths of three racing lines.
+    trace(lo,hi,-(edge+apron)*.5,apron-edge+.3,'#646970')
+    trace(lo,hi,-apron,.19,'#f2f2dc')
+    trace(lo,hi,-12.6,.84,'#deded5')
+    trace(lo,hi,-13.11,.23,'#344733')
+    trace(lo,hi,0,2*edge+.3,'#414750')
+    for(const t of [-3.8,0,3.8]){
+      trace(lo,hi,t,3.55,'#20263324')
+      for(const d of [-1,1])trace(lo,hi,t+.84*d,.68,'#0b142315')
+    }
+    for(const t of [-5.7,-1.9,1.9,5.7])trace(lo,hi,t,.12,'#232c33a3')
+    trace(lo,hi,edge-.55,1.05,'#1f253088')
+    trace(lo,hi,outer,.98,'#fffdf2')
+    trace(lo,hi,outer+.6,.26,'#43535a')
+    trace(lo,hi,outer+1.23,1.04,'#66747d')
+    trace(lo,hi,outer+1.61,.16,'#d5e6ea')
+    repeats(lo,hi,(i,len)=>{
+      local(i,outer)
+      if(i%96<24)box(0,-.42,len+.05,.83,i%96<12?'#dd382e':'#268ebb')
+      box(-.12,.5,.25,2.65,'#263543');box(-.09,2.4,.16,.72,'#cdd9d9')
+      g.rotate(.38);box(-.105,-4.17,.21,4.87,'#080e1a4d')
+      g.restore()
+    })
+  }
+  function speedwayPaint(lo,hi){
+    const edge=at(0).halfWidth
+    trace(lo,hi,-edge,.81,'#161d25')
+    for(const off of [-.245,.245])trace(lo,hi,-edge+off,.28,'#ffdb25')
+    // Rolling starts need a single timing stripe with no stationary boxes.
+    if(lo>32||hi< -32)return
+    local(0)
+    box(-1.12,-7,2.24,14.3,'#fffdf2')
+    for(let i=0;i<28;i++)for(let j=0;j<4;j++){
+      if((i+j)%2)box(-1+j*.5,i*.5-7,.51,.51,'#131b23')
+    }
+    for(let j=0;j<3;j++)box(-1.51+j*.99,-10.8,.92,3.1,['#2285b7','#fffdf2','#de3f30'][j])
+    lettering('TALLADEGA',4.8,0,1.94,'#f2eee0c9')
+    g.restore()
+    speedwaySign(0,-19.8,'TALLADEGA')
+  }
   function build(n,density){
     ppm=density;span=size/ppm
     const lo=n-276,hi=n+276
     center=point(n)
-    g.setTransform(1,0,0,1,0,0);box(0,0,size,size,dry?'#b5a36f':course==='indy'?'#4b793d':course==='nord'?'#31583b':'#426f40')
+    g.setTransform(1,0,0,1,0,0);box(0,0,size,size,dry?'#b5a36f':course==='indy'?'#4b793d':course==='talladega'?'#548643':course==='nord'?'#31583b':'#426f40')
     g.setTransform(ppm,0,0,ppm,size/2-center.x*ppm,size/2-center.y*ppm)
     g.lineJoin='round'
     if(course==='indy')oval(lo,hi)
+    else if(course==='talladega')talladega(lo,hi)
     else roadCourse(lo,hi)
     repeats(lo,hi,i=>{
       seed=i*8793
@@ -484,7 +606,8 @@ const Terrain=(()=>{
       }
       g.restore()
     })
-    if(lo<Pit.exit&&hi>Pit.entry)pitLane()
+    if(lo<Pit.exit&&hi>Pit.entry)pitLane(lo,hi)
+    if(course==='talladega'){speedwayPaint(lo,hi);return}
     if(lo<=0&&hi>=-10-(grid.length-1)*8){
       if(course==='indy')bricks()
       else{

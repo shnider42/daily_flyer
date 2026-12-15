@@ -49,9 +49,86 @@ const Roster=(()=>{
     team,color,accent,number:String(pair[i]),name:pair[i+1]
   })))
   const home={name:'Car 42',team:'DFE',number:'42',color:'#d7ff20',accent:'#ffffff'}
-  const valid=id=>Number.isInteger(id)&&!!entries[id]
+  // The stock-car series has its own numbers and driver ratings. A seat
+  // stays tied to its driver even when a multiplayer guest takes another car.
+  const stockPaddock=[
+    ['Red Rock','#e74829','#ffde53',
+      [4,'Nolan Vega',5,4,5,1,4,'Takes the low line early and tries to keep it.'],
+      [14,'Sasha Park',3,3,2,5,2,'Runs high in traffic and saves the tires for the finish.']],
+    ['Bay State','#3780ed','#ffcf28',
+      [9,'Leah Dyer',4,5,2,3,3,'Stays in the outside draft until a late opening.'],
+      [39,'Gavin Walsh',2,2,3,4,2,'Lifts early in the pack and gives the next lane room.']],
+    ['Lantern','#ffb41a','#351c62',
+      [18,'Jules Rowe',4,4,4,2,5,'Picks the lower lane and defends it under pressure.'],
+      [28,'Theo Zhao',1,3,1,5,3,'Takes a patient line around the top of the banking.']],
+    ['Ironwood','#078e66','#f4f5b6',
+      [2,'Kit Lawson',3,2,4,3,5,'Holds the bottom lane and lifts early behind a slower car.'],
+      [22,'Rory Serra',5,5,1,2,1,'Goes around the outside at the first chance.']],
+    ['Skywire','#e3f5ff','#df302f',
+      [37,'Dani Leal',2,3,5,4,1,'Waits near the apron and leaves space for a pass.'],
+      [57,'Micah Snow',4,5,3,2,4,'Brakes late and challenges gaps in the middle lane.']],
+    ['Turnpike','#773edc','#48faf5',
+      [51,'Sid Gaines',3,4,1,3,4,'Protects a high line through the turns.'],
+      [81,'Veronica Cole',5,3,4,2,3,'Moves low for a run at the first sign of daylight.']],
+    ['Delta Coast','#28cdea','#1d2051',
+      [11,'Nia Cross',1,2,2,5,2,'Waits in line and keeps the tires fresh.'],
+      [91,'Russ Webb',4,4,5,3,5,'Guards the shortest path around the speedway.']],
+    ['Ridgeway','#f377ac','#142133',
+      [8,'Tori Klein',5,5,3,1,4,'Takes a late gap even on tired rubber.'],
+      [88,'Owen Blake',3,4,5,4,2,'Runs the inside groove with a steady pace.']],
+    ['Alley Cat','#262f42','#fb8129',
+      [7,'Avery Payne',5,4,2,2,4,'Makes an early move high and tries to keep the lane.'],
+      [77,'Tomas Reid',2,2,4,5,4,'Covers the low lane while conserving rubber.']],
+    ['Gulf Tide','#eff82d','#1876ad',
+      [26,'Emil Knox',3,5,2,2,5,'Stays fast into traffic and protects the outer groove.'],
+      [46,'Carmen Soto',1,1,3,5,1,'Gives up a tight gap to settle into the draft.']],
+    ['Six Mile','#ba2435','#f8ebe0',
+      [63,'Devin Bell',2,4,5,3,4,'Waits for a strong run on the inside.'],
+      [93,'Rae Poole',4,3,1,3,2,'Swings high for a pass and leaves the next lane open.']],
+    ['Switchyard','#b9ddff','#6932bc',
+      [17,'Callie Benton',4,5,4,2,1,'Takes late openings near the bottom of the banking.'],
+      [47,'Dale Garner',3,2,2,4,4,'Defends the upper lane and leaves a braking margin.']],
+    ['Flint City','#fa6024','#111c34',
+      [24,'Vic Hart',5,4,3,3,2,'Likes to go through the middle while the pack is close.'],
+      [64,'Riley Frost',2,3,4,4,3,'Runs a long stint in the lower groove.']],
+    ['Blackwater','#27445b','#6cf7ba',
+      [3,'Jada McKee',1,3,2,5,4,'Protects a steady outside line until the pack spreads.'],
+      [33,'Wes Kirk',4,4,3,3,3,'Makes a move when both lanes open up.']],
+    ['Cobalt','#3459de','#e4fb60',
+      [15,'Miles Tate',4,3,5,2,4,'Spends tire grip to stay along the apron.'],
+      [55,'Kaia Stone',3,1,1,4,3,'Lifts early and takes the high side through the turns.']],
+    ['Goldleaf','#ffcf39','#913231',
+      [20,'Trey Silva',2,5,3,4,2,'Waits for speed in the draft before making a late move.'],
+      [90,'Indie Banks',5,4,4,1,5,'Goes low early and fights for every position.']]
+  ]
+  const stockStyles={42:style(3,3,3,3,3,'Holds a steady line in the draft.')}
+  const stockHome={...home,stock:true,livery:0}
+  const stockEntries=stockPaddock.flatMap(([team,color,accent,...pair],i)=>
+    pair.map(([number,name,...profile],j)=>{
+      stockStyles[number]=style(...profile)
+      return {name,team,number:String(number),stock:true,livery:(i+3*j)%8,
+        color:j?accent:color,accent:j?color:accent}
+    }))
+  function stockGrid(drivers){
+    const selected=id=>valid(id,'talladega')?stockEntries[id]:stockHome
+    const host=selected(drivers[0]),seats=[host]
+    if(drivers.length>1){
+      let guest=selected(drivers[1])
+      if(guest===host)guest=host===stockHome?stockEntries.at(-1):stockEntries[drivers[0]^1]
+      seats.unshift(guest)
+    }
+    // Keep teammates apart in the starting rows, putting player seats last.
+    const field=[]
+    for(let pass=0;pass<2;pass++)for(let i=0;i<stockPaddock.length;i++){
+      const c=stockEntries[2*i+(i+pass)%2]
+      if(!seats.includes(c))field.push(c)
+    }
+    if(!seats.includes(stockHome))field.push(stockHome)
+    return field.concat(seats)
+  }
+  const valid=(id,track)=>Number.isInteger(id)&&!!(track==='talladega'?stockEntries:entries)[id]
   const sizes=[6,12,22]
-  const size=n=>sizes.includes(n)?n:22
+  const size=n=>n===33||sizes.includes(n)?n:22
   // The previous garage saved array offsets. Migrate by driver, so a team
   // change or reassigned racing number never silently selects a stranger.
   const oldGrid=[0,11,1,2,4,5,6,20,8,9,10,null,12,14,18,null,null,null,21,null]
@@ -59,7 +136,8 @@ const Roster=(()=>{
     if(key){const id=entries.findIndex(c=>c.number===key);return valid(id)?id:null}
     return oldGrid[legacy]??null
   }
-  function grid(drivers=[],gridSize){
+  function grid(drivers=[],gridSize,track){
+    if(track==='talladega')return stockGrid(drivers)
     const host=valid(drivers[0])?drivers[0]:null
     let guest=valid(drivers[1])?drivers[1]:null
     if(guest===host&&guest!==null)guest^=1
@@ -78,7 +156,9 @@ const Roster=(()=>{
         }
       })
     }
-    return field.slice(0,size(gridSize)-seats.length).concat(seats)
+    return field.slice(0,Math.min(22,size(gridSize))-seats.length).concat(seats)
   }
-  return {home,entries,valid,grid,size,saved,styles}
+  return {home,entries,valid,grid,size,saved,styles,stockEntries,stockHome,stockStyles}
 })()
+
+if(typeof module!=='undefined'&&module.exports)module.exports=Roster

@@ -4,14 +4,16 @@ const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { randomInt } = require('node:crypto')
 const { WebSocketServer, WebSocket } = require('ws')
+const Roster = require('../public/roster.js')
 
 const DT = 1 / 90
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const COMPOUNDS = ['soft','medium','hard']
 const LEVELS = ['basic','medium','hardcore']
 const LAPS = [1,3,5,10]
-const TRACKS = ['spa','laguna','indy','nord']
+const TRACKS = ['spa','laguna','indy','nord','talladega']
 const GRIDS = [6,12,22]
+const stock = track => track==='talladega'
 const HOST = 'https://dfe-pocket-formula.onrender.com'
 const allowed = origin => origin === HOST ||
   /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(origin)
@@ -77,7 +79,7 @@ function changes(state,previous) {
     if(updates)row.push(updates)
     return row
   })
-  return {clock:state.clock,count:state.count,rows}
+  return {clock:state.clock,count:state.count,caution:state.caution,rows}
 }
 
 // Each process owns its rooms. Run one instance; a cold start opens a new
@@ -172,11 +174,13 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       const {compound='medium',driver=null,foot=false}=m
       if(typeof foot!=='boolean')return problem(peer,'Invalid room settings.')
       if(!COMPOUNDS.includes(compound))return problem(peer,'Unknown tire compound.')
-      if(driver!==null&&(!Number.isInteger(driver)||driver<0||driver>21))return problem(peer,'Unknown driver.')
       if(m.type==='create'){
         if(rooms.size>=16)return problem(peer,'All rooms are busy. Please try again soon.')
-        const {laps=1,level='medium',track='spa',gridSize=22}=m
-        if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track)||!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
+        const {laps=1,level='medium',track='spa',gridSize=stock(track)?33:22}=m
+        if(stock(track)&&m.stock!==true)return problem(peer,'Reload Pocket Formula to race at Talladega.')
+        if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track)||
+           (stock(track)?gridSize!==33:!GRIDS.includes(gridSize)))return problem(peer,'Invalid race settings.')
+        if(driver!==null&&!Roster.valid(driver,track))return problem(peer,'Unknown driver.')
         r={code:inviteCode(rooms),peers:[peer,null],created:ms,frame:0,foot,
           options:{laps,level,track,gridSize,compounds:[compound,null],drivers:[driver,null]}}
         rooms.set(r.code,r)
@@ -185,14 +189,23 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         const code=typeof m.code==='string'?m.code.trim().toUpperCase():''
         r=rooms.get(code)
         if(!r||r.race||r.peers[1])return problem(peer,'Room not found, full, or already racing.')
-        if(r.options.track==='nord'&&m.nord!==true)return problem(peer,'Reload Pocket Formula to race at the Nürburgring.')
-        if(r.options.track==='indy'&&!m.indy)return problem(peer,'Reload Pocket Formula to race at Indianapolis.')
+        const track=r.options.track
+        if(stock(track)&&m.stock!==true)return problem(peer,'Reload Pocket Formula to race at Talladega.')
+        if(track==='nord'&&m.nord!==true)return problem(peer,'Reload Pocket Formula to race at the Nürburgring.')
+        if(track==='indy'&&!m.indy)return problem(peer,'Reload Pocket Formula to race at Indianapolis.')
         // Do not put an invisible runner on an older driver's track.
         if(foot!==r.foot)return problem(peer,foot?'Ask the host to reload Pocket Formula and create a new room.':
           'Reload Pocket Formula to join a room with on-foot drivers.')
+        // Guests may follow an invite while their other garage is active.
+        // Never interpret a stock car ID as the same-numbered Formula seat.
+        const switchSeries=m.track!==undefined&&stock(m.track)!==stock(track)
+        const seat=switchSeries?(m.otherDriver??null):driver
+        const tire=switchSeries?(m.otherCompound??compound):compound
+        if(seat!==null&&!Roster.valid(seat,track))return problem(peer,'Unknown driver.')
+        if(!COMPOUNDS.includes(tire))return problem(peer,'Unknown tire compound.')
         r.peers[1]=peer
-        r.options.compounds[1]=compound
-        r.options.drivers[1]=driver
+        r.options.compounds[1]=tire
+        r.options.drivers[1]=seat
         peer.slot=1
       }
       peer.compact=m.compact===true
@@ -202,7 +215,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     if(!r)return problem(peer,'Create or join a room first.')
     if(m.type==='start'){
       if(peer.slot!==0||!r.peers[1]||r.race)return problem(peer,'The host can start once both players join.')
-      // A full 22-car grid costs more CPU than a six-car sprint.
+      // Account for every simulated car, including 33-car stock grids.
       let seats=r.options.gridSize
       for(const other of rooms.values())if(other.race)seats+=other.options.gridSize
       if(seats>88)return send(peer,{type:'error',retry:true,message:'The race server is busy. Please try again shortly.'})

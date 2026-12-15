@@ -6,6 +6,11 @@ const levels={
   medium:'Wing loss, punctures and crumpling. Extreme head-on crashes can end your race.',
   hardcore:'Full damage. Heavy impacts can tear the car apart. Mechanical failures and rare fires are possible.'
 }
+const stockLevels={
+  basic:'Light scuffs and small handling penalties. No car failures.',
+  medium:'Dented panels and punctures. A severe head-on hit can end your race.',
+  hardcore:'Rear hits can spin you out. Heavy crashes can tear your car apart.'
+}
 function pref(key,fallback){try{return localStorage.getItem('pf.'+key)||fallback}catch{return fallback}}
 function store(key,v){try{localStorage.setItem('pf.'+key,v)}catch{}}
 let level=pref('damage','medium'),quality=pref('quality','Auto'),angled=pref('camera','angled')!=='flat'
@@ -20,7 +25,7 @@ $('help').textContent=touch?'Left thumb steers  •  Hold Accelerate or Brake':'
 function time(seconds=clock){let n=Math.floor(seconds*100);return Math.floor(n/6000)+':'+((n%6000)/100).toFixed(2).padStart(5,'0')}
 function settings(){
   for(const b of document.querySelectorAll('[data-level]'))b.setAttribute('aria-pressed',String(level===b.dataset.level))
-  $('hint').textContent=levels[level]
+  $('hint').textContent=(me.stock?stockLevels:levels)[level]
   $('angle').querySelector('strong').textContent=angled?'Angled':'Flat'
   $('quality').querySelector('strong').textContent=quality
   $('soundState').textContent=sfx?'ON':'OFF'
@@ -44,7 +49,7 @@ $('sound').onclick=()=>{sfx=!sfx;if(sfx)RaceAudio.unlock();else RaceAudio.silenc
 let engineDisplay=''
 function syncEngine(){
   const retired=!!me.d?.out,auto=!!me.pit&&!retired
-  const label=retired?'IDLE':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
+  const label=retired?'IDLE':me.stock?'V8':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
   if(engineDisplay===label+value)return
   engineDisplay=label+value
   const button=$('engine')
@@ -227,6 +232,7 @@ window.addEventListener('orientationchange',clearInput)
 function beginRace(){
   clearInput();state='run';menu.hidden=true;$('hud').hidden=false
   $('hud').classList.toggle('retired',!!me.d?.out)
+  $('gameRoot').classList.toggle('stock',!!me.stock)
   syncEngine()
   samples=frameSum=carry=0;last=performance.now()
   if(sfx)RaceAudio.unlock()
@@ -253,7 +259,7 @@ function showMenu(next){
   $('title').innerHTML=grid?'POCKET<br><em>FORMULA</em>':paused?(online?'OPTIONS':'PAUSED'):state==='retired'?'RETIRED':'FINISH <em>P'+position()+'</em>'
   if(!grid){
     const elapsed=time(me.finishTime||clock)
-    $('info').textContent=paused&&online?'ONLINE  /  RACE CONTINUES':elapsed+'  /  '+(paused?'P'+position()+' OF '+cars.length:state==='retired'?max(0,Math.round(me.s))+' M  /  DNF':raceLaps+(raceLaps===1?' LAP':' LAPS'))
+    $('info').textContent=paused&&online?'ONLINE  /  RACE CONTINUES':elapsed+'  /  '+(paused?'P'+position()+' OF '+cars.length:state==='retired'?(me.stock?(max(0,me.s)/1609.344).toFixed(2)+' MI':max(0,Math.round(me.s))+' M')+'  /  DNF':raceLaps+(raceLaps===1?' LAP':' LAPS'))
     carReport();menuArtDirty=true
   }
   $('start').innerHTML=(grid?'Start race':paused?'Resume':online?'Setup':'Race again')+' <span>➜</span>'
