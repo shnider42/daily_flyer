@@ -1,0 +1,126 @@
+'use strict'
+const { createHash } = require('node:crypto')
+
+// Same centerline lengths in metres as public/track.js.
+const LENGTHS = { spa:7004, laguna:3602, indy:4023, nord:20832, talladega:4281,
+  suzuka:5807, imola:4909, monaco:3337, sonoma:3203 }
+const MAX_BYTES = 1024
+const validAlias = value => typeof value==='string' && /^[a-zA-Z0-9 _-]{2,12}$/.test(value)
+
+function validBoard({track,series,mode}){
+  return typeof track==='string' && Object.hasOwn(LENGTHS,track) &&
+    ['formula','stock'].includes(series) && ['hotlap','trial','sprint'].includes(mode)
+}
+
+// Sanity checks for client-timed runs, not proof of clean driving. The car
+// tops out at 91 m/s. Leave room for the shorter line on the inside of bends.
+function plausible({track,mode,ms,splits}){
+  const laps=mode==='trial'?3:1
+  if(!Number.isSafeInteger(ms)||ms>7200000||!Array.isArray(splits)||
+      splits.length!==3*laps||splits.at(-1)!==ms)return false
+  let previous=0
+  for(const split of splits){
+    if(!Number.isSafeInteger(split)||split-previous<LENGTHS[track]*1000/(3*105))return false
+    previous=split
+  }
+  return true
+}
+
+// Cap the workload even when clients keep rotating their anonymous ID.
+// Short-lived counters avoid keeping IP addresses or depending on proxy headers.
+function budget(){
+  let until=0,reads=0,writes=0
+  const drivers=new Map()
+  return (id,write)=>{
+    const now=Date.now()
+    if(now>=until){
+      until=now+60000;reads=writes=0;drivers.clear()
+    }
+    const used=drivers.get(id)||{reads:0,writes:0}
+    if(id&&(write?++used.writes>12:++used.reads>90))return false
+    if(write?++writes>300:++reads>1200)return false
+    if(id)drivers.set(id,used)
+    return true
+  }
+}
+
+// Never forward extra database columns, driver hashes or RPC error bodies.
+function publicRow(row){
+  const {rank,alias,ms,mine}=row
+  if(!Number.isSafeInteger(rank)||rank<1||!validAlias(alias)||
+    !Number.isSafeInteger(ms)||ms<=0)throw new Error('Invalid result')
+  return {rank,alias,ms,mine:mine===true}
+}
+
+function createBoards({env=process.env,fetchImpl=fetch}={}){
+  const {PF_SUPABASE_URL:url,PF_SUPABASE_KEY:key,PF_RECORDS_SECRET:secret}=env
+  const accept=budget()
+  return async function records(req,res,allowed){
+    function fail(code,error){
+      res.writeHead(code)
+      res.end(JSON.stringify({error}))
+    }
+    res.setHeader('Vary','Origin')
+    if(req.headers.origin&&!allowed(req.headers.origin))return fail(403,'Invalid origin')
+    if(req.method==='OPTIONS'){
+      res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS')
+      res.setHeader('Access-Control-Allow-Headers','Content-Type, X-Driver')
+      res.setHeader('Access-Control-Max-Age','600')
+      res.writeHead(204);res.end()
+      return
+    }
+    const write=req.method==='POST'
+    if(!write&&req.method!=='GET')return fail(405,'Expected GET or POST')
+    const token=req.headers['x-driver']
+    if((write||token!==undefined)&&!/^[0-9a-f]{32}$/.test(token))return fail(400,'Invalid driver')
+    const driver=token?createHash('sha256').update(token).digest('hex'):null
+    if(!accept(driver,write))return fail(429,'Try again in a minute')
+
+    let data
+    if(write){
+      if(req.url!=='/records')return fail(400,'Unexpected query')
+      if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')
+        return fail(415,'Expected JSON')
+      const tooLarge=()=>{
+        res.setHeader('Connection','close')
+        fail(413,'Entry too large')
+      }
+      if(Number(req.headers['content-length'])>MAX_BYTES)return tooLarge()
+      const deadline=setTimeout(()=>req.destroy(),5000)
+      try{
+        const chunks=[]
+        let total=0
+        for await(const chunk of req.iterator({destroyOnReturn:false})){
+          total+=chunk.length
+          if(total>MAX_BYTES)return tooLarge()
+          chunks.push(chunk)
+        }
+        data=JSON.parse(Buffer.concat(chunks).toString())
+      }catch{return fail(400,'Invalid JSON')}
+      finally{clearTimeout(deadline)}
+    }else{
+      const query=new URL(req.url,'http://localhost').searchParams
+      if([...query.keys()].some(k=>!['track','series','mode'].includes(k)))return fail(400,'Unexpected query')
+      data=Object.fromEntries(query)
+    }
+    if(!data||!validBoard(data))return fail(400,'Unknown leaderboard')
+    const alias=write&&typeof data.alias==='string'?data.alias.trim():null
+    if(write&&(!validAlias(alias)||!plausible(data)))return fail(400,'Invalid entry')
+
+    const unavailable=()=>fail(503,'Leaderboard unavailable')
+    if(!url||!key||!secret)return unavailable()
+    try{
+      const response=await fetchImpl(url.replace(/\/$/,'')+'/rest/v1/rpc/pf_records',{
+        method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+        headers:{apikey:key,'Content-Type':'application/json'},
+        body:JSON.stringify({p_secret:secret,p_series:data.series,p_track:data.track,p_mode:data.mode,
+          p_driver:driver,p_ms:write?data.ms:null,p_alias:alias})
+      })
+      if(!response.ok){await response.body?.cancel();return unavailable()}
+      const {rows,personal}=await response.json()
+      res.end(JSON.stringify({rows:rows.map(publicRow),personal:personal?publicRow(personal):null}))
+    }catch{unavailable()}
+  }
+}
+
+module.exports={createBoards,LENGTHS}

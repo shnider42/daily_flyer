@@ -442,7 +442,7 @@ function showFlag(){
     panel.hidden=false
     panel.classList.toggle('clear',green)
     panel.classList.toggle('double',false)
-    textAt('cautionText',count>0?'Rolling start · '+Math.ceil(count):green?'Green flag':
+    textAt('cautionText',count>0?(typeof timed!=='undefined'&&timed?'Ready · ':'Rolling start · ')+Math.ceil(count):green?'Green flag':
       caution.phase==='restart'?'Restart · '+Math.ceil(caution.remaining):'Caution · 100 mph')
     return
   }
@@ -513,6 +513,7 @@ function drawHud(throttle=0){
   stockSpotter()
   showFlag()
   textAt('warning',count>0?'':warn)
+  if(typeof Timing!=='undefined')Timing.hud()
 }
 function carReport(){
   const list=Damage.report(me)

@@ -269,7 +269,12 @@ function beginRace(){
 let wasOnline=false
 function play(restart=false){
   if(state!=='paused'&&wasOnline){showMenu('grid');return}
-  if(state!=='paused'||restart)reset(level,Math.random,Garage.options())
+  if(state!=='paused'||restart){
+    const options=Garage.options()
+    if(typeof Timing!=='undefined')options.mode=Timing.mode
+    reset(level,Math.random,options)
+    if(typeof Timing!=='undefined')Timing.begin()
+  }
   beginRace()
 }
 function showMenu(next){
@@ -352,6 +357,7 @@ function frame(now){
         const finish=simulate(1/90,turn,throttle,null,footAction?{...command,...footAction}:command)
         footAction=null
         carry-=1/90
+        if(typeof Timing!=='undefined'&&timed?.result)Timing.score()
         if(finish)showMenu(finish)
       }
     }
@@ -369,6 +375,7 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 installRaceViewport();Garage.init()
+if(typeof Timing!=='undefined')Timing.init()
 if(typeof Mixer!=='undefined')Mixer.init()
 showMenu('grid');Online.init()
 if(typeof Controller!=='undefined')Controller.init()

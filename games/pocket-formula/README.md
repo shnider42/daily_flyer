@@ -2,6 +2,16 @@
 
 An arcade race for one or two human drivers. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock cars always run a 33-car field. Solo play runs entirely in the browser. Serve `public/` at the web root. Test from the repository root with `node --test games/pocket-formula/test/*.cjs`. The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
+## Solo timing and leaderboard
+
+Both classes can run any circuit in three timed modes. **Hot Lap** gives you a 150 m rolling approach and unlimited flying laps. The first crossing starts the clock. Pause and choose Setup when you are done. **Time Trial** measures three clean laps together from a standing start. **Sprint** measures one standing lap. Links can include `?series=stock&track=sonoma&mode=hotlap` or use `trial`, `sprint` or `race`.
+
+Everyone uses medium damage and fresh medium tires each lap. Damage resets at the start of a flying lap. Wall contact, leaving the track or using the apron invalidates that attempt. Timing splits are taken at thirds of each lap, with the gap to your best clean run on this browser. A negative gap means you are ahead.
+
+Open **Leaderboard** to browse any of the 54 boards, set your public driver name, or disable sharing for future runs. Each browser gets a random driver ID and alias. All drivers shows the fastest ten drivers plus your own rank. My runs stores the ten fastest clean attempts locally. Clearing browser storage gives you a new ID and removes local history. Previously posted times remain on the board. Public boards refresh every minute while open. If the server is asleep, the best pending time retries when you revisit its board with sharing enabled.
+
+The existing race server hosts GET and POST /records. It checks timing, splits, class, circuit, name and request volume. Times are client-measured and intended for casual competition. No full replay verification is performed. Apply server/records.sql once to a Supabase database with the SHA-256 digest of a new random server secret substituted. Configure PF_SUPABASE_URL, PF_SUPABASE_KEY (publishable key) and PF_RECORDS_SECRET on the race server only. The private schema stores hashed driver IDs and best times separately from other apps. Absent configuration returns 503 and local times remain available.
+
 ## Circuits
 
 Choose **Formula** or **Stock cars** on the grid, then open **Race setup**. Both series can race all nine circuits in solo and multiplayer. Switching series keeps the circuit on screen. Each series remembers its own driver, tire and race length. To share a specific combination, include both `series` and `track` in the URL.

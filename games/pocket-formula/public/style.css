@@ -672,3 +672,77 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 @media(orientation:landscape){
  #hud.mounted:not(.touch) #speed{left:var(--left);transform:none}
 }
+
+/* Timed sessions and classification */
+#formats,#recordsBtn{display:flex;width:min(100%,425px);gap:3px}
+#formats{margin:0 0 15px}
+#formats button{flex:1 1 0;min-height:40px;background:#1a2b38;color:#dce5ed;border-bottom:3px solid transparent;font-size:15px}
+#formats button[aria-pressed=true]{color:var(--lime);background:#314246;border-color:var(--lime)}
+#formats button:hover,#recordsBtn:hover{background:#394e5b}
+#series,#levels,#follow{width:min(100%,425px);max-width:425px}
+#panel #info{margin-bottom:10px}
+#recordsBtn{align-items:center;padding:7px 10px 7px 0;border-block:1px solid #ffffff38;margin:4px 0 14px;font:italic 800 17px Arial;text-align:left;gap:10px}
+#recordHint{margin-left:auto;color:#d4dee6;font:600 13px Arial}
+#recordsBtn b{color:var(--lime);font-size:22px;line-height:1}
+#timedInfo{max-width:425px;font:16px/1.4 Arial;color:#eef4ff}
+#recordLine{margin:13px 0;color:var(--lime);font:700 16px/1.4 monospace}
+#garage.solo .raceOnly{display:none}
+#boards{width:min(100%,655px);scrollbar-width:thin}
+#boards header{display:flex;justify-content:space-between;align-items:center;margin:0 0 16px}
+#boardsTitle{margin:5px 0 0;font:italic 900 clamp(24px,4vw,36px)/1 Arial;letter-spacing:-.04em}
+#recordFilters{display:grid;grid-template-columns:1.55fr 1fr 1fr;gap:6px}
+#recordFilters select{min-width:0;padding:8px}
+#boardStatus{margin:13px 0 8px;font:700 14px/1.4 Arial;color:var(--lime)}
+#times{width:100%;border-collapse:collapse;font:700 15px Arial;text-align:left;font-variant-numeric:tabular-nums}
+#times td,#times th{padding:8px 6px;border-bottom:1px solid #283b4b}
+#times th{color:#b2c8d8;text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+#times :is(td,th):nth-child(n+3){text-align:right;white-space:nowrap}
+#times .mine{background:#334232;color:var(--lime)}
+#times td:last-child{font-weight:400;color:#c6d6df}
+#boards #driverTag{display:flex;align-items:center;gap:10px;border-top:1px solid #425262;margin-top:16px;padding-top:13px}
+#driverTag label{white-space:nowrap;font-size:16px;margin:0}
+#driverTag input{min-width:0;user-select:text;-webkit-user-select:text}
+#boards #nameStatus:empty{display:none}
+#boards #emptyTimes{padding:15px 12px;background:#13222e}
+#boards .check{margin:14px 0 6px}
+#boards .sheetActions{position:sticky;bottom:0;padding-top:6px;background:#09131b;box-shadow:0 24px 0 #09131b}
+#boards .sheetActions button{padding-inline:5px}
+#boards #selectBoard{flex:1.6}
+#hud.solo #timing{font-variant-numeric:tabular-nums}
+#hud.solo #place{font-size:23px;color:var(--lime)}
+#splitPanel{position:absolute;left:var(--left);top:calc(var(--top) + 58px);background:#09131be8;padding:5px 9px;border-radius:3px;border-left:4px solid #7890a1;font:700 13px/1.5 Arial;font-variant-numeric:tabular-nums;text-transform:none}
+#paceTarget{color:#d6e1ea}
+#paceDelta.fast{color:var(--lime)}
+#paceDelta.slow{color:#ff9377}
+#hud.solo:not(.retired) #status{top:calc(var(--top) + 112px)}
+@media(max-height:820px),(max-width:550px){
+ #formats{margin-bottom:9px}
+ #formats button{font-size:14px;min-height:36px}
+ #recordsBtn{padding-block:6px;margin-bottom:10px}
+ #timedInfo{font-size:14px}
+ #recordLine{font-size:14px;margin:8px 0}
+ #panel h1{font-size:min(14vw,9vh)}
+}
+@media(max-width:550px){
+ #recordFilters{grid-template-columns:1fr 1fr}
+ #recordTrack{grid-column:1/-1}
+ #times td,#times th{padding:8px 3px;font-size:13px}
+ #times td:nth-child(2){max-width:112px;overflow-wrap:anywhere}
+ #boards .sheetActions button{font-size:14px}
+ #boards #driverTag{gap:6px}
+ #driverTag label{font-size:14px}
+ #formats button{font-size:13px}
+ #hud.solo #place{font-size:18px}
+ #splitPanel{font-size:11px}
+}
+@media(orientation:landscape) and (max-height:640px){
+ #formats button{min-height:32px;font-size:13px}
+ #recordsBtn{font-size:14px;margin:3px 0 6px;padding:3px 6px 3px 0}
+ #formats,#panel #info{margin-bottom:6px}
+ #panel #follow{margin-bottom:4px}
+ #recordLine,#timedInfo{font-size:13px}
+}
+@media(orientation:landscape) and (max-height:530px){
+ #splitPanel{top:calc(var(--top) + 43px);font-size:11px}
+ #hud.solo:not(.retired) #status{top:calc(var(--top) + 91px)}
+}

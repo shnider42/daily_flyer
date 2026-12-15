@@ -3,7 +3,11 @@ let colors=[],raceLaps=1,startGrid,caution=null,stockSeries=false
 const ovalCourse=()=>circuit==='indy'||circuit==='talladega'
 const stockOval=()=>stockSeries&&ovalCourse()
 let cars,me,clock,count,startDuration,particles,contacts,retireTime,impactPulse
+let timed=null
 function reset(level,random=Math.random,options={}){
+  const mode=options.mode
+  timed=!options.online&&['hotlap','trial','sprint'].includes(mode)?
+    {mode,started:false,start:0,lapStart:0,splits:[],dirty:'',lapDirty:'',last:null,result:null}:null
   raceLaps=[1,3,5,10].includes(options.laps)?options.laps:1
   setTrack(options.track)
   const stock=Roster.series(circuit,options.series)==='stock'
@@ -13,10 +17,15 @@ function reset(level,random=Math.random,options={}){
   if(stock)count=startDuration=4
   const gridSize=stock?33:options.gridSize===33?22:options.gridSize
   startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series)
+  if(timed){
+    startGrid=startGrid.slice(-1)
+    raceLaps=mode==='hotlap'?Infinity:mode==='trial'?3:1
+    level='medium'
+  }
   colors=startGrid.map(car=>car.color)
   cars=colors.map((color,id)=>{
     const slot=id===colors.length-1?0:options.online&&id===colors.length-2?1:-1
-    const rank=id/(colors.length-1),side=id%2?1:-1
+    const rank=id/max(1,colors.length-1),side=id%2?1:-1
     const c={...startGrid[id],slot,human:slot>=0,engineOff:false,order:null,pit:null,stops:0,
       completed:0,lapStart:0,lastLap:0,bestLap:0,finishTime:0,place:0,impact:0,
       color,id,s:-7-id*8,t:side*3,v:0,u:0,wallLock:0,
@@ -32,17 +41,24 @@ function reset(level,random=Math.random,options={}){
     }
     if(stock)Speedway.grid(c)
     Damage.init(c,level,random)
-    Strategy.fit(c,slot>=0?options.compounds?.[slot]||'medium':['soft','medium','hard'][id%3])
+    Strategy.fit(c,timed?'medium':slot>=0?options.compounds?.[slot]||'medium':['soft','medium','hard'][id%3])
     return c
   })
   me=cars.at(-1);clock=retireTime=impactPulse=0;particles=[];contacts=new Set()
   // Half a second to settle on the grid. Five pairs come on one second
   // apart, then hold for 0.5–2.5 seconds before going out together.
-  if(!stock)count=startDuration=5+random()*2
+  if(timed){
+    const flying=mode==='hotlap'
+    count=startDuration=3
+    me.s=flying?-150:0
+    me.v=flying?(oval?70:50):0
+    me.t=0
+  }else if(!stock)count=startDuration=5+random()*2
   Skid.reset()
 }
 function litPairs(){
-  return count<=0?0:clamp(Math.floor(startDuration-count+.5000001),0,5)
+  const elapsed=(startDuration-count)*(timed?2:1)
+  return count<=0?0:clamp(Math.floor(elapsed+.5000001),0,5)
 }
 function position(driver=me){
   return driver.place||1+cars.filter(c=>c!==driver&&!c.d.out&&(c.finished||c.s>driver.s)).length
@@ -53,7 +69,7 @@ function roadGap(a,b){
   return d-L*Math.round(d/L)
 }
 function canBox(c){
-  return raceLaps>1&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<(raceLaps-1)*L+Pit.open
+  return !timed&&raceLaps>1&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<(raceLaps-1)*L+Pit.open
 }
 function wingPart(c,type,zone){
   return c.stock&&type==='wing'?(zone==='front'?'bumper':'lip'):type
@@ -184,6 +200,7 @@ function advancePlayer(c,dt,turn,grip,loose,pull,prevSpeed){
   c.u=c.v*sin(c.yaw)+slip
 }
 function wallContact(c,side,limit){
+  if(timed)invalidateLap('Wall contact')
   // Positive normal speed means driving into the barrier. Measure the
   // slope where the gravel runoff rejoins the track.
   const slope=(barrier(c.s+2,side)-barrier(c.s-2,side))/4
@@ -1061,6 +1078,65 @@ function score(c){
     c.finishTime=now;c.finished=true
   }
 }
+
+function invalidateLap(reason){
+  if(!timed.started)return
+  timed.lapDirty||=reason
+  timed.dirty||=reason
+}
+function startFlyingLap(now){
+  timed.started=true
+  timed.start=timed.lapStart=me.lapStart=now
+  timed.splits=[]
+  timed.dirty=timed.lapDirty=''
+  Damage.init(me,'medium',me.d.random)
+  me.wallLock=0
+  Strategy.fit(me,'medium')
+}
+function scoreTimed(previous,dt){
+  if(me.finished||me.d.out)return
+  // Match the HUD's apron and track limit warnings, including Monaco's
+  // changing street width. A crossing outside the limits spoils both laps.
+  const width=at(me.s).halfWidth??8.6
+  const off=circuit==='talladega'?me.t< -7.4:circuit==='indy'?me.t<-(width+1):abs(me.t)>width
+  if(off)invalidateLap('Track limits')
+
+  // Keep the target in unwrapped race distance so reversing over a split
+  // cannot count it twice. Interpolate within the 90 Hz simulation tick.
+  const flying=timed.mode==='hotlap',sector=timed.splits.length+1
+  const line=timed.started?(flying?me.completed*L:0)+sector*L/3:0
+  if(previous>=line||me.s<line)return
+  const now=clock-dt*(me.s-line)/(me.s-previous)
+  if(!timed.started){
+    startFlyingLap(now)
+    if(off)invalidateLap('Track limits')
+    return
+  }
+  const ms=Math.round((now-timed.start)*1000)
+  timed.splits.push(ms)
+  if(sector%3)return
+
+  me.lastLap=now-timed.lapStart
+  timed.last={ms:Math.round(me.lastLap*1000),valid:!timed.lapDirty,reason:timed.lapDirty}
+  if(timed.last.valid)me.bestLap=me.bestLap?min(me.lastLap,me.bestLap):me.lastLap
+  me.completed++
+  timed.lapStart=me.lapStart=now
+  if(flying||me.completed===raceLaps){
+    timed.result={ms,valid:!timed.dirty,reason:timed.dirty,splits:timed.splits}
+    if(flying){
+      startFlyingLap(now)
+      if(off)invalidateLap('Track limits')
+    }else{
+      me.finishTime=now
+      me.finished=true
+    }
+  }else{
+    // Trials have no pit stops, even on three laps of the Nordschleife.
+    // Refresh the rubber, retaining damage and any earlier invalidation.
+    Strategy.fit(me,'medium')
+    timed.lapDirty=off?'Track limits':''
+  }
+}
 function simulate(dt,turn,throttle,inputs=null,local=null){
   // The ignition works even while the grid is waiting for lights out.
   if(inputs)for(const c of cars)if(c.human&&!c.d.out){
@@ -1068,11 +1144,13 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   }
   count-=dt
   if(count>0){
-    if(me.stock)Speedway.parade(dt)
+    if(me.stock&&!timed)Speedway.parade(dt)
     return
   }
+  const previous=me.s
+  if(timed&&timed.mode!=='hotlap')timed.started=true
   if(!me.d.out||inputs)clock+=dt
-  if(me.stock)Speedway.prepare(dt)
+  if(me.stock&&!timed)Speedway.prepare(dt)
   impactPulse=max(0,impactPulse-dt*2)
   for(const c of cars){
     c.impact=max(0,c.impact-dt*2)
@@ -1090,10 +1168,10 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
       drive(c,dt,input.turn,input.throttle)
     }else drive(c,dt,turn,throttle)
   }
-  collide()
+  if(!timed)collide()
   // The parked car keeps its own lap position, collision body and damage.
   // A driver on foot never scores laps, even by crossing the timing line.
-  for(const c of cars)if(c.human){
+  for(const c of cars)if(c.human&&!timed){
     const command=inputs?inputs[c.slot]:local
     if(!c.finished&&(c.walk||command?.action)){
       const wasHit=c.walk?.hit
@@ -1106,7 +1184,8 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
     if(c.helmet)Helmet.step(c,dt,cars)
   }
   particlesStep(dt)
-  for(const c of cars)score(c)
+  if(timed)scoreTimed(previous,dt)
+  else for(const c of cars)score(c)
   Flags.step(cars,clock+retireTime,L)
   if(inputs)return
   if(me.d.out){retireTime+=dt;return}

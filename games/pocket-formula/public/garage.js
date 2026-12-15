@@ -25,7 +25,7 @@ const Garage=(()=>{
   function modal(id=''){
     if(openSheet==='soundMix'&&id!==openSheet)Mixer.leave()
     openSheet=id
-    for(const name of ['garage','styles','lobby','pitPlan','steeringSetup','controllerSetup','soundMix'])$(name).hidden=id!==name
+    for(const name of ['garage','styles','lobby','pitPlan','steeringSetup','controllerSetup','soundMix','boards'])$(name).hidden=id!==name
     $('overlay').hidden=!id
     menu.inert=!!id
     if(id)$(id).scrollTop=0
@@ -47,6 +47,7 @@ const Garage=(()=>{
       $('title').innerHTML=v8?'POCKET<br><em>STOCK</em>':'POCKET<br><em>FORMULA</em>'
       $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+gridSize+' CARS / '+tire.toUpperCase()+' / #'+car.number+' '+car.team.toUpperCase()
     }
+    if(typeof Timing!=='undefined')Timing.menu()
   }
   function buttons(id,current,attr){
     for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset[attr]===String(current)))
@@ -57,6 +58,7 @@ const Garage=(()=>{
     $('region').textContent=venues[track][2]
     $('courseNotes').textContent=venues[track][3]
     $('meeting').textContent=(isStock()?'Stock cars':'Formula')+'  /  Race setup'
+    if(typeof Timing!=='undefined')Timing.setup()
     if(typeof Paddock!=='undefined')Paddock.show(track)
     const v8=isStock()
     $('gridTitle').textContent=v8?'33 cars · Rolling start':'Grid size'
@@ -253,5 +255,5 @@ const Garage=(()=>{
     if(clock<me.released)return 'Take control'
     return ''
   }
-  return {init,options,setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,label,get sheet(){return openSheet}}
+  return {init,options,select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,label,get sheet(){return openSheet}}
 })()

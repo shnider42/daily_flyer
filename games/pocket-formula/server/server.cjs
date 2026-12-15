@@ -5,6 +5,7 @@ const { join } = require('node:path')
 const { randomInt } = require('node:crypto')
 const { WebSocketServer, WebSocket } = require('ws')
 const Roster = require('../public/roster.js')
+const { createBoards, LENGTHS } = require('./boards.cjs')
 
 const DT = 1 / 90
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -12,7 +13,7 @@ const COMPOUNDS = ['soft','medium','hard']
 const LEVELS = ['basic','medium','hardcore']
 const LAPS = [1,3,5,10]
 const CLASSIC_TRACKS = ['spa','laguna','indy','nord','talladega']
-const TRACKS = [...CLASSIC_TRACKS,'suzuka','imola','monaco','sonoma']
+const TRACKS = Object.keys(LENGTHS)
 const GRIDS = [6,12,22]
 const HOST = 'https://dfe-pocket-formula.onrender.com'
 const allowed = origin => origin === HOST ||
@@ -97,13 +98,16 @@ function changes(state,previous) {
 
 // Each process owns its rooms. Run one instance; a cold start opens a new
 // set of rooms. A guest can replace a lobby seat, never a car in a live race.
-function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), manual=false }={}) {
+function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), manual=false, boards }={}) {
   const rooms=new Map(), clients=new Set()
+  const records=createBoards(boards)
   const http=createServer((req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Content-Type','application/json')
     if(allowed(req.headers.origin))res.setHeader('Access-Control-Allow-Origin',req.headers.origin)
-    if((req.method==='GET'||req.method==='HEAD')&&['/','/health'].includes(req.url)){
+    if(req.url==='/records'||req.url.startsWith('/records?')){
+      records(req,res,allowed).catch(()=>res.destroy())
+    }else if((req.method==='GET'||req.method==='HEAD')&&['/','/health'].includes(req.url)){
       res.end('{"ok":true,"service":"pocket-formula","protocol":2}')
     }else{
       res.writeHead(404)
