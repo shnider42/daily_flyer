@@ -142,6 +142,7 @@ li:before{content:' / ';color:#ffb564}
 
 /* Circuit selector and timing instruments */
 #venue{width:100%;text-align:left;gap:9px;flex-wrap:wrap}
+#venue.nord:before{background:linear-gradient(#08090b 33%,#e43a36 33% 66%,#ffcf29 66%)}
 #venue.laguna:before{background:linear-gradient(#28457c 0 0) 0 0/45% 55% no-repeat,repeating-linear-gradient(#e64650 0 8%,#fff 8% 16%)}
 #editRace{font-size:13px;font-style:italic;color:var(--lime);padding:4px 0}
 #info{letter-spacing:-.02em}
@@ -295,6 +296,10 @@ li:before{content:' / ';color:#ffb564}
 #timing>div:first-child{display:flex;align-items:baseline;white-space:nowrap}
 #profile{position:absolute;right:var(--right);top:calc(var(--top) + 52px + clamp(92.31px,18.46vh,163.85px));display:flex;align-items:center;background:#09131bc9;gap:5px;padding:4px 6px;border-radius:4px}
 #climb{width:86px}
+#sector:empty{display:none}
+#profile:has(#sector:not(:empty)){display:grid;grid-template-columns:auto auto;gap:1px 4px}
+#sector{grid-column:1/-1;text-align:right;font:bold 11px Arial;color:var(--lime);letter-spacing:0;text-transform:none}
+@media(max-width:385px){#profile:has(#sector:not(:empty)) #climb{width:56px}}
 #grade{font:italic 800 13px Arial;min-width:43px;text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:560px),(max-height:635px){
  #profile{display:grid;justify-items:end;gap:2px}
@@ -323,6 +328,11 @@ li:before{content:' / ';color:#ffb564}
  #garage #trackChoice small{font-size:10px}
 }
 
+#garage #trackChoice button{font-size:13px}
+@media(max-width:470px),(orientation:landscape) and (max-height:640px) and (max-width:825px){
+ #garage #trackChoice{display:grid;grid-template-columns:1fr 1fr}
+ #garage #trackChoice button{padding-block:6px}
+}
 #setupActions button{font-size:14px;padding-inline:5px}
 #styles header{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;background:#09131b;box-shadow:0 -30px #09131b;padding-bottom:5px}
 #styles header h2{margin:0}

@@ -55,7 +55,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,foot:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,nord:true,foot:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     const id=++requestEpoch,deadline=performance.now()+85000
     $('connect').hidden=true
@@ -197,6 +197,12 @@ const Online=(()=>{
             abs(w.s-last.s)<2&&abs(w.t-last.t)<2){
           w.s+=ahead*(w.s-last.s);w.t+=ahead*(w.t-last.t)
           w.stride+=ahead*angle(w.stride-last.stride)
+        }else if(last?.hit&&w.hit&&w.fall>last.fall&&w.fall<1.4&&!final){
+          // Render the tumble one frame behind. Interpolate only confirmed
+          // motion so a bounce cannot carry a driver through the guardrail.
+          const back=1-ahead
+          for(const key of ['s','t','fall','z'])w[key]+=back*(last[key]-w[key])
+          w.yaw+=back*angle(last.yaw-w.yaw)
         }
       }else if(!contact&&!c.finished&&!c.d.out&&old&&count<=0&&c.impact<.04&&old.impact<.04){
         // Use one time for the whole field so that overtakes cannot show

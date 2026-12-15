@@ -10,7 +10,7 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const COMPOUNDS = ['soft','medium','hard']
 const LEVELS = ['basic','medium','hardcore']
 const LAPS = [1,3,5,10]
-const TRACKS = ['spa','laguna','indy']
+const TRACKS = ['spa','laguna','indy','nord']
 const GRIDS = [6,12,22]
 const HOST = 'https://dfe-pocket-formula.onrender.com'
 const allowed = origin => origin === HOST ||
@@ -43,7 +43,7 @@ function control(message,foot) {
   if (typeof engineOff!=='boolean' || ![turn,throttle,walkX,walkY].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
       (seq!==undefined && (!Number.isSafeInteger(seq) || seq<0)) ||
       !Number.isSafeInteger(actionSeq) || actionSeq<0 ||
-      (action!==null && (!['exit','jump','enter','throw'].includes(action) || !actionSeq)) ||
+      (action!==null && (!['exit','jump','enter','throw','pickup'].includes(action) || !actionSeq)) ||
       (!foot && (walkX || walkY || action || actionSeq)) ||
       (box!==null && !COMPOUNDS.includes(box)) || typeof repair!=='boolean') return null
   return { turn, throttle, box, repair, engineOff, walkX, walkY, action, actionSeq, disconnected:false }
@@ -185,6 +185,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         const code=typeof m.code==='string'?m.code.trim().toUpperCase():''
         r=rooms.get(code)
         if(!r||r.race||r.peers[1])return problem(peer,'Room not found, full, or already racing.')
+        if(r.options.track==='nord'&&m.nord!==true)return problem(peer,'Reload Pocket Formula to race at the Nürburgring.')
         if(r.options.track==='indy'&&!m.indy)return problem(peer,'Reload Pocket Formula to race at Indianapolis.')
         // Do not put an invisible runner on an older driver's track.
         if(foot!==r.foot)return problem(peer,foot?'Ask the host to reload Pocket Formula and create a new room.':

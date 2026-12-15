@@ -138,13 +138,73 @@ test('moving cars can sideline a driver, including a car on a different lap, onl
   const other={...car(c.walk.s+length(),c.walk.t),v:88}
   assert.equal(step(c,{walkY:1},[c,other]),'hit')
   assert.equal(c.walk.hit,true)
-  const s=c.walk.s
-  assert.equal(step(c,{walkY:1},[c,other]),undefined)
-  assert.equal(c.walk.s,s)
+  const w=c.walk,s=w.s
   assert.equal(Foot.canJump(c),false)
   assert.equal(Foot.canEnter(c),false)
   assert.equal(act(c,'enter',2),undefined)
-  assert.ok(c.walk)
+  let peak=0,touches=0
+  for(let i=0;i<135;i++){
+    const z=w.z
+    // Keep a car in contact and the stick held throughout the fall.
+    other.s=w.s+length()
+    assert.equal(step(c,{walkY:1},[c,other]),undefined)
+    assert.ok(w.z>=0)
+    if(z>0&&!w.z)touches++
+    peak=Math.max(peak,w.z)
+  }
+  assert.equal(c.walk,w)
+  assert.equal(touches,2,'one landing and one smaller bounce')
+  assert.ok(peak>.3&&peak<.7)
+  assert.ok(w.s>s+3&&w.s<s+6)
+  assert.equal(w.fall,1.4)
+  assert.equal(w.z,0)
+  assert.equal(w.speed,0)
+  assert.ok(!w.motion)
+  const settled={...w}
+  for(let i=0;i<100;i++)step(c,{action:'jump',actionSeq:3+i,walkY:1},[c,other])
+  assert.deepEqual(w,settled)
+})
+
+test('fall distance, direction and spin reflect the striking car, including a sliding wreck',()=>{
+  setTrack('indy')
+  function knock(v,offset,changes={}){
+    const c=car(400,0)
+    act(c,'exit')
+    const w=c.walk,{s,t}=w
+    const other={...car(s,t-offset),v,...changes}
+    assert.equal(step(c,{},[c,other]),'hit')
+    run(c,0,0,135)
+    return {along:w.s-s,across:w.t-t,yaw:w.yaw,roll:w.roll}
+  }
+  const slow=knock(10,.75),left=knock(85,-.75),right=knock(85,.75)
+  assert.ok(left.roll<0&&right.roll>0)
+  assert.ok(left.across<-.5&&right.across>.5)
+  assert.ok(left.yaw<0&&right.yaw>0)
+  assert.ok(right.along>slow.along&&slow.along>0)
+  assert.deepEqual(knock(150,.75),right,'cap very fast impacts')
+  assert.ok(knock(80,0,{human:true,yaw:Math.PI}).along< -3)
+  const wreck=knock(54,0,{slide:{along:0},u:-54,yaw:.03,d:{out:'Wheel lost'}})
+  assert.ok(wreck.across< -1&&Math.abs(wreck.along)<.01)
+})
+
+test('the rail deflects a fall and thrown helmets stay off',()=>{
+  setTrack('indy')
+  for(const side of [-1,1]){
+    const c=car(400,side*2)
+    c.helmetThrown=true
+    act(c,'exit')
+    const w=c.walk
+    run(c,side,0,190)
+    const other={...car(w.s,w.t-side),u:75*side}
+    assert.equal(step(c,{},[c,other]),'hit')
+    const start=side*w.t
+    for(let i=0;i<135;i++){
+      step(c)
+      assert.ok(side*w.t<barrier(w.s,side)&&!w.safe&&w.thrown)
+    }
+    assert.ok(side*w.t<start-.25)
+    assert.equal(w.z,0)
+  }
 })
 
 test('exit avoids the wall and incoming cars, and a helmet throw cannot be replayed',()=>{
@@ -185,7 +245,7 @@ test('a car pinned across the Spa hairpin leaves an exit and safe return route',
   }
 })
 
-test('re-entering after helmet debris expires cannot grant a second throw',()=>{
+test('a fresh exit alone cannot restore an unrecovered helmet',()=>{
   const c=car()
   c.helmetThrown=true
   const before=launches

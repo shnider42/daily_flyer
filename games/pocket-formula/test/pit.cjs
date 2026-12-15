@@ -164,7 +164,7 @@ test('pit exit preserves road speed when the handoff falls between ticks',()=>{
   }
 })
 
-for(const track of ['spa','laguna'])for(const count of [6,12,22]){
+for(const track of ['spa','laguna','nord'])for(const count of [6,12,22]){
   test(`${track} · ${count} cars enter side by side and complete team stops across laps`,()=>{
     setTrack(track)
     const grid=Roster.grid([],count)
@@ -184,3 +184,19 @@ for(const track of ['spa','laguna'])for(const count of [6,12,22]){
     if(count===22)assert.ok(queued)
   })
 }
+
+test('a pitting car waits for through traffic in its current and crossing lanes',()=>{
+  setTrack('nord')
+  for(const offset of [-5.5,3.4]){
+    const c=car(0),b=car(1)
+    Object.assign(c,{s:length()-230,t:-5.5,v:60})
+    Object.assign(b,{s:-211,t:offset,v:36,order:null})
+    for(let i=0;i<90*6&&c.s<length()+Pit.limit;i++){
+      Pit.step(c,dt,[c,b],3)
+      assert.ok(c.pit)
+      if(Math.abs(c.t-b.t)<4)assert.ok(b.s+length()-c.s>6.3)
+      b.s+=b.v*dt
+    }
+    assert.ok(c.s>=length()+Pit.limit)
+  }
+})

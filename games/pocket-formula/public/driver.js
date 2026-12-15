@@ -16,10 +16,17 @@ const DriverArt=(()=>{
   function oval(g,paint,x,y,w,h){
     g.fillStyle=paint;g.beginPath();g.ellipse(x,y,w,h,0,0,2*PI);g.fill()
   }
-  function shell(g,c,head,rotation,cam){
+  // Project the visor through the same roll as the shoulders.
+  function facingVector(rot,cam,pose){
+    const co=cos(rot),si=sin(rot)
+    if(!pose)return {x:si,y:-co*cam.cr,toward:-co*cam.sr}
+    const row=pose.sr*si-pose.cr*pose.cp*co,up=-pose.cr*pose.sp
+    return {x:pose.sr*co+pose.cr*pose.cp*si,y:row*cam.cr-up*cam.sr,
+      toward:row*cam.sr+up*cam.cr}
+  }
+  function shell(g,c,head,face){
     const color=shells[c.number==='42'?5:c.id%6]||'#f57d3b'
-    const X=sin(rotation),Y=-cos(rotation)*cam.cr
-    const facing=-cos(rotation)*cam.sr
+    const facing=face.toward
     g.save()
     g.translate(...head)
     oval(g,ink,0,0,.254,.25)
@@ -28,7 +35,7 @@ const DriverArt=(()=>{
     oval(g,color,-.021,-.041,.191,.161)
     // The painted crown stripe stays aligned with the nose. The visor
     // wraps around the visible side and disappears behind the shell.
-    g.rotate(Math.atan2(X,-Y))
+    g.rotate(Math.atan2(face.x,-face.y))
     line(g,ink,.111,[0,.18],[0,-.161])
     line(g,c.accent||white,.062,[0,.179],[0,-.18])
     for(const side of [-1,1])
@@ -46,14 +53,14 @@ const DriverArt=(()=>{
     oval(g,'#ffffffab',head[0]-.09,head[1]-.126,.066,.033)
   }
 
-  function hood(g,head,rotation,cam){
-    const facing=-cos(rotation)*cam.sr
+  function hood(g,head,face){
+    const facing=face.toward
     g.save()
     g.translate(...head)
     oval(g,ink,0,0,.186,.204)
     oval(g,'#a1adb9',0,0,.154,.175)
     oval(g,'#edf1ee',-.014,-.027,.139,.141)
-    g.rotate(Math.atan2(sin(rotation),cos(rotation)*cam.cr))
+    g.rotate(Math.atan2(face.x,-face.y))
     line(g,'#72808b',.017,[0,.139],[0,-.13])
     if(facing>-.56){
       const v=.137-.084*max(0,facing)
@@ -81,8 +88,21 @@ const DriverArt=(()=>{
     oval(g,height>.37?'#05081054':'#050810ab',.04,.03,r,r*cam.cr)
     g.setTransform(D*k*scale,0,0,D*k*scale,u*D,v*D)
     g.lineCap='round'
-    shell(g,c,[0,0],p.a+PI/2+(h.angle||0)+cam.rot,cam)
+    shell(g,c,[0,0],facingVector(p.a+PI/2+(h.angle||0)+cam.rot,cam))
     g.restore()
+  }
+
+  // Joint angles come from the impact, never the wall clock. A light hit
+  // tips the driver over. A faster one rolls the shoulders past the hip.
+  function fallPose(w){
+    const time=w.fall??1.4,side=w.roll<0?-1:1,power=abs(w.roll||.15)
+    const smooth=x=>{const u=min(1,max(0,x));return u*u*(3-2*u)}
+    const tip=smooth(time/(.36+.21*power))
+    const settle=smooth((time-.06)/.8)
+    const loose=smooth(time/.17)*(1-smooth(time/1.4))*power
+    const pitch=tip*PI/2+.13*loose*sin(13*time)
+    const roll=side*((power>.61?PI-.12:.23)*settle+.68*loose*sin(10*time))
+    return {time,side,tip,loose,cp:cos(pitch),sp:sin(pitch),cr:cos(roll),sr:sin(roll)}
   }
 
   function draw(g,c,time,cam){
@@ -94,20 +114,26 @@ const DriverArt=(()=>{
     if(x< -3*k||x>W+3*k||y< -3*k||y>H+5*k)return
     const rot=p.a+PI/2+(w.yaw||0)+cam.rot
     const co=cos(rot),si=sin(rot),fallen=!!w.hit
-    const air=fallen?0:w.z||0,tuck=min(1,air/.95)
+    const pose=fallen?fallPose(w):null
+    const air=w.z||0,tuck=fallen?0:min(1,air/.95)
     const throwing=w.thrown&&!fallen&&w.throwTime>=0&&w.throwTime<.5
     const run=fallen?0:min(1,(w.speed||0)/5)*(1-tuck)
     const phase=w.stride||0,swing=sin(phase)*run
-    const breath=.014*sin(time*3)*(1-run)
+    const breath=fallen?0:.014*sin(time*3)*(1-run)
     const hip=.91+(.04*cos(2*phase)-.065)*run-.085*tuck
     const lean=.055+run*.14+.16*tuck
     const color=c.color,accent=c.accent||white
     // Express the elevated skeleton in screen-aligned metres. Transform
     // the vertical axis separately from forward travel and lateral sway.
     function joint(right,forward,up){
-      if(fallen){
-        const along=up-.94
-        up=.15+forward*.12;forward=along
+      if(pose){
+        // Rotate around the pelvis, then pitch into the road plane. The
+        // low joints come to rest against the road while the hip slides.
+        const {cp,sp,cr,sr}=pose
+        const front=forward*cr-right*sr
+        right=right*cr+forward*sr
+        forward=(up-hip)*sp+front*cp
+        up=max(.105,.19+(up-.19)*cp-front*sp)
       }
       const z=up+air
       const dx=right*co+forward*si
@@ -124,22 +150,40 @@ const DriverArt=(()=>{
     g.scale(1,cam.cr)
     g.rotate(rot)
     const spread=.44+air*.09
-    oval(g,air>.1?'#02091442':'#02091482',.065,.05,spread,fallen?1.05:.33+abs(swing)*.22)
+    const length=pose ? .33+.72*pose.sp : .33+abs(swing)*.22
+    oval(g,air>.1?'#02091442':'#02091482',.065,.05,spread,length)
     if(air<.12&&!fallen)oval(g,'#060a155c',0,0,.31,.22)
     g.restore()
 
     // Solve two equal-length leg segments at each ankle position so the
     // supporting foot can stay planted while the free heel rises behind.
     function leg(side){
-      const recovery=max(0,-side*cos(phase))*run
-      const reach=side*(.054+.4*tuck+.44*run*sin(phase))-.19*recovery
-      const ankle=.105+.26*recovery+.34*tuck
-      const drop=hip-ankle
-      const bend=sqrt(max(0,.42**2/(reach*reach+drop*drop)-.25))
-      const foot=joint(side*.145,reach,ankle)
-      const knee=joint(side*.145,reach/2+bend*drop,hip-drop/2+bend*reach)
+      let knee,foot,toe
+      if(pose){
+        // The trailing knee folds later than the leading knee. Keep both
+        // segments at their walking length as the boots swing free.
+        const {time,tip,loose}=pose,lead=side*pose.side
+        const split=tip*(.23+.12*lead)+.37*loose*sin(11*time+lead)
+        const kick=.14+.53*loose*sin(13*time+lead)
+        const fold=kick-.32-.59*loose*(1+sin(12*time-.5+lead))
+        const r=.124+.42*sin(split),f=.42*sin(kick)*cos(split)
+        const h=hip-.42*cos(kick)*cos(split)
+        knee=joint(side*r,f,h)
+        const x=side*(r+.42*sin(.46*split)),y=f+.42*sin(fold)*cos(.46*split)
+        const z=h-.42*cos(fold)*cos(.46*split)
+        foot=joint(x,y,z)
+        toe=joint(x+side*.075,y+.137*cos(fold),z+.137*sin(fold))
+      }else{
+        const recovery=max(0,-side*cos(phase))*run
+        const reach=side*(.054+.4*tuck+.44*run*sin(phase))-.19*recovery
+        const ankle=.105+.26*recovery+.34*tuck
+        const drop=hip-ankle
+        const bend=sqrt(max(0,.42**2/(reach*reach+drop*drop)-.25))
+        foot=joint(side*.145,reach,ankle)
+        knee=joint(side*.145,reach/2+bend*drop,hip-drop/2+bend*reach)
+        toe=joint(side*.159,reach+.167,ankle-.025-.09*recovery)
+      }
       const thigh=joint(side*.124,0,hip)
-      const toe=joint(side*.159,reach+.167,ankle-.025-.09*recovery)
       line(g,ink,.235,thigh,knee,foot)
       line(g,color,.153,thigh,knee)
       line(g,carbon,.143,knee,foot)
@@ -153,7 +197,14 @@ const DriverArt=(()=>{
       const shoulder=joint(side*.236,lean+.064*drive,hip+.51+breath)
       let elbow=joint(side*(.283+.18*tuck),lean-.073+.237*drive,hip+.221+.1*drive*drive+.19*tuck)
       let hand=joint(side*(.25+.385*tuck),lean+.08+.205*drive+.14*run,hip-.022+.32*run+.202*drive+.29*tuck)
-      if(throwing&&side===1){
+      if(pose){
+        const {time,tip,loose}=pose,lead=side*pose.side
+        const reach=.18+tip*(.88+.32*lead)+.84*loose*sin(12*time+lead)
+        const bend=reach+.42*lead*tip+.7*loose*sin(14*time-1+lead)
+        const r=.236+.31*sin(reach),h=hip+.51-.31*cos(reach)
+        elbow=joint(side*r,lean-.04,h)
+        hand=joint(side*(r+.28*sin(bend)),lean+.054,h-.28*cos(bend))
+      }else if(throwing&&side===1){
         // Overhand release, extension and follow-through into the run.
         const u=w.throwTime*2,recoil=u*u
         const a=2.6*(1-u),b=3.43*(1-u)
@@ -174,7 +225,7 @@ const DriverArt=(()=>{
       oval(g,white,...hand,.069,.068)
       oval(g,color,...hand,.04,.035)
     }
-    const near=si>=0?1:-1
+    const near=(pose?si*pose.cr+pose.sr*pose.cp*co:si)>=0?1:-1
     leg(-near);leg(near)
     arm(-near)
     const lower=joint(0,0,hip),upper=joint(0,lean,hip+.46+breath)
@@ -206,8 +257,9 @@ const DriverArt=(()=>{
     }
     arm(near)
     const head=joint(0,lean+.052,hip+.792+breath)
-    if(w.thrown)hood(g,head,rot,cam)
-    else shell(g,c,head,rot,cam)
+    const face=facingVector(rot,cam,pose)
+    if(w.thrown)hood(g,head,face)
+    else shell(g,c,head,face)
     g.restore()
   }
   return {draw,debris}

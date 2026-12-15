@@ -26,13 +26,13 @@ function turnTowardsRoad(c){
   return Math.sign(rate)*(Math.sqrt(.55**2+4*.45*desired)-.55)/.9
 }
 
-for(const track of ['spa','laguna','indy'])test(track+' full grid completes three laps with a tire stop and a timed finish',()=>{
+for(const track of ['spa','laguna','indy','nord'])test(track+' full grid completes three laps with a tire stop and a timed finish',()=>{
   sim.reset('medium',()=>.7,{track,gridSize:22,laps:3,compounds:['soft']})
   const c=sim.me,times=[],phases=new Set()
   assert.equal(c.compound,'soft')
   c.order={box:'hard',repair:true}
   let result,turn=0
-  for(let i=0;i<90*900&&!result;i++){
+  for(let i=0;i<90*(track==='nord'?1800:900)&&!result;i++){
     if(i%9===0)turn=Math.round(turnTowardsRoad(c)*20)/20
     result=sim.simulate(dt,turn,c.v>sim.at(c.s).safe?-1:1)
     if(c.pit)phases.add(c.pit.phase)
@@ -55,7 +55,9 @@ for(const track of ['spa','laguna','indy'])test(track+' full grid completes thre
   assert.equal(c.pit,null)
   assert.deepEqual([...phases],['entry','lane','service','exit'])
   assert.ok(c.place>=1&&c.place<=sim.cars.length)
-  for(let i=0;i<90*180&&!sim.cars.every(b=>b.finished);i++)sim.simulate(dt,0,0)
+  // Give the backmarkers time to complete the same proportion of a lap.
+  const grace=180*Math.max(1,sim.L/7004)
+  for(let i=0;i<90*grace&&!sim.cars.every(b=>b.finished);i++)sim.simulate(dt,0,0)
   assert.equal(sim.cars.length,22)
   assert.ok(sim.cars.every(b=>b.finished&&b.completed===3))
   assert.equal(new Set(sim.cars.map(b=>b.place)).size,22)

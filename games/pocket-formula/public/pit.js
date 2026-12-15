@@ -119,8 +119,22 @@ const Pit=(()=>{
       speed=min(speed,sqrt(34*(release-s)))
     }
     for(const b of cars){
-      if(b===c||!b.pit)continue
+      if(b===c||b.finished)continue
       const gap=relative(c,b)
+      if(!b.pit){
+        // Pit guidance replaces normal AI steering before the divider.
+        // Keep following traffic on the racing surface until clear of
+        // it, including the lane we are about to cross on turn-in.
+        if(s>=limit||gap<0||gap>68||b.v<.5)continue
+        const offset=side()*b.t,here=side()*c.t
+        const across=route(p,min(limit,s+max(12,c.v*.78)))
+        if(offset<min(here,across)-3.65||offset>max(here,across)+3.65)continue
+        const ahead=max(0,b.v*Math.cos(b.yaw))
+        const room=max(0,gap-clearance-.06*c.v)
+        speed=min(speed,ahead+room*.92,sqrt(ahead*ahead+38*room))
+        end=min(end,s+max(0,gap-clearance))
+        continue
+      }
       if(gap<0||gap===0&&b.id>c.id)continue
       // Queue on the through lane before turning in. Reserve the box
       // while the teammate is approaching, working or waiting to pull out.

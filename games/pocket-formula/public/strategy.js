@@ -7,8 +7,11 @@ const Strategy = (() => {
   // L changes when the driver switches circuits. Tire life is measured
   // in distance, even though strategy calls happen only at pit entry.
   const circuitLength = () => typeof L === 'number' && L > 0 ? L : referenceDistance
+  // Endurance rubber on very long tracks. A normal soft stint covers
+  // one lap of the Nordschleife. AI strategy and UI use this same scale.
+  const tireDistance = () => Math.max(referenceDistance, circuitLength()*.56)
   function stint(low, high=low) {
-    const scale = referenceDistance / circuitLength()
+    const scale = tireDistance() / circuitLength()
     const from = Math.max(1, Math.round(low * scale))
     const to = Math.max(1, Math.round(high * scale))
     return (from === to ? from : from + '–' + to) + (to === 1 ? ' lap' : ' laps')
@@ -59,7 +62,7 @@ const Strategy = (() => {
       const rolling = .775 + .22*speed + .15*abs(turn)
       const front = .11*brake + .72*lock + .8*slip
       const rear = .13*push*(1-.52*speed) + (.97-.63*brake)*slip
-      const perMeter = tire.rate/referenceDistance
+      const perMeter = tire.rate/tireDistance()
       // FL, FR, RL, RR. Right turns load the left shoulders and vice versa.
       for (let i=0; i<4; i++) {
         const load = rolling + (i<2 ? front : rear)
@@ -127,12 +130,12 @@ const Strategy = (() => {
     const repair = wing >= .18 || d.body >= .44 || d.suspension.some(b => adjustable(b) && b >= .12)
     const urgent = wing >= .48 || d.body >= .83 || max(...d.tires) >= .69
     const reserve = c.style ? .14-.11*c.style.care : [.10,.04,.07,.12,.06,.08][c.id%6] ?? .08
-    const next = compounds[c.compound].rate * (2*lap - c.s % lap)/referenceDistance *
+    const next = compounds[c.compound].rate * (2*lap - c.s % lap)/tireDistance() *
       (1 + 1.2*max(...d.suspension))
     if (!urgent && life(c) >= next + reserve) return null
     // Use a short soft run for the flag. On a longer race some drivers
     // prefer the pace of a medium stint, others run longer on hards.
-    const distanceLeft = (laps * lap - c.s)/referenceDistance
+    const distanceLeft = (laps * lap - c.s)/tireDistance()
     const shortStint = c.style ? c.style.care < .5 : c.id % 2 === 1
     const box = distanceLeft <= 2.22 ? 'soft' :
       distanceLeft <= 4.22 || (distanceLeft > 6.22 && shortStint) ? 'medium' : 'hard'

@@ -112,7 +112,7 @@ function steeringRate(v,grip=1){
 function hillForces(c){
   const n=Math.floor(c.s),p=at(n),q=at(n+1),u=c.s-n
   const forward=cos(c.yaw)
-  const bank=circuit==='indy'?p.bank*(1-u)+q.bank*u:0
+  const bank=(p.bank||0)*(1-u)+(q.bank||0)*u
   const slope=((1-u)*p.grade+u*q.grade)*forward+(bank?Math.tan(bank)*sin(c.yaw):0)
   const vertical=((1-u)*p.vertical+u*q.vertical)*forward*forward
   const scale=1/sqrt(1+slope*slope),v2=c.v*c.v
@@ -204,6 +204,28 @@ function wallContact(c,side,limit){
     c.u=c.v*sin(c.yaw)-side*min(4,.17*normal)
   }else c.u=-side*min(12,normal*.42)
 }
+// Project the crossing during the time from the front wing reaching the
+// runner until the rear wing clears. Keep the prediction short: a runner
+// can change direction far more quickly than a car can change lanes.
+function crossing(c,w,scale,now){
+  const gap=roadGap(w,c)*scale
+  if(w.safe||w.hit||gap< -4||gap>30+2*c.v){
+    c.sight?.delete(w)
+    return
+  }
+  // A flag can slow the field before a driver spots the person. Each
+  // driver reacts independently, including when both humans are on foot.
+  c.sight??=new WeakMap()
+  if(!c.sight.has(w))c.sight.set(w,now+.17+.09*(1-c.style.brake))
+  if(now<c.sight.get(w))return
+  const across=w.speed*sin(w.yaw),closing=max(5,c.v-w.speed*cos(w.yaw))
+  // Allow traffic to settle around the parked car before turning again
+  // for a stationary person farther ahead. A crossing needs more notice.
+  if(abs(across)<1&&gap>12+1.25*c.v)return
+  const front=w.t+across*clamp((gap-3.4)/closing,0,1)
+  const rear=w.t+across*clamp((gap+3.4)/closing,0,1.3)
+  return {gap,across,left:min(front,rear)-2.95,right:max(front,rear)+2.95}
+}
 // Choose a passing opportunity and a line, then constrain the move by
 // actual gaps. Driver preferences never override the collision envelope.
 function traffic(c,p,grip,hill){
@@ -221,60 +243,111 @@ function traffic(c,p,grip,hill){
   const brakingRate=min(15.5,18*hill.load-hill.gravity)
   const horizon=25+c.v*2,scale=clamp(1-c.t*p.k,.55,1.45)
   let target=Flags.pace(c,pace),lo=-6.7,hi=6.7,oppositeFree=true,pass=false
-  const line=c.lane*3.25
-  let avoid=false,pressure=0,escape=0
+  const line=c.lane*3.25,merge=1.25-.22*risk
+  let avoid=false,pressure=0,detour=null,walkers=false,canRoll=true
   for(const b of cars){
-    if(b===c||b.finished||abs(b.t)>12)continue
+    if(b===c||b.finished)continue
+    if(b.walk)walkers=true
+    if(abs(b.t)>12)continue
     const gap=roadGap(b,c)*scale
-    if(gap< -24||gap>horizon)continue
+    if(gap< -125||gap>horizon&&!(b.hazard===2&&gap<120))continue
     const lateral=b.t-c.t
-    const ahead=b.d.out||b.human&&cos(b.yaw)<0?0:b.v
-    if(gap<7&&gap>-9-max(0,ahead-c.v)*.7&&(gap>=-6||abs(lateral)>1.5)){
-      if(lateral>0)hi=min(hi,b.t-3.55)
-      else lo=max(lo,b.t+3.55)
+    const ahead=b.d.out?0:b.human?max(0,b.v*cos(b.yaw)):b.v
+    const closing=c.v-ahead
+    // Check both ends of a lane change. A fast car can be well outside
+    // the side-by-side window now but alongside by the time we move over.
+    if(gap< -24&&gap< -10+closing*merge)continue
+    const drift=clamp(b.u*.45,-4,4)
+    if(gap<max(23,c.v*.7,10+closing*merge)&&gap>min(-12,-10+closing*merge)&&
+      min(abs(b.t+line),abs(b.t+drift+line))<3.5)oppositeFree=false
+    const stopped=(b.human||b.d.out)&&b.v<2
+    // A car broadside across the road occupies more than a single line.
+    const width=stopped?max(3.55,2+carHalfLength*abs(sin(b.yaw))+carHalfWidth*abs(cos(b.yaw))):3.55
+    const rearRoom=ahead<3?6.8:9+max(0,ahead-c.v)*.7
+    if(gap<7&&gap> -rearRoom&&(gap>=-6||abs(lateral)>1.5)){
+      if(lateral>0)hi=min(hi,b.t-width)
+      else lo=max(lo,b.t+width)
     }
-    if(gap<max(23,c.v*.7)&&gap>min(-12,(c.v-ahead)*1.1)&&abs(b.t+line)<3.5)oppositeFree=false
     if(gap<=0){
       // Cover the next corner before a rival pulls alongside. Once the
       // trailing car overlaps, the separation rules take precedence.
       if(gap< -8&&ahead>c.v+.25)pressure=max(pressure,1+gap/24)
       continue
     }
-    if(abs(b.t-line)<3.45){
+    // A queue needn't merge to single file if there is space for both
+    // lines. Split around a central obstruction or offset both lines
+    // toward the open side. Keep the order of cars already alongside.
+    if(stopped&&gap<120&&abs(b.t)<width+4){
+      const side=b.t<0?-1:1
+      const split=abs(b.t)+width<=6.15
+      const room=abs(b.t)-width
+      if(split){
+        if(c.lane<0)hi=min(hi,b.t-width-.22)
+        else lo=max(lo,b.t+width+.22)
+      }else{
+        if(side>0)hi=min(hi,room-.22)
+        else lo=max(lo,.22-room)
+      }
+      detour=split?line:side*(c.lane===side?min(3.25,room-.4):clamp(room-5,-6.1,-3.25))
+    }else if(abs(b.t-line)<width-.1){
       const blocked=b.hazard||b.d.out||ahead<4||c.v-ahead>17
       if(blocked&&gap<max(b.hazard===2?60:24,c.v*.95))avoid=true
       if(!yellow&&now>=c.commitUntil&&gap<max(24,c.v*(.68+.48*risk))&&
           ahead<pace-(4.8-3.9*risk)&&ahead<c.v+.5+risk)pass=true
     }
-    // A parked car can leave a third path along the outside. Use it
-    // if the normal passing lane stays occupied. Keep the line until
-    // the gap checks alongside the wreck have taken over.
-    if(gap<52&&ahead<2&&(b.human||b.d.out)&&c.lane*b.t>1.3&&
-       c.lane*b.t<=3.05&&abs(b.yaw)<.2&&barrier(b.s,c.lane)>9){
-      escape=c.lane*6.7
-    }
-    // Keep enough clearance to pass a stopped car straddling both lanes.
-    if(gap<40&&ahead<2&&abs(b.t)<1.3){
-      if(c.lane<0)hi=min(hi,b.t-4)
-      else lo=max(lo,b.t+4)
-    }
-    if(abs(lateral)>3.45)continue
+    // In a diversion the car in front may already be offset a full car
+    // width. Keep following it as it turns, even before our own turn-in.
+    const following=yellow&&!b.human&&!b.d.out&&!b.pit&&b.lane===c.lane
+    if(!following&&abs(lateral)>width-.1&&(!b.human||abs(lateral+drift)>width-.1))continue
+    if(gap<9)canRoll=false
     const room=gap-(ahead<3?14:8.8)-.14*c.v
     const braking=sqrt(ahead*ahead+2*brakingRate*max(0,room))
     target=min(target,braking,max(0,ahead+room*1.25))
   }
-  if(oppositeFree&&(pass||avoid)){
-    escape=0
+  if(pass&&!avoid){
+    // Don't start a lunge at turn-in. A committed attacker will take
+    // an inside opening later than an outside one on the same approach.
+    const entry=at(c.s+max(12,c.v*.8))
+    const inside=entry.k*c.lane<0
+    if(abs(p.k)>.014||abs(entry.k)>.009+risk*(inside?.009:.004))pass=false
+  }
+  if(detour===null&&oppositeFree&&(pass||avoid)){
     c.lane*=-1
     c.commitUntil=now+1.55-.64*risk
   }
   const bend=clamp(at(c.s+14).k*130,-1.35,1.35)
   const cover=yellow?0:style.defend*pressure*clamp(at(c.s+40).k*250,-1,1)
   const apex=bend*(.55+.85*style.apex)+cover
-  const desired=lo>hi?clamp(c.t,-6.7,6.7):clamp(escape||c.lane*3.25+apex,lo,hi)
-  const turn=clamp((desired-c.t)*.35,-1,1)
+  let desired=lo>hi?clamp(c.t,-6.7,6.7):clamp(detour??(c.lane*3.25+apex),lo,hi)
   // A driver stopped behind a wreck needs enough roll to steer clear.
-  if(target<3&&abs(desired-c.t)>.2)target=3
+  if(canRoll&&target<3&&abs(desired-c.t)>.2)target=3
+  // The parked car and its driver may be on entirely different sections
+  // of the circuit. Prefer passing behind a crossing runner. If boxed in,
+  // brake and wait rather than squeezing past or swerving into a rival.
+  if(walkers)for(const b of cars){
+    if(!b.walk)continue
+    const path=crossing(c,b.walk,scale,now)
+    if(!path)continue
+    const {left,right,across,gap}=path
+    const projected=c.t+.18*c.u*min(1,c.v/10)
+    if(min(desired,projected)<right&&max(desired,projected)>left){
+      const roomLeft=left>=lo&&(oppositeFree||c.lane<0||left>=0)
+      const roomRight=right<=hi&&(oppositeFree||c.lane>0||right<=0)
+      // A narrowing gap must not provoke a last-second change of side.
+      const committed=gap<max(8,.45*c.v)
+      const goLeft=!committed&&abs(across)>1?across>0:projected-left<right-projected-.3*c.lane
+      if(goLeft?roomLeft:roomRight)desired=goLeft?min(left,desired):max(right,desired)
+      else if(!committed&&(roomLeft||roomRight))desired=roomLeft?left:right
+      else if(lo<=hi){
+        const edge=goLeft?left:right
+        desired=clamp(oppositeFree||detour!==null||c.lane*edge>0?edge:0,lo,hi)
+      }
+    }
+    const blocked=desired>left+.4&&desired<right-.4
+    if(blocked||projected>left+.4&&projected<right-.4)
+      target=min(target,max(blocked?0:3,sqrt(2*brakingRate*max(0,gap-7))))
+  }
+  const turn=clamp((desired-c.t)*.35,-1,1)
   return {turn,throttle:clamp((target-c.v)*.48,-1,c.accel*(1-.085*save))}
 }
 function drive(c,dt,turn,throttle){
@@ -557,8 +630,9 @@ function onlineRace(options){
           actionSeq:c.actionSeq,helmetThrown:!!c.helmetThrown,
           walk:w?{s:quant(w.s),t:quant(w.t),yaw:quant(w.yaw),z:quant(w.z),speed:quant(w.speed),
             stride:quant(w.stride),jump:quant(w.jump||0),safe:!!w.safe,hit:!!w.hit,
+            ...(w.hit?{fall:quant(w.fall),roll:quant(w.roll)}:{}),
             thrown:!!w.thrown,throwTime:quant(w.throwTime??.5)}:null,
-          helmet:h?{s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
+          helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
         return {id,...driver,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),

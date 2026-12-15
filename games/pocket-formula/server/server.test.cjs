@@ -267,7 +267,10 @@ function gameClient(peer,options){
     WebSocket:function(){return wire},setTimeout(){},setInterval(fn){poll=fn},
     performance:{now:()=>0}
   }
-  const run=new Function(...Object.keys(deps),source+'\nreturn {Online,Wreckage,get me(){return me},get cars(){return cars},get particles(){return particles}}')
+  const run=new Function(...Object.keys(deps),source+`
+    return {Online,Wreckage,get trackLength(){return L},get me(){return me},
+      get cars(){return cars},get particles(){return particles}}
+  `)
   const app=run(...Object.values(deps))
   app.Online.init()
   $('onlineBtn').onclick()
@@ -459,6 +462,30 @@ test('Indy room negotiates track support and publishes a stalled guest to approa
   assert.ok(msg.state.cars[0].v>20)
 })
 
+test('Nordschleife hosts reject older clients and set the full course for both drivers',{timeout:8000},async t=>{
+  const {connect,advance}=await setup(t,true)
+  const options={track:'nord',gridSize:6,laps:1,level:'medium',drivers:[3],compounds:['medium']}
+  const host=gameClient(await connect(),options),legacy=await connect()
+  const guest=gameClient(await connect(),{...options,track:'spa'})
+  host.open()
+  await host.receive('room')
+  const code=host.$('invite').textContent
+  legacy.send({type:'join',code,indy:true,foot:true})
+  assert.match((await legacy.read('error')).message,/Reload/)
+  guest.open(code)
+  await Promise.all([host.receive('room'),guest.receive('room')])
+  assert.match(guest.$('roomSettings').textContent,/nord/)
+  host.$('launch').onclick()
+  await Promise.all([host.receive('state'),guest.receive('state')])
+  for(const client of [host,guest])assert.equal(client.app.trackLength,20832)
+  advance(100)
+  await Promise.all([host.receive('state'),guest.receive('state')])
+  assert.equal(host.snapshot.rows.length,options.gridSize)
+  assert.deepEqual(host.snapshot.rows,guest.snapshot.rows)
+  host.app.Online.stop()
+  guest.app.Online.stop()
+})
+
 test('on-foot rooms match client capabilities, validate commands and stop a stale runner',{timeout:5000},async t=>{
   const {connect,engine,advance}=await setup(t)
   const host=await connect(),guest=await connect(),legacy=await connect()
@@ -565,7 +592,42 @@ test('both clients see a stopped host climb outside Indy, vault back, return and
   assert.doesNotThrow(()=>host.app.Online.action('jump'))
 })
 
-test('a guest hit on foot remains a spectator while the host keeps racing',{timeout:8000},async t=>{
+test('both drivers see a helmet clear the rail, get picked up after a vault and fly again',{timeout:8000},async t=>{
+  const {host,guest,tick}=await indyRoom(t)
+  const local=host.app.me,remote=guest.app.cars[local.id]
+  local.engineOff=true
+  host.app.Online.action('exit')
+  await tick()
+  host.app.Online.action('throw')
+  await tick(75)
+  assert.ok(remote.helmet.z>0&&!remote.helmet.ready)
+  host.app.Online.action('pickup')
+  await tick()
+  assert.equal(local.actionSeq,3)
+  assert.ok(remote.helmet&&remote.walk.thrown,'no mid-air recovery')
+  for(let i=0;i<9;i++)await tick()
+  assert.ok(remote.helmet.safe&&remote.helmet.ready&&!remote.walk.safe)
+  host.app.Online.action('pickup')
+  await tick()
+  assert.equal(local.actionSeq,4)
+  assert.ok(remote.helmet&&remote.walk.thrown,'cannot retrieve from the live side')
+  host.app.Online.action('jump')
+  await tick();await tick();await tick()
+  assert.ok(remote.walk.safe&&!remote.walk.jump)
+  host.app.Online.action('pickup')
+  await tick()
+  assert.equal(local.actionSeq,6)
+  assert.equal(remote.helmet,null)
+  assert.ok(!remote.walk.thrown&&!remote.helmetThrown&&!local.helmetThrown)
+  host.app.Online.action('throw')
+  await tick(75)
+  assert.equal(local.actionSeq,7)
+  assert.ok(remote.walk.thrown&&remote.helmetThrown&&remote.helmet.age<.1&&remote.helmet.z>0)
+  host.app.Online.stop()
+  guest.app.Online.stop()
+})
+
+test('a guest hit on foot tumbles, settles and remains a spectator while the host keeps racing',{timeout:8000},async t=>{
   const {host,guest,tick}=await indyRoom(t)
   const local=guest.app.me
   local.engineOff=true
@@ -578,13 +640,23 @@ test('a guest hit on foot remains a spectator while the host keeps racing',{time
   for(let i=0;i<4;i++)await tick()
   guest.controls.walkX=0
   host.controls.throttle=1
-  for(let i=0;i<9&&!local.walk.hit;i++)await tick()
+  for(let i=0;i<45&&!local.walk.hit;i++)await tick(50)
   assert.ok(local.walk.hit&&local.d.out)
-  const before=host.app.me.s,still={...local.walk}
+  const before=host.app.me.s,impact={...local.walk}
+  assert.ok(Math.abs(impact.roll)>0&&impact.fall<.1)
+  assert.equal(impact.motion,undefined)
   guest.controls.walkY=1
   guest.app.Online.action('jump')
-  await tick()
+  await tick(50)
+  for(const client of [host,guest])client.app.Online.advance(25)
   assert.equal(local.actionSeq,1)
+  assert.ok(local.walk.fall>impact.fall&&local.walk.s>impact.s)
+  assert.deepEqual(local.walk,host.app.cars[local.id].walk)
+  for(let i=0;i<6;i++)await tick()
+  const still={...local.walk}
+  assert.equal(still.z,0)
+  assert.equal(still.fall,1.4)
+  await tick()
   assert.deepEqual(local.walk,still)
   assert.ok(host.app.me.s>before&&!host.app.Online.ended)
   host.app.Online.stop()

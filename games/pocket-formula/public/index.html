@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <div id="gameRoot">
@@ -53,7 +53,7 @@
     <div id="footButtons">
       <button id="enterCar" aria-keyshortcuts="F" hidden>Get in <kbd>F</kbd></button>
       <button id="jumpWall" aria-keyshortcuts="Space"><span id="jumpText">Jump wall</span><small id="jumpTip"></small></button>
-      <button id="throwHelmet" aria-keyshortcuts="H"><span>Throw helmet</span><small id="throwTip"></small></button>
+      <button id="throwHelmet" aria-keyshortcuts="H"><span id="throwText">Throw helmet</span><small id="throwTip"></small></button>
     </div>
     <span id="walkingHelp">WASD / Arrows to run</span>
   </div>
@@ -64,7 +64,7 @@
     <button id="pause" aria-label="Pause"><i></i></button>
   </div>
   <canvas id="map" width="260" height="300"></canvas>
-  <div id="profile" hidden><canvas id="climb" width="216" height="48" aria-label="Circuit elevation"></canvas><span id="grade"></span></div>
+  <div id="profile" hidden><canvas id="climb" width="216" height="48" aria-label="Circuit elevation"></canvas><span id="grade"></span><span id="sector"></span></div>
   <div id="gantry" hidden role="img" aria-label="Starting lights"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="caution" hidden role="status"><i aria-hidden="true"></i><span id="cautionText"></span></div>
   <div id="warning"></div>
@@ -101,6 +101,7 @@
     <button data-track="spa">Spa <small>7.004 km</small></button>
     <button data-track="laguna">Laguna Seca <small>3.602 km</small></button>
     <button data-track="indy">Indy Oval <small>4.023 km</small></button>
+    <button data-track="nord">Nürburgring <small>20.832 km</small></button>
   </div>
   <h2>Laps</h2>
   <div class="choices" id="lengths"><button data-laps="1">1</button><button data-laps="3">3</button><button data-laps="5">5</button><button data-laps="10">10</button></div>
@@ -148,24 +149,24 @@
  </section>
 </div>
 </div>
-<script src="track.js?v=8"></script>
-<script src="roster.js?v=8"></script>
-<script src="damage.js?v=8"></script>
-<script src="skid.js?v=8"></script>
-<script src="strategy.js?v=8"></script>
-<script src="pit.js?v=8"></script>
-<script src="flags.js?v=8"></script>
-<script src="helmet.js?v=8"></script>
-<script src="foot.js?v=8"></script>
-<script src="race.js?v=8"></script>
-<script src="terrain.js?v=8"></script>
-<script src="cars.js?v=8"></script>
-<script src="wreckage.js?v=8"></script>
-<script src="view.js?v=8"></script>
-<script src="driver.js?v=8"></script>
-<script src="audio.js?v=8"></script>
-<script src="viewport.js?v=8"></script>
-<script src="garage.js?v=8"></script>
-<script src="online.js?v=8"></script>
-<script src="game.js?v=8"></script>
+<script src="track.js?v=9"></script>
+<script src="roster.js?v=9"></script>
+<script src="damage.js?v=9"></script>
+<script src="skid.js?v=9"></script>
+<script src="strategy.js?v=9"></script>
+<script src="pit.js?v=9"></script>
+<script src="flags.js?v=9"></script>
+<script src="helmet.js?v=9"></script>
+<script src="foot.js?v=9"></script>
+<script src="race.js?v=9"></script>
+<script src="terrain.js?v=9"></script>
+<script src="cars.js?v=9"></script>
+<script src="wreckage.js?v=9"></script>
+<script src="view.js?v=9"></script>
+<script src="driver.js?v=9"></script>
+<script src="audio.js?v=9"></script>
+<script src="viewport.js?v=9"></script>
+<script src="garage.js?v=9"></script>
+<script src="online.js?v=9"></script>
+<script src="game.js?v=9"></script>
 </body></html>

@@ -224,3 +224,20 @@ test('service replaces panels without straightening permanently crushed structur
   assert.deepEqual(c.d.crush,before)
   assert.ok(Strategy.persistent(c).includes('Chassis'))
 })
+
+test('the Nordschleife has endurance tires with usable one, two and three lap stints',()=>{
+  const {readFileSync}=require('node:fs'),{runInNewContext}=require('node:vm')
+  const L=20832
+  const strategy=runInNewContext(readFileSync(require.resolve('../public/strategy.js'),'utf8')+'\nStrategy',{L})
+  for(const [type,laps] of [['soft',1],['medium',2],['hard',3]]){
+    const c={id:2,d:{tires:[0,0,0,0],suspension:[0,0,0,0],front:0,rear:0,body:0},v:67}
+    strategy.fit(c,type)
+    assert.match(strategy.compounds[type].description,new RegExp(laps+' lap'))
+    for(let lap=1;lap<=laps;lap++){
+      c.s=lap*L-230
+      strategy.step(c,L/c.v,.8)
+      assert.ok(strategy.life(c)>0)
+      assert.equal(!!strategy.plan(c,laps+1),lap===laps)
+    }
+  }
+})

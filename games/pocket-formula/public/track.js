@@ -128,6 +128,109 @@ function sampleIndy(){
   }
 }
 
+// Original arcade layout for the Nordschleife. Each section starts at a
+// lap metre. Each bend specifies centre, span in metres and signed turn in
+// degrees. Long arcs, short links and room for the T13 grid are intentional.
+// The lap is clockwise, with a net change in heading of exactly 360°.
+const nordSections=[
+  [0,'T13', [285,115,-112], [520,100,33], [820,132,49]],
+  [940,'Hatzenbach', [1030,116,-22], [1160,75,-31], [1240,76,67], [1345,54,25], [1410,67,-34], [1500,64,44], [1570,68,-66]],
+  [1670,'Hocheichen', [1750,102,74], [1850,86,-47]],
+  [1950,'Quiddelbacher Höhe', [2140,130,17]],
+  [2340,'Flugplatz', [2530,105,36], [2650,125,31], [3010,92,-17], [3180,66,9], [3370,82,-8]],
+  [3420,'Schwedenkreuz', [3700,180,-31]],
+  [3890,'Aremberg', [4070,168,132]],
+  [4190,'Fuchsröhre', [4330,95,-20], [4530,82,-14], [4670,80,7], [4830,114,-13], [5000,125,-21], [5110,73,-21]],
+  [5120,'Adenauer Forst', [5220,85,56], [5340,90,-105], [5440,76,89]],
+  [5710,'Metzgesfeld', [5860,137,-52], [6150,104,-82], [6270,61,29]],
+  [6380,'Kallenhard', [6560,117,117], [6830,70,-48], [6910,64,26], [7110,201,67], [7270,66,16]],
+  [7380,'Wehrseifen', [7510,65,32], [7610,92,-138], [7730,97,56]],
+  [7930,'Breidscheid', [8010,70,17], [8140,86,-74], [8260,107,-39]],
+  [8340,'Ex-Mühle', [8430,90,69], [8830,90,-26]],
+  [9000,'Bergwerk', [9240,150,108], [9460,75,13]],
+  [9580,'Kesselchen', [9680,90,-22], [9950,110,-14], [10220,107,-23], [10590,153,22], [10810,135,-35], [11050,125,-23]],
+  [11200,'Klostertal', [11330,110,33], [11670,193,150], [11930,94,-10]],
+  [12000,'Karussell', [12180,180,-194]],
+  [12320,'Hohe Acht', [12430,84,34], [12590,63,21], [12680,71,-31], [12850,80,-44], [12940,71,43], [13070,112,78], [13250,69,-18], [13450,94,41]],
+  [13550,'Wippermann', [13640,130,-55], [13770,76,44]],
+  [13890,'Eschbach', [13980,129,67], [14120,95,-63], [14300,100,-34]],
+  [14375,'Brünnchen', [14420,89,72], [14650,110,96]],
+  [14750,'Eiskurve', [14830,107,-80], [14950,64,22]],
+  [15030,'Pflanzgarten', [15140,99,-18], [15300,91,-27], [15450,82,11], [15670,125,42], [15830,92,35], [15960,120,-32], [16160,80,-19]],
+  [16250,'Stefan-Bellof-S', [16360,142,41], [16540,86,-21], [16660,108,30]],
+  [16810,'Schwalbenschwanz', [16940,101,46], [17110,125,-73]],
+  [17225,'Kleines Karussell', [17335,110,-104], [17490,77,-23]],
+  [17580,'Galgenkopf', [17670,76,40], [17800,78,18], [17980,233,73]],
+  [18100,'Döttinger Höhe'],
+  [19630,'Tiergarten', [19810,112,-20], [19980,110,17], [20130,85,-28]],
+  [20190,'Hohenrain', [20280,86,79], [20390,77,-48], [20500,72,66]]
+]
+const nordGravel=[
+  [211,390,1],[1180,1350,-1],[3920,4230,-1],[5210,5470,1],
+  [6440,6720,-1],[7510,7740,1],[9110,9410,-1],[11510,11860,-1],
+  [14350,14740,-1],[14800,14960,1],[15590,15840,-1],[20180,20390,-1]
+]
+function sampleNord(){
+  let turns=new Float64Array(L)
+  for(const [,,...bends] of nordSections){
+    for(const [centre,length,angle] of bends){
+      const start=centre-Math.floor(length/2)
+      turns.fill(angle*PI/(180*length),start,start+length)
+    }
+  }
+  // Smooth curvature before integration to keep one metre per step,
+  // including at tight corners. There is no turn within 200 m of T13.
+  for(let pass=0;pass<3;pass++){
+    const eased=new Float64Array(L)
+    let sum=0
+    for(let i=8;i<L-8;i++){
+      sum+=turns[i+7]-turns[i-8]
+      eased[i]=sum/15
+    }
+    turns=eased
+  }
+  let x=0,y=0,a=-145*PI/180
+  for(const delta of turns){
+    road.push({x,y})
+    x+=cos(a+delta/2);y+=sin(a+delta/2)
+    a+=delta
+  }
+  // Spread the sub-metre closing error of the rounded bend angles over
+  // the entire lap, with no discontinuity for the pit lane or suspension.
+  for(let i=0;i<L;i++){road[i].x-=x*i/L;road[i].y-=y*i/L}
+}
+function dressNord(){
+  let j=0
+  for(let i=0;i<L;i++){
+    if(nordSections[j+1]?.[0]<=i)j++
+    const p=road[i]
+    p.section=nordSections[j][1]
+    const bowl=(centre,span)=>clamp((span-abs(i-centre))/32,0,1)
+    const u=max(bowl(12180,103),.61*bowl(17335,70))
+    p.bank=.30*u*u*(3-2*u)
+  }
+}
+
+// An approximation of the descent to Breidscheid, the long climb from
+// Bergwerk and the short crests and compressions around Pflanzgarten.
+const nordElevation=[
+  [0,619,0],[295,617,-.02],[840,584,-.055],[1540,563,-.022],
+  [1910,551,0],[2160,563,.086],[2450,582,0],[2660,571,-.07],
+  [3060,549,0],[3540,570,.018],[3640,571,0],[4000,548,-.05],
+  [4320,528,-.091],[4670,486,-.116],[4890,464,0],[5050,476,.093],
+  [5330,490,0],[5700,479,-.017],[6100,481,0],[6550,449,-.08],
+  [7000,414,-.06],[7610,371,-.068],[8000,339,-.085],[8230,320,0],
+  [8400,331,.095],[8600,350,.048],[8940,362,.055],[9240,369,.018],
+  [9740,389,.05],[10200,422,.078],[10990,486,.071],[11670,518,.05],
+  [12180,556,.067],[12620,588,.087],[13070,615,0],[13630,597,-.052],
+  [14080,578,-.049],[14470,548,-.06],[14650,542,0],[14870,558,0],
+  [15250,537,-.07],[15510,538,.04],[15595,539,-.048],[15685,532,0],
+  [15880,543,.05],[16070,549,.014],[16135,548,-.068],[16245,537,-.061],
+  [16500,527,0],[16950,540,.046],[17345,556,.045],[17750,565,0],
+  [18400,553,-.019],[18850,549,0],[19430,566,.045],[19740,589,.05],
+  [19900,592,0],[20070,587,0],[20350,605,.061],[20540,617,.026]
+]
+
 function sampleElevation(profile){
   // Close the cubic Hermite curve through the timing line with the same
   // height and tangent on each lap.
@@ -159,34 +262,37 @@ function sampleElevation(profile){
 }
 
 function setTrack(name){
-  if(name!=='laguna'&&name!=='indy')name='spa'
+  if(name!=='nord'&&name!=='laguna'&&name!=='indy')name='spa'
   if(name===circuit)return
   circuit=name
   const oval=name==='indy'
-  L=oval?4023:name==='spa'?7004:3602
-  gravelBeds=oval?[]:name==='spa'?spaGravel:lagunaGravel
+  const nord=name==='nord'
+  L=nord?20832:oval?4023:name==='spa'?7004:3602
+  gravelBeds=nord?nordGravel:oval?[]:name==='spa'?spaGravel:lagunaGravel
   if(trackCache.has(name)){road=trackCache.get(name);return}
   road=[]
-  if(oval)sampleIndy()
+  if(nord)sampleNord()
+  else if(oval)sampleIndy()
   else if(name==='spa')sampleSpa()
   else sampleLaguna()
   const r=name==='spa'?8:4,n=2*r+1
-  for(let k=0;!oval&&k<3;k++){
+  for(let k=0;!oval&&!nord&&k<3;k++){
     road=road.map((p,i)=>{
       let x=0,y=0
       for(let j=-r;j<=r;j++){x+=at(i+j).x;y+=at(i+j).y}
       return {x:x/n,y:y/n}
     })
   }
+  if(nord)dressNord()
   road.forEach((p,i)=>{let a=at(i-4),b=at(i+4);p.a=atan2(b.y-a.y,b.x-a.x)})
   road.forEach((p,i)=>{
     p.k=angle(at(i+16).a-at(i-16).a)/32
     // The long, constant-radius oval can be taken under sustained
     // aerodynamic load. Banking carries part of the lateral acceleration.
-    const lateral=oval?24+9.81*sin(p.bank):17
+    const lateral=(oval?24:17)+(p.bank?9.81*sin(p.bank):0)
     p.limit=clamp(sqrt(lateral/(abs(p.k)+.00025)),18,89)
   })
-  if(!oval)sampleElevation(name==='spa'?spaElevation:lagunaElevation)
+  if(!oval)sampleElevation(nord?nordElevation:name==='spa'?spaElevation:lagunaElevation)
   // Energy balance to each braking target. A rise dissipates kinetic
   // energy, while a descent calls for earlier braking. The corner speed
   // limit at this metre always applies.
@@ -211,6 +317,12 @@ function setTrack(name){
 // Called after translating to the minimap centre. Return the inverse scale
 // adjustment to keep markers and stroke widths consistent between tracks.
 function mapTransform(mini){
+  if(circuit==='nord'){
+    mini.rotate(-.35)
+    mini.scale(.042,.042)
+    mini.translate(-633,1998)
+    return .118/.042
+  }
   if(circuit==='indy'){
     mini.scale(.174,.174)
     return .118/.174

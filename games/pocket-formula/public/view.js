@@ -54,7 +54,7 @@ function walkingCamera(w){
   const cam={x,y,p,s,k,rot,co:cos(rot),si:sin(rot),f,cr,sr,pitch,radius,walking:true}
   if(angled){
     cam.hill=roadProfile(cam)
-    if(circuit==='indy')cam.bank=-.56*Math.tan(at(s).bank)*sr/cr
+    if(at(s).bank)cam.bank=-.56*Math.tan(at(s).bank)*sr/cr
   }
   return cam
 }
@@ -85,7 +85,7 @@ function camera(){
     cam.hill=roadProfile(cam)
     // Project the raised outer side of the oval into the same plane as
     // the tires. Let the camera lean partway with the car on the banking.
-    if(circuit==='indy')cam.bank=-.56*Math.tan(at(s).bank)*sr/cr*cos(rot+p.a+PI/2)
+    if(at(s).bank)cam.bank=-.56*Math.tan(at(s).bank)*sr/cr*cos(rot+p.a+PI/2)
   }
   return cam
 }
@@ -209,6 +209,18 @@ function drawWorld(t,cam=camera()){
     if(c.helmet)DriverArt.debris(g,c,t,cam)
     if(c.walk)DriverArt.draw(g,c,t,cam)
   }
+  // Mark only the local driver's loose helmet, at a constant screen size.
+  if(me.walk&&!me.walk.hit&&me.helmet&&Helmet.ready(me.helmet)){
+    const h=ground(cam,point(me.helmet.s,me.helmet.t))
+    if(h&&h.x>0&&h.x<W&&h.y>0&&h.y<H){
+      g.save()
+      g.setTransform(D,0,0,D,D*h.x,D*(h.y-.54*h.k-7))
+      g.beginPath();g.moveTo(-6,-5);g.lineTo(0,0);g.lineTo(6,-5)
+      g.lineJoin='round';g.lineWidth=5;g.strokeStyle='#08101c';g.stroke()
+      g.lineWidth=2.5;g.strokeStyle=Helmet.canPickup(me)?'#dcff39':'#ffad7d';g.stroke()
+      g.restore()
+    }
+  }
   for(const p of particles){
     if(!project(cam,p,p.angle))continue
     g.globalAlpha=clamp(2*(1-p.age/p.life),0,1)
@@ -275,6 +287,7 @@ function drawProfile(){
   profile.beginPath();profile.arc(x,y,7.5,0,7)
   profile.fillStyle=slope<-4?'#ffaf59':'#dcff39'
   profile.fill();profile.lineWidth=2;profile.strokeStyle='#0c1116';profile.stroke()
+  textAt('sector',p.section||'')
   textAt('grade',oval?(p.turn?'T'+p.turn+' · '+(p.bank*180/PI).toFixed(1)+'°':'Flat'):
     (slope>0?'↗ +':slope<0?'↘ −':'→ ')+abs(slope)+'%')
 }
@@ -336,8 +349,17 @@ function trackside(){
   $('jumpWall').disabled=!Foot.canJump(me)
   textAt('jumpText',w.safe?'Jump back':'Jump wall')
   textAt('jumpTip',w.jump?'In air':$('jumpWall').disabled?'Get closer':touch?'Vault':'Space')
-  $('throwHelmet').disabled=!Helmet.canThrow(me)
-  textAt('throwTip',w.thrown?'Thrown':touch?'Face to aim':'H')
+  const h=me.helmet,get=w.thrown&&Helmet.canPickup(me)
+  $('throwHelmet').disabled=locked||!(get||Helmet.canThrow(me))
+  textAt('throwText',w.thrown?'Pick up':'Throw helmet')
+  let tip=touch?'Face to aim':'H'
+  if(w.thrown&&h){
+    const along=roadGap(h,w),across=h.t-w.t
+    const dir=abs(along)>abs(across)?(along>0?'↑':'↓'):(across>0?'→':'←')
+    const otherSide=h.safe!==w.safe||w.safe&&h.t*w.t<0
+    tip=get?(touch?'Wear helmet':'H · Wear'):dir+' '+Math.ceil(hypot(along,across))+' m'+(otherSide?' · Wall':'')
+  }
+  textAt('throwTip',tip)
 }
 function drawHud(throttle=0){
   trackside()

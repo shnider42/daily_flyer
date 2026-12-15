@@ -48,10 +48,67 @@ const Foot=(()=>{
       const heading=q.a+b.yaw,x=cos(heading),y=sin(heading)
       const h=contactHull(b)
       if(abs(x*dx+y*dy-h.offset)>h.length+radius||abs(x*dy-y*dx)>h.width+radius)continue
-      if(!still(b))return 'hit'
+      if(!still(b))return {c:b,p:q}
       blocked=true
     }
     return blocked?'blocked':null
+  }
+  // A single, capped impulse. Use the car's travel vector rather than
+  // its nose, which can point backwards during a spin or a wreck slide.
+  function strike(w,body){
+    const p=point(w.s,w.t),q=body.p
+    const vx=contactSpeed(body,1,0),vy=contactSpeed(body,0,1)
+    const speed=hypot(vx,vy)
+    const offset=((p.y-q.y)*vx-(p.x-q.x)*vy)/max(.1,speed)
+    const glance=clamp(offset/1.65,-1,1)
+    const strength=.15+.85*min(1,speed/72)
+    const heading=atan2(vy,vx)+.52*glance
+    w.hit=true
+    w.speed=w.jump=w.fall=0
+    w.roll=sideOf(offset)*strength
+    w.motion={heading,pace:.55+7*strength,rise:.12+3.55*strength,
+      align:angle(heading-p.a-w.yaw),spin:w.roll*(1.3+2.6*abs(glance))}
+  }
+  // Only the simulation needs these velocities. Both renderers use the
+  // position, fall time and signed strength, even with a stopped race clock.
+  function tumble(w,dt){
+    const m=w.motion
+    if(!m)return
+    w.fall=min(1.4,w.fall+dt)
+    const a=point(w.s).a,dir=m.heading-a
+    w.s+=cos(dir)*m.pace*dt/max(.55,1-at(w.s).k*w.t)
+    w.t+=sin(dir)*m.pace*dt
+    const b=point(w.s).a,side=sideOf(w.t),limit=wall(w.s,side)-.95
+    if(abs(w.t)>limit){
+      w.t=side*limit
+      // Stay on the live side of the rail and lose most of the normal
+      // impulse. A scrape along a taper should not reverse the slide.
+      if(side*sin(m.heading-b)>0){
+        const tangent=cos(m.heading-b),normal=-.26*sin(m.heading-b)
+        m.heading=b+atan2(normal,tangent)
+        m.pace*=.83*hypot(tangent,normal)
+        m.spin*=-.38
+      }
+    }
+    const turn=m.align*min(1,dt*11)
+    m.align-=turn
+    w.yaw=angle(w.yaw+a-b+turn+m.spin*dt)
+    if(w.z>0||m.rise>0){
+      m.rise-=12*dt
+      w.z+=m.rise*dt
+      if(w.z<=0){
+        w.z=0
+        m.rise=m.rise< -2?-.27*m.rise:0
+        m.pace*=.62;m.spin*=.5
+      }
+    }
+    const grounded=!w.z&&!m.rise
+    m.pace=max(0,m.pace-dt*(grounded?7:.65*m.pace))
+    m.spin*=max(0,1-dt*(grounded?8:1.8))
+    if(w.fall===1.4){
+      w.z=0
+      delete w.motion
+    }
   }
   function exit(c,cars){
     // Step out beside the cockpit on the nearer side. If it is pinned to a
@@ -109,7 +166,8 @@ const Foot=(()=>{
     if(c.finished)return
     if(action==='exit'&&canExit(c))return exit(c,cars)
     const w=c.walk
-    if(!w||w.hit)return
+    if(!w)return
+    if(w.hit)return tumble(w,dt)
     if(action==='enter'&&canEnter(c)){
       c.walk=null
       return 'enter'
@@ -131,8 +189,8 @@ const Foot=(()=>{
     else move(w,dt,input)
     if(!w.safe&&w.z<1.08){
       const result=contact(w.s,w.t,cars)
-      if(result==='hit'){
-        w.hit=true;w.speed=w.jump=w.z=0
+      if(result&&result!=='blocked'){
+        strike(w,result)
         return 'hit'
       }
       if(result==='blocked'&&!w.jump){
@@ -150,8 +208,9 @@ const Foot=(()=>{
     const distance=hypot((w.s-s)*(1-at(s).k*t),w.t-t)
     w.speed=dt>0?min(run,distance/dt):0
     w.stride=(w.stride+2*PI*distance/3.1)%(2*PI)
+    if(action==='pickup'&&w.thrown&&typeof Helmet!=='undefined')return Helmet.pickup(c)
     if(action==='throw'&&!w.thrown&&typeof Helmet!=='undefined')return Helmet.launch(c)
   }
-  return {canExit,canEnter,canJump,step}
+  return {canExit,canEnter,canJump,step,wall,refuge,contact}
 })()
 if(typeof module!=='undefined')module.exports=Foot

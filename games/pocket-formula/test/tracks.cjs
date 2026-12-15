@@ -58,8 +58,8 @@ test('Laguna has a continuous lap, a left-right Corkscrew and a clear pit straig
   }
 })
 
-test('minimaps leave room for the largest marker on both circuits',()=>{
-  for(const name of ['laguna','spa']){
+test('minimaps leave room for the largest marker on the road courses',()=>{
+  for(const name of ['laguna','spa','nord']){
     setTrack(name)
     let a=0,r=1,dx=0,dy=0
     const size=mapTransform({
@@ -76,7 +76,7 @@ test('minimaps leave room for the largest marker on both circuits',()=>{
 })
 
 test('elevation and its derivatives are smooth and periodic across the timing line',()=>{
-  for(const name of ['spa','laguna']){
+  for(const name of ['spa','laguna','nord']){
     setTrack(name)
     const {road,L}=track.state
     let low=Infinity,high=-Infinity,netRise=0
@@ -92,7 +92,7 @@ test('elevation and its derivatives are smooth and periodic across the timing li
       assert.ok(p.safe>0&&p.safe<=p.limit)
     }
     assert.equal(low,0)
-    assert.ok(Math.abs(high-(name==='spa'?97:55))<.05)
+    assert.ok(Math.abs(high-(name==='spa'?97:name==='nord'?299:55))<.05)
     assert.ok(Math.abs(netRise)<1e-8)
     for(const s of [-L,-1,0,910,2170,L-1,3*L+10]){
       const expected=at(s).height*.75+at(s+1).height*.25
@@ -134,4 +134,41 @@ test('the braking target allows more speed into a climb and less on a descent',(
     assert.ok(at(climb).safe>flat(climb)+1)
     assert.ok(at(descent).safe<flat(descent)-1)
   }
+})
+
+test('Nordschleife closes at T13 with two banked lefts and a clear pit window',()=>{
+  setTrack('nord')
+  const {L,road}=track.state
+  assert.equal(L,20832)
+  assert.equal(road.length,L)
+  assert.equal(at(-1),at(20831))
+  let distance=0,turn=0,bowls=0
+  for(const [i,p] of road.entries()){
+    const q=at(i+1),d=Math.hypot(q.x-p.x,q.y-p.y)
+    assert.ok(Math.abs(d-1)<.001)
+    distance+=d
+    turn+=angle(q.a-p.a)
+    if(p.bank>0&&!at(i-1).bank)bowls++
+    if(p.bank>.1)assert.ok(p.k<0)
+  }
+  assert.ok(Math.abs(distance-L)<.1)
+  assert.ok(Math.abs(turn-2*Math.PI)<1e-6)
+  assert.equal(bowls,2)
+  assert.equal(at(12180).bank,.3)
+  assert.ok(at(17335).bank>.15&&at(17335).bank<.25)
+  assert.equal(at(8230).section,'Breidscheid')
+  assert.ok(at(8230).height<.1&&at(13070).height>294)
+  assert.ok(at(4640).grade<-.1&&at(8430).grade>.08)
+  assert.ok(at(15590).vertical<0&&at(15690).vertical>0)
+  for(let s=18300;s<19500;s+=10){
+    assert.equal(at(s).section,'Döttinger Höhe')
+    assert.ok(Math.abs(at(s).k)<1e-8&&at(s).safe>88)
+  }
+  for(let s=-240;s<=160;s++){
+    assert.ok(Math.abs(at(s).k)<1e-8)
+    assert.equal(gravel(s,16),false)
+  }
+  const p=at(12180)
+  setTrack('indy');setTrack('nord')
+  assert.equal(at(12180),p)
 })

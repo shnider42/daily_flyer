@@ -6,7 +6,8 @@ const {join}=require('node:path')
 const source=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')).join('\n')
 const sim=new Function(source+`
-  return {reset,at,traffic,Strategy,Roster,get cars(){return cars},get L(){return L}}
+  return {reset,at,traffic,simulate,Strategy,Roster,get cars(){return cars},get L(){return L},
+    start(){count=0},get touching(){return contacts.size}}
 `)()
 const drive=c=>sim.traffic(c,sim.at(c.s),1,{load:1,gravity:0})
 function field(){
@@ -50,4 +51,75 @@ test('brake timing and tire life change decisions with the same hardware',()=>{
   assert.equal(sim.Strategy.plan(a,5),null)
   a.style=sim.Roster.styles[12]
   assert.ok(sim.Strategy.plan(a,5))
+})
+
+test('a pass waits for a closing car across the timing line, lateral movement or a slower car ahead',()=>{
+  const [a,b]=field(),rival=sim.cars[2]
+  a.style=sim.Roster.styles[3]
+  b.s=28
+  Object.assign(rival,{finished:false,s:sim.L-40,t:-3.25,v:85})
+  drive(a);assert.equal(a.lane,1)
+  Object.assign(rival,{s:40,v:8})
+  drive(a);assert.equal(a.lane,1)
+  Object.assign(rival,{s:5,t:-7.5,u:7,v:45})
+  drive(a);assert.equal(a.lane,1)
+  rival.u=0
+  drive(a);assert.equal(a.lane,-1)
+})
+
+test('an attacker skips an outside pass at La Source turn-in but takes the same gap on the straight',()=>{
+  const [a,b]=field()
+  Object.assign(a,{s:200,v:27,style:sim.Roster.styles[3]})
+  Object.assign(b,{s:220,v:24})
+  drive(a);assert.equal(a.lane,1)
+  a.s=100;b.s=120
+  drive(a);assert.equal(a.lane,-1)
+})
+
+const dt=1/90
+function encounter(gap,t){
+  sim.reset('hardcore',()=>.7,{track:'indy',gridSize:6,laps:3})
+  sim.start()
+  const [a,b]=sim.cars,player=sim.cars.at(-1)
+  for(const c of sim.cars)c.finished=c!==a&&c!==player
+  Object.assign(a,{s:150,v:25,t:3.25,lane:1})
+  // The runner has crossed the timing line. Their car is far away.
+  const w={s:sim.L+a.s+gap,t,yaw:0,speed:0,stride:0,z:0,safe:false,hit:false,jump:0}
+  Object.assign(player,{s:900,t:3.25,engineOff:true,walk:w})
+  return {a,b,player,w}
+}
+
+test('AI anticipates a runner crossing from the far side and clears a standing driver',()=>{
+  for(const [gap,t,walkX] of [[25,-4,1],[30,3.25,0]]){
+    const {a,w}=encounter(gap,t)
+    let clearance=Infinity
+    for(let i=0;i<270;i++){
+      sim.simulate(dt,0,0,null,{walkX})
+      const d=w.s-sim.L-a.s
+      if(Math.abs(d)<3.4)clearance=Math.min(clearance,Math.abs(w.t-a.t))
+    }
+    assert.equal(w.hit,false)
+    assert.ok(a.s>w.s-sim.L+5)
+    assert.ok(clearance>2&&Number.isFinite(clearance))
+  }
+})
+
+test('a last-second obstruction can still be hit before the driver can react',()=>{
+  const {w}=encounter(6,3.25)
+  for(let i=0;i<15;i++)sim.simulate(dt,0,0)
+  assert.equal(w.hit,true)
+})
+
+test('side-by-side cars leave room around a diagonal wreck without stopping or swapping lanes',()=>{
+  const {a,b,player}=encounter(80,0)
+  Object.assign(player,{walk:null,s:230,t:3.25,yaw:.87})
+  player.d.out='Wheel lost'
+  a.v=45
+  Object.assign(b,{finished:false,s:150,t:-3.25,lane:-1,v:45})
+  for(let i=0;i<450;i++){
+    sim.simulate(dt,0,0)
+    assert.equal(sim.touching,0)
+    assert.ok(a.t>b.t&&a.v>1&&b.v>1)
+  }
+  assert.ok(a.s>240&&b.s>240)
 })

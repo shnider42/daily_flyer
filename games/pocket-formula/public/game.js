@@ -101,7 +101,8 @@ function requestAction(action){
 $('leaveCar').onclick=()=>requestAction('exit')
 $('enterCar').onclick=()=>requestAction('enter')
 $('jumpWall').onclick=()=>requestAction('jump')
-$('throwHelmet').onclick=()=>requestAction('throw')
+function useHelmet(){requestAction(me.walk?.thrown?'pickup':'throw')}
+$('throwHelmet').onclick=useHelmet
 function runStick(e,press){
   const r=press.rect
   const x=e?(e.clientX-r.left-r.width/2)/(.33*r.width):0
@@ -272,7 +273,10 @@ onkeydown=e=>{
   }
   if(e.code==='KeyF'&&state==='run'){e.preventDefault();requestAction(me.walk?'enter':'exit');return}
   if(state==='run'&&me.walk&&['Space','KeyH'].includes(e.code)){
-    e.preventDefault();requestAction(e.code==='Space'?'jump':'throw');return
+    e.preventDefault()
+    if(e.code==='Space')requestAction('jump')
+    else useHelmet()
+    return
   }
   if(e.code==='KeyB'&&state==='run'&&!me.walk){Garage.selectPit();return}
   if(e.code==='KeyE'&&state==='run'){toggleEngine();return}

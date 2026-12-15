@@ -35,6 +35,49 @@ const Terrain=(()=>{
     dot(x-.85,y-.93,r*.63,k<.4?'#306135':'#497537')
     dot(x-1.1,y-1,r*.34,'#77974071')
   }
+  const pines=[],woods=[]
+  function spruce(n){
+    if(pines[n])return pines[n]
+    const crown=pines[n]=document.createElement('canvas')
+    crown.width=crown.height=72
+    const c=crown.getContext('2d')
+    // Independent of tile order, including when racing backwards.
+    const layers=n%3===0?['#102e29','#1b493a','#27604a','#54805a','#88aa6b']:
+      n%3===1?['#162f25','#204c32','#316238','#56804a','#96ac57']:
+      ['#102c2b','#194332','#255340','#347257','#749d70']
+    c.translate(36,36)
+    for(let j=0;j<5;j++){
+      c.translate(j===1?-6:-1.3,j===1?-5:-1.4)
+      c.rotate(.39+n*.6)
+      const tips=12-j,r=31-j*j*1.45
+      c.beginPath()
+      for(let i=0;i<tips*2;i++){
+        const a=PI*i/tips,d=r*(i%2?.62:.92+.08*sin(i*13+n+j))
+        c.lineTo(cos(a)*d,sin(a)*d)
+      }
+      c.closePath();c.fillStyle=layers[j];c.fill()
+      c.rotate(-.39-n*.6)
+    }
+    return crown
+  }
+  // Cache clusters of overlapping trees. A whole tile needs fewer than
+  // 200 image draws, even in the dense forest around Kesselchen.
+  function forest(side){
+    const slot=Math.floor(rnd()*16)
+    let strip=woods[slot]
+    if(!strip){
+      seed=917*slot+103
+      strip=woods[slot]=document.createElement('canvas')
+      strip.width=100;strip.height=280
+      const trees=strip.getContext('2d')
+      for(let j=0;j<9;j++){
+        const x=50+rnd()*36-18,y=30+j*25+rnd()*15,r=16+rnd()*11
+        trees.drawImage(spruce(Math.floor(rnd()*8)),x-r,y-r,2.3*r,2.3*r)
+      }
+    }
+    g.scale(1,side)
+    g.drawImage(strip,-10,-6,20,56)
+  }
   // Keep paint and foliage anchored to the same metres across laps. The
   // circuit lengths aren't multiples of the 6 m curb and grandstand repeat.
   function repeats(lo,hi,draw){
@@ -162,7 +205,108 @@ const Terrain=(()=>{
     const {spacing,bays}=Pit.layout(grid)
     bays.forEach((bay,i)=>garage(bay,spacing,i+1))
   }
+  // Campers and fans gather behind the rail in the open spectator areas.
+  function camp(i,side){
+    local(i,side*(barrier(i,side)+5))
+    g.scale(1,side)
+    const colors=['#c44534','#228393','#dfab34','#384d67','#e3dfcb']
+    if(i%18===0){
+      const tent=colors[Math.floor(rnd()*colors.length)]
+      box(-2,2,6,5,'#11292770');box(-3,1,6,5,tent)
+      g.beginPath();g.moveTo(-3,1);g.lineTo(3,1);g.lineTo(1,3.5);g.lineTo(-1,3.5)
+      g.closePath();g.fillStyle='#fff4';g.fill()
+      box(-1,3.4,2,.2,'#fffe')
+    }
+    for(let j=0;j<10;j++){
+      const x=rnd()*5.8-2.9,y=rnd()*1.6-1.6
+      dot(x+.22,y+.23,.46,'#0e2b2388')
+      dot(x,y,.39,colors[Math.floor(rnd()*colors.length)])
+      dot(x-.04,y-.1,.2,'#eed5b0')
+    }
+    g.restore()
+  }
+  function armco(lo,hi,side){
+    const rail=i=>side*barrier(i,side)
+    trace(lo,hi,rail,1.22,'#29393d')
+    trace(lo,hi,rail,.79,'#8a9999')
+    trace(lo,hi,i=>rail(i)-side*.29,.25,'#e9ebe4')
+    repeats(lo,hi,i=>{
+      local(i,rail(i));g.scale(1,side)
+      box(-.19,.3,.38,.64,'#263239')
+      if(i%24===0){
+        box(-.32,.75,.64,1.27,'#f6f5e8')
+        box(-.32,1.1,.64,.48,side>0?'#dd462a':'#1d2832')
+      }
+      g.restore()
+    })
+  }
+  function nordSigns(lo,hi){
+    if(lo<=17&&hi>=17){
+      local(17)
+      lettering('NORDSCHLEIFE',0,0,1.48,'#fffdf1bd')
+      for(const [j,ink] of ['#191d23','#db3d30','#eab936'].entries())box(-1.32,-6+4*j,.38,4,ink)
+      g.restore()
+    }
+    for(let km=1;km*1000<L;km++){
+      const i=km*1000
+      if(wrap(i-lo)>hi-lo)continue
+      // Stay near the rail and clear of the runoff to keep these in
+      // portrait view as drivers turn in.
+      const side=depth(i,1)>0||(!depth(i,-1)&&at(i-35).k>0)?-1:1
+      local(i,side*(barrier(i,side)+1.98))
+      box(-2.65,-1.32,5,3.1,'#11292266')
+      box(-2.5,-1.55,5,3.1,'#f2f1db')
+      box(-2.35,-1.4,4.7,2.8,'#253438')
+      lettering(String(km),.59,0,1.89,'#ffffed')
+      lettering('km',-1.28,0,1.16,'#ffffed')
+      for(const [j,ink] of ['#090f11','#de392e','#f8c638'].entries())box(1.9,-1.5+j,.52,1,ink)
+      g.restore()
+    }
+    // Faded messages painted on the road, grouped at popular viewpoints.
+    const fans={Hatzenbach:'RING', 'Adenauer Forst':'EIFEL',Breidscheid:'MIA + BEN',
+      'Hohe Acht':'24 H',Brünnchen:'GRÜNE HÖLLE',Pflanzgarten:'GAS!', 'Döttinger Höhe':'VOLLGAS!'}
+    repeats(lo,hi,i=>{
+      const name=at(i).section
+      if(!fans[name]||name===at(i-6).section)return
+      local(i);g.rotate(-.17)
+      lettering(fans[name],0,0,fans[name].length>9?1.53:1.92,'#fffdeb9e')
+      box(-1.23,-3.83,.22,7.53,'#e2ddbc8c')
+      g.restore()
+      local(i+14,3.4);g.rotate(.21)
+      if(name==='Breidscheid'||name==='Brünnchen'){
+        g.beginPath();g.moveTo(-1.6,0)
+        g.bezierCurveTo(1.1,-4.6,2.9,-.84,1.23,0)
+        g.bezierCurveTo(2.9,.84,1.1,4.6,-1.6,0)
+        g.lineWidth=.37;g.strokeStyle='#ff6961ad';g.stroke()
+      }else if(name==='Hohe Acht'||name==='Döttinger Höhe'){
+        for(let x=0;x<3;x++)for(let y=0;y<6;y++)
+          box(.85*x,-2.55+.85*y,.86,.86,(x+y)%2?'#161b2291':'#fffdedaa')
+      }
+      g.restore()
+    })
+  }
+  // The light, jointed concrete sits on the inside of both Karussells.
+  // Follow the simulated crossfall, including its tapered entry and exit.
+  function concrete(lo,hi){
+    const edge=i=>-7.5+10.6*clamp((at(i).bank||0)/.3,0,1)
+    for(let i=lo;i<hi;i++){
+      if(!at(i).bank)continue
+      const a=i-1
+      while(i<hi&&at(i).bank)i++
+      g.beginPath()
+      for(let j=a;j<=i;j++){const p=point(j,-7.5);g.lineTo(p.x,p.y)}
+      for(let j=i;j>=a;j--){const p=point(j,edge(j));g.lineTo(p.x,p.y)}
+      g.closePath();g.fillStyle='#b9b5a7';g.fill()
+      trace(a,i,edge,.25,'#74736e',1)
+      for(let j=a;j<i;j++){
+        if(wrap(j)%5)continue
+        local(j);box(-.09,-7.5,.18,edge(j)+7.5,'#676661')
+        box(.09,-7.5,.14,edge(j)+7.5,'#dbd8ca');g.restore()
+      }
+    }
+  }
   function roadCourse(lo,hi){
+    const nord=course==='nord'
     repeats(lo,hi,i=>{
       const s=wrap(i+L/2)-L/2
       for(const side of [-1,1]){
@@ -170,9 +314,12 @@ const Terrain=(()=>{
         const stands=side<0&&abs(s)<144
         const garages=side>0&&s>=Pit.open-6&&s<=Pit.exit+6
         if(stands)crowd(i)
-        const trees=stands?37:garages?Pit.outer(s)+20:21+depth(i,side)
+        const spectators=nord&&side>0&&['Adenauer Forst','Brünnchen','Pflanzgarten'].includes(at(i).section)
+        if(spectators)camp(i,side)
+        const trees=stands?37:garages?Pit.outer(s)+20:(spectators?30:21)+depth(i,side)
         local(i,side*trees)
-        for(let j=0;j<9;j++){
+        if(nord)forest(side)
+        else for(let j=0;j<9;j++){
           const x=rnd()*8-4,y=side*(j*5+rnd()*3)
           if(dry&&rnd()<.6)dot(x,y,.5+rnd()*2.7,'#98844951')
           else tree(x,y,3+rnd()*2.4)
@@ -180,9 +327,10 @@ const Terrain=(()=>{
         g.restore()
       }
     })
+    const verge=dry?'#99815d':nord?'#4d7b46':'#397358'
     for(const side of [-1,1]){
-      trace(lo,hi,i=>side*(10.5+depth(i,side)*.5),5,dry?'#99815d':'#397358')
-      trace(lo,hi,i=>side*(barrier(i,side)-1.45),3,dry?'#99815d':'#397358')
+      trace(lo,hi,i=>side*(10.5+depth(i,side)*.5),5,verge)
+      trace(lo,hi,i=>side*(barrier(i,side)-1.45),3,verge)
       // A bed tapers to the same barrier the simulation uses.
       for(const [a,b,bank] of gravelBeds){
         if(bank!==side||(wrap(a-lo)>hi-lo&&wrap(lo-a)>b-a))continue
@@ -197,16 +345,18 @@ const Terrain=(()=>{
           g.restore()
         }
       }
+      if(nord){armco(lo,hi,side);continue}
       trace(lo,hi,i=>side*barrier(i,side),1.15,'#1c2932')
       trace(lo,hi,i=>side*(barrier(i,side)-.33),.42,'#ecedda')
       repeats(lo,hi,(i,len)=>trace(i,i+len,j=>side*barrier(j,side),.74,
         dry?(i%24<12?'#2967a4':'#fff9e5'):(i%24<12?'#fa4840':'#f6c437'),1))
     }
-    trace(lo,hi,0,19.2,'#e1e0cb')
+    trace(lo,hi,0,19.2,nord?'#f6f4ec':'#e1e0cb')
     repeats(lo,hi,(i,len)=>{
       for(const j of [-1,1])trace(i,i+min(3,len),8.8*j,1.56,dry?'#3371a3':'#cf3e35',1)
     })
     trace(lo,hi,0,16.35,'#faf7ed');trace(lo,hi,0,15.85,'#40464c')
+    if(nord){concrete(lo,hi);nordSigns(lo,hi)}
     for(let t of [-4.5,-2,2,4.5])trace(lo,hi,t,1.4,'#161b221f')
   }
 
@@ -320,7 +470,7 @@ const Terrain=(()=>{
     ppm=density;span=size/ppm
     const lo=n-276,hi=n+276
     center=point(n)
-    g.setTransform(1,0,0,1,0,0);box(0,0,size,size,dry?'#b5a36f':course==='indy'?'#4b793d':'#426f40')
+    g.setTransform(1,0,0,1,0,0);box(0,0,size,size,dry?'#b5a36f':course==='indy'?'#4b793d':course==='nord'?'#31583b':'#426f40')
     g.setTransform(ppm,0,0,ppm,size/2-center.x*ppm,size/2-center.y*ppm)
     g.lineJoin='round'
     if(course==='indy')oval(lo,hi)

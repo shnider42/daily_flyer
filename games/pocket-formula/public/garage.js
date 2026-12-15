@@ -1,7 +1,7 @@
 'use strict'
 const Garage=(()=>{
   let track,laps,gridSize,tire,driver,change,openSheet='',lastPit=null
-  const label=name=>name==='indy'?'Indianapolis Oval':name==='laguna'?'Laguna Seca':'Spa-Francorchamps'
+  const label=name=>name==='nord'?'Nürburgring':name==='indy'?'Indianapolis Oval':name==='laguna'?'Laguna Seca':'Spa-Francorchamps'
   function options(){return {laps,track,level,gridSize,compounds:[tire],drivers:[driver]}}
   function modal(id=''){
     openSheet=id
@@ -18,7 +18,8 @@ const Garage=(()=>{
     $('editRace').hidden=!grid
     $('trackName').textContent=label(circuit)
     $('venue').classList.toggle('laguna',circuit==='laguna'||circuit==='indy')
-    $('eventName').textContent=circuit==='indy'?'DFE  /  Indianapolis':circuit==='laguna'?'DFE  /  California':'DFE  /  Belgian GP'
+    $('venue').classList.toggle('nord',circuit==='nord')
+    $('eventName').textContent=circuit==='nord'?'DFE  /  Nordschleife':circuit==='indy'?'DFE  /  Indianapolis':circuit==='laguna'?'DFE  /  California':'DFE  /  Belgian GP'
     if(grid){
       const entry=Roster.entries[driver]||Roster.home
       $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+gridSize+' CARS / '+tire.toUpperCase()+' / #'+entry.number+' '+entry.team.toUpperCase()
@@ -32,7 +33,7 @@ const Garage=(()=>{
     $('driver').value=driver===null?'':String(driver)
     $('driver').style.borderLeft='5px solid '+(Roster.entries[driver]||Roster.home).color
     $('tireNote').textContent=Strategy.compounds[tire].description+' depending on driving style.'
-    $('raceNote').textContent=(laps*L/1000).toFixed(3)+' km  ·  '+(laps===1?'Sprint, no pit stops':'Pit calls available before the last lap')
+    $('raceNote').textContent=(track==='nord'?'Nordschleife · ':'')+(laps*L/1000).toFixed(3)+' km  ·  '+(laps===1?'Sprint, no pit stops':'Pit calls available before the last lap')
   }
   function update(){
     store('track',track);store('laps',String(laps));store('compound',tire);store('grid',String(gridSize))
@@ -70,7 +71,7 @@ const Garage=(()=>{
   }
   function init(){
     track=pref('track','spa')
-    if(!['spa','laguna','indy'].includes(track))track='spa'
+    if(!['spa','laguna','indy','nord'].includes(track))track='spa'
     laps=Number(pref('laps','1'));if(![1,3,5,10].includes(laps))laps=1
     tire=pref('compound','medium');if(!Object.hasOwn(Strategy.compounds,tire))tire='medium'
     gridSize=Roster.size(Number(pref('grid','22')))

@@ -387,3 +387,23 @@ test('on-foot input is released on return to the cockpit',()=>{
   game.frame(150)
   assert.ok(!last.walkX&&!last.walkY)
 })
+
+test('H and the touch button both switch between retrieving and throwing a helmet',()=>{
+  for(const keyboard of [true,false]){
+    const {env,game,$}=mobile()
+    const actions=[]
+    Object.assign(env.me,{walk:{hit:false,thrown:true},actionSeq:4})
+    env.simulate=(dt,turn,gas,net,cmd)=>{
+      if(!cmd.action)return
+      actions.push([cmd.action,cmd.actionSeq])
+      env.me.actionSeq=cmd.actionSeq
+      env.me.walk.thrown=cmd.action==='throw'
+    }
+    for(const time of [50,100]){
+      if(keyboard)env.onkeydown({code:'KeyH',preventDefault(){}})
+      else $('throwHelmet').onclick()
+      game.frame(time)
+    }
+    assert.deepEqual(actions,[['pickup',5],['throw',6]])
+  }
+})
