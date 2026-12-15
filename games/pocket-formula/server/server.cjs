@@ -38,11 +38,11 @@ function neutral(disconnected=false) {
 }
 
 function control(message) {
-  const { turn, throttle, seq, box=null, repair=false } = message
-  if (![turn,throttle].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
+  const { turn, throttle, seq, box=null, repair=false, engineOff=false } = message
+  if (typeof engineOff!=='boolean' || ![turn,throttle].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
       (seq!==undefined && (!Number.isSafeInteger(seq) || seq<0)) ||
       (box!==null && !COMPOUNDS.includes(box)) || typeof repair!=='boolean') return null
-  return { turn, throttle, box, repair, disconnected:false }
+  return { turn, throttle, box, repair, engineOff, disconnected:false }
 }
 
 // WebSockets are ordered and reliable. Send one full grid, then the nine

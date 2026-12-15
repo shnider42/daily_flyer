@@ -141,7 +141,7 @@ test('same state, ordered inputs, neutral after timeout, guest retirement and fi
   assert.deepEqual(state,await guest.read('state'))
   assert.deepEqual(state.ack,[3,1])
   assert.equal(state.frame,4)
-  assert.deepEqual(engine.inputs[0],{turn:.2,throttle:1,box:'soft',repair:true,disconnected:false})
+  assert.deepEqual(engine.inputs[0],{turn:.2,throttle:1,box:'soft',repair:true,engineOff:false,disconnected:false})
   assert.equal(engine.inputs[1].throttle,-1)
   advance(460)
   await host.read('state')
@@ -327,6 +327,38 @@ test('two game clients join a 22-car race, share compact state and drive differe
   assert.notEqual(guest.app.me.s,host.app.me.s)
   assert.ok(guest.app.me.d.crush.some(depth=>depth>0))
   assert.deepEqual(host.app.cars[20].d.crush,guest.app.me.d.crush)
+  host.app.Online.stop()
+  guest.app.Online.stop()
+})
+
+test('a guest can cut and restart on a live grid independently of the host',{timeout:8000},async t=>{
+  const {connect,advance}=await setup(t,true)
+  const settings={laps:1,track:'spa',gridSize:6,level:'medium',drivers:[21],compounds:['soft']}
+  const host=gameClient(await connect(),settings),guest=gameClient(await connect(),settings)
+  host.open()
+  await host.receive('room')
+  guest.open(host.$('invite').textContent)
+  await Promise.all([host.receive('room'),guest.receive('room')])
+  host.$('launch').onclick()
+  await Promise.all([host.receive('state'),guest.receive('state')])
+  guest.app.me.engineOff=true
+  guest.controls.throttle=host.controls.throttle=1
+  const start=guest.app.me.s
+  async function tick(){
+    await Promise.all([host.input(),guest.input()])
+    advance(250)
+    await Promise.all([host.receive('state'),guest.receive('state')])
+  }
+  for(let i=0;i<30;i++)await tick()
+  assert.equal(host.app.cars[4].engineOff,true)
+  assert.equal(guest.app.me.s,start)
+  assert.ok(host.app.me.v>0)
+  guest.app.me.engineOff=false
+  guest.app.Online.advance(0) // an older snapshot must not switch it off again
+  assert.equal(guest.app.me.engineOff,false)
+  await tick()
+  assert.equal(host.app.cars[4].engineOff,false)
+  assert.ok(guest.app.me.v>0)
   host.app.Online.stop()
   guest.app.Online.stop()
 })

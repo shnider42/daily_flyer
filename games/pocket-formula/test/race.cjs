@@ -243,3 +243,31 @@ test('a wreck stays in view without player input while traffic carries on',()=>{
   assert.ok(other.s>before+100)
   assert.ok(c.retired>9.99)
 })
+
+test('ignition cuts thrust without losing steering, braking or the ability to restart',()=>{
+  const c=setup()
+  const initial=c.s
+  c.engineOff=true
+  for(let i=0;i<90;i++)sim.simulate(dt,0,1)
+  assert.equal(c.s,initial)
+  assert.equal(c.v,0)
+  assert.equal(c.pedal,0)
+  assert.equal(c.d.out,'')
+  c.engineOff=false
+  for(let i=0;i<90;i++)sim.simulate(dt,0,1)
+  assert.ok(c.v>9)
+  const speed=c.v,start=c.s
+  c.engineOff=true
+  for(let i=0;i<20;i++)sim.simulate(dt,.6,1)
+  assert.ok(c.v<speed&&c.v>speed*.8&&c.s>start)
+  assert.ok(c.steer>0&&c.yaw>0)
+  for(let i=0;i<60;i++)sim.simulate(dt,0,-1)
+  assert.equal(c.v,0)
+  assert.equal(c.pedal,-1)
+  c.engineOff=false
+  c.d.out='Engine failure'
+  sim.simulate(dt,0,1)
+  assert.equal(c.v,0)
+  assert.equal(c.d.out,'Engine failure')
+  assert.equal(setup().engineOff,false)
+})

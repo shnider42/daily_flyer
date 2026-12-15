@@ -9,7 +9,7 @@ function reset(level,random=Math.random,options={}){
   cars=colors.map((color,id)=>{
     const slot=id===colors.length-1?0:options.online&&id===colors.length-2?1:-1
     const rank=id/(colors.length-1),side=id%2?1:-1
-    const c={...startGrid[id],slot,human:slot>=0,order:null,pit:null,stops:0,
+    const c={...startGrid[id],slot,human:slot>=0,engineOff:false,order:null,pit:null,stops:0,
       completed:0,lapStart:0,lastLap:0,bestLap:0,finishTime:0,place:0,impact:0,
       color,id,s:-7-id*8,t:side*3,v:0,u:0,wallLock:0,
       lane:side,pace:.92-.105*rank,accel:.943-.107*rank,
@@ -205,7 +205,7 @@ function drive(c,dt,turn,throttle){
     return
   }
   if(ai&&!c.pit&&!c.order&&canBox(c)&&wrap(c.s)>L+Pit.entry-20&&c.s>0)c.order=Strategy.plan(c,raceLaps)
-  if((c.pit||c.order)&&Pit.step(c,dt,cars,raceLaps)){
+  if((c.pit||c.order&&!c.engineOff)&&Pit.step(c,dt,cars,raceLaps)){
     c.tireSlip=0;c.pedal=0
     return
   }
@@ -215,6 +215,9 @@ function drive(c,dt,turn,throttle){
     turn=controls.turn
     throttle=controls.throttle
   }
+  // The ignition disconnects the engine, leaving brakes, steering, gravity
+  // and collisions active. It never changes a mechanical fault or retirement.
+  if(c.engineOff)throttle=min(0,throttle)
   c.pedal=throttle
   const rubber=Strategy.step(c,dt,throttle)
   const health=Damage.step(c,dt,throttle)
@@ -359,6 +362,10 @@ function score(c){
   }
 }
 function simulate(dt,turn,throttle,inputs=null){
+  // The ignition works even while the grid is waiting for lights out.
+  if(inputs)for(const c of cars)if(c.human&&!c.d.out){
+    c.engineOff=!c.pit&&inputs[c.slot]?.engineOff===true
+  }
   count-=dt
   if(count>0)return
   if(!me.d.out||inputs)clock+=dt
@@ -401,7 +408,7 @@ function onlineRace(options){
     snapshot(){
       const grid=cars.map(c=>{
         const {id,s,t,v,u,yaw,steer,compound,gravel,completed,lastLap,bestLap,stops,finished,retired,finishTime,order,d,pit}=c
-        return {id,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
+        return {id,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
           finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
           pit:pit?{phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,

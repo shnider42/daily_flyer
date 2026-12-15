@@ -377,3 +377,49 @@ test('mono fallback still mixes closing and receding opponents with Doppler shif
   assert.ok(closing>rival.frequency.value*1.1)
   assert.ok(gas>rival.level.value&&rival.level.value>0)
 })
+
+test('engine switch winds down the V10 and cancels exhaust pops while keeping brakes, tires and pass-bys',()=>{
+  const {a,filters,pans,waves,oscillators,master}=audioGraph()
+  const c={id:5,d:damage,v:56,s:10,t:0,yaw:0}
+  const parked={...c,id:0,s:16,v:0},passing={...c,id:1,s:2,t:-4}
+  const grid=[parked,passing,c]
+  const tick=throttle=>a.update(c,1/60,throttle,0,true,grid)
+  const motor=filters.find(f=>f.Q.value===-2).level
+  const bass=oscillators.find(o=>o.wave===waves[1]).level
+  const voice=frequency=>filters.find(f=>f.frequency.value===frequency).level
+  const pops=voice(620)
+  pops.events=[]
+  for(let i=0;i<45;i++)tick(1)
+  assert.ok(motor.value>0&&bass.value>0&&voice(1490).value>0)
+  tick(0)
+  assert.ok(pops.events.some(e=>e.v>0&&e.t>.08))
+  c.engineOff=true
+  c.tireSlip=.45
+  for(let i=0;i<45;i++)tick(1)
+  assert.ok(c.rpm<1)
+  assert.ok([motor,bass,voice(1490),voice(2500),pops].every(p=>p.value===0))
+  assert.ok(!pops.events.some(e=>e.v>0))
+  assert.ok(master.value>0&&filters.find(f=>f.Q.value===18).level.value>0)
+  assert.equal(pans[0].level.value,0)
+  assert.ok(pans[1].level.value>0)
+  tick(-1)
+  assert.ok(voice(2500).value>0)
+  c.engineOff=false
+  for(let i=0;i<45;i++)tick(1)
+  assert.ok(motor.value>0&&c.rpm>13000)
+  c.d={...damage,out:'Powertrain failure'}
+  c.v=0
+  tick(0)
+  assert.equal(motor.value,0)
+  assert.ok(pans[0].level.value>0)
+  c.engineOff=true
+  tick(0)
+  assert.equal(pans[0].level.value,0)
+  assert.ok(pans[1].level.value>0)
+  passing.engineOff=true
+  tick(0)
+  assert.ok(pans.every(p=>p.level.value===0))
+  c.engineOff=false
+  tick(1)
+  assert.equal(motor.value,0)
+})

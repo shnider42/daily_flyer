@@ -23,7 +23,8 @@ function settings(){
   $('hint').textContent=levels[level]
   $('angle').querySelector('strong').textContent=angled?'Angled':'Flat'
   $('quality').querySelector('strong').textContent=quality
-  $('sound').textContent=sfx?'SFX ON':'SFX OFF'
+  $('soundState').textContent=sfx?'ON':'OFF'
+  $('sound').setAttribute('aria-pressed',String(sfx))
   $('smoothing').value=String(smoothing)
   $('smoothingValue').textContent=smoothing+'%'
   dirty=true
@@ -40,6 +41,27 @@ for(const b of document.querySelectorAll('[data-level]'))b.onclick=()=>{
 $('angle').onclick=()=>{angled=!angled;store('camera',angled?'angled':'flat');settings()}
 $('quality').onclick=()=>{quality=qualities[(qualities.indexOf(quality)+1)%3];store('quality',quality);sizeScreen();settings()}
 $('sound').onclick=()=>{sfx=!sfx;if(sfx)RaceAudio.unlock();else RaceAudio.silence();store('sound',sfx?'on':'off');settings()}
+let engineDisplay=''
+function syncEngine(){
+  const retired=!!me.d?.out,auto=!!me.pit&&!retired
+  const label=retired?'IDLE':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
+  if(engineDisplay===label+value)return
+  engineDisplay=label+value
+  const button=$('engine')
+  button.disabled=auto
+  button.setAttribute('aria-pressed',String(!me.engineOff))
+  button.setAttribute('aria-label',retired?'Nearby idling engines':'Engine ignition')
+  button.title=retired?'Toggle nearby idling engines (E)':auto?'Pit crew controls ignition':
+    me.engineOff?'Restart engine (E)':'Switch off engine and coast (E)'
+  $('engineLabel').textContent=label
+  $('engineState').textContent=value
+}
+function toggleEngine(){
+  if(state!=='run'||Garage.sheet||me.pit&&!me.d?.out)return
+  me.engineOff=!me.engineOff
+  syncEngine()
+}
+$('engine').onclick=toggleEngine
 const stick=$('left'),demo=$('testStick'),pedals=[$('accelerate'),$('brake')]
 let sensitivity=Number(pref('steerSensitivity','100')),adaptive=pref('steerMode','adaptive')!=='fixed'
 if(!Number.isFinite(sensitivity)||sensitivity<65||sensitivity>150)sensitivity=100
@@ -179,6 +201,7 @@ window.addEventListener('orientationchange',clearInput)
 function beginRace(){
   clearInput();state='run';menu.hidden=true;$('hud').hidden=false
   $('hud').classList.toggle('retired',!!me.d?.out)
+  syncEngine()
   samples=frameSum=carry=0;last=performance.now()
   if(sfx)RaceAudio.unlock()
 }
@@ -223,6 +246,7 @@ onkeydown=e=>{
     return
   }
   if(e.code==='KeyB'&&state==='run'){Garage.selectPit();return}
+  if(e.code==='KeyE'&&state==='run'){toggleEngine();return}
   if(['KeyP','Escape'].includes(e.code)){if(state==='run')pause();else if(state==='paused')play();return}
   if((e.code==='Space'||e.code==='Enter')&&state!=='run'&&!['BUTTON','INPUT','SELECT'].includes(e.target.tagName)){e.preventDefault();play();return}
   keys[e.code]=1
@@ -251,9 +275,10 @@ function frame(now){
       }
     }
     if(state==='run'){
-      RaceAudio.update(me,dt,throttle,impactPulse,sfx,cars)
+      syncEngine()
+      RaceAudio.update(me,dt,throttle,impactPulse,sfx,Online.ended?undefined:cars)
       impactPulse=0
-      drawHud()
+      drawHud(throttle)
     }
   }
   if(state==='run'&&(!Garage.sheet||Online.active)||dirty){drawWorld(clock+retireTime);dirty=false}

@@ -1,5 +1,5 @@
 'use strict'
-// Only the two steering/pedal inputs and pit orders are client controlled.
+// Only steering, pedals, ignition and pit orders are client controlled.
 // Authoritative race snapshots supply damage, timing, scoring and contact.
 const Online=(()=>{
   const endpoint='wss://dfe-pocket-formula-race.onrender.com/'
@@ -101,7 +101,7 @@ const Online=(()=>{
     const command=state==='run'&&!Garage.sheet&&!me.d.out?controls():{turn:0,throttle:0}
     localInput=command
     sent.set(++sequence,performance.now());sent.delete(sequence-64)
-    socket.send(JSON.stringify({type:'input',...command,seq:sequence,box:order?.box||null,repair:!!order?.repair}))
+    socket.send(JSON.stringify({type:'input',...command,engineOff:!!me.engineOff,seq:sequence,box:order?.box||null,repair:!!order?.repair}))
   }
   // Each compact row corresponds to the same grid slot as its last full
   // snapshot. Keep both frames immutable for the render loop's interpolation.
@@ -152,8 +152,11 @@ const Online=(()=>{
         }
         if(next.impact>.12&&next.impact>c.impact+.05)scatter(c,'spark',1)
       }
-      const d=c.d
+      // Keep our switch responsive while older snapshots are in flight.
+      // The server owns pit handoff and all other drivers' ignitions.
+      const d=c.d,engineOff=c.engineOff
       Object.assign(c,next)
+      if(c===me&&!next.pit)c.engineOff=engineOff
       c.d=Object.assign(d,next.d)
       if(!contact&&!c.finished&&!c.d.out&&old&&count<=0&&c.impact<.04&&old.impact<.04){
         const span=max(.001,latest.clock-previous.clock)
@@ -200,5 +203,5 @@ const Online=(()=>{
     const invite=location.hash.match(/^#room=([A-Z0-9]{6})$/i)
     if(invite){$('code').value=invite[1];lobby('Your room code is filled in. Tap Join to take the second seat.')}
   }
-  return {init,leave,stop,hud,advance,get active(){return started},get order(){return order},set order(v){order=v}}
+  return {init,leave,stop,hud,advance,get active(){return started},get ended(){return final},get order(){return order},set order(v){order=v}}
 })()

@@ -23,14 +23,14 @@ const RaceAudio=(()=>{
     if(c.pit.phase==='exit')return .54
     return c.v<20?.38:.22
   }
-  function revs(m,speed,dt,throttle,d,pit,fresh=false){
+  function revs(m,speed,dt,throttle,d,pit,fresh=false,engineOff=false){
     dt=min(.25,max(0,dt))
     m.t+=dt
-    const running=!d.out&&!d.cut
+    const running=!engineOff&&!d.out&&!d.cut
     const load=running?clip(throttle):0
     const lift=running&&m.load>.5&&load<.1
     m.pop=0
-    m.lift=max(0,m.lift-dt*3.8)
+    m.lift=running?max(0,m.lift-dt*3.8):0
     if(lift){m.lift=clip(speed/45);m.pop=m.lift}
     m.load=load
     m.shift-=Math.sign(m.shift)*min(dt,Math.abs(m.shift))
@@ -53,7 +53,7 @@ const RaceAudio=(()=>{
     const blip=clip(-m.shift/.145)
     const target=min(redline,max(idle,coupled,free*clutch+10300*(1-clutch))+1300*blip)
     const time=m.shift?.027:clutch>.2?.095:.045
-    m.rpm+=((d.out?0:target)-m.rpm)*(fresh?1:1-exp(-dt/time))
+    m.rpm+=((d.out||engineOff?0:target)-m.rpm)*(fresh?1:1-exp(-dt/time))
     // A fast soft cut in top gear, a slower one under the pit limiter.
     const limiter=pit?.phase==='lane'?clip((speed-20)/2)*(.5+.5*sin(52*m.t)):
       load*clip((coupled-upshift-50)/250)*(.5+.5*sin(79*m.t))
@@ -174,7 +174,10 @@ const RaceAudio=(()=>{
       if(!b.gravel&&!b.pit&&b.tireSlip&&d2<36*36){
         slip=max(slip,.42*clip(b.tireSlip)*(1-Math.sqrt(d2)/36))
       }
-      if(b.d.out||b.d.cut||n===nearest.length&&d2>=nearest[furthest].d2)continue
+      // A pile-up can leave a stationary rival droning beside the listener.
+      // Keep those idles out of the five pass-by voices when switched off.
+      if(b.d.out||b.d.cut||b.engineOff||c.engineOff&&b.v<=.5)continue
+      if(n===nearest.length&&d2>=nearest[furthest].d2)continue
       const pick=nearest[n<nearest.length?n++:furthest]
       pick.car=b;pick.key=b.id??b;pick.forward=forward;pick.side=side;pick.d2=d2
       if(n===nearest.length){
@@ -195,6 +198,7 @@ const RaceAudio=(()=>{
       p.throttle=throttle
       p.gain=(b.pit?.phase==='service'?.018:.039+.016*clip(throttle))*
         (1-p.distance/65)/(1+p.distance*.066)
+      if(c.engineOff)p.gain*=clip((b.v-.5)/3)
       total+=p.gain
     }
     // Bound the sum even with a whole pack alongside the player.
@@ -257,7 +261,7 @@ const RaceAudio=(()=>{
     owner=c
     const d=c.d
     throttle=pitInput(c,throttle)
-    const power=revs(m,c.v,dt,throttle,d,c.pit)
+    const power=revs(m,c.v,dt,throttle,d,c.pit,false,c.engineOff)
     c.gear=m.gear
     c.rpm=m.rpm
     if(!sfx){silence();return}
@@ -284,7 +288,7 @@ const RaceAudio=(()=>{
     // A short exhaust bark on ignition cut or rev matching, with a second
     // softer pulse when the pedal snaps shut. Schedule on the audio clock
     // to keep the transients short even on a slow frame.
-    if(m.pop||d.out||d.cut){
+    if(m.pop||d.out||d.cut||c.engineOff){
       const pop=m.pop*(.085+.15*rev)*(1-.5*d.engine)
       s.crackle.cancelScheduledValues(t)
       set(s.crackle,pop,.002)

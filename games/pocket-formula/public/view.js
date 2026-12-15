@@ -255,14 +255,14 @@ function showLights(){
   gantry.setAttribute('aria-label',count<=0?'Lights out':lit+' of 5 starting lights')
   for(let i=0;i<5;i++)gantry.children[i].classList.toggle('lit',i<lit)
 }
-function drawHud(){
+function drawHud(throttle=0){
   $('map').hidden=count>-.45
   $('profile').hidden=count>-.45||!!me.d.out
   if(count<=-.45){drawMap();if(!me.d.out)drawProfile()}
   textAt('fieldSize',me.d.out?'':'/'+cars.length)
   textAt('place','P'+position());textAt('timer',time())
   textAt('speedNum',String(Math.round(me.v*3.6)))
-  textAt('gear',me.d.out?'–':String(me.gear||1))
+  textAt('gear',me.d.out?'–':me.engineOff?'N':String(me.gear||1))
   const revs=me.rpm?clamp(me.rpm/RaceAudio.redline,0,1):0
   $('rpm').style.transform='scaleX('+revs+')'
   $('rpm').style.background=revs>.95?'#ff7351':'var(--lime)'
@@ -274,7 +274,7 @@ function drawHud(){
   }
   const p=at(me.s)
   const pit=Garage.hud()
-  const warn=pit|| (me.d.out?'Retired':cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':abs(me.t)>8.6?'Off track':
+  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?'Engine off · Tap V10':cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':abs(me.t)>8.6?'Off track':
     me.v>p.safe-2&&p.safe<85?'Brake':'')
   showLights()
   textAt('warning',count>0?'':warn)

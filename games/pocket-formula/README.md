@@ -4,6 +4,8 @@ An arcade race for one or two human drivers. The default field has 22 cars. Smal
 
 Use the left pad to steer. Adaptive mode centers under a thumb that lands near the middle. Slide sideways to turn, or tap the left or right arrow for a sharp turn. Release for straight wheels. On touchscreens, open **Steering** on the grid or in the pause menu to try the pad, tune sensitivity, or choose a fixed center. Slide your right thumb between Brake on the left and Accelerate on the right. Release both to coast. Brake takes priority if both are held. Arrow keys or WASD work on desktop. Five pairs of red lights illuminate one second apart, then go out together after a variable hold. You can rev on the grid. The car moves and the clock starts at lights out.
 
+Tap **V10** or press **E** to switch the engine off and coast. Steering and braking still work. Tap again to restart. The crew controls ignition during automated pit stops. Each new race starts with the engine on. Switching off also quiets nearby idling cars while keeping pass-bys audible. After retirement the engine shuts down automatically and the button becomes **IDLE** for nearby engine noise. **SFX** controls all audio.
+
 Pause with P, Escape or the pause button for a close-up of the car, current damage, camera and quality controls. Camera smoothing defaults to 35%. Increase it for a more gradual turn or choose 0% for instant tracking. Restart to clear the car. Setup returns to the grid to change damage level. Preferences are local to the browser.
 
 ## Race setup and strategy
