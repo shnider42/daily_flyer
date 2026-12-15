@@ -1,11 +1,22 @@
 # Catch Up: returning-player guide
 
 Public route: `/#catch-up`. The homepage introduction and top navigation link here.
-Thirty-six curated topics describe released mechanics from the content ledger. The guide
-is partial coverage of October 7–December 11, 2026, reviewed December 11. It is not a complete
+Thirty-eight curated topics describe released mechanics from the content ledger. The guide
+is partial coverage of October 7–December 15, 2026, reviewed December 15. It is not a complete
 tutorial, tactical ranking, or independent gameplay test.
 
-The December 11 review incorporates Hotfix 2.0.1 into eight existing briefings and adds a rendering/collision briefing. The new roadmap and Hotfix 2.0.2 targets remain separate from current rules. The publisher website source uses its own article ID and full-text hash; it is not assigned a fictitious Steam announcement ID.
+The December 15 review covers Hotfix 2.0.2. Quick Deploy temporarily includes
+Community Servers, which can still enforce their own entry requirements. The
+PS5 fix covers audio breaking up before the game freezes or closes. Other
+memory-related crashes remain separate. Two new briefings cover Hard Capture
+Points on the original six maps and the timing of helicopter explosion effects.
+The latter also records the December 7 visibility fix. The publisher article and
+Steam post have distinct hashes and support one release comparison per topic.
+
+The December 11 review incorporated Hotfix 2.0.1 into eight existing briefings
+and added a rendering/collision briefing. At that point the roadmap and Hotfix
+2.0.2 were still plans. The publisher website source uses its own article ID
+and full-text hash.
 
 The December 8 review advances the released baseline to Update 2.0. It follows the
 November 27 content preview and December 3 date announcement through to the actual
@@ -58,6 +69,10 @@ vehicle impacts, Commander indicators and Tunnel-collapse timing. The latter two
 retain the earlier Patch 1.6 documentation where Patch 1.7 repeats a rule. Existing
 live baseline hashes remain unchanged; newly included baselines were checked
 against the released notes before adding their locks.
+
+The **Last patch** filter shows every topic with a change on the latest
+reviewed release date. Sharing it saves that date in the link, so an older link
+continues to cover the selected release when a later update arrives.
 
 An optional `since=YYYY-MM-DD` includes release events on that calendar date and
 later. Role filtering includes shared topics. Current rules always describe the

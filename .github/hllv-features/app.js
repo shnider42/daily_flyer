@@ -80,7 +80,17 @@
   }
   function renderLanding() {
     const box = document.getElementById('featureHighlights');if (!box || !ledger) return;
-    const chosen = [...ledger.features].sort((a,b)=>updated(b).localeCompare(updated(a))||a.id.localeCompare(b.id)).slice(0,3);
+    // Give each category a slot before repeating it within the same release.
+    // Keep publication order across releases and all topics in the full list.
+    const newest = [...ledger.features].sort((a,b)=>updated(b).localeCompare(updated(a))||a.id.localeCompare(b.id));
+    const seen = new Set(), repeated = new Set();
+    for (const f of newest) {
+      const key = f.latest_source_id + '/' + f.category;
+      if (seen.has(key)) repeated.add(f.id);
+      seen.add(key);
+    }
+    const chosen = newest.sort((a,b)=>updated(b).localeCompare(updated(a)) ||
+      Number(repeated.has(a.id))-Number(repeated.has(b.id))).slice(0,3);
     box.innerHTML = '<div class="ft-preview-head section-heading"><div><span class="section-kicker">From the content tracker</span><h2>What’s changing in Vietnam</h2></div><a href="#features">Explore all '+ledger.features.length+' →</a></div><p class="ft-meta">Reviewed '+esc(date(ledger.reviewed_at))+'. Features, content, and gameplay changes — with the status and source behind each.</p>'+chosen.map(row).join('');
   }
   function feedLinks(post) {

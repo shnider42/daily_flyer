@@ -20,7 +20,11 @@ announcement matches flag possible updates for review; they never change status.
 Existing Suggestion Box approval and account permissions remain separate. These
 feature records are curated through the repository, not a new moderator dashboard.
 
-The current tracker contains **158 issue dossiers, 83 content topics, 36 Catch Up briefings and 12 release summaries**, reviewed December 11. Hotfix 2.0.1 is the latest verified all-platform release. It is incorporated into the issue evidence, released feature baselines, returning-player guide and source-linked patch archive. Hotfix 2.0.2 remains planned, including PS5 memory/audio crash work, Community Server Quick Deploy support and missing Hard Caps. The December 10 roadmap is recorded separately from released functionality. Review records are `reviews/2026-12-11-hotfix-issue-review.json`, `reviews/2026-12-11-features-review.json` and `reviews/2026-12-11-patch-archive-review.json`.
+The December 15, 2026 review covers **160 issue dossiers, 85 content topics, 38 Catch Up briefings and 13 releases**. [Hotfix 2.0.2](https://hellletloose.com/blog/hllv-hotfix-2-0-2) introduced temporary Community Server matching in Quick Deploy, fixed one PS5 audio freeze or crash and missing Hard Capture Points on the six original maps, and adjusted helicopter explosion effects. The website and Steam changelogs have separate content hashes. Both document the same release. The new Last patch option in Catch Up links to the four affected topics at `/#catch-up?since=2026-12-15`.
+
+Twelve public Support replies add context to seven existing dossiers and two new reports. HLLV-159 covers empty server counts and missing favourites. HLLV-160 covers unusually dense white fog, with the game name corrected in a follow-up. HLLV-146 now records active investigation of Windows launch blocks. The reviewed record distinguishes these reports from released fixes. See `reviews/2026-12-15-resource-refresh.json` and the same day's issue, feature and Support reviews for scope, source identities and limitations.
+
+The December 11 snapshot contained 158 issue dossiers, 83 content topics, 36 Catch Up briefings and 12 releases. Hotfix 2.0.1 was the latest all-platform release at that review. The December 10 roadmap and the then-planned 2.0.2 work remain in the historical record.
 
 The December 8 snapshot contained 147 issue dossiers, 76 content topics, 35 Catch Up briefings and 11 release summaries. At that review, Update 2.0, released December 7, was the latest reviewed release. The review refreshes 31 existing dossiers, adds 23 scoped records, advances Khe Sanh/ANZAC and other explicitly released features, and incorporates recent Support follow-ups. Foliage aim assist and Garrison XP have explicit fixes; wider flicker, missing DLSS options, Frame Generation and the EOS search cap remain qualified. Exact provenance, changed records, review locks and remaining coverage limits are recorded in `reviews/2026-12-08-update-2-review.json`.
 
@@ -97,11 +101,11 @@ The original Suggestion Box pilot was closed by default and invitation-only. UI 
 ## Catch Up gameplay guide
 
 `/#catch-up` is linked from the homepage introduction and the top navigation. It
-offers thirty-six reviewed returning-player briefings with independent date, familiarity
+offers thirty-eight reviewed returning-player briefings with independent date, familiarity
 and optional role controls. Three reading levels present factual comparisons,
 current rules, official sources and related bug records. Every level preserves
 access to all reviewed facts; Catch Up does not provide tactical advice. It covers
-selected October 7–December 11, 2026 changes, reviewed December 11; it is not a complete
+selected October 7–December 15, 2026 changes, reviewed December 15; it is not a complete
 tutorial. Filtered briefings and expanded topics are shareable through the URL.
 
 Source, review locks and maintenance instructions are in `.github/hllv-catch-up/`.
@@ -121,4 +125,4 @@ The Sources & tracker coverage table shows separate dates and scope for editoria
 
 ## Publisher website timing
 
-Official articles can appear before their Steam copies. `.github/hllv-ux-20261012/official_website.py` reads the publisher’s structured article text, validates article identity and publication dates, and retains separate per-source check results. It does not treat an article title or a reachable link as proof that the full text was reviewed. Collection preserves previous good records on failure; reviewed bug/feature states still require a deliberate evidence update. The existing nightly schedule is unchanged. Each release now has a shareable `#hotfix-2-0-1`-style URL that opens its summary directly.
+Official articles can appear before their Steam copies. `.github/hllv-ux-20261012/official_website.py` reads the publisher’s structured article text, validates article identity and publication dates, and retains separate per-source check results. It does not treat an article title or a reachable link as proof that the full text was reviewed. Collection preserves previous good records on failure; reviewed bug/feature states still require a deliberate evidence update. The existing nightly schedule is unchanged. Each release now has a shareable `#hotfix-2-0-2`-style URL that opens its summary directly.

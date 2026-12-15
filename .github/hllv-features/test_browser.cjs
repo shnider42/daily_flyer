@@ -16,6 +16,11 @@ const sdk = 'export function createClient(){return {auth:{onAuthStateChange:()=>
   const noOverflow=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow');
   await page.goto(url,{waitUntil:'networkidle'});
   await expect(page.locator('#featureHighlights .ft-row')).toHaveCount(3);
+  const highlights=await page.locator('#featureHighlights .ft-row').evaluateAll(rows=>rows.map(r=>r.hash.split('/').pop()));
+  const latest = ledger.features.find(f=>f.id===highlights[0]).latest_source_id;
+  const categories = ids=>new Set(ledger.features.filter(f=>ids.includes(f.id)).map(f=>f.category));
+  const peers = ledger.features.filter(f=>f.latest_source_id===latest).map(f=>f.id);
+  if (categories(peers).size>=3) assert.equal(categories(highlights).size,3,'Highlight different topics within a release');
   await page.locator('[data-page="features"]').click();
   await expect(page.locator('#featureResults .ft-row')).toHaveCount(ledger.features.length);
   await expect(page.locator('#featuresPage')).toBeVisible();
@@ -65,18 +70,33 @@ const sdk = 'export function createClient(){return {auth:{onAuthStateChange:()=>
   await expect(page.locator('#dossier h1')).toContainText('Spawn choices');
   await page.locator('.tabs [data-tab="sources"]').click();
   await expect(page.locator('#sources .evidence-source').first()).toBeVisible();
-  // Verify actual reviewed links from an announcement, with no network-derived statuses.
+  // Site and Steam carry this hotfix under different IDs and hashes. Neither
+  // its position in the feed nor the next announcement's review state is fixed.
   await page.locator('#brandHome').click();
-  await page.locator('#officialSourceList .feed-entry').first().locator('summary').click();
-  await expect(page.locator('#officialSourceList .feed-entry').first().locator('.ft-feed-links')).toContainText('Reviewed feature connections');
-  await page.locator('#officialSourceList .feed-entry').first().locator('a[href="#feature/HLLV-F009"]').click();
-  await expect(page.locator('.ft-detail')).toContainText('Khe Sanh');
+  for (const id of ['hotfix202', 'hotfix202_steam']) {
+    const source = ledger.sources.find(s=>s.id===id);
+    const post = page.locator('#officialSourceList .feed-entry').filter({
+      has:page.locator('time[datetime="'+source.published_at+'"]')
+    });
+    if (await post.locator('summary').isHidden()) await page.locator('.feed-more > summary').click();
+    await post.locator('summary').click();
+    await expect(post.locator('.ft-feed-links')).toContainText('Reviewed feature connections');
+    await expect(post.locator('.ft-feed-links a')).toHaveCount(5);
+    await expect(post.locator('a[href="#feature/HLLV-F084"]')).toBeVisible();
+  }
+  await page.locator('#officialSourceList a[href="#feature/HLLV-F084"]').first().click();
+  await expect(page.locator('.ft-detail')).toContainText('Hard Capture Points');
+  await expect(page.locator('.ft-history li').first()).toContainText('Released');
+  await expect(page.locator('.ft-history li').last()).toContainText('Planned');
+  await expect(page.locator('.ft-current .ft-citations a')).toHaveCount(2);
+  await expect(page.locator('.ft-related a[href="#HLLV-158"]')).toBeVisible();
   // New/edited evidence is a review flag, not a status change; malicious titles stay text.
   const changed=structuredClone(originalFeed);changed.last_success_at=new Date().toISOString();
-  changed.items[0].content_sha256='f'.repeat(64);changed.items[0].candidate_feature_ids=[];
+  const edited=changed.items.find(p=>p.id===ledger.sources.find(s=>s.id==='hotfix202').feed_id);
+  edited.content_sha256='f'.repeat(64);edited.candidate_feature_ids=[];
   changed.items.unshift({id:'123456',title:'<img src=x onerror=alert(1)> New controller notes',url:'https://www.hellletloose.com/blog/example',published_at:new Date().toISOString(),candidate_feature_ids:['HLLV-F003'],content_sha256:'e'.repeat(64)});
   await page.route('**/official-feed.json',r=>r.fulfill({json:changed}));
-  await page.goto(url+'#feature/HLLV-F009',{waitUntil:'networkidle'});
+  await page.goto(url+'#feature/HLLV-F084',{waitUntil:'networkidle'});
   await page.reload({waitUntil:'networkidle'});
   await expect(page.locator('#featureReview')).toContainText('awaiting feature review');
   await page.locator('#featureReview summary').click();
@@ -91,7 +111,7 @@ const sdk = 'export function createClient(){return {auth:{onAuthStateChange:()=>
   fs.mkdirSync('artifacts/feature-qa',{recursive:true});
   for(const width of [375,390,1280]){
     await page.setViewportSize({width,height:900});
-    for(const hash of ['#features','#feature/HLLV-F001','#feature/HLLV-F008']){
+    for(const hash of ['#features','#feature/HLLV-F001','#feature/HLLV-F008','#feature/HLLV-F081']){
       await page.goto(url+hash,{waitUntil:'networkidle'});
       await expect(page.locator('#featuresPage h1')).toBeVisible();await noOverflow();
     }

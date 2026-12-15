@@ -190,8 +190,11 @@ def browser_tests(data, raw, url, engine):
         assert page.locator('.patch-entry').evaluate_all('(els)=>els.every(e=>!e.open)')
         assert page.locator('.patch-entry').first.get_attribute('id') == newest['id']
         stamp = page.locator('#pageLastUpdated')
-        expected = stamp.inner_text()
         expect(stamp).to_have_attribute('datetime', data['page_updated_at'])
+        # The Sources disclosure is collapsed on first visit. Chromium can
+        # return empty innerText there even after the saved label is present.
+        expected = stamp.text_content()
+        assert expected and expected != 'Loading...'
         page.click('#patchNotesJump')
         assert page.url.endswith('#patch-notes')
         expect(page.locator('#patchNotesHeading')).to_be_focused()

@@ -20,6 +20,9 @@ let browser,page;
   await context.route('**/*',route=>{const r=route.request();if(r.method()!=='GET'){writes.push(r.url());return route.abort();}if(new URL(r.url()).origin!==new URL(base).origin)return route.abort();return route.continue();});
   await context.route('https://cdn.jsdelivr.net/**',r=>r.fulfill({body:sdk,contentType:'application/javascript',headers:{'Access-Control-Allow-Origin':'*'}}));
   page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));
+  // A selected day past coverage must be a valid day even on release day.
+  const tomorrow=new Date(afterCoverage+'T12:00:00Z');
+  if(tomorrow.getTime()>Date.now())await page.clock.setFixedTime(tomorrow);
   const go=async(hash='#catch-up')=>{await page.goto(base+hash,{waitUntil:'networkidle'});await expect(page.locator('#catchUpCount')).toBeVisible();};
   await page.goto(base,{waitUntil:'networkidle'});
   await page.locator('#catchUpStart').click();
@@ -52,7 +55,48 @@ let browser,page;
   assert.equal(await page.evaluate(()=>window.__copied),shareURL);
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('Unavailable');}}}));
   await page.locator('#catchUpShare').click();await expect(page.locator('#catchUpShareFallback input')).toHaveValue(shareURL);
-  await go('#catch-up?since='+guideSpec.coverage_through);await expect(page.locator('#catchUpCount')).toContainText(latestReleaseTopicCount+' topics');
+  await go();
+  await page.locator('#catchUpWhen').selectOption('latest');
+  await expect(page.locator('#catchUpCount')).toContainText(latestReleaseTopicCount+' topic');
+  await expect(page.locator('.cu-topic')).toHaveCount(latestReleaseTopicCount);
+  assert.equal(new URL(page.url()).hash,'#catch-up?since='+guideSpec.coverage_through);
+  await page.reload({waitUntil:'networkidle'});
+  await expect(page.locator('#catchUpWhen')).toHaveValue('latest');
+  await expect(page.locator('#catchUpDate')).toBeHidden();
+  await expect(page.locator('.cu-edition')).toContainText(guideSpec.release);
+  for(const depth of ['overview','refresher','detailed']){
+    await page.locator('#catchUpDepth').selectOption(depth);
+    await expect(page.locator('.cu-topic')).toHaveCount(latestReleaseTopicCount);
+    const dates=await page.locator('.cu-changes time').evaluateAll(nodes=>nodes.map(n=>n.dateTime));
+    assert.deepEqual([...new Set(dates)],[guideSpec.coverage_through]);
+  }
+  await go('#catch-up?since=2026-12-15&depth=detailed');
+  const servers=page.locator('[data-topic="server-browser"]');
+  await servers.locator(':scope > summary').click();
+  await expect(servers.locator('.cu-caution')).toContainText('temporary');
+  await expect(servers.locator('.cu-takeaway')).toContainText('kick');
+  for(const id of ['hotfix202','hotfix202_steam']){
+    const {url}=featureLedger.sources.find(s=>s.id===id);
+    await expect(servers.locator('a[href="'+url+'"]')).toBeVisible();
+  }
+  await expect(servers.locator('a[href="#feature/HLLV-F081"]')).toBeVisible();
+  await expect(servers.locator('a[href="#HLLV-059"]')).toBeVisible();
+  await expect(page.locator('[data-topic="hard-capture-points"] a[href="#HLLV-158"]')).toHaveCount(1);
+  await expect(page.locator('[data-topic="helicopter-effects"] a[href="#HLLV-144"]')).toHaveCount(1);
+  await expect(page.locator('[data-topic="console-stability-vegetation"] a[href="#HLLV-157"]')).toHaveCount(1);
+  // The two differently worded publications share a release day. A later
+  // publication time on Steam should not trigger a second editorial review.
+  const publications=featureLedger.sources.filter(s=>['hotfix202','hotfix202_steam'].includes(s.id))
+    .map(s=>({id:s.feed_id||s.announcement_id,content_sha256:s.content_sha256,published_at:s.published_at}));
+  const checkPublications=items=>page.evaluate(items=>window.HLLVCatchUp.receiveFeed({state:'ok',last_success_at:new Date().toISOString(),items}),items);
+  await checkPublications(publications);
+  await expect(page.locator('#catchUpFreshness')).toHaveText('');
+  for(const post of publications){
+    await checkPublications(publications.map(p=>p.id===post.id?{...p,content_sha256:'edited'}:p));
+    await expect(page.locator('#catchUpFreshness')).toContainText('awaits guide review');
+    await expect(servers.locator('.cu-review-flag')).toBeVisible();
+  }
+  await checkPublications(publications);
   await go('#catch-up?since='+afterCoverage);await expect(page.locator('#catchUpCoverage')).toContainText('does not establish that nothing changed');
   await expect(page.locator('.cu-topic')).toHaveCount(0);await page.locator('#catchUpReset').click();await expect(page.locator('#catchUpCount')).toContainText(allTopicCount+' topics');
   await go('#catch-up?since=2026-09-01');await expect(page.locator('#catchUpCoverage')).toContainText('Earlier changes are not covered');

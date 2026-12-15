@@ -1,0 +1,66 @@
+{
+  "review_release": "2026-12-15-hotfix-issue-review",
+  "reviewed_at": "2026-12-15",
+  "page_updated_at": "2026-12-15T19:01:05Z",
+  "base_commit": "689ac7f1f8dd363499839663972d29a4efaa6df5",
+  "latest_verified_release": {
+    "title": "Hotfix 2.0.2",
+    "date": "2026-12-15",
+    "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2"
+  },
+  "sources": [
+    {
+      "type": "patch notes",
+      "publisher": "Hell Let Loose / Team17",
+      "title": "Hotfix 2.0.2 | Changelog | Hell Let Loose: Vietnam",
+      "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+      "date": "2026-12-15",
+      "source_published_at": "2026-12-15T09:57:30Z",
+      "source_reviewed_at": "2026-12-15",
+      "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+      "feed_id": "publisher:539328748730",
+      "content_sha256": "25f7c64a59404845d9ae492ae28a026e9be320c7cc88e0ef747c1ab785e93955",
+      "content_hash_method": "SHA-256 of collector-normalized title, newline and full body",
+      "source_type": "official_publisher_article",
+      "publisher_article_id": "539328748730"
+    },
+    {
+      "type": "patch notes",
+      "publisher": "Hell Let Loose / Team17",
+      "title": "Hotfix 2.0.2 | Changelog | Live Now",
+      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133045",
+      "date": "2026-12-15",
+      "source_published_at": "2026-12-15T11:00:42Z",
+      "source_reviewed_at": "2026-12-15",
+      "source_reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133045",
+      "feed_id": "1851729137133045",
+      "content_sha256": "374ab44fc0b06ae57a18c8d5794c0b5a808234dcad6945a11fde5b17f8716f47",
+      "content_hash_method": "SHA-256 of collector-normalized title, newline and full body",
+      "source_type": "steam_community_announcements",
+      "announcement_id": "1851729137133045"
+    }
+  ],
+  "updated_issues": [
+    "HLLV-003",
+    "HLLV-059",
+    "HLLV-144",
+    "HLLV-157",
+    "HLLV-158"
+  ],
+  "new_issues": [],
+  "issue_count_before": 158,
+  "issue_count": 158,
+  "release_count": 13,
+  "archive_clarifications": [
+    "hotfix-2-0-1",
+    "roadmap-u2-20261210"
+  ],
+  "comparison": "The two publisher posts differ in title, introduction and references to 2.0.1. The four changes agree. This is one release.",
+  "independent_gameplay_testing": false,
+  "release_scope": "All platforms. The audio fault relates to PS5 and the Hard Capture Point fix covers the six launch maps.",
+  "limitations": [
+    "Broader PS5 memory issues remain unconfirmed.",
+    "Quick Deploy is temporary and the EOS search cap remains separate.",
+    "Helicopter changes cover visual timing only."
+  ]
+}

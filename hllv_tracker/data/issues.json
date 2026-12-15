@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-11",
+  "generated_at": "2026-12-15",
   "latest_change": {
-    "date": "2026-12-11",
-    "label": "Hotfix 2.0.1 released; 2.0.2 remains planned",
-    "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
-    "summary": "The December 11 hotfix is reviewed across the tracker. Specific rain, Commander, progression, deployment, DLSS and collision changes are released; PS5 memory/audio stability, Quick Deploy Community Servers and missing Hard Caps remain 2.0.2 targets."
+    "date": "2026-12-15",
+    "label": "Hotfix 2.0.2 is live on all platforms",
+    "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+    "summary": "Quick Deploy now includes Community Servers. The update corrects missing Hard Caps on the original six maps, fixes a PS5 audio crash and adjusts helicopter explosion effects."
   },
   "method": "Public evidence only. Official acknowledgement, reproduction, a shipped change, and post-fix verification are recorded separately.",
   "issues": [
@@ -291,12 +291,12 @@
       "category": "stability",
       "kind": "issue family",
       "status_key": "monitoring",
-      "status_label": "Earlier improvements; PS5 follow-up planned",
-      "bottom_line": "Earlier scoped crash fixes remain recorded. PS5 audio/memory crashes are still targeted for Hotfix 2.0.2 early in the week of December 14; a release and independent recovery are not yet established.",
+      "status_label": "PS5 audio fix released · monitoring",
+      "bottom_line": "Hotfix 2.0.2 fixes a PS5 crash that could follow audio breakup. Other crash reports on PS5, Xbox and PC remain under separate review.",
       "official_short": "Some PS5 causes identified",
-      "fix_short": "PS5 follow-up targets 2.0.2",
+      "fix_short": "PS5 audio fix in 2.0.2",
       "cause_short": "Multiple causes; PS5 memory finding",
-      "last_updated": "2026-12-11",
+      "last_updated": "2026-12-15",
       "scope": [
         "PC",
         "PS5",
@@ -305,7 +305,7 @@
         "multiple hardware configurations"
       ],
       "symptom": "Clients can crash for several distinct reasons, including a documented failure associated with large quantities of blood and decal effects.",
-      "official_position": "The December 10 roadmap and December 11 release post explicitly leave PS5 audio/memory stability work for the next hotfix. Other PC, console, EAC and tank-related reports retain their separate evidence.",
+      "official_position": "The publisher identifies one PS5 audio fault. The release notes leave the extent of recovery for memory-related crashes open.",
       "workaround": "PC: finish shader caching before continuing; reset Video Settings after updating.",
       "known": [
         "Several individual stability problems have been identified.",
@@ -322,7 +322,9 @@
         "Duplicate participants and posts across crash discussions are not counted as independent confirmations.",
         "November 19: Console memory savings are released to reduce out-of-memory risk; further optimisation remains planned.",
         "December 7: Further memory reductions and three console settings/controller crash fixes ship; these do not identify every older PC or console crash.",
-        "December 11: The publisher targets PS5 crashes associated with memory and audio for Hotfix 2.0.2 early next week. This is a future target, not a 2.0.1 fix or an explanation for every crash."
+        "On December 11 the publisher targeted PS5 audio and memory crashes for the next hotfix.",
+        "December 15 — Hotfix 2.0.2 fixes a PS5 audio fault that could lead to a freeze or crash.",
+        "On December 13 Support escalated a PC startup crash separately from console stability work."
       ],
       "unknown": [
         "Remaining crash causes are not fully enumerated.",
@@ -509,6 +511,18 @@
           "event": "Hotfix 2.0.2 target reviewed",
           "detail": "The publisher targets PS5 crashes associated with memory and audio for Hotfix 2.0.2 early next week. This is a future target, not a 2.0.1 fix or an explanation for every crash.",
           "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        },
+        {
+          "date": "2026-12-15",
+          "event": "Hotfix 2.0.2 released",
+          "detail": "Hotfix 2.0.2 fixes a PS5 audio fault that could lead to a freeze or crash.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2"
+        },
+        {
+          "date": "2026-12-13",
+          "event": "Support escalates a separate PC startup crash",
+          "detail": "On December 13, Support acknowledged similar PC startup crashes and escalated the report. It suggested DirectX 11 for that case. The reply gives no verified outcome or connection to the PS5 audio fault.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901985668/?ctp=1#c570431510902044369"
         }
       ],
       "sources": [
@@ -1009,9 +1023,43 @@
           "content_sha256": "c4611466edaa6384df9365dbe72a08ce87aa4c5b9ff92c5fd2f90a2147e98a49",
           "source_locator": "Hotfix 2.0.1 | Coming 11 December",
           "claim": "The December 10 publisher update leaves the PS5 audio-cutout/memory-crash issue in continuing work and aims for a further hotfix early the following week."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.2 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "date": "2026-12-15",
+          "source_published_at": "2026-12-15T09:57:30Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "feed_id": "publisher:539328748730",
+          "content_sha256": "25f7c64a59404845d9ae492ae28a026e9be320c7cc88e0ef747c1ab785e93955",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline and full body",
+          "source_type": "official_publisher_article",
+          "publisher_article_id": "539328748730",
+          "source_locator": "PS5 Stability",
+          "claim": "Hotfix 2.0.2 fixes a PS5 audio fault that could lead to a freeze or crash."
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support escalates a separate PC startup crash",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901985668/?ctp=1#c570431510902044369",
+          "date": "2026-12-13",
+          "source_published_at": "2026-12-13T13:43:30Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431510902044369",
+          "source_locator": "Public reply 570431510902044369 and original report",
+          "content_sha256": "e779b006552a5a99d67854947c2a4f7d1c1365ce9a887763512e94883a60ad51",
+          "source_author_steam_id": "76561198363837070",
+          "source_author_label": "Team17_Help",
+          "authority_checked_at": "2026-12-15T18:59:45Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "On December 13, Support acknowledged similar PC startup crashes and escalated the report. It suggested DirectX 11 for that case. The reply gives no verified outcome or connection to the PS5 audio fault."
         }
       ],
-      "last_reviewed": "2026-12-11",
+      "last_reviewed": "2026-12-15",
       "editorial_history": [
         {
           "date": "2026-10-11",
@@ -1220,6 +1268,35 @@
             "fix_short": "Scoped fixes through Update 2.0",
             "last_reviewed": "2026-12-08",
             "last_updated": "2026-12-07"
+          }
+        },
+        {
+          "date": "2026-12-15",
+          "reason": "Hotfix 2.0.2 release review",
+          "previous": {
+            "bottom_line": "Earlier scoped crash fixes remain recorded. PS5 audio/memory crashes are still targeted for Hotfix 2.0.2 early in the week of December 14; a release and independent recovery are not yet established.",
+            "status_label": "Earlier improvements; PS5 follow-up planned",
+            "official_position": "The December 10 roadmap and December 11 release post explicitly leave PS5 audio/memory stability work for the next hotfix. Other PC, console, EAC and tank-related reports retain their separate evidence.",
+            "fix_short": "PS5 follow-up targets 2.0.2",
+            "known": [
+              "Several individual stability problems have been identified.",
+              "One crash cause is associated with large quantities of blood and decal effects.",
+              "Patch 1.4 considerably reduced crashes from that cause in internal testing.",
+              "Team17 says that documented cause was not AMD-specific.",
+              "1.5.2 adds memory-corruption and flare fixes, reduces VRAM use, and introduces FSR 4.1 for RX 7000+.",
+              "October 7 release-note review: Records a tank-driver rotation crash correction, tutorial memory cleanup and broader VFX stability work.",
+              "October 9 follow-up: The October 9 publisher update reports fewer crashes after 1.6, while investigation of remaining AMD crash/driver reports continues. It provides no independent crash-rate measurement.",
+              "Two October 23 Support replies concern freezing or crashing when a tank gunner fires; they record escalation and diagnostic requests.",
+              "November 6: the developer identifies insufficient available memory in the specific PS5 cases associated with preceding audio loss; memory improvements are in development.",
+              "November 10: two Reddit discussions describe match-ending freezes with audio symptoms; one author explicitly identifies PS5. These remain player reports with no measured crash rate.",
+              "Detailed PC reports distinguish captured exceptions from silent process exits; those observations are not a developer diagnosis.",
+              "Duplicate participants and posts across crash discussions are not counted as independent confirmations.",
+              "November 19: Console memory savings are released to reduce out-of-memory risk; further optimisation remains planned.",
+              "December 7: Further memory reductions and three console settings/controller crash fixes ship; these do not identify every older PC or console crash.",
+              "December 11: The publisher targets PS5 crashes associated with memory and audio for Hotfix 2.0.2 early next week. This is a future target, not a 2.0.1 fix or an explanation for every crash."
+            ],
+            "last_reviewed": "2026-12-11",
+            "last_updated": "2026-12-11"
           }
         }
       ]
@@ -6467,18 +6544,18 @@
       "kind": "progression data issue",
       "status_key": "monitoring",
       "status_label": "Safeguards shipped · monitoring",
-      "bottom_line": "A separate October 7 Support explanation distinguishes Epic-linked profiles from lost progression. It does not prove every Level 1 reset is resolved.",
+      "bottom_line": "Team17 is investigating reports of progress disappearing after Epic account linking. Switching profiles can make progress appear lost, but the cause of these cases is still open.",
       "official_short": "Acknowledged",
       "fix_short": "1.4 safeguards",
       "cause_short": "Not public",
-      "last_updated": "2026-10-07",
+      "last_updated": "2026-12-10",
       "scope": [
         "career level",
         "progression",
         "all platforms"
       ],
       "symptom": "A player's displayed or recorded Career Level can unexpectedly return to Level 1.",
-      "official_position": "Support says linking Epic after playing without it can select a second profile, with earlier progress on the original profile. This is a scoped account-state explanation, not a diagnosis for all career resets.",
+      "official_position": "In October, Support explained that progress can remain on the original profile. On December 9 and 10, Support confirmed similar reports and an investigation. Permanent deletion and a universal recovery method remain unverified.",
       "workaround": "If the apparent loss followed an Epic sign-in change, ask Support to verify which profile holds the progress. Do not assume unrelated resets are the same case.",
       "known": [
         "Unexpected Level 1 resets are officially acknowledged.",
@@ -6500,6 +6577,18 @@
           "event": "\"failed to load user data please try again\"",
           "detail": "Added in the October 16 editorial review. The Sources entry records the scoped claim and direct reference.",
           "source_url": "https://steamcommunity.com/app/3079210/discussions/1/631219091886093496/?ctp=2#c590691669350841712"
+        },
+        {
+          "date": "2026-12-09",
+          "event": "Support escalates reports of apparent progress loss after Epic linking",
+          "detail": "Team17 received similar reports of progress appearing to vanish after linking an Epic account and passed them on for investigation. The reply does not establish permanent data loss.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/631219091886315179/?ctp=1#c570431182094774738"
+        },
+        {
+          "date": "2026-12-10",
+          "event": "Support confirms an investigation into progress after account linking",
+          "detail": "Support says the development team is investigating the reports. It gives no recovery date or diagnosis for the affected accounts.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/631219091886315179/?ctp=1#c570431182094910100"
         }
       ],
       "sources": [
@@ -6530,6 +6619,40 @@
           "authority_checked_at": "2026-10-17T00:56:47Z",
           "source_category": "Team17 Support",
           "claim": "Support distinguishes a second Epic-linked profile from erased progress; it does not establish that all reset reports share this explanation."
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support escalates reports of apparent progress loss after Epic linking",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/631219091886315179/?ctp=1#c570431182094774738",
+          "date": "2026-12-09",
+          "source_published_at": "2026-12-09T13:11:57Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431182094774738",
+          "source_locator": "Public reply 570431182094774738 and original report",
+          "content_sha256": "e968630a201e06d8a84d2a4de358f7e4d061da9604e9f58f8bcb86797edc614f",
+          "source_author_steam_id": "76561199418165143",
+          "source_author_label": "Team17_Service",
+          "authority_checked_at": "2026-12-15T18:59:45Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "Team17 received similar reports of progress appearing to vanish after linking an Epic account and passed them on for investigation. The reply does not establish permanent data loss."
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support confirms an investigation into progress after account linking",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/631219091886315179/?ctp=1#c570431182094910100",
+          "date": "2026-12-10",
+          "source_published_at": "2026-12-10T20:08:33Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431182094910100",
+          "source_locator": "Public reply 570431182094910100 and original report",
+          "content_sha256": "c079a8fbcc1683c3fac75781b02be6ec5081da72ca45cc24e1ffb41dc26c6a9a",
+          "source_author_steam_id": "76561198363837070",
+          "source_author_label": "Team17_Help",
+          "authority_checked_at": "2026-12-15T18:59:45Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "Support says the development team is investigating the reports. It gives no recovery date or diagnosis for the affected accounts."
         }
       ],
       "editorial_history": [
@@ -6541,9 +6664,26 @@
             "official_position": "Patch 1.4 adds more safeguards intended to prevent unexpected Level 1 resets. The changelog does not describe the change as a complete root-cause fix.",
             "workaround": null
           }
+        },
+        {
+          "date": "2026-12-15",
+          "reason": "Reviewed the dated Team17 reply and original report.",
+          "previous": {
+            "last_updated": "2026-10-07",
+            "last_reviewed": "2026-10-16"
+          }
+        },
+        {
+          "date": "2026-12-15",
+          "reason": "Reviewed the dated Team17 reply and original report.",
+          "previous": {
+            "bottom_line": "A separate October 7 Support explanation distinguishes Epic-linked profiles from lost progression. It does not prove every Level 1 reset is resolved.",
+            "official_position": "Support says linking Epic after playing without it can select a second profile, with earlier progress on the original profile. This is a scoped account-state explanation, not a diagnosis for all career resets.",
+            "last_updated": "2026-12-09"
+          }
         }
       ],
-      "last_reviewed": "2026-10-16"
+      "last_reviewed": "2026-12-15"
     },
     {
       "id": "HLLV-048",
@@ -7209,7 +7349,7 @@
         "foliage"
       ],
       "symptom": "Blurry foliage and disappearing cover",
-      "official_position": "Released visual work replaces the older upcoming-2.0 wording. The notes still do not establish a one-to-one fix for every earlier player report.",
+      "official_position": "The publisher documented a small Khe Sanh repair. On December 11, Support requested more details about a separate report of distance-related rendering problems.",
       "workaround": null,
       "known": [
         "The linked official evidence documents this issue.",
@@ -7315,6 +7455,12 @@
           "event": "Team17 Support follow-up before Hotfix 2.0.1",
           "detail": "Support asked for more detail about a report of remaining LOD problems after Update 2.0. The December 9 reply establishes neither reproduction nor a cause or fix; it precedes Hotfix 2.0.1 and does not show failure after that release.",
           "source_url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197805684/?ctp=1#c570431182094787362"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Support follows up on foliage detail after Update 2.0",
+          "detail": "After receiving screenshots, Support asked for private system diagnostics and a ticket number. The reply does not establish which game build the screenshots show or whether the Khe Sanh vegetation fix applies.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197805684/?ctp=1#c570431182094990047"
         }
       ],
       "sources": [
@@ -7551,9 +7697,26 @@
           "authority_checked_at": "2026-12-11T13:55:46Z",
           "authority_basis": "Reviewed exact staff account ID and current Steam developer badge; Support authority only",
           "claim": "Support asked for more detail about a report of remaining LOD problems after Update 2.0. The December 9 reply establishes neither reproduction nor a cause or fix; it precedes Hotfix 2.0.1 and does not show failure after that release."
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support follows up on foliage detail after Update 2.0",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197805684/?ctp=1#c570431182094990047",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T18:29:14Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431182094990047",
+          "source_locator": "Public reply 570431182094990047 and original report",
+          "content_sha256": "d52a35275c56e2898f945aed3a29a9933850dbde46156deb23eb63a2ddf44294",
+          "source_author_steam_id": "76561198363837070",
+          "source_author_label": "Team17_Help",
+          "authority_checked_at": "2026-12-15T18:59:45Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "After receiving screenshots, Support asked for private system diagnostics and a ticket number. The reply does not establish which game build the screenshots show or whether the Khe Sanh vegetation fix applies."
         }
       ],
-      "last_reviewed": "2026-12-11",
+      "last_reviewed": "2026-12-15",
       "editorial_history": [
         {
           "date": "2026-10-11",
@@ -7705,6 +7868,14 @@
         {
           "date": "2026-12-11",
           "reason": "Added a newly discovered December 9 Support response in its original pre-hotfix chronology. The current release assessment is unchanged."
+        },
+        {
+          "date": "2026-12-15",
+          "reason": "Reviewed the dated Team17 reply and original report.",
+          "previous": {
+            "official_position": "Released visual work replaces the older upcoming-2.0 wording. The notes still do not establish a one-to-one fix for every earlier player report.",
+            "last_reviewed": "2026-12-11"
+          }
         }
       ]
     },
@@ -7876,17 +8047,17 @@
       "kind": "search limitation",
       "status_key": "partial",
       "status_label": "Browser improvements released",
-      "bottom_line": "Quick Deploy support for Community Servers is now targeted for Hotfix 2.0.2. The older EOS search-result-cap workaround still has no explicit release confirmation in these notes.",
+      "bottom_line": "Quick Deploy now includes Community Servers. The publisher has yet to confirm a fix for the separate 200-result limit in the server browser.",
       "official_short": "Search limit identified",
       "fix_short": "EOS cap fix still unconfirmed",
       "cause_short": "EOS returns up to 200 search results",
-      "last_updated": "2026-12-11",
+      "last_updated": "2026-12-15",
       "scope": [
         "Server Browser",
         "community servers"
       ],
       "symptom": "Servers missing from browser results",
-      "official_position": "Quick Deploy matching and the server browser result cap are distinct. The early-next-week 2.0.2 target is a plan; missing-server reports are not closed by it.",
+      "official_position": "The publisher is working with server owners on a longer-term solution for Quick Deploy. The notes do not mention a change to the EOS browser limit.",
       "workaround": "The publisher suggests hiding Official Servers with the filters and saving preferred Community Servers to Favourites while the temporary allocation change rolls out. This is not guaranteed discovery.",
       "known": [
         "The linked official evidence documents this issue.",
@@ -7895,11 +8066,12 @@
         "October 7 release-note review: Records fuller-server ordering and a console sort-filter correction; does not confirm removal of the per-search session limit.",
         "November 19: Official Server numbers are temporarily reduced to improve Community Server visibility within the EOS limit of 200 search results; the broader workaround targets 2.0.",
         "December 7: Favourites capacity and Quick Deploy are released; the 2.0 notes do not explicitly confirm removal of the EOS 200-result search limit.",
-        "December 11: Community Server support for Quick Deploy is planned for Hotfix 2.0.2. This does not confirm removal of the separately documented EOS search-result limit."
+        "On December 11 the publisher announced plans to include Community Servers in Quick Deploy.",
+        "December 15 — Quick Deploy temporarily includes Community Servers. Its new warning explains that players can be kicked if they fail to meet server requirements."
       ],
       "unknown": [
-        "Independent discovery coverage after the server-allocation change.",
-        "Whether and when the EOS result-limit workaround shipped; the 2.0 notes do not confirm it."
+        "How many previously missing servers players can now discover.",
+        "Whether the planned workaround for the EOS search limit has shipped."
       ],
       "timeline": [
         {
@@ -7945,6 +8117,12 @@
           "event": "Hotfix 2.0.2 target reviewed",
           "detail": "Community Server support for Quick Deploy is planned for Hotfix 2.0.2. This does not confirm removal of the separately documented EOS search-result limit.",
           "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        },
+        {
+          "date": "2026-12-15",
+          "event": "Hotfix 2.0.2 released",
+          "detail": "Quick Deploy temporarily includes Community Servers. Its new warning explains that players can be kicked if they fail to meet server requirements.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2"
         }
       ],
       "sources": [
@@ -8084,9 +8262,26 @@
           "claim": "Community Server support for Quick Deploy is planned for Hotfix 2.0.2. This does not confirm removal of the separately documented EOS search-result limit.",
           "feed_id": "publisher:536585131244",
           "source_type": "official_publisher_article"
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.2 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "date": "2026-12-15",
+          "source_published_at": "2026-12-15T09:57:30Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "feed_id": "publisher:539328748730",
+          "content_sha256": "25f7c64a59404845d9ae492ae28a026e9be320c7cc88e0ef747c1ab785e93955",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline and full body",
+          "source_type": "official_publisher_article",
+          "publisher_article_id": "539328748730",
+          "source_locator": "Quick Deploy & Community Servers",
+          "claim": "Quick Deploy temporarily includes Community Servers. Its new warning explains that players can be kicked if they fail to meet server requirements."
         }
       ],
-      "last_reviewed": "2026-12-11",
+      "last_reviewed": "2026-12-15",
       "editorial_history": [
         {
           "date": "2026-10-16",
@@ -8150,6 +8345,29 @@
             "fix_short": "EOS search-limit fix unconfirmed",
             "last_reviewed": "2026-12-08",
             "last_updated": "2026-12-07"
+          }
+        },
+        {
+          "date": "2026-12-15",
+          "reason": "Hotfix 2.0.2 release review",
+          "previous": {
+            "bottom_line": "Quick Deploy support for Community Servers is now targeted for Hotfix 2.0.2. The older EOS search-result-cap workaround still has no explicit release confirmation in these notes.",
+            "official_position": "Quick Deploy matching and the server browser result cap are distinct. The early-next-week 2.0.2 target is a plan; missing-server reports are not closed by it.",
+            "known": [
+              "The linked official evidence documents this issue.",
+              "Before October 7: fuller-server ordering was planned for Patch 1.6.",
+              "October 2 announcement: Patch 1.6 expected the following week.",
+              "October 7 release-note review: Records fuller-server ordering and a console sort-filter correction; does not confirm removal of the per-search session limit.",
+              "November 19: Official Server numbers are temporarily reduced to improve Community Server visibility within the EOS limit of 200 search results; the broader workaround targets 2.0.",
+              "December 7: Favourites capacity and Quick Deploy are released; the 2.0 notes do not explicitly confirm removal of the EOS 200-result search limit.",
+              "December 11: Community Server support for Quick Deploy is planned for Hotfix 2.0.2. This does not confirm removal of the separately documented EOS search-result limit."
+            ],
+            "unknown": [
+              "Independent discovery coverage after the server-allocation change.",
+              "Whether and when the EOS result-limit workaround shipped; the 2.0 notes do not confirm it."
+            ],
+            "last_reviewed": "2026-12-11",
+            "last_updated": "2026-12-11"
           }
         }
       ]
@@ -10024,19 +10242,19 @@
       "kind": "multiple initialization/configuration cases",
       "status_key": "investigating",
       "status_label": "Startup fix documented; menu scope unverified",
-      "bottom_line": "Hotfix 2.0.1 fixes a DLSS startup edge case. Its correspondence to every missing-options or hybrid-laptop report is not established; the earlier Support evidence remains available.",
-      "official_short": "Developer confirms work in progress",
+      "bottom_line": "Team17 referred missing DLSS options back for investigation on December 12. The 2.0.1 startup fix covers initialization. Its effect on missing menu options remains unverified.",
+      "official_short": "Support renewed the referral",
       "fix_short": "2.0.1 startup fix; menu cases unverified",
       "cause_short": "Not established for all reports",
-      "last_updated": "2026-12-11",
-      "last_reviewed": "2026-12-11",
+      "last_updated": "2026-12-12",
+      "last_reviewed": "2026-12-15",
       "scope": [
         "PC",
         "NVIDIA",
         "hybrid laptops"
       ],
       "symptom": "DLSS choices may be missing; absent quality settings and an entirely missing upscaler can represent different cases.",
-      "official_position": "A new release statement supersedes an investigation-only view of DLSS startup generally, but does not identify all missing-menu cases. Independent testing and a universal workaround remain unrecorded.",
+      "official_position": "Support renewed the investigation after the hotfix. The reply gives no independent result for the laptop in the original report.",
       "workaround": "Support suggests verifying game files and checking NVIDIA App DLSS overrides are set to use the application setting. These are case-specific troubleshooting steps with no verified general outcome. Earlier hybrid-laptop GPU-selection evidence remains in history.",
       "known": [
         "The October 9 publisher update describes a startup-timing candidate under validation.",
@@ -10098,6 +10316,12 @@
           "event": "Hotfix 2.0.1 release reviewed",
           "detail": "The hotfix fixes an edge case preventing DLSS initialisation at startup. It does not specify all missing-menu configurations or establish recovery for the December 7 Support report.",
           "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        },
+        {
+          "date": "2026-12-12",
+          "event": "Support refers missing DLSS settings back for investigation",
+          "detail": "Support sent the report of a missing DLSS menu option back to the team. The reply followed 2.0.1, but the original report predates it. No test of the new build was documented in that reply.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/572679173080153044/?ctp=1#c570431182095058784"
         }
       ],
       "sources": [
@@ -10216,6 +10440,23 @@
           "claim": "The hotfix fixes an edge case preventing DLSS initialisation at startup. It does not specify all missing-menu configurations or establish recovery for the December 7 Support report.",
           "feed_id": "publisher:536585131244",
           "source_type": "official_publisher_article"
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support refers missing DLSS settings back for investigation",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/572679173080153044/?ctp=1#c570431182095058784",
+          "date": "2026-12-12",
+          "source_published_at": "2026-12-12T13:54:36Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431182095058784",
+          "source_locator": "Public reply 570431182095058784 and original report",
+          "content_sha256": "ecce19bdead02c1cdf8d098eb68316b3a59b138a876f871dea5b973d0e6c9b4b",
+          "source_author_steam_id": "76561198363837070",
+          "source_author_label": "Team17_Help",
+          "authority_checked_at": "2026-12-15T19:03:04Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "Support sent the report of a missing DLSS menu option back to the team. The reply followed 2.0.1, but the original report predates it. No test of the new build was documented in that reply."
         }
       ],
       "editorial_history": [
@@ -10291,6 +10532,17 @@
             "fix_short": "Missing options still investigated",
             "last_reviewed": "2026-12-08",
             "last_updated": "2026-12-07"
+          }
+        },
+        {
+          "date": "2026-12-15",
+          "reason": "Reviewed the dated Team17 reply and original report.",
+          "previous": {
+            "bottom_line": "Hotfix 2.0.1 fixes a DLSS startup edge case. Its correspondence to every missing-options or hybrid-laptop report is not established; the earlier Support evidence remains available.",
+            "official_position": "A new release statement supersedes an investigation-only view of DLSS startup generally, but does not identify all missing-menu cases. Independent testing and a universal workaround remain unrecorded.",
+            "official_short": "Developer confirms work in progress",
+            "last_updated": "2026-12-11",
+            "last_reviewed": "2026-12-11"
           }
         }
       ]
@@ -12552,14 +12804,14 @@
       "category": "stability",
       "kind": "Round-transition client loading report",
       "status_label": "Support diagnostics; outcome unconfirmed",
-      "bottom_line": "Support investigated a report of stalled loading or unresponsive selection screens between maps. October 26 driver and installation checks do not establish a fix.",
+      "bottom_line": "Another player reported getting stuck while loading a second match. Team17 requested diagnostics on December 9. Recovery between matches remains unverified.",
       "scope": [
         "PC",
         "Round-to-round loading",
         "Map or unit selection"
       ],
       "symptom": "A player describes lengthy loading or unresponsive map/unit-selection screens after a match changes map, and reports that restarting permits entry.",
-      "official_position": "Support requested DxDiag on October 24, then suggested a driver update and checking installation locations on October 26. The reviewed exchange records no recovery after that advice.",
+      "official_position": "Support discussed drivers and installation locations in October. On December 9, it asked a second player to check game files and provide diagnostics if the problem continued.",
       "known": [
         "Restarting is reported by the player, not independently verified.",
         "Support reviewed the supplied diagnostics before its October 26 follow-up; the tracker did not open the diagnostic file."
@@ -12573,8 +12825,8 @@
       "official_short": "Support replied; no reproduction stated",
       "fix_short": "None confirmed",
       "cause_short": "Not established",
-      "last_updated": "2026-10-26",
-      "last_reviewed": "2026-10-28",
+      "last_updated": "2026-12-09",
+      "last_reviewed": "2026-12-15",
       "workaround": null,
       "timeline": [
         {
@@ -12588,6 +12840,12 @@
           "event": "Team17 Support response",
           "detail": "After reviewing the supplied DxDiag, Support suggests updating the graphics driver and checking Steam/game installation locations for this player. It asks whether the problem continues; no recovery is recorded in the reviewed exchange.",
           "source_url": "https://steamcommunity.com/app/3079210/discussions/1/562545439723036536/?ctp=1#c562545740485987775"
+        },
+        {
+          "date": "2026-12-09",
+          "event": "Support requests details about a second-match loading stall",
+          "detail": "A player reported getting stuck on the loading screen or map between matches. Support requested file verification and, if the stall persisted, a private diagnostic report. The exchange gives no confirmed cause or outcome.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094740870/?ctp=1#c570431182094775037"
         }
       ],
       "sources": [
@@ -12620,6 +12878,35 @@
           "source_category": "Team17 Support",
           "claim": "After reviewing the supplied DxDiag, Support suggests updating the graphics driver and checking Steam/game installation locations for this player. It asks whether the problem continues; no recovery is recorded in the reviewed exchange.",
           "authority_checked_at": "2026-10-28T13:01:49Z"
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support requests details about a second-match loading stall",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094740870/?ctp=1#c570431182094775037",
+          "date": "2026-12-09",
+          "source_published_at": "2026-12-09T13:16:07Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431182094775037",
+          "source_locator": "Public reply 570431182094775037 and original report",
+          "content_sha256": "08543ea90545b546e07294fc42763ea9e3e3cfb02fb5366a51e862963949d697",
+          "source_author_steam_id": "76561199418165143",
+          "source_author_label": "Team17_Service",
+          "authority_checked_at": "2026-12-15T18:59:45Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "A player reported getting stuck on the loading screen or map between matches. Support requested file verification and, if the stall persisted, a private diagnostic report. The exchange gives no confirmed cause or outcome."
+        }
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-15",
+          "reason": "Reviewed the dated Team17 reply and original report.",
+          "previous": {
+            "bottom_line": "Support investigated a report of stalled loading or unresponsive selection screens between maps. October 26 driver and installation checks do not establish a fix.",
+            "official_position": "Support requested DxDiag on October 24, then suggested a driver update and checking installation locations on October 26. The reviewed exchange records no recovery after that advice.",
+            "last_updated": "2026-10-26",
+            "last_reviewed": "2026-10-28"
+          }
         }
       ]
     },
@@ -14761,25 +15048,26 @@
       "category": "graphics",
       "kind": "release-documented defect",
       "status_key": "shipped",
-      "status_label": "Fix released in Update 2.0",
-      "bottom_line": "Update 2.0 fixes explosion effects missing for players who did not witness the helicopter crash.",
+      "status_label": "Visual fixes through 2.0.2",
+      "bottom_line": "Update 2.0 restored missing helicopter explosion effects for players who missed the crash. Hotfix 2.0.2 adjusts the timing and speed of those effects.",
       "scope": [
         "Helicopter explosion / late observer"
       ],
       "symptom": "Destroyed helicopter explosion effects are absent",
-      "official_position": "Update 2.0 fixes explosion effects missing for players who did not witness the helicopter crash.",
+      "official_position": "The December 15 notes describe a visual change only. They give no indication of changes to damage or wreck behavior.",
       "known": [
-        "Update 2.0 fixes explosion effects missing for players who did not witness the helicopter crash."
+        "Update 2.0 fixes explosion effects missing for players who did not witness the helicopter crash.",
+        "December 15 — Hotfix 2.0.2 adjusts how quickly helicopter explosion effects play and when they appear."
       ],
       "unknown": [
         "Independent gameplay verification is not recorded.",
         "Similar symptoms outside the stated scope require their own evidence."
       ],
       "official_short": "Release documented",
-      "fix_short": "Update 2.0",
+      "fix_short": "2.0 visibility · 2.0.2 timing",
       "cause_short": "Mechanism not established by the notes",
-      "last_updated": "2026-12-07",
-      "last_reviewed": "2026-12-08",
+      "last_updated": "2026-12-15",
+      "last_reviewed": "2026-12-15",
       "workaround": null,
       "timeline": [
         {
@@ -14787,6 +15075,12 @@
           "event": "Update 2.0 release",
           "detail": "Update 2.0 fixes explosion effects missing for players who did not witness the helicopter crash.",
           "source_url": "https://hellletloose.com/blog/hllv-update-2"
+        },
+        {
+          "date": "2026-12-15",
+          "event": "Hotfix 2.0.2 released",
+          "detail": "Hotfix 2.0.2 adjusts how quickly helicopter explosion effects play and when they appear.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2"
         }
       ],
       "sources": [
@@ -14803,6 +15097,37 @@
           "content_sha256": "15ee53777e25fb4dd07fcf224963d16a4f25152136dc1ab938ffc29b8c3256cf",
           "source_locator": "Visual Effects",
           "claim": "Update 2.0 fixes explosion effects missing for players who did not witness the helicopter crash."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.2 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "date": "2026-12-15",
+          "source_published_at": "2026-12-15T09:57:30Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "feed_id": "publisher:539328748730",
+          "content_sha256": "25f7c64a59404845d9ae492ae28a026e9be320c7cc88e0ef747c1ab785e93955",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline and full body",
+          "source_type": "official_publisher_article",
+          "publisher_article_id": "539328748730",
+          "source_locator": "Helicopter Visual Effects",
+          "claim": "Hotfix 2.0.2 adjusts how quickly helicopter explosion effects play and when they appear."
+        }
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-15",
+          "reason": "Hotfix 2.0.2 release review",
+          "previous": {
+            "bottom_line": "Update 2.0 fixes explosion effects missing for players who did not witness the helicopter crash.",
+            "status_label": "Fix released in Update 2.0",
+            "official_position": "Update 2.0 fixes explosion effects missing for players who did not witness the helicopter crash.",
+            "fix_short": "Update 2.0",
+            "last_reviewed": "2026-12-08",
+            "last_updated": "2026-12-07"
+          }
         }
       ]
     },
@@ -14865,28 +15190,29 @@
       "title": "Windows Smart App Control is reported to block launch after 2.0",
       "category": "stability",
       "kind": "public Support-level report",
-      "status_key": "reported",
-      "status_label": "Reported; outcome unverified",
-      "bottom_line": "Hotfix 2.0.1 includes an unspecified Epic Games Store executable correction. No source connects it to this Windows Smart App Control report; a matching fix and signing diagnosis remain unconfirmed.",
+      "status_key": "investigating",
+      "status_label": "Known issue under investigation",
+      "bottom_line": "Team17 says developers are working on Windows 11 launch failures involving Smart App Control. No released fix or confirmed signing fault has been identified.",
       "scope": [
         "PC",
         "Reported Windows 11 26H2 / Smart App Control"
       ],
       "symptom": "Windows Smart App Control is reported to block launch after 2.0",
-      "official_position": "The original Support report and its uncertainty remain intact. Storefront, executable signing and Windows security behavior must not be treated as equivalent without explicit evidence.",
+      "official_position": "The December 11 Support reply concerns a Steam launch report. The separate Epic Games Store executable change in 2.0.1 does not establish that this problem was fixed.",
       "known": [
         "A Windows 11 player reports a Smart App Control launch block after 2.0 and questions executable signing. Support suggests troubleshooting, but signing failure, general impact and a fix are not confirmed.",
-        "December 11: The hotfix mentions an Epic Games Store client-executable correction without describing the mechanism. It does not identify the Windows Smart App Control report or confirm a signing cause."
+        "December 11: The hotfix mentions an Epic Games Store client-executable correction without describing the mechanism. It does not identify the Windows Smart App Control report or confirm a signing cause.",
+        "On December 11 Team17 Support confirmed that developers were working on the Smart App Control launch problem."
       ],
       "unknown": [
         "Developer reproduction, root cause and a matching released fix are not established.",
         "The report does not establish the same outcome for other hardware or configurations."
       ],
-      "official_short": "Support replied",
+      "official_short": "Support confirms active work",
       "fix_short": "No matching fix confirmed",
       "cause_short": "Unknown",
-      "last_updated": "2026-12-11",
-      "last_reviewed": "2026-12-11",
+      "last_updated": "2026-12-15",
+      "last_reviewed": "2026-12-15",
       "workaround": null,
       "timeline": [
         {
@@ -14900,6 +15226,18 @@
           "event": "Hotfix 2.0.1 release reviewed",
           "detail": "The hotfix mentions an Epic Games Store client-executable correction without describing the mechanism. It does not identify the Windows Smart App Control report or confirm a signing cause.",
           "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        },
+        {
+          "date": "2026-12-11",
+          "event": "Support identifies a known Windows launch problem",
+          "detail": "In a second Windows 11 report, Team17 described the Smart App Control launch problem as known and said the development team was working on it. Support supplied no verified workaround or release date.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094975618/?ctp=1#c570431182094983518"
+        },
+        {
+          "date": "2026-12-15",
+          "event": "Support responds to another Windows launch block",
+          "detail": "A player reported that Windows considered the game untrusted. Support offered troubleshooting. The reply does not identify which Windows component intervened or confirm that the game launched afterward.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/570431725537110970/?ctp=1#c570431725537118834"
         }
       ],
       "sources": [
@@ -14935,6 +15273,40 @@
           "claim": "The hotfix mentions an Epic Games Store client-executable correction without describing the mechanism. It does not identify the Windows Smart App Control report or confirm a signing cause.",
           "feed_id": "publisher:536585131244",
           "source_type": "official_publisher_article"
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support identifies a known Windows launch problem",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094975618/?ctp=1#c570431182094983518",
+          "date": "2026-12-11",
+          "source_published_at": "2026-12-11T17:02:20Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431182094983518",
+          "source_locator": "Public reply 570431182094983518 and original report",
+          "content_sha256": "222e31a38679f0aad24754d85cc59d4ebcf4c9410e986c6d66403a7b22c4ba6b",
+          "source_author_steam_id": "76561198363837070",
+          "source_author_label": "Team17_Help",
+          "authority_checked_at": "2026-12-15T18:59:45Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "In a second Windows 11 report, Team17 described the Smart App Control launch problem as known and said the development team was working on it. Support supplied no verified workaround or release date."
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support responds to another Windows launch block",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431725537110970/?ctp=1#c570431725537118834",
+          "date": "2026-12-15",
+          "source_published_at": "2026-12-15T14:11:13Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431725537118834",
+          "source_locator": "Public reply 570431725537118834 and original report",
+          "content_sha256": "be6b0ad784c38240bb1ff1b2eb25e1e5f1a22b11221f775083dab831a29c59d5",
+          "source_author_steam_id": "76561199801932258",
+          "source_author_label": "Team17_Assistance",
+          "authority_checked_at": "2026-12-15T19:10:03Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "A player reported that Windows considered the game untrusted. Support offered troubleshooting. The reply does not identify which Windows component intervened or confirm that the game launched afterward."
         }
       ],
       "editorial_history": [
@@ -14946,6 +15318,25 @@
             "official_position": "A Windows 11 player reports a Smart App Control launch block after 2.0 and questions executable signing. Support suggests troubleshooting, but signing failure, general impact and a fix are not confirmed.",
             "last_reviewed": "2026-12-08",
             "last_updated": "2026-12-08"
+          }
+        },
+        {
+          "date": "2026-12-15",
+          "reason": "Reviewed the dated Team17 reply and original report.",
+          "previous": {
+            "status_key": "reported",
+            "status_label": "Reported; outcome unverified",
+            "official_short": "Support replied",
+            "bottom_line": "Hotfix 2.0.1 includes an unspecified Epic Games Store executable correction. No source connects it to this Windows Smart App Control report; a matching fix and signing diagnosis remain unconfirmed.",
+            "official_position": "The original Support report and its uncertainty remain intact. Storefront, executable signing and Windows security behavior must not be treated as equivalent without explicit evidence.",
+            "last_reviewed": "2026-12-11"
+          }
+        },
+        {
+          "date": "2026-12-15",
+          "reason": "Reviewed the dated Team17 reply and original report.",
+          "previous": {
+            "last_updated": "2026-12-11"
           }
         }
       ]
@@ -15501,30 +15892,31 @@
     },
     {
       "id": "HLLV-157",
-      "title": "PS5 audio loss and memory-related crashes remain under investigation",
+      "title": "PS5 audio breakup and memory-related crashes",
       "category": "stability",
-      "kind": "officially acknowledged issue with future fix target",
-      "status_key": "investigating",
-      "status_label": "Hotfix 2.0.2 planned; not released",
-      "bottom_line": "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes.",
+      "kind": "partially addressed stability issue",
+      "status_key": "partial",
+      "status_label": "Audio fix released · memory scope open",
+      "bottom_line": "Hotfix 2.0.2 fixes a PS5 freeze or crash that followed audio breakup. The notes do not confirm a fix for all memory-related crashes.",
       "scope": [
         "PS5",
         "Memory usage / audio-related crashes"
       ],
-      "symptom": "PS5 audio loss and memory-related crashes remain under investigation",
-      "official_position": "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes.",
+      "symptom": "On PS5 the sound could break up before the game froze or closed unexpectedly.",
+      "official_position": "The December 11 plan covered audio and memory. The December 15 release confirms the specific audio-system fix without establishing which memory-related reports it resolves.",
       "known": [
-        "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes."
+        "On December 11 the publisher announced work on PS5 audio and memory crashes.",
+        "December 15 — Hotfix 2.0.2 fixes an audio fault on PS5 that could cause sound to break up before the game froze or closed."
       ],
       "unknown": [
-        "The exact release date and a completed 2.0.2 rollout are not confirmed.",
-        "Independent recovery and correspondence to every PS5 audio or crash report remain unverified."
+        "Which earlier memory-related incidents share this audio fault.",
+        "How often players still encounter the sequence after installing 2.0.2."
       ],
-      "official_short": "Developer target announced",
-      "fix_short": "2.0.2 target: early week of Dec 14",
-      "cause_short": "Mechanism not established by the notes",
-      "last_updated": "2026-12-11",
-      "last_reviewed": "2026-12-11",
+      "official_short": "PS5 audio fault confirmed",
+      "fix_short": "Audio fix in 2.0.2",
+      "cause_short": "Audio system in this case",
+      "last_updated": "2026-12-15",
+      "last_reviewed": "2026-12-15",
       "workaround": null,
       "timeline": [
         {
@@ -15532,6 +15924,12 @@
           "event": "Future hotfix target reviewed",
           "detail": "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes.",
           "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        },
+        {
+          "date": "2026-12-15",
+          "event": "Hotfix 2.0.2 released",
+          "detail": "Hotfix 2.0.2 fixes an audio fault on PS5 that could cause sound to break up before the game froze or closed.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2"
         }
       ],
       "sources": [
@@ -15565,35 +15963,81 @@
           "content_sha256": "c4611466edaa6384df9365dbe72a08ce87aa4c5b9ff92c5fd2f90a2147e98a49",
           "source_locator": "Hotfix 2.0.1 | Coming 11 December",
           "claim": "The December 10 roadmap leaves PS5 audio cutouts and memory crashes in ongoing work for a further hotfix early the following week."
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.2 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "date": "2026-12-15",
+          "source_published_at": "2026-12-15T09:57:30Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "feed_id": "publisher:539328748730",
+          "content_sha256": "25f7c64a59404845d9ae492ae28a026e9be320c7cc88e0ef747c1ab785e93955",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline and full body",
+          "source_type": "official_publisher_article",
+          "publisher_article_id": "539328748730",
+          "source_locator": "PS5 Stability",
+          "claim": "Hotfix 2.0.2 fixes an audio fault on PS5 that could cause sound to break up before the game froze or closed."
+        }
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-15",
+          "reason": "Hotfix 2.0.2 release review",
+          "previous": {
+            "title": "PS5 audio loss and memory-related crashes remain under investigation",
+            "kind": "officially acknowledged issue with future fix target",
+            "status_key": "investigating",
+            "status_label": "Hotfix 2.0.2 planned; not released",
+            "bottom_line": "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes.",
+            "symptom": "PS5 audio loss and memory-related crashes remain under investigation",
+            "official_position": "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes.",
+            "known": [
+              "PS5 memory/audio crash work is planned for Hotfix 2.0.2 early in the week of December 14. The December 11 notes explicitly leave it outside the released 2.0.1 fixes."
+            ],
+            "unknown": [
+              "The exact release date and a completed 2.0.2 rollout are not confirmed.",
+              "Independent recovery and correspondence to every PS5 audio or crash report remain unverified."
+            ],
+            "official_short": "Developer target announced",
+            "fix_short": "2.0.2 target: early week of Dec 14",
+            "cause_short": "Mechanism not established by the notes",
+            "last_reviewed": "2026-12-11",
+            "last_updated": "2026-12-11"
+          }
         }
       ]
     },
     {
       "id": "HLLV-158",
-      "title": "Hard Caps do not always appear on original maps",
+      "title": "Hard Capture Points missing or behaving incorrectly",
       "category": "gameplay",
-      "kind": "officially acknowledged issue with future fix target",
-      "status_key": "investigating",
-      "status_label": "Hotfix 2.0.2 planned; not released",
-      "bottom_line": "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released.",
+      "kind": "release-documented defect",
+      "status_key": "shipped",
+      "status_label": "Fix released in Hotfix 2.0.2",
+      "bottom_line": "Hotfix 2.0.2 fixes missing or malfunctioning Hard Capture Points on the six original maps.",
       "scope": [
-        "Original launch maps",
-        "Hard Caps"
+        "Six original maps",
+        "Hard Caps",
+        "Tactical Map"
       ],
-      "symptom": "Hard Caps do not always appear on original maps",
-      "official_position": "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released.",
+      "symptom": "Hard Capture Points could be absent from the Tactical Map or behave incorrectly during a match.",
+      "official_position": "The publisher confirms the fix across the original six maps. Its announcement makes no claim about Khe Sanh.",
       "known": [
-        "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released."
+        "On December 11 the publisher acknowledged missing Hard Caps on the original maps.",
+        "December 15 — Hotfix 2.0.2 fixes Hard Capture Points that could disappear from the Tactical Map or behave incorrectly on the six original maps."
       ],
       "unknown": [
-        "The exact affected maps, conditions and cause are not enumerated.",
-        "A released correction and independent gameplay verification are not recorded."
+        "The trigger and technical cause of the defect.",
+        "Independent gameplay verification on each map."
       ],
-      "official_short": "Developer target announced",
-      "fix_short": "2.0.2 target: early week of Dec 14",
+      "official_short": "Release documented",
+      "fix_short": "Hotfix 2.0.2",
       "cause_short": "Mechanism not established by the notes",
-      "last_updated": "2026-12-11",
-      "last_reviewed": "2026-12-11",
+      "last_updated": "2026-12-15",
+      "last_reviewed": "2026-12-15",
       "workaround": null,
       "timeline": [
         {
@@ -15601,6 +16045,18 @@
           "event": "Future hotfix target reviewed",
           "detail": "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released.",
           "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1"
+        },
+        {
+          "date": "2026-12-15",
+          "event": "Hotfix 2.0.2 released",
+          "detail": "Hotfix 2.0.2 fixes Hard Capture Points that could disappear from the Tactical Map or behave incorrectly on the six original maps.",
+          "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2"
+        },
+        {
+          "date": "2026-12-10",
+          "event": "Support asks which objective markings disappeared before 2.0.2",
+          "detail": "Before the hotfix, a player reported missing circles and shifted objectives. Support asked which map and zone markings were affected. Whether every reported position change matches the December 15 fix is unknown.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094848293/?ctp=1#c570431182094898258"
         }
       ],
       "sources": [
@@ -15620,6 +16076,204 @@
           "claim": "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released.",
           "feed_id": "publisher:536585131244",
           "source_type": "official_publisher_article"
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.2 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "date": "2026-12-15",
+          "source_published_at": "2026-12-15T09:57:30Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "feed_id": "publisher:539328748730",
+          "content_sha256": "25f7c64a59404845d9ae492ae28a026e9be320c7cc88e0ef747c1ab785e93955",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline and full body",
+          "source_type": "official_publisher_article",
+          "publisher_article_id": "539328748730",
+          "source_locator": "Hard Capture Points",
+          "claim": "Hotfix 2.0.2 fixes Hard Capture Points that could disappear from the Tactical Map or behave incorrectly on the six original maps."
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support asks which objective markings disappeared before 2.0.2",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094848293/?ctp=1#c570431182094898258",
+          "date": "2026-12-10",
+          "source_published_at": "2026-12-10T17:51:36Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431182094898258",
+          "source_locator": "Public reply 570431182094898258 and original report",
+          "content_sha256": "dc97c3da19c3861ebbaa0c498205566f39f5a4f5746c5d5895eb5bf31fb54ad6",
+          "source_author_steam_id": "76561199418165143",
+          "source_author_label": "Team17_Service",
+          "authority_checked_at": "2026-12-15T18:59:45Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "Before the hotfix, a player reported missing circles and shifted objectives. Support asked which map and zone markings were affected. Whether every reported position change matches the December 15 fix is unknown."
+        }
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-15",
+          "reason": "Hotfix 2.0.2 release review",
+          "previous": {
+            "title": "Hard Caps do not always appear on original maps",
+            "kind": "officially acknowledged issue with future fix target",
+            "status_key": "investigating",
+            "status_label": "Hotfix 2.0.2 planned; not released",
+            "bottom_line": "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released.",
+            "scope": [
+              "Original launch maps",
+              "Hard Caps"
+            ],
+            "symptom": "Hard Caps do not always appear on original maps",
+            "official_position": "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released.",
+            "known": [
+              "The publisher acknowledges Hard Caps sometimes missing on the original maps and targets Hotfix 2.0.2 early in the week of December 14. This correction has not been announced as released."
+            ],
+            "unknown": [
+              "The exact affected maps, conditions and cause are not enumerated.",
+              "A released correction and independent gameplay verification are not recorded."
+            ],
+            "official_short": "Developer target announced",
+            "fix_short": "2.0.2 target: early week of Dec 14",
+            "last_reviewed": "2026-12-11",
+            "last_updated": "2026-12-11"
+          }
+        }
+      ]
+    },
+    {
+      "id": "HLLV-159",
+      "title": "Servers show 0/100 players and favourites disappear",
+      "category": "servers",
+      "kind": "public Support-level report",
+      "status_key": "reported",
+      "status_label": "Reported · Support requested details",
+      "bottom_line": "Team17 requested connection details after a player reported empty server counts and missing lists. The report does not establish a Quick Deploy problem or loss of saved favourites.",
+      "scope": [
+        "PC / Steam",
+        "Server Browser",
+        "Favourites and recent servers"
+      ],
+      "symptom": "A player saw every listed server at 0/100 and could no longer see favourites or recently played servers.",
+      "official_position": "Team17 requested connection details after a player reported empty server counts and missing lists. The report does not establish a Quick Deploy problem or loss of saved favourites.",
+      "known": [
+        "A player saw every listed server at 0/100 and could no longer see favourites or recently played servers."
+      ],
+      "unknown": [
+        "Whether player counts were accurate or the browser failed to refresh.",
+        "The cause, how many players are affected and whether the lists returned."
+      ],
+      "official_short": "Support replied",
+      "fix_short": "No matching fix confirmed",
+      "cause_short": "Unknown",
+      "last_updated": "2026-12-15",
+      "last_reviewed": "2026-12-15",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-15",
+          "event": "Support asks about the server list and missing favourites",
+          "detail": "Support asked about crossplay, region and network conditions. Its reply does not identify a cause or establish a link to the 200-result limit, the older favourites fix or today’s Quick Deploy change.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/570431725537132306/?ctp=1#c570431725537138235"
+        }
+      ],
+      "sources": [
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support asks about the server list and missing favourites",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431725537132306/?ctp=1#c570431725537138235",
+          "date": "2026-12-15",
+          "source_published_at": "2026-12-15T18:18:37Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431725537138235",
+          "source_locator": "Public reply 570431725537138235 and original report",
+          "content_sha256": "9e0df58344379e77f62a89e93d075fb013bf23a178e9e5912415797a3b922491",
+          "source_author_steam_id": "76561199418165143",
+          "source_author_label": "Team17_Service",
+          "authority_checked_at": "2026-12-15T19:08:43Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "Support asked about crossplay, region and network conditions. Its reply does not identify a cause or establish a link to the 200-result limit, the older favourites fix or today’s Quick Deploy change."
+        }
+      ]
+    },
+    {
+      "id": "HLLV-160",
+      "title": "White fog intensifies inside vehicles or near tall grass",
+      "category": "graphics",
+      "kind": "public Support-level report",
+      "status_key": "reported",
+      "status_label": "Similar reports escalated by Support",
+      "bottom_line": "Team17 received similar reports of unusually dense white fog and escalated them on December 15. This report is distinct from brief white flashes and missing vegetation.",
+      "scope": [
+        "PC / Steam",
+        "Fog near tall grass and inside vehicles"
+      ],
+      "symptom": "A player reported a doubling of the white fog effect inside vehicles or near tall grass, sometimes obscuring the view.",
+      "official_position": "Team17 received similar reports of unusually dense white fog and escalated them on December 15. This report is distinct from brief white flashes and missing vegetation.",
+      "known": [
+        "A player reported a doubling of the white fog effect inside vehicles or near tall grass, sometimes obscuring the view."
+      ],
+      "unknown": [
+        "Whether the team has reproduced the effect or identified its cause.",
+        "Which maps and settings are affected and whether a correction has shipped."
+      ],
+      "official_short": "Support escalated reports",
+      "fix_short": "No matching fix confirmed",
+      "cause_short": "Unknown",
+      "last_updated": "2026-12-15",
+      "last_reviewed": "2026-12-15",
+      "workaround": null,
+      "timeline": [
+        {
+          "date": "2026-12-13",
+          "event": "Support corrects the game name and asks about the fog",
+          "detail": "Support acknowledged the earlier mix-up over the title and asked the player to verify the installation. The reported effect is persistent white fog inside vehicles or near tall grass.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901976168/?ctp=1#c570431510902051718"
+        },
+        {
+          "date": "2026-12-15",
+          "event": "Support escalates similar fog reports",
+          "detail": "The follow-up explicitly names Hell Let Loose: Vietnam. Support says it received similar reports and forwarded the information for investigation. No diagnosis or release date was given.",
+          "source_url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901976168/?ctp=1#c570431725537138543"
+        }
+      ],
+      "sources": [
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support corrects the game name and asks about the fog",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901976168/?ctp=1#c570431510902051718",
+          "date": "2026-12-13",
+          "source_published_at": "2026-12-13T15:21:58Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431510902051718",
+          "source_locator": "Public reply 570431510902051718 and original report",
+          "content_sha256": "c4e289fbb8d58b915957ee41b1b87d28de2f397dc9628232b601e0fd6345fd33",
+          "source_author_steam_id": "76561199801932258",
+          "source_author_label": "Team17_Assistance",
+          "authority_checked_at": "2026-12-15T19:10:03Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "Support acknowledged the earlier mix-up over the title and asked the player to verify the installation. The reported effect is persistent white fog inside vehicles or near tall grass."
+        },
+        {
+          "type": "support thread",
+          "publisher": "Team17 Support",
+          "title": "Support escalates similar fog reports",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901976168/?ctp=1#c570431725537138543",
+          "date": "2026-12-15",
+          "source_published_at": "2026-12-15T18:22:43Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reply_id": "570431725537138543",
+          "source_locator": "Public reply 570431725537138543 and original report",
+          "content_sha256": "170273708c8e4e591fd3f9b612dd79b0dda3c6c8e76b3ba7712322cbb11db7bf",
+          "source_author_steam_id": "76561199801932258",
+          "source_author_label": "Team17_Assistance",
+          "authority_checked_at": "2026-12-15T19:10:03Z",
+          "authority_basis": "Exact account ID from the staff registry and developer badge on the original Steam reply. Support attribution only.",
+          "claim": "The follow-up explicitly names Hell Let Loose: Vietnam. Support says it received similar reports and forwarded the information for investigation. No diagnosis or release date was given."
         }
       ]
     }
@@ -15634,7 +16288,7 @@
       "note": "Operational incidents remain separate from game issues until evidence establishes a relationship."
     }
   ],
-  "review_notes": "December 11: the complete official Hotfix 2.0.1 article and December 10 roadmap were reviewed. Specific released changes and the future 2.0.2 section remain separate; previous sources, timeline entries and unrelated evidence dates are retained. Selected issue coverage, not independent gameplay testing or a complete reread of all historical reports.",
+  "review_notes": "The December 15 publisher and Steam posts agree on all four changes. The five related issue records retain earlier evidence. No independent gameplay testing was performed. Twelve dated Support replies were also reviewed. The Windows Smart App Control launch issue is under investigation.",
   "source_link_review": {
     "date": "2026-10-05",
     "repaired_references": 9,
@@ -15701,8 +16355,8 @@
     ],
     "method": "Verified source titles and HTTP responses. The earlier Steam API discovery did not produce replacements because official announcements were returned through external CDN redirects; no guessed URL was published."
   },
-  "page_updated_at": "2026-12-11T13:57:59Z",
-  "review_release": "2026-12-11-hotfix-issue-review",
+  "page_updated_at": "2026-12-15T19:11:06Z",
+  "review_release": "2026-12-15-hotfix-issue-review",
   "review_history": [
     {
       "date": "2026-10-07",
@@ -17141,6 +17795,184 @@
         "patch_archive_by_this_migration": true,
         "private_accounts_submissions_votes": true
       }
+    },
+    {
+      "date": "2026-12-15",
+      "review_release": "2026-12-15-hotfix-issue-review",
+      "reviewed_at": "2026-12-15",
+      "page_updated_at": "2026-12-15T19:01:05Z",
+      "base_commit": "689ac7f1f8dd363499839663972d29a4efaa6df5",
+      "latest_verified_release": {
+        "title": "Hotfix 2.0.2",
+        "date": "2026-12-15",
+        "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2"
+      },
+      "sources": [
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.2 | Changelog | Hell Let Loose: Vietnam",
+          "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "date": "2026-12-15",
+          "source_published_at": "2026-12-15T09:57:30Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+          "feed_id": "publisher:539328748730",
+          "content_sha256": "25f7c64a59404845d9ae492ae28a026e9be320c7cc88e0ef747c1ab785e93955",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline and full body",
+          "source_type": "official_publisher_article",
+          "publisher_article_id": "539328748730"
+        },
+        {
+          "type": "patch notes",
+          "publisher": "Hell Let Loose / Team17",
+          "title": "Hotfix 2.0.2 | Changelog | Live Now",
+          "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133045",
+          "date": "2026-12-15",
+          "source_published_at": "2026-12-15T11:00:42Z",
+          "source_reviewed_at": "2026-12-15",
+          "source_reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133045",
+          "feed_id": "1851729137133045",
+          "content_sha256": "374ab44fc0b06ae57a18c8d5794c0b5a808234dcad6945a11fde5b17f8716f47",
+          "content_hash_method": "SHA-256 of collector-normalized title, newline and full body",
+          "source_type": "steam_community_announcements",
+          "announcement_id": "1851729137133045"
+        }
+      ],
+      "updated_issues": [
+        "HLLV-003",
+        "HLLV-059",
+        "HLLV-144",
+        "HLLV-157",
+        "HLLV-158"
+      ],
+      "new_issues": [],
+      "issue_count_before": 158,
+      "issue_count": 158,
+      "release_count": 13,
+      "archive_clarifications": [
+        "hotfix-2-0-1",
+        "roadmap-u2-20261210"
+      ],
+      "comparison": "The two publisher posts differ in title, introduction and references to 2.0.1. The four changes agree. This is one release.",
+      "independent_gameplay_testing": false,
+      "release_scope": "All platforms. The audio fault relates to PS5 and the Hard Capture Point fix covers the six launch maps.",
+      "limitations": [
+        "Broader PS5 memory issues remain unconfirmed.",
+        "Quick Deploy is temporary and the EOS search cap remains separate.",
+        "Helicopter changes cover visual timing only."
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "review_release": "2026-12-15-support-followups-review",
+      "reviewed_at": "2026-12-15",
+      "updated_issues": [
+        "HLLV-003",
+        "HLLV-047",
+        "HLLV-057",
+        "HLLV-076",
+        "HLLV-109",
+        "HLLV-146",
+        "HLLV-158"
+      ],
+      "new_issues": [
+        "HLLV-159",
+        "HLLV-160"
+      ],
+      "sources": [
+        {
+          "issue_id": "HLLV-047",
+          "source_reply_id": "570431182094774738",
+          "date": "2026-12-09",
+          "content_sha256": "e968630a201e06d8a84d2a4de358f7e4d061da9604e9f58f8bcb86797edc614f",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/631219091886315179/?ctp=1#c570431182094774738"
+        },
+        {
+          "issue_id": "HLLV-047",
+          "source_reply_id": "570431182094910100",
+          "date": "2026-12-10",
+          "content_sha256": "c079a8fbcc1683c3fac75781b02be6ec5081da72ca45cc24e1ffb41dc26c6a9a",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/631219091886315179/?ctp=1#c570431182094910100"
+        },
+        {
+          "issue_id": "HLLV-109",
+          "source_reply_id": "570431182094775037",
+          "date": "2026-12-09",
+          "content_sha256": "08543ea90545b546e07294fc42763ea9e3e3cfb02fb5366a51e862963949d697",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094740870/?ctp=1#c570431182094775037"
+        },
+        {
+          "issue_id": "HLLV-158",
+          "source_reply_id": "570431182094898258",
+          "date": "2026-12-10",
+          "content_sha256": "dc97c3da19c3861ebbaa0c498205566f39f5a4f5746c5d5895eb5bf31fb54ad6",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094848293/?ctp=1#c570431182094898258"
+        },
+        {
+          "issue_id": "HLLV-146",
+          "source_reply_id": "570431182094983518",
+          "date": "2026-12-11",
+          "content_sha256": "222e31a38679f0aad24754d85cc59d4ebcf4c9410e986c6d66403a7b22c4ba6b",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094975618/?ctp=1#c570431182094983518"
+        },
+        {
+          "issue_id": "HLLV-057",
+          "source_reply_id": "570431182094990047",
+          "date": "2026-12-11",
+          "content_sha256": "d52a35275c56e2898f945aed3a29a9933850dbde46156deb23eb63a2ddf44294",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197805684/?ctp=1#c570431182094990047"
+        },
+        {
+          "issue_id": "HLLV-076",
+          "source_reply_id": "570431182095058784",
+          "date": "2026-12-12",
+          "content_sha256": "ecce19bdead02c1cdf8d098eb68316b3a59b138a876f871dea5b973d0e6c9b4b",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/572679173080153044/?ctp=1#c570431182095058784"
+        },
+        {
+          "issue_id": "HLLV-003",
+          "source_reply_id": "570431510902044369",
+          "date": "2026-12-13",
+          "content_sha256": "e779b006552a5a99d67854947c2a4f7d1c1365ce9a887763512e94883a60ad51",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901985668/?ctp=1#c570431510902044369"
+        },
+        {
+          "issue_id": "HLLV-159",
+          "source_reply_id": "570431725537138235",
+          "date": "2026-12-15",
+          "content_sha256": "9e0df58344379e77f62a89e93d075fb013bf23a178e9e5912415797a3b922491",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431725537132306/?ctp=1#c570431725537138235"
+        },
+        {
+          "issue_id": "HLLV-160",
+          "source_reply_id": "570431510902051718",
+          "date": "2026-12-13",
+          "content_sha256": "c4e289fbb8d58b915957ee41b1b87d28de2f397dc9628232b601e0fd6345fd33",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901976168/?ctp=1#c570431510902051718"
+        },
+        {
+          "issue_id": "HLLV-160",
+          "source_reply_id": "570431725537138543",
+          "date": "2026-12-15",
+          "content_sha256": "170273708c8e4e591fd3f9b612dd79b0dda3c6c8e76b3ba7712322cbb11db7bf",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901976168/?ctp=1#c570431725537138543"
+        },
+        {
+          "issue_id": "HLLV-146",
+          "source_reply_id": "570431725537118834",
+          "date": "2026-12-15",
+          "content_sha256": "be6b0ad784c38240bb1ff1b2eb25e1e5f1a22b11221f775083dab831a29c59d5",
+          "url": "https://steamcommunity.com/app/3079210/discussions/1/570431725537110970/?ctp=1#c570431725537118834"
+        }
+      ],
+      "scope": "Twelve original public replies and their thread context, including newly discovered older reports. Author IDs, developer badges and normalized text hashes checked. Evidence dates retain the original reply dates.",
+      "status_changes": {
+        "HLLV-146": "Reported to investigating based on explicit Support confirmation of active work. No verified fix."
+      },
+      "withheld_reply_id": "570431510901984881",
+      "withheld_reason": "The reply names WARDOGS in a Vietnam discussion. Support corrected the title on December 13 and escalated the Vietnam report on December 15. See HLLV-160 for the follow-up.",
+      "independent_gameplay_testing": false
     }
   ],
   "source_access_review": {
@@ -17401,6 +18233,40 @@
   },
   "patch_notes": [
     {
+      "id": "hotfix-2-0-2",
+      "title": "Hotfix 2.0.2",
+      "date": "2026-12-15",
+      "date_label": "Live announcement",
+      "scope": "All platforms · audio crash fix specific to PS5",
+      "headline": "Quick Deploy adds Community Servers alongside fixes for Hard Caps and a PS5 audio crash.",
+      "highlights": [
+        "Quick Deploy can now place you on a Community Server. A new warning explains that the server can kick you if you do not meet its requirements.",
+        "The six original maps have a fix for Hard Capture Points that disappeared from the Tactical Map or behaved incorrectly.",
+        "On PS5 the publisher fixed an audio fault that could cause a freeze or crash after the sound broke up.",
+        "Helicopter explosion effects have revised timing and playback speed."
+      ],
+      "caution": "Community Server matching is temporary while the team works with server owners. The notes leave the browser search limit and broader PS5 memory issues open.",
+      "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+      "source_title": "Hotfix 2.0.2 | Changelog | Hell Let Loose: Vietnam",
+      "source_reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133045",
+      "source_published_at": "2026-12-15T09:57:30Z",
+      "source_type": "official_publisher_article",
+      "publisher_article_id": "539328748730",
+      "feed_id": "publisher:539328748730",
+      "content_sha256": "25f7c64a59404845d9ae492ae28a026e9be320c7cc88e0ef747c1ab785e93955",
+      "steam_announcement_id": "1851729137133045",
+      "steam_content_sha256": "374ab44fc0b06ae57a18c8d5794c0b5a808234dcad6945a11fde5b17f8716f47",
+      "related_issues": [
+        "HLLV-157",
+        "HLLV-158",
+        "HLLV-059",
+        "HLLV-144",
+        "HLLV-003"
+      ],
+      "review_basis": "The publisher’s blog and Steam announcement agree on all four changes and confirm the release on all platforms.",
+      "reviewed_at": "2026-12-15"
+    },
+    {
       "id": "hotfix-2-0-1",
       "title": "Hotfix 2.0.1",
       "date": "2026-12-11",
@@ -17413,7 +18279,7 @@
         "Placing a Tactical Map marker no longer blocks D-pad selection of spawn points. The notes also list a scoped DLSS startup fix and an Epic Games Store executable correction.",
         "Object bullet collision is tightened on launch maps. Lighting, Commander previews, cosmetics, selected menu audio, the M14 Scoped flash and the NVA Offensive victory display receive corrections."
       ],
-      "caution": "Hotfix 2.0.2 is targeted for early next week, with PS5 memory/audio crash work, Community Server support in Quick Deploy and missing Hard Caps on original maps. Those are plans, not 2.0.1 fixes. Wider Frame Generation, missing DLSS-menu, EOS search-limit and historical crash reports are not automatically closed.",
+      "caution": "The PS5 audio fix, Quick Deploy change and Hard Cap repairs previewed here shipped separately in Hotfix 2.0.2. Broader Frame Generation, missing DLSS menu, EOS search and crash reports remain open.",
       "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
       "source_title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
       "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
@@ -17432,8 +18298,15 @@
         "HLLV-157",
         "HLLV-158"
       ],
-      "review_basis": "Full text from the official published article was checked by exact article ID, canonical URL, publication date and normalized title/body SHA-256. It explicitly announces an all-platform release. The separate next-hotfix section remains planned; no independent gameplay retest.",
-      "reviewed_at": "2026-12-11"
+      "review_basis": "The December 11 publisher article confirms all-platform availability and lists the next hotfix separately.",
+      "reviewed_at": "2026-12-11",
+      "editorial_clarification": {
+        "date": "2026-12-15",
+        "reason": "The December 15 release supersedes the December 11 preview of 2.0.2.",
+        "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+        "previous_caution": "Hotfix 2.0.2 is targeted for early next week, with PS5 memory/audio crash work, Community Server support in Quick Deploy and missing Hard Caps on original maps. Those are plans, not 2.0.1 fixes. Wider Frame Generation, missing DLSS-menu, EOS search-limit and historical crash reports are not automatically closed.",
+        "previous_review_basis": "Full text from the official published article was checked by exact article ID, canonical URL, publication date and normalized title/body SHA-256. It explicitly announces an all-platform release. The separate next-hotfix section remains planned; no independent gameplay retest."
+      }
     },
     {
       "id": "update-2-0",
@@ -17764,7 +18637,7 @@
       "reviewed_at": "2026-10-07"
     }
   ],
-  "patch_notes_reviewed_at": "2026-12-11",
+  "patch_notes_reviewed_at": "2026-12-15",
   "developer_updates": [
     {
       "id": "community-feedback-7",
@@ -17921,12 +18794,18 @@
         "Rung Sat is the planned next map, alongside M113A1 and BTR-60 armoured personnel carriers and vehicle skins.",
         "The planned weapons are the M3A1 Grease Gun and PPSh-41. Commendations, Service Tags, Discord Social SDK integration and further achievements are also on the roadmap.",
         "Xbox FSR 4.1 is now explicitly part of the Update 3.0 plans. Continued stability, memory, visuals, communication and gameplay work runs alongside new content.",
-        "The December 10 post targeted 2.0.1 for December 11. Its release is now confirmed by the separate 2.0.1 announcement; the subsequent 2.0.2 work remains planned."
+        "The two hotfixes discussed here have since shipped. See Hotfix 2.0.1 (December 11) and Hotfix 2.0.2 (December 15) for the confirmed changes."
       ],
-      "caution": "Roadmap content and timing may change. The publisher has not confirmed an exact 3.0 launch date. Service Tags are not a confirmed release of the separately discussed Clan Tags or Battalions concepts. Images and linked videos were not treated as evidence for unmentioned gameplay details."
+      "caution": "Roadmap content and timing may change. The publisher has not confirmed an exact 3.0 launch date. Service Tags are not a confirmed release of the separately discussed Clan Tags or Battalions concepts. Images and linked videos were not treated as evidence for unmentioned gameplay details.",
+      "editorial_clarification": {
+        "date": "2026-12-15",
+        "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+        "reason": "Both follow-up announcements are now available.",
+        "previous_highlight": "The December 10 post targeted 2.0.1 for December 11. Its release is now confirmed by the separate 2.0.1 announcement; the subsequent 2.0.2 work remains planned."
+      }
     }
   ],
-  "patch_notes_review_scope": "Reviewed December 11: Hotfix 2.0.1 is the latest verified release, with an explicit all-platform live announcement. Hotfix 2.0.2 is targeted for early next week, and Update 3.0 remains planned for early 2027. No date or universal fix is inferred beyond the publisher’s wording; older summaries retain their original evidence and review dates.",
+  "patch_notes_review_scope": "Hotfix 2.0.2 went live on December 15. Update 3.0 remains on the roadmap for early 2027, with no exact date confirmed.",
   "source_access_history": [
     {
       "date": "2026-10-07",

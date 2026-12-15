@@ -41,6 +41,16 @@
       "review_due_at": "2027-01-13T00:00:00Z",
       "evidence_url": "https://steamcommunity.com/app/3079210/discussions/1/631219091886191710/",
       "basis": "Original developer-badged response signed Team17 Support in the White flash/Flicker thread; exact public profile ID and current developer marker independently matched by the first live scan."
+    },
+    {
+      "steam_id": "76561199801932258",
+      "label": "Team17_Assistance",
+      "category": "Team17 Support",
+      "active": true,
+      "verified_at": "2026-12-15T19:10:03Z",
+      "review_due_at": "2027-03-15T19:10:03Z",
+      "evidence_url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901976168/?ctp=1#c570431725537138543",
+      "basis": "Exact numeric Steam account with developer class and badge on four original replies across three Vietnam threads. All signed Team17 Support, including the December 15 clarification of the fog report. Support engagement only."
     }
   ]
 }

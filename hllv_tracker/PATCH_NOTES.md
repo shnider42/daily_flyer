@@ -4,7 +4,7 @@ The Overview uses native HTML disclosures for each reviewed release, newest firs
 
 ## Current coverage
 
-Twelve releases from August 21 through December 11, 2026, reviewed December 11. Hotfix 2.0.1 is the latest reviewed release. Hotfix 2.0.2 and Update 3.0 remain development targets. This is selected coverage; each entry links the complete publisher changelog and retains its original release date, summary review date and uncertainty. Nine dated developer updates/previews are displayed separately as historical announcements, not counted as releases.
+Thirteen releases from August 21 through December 15, 2026, reviewed December 15. Hotfix 2.0.2 is the latest reviewed release. Its PS5 fix covers an audio fault that preceded a freeze or crash. Wider memory issues remain unverified. Update 3.0 remains a development target. This is selected coverage; each entry links the complete publisher changelog and retains its original release date, summary review date and uncertainty. Nine dated developer updates/previews are displayed separately as historical announcements, not counted as releases.
 
 ## Publication
 
@@ -18,4 +18,4 @@ Validate with `python -B .github/hllv-patches/test_archive.py --unit --check-pub
 
 The daily source collector refreshes announcements, source accessibility and bounded discussion monitoring. It does not approve bug statuses or promote planned features into released gameplay.
 
-Each release has a direct shareable URL, such as `/#hotfix-2-0-1`, which opens that release summary. The official publisher website is now checked alongside Steam announcements, with source identities and text hashes kept separate when their wording differs.
+Each release has a direct shareable URL, such as `/#hotfix-2-0-2`, which opens that release summary. The official publisher website is now checked alongside Steam announcements, with source identities and text hashes kept separate when their wording differs.

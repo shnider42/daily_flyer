@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-11",
+  "reviewed_at": "2026-12-15",
   "coverage_from": "2026-10-01",
-  "coverage_note": "Selected functionality and plans reviewed December 11 against the full Hotfix 2.0.1 release and December 10 roadmap. Publisher-reported 2.0.1 changes are live; PS5 memory/audio stability, Quick Deploy Community Servers and missing Hard Caps remain 2.0.2 targets. Update 3.0 remains planned for early 2027, now naming APC models, Service Tags, Discord integration and Xbox FSR 4.1. No independent gameplay verification.",
+  "coverage_note": "We checked the December 15 Hotfix 2.0.2 notes on the official site and Steam. Quick Deploy now includes Community Servers on a temporary basis. The PS5 fix covers one crash that follows audio breakup. Update 3.0 remains planned for early 2027. We have not independently tested these changes in game.",
   "sources": [
     {
       "id": "khe_sanh_preview_20261113",
@@ -308,6 +308,37 @@
       "hash_basis": "nightly.plain(title) + newline + nightly.plain(rssBody), UTF-8 SHA-256",
       "review_scope": "The website preserves the literal missing-string placeholder in the Unit-name defect description, which Steam normalization strips as markup. The scope of that fix and all other release and future-target statements are unchanged. The historical next-week Series S target does not establish a later release. Reviewed independently; its different hash is retained and is not treated as byte-equivalent to Steam.",
       "related_reviewed_source_id": "hotfix171"
+    },
+    {
+      "id": "hotfix202",
+      "source_type": "official_publisher_article",
+      "publisher_article_id": "539328748730",
+      "feed_id": "publisher:539328748730",
+      "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+      "source_locator": "Published English article hllv-hotfix-2-0-2, complete embedded rssBody",
+      "hash_basis": "nightly.plain(title) + newline + nightly.plain(rssBody), UTF-8 SHA-256",
+      "review_scope": "Reviewed the full release notice for all platforms. It covers one PS5 audio crash, temporary Community Server support in Quick Deploy, Hard Capture Points on the original six maps and helicopter visual effects.",
+      "title": "Hotfix 2.0.2 | Changelog | Hell Let Loose: Vietnam",
+      "publisher": "Hell Let Loose / Team17",
+      "authority": "official_publisher",
+      "reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-2",
+      "published_at": "2026-12-15T09:57:30Z",
+      "content_sha256": "25f7c64a59404845d9ae492ae28a026e9be320c7cc88e0ef747c1ab785e93955",
+      "reviewed_at": "2026-12-15"
+    },
+    {
+      "id": "hotfix202_steam",
+      "announcement_id": "1851729137133045",
+      "url": "https://steamcommunity.com/games/3079210/announcements/detail/675139873430046732",
+      "related_reviewed_source_id": "hotfix202",
+      "review_scope": "The Steam announcement confirms the same four changes. The title, introduction and link back to 2.0.1 differ from the website. Each publication retains its own text hash.",
+      "title": "Hotfix 2.0.2 | Changelog | Live Now",
+      "publisher": "Hell Let Loose / Team17",
+      "authority": "official_publisher",
+      "reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133045",
+      "published_at": "2026-12-15T11:00:42Z",
+      "content_sha256": "374ab44fc0b06ae57a18c8d5794c0b5a808234dcad6945a11fde5b17f8716f47",
+      "reviewed_at": "2026-12-15"
     }
   ],
   "features": [
@@ -636,7 +667,8 @@
       ],
       "related_issue_ids": [
         "HLLV-058",
-        "HLLV-069"
+        "HLLV-069",
+        "HLLV-159"
       ],
       "related_suggestions": [],
       "monitor_terms": [
@@ -722,7 +754,8 @@
         }
       ],
       "related_issue_ids": [
-        "HLLV-069"
+        "HLLV-069",
+        "HLLV-159"
       ],
       "related_suggestions": [],
       "monitor_terms": [
@@ -3539,21 +3572,23 @@
     },
     {
       "id": "HLLV-F059",
-      "title": "Console memory and vegetation refinements",
+      "title": "Console stability, memory & vegetation",
       "category": "Graphics",
       "kind": "functionality_change",
       "current": {
         "availability": "live",
-        "summary": "The 1.7.1 memory and tree-detail changes remain. Update 2.0 adds memory optimisation, image stability and LOD/HLOD transitions, with further optimisation still planned.",
+        "summary": "Updates 1.7.1 and 2.0 improved console memory use, image stability and how tree detail changes with distance. Further optimisation was planned. Hotfix 2.0.2 fixes a PS5 audio fault that could freeze the game or close it after the sound broke up.",
         "source_ids": [
           "hotfix171",
-          "update2"
+          "update2",
+          "hotfix202",
+          "hotfix202_steam"
         ]
       },
-      "status": "in_development",
-      "change": "PS5 crashes associated with memory usage and audio remain on the Hotfix 2.0.2 work list. The 2.0.1 release does not close those failures or the distinct Series S regression.",
-      "target": "PS5 stability in 2.0.2 · early next week target",
-      "latest_source_id": "hotfix201",
+      "status": "released",
+      "change": "Hotfix 2.0.2 fixes a PS5 crash that followed audio breakup. The notes do not confirm fixes for other memory-related crashes or the Xbox Series S performance issue.",
+      "target": "PS5 audio fix released in 2.0.2",
+      "latest_source_id": "hotfix202",
       "history": [
         {
           "source_id": "hotfix171",
@@ -3569,6 +3604,11 @@
           "source_id": "hotfix201",
           "status": "in_development",
           "summary": "PS5 crashes associated with memory usage and audio remain on the Hotfix 2.0.2 work list. The 2.0.1 release does not close those failures or the distinct Series S regression."
+        },
+        {
+          "source_id": "hotfix202",
+          "status": "released",
+          "summary": "Hotfix 2.0.2 fixes a PS5 crash that followed audio breakup. The notes do not confirm fixes for other memory-related crashes or the Xbox Series S performance issue."
         }
       ],
       "related_issue_ids": [
@@ -3583,7 +3623,10 @@
         "console stability",
         "memory savings",
         "level of detail",
-        "impostor trees"
+        "impostor trees",
+        "PS5 stability",
+        "audio-related crash",
+        "memory usage"
       ],
       "editorial_history": [
         {
@@ -3619,6 +3662,25 @@
             "status": "released",
             "target": "Released in Update 2.0",
             "latest_source_id": "update2"
+          }
+        },
+        {
+          "date": "2026-12-15",
+          "reason": "The December 15 release notes specify which 2.0.2 changes shipped.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "The 1.7.1 memory and tree-detail changes remain. Update 2.0 adds memory optimisation, image stability and LOD/HLOD transitions, with further optimisation still planned.",
+              "source_ids": [
+                "hotfix171",
+                "update2"
+              ]
+            },
+            "change": "PS5 crashes associated with memory usage and audio remain on the Hotfix 2.0.2 work list. The 2.0.1 release does not close those failures or the distinct Series S regression.",
+            "status": "in_development",
+            "target": "PS5 stability in 2.0.2 · early next week target",
+            "latest_source_id": "hotfix201",
+            "title": "Console memory and vegetation refinements"
           }
         }
       ]
@@ -3877,15 +3939,17 @@
       "kind": "new_option",
       "current": {
         "availability": "live",
-        "summary": "Quick Deploy on the Main Menu automatically finds an available match on all platforms. Manual selection through the Server Browser remains available.",
+        "summary": "Quick Deploy finds a match from the Main Menu on all platforms. It now searches Community Servers too. Players can still choose a server manually in the Server Browser.",
         "source_ids": [
-          "update2"
+          "update2",
+          "hotfix202",
+          "hotfix202_steam"
         ]
       },
-      "status": "planned",
-      "change": "Quick Deploy is already live, but Community Server support is explicitly a future Hotfix 2.0.2 target. The December 11 notes do not establish that expansion as delivered.",
-      "target": "Community Servers in 2.0.2 · early next week target",
-      "latest_source_id": "hotfix201",
+      "status": "released",
+      "change": "Quick Deploy can now put you on a Community Server. A warning explains that the server may kick you if you do not meet its requirements.",
+      "target": "Quick Deploy in 2.0 · temporary expansion in 2.0.2",
+      "latest_source_id": "hotfix202",
       "history": [
         {
           "source_id": "update2",
@@ -3896,9 +3960,16 @@
           "source_id": "hotfix201",
           "status": "planned",
           "summary": "Quick Deploy is already live, but Community Server support is explicitly a future Hotfix 2.0.2 target. The December 11 notes do not establish that expansion as delivered."
+        },
+        {
+          "source_id": "hotfix202",
+          "status": "released",
+          "summary": "Quick Deploy can now put you on a Community Server. A warning explains that the server may kick you if you do not meet its requirements."
         }
       ],
-      "related_issue_ids": [],
+      "related_issue_ids": [
+        "HLLV-059"
+      ],
       "related_suggestions": [],
       "monitor_terms": [
         "quick deploy"
@@ -3919,6 +3990,24 @@
             "status": "released",
             "target": "Released in Update 2.0",
             "latest_source_id": "update2"
+          }
+        },
+        {
+          "date": "2026-12-15",
+          "reason": "The December 15 release notes specify which 2.0.2 changes shipped.",
+          "previous": {
+            "current": {
+              "availability": "live",
+              "summary": "Quick Deploy on the Main Menu automatically finds an available match on all platforms. Manual selection through the Server Browser remains available.",
+              "source_ids": [
+                "update2"
+              ]
+            },
+            "change": "Quick Deploy is already live, but Community Server support is explicitly a future Hotfix 2.0.2 target. The December 11 notes do not establish that expansion as delivered.",
+            "status": "planned",
+            "target": "Community Servers in 2.0.2 · early next week target",
+            "latest_source_id": "hotfix201",
+            "title": "Quick Deploy matchmaking"
           }
         }
       ]
@@ -4446,26 +4535,54 @@
       "category": "Servers",
       "kind": "functionality_change",
       "current": {
-        "availability": "not_confirmed_live",
-        "summary": "This addition is not confirmed live by the reviewed sources.",
-        "source_ids": []
+        "availability": "live",
+        "summary": "Quick Deploy temporarily includes Community Servers. A warning lets you know that a server can kick you if you do not meet its requirements.",
+        "source_ids": [
+          "hotfix202",
+          "hotfix202_steam"
+        ]
       },
-      "status": "planned",
-      "change": "Community Server support for Quick Deploy is targeted for Hotfix 2.0.2, early in the week following December 11. No exact release date is confirmed.",
-      "target": "Hotfix 2.0.2 · early next week target",
-      "latest_source_id": "hotfix201",
+      "status": "released",
+      "change": "Community Servers joined the search pool in 2.0.2. The team is working with server owners on a longer-term arrangement. The notes do not confirm a fix for the separate Server Browser search limit.",
+      "target": "Temporary support released in 2.0.2",
+      "latest_source_id": "hotfix202",
       "history": [
         {
           "source_id": "hotfix201",
           "status": "planned",
           "summary": "Community Server support for Quick Deploy is targeted for Hotfix 2.0.2, early in the week following December 11. No exact release date is confirmed."
+        },
+        {
+          "source_id": "hotfix202",
+          "status": "released",
+          "summary": "Community Servers joined the search pool in 2.0.2. The team is working with server owners on a longer-term arrangement. The notes do not confirm a fix for the separate Server Browser search limit."
         }
       ],
-      "related_issue_ids": [],
+      "related_issue_ids": [
+        "HLLV-059"
+      ],
       "related_suggestions": [],
       "monitor_terms": [
         "quick deploy",
         "community servers"
+      ],
+      "editorial_history": [
+        {
+          "date": "2026-12-15",
+          "reason": "The December 15 release notes specify which 2.0.2 changes shipped.",
+          "previous": {
+            "current": {
+              "availability": "not_confirmed_live",
+              "summary": "This addition is not confirmed live by the reviewed sources.",
+              "source_ids": []
+            },
+            "change": "Community Server support for Quick Deploy is targeted for Hotfix 2.0.2, early in the week following December 11. No exact release date is confirmed.",
+            "status": "planned",
+            "target": "Hotfix 2.0.2 · early next week target",
+            "latest_source_id": "hotfix201",
+            "title": "Quick Deploy for Community Servers"
+          }
+        }
       ]
     },
     {
@@ -4534,6 +4651,85 @@
         "bullet collision",
         "visible models",
         "launch maps"
+      ]
+    },
+    {
+      "id": "HLLV-F084",
+      "title": "Hard Capture Points on the six original maps",
+      "category": "Maps",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "live",
+        "summary": "Hard Capture Points should appear on the Tactical Map and function correctly on all six launch maps.",
+        "source_ids": [
+          "hotfix202",
+          "hotfix202_steam"
+        ]
+      },
+      "status": "released",
+      "change": "Hotfix 2.0.2 fixes Hard Caps that disappeared from the Tactical Map or behaved incorrectly on the original six maps.",
+      "target": "Released in Hotfix 2.0.2",
+      "latest_source_id": "hotfix202",
+      "history": [
+        {
+          "source_id": "hotfix201",
+          "status": "planned",
+          "summary": "The December 11 announcement lists missing Hard Caps on the original maps for the next hotfix."
+        },
+        {
+          "source_id": "hotfix202",
+          "status": "released",
+          "summary": "Hotfix 2.0.2 fixes Hard Caps that disappeared from the Tactical Map or behaved incorrectly on the original six maps."
+        }
+      ],
+      "related_issue_ids": [
+        "HLLV-158"
+      ],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "hard caps",
+        "hard capture points",
+        "hard cap"
+      ]
+    },
+    {
+      "id": "HLLV-F085",
+      "title": "Helicopter explosion effects",
+      "category": "Graphics",
+      "kind": "functionality_change",
+      "current": {
+        "availability": "live",
+        "summary": "Update 2.0 restored the explosion effect for players who missed the crash. Hotfix 2.0.2 changes when the effect appears and how quickly it plays.",
+        "source_ids": [
+          "update2",
+          "hotfix202",
+          "hotfix202_steam"
+        ]
+      },
+      "status": "released",
+      "change": "Hotfix 2.0.2 adjusts the timing and speed of helicopter explosion effects. The notes describe no change to damage.",
+      "target": "Visibility fix in 2.0 · timing adjustment in 2.0.2",
+      "latest_source_id": "hotfix202",
+      "history": [
+        {
+          "source_id": "update2",
+          "status": "released",
+          "summary": "Update 2.0 restored missing explosion effects for players who did not see the helicopter crash."
+        },
+        {
+          "source_id": "hotfix202",
+          "status": "released",
+          "summary": "Hotfix 2.0.2 adjusts the timing and speed of helicopter explosion effects. The notes describe no change to damage."
+        }
+      ],
+      "related_issue_ids": [
+        "HLLV-144"
+      ],
+      "related_suggestions": [],
+      "monitor_terms": [
+        "helicopter visual effects",
+        "helicopter explosion",
+        "helicopter explosion effects"
       ]
     }
   ]

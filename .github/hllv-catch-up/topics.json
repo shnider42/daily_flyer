@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
-  "reviewed_at": "2026-12-11",
+  "reviewed_at": "2026-12-15",
   "coverage_from": "2026-10-07",
-  "coverage_through": "2026-12-11",
-  "release": "Hotfix 2.0.1",
+  "coverage_through": "2026-12-15",
+  "release": "Hotfix 2.0.2",
   "topics": [
     {
       "id": "boat-spawning",
@@ -336,7 +336,7 @@
     },
     {
       "id": "server-browser",
-      "title": "Finding & saving servers",
+      "title": "Quick Deploy & favourite servers",
       "area": "Joining a match",
       "roles": [
         "all"
@@ -344,16 +344,18 @@
       "feature_ids": [
         "HLLV-F006",
         "HLLV-F007",
-        "HLLV-F066"
+        "HLLV-F066",
+        "HLLV-F081"
       ],
-      "overview": "Save up to 50 favourite servers or use Quick Deploy to find a match.",
-      "takeaway": "Favourites capacity rises from 10 to 50; Quick Deploy is available on every platform.",
-      "context": "The search cap limits the results returned at once. Changing the number of Official Servers is a temporary allocation measure, separate from the planned 2.0 workaround.",
-      "caution": "Quick Deploy Community Server support is still a Hotfix 2.0.2 target, early next week from the December 11 announcement. The EOS 200-result workaround also remains unconfirmed; neither is established by 2.0.1.",
+      "overview": "Quick Deploy can now put you on a Community Server. The server’s own rules still apply.",
+      "takeaway": "Quick Deploy now searches Community Servers too. A warning explains that a server can kick you if you don’t meet its requirements.",
+      "context": "Quick Deploy on the Main Menu finds a match for you. To pick a specific server, open the Server Browser in Enlist. You can save up to 50 favourites.",
+      "caution": "The publisher describes this arrangement as temporary. The separate 200-result limit in the Server Browser still has no confirmed fix.",
       "issue_ids": [
         "HLLV-058",
         "HLLV-059",
-        "HLLV-069"
+        "HLLV-069",
+        "HLLV-159"
       ],
       "changes": [
         {
@@ -373,6 +375,12 @@
           "summary": "Favourites capacity and automatic match finding expand.",
           "before": "Favourites were limited to 10 and this Quick Deploy feature was not available.",
           "after": "Save 50 favourites or let Quick Deploy find an available match; manual browsing remains."
+        },
+        {
+          "source_id": "hotfix202",
+          "summary": "Community Servers enter the Quick Deploy search.",
+          "before": "Quick Deploy could find a match, but it left Community Servers out of the search.",
+          "after": "The search includes Community Servers and warns you about their entry requirements."
         }
       ],
       "overview_order": 12
@@ -597,7 +605,7 @@
       "overview": "Weapon fire gains another sound layer; friendly spawn sounds become quieter.",
       "takeaway": "Update 2.0 adds weapon audio and reduces friendly Garrison and Outpost volume while retaining enemy spawn volume.",
       "context": "Background battle sounds are ambience; they do not necessarily indicate player actions.",
-      "caution": "Weapon and spawn-audio changes do not close the PS5 audio-cutout/memory-crash case. The December 11 announcement still targets that stability work for 2.0.2.",
+      "caution": "For the PS5 crash that followed audio breaking up, see “PS5 audio crashes & console performance” or the linked PS5 bug report.",
       "issue_ids": [
         "HLLV-028",
         "HLLV-099",
@@ -695,7 +703,7 @@
     },
     {
       "id": "console-stability-vegetation",
-      "title": "Console stability & tree detail",
+      "title": "PS5 audio crashes & console performance",
       "area": "Performance and distant scenery",
       "roles": [
         "all"
@@ -704,10 +712,10 @@
         "HLLV-F059",
         "HLLV-F068"
       ],
-      "overview": "More memory and scenery improvements arrive, alongside selectable Xbox Series S graphics modes.",
-      "takeaway": "Series S can target 30 FPS at dynamic 1440p or 60 FPS at dynamic 1080p; memory and LOD work continues.",
-      "context": "Memory limits can affect stability. LOD changes how complex scenery is shown at distance; neither change proves every crash or visual report is fixed.",
-      "caution": "The 2.0 and 2.0.1 notes do not explicitly close the earlier Series S regression. PS5 memory/audio crashes remain targeted for 2.0.2. Graphics-mode targets are not independent measurements.",
+      "overview": "Hotfix 2.0.2 fixes a PS5 crash that could start with the sound breaking up.",
+      "takeaway": "On PS5, broken audio could lead to a freeze or crash. Hotfix 2.0.2 fixes that sequence. Other memory-related crashes remain a separate concern.",
+      "context": "The PS5 fix concerns the audio system. Earlier updates reduced memory use and adjusted how much detail appears in distant trees. Xbox Series S also gained a choice between image quality and frame rate.",
+      "caution": "The notes do not explicitly resolve every PS5 memory crash or the earlier Series S performance problem. The frame rates below are publisher targets. We have no independent measurements.",
       "issue_ids": [
         "HLLV-003",
         "HLLV-056",
@@ -727,6 +735,12 @@
           "summary": "Console visuals and memory receive further changes.",
           "before": "1.7.1 introduced memory and tree-detail refinements; the new Series S mode choice was not available.",
           "after": "2.0 adds more memory/LOD work and Series S Quality and Performance modes."
+        },
+        {
+          "source_id": "hotfix202",
+          "summary": "The publisher reports a fix for one PS5 audio fault.",
+          "before": "Sound could break up, then the game could freeze or close unexpectedly.",
+          "after": "Hotfix 2.0.2 corrects the audio fault behind that sequence on PS5."
         }
       ],
       "overview_order": 23
@@ -1116,6 +1130,66 @@
         }
       ],
       "overview_order": 36
+    },
+    {
+      "id": "hard-capture-points",
+      "title": "Hard Capture Points on the original maps",
+      "area": "Tactical Map & objectives",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F084"
+      ],
+      "overview": "The publisher fixed missing or malfunctioning Hard Capture Points on the six original maps.",
+      "takeaway": "On the six launch maps, a Hard Capture Point could vanish from the Tactical Map or behave incorrectly. Hotfix 2.0.2 addresses both problems.",
+      "context": "The fix covers both what you see on the Tactical Map and how the objective works in the match.",
+      "caution": "The notes cover the original six maps. They describe no change to Khe Sanh or to the rules for capturing a point.",
+      "issue_ids": [
+        "HLLV-158"
+      ],
+      "changes": [
+        {
+          "source_id": "hotfix202",
+          "summary": "Hard Capture Points get a visibility and behaviour fix.",
+          "before": "A point could be missing from the Tactical Map or fail to work as intended.",
+          "after": "The publisher reports that the affected points now appear and function correctly on all six launch maps."
+        }
+      ],
+      "overview_order": 37
+    },
+    {
+      "id": "helicopter-effects",
+      "title": "Helicopter explosion effects",
+      "area": "Vehicle visuals",
+      "roles": [
+        "all"
+      ],
+      "feature_ids": [
+        "HLLV-F085"
+      ],
+      "overview": "The explosion animation plays with new timing when a helicopter crashes.",
+      "takeaway": "Update 2.0 fixed a missing visual effect for players who missed the crash. Hotfix 2.0.2 adjusts when the explosion appears and how fast it plays.",
+      "context": "The December 7 fix affected players who didn’t see the helicopter go down. The December 15 notes cover the animation itself.",
+      "caution": "The notes give no exact timings and describe no change to damage or flight behaviour.",
+      "issue_ids": [
+        "HLLV-144"
+      ],
+      "changes": [
+        {
+          "source_id": "update2",
+          "summary": "Update 2.0 addresses a missing explosion effect.",
+          "before": "If you didn’t see the crash, the explosion effect could fail to appear.",
+          "after": "The effect should appear even for players who didn’t see the crash."
+        },
+        {
+          "source_id": "hotfix202",
+          "summary": "Hotfix 2.0.2 adjusts the animation.",
+          "before": "The visibility fix was already in place. The publisher gave no earlier playback speed.",
+          "after": "The explosion effect plays with revised timing and speed."
+        }
+      ],
+      "overview_order": 38
     }
   ],
   "reviewed_source_ids": [

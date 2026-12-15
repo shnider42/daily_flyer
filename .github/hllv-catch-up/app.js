@@ -20,6 +20,7 @@
   const source = id => data.sources.find(s=>s.id===id);
   const sourceLink = id => {const s=source(id),url=safeURL(s?.url);return url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(s.title)+' ↗</a>':'<span>Source unavailable</span>';};
   function preset(kind) {
+    if(kind==='latest')return data.coverage_through;
     const d=new Date();
     if(kind==='week')d.setDate(d.getDate()-7);
     else {const n=d.getDate();d.setDate(1);d.setMonth(d.getMonth()-1);const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(n,last));}
@@ -40,7 +41,7 @@
     if(since&&(!validDay(since)||since>today())){since='';routeNote='That date is not valid. Showing the current refresher.';}
     if(!Object.hasOwn(roles,role)){role='all';routeNote='That role is not available. Showing all roles.';}
     if(topic&&data&&!data.topics.some(t=>t.id===topic)){topic='';routeNote='That topic is not in this edition. Browse the available briefings below.';}
-    state={since,role,topic,depth};mode=since?'custom':'all';showAll=!!topic||depth==='detailed';
+    state={since,role,topic,depth};mode=since===data?.coverage_through?'latest':since?'custom':'all';showAll=!!topic||depth==='detailed'||mode==='latest';
   }
   function syncURL() {history.replaceState(null,'',hash());}
   function matching() {
@@ -106,7 +107,7 @@
     if(mode==='custom'&&(!validDay(input.value)||input.value>today())){message.textContent='Choose a valid date on or before today.';input.setAttribute('aria-invalid','true');return;}
     input.removeAttribute('aria-invalid');message.textContent='';state.since=mode==='all'?'':mode==='custom'?input.value:preset(mode);
     document.getElementById('catchUpShareFallback').hidden=true;
-    state.role=document.getElementById('catchUpRole').value;state.topic='';showAll=state.depth==='detailed';
+    state.role=document.getElementById('catchUpRole').value;state.topic='';showAll=state.depth==='detailed'||mode==='latest';
     syncURL();renderResults();
   }
   async function copyLink() {
@@ -119,7 +120,7 @@
     host.innerHTML = '<main class="cu-main">'+
       '<header class="cu-heading"><span class="section-kicker" id="catchUpDepthLabel">Catch Up</span><h1 tabindex="-1">Back after a break?</h1><p id="catchUpIntro"></p><span class="cu-edition">Through '+esc(data.release)+' · '+esc(date(data.coverage_through))+'</span></header>'+
       '<div class="cu-controls">'+
-        '<label>Last played<select id="catchUpWhen"><option value="all">Not sure</option><option value="week">A week ago</option><option value="month">A month ago</option><option value="custom">Pick a date</option></select></label>'+
+        '<label>Last played<select id="catchUpWhen"><option value="all">Not sure</option><option value="latest">Last patch</option><option value="week">A week ago</option><option value="month">A month ago</option><option value="custom">Pick a date</option></select></label>'+
         '<label>Game familiarity<select id="catchUpDepth" aria-label="Game familiarity before your break">'+Object.entries(depths).map(([v,d])=>'<option value="'+v+'">'+d.experience+'</option>').join('')+'</select></label>'+
         '<label id="catchUpDateLabel"'+(mode==='custom'?'':' hidden')+'>Date<input id="catchUpDate" type="date" max="'+today()+'" value="'+esc(state.since||preset('month'))+'" aria-describedby="catchUpMessage"></label>'+
         '<label>Role (optional)<select id="catchUpRole">'+Object.entries(roles).map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')+'</select></label>'+
@@ -137,14 +138,10 @@
         '<p>Official sources establish mechanics and balance changes. This section describes those changes and their limits. Planned features are excluded. New announcements flag a review; they do not automatically rewrite these facts. Related bug records keep their own evidence status.</p>'+
         '<p>No account is needed. Your selected date, familiarity, and role appear in the shareable URL; they are not a record of your actual game activity.</p>'+
       '</details><a href="#features">Explore the full content tracker →</a><a href="#suggestions">Suggest a topic for Catch Up →</a></footer></main>';
-    document.getElementById('catchUpWhen').options[0].textContent='Not sure';
-    document.getElementById('catchUpWhen').options[1].textContent='A week ago';
-    document.getElementById('catchUpWhen').options[2].textContent='A month ago';
-    document.getElementById('catchUpWhen').options[3].textContent='Pick a date';
     document.getElementById('catchUpWhen').value=mode;document.getElementById('catchUpRole').value=state.role;
     document.getElementById('catchUpDepth').value=state.depth;
     document.getElementById('catchUpDepth').addEventListener('change',e=>{
-      state.depth=e.target.value;showAll=state.depth==='detailed';
+      state.depth=e.target.value;showAll=state.depth==='detailed'||mode==='latest';
       document.getElementById('catchUpMessage').textContent='';
       document.getElementById('catchUpShareFallback').hidden=true;
       syncURL();renderResults();
