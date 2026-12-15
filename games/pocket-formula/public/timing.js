@@ -69,7 +69,6 @@ const Timing=(()=>{
       history.replaceState(null,'',url.pathname+url.search+url.hash)
     }
     Garage.refresh()
-
   }
   function setup(){
     const solo=mode!=='race'
@@ -199,9 +198,10 @@ const Timing=(()=>{
     textAt('lapText',!timed.started?(count>0?'Ready':'Run-up'):flying?'Lap '+(me.completed+1):
       mode==='trial'?'Lap '+(me.completed+1)+'/3':'Sprint')
     textAt('timer',format(timed.started?Math.floor(1000*(clock-timed.start)):0))
-    const leader=records.status(current).rows[0]
-    const target=personal?'PB '+format(personal.ms):'PB —'
-    textAt('paceTarget',target+(leader?' · P1 '+format(leader.ms):''))
+    const boardState=records.status(current),leader=boardState.rows[0]
+    const rank=personal&&boardState.personal?.ms===personal.ms?'P'+boardState.personal.rank+' · ':''
+    const target=personal?rank+'PB '+format(personal.ms):'PB —'
+    textAt('paceTarget',target+(leader&&!leader.mine?' · P1 '+format(leader.ms):''))
     let line='',tone=''
     if(timed.dirty){line='Invalid · '+timed.dirty;tone='slow'}
     else if(!timed.started)line=count>0?'Hold accelerate':'Cross the line'
@@ -213,7 +213,7 @@ const Timing=(()=>{
       if(Number.isFinite(diff)){line+='  '+delta(diff);tone=diff>0?'slow':'fast'}
     }else line=flying?'Flying lap':'Clean run'
     textAt('paceDelta',line)
-    $('paceDelta').className=tone
+    if($('paceDelta').className!==tone)$('paceDelta').className=tone
   }
   return {init,menu,setup,begin,hud,score,get mode(){return mode}}
 })()

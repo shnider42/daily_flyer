@@ -226,7 +226,7 @@ const Garage=(()=>{
     $('acknowledge').hidden=!out
     $('pause').hidden=out
     if(openSheet==='pitPlan'&&!canBox(me))closePit()
-    textAt('lapText','Lap '+lapOf(me)+'/'+raceLaps)
+    if(typeof timed==='undefined'||!timed)textAt('lapText','Lap '+lapOf(me)+'/'+raceLaps)
     textAt('carLabel','Car '+me.number)
     const life=Math.round(100*Strategy.life(me)),rubber=$('rubber')
     rubber.style.setProperty('--compound',Strategy.compounds[me.compound].color)

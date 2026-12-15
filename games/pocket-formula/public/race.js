@@ -305,7 +305,9 @@ const Speedway=(()=>{
     if(oval){
       c.lane=(c.id&1)-1
       c.t=c.lane*band
-      c.pace=.971+.007*sin(c.id*2.17)
+      c.pace=.962+.008*sin(Number(c.number)*2.17)
+      c.ovalPlan={checkAt:0,pressure:0,buffer:8.45,readyAt:0,runUntil:0,
+        liftUntil:0,sendUntil:0,tune:undefined,leader:-1,joined:0,boxLap:-1,entering:false,leaving:false}
       c.accel=.985+.012*cos(c.id*1.65)
     }
   }
@@ -325,8 +327,16 @@ const Speedway=(()=>{
     // receive local flags after the restart without locking an endless yellow.
     let incident=false
     for(const b of cars){
+      // A slow line of cars at a hairpin can merit a local warning.
+      // Don't neutralize the whole circuit for a rolling queue.
+      const queue=b.hazard===2&&b.v>=1.5&&b.v<4&&!b.human&&!b.skating&&
+        abs(b.yaw)<.3&&b.impact<.05&&cars.some(car=>{
+          if(car===b||car.finished||car.d.out||car.pit||abs(car.t-b.t)>4)return false
+          const gap=roadGap(car,b)
+          return gap>0&&gap<20&&car.v>1
+        })
       const danger=!b.pit&&!b.finished&&(b.d.out||b.walk?.hit||
-        b.skating&&abs(b.yaw)>.92||b.hazard===2&&b.v<4)
+        b.skating&&abs(b.yaw)>.92||b.hazard===2&&b.v<4&&!queue)
       if(danger&&!b.flagged)incident=true
       b.flagged=!!danger
     }
@@ -359,7 +369,27 @@ const Speedway=(()=>{
     c.wake=tow*factor
     c.tow=5*Math.round(c.wake*20)
     c.pushed=push>.55&&factor>.6
+    if(ovalCourse())c.ovalPlan.pressure=push*factor
     c.suction=(.235*tow+.09*push-.082*side)*factor
+  }
+  // Signal early so the cars behind can react before a group peels off.
+  // Move one groove at a time toward pit road. Cars leaving Talladega
+  // stay on the apron until they have speed and an opening to merge.
+  function strategy(c){
+    const plan=c.ovalPlan
+    if(c.pit){
+      if(c.pit.phase==='exit'){
+        c.lane=-1
+        plan.leaving=circuit==='talladega'
+      }
+      return
+    }
+    const toEntry=L+Pit.entry-wrap(c.s)
+    if(c.s>0&&toEntry<860&&toEntry>0&&plan.boxLap!==c.completed&&canBox(c)){
+      plan.boxLap=c.completed
+      c.order??=Strategy.plan(c,raceLaps)
+    }
+    plan.entering=!!c.order&&toEntry<880&&toEntry> -90
   }
   function prepare(dt){
     raceControl(dt)
@@ -369,40 +399,151 @@ const Speedway=(()=>{
     }
     for(const c of cars){
       air(c)
+      if(!c.human&&!c.finished&&!c.d.out&&!c.skating)strategy(c)
       c.nextLane=c.lane
       c.ovalSpeed=c.skating?.along??(c.human?c.v*cos(c.yaw):c.v)
     }
-    for(const c of cars)if(!c.human&&!c.pit&&!c.finished&&!c.d.out&&!c.skating)plan(c)
+    for(const c of cars)if(!c.human&&!c.pit&&!c.finished&&!c.d.out&&!c.skating)plan(c,dt)
     for(const c of cars)c.lane=c.nextLane
   }
   // The same drag model feeds the AI's maintenance throttle. Without
   // that term even matched cars back out of the draft on the straights.
   const resistance=c=>1.1+.00132*c.v*c.v*(1-c.suction)
-  function plan(c){
+
+  // Mechanical sympathy buys corner speed on a long run. The narrower
+  // banking at Indianapolis makes following another car into the turn
+  // costly, whereas a pair at Talladega can stay together at full speed.
+  function pace(c,p,indy,bend,wear,late,now){
+    const style=c.style
+    // Sample each driver's form once at the green, using the race RNG.
+    c.ovalPlan.tune??=((c.d.random?.()??.5)-.5)*1.85
+    const saving=style.care*(1-late)
+    const confidence=style.brake-.5
+    const carried=now<c.ovalPlan.sendUntil
+    const grip=clamp((c.compound==='soft'?.55:c.compound==='hard'?-.5:0)
+      -max(0,wear-.34)**2*11,-5,.55)
+    const outside=(c.t/band+1)*.56
+    const corner=indy?grip+1.4*confidence-.9*saving-1.8*c.wake+.6*outside:
+      .54*grip+.55*confidence-.45*saving+.87*outside
+    // A driver who pulls out to pass stays on the gas briefly rather
+    // than lifting the instant the nose comes out of the slipstream.
+    // The real wake and drag are still computed at the current position.
+    return min(90.8,p.safe*c.pace+c.ovalPlan.tune+bend*corner+.78*late+
+      (carried?4.2:3.85*c.wake)+2.45*c.ovalPlan.pressure)
+  }
+
+  // Vary the gap with traffic and intent. Build a run by easing off,
+  // then closing again. Don't check up in front of a pusher.
+  function headway(c,indy,bend,wear,late,now,dt){
+    const style=c.style
+    const comfort=1-.55*style.attack-.45*style.brake
+    const launch=clamp((now-5)/6,0,1)
+    const opening=now<c.ovalPlan.liftUntil
+    const attacking=now<c.ovalPlan.runUntil&&!opening
+    const mean=indy?10+comfort*7+3*bend+3*wear:6.45+comfort*4.8+style.care*wear
+    const space=c.ovalPlan.entering?14:opening?mean+8:attacking?6.3:mean-(mean-6.7)*late*.72
+    const desired=8.45+launch*(space-8.45)
+    c.ovalPlan.buffer+=clamp(desired-c.ovalPlan.buffer,-5*dt,2.5*dt)
+    return c.ovalPlan.buffer
+  }
+
+  // On a green track, check mirrors at individual intervals. The safety
+  // envelope and the response to an incident still run at every tick.
+  function chooseLane(c,lanes,forced,risk,late,now,indy,bend){
+    const style=c.style,here=lanes[c.lane+1]
+    const inRun=now<c.ovalPlan.runUntil,charging=inRun&&now>=c.ovalPlan.liftUntil
+    // A car deeper into the braking zone isn't necessarily slower.
+    const braking=indy&&here.ahead<40?max(0,at(c.s).safe-at(c.s+here.ahead).safe):0
+    const closing=clamp(c.v-here.speed-braking,-4,6)
+    const inLine=here.ahead<38
+    const tandem=here.teammate||c.ovalPlan.pressure>.45
+    const pushing=inLine&&here.ahead<12&&tandem
+    // Count time tucked up behind the head of this line. A pusher can
+    // become the challenger once the pair is clear of the next train.
+    // Leave a teammate in front longer, but race them for the flag.
+    const pair=c.ovalPlan
+    const leader=here.ahead<19&&!here.block?here.leader:-1
+    if(pair.leader!==leader){pair.joined=now;pair.leader=leader}
+    const patient=9+(1-style.attack)*19+(here.teammate?16:0)
+    const challenge=leader!==-1&&c.v>68&&now-pair.joined>patient*(1-late)+2&&
+      closing>-.35&&(!indy||bend<.3&&at(c.s+130).safe>86)
+    if(!forced){
+      if(now<c.ovalPlan.checkAt||c.ovalPlan.entering||c.ovalPlan.leaving)return
+      c.ovalPlan.checkAt=now+.19+.15*(1-style.attack)+.04*(c.id%4)
+      if(inRun&&!charging)return
+    }
+    let best=forced?-100:1.62-risk*.94+(pushing?1.15*(1-late):0)
+    let exit=false
+    for(let other=c.lane-1;other<=c.lane+1;other+=2){
+      const option=lanes[other+1]
+      if(!option?.open||option.block&&option.ahead<72)continue
+      if(option.ahead>22&&(!inLine||option.speed>=here.speed-1))exit=true
+      // Stay with a strong line unless the closing rate justifies pulling
+      // out, or a faster train or a teammate is within reach.
+      const run=inLine?closing+(charging&&closing>.42?1.65:0):0
+      const capture=option.ahead<39&&option.speed>=c.v-.8&&(!inLine||here.ahead>option.ahead)
+      const speed=option.ahead<42?clamp(option.speed-c.v,-4,2):0
+      const support=option.help+Number(option.teammate)
+      const groove=(.5-style.apex)*(other-c.lane)
+      const open=option.ahead>36
+      const penalty=open&&inLine&&!indy&&!charging&&!challenge?1.25*(1-late):0
+      const score=(challenge&&open?2.5+late:0)+run+speed*.7+support*(1.4-late)+groove*.85+(capture?1.3:0)
+        +(inLine&&here.ahead<13?.8*late:0)-penalty-(indy?bend*1.1+.28:0)
+      if(score>best){best=score;c.nextLane=other}
+    }
+    if(c.nextLane!==c.lane){
+      c.commitUntil=now+4.8-1.4*risk+1.2*style.defend
+      if(!forced&&inLine&&(closing>0||charging||challenge)){
+        c.ovalPlan.sendUntil=now+(challenge?4.2:2.1)+.9*style.attack
+      }
+      c.ovalPlan.runUntil=0
+    }else if(exit&&inLine&&!inRun&&!pushing&&!forced&&now>8&&
+      c.ovalPlan.readyAt<=now&&here.ahead<17&&c.ovalPlan.pressure<.22&&
+      abs(closing)<1.2&&c.v>70&&(!indy||bend<.4)&&risk>.42){
+      c.ovalPlan.liftUntil=now+2.6-.85*late
+      c.ovalPlan.runUntil=c.ovalPlan.liftUntil+5
+      c.ovalPlan.readyAt=now+19+10*(1-style.attack)
+    }
+  }
+
+  function plan(c,dt){
     const p=at(c.s),scale=1-c.t*p.k,now=clock+retireTime
-    const style=c.style,late=c.s>(raceLaps-.5)*L
+    const style=c.style,indy=circuit==='indy'
+    const late=clamp(1-(raceLaps*L-c.s)/(.82*L),0,1)
     const yellow=neutral()||c.yellowGap<Infinity||c.doubleGap<Infinity
-    const risk=style.attack+(late?.35:0)
+    const wear=1-Strategy.life(c)
+    const risk=style.attack+.51*late-.28*wear*style.care*(1-late)
+    const bend=clamp(-p.k*290,0,1)
     const lanes=c.lines??=Array.from({length:3},()=>({}))
     for(const row of lanes){
-      row.open=true;row.ahead=200;row.speed=90;row.block=false;row.help=0
+      row.open=true;row.ahead=200;row.speed=90;row.block=false;row.help=0;row.teammate=false
     }
-    let target=min(89.8,p.safe*c.pace+3.35*c.wake+(c.pushed?.95:0))
+    const intent=c.ovalPlan
+    if(yellow||intent.entering||intent.leaving){
+      intent.runUntil=intent.liftUntil=intent.sendUntil=0
+      intent.leader=-1
+    }
+    const buffer=headway(c,indy,bend,wear,late,now,dt)
+    let target=pace(c,p,indy,bend,wear,late,now)
     if(neutral())target=limit
     target=Flags.pace(c,target)
     let lo=-9.35,hi=5.85,obstacle=false,blocked=false,detours=null
     const feed=resistance(c)/12
     // Consider the occupied lane and the lane being entered. Leave a
     // pass open only if both front and rear gaps will survive the move.
-    function consider(gap,t,v,width,aim,urgent){
+    function consider(gap,t,v,width,aim,urgent,rival){
+      const teammate=rival?.team===c.team
       const closing=c.v-v
       const shift=clamp(gap-.95*closing,-250,250)
       for(let i=0;i<3;i++){
         const pos=band*(i-1),row=lanes[i]
         if((t-pos)*(aim-pos)>0&&min(abs(t-pos),abs(aim-pos))>width)continue
         if(min(gap,shift)<9&&max(gap,shift)>-8.2)row.open=false
-        if(gap>0&&gap<row.ahead){row.ahead=gap;row.speed=v;row.block=urgent}
-        if(gap<0&&gap> -16)row.help=max(row.help,1+gap/16)
+        if(gap>0&&gap<row.ahead){
+          row.ahead=gap;row.speed=v;row.block=urgent;row.teammate=teammate&&gap<38;row.t=t
+          row.leader=rival&&rival.wake<.2&&!rival.order&&!rival.pit?rival.id:-1
+        }
+        if(!urgent&&gap<0&&gap> -30&&closing<3)row.help=max(row.help,(teammate?1.5:1)*(1+gap/30))
       }
       const dy=t-c.t
       if(gap> -6.1&&gap<6.1&&abs(dy)>1.45){
@@ -411,9 +552,9 @@ const Speedway=(()=>{
       }
       if(gap<=0||abs(dy)>width&&abs(aim-c.t)>width&&(t-c.t)*(aim-c.t)>0)return
       if(urgent&&gap<130)obstacle=true
-      const spacing=urgent?9.8:yellow?8.4+.04*c.v:7.45+.013*c.v
+      const spacing=urgent?9.8:yellow?8.4+.04*c.v:buffer
       const room=gap-spacing
-      const safe=sqrt(v*v+2*(urgent?14:12)*max(0,room))
+      const safe=sqrt(v*v+2*(urgent?14:now<c.ovalPlan.runUntil?20:12)*max(0,room))
       const pace=v+room*(urgent?1.15:.73)
       const maintenance=!urgent&&room>=-1&&v>22?feed/.5:0
       // At green the pack accelerates as a group. Waiting to see the
@@ -425,7 +566,14 @@ const Speedway=(()=>{
     for(const b of cars){
       if(b===c||b.finished)continue
       const gap=roadGap(b,c)*scale
-      if(b.order)target=min(target,Pit.yieldSpeed(c,b,gap))
+      if(b.order){
+        target=min(target,Pit.yieldSpeed(c,b,gap))
+        // A fast through car leaves extra room for the car peeling off,
+        // including the inside lanes its nose is about to cross.
+        if(b.ovalPlan.entering&&gap>0&&gap<36&&c.t<b.t+2.7){
+          target=min(target,b.v+feed*2+clamp((gap-13)*.53,-4,5))
+        }
+      }
       if(b.walk&&!b.walk.safe){
         const path=crossing(c,b.walk,scale,now)
         if(path)consider(path.gap,b.walk.t,0,2.42,(path.left+path.right)/2,true)
@@ -437,24 +585,30 @@ const Speedway=(()=>{
         ;(detours??=[]).push({gap,t:b.t,width:width+.38})
       }
       const aim=b.human||b.pit||urgent?b.t+clamp(b.u*.5,-3,3):b.lane*band
-      consider(gap,b.t,max(0,b.ovalSpeed),width,aim,urgent)
+      consider(gap,b.t,max(0,b.ovalSpeed),width,aim,urgent,b)
     }
     const here=lanes[c.lane+1]
     const forced=obstacle||here.block&&here.ahead<130
-    if((forced||!yellow&&now>c.commitUntil)&&abs(c.t-band*c.lane)<1.25){
-      let best=forced?-10:.96-.65*risk
-      for(const other of [c.lane-1,c.lane+1]){
-        const option=lanes[other+1]
-        if(!option?.open||option.block&&option.ahead<72)continue
-        const partner=option.ahead<35&&option.speed>=c.v-1
-        const run=here.ahead<32?clamp(c.v-here.speed,-3,5)+max(0,16-here.ahead)*.048:-1
-        const score=run+(partner?.55:0)+.43*option.help-.28*abs(other)+
-          (other===-1?.23*style.apex:.14*style.defend)-(option.ahead<here.ahead&&option.speed<c.v?2:0)
-        if(score>best){best=score;c.nextLane=other}
-      }
-      if(c.nextLane!==c.lane)c.commitUntil=now+2.8-.9*style.attack
+
+    if(abs(c.t-band*c.lane)<1.25){
+      if(intent.entering&&c.lane> -1&&lanes[c.lane].open&&!forced)c.nextLane--
+      else if(forced||!yellow&&now>c.commitUntil)chooseLane(c,lanes,forced,risk,late,now,indy,bend)
     }
-    let desired=clamp(c.nextLane*band,lo,hi)
+    // Follow the car in front through a curve to keep the draft. In
+    // clear air use the natural entry and exit of the driver's groove.
+    const next=lanes[c.nextLane+1]
+    const centre=c.nextLane*band
+    const arc=(indy?.72:.34)*(.55-bend)
+    const lineBias=(.5-style.apex)*.63+arc
+    const draft=next.ahead<36&&!next.block?clamp((36-next.ahead)/22,0,.75):0
+    const follow=draft?clamp(next.t-centre,-.56,.56):0
+    const offset=forced||yellow||now<5?0:lineBias*(1-draft)+follow*draft
+    let desired=clamp(centre+offset,lo,hi)
+    if(intent.leaving&&!forced){
+      if(c.v>68&&lanes[0].open)intent.leaving=false
+      else desired=clamp(-8.95,lo,hi)
+    }
+    if(intent.entering&&c.nextLane===-1&&!forced)desired=clamp(-7.04,lo,hi)
     if(detours){
       // A stopped car can occupy an entire groove. Look for a corridor
       // on the apron or between the actual edges of adjacent wrecks.
@@ -483,6 +637,199 @@ const Speedway=(()=>{
   return {grid,parade,prepare,resistance,neutral,limit}
 })()
 
+// Road-course tactics run at a driver's decision cadence. The collision,
+// pedestrian, flag and pit constraints in traffic() still run at 90 Hz.
+// Distances are relative to the next corner, never to the player's rank.
+const Racecraft=(()=>{
+  const unit=n=>clamp(n,0,1)
+  function profile(c){
+    // One draw at the start, independent phases for successive corners.
+    const seed=Math.floor(c.d.random()*4294967295)^Math.imul(Number(c.number)+1,2654435761)
+    const mind={seed:seed||1,next:0,focus:-1,shadow:0,pressure:0,move:'line',until:0,
+      cooldown:0,guard:0,miss:0,errorAt:0,wide:0,side:0,load:0,busy:false,rival:-1}
+    const form=random(mind)-.5
+    mind.form=.041*form+.031*(c.id/max(1,cars.length-1)-.5)
+    mind.launch=.08+.15*random(mind)
+    mind.bias=(random(mind)-.5)*.85
+    mind.tempo=.11+.08*random(mind)
+    return mind
+  }
+  function random(m){
+    m.seed=(Math.imul(1664525,m.seed)+1013904223)>>>0
+    return m.seed/4294967296
+  }
+  function choose(c,m,now,pace,risk,wear){
+    const style=c.style,margin=max(32,c.v*1.15)
+    const elapsed=clamp(now-m.next+m.tempo,0,.25)
+    m.next=now+m.tempo
+    let front=null,back=null,gap=margin,rear=margin,clearL=true,clearR=true
+    const horizon=.78+.22*(1-risk)
+    for(const b of cars){
+      if(b===c||b.finished||b.d.out||b.pit||b.walk)continue
+      const d=roadGap(b,c)
+      if(d>margin+15||d< -margin-35)continue
+      if(d>0&&d<gap){front=b;gap=d}
+      if(d<=0&&-d<rear){back=b;rear=-d}
+      // Both a fast car coming from behind and a car moving across us
+      // can occupy the escape route before the lane change is complete.
+      const projected=d+(b.v-c.v)*horizon
+      if(max(d,projected)>-10&&min(d,projected)<12){
+        const sweep=b.t+clamp(.45*b.u,-3,3)
+        if(min(b.t,sweep)<-.35)clearL=false
+        if(max(b.t,sweep)>.35)clearR=false
+      }
+    }
+    const id=front?.id??-1
+    m.shadow=id===m.focus&&front?min(6,m.shadow+elapsed):0
+    m.focus=id
+    const chased=back&&rear<max(17,c.v*.65)&&back.v>c.v-3
+    m.pressure=clamp(m.pressure+elapsed*(chased?.5:-.32),0,1)
+    m.busy=rear<10||gap<10
+    const ahead=max(24,c.v*.82),bend=at(c.s+ahead).k
+    const next=at(c.s+ahead*2).k
+    const corner=abs(bend)>.0035?bend:next
+    const inside=Math.sign(corner)
+    const straight=abs(at(c.s).k)<.0055&&abs(bend)<.009
+    const final=c.s>(raceLaps-.55)*L
+    m.load=front&&abs(front.t-c.t)<2.8?unit(1-gap/32):0
+    // A worn tire, a sustained chase and late braking can cost a driver
+    // the apex. One decision per braking zone, not a random dart per tick.
+    if(abs(bend)>.008&&abs(at(c.s).k)<.006&&now>=m.errorAt){
+      m.errorAt=now+5
+      const chance=.009+.047*m.pressure+.08*unit((wear-.45)*2)+.015*style.brake
+      if(random(m)<chance&&!m.busy){
+        m.miss=now+1.5+.6*random(m)
+        m.wide=-Math.sign(bend)*(1.2+1.2*random(m))
+      }
+    }
+    if(c.order){m.move='pit';m.side=Pit.side;return}
+    if(m.move==='pass'&&m.rival>=0){
+      const rival=cars[m.rival]
+      const distance=roadGap(rival,c)
+      // Carry momentum past the door before blending back in. Abandon
+      // a stalled run instead of feinting every few metres.
+      if(!rival.finished&&!rival.d.out&&!rival.pit&&now<m.deadline&&distance> -9&&
+        distance<m.initial+4&&(straight||distance<11||m.busy)){
+        m.until=now+.45
+        return
+      }
+      m.cooldown=now+1.2
+    }
+    if(now<m.until&&m.move!=='pit'){
+      // Don't insist on a failed lunge as the door closes. Keep the
+      // committed side if we have already established overlap.
+      if(m.move!=='pass'||m.busy||straight||gap<13)return
+      m.cooldown=now+1.4
+    }
+    m.move='line'
+    if(!m.busy&&back&&back.s-c.s>L*.8&&rear<max(24,c.v*.8)&&straight&&back.v>=c.v-1){
+      m.move='yield'
+      m.side=abs(c.t)>1?Math.sign(c.t):back.t>0?-1:1
+      m.until=now+1.55
+      return
+    }
+    if(m.busy)return
+    if(front&&front.v>6&&gap<margin&&now>=m.cooldown&&straight){
+      const gain=pace-front.v,closing=c.v-front.v
+      const lapping=c.s-front.s>L*.8
+      const threshold=(circuit==='monaco'?3.4:2.25)+1.65*(1-risk)
+        -.38*min(4,m.shadow)-(final?.72:0)-(lapping?3:0)
+      // Build the pass in the tow. Require a run or a sustained pace
+      // advantage, and extra road if trying the long way around.
+      if(gain>threshold&&closing>-.9&&
+          (closing>2.1||m.shadow>.65-.35*risk||lapping)&&gap<max(23,c.v*(.58+.28*risk))){
+        const free=side=>side>0?clearR:clearL
+        const preferred=abs(front.t)>1.2?-Math.sign(front.t):inside||-c.lane
+        const side=free(preferred)?preferred:-preferred
+        const entry=at(c.s+max(26,c.v*1.15))
+        const room=side*entry.k>=-.005||gap<17&&closing>3.5
+        if(free(side)&&room&&abs(side*4.35-front.t)>3.65){
+          m.move='pass';m.side=side;m.until=now+1.25+.75*risk
+          m.rival=id;m.initial=gap;m.deadline=now+4.8+2*risk
+          m.cooldown=m.until+1.4-.55*risk
+          return
+        }
+      }
+    }
+    // Cover once per approach, never weave in response to the same
+    // attacker or defend against a car putting us a lap down.
+    if(straight&&chased&&rear>12&&back.s<c.s&&m.pressure>.35&&now>=m.guard&&
+       abs(corner)>.003&&style.defend+(final?.15:0)>.35&&(inside>0?clearR:clearL)){
+      m.move='cover';m.side=inside;m.until=now+1.25;m.guard=now+5
+    }else if(front&&gap<margin&&abs(front.t-c.t)<4.2)m.move='follow'
+  }
+  function plan(c,now,pace,risk,wear,yellow){
+    const m=c.mind??=profile(c)
+    // Leave the first densely packed rows room to negotiate the launch
+    // before asking them to merge onto a shared racing line.
+    const firstCorner=c.s<(c.stock?420:300)&&now<(c.stock?26:16)
+    if(yellow||c.v<5||c.s<0||now<(c.stock?10:5)||firstCorner){
+      m.move='line';m.until=m.next=m.miss=m.pressure=m.shadow=0
+      return null
+    }
+    if(now>=m.next)choose(c,m,now,pace,risk,wear)
+    return m
+  }
+  function aim(c,m,now){
+    const preview=max(8,c.v*.38),s=c.s+preview
+    const width=circuit==='monaco'?2.15:ovalCourse()?3.1:3.65
+    // Look through the apex. An approaching bend draws us outside, the
+    // inner arc pulls us in, and the receding bend opens the exit.
+    const inner=clamp((at(s-9).k+2*at(s).k+at(s+9).k)*32,-1,1)
+    const radius=clamp(c.v*1.18,43,97)
+    const enter=clamp(at(s+radius).k*105,-1,1)
+    const exit=clamp(at(s-radius*.84).k*95,-1,1)
+    const offset=clamp(inner*(.95+.48*c.style.apex)
+      -(1-abs(inner))*(.88*enter+.55*exit),-1,1)
+    let line=width*offset+m.bias
+    if(m.move==='follow'){
+      const leader=cars[m.focus]
+      if(leader&&!leader.finished&&!leader.pit){
+        const align=unit(1-abs(inner)*1.3)*(c.stock?.85:.62)
+        line+=align*(leader.t-line)
+      }
+    }else if(m.move==='pass')line=4.9*m.side+.19*line
+    else if(m.move==='cover')line=m.side*(1.5+1.45*c.style.defend)
+    else if(m.move==='yield'||m.move==='pit')line=m.side*4.45
+    if(now<m.miss)line+=m.wide*unit((m.miss-now)*1.7)
+    return line
+  }
+  // Consider a stop while there is still time to position the car for
+  // entry. A critical repair always overrides a tactical tire choice.
+  function pitCall(c){
+    if(!canBox(c)||c.s<=0||c.order||c.pit)return
+    const distance=L+Pit.entry-wrap(c.s)
+    if(distance>285||distance<0)return
+    const m=c.mind??=profile(c)
+    if(m.pitLap===c.completed)return
+    m.pitLap=c.completed
+    const scheduled=Strategy.plan(c,raceLaps)
+    if(scheduled){c.order=scheduled;return}
+    // An undercut only makes sense when boxed in on worn tires with a
+    // stop due soon, a clear bay, and space after the predicted rejoin.
+    const life=Strategy.life(c)
+    if(life>.56||c.style.attack<.5||raceLaps-c.completed<3)return
+    const distanceLeft=raceLaps*L-c.s
+    const stint=max(7004,L*.56)
+    const rate=Strategy.compounds[c.compound].rate/stint
+    if(life>rate*(2*L-Pit.entry+distance)+.07||life>rate*distanceLeft)return
+    const loss=Strategy.serviceTime(c,false)+(Pit.release-Pit.limit)*(1/Pit.cap-1/max(35,c.v))+3
+    let held=false
+    for(const other of cars){
+      if(c===other||other.finished||other.d.out)continue
+      if(other.team===c.team&&(other.order||other.pit))return
+      if(other.order||other.pit)continue
+      const gap=roadGap(other,c)
+      if(gap>0&&gap<max(24,c.v*.65)&&other.v<=c.v+1)held=true
+      if(gap<0&&abs(gap+loss*max(30,other.v))<45)return
+    }
+    if(!held)return
+    const box=distanceLeft<2.08*stint?'soft':distanceLeft<3.9*stint?'medium':'hard'
+    c.order={box,repair:c.d.front>.18||c.d.rear>.18||c.d.body>.44}
+  }
+  return {plan,aim,pitCall}
+})()
+
 // Choose a passing opportunity and a line, then constrain the move by
 // actual gaps. Driver preferences never override the collision envelope.
 function traffic(c,p,grip,hill){
@@ -499,9 +846,22 @@ function traffic(c,p,grip,hill){
   const marker=approach&&!yellow?at(c.s+Math.round(8-16*style.brake+5*save)).safe:p.safe
   const pace=min(p.limit,clamp(marker,p.safe-3,p.safe+3))*c.pace*
     sqrt(max(.62,grip*min(1,hill.load)))*(1-.038*save)
+  const mind=Racecraft.plan(c,now,pace,risk,wear,yellow)
   const brakingRate=min(15.5,18*hill.load-hill.gravity)
   const horizon=25+c.v*2,scale=clamp(1-c.t*p.k,.55,1.45)
   let target=Flags.pace(c,controlled?min(Speedway.limit,pace):pace),lo=-6.7,hi=6.7,oppositeFree=true,pass=false,headway=8.8
+  if(mind){
+    const turnLoad=clamp(abs(p.k)*160,0,1)
+    const push=mind.move==='pass'?.029:.003*mind.pressure
+    const wake=c.stock?.03*c.wake:(.022-.056*turnLoad)*mind.load
+    const mistake=now<mind.miss?.086:0
+    target*=1+mind.form+push+wake-mistake
+    if(mind.move==='yield')target*=.908
+    if(mind.move==='cover')target*=1-.042*turnLoad
+    if(mind.move==='pass'||mind.move==='pit')c.lane=mind.side
+    else if(abs(c.t)>1.2)c.lane=Math.sign(c.t)
+    headway+=.45*(1-risk)+.7*save
+  }
   // The back rows of both series need a clean launch. Once a Formula
   // driver crosses the timing line they can begin fighting for position.
   // The 17 tightly packed stock rows need more time to stretch out
@@ -516,6 +876,7 @@ function traffic(c,p,grip,hill){
     // car ahead on a tight bend. Start leaving extra room before the apex.
     headway+=clamp((at(c.s+15).k*c.t-.08)*30,0,7)
   }
+  const ideal=mind?Racecraft.aim(c,mind,now):c.lane*3.25
   const line=c.lane*3.25,merge=1.25-.22*risk
   let avoid=false,pressure=0,detour=null,walkers=false,canRoll=true
   let splitLeft=Infinity,splitRight=-Infinity
@@ -556,6 +917,20 @@ function traffic(c,p,grip,hill){
       if(lateral>0)hi=min(hi,b.t-width)
       else lo=max(lo,b.t+width)
     }
+    // Reserve space for an overlapping car until both axles have
+    // cleared, including the short approach to side-by-side running.
+    if(mind&&gap<10+max(0,closing)*.4&&gap> -rearRoom-1&&abs(lateral)>2.45){
+      if(lateral>0)hi=min(hi,b.t-width)
+      else lo=max(lo,b.t+width)
+    }
+    // Track a rapidly closing car in the mirrors before its front
+    // wheels overlap. Hold an escape lane instead of cutting across
+    // a rival who is already committed to the gap.
+    if(mind&&gap<1&&gap> -max(13,8-closing*1.1)&&b.human&&ahead>c.v+1.4&&abs(lateral)<6){
+      const side=abs(lateral)>.35?Math.sign(lateral):-c.lane
+      if(side>0)hi=min(hi,b.t-width-.28)
+      else lo=max(lo,b.t+width+.28)
+    }
     if(gap<=0){
       // Cover the next corner before a rival pulls alongside. Once the
       // trailing car overlaps, the separation rules take precedence.
@@ -589,7 +964,9 @@ function traffic(c,p,grip,hill){
     // In a diversion the car in front may already be offset a full car
     // width. Keep following it as it turns, even before our own turn-in.
     const following=yellow&&!b.human&&!b.d.out&&!b.pit&&b.lane===c.lane
-    if(!following&&abs(lateral)>width-.1&&(!b.human||abs(lateral+drift)>width-.1))continue
+    const converging=mind&&gap<max(13,c.v*.45)&&abs(ideal-b.t-drift)<width&&
+      !(mind.move==='pass'&&abs(ideal-b.t)>width)
+    if(!following&&!converging&&abs(lateral)>width-.1&&(!b.human||abs(lateral+drift)>width-.1))continue
     // The last few metres of a detour require some steering speed.
     // Keep the longer safety margin behind a moving queue.
     if(gap<9){
@@ -622,14 +999,15 @@ function traffic(c,p,grip,hill){
     const inside=entry.k*c.lane<0
     if(abs(p.k)>.014||abs(entry.k)>.009+risk*(inside?.009:.004))pass=false
   }
-  if(detour===null&&oppositeFree&&(pass||avoid)){
+  if(detour===null&&oppositeFree&&((!mind&&pass)||avoid)){
     c.lane*=-1
     c.commitUntil=now+1.55-.64*risk
   }
   const bend=clamp(at(c.s+14).k*130,-1.35,1.35)
   const cover=yellow?0:style.defend*pressure*clamp(at(c.s+40).k*250,-1,1)
   const apex=bend*(.55+.85*style.apex)+cover
-  let desired=lo>hi?clamp(c.t,-6.7,6.7):clamp(detour??(c.lane*3.25+apex),lo,hi)
+  const unblocked=mind&&!avoid&&!walkers?ideal:c.lane*3.25+apex
+  let desired=lo>hi?clamp(c.t,-6.7,6.7):clamp(detour??unblocked,lo,hi)
   // A driver stopped behind a wreck needs enough roll to steer clear.
   if(canRoll&&target<3&&abs(desired-c.t)>.2)target=3
   // The parked car and its driver may be on entirely different sections
@@ -669,9 +1047,10 @@ function traffic(c,p,grip,hill){
     desired=clamp(desired,1.95-min(barrier(c.s,-1),barrier(look,-1)),
       min(barrier(c.s,1),barrier(look,1))-1.95)
   }
-  const turn=clamp((desired-c.t)*.35,-1,1)
+  const turn=clamp((desired-c.t)*(mind&&!walkers&&!avoid&&detour===null?.24:.35),-1,1)
   const accel=c.accel*(1-.085*save)
-  return {turn,throttle:clamp((target-c.v)*.48,-1,accel+launch*(1-accel))}
+  const release=!c.stock&&now<c.mind.launch?.78:1
+  return {turn,throttle:clamp((target-c.v)*.48,-1,(accel+launch*(1-accel))*release)}
 }
 // During a slide, velocity travels independently of the chassis. Project
 // each axle's velocity onto its own tire direction, then limit the force
@@ -770,7 +1149,11 @@ function drive(c,dt,turn,throttle){
     Skid.step(c,dt,0,clock+retireTime)
     return
   }
-  if(!c.skating&&ai&&!c.pit&&!c.order&&canBox(c)&&wrap(c.s)>L+Pit.entry-20&&c.s>0)c.order=Strategy.plan(c,raceLaps)
+  if(!c.skating&&ai&&!c.pit&&!c.order&&raceLaps>1){
+    if(!stockOval())Racecraft.pitCall(c)
+    // Recheck late for damage sustained on the approach.
+    if(!c.order&&c.s>0&&canBox(c)&&wrap(c.s)>L+Pit.entry-20)c.order=Strategy.plan(c,raceLaps)
+  }
   if(!c.skating&&(c.pit||c.order&&!c.engineOff)&&Pit.step(c,dt,cars,raceLaps)){
     c.tireSlip=0;c.pedal=0
     return

@@ -93,6 +93,12 @@ const Pit=(()=>{
     return through&&cars.some(b=>{
       if(b===c||b.finished||side()*b.t>12||side()*(b.t-c.t)<-2.6&&!b.pit)return false
       const gap=relative(c,b)
+      // Two cars crossing from a fast groove cannot both dive into
+      // a bumper-sized opening. Keep the second at racing speed until
+      // it has room for a whole queue slot and a forward step. Otherwise
+      // the pit guide can nearly stop it in front of through traffic.
+      if((venue===talladega||venue===indy)&&(b.pit||b.order)&&gap>0&&
+        gap<clearance+1.5+max(0,c.v-b.v)*.55)return true
       // Cars already clear ahead can be followed under the road-course
       // auto brake. Never turn across a car alongside or coming from behind.
       if(venue!==talladega&&gap>7.5)return false

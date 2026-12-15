@@ -490,8 +490,10 @@ function drawHud(throttle=0){
   $('map').hidden=count>-.45
   $('profile').hidden=count>-.45||!!me.d.out
   if(count<=-.45&&!me.walk){drawMap();if(!me.d.out)drawProfile()}
-  textAt('fieldSize',me.d.out?'':'/'+cars.length)
-  textAt('place','P'+position());textAt('timer',time())
+  if(typeof timed==='undefined'||!timed){
+    textAt('fieldSize',me.d.out?'':'/'+cars.length)
+    textAt('place','P'+position());textAt('timer',time())
+  }
   textAt('speedUnit',me.stock?'mph':'km/h')
   textAt('speedNum',String(Math.round(me.stock?me.v/.44704:me.v*3.6)))
   textAt('gear',me.d.out?'–':me.engineOff?'N':String(me.gear||1))
