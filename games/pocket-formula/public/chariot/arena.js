@@ -102,6 +102,46 @@ globalThis.CircusArena = (() => {
     g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y)
     g.lineWidth=width;g.strokeStyle=color;g.stroke()
   }
+  // Paint one gilt wreath for pickups and carriers. The red ties and
+  // midnight-green centre keep it legible against the sunlit stands.
+  function wreath(){
+    const tile=document.createElement('canvas')
+    tile.width=tile.height=192
+    const g=tile.getContext('2d')
+    g.translate(96,86)
+    oval(g,'#431f19',0,0,79,79)
+    oval(g,'#ffdb71',0,-1,76,76)
+    oval(g,'#103938',0,0,71,71)
+    for(const side of [-1,1]){
+      g.save();g.scale(side,1)
+      path(g,'#691e1c',{x:3,y:47},{x:22,y:52},{x:45,y:100},{x:24,y:91},{x:15,y:103})
+      path(g,'#ec4c20',{x:5,y:50},{x:21,y:54},{x:37,y:95},{x:25,y:86},{x:18,y:96})
+      g.strokeStyle='#ffbb38';g.lineWidth=4
+      g.beginPath();g.arc(0,0,47,-1.36,1.65);g.stroke()
+      for(let i=0;i<9;i++){
+        g.save()
+        g.rotate(1.43-i*.315)
+        g.translate(47,0)
+        for(const d of [-1,1]){
+          g.save();g.rotate(d*(.64-i*.038))
+          g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(-10,-10,0,-22)
+          g.quadraticCurveTo(11,-11,0,0)
+          g.fillStyle=d>0?'#ffde72':'#e6a331';g.fill()
+          stroke(g,'#fff4bd',1.8,{x:0,y:-3},{x:-1,y:-17})
+          g.restore()
+        }
+        g.restore()
+      }
+      g.restore()
+    }
+    oval(g,'#93401a',0,51,12,12);oval(g,'#ffd14d',0,51,9,9)
+    for(let i=0;i<8;i++){
+      g.rotate(PI*.25)
+      path(g,i%2?'#e9a424':'#ffe688',{x:-5,y:0},{x:0,y:i%2?17:26},{x:5,y:0})
+    }
+    oval(g,'#fff5c6',0,0,8,8)
+    return tile
+  }
   const budget={Low:420000,Auto:1150000,High:3750000}
   class Arena{
     constructor(canvas,options){
@@ -111,6 +151,7 @@ globalThis.CircusArena = (() => {
       this.sky=makeSky()
       this.dust=cloud()
       this.tree=cypress()
+      this.wreath=wreath()
       const tile=CircusStands.build()
       this.outer=wall(14,20,24,tile.outer,18)
       this.inner=wall(-14,28,16,tile.inner,1.7)
@@ -161,6 +202,17 @@ globalThis.CircusArena = (() => {
       if(this.auto!==prior)this.resize()
     }
     event(e,state){
+      if(['grab','steal','bank'].includes(e.type)){
+        const base=track(e.s,e.x)
+        for(let i=0;i<(e.type==='bank'?26:12)&&this.shards.length<250;i++){
+          const a=i*2.4
+          this.shards.push({
+            x:base.x,z:base.z,height:1.42,dx:cos(a)*2,dz:sin(a)*2,dy:3+i%6,
+            age:0,color:i%2?'#ffda42':'#fff5be',size:.16
+          })
+        }
+        return
+      }
       const big=e.type==='wreck', mine=e.id===state.player.id
       if(!big&&!['hit','wall','debris','trample'].includes(e.type))return
       if(mine){
@@ -223,8 +275,11 @@ globalThis.CircusArena = (() => {
       // runner's feet also keeps movement tied to the visible racing line.
       const prior=track(r.s-range,r.x)
       const sag=(base.x-prior.x)*base.c+(base.z-prior.z)*base.d
-      const lateral=min(0,13.2-r.x-max(0,sag))
-      const yaw=Math.asin(max(-.43,lateral/range))
+      // Leave enough space to see each railing right up to the screen
+      // edge. On the inside of a bend the camera already has clearance.
+      const clearance=max(.9,1.07*w/f)
+      const lateral=r.x<0?max(0,clearance-14-r.x):min(0,14-clearance-r.x-max(0,sag))
+      const yaw=Math.asin(min(.43,max(-.43,lateral/range)))
       const c=base.c*cos(yaw)-base.d*sin(yaw),d=base.d*cos(yaw)+base.c*sin(yaw)
       this.cam={x:base.x+d*range,z:base.z-c*range,c,d}
       this.yaw=0
@@ -323,7 +378,10 @@ globalThis.CircusArena = (() => {
           if(max(x,end)>0&&min(x,end)<w&&abs(x-end)>.001){
             const midK=(k+K)*.5, slope=mid*(K-k)/(end-x)
             const dx=end-x,dir=dx<0?-1:1
-            g.setTransform(dir,slope*dir,0,1,x,horizon+mid*k-height*midK*.8)
+            // Centring a subpixel rise keeps both ends within half a
+            // pixel and avoids hundreds of skewed blits along the rail.
+            if(abs(mid*(K-k))<=1)g.setTransform(dir,0,0,1,x,horizon+(mid-height*.8)*midK)
+            else g.setTransform(dir,slope*dir,0,1,x,horizon+mid*k-height*midK*.8)
             g.drawImage(tex,u0+(j-1)*tw/n,0,tw/n,tex.height,0,0,abs(dx)+.85,height*midK+1)
           }
           x=end;k=K
@@ -461,10 +519,10 @@ globalThis.CircusArena = (() => {
           const miss=abs(dx+(r.vx-runner.vx)*max(0,min(.4,time)))
           if(time>-.2&&time<1.6&&(miss<2.75||abs(dx)<2.4)&&(!incoming||time<incoming.time))incoming={dx,time}
         }
-        if(!r.human||delta< -2||delta>41)continue
+        if(!(r.human||r.walk?.laurel)||delta< -2||delta>41)continue
         const q=this.local(track(target.s,target.x))
         if(q.v<=1)continue
-        const a=this.point(q,r.walk?2.33:2.8)
+        const a=this.point(q,r.walk?.laurel?2.96:r.walk?2.33:2.8)
         const size=unit*(canvas.clientWidth<650?11:12)
         const span=size*(1.85+r.name.length*.294)
         if(a.x<span||a.x>w-span||a.y<.155*h||a.y>h*.76)continue
@@ -487,6 +545,10 @@ globalThis.CircusArena = (() => {
       }
       if(runner){
         if(!player.broken||runner.x<RESERVE_X)this.cartMarker(player,hero,unit,incoming)
+        if(!runner.laurel&&!runner.recall&&!runner.stun){
+          const target=CircusRace.laurelTarget(state,player)
+          if(target&&!target.ready)this.laurelMarker(runner,target,hero,unit)
+        }
         if(incoming&&runner.stun<=0){
           // Behind the camera, flash on the side from which the horses
           // are closing. These disappear as soon as their line is clear.
@@ -504,6 +566,24 @@ globalThis.CircusArena = (() => {
         }
       }
       g.restore()
+    }
+    laurelMarker(runner,target,hero,unit){
+      const {g,w,h}=this
+      const q=this.local(track(target.s,target.x))
+      const p=this.point(q,target.kind==='steal'?2.34:1.27)
+      const ds=walkDistance(runner,target),size=min(15*unit,h*.038,w*.04)
+      if(ds>=-1.45&&ds<40&&q.v>1.4&&p.x>size&&p.x<w-size&&p.y>h*.2&&p.y<h*.76)return
+      // Portrait can hide both rails. Aim down the oval even when the
+      // nearest wreath is around a bend or behind the tracking camera.
+      const angle=Math.atan2(target.x-runner.x,ds)
+      const span=min(w*.34,h*.25)
+      const x=hero.x+span*sin(angle),y=hero.y-h*.07-h*.14*cos(angle)
+      g.save()
+      g.translate(x,y);g.rotate(angle)
+      path(g,'#30161b',{x:-size,y:0},{x:0,y:-size*1.96},{x:size,y:0})
+      path(g,'#ffdda2',{x:-size*.79,y:0},{x:0,y:-size*1.75},{x:size*.79,y:0})
+      g.restore()
+      g.drawImage(this.wreath,x-size*1.25,y-size*1.05,size*2.5,size*2.5)
     }
     cartMarker(r,hero,unit,incoming){
       const {g,h,w}=this
@@ -567,6 +647,20 @@ globalThis.CircusArena = (() => {
       }
       CircusTeams.wreck(g,r,this.projector(track(r.s,r.x)),age)
     }
+    prize(q){
+      const {g,t,w,canvas}=this
+      const floor=this.point(q),p=this.point(q,1.27+.093*sin(t*3.8+q.u))
+      const size=max(17*w/canvas.clientWidth,p.k*1.05)
+      oval(g,'#49152469',floor.x,floor.y,.63*p.k,.19*p.k)
+      g.drawImage(this.wreath,p.x-size/2,p.y-size/2,size,size)
+      if(size<19)return
+      for(let i=0;i<5;i++){
+        const age=mod(t*.8+i*.4+i*i*.15,1)
+        const x=p.x+cos(i*13.6+.3*t)*size*.52,y=p.y+(.88-age*1.45)*size
+        const r=sin(age*PI)*.045*size
+        path(g,'#fff3b8',{x:x-r,y},{x,y:y-r*2.1},{x:x+r,y},{x,y:y+r*2.1})
+      }
+    }
     pack(state){
       const {g,w,t}=this,{player}=state
       const focus=player.walk||player,items=[]
@@ -586,6 +680,13 @@ globalThis.CircusArena = (() => {
         items.push({depth:pose===player.walk?q.v-6.8:q.v,paint:()=>paint(base,q,delta)})
       }
       const wrecks=state.wrecks||[]
+      // Drivers need a clear racing line. Show the available wreaths to
+      // runners, and show a carried one to everyone in the room.
+      if(player.walk&&!player.startRun&&!player.broken&&state.laurels){
+        for(const crown of state.laurels){
+          if(abs(gap(crown.s-focus.s))<42)add(crown,(_,q)=>this.prize(q),true)
+        }
+      }
       const terminal=new Map()
       for(const wreck of wrecks)terminal.set(wreck.id,wreck)
       for(const wreck of wrecks){
@@ -609,16 +710,21 @@ globalThis.CircusArena = (() => {
           const wreck=terminal.get(r.id)
           add(walker,base=>{
             const p=this.projector(base,-walker.yaw)
-            if(r===player){
-              const a=p(0,0,0)
+            const a=p(0,0,0)
+            if(r===player||walker.laurel){
               const radius=.56*a.k
               g.save()
               g.lineWidth=max(1.7,radius*.051)
-              g.strokeStyle=walker.stun?'#ffd6a0':'#fff0b8'
+              g.strokeStyle=walker.laurel?(walker.guard||walker.roll?'#4bedff':'#ffdf40'):walker.stun?'#ffd6a0':'#fff0b8'
               g.beginPath();g.ellipse(a.x,a.y,radius,radius*.52,0,0,PI*2);g.stroke()
               g.restore()
             }
             CircusTeams.runner(g,r,p,t,r===player,this.options.blood,wreck&&state.time-wreck.time<1.4)
+            if(walker.laurel){
+              const size=max(18*w/this.canvas.clientWidth,.59*a.k)
+              const y=a.y-a.k*(walker.roll?1.44:2.34+.046*sin(t*6))
+              g.drawImage(this.wreath,a.x-size*.5,y-size*.5,size,size)
+            }
           },true)
         }
         if(r.out||r.broken)continue

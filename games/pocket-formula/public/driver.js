@@ -16,6 +16,286 @@ const DriverArt=(()=>{
   function oval(g,paint,x,y,w,h){
     g.fillStyle=paint;g.beginPath();g.ellipse(x,y,w,h,0,0,2*PI);g.fill()
   }
+  // The supply pad and the runner's left hand use the same kit at
+  // different scales. The handle (or top of the tire) sits at the origin.
+  function supplies(g,stock,x,y,scale,tilt=0){
+    g.save()
+    g.translate(x,y);g.rotate(tilt);g.scale(scale,scale)
+    if(stock){
+      g.translate(0,.32)
+      oval(g,ink,.035,.025,.375,.37)
+      oval(g,'#434e60',0,0,.351,.351)
+      oval(g,'#141822',0,.014,.33,.33)
+      for(const side of [-1,1]){
+        line(g,'#ffd84a',.04,[-.115,.259*side],[0,.28*side],[.115,.259*side])
+      }
+      oval(g,'#e1ebf7',0,0,.208,.208)
+      oval(g,'#2b3748',0,0,.174,.174)
+      for(let j=0;j<5;j++){
+        g.rotate(2*PI/5)
+        line(g,'#97a4b6',.049,[0,0],[0,-.174])
+      }
+      oval(g,ink,0,0,.076,.076)
+      oval(g,white,0,0,.038,.038)
+    }else{
+      line(g,ink,.084,[-.13,.14],[-.13,0],[.13,0],[.13,.14])
+      line(g,'#d9e1ea',.03,[-.13,.14],[-.13,0],[.13,0],[.13,.14])
+      g.fillStyle=ink;g.fillRect(-.385,.074,.77,.478)
+      g.fillStyle='#ce3021';g.fillRect(-.34,.158,.68,.345)
+      g.fillStyle='#ff7043';g.fillRect(-.34,.116,.68,.119)
+      g.fillStyle=ink;g.fillRect(-.34,.214,.68,.04)
+      for(const side of [-1,1]){
+        g.fillStyle=white;g.fillRect(side*.243-.039,.17,.078,.143)
+        g.fillStyle=carbon;g.fillRect(side*.243-.039,.265,.078,.04)
+      }
+      line(g,white,.045,[-.12,.438],[.126,.329])
+      line(g,white,.042,[.116,.284],[.082,.357],[.17,.38])
+    }
+    g.restore()
+  }
+
+  // The toy finish belongs to this runner's start, not the lap counter.
+  function stripe(g,w,cam){
+    const s=w.line+60
+    if(!Number.isFinite(s)||abs(s-w.s)>55)return
+    const p=point(s,0)
+    g.save()
+    if(project(cam,p,p.a+PI/2)){
+      const x=-Foot.wall(s,-1),span=Foot.wall(s,1)-x
+      const count=Math.round(span/.5),size=span/count
+      g.fillStyle='#dcff39'
+      g.fillRect(x,-size-.1,span,2*size+.2)
+      g.fillStyle=ink
+      g.fillRect(x,-size,span,2*size)
+      g.fillStyle=white
+      for(let i=0;i<count;i++)g.fillRect(x+i*size,i%2?0:-size,size,size)
+    }
+    g.restore()
+  }
+  // A five-second solo pace ghost. The board follows the road plane,
+  // then the cat turns to check on the driver. No collision body.
+  function pacer(g,w,cam,car){
+    const sec=w.toyTime+(w.coast||0)
+    if(!(sec<5.5)||!Number.isFinite(w.startT)||!Number.isFinite(w.line))return
+    const s=w.line+min(60,12*sec),side=w.startT>=0?1:-1
+    // At a foot start the first lane two metres over is under the parked car.
+    let lane=w.startT-2*side
+    if(abs(w.line-car.s)<3.5&&abs(lane-car.t)<1.8)lane=car.t-2.25*side
+    const t=min(Foot.wall(s,1)-1.4,max(-Foot.wall(s,-1)+1.4,lane))
+    const p=point(s,t),center=ground(cam,p)
+    if(!center||typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,s))return
+    const {x,y,k}=center
+    if(x< -k||x>W+k||y< -2*k||y>H+2*k)return
+    const sky='#acfcff',beat=sin(15*sec),stride=sin(9*sec)
+    g.save()
+    g.setTransform(D*k,0,0,D*k,D*x,D*y)
+    g.globalAlpha=.78*min(1,(5.5-sec)*2)
+    g.lineCap=g.lineJoin='round'
+    g.save()
+    g.scale(1,cam.cr);g.rotate(p.a+PI/2+cam.rot)
+    for(const i of [-1,1]){
+      if(sec>0&&sec<5)line(g,'#7ceaff88',.089,[.32*i,.41],[.32*i,1.56+.22*i*beat])
+      for(const j of [-1,1])oval(g,'#ff5c27',.345*i,.43*j,.108,.16)
+    }
+    line(g,sky,.746,[0,-.52],[0,.52])
+    line(g,'#157583',.63,[0,-.52],[0,.52])
+    line(g,'#ffb630',.09,[-.26,.56],[.26,.67])
+    g.restore()
+    g.scale(side,1)
+    g.translate(0,-.18+.034*beat)
+    const tail=[[-.1,.36],[-.43,.45],[-.65,.26],[-.76-.12*stride,-.054+.14*beat]]
+    line(g,sky,.186,...tail)
+    line(g,ink,.127,...tail)
+    for(const i of [-1,1])oval(g,ink,.21*i,.439,.113,.085)
+    oval(g,ink,0,.161,.29,.321)
+    line(g,ink,.154,[-.17,.098],[-.22,.303])
+    line(g,ink,.154,[.16,.116],[.356,.195],[.425,.051+.097*stride])
+    oval(g,'#efaba7',.425,.051+.097*stride,.041,.038)
+    line(g,'#ff7f33',.113,[.18,-.024],[-.36,.019],[-.446,.325+.083*stride])
+    g.translate(.058,-.285)
+    g.rotate(-.08+.065*stride)
+    for(const i of [-1,1]){
+      const ear=[[i*.35,-.087],[i*.332,-.446],[i*.086,-.187]]
+      line(g,sky,.107,...ear)
+      line(g,ink,.079,...ear)
+      g.fillStyle=ink;g.fill()
+      line(g,'#f69991',.08,[i*.276,-.296],[i*.257,-.153])
+    }
+    oval(g,ink,0,0,.42,.332)
+    for(const i of [-1,1]){
+      const u=i*.195+.029
+      oval(g,'#f3cf61',u,-.019,.199,.164)
+      oval(g,'#122549',u,-.012,.161,.127)
+      line(g,'#70eaf6',.074,[u-.072,.017],[u+.048,-.048])
+      oval(g,white,u+.076,-.062,.034,.034)
+      line(g,white,.032,[i*.199,.165],[i*.479,.185])
+      line(g,white,.031,[i*.188,.203],[i*.406,.287])
+    }
+    oval(g,'#ffada3',.041,.174,.057,.037)
+    g.restore()
+  }
+  // Keep the target face readable from the flat camera too. Its pole
+  // shortens with pitch and the face folds back over the end of the pad.
+  function trackside(g,cars,me,time,cam){
+    if(!me.walk||me.walk.hit||me.walk.camera||me.walk.ride!=null)return
+    if(me.walk.scoot){
+      stripe(g,me.walk,cam)
+      if(!cars.some(b=>b!==me&&b.human))pacer(g,me.walk,cam,me)
+      return
+    }
+    const aim=typeof TrackCrew!=='undefined'&&TrackCrew.aim(me.walk,cars)
+    for(const c of cars){
+      const post=c.walk?.post
+      if(!post||c.walk.hit||c.walk.ride!=null||typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,post.s))continue
+      const center=ground(cam,point(post.s,post.t))
+      if(!center||center.k<1)continue
+      const {x,y,k}=center
+      if(x< -2*k||x>W+2*k||y< -2*k||y>H+4*k)continue
+      const paint=c===me?'#dcff39':'#61ddfa'
+      const hit=post.bell>0?post.bell:0
+      // Match the elevated helmet's perspective as it reaches the bullseye.
+      const lift=1.65*cam.cr/cam.f,scale=1/max(.35,1-k*lift)
+      const shift=scale*lift*(x-cam.x),rise=scale*max(.99,1.65*cam.sr-lift*(y-cam.y))
+      const wave=.07*sin(time*5+c.id)
+      g.save()
+      g.setTransform(D*k,0,0,D*k,D*x,D*y)
+      g.lineCap=g.lineJoin='round'
+      g.save()
+      g.scale(1,cam.cr)
+      oval(g,'#02091099',.06,.08,1.13,1.03)
+      oval(g,paint,0,0,1,1)
+      oval(g,'#0c1723',0,0,.92,.92)
+      for(let j=0;j<8;j++){
+        g.rotate(PI/4)
+        line(g,paint,.071,[-.095,.813],[.095,.813])
+      }
+      g.restore()
+      line(g,ink,.16,[0,0],[shift,-rise])
+      line(g,'#b6c4d0',.08,[0,0],[shift,-rise])
+      supplies(g,c.stock,0,c.stock?-.46:-.39,1.35)
+      g.translate(shift,-rise)
+      g.scale(scale,scale)
+      if(hit){
+        g.save()
+        g.globalAlpha=min(1,hit*2)
+        for(let j=0;j<10;j++){
+          g.rotate(PI/5)
+          line(g,'#ffdb49',.076,[0,.65],[0,.88+.09*sin(21*hit)])
+        }
+        g.restore()
+      }else if(aim?.post===post){
+        const edge=.59+wave*.48
+        for(let j=0;j<4;j++){
+          g.rotate(PI/2)
+          const corner=[[edge,.29],[edge,edge],[.29,edge]]
+          line(g,ink,.14,...corner)
+          line(g,'#dcff39',.076,...corner)
+        }
+      }
+      const red=hit?'#15875c':'#ec3e30'
+      oval(g,ink,0,0,.56,.56)
+      oval(g,white,0,0,.508,.508)
+      oval(g,red,0,0,.421,.421)
+      oval(g,white,0,0,.287,.287)
+      oval(g,red,0,0,.166,.166)
+      g.translate(0,-.74+wave)
+      const width=max(.28,7/k)
+      line(g,ink,width*.54,[-width,-width*.55],[0,0],[width,-width*.55])
+      line(g,paint,width*.28,[-width,-width*.55],[0,0],[width,-width*.55])
+      g.restore()
+    }
+  }
+  function yellowFlag(g,hand,tip,direction,wave){
+    line(g,ink,.09,hand,tip)
+    line(g,'#ecead5',.042,hand,tip)
+    g.save()
+    g.translate(...tip);g.scale(direction,1)
+    g.rotate(.21*sin(wave))
+    const ripple=x=>x*(.085+.11*sin(7*x-1.55*wave))
+    for(let i=0;i<7;i++){
+      const x=i*.134,y=ripple(x),u=x+.145,v=ripple(u)
+      g.fillStyle=v<y?'#ffe83e':'#ffbd0a'
+      g.beginPath()
+      g.moveTo(x,y);g.lineTo(u,v);g.lineTo(u,v+.54);g.lineTo(x,y+.54)
+      g.fill()
+      line(g,'#452705',.036,[x,y+.54],[u,v+.54])
+      line(g,'#fff7be',.039,[x,y],[u,v])
+    }
+    g.restore()
+  }
+  // The lens, both hands and the flash shoe all use the same elevated
+  // joints. Other drivers see the glint without a full-screen flash.
+  function telephoto(g,joint,lean,eye,k,flash){
+    const grip=joint(0,lean+.35,eye),front=joint(0,lean+.96,eye)
+    g.lineCap='butt'
+    line(g,ink,.275,grip,front)
+    line(g,'#e9e4d6',.203,grip,front)
+    line(g,carbon,.235,joint(0,lean+.57,eye),joint(0,lean+.65,eye))
+    line(g,ink,.308,joint(0,lean+.79,eye),front)
+    line(g,'#52a6b9',.218,front,joint(0,lean+1.007,eye))
+    g.lineCap='round'
+    line(g,ink,.286,joint(-.133,lean+.35,eye),joint(.133,lean+.35,eye))
+    const bulb=joint(0,lean+.39,eye+.18)
+    line(g,carbon,.165,grip,bulb)
+    oval(g,white,...bulb,.105,.067)
+    if(!(flash>0))return
+    g.save()
+    g.translate(...bulb)
+    const power=min(1,flash/.28),radius=min(34/k,max(.52,11/k))*(1.25-.4*power)
+    g.globalAlpha=power
+    oval(g,'#cdfbff5c',0,0,radius*.69,radius*.69)
+    for(let i=0;i<4;i++){
+      g.rotate(PI/4)
+      const d=i%2?radius:.57*radius
+      line(g,'#e9fdff',.058,[-d,0],[d,0])
+    }
+    oval(g,white,0,0,radius*.33,radius*.33)
+    g.restore()
+  }
+  // Four tiny casters, then either a hydraulic shop stool or the stock
+  // crew's hard-sided ice chest. Project the lid corners on banked turns.
+  function seat(g,stock,joint,cam,co,si,w){
+    const spin=w.stride*5
+    const center=joint(0,0,.22)
+    for(const i of [-1,1])for(const j of [-1,1]){
+      const axle=joint(i*.35,j*.28,.106)
+      line(g,ink,.115,center,axle)
+      line(g,'#acb8c5',.058,center,axle)
+      oval(g,ink,...axle,.112,.11)
+      oval(g,'#b8c7d5',...axle,.06,.06)
+      oval(g,carbon,axle[0]+.03*cos(spin),axle[1]+.03*sin(spin),.027,.027)
+    }
+    if(stock){
+      const x=si>0?.4:-.4,y=co>0?-.32:.32
+      function panel(paint,...corners){
+        g.beginPath()
+        g.moveTo(...joint(...corners[0]))
+        for(let i=1;i<corners.length;i++)g.lineTo(...joint(...corners[i]))
+        g.closePath()
+        g.fillStyle=paint;g.fill()
+        g.strokeStyle=ink;g.lineWidth=.027;g.stroke()
+      }
+      panel('#1976c2',[-x,y,.17],[x,y,.17],[x,y,.48],[-x,y,.48])
+      panel('#0c4a91',[x,-y,.17],[x,y,.17],[x,y,.48],[x,-y,.48])
+      line(g,white,.055,joint(x,-y*.54,.384),joint(x,y*.54,.384))
+      line(g,white,.083,joint(-.073,y,.32),joint(.073,y,.32))
+      panel('#b4cad9',[-x,y,.48],[x,y,.48],[x,y,.56],[-x,y,.56])
+      panel('#98adbc',[x,-y,.48],[x,y,.48],[x,y,.56],[x,-y,.56])
+      panel(white,[-x,-y,.56],[x,-y,.56],[x,y,.56],[-x,y,.56])
+    }else{
+      line(g,ink,.205,center,joint(0,0,.42))
+      line(g,'#d3dce5',.114,center,joint(0,0,.42))
+      oval(g,ink,...joint(0,0,.46),.43,.41*cam.cr+.08)
+      oval(g,'#ac2029',...joint(0,0,.476),.4,.39*cam.cr+.05)
+      oval(g,'#ff5033',...joint(0,0,.55),.398,.386*cam.cr)
+      oval(g,'#db2229',...joint(0,0,.555),.356,.344*cam.cr)
+    }
+    if(w.speed>5)for(const i of [-1,1]){
+      const end=-.95-.22*sin(spin+i)
+      line(g,'#effbffbe',.044,joint(i*.34,-.51,.15),joint(i*.34,end,.15))
+      line(g,'#effbff85',.032,joint(i*.23,-.71,.21),joint(i*.23,end-.34,.21))
+    }
+  }
   // Project the visor through the same roll as the shoulders.
   function facingVector(rot,cam,pose){
     const co=cos(rot),si=sin(rot)
@@ -109,21 +389,27 @@ const DriverArt=(()=>{
 
   function draw(g,c,time,cam){
     const w=c.walk
-    if(!w)return
+    if(!w||w.ride!=null)return
     const p=point(w.s,w.t),center=ground(cam,p)
     if(!center||center.k<1)return
     const {k,x,y}=center
     if(x< -3*k||x>W+3*k||y< -3*k||y>H+5*k)return
-    const rot=p.a+PI/2+(w.yaw||0)+cam.rot
+    const shooting=w.camera&&!w.hit
+    const riding=w.scoot&&!w.hit
+    const yaw=shooting?(w.t<0?1:-1)*PI/2:w.yaw||0
+    const rot=p.a+PI/2+yaw+cam.rot
     const co=cos(rot),si=sin(rot),fallen=!!w.hit
     const pose=fallen?fallPose(w):null
     const air=w.z||0,tuck=fallen?0:min(1,air/.95)
     const throwing=w.thrown&&!fallen&&w.throwTime>=0&&w.throwTime<.5
-    const run=fallen?0:min(1,(w.speed||0)/5)*(1-tuck)
+    const working=!fallen&&w.work>0
+    const run=fallen||working||riding?0:min(1,(w.speed||0)/5)*(1-tuck)
+    const sprint=w.dash>0?run:0
     const phase=w.stride||0,swing=sin(phase)*run
     const breath=fallen?0:.014*sin(time*3)*(1-run)
-    const hip=.91+(.04*cos(2*phase)-.065)*run-.085*tuck
-    const lean=.055+run*.14+.16*tuck
+    const ratchet=working?sin(12*PI*w.work):0
+    const hip=riding?.675:working?.49:.91+(.04*cos(2*phase)-.065)*run-.085*tuck-.076*sprint
+    const lean=riding?-.073:working?.275+.035*ratchet:.055+run*.14+.16*tuck+.1*sprint
     const color=c.color,accent=c.accent||white
     // Express the elevated skeleton in screen-aligned metres. Transform
     // the vertical axis separately from forward travel and lateral sway.
@@ -152,10 +438,21 @@ const DriverArt=(()=>{
     g.scale(1,cam.cr)
     g.rotate(rot)
     const spread=.44+air*.09
-    const length=pose ? .33+.72*pose.sp : .33+abs(swing)*.22
+    const length=pose ? .33+.72*pose.sp : riding?.55:.33+abs(swing)*.22
     oval(g,air>.1?'#02091442':'#02091482',.065,.05,spread,length)
     if(air<.12&&!fallen)oval(g,'#060a155c',0,0,.31,.22)
     g.restore()
+    if(riding)seat(g,c.stock,joint,cam,co,si,w)
+    if(working&&w.kit){
+      const [a,b]=joint(-.68,.32,0)
+      oval(g,'#02091482',a,b,.4,.2*cam.cr)
+      supplies(g,c.stock,a,b-(c.stock?.66:.53),1)
+    }
+    // Keep the signal up during service, even when both hands are busy.
+    if(w.flag>0&&!fallen&&(working||throwing||shooting)){
+      const wave=time*9
+      yellowFlag(g,joint(.46,0,0),joint(.86,.44,1.88),co+.45*si<0?-1:1,wave)
+    }
 
     // Solve two equal-length leg segments at each ankle position so the
     // supporting foot can stay planted while the free heel rises behind.
@@ -177,10 +474,20 @@ const DriverArt=(()=>{
         const z=h-.42*cos(fold)*cos(.46*split)
         foot=joint(x,y,z)
         toe=joint(x+side*.075,y+.137*cos(fold),z+.137*sin(fold))
+      }else if(riding){
+        knee=joint(side*.197,.396,.556)
+        foot=joint(side*.168,.582,.19)
+        toe=joint(side*.168,.697,.291)
+      }else if(working){
+        // Weight on the right knee and the planted left boot.
+        const back=side===1
+        knee=joint(side*.19,back?.18:.41,back?.115:.51)
+        foot=joint(side*.19,back?-.24:.45,.1)
+        toe=joint(side*.21,back?-.39:.61,.066)
       }else{
         const recovery=max(0,-side*cos(phase))*run
-        const reach=side*(.054+.4*tuck+.44*run*sin(phase))-.19*recovery
-        const ankle=.105+.26*recovery+.34*tuck
+        const reach=side*(.054+.4*tuck+(.44*run+.11*sprint)*sin(phase))-.19*recovery
+        const ankle=.105+(.26+.125*sprint)*recovery+.34*tuck
         const drop=hip-ankle
         const bend=sqrt(max(0,.42**2/(reach*reach+drop*drop)-.25))
         foot=joint(side*.145,reach,ankle)
@@ -197,7 +504,7 @@ const DriverArt=(()=>{
       oval(g,white,...toe,.064,.032)
     }
     function arm(side){
-      const drive=-side*swing
+      const drive=-side*swing*(1+.19*sprint)
       const shoulder=joint(side*.236,lean+.064*drive,hip+.51+breath)
       let elbow=joint(side*(.283+.18*tuck),lean-.073+.237*drive,hip+.221+.1*drive*drive+.19*tuck)
       let hand=joint(side*(.25+.385*tuck),lean+.08+.205*drive+.14*run,hip-.022+.32*run+.202*drive+.29*tuck)
@@ -208,6 +515,24 @@ const DriverArt=(()=>{
         const r=.236+.31*sin(reach),h=hip+.51-.31*cos(reach)
         elbow=joint(side*r,lean-.04,h)
         hand=joint(side*(r+.28*sin(bend)),lean+.054,h-.28*cos(bend))
+      }else if(shooting){
+        elbow=joint(side*.28,lean+.25,hip+.387)
+        hand=joint(side*.124,lean+(side<0?.568:.35),hip+.64+breath)
+      }else if(working){
+        const turn=side===1?ratchet:0
+        elbow=joint(side*.318,lean+.13,hip+.248+.064*turn)
+        hand=joint(side*.216,lean+.395,hip+.139+.137*turn)
+        if(side===1){
+          const socket=joint(.19,.87,.47)
+          line(g,ink,.095,hand,socket)
+          line(g,'#bdcacf',.057,hand,socket)
+          oval(g,carbon,...socket,.099,.092)
+          oval(g,white,...socket,.056,.049)
+        }
+      }else if(w.kit&&side===-1){
+        elbow=joint(-.36,lean-.08,hip+.257)
+        hand=joint(-.48,lean+.11+.08*drive,hip+.055)
+        supplies(g,c.stock,...hand,1,.16*drive)
       }else if(throwing&&side===1){
         // Overhand release, extension and follow-through into the run.
         const u=w.throwTime*2,recoil=u*u
@@ -219,6 +544,20 @@ const DriverArt=(()=>{
           elbow[i]=e[i]+(elbow[i]-e[i])*recoil
           hand[i]=h[i]+(hand[i]-h[i])*recoil
         }
+      }else if(w.flag>0&&side===1){
+        const wave=time*9,raise=sin(wave)
+        elbow=joint(.49,lean+.084,hip+.51+.14*raise)
+        hand=joint(.59,lean+.29,hip+.68+.175*raise)
+        const tip=joint(1.04+.26*cos(wave),lean+.64,hip+1.4+.32*raise)
+        yellowFlag(g,hand,tip,co+.45*si<0?-1:1,wave)
+      }else if(w.hail&&side===1){
+        const wave=sin(8*time)
+        elbow=joint(.494,lean+.09,hip+.635)
+        hand=joint(.538+.155*wave,lean+.12,hip+.91)
+      }else if(riding){
+        // Hands at nine and three, feet poised over imaginary pedals.
+        elbow=joint(side*.311,.159,hip+.34)
+        hand=joint(side*.209,.423,hip+.414)
       }
       line(g,ink,.208,shoulder,elbow,hand)
       line(g,color,.132,shoulder,elbow)
@@ -264,7 +603,85 @@ const DriverArt=(()=>{
     const face=facingVector(rot,cam,pose)
     if(w.thrown)hood(g,head,face)
     else shell(g,c,head,face)
+    if(shooting)telephoto(g,joint,lean,hip+.706+breath,k,w.flash)
+    if(riding&&w.horn>0){
+      const [x,y]=head
+      for(const sign of [-1,1])for(let i=-1;i<=1;i++){
+        const a=x+sign*(.55+.12*sin(18*w.horn))
+        line(g,ink,.102,[x+sign*.34,y+.115*i],[a,y+.24*i])
+        line(g,'#ffdd52',.059,[x+sign*.34,y+.115*i],[a,y+.24*i])
+      }
+    }
     g.restore()
   }
-  return {draw,debris}
+  // Passengers see the badge over their carrier. In the driver's view
+  // keep the badge out of the racing line, especially in the cockpit.
+  function passenger(g,car,guest,me,cam){
+    if(!car||typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,car.s))return
+    const p=ground(cam,point(car.s,car.t))
+    if(!p||p.x<0||p.x>W||p.y<0||p.y>H)return
+    const scale=min(1.23,max(.84,W/1100)),lift=min(H*.26,p.k*(1+2.65*cam.cr))
+    const direction=me===car?-1:1
+    const y=p.y-direction*(lift+18*scale)
+    const beside=direction<0&&(cam.onboard>.5||y>H*(H>W?.74:.84))
+    const x=beside?W*.21:min(W-37*scale,max(37*scale,p.x))
+    g.save()
+    g.setTransform(D*scale,0,0,D*scale,D*x,D*(beside?H*.605:max(14*scale,y)))
+    g.lineCap='round'
+    line(g,ink,24,[-23,0],[23,0])
+    if(!beside)line(g,guest.color,3,[-4,12*direction],[0,16*direction],[4,12*direction])
+    g.save()
+    g.scale(34,34)
+    const face={x:0,y:1,toward:.7}
+    shell(g,car,[-.65,0],face)
+    shell(g,guest,[-.175,0],face)
+    g.restore()
+    g.fillStyle=white;g.font='italic 900 14px Arial';g.textAlign='center';g.textBaseline='middle'
+    g.fillText('#'+guest.number,16,1,29)
+    g.restore()
+  }
+  function brackets(g,x,y,a,b,reach,paint){
+    for(const i of [-1,1])for(const j of [-1,1]){
+      const u=x+a*i,v=y+b*j
+      const edge=[[u-reach*i,v],[u,v],[u,v-reach*j]]
+      line(g,'#061422ad',4,...edge)
+      line(g,paint,2,...edge)
+    }
+  }
+  function photo(g,cars,me,time,cam){
+    for(const c of cars)if(c.walk?.ride!=null){
+      passenger(g,cars.find(b=>b.id===c.walk.ride),c,me,cam)
+    }
+    const w=me.walk
+    if(!w?.camera||w.hit||w.ride!=null)return
+    g.save()
+    g.setTransform(D,0,0,D,0,0)
+    g.lineJoin='round'
+    const portrait=H>W
+    const top=portrait?min(165,H*.27):min(104,H*.23)
+    const bottom=H-min(H*.31,H<541?122:162)
+    const x=W*.5,y=cam.y
+    const a=min(W*.443,H*.8),b=(bottom-top)*.5
+    brackets(g,x,(top+bottom)*.5,a,b,min(31,b*.18),'#f2f7ffdf')
+    const targets=TrackCrew.photoTargets(w,cars)
+    if(!targets.length){
+      // Four short lines leave the center clear as the field arrives.
+      for(const sign of [-1,1]){
+        line(g,white,1.6,[x+sign*6,y],[x+sign*16,y])
+        line(g,white,1.6,[x,y+sign*6],[x,y+sign*16])
+      }
+    }
+    for(const car of targets){
+      if(typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,car.s))continue
+      const pos=point(car.s,car.t),p=ground(cam,pos)
+      if(!p)continue
+      const rot=pos.a+PI/2+car.yaw+cam.rot
+      const length=abs(cos(rot)),width=abs(sin(rot))
+      const u=5+p.k*(length*1.08+width*2.65)
+      const v=5+p.k*(cam.cr*(length*2.65+width*1.08)+cam.sr*.45)
+      brackets(g,p.x,p.y-p.k*cam.sr*.45,u,v,min(16,u*.52),w.flash>0?white:'#abff54')
+    }
+    g.restore()
+  }
+  return {draw,debris,trackside,photo}
 })()

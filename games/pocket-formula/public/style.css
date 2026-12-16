@@ -326,16 +326,26 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 #carDistance{font:700 12px Arial;letter-spacing:.03em}
 #hud.safe #footStatus{--signal:#79efb1}
 #hud.struck #footStatus{--signal:#ff8565}
-#footButtons{position:absolute;right:var(--right);bottom:var(--bottom);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;width:min(282px,56vw)}
-#footButtons button{padding:9px 4px;line-height:1.05}
-#footButtons #enterCar{position:absolute;right:0;bottom:calc(100% + 8px);width:max(46%,88px);color:var(--lime)}
-#footButtons :is(#jumpWall,#throwHelmet){min-height:64px}
-#footButtons small{display:block;font:bold 11px Arial;letter-spacing:0;color:var(--lime);margin-top:5px;text-transform:none}
+#crewScore{color:#afe0ef;font:700 12px Arial;text-transform:none}
+#crewInfo{position:absolute;top:var(--top);left:50%;transform:translateX(-50%);background:#08141def;border-radius:5px;padding:9px 14px;text-align:center;font:700 13px/1.35 Arial;text-transform:none;font-variant-numeric:tabular-nums;color:#dceaf3}
+#crewInfo strong{display:block;font:italic 900 17px/1.35 Arial;color:#fff}
+#crewInfo.ready strong{color:var(--lime)}
+#crewBar{height:4px;background:#374452;margin-top:5px}
+#crewBar i{display:block;background:var(--lime);height:100%;transform-origin:left}
+#footButtons{position:absolute;right:var(--right);bottom:var(--bottom);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:min(400px,54vw)}
+#footButtons button{padding:7px 4px;line-height:1.06;min-height:60px;font-size:15px}
+#footButtons #enterCar{color:var(--lime)}
+#footButtons small{display:block;font:bold 12px Arial;letter-spacing:0;color:var(--lime);margin-top:4px;text-transform:none}
 #footButtons button:disabled{color:#b1bac1;background:#09131ab8}
-#footButtons button:disabled small{color:#bac3c9}
+#footButtons button:disabled small{color:#c8d5db}
 #footButtons button:enabled{border-color:var(--lime)}
 #footButtons #throwHelmet:enabled{border-color:#ff9959}
 #footButtons #throwHelmet:enabled small{color:#ffad7d}
+#footButtons #waveFlag:enabled{border-color:#ffce49}
+#footButtons #waveFlag:enabled small{color:#ffce49}
+#footButtons #useKit:enabled,#footButtons button.inUse{background:var(--lime);color:#0b1520}
+#footButtons #waveFlag.inUse{background:#ffce49}
+#footButtons :is(#useKit:enabled,.inUse) small{color:#0b1520}
 #walkingHelp{position:absolute;bottom:var(--bottom);left:var(--left);font-size:12px;padding:8px 12px;background:#09131bca;border-radius:4px}
 #hud.touch :is(kbd,#walkingHelp),#hud:not(.touch) #runPad,#hud.struck :is(#footButtons,#runPad,#walkingHelp){display:none}
 #runPad{pointer-events:auto;position:absolute;bottom:var(--bottom);left:var(--left);width:min(106px,30vw);aspect-ratio:1;border-radius:50%;border:2px solid #eee9;background:#081019ac;display:grid;place-items:center}
@@ -347,7 +357,30 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 }
 @media(orientation:landscape) and (max-width:765px){#hud:not(.retired) #leaveCar{left:46%}}
 @media(orientation:landscape) and (max-width:570px){#hud:not(.retired) #leaveCar{bottom:calc(85px + var(--bottom))}}
-@media(max-width:440px){#footButtons button{font-size:13px}#footButtons small{font-size:10px}}
+@media(orientation:landscape) and (max-height:540px){
+ #footButtons{width:min(312px,49vw);gap:5px}
+ #footButtons button{padding:5px 3px;font-size:12px;min-height:48px}
+ #footButtons small{font-size:10px}
+ #crewInfo{font-size:11px;padding:6px 8px}
+ #crewInfo strong{font-size:14px}
+ #footStatus{font-size:12px;padding:6px 8px}
+ #hud.walking:not(.struck) #acknowledge{top:var(--top);right:calc(var(--right) + 56px);padding:10px}
+}
+@media(orientation:portrait),(max-width:620px){
+ #crewInfo{top:calc(var(--top) + 78px);width:max-content;max-width:94vw;font-size:12px}
+ #crewInfo strong{font-size:15px}
+ #footButtons{grid-template-columns:repeat(2,minmax(0,1fr));width:min(266px,56vw);gap:6px}
+ #footButtons button{font-size:13px;min-height:54px}
+ #footButtons small{font-size:11px}
+ #hud.walking:not(.struck) #acknowledge{top:var(--top);right:calc(var(--right) + 50px);padding:12px 7px}
+}
+@media(orientation:landscape) and (max-width:620px){
+ #footButtons{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ #footButtons button{font-size:11px;min-height:44px}
+ #crewInfo{top:var(--top);left:48%;max-width:41vw;font-size:10px}
+ #crewInfo strong{font-size:12px}
+ #hud.walking:not(.struck) #acknowledge{right:var(--right);top:calc(var(--top) + 48px)}
+}
 @media(max-width:360px){#footButtons{gap:4px}#footButtons button{font-size:12px}}
 
 /* Series switch. Keep the same control positions for either garage. */
@@ -747,4 +780,36 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 @media(orientation:landscape) and (max-height:530px){
  #splitPanel{top:calc(var(--top) + 43px);font-size:11px}
  #hud.solo:not(.retired) #status{top:calc(var(--top) + 91px)}
+}
+
+/* Extra activities stay together so entering a car never shifts the stick. */
+#footExtras{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:inherit}
+#footExtras button:enabled{border-color:#71c8df}
+#footExtras button:enabled small{color:#96e7ff}
+#footExtras button.inUse{background:#96e7ff;color:#0a1722}
+#footExtras button.inUse small{color:#0a1722}
+#giveRide{position:absolute;pointer-events:auto;top:calc(var(--top) + 59px);left:50%;transform:translateX(-50%);min-height:44px;border-radius:6px;font:italic 900 14px Arial;background:#86e4ff;color:#0a1722;padding:8px 15px}
+#giveRide:disabled{background:#08141def;color:#86e4ff;pointer-events:none}
+#hud.passenger :is(#runPad,#walkingHelp,#goScoot,#takePhoto),#hud.passenger #footButtons>button{display:none}
+#hud.passenger #footExtras{display:flex;justify-content:flex-end}
+#hud.passenger #getRide{width:130px}
+@media(orientation:portrait){
+ #footExtras{grid-template-columns:repeat(3,minmax(0,1fr));margin-left:calc(-1 * min(106px,30vw) - 12px)}
+ #footButtons{width:min(266px,56vw)}
+ #giveRide{top:calc(var(--top) + 115px);width:max-content}
+}
+@media(orientation:landscape) and (max-height:500px){
+ #footButtons{width:min(309px,45vw);gap:4px}
+ #footButtons button{min-height:44px;padding:5px 2px}
+ #footButtons small{margin-top:2px}
+}
+#formats button[data-format=foot]{color:#93e8ff}
+#formats button[data-format=foot][aria-pressed=true]{color:var(--lime)}
+#hud.shooting :is(#goScoot,#getRide,#throwHelmet,#jumpWall,#returnFoot,#dashFoot),
+#hud.scooting :is(#takePhoto,#getRide,#throwHelmet,#jumpWall,#waveFlag){display:none}
+#hud:is(.shooting,.scooting) #footExtras{display:contents}
+#hud:is(.shooting,.scooting) #footButtons{grid-template-columns:repeat(2,minmax(0,1fr));width:min(270px,40vw)}
+#hud.shooting #takePhoto{grid-column:1/-1}
+@media(orientation:portrait){
+ #hud:is(.shooting,.scooting) #footButtons{width:56vw}
 }

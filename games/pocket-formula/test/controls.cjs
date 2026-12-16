@@ -407,3 +407,26 @@ test('H and the touch button both switch between retrieving and throwing a helme
     assert.deepEqual(actions,[['pickup',5],['throw',6]])
   }
 })
+
+test('a second thumb can boost and flag while steering without repeating synthetic clicks',()=>{
+  const {env,game,point,$}=mobile(),actions=[]
+  Object.assign(env.me,{walk:{hit:false},actionSeq:0})
+  env.simulate=(dt,turn,gas,net,cmd)=>{
+    assert.ok(cmd.walkY>.6)
+    if(cmd.action){
+      env.me.actionSeq=cmd.actionSeq
+      actions.push(cmd.action)
+    }
+  }
+  point('runPad','pointerdown',1,79,0)
+  point('dashFoot','pointerdown',2)
+  game.frame(50)
+  assert.deepEqual(actions,['dash'])
+  $('dashFoot').onclick({detail:1})
+  game.frame(100)
+  point('waveFlag','pointerdown',3)
+  game.frame(150)
+  $('waveFlag').onclick({pointerType:'touch'})
+  game.frame(200)
+  assert.deepEqual(actions,['dash','flag'])
+})

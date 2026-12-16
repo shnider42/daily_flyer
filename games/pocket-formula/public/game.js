@@ -129,11 +129,29 @@ function requestAction(action){
   if(Online.active)Online.action(action)
   else footAction={action,actionSeq:(me.actionSeq||0)+1}
 }
-$('leaveCar').onclick=()=>requestAction('exit')
-$('enterCar').onclick=()=>requestAction('enter')
-$('jumpWall').onclick=()=>requestAction('jump')
+// A second thumb may never generate a native click while the first
+// owns the joystick. Dispatch at touch-down and suppress its later click.
+function bindTrackButton(id,act){
+  const b=$(id)
+  let lastTouch=-Infinity
+  b.onpointerdown=e=>{
+    if(e.pointerType!=='touch'||b.disabled)return
+    e.preventDefault()
+    lastTouch=performance.now()
+    act()
+  }
+  b.addEventListener?.('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false})
+  b.onclick=e=>{
+    if(e?.pointerType==='touch'||e?.detail&&performance.now()-lastTouch<500)return
+    act()
+  }
+}
+for(const [id,action] of Object.entries({
+  leaveCar:'exit',enterCar:'enter',jumpWall:'jump',dashFoot:'dash',useKit:'use',
+  waveFlag:'flag',returnFoot:'return',goScoot:'scoot',takePhoto:'photo',getRide:'ride',giveRide:'ride'
+}))bindTrackButton(id,()=>requestAction(action))
 function useHelmet(){requestAction(me.walk?.thrown?'pickup':'throw')}
-$('throwHelmet').onclick=useHelmet
+bindTrackButton('throwHelmet',useHelmet)
 function runStick(e,press){
   const r=press.rect
   const x=e?(e.clientX-r.left-r.width/2)/(.33*r.width):0
@@ -271,7 +289,7 @@ function play(restart=false){
   if(state!=='paused'&&wasOnline){showMenu('grid');return}
   if(state!=='paused'||restart){
     const options=Garage.options()
-    if(typeof Timing!=='undefined')options.mode=Timing.mode
+    if(typeof Timing!=='undefined'){options.mode=Timing.mode;options.footStart=Timing.footStart}
     reset(level,Math.random,options)
     if(typeof Timing!=='undefined')Timing.begin()
   }
@@ -319,6 +337,13 @@ onkeydown=e=>{
   }
   if(e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();cycleCamera();return}
   if(e.code==='KeyF'&&state==='run'){e.preventDefault();requestAction(me.walk?'enter':'exit');return}
+  if(e.code==='KeyJ'&&state==='run'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    e.preventDefault();requestAction('ride');return
+  }
+  if(state==='run'&&me.walk&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    const mapped={KeyE:'use',KeyV:'photo',KeyG:'scoot',KeyQ:'flag',ShiftLeft:'dash',ShiftRight:'dash',KeyR:'return'}[e.code]
+    if(mapped){e.preventDefault();requestAction(mapped);return}
+  }
   if(state==='run'&&me.walk&&['Space','KeyH'].includes(e.code)){
     e.preventDefault()
     if(e.code==='Space')requestAction('jump')

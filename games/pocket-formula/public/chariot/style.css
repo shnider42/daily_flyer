@@ -53,6 +53,11 @@ th{color:var(--gold)}
 #standings>div{display:grid;grid-template-columns:2em 1fr auto;padding:.34em .5em;border-bottom:1px solid var(--line)}
 #standings .mine{background:#783526;color:#ffe093;font-weight:bold}
 #standings{margin-bottom:1em}
+#standings.laurels>div{grid-template-columns:1.6em 1fr 4.8em 5.4em}
+#standings.laurels>div span:nth-child(3){text-align:center}
+#standings.laurels>div span:last-child{text-align:right}
+#standings.laurels>div:first-child{color:var(--gold);font-weight:bold}
+#standings .bestHaul{font-weight:bold;color:#ffdd78}
 #game,#arena{touch-action:none}
 #home,#shade,section{touch-action:pan-y}
 #hud,#touch,#touch *{touch-action:none;-webkit-touch-callout:none}
@@ -210,14 +215,24 @@ button:disabled{cursor:default;opacity:.55}
 #touch [data-hold="sprint"]{background:#92601adb}
 #touch [data-hold="roll"]{background:#7c211aca}
 #touch [data-hold].held{background:#ffce74}
-#hud.walking #gauges>div:first-child{display:none}
+#hud.walking:not(.hunt) #gauges>div:first-child{display:none}
 #hud.walking #energy{color:#ffdb83}
+#mountBox #laurel{flex-direction:column;gap:2px;opacity:1;color:#ffe798;background:#31171aeb;border-color:#ffd477}
+#mountBox #laurel:enabled{background:#185038;color:#f4ffcf;border-color:#d5ffa2}
+#laurel small{display:flex;align-items:center;gap:5px;font-size:.88em;color:#fff5e3}
+#bearing{width:11px;height:13px;background:var(--gold);clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%)}
+#hud:not(.touch) #laurel{position:fixed;right:var(--r);bottom:var(--b);min-width:6.4em;min-height:3.2em}
+/* Keep the laurel action under the same thumb, even when boarding becomes possible. */
+#hud.walking.touch.hunt #mountBox #mount:has(+[hidden]){grid-column:auto}
+#hud.walking.touch.hunt #mountBox #mount:has(+ #recall:not([hidden])){display:none}
+#hud.walking.touch.hunt #mountBox #laurel{grid-column:2}
 #watch{display:flex;align-items:center;gap:15px;padding:7px 9px 7px 16px;background:#210f13eb;bottom:var(--b);left:50%;transform:translateX(-50%);white-space:nowrap}
 #watch span,#watch strong{display:block}
 #yourResult{font-weight:bold;color:var(--gold);font-size:.77em;letter-spacing:.04em}
 #watchNext{padding:0 .8em;font-size:.9em}
 @media (max-width:900px){
- #hud:not(.touch) #mountBox{bottom:calc(var(--b) + 38px)}
+ #hud:not(.touch) :is(#mountBox,#laurel){bottom:calc(var(--b) + 38px)}
+ #hud:not(.touch).hunt #mountBox #mount:has(+ #recall:not([hidden])){display:none}
  #roster div{padding:.52em .44em}
 }
 @media (orientation:portrait){
@@ -226,7 +241,7 @@ button:disabled{cursor:default;opacity:.55}
  #touch #stick{width:clamp(98px,30vw,130px)}
  #hud:not(.touch) #keys{display:none}
  #hud:not(.touch) #vitals{bottom:calc(var(--b) + 62px)}
- #hud:not(.touch) #mountBox{bottom:var(--b)}
+ #hud:not(.touch) :is(#mountBox,#laurel){bottom:var(--b)}
  #liveStatus{font-size:.8em;max-width:31%;top:calc(var(--t) + 54px)}
  #watch{gap:10px;font-size:14px}
 }
@@ -239,7 +254,7 @@ button:disabled{cursor:default;opacity:.55}
  #best{margin:.5em 0}
  #bill .choices{margin:4px 0}
  #touch #stick{width:clamp(89px,26vh,126px)}
- #hud:not(.touch) #mountBox{bottom:var(--b)}
+ #hud:not(.touch) :is(#mountBox,#laurel){bottom:var(--b)}
  #liveStatus{font-size:11px;top:calc(var(--t) + 49px)}
  #lobby{width:min(96%,635px);padding:12px 20px}
  #lobby h2{font-size:26px;margin:.28em 0}
@@ -254,6 +269,7 @@ button:disabled{cursor:default;opacity:.55}
  #invite{font-size:24px}
 }
 @media(max-width:380px){
+ #standings.laurels{font-size:12px}
  #roster div{font-size:.87em}
  #bill #start{padding:0 .75em}
  #mountBox{gap:4px}

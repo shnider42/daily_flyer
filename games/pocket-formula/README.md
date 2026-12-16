@@ -1,6 +1,6 @@
 # DFE Pocket Formula, Pocket Stock and Pocket Chariots
 
-Formula and Stock support one or two human drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock races run a 33-car field. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Test from the repository root with `node --test games/pocket-formula/test/*.cjs`. The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+Formula and Stock support one or two human drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock races run a 33-car field. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [on-foot performance measurements](PERFORMANCE.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
 ## Pocket Chariots
 
@@ -14,6 +14,8 @@ The team gallops automatically. Steer toward the left wall for a shorter line on
 
 Get out to rein the team to a stop. Press again during braking to cancel. A parked team stays on the track. Run in any direction, sprint and roll past oncoming horses. You can return to an intact cart by standing still for 1.25 seconds after selecting **Return**. Only your chariot earns lap progress. After a first wreck, head right to the marked lane and claim a spare at the lost team's race distance. The original wreck stays on the course. A second wreck ends your race.
 
+**Laurel chase** starts once you have boarded your cart for the first time. Dismount and follow the marker to one of 28 wreaths along the rails. Grab one or steal it from a nearby runner. Roll to dodge a theft. You get a short grace period after a pickup or steal. Get trampled or call for a return and you drop the wreath. Bring one to your cart and select **Bank** to stay on foot, or board to bank it automatically. Each delivery repairs up to 30 health and refills stamina. The results track laurels separately from finishing order.
+
 | Action | Keyboard | Standard controller | Touch |
 | --- | --- | --- | --- |
 | Steer | A/D or left/right arrows | Left stick | Hold left or right |
@@ -24,6 +26,7 @@ Get out to rein the team to a stop. Press again during braking to cancel. A park
 | Run | WASD or arrows | Left stick | Drag stick |
 | Sprint | Shift | RT / R2 | Sprint |
 | Roll | Space | A / Cross | Roll |
+| Grab, steal or bank a laurel | E | RB / R1 | Grab, Steal or Bank |
 | Return to parked team | R | B / Circle | Return |
 | Next spectator target | Tab | A / Cross | Next |
 | Chase, Close, High | C | Y / Triangle | Camera icon |
@@ -75,12 +78,15 @@ Connect a controller by USB or Bluetooth. Focus the game and press a button to w
 | --- | --- | --- | --- |
 | Left stick | Left stick | Steer | Run |
 | Right stick | Right stick | Look around, pull down for rear view | Fixed track view |
-| RT / LT | R2 / L2 | Accelerate / brake | — |
-| RB | R1 | Cycle camera | — |
-| B | Circle | Engine or nearby idling sounds | — |
+| RT / LT | R2 / L2 | Accelerate / brake | Dash or boost / return to car |
+| RB | R1 | Cycle camera | Wave yellow |
+| B | Circle | Engine or nearby idling sounds | Supplies, horn or put camera away |
 | X | Square | Pit strategy | Throw or retrieve helmet |
 | Y | Triangle | Get out once stopped with engine off | Get in near the car |
 | A | Cross | Select in menus | Jump the wall |
+| D-pad up | D-pad up | — | Ride or dismount stool or cooler |
+| D-pad left | D-pad left | — | Equip camera or take photo |
+| D-pad right | D-pad right | Accept pickup | Request, cancel or leave ride |
 | Menu | Options | Pause, resume or acknowledge retirement | Pause or acknowledge retirement |
 
 Use the D-pad to move through controls. Left and right adjust sliders and the driver selector. A selects and B goes back. On track, release both triggers to coast. Brake takes priority when both triggers are held. The bars beneath the tachometer show brake pressure on the left and throttle on the right. The right stick recenters on release and works even after retirement.
@@ -110,6 +116,21 @@ Use **Track ambience** to adjust grandstands, trees, river water and harbor soun
 Select **Preview** to hear a repeating 16-second sequence of shifts, tire squeal, contact, pit service and passing cars. Stock Cars also has a **Spotter voice** slider. On supported browsers, volume changes apply to the next call and mute cuts the current call. Opening Sound directly on track pauses a solo drive. In multiplayer or after retirement, the race continues and you can adjust the live sound.
 
 ## On foot
+
+Choose **On foot** before starting solo or creating a room in [Formula](https://dfe-pocket-formula.onrender.com/?series=formula&mode=foot) or [Stock](https://dfe-pocket-formula.onrender.com/?series=stock&mode=foot). The field takes off and the human drivers start beside their parked cars. In a room, the host selects the start for both players. Only your car can earn laps. Crew points and personal bests last for this race and stay off the public timing boards.
+
+| Key | What to try |
+| --- | --- |
+| G | Ride the Formula pit stool or Stock cooler. Go forward 60 m in the Stool GP or Cooler Cup. Timing starts on your first movement. Compare best times with a friend or beat the skateboarding cat's five seconds. Use **E** to honk. Colliding with a friend or a wall can spin you around. Dismount and mount again to retry. |
+| Shift | Dash on foot or boost on wheels for 1.25 seconds. Recharges in four seconds. |
+| E | Take supplies from either shoulder post. Bring them to a parked car, tap again and stay still for 1.8 seconds. A trip earns two points for your car or three for helping someone else. Moving interrupts work and keeps the supplies. Formula prioritizes damaged panels and Stock prioritizes tires. You can also put out a fire or inspect a wreck. Retired cars stay retired. |
+| H | Face a bullseye on either post from 4–11 m away and throw your helmet. A hit earns three points, or five from at least 8 m. Retrieve it to try again. |
+| Q | Wave yellow for five seconds to warn drivers and slow nearby AI traffic. Earn a point for the first car through. Traffic can still hit you. |
+| V | Vault the barrier with **Space**, equip the camera and press **V** again to photograph passing cars. Catch new cars, packs, centered shots and friends for points. **E** puts the camera away. Photos are scored in the race and do not save image files. |
+| J | Request a ride. A friend can drive within 12 m, slow to 6 m/s or less and press **J** to pick you up. If no other human driver is active, catch a passing AI or join the nearest moving one after 2.5 seconds. Press again to hop off behind the barrier. |
+| R | Stand still for 2.25 seconds to return to your car. Moving cancels the return. Use **F** beside the car to get in immediately. |
+
+### Getting out during a race
 
 Once the race starts, stop clear of the pit lane and turn off the engine. Tap **Get out** or press **F**. This also works once a retired car stops. The race continues and the car stays in place. Run with the left thumbstick or WASD / arrow keys. The camera and sound follow the driver. Track direction stays up the screen. The arrow and distance lead back to the car.
 

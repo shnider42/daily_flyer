@@ -8,6 +8,16 @@
   const LENGTH = HALF * 2, LIMIT = 12, WIDTH = 3.95, BODY = 5
   const BASH_TIME = .34, COOLDOWN = 2.2, GRUDGE = 4.5, CREDIT = 1.8
   const FOOT_LIMIT = 13.62, RESERVE_X = 11, ROLL_TIME = .42
+  // Indexing both rails lets snapshots send one bit per wreath. Only
+  // dropped wreaths need actual coordinates, even with eight runners.
+  const rails = Array.from({length:28},(_,index)=>({
+    index, x:index%2 ? 12.9 : -12.9, s:8+Math.floor(index/2)*LENGTH/14
+  }))
+  function unpackLaurels({mask,drops}){
+    const list=rails.filter(l=>mask&(1<<l.index))
+    for(const [index,s,x] of drops)list.push({index,s,x,dropped:true})
+    return list
+  }
   const teams = [
     {name:'Varro',  color:'#ec4428', aggression:.76, nerve:.72},
     {name:'Cassia', color:'#387cde', aggression:.40, nerve:.85},
@@ -34,6 +44,7 @@
                    foot=false, footStart=false} = {}) {
     const g = {
       racers:[], wrecks:[], events:[], time:0, done:false, seed:seed>>>0,
+      laurels:foot ? rails.slice() : [], restock:new Map(), nextHunt:0,
       laps:[1,3,7].includes(laps) ? laps : 3,
       difficulty:['easy','hard'].includes(difficulty) ? difficulty : 'normal',
       foot:!!foot, footStart:!!(foot&&footStart),
@@ -60,7 +71,7 @@
     g.racers = teams.map((team,id) => {
       const slot = grid[id], x = (slot%4 - 1.5)*5.4
       return {
-        human:ids.includes(id), retired:false, walk:null, stopping:false,
+        human:ids.includes(id), retired:false, walk:null, stopping:false, laurels:0,
         startRun:false, broken:false, spares:g.foot&&ids.includes(id) ? 1 : 0,
         ...team, id, x, s:slot < 4 ? 7.8 : 0, vx:0, speed:0, stamina:100, hp:100,
         push:0, winded:false, bash:0, cooldown:0, stun:0, wallLock:0,
@@ -93,7 +104,7 @@
   const mountDistance=r=>r.walk ? hypot(walkDistance(r.walk,r),r.walk.x-r.x) : Infinity
   const canMount=r=>!!(r.walk && !r.walk.stun && !r.walk.roll && !r.broken && mountDistance(r)<=3.4)
   function runner(s,x,stun=0) {
-    return {s,x,vx:0,vy:0,stamina:100,yaw:0,stride:0,roll:0,cooldown:0,stun,recall:0}
+    return {s,x,vx:0,vy:0,stamina:100,yaw:0,stride:0,roll:0,cooldown:0,stun,recall:0,laurel:false,guard:0}
   }
   function startOnFoot(r) {
     // Front-row runners have a straight path through the gaps in the
@@ -105,7 +116,94 @@
   function footEvent(g,type,r,power,other) {
     emit(g,type,{id:r.id,s:r.walk.s,x:r.walk.x},power,other)
   }
+
+  // Both the prompt and the host use this query. A client requests only
+  // "use", never a target, a position, a heal amount or a score.
+  function laurelTarget(g,r){
+    const w=r.walk
+    if(!g.laurels||!w||r.startRun||r.broken||!active(r))return null
+    const free=!w.stun&&!w.roll&&!w.recall
+    if(w.laurel)return {kind:'bank',id:r.id,s:r.s,x:r.x,
+      distance:mountDistance(r),ready:free&&canMount(r)}
+    let best=null
+    function candidate(p,kind,id,range){
+      const distance=hypot(p.x-w.x,walkDistance(w,p))
+      const ready=free&&distance<=range&&!p.guard&&!p.roll
+      if(best&&(best.ready!==ready ? best.ready : best.distance<=distance))return
+      best={kind,s:p.s,x:p.x,distance,ready,id,index:p.index}
+    }
+    for(const b of g.racers)if(b.walk?.laurel)candidate(b.walk,'steal',b.id,2.4)
+    for(const l of g.laurels)candidate(l,'grab',undefined,2.8)
+    return best
+  }
+  function drop(g,r){
+    const w=r.walk
+    if(!w?.laurel)return
+    g.laurels.push({s:w.s,x:w.x,index:w.source,dropped:true})
+    g.restock.set(w.source,g.time+15)
+    w.laurel=false
+    w.guard=0
+    footEvent(g,'drop',r)
+  }
+  function bank(g,r){
+    const w=r.walk
+    if(!w.laurel||!canMount(r))return
+    g.restock.set(w.source,g.time+30)
+    w.laurel=false
+    w.guard=0
+    r.laurels++
+    const before=r.hp
+    r.hp=min(100,r.hp+30)
+    r.stamina=100
+    r.winded=false
+    footEvent(g,'bank',r)
+    g.events[g.events.length-1].healed=r.hp-before
+  }
+  function restore(g){
+    for(const [index,at] of g.restock)if(g.time>=at){
+      const i=g.laurels.findIndex(l=>l.index===index)
+      if(i===-1)g.laurels.push(rails[index])
+      else g.laurels[i]=rails[index]
+      g.restock.delete(index)
+    }
+  }
+  function useLaurels(g,requests){
+    // Resolve after every runner moves. A roll protects immediately, a
+    // cart is home base and simultaneous grabs favour the nearer runner.
+    const bids=[]
+    for(const r of requests){
+      const t=laurelTarget(g,r)
+      if(t?.ready)bids.push({r,t})
+    }
+    bids.sort((a,b)=>(b.t.kind==='bank')-(a.t.kind==='bank')||
+      a.t.distance-b.t.distance||b.r.place-a.r.place)
+    for(const {r,t} of bids){
+      const w=r.walk
+      if(t.kind==='bank'){
+        bank(g,r)
+        continue
+      }
+      if(t.kind==='steal'){
+        const donor=g.racers[t.id].walk
+        if(!donor.laurel)continue
+        w.source=donor.source
+        donor.laurel=false
+        donor.guard=0
+        w.guard=1.7
+      }else{
+        const i=g.laurels.findIndex(l=>l.index===t.index)
+        if(i===-1)continue
+        g.laurels.splice(i,1)
+        g.restock.delete(t.index)
+        w.source=t.index
+        w.guard=.6
+      }
+      w.laurel=true
+      footEvent(g,t.kind,r,1,t.id)
+    }
+  }
   function retire(g,r) {
+    drop(g,r)
     r.out=r.retired=true
     r.walk=null
     r.stopping=r.startRun=r.broken=false
@@ -115,14 +213,15 @@
     emit(g,'retire',r)
   }
   function board(g,r) {
+    bank(g,r)
     r.walk=null
     r.startRun=false
     r.brain.target=r.x
     emit(g,'enter',r)
   }
   function exit(g,r) {
-    // Step just behind the axle on the freer side of the team.
-    const side=r.x<=0 ? 1 : -1
+    // Step down facing the nearer rail if there's room to clear the horses.
+    const side=(sign(r.x)||1)*(abs(r.x)<FOOT_LIMIT-2.4 ? 1 : -1)
     const options=[side*2.05,-side*2.05,0]
     for(const offset of options) {
       const x=r.x+offset
@@ -135,6 +234,7 @@
     r.speed=r.vx=r.bash=r.push=0
     r.stopping=false
     footEvent(g,'exit',r)
+    if(r.human)inviteRival(g,r)
   }
   function reserve(g,r) {
     // Rejoin at the exact progress of the lost axle. Prefer a clear bay by
@@ -187,6 +287,7 @@
     const w=r.walk
     const a=u.action
     w.cooldown=max(0,w.cooldown-dt)
+    w.guard=max(0,w.guard-dt)
     if(w.stun>0) {
       w.stun=max(0,w.stun-dt)
       w.s+=ds(w.s,w.x,w.vy)*dt
@@ -204,6 +305,7 @@
         if(r.broken&&r.spares&&w.x>=RESERVE_X)return reserve(g,r)
       }
       if(a==='recall'&&!r.broken&&!r.startRun&&!w.recall) {
+        drop(g,r)
         w.recall=1.25
         footEvent(g,'recall',r)
       }
@@ -264,12 +366,50 @@
       w.roll=w.recall=0
       w.stamina=max(0,w.stamina-16)
       b.speed*=.96
+      drop(g,r)
       footEvent(g,'trample',r,force,b.id)
       return
     }
   }
+  // One nearby backmarker may join a human's hunt. Once the grid has
+  // cleared, only a damaged team will trade track position for repairs.
+  // Repeatedly hopping in and out cannot stop the leaders or the field.
+  function inviteRival(g,r){
+    if(g.time<g.nextHunt)return
+    let pick,nearest=32
+    for(const b of g.racers){
+      if(!active(b)||b.human||b.walk||b.stopping||b.brain.huntEnd||b.place<=4||
+        g.time>4&&b.hp>75||g.laps*LENGTH-b.s<60)continue
+      const d=hypot(walkDistance(r,b)+b.speed*b.speed/28,r.x-b.x)
+      if(d<nearest){pick=b;nearest=d}
+    }
+    if(!pick)return
+    pick.brain.huntEnd=g.time+10
+    pick.stopping=true
+    g.nextHunt=g.time+30
+    emit(g,'stop',pick)
+  }
+  function hunt(g,r){
+    const w=r.walk
+    if(w.recall)return {}
+    if(w.laurel&&canMount(r))return {action:'toggle'}
+    const t=laurelTarget(g,r)
+    if(!t||g.time>=r.brain.huntEnd||
+        !w.laurel&&!g.racers.some(b=>b.human&&b.walk&&!b.broken&&!b.startRun)){
+      return {action:canMount(r)?'toggle':'recall'}
+    }
+    if(t.ready)return {action:'use'}
+    const dx=t.x-w.x,d=walkDistance(w,t),len=max(1,hypot(dx,d))
+    let walkX=dx/len,walkY=d/len
+    // Skirt parked teams and wrecks. The same time-limited return used
+    // by a human gets an NPC out of an enclosed gap if it cannot escape.
+    if(abs(dx)>.5&&blocked(g,{s:w.s,x:w.x+sign(dx)*.55}))walkY=-1
+    else if(abs(d)>.5&&blocked(g,{s:w.s+sign(d)*.6,x:w.x}))walkX=-sign(w.x)||1
+    return {walkX,walkY,push:1}
+  }
   function footAI(g,r) {
     const w=r.walk
+    if(r.brain.huntEnd&&!r.broken)return hunt(g,r)
     if(r.startRun&&g.time<r.brain.reaction+.14)return {}
     if(canMount(r)||r.broken&&w.x>=RESERVE_X)return {action:'toggle'}
     if(r.broken) {
@@ -556,6 +696,8 @@
     // sample neutralizes that seat instead of delegating it to an AI.
     if ((g.done && !aftermath) || !(dt>0)) return
     g.time += dt
+    if(g.restock.size)restore(g)
+    let requests
     const field = g.racers
     for (const r of field) {
       if (!active(r)) continue
@@ -568,6 +710,7 @@
       }
       r.from=r.s
       if(r.walk){
+        if(u.action==='use')(requests??=[]).push(r)
         r.stamina=min(100,r.stamina+dt*8)
         if(r.stamina>=25)r.winded=false
         r.cooldown=max(0,r.cooldown-dt)
@@ -604,6 +747,7 @@
       classify(g,r,r.from,dt)
       if (!r.finished&&r.stopping&&r.speed<.05)exit(g,r)
     }
+    if(requests)useLaurels(g,requests)
     for (const r of field) {
       if (r.out) continue
       r.place = 1
@@ -617,7 +761,8 @@
     }
     g.done = !field.some(r=>r.human&&active(r))
   }
-  const api = {teams, LENGTH, RADIUS, STRAIGHT, COOLDOWN, RESERVE_X, ROLL_TIME, walkDistance, mountDistance, canMount, create, step}
+  const api = {teams, LENGTH, RADIUS, STRAIGHT, COOLDOWN, RESERVE_X, ROLL_TIME,
+    walkDistance, mountDistance, canMount, laurelTarget, unpackLaurels, create, step}
   if (typeof module!=='undefined' && module.exports) module.exports = api
   else globalThis.CircusRace = api
 })()

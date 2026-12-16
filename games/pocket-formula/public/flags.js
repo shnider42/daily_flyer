@@ -38,15 +38,20 @@ const Flags=(()=>{
   function step(cars,now,lap){
     for(const c of cars){
       c.hazard=classify(c,now)
-      c.yellowGap=c.doubleGap=Infinity
+      c.yellowGap=c.doubleGap=c.marshalGap=Infinity
     }
     // Only scan the field for active incidents, never once per AI car
     // on a clear circuit. All drivers use the same pre-movement distances.
     for(const b of cars){
       const onTrack=exposed(b.walk)
-      if(!b.hazard&&!onTrack)continue
+      const waving=b.walk?.flag>0
+      if(!b.hazard&&!onTrack&&!waving)continue
       for(const c of cars){
         if(c===b||c.human||c.pit||c.finished||c.d.out)continue
+        if(waving){
+          c.marshalGap=min(c.marshalGap,gap(c,b.walk,lap,2))
+          c.doubleGap=min(c.doubleGap,c.marshalGap)
+        }
         if(onTrack)c.doubleGap=min(c.doubleGap,gap(c,b.walk,lap,2))
         if(!b.hazard)continue
         const d=gap(c,b,lap)
@@ -63,29 +68,29 @@ const Flags=(()=>{
     return sqrt(limit*limit+22*max(0,metres-18))
   }
   function pace(c,speed){
-    return min(speed,approach(speed,c.yellowGap,44,.85),approach(speed,c.doubleGap,25,.68))
+    return min(speed,approach(speed,c.yellowGap,44,.85),approach(speed,c.doubleGap,25,.68),approach(speed,c.marshalGap,14,.52))
   }
   function local(c,cars,now,lap){
     if(c.finished||c.pit||c.d.out||now<=0){
       c.lastYellow=undefined
       return null
     }
-    let nearest=null,distance=Infinity,level=0
+    let nearest=null,distance=Infinity,level=0,marshal=false
     for(const b of cars){
       if(b.id===c.id)continue
-      if(exposed(b.walk)){
+      if(exposed(b.walk)||b.walk?.flag>0){
         const d=gap(c,b.walk,lap,2)
-        if(d<distance){nearest=b;distance=d;level=2}
+        if(d<distance){nearest=b;distance=d;level=2;marshal=b.walk.flag>0}
       }
       if(!b.hazard)continue
       const d=gap(c,b,lap)
       if(d<distance||nearest&&d===distance&&b.hazard>level){
-        nearest=b;distance=d;level=b.hazard
+        nearest=b;distance=d;level=b.hazard;marshal=false
       }
     }
     if(!nearest)return c.lastYellow!=null&&now-c.lastYellow<1.6?green:null
     c.lastYellow=now
-    return {level,distance:round(distance),id:nearest.id}
+    return {level,distance:round(distance),id:nearest.id,...(marshal?{marshal:true}:{})}
   }
   return {step,pace,local,range}
 })()

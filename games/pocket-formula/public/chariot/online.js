@@ -149,6 +149,7 @@ globalThis.CircusOnline=(()=>{
 
       const {rows,events,...stats}=m.state
       const view=this.state
+      if(stats.laurels)stats.laurels=CircusRace.unpackLaurels(stats.laurels)
       Object.assign(view,stats)
       // Bound the backlog when a browser throttles rendering in a hidden tab.
       if(events?.length){

@@ -54,6 +54,17 @@ function reset(level,random=Math.random,options={}){
     me.v=flying?(oval?70:50):0
     me.t=0
   }else if(!stock)count=startDuration=5+random()*2
+  if(!timed&&options.footStart===true){
+    // Stage the human cars side by side behind a departing grid. Both
+    // runners get the same start stripe and can still return to the race.
+    if(stock)Speedway.parade(startDuration)
+    count=-.5
+    const s=me.s-14
+    for(const c of cars)if(c.human){
+      Object.assign(c,{s,t:c.slot?-3.2:3.2,v:0,engineOff:true})
+      Foot.startOnFoot(c,cars)
+    }
+  }
   Skid.reset()
 }
 function litPairs(){
@@ -1564,8 +1575,12 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
         if(c===me)impactPulse=.45
       }else if(event==='rehit'&&c===me)impactPulse=max(impactPulse,.12+.28*abs(c.walk.roll))
     }
+    if(!c.walk&&c.crew){
+      for(const key of ['dashWait','flagWait'])c.crew[key]=max(0,(c.crew[key]||0)-dt)
+    }
     if(c.helmet)Helmet.step(c,dt,cars)
   }
+  if(!timed)for(const c of cars)if(c.walk?.hail||c.walk?.ride!=null)TrackCrew.travel(c,cars)
   particlesStep(dt)
   if(timed)scoreTimed(previous,dt)
   else for(const c of cars)score(c)
@@ -1594,10 +1609,20 @@ function onlineRace(options){
         const w=c.walk,h=c.helmet
         const driver=c.human?{
           actionSeq:c.actionSeq,helmetThrown:!!c.helmetThrown,
+          crew:c.crew?{points:c.crew.points,runs:c.crew.runs,assists:c.crew.assists,
+            hits:c.crew.hits,flags:c.crew.flags,best:c.crew.best,photos:c.crew.photos,sprint:c.crew.sprint}:null,
           walk:w?{s:quant(w.s),t:quant(w.t),yaw:quant(w.yaw),z:quant(w.z),speed:quant(w.speed),
             stride:quant(w.stride),jump:quant(w.jump||0),safe:!!w.safe,hit:!!w.hit,
             ...(w.hit?{fall:quant(w.fall),roll:quant(w.roll),rehits:w.rehits,
               tip:quant(w.tip),twist:quant(w.twist)}:{}),
+            ...(w.post&&!w.hit?{
+              post:{s:quant(w.post.s),t:quant(w.post.t),bell:quant(w.post.bell)},
+              dash:quant(w.dash),dashWait:quant(w.dashWait),flag:quant(w.flag),flagWait:quant(w.flagWait),
+              returning:quant(w.returning),kit:w.kit,work:quant(w.work),elapsed:quant(w.elapsed||0),
+              notice:w.notice,ttl:quant(w.ttl),ride:w.ride,hail:w.hail,camera:w.camera,
+              flash:quant(w.flash),shutter:quant(w.shutter),scoot:w.scoot,
+              ...(w.scoot?{spin:quant(w.spin),horn:quant(w.horn),hornWait:quant(w.hornWait),
+                line:quant(w.line),startT:quant(w.startT),toyTime:quant(w.toyTime),toyDistance:quant(w.toyDistance)}:{})}:{}),
             thrown:!!w.thrown,throwTime:quant(w.throwTime??.5)}:null,
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}

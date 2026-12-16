@@ -20,12 +20,13 @@ const Helmet=(()=>{
     c.walk.throwTime=.5
     return true
   }
-  function launch(c){
+  function launch(c,aim){
     if(!canThrow(c))return false
     const w=c.walk
+    if(aim)w.yaw=aim.yaw
     c.helmetThrown=w.thrown=true;w.throwTime=0
     c.helmet={s:w.s,t:w.t,z:1.55,angle:w.yaw,age:0,spin:13,
-      v:12*cos(w.yaw),u:12*sin(w.yaw),rise:4.6,safe:w.safe,lock:0}
+      v:12*cos(w.yaw),u:12*sin(w.yaw),rise:aim?7*aim.d/12+1.2/aim.d:4.6,safe:w.safe,lock:0,shot:aim?.d||0}
     return true
   }
   function bounds(h){
@@ -76,6 +77,7 @@ const Helmet=(()=>{
       if(abs(h.v)+abs(h.u)<.05)h.u=h.v=h.spin=0
     }
     bounds(h)
+    if(h.shot)TrackCrew.strike(c,cars)
     if(h.safe||h.z>1.05||(h.lock-=dt)>0)return
     let parked=false
     for(const b of cars){

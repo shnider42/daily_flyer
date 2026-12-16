@@ -80,12 +80,13 @@ function lookAround(){
 // always up the circuit. Offset the framing to keep passing cars in view.
 function walkingCamera(w){
   const s=w.s,side=Math.sign(w.t)
-  const k=min(W/(16+min(12,abs(w.t)*.77)),H/17)
-  const x=W*.5,y=H*.52
+  const k=w.camera?min(W/(abs(w.t)+19),H/26):w.ride!=null?min(W/22,H/36):
+    w.scoot?min(W/22,H/24):min(W/(16+min(12,abs(w.t)*.77)),H/17)
+  const x=W*.5,y=H*(w.ride!=null?.69:w.scoot?.60:.52)
   const pitch=angled?.84:0,cr=cos(pitch),sr=sin(pitch),f=H*2.25
   // The scanline renderer projects around the screen centre. Bias the
   // camera in world space so feet and helmets stay aligned with the wall.
-  const p=point(s,w.t-side*min(W*.265/k,abs(w.t)*.55)),rot=-p.a-PI/2
+  const p=point(s,w.camera?w.t*.35:w.ride!=null?w.t:w.t-side*min(W*.265/k,abs(w.t)*.55)),rot=-p.a-PI/2
   const radius=hypot(max(x,W-x)*cr,y)/(cr-y*sr/f)/k
   const cam={x,y,p,s,k,rot,co:cos(rot),si:sin(rot),f,cr,sr,pitch,radius,walking:true}
   if(angled){
@@ -249,6 +250,7 @@ function drawWorld(t,cam=camera()){
   const mounted=cam.onboard>.52&&typeof Onboard!=='undefined'
   if(mounted)Onboard.distance(g,cam)
   if(art)CircuitArt.draw(cam,t)
+  if(me.walk)DriverArt.trackside(g,cars,me,t,cam)
   const visible=[],flying=[]
   for(const c of cars)if(c.breaks&&!(art&&CircuitArt.otherDeck(cam,c.s)))Wreckage.draw(g,cam,c,t,flying)
   for(const c of cars){
@@ -295,6 +297,7 @@ function drawWorld(t,cam=camera()){
   }
   if(mounted)Onboard.draw(g,cam,me,t)
   if(art)CircuitArt.foreground(cam,t)
+  if(typeof DriverArt!=='undefined')DriverArt.photo(g,cars,me,t,cam)
 }
 const mini=$('map').getContext('2d')
 let outline,outlineTrack
@@ -451,10 +454,137 @@ function showFlag(){
   panel.classList.toggle('clear',!flag.level)
   panel.classList.toggle('double',flag.level===2)
   textAt('cautionText',flag.level===0?'Green · Clear':
-    (flag.level===2?'Double yellow':'Yellow')+' · '+(flag.distance>4?5*Math.round(flag.distance/5)+' m':'Here'))
+    (flag.marshal?'Marshal slowing traffic':flag.level===2?'Double yellow':'Yellow')+' · '+(flag.distance>4?5*Math.round(flag.distance/5)+' m':'Here'))
+}
+function crewHud(w,key,locked){
+  const live=!locked&&!!w.post
+  for(const id of ['crewInfo','footExtras','waveFlag','dashFoot','useKit','returnFoot'])$(id).hidden=!live
+  $('crewScore').hidden=!me.crew
+  if(me.crew){
+    const other=cars.find(b=>b!==me&&b.human)
+    textAt('crewScore','Crew '+me.crew.points+' pts'+(other?'  ·  #'+other.number+' '+TrackCrew.points(other):''))
+  }
+  if(!live)return
+  const label=(action,keyboard)=>key(action)||(touch?'':keyboard)
+  const hint=(action,keyboard,extra)=>[label(action,keyboard),extra].filter(Boolean).join(' · ')
+  const dir=(from,to)=>{
+    const x=to.t-from.t,y=roadGap(to,from)
+    const arrow='→↗↑↖←↙↓↘'[(Math.round(atan2(y,x)*4/PI)+8)%8]
+    return arrow+' '+Math.ceil(hypot(x,y))+' m'
+  }
+  const other=cars.find(b=>b!==me&&b.human&&!b.finished)
+  const binding=(dir,k)=>key('car')?'D-pad '+dir:touch?'':k
+  textAt('scootText',w.scoot?'Dismount':me.stock?'Cooler':'Pit stool')
+  textAt('scootTip',[binding('↑','G'),w.scoot?'Stop':w.kit?'Hands full':w.safe?'On track':'60 m'].filter(Boolean).join(' · '))
+  textAt('photoText',w.camera?'Snap!':'Camera')
+  textAt('photoTip',[binding('←','V'),w.shutter?'Reload':w.kit?'Hands full':!w.safe?'Vault first':w.camera?'Shoot':'Equip'].filter(Boolean).join(' · '))
+  textAt('rideText',w.ride!=null?'Hop off':w.hail?'Cancel ride':'Hail ride')
+  textAt('rideTip',[binding('→','J'),w.ride!=null?'To rail':other&&!other.d.out?'#'+other.number:'AI'].filter(Boolean).join(' · '))
+  $('getRide').disabled=!!w.jump
+  $('goScoot').disabled=!!(w.safe||w.kit||w.jump)
+  $('takePhoto').disabled=!!(!w.safe||w.kit||w.jump||w.shutter)
+  $('goScoot').classList.toggle('inUse',!!w.scoot)
+  $('takePhoto').classList.toggle('inUse',!!w.camera)
+  $('getRide').classList.toggle('inUse',!!w.hail||w.ride!=null)
+  textAt('dashText',w.scoot?'Boost':'Dash')
+  if(w.ride!=null){
+    const b=cars[w.ride]
+    textAt('crewTask','Riding with #'+b.number+' · P'+position(b))
+    textAt('crewHint',(me.stock?Math.round(b.v/.44704)+' mph':Math.round(b.v*3.6)+' km/h')+' · Hop off at any rail')
+    $('crewBar').hidden=true
+    return
+  }
+  const post=TrackCrew.nearestPost(w,cars),target=TrackCrew.target(w,cars)
+  const supply=me.stock?'Tire':'Kit'
+  const ready=w.kit?TrackCrew.near(w,target):TrackCrew.distance(w,post)<=2.4
+  const atPost=ready&&!w.safe&&!w.jump
+  const task=w.kit?TrackCrew.service(target):'Take '+supply.toLowerCase()
+  $('useKit').disabled=!atPost
+  textAt('useText',w.work?'Cancel work':w.kit?task:ready?task:supply+' post')
+  textAt('useTip',hint('engine','E',w.safe?'Vault back':w.work?Math.floor(w.work*100)+'%':
+    atPost?w.kit?'#'+target.number:'Collect':dir(w,w.kit?target:post)))
+  if(w.scoot||w.camera){
+    $('useKit').disabled=!!(w.hornWait&&w.scoot)
+    textAt('useText',w.scoot?'Honk!':'Put away')
+    textAt('useTip',hint('engine','E',w.scoot?(w.hornWait?'Wait':'Beep beep'):'Camera'))
+  }
+  for(const [name,id,tip,binding,keyboard] of [['dash','dashFoot','dashTip','gas','Shift'],['flag','waveFlag','flagTip','camera','Q']]){
+    const wait=w[name+'Wait']
+    $(id).disabled=wait>0||!!w.jump
+    $(id).classList.toggle('inUse',!!w[name])
+    textAt(tip,w[name]?'Active '+w[name].toFixed(1)+'s':wait?'Ready in '+Math.ceil(wait)+'s':
+      hint(binding,keyboard,name==='flag'?'Slow AI':'1.25s'))
+  }
+  $('returnFoot').hidden=!$('enterCar').hidden
+  $('returnFoot').disabled=!!w.jump
+  textAt('returnText',w.returning?'Cancel':'Return')
+  textAt('returnTip',hint('brake','R',w.returning?w.returning.toFixed(1)+'s':'Stand still'))
+  const aim=TrackCrew.aim(w,cars)
+  let title,detail,progress=0
+  if(w.work){
+    title=task+' · #'+target.number
+    detail='Stay still · '+(w.elapsed||0).toFixed(1)+'s'
+    progress=w.work
+  }else if(w.returning){
+    title='Returning to #'+me.number
+    detail='Move to cancel'
+    progress=1-w.returning/2.25
+  }else if(w.scoot){
+    const racing=w.toyDistance<60,name=me.stock?'Cooler Cup':'Stool GP'
+    const best=n=>n?(n/1000).toFixed(2)+'s':'—'
+    title=w.ttl?w.notice:racing?name+' · '+Math.ceil(60-w.toyDistance)+' m left':name+' · '+w.toyTime.toFixed(2)+'s'
+    if(racing){
+      const opponent=other?'#'+other.number+' '+(other.walk?.scoot?Math.ceil(60-other.walk.toyDistance)+' m left':best(other.crew?.sprint)):'Cat · 5.00s'
+      detail=w.toyTime?w.toyTime.toFixed(2)+'s  /  '+opponent:other?'Run forward · Best time wins':'Beat the cat · 5.00s'
+    }else if(other){
+      detail='Best '+best(me.crew.sprint)+' · #'+other.number+' '+best(other.crew?.sprint)
+    }else{
+      detail=(w.toyTime<5?'You beat the cat!':'Outpaced by a cat.')+' · Best '+best(me.crew.sprint)
+    }
+    progress=w.toyDistance/60
+  }else if(w.camera){
+    const targets=TrackCrew.photoTargets(w,cars)
+    title=w.ttl?w.notice:targets.length?'In frame · '+targets.map(b=>'#'+b.number).join(' '):'Waiting for a car'
+    detail=me.crew.photos+(me.crew.photos===1?' photo':' photos')+' · Catch a new car or pack'
+  }else if(w.hail){
+    const human=other&&!other.d.out
+    title=human?'Pickup requested · #'+other.number:'Catching a ride'
+    detail=human?dir(w,other.walk||other)+' · They must slow and accept':'Joining the nearest moving car'
+  }else if(w.ttl){
+    title=w.notice
+    detail=w.kit?'Deliver to #'+target.number+' · '+dir(w,target):'Runs '+me.crew.runs+' · Hits '+me.crew.hits+' · Flags '+me.crew.flags
+  }else if(w.safe){
+    title='Behind the wall'
+    detail='Take photos or flag down traffic'
+  }else if(w.kit){
+    title=ready?task+' · #'+target.number:'To #'+target.number+' · '+dir(w,target)
+    detail=(ready?'Stop and use supplies':'Help any parked driver')+' · '+(w.elapsed||0).toFixed(1)+'s'
+  }else if(aim){
+    title=(aim.d>=8?'Long shot':'Target lined up')+' · '+(aim.d>=8?5:3)+' pts'
+    detail=hint('pit','H','Throw helmet')
+  }else{
+    title=ready?'Collect supplies':supply+' post · '+dir(w,post)
+    detail=ready?'Bring them to a parked car':w.thrown?'Grab supplies or find helmet':'Face target from 4–11 m to throw'
+  }
+  textAt('crewTask',title)
+  textAt('crewHint',detail)
+  $('crewBar').hidden=!progress
+  $('crewBar').firstElementChild.style.transform='scaleX('+progress+')'
+  $('crewInfo').classList.toggle('ready',!!aim||!!w.work||!!w.returning||!!atPost)
 }
 function trackside(){
   const w=me.walk
+  $('hud').classList.toggle('passenger',w?.ride!=null)
+  $('hud').classList.toggle('shooting',!!w?.camera)
+  $('hud').classList.toggle('scooting',!!w?.scoot)
+  const rider=Online.active&&!Online.ended&&TrackCrew.hail(me,cars)
+  $('giveRide').hidden=!rider
+  if(rider){
+    const d=TrackCrew.distance(rider.walk,me),can=TrackCrew.canCollect(me,rider.walk)
+    $('giveRide').disabled=!can
+    const key=Controller.key('car')?'D-pad →':touch?'Tap':'J'
+    textAt('giveRide','#'+rider.number+(can?' · '+key+' to pick up':d>12?' needs a ride · '+Math.ceil(d)+' m':' · Slow for pickup'))
+  }
   $('leaveCar').hidden=count>0||Online.ended||!Foot.canExit(me)
   $('hud').classList.toggle('walking',!!w)
   $('spectator').hidden=!w
@@ -465,7 +595,7 @@ function trackside(){
   const ds=roadGap(me,w),dt=me.t-w.t
   const distance=Math.round(hypot(ds,dt))
   const arrow=abs(ds)>abs(dt)?(ds>0?'↑':'↓'):(dt>0?'→':'←')
-  textAt('where',hit?'Driver hit':Online.ended?'Session ended':w.jump?'Jumping':w.safe?'Behind wall':'Live track')
+  textAt('where',hit?'Driver hit':Online.ended?'Session ended':w.ride!=null?'Passenger':w.jump?'Jumping':w.safe?'Behind wall':'Live track')
   textAt('carDistance',hit?'Out of the race':Online.ended?'Race over':arrow+' Car '+me.number+' · '+distance+' m')
   $('enterCar').hidden=locked||!Foot.canEnter(me)
   $('jumpWall').disabled=!Foot.canJump(me)
@@ -482,7 +612,9 @@ function trackside(){
     const otherSide=h.safe!==w.safe||w.safe&&h.t*w.t<0
     tip=get?(key('pit')?key('pit')+' · Wear':touch?'Wear helmet':'H · Wear'):dir+' '+Math.ceil(hypot(along,across))+' m'+(otherSide?' · Wall':'')
   }
+  if(!w.thrown&&w.post&&TrackCrew.aim(w,cars))tip=[key('pit')||(touch?'':'H'),'On target'].filter(Boolean).join(' · ')
   textAt('throwTip',tip)
+  crewHud(w,key,locked)
 }
 function drawHud(throttle=0){
   trackside()
@@ -530,7 +662,11 @@ function carReport(){
   const severe=me.d.out||me.finished
   const assessment=me.d.broken?'':carry.length?'Lasting damage · '+carry.join(', '):''
   const repairable=!severe&&canBox(me)&&(repair>(me.stock?9.5:2.5)||me.d.tires.some(x=>x>.01))
-  textAt('repairReport',[repairable?'Tires + repairs · '+repair.toFixed(1)+' s':'',assessment].filter(Boolean).join('\n'))
+  const crew=me.crew
+  const stat=(n,word)=>n+' '+word+(n===1?'':'s')
+  const note=crew?['Crew '+stat(crew.points,'pt'),stat(crew.runs,'run'),stat(crew.assists,'assist'),stat(crew.hits,'hit'),stat(crew.photos,'photo')].join(' · ')+(crew.sprint?' · 60 m '+(crew.sprint/1000).toFixed(2)+'s':'')+
+    (crew.best?' · Best delivery '+(crew.best/1000).toFixed(2)+'s':''):''
+  textAt('repairReport',[note,repairable?'Tires + repairs · '+repair.toFixed(1)+' s':'',assessment].filter(Boolean).join('\n'))
   $('condition').style.color=me.d.out?'#ff8c58':list.length?'#ffce7b':''
   $('issues').replaceChildren(...list.map(s=>{
     const item=document.createElement('li');item.textContent=s;return item

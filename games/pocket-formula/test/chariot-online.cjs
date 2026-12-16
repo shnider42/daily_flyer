@@ -257,3 +257,26 @@ test('duplicate frames do not repeat impact events and normal closure retains fi
   assert.equal(errors.length,0)
   assert.equal(timers.size,0)
 })
+
+test('a client reconstructs the shared inventory and disables actions against old servers',()=>{
+  const {net,ready,tick}=driver(),ws=ready()
+  const walk={x:-12.9,s:8,roll:0,guard:0,stun:0}
+  ws.state(0,{walk})
+  assert.equal(Race.laurelTarget(net.state,net.state.player),null)
+  const rows=net.state.racers.map(racer=>net.room.fields.map(name=>racer[name]))
+  function inventory(frame,mask,drops=[]){
+    ws.receive({type:'state',count:0,frame,ended:false,
+      state:{time:frame/90,rows,laurels:{mask,drops},wrecks:[],events:[]}})
+  }
+  inventory(4,1)
+  assert.equal(net.state.laurels.length,1)
+  assert.ok(Race.laurelTarget(net.state,net.state.player).ready)
+  tick(20)
+  net.advance({action:'use'})
+  assert.equal(ws.sent.at(-1).action,'use')
+  inventory(8,0,[[0,55,2]])
+  assert.deepEqual(JSON.parse(JSON.stringify(net.state.laurels)),[{s:55,x:2,index:0,dropped:true}])
+  assert.equal(Race.laurelTarget(net.state,net.state.player).ready,false)
+  inventory(12,0)
+  assert.equal(Race.laurelTarget(net.state,net.state.player),null)
+})

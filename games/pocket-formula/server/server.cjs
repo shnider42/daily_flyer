@@ -60,7 +60,7 @@ function control(message,foot) {
   if (typeof engineOff!=='boolean' || ![turn,throttle,walkX,walkY].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
       (seq!==undefined && (!Number.isSafeInteger(seq) || seq<0)) ||
       !Number.isSafeInteger(actionSeq) || actionSeq<0 ||
-      (action!==null && (!['exit','jump','enter','throw','pickup'].includes(action) || !actionSeq)) ||
+      (action!==null && (!['exit','jump','enter','throw','pickup','dash','use','flag','return','scoot','photo','ride'].includes(action) || !actionSeq)) ||
       (!foot && (walkX || walkY || action || actionSeq)) ||
       (box!==null && !COMPOUNDS.includes(box)) || typeof repair!=='boolean') return null
   return { turn, throttle, box, repair, engineOff, walkX, walkY, action, actionSeq, disconnected:false }
@@ -138,7 +138,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
   }
   function lobby(r) {
     for(const peer of r.peers)if(peer)send(peer,{
-      type:'room',code:r.code,slot:peer.slot,players:r.peers[1]?2:1,foot:r.foot,
+      type:'room',code:r.code,slot:peer.slot,players:r.peers[1]?2:1,foot:r.foot,crew:r.foot,
       ...r.options
     })
   }
@@ -202,6 +202,8 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(typeof foot!=='boolean')return problem(peer,'Invalid room settings.')
       if(!COMPOUNDS.includes(compound))return problem(peer,'Unknown tire compound.')
       if(m.type==='create'){
+        if(m.footStart!==undefined&&(typeof m.footStart!=='boolean'||m.footStart&&!foot))
+          return problem(peer,'Invalid on-foot start.')
         if(rooms.size>=16)return problem(peer,'All rooms are busy. Please try again soon.')
         const {laps=1,level='medium',track='spa',series=Roster.series(track),gridSize=series==='stock'?33:22}=m
         if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track))return problem(peer,'Invalid race settings.')
@@ -210,7 +212,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(series==='stock'?gridSize!==33:!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
         if(driver!==null&&!Roster.valid(driver,track,series))return problem(peer,'Unknown driver.')
         r={code:inviteCode(rooms),peers:[peer,null],created:ms,frame:0,foot,
-          options:{laps,level,track,series,gridSize,compounds:[compound,null],drivers:[driver,null]}}
+          options:{laps,level,track,series,gridSize,...(m.footStart?{footStart:true}:{}),compounds:[compound,null],drivers:[driver,null]}}
         rooms.set(r.code,r)
         peer.slot=0
       }else{

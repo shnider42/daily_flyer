@@ -83,7 +83,7 @@
     document.activeElement?.blur()
     clear()
   }
-  let shared=false,following=null,walking=false
+  let shared=false,following=null,walking=false,repairHint=false
   const net=new CircusOnline({
     room:waiting,start,
     status:message=>text('connection',message),
@@ -176,7 +176,7 @@
   function start(remote,initial=3){
     shared=!!remote
     if(!shared)net.stop()
-    following=null;walking=false
+    following=null;walking=false;repairHint=false
     panel();clearInvite()
     sound.unlock();sound.pause(false)
     if(!arena)arena=new CircusArena($('arena'),opts)
@@ -258,19 +258,31 @@
     const stats=[clock(p.finishTime||p.wreckTime||state.time),p.kills+' rival'+(p.kills===1?'':'s')+' wrecked']
     if(p.bestLap)stats.push('Best lap '+clock(p.bestLap))
     text('resultDetails',stats.join('  ·  '))
-    $('standings').replaceChildren(...state.racers.slice().sort((a,b)=>a.place-b.place).map(r=>{
+    const most=max(...state.racers.map(r=>r.laurels||0))
+    const standings=$('standings')
+    standings.classList.toggle('laurels',most>0)
+    const rows=state.racers.slice().sort((a,b)=>a.place-b.place).map(r=>{
       const row=document.createElement('div')
       if(r===p)row.className='mine'
       else if(shared&&r.human){
         row.className='human';row.style.setProperty('--tone',r.color)
       }
       const score=r.retired?'Retired':r.out?'Wrecked':r.finished?clock(r.finishTime):'Lap '+(floor(r.s/LENGTH)+1)+(shared?' · DNF':'')
-      for(const value of [r.place,r.name+(r===p?' (you)':shared&&r.human?' •':''),score]){
+      const values=[r.place,r.name+(r===p?' (you)':shared&&r.human?' •':''),score]
+      if(most)values.splice(2,0,r.laurels||0)
+      for(const value of values){
         const cell=document.createElement('span')
         cell.textContent=value;row.append(cell)
       }
+      if(most&&most===r.laurels)row.children[2].className='bestHaul'
       return row
-    }))
+    })
+    if(most){
+      const header=document.createElement('div')
+      header.innerHTML='<span>#</span><span>Driver</span><span>Laurels</span><span>Race</span>'
+      rows.unshift(header)
+    }
+    standings.replaceChildren(...rows)
   }
   function say(msg,seconds=1.1,priority=1){
     if(notice>0&&priority<noticePriority)return
@@ -294,9 +306,18 @@
     if(e.type==='wreck')say(r===p?(p.broken?'Wrecked · Get to the right wall':'Chariot destroyed'):e.other===p.id?'You wrecked '+r.name:r.name+' wrecked',1.5,r===p?5:3)
     if(r===p){
       if(e.type==='trample')say('Trampled!',.85,4)
-      if(e.type==='enter'||e.type==='cancel')notice=0
+      if((e.type==='enter'||e.type==='cancel')&&noticePriority<3)notice=0
       if(e.type==='reserve')say('Last team · Make it count',1.5,5)
     }
+    if(r===(following||p)){
+      if(e.type==='grab')say('Laurel taken · Run back!',1,3)
+      if(e.type==='steal')say('Stolen from '+teams[e.other].name,1,3)
+      if(e.type==='drop')say('Laurel dropped',1,3)
+      if(e.type==='bank'){
+        const hp=round(e.healed)
+        say('Laurel banked · '+(hp>0?'+'+hp+' health':'Full stamina'),1.6,4)
+      }
+    }else if(e.type==='steal'&&e.other===p.id)say(r.name+' stole your laurel!',1.2,4)
     if(e.type==='lap'&&r===p)say((floor(p.s/LENGTH)+1===state.laps?'Final lap':'Lap '+(floor(p.s/LENGTH)+1))+'  ·  '+clock(r.lastLap),1.8,4)
     if(e.type==='debris'&&r===p)say('Wreck hit',1,2)
     if(e.type==='hit'&&e.other===p.id&&e.power>.5)say('Hard hit · '+r.name,.8,2)
@@ -336,7 +357,28 @@
     }
     if(!hero.out)dot(hero.walk||hero,hero.color,true)
   }
-  function movementHint(p){
+  function laurelHint(p,target){
+    const button=$('laurel'),w=p.walk
+    button.hidden=!target
+    $('hud').classList.toggle('hunt',!!target)
+    if(!target)return ''
+    const {kind,distance,ready,id}=target
+    const label={grab:'Grab',bank:'Bank',steal:'Steal'}[kind]
+    const name=kind==='steal'?teams[id].name:kind==='grab'?'Laurel':'At cart'
+    const guard=kind==='steal'?state.racers[id].walk?.guard:0
+    text('laurelAction',(touch?'':(usePad?PadInput.keyName(pad,5):'E')+' · ')+label)
+    text('distance',ready?name:Math.ceil(distance)+' m')
+    $('bearing').hidden=ready
+    if(!ready){
+      const angle=Math.atan2(target.x-w.x,CircusRace.walkDistance(w,target))
+      $('bearing').style.transform='rotate('+angle.toFixed(2)+'rad)'
+    }
+    if(button.disabled!==!ready)button.disabled=!ready
+    if(kind==='steal')return ready?'Steal from '+name:guard&&distance<4?name+' guarded · '+guard.toFixed(1)+'s':'Chase '+name
+    if(kind==='bank')return ready?'Bank or board':w.guard>0?'Guarded · '+w.guard.toFixed(1)+'s':'Run the laurel to your cart'
+    return ready?'Grab the laurel':'Gold wreaths repair your cart'
+  }
+  function movementHint(p,target){
     const w=p.walk,spare=p.broken&&w.x>=CircusRace.RESERVE_X&&!w.stun&&!w.roll
     const available=CircusRace.canMount(p)||spare
     const toggle=touch?'':(usePad?'X':'F')+' · '
@@ -346,11 +388,13 @@
     const blocked=!!(count>0||w&&!available)
     if($('mount').disabled!==blocked)$('mount').disabled=blocked
     $('recall').hidden=!w||p.broken||p.startRun||CircusRace.mountDistance(p)<=3.4
-    text('recall',(touch?'':(usePad?'B':'R')+' · ')+'Return')
+    text('recall',(touch?'':(usePad?'B':'R')+' · ')+(w?.laurel?'Drop & return':'Return'))
+    const hint=laurelHint(p,target)
     if(p.stopping)return 'Reining in…'
     if(!w)return ''
     if(w.stun)return p.broken?'Wrecked · Find the right wall':'Getting up…'
     if(w.recall)return 'Stand still · '+w.recall.toFixed(1)+'s'
+    if(hint)return hint
     if(available)return toggle+(spare?'Claim spare':'Get in')
     if(p.broken)return 'Spare team · Run right ›'
     if(p.startRun&&count>0)return 'Run forward at the horn'
@@ -379,7 +423,9 @@
     text('lap','Lap '+min(state.laps,floor(p.s/LENGTH)+1)+' / '+state.laps)
     text('place',p.out?'Out':p.place+'/8')
     text('clock',clock(p.finishTime||p.wreckTime||state.time))
-    text('pace',String(round((w?Math.hypot(w.vx,w.vy):p.speed)*3.6)))
+    const target=w&&CircusRace.laurelTarget(state,p)
+    text('pace',String(target?p.laurels:round((w?Math.hypot(w.vx,w.vy):p.speed)*3.6)))
+    text('paceUnit',target?'Laurels':'km/h')
     text('countdown',count>0?String(Math.ceil(count)):state.time<.54?'GO':'')
     text('energy',!w&&p.winded?'Winded':'Stamina')
     text('powerLabel',w?'Roll':'Bash')
@@ -402,7 +448,12 @@
     }
     text('alertL',ready&&left?'‹ '+(touch?'Bash':usePad?'LB':'Q'):'')
     text('alertR',ready&&right?(touch?'Bash':usePad?'RB':'E')+' ›':'')
-    const hint=following||state.done?'':movementHint(p)
+    const hint=following||state.done?'':movementHint(p,target)
+    if(target)repairHint=true
+    if(!repairHint&&state.laurels&&!state.done&&!following&&!w&&!p.stopping&&p.hp<=70&&notice<=0&&!obstacle&&turn<STRAIGHT-37){
+      repairHint=true
+      say('Get out to repair with laurels',2)
+    }
     if(notice<=0)text('announcement',hint||(following?'':obstacle?'Wreck ahead':turn>STRAIGHT-37&&turn<STRAIGHT&&p.speed>15.5?'Rein in for the turn':''))
     drawMap(p)
   }
@@ -457,7 +508,7 @@
   },true)
   // A second finger on the action button while steering may never fire
   // click. Act on touch-down, with click reserved for mouse and keyboard.
-  for(const [id,command] of [['mount','toggle'],['recall','recall']]){
+  for(const [id,command] of [['mount','toggle'],['recall','recall'],['laurel','use']]){
     const button=$(id)
     button.onpointerdown=e=>{
       if(e.pointerType!=='touch'||button.disabled)return
@@ -527,11 +578,15 @@
     if(k==='KeyR')action='recall'
     if(k==='Space')action='roll'
     if(k==='KeyQ')impulse=-1
-    if(k==='KeyE')impulse=1
+    if(k==='KeyE')rightAction()
     if(k==='KeyC')cycleCamera()
     if(k==='KeyM')mute()
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
+  function rightAction(){
+    if(!state.player.walk)impulse=1
+    else if(state.laurels&&!state.player.startRun&&!state.player.broken)action='use'
+  }
   function padMenu(pressed){
     if(pressed.includes(1))return back()
     if(pressed.includes(9)){
@@ -582,7 +637,7 @@
     if(pressed.includes(1))action='recall'
     if(pressed.includes(0))action='roll'
     if(pressed.includes(4))impulse=-1
-    if(pressed.includes(5))impulse=1
+    if(pressed.includes(5))rightAction()
   }
   function read(){
     const holds=new Set(pointers.values())

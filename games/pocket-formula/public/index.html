@@ -8,7 +8,7 @@
 if(new URLSearchParams(location.search).get('series')==='chariot')location.replace('chariot.html')
 </script>
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <div id="gameRoot">
@@ -23,7 +23,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
       <button id="chariotLink" onclick="location.assign('chariot.html')">Chariots</button>
     </div>
     <div id="formats" role="group" aria-label="Drive mode">
-      <button data-format="race">Race</button><button data-format="hotlap">Hot Lap</button><button data-format="trial">Time Trial</button><button data-format="sprint">Sprint</button>
+      <button data-format="race">Race</button><button data-format="foot">On foot</button><button data-format="hotlap">Hot Lap</button><button data-format="trial">Time Trial</button><button data-format="sprint">Sprint</button>
     </div>
     <button id="venue" aria-label="Race setup"><span id="trackName">Spa-Francorchamps</span><span id="editRace">Race setup ›</span></button>
     <p id="info">1 LAP &nbsp; / &nbsp; 22 CARS &nbsp; / &nbsp; 7.004 KM</p>
@@ -66,11 +66,24 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
   <button id="pitBtn" title="Plan a stop (B)"><i id="rubber"></i><span id="remaining"></span><span id="boxLabel">Pit ›</span></button>
   <div id="netInfo" hidden></div>
   <button id="leaveCar" hidden aria-keyshortcuts="F">Get out <kbd>F</kbd></button>
+  <button id="giveRide" aria-keyshortcuts="J" hidden></button>
   <div id="spectator" hidden>
-    <div id="footStatus"><strong id="where"></strong><span id="carDistance"></span></div>
+    <div id="footStatus"><strong id="where"></strong><span id="carDistance"></span>
+      <span id="crewScore"></span>
+    </div>
+    <div id="crewInfo" hidden><strong id="crewTask"></strong><span id="crewHint"></span><div id="crewBar"><i></i></div></div>
     <div id="runPad" aria-label="Run in any direction"><i></i></div>
     <div id="footButtons">
+      <div id="footExtras" hidden>
+        <button id="goScoot" aria-keyshortcuts="G"><span id="scootText"></span><small id="scootTip"></small></button>
+        <button id="takePhoto" aria-keyshortcuts="V"><span id="photoText"></span><small id="photoTip"></small></button>
+        <button id="getRide" aria-keyshortcuts="J"><span id="rideText"></span><small id="rideTip"></small></button>
+      </div>
+      <button id="useKit" aria-keyshortcuts="E"><span id="useText"></span><small id="useTip"></small></button>
+      <button id="dashFoot" aria-keyshortcuts="Shift"><span id="dashText">Dash</span><small id="dashTip"></small></button>
+      <button id="waveFlag" aria-keyshortcuts="Q"><span>Wave flag</span><small id="flagTip"></small></button>
       <button id="enterCar" aria-keyshortcuts="F" hidden>Get in <kbd>F</kbd></button>
+      <button id="returnFoot" aria-keyshortcuts="R"><span id="returnText">Return</span><small id="returnTip"></small></button>
       <button id="jumpWall" aria-keyshortcuts="Space"><span id="jumpText">Jump wall</span><small id="jumpTip"></small></button>
       <button id="throwHelmet" aria-keyshortcuts="H"><span id="throwText">Throw helmet</span><small id="throwTip"></small></button>
     </div>
@@ -268,28 +281,28 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 <script src="skid.js?v=19"></script>
 <script src="strategy.js?v=19"></script>
 <script src="pit.js?v=19"></script>
-<script src="flags.js?v=19"></script>
-<script src="helmet.js?v=19"></script>
-<script src="foot.js?v=19"></script>
-<script src="race.js?v=19"></script>
-<script src="terrain.js?v=19"></script>
+<script src="flags.js?v=21"></script>
+<script src="helmet.js?v=21"></script>
+<script src="foot.js?v=21"></script>
+<script src="race.js?v=21"></script>
+<script src="terrain.js?v=21"></script>
 <script src="cars.js?v=19"></script>
 <script src="wreckage.js?v=19"></script>
-<script src="view.js?v=19"></script>
+<script src="view.js?v=21"></script>
 <script src="landmarks.js?v=19"></script>
 <script src="onboard.js?v=19"></script>
-<script src="driver.js?v=19"></script>
-<script src="audio.js?v=19"></script>
+<script src="driver.js?v=21"></script>
+<script src="audio.js?v=21"></script>
 <script src="viewport.js?v=19"></script>
 <script src="paddock.js?v=19"></script>
 <script src="garage.js?v=19"></script>
-<script src="online.js?v=19"></script>
-<script src="gamepad.js?v=19"></script>
+<script src="online.js?v=21"></script>
+<script src="gamepad.js?v=21"></script>
 <script src="rumble.js?v=19"></script>
-<script src="controller.js?v=19"></script>
+<script src="controller.js?v=21"></script>
 <script src="sound-demo.js?v=19"></script>
 <script src="mixer.js?v=19"></script>
 <script src="records.js?v=19"></script>
-<script src="timing.js?v=19"></script>
-<script src="game.js?v=19"></script>
+<script src="timing.js?v=21"></script>
+<script src="game.js?v=21"></script>
 </body></html>

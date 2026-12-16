@@ -22,7 +22,7 @@ const Online=(()=>{
     if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
   }
   function description(o){
-    return Garage.label(o.track)+(Roster.series(o.track,o.series)==='stock'?' · Stock cars':' · Formula')+
+    return (o.footStart?'On foot · ':'')+Garage.label(o.track)+(Roster.series(o.track,o.series)==='stock'?' · Stock cars':' · Formula')+
       ' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage'+
       '\n2 drivers + '+(Roster.size(o.gridSize)-2)+' AI'
   }
@@ -30,7 +30,7 @@ const Online=(()=>{
     stop()
     Garage.modal('lobby')
     $('connect').hidden=false;$('waiting').hidden=true
-    $('roomSettings').textContent=description(Garage.options())+' · Host sets the race.'
+    $('roomSettings').textContent=description({...Garage.options(),footStart:typeof Timing!=='undefined'&&Timing.footStart})+' · Host sets the race.'
     $('leaveRoom').textContent='Back'
     status(msg||'Pick your driver and tires in Race setup. Race time keeps running if you pause online.')
   }
@@ -58,6 +58,7 @@ const Online=(()=>{
     const opts=Garage.options()
     const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,nord:true,sonoma:true,foot:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
+    if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
     if(joining){
       const other=packet.series==='stock'?'formula':'stock'
       packet.otherDriver=Garage.driverFor(other)
@@ -78,7 +79,7 @@ const Online=(()=>{
           clearTimeout(timeout)
           // During a rolling deployment an older server would infer the
           // driver's garage from the circuit, even for a guest's saved seat.
-          if(!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
+          if(packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -111,6 +112,7 @@ const Online=(()=>{
   function action(name){
     if(!started||final||state!=='run'||Garage.sheet||count>0||pending||
       me.finished||me.walk?.hit||socket?.readyState!==1)return
+    if(!room.crew&&['dash','flag','use','return','scoot','photo','ride'].includes(name))return
     pending={action:name,actionSeq:++actionSeq}
     send()
   }
@@ -269,6 +271,12 @@ const Online=(()=>{
       }
       if(elapsed>0)Skid.step(c,elapsed,c.pedal,clock)
     }
+    // A passenger shares the interpolated pose of the driver. Avoid
+    // a second camera timeline when the carrier accelerates or spins.
+    for(const rider of cars)if(rider.walk?.ride!=null){
+      const carrier=cars[rider.walk.ride]
+      rider.walk.s=carrier.s;rider.walk.t=carrier.t;rider.walk.yaw=carrier.yaw;rider.walk.speed=carrier.v
+    }
     if(elapsed>0){
       particlesStep(min(.1,elapsed))
       const prior=previous?.cars[me.id]
@@ -279,7 +287,7 @@ const Online=(()=>{
   function hud(){
     $('netInfo').hidden=false
     const other=cars[cars.length-2+room.slot]
-    const detail=other.walk&&!other.walk.hit?'on foot':other.d.out?'retired':other.finished?'finished':other.pit?'in pits':'P'+other.place
+    const detail=other.walk&&!other.walk.hit?(other.walk.ride===me.id?'riding with you':other.walk.scoot?(other.stock?'on a cooler':'on a stool'):other.walk.camera?'taking photos':other.walk.work?'on repairs':other.walk.flag?'waving yellow':other.walk.kit?'has supplies':'on foot'):other.d.out?'retired':other.finished?'finished':other.pit?'in pits':'P'+other.place
     textAt('netInfo',notice||('You #'+me.number+'  ·  #'+other.number+' '+detail))
   }
   function init(){
@@ -295,7 +303,7 @@ const Online=(()=>{
     }
     $('copy').onclick=async()=>{
       if(!room)return
-      const link=location.origin+location.pathname+'?series='+room.series+'&track='+room.track+'#room='+room.code
+      const link=location.origin+location.pathname+'?series='+room.series+'&track='+room.track+(room.footStart?'&mode=foot':'')+'#room='+room.code
       try{await navigator.clipboard.writeText(link);textAt('copy','Copied')}
       catch{status('Share room code '+room.code+' or this link: '+link)}
     }

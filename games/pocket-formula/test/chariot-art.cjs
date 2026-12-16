@@ -148,3 +148,32 @@ test('a first wreck ejects a live runner and a second leaves only one fallen dri
   scene.draw(state,.016)
   assert.deepEqual(seen.sort(),['body','wreck','wreck'])
 })
+
+test('a runner can find an offscreen wreath and others can see the carrier',()=>{
+  const {scene}=renderer(),state=Race.create({seed:7,foot:true,humans:[0,1]})
+  const [hero,other]=state.racers
+  let icons=0
+  const draw=scene.g.drawImage
+  scene.g.drawImage=(texture,...args)=>{
+    if(texture===scene.wreath)icons++
+    draw(texture,...args)
+  }
+  Object.assign(scene.canvas,{clientWidth:390,clientHeight:844})
+  scene.resize()
+  state.laurels=[{s:hero.s-15,x:12.9,index:1}]
+  Race.step(state,[{action:'toggle'}],1/90)
+  scene.draw(state,.016)
+  assert.equal(icons,1,'offscreen laurel gets one compass arrow')
+  icons=0
+  const w=hero.walk
+  state.laurels=[{s:w.s+1,x:w.x,index:1}]
+  Race.step(state,[{action:'use'}],1/90)
+  assert.ok(w.laurel)
+  scene.event(state.events.at(-1),state)
+  scene.draw(state,.016)
+  assert.equal(icons,1,'one icon above the carrier')
+  icons=0
+  Object.assign(other,{s:w.s-9,x:w.x})
+  scene.draw({...state,player:other},.016)
+  assert.equal(icons,1,'mounted opponent sees the carried wreath')
+})

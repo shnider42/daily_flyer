@@ -8,8 +8,8 @@ const Race=require('../public/chariot/race.js')
 const N=Race.teams.length
 const FIELDS=['s','x','vx','speed','stamina','hp','push','winded','bash','cooldown','stun',
   'place','out','finished','kills','finishTime','bestLap','lastLap','lapStart','wreckTime',
-  'human','broken','stopping','spares','retired','startRun','walk']
-const ACTIONS=['toggle','roll','recall','retire']
+  'human','broken','stopping','spares','retired','startRun','walk','laurels']
+const ACTIONS=['toggle','roll','recall','retire','use']
 const signed=v=>Number.isFinite(v)&&Math.abs(v)<=1
 const positive=v=>signed(v)&&v>=0
 const integer=v=>Number.isSafeInteger(v)&&v>=0
@@ -116,6 +116,18 @@ function row(r){
   })
 }
 
+// A complete inventory fits in one integer plus the few loose wreaths.
+// Sending it every time keeps a throttled spectator in sync after a drop.
+function inventory(state){
+  let mask=0
+  const drops=[]
+  for(const l of state.laurels){
+    if(l.dropped)drops.push([l.index,round(l.s),round(l.x)])
+    else mask|=1<<l.index
+  }
+  return {mask,drops}
+}
+
 function race({teams,laps,difficulty,footStart}){
   const state=Race.create({foot:true,humans:teams,team:teams[0],laps,difficulty,footStart})
   const inputs=Array(N)
@@ -140,7 +152,7 @@ function race({teams,laps,difficulty,footStart}){
     packet(){
       return {count:countdown/90,state:{
         time:state.time,laps,difficulty,foot:true,footStart,done:state.done,remaining:Math.max(0,round(deadline-state.time)),expired,
-        rows:state.racers.map(row),wrecks:state.wrecks,events:state.events.splice(0)
+        rows:state.racers.map(row),wrecks:state.wrecks,events:state.events.splice(0),laurels:inventory(state)
       }}
     }
   }

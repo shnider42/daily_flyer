@@ -1481,7 +1481,12 @@ const Terrain=(()=>{
     // of lateral runoff. Change density only when the tile needs replacing.
     const n=Math.round((wrap(cam.s+L/2)-L/2)/48)*48
     const paint=colors.join(',')
-    if(tile!==n||cam.radius+50>span/2||course!==circuit||palette!==paint||grid!==startGrid){
+    // A walking camera sees only a few metres. Keep its current tile until
+    // either the texture or the painted stretch of track is nearly exhausted.
+    const localWalk=cam.walking&&tile!=null&&ppm===6&&
+      abs(wrap(cam.s-tile+L/2)-L/2)<120&&
+      hypot(cam.p.x-center.x,cam.p.y-center.y)+cam.radius+12<span/2
+    if((tile!==n&&!localWalk)||cam.radius+50>span/2||course!==circuit||palette!==paint||grid!==startGrid){
       course=circuit;dry=circuit==='laguna';palette=paint;grid=startGrid
       build(n,cam.radius<=120?6:cam.radius<=154?5:4)
       tile=n

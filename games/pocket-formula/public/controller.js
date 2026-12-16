@@ -219,6 +219,9 @@ const Controller=(()=>{
       else if(!$('acknowledge').hidden)$('acknowledge').click()
       return
     }
+    if(pressed.includes(15)&&(me.walk||!$('giveRide').hidden)){requestAction('ride');return}
+    if(pressed.includes(12)&&me.walk){requestAction('scoot');return}
+    if(pressed.includes(14)&&me.walk){requestAction('photo');return}
     if(hit('camera')&&!me.walk){cycleCamera();return}
     if(hit('car')){
       if(me.walk)requestAction('enter')
@@ -229,6 +232,10 @@ const Controller=(()=>{
     if(me.walk){
       if(hit('jump'))requestAction('jump')
       else if(hit('pit'))useHelmet()
+      else if(hit('engine'))requestAction('use')
+      else if(hit('gas'))requestAction('dash')
+      else if(hit('camera'))requestAction('flag')
+      else if(hit('brake'))requestAction('return')
     }else if(hit('engine'))toggleEngine()
     else if(hit('pit')&&!me.d.out){
       if(canBox(me))Garage.selectPit()

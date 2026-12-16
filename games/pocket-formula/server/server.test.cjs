@@ -259,8 +259,9 @@ function gameClient(peer,options){
   const fields={}
   const $=id=>fields[id]??={value:''}
   const controls={turn:0,throttle:0,walkX:0,walkY:0}
-  const wire={readyState:1,bufferedAmount:0,send:s=>peer.ws.send(s),close:()=>peer.ws.close()}
-  let poll,copied
+  let poll,copied,replay
+  const wire={readyState:1,bufferedAmount:0,close:()=>peer.ws.close(),
+    send:s=>peer.ws.send(replay?JSON.stringify({...JSON.parse(s),...replay}):s)}
   const deps={
     $,textAt:(id,value)=>{$(id).textContent=value},location:{hash:'',origin,pathname:'/'},sfx:false,state:'run',
     navigator:{clipboard:{writeText:async text=>{copied=text}}},
@@ -272,7 +273,7 @@ function gameClient(peer,options){
     performance:{now:()=>0}
   }
   const run=new Function(...Object.keys(deps),source+`
-    return {Online,Wreckage,Damage,Roster,get track(){return circuit},get trackLength(){return L},get me(){return me},get caution(){return caution},
+    return {Online,Wreckage,Damage,Roster,Foot,get track(){return circuit},get trackLength(){return L},get me(){return me},get caution(){return caution},
       get cars(){return cars},get particles(){return particles},
       set state(value){state=value},set sheet(value){Garage.sheet=value}}
   `)
@@ -286,8 +287,10 @@ function gameClient(peer,options){
       $(code?'joinRoom':'createRoom').onclick()
       wire.onopen()
     },
-    async input(){
+    async input(pulse){
+      replay=pulse
       poll()
+      replay=null
       const processed=once(peer.ws,'pong')
       peer.ws.ping()
       await processed
@@ -622,8 +625,9 @@ test('on-foot rooms match client capabilities, validate commands and stop a stal
   guest.send({type:'join',code:(await legacy.read('room')).code,foot:true})
   assert.match((await guest.read('error')).message,/reload/)
   host.send({type:'create',foot:true})
-  const {code,foot}=await host.read('room')
+  const {code,foot,crew}=await host.read('room')
   assert.equal(foot,true)
+  assert.equal(crew,true)
   guest.send({type:'join',code})
   assert.match((await guest.read('error')).message,/Reload/)
   guest.send({type:'join',code,foot:true})
@@ -632,23 +636,30 @@ test('on-foot rooms match client capabilities, validate commands and stop a stal
   await Promise.all([host.read('state'),guest.read('state')])
   const command={type:'input',turn:0,throttle:0,engineOff:true,walkX:.6,walkY:-.8,action:'jump',actionSeq:2}
   host.send({...command,seq:3})
+  // Only numbered actions are controls. A client cannot award itself
+  // a kit, set the service target, or publish an invented result.
+  guest.send({...command,seq:7,action:'use',kit:true,target:0,work:1,crew:{runs:99}})
+  guest.send({...command,seq:8,action:'use',actionSeq:0})
+  assert.match((await guest.read('error')).message,/Invalid driver input/)
   for(const invalid of [{walkX:-2},{walkY:'1'},{action:'teleport'},{actionSeq:1.5},{actionSeq:0}]){
     host.send({...command,...invalid,seq:4})
     assert.match((await host.read('error')).message,/Invalid driver input/)
   }
   advance(50)
-  assert.deepEqual((await host.read('state')).ack,[3,-1])
+  assert.deepEqual((await host.read('state')).ack,[3,7])
   assert.equal(engine.inputs[0].action,'jump')
   assert.equal(engine.inputs[0].walkX,.6)
+  assert.equal(engine.inputs[1].action,'use')
+  for(const key of ['kit','target','work','crew'])assert.ok(!(key in engine.inputs[1]))
   advance(460)
   await host.read('state')
   const stopped=engine.inputs[0]
   assert.deepEqual([stopped.walkX,stopped.walkY,stopped.action,stopped.actionSeq,stopped.engineOff],[0,0,null,0,true])
 })
 
-async function indyRoom(t,factory=true){
+async function indyRoom(t,factory=true,series='formula'){
   const {connect,advance}=await setup(t,factory)
-  const options={track:'indy',gridSize:6,laps:3,level:'medium',drivers:[3],compounds:['medium']}
+  const options={track:'indy',series,gridSize:series==='stock'?33:6,laps:3,level:'medium',drivers:[3],compounds:['medium']}
   const host=gameClient(await connect(),options),guest=gameClient(await connect(),options)
   host.open()
   await host.receive('room')
@@ -656,19 +667,261 @@ async function indyRoom(t,factory=true){
   await Promise.all([host.receive('room'),guest.receive('room')])
   host.$('launch').onclick()
   await Promise.all([host.receive('state'),guest.receive('state')])
-  async function tick(ms=250){
-    await Promise.all([host.input(),guest.input()])
+  async function tick(ms=250,hostReplay){
+    await Promise.all([host.input(hostReplay),guest.input()])
     advance(ms)
     await Promise.all([host.receive('state'),guest.receive('state')])
     for(const [driver,peer] of [[host,guest],[guest,host]]){
       const local=driver.app.me,remote=peer.app.cars[local.id]
       assert.deepEqual(remote.walk,local.walk)
       assert.deepEqual(remote.helmet,local.helmet)
+      assert.deepEqual(remote.crew,local.crew)
     }
   }
   for(let i=0;i<30;i++)await tick()
   return {host,guest,tick,advance}
 }
+
+async function dismountBoth(host,guest,tick){
+  for(const client of [host,guest]){
+    client.app.me.engineOff=true
+    client.app.Online.action('exit')
+  }
+  await tick(100)
+}
+
+for(const series of ['formula','stock']){
+  test(series+' guest fetches supplies and helps a parked host over two sockets',{timeout:8000},async t=>{
+    // Leave a clear straight. All movement, actions, work timers and
+    // repairs after this initial setup come through the real race.
+    const factory=new Function('options',roomSource()+`
+      const race=onlineRace(options)
+      count=-1
+      for(const c of cars){
+        if(!c.human)c.finished=true
+        else Object.assign(c,{s:c.slot?120:160,t:3,v:0})
+      }
+      me.d.front=me.d.tires[0]=.65
+      me.wear[0]=.8
+      return race
+    `)
+    const {host,guest,tick}=await indyRoom(t,factory,series)
+    const owner=host.app.me,runner=guest.app.me
+    await dismountBoth(host,guest,tick)
+    assert.ok(runner.walk.post&&owner.walk.post)
+    guest.app.Online.action('use')
+    host.app.Online.action('flag')
+    await tick(100)
+    assert.ok(!runner.walk.kit,'cannot fetch remotely')
+    assert.ok(owner.walk.flag>0)
+    guest.controls.walkY=1
+    guest.app.Online.action('dash')
+    await tick(200)
+    await tick(200)
+    assert.ok(runner.walk.dash>0&&runner.walk.s>120)
+    guest.controls.walkY=0
+    guest.app.Online.action('throw')
+    for(let i=0;i<4;i++)await tick()
+    assert.ok(runner.walk.post.bell>0)
+    assert.equal(runner.crew.hits,1)
+    assert.equal(runner.crew.points,5,'one long shot, even when the action repeats over multiple ticks')
+    async function runTo(s,t){
+      for(let i=0;i<80;i++){
+        const x=t-runner.walk.t,y=s-runner.walk.s,d=Math.hypot(x,y)
+        if(d<.8)break
+        Object.assign(guest.controls,{walkX:x/d,walkY:y/d})
+        await tick(100)
+      }
+      guest.controls.walkX=guest.controls.walkY=0
+      assert.ok(Math.hypot(t-runner.walk.t,s-runner.walk.s)<.8)
+    }
+    await runTo(runner.walk.post.s,runner.walk.post.t)
+    guest.app.Online.action('use')
+    await tick(100)
+    assert.equal(runner.walk.kit,true)
+    await runTo(owner.s,owner.t+2.2)
+    guest.app.Online.action('use')
+    await tick()
+    assert.ok(runner.walk.work>0&&runner.walk.work<1)
+    host.app.Online.action('enter')
+    await tick(100)
+    assert.equal(owner.walk,null)
+    assert.ok(!runner.walk.work&&runner.walk.kit,'boarding interrupts a teammate without spending their kit')
+    assert.equal(owner.d.front,.65)
+    assert.equal(owner.d.tires[0],.65)
+    host.app.Online.action('exit')
+    await tick(100)
+    guest.app.Online.action('use')
+    for(let i=0;i<10;i++)await tick()
+    assert.ok(!runner.walk.kit&&!runner.walk.work)
+    assert.equal(runner.crew.runs,1)
+    assert.equal(runner.crew.assists,1)
+    assert.equal(runner.crew.points,8)
+    assert.ok(series==='stock'?owner.d.tires[0]<.65:owner.d.front<.65)
+    assert.deepEqual(guest.app.cars[owner.id].d.tires,owner.d.tires)
+    assert.equal(guest.app.cars[owner.id].d.front,owner.d.front)
+    guest.app.Online.action('return')
+    await tick()
+    assert.ok(runner.walk.returning>0)
+    for(let i=0;i<9;i++)await tick()
+    assert.equal(runner.walk,null)
+    assert.equal(runner.crew.points,8)
+    assert.deepEqual([owner.s,runner.s,owner.completed,runner.completed],[160,120,0,0])
+    host.app.Online.stop()
+    guest.app.Online.stop()
+  })
+}
+
+test('a retired guest hails a ride, crosses the line as a passenger and photographs the host',{timeout:8000},async t=>{
+  const factory=new Function('options',roomSource()+`
+    const race=onlineRace(options)
+    count=-1
+    for(const c of cars)if(!c.human)c.finished=true
+    Object.assign(me,{s:L-10,t:5.3,v:0})
+    const other=cars.at(-2)
+    Object.assign(other,{s:L-8,t:.8,v:0})
+    other.d.out='Engine failure'
+    return race
+  `)
+  const {host,guest,tick}=await indyRoom(t,factory)
+  const driver=host.app.me,rider=guest.app.me,parked=rider.s
+  guest.app.Online.action('exit')
+  await tick(100)
+  host.app.Online.action('ride')
+  await tick(100)
+  assert.equal(driver.actionSeq,1)
+  assert.equal(rider.walk.ride,null,'driver cannot pick up a runner who has not hailed')
+  guest.app.Online.action('ride')
+  await tick(100)
+  assert.ok(rider.walk.hail)
+  // Resend the old acceptance in a fresh packet after the guest signals.
+  await tick(100,{action:'ride',actionSeq:1})
+  assert.equal(rider.walk.ride,null)
+  host.controls.throttle=1
+  for(let i=0;i<3;i++)await tick(200)
+  assert.ok(driver.v>6)
+  host.app.Online.action('ride')
+  await tick(50)
+  assert.ok(rider.walk.hail&&rider.walk.ride===null,'no pickup at speed')
+  host.controls.throttle=-1
+  await tick()
+  await tick()
+  host.controls.throttle=0
+  assert.equal(driver.v,0)
+  host.app.Online.action('ride')
+  await tick(100)
+  assert.equal(rider.walk.ride,driver.id)
+  assert.ok(!rider.walk.hail)
+  guest.controls.walkX=guest.controls.walkY=-1
+  host.controls.throttle=1
+  for(let i=0;i<5;i++){
+    await tick()
+    assert.deepEqual([rider.walk.s,rider.walk.t],[driver.s,driver.t])
+    assert.equal(rider.s,parked)
+  }
+  assert.ok(driver.v>6&&driver.completed===1)
+  assert.equal(rider.completed,0)
+  // Between packets a fast car can move farther than the pedestrian
+  // prediction limit. Both cameras still need the same passenger pose.
+  for(const client of [host,guest]){
+    client.app.Online.advance(33)
+    const car=client.app.cars[driver.id],w=client.app.cars[rider.id].walk
+    assert.deepEqual([w.s,w.t,w.yaw,w.speed],[car.s,car.t,car.yaw,car.v])
+    client.app.Online.advance(0)
+  }
+  guest.controls.walkX=guest.controls.walkY=0
+  guest.app.Online.action('ride')
+  await tick(100)
+  assert.ok(rider.walk.safe&&rider.walk.t>guest.app.Foot.wall(rider.walk.s,1))
+  assert.equal(rider.walk.ride,null)
+  const speed=driver.v
+  guest.app.Online.action('photo')
+  await tick(100)
+  assert.ok(rider.walk.camera)
+  assert.equal(rider.crew.photos,0)
+  guest.app.Online.action('photo')
+  await tick(100)
+  assert.ok(rider.walk.flash>0&&driver.v>speed)
+  assert.equal(rider.crew.photos,1)
+  await tick()
+  assert.equal(rider.walk.flash,0)
+  assert.equal(rider.crew.photos,1)
+  assert.deepEqual([rider.d.out,rider.s,rider.completed],['Engine failure',parked,0])
+  host.app.Online.stop()
+  guest.app.Online.stop()
+})
+
+for(const series of ['formula','stock']){
+  test(series+' riders honk, collide and finish separate 60 m sprints',{timeout:8000},async t=>{
+    const factory=new Function('options',roomSource()+`
+      const race=onlineRace(options)
+      count=-1
+      for(const c of cars){
+        if(!c.human)c.finished=true
+        else Object.assign(c,{s:L-28,t:c.slot?-3:3,v:0})
+      }
+      return race
+    `)
+    const {host,guest,tick}=await indyRoom(t,factory,series)
+    const a=host.app.me,b=guest.app.me,parked=a.s
+    await dismountBoth(host,guest,tick)
+    for(const client of [host,guest])client.app.Online.action('scoot')
+    await tick(100)
+    assert.ok(a.walk.scoot&&b.walk.scoot)
+    assert.equal(a.walk.toyTime,0)
+    host.controls.walkY=guest.controls.walkY=1
+    for(let i=0;i<6;i++)await tick()
+    host.app.Online.action('use')
+    await tick(100)
+    assert.ok(a.walk.horn>0&&!b.walk.horn)
+    assert.ok(a.walk.toyDistance>0&&a.walk.toyDistance<60)
+    // Steer toward each other after clearing the parked cars.
+    host.controls.walkY=guest.controls.walkY=0
+    host.controls.walkX=-1
+    guest.controls.walkX=1
+    for(let i=0;i<12&&!a.walk.spin;i++)await tick(100)
+    assert.ok(a.walk.spin>0&&b.walk.spin>0)
+    host.controls.walkX=guest.controls.walkX=0
+    host.controls.walkY=guest.controls.walkY=1
+    await tick()
+    await tick()
+    host.app.Online.action('dash')
+    for(let i=0;i<24;i++)await tick()
+    assert.ok(a.crew.sprint>0&&a.crew.sprint<b.crew.sprint)
+    for(const rider of [a,b]){
+      assert.equal(rider.walk.toyDistance,60)
+      assert.equal(rider.crew.sprint,Math.round(rider.walk.toyTime*1000))
+      assert.deepEqual([rider.crew.points,rider.s,rider.completed],[3,parked,0])
+    }
+    host.app.Online.action('scoot')
+    await tick(100)
+    assert.ok(!a.walk.scoot&&b.walk.scoot&&a.crew.sprint>0)
+    host.app.Online.stop()
+    guest.app.Online.stop()
+  })
+}
+
+test('on-foot actions cannot service a car or earn a score in solo timing sessions',()=>{
+  const session=new Function('mode','series',roomSource()+`
+    reset('medium',Math.random,{track:'indy',series,mode})
+    count=-1
+    me.v=0
+    me.engineOff=true
+    me.d.front=me.d.tires[0]=.65
+    for(const [i,action] of ['exit','dash','flag','use','throw','ride','photo','scoot'].entries())
+      simulate(1/90,0,0,null,{action,actionSeq:i+1})
+    return {me,timed}
+  `)
+  for(const mode of ['hotlap','trial','sprint'])for(const series of ['formula','stock']){
+    const {me,timed}=session(mode,series)
+    assert.equal(me.walk,null)
+    assert.equal(me.helmet,null)
+    assert.ok(!me.crew?.runs)
+    assert.equal(me.actionSeq,0)
+    assert.deepEqual([me.d.front,me.d.tires[0]],[.65,.65])
+    assert.equal(timed.result,null)
+  }
+})
 
 test('both clients see a stopped host climb outside Indy, vault back, return and throw once',{timeout:8000},async t=>{
   const {host,guest,tick}=await indyRoom(t)
@@ -1211,4 +1464,21 @@ test('two Talladega races and a full Formula field occupy the shared room budget
   await freed.guest.closed
   host.send({type:'start'})
   await Promise.all([host.read('state'),guest.read('state')])
+})
+
+test('the host can start both drivers on foot and the guest cannot override the start',{timeout:5000},async t=>{
+  const {connect}=await setup(t,true)
+  const host=await connect(),guest=await connect()
+  for(const options of [{foot:false,footStart:true},{foot:true,footStart:'true'}]){
+    host.send({type:'create',...options})
+    assert.match((await host.read('error')).message,/on-foot start/)
+  }
+  host.send({type:'create',foot:true,footStart:true,gridSize:6})
+  const {code}=await host.read('room')
+  guest.send({type:'join',code,foot:true,footStart:false})
+  for(const peer of [host,guest])assert.equal((await peer.read('room')).footStart,true)
+  host.send({type:'start'})
+  const {state}=await host.read('state')
+  assert.deepEqual((await guest.read('state')).state,state)
+  assert.equal(state.cars.filter(c=>c.walk?.post&&c.engineOff&&c.v===0).length,2)
 })

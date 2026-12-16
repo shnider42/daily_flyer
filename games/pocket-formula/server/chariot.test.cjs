@@ -294,3 +294,52 @@ for(const footStart of [true,false])test(footStart?
     assert.ok(extra>=60&&extra<60.05)
   }
 })
+
+test('eight sockets see the same pickups, bank, recall drop and action acknowledgements',limit,async t=>{
+  const {start}=await setup(t)
+  const {peers,go,team,frame}=await start(8)
+  const green=await go()
+  assert.equal(Race.unpackLaurels(green.state.laurels).length,28)
+  for(const peer of peers)peer.send(input(1,{action:'toggle',actionSeq:1}))
+  const flush=()=>Promise.all(peers.map(p=>p.flush()))
+  await flush()
+  let m=await frame(100)
+  const left=peers.findIndex((_,i)=>team(m,i).x< -8&&team(m,i).s>7)
+  const right=peers.findIndex((_,i)=>team(m,i).x>8&&team(m,i).s>7)
+  for(const i of [left,right]){
+    assert.ok(team(m,i).walk)
+    peers[i].send(input(2,{push:1,walkX:i===left?-1:1}))
+  }
+  await flush()
+  m=await frame(95)
+  for(const i of [left,right]){
+    assert.ok(Race.canMount(team(m,i)))
+    peers[i].send(input(3,{action:'use',actionSeq:2,laurels:200,guard:999}))
+  }
+  await flush()
+  m=await frame(60)
+  for(const i of [left,right]){
+    const r=team(m,i)
+    assert.ok(r.walk.laurel&&r.walk.guard<=.6)
+    assert.equal(r.laurels,0)
+    assert.equal(m.actions[i],2)
+    peers[i].send(input(4,{action:'use',actionSeq:2}))
+  }
+  assert.equal(Race.unpackLaurels(m.state.laurels).length,26)
+  assert.equal(m.state.events.filter(e=>e.type==='grab').length,2)
+  await flush()
+  m=await frame(60)
+  assert.ok(team(m,left).walk.laurel&&team(m,right).walk.laurel)
+  assert.ok(!m.state.events.length)
+  peers[left].send(input(5,{action:'recall',actionSeq:3}))
+  peers[right].send(input(5,{action:'use',actionSeq:3}))
+  await flush()
+  m=await frame(60)
+  assert.equal(team(m,left).laurels,0)
+  assert.equal(team(m,right).laurels,1)
+  const list=Race.unpackLaurels(m.state.laurels)
+  assert.equal(list.length,27)
+  assert.equal(list.find(l=>l.dropped).x,team(m,left).walk.x)
+  assert.equal(m.state.events.filter(e=>e.type==='bank').length,1)
+  assert.equal(m.state.events.filter(e=>e.type==='drop').length,1)
+})

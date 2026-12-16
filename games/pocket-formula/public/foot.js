@@ -238,6 +238,7 @@ const Foot=(()=>{
       c.walk={s,t,yaw:atan2(dt,ds),speed:0,stride:0,z:0,safe:false,hit:false,jump:0,
         thrown:!!(c.helmetThrown||c.helmet)}
       c.v=c.u=c.steer=c.pedal=c.tireSlip=0
+      TrackCrew.start(c,cars)
       return 'exit'
     }
   }
@@ -253,9 +254,12 @@ const Foot=(()=>{
     w.speed=0
     w.jump=u<1?u:0
   }
+  function pace(w){
+    return w.scoot?(w.dash>0?19:12):w.dash>0?11:run
+  }
   function move(w,dt,input){
     const x=input.walkX||0,y=input.walkY||0
-    const step=run*dt/max(1,hypot(x,y))
+    const step=pace(w)*dt/max(1,hypot(x,y))
     const ds=y*step/max(.55,1-at(w.s).k*w.t)
     const side=sideOf(w.t)
     if(w.safe){
@@ -279,17 +283,27 @@ const Foot=(()=>{
     if(c.finished)return
     if(action==='exit'&&canExit(c))return exit(c,cars)
     const w=c.walk
-    if(!w)return
+    if(!w){
+      if(action==='ride')TrackCrew.accept(c,cars)
+      return
+    }
+    if(w.ride!=null){
+      if(action==='ride')TrackCrew.drop(w)
+      return
+    }
     if(w.hit){
       tumble(w,dt)
       return onGround(w,dt,cars)
     }
     if(action==='enter'&&canEnter(c)){
-      c.walk=null
-      return 'enter'
+      return TrackCrew.leave(c)
     }
+    TrackCrew.tick(c,dt,cars)
     const launch=action==='jump'&&canJump(c)
     if(launch){
+      TrackCrew.cancel(w)
+      w.camera=w.scoot=w.hail=false
+      w.spin=w.flash=0
       const side=sideOf(w.t),edge=wall(w.s,side)
       c.takeoff=abs(w.t)-edge
       c.landing=w.safe?-1.6:min(1.65,refuge(w.s,side))
@@ -302,10 +316,12 @@ const Foot=(()=>{
     const flying=launch||w.jump
     const s=w.s,t=w.t
     if(flying)jump(c,dt)
-    else move(w,dt,input)
+    else if((!w.work&&!w.returning)||hypot(input.walkX||0,input.walkY||0)>.1)move(w,dt,w.scoot?TrackCrew.glide(w,dt,input):input)
     if(!w.safe&&w.z<1.08){
       const result=contact(w.s,w.t,cars)
       if(result&&result!=='blocked'){
+        TrackCrew.cancel(w)
+        w.kit=w.camera=w.scoot=w.hail=false;w.dash=w.flag=w.horn=w.spin=w.flash=0
         strike(w,result)
         onGround(w,dt,cars)
         return 'hit'
@@ -323,11 +339,373 @@ const Foot=(()=>{
     if(launch)return 'jump'
     if(flying)return w.jump?undefined:'land'
     const distance=hypot((w.s-s)*(1-at(s).k*t),w.t-t)
-    w.speed=dt>0?min(run,distance/dt):0
+    w.speed=dt>0?min(pace(w),distance/dt):0
     w.stride=(w.stride+2*PI*distance/3.1)%(2*PI)
+    if(w.scoot)TrackCrew.toyStep(c,cars,dt)
+    if(TrackCrew.act(c,action,dt,input,cars)==='enter')return 'enter'
     if(action==='pickup'&&w.thrown&&typeof Helmet!=='undefined')return Helmet.pickup(c)
-    if(action==='throw'&&!w.thrown&&typeof Helmet!=='undefined')return Helmet.launch(c)
+    if(action==='throw'&&!w.thrown&&typeof Helmet!=='undefined')return Helmet.launch(c,TrackCrew.aim(w,cars))
   }
-  return {canExit,canEnter,canJump,step,wall,refuge,contact}
+  return {canExit,canEnter,canJump,step,wall,refuge,contact,startOnFoot:exit}
 })()
 if(typeof module!=='undefined')module.exports=Foot
+
+// The posts belong to the parked cars. Both runners can collect supplies
+// and score at either post. No client-provided position or target is used.
+const TrackCrew=(()=>{
+  const {abs,hypot,min,max,atan2}=Math
+  const points=c=>c.crew?.points||0
+  const distance=(a,b)=>hypot(roadGap(a,b),a.t-b.t)
+  function station(c,cars){
+    const side=c.t<0?-1:1
+    // Try the forward shoulder first. Don't put the marker in a grid slot
+    // or underneath the other post when both drivers park together.
+    let spot
+    for(const offset of [13,18,23,-13,-18,-23]){
+      const s=c.s+offset,t=side*(Foot.wall(s,side)-1.8)
+      spot={s,t,bell:0}
+      if(cars.every(b=>b.finished||((b.v>.5||distance(b,spot)>4)&&
+        (!b.walk?.post||distance(b.walk.post,spot)>4))))break
+    }
+    return spot
+  }
+  function start(c,cars){
+    c.crew??={runs:0,assists:0,hits:0,points:0,flags:0,best:0,photos:0,sprint:0}
+    c.album??=new Set()
+    Object.assign(c.walk,{post:station(c,cars),kit:false,work:0,dash:0,flag:0,
+      ride:null,hail:false,hailTime:0,camera:false,album:c.album,flash:0,shutter:0,
+      scoot:false,horn:0,hornWait:0,spin:0,bumpWait:0,
+      dashWait:c.crew.dashWait||0,flagWait:c.crew.flagWait||0,notice:'',ttl:0,returning:0})
+  }
+  function tell(w,text,ttl=2.4){
+    w.notice=text
+    w.ttl=ttl
+  }
+  function award(c,n,text){
+    c.crew.points+=n
+    tell(c.walk,text+'  +'+n)
+  }
+  function nearestPost(w,cars){
+    let best=null,d=Infinity
+    for(const b of cars){
+      const p=b.walk?.post
+      if(!p||b.walk.hit||b.walk.ride!=null)continue
+      const gap=distance(w,p)
+      if(gap<d){d=gap;best=p}
+    }
+    return best
+  }
+  function available(b){
+    return !b.finished&&!b.pit&&(b.walk||b.d.fire)&&hypot(b.v,b.u||0)<.5
+  }
+  function target(w,cars){
+    let best=null,d=Infinity
+    for(const b of cars){
+      if(!available(b))continue
+      const gap=distance(w,b)
+      if(gap<d){d=gap;best=b}
+    }
+    return best
+  }
+  function near(w,b){
+    return !w.safe&&b&&distance(w,b)<=4.4
+  }
+  // One patch or one wheel per trip. Preserve structural and mechanical
+  // failures, pit strategy, compounds, race progress and retirement.
+  function service(b,apply=false){
+    const d=b.d
+    if(d.fire){
+      if(apply)d.fire=false
+      return 'Put out fire'
+    }
+    if(d.out)return 'Inspect wreck'
+    let tire=-1,need=.001
+    for(let i=0;i<4;i++){
+      if(d.tires[i]>=1)continue
+      const score=max(d.tires[i],b.wear[i])
+      if(score>need){tire=i;need=score}
+    }
+    const panel=['front','rear','body'].find(k=>d[k]>.001&&d[k]<1)
+    if(tire>=0&&(b.stock||!panel||d.tires[tire]>=.75)){
+      if(apply)d.tires[tire]=b.wear[tire]=0
+      return 'Change '+['FL','FR','RL','RR'][tire]+' tire'
+    }
+    if(panel){
+      if(apply)d[panel]=max(0,d[panel]-.48)
+      return panel==='body'?'Patch body':(b.stock?'Fix ':'Patch ')+panel+(b.stock?'':' wing')
+    }
+    return 'Check car'
+  }
+  function tick(c,dt,cars){
+    const w=c.walk
+    if(!w.post)return
+    w.post.bell=max(0,w.post.bell-dt)
+    for(const key of ['dash','dashWait','flag','flagWait','ttl','flash','shutter','horn','hornWait','spin','bumpWait'])w[key]=max(0,w[key]-dt)
+    if(w.kit)w.elapsed+=dt
+    if(w.hail)w.hailTime+=dt
+    if(w.flag&&!w.reported){
+      for(const b of cars){
+        if(b===c||b.finished||b.pit||b.v<5)continue
+        const gap=roadGap(b,w)
+        if(gap>=0&&gap<=max(1,b.v*dt)){
+          w.reported=true
+          c.crew.flags++
+          award(c,1,'Traffic warned')
+          break
+        }
+      }
+    }
+  }
+  function cancel(w){
+    w.returning=w.work=0
+    delete w.job
+  }
+  function leave(c){
+    c.crew.dashWait=c.walk.dashWait
+    c.crew.flagWait=c.walk.flagWait
+    c.walk=null
+    return 'enter'
+  }
+  // A driver can call for a ride anywhere, including the spectator side
+  // of the rail. A human must explicitly pull over and accept. In solo,
+  // prefer a passing car, but catch up to the field if it has gone by.
+  // Otherwise a foot start in a one-lap race could wait forever.
+  function hail(driver,cars){
+    if(driver.walk||driver.pit||driver.finished||driver.d.out)return
+    return cars.find(b=>b!==driver&&b.walk?.hail&&!b.walk.hit)
+  }
+  function canCollect(driver,w){
+    return hypot(driver.v,driver.u||0)<=6&&distance(driver,w)<=12
+  }
+  function board(w,b){
+    cancel(w)
+    w.ride=b.id
+    w.safe=true
+    w.hail=w.scoot=w.camera=false
+    w.spin=w.horn=w.flash=w.flag=w.dash=w.ttl=0
+    w.s=b.s;w.t=b.t;w.yaw=b.yaw;w.speed=b.v
+  }
+  function accept(b,cars){
+    const rider=hail(b,cars)
+    if(rider&&canCollect(b,rider.walk))board(rider.walk,b)
+  }
+  function drop(w){
+    let side=w.t<0?-1:1
+    if(!Foot.refuge(w.s,side))side=-side
+    w.t=side*(Foot.wall(w.s,side)+min(1.5,Foot.refuge(w.s,side)))
+    w.ride=null;w.speed=0;w.safe=true;w.yaw=0
+    tell(w,'Dropped at the rail')
+  }
+  // Resolve after both drivers have moved, regardless of their slot.
+  function travel(c,cars){
+    const w=c.walk
+    if(!w||w.hit||!w.post)return
+    if(w.ride!=null){
+      const b=cars[w.ride]
+      if(!b||b.finished||b.d.out||b.pit||b.walk)return drop(w)
+      w.s=b.s;w.t=b.t;w.yaw=b.yaw;w.speed=b.v
+    }else if(w.hail&&!cars.some(b=>b!==c&&b.human&&!b.finished&&!b.d.out)){
+      let active=false,nearest=null,distance=Infinity
+      for(const b of cars){
+        if(b.human||b.finished||b.d.out)continue
+        active=true
+        if(b.pit||b.v<=5)continue
+        const gap=abs(roadGap(b,w))
+        if(gap<distance){nearest=b;distance=gap}
+      }
+      if(!active){
+        w.hail=false
+        tell(w,'No cars left on track')
+      }else if(nearest&&(distance<6||w.hailTime>=2.5))board(w,nearest)
+    }
+  }
+  function photoTargets(w,cars){
+    return cars.filter(b=>!b.walk&&!b.pit&&!b.finished&&!b.d.out&&b.v>5&&abs(roadGap(b,w))<=10)
+      .sort((a,b)=>abs(roadGap(a,w))-abs(roadGap(b,w))).slice(0,3)
+  }
+  function snap(c,cars){
+    const w=c.walk
+    if(w.shutter)return
+    w.flash=.28;w.shutter=1
+    const pack=photoTargets(w,cars)
+    if(!pack.length)return tell(w,'Just asphalt. Try again!',1)
+    if(pack.every(b=>w.album.has(b.id)))return tell(w,'Already on film',1)
+    for(const b of pack)w.album.add(b.id)
+    c.crew.photos++
+    const friend=pack.find(b=>b.human)
+    const hero=friend||pack[0]
+    award(c,pack.length+Number(!!friend)+Number(abs(roadGap(hero,w))<2),
+      friend?'Cover star #'+friend.number:pack.length>1?'Pack shot ×'+pack.length:'Got #'+hero.number)
+  }
+  function honk(w){
+    if(w.hornWait)return
+    w.horn=.5;w.hornWait=1.2
+  }
+  // The toy race is measured from a personal standing start. Its clock
+  // and distance are independent of the parked car's position and laps.
+  function rideToy(w){
+    w.camera=w.hail=false
+    w.scoot=!w.scoot
+    w.spin=w.dash=w.glideX=w.glideY=0
+    w.toyTime=w.toyDistance=0
+    w.line=w.s;w.startT=w.t;w.coast=0
+    w.ttl=0
+    if(w.scoot)honk(w)
+  }
+  function glide(w,dt,input){
+    if(w.spin){
+      w.yaw+=dt*14
+      return {walkX:0,walkY:0}
+    }
+    const x=input.walkX||0,y=input.walkY||0
+    const f=min(1,dt*(x||y?6:10))
+    w.glideX+=(x-w.glideX)*f
+    w.glideY+=(y-w.glideY)*f
+    if(hypot(w.glideX,w.glideY)<.02)w.glideX=w.glideY=0
+    return {walkX:w.glideX,walkY:w.glideY}
+  }
+  function toyStep(c,cars,dt){
+    const w=c.walk
+    if(w.toyDistance>=60)w.coast=min(6,w.coast+dt)
+    if(w.toyDistance<60&&(w.speed>.1||w.toyTime)){
+      w.toyTime+=dt
+      w.toyDistance=clamp(w.s-w.line,0,60)
+      if(w.toyDistance>=60){
+        const stats=c.crew,ms=Math.round(1000*w.toyTime)
+        if(!stats.sprint||ms<stats.sprint)stats.sprint=ms
+        const solo=!cars.some(b=>b!==c&&b.human)
+        award(c,solo&&ms<5000?5:3,(c.stock?'Cooler Cup':'Stool GP')+' · '+(ms/1000).toFixed(2)+'s')
+      }
+    }
+    if(w.spin||w.bumpWait)return
+    const side=w.t<0?-1:1
+    const wallHit=abs(w.t)>Foot.wall(w.s,side)-.91&&side*w.glideX>.72
+    const other=cars.find(b=>b!==c&&b.walk?.scoot&&!b.walk.bumpWait&&
+      distance(w,b.walk)<1.12&&hypot(w.glideX-b.walk.glideX,w.glideY-b.walk.glideY)>.45)
+    if(!wallHit&&!other)return
+    for(const seat of other?[w,other.walk]:[w]){
+      seat.spin=.44;seat.bumpWait=1.35;seat.horn=.5
+      seat.glideX=seat.glideY=seat.dash=0
+      tell(seat,other?'Insurance says no.':c.stock?'Save the snacks!':'Lost a caster!',1.1)
+    }
+  }
+  function act(c,action,dt,input,cars){
+    const w=c.walk
+    if(!w.post)return
+    const moving=hypot(input.walkX||0,input.walkY||0)>.1
+    if((w.work||w.returning)&&(moving||action)){
+      cancel(w)
+      tell(w,'Cancelled',1)
+      if(action==='use'||action==='return')return
+    }
+    if(action==='ride'){
+      w.camera=w.scoot=false
+      w.hail=!w.hail
+      w.hailTime=0
+      w.ttl=0
+      return
+    }
+    if(action==='scoot'){
+      if(w.safe)return tell(w,'Vault back to the track')
+      if(w.kit)return tell(w,'Finish your delivery first')
+      return rideToy(w)
+    }
+    if(w.scoot&&action==='use')return honk(w)
+    if(action==='photo'){
+      if(!w.safe)return tell(w,'Vault over a wall to shoot')
+      if(w.kit)return tell(w,'Finish your delivery first')
+      if(!w.camera){w.camera=true;w.hail=false;w.ttl=0;return}
+      return snap(c,cars)
+    }
+    if(w.camera&&action==='use'){w.camera=false;w.ttl=0;return}
+    if(w.camera&&action==='throw')w.camera=false
+    if(action==='dash'&&!w.dashWait&&!w.spin){
+      w.dash=1.25
+      w.dashWait=4
+    }
+    if(action==='flag'&&!w.flagWait){
+      w.flag=5
+      w.flagWait=12
+      w.reported=false
+      tell(w,'Yellow out · Traffic slowing')
+    }
+    if(action==='return'){
+      if(moving)return tell(w,'Stand still to return')
+      w.hail=w.scoot=w.camera=false
+      w.returning=2.25
+      w.dash=0
+    }
+    if(w.returning){
+      w.returning=max(0,w.returning-dt)
+      if(!w.returning)return leave(c)
+      return
+    }
+    if(action==='use'){
+      if(w.safe)return tell(w,'Vault back to the track')
+      if(!w.kit){
+        const p=nearestPost(w,cars)
+        if(!p||distance(w,p)>2.4)return tell(w,'Get closer to the supply post')
+        w.kit=true
+        w.elapsed=0
+        tell(w,'Take it to a parked car')
+        return
+      }
+      const b=target(w,cars)
+      if(!near(w,b))return tell(w,'Move beside a parked car')
+      if(moving)return tell(w,'Stop moving to start work')
+      w.job=b.id
+      w.dash=0
+      w.ttl=0
+    }
+    if(w.job==null)return
+    const b=cars.find(b=>b.id===w.job)
+    if(!b||!available(b)||!near(w,b)){
+      cancel(w)
+      return tell(w,'Car left · Kit kept')
+    }
+    w.yaw=atan2(b.t-w.t,roadGap(b,w))
+    w.work+=dt/1.8
+    if(w.work<1-1e-8)return
+    const task=service(b,true),assist=b!==c
+    const stats=c.crew
+    stats.runs++
+    if(assist)stats.assists++
+    const ms=Math.round(1000*w.elapsed)
+    if(!stats.best||ms<stats.best)stats.best=ms
+    if(assist&&b.walk&&!b.walk.hit)tell(b.walk,'#'+c.number+' helped · '+task)
+    award(c,assist?3:2,task+' · '+(ms/1000).toFixed(2)+'s')
+    w.kit=false
+    cancel(w)
+  }
+  // A modest aim assist makes the eight keyboard directions usable.
+  // The helmet still has to intersect a target on the live trajectory.
+  function aim(w,cars){
+    if(!w?.post||w.hit||w.safe||w.jump||w.thrown||w.scoot)return
+    let best,least=.44
+    for(const b of cars){
+      const p=b.walk?.post
+      if(!p||b.walk.hit||b.walk.ride!=null)continue
+      const d=distance(p,w)
+      if(d<4||d>11)continue
+      const yaw=atan2(p.t-w.t,roadGap(p,w))
+      const error=abs(angle(yaw-w.yaw))
+      if(error<=least){least=error;best={yaw,d,post:p}}
+    }
+    return best
+  }
+  function strike(c,cars){
+    const h=c.helmet
+    if(!h||!c.walk?.post||c.walk.hit||!h.shot||h.age>1||h.safe||
+      h.lock>0||abs(h.z-1.65)>.65)return
+    const p=nearestPost(h,cars)
+    if(!p||distance(p,h)>.74)return
+    const far=h.shot>=8
+    h.shot=0
+    p.bell=1.3
+    c.crew.hits++
+    award(c,far?5:3,far?'Long shot!':'Bullseye!')
+    h.v*=-.27;h.u*=-.27;h.rise=1.65;h.spin=-15
+  }
+  return {start,tick,act,cancel,leave,points,distance,nearestPost,target,near,service,aim,strike,
+    hail,canCollect,accept,travel,drop,photoTargets,glide,toyStep}
+})()

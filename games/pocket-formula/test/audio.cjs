@@ -562,3 +562,81 @@ test('a nearby pileup shares one delayed breakup sound and distant wrecks stay q
   assert.ok(snap.events[0].v>0&&snap.events[0].v<.17)
   assert.ok(Math.abs(snap.events[0].t-.004-12/343)<1e-8)
 })
+
+for(const stock of [false,true])test((stock?'Cooler':'Stool')+' motor, squeeze horn and shutter use fixed voices with no phantom steps',()=>{
+  const graph=audioGraph(),{a,filters,oscillators}=graph
+  const c={id:1,stock,v:0,d:damage,s:5,t:3,engineOff:true}
+  const tick=()=>a.update(c,1/60,0,0,true,[c])
+  tick()
+  const count=graph.voices,cutoff=stock?870:1790
+  const [horn]=filters.filter(f=>f.frequency.value===cutoff)
+  const motor=filters.findLast(f=>f.frequency.value===(stock?520:1330))
+  const soles=filters.findLast(f=>f.frequency.value===435)
+  const shutter=filters.findLast(f=>f.frequency.value===3010)
+  const [drive,toot]=oscillators.slice(-3)
+  for(const p of [soles.level,horn.level,toot.frequency,shutter.level])p.events=[]
+  c.walk={s:5,t:5,speed:11,yaw:0,stride:1,scoot:true,horn:.5}
+  tick()
+  assert.ok(motor.level.value>0)
+  const pitch=drive.frequency.value
+  const notes=toot.frequency.events
+  assert.equal(notes.length,4)
+  assert.equal(notes[2].v,stock?229:740)
+  assert.equal(horn.level.events.length,4)
+  assert.equal(horn.level.events.at(-1).v,0)
+  c.walk={...c.walk,dash:1,horn:.45}
+  tick()
+  assert.ok(drive.frequency.value>pitch)
+  c.walk.spin=.4
+  tick()
+  assert.equal(drive.frequency.value,310+205*Math.sin(14))
+  assert.equal(horn.level.events.length,4,'a repeated snapshot does not double the honk')
+  c.walk={s:5,t:5,speed:0,yaw:0,camera:true,flash:.28}
+  tick()
+  assert.equal(motor.level.value,0)
+  assert.equal(shutter.level.events.length,4)
+  c.walk.flash=.23
+  tick()
+  assert.equal(shutter.level.events.length,4)
+  assert.equal(soles.level.events.length,0)
+  assert.equal(graph.voices,count)
+  a.silence()
+  for(const p of [horn.level,shutter.level,toot.frequency])assert.ok(p.events.every(e=>!e.v))
+})
+
+test('a remote horn follows the sender and the listener through a lap seam, and a passenger hears their ride at idle',()=>{
+  const {a,filters,pans,context}=audioGraph()
+  context.L=4023
+  const c={id:1,s:4020,t:3,v:0,d:damage}
+  const other={id:0,s:85,t:2,v:0,d:damage,engineOff:true,walk:{s:1,t:3,yaw:0,speed:0,horn:.5,scoot:true}}
+  const reply=filters.filter(f=>f.frequency.value===1790)[1].level
+  const soles=filters.find(f=>f.frequency.value===435).level
+  const tick=()=>a.update(c,1/60,0,0,true,[other,c])
+  reply.events=[]
+  tick()
+  const near=reply.events[0].v
+  assert.ok(near>0&&near<.113)
+  const hearAt=s=>{
+    c.walk={s,t:3,speed:0,yaw:0}
+    other.walk.horn=0
+    tick()
+    reply.events=[]
+    other.walk.horn=.5
+    tick()
+    return reply.events[0]?.v||0
+  }
+  const far=hearAt(28)
+  assert.ok(far>0&&far<near)
+  assert.equal(hearAt(83),0)
+  c.engineOff=true
+  other.walk=null;other.engineOff=false
+  tick()
+  assert.equal(pans[0].level.value,0,'other idling engines are muted')
+  soles.events=[]
+  c.walk.ride=0
+  tick()
+  assert.ok(pans[0].level.value>0,'ride id zero is a valid carrier')
+  c.walk.speed=other.v=45
+  tick()
+  assert.equal(soles.events.length,0)
+})

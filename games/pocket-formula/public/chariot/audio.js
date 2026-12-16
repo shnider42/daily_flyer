@@ -183,7 +183,14 @@ globalThis.CircusAudio=(()=>{
         data[i]=env*pulse*(throat(x)+.48*air(x)+.14*x)
       }
     })
-    return {left,right,wheel,crowd,horn,shout:cry(false),neigh:cry(true),breath,hit,splinters,stepL,stepR,roll,pass,call}
+    // Short bronze chimes share the horn bus and stone wall reflections.
+    const chime=sample(.54,data=>{
+      for(let i=0;i<data.length;i++){
+        const t=i/rate,p=t*tau*587.33
+        data[i]=unit(t*380)*exp(-t*8)*(sin(p)+.36*sin(2.71*p)+.18*sin(4.3*p)*exp(-t*22))
+      }
+    })
+    return {left,right,wheel,crowd,horn,chime,shout:cry(false),neigh:cry(true),breath,hit,splinters,stepL,stepR,roll,pass,call}
   }
 
   function panNode(ctx,position){
@@ -383,6 +390,17 @@ globalThis.CircusAudio=(()=>{
       const power=unit(e.power??.5)
       const bus=own?'team':'rivals',level=own?1:.58/(1+d*d/49)
       switch(e.type){
+        case 'grab':
+        case 'bank':
+        case 'steal':
+        case 'drop': {
+          if(!mine&&d>12)return
+          const lost=e.type==='drop'||(e.type==='steal'&&!own)
+          const notes=lost?[1,.67]:e.type==='bank'?[1,1.25,1.5,2]:[1,1.5]
+          notes.forEach((pitch,i)=>this.play('chime','horns',.31*level,pitch,pan,.08*i))
+          if(e.type==='bank')this.swell=max(this.swell,.8*near)
+          return
+        }
         case 'roll':
           this.play('roll',bus,.64*level,1.04+.06*noise(),pan)
           return

@@ -8,7 +8,7 @@ const Timing=(()=>{
   }
   const rules='Medium tires and damage. Wall contact or leaving the track invalidates the time.'
   const endpoint='https://dfe-pocket-formula-race.onrender.com/records'
-  let mode='race',board,records,personal,current,submitted,local=false,improvement,notice=''
+  let mode='race',footStart=false,board,records,personal,current,submitted,local=false,improvement,notice=''
   const selected=()=>({series:me.stock?'stock':'formula',track:circuit,mode:mode==='race'?'hotlap':mode})
   function random(){
     return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')
@@ -30,6 +30,7 @@ const Timing=(()=>{
   function init(){
     records=LapRecords.create({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)},random,send,changed)
     const requested=new URLSearchParams(location.search).get('mode')||pref('format','race')
+    footStart=requested==='foot'
     if(Object.hasOwn(modes,requested)&&!location.hash.startsWith('#room='))mode=requested
     for(const b of document.querySelectorAll('[data-format]'))b.onclick=()=>select(b.dataset.format)
     for(const b of document.querySelectorAll('[data-track]')){
@@ -61,7 +62,8 @@ const Timing=(()=>{
     },60000)
   }
   function select(next){
-    mode=next
+    footStart=next==='foot'
+    mode=footStart?'race':next
     store('format',next)
     const url=new URL(location.href)
     if(url.searchParams.has('mode')){
@@ -101,11 +103,12 @@ const Timing=(()=>{
     $('timedInfo').hidden=!solo
     $('setup').hidden=!grid||solo
     $('onlineBtn').hidden=!grid||solo
-    for(const b of document.querySelectorAll('[data-format]'))b.setAttribute('aria-pressed',String(b.dataset.format===mode))
+    for(const b of document.querySelectorAll('[data-format]'))b.setAttribute('aria-pressed',String(b.dataset.format===(footStart?'foot':mode)))
     if(grid){
       $('editRace').textContent=solo?'Track & driver ›':'Race setup ›'
       $('venue').setAttribute('aria-label',solo?'Track and driver':'Race setup')
-      $('start').innerHTML=(solo?'Start '+modes[mode][0]:'Start race')+' <span>➜</span>'
+      $('start').innerHTML=(solo?'Start '+modes[mode][0]:footStart?'Start on foot':'Start race')+' <span>➜</span>'
+      if(footStart)$('info').textContent=(me.stock?'COOLER CUP':'STOOL GP')+' / PHOTO / CREW RUNS'
       if(solo){
         $('info').textContent='SOLO  /  MEDIUM TIRES  /  MEDIUM DAMAGE  /  #'+me.number
         $('modeNotes').textContent=modes[mode][1]+' Avoid walls and stay on track.'
@@ -215,5 +218,5 @@ const Timing=(()=>{
     textAt('paceDelta',line)
     if($('paceDelta').className!==tone)$('paceDelta').className=tone
   }
-  return {init,menu,setup,begin,hud,score,get mode(){return mode}}
+  return {init,menu,setup,begin,hud,score,get footStart(){return footStart},get mode(){return mode}}
 })()
