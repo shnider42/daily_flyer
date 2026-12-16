@@ -3,12 +3,12 @@ const menu=document.querySelector('main'),touch=navigator.maxTouchPoints>0||matc
 const qualities=['Auto','Low','High']
 const levels={
   basic:'Light scuffs and small handling penalties. No car failures.',
-  medium:'Wing loss, punctures and crumpling. Extreme head-on crashes can end your race.',
-  hardcore:'Full damage. Heavy impacts can tear the car apart. Mechanical failures and rare fires are possible.'
+  medium:'Wing loss and punctures. Severe impacts can cause a rollover or fire.',
+  hardcore:'Full damage. Rollovers, breakups, engine failures and rare explosions.'
 }
 const stockLevels={
   basic:'Light scuffs and small handling penalties. No car failures.',
-  medium:'Crushed panels and punctures. Extreme impacts can tear off wheels or end your race.',
+  medium:'Crushed panels and punctures. Severe impacts can roll a car or start a fire.',
   hardcore:'Axle failures, fires and rollovers. Violent hits can strip a car down to its cage.'
 }
 function pref(key,fallback){try{return localStorage.getItem('pf.'+key)||fallback}catch{return fallback}}
@@ -126,6 +126,7 @@ let footX=0,footY=0,footAction=null
 $('hud').classList.toggle('touch',touch)
 function requestAction(action){
   if(state!=='run'||Garage.sheet||count>0||Online.ended||me.walk?.hit)return
+  if(me.walk?.kart&&action!=='kart'&&action!=='use')return
   if(Online.active)Online.action(action)
   else footAction={action,actionSeq:(me.actionSeq||0)+1}
 }
@@ -148,7 +149,8 @@ function bindTrackButton(id,act){
 }
 for(const [id,action] of Object.entries({
   leaveCar:'exit',enterCar:'enter',jumpWall:'jump',dashFoot:'dash',useKit:'use',
-  waveFlag:'flag',returnFoot:'return',goScoot:'scoot',takePhoto:'photo',getRide:'ride',giveRide:'ride'
+  waveFlag:'flag',returnFoot:'return',goScoot:'scoot',takePhoto:'photo',getRide:'ride',giveRide:'ride',
+  getKart:'kart',goFun:'fun'
 }))bindTrackButton(id,()=>requestAction(action))
 function useHelmet(){requestAction(me.walk?.thrown?'pickup':'throw')}
 bindTrackButton('throwHelmet',useHelmet)
@@ -239,7 +241,9 @@ for(const el of [stick,demo,runPad,...pedals]){
   el.onpointerdown=e=>{
     if(e.pointerType==='mouse'&&e.button!==0)return
     if(el===demo?Garage.sheet!=='steeringSetup':state!=='run'||Garage.sheet)return
-    if(el===runPad?(!me.walk||me.walk.hit):el!==demo&&(me.walk||me.d?.out))return
+    if(el===runPad){
+      if(!me.walk||me.walk.kart||me.walk.hit)return
+    }else if(el!==demo&&(me.walk?!me.walk.kart||me.walk.hit||Online.ended:me.d?.out))return
     e.preventDefault()
     // A fresh press must always be able to replace a missing release.
     for(const [id,press] of contactsById){
@@ -336,12 +340,15 @@ onkeydown=e=>{
     return
   }
   if(e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();cycleCamera();return}
-  if(e.code==='KeyF'&&state==='run'){e.preventDefault();requestAction(me.walk?'enter':'exit');return}
+  if(e.code==='KeyF'&&state==='run'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    e.preventDefault();requestAction(me.walk?.kart?'kart':me.walk?'enter':'exit');return
+  }
   if(e.code==='KeyJ'&&state==='run'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
     e.preventDefault();requestAction('ride');return
   }
   if(state==='run'&&me.walk&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-    const mapped={KeyE:'use',KeyV:'photo',KeyG:'scoot',KeyQ:'flag',ShiftLeft:'dash',ShiftRight:'dash',KeyR:'return'}[e.code]
+    const mapped={KeyE:'use',KeyV:'photo',KeyG:'scoot',KeyQ:'flag',KeyK:'kart',KeyT:'fun',
+      ShiftLeft:'dash',ShiftRight:'dash',KeyR:'return'}[e.code]
     if(mapped){e.preventDefault();requestAction(mapped);return}
   }
   if(state==='run'&&me.walk&&['Space','KeyH'].includes(e.code)){
@@ -361,8 +368,11 @@ document.onvisibilitychange=()=>{if(document.hidden){clearInput();pause()}}
 function controls(){
   const x=!!(keys.ArrowRight||keys.KeyD)-!!(keys.ArrowLeft||keys.KeyA)
   const y=!!(keys.ArrowUp||keys.KeyW)-!!(keys.ArrowDown||keys.KeyS)
-  if(typeof Controller!=='undefined')return Controller.combine(!!me.walk,x,y,me.walk?footX:steer,me.walk?footY:gas)
-  if(me.walk)return {turn:0,throttle:0,walkX:clamp(footX+x,-1,1),walkY:clamp(footY+y,-1,1)}
+  // The parked car keeps its runner during a kart ride, but the kart
+  // consumes the regular steering and pedal axes, including after a DNF.
+  const onFoot=!!me.walk&&!me.walk.kart
+  if(typeof Controller!=='undefined')return Controller.combine(onFoot,x,y,onFoot?footX:steer,onFoot?footY:gas)
+  if(onFoot)return {turn:0,throttle:0,walkX:clamp(footX+x,-1,1),walkY:clamp(footY+y,-1,1)}
   return {turn:clamp(steer+x,-1,1),throttle:clamp(gas+y,-1,1),walkX:0,walkY:0}
 }
 function frame(now){
@@ -372,7 +382,7 @@ function frame(now){
   const racing=state==='run'&&(!Garage.sheet||Online.active||Garage.sheet==='soundMix'&&me.d.out)
   if(racing){
     sampleFrame(dt)
-    const walking=!!me.walk,hit=!!me.walk?.hit
+    const walking=!!me.walk,hit=!!me.walk?.hit,karting=!!me.walk?.kart
     const command=controls(),{turn,throttle}=command
     if(Online.active)Online.advance(now)
     else{
@@ -387,7 +397,7 @@ function frame(now){
       }
     }
     if(state==='run'){
-      if(walking!==!!me.walk||hit!==!!me.walk?.hit)clearInput()
+      if(walking!==!!me.walk||hit!==!!me.walk?.hit||karting!==!!me.walk?.kart)clearInput()
       syncEngine()
       RaceAudio.update(me,dt,throttle,impactPulse,sfx,Online.ended?undefined:cars)
       if(typeof Controller!=='undefined')Controller.feedback(me,impactPulse,dt)

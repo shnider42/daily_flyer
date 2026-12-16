@@ -8,10 +8,10 @@ const Wreckage=(()=>{
   function launch(c,e){
     let seed=(Math.round(e.s*100)^Math.imul(c.id+1,16807)^Math.imul(e.mask,31337))>>>0
     const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
-    const stock=c.stock,pieces=[],co=cos(e.yaw),si=sin(e.yaw)
+    const kart=c.isKart,stock=c.stock&&!kart,pieces=[],co=cos(e.yaw),si=sin(e.yaw)
     const power=clamp(e.speed/75,.4,1.24)
     // Each piece starts at its own mounting point in the incoming pose.
-    function add(type,x,y,mass,radius,index=0){
+    function add(type,x,y,mass,radius,index=0,size=1){
       const wheel=type==='wheel',chip=type==='carbon'||type==='splinter'
       const s=e.s+y*co-x*si,t=e.t+x*co+y*si
       const theta=rnd()*2*PI,burst=(4+12*rnd())*power/mass
@@ -22,7 +22,29 @@ const Wreckage=(()=>{
         s,t:clamp(t,radius-barrier(s,-1),barrier(s,1)-radius),vx,vy,radius,
         z:.22+rnd()*.5,vz:(2.1+5.1*rnd())*power/mass,angle:e.yaw,spin,
         bounce:wheel?.54:chip?.28:.32,drag:wheel?.72:chip?3.8:2.55,
-        scale:chip?.25+rnd()*.65:1,life:chip?8+rnd()*9:life})
+        scale:size*(chip?.25+rnd()*.65:1),life:chip?8+rnd()*9:life})
+    }
+    if(kart){
+      // A kart's nose fairing, guards and exposed axle are shorter than
+      // any full-size body panel. Release each from its own attachment.
+      if(e.mask&1)add('panel',0,.67,.99,.23,0,.43)
+      if(e.mask&8){
+        add('axle',0,-.65,1.22,.44,0,.64)
+        add('block',.17,-.64,2.37,.27,0,.47)
+      }
+      if(e.mask&16)add('floor',0,0,1.1,.33,0,.47)
+      if(e.mask&2)add('panel',-.5,0,1,.26,0,.41)
+      if(e.mask&4)add('panel',.5,0,1,.26,0,.41)
+      if(e.parts&16)add('bumper',0,1,1.13,.59,0,.62)
+      if(e.parts&32)add('bumper',0,-.96,1.13,.59,0,.62)
+      for(let i=0;i<4;i++)if(e.parts&(1<<i)){
+        const side=i%2?1:-1,y=i<2?.63:-.65,r=i<2?.18:.21
+        add('wheel',side*.59,y,.96,r,i,r/.47)
+        add('arm',side*.34,y,.97,.16,i,.48)
+      }
+      const count=4+Math.round(9*power)
+      for(let i=0;i<count;i++)add('splinter',rnd()-.5,rnd()*1.4-.7,.88,.066,i,.57)
+      return {pieces,frame:0}
     }
     if(e.mask&1){
       add(stock?'hood':'nose',0,1.68,1.14,stock?.84:.6)
@@ -86,9 +108,10 @@ const Wreckage=(()=>{
     }
     return state.pieces
   }
-  function sparks(g,cam,e,age,stock){
+  function sparks(g,cam,e,age,stock,kart){
     if(age>(stock?.91:.52))return
-    const y=e.zone==='side'?0:e.zone==='rear'?-2.55:2.55,x=y?0:e.side
+    const span=kart?1:2.55
+    const y=e.zone==='side'?0:e.zone==='rear'?-span:span,x=y?0:e.side*(kart?.65:1)
     const pos=point(e.s+y*cos(e.yaw)-x*sin(e.yaw),e.t+y*sin(e.yaw)+x*cos(e.yaw))
     if(!project(cam,pos,pos.a))return
     g.save()
@@ -134,7 +157,7 @@ const Wreckage=(()=>{
       if(p.type==='wheel'){
         g.beginPath();g.ellipse(0,0,r*tilt,r,0,0,PI*2);g.fill()
       }else if(p.type==='wing')g.fillRect(-1,-.24,2,.48)
-      else if(p.type==='bumper'||p.type==='lip')g.fillRect(-1,-.17,2,.34)
+      else if(p.type==='bumper'||p.type==='lip')g.fillRect(-p.scale,-.17*p.scale,2*p.scale,.34*p.scale)
       else if(['deck','hood','door','radiator','axle'].includes(p.type))g.fillRect(-r,-r*.58,r*2,r*1.16)
       else g.fillRect(-r*.56,-r,1.12*r,r*2)
       g.restore()
@@ -145,8 +168,9 @@ const Wreckage=(()=>{
     // A tumbling wheel shows a band of rubber as the wheel face turns.
     if(p.type==='wheel'&&tilt<1){
       g.fillStyle='#111419'
-      g.fillRect(-.39*(1-tilt),-.455,.78*(1-tilt),.91)
-      g.translate(.39*(1-tilt),0)
+      const width=p.scale*.39*(1-tilt)
+      g.fillRect(-width,-.455*p.scale,2*width,.91*p.scale)
+      g.translate(width,0)
     }
     g.scale(p.scale*tilt,p.scale)
     CarArt.debris(g,p)
@@ -156,7 +180,7 @@ const Wreckage=(()=>{
     for(const e of c.breaks){
       const age=max(0,now-e.time)
       if(age>=life||abs(roadGap(e,cam))>cam.radius+100)continue
-      sparks(g,cam,e,age,c.stock)
+      sparks(g,cam,e,age,c.stock&&!c.isKart,c.isKart)
       for(const p of sample(c,e,age)){
         if(age>=p.life)continue
         p.age=age

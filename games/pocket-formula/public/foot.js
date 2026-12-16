@@ -28,23 +28,24 @@ const Foot=(()=>{
   }
   function canEnter(c){
     const w=c.walk
-    if(!w||w.safe||w.hit||w.jump||c.finished||c.pit||!still(c))return false
+    if(!w||w.safe||w.hit||w.jump||w.kart||c.finished||c.pit||!still(c))return false
     const a=point(c.s,c.t),b=point(w.s,w.t)
     return hypot(a.x-b.x,a.y-b.y)<4.4
   }
   function canJump(c){
     const w=c.walk
-    if(!w||w.hit||w.jump)return false
+    if(!w||w.hit||w.jump||w.kart)return false
     const side=sideOf(w.t)
     return refuge(w.s,side)>0&&abs(abs(w.t)-wall(w.s,side))<=reach
   }
   // Use the same world axes as car-to-car contact. This also handles a
   // backwards car, a sideways wreck and cars on a different lap.
+  const field=cars=>typeof Kart==='undefined'?cars:Kart.field(cars)
   function contact(s,t,cars){
     const p=point(s,t)
     let blocked=false
-    for(const b of cars){
-      if(b.finished)continue
+    for(const b of field(cars)){
+      if(b.finished||b.breaks?.[0]?.roll&&Damage.roll(b)?.lift>1.6)continue
       const q=point(b.s,b.t),dx=p.x-q.x,dy=p.y-q.y
       if(dx*dx+dy*dy>16||abs(p.height-q.height)>3)continue
       const heading=q.a+b.yaw,x=cos(heading),y=sin(heading)
@@ -156,7 +157,7 @@ const Foot=(()=>{
     w.tip??=1
     const shape={length:.32+.63*w.tip,width:.37,offset:0}
     const person=footprint(w,shape),near=[]
-    for(const c of cars){
+    for(const c of field(cars)){
       if(!c.finished&&abs(roadGap(c,w))<24){
         const b=footprint(c)
         if(hypot(person.p.x-b.p.x,person.p.y-b.p.y)<9){
@@ -295,6 +296,10 @@ const Foot=(()=>{
       tumble(w,dt)
       return onGround(w,dt,cars)
     }
+    if(w.kart){
+      TrackCrew.tick(c,dt,cars)
+      return Kart.action(c,action,cars)
+    }
     if(action==='enter'&&canEnter(c)){
       return TrackCrew.leave(c)
     }
@@ -396,11 +401,11 @@ const TrackCrew=(()=>{
     return best
   }
   function available(b){
-    return !b.finished&&!b.pit&&(b.walk||b.d.fire)&&hypot(b.v,b.u||0)<.5
+    return !b.finished&&!b.pit&&(b.isKart?!b.occupied:b.walk||b.d.fire)&&hypot(b.v,b.u||0)<.5
   }
   function target(w,cars){
     let best=null,d=Infinity
-    for(const b of cars){
+    for(const b of (typeof Kart==='undefined'?cars:Kart.field(cars))){
       if(!available(b))continue
       const gap=distance(w,b)
       if(gap<d){d=gap;best=b}
@@ -432,7 +437,7 @@ const TrackCrew=(()=>{
     }
     if(panel){
       if(apply)d[panel]=max(0,d[panel]-.48)
-      return panel==='body'?'Patch body':(b.stock?'Fix ':'Patch ')+panel+(b.stock?'':' wing')
+      return b.isKart?'Patch kart':panel==='body'?'Patch body':(b.stock?'Fix ':'Patch ')+panel+(b.stock?'':' wing')
     }
     return 'Check car'
   }
@@ -598,6 +603,8 @@ const TrackCrew=(()=>{
       tell(w,'Cancelled',1)
       if(action==='use'||action==='return')return
     }
+    if(action==='kart'&&typeof Kart!=='undefined')return Kart.board(c,cars)
+    if(action==='fun'&&typeof Midway!=='undefined')return Midway.toss(c,cars)
     if(action==='ride'){
       w.camera=w.scoot=false
       w.hail=!w.hail
@@ -658,7 +665,7 @@ const TrackCrew=(()=>{
       w.ttl=0
     }
     if(w.job==null)return
-    const b=cars.find(b=>b.id===w.job)
+    const b=(typeof Kart==='undefined'?cars:Kart.field(cars)).find(b=>b.id===w.job)
     if(!b||!available(b)||!near(w,b)){
       cancel(w)
       return tell(w,'Car left · Kit kept')
@@ -666,7 +673,7 @@ const TrackCrew=(()=>{
     w.yaw=atan2(b.t-w.t,roadGap(b,w))
     w.work+=dt/1.8
     if(w.work<1-1e-8)return
-    const task=service(b,true),assist=b!==c
+    const task=service(b,true),assist=b!==c&&b!==c.kart
     const stats=c.crew
     stats.runs++
     if(assist)stats.assists++
@@ -680,7 +687,7 @@ const TrackCrew=(()=>{
   // A modest aim assist makes the eight keyboard directions usable.
   // The helmet still has to intersect a target on the live trajectory.
   function aim(w,cars){
-    if(!w?.post||w.hit||w.safe||w.jump||w.thrown||w.scoot)return
+    if(!w?.post||w.hit||w.safe||w.jump||w.thrown||w.scoot||w.kart)return
     let best,least=.44
     for(const b of cars){
       const p=b.walk?.post
@@ -706,6 +713,6 @@ const TrackCrew=(()=>{
     award(c,far?5:3,far?'Long shot!':'Bullseye!')
     h.v*=-.27;h.u*=-.27;h.rise=1.65;h.spin=-15
   }
-  return {start,tick,act,cancel,leave,points,distance,nearestPost,target,near,service,aim,strike,
+  return {start,tick,act,cancel,leave,tell,award,points,distance,nearestPost,target,near,service,aim,strike,
     hail,canCollect,accept,travel,drop,photoTargets,glide,toyStep}
 })()

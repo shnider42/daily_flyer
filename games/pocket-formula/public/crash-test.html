@@ -20,9 +20,11 @@ a,button{font:italic 900 15px Arial,sans-serif;color:#fff;background:#101b28eb;b
 a{display:flex;align-items:center}
 a:hover,button:hover{border-color:#eaffae}
 footer{bottom:0;padding-block:32px max(18px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#071018f5 28%,#071018);display:grid;grid-template-columns:minmax(0,1fr);justify-items:center}
-section{min-width:0;width:min(100%,690px)}
-nav,div.controls,.readout{min-width:0;display:flex;gap:7px;align-items:center}
-nav button{flex:1;font-size:14px;padding-inline:5px}
+section{min-width:0;width:min(100%,820px)}
+div.controls,.readout{display:flex}
+nav,div.controls,.readout{min-width:0;gap:7px;align-items:center}
+nav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
+nav button{font-size:14px;padding-inline:3px;line-height:1.15}
 nav button[aria-pressed=true]{color:var(--lime);background:#222f32;border-color:var(--lime)}
 .readout{justify-content:space-between;font-size:14px;margin-bottom:10px;text-shadow:0 1px 4px #000}
 #pair:not([hidden]){display:flex;gap:8px;justify-content:space-between;grid-column:1/-1;margin-bottom:8px;font-size:13px}
@@ -32,27 +34,32 @@ output{font:700 13px monospace;color:var(--lime)}
 .controls{margin-top:8px}
 #play{background:var(--lime);color:#06111b;min-width:100px}
 input{cursor:pointer;accent-color:var(--lime);flex:1;min-width:0;height:38px;margin:0 6px;touch-action:none}
+@media(max-width:765px) and (min-height:521px),(max-width:530px){nav{grid-template-columns:repeat(4,minmax(0,1fr))}nav button{padding-block:6px}}
 @media(max-width:520px){button,a{font-size:13px;padding-inline:10px}nav{gap:4px}nav button{font-size:12px;padding-inline:2px}#play{min-width:77px}small{font-size:10px}.readout{font-size:13px}}
 @media(max-width:360px){input{margin:0}button{padding-inline:7px}nav button{font-size:11px;padding-inline:1px}.readout{font-size:12px}output,#pair:not([hidden]){font-size:11px}}
-@media(max-height:520px) and (orientation:landscape){header{padding-block:9px 18px}h1{font-size:24px}small{font-size:9px}footer{padding-block:12px max(6px,env(safe-area-inset-bottom))}section{width:100%;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:4px 12px}.readout{grid-column:1/-1;margin-bottom:2px}.controls{margin:0}button,nav button{font-size:12px;min-height:40px;padding:6px}#play{min-width:66px}}
-@media(max-width:840px) and (orientation:landscape){nav,div.controls{gap:4px}nav button{font-size:11px;padding-inline:2px}input{margin:0}}
+@media(max-height:520px) and (orientation:landscape){header{padding-block:9px 18px}h1{font-size:24px}small{font-size:9px}footer{padding-block:12px max(6px,env(safe-area-inset-bottom))}section{width:100%}.readout{margin-bottom:3px}.controls{margin-top:4px}button,nav button{font-size:12px;min-height:40px;padding:6px}#play{min-width:66px}}
+@media(max-width:840px) and (orientation:landscape){nav,div.controls{gap:4px}nav button{font-size:11px;padding-inline:1px}input{margin:0}}
+@media(max-width:620px) and (orientation:landscape){body{--edge:max(5px,env(safe-area-inset-left),env(safe-area-inset-right))}nav button{font-size:10px}}
 </style>
 </head>
 <body>
 <div id="gameRoot">
   <canvas id="track" aria-hidden="true"></canvas><canvas id="scene" aria-label="Indianapolis wall impact"></canvas>
   <canvas id="map" hidden></canvas><canvas id="climb" hidden></canvas>
-  <header><div><small>Pocket Formula</small><h1>Crash <em>test</em></h1></div><a href="./">Race ➜</a></header>
+  <header><div><small id="series">Pocket Formula</small><h1>Crash <em>test</em></h1></div><a id="race" href="./">Race ➜</a></header>
   <footer>
     <section aria-label="Crash replay">
       <div class="readout"><span id="result"></span><output id="timer" aria-live="off"></output></div>
       <div id="pair" hidden><span id="home"></span><span id="away"></span></div>
       <nav aria-label="Impact scenario">
-        <button data-mph="120">120 mph<br>Wall</button>
-        <button data-mph="180" aria-pressed="true">180 mph<br>Wall</button>
-        <button data-mph="180" data-glance>180 mph<br>Glancing</button>
+        <button data-scene="wall-120" data-mph="120">120 mph<br>Wall</button>
+        <button data-scene="wall-180" data-mph="180" aria-pressed="true">180 mph<br>Wall</button>
+        <button data-scene="glancing" data-mph="180" data-glance>180 mph<br>Glancing</button>
         <button data-mph="160" data-rival="head-on">Two cars<br>Head-on</button>
         <button data-mph="152" data-rival="fishtail">Two cars<br>Fishtail</button>
+        <button data-mph="180" data-scene="rollover">Formula<br>Barrel roll</button>
+        <button data-mph="180" data-scene="roof-slide">Stock<br>Roof slide</button>
+        <button data-mph="75" data-scene="kart-fireball">Kart<br>Fireball</button>
       </nav>
       <div class="controls">
         <button id="play">Replay</button>
@@ -63,34 +70,45 @@ input{cursor:pointer;accent-color:var(--lime);flex:1;min-width:0;height:38px;mar
     </section>
   </footer>
 </div>
-<script src="track.js?v=17"></script>
-<script src="roster.js?v=17"></script>
-<script src="damage.js?v=17"></script>
-<script src="skid.js?v=17"></script>
-<script src="strategy.js?v=17"></script>
-<script src="pit.js?v=17"></script>
-<script src="flags.js?v=17"></script>
-<script src="race.js?v=17"></script>
-<script src="terrain.js?v=17"></script>
-<script src="cars.js?v=17"></script>
-<script src="wreckage.js?v=17"></script>
-<script src="view.js?v=17"></script>
-<script src="audio.js?v=17"></script>
+<script src="track.js?v=19"></script>
+<script src="roster.js?v=19"></script>
+<script src="damage.js?v=22"></script>
+<script src="skid.js?v=22"></script>
+<script src="strategy.js?v=19"></script>
+<script src="pit.js?v=19"></script>
+<script src="flags.js?v=22"></script>
+<script src="helmet.js?v=22"></script>
+<script src="foot.js?v=22"></script>
+<script src="kart.js?v=22"></script>
+<script src="race.js?v=22"></script>
+<script src="terrain.js?v=22"></script>
+<script src="cars.js?v=22"></script>
+<script src="wreckage.js?v=22"></script>
+<script src="view.js?v=22"></script>
+<script src="driver.js?v=22"></script>
+<script src="audio.js?v=22"></script>
 <script>
 'use strict'
 // Isolated solo run. Use the game's fixed step, models, audio and collision
 // code, without touching stored race settings or opening a multiplayer room.
 const quality='Auto',state='run',angled=true,smoothing=0
-const variants=document.querySelectorAll('nav button'),slider=$('scrub'),end=+slider.max
+const variants=document.querySelectorAll('nav button'),slider=$('scrub')
 let selected,frame=0,playing=false,rate=.25,soundOn=true,elapsed=0,last=0
-let rival,fishtail,rotation
+let rival,fishtail,rotation,actor,end,flip
 function prepare(){
   const pair='rival' in selected.dataset
+  const scene=selected.dataset.scene,stock=scene==='roof-slide',kart=scene==='kart-fireball'
+  flip=stock||kart||scene==='rollover'
+  end=flip?288:192
+  slider.max=end
+  textAt('series',stock?'Pocket Stock':'Pocket Formula')
+  $('race').href=stock?'./?series=stock':kart?'./?series=formula&mode=foot':'./?series=formula'
   fishtail=selected.dataset.rival==='fishtail'
   rotation=0
   // Two controlled seats coast without evasive AI, so each run repeats
   // the same contact. No socket or input service is used.
-  reset('hardcore',()=>.74,{track:'indy',gridSize:6,online:pair,drivers:pair?[null,0]:[]})
+  reset('hardcore',()=>.74,{track:'indy',series:stock?'stock':'formula',gridSize:stock?33:6,
+    online:pair,drivers:pair?[null,0]:[],footStart:kart})
   rival=pair?cars.at(-2):null
   for(const b of cars)if(b!==me&&b!==rival)b.finished=true
   count=-1
@@ -100,6 +118,25 @@ function prepare(){
     pair?'Indianapolis wrong-way collision':'Indianapolis wall impact')
   const speed=selected.dataset.mph*.44704
   const v=speed+(1.1+.00132*speed**2)*12/90
+  actor=me
+  if(flip){
+    // Fix the damage draws for a repeatable outcome. No forced breakage,
+    // lift or spin. The driver coasts into the Indianapolis barrier.
+    if(kart){
+      Kart.board(me,cars)
+      actor=me.kart
+      actor.start=300
+    }
+    const draws=kart?[0,0,0]:stock?[.75,.02]:[.75,.16]
+    actor.d.random=()=>draws.shift()??.74
+    const yaw=(kart?40:32)*PI/180
+    const edge=kart||stock?stockSpan({...actor,yaw},1):2.78*sin(yaw)+1.11*cos(yaw)
+    const approach=kart?speed+(1.38+.0065*speed**2)*12/90:v
+    const t=barrier(300,1)-edge-(speed+approach)*.5*sin(yaw)*11.5/90
+    Object.assign(actor,{s:300,t,yaw,v:approach,u:approach*sin(yaw)})
+    canvas.setAttribute('aria-label',selected.innerText.replace('\n',' ')+' at Indianapolis')
+    return
+  }
   if(pair){
     $('home').style.setProperty('--paint',me.color)
     $('away').style.setProperty('--paint',rival.color)
@@ -141,6 +178,12 @@ function pose(){
     return {x:W/2,y:H*.43,k,p,s,rot,co:cos(rot),si:sin(rot),pitch,
       cr:cos(pitch),sr:sin(pitch),f:H*2.8,radius:hypot(W,H)/k}
   }
+  if(flip){
+    const s=actor.s,p=point(s,actor.t-.5),rot=-p.a-PI+.28,pitch=.86
+    const k=actor.isKart?min(W/7.5,H/11.6):min(W/11,H/16)
+    return {x:W/2,y:H*(H<440?.43:.48),k,p,s,rot,co:cos(rot),si:sin(rot),
+      pitch,cr:cos(pitch),sr:sin(pitch),f:H*2.8,radius:hypot(W,H)/k}
+  }
   const p=point(me.s,2.55),rot=-p.a-PI+.14,pitch=.68
   const k=min(W/14,H/18)
   return {x:W/2,y:H*(H>W?.46:.48),k,p,s:me.s,rot,co:cos(rot),si:sin(rot),
@@ -165,6 +208,18 @@ function show(){
     textAt('result',2*mph+' mph closing · '+mph+' mph each')
     textAt('home',outcome(me,'Wrong way'))
     textAt('away',outcome(rival,'Oncoming'))
+    return
+  }
+  if(flip){
+    const motion=Damage.roll(actor)
+    const mph=Math.round(actor.v/.44704)+' mph'
+    const label=actor.isKart?'Kart':actor.stock?'Stock':'Formula'
+    const degrees=motion?Math.round(abs(motion.angle)*180/PI):0
+    textAt('result',!actor.d.out?label+' · '+mph+' approach':
+      actor.d.blast&&actor.retired<.45?'Engine explosion · '+degrees+'°':
+      !actor.breaks?.[0]?.roll?actor.d.out+' · '+mph:
+      motion&&actor.retired<motion.land?degrees+'° · '+motion.lift.toFixed(2)+' m airborne':
+      (motion?.inverted?'Upside down':'Landed upright')+' · '+mph)
     return
   }
   textAt('result',frame<12?'Approaching wall':me.d.broken?
@@ -211,7 +266,7 @@ function select(b){
 }
 for(const b of variants)b.onclick=()=>{
   select(b)
-  history.replaceState(null,'',b.dataset.rival?'#'+b.dataset.rival:location.pathname+location.search)
+  history.replaceState(null,'','#'+(b.dataset.rival||b.dataset.scene))
   start(true)
 }
 $('play').onclick=()=>playing?stop():start($('play').textContent==='Replay')
@@ -227,8 +282,9 @@ slider.oninput=()=>{seek(+slider.value);stop()}
 document.onvisibilitychange=()=>{if(document.hidden&&playing)stop()}
 window.onresize=()=>{sizeScreen();show()}
 function preview(){
-  select(Array.from(variants).find(b=>b.dataset.rival===location.hash.slice(1))||variants[1])
-  prepare();seek(46)
+  select(Array.from(variants).find(b=>(b.dataset.rival||b.dataset.scene)===location.hash.slice(1))||variants[1])
+  prepare()
+  seek(actor.isKart?29:actor.stock?164:flip?70:46)
 }
 window.onhashchange=()=>{stop();preview();textAt('play','Replay')}
 sizeScreen();preview();requestAnimationFrame(tick)

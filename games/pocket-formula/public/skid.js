@@ -11,14 +11,14 @@ const Skid=(()=>{
     cursor=count=now=0
     trails=new WeakMap()
   }
-  function trace(w,x,y,level,rear,s){
+  function trace(w,x,y,level,rear,s,kart){
     if(w.active){
       const d2=(x-w.x)**2+(y-w.y)**2
       if(d2<1.2)return
       if(d2<10){
         const line=tracks[cursor]
         line.a.x=w.x;line.a.y=w.y;line.b.x=x;line.b.y=y
-        line.width=rear?.42:.35
+        line.width=kart?.2:rear?.42:.35
         line.opacity=.16+level*.6
         line.s=s
         line.time=now
@@ -46,7 +46,7 @@ const Skid=(()=>{
     const overload=unit((abs(c.steer||0)-.86)/.14)*unit((c.v-38)/28)
     const p=point(c.s,c.t),a=p.a+c.yaw,dx=cos(a),dy=sin(a)
     for(let i=0;i<4;i++){
-      const w=wheels[i],rear=i>=2,side=i%2?1:-1,along=rear?-1.51:1.56
+      const w=wheels[i],rear=i>=2,side=(i%2?1:-1)*(c.isKart?.61:1),along=c.isKart?(rear?-.68:.65):rear?-1.51:1.56
       // At the start of a fishtail, the rear contact patches can scrub
       // the road before the front tires lose their line.
       const sliding=unit((abs(lateral+along*(spin?.rate||0))-3.5)/9)
@@ -61,7 +61,7 @@ const Skid=(()=>{
         continue
       }
       c.tireSlip=max(c.tireSlip,slip)
-      trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,slip,rear,c.s)
+      trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,slip,rear,c.s,c.isKart)
     }
   }
   function draw(g,cam){

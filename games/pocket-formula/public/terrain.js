@@ -1483,12 +1483,14 @@ const Terrain=(()=>{
     const paint=colors.join(',')
     // A walking camera sees only a few metres. Keep its current tile until
     // either the texture or the painted stretch of track is nearly exhausted.
-    const localWalk=cam.walking&&tile!=null&&ppm===6&&
+    // Karts need a longer look ahead but use the same local cache.
+    // Five texels/m leave room to cross several 48 m sections per paint.
+    const localWalk=(cam.kart||cam.walking)&&tile!=null&&(ppm===6||cam.kart&&ppm===5)&&
       abs(wrap(cam.s-tile+L/2)-L/2)<120&&
       hypot(cam.p.x-center.x,cam.p.y-center.y)+cam.radius+12<span/2
     if((tile!==n&&!localWalk)||cam.radius+50>span/2||course!==circuit||palette!==paint||grid!==startGrid){
       course=circuit;dry=circuit==='laguna';palette=paint;grid=startGrid
-      build(n,cam.radius<=120?6:cam.radius<=154?5:4)
+      build(n,cam.kart?5:cam.radius<=120?6:cam.radius<=154?5:4)
       tile=n
     }
     const scan=compact||!!cam.hill

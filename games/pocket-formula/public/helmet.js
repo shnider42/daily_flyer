@@ -3,12 +3,12 @@
 // One loose helmet per driver. The race owns the object, including after
 // re-entry. Collision response uses the same road frame as the cars.
 const Helmet=(()=>{
-  const canThrow=c=>!!(c.walk&&!c.helmet&&!c.helmetThrown&&!c.walk.hit&&!c.walk.jump&&!c.walk.thrown)
+  const canThrow=c=>!!(c.walk&&!c.helmet&&!c.helmetThrown&&!c.walk.hit&&!c.walk.kart&&!c.walk.jump&&!c.walk.thrown)
   // The server can send one bit instead of the three velocity components.
   const ready=h=>h.ready??(h.z===0&&h.rise===0&&hypot(h.v,h.u)<=2.5)
   function canPickup(c){
     const w=c.walk,h=c.helmet
-    if(!w||!h||c.finished||!w.thrown||w.hit||w.jump||!ready(h))return false
+    if(!w||!h||c.finished||!w.thrown||w.hit||w.kart||w.jump||!ready(h))return false
     if(w.safe!==h.safe||(w.safe&&w.t*h.t<0)||abs(roadGap(h,w))>5)return false
     const a=point(w.s,w.t),b=point(h.s,h.t)
     return hypot(a.x-b.x,a.y-b.y)<=2
@@ -80,14 +80,15 @@ const Helmet=(()=>{
     if(h.shot)TrackCrew.strike(c,cars)
     if(h.safe||h.z>1.05||(h.lock-=dt)>0)return
     let parked=false
-    for(const b of cars){
+    for(const b of (typeof Kart==='undefined'?cars:Kart.field(cars))){
       if(!b.finished&&b.v<.5&&abs(roadGap(h,b))<9&&abs(h.t-b.t)<4)parked=true
       if(b.finished||b.pit||b.d.out||b.v<4)continue
       const ds=roadGap(h,b),offset=h.t-b.t
       if(abs(ds)>4||abs(offset)>4)continue
       const ca=cos(b.yaw),sa=sin(b.yaw)
       const across=offset*ca-ds*sa
-      if(abs(ds*ca+offset*sa)>3||abs(across)>1.56)continue
+      const along=abs(ds*ca+offset*sa)
+      if(b.isKart?along>1.26||abs(across)>.89:along>3||abs(across)>1.56)continue
       // A light front-wing scuff. Never go through the crash/retirement
       // rolls or cause an intact wing to separate from loose debris.
       const damage=.012+.038*min(1,b.v/85)

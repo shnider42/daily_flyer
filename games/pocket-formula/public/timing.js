@@ -108,7 +108,7 @@ const Timing=(()=>{
       $('editRace').textContent=solo?'Track & driver ›':'Race setup ›'
       $('venue').setAttribute('aria-label',solo?'Track and driver':'Race setup')
       $('start').innerHTML=(solo?'Start '+modes[mode][0]:footStart?'Start on foot':'Start race')+' <span>➜</span>'
-      if(footStart)$('info').textContent=(me.stock?'COOLER CUP':'STOOL GP')+' / PHOTO / CREW RUNS'
+      if(footStart)$('info').textContent=(me.stock?'COOLER CUP':'STOOL GP')+' / KARTS / BEACH BALL'
       if(solo){
         $('info').textContent='SOLO  /  MEDIUM TIRES  /  MEDIUM DAMAGE  /  #'+me.number
         $('modeNotes').textContent=modes[mode][1]+' Avoid walls and stay on track.'

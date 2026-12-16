@@ -346,7 +346,7 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 #footButtons #useKit:enabled,#footButtons button.inUse{background:var(--lime);color:#0b1520}
 #footButtons #waveFlag.inUse{background:#ffce49}
 #footButtons :is(#useKit:enabled,.inUse) small{color:#0b1520}
-#walkingHelp{position:absolute;bottom:var(--bottom);left:var(--left);font-size:12px;padding:8px 12px;background:#09131bca;border-radius:4px}
+:is(#walkingHelp,#kartHelp){position:absolute;bottom:var(--bottom);left:var(--left);font-size:12px;padding:8px 12px;background:#09131bca;border-radius:4px}
 #hud.touch :is(kbd,#walkingHelp),#hud:not(.touch) #runPad,#hud.struck :is(#footButtons,#runPad,#walkingHelp){display:none}
 #runPad{pointer-events:auto;position:absolute;bottom:var(--bottom);left:var(--left);width:min(106px,30vw);aspect-ratio:1;border-radius:50%;border:2px solid #eee9;background:#081019ac;display:grid;place-items:center}
 #runPad:before{content:"";width:76%;height:76%;position:absolute;background:linear-gradient(#fff5,#fff5) center/2px 100% no-repeat,linear-gradient(#fff5,#fff5) center/100% 2px no-repeat}
@@ -377,11 +377,16 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 @media(orientation:landscape) and (max-width:620px){
  #footButtons{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
  #footButtons button{font-size:11px;min-height:44px}
- #crewInfo{top:var(--top);left:48%;max-width:41vw;font-size:10px}
+ #crewInfo{top:var(--top);left:51%;max-width:39vw;font-size:10px}
  #crewInfo strong{font-size:12px}
  #hud.walking:not(.struck) #acknowledge{right:var(--right);top:calc(var(--top) + 48px)}
 }
-@media(max-width:360px){#footButtons{gap:4px}#footButtons button{font-size:12px}}
+@media(max-width:360px){
+ #footButtons{gap:4px}
+ #footButtons button{font-size:12px}
+ #footStatus{padding:6px 7px;font-size:12px}
+ #hud.walking:not(.struck) #acknowledge{right:calc(var(--right) + 42px);font-size:11px;padding:12px 6px}
+}
 
 /* Series switch. Keep the same control positions for either garage. */
 .stock main,.stock #overlay{--lime:#ffbd3d}
@@ -783,19 +788,27 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 }
 
 /* Extra activities stay together so entering a car never shifts the stick. */
-#footExtras{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:inherit}
+#footExtras{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:inherit}
+#footExtras button{grid-column:span 2}
+#footExtras :is(#getKart,#goFun){grid-column:span 3}
 #footExtras button:enabled{border-color:#71c8df}
 #footExtras button:enabled small{color:#96e7ff}
 #footExtras button.inUse{background:#96e7ff;color:#0a1722}
 #footExtras button.inUse small{color:#0a1722}
+#footExtras #getKart:enabled{background:#98e8fe;color:#071824;border-color:#bbf1ff}
+#footExtras #getKart:enabled small{color:#183449}
+#footExtras #goFun:enabled{border-color:#ffad93}
+#footExtras #goFun:enabled small{color:#ffc2ad}
 #giveRide{position:absolute;pointer-events:auto;top:calc(var(--top) + 59px);left:50%;transform:translateX(-50%);min-height:44px;border-radius:6px;font:italic 900 14px Arial;background:#86e4ff;color:#0a1722;padding:8px 15px}
 #giveRide:disabled{background:#08141def;color:#86e4ff;pointer-events:none}
 #hud.passenger :is(#runPad,#walkingHelp,#goScoot,#takePhoto),#hud.passenger #footButtons>button{display:none}
 #hud.passenger #footExtras{display:flex;justify-content:flex-end}
 #hud.passenger #getRide{width:130px}
 @media(orientation:portrait){
- #footExtras{grid-template-columns:repeat(3,minmax(0,1fr));margin-left:calc(-1 * min(106px,30vw) - 12px)}
- #footButtons{width:min(266px,56vw)}
+ #footExtras{margin-left:calc(-1 * min(106px,30vw) - 12px)}
+ #hud.touch #footExtras{grid-template-columns:repeat(4,minmax(0,1fr));margin-left:max(-154px,100% - 100vw + var(--left) + var(--right))}
+ #hud.touch #footExtras button{grid-column:auto}
+ #footButtons{width:min(280px,100vw - min(106px,30vw) - var(--left) - var(--right) - 8px)}
  #giveRide{top:calc(var(--top) + 115px);width:max-content}
 }
 @media(orientation:landscape) and (max-height:500px){
@@ -805,11 +818,50 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 }
 #formats button[data-format=foot]{color:#93e8ff}
 #formats button[data-format=foot][aria-pressed=true]{color:var(--lime)}
+/* Keep the two new toys in thumb reach without adding a row over the road. */
+#hud.touch:not(.karting) #getKart{
+ position:absolute;left:calc(100% - 100vw + var(--left) + var(--right));
+ width:min(106px,30vw);bottom:calc(min(106px,30vw) + 8px)
+}
+@media(orientation:landscape){
+ #hud.touch #goFun{
+  position:absolute;left:calc(100% - 100vw + var(--left) + var(--right) + min(106px,30vw) + 6px);
+  width:min(106px,30vw);bottom:calc(min(106px,30vw) + 8px)
+ }
+}
+#hud:is(.shooting,.scooting,.passenger) :is(#getKart,#goFun),
 #hud.shooting :is(#goScoot,#getRide,#throwHelmet,#jumpWall,#returnFoot,#dashFoot),
 #hud.scooting :is(#takePhoto,#getRide,#throwHelmet,#jumpWall,#waveFlag){display:none}
-#hud:is(.shooting,.scooting) #footExtras{display:contents}
+#hud:is(.shooting,.scooting,.karting) #footExtras{display:contents}
+#hud:is(.shooting,.scooting,.karting) #footExtras button{grid-column:auto}
 #hud:is(.shooting,.scooting) #footButtons{grid-template-columns:repeat(2,minmax(0,1fr));width:min(270px,40vw)}
-#hud.shooting #takePhoto{grid-column:1/-1}
+#hud.shooting #footExtras #takePhoto{grid-column:1/-1}
 @media(orientation:portrait){
  #hud:is(.shooting,.scooting) #footButtons{width:56vw}
 }
+
+/* A kart reuses the car's steering and pedals, even when the car is retired. */
+#hud.karting :is(#runPad,#walkingHelp),#hud.karting #footButtons button:not(#getKart,#useKit),
+#hud:not(.karting) #kartHelp,#hud:is(.touch,.struck) #kartHelp{display:none}
+#hud.karting #footButtons{grid-template-columns:1.3fr 1fr;width:min(265px,44vw)}
+#kartHelp{max-width:calc(56vw - var(--left) - var(--right) - 12px)}
+#hud.karting #footStatus{--signal:#98e8fe}
+#hud.touch.karting:not(.struck) #pads{display:block}
+/* Park above the wheel, honk above the gas. Keep the center lane
+   clear of thumb targets on short screens. */
+#hud.touch.karting #footButtons{
+ bottom:calc(max(29px,var(--bottom)) + 82px);left:max(4vw,var(--left));right:max(4vw,var(--right));width:auto;
+ grid-template-columns:min(135px,36vw) min(112px,34vw);justify-content:space-between
+}
+#hud.karting #brake:after{
+ content:'Hold for R';display:block;font-size:.8em;font-style:normal;
+ margin-top:3px;letter-spacing:.04em;text-transform:none
+}
+@media(orientation:landscape) and (max-height:355px){
+ #hud.touch.karting #footButtons{bottom:calc(var(--bottom) + 66px)}
+}
+
+#setup>.legend{display:flex;align-items:center;gap:18px}
+#crashLab{position:relative;color:var(--lime);font:bold 12px Arial;letter-spacing:.02em;text-transform:none;text-decoration:none}
+#crashLab::after{content:'';position:absolute;inset:-9px -4px}
+#crashLab:is(:hover,:focus-visible){text-decoration:underline}

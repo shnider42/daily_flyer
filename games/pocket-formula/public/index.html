@@ -8,7 +8,7 @@
 if(new URLSearchParams(location.search).get('series')==='chariot')location.replace('chariot.html')
 </script>
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 <div id="gameRoot">
@@ -33,7 +33,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
     </div>
     <button id="recordsBtn" aria-haspopup="dialog"><span>Leaderboard</span><span id="recordHint"></span><b aria-hidden="true">›</b></button>
     <div id="setup">
-      <div class="legend">Damage</div>
+      <div class="legend">Damage <a id="crashLab" href="crash-test.html#kart-fireball" target="_blank" rel="noopener">Crash replays ↗</a></div>
       <div id="levels" role="group" aria-label="Damage level">
         <button data-level="basic">Basic</button><button data-level="medium">Medium</button><button data-level="hardcore">Hardcore</button>
       </div>
@@ -75,6 +75,8 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
     <div id="runPad" aria-label="Run in any direction"><i></i></div>
     <div id="footButtons">
       <div id="footExtras" hidden>
+        <button id="getKart" aria-keyshortcuts="K"><span id="kartText">Go-kart</span><small id="kartTip"></small></button>
+        <button id="goFun" aria-keyshortcuts="T"><span id="funText">Beach ball</span><small id="funTip"></small></button>
         <button id="goScoot" aria-keyshortcuts="G"><span id="scootText"></span><small id="scootTip"></small></button>
         <button id="takePhoto" aria-keyshortcuts="V"><span id="photoText"></span><small id="photoTip"></small></button>
         <button id="getRide" aria-keyshortcuts="J"><span id="rideText"></span><small id="rideTip"></small></button>
@@ -88,6 +90,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
       <button id="throwHelmet" aria-keyshortcuts="H"><span id="throwText">Throw helmet</span><small id="throwTip"></small></button>
     </div>
     <span id="walkingHelp">WASD / Arrows to run</span>
+    <span id="kartHelp">WASD / Arrows to drive · Hold brake to reverse</span>
   </div>
   <button id="acknowledge" hidden>End race ↗</button>
   <div id="tools">
@@ -277,32 +280,34 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 </div>
 <script src="track.js?v=19"></script>
 <script src="roster.js?v=19"></script>
-<script src="damage.js?v=19"></script>
-<script src="skid.js?v=19"></script>
+<script src="damage.js?v=22"></script>
+<script src="skid.js?v=22"></script>
 <script src="strategy.js?v=19"></script>
 <script src="pit.js?v=19"></script>
-<script src="flags.js?v=21"></script>
-<script src="helmet.js?v=21"></script>
-<script src="foot.js?v=21"></script>
-<script src="race.js?v=21"></script>
-<script src="terrain.js?v=21"></script>
-<script src="cars.js?v=19"></script>
-<script src="wreckage.js?v=19"></script>
-<script src="view.js?v=21"></script>
+<script src="flags.js?v=22"></script>
+<script src="helmet.js?v=22"></script>
+<script src="foot.js?v=22"></script>
+<script src="midway.js?v=22"></script>
+<script src="kart.js?v=22"></script>
+<script src="race.js?v=22"></script>
+<script src="terrain.js?v=22"></script>
+<script src="cars.js?v=22"></script>
+<script src="wreckage.js?v=22"></script>
+<script src="view.js?v=22"></script>
 <script src="landmarks.js?v=19"></script>
 <script src="onboard.js?v=19"></script>
-<script src="driver.js?v=21"></script>
-<script src="audio.js?v=21"></script>
+<script src="driver.js?v=22"></script>
+<script src="audio.js?v=22"></script>
 <script src="viewport.js?v=19"></script>
 <script src="paddock.js?v=19"></script>
 <script src="garage.js?v=19"></script>
-<script src="online.js?v=21"></script>
+<script src="online.js?v=22"></script>
 <script src="gamepad.js?v=21"></script>
 <script src="rumble.js?v=19"></script>
-<script src="controller.js?v=21"></script>
+<script src="controller.js?v=22"></script>
 <script src="sound-demo.js?v=19"></script>
 <script src="mixer.js?v=19"></script>
 <script src="records.js?v=19"></script>
-<script src="timing.js?v=21"></script>
-<script src="game.js?v=21"></script>
+<script src="timing.js?v=22"></script>
+<script src="game.js?v=22"></script>
 </body></html>

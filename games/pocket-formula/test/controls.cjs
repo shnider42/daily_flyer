@@ -430,3 +430,77 @@ test('a second thumb can boost and flag while steering without repeating synthet
   game.frame(200)
   assert.deepEqual(actions,['dash','flag'])
 })
+
+test('kart touch controls hand steering and pedals back to the runner after a DNF',()=>{
+  const {env,game,point,$,captured}=mobile()
+  Object.assign(env.me,{walk:{},d:{out:'Chassis failure'},actionSeq:0})
+  let last
+  const actions=[]
+  env.simulate=(dt,turn,throttle,net,cmd)=>{
+    last=cmd
+    if(!cmd.action)return
+    actions.push(cmd.action)
+    env.me.actionSeq=cmd.actionSeq
+    if(cmd.action==='kart')env.me.walk.kart=!env.me.walk.kart
+  }
+  point('runPad','pointerdown',1,158,0)
+  point('goFun','pointerdown',2)
+  game.frame(40)
+  assert.ok(last.walkX>.5&&last.walkY>.5)
+  point('getKart','pointerdown',3)
+  game.frame(80)
+  assert.ok(!captured.has(1))
+  assert.equal(env.me.walk.kart,true)
+  point('left','pointerdown',4,0)
+  point('accelerate','pointerdown',5)
+  point('runPad','pointerdown',6,0)
+  point('useKit','pointerdown',7)
+  game.frame(120)
+  assert.ok(!captured.has(6))
+  assert.deepEqual([last.turn,last.throttle,last.walkX,last.walkY],[-1,1,0,0])
+  point('brake','pointerdown',8)
+  game.frame(160)
+  assert.equal(last.throttle,-1)
+  // Accidental synthetic clicks must never get a runner back out of a kart.
+  $('getKart').onclick({detail:1})
+  game.frame(200)
+  assert.equal(env.me.walk.kart,true)
+  point('getKart','pointerdown',9)
+  game.frame(240)
+  assert.equal(captured.size,0)
+  assert.equal(game.gas,0)
+  assert.equal(game.steer,0)
+  game.frame(280)
+  assert.deepEqual([last.turn,last.throttle,last.walkX,last.walkY],[0,0,0,0])
+  assert.deepEqual(actions,['fun','kart','use','kart'])
+})
+
+test('K and T are foot shortcuts, F can park the kart and E honks without toggling ignition',()=>{
+  const {env,game}=mobile(),actions=[]
+  Object.assign(env.me,{d:{},actionSeq:0,engineOff:true})
+  env.simulate=(dt,turn,throttle,net,cmd)=>{
+    if(!cmd.action)return
+    actions.push(cmd.action)
+    env.me.actionSeq=cmd.actionSeq
+    if(cmd.action==='kart')env.me.walk.kart=!env.me.walk.kart
+  }
+  let time=0
+  const tap=(code,extra={})=>{
+    env.onkeydown({code,preventDefault(){},...extra})
+    game.frame(time+=40)
+    env.onkeyup({code})
+  }
+  tap('KeyK');tap('KeyT')
+  env.me.walk={}
+  tap('KeyK',{ctrlKey:true});tap('KeyT',{metaKey:true})
+  tap('KeyT');tap('KeyK');tap('KeyK',{repeat:true})
+  assert.equal(env.me.walk.kart,true)
+  env.onkeydown({code:'KeyW'})
+  env.onkeydown({code:'KeyD'})
+  tap('KeyR');tap('KeyT');tap('KeyJ');tap('KeyG')
+  tap('KeyE')
+  assert.equal(env.me.engineOff,true)
+  tap('KeyF')
+  assert.equal(env.me.walk.kart,false)
+  assert.deepEqual(actions,['fun','kart','use','kart'])
+})

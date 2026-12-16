@@ -10,6 +10,7 @@ const Controller=(()=>{
   const profile=()=>profiles[series()]
   const layoutKey=()=>pad&&pad.mapping!=='standard'?'pad.raw':Input.playstation(pad)?'pad.ps':'pad.xbox'
   const label=button=>Input.keyName(pad,button)
+  let funButton=4
   const setting=()=>Garage.sheet==='controllerSetup'
   const tuning={dead:'Stick dead zone',trigger:'Trigger dead zone',sensitivity:'Sensitivity',curve:'Steering curve',speed:'Speed damping',rumble:'Vibration'}
   let pad=null,map=Input.layout(),sample=null,previous=null,focused=null,binding=null,active=false
@@ -23,6 +24,10 @@ const Controller=(()=>{
     messageTimer=setTimeout(()=>{box.hidden=true},3000)
   }
   function status(){
+    // Honor existing bumper assignments. Eight bindings leave a spare
+    // button even on a fully customized layout.
+    const assigned=Object.values(map)
+    funButton=[4,10,11,8,5,3,2,1,0,7,6,9].find(i=>!assigned.includes(i))
     const connected=!!pad,ps=Input.playstation(pad)
     const detected=connected?(ps?'PlayStation':pad.mapping==='standard'?'Xbox layout':'Custom layout'):'Xbox layout'
     $('controllerBtn').hidden=touch&&!connected&&matchMedia('(pointer:coarse)').matches
@@ -39,6 +44,9 @@ const Controller=(()=>{
         'Connect by USB or Bluetooth, then press a button with the game in focus.'
     $('help').textContent=connected?'D-pad  Move   •   '+label(0)+'  Select   •   '+label(map.gas)+'  Gas   •   '+label(map.brake)+'  Brake   •   '+label(map.camera)+'  Camera   •   '+label(map.pause)+'  Pause':help
     $('walkingHelp').textContent=connected?(map.swap?'Right':'Left')+' stick to run':'WASD / Arrows to run'
+    $('kartHelp').textContent=connected?
+      (map.swap?'Right':'Left')+' stick · '+label(map.gas)+' gas · '+label(map.brake)+' brake / reverse':
+      'WASD / Arrows to drive · Hold brake to reverse'
     for(const name of ['leaveCar','enterCar'])$(name).querySelector('kbd').textContent=connected?label(map.car):'F'
     $('acknowledge').textContent=connected?'End race · '+label(map.pause):'End race ↗'
     if(setting())syncPanel()
@@ -207,7 +215,7 @@ const Controller=(()=>{
     }
   }
   function driving(pressed,now){
-    if(pressed.includes(13)&&typeof Mixer!=='undefined'){
+    if(pressed.includes(13)&&!me.walk&&typeof Mixer!=='undefined'){
       repeatAt=now+340
       Mixer.open()
       focus($('mix-master'))
@@ -219,6 +227,13 @@ const Controller=(()=>{
       else if(!$('acknowledge').hidden)$('acknowledge').click()
       return
     }
+    if(pressed.includes(13)&&me.walk){requestAction('kart');return}
+    if(me.walk?.kart){
+      if(hit('car'))requestAction('kart')
+      else if(hit('engine'))requestAction('use')
+      return
+    }
+    if(me.walk&&pressed.includes(funButton)){requestAction('fun');return}
     if(pressed.includes(15)&&(me.walk||!$('giveRide').hidden)){requestAction('ride');return}
     if(pressed.includes(12)&&me.walk){requestAction('scoot');return}
     if(pressed.includes(14)&&me.walk){requestAction('photo');return}
@@ -327,7 +342,8 @@ const Controller=(()=>{
       }
       return
     }
-    const input=Input.read(pad,map,profile(),me.v,!!(me.skating||me.sliding))
+    const vehicle=me.walk?.kart&&me.kart||me
+    const input=Input.read(pad,map,profile(),vehicle.v,!!(vehicle.skating||vehicle.sliding))
     if(blocked){
       if(!waitingForRelease)notice('Release both triggers and center the sticks to resume.')
       waitingForRelease=true
@@ -340,7 +356,8 @@ const Controller=(()=>{
   }
   function feedback(car,impact,dt){
     if(!sample||!active||!pad||Garage.sheet)return
-    Rumble.update(pad,car,impact,dt,profile().rumble/100)
+    const kart=car.walk?.kart&&car.kart
+    Rumble.update(pad,kart||car,kart?kart.impact:impact,dt,profile().rumble/100)
     if(sfx&&RaceAudio.needsGesture&&!unlockHint){
       unlockHint=true;notice('Click the game or press a key to enable sound.')
     }
@@ -366,6 +383,6 @@ const Controller=(()=>{
     window.addEventListener('keydown',gesture,true)
   }
   return {init,clear,poll,feedback,get look(){return sample?.look},
-    key(name){return pad?label(map[name]):''},
+    key(name){return pad?label(name==='fun'?funButton:map[name]):''},
     combine:(...args)=>Input.combine(sample,...args)}
 })()

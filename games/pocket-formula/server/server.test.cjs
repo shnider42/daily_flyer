@@ -248,7 +248,7 @@ test('two clients drive the shared simulation and the guest races on after host 
 })
 
 function roomSource(...extra){
-  return ['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race',...extra]
+  return ['track','roster','damage','skid','strategy','pit','flags','helmet','foot','midway','kart','race',...extra]
     .map(f=>readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
 }
 
@@ -1482,3 +1482,76 @@ test('the host can start both drivers on foot and the guest cannot override the 
   assert.deepEqual((await guest.read('state')).state,state)
   assert.equal(state.cars.filter(c=>c.walk?.post&&c.engineOff&&c.v===0).length,2)
 })
+
+test('a room with karts rejects legacy peers and refuses unadvertised kart input',{timeout:5000},async t=>{
+  const {connect}=await setup(t,true)
+  const host=await connect(),guest=await connect()
+  host.send({type:'create',foot:true,footStart:true})
+  const {code}=await host.read('room')
+  guest.send({type:'join',code,foot:true,karts:true})
+  assert.match((await guest.read('error')).message,/Reload/)
+  guest.send({type:'join',code,foot:true})
+  await Promise.all([host.read('room'),guest.read('room')])
+  host.send({type:'start'})
+  await Promise.all([host.read('state'),guest.read('state')])
+  for(const action of ['kart','fun']){
+    guest.send({type:'input',seq:1,action,actionSeq:1,turn:0,throttle:0})
+    assert.match((await guest.read('error')).message,/Invalid driver input/)
+  }
+})
+
+for(const series of ['formula','stock']){
+  test(series+' kart dash shares two real drives, scoring, horn, braking and exit over compact sockets',{timeout:12000},async t=>{
+    const factory=new Function('options',roomSource()+`
+      const race=onlineRace({...options,footStart:true})
+      for(const c of cars)if(!c.human)c.finished=true
+      return race
+    `)
+    const {host,guest,tick}=await indyRoom(t,factory,series)
+    const peers=[host,guest],homes=peers.map(p=>p.app.me.s)
+    const compare=()=>{
+      for(const [i,p] of peers.entries()){
+        const a=p.app.me,b=peers[1-i].app.cars[a.id]
+        assert.equal(a.s,homes[i])
+        assert.equal(a.completed,0)
+        assert.deepEqual(a.kart,b.kart)
+        assert.equal(a.kart.occupied,!!a.walk?.kart)
+      }
+    }
+    for(const p of peers)p.app.Online.action('kart')
+    await tick(50,{kart:{v:500},points:100,kartBest:1})
+    compare()
+    assert.equal(host.app.me.kart.v,0)
+    assert.equal(host.app.me.crew.points,0)
+    const chassis=host.app.me.kart
+    host.controls.throttle=1
+    guest.controls.throttle=.8
+    for(const p of peers)p.controls.walkX=1
+    host.app.Online.action('use')
+    await tick(100)
+    compare()
+    assert.ok(guest.app.cars[host.app.me.id].kart.horn>0)
+    assert.equal(chassis.steer,0)
+    assert.equal(chassis.pedal,1)
+    assert.equal(guest.app.me.kart.pedal,.8)
+    for(let j=0;j<43;j++)await tick(250)
+    compare()
+    assert.equal(host.app.me.kart,chassis,'keep the camera and audio tracking the same chassis')
+    assert.ok(chassis.result>8000&&chassis.result<guest.app.me.kart.result)
+    for(const p of peers){
+      assert.equal(p.app.me.crew.kartBest,p.app.me.kart.result)
+      assert.equal(p.app.me.crew.points,5)
+      p.controls.throttle=0
+      p.app.Online.action('kart')
+    }
+    await tick(100)
+    assert.equal(host.app.me.kart.stopping,true)
+    for(let j=0;j<12;j++)await tick(250)
+    compare()
+    for(const p of peers){
+      assert.ok(!p.app.me.walk.kart&&!p.app.me.kart.occupied)
+      assert.equal(p.app.me.kart.v,0)
+      p.app.Online.stop()
+    }
+  })
+}

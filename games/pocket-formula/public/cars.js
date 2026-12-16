@@ -908,14 +908,14 @@ const CarArt = (() => {
   // Rotate the transverse and up vectors around the car's long axis.
   // Project those vectors onto the current camera plane, then resolve
   // height relative to the projected floor for the ordinary panel painter.
-  function rollPose(roll,m,x,y){
+  function rollPose(roll,m,x,y,pivot=.6){
     const cs=cos(roll.angle),sn=sin(roll.angle)
     const a=cs-x*sn,b=-y*sn
-    const floor=max(0,m.half*abs(sn)+(cs>0 ? .6 : m.crown-.6)*abs(cs)-.6)
-    const height=max(floor,roll.lift)+.6*(1-cs)
+    const floor=max(0,m.half*abs(sn)+(cs>0 ? pivot : m.crown-pivot)*abs(cs)-pivot)
+    const height=max(floor,roll.lift)+pivot*(1-cs)
     const scale=abs(a)<.003?(a<0?-.003:.003):a
     const riseX=(sn+x*cs)/scale
-    return {scale,b,x:-.6*sn+x*height,y:y*height,riseX,riseY:y*cs-b*riseX}
+    return {scale,b,x:-pivot*sn+x*height,y:y*height,riseX,riseY:y*cs-b*riseX}
   }
   function stockCar(g,c,d,time,view,x,y,atlas,roll){
     const m=atlas?.m||stockShape(c,d)
@@ -1197,16 +1197,336 @@ const CarArt = (() => {
     }
   }
 
+  // When the floor projects edge-on, the side elevation still occupies
+  // the full height of the survival cell, intake and halo.
+  function formulaFlank(g,c,m,x,y,side){
+    g.save()
+    g.transform(0,1,x,y,side*.37,0)
+    const nose=m.noNose?-.77:-2.52+m.dy,tail=m.noTail?.58:2.31-m.ty
+    shape(g,edge,nose,.1,nose,.24,-.64,.41,-.29,.48,.24,.53,tail,.29,tail,.04,-.55,.04)
+    shape(g,c.color,nose,.17,nose,.23,-.62,.38,.24,.46,tail,.26,tail,.15,-.55,.12)
+    if(!m.noTail)shape(g,c.color,.23,.4,.38,.83,.55,.81,tail,.22,tail,.17)
+    line(g,edge,.1,-.68,.34,-.53,.68,-.17,.78,.21,.77,.37,.54)
+    line(g,c.color,.047,-.64,.32,-.53,.68,-.17,.78,.21,.77,.37,.54)
+    if(!c.walk)disc(g,c.helmetThrown?'#edf1ee':helmets[c.number==='42'?5:c.id%6]||'#f57d3b',-.07,.585,.157)
+    if(!missingPod(m,side)){
+      shape(g,edge,-.31,.11,-.34,.39,.4,.5,tail,.18,tail,.09)
+      shape(g,c.color,-.02,.39,.41,.47,tail,.17,.44,.21)
+      line(g,c.accent||'#fff',.047,-.05,.38,.41,.43,tail,.16)
+    }
+    if(!m.noNose&&c.d.front<1)shape(g,edge,nose-.26,.07,nose-.23,.36,nose+.24,.25,nose+.26,.09)
+    if(!m.noTail&&c.d.rear<1){
+      line(g,edge,.074,tail-.21,.19,tail,.66)
+      rect(g,c.color,tail-.22,.48,.51,.24)
+    }
+    g.restore()
+  }
+
+  // Use the same lifted wing, tire and cockpit planes in a roll. The
+  // ground shadow stays under the frame, even as the skid plank faces up.
+  function formulaRoll(g,c,d,time,view,x,y,atlas,roll){
+    const m=atlas?.m||deformation(d)
+    const half=m.noNose&&m.noTail?.58:1.28
+    const pose=rollPose(roll,{half,crown:.92},x,y,.42)
+    g.save()
+    g.globalAlpha*=1/(1+.6*roll.lift)
+    g.scale(abs(cos(roll.angle))+.39*abs(sin(roll.angle)),1)
+    brokenPlan(g,m,'#05090c78',true)
+    g.restore()
+    g.save()
+    g.transform(pose.scale,pose.b,0,1,pose.x,pose.y)
+    paintCar(g,c,d,time,view,true,pose.riseX,pose.riseY,atlas,pose)
+    if(pose.scale<0){
+      brokenPlan(g,m,'#18212a',false)
+      const top=m.noNose?-.79:-2.28+m.dy,bottom=m.noTail?.6:2.2-m.ty
+      const nose=m.noNose?0:m.dx,tail=m.noTail?0:m.tx
+      line(g,'#997657',.26,nose,top,0,-.46,0,.44,tail,bottom)
+      line(g,'#d3ac72',.11,nose,top,0,-.46,0,.44,tail,bottom)
+      for(const side of [-1,1]){
+        line(g,'#4b5a66',.06,nose+side*.18,top,side*.32,-.5,side*.32,.49,tail+side*.24,bottom)
+        if(!m.noFloor)line(g,'#4b5a66',.11,side*.77,-.21,side*.69,m.noTail?.42:.91)
+      }
+      for(const v of [-.58,0,.51])disc(g,'#28323c',0,v,.079)
+      if(d.floor>.25)line(g,'#cbcbc0',.052,-.29,-.39,-.11,.15,-.32,.21,.03,.52)
+    }
+    g.restore()
+  }
+
+  // A short tube frame, live rear axle and a little air-cooled motor.
+  // The raised planes share the car's projection but the driver remains
+  // visible above the side pods, even in a low chase camera.
+  function kart(g,c,d,time,view,x,y,roll){
+    const m=deformation(d),paint=c.color,accent=c.accent||'#ebf5fc'
+    const turn=c.steer||0,small=view&&view.center.k<11
+    const pose=roll&&rollPose(roll,{half:.76,crown:c.occupied?1.04:.51},x,y,.26)
+    const inverted=pose&&pose.scale<0
+    const front=m.noNose?-.4:-1.12+.32*m.f,back=m.noTail?.44:1.1-.3*m.b
+    const near=pose?pose.riseX*pose.scale:x
+    const sideView=pose&&abs(pose.scale)<.64
+    g.save()
+    g.lineJoin=g.lineCap='round'
+    // Anchor shadows on the road in a roll. Detached corners lose their
+    // own contact patches rather than leaving a full rectangular shadow.
+    const sun=view?view.cam.rot-view.rotation:0
+    g.save()
+    g.translate(.135*cos(sun)-.09*sin(sun),.135*sin(sun)+.09*cos(sun))
+    if(roll){
+      g.globalAlpha*=1/(1+.62*roll.lift)
+      g.scale(abs(cos(roll.angle))+.39*abs(sin(roll.angle)),1)
+    }
+    shape(g,'#03081489',-.38,front,.38,front,.56,-.15,.56,.3,.35,back,-.35,back,-.56,.3,-.56,-.15)
+    g.restore()
+    if(pose){
+      g.transform(pose.scale,pose.b,0,1,pose.x,pose.y)
+      x=pose.riseX;y=pose.riseY
+    }
+    const pt=(u,v,z)=>[u+x*z,v+y*z]
+    function wheel(i){
+      const side=i%2?1:-1,rear=i>1
+      if(rear?m.noTail:m.noNose)return
+      const damage=max(d.suspension?.[i]||0,d.crush?.[i<2?i:i+2]||0)
+      const wear=max(d.tires[i],(c.wear?.[i]||0)-.42)
+      const axle=(rear?.65:-.63)+(rear?-1:1)*(.21*damage+.08*(rear?m.b:m.f))
+      const hub=side*(.59-.137*damage),z=wear>=.75?.125:rear?.21:.18
+      const target=pt(hub,axle,z)
+      line(g,edge,.089,...pt(.18*side,rear?.68:-.62,.14),...target)
+      line(g,'#a9b3b6',.03,...pt(.18*side,rear?.68:-.62,.16),...target)
+      if(!rear)line(g,carbon,.049,...pt(.18*side,-.39,.16),...target)
+      if(wear>=1){
+        disc(g,'#933b20',...target,.112)
+        disc(g,'#fe953b',...target,.066)
+        return
+      }
+      const angle=(rear?0:.46*turn)+side*damage*(.93+.12*sin(time*18))
+      if(!pose)rect(g,'#020a1190',hub-.147,axle-.17,.32,.41)
+      g.save()
+      g.translate(...target)
+      g.rotate(angle)
+      if(wear>=.75){
+        g.scale(.49,.35)
+        tire(g,wear,time*min(31,c.v||0),rear,'#eac536')
+      }else{
+        g.scale(.51,.51)
+        slick(g,x*cos(angle)+y*sin(angle),y*cos(angle)-x*sin(angle),rear,z/.51,'#fdd354',wear)
+      }
+      g.restore()
+    }
+    function bumper(rear){
+      if(rear?m.noTail||d.rear>=1:m.noNose||d.front>=1)return
+      const v=rear?back:front,s=rear?1:-1
+      const twist=(rear?m.tx:m.dx)*.41
+      g.save()
+      g.translate(twist,v)
+      g.transform(1,-s*twist,0,s,0,0)
+      const low=[x*.064,s*y*.064],high=[x*.245,s*y*.245]
+      shape(g,edge,low[0]-.61,low[1],low[0]+.61,low[1],high[0]+.61,high[1],high[0]-.61,high[1])
+      g.translate(...high)
+      shape(g,edge,-.69,-.19,-.66,-.05,-.57,.03,.57,.03,.66,-.05,.69,-.19,.27,-.24,-.27,-.24)
+      shape(g,paint,-.62,-.16,-.53,-.02,.53,-.02,.62,-.16,.28,-.21,-.28,-.21)
+      line(g,'#fff9',.027,-.57,-.137,-.3,-.184,.29,-.184)
+      for(const j of [-1,1]){
+        line(g,accent,.08,.44*j,-.16,.36*j,-.03)
+        if(rear){
+          const braking=c.pedal<-.12&&!d.fire&&!d.cut
+          line(g,braking?'#ff382f':'#a42626',.087,.24*j,-.066,.36*j,-.066)
+          if(braking)line(g,'#ffe19a',.038,.24*j,-.066,.36*j,-.066)
+        }
+      }
+      if(abs(twist)>.08)line(g,edge,.046,-.36,-.18,-.24,-.06,-.31,-.04,-.23,.02)
+      if(rear&&y<-.49&&!inverted){
+        // The driver hides the nose plate in chase view. A second one
+        // sits upright between the lights on the back of the bumper.
+        g.transform(1,0,-x,-y,-x*.04,-y*.04)
+        if(!small){
+          rect(g,edge,-.227,-.148,.454,.296)
+          rect(g,'#ffdf65',-.195,-.116,.39,.232)
+          g.save()
+          g.scale(.003,.003)
+          g.font='900 98px Arial, sans-serif'
+          g.textAlign='center'
+          g.textBaseline='middle'
+          g.fillStyle=edge;g.fillText(String(c.number??'42'),0,5,120)
+          g.restore()
+        }
+        if(c.pedal<-.12&&!d.fire&&!d.cut)for(const j of [-1,1]){
+          disc(g,'#f22b2759',j*.391,0,.177)
+          rect(g,'#f43626',j*.391-.115,-.058,.23,.116)
+          rect(g,'#ffefac',j*.391-.09,-.023,.18,.046)
+        }
+      }
+      g.restore()
+    }
+    function pod(side){
+      const wear=side<0?m.l:m.r
+      g.save()
+      g.scale(side,1)
+      const w=.71-.19*wear
+      if(missingPod(m,side)){
+        line(g,'#a7a59d',.044,.32+x*side*.14,-.13+y*.14,.54+x*side*.17,-.2+y*.17,.48+x*side*.21,.03+y*.21)
+      }else{
+        const uv=(a,b,z)=>[a+side*x*z,b+y*z]
+        shape(g,edge,...uv(.36,-.31,.06),...uv(w,-.28,.06),...uv(w,.35,.06),...uv(.32,.32,.06))
+        shape(g,'#1d2830',...uv(w,-.28,.06),...uv(w,.35,.06),...uv(w,.35,.31),...uv(w,-.28,.31))
+        g.translate(side*x*.31,y*.31)
+        shape(g,edge,.32,-.31,w-.08,-.34,w,-.23,w,.34,.27,.35)
+        shape(g,paint,.35,-.27,w-.07,-.29,w-.04,-.19,w-.04,.3,.31,.31)
+        shape(g,accent,.35,-.15,w-.04,.03,w-.04,.16,.33,-.04)
+        line(g,'#fff9',.03,.414,-.25,w-.09,-.25,w-.074,-.19)
+        if(wear>.15)line(g,'#2b2523',.045,w,-.12,.41,-.05,w,.05,.4,.18)
+      }
+      g.restore()
+    }
+    function motor(){
+      if(m.noTail)return
+      g.save()
+      g.translate(0,.63-m.b*.2)
+      shape(g,edge,...pt(-.37,.18,.13),...pt(.39,.18,.13),...pt(.39,.18,.45),...pt(-.37,.18,.45))
+      g.translate(x*.45,y*.45)
+      rect(g,edge,-.38,-.19,.78,.4)
+      rect(g,d.fire?'#393233':'#ab3331',-.34,-.16,.32,.34)
+      disc(g,'#171c21',-.183,0,.124)
+      disc(g,'#d2d7cb',-.183,0,.052)
+      if(!small){
+        for(let j=0;j<4;j++)rect(g,d.fire?'#70554c':'#99a8ae',.05,.115-j*.082,.296,.04)
+        line(g,'#d98746',.038,-.07,-.025,.08,-.19,.29,-.16)
+      }
+      line(g,edge,.102,-.3,.081,-.38,.232,-.24,.26,-.03,.26)
+      line(g,'#6f7e85',.055,-.3,.081,-.38,.232,-.24,.26,-.03,.26)
+      g.restore()
+    }
+    function driver(){
+      const lean=turn*.083,head=pt(lean,.11,.79)
+      // Chunky racing overalls, bent elbows and fists that follow the wheel.
+      for(const side of [-1,1]){
+        const foot=pt(.146*side,-.55,.175),knee=pt(.19*side,-.255,.36)
+        line(g,edge,.21,...pt(.108*side,.01,.17),...knee,...foot)
+        line(g,paint,.124,...pt(.108*side,.01,.17),...knee,...foot)
+      }
+      line(g,edge,.43,...pt(0,.19,.24),...pt(lean,.125,.57))
+      line(g,paint,.36,...pt(0,.19,.24),...pt(lean,.125,.57))
+      disc(g,edge,...pt(0,-.23,.46),.211)
+      disc(g,'#39414e',...pt(0,-.23,.46),.143)
+      for(const side of [-1,1]){
+        const hand=pt(side*.172,-.23,.46-.061*side*turn)
+        const elbow=pt(side*.284+lean,.023,.415),shoulder=pt(side*.155+lean,.12,.534)
+        line(g,edge,.183,...shoulder,...elbow,...hand)
+        line(g,paint,.115,...shoulder,...elbow,...hand)
+        disc(g,accent,...hand,.077)
+      }
+      if(sideView){
+        g.save()
+        g.transform(0,1,x,y,(near<0?1:-1)*.176,0)
+        const shoulder=[.14,.51],elbow=[.02,.38],hand=[-.23,.46]
+        line(g,edge,.336,.21,.21,...shoulder)
+        line(g,paint,.25,.21,.21,...shoulder)
+        line(g,edge,.152,...shoulder,...elbow,...hand)
+        line(g,accent,.086,...shoulder,...elbow,...hand)
+        disc(g,edge,...hand,.075)
+        g.restore()
+      }
+      g.save()
+      g.translate(...head)
+      // Undo roll foreshortening for the spherical helmet, including
+      // the instant the axle is exactly edge-on to the camera.
+      if(pose)g.transform(1/pose.scale,-pose.b/pose.scale,0,1,0,0)
+      const rot=view?.rotation||0
+      g.rotate(-rot)
+      g.scale(1,1/(view?.cam.cr||1))
+      g.rotate(rot)
+      if(c.helmetThrown){
+        disc(g,edge,0,0,.184)
+        disc(g,'#edf1ee',0,0,.148)
+        line(g,'#72808b',.018,0,.136,0,-.137)
+      }else{
+        const color=helmets[c.number==='42'?5:(c.ownerId??c.id)%helmets.length]||'#ff7b44'
+        disc(g,edge,0,0,.247)
+        disc(g,color,0,0,.211)
+        disc(g,'#07152b66',0,.057,.159)
+        disc(g,color,-.019,-.027,.171)
+        line(g,edge,.096,0,-.167,0,.191)
+        line(g,accent,.056,0,-.17,0,.175)
+        const facing=-cos(rot)*(view?.cam.sr||0)
+        if(facing>-.75){
+          const visor=-.119*(1-max(0,facing))
+          line(g,'#041524',.11,-.127,visor+.023,0,visor-.019,.127,visor+.023)
+          line(g,'#8aebfb',.035,-.109,visor+.023,0,visor-.012,.092,visor+.018)
+        }
+        disc(g,'#fffc',-.101,-.083,.045)
+      }
+      g.restore()
+    }
+    const nearSide=abs(near)>.54?(near<0?1:0):-1
+    if(y<=0)bumper(false)
+    else bumper(true)
+    for(let i=0;i<4;i++)if(i%2!==nearSide)wheel(i)
+    const nose=m.noNose?front:front+.13,tail=m.noTail?back:back-.18
+    shape(g,edge,-.265,nose,.265,nose,.45,-.22,.45,.39,.265,tail,-.265,tail,-.45,.39,-.45,-.22)
+    for(const side of [-1,1]){
+      line(g,'#929da5',.059,...pt(side*.2,nose,.12),...pt(side*.35,-.02,.12),...pt(side*.21,tail,.12))
+      pod(side)
+    }
+    // Black bucket, raised back and a steering column remain after parking.
+    shape(g,'#1d2530',...pt(-.31,.27,.12),...pt(.31,.27,.12),...pt(.27,.34,.5),...pt(-.27,.34,.5))
+    line(g,'#637382',.05,...pt(-.252,.33,.5),...pt(.252,.33,.5))
+    line(g,'#9ca6ab',.06,...pt(0,-.5,.13),...pt(0,-.23,.46))
+    if(!m.noNose){
+      g.save()
+      g.translate(.27*m.dx+x*.32,-.65+.26*m.f+y*.32)
+      shape(g,edge,-.3,-.27,.3,-.27,.219,.229,-.219,.229)
+      shape(g,paint,-.249,-.216,.249,-.216,.179,.181,-.179,.181)
+      if(!small)raceNumber(g,c,0,-.031,.296)
+      g.restore()
+    }
+    if(sideView){
+      g.save()
+      g.transform(0,1,x,y,(near<0?1:-1)*.26,0)
+      rect(g,carbon,front,.04,back-front,.14)
+      line(g,'#bac3c8',.03,front,.09,back,.09)
+      if(!m.noNose&&d.front<1)shape(g,paint,front,.07,front,.22,-.33,.41,-.34,.25)
+      if(!m.noTail)rect(g,d.fire?'#393233':'#ab3331',.44,.16,.35,.244)
+      g.restore()
+    }
+    if(y>0)motor()
+    if(c.occupied)driver()
+    else{
+      disc(g,edge,...pt(0,-.23,.46),.178)
+      disc(g,'#434c55',...pt(0,-.23,.46),.09)
+      line(g,'#435568',.06,...pt(-.18,.3,.49),...pt(0,.02,.17),...pt(.18,.3,.49))
+    }
+    if(y<=0)motor()
+    if(y<=0)bumper(true)
+    else bumper(false)
+    if(inverted){
+      if(!m.noFloor)rect(g,'#212a31',-.3,nose,.6,tail-nose)
+      else rect(g,'#2b3137',-.22,-.36,.44,.69)
+      for(const side of [-1,1])line(g,'#a4a9a9',.051,side*.21,nose,side*.3,-.15,side*.27,tail)
+      line(g,'#974323',.061,-.19,nose,.24,.18,-.17,tail)
+      line(g,'#617483',.07,.19,nose,-.24,.18,.17,tail)
+    }
+    if(nearSide>=0){wheel(nearSide);wheel(nearSide+2)}
+    if(c.horn>0&&!d.out){
+      for(const side of [-1,1])for(let i=-1;i<=1;i++){
+        const a=pt(.83*side,-.31+.11*i,.4)
+        const b=pt((1.12+.11*sin(18*c.horn))*side,-.31+.26*i,.4)
+        line(g,edge,.111,...a,...b)
+        line(g,'#ffdd52',.059,...a,...b)
+      }
+    }
+    g.restore()
+  }
+
   function draw(g,c,time=0,view) {
     const d=c.d || clean
     const raised=view && view.cam.sr>0
     const {x,y}=raised?rise(view):{x:0,y:0}
+    const roll=view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
+    if(c.isKart)return kart(g,c,d,time,view,x,y,roll)
     const atlas=skin(c,d,view)
     // Bypass the distant, upright stamp while the wreck rotates. The
     // unprojected pause illustration always shows the surviving shell.
-    if(c.stock&&view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'){
-      const roll=Damage.roll(c)
-      if(roll)return stockCar(g,c,d,time,view,x,y,atlas,roll)
+    if(roll){
+      if(c.stock)return stockCar(g,c,d,time,view,x,y,atlas,roll)
+      return formulaRoll(g,c,d,time,view,x,y,atlas,roll)
     }
     // Distant cars in a full grid can share their last rendered pose across
     // frames. Keep dynamic smoke and debris out of this cache. Near cars
@@ -1233,7 +1553,7 @@ const CarArt = (() => {
     }
     paintCar(g,c,d,time,view,raised,x,y,atlas)
   }
-  function paintCar(g,c,d,time,view,raised,x,y,atlas){
+  function paintCar(g,c,d,time,view,raised,x,y,atlas,rolling=null){
     if(c.stock)return stockCar(g,c,d,time,view,x,y,atlas)
     const band=compounds[c.compound]||compounds.medium
     const m=atlas?.m||deformation(d)
@@ -1284,7 +1604,7 @@ const CarArt = (() => {
       g.restore()
     }
     g.save()
-    if(raised){
+    if(raised&&!rolling){
       // Cast the shadow toward a fixed point of the circuit, independent
       // of chase smoothing, and keep the four contact patches separate.
       const a=view.cam.rot-view.rotation
@@ -1371,7 +1691,7 @@ const CarArt = (() => {
       g.restore()
     }
     // In a side view the nearer wheels mask the bodywork.
-    const nearSide=abs(x)>.7?(x<0?1:0):-1
+    const nearSide=abs(x)>.7?(x*(rolling?.scale||1)<0?1:0):-1
     for(let i=0;i<4;i++)if(i%2!==nearSide)wheel(i)
     if(raised){
       const end=m.noTail?.63:1.47
@@ -1413,6 +1733,7 @@ const CarArt = (() => {
     }
     panel(driver,m.twist?.56:.745)
     if(!reverseCover)panel(cover,coverHeight,-.151)
+    if(rolling&&abs(rolling.scale)<.68)formulaFlank(g,c,m,x,y,nearSide===1?1:-1)
     if(nearSide>=0){wheel(nearSide);wheel(nearSide+2)}
     if(y>0)splitter()
     if(y<=0)spoiler()
@@ -1442,6 +1763,57 @@ const CarArt = (() => {
     }
   }
 
+  // Paint a ground pressure ring, then lift separate ember arcs and
+  // expanding lobes of flame. Everything is a function of retirement
+  // age so a late snapshot can start halfway through the flash.
+  function burst(g,t,view){
+    if(t<0||t>=1.24)return
+    g.save()
+    const alpha=g.globalAlpha
+    if(t<.48){
+      const u=t/.48,r=.52+5.7*Math.sqrt(u)
+      g.globalAlpha=alpha*(1-u)**2*.77
+      g.beginPath();g.arc(0,0,r,0,2*PI)
+      g.strokeStyle='#ffe6b3';g.lineWidth=.26-.21*u;g.stroke()
+      disc(g,'#ff962934',0,0,r)
+    }
+    // Circular sparks and fire billow toward screen up, independent
+    // of the direction the car points after it hits the barrier.
+    const cr=view?.cam.cr||1,sr=view?.cam.sr||0
+    g.rotate(-(view?.rotation||0))
+    g.scale(1,1/cr)
+    for(let i=0;i<24;i++){
+      const a=i*2.4,d=2+i%7
+      const u=t/(.35+(i%9)*.107)
+      if(u>=1)continue
+      const x=cos(a)*d,y=sin(a)*d*cr,z=sr*(4+i%5)
+      const v=min(1,u+.092*(1-u))
+      const arc=s=>[s*x,s*y-z*s*(1-s)]
+      g.globalAlpha=alpha*(1-u)
+      line(g,'#f4581d',.1,...arc(u),...arc(v))
+      line(g,'#fffad3',.038,...arc(u),...arc(v))
+    }
+    for(let i=0;i<11;i++){
+      const u=t/(.64+.06*(i%7))
+      if(u>=1)continue
+      const a=i*2.4,R=.31+(1.85+.14*(i%4))*Math.sqrt(u)
+      const r=R*(.48+.16*(i%3)),x=R*cos(a),y=R*sin(a)*cr-sr*u*(1.65+i%4)
+      g.globalAlpha=alpha*min(.85,2*(1-u))
+      disc(g,u>.41?'#332d2e':'#eb3613',x,y,r)
+      g.globalAlpha=alpha*(1-u)
+      disc(g,u>.63?'#83402d':'#ff6211',x*.9,y+.17,r*.93)
+      if(u<.69)disc(g,'#ffc033',x*.76,y+.22,r*.66)
+    }
+    if(t<.65){
+      const u=t/.65,r=.58+2.75*Math.sqrt(u)
+      g.globalAlpha=alpha*(1-u)**2
+      disc(g,'#ff5d14',0,-sr*t,r)
+      disc(g,'#ffc538',0,-sr*t,r*.81)
+      disc(g,'#fff6d6',0,-sr*t,r*.65)
+    }
+    g.restore()
+  }
+
   function effects(g,c,time=0,view) {
     const d=c.d || clean
     g.save()
@@ -1450,13 +1822,16 @@ const CarArt = (() => {
     const age=c.retired||0
     const lost=d.broken||0,noTail=lost&8
     const flame=d.fire?max(0,min(1,(16-age)/11)):0
-    const missingMotor=c.stock?lost&1:noTail
-    const motor=c.stock?(missingMotor?-.68:-1.67+.36*max(d.crush?.[0]||0,d.crush?.[1]||0)):(noTail?.71:1.4)
-    const roll=c.stock&&view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
-    if(roll){
-      const {x,y}=view.cam.sr?rise(view):{x:0,y:0}
-      g.translate(x*roll.lift,y*roll.lift)
-    }
+    const stock=c.stock&&!c.isKart
+    const missingMotor=stock?lost&1:noTail
+    const motor=stock?(missingMotor?-.68:-1.67+.36*max(d.crush?.[0]||0,d.crush?.[1]||0)):(noTail?.71:1.4)
+    const roll=view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
+    const plume=d.fire||d.engine>=.4
+    const up=(roll||plume)&&view?.cam.sr?rise(view):{x:0,y:0}
+    if(roll)g.translate(up.x*roll.lift,up.y*roll.lift)
+    if(c.isKart)g.scale(.5,.47)
+    // The kart carries its motor off-center behind the driver's right elbow.
+    const motorX=c.isKart&&!noTail?.44*(roll?cos(roll.angle):1):0
     const drain=missingMotor?max(0,1-age/6):1
     const steam=min(1,.75*(d.leak||0)+max(0,(d.heat||0)-.56)*1.55)*drain
     if(steam>0&&!d.fire){
@@ -1465,38 +1840,42 @@ const CarArt = (() => {
       for(let i=0;i<9;i++){
         const k=(time*(.86+flow)+i/9)%1
         const x=side*(offset+k*(.84-.48*flow)+k*.41*sin(i*3.7+time*4))
-        const y=(c.stock?motor:.07)+k*(flow*4.6-.95)+.21*sin(i*5)
+        const y=(stock?motor:.07)+k*(flow*4.6-.95)+.21*sin(i*5)
         g.globalAlpha=alpha*(1-k)*(.25+.52*steam)
         disc(g,i%2?'#d5f6ff':'#fff',x,y,(.13+.61*k)*(.57+steam*.54))
       }
       g.globalAlpha=alpha
     }
     // Emitter offsets and phases are stable across frames, including a pause.
+    if(plume){
+      g.save()
+      g.translate(motorX,0)
+    }
     if((d.engine>=.4&&drain>0)||d.fire){
       const intensity=d.fire ? .38+.62*flame : d.engine*drain
       const n=d.fire?7+Math.round(12*flame):11
       for(let i=n-1;i>=0;i--){
         const k=(time*(.55+flow*.7)+i/n)%1
-        const x=k*(1.78*(1-flow)+sin(i*2.17+k*4)*1.02)
-        const y=motor+k*(2.7+flow*5)+.22*cos(i*4)
+        const z=k*(2.3-1.69*flow)
+        const x=k*(1.78*(1-flow)+sin(i*2.17+k*4)*1.02)+z*up.x
+        const y=motor+k*(1.24+flow*5)+.22*cos(i*4)+z*up.y
         g.globalAlpha=alpha*(.82-k*.82)*intensity
         disc(g,d.fire ? (i%2?'#302c30':'#171a20') : (i%2?'#cdd0d2':'#a4a6aa'),x,y,(.38+k*.96)*intensity)
       }
       g.globalAlpha=alpha
     }
     if(flame>0){
-      if(c.stock){
-        // Overlapping amber falloff casts light onto the remaining body.
-        for(let i=3;i>0;i--){
-          g.globalAlpha=alpha*flame*(.18-.022*i)
-          disc(g,'#ff6a11',0,motor+.2,(.46+.29*i)*(.92+.08*sin(31*time)))
-        }
+      // Overlapping amber falloff casts light onto the remaining body.
+      for(let i=3;i>0;i--){
+        g.globalAlpha=alpha*flame*(.18-.022*i)
+        disc(g,'#ff6a11',0,motor+.2,(.46+.29*i)*(.92+.08*sin(31*time)))
       }
       for(let i=0;i<7;i++){
         const k=(time*2+i/7)%1,x=sin(i*8.9)*.46
-        const y=c.stock?motor+.75*k:noTail?.54+.38*k:1.11+1.27*k
-        const tip=x+.35*sin(i+time*14)+.5*(1-flow)
-        const length=(.98+.41*sin(time*19+i*5)+flow*.43)*flame
+        const y=stock?motor+.75*k:noTail?.54+.38*k:1.11+1.27*k
+        const height=(.87+.38*sin(time*19+i*5))*(1-.56*flow)*flame
+        const tip=x+.35*sin(i+time*14)+.5*(1-flow)+height*up.x
+        const length=height*up.y+(.48+flow*.89)*flame
         g.globalAlpha=alpha*(1-.55*k)*flame
         disc(g,'#ff4713',x,y,.35)
         shape(g,'#ff4915',x-.35,y,x+.38,y,tip,y+length)
@@ -1504,9 +1883,16 @@ const CarArt = (() => {
         disc(g,'#fff2a0',x,y,.14)
       }
       g.globalAlpha=alpha*flame
-      sparks(g,0,c.stock?motor+.32:noTail?.82:2.18,time,6,'#ff792d')
+      sparks(g,0,stock?motor+.32:noTail?.82:2.18,time,6,'#ff792d')
       g.globalAlpha=alpha
     }
+    if(d.blast&&age<1.24){
+      g.save()
+      g.translate(0,motor)
+      burst(g,age,view)
+      g.restore()
+    }
+    if(plume)g.restore()
     if(d.electric>.14 && (d.cut || sin(time*9)>.76)){
       sparks(g,.32,.6,time,4,'#8addea')
       line(g,'#c8faff',.076,.13,.52,.51,.66,.35,.77,.74,.92)
@@ -1535,6 +1921,7 @@ const CarArt = (() => {
 
   function debris(g,p) {
     g.save()
+    if(p.isKart)g.scale(.48,.43)
     if(p.type==='wheel'){
       disc(g,'#0006',.11,.12,.49)
       disc(g,edge,0,0,.47)

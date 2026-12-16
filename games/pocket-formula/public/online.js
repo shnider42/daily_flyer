@@ -56,7 +56,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,nord:true,sonoma:true,foot:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
     if(joining){
@@ -79,7 +79,7 @@ const Online=(()=>{
           clearTimeout(timeout)
           // During a rolling deployment an older server would infer the
           // driver's garage from the circuit, even for a guest's saved seat.
-          if(packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
+          if(!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -112,6 +112,7 @@ const Online=(()=>{
   function action(name){
     if(!started||final||state!=='run'||Garage.sheet||count>0||pending||
       me.finished||me.walk?.hit||socket?.readyState!==1)return
+    if((name==='kart'||name==='fun')&&!room.karts)return status('Reload when the server finishes updating.')
     if(!room.crew&&['dash','flag','use','return','scoot','photo','ride'].includes(name))return
     pending={action:name,actionSeq:++actionSeq}
     send()
@@ -120,10 +121,10 @@ const Online=(()=>{
     if(!started||final||socket?.readyState!==1||socket.bufferedAmount>8192)return
     const command={turn:0,throttle:0,walkX:0,walkY:0}
     if(state==='run'&&!Garage.sheet&&!me.finished&&!me.walk?.hit){
-      if(me.walk){
+      if(me.walk&&!me.walk.kart){
         const axes=controls()
         command.walkX=axes.walkX??0;command.walkY=axes.walkY??0
-      }else if(!me.d.out){
+      }else if(me.walk?.kart||!me.d.out){
         const axes=controls()
         command.turn=axes.turn;command.throttle=axes.throttle
       }
@@ -216,12 +217,34 @@ const Online=(()=>{
       }
       // Keep our switch responsive while older snapshots are in flight.
       // The server owns pit handoff and all other drivers' ignitions.
-      const d=c.d,engineOff=c.engineOff
+      const d=c.d,engineOff=c.engineOff,kart=c.kart
       Object.assign(c,next)
       if(c===me&&!next.pit)c.engineOff=engineOff
       c.d=Object.assign(d,next.d)
       // Small, short-lived objects use at most 50 ms of prediction. Never
       // write render offsets into a previous or compact baseline snapshot.
+      if(next.kart){
+        const n=next.kart,prior=old?.kart
+        const k=c.kart=Object.assign(kart?.serial===n.serial?kart:{},n)
+        // Keep visual-only state off the compact packet baseline and
+        // preserve the object identity used by chase camera, sound and skids.
+        k.d={...n.d,level:c.d.level,events:[]}
+        if(prior?.serial===n.serial&&span<.15&&abs(n.s-prior.s)<10){
+          const a=n.impact||n.d.out||n.sliding?0:ahead
+          k.s+=a*(n.s-prior.s);k.t+=a*(n.t-prior.t)
+          k.yaw+=a*angle(n.yaw-prior.yaw)
+          if(elapsed&&n.impact>.12&&n.impact>prior.impact+.05)scatter(k,'spark',1)
+        }
+        if(elapsed>0)Skid.step(k,elapsed,k.pedal,clock)
+      }
+      if(next.midway?.ball){
+        const ball=next.midway.ball,last=old?.midway?.ball
+        if(last&&ball.hits===last.hits&&ball.age>last.age&&abs(ball.s-last.s)<3&&abs(ball.t-last.t)<3){
+          const b={...ball}
+          for(const key of ['s','t','z','spin'])b[key]+=ahead*(ball[key]-last[key])
+          c.midway={...next.midway,ball:b}
+        }
+      }
       if(next.helmet){
         const h=c.helmet={...next.helmet},prior=old?.helmet
         if(prior&&h.z>0&&h.age>prior.age){
@@ -234,7 +257,9 @@ const Online=(()=>{
         // A driver can walk after retiring. Never extrapolate a vault,
         // contact, or a change of side across the barrier.
         const w=c.walk={...next.walk},last=old?.walk
-        if(last&&!final&&!w.hit&&!last.hit&&!w.jump&&!last.jump&&w.safe===last.safe&&
+        if(w.kart&&c.kart){
+          w.s=c.kart.s;w.t=c.kart.t;w.yaw=c.kart.yaw;w.speed=c.kart.v
+        }else if(last&&!last.kart&&!final&&!w.hit&&!last.hit&&!w.jump&&!last.jump&&w.safe===last.safe&&
             abs(w.s-last.s)<2&&abs(w.t-last.t)<2){
           w.s+=ahead*(w.s-last.s);w.t+=ahead*(w.t-last.t)
           w.stride+=ahead*angle(w.stride-last.stride)
@@ -281,13 +306,14 @@ const Online=(()=>{
       particlesStep(min(.1,elapsed))
       const prior=previous?.cars[me.id]
       impactPulse=me.impact>0&&me.impact>(prior?.impact||0)?me.impact:0
+      if(me.walk?.kart&&me.kart.impact>(prior?.kart?.impact||0))impactPulse=me.kart.impact
       if(me.walk?.hit&&me.walk.rehits!==prior?.walk?.rehits)impactPulse=.12+.28*abs(me.walk.roll)
     }
   }
   function hud(){
     $('netInfo').hidden=false
     const other=cars[cars.length-2+room.slot]
-    const detail=other.walk&&!other.walk.hit?(other.walk.ride===me.id?'riding with you':other.walk.scoot?(other.stock?'on a cooler':'on a stool'):other.walk.camera?'taking photos':other.walk.work?'on repairs':other.walk.flag?'waving yellow':other.walk.kit?'has supplies':'on foot'):other.d.out?'retired':other.finished?'finished':other.pit?'in pits':'P'+other.place
+    const detail=other.walk&&!other.walk.hit?(other.walk.ride===me.id?'riding with you':other.walk.kart?'go-karting':other.walk.scoot?(other.stock?'on a cooler':'on a stool'):other.walk.camera?'taking photos':other.walk.work?'on repairs':other.walk.flag?'waving yellow':other.walk.kit?'has supplies':'on foot'):other.d.out?'retired':other.finished?'finished':other.pit?'in pits':'P'+other.place
     textAt('netInfo',notice||('You #'+me.number+'  ·  #'+other.number+' '+detail))
   }
   function init(){

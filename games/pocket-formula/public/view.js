@@ -21,16 +21,16 @@ function sampleFrame(seconds){
 }
 // All sprites, debris and tire marks share the road's perspective division.
 let followedCar,followHeading,followTime
-function chaseHeading(target){
+function chaseHeading(target,subject=me){
   // Rendered online poses advance between server snapshots. Use the same
   // frame cadence for the camera as for the sliding car on screen.
-  const time=typeof Online!=='undefined'&&Online.active?performance.now()/1000:clock
+  const time=typeof Online!=='undefined'&&Online.active?performance.now()/1000:clock+(subject.isKart&&typeof retireTime!=='undefined'?retireTime:0)
   // Follow the car only. A short response time filters small corrections.
   // Limit sudden swings after contact and take the short arc across ±π.
-  if(followedCar!==me){
-    followedCar=me
+  if(followedCar!==subject){
+    followedCar=subject
     followHeading=target
-  }else if(!me.d.out){
+  }else if(!subject.d.out){
     const dt=max(0,time-followTime)
     const delta=angle(target-followHeading)
     if(smoothing===0)followHeading=target
@@ -97,23 +97,24 @@ function walkingCamera(w){
 }
 function camera(){
   const look=lookAround()
-  if(me.walk&&state!=='grid'){
+  if(me.walk&&!me.walk.kart&&state!=='grid'){
     followedCar=null
     return walkingCamera(me.walk)
   }
   const portrait=H>W,grid=state==='grid'
   const jp=grid&&circuit==='suzuka',it=grid&&circuit==='imola'
-  const s=grid?(jp?-155:it?-89:me.s+20):me.s
-  const speed=clamp(me.v/90,0,1)
+  const car=me.walk?.kart&&me.kart&&!grid?me.kart:me
+  const s=grid?(jp?-155:it?-89:car.s+20):car.s
+  const speed=clamp(car.v/(car.isKart?38:90),0,1)
   // Keep the chase filter running in all modes. The short mount follows
   // the chassis more closely, but never rotates toward the next bend.
-  const p=point(s,grid?0:me.t)
-  const heading=grid?p.a-.31:chaseHeading(p.a+me.yaw)
-  const mode=typeof cameraMode==='string'?cameraMode:angled?'angled':'flat'
-  const wreck=me.d.broken&&!grid?min(1,me.retired*1.65):0
-  const pullback=!grid&&me.d.out?clamp((me.retired||0)*2.6,0,1):0
+  const p=point(s,grid?0:car.t)
+  const heading=grid?p.a-.31:chaseHeading(p.a+car.yaw,car)
+  const mode=car.isKart&&angled?'chase':typeof cameraMode==='string'?cameraMode:angled?'angled':'flat'
+  const wreck=car.d.broken&&!grid?min(1,car.retired*1.65):0
+  const pullback=!grid&&car.d.out?clamp((car.retired||0)*2.6,0,1):0
   const close=grid||!angled?0:(1-pullback)
-  const chase=mode==='chase'?close:0
+  const chase=mode==='chase'?close*(car.isKart?.65:1):0
   const onboard=mode==='onboard'?close:0
   const pitch=grid?(cars.length>6?.63:.24):angled?(60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
   const y=H*(grid?(portrait?.188:.48):(portrait?.643-.12*wreck:.695-.17*wreck)+
@@ -126,18 +127,18 @@ function camera(){
     onboard*min(W/(portrait?8.2+speed:5.5+speed),H/(4.6+.48*speed))
   // Leave enough visible track to brake at top speed, with the vanishing
   // point safely past the top scanline in either screen orientation.
-  const range=me.stock?165:circuit==='indy'?175:200
-  const target=(110+speed*30)*chase+(range-10)*(1-chase)
+  const range=car.isKart?116:car.stock?165:circuit==='indy'?175:200
+  const target=car.isKart?84+speed*19:(110+speed*30)*chase+(range-10)*(1-chase)
   const ratio=hypot(max(x,W-x)*cr,y)/(scale*target)
   const weight=clamp((chase+onboard)*2,0,1)
   const f=grid?H*1.32:H*2.38*(1-weight)+weight*y*sr/max(.025,cr-min(cr*.83,ratio))
   const topDen=cr-y*sr/f
   const corner=hypot(max(x,W-x)*cr,y)/topDen
-  const k=max(corner/range,scale*(1+.43*wreck))
-  const bearing=heading+onboard*angle(p.a+me.yaw-heading)*.84
+  const k=max(corner/range,scale*(1+.43*wreck)*(car.isKart?1.21-.12*speed:1))
+  const bearing=heading+onboard*angle(p.a+car.yaw-heading)*.84
   const rot=-bearing-PI/2-look
   const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k,
-    onboard,chase,look,slip:angle(p.a+me.yaw-bearing)}
+    onboard,chase,look,kart:!!car.isKart,slip:angle(p.a+car.yaw-bearing)}
   if(!grid&&angled){
     cam.hill=roadProfile(cam)
     // Project the raised outer side of the oval into the same plane as
@@ -205,21 +206,6 @@ function project(cam,p,yaw,lift=0){
   g.rotate(yaw+cam.rot)
   return true
 }
-function explosion(ctx,t){
-  if(t>=1)return
-  ctx.save()
-  ctx.translate(0,.9)
-  const r=1+5*sqrt(t)
-  ctx.globalAlpha=(1-t)**2
-  ctx.fillStyle='#ff7625';ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill()
-  ctx.fillStyle='#ffde6f';ctx.beginPath();ctx.arc(0,0,r*.79,0,7);ctx.fill()
-  for(let i=0;i<24;i++){
-    ctx.rotate(2.4)
-    ctx.fillStyle=i%2?'#fff1ba':'#ff661c'
-    ctx.fillRect(r*(1+.5*sin(i)),0,1.4,.13)
-  }
-  ctx.restore()
-}
 function pitCrew(c,t){
   // The four wheel crews work beside the car while the jack crew holds it.
   g.save()
@@ -251,9 +237,9 @@ function drawWorld(t,cam=camera()){
   if(mounted)Onboard.distance(g,cam)
   if(art)CircuitArt.draw(cam,t)
   if(me.walk)DriverArt.trackside(g,cars,me,t,cam)
-  const visible=[],flying=[]
-  for(const c of cars)if(c.breaks&&!(art&&CircuitArt.otherDeck(cam,c.s)))Wreckage.draw(g,cam,c,t,flying)
-  for(const c of cars){
+  const visible=[],flying=[],field=typeof Kart==='undefined'?cars:Kart.field(cars)
+  for(const c of field)if(c.breaks&&!(art&&CircuitArt.otherDeck(cam,c.s)))Wreckage.draw(g,cam,c,t,flying)
+  for(const c of field){
     if(c===me&&mounted)continue
     if(c.finished&&c!==me||art&&CircuitArt.otherDeck(cam,c.s))continue
     const p=point(c.s,c.t),center=ground(cam,p)
@@ -266,15 +252,15 @@ function drawWorld(t,cam=camera()){
     CarArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
     if(c.pit?.phase==='service'&&c.pit.remaining>0)pitCrew(c,t)
     CarArt.effects(g,c,t,{cam,center,rotation:yaw+cam.rot})
-    if(c.d.blast)explosion(g,c.retired)
   }
   for(const part of flying)Wreckage.drawPart(g,cam,part)
   for(const c of cars){
     if(c.helmet&&!(art&&CircuitArt.otherDeck(cam,c.helmet.s)))DriverArt.debris(g,c,t,cam)
-    if(c.walk&&!(art&&CircuitArt.otherDeck(cam,c.walk.s)))DriverArt.draw(g,c,t,cam)
+    if(c.walk&&!c.walk.kart&&!(art&&CircuitArt.otherDeck(cam,c.walk.s)))DriverArt.draw(g,c,t,cam)
   }
+  if(typeof Midway!=='undefined')Midway.draw(g,cars,me,t,cam)
   // Mark only the local driver's loose helmet, at a constant screen size.
-  if(me.walk&&!me.walk.hit&&me.helmet&&Helmet.ready(me.helmet)&&!(art&&CircuitArt.otherDeck(cam,me.helmet.s))){
+  if(me.walk&&!me.walk.kart&&!me.walk.hit&&me.helmet&&Helmet.ready(me.helmet)&&!(art&&CircuitArt.otherDeck(cam,me.helmet.s))){
     const h=ground(cam,point(me.helmet.s,me.helmet.t))
     if(h&&h.x>0&&h.x<W&&h.y>0&&h.y<H){
       g.save()
@@ -439,7 +425,7 @@ function stockSpotter(){
   }
 }
 function showFlag(){
-  const flag=Flags.local(me,cars,clock+retireTime,L),panel=$('caution')
+  const flag=Flags.local(me,typeof Kart==='undefined'?cars:Kart.field(cars),clock+retireTime,L),panel=$('caution')
   if(me.stock&&!me.walk&&(caution||count>0||clock+retireTime<1.3)){
     const green=count<=0&&(!caution||caution.phase==='green')
     panel.hidden=false
@@ -474,6 +460,53 @@ function crewHud(w,key,locked){
   }
   const other=cars.find(b=>b!==me&&b.human&&!b.finished)
   const binding=(dir,k)=>key('car')?'D-pad '+dir:touch?'':k
+  if(typeof Kart!=='undefined'){
+    const k=me.kart,exit=w.kart,wait=Kart.remaining(k)
+    const nearby=k&&!k.d.out&&TrackCrew.distance(w,k)<2.8
+    const still=k&&Kart.stopped(k)
+    const label=exit?k.stopping?'Cancel exit':still?'Hop out':'Brake & exit':nearby?'Get back in':k?'Call kart':'Go-kart'
+    const tip=w.safe?'Jump back':w.kit?'Hands full':wait?Math.ceil(wait)+'s':k&&!still?'Moving':nearby?'Kart':k?'Bring here':'Spawn'
+    textAt('kartText',label)
+    if(!exit)textAt('kartTip',[binding('↓','K'),tip].filter(Boolean).join(' · '))
+    $('getKart').disabled=!exit&&!!(w.safe||w.jump||w.kit||wait||k&&!still)
+    if(exit){
+      const speed=me.stock?Math.round(k.v/.44704)+' mph':Math.round(k.v*3.6)+' km/h'
+      const seconds=n=>n?(n/1000).toFixed(2)+'s':'—'
+      const left=clamp(Kart.distance-(k.s-k.start),0,Kart.distance)
+      const roll=Damage.roll(k)
+      const trouble=k.d.out||k.d.tires.some(t=>t>=.75)&&'Flat tire'||k.d.engine>.2&&'Engine trouble'||
+        k.gravel&&'Gravel'||k.d.body>.32&&'Bent frame'||!k.clean&&'Contact'
+      const name=k.d.out?(roll?.inverted&&k.retired>roll.land?'Upside down':roll?'Rollover':'Wrecked'):
+        k.stopping?'Braking':k.reverse?'Reverse':'Kart'
+      textAt('where',name+' · '+speed)
+      // A phone in portrait can fit only one lane in the chase view.
+      // Rotate the arrow with the kart, not the road.
+      if(other?.kart?.occupied){
+        const x=other.kart.t-k.t,y=roadGap(other.kart,k)
+        const bearing=atan2(y,x)+k.yaw
+        const arrow='→↗↑↖←↙↓↘'[(Math.round(bearing*4/PI)+8)%8]
+        textAt('carDistance',arrow+' Kart '+other.number+' · '+Math.ceil(hypot(x,y))+' m')
+      }
+      textAt('kartTip',[binding('↓','K'),k.d.out&&!still?'Wait for stop':k.stopping?'Braking':still?'On foot':'Auto stop'].filter(Boolean).join(' · '))
+      textAt('crewTask',k.d.out?k.d.out:k.result?'200 m · '+seconds(k.result):'Kart dash · '+Math.ceil(left)+' m left')
+      textAt('crewHint',k.d.out?still?'Hop out to call a spare':'Wait for the kart to stop':
+        k.result?'Best '+seconds(me.crew.kartBest)+(other?' · #'+other.number+' '+seconds(other.crew?.kartBest):k.clean?' · Clean!':''):
+        (k.time?k.time.toFixed(2)+'s · ':'')+(trouble||'Finish clean +5'))
+      $('crewBar').hidden=!!k.d.out
+      $('crewBar').firstElementChild.style.transform='scaleX('+(k.result?1:1-left/Kart.distance)+')'
+      $('crewInfo').classList.toggle('ready',!!k.result&&!k.d.out)
+      textAt('useText','Honk!')
+      textAt('useTip',hint('engine','E',k.d.out?'Out':k.hornWait?'Wait':'Beep beep'))
+      $('useKit').disabled=!!k.hornWait||!!k.d.out
+      return
+    }
+  }
+  if(typeof Midway!=='undefined'){
+    const fun=Midway.prompt(me,cars)
+    textAt('funText',fun.label)
+    textAt('funTip',hint('fun','T',fun.tip))
+    $('goFun').disabled=!fun.ready
+  }
   textAt('scootText',w.scoot?'Dismount':me.stock?'Cooler':'Pit stool')
   textAt('scootTip',[binding('↑','G'),w.scoot?'Stop':w.kit?'Hands full':w.safe?'On track':'60 m'].filter(Boolean).join(' · '))
   textAt('photoText',w.camera?'Snap!':'Camera')
@@ -574,6 +607,7 @@ function crewHud(w,key,locked){
 }
 function trackside(){
   const w=me.walk
+  $('hud').classList.toggle('karting',!!w?.kart)
   $('hud').classList.toggle('passenger',w?.ride!=null)
   $('hud').classList.toggle('shooting',!!w?.camera)
   $('hud').classList.toggle('scooting',!!w?.scoot)
@@ -665,6 +699,7 @@ function carReport(){
   const crew=me.crew
   const stat=(n,word)=>n+' '+word+(n===1?'':'s')
   const note=crew?['Crew '+stat(crew.points,'pt'),stat(crew.runs,'run'),stat(crew.assists,'assist'),stat(crew.hits,'hit'),stat(crew.photos,'photo')].join(' · ')+(crew.sprint?' · 60 m '+(crew.sprint/1000).toFixed(2)+'s':'')+
+    (crew.kartBest?' · Kart 200 m '+(crew.kartBest/1000).toFixed(2)+'s':'')+
     (crew.best?' · Best delivery '+(crew.best/1000).toFixed(2)+'s':''):''
   textAt('repairReport',[note,repairable?'Tires + repairs · '+repair.toFixed(1)+' s':'',assessment].filter(Boolean).join('\n'))
   $('condition').style.color=me.d.out?'#ff8c58':list.length?'#ffce7b':''

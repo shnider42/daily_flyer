@@ -152,3 +152,52 @@ test('RB, C and the on-screen button cycle the same saved view without releasing
   assert.equal(prefs.get('pf.camera'),'angled')
   assert.equal(api.state,'run')
 })
+
+test('D-pad down opens the kart on foot, with analog pedals, horn and no unwanted runner actions',()=>{
+  const {env,pad,api,$,tick,tap,press}=desktop()
+  tick();tap(0)
+  env.me.walk={}
+  env.me.actionSeq=0
+  env.me.kart={v:24,d:{},impact:0}
+  const actions=[]
+  env.simulate=(dt,turn,throttle,net,cmd)=>{
+    if(!cmd.action)return
+    actions.push(cmd.action)
+    env.me.actionSeq=cmd.actionSeq
+    if(cmd.action==='kart')env.me.walk.kart=!env.me.walk.kart
+  }
+  let mixes=0
+  env.Mixer={open:()=>mixes++}
+  tap(4);tap(13)
+  assert.equal(mixes,0)
+  assert.equal(env.me.walk.kart,true)
+  assert.match($('kartHelp').textContent,/RT gas · LT brake/)
+  pad.axes[0]=.65
+  press(7,.74)
+  const axes=api.controls()
+  assert.ok(axes.turn>.4&&axes.turn<.8)
+  assert.ok(axes.throttle>.67&&axes.throttle<.75)
+  assert.ok(!axes.walkX&&!axes.walkY)
+  press(6,.77)
+  assert.ok(api.controls().throttle<-.7)
+  tap(4);tap(5);tap(1)
+  press(6,0);press(7,0)
+  tap(3)
+  assert.equal(env.me.walk.kart,false)
+  assert.deepEqual(actions,['fun','kart','use','kart'])
+  env.me.walk=null
+  tap(13)
+  assert.equal(mixes,1)
+})
+
+test('custom bumpers keep their existing assignments when throwing a ball',()=>{
+  const {env,tick,$,tap}=desktop()
+  tick();$('controllerBtn').click()
+  $('padBindings').children[3].click();tap(4)
+  $('padDone').click();tap(0)
+  env.me.walk={}
+  const actions=[]
+  env.simulate=(dt,turn,throttle,net,cmd)=>{if(cmd.action)actions.push(cmd.action)}
+  tap(4);tap(10)
+  assert.deepEqual(actions,['use','fun'])
+})

@@ -56,7 +56,7 @@ const DriverArt=(()=>{
 
   // The toy finish belongs to this runner's start, not the lap counter.
   function stripe(g,w,cam){
-    const s=w.line+60
+    const s=w.isKart?w.start+Kart.distance:w.line+60
     if(!Number.isFinite(s)||abs(s-w.s)>55)return
     const p=point(s,0)
     g.save()
@@ -138,6 +138,10 @@ const DriverArt=(()=>{
   // shortens with pitch and the face folds back over the end of the pad.
   function trackside(g,cars,me,time,cam){
     if(!me.walk||me.walk.hit||me.walk.camera||me.walk.ride!=null)return
+    if(me.walk.kart){
+      if(me.kart&&!me.kart.d.out)stripe(g,me.kart,cam)
+      return
+    }
     if(me.walk.scoot){
       stripe(g,me.walk,cam)
       if(!cars.some(b=>b!==me&&b.human))pacer(g,me.walk,cam,me)

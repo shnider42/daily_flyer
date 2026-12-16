@@ -8,7 +8,7 @@ const Flags=(()=>{
   const range=level=>level===2?330:level===1?240:0
   // A retired driver's body still occupies its own stretch of road.
   // Its location may change again while the car stays at the first stop.
-  const exposed=w=>w&&!w.safe
+  const exposed=w=>w&&!w.safe&&!w.kart
   function classify(c,now){
     if(c.finished||c.pit||abs(c.t)>12.6){
       c.slowSince=c.holdUntil=undefined

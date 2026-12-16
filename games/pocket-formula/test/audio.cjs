@@ -640,3 +640,131 @@ test('a remote horn follows the sender and the listener through a lap seam, and 
   tick()
   assert.equal(soles.events.length,0)
 })
+
+for(const stock of [false,true])test((stock?'Stock':'Formula')+' kart revs, brakes, honks once and cuts out without runner footsteps',()=>{
+  const graph=audioGraph(),{a,filters,oscillators}=graph
+  const k={id:6,isKart:true,occupied:true,s:0,t:0,v:0,pedal:0,yaw:0,d:damage}
+  const c={id:5,stock,v:0,d:damage,s:-50,t:2,engineOff:true,kart:k,walk:{kart:true,s:0,t:0,speed:12,stride:1}}
+  const tick=()=>a.update(c,1/60,0,0,true,[c])
+  tick()
+  const count=graph.voices,motor=oscillators.find(o=>o.buffer?.length===53*256)
+  const power=filters.findLast(f=>f.Q.value===-.7).level
+  const soles=filters.findLast(f=>f.frequency.value===435).level
+  const tire=filters.findLast(f=>f.Q.value===18).level
+  const horn=filters.filter(f=>f.frequency.value===(stock?870:1790))[0].level
+  const wind=filters.findLast(f=>f.frequency.value===780).level
+  const idle=motor.playbackRate.value
+  const pcm=motor.buffer.getChannelData(0)
+  assert.ok(Math.abs(pcm.reduce((sum,x)=>sum+x,0)/pcm.length)<1e-7)
+  assert.ok(power.value>0&&idle>0)
+  assert.equal(filters.findLast(f=>f.Q.value===-2).level.value,0)
+  horn.events=[];soles.events=[]
+  k.pedal=1;k.horn=.55;tick()
+  assert.ok(motor.playbackRate.value>idle*2)
+  assert.equal(horn.events.filter(e=>e.v>0).length,3)
+  Object.assign(k,{v:32,pedal:-1,tireSlip:.85})
+  c.walk.stride=4
+  for(let i=0;i<20;i++)tick()
+  assert.ok(motor.playbackRate.value>idle*4)
+  assert.ok(tire.value>0&&wind.value>0)
+  assert.equal(horn.events.length,6)
+  assert.equal(soles.events.length,0)
+  Object.assign(k,{reverse:true,v:4,pedal:-1});tick()
+  assert.ok(motor.playbackRate.value>idle*2)
+  k.d={...damage,out:'Powertrain failure'}
+  tick()
+  assert.equal(power.value,0)
+  c.kart=null;c.walk=null;tick()
+  c.kart={...k,d:damage,occupied:false}
+  tick()
+  assert.equal(power.value,0)
+  assert.equal(graph.voices,count)
+  a.silence()
+  assert.ok(horn.events.every(e=>!e.v))
+})
+
+test('the other kart crosses the lap seam in stereo and remains separate from its stationary car',()=>{
+  const graph=audioGraph(),{a,pans,filters,context,oscillators}=graph
+  context.L=4023
+  const c={id:1,v:0,d:damage,s:11,t:0,engineOff:true,walk:{s:4020,t:0,yaw:0,speed:0}}
+  const k={id:2,isKart:true,v:30,pedal:1,s:1,t:-3,yaw:Math.PI,occupied:true,d:damage,horn:.55}
+  const rival={id:0,v:0,d:damage,s:121,t:1,engineOff:true,kart:k}
+  const reply=filters.filter(f=>f.frequency.value===1790)[1].level
+  reply.events=[]
+  const tick=()=>a.update(c,.016,0,0,true,[rival,c])
+  tick()
+  const pan=pans.at(-1),motor=oscillators.at(-1)
+  const near=pan.level.value,approach=motor.playbackRate.value,count=graph.voices
+  assert.ok(near>0&&pan.value<0)
+  assert.equal(reply.events.filter(e=>e.v>0).length,3)
+  k.t=3;k.yaw=0;tick()
+  assert.ok(motor.playbackRate.value<approach*.96&&pan.value>0)
+  k.s=60;tick()
+  assert.ok(pan.level.value>0&&pan.level.value<near)
+  a.setMix({near:0,far:0});tick()
+  assert.equal(pan.level.value,0)
+  a.setMix({near:100,far:100});tick()
+  rival.kart=null;tick()
+  assert.equal(pan.level.value,0)
+  assert.equal(graph.voices,count)
+})
+
+test('blast and rollover impacts fire once, hot wrecks hiss until put out, and distant fires stay silent',()=>{
+  const {a,context,filters,oscillators}=audioGraph()
+  context.Damage=require('../public/damage.js')
+  const c={id:0,v:0,s:1,t:0,d:damage,engineOff:true}
+  const k={id:2,isKart:true,occupied:true,v:27,pedal:1,s:5,t:3,yaw:0,d:damage,retired:0}
+  const rival={...c,id:1,kart:k}
+  const blast=filters.find(f=>f.frequency.value===170).level
+  const flame=filters.find(f=>f.frequency.value===405).level
+  const scrape=filters.find(f=>f.frequency.value===1180).level
+  const thump=oscillators.filter(o=>!o.wave&&!o.type&&!o.buffer)[1]
+  const tick=()=>a.update(c,.016,0,0,true,[c,rival])
+  tick()
+  blast.events=[];thump.frequency.events=[]
+  k.d={...damage,out:'Engine explosion',fire:true,blast:true,broken:8}
+  k.breaks=[{roll:.5,speed:29}]
+  k.retired=.45
+  for(let i=0;i<6;i++)tick()
+  assert.equal(blast.events.length,2)
+  assert.ok(Math.abs(blast.events[0].t-5/343)<1e-8)
+  assert.ok(flame.value>0&&scrape.value===0)
+  const knock=thump.frequency.events.find(e=>e.v===31)
+  assert.ok(knock)
+  thump.frequency.events=[]
+  k.retired=1.5
+  for(let i=0;i<6;i++)tick()
+  assert.equal(thump.frequency.events.filter(e=>e.v===53).length,1)
+  assert.equal(blast.events.length,2)
+  assert.ok(scrape.value>0)
+  k.s=250;tick()
+  assert.equal(flame.value+scrape.value,0)
+  k.s=5;k.v=0;k.d.fire=false;tick()
+  assert.equal(flame.value+scrape.value,0)
+  a.silence();a.unlock();tick()
+  assert.ok(blast.events.every(e=>!e.v))
+})
+
+test('beach ball volleys rise in pitch, ducklings answer, and repeating snapshots keep quiet',()=>{
+  const graph=audioGraph(),{a,filters,oscillators}=graph
+  const c={id:0,v:0,s:0,t:0,d:damage,engineOff:true,walk:{s:0,t:0,speed:0,yaw:0}}
+  const b={id:1,v:0,s:3,t:0,d:damage,midway:{ball:{s:4,t:0,pop:1,hits:0}}}
+  const tick=()=>a.update(c,.016,0,0,true,[b,c])
+  tick()
+  const [ball,duck]=oscillators.slice(-2),volume=filters.find(f=>f.frequency.value===1290).level
+  const count=graph.voices,low=ball.frequency.value
+  duck.frequency.events=[];ball.frequency.events=[];volume.events=[]
+  c.midway={ttl:12,ducks:[{s:1,t:1}]}
+  b.midway.ball={...b.midway.ball,hits:5,pop:2}
+  for(let i=0;i<20;i++)tick()
+  assert.ok(ball.frequency.value>low)
+  assert.equal(ball.frequency.events.length,2)
+  assert.equal(volume.events.filter(e=>e.v>0).length,4)
+  c.midway.ttl=0;tick()
+  c.midway={ttl:12,ducks:[{s:150,t:2}]}
+  tick()
+  assert.equal(volume.events.filter(e=>e.v>0).length,4)
+  assert.equal(graph.voices,count)
+  a.silence()
+  assert.ok(duck.frequency.events.every(e=>!e.v))
+})

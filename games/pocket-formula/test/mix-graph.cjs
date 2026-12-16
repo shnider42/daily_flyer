@@ -169,3 +169,25 @@ test('stopping a preview drops delayed parts and exhaust, then resumes with save
   near(gain(filters(-2)[1].output.output),.68*.35)
   near(gain(filters(10)[1].output.output),.68*.8)
 })
+
+test('kart, beach ball, ducklings and wreck effects obey their individual mix channels',()=>{
+  const {audio,me,tick,nodes,hz,gain}=graph(false,{engine:60,impact:30,trackside:20})
+  me.v=0;me.engineOff=true
+  me.walk={s:0,t:0,speed:0,yaw:0,kart:true}
+  me.kart={isKart:true,id:33,s:0,t:0,v:15,pedal:1,occupied:true,d:me.d,horn:.5}
+  me.midway={ball:{s:1,t:0,pop:1,hits:0},ducks:[{s:1,t:0}],ttl:12}
+  tick()
+  const motor=nodes.find(n=>n.buffer?.length===53*256)
+  const reaches=(src,level)=>near(gain(src.output.output),.68*level)
+  reaches(motor.output,.6)
+  for(const f of [170,405,1180])reaches(hz(f),.3)
+  for(const f of [1790,900,1290])reaches(hz(f),.2)
+  const count=nodes.length
+  audio.silence()
+  audio.unlock()
+  audio.setMix({engine:0,impact:0,trackside:0})
+  tick()
+  reaches(motor.output,0)
+  for(const f of [170,405,1180,1790,900,1290])reaches(hz(f),0)
+  assert.equal(nodes.length,count)
+})

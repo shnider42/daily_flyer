@@ -138,6 +138,26 @@ const RaceAudio=(()=>{
     for(let i=0;i<n;i++)data[i]=(data[i]-mean)/peak
     return buffer
   }
+  // One two-stroke firing per revolution. The returning exhaust pulse
+  // gives the kart its sharp buzz. Vary timing and pressure slightly from
+  // one turn to the next, sharing the same short loop across both karts.
+  const kartPeriod=256
+  function kartSample(ctx){
+    const data=ctx.createBuffer(1,53*kartPeriod,ctx.sampleRate)
+    const pcm=data.getChannelData(0)
+    for(let i=0;i<pcm.length;i++){
+      const j=Math.floor(i/kartPeriod),x=i%kartPeriod
+      const phase=x*(1+.045*sin(j*1.76)+.032*sin(j*3.11))
+      const body=sin(phase*.055)+.42*sin(phase*.145)
+      const bark=.54*sin(phase*.34)+.44*sin(phase*.58)
+      const gain=(.56+.08*cos(j*3.78))*(1-exp(-x*.35))*Math.min(1,(kartPeriod-x)/18)
+      pcm[i]=gain*(body*exp(-x*.021)+bark*exp(-x*.06)-.45*sin(phase*.194)*exp(-((x-86)**2)/660))
+    }
+    const mean=pcm.reduce((sum,x)=>sum+x,0)/pcm.length
+    for(let i=0;i<pcm.length;i++)pcm[i]=(pcm[i]-mean)*1.46
+    return data
+  }
+
   // Early reflections from barriers and grandstands. No feedback loop:
   // the last return dies away even if the game is muted between frames.
   function reflections(ctx,bus,room){
@@ -303,6 +323,9 @@ const RaceAudio=(()=>{
     // A single set of voices for a pileup, using the same noise loop.
     const crush=voice(noise,'bandpass',325,.85,debris)
     const snap=voice(noise,'bandpass',3640,.72,debris)
+    const blast=voice(noise,'lowpass',170,-.75,debris)
+    const flame=voice(noise,'bandpass',405,.54,debris)
+    const grind=voice(noise,'bandpass',1180,.96,debris)
     const ring=ctx.createBiquadFilter()
     ring.type='bandpass';ring.Q.value=10
     noise.connect(ring)
@@ -363,6 +386,25 @@ const RaceAudio=(()=>{
       osc.start()
       return {pitch:osc.frequency,level,last:0}
     }
+    // Create these voices only when the relevant side game starts.
+    // Respawning, honking and bouncing never allocate another source.
+    let sample
+    function kartVoice(local){
+      const src=sourceNode(ctx.createBufferSource())
+      src.buffer=sample??=kartSample(ctx)
+      src.loop=true
+      const pan=local?null:ctx.createStereoPanner?.()
+      pan?.connect(field)
+      const valve=ctx.createBiquadFilter()
+      valve.type='lowpass';valve.Q.value=-.7
+      src.connect(valve)
+      const level=voice(valve,null,0,0,local?exhaustBus:pan||field)
+      src.start(0,local?0:.08)
+      return {level,filter:valve.frequency,rate:src.playbackRate,pan:pan?.pan}
+    }
+    function midwayVoices(){
+      return {ball:toyTone('sine',900),duck:toyTone('sawtooth',1290)}
+    }
     const wheels=toyTone(stock?'sawtooth':'triangle',stock?520:1330)
     const horn=toyTone('square',stock?870:1790)
     const reply=toyTone('square',stock?870:1790)
@@ -389,6 +431,7 @@ const RaceAudio=(()=>{
     }
     for(const v of [motor,box,rumble,noise,thud])v.start()
     return {ctx,stock,receiver,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
+      kartVoice,midwayVoices,sides:[{},{}],blast,flame,grind,
       broken:new Map(),crush,snap,clatter,ring:ring.frequency,wheels,horn,reply,shutter,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
@@ -409,7 +452,7 @@ const RaceAudio=(()=>{
     return p.tunnel||p.underpass?1:0
   }
   function ambience(room,c,t,set){
-    const car=c.walk||c,monaco=room.place==='monaco',italy=room.place==='imola'
+    const car=(c.walk?.kart&&c.kart)||c.walk||c,monaco=room.place==='monaco',italy=room.place==='imola'
     // The sound preview is deliberately neutral for A/B comparisons.
     if(c.id===-1||!Number.isFinite(car.s)){
       for(const param of [room.crowd,room.cheer,room.wash,room.rustle,room.accent,room.tail])if(param)set(param,0)
@@ -428,7 +471,7 @@ const RaceAudio=(()=>{
       if(amount>crowd){crowd=amount;side=direction}
     }
     const water=monaco?zone(1910,2985,150):italy?zone(255,1435,125):0
-    const face=c.walk?1:cos(c.yaw||0)
+    const face=car===c.walk?1:cos(car.yaw||0)
     const cheer=(.38+.62*room.activity)*(.86+.12*sin(t*4.2)+.13*sin(t*2.35))
     const proximity=clip(.5+(car.t||0)*side/30)
     const fans=crowd*cheer*(1-roof)*(.65+.70*proximity)
@@ -472,7 +515,7 @@ const RaceAudio=(()=>{
   function pose(car,s=car.s){
     const p=typeof point==='function'?point(s,car.t):{x:s,y:car.t,a:0,height:0}
     p.roof=sound?.room?cover(s):0
-    const forward=car.v*cos(car.yaw||0),lateral=car.u||0
+    const forward=car.slide?.along??car.skating?.along??(car.reverse?-1:1)*car.v*cos(car.yaw||0),lateral=car.u||0
     const ca=cos(p.a),sa=sin(p.a)
     p.vx=forward*ca-lateral*sa;p.vy=forward*sa+lateral*ca
     p.speed=car.v;p.pedal=pitInput(car,car.pedal??(car.v>1?.8:0))
@@ -516,8 +559,11 @@ const RaceAudio=(()=>{
   const dimensions=['x','y','height','vx','vy','speed','pedal','roof']
   // Damage survives network snapshots, silence and retirement. Establish
   // a baseline on first sight, then play only newly torn sections.
-  function separated(s,c){
-    const key=c.id??c,mask=c.d.broken|0
+  // Bits 0–4 hold structural losses. These two extra bits latch the
+  // pressure wave and the first landing without changing the race state.
+  const blastBit=32,landBit=64
+  function separated(s,c,roll){
+    const key=c.id??c,mask=(c.d.broken|0)|(c.d.blast?blastBit:0)|(roll&&c.retired>=roll.land?landBit:0)
     const before=s.broken.get(key)
     if(before===mask)return 0
     s.broken.set(key,mask)
@@ -551,13 +597,23 @@ const RaceAudio=(()=>{
   // A quick squeeze, a breath, then a second note as the bulb springs
   // back. The cooler gets a low descending honk, the stool a high squeak.
   // A snapshot can repeat a press for many frames. Schedule only its edge.
-  function honk(voice,remaining,t,stock,gain){
+  function honk(voice,remaining,t,stock,gain,kart=false){
     const start=remaining>voice.last
     voice.last=remaining
     if(!start||!gain)return
     const {pitch,level}=voice
     pitch.cancelScheduledValues(t)
     level.cancelScheduledValues(t)
+    if(kart){
+      // A tiny clown car. Two short chirps followed by a long droop.
+      for(const [after,hz,tail,length] of [[0,500,669,.073],[.121,618,785,.081],[.235,571,164,.248]]){
+        pitch.setTargetAtTime(hz,t+after,.003)
+        pitch.setTargetAtTime(tail,t+after+.027,length*.42)
+        level.setTargetAtTime(.112*gain,t+after,.006)
+        level.setTargetAtTime(0,t+after+length,.018)
+      }
+      return
+    }
     pitch.setTargetAtTime(stock?328:455,t,.003)
     pitch.setTargetAtTime(stock?257:634,t+.024,.029)
     level.setTargetAtTime(.113*gain,t,.008)
@@ -581,7 +637,6 @@ const RaceAudio=(()=>{
       set(motor.level,0,.03)
       motor.active=false
     }
-    honk(s.horn,w?.horn||0,t,s.stock,1)
     const flash=w?.camera?w.flash||0:0
     if(flash>(s.flash||0)){
       s.shutter.cancelScheduledValues(t)
@@ -592,40 +647,118 @@ const RaceAudio=(()=>{
     }
     s.flash=flash
   }
+  const distanceTo=(ear,p)=>Math.hypot(trackGap(ear,p),ear.t-p.t)
+  function midway(s,side,b,ear){
+    const fun=b?.midway,ball=fun?.ball
+    const pop=ball?.pop||0,ttl=fun?.ttl||0,t=s.ctx.currentTime
+    // The ball remains with its original owner even on a friend's volley.
+    // A snapshot can repeat the same bounce several times.
+    if(pop&&pop!==side.pop){
+      const gain=clip(1-distanceTo(ear,ball)/32)
+      if(gain){
+        const {pitch,level}=(s.midway??=s.midwayVoices()).ball
+        const hz=280+31*min(10,ball.hits||0)
+        pitch.cancelScheduledValues(t);level.cancelScheduledValues(t)
+        pitch.setTargetAtTime(hz,t,.002)
+        pitch.setTargetAtTime(hz*.42,t+.008,.028)
+        level.setTargetAtTime(.14*gain,t,.002)
+        level.setTargetAtTime(0,t+.015,.047)
+      }
+    }
+    if(ttl>(side.ttl||0)){
+      const gain=clip(1-distanceTo(ear,fun.ducks?.[0]||b.walk||b)/43)
+      if(gain){
+        const {pitch,level}=(s.midway??=s.midwayVoices()).duck
+        pitch.cancelScheduledValues(t);level.cancelScheduledValues(t)
+        for(const [dt,hz] of [[0,310],[.23,292],[.66,490],[.81,552]]){
+          pitch.setTargetAtTime(hz*1.4,t+dt,.004)
+          pitch.setTargetAtTime(hz*.83,t+dt+.023,.036)
+          level.setTargetAtTime(gain*(dt>.5?.047:.082),t+dt,.006)
+          level.setTargetAtTime(0,t+dt+(dt>.5?.047:.095),.025)
+        }
+      }
+    }
+    side.pop=pop;side.ttl=ttl
+  }
+  function kartMotor(s,side,k,local,p,d,listener,ca,sa,set){
+    if(!k?.occupied||k.d.out||k.d.cut||k.engineOff||d>=240){
+      if(side.motor?.live){
+        set(side.motor.level,0,.026)
+        side.motor.live=false
+      }
+      return
+    }
+    const v=side.motor??=s.kartVoice(local)
+    const speed=Math.abs(k.v),u=clip(speed/35),load=clip((k.reverse?-1:1)*(k.pedal||0))
+    const damage=clip(k.d.engine||0)
+    const time=s.elapsed+(local?0:.19)
+    // The clutch flares before it grabs, then a single fixed ratio to
+    // the rear axle. A hot engine breaks up as it reaches the rev limit.
+    const rpm=max(2480+load*3620,11780*u)*(1+.021*sin(37*time)+damage*.046*sin(77*time))
+    let hz=rpm/60,gain=1
+    if(!local){
+      const dx=p.x-listener.x,dy=p.y-listener.y
+      const ray=(x,y)=>max(-92,min(92,(dx*x+dy*y)/max(1,d)))
+      hz*=(343+ray(listener.vx,listener.vy))/(343+ray(p.vx,p.vy))
+      if(v.pan)set(v.pan,max(-.9,min(.9,(dy*ca-dx*sa)/max(3,d))),.032)
+      const blend=clip((d-45)/135)
+      gain=.62*(mix.near+(mix.far-mix.near)*blend)*(1-d/240)/(1+d/16)
+    }
+    const limiter=1-load*clip((u-.96)*25)*(.21+.2*sin(91*time))
+    set(v.rate,hz*kartPeriod/s.ctx.sampleRate,v.live?.044:.008)
+    set(v.filter,(900+1460*u+3100*load)/(1+d/77),.025)
+    set(v.level,(.147+.116*u+.146*load)*gain*limiter*(1-.52*damage),.019)
+    v.live=true
+  }
+  function thump(s,v,delay,blast){
+    const t=s.ctx.currentTime+delay
+    for(const param of [s.scrape,s.knock,s.bump])param.cancelScheduledValues(t)
+    s.scrape.setTargetAtTime(.36*v,t,.002)
+    s.knock.setTargetAtTime(.31*v,t,.002)
+    s.bump.setTargetAtTime(137,t,.002)
+    s.scrape.setTargetAtTime(0,t+.014,.045)
+    s.knock.setTargetAtTime(0,t+.014,blast?.22:.062)
+    s.bump.setTargetAtTime(blast?31:53,t+.01,.037)
+  }
   // Keep the strongest five sources in a fixed pool. Stopped cars can't
   // drown out a distant group, and a silent engine can still skid.
-  function mixTraffic(s,c,grid,dt,set){
+  function mixTraffic(s,c,grid,dt,set,impact){
     const {traffic,nearest}=s
     s.elapsed+=min(.25,dt)
-    const w=c.walk
-    const listener=w?pose({s:w.s,t:w.t,v:w.speed,yaw:w.yaw,u:w.speed*sin(w.yaw)}):pose(c)
-    const facing=w&&w.ride==null?0:(w||c).yaw||0
+    const w=c.walk,seat=w?.kart&&c.kart,ear=seat||w||c
+    const listener=w&&!seat?pose({s:w.s,t:w.t,v:w.speed,yaw:w.yaw,u:w.speed*sin(w.yaw)}):pose(ear)
+    const facing=w&&!seat&&w.ride==null?0:ear.yaw||0
     const heading=listener.a+facing,ca=cos(heading),sa=sin(heading)
-    const watching=c.engineOff||c.d.out||c.d.cut
-    let broken=separated(s,c)
-    let breakDistance=broken&&w?Math.sqrt(range2(listener,pose(c))):0
-    let volume=broken?clip(1-breakDistance/125)/(1+breakDistance/15):0
+    const watching=!seat&&(c.engineOff||c.d.out||c.d.cut)
+    const geo=typeof point==='function'
+    const source=b=>pose(b,geo?b.s:ear.s+trackGap(ear,b))
+    let broken=0,breakDistance=0,volume=0,flame=0,grind=0
+    let blast=0,blastDelay=0,knock=w?.hit?clip(impact):0,delay=0
     let n=0,weakest=0,slip=0,packGain=0,packLevel=0,packPitch=0
-    let reply=0,replyGain=0
+    let other
     let activityNear=clip((listener.speed||0)/55)
+    // Share a handful of voices even when a pack piles up. Sharp sounds
+    // follow the strongest new event, continuous sounds follow the ear.
+    function crash(b,now,pulse=0){
+      const roll=b.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(b)
+      const events=separated(s,b,roll)
+      if(!events&&!b.d.fire&&!roll&&!pulse)return
+      const d=b===seat||now===listener?0:Math.sqrt(range2(listener,now))
+      const gain=(b===c||b===seat?1:.78)*clip(1-d/125)/(1+d/15)
+      if((events&31)&&gain>volume){broken=events&31;volume=gain;breakDistance=d}
+      if((events&blastBit)&&gain>blast){blast=gain;blastDelay=d/343}
+      if(b.d.fire)flame=max(flame,gain*clip((16-(b.retired||0))/11))
+      if(roll&&roll.lift<.16)grind=max(grind,gain*clip((b.v||0)/19))
+      const hit=clip(max(pulse,(events&landBit)?.76:0))*gain*(b.d.broken?.63:1)
+      if(hit>knock){knock=hit;delay=d/343}
+    }
+    crash(c,w?source(c):listener,w?0:impact)
     for(const b of grid){
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
-      // The caller may have left the car on the other side of the track.
-      // Compare the two current positions, including across the lap seam.
-      if(b.walk?.horn>0){
-        const ear=w||c,d=Math.hypot(trackGap(ear,b.walk),ear.t-b.walk.t)
-        reply=b.walk.horn
-        replyGain=clip(1-d/48)/(1+d*.045)
-      }
+      if(b.kart||b.midway||b.walk?.horn)other=b
       const key=b.id??b
-      const geo=typeof point==='function'
-      const now=pose(b,geo?b.s:(w||c).s+trackGap(w||c,b))
-      const lost=separated(s,b)
-      if(lost){
-        const d=Math.sqrt(range2(listener,now))
-        const gain=.78*clip(1-d/125)/(1+d/15)
-        if(gain>volume){broken=lost;volume=gain;breakDistance=d}
-      }
+      const now=source(b)
+      crash(b,now)
       if(!b.finished&&!b.gravel&&!b.pit&&b.tireSlip){
         const d=Math.sqrt(range2(listener,now))
         if(d<36)slip=max(slip,.42*clip(b.tireSlip)*(1-d/36))
@@ -674,7 +807,32 @@ const RaceAudio=(()=>{
         for(let i=1;i<n;i++)if(nearest[i].score<nearest[weakest].score)weakest=i
       }
     }
-    honk(s.reply,reply,s.ctx.currentTime,s.stock,replyGain)
+    for(let i=0;i<2;i++){
+      const side=s.sides[i],b=i?other:c,k=b?.kart
+      const pos=k&&source(k),d=k?Math.sqrt(range2(listener,pos)):0
+      kartMotor(s,side,k,!i,pos,d,listener,ca,sa,set)
+      if(k){
+        const pulse=k.impact>(side.impact||0)?k.impact:0
+        crash(k,pos,pulse)
+        if(k.v>.4&&!k.d.out&&!k.gravel&&d<36)slip=max(slip,(i?.42:1)*clip(k.tireSlip||0)*(1-d/36))
+      }
+      side.impact=k?.impact||0
+      const horn=k?.horn||b?.walk?.horn||0
+      const range=!i||!horn?0:k?.horn?d:distanceTo(ear,b.walk)
+      const gain=clip(1-range/48)/(1+range*.045)
+      honk(i?s.reply:s.horn,horn,s.ctx.currentTime,s.stock,gain,k?.horn)
+      if(b?.midway||side.pop||side.ttl)midway(s,side,b,ear)
+    }
+    if(blast){
+      const t=s.ctx.currentTime+blastDelay
+      s.blast.cancelScheduledValues(t)
+      s.blast.setTargetAtTime(1.7*blast,t,.003)
+      s.blast.setTargetAtTime(0,t+.055,.19)
+    }
+    if(blast&&blast>=knock)thump(s,blast,blastDelay,true)
+    else if(knock>.06)thump(s,knock,delay,false)
+    set(s.flame,flame*(.28+.066*sin(s.elapsed*31)+.053*cos(s.elapsed*17)),.035)
+    set(s.grind,grind*(.20+.064*sin(s.elapsed*65)),.014)
     if(volume)breakup(s,broken,volume,breakDistance/343)
     // Reserve returning drivers first. Overtakes, snapshot replacement and
     // grid reordering should never swap a driver's pitch or gear history.
@@ -905,6 +1063,7 @@ const RaceAudio=(()=>{
     sound.bump.cancelScheduledValues(ctx.currentTime)
     sound.horn.pitch.cancelScheduledValues(ctx.currentTime)
     sound.reply.pitch.cancelScheduledValues(ctx.currentTime)
+    if(sound.midway)for(const v of Object.values(sound.midway))v.pitch.cancelScheduledValues(ctx.currentTime)
     sound.airborne=false;sound.lastZ=sound.foot=0
     master.setTargetAtTime(0,ctx.currentTime,.006)
     clearTimeout(nap)
@@ -932,7 +1091,9 @@ const RaceAudio=(()=>{
     announce(c,min(.25,max(0,dt)))
     const s=sound,t=s.ctx.currentTime
     const set=(param,value,tau=.024)=>param.setTargetAtTime(value,t,tau)
-    const drive=clip(c.v/90),brake=clip(-throttle)*clip(c.v/18)
+    const seat=c.walk?.kart&&c.kart,vehicle=seat||c,speed=Math.abs(vehicle.v)
+    const pedal=seat?(seat.reverse?-1:1)*(seat.pedal||0):throttle
+    const drive=clip(speed/(seat?55:90)),brake=clip(-pedal)*clip(speed/18)
     const load=max(m.load,clip(-m.shift/.145)*.65)
     const rev=m.rpm/(stock?stockRedline:redline)
     const overrun=(1-load)*clip((c.v-9)/22)
@@ -968,18 +1129,18 @@ const RaceAudio=(()=>{
         }
       }
     }
-    set(s.dirt,c.gravel?clip(c.v/22)*(.26+.08*sin(m.t*53)):0,.012)
+    set(s.dirt,vehicle.gravel?clip(speed/22)*(.26+.08*sin(m.t*53)):0,.012)
     // Spin, lockup and puncture share the tire-mark signal. Nearby cars
     // feed the same fixed pair of voices at lower, distance-limited gain.
     const own=c.gravel||c.pit?0:clip(c.tireSlip||0)
-    const slip=max(own,mixTraffic(s,c,grid,dt,set))
+    const slip=max(own,mixTraffic(s,c,grid,dt,set,impact))
     const enclosed=s.room?ambience(s.room,c,s.elapsed,set):0
     set(s.wind,.19*drive*drive*(1-.38*enclosed),.09)
     // The listener goes with the driver. Short, noise-based footfalls
     // alternate with the gait, plus a harder landing and helmet clatter.
     const w=c.walk,h=c.helmet
     toys(s,w,t,set)
-    const foot=w&&w.ride==null&&!w.scoot&&w.speed>1&&!w.hit&&!w.jump?sin(w.stride)>0?1:2:0
+    const foot=w&&w.ride==null&&!w.kart&&!w.scoot&&w.speed>1&&!w.hit&&!w.jump?sin(w.stride)>0?1:2:0
     function tap(volume,level,decay){
       volume.cancelScheduledValues(t)
       set(volume,level,.002)
@@ -1002,17 +1163,6 @@ const RaceAudio=(()=>{
     const burst=w?.work?clip(sin(6*Math.PI*w.work)*2):clip(elapsed/.055)*clip((.46-elapsed)/.12)
     set(s.wrench,.24*burst*(.72+.28*sin(m.t*67)),.009)
     set(s.spin,950+1200*burst+90*sin(m.t*44),.015)
-    if(impact>.06){
-      // Leave headroom for the structural sounds over the impact thump.
-      const v=clip(impact)*(d.broken?.63:1)
-      for(const param of [s.scrape,s.knock,s.bump])param.cancelScheduledValues(t)
-      set(s.scrape,.36*v,.002)
-      set(s.knock,.31*v,.002)
-      set(s.bump,137,.002)
-      s.scrape.setTargetAtTime(0,t+.014,.045)
-      s.knock.setTargetAtTime(0,t+.014,d.blast?.22:.062)
-      s.bump.setTargetAtTime(d.blast?31:53,t+.01,.037)
-    }
   }
   return {unlock,update,silence,setMix,setSpotter,transmission,revs,redline,stockRedline,
     get needsGesture(){return enabled&&sound?.ctx.state==='suspended'}}
