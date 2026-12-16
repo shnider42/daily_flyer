@@ -378,10 +378,10 @@ const RaceAudio=(()=>{
     const knock=voice(thud,null,0,0,impact)
     // Keep the little motor, individual horns and the shutter on the same
     // trackside bus as the footsteps, even when the car has retired.
-    function toyTone(type,cutoff){
+    function toyTone(type,cutoff,output=trackside){
       const osc=sourceNode(ctx.createOscillator())
       osc.type=type
-      const level=voice(osc,'lowpass',cutoff,-2.6,trackside)
+      const level=voice(osc,'lowpass',cutoff,-2.6,output)
       osc.start()
       return {pitch:osc.frequency,level,last:0}
     }
@@ -404,6 +404,52 @@ const RaceAudio=(()=>{
     }
     function midwayVoices(){
       return {ball:toyTone('sine',900),duck:toyTone('sawtooth',1290)}
+    }
+    // Each musician gets a reusable set of strings or drum heads, with
+    // independent dynamics and stereo placement. No new nodes per note.
+    let pickup
+    function musician(){
+      const output=ctx.createGain(),pan=ctx.createStereoPanner?.()
+      output.gain.value=0;levels.push(output.gain)
+      output.connect(pan||trackside);pan?.connect(trackside)
+      if(!pickup){
+        // Pluck and pickup positions notch different partials. Roll off
+        // high harmonics as a small, slightly overdriven cabinet would.
+        const wave=new Float32Array(23)
+        for(let i=1;i<wave.length;i++)wave[i]=sin(i*.59)*sin(i*.83)*exp(-i*.147)/i**.6
+        pickup=ctx.createPeriodicWave(new Float32Array(wave.length),wave)
+      }
+      const notes=Array.from({length:4},()=>{
+        const osc=sourceNode(ctx.createOscillator())
+        const level=voice(osc,'lowpass',3850,-1,output)
+        osc.start()
+        return {osc,pitch:osc.frequency,level}
+      })
+      const pick=voice(noise,'highpass',6320,-1,output)
+      const snare=voice(noise,'bandpass',2430,.84,output)
+      const gates=[pick,snare,...notes.map(n=>n.level)]
+      function reset(time,instrument){
+        for(const level of gates){
+          level.cancelScheduledValues(time)
+          level.setTargetAtTime(0,time,.004)
+        }
+        for(const n of notes){
+          n.pitch.cancelScheduledValues(time)
+          if(instrument==='guitar')n.osc.setPeriodicWave(pickup)
+          else if(instrument==='drums')n.osc.type='sine'
+        }
+        this.instrument=instrument
+        this.beat=-1
+        this.strike=0
+      }
+      return {level:output.gain,pan:pan?.pan,notes,pick,snare,reset}
+    }
+    // Share the strongest local burst, much like the other impact audio.
+    function effects(){
+      return {spray:voice(noise,'highpass',3110,-1,trackside),
+        drag:voice(noise,'bandpass',670,.8,trackside),
+        jet:voice(noise,'lowpass',1130,-2,exhaustBus),
+        spool:toyTone('triangle',1820,exhaustBus)}
     }
     const wheels=toyTone(stock?'sawtooth':'triangle',stock?520:1330)
     const hornVoice=()=>toyTone('square',stock?870:1790)
@@ -431,7 +477,7 @@ const RaceAudio=(()=>{
     }
     for(const v of [motor,box,rumble,noise,thud])v.start()
     return {ctx,stock,receiver,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
-      kartVoice,midwayVoices,sides,hornVoice,blast,flame,grind,
+      kartVoice,midwayVoices,sides,hornVoice,musician,effects,blast,flame,grind,
       broken:new Map(),crush,snap,clatter,ring:ring.frequency,wheels,shutter,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
@@ -648,6 +694,86 @@ const RaceAudio=(()=>{
     s.flash=flash
   }
   const distanceTo=(ear,p)=>Math.hypot(trackGap(ear,p),ear.t-p.t)
+  const roots=[0,3,10,5,0,7,3,10] // E5 · G5 · D5 · A5, then a different ending
+  const riff=[0,0,7,12,0,7,0,10]
+  function hit(level,at,gain,decay){
+    level.setTargetAtTime(gain,at,.002)
+    level.setTargetAtTime(0,at+.012,decay)
+  }
+  function note(n,at,hz,gain,decay,end=hz){
+    n.pitch.setTargetAtTime(hz,at,.0007)
+    if(end!==hz)n.pitch.setTargetAtTime(end,at+.008,decay*.36)
+    hit(n.level,at,gain,decay)
+  }
+  function play(b,i,t,part,accent=false){
+    const step=i%8,bar=Math.floor(i/8)%8
+    const [low,mid,high,solo]=b.notes
+    if(b.instrument==='guitar'){
+      const root=82.407*2**(roots[bar]/12)
+      if(accent){
+        const hz=root*[4,3,4.5,6][b.strike%4]
+        note(solo,t,hz,.126,.139,hz*(b.strike%2?1.12:.9439))
+        return
+      }
+      // A second guitarist plays a response up the neck. A third takes
+      // the bass part and a fourth adds clipped, off-beat chords.
+      const strong=step===0||step===4||step===3&&bar%2
+      const f=root*2**(riff[step]/12)
+      if(part===1)note(mid,t,2*f,.078,step%2?.104:.053)
+      else if(part===2)note(low,t,strong?root*.5:root*.75,.119,.107)
+      else if(!part||step%2){
+        const hz=part?root*2:strong?root:f
+        note(low,t,hz,strong?.122:.084,strong?.118:.047)
+        note(mid,t+.006,hz*1.499,strong?.079:.062,.086)
+        if(strong||part)note(high,t+.012,hz*2.003,.053,.086)
+      }else return
+      hit(b.pick,t,.029,.01)
+    }else if(accent){
+      for(let j=0;j<4;j++){
+        const hz=[245,206,173,123][b.strike%2?j:3-j]
+        note(solo,t+j*.09375,hz,.172,.052,hz*.7)
+      }
+    }else if(part===0){
+      hit(b.pick,t,step%2?.058:.078,step===7?.092:.025)
+      if(!step||step===4||step===5&&bar%2)note(low,t,157,.26,.085,48)
+      if(step===2||step===6){
+        note(mid,t,249,.118,.053,158)
+        hit(b.snare,t,.29,.086)
+      }
+    }else if(part===1){
+      if(step%3===1||step===6)note(high,t,step===6?127:183,.119,.097,91)
+    }else if(part===2)hit(b.pick,t+.125,step%2?.078:.046,.021)
+    else if(step%2)hit(b.snare,t,.107,.026)
+  }
+  function perform(s,side,w,ear,set){
+    const t=s.ctx.currentTime
+    const d=w?.instrument?distanceTo(ear,w):60
+    if(d>=60){
+      if(side.band?.instrument)side.band.reset(t,null)
+      return
+    }
+    const b=side.band??=s.musician()
+    set(b.level,clip(1-d/60)/(1+d/23),.019)
+    if(b.pan)set(b.pan,max(-.8,min(.8,(w.t-ear.t)/max(d,5))),.027)
+    if(b.instrument!==w.instrument||w.beat<b.beat)b.reset(t,w.instrument)
+    // A single downbeat keeps late arrivals in time on each listener's
+    // audio clock. Schedule ahead of visual frames, skip missed notes and
+    // never replay a fill from a duplicate server snapshot.
+    if(b.beat===w.beat)return
+    const origin=t-w.beat
+    if(s.downbeat==null||Math.abs(s.downbeat-origin)>.12)s.downbeat=origin
+    if(b.beat<0)b.next=0
+    b.beat=w.beat
+    b.next=max(b.next,Math.ceil((w.beat-.09)*4))
+    while(b.next*.25<=w.beat+.12){
+      play(b,b.next,max(t,s.downbeat+b.next*.25),w.part)
+      b.next++
+    }
+    if(b.strike!==w.strike){
+      b.strike=w.strike
+      if(w.accent)play(b,Math.floor(w.beat*4),t,w.part,true)
+    }
+  }
   function midway(s,side,b,ear){
     const fun=b?.midway,ball=fun?.ball
     const pop=ball?.pop||0,ttl=fun?.ttl||0,t=s.ctx.currentTime
@@ -689,13 +815,13 @@ const RaceAudio=(()=>{
       return
     }
     const v=side.motor??=s.kartVoice(index)
-    const speed=Math.abs(k.v),u=clip(speed/35),load=clip((k.reverse?-1:1)*(k.pedal||0))
+    const speed=Math.abs(k.v),u=clip(speed/(k.comet?56:35)),load=clip((k.reverse?-1:1)*(k.pedal||0))
     const damage=clip(k.d.engine||0)
     const time=s.elapsed+index*.19
     // The clutch flares before it grabs, then a single fixed ratio to
     // the rear axle. A hot engine breaks up as it reaches the rev limit.
     const rpm=max(2480+load*3620,11780*u)*(1+.021*sin(37*time)+damage*.046*sin(77*time))
-    let hz=rpm/60,gain=1
+    let hz=rpm/(k.comet?89:60),gain=1
     if(index){
       const dx=p.x-listener.x,dy=p.y-listener.y
       const ray=(x,y)=>max(-92,min(92,(dx*x+dy*y)/max(1,d)))
@@ -756,7 +882,7 @@ const RaceAudio=(()=>{
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
       // Reserve voice zero for the listener. Keep each remote seat on
       // the same voice even when a different driver parks or disconnects.
-      if(b.kart||b.midway||b.walk?.horn){
+      if(b.kart||b.midway||b.walk?.horn||b.walk?.instrument||b.rescue?.spray||b.rescue?.drag!=null){
         const index=b.slot<c.slot?b.slot+1:b.slot??1
         s.sides[index].driver=b
       }
@@ -811,15 +937,17 @@ const RaceAudio=(()=>{
         for(let i=1;i<n;i++)if(nearest[i].score<nearest[weakest].score)weakest=i
       }
     }
+    let spray=0,drag=0,jet=0
     for(let i=0;i<s.sides.length;i++){
       const side=s.sides[i],b=i?side.driver:c,k=b?.kart
       side.driver=null
       const pos=k&&source(k),d=k?Math.sqrt(range2(listener,pos)):0
       kartMotor(s,side,k,i,pos,d,listener,ca,sa,set)
       if(k){
+        if(k.comet&&k.boosting)jet=max(jet,clip(1-d/95)/(1+d/18))
         const pulse=k.impact>(side.impact||0)?k.impact:0
         crash(k,pos,pulse)
-        if(k.v>.4&&!k.d.out&&!k.gravel&&d<36)slip=max(slip,(i?.42:1)*clip(k.tireSlip||0)*(1-d/36))
+        if(!k.z&&k.v>.4&&!k.d.out&&!k.gravel&&d<36)slip=max(slip,(i?.42:1)*clip(k.tireSlip||0)*(1-d/36))
       }
       side.impact=k?.impact||0
       const horn=k?.horn||b?.walk?.horn||0
@@ -829,6 +957,21 @@ const RaceAudio=(()=>{
         honk(side.horn??=s.hornVoice(),horn,s.ctx.currentTime,s.stock,gain,k?.horn)
       }
       if(b?.midway||side.pop||side.ttl)midway(s,side,b,ear)
+      if(b?.walk?.instrument||side.band?.instrument)perform(s,side,b?.walk,ear,set)
+      const r=b?.rescue
+      if(b?.walk&&(r?.spray||r?.drag!=null)){
+        const gain=clip(1-distanceTo(ear,b.walk)/38)
+        if(r.spray)spray=max(spray,gain*clip(r.spray*6))
+        if(r.drag!=null)drag=max(drag,gain*clip(b.walk.speed/3))
+      }
+    }
+    if(spray||drag||jet||s.fx){
+      const fx=s.fx??=s.effects()
+      set(fx.spray,spray*(.126+.018*sin(71*s.elapsed)),.018)
+      set(fx.drag,drag*(.125+.064*sin(24*s.elapsed)),.034)
+      set(fx.jet,jet*(.6+.16*cos(66*s.elapsed)),.047)
+      set(fx.spool.pitch,230+420*jet,.17)
+      set(fx.spool.level,.076*jet,.08)
     }
     if(blast){
       const t=s.ctx.currentTime+blastDelay
@@ -1068,7 +1211,11 @@ const RaceAudio=(()=>{
     }
     sound.ring.cancelScheduledValues(ctx.currentTime)
     sound.bump.cancelScheduledValues(ctx.currentTime)
-    for(const side of sound.sides)side.horn?.pitch.cancelScheduledValues(ctx.currentTime)
+    for(const side of sound.sides){
+      side.horn?.pitch.cancelScheduledValues(ctx.currentTime)
+      side.band?.reset(ctx.currentTime,null)
+    }
+    sound.downbeat=null
     if(sound.midway)for(const v of Object.values(sound.midway))v.pitch.cancelScheduledValues(ctx.currentTime)
     sound.airborne=false;sound.lastZ=sound.foot=0
     master.setTargetAtTime(0,ctx.currentTime,.006)

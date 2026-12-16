@@ -397,7 +397,7 @@ const CarArt = (() => {
     g.restore()
   }
   function occupant(c){
-    return c.walk?'empty':c.helmetThrown?'hood':'helmet'
+    return c.walk||c.rescue?.body?'empty':c.helmetThrown?'hood':'helmet'
   }
   function cockpit(g,c,d,m) {
     const paint=c.color,seat=occupant(c)
@@ -1208,7 +1208,7 @@ const CarArt = (() => {
     if(!m.noTail)shape(g,c.color,.23,.4,.38,.83,.55,.81,tail,.22,tail,.17)
     line(g,edge,.1,-.68,.34,-.53,.68,-.17,.78,.21,.77,.37,.54)
     line(g,c.color,.047,-.64,.32,-.53,.68,-.17,.78,.21,.77,.37,.54)
-    if(!c.walk)disc(g,c.helmetThrown?'#edf1ee':helmets[c.number==='42'?5:c.id%6]||'#f57d3b',-.07,.585,.157)
+    if(occupant(c)!=='empty')disc(g,c.helmetThrown?'#edf1ee':helmets[c.number==='42'?5:c.id%6]||'#f57d3b',-.07,.585,.157)
     if(!missingPod(m,side)){
       shape(g,edge,-.31,.11,-.34,.39,.4,.5,tail,.18,tail,.09)
       shape(g,c.color,-.02,.39,.41,.47,tail,.17,.44,.21)
@@ -1515,11 +1515,197 @@ const CarArt = (() => {
     g.restore()
   }
 
+  function cometShadow(g,c,time){
+    const z=(c.z||0)+(c.breaks?.[0]?.roll?Damage.roll(c)?.lift||0:0)
+    g.save()
+    g.globalAlpha*=1/(1+.36*z)
+    shape(g,'#020815a1',-.55,-1.57,.55,-1.57,.84,-1.19,.84,1.23,.53,1.54,-.53,1.54,-.84,1.23,-.84,-1.19)
+    // A pair of low dust fans widens as the jets lift off.
+    if(c.boosting&&z<1.8){
+      for(const side of [-1,1])for(let i=0;i<6;i++){
+        const t=(time*2.5+i/6)%1
+        g.globalAlpha=.42*(1-z/1.8)*(1-t)
+        disc(g,c.gravel?'#eab37b':'#d1e2ee',side*(.41+t*(1.3+.3*sin(i))),1.1+t*2.6,.13+t*.53)
+      }
+    }
+    g.restore()
+  }
+
+  // Height follows the beach ball's perspective division, even when the
+  // car is directly over its own shadow in the flat camera.
+  function liftComet(g,view,x,y,z){
+    if(!z)return
+    const scale=view?1/max(.35,1-z*view.center.k*view.cam.cr/view.cam.f):1
+    g.translate(x*z*scale,y*z*scale)
+    g.scale(scale,scale)
+  }
+  function comet(g,c,d,time,view,x,y,roll){
+    const m=deformation(d),paint=c.color,accent=c.accent||'#eee'
+    const hot=c.boosting&&!d.out,small=view&&view.center.k<10
+    const bank=(c.bank||0)+(roll?.angle||0),pitch=c.pitch||0
+    const cb=cos(bank),sb=sin(bank),cp=cos(pitch),sp=sin(pitch)
+    // Rotate the chassis about its centre of mass. X is the axle, Y
+    // points aft, Z points up. Each projected plane survives an edge-on
+    // turn without dividing by a vanishing width.
+    const ax=cb-x*cp*sb,ay=-(sp+y*cp)*sb
+    const bx=-x*sp,by=cp-y*sp
+    const zx=sb+x*cp*cb,zy=(sp+y*cp)*cb
+    const side=bx*zy-by*zx,aft=zx*ay-zy*ax,roof=ax*by-ay*bx
+    const nose=m.noNose?-.63:-1.58+.52*m.f,tail=m.noTail?.57:1.54-.48*m.b
+    const lamp=c.occupied&&!d.out?(c.pedal<-.15?'#ffec8f':'#ff313d'):'#77192b'
+    const at=(u,v,h)=>[ax*u+bx*v+zx*h,ay*u+by*v+zy*h]
+    const panel=(color,...coords)=>{
+      g.fillStyle=color
+      g.beginPath()
+      for(let i=0;i<coords.length;i+=3){
+        const u=coords[i],v=coords[i+1],h=coords[i+2]
+        const a=ax*u+bx*v+zx*h,b=ay*u+by*v+zy*h
+        if(i)g.lineTo(a,b)
+        else g.moveTo(a,b)
+      }
+      g.closePath();g.fill()
+    }
+    g.save()
+    liftComet(g,view,x,y,(c.z||0)+(roll?.lift||0))
+    g.translate(.48*(x-zx),.48*(y-zy))
+    g.lineJoin='round'
+    function wheel(i){
+      const rear=i>1,s=i%2?1:-1
+      if(rear?m.noTail:m.noNose)return
+      const damage=d.suspension?.[i]||0
+      const angle=(rear?0:.42*(c.steer||0))+damage*s*.67,co=cos(angle),si=sin(angle)
+      const radius=d.tires[i]===1?.14:d.tires[i]>.74?.2:.3
+      const v=rear?min(.96,tail-.24):max(-.97,nose+.24)
+      const [ox,oy]=at(s*(.71-.15*damage),v,radius)
+      const hx=ax*co+bx*si,hy=ay*co+by*si,tx=bx*co-ax*si,ty=by*co-ay*si
+      const eye=side*co+aft*si,depth=aft*co-side*si,len=Math.hypot(depth,roof)||1
+      const dx=radius*(roof*tx-depth*zx)/len,dy=radius*(roof*ty-depth*zy)/len
+      const half=.145
+      g.save();g.translate(ox,oy)
+      g.transform(hx,hy,dx,dy,0,0)
+      rect(g,edge,-half,-1,2*half,2)
+      rect(g,'#313b48',-half+.03,-.76,.22,.66)
+      rect(g,'#151b22',-.023,-.93,.046,1.86)
+      g.restore()
+      if(abs(eye)<.04)return
+      for(const face of [-1,1]){
+        const offset=(eye>0?1:-1)*face*half
+        g.save()
+        g.transform(tx,ty,zx,zy,ox+hx*offset,oy+hy*offset)
+        disc(g,edge,0,0,radius)
+        if(face>0){
+          disc(g,d.tires[i]===1?'#dfa047':accent,0,0,radius*.74)
+          disc(g,'#222837',0,0,radius*.6)
+          if(!small)disc(g,hot?'#7dffff':'#bfccd0',0,0,.069)
+        }
+        g.restore()
+      }
+    }
+    function thrusters(){
+      if(m.noTail)return
+      for(const s of [-1,1]){
+        const a=.34*s
+        // Stepped exhaust bells have an illuminated ceramic liner.
+        panel('#637486',a-.21,tail-.44,.54,a+.21,tail-.44,.54,a+.19,tail+.05,.51,a-.19,tail+.05,.51)
+        if(aft>.01){
+          g.save()
+          g.transform(ax,ay,zx,zy,...at(a,tail+.05,.34))
+          disc(g,edge,0,0,.212)
+          disc(g,hot?'#59f5ff':'#a2b2c4',0,0,.171)
+          disc(g,hot?'#efffff':'#131e31',0,0,.135)
+          if(c.occupied&&!d.out)disc(g,'#5defef',0,0,.066)
+          g.restore()
+        }
+        if(!hot)continue
+        const length=1.73+.25*sin(time*29+s)+.19*sin(time*57)
+        for(const [color,f] of [['#4975ff9c',1.35],['#26deff',1],['#f3ffff',.6]]){
+          const r=.18*f
+          panel(color,a-r,tail,.35,a+r,tail,.35,a+.74*r,tail+.47,.18,
+            a,tail+length*f,-.38*f,a-.74*r,tail+.47,.18)
+        }
+      }
+    }
+    if(aft<=0)thrusters()
+    const near=abs(side)>.28?(side>0?1:0):-1
+    for(let i=0;i<4;i++)if(i%2!==near)wheel(i)
+    panel(edge,-.58,nose,.13,.58,nose,.13,.71,nose+.27,.13,.71,tail,.13,-.71,tail,.13,-.71,nose+.27,.13)
+    for(const s of [-1,1]){
+      const w=s*.707
+      panel(carbon,w,nose+.22,.1,w,nose+.22,.4,w,-.58,.58,w,tail-.25,.61,w,tail,.11)
+      if(side*s>0){
+        panel(paint,w,-.67,.54,w,.66,.57,w,.48,.26,w,-.46,.17)
+        panel(accent,w,-.53,.17,w,.46,.26,w,.62,.43,w,-.05,.26)
+        panel(edge,w,.09,.41,w,.57,.53,w,.4,.29)
+      }
+    }
+    if(aft>=0){
+      panel(carbon,-.71,tail,.1,.71,tail,.1,.71,tail,.59,-.71,tail,.59)
+      panel(paint,-.72,tail,.52,.72,tail,.52,.64,tail,.68,-.64,tail,.68)
+      if(!m.noTail)line(g,lamp,c.pedal<-.15?.11:.062,...at(-.62,tail,.59),...at(.62,tail,.59))
+    }else{
+      panel(edge,-.6,nose,.1,.6,nose,.1,.6,nose,.39,-.6,nose,.39)
+      if(!m.noNose)line(g,'#c7f9ff',.056,...at(-.55,nose,.31),...at(.55,nose,.31))
+    }
+    if(roof>0){
+      panel(paint,-.6,nose,.38,.6,nose,.38,.71,-.58,.59,.71,tail,.61,-.71,tail,.61,-.71,-.58,.59)
+      if(!m.noNose){
+        panel(accent,-.15,nose,.38,.15,nose,.38,.34,-.61,.59,-.34,-.61,.59)
+        panel(edge,-.4,nose+.19,.45,0,nose+.34,.5,.4,nose+.19,.45,0,nose+.5,.54)
+      }
+      for(const s of [-1,1]){
+        panel(s>0?'#0b1b3e6e':'#ffffff70',.56*s,nose,.39,.71*s,nose+.27,.42,.73*s,tail,.57,.6*s,tail,.63)
+        if(!m.noNose)line(g,'#d4ffff',.063,...at(.32*s,nose+.07,.4),...at(.61*s,nose+.15,.44))
+        panel(accent,.52*s,.43,.6,.64*s,.09,.6,.62*s,tail,.61,.43*s,tail,.61)
+      }
+    }
+    // Faceted blue glass runs from the hood through the raised canopy.
+    for(const s of [-1,1]){
+      const end=s<0?max(nose,-.86):min(tail,.85),cap=.31*s
+      if(s*aft+.93*roof>0){
+        panel(edge,-.57,end,.57,.57,end,.57,.39,cap,1.06,-.39,cap,1.06)
+        panel('#214067',-.5,end,.6,.5,end,.6,.334,cap,1.04,-.334,cap,1.04)
+        panel('#5a99b9',-.45,end,.6,-.15,end,.6,.14,cap,1.04,-.16,cap,1.04)
+        line(g,'#c2f7fd',.033,...at(-.06,end,.61),...at(.24,cap,1.04))
+      }
+      if(s*side+.36*roof>0){
+        panel(edge,.58*s,-.85,.57,.58*s,.85,.57,.39*s,.31,1.06,.39*s,-.31,1.06)
+        panel('#307594',.56*s,-.67,.64,.56*s,.57,.64,.4*s,.22,1.02,.4*s,-.26,1.02)
+        line(g,paint,.062,...at(.57*s,.43,.61),...at(.39*s,.06,1.05))
+      }
+    }
+    if(roof>.02){
+      g.save()
+      g.transform(ax,ay,bx,by,...at(0,0,1.065))
+      rect(g,edge,-.405,-.336,.81,.672)
+      rect(g,paint,-.37,-.31,.74,.62)
+      if(!small)raceNumber(g,c,0,0,.61)
+      g.restore()
+    }
+    if(aft>0)thrusters()
+    if(!m.noTail&&d.rear<1){
+      for(const s of [-1,1]){
+        const u=s*.58
+        panel(carbon,u,tail-.49,.55,u,tail-.18,.55,u,tail-.14,.96,u,tail-.32,.96)
+        panel(paint,.79*s,tail-.52,.7,.79*s,tail-.38,1.12,.79*s,tail,1.12,.79*s,tail,.73)
+      }
+      panel(edge,-.81,tail-.42,.94,.81,tail-.42,.94,.81,tail,.97,-.81,tail,.97)
+      panel(paint,-.75,tail-.35,.96,.75,tail-.35,.96,.75,tail-.07,1,-.75,tail-.07,1)
+      line(g,accent,.053,...at(-.77,tail-.04,1),...at(.77,tail-.04,1))
+    }
+    if(roof<0){
+      panel('#202936',-.58,nose,.09,.58,nose,.09,.58,tail,.09,-.58,tail,.09)
+      for(const s of [-1,1])line(g,'#6f8491',.07,...at(s*.48,nose,.08),...at(s*.31,0,.08),...at(s*.41,tail,.08))
+    }
+    if(near>=0){wheel(near);wheel(near+2)}
+    g.restore()
+  }
+
   function draw(g,c,time=0,view) {
     const d=c.d || clean
     const raised=view && view.cam.sr>0
     const {x,y}=raised?rise(view):{x:0,y:0}
     const roll=view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
+    if(c.comet)return comet(g,c,d,time,view,x,y,roll)
     if(c.isKart)return kart(g,c,d,time,view,x,y,roll)
     const atlas=skin(c,d,view)
     // Bypass the distant, upright stamp while the wreck rotates. The
@@ -1827,11 +2013,13 @@ const CarArt = (() => {
     const motor=stock?(missingMotor?-.68:-1.67+.36*max(d.crush?.[0]||0,d.crush?.[1]||0)):(noTail?.71:1.4)
     const roll=view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
     const plume=d.fire||d.engine>=.4
-    const up=(roll||plume)&&view?.cam.sr?rise(view):{x:0,y:0}
+    const up=(roll||plume||c.comet&&c.z)&&view?.cam.sr?rise(view):{x:0,y:0}
+    if(c.comet)liftComet(g,view,up.x,up.y,c.z)
     if(roll)g.translate(up.x*roll.lift,up.y*roll.lift)
-    if(c.isKart)g.scale(.5,.47)
+    if(c.comet)g.scale(.68,.83)
+    else if(c.isKart)g.scale(.5,.47)
     // The kart carries its motor off-center behind the driver's right elbow.
-    const motorX=c.isKart&&!noTail?.44*(roll?cos(roll.angle):1):0
+    const motorX=c.isKart&&!c.comet&&!noTail?.44*(roll?cos(roll.angle):1):0
     const drain=missingMotor?max(0,1-age/6):1
     const steam=min(1,.75*(d.leak||0)+max(0,(d.heat||0)-.56)*1.55)*drain
     if(steam>0&&!d.fire){
@@ -1897,7 +2085,7 @@ const CarArt = (() => {
       sparks(g,.32,.6,time,4,'#8addea')
       line(g,'#c8faff',.076,.13,.52,.51,.66,.35,.77,.74,.92)
     }
-    if(c.v>2&&(!roll||roll.lift<.15)){
+    if(c.v>2&&(!roll||roll.lift<.15)&&!(c.comet&&c.z>.15)){
       if(d.floor>.04&&!c.gravel&&flow*(.3+d.floor)>.33+.24*sin(31*time)){
         sparks(g,(d.bodySide||1)*.57,noTail?.59:2.07,time,3+Math.round(9*d.floor),'#ffb233')
       }
@@ -2088,5 +2276,5 @@ const CarArt = (() => {
     }
     g.restore()
   }
-  return {draw,effects,debris}
+  return {draw,effects,debris,cometShadow}
 })()

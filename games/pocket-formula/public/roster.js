@@ -150,7 +150,7 @@ const Roster=(()=>{
   }
   // Assign seats in join order, from the back of the grid. Adding a
   // guest must never change an earlier driver's assigned car.
-  function grid(drivers=[],gridSize,track,choice){
+  function grid(drivers=[],gridSize,track,choice,playersOnly=0){
     const stock=series(track,choice)==='stock'
     const pool=stock?stockEntries:entries,custom=stock?stockHome:home
     const select=id=>valid(id,track,choice)?pool[id]:custom
@@ -171,7 +171,9 @@ const Roster=(()=>{
         field=build()
       }
     }
-    return field
+    // Resolve duplicates from the normal roster first. A small private
+    // field then contains just the occupied seats, with no placeholder cars.
+    return playersOnly?field.slice(-playersOnly):field
   }
   return {maxPlayers,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles}
 })()

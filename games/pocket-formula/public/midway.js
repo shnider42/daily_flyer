@@ -157,18 +157,52 @@ const Midway=(()=>{
     if(p.to)TrackCrew.tell(p.to.walk,'Incoming! · Return the pass',1.55)
   }
 
+  // Serve into the pilot's path, carrying some of the car's momentum.
+  // One ball per driver, whether it came from the cockpit or a hand.
+  function serve(c){
+    const k=c.kart
+    if(!k?.comet||!k.occupied||k.d.out||k.serveWait)return
+    const m=c.midway??={},ca=cos(k.yaw),sa=sin(k.yaw)
+    const s=k.s+3.7*ca,t=k.t+3.7*sa,side=Math.sign(t)||1
+    const speed=5+(k.reverse?0:.84*k.v)
+    m.ball={s,t:side*min(abs(t),Foot.wall(s,side)-radius),z:k.z+1.65,
+      v:ca*speed,u:sa*speed,rise:7.65,age:0,rail:0,spin:0,lock:.14,
+      hits:0,pop:(m.ball?.pop||0)+1,last:c.id,target:null,head:null,bounced:false}
+    k.serveWait=2.5
+  }
+
+  function volley(b,k,pilot,x){
+    // An off-centre strike sends the ball sideways. An ascending car
+    // adds lift, while a descending car can drive a low, fast return.
+    const ca=cos(k.yaw),sa=sin(k.yaw)
+    const pace=(k.reverse?-1:1)*min(61,6+k.v*1.03)
+    const across=clamp(x*5.2,-6,6)
+    b.v=pace*ca-across*sa;b.u=pace*sa+across*ca
+    b.rise=clamp(4+k.v*.075+k.vz*.52,2.6,9.2)
+    b.lock=.4;b.pop++;b.hits++;b.age=0
+    b.last=pilot.id;b.target=b.head=null;b.bounced=false
+    const aerial=k.z>.75
+    k.hits++
+    if(aerial)k.aerials++
+    TrackCrew.award(pilot,aerial?3:1,aerial?'Aerial!':'Volley!')
+  }
+
   // A broad car hood bats a ball higher than a kart. This is a one-way
   // contact. We never write an impulse, damage or even a mark to the car.
-  function deflect(b,v){
+  function deflect(b,v,pilot){
     if(!v||v.finished||v.pit)return false
     const speed=hypot(v.v,v.u)
-    if(speed<3)return false
+    if(speed<3&&!(v.comet&&abs(v.vz)>1))return false
     const s=roadGap(b,v),t=b.t-v.t
     if(abs(s)>5||abs(t)>5)return false
     const ca=cos(v.yaw),sa=sin(v.yaw),x=t*ca-s*sa,h=contactHull(v)
     if(abs(s*ca+t*sa-h.offset)>h.length+radius||abs(x)>h.width+radius)return false
-    const top=(v.isKart?.8:v.stock?1.45:1.04)+radius
-    if(b.z>top||v.breaks?.[0]?.roll&&Damage.roll(v)?.lift>top)return false
+    const z=v.z||0,top=z+Kart.roof(v)+radius
+    if(b.z<z-radius||b.z>top||v.breaks?.[0]?.roll&&Damage.roll(v)?.lift>top)return false
+    if(v.comet&&v.occupied&&!v.d.out){
+      volley(b,v,pilot,x)
+      return true
+    }
     b.z=top;b.rise=min(9,4+speed*.085)
     b.v=(ca<0?-1:1)*min(12,3+speed*.19)
     b.u=(x<0?-1:1)*(v.isKart?3:5)
@@ -189,8 +223,8 @@ const Midway=(()=>{
       b.t=side*(t>hi?hi:lo)
       b.u=side*(t>hi?-1:1)*abs(b.u)*.8
     }
-    if(!b.rail&&!b.lock&&b.z<2.1){
-      for(const v of cars)if(deflect(b,v)||deflect(b,v.kart))break
+    if(!b.rail&&!b.lock){
+      for(const v of cars)if((b.z<2.1&&deflect(b,v))||(v.kart&&deflect(b,v.kart,v)))break
     }
     if(b.rise<0&&b.z<=2.16&&b.z>=1.75){
       for(const c of cars){
@@ -348,5 +382,5 @@ const Midway=(()=>{
       if(m.ball)beachBall(g,m.ball,cam)
     }
   }
-  return {toss,step,draw,snapshot,prompt}
+  return {toss,serve,step,draw,snapshot,prompt}
 })()

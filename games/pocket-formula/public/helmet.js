@@ -81,6 +81,7 @@ const Helmet=(()=>{
     if(h.safe||h.z>1.05||(h.lock-=dt)>0)return
     let parked=false
     for(const b of (typeof Kart==='undefined'?cars:Kart.field(cars))){
+      if(b.comet&&b.z>h.z+.18)continue
       if(!b.finished&&b.v<.5&&abs(roadGap(h,b))<9&&abs(h.t-b.t)<4)parked=true
       if(b.finished||b.pit||b.d.out||b.v<4)continue
       const ds=roadGap(h,b),offset=h.t-b.t

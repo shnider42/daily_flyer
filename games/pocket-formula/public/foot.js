@@ -45,7 +45,7 @@ const Foot=(()=>{
     const p=point(s,t)
     let blocked=false
     for(const b of field(cars)){
-      if(b.finished||b.breaks?.[0]?.roll&&Damage.roll(b)?.lift>1.6)continue
+      if(b.finished||b.comet&&b.z>1.85||b.breaks?.[0]?.roll&&Damage.roll(b)?.lift>1.6)continue
       const q=point(b.s,b.t),dx=p.x-q.x,dy=p.y-q.y
       if(dx*dx+dy*dy>16||abs(p.height-q.height)>3)continue
       const heading=q.a+b.yaw,x=cos(heading),y=sin(heading)
@@ -158,7 +158,7 @@ const Foot=(()=>{
     const shape={length:.32+.63*w.tip,width:.37,offset:0}
     const person=footprint(w,shape),near=[]
     for(const c of field(cars)){
-      if(!c.finished&&abs(roadGap(c,w))<24){
+      if(!c.finished&&!(c.comet&&c.z>.45)&&abs(roadGap(c,w))<24){
         const b=footprint(c)
         if(hypot(person.p.x-b.p.x,person.p.y-b.p.y)<9){
           near.push(b)
@@ -282,6 +282,10 @@ const Foot=(()=>{
       action=input.action
     }
     if(c.finished)return
+    if(typeof Rescue!=='undefined'&&Rescue.busy(c)){
+      input=Rescue.motion(c,input,action,cars)
+      action=input.action
+    }
     if(action==='exit'&&canExit(c))return exit(c,cars)
     const w=c.walk
     if(!w){
@@ -300,6 +304,7 @@ const Foot=(()=>{
       TrackCrew.tick(c,dt,cars)
       return Kart.action(c,action,cars)
     }
+    if(w.instrument&&action&&!['use','guitar','drums'].includes(action))w.instrument=null
     if(action==='enter'&&canEnter(c)){
       return TrackCrew.leave(c)
     }
@@ -613,7 +618,10 @@ const TrackCrew=(()=>{
       tell(w,'Cancelled',1)
       if(action==='use'||action==='return')return
     }
-    if(action==='kart'&&typeof Kart!=='undefined')return Kart.board(c,cars)
+    if(action==='drill'&&typeof Rescue!=='undefined')return Rescue.drill(c,cars)
+    if((action==='spray'||action==='rescue')&&typeof Rescue!=='undefined')return Rescue.act(c,action,cars)
+    if((action==='guitar'||action==='drums'||w.instrument&&action==='use')&&typeof Jam!=='undefined')return Jam.act(c,action,cars)
+    if((action==='kart'||action==='comet')&&typeof Kart!=='undefined')return Kart.board(c,cars,action==='comet')
     if(action==='fun'&&typeof Midway!=='undefined')return Midway.toss(c,cars)
     if(action==='ride'){
       w.camera=w.scoot=false

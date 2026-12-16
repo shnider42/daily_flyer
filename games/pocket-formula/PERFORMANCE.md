@@ -63,3 +63,30 @@ At Indianapolis, four Formula drivers accelerated from the grid with 18 AI cars.
 | Stock karts | 926×428 | 1264×584, 1213×561 | 26.1 | 33.3 / 83.3 / 233.3 | 22.36 | 27.1 |
 
 Simulation step p50 / p95 was 0.263 / 0.790 ms for Formula and 0.545 / 2.152 ms for Stock. The server stayed close to its 22.5 Hz broadcast target. Rendering four views simultaneously on this CPU fell short of the 60 FPS desktop and 30 FPS mobile targets. Physical phones, desktop GPUs and real network latency require separate measurements. Earlier measurements used a single browser with scripted peers, so the frame rates are not directly comparable.
+
+## Players-only rooms and Comets, v24
+
+Four foreground Chromium 138.0.7204.0 contexts and the local Node 24.24.0 race server shared an Intel Xeon Platinum 8573C on Linux. Software Canvas 2D, GPU disabled, DPR 1 for desktop and DPR 3 for emulated phones. All rooms had four human slots with AI off at Indianapolis. Measurements covered 30 seconds after acceleration and at least 2.5 seconds of warm-up.
+
+The Formula room used the ordinary grid. In Stock, all four drivers started on foot, played guitar or drums together, triggered an accent, called Comets, served balls and boosted before the sample. Each driver released the accelerator and coasted. The fourth driver stayed connected after the host left. State Hz counts server updates received. Ack is median time from sending a control to receiving its acknowledgement.
+
+| Room and detail | CSS px | Scene buffers in px | FPS | Frame p50 / p95 / worst ms | State Hz | Ack ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Formula Auto | 2560×1440 | 1528×859, 1323×744, 1146×644, 1099×618 | 31.1 | 33.3 / 66.7 / 166.7 | 22.33 | 27.4 |
+| Formula Auto | 1280×720 | 1280×720, 1146×644, 1099×618 | 30.0 | 33.3 / 66.8 / 216.6 | 22.33 | 29.4 |
+| Formula Auto | 428×926 | 779×1685, 675×1459, 584×1264, 561×1213 | 30.8 | 33.3 / 66.7 / 166.7 | 22.30 | 28.2 |
+| Formula Auto | 926×428 | 1459×675, 1264×584, 1213×561 | 30.8 | 33.3 / 66.8 / 283.3 | 22.31 | 27.9 |
+| Stock Auto | 2560×1440 | 1099×618 | 32.4 | 33.3 / 50.1 / 383.4 | 22.45 | 31.6 |
+| Stock Auto | 1280×720 | 1099×618 | 18.2 | 49.9 / 116.7 / 283.4 | 22.47 | 77.3 |
+| Stock Auto | 428×926 | 561×1213 | 12.9 | 66.7 / 166.7 / 333.3 | 22.45 | 114.2 |
+| Stock Auto | 926×428 | 1213×561 | 27.5 | 33.3 / 66.7 / 183.4 | 22.46 | 43.3 |
+| Stock Auto repeat | 2560×1440 | 1099×618 | 21.3 | 33.4 / 100 / 400 | 22.47 | 54.9 |
+| Stock Auto repeat | 1280×720 | 1099×618 | 32.6 | 33.3 / 66.6 / 399.9 | 22.42 | 37.4 |
+| Stock Auto repeat | 428×926 | 584×1264, 561×1213 | 32.6 | 33.3 / 66.6 / 400 | 22.40 | 38.4 |
+| Stock Auto repeat | 926×428 | 1213×561 | 20.7 | 33.4 / 100 / 416.6 | 22.50 | 55.0 |
+| Stock Low | 2560×1440 | 1108×623 | 34.3 | 33.3 / 49.9 / 133.3 | 22.46 | 25.3 |
+| Stock Low | 1280×720 | 1108×623 | 34.5 | 33.3 / 49.9 / 166.7 | 22.49 | 26.5 |
+| Stock Low | 428×926 | 565×1222 | 34.3 | 33.3 / 50 / 116.7 | 22.48 | 27.1 |
+| Stock Low | 926×428 | 1222×565 | 34.4 | 33.3 / 50 / 133.4 | 22.46 | 27.5 |
+
+Server step p50 / p95 / worst in ms was 0.048 / 0.184 / 27.947 for Formula, 0.086 / 0.295 / 38.510 and 0.079 / 0.262 / 22.148 for Stock Auto, and 0.082 / 0.256 / 8.434 for Stock Low. The server maintained roughly 22.5 updates per second. Auto showed significant variation in which browser fell behind. Low met the 30 FPS mobile target in this run. No four-browser configuration reached 60 FPS desktop. This test cannot predict performance on physical phones or GPU-equipped desktops.

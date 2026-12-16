@@ -16,14 +16,14 @@ function reset(level,random=Math.random,options={}){
   caution=null
   if(stock)count=startDuration=4
   const gridSize=stock?33:options.gridSize===33?22:options.gridSize
-  startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series)
+  const players=options.online?clamp(options.players??2,2,Roster.maxPlayers):1
+  startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series,options.online&&options.noAI?players:0)
   if(timed){
     startGrid=startGrid.slice(-1)
     raceLaps=mode==='hotlap'?Infinity:mode==='trial'?3:1
     level='medium'
   }
   colors=startGrid.map(car=>car.color)
-  const players=options.online?clamp(options.players??2,2,Roster.maxPlayers):1
   cars=colors.map((color,id)=>{
     const slot=id>=colors.length-players?colors.length-1-id:-1
     const rank=id/max(1,colors.length-1),side=id%2?1:-1
@@ -580,7 +580,7 @@ const Speedway=(()=>{
       if(gap<7.6&&abs(dy)<width)blocked=true
     }
     for(const b of vehicles()){
-      if(b===c||b.finished)continue
+      if(b===c||b.finished||b.comet&&b.z>1.5)continue
       const gap=roadGap(b,c)*scale
       if(b.order){
         target=min(target,Pit.yieldSpeed(c,b,gap))
@@ -897,7 +897,7 @@ function traffic(c,p,grip,hill){
   let avoid=false,pressure=0,detour=null,walkers=false,canRoll=true
   let splitLeft=Infinity,splitRight=-Infinity
   for(const b of vehicles()){
-    if(b===c||b.finished)continue
+    if(b===c||b.finished||b.comet&&b.z>1.5)continue
     if(b.walk&&!b.walk.kart)walkers=true
     const joining=b.pit?.phase==='exit'
     if(abs(b.t)>12&&!joining)continue
@@ -1438,7 +1438,7 @@ function collide(){
       const dy=b.p.y-a.p.y+b.h.offset*b.y-a.h.offset*a.y
       // At Suzuka a car on the bridge can be directly above a car
       // leaving Degner. Its two-dimensional footprint is on another deck.
-      if(dx*dx+dy*dy>64||abs(a.p.height-b.p.height)>3){
+      if(dx*dx+dy*dy>64||abs(a.p.height-b.p.height)>3||kart&&Kart.clearAbove(a.c,b.c)){
         if(!pass&&contacts.size)contacts.delete(key)
         continue
       }
@@ -1585,7 +1585,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
     }else drive(c,dt,turn,throttle)
   }
   if(!timed){
-    for(const c of cars)if(c.kart)Kart.step(c,dt,inputs?inputs[c.slot]||{}:{turn,throttle})
+    for(const c of cars)if(c.kart)Kart.step(c,dt,inputs?inputs[c.slot]||{}:{turn,throttle,boost:!!local?.boost})
     collide()
     for(const c of cars)if(c.kart)Kart.finishStep(c,cars,dt)
   }
@@ -1607,6 +1607,8 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
     if(c.helmet)Helmet.step(c,dt,cars)
   }
   if(!timed)for(const c of cars)if(c.walk?.hail||c.walk?.ride!=null)TrackCrew.travel(c,cars)
+  if(!timed&&typeof Rescue!=='undefined')Rescue.step(cars,dt,inputs)
+  if(!timed&&typeof Jam!=='undefined')Jam.step(cars,dt)
   if(!timed&&typeof Midway!=='undefined')Midway.step(cars,dt)
   particlesStep(dt)
   if(timed)scoreTimed(previous,dt)
@@ -1622,7 +1624,14 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
 function onlineRace(options){
   reset(options.level,Math.random,{...options,online:true})
   const drivers=cars.filter(c=>c.human)
-  const done=c=>c.finished||!!c.d.out&&c.retired>=3.2
+  function done(c){
+    if(c.finished)return true
+    if(!c.d.out)return false
+    // With no AI left running, give a wrecked driver time to climb out.
+    // Keep the session alive while anyone is playing or helping on foot.
+    if(options.noAI&&!c.walk?.hit)return !c.walk&&c.retired>=30
+    return c.retired>=3.2
+  }
   const quant=n=>Math.round(n*1000)/1000
   const damage=d=>({broken:d.broken,front:d.front,rear:d.rear,body:d.body,frontSide:d.frontSide,rearSide:d.rearSide,bodySide:d.bodySide,
              tires:d.tires.slice(),suspension:d.suspension.slice(),crush:d.crush.map(quant),floor:d.floor,leak:d.leak,heat:quant(d.heat),engine:quant(d.engine),drive:quant(d.drive),electric:quant(d.electric),
@@ -1648,6 +1657,7 @@ function onlineRace(options){
             ...(w.hit?{fall:quant(w.fall),roll:quant(w.roll),rehits:w.rehits,
               tip:quant(w.tip),twist:quant(w.twist)}:{}),
             ...(w.post&&!w.hit?{
+              ...(typeof Jam!=='undefined'?Jam.snapshot(w):{}),
               post:{s:quant(w.post.s),t:quant(w.post.t),bell:quant(w.post.bell)},
               dash:quant(w.dash),dashWait:quant(w.dashWait),flag:quant(w.flag),flagWait:quant(w.flagWait),
               returning:quant(w.returning),kit:w.kit,work:quant(w.work),elapsed:quant(w.elapsed||0),
@@ -1658,7 +1668,7 @@ function onlineRace(options){
             thrown:!!w.thrown,throwTime:quant(w.throwTime??.5)}:null,
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
-        return {id,...driver,...(c.stock?{stock:true,tow:c.tow,pushed:c.pushed}:{}),sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
+        return {id,...driver,rescue:typeof Rescue!=='undefined'?Rescue.snapshot(c):null,...(c.stock?{stock:true,tow:c.tow,pushed:c.pushed}:{}),sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
           finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
           pit:pit?{phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,

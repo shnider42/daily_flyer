@@ -10,7 +10,7 @@ const Controller=(()=>{
   const profile=()=>profiles[series()]
   const layoutKey=()=>pad&&pad.mapping!=='standard'?'pad.raw':Input.playstation(pad)?'pad.ps':'pad.xbox'
   const label=button=>Input.keyName(pad,button)
-  let funButton=4
+  let funButton=4,gearButton=8
   const setting=()=>Garage.sheet==='controllerSetup'
   const tuning={dead:'Stick dead zone',trigger:'Trigger dead zone',sensitivity:'Sensitivity',curve:'Steering curve',speed:'Speed damping',rumble:'Vibration'}
   let pad=null,map=Input.layout(),sample=null,previous=null,focused=null,binding=null,active=false
@@ -28,6 +28,7 @@ const Controller=(()=>{
     // button even on a fully customized layout.
     const assigned=Object.values(map)
     funButton=[4,10,11,8,5,3,2,1,0,7,6,9].find(i=>!assigned.includes(i))
+    gearButton=[8,10,11,4,5,3,2,1,0,7,6,9].find(i=>i!==funButton&&!assigned.includes(i))
     const connected=!!pad,ps=Input.playstation(pad)
     const detected=connected?(ps?'PlayStation':pad.mapping==='standard'?'Xbox layout':'Custom layout'):'Xbox layout'
     $('controllerBtn').hidden=touch&&!connected&&matchMedia('(pointer:coarse)').matches
@@ -227,9 +228,24 @@ const Controller=(()=>{
       else if(!$('acknowledge').hidden)$('acknowledge').click()
       return
     }
+    if(me.walk&&!me.walk.kart){
+      if(pressed.includes(gearButton)){toggleGear();return}
+      if(typeof gearOpen!=='undefined'&&gearOpen){
+        if(pressed.includes(12))requestAction('comet')
+        else if(pressed.includes(14))requestAction('spray')
+        else if(pressed.includes(15))requestAction('rescue')
+        else if(pressed.includes(13)&&!Online.active)requestAction('drill')
+        else if(hit('jump'))requestAction('guitar')
+        else if(hit('engine'))requestAction('drums')
+        else if(pressed.includes(funButton)&&me.walk.instrument)requestAction('use')
+        return
+      }
+    }
     if(pressed.includes(13)&&me.walk){requestAction('kart');return}
     if(me.walk?.kart){
       if(hit('car'))requestAction('kart')
+      else if(me.kart?.comet&&hit('jump'))requestAction('jump')
+      else if(me.kart?.comet&&pressed.includes(funButton))requestAction('fun')
       else if(hit('engine'))requestAction('use')
       return
     }
@@ -383,6 +399,7 @@ const Controller=(()=>{
     window.addEventListener('keydown',gesture,true)
   }
   return {init,clear,poll,feedback,get look(){return sample?.look},
-    key(name){return pad?label(name==='fun'?funButton:map[name]):''},
+    key(name){return pad?label(name==='gear'?gearButton:name==='fun'?funButton:map[name]):''},
+    get boost(){return !!(sample&&previous?.includes(map.jump))},
     combine:(...args)=>Input.combine(sample,...args)}
 })()

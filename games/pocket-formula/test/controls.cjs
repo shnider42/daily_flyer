@@ -504,3 +504,51 @@ test('K and T are foot shortcuts, F can park the kart and E honks without toggli
   assert.equal(env.me.walk.kart,false)
   assert.deepEqual(actions,['fun','kart','use','kart'])
 })
+
+test('Gear shortcuts, touch flight and a cancelled boost leave no stuck controls',()=>{
+  const {game,env,$,point}=mobile()
+  const actions=[]
+  let time=0,last
+  env.Timing={footStart:true};env.timed=null
+  env.me.walk={post:{}}
+  env.simulate=(dt,turn,throttle,net,cmd)=>{
+    last=cmd
+    if(!cmd.action)return
+    actions.push(cmd.action)
+    env.me.actionSeq=cmd.actionSeq
+    if(cmd.action==='comet'){env.me.walk.kart=true;env.me.kart={comet:true}}
+  }
+  const down=code=>env.onkeydown({code,preventDefault(){}})
+  const frame=()=>game.frame(time+=40)
+  down('KeyZ')
+  assert.equal($('openGear')['aria-expanded'],'true')
+  for(const n of '623451'){down('Digit'+n);frame()}
+  assert.equal($('gearTray').hidden,true)
+  down('Space');frame()
+  assert.equal(last.boost,true)
+  env.onkeyup({code:'Space'});frame()
+  assert.equal(last.boost,false)
+  point('fly','pointerdown',5);frame()
+  assert.equal(last.boost,true)
+  assert.equal(last.throttle,1)
+  point('fly','pointerup',7);frame()
+  assert.equal(last.boost,true)
+  point('fly','pointercancel',5);frame()
+  assert.equal(last.boost,false)
+  assert.equal(last.throttle,0)
+  down('KeyT');frame()
+  assert.deepEqual(actions,['drill','spray','rescue','guitar','drums','comet','jump','jump','fun'])
+})
+
+test('a drill can never be requested through online gear or shortcuts',()=>{
+  const {env,$}=mobile()
+  env.me.walk={post:{}}
+  env.Online.active=true
+  env.Timing={footStart:true};env.timed=null
+  const outgoing=[]
+  env.Online.action=name=>outgoing.push(name)
+  $('startDrill').onclick()
+  env.onkeydown({code:'Digit6',preventDefault(){}})
+  $('sprayFire').onclick()
+  assert.deepEqual(outgoing,['spray'])
+})

@@ -34,7 +34,7 @@ const Skid=(()=>{
     const wheels=trails.get(c)
     const speed=unit((c.v-3)/12)
     c.tireSlip=0
-    if(!speed||c.gravel||abs(c.t)>9.5||c.finished){
+    if(!speed||c.comet&&c.z>0||c.gravel||abs(c.t)>9.5||c.finished){
       for(const wheel of wheels)wheel.active=false
       return
     }

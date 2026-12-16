@@ -391,8 +391,125 @@ const DriverArt=(()=>{
     return {time,side,tip,loose,cp:cos(pitch),sp:sin(pitch),cr:cos(roll),sr:sin(roll)}
   }
 
-  function draw(g,c,time,cam){
-    const w=c.walk
+  // A strapped electric and a marching kit leave both feet free. The
+  // fretboard, sticks and gloves share the same projected contact points.
+  function instrument(g,w,joint,hip,lean,cam){
+    const beat=w.beat||0,fill=w.accent>0
+    const phase=fill?(.4-w.accent)/.09375:beat*4
+    const hit=n=>max(0,1-Math.abs(n-Math.round(n))*3.5)
+    const copper='#ffb933',chrome='#c8e1e8'
+    const hands={}
+    if(w.instrument==='guitar'){
+      const fret=.61+.075*sin(beat*PI)+.035*cos(beat*4*PI)
+      const strike=.121*sin(phase*PI+.35)
+      // Lift the neck on accented chords. Tilt the face up toward the
+      // player so the cutaways are visible from directly overhead too.
+      const tilt=.33+.08*cos(PI*beat)+.21*(w.accent||0)
+      const face=.76-.46*cam.sr
+      const p=(u,v=0,h=0)=>joint(.245-u*.94+v*.23,lean+.30+.092*u-v*face+h,hip+.082+tilt*u+v*.88+h)
+      const body=[[-.17,-.215],[-.29,.027],[-.22,.246],[-.057,.211],[.09,.127],[.29,.272],
+        [.239,.095],[.15,.032],[.276,-.181],[.056,-.115],[-.027,-.245]]
+      line(g,ink,.113,joint(-.215,lean,hip+.5),p(.125),p(-.12))
+      line(g,copper,.043,joint(-.215,lean,hip+.5),p(.125),p(-.12))
+      line(g,ink,.07,...body.map(([u,v])=>p(u,v)),p(...body[0]))
+      g.fillStyle='#fa5331';g.fill()
+      line(g,'#ffbf52',.043,p(-.22,.172),p(-.073,.154),p(.061,.068))
+      line(g,ink,.154,p(.06),p(.906))
+      line(g,'#79372f',.104,p(.06),p(.906))
+      for(let i=0;i<8;i++)line(g,chrome,.015,p(.2+i*.076,-.05),p(.2+i*.076,.05))
+      line(g,ink,.167,p(.877),p(1.065,.081))
+      line(g,copper,.1,p(.877),p(1.065,.081))
+      for(const i of [0,1,2])oval(g,white,...p(.902+i*.07,.104+i*.028),.029,.035)
+      line(g,white,.077,p(.108,.084),p(.108,-.083))
+      line(g,ink,.06,p(-.124,.085),p(-.124,-.08))
+      for(const v of [-.022,.022])line(g,chrome,.014,p(-.124,v),p(.855,v))
+      hands[-1]=p(fret,0,.02);hands[1]=p(.006,strike,.03)
+    }else{
+      const heights=[hit(phase),fill?hit((phase-1)/2):hit((beat-.5))]
+      const waist=joint(0,lean,hip+.075)
+      for(const i of [-1,1]){
+        const drum=i<0?0:1
+        const x=.275*i,h=hip+.072+(i<0?.08:0),radius=i<0?.218:.29
+        const center=joint(x,lean+.494,h)
+        const bottom=joint(x,lean+.494,h-.267)
+        line(g,ink,.109,joint(i*.19,lean,hip+.5),waist,bottom)
+        line(g,chrome,.048,joint(i*.19,lean,hip+.5),waist,bottom)
+        line(g,ink,2*radius,bottom,center)
+        line(g,'#ca2825',2*radius-.072,bottom,center)
+        for(const edge of [-1,1]){
+          const u=x+edge*radius*.73
+          line(g,chrome,.028,joint(u,lean+.494,h-.26),joint(u,lean+.494,h))
+        }
+        oval(g,ink,...center,radius,radius*cam.cr+.018)
+        oval(g,i<0?copper:'#eff6fa',...center,radius*.85,radius*.85*cam.cr)
+        if(i<0){
+          oval(g,'#ffe699',...center,.128,.084*cam.cr)
+          oval(g,ink,...center,.045,.045)
+        }
+        const pulse=heights[drum]
+        hands[i]=joint(i*.21,lean+.238,h+.22-.12*pulse)
+        const tip=joint(x,lean+.471,h+.457*(1-pulse))
+        line(g,ink,.079,hands[i],tip);line(g,'#ffe39c',.04,hands[i],tip)
+        if(pulse>.55)oval(g,white,...tip,.078,.05)
+      }
+    }
+    return hands
+  }
+  function notes(g,w,head,k){
+    const beat=w.beat||0
+    for(let i=0;i<2;i++){
+      const age=(beat+i*.5)%1
+      if(beat>=i*.5){
+        const side=i?1:-1
+        g.save()
+        g.translate(head[0]+side*(.54+age*.34),head[1]-.35-age*.6)
+        const scale=min(2,max(1,22/k))*(w.accent>0?1.23:1)
+        g.scale(scale,scale);g.rotate(.19*side)
+        g.globalAlpha=min(1,4*(1-age))
+        const paint=w.instrument==='guitar'?'#ffdf62':'#7ff9ff'
+        for(const outline of [true,false]){
+          const color=outline?ink:paint,r=outline?.039:0
+          line(g,color,.047+2*r,[.057,0],[.057,-.253],[.165,-.2])
+          oval(g,color,0,0,.084+r,.061+r)
+        }
+        g.restore()
+      }
+    }
+  }
+
+  function extinguisher(g,r,joint,hip,lean){
+    const grip=joint(-.32,lean+.26,hip+.27),base=joint(-.43,lean+.16,hip-.297)
+    const nozzle=joint(.196,lean+.513,hip+.258)
+    const spout=joint(.134,lean+.793,hip+.286)
+    line(g,ink,.318,base,grip)
+    line(g,'#e42924',.253,base,grip)
+    line(g,'#ff9a70',.046,joint(-.491,lean+.17,hip-.268),joint(-.399,lean+.25,hip+.208))
+    line(g,white,.177,joint(-.37,lean+.21,hip-.08),joint(-.352,lean+.23,hip+.058))
+    line(g,ink,.085,grip,joint(-.215,lean+.512,hip+.076),nozzle)
+    line(g,ink,.14,nozzle,spout)
+    line(g,'#adc9cf',.066,nozzle,spout)
+    // Project each puff at its own height and distance, from the tip
+    // of the horn to the impacted car. No per-frame random jitter.
+    const elapsed=max(0,.95-r.spray),range=max(.9,r.range||0)
+    const front=min(1,max(0,elapsed*6)),pressure=min(1,r.spray*5)
+    const end=joint(.07,range,hip+.048)
+    g.save()
+    g.globalAlpha=pressure*.64
+    line(g,'#d7eefb',.111,spout,[spout[0]+front*(end[0]-spout[0]),spout[1]+front*(end[1]-spout[1])])
+    for(let i=0;i<30;i++){
+      const u=(elapsed*3+i*.618034)%1
+      if(u>front)continue
+      const a=4.01*i+elapsed*2,radius=.047+.269*u*u
+      const p=joint(.134*(1-u)+.416*u*cos(a),lean+.793+(range-lean-.793)*u,
+        hip+.286+u*(.393*sin(a)-.222))
+      g.globalAlpha=pressure*(.92-.687*u)
+      oval(g,i%4?'#f1fdff':'#b0d7ee',...p,radius,radius*.87)
+    }
+    g.restore()
+    return {'-1':grip,1:nozzle}
+  }
+
+  function draw(g,c,time,cam,w=c.walk){
     if(!w||w.ride!=null)return
     const p=point(w.s,w.t),center=ground(cam,p)
     if(!center||center.k<1)return
@@ -400,20 +517,24 @@ const DriverArt=(()=>{
     if(x< -3*k||x>W+3*k||y< -3*k||y>H+5*k)return
     const shooting=w.camera&&!w.hit
     const riding=w.scoot&&!w.hit
-    const yaw=shooting?(w.t<0?1:-1)*PI/2:w.yaw||0
+    const rescue=c.rescue,dragged=!w.hit&&rescue?.by!=null
+    const pulling=!w.hit&&rescue?.drag!=null,spraying=!w.hit&&rescue?.spray>0
+    const playing=!w.hit&&w.instrument&&!spraying&&!dragged&&!pulling
+    const yaw=shooting?(w.t<0?1:-1)*PI/2:spraying?rescue.yaw??w.yaw??0:w.yaw||0
     const rot=p.a+PI/2+yaw+cam.rot
     const co=cos(rot),si=sin(rot),fallen=!!w.hit
-    const pose=fallen?fallPose(w):null
+    const pose=fallen?fallPose(w):dragged?
+      {time:0,side:1,tip:1,loose:0,cp:.6,sp:.8,cr:-1,sr:0}:null
     const air=w.z||0,tuck=fallen?0:min(1,air/.95)
     const throwing=w.thrown&&!fallen&&w.throwTime>=0&&w.throwTime<.5
     const working=!fallen&&w.work>0
-    const run=fallen||working||riding?0:min(1,(w.speed||0)/5)*(1-tuck)
+    const run=pose||working||riding?0:min(1,(w.speed||0)/5)*(1-tuck)
     const sprint=w.dash>0?run:0
     const phase=w.stride||0,swing=sin(phase)*run
-    const breath=fallen?0:.014*sin(time*3)*(1-run)
+    const breath=pose?0:playing?.045*sin((w.beat||0)*PI*4):.014*sin(time*3)*(1-run)
     const ratchet=working?sin(12*PI*w.work):0
-    const hip=riding?.675:working?.49:.91+(.04*cos(2*phase)-.065)*run-.085*tuck-.076*sprint
-    const lean=riding?-.073:working?.275+.035*ratchet:.055+run*.14+.16*tuck+.1*sprint
+    const hip=riding?.675:working?.49:pulling?.676+.033*cos(2*phase):.91+(.04*cos(2*phase)-.065)*run-.085*tuck-.076*sprint
+    const lean=riding?-.073:working?.275+.035*ratchet:pulling?.205:.055+run*.14+.16*tuck+.1*sprint
     const color=c.color,accent=c.accent||white
     // Express the elevated skeleton in screen-aligned metres. Transform
     // the vertical axis separately from forward travel and lateral sway.
@@ -425,7 +546,7 @@ const DriverArt=(()=>{
         const front=forward*cr-right*sr
         right=right*cr+forward*sr
         forward=(up-hip)*sp+front*cp
-        up=max(.105-air,.19+(hip-.19)*max(0,cp)+(up-hip)*cp-front*sp)
+        up=max(.105-air,.19+(dragged?0:(hip-.19)*max(0,cp))+(up-hip)*cp-front*sp)
       }
       const z=up+air
       const dx=right*co+forward*si
@@ -453,7 +574,7 @@ const DriverArt=(()=>{
       supplies(g,c.stock,a,b-(c.stock?.66:.53),1)
     }
     // Keep the signal up during service, even when both hands are busy.
-    if(w.flag>0&&!fallen&&(working||throwing||shooting)){
+    if(w.flag>0&&!fallen&&(working||throwing||shooting||playing||spraying||pulling)){
       const wave=time*9
       yellowFlag(g,joint(.46,0,0),joint(.86,.44,1.88),co+.45*si<0?-1:1,wave)
     }
@@ -507,12 +628,22 @@ const DriverArt=(()=>{
       line(g,carbon,.102,foot,toe)
       oval(g,white,...toe,.064,.032)
     }
+    let hands
     function arm(side){
-      const drive=-side*swing*(1+.19*sprint)
+      const drive=hands||pulling?0:-side*swing*(1+.19*sprint)
       const shoulder=joint(side*.236,lean+.064*drive,hip+.51+breath)
       let elbow=joint(side*(.283+.18*tuck),lean-.073+.237*drive,hip+.221+.1*drive*drive+.19*tuck)
       let hand=joint(side*(.25+.385*tuck),lean+.08+.205*drive+.14*run,hip-.022+.32*run+.202*drive+.29*tuck)
-      if(pose){
+      if(dragged){
+        elbow=joint(side*.356,.122,hip+.57)
+        hand=joint(side*.21,0,hip+.75)
+      }else if(pulling){
+        elbow=joint(side*.331,.31,hip+.195)
+        hand=joint(side*.21,.565,.637)
+      }else if(hands){
+        elbow=joint(side*(side<0&&w.instrument==='guitar'?.46:.347),lean+.092,hip+.207)
+        hand=hands[side]
+      }else if(pose){
         const {time,tip,loose}=pose,lead=side*pose.side
         const reach=.18+tip*(.88+.32*side*pose.cr)+.84*loose*sin(12*time+lead)
         const bend=reach+.42*side*pose.cr*tip+.7*loose*sin(14*time-1+lead)
@@ -574,7 +705,7 @@ const DriverArt=(()=>{
     }
     const near=(pose?si*pose.cr+pose.sr*pose.cp*co:si)>=0?1:-1
     leg(-near);leg(near)
-    arm(-near)
+    if(!playing&&!spraying)arm(-near)
     const lower=joint(0,0,hip),upper=joint(0,lean,hip+.46+breath)
     line(g,ink,.488,lower,upper)
     line(g,color,.405,lower,upper)
@@ -602,11 +733,15 @@ const DriverArt=(()=>{
       g.fillText(String(c.number),0,1)
       g.restore()
     }
+    if(playing)hands=instrument(g,w,joint,hip,lean,cam)
+    if(spraying)hands=extinguisher(g,rescue,joint,hip,lean)
+    if(hands)arm(-near)
     arm(near)
     const head=joint(0,lean+.052,hip+.792+breath)
     const face=facingVector(rot,cam,pose)
     if(w.thrown)hood(g,head,face)
     else shell(g,c,head,face)
+    if(playing)notes(g,w,head,k)
     if(shooting)telephoto(g,joint,lean,hip+.706+breath,k,w.flash)
     if(riding&&w.horn>0){
       const [x,y]=head
@@ -617,6 +752,40 @@ const DriverArt=(()=>{
       }
     }
     g.restore()
+  }
+  // AI drivers have no controllable walk state. Draw their rescue pose
+  // from the same authoritative body position used by the rescuer.
+  function actions(g,cars,me,time,cam){
+    if(typeof Rescue==='undefined')return
+    const w=me.walk,looking=w&&!w.hit&&!w.camera&&!w.kart&&w.ride==null
+    for(const c of cars){
+      const body=c.rescue?.body
+      if(body&&!c.walk&&!(typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,body.s))){
+        draw(g,c,time,cam,body)
+      }
+      if(!looking)continue
+      const safe=c.rescue?.safe&&(body||c.walk&&(c.walk.jump||c.walk.safe)&&c.walk.ride==null&&!c.walk.hit)
+      if(!safe&&!Rescue.eligible(c))continue
+      const target=body||(safe?c.walk:c.walk?.kart?c.kart:c)
+      if(typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,target.s))continue
+      const center=ground(cam,point(target.s,target.t))
+      if(!center||center.k<6)continue
+      const {x,y,k}=center
+      if(x<0||x>W||y<0||y>H+2*k)continue
+      const size=min(1.35,max(.78,k/36))
+      const lift=k*(safe?2.1:1.28+cam.cr*1.72)+size*(9+2*sin(time*5))
+      g.save()
+      g.setTransform(D*size,0,0,D*size,D*x,D*max(14,y-lift))
+      g.lineCap=g.lineJoin='round'
+      oval(g,ink,0,0,11,11)
+      oval(g,safe?'#79efb1':'#ffb852',0,0,9,9)
+      if(safe)line(g,ink,2.55,[-4,0],[-1,3],[4,-3])
+      else{
+        line(g,ink,3.4,[0,-5],[0,.5])
+        oval(g,ink,0,4.24,1.65,1.65)
+      }
+      g.restore()
+    }
   }
   // Passengers see the badge over their carrier. In the driver's view
   // keep the badge out of the racing line, especially in the cockpit.
@@ -687,5 +856,5 @@ const DriverArt=(()=>{
     }
     g.restore()
   }
-  return {draw,debris,trackside,photo}
+  return {draw,debris,trackside,photo,actions}
 })()

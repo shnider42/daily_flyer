@@ -201,3 +201,25 @@ test('custom bumpers keep their existing assignments when throwing a ball',()=>{
   tap(4);tap(10)
   assert.deepEqual(actions,['use','fun'])
 })
+
+test('Xbox View opens gear, D-pad launches a Comet, A boosts and LB serves',()=>{
+  const {api,env,$,tick,tap,press}=desktop()
+  tick();tap(0)
+  env.me.walk={post:{}}
+  const actions=[]
+  env.simulate=(dt,x,y,net,cmd)=>{
+    if(!cmd.action)return
+    actions.push(cmd.action)
+    if(cmd.action==='comet'){env.me.walk.kart=true;env.me.kart={comet:true}}
+    if(cmd.action==='guitar')env.me.walk.instrument='guitar'
+  }
+  tap(8)
+  assert.equal($('gearTray').hidden,false)
+  tap(14);tap(15);tap(0);tap(4);tap(1);tap(12)
+  assert.equal($('gearTray').hidden,true)
+  tap(4);press(0,1)
+  assert.equal(api.controls().boost,true)
+  press(0,0)
+  assert.equal(api.controls().boost,false)
+  assert.deepEqual(actions,['spray','rescue','guitar','use','drums','comet','fun','jump'])
+})

@@ -105,7 +105,8 @@ function camera(){
   const jp=grid&&circuit==='suzuka',it=grid&&circuit==='imola'
   const car=me.walk?.kart&&me.kart&&!grid?me.kart:me
   const s=grid?(jp?-155:it?-89:car.s+20):car.s
-  const speed=clamp(car.v/(car.isKart?38:90),0,1)
+  const comet=car.comet&&!grid
+  const speed=clamp(car.v/(comet?58:car.isKart?38:90),0,1)
   // Keep the chase filter running in all modes. The short mount follows
   // the chassis more closely, but never rotates toward the next bend.
   const p=point(s,grid?0:car.t)
@@ -116,25 +117,39 @@ function camera(){
   const close=grid||!angled?0:(1-pullback)
   const chase=mode==='chase'?close*(car.isKart?.65:1):0
   const onboard=mode==='onboard'?close:0
-  const pitch=grid?(cars.length>6?.63:.24):angled?(60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
+  const pitch=grid?(cars.length>6?.63:.24):angled?(comet?55:60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
   const y=H*(grid?(portrait?.188:.48):(portrait?.643-.12*wreck:.695-.17*wreck)+
     chase*(portrait?.092:.05)+onboard*(portrait?.196:.19))
   const x=W*(grid&&!portrait?(jp?.83:it?.669:.74):.5)
   const cr=cos(pitch),sr=sin(pitch)
   const normal=angled?min(W/(23+6*speed),H/(29+28*speed)):min(W/29,H/(55+speed*51),W/(20+speed*12))
-  const scale=grid?(portrait?min(W/32,H/111):H/65):
+  let scale=grid?(portrait?min(W/32,H/111):H/65):
     normal*(1-chase-onboard)+chase*min(W/(10+speed*2),H/(12+speed*3))+
     onboard*min(W/(portrait?8.2+speed:5.5+speed),H/(4.6+.48*speed))
+  if(comet){
+    // Follow the ground point below the car. Ease out as a nearby ball
+    // climbs so the driver can judge the gap and time the next boost.
+    let room=(car.z||0)*.9
+    for(const owner of cars){
+      const ball=owner.midway?.ball
+      if(ball?.z>4){
+        const distance=hypot(roadGap(ball,car),ball.t-car.t)
+        room=max(room,1.85*(ball.z-4)*clamp(2-distance/16,0,1))
+      }
+    }
+    scale=min(W/(13+speed*4+room*.26),H/(18+speed*4+room))
+    if(!angled)scale*=.82
+  }
   // Leave enough visible track to brake at top speed, with the vanishing
   // point safely past the top scanline in either screen orientation.
   const range=car.isKart?116:car.stock?165:circuit==='indy'?175:200
   const target=car.isKart?84+speed*19:(110+speed*30)*chase+(range-10)*(1-chase)
   const ratio=hypot(max(x,W-x)*cr,y)/(scale*target)
   const weight=clamp((chase+onboard)*2,0,1)
-  const f=grid?H*1.32:H*2.38*(1-weight)+weight*y*sr/max(.025,cr-min(cr*.83,ratio))
+  const f=grid?H*1.32:comet?H*3.2:H*2.38*(1-weight)+weight*y*sr/max(.025,cr-min(cr*.83,ratio))
   const topDen=cr-y*sr/f
   const corner=hypot(max(x,W-x)*cr,y)/topDen
-  const k=max(corner/range,scale*(1+.43*wreck)*(car.isKart?1.21-.12*speed:1))
+  const k=max(corner/range,scale*(1+.43*wreck)*(car.isKart&&!comet?1.21-.12*speed:1))
   const bearing=heading+onboard*angle(p.a+car.yaw-heading)*.84
   const rot=-bearing-PI/2-look
   const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k,
@@ -243,9 +258,13 @@ function drawWorld(t,cam=camera()){
     if(c===me&&mounted)continue
     if(c.finished&&c!==me||art&&CircuitArt.otherDeck(cam,c.s))continue
     const p=point(c.s,c.t),center=ground(cam,p)
-    if(center)visible.push({c,p,center})
+    if(!center)continue
+    // Paint the shadow under traffic before sorting the flying chassis.
+    if(c.comet&&project(cam,p,p.a+PI/2+c.yaw))CarArt.cometShadow(g,c,t)
+    const depth=c.comet&&c.z?center.z-c.z*cam.k*cam.cr/cam.f:center.z
+    visible.push({c,p,center,depth})
   }
-  visible.sort((a,b)=>b.center.z-a.center.z)
+  visible.sort((a,b)=>b.depth-a.depth)
   for(const {c,p,center} of visible){
     const yaw=p.a+PI/2+c.yaw
     if(!project(cam,p,yaw))continue
@@ -258,6 +277,7 @@ function drawWorld(t,cam=camera()){
     if(c.helmet&&!(art&&CircuitArt.otherDeck(cam,c.helmet.s)))DriverArt.debris(g,c,t,cam)
     if(c.walk&&!c.walk.kart&&!(art&&CircuitArt.otherDeck(cam,c.walk.s)))DriverArt.draw(g,c,t,cam)
   }
+  if(typeof DriverArt!=='undefined')DriverArt.actions?.(g,cars,me,t,cam)
   if(typeof Midway!=='undefined')Midway.draw(g,cars,me,t,cam)
   // Mark only the local driver's loose helmet, at a constant screen size.
   if(me.walk&&!me.walk.kart&&!me.walk.hit&&me.helmet&&Helmet.ready(me.helmet)&&!(art&&CircuitArt.otherDeck(cam,me.helmet.s))){
@@ -442,7 +462,80 @@ function showFlag(){
   textAt('cautionText',flag.level===0?'Green · Clear':
     (flag.marshal?'Marshal slowing traffic':flag.level===2?'Double yellow':'Yellow')+' · '+(flag.distance>4?5*Math.round(flag.distance/5)+' m':'Here'))
 }
+function flightHud(k,key,speed){
+  const hint=(name,kb,what)=>[key(name)||(touch?'':kb),what].filter(Boolean).join(' · ')
+  textAt('where',(k.stopping?'Braking':k.reverse?'Reverse':'Comet')+' · '+speed)
+  let ball,nearest=Infinity
+  for(const b of cars){
+    const target=b.midway?.ball
+    if(!target)continue
+    const dist=TrackCrew.distance(k,target)
+    if(dist<nearest){ball=target;nearest=dist}
+  }
+  if(ball){
+    const bearing=atan2(roadGap(ball,k),ball.t-k.t)+k.yaw
+    const arrow='→↗↑↖←↙↓↘'[(Math.round(bearing*4/PI)+8)%8]
+    textAt('carDistance',arrow+' Ball · '+Math.ceil(nearest)+' m')
+  }
+  textAt('crewTask',k.z.toFixed(1)+' m · Boost '+Math.round(k.boost*100)+'%')
+  const score=k.hits+(k.hits===1?' hit · ':' hits · ')+k.aerials+(k.aerials===1?' aerial':' aerials')
+  textAt('crewHint',k.hits?score:ball?'Boost to volley':'Serve, then hold boost')
+  $('crewBar').hidden=false
+  $('crewBar').firstElementChild.style.transform='scaleX('+k.boost+')'
+  $('crewInfo').classList.toggle('ready',k.boosting)
+  $('serveBall').disabled=!!(k.serveWait||k.stopping)
+  textAt('serveTip',hint('fun','T',k.serveWait?k.serveWait.toFixed(1)+'s':'Toss ahead'))
+  $('fly').disabled=!!(k.stopping||k.reverse)
+  $('fly').classList.toggle('inUse',!!k.boosting)
+  textAt('flyTip',hint('jump','Space',k.boost<.12&&!k.z?'Charging':'Hold to fly'))
+}
+function gearHud(w,key,locked){
+  const comet=w.kart&&me.kart?.comet
+  $('flightActions').hidden=!comet||locked||!!me.kart?.d.out
+  const available=!locked&&w.post&&!w.kart&&!w.scoot&&!w.camera&&w.ride==null
+  $('openGear').hidden=!available
+  const open=typeof gearOpen!=='undefined'&&gearOpen
+  const dragging=me.rescue?.drag!=null,helped=me.rescue?.by!=null
+  $('hud').classList.toggle('rescuing',dragging||helped)
+  if(!available){
+    if(open)setGear(false)
+    return
+  }
+  const pad=key('gear')
+  const label=(button,kb,extra)=>[pad?button:touch?'':kb,extra].filter(Boolean).join(' · ')
+  textAt('gearTitle',label(pad,'Z',open?'Back':'Gear'))
+  textAt('gearTip',dragging?'Release driver':helped?'Stand up':open?'Trackside tools':'Comet · Rescue · Jam')
+  const info=typeof Rescue!=='undefined'?Rescue.prompt(me,cars):null
+  if(!open||!info)return info
+  const solo=canDrill()
+  $('gearTray').classList.toggle('soloOff',!solo)
+  $('startDrill').hidden=!solo
+  const busy=Rescue.busy(me),blocked=w.jump||w.kit||busy
+  $('startDrill').disabled=!!(w.safe||blocked)
+  $('getComet').disabled=!!(w.safe||blocked||Kart.remaining(me.kart)||me.kart&&!Kart.stopped(me.kart))
+  $('sprayFire').disabled=!!(w.safe||blocked)
+  $('dragDriver').disabled=!!(w.safe||w.kit||w.jump||me.rescue?.spray)
+  textAt('rescueText',dragging?'Release':helped?'Stand up':'Rescue')
+  textAt('cometTip',label('D-pad ↑','1',w.safe?'Jump back':w.kit?'Hands full':Kart.remaining(me.kart)?Math.ceil(Kart.remaining(me.kart))+'s':'Fly & volley'))
+  textAt('drillTip',label('D-pad ↓','6','Solo practice'))
+  textAt('sprayTip',label('D-pad ←','2',info.spray))
+  textAt('rescueTip',label('D-pad →','3',dragging||helped?'Let go':info.rescue))
+  for(const id of ['guitar','drums']){
+    const playing=w.instrument===id
+    $(id).disabled=!!blocked
+    $(id).classList.toggle('inUse',playing)
+    $(id).setAttribute('aria-pressed',String(playing))
+    textAt(id+'Tip',label(key(id==='guitar'?'jump':'engine'),id==='guitar'?'4':'5',playing?'Stop':'Play'))
+  }
+  $('playFill').hidden=!w.instrument
+  if(w.instrument){
+    textAt('fillText',w.instrument==='guitar'?'Strum':'Drum fill')
+    textAt('fillTip',label(key('fun'),'E',w.accent?'Playing':'Accent'))
+  }
+  return info
+}
 function crewHud(w,key,locked){
+  const assist=gearHud(w,key,locked)
   const live=!locked&&!!w.post
   for(const id of ['crewInfo','footExtras','waveFlag','dashFoot','useKit','returnFoot'])$(id).hidden=!live
   $('crewScore').hidden=!me.crew
@@ -475,7 +568,7 @@ function crewHud(w,key,locked){
   const binding=(dir,k)=>key('car')?'D-pad '+dir:touch?'':k
   if(typeof Kart!=='undefined'){
     const k=me.kart,exit=w.kart,wait=Kart.remaining(k)
-    const nearby=k&&!k.d.out&&TrackCrew.distance(w,k)<2.8
+    const nearby=k&&!k.comet&&!k.d.out&&TrackCrew.distance(w,k)<2.8
     const still=k&&Kart.stopped(k)
     const label=exit?k.stopping?'Cancel exit':still?'Hop out':'Brake & exit':nearby?'Get back in':k?'Call kart':'Go-kart'
     const tip=w.safe?'Jump back':w.kit?'Hands full':wait?Math.ceil(wait)+'s':k&&!still?'Moving':nearby?'Kart':k?'Bring here':'Spawn'
@@ -499,7 +592,7 @@ function crewHud(w,key,locked){
         const x=other.kart.t-k.t,y=roadGap(other.kart,k)
         const bearing=atan2(y,x)+k.yaw
         const arrow='→↗↑↖←↙↓↘'[(Math.round(bearing*4/PI)+8)%8]
-        textAt('carDistance',arrow+' Kart '+other.number+' · '+Math.ceil(hypot(x,y))+' m')
+        textAt('carDistance',arrow+(other.kart.comet?' Comet ':' Kart ')+other.number+' · '+Math.ceil(hypot(x,y))+' m')
       }
       textAt('kartTip',[binding('↓','K'),k.d.out&&!still?'Wait for stop':k.stopping?'Braking':still?'On foot':'Auto stop'].filter(Boolean).join(' · '))
       textAt('crewTask',k.d.out?k.d.out:k.result?'200 m · '+seconds(k.result):'Kart dash · '+Math.ceil(left)+' m left')
@@ -513,6 +606,7 @@ function crewHud(w,key,locked){
       textAt('useText','Honk!')
       textAt('useTip',hint('engine','E',k.d.out?'Out':k.hornWait?'Wait':'Beep beep'))
       $('useKit').disabled=!!k.hornWait||!!k.d.out
+      if(k.comet&&!k.d.out)flightHud(k,key,speed)
       return
     }
   }
@@ -562,7 +656,7 @@ function crewHud(w,key,locked){
     $(id).disabled=wait>0||!!w.jump
     $(id).classList.toggle('inUse',!!w[name])
     textAt(tip,w[name]?'Active '+w[name].toFixed(1)+'s':wait?'Ready in '+Math.ceil(wait)+'s':
-      hint(binding,keyboard,name==='flag'?'Slow AI':'1.25s'))
+      hint(binding,keyboard,name==='flag'?(cars.some(c=>!c.human)?'Slow AI':'Warn drivers'):'1.25s'))
   }
   $('returnFoot').hidden=!$('enterCar').hidden
   $('returnFoot').disabled=!!w.jump
@@ -570,7 +664,18 @@ function crewHud(w,key,locked){
   textAt('returnTip',hint('brake','R',w.returning?w.returning.toFixed(1)+'s':'Stand still'))
   const aim=TrackCrew.aim(w,cars)
   let title,detail,progress=0
-  if(w.work){
+  if(w.instrument){
+    title=(w.instrument==='guitar'?'Guitar':'Drums')+' '+(w.part+1)+' · 120 BPM'
+    detail=hint('engine','E',w.instrument==='guitar'?'Strum':'Drum fill')
+    progress=w.beat%2/2
+    $('useKit').disabled=false
+    textAt('useText',w.instrument==='guitar'?'Strum':'Drum fill')
+    textAt('useTip',hint('engine','E',w.accent?'Playing':'Accent'))
+  }else if(assist?.hint||assist&&typeof gearOpen!=='undefined'&&gearOpen&&!w.work&&!w.returning){
+    title=w.ttl?w.notice:assist.hint||(w.kit?'Deliver supplies first':w.safe?'Jump back for vehicles & rescue':'Trackside gear')
+    detail=w.ttl&&assist.hint?assist.hint:me.rescue?.drag!=null?'Clear wreck by 4 m':me.rescue?.by!=null?'Move to stand up':
+      assist.spray==='Refill'?'Refill at post · '+dir(w,post):assist.hint?'Gear · Spray or rescue':'Spray within 7 m · Pull within 3.6 m'
+  }else if(w.work){
     title=task+' · #'+target.number
     detail='Stay still · '+(w.elapsed||0).toFixed(1)+'s'
     progress=w.work

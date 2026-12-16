@@ -1,6 +1,6 @@
 # DFE Pocket Formula, Pocket Stock and Pocket Chariots
 
-Formula and Stock support solo play and private races for 2–4 drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock races run a 33-car field. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [performance measurements](PERFORMANCE.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+Formula and Stock support solo play and private races for 2–4 drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in either series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [performance measurements](PERFORMANCE.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
 ## Pocket Chariots
 
@@ -89,6 +89,7 @@ Connect a controller by USB or Bluetooth. Focus the game and press a button to w
 | D-pad right | D-pad right | Accept pickup | Request, cancel or leave ride |
 | D-pad down | D-pad down | Sound mixer | Call, board or park a kart |
 | LB | L1 | — | Toss a beach ball or return a pass |
+| View | Share | — | Open or close Gear |
 | Menu | Options | Pause, resume or acknowledge retirement | Pause or acknowledge retirement |
 
 Use the D-pad to move through controls. Left and right adjust sliders and the driver selector. A selects and B goes back. On track, release both triggers to coast. Brake takes priority when both triggers are held. The bars beneath the tachometer show brake pressure on the left and throttle on the right. The right stick recenters on release and works even after retirement.
@@ -119,7 +120,7 @@ Select **Preview** to hear a repeating 16-second sequence of shifts, tire squeal
 
 ## On foot
 
-Choose **On foot** before starting solo or creating a room in [Formula](https://dfe-pocket-formula.onrender.com/?series=formula&mode=foot) or [Stock](https://dfe-pocket-formula.onrender.com/?series=stock&mode=foot). The field takes off and the human drivers start beside their parked cars. In a room, the host selects the start for everyone. Only your car can earn laps. Crew points and personal bests last for this race and stay off the public timing boards.
+Choose **On foot** before starting solo or creating a room in [Formula](https://dfe-pocket-formula.onrender.com/?series=formula&mode=foot) or [Stock](https://dfe-pocket-formula.onrender.com/?series=stock&mode=foot). The human drivers start beside their parked cars. Any AI drivers take off. In a room, the host selects the start for everyone. Only your car can earn laps. Crew points and personal bests last for this race and stay off the public timing boards.
 
 | Key | What to try |
 | --- | --- |
@@ -133,6 +134,28 @@ Choose **On foot** before starting solo or creating a room in [Formula](https://
 | V | Vault the barrier with **Space**, equip the camera and press **V** again to photograph passing cars. Catch new cars, packs, centered shots and friends for points. **E** puts the camera away. Photos are scored in the race and do not save image files. |
 | J | Request a ride. A friend can drive within 12 m, slow to 6 m/s or less and press **J** to pick you up. Each car takes one passenger, and the nearest request has priority. If no other human driver is active, catch a passing AI or join the nearest moving one after 2.5 seconds. Press again to hop off behind the barrier. |
 | R | Stand still for 2.25 seconds to return to your car. Moving cancels the return. Use **F** beside the car to get in immediately. |
+
+### Gear
+
+Tap **Gear** while on foot or press **Z**, Xbox **View** or PlayStation **Share**. Press again for the normal tools. Number keys also work with Gear closed. The controller hints reflect your current layout.
+
+| Action | Keyboard | Xbox / PlayStation with Gear open |
+| --- | --- | --- |
+| Call a Comet | 1 | D-pad up |
+| Spray extinguisher | 2 | D-pad left |
+| Rescue or release a driver | 3 | D-pad right |
+| Play or stop guitar | 4 | A / Cross |
+| Play or stop drums | 5 | B / Circle |
+| Add a strum or fill | E | LB / L1 |
+| Start a solo rescue drill | 6 | D-pad down |
+
+**Comet.** Call this sports car on clear pavement. Its top speed is 209 km/h (130 mph), between a kart and a race car. Tap **Space** or **A / Cross** to jump. Hold to boost, steer in flight and land to recharge. On touch screens, hold **Boost** to accelerate and fly together. **Serve ball** (**T** or **LB / L1**) tosses the ball ahead. Try serving from a stop and immediately boosting. A ground volley earns one crew point and an aerial earns three. You can hit another player's ball. **K**, **F** or **Y / Triangle** brakes and parks. The Comet and kart share damage and one parking slot. Neither earns race laps.
+
+**Rescue.** Look for an orange exclamation mark over a stopped wreck. From within 7 m, tap **Extinguisher** and keep the fire in range for the burst. You get three bursts and can refill at a supply post. Get within 3.6 m of a trapped driver, select **Rescue** and follow the arrow toward a rail. Keep pulling along the rail if the driver is still within 4 m of the wreck. A successful rescue gets them over the barrier. Tap **Release** to let go early. A human being rescued can move to stand up at any time. An extinguished fire earns three points and a rescue earns six. The wreck remains retired.
+
+To practice, choose **On foot → Start on foot → Gear → Rescue drill** in solo play. The drill stages an incident with one of the existing AI drivers. It is unavailable in multiplayer and timed sessions.
+
+**Music.** Play guitar or drums while walking. Musicians nearby share a beat and take different parts. Tap **Strum** or **Drum fill** to add an accent. Select the instrument again to stop.
 
 ### Kart dash
 
@@ -184,7 +207,9 @@ The server runs the same decision code as solo races. Tactical state stays in th
 
 Choose **Multiplayer → Create room** and share the six-character code or use **Copy link**. Up to three friends can join. Each friend opens the invite and selects **Join**, or enters the code in Multiplayer. The host can start with two, three or four drivers. The host chooses the series, track, laps, grid size, start mode and damage. Each player picks a driver and tires in **Race setup**. A duplicate choice gets a free teammate when possible, then another available car. The lobby shows everyone's assigned number and tires.
 
-AI fills the rest of the grid. Four people on a six-car Formula grid race two AI drivers. The same room on a 22-car grid has 18 AI drivers. Stock has 33 cars in total. Online menus release your controls while the clock keeps running. The host leaving the lobby closes the room. After the start, anyone who disconnects retires and the others can keep racing, even if the host leaves. An active race supports no late joins or reconnections.
+For a private race without AI, select **Multiplayer → Players only · No AI → Create room**. The host sets this before creating the room. The field contains just the two, three or four players who joined. This also works with **On foot**. If all remaining drivers wreck, they have 30 seconds to get out. The room stays open while anyone is active on foot, subject to the normal two-hour room limit.
+
+By default AI fills the rest of the grid. Four people on a six-car Formula grid race two AI drivers. The same room on a 22-car grid has 18 AI drivers. Stock has 33 cars in total. Online menus release your controls while the clock keeps running. The host leaving the lobby closes the room. After the start, anyone who disconnects retires and the others can keep racing, even if the host leaves. An active race supports no late joins or reconnections.
 
 The Render service runs one in-memory Node process on the same branch. It simulates each room independently at 90 Hz and publishes 22.5 updates per second. The browser requests compact changes between full snapshots. Structural breaks carry the time, impact pose and missing parts once in the compact stream. Each client reconstructs the trajectories at 90 Hz. A slow connection resumes with a fresh full snapshot. The server supports up to 88 cars across active rooms. Use Node 20 or newer. In `server/`, run `npm ci --omit=dev --ignore-scripts`, `npm test` and `npm start`. The default port is 10000 and the readiness endpoint is `/health`. For local clients, set the endpoint in `public/online.js` to your local server and use a localhost static preview. The public server can take time to wake after inactivity. An instance restart clears rooms.
 

@@ -122,11 +122,28 @@ $('saveSteer').onclick=()=>Garage.modal()
 showTuning()
 const contactsById=new Map()
 const runPad=$('runPad')
-let footX=0,footY=0,footAction=null
+let footX=0,footY=0,footAction=null,gearOpen=false,boostPointer=null
+function setGear(open){
+  gearOpen=open
+  $('hud').classList.toggle('gearOpen',open)
+  $('gearTray').hidden=!open
+  $('openGear').setAttribute?.('aria-expanded',String(open))
+}
+function toggleGear(){
+  const w=me.walk
+  if(state==='run'&&w?.post&&!w.hit&&!w.kart&&!w.scoot&&!w.camera&&w.ride==null&&!Online.ended)setGear(!gearOpen)
+}
 $('hud').classList.toggle('touch',touch)
+function canDrill(){
+  return !Online.active&&typeof Timing!=='undefined'&&Timing.footStart
+}
 function requestAction(action){
   if(state!=='run'||Garage.sheet||count>0||Online.ended||me.walk?.hit)return
-  if(me.walk?.kart&&action!=='kart'&&action!=='use')return
+  if(me.walk?.kart&&action!=='kart'&&action!=='use'&&!(me.kart?.comet&&['jump','fun','comet'].includes(action)))return
+  if(action==='drill'&&(!me.walk||!canDrill()))return
+  // Holding boost launches directly in physics. Preserve a same-frame
+  // serve instead of overwriting it with the redundant jump tap.
+  if(action==='jump'&&me.walk?.kart&&footAction?.action==='fun')return
   if(Online.active)Online.action(action)
   else footAction={action,actionSeq:(me.actionSeq||0)+1}
 }
@@ -150,8 +167,22 @@ function bindTrackButton(id,act){
 for(const [id,action] of Object.entries({
   leaveCar:'exit',enterCar:'enter',jumpWall:'jump',dashFoot:'dash',useKit:'use',
   waveFlag:'flag',returnFoot:'return',goScoot:'scoot',takePhoto:'photo',getRide:'ride',giveRide:'ride',
-  getKart:'kart',goFun:'fun'
+  getKart:'kart',goFun:'fun',getComet:'comet',startDrill:'drill',sprayFire:'spray',
+  dragDriver:'rescue',guitar:'guitar',drums:'drums',playFill:'use',serveBall:'fun'
 }))bindTrackButton(id,()=>requestAction(action))
+bindTrackButton('openGear',toggleGear)
+const fly=$('fly')
+fly.onpointerdown=e=>{
+  if(fly.disabled||boostPointer!==null||!me.walk?.kart||!me.kart?.comet)return
+  e.preventDefault()
+  boostPointer=e.pointerId
+  fly.setPointerCapture?.(boostPointer)
+  requestAction('jump')
+}
+fly.onpointerup=fly.onpointercancel=fly.onlostpointercapture=e=>{
+  if(e.pointerId===boostPointer)boostPointer=null
+}
+fly.onclick=e=>{if(!e.detail&&!e.pointerType)requestAction('jump')}
 function useHelmet(){requestAction(me.walk?.thrown?'pickup':'throw')}
 bindTrackButton('throwHelmet',useHelmet)
 function runStick(e,press){
@@ -193,7 +224,7 @@ function releaseControl(id){
 }
 function clearInput(){
   if(typeof Controller!=='undefined')Controller.clear()
-  keys={};footAction=null
+  keys={};footAction=null;boostPointer=null;setGear(false)
   for(const id of contactsById.keys())releaseControl(id)
 }
 function moveStick(e,press){
@@ -347,13 +378,18 @@ onkeydown=e=>{
     e.preventDefault();requestAction('ride');return
   }
   if(state==='run'&&me.walk&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-    const mapped={KeyE:'use',KeyV:'photo',KeyG:'scoot',KeyQ:'flag',KeyK:'kart',KeyT:'fun',
+    if(e.code==='KeyZ'){e.preventDefault();toggleGear();return}
+    const mapped={Digit1:'comet',Digit2:'spray',Digit3:'rescue',Digit4:'guitar',Digit5:'drums',Digit6:'drill',
+      KeyE:'use',KeyV:'photo',KeyG:'scoot',KeyQ:'flag',KeyK:'kart',KeyT:'fun',
       ShiftLeft:'dash',ShiftRight:'dash',KeyR:'return'}[e.code]
     if(mapped){e.preventDefault();requestAction(mapped);return}
   }
   if(state==='run'&&me.walk&&['Space','KeyH'].includes(e.code)){
     e.preventDefault()
-    if(e.code==='Space')requestAction('jump')
+    if(e.code==='Space'){
+      if(me.walk.kart&&me.kart?.comet)keys.Space=1
+      requestAction('jump')
+    }
     else useHelmet()
     return
   }
@@ -371,9 +407,16 @@ function controls(){
   // The parked car keeps its runner during a kart ride, but the kart
   // consumes the regular steering and pedal axes, including after a DNF.
   const onFoot=!!me.walk&&!me.walk.kart
-  if(typeof Controller!=='undefined')return Controller.combine(onFoot,x,y,onFoot?footX:steer,onFoot?footY:gas)
-  if(onFoot)return {turn:0,throttle:0,walkX:clamp(footX+x,-1,1),walkY:clamp(footY+y,-1,1)}
-  return {turn:clamp(steer+x,-1,1),throttle:clamp(gas+y,-1,1),walkX:0,walkY:0}
+  const pad=typeof Controller!=='undefined'&&Controller
+  const command=pad?pad.combine(onFoot,x,y,onFoot?footX:steer,onFoot?footY:gas):
+    onFoot?{turn:0,throttle:0,walkX:clamp(footX+x,-1,1),walkY:clamp(footY+y,-1,1)}:
+      {turn:clamp(steer+x,-1,1),throttle:clamp(gas+y,-1,1),walkX:0,walkY:0}
+  if(me.walk?.kart&&me.kart?.comet){
+    command.boost=!!(keys.Space||boostPointer!==null||pad?.boost)
+    // A thumb on Boost can't also reach the accelerator.
+    if(boostPointer!==null&&!command.throttle)command.throttle=1
+  }
+  return command
 }
 function frame(now){
   if(typeof Controller!=='undefined')Controller.poll(now)

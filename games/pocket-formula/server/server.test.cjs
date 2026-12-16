@@ -161,6 +161,76 @@ test('four-seat lobby replaces guests, compacts their choices and launches three
   assert.match((await late.read('error')).message,/racing/)
 })
 
+test('only the host can disable AI, and the grid follows occupied seats',{timeout:5000},async t=>{
+  const {connect,engine}=await setup(t)
+  const host=await connect(),guest=await connect()
+  const create={type:'create',maxPlayers:4,extras:true,noAI:true}
+  host.send({...create,noAI:1})
+  assert.match((await host.read('error')).message,/AI setting/)
+  host.send({...create,extras:false})
+  assert.match((await host.read('error')).message,/reload/i)
+  host.send(create)
+  const {code,gridSize}=await host.read('room')
+  assert.equal(gridSize,1)
+  const join={type:'join',code,maxPlayers:4,noAI:false}
+  guest.send(join)
+  assert.match((await guest.read('error')).message,/reload/i)
+  guest.send({...join,extras:true})
+  for(const p of [host,guest]){
+    const room=await p.read('room')
+    assert.deepEqual([room.noAI,room.gridSize],[true,2])
+  }
+  guest.ws.close()
+  assert.equal((await host.read('room')).gridSize,1)
+  const replacement=await connect()
+  replacement.send({...join,extras:true})
+  await replacement.read('room')
+  await host.read('room')
+  host.send({type:'start'})
+  await host.read('state')
+  assert.deepEqual([engine.options.noAI,engine.options.gridSize,engine.options.players],[true,2,2])
+})
+
+for(const [series,players] of [['formula',2],['stock',3],['formula',4]]){
+  test(series+' players-only lobby, grid and live updates agree for '+players+' drivers',{timeout:8000},async t=>{
+    const {connect,advance}=await setup(t,true)
+    const opts={track:'indy',series,gridSize:series==='stock'?33:6,laps:1,level:'medium',drivers:[null],compounds:['soft']}
+    const host=gameClient(await connect(),opts),clients=[host]
+    const receive=type=>Promise.all(clients.map(c=>c.receive(type)))
+    host.$('noAI').checked=true
+    host.$('noAI').onchange()
+    assert.match(host.$('roomSettings').textContent,/No AI/)
+    host.open()
+    await host.receive('room')
+    for(let i=1;i<players;i++){
+      const guest=gameClient(await connect(),opts)
+      clients.push(guest)
+      guest.open(host.$('invite').textContent)
+      await receive('room')
+    }
+    for(const c of clients){
+      assert.ok(c.$('roomSettings').textContent.includes(players+' drivers · No AI'))
+      assert.equal(c.$('seats').textContent.split('\n').length,players)
+    }
+    host.$('launch').onclick()
+    await receive('state')
+    for(const [slot,c] of clients.entries()){
+      assert.equal(c.snapshot.cars.length,players)
+      assert.equal(c.app.cars.length,players)
+      assert.ok(c.app.cars.every(car=>car.human))
+      assert.equal(c.app.me.slot,slot)
+      assert.equal(c.$('yourSeat').textContent,'You #'+c.app.me.number)
+    }
+    advance(100)
+    await receive('state')
+    for(const c of clients){
+      assert.equal(c.snapshot.rows.length,players)
+      assert.equal(c.ack.length,players)
+      c.app.Online.stop()
+    }
+  })
+}
+
 test('same state, ordered inputs, neutral after timeout, guest retirement and finish',{timeout:4000},async t=>{
   const {connect,engine,advance}=await setup(t)
   const host=await connect(), guest=await connect()
@@ -294,7 +364,7 @@ test('two clients drive the shared simulation and the guest races on after host 
 })
 
 function roomSource(...extra){
-  return ['track','roster','damage','skid','strategy','pit','flags','helmet','foot','midway','kart','race',...extra]
+  return ['track','roster','damage','skid','strategy','pit','flags','helmet','foot','midway','kart','rescue','music','race',...extra]
     .map(f=>readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
 }
 
@@ -1676,3 +1746,101 @@ for(const series of ['formula','stock']){
     }
   })
 }
+
+for(const series of ['formula','stock']){
+  test(series+' shares a band, a fill, Comet flight and aerial points on compact sockets',{timeout:10000},async t=>{
+    const factory=new Function('options',roomSource()+`
+      const race=onlineRace({...options,footStart:true})
+      for(const c of cars)if(!c.human)c.finished=true
+      return race
+    `)
+    const {host,guest,tick}=await indyRoom(t,factory,series)
+    const self=host.app.me,friend=guest.app.me,mirror=guest.app.cars[self.id]
+    host.app.Online.action('guitar')
+    await tick(100)
+    guest.app.Online.action('drums')
+    host.app.Online.action('use')
+    await tick(100)
+    assert.equal(self.walk.beat,friend.walk.beat)
+    assert.equal(friend.walk.instrument,'drums')
+    assert.equal(mirror.walk.instrument,'guitar')
+    assert.equal(mirror.walk.strike,1)
+    assert.ok(mirror.walk.accent>0)
+    host.app.Online.action('comet')
+    await tick(50)
+    assert.equal(mirror.walk.instrument,null)
+    assert.ok(mirror.kart.comet)
+    host.app.Online.action('fun')
+    await tick(50)
+    assert.deepEqual(self.midway.ball,mirror.midway.ball)
+    host.controls.boost=true
+    host.controls.throttle=1
+    for(let i=0;i<5;i++)await tick(200)
+    assert.ok(self.kart.z>2&&self.kart.boosting&&self.kart.boost<1)
+    assert.equal(self.kart.aerials,1)
+    assert.equal(mirror.crew.points,3)
+    assert.deepEqual(self.kart,mirror.kart)
+    host.controls.boost=false
+    await tick(100)
+    assert.ok(!mirror.kart.boosting)
+    host.app.Online.stop()
+  })
+}
+
+test('two clients agree on putting out a fire and evacuating a human driver',{timeout:10000},async t=>{
+  const factory=new Function('options',roomSource()+`
+    const race=onlineRace({...options,footStart:true})
+    for(const c of cars)if(!c.human)c.finished=true
+    const wreck=cars.at(-2)
+    Object.assign(me.walk,{s:600,t:2.5})
+    Object.assign(wreck,{s:600,t:0,v:0,u:0,walk:null,retired:2})
+    Object.assign(wreck.d,{out:'Engine fire',fire:true,engine:1})
+    return race
+  `)
+  const {host,guest,tick}=await indyRoom(t,factory)
+  const helper=host.app.me,patient=guest.app.me
+  host.app.Online.action('spray')
+  await tick(150)
+  assert.ok(guest.app.cars[helper.id].rescue.spray>0)
+  for(let i=0;i<4;i++)await tick()
+  assert.equal(patient.d.fire,false)
+  assert.equal(helper.crew.points,3)
+  host.app.Online.action('rescue')
+  await tick(100)
+  assert.equal(patient.rescue.by,helper.id)
+  assert.equal(helper.rescue.drag,patient.id)
+  host.controls.walkX=1
+  for(let i=0;i<20&&!patient.rescue.safe;i++)await tick()
+  assert.equal(patient.rescue.safe,true)
+  assert.equal(patient.d.out,'Engine fire')
+  assert.equal(helper.crew.points,9)
+  assert.deepEqual(patient.rescue,host.app.cars[patient.id].rescue)
+  host.app.Online.stop()
+})
+
+test('gear rooms keep drills offline, reject malformed thrust and release stale boost',async t=>{
+  const {connect,engine,advance}=await setup(t)
+  const [host,guest]=await Promise.all([connect(),connect()])
+  const options={foot:true,karts:true,extras:true,maxPlayers:4}
+  host.send({type:'create',...options})
+  const {code}=await host.read('room')
+  guest.send({type:'join',...options,code})
+  await Promise.all([host.read('room'),guest.read('room')])
+  host.send({type:'start'})
+  await Promise.all([host.read('state'),guest.read('state')])
+  const cmd={type:'input',turn:0,throttle:1,seq:1,actionSeq:1}
+  for(const invalid of [{action:'drill'},{boost:1},{boost:'true'}]){
+    guest.send({...cmd,...invalid})
+    assert.match((await guest.read('error')).message,/Invalid driver input/)
+  }
+  guest.send({...cmd,boost:true,action:'jump'})
+  const flushed=once(guest.ws,'pong')
+  guest.ws.ping()
+  await flushed
+  advance(50)
+  await host.read('state')
+  assert.equal(engine.inputs[1].boost,true)
+  advance(460)
+  await host.read('state')
+  assert.equal(engine.inputs[1].boost,false)
+})

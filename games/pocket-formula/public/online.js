@@ -24,7 +24,8 @@ const Online=(()=>{
   }
   function description(o){
     const size=Roster.size(o.gridSize)
-    const field=o.players>=2?o.players+' drivers + '+(size-o.players)+' AI':size+' cars · AI fills the grid'
+    const field=o.noAI?(o.players>=2?o.players+' drivers':'Players only')+' · No AI':
+      o.players>=2?o.players+' drivers + '+(size-o.players)+' AI':size+' cars · AI fills the grid'
     return (o.footStart?'On foot · ':'')+Garage.label(o.track)+(Roster.series(o.track,o.series)==='stock'?' · Stock cars':' · Formula')+
       ' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage\n'+field
   }
@@ -33,13 +34,16 @@ const Online=(()=>{
     Garage.modal('lobby')
     $('connect').hidden=false;$('waiting').hidden=true
     $('launch').disabled=false
-    $('roomSettings').textContent=description({...Garage.options(),footStart:typeof Timing!=='undefined'&&Timing.footStart})+' · Host sets the race.'
+    const preview=()=>textAt('roomSettings',description({...Garage.options(),noAI:$('noAI').checked,
+      footStart:typeof Timing!=='undefined'&&Timing.footStart})+' · Host sets the race.')
+    $('noAI').onchange=preview
+    preview()
     $('leaveRoom').textContent='Back'
     status(msg||'Pick your driver and tires in Race setup. Race time keeps running if you pause online.')
   }
   function waiting(packet){
     room=packet
-    const host=!room.slot,grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series)
+    const host=!room.slot,grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series,room.noAI?room.players:0)
     const seats=room.drivers.map((_,slot)=>{
       const car=grid.at(-1-slot)
       return '#'+car.number+'  '+(car.number==='42'?car.team:car.name)+'  ·  '+room.compounds[slot]+(slot?'':'  ·  Host')
@@ -62,8 +66,9 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
+    if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
     if(joining){
       const other=packet.series==='stock'?'formula':'stock'
@@ -84,7 +89,7 @@ const Online=(()=>{
         if(msg.type==='room'){
           clearTimeout(timeout)
           // Do not silently connect to a two-seat server during a rollout.
-          if(msg.maxPlayers!==maxPlayers||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
+          if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -132,6 +137,7 @@ const Online=(()=>{
       }else if(me.walk?.kart||!me.d.out){
         const axes=controls()
         command.turn=axes.turn;command.throttle=axes.throttle
+        if(me.walk?.kart&&me.kart?.comet)command.boost=!!axes.boost
       }
     }
     localInput=command
@@ -238,6 +244,7 @@ const Online=(()=>{
           const a=n.impact||n.d.out||n.sliding?0:ahead
           k.s+=a*(n.s-prior.s);k.t+=a*(n.t-prior.t)
           k.yaw+=a*angle(n.yaw-prior.yaw)
+          if(n.comet&&n.z>0&&prior.z>0)k.z=clamp(n.z+a*(n.z-prior.z),0,5.5)
           if(elapsed&&n.impact>.12&&n.impact>prior.impact+.05)scatter(k,'spark',1)
         }
         if(elapsed>0)Skid.step(k,elapsed,k.pedal,clock)
@@ -263,7 +270,7 @@ const Online=(()=>{
         // contact, or a change of side across the barrier.
         const w=c.walk={...next.walk},last=old?.walk
         if(w.kart&&c.kart){
-          w.s=c.kart.s;w.t=c.kart.t;w.yaw=c.kart.yaw;w.speed=c.kart.v
+          w.s=c.kart.s;w.t=c.kart.t;w.yaw=c.kart.yaw;w.speed=c.kart.v;w.z=c.kart.z||0
         }else if(last&&!last.kart&&!final&&!w.hit&&!last.hit&&!w.jump&&!last.jump&&w.safe===last.safe&&
             abs(w.s-last.s)<2&&abs(w.t-last.t)<2){
           w.s+=ahead*(w.s-last.s);w.t+=ahead*(w.t-last.t)
@@ -322,6 +329,11 @@ const Online=(()=>{
     const w=c.walk,compact=room.players>2
     if(!w||w.hit)return c.d.out?'retired':c.pit?'in pits':'P'+c.place
     if(w.ride===me.id)return compact?'with you':'riding with you'
+    if(c.rescue?.drag!=null)return 'rescuing'
+    if(c.rescue?.by!=null)return 'rescued'
+    if(c.rescue?.spray)return 'spraying'
+    if(w.instrument)return w.instrument
+    if(w.kart&&c.kart?.comet)return c.kart.z>.4?'flying':'Comet'
     if(w.kart)return compact?'kart':'go-karting'
     if(w.scoot)return c.stock?'cooler':'stool'
     if(w.camera)return compact?'photos':'taking photos'
