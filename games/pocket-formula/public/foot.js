@@ -355,8 +355,8 @@ const Foot=(()=>{
 })()
 if(typeof module!=='undefined')module.exports=Foot
 
-// The posts belong to the parked cars. Both runners can collect supplies
-// and score at either post. No client-provided position or target is used.
+// The posts belong to the parked cars. Runners can collect supplies and
+// score at any post. No client-provided position or target is used.
 const TrackCrew=(()=>{
   const {abs,hypot,min,max,atan2}=Math
   const points=c=>c.crew?.points||0
@@ -364,7 +364,7 @@ const TrackCrew=(()=>{
   function station(c,cars){
     const side=c.t<0?-1:1
     // Try the forward shoulder first. Don't put the marker in a grid slot
-    // or underneath the other post when both drivers park together.
+    // or underneath another post when several drivers park together.
     let spot
     for(const offset of [13,18,23,-13,-18,-23]){
       const s=c.s+offset,t=side*(Foot.wall(s,side)-1.8)
@@ -475,9 +475,19 @@ const TrackCrew=(()=>{
   // of the rail. A human must explicitly pull over and accept. In solo,
   // prefer a passing car, but catch up to the field if it has gone by.
   // Otherwise a foot start in a one-lap race could wait forever.
+  function vacant(driver,cars){
+    return !driver.walk&&!driver.pit&&!driver.finished&&!driver.d.out&&
+      !cars.some(b=>b.walk?.ride===driver.id)
+  }
   function hail(driver,cars){
-    if(driver.walk||driver.pit||driver.finished||driver.d.out)return
-    return cars.find(b=>b!==driver&&b.walk?.hail&&!b.walk.hit)
+    if(!vacant(driver,cars))return
+    let rider,nearest=Infinity
+    for(const b of cars){
+      if(!b.walk?.hail||b.walk.hit)continue
+      const gap=distance(driver,b.walk)
+      if(gap<nearest){nearest=gap;rider=b}
+    }
+    return rider
   }
   function canCollect(driver,w){
     return hypot(driver.v,driver.u||0)<=6&&distance(driver,w)<=12
@@ -501,7 +511,7 @@ const TrackCrew=(()=>{
     w.ride=null;w.speed=0;w.safe=true;w.yaw=0
     tell(w,'Dropped at the rail')
   }
-  // Resolve after both drivers have moved, regardless of their slot.
+  // Resolve after all drivers have moved, regardless of their slot.
   function travel(c,cars){
     const w=c.walk
     if(!w||w.hit||!w.post)return
@@ -514,7 +524,7 @@ const TrackCrew=(()=>{
       for(const b of cars){
         if(b.human||b.finished||b.d.out)continue
         active=true
-        if(b.pit||b.v<=5)continue
+        if(b.v<=5||!vacant(b,cars))continue
         const gap=abs(roadGap(b,w))
         if(gap<distance){nearest=b;distance=gap}
       }
@@ -714,5 +724,5 @@ const TrackCrew=(()=>{
     h.v*=-.27;h.u*=-.27;h.rise=1.65;h.spin=-15
   }
   return {start,tick,act,cancel,leave,tell,award,points,distance,nearestPost,target,near,service,aim,strike,
-    hail,canCollect,accept,travel,drop,photoTargets,glide,toyStep}
+    vacant,hail,canCollect,accept,travel,drop,photoTargets,glide,toyStep}
 })()

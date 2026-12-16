@@ -376,8 +376,7 @@ const RaceAudio=(()=>{
     const shell=voice(noise,'bandpass',1270,2.6,fader('trackside',field))
     const thud=sourceNode(ctx.createOscillator())
     const knock=voice(thud,null,0,0,impact)
-    // Independent reeds let the two drivers answer each other's honks.
-    // Keep the little motor, both horns and the shutter on the same
+    // Keep the little motor, individual horns and the shutter on the same
     // trackside bus as the footsteps, even when the car has retired.
     function toyTone(type,cutoff){
       const osc=sourceNode(ctx.createOscillator())
@@ -389,7 +388,8 @@ const RaceAudio=(()=>{
     // Create these voices only when the relevant side game starts.
     // Respawning, honking and bouncing never allocate another source.
     let sample
-    function kartVoice(local){
+    function kartVoice(index){
+      const local=index===0
       const src=sourceNode(ctx.createBufferSource())
       src.buffer=sample??=kartSample(ctx)
       src.loop=true
@@ -399,15 +399,15 @@ const RaceAudio=(()=>{
       valve.type='lowpass';valve.Q.value=-.7
       src.connect(valve)
       const level=voice(valve,null,0,0,local?exhaustBus:pan||field)
-      src.start(0,local?0:.08)
+      src.start(0,index*.08)
       return {level,filter:valve.frequency,rate:src.playbackRate,pan:pan?.pan}
     }
     function midwayVoices(){
       return {ball:toyTone('sine',900),duck:toyTone('sawtooth',1290)}
     }
     const wheels=toyTone(stock?'sawtooth':'triangle',stock?520:1330)
-    const horn=toyTone('square',stock?870:1790)
-    const reply=toyTone('square',stock?870:1790)
+    const hornVoice=()=>toyTone('square',stock?870:1790)
+    const sides=[{horn:hornVoice()},{horn:hornVoice()},{},{}]
     const shutter=voice(noise,'highpass',3010,-1.2,trackside)
     if(room){
       // The crowd and the scenery share the race's noise source. Keep
@@ -431,8 +431,8 @@ const RaceAudio=(()=>{
     }
     for(const v of [motor,box,rumble,noise,thud])v.start()
     return {ctx,stock,receiver,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
-      kartVoice,midwayVoices,sides:[{},{}],blast,flame,grind,
-      broken:new Map(),crush,snap,clatter,ring:ring.frequency,wheels,horn,reply,shutter,
+      kartVoice,midwayVoices,sides,hornVoice,blast,flame,grind,
+      broken:new Map(),crush,snap,clatter,ring:ring.frequency,wheels,shutter,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
       body,trumpets,gears,bass,wind,air,crackle,dirt,scrape,knock,wrench,spin:socket.frequency}
@@ -680,7 +680,7 @@ const RaceAudio=(()=>{
     }
     side.pop=pop;side.ttl=ttl
   }
-  function kartMotor(s,side,k,local,p,d,listener,ca,sa,set){
+  function kartMotor(s,side,k,index,p,d,listener,ca,sa,set){
     if(!k?.occupied||k.d.out||k.d.cut||k.engineOff||d>=240){
       if(side.motor?.live){
         set(side.motor.level,0,.026)
@@ -688,15 +688,15 @@ const RaceAudio=(()=>{
       }
       return
     }
-    const v=side.motor??=s.kartVoice(local)
+    const v=side.motor??=s.kartVoice(index)
     const speed=Math.abs(k.v),u=clip(speed/35),load=clip((k.reverse?-1:1)*(k.pedal||0))
     const damage=clip(k.d.engine||0)
-    const time=s.elapsed+(local?0:.19)
+    const time=s.elapsed+index*.19
     // The clutch flares before it grabs, then a single fixed ratio to
     // the rear axle. A hot engine breaks up as it reaches the rev limit.
     const rpm=max(2480+load*3620,11780*u)*(1+.021*sin(37*time)+damage*.046*sin(77*time))
     let hz=rpm/60,gain=1
-    if(!local){
+    if(index){
       const dx=p.x-listener.x,dy=p.y-listener.y
       const ray=(x,y)=>max(-92,min(92,(dx*x+dy*y)/max(1,d)))
       hz*=(343+ray(listener.vx,listener.vy))/(343+ray(p.vx,p.vy))
@@ -735,7 +735,6 @@ const RaceAudio=(()=>{
     let broken=0,breakDistance=0,volume=0,flame=0,grind=0
     let blast=0,blastDelay=0,knock=w?.hit?clip(impact):0,delay=0
     let n=0,weakest=0,slip=0,packGain=0,packLevel=0,packPitch=0
-    let other
     let activityNear=clip((listener.speed||0)/55)
     // Share a handful of voices even when a pack piles up. Sharp sounds
     // follow the strongest new event, continuous sounds follow the ear.
@@ -755,7 +754,12 @@ const RaceAudio=(()=>{
     crash(c,w?source(c):listener,w?0:impact)
     for(const b of grid){
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
-      if(b.kart||b.midway||b.walk?.horn)other=b
+      // Reserve voice zero for the listener. Keep each remote seat on
+      // the same voice even when a different driver parks or disconnects.
+      if(b.kart||b.midway||b.walk?.horn){
+        const index=b.slot<c.slot?b.slot+1:b.slot??1
+        s.sides[index].driver=b
+      }
       const key=b.id??b
       const now=source(b)
       crash(b,now)
@@ -807,10 +811,11 @@ const RaceAudio=(()=>{
         for(let i=1;i<n;i++)if(nearest[i].score<nearest[weakest].score)weakest=i
       }
     }
-    for(let i=0;i<2;i++){
-      const side=s.sides[i],b=i?other:c,k=b?.kart
+    for(let i=0;i<s.sides.length;i++){
+      const side=s.sides[i],b=i?side.driver:c,k=b?.kart
+      side.driver=null
       const pos=k&&source(k),d=k?Math.sqrt(range2(listener,pos)):0
-      kartMotor(s,side,k,!i,pos,d,listener,ca,sa,set)
+      kartMotor(s,side,k,i,pos,d,listener,ca,sa,set)
       if(k){
         const pulse=k.impact>(side.impact||0)?k.impact:0
         crash(k,pos,pulse)
@@ -818,9 +823,11 @@ const RaceAudio=(()=>{
       }
       side.impact=k?.impact||0
       const horn=k?.horn||b?.walk?.horn||0
-      const range=!i||!horn?0:k?.horn?d:distanceTo(ear,b.walk)
-      const gain=clip(1-range/48)/(1+range*.045)
-      honk(i?s.reply:s.horn,horn,s.ctx.currentTime,s.stock,gain,k?.horn)
+      if(horn||side.horn?.last){
+        const range=!i||!horn?0:k?.horn?d:distanceTo(ear,b.walk)
+        const gain=clip(1-range/48)/(1+range*.045)
+        honk(side.horn??=s.hornVoice(),horn,s.ctx.currentTime,s.stock,gain,k?.horn)
+      }
       if(b?.midway||side.pop||side.ttl)midway(s,side,b,ear)
     }
     if(blast){
@@ -1061,8 +1068,7 @@ const RaceAudio=(()=>{
     }
     sound.ring.cancelScheduledValues(ctx.currentTime)
     sound.bump.cancelScheduledValues(ctx.currentTime)
-    sound.horn.pitch.cancelScheduledValues(ctx.currentTime)
-    sound.reply.pitch.cancelScheduledValues(ctx.currentTime)
+    for(const side of sound.sides)side.horn?.pitch.cancelScheduledValues(ctx.currentTime)
     if(sound.midway)for(const v of Object.values(sound.midway))v.pitch.cancelScheduledValues(ctx.currentTime)
     sound.airborne=false;sound.lastZ=sound.foot=0
     master.setTargetAtTime(0,ctx.currentTime,.006)

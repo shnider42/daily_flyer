@@ -172,6 +172,23 @@ test('hail catches a departing field after a short wait and stops when everyone 
   assert.equal(w.hail,false)
   assert.match(w.notice,/No cars/)
 })
+test('the nearest runner gets the ride and a second passenger needs another car',()=>{
+  sim.reset('medium',()=>.83,{track:'indy',online:true,players:4,gridSize:6,footStart:true})
+  const [far,near,driver,second]=sim.cars.slice(-4)
+  for(const b of [driver,second])input(b,'enter')
+  far.walk.s=driver.s+30
+  near.walk.s=driver.s+3
+  for(const b of [far,near])input(b,'ride')
+  assert.equal(TrackCrew.hail(driver,sim.cars),near)
+  input(driver,'ride')
+  assert.equal(near.walk.ride,driver.id)
+  far.walk.s=second.s+3
+  assert.equal(TrackCrew.hail(driver,sim.cars),undefined)
+  input(driver,'ride')
+  assert.equal(far.walk.ride,null)
+  input(second,'ride')
+  assert.equal(far.walk.ride,second.id)
+})
 test('waiting for a human never silently puts the runner in an AI car',()=>{
   const c=start('stock','indy',true),w=c.walk
   Object.assign(sim.cars[0],{s:w.s,v:28,t:0})

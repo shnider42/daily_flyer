@@ -44,3 +44,22 @@ On Medium damage, the Indianapolis room started on foot with a browser host, one
 | Stock | 1280×720 compat | 1108×623 | 51.9 | 16.7 / 33.4 / 166.5 | 0.63 / 1.86 | 22.37 | 0.26 |
 
 Idle browser refresh reached 60 Hz. The software renderer fell short of 60 FPS on desktop. The largest single stall was 250.1 ms.
+
+## Four connected browsers
+
+Pocket Formula and Pocket Stock v23, headless Chromium 138.0.7204.0 on Linux, Intel Xeon Platinum 8573C and Node 24.24.0. Four foreground browser contexts and the local race server shared one machine. Each context rendered the game with software Canvas 2D and GPU acceleration disabled. The desktops used DPR 1 and the emulated phones used DPR 3. All four used Auto detail. The final seconds of the Formula sample overlapped the next room's startup.
+
+At Indianapolis, four Formula drivers accelerated from the grid with 18 AI cars. In a separate Stock room, four drivers called karts and accelerated alongside 29 AI stock cars. Drivers released the accelerator after two seconds. The samples cover the following 30 seconds after 2.5 more seconds of warm-up. State Hz counts updates received by each browser. Ack measures the median time between sending an input and receiving a snapshot acknowledging it, including server scheduling. Closing the host's browser after each sample left the other drivers connected.
+
+| Room | CSS px | Scene buffers in px | FPS | Frame p50 / p95 / worst ms | State Hz | Ack ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Formula | 2560×1440 | 1099×618 | 28.9 | 33.3 / 50.1 / 133.3 | 22.45 | 24.2 |
+| Formula | 1280×720 | 1099×618 | 28.7 | 33.3 / 50.1 / 150.0 | 22.43 | 26.4 |
+| Formula | 428×926 | 561×1213 | 28.8 | 33.3 / 50.1 / 150.1 | 22.44 | 27.2 |
+| Formula | 926×428 | 1213×561 | 28.6 | 33.3 / 50.1 / 133.4 | 22.39 | 27.7 |
+| Stock karts | 2560×1440 | 1146×644, 1099×618 | 24.7 | 33.3 / 83.4 / 283.3 | 22.36 | 26.5 |
+| Stock karts | 1280×720 | 1146×644, 1099×618 | 26.1 | 33.3 / 66.7 / 316.7 | 22.35 | 31.8 |
+| Stock karts | 428×926 | 584×1264, 561×1213 | 25.4 | 33.3 / 83.3 / 233.3 | 22.36 | 27.6 |
+| Stock karts | 926×428 | 1264×584, 1213×561 | 26.1 | 33.3 / 83.3 / 233.3 | 22.36 | 27.1 |
+
+Simulation step p50 / p95 was 0.263 / 0.790 ms for Formula and 0.545 / 2.152 ms for Stock. The server stayed close to its 22.5 Hz broadcast target. Rendering four views simultaneously on this CPU fell short of the 60 FPS desktop and 30 FPS mobile targets. Physical phones, desktop GPUs and real network latency require separate measurements. Earlier measurements used a single browser with scripted peers, so the frame rates are not directly comparable.

@@ -149,7 +149,8 @@ li:before{content:' / ';color:#ffb564}
 #venue:is([data-course=indy],[data-course=talladega],[data-course=laguna],[data-course=sonoma]):before{background:linear-gradient(#28457c 0 0) 0 0/45% 55% no-repeat,repeating-linear-gradient(#e64650 0 8%,#fff 8% 16%)}
 #editRace{font-size:13px;font-style:italic;color:var(--lime);padding:4px 0}
 #info{letter-spacing:-.02em}
-#onlineBtn{font-size:13px;padding:12px 0;letter-spacing:.025em}
+#onlineBtn{font-size:13px;padding:6px 0;letter-spacing:.025em;min-height:44px}
+#onlineBtn small{display:block;font-size:11px;letter-spacing:.06em;color:var(--lime);margin-top:2px}
 #stint{font:14px/1.4 Arial;margin:0 0 10px;text-transform:capitalize}
 #timing{border-radius:5px 5px 0 0}
 #pitBtn,#netInfo,#acknowledge{position:absolute;background:#071019ee;border-radius:4px;color:#fff}
@@ -158,7 +159,7 @@ li:before{content:' / ';color:#ffb564}
 #pitBtn i{font:italic 900 14px Arial;color:var(--compound);border:2px solid var(--compound);border-radius:50%;width:23px;height:23px;line-height:19px}
 #boxLabel{color:var(--lime)}
 #boxLabel:empty{display:none}
-#netInfo{top:calc(var(--top) + 100px);left:var(--left);font:700 11px/1.4 Arial;text-transform:none;padding:5px 9px;max-width:155px}
+#netInfo{top:calc(var(--top) + 100px);left:var(--left);font:700 11px/1.2 Arial;font-variant-numeric:tabular-nums;text-transform:none;white-space:pre-line;padding:4px 7px}
 #acknowledge{pointer-events:auto;left:50%;transform:translateX(-50%);bottom:max(6vh,var(--bottom));padding:13px 20px;color:var(--lime);font:bold italic 16px Arial;border:1px solid #dbff37b8;text-transform:uppercase;white-space:nowrap}
 #status{top:calc(var(--top) + 101px)}
 #netInfo:not([hidden])~#status{top:calc(var(--top) + 138px)}
@@ -190,8 +191,9 @@ li:before{content:' / ';color:#ffb564}
 #requestStop{flex:1.55}
 .or{font:14px Arial;text-align:center;margin:18px auto;color:#c4cfdb}
 #invite{font:bold 28px/44px monospace;letter-spacing:.1em;color:var(--lime);user-select:text;-webkit-user-select:text}
-#seats{margin:12px 0;font:700 15px/1.75 Arial;white-space:pre-line}
-#roomMessage{min-height:38px;white-space:pre-line}
+#driversHeading{display:flex;justify-content:space-between;margin-top:16px;border-top:1px solid #344756;padding-top:12px}
+#seats{margin:7px 0 12px;font:700 15px/1.75 Arial;white-space:pre-line}
+#roomMessage{min-height:38px;white-space:pre-line;overflow-wrap:anywhere}
 #leaveRoom{width:100%}
 #joinRoom{flex:.42}
 @media(orientation:portrait){
@@ -213,7 +215,12 @@ li:before{content:' / ';color:#ffb564}
  #netInfo{font-size:10px}
 }
 @media(max-width:370px){#editRace{font-size:11px}#info{font-size:11px}#onlineBtn{font-size:11px}#start{font-size:14px}}
-@media(orientation:portrait){#gantry{top:calc(var(--top) + 120px)}}
+@media(orientation:portrait){
+ #gantry{top:calc(var(--top) + 120px)}
+ #netInfo:not([hidden])~#gantry{top:calc(var(--top) + 140px)}
+ #netInfo:not([hidden])~#giveRide{top:calc(var(--top) + 140px)}
+}
+@media(max-width:370px){#seats{font-size:13px}#lobby #roomMessage{min-height:0}}
 @media(orientation:landscape) and (max-height:640px){
  .sheet{padding:14px 18px}
  .sheet p{margin:6px 0 10px;font-size:13px}
@@ -222,6 +229,18 @@ li:before{content:' / ';color:#ffb564}
  #pitPlan{width:min(590px,100%)}
  #lobby{width:min(560px,100%)}
  #lobby .or{margin:8px auto}
+}
+/* Keep the invite and Start button in reach when all four seats fill. */
+@media(orientation:landscape) and (min-width:540px) and (max-height:530px){
+ #lobby:has(#waiting:not([hidden])){width:min(660px,100%);display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 14px}
+ #lobby:has(#waiting:not([hidden]))>h2{display:none}
+ #lobby>.legend,#lobby #roomSettings,#waiting{grid-column:1/-1}
+ #lobby:has(#waiting:not([hidden])) p{margin:0;min-height:0}
+ #waiting{display:grid;grid-template-columns:minmax(200px,1fr) 1.23fr;column-gap:20px;align-items:start;margin:6px 0}
+ #driversHeading{grid-area:1/2;border:0;padding:0;margin:0}
+ #seats{grid-area:2/2/4;font-size:14px;margin:4px 0 0}
+ #waiting .sheetActions{margin:5px 0}
+ #copy{padding-inline:6px}
 }
 @media(orientation:landscape) and (max-height:360px){
  #overlay{padding-block:6px}
@@ -326,7 +345,7 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 #carDistance{font:700 12px Arial;letter-spacing:.03em}
 #hud.safe #footStatus{--signal:#79efb1}
 #hud.struck #footStatus{--signal:#ff8565}
-#crewScore{color:#afe0ef;font:700 12px Arial;text-transform:none}
+#crewScore{color:#afe0ef;font:700 12px Arial;text-transform:none;white-space:pre-line}
 #crewInfo{position:absolute;top:var(--top);left:50%;transform:translateX(-50%);background:#08141def;border-radius:5px;padding:9px 14px;text-align:center;font:700 13px/1.35 Arial;text-transform:none;font-variant-numeric:tabular-nums;color:#dceaf3}
 #crewInfo strong{display:block;font:italic 900 17px/1.35 Arial;color:#fff}
 #crewInfo.ready strong{color:var(--lime)}
@@ -367,7 +386,7 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #hud.walking:not(.struck) #acknowledge{top:var(--top);right:calc(var(--right) + 56px);padding:10px}
 }
 @media(orientation:portrait),(max-width:620px){
- #crewInfo{top:calc(var(--top) + 78px);width:max-content;max-width:94vw;font-size:12px}
+ #crewInfo{top:calc(var(--top) + 86px);width:max-content;max-width:94vw;font-size:12px}
  #crewInfo strong{font-size:15px}
  #footButtons{grid-template-columns:repeat(2,minmax(0,1fr));width:min(266px,56vw);gap:6px}
  #footButtons button{font-size:13px;min-height:54px}

@@ -23,8 +23,9 @@ function reset(level,random=Math.random,options={}){
     level='medium'
   }
   colors=startGrid.map(car=>car.color)
+  const players=options.online?clamp(options.players??2,2,Roster.maxPlayers):1
   cars=colors.map((color,id)=>{
-    const slot=id===colors.length-1?0:options.online&&id===colors.length-2?1:-1
+    const slot=id>=colors.length-players?colors.length-1-id:-1
     const rank=id/max(1,colors.length-1),side=id%2?1:-1
     const c={...startGrid[id],slot,human:slot>=0,engineOff:false,order:null,pit:null,stops:0,
       completed:0,lapStart:0,lastLap:0,bestLap:0,finishTime:0,place:0,impact:0,
@@ -55,13 +56,14 @@ function reset(level,random=Math.random,options={}){
     me.t=0
   }else if(!stock)count=startDuration=5+random()*2
   if(!timed&&options.footStart===true){
-    // Stage the human cars side by side behind a departing grid. Both
-    // runners get the same start stripe and can still return to the race.
+    // Offset the front pair towards the centre. Each runner has room
+    // to spawn a kart and drive straight past the other parked cars.
     if(stock)Speedway.parade(startDuration)
     count=-.5
     const s=me.s-14
     for(const c of cars)if(c.human){
-      Object.assign(c,{s,t:c.slot?-3.2:3.2,v:0,engineOff:true})
+      const row=c.slot>>1,side=c.slot%2?-1:1
+      Object.assign(c,{s:s+8*row,t:side*(row?1.55:3.2),v:0,engineOff:true})
       Foot.startOnFoot(c,cars)
     }
   }
@@ -280,7 +282,7 @@ function crossing(c,w,scale,now){
     return
   }
   // A flag can slow the field before a driver spots the person. Each
-  // driver reacts independently, including when both humans are on foot.
+  // driver reacts independently, even with several people on foot.
   c.sight??=new WeakMap()
   if(!c.sight.has(w))c.sight.set(w,now+.17+.09*(1-c.style.brake))
   if(now<c.sight.get(w))return
@@ -1616,9 +1618,10 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
 }
 
 // Each room runs its own instance of these same physics and strategy rules.
-// Only input and pit requests cross the network from either player.
+// Only input and pit requests cross the network from each player.
 function onlineRace(options){
   reset(options.level,Math.random,{...options,online:true})
+  const drivers=cars.filter(c=>c.human)
   const done=c=>c.finished||!!c.d.out&&c.retired>=3.2
   const quant=n=>Math.round(n*1000)/1000
   const damage=d=>({broken:d.broken,front:d.front,rear:d.rear,body:d.body,frontSide:d.frontSide,rearSide:d.rearSide,bodySide:d.bodySide,
@@ -1628,8 +1631,7 @@ function onlineRace(options){
     step(dt,inputs){simulate(dt,0,0,inputs)},
     ended(){
       // A retired driver can remain with the wreck until the field finishes.
-      if(cars.at(-1).finished&&cars.at(-2).finished)return true
-      return cars.every(done)
+      return drivers.every(c=>c.finished)||cars.every(done)
     },
     snapshot(){
       const grid=cars.map(c=>{

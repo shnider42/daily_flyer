@@ -446,9 +446,11 @@ function crewHud(w,key,locked){
   const live=!locked&&!!w.post
   for(const id of ['crewInfo','footExtras','waveFlag','dashFoot','useKit','returnFoot'])$(id).hidden=!live
   $('crewScore').hidden=!me.crew
+  const rivals=cars.filter(b=>b.human&&b!==me&&!b.finished)
   if(me.crew){
-    const other=cars.find(b=>b!==me&&b.human)
-    textAt('crewScore','Crew '+me.crew.points+' pts'+(other?'  ·  #'+other.number+' '+TrackCrew.points(other):''))
+    let points='Crew '+me.crew.points+' pts'
+    rivals.forEach((b,i)=>{points+=(i===1?'\n':' · ')+'#'+b.number+' '+TrackCrew.points(b)})
+    textAt('crewScore',points)
   }
   if(!live)return
   const label=(action,keyboard)=>key(action)||(touch?'':keyboard)
@@ -458,7 +460,18 @@ function crewHud(w,key,locked){
     const arrow='→↗↑↖←↙↓↘'[(Math.round(atan2(y,x)*4/PI)+8)%8]
     return arrow+' '+Math.ceil(hypot(x,y))+' m'
   }
-  const other=cars.find(b=>b!==me&&b.human&&!b.finished)
+  function closest(locate){
+    let driver,nearest=Infinity
+    for(const b of rivals){
+      const target=locate(b)
+      if(!target)continue
+      const distance=TrackCrew.distance(w,target)
+      if(distance<nearest){nearest=distance;driver=b}
+    }
+    return driver
+  }
+  const fastest=key=>rivals.reduce((best,b)=>
+    b.crew?.[key]&&(!best?.crew?.[key]||b.crew[key]<best.crew[key])?b:best,rivals[0])
   const binding=(dir,k)=>key('car')?'D-pad '+dir:touch?'':k
   if(typeof Kart!=='undefined'){
     const k=me.kart,exit=w.kart,wait=Kart.remaining(k)
@@ -481,7 +494,8 @@ function crewHud(w,key,locked){
       textAt('where',name+' · '+speed)
       // A phone in portrait can fit only one lane in the chase view.
       // Rotate the arrow with the kart, not the road.
-      if(other?.kart?.occupied){
+      const other=closest(b=>b.kart?.occupied&&b.kart)
+      if(other){
         const x=other.kart.t-k.t,y=roadGap(other.kart,k)
         const bearing=atan2(y,x)+k.yaw
         const arrow='→↗↑↖←↙↓↘'[(Math.round(bearing*4/PI)+8)%8]
@@ -489,8 +503,9 @@ function crewHud(w,key,locked){
       }
       textAt('kartTip',[binding('↓','K'),k.d.out&&!still?'Wait for stop':k.stopping?'Braking':still?'On foot':'Auto stop'].filter(Boolean).join(' · '))
       textAt('crewTask',k.d.out?k.d.out:k.result?'200 m · '+seconds(k.result):'Kart dash · '+Math.ceil(left)+' m left')
+      const rival=fastest('kartBest')
       textAt('crewHint',k.d.out?still?'Hop out to call a spare':'Wait for the kart to stop':
-        k.result?'Best '+seconds(me.crew.kartBest)+(other?' · #'+other.number+' '+seconds(other.crew?.kartBest):k.clean?' · Clean!':''):
+        k.result?'Best '+seconds(me.crew.kartBest)+(rival?' · #'+rival.number+' '+seconds(rival.crew?.kartBest):k.clean?' · Clean!':''):
         (k.time?k.time.toFixed(2)+'s · ':'')+(trouble||'Finish clean +5'))
       $('crewBar').hidden=!!k.d.out
       $('crewBar').firstElementChild.style.transform='scaleX('+(k.result?1:1-left/Kart.distance)+')'
@@ -512,7 +527,8 @@ function crewHud(w,key,locked){
   textAt('photoText',w.camera?'Snap!':'Camera')
   textAt('photoTip',[binding('←','V'),w.shutter?'Reload':w.kit?'Hands full':!w.safe?'Vault first':w.camera?'Shoot':'Equip'].filter(Boolean).join(' · '))
   textAt('rideText',w.ride!=null?'Hop off':w.hail?'Cancel ride':'Hail ride')
-  textAt('rideTip',[binding('→','J'),w.ride!=null?'To rail':other&&!other.d.out?'#'+other.number:'AI'].filter(Boolean).join(' · '))
+  const pickup=closest(b=>TrackCrew.vacant(b,cars)&&b),friends=rivals.some(b=>!b.d.out)
+  textAt('rideTip',[binding('→','J'),w.ride!=null?'To rail':pickup?'#'+pickup.number:friends?'Friends':'AI'].filter(Boolean).join(' · '))
   $('getRide').disabled=!!w.jump
   $('goScoot').disabled=!!(w.safe||w.kit||w.jump)
   $('takePhoto').disabled=!!(!w.safe||w.kit||w.jump||w.shutter)
@@ -564,6 +580,7 @@ function crewHud(w,key,locked){
     progress=1-w.returning/2.25
   }else if(w.scoot){
     const racing=w.toyDistance<60,name=me.stock?'Cooler Cup':'Stool GP'
+    const other=(racing&&closest(b=>b.walk?.scoot&&b.walk))||fastest('sprint')
     const best=n=>n?(n/1000).toFixed(2)+'s':'—'
     title=w.ttl?w.notice:racing?name+' · '+Math.ceil(60-w.toyDistance)+' m left':name+' · '+w.toyTime.toFixed(2)+'s'
     if(racing){
@@ -580,9 +597,9 @@ function crewHud(w,key,locked){
     title=w.ttl?w.notice:targets.length?'In frame · '+targets.map(b=>'#'+b.number).join(' '):'Waiting for a car'
     detail=me.crew.photos+(me.crew.photos===1?' photo':' photos')+' · Catch a new car or pack'
   }else if(w.hail){
-    const human=other&&!other.d.out
-    title=human?'Pickup requested · #'+other.number:'Catching a ride'
-    detail=human?dir(w,other.walk||other)+' · They must slow and accept':'Joining the nearest moving car'
+    title=pickup?'Pickup requested · #'+pickup.number:'Catching a ride'
+    detail=pickup?dir(w,pickup)+' · They must slow and accept':
+      friends?'Waiting for an available driver':'Joining the nearest moving car'
   }else if(w.ttl){
     title=w.notice
     detail=w.kit?'Deliver to #'+target.number+' · '+dir(w,target):'Runs '+me.crew.runs+' · Hits '+me.crew.hits+' · Flags '+me.crew.flags

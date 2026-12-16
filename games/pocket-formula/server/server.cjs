@@ -16,6 +16,7 @@ const LAPS = [1,3,5,10]
 const CLASSIC_TRACKS = ['spa','laguna','indy','nord','talladega']
 const TRACKS = Object.keys(LENGTHS)
 const GRIDS = [6,12,22]
+const MAX_PLAYERS = Roster.maxPlayers
 const HOST = 'https://dfe-pocket-formula.onrender.com'
 const allowed = origin => origin === HOST ||
   /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(origin)
@@ -138,10 +139,15 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     if(++peer.strikes>=6)peer.ws.close(1008,'Too many invalid requests')
   }
   function lobby(r) {
-    for(const peer of r.peers)if(peer)send(peer,{
-      type:'room',code:r.code,slot:peer.slot,karts:r.karts,players:r.peers[1]?2:1,foot:r.foot,crew:r.foot,
-      ...r.options
-    })
+    const players=r.peers.length
+    const room={type:'room',code:r.code,karts:r.karts,players,maxPlayers:r.maxPlayers,
+      foot:r.foot,crew:r.foot,...r.options}
+    // Cached two-seat clients expect a vacant guest in the initial packet.
+    if(r.maxPlayers===2&&players===1){
+      room.drivers=[...room.drivers,null]
+      room.compounds=[...room.compounds,null]
+    }
+    for(const peer of r.peers)send(peer,{...room,slot:peer.slot})
   }
   function finish(r,error) {
     rooms.delete(r.code)
@@ -158,10 +164,17 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     r.peers[peer.slot]=null
     peer.room=null
     if(r.chariot)return Chariot.detach(r,peer.slot,rooms,send,finish)
-    if(!r.peers[0]&&!r.peers[1])rooms.delete(r.code)
-    else if(r.race)send(r.peers[1-peer.slot],{type:'left',slot:peer.slot})
+    if(!r.peers.some(Boolean))rooms.delete(r.code)
+    else if(r.race){
+      // Slots index controls and acknowledgements for the entire race.
+      for(const p of r.peers)if(p)send(p,{type:'left',slot:peer.slot})
+    }
     else if(!peer.slot)finish(r,'The host left the room.')
-    else {r.options.compounds[1]=null;r.options.drivers[1]=null;lobby(r)}
+    else {
+      for(const list of [r.peers,r.options.compounds,r.options.drivers])list.splice(peer.slot,1)
+      r.peers.forEach((p,i)=>{p.slot=i})
+      lobby(r)
+    }
   }
   function broadcast(r,ended=false) {
     const header={type:'state',frame:r.frame,ack:r.peers.map(p=>p?.seq??-1),ended}
@@ -198,6 +211,10 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       }
       // The previous client has six fixed car slots and different driver IDs.
       if(m.wire!==2)return problem(peer,'Reload Pocket Formula to join the new grid.')
+      // Clients without multiplayer capacity support only simulate two
+      // human cars. Keep their rooms separate even before a third joins.
+      const {maxPlayers=2}=m
+      if(maxPlayers!==2&&maxPlayers!==MAX_PLAYERS)return problem(peer,'Invalid room capacity.')
       if(m.series!==undefined&&!['formula','stock'].includes(m.series))return problem(peer,'Unknown racing series.')
       const {compound='medium',driver=null,foot=false}=m
       const karts=foot&&m.karts===true
@@ -213,21 +230,24 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(error)return problem(peer,error)
         if(series==='stock'?gridSize!==33:!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
         if(driver!==null&&!Roster.valid(driver,track,series))return problem(peer,'Unknown driver.')
-        r={code:inviteCode(rooms),peers:[peer,null],created:ms,frame:0,foot,karts,
-          options:{laps,level,track,series,gridSize,...(m.footStart?{footStart:true}:{}),compounds:[compound,null],drivers:[driver,null]}}
+        r={code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,
+          options:{laps,level,track,series,gridSize,...(m.footStart?{footStart:true}:{}),compounds:[compound],drivers:[driver]}}
         rooms.set(r.code,r)
         peer.slot=0
       }else{
         const code=typeof m.code==='string'?m.code.trim().toUpperCase():''
         r=rooms.get(code)
-        if(!r||r.chariot||r.race||r.peers[1])return problem(peer,'Room not found, full, or already racing.')
+        if(!r||r.chariot||r.race)return problem(peer,'Room not found or already racing.')
+        if(r.peers.length>=r.maxPlayers)return problem(peer,'Room full. All '+r.maxPlayers+' seats are taken.')
+        if(maxPlayers!==r.maxPlayers)return problem(peer,maxPlayers===2?
+          'Reload Pocket Formula to join a four-player room.':'Ask the host to reload Pocket Formula and create a new room.')
         const {track,series}=r.options
         const error=incompatible(m,track,series)
         if(error)return problem(peer,error)
         // Do not put an invisible runner on an older driver's track.
         if(foot!==r.foot)return problem(peer,foot?'Ask the host to reload Pocket Formula and create a new room.':
           'Reload Pocket Formula to join a room with on-foot drivers.')
-        if(karts!==r.karts)return problem(peer,'Both drivers need the same build. Reload the games and create a fresh room.')
+        if(karts!==r.karts)return problem(peer,'All drivers need the same build. Reload the games and create a fresh room.')
         // Guests may follow an invite while their other garage is active.
         // Never interpret a stock car ID as the same-numbered Formula seat.
         const switchSeries=Roster.series(m.track??track,m.series)!==series
@@ -235,10 +255,10 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         const tire=switchSeries?(m.otherCompound??compound):compound
         if(seat!==null&&!Roster.valid(seat,track,series))return problem(peer,'Unknown driver.')
         if(!COMPOUNDS.includes(tire))return problem(peer,'Unknown tire compound.')
-        r.peers[1]=peer
-        r.options.compounds[1]=tire
-        r.options.drivers[1]=seat
-        peer.slot=1
+        peer.slot=r.peers.length
+        r.peers.push(peer)
+        r.options.compounds.push(tire)
+        r.options.drivers.push(seat)
       }
       peer.compact=m.compact===true
       peer.room=r
@@ -246,13 +266,15 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     }
     if(!r)return problem(peer,'Create or join a room first.')
     if(m.type==='start'){
-      if(r.chariot&&!peer.slot&&!r.race&&!r.peers[1])return send(peer,{type:'error',retry:true,message:'Wait for at least one more driver.'})
-      if(peer.slot!==0||!r.peers[1]||r.race)return problem(peer,'The host can start once both players join.')
+      if(!peer.slot&&!r.race&&r.peers.length<2&&(r.chariot||r.maxPlayers===MAX_PLAYERS))
+        return send(peer,{type:'error',retry:true,message:'Wait for at least one more driver.'})
+      if(peer.slot!==0||r.peers.length<2||r.race)return problem(peer,'The host can start with at least two drivers.')
       // Account for every simulated car, including 33-car stock grids.
       let seats=r.options.gridSize
       for(const other of rooms.values())if(other.race)seats+=other.options.gridSize
       if(seats>88)return send(peer,{type:'error',retry:true,message:'The race server is busy. Please try again shortly.'})
       try{
+        if(r.maxPlayers===MAX_PLAYERS)r.options.players=r.peers.length
         r.race=r.chariot?Chariot.race(r.options):factory(r.options)
         r.started=r.last=now()
         for(const p of r.peers)p.lastInput=r.started

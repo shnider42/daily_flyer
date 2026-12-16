@@ -15,11 +15,16 @@ const Kart=(()=>{
   const distance=200,replace=9
   const stopped=k=>k.v<.45&&abs(k.u)<.45&&!(k.breaks?.[0]?.roll&&k.retired<1.65)
   const remaining=k=>k?.d.out?max(0,replace-k.retired):0
-  // The last two grid positions are the only possible human seats. Avoid
-  // allocating another field for normal races, even in the CPU driver loop.
+  // Human seats are consecutive at the back of the grid. Keep the regular
+  // race allocation-free and append active karts in stable slot order.
   function field(cars){
-    const a=cars[cars.length-1]?.kart,b=cars[cars.length-2]?.kart
-    return a?b?cars.concat(a,b):cars.concat(a):b?cars.concat(b):cars
+    let bodies=cars
+    for(let i=cars.length-1;i>=0&&cars[i].human;i--){
+      if(!cars[i].kart)continue
+      if(bodies===cars)bodies=cars.slice()
+      bodies.push(cars[i].kart)
+    }
+    return bodies
   }
   function create(c,n){
     const k={isKart:true,ownerId:c.id,id:n+c.slot,slot:c.slot,human:true,stock:!!c.stock,

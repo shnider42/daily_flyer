@@ -8,7 +8,7 @@
 if(new URLSearchParams(location.search).get('series')==='chariot')location.replace('chariot.html')
 </script>
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <div id="gameRoot">
@@ -51,7 +51,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
       <input type="range" id="smoothing" min="0" max="100" step="5" value="35">
       <output id="smoothingValue" for="smoothing">35%</output>
     </label>
-    <div class="actions"><button id="start">Start race <span>➜</span></button><button id="onlineBtn">Multiplayer</button><button id="again" hidden>Restart</button><button id="back" hidden>Setup</button></div>
+    <div class="actions"><button id="start">Start race <span>➜</span></button><button id="onlineBtn">Multiplayer <small>2–4 players</small></button><button id="again" hidden>Restart</button><button id="back" hidden>Setup</button></div>
     <div id="help"></div>
   </div>
   <aside hidden id="report">
@@ -260,7 +260,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
  </section>
  <section class="sheet" id="lobby" role="dialog" aria-modal="true" aria-label="Multiplayer" hidden>
   <div class="legend">DFE &nbsp; / &nbsp; Multiplayer</div>
-  <h2>Private race</h2>
+  <h2>Private race · 2–4 players</h2>
   <p id="roomSettings"></p>
   <div id="connect">
     <button class="primary" id="createRoom">Create room</button>
@@ -270,7 +270,8 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
   <div id="waiting" hidden>
     <div class="legend">Room code</div>
     <div class="sheetActions"><output id="invite"></output><button id="copy">Copy link</button></div>
-    <div id="seats"></div>
+    <div class="legend" id="driversHeading"><span id="seatCount"></span><span id="yourSeat"></span></div>
+    <div id="seats" aria-live="polite"></div>
     <button class="primary" id="launch" hidden>Start race</button>
   </div>
   <p id="roomMessage" role="status"></p>
@@ -279,29 +280,29 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 </div>
 </div>
 <script src="track.js?v=19"></script>
-<script src="roster.js?v=19"></script>
+<script src="roster.js?v=23"></script>
 <script src="damage.js?v=22"></script>
 <script src="skid.js?v=22"></script>
 <script src="strategy.js?v=19"></script>
 <script src="pit.js?v=19"></script>
 <script src="flags.js?v=22"></script>
 <script src="helmet.js?v=22"></script>
-<script src="foot.js?v=22"></script>
+<script src="foot.js?v=23"></script>
 <script src="midway.js?v=22"></script>
-<script src="kart.js?v=22"></script>
-<script src="race.js?v=22"></script>
+<script src="kart.js?v=23"></script>
+<script src="race.js?v=23"></script>
 <script src="terrain.js?v=22"></script>
 <script src="cars.js?v=22"></script>
 <script src="wreckage.js?v=22"></script>
-<script src="view.js?v=22"></script>
+<script src="view.js?v=23"></script>
 <script src="landmarks.js?v=19"></script>
 <script src="onboard.js?v=19"></script>
 <script src="driver.js?v=22"></script>
-<script src="audio.js?v=22"></script>
+<script src="audio.js?v=23"></script>
 <script src="viewport.js?v=19"></script>
 <script src="paddock.js?v=19"></script>
 <script src="garage.js?v=19"></script>
-<script src="online.js?v=22"></script>
+<script src="online.js?v=23"></script>
 <script src="gamepad.js?v=21"></script>
 <script src="rumble.js?v=19"></script>
 <script src="controller.js?v=22"></script>

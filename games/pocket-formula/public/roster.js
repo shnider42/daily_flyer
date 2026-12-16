@@ -1,6 +1,7 @@
 'use strict'
 // 2026 opening line-up. Original team-inspired colors, equal performance.
 const Roster=(()=>{
+  const maxPlayers=4
   const teams=[
     ['Ferrari','#fa3635','#ffe783',16,'Charles Leclerc',44,'Lewis Hamilton'],
     ['Mercedes','#28e6ca','#d6eeef',63,'George Russell',12,'Kimi Antonelli'],
@@ -109,14 +110,7 @@ const Roster=(()=>{
       return {name,team,number:String(number),stock:true,livery:(i+3*j)%8,
         color:j?accent:color,accent:j?color:accent}
     }))
-  function stockGrid(drivers){
-    const selected=id=>valid(id,null,'stock')?stockEntries[id]:stockHome
-    const host=selected(drivers[0]),seats=[host]
-    if(drivers.length>1){
-      let guest=selected(drivers[1])
-      if(guest===host)guest=host===stockHome?stockEntries.at(-1):stockEntries[drivers[0]^1]
-      seats.unshift(guest)
-    }
+  function stockGrid(seats){
     // Keep teammates apart in the starting rows, putting player seats last.
     const field=[]
     for(let pass=0;pass<2;pass++)for(let i=0;i<stockPaddock.length;i++){
@@ -139,15 +133,8 @@ const Roster=(()=>{
     if(key){const id=entries.findIndex(c=>c.number===key);return valid(id)?id:null}
     return oldGrid[legacy]??null
   }
-  function grid(drivers=[],gridSize,track,choice){
-    if(series(track,choice)==='stock')return stockGrid(drivers)
-    const host=valid(drivers[0])?drivers[0]:null
-    let guest=valid(drivers[1])?drivers[1]:null
-    if(guest===host&&guest!==null)guest^=1
-    const seats=[entries[host]||home]
-    if(drivers.length>1 && (guest!==null||host!==null))seats.unshift(entries[guest]||home)
+  function formulaGrid(seats,gridSize){
     // Mix team colors through the pack and spread small grids across teams.
-    // If both players choose #42, the guest takes the last available car.
     const field=[],seen=new Set(seats.map(c=>c.team))
     for(let pass=0;pass<2;pass++){
       teams.forEach((_,i)=>{
@@ -161,7 +148,32 @@ const Roster=(()=>{
     }
     return field.slice(0,Math.min(22,size(gridSize))-seats.length).concat(seats)
   }
-  return {home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles}
+  // Assign seats in join order, from the back of the grid. Adding a
+  // guest must never change an earlier driver's assigned car.
+  function grid(drivers=[],gridSize,track,choice){
+    const stock=series(track,choice)==='stock'
+    const pool=stock?stockEntries:entries,custom=stock?stockHome:home
+    const select=id=>valid(id,track,choice)?pool[id]:custom
+    const seats=[select(drivers[0])]
+    const build=()=>stock?stockGrid(seats):formulaGrid(seats,gridSize)
+    let field=build()
+    for(let slot=1;slot<Math.min(drivers.length,maxPlayers);slot++){
+      const id=drivers[slot]
+      let car=select(id)
+      if(seats.includes(car)){
+        // Prefer a teammate. Stock has always paired duplicate #42s
+        // with the last roster entry. Otherwise take the next open car.
+        car=car===custom?(stock?pool.at(-1):null):pool[id^1]
+      }
+      if(!car||seats.includes(car))seats.unshift(field.at(-1-slot))
+      else{
+        seats.unshift(car)
+        field=build()
+      }
+    }
+    return field
+  }
+  return {maxPlayers,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles}
 })()
 
 if(typeof module!=='undefined'&&module.exports)module.exports=Roster

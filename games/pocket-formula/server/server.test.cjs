@@ -115,6 +115,52 @@ test('host owns settings, guest can be replaced, empty seats and unknown codes c
   assert.match((await replacement.read('error')).message,/host left/)
 })
 
+test('four-seat lobby replaces guests, compacts their choices and launches three drivers',{timeout:5000},async t=>{
+  const {connect}=await setup(t,true)
+  const peers=await Promise.all(Array.from({length:5},()=>connect()))
+  const tires=['soft','hard','medium','soft','hard']
+  const choice=i=>({maxPlayers:4,driver:i,compound:tires[i]})
+  async function lobby(...ids){
+    return Promise.all(ids.map(async (i,slot)=>{
+      const room=await peers[i].read('room')
+      assert.deepEqual([room.maxPlayers,room.players,room.slot],[4,ids.length,slot])
+      assert.deepEqual(room.drivers,ids)
+      assert.deepEqual(room.compounds,ids.map(id=>tires[id]))
+      return room
+    }))
+  }
+  peers[0].send({type:'create',gridSize:6,...choice(0)})
+  const [{code}]=await lobby(0)
+  peers[0].send({type:'start'})
+  assert.equal((await peers[0].read('error')).retry,true)
+  peers[4].send({type:'join',code})
+  assert.match((await peers[4].read('error')).message,/reload/i)
+  for(let i=1;i<=3;i++){
+    peers[i].send({type:'join',code,...choice(i)})
+    await lobby(...[0,1,2,3].slice(0,i+1))
+  }
+  const join={type:'join',code,...choice(4)}
+  peers[4].send(join)
+  assert.match((await peers[4].read('error')).message,/full/i)
+  peers[1].ws.close()
+  await lobby(0,2,3)
+  peers[4].send(join)
+  await lobby(0,2,3,4)
+  peers[3].ws.close()
+  await lobby(0,2,4)
+  peers[4].send({type:'start'})
+  await peers[4].read('error')
+  peers[0].send({type:'start'})
+  for(const i of [0,2,4]){
+    const {ack,state}=await peers[i].read('state')
+    assert.equal(ack.length,3)
+    assert.deepEqual(state.cars.filter(c=>c.actionSeq===0).map(c=>c.compound),[tires[4],tires[2],tires[0]])
+  }
+  const late=await connect()
+  late.send(join)
+  assert.match((await late.read('error')).message,/racing/)
+})
+
 test('same state, ordered inputs, neutral after timeout, guest retirement and finish',{timeout:4000},async t=>{
   const {connect,engine,advance}=await setup(t)
   const host=await connect(), guest=await connect()
@@ -252,18 +298,19 @@ function roomSource(...extra){
     .map(f=>readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
 }
 
-// Exercise the actual front-end room and frame handlers over two loopback
+// Exercise the actual front-end room and frame handlers over loopback
 // sockets. The DOM, buttons and clock are the only stand-ins for a browser.
 function gameClient(peer,options){
   const source=roomSource('wreckage','online')
   const fields={}
   const $=id=>fields[id]??={value:''}
   const controls={turn:0,throttle:0,walkX:0,walkY:0}
-  let poll,copied,replay
+  let poll,copied,replay,onInvite
   const wire={readyState:1,bufferedAmount:0,close:()=>peer.ws.close(),
     send:s=>peer.ws.send(replay?JSON.stringify({...JSON.parse(s),...replay}):s)}
   const deps={
     $,textAt:(id,value)=>{$(id).textContent=value},location:{hash:'',origin,pathname:'/'},sfx:false,state:'run',
+    window:{addEventListener(name,fn){if(name==='hashchange')onInvite=fn}},
     navigator:{clipboard:{writeText:async text=>{copied=text}}},
     Garage:{modal(){},options:()=>options,label:t=>t,
       driverFor:series=>series==='stock'?options.stockDriver??null:options.formulaDriver??null,
@@ -282,6 +329,7 @@ function gameClient(peer,options){
   $('onlineBtn').onclick()
   return {
     app,$,controls,get copied(){return copied},
+    invite(code){deps.location.hash='#room='+code;onInvite()},
     open(code=''){
       $('code').value=code
       $(code?'joinRoom':'createRoom').onclick()
@@ -297,7 +345,7 @@ function gameClient(peer,options){
     },
     async receive(type){
       const message=await peer.read(type)
-      if(type==='state')this.snapshot=message.state
+      if(type==='state'){this.snapshot=message.state;this.ack=message.ack}
       const data=JSON.stringify(message)
       wire.onmessage({data})
       if(type==='state'){
@@ -308,6 +356,20 @@ function gameClient(peer,options){
     }
   }
 }
+
+test('a same-track invite fills in the code without interrupting an existing room',async t=>{
+  const {connect}=await setup(t)
+  const c=gameClient(await connect(),{track:'indy',gridSize:6,laps:1,level:'medium',drivers:[null],compounds:['soft']})
+  c.app.state='grid'
+  c.invite('ABCD34')
+  assert.equal(c.$('code').value,'ABCD34')
+  c.open()
+  await c.receive('room')
+  c.invite('FFAB88')
+  assert.equal(c.$('waiting').hidden,false)
+  assert.equal(c.$('code').value,'')
+  c.app.Online.stop()
+})
 
 for(const [track,gridSize] of [['indy',6],['talladega',33]]){
   test(track+' transmits proportional steering and pedals for both seats and releases held axes',{timeout:6000},async t=>{
@@ -538,6 +600,65 @@ test('two game clients join a 22-car race, share compact state and drive differe
   host.app.Online.stop()
   guest.app.Online.stop()
 })
+
+for(const [series,gridSize] of [['formula',6],['stock',33]]){
+  test(series+' keeps four client inputs distinct and races on after the first two seats leave',{timeout:8000},async t=>{
+    const {connect,advance}=await setup(t,true)
+    const tires=['hard','soft','medium','soft'],turns=[-.8,.5,-.3,.9]
+    const clients=[]
+    const receive=type=>Promise.all(clients.map(c=>c.receive(type)))
+    for(let i=0;i<4;i++){
+      const client=gameClient(await connect(),{series,track:'indy',gridSize,laps:1,level:'medium',
+        drivers:[i],compounds:[tires[i]]})
+      client.open(clients[0]?.$('invite').textContent)
+      clients.push(client)
+      await receive('room')
+    }
+    const host=clients[0]
+    assert.ok(host.$('roomSettings').textContent.includes('4 drivers + '+(gridSize-4)+' AI'))
+    host.$('launch').onclick()
+    await receive('state')
+    for(let i=0;i<30&&host.snapshot.count>0;i++){advance(250);await receive('state')}
+    assert.ok(host.snapshot.count<=0)
+    await Promise.all(clients.map((c,i)=>{
+      Object.assign(c.controls,{turn:turns[i],throttle:(i+1)/4})
+      return c.input({seq:10+i})
+    }))
+    advance(50)
+    await receive('state')
+    const roster=series==='stock'?host.app.Roster.stockEntries:host.app.Roster.entries
+    for(const [i,c] of clients.entries()){
+      assert.equal(c.app.me.id,gridSize-1-i)
+      assert.deepEqual(c.ack,[10,11,12,13])
+      assert.deepEqual(c.snapshot,host.snapshot)
+      assert.equal(c.app.cars.filter(car=>car.human).length,4)
+      for(let j=0;j<4;j++){
+        const car=c.app.cars.at(-1-j)
+        assert.equal(car.number,roster[j].number)
+        assert.equal(car.compound,tires[j])
+        assert.equal(car.pedal,(j+1)/4)
+        assert.ok(car.steer*turns[j]>0)
+        assert.ok(c.$('netInfo').textContent.includes('#'+car.number))
+      }
+    }
+    // Neither closing the host nor losing both original seats can renumber
+    // the two remaining drivers or finish their race.
+    for(let i=0;i<2;i++){
+      clients.shift().app.Online.stop()
+      await receive('left')
+      advance(50)
+      await receive('state')
+      for(const c of clients){
+        assert.equal(c.app.Online.ended,false)
+        assert.equal(c.app.cars.at(-1-i).d.out,'Disconnected')
+        assert.ok(c.$('netInfo').textContent.includes('#'+roster[i].number+' left'))
+        assert.equal(c.ack[i],-1)
+        assert.equal(c.ack[c.app.me.slot],10+c.app.me.slot)
+      }
+    }
+    for(const c of clients)c.app.Online.stop()
+  })
+}
 
 test('a guest can cut and restart on a live grid independently of the host',{timeout:8000},async t=>{
   const {connect,advance}=await setup(t,true)

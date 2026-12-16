@@ -3,10 +3,11 @@
 // positions, transitions at the barrier, damage, timing and scoring.
 const Online=(()=>{
   const endpoint='wss://dfe-pocket-formula-race.onrender.com/'
+  const {maxPlayers}=Roster
   let socket,room,sequence=0,sendLoop,retryTimer,requestEpoch=0,started=false,order=null
   let latest,previous,arrived,notice='',final=false,latency=0,localInput=null
   let actionSeq=0,pending=null
-  const sent=new Map(),slideFrames=new Map()
+  const sent=new Map(),slideFrames=new Map(),departed=new Set()
   const status=msg=>textAt('roomMessage',msg)
   function stop(){
     requestEpoch++
@@ -14,7 +15,7 @@ const Online=(()=>{
     const ws=socket
     socket=room=latest=previous=order=localInput=null
     sequence=latency=actionSeq=0;pending=null;sent.clear();slideFrames.clear()
-    started=final=false;notice=''
+    started=final=false;notice='';departed.clear()
     if(ws)ws.close()
   }
   function leave(){
@@ -22,14 +23,16 @@ const Online=(()=>{
     if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
   }
   function description(o){
+    const size=Roster.size(o.gridSize)
+    const field=o.players>=2?o.players+' drivers + '+(size-o.players)+' AI':size+' cars · AI fills the grid'
     return (o.footStart?'On foot · ':'')+Garage.label(o.track)+(Roster.series(o.track,o.series)==='stock'?' · Stock cars':' · Formula')+
-      ' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage'+
-      '\n2 drivers + '+(Roster.size(o.gridSize)-2)+' AI'
+      ' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage\n'+field
   }
   function lobby(msg=''){
     stop()
     Garage.modal('lobby')
     $('connect').hidden=false;$('waiting').hidden=true
+    $('launch').disabled=false
     $('roomSettings').textContent=description({...Garage.options(),footStart:typeof Timing!=='undefined'&&Timing.footStart})+' · Host sets the race.'
     $('leaveRoom').textContent='Back'
     status(msg||'Pick your driver and tires in Race setup. Race time keeps running if you pause online.')
@@ -37,26 +40,29 @@ const Online=(()=>{
   function waiting(packet){
     room=packet
     const host=!room.slot,grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series)
-    const seat=slot=>{
-      const car=grid[grid.length-1-slot]
-      return '#'+car.number+'  '+car.name+'  ·  '+room.compounds[slot]
-    }
+    const seats=room.drivers.map((_,slot)=>{
+      const car=grid.at(-1-slot)
+      return '#'+car.number+'  '+(car.number==='42'?car.team:car.name)+'  ·  '+room.compounds[slot]+(slot?'':'  ·  Host')
+    })
     $('connect').hidden=true;$('waiting').hidden=false
     textAt('roomSettings',description(room))
     textAt('invite',room.code)
-    textAt('seats','Host    '+seat(0)+'\nGuest  '+(room.players===2?seat(1):'Open seat'))
+    textAt('seatCount',room.players+' / '+maxPlayers+' drivers')
+    textAt('yourSeat','You #'+grid.at(-1-room.slot).number)
+    textAt('seats',seats.join('\n'))
     textAt('copy','Copy link')
     textAt('leaveRoom','Leave room')
-    $('launch').hidden=!host||room.players!==2
-    $('launch').disabled=false
-    status(host?room.players===2?'Both drivers ready.':'Give your friend the code or the invite link.':'Waiting for the host to start.')
+    $('launch').hidden=!host||room.players<2
+    if(!host)status('Waiting for the host to start.')
+    else if(room.players<2)status('Share the code or link. You can start as soon as one friend joins.')
+    else status(room.players===maxPlayers?'Room full. Ready to race.':'Start now or invite more drivers.')
   }
   function join(joining){
     const code=$('code').value.trim().toUpperCase()
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,compact:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
     if(joining){
@@ -77,14 +83,13 @@ const Online=(()=>{
         const msg=JSON.parse(e.data)
         if(msg.type==='room'){
           clearTimeout(timeout)
-          // During a rolling deployment an older server would infer the
-          // driver's garage from the circuit, even for a guest's saved seat.
-          if(!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
+          // Do not silently connect to a two-seat server during a rollout.
+          if(msg.maxPlayers!==maxPlayers||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
         else if(msg.type==='state')receive(msg)
-        else if(msg.type==='left')notice='Other driver left'
+        else if(msg.type==='left')departed.add(msg.slot)
         else if(msg.type==='error'){
           if(started){if(!me.d.out)lobbyError(msg.message)}
           else if(room&&msg.retry){$('launch').disabled=false;status(msg.message)}
@@ -203,7 +208,7 @@ const Online=(()=>{
     // Keep cars near a fallen driver on the same confirmed timeline. A
     // predicted nose can otherwise appear to pass through a resting body
     // several metres before the server reports the next contact.
-    const fallen=latest.cars.slice(-2).filter(b=>b.walk?.hit)
+    const fallen=latest.cars.slice(-room.players).filter(b=>b.walk?.hit)
     const sameFall=(w,last)=>last?.hit&&w.rehits===last.rehits&&!final&&span<.15
     for(const next of latest.cars){
       const c=cars[next.id],old=previous?.cars[next.id]
@@ -310,11 +315,29 @@ const Online=(()=>{
       if(me.walk?.hit&&me.walk.rehits!==prior?.walk?.rehits)impactPulse=.12+.28*abs(me.walk.roll)
     }
   }
+  function activity(c){
+    // Finishing opens the result screen and closes that driver's socket.
+    if(c.finished&&!c.d.out)return 'finished'
+    if(departed.has(c.slot)||c.d.out==='Disconnected')return 'left'
+    const w=c.walk,compact=room.players>2
+    if(!w||w.hit)return c.d.out?'retired':c.pit?'in pits':'P'+c.place
+    if(w.ride===me.id)return compact?'with you':'riding with you'
+    if(w.kart)return compact?'kart':'go-karting'
+    if(w.scoot)return c.stock?'cooler':'stool'
+    if(w.camera)return compact?'photos':'taking photos'
+    if(w.work)return compact?'repairs':'on repairs'
+    if(w.flag)return compact?'yellow':'waving yellow'
+    if(w.kit)return compact?'supplies':'has supplies'
+    return 'on foot'
+  }
   function hud(){
     $('netInfo').hidden=false
-    const other=cars[cars.length-2+room.slot]
-    const detail=other.walk&&!other.walk.hit?(other.walk.ride===me.id?'riding with you':other.walk.kart?'go-karting':other.walk.scoot?(other.stock?'on a cooler':'on a stool'):other.walk.camera?'taking photos':other.walk.work?'on repairs':other.walk.flag?'waving yellow':other.walk.kit?'has supplies':'on foot'):other.d.out?'retired':other.finished?'finished':other.pit?'in pits':'P'+other.place
-    textAt('netInfo',notice||('You #'+me.number+'  ·  #'+other.number+' '+detail))
+    let line='You #'+me.number,shown=1
+    for(let slot=0;slot<room.players;slot++)if(slot!==room.slot){
+      const other=cars.at(-1-slot)
+      line+=(shown++===2?'\n':'  ·  ')+'#'+other.number+' '+activity(other)
+    }
+    textAt('netInfo',notice||line)
   }
   function init(){
     $('onlineBtn').onclick=()=>lobby()
@@ -323,7 +346,7 @@ const Online=(()=>{
     $('code').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();join(true)}}
     $('leaveRoom').onclick=leave
     $('launch').onclick=()=>{
-      if(room?.players!==2||room.slot!==0||socket?.readyState!==1)return
+      if(!room||room.players<2||room.slot!==0||$('launch').disabled||socket?.readyState!==1)return
       $('launch').disabled=true
       socket.send(JSON.stringify({type:'start'}))
     }
@@ -333,8 +356,18 @@ const Online=(()=>{
       try{await navigator.clipboard.writeText(link);textAt('copy','Copied')}
       catch{status('Share room code '+room.code+' or this link: '+link)}
     }
-    const invite=location.hash.match(/^#room=([A-Z0-9]{6})$/i)
-    if(invite){$('code').value=invite[1];lobby('Your room code is filled in. Tap Join to take the second seat.')}
+    function invitation(){
+      const invite=location.hash.match(/^#room=([A-Z0-9]{6})$/i)
+      if(!invite)return
+      $('code').value=invite[1]
+      lobby('Your room code is filled in. Tap Join to take an open seat.')
+    }
+    invitation()
+    // Opening an invite for the current track can change only the hash.
+    // Never let that interrupt an active connection or a solo race.
+    if(typeof window!=='undefined')window.addEventListener('hashchange',()=>{
+      if(state==='grid'&&!socket&&(!Garage.sheet||Garage.sheet==='lobby'))invitation()
+    })
   }
   return {init,leave,stop,hud,advance,action,get active(){return started},get ended(){return final},get order(){return order},set order(v){order=v}}
 })()

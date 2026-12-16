@@ -26,6 +26,22 @@ function apart(a,b){
   return sim.overlap(A,B,B.p.x-A.p.x,B.p.y-A.p.y).depth<.01
 }
 for(const series of ['formula','stock']){
+  test(series+' puts all four karts in the collision field on every circuit',()=>{
+    for(const track of ['spa','laguna','indy','nord','talladega','suzuka','imola','monaco','sonoma']){
+      sim.reset('medium',()=>.91,{track,series,online:true,players:4,drivers:Array(4).fill(null),gridSize:6,footStart:true})
+      const grid=sim.cars,drivers=grid.filter(c=>c.human).reverse()
+      for(const driver of drivers)command(driver,'kart')
+      const field=sim.vehicles()
+      assert.equal(field.length,grid.length+4,track)
+      for(const driver of drivers){
+        const k=driver.kart
+        assert.ok(driver.walk.kart&&k.occupied)
+        assert.equal(field[k.id],k)
+        assert.ok(field.every(b=>b===k||apart(k,b)),track+' slot '+driver.slot)
+      }
+      assert.equal(grid.length,series==='formula'?6:33)
+    }
+  })
   test(series+' stages two distinct karts clear of both cars on every circuit',()=>{
     for(const track of ['spa','laguna','indy','nord','talladega','suzuka','imola','monaco','sonoma']){
       const c=start(series,track,true),b=sim.cars.at(-2)

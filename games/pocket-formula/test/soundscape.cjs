@@ -135,3 +135,34 @@ test('mono stock cars keep side and clear calls without optional Web Audio nodes
     assert.ok(me.gear>0&&me.rpm>0)
   }
 })
+
+test('four karts have independent engines and horns across snapshots and a disconnect',()=>{
+  const {me,tick,sources,filters,pans,audio}=session('spa')
+  Object.assign(me,{slot:2,v:0,engineOff:true})
+  const grid=[3,2,1,0].map(slot=>{
+    const c=slot===me.slot?me:{...me,id:23-slot,slot}
+    c.kart={id:24+slot,isKart:true,occupied:true,s:slot*5,t:0,v:8+slot*3,d:me.d}
+    c.walk={kart:true,s:c.kart.s,t:0,speed:c.kart.v}
+    return c
+  })
+  const motors=()=>filters.filter(f=>f.Q.value===-.7).map(f=>f.to.gain)
+  const horns=()=>sources.filter(n=>n.to?.frequency?.value===1790)
+  tick(0,grid)
+  assert.equal(motors().filter(g=>g.value>0).length,4)
+  assert.equal(horns().length,2,'extra voices wait for the first honk')
+  for(const c of grid)c.kart.horn=.55
+  tick(0,grid)
+  assert.equal(horns().length,4)
+  for(const h of horns()){
+    assert.equal(h.frequency.value,164)
+    h.frequency.value=0
+  }
+  const count=sources.length
+  grid[2].kart=null
+  tick(0,grid.reverse())
+  assert.deepEqual(pans.slice(-3).map(p=>p.from.gain.value>0),[true,false,true])
+  assert.ok(horns().every(h=>!h.frequency.value),'held horns do not replay')
+  assert.equal(sources.length,count)
+  audio.silence()
+  assert.ok(motors().every(g=>!g.value))
+})

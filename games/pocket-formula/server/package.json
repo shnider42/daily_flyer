@@ -2,7 +2,7 @@
   "name": "pocket-formula-race-server",
   "version": "1.0.0",
   "private": true,
-  "description": "Shared race clock and simulation for two-driver private rooms",
+  "description": "Shared race clock and simulation for private Formula, Stock and Chariots rooms",
   "scripts": {
     "start": "node server.cjs",
     "test": "node --test *.test.cjs"
