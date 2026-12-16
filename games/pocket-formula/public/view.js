@@ -82,11 +82,16 @@ function walkingCamera(w){
   const s=w.s,side=Math.sign(w.t)
   const k=w.camera?min(W/(abs(w.t)+19),H/26):w.ride!=null?min(W/22,H/36):
     w.scoot?min(W/22,H/24):min(W/(16+min(12,abs(w.t)*.77)),H/17)
-  const x=W*.5,y=H*(w.ride!=null?.69:w.scoot?.60:.52)
+  // On small phones the music pads would cover the musician. Leave
+  // room for the whole kit while keeping the joystick on the left.
+  const playing=w.instrument&&typeof gearOpen!=='undefined'&&gearOpen
+  const x=W*.5,y=playing&&H>=W?min(H*.52,H-283):H*(w.ride!=null?.69:w.scoot?.60:.52)
   const pitch=angled?.84:0,cr=cos(pitch),sr=sin(pitch),f=H*2.25
   // The scanline renderer projects around the screen centre. Bias the
   // camera in world space so feet and helmets stay aligned with the wall.
-  const p=point(s,w.camera?w.t*.35:w.ride!=null?w.t:w.t-side*min(W*.265/k,abs(w.t)*.55)),rot=-p.a-PI/2
+  const offset=side*min(W*.265/k,abs(w.t)*.55)
+  const bias=playing&&W>H?min(offset,(W*.5-min(W*.46,H<=500?300:400)-85)/k):offset
+  const p=point(s,w.camera?w.t*.35:w.ride!=null?w.t:w.t-bias),rot=-p.a-PI/2
   const radius=hypot(max(x,W-x)*cr,y)/(cr-y*sr/f)/k
   const cam={x,y,p,s,k,rot,co:cos(rot),si:sin(rot),f,cr,sr,pitch,radius,walking:true}
   if(angled){
@@ -503,8 +508,9 @@ function gearHud(w,key,locked){
   }
   const pad=key('gear')
   const label=(button,kb,extra)=>[pad?button:touch?'':kb,extra].filter(Boolean).join(' · ')
-  textAt('gearTitle',label(pad,'Z',open?'Back':'Gear'))
-  textAt('gearTip',dragging?'Release driver':helped?'Stand up':open?'Trackside tools':'Comet · Rescue · Jam')
+  textAt('gearTitle',label(pad,'Z',open?'Back':w.instrument?'Jam':'Gear'))
+  textAt('gearTip',dragging?'Release driver':helped?'Stand up':w.instrument?
+    open?'Tap a pad or hold':'Solos & fills':open?'Trackside tools':'Comet · Rescue · Jam')
   const info=typeof Rescue!=='undefined'?Rescue.prompt(me,cars):null
   if(!open||!info)return info
   const solo=canDrill()
@@ -527,10 +533,28 @@ function gearHud(w,key,locked){
     $(id).setAttribute('aria-pressed',String(playing))
     textAt(id+'Tip',label(key(id==='guitar'?'jump':'engine'),id==='guitar'?'4':'5',playing?'Stop':'Play'))
   }
-  $('playFill').hidden=!w.instrument
+  $('gearTray').classList.toggle('performing',!!w.instrument)
+  $('gearTray').classList.toggle('percussion',w.instrument==='drums')
+  $('playFill').hidden=$('jamPads').hidden=!w.instrument
   if(w.instrument){
-    textAt('fillText',w.instrument==='guitar'?'Strum':'Drum fill')
-    textAt('fillTip',label(key('fun'),'E',w.accent?'Playing':'Accent'))
+    const guitar=w.instrument==='guitar'
+    const styles=Jam.styles[w.instrument],pads=['↑','→','↓','←']
+    const tips=guitar?['Vibrato','Glide','Fast run','Twin lead']:['Around kit','Build','Rapid fire','Cymbals']
+    for(let i=0;i<4;i++){
+      const id='lead'+(i+1),active=w.phrase===i+1
+      textAt('style'+(i+1),styles[i])
+      textAt('leadTip'+(i+1),label('D-pad '+pads[i],'7890'[i],active&&w.chaining?'Looping':tips[i]))
+      $(id).classList.toggle('inUse',active)
+    }
+    textAt('fillText',guitar?'Guitar solo':'Drum fill')
+    textAt('fillTip',label(key('fun'),'E',w.chaining&&w.autoSolo?'Chaining':'Hold to chain'))
+    const elapsed=w.phrase?Math.max(0,w.beat-w.soloAt):w.beat%2
+    const beat=Math.min(16,1+Math.floor(elapsed*8))
+    const strip=$('beatStrip')
+    if(strip.step!==beat){
+      strip.step=beat
+      strip.style.setProperty('--step',(beat*6.25)+'%')
+    }
   }
   return info
 }
@@ -665,12 +689,16 @@ function crewHud(w,key,locked){
   const aim=TrackCrew.aim(w,cars)
   let title,detail,progress=0
   if(w.instrument){
-    title=(w.instrument==='guitar'?'Guitar':'Drums')+' '+(w.part+1)+' · 120 BPM'
-    detail=hint('engine','E',w.instrument==='guitar'?'Strum':'Drum fill')
-    progress=w.beat%2/2
+    const name=w.instrument==='guitar'?'Guitar':'Drums'
+    const action=w.instrument==='guitar'?'Guitar solo':'Drum fill'
+    const style=Jam.styles[w.instrument][w.phrase-1]
+    title=name+' '+(w.part+1)+' · '+(style||'120 BPM')
+    detail=!sfx?'Sound off · Tap SFX':style?(w.chaining?'Chaining':'Playing')+' · Take '+(w.take+1)+'/4':
+      (typeof gearOpen!=='undefined'&&gearOpen?'Tap for a bar · Hold to chain':hint('engine','E',action))
+    progress=style?clamp((w.beat-w.soloAt)/2,0,1):w.beat%2/2
     $('useKit').disabled=false
-    textAt('useText',w.instrument==='guitar'?'Strum':'Drum fill')
-    textAt('useTip',hint('engine','E',w.accent?'Playing':'Accent'))
+    textAt('useText',action)
+    textAt('useTip',hint('engine','E',w.chaining?'Chaining':'Hold to chain'))
   }else if(assist?.hint||assist&&typeof gearOpen!=='undefined'&&gearOpen&&!w.work&&!w.returning){
     title=w.ttl?w.notice:assist.hint||(w.kit?'Deliver supplies first':w.safe?'Jump back for vehicles & rescue':'Trackside gear')
     detail=w.ttl&&assist.hint?assist.hint:me.rescue?.drag!=null?'Clear wreck by 4 m':me.rescue?.by!=null?'Move to stand up':

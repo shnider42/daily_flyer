@@ -59,15 +59,38 @@ for(const stock of [false,true])test((stock?'Stock':'Formula')+' preview auditio
   }}
   const preview=runInNewContext(demo+';SoundDemo',{RaceAudio,me,cars:Object.freeze([me])})
   preview.start(stock)
-  for(let i=0;i<32*30;i++){
+  for(let i=0;i<48*30;i++){
     preview.step(1/30)
     scenes.add(preview.cue)
   }
-  assert.equal(calls,961)
+  assert.equal(calls,1441)
   assert.equal(contacts,2)
   assert.ok(slip&&crew&&far&&passed)
   assert.equal(radio>0,stock)
   assert.ok(gears.size>=4)
-  assert.equal(scenes.size,6)
+  assert.equal(scenes.size,10)
+  preview.stop()
+})
+
+
+test('the music fader can cue the duo without restarting an ongoing solo',()=>{
+  const heard=[]
+  const RaceAudio={silence(){},unlock(){},update(c,dt,p,impact,on,grid){
+    if(grid[0].walk)heard.push(grid.map(b=>b.walk))
+  }}
+  const preview=runInNewContext(demo+';SoundDemo',{RaceAudio})
+  preview.auditionMusic()
+  assert.equal(preview.playing,false)
+  preview.start(false)
+  preview.auditionMusic()
+  assert.deepEqual(Array.from(heard[0],w=>w.instrument),['guitar','drums'])
+  assert.equal(preview.cue,'Guitar solo')
+  preview.step(.2)
+  preview.auditionMusic()
+  assert.ok(Math.abs(heard.at(-1)[0].beat-.2)<1e-6)
+  for(let i=0;i<31;i++)preview.step(.25)
+  assert.ok(heard.some(([a,b])=>!a.phrase&&b.phrase===2))
+  assert.ok(heard.every(([a,b])=>a.beat===b.beat&&a.t<b.t))
+  assert.ok(heard.at(-1)[0].s>60)
   preview.stop()
 })

@@ -552,3 +552,34 @@ test('a drill can never be requested through online gear or shortcuts',()=>{
   $('sprayFire').onclick()
   assert.deepEqual(outgoing,['spray'])
 })
+
+test('Music pads play from the keyboard, pointer holds and touch without losing walking input',()=>{
+  const {env,game,point,$}=mobile()
+  env.me.walk={post:{},instrument:'drums'}
+  let last,time=0
+  const actions=[]
+  env.simulate=(dt,x,y,net,cmd)=>{
+    if(cmd.action)actions.push(cmd.action)
+    last=cmd
+  }
+  const frame=()=>game.frame(time+=30)
+  env.onkeydown({code:'KeyW'})
+  for(const code of ['Digit7','Digit8','Digit9','Digit0','KeyE']){
+    env.onkeydown({code,preventDefault(){}})
+    frame()
+    assert.ok(last.jamHold&&last.walkY===1)
+    env.onkeyup({code});frame()
+    assert.ok(!last.jamHold)
+  }
+  point('playFill','pointerdown',2);frame()
+  assert.equal(last.jamHold,true)
+  point('playFill','pointercancel',2);frame()
+  assert.equal(last.jamHold,false)
+  point('lead3','pointerdown',3,10,10,{pointerType:'mouse'});frame()
+  assert.ok(last.jamHold)
+  point('lead3','pointerup',3);env.performance.now=()=>3500
+  $('lead3').onclick({pointerType:'mouse',detail:1})
+  frame()
+  assert.ok(!last.jamHold)
+  assert.deepEqual(actions,['lead1','lead2','lead3','lead4','use','use','lead3'])
+})

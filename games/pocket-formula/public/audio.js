@@ -7,7 +7,7 @@ const RaceAudio=(()=>{
   const clip=x=>max(0,min(1,x))
   // Unity preserves the original balance. Keep the faders independent of
   // ignition, mute and the short mix reduction under a radio transmission.
-  const mix={master:1,engine:1,gearbox:1,near:1,far:1,wind:1,tires:1,impact:1,trackside:1,spotter:1}
+  const mix={master:1,engine:1,gearbox:1,near:1,far:1,wind:1,tires:1,impact:1,trackside:1,music:1,spotter:1}
   function setMix(levels){
     for(const name of Object.keys(mix)){
       const level=levels?.[name]
@@ -407,21 +407,34 @@ const RaceAudio=(()=>{
     }
     // Each musician gets a reusable set of strings or drum heads, with
     // independent dynamics and stereo placement. No new nodes per note.
-    let pickup
+    let pickup,lead,cymbal
     function musician(){
       const output=ctx.createGain(),pan=ctx.createStereoPanner?.()
       output.gain.value=0;levels.push(output.gain)
-      output.connect(pan||trackside);pan?.connect(trackside)
+      // One air filter for the entire instrument, including pick attack
+      // and cymbals. The mono path keeps the same distance and faders.
+      const air=ctx.createBiquadFilter()
+      air.type='lowpass';air.Q.value=-3;air.frequency.value=14500
+      output.connect(fader('music',air))
+      air.connect(pan||bus);pan?.connect(bus)
       if(!pickup){
         // Pluck and pickup positions notch different partials. Roll off
         // high harmonics as a small, slightly overdriven cabinet would.
         const wave=new Float32Array(23)
         for(let i=1;i<wave.length;i++)wave[i]=sin(i*.59)*sin(i*.83)*exp(-i*.147)/i**.6
         pickup=ctx.createPeriodicWave(new Float32Array(wave.length),wave)
+        // The lead string has a stronger fundamental and clipped odd
+        // harmonics. A cymbal uses the same oscillator for densely spaced
+        // metallic modes under the filtered wash of stick noise.
+        const string=new Float32Array([0,1,.22,.54,-.13,.26,.08,.11,-.07,.09,.02,.035])
+        lead=ctx.createPeriodicWave(new Float32Array(string.length),string)
+        const metal=new Float32Array(59)
+        for(let i=9;i<metal.length;i++)metal[i]=sin(i*i*.417)*(.3+.7*sin(i*1.8)**2)
+        cymbal=ctx.createPeriodicWave(new Float32Array(metal.length),metal)
       }
-      const notes=Array.from({length:4},()=>{
+      const notes=Array.from({length:4},(_,i)=>{
         const osc=sourceNode(ctx.createOscillator())
-        const level=voice(osc,'lowpass',3850,-1,output)
+        const level=voice(osc,'lowpass',i===3?5600:3850,-1,output)
         osc.start()
         return {osc,pitch:osc.frequency,level}
       })
@@ -435,14 +448,17 @@ const RaceAudio=(()=>{
         }
         for(const n of notes){
           n.pitch.cancelScheduledValues(time)
-          if(instrument==='guitar')n.osc.setPeriodicWave(pickup)
-          else if(instrument==='drums')n.osc.type='sine'
+          if(instrument==='guitar')n.osc.setPeriodicWave(n===notes[3]?lead:pickup)
+          else if(instrument==='drums'){
+            if(n===notes[3])n.osc.setPeriodicWave(cymbal)
+            else n.osc.type='sine'
+          }
         }
         this.instrument=instrument
         this.beat=-1
         this.strike=0
       }
-      return {level:output.gain,pan:pan?.pan,notes,pick,snare,reset}
+      return {level:output.gain,pan:pan?.pan,air:air.frequency,notes,pick,snare,reset}
     }
     // Share the strongest local burst, much like the other impact audio.
     function effects(){
@@ -705,16 +721,11 @@ const RaceAudio=(()=>{
     if(end!==hz)n.pitch.setTargetAtTime(end,at+.008,decay*.36)
     hit(n.level,at,gain,decay)
   }
-  function play(b,i,t,part,accent=false){
+  function play(b,i,t,part){
     const step=i%8,bar=Math.floor(i/8)%8
-    const [low,mid,high,solo]=b.notes
+    const [low,mid,high]=b.notes
     if(b.instrument==='guitar'){
       const root=82.407*2**(roots[bar]/12)
-      if(accent){
-        const hz=root*[4,3,4.5,6][b.strike%4]
-        note(solo,t,hz,.126,.139,hz*(b.strike%2?1.12:.9439))
-        return
-      }
       // A second guitarist plays a response up the neck. A third takes
       // the bass part and a fourth adds clipped, off-beat chords.
       const strong=step===0||step===4||step===3&&bar%2
@@ -728,11 +739,6 @@ const RaceAudio=(()=>{
         if(strong||part)note(high,t+.012,hz*2.003,.053,.086)
       }else return
       hit(b.pick,t,.029,.01)
-    }else if(accent){
-      for(let j=0;j<4;j++){
-        const hz=[245,206,173,123][b.strike%2?j:3-j]
-        note(solo,t+j*.09375,hz,.172,.052,hz*.7)
-      }
     }else if(part===0){
       hit(b.pick,t,step%2?.058:.078,step===7?.092:.025)
       if(!step||step===4||step===5&&bar%2)note(low,t,157,.26,.085,48)
@@ -745,33 +751,214 @@ const RaceAudio=(()=>{
     }else if(part===2)hit(b.pick,t+.125,step%2?.078:.046,.021)
     else if(step%2)hit(b.snare,t,.107,.026)
   }
-  function perform(s,side,w,ear,set){
+  // Each row is one take, in semitones above E4. The lead stays in E
+  // minor while the palm-muted low strings follow the band's power chords.
+  const bends=[
+    [7,3,5,7,12,10,7],[10,7,5,3,7,5,0],
+    [12,10,7,5,10,12,15],[5,3,0,3,7,10,12]
+  ]
+  const slides=[
+    [0,3,7,5,10,7,3,0],[7,10,15,12,7,5,7,12],
+    [3,7,10,12,15,10,7,5],[12,7,5,3,0,5,10,7]
+  ]
+  const runs=[
+    [0,3,5,7,10,7,5,7,10,12,15,12,10,7,5,7,10,7,12],
+    [12,10,7,5,3,0,3,5,7,5,3,5,7,10,7,10,12,15,12],
+    [3,5,6,7,10,7,10,12,15,12,10,7,10,7,5,3,5,3,0],
+    [7,3,5,0,3,5,7,10,12,10,7,10,12,15,12,10,7,10,7]
+  ]
+  const twins=[
+    [0,3,5,7,10,12,10,7,5,7],[7,5,3,0,3,5,7,10,12,10],
+    [3,7,5,3,0,7,10,12,10,7],[12,10,7,10,5,7,5,3,5,0]
+  ]
+  const bendTicks=[0,3,4,7,8,10,12],slideTicks=[0,2,4,7,8,10,12,14]
+  const twinTicks=[0,2,3,5,6,8,10,11,12,14]
+  function pluck(b,t,pitch,len,level,from=0,bend=false){
+    const n=b.notes[3],hz=329.628*2**(pitch/12),duration=.125*len
+    n.pitch.setTargetAtTime(hz*2**(from/12),t,.001)
+    if(from)n.pitch.setTargetAtTime(hz,t+(bend?.045:.01),min(.05,duration*.15))
+    // Ease into wide vibrato on sustained notes only, after the slide.
+    for(let u=.16,i=0;u<duration-.033;u+=.075,i++)
+      n.pitch.setTargetAtTime(hz*(i%2?.983:1.018),t+u,.029)
+    hit(b.pick,t,.031*level,.009)
+    n.level.setTargetAtTime(.17*level,t,.002)
+    n.level.setTargetAtTime(.064*level,t+.015,duration*.39)
+    n.level.setTargetAtTime(0,t+duration*.87,.013)
+  }
+  function guitarStep(b,step,t,w,take){
+    const [low,mid,high]=b.notes
+    const bar=Math.floor(((w.soloAt||0)+step*.125)/2)%8
+    const base=82.407*2**(roots[bar]/12)
+    if(step%4===0||step===6||step===11){
+      const strong=step%8===0
+      note(low,t,base,strong?.104:.072,strong?.115:.052)
+      if(strong)note(mid,t+.006,base*1.498,.059,.076)
+    }
+    if(w.phrase===3){
+      const row=runs[take]
+      if(step>=8&&step<12){
+        // Hammer-ons and pull-offs at twice the picking speed.
+        const i=8+(step-8)*2
+        pluck(b,t,row[i],.5,.83)
+        pluck(b,t+.0625,row[i+1],.5,.64,row[i]-row[i+1])
+      }else if(step<15){
+        const pitch=row[step<8?step:step+4]
+        pluck(b,t,pitch,step===14?2:1,step%2?.74:1)
+      }
+      return
+    }
+    const ticks=w.phrase===4?twinTicks:w.phrase===2?slideTicks:bendTicks
+    const i=ticks.indexOf(step)
+    if(i<0)return
+    const len=(ticks[i+1]??16)-step
+    if(w.phrase===4){
+      const pitch=twins[take][i]
+      // Parallel thirds in E natural minor. Stagger the two strings by
+      // the time it takes the pick to cross the fretboard.
+      const third=pitch%12===3||pitch%12===10?4:3
+      pluck(b,t,pitch,len,.84)
+      note(high,t+.007,329.628*2**((pitch+third)/12),.092,len*.062)
+    }else if(w.phrase===2){
+      const row=slides[take],from=i?row[i-1]-row[i]:take%2?5:-7
+      pluck(b,t,row[i],len,i%2?.76:1,from)
+    }else{
+      const pitch=bends[take][i],from=step===0||step===8?-2:step===12?2:0
+      pluck(b,t,pitch,len,from?1:.78,from,true)
+      if(from)note(high,t+.009,329.628*2**(pitch/12),.054,.114)
+    }
+  }
+
+  // Rack to floor, number of snare strokes and kick doubles per sixteenth.
+  // Reserve the last eighth for a unified hit and cymbal decay.
+  const toms=[
+    '00112012232233','30321231021023','10102021302313','20203131210123'
+  ]
+  const rolls=[
+    '11112121222232','12121122123222','21122211122223','11212122212322'
+  ]
+  const kicks=[
+    '11121112121221','21112111211122','11211211221211','12121121121112'
+  ]
+  // A different answer to the same cymbal accents in each take.
+  // x = crash, h = closed hats, t = tom, s = snare, . = rest
+  const crashes=[
+    'xhtxshxhx.txss','xttxshx.xshxts','xshxhtxhx.hx.s','xhhxshxtx.tx.s'
+  ]
+  function drumStep(b,step,t,phrase,take){
+    const [foot,skin,shell,metal]=b.notes
+    const down=step%4===0
+    function kick(at,gain=1){
+      note(foot,at,172,.274*gain,.069,47)
+    }
+    function snare(at,gain=1){
+      note(skin,at,254,.124*gain,.049,156)
+      hit(b.snare,at,.303*gain,.056)
+    }
+    function tom(at,index,gain){
+      const hz=[196,147,110,82][index]
+      note(shell,at,hz*1.54,.202*gain,.074,hz)
+      hit(b.snare,at,.084*gain,.013)
+    }
+    function crash(at,gain,choke=false){
+      hit(b.pick,at,.182*gain,choke?.029:.208)
+      note(metal,at,153+take*7,.145*gain,choke?.027:.165,135+take*7)
+    }
+    if(step===15)return
+    if(step===14){
+      kick(t)
+      snare(t+.004)
+      crash(t+.008,1)
+    }else if(phrase===2){
+      const count=+rolls[take][step]
+      if(step%8===0)kick(t,.88)
+      for(let i=0;i<count;i++){
+        const accent=i===0&&down
+        snare(t+i*.125/count,(.38+step*.035)*(accent?1.23:i?.68:1))
+      }
+      if(step===13)snare(t+.105,.56)
+    }else if(phrase===3){
+      kick(t,down?1:.86)
+      if(kicks[take][step]==='2')kick(t+.0625,.71)
+      if(step%8===4)snare(t+.004)
+      else if(step===7||step===10)tom(t+.004,(take+step)%4,.83)
+      if(step%8===0)crash(t+.007,.76)
+      else if(step%2===0)hit(b.pick,t,.076,.028)
+    }else if(phrase===4){
+      const stroke=crashes[take][step]
+      if(stroke==='x'){
+        kick(t)
+        crash(t+.005,down?1:.82,step===6)
+      }else if(stroke==='s')snare(t,down||step===13?1:.72)
+      else if(stroke==='t')tom(t,(step+take)%4,.91)
+      else if(stroke==='h')hit(b.pick,t,.06,.02)
+    }else{
+      if(down)kick(t,.84)
+      tom(t,+toms[take][step],down?1:step%2?.72:.89)
+      if(step===7||step===11)tom(t+.0625,(+toms[take][step]+1)%4,.6)
+      if(step%4===2)hit(b.pick,t,.064,.024)
+    }
+  }
+  function soloStep(b,step,t,w){
+    const take=w.take||0
+    if(w.instrument==='guitar')guitarStep(b,step,t,w,take)
+    else drumStep(b,step,t,w.phrase,take)
+  }
+  function perform(s,side,w,ear,listener,ca,sa,set){
     const t=s.ctx.currentTime
-    const d=w?.instrument?distanceTo(ear,w):60
+    // Hear the performer across bends, across the lap seam and from a
+    // passing car. Use the same listener heading as the engine mix.
+    let dx=0,dy=0,dz=0,wall=0
+    if(w?.instrument&&w!==ear){
+      const p=typeof point==='function'?point(w.s,w.t):null
+      dx=p?p.x-listener.x:trackGap(ear,w)
+      dy=p?p.y-listener.y:w.t-ear.t
+      const height=p?p.height-listener.height:0
+      dz=height+(w.z||0)-(ear.z||0)
+      // Two players at a tunnel mouth can still hear one another. A
+      // bridge deck between them blocks even a very short direct path.
+      if(s.room&&cover(w.s)!==listener.roof){
+        wall=max(clip((Math.abs(height)-4)/6),clip((Math.hypot(dx,dy)-6)/34))
+      }
+    }
+    const d=w?.instrument?Math.hypot(dx,dy,dz):60
     if(d>=60){
-      if(side.band?.instrument)side.band.reset(t,null)
+      if(side.band?.instrument){
+        set(side.band.level,0,.006)
+        side.band.reset(t,null)
+      }
       return
     }
     const b=side.band??=s.musician()
-    set(b.level,clip(1-d/60)/(1+d/23),.019)
-    if(b.pan)set(b.pan,max(-.8,min(.8,(w.t-ear.t)/max(d,5))),.027)
-    if(b.instrument!==w.instrument||w.beat<b.beat)b.reset(t,w.instrument)
-    // A single downbeat keeps late arrivals in time on each listener's
-    // audio clock. Schedule ahead of visual frames, skip missed notes and
-    // never replay a fill from a duplicate server snapshot.
+    // Keep bandmates clear up close. High frequencies travel less far
+    // than the kick and bass, with a smooth fade to silence at 60 m.
+    const edge=1-(d/60)**2,behind=clip(-(dx*ca+dy*sa)/max(d,5))
+    b.gain=edge*edge*(1-.82*wall)/Math.sqrt(1+(d/12)**2)
+    if(w.instrument!=='drums')set(b.level,b.gain,.019)
+    set(b.air,14500*(1-.32*behind)/((1+(d/17)**2)*(1+9*wall)),.034)
+    if(b.pan)set(b.pan,.84*(dy*ca-dx*sa)/max(d,4)*(1-.6*wall),.027)
+    const cue=w.phrase&&w.strike!==b.strike
+    if(b.instrument!==w.instrument||w.beat<b.beat||cue){
+      // Clear any scheduled backing notes before a new attack. Re-enter
+      // halfway through a bar at its current step, never from the top.
+      b.reset(t,w.instrument)
+      b.strike=w.strike
+      b.next=w.phrase?Math.round(w.soloAt*8):0
+    }
     if(b.beat===w.beat)return
     const origin=t-w.beat
     if(s.downbeat==null||Math.abs(s.downbeat-origin)>.12)s.downbeat=origin
-    if(b.beat<0)b.next=0
     b.beat=w.beat
-    b.next=max(b.next,Math.ceil((w.beat-.09)*4))
-    while(b.next*.25<=w.beat+.12){
-      play(b,b.next,max(t,s.downbeat+b.next*.25),w.part)
+    b.next=max(b.next,Math.ceil((w.beat-.09)*8))
+    const start=w.phrase?Math.round(w.soloAt*8):-16
+    // Keep a short lookahead so a slow visual frame doesn't change tempo.
+    // Wait for the next bar's authoritative choice before resuming the riff.
+    while(b.next/8<=w.beat+.12){
+      const step=b.next-start
+      if(w.phrase&&step>=16)break
+      const at=max(t,s.downbeat+b.next/8)
+      if(w.phrase&&step>=0)soloStep(b,step,at,w)
+      else if(!(b.next%2))play(b,b.next/2,at,w.part)
       b.next++
-    }
-    if(b.strike!==w.strike){
-      b.strike=w.strike
-      if(w.accent)play(b,Math.floor(w.beat*4),t,w.part,true)
     }
   }
   function midway(s,side,b,ear){
@@ -937,7 +1124,7 @@ const RaceAudio=(()=>{
         for(let i=1;i<n;i++)if(nearest[i].score<nearest[weakest].score)weakest=i
       }
     }
-    let spray=0,drag=0,jet=0
+    let spray=0,drag=0,jet=0,drumPower=0
     for(let i=0;i<s.sides.length;i++){
       const side=s.sides[i],b=i?side.driver:c,k=b?.kart
       side.driver=null
@@ -957,13 +1144,22 @@ const RaceAudio=(()=>{
         honk(side.horn??=s.hornVoice(),horn,s.ctx.currentTime,s.stock,gain,k?.horn)
       }
       if(b?.midway||side.pop||side.ttl)midway(s,side,b,ear)
-      if(b?.walk?.instrument||side.band?.instrument)perform(s,side,b?.walk,ear,set)
+      if(b?.walk?.instrument||side.band?.instrument){
+        perform(s,side,b?.walk,ear,listener,ca,sa,set)
+        if(side.band?.instrument==='drums')drumPower+=side.band.gain**2
+      }
       const r=b?.rescue
       if(b?.walk&&(r?.spray||r?.drag!=null)){
         const gain=clip(1-distanceTo(ear,b.walk)/38)
         if(r.spray)spray=max(spray,gain*clip(r.spray*6))
         if(r.drag!=null)drag=max(drag,gain*clip(b.walk.speed/3))
       }
+    }
+    if(drumPower){
+      // Synchronized snare hits can add up in one ear. Reserve headroom
+      // equally across kits, weighted by what reaches this listener.
+      const trim=1/Math.sqrt(1+.7*max(0,drumPower-1))
+      for(const {band} of s.sides)if(band?.instrument==='drums')set(band.level,band.gain*trim,.019)
     }
     if(spray||drag||jet||s.fx){
       const fx=s.fx??=s.effects()

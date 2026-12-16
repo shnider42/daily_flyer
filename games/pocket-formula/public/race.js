@@ -1608,7 +1608,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   }
   if(!timed)for(const c of cars)if(c.walk?.hail||c.walk?.ride!=null)TrackCrew.travel(c,cars)
   if(!timed&&typeof Rescue!=='undefined')Rescue.step(cars,dt,inputs)
-  if(!timed&&typeof Jam!=='undefined')Jam.step(cars,dt)
+  if(!timed&&typeof Jam!=='undefined')Jam.step(cars,dt,inputs,local)
   if(!timed&&typeof Midway!=='undefined')Midway.step(cars,dt)
   particlesStep(dt)
   if(timed)scoreTimed(previous,dt)

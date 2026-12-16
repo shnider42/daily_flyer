@@ -211,15 +211,22 @@ test('Xbox View opens gear, D-pad launches a Comet, A boosts and LB serves',()=>
     if(!cmd.action)return
     actions.push(cmd.action)
     if(cmd.action==='comet'){env.me.walk.kart=true;env.me.kart={comet:true}}
-    if(cmd.action==='guitar')env.me.walk.instrument='guitar'
+    if(['guitar','drums'].includes(cmd.action))
+      env.me.walk.instrument=env.me.walk.instrument===cmd.action?null:cmd.action
   }
   tap(8)
   assert.equal($('gearTray').hidden,false)
-  tap(14);tap(15);tap(0);tap(4);tap(1);tap(12)
+  tap(14);tap(15);tap(0)
+  press(4,1)
+  assert.ok(api.controls().jamHold)
+  press(4,0)
+  assert.ok(!api.controls().jamHold)
+  tap(12);tap(15);tap(13);tap(14)
+  tap(1);tap(1);tap(12)
   assert.equal($('gearTray').hidden,true)
   tap(4);press(0,1)
   assert.equal(api.controls().boost,true)
   press(0,0)
   assert.equal(api.controls().boost,false)
-  assert.deepEqual(actions,['spray','rescue','guitar','use','drums','comet','fun','jump'])
+  assert.deepEqual(actions,['spray','rescue','guitar','use','lead1','lead2','lead3','lead4','drums','drums','comet','fun','jump'])
 })

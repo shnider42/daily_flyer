@@ -123,7 +123,10 @@ showTuning()
 const contactsById=new Map()
 const runPad=$('runPad')
 let footX=0,footY=0,footAction=null,gearOpen=false,boostPointer=null
+let musicPointer=null
+const musicKeys=['Digit7','Digit8','Digit9','Digit0']
 function setGear(open){
+  if(gearOpen!==open)musicPointer=null
   gearOpen=open
   $('hud').classList.toggle('gearOpen',open)
   $('gearTray').hidden=!open
@@ -149,18 +152,28 @@ function requestAction(action){
 }
 // A second thumb may never generate a native click while the first
 // owns the joystick. Dispatch at touch-down and suppress its later click.
-function bindTrackButton(id,act){
+function bindTrackButton(id,act,musical=false){
   const b=$(id)
   let lastTouch=-Infinity
   b.onpointerdown=e=>{
-    if(e.pointerType!=='touch'||b.disabled)return
+    if(b.disabled)return
+    if(musical&&me.walk?.instrument){
+      if(e.button!==0||musicPointer!==null)return
+      musicPointer=e.pointerId
+      b.setPointerCapture?.(musicPointer)
+    }else if(e.pointerType!=='touch')return
     e.preventDefault()
     lastTouch=performance.now()
     act()
   }
+  if(musical)b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{
+    if(e.pointerId===musicPointer)musicPointer=null
+  }
   b.addEventListener?.('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false})
   b.onclick=e=>{
-    if(e?.pointerType==='touch'||e?.detail&&performance.now()-lastTouch<500)return
+    // A long mouse hold ends with a click too. Only assistive or keyboard
+    // clicks should initiate a second pointer-free performance.
+    if(e?.pointerType==='touch'||e?.detail&&(musical&&me.walk?.instrument||performance.now()-lastTouch<500))return
     act()
   }
 }
@@ -168,8 +181,9 @@ for(const [id,action] of Object.entries({
   leaveCar:'exit',enterCar:'enter',jumpWall:'jump',dashFoot:'dash',useKit:'use',
   waveFlag:'flag',returnFoot:'return',goScoot:'scoot',takePhoto:'photo',getRide:'ride',giveRide:'ride',
   getKart:'kart',goFun:'fun',getComet:'comet',startDrill:'drill',sprayFire:'spray',
-  dragDriver:'rescue',guitar:'guitar',drums:'drums',playFill:'use',serveBall:'fun'
-}))bindTrackButton(id,()=>requestAction(action))
+  dragDriver:'rescue',guitar:'guitar',drums:'drums',playFill:'use',serveBall:'fun',
+  lead1:'lead1',lead2:'lead2',lead3:'lead3',lead4:'lead4'
+}))bindTrackButton(id,()=>requestAction(action),action==='use'||action.startsWith('lead'))
 bindTrackButton('openGear',toggleGear)
 const fly=$('fly')
 fly.onpointerdown=e=>{
@@ -224,7 +238,7 @@ function releaseControl(id){
 }
 function clearInput(){
   if(typeof Controller!=='undefined')Controller.clear()
-  keys={};footAction=null;boostPointer=null;setGear(false)
+  keys={};footAction=null;boostPointer=musicPointer=null;setGear(false)
   for(const id of contactsById.keys())releaseControl(id)
 }
 function moveStick(e,press){
@@ -379,6 +393,12 @@ onkeydown=e=>{
   }
   if(state==='run'&&me.walk&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
     if(e.code==='KeyZ'){e.preventDefault();toggleGear();return}
+    if(me.walk.instrument&&(e.code==='KeyE'||musicKeys.includes(e.code))){
+      e.preventDefault()
+      keys[e.code]=1
+      requestAction(e.code==='KeyE'?'use':'lead'+(musicKeys.indexOf(e.code)+1))
+      return
+    }
     const mapped={Digit1:'comet',Digit2:'spray',Digit3:'rescue',Digit4:'guitar',Digit5:'drums',Digit6:'drill',
       KeyE:'use',KeyV:'photo',KeyG:'scoot',KeyQ:'flag',KeyK:'kart',KeyT:'fun',
       ShiftLeft:'dash',ShiftRight:'dash',KeyR:'return'}[e.code]
@@ -411,6 +431,8 @@ function controls(){
   const command=pad?pad.combine(onFoot,x,y,onFoot?footX:steer,onFoot?footY:gas):
     onFoot?{turn:0,throttle:0,walkX:clamp(footX+x,-1,1),walkY:clamp(footY+y,-1,1)}:
       {turn:clamp(steer+x,-1,1),throttle:clamp(gas+y,-1,1),walkX:0,walkY:0}
+  if(onFoot&&me.walk.instrument)
+    command.jamHold=!!(musicPointer!==null||keys.KeyE||musicKeys.some(code=>keys[code])||pad?.jamHold)
   if(me.walk?.kart&&me.kart?.comet){
     command.boost=!!(keys.Space||boostPointer!==null||pad?.boost)
     // A thumb on Boost can't also reach the accelerator.
@@ -425,6 +447,7 @@ function frame(now){
   const racing=state==='run'&&(!Garage.sheet||Online.active||Garage.sheet==='soundMix'&&me.d.out)
   if(racing){
     sampleFrame(dt)
+    const instrument=me.walk?.instrument
     const walking=!!me.walk,hit=!!me.walk?.hit,karting=!!me.walk?.kart
     const command=controls(),{turn,throttle}=command
     if(Online.active)Online.advance(now)
@@ -441,6 +464,11 @@ function frame(now){
     }
     if(state==='run'){
       if(walking!==!!me.walk||hit!==!!me.walk?.hit||karting!==!!me.walk?.kart)clearInput()
+      if(instrument!==me.walk?.instrument){
+        musicPointer=null
+        for(const code of [...musicKeys,'KeyE'])delete keys[code]
+        if(me.walk?.instrument)setGear(true)
+      }
       syncEngine()
       RaceAudio.update(me,dt,throttle,impactPulse,sfx,Online.ended?undefined:cars)
       if(typeof Controller!=='undefined')Controller.feedback(me,impactPulse,dt)

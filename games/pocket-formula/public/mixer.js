@@ -3,10 +3,10 @@ const Mixer=(()=>{
   // Channel mixes follow the car being driven, including a guest who
   // joined a different series. Master volume and the quick mute are global.
   const presets={
-    custom:{engine:100,gearbox:100,tires:100,wind:100,near:100,far:100,impact:100,trackside:100,spotter:100},
-    driver:{engine:94,gearbox:68,tires:100,wind:52,near:75,far:40,impact:72,trackside:64,spotter:100},
-    trackside:{engine:32,gearbox:18,tires:78,wind:42,near:100,far:100,impact:81,trackside:100,spotter:80},
-    night:{engine:42,gearbox:20,tires:42,wind:24,near:44,far:30,impact:20,trackside:32,spotter:52}
+    custom:{engine:100,gearbox:100,tires:100,wind:100,near:100,far:100,impact:100,trackside:100,music:100,spotter:100},
+    driver:{engine:94,gearbox:68,tires:100,wind:52,near:75,far:40,impact:72,trackside:64,music:64,spotter:100},
+    trackside:{engine:32,gearbox:18,tires:78,wind:42,near:100,far:100,impact:81,trackside:100,music:100,spotter:80},
+    night:{engine:42,gearbox:20,tires:42,wind:24,near:44,far:30,impact:20,trackside:32,music:32,spotter:52}
   }
   const profiles={},rows={}
   const series=()=>me.stock?'stock':'formula'
@@ -20,7 +20,9 @@ const Mixer=(()=>{
     const choice=typeof data?.choice==='string'&&Object.hasOwn(presets,data.choice)?data.choice:'custom'
     const custom={...presets.custom}
     for(const k of Object.keys(custom)){
-      const v=data?.custom?.[k]
+      // Older mixes used Track ambience for the band too. Preserve
+      // the saved volume until the player moves the new fader.
+      const v=data?.custom?.[k]??(k==='music'?data?.custom?.trackside:undefined)
       if(valid(v)&&(k!=='spotter'||v>0))custom[k]=v
     }
     return {choice,custom}
@@ -94,6 +96,7 @@ const Mixer=(()=>{
       profile().choice='custom'
     }
     profile().custom[key]=v
+    if(key==='music'&&SoundDemo.playing)SoundDemo.auditionMusic()
     commit()
   }
   function row(parent,key,name){
@@ -148,6 +151,7 @@ const Mixer=(()=>{
     row('mixTrack','impact','Crashes & debris')
     row('mixTrack','trackside','Track ambience')
     rows.trackside.slider.title='Crowds, scenery, pit stops and footsteps'
+    row('mixTrack','music','Guitar & drums')
     row('mixVoice','spotter','Spotter voice')
     for(const b of $('mixChoices').querySelectorAll('button'))b.onclick=()=>{
       profile().choice=b.dataset.mix

@@ -215,6 +215,9 @@ const Controller=(()=>{
       el.dispatchEvent(new Event('input',{bubbles:true}))
     }
   }
+  // Clockwise from up. The same buttons still call vehicles and rescue
+  // tools when no instrument is equipped.
+  const musicPads=[12,15,13,14]
   function driving(pressed,now){
     if(pressed.includes(13)&&!me.walk&&typeof Mixer!=='undefined'){
       repeatAt=now+340
@@ -231,7 +234,9 @@ const Controller=(()=>{
     if(me.walk&&!me.walk.kart){
       if(pressed.includes(gearButton)){toggleGear();return}
       if(typeof gearOpen!=='undefined'&&gearOpen){
-        if(pressed.includes(12))requestAction('comet')
+        const phrase=me.walk.instrument&&musicPads.find(i=>pressed.includes(i))
+        if(phrase)requestAction('lead'+(musicPads.indexOf(phrase)+1))
+        else if(pressed.includes(12))requestAction('comet')
         else if(pressed.includes(14))requestAction('spray')
         else if(pressed.includes(15))requestAction('rescue')
         else if(pressed.includes(13)&&!Online.active)requestAction('drill')
@@ -400,6 +405,10 @@ const Controller=(()=>{
   }
   return {init,clear,poll,feedback,get look(){return sample?.look},
     key(name){return pad?label(name==='gear'?gearButton:name==='fun'?funButton:map[name]):''},
+    get jamHold(){
+      if(!sample||!previous)return false
+      return gearOpen?previous.includes(funButton)||musicPads.some(i=>previous.includes(i)):previous.includes(map.engine)
+    },
     get boost(){return !!(sample&&previous?.includes(map.jump))},
     combine:(...args)=>Input.combine(sample,...args)}
 })()

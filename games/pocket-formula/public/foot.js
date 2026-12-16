@@ -304,7 +304,7 @@ const Foot=(()=>{
       TrackCrew.tick(c,dt,cars)
       return Kart.action(c,action,cars)
     }
-    if(w.instrument&&action&&!['use','guitar','drums'].includes(action))w.instrument=null
+    if(w.instrument&&action&&!['use','guitar','drums'].includes(action)&&!Jam.isPad(action))w.instrument=null
     if(action==='enter'&&canEnter(c)){
       return TrackCrew.leave(c)
     }
@@ -620,7 +620,8 @@ const TrackCrew=(()=>{
     }
     if(action==='drill'&&typeof Rescue!=='undefined')return Rescue.drill(c,cars)
     if((action==='spray'||action==='rescue')&&typeof Rescue!=='undefined')return Rescue.act(c,action,cars)
-    if((action==='guitar'||action==='drums'||w.instrument&&action==='use')&&typeof Jam!=='undefined')return Jam.act(c,action,cars)
+    if(typeof Jam!=='undefined'&&(action==='guitar'||action==='drums'||w.instrument&&(action==='use'||Jam.isPad(action))))
+      return Jam.act(c,action,cars)
     if((action==='kart'||action==='comet')&&typeof Kart!=='undefined')return Kart.board(c,cars,action==='comet')
     if(action==='fun'&&typeof Midway!=='undefined')return Midway.toss(c,cars)
     if(action==='ride'){

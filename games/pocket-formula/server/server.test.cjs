@@ -1818,7 +1818,39 @@ test('two clients agree on putting out a fire and evacuating a human driver',{ti
   host.app.Online.stop()
 })
 
-test('gear rooms keep drills offline, reject malformed thrust and release stale boost',async t=>{
+test('compact clients share a pad change before acknowledgement and chain on the band clock',async t=>{
+  const factory=new Function('options',roomSource()+`
+    const race=onlineRace({...options,footStart:true})
+    for(const c of cars)if(!c.human)c.finished=true
+    return race
+  `)
+  const {host,guest,tick}=await indyRoom(t,factory)
+  const lead=host.app.me,drummer=guest.app.me
+  host.app.Online.action('guitar')
+  guest.app.Online.action('drums')
+  await tick(100)
+  host.controls.jamHold=guest.controls.jamHold=true
+  host.app.Online.action('lead1')
+  host.app.Online.action('lead2')
+  host.app.Online.action('lead3')
+  guest.app.Online.action('use')
+  await tick(50)
+  assert.equal(lead.walk.phrase,1)
+  await tick(50)
+  assert.deepEqual([lead.walk.phrase,drummer.walk.phrase],[3,1])
+  assert.equal(lead.walk.strike,2)
+  for(let i=0;i<9;i++)await tick(250)
+  assert.deepEqual([lead.walk.phrase,drummer.walk.phrase],[3,2])
+  assert.ok(lead.walk.chaining&&drummer.walk.chaining)
+  assert.equal(drummer.walk.beat,lead.walk.beat)
+  host.controls.jamHold=guest.controls.jamHold=false
+  for(let i=0;i<8;i++)await tick(250)
+  assert.deepEqual([lead.walk.phrase,drummer.walk.phrase],[0,0])
+  assert.deepEqual([lead.walk.strike,drummer.walk.strike],[3,2])
+  host.app.Online.stop()
+})
+
+test('gear rooms keep drills offline, reject malformed commands and release stale holds',async t=>{
   const {connect,engine,advance}=await setup(t)
   const [host,guest]=await Promise.all([connect(),connect()])
   const options={foot:true,karts:true,extras:true,maxPlayers:4}
@@ -1829,18 +1861,20 @@ test('gear rooms keep drills offline, reject malformed thrust and release stale 
   host.send({type:'start'})
   await Promise.all([host.read('state'),guest.read('state')])
   const cmd={type:'input',turn:0,throttle:1,seq:1,actionSeq:1}
-  for(const invalid of [{action:'drill'},{boost:1},{boost:'true'}]){
+  for(const invalid of [{action:'drill'},{boost:1},{boost:'true'},{jamHold:1},{action:'lead5'}]){
     guest.send({...cmd,...invalid})
     assert.match((await guest.read('error')).message,/Invalid driver input/)
   }
-  guest.send({...cmd,boost:true,action:'jump'})
+  guest.send({...cmd,boost:true,jamHold:true,action:'jump'})
   const flushed=once(guest.ws,'pong')
   guest.ws.ping()
   await flushed
   advance(50)
   await host.read('state')
   assert.equal(engine.inputs[1].boost,true)
+  assert.equal(engine.inputs[1].jamHold,true)
   advance(460)
   await host.read('state')
   assert.equal(engine.inputs[1].boost,false)
+  assert.equal(engine.inputs[1].jamHold,false)
 })

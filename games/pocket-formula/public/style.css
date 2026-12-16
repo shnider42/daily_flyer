@@ -908,3 +908,27 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #hud:not(.gearOpen) #footButtons #openGear{max-width:100%}
  #hud.gearOpen #footButtons{width:min(300px,43vw)}
 }
+
+/* The four pads take the place of vehicles and rescue tools during a jam. */
+#gearTray.performing{--tone:#ffd072;--pad:#352510;--pale:#ffe5ac}
+#gearTray.performing.percussion{--tone:#82e1ff;--pad:#0c2d40;--pale:#c5f2ff}
+#gearTray.performing>:is(#getComet,#startDrill,#sprayFire,#dragDriver){display:none}
+#jamPads{display:contents}
+#jamPads button:enabled{background:var(--pad);border-color:var(--tone);color:var(--pale);font-size:clamp(13px,1.3vw,18px)}
+#jamPads button:enabled small{color:var(--pale)}
+#gearTray.performing #playFill:enabled,#jamPads button:is(.inUse,:active):enabled{background:var(--tone);color:#101a23;border-color:var(--pale)}
+#jamPads button:is(.inUse,:active):enabled small,#gearTray #playFill:enabled small{color:#172432}
+#gearTray #playFill{display:grid;grid-template-columns:auto 1fr;gap:5px 8px;align-content:center;text-align:left;padding:6px 10px}
+#gearTray #fillTip{text-align:right;margin:0;align-self:center}
+#beatStrip{display:block;grid-column:1/-1;height:6px;background:linear-gradient(to right,#15212f var(--step),#15212f33 var(--step));mask:repeating-linear-gradient(to right,#000 0 calc(6.25% - 2px),transparent calc(6.25% - 2px) 6.25%)}
+#gearTray.performing :is(#guitar,#drums).inUse{background:#15212f;color:var(--tone);border-color:var(--tone)}
+#gearTray.performing :is(#guitar,#drums).inUse small{color:white}
+@media(max-width:370px),(max-height:350px){
+ #gearTray #playFill{padding:4px 5px;gap:4px}
+ #gearTray #fillTip{font-size:10px}
+}
+@media(orientation:portrait) and (max-height:680px){
+ #footButtons #gearTray.performing button{min-height:44px;padding-block:4px}
+ #footButtons #gearTray.performing small{margin-top:2px}
+ #footButtons #gearTray.performing #fillTip{margin-top:0}
+}

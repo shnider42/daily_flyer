@@ -203,3 +203,20 @@ for(const active of [false,true])test((active?'online':'retired')+' mixing keeps
   assert.equal(audio.last,app.me)
   assert.ok(active?audio.advanced:app.count<count)
 })
+
+test('guitar and drums inherit previous track volume, then save independently for each series',()=>{
+  const prefs={'pf.mix.formula':JSON.stringify({choice:'custom',custom:{trackside:28}})}
+  const a=game(prefs)
+  a.click('mixBtn')
+  assert.equal(a.audio.mix.music,28)
+  a.slide('music',86)
+  assert.equal(a.audio.mix.trackside,28)
+  const b=game(prefs)
+  b.click('mixBtn')
+  assert.equal(b.audio.mix.music,86)
+  b.slide('trackside',0)
+  assert.equal(b.audio.mix.music,86)
+  b.click('mixDone')
+  b.choose('series','stock')
+  assert.equal(b.audio.mix.music,100)
+})

@@ -391,22 +391,69 @@ const DriverArt=(()=>{
     return {time,side,tip,loose,cp:cos(pitch),sp:sin(pitch),cr:cos(roll),sr:sin(roll)}
   }
 
+  // Sixteenths at 120 BPM. Derive the pose straight from the shared
+  // playhead so two viewers see the same gesture, even on a late join.
+  const picking=[
+    [0,3,4,7,8,10,12], [0,2,4,7,8,10,12,14],
+    null, [0,2,3,5,6,8,10,11,12,14]
+  ]
+  const crashes=[0,3,6,8,11,14]
+  const stroke=(q,period)=>.5+.5*cos(2*PI*q/period)
+  function performancePose(w){
+    const q=(w.beat-w.soloAt)*8,style=w.phrase
+    if(!(q>=0&&q<16&&Number.isInteger(style)&&style>=1&&style<=4))return
+    const guitar=w.instrument==='guitar',step=Math.floor(q)
+    const level=w.chaining&&w.strike>1?1:min(1,.42+q,w.chaining?1:16-q)
+    const pulse=stroke(q,4)**2
+    const swing=sin(q*PI/4)
+    const nod=level*(.061*pulse+.045*(style===3?cos(q*PI):swing))
+    const rock=level*(guitar?.139:.062)*swing
+    const planted=guitar?.168:.089
+    const pose={q,style,level,nod,rock,stance:planted*level}
+    if(guitar){
+      // Bend and hold, slide up the neck, alternate pick at double
+      // speed in the middle of the run, or sweep two strings together.
+      const rise=stroke(q,8)
+      const fast=q+min(4,max(0,q-8))
+      const pickingNow=style===3?step<15:picking[style-1].includes(step)
+      pose.pick=pickingNow?sin(PI*(style===3?fast:q)+.35):.19*sin(q*PI)
+      pose.bend=style===1?rise*(.86+.14*sin(q*PI*1.5)):0
+      pose.fret=style===1?.45+.085*swing:style===2?.53+.225*cos(q*PI/4):
+        style===3?.418+.084*cos(PI*q)+.069*swing:.576+.118*cos(q*PI/2)
+      pose.lift=style===1?.41*rise:style===2?.26*(1-rise):
+        style===3?.17+.09*cos(PI*q/2):.31*pulse
+    }else{
+      // A roll alternates across the snare until the final crash. The
+      // feet supply the fast subdivision on the double-kick passage.
+      const crash=step===14||style===4&&crashes.includes(step)||style===3&&step%8===0
+      pose.crash=crash?max(0,1-(q-step)*(step===6?3:1)):0
+      pose.roll=style===2&&q<13.75
+      pose.kick=style===3
+      pose.left=crash?stroke(q-step,2):pose.roll?stroke(q,1):style===4?0:stroke(q,2)
+      pose.right=q>=14?stroke(q-14,2):pose.roll?stroke(q-.5,1):
+        style===1?stroke(q-1,2):style===3?stroke(q-4,8):stroke(q-2,4)
+    }
+    return pose
+  }
   // A strapped electric and a marching kit leave both feet free. The
   // fretboard, sticks and gloves share the same projected contact points.
-  function instrument(g,w,joint,hip,lean,cam){
-    const beat=w.beat||0,fill=w.accent>0
-    const phase=fill?(.4-w.accent)/.09375:beat*4
+  function instrument(g,w,joint,hip,lean,cam,solo){
+    const beat=w.beat||0,accent=w.phrase?0:w.accent||0,fill=accent>0
+    const phase=fill?(.4-accent)/.09375:beat*4
     const hit=n=>max(0,1-Math.abs(n-Math.round(n))*3.5)
     const copper='#ffb933',chrome='#c8e1e8'
     const hands={}
     if(w.instrument==='guitar'){
-      const fret=.61+.075*sin(beat*PI)+.035*cos(beat*4*PI)
-      const strike=.121*sin(phase*PI+.35)
+      const mix=solo?.level||0
+      const fret=(1-mix)*(.61+.075*sin(beat*PI)+.035*cos(beat*4*PI))+mix*(solo?.fret||0)
+      const strike=(1-mix)*.121*sin(phase*PI+.35)+mix*.163*(solo?.pick||0)
       // Lift the neck on accented chords. Tilt the face up toward the
       // player so the cutaways are visible from directly overhead too.
-      const tilt=.33+.08*cos(PI*beat)+.21*(w.accent||0)
+      const lift=mix*(solo?.lift||0)
+      const tilt=.33+.08*cos(PI*beat)+.21*accent+lift
       const face=.76-.46*cam.sr
-      const p=(u,v=0,h=0)=>joint(.245-u*.94+v*.23,lean+.30+.092*u-v*face+h,hip+.082+tilt*u+v*.88+h)
+      const p=(u,v=0,h=0)=>joint(.245-u*(.94-.48*lift)+v*(.23+.47*lift),
+        lean+.30+(.092+.45*lift)*u-v*face+h,hip+.082+tilt*u+v*.88+h)
       const body=[[-.17,-.215],[-.29,.027],[-.22,.246],[-.057,.211],[.09,.127],[.29,.272],
         [.239,.095],[.15,.032],[.276,-.181],[.056,-.115],[-.027,-.245]]
       line(g,ink,.113,joint(-.215,lean,hip+.5),p(.125),p(-.12))
@@ -422,13 +469,20 @@ const DriverArt=(()=>{
       for(const i of [0,1,2])oval(g,white,...p(.902+i*.07,.104+i*.028),.029,.035)
       line(g,white,.077,p(.108,.084),p(.108,-.083))
       line(g,ink,.06,p(-.124,.085),p(-.124,-.08))
-      for(const v of [-.022,.022])line(g,chrome,.014,p(-.124,v),p(.855,v))
-      hands[-1]=p(fret,0,.02);hands[1]=p(.006,strike,.03)
+      const bend=(solo?.bend||0)*mix*.052
+      for(const v of [-.022,.022])line(g,chrome,.014,p(-.124,v),p(fret,v+bend),p(.855,v))
+      if(solo){
+        // Pick guard streak. Project both ends on the tilted body.
+        line(g,'#ffeba0',.037,p(-.061,.56*strike),p(.037,strike))
+        if(solo.style===4)line(g,white,.025,p(-.052,.56*strike-.05),p(.03,strike-.05))
+      }
+      hands[-1]=p(fret,bend,.02);hands[1]=p(.006,strike,.03)
     }else{
-      const heights=[hit(phase),fill?hit((phase-1)/2):hit((beat-.5))]
+      const heights=solo?[solo.left,solo.right]:[hit(phase),fill?hit((phase-1)/2):hit(beat-.5)]
       const waist=joint(0,lean,hip+.075)
+      // Mount both heads before either stick so a crossover roll is
+      // always drawn above the right drum.
       for(const i of [-1,1]){
-        const drum=i<0?0:1
         const x=.275*i,h=hip+.072+(i<0?.08:0),radius=i<0?.218:.29
         const center=joint(x,lean+.494,h)
         const bottom=joint(x,lean+.494,h-.267)
@@ -442,20 +496,42 @@ const DriverArt=(()=>{
         }
         oval(g,ink,...center,radius,radius*cam.cr+.018)
         oval(g,i<0?copper:'#eff6fa',...center,radius*.85,radius*.85*cam.cr)
-        if(i<0){
+        if(i<0&&(solo?.style!==1||solo.crash)){
           oval(g,'#ffe699',...center,.128,.084*cam.cr)
           oval(g,ink,...center,.045,.045)
         }
-        const pulse=heights[drum]
-        hands[i]=joint(i*.21,lean+.238,h+.22-.12*pulse)
-        const tip=joint(x,lean+.471,h+.457*(1-pulse))
+        if(solo&&i<0&&solo.crash){
+          // The cymbal wobbles around its pin. A few short radiating
+          // strokes make the impact legible at phone scale.
+          const impulse=solo.crash
+          for(const sign of [-1,1]){
+            const edge=sign*(.27+.012*sin(PI*impulse*3))
+            const ring=h+.07+sign*.079*impulse*sin(impulse*PI*3)
+            line(g,'#fff09d',.042,joint(x+edge,lean+.516,ring),
+              joint(x+edge+sign*.1*impulse,lean+.588,ring+.19*impulse))
+          }
+        }
+      }
+      for(const i of [-1,1]){
+        const pulse=heights[i<0?0:1]
+        const cross=i<0&&solo?.roll
+        const x=cross?.137:.275*i
+        const h=hip+.072+(i<0&&!cross?.08:0)
+        const height=solo?.style===4&&i<0?.665:solo?.roll?.258:.457
+        const lift=(1-pulse)*height
+        const wrist=cross?-.027:i*.21
+        hands[i]=joint(wrist,lean+.238,h+.10+lift*.263)
+        const tip=joint(x,lean+.471,h+lift)
         line(g,ink,.079,hands[i],tip);line(g,'#ffe39c',.04,hands[i],tip)
-        if(pulse>.55)oval(g,white,...tip,.078,.05)
+        if(pulse>.55){
+          if(solo)oval(g,'#61ddff',...tip,.126,.132*cam.cr+.017)
+          oval(g,white,...tip,.078,.05)
+        }
       }
     }
     return hands
   }
-  function notes(g,w,head,k){
+  function notes(g,w,head,k,solo){
     const beat=w.beat||0
     for(let i=0;i<2;i++){
       const age=(beat+i*.5)%1
@@ -463,13 +539,16 @@ const DriverArt=(()=>{
         const side=i?1:-1
         g.save()
         g.translate(head[0]+side*(.54+age*.34),head[1]-.35-age*.6)
-        const scale=min(2,max(1,22/k))*(w.accent>0?1.23:1)
+        const scale=min(2,max(1,22/k))*(solo?1+.17*solo.level*stroke(solo.q,2):!w.phrase&&w.accent>0?1.23:1)
         g.scale(scale,scale);g.rotate(.19*side)
         g.globalAlpha=min(1,4*(1-age))
         const paint=w.instrument==='guitar'?'#ffdf62':'#7ff9ff'
         for(const outline of [true,false]){
           const color=outline?ink:paint,r=outline?.039:0
-          line(g,color,.047+2*r,[.057,0],[.057,-.253],[.165,-.2])
+          if(solo){
+            line(g,color,.047+2*r,[.057,0],[.057,-.253],[.24,-.313],[.24,-.06])
+            oval(g,color,.181,-.06,.084+r,.061+r)
+          }else line(g,color,.047+2*r,[.057,0],[.057,-.253],[.165,-.2])
           oval(g,color,0,0,.084+r,.061+r)
         }
         g.restore()
@@ -520,6 +599,7 @@ const DriverArt=(()=>{
     const rescue=c.rescue,dragged=!w.hit&&rescue?.by!=null
     const pulling=!w.hit&&rescue?.drag!=null,spraying=!w.hit&&rescue?.spray>0
     const playing=!w.hit&&w.instrument&&!spraying&&!dragged&&!pulling
+    const solo=playing&&performancePose(w)
     const yaw=shooting?(w.t<0?1:-1)*PI/2:spraying?rescue.yaw??w.yaw??0:w.yaw||0
     const rot=p.a+PI/2+yaw+cam.rot
     const co=cos(rot),si=sin(rot),fallen=!!w.hit
@@ -529,16 +609,20 @@ const DriverArt=(()=>{
     const throwing=w.thrown&&!fallen&&w.throwTime>=0&&w.throwTime<.5
     const working=!fallen&&w.work>0
     const run=pose||working||riding?0:min(1,(w.speed||0)/5)*(1-tuck)
+    const stance=solo?solo.stance*(1-run):0
     const sprint=w.dash>0?run:0
     const phase=w.stride||0,swing=sin(phase)*run
     const breath=pose?0:playing?.045*sin((w.beat||0)*PI*4):.014*sin(time*3)*(1-run)
     const ratchet=working?sin(12*PI*w.work):0
-    const hip=riding?.675:working?.49:pulling?.676+.033*cos(2*phase):.91+(.04*cos(2*phase)-.065)*run-.085*tuck-.076*sprint
-    const lean=riding?-.073:working?.275+.035*ratchet:pulling?.205:.055+run*.14+.16*tuck+.1*sprint
+    const hip=riding?.675:working?.49:pulling?.676+.033*cos(2*phase):.91+(.04*cos(2*phase)-.065)*run-.085*tuck-.076*sprint-.59*stance
+    const lean=riding?-.073:working?.275+.035*ratchet:pulling?.205:.055+run*.14+.16*tuck+.1*sprint+(solo?.nod||0)
     const color=c.color,accent=c.accent||white
     // Express the elevated skeleton in screen-aligned metres. Transform
     // the vertical axis separately from forward travel and lateral sway.
     function joint(right,forward,up){
+      // Shift weight above the planted hips, keeping both shoes on the
+      // road. The same sway carries the hands, straps and instrument.
+      if(solo&&up>hip)right+=solo.rock*min(1,(up-hip)*1.65)
       if(pose){
         // Rotate around the pelvis, then pitch into the road plane. The
         // low joints come to rest against the road while the hip slides.
@@ -562,7 +646,7 @@ const DriverArt=(()=>{
     g.save()
     g.scale(1,cam.cr)
     g.rotate(rot)
-    const spread=.44+air*.09
+    const spread=.44+air*.09+stance*.72
     const length=pose ? .33+.72*pose.sp : riding?.55:.33+abs(swing)*.22
     oval(g,air>.1?'#02091442':'#02091482',.065,.05,spread,length)
     if(air<.12&&!fallen)oval(g,'#060a155c',0,0,.31,.22)
@@ -611,13 +695,14 @@ const DriverArt=(()=>{
         toe=joint(side*.21,back?-.39:.61,.066)
       }else{
         const recovery=max(0,-side*cos(phase))*run
-        const reach=side*(.054+.4*tuck+(.44*run+.11*sprint)*sin(phase))-.19*recovery
-        const ankle=.105+(.26+.125*sprint)*recovery+.34*tuck
+        const reach=side*(.054+stance*.53+.4*tuck+(.44*run+.11*sprint)*sin(phase))-.19*recovery
+        const heel=solo?.kick?stance*stroke(solo.q-(side>0?1:0),2):0
+        const ankle=.105+(.26+.125*sprint)*recovery+.34*tuck+heel
         const drop=hip-ankle
-        const bend=sqrt(max(0,.42**2/(reach*reach+drop*drop)-.25))
-        foot=joint(side*.145,reach,ankle)
-        knee=joint(side*.145,reach/2+bend*drop,hip-drop/2+bend*reach)
-        toe=joint(side*.159,reach+.167,ankle-.025-.09*recovery)
+        const bend=sqrt(max(0,.42**2/(reach*reach+drop*drop+stance*stance)-.25))
+        foot=joint(side*(.145+stance),reach,ankle)
+        knee=joint(side*(.145+.5*stance),reach/2+bend*drop,hip-drop/2+bend*reach)
+        toe=joint(side*(.159+stance*1.28),reach+.167-.4*heel,ankle-.025-.09*recovery-heel)
       }
       const thigh=joint(side*.124,0,hip)
       line(g,ink,.235,thigh,knee,foot)
@@ -641,7 +726,10 @@ const DriverArt=(()=>{
         elbow=joint(side*.331,.31,hip+.195)
         hand=joint(side*.21,.565,.637)
       }else if(hands){
-        elbow=joint(side*(side<0&&w.instrument==='guitar'?.46:.347),lean+.092,hip+.207)
+        const neck=side<0&&w.instrument==='guitar'
+        const width=neck?.46:.347
+        const flex=solo?neck?.49*(solo.fret-.59):solo.roll&&side<0?-.12:.038*sin(PI*solo.q):0
+        elbow=joint(side*(width+flex),lean+.092,hip+.207+(neck&&solo?.lift?solo.lift*.35:0))
         hand=hands[side]
       }else if(pose){
         const {time,tip,loose}=pose,lead=side*pose.side
@@ -733,15 +821,16 @@ const DriverArt=(()=>{
       g.fillText(String(c.number),0,1)
       g.restore()
     }
-    if(playing)hands=instrument(g,w,joint,hip,lean,cam)
+    if(playing)hands=instrument(g,w,joint,hip,lean,cam,solo)
     if(spraying)hands=extinguisher(g,rescue,joint,hip,lean)
     if(hands)arm(-near)
     arm(near)
-    const head=joint(0,lean+.052,hip+.792+breath)
-    const face=facingVector(rot,cam,pose)
+    const head=joint(0,lean+.052+(solo?.nod||0),hip+.792+breath-(solo?.nod||0)*.45)
+    const turn=solo?(w.instrument==='guitar'?-.42*solo.level+solo.rock:solo.rock*3):0
+    const face=facingVector(rot+turn,cam,pose)
     if(w.thrown)hood(g,head,face)
     else shell(g,c,head,face)
-    if(playing)notes(g,w,head,k)
+    if(playing)notes(g,w,head,k,solo)
     if(shooting)telephoto(g,joint,lean,hip+.706+breath,k,w.flash)
     if(riding&&w.horn>0){
       const [x,y]=head

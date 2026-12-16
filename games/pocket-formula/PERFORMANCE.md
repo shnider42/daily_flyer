@@ -90,3 +90,24 @@ The Formula room used the ordinary grid. In Stock, all four drivers started on f
 | Stock Low | 926×428 | 1222×565 | 34.4 | 33.3 / 50 / 133.4 | 22.46 | 27.5 |
 
 Server step p50 / p95 / worst in ms was 0.048 / 0.184 / 27.947 for Formula, 0.086 / 0.295 / 38.510 and 0.079 / 0.262 / 22.148 for Stock Auto, and 0.082 / 0.256 / 8.434 for Stock Low. The server maintained roughly 22.5 updates per second. Auto showed significant variation in which browser fell behind. Low met the 30 FPS mobile target in this run. No four-browser configuration reached 60 FPS desktop. This test cannot predict performance on physical phones or GPU-equipped desktops.
+
+## Four musicians on foot, v25
+
+Four players at Indianapolis with AI off. Two guitarists and two drummers tapped four distinct pads, then held two style pads and two automatic buttons for successive bars. We sampled the next 30 seconds after a 2.5-second warmup. Releasing each button restored accompaniment, then all four players put their instruments away. The fourth seat stayed connected after the host left.
+
+The four foreground Chromium 138.0.7204.0 contexts and a local Node 24.24.0 server ran together on Linux on an Intel Xeon Platinum 8573C. Software Canvas 2D with GPU disabled. Desktop DPR 1 and emulated phone DPR 3. State Hz counts received snapshots. Ack measures median elapsed time from sending input to receiving a snapshot acknowledging that input. These figures reflect local browser and server load, excluding internet latency.
+
+| Room and detail | CSS px | Scene buffer px | FPS | Frame p50 / p95 / worst ms | State Hz | Ack ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Formula Auto | 2560×1440 | 1099×618 | 32.8 | 33.3 / 50 / 183.3 | 22.36 | 24.9 |
+| Formula Auto | 1280×720 | 1099×618 | 32.0 | 33.3 / 50.1 / 150.1 | 22.35 | 25.9 |
+| Formula Auto | 428×926 | 561×1213 | 32.1 | 33.3 / 50 / 150 | 22.36 | 26.9 |
+| Formula Auto | 926×428 | 1213×561 | 31.8 | 33.3 / 50.1 / 166.7 | 22.39 | 26.6 |
+| Stock Low | 2560×1440 | 1108×623 | 35.4 | 33.3 / 33.4 / 150 | 22.42 | 26.4 |
+| Stock Low | 1280×720 | 1108×623 | 35.8 | 33.3 / 33.4 / 133.3 | 22.43 | 26.7 |
+| Stock Low | 428×926 | 565×1222 | 35.2 | 33.3 / 33.4 / 133.3 | 22.39 | 26.6 |
+| Stock Low | 926×428 | 1222×565 | 32.5 | 33.3 / 50 / 150.1 | 22.42 | 27.0 |
+
+Both rooms ran 2,713 simulation steps during the sample. Server step p50 / p95 / worst in ms was 0.046 / 0.199 / 118.796 for Formula and 0.056 / 0.200 / 7.251 for Stock. The worst Formula step exceeded the 11.1 ms simulation interval, and individual frames in both rooms exceeded the audio scheduling window. Long stalls can still drop notes.
+
+Separate stereo renders in Chromium at 44.1 and 48 kHz isolated the music with other channels muted. A group of synchronized kits placed to one side initially clipped. Weighting the shared drum gain by the audible level of each kit kept sample peaks below 0.80 in the final checks. Guitar and drums reached silence at 60 m. The tests also checked left and right placement, high-frequency loss, mute and leaving the audible area.

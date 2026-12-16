@@ -6,7 +6,7 @@ const Online=(()=>{
   const {maxPlayers}=Roster
   let socket,room,sequence=0,sendLoop,retryTimer,requestEpoch=0,started=false,order=null
   let latest,previous,arrived,notice='',final=false,latency=0,localInput=null
-  let actionSeq=0,pending=null
+  let actionSeq=0,pending=null,nextPad=null
   const sent=new Map(),slideFrames=new Map(),departed=new Set()
   const status=msg=>textAt('roomMessage',msg)
   function stop(){
@@ -14,7 +14,7 @@ const Online=(()=>{
     clearTimeout(retryTimer);clearInterval(sendLoop)
     const ws=socket
     socket=room=latest=previous=order=localInput=null
-    sequence=latency=actionSeq=0;pending=null;sent.clear();slideFrames.clear()
+    sequence=latency=actionSeq=0;pending=nextPad=null;sent.clear();slideFrames.clear()
     started=final=false;notice='';departed.clear()
     if(ws)ws.close()
   }
@@ -89,7 +89,7 @@ const Online=(()=>{
         if(msg.type==='room'){
           clearTimeout(timeout)
           // Do not silently connect to a two-seat server during a rollout.
-          if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
+          if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.solos||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -120,8 +120,16 @@ const Online=(()=>{
   // The server samples the latest input at each tick. Repeat a tap until
   // the simulation acknowledges that specific attempt, even if rejected.
   function action(name){
-    if(!started||final||state!=='run'||Garage.sheet||count>0||pending||
+    if(!started||final||state!=='run'||Garage.sheet||count>0||
       me.finished||me.walk?.hit||socket?.readyState!==1)return
+    if(pending){
+      // A second pad can arrive before the previous one is acknowledged.
+      // Keep the latest choice only, and never replay it as a tool action.
+      if(me.walk?.instrument&&(Jam.isPad(pending.action)||pending.action==='use')&&
+        (Jam.isPad(name)||name==='use'||name==='guitar'||name==='drums'))
+        nextPad={name,instrument:me.walk.instrument,at:performance.now()}
+      return
+    }
     if((name==='kart'||name==='fun')&&!room.karts)return status('Reload when the server finishes updating.')
     if(!room.crew&&['dash','flag','use','return','scoot','photo','ride'].includes(name))return
     pending={action:name,actionSeq:++actionSeq}
@@ -134,6 +142,7 @@ const Online=(()=>{
       if(me.walk&&!me.walk.kart){
         const axes=controls()
         command.walkX=axes.walkX??0;command.walkY=axes.walkY??0
+        if(me.walk.instrument&&axes.jamHold)command.jamHold=true
       }else if(me.walk?.kart||!me.d.out){
         const axes=controls()
         command.turn=axes.turn;command.throttle=axes.throttle
@@ -185,7 +194,12 @@ const Online=(()=>{
     previous=latest;latest=unpack(packet.state,previous);arrived=now
     trackSlides()
     const self=latest.cars[me.id]
-    if(pending&&self.actionSeq>=pending.actionSeq)pending=null
+    if(pending&&self.actionSeq>=pending.actionSeq){
+      const queued=nextPad
+      pending=nextPad=null
+      if(queued&&!packet.ended&&self.walk?.instrument===queued.instrument&&now-queued.at<400)
+        action(queued.name)
+    }
     if(self.pit||self.d.out||self.finished||self.walk)order=null
     if(packet.ended){final=true;clearInterval(sendLoop)}
     if(state!=='run'||self.finished||packet.ended)advance(now)
@@ -332,7 +346,7 @@ const Online=(()=>{
     if(c.rescue?.drag!=null)return 'rescuing'
     if(c.rescue?.by!=null)return 'rescued'
     if(c.rescue?.spray)return 'spraying'
-    if(w.instrument)return w.instrument
+    if(w.instrument)return w.phrase?(w.instrument==='guitar'?'solo':'fill'):w.instrument
     if(w.kart&&c.kart?.comet)return c.kart.z>.4?'flying':'Comet'
     if(w.kart)return compact?'kart':'go-karting'
     if(w.scoot)return c.stock?'cooler':'stool'

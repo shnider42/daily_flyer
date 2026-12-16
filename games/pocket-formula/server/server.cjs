@@ -55,20 +55,21 @@ function incompatible(m,track,series) {
   }
 }
 
-const EXTRAS = ['spray','rescue','guitar','drums','comet']
+const EXTRAS = ['lead1','lead2','lead3','lead4','spray','rescue','guitar','drums','comet']
 const ACTIONS = new Set(['exit','jump','enter','throw','pickup','dash','use','flag','return','scoot','photo','ride','fun','kart',...EXTRAS])
 function control(message,{foot,karts,extras}) {
   const { turn, throttle, seq, box=null, repair=false, engineOff=false,
-    walkX=0, walkY=0, boost=false, action=null, actionSeq=0 } = message
+    walkX=0, walkY=0, boost=false, jamHold=false, action=null, actionSeq=0 } = message
   if (typeof engineOff!=='boolean' || ![turn,throttle,walkX,walkY].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
       (seq!==undefined && (!Number.isSafeInteger(seq) || seq<0)) ||
       !Number.isSafeInteger(actionSeq) || actionSeq<0 ||
       (action!==null && (!ACTIONS.has(action) || !actionSeq)) ||
+      typeof jamHold!=='boolean'||(jamHold&&(!extras||!foot))||
       typeof boost!=='boolean'||(!extras&&(boost||EXTRAS.includes(action)))||
       (!karts&&(boost||action==='fun'||action==='kart'||action==='comet')) ||
       (!foot && (walkX || walkY || action || actionSeq)) ||
       (box!==null && !COMPOUNDS.includes(box)) || typeof repair!=='boolean') return null
-  return { turn, throttle, box, repair, engineOff, walkX, walkY, action, actionSeq, ...(extras?{boost}:{}), disconnected:false }
+  return { turn, throttle, box, repair, engineOff, walkX, walkY, action, actionSeq, ...(extras?{boost,jamHold}:{}), disconnected:false }
 }
 
 // WebSockets are ordered and reliable. Send one full grid, then the nine
@@ -146,7 +147,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // Only occupied seats count toward the active car budget. These IDs
     // and the grid size stay fixed once the lobby launches.
     if(r.options.noAI)r.options.gridSize=players
-    const room={type:'room',code:r.code,karts:r.karts,extras:r.extras,players,maxPlayers:r.maxPlayers,
+    const room={type:'room',code:r.code,karts:r.karts,extras:r.extras,solos:r.extras,players,maxPlayers:r.maxPlayers,
       foot:r.foot,crew:r.foot,...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){
@@ -334,7 +335,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(r.carry<DT)continue
       const inputs=r.chariot?r.peers:r.peers.map(p=>{
         if(!p)return neutral(true)
-        if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,boost:false,action:null,actionSeq:0}
+        if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,boost:false,jamHold:false,action:null,actionSeq:0}
         return {...p.input}
       })
       const batch=Math.floor(r.frame/4)

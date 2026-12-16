@@ -16,9 +16,11 @@ const SoundDemo=(()=>{
     RaceAudio.silence()
     RaceAudio.unlock()
     listener=car(-1,!!stock,-6.5)
+    listener.slot=0
     traffic=arrival.map((_,i)=>{
       const rival=car(i,!!stock,i%2?1.8:-2)
       rival.v=76-i*1.2
+      rival.slot=i+1
       rival.pedal=.9
       return rival
     })
@@ -29,7 +31,7 @@ const SoundDemo=(()=>{
     if(!listener)return
     const c=listener,prev=time
     dt=Number.isFinite(dt)?Math.max(0,Math.min(.25,dt)):0
-    time=(time+dt)%16
+    time=(time+dt)%24
     // A brief launch, lift and braking zone. Cross the contact point
     // once per lap even if the display skips a frame.
     c.v=Math.max(0,Math.min((time-.4)*14,(7.6-time)*26))
@@ -45,12 +47,23 @@ const SoundDemo=(()=>{
     // pass. This warms up propagation delay and the Doppler history.
     for(let i=0;i<traffic.length;i++){
       const rival=traffic[i]
-      rival.engineOff=time<7.6
+      rival.engineOff=time<7.6||time>=16
+      if(time>=16){
+        // Place one instrument on either side. Hear each take the lead
+        // before the duet recedes through the normal distance filter.
+        const beat=time-16,bar=Math.floor(beat/2)
+        const phrase=i?[0,2,3,4][bar]:[1,0,3,4][bar]
+        rival.walk={
+          s:2+Math.max(0,beat-6)*30,t:c.t+(i?2:-2),beat,part:0,
+          instrument:i?'drums':'guitar',phrase,take:bar,strike:bar+1,soloAt:bar*2
+        }
+      }else rival.walk=null
       rival.s=(time-arrival[i])*rival.v
     }
     cue=time<5.35?(c.stock?'V8 upshifts':'V10 upshifts'):
       time<6.55?'Tire squeal':time<7.6?'Light contact':
-      time<10.2?'Pit crew':time<12?'Distant cars':'Cars passing'
+      time<10.2?'Pit crew':time<12?'Distant cars':time<16?'Cars passing':
+      time<18?'Guitar solo':time<20?'Drum fill':time<22?'Duet':'Duet fading'
     RaceAudio.update(c,dt,c.pedal,impact,true,traffic)
   }
   function stop(){
@@ -58,5 +71,10 @@ const SoundDemo=(()=>{
     listener=traffic=null;cue=''
     RaceAudio.silence()
   }
-  return {start,step,stop,get playing(){return !!listener},get cue(){return cue}}
+  function auditionMusic(){
+    if(!listener||time>=16)return
+    time=16
+    step(0)
+  }
+  return {start,step,stop,auditionMusic,get playing(){return !!listener},get cue(){return cue}}
 })()

@@ -116,7 +116,11 @@ Open **Sound** on the grid or pause menu. On track, hold **SFX** for half a seco
 
 Use **Track ambience** to adjust grandstands, trees, river water and harbor sounds. The engine reflections follow your position in the tunnel or under the bridge.
 
-Select **Preview** to hear a repeating 16-second sequence of shifts, tire squeal, contact, pit service and passing cars. Stock Cars also has a **Spotter voice** slider. On supported browsers, volume changes apply to the next call and mute cuts the current call. Opening Sound directly on track pauses a solo drive. In multiplayer or after retirement, the race continues and you can adjust the live sound.
+Select **Preview** for a 24-second loop of shifts, tire squeal, contact, pit service, passing cars and a trackside duet. Adjust **Guitar & drums** during the preview to jump straight to the band. Listen for the guitar on the left and drums on the right as each takes a solo. Both fade into the distance at the end of the loop.
+
+The music level is independent of **Track ambience**. In a race, distance uses the actual positions of the listener and musician, including elevation and corners. Each musician pans in stereo. The highs soften with distance and a bridge deck or tunnel entrance can muffle the music. Beyond 60 metres the band is silent. Get closer to join the current beat.
+
+Stock Cars also has a **Spotter voice** slider. On supported browsers, volume changes apply to the next call and mute cuts the current call. Opening Sound directly on track pauses a solo drive. In multiplayer or after retirement, the race continues and you can adjust the live sound.
 
 ## On foot
 
@@ -146,7 +150,8 @@ Tap **Gear** while on foot or press **Z**, Xbox **View** or PlayStation **Share*
 | Rescue or release a driver | 3 | D-pad right |
 | Play or stop guitar | 4 | A / Cross |
 | Play or stop drums | 5 | B / Circle |
-| Add a strum or fill | E | LB / L1 |
+| Guitar solo or drum fill | E | LB / L1 |
+| Pick a style while playing | 7, 8, 9, 0 | D-pad up, right, down, left |
 | Start a solo rescue drill | 6 | D-pad down |
 
 **Comet.** Call this sports car on clear pavement. Its top speed is 209 km/h (130 mph), between a kart and a race car. Tap **Space** or **A / Cross** to jump. Hold to boost, steer in flight and land to recharge. On touch screens, hold **Boost** to accelerate and fly together. **Serve ball** (**T** or **LB / L1**) tosses the ball ahead. Try serving from a stop and immediately boosting. A ground volley earns one crew point and an aerial earns three. You can hit another player's ball. **K**, **F** or **Y / Triangle** brakes and parks. The Comet and kart share damage and one parking slot. Neither earns race laps.
@@ -155,7 +160,20 @@ Tap **Gear** while on foot or press **Z**, Xbox **View** or PlayStation **Share*
 
 To practice, choose **On foot → Start on foot → Gear → Rescue drill** in solo play. The drill stages an incident with one of the existing AI drivers. It is unavailable in multiplayer and timed sessions.
 
-**Music.** Play guitar or drums while walking. Musicians nearby share a beat and take different parts. Tap **Strum** or **Drum fill** to add an accent. Select the instrument again to stop.
+### Guitar solos and drum fills
+
+Choose **Guitar** or **Drums** under **Gear** to start playing. Friends in the same room share a 120 BPM beat and take different parts. Tap **Guitar solo** or **Drum fill** to play a two-second bar. Hold to cycle through styles. Release to finish the bar and return to backing.
+
+Tap a style pad to switch on the next sixteenth note. Hold that pad to vary the same style. Each has four takes. The strip shows the 16 steps in the bar.
+
+| Key | D-pad in Gear | Guitar | Drums |
+| --- | --- | --- | --- |
+| 7 | Up | Bends with vibrato | Toms around the kit |
+| 8 | Right | Slide | Building snare roll |
+| 9 | Down | Shred with hammer-ons and pull-offs | Double kick |
+| 0 | Left | Two-part harmony | Cymbal crashes and chokes |
+
+Use **Back** to close the pads and keep playing. Select the same instrument again to stop or pick the other one to switch. On a controller, the D-pad returns to vehicle and rescue shortcuts after you stop.
 
 ### Kart dash
 
