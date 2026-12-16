@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
+<script>
+if(new URLSearchParams(location.search).get('series')==='chariot')location.replace('chariot.html')
+</script>
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 <div id="gameRoot">
@@ -17,6 +20,7 @@
     <div id="series" role="group" aria-label="Racing series">
       <button data-series="formula" aria-pressed="true">Formula</button>
       <button data-series="stock" aria-pressed="false">Stock cars <small>Experimental</small></button>
+      <button id="chariotLink" onclick="location.assign('chariot.html')">Chariots</button>
     </div>
     <div id="formats" role="group" aria-label="Drive mode">
       <button data-format="race">Race</button><button data-format="hotlap">Hot Lap</button><button data-format="trial">Time Trial</button><button data-format="sprint">Sprint</button>

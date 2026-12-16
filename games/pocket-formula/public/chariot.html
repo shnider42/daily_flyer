@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#291515">
+<title>Pocket Chariots • DFE</title>
+<link rel="stylesheet" href="chariot/style.css?v=1">
+<link rel="preload" href="chariot/circus.webp" as="image">
+</head>
+<body>
+<div id="game">
+<canvas id="arena" aria-label="Chariot race at Circus Aurelia"></canvas>
+<div id="hud" hidden>
+  <div id="raceBar">
+    <div id="times"><strong id="place"></strong><div><b id="lap"></b><span id="clock"></span></div></div>
+    <canvas id="map" width="360" height="110" aria-label="Position of teams on the oval"></canvas>
+    <div id="buttons">
+      <button id="view" aria-label="Cycle camera (C)" title="Cycle camera (C)"><svg viewBox="0 0 24 20"><path d="M2 4h13v12H2zM15 8l7-4v12l-7-4z"/></svg></button>
+      <button id="sound" aria-label="Toggle sound (M)" title="Toggle sound (M)"><svg viewBox="0 0 24 20"><path d="M2 7h4l6-5v16l-6-5H2z"/><path id="waves" d="M16 6q4 4 0 8M19 3q7 7 0 14"/><path id="silent" d="M16 7l6 6m-6 0 6-6"/></svg></button>
+      <button id="pause" aria-label="Pause (Esc)" title="Pause (Esc)"><svg viewBox="0 0 24 20"><path stroke-width="5" d="M7 2v16M17 2v16"/></svg></button>
+    </div>
+  </div>
+  <div id="countdown"></div>
+  <div id="announcement" role="status"></div>
+  <div id="alertL" class="flank"></div><div id="alertR" class="flank"></div>
+  <div id="vitals">
+    <div id="speed"><b id="pace"></b>km/h</div>
+    <div id="gauges">
+      <div><label for="health">Chariot</label><span><i id="health"></i></span></div>
+      <div><label for="stamina" id="energy">Stamina</label><span><i id="stamina"></i></span></div>
+    </div>
+    <div id="bashStatus">Bash <b id="recharge"></b></div>
+  </div>
+  <div id="keys"></div>
+  <div id="touch">
+    <div><button data-hold="left" aria-label="Steer left">‹</button><button data-hold="right" aria-label="Steer right">›</button></div>
+    <div><button data-hold="bashL" aria-label="Bash left">‹ Bash</button><button data-hold="bashR" aria-label="Bash right">Bash ›</button>
+    <button data-hold="brake">Rein in</button><button data-hold="push">Surge</button></div>
+  </div>
+</div>
+<main id="home">
+  <div id="bill">
+    <div class="eyebrow"><span class="mark"></span> DFE &nbsp; / &nbsp; Circus Aurelia</div>
+    <h1><span>Pocket</span> Chariots</h1>
+    <nav aria-label="Racing series">
+      <a href="index.html?series=formula">Formula</a><a href="index.html?series=stock">Stock cars</a><b aria-current="page">Chariots</b>
+    </nav>
+    <div id="entry">
+      <div class="choices"><span>Driver</span><button id="prev" aria-label="Previous driver">‹</button><strong id="driver"></strong><button id="next" aria-label="Next driver">›</button></div>
+      <div class="choices" id="laps"><span>Laps</span><button data-value="1">1</button><button data-value="3">3</button><button data-value="7">7</button></div>
+      <div class="choices" id="difficulty"><span>Rivals</span><button data-value="easy">Novice</button><button data-value="normal">Fierce</button><button data-value="hard">Ruthless</button></div>
+    </div>
+    <p id="best"></p>
+    <button id="start" class="primary">Start race <span>➜</span></button>
+    <div id="extras"><button data-open="guide">How to race</button><button data-open="settings">Options</button></div>
+    <div id="tip"></div>
+  </div>
+</main>
+<div id="shade" hidden>
+  <section id="paused" hidden>
+    <div class="eyebrow">Circus Aurelia</div><h2>Race paused</h2>
+    <button class="primary" id="resume">Resume</button>
+    <div class="row"><button data-open="guide">How to race</button><button data-open="settings">Options</button></div>
+    <div class="row"><button data-action="restart">Restart</button><button data-action="home">Race setup</button></div>
+  </section>
+  <section id="results" hidden>
+    <div class="eyebrow" id="verdict"></div><h2 id="resultName"></h2>
+    <p id="resultDetails"></p>
+    <div id="standings"></div>
+    <div class="row"><button data-action="restart" class="primary">Race again</button><button data-action="home">Race setup</button></div>
+  </section>
+  <section id="settings" hidden>
+    <div class="eyebrow">Pocket Chariots</div><h2>Options</h2>
+    <div id="sliders"></div>
+    <div class="row"><button id="detail"></button><button id="camera"></button></div>
+    <div class="row"><button id="gore"></button><button id="shake"></button></div>
+    <button class="primary" data-action="close">Done</button>
+  </section>
+  <section id="guide" hidden>
+    <div class="eyebrow">Eight teams &nbsp; / &nbsp; One victor</div><h2>How to race</h2>
+    <p>Your horses gallop and follow the oval on their own. Steer for the shortest line along the left wall. Rein in before a bend or the turn will pull you wide.</p>
+    <table>
+      <thead><tr><th>Action</th><th>Keyboard</th><th>Controller</th></tr></thead>
+      <tbody>
+        <tr><td>Steer</td><td>A / D or ← →</td><td>Left stick</td></tr>
+        <tr><td>Surge</td><td>W or ↑</td><td>RT / R2</td></tr>
+        <tr><td>Rein in</td><td>S or ↓</td><td>LT / L2</td></tr>
+        <tr><td>Bash left / right</td><td>Q / E</td><td>LB / RB</td></tr>
+        <tr><td>Camera</td><td>C</td><td>Y / △</td></tr>
+        <tr><td>Pause</td><td>Esc or P</td><td>Menu</td></tr>
+      </tbody>
+    </table>
+    <p>Surge down the straights. Release to recover stamina. Bash when a rival is alongside. A broken chariot ends your race, and wrecks stay on the sand.</p>
+    <p>On touchscreens, hold a steering arrow with one thumb and use the action buttons with the other.</p>
+    <button class="primary" data-action="close">Got it</button>
+  </section>
+</div>
+</div>
+<script src="gamepad.js"></script>
+<script src="chariot/race.js?v=1"></script>
+<script src="chariot/audio.js?v=1"></script>
+<script src="chariot/stands.js?v=1"></script>
+<script src="chariot/teams.js?v=1"></script>
+<script src="chariot/arena.js?v=1"></script>
+<script src="chariot/game.js?v=1"></script>
+</body>
+</html>

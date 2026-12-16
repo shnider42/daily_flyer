@@ -353,10 +353,12 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 /* Series switch. Keep the same control positions for either garage. */
 .stock main,.stock #overlay{--lime:#ffbd3d}
 .stock #brand i{background:linear-gradient(90deg,#ffb226 0 25%,transparent 25% 36%,#fb673e 36% 61%,transparent 61% 72%,#63cafa 72%)}
-#series{display:grid;grid-template-columns:2fr 3fr;gap:3px;width:min(100%,390px);margin-bottom:14px}
+#series{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;width:min(100%,390px);margin-bottom:14px}
 #series button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;background:#20303eec;color:#e1eaf2;border-bottom:3px solid transparent;font:italic 900 16px Arial}
 #series button[aria-pressed=true]{background:var(--lime);color:#0b1520;border-color:#0002}
+#series button[data-series=stock]{flex-direction:column;gap:0}
 #series small{font:800 10px Arial;letter-spacing:.05em;color:#ffc368}
+#series #chariotLink{color:#ffce80;background:#4c2e26;border-color:#b76c3b}
 #series [aria-pressed=true] small{color:#5d3006}
 #series button:hover,#spotterVoice:hover{filter:brightness(1.16)}
 #spotterVoice{color:var(--lime);width:100%;display:flex;align-items:center;justify-content:space-between}
