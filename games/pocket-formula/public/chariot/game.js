@@ -455,8 +455,18 @@
     if(e.pointerType==='touch')changeDevice(false,true)
     if(phase==='race')sound.unlock()
   },true)
-  $('mount').onclick=()=>{action='toggle'}
-  $('recall').onclick=()=>{action='recall'}
+  // A second finger on the action button while steering may never fire
+  // click. Act on touch-down, with click reserved for mouse and keyboard.
+  for(const [id,command] of [['mount','toggle'],['recall','recall']]){
+    const button=$(id)
+    button.onpointerdown=e=>{
+      if(e.pointerType!=='touch'||button.disabled)return
+      e.preventDefault()
+      action=command
+    }
+    button.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false})
+    button.onclick=e=>{if(e.pointerType!=='touch')action=command}
+  }
   function moveStick(e){
     if(e.pointerId!==stickId)return
     const box=stick.getBoundingClientRect(),radius=box.width*.31
