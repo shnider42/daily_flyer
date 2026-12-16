@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#103c34" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>ThrowScope · DFE Tools</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="upload" viewBox="0 0 24 24"><path d="M3 9V5h6l3 3h9v3M3 9v10h16l3-8H6l-3 8" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4" /></symbol>
+      <symbol id="book" viewBox="0 0 24 24">
+        <path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14" />
+      </symbol>
+      <symbol id="target" viewBox="0 0 24 24">
+        <path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5" />
+        <circle cx="12" cy="12" r="4" />
+      </symbol>
+      <symbol id="lock" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3" />
+      </symbol>
+      <symbol id="add" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></symbol>
+      <symbol id="go" viewBox="0 0 24 24">
+        <path fill="currentColor" stroke="none" d="M6 3v18l15-9z" />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14" /></symbol>
+      <symbol id="step" viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" /></symbol>
+      <symbol id="tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" /></symbol>
+      <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12m0-12L6 18" /></symbol>
+      <symbol id="loop" viewBox="0 0 24 24"><path d="M5 10a8 8 0 1 1 1 8M5 4v6h6" /></symbol>
+    </svg>
+    <header>
+      <div class="wrap">
+        <div class="brand"><img src="mark.svg" alt="" width="42" height="42" />ThrowScope</div>
+        <span class="division">DFE TOOLS</span>
+        <div class="spacer"></div>
+        <span class="private"
+          ><svg><use href="#lock" /></svg>Video stays on this device</span
+        >
+        <button id="guide">
+          <svg><use href="#book" /></svg>Field guide
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="headline">
+        <div class="title">
+          <h1>Session review</h1>
+          <span class="tag">Prototype</span>
+        </div>
+        <div class="sources">
+          <select id="sample" aria-label="Choose sample footage">
+            <option value="infield">Sample · Infield throw</option>
+            <option value="bullpen">Sample · Bullpen warmup</option>
+            <option value="four">Sample · Four views</option>
+            <option value="local" disabled hidden>Local video</option>
+          </select>
+          <button class="primary" id="open">
+            <svg><use href="#upload" /></svg>Open video
+          </button>
+          <input type="file" accept="video/*,.mov,.mp4,.webm" id="videoFile" hidden />
+        </div>
+      </div>
+      <div id="status" role="status" aria-live="polite" hidden></div>
+      <div class="workspace">
+        <section class="watch">
+          <div id="player">
+            <div id="stage">
+              <video id="film" preload="auto" playsinline muted aria-label="Throw review video"></video>
+              <canvas id="overlay" aria-hidden="true"></canvas>
+              <div class="flag" id="flag">Loading video…</div>
+              <button id="pose" aria-pressed="true">
+                <svg><use href="#target" /></svg>Pose
+              </button>
+              <div id="loading" hidden>
+                <b id="progressText">Preparing…</b><progress id="progress"></progress
+                ><button id="stop">Cancel scan</button>
+              </div>
+            </div>
+            <div class="transport">
+              <button id="play" aria-label="Play">
+                <svg><use href="#go" /></svg>
+              </button>
+              <button id="back" aria-label="Back 0.1 second">
+                <svg><use href="#step" /></svg>
+              </button>
+              <button id="next" aria-label="Forward 0.1 second">
+                <svg><use href="#step" /></svg>
+              </button>
+              <output id="clock">00:00.0</output>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                value="0"
+                id="seek"
+                step=".01"
+                aria-label="Video position"
+              />
+              <span id="length">00:00</span>
+              <select id="rate" aria-label="Playback speed">
+                <option value=".25">0.25×</option>
+                <option value=".5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="2">2×</option>
+              </select>
+              <button id="full" aria-label="Expand video">
+                <svg><use href="#expand" /></svg>
+              </button>
+            </div>
+          </div>
+          <div class="panel analyze">
+            <div class="scanline">
+              <div class="scaninfo"><b id="source">Opening sample</b><small id="explain"></small></div>
+              <div class="scanactions">
+                <select id="mode" aria-label="Detection mode">
+                  <option value="single">One player</option>
+                  <option value="group">Group</option>
+                  <option value="wide">Wide field</option>
+                </select>
+                <button id="scan">
+                  <svg><use href="#target" /></svg><span>Scan video</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <section class="panel timeline">
+            <div class="row">
+              <h2>Player timeline</h2>
+              <span id="total" class="subtle"></span>
+            </div>
+            <div id="tracks"></div>
+            <div id="axis"></div>
+          </section>
+        </section>
+        <aside>
+          <div class="panel log">
+            <div class="stats">
+              <div><span>Throws</span><b id="count">–</b></div>
+              <div><span>Players</span><b id="players">–</b></div>
+              <div><span>To review</span><b id="pending">–</b></div>
+            </div>
+            <div class="row">
+              <h2>Throw log</h2>
+              <button id="addThrow" class="plain">
+                <svg><use href="#add" /></svg>Add throw
+              </button>
+            </div>
+            <div class="filters">
+              <select id="filter" aria-label="Filter throw log by player">
+                <option value="">All players</option>
+              </select>
+              <select id="state" aria-label="Filter throw log by status">
+                <option value="">All calls</option>
+                <option value="pending">To review</option>
+                <option value="accepted">Confirmed</option>
+                <option value="removed">Removed</option>
+              </select>
+            </div>
+            <div id="events"></div>
+            <div class="exports">
+              <button id="undo" class="plain" disabled>Undo</button>
+              <div class="spacer"></div>
+              <button id="export" class="plain">
+                <svg><use href="#arrow" /></svg>Export CSV
+              </button>
+              <button id="json" class="plain">JSON</button>
+            </div>
+          </div>
+          <section class="panel benchmark">
+            <div class="row">
+              <h2>Accuracy check</h2>
+              <button id="compare" class="plain">Load labels</button
+              ><input type="file" accept=".csv,text/csv" id="labels" hidden />
+            </div>
+            <div id="result"></div>
+          </section>
+        </aside>
+      </div>
+      <footer>
+        <span>DFE &nbsp;/&nbsp; ThrowScope v0.1</span
+        ><span>Counts describe visible throwing motions. Verify each call against the video.</span
+        ><button class="plain" id="credits">Sources &amp; licenses</button>
+      </footer>
+    </main>
+    <dialog id="help">
+      <div class="row">
+        <h2>Field guide</h2>
+        <button data-close aria-label="Close guide">×</button>
+      </div>
+      <h3>Record two pairs on one phone</h3>
+      <p>
+        Ask four adults for permission to film and analyze their practice. Give each a different shirt or
+        number. Set the phone sideways on a tripod near the midpoint, broadside to the throws. Keep heads,
+        hands and feet visible. Offset the two pairs to avoid overlap.
+      </p>
+      <p>
+        Start with 30 seconds at 1080p and 30 or 60 fps. Check that people are tall enough to see their
+        arms. Then record ten uninterrupted minutes, including pauses, fake throws, drops, crossings and a
+        partner swap. Keep a separate clip for a blind test.
+      </p>
+      <h3>Scan on this device</h3>
+      <p>
+        Open or drop an H.264 MP4 or WebM. For iPhone footage that won’t play, use a compatible H.264 copy.
+        Use <b>Group</b> for up to four people or <b>One player</b> for a solo drill.
+        <b>Wide field</b> inspects overlapping crops for small figures. It is slower and can lose people
+        near crop edges. Keep this tab open. A scan can take longer than the recording.
+      </p>
+      <h3>Review the evidence</h3>
+      <p>
+        Select a time to replay a short window. Confirm, remove or reassign each call. Pause and use
+        <b>Add throw</b> for misses. IDs are temporary tracks. Crossings or long absences can split or swap
+        IDs. Change an ID in the log to correct a throw. Use <b>Space</b> to play, <b>← →</b> to step and
+        <b>A</b> to add.
+      </p>
+      <p>
+        The detector uses arm movement, hand separation and stride. A score ranks motion evidence out of
+        100. It is not a probability. A dry throw can look real. This version does not measure arm load,
+        injury risk, velocity or distance.
+      </p>
+      <h3>Check accuracy honestly</h3>
+      <p>
+        Open a fresh local clip and mark each release with <b>Add throw</b> before the first scan.
+        ThrowScope keeps these labels for comparison. Alternatively, import a CSV. Give each player a
+        consistent ID. Match IDs to the on-screen tracks before scoring. <b>Load labels</b> compares raw
+        calls, ignoring later edits. A match needs the same player within half a second, once only. A
+        possible ID swap counts as both a miss and an extra.
+      </p>
+      <pre>
+time,player
+3.25,P1
+00:05.10,P2</pre
+      >
+      <p>
+        During review the count includes unconfirmed calls. CSV exports every retained call with its status.
+        JSON includes removed calls and the original detections. Export your work before closing this tab.
+        No video or labels are uploaded or saved by the site.
+      </p>
+    </dialog>
+    <dialog id="about">
+      <div class="row">
+        <h2>Sources &amp; licenses</h2>
+        <button data-close aria-label="Close sources">×</button>
+      </div>
+      <p>
+        These independently sourced examples are for development. Sample scans use saved pose data from the
+        same browser model. Rescan to run inference yourself. Hand-marked release times are separate from
+        detection.
+      </p>
+      <h3>Infield throw</h3>
+      <p>
+        <a
+          href="https://commons.wikimedia.org/wiki/File:Matthew_Dipasupil_Summer_2014_Baseball_Video.webm"
+          target="_blank"
+          rel="noopener"
+          >Matthew Dipasupil Summer 2014 Baseball Video</a
+        >
+        by Keen Eye Sports. Excerpt around 4:40, muted and converted to MP4.
+        <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
+      </p>
+      <h3>Bullpen warmup</h3>
+      <p>
+        <a
+          href="https://commons.wikimedia.org/wiki/File:大隣憲司投手、登板直前の投球練習.webm"
+          target="_blank"
+          rel="noopener"
+          >大隣憲司投手、登板直前の投球練習</a
+        >
+        by Cタケちゃんねる. First minute, muted, scaled and converted to MP4.
+        <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
+      </p>
+      <h3>Four views</h3>
+      <p>
+        Edited grid of separate deliveries by D. Benjamin Miller.
+        <a href="https://commons.wikimedia.org/wiki/File:Tim_Peterson%27s_delivery.webm">Tim Peterson</a>
+        appears twice, mirrored and delayed in the fourth window. Also
+        <a href="https://commons.wikimedia.org/wiki/File:Steven_Brault%27s_delivery.webm">Steven Brault</a>
+        and <a href="https://commons.wikimedia.org/wiki/File:Gant_Windup.webm">Gant Windup</a>.
+        <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>. This controlled test
+        cannot establish real group accuracy.
+      </p>
+      <p>
+        <a href="NOTICE.txt">MediaPipe and model notices</a> · Independent DFE prototype. No team
+        affiliation or endorsement.
+      </p>
+    </dialog>
+    <dialog id="addDialog">
+      <form id="addForm">
+        <div class="row">
+          <h2>Add throw</h2>
+          <button type="button" data-close aria-label="Cancel">×</button>
+        </div>
+        <p>Record a throw at <b id="addTime"></b> for</p>
+        <select id="addPlayer" aria-label="Thrower"></select
+        ><button class="primary">Add throw</button>
+      </form>
+    </dialog>
+    <dialog id="confirm">
+      <form method="dialog">
+        <h2>Replace this review?</h2>
+        <p>Export your edits first if you want to keep them. This action clears the current throw log.</p>
+        <button value="cancel">Keep review</button> <button value="ok" class="primary">Replace</button>
+      </form>
+    </dialog>
+    <div id="drop" hidden>Drop a practice video</div>
+  </body>
+</html>
