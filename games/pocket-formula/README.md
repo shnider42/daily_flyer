@@ -1,12 +1,18 @@
 # DFE Pocket Formula, Pocket Stock and Pocket Chariots
 
-An arcade race for one or two human drivers. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock races run a 33-car field. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Test from the repository root with `node --test games/pocket-formula/test/*.cjs`. The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+Formula and Stock support one or two human drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock races run a 33-car field. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Test from the repository root with `node --test games/pocket-formula/test/*.cjs`. The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
 ## Pocket Chariots
 
-Choose **Chariots** from either car menu or open [Circus Aurelia](https://dfe-pocket-formula.onrender.com/chariot.html). The series also accepts `?series=chariot`. This is an original solo arcade race. Choose one of eight drivers, 1, 3 or 7 laps, and Novice, Fierce or Ruthless opponents. Best finish times are saved in this browser for each length and difficulty. Multiplayer and public timing boards remain specific to the car series.
+Choose **Chariots** from either car menu or open [Circus Aurelia](https://dfe-pocket-formula.onrender.com/chariot.html). The series also accepts `?series=chariot`. Choose one of eight drivers, 1, 3 or 7 laps, and Novice, Fierce or Ruthless opponents. **Mounted** starts on the chariot. **Foot start** sends all eight drivers running for their teams at the horn. Run forward until the gold wheel turns green, then board. Best solo times are saved in this browser separately for each start, length and difficulty. Public timing boards are for the car series.
+
+**Multiplayer** opens a private room for 2–8 players. Set the rules on the title screen, then choose **Create room** and **Copy invite**. Friends can follow the link and press **Join room**, or enter the six-character code. If two players select the same driver, the later arrival gets the next available team. The host can start as soon as a second player joins. AI drives the remaining teams.
+
+Online menus release your controls while the race continues. Finish, wreck twice or choose **Retire & watch** to spectate. Leaving the race retires your driver permanently. The race ends when all human drivers finish or retire, at 60 seconds after the first human finish, or after 120 seconds plus 80 seconds per lap, whichever comes first. Create a fresh room for another run.
 
 The team gallops automatically. Steer toward the left wall for a shorter line on either turn. Rein in before entry to manage outward drift. Surge on the straights and release to restore stamina. Running out of stamina locks surge until the gauge recovers to 25%. Bash sideways when an opponent is alongside. Both teams take the consequences of an impact. Heavy collisions can break wheels, eject drivers and leave wrecks on the course for the rest of the race. Blood and screen shake can be switched off independently in Options.
+
+Get out to rein the team to a stop. Press again during braking to cancel. A parked team stays on the track. Run in any direction, sprint and roll past oncoming horses. You can return to an intact cart by standing still for 1.25 seconds after selecting **Return**. Only your chariot earns lap progress. After a first wreck, head right to the marked lane and claim a spare at the lost team's race distance. The original wreck stays on the course. A second wreck ends your race.
 
 | Action | Keyboard | Standard controller | Touch |
 | --- | --- | --- | --- |
@@ -14,10 +20,16 @@ The team gallops automatically. Steer toward the left wall for a shorter line on
 | Surge | W or up arrow | RT / R2 | Surge |
 | Rein in | S or down arrow | LT / L2 | Rein in |
 | Bash | Q / E | LB / RB | Bash left or right |
+| Stop and get out, board or claim spare | F | X / Square | Get out, Get in or Claim spare |
+| Run | WASD or arrows | Left stick | Drag stick |
+| Sprint | Shift | RT / R2 | Sprint |
+| Roll | Space | A / Cross | Roll |
+| Return to parked team | R | B / Circle | Return |
+| Next spectator target | Tab | A / Cross | Next |
 | Chase, Close, High | C | Y / Triangle | Camera icon |
 | Pause | Esc or P | Menu | Pause icon |
 
-The client runs a separate 90 Hz race simulation. Each rival chooses a line, anticipates traffic, remembers recent hits and can retaliate. Teams and physical debris share the same lap wrap and turning radius. The Canvas 2D scene projects horse anatomy, wheels, wrecks, spectators and the arena from track coordinates. Auto adapts the scene pixel budget while keeping controls and timing independent. See the [DFE performance guide](../../docs/3d-game-performance.md). To reproduce a race, use `CircusRace.create({seed:73, team:1, laps:7, difficulty:'normal'})` and call `CircusRace.step(state,null,1/90)` for an automated driver. Drain `state.events` after each step.
+Solo uses the browser's 90 Hz simulation. Online races run the same simulation on the existing race server at `/chariot`. Only the server assigns teams and calculates contacts, spares, elapsed time and race order. The browser sends control changes and numbered presses, and interpolates between snapshots. Rooms share capacity with the car games. No additional service or database is needed. Each rival chooses a line, anticipates traffic, remembers recent hits and can retaliate. Teams and physical debris share the same lap wrap and turning radius. The Canvas 2D scene projects horse anatomy, wheels, wrecks, spectators and the arena from track coordinates. Auto adapts the scene pixel budget while keeping controls and timing independent. See the [DFE performance guide](../../docs/3d-game-performance.md). To reproduce a race, use `CircusRace.create({seed:73, team:1, laps:7, foot:true, footStart:true, difficulty:'normal'})` and call `CircusRace.step(state,null,1/90)` for an automated driver. Drain `state.events` after each step.
 
 ## Solo timing and leaderboard
 

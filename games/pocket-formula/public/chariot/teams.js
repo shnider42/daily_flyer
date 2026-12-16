@@ -497,6 +497,7 @@ globalThis.CircusTeams = (() => {
     g.save()
     const brush=painter(g)
     const {line,poly,form,dot}=brush
+    const vacant=!!r.walk||r.retired
     const spin=r.s/.646
     const roll=.082*(r.bash||0)+.038*sin(spin)*max(0,1-r.hp/64)
     const bounce=.019*sin(spin*3)*min(1,r.speed/12)
@@ -528,7 +529,14 @@ globalThis.CircusTeams = (() => {
       for(const d of [-1,1]) line(ink,.119*axle.k,p(1.103*d,-.24,0),p(1.103*d,.31,0))
       wheel(brush,p,r,-side,spin,bounce-side*roll)
       box(brush,p,r,roll)
-      driver(brush,p,r,time,roll,side,blood)
+      if(vacant){
+        // The reins lie over the rail when the driver steps down.
+        for(const d of [-1,1]){
+          const rail=p(.58*d,.71,1.46)
+          line(ink,.031*axle.k,p(.27*d,.16,.59),rail,p(.81*d,1.9,1.02),p(1.5*d,4.54,1.72))
+          line(gold,.018*axle.k,p(.58*d,.65,1.31),rail,p(.63*d,.84,1.34))
+        }
+      }else driver(brush,p,r,time,roll,side,blood)
       wheel(brush,p,r,side,spin,bounce+side*roll)
     }else if(axle.k>9){
       const k=axle.k
@@ -556,6 +564,10 @@ globalThis.CircusTeams = (() => {
           line(gold,k*.045,offset(center,du,dy),offset(center,-du,-dy))
         }
         dot(gold,center,.126)
+        if(vacant){
+          line(ink,.034*k,p(.36*d,.04,.64),p(.58*d,.71,1.46),p(.81*d,1.9,1.02),p(1.5*d,4.54,1.72))
+          continue
+        }
         const elbow=p(.454*d+.173*r.bash,.018,1.476)
         const hand=p(.363*d+.236*r.bash,.54,1.58+.21*d*r.bash)
         line(hide,.026*k,hand,p(1.51*d,4.46,1.71))
@@ -564,6 +576,7 @@ globalThis.CircusTeams = (() => {
         line(ink,k*.172,p(.142*d,0,1.243),foot)
         if(k>31) line(bronze,k*.051,offset(foot,-.074,-.153),offset(foot,.074,-.153))
       }
+      if(vacant){g.restore();return}
       form(ink,seat,back,.21,.312)
       const left=p(-.326,-.48,1.21),right=p(.326,-.48,1.21),mid=p(0,-.49,1.131+.059*sin(time*13))
       poly(r.color,offset(back,-.253,-.082),offset(back,.253,-.082),right,mid,left)
@@ -582,8 +595,143 @@ globalThis.CircusTeams = (() => {
       dot(r.color,offset(head,0,-.214),.081,.11)
     }else{
       line(ink,axle.k*.91,p(-1,0,.58),p(1,0,.58))
-      form(r.color,p(0,0,.717),p(0,0,1.75),.454,.348)
-      dot(gold,p(0,0,2.112),.242)
+      if(!vacant){
+        form(r.color,p(0,0,.717),p(0,0,1.75),.454,.348)
+        dot(gold,p(0,0,2.112),.242)
+      }
+    }
+    g.restore()
+  }
+
+  // Driver on foot. The projector is rotated into the runner's heading.
+  // The footfall phase comes from the distance the simulation actually ran.
+  function runner(g,r,p,time,hero,blood,ejected=false){
+    g.save()
+    const brush=painter(g),{dot,line,poly,form}=brush
+    const w=r.walk, origin=p(0,0,0), k=origin.k
+    const [shade,flesh,sun]=skin[r.id%3]
+    const phase=w.stride, pace=min(1,hypot(w.vx,w.vy)/6.4)
+    const roll=w.roll>0?1-min(w.roll/CircusRace.ROLL_TIME,1):0
+    const down=min(1,w.stun/.43), rise=sin(down*PI)
+    const fall=w.stun>0?min(1,max(0,(w.stun-.43)/(ejected?.97:.47))):0
+    const tuck=sin(roll*PI), gait=pace*(1-down)*(1-tuck)
+    const spin=2*PI*roll + down*PI*(.49+(ejected?2.12:.59)*fall*fall)
+    const ct=cos(spin),st=sin(spin)
+    const air=(ejected?1.94:.49)*fall*(2-fall)
+    const bob=gait*.072*sin(phase)**2
+    const pivot=.89+.012*sin(time*3)-.11*gait+bob-.46*tuck-.675*down-.27*rise+air
+    const tilt=.15*gait+.41*tuck+.43*rise
+    const twist=.13*sin(phase)*gait
+    const detail=hero||k>38
+    // Unit vectors for painter's order, including side and front profiles.
+    const front=p(0,.5,0).k>origin.k
+    const side=p(.5,0,0).k>origin.k?1:-1
+    const heading=max(-1,min(1,(p(0,.5,0).x-origin.x)*2/k))
+    const project=(x,z,y)=>p(x,z*ct+y*st,max(.045,pivot+y*ct-z*st))
+    const point=(x,z,y)=>project(x,z+y*tilt,y)
+    const hip=project(0,0,.02), chest=point(0,0,.5-tuck*.14),head=point(0,.047+.16*tuck,.722-.26*tuck)
+    dot('#461d1d54',origin,.395+.39*down,.154+.13*down)
+    form('#471b1c38',origin,offset(origin,.49-.31*down,-.076),.225,.133)
+    if(blood&&down&&air<.2)dot('#7a1e19bc',offset(origin,.15,-.01),.25*down,.063*down)
+    function leg(d){
+      const z=.534*d*sin(phase)*gait
+      const kick=max(0,d*cos(phase))*(.17+.28*pace)*gait
+      const x=.143*d
+      const base=project(x,d*twist*.37,0)
+      const ankleZ=z-.13*kick-tuck*.36-.14*rise
+      const ankleY=(.086-pivot+kick)*(1-max(tuck,down,rise))-.23*tuck-.78*down-.26*rise
+      // Solve the two-segment leg in its plane. A planted ankle stays on
+      // the ground as the hip rises, with the forward bend at the knee.
+      const dz=ankleZ-d*twist*.37
+      const distance=max(.001,hypot(dz,ankleY))
+      const bend=Math.sqrt(max(0,.437**2-(distance*.5)**2))/distance
+      const knee=project(x*1.17,(ankleZ+d*twist*.37)*.5-ankleY*bend,ankleY*.5+dz*bend)
+      const ankle=project(x,ankleZ,ankleY)
+      const toe=project(x,.16+ankleZ,ankleY-.036-kick*.32)
+      form(ink,base,knee,.14,.087)
+      form(flesh,base,knee,.116,.074)
+      form(ink,knee,ankle,.089,.059)
+      form(hide,knee,ankle,.071,.047)
+      form(ink,ankle,toe,.079,.067)
+      if(detail){
+        form(bronze,offset(knee,-.012,.025),offset(ankle,-.012,-.026),.054,.022)
+        dot(gold,knee,.086,.034)
+        dot(gold,ankle,.061,.026)
+        line(bronze,k*.033,ankle,toe)
+        const flap=project(d*.105,.04,-.19+kick*.13)
+        form(hide,base,flap,.113,.092)
+        dot(gold,flap,.052,.021)
+      }
+    }
+    function arm(d){
+      const swing=d*sin(phase)*gait
+      const reach=.22*down+.094*rise
+      const cap=point(d*.239,-d*twist,.493-.12*tuck)
+      const elbow=point(d*(.316+reach),-.04-.26*swing-.05*tuck,.185+.134*abs(swing)+.12*down)
+      const hand=point(d*(.239+reach+.048*swing),.095+.188*gait-.246*swing+.11*tuck,.012+.292*gait-.14*swing+.38*tuck+.47*down)
+      form(shade,cap,elbow,.098,.074)
+      form(shade,elbow,hand,.079,.058)
+      if(detail){
+        form(flesh,offset(cap,-.013,0),offset(elbow,-.017,0),.074,.052)
+        line(sun,k*.026,offset(cap,-.045,.021),offset(elbow,-.041,.015))
+        form(bronze,offset(elbow,-.009,-.012),offset(hand,-.009,0),.055,.043)
+        dot(gold,elbow,.056,.025)
+      }
+      dot(hide,hand,.075,.077)
+      dot(ink,cap,.134,.116)
+      dot(r.color,offset(cap,0,-.015),.115,.094)
+      dot(gold,offset(cap,-.011,.038),.102,.023)
+      dot(shine,offset(cap,-.026,-.056),.04,.019)
+    }
+    leg(-side);leg(side)
+    arm(-side)
+    if(abs(heading)<.42&&!front)arm(side)
+    form(ink,chest,hip,.259,.192)
+    form(hide,offset(chest,-.011,0),offset(hip,-.011,0),.23,.164)
+    const belt=d=>point(d*.185,d*twist*.3,.11)
+    line(gold,k*.054,belt(-1),belt(1))
+    if(front){
+      form(bronze,point(0,.133,.465),point(0,.114,.229),.186,.151)
+      if(detail){
+        for(let j=0;j<4;j++){
+          const h=.204+j*.067
+          line(hide,k*.017,point(-.15,.14,h),point(0,.18,h-.046),point(.15,.14,h))
+        }
+        dot(gold,point(0,.19,.11),.053)
+      }
+    }
+    // Live cape folds and the winged sun match the mounted team livery.
+    const flap=(x,z,h)=>point(x,z-x*twist*2,h)
+    const hem=x=>flap(x,-.207-.313*gait+.055*sin(time*17+x*12)*gait,.018+.22*gait+.071*abs(x)+.04*cos(phase*2+x*8)*gait)
+    const a=flap(-.234,-.104,.51),b=flap(.234,-.104,.51)
+    const c=hem(.27),d=hem(.12),e=hem(0),f=hem(-.12),h=hem(-.27)
+    if(!front||abs(heading)>.79){
+      poly(r.color,a,b,c,d,e,f,h)
+      poly('#4c161f72',c,d,flap(.077,-.14,.47),e,f,flap(-.126,-.1,.42),h)
+      line(gold,.025*k,h,f,e,d,c)
+      if(detail&&!front){
+        const sun=flap(0,-.188,.358)
+        dot(gold,sun,.062);dot(hide,sun,.033)
+        for(const m of [-1,1])
+          poly(shine,offset(sun,m*.026,-.009),offset(sun,m*.17,-.057),offset(sun,m*.106,.02),offset(sun,m*.052,.041))
+        if(blood&&(r.broken||r.hp<40))dot('#75131bb5',flap(-.169,-.17,.293),.048,.072)
+      }
+    }
+    if(abs(heading)>=.42||front)arm(side)
+    if(detail){
+      helmet(brush,head,r.color,heading,.028*sin(phase*2)*pace,.083*twist)
+      if(front&&abs(heading)<.78){
+        const face=(x,y)=>offset(head,x+.078*heading,y)
+        poly(shade,face(-.109,-.01),face(.109,-.01),face(.086,.125),face(0,.178),face(-.086,.125))
+        poly(flesh,face(-.064,.063),face(.052,.056),face(.061,.113),face(-.027,.146))
+        line(ink,.028*k,face(-.092,.033),face(.09,.033))
+        line(gold,.036*k,face(0,-.014),face(.004,.076))
+        line(gold,.028*k,face(-.14,-.018),face(.129,-.018))
+      }
+    }else{
+      dot(bronze,head,.168,.196)
+      dot(gold,offset(head,-.025,-.061),.124,.106)
+      dot(r.color,offset(head,0,-.218),.087,.124)
     }
     g.restore()
   }
@@ -651,5 +799,5 @@ globalThis.CircusTeams = (() => {
     }
     g.restore()
   }
-  return { draw, wreck, body, loose }
+  return { draw, wreck, body, loose, runner }
 })()

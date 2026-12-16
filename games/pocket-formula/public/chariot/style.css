@@ -158,3 +158,104 @@ th{color:var(--gold)}
  #vitals{bottom:var(--b)}
  #keys{display:none}
 }
+
+/* Race selection and private rooms */
+#footStart{grid-template-columns:1.07fr 1.5fr 1.5fr}
+#launchers{display:grid;grid-template-columns:1.05fr 1fr;gap:8px}
+#launchers #start{padding-inline:1em;gap:.35em;font-size:.94em}
+#multi,#joinRoom,#copyRoom,#watchNext{background:#43221ef2;color:var(--gold);border:1px solid #de9e5e}
+#multi{font-size:1.03em}
+#lobby{width:min(100%,525px)}
+#lobby h2{margin-bottom:.42em}
+#or{display:flex;align-items:center;gap:12px;color:#e8c79d;font-size:.88em;margin:1.3em 0}
+#or::before,#or::after{content:"";height:1px;flex:1;background:var(--line)}
+#raceSummary,#roomRules{font-size:1em;color:#ffe9c6;margin:0 0 1em}
+#joinForm,#shareBar{display:flex;gap:12px;align-items:center}
+#roomCode{flex:1;min-width:0;height:50px;background:#1e1013;color:#fff1cc;font:bold 22px monospace;text-align:center;letter-spacing:.2em;text-transform:uppercase;border:1px solid var(--line);border-radius:0;user-select:text;-webkit-user-select:text}
+#roomCode::placeholder{color:#d2ac88;font-size:.73em}
+#joinRoom,#copyRoom{min-width:39%;min-height:50px}
+#connection{font-size:.95em;min-height:2.8em;color:#ffdfb4;margin-bottom:.4em;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#leaveRoom{color:var(--gold);width:100%;border-top:1px solid var(--line)}
+#shareBar{justify-content:space-between;border-block:1px solid var(--line);margin-bottom:1em;padding:.65em 0}
+#invite{color:#ffda8a;user-select:text;-webkit-user-select:text;font:bold clamp(24px,7vw,36px) monospace;letter-spacing:.12em}
+#roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;gap:.4em;margin:1em 0}
+#roster div{display:flex;align-items:center;gap:.45em;padding:.48em .6em;background:#190f1370;border-left:4px solid var(--tone,#684538);font-size:.93em}
+#roster .mine{background:#743325;color:#ffe6a7;font-weight:bold}
+#roster small{margin-left:auto;color:#e7c595;font-size:.76em}
+#roster .vacant{color:#bf9883}
+button:disabled{cursor:default;opacity:.55}
+#guide b{color:var(--gold)}
+#guide>button{position:sticky;bottom:0}
+#standings div.human{border-left:3px solid var(--tone)}
+
+/* On foot, the stick and action buttons take over the same thumb space. */
+#liveStatus,#mountBox,#watch{position:absolute;color:var(--paper)}
+#liveStatus{left:var(--l);top:calc(var(--t) + 4.4em);background:#271417dd;padding:5px 8px;font-size:.82em}
+#mountBox{display:flex;gap:6px;left:var(--l);bottom:var(--b)}
+#mountBox button{padding:0 14px;min-width:82px;border:1px solid #ffdc92;background:#2a1515da;font-size:.94em}
+#mountBox #mount.available{background:#ffcf73;color:#281214;border-color:#fff3c0;box-shadow:0 0 9px #e38024}
+#mountBox #mount.wait{color:#fff4c6;border-style:dashed}
+#hud.touch #mountBox{bottom:calc(var(--b) + clamp(48px,12vh,68px) + 7px)}
+#hud.touch #mountBox button{border-radius:8px;min-width:67px;font-size:14px;padding:0 10px}
+#hud.walking.touch #mountBox{left:auto;right:var(--r);display:grid;grid-template-columns:repeat(2,1fr)}
+#hud.walking.touch #mountBox button{padding:0;min-width:0;width:clamp(64px,10vw,96px)}
+#hud.walking.touch #mountBox #mount:has(+[hidden]){grid-column:span 2;width:auto}
+#hud.walking.touch #mountBox #recall{font-size:13px}
+#hud:is(.watching,.ended).touch #mountBox,#hud.ended #mountBox,#hud.watching :is(#keys,#touch,#mountBox,#vitals,.flank),#hud:not(.walking) #touch :is(#runTools,#stick),#hud.walking #touch :is(#steering,#whips){display:none}
+#touch #stick{display:block;border-radius:50%;width:clamp(99px,28vw,136px);aspect-ratio:1;position:relative;pointer-events:auto;background:#3b211c67;border:2px solid #ffe0afaa;box-shadow:inset 0 0 30px #22111264}
+#stick:before,#stick:after,#stick i{position:absolute;display:block;content:"";background:#fff0c866;pointer-events:none}
+#stick:before{width:1px;left:50%;inset-block:5%}
+#stick:after{height:1px;top:50%;inset-inline:5%}
+#stick i{width:40%;height:40%;left:30%;top:30%;border-radius:50%;background:#ffc974c7;border:2px solid #ffda93;z-index:1}
+#touch [data-hold="sprint"]{background:#92601adb}
+#touch [data-hold="roll"]{background:#7c211aca}
+#touch [data-hold].held{background:#ffce74}
+#hud.walking #gauges>div:first-child{display:none}
+#hud.walking #energy{color:#ffdb83}
+#watch{display:flex;align-items:center;gap:15px;padding:7px 9px 7px 16px;background:#210f13eb;bottom:var(--b);left:50%;transform:translateX(-50%);white-space:nowrap}
+#watch span,#watch strong{display:block}
+#yourResult{font-weight:bold;color:var(--gold);font-size:.77em;letter-spacing:.04em}
+#watchNext{padding:0 .8em;font-size:.9em}
+@media (max-width:900px){
+ #hud:not(.touch) #mountBox{bottom:calc(var(--b) + 38px)}
+ #roster div{padding:.52em .44em}
+}
+@media (orientation:portrait){
+ #hud.touch #mountBox{width:calc(2 * clamp(64px,10vw,96px) + 6px)}
+ #hud.touch #mountBox button{flex:1}
+ #touch #stick{width:clamp(98px,30vw,130px)}
+ #hud:not(.touch) #keys{display:none}
+ #hud:not(.touch) #vitals{bottom:calc(var(--b) + 62px)}
+ #hud:not(.touch) #mountBox{bottom:var(--b)}
+ #liveStatus{font-size:.8em;max-width:31%;top:calc(var(--t) + 54px)}
+ #watch{gap:10px;font-size:14px}
+}
+@media(max-height:720px) and (orientation:portrait){
+ #hud.touch #mountBox{bottom:calc(var(--b) + clamp(44px,8vh,57px) + 5px)}
+ #hud.touch #mountBox button{min-height:clamp(44px,8vh,57px)}
+ #touch #stick{width:clamp(92px,16.2vh,114px)}
+}
+@media(orientation:landscape) and (max-height:560px){
+ #best{margin:.5em 0}
+ #bill .choices{margin:4px 0}
+ #touch #stick{width:clamp(89px,26vh,126px)}
+ #hud:not(.touch) #mountBox{bottom:var(--b)}
+ #liveStatus{font-size:11px;top:calc(var(--t) + 49px)}
+ #lobby{width:min(96%,635px);padding:12px 20px}
+ #lobby h2{font-size:26px;margin:.28em 0}
+ #lobby .eyebrow{font-size:10px}
+ #lobby #roster{grid-template-columns:repeat(4,1fr);margin:.4em 0;gap:.32em}
+ #lobby #roster div{padding:.35em}
+ #roomRules,#raceSummary{margin:0 0 .6em}
+ #shareBar{margin-block:.36em;padding:.2em 0}
+ #shareBar button,#lobby button,#roomCode{min-height:40px;height:40px}
+ #or{margin:.5em 0}
+ #connection{margin:.55em 0;min-height:1.4em}
+ #invite{font-size:24px}
+}
+@media(max-width:380px){
+ #roster div{font-size:.87em}
+ #bill #start{padding:0 .75em}
+ #mountBox{gap:4px}
+ #watch{font-size:12px}
+}

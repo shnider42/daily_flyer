@@ -12,6 +12,8 @@ function renderer(){
   const context=new Proxy({
     createLinearGradient:()=>({addColorStop:noop}),
     createRadialGradient:()=>({addColorStop:noop}),
+    ellipse(x,y,rx,ry,angle){assert.ok([x,y,rx,ry,angle].every(Number.isFinite))},
+    translate(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y))},
     drawImage(image,...coords){
       assert.ok([2,4,8].includes(coords.length))
       assert.ok(coords.every(Number.isFinite))
@@ -80,4 +82,69 @@ test('Auto trades scene resolution for frame time without resizing the layout or
   scene.resize()
   for(let i=0;i<60;i++)scene.cadence(.08)
   assert.equal(scene.w,2560)
+})
+
+test('a foot start draws the pack, then follows the runner independently of the parked team',()=>{
+  const {scene,env}=renderer()
+  const state=Race.create({seed:7,humans:[0,1],foot:true,footStart:true})
+  const {player}=state, w=player.walk
+  const runners=[], carts=[]
+  const {runner,draw}=env.CircusTeams
+  env.CircusTeams.runner=(g,r,p,...args)=>{
+    runners.push({id:r.id,point:p(0,0,0)})
+    runner(g,r,p,...args)
+  }
+  env.CircusTeams.draw=(g,r,...args)=>{
+    if(r.walk)carts.push(r.id)
+    draw(g,r,...args)
+  }
+  scene.draw(state,.016)
+  assert.ok(carts.includes(player.id)&&carts.includes(1))
+  assert.ok(runners.some(r=>r.id===1))
+  for(const [clientWidth,clientHeight] of [[1280,720],[428,926],[926,428]]){
+    Object.assign(scene.canvas,{clientWidth,clientHeight})
+    scene.resize()
+    for(const camera of ['Chase','Close','High']){
+      scene.options.camera=camera
+      Object.assign(w,{s:Race.STRAIGHT+39,x:13.4,roll:Race.ROLL_TIME*.5,vx:9,yaw:Math.PI/2})
+      runners.length=carts.length=0
+      scene.draw(state,.016)
+      assert.equal(carts.length,0)
+      assert.equal(runners.length,1)
+      const p=runners[0].point
+      assert.ok(Math.abs(p.x-scene.w/2)<1)
+      assert.ok(p.y>scene.h*.5&&p.y<scene.h*.68)
+    }
+  }
+})
+
+test('a first wreck ejects a live runner and a second leaves only one fallen driver',()=>{
+  const {scene,env}=renderer()
+  const state=Race.create({seed:7,foot:true,footStart:true})
+  const r=state.player, seen=[]
+  for(const key of ['draw','runner','wreck','body']){
+    const paint=env.CircusTeams[key]
+    env.CircusTeams[key]=(g,r,...args)=>{
+      if(r.id===state.player.id)seen.push(key)
+      paint(g,r,...args)
+    }
+  }
+  state.wrecks.push({id:r.id,x:r.x,s:r.s,time:0,key:1})
+  state.time=.21
+  r.broken=true
+  Object.assign(r.walk,{s:2,x:r.x,stun:1.19,vy:12})
+  scene.draw(state,.016)
+  assert.deepEqual(seen.sort(),['runner','wreck'])
+  seen.length=0
+  state.time=20
+  r.walk=null
+  r.s=Race.LENGTH-5
+  r.broken=false
+  scene.draw(state,.016)
+  assert.deepEqual(seen.sort(),['draw','wreck'])
+  seen.length=0
+  r.out=true
+  state.wrecks.push({id:r.id,x:r.x,s:r.s,time:19.9,key:2})
+  scene.draw(state,.016)
+  assert.deepEqual(seen.sort(),['body','wreck','wreck'])
 })

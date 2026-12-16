@@ -5,7 +5,7 @@
 // outer edge of the oval, so a tight line turns through the view more quickly.
 globalThis.CircusArena = (() => {
   const {PI,sin,cos,abs,min,max,floor,round,sqrt}=Math
-  const {LENGTH,STRAIGHT,RADIUS}=CircusRace
+  const {LENGTH,STRAIGHT,RADIUS,RESERVE_X,walkDistance,canMount}=CircusRace
   const half=LENGTH/2
   const mod=(v,l)=>v-l*floor(v/l)
   const gap=d=>d-LENGTH*round(d/LENGTH)
@@ -124,7 +124,7 @@ globalThis.CircusArena = (() => {
     }
     reset(){
       this.auto=this.auto||budget.Auto
-      this.shards=[];this.deaths=new Map();this.clouds=[]
+      this.shards=[];this.clouds=[]
       this.t=0;this.kick=0;this.spray=0;this.shock=0;this.yaw=0
       this.frames=0;this.sample=0
       this.resize()
@@ -162,14 +162,13 @@ globalThis.CircusArena = (() => {
     }
     event(e,state){
       const big=e.type==='wreck', mine=e.id===state.player.id
-      if(!big&&!['hit','wall','debris'].includes(e.type))return
-      if(big)this.deaths.set(e.id,this.t)
+      if(!big&&!['hit','wall','debris','trample'].includes(e.type))return
       if(mine){
         this.shock=max(this.shock,e.power)
         if(this.options.shake)this.kick=max(this.kick,e.power)
       }
-      if(abs(gap(e.s-state.player.s))>70)return
-      const base=track(e.s,e.x),blood=this.options.blood&&(big||e.power>.52)
+      if(abs(gap(e.s-(state.player.walk||state.player).s))>70)return
+      const base=track(e.s,e.x),blood=this.options.blood&&(big||e.type==='trample'||e.power>.52)
       for(let i=0;i<(big?58:3+e.power*17);i++){
         const red=blood&&i%3!==0
         const speed=(Math.random()-.5)*(big?15:9)
@@ -190,7 +189,7 @@ globalThis.CircusArena = (() => {
       if(this.spray>.039){
         this.spray%=.039
         for(const r of state.racers){
-          if(r.out||r.finished||r.speed<4||abs(gap(r.s-state.player.s))>43)continue
+          if(r.out||r.finished||r.speed<4||abs(gap(r.s-(state.player.walk||state.player).s))>43)continue
           const w=track(r.s,r.x+(Math.random()>.5?1:-1)*(.8+Math.random()*.93))
           this.clouds.push({x:w.x,z:w.z,h:Math.random()*.3,age:0,size:.32+Math.random()*.64})
         }
@@ -205,7 +204,49 @@ globalThis.CircusArena = (() => {
       }
       this.shards=this.shards.filter(p=>p.age<(p.wheel?5:2.2))
     }
+    footCamera(r){
+      const {w,h,t}=this, mode=this.options.camera
+      const portrait=w<h, close=mode==='Close', high=mode==='High'
+      const base=track(r.s,r.x)
+      // Lock forward to the track, even while retreating or rolling. The
+      // wider shot leaves room for traffic to enter from the lower edge.
+      const f=min(w*(portrait?.93:.78),h*.91)
+      const range=(high?10.4:close?5.65:7.35)*(portrait?.83:1)
+      const ground=portrait?min(.585,1-219/this.canvas.clientHeight):.624
+      const horizon=min(ground-.295,high?.063:portrait?.276:close?.248:.161)
+      this.eye=(ground-horizon)*h*range/f
+      this.f=f
+      const shake=this.kick*h*.009
+      this.horizon=horizon*h+shake*sin(t*85)
+      this.cx=w*.5+shake*sin(t*106)
+      // Keep the lens inside the outer wall on a bend. Aiming through the
+      // runner's feet also keeps movement tied to the visible racing line.
+      const prior=track(r.s-range,r.x)
+      const sag=(base.x-prior.x)*base.c+(base.z-prior.z)*base.d
+      const lateral=min(0,13.2-r.x-max(0,sag))
+      const yaw=Math.asin(max(-.43,lateral/range))
+      const c=base.c*cos(yaw)-base.d*sin(yaw),d=base.d*cos(yaw)+base.c*sin(yaw)
+      this.cam={x:base.x+d*range,z:base.z-c*range,c,d}
+      this.yaw=0
+    }
+    reserveLane(r){
+      const {g}=this
+      const at=(s,x)=>this.point(this.local(track(s,x)))
+      // The right shoulder is a rescue lane only after losing a cart.
+      // Keep the threshold exactly at the 11 m rule in the simulation.
+      const start=floor(r.s/4)*4-12, safe=r.x>=RESERVE_X
+      for(let s=start;s<r.s+60;s+=4){
+        const a=at(s,RESERVE_X),b=at(s+4,RESERVE_X)
+        path(g,safe?'#3e7a52b3':'#ffce3f8c',a,b,at(s+4,14),at(s,14))
+        stroke(g,'#ffe7a8',max(1,a.k*.083),a,b)
+        if(s>r.s-6){
+          path(g,safe?'#eaffc9':'#903922bd',at(s+.7,11.66),at(s+2,12.52),at(s+3.3,11.66),
+            at(s+3.3,12.24),at(s+2,13.17),at(s+.7,12.24))
+        }
+      }
+    }
     camera(r,dt){
+      if(r.walk)return this.footCamera(r.walk)
       const {w,h,t}=this,portrait=w<h
       const mode=this.options.camera, high=mode==='High',close=mode==='Close'
       const range=high?11.7:close?5.7:7.9
@@ -405,13 +446,113 @@ globalThis.CircusArena = (() => {
       for(const item of queue)item.paint()
       this.facade(this.inner,true)
     }
-    crash(r){
-      const {g,t}=this,age=max(0,t-(this.deaths.get(r.id)??0))
+    traffic(state,focus){
+      const {g,w,h,canvas}=this,{player}=state
+      const unit=w/canvas.clientWidth, seen=[]
+      const hero=this.point(this.local(track(focus.s,focus.x)))
+      const runner=player.walk
+      let incoming=null
+      for(const r of state.racers){
+        if(r===player||r.out||r.finished)continue
+        const target=r.walk||r,delta=gap(target.s-focus.s)
+        if(runner&&!r.walk&&r.speed>5&&delta<0&&delta> -42){
+          const dx=target.x-focus.x
+          const time=(walkDistance(r,runner)-5)/max(1,r.speed-runner.vy)
+          const miss=abs(dx+(r.vx-runner.vx)*max(0,min(.4,time)))
+          if(time>-.2&&time<1.6&&(miss<2.75||abs(dx)<2.4)&&(!incoming||time<incoming.time))incoming={dx,time}
+        }
+        if(!r.human||delta< -2||delta>41)continue
+        const q=this.local(track(target.s,target.x))
+        if(q.v<=1)continue
+        const a=this.point(q,r.walk?2.33:2.8)
+        const size=unit*(canvas.clientWidth<650?11:12)
+        const span=size*(1.85+r.name.length*.294)
+        if(a.x<span||a.x>w-span||a.y<.155*h||a.y>h*.76)continue
+        if(abs(a.x-hero.x)<span+hero.k*.74&&a.y>hero.y-hero.k*2.68)continue
+        seen.push({a,size,span,r})
+      }
+      // Prioritize the nearest labels in a tight group.
+      seen.sort((a,b)=>b.a.k-a.a.k)
+      g.save()
+      for(let i=0;i<seen.length;i++){
+        const {a,size,span,r}=seen[i]
+        const {x,y}=a
+        const overlap=seen.slice(0,i).some(b=>abs(b.a.y-y)<1.8*size&&abs(b.a.x-x)<b.span+span)
+        if(overlap)continue
+        g.fillStyle='#27151eef';g.fillRect(x-span,y-size*1.64,span*2,size*1.56)
+        g.fillStyle=r.color;g.fillRect(x-span,y-size*1.64,size*.45,size*1.56)
+        g.font='bold '+size+'px Arial,sans-serif';g.textAlign='center';g.textBaseline='middle'
+        g.fillStyle='#fff4d4';g.fillText(r.name,x+size*.18,y-size*.8)
+        path(g,'#27151eef',{x:x-size*.45,y:y-size*.11},{x,y:y+size*.29},{x:x+size*.45,y:y-size*.11})
+      }
+      if(runner){
+        if(!player.broken||runner.x<RESERVE_X)this.cartMarker(player,hero,unit,incoming)
+        if(incoming&&runner.stun<=0){
+          // Behind the camera, flash on the side from which the horses
+          // are closing. These disappear as soon as their line is clear.
+          const radius=min(h*.108,w*.181)
+          const angle=max(-.92,min(.92,incoming.dx/3.1))
+          const intensity=.5+.5*sin(this.t*19)
+          g.translate(hero.x,hero.y);g.rotate(-angle)
+          for(let j=0;j<2;j++){
+            const cy=radius*.46+j*10*unit
+            const a={x:-unit*10,y:cy+unit*6},b={x:0,y:cy},c={x:unit*10,y:cy+unit*6}
+            stroke(g,'#57101b',6*unit,a,b);stroke(g,'#57101b',6*unit,b,c)
+            const ink=intensity>.5?'#ffecd0':'#ff4c29'
+            stroke(g,ink,3*unit,a,b);stroke(g,ink,3*unit,b,c)
+          }
+        }
+      }
+      g.restore()
+    }
+    cartMarker(r,hero,unit,incoming){
+      const {g,h,w}=this
+      const f=r.walk,spare=r.broken
+      const delta=walkDistance(f,r),dx=r.x-f.x
+      const dest=track(r.s,r.x)
+      const q=this.local(dest), p=this.point(q,1.62)
+      const size=min(14*unit,w*.034,h*.033)
+      let x=p.x,y=max(h*.156,p.y-size*1.53),angle=0
+      const covers=abs(x-hero.x)<.65*hero.k+size&&y+2*size>hero.y-2.12*hero.k
+      if(spare||delta< -1.6||delta>42||x<size*2||x>w-size*2||covers){
+        // Once the destination leaves the frustum, point along the shortest
+        // way back on the oval, rather than through the infield.
+        const a=spare?PI*.5:Math.atan2(dx,delta)
+        const radius=min(h*.122,w*.21)
+        x=hero.x+radius*sin(a);y=hero.y-radius*cos(a)
+        angle=a+PI
+        if(cos(a)>=0)y-=hero.k*(.53+1.22*cos(a))
+        if(!spare&&((covers&&abs(delta)<3.4)||(incoming&&cos(a)<-.7))){
+          const side=dx<0?-1:1
+          x=hero.x+radius*side;y=hero.y-.46*hero.k
+          angle=side*PI*.5
+        }
+      }
+      g.save()
+      g.translate(x,y);g.rotate(angle)
+      const at=(x,y)=>({x:x*size,y:y*size})
+      const rim=spare||canMount(r)?'#b9ffb4':'#ffe899'
+      path(g,'#3c2018',at(-.77,.46),at(.77,.46),at(0,1.92))
+      path(g,rim,at(-.64,.6),at(.64,.6),at(0,1.65))
+      oval(g,'#34151b',0,0,size*1.11,size*1.11)
+      oval(g,rim,0,0,size*.96,size*.96)
+      oval(g,'#361e1c',0,0,size*.787,size*.787)
+      for(let i=0;i<4;i++){
+        const angle=PI*.25*i+this.t*.72
+        const x=.85*cos(angle), y=.85*sin(angle)
+        stroke(g,rim,size*.116,at(-x,-y),at(x,y))
+      }
+      oval(g,rim,0,0,size*.28,size*.28)
+      oval(g,r.color,0,0,size*.166,size*.166)
+      g.restore()
+    }
+    crash(r,age,body){
+      const {g}=this
       const v=min(1,age/1.31),u=1-(1-v)**2
       const x=max(-12.8,min(12.8,r.x+(r.id%2?1:-1)*1.47*u))
       const dest=track(r.s+u*6,x), a=this.local(dest)
       const lift=max(0,1.45+5.2*age-7.2*age*age)+max(0,1-abs(age-1.06)*7)*.27
-      if(a.v>1.5){
+      if(body&&a.v>1.5){
         const p=this.projector(dest)
         const shadow=p(0,0,0)
         oval(g,'#5720195c',shadow.x,shadow.y,.97*shadow.k,.32*shadow.k)
@@ -428,41 +569,69 @@ globalThis.CircusArena = (() => {
     }
     pack(state){
       const {g,w,t}=this,{player}=state
-      const items=[]
-      for(const r of state.racers){
-        if(r.finished&&r!==player)continue
-        if(r.out){
-          const age=t-(this.deaths.get(r.id)??-10)
-          if(age<2.35){
-            const flight=track(r.s+age*16,r.x*(1-age*.12))
-            const q=this.local(flight)
-            if(q.v>1&&q.v<70&&abs(q.u)<q.v*w/(2*this.f)+6){
-              items.push({depth:q.v+2,paint:()=>CircusTeams.loose(g,r,this.projector(flight),t,age)})
-            }
-          }
-        }
-        const delta=gap(r.s-player.s)
-        if(delta< -18||delta>122)continue
-        const base=track(r.s,r.x),q=this.local(base),a=this.point(q)
-        if(q.v< -3||q.v>130||abs(q.u)>q.v*w/(2*this.f)+6)continue
+      const focus=player.walk||player,items=[]
+      const add=(pose,paint,runner=false)=>{
+        const delta=gap(pose.s-focus.s)
+        if(delta< -18||delta>122)return
+        const base=track(pose.s,pose.x),q=this.local(base)
+        const margin=runner?1.5:6
+        if(q.v<(runner?1.4:-3)||q.v>130||abs(q.u)>q.v*w/(2*this.f)+margin)return
         // The solid spine occludes the far side of a bend.
         if(delta>38){
           const x=(base.x+this.cam.x)*.5+RADIUS,z=(base.z+this.cam.z)*.5
-          if(Math.hypot(x,z-min(STRAIGHT,max(0,z)))<17.8)continue
+          if(Math.hypot(x,z-min(STRAIGHT,max(0,z)))<17.8)return
         }
-        items.push({depth:q.v,paint:()=>{
-          if(r.out)this.crash(r)
-          else{
-            const yaw=-r.vx*.028+(mod(r.s,half)>STRAIGHT?.057:0)
-            const p=this.projector(base,yaw)
-            CircusTeams.draw(g,r,p,t,r===player,this.options.blood)
-            if(r!==player&&a.k>12&&q.v>3&&delta<34){
-              const b=p(0,2.2,2.85),bar=min(w*.074,max(18,b.k*1.45))
-              g.fillStyle='#38131bc7';g.fillRect(b.x-bar*.5,b.y-1,bar,5)
-              g.fillStyle=r.hp<26?'#ff4031':'#ffdc8e';g.fillRect(b.x-bar*.5+1,b.y,(bar-2)*r.hp/100,3)
-            }
+        // A near team spans five metres. Keep the local runner visible
+        // while crossing behind its horses or rolling under the pack.
+        items.push({depth:pose===player.walk?q.v-6.8:q.v,paint:()=>paint(base,q,delta)})
+      }
+      const wrecks=state.wrecks||[]
+      const terminal=new Map()
+      for(const wreck of wrecks)terminal.set(wreck.id,wreck)
+      for(const wreck of wrecks){
+        const r=state.racers[wreck.id]
+        const age=max(0,state.time-(wreck.time??r.wreckTime??0))
+        const body=r.out&&!r.retired&&wreck===terminal.get(r.id)
+        add(wreck,()=>this.crash({...r,...wreck,hp:0},age,body))
+        if(age<2.35){
+          const flight=track(wreck.s+age*16,wreck.x*(1-age*.12))
+          const q=this.local(flight)
+          if(q.v>1&&q.v<70&&abs(q.u)<q.v*w/(2*this.f)+6){
+            const horses={...r,s:wreck.s}
+            items.push({depth:q.v+2,paint:()=>CircusTeams.loose(g,horses,this.projector(flight),t,age)})
           }
-        }})
+        }
+      }
+      for(const r of state.racers){
+        if(r.finished&&r!==player)continue
+        if(r.walk){
+          const walker=r.walk
+          const wreck=terminal.get(r.id)
+          add(walker,base=>{
+            const p=this.projector(base,-walker.yaw)
+            if(r===player){
+              const a=p(0,0,0)
+              const radius=.56*a.k
+              g.save()
+              g.lineWidth=max(1.7,radius*.051)
+              g.strokeStyle=walker.stun?'#ffd6a0':'#fff0b8'
+              g.beginPath();g.ellipse(a.x,a.y,radius,radius*.52,0,0,PI*2);g.stroke()
+              g.restore()
+            }
+            CircusTeams.runner(g,r,p,t,r===player,this.options.blood,wreck&&state.time-wreck.time<1.4)
+          },true)
+        }
+        if(r.out||r.broken)continue
+        add(r,(base,q,delta)=>{
+          const yaw=-r.vx*.028+(mod(r.s,half)>STRAIGHT?.057:0)
+          const p=this.projector(base,yaw)
+          CircusTeams.draw(g,r,p,t,r===player,this.options.blood)
+          if(r!==player&&this.f/q.v>12&&q.v>3&&delta<34&&!r.walk){
+            const b=p(0,2.2,2.85),bar=min(w*.074,max(18,b.k*1.45))
+            g.fillStyle='#38131bc7';g.fillRect(b.x-bar*.5,b.y-1,bar,5)
+            g.fillStyle=r.hp<26?'#ff4031':'#ffdc8e';g.fillRect(b.x-bar*.5+1,b.y,(bar-2)*r.hp/100,3)
+          }
+        })
       }
       for(const puff of this.clouds){
         const q=this.local(puff)
@@ -498,13 +667,15 @@ globalThis.CircusArena = (() => {
       this.update(state,dt)
       this.camera(state.player,dt)
       this.backdrop()
-      this.road(state.player)
+      this.road(state.player.walk||state.player)
+      if(state.player.walk&&state.player.broken)this.reserveLane(state.player.walk)
       this.facade(this.outer,false)
       const haze=g.createLinearGradient(0,0,0,h*.53)
       haze.addColorStop(0,'#ffb75c10');haze.addColorStop(.46,'#ffdc9785');haze.addColorStop(1,'#ffd79500')
       g.fillStyle=haze;g.fillRect(0,0,w,h*.54)
       this.infield()
       this.pack(state)
+      this.traffic(state,state.player.walk||state.player)
       if(this.shock>0){
         g.strokeStyle='rgba(174,22,14,'+this.shock*.58+')'
         g.lineWidth=this.shock*.11*h;g.strokeRect(0,0,w,h)

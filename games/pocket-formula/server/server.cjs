@@ -4,6 +4,7 @@ const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { randomInt } = require('node:crypto')
 const { WebSocketServer, WebSocket } = require('ws')
+const Chariot = require('./chariot.cjs')
 const Roster = require('../public/roster.js')
 const { createBoards, LENGTHS } = require('./boards.cjs')
 
@@ -119,11 +120,11 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
   const pool=new WebSocketServer({noServer:true,perMessageDeflate:false,maxPayload:1024})
   http.on('upgrade',(req,socket,head)=>{
     socket.on('error',()=>socket.destroy())
-    if(!allowed(req.headers.origin)||!['/','/ws'].includes(req.url)||clients.size>=48){
+    if(!allowed(req.headers.origin)||!['/','/ws','/chariot'].includes(req.url)||clients.size>=48){
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
       return
     }
-    pool.handleUpgrade(req,socket,head,ws=>connect(ws))
+    pool.handleUpgrade(req,socket,head,ws=>connect(ws,req.url==='/chariot'))
   })
 
   function send(peer,packet) {
@@ -155,14 +156,17 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     if(!r)return
     r.peers[peer.slot]=null
     peer.room=null
+    if(r.chariot)return Chariot.detach(r,peer.slot,rooms,send,finish)
     if(!r.peers[0]&&!r.peers[1])rooms.delete(r.code)
     else if(r.race)send(r.peers[1-peer.slot],{type:'left',slot:peer.slot})
     else if(!peer.slot)finish(r,'The host left the room.')
     else {r.options.compounds[1]=null;r.options.drivers[1]=null;lobby(r)}
   }
   function broadcast(r,ended=false) {
-    const state=r.race.snapshot()
     const header={type:'state',frame:r.frame,ack:r.peers.map(p=>p?.seq??-1),ended}
+    if(r.chariot)header.actions=r.peers.map(p=>p?.actionAck??0)
+    const packet=r.chariot?r.race.packet():{state:r.race.snapshot()}
+    const state=packet.state
     let delta,full
     for(const peer of r.peers)if(peer){
       // Never build a backlog. Resume a slow link with a fresh full snapshot
@@ -173,7 +177,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         delta??=JSON.stringify({...header,state:changes(state,r.previous)})
         send(peer,delta)
       }else{
-        full??=JSON.stringify({...header,state})
+        full??=JSON.stringify({...header,...packet})
         send(peer,full)
       }
       peer.resync=false
@@ -186,6 +190,11 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     let r=peer.room
     if(m.type==='create'||m.type==='join'){
       if(r)return problem(peer,'Already in a room.')
+      if(peer.chariot){
+        const room=Chariot.open(peer,m,ms,rooms,inviteCode,problem)
+        if(room)Chariot.lobby(room,send)
+        return
+      }
       // The previous client has six fixed car slots and different driver IDs.
       if(m.wire!==2)return problem(peer,'Reload Pocket Formula to join the new grid.')
       if(m.series!==undefined&&!['formula','stock'].includes(m.series))return problem(peer,'Unknown racing series.')
@@ -207,7 +216,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       }else{
         const code=typeof m.code==='string'?m.code.trim().toUpperCase():''
         r=rooms.get(code)
-        if(!r||r.race||r.peers[1])return problem(peer,'Room not found, full, or already racing.')
+        if(!r||r.chariot||r.race||r.peers[1])return problem(peer,'Room not found, full, or already racing.')
         const {track,series}=r.options
         const error=incompatible(m,track,series)
         if(error)return problem(peer,error)
@@ -232,13 +241,14 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     }
     if(!r)return problem(peer,'Create or join a room first.')
     if(m.type==='start'){
+      if(r.chariot&&!peer.slot&&!r.race&&!r.peers[1])return send(peer,{type:'error',retry:true,message:'Wait for at least one more driver.'})
       if(peer.slot!==0||!r.peers[1]||r.race)return problem(peer,'The host can start once both players join.')
       // Account for every simulated car, including 33-car stock grids.
       let seats=r.options.gridSize
       for(const other of rooms.values())if(other.race)seats+=other.options.gridSize
       if(seats>88)return send(peer,{type:'error',retry:true,message:'The race server is busy. Please try again shortly.'})
       try{
-        r.race=factory(r.options)
+        r.race=r.chariot?Chariot.race(r.options):factory(r.options)
         r.started=r.last=now()
         for(const p of r.peers)p.lastInput=r.started
         r.carry=0
@@ -246,6 +256,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       }catch(e){abort(r,e)}
     }else if(m.type==='input'){
       if(!r.race)return
+      if(r.chariot)return Chariot.input(peer,m,ms,problem)
       const input=control(m,r.foot)
       if(!input)return problem(peer,'Invalid driver input.')
       if(m.seq!==undefined&&m.seq<=peer.seq)return
@@ -254,8 +265,8 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       peer.lastInput=ms
     }else problem(peer,'Unsupported command.')
   }
-  function connect(ws){
-    const peer={ws,created:now(),seq:-1,input:neutral(),lastInput:0,alive:true,strikes:0,
+  function connect(ws,chariot){
+    const peer={ws,chariot,created:now(),seq:-1,input:neutral(),lastInput:0,alive:true,strikes:0,
       budget:100,updated:now()}
     clients.add(peer)
     ws.on('pong',()=>{peer.alive=true})
@@ -285,7 +296,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       r.carry+=Math.max(0,Math.min(.25,(ms-r.last)*.001))
       r.last=ms
       if(r.carry<DT)continue
-      const inputs=r.peers.map(p=>{
+      const inputs=r.chariot?r.peers:r.peers.map(p=>{
         if(!p)return neutral(true)
         if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,action:null,actionSeq:0}
         return {...p.input}
@@ -295,7 +306,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         let ended=false
         while(r.carry>=DT&&!ended){
           r.carry-=DT
-          r.race.step(DT,inputs)
+          r.race.step(DT,inputs,ms)
           r.frame++
           ended=r.race.ended()
         }

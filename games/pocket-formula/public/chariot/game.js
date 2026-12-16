@@ -16,7 +16,7 @@
   const valid=(k,list,base)=>list.includes(saved[k])?saved[k]:base
   const levels=['easy','normal','hard'],views=['Chase','Close','High'],quality=['Auto','Low','High']
   const opts={
-    laps:valid('laps',[1,3,7],3),team:valid('team',teams.map((_,i)=>i),0),
+    footStart:saved.footStart===true,laps:valid('laps',[1,3,7],3),team:valid('team',teams.map((_,i)=>i),0),
     difficulty:valid('difficulty',levels,'normal'),camera:valid('camera',views,'Chase'),
     detail:valid('detail',quality,'Auto'),blood:saved.blood!==false,
     shake:saved.shake??!matchMedia('(prefers-reduced-motion: reduce)').matches,muted:!!saved.muted,
@@ -36,7 +36,7 @@
     const el=$(id)
     if(el.textContent!==value)el.textContent=value
   }
-  const bestKey=()=>['best',opts.difficulty,opts.laps].join('.')
+  const bestKey=()=>[opts.footStart?'footBest':'best',opts.difficulty,opts.laps].join('.')
   function apply(){
     const current=teams[opts.team]
     text('driver',current.name)
@@ -44,6 +44,7 @@
     for(const name of ['laps','difficulty']){
       for(const b of all('#'+name+' button'))b.setAttribute('aria-pressed',b.dataset.value===String(opts[name]))
     }
+    for(const b of all('#footStart button'))b.setAttribute('aria-pressed',String((b.dataset.value==='foot')===opts.footStart))
     const best=load(bestKey())
     text('best','8 teams  /  '+(opts.laps*LENGTH/1000).toFixed(2)+' km  /  '+(best?'Best '+clock(best):'Solo race'))
     text('detail','Detail · '+opts.detail)
@@ -55,15 +56,22 @@
     sound.setMix({...opts.mix,master:opts.muted?0:opts.mix.master})
     write('setup',opts)
   }
+  let action=null,stickId=null,stickX=0,stickY=0
+  const stick=$('stick')
   function hints(){
     $('hud').classList.toggle('touch',touch)
-    const tip=usePad?'Stick steer    ·    RT surge    ·    LT rein in    ·    LB / RB bash':
-      'A/D steer    ·    W surge    ·    S rein in    ·    Q/E bash'
-    text('tip',touch?'Hold an arrow to steer. Bash a rival alongside you.':tip)
-    text('keys',tip)
+    const drive=usePad?'Stick steer   ·   RT surge   ·   LT rein in   ·   LB / RB bash':
+      'A/D steer   ·   W surge   ·   S rein in   ·   Q/E bash'
+    const foot=usePad?'Stick run   ·   RT sprint   ·   A roll   ·   X board':'WASD run   ·   Shift sprint   ·   Space roll   ·   F board'
+    text('tip',opts.footStart?touch?'Run forward to your team and tap Get in.':foot:touch?'Hold an arrow to steer. Bash a rival alongside you.':drive)
+    text('keys',walking?foot:drive)
+  }
+  function resetStick(){
+    stickId=null;stickX=stickY=0
+    stick.firstElementChild.style.transform=''
   }
   function clear(){
-    keys.clear();pointers.clear();impulse=0;padInput=null
+    keys.clear();pointers.clear();impulse=0;padInput=null;action=null;resetStick()
     for(const b of all('.held'))b.classList.remove('held')
   }
   function panel(id=''){
@@ -75,29 +83,125 @@
     document.activeElement?.blur()
     clear()
   }
+  let shared=false,following=null,walking=false
+  const net=new CircusOnline({
+    room:waiting,start,
+    status:message=>text('connection',message),
+    error(message,retry){
+      if(retry)waiting(net.room)
+      else lobby(phase==='home'?$('roomCode').value:'')
+      text('connection',message)
+    },
+    left(slot){
+      const driver=teams[net.room.teams[slot]]
+      if(driver)say(driver.name+' left the race',1.7,3)
+    }
+  })
+  function clearInvite(){
+    if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
+  }
   function home(){
+    net.stop();shared=false;following=null
     phase='home'
     sound.pause(true)
     $('home').hidden=false
     $('hud').hidden=true
     panel();apply();hints()
+    clearInvite()
   }
-  function start(){
-    panel()
+  function rules({laps,difficulty,footStart}){
+    const rivals=['Novice','Fierce','Ruthless'][levels.indexOf(difficulty)]
+    return (footStart?'Foot start':'Mounted')+'  ·  '+laps+(laps===1?' lap':' laps')+'  ·  '+rivals+' AI'
+  }
+  function lobby(code=''){
+    home();panel('lobby')
+    $('roomSetup').hidden=false
+    $('waiting').hidden=true
+    $('hostRoom').disabled=$('joinRoom').disabled=$('roomCode').disabled=false
+    text('lobbyTitle',code?'Join a friend':'Multiplayer')
+    text('raceSummary',teams[opts.team].name+'  /  '+rules(opts))
+    text('connection',code?'Join with the code below. The host sets the race rules.':'Private room  ·  AI fills open seats')
+    text('leaveRoom','Back')
+    $('roomCode').value=code
+    if(code)$('joinRoom').focus()
+  }
+  function connect(join){
+    const code=join?$('roomCode').value.trim().toUpperCase():''
+    if(join&&!/^[A-Z0-9]{6}$/.test(code)){
+      text('connection','Enter the six characters from your invitation.')
+      $('roomCode').focus();return
+    }
+    sound.unlock()
+    $('hostRoom').disabled=$('joinRoom').disabled=$('roomCode').disabled=true
+    net.connect(opts,code)
+  }
+  function waiting(room){
+    const host=room.slot===0
+    $('roomSetup').hidden=true
+    $('waiting').hidden=false
+    text('lobbyTitle','Race room')
+    text('invite',room.code)
+    text('roomRules',rules(room))
+    text('leaveRoom',host?'Close room':'Leave room')
+    const order=[...room.teams,...teams.map((_,id)=>id).filter(id=>!room.teams.includes(id))]
+    $('roster').replaceChildren(...order.map((id,i)=>{
+      const row=document.createElement('div'),tag=document.createElement('small')
+      row.style.setProperty('--tone',teams[id].color)
+      row.textContent=teams[id].name
+      if(i===room.slot)row.className='mine'
+      if(i>=room.players)row.className='vacant'
+      tag.textContent=i===room.slot?(host?'Host · You':'You'):i===0?'Host':i>=room.players?'AI':'Player'
+      row.append(tag)
+      return row
+    }))
+    $('launch').hidden=!host
+    $('launch').disabled=room.players<2||net.launching
+    text('connection',room.players+'/8 players  ·  '+(!host?'Waiting for host':room.players<2?'Invite a friend to start':'Ready to race'))
+  }
+  $('multi').onclick=()=>lobby()
+  $('hostRoom').onclick=()=>connect(false)
+  $('joinRoom').onclick=()=>connect(true)
+  $('roomCode').oninput=e=>{e.target.value=e.target.value.toUpperCase().replace(/[^0-9A-Z]/g,'')}
+  $('roomCode').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('joinRoom').click()}}
+  $('copyRoom').onclick=async()=>{
+    const url=location.origin+location.pathname+'#room='+net.room.code
+    try{await navigator.clipboard.writeText(url);text('connection','Invite link copied')}
+    catch{text('connection',url)}
+  }
+  $('launch').onclick=()=>{
+    sound.unlock()
+    if(net.start()){$('launch').disabled=true;text('connection','Starting…')}
+  }
+  $('leaveRoom').onclick=home
+  function start(remote,initial=3){
+    shared=!!remote
+    if(!shared)net.stop()
+    following=null;walking=false
+    panel();clearInvite()
     sound.unlock();sound.pause(false)
     if(!arena)arena=new CircusArena($('arena'),opts)
     else arena.reset()
-    state=CircusRace.create(opts)
-    phase='race';count=3;acc=0;last=0;after=0;notice=0;noticePriority=0
+    state=remote||CircusRace.create({...opts,foot:true})
+    phase='race';count=initial;acc=0;last=0;after=0;notice=0;noticePriority=0
     $('home').hidden=true
     $('hud').hidden=false
+    $('liveStatus').hidden=!shared
+    $('onlinePause').hidden=$('sharedPause').hidden=!shared
+    $('localPause').hidden=shared
+    text('pauseTitle',shared?'Race menu':'Race paused')
+    $('pause').title=shared?'Race menu (Esc)':'Pause (Esc)'
+    $('pause').setAttribute('aria-label',$('pause').title)
     text('announcement','')
-    sound.event({type:'countdown',count:3},state)
-    display()
+    sound.event({type:'countdown',count:Math.ceil(count)},state)
+    hints();display()
     arena.draw(state,0)
   }
   function pause(){
     if(phase!=='race'||state.done)return
+    if(shared){
+      net.advance(null)
+      $('retire').hidden=state.player.out||state.player.finished||count>0
+    }
     phase='paused';sound.pause(true);panel('paused')
   }
   function resume(){
@@ -105,28 +209,63 @@
   }
   function back(){
     if(dialog==='settings'||dialog==='guide')panel(phase==='paused'?'paused':'')
+    else if(dialog==='confirm')panel('paused')
     else if(phase==='paused')resume()
-    else if(phase==='results')home()
+    else if(phase==='results'||dialog==='lobby')home()
     else pause()
   }
+  function confirmExit(retire){
+    const label=retire?'Retire & watch':'Leave race'
+    text('confirmTitle',label+'?')
+    text('consequence',retire?'Your run ends here. You can follow the other drivers to the finish.':'You cannot rejoin this race after leaving.')
+    text('cancelLeave','Go back')
+    text('confirmLeave',label)
+    $('confirmLeave').onclick=()=>{
+      if(!retire)return home()
+      resume();action='retire'
+    }
+    panel('confirm')
+  }
+  $('cancelLeave').onclick=back
+  $('retire').onclick=()=>confirmExit(true)
+  $('quitRoom').onclick=()=>confirmExit(false)
+  function watch(next=false){
+    const p=state.player
+    if(!shared||!(p.out||p.finished))return
+    if(state.done)return
+    const options=state.racers.filter(r=>!r.out&&!r.finished).sort((a,b)=>b.human-a.human||a.id-b.id)
+    $('watchNext').hidden=options.length<2
+    if(!options.includes(following)||(next&&options.length>1)){
+      following=options[(options.indexOf(following)+1)%options.length]||null
+      arena.reset()
+      clear()
+    }
+  }
+  $('watchNext').onclick=()=>watch(true)
+  function viewState(){return following?{...state,player:following}:state}
   function results(){
     phase='results'
     sound.pause(true)
     $('hud').hidden=true
     panel('results')
     const p=state.player,best=load(bestKey())
-    const record=p.finished&&(!best||p.finishTime<best)
+    const record=!shared&&p.finished&&(!best||p.finishTime<best)
     if(record)write(bestKey(),p.finishTime)
-    text('verdict',p.name+'  /  '+(p.out?'Retired':record?'Personal best':'Finish'))
-    text('resultName',p.out?'Chariot destroyed':p.place===1?'Victory':'Place '+p.place+' of 8')
+    text('raceAgain',shared?'Multiplayer':'Race again')
+    const timedOut=state.expired&&p.retired&&p.wreckTime>=state.time-1/90
+    text('verdict',p.name+'  /  '+(timedOut?'Time limit':p.out?'Out':record?'Personal best':p.finished?'Finish':'Time limit'))
+    text('resultName',timedOut?'Time up':p.retired?'Retired':p.out?'Chariot destroyed':!p.finished?'Time up':p.place===1?'Victory':'Place '+p.place+' of 8')
     const stats=[clock(p.finishTime||p.wreckTime||state.time),p.kills+' rival'+(p.kills===1?'':'s')+' wrecked']
     if(p.bestLap)stats.push('Best lap '+clock(p.bestLap))
     text('resultDetails',stats.join('  ·  '))
     $('standings').replaceChildren(...state.racers.slice().sort((a,b)=>a.place-b.place).map(r=>{
       const row=document.createElement('div')
       if(r===p)row.className='mine'
-      const score=r.out?'Wrecked':r.finished?clock(r.finishTime):'Racing · Lap '+(floor(r.s/LENGTH)+1)
-      for(const value of [r.place,r.name+(r===p?' (you)':''),score]){
+      else if(shared&&r.human){
+        row.className='human';row.style.setProperty('--tone',r.color)
+      }
+      const score=r.retired?'Retired':r.out?'Wrecked':r.finished?clock(r.finishTime):'Lap '+(floor(r.s/LENGTH)+1)+(shared?' · DNF':'')
+      for(const value of [r.place,r.name+(r===p?' (you)':shared&&r.human?' •':''),score]){
         const cell=document.createElement('span')
         cell.textContent=value;row.append(cell)
       }
@@ -149,10 +288,15 @@
     sound.unlock();apply()
   }
   function event(e){
-    sound.event(e,state)
-    arena.event(e,state)
+    sound.event(e,viewState())
+    arena.event(e,viewState())
     const r=state.racers[e.id],p=state.player
-    if(e.type==='wreck')say(r===p?'Chariot destroyed':e.other===p.id?'You wrecked '+r.name:r.name+' is out',1.6,r===p?5:3)
+    if(e.type==='wreck')say(r===p?(p.broken?'Wrecked · Get to the right wall':'Chariot destroyed'):e.other===p.id?'You wrecked '+r.name:r.name+' wrecked',1.5,r===p?5:3)
+    if(r===p){
+      if(e.type==='trample')say('Trampled!',.85,4)
+      if(e.type==='enter'||e.type==='cancel')notice=0
+      if(e.type==='reserve')say('Last team · Make it count',1.5,5)
+    }
     if(e.type==='lap'&&r===p)say((floor(p.s/LENGTH)+1===state.laps?'Final lap':'Lap '+(floor(p.s/LENGTH)+1))+'  ·  '+clock(r.lastLap),1.8,4)
     if(e.type==='debris'&&r===p)say('Wreck hit',1,2)
     if(e.type==='hit'&&e.other===p.id&&e.power>.5)say('Hard hit · '+r.name,.8,2)
@@ -164,54 +308,103 @@
     }
   }
   const map=$('map').getContext('2d')
-  function drawMap(){
+  function drawMap(hero){
     map.clearRect(0,0,360,110)
     map.beginPath()
     map.roundRect(20,15,320,80,40)
     map.strokeStyle='#2f1716ee';map.lineWidth=20;map.stroke()
     map.strokeStyle='#d8a468';map.lineWidth=2;map.stroke()
     map.fillStyle='#fff5d8';map.fillRect(58,83,4,24)
-    for(const r of [...state.racers.filter(r=>r!==state.player),state.player]){
-      const p=CircusArena.track(r.s),x=60+p.z*240/STRAIGHT,y=55+(p.x+32)*1.25
-      if(r.out){
+    function dot(obj,color,active,square=false){
+      const p=CircusArena.track(obj.s),x=60+p.z*240/STRAIGHT,y=55+(p.x+32)*1.25
+      map.beginPath()
+      if(!color){
         map.strokeStyle='#75191a';map.lineWidth=4
-        map.beginPath();map.moveTo(x-6,y-6);map.lineTo(x+6,y+6);map.moveTo(x-6,y+6);map.lineTo(x+6,y-6);map.stroke()
-      }else{
-        const hero=r===state.player
-        map.beginPath();map.arc(x,y,hero?10:7,0,Math.PI*2)
-        map.fillStyle=r.color;map.fill()
-        map.strokeStyle=hero?'#fff':'#341919';map.lineWidth=hero?5:2;map.stroke()
+        map.moveTo(x-6,y-6);map.lineTo(x+6,y+6);map.moveTo(x-6,y+6);map.lineTo(x+6,y-6);map.stroke()
+        return
       }
+      if(square)map.rect(x-6,y-6,12,12)
+      else map.arc(x,y,active?10:7,0,Math.PI*2)
+      map.fillStyle=color;map.fill()
+      map.strokeStyle=active?'#fff':'#341919';map.lineWidth=active?5:2;map.stroke()
     }
+    for(const w of state.wrecks)dot(w)
+    for(const r of state.racers){
+      if(r.out)continue
+      if(r.walk&&!r.broken)dot(r,r.color,false,true)
+      if(r!==hero)dot(r.walk||r,r.color,false)
+    }
+    if(!hero.out)dot(hero.walk||hero,hero.color,true)
+  }
+  function movementHint(p){
+    const w=p.walk,spare=p.broken&&w.x>=CircusRace.RESERVE_X&&!w.stun&&!w.roll
+    const available=CircusRace.canMount(p)||spare
+    const toggle=touch?'':(usePad?'X':'F')+' · '
+    text('mount',toggle+(p.stopping?'Cancel stop':!w?'Get out':p.broken?'Claim spare':'Get in'))
+    $('mount').classList.toggle('available',!!available)
+    $('mount').classList.toggle('wait',p.stopping)
+    const blocked=!!(count>0||w&&!available)
+    if($('mount').disabled!==blocked)$('mount').disabled=blocked
+    $('recall').hidden=!w||p.broken||p.startRun||CircusRace.mountDistance(p)<=3.4
+    text('recall',(touch?'':(usePad?'B':'R')+' · ')+'Return')
+    if(p.stopping)return 'Reining in…'
+    if(!w)return ''
+    if(w.stun)return p.broken?'Wrecked · Find the right wall':'Getting up…'
+    if(w.recall)return 'Stand still · '+w.recall.toFixed(1)+'s'
+    if(available)return toggle+(spare?'Claim spare':'Get in')
+    if(p.broken)return 'Spare team · Run right ›'
+    if(p.startRun&&count>0)return 'Run forward at the horn'
+    return 'Your team  ·  '+Math.ceil(CircusRace.mountDistance(p))+' m'
   }
   function display(){
-    const p=state.player,turn=p.s%(LENGTH/2)
+    const p=following||state.player,w=p.walk,turn=p.s%(LENGTH/2),meter=w||p
+    if(walking!==!!w){
+      walking=!!w;resetStick();pointers.clear()
+      for(const b of all('.held'))b.classList.remove('held')
+      hints()
+    }
+    $('hud').classList.toggle('walking',walking)
+    $('hud').classList.toggle('ended',state.done)
+    $('hud').classList.toggle('watching',!!following)
+    $('watch').hidden=!following
+    if(following){
+      const me=state.player
+      text('yourResult',me.finished?'Finished #'+me.place:me.retired?'Retired':'Wrecked')
+      text('watchName','Watching '+p.name)
+      text('watchNext',touch?'Next ›':usePad?'A · Next':'Tab · Next')
+    }
+    if(shared){
+      text('liveStatus',p.name+' · '+(state.remaining<=60?Math.ceil(state.remaining)+'s left':'LIVE'))
+    }
     text('lap','Lap '+min(state.laps,floor(p.s/LENGTH)+1)+' / '+state.laps)
     text('place',p.out?'Out':p.place+'/8')
     text('clock',clock(p.finishTime||p.wreckTime||state.time))
-    text('pace',String(round(p.speed*3.6)))
+    text('pace',String(round((w?Math.hypot(w.vx,w.vy):p.speed)*3.6)))
     text('countdown',count>0?String(Math.ceil(count)):state.time<.54?'GO':'')
-    text('energy',p.winded?'Winded':'Stamina')
-    text('recharge',p.cooldown?p.cooldown.toFixed(1)+'s':p.speed<=4||p.stun?'—':'Ready')
+    text('energy',!w&&p.winded?'Winded':'Stamina')
+    text('powerLabel',w?'Roll':'Bash')
+    const ready=!state.done&&!meter.stun&&!meter.cooldown&&(w?w.stamina>=20:p.speed>4&&!p.stopping)
+    text('recharge',meter.cooldown?meter.cooldown.toFixed(1)+'s':ready?'Ready':'—')
     $('health').style.transform='scaleX('+p.hp*.01+')'
-    $('stamina').style.transform='scaleX('+p.stamina*.01+')'
+    $('stamina').style.transform='scaleX('+meter.stamina*.01+')'
     let left=false,right=false,obstacle=false
-    for(const r of state.racers){
+    if(!w)for(const r of state.racers){
+      if(r===p||r.finished||r.out||r.walk)continue
       const delta=r.s-p.s,d=delta-LENGTH*round(delta/LENGTH)
-      if(r===p||r.finished)continue
-      if(r.out){
-        if(d>4&&d<32&&abs(r.x-p.x)<3.9)obstacle=true
-      }else if(abs(d)<4.8&&abs(r.x-p.x)<6.85){
+      if(abs(d)<4.8&&abs(r.x-p.x)<6.85){
         if(r.x<p.x)left=true
         else right=true
       }
     }
-    const ready=!state.done&&p.speed>4&&!p.cooldown&&!p.stun
-    $('hud').classList.toggle('ended',state.done)
+    for(const r of state.wrecks){
+      const delta=r.s-p.s,d=delta-LENGTH*round(delta/LENGTH)
+      if(d>4&&d<32&&abs(r.x-p.x)<3.9)obstacle=true
+    }
     text('alertL',ready&&left?'‹ '+(touch?'Bash':usePad?'LB':'Q'):'')
     text('alertR',ready&&right?(touch?'Bash':usePad?'RB':'E')+' ›':'')
-    if(notice<=0)text('announcement',obstacle?'Wreck ahead':turn>STRAIGHT-37&&turn<STRAIGHT&&p.speed>15.5?'Rein in for the turn':'')
-    drawMap()
+    const hint=following||state.done?'':movementHint(p)
+    if(notice<=0)text('announcement',hint||(following?'':obstacle?'Wreck ahead':turn>STRAIGHT-37&&turn<STRAIGHT&&p.speed>15.5?'Rein in for the turn':''))
+    drawMap(p)
   }
   function refreshMix(){
     for(const input of all('#sliders input')){
@@ -233,12 +426,12 @@
     $('sliders').append(label)
   }
   refreshMix()
-  for(const b of all('[data-action]'))b.onclick=()=>({close:back,restart:start,home})[b.dataset.action]()
+  for(const b of all('[data-action]'))b.onclick=()=>({close:back,restart:shared?()=>lobby():()=>start(),home})[b.dataset.action]()
   for(const b of all('[data-open]'))b.onclick=()=>panel(b.dataset.open)
   for(const b of all('[data-value]'))b.onclick=()=>{
     const key=b.parentElement.id
-    opts[key]=key==='laps'?Number(b.dataset.value):b.dataset.value
-    apply()
+    opts[key]=key==='footStart'?b.dataset.value==='foot':key==='laps'?Number(b.dataset.value):b.dataset.value
+    apply();hints()
   }
   for(const id of ['prev','next'])$(id).onclick=()=>{
     opts.team=(opts.team+(id==='next'?1:7))%8;apply()
@@ -251,7 +444,7 @@
   $('gore').onclick=()=>{opts.blood=!opts.blood;apply()}
   $('shake').onclick=()=>{opts.shake=!opts.shake;apply()}
   $('sound').onclick=mute
-  $('start').onclick=start
+  $('start').onclick=()=>start()
   $('pause').onclick=pause
   $('resume').onclick=resume
   function changeDevice(isPad,isTouch){
@@ -262,12 +455,32 @@
     if(e.pointerType==='touch')changeDevice(false,true)
     if(phase==='race')sound.unlock()
   },true)
+  $('mount').onclick=()=>{action='toggle'}
+  $('recall').onclick=()=>{action='recall'}
+  function moveStick(e){
+    if(e.pointerId!==stickId)return
+    const box=stick.getBoundingClientRect(),radius=box.width*.31
+    const x=e.clientX-box.left-box.width/2,y=box.top+box.height/2-e.clientY
+    const dist=max(radius,Math.hypot(x,y))
+    stickX=x/dist;stickY=y/dist
+    stick.firstElementChild.style.transform='translate('+stickX*radius+'px,'+-stickY*radius+'px)'
+  }
+  stick.onpointerdown=e=>{
+    if(stickId!==null)return
+    e.preventDefault();stickId=e.pointerId;stick.setPointerCapture(stickId)
+    moveStick(e)
+  }
+  stick.onpointermove=moveStick
+  stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
+    if(e.pointerId===stickId)resetStick()
+  }
   for(const el of all('[data-hold]')){
     const name=el.dataset.hold
     el.onpointerdown=e=>{
       e.preventDefault()
       el.setPointerCapture(e.pointerId)
       pointers.set(e.pointerId,name);el.classList.add('held')
+      if(name==='roll')action='roll'
       if(name==='bashL'||name==='bashR')impulse=name==='bashL'?-1:1
     }
     el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{
@@ -282,13 +495,14 @@
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return
     const k=e.code
-    if(e.repeat)return
+    if(e.repeat||e.defaultPrevented)return
     if(k==='Escape'||k==='KeyP'&&['race','paused'].includes(phase)){e.preventDefault();back();return}
     if(phase!=='race'){
       if(k==='Enter'&&document.activeElement===document.body){
         if(!dialog)start()
         else if(dialog==='paused')resume()
-        else if(dialog==='results')start()
+        else if(dialog==='results')$('raceAgain').click()
+        else if(dialog==='lobby')($('waiting').hidden?$('hostRoom'):$('launch')).click()
         else back()
       }
       return
@@ -298,6 +512,10 @@
     changeDevice(false,false)
     sound.unlock()
     keys.add(k)
+    if(k==='Tab'&&following){e.preventDefault();watch(true);return}
+    if(k==='KeyF')action='toggle'
+    if(k==='KeyR')action='recall'
+    if(k==='Space')action='roll'
     if(k==='KeyQ')impulse=-1
     if(k==='KeyE')impulse=1
     if(k==='KeyC')cycleCamera()
@@ -313,11 +531,14 @@
     const dir=pressed.find(i=>i>=12&&i<=15)
     if(!dir&&!pressed.includes(0))return
     const root=$(dialog||'home')
-    const items=[...root.querySelectorAll('a,button,input')].filter(el=>el.getClientRects().length)
-    const current=items.includes(document.activeElement)?document.activeElement:root.querySelector('.primary')
+    const items=[...root.querySelectorAll('a,button,input')].filter(el=>el.getClientRects().length&&!el.disabled)
+    if(!items.length)return
+    const current=items.includes(document.activeElement)?document.activeElement:
+      items.find(el=>el.classList.contains('primary'))||items[0]
     let next=current
     if(!dir){
-      if(current.type!=='range')current.click()
+      if(current.id==='roomCode')current.focus()
+      else if(current.type!=='range')current.click()
       return
     }
     const n=dir===12||dir===14?-1:1
@@ -341,11 +562,15 @@
     const pressed=pad?held.filter(i=>!previous.includes(i)):[]
     pad=current;previous=held
     const sample=PadInput.read(current,layout,profile)
-    if(pressed.length||abs(sample.turn)>.16||sample.gas>.15||sample.brake>.15)changeDevice(true,false)
+    if(pressed.length||abs(sample.walkY)>.16||abs(sample.turn)>.16||sample.gas>.15||sample.brake>.15)changeDevice(true,false)
     if(phase!=='race')return padMenu(pressed)
     padInput=usePad?sample:null
-    if(pressed.includes(9))pause()
+    if(pressed.includes(9))return pause()
     if(pressed.includes(3))cycleCamera()
+    if(following){if(pressed.includes(0))watch(true);return}
+    if(pressed.includes(2))action='toggle'
+    if(pressed.includes(1))action='recall'
+    if(pressed.includes(0))action='roll'
     if(pressed.includes(4))impulse=-1
     if(pressed.includes(5))impulse=1
   }
@@ -355,7 +580,13 @@
     const left=keys.has('KeyA')||keys.has('ArrowLeft')||holds.has('left')
     const brake=keys.has('KeyS')||keys.has('ArrowDown')||holds.has('brake')
     const push=keys.has('KeyW')||keys.has('ArrowUp')||holds.has('push')
-    return {steer:right-left||padInput?.turn||0,brake:brake?1:padInput?.brake||0,push:push?1:padInput?.gas||0,bash:impulse}
+    const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||holds.has('sprint')
+    const onFoot=!!state.player.walk
+    return {
+      steer:right-left||padInput?.turn||0,brake:brake?1:padInput?.brake||0,
+      push:(onFoot?sprint:push)?1:padInput?.gas||0,bash:impulse,action,
+      walkX:right-left||stickX||padInput?.walkX||0,walkY:push-brake||stickY||padInput?.walkY||0
+    }
   }
   function interrupted(){
     clear()
@@ -365,24 +596,38 @@
   window.addEventListener('blur',interrupted)
   window.addEventListener('pagehide',interrupted)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupted()})
-  function resize(){if(arena){arena.resize();arena.draw(state,0)}}
+  function resize(){if(arena){arena.resize();arena.draw(viewState(),0)}}
   window.addEventListener('resize',resize)
   window.visualViewport?.addEventListener('resize',resize)
   const tick=1/90
+  function drain(){
+    for(const e of state.events)event(e)
+    state.events.length=0
+  }
   function frame(now){
     gamepad()
+    // Room time is authoritative even with a dialog covering the track.
+    if(shared&&phase==='paused'){
+      count=net.advance(null,now)
+      state.events.length=0
+      $('retire').hidden=!!(state.player.out||state.player.finished||count>0)
+      if(net.ended)results()
+    }
     if(phase==='race'&&!document.hidden){
       const real=last?(now-last)/1000:0,dt=max(0,min(real,.12))
       last=now
       if(!state.done)arena.cadence(real)
       if(notice>0)notice-=dt
-      if(count>0){
-        const prior=Math.ceil(count)
+      const prior=Math.ceil(count)
+      if(shared){
+        count=net.advance(state.player.out||state.player.finished?null:read(),now)
+        action=null;impulse=0
+        drain();watch()
+        if(net.ended)after+=dt
+      }else if(count>0){
         count=max(0,count-dt)
-        if(Math.ceil(count)!==prior)sound.event({type:'countdown',count:Math.ceil(count)},state)
+        action=null;impulse=0
       }else{
-        // Brief slow motion keeps a broken wheel and the pursuing
-        // chariots in view while the driver hits the ground.
         if(state.done)after+=dt
         const slow=state.player.out&&after<1.8
         acc+=slow?dt*.62:dt
@@ -390,18 +635,26 @@
         while(acc>=tick){
           CircusRace.step(state,input,tick,state.done)
           input.bash=impulse=0
+          input.action=action=null
           acc-=tick
-          for(const e of state.events)event(e)
-          state.events.length=0
+          drain()
         }
       }
-      sound.update(state,dt)
+      if(Math.ceil(count)!==prior)sound.event({type:'countdown',count:Math.ceil(count)},state)
+      const view=viewState()
+      sound.update(view,dt)
       display()
-      arena.draw(state,state.player.out&&after<1.8?dt*.62:dt)
-      if(after>(state.player.out?2.65:1.1))results()
+      arena.draw(view,!shared&&state.player.out&&after<1.8?dt*.62:dt)
+      if(after>(!shared&&state.player.out?2.65:1.1))results()
     }
     requestAnimationFrame(frame)
   }
   apply();hints()
+  function openInvite(){
+    const match=location.hash.match(/^#room=([a-z2-9]{6})$/i)
+    if(match&&phase==='home'&&!net.room)lobby(match[1].toUpperCase())
+  }
+  openInvite()
+  window.addEventListener('hashchange',openInvite)
   requestAnimationFrame(frame)
 })()

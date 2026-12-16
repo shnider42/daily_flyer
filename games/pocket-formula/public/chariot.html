@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#291515">
 <title>Pocket Chariots • DFE</title>
-<link rel="stylesheet" href="chariot/style.css?v=1">
+<link rel="stylesheet" href="chariot/style.css?v=2">
 <link rel="preload" href="chariot/circus.webp" as="image">
 </head>
 <body>
@@ -21,22 +21,33 @@
       <button id="pause" aria-label="Pause (Esc)" title="Pause (Esc)"><svg viewBox="0 0 24 20"><path stroke-width="5" d="M7 2v16M17 2v16"/></svg></button>
     </div>
   </div>
+  <div id="liveStatus" hidden></div>
   <div id="countdown"></div>
   <div id="announcement" role="status"></div>
   <div id="alertL" class="flank"></div><div id="alertR" class="flank"></div>
   <div id="vitals">
     <div id="speed"><b id="pace"></b>km/h</div>
     <div id="gauges">
-      <div><label for="health">Chariot</label><span><i id="health"></i></span></div>
+      <div><label id="healthLabel" for="health">Chariot</label><span><i id="health"></i></span></div>
       <div><label for="stamina" id="energy">Stamina</label><span><i id="stamina"></i></span></div>
     </div>
-    <div id="bashStatus">Bash <b id="recharge"></b></div>
+    <div id="bashStatus"><span id="powerLabel">Bash</span> <b id="recharge"></b></div>
   </div>
   <div id="keys"></div>
+  <div id="mountBox">
+    <button id="mount" aria-keyshortcuts="F">Get out</button>
+    <button id="recall" aria-keyshortcuts="R" hidden>Return</button>
+  </div>
+  <div id="watch" hidden>
+    <div><span id="yourResult"></span><strong id="watchName"></strong></div>
+    <button id="watchNext" aria-keyshortcuts="Tab">Next driver ›</button>
+  </div>
   <div id="touch">
-    <div><button data-hold="left" aria-label="Steer left">‹</button><button data-hold="right" aria-label="Steer right">›</button></div>
-    <div><button data-hold="bashL" aria-label="Bash left">‹ Bash</button><button data-hold="bashR" aria-label="Bash right">Bash ›</button>
+    <div id="steering"><button data-hold="left" aria-label="Steer left">‹</button><button data-hold="right" aria-label="Steer right">›</button></div>
+    <div id="whips"><button data-hold="bashL" aria-label="Bash left">‹ Bash</button><button data-hold="bashR" aria-label="Bash right">Bash ›</button>
     <button data-hold="brake">Rein in</button><button data-hold="push">Surge</button></div>
+    <div id="stick" role="group" aria-label="Drag to run"><i></i></div>
+    <div id="runTools"><button data-hold="roll">Roll</button><button data-hold="sprint">Sprint</button></div>
   </div>
 </div>
 <main id="home">
@@ -48,27 +59,56 @@
     </nav>
     <div id="entry">
       <div class="choices"><span>Driver</span><button id="prev" aria-label="Previous driver">‹</button><strong id="driver"></strong><button id="next" aria-label="Next driver">›</button></div>
+      <div class="choices" id="footStart"><span>Start</span><button data-value="mounted">Mounted</button><button data-value="foot">Foot start</button></div>
       <div class="choices" id="laps"><span>Laps</span><button data-value="1">1</button><button data-value="3">3</button><button data-value="7">7</button></div>
       <div class="choices" id="difficulty"><span>Rivals</span><button data-value="easy">Novice</button><button data-value="normal">Fierce</button><button data-value="hard">Ruthless</button></div>
     </div>
     <p id="best"></p>
-    <button id="start" class="primary">Start race <span>➜</span></button>
+    <div id="launchers"><button id="start" class="primary">Solo race <span>➜</span></button><button id="multi">Multiplayer</button></div>
     <div id="extras"><button data-open="guide">How to race</button><button data-open="settings">Options</button></div>
     <div id="tip"></div>
   </div>
 </main>
 <div id="shade" hidden>
+  <section id="lobby" hidden aria-labelledby="lobbyTitle">
+    <div class="eyebrow">Circus Aurelia &nbsp; / &nbsp; 2–8 players</div>
+    <h2 id="lobbyTitle">Multiplayer</h2>
+    <div id="roomSetup">
+      <div id="raceSummary"></div>
+      <button class="primary" id="hostRoom">Create room</button>
+      <div id="or">or join a friend</div>
+      <div id="joinForm">
+        <input id="roomCode" aria-label="Room code" maxlength="6" placeholder="Code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+        <button id="joinRoom">Join room</button>
+      </div>
+    </div>
+    <div id="waiting" hidden>
+      <div id="shareBar"><strong id="invite"></strong><button id="copyRoom">Copy invite</button></div>
+      <p id="roomRules"></p>
+      <div id="roster"></div>
+      <button id="launch" class="primary">Start race</button>
+    </div>
+    <p id="connection" role="status"></p>
+    <button id="leaveRoom">Back</button>
+  </section>
   <section id="paused" hidden>
-    <div class="eyebrow">Circus Aurelia</div><h2>Race paused</h2>
+    <div class="eyebrow">Circus Aurelia</div><h2 id="pauseTitle">Race paused</h2>
+    <p id="onlinePause" hidden>The race keeps going. Your driver has released the controls.</p>
     <button class="primary" id="resume">Resume</button>
     <div class="row"><button data-open="guide">How to race</button><button data-open="settings">Options</button></div>
-    <div class="row"><button data-action="restart">Restart</button><button data-action="home">Race setup</button></div>
+    <div class="row" id="localPause"><button data-action="restart">Restart</button><button data-action="home">Race setup</button></div>
+    <div class="row" id="sharedPause" hidden><button id="retire">Retire &amp; watch</button><button id="quitRoom">Leave race</button></div>
+  </section>
+  <section id="confirm" hidden>
+    <h2 id="confirmTitle">Leave race?</h2>
+    <p id="consequence"></p>
+    <div class="row"><button id="cancelLeave" class="primary">Keep racing</button><button id="confirmLeave">Leave race</button></div>
   </section>
   <section id="results" hidden>
     <div class="eyebrow" id="verdict"></div><h2 id="resultName"></h2>
     <p id="resultDetails"></p>
     <div id="standings"></div>
-    <div class="row"><button data-action="restart" class="primary">Race again</button><button data-action="home">Race setup</button></div>
+    <div class="row"><button data-action="restart" class="primary" id="raceAgain">Race again</button><button data-action="home">Race setup</button></div>
   </section>
   <section id="settings" hidden>
     <div class="eyebrow">Pocket Chariots</div><h2>Options</h2>
@@ -87,22 +127,31 @@
         <tr><td>Surge</td><td>W or ↑</td><td>RT / R2</td></tr>
         <tr><td>Rein in</td><td>S or ↓</td><td>LT / L2</td></tr>
         <tr><td>Bash left / right</td><td>Q / E</td><td>LB / RB</td></tr>
+        <tr><td>Get out / board</td><td>F</td><td>X / □</td></tr>
+        <tr><td>Run</td><td>WASD or arrows</td><td>Left stick</td></tr>
+        <tr><td>Sprint</td><td>Shift</td><td>RT / R2</td></tr>
+        <tr><td>Roll</td><td>Space</td><td>A / ×</td></tr>
+        <tr><td>Return to cart</td><td>R</td><td>B / ○</td></tr>
         <tr><td>Camera</td><td>C</td><td>Y / △</td></tr>
         <tr><td>Pause</td><td>Esc or P</td><td>Menu</td></tr>
       </tbody>
     </table>
-    <p>Surge down the straights. Release to recover stamina. Bash when a rival is alongside. A broken chariot ends your race, and wrecks stay on the sand.</p>
-    <p>On touchscreens, hold a steering arrow with one thumb and use the action buttons with the other.</p>
+    <p>Surge down the straights. Release to recover stamina. Bash when a rival is alongside. Wrecks stay on the sand.</p>
+    <p><b>Foot start</b> puts you 15 m behind your team. Run forward at the horn. Board when you reach the gold marker. Only your chariot can complete a lap.</p>
+    <p><b>Get out</b> reins in your team, then leaves the cart parked. Run with the stick or direction keys. Roll clear of traffic. Board nearby or choose Return and stand still to go back to the cart.</p>
+    <p><b>One spare</b> is waiting at the right wall. After a wreck, run to the marked edge and claim it. A second wreck ends your race.</p>
+    <p><b>Multiplayer</b> lets the host share an invite and start with 2–8 drivers. AI fills the other seats. The clock keeps running in menus. After the first player finishes, you have up to 60 seconds to finish. If you finish early or retire, follow another driver. Leaving ends your run. Start a new room to play again.</p>
     <button class="primary" data-action="close">Got it</button>
   </section>
 </div>
 </div>
 <script src="gamepad.js"></script>
-<script src="chariot/race.js?v=1"></script>
-<script src="chariot/audio.js?v=1"></script>
-<script src="chariot/stands.js?v=1"></script>
-<script src="chariot/teams.js?v=1"></script>
-<script src="chariot/arena.js?v=1"></script>
-<script src="chariot/game.js?v=1"></script>
+<script src="chariot/race.js?v=2"></script>
+<script src="chariot/audio.js?v=2"></script>
+<script src="chariot/stands.js?v=2"></script>
+<script src="chariot/teams.js?v=2"></script>
+<script src="chariot/arena.js?v=2"></script>
+<script src="chariot/online.js?v=2"></script>
+<script src="chariot/game.js?v=2"></script>
 </body>
 </html>

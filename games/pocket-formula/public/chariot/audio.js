@@ -136,6 +136,44 @@ globalThis.CircusAudio=(()=>{
     yield
     const right=gallop()
     yield
+    // A flat sandal on sand has a muted heel and a second, granular
+    // toe scrape. A roll sustains the scrape between shoulder and hip.
+    function sand(roll,heel){
+      return sample(roll?.51:.21,data=>{
+        const grains=ring(2850,1800),cloth=ring(640,390)
+        strike(data,.002,.7,heel,.036,.19)
+        strike(data,roll?.231:.047,.41,heel*1.64,.028,.26)
+        for(let i=0;i<data.length;i++){
+          const u=i/data.length,x=noise()
+          const brush=roll?.83+.17*sin(u*25):unit(u*7)*exp(-3*u)
+          data[i]+=.25*brush*sin(PI*u)*(.88*grains(x)+cloth(x)+.56*x)
+        }
+        for(let i=0;i<(roll?43:14);i++){
+          strike(data,random()*(roll?.39:.14),.032,890+random()*1300,.005,.42)
+        }
+      })
+    }
+    const stepL=sand(false,106),stepR=sand(false,120),roll=sand(true,86)
+    const pass=sample(.65,data=>{
+      // Rush of air from the team followed by a loose axle clattering past.
+      const air=ring(230,260),dust=ring(1180,980)
+      for(let i=0;i<data.length;i++){
+        const u=i/data.length,x=noise(),env=sin(PI*u)**2
+        data[i]=.47*env*(air(x)+.61*(1-u)*dust(x))
+      }
+      for(let i=0;i<5;i++)strike(data,.185+i*.04,.34,220-i*15,.026,.87)
+    })
+    yield
+    const call=sample(.67,data=>{
+      let phase=0
+      for(let i=0;i<data.length;i++){
+        const t=i/rate,first=t<.235,u=first?t/.235:(t-.235)/.435
+        const hz=first?1310+285*u:1650-440*u*u
+        phase+=tau/rate*hz*(1+.011*sin(t*54)+.008*noise())
+        const env=unit(u*9)*unit((.94-u)*6)
+        data[i]=env*(sin(phase)+.14*sin(phase*2)+.095*noise())
+      }
+    })
     const breath=sample(.63,data=>{
       const throat=ring(220,160),air=ring(1180,620)
       for(let i=0;i<data.length;i++){
@@ -145,7 +183,7 @@ globalThis.CircusAudio=(()=>{
         data[i]=env*pulse*(throat(x)+.48*air(x)+.14*x)
       }
     })
-    return {left,right,wheel,crowd,horn,shout:cry(false),neigh:cry(true),breath,hit,splinters}
+    return {left,right,wheel,crowd,horn,shout:cry(false),neigh:cry(true),breath,hit,splinters,stepL,stepR,roll,pass,call}
   }
 
   function panNode(ctx,position){
@@ -230,15 +268,12 @@ globalThis.CircusAudio=(()=>{
     const outside=loop(ctx,bank.left,pack,.79,2.13)
     const gallery=loop(ctx,bank.crowd,bus.crowd,-.85)
     const stands=loop(ctx,bank.crowd,bus.crowd,.85,1.59)
-    return {bank,bus,left,right,wheel,inside,outside,gallery,stands}
+    return {bank,bus,left,right,wheel,inside,outside,gallery,stands,pack}
   }
 
   // A lapped rival can be right alongside the listener.
-  function distance(racer,player){
-    const lap=globalThis.CircusRace.LENGTH
-    const ds=racer.s-player.s
-    return Math.hypot(ds-lap*round(ds/lap),racer.x-player.x)
-  }
+  const distance=(a,b)=>Math.hypot(globalThis.CircusRace.walkDistance(a,b),a.x-b.x)
+  const stereo=x=>max(-.93,min(.93,x))
   const cadence=v=>.52+.57*unit(v/21)
   return class CircusAudio{
     constructor(){
@@ -251,6 +286,9 @@ globalThis.CircusAudio=(()=>{
     reset(player){
       this.player=player
       this.nextCall=this.nextHit=this.nextShout=this.nextBreath=this.swell=0
+      this.stepPhase=new Int8Array(8).fill(-1)
+      this.approach=new Float32Array(8).fill(NaN)
+      this.nextPass=this.nextStep=0
       this.tick=0
     }
     unlock(){
@@ -336,10 +374,38 @@ globalThis.CircusAudio=(()=>{
         }
         return
       }
-      const mine=e.id===me.id||e.other===me.id
-      const d=mine?0:distance(e,me),near=1/(1+d*d/250)
-      const pan=e.type==='wall'?Math.sign(e.x)*.8:max(-.93,min(.93,(e.x-me.x)/7))
+      // Move the listener off the axle when a driver gets down. Someone
+      // hitting your abandoned wreck may be half a circuit away.
+      const own=e.id===me.id,listener=me.walk||me
+      const mine=own||(e.type!=='debris'&&e.other===me.id)
+      const d=mine?0:distance(e,listener),near=1/(1+d*d/250)
+      const pan=e.type==='wall'?Math.sign(e.x)*.8:stereo((e.x-listener.x)/7)
       const power=unit(e.power??.5)
+      const bus=own?'team':'rivals',level=own?1:.58/(1+d*d/49)
+      switch(e.type){
+        case 'roll':
+          this.play('roll',bus,.64*level,1.04+.06*noise(),pan)
+          return
+        case 'exit':
+          this.play('stepL',bus,.53*level,.94,pan)
+          this.play('stepR',bus,.44*level,.91,pan,.122)
+          this.stepPhase[e.id]=-1
+          return
+        case 'recall':
+          this.play('call',bus,.15*level,1+.04*noise(),pan)
+          return
+        case 'reserve':
+        case 'enter':
+          this.play('hit',bus,.34*level,1.39,pan,0,.2)
+          if(e.type==='reserve')this.play('neigh',bus,.32*level,1.11,pan,.08)
+          return
+        case 'trample':
+          this.swell=max(this.swell,.72*near)
+          this.play('hit','impact',.61*near,.73,pan)
+          this.play('roll','impact',.72*near,.79,pan,.077)
+          this.play('shout','impact',.42*near,.84+.08*noise(),pan,.025)
+          return
+      }
       if(e.type==='bash'){
         if(mine||d<8)this.play('shout','impact',.23*near,.88+.22*random(),pan,0,.37)
         return
@@ -363,6 +429,22 @@ globalThis.CircusAudio=(()=>{
         this.nextCall=now+9
       }
     }
+    footsteps(racer,listener,own,now){
+      const w=racer.walk
+      // The animation's stride already accounts for running, sprinting
+      // and network interpolation. Emit only the newest landing after a gap.
+      const leg=cos(w.stride)>0?0:1,prior=this.stepPhase[racer.id]
+      this.stepPhase[racer.id]=leg
+      if(w.roll||w.stun||w.recall||leg===prior||prior<0)return
+      const speed=Math.hypot(w.vx,w.vy)
+      if(speed<.7)return
+      const d=own?0:distance(w,listener)
+      if(!own&&(d>10||now<this.nextStep||this.shots.size>9))return
+      if(!own)this.nextStep=now+.072
+      const level=own?.33+.16*unit(speed/8):.22/(1+d*d/16)
+      this.play(leg?'stepR':'stepL',own?'team':'rivals',level,1+.067*noise(),
+        own?(leg?.18:-.18)*cos(w.yaw||0):stereo((w.x-listener.x)/5))
+    }
     update(state,dt){
       if(!this.ctx||this.paused)return
       const me=state.player
@@ -373,7 +455,8 @@ globalThis.CircusAudio=(()=>{
       if(this.tick>0)return
       this.tick=1/30
       const {sound,ctx}=this
-      const speed=me.out||state.done?0:me.speed
+      const foot=me.walk,listener=foot||me
+      const speed=me.out||state.done||foot?0:me.speed
       const run=unit(speed/19),pressure=unit(speed/5)*(.55+.45*run)
       const wear=unit(1-me.hp/100)
       // Breathing gives a tired team a distinct sound even when the speed
@@ -386,16 +469,39 @@ globalThis.CircusAudio=(()=>{
       sound.left(.49*pressure,cadence(speed))
       sound.right(.46*pressure,cadence(speed)*.982)
       sound.wheel((.24+.13*wear)*pressure,.45+.71*run)
-      let l=0,r=0,lv=0,rv=0
+      let l=0,r=0,lv=0,rv=0,closest=0
       if(!state.done)for(const racer of state.racers){
+        if(racer.walk||racer.out||racer.finished)this.approach[racer.id]=NaN
+        if(racer.walk){
+          this.footsteps(racer,listener,racer.id===me.id,ctx.currentTime)
+          continue
+        }
+        this.stepPhase[racer.id]=-1
         if(racer.id===me.id||racer.out||racer.finished)continue
-        const d=distance(racer,me)
-        const weight=unit(racer.speed/8)/(1+d*d/177)
-        if(racer.x<me.x){l+=weight;lv+=weight*racer.speed}
-        else{r+=weight;rv+=weight*racer.speed}
+        const dx=racer.x-listener.x,ds=globalThis.CircusRace.walkDistance(listener,racer)
+        const weight=unit(racer.speed/8)/(1+(dx*dx+ds*ds)/177)
+        const right=unit(.5+dx*.36)
+        let pitch=racer.speed
+        if(foot){
+          // Begin the rush before the horses reach the runner. The sound
+          // peaks as they pass. Reject teleports and crowd out repeats.
+          const closing=racer.speed-foot.vy,gate=ds+2.5+closing*.27
+          const prior=this.approach[racer.id]
+          this.approach[racer.id]=gate
+          if(prior<0&&gate>=0&&gate-prior<6&&closing>7&&abs(dx)<7&&ctx.currentTime>=this.nextPass){
+            this.play('pass','rivals',.72*unit(closing/18)/(1+dx*dx/20),.85+.22*unit(closing/20),stereo(dx/4))
+            this.nextPass=ctx.currentTime+.17
+          }
+          closest=max(closest,weight)
+          pitch-=closing*stereo(ds/6)*.13
+        }else this.approach[racer.id]=NaN
+        l+=weight*(1-right);lv+=weight*(1-right)*pitch
+        r+=weight*right;rv+=weight*right*pitch
       }
-      sound.inside(.38*unit(l),cadence(lv/(l||1)))
-      sound.outside(.38*unit(r),cadence(rv/(r||1)))
+      sound.pack.frequency.setTargetAtTime(1850+2600*closest,ctx.currentTime,.084)
+      const level=foot?.57:.38
+      sound.inside(level*unit(l),cadence(lv/(l||1)))
+      sound.outside(level*unit(r),cadence(rv/(r||1)))
       const cheer=.086+.027*run+.015*sin(ctx.currentTime*1.62)+.22*this.swell
       sound.gallery(cheer,.925+.083*this.swell)
       sound.stands(cheer*1.15,1.027+.068*this.swell)

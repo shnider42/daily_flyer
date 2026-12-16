@@ -3,10 +3,11 @@
 // All distances in metres. s follows the centre line, x increases towards
 // the stands. The axle marks the team's position and scores the finish.
 ;(() => {
-  const {PI, abs, max, min, round, sign, sqrt} = Math
+  const {PI, abs, max, min, round, sign, sqrt, hypot, sin, cos, atan2} = Math
   const STRAIGHT = 170, RADIUS = 32, HALF = STRAIGHT + PI * RADIUS
   const LENGTH = HALF * 2, LIMIT = 12, WIDTH = 3.95, BODY = 5
   const BASH_TIME = .34, COOLDOWN = 2.2, GRUDGE = 4.5, CREDIT = 1.8
+  const FOOT_LIMIT = 13.62, RESERVE_X = 11, ROLL_TIME = .42
   const teams = [
     {name:'Varro',  color:'#ec4428', aggression:.76, nerve:.72},
     {name:'Cassia', color:'#387cde', aggression:.40, nerve:.85},
@@ -19,7 +20,7 @@
   ]
   const clamp = (v,lo,hi) => min(hi,max(lo,v))
   const gap = d => d - LENGTH * round(d / LENGTH)
-  const bend = s => s % HALF >= STRAIGHT
+  const bend = s => (s<0 ? (s%HALF+HALF)%HALF : s%HALF) >= STRAIGHT
   const ds = (s,x,v) => bend(s) ? v * RADIUS / (RADIUS + x) : v
   // One metre of centre-line travel spans a shorter arc at the inner
   // rail. Use physical length for contacts even when astride a lap seam.
@@ -29,14 +30,17 @@
     g.seed = (Math.imul(g.seed,1664525) + 1013904223) >>> 0
     return g.seed / 4294967296
   }
-  function create({team=0, laps=3, difficulty='normal', seed=Date.now()} = {}) {
+  function create({humans=[], team=humans[0]??0, laps=3, difficulty='normal', seed=Date.now(),
+                   foot=false, footStart=false} = {}) {
     const g = {
       racers:[], wrecks:[], events:[], time:0, done:false, seed:seed>>>0,
       laps:[1,3,7].includes(laps) ? laps : 3,
       difficulty:['easy','hard'].includes(difficulty) ? difficulty : 'normal',
-      // Upper triangle stores live pair cooldowns. Lower triangle stores
-      // debris cooldowns so a recent collision cannot mask a fresh wreck.
-      contacts:new Float64Array(teams.length**2), retired:0
+      foot:!!foot, footStart:!!(foot&&footStart),
+      // Live pairs, parked teams and each individual wreck need independent
+      // contact latches. One driver can leave two wrecks on the course.
+      contacts:new Float64Array(teams.length**2), retired:0,
+      debrisContacts:new Float64Array(teams.length**2*2)
     }
     if (!Number.isInteger(team) || !teams[team]) team=0
     const grid = teams.map((_,id) => id)
@@ -44,13 +48,20 @@
       const j = Math.floor(random(g) * (i+1))
       ;[grid[i],grid[j]] = [grid[j],grid[i]]
     }
-    // Shuffle the field around a fixed player slot in the second row.
-    const pick = grid[team]
-    grid[grid.indexOf(5)] = pick
-    grid[team] = 5
+    // Solo keeps its old grid position. Friends share the rear row when
+    // they fit, shuffled among themselves so hosting gives no advantage.
+    const ids=teams.map((_,i)=>i).filter(id=>id===team||humans.includes(id))
+    ids.sort((a,b)=>grid[a]-grid[b])
+    if(ids.length<=4)ids.forEach((id,i)=>{
+      const slot=[5,6,4,7][i]
+      grid[grid.indexOf(slot)]=grid[id]
+      grid[id]=slot
+    })
     g.racers = teams.map((team,id) => {
       const slot = grid[id], x = (slot%4 - 1.5)*5.4
       return {
+        human:ids.includes(id), retired:false, walk:null, stopping:false,
+        startRun:false, broken:false, spares:g.foot&&ids.includes(id) ? 1 : 0,
         ...team, id, x, s:slot < 4 ? 7.8 : 0, vx:0, speed:0, stamina:100, hp:100,
         push:0, winded:false, bash:0, cooldown:0, stun:0, wallLock:0,
         place:slot+1, out:false, finished:false, kills:0, finishTime:0,
@@ -63,10 +74,212 @@
       }
     })
     g.player = g.racers[team]
+    if(g.footStart)for(const r of g.racers)startOnFoot(r)
     return g
   }
   function emit(g,type,r,power=1,other) {
     g.events.push({type,id:r.id,other,s:r.s,x:r.x,power:clamp(power,0,1)})
+  }
+
+  // A runner's longitudinal coordinate is independent of the scoring
+  // axle. Integrate an arc crossing a straight/turn boundary in two parts.
+  function walkDistance(a,b) {
+    const d=gap(b.s-a.s), lo=min(a.s,a.s+d), len=abs(d)
+    const phase=(lo%HALF+HALF)%HALF
+    const part=min(len,HALF-phase)
+    const curve=max(0,phase+part-max(phase,STRAIGHT))+max(0,len-part-STRAIGHT)
+    return sign(d)*(len+curve*(a.x+b.x)*.5/RADIUS)
+  }
+  const mountDistance=r=>r.walk ? hypot(walkDistance(r.walk,r),r.walk.x-r.x) : Infinity
+  const canMount=r=>!!(r.walk && !r.walk.stun && !r.walk.roll && !r.broken && mountDistance(r)<=3.4)
+  function runner(s,x,stun=0) {
+    return {s,x,vx:0,vy:0,stamina:100,yaw:0,stride:0,roll:0,cooldown:0,stun,recall:0}
+  }
+  function startOnFoot(r) {
+    // Front-row runners have a straight path through the gaps in the
+    // parked rear row. A wider turn covers fewer centre-line metres.
+    const x=r.x+(r.s ? 2.55 : 0)
+    r.walk=runner((r.s-15)/(1+x/RADIUS),x)
+    r.startRun=true
+  }
+  function footEvent(g,type,r,power,other) {
+    emit(g,type,{id:r.id,s:r.walk.s,x:r.walk.x},power,other)
+  }
+  function retire(g,r) {
+    r.out=r.retired=true
+    r.walk=null
+    r.stopping=r.startRun=r.broken=false
+    r.place=teams.length-g.retired++
+    r.wreckTime=g.time
+    r.speed=r.vx=r.push=r.bash=0
+    emit(g,'retire',r)
+  }
+  function board(g,r) {
+    r.walk=null
+    r.startRun=false
+    r.brain.target=r.x
+    emit(g,'enter',r)
+  }
+  function exit(g,r) {
+    // Step just behind the axle on the freer side of the team.
+    const side=r.x<=0 ? 1 : -1
+    const options=[side*2.05,-side*2.05,0]
+    for(const offset of options) {
+      const x=r.x+offset
+      const w=runner(r.s-ds(r.s,x,offset ? .64 : 1.52),x)
+      if(abs(x)>FOOT_LIMIT||blocked(g,w))continue
+      r.walk=w
+      break
+    }
+    if(!r.walk)r.walk=runner(r.s,r.x+side*2.05)
+    r.speed=r.vx=r.bash=r.push=0
+    r.stopping=false
+    footEvent(g,'exit',r)
+  }
+  function reserve(g,r) {
+    // Rejoin at the exact progress of the lost axle. Prefer a clear bay by
+    // the outside wall; choose the clearest gap if a pile-up spans the road.
+    let best=-Infinity, bay=11.5
+    for(let x=11.5;x>=-11.5;x-=.5) {
+      const p={s:r.s,x}
+      let space=1
+      for(const w of g.wrecks) {
+        const d=walkDistance(p,w)
+        space=min(space,max(abs(w.x-x)-3.8,d-5.9,-1.6-d))
+      }
+      for(const b of g.racers) {
+        if(b===r||!active(b)||b.broken)continue
+        const d=walkDistance(p,b)
+        space=min(space,max(abs(b.x-x)-4.1,d-5.4,-5.4-d-b.speed*.33))
+      }
+      if(space>best){bay=x;best=space}
+      if(space>=0)break
+    }
+    r.x=bay
+    r.walk=null
+    r.broken=false
+    r.spares--
+    r.hp=75
+    r.stamina=80
+    r.winded=false
+    r.stun=r.cooldown=r.revenge=r.wallLock=0
+    r.rival=null
+    r.brain.target=r.x
+    // A wall of debris must not destroy the replacement on its spawn tick.
+    if(best<0)for(const w of g.wrecks)if(abs(walkDistance(r,w))<6)
+      g.debrisContacts[(w.key-1)*teams.length+r.id]=g.time+1.5
+    emit(g,'reserve',r)
+  }
+
+  // An abandoned team stays tangible, even to its own driver. A cart has
+  // narrower wheels behind the four horses, leaving room to board beside it.
+  function blocked(g,w) {
+    for(const r of g.racers) {
+      if(!active(r)||r.broken||r.speed>2||abs(w.x-r.x)>2.2)continue
+      const d=walkDistance(r,w)
+      if(d> -1.04&&d<5.26&&abs(w.x-r.x)<(d<1.5?1.66:2.2))return true
+    }
+    for(const b of g.wrecks)
+      if(abs(b.x-w.x)<1.72&&abs(walkDistance(w,b))<1.25)return true
+    return false
+  }
+  function walk(g,r,u,dt) {
+    const w=r.walk
+    const a=u.action
+    w.cooldown=max(0,w.cooldown-dt)
+    if(w.stun>0) {
+      w.stun=max(0,w.stun-dt)
+      w.s+=ds(w.s,w.x,w.vy)*dt
+      w.x=clamp(w.x+w.vx*dt,-FOOT_LIMIT,FOOT_LIMIT)
+      w.vx*=max(0,1-dt*3.4)
+      w.vy*=max(0,1-dt*3.4)
+      if(!w.stun)w.vx=w.vy=0
+      return
+    }
+    const x=clamp(u.walkX||0,-1,1), y=clamp(u.walkY||0,-1,1)
+    const len=hypot(x,y)
+    if(!w.roll) {
+      if(a==='toggle') {
+        if(canMount(r))return board(g,r)
+        if(r.broken&&r.spares&&w.x>=RESERVE_X)return reserve(g,r)
+      }
+      if(a==='recall'&&!r.broken&&!r.startRun&&!w.recall) {
+        w.recall=1.25
+        footEvent(g,'recall',r)
+      }
+      if(w.recall) {
+        if((len>.1&&a!=='recall')||a==='roll')w.recall=0
+        else {
+          w.vx=w.vy=0
+          w.recall=max(0,w.recall-dt)
+          if(!w.recall)board(g,r)
+          return
+        }
+      }
+      if(len>.01)w.yaw=atan2(x,y)
+      if(a==='roll'&&!w.cooldown&&w.stamina>=20) {
+        w.roll=ROLL_TIME
+        w.cooldown=1.55
+        w.stamina-=20
+        footEvent(g,'roll',r)
+      }
+    }
+    if(w.roll) {
+      const speed=11.8*(.65+.35*w.roll/ROLL_TIME)
+      w.vx=speed*sin(w.yaw)
+      w.vy=speed*cos(w.yaw)
+      w.roll=max(0,w.roll-dt)
+    } else {
+      const sprint=len>.1&&w.stamina>0?clamp(u.push||0,0,1):0
+      const pace=(4.75+3.65*sprint)/max(1,len)
+      w.stamina=clamp(w.stamina+dt*(sprint ? -17*sprint : u.push&&len>.1 ? 0 : 13),0,100)
+      const response=min(1,dt*16)
+      w.vx+=(x*pace-w.vx)*response
+      w.vy+=(y*pace-w.vy)*response
+    }
+    // Resolve each axis separately, so runners can skim a wheel or slide
+    // along wreckage instead of sticking to it. Never trap someone who
+    // wakes up under a fallen cart after a knockdown.
+    const oldX=w.x,oldS=w.s,escape=blocked(g,w)
+    w.x=clamp(w.x+w.vx*dt,-FOOT_LIMIT,FOOT_LIMIT)
+    if(!escape&&blocked(g,w))w.x=oldX
+    w.s+=ds(w.s,w.x,w.vy)*dt
+    if(!escape&&blocked(g,w))w.s=oldS
+    if(w.x===oldX)w.vx=0
+    if(w.s===oldS)w.vy=0
+    w.stride=(w.stride+hypot(w.vx,w.vy)*dt*2*PI/3)%(2*PI)
+  }
+  function trample(g,r) {
+    const w=r.walk
+    if(!w||w.stun||w.roll>.065&&w.roll<.38)return
+    for(const b of g.racers) {
+      if(b===r||!active(b)||b.walk||b.speed<=2||abs(w.x-b.x)>2.2)continue
+      const d=walkDistance(b,w)
+      if(d< -1||d>5.24||abs(w.x-b.x)>(d<1.5?1.6:2.2))continue
+      const side=sign(w.x-b.x)||-sign(w.x)||1
+      const force=clamp((b.speed-.35*w.vy)/19,.25,1)
+      w.vx=side*(4+force*6)
+      w.vy=3+force*8
+      w.stun=.9
+      w.roll=w.recall=0
+      w.stamina=max(0,w.stamina-16)
+      b.speed*=.96
+      footEvent(g,'trample',r,force,b.id)
+      return
+    }
+  }
+  function footAI(g,r) {
+    const w=r.walk
+    if(r.startRun&&g.time<r.brain.reaction+.14)return {}
+    if(canMount(r)||r.broken&&w.x>=RESERVE_X)return {action:'toggle'}
+    if(r.broken) {
+      // In automatic races, skirt wreckage on the way to the spare.
+      return blocked(g,{s:w.s,x:w.x+.48}) ? {walkY:1,push:1} : {walkX:1,push:1}
+    }
+    // Leave clearance for the rear row until past their horses.
+    const d=walkDistance(w,r)
+    const x=abs(d)>2.7&&r.startRun&&r.s>0 ? 0 : clamp(r.x-w.x,-1,1)
+    return {walkX:x,walkY:clamp(d,-1,1),push:1}
   }
 
   // Predict lateral clearance at a few future times. Check the path into
@@ -76,17 +289,18 @@
     let cost = abs(x-ideal)*.57 + abs(dx)*.16 + abs(x-r.brain.target)*.13
     for (const other of traffic) {
       const d = gap(other.s-r.s)
-      const wreck = other.out
-      const relative = (wreck ? 0 : ds(other.s,other.x,other.speed)) - ds(r.s,x,r.speed)
+      const runner = other.vy!==undefined
+      const wreck = !runner && (!other.brain || other.walk)
+      const relative = (wreck ? 0 : ds(other.s,other.x,runner?other.vy:other.speed)) - ds(r.s,x,r.speed)
       for (let i=1; i<=4; i++) {
         const t = i*.43, z = d + relative*t
         if (z < -6 || z > 10) continue
         const travel = clamp(dx,-6*t,6*t)
-        const offset = other.x + other.vx*min(.46,t)
+        const offset = other.x + (other.vx||0)*min(.46,t)
         const space = abs(r.x + travel - offset)
-        const overlap = (wreck ? 4.6 : 4.25) - space
+        const overlap = (runner ? 2.72 : wreck ? 4.6 : 4.25) - space
         if (overlap <= 0) continue
-        const risk = wreck ? 5 : .92 - .53*r.aggression
+        const risk = runner ? 1.9 : wreck ? 5 : .92 - .53*r.aggression
         cost += risk * overlap * min(1,(10-z)/5) * (1.42-i*.15)
       }
     }
@@ -105,11 +319,13 @@
     const traffic = []
     let obstacle = Infinity, target = null, threat = 0, closing = false
     for (const rival of g.racers) {
-      if (rival===r || rival.finished) continue
+      if (rival===r || !active(rival)) continue
+      if (rival.walk && abs(gap(rival.walk.s-r.s))<31)traffic.push(rival.walk)
+      if (rival.broken)continue
       const d = gap(rival.s - r.s), dx = abs(rival.x - r.x)
       if (d < -14 || d > 44) continue
       traffic.push(rival)
-      if (rival.out) {
+      if (rival.walk) {
         if (d > 0 && dx < 3.65) obstacle = min(obstacle,d)
         continue
       }
@@ -121,9 +337,15 @@
       }
       if (d>4.5 && d<18 && dx<5 && rival.speed<r.speed+1) closing = true
     }
+    for(const w of g.wrecks){
+      const d=gap(w.s-r.s)
+      if(d< -2||d>44)continue
+      traffic.push(w)
+      if(d>0&&abs(w.x-r.x)<3.65)obstacle=min(obstacle,d)
+    }
     // With daylight behind them, leaders leave margin at the inner
     // wall and hold stamina in reserve. Pursuers cut in progressively.
-    const protect = r.place===1 && final>LENGTH && !traffic.some(c => !c.out && c.s<r.s)
+    const protect = r.place===1 && final>LENGTH && !traffic.some(c => c.brain && !c.walk && c.s<r.s)
     const dive = !protect && r.s>LENGTH && r.place>1
     const line = protect ? -3.5 : dive ? b.line - 2.35 : b.line
     const ideal = inside ? line - r.nerve*1.7 : b.straight
@@ -162,7 +384,7 @@
   }
 
   function impact(g,r,dmg,type,other) {
-    const modifier = r!==g.player ? 1 : g.difficulty==='easy' ? .51 : g.difficulty==='hard' ? .96 : .72
+    const modifier = !r.human ? 1 : g.difficulty==='easy' ? .51 : g.difficulty==='hard' ? .96 : .72
     r.hp = max(0,r.hp-dmg*modifier)
     r.stun = max(r.stun,clamp((dmg-8)*.009,0,.49))
     if (type==='hit') {
@@ -175,12 +397,30 @@
     // Credit a shove if the victim immediately hits a wall or debris.
     const killer = g.time < r.revenge-(GRUDGE-CREDIT) ? r.rival : undefined
     if (killer!=null) ++g.racers[killer].kills
-    r.wreckTime = g.time
-    r.out = true
-    r.place = teams.length - g.retired++
-    r.speed = r.vx = r.push = r.bash = 0
-    g.wrecks.push({s:r.s, x:r.x, id:r.id})
+    // A wreck preempts timing in this tick. If the axle was about to
+    // cross the line, let the replacement complete that crossing.
+    const line=(Math.floor(r.from/LENGTH)+1)*LENGTH
+    if(r.spares&&r.s>=line)r.s=line-1e-5
+    const wreck={s:r.s,x:r.x,id:r.id}
+    if(g.foot){
+      wreck.key=g.wrecks.length+1
+      wreck.time=g.time
+    }
+    g.wrecks.push(wreck)
     emit(g,'wreck',r,1,killer)
+    if(g.foot)g.events[g.events.length-1].key=wreck.key
+    r.stopping=false
+    if(r.spares>0) {
+      r.broken=true
+      r.walk=runner(r.s,r.x,1.4)
+      r.walk.vy=12+min(11,r.speed*.6)
+      r.walk.vx=(r.id%2 ? 1 : -1)*5
+    } else {
+      r.wreckTime=g.time
+      r.out=true
+      r.place=teams.length-g.retired++
+    }
+    r.speed=r.vx=r.push=r.bash=0
   }
   // Outward slip grows with lateral acceleration. Taking a tight line
   // shortens the lap, but the team needs room or less speed to hold it.
@@ -190,13 +430,13 @@
     r.cooldown = max(0,r.cooldown-dt)
     r.wallLock = max(0,r.wallLock-dt)
     r.bash = sign(r.bash)*max(0,abs(r.bash)-dt/BASH_TIME)
-    if (u.bash && !r.cooldown && !r.stun && r.speed>4) {
+    if (!r.stopping && u.bash && !r.cooldown && !r.stun && r.speed>4) {
       r.bash = sign(u.bash)
       r.cooldown = COOLDOWN
       r.vx = r.bash*10
       emit(g,'bash',r)
     }
-    const brake = clamp(u.brake||0,0,1)
+    const brake = r.stopping ? 1 : clamp(u.brake||0,0,1)
     r.push = r.stun || brake || r.winded ? 0 : clamp(u.push||0,0,1)
     const recovery = r.winded ? 5 : 8 + brake*6
     r.stamina = clamp(r.stamina + (r.push ? -15*r.push : recovery)*dt,0,100)
@@ -215,8 +455,8 @@
     const start = ai && g.time<r.brain.reaction
     const top = (16.5+(ai ? 5.25 : 6.7)*r.push)*pace - (100-r.hp)*.012
     const safe = sqrt((RADIUS+r.x)*6.25) + 1.42 + r.push*2.8
-    const aim = start ? 0 : (curve ? min(top,safe) : top)*(1-.71*brake)
-    const accel = clamp((aim-r.speed)*1.62,-7-brake*6,4.75+2.1*r.push)
+    const aim = start || r.stopping ? 0 : (curve ? min(top,safe) : top)*(1-.71*brake)
+    const accel = r.stopping ? -14 : clamp((aim-r.speed)*1.62,-7-brake*6,4.75+2.1*r.push)
     r.speed = max(0,r.speed+dt*(accel-drift*.28-abs(r.vx)*.09))
     r.s += dt*ds(r.s,r.x,r.speed)
   }
@@ -234,12 +474,14 @@
     r.speed *= max(.45,.93-.019*force)
     impact(g,r,dmg,'wall')
   }
-  function debris(g,r,w) {
+  function debris(g,r,w,parked=false) {
     const d = gap(w.s-r.s)*arc(w,r)
     if (d < -1.35 || d > 5.65 || abs(r.x-w.x)>3.6) return
-    const i = max(r.id,w.id)*teams.length+min(r.id,w.id)
-    if (g.contacts[i]>g.time) return
-    g.contacts[i] = g.time+1.4
+    const table=parked ? g.contacts : g.debrisContacts
+    const i=parked ? max(r.id,w.id)*teams.length+min(r.id,w.id)
+      : ((w.key??(w.id+1))-1)*teams.length+r.id
+    if(table[i]>g.time)return
+    table[i]=g.time+1.4
     const side = abs(w.x)>8.3 ? -sign(w.x) : sign(r.x-w.x) || 1
     const direct = 1-abs(r.x-w.x)/3.6
     r.vx = side*(6+direct*4)
@@ -272,8 +514,8 @@
       g.contacts[key] = g.time+.58
       if (closing<1.2 && !bashA && !bashB) return
       const load = min(1,(a.speed+b.speed)/23)
-      const da = load * (closing*(bashA ? .4 : .78) + (bashB ? b===g.player ? 32 : 18 : .6))
-      const db = load * (closing*(bashB ? .4 : .78) + (bashA ? a===g.player ? 32 : 18 : .6))
+      const da = load * (closing*(bashA ? .4 : .78) + (bashB ? b.human ? 32 : 18 : .6))
+      const db = load * (closing*(bashB ? .4 : .78) + (bashA ? a.human ? 32 : 18 : .6))
       if (bashA) { b.vx += side*6; a.bash=0 }
       if (bashB) { a.vx -= side*6; b.bash=0 }
       a.speed *= max(.56,1-da*.0055)
@@ -310,31 +552,57 @@
   // The host advances a fixed 1/90 s per tick, then consumes g.events.
   // Null input delegates the player seat to the same AI for test races.
   function step(g,input,dt,aftermath=false) {
-    // Allow the field to keep racing through the player's crash shot.
-    // A finished or wrecked team never rejoins the active simulation.
+    // Arrays are indexed by stable team ID, not by join order. A missing
+    // sample neutralizes that seat instead of delegating it to an AI.
     if ((g.done && !aftermath) || !(dt>0)) return
     g.time += dt
     const field = g.racers
     for (const r of field) {
       if (!active(r)) continue
-      const ai = r!==g.player || input==null
-      r.from = r.s
-      advance(g,r,ai ? drive(g,r) : input,dt,ai)
+      const ai=!r.human||input==null
+      const u=ai ? r.walk ? footAI(g,r) : drive(g,r) :
+        Array.isArray(input) ? input[r.id]||{} : r===g.player ? input : {}
+      if(u.disconnected||u.action==='retire'){
+        retire(g,r)
+        continue
+      }
+      r.from=r.s
+      if(r.walk){
+        r.stamina=min(100,r.stamina+dt*8)
+        if(r.stamina>=25)r.winded=false
+        r.cooldown=max(0,r.cooldown-dt)
+        r.stun=max(0,r.stun-dt)
+        walk(g,r,u,dt)
+        continue
+      }
+      if(g.foot&&u.action==='toggle'){
+        r.stopping=!r.stopping
+        emit(g,r.stopping?'stop':'cancel',r)
+      }
+      advance(g,r,u,dt,ai)
       wall(g,r)
-      for (const w of g.wrecks) {
-        if (!active(r)) break
+      for(const w of g.wrecks){
+        if(!active(r)||r.walk)break
         debris(g,r,w)
       }
     }
     for (let i=0; i<field.length; ++i) {
       const a = field[i]
-      for (let j=i+1; j<field.length && active(a); ++j) {
-        if (active(field[j])) contact(g,a,field[j])
+      for (let j=i+1; j<field.length && active(a)&&!a.broken; ++j) {
+        const b=field[j]
+        if(!active(b)||b.broken)continue
+        if(!a.walk&&!b.walk)contact(g,a,b)
+        else if(a.walk&&!b.walk)debris(g,b,a,true)
+        else if(!a.walk&&b.walk)debris(g,a,b,true)
       }
     }
     for (const r of field) {
-      if (active(r)) wall(g,r)
-      if (active(r)) classify(g,r,r.from,dt)
+      if (!active(r))continue
+      if (r.walk) {trample(g,r);continue}
+      wall(g,r)
+      if (!active(r)||r.walk)continue
+      classify(g,r,r.from,dt)
+      if (!r.finished&&r.stopping&&r.speed<.05)exit(g,r)
     }
     for (const r of field) {
       if (r.out) continue
@@ -347,9 +615,9 @@
         } else if (other.finished || other.s>r.s || other.s===r.s && other.id<r.id) ++r.place
       }
     }
-    g.done = !active(g.player)
+    g.done = !field.some(r=>r.human&&active(r))
   }
-  const api = {teams, LENGTH, RADIUS, STRAIGHT, COOLDOWN, create, step}
+  const api = {teams, LENGTH, RADIUS, STRAIGHT, COOLDOWN, RESERVE_X, ROLL_TIME, walkDistance, mountDistance, canMount, create, step}
   if (typeof module!=='undefined' && module.exports) module.exports = api
   else globalThis.CircusRace = api
 })()
