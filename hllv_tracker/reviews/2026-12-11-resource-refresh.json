@@ -1,0 +1,53 @@
+{
+  "reviewed_at": "2026-12-11",
+  "page_updated_at": "2026-12-11T13:57:59Z",
+  "counts": {
+    "issues": 158,
+    "features": 83,
+    "catch_up_briefings": 36,
+    "release_summaries": 12,
+    "reviewed_feature_sources": 21
+  },
+  "announcements_checked_at": "2026-12-11T13:54:15Z",
+  "publisher_posts_retained": 56,
+  "official_website_scope": "Newest six published English Vietnam blog articles; full article text collection, not editorial review",
+  "full_website_articles_checked": 6,
+  "link_coverage": {
+    "checked_at": "2026-12-11T13:58:32Z",
+    "pass_started_at": "2026-12-11T13:49:03Z",
+    "scope": "Current bug, feature, patch, developer-update and latest-change citations; accessibility only. New citations checked after the initial collection.",
+    "referenced_urls": 153,
+    "checked_urls": 153,
+    "failed_urls": 2,
+    "resource_groups": [
+      "bug_evidence",
+      "developer_updates",
+      "feature_evidence",
+      "latest_change",
+      "patch_notes"
+    ],
+    "excluded_urls": [],
+    "historical_checks_retained": 0
+  },
+  "staff_reply_coverage": {
+    "threads_total": 71,
+    "threads_complete": 70,
+    "verified_responses_retained": 169,
+    "last_attempt_at": "2026-12-11T13:58:32Z",
+    "state": "partial",
+    "content_reviews_pending": 1
+  },
+  "discussion_discovery": {
+    "threads_attempted_this_run": 24,
+    "threads_complete_this_run": 13,
+    "not_fully_scanned_this_run": 87,
+    "new_replies_this_run": 2,
+    "state": "partial"
+  },
+  "limits": [
+    "No independent gameplay retest.",
+    "Two cited URLs redirect away from their original Steam thread; old evidence retained with unavailable labels.",
+    "Bounded forum discovery is partial; affiliate channel content is not connected.",
+    "Collection does not automatically approve bug or feature statuses."
+  ]
+}

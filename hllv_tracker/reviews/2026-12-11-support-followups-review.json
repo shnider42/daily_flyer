@@ -1,0 +1,14 @@
+{
+  "reviewed_at": "2026-12-11",
+  "updated_issues": [
+    "HLLV-125",
+    "HLLV-057"
+  ],
+  "source_reply_ids": [
+    "570431182094788281",
+    "570431182094787362"
+  ],
+  "source_dates_preserved": true,
+  "states_unchanged": true,
+  "scope": "Two full public Support replies, with existing staff identity verification. Both predate 2.0.1 and do not establish a failed hotfix or independent gameplay result."
+}

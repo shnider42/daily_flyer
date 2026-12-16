@@ -1,0 +1,19 @@
+{
+  "policy": "Editorial holds are scoped to an exact public response and wording hash. Identity verification does not establish relevance. All other responses remain automatically collected, not editorially approved.",
+  "holds": [
+    {
+      "thread_url": "https://steamcommunity.com/app/3079210/discussions/1/562542339336314254/",
+      "response_id": "590691669350879924",
+      "content_sha256": "e3796b377fa6245e440dbe2805fadd29353abb27c282cf373dfe87295e22cdc5",
+      "flagged_at": "2026-10-15T14:17:00Z",
+      "reason": "Collected text appears unrelated to the tracked issue. The preview is withheld pending a check of the original response and context; no game-status conclusion is supported."
+    },
+    {
+      "thread_url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901976168/",
+      "response_id": "570431510901984881",
+      "content_sha256": "10f11bae1b15ae937777d3a30e4f0ca3db812e3051b015192990c9978982e706",
+      "flagged_at": "2026-12-15T19:11:06Z",
+      "reason": "The reply names WARDOGS in a Vietnam discussion. Support corrected the title on December 13 and escalated the Vietnam report on December 15. See HLLV-160 for the follow-up."
+    }
+  ]
+}

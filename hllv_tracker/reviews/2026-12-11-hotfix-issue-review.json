@@ -1,0 +1,84 @@
+{
+  "review_release": "2026-12-11-hotfix-issue-review",
+  "reviewed_at": "2026-12-11",
+  "page_updated_at": "2026-12-11T13:50:43Z",
+  "base_commit": "213c688eeae69f8e7e5bc0ec701bec30b4ddc87a",
+  "latest_verified_release": {
+    "title": "Hotfix 2.0.1",
+    "date": "2026-12-11"
+  },
+  "sources": [
+    {
+      "type": "patch notes",
+      "publisher": "Hell Let Loose / Team17",
+      "title": "Hotfix 2.0.1 | Changelog | Hell Let Loose: Vietnam",
+      "url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+      "date": "2026-12-11",
+      "source_published_at": "2026-12-11T10:17:25Z",
+      "source_reviewed_at": "2026-12-11",
+      "source_reviewed_via": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+      "source_locator": "Exact article rssBody from publisher page embedded data",
+      "publisher_article_id": "536585131244",
+      "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+      "content_hash_method": "SHA-256 of collector-normalized title, newline, and full article body",
+      "feed_id": "publisher:536585131244",
+      "source_type": "official_publisher_article"
+    },
+    {
+      "type": "plan",
+      "publisher": "Hell Let Loose / Team17",
+      "title": "The Road Ahead | Hell Let Loose: Vietnam Roadmap + U2.0 Hotfix Update",
+      "url": "https://hellletloose.com/blog/hllv-roadmap-u2",
+      "date": "2026-12-10",
+      "source_published_at": "2026-12-10T16:46:37Z",
+      "source_reviewed_at": "2026-12-11",
+      "source_reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137115339",
+      "announcement_id": "1851729137115339",
+      "content_sha256": "c4611466edaa6384df9365dbe72a08ce87aa4c5b9ff92c5fd2f90a2147e98a49"
+    }
+  ],
+  "updated_issues": [
+    "HLLV-003",
+    "HLLV-004",
+    "HLLV-006",
+    "HLLV-057",
+    "HLLV-059",
+    "HLLV-060",
+    "HLLV-076",
+    "HLLV-084",
+    "HLLV-105",
+    "HLLV-125",
+    "HLLV-146"
+  ],
+  "new_issues": [
+    "HLLV-148",
+    "HLLV-149",
+    "HLLV-150",
+    "HLLV-151",
+    "HLLV-152",
+    "HLLV-153",
+    "HLLV-154",
+    "HLLV-155",
+    "HLLV-156",
+    "HLLV-157",
+    "HLLV-158"
+  ],
+  "issue_count_before": 147,
+  "issue_count": 158,
+  "independent_gameplay_testing": false,
+  "release_scope": "Official article says 2.0.1 is live on all platforms. Its final section describes 2.0.2 as future work, not released fixes.",
+  "limitations": [
+    "The official Steam feed had not yet listed 2.0.1 when the website article was reviewed; the published full website article supplies release evidence.",
+    "No complete reread of every historical forum post, video or player report.",
+    "No blanket closure of DLSS missing-menu cases, Frame Generation, EOS search limits, crashes, Smart App Control, foliage or collision reports.",
+    "Cosmetic and smaller audio details remain in the release archive; this issue ledger is selected coverage.",
+    "The early week of December 14 is a translation of the December 11 publisher target of early next week, not a promised calendar date."
+  ],
+  "preserved": {
+    "previous_issue_sources": true,
+    "previous_timeline_events": true,
+    "unrelated_issue_records": true,
+    "patch_archive_by_this_migration": true,
+    "private_accounts_submissions_votes": true
+  }
+}
