@@ -866,7 +866,7 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 }
 
 /* A kart reuses the car's steering and pedals, even when the car is retired. */
-#hud.karting :is(#runPad,#walkingHelp),#hud.karting #footButtons button:not(#getKart,#useKit,#fly,#serveBall),
+#hud.karting :is(#runPad,#walkingHelp),#hud.karting #footButtons button:not(#getKart,#useKit,#fly,#serveBall,#flipComet,#stuntPark,#ejectComet),
 #hud:not(.karting) #kartHelp,#hud:is(.touch,.struck) #kartHelp{display:none}
 #hud.karting #footButtons{grid-template-columns:1.3fr 1fr;width:min(265px,44vw)}
 #kartHelp{max-width:calc(56vw - var(--left) - var(--right) - 12px)}
@@ -931,4 +931,62 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #footButtons #gearTray.performing button{min-height:44px;padding-block:4px}
  #footButtons #gearTray.performing small{margin-top:2px}
  #footButtons #gearTray.performing #fillTip{margin-top:0}
+}
+
+/* Space the Comet controls around the flight path. Park and Eject sit
+   above the frequent actions to keep them out of a boost thumb's way. */
+#hud.comet #footButtons{width:min(326px,44vw);grid-template-columns:1fr 1fr}
+#hud.comet #tools button{min-width:44px}
+#hud.comet #footButtons :is(#fly,#flipComet):enabled{background:#95e6ff;color:#081621;border-color:#d4f7ff}
+#hud.comet #footButtons :is(#fly,#flipComet):enabled small{color:#0d3650}
+#hud.comet #footButtons #fly.inUse{background:var(--lime)}
+#hud.comet #footButtons #fly{grid-column:2;grid-row:3}
+#hud.comet #footButtons #getKart{grid-row:3;grid-column:1}
+#hud.comet #footButtons #getKart:enabled,#hud.comet #footButtons #useKit:enabled{background:#09131bdd;color:#f1f6fa;border-color:#aec4d87a}
+#hud.comet #footButtons :is(#getKart,#useKit):enabled small{color:#c1d5e5}
+#hud.comet #footButtons #useKit{grid-column:1/-1}
+#hud.comet #footButtons #stuntPark:enabled{color:#e7f785;background:#222f14ee;border-color:#c6e65a}
+#hud.comet #footButtons #ejectComet:enabled{color:#ffd8c2;border-color:#ff9456;background:#401d13ee}
+#hud.comet #footButtons #ejectComet small{color:#ffae78}
+#hud.blazing #footButtons #ejectComet:enabled{background:#ffae78;color:#2c1106}
+#hud.blazing #footButtons #ejectComet small{color:#2c1106}
+#hud.blazing :is(#crewInfo,#footStatus){background:#40170bf5;--signal:#ff9561}
+#hud.blazing #crewTask{color:#ffac7f}
+#hud.rebuilding #crewInfo{border:1px solid #ecaa7c}
+#hud.rebuilding :is(#footButtons,#kartHelp),#hud.touch.karting.rebuilding #pads{display:none}
+#hud.touch.karting.comet #footButtons{
+ width:auto;grid-template-columns:min(74px,17vw) min(56px,14vw) 1fr min(121px,31vw)
+}
+#hud.touch.comet #footButtons :is(#stuntPark,#getKart){grid-column:1/3}
+#hud.touch.comet #footButtons :is(#ejectComet,#flipComet,#fly){grid-column:4}
+#hud.touch.comet #footButtons #serveBall{grid-column:1;grid-row:2}
+#hud.touch.comet #footButtons #useKit{grid-column:2;grid-row:2}
+#hud.touch.comet #footButtons #serveBall .full{display:none}
+@media(orientation:landscape) and (max-height:390px){
+ #hud.touch.comet #footButtons{bottom:calc(var(--bottom) + 66px)}
+ #hud.touch.comet :is(#pedals,#left){bottom:var(--bottom);height:60px}
+ #hud.touch.comet #pedals button{height:60px}
+ #hud.comet #footStatus{font-size:11px;padding:5px 6px}
+ #hud.comet #carDistance,#hud.comet #crewScore{font-size:10px}
+}
+@media(orientation:portrait) and (max-height:680px){
+ #hud.touch.comet #footButtons button{min-height:44px;padding:4px 2px}
+ #hud.touch.comet #footButtons small{font-size:10px;margin-top:2px}
+}
+#hud.comet.inPark #footButtons #getKart{display:none}
+#hud.comet.inPark #footButtons #useKit{grid-row:3;grid-column:1}
+#hud.touch.comet.inPark #footButtons :is(#useKit,#serveBall){grid-column:1/3}
+#hud.touch.comet.inPark #footButtons #serveBall .full{display:inline}
+/* Keep the hoop on the horizon visible when lining up a launch. */
+@media(orientation:landscape){
+ #hud.inPark:not(.rebuilding,.retired) #crewInfo{
+  left:auto;right:calc(var(--right) + 101px);transform:none;max-width:min(34vw,250px)
+ }
+}
+@media(orientation:portrait){
+ #hud.inPark:not(.rebuilding) #crewInfo{
+  left:var(--left);top:calc(var(--top) + 71px);transform:none;text-align:left;
+  padding:6px 8px;font-size:11px;max-width:42vw
+ }
+ #hud.inPark:not(.rebuilding) #crewInfo strong{font-size:clamp(11px,3.5vw,14px)}
 }

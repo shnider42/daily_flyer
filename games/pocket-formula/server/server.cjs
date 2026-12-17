@@ -24,7 +24,7 @@ const allowed = origin => origin === HOST ||
 function raceFactory() {
   // Read only the local game modules. Each factory call gives the room
   // independent car, race, particle, strategy and pit state.
-  const files = ['track','roster','damage','skid','strategy','pit','flags','helmet','foot','midway','kart','rescue','music','race']
+  const files = ['track','roster','damage','skid','strategy','pit','flags','helmet','ragdoll','scatter-gear','foot','midway','freeride','kart','rescue','music','race']
   const source = files.map(f => readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
   const factory = new Function('module', '"use strict";\n'+source+'\n;return onlineRace;')
   return options => factory(undefined)(options)
@@ -55,9 +55,10 @@ function incompatible(m,track,series) {
   }
 }
 
-const EXTRAS = ['lead1','lead2','lead3','lead4','spray','rescue','guitar','drums','comet']
+const STUNTS = ['flip','eject','park']
+const EXTRAS = [...STUNTS,'lead1','lead2','lead3','lead4','spray','rescue','guitar','drums','comet']
 const ACTIONS = new Set(['exit','jump','enter','throw','pickup','dash','use','flag','return','scoot','photo','ride','fun','kart',...EXTRAS])
-function control(message,{foot,karts,extras}) {
+function control(message,{foot,karts,extras,stunts}) {
   const { turn, throttle, seq, box=null, repair=false, engineOff=false,
     walkX=0, walkY=0, boost=false, jamHold=false, action=null, actionSeq=0 } = message
   if (typeof engineOff!=='boolean' || ![turn,throttle,walkX,walkY].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
@@ -66,6 +67,7 @@ function control(message,{foot,karts,extras}) {
       (action!==null && (!ACTIONS.has(action) || !actionSeq)) ||
       typeof jamHold!=='boolean'||(jamHold&&(!extras||!foot))||
       typeof boost!=='boolean'||(!extras&&(boost||EXTRAS.includes(action)))||
+      (!stunts&&STUNTS.includes(action))||
       (!karts&&(boost||action==='fun'||action==='kart'||action==='comet')) ||
       (!foot && (walkX || walkY || action || actionSeq)) ||
       (box!==null && !COMPOUNDS.includes(box)) || typeof repair!=='boolean') return null
@@ -147,7 +149,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // Only occupied seats count toward the active car budget. These IDs
     // and the grid size stay fixed once the lobby launches.
     if(r.options.noAI)r.options.gridSize=players
-    const room={type:'room',code:r.code,karts:r.karts,extras:r.extras,solos:r.extras,players,maxPlayers:r.maxPlayers,
+    const room={type:'room',code:r.code,karts:r.karts,extras:r.extras,solos:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
       foot:r.foot,crew:r.foot,...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){
@@ -224,7 +226,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(maxPlayers!==2&&maxPlayers!==MAX_PLAYERS)return problem(peer,'Invalid room capacity.')
       if(m.series!==undefined&&!['formula','stock'].includes(m.series))return problem(peer,'Unknown racing series.')
       const {compound='medium',driver=null,foot=false}=m
-      const karts=foot&&m.karts===true,extras=m.extras===true
+      const karts=foot&&m.karts===true,extras=m.extras===true,stunts=karts&&extras&&m.stunts===true
       if(typeof foot!=='boolean')return problem(peer,'Invalid room settings.')
       if(!COMPOUNDS.includes(compound))return problem(peer,'Unknown tire compound.')
       if(m.type==='create'){
@@ -239,7 +241,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(error)return problem(peer,error)
         if(series==='stock'?gridSize!==33:!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
         if(driver!==null&&!Roster.valid(driver,track,series))return problem(peer,'Unknown driver.')
-        r={code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,
+        r={code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
           options:{laps,level,track,series,gridSize,...(m.noAI?{noAI:true}:{}),
             ...(m.footStart?{footStart:true}:{}),compounds:[compound],drivers:[driver]}}
         rooms.set(r.code,r)
@@ -257,7 +259,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         // Do not put an invisible runner on an older driver's track.
         if(foot!==r.foot)return problem(peer,foot?'Ask the host to reload Pocket Formula and create a new room.':
           'Reload Pocket Formula to join a room with on-foot drivers.')
-        if(extras!==r.extras||karts!==r.karts)return problem(peer,'All drivers need the same build. Reload the games and create a fresh room.')
+        if(extras!==r.extras||karts!==r.karts||stunts!==r.stunts)return problem(peer,'All drivers need the same build. Reload the games and create a fresh room.')
         // Guests may follow an invite while their other garage is active.
         // Never interpret a stock car ID as the same-numbered Formula seat.
         const switchSeries=Roster.series(m.track??track,m.series)!==series

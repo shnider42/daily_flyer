@@ -364,7 +364,7 @@ test('two clients drive the shared simulation and the guest races on after host 
 })
 
 function roomSource(...extra){
-  return ['track','roster','damage','skid','strategy','pit','flags','helmet','foot','midway','kart','rescue','music','race',...extra]
+  return ['track','roster','damage','skid','strategy','pit','flags','helmet','ragdoll','scatter-gear','foot','midway','freeride','kart','rescue','music','race',...extra]
     .map(f=>readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
 }
 
@@ -1877,4 +1877,68 @@ test('gear rooms keep drills offline, reject malformed commands and release stal
   await host.read('state')
   assert.equal(engine.inputs[1].boost,false)
   assert.equal(engine.inputs[1].jamHold,false)
+})
+
+test('park separation, quick double jump and ejection survive compact acknowledgements',{timeout:10000},async t=>{
+  const factory=new Function('options',roomSource()+`
+    const race=onlineRace({...options,footStart:true})
+    for(const c of cars)if(!c.human)c.finished=true
+    return race
+  `)
+  const {host,guest,tick}=await indyRoom(t,factory)
+  const pilot=host.app.me,remote=guest.app.cars[pilot.id]
+  for(const p of [host,guest])p.app.Online.action('comet')
+  await tick(100)
+  host.app.Online.action('park')
+  await tick(100)
+  assert.ok(remote.kart.park&&!guest.app.me.kart.park)
+  host.app.Online.action('jump')
+  host.controls.turn=-1
+  host.app.Online.action('jump')
+  host.controls.turn=0
+  await tick(60)
+  await tick(60)
+  assert.ok(remote.kart.flip>0&&remote.kart.flipX===-1&&remote.kart.flipY===0)
+  assert.equal(remote.kart.flip,pilot.kart.flip)
+  const serial=remote.kart.serial
+  host.app.Online.action('eject')
+  await tick(65)
+  assert.ok(remote.kart.pilot&&!remote.kart.occupied&&remote.walk.kart)
+  for(let i=0;i<25&&!remote.kart.burst;i++)await tick(100)
+  assert.ok(remote.kart.burst>0&&remote.kart.reboot>0)
+  for(let i=0;i<11;i++)await tick(200)
+  assert.ok(remote.kart.park&&remote.kart.occupied&&remote.kart.serial>serial&&!remote.d.out)
+  host.app.Online.action('park')
+  await tick(90)
+  assert.ok(!remote.kart.park&&!remote.walk.hit&&!guest.app.me.kart.park)
+  host.app.Online.stop()
+})
+
+test('the same joint pose and loose gear reach both sides of a real socket hit',{timeout:10000},async t=>{
+  const factory=new Function('options',roomSource()+`
+    const race=onlineRace({...options,footStart:true})
+    for(const c of cars)if(!c.human)c.finished=true
+    me.walk.s=135;me.walk.t=.24
+    const guest=cars.at(-2)
+    guest.walk.s=100;guest.walk.t=0
+    return race
+  `)
+  const {host,guest,tick}=await indyRoom(t,factory)
+  const w=()=>host.app.me.walk,mirror=()=>guest.app.cars[host.app.me.id].walk
+  host.app.Online.action('drums')
+  guest.app.Online.action('comet')
+  guest.controls.throttle=1
+  await tick(90)
+  assert.equal(w().instrument,'drums')
+  for(let i=0;i<35&&!w().hit;i++)await tick(100)
+  assert.ok(w().hit&&w().bones.length===45)
+  assert.equal(mirror().gear.length,6)
+  const pose=mirror().bones.slice()
+  // Both viewers interpolate one confirmed sample behind the server.
+  await tick(90)
+  await tick(90)
+  assert.notDeepEqual(mirror().bones,pose)
+  assert.deepEqual(mirror().gear,w().gear)
+  assert.ok(mirror().gear.some(g=>g.z>.1))
+  host.app.Online.stop()
 })

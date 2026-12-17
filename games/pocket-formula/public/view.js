@@ -137,7 +137,7 @@ function camera(){
     let room=(car.z||0)*.9
     for(const owner of cars){
       const ball=owner.midway?.ball
-      if(ball?.z>4){
+      if(ball?.z>4&&!ball.park){
         const distance=hypot(roadGap(ball,car),ball.t-car.t)
         room=max(room,1.85*(ball.z-4)*clamp(2-distance/16,0,1))
       }
@@ -247,8 +247,13 @@ function pitCrew(c,t){
   }
   g.restore()
 }
-function drawWorld(t,cam=camera()){
+function drawWorld(t,cam){
   g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
+  if(state!=='grid'&&me.walk?.kart&&me.kart?.park){
+    g.setTransform(D,0,0,D,0,0)
+    return StuntPark.draw(g,me.kart,cars,t)
+  }
+  cam??=camera()
   Terrain.move(cam,g,state!=='grid'&&(quality==='Low'||(quality==='Auto'&&autoBudget<1050000)))
   g.setTransform(D,0,0,D,0,0)
   Skid.draw(g,cam)
@@ -257,7 +262,7 @@ function drawWorld(t,cam=camera()){
   if(mounted)Onboard.distance(g,cam)
   if(art)CircuitArt.draw(cam,t)
   if(me.walk)DriverArt.trackside(g,cars,me,t,cam)
-  const visible=[],flying=[],field=typeof Kart==='undefined'?cars:Kart.field(cars)
+  const visible=[],flying=[],field=typeof Kart==='undefined'?cars:Kart.field(cars,true)
   for(const c of field)if(c.breaks&&!(art&&CircuitArt.otherDeck(cam,c.s)))Wreckage.draw(g,cam,c,t,flying)
   for(const c of field){
     if(c===me&&mounted)continue
@@ -279,6 +284,7 @@ function drawWorld(t,cam=camera()){
   }
   for(const part of flying)Wreckage.drawPart(g,cam,part)
   for(const c of cars){
+    if(c.walk?.gear)LooseGear.draw(g,c,cam)
     if(c.helmet&&!(art&&CircuitArt.otherDeck(cam,c.helmet.s)))DriverArt.debris(g,c,t,cam)
     if(c.walk&&!c.walk.kart&&!(art&&CircuitArt.otherDeck(cam,c.walk.s)))DriverArt.draw(g,c,t,cam)
   }
@@ -469,34 +475,78 @@ function showFlag(){
 }
 function flightHud(k,key,speed){
   const hint=(name,kb,what)=>[key(name)||(touch?'':kb),what].filter(Boolean).join(' · ')
-  textAt('where',(k.stopping?'Braking':k.reverse?'Reverse':'Comet')+' · '+speed)
+  const dpad=(dir,kb)=>key('car')?'D-pad '+dir:touch?'':kb
+  const park=!!k.park,air=park?!k.grounded:!!(k.z||k.vz),canFlip=k.canFlip&&!k.stopping&&!k.blaze
+  const targetLabel=(target,label)=>{
+    const s=park?target.s-k.s:roadGap(target,k),t=target.t-k.t
+    const arrow='→↗↑↖←↙↓↘'[(Math.round((atan2(s,t)+k.yaw)*4/PI)%8+8)%8]
+    return arrow+' '+label+' · '+Math.ceil(hypot(s,t))+' m'
+  }
+  const lost=!!(k.burst||k.pilot||k.reboot)
+  textAt('where',(lost?'Comet':k.stopping?'Braking':k.reverse?'Reverse':park?'Stunt Park':'Comet')+' · '+speed)
+  if(park){
+    const n=cars.filter(b=>b.kart?.park).length
+    textAt('crewScore',k.rings+(k.rings===1?' ring':' rings')+' · '+n+(n===1?' pilot':' pilots'))
+    $('crewScore').hidden=false
+  }
+  $('crewBar').hidden=lost
+  $('crewInfo').classList.toggle('ready',!lost&&k.boosting&&!k.blaze)
+  if(lost){
+    textAt('carDistance',park?'Stunt Park':'On circuit')
+    textAt('crewTask',k.pilot?.z>0&&!k.burst?'Ejected · '+k.pilot.z.toFixed(1)+' m':k.burst?'Comet destroyed':'Ejected')
+    textAt('crewHint',k.reboot?'Respawn in '+k.reboot.toFixed(1)+' s':'Auto respawn')
+    return
+  }
   let ball,nearest=Infinity
   for(const b of cars){
     const target=b.midway?.ball
-    if(!target)continue
-    const dist=TrackCrew.distance(k,target)
+    if(!target||!!target.park!==park)continue
+    const dist=park?hypot(k.s-target.s,k.t-target.t):TrackCrew.distance(k,target)
     if(dist<nearest){ball=target;nearest=dist}
   }
-  if(ball){
-    const bearing=atan2(roadGap(ball,k),ball.t-k.t)+k.yaw
-    const arrow='→↗↑↖←↙↓↘'[(Math.round(bearing*4/PI)+8)%8]
-    textAt('carDistance',arrow+' Ball · '+Math.ceil(nearest)+' m')
+  const ring=park&&Kart.rings[k.nextRing]
+  if(ring)textAt('carDistance',targetLabel(ring,'Ring '+(k.nextRing+1)))
+  else if(ball)textAt('carDistance',targetLabel(ball,'Ball'))
+  else if(!park){
+    let friend
+    for(const b of cars){
+      if(b===me||!b.kart?.occupied||b.kart.park)continue
+      const dist=TrackCrew.distance(k,b.kart)
+      if(dist<nearest){friend=b;nearest=dist}
+    }
+    if(friend)textAt('carDistance',targetLabel(friend.kart,(friend.kart.comet?'Comet ':'Kart ')+friend.number))
   }
-  textAt('crewTask',k.z.toFixed(1)+' m · Boost '+Math.round(k.boost*100)+'%')
+  const side=k.t<0?-1:1
+  const outside=!park&&air&&abs(k.t)>barrier(k.s,side)
+  const margin=outside?Math.ceil(Kart.airLimit(k.s,side)-abs(k.t)):0
   const score=k.hits+(k.hits===1?' hit · ':' hits · ')+k.aerials+(k.aerials===1?' aerial':' aerials')
-  textAt('crewHint',k.hits?score:ball?'Boost to volley':'Serve, then hold boost')
-  $('crewBar').hidden=false
+  textAt('crewTask',k.blaze?'On fire · '+k.blaze.toFixed(1)+' s':k.z.toFixed(1)+' m · Boost '+Math.round(k.boost*100)+'%')
+  const notice=park&&me.walk.ttl&&me.walk.notice
+  textAt('crewHint',k.blaze?'Eject now · Auto respawn':outside?'Return over rail · '+max(0,margin)+' m left':notice?notice:k.flip?'Flipping':ring?
+    (ball?targetLabel(ball,'Ball'):'Ring height '+ring.z.toFixed(1)+' m'):
+    k.hits?score:ball?'Boost to volley':air&&canFlip?'Tap boost again to flip':'Serve, then hold boost')
   $('crewBar').firstElementChild.style.transform='scaleX('+k.boost+')'
-  $('crewInfo').classList.toggle('ready',k.boosting)
-  $('serveBall').disabled=!!(k.serveWait||k.stopping)
-  textAt('serveTip',hint('fun','T',k.serveWait?k.serveWait.toFixed(1)+'s':'Toss ahead'))
+  $('serveBall').disabled=!!(k.serveWait||k.stopping||k.blaze)
+  textAt('serveTip',hint('fun','T',k.serveWait?k.serveWait.toFixed(1)+'s':touch?'Ready':'Toss ahead'))
   $('fly').disabled=!!(k.stopping||k.reverse)
   $('fly').classList.toggle('inUse',!!k.boosting)
-  textAt('flyTip',hint('jump','Space',k.boost<.12&&!k.z?'Charging':'Hold to fly'))
+  textAt('flyTip',hint('jump','Space',k.boost<.12&&!air?'Charging':'Hold to fly'))
+  $('flipComet').disabled=!canFlip
+  textAt('flipTip',hint('pit','X',k.flip?'Flipping':air&&!canFlip?'Land first':touch?'Steer or swipe':'Steer to aim'))
+  textAt('parkText',park?'To circuit':'Stunt Park')
+  textAt('parkTip',[dpad('↑','G'),park?'Return':'Free drive'].filter(Boolean).join(' · '))
+  $('stuntPark').disabled=!!k.blaze
+  textAt('ejectTip',[dpad('→','Q'),touch?'Auto respawn':'Respawn'].filter(Boolean).join(' · '))
+  textAt('useText','Honk')
+  textAt('useTip',hint('engine','E',k.hornWait?'Wait':'Beep'))
+  $('useKit').disabled=!!(k.hornWait||k.blaze)
+  textAt('kartText',park?'To circuit':k.stopping?'Cancel exit':Kart.stopped(k)?'Hop out':'Brake & exit')
+  textAt('kartTip',hint('car','F / K',park?'Return':k.stopping?'Braking':Kart.stopped(k)?'On foot':'Auto stop'))
+  $('getKart').disabled=!!k.blaze
 }
 function gearHud(w,key,locked){
   const comet=w.kart&&me.kart?.comet
-  $('flightActions').hidden=!comet||locked||!!me.kart?.d.out
+  $('flightActions').hidden=!comet||locked
   const available=!locked&&w.post&&!w.kart&&!w.scoot&&!w.camera&&w.ride==null
   $('openGear').hidden=!available
   const open=typeof gearOpen!=='undefined'&&gearOpen
@@ -518,11 +568,12 @@ function gearHud(w,key,locked){
   $('startDrill').hidden=!solo
   const busy=Rescue.busy(me),blocked=w.jump||w.kit||busy
   $('startDrill').disabled=!!(w.safe||blocked)
-  $('getComet').disabled=!!(w.safe||blocked||Kart.remaining(me.kart)||me.kart&&!Kart.stopped(me.kart))
+  const waiting=me.kart&&(me.kart.burst||me.kart.blaze||!Kart.stopped(me.kart))
+  $('getComet').disabled=!!(w.safe||blocked||waiting)
   $('sprayFire').disabled=!!(w.safe||blocked)
   $('dragDriver').disabled=!!(w.safe||w.kit||w.jump||me.rescue?.spray)
   textAt('rescueText',dragging?'Release':helped?'Stand up':'Rescue')
-  textAt('cometTip',label('D-pad ↑','1',w.safe?'Jump back':w.kit?'Hands full':Kart.remaining(me.kart)?Math.ceil(Kart.remaining(me.kart))+'s':'Fly & volley'))
+  textAt('cometTip',label('D-pad ↑','1',w.safe?'Jump back':w.kit?'Hands full':waiting?'Wait':'Fly · Stunt Park'))
   textAt('drillTip',label('D-pad ↓','6','Solo practice'))
   textAt('sprayTip',label('D-pad ←','2',info.spray))
   textAt('rescueTip',label('D-pad →','3',dragging||helped?'Let go':info.rescue))
@@ -591,9 +642,9 @@ function crewHud(w,key,locked){
     b.crew?.[key]&&(!best?.crew?.[key]||b.crew[key]<best.crew[key])?b:best,rivals[0])
   const binding=(dir,k)=>key('car')?'D-pad '+dir:touch?'':k
   if(typeof Kart!=='undefined'){
-    const k=me.kart,exit=w.kart,wait=Kart.remaining(k)
+    const k=me.kart,exit=w.kart,wait=Kart.waitForKart(me)
     const nearby=k&&!k.comet&&!k.d.out&&TrackCrew.distance(w,k)<2.8
-    const still=k&&Kart.stopped(k)
+    const still=k&&!k.blaze&&!k.burst&&Kart.stopped(k)
     const label=exit?k.stopping?'Cancel exit':still?'Hop out':'Brake & exit':nearby?'Get back in':k?'Call kart':'Go-kart'
     const tip=w.safe?'Jump back':w.kit?'Hands full':wait?Math.ceil(wait)+'s':k&&!still?'Moving':nearby?'Kart':k?'Bring here':'Spawn'
     textAt('kartText',label)
@@ -601,6 +652,7 @@ function crewHud(w,key,locked){
     $('getKart').disabled=!exit&&!!(w.safe||w.jump||w.kit||wait||k&&!still)
     if(exit){
       const speed=me.stock?Math.round(k.v/.44704)+' mph':Math.round(k.v*3.6)+' km/h'
+      if(k.comet)return flightHud(k,key,speed)
       const seconds=n=>n?(n/1000).toFixed(2)+'s':'—'
       const left=clamp(Kart.distance-(k.s-k.start),0,Kart.distance)
       const roll=Damage.roll(k)
@@ -611,7 +663,7 @@ function crewHud(w,key,locked){
       textAt('where',name+' · '+speed)
       // A phone in portrait can fit only one lane in the chase view.
       // Rotate the arrow with the kart, not the road.
-      const other=closest(b=>b.kart?.occupied&&b.kart)
+      const other=closest(b=>b.kart?.occupied&&!b.kart.park&&b.kart)
       if(other){
         const x=other.kart.t-k.t,y=roadGap(other.kart,k)
         const bearing=atan2(y,x)+k.yaw
@@ -630,7 +682,6 @@ function crewHud(w,key,locked){
       textAt('useText','Honk!')
       textAt('useTip',hint('engine','E',k.d.out?'Out':k.hornWait?'Wait':'Beep beep'))
       $('useKit').disabled=!!k.hornWait||!!k.d.out
-      if(k.comet&&!k.d.out)flightHud(k,key,speed)
       return
     }
   }
@@ -801,6 +852,11 @@ function trackside(){
   crewHud(w,key,locked)
 }
 function drawHud(throttle=0){
+  const comet=me.walk?.kart&&me.kart?.comet&&me.kart
+  $('hud').classList.toggle('comet',!!comet)
+  $('hud').classList.toggle('inPark',!!comet?.park)
+  $('hud').classList.toggle('blazing',!!comet?.blaze)
+  $('hud').classList.toggle('rebuilding',!!(comet?.pilot||comet?.burst||comet?.reboot))
   trackside()
   $('hud').classList.toggle('mounted',typeof cameraMode==='string'&&cameraMode==='onboard'&&!me.d.out)
   $('map').hidden=count>-.45

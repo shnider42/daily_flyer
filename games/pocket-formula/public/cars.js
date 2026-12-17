@@ -1515,11 +1515,51 @@ const CarArt = (() => {
     g.restore()
   }
 
+  // Basis vectors in the camera's road plane. The nose is -Y, so the
+  // horizontal spin axis for a diagonal dodge is (forward, right, 0).
+  // Turn once about that axis, then apply the normal bank and pitch.
+  // Independent Euler spins would cancel at the midpoint of a diagonal.
+  function cometAxes(c,x,y,roll,progress=c.flip){
+    const bank=(c.bank||0)+(roll?.angle||0),pitch=c.pitch||0
+    const cb=cos(bank),sb=sin(bank),cp=cos(pitch),sp=sin(pitch)
+    const ax=cb-x*cp*sb,ay=-(sp+y*cp)*sb
+    const bx=-x*sp,by=cp-y*sp
+    const zx=sb+x*cp*cb,zy=(sp+y*cp)*cb
+    if(!progress||progress>=1)return {ax,ay,bx,by,zx,zy}
+    const u=c.flipY||0,v=c.flipX||0
+    const norm=Math.hypot(u,v)||1
+    const a=(u||v?u:1)/norm,b=v/norm
+    const t=2*PI*progress,cc=cos(t),ss=sin(t)
+    const A=cc+a*a*(1-cc),B=cc+b*b*(1-cc),C=a*b*(1-cc)
+    return {
+      ax:A*ax+C*bx-b*ss*zx,ay:A*ay+C*by-b*ss*zy,
+      bx:C*ax+B*bx+a*ss*zx,by:C*ay+B*by+a*ss*zy,
+      zx:(b*ax-a*bx)*ss+cc*zx,zy:(b*ay-a*by)*ss+cc*zy
+    }
+  }
   function cometShadow(g,c,time){
     const z=(c.z||0)+(c.breaks?.[0]?.roll?Damage.roll(c)?.lift||0:0)
     g.save()
+    if(c.pilot){
+      const {x,y,z}=c.pilot
+      disc(g,z>2?'#05091c42':'#05091c88',x,-y,.48)
+    }
+    if(c.burst){g.restore();return}
     g.globalAlpha*=1/(1+.36*z)
-    shape(g,'#020815a1',-.55,-1.57,.55,-1.57,.84,-1.19,.84,1.23,.53,1.54,-.53,1.54,-.84,1.23,-.84,-1.19)
+    if(c.flip){
+      // The outline of a projected box has three pairs of parallel edges.
+      const {ax,ay,bx,by,zx,zy}=cometAxes(c,0,0)
+      const axes=[[.83*ax,.83*ay],[1.55*bx,1.55*by],[.52*zx,.52*zy]]
+      let x=0,y=0
+      for(const a of axes){
+        if(a[1]<0){a[0]*=-1;a[1]*=-1}
+        x-=a[0];y-=a[1]
+      }
+      axes.sort(([a,b],[d,e])=>b*d-a*e)
+      g.beginPath();g.moveTo(x,y)
+      for(const sign of [2,-2])for(const [u,v] of axes)g.lineTo(x+=u*sign,y+=v*sign)
+      g.closePath();g.fillStyle='#020815a1';g.fill()
+    }else shape(g,'#020815a1',-.55,-1.57,.55,-1.57,.84,-1.19,.84,1.23,.53,1.54,-.53,1.54,-.84,1.23,-.84,-1.19)
     // A pair of low dust fans widens as the jets lift off.
     if(c.boosting&&z<1.8){
       for(const side of [-1,1])for(let i=0;i<6;i++){
@@ -1540,16 +1580,13 @@ const CarArt = (() => {
     g.scale(scale,scale)
   }
   function comet(g,c,d,time,view,x,y,roll){
+    if(c.burst)return
     const m=deformation(d),paint=c.color,accent=c.accent||'#eee'
     const hot=c.boosting&&!d.out,small=view&&view.center.k<10
-    const bank=(c.bank||0)+(roll?.angle||0),pitch=c.pitch||0
-    const cb=cos(bank),sb=sin(bank),cp=cos(pitch),sp=sin(pitch)
     // Rotate the chassis about its centre of mass. X is the axle, Y
     // points aft, Z points up. Each projected plane survives an edge-on
     // turn without dividing by a vanishing width.
-    const ax=cb-x*cp*sb,ay=-(sp+y*cp)*sb
-    const bx=-x*sp,by=cp-y*sp
-    const zx=sb+x*cp*cb,zy=(sp+y*cp)*cb
+    const {ax,ay,bx,by,zx,zy}=cometAxes(c,x,y,roll)
     const side=bx*zy-by*zx,aft=zx*ay-zy*ax,roof=ax*by-ay*bx
     const nose=m.noNose?-.63:-1.58+.52*m.f,tail=m.noTail?.57:1.54-.48*m.b
     const lamp=c.occupied&&!d.out?(c.pedal<-.15?'#ffec8f':'#ff313d'):'#77192b'
@@ -1567,6 +1604,25 @@ const CarArt = (() => {
     }
     g.save()
     liftComet(g,view,x,y,(c.z||0)+(roll?.lift||0))
+    if(c.flip){
+      // Trace the rear wing tips through their actual arc for a brief
+      // afterglow. The streaks fade before the next wheel contact.
+      const alpha=g.globalAlpha
+      g.lineCap='round'
+      for(let i=0;i<6;i++){
+        const f=c.flip-i*.026
+        if(f<=0)break
+        const previous=cometAxes(c,x,y,roll,max(0,f-.026)),now=cometAxes(c,x,y,roll,f)
+        for(const s of [-1,1]){
+          const tip=r=>[.8*s*r.ax+1.48*r.bx+.5*r.zx+.48*x,.8*s*r.ay+1.48*r.by+.5*r.zy+.48*y]
+          const a=tip(previous),b=tip(now)
+          g.globalAlpha=alpha*(1-i/6)*min(1,(1-c.flip)*7)
+          line(g,'#28cfff88',.21,...a,...b)
+          line(g,'#d0ffff',.071,...a,...b)
+        }
+      }
+      g.globalAlpha=alpha
+    }
     g.translate(.48*(x-zx),.48*(y-zy))
     g.lineJoin='round'
     function wheel(i){
@@ -1625,6 +1681,20 @@ const CarArt = (() => {
         }
       }
     }
+    // The wing passes behind the cabin in the second half of a somersault.
+    function wing(){
+      if(m.noTail||d.rear>=1)return
+      for(const s of [-1,1]){
+        const u=s*.58
+        panel(carbon,u,tail-.49,.55,u,tail-.18,.55,u,tail-.14,.96,u,tail-.32,.96)
+        panel(paint,.79*s,tail-.52,.7,.79*s,tail-.38,1.12,.79*s,tail,1.12,.79*s,tail,.73)
+      }
+      panel(edge,-.81,tail-.42,.94,.81,tail-.42,.94,.81,tail,.97,-.81,tail,.97)
+      panel(paint,-.75,tail-.35,.96,.75,tail-.35,.96,.75,tail-.07,1,-.75,tail-.07,1)
+      line(g,accent,.053,...at(-.77,tail-.04,1),...at(.77,tail-.04,1))
+    }
+    const wingBehind=aft+.5*roof<0
+    if(wingBehind)wing()
     if(aft<=0)thrusters()
     const near=abs(side)>.28?(side>0?1:0):-1
     for(let i=0;i<4;i++)if(i%2!==near)wheel(i)
@@ -1682,19 +1752,26 @@ const CarArt = (() => {
       g.restore()
     }
     if(aft>0)thrusters()
-    if(!m.noTail&&d.rear<1){
-      for(const s of [-1,1]){
-        const u=s*.58
-        panel(carbon,u,tail-.49,.55,u,tail-.18,.55,u,tail-.14,.96,u,tail-.32,.96)
-        panel(paint,.79*s,tail-.52,.7,.79*s,tail-.38,1.12,.79*s,tail,1.12,.79*s,tail,.73)
-      }
-      panel(edge,-.81,tail-.42,.94,.81,tail-.42,.94,.81,tail,.97,-.81,tail,.97)
-      panel(paint,-.75,tail-.35,.96,.75,tail-.35,.96,.75,tail-.07,1,-.75,tail-.07,1)
-      line(g,accent,.053,...at(-.77,tail-.04,1),...at(.77,tail-.04,1))
-    }
+    if(!wingBehind)wing()
     if(roof<0){
-      panel('#202936',-.58,nose,.09,.58,nose,.09,.58,tail,.09,-.58,tail,.09)
-      for(const s of [-1,1])line(g,'#6f8491',.07,...at(s*.48,nose,.08),...at(s*.31,0,.08),...at(s*.41,tail,.08))
+      panel('#202936',-.61,nose,.09,.61,nose,.09,.61,tail,.09,-.61,tail,.09)
+      // Battery tray, protective rails and twin cooling vanes are visible
+      // through the bottom half of the flip, including a flat camera.
+      if(roof<-.14){
+        g.save()
+        g.transform(ax,ay,bx,by,...at(0,0,.07))
+        rect(g,edge,-.42,-.52,.84,1.04)
+        for(let i=0;i<5;i++)rect(g,'#47576a',-.35,-.45+i*.19,.7,.12)
+        for(const s of [-1,1]){
+          line(g,'#8397a5',.087,s*.49,nose,s*.4,0,s*.52,tail)
+          line(g,'#ff8832',.05,s*.33,-.45,s*.33,.36,s*.21,.51)
+          if(!m.noTail){
+            rect(g,edge,s*.29-.13,.73,.26,.57)
+            rect(g,hot||c.flip?'#41e3fc':'#8397a5',s*.29-.08,.84,.16,.39)
+          }
+        }
+        g.restore()
+      }
     }
     if(near>=0){wheel(near);wheel(near+2)}
     g.restore()
@@ -2000,19 +2077,146 @@ const CarArt = (() => {
     g.restore()
   }
 
+  // Cosmetic only. Each listener reconstructs the same break-up from
+  // the age and pose of the burst, without adding collidable car parts.
+  const cometParts=['wheel','hood','fender','wheel','block','wing',
+    'wheel','fender','panel','wheel','deck','axle','splinter','splinter','splinter','splinter']
+  function cometBurst(g,c,view,up){
+    const t=c.burst,z=c.z||0
+    if(t<1.24){
+      g.save()
+      liftComet(g,view,up.x,up.y,z+.46)
+      burst(g,t,view)
+      g.restore()
+    }
+    // Split the shell radially. Compute the first ground contact, then
+    // give tyres more rebound and carry than heavy powertrain parts.
+    const alpha=g.globalAlpha
+    for(let i=0;i<cometParts.length;i++){
+      const type=cometParts[i],wheel=type==='wheel'
+      const life=1.17+.11*(i%5)
+      if(t>=life)continue
+      const a=i*2.4+.73,dx=cos(a),dy=sin(a)
+      const speed=type==='block'?2.2:wheel?8:4+(i*3)%7
+      const h=z+.5,v=1.2+((i*7)%11)*.51
+      const fall=Math.sqrt(v*v+19.62*h),end=(v+fall)/9.81
+      const bounce=max(0,t-end)
+      const height=max(0,bounce?bounce*((wheel?.38:.21)*fall-4.905*bounce):h+t*(v-4.905*t))
+      const range=.38+speed*(min(t,end)+bounce*(wheel?.69:.31))
+      const x=dx*range,y=dy*range
+      const spin=(i%2?-1:1)*(6+i%5)*(t-.37*bounce)
+      g.save()
+      g.globalAlpha=alpha*min(1,(life-t)*4)
+      disc(g,'#0407154d',x,y,.35)
+      liftComet(g,view,up.x,up.y,height)
+      g.translate(x,y)
+      if(i<12&&t<.57){
+        const len=(.57-t)*speed*.42
+        line(g,'#f75d16a0',.18,0,0,-dx*len,-dy*len)
+        line(g,'#ffdf8d',.066,0,0,-dx*len*.62,-dy*len*.62)
+      }
+      // Spinning sheets turn edge-on. Hubs and the motor stay solid.
+      if(!wheel&&type!=='block'){
+        const turn=spin*.73
+        g.transform(cos(turn)+up.x*sin(turn),up.y*sin(turn),0,1,0,0)
+      }
+      g.rotate(spin)
+      const scale=wheel?.65:.83
+      g.scale(scale,scale)
+      debris(g,{type,index:i,side:dx,color:c.color,accent:c.accent})
+      g.restore()
+    }
+  }
+
+  // The pilot leaves the chassis in world space. Project an articulated
+  // suit in screen-aligned metres so the helmet stays round at any pitch.
+  function cometPilot(g,c,view){
+    const p=c.pilot,t=p.age,rot=view?.rotation||0
+    const cr=view?.cam.cr||1,sr=view?.cam.sr||0
+    g.save()
+    // The driver can trail the hull by several metres. Recover the
+    // screen basis from the ground transform and use their own depth.
+    const u=view?(view.center.x-view.cam.x)/view.cam.f:0
+    const v=view?(view.center.y-view.cam.y)/view.cam.f:0
+    const slope=cr/(view?.center.z||1)
+    const x=p.x*cos(rot)+p.y*sin(rot),y=p.x*sin(rot)-p.y*cos(rot)
+    const z=p.z+(p.landed?.14:0),depth=y*sr+z*cr
+    const scale=view?1/max(.35,1-depth*view.center.k/view.cam.f):1
+    g.rotate(-rot)
+    g.transform(scale,0,-u*sr*scale/slope,scale/slope,0,0)
+    g.translate(x+depth*u,y*cr-z*sr+depth*v)
+    if(p.landed)g.globalAlpha*=min(1,max(0,(c.reboot??1)*2.8))
+    g.lineCap=g.lineJoin='round'
+    const yaw=rot+t*3.8,co=cos(yaw),si=sin(yaw)
+    const pitch=p.landed?PI/2:.4+6.24*t,cp=cos(pitch),sp=sin(pitch)
+    function joint(right,forward,h){
+      const reach=forward*cp+h*sp
+      const rise=p.landed?0:max(.08-p.z,h*cp-forward*sp)
+      return [right*co+reach*si,(right*si-reach*co)*cr-rise*sr]
+    }
+    const suit=c.color,accent=c.accent||'#fff'
+    for(const s of [-1,1]){
+      const knee=.55+.47*sin(8*t+s),boot=knee-.81-.33*sin(11*t+s)
+      const hip=joint(.13*s,0,-.13),foot=.39*sin(knee),low=-.13-.39*cos(knee)
+      const k=joint(.21*s,foot,low)
+      const shoe=joint(.31*s,foot+.39*sin(boot),low-.39*cos(boot))
+      line(g,edge,.236,...hip,...k,...shoe)
+      line(g,suit,.155,...hip,...k)
+      line(g,accent,.077,...k,...shoe)
+      disc(g,edge,...shoe,.12)
+      disc(g,'#d1e7f3',...shoe,.074)
+    }
+    const chest=joint(0,0,.32),waist=joint(0,0,-.12)
+    line(g,edge,.48,...waist,...chest)
+    line(g,suit,.384,...waist,...chest)
+    line(g,accent,.095,...joint(-.175,0,.08),...joint(.175,0,.08))
+    for(const s of [-1,1]){
+      const reach=.57*sin(13*t+1.5*s)
+      const shoulder=joint(.178*s,0,.3),elbow=joint(.44*s,.05,.3+.24*sin(reach))
+      const glove=joint((.44+.26*cos(reach+.69))*s,.16,.3+.24*sin(reach)+.26*sin(reach+.69))
+      line(g,edge,.204,...shoulder,...elbow,...glove)
+      line(g,suit,.126,...shoulder,...elbow,...glove)
+      disc(g,edge,...glove,.122)
+      disc(g,accent,...glove,.083)
+    }
+    const head=joint(0,.06,.651)
+    const color=helmets[c.number==='42'?5:(c.ownerId??c.id)%helmets.length]||'#ff7b44'
+    g.translate(...head)
+    disc(g,edge,0,0,.264)
+    disc(g,color,0,0,.22)
+    g.rotate(Math.atan2(si*cp,co*cp*cr-sp*sr))
+    line(g,edge,.119,0,-.17,0,.17)
+    line(g,accent,.069,0,-.17,0,.17)
+    const face=-co*cp*sr-sp*cr
+    if(face>-.74){
+      const y=-.116*(1-max(0,face))
+      line(g,'#041524',.139,-.117,y+.02,0,y-.022,.117,y+.02)
+      line(g,'#93f6ff',.043,-.105,y+.013,0,y-.036,.078,y+.006)
+    }
+    disc(g,'#fff9',-.112,-.103,.045)
+    g.restore()
+  }
+
   function effects(g,c,time=0,view) {
+    if(c.comet&&(c.burst||c.pilot)){
+      const up=view?.cam.sr?rise(view):{x:0,y:0}
+      if(c.burst)cometBurst(g,c,view,up)
+      if(c.pilot)cometPilot(g,c,view)
+      if(c.burst||!c.blaze)return
+    }
     const d=c.d || clean
     g.save()
     const alpha=g.globalAlpha
     const flow=min(1,(c.v||0)/39)
     const age=c.retired||0
     const lost=d.broken||0,noTail=lost&8
-    const flame=d.fire?max(0,min(1,(16-age)/11)):0
+    const burning=d.fire||c.comet&&c.blaze>0
+    const flame=burning?max(0,min(1,(16-age)/11)):0
     const stock=c.stock&&!c.isKart
     const missingMotor=stock?lost&1:noTail
     const motor=stock?(missingMotor?-.68:-1.67+.36*max(d.crush?.[0]||0,d.crush?.[1]||0)):(noTail?.71:1.4)
     const roll=view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
-    const plume=d.fire||d.engine>=.4
+    const plume=burning||d.engine>=.4
     const up=(roll||plume||c.comet&&c.z)&&view?.cam.sr?rise(view):{x:0,y:0}
     if(c.comet)liftComet(g,view,up.x,up.y,c.z)
     if(roll)g.translate(up.x*roll.lift,up.y*roll.lift)
@@ -2022,7 +2226,7 @@ const CarArt = (() => {
     const motorX=c.isKart&&!c.comet&&!noTail?.44*(roll?cos(roll.angle):1):0
     const drain=missingMotor?max(0,1-age/6):1
     const steam=min(1,.75*(d.leak||0)+max(0,(d.heat||0)-.56)*1.55)*drain
-    if(steam>0&&!d.fire){
+    if(steam>0&&!burning){
       const side=d.bodySide||1
       const offset=(lost&(side<0?2:4))?.42:.76
       for(let i=0;i<9;i++){
@@ -2039,16 +2243,16 @@ const CarArt = (() => {
       g.save()
       g.translate(motorX,0)
     }
-    if((d.engine>=.4&&drain>0)||d.fire){
-      const intensity=d.fire ? .38+.62*flame : d.engine*drain
-      const n=d.fire?7+Math.round(12*flame):11
+    if((d.engine>=.4&&drain>0)||burning){
+      const intensity=burning ? .38+.62*flame : d.engine*drain
+      const n=burning?7+Math.round(12*flame):11
       for(let i=n-1;i>=0;i--){
         const k=(time*(.55+flow*.7)+i/n)%1
         const z=k*(2.3-1.69*flow)
         const x=k*(1.78*(1-flow)+sin(i*2.17+k*4)*1.02)+z*up.x
         const y=motor+k*(1.24+flow*5)+.22*cos(i*4)+z*up.y
         g.globalAlpha=alpha*(.82-k*.82)*intensity
-        disc(g,d.fire ? (i%2?'#302c30':'#171a20') : (i%2?'#cdd0d2':'#a4a6aa'),x,y,(.38+k*.96)*intensity)
+        disc(g,burning ? (i%2?'#302c30':'#171a20') : (i%2?'#cdd0d2':'#a4a6aa'),x,y,(.38+k*.96)*intensity)
       }
       g.globalAlpha=alpha
     }
@@ -2063,7 +2267,7 @@ const CarArt = (() => {
         const y=stock?motor+.75*k:noTail?.54+.38*k:1.11+1.27*k
         const height=(.87+.38*sin(time*19+i*5))*(1-.56*flow)*flame
         const tip=x+.35*sin(i+time*14)+.5*(1-flow)+height*up.x
-        const length=height*up.y+(.48+flow*.89)*flame
+        const length=height*up.y+(.48+flow*(c.comet?2.15:.89))*flame
         g.globalAlpha=alpha*(1-.55*k)*flame
         disc(g,'#ff4713',x,y,.35)
         shape(g,'#ff4915',x-.35,y,x+.38,y,tip,y+length)

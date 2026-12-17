@@ -230,3 +230,25 @@ test('Xbox View opens gear, D-pad launches a Comet, A boosts and LB serves',()=>
   assert.equal(api.controls().boost,false)
   assert.deepEqual(actions,['spray','rescue','guitar','use','lead1','lead2','lead3','lead4','drums','drums','comet','fun','jump'])
 })
+
+test('a Comet uses both stick axes for flips and respects remapped buttons',()=>{
+  for(const remap of [false,true]){
+    const prefs=new Map()
+    if(remap)prefs.set('pf.pad.xbox',JSON.stringify({gas:7,brake:6,engine:1,pit:5,car:3,jump:0,pause:9,camera:2,swap:true}))
+    const {env,pad,tick,press,tap}=desktop(prefs)
+    tick();tap(0)
+    env.me.walk={post:{},kart:true}
+    env.me.kart={comet:true,z:2,canFlip:true}
+    const actions=[]
+    env.simulate=(dt,x,y,net,cmd)=>{if(cmd.action)actions.push([cmd.action,x,y,cmd.boost])}
+    press(0,1)
+    pad.axes[remap?3:1]=1
+    tap(remap?5:2)
+    assert.deepEqual(actions.pop(),['flip',0,-1,true])
+    assert.deepEqual(actions.pop(),['flip',0,0,true])
+    press(0,0)
+    pad.axes[remap?3:1]=0
+    tap(12);tap(15);tap(3)
+    assert.deepEqual(actions.map(a=>a[0]),['park','eject','kart'])
+  }
+})

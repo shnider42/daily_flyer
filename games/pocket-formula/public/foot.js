@@ -91,6 +91,7 @@ const Foot=(()=>{
     w.motion={heading,pace,rise,from:w.twist||0,
       align:angle(heading-p.a-w.yaw)*(again?.38:1),
       spin:again?spin*1.8+(old?.spin||0)*.3:spin}
+    if(typeof Ragdoll!=='undefined')Ragdoll.strike(w)
     // A small bump is felt from the cockpit without invoking car damage.
     body.c.impact=max(body.c.impact||0,.065+.045*strength)
   }
@@ -298,11 +299,14 @@ const Foot=(()=>{
     }
     if(w.hit){
       tumble(w,dt)
-      return onGround(w,dt,cars)
+      const response=onGround(w,dt,cars)
+      if(w.rig)Ragdoll.step(w,dt)
+      if(w.gear)ScatterGear.step(c,cars,dt)
+      return response
     }
     if(w.kart){
       TrackCrew.tick(c,dt,cars)
-      return Kart.action(c,action,cars)
+      return Kart.action(c,action,cars,input)
     }
     if(w.instrument&&action&&!['use','guitar','drums'].includes(action)&&!Jam.isPad(action))w.instrument=null
     if(action==='enter'&&canEnter(c)){
@@ -330,6 +334,7 @@ const Foot=(()=>{
     if(!w.safe&&w.z<1.08){
       const result=contact(w.s,w.t,cars)
       if(result&&result!=='blocked'){
+        if(typeof ScatterGear!=='undefined')ScatterGear.drop(c,result)
         TrackCrew.cancel(w)
         w.kit=w.camera=w.scoot=w.hail=false;w.dash=w.flag=w.horn=w.spin=w.flash=0
         strike(w,result)

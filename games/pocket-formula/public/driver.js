@@ -603,6 +603,8 @@ const DriverArt=(()=>{
     const yaw=shooting?(w.t<0?1:-1)*PI/2:spraying?rescue.yaw??w.yaw??0:w.yaw||0
     const rot=p.a+PI/2+yaw+cam.rot
     const co=cos(rot),si=sin(rot),fallen=!!w.hit
+    const bones=fallen&&w.bones
+    const bone=i=>projectJoint(bones[3*i]*.01,bones[3*i+1]*.01,bones[3*i+2]*.01)
     const pose=fallen?fallPose(w):dragged?
       {time:0,side:1,tip:1,loose:0,cp:.6,sp:.8,cr:-1,sr:0}:null
     const air=w.z||0,tuck=fallen?0:min(1,air/.95)
@@ -632,7 +634,9 @@ const DriverArt=(()=>{
         forward=(up-hip)*sp+front*cp
         up=max(.105-air,.19+(dragged?0:(hip-.19)*max(0,cp))+(up-hip)*cp-front*sp)
       }
-      const z=up+air
+      return projectJoint(right,forward,up+air)
+    }
+    function projectJoint(right,forward,z){
       const dx=right*co+forward*si
       const row=right*si-forward*co+(cam.bank||0)*dx
       const depth=(row*cam.sr+z*cam.cr)/cam.f
@@ -667,7 +671,14 @@ const DriverArt=(()=>{
     // supporting foot can stay planted while the free heel rises behind.
     function leg(side){
       let knee,foot,toe
-      if(pose){
+      const i=side>0?1:0
+      if(bones){
+        knee=bone(5+i);foot=bone(7+i)
+        const l=5+i,r=7+i
+        toe=projectJoint(bones[r*3]*.01+.054*side,
+          .01*(bones[r*3+1]+.31*(bones[l*3+2]-bones[r*3+2])),
+          max(.066,.01*(bones[r*3+2]+.31*(bones[r*3+1]-bones[l*3+1]))))
+      }else if(pose){
         // The trailing knee folds later than the leading knee. Keep both
         // segments at their walking length as the boots swing free.
         const {time,tip,loose}=pose,lead=side*pose.side
@@ -704,7 +715,7 @@ const DriverArt=(()=>{
         knee=joint(side*(.145+.5*stance),reach/2+bend*drop,hip-drop/2+bend*reach)
         toe=joint(side*(.159+stance*1.28),reach+.167-.4*heel,ankle-.025-.09*recovery-heel)
       }
-      const thigh=joint(side*.124,0,hip)
+      const thigh=bones?bone(3+i):joint(side*.124,0,hip)
       line(g,ink,.235,thigh,knee,foot)
       line(g,color,.153,thigh,knee)
       line(g,carbon,.143,knee,foot)
@@ -716,10 +727,13 @@ const DriverArt=(()=>{
     let hands
     function arm(side){
       const drive=hands||pulling?0:-side*swing*(1+.19*sprint)
-      const shoulder=joint(side*.236,lean+.064*drive,hip+.51+breath)
+      const i=side>0?1:0
+      const shoulder=bones?bone(9+i):joint(side*.236,lean+.064*drive,hip+.51+breath)
       let elbow=joint(side*(.283+.18*tuck),lean-.073+.237*drive,hip+.221+.1*drive*drive+.19*tuck)
       let hand=joint(side*(.25+.385*tuck),lean+.08+.205*drive+.14*run,hip-.022+.32*run+.202*drive+.29*tuck)
-      if(dragged){
+      if(bones){
+        elbow=bone(11+i);hand=bone(13+i)
+      }else if(dragged){
         elbow=joint(side*.356,.122,hip+.57)
         hand=joint(side*.21,0,hip+.75)
       }else if(pulling){
@@ -794,21 +808,21 @@ const DriverArt=(()=>{
     const near=(pose?si*pose.cr+pose.sr*pose.cp*co:si)>=0?1:-1
     leg(-near);leg(near)
     if(!playing&&!spraying)arm(-near)
-    const lower=joint(0,0,hip),upper=joint(0,lean,hip+.46+breath)
+    const lower=bones?bone(0):joint(0,0,hip),upper=bones?bone(1):joint(0,lean,hip+.46+breath)
     line(g,ink,.488,lower,upper)
     line(g,color,.405,lower,upper)
     // Tapered side inserts, collar and waist tape. In profile the
     // far side is hidden and the belt wraps toward the viewer.
     for(const side of [-1,1]){
-      if(si*side<-.45)continue
+      if(bones||si*side<-.45)continue
       const seam=side*.19
       line(g,'#07142277',.051,joint(seam,0,hip-.032),
         joint(seam*.79,lean*.42,hip+.22),joint(seam,lean,hip+.42))
     }
-    const belt=side=>joint(side*.173,lean*.12-side*.14*si,hip+.055)
+    const belt=side=>bones?bone(side<0?3:4):joint(side*.173,lean*.12-side*.14*si,hip+.055)
     line(g,carbon,.09,belt(-1),belt(1))
     line(g,accent,.032,belt(-1),belt(1))
-    const yoke=side=>joint(side*.193,lean-side*.08*si,hip+.486+breath)
+    const yoke=side=>bones?bone(side<0?9:10):joint(side*.193,lean-side*.08*si,hip+.486+breath)
     line(g,ink,.123,yoke(-1),yoke(1))
     line(g,accent,.055,yoke(-1),yoke(1))
     if(!fallen&&abs(co)*cam.sr>.35){
@@ -825,7 +839,7 @@ const DriverArt=(()=>{
     if(spraying)hands=extinguisher(g,rescue,joint,hip,lean)
     if(hands)arm(-near)
     arm(near)
-    const head=joint(0,lean+.052+(solo?.nod||0),hip+.792+breath-(solo?.nod||0)*.45)
+    const head=bones?bone(2):joint(0,lean+.052+(solo?.nod||0),hip+.792+breath-(solo?.nod||0)*.45)
     const turn=solo?(w.instrument==='guitar'?-.42*solo.level+solo.rock:solo.rock*3):0
     const face=facingVector(rot+turn,cam,pose)
     if(w.thrown)hood(g,head,face)

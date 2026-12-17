@@ -26,7 +26,7 @@ const Midway=(()=>{
     let wait=null
     for(const owner of cars){
       const b=owner.midway?.ball
-      if(!b||b.rail!==rail(w))continue
+      if(!b||b.park||b.rail!==rail(w))continue
       const d=TrackCrew.distance(w,b)
       if(d<2.3&&b.head===c.id&&b.age<.36&&to)
         return {label:'Pass back',tip:'#'+to.number,ready:true,ball:b,to,redirect:true}
@@ -119,6 +119,7 @@ const Midway=(()=>{
   function lob(b,c,to,head=false){
     const w=c.walk
     const flight=to?1.55:1.32
+    b.comet=false
     if(to){
       b.v=roadGap(to.walk,b)/flight
       b.u=(to.walk.t-b.t)/flight
@@ -157,17 +158,30 @@ const Midway=(()=>{
     if(p.to)TrackCrew.tell(p.to.walk,'Incoming! · Return the pass',1.55)
   }
 
+  const active=k=>k?.comet&&k.occupied&&!k.d.out&&!k.burst&&!k.reboot&&!k.pilot
+  const ballWall=(b,side)=>b.comet&&b.z>=1.4&&Kart.airLimit?Kart.airLimit(b.s,side):Foot.wall(b.s,side)
   // Serve into the pilot's path, carrying some of the car's momentum.
   // One ball per driver, whether it came from the cockpit or a hand.
   function serve(c){
     const k=c.kart
-    if(!k?.comet||!k.occupied||k.d.out||k.serveWait)return
+    if(!active(k)||k.serveWait)return
     const m=c.midway??={},ca=cos(k.yaw),sa=sin(k.yaw)
-    const s=k.s+3.7*ca,t=k.t+3.7*sa,side=Math.sign(t)||1
-    const speed=5+(k.reverse?0:.84*k.v)
-    m.ball={s,t:side*min(abs(t),Foot.wall(s,side)-radius),z:k.z+1.65,
-      v:ca*speed,u:sa*speed,rise:7.65,age:0,rail:0,spin:0,lock:.14,
+    // Park boost lifts faster. A shorter set lets a thumb move from
+    // Serve to Boost or Flip before the nose clears the ball.
+    const lead=k.park?2.5:3.7
+    const s=k.s+lead*ca,t=k.t+lead*sa,side=Math.sign(t)||1
+    const forward=k.reverse?0:k.v
+    const speed=k.park?1.5+.95*forward:5+.84*forward
+    const drift=k.park?k.u*.84:0
+    const b=m.ball={s,t,z:k.z+(k.park?1.75:1.65),comet:true,
+      v:ca*speed-sa*drift,u:sa*speed+ca*drift,rise:k.park?4.25+clamp(k.vz*.8,-6,9):7.65,
+      age:0,rail:0,spin:0,lock:.14,
       hits:0,pop:(m.ball?.pop||0)+1,last:c.id,target:null,head:null,bounced:false}
+    if(k.park){
+      b.park=true
+      parkEdges(b)
+      b.z=max(b.z,Kart.floor(b.s,b.t)+radius)
+    }else b.t=side*min(abs(t),ballWall(b,side)-radius)
     k.serveWait=2.5
   }
 
@@ -175,13 +189,17 @@ const Midway=(()=>{
     // An off-centre strike sends the ball sideways. An ascending car
     // adds lift, while a descending car can drive a low, fast return.
     const ca=cos(k.yaw),sa=sin(k.yaw)
-    const pace=(k.reverse?-1:1)*min(61,6+k.v*1.03)
-    const across=clamp(x*5.2,-6,6)
+    // Park velocities and dodge direction are relative to the car.
+    // Rotate both components into the horizontal frame only once.
+    const dodge=k.flip>0?15:0
+    const pace=(k.reverse?-1:1)*min(61,6+k.v*1.03)+dodge*(k.flipY||0)
+    const across=clamp(x*5.2,-6,6)+(k.park?k.u:0)+dodge*(k.flipX||0)
     b.v=pace*ca-across*sa;b.u=pace*sa+across*ca
-    b.rise=clamp(4+k.v*.075+k.vz*.52,2.6,9.2)
+    b.rise=clamp(4+k.v*.075+k.vz*.52,2.6,9.2)+dodge*.17
     b.lock=.4;b.pop++;b.hits++;b.age=0
     b.last=pilot.id;b.target=b.head=null;b.bounced=false
-    const aerial=k.z>.75
+    b.comet=true
+    const aerial=k.z>(k.park?Kart.floor(k.s,k.t):0)+.75
     k.hits++
     if(aerial)k.aerials++
     TrackCrew.award(pilot,aerial?3:1,aerial?'Aerial!':'Volley!')
@@ -191,15 +209,16 @@ const Midway=(()=>{
   // contact. We never write an impulse, damage or even a mark to the car.
   function deflect(b,v,pilot){
     if(!v||v.finished||v.pit)return false
+    if(!!b.park!==!!v.park||(v.comet||b.park)&&!active(v))return false
     const speed=hypot(v.v,v.u)
-    if(speed<3&&!(v.comet&&abs(v.vz)>1))return false
-    const s=roadGap(b,v),t=b.t-v.t
+    if(speed<3&&!(v.comet&&(abs(v.vz)>1||v.flip>0)))return false
+    const s=b.park?b.s-v.s:roadGap(b,v),t=b.t-v.t
     if(abs(s)>5||abs(t)>5)return false
     const ca=cos(v.yaw),sa=sin(v.yaw),x=t*ca-s*sa,h=contactHull(v)
     if(abs(s*ca+t*sa-h.offset)>h.length+radius||abs(x)>h.width+radius)return false
     const z=v.z||0,top=z+Kart.roof(v)+radius
     if(b.z<z-radius||b.z>top||v.breaks?.[0]?.roll&&Damage.roll(v)?.lift>top)return false
-    if(v.comet&&v.occupied&&!v.d.out){
+    if(v.comet){
       volley(b,v,pilot,x)
       return true
     }
@@ -209,13 +228,62 @@ const Midway=(()=>{
     b.lock=.4;b.pop++;b.target=null
     return true
   }
+  // The park has its own world coordinates and four solid edges. No lap
+  // wrap, rails, track cars or automatic headers exist here.
+  function parkEdges(b){
+    const end=Kart.parkS-radius,side=Kart.parkT-radius
+    if(abs(b.s)>end){
+      b.s=Math.sign(b.s)*end
+      if(b.v*b.s>0){b.v*=-.82;b.pop++}
+    }
+    if(abs(b.t)>side){
+      b.t=Math.sign(b.t)*side
+      if(b.u*b.t>0){b.u*=-.82;b.pop++}
+    }
+  }
+  function parkBounce(b,cars){
+    parkEdges(b)
+    const ramp=Freeride.ramp(b.s,b.t)
+    let floor=Freeride.level(ramp,b.s,b.t)
+    if(ramp&&b.z+.3<floor){
+      // A low shot into a vertical ramp face rebounds on the incoming
+      // side instead of appearing on the deck several metres above it.
+      const c=cos(ramp.yaw),d=sin(ramp.yaw),x=b.s-ramp.s,y=b.t-ramp.t
+      const back=ramp.length*.5-(x*c+y*d),cross=y*c-x*d,side=ramp.width*.5-abs(cross)
+      const nx=back<side?c:-d*Math.sign(cross),ny=back<side?d:c*Math.sign(cross)
+      const push=min(back,side)+radius,impact=-(b.v*nx+b.u*ny)
+      b.s+=nx*push;b.t+=ny*push
+      if(impact>0){
+        b.v+=1.8*impact*nx;b.u+=1.8*impact*ny
+        if(impact>2)b.pop++
+      }
+      floor=0
+    }
+    if(b.z<floor+radius){
+      b.z=floor+radius
+      // Resolve against the inclined normal. Retain 80% of tangential
+      // velocity and 68% of the incoming normal speed on the rebound.
+      const slope=floor>0?ramp.h/ramp.length:0
+      const ds=slope&&slope*cos(ramp.yaw),dt=slope&&slope*sin(ramp.yaw)
+      const approach=(ds*b.v+dt*b.u-b.rise)/(1+ds*ds+dt*dt)
+      if(approach>0){
+        b.v=.8*b.v-1.48*approach*ds
+        b.u=.8*b.u-1.48*approach*dt
+        b.rise=.8*b.rise+1.48*approach
+        if(approach>2)b.pop++
+        b.bounced=true;b.hits=0
+      }
+    }
+    if(!b.lock)for(const c of cars)if(c.kart?.park&&deflect(b,c.kart,c))break
+  }
   function bounce(b,cars,dt){
     b.age+=dt;b.lock=max(0,b.lock-dt)
     b.spin+=dt*(2.4+hypot(b.v,b.u)*.44)
     b.s+=b.v*dt;b.t+=b.u*dt
     b.z+=dt*(b.rise-.5*gravity*dt)
     b.rise-=gravity*dt
-    const side=b.rail||Math.sign(b.t)||1,wall=Foot.wall(b.s,side)
+    if(b.park)return parkBounce(b,cars)
+    const side=b.rail||Math.sign(b.t)||1,wall=ballWall(b,side)
     const lo=b.rail?wall+.42:-Infinity
     const hi=b.rail?wall+max(.84,Foot.refuge(b.s,side))-.42:wall-radius
     const t=side*b.t
@@ -266,7 +334,7 @@ const Midway=(()=>{
     if(!b&&!m?.ducks)return null
     return {
       ball:b?{s:q(b.s),t:q(b.t),z:q(b.z),spin:q(b.spin),age:q(b.age),rise:q(b.rise),
-        hits:b.hits,pop:b.pop,rail:b.rail,last:b.last,head:b.head,target:b.target}:null,
+        hits:b.hits,pop:b.pop,rail:b.rail,last:b.last,head:b.head,target:b.target,...(b.park?{park:true}:{})}:null,
       ttl:q(m.ttl||0),towing:!!m.towing,ducks:m.ducks?.map(d=>({s:q(d.s),t:q(d.t),dir:d.dir}))||null
     }
   }
@@ -307,6 +375,10 @@ const Midway=(()=>{
     const lift=b.z*cam.cr/cam.f,scale=1/max(.35,1-k*lift)
     g.translate(scale*lift*(x-cam.x),scale*(lift*(y-cam.y)-b.z*cam.sr))
     g.scale(scale,scale)
+    paintBall(g,b)
+    g.restore()
+  }
+  function paintBall(g,b){
     oval(g,ink,0,0,.62,.62)
     oval(g,white,0,0,radius,radius)
     g.save()
@@ -330,7 +402,6 @@ const Midway=(()=>{
     g.quadraticCurveTo(.22,.52,radius*cos(-.35),radius*sin(-.35));g.fill()
     oval(g,'#ffffffbc',-.19,-.33,.133,.064)
     oval(g,white,-.36,-.22,.048,.045)
-    g.restore()
   }
   function duck(g,d,cam,t,i,c){
     const p=place(cam,d)
@@ -379,8 +450,8 @@ const Midway=(()=>{
       const m=c.midway
       if(!m)continue
       if(m.ducks)for(let i=m.ducks.length-1;i>=0;i--)duck(g,m.ducks[i],cam,time,i,c)
-      if(m.ball)beachBall(g,m.ball,cam)
+      if(m.ball&&!m.ball.park)beachBall(g,m.ball,cam)
     }
   }
-  return {toss,serve,step,draw,snapshot,prompt}
+  return {toss,serve,step,draw,snapshot,prompt,paintBall}
 })()

@@ -6,7 +6,7 @@ const Online=(()=>{
   const {maxPlayers}=Roster
   let socket,room,sequence=0,sendLoop,retryTimer,requestEpoch=0,started=false,order=null
   let latest,previous,arrived,notice='',final=false,latency=0,localInput=null
-  let actionSeq=0,pending=null,nextPad=null
+  let actionSeq=0,pending=null,queuedAction=null
   const sent=new Map(),slideFrames=new Map(),departed=new Set()
   const status=msg=>textAt('roomMessage',msg)
   function stop(){
@@ -14,7 +14,7 @@ const Online=(()=>{
     clearTimeout(retryTimer);clearInterval(sendLoop)
     const ws=socket
     socket=room=latest=previous=order=localInput=null
-    sequence=latency=actionSeq=0;pending=nextPad=null;sent.clear();slideFrames.clear()
+    sequence=latency=actionSeq=0;pending=queuedAction=null;sent.clear();slideFrames.clear()
     started=final=false;notice='';departed.clear()
     if(ws)ws.close()
   }
@@ -66,7 +66,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
@@ -89,7 +89,7 @@ const Online=(()=>{
         if(msg.type==='room'){
           clearTimeout(timeout)
           // Do not silently connect to a two-seat server during a rollout.
-          if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.solos||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
+          if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.solos||!msg.stunts||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -119,20 +119,30 @@ const Online=(()=>{
   }
   // The server samples the latest input at each tick. Repeat a tap until
   // the simulation acknowledges that specific attempt, even if rejected.
-  function action(name){
+  function action(name,aim){
     if(!started||final||state!=='run'||Garage.sheet||count>0||
       me.finished||me.walk?.hit||socket?.readyState!==1)return
     if(pending){
+      // Preserve a quick double jump or bailout until the launch arrives.
+      // Discard it if the pilot has changed vehicles in the meantime.
+      if(me.walk?.kart&&me.kart?.comet&&['jump','flip','eject','fun'].includes(pending.action)){
+        if(name==='jump'&&pending.action==='jump')name='flip'
+        if(name==='eject'||name==='flip'&&queuedAction?.name!=='eject'){
+          const {turn,throttle}=controls(name)
+          queuedAction={name,serial:me.kart.serial,at:performance.now(),aim:name==='flip'?{turn,throttle}:null}
+        }
+        return
+      }
       // A second pad can arrive before the previous one is acknowledged.
       // Keep the latest choice only, and never replay it as a tool action.
       if(me.walk?.instrument&&(Jam.isPad(pending.action)||pending.action==='use')&&
         (Jam.isPad(name)||name==='use'||name==='guitar'||name==='drums'))
-        nextPad={name,instrument:me.walk.instrument,at:performance.now()}
+        queuedAction={name,instrument:me.walk.instrument,at:performance.now()}
       return
     }
     if((name==='kart'||name==='fun')&&!room.karts)return status('Reload when the server finishes updating.')
     if(!room.crew&&['dash','flag','use','return','scoot','photo','ride'].includes(name))return
-    pending={action:name,actionSeq:++actionSeq}
+    pending={action:name,actionSeq:++actionSeq,...aim}
     send()
   }
   function send(){
@@ -144,8 +154,13 @@ const Online=(()=>{
         command.walkX=axes.walkX??0;command.walkY=axes.walkY??0
         if(me.walk.instrument&&axes.jamHold)command.jamHold=true
       }else if(me.walk?.kart||!me.d.out){
-        const axes=controls()
+        const axes=controls(pending?.action)
         command.turn=axes.turn;command.throttle=axes.throttle
+        // A swipe can end before its reliable command is acknowledged.
+        // Repeating it must preserve the original direction.
+        if(pending?.action==='flip'&&pending.turn==null){
+          pending.turn=command.turn;pending.throttle=command.throttle
+        }
         if(me.walk?.kart&&me.kart?.comet)command.boost=!!axes.boost
       }
     }
@@ -195,10 +210,14 @@ const Online=(()=>{
     trackSlides()
     const self=latest.cars[me.id]
     if(pending&&self.actionSeq>=pending.actionSeq){
-      const queued=nextPad
-      pending=nextPad=null
-      if(queued&&!packet.ended&&self.walk?.instrument===queued.instrument&&now-queued.at<400)
-        action(queued.name)
+      const queued=queuedAction
+      pending=queuedAction=null
+      if(queued&&!packet.ended&&now-queued.at<400){
+        const valid=queued.serial!=null?
+          self.walk?.kart&&self.kart?.serial===queued.serial&&self.kart.occupied:
+          self.walk?.instrument===queued.instrument
+        if(valid)action(queued.name,queued.aim)
+      }
     }
     if(self.pit||self.d.out||self.finished||self.walk)order=null
     if(packet.ended){final=true;clearInterval(sendLoop)}
@@ -254,18 +273,18 @@ const Online=(()=>{
         // Keep visual-only state off the compact packet baseline and
         // preserve the object identity used by chase camera, sound and skids.
         k.d={...n.d,level:c.d.level,events:[]}
-        if(prior?.serial===n.serial&&span<.15&&abs(n.s-prior.s)<10){
+        if(prior?.serial===n.serial&&prior.park===n.park&&!n.burst&&span<.15&&abs(n.s-prior.s)<10){
           const a=n.impact||n.d.out||n.sliding?0:ahead
           k.s+=a*(n.s-prior.s);k.t+=a*(n.t-prior.t)
           k.yaw+=a*angle(n.yaw-prior.yaw)
-          if(n.comet&&n.z>0&&prior.z>0)k.z=clamp(n.z+a*(n.z-prior.z),0,5.5)
-          if(elapsed&&n.impact>.12&&n.impact>prior.impact+.05)scatter(k,'spark',1)
+          if(n.comet&&n.z>0&&prior.z>0)k.z=clamp(n.z+a*(n.z-prior.z),0,n.park?25:5.5)
+          if(!k.park&&elapsed&&n.impact>.12&&n.impact>prior.impact+.05)scatter(k,'spark',1)
         }
-        if(elapsed>0)Skid.step(k,elapsed,k.pedal,clock)
+        if(!k.park&&elapsed>0)Skid.step(k,elapsed,k.pedal,clock)
       }
       if(next.midway?.ball){
         const ball=next.midway.ball,last=old?.midway?.ball
-        if(last&&ball.hits===last.hits&&ball.age>last.age&&abs(ball.s-last.s)<3&&abs(ball.t-last.t)<3){
+        if(last&&!!ball.park===!!last.park&&ball.pop===last.pop&&ball.hits===last.hits&&ball.age>last.age&&abs(ball.s-last.s)<3&&abs(ball.t-last.t)<3){
           const b={...ball}
           for(const key of ['s','t','z','spin'])b[key]+=ahead*(ball[key]-last[key])
           c.midway={...next.midway,ball:b}
@@ -294,6 +313,13 @@ const Online=(()=>{
           // motion so a bounce cannot carry a driver through the guardrail.
           const back=1-ahead
           for(const key of ['s','t','fall','z','tip'])w[key]+=back*(last[key]-w[key])
+          if(w.bones&&last.bones)w.bones=w.bones.map((v,i)=>v+back*(last.bones[i]-v))
+          if(w.gear&&w.gear.length===last.gear?.length)w.gear=w.gear.map((item,i)=>{
+            const p=last.gear[i],d={...item}
+            for(const key of ['s','t','z'])d[key]+=back*(p[key]-d[key])
+            for(const key of ['yaw','roll'])d[key]+=back*angle(p[key]-d[key])
+            return d
+          })
           w.twist+=back*angle(last.twist-w.twist)
           w.yaw+=back*angle(last.yaw-w.yaw)
         }
@@ -347,6 +373,7 @@ const Online=(()=>{
     if(c.rescue?.by!=null)return 'rescued'
     if(c.rescue?.spray)return 'spraying'
     if(w.instrument)return w.phrase?(w.instrument==='guitar'?'solo':'fill'):w.instrument
+    if(w.kart&&c.kart?.park)return 'stunt park'
     if(w.kart&&c.kart?.comet)return c.kart.z>.4?'flying':'Comet'
     if(w.kart)return compact?'kart':'go-karting'
     if(w.scoot)return c.stock?'cooler':'stool'

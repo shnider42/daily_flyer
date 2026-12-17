@@ -583,3 +583,58 @@ test('Music pads play from the keyboard, pointer holds and touch without losing 
   assert.ok(!last.jamHold)
   assert.deepEqual(actions,['lead1','lead2','lead3','lead4','use','use','lead3'])
 })
+
+test('a Comet can dodge mid-boost, flick in any direction, eject and switch venues',()=>{
+  const {env,game,point,$}=mobile()
+  env.me.walk={post:{},kart:true}
+  const k=env.me.kart={comet:true,z:0,vz:0,canFlip:true}
+  let time=0
+  const tick=()=>game.frame(time+=40)
+  const taps=[],frames=[]
+  env.simulate=(dt,x,y,net,cmd)=>{
+    frames.push([x,y,cmd.boost])
+    if(cmd.action)taps.push([cmd.action,x,y,cmd.boost])
+  }
+  const key=code=>{env.onkeydown({code,preventDefault(){}});tick();env.onkeyup({code});tick()}
+  key('Space')
+  k.z=3
+  key('Space')
+  k.park=k.grounded=true
+  key('Space')
+  assert.deepEqual(taps.splice(0).map(t=>t[0]),['jump','flip','jump'])
+  k.grounded=false
+  point('left','pointerdown',3,25)
+  point('fly','pointerdown',4)
+  tick()
+  assert.deepEqual(taps.pop(),['flip',-1,0,true])
+  key('KeyX')
+  assert.deepEqual(taps.pop(),['flip',-1,0,true])
+  point('flipComet','pointerdown',5,100,100)
+  point('flipComet','pointermove',5,130,140)
+  tick()
+  assert.deepEqual(taps.pop(),['flip',.6,-.8,true])
+  assert.deepEqual(frames.at(-1),[-1,1,true],'a flick does not take over the wheel')
+  point('flipComet','pointerup',5,130,140)
+  $('flipComet').onclick({detail:1,pointerType:'touch'})
+  point('flipComet','pointerdown',6)
+  point('flipComet','pointercancel',6)
+  point('flipComet','pointerup',6)
+  tick()
+  assert.equal(taps.length,0)
+  point('flipComet','pointerdown',7)
+  point('flipComet','pointerup',7)
+  tick()
+  assert.deepEqual(taps.pop(),['flip',-1,0,true])
+  point('fly','pointerup',4)
+  point('left','pointerup',3)
+  key('ShiftLeft');key('KeyG');key('KeyQ');key('KeyK')
+  point('stuntPark','pointerdown',8);tick()
+  point('ejectComet','pointerdown',9);tick()
+  assert.deepEqual(taps.splice(0).map(t=>t[0]),['flip','park','eject','kart','park','eject'])
+  k.reboot=1.2
+  key('KeyX');key('KeyQ');key('KeyG')
+  env.me.kart={comet:false}
+  key('KeyX');key('KeyQ');key('KeyG')
+  point('ejectComet','pointerdown',10);tick()
+  assert.equal(taps.length,0)
+})

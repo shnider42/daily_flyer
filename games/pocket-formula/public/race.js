@@ -127,6 +127,10 @@ function fittings(d){
   return bits
 }
 function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
+  if(c.comet){
+    c.impact=max(c.impact,severity)
+    return Kart.crash(c,speed)
+  }
   const d=c.d,before=d.broken,retired=!!d.out
   const attached=(c.isKart||c.stock||speed>=26)?fittings(d):0
   const first=d.events.length
@@ -233,6 +237,7 @@ function wallContact(c,side,limit){
     const speed=hypot(normal,.21*tangent*min(1,normal/22))
     c.t=side*limit
     hit(c,zone,corner,severity,speed,side,c.stock?abs(facing):0,facing<0?-1:1)
+    if(c.burst)return
     c.wallLock=c.stock?.32:.85
     c.wallSide=side
     if(c.d.broken){
@@ -1359,7 +1364,7 @@ function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0,squeeze=false){
     hit(c,zone,side,severity,load,0,frontal,x*dx+y*dy<0?-1:1)
     body.h=contactHull(c)
   }
-  if(fixed)return
+  if(fixed||c.burst)return
   // A light kart can be pushed even when parked, including sideways
   // with the brakes on. Keep the impulse in the track frame as it spins.
   if(c.isKart&&fresh&&speed>1){
@@ -1433,7 +1438,7 @@ function collide(){
         if(!pass&&contacts.size)contacts.delete(key)
         continue
       }
-      if(a.c.pit&&b.c.pit)continue
+      if(a.c.pit&&b.c.pit||a.c.burst||b.c.burst)continue
       const dx=b.p.x-a.p.x+b.h.offset*b.x-a.h.offset*a.x
       const dy=b.p.y-a.p.y+b.h.offset*b.y-a.h.offset*a.y
       // At Suzuka a car on the bridge can be directly above a car
@@ -1460,7 +1465,9 @@ function collide(){
       // In a mixed pair the kart has about 29% of the effective mass.
       // Apportion impulse, structural load and displacement consistently.
       const mixed=kart&&!a.c.isKart
-      if(!a.c.pit)bump(a,axis.nx,axis.ny,dx,dy,axis.speed*(mixed?.45:1),fresh&&!tandem,fixedA,axis.frontal,squeeze)
+      // A pilot can bounce off their own parked car without damaging
+      // or retiring it. Other drivers still have normal race contacts.
+      if(!a.c.pit&&!(b.c.comet&&a.c.id===b.c.ownerId))bump(a,axis.nx,axis.ny,dx,dy,axis.speed*(mixed?.45:1),fresh&&!tandem,fixedA,axis.frontal,squeeze)
       if(!b.c.pit)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed*(mixed?1.55:1),fresh&&!tandem,fixedB,axis.frontal,squeeze)
       contacts.add(key)
       if(fixedA&&fixedB)continue
@@ -1585,8 +1592,10 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
     }else drive(c,dt,turn,throttle)
   }
   if(!timed){
+    for(const c of cars)if(c.stowedKart||c.stowedComet)Kart.reserves(c,dt)
     for(const c of cars)if(c.kart)Kart.step(c,dt,inputs?inputs[c.slot]||{}:{turn,throttle,boost:!!local?.boost})
     collide()
+    if(typeof Freeride!=='undefined')Freeride.collide(cars)
     for(const c of cars)if(c.kart)Kart.finishStep(c,cars,dt)
   }
   // The parked car keeps its own lap position, collision body and damage.
@@ -1655,12 +1664,15 @@ function onlineRace(options){
           walk:w?{s:quant(w.s),t:quant(w.t),yaw:quant(w.yaw),z:quant(w.z),speed:quant(w.speed),
             stride:quant(w.stride),jump:quant(w.jump||0),safe:!!w.safe,hit:!!w.hit,
             ...(w.hit?{fall:quant(w.fall),roll:quant(w.roll),rehits:w.rehits,
-              tip:quant(w.tip),twist:quant(w.twist)}:{}),
+              tip:quant(w.tip),twist:quant(w.twist),
+              ...(w.bones?{bones:w.bones}:{}),
+              ...(w.gear?.length?{gear:ScatterGear.snapshot(w,quant)}:{})}:{}),
             ...(w.post&&!w.hit?{
               ...(typeof Jam!=='undefined'?Jam.snapshot(w):{}),
               post:{s:quant(w.post.s),t:quant(w.post.t),bell:quant(w.post.bell)},
               dash:quant(w.dash),dashWait:quant(w.dashWait),flag:quant(w.flag),flagWait:quant(w.flagWait),
               returning:quant(w.returning),kit:w.kit,work:quant(w.work),elapsed:quant(w.elapsed||0),
+              ...(c.stowedKart?{spareWait:quant(Kart.remaining(c.stowedKart))}:{}),
               notice:w.notice,ttl:quant(w.ttl),ride:w.ride,hail:w.hail,camera:w.camera,kart:!!w.kart,
               flash:quant(w.flash),shutter:quant(w.shutter),scoot:w.scoot,
               ...(w.scoot?{spin:quant(w.spin),horn:quant(w.horn),hornWait:quant(w.hornWait),

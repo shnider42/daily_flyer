@@ -111,3 +111,28 @@ The four foreground Chromium 138.0.7204.0 contexts and a local Node 24.24.0 serv
 Both rooms ran 2,713 simulation steps during the sample. Server step p50 / p95 / worst in ms was 0.046 / 0.199 / 118.796 for Formula and 0.056 / 0.200 / 7.251 for Stock. The worst Formula step exceeded the 11.1 ms simulation interval, and individual frames in both rooms exceeded the audio scheduling window. Long stalls can still drop notes.
 
 Separate stereo renders in Chromium at 44.1 and 48 kHz isolated the music with other channels muted. A group of synchronized kits placed to one side initially clipped. Weighting the shared drum gain by the audible level of each kit kept sample peaks below 0.80 in the final checks. Guitar and drums reached silence at 60 m. The tests also checked left and right placement, high-frequency loss, mute and leaving the audible area.
+
+## Stunt Park and detached gear, v26
+
+Four foreground Chromium 138.0.7204.0 contexts on Linux, software Canvas 2D with GPU disabled. The local Node 24.24.0 race server and browsers shared an Intel Xeon Platinum 8573C. Desktop DPR 1 and emulated phone DPR 3. Each no-AI room started at Indianapolis with four live slots. After everyone entered Stunt Park, the players served, flipped into the balls, boosted, bailed out in flight and respawned. All four drove over two ramps, cleared two hoops, hit the far fence and respawned with progress intact. The fourth driver returned to the circuit.
+
+The 30-second foreground samples started after 2.5 seconds of warmup in this split room. Formula Auto and Stock Low used the launch bay and circuit views. In Formula Low the three remaining pilots made one more full-speed run through the park, then stayed in their bays after respawning. The fourth driver stayed connected after the host left. State Hz is received snapshot rate. Ack is median time in milliseconds to receive a snapshot acknowledging an input on the local socket.
+
+| Room and detail | CSS px | Scene buffer px | FPS | Frame p50 / p95 / worst ms | State Hz | Ack ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Formula Auto | 2560×1440 | 1099×618 | 33.0 | 33.3 / 50 / 150 | 22.46 | 25.6 |
+| Formula Auto | 1280×720 | 1099×618 | 32.4 | 33.3 / 50 / 133.2 | 22.45 | 28.3 |
+| Formula Auto | 428×926 | 561×1213 | 32.9 | 33.3 / 50 / 150 | 22.46 | 25.5 |
+| Formula Auto | 926×428 | 1213×561 | 32.6 | 33.3 / 50 / 150 | 22.46 | 27.9 |
+| Formula Low | 2560×1440 | 1108×623 | 32.7 | 33.3 / 50 / 133.4 | 22.49 | 27.6 |
+| Formula Low | 1280×720 | 1108×623 | 31.8 | 33.3 / 50.1 / 133.4 | 22.48 | 28.7 |
+| Formula Low | 428×926 | 565×1222 | 32.4 | 33.3 / 50 / 133.3 | 22.48 | 26.8 |
+| Formula Low | 926×428 | 1222×565 | 32.1 | 33.3 / 50 / 216.6 | 22.48 | 27.2 |
+| Stock Low | 2560×1440 | 1108×623 | 28.8 | 33.3 / 50.1 / 166.7 | 22.40 | 29.6 |
+| Stock Low | 1280×720 | 1108×623 | 28.2 | 33.3 / 66.7 / 150 | 22.39 | 31.0 |
+| Stock Low | 428×926 | 565×1222 | 29.9 | 33.3 / 50.1 / 150.1 | 22.43 | 28.0 |
+| Stock Low | 926×428 | 1222×565 | 29.6 | 33.3 / 50.1 / 150 | 22.39 | 31.4 |
+
+Server step p50 / p95 / worst in ms was 0.088 / 0.249 / 14.186 for Formula Auto, 0.076 / 0.225 / 10.512 for Formula Low and 0.087 / 0.276 / 10.636 for Stock Low. Each sample contained 2,707 or 2,708 steps. All rooms stayed close to 22.5 updates per second. Under four-way software rendering, desktop fell short of the 60 FPS goal. Stock also fell just below the 30 FPS mobile goal. This setup does not measure a physical phone or hardware-accelerated desktop.
+
+Tests check joint separation, repeat impacts, ground constraints, gear bounces and both clients receiving matching poses and equipment through compact snapshots. Resting joints stop updating when motion is small. Gear data stays separate from race damage and does not add vehicle collision bodies.

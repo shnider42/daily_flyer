@@ -20,12 +20,24 @@ const Kart=(()=>{
   const distance=200,replace=9
   const stopped=k=>!k.z&&!k.vz&&k.v<.45&&abs(k.u)<.45&&!(k.breaks?.[0]?.roll&&k.retired<1.65)
   const remaining=k=>k?.d.out?max(0,replace-k.retired):0
+  function waitForKart(c){
+    return c.walk?.spareWait??remaining(c.kart&&!c.kart.comet?c.kart:c.stowedKart)
+  }
+  function reserves(c,dt){
+    const kart=c.stowedKart,comet=c.stowedComet
+    if(remaining(kart))kart.retired+=dt
+    if(comet){
+      comet.boost=min(1,comet.boost+dt*.25)
+      comet.serveWait=max(0,comet.serveWait-dt)
+    }
+  }
   // Human seats are consecutive at the back of the grid. Keep the regular
   // race allocation-free and append active karts in stable slot order.
-  function field(cars){
+  function field(cars,visual=false){
     let bodies=cars
     for(let i=cars.length-1;i>=0&&cars[i].human;i--){
-      if(!cars[i].kart)continue
+      const k=cars[i].kart
+      if(!k||k.park||!visual&&k.burst)continue
       if(bodies===cars)bodies=cars.slice()
       bodies.push(cars[i].kart)
     }
@@ -38,8 +50,9 @@ const Kart=(()=>{
       gravelTime:0,engineOff:false,horn:0,hornWait:0,reverse:false,back:0,retired:0,
       occupied:false,stopping:false,ovalSpeed:0,serial:(c.kartSerial||0)+1}
     if(comet)Object.assign(k,{comet:true,z:0,vz:0,pitch:0,bank:0,boosting:false,boost:1,
-      serveWait:0,hits:0,aerials:0})
-    Damage.init(k,c.d.level,c.d.random)
+      serveWait:0,hits:0,aerials:0,park:false,grounded:true,flip:0,flipX:0,flipY:0,kick:0,canFlip:true,
+      rings:0,nextRing:0,stress:0,blaze:0,burst:0,reboot:0,shield:0,pilot:null})
+    Damage.init(k,comet?'basic':c.d.level,c.d.random)
     Strategy.fit(k,'medium')
     return k
   }
@@ -50,7 +63,7 @@ const Kart=(()=>{
     for(const b of bodies){
       if(b.finished||b===c.kart||clearAbove(k,b))continue
       const w=b.walk
-      if(b!==c&&w&&!w.safe&&hypot(roadGap(w,k),w.t-k.t)<1.9)return false
+      if(b!==c&&w&&!w.kart&&!w.safe&&hypot(roadGap(w,k),w.t-k.t)<1.9)return false
       if(abs(roadGap(b,k))>12)continue
       const other=footprint(b)
       if(abs(a.p.height-other.p.height)>3)continue
@@ -64,12 +77,146 @@ const Kart=(()=>{
     w.s=k.s;w.t=k.t;w.speed=k.v;w.yaw=k.yaw;w.z=k.z||0
     k.helmetThrown=!!c.helmetThrown
   }
+  // The Comet uses its own loss and recovery cycle. No race retirement,
+  // repairs, driver casualty state or random mechanical fault is involved.
+  const floor=(s,t)=>Freeride.floor(s,t)
+  const airLimit=(s,side)=>{
+    // Keep the local track coordinate valid on the inside of hairpins.
+    const edge=barrier(s,side)
+    const curve=at(s).k*side
+    return edge+clamp(curve>0?.73/curve-edge:15,0,15)
+  }
+  const airborne=k=>k.park?!k.grounded:!!(k.z||k.vz)
+  function burst(k){
+    if(k.burst)return
+    k.burst=.001;k.blaze=0;k.reboot=1.65
+    k.reseat=k.occupied||!!k.pilot
+    k.occupied=k.boosting=k.stopping=k.reverse=false
+    k.engineOff=true;k.skating=null;k.flip=0;k.canFlip=false
+    k.v=k.u=k.vz=k.horn=k.pedal=0
+    k.impact=1
+  }
+  function crash(k,speed){
+    if(!k.comet||k.burst||speed<14||k.shield>0)return
+    // Repeated smaller blows add up. Burning gives the pilot a moment
+    // to bail. A square impact at speed breaks the shell immediately.
+    k.impact=max(k.impact,min(1,speed/25))
+    if(speed>=33||k.blaze&&speed>=17)return burst(k)
+    k.stress=min(1,k.stress+.28+(speed-14)*.072)
+    if(!k.blaze&&(speed>=24||k.stress>=1||k.d.random()<k.stress))k.blaze=1.35
+  }
+  function eject(k){
+    k.pilot={age:0,x:0,y:0,z:k.z+1.1,vz:max(-3,k.vz)+4.8,side:k.slot%2?-1:1}
+    k.occupied=k.boosting=k.stopping=false
+    k.engineOff=true;k.horn=0
+  }
+  function tumble(k,dt){
+    const p=k.pilot
+    if(p.landed)return
+    p.age+=dt
+    p.x=p.side*min(4,3.4*p.age)
+    p.y=-min(3,p.age*1.35)
+    p.z+=dt*(p.vz-7*dt);p.vz-=14*dt
+    const ground=k.park?floor(k.s+p.y*cos(k.yaw)-p.x*sin(k.yaw),k.t+p.y*sin(k.yaw)+p.x*cos(k.yaw)):0
+    if(p.z<=ground&&p.vz<0){
+      p.z=ground;p.landed=true
+      // No pilot state ever passes into the on-foot retirement logic.
+      burst(k)
+    }
+  }
+  function flip(k,input){
+    if(!k.canFlip||k.flip||k.skating||k.blaze)return
+    const x=abs(input.turn||0)>.2?input.turn:0,y=abs(input.throttle||0)>.2?input.throttle:x?0:1
+    const n=hypot(x,y)
+    k.flipX=x/n;k.flipY=y/n
+    const dodge=airborne(k)
+    k.flip=.001;k.canFlip=false;k.grounded=false
+    k.vz=dodge?max(2.9,k.vz+2):7.6
+    const forward=(k.reverse?-k.v:k.v)+k.flipY*13
+    k.v=min(58,abs(forward));k.reverse=forward<0
+    if(k.park)k.u+=17*k.flipX
+    else{
+      // Road lateral velocity is in track coordinates. Apply a sideways
+      // impulse over the spin independently of ordinary tire slip.
+      k.u=forward*sin(k.yaw)
+      k.kick=18*k.flipX
+    }
+  }
+  function place(c,k,cars){
+    const base=k.anchor||{s:c.s,t:c.t}
+    const bodies=field(cars)
+    k.yaw=0
+    for(const ds of [0,5,-5,10,-10,15,-15,25,-25]){
+      k.s=base.s+ds
+      for(const t of [base.t,0,-3,3,-5,5]){
+        k.t=t
+        if(free(k,c,bodies))return true
+      }
+    }
+    return false
+  }
+  function resetComet(c,cars,park,respawn){
+    const old=c.kart,w=c.walk,next=create(c,cars.length,true)
+    next.anchor=park&&!old.park&&!airborne(old)?{s:old.s,t:old.t}:old.anchor
+    next.park=park
+    next.occupied=true
+    next.hits=old.hits;next.aerials=old.aerials
+    next.rings=old.rings;next.nextRing=old.nextRing
+    next.shield=respawn?1.2:.48
+    next.held=old.held
+    if(!respawn){
+      next.serveWait=old.serveWait;next.boost=old.boost;next.stress=old.stress
+    }
+    if(park){
+      Freeride.spawn(next)
+      // Each driver's launch lane is distinct. Skip anyone idling there.
+      for(let i=0;i<4&&cars.some(b=>b!==c&&b.kart?.park&&hypot(b.kart.s-next.s,b.kart.t-next.t)<3.75);i++)next.s-=6
+    }else if(!place(c,next,cars)){
+      // A pile-up can briefly cover the entire grid. Stay out of the
+      // collision field and try again instead of spawning inside a car.
+      if(respawn)old.reboot=.25
+      else TrackCrew.tell(w,'Return blocked · Try again')
+      return
+    }
+    next.start=next.s
+    if(c.midway?.ball)c.midway.ball=null
+    c.kart=next;c.kartSerial=next.serial
+    for(const b of field(cars))contacts.delete(pairKey(next,b))
+    seat(c)
+  }
+  function stuntStep(c,k,dt,input){
+    k.shield=max(0,k.shield-dt)
+    k.stress=max(0,k.stress-dt*.046)
+    if(k.pilot)tumble(k,dt)
+    if(k.blaze&&(k.blaze-=dt)<=0)burst(k)
+    if(k.burst){
+      k.burst+=dt
+      k.reboot=max(0,k.reboot-dt)
+      if(!k.reboot&&(!k.pilot||k.pilot.landed)){
+        if(k.reseat)resetComet(c,cars,k.park,true)
+        else c.kart=null
+      }
+      return true
+    }
+    if(k.flip){
+      k.flip+=dt/.54
+      if(k.flip>=1){k.flip=0;k.kick=0}
+    }
+    if(!k.flip&&!airborne(k))k.canFlip=true
+    if(!k.park)return false
+    if(input.boost&&!k.held&&k.occupied)launch(k)
+    k.held=!!input.boost
+    Freeride.step(k,dt,k.occupied?input:{turn:0,throttle:0,boost:false})
+    if(k.pilot&&k.grounded)burst(k)
+    return true
+  }
   function board(c,cars,comet=false){
     const w=c.walk,old=c.kart
     if(!w?.post||w.hit||w.kart||w.jump||w.ride!=null||w.scoot||w.camera)return
     if(w.safe)return TrackCrew.tell(w,'Jump back onto the track')
     if(w.kit)return TrackCrew.tell(w,'Deliver your supplies first')
-    if(remaining(old))return TrackCrew.tell(w,'Replacement in '+Math.ceil(remaining(old))+'s')
+    if(old?.burst||old?.blaze)return TrackCrew.tell(w,'Stay clear of the Comet')
+    if(!comet&&waitForKart(c))return TrackCrew.tell(w,'Replacement in '+Math.ceil(waitForKart(c))+'s')
     if(old&&!stopped(old))return TrackCrew.tell(w,'Wait for the vehicle to stop')
     const nearby=old&&!old.d.out&&!!old.comet===comet&&TrackCrew.distance(w,old)<2.8
     if(!nearby){
@@ -84,11 +231,17 @@ const Kart=(()=>{
       if(!found)return TrackCrew.tell(w,'Find clear pavement')
       // Calling a parked kart over does not heal it, reset wear or
       // create extra wrecks. Only a total loss earns a replacement.
-      if(old&&!old.d.out){
-        next.d=old.d;next.wear=old.wear
-        // The two variants share one chassis and one boost reservoir.
-        if(old.boost!=null)for(const key of ['boost','serveWait','hits','aerials'])next[key]=old[key]
+      // Stow the other toy off the field. Keep each chassis, wear and
+      // boost independent even when repeatedly swapping vehicles.
+      const matching=old&&!!old.comet===comet
+      const saved=matching?old:comet?c.stowedComet:c.stowedKart
+      if(saved&&!saved.d.out){
+        next.d=saved.d;next.wear=saved.wear
+        if(comet)for(const key of ['boost','serveWait','hits','aerials','stress','rings','nextRing'])next[key]=saved[key]
       }
+      if(!matching&&old)c[old.comet?'stowedComet':'stowedKart']=old
+      c[comet?'stowedComet':'stowedKart']=null
+      if(comet)next.anchor={s:next.s,t:next.t}
       c.kart=next;c.kartSerial=next.serial
       for(const b of bodies)contacts.delete(pairKey(next,b))
     }
@@ -122,8 +275,18 @@ const Kart=(()=>{
       TrackCrew.drop(w)
     }
   }
-  function action(c,name,cars){
+  function action(c,name,cars,input={}){
     const k=c.kart
+    if(k.comet){
+      if(k.burst||k.pilot)return
+      if(name==='eject')return eject(k)
+      if(k.blaze)return
+      if(name==='park'||k.park&&['kart','enter','comet'].includes(name)){
+        if(typeof Freeride!=='undefined')resetComet(c,cars,!k.park,false)
+        return
+      }
+      if(name==='flip'&&!k.stopping)return flip(k,input)
+    }
     if(name==='kart'||name==='enter'||name==='comet'&&k.comet){
       if(stopped(k))return leave(c,cars)
       k.stopping=!k.stopping
@@ -137,8 +300,9 @@ const Kart=(()=>{
   // then gravity takes over until the wheels touch down. Never auto-launch
   // on the next landing just because a trigger is still held.
   function launch(k){
-    if(k.z||k.vz||k.reverse||k.skating||k.boost<.12)return
-    k.vz=7.2
+    if(airborne(k)||k.reverse||k.skating||k.boost<.12)return
+    k.grounded=false
+    k.vz=k.park?9.5:7.2
     k.boost-=.12
   }
   function flight(k,dt,held,turn){
@@ -154,7 +318,9 @@ const Kart=(()=>{
       if(k.z>5.5){k.z=5.5;k.vz=min(k.vz,0)}
       if(k.z<=0){
         k.impact=max(k.impact,min(.28,abs(k.vz)*.023))
-        k.z=k.vz=0;k.boosting=false
+        k.z=k.vz=0;k.boosting=false;k.grounded=true
+        if(!k.flip)k.canFlip=true
+        if(k.pilot)burst(k)
       }
     }
     const response=1-Math.exp(-dt*10)
@@ -164,14 +330,17 @@ const Kart=(()=>{
   // Negative keys keep the ordinary car-to-car latch stable when a kart
   // is added or removed. Never change the indices used by the lap table.
   const pairKey=(k,b)=>-1-min(k.id,b.id)*64-max(k.id,b.id)
+  const cometHealth={grip:1,traction:1,power:1,braking:1,drag:0,pull:0}
   function step(c,dt,input){
     const k=c.kart
     k.impact=max(0,k.impact-2*dt)
     k.horn=max(0,k.horn-dt);k.hornWait=max(0,k.hornWait-dt)
-    if(k.boost!=null){
+    if(k.comet){
       k.serveWait=max(0,k.serveWait-dt)
+      if(stuntStep(c,k,dt,input))return
       const pilot=k.occupied&&!k.d.out&&!k.stopping
-      if(k.comet)flight(k,dt,pilot&&input.boost===true,pilot?input.turn||0:0)
+      flight(k,dt,pilot&&input.boost===true,pilot?input.turn||0:0)
+      if(k.burst)return
       if(!k.z)k.boost=min(1,k.boost+dt*.25)
     }
     if(k.d.out){
@@ -186,7 +355,7 @@ const Kart=(()=>{
     const turn=braking?0:clamp(input.turn||0,-1,1)
     const prev=k.v,wasBack=k.reverse
     k.pedal=throttle
-    const health=Damage.step(k,dt,throttle),rubber=Strategy.step(k,k.z?0:dt,throttle)
+    const health=k.comet?cometHealth:Damage.step(k,dt,throttle),rubber=k.comet?cometHealth:Strategy.step(k,dt,throttle)
     if(k.d.out)return
     k.gravel=!k.z&&gravel(k.s,k.t)
     const hill=hillForces(k),loose=k.gravel?.65:0
@@ -209,7 +378,7 @@ const Kart=(()=>{
     else if(demand>0)driveForce=demand*(k.reverse?4.8:k.comet?12.5:9.6)*health.power*rubber.traction*(1-loose)
     else driveForce=demand*(k.comet?18:14)*health.braking*rubber.braking*(1-loose)
     const drag=(k.z?.25:1.38)+(k.comet?.0031:.0065)*k.v*k.v+health.drag+(k.gravel?min(18,k.v*.86):0)
-    const top=k.reverse?5:k.comet?58:36
+    const top=k.reverse&&!(k.comet&&k.z)?5:k.comet?58:36
     if(k.v||driveForce>0)k.v=clamp(k.v+dt*(driveForce+(k.z?0:dir*hill.gravity)-drag),0,max(top,k.v-dt*12))
     if(k.skating)advanceSlide(k,dt,turn,throttle,grip,prev,point(k.s))
     else{
@@ -217,8 +386,19 @@ const Kart=(()=>{
       advancePlayer(k,dt,turn,grip,loose,health.pull,wasBack?-prev:prev)
       k.v=abs(k.v)
     }
+    if(k.kick){
+      const shove=dt*k.kick
+      k.s-=shove*sin(k.yaw);k.t+=shove*cos(k.yaw)
+      k.kick*=Math.exp(-dt*2.35)
+    }
     const side=sign(k.t)||1,limit=barrier(k.s,side)-stockSpan(k,side)
-    if(abs(k.t)>=limit)wallContact(k,side,limit)
+    if(abs(k.t)>=limit){
+      if(k.comet&&k.z>1.55){
+        if(abs(k.t)>airLimit(k.s,side))burst(k)
+      }else if(k.comet&&abs(k.t)>limit+3)burst(k)
+      else wallContact(k,side,limit)
+    }
+    if(k.comet&&k.burst)return
     if(k.v<.05&&!k.skating&&!demand)k.u=k.v=0
     if(k.z)k.tireSlip=0
     else Skid.step(k,dt,throttle,clock+retireTime)
@@ -226,11 +406,14 @@ const Kart=(()=>{
   function finishStep(c,cars,dt){
     const k=c.kart
     k.ovalSpeed=(k.reverse?-1:1)*k.v*cos(k.yaw)
-    if(!k.occupied)return
+    if(!k.occupied){
+      if(k.pilot||k.reseat)seat(c)
+      return
+    }
     seat(c)
     if(k.impact>.05)k.clean=false
     if(k.impact&&c===me)impactPulse=max(impactPulse,k.impact)
-    if(k.stopping&&stopped(k))return leave(c,cars)
+    if(k.stopping&&stopped(k)&&!k.blaze)return leave(c,cars)
     if(k.comet||k.d.out||k.result||!k.time&&k.v<.1)return
     k.time+=dt
     if(k.s-k.start>=distance){
@@ -244,6 +427,9 @@ const Kart=(()=>{
     if(!k)return null
     return {isKart:true,ownerId:k.ownerId,id:k.id,serial:k.serial,stock:k.stock,number:k.number,color:k.color,accent:k.accent,
       ...(k.comet?{comet:true,z:q(k.z),vz:q(k.vz),pitch:q(k.pitch),bank:q(k.bank),boost:q(k.boost),
+        park:k.park,grounded:k.grounded,flip:q(k.flip),flipX:q(k.flipX),flipY:q(k.flipY),canFlip:k.canFlip,
+        rings:k.rings,nextRing:k.nextRing,blaze:q(k.blaze),burst:q(k.burst),reboot:q(k.reboot),
+        pilot:k.pilot?{x:q(k.pilot.x),y:q(k.pilot.y),z:q(k.pilot.z),age:q(k.pilot.age),landed:!!k.pilot.landed}:null,
         boosting:k.boosting,serveWait:q(k.serveWait),hits:k.hits,aerials:k.aerials}:{}),
       helmetThrown:k.helmetThrown,occupied:k.occupied,stopping:k.stopping,engineOff:k.engineOff,
       s:q(k.s),t:q(k.t),yaw:q(k.yaw),steer:q(k.steer),v:q(k.v),u:q(k.u),pedal:q(k.pedal),
@@ -251,5 +437,6 @@ const Kart=(()=>{
       reverse:k.reverse,tireSlip:q(k.tireSlip),retired:q(k.retired),wear:k.wear.map(q),d:damage(k.d),
       breaks:k.breaks,clean:k.clean,start:q(k.start),time:q(k.time),result:k.result,hazard:k.hazard||0}
   }
-  return {board,action,step,finishStep,snapshot,field,stopped,remaining,shape,distance,pairKey,clearAbove,roof}
+  return {crash,waitForKart,reserves,airLimit,get parkS(){return Freeride.parkS},get parkT(){return Freeride.parkT},floor,get ramps(){return Freeride.ramps},get rings(){return Freeride.rings},
+    board,action,step,finishStep,snapshot,field,stopped,remaining,shape,distance,pairKey,clearAbove,roof}
 })()

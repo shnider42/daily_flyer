@@ -154,7 +154,28 @@ Tap **Gear** while on foot or press **Z**, Xbox **View** or PlayStation **Share*
 | Pick a style while playing | 7, 8, 9, 0 | D-pad up, right, down, left |
 | Start a solo rescue drill | 6 | D-pad down |
 
-**Comet.** Call this sports car on clear pavement. Its top speed is 209 km/h (130 mph), between a kart and a race car. Tap **Space** or **A / Cross** to jump. Hold to boost, steer in flight and land to recharge. On touch screens, hold **Boost** to accelerate and fly together. **Serve ball** (**T** or **LB / L1**) tosses the ball ahead. Try serving from a stop and immediately boosting. A ground volley earns one crew point and an aerial earns three. You can hit another player's ball. **K**, **F** or **Y / Triangle** brakes and parks. The Comet and kart share damage and one parking slot. Neither earns race laps.
+### Comet and Stunt Park
+
+Start **On foot**, then select **Gear → Comet** on clear pavement. The Comet reaches 209 km/h (130 mph), between a kart and a race car. It can fly over the guardrails for up to another 15 m on open stretches. Return above the rail before landing. For free driving choose **Stunt Park**. Everyone in the same room can go there together or stay on the circuit independently.
+
+| Action | Keyboard | Xbox / PlayStation |
+| --- | --- | --- |
+| Jump, hold to boost | Space | A / Cross |
+| Directional flip or dodge | X, Shift or jump again in the air | X / Square or jump again in the air |
+| Eject, even in flight | Q | D-pad right |
+| Stunt Park or return to circuit | G | D-pad up |
+| Serve a beach ball | T | LB / L1 |
+| Brake and exit on the circuit | K or F | Y / Triangle |
+
+Steer as you flip. With no direction selected the Comet flips forward. On touch, swipe **Flip** toward the desired dodge, including diagonally. The wheels need to touch down before another dodge. Serve a ball and boost after it, or use a dodge to hit it harder. A ground volley earns one crew point and an aerial earns three. You can hit another pilot's ball. Both players must be in the same area.
+
+The 480 × 330 m park has eight jumps and eight numbered hoops. Follow the arrow and fly through the highlighted hoop in the direction of its ramp to refill boost. Start by driving straight from the launch bays. Your hoop progress survives a crash. Driving in the park never earns race laps. **To circuit** returns you in the Comet. Brake and exit there to walk again.
+
+Repeated knocks can set the Comet on fire. A hard impact can break it apart immediately. **Eject** launches the pilot out of the cabin. After a loss a fresh Comet appears automatically about 1.65 seconds after the breakup, with full boost and a brief period of protection. Existing race retirements, damage to the parked race car, kart wear and kart replacement timers are independent of this reset. A parked, empty Comet can also blow up without moving its former pilot.
+
+### On-foot impacts and rescue
+
+A car striking a runner can still end their race. The speed and direction of the impact move the driver's limbs, with separate reactions to the ground, rails and subsequent contacts. Equipment scatters independently. A guitar can slide out of reach and a drum kit can split into a kick drum, two toms, two sticks and a cymbal. A passing vehicle can send a settled piece moving again. Equipment impacts follow the **Crashes & debris** volume control.
 
 **Rescue.** Look for an orange exclamation mark over a stopped wreck. From within 7 m, tap **Extinguisher** and keep the fire in range for the burst. You get three bursts and can refill at a supply post. Get within 3.6 m of a trapped driver, select **Rescue** and follow the arrow toward a rail. Keep pulling along the rail if the driver is still within 4 m of the wreck. A successful rescue gets them over the barrier. Tap **Release** to let go early. A human being rescued can move to stand up at any time. An extinguished fire earns three points and a rescue earns six. The wreck remains retired.
 

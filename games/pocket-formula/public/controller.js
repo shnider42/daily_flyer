@@ -249,6 +249,9 @@ const Controller=(()=>{
     if(pressed.includes(13)&&me.walk){requestAction('kart');return}
     if(me.walk?.kart){
       if(hit('car'))requestAction('kart')
+      else if(me.kart?.comet&&pressed.includes(15))requestAction('eject')
+      else if(me.kart?.comet&&pressed.includes(12))requestAction('park')
+      else if(me.kart?.comet&&hit('pit'))requestAction('flip')
       else if(me.kart?.comet&&hit('jump'))requestAction('jump')
       else if(me.kart?.comet&&pressed.includes(funButton))requestAction('fun')
       else if(hit('engine'))requestAction('use')
@@ -408,6 +411,12 @@ const Controller=(()=>{
     get jamHold(){
       if(!sample||!previous)return false
       return gearOpen?previous.includes(funButton)||musicPads.some(i=>previous.includes(i)):previous.includes(map.engine)
+    },
+    // Use both axes of the steering stick for a single dodge, without
+    // changing how the triggers control acceleration on ordinary frames.
+    get flipAim(){
+      if(sample&&Math.hypot(sample.walkX,sample.walkY)>.22)
+        return {turn:sample.walkX,throttle:sample.walkY}
     },
     get boost(){return !!(sample&&previous?.includes(map.jump))},
     combine:(...args)=>Input.combine(sample,...args)}

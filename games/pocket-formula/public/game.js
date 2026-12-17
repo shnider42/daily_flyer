@@ -123,7 +123,7 @@ showTuning()
 const contactsById=new Map()
 const runPad=$('runPad')
 let footX=0,footY=0,footAction=null,gearOpen=false,boostPointer=null
-let musicPointer=null
+let musicPointer=null,flipPress=null,flipAim=null
 const musicKeys=['Digit7','Digit8','Digit9','Digit0']
 function setGear(open){
   if(gearOpen!==open)musicPointer=null
@@ -140,9 +140,23 @@ $('hud').classList.toggle('touch',touch)
 function canDrill(){
   return !Online.active&&typeof Timing!=='undefined'&&Timing.footStart
 }
-function requestAction(action){
+function awaitingComet(){
+  const k=me.walk?.kart&&me.kart
+  return !!(k?.comet&&(k.reboot||k.burst||k.pilot))
+}
+function requestAction(action,aim=null){
   if(state!=='run'||Garage.sheet||count>0||Online.ended||me.walk?.hit)return
-  if(me.walk?.kart&&action!=='kart'&&action!=='use'&&!(me.kart?.comet&&['jump','fun','comet'].includes(action)))return
+  if(me.walk?.kart){
+    const k=me.kart
+    if(action!=='kart'&&action!=='use'&&!(k?.comet&&['jump','fun','comet','flip','park','eject'].includes(action)))return
+    if(k?.comet){
+      if(awaitingComet()||k.blaze&&action!=='eject')return
+      // A second jump is a dodge. Keeping the first press down never
+      // triggers a flip, even if the car goes airborne on a ramp.
+      if(action==='jump'&&(k.park?!k.grounded:k.z||k.vz))action='flip'
+      if(action==='flip')flipAim=aim
+    }
+  }else if(action==='flip'||action==='park'||action==='eject')return
   if(action==='drill'&&(!me.walk||!canDrill()))return
   // Holding boost launches directly in physics. Preserve a same-frame
   // serve instead of overwriting it with the redundant jump tap.
@@ -181,10 +195,31 @@ for(const [id,action] of Object.entries({
   leaveCar:'exit',enterCar:'enter',jumpWall:'jump',dashFoot:'dash',useKit:'use',
   waveFlag:'flag',returnFoot:'return',goScoot:'scoot',takePhoto:'photo',getRide:'ride',giveRide:'ride',
   getKart:'kart',goFun:'fun',getComet:'comet',startDrill:'drill',sprayFire:'spray',
+  ejectComet:'eject',stuntPark:'park',
   dragDriver:'rescue',guitar:'guitar',drums:'drums',playFill:'use',serveBall:'fun',
   lead1:'lead1',lead2:'lead2',lead3:'lead3',lead4:'lead4'
 }))bindTrackButton(id,()=>requestAction(action),action==='use'||action.startsWith('lead'))
 bindTrackButton('openGear',toggleGear)
+// A quick tap uses current steering. Swiping the flip pad gives touch
+// drivers all directions, including backflips without holding the brake.
+const flipPad=$('flipComet')
+flipPad.onpointerdown=e=>{
+  if(flipPad.disabled||e.button!==0||flipPress||!me.walk?.kart||!me.kart?.comet)return
+  e.preventDefault()
+  flipPress={id:e.pointerId,x:e.clientX,y:e.clientY}
+  flipPad.setPointerCapture?.(e.pointerId)
+}
+flipPad.onpointermove=flipPad.onpointerup=e=>{
+  if(e.pointerId!==flipPress?.id)return
+  const x=e.clientX-flipPress.x,y=flipPress.y-e.clientY,d=Math.hypot(x,y)
+  if(d<20&&e.type!=='pointerup')return
+  flipPress=null
+  requestAction('flip',d>=20?{turn:x/d,throttle:y/d}:null)
+}
+flipPad.onpointercancel=flipPad.onlostpointercapture=e=>{
+  if(e.pointerId===flipPress?.id)flipPress=null
+}
+flipPad.onclick=e=>{if(!e.detail&&!e.pointerType)requestAction('flip')}
 const fly=$('fly')
 fly.onpointerdown=e=>{
   if(fly.disabled||boostPointer!==null||!me.walk?.kart||!me.kart?.comet)return
@@ -238,7 +273,7 @@ function releaseControl(id){
 }
 function clearInput(){
   if(typeof Controller!=='undefined')Controller.clear()
-  keys={};footAction=null;boostPointer=musicPointer=null;setGear(false)
+  keys={};footAction=null;boostPointer=musicPointer=flipPress=flipAim=null;setGear(false)
   for(const id of contactsById.keys())releaseControl(id)
 }
 function moveStick(e,press){
@@ -392,6 +427,10 @@ onkeydown=e=>{
     e.preventDefault();requestAction('ride');return
   }
   if(state==='run'&&me.walk&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    if(me.walk.kart&&me.kart?.comet){
+      const stunt={KeyX:'flip',ShiftLeft:'flip',ShiftRight:'flip',KeyQ:'eject',KeyG:'park'}[e.code]
+      if(stunt){e.preventDefault();requestAction(stunt);return}
+    }
     if(e.code==='KeyZ'){e.preventDefault();toggleGear();return}
     if(me.walk.instrument&&(e.code==='KeyE'||musicKeys.includes(e.code))){
       e.preventDefault()
@@ -421,7 +460,8 @@ onkeydown=e=>{
 }
 onkeyup=e=>delete keys[e.code];onblur=()=>{clearInput();pause()}
 document.onvisibilitychange=()=>{if(document.hidden){clearInput();pause()}}
-function controls(){
+function controls(action){
+  if(awaitingComet())return {turn:0,throttle:0,walkX:0,walkY:0,boost:false}
   const x=!!(keys.ArrowRight||keys.KeyD)-!!(keys.ArrowLeft||keys.KeyA)
   const y=!!(keys.ArrowUp||keys.KeyW)-!!(keys.ArrowDown||keys.KeyS)
   // The parked car keeps its runner during a kart ride, but the kart
@@ -436,7 +476,8 @@ function controls(){
   if(me.walk?.kart&&me.kart?.comet){
     command.boost=!!(keys.Space||boostPointer!==null||pad?.boost)
     // A thumb on Boost can't also reach the accelerator.
-    if(boostPointer!==null&&!command.throttle)command.throttle=1
+    if(action==='flip')Object.assign(command,flipAim||pad?.flipAim)
+    else if(boostPointer!==null&&!command.throttle)command.throttle=1
   }
   return command
 }
@@ -449,13 +490,16 @@ function frame(now){
     sampleFrame(dt)
     const instrument=me.walk?.instrument
     const walking=!!me.walk,hit=!!me.walk?.hit,karting=!!me.walk?.kart
-    const command=controls(),{turn,throttle}=command
+    const lost=awaitingComet(),command=controls(),{throttle}=command
     if(Online.active)Online.advance(now)
     else{
       // A stationary grid can catch up to real time after a slow frame.
       carry+=min(.25+max(0,count),dt)
       while(carry>=1/90&&state==='run'){
-        const finish=simulate(1/90,turn,throttle,null,footAction?{...command,...footAction}:command)
+        // A flick changes direction for the flip itself, not every
+        // physics tick in this frame.
+        const input=footAction?.action==='flip'?controls('flip'):command
+        const finish=simulate(1/90,input.turn,input.throttle,null,footAction?{...input,...footAction}:input)
         footAction=null
         carry-=1/90
         if(typeof Timing!=='undefined'&&timed?.result)Timing.score()
@@ -463,7 +507,7 @@ function frame(now){
       }
     }
     if(state==='run'){
-      if(walking!==!!me.walk||hit!==!!me.walk?.hit||karting!==!!me.walk?.kart)clearInput()
+      if(walking!==!!me.walk||hit!==!!me.walk?.hit||karting!==!!me.walk?.kart||!lost&&awaitingComet())clearInput()
       if(instrument!==me.walk?.instrument){
         musicPointer=null
         for(const code of [...musicKeys,'KeyE'])delete keys[code]

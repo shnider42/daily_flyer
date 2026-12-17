@@ -106,3 +106,73 @@ test('Comet camera keeps nearby aerial returns in frame on phones and wide scree
     }
   }
 })
+
+test('all eight dodge directions turn through the underbody and recover the roof',()=>{
+  const c=comet()
+  c.z=3
+  const upright=paint(c,0,1),directions=new Set()
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4
+    c.flipX=Math.sin(a);c.flipY=Math.cos(a)
+    c.flip=.125
+    const winding=paint(c,0,.574)
+    directions.add(JSON.stringify(winding.path))
+    assert.ok(winding.colors.includes('#d0ffff'))
+    for(const f of [.25,.5,.75])for(const pitch of [1,.574,.34]){
+      c.flip=f
+      const body=paint(c,0,pitch)
+      paint(c,0,pitch,CarArt.cometShadow)
+      if(f===.5){
+        assert.ok(body.colors.includes('#41e3fc'))
+        assert.deepEqual(body.labels,[])
+      }
+    }
+    c.flip=0
+    assert.deepEqual(paint(c,0,1),upright)
+  }
+  assert.equal(directions.size,8)
+})
+
+test('a burning Comet sheds its own shell and wheels without changing race damage',()=>{
+  const c=comet(),clean=JSON.stringify(c.d)
+  const fx=()=>paint(c,.4,.574,CarArt.effects)
+  c.blaze=.51
+  const fire=fx()
+  assert.ok(fire.colors.includes('#ff4713')&&fire.colors.includes('#171a20'))
+  c.blaze=0;c.burst=.17;c.occupied=false
+  assert.deepEqual(paint(c).path,[])
+  assert.deepEqual(paint(c,0,1,CarArt.cometShadow).path,[])
+  const flash=fx()
+  assert.ok(flash.colors.includes('#fff6d6'))
+  assert.equal(flash.colors.filter(x=>x==='#ffab45').length,4)
+  assert.ok(flash.colors.includes(c.color))
+  c.burst=.66
+  const debris=fx()
+  assert.notDeepEqual(debris.path,flash.path)
+  assert.deepEqual(debris,paint(JSON.parse(JSON.stringify(c)),.4,.574,CarArt.effects))
+  c.burst=1.65
+  assert.deepEqual(fx().path,[])
+  assert.equal(JSON.stringify(c.d),clean)
+})
+
+test('a helmeted pilot has independent altitude, forward travel and a landing pose',()=>{
+  const c=comet()
+  c.occupied=false
+  c.z=4
+  c.pilot={age:.1,x:1.4,y:2.1,z:5}
+  const draw=()=>paint(c,0,1,CarArt.effects)
+  const airborne=draw()
+  assert.ok(airborne.colors.includes('#3b96ff'))
+  assert.ok(airborne.path.some(p=>p.length===2&&p[0]===1.4&&p[1]===-2.1))
+  c.z=0
+  // The passenger's position should be unaffected by the hull landing.
+  assert.deepEqual(draw(),airborne)
+  c.pilot.age=.56
+  assert.notDeepEqual(draw().path,airborne.path)
+  c.pilot.z=0
+  c.pilot.landed=true
+  c.burst=1.62;c.reboot=.03
+  const landed=draw()
+  assert.ok(landed.colors.includes('#3b96ff'))
+  assert.ok(landed.opacity.some(a=>a>0&&a<.1))
+})
