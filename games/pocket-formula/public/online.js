@@ -121,7 +121,7 @@ const Online=(()=>{
   // the simulation acknowledges that specific attempt, even if rejected.
   function action(name,aim){
     if(!started||final||state!=='run'||Garage.sheet||count>0||
-      me.finished||me.walk?.hit&&name!=='medic'||socket?.readyState!==1)return
+      me.finished||me.walk?.gust||me.walk?.hit&&name!=='medic'||socket?.readyState!==1)return
     if(pending){
       // Preserve a quick double jump or bailout until the launch arrives.
       // Discard it if the pilot has changed vehicles in the meantime.
@@ -148,7 +148,7 @@ const Online=(()=>{
   function send(){
     if(!started||final||socket?.readyState!==1||socket.bufferedAmount>8192)return
     const command={turn:0,throttle:0,walkX:0,walkY:0}
-    if(state==='run'&&!Garage.sheet&&!me.finished&&!me.walk?.hit){
+    if(state==='run'&&!Garage.sheet&&!me.finished&&!me.walk?.hit&&!me.walk?.gust){
       if(me.walk&&!me.walk.kart){
         const axes=controls()
         command.walkX=axes.walkX??0;command.walkY=axes.walkY??0
@@ -306,16 +306,19 @@ const Online=(()=>{
         // A driver can walk after retiring. Never extrapolate a vault,
         // contact, or a change of side across the barrier.
         const w=c.walk={...next.walk},last=old?.walk
+        const returning=w.gust&&last?.gust&&!final&&span<.15&&
+          w.gust.startS===last.gust.startS&&w.gust.age>last.gust.age
         if(w.kart&&c.kart){
           w.s=c.kart.s;w.t=c.kart.t;w.yaw=c.kart.yaw;w.speed=c.kart.v;w.z=c.kart.z||0
-        }else if(last&&!last.kart&&!final&&!w.hit&&!last.hit&&!w.jump&&!last.jump&&w.safe===last.safe&&
+        }else if(last&&!last.kart&&!final&&!w.gust&&!last.gust&&!w.hit&&!last.hit&&!w.jump&&!last.jump&&w.safe===last.safe&&
             abs(w.s-last.s)<2&&abs(w.t-last.t)<2){
           w.s+=ahead*(w.s-last.s);w.t+=ahead*(w.t-last.t)
           w.stride+=ahead*angle(w.stride-last.stride)
-        }else if(w.hit&&sameFall(w,last)){
+        }else if(returning||w.hit&&sameFall(w,last)){
           // Render the tumble one frame behind. Interpolate only confirmed
           // motion so a bounce cannot carry a driver through the guardrail.
           const back=1-ahead
+          if(returning)w.gust={...w.gust,age:w.gust.age+back*(last.gust.age-w.gust.age)}
           for(const key of ['s','t','fall','z','tip'])w[key]+=back*(last[key]-w[key])
           if(w.bones&&last.bones)w.bones=w.bones.map((v,i)=>v+back*(last.bones[i]-v))
           if(w.gear&&w.gear.length===last.gear?.length)w.gear=w.gear.map((item,i)=>{

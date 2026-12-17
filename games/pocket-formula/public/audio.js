@@ -1148,6 +1148,53 @@ const RaceAudio=(()=>{
     }
   }
 
+  // The gust and landing each have one audible edge. Even a frame
+  // observed from the park consumes the edge, so changing views or
+  // receiving another copy of a snapshot cannot restart the whistle.
+  function fenceGust(s,side,w,ear,listener,ca,sa,set){
+    const a=w?.gust,phase=!a?0:a.age<a.air?1:2
+    const changed=side.gustPhase!==phase
+    side.gustPhase=phase
+    const t=s.ctx.currentTime
+    if(!a||ear.park){
+      if(changed)side.gust?.clear(t)
+      return
+    }
+    const p=typeof point==='function'?point(w.s,w.t):null
+    const x=p?p.x-listener.x:trackGap(ear,w),y=p?p.y-listener.y:w.t-ear.t
+    const z=(p?p.height-listener.height:0)+(w.z||0)-(ear.z||0)
+    const d=Math.hypot(x,y,z)
+    if(d>=72){
+      if(side.gust)set(side.gust.gain,0,.018)
+      return
+    }
+    const cue=changed&&(phase===1?a.age:a.age-a.air)<.3
+    if(!side.gust&&!cue)return
+    const v=side.gust??=s.impactVoice()
+    set(v.gain,(1-d/72)**2/Math.sqrt(1+(d/17)**2),.012)
+    set(v.air,12400/(1+(d/22)**2),.022)
+    if(v.pan)set(v.pan,.84*(y*ca-x*sa)/max(3,d),.019)
+    if(!cue)return
+    const at=t+d/343
+    v.clear(t)
+    if(phase===1){
+      v.sweep.setTargetAtTime(245,at,.003)
+      v.sweep.setTargetAtTime(2850,at+.018,.079)
+      v.sweep.setTargetAtTime(410,at+.18,.15)
+      hit(v.wind,at,.48,.16)
+      hit(v.rumble,at,.57,.065)
+      // A slide whistle follows the ascent and bends down at the apex.
+      note(v.spring,at+.045,360,.077,.34,1380)
+      v.spring.pitch.setTargetAtTime(1080,at+.37*a.air,.09)
+      v.spring.pitch.setTargetAtTime(310,at+.5*a.air,.19)
+    }else{
+      hit(v.rumble,at,.53,.056)
+      note(v.boom,at,161,.134,.064,71)
+      hit(v.rumble,at+.13,.26,.042)
+      note(v.boom,at+.13,193,.074,.04,98)
+    }
+  }
+
   // A two-note arrival cue, then a brighter rising arpeggio for
   // either a human or a medic bringing the listener back.
   function recovery(s,c,t){
@@ -1316,7 +1363,7 @@ const RaceAudio=(()=>{
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
       // Reserve voice zero for the listener. Keep each remote seat on
       // the same voice even when a different driver parks or disconnects.
-      if((b.slot??0)>=0&&(b.kart||b.midway||b.rockets||b.walk?.horn||b.walk?.instrument||
+      if((b.slot??0)>=0&&(b.kart||b.midway||b.rockets||b.walk?.gust||b.walk?.horn||b.walk?.instrument||
         b.walk?.hit||b.rescue?.spray||b.rescue?.drag!=null)){
         const index=b.slot<c.slot?b.slot+1:b.slot??1
         s.sides[index].driver=b
@@ -1399,6 +1446,7 @@ const RaceAudio=(()=>{
         const gain=clip(1-range/48)/(1+range*.045)
         honk(side.horn??=s.hornVoice(),horn,s.ctx.currentTime,s.stock,gain,k?.horn)
       }
+      if(b?.walk?.gust||side.gustPhase)fenceGust(s,side,b?.walk,ear,listener,ca,sa,set)
       if(b?.rockets||side.rocketPhase)rocket(s,side,b?.rockets,ear,listener,ca,sa,set)
       if(b?.midway||side.pop||side.ttl)midway(s,side,b,ear)
       if(b?.walk?.gear||side.dropped)gearDrop(s,side,b?.walk,ear,listener,ca,sa,set)
@@ -1668,6 +1716,7 @@ const RaceAudio=(()=>{
       side.horn?.pitch.cancelScheduledValues(ctx.currentTime)
       side.band?.reset(ctx.currentTime,null)
       side.stunt?.clear(ctx.currentTime)
+      side.gust?.clear(ctx.currentTime)
       side.star?.clear(ctx.currentTime)
       side.drop?.clear(ctx.currentTime)
       side.dropUntil=0
@@ -1765,7 +1814,7 @@ const RaceAudio=(()=>{
     const w=c.walk,h=park?null:c.helmet
     toys(s,w,t,set)
     recovery(s,c,t)
-    const foot=w&&w.ride==null&&!w.kart&&!w.scoot&&w.speed>1&&!w.hit&&!w.jump?sin(w.stride)>0?1:2:0
+    const foot=w&&w.ride==null&&!w.kart&&!w.scoot&&w.speed>1&&!w.hit&&!w.jump&&!w.gust?sin(w.stride)>0?1:2:0
     function tap(volume,level,decay){
       volume.cancelScheduledValues(t)
       set(volume,level,.002)

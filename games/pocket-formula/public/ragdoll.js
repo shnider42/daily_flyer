@@ -27,7 +27,7 @@ const Ragdoll=(()=>{
     const cp=cos(tilt),sp=sin(tilt),cr=cos(w.twist),sr=sin(w.twist)
     function target(r,f,z){
       const x=r*cr+f*sr,y=(f*cr-r*sr)*cp+sp*z
-      return {x:p.x+c*y-s*x,y:p.y+s*y+c*x,z:max(.09,w.z+.19+.72*cp+z*cp-(f*cr-r*sr)*sp)}
+      return {x:p.x+c*y-s*x,y:p.y+s*y+c*x,z:max(.09,w.z+.19+.72*(w.gust?max(0,cp):cp)+z*cp-(f*cr-r*sr)*sp)}
     }
     return {p,c,s,target}
   }
@@ -39,7 +39,7 @@ const Ragdoll=(()=>{
     }
     w.bones=pose
   }
-  function strike(w){
+  function strike(w,m=w.motion){
     const f=frame(w),t=f.target
     if(!w.rig){
       const nodes=[t(0,0,0),t(0,.04,.51),t(0,.09,.79)]
@@ -59,7 +59,7 @@ const Ragdoll=(()=>{
       }
       w.rig={nodes}
     }
-    const rig=w.rig,m=w.motion,side=Math.sign(w.roll)
+    const rig=w.rig,side=Math.sign(w.roll)
     rig.time=0;rig.asleep=false
     // Keep the actual pose on subsequent hits. Give the near and far
     // limbs different impulses and a small fraction of the incoming spin.
@@ -80,8 +80,14 @@ const Ragdoll=(()=>{
     if(!rig||rig.asleep)return
     const {nodes}=rig,f=frame(w),t=f.target
     rig.time+=dt
+    // Carry the whole rig with the ballistic arc. The bounded Verlet
+    // velocities describe flailing relative to the pelvis, not flight speed.
+    if(w.gust){
+      const p=t(0,0,0),dx=p.x-nodes[0].x,dy=p.y-nodes[0].y,dz=p.z-nodes[0].z
+      for(const b of nodes){b.x+=dx;b.y+=dy;b.z+=dz}
+    }
     const old=nodes.map(b=>[b.x,b.y,b.z])
-    const edge=Foot.wall(w.s,w.t<0?-1:1)-.055
+    const edge=w.gust?Infinity:Foot.wall(w.s,w.t<0?-1:1)-.055
     const ca=cos(f.p.a),sa=sin(f.p.a)
     for(const b of nodes){
       b.x+=b.ix;b.y+=b.iy;b.z+=b.iz-14*dt*dt
@@ -136,8 +142,8 @@ const Ragdoll=(()=>{
     }
     // Let the last bounce finish, then stop updating tiny movements
     // before rounding would make a settled limb flicker between packets.
-    rig.asleep=rig.time>=2.25||w.fall>=1.4&&nodes.slice(1).every(b=>
-      abs(b.ix)+abs(b.iy)+abs(b.iz)<.006)
+    rig.asleep=!w.gust&&(rig.time>=2.25||w.fall>=1.4&&nodes.slice(1).every(b=>
+      abs(b.ix)+abs(b.iy)+abs(b.iz)<.006))
     send(w,rig,f)
   }
   return {strike,step}

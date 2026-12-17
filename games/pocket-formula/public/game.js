@@ -153,7 +153,7 @@ function setGear(open){
 }
 function toggleGear(){
   const w=me.walk
-  if(state==='run'&&w?.post&&!w.hit&&!w.kart&&!w.scoot&&!w.camera&&w.ride==null&&!Online.ended)setGear(!gearOpen)
+  if(state==='run'&&w?.post&&!w.hit&&!w.gust&&!w.kart&&!w.scoot&&!w.camera&&w.ride==null&&!Online.ended)setGear(!gearOpen)
 }
 $('hud').classList.toggle('touch',touch)
 function canDrill(){
@@ -164,7 +164,7 @@ function awaitingComet(){
   return !!(k?.comet&&(k.reboot||k.burst||k.pilot))
 }
 function requestAction(action,aim=null){
-  if(state!=='run'||Garage.sheet||count>0||Online.ended||me.walk?.hit&&action!=='medic')return
+  if(state!=='run'||Garage.sheet||count>0||Online.ended||me.walk?.gust||me.walk?.hit&&action!=='medic')return
   if(me.walk?.kart){
     const k=me.kart
     if(action!=='kart'&&action!=='use'&&!(k?.comet&&['jump','fun','comet','flip','park','eject'].includes(action)))return
@@ -341,7 +341,7 @@ for(const el of [stick,demo,runPad,...pedals]){
     if(e.pointerType==='mouse'&&e.button!==0)return
     if(el===demo?Garage.sheet!=='steeringSetup':state!=='run'||Garage.sheet)return
     if(el===runPad){
-      if(!me.walk||me.walk.kart||me.walk.hit)return
+      if(!me.walk||me.walk.kart||me.walk.hit||me.walk.gust)return
     }else if(el!==demo&&(me.walk?!me.walk.kart||me.walk.hit||Online.ended:me.d?.out))return
     e.preventDefault()
     // A fresh press must always be able to replace a missing release.
@@ -509,7 +509,7 @@ function frame(now){
   if(racing){
     sampleFrame(dt)
     const instrument=me.walk?.instrument
-    const walking=!!me.walk,hit=!!me.walk?.hit,karting=!!me.walk?.kart
+    const walking=!!me.walk,hit=!!me.walk?.hit,flying=!!me.walk?.gust,karting=!!me.walk?.kart
     const lost=awaitingComet(),command=controls(),{throttle}=command
     if(Online.active)Online.advance(now)
     else{
@@ -528,7 +528,7 @@ function frame(now){
     }
     if(state==='run'){
       if((tracksideMode()||cameraMode)!==shownCamera)cameraLabel()
-      if(walking!==!!me.walk||hit!==!!me.walk?.hit||karting!==!!me.walk?.kart||!lost&&awaitingComet())clearInput()
+      if(walking!==!!me.walk||hit!==!!me.walk?.hit||flying!==!!me.walk?.gust||karting!==!!me.walk?.kart||!lost&&awaitingComet())clearInput()
       if(instrument!==me.walk?.instrument){
         musicPointer=null
         for(const code of [...musicKeys,'KeyE'])delete keys[code]

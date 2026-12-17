@@ -34,7 +34,7 @@ const Foot=(()=>{
   }
   function canJump(c){
     const w=c.walk
-    if(!w||w.hit||w.jump||w.kart)return false
+    if(!w||w.hit||w.gust||w.jump||w.kart)return false
     const side=sideOf(w.t)
     return refuge(w.s,side)>0&&abs(abs(w.t)-wall(w.s,side))<=reach
   }
@@ -101,6 +101,7 @@ const Foot=(()=>{
     TrackCrew.cancel(w)
     w.instrument=null
     w.kit=w.camera=w.scoot=w.hail=false;w.dash=w.flag=w.horn=w.spin=w.flash=0
+    delete w.outer
     strike(w,body)
     onGround(w,dt,cars)
     return 'hit'
@@ -278,6 +279,62 @@ const Foot=(()=>{
     w.speed=0
     w.jump=u<1?u:0
   }
+  // Only a deliberate outward vault opens the run beyond the spectator
+  // strip. Keep the distance relative to the rail: following a widening
+  // gravel trap, waiting for a ride or turning back cannot trigger this.
+  const limit=13
+  function openGround(s,side){
+    return refuge(s,side)===3.2&&outsideWall(s)===side
+  }
+  function blowBack(w,cars){
+    const side=w.outer
+    TrackCrew.cancel(w)
+    w.camera=w.scoot=w.hail=false
+    w.instrument=null
+    w.speed=w.spin=w.flash=w.horn=w.dash=w.flag=w.ttl=0
+    delete w.outer
+    // Cross the rail high, touching down just inside the racing line.
+    // Road coordinates keep even a hairpin return on the correct deck.
+    const endS=w.s+4
+    const endT=[-3,-1,1,3].map(d=>side*d).find(t=>!contact(endS,t,cars))??0
+    w.gust={age:0,air:2.1,side,startS:w.s,startT:w.t,endS,endT}
+    w.yaw=side*PI/2
+    w.tip=w.twist=w.fall=0
+    w.roll=side
+    if(typeof Ragdoll!=='undefined'){
+      Ragdoll.strike(w,{pace:2,rise:2,heading:point(w.s).a-w.yaw,spin:side*4})
+    }
+    return 'gust'
+  }
+  function flyBack(c,dt,cars){
+    const w=c.walk,a=w.gust
+    TrackCrew.tick(c,dt,cars)
+    a.age+=dt
+    const u=min(1,a.age/a.air),after=max(0,a.age-a.air)
+    const bounce=clamp(after/.44,0,1),skip=clamp((after-.44)/.21,0,1)
+    const stand=smooth((after-.65)/.35)
+    w.s=a.startS+(a.endS-a.startS)*u+.45*bounce
+    w.t=a.startT+(a.endT-a.startT)*u-a.side*(1.3*bounce+.35*skip)
+    w.z=4*(12*u*(1-u)+1.2*bounce*(1-bounce)+.26*skip*(1-skip))
+    w.fall=a.age
+    // Two backwards somersaults, a shoulder roll on the first bounce,
+    // then plant the boots. Keep the rig alive until the driver stands.
+    w.tip=-9*u-.42*sin(PI*u)-.5*sin(PI*bounce)+stand
+    w.twist=a.side*(PI*2*u+PI*(bounce+skip))
+    w.yaw=a.side*(PI/2+.44*sin(PI*2*u)+PI*smooth(after/.65))
+    if(w.rig)Ragdoll.step(w,dt)
+    if(after<1)return
+    // If traffic has moved into the landing spot, stand beside the car.
+    for(const offset of [0,1.8,-1.8,3.6,-3.6,5.4,-5.4]){
+      const t=w.t+offset*a.side
+      if(abs(t)<wall(w.s,sideOf(t))-.9&&!contact(w.s,t,cars)){w.t=t;break}
+    }
+    w.safe=false
+    w.shield=2
+    for(const key of ['gust','tip','twist','fall','roll','rig','bones'])delete w[key]
+    TrackCrew.tell(w,'Back on track!',1)
+    return 'land'
+  }
   function pace(w){
     return w.scoot?(w.dash>0?19:12):w.dash>0?11:run
   }
@@ -290,8 +347,15 @@ const Foot=(()=>{
       // Track a distance from the wall as gravel traps widen and taper.
       const gap=side*w.t-wall(w.s,side)
       const width=refuge(w.s+ds,side)
-      if(width)w.s+=ds
-      w.t=side*(wall(w.s,side)+clamp(gap+side*x*step,.95,width||refuge(w.s,side)))
+      const clear=w.outer===side&&openGround(w.s+ds,side)
+      if(width&&(clear||gap<=3.2)){
+        w.s+=ds
+        if(!clear)delete w.outer
+      }
+      const range=w.outer===side?limit:refuge(w.s,side)
+      const next=clamp(gap+side*x*step,.95,range)
+      w.t=side*(wall(w.s,side)+next)
+      if(next>=limit&&side*x>0)return true
     }else{
       w.s+=ds
       w.t=clamp(w.t+x*step,.9-wall(w.s,-1),wall(w.s,1)-.9)
@@ -305,6 +369,7 @@ const Foot=(()=>{
       action=input.action
     }
     if(c.finished)return
+    if(c.walk?.gust)return flyBack(c,dt,cars)
     if(typeof Rescue!=='undefined'&&Rescue.busy(c)){
       input=Rescue.motion(c,input,action,cars)
       action=input.action
@@ -343,6 +408,8 @@ const Foot=(()=>{
       w.camera=w.scoot=w.hail=false
       w.spin=w.flash=0
       const side=sideOf(w.t),edge=wall(w.s,side)
+      if(c.human&&!w.safe&&openGround(w.s,side))w.outer=side
+      else delete w.outer
       c.takeoff=abs(w.t)-edge
       c.landing=w.safe?-1.6:min(1.65,refuge(w.s,side))
       // A parked car can obstruct the normal landing. Aim a little
@@ -354,7 +421,9 @@ const Foot=(()=>{
     const flying=launch||w.jump
     const s=w.s,t=w.t
     if(flying)jump(c,dt)
-    else if((!w.work&&!w.returning)||hypot(input.walkX||0,input.walkY||0)>.1)move(w,dt,w.scoot?TrackCrew.glide(w,dt,input):input)
+    else if((!w.work&&!w.returning)||hypot(input.walkX||0,input.walkY||0)>.1){
+      if(move(w,dt,w.scoot?TrackCrew.glide(w,dt,input):input))return blowBack(w,cars)
+    }
     if(!w.safe&&w.z<1.08){
       const result=contact(w.s,w.t,cars)
       if(result&&result!=='blocked'&&!w.shield)return fall(c,result,cars,dt)
@@ -521,6 +590,7 @@ const TrackCrew=(()=>{
   }
   function board(w,b){
     cancel(w)
+    delete w.outer
     w.ride=b.id
     w.safe=true
     w.hail=w.scoot=w.camera=false

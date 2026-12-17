@@ -1995,4 +1995,55 @@ for(const series of ['stock','formula']){
     assert.ok(!host.app.Online.ended&&!guest.app.Online.ended)
     host.app.Online.stop();guest.app.Online.stop()
   })
+
+  test(series+' outer-rail launch, bounce and return to control agree on both sockets',{timeout:10000},async t=>{
+    const factory=new Function('options',roomSource('recovery','temper','rockets')+`
+      const race=onlineRace({...options,footStart:true})
+      for(const car of cars)if(!car.human)car.finished=true
+      Object.assign(me.walk,{s:400,t:Foot.wall(400,1)-1})
+      Object.assign(cars.at(-2).walk,{s:400,t:-1})
+      return race
+    `)
+    const {host,guest,tick}=await indyRoom(t,factory,series)
+    const h=host.app.me,g=guest.app.me
+    const rail=host.app.Foot.wall(400,1)
+    host.controls.walkX=1
+    host.app.Online.action('jump')
+    // indyRoom compares both clients' complete walking states each tick.
+    for(let i=0;i<7;i++)await tick(100)
+    assert.ok(h.walk.safe&&!h.walk.jump&&h.walk.t>rail)
+    for(let i=0;i<13;i++)await tick(100)
+    assert.ok(!h.walk.gust&&h.walk.t>rail+10,'keep running beyond the ordinary refuge')
+    for(let i=0;i<4&&!h.walk.gust;i++)await tick(100)
+    const start=h.walk.gust
+    assert.ok(start&&start.side===1&&start.startS===400&&start.startT>rail)
+    assert.ok(Number.isFinite(start.endS)&&Math.abs(start.endT)<rail)
+    host.controls.walkX=0
+    guest.controls.walkY=1
+    const pose=h.walk.bones
+    let peak=0,bounced=false
+    for(let i=0;i<34&&h.walk.gust;i++){
+      await tick(100)
+      const packet=guest.snapshot.rows[h.id][9].walk
+      assert.deepEqual(packet,host.snapshot.rows[h.id][9].walk)
+      assert.ok(!packet.hit&&!h.d.out&&!h.recovery,'the stunt is not a retirement')
+      if(!packet.gust)break
+      const a=packet.gust
+      assert.ok(packet.safe&&a.age>start.age&&a.air===start.air)
+      assert.ok(packet.bones.length===45&&packet.bones.every(Number.isFinite))
+      peak=Math.max(peak,packet.z)
+      if(a.age>a.air&&packet.z>.2)bounced=true
+      if(packet.z>10)assert.notDeepEqual(packet.bones,pose)
+      assert.ok(!g.walk.gust&&!g.walk.z&&!g.walk.hit,'the other runner stays grounded')
+    }
+    assert.ok(peak>10&&bounced&&g.walk.s>410)
+    assert.ok(!h.walk.gust&&!h.walk.bones&&!h.walk.safe&&h.walk.shield>0)
+    assert.equal(h.walk.z,0)
+    const landed=h.walk.s
+    host.controls.walkY=1
+    await tick(200)
+    assert.ok(h.walk.s>landed+1&&!h.walk.hit)
+    assert.ok(!host.app.Online.ended&&!guest.app.Online.ended)
+    host.app.Online.stop();guest.app.Online.stop()
+  })
 }

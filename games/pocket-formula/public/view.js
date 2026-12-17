@@ -113,7 +113,12 @@ function walkingCamera(w,mode){
   const playing=w.instrument&&typeof gearOpen!=='undefined'&&gearOpen
   const x=W*.5,tilted=mode?mode!=='flat':angled
   let y=playing&&H>=W?min(H*.52,H-283):H*(w.ride!=null?.69:w.scoot?.60:.52)
-  const pitch=tilted?(mode==='chase'?1.01:.84):0,cr=cos(pitch),sr=sin(pitch),f=H*2.25
+  // Follow the shadow and the airborne driver together, including on
+  // narrow screens. Ease back into the selected view during the bounces.
+  const gust=w.gust
+  const u=gust?clamp(min(gust.age/.45,(gust.air+1-gust.age)/.85),0,1):0
+  const lift=u*u*(3-2*u)
+  const pitch=tilted?(mode==='chase'?1.01:.84):.69*lift,cr=cos(pitch),sr=sin(pitch),f=H*2.25
   // The scanline renderer projects around the screen centre. Bias the
   // camera in world space so feet and helmets stay aligned with the wall.
   const offset=side*min(W*.265/k,abs(w.t)*.55)
@@ -135,6 +140,12 @@ function walkingCamera(w,mode){
       shift=(target-x)/k
     }
   }
+  if(gust){
+    const across=1-min(1,gust.age/gust.air)
+    k+=lift*(min(W/24,H/33)-k)
+    shift+=lift*(gust.side*across*min(W*.15/k,5)-shift)
+    y+=lift*(H*.69-y)
+  }
   // Frame the service car and patient together while the medic approaches.
   const truck=w.hit&&me.recovery?.truck
   if(truck&&truck.stage!=='leave'){
@@ -146,7 +157,7 @@ function walkingCamera(w,mode){
   const p=point(s,w.t-shift),rot=-p.a-PI/2
   const radius=hypot(max(x,W-x)*cr,y)/(cr-y*sr/f)/k
   const cam={x,y,p,s,k,rot,co:cos(rot),si:sin(rot),f,cr,sr,pitch,radius,walking:true}
-  if(tilted){
+  if(pitch){
     cam.hill=roadProfile(cam)
     if(at(s).bank)cam.bank=-.56*Math.tan(at(s).bank)*sr/cr
   }
@@ -352,6 +363,7 @@ function drawWorld(t,cam){
   }
   for(const part of flying)Wreckage.drawPart(g,cam,part)
   if(typeof RecoveryArt!=='undefined')RecoveryArt.vehicles(g,cars,me,t,cam)
+  if(typeof GustArt!=='undefined')GustArt.draw(g,cars,me,t,cam)
   for(const c of cars){
     if(c.walk?.gear)LooseGear.draw(g,c,cam)
     if(c.helmet&&!(art&&CircuitArt.otherDeck(cam,c.helmet.s)))DriverArt.debris(g,c,t,cam)
@@ -916,7 +928,7 @@ function trackside(){
   $('hud').classList.toggle('walking',!!w)
   $('spectator').hidden=!w
   if(!w)return
-  const hit=w.hit,locked=hit||Online.ended
+  const hit=w.hit,locked=hit||!!w.gust||Online.ended
   $('hud').classList.toggle('safe',w.safe)
   $('hud').classList.toggle('struck',locked)
   const ds=roadGap(me,w),dt=me.t-w.t
@@ -940,8 +952,8 @@ function trackside(){
     $('callMedic').disabled=!!(helper||called||rescue?.queued)
     $('callMedic').style.setProperty('--aid',progress+'%')
   }
-  textAt('where',hit?'Driver down':Online.ended?'Session ended':w.ride!=null?'Passenger':w.jump?'Jumping':w.safe?'Behind wall':'Live track')
-  textAt('carDistance',Online.ended?'Race over':hit?(called||helper||rescue?.queued?'Help on the way':'Awaiting help'):arrow+' Car '+me.number+' · '+distance+' m')
+  textAt('where',hit?'Driver down':Online.ended?'Session ended':w.gust?'Out of bounds':w.ride!=null?'Passenger':w.jump?'Jumping':w.safe?'Behind wall':'Live track')
+  textAt('carDistance',Online.ended?'Race over':w.gust?(w.gust.age<w.gust.air?'↑ '+Math.round(w.z)+' m':'Touchdown!'):hit?(called||helper||rescue?.queued?'Help on the way':'Awaiting help'):arrow+' Car '+me.number+' · '+distance+' m')
   $('enterCar').hidden=locked||!Foot.canEnter(me)
   $('jumpWall').disabled=!Foot.canJump(me)
   textAt('jumpText',w.safe?'Jump back':'Jump wall')

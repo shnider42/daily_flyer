@@ -304,3 +304,59 @@ test('medic arrival and revival play distinct cues once, including in mono and h
   audio.silence()
   assert.equal(cue.level.value,0)
 })
+
+function gust(age,t=0){
+  return {s:0,t,z:age>2?0:6*age*(2-age),speed:12,yaw:0,stride:1,
+    gust:{age,side:1,startS:0,startT:13,endS:0,endT:-5,air:2}}
+}
+
+test('a gust whistles once and lands with two lighter taps despite duplicate snapshots',()=>{
+  const {grid,s,tick,me,count}=session()
+  const guest=grid[1]
+  guest.walk=gust(.03,7)
+  tick()
+  const v=s.sides[1].gust,size=count()
+  assert.ok(v.pan.value>.55&&v.sweep.value===410)
+  for(let i=0;i<30;i++){guest.walk=gust(.04+i*.04,-4);tick()}
+  assert.ok(v.pan.value<0)
+  assert.equal(attacks(v.wind).length,1)
+  assert.equal(attacks(v.spring.level).length,1)
+  assert.equal(attacks(v.boom.level).length,0)
+  for(let i=0;i<12;i++){guest.walk=gust(2.02,-7);tick()}
+  const taps=attacks(v.boom.level)
+  assert.equal(taps.length,2)
+  assert.ok(taps[1].value<taps[0].value&&Math.abs(taps[1].at-taps[0].at-.13)<1e-6)
+  guest.walk=null
+  tick()
+  guest.walk=gust(0)
+  tick()
+  assert.equal(attacks(v.wind).length,2)
+  assert.equal(count(),size)
+  me.walk=gust(.4)
+  tick()
+  assert.equal(s.foot,0)
+})
+
+test('gust cues skip the park and stale events, work in mono, and cancel on mute',()=>{
+  const {s,grid,tick,me,audio,clock}=session({mono:true})
+  grid[1].walk=gust(.6)
+  grid[2].walk=gust(.03,89)
+  me.walk={kart:true}
+  me.kart=comet(true,0)
+  grid[3].walk=gust(.02)
+  tick()
+  me.kart.park=false
+  grid[2].walk=gust(.06,4)
+  tick()
+  assert.ok(s.sides.every(v=>!v.gust))
+  grid[2].walk=gust(2.01,26)
+  tick()
+  const v=s.sides[2].gust
+  assert.equal(v.pan,undefined)
+  assert.equal(attacks(v.boom.level).length,2)
+  assert.ok(attacks(v.boom.level)[0].at>clock.currentTime)
+  audio.silence()
+  audio.unlock()
+  tick()
+  assert.equal(attacks(v.boom.level).length,0)
+})

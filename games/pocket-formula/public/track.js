@@ -360,6 +360,7 @@ const worldTracks={
   }
 }
 
+const suzukaUnderpass=2580,suzukaBridge=4790
 function dressWorldTrack(layout){
   let section=0
   for(let i=0;i<L;i++){
@@ -367,8 +368,8 @@ function dressWorldTrack(layout){
     const p=road[i]
     p.section=layout.sections[section][1]
     if(circuit==='suzuka'){
-      p.underpass=abs(i-2580)<=17
-      p.bridge=abs(i-4790)<=17
+      p.underpass=abs(i-suzukaUnderpass)<=17
+      p.bridge=abs(i-suzukaBridge)<=17
     }
     if(circuit==='monaco'){
       p.tunnel=p.section==='Tunnel'
@@ -471,6 +472,26 @@ function sampleElevation(profile){
   })
 }
 
+// Positive t is the +90° normal of a segment. For a loop with positive
+// signed area that normal points into the infield, even in a hairpin.
+// Close the sampled loop explicitly so each lobe of Suzuka stands alone.
+function loopOutside(start,end){
+  let a=at(end),area=0
+  for(let i=start;i<=end;i++){
+    const b=at(i)
+    area+=a.x*b.y-a.y*b.x
+    a=b
+  }
+  return -Math.sign(area)
+}
+function outsideWall(s){
+  const course=trackCache.get(circuit)
+  if(circuit!=='suzuka')return course.outer
+  const i=wrap(Math.round(s)),p=road[i]
+  if(p.underpass||p.bridge)return 0
+  return i>suzukaUnderpass&&i<suzukaBridge?course.spoon:course.outer
+}
+
 function setTrack(name){
   const layout=Object.hasOwn(worldTracks,name)?worldTracks[name]:null
   if(!layout&&name!=='nord'&&name!=='laguna'&&name!=='indy'&&name!=='talladega')name='spa'
@@ -480,7 +501,7 @@ function setTrack(name){
   const nord=name==='nord'
   L=layout?layout.length:nord?20832:speedway?4281:oval?4023:name==='spa'?7004:3602
   gravelBeds=layout?layout.gravel:nord?nordGravel:oval?[]:name==='spa'?spaGravel:lagunaGravel
-  if(trackCache.has(name)){road=trackCache.get(name);return}
+  if(trackCache.has(name)){road=trackCache.get(name).road;return}
   road=[]
   if(layout)sampleBends(layout.sections,layout.heading)
   else if(nord)sampleBends(nordSections,-145)
@@ -525,7 +546,9 @@ function setTrack(name){
       road[i][side===1?'right':'left']=10*f*f*(3-2*f)
     }
   }
-  trackCache.set(name,road)
+  trackCache.set(name,name==='suzuka'?
+    {road,outer:loopOutside(suzukaBridge,L+suzukaUnderpass),spoon:loopOutside(suzukaUnderpass,suzukaBridge)}:
+    {road,outer:loopOutside(0,L)})
 }
 
 // Called after translating to the minimap centre. Return the inverse scale

@@ -593,7 +593,7 @@ const DriverArt=(()=>{
     const p=point(w.s,w.t),center=ground(cam,p)
     if(!center||center.k<1)return
     const {k,x,y}=center
-    if(x< -3*k||x>W+3*k||y< -3*k||y>H+5*k)return
+    if(x< -3*k||x>W+3*k||y< -3*k||y>H+(5+(w.gust?w.z:0))*k)return
     const shooting=w.camera&&!w.hit
     const riding=w.scoot&&!w.hit
     const rescue=c.rescue,dragged=!w.hit&&rescue?.by!=null
@@ -603,7 +603,7 @@ const DriverArt=(()=>{
     const firing=!w.hit&&!playing&&!spraying&&!pulling&&!dragged&&typeof RocketArt!=='undefined'&&RocketArt.firing(c,w)
     const yaw=shooting?(w.t<0?1:-1)*PI/2:spraying?rescue.yaw??w.yaw??0:w.yaw||0
     const rot=p.a+PI/2+yaw+cam.rot
-    const co=cos(rot),si=sin(rot),fallen=!!w.hit
+    const co=cos(rot),si=sin(rot),fallen=!!(w.hit||w.gust)
     const bones=fallen&&w.bones
     const bone=i=>projectJoint(bones[3*i]*.01,bones[3*i+1]*.01,bones[3*i+2]*.01)
     const pose=fallen?fallPose(w):dragged?
@@ -652,7 +652,7 @@ const DriverArt=(()=>{
     g.scale(1,cam.cr)
     g.rotate(rot)
     const spread=.44+air*.09+stance*.72
-    const length=pose ? .33+.72*pose.sp : riding?.55:.33+abs(swing)*.22
+    const length=pose ? .33+.72*abs(pose.sp) : riding?.55:.33+abs(swing)*.22
     oval(g,air>.1?'#02091442':'#02091482',.065,.05,spread,length)
     if(air<.12&&!fallen)oval(g,'#060a155c',0,0,.31,.22)
     g.restore()
@@ -874,7 +874,7 @@ const DriverArt=(()=>{
   // from the same authoritative body position used by the rescuer.
   function actions(g,cars,me,time,cam){
     if(typeof Rescue==='undefined')return
-    const w=me.walk,looking=w&&!w.hit&&!w.camera&&!w.kart&&w.ride==null
+    const w=me.walk,looking=w&&!w.hit&&!w.gust&&!w.camera&&!w.kart&&w.ride==null
     for(const c of cars){
       const body=c.rescue?.body
       if(body&&!c.walk&&!(typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,body.s))){
