@@ -1448,16 +1448,29 @@ const Terrain=(()=>{
   }
   // Rotate once into a buffer, then sample the inverse perspective and
   // elevation for each screen band. The buffer stays fixed as grades change.
-  function software(cam,ctx,compact){
+  function software(cam,ctx,compact,mobile){
     const w=ctx.canvas.width,h=ctx.canvas.height
+    // Flat needs one blit. Keep the road and its sprites on the same
+    // surface through orientation, quality and vehicle changes on touch.
+    if(mobile&&!cam.pitch){
+      ctx.save()
+      ctx.setTransform(w/W,0,0,h/H,cam.x*w/W,cam.y*h/H)
+      ctx.rotate(cam.rot)
+      ctx.drawImage(canvas,(center.x-cam.p.x-span/2)*cam.k,(center.y-cam.p.y-span/2)*cam.k,span*cam.k,span*cam.k)
+      ctx.restore()
+      return
+    }
     // Project the top and bottom of the actual viewport into the reference
     // plane. A fixed pad sized for the old tilt cuts off the approaching road.
     const den=cam.cr-cam.y*cam.sr/cam.f
     const top=cam.y/den,bottom=(H-cam.y)/(cam.cr+(H-cam.y)*cam.sr/cam.f)
     const fine=!compact&&quality==='High'
     const stride=max(1,Math.round(h/(compact?350:fine?850:500)))
-    if((cam.onboard||cam.chase)&&closeRoad(cam,ctx,top,w,h,stride))return
-    const k=min(w/W*den/cam.cr,h/(top+bottom))*(compact?1:fine?1.65:1.22)
+    // Repeated CanvasPattern.setTransform calls between fills are unreliable
+    // on mobile. Sample the same rotated tile as Angled for every touch view.
+    if(!mobile&&(cam.onboard||cam.chase)&&closeRoad(cam,ctx,top,w,h,stride))return
+    const factor=compact?1:fine?1.65:1.22
+    const k=min(w/W*den/cam.cr,h/(top+bottom))*(mobile?min(factor,3840/max(w,h)):factor)
     const sw=Math.ceil(W*k*cam.cr/den)+4,sh=Math.ceil((top+bottom)*k)+4
     if(buffer.width!==sw||buffer.height!==sh){buffer.width=sw;buffer.height=sh}
     const sy=top*k+2
@@ -1493,9 +1506,10 @@ const Terrain=(()=>{
       build(n,cam.kart?5:cam.radius<=120?6:cam.radius<=154?5:4)
       tile=n
     }
-    const scan=compact||!!cam.hill
+    const mobile=typeof touch!=='undefined'&&touch&&state!=='grid'
+    const scan=mobile||compact||!!cam.hill
     if(canvas.hidden!==scan)canvas.hidden=scan
-    if(scan){software(cam,ctx,compact);return}
+    if(scan){software(cam,ctx,compact,mobile);return}
     const x=(center.x-cam.p.x-span/2)*cam.k,y=(center.y-cam.p.y-span/2)*cam.k
     canvas.style.transform='translate('+cam.x+'px,'+cam.y+'px) perspective('+cam.f+'px) rotateX('+cam.pitch+'rad) rotate('+cam.rot+'rad) translate('+x+'px,'+y+'px) scale('+cam.k/ppm+')'
   }

@@ -76,25 +76,69 @@ function lookAround(){
   lookRate=(lookRate-omega*drift)*decay
   return lookYaw
 }
+// Measure the visible controls in game coordinates, including Safari's safe
+// insets and visual viewport scale. No layout reads on steady-state frames.
+let padSpace
+if(typeof ResizeObserver!=='undefined'){
+  const observer=new ResizeObserver(()=>{padSpace=null})
+  for(const id of ['gameRoot','footButtons','runPad','goFun','getKart','crewInfo']){
+    if($(id))observer.observe($(id))
+  }
+}
+function tracksideSpace(){
+  const layout=$('hud').className
+  if(padSpace&&padSpace.layout===layout&&padSpace.w===W&&padSpace.h===H)return padSpace
+  const root=$('gameRoot').getBoundingClientRect()
+  const right=$('footButtons').getBoundingClientRect()
+  const info=$('crewInfo').getBoundingClientRect()
+  const sx=W/(root.width||W),sy=H/(root.height||H)
+  let left=0
+  for(const id of ['runPad','getKart','goFun']){
+    const rect=$(id).getBoundingClientRect()
+    if(rect.width&&rect.right<root.left+root.width*.5)left=max(left,(rect.right-root.left)*sx)
+  }
+  return padSpace={layout,w:W,h:H,left,right:right.width?(right.left-root.left)*sx:W,
+    bottom:right.height?(right.top-root.top)*sy:H,top:info.height?(info.bottom-root.top)*sy:0}
+}
 // A trackside view stays local to the driver. Forward on the stick is
 // always up the circuit. Offset the framing to keep passing cars in view.
-function walkingCamera(w){
+function walkingCamera(w,mode){
   const s=w.s,side=Math.sign(w.t)
-  const k=w.camera?min(W/(abs(w.t)+19),H/26):w.ride!=null?min(W/22,H/36):
+  let k=w.camera?min(W/(abs(w.t)+19),H/26):w.ride!=null?min(W/22,H/36):
     w.scoot?min(W/22,H/24):min(W/(16+min(12,abs(w.t)*.77)),H/17)
+  if(mode==='chase')k*=1.22
+  if(mode==='flat')k*=.9
   // On small phones the music pads would cover the musician. Leave
   // room for the whole kit while keeping the joystick on the left.
   const playing=w.instrument&&typeof gearOpen!=='undefined'&&gearOpen
-  const x=W*.5,y=playing&&H>=W?min(H*.52,H-283):H*(w.ride!=null?.69:w.scoot?.60:.52)
-  const pitch=angled?.84:0,cr=cos(pitch),sr=sin(pitch),f=H*2.25
+  const x=W*.5,tilted=mode?mode!=='flat':angled
+  let y=playing&&H>=W?min(H*.52,H-283):H*(w.ride!=null?.69:w.scoot?.60:.52)
+  const pitch=tilted?(mode==='chase'?1.01:.84):0,cr=cos(pitch),sr=sin(pitch),f=H*2.25
   // The scanline renderer projects around the screen centre. Bias the
   // camera in world space so feet and helmets stay aligned with the wall.
   const offset=side*min(W*.265/k,abs(w.t)*.55)
   const bias=playing&&W>H?min(offset,(W*.5-min(W*.46,H<=500?300:400)-85)/k):offset
-  const p=point(s,w.camera?w.t*.35:w.ride!=null?w.t:w.t-bias),rot=-p.a-PI/2
+  let shift=w.camera?w.t*.65:w.ride!=null?0:bias
+  if(mode){
+    const space=tracksideSpace()
+    const pad=max(18,k*(w.instrument?1.65:1.05))
+    if(H>=W){
+      // Above the tool tray, with a clear sightline below the task card.
+      const floor=space.bottom-max(22,pad)
+      const roof=space.top+max(32,k*2)
+      y=min(y,max(floor,(roof+floor)*.5))
+      shift=clamp(shift,-W*.20/k,W*.20/k)
+    }else if(y+pad>space.bottom){
+      // The two thumb clusters leave an asymmetric gap in landscape.
+      const lo=space.left+pad,hi=space.right-pad
+      const target=lo<=hi?clamp(x+shift*k,lo,hi):(lo+hi)*.5
+      shift=(target-x)/k
+    }
+  }
+  const p=point(s,w.t-shift),rot=-p.a-PI/2
   const radius=hypot(max(x,W-x)*cr,y)/(cr-y*sr/f)/k
   const cam={x,y,p,s,k,rot,co:cos(rot),si:sin(rot),f,cr,sr,pitch,radius,walking:true}
-  if(angled){
+  if(tilted){
     cam.hill=roadProfile(cam)
     if(at(s).bank)cam.bank=-.56*Math.tan(at(s).bank)*sr/cr
   }
@@ -102,9 +146,10 @@ function walkingCamera(w){
 }
 function camera(){
   const look=lookAround()
+  const sideMode=typeof tracksideMode==='function'&&tracksideMode()
   if(me.walk&&!me.walk.kart&&state!=='grid'){
     followedCar=null
-    return walkingCamera(me.walk)
+    return walkingCamera(me.walk,sideMode)
   }
   const portrait=H>W,grid=state==='grid'
   const jp=grid&&circuit==='suzuka',it=grid&&circuit==='imola'
@@ -116,25 +161,27 @@ function camera(){
   // the chassis more closely, but never rotates toward the next bend.
   const p=point(s,grid?0:car.t)
   const heading=grid?p.a-.31:chaseHeading(p.a+car.yaw,car)
-  const mode=car.isKart&&angled?'chase':typeof cameraMode==='string'?cameraMode:angled?'angled':'flat'
+  const mode=sideMode||(car.isKart&&angled?'chase':typeof cameraMode==='string'?cameraMode:angled?'angled':'flat')
+  const tilted=sideMode?mode!=='flat':angled
   const wreck=car.d.broken&&!grid?min(1,car.retired*1.65):0
   const pullback=!grid&&car.d.out?clamp((car.retired||0)*2.6,0,1):0
-  const close=grid||!angled?0:(1-pullback)
+  const close=grid||!tilted?0:(1-pullback)
   const chase=mode==='chase'?close*(car.isKart?.65:1):0
   const onboard=mode==='onboard'?close:0
-  const pitch=grid?(cars.length>6?.63:.24):angled?(comet?55:60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
-  const y=H*(grid?(portrait?.188:.48):(portrait?.643-.12*wreck:.695-.17*wreck)+
+  const pitch=grid?(cars.length>6?.63:.24):tilted?(sideMode?57+9*chase:comet?55:60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
+  let y=H*(grid?(portrait?.188:.48):(portrait?.643-.12*wreck:.695-.17*wreck)+
     chase*(portrait?.092:.05)+onboard*(portrait?.196:.19))
   const x=W*(grid&&!portrait?(jp?.83:it?.669:.74):.5)
   const cr=cos(pitch),sr=sin(pitch)
-  const normal=angled?min(W/(23+6*speed),H/(29+28*speed)):min(W/29,H/(55+speed*51),W/(20+speed*12))
+  const normal=tilted?min(W/(23+6*speed),H/(29+28*speed)):min(W/29,H/(55+speed*51),W/(20+speed*12))
   let scale=grid?(portrait?min(W/32,H/111):H/65):
     normal*(1-chase-onboard)+chase*min(W/(10+speed*2),H/(12+speed*3))+
     onboard*min(W/(portrait?8.2+speed:5.5+speed),H/(4.6+.48*speed))
+  let room=0
   if(comet){
     // Follow the ground point below the car. Ease out as a nearby ball
     // climbs so the driver can judge the gap and time the next boost.
-    let room=(car.z||0)*.9
+    room=(car.z||0)*.9
     for(const owner of cars){
       const ball=owner.midway?.ball
       if(ball?.z>4&&!ball.park){
@@ -143,7 +190,19 @@ function camera(){
       }
     }
     scale=min(W/(13+speed*4+room*.26),H/(18+speed*4+room))
-    if(!angled)scale*=.82
+    if(!tilted)scale*=.82
+  }
+  if(sideMode){
+    // Both karts use the same lens. Only airborne play needs more headroom.
+    const closeUp=mode==='chase'
+    scale=min(W/((closeUp?13:18)+speed*5+room*.3),H/((closeUp?14:18)+speed*6+room))
+    if(!tilted)scale*=.82
+    y=H*(portrait?.60:.66)
+    if(portrait){
+      const space=tracksideSpace()
+      const clearance=space.top+scale*(2+1.12*sr*(car.z||0))
+      y=min(y,max(clearance,H*.43,space.bottom-scale*1.35-10))
+    }
   }
   // Leave enough visible track to brake at top speed, with the vanishing
   // point safely past the top scanline in either screen orientation.
@@ -151,15 +210,15 @@ function camera(){
   const target=car.isKart?84+speed*19:(110+speed*30)*chase+(range-10)*(1-chase)
   const ratio=hypot(max(x,W-x)*cr,y)/(scale*target)
   const weight=clamp((chase+onboard)*2,0,1)
-  const f=grid?H*1.32:comet?H*3.2:H*2.38*(1-weight)+weight*y*sr/max(.025,cr-min(cr*.83,ratio))
+  const f=grid?H*1.32:comet||sideMode?H*3.2:H*2.38*(1-weight)+weight*y*sr/max(.025,cr-min(cr*.83,ratio))
   const topDen=cr-y*sr/f
   const corner=hypot(max(x,W-x)*cr,y)/topDen
-  const k=max(corner/range,scale*(1+.43*wreck)*(car.isKart&&!comet?1.21-.12*speed:1))
+  const k=max(corner/range,sideMode?scale:scale*(1+.43*wreck)*(car.isKart&&!comet?1.21-.12*speed:1))
   const bearing=heading+onboard*angle(p.a+car.yaw-heading)*.84
   const rot=-bearing-PI/2-look
   const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k,
     onboard,chase,look,kart:!!car.isKart,slip:angle(p.a+car.yaw-bearing)}
-  if(!grid&&angled){
+  if(!grid&&tilted){
     cam.hill=roadProfile(cam)
     // Project the raised outer side of the oval into the same plane as
     // the tires. Let the camera lean partway with the car on the banking.
@@ -251,7 +310,8 @@ function drawWorld(t,cam){
   g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
   if(state!=='grid'&&me.walk?.kart&&me.kart?.park){
     g.setTransform(D,0,0,D,0,0)
-    return StuntPark.draw(g,me.kart,cars,t)
+    const mode=typeof tracksideMode==='function'&&tracksideMode()
+    return StuntPark.draw(g,me.kart,cars,t,mode)
   }
   cam??=camera()
   Terrain.move(cam,g,state!=='grid'&&(quality==='Low'||(quality==='Auto'&&autoBudget<1050000)))
@@ -858,7 +918,7 @@ function drawHud(throttle=0){
   $('hud').classList.toggle('blazing',!!comet?.blaze)
   $('hud').classList.toggle('rebuilding',!!(comet?.pilot||comet?.burst||comet?.reboot))
   trackside()
-  $('hud').classList.toggle('mounted',typeof cameraMode==='string'&&cameraMode==='onboard'&&!me.d.out)
+  $('hud').classList.toggle('mounted',typeof cameraMode==='string'&&cameraMode==='onboard'&&!me.d.out&&!me.walk)
   $('map').hidden=count>-.45
   $('profile').hidden=count>-.45||!!me.d.out
   if(count<=-.45&&!me.walk){drawMap();if(!me.d.out)drawProfile()}

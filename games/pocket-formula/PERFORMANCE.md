@@ -136,3 +136,22 @@ The 30-second foreground samples started after 2.5 seconds of warmup in this spl
 Server step p50 / p95 / worst in ms was 0.088 / 0.249 / 14.186 for Formula Auto, 0.076 / 0.225 / 10.512 for Formula Low and 0.087 / 0.276 / 10.636 for Stock Low. Each sample contained 2,707 or 2,708 steps. All rooms stayed close to 22.5 updates per second. Under four-way software rendering, desktop fell short of the 60 FPS goal. Stock also fell just below the 30 FPS mobile goal. This setup does not measure a physical phone or hardware-accelerated desktop.
 
 Tests check joint separation, repeat impacts, ground constraints, gear bounces and both clients receiving matching poses and equipment through compact snapshots. Resting joints stop updating when motion is small. Gear data stays separate from race damage and does not add vehicle collision bodies.
+
+## Touch cameras and road rendering, v27
+
+Four foreground Chromium 138.0.7204.0 contexts ran against the local Node 24.24.0 race server on one Linux Intel Xeon Platinum 8573C host with software Canvas 2D and GPU disabled. Desktop contexts used DPR 1. Touch contexts used DPR 3 and reduced browser heights. In each four-human Indy room, both touch players cycled Angled, Chase and Flat on foot, in the kart, in the Comet and in Stunt Park, then rotated and returned to the circuit. Two Comets and two karts accelerated together for a 2.5-second warmup followed by 30 seconds of measurement. The portrait player drove a Comet and the landscape player drove a kart. Ack is median input to acknowledged snapshot over loopback.
+
+| Room and detail | CSS px | Scene buffer px | FPS | Frame p50 / p95 / worst ms | State Hz | Ack ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Formula Auto | 2560×1440 | 1099×618 | 34.1 | 33.3 / 50 / 166.6 | 22.29 | 26.6 |
+| Formula Auto | 1280×720 | 1099×618 | 32.6 | 33.3 / 50.1 / 216.7 | 22.31 | 29.3 |
+| Formula Auto | 428×746 | 651×1134 → 625×1089 | 34.8 | 33.3 / 50 / 166.6 | 22.29 | 25.2 |
+| Formula Auto | 926×350 | 1398×528 → 1341×507 | 34.1 | 33.3 / 50 / 200.1 | 22.28 | 26.2 |
+| Stock Low | 2560×1440 | 1108×623 | 29.5 | 33.3 / 50.1 / 366.6 | 22.08 | 28.2 |
+| Stock Low | 1280×720 | 1108×623 | 29.0 | 33.3 / 66.6 / 400.1 | 22.06 | 30.2 |
+| Stock Low | 428×746 | 629×1097 | 31.3 | 33.3 / 50.1 / 316.7 | 21.99 | 26.3 |
+| Stock Low | 926×350 | 1351×511 | 30.6 | 33.3 / 66.6 / 366.7 | 21.99 | 26.5 |
+
+Server step p50 / p95 / worst in ms was 0.189 / 0.838 / 36.747 for Formula Auto and 0.195 / 0.861 / 71.937 for Stock Low. The shared software host showed occasional long stalls, especially during the Stock sample. These measurements include concurrent work on that machine and do not predict phone frame rates or internet latency.
+
+Separate checks sampled 624 opaque, changing road frames across Spa, Indy and Laguna Seca at four phone sizes without creating a road pattern. At 1280×720 and 2560×1440, 40 desktop camera poses and downsampled scene hashes matched v26. Chromium checks intersected actor pixels with controls in 1,428 touch poses across three views. WebKitGTK at DPR 3 with simulated touch and safe insets covered acceleration, braking, changing views, flight and the park. Physical iPhone Safari and its GPU remain untested.

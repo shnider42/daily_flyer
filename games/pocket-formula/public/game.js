@@ -17,6 +17,15 @@ let level=pref('damage','medium'),quality=pref('quality','Auto'),cameraMode=pref
 const cameras={angled:['Angled','Angle'],chase:['Chase','Chase'],onboard:['Onboard','Onbrd'],flat:['Flat','Flat']}
 if(!Object.hasOwn(cameras,cameraMode))cameraMode='angled'
 let angled=cameraMode!=='flat'
+// One touch preference follows the player from the pit wall to the park.
+// Inherit the race view until they choose one. There is no cockpit on foot.
+const tracksideViews=['angled','chase','flat']
+let footView=pref('footView','')
+if(!tracksideViews.includes(footView))footView=''
+function tracksideMode(){
+  if(touch&&me.walk&&(state==='run'||state==='paused'))
+    return footView||(cameraMode==='onboard'?'chase':cameraMode)
+}
 let smoothing=Number(pref('smoothing','35'))
 if(!Number.isFinite(smoothing)||smoothing<0||smoothing>100)smoothing=35
 if(!Object.hasOwn(levels,level))level='medium'
@@ -47,18 +56,28 @@ $('smoothing').oninput=e=>{
 for(const b of document.querySelectorAll('[data-level]'))b.onclick=()=>{
   level=b.dataset.level;store('damage',level);settings()
 }
+let shownCamera
 function cameraLabel(){
-  const [name,short]=cameras[cameraMode]
+  const mode=tracksideMode()||cameraMode
+  shownCamera=mode
+  const [name,short]=cameras[mode]
   $('angle').querySelector('strong').textContent=name
-  $('camLabel').textContent=cameraMode==='onboard'?(me.stock?'Hood':'Nose'):short
+  $('camLabel').textContent=mode==='onboard'?(me.stock?'Hood':'Nose'):short
   $('cycleCam').setAttribute('aria-label',name+' view. Cycle camera (C)')
 }
 function cycleCamera(){
-  if(Garage.sheet||state==='run'&&me.walk)return
-  const modes=Object.keys(cameras)
-  cameraMode=modes[(modes.indexOf(cameraMode)+1)%modes.length]
-  angled=cameraMode!=='flat'
-  store('camera',cameraMode)
+  if(Garage.sheet)return
+  const side=tracksideMode()
+  if(side){
+    footView=tracksideViews[(tracksideViews.indexOf(side)+1)%tracksideViews.length]
+    store('footView',footView)
+  }else{
+    if(state==='run'&&me.walk)return
+    const modes=Object.keys(cameras)
+    cameraMode=modes[(modes.indexOf(cameraMode)+1)%modes.length]
+    angled=cameraMode!=='flat'
+    store('camera',cameraMode)
+  }
   cameraLabel()
   dirty=true
 }
@@ -364,6 +383,7 @@ function beginRace(){
   clearInput();state='run';menu.hidden=true;$('hud').hidden=false
   $('hud').classList.toggle('retired',!!me.d?.out)
   $('gameRoot').classList.toggle('stock',!!me.stock)
+  cameraLabel()
   syncEngine()
   samples=frameSum=carry=0;last=performance.now()
   if(sfx)RaceAudio.unlock()
@@ -507,6 +527,7 @@ function frame(now){
       }
     }
     if(state==='run'){
+      if((tracksideMode()||cameraMode)!==shownCamera)cameraLabel()
       if(walking!==!!me.walk||hit!==!!me.walk?.hit||karting!==!!me.walk?.kart||!lost&&awaitingComet())clearInput()
       if(instrument!==me.walk?.instrument){
         musicPointer=null

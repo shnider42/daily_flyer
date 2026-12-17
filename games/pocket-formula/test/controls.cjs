@@ -49,6 +49,37 @@ function mobile(prefs=new Map()) {
   return {game, $, point, samples, listeners, captured, env}
 }
 
+test('phone camera selection follows the runner, kart, Comet and park without changing the racing view',()=>{
+  const prefs=new Map([['pf.camera','onboard']])
+  const {env,game,$}=mobile(prefs)
+  const tick=()=>game.frame(20)
+  assert.equal($('camLabel').textContent,'Nose')
+  env.me.walk={}
+  tick()
+  assert.equal($('camLabel').textContent,'Chase')
+  $('cycleCam').onclick()
+  assert.equal($('camLabel').textContent,'Flat')
+  env.me.walk.kart=true
+  env.me.kart={}
+  tick()
+  assert.equal($('camLabel').textContent,'Flat')
+  $('cycleCam').onclick()
+  assert.equal($('camLabel').textContent,'Angle')
+  env.me.kart={comet:true,park:true}
+  tick()
+  assert.equal($('camLabel').textContent,'Angle')
+  $('cycleCam').onclick()
+  assert.equal(prefs.get('pf.footView'),'chase')
+  assert.equal(prefs.get('pf.camera'),'onboard')
+  env.me.walk=null
+  tick()
+  assert.equal($('camLabel').textContent,'Nose')
+  const next=mobile(prefs)
+  next.env.me.walk={}
+  next.game.frame(20)
+  assert.equal(next.$('camLabel').textContent,'Chase')
+})
+
 test('a stalled frame counts down the grid in real time but caps race movement',()=>{
   const {env,game,samples}=mobile()
   env.count=5

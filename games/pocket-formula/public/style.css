@@ -714,7 +714,7 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #garage #trackChoice canvas{width:28%}
 }
 
-#hud.walking #cycleCam{display:none}
+#hud.walking:not(.touch) #cycleCam{display:none}
 #tools #cycleCam{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 3px}
 #camLabel{font:800 10px/1 Arial;text-transform:uppercase;color:var(--lime)}
 @media(max-width:410px){
@@ -970,8 +970,39 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #hud.comet #carDistance,#hud.comet #crewScore{font-size:10px}
 }
 @media(orientation:portrait) and (max-height:680px){
- #hud.touch.comet #footButtons button{min-height:44px;padding:4px 2px}
- #hud.touch.comet #footButtons small{font-size:10px;margin-top:2px}
+ #hud.touch.walking #footButtons button{min-height:44px;padding:4px 2px}
+ /* Three rows beside the stick must clear both the stick and the kart key. */
+ #hud.touch.walking:not(.karting,.shooting,.scooting) #footButtons>button:not(#openGear){min-height:48px}
+ #hud.touch.walking #footButtons small{font-size:10px;margin-top:2px}
+ #hud.touch.walking #footButtons #openGear{padding-inline:8px}
+ #hud.touch.walking #crewInfo{top:calc(var(--top) + 66px);padding:5px 8px;font-size:11px}
+ #hud.touch.walking #crewInfo strong{font-size:13px}
+ #hud.touch.walking #footStatus{padding:5px 7px;font-size:12px}
+ #hud.touch.walking :is(#carDistance,#crewScore){font-size:10px}
+}
+@media(orientation:portrait) and (max-width:365px){
+ #hud.touch.walking #footStatus{max-width:calc(100% - var(--right) - var(--left) - 144px)}
+ #hud.touch.walking #tools button{min-width:40px}
+}
+@media(orientation:landscape) and (max-width:740px){
+ #hud.touch.walking #crewInfo{max-width:calc(100% - var(--right) - var(--left) - 310px)}
+ #hud.touch.walking #footStatus{max-width:142px}
+}
+@media(orientation:landscape) and (max-height:330px){
+ /* Keep the four pads together and move instrument selection alongside. */
+ #hud.touch #gearTray.performing{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #hud.touch #gearTray.performing #guitar{grid-column:3;grid-row:1}
+ #hud.touch #gearTray.performing #drums{grid-column:3;grid-row:2}
+ #hud.touch #jamPads button:enabled{font-size:12px}
+}
+@media(orientation:landscape) and (max-height:300px){
+ #hud.touch.walking #crewInfo{padding:4px 5px}
+ #hud.touch.comet #footButtons{bottom:calc(var(--bottom) + 54px)}
+ #hud.touch.comet :is(#pedals,#left),#hud.touch.comet #pedals button{height:48px}
+ #hud.touch.comet #pedals button:before{height:4px;margin-bottom:2px}
+ #hud.touch.comet #left b{width:40px;height:40px;margin:-20px}
+ #hud.touch.comet #left b:before{margin-block:8px}
+ #hud.touch.comet #footStatus{max-width:158px;gap:1px;padding-block:2px}
 }
 #hud.comet.inPark #footButtons #getKart{display:none}
 #hud.comet.inPark #footButtons #useKit{grid-row:3;grid-column:1}
@@ -982,6 +1013,7 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #hud.inPark:not(.rebuilding,.retired) #crewInfo{
   left:auto;right:calc(var(--right) + 101px);transform:none;max-width:min(34vw,250px)
  }
+ #hud.touch.inPark:not(.rebuilding,.retired) #crewInfo{right:calc(var(--right) + 150px)}
 }
 @media(orientation:portrait){
  #hud.inPark:not(.rebuilding) #crewInfo{

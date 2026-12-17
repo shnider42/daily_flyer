@@ -16,8 +16,10 @@ const StuntPark=(()=>{
   let backdrop
   function skyline(){
     const c=document.createElement('canvas'),g=c.getContext('2d')
-    c.width=6144;c.height=630
-    const w=c.width,h=c.height,r=rng(3042)
+    const w=6144,h=630,r=rng(3042)
+    const density=typeof touch!=='undefined'&&touch?.5:1
+    c.width=w*density;c.height=h*density
+    g.setTransform(density,0,0,density,0,0)
     const wash=g.createLinearGradient(0,0,0,h)
     for(const [u,color] of [[0,'#142e69'],[.36,'#4464a5'],[.66,'#bc82a5'],[.82,'#fa9b83'],[1,'#ffe096']])
       wash.addColorStop(u,color)
@@ -80,10 +82,11 @@ const StuntPark=(()=>{
       g.fillRect(x,horizon+H*.0035*(j%11),W*(.003+.005*(j%4)),1)
     }
   }
-  function camera(k,cars){
+  function camera(k,cars,mode){
     const heading=chaseHeading(k.yaw,k),portrait=H>W
-    const f=angled?min(H*.87,max(H*.6,W*.86)):H*2.2
-    const cr=angled?(portrait?.48:.408):1,sr=Math.sqrt(1-cr*cr)
+    const tilted=mode?mode!=='flat':angled
+    const f=tilted?min(H*.87,max(H*.6,W*.86)):H*2.2
+    const cr=tilted?(portrait?.48:.408):1,sr=Math.sqrt(1-cr*cr)
     let height=k.z
     if(k.pilot)height=max(height,k.pilot.z)
     for(const c of cars){
@@ -91,9 +94,12 @@ const StuntPark=(()=>{
       if(b?.park)height=max(height,(b.z-5)*limit(2-hypot(k.s-b.s,k.t-b.t)/16,0,1))
     }
     const zoom=limit(k.v/58,0,1)
-    const depth=angled?max(12,f*13/W)+zoom*5+.81*height:max(f*42/H,f*25/W)+42*zoom+height
+    const wide=mode==='angled'
+    const depth=tilted?max(wide?14:12,f*(wide?18:13)/W)+zoom*5+.81*height:max(f*42/H,f*25/W)+42*zoom+height
+    let y=H*(tilted?portrait?.66:.715:.64)
+    if(mode)y=portrait?min(H*.6,max(H*.43,tracksideSpace().bottom-1.35*f/depth-10)):H*.66
     return {heading,co:cos(heading),si:sin(heading),s:k.s,t:k.t,
-      alt:angled?height*.72:0,depth,f,cr,sr,x:W*.5,y:H*(angled?portrait?.66:.715:.64)}
+      alt:tilted?height*.72:0,depth,f,cr,sr,x:W*.5,y}
   }
 
   // Project every surface in camera space and clip polygons at the near
@@ -393,8 +399,8 @@ const StuntPark=(()=>{
     g.rotate(turn)
     return {cam,center:{...p,z},rotation:turn}
   }
-  function draw(g,k,cars,time){
-    const cam=camera(k,cars)
+  function draw(g,k,cars,time,mode){
+    const cam=camera(k,cars,mode)
     const l=lens(g,cam)
     const {point,ornament}=l
     g.save();g.setTransform(D,0,0,D,0,0)

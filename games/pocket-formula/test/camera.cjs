@@ -37,7 +37,7 @@ const ui={document:{getElementById:node,createElement:()=>node('buffer')},
 const code=['track','roster','pit','terrain','skid','flags','helmet','foot','view'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')
 ).join('\n')
-const view=runInNewContext(code+'\n;({camera,project,ground,point,sizeScreen,drawWorld,drawHud,setTrack,length:()=>L,Roster,Pit})',ui)
+const view=runInNewContext(code+'\n;({Terrain,camera,project,ground,point,sizeScreen,drawWorld,drawHud,setTrack,length:()=>L,Roster,Pit})',ui)
 ui.startGrid=view.Roster.grid([],6)
 ui.colors=ui.startGrid.map(car=>car.color)
 const near=(actual,wanted)=>assert.ok(Math.abs(actual-wanted)<1e-7,actual+' vs '+wanted)
@@ -251,4 +251,78 @@ test('online chase rotation advances between packets while the race clock stands
   const third=view.camera().rot
   assert.ok(start>next&&next>third&&start-third<.15)
   ui.Online.active=false
+})
+
+test('touch road covers every row without pattern transforms when riding, rotating and changing cameras',()=>{
+  const ctx=node('scene').getContext()
+  ctx.createPattern=()=>assert.fail('touch requested a CanvasPattern')
+  ui.touch=true
+  ui.devicePixelRatio=3
+  ui.smoothing=0
+  const kart={s:700,t:5,v:0,yaw:.2,isKart:true,d:{}}
+  ui.me={...kart,isKart:false,walk:{kart:true},kart}
+  for(const [w,h] of [[428,746],[926,350],[393,852]]){
+    ui.innerWidth=w;ui.innerHeight=h
+    node('gameRoot').getBoundingClientRect=()=>({left:0,top:0,width:w,height:h})
+    node('footButtons').getBoundingClientRect=()=>({left:w-280,top:h-280,width:260,height:260})
+    for(const id of ['crewInfo','getKart','goFun','runPad'])node(id).getBoundingClientRect=()=>({width:0,height:0})
+    for(const quality of ['Low','Auto','High']){
+      ui.quality=quality
+      view.sizeScreen()
+      for(const mode of ['angled','chase','flat']){
+        ui.tracksideMode=()=>mode
+        // A saved flat racing view must not suppress the chosen kart tilt.
+        ui.angled=false
+        let last
+        for(const comet of [false,true]){
+          kart.comet=comet
+          const cam=view.camera()
+          if(last){near(cam.pitch,last.pitch);near(cam.k,last.k);near(cam.y,last.y)}
+          last=cam
+          assert.equal(cam.chase>0,mode==='chase')
+          assert.equal(cam.pitch>0,mode!=='flat')
+          if(mode==='angled')assert.ok(w/cam.k>=17.99)
+          assert.ok(cam.radius<=116.001)
+          rows=[]
+          view.Terrain.move(cam,ctx,quality==='Low')
+          assert.ok(node('track').hidden)
+          if(mode==='flat'){
+            assert.equal(rows.length,1)
+            assert.equal(rows[0][0],node('track'))
+            continue
+          }
+          let bottom=0
+          for(const [src,x,y,sw,sh,dx,dy,dw,dh] of rows){
+            assert.ok(src.width<=3845&&src.height<=3845)
+            assert.ok(x>=0&&y>=0&&sw>0&&sh>0&&x+sw<=src.width&&y+sh<=src.height)
+            assert.equal(dx,0);assert.equal(dy,bottom);assert.equal(dw,ctx.canvas.width)
+            bottom+=dh
+          }
+          assert.equal(bottom,ctx.canvas.height)
+        }
+      }
+    }
+  }
+})
+
+test('scaled and offset touch controls leave the walking driver in the clear on either side of the road',()=>{
+  ui.me={walk:{s:0,t:0}}
+  ui.tracksideMode=()=>'angled'
+  view.setTrack('spa')
+  for(const [w,h] of [[375,622],[667,320]]){
+    ui.innerWidth=w;ui.innerHeight=h
+    view.sizeScreen()
+    const box=(id,x,y,width,height)=>node(id).getBoundingClientRect=()=>({
+      left:20+x/2,right:20+(x+width)/2,top:16+y/2,bottom:16+(y+height)/2,width:width/2,height:height/2})
+    box('gameRoot',0,0,w,h)
+    box('footButtons',w-316,h-300,300,284)
+    box('goFun',128,h-164,106,44)
+    box('crewInfo',w/2-66,80,132,55)
+    for(const t of [-10,10]){
+      ui.me.walk.t=t
+      const p=view.ground(view.camera(),view.point(0,t))
+      if(h>w)assert.ok(p.y>160&&p.y<h-315)
+      else assert.ok(p.x>245&&p.x<w-329)
+    }
+  }
 })
