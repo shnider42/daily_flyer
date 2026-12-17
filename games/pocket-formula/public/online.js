@@ -287,7 +287,7 @@ const Online=(()=>{
     // Keep cars near a fallen driver on the same confirmed timeline. A
     // predicted nose can otherwise appear to pass through a resting body
     // several metres before the server reports the next contact.
-    const fallen=latest.cars.slice(-room.players).filter(b=>b.walk?.hit)
+    const fallen=latest.cars.filter(b=>b.walk?.hit&&(b.walk.outing||b.id>=latest.cars.length-room.players))
     const sameFall=(w,last)=>last?.hit&&w.rehits===last.rehits&&!final&&span<.15
     for(const next of latest.cars){
       // A handover is not a skid, a teleport or fresh body damage. Never
@@ -384,7 +384,7 @@ const Online=(()=>{
       }else if(old&&(count<=0||rolling)&&!c.finished&&!c.d.out&&!c.pit&&!old.pit&&abs(next.s-old.s)<16&&span>.01){
         // Use one time for the whole field so that overtakes cannot show
         // cars a car-length apart from their real contact point.
-        const predict=!contact&&c.impact<.04&&old.impact<.04
+        const predict=!contact&&c.impact<.04&&old.impact<.04&&next.reverse===old.reverse
         let a=predict?min(1.6,min(.07,dt+latency*.0002)/span):0
         const slide=slideFrames.get(c.id)
         if(slide){

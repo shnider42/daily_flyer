@@ -46,7 +46,7 @@ const Controller=(()=>{
       (Rumble.supported(pad)?'Vibration available.':'Vibration unavailable.'):
       failed?'Open the game in a browser with gamepad access. Keyboard and touch still work.':
         'Connect by USB or Bluetooth, then press a button with the game in focus.'
-    $('help').textContent=connected?'D-pad  Move   •   '+label(0)+'  Select   •   '+label(map.gas)+'  Gas   •   '+label(map.brake)+'  Brake   •   '+label(map.camera)+'  Camera   •   '+label(map.pause)+'  Pause':help
+    $('help').textContent=connected?'D-pad  Move   •   '+label(0)+'  Select   •   '+label(map.gas)+'  Gas   •   '+label(map.brake)+'  Brake / reverse   •   '+label(map.camera)+'  Camera   •   '+label(map.pause)+'  Pause':help
     $('walkingHelp').textContent=connected?(map.swap?'Right':'Left')+' stick to run':'WASD / Arrows to run'
     $('kartHelp').textContent=connected?
       (map.swap?'Right':'Left')+' stick · '+label(map.gas)+' gas · '+label(map.brake)+' brake / reverse':

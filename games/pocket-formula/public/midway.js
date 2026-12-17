@@ -12,7 +12,7 @@ const Midway=(()=>{
   }
   function partner(c,cars){
     for(const b of cars){
-      if(b===c||!b.human||!available(b)||b.walk.returning||b.walk.work||rail(b.walk)!==rail(c.walk))continue
+      if(b===c||!(b.human||b.kind&&(b.outing||b.walk?.outing))||!available(b)||b.walk.returning||b.walk.work||rail(b.walk)!==rail(c.walk))continue
       const d=TrackCrew.distance(b.walk,c.walk)
       if(d>=2&&d<=14)return b
     }
@@ -313,7 +313,7 @@ const Midway=(()=>{
   }
   function step(cars,dt){
     for(const c of cars){
-      if(!c.human)continue
+      if(!c.human&&!(c.kind&&(c.outing||c.midway)))continue
       if(c.finished){c.midway=null;continue}
       if(c.walk&&!c.walk.hit&&c.crew?.hits>(c.midway?.bullseyes||0)){
         parade(c)

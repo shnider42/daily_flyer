@@ -32,7 +32,7 @@ function reset(level,random=Math.random,options={}){
   cars=colors.map((color,id)=>{
     const slot=id>=colors.length-players?colors.length-1-id:-1
     const rank=id/max(1,colors.length-1),side=id%2?1:-1
-    const c={...startGrid[id],slot,human:slot>=0,engineOff:false,order:null,pit:null,stops:0,
+    const c={...startGrid[id],slot,human:slot>=0,engineOff:false,reverse:false,back:0,order:null,pit:null,stops:0,
       completed:0,lapStart:0,lastLap:0,bestLap:0,finishTime:0,place:0,impact:0,
       color,id,s:-7-id*8,t:side*3,v:0,u:0,wallLock:0,
       lane:side,pace:oval?.98-.07*rank:.92-.105*rank,
@@ -49,7 +49,7 @@ function reset(level,random=Math.random,options={}){
     if(mixedSeries){
       // Two wide with room for a full team of horses. No vehicle class
       // gets its own start. Stock cars still draft off the entire pack.
-      if(c.human&&typeof Combat!=='undefined')Combat.init(c)
+      if(typeof Combat!=='undefined')Combat.init(c)
       c.vehicleId=id;c.steals=0
       c.s=-7-(id>>1)*10-(id%2)*.5
       c.t=side*3.15
@@ -83,8 +83,10 @@ function reset(level,random=Math.random,options={}){
       Object.assign(c,{s:s+8*row,t:side*(row?(mixedSeries?2.55:1.55):3.2),v:0,engineOff:true})
       Foot.startOnFoot(c,cars)
     }
+    if(mixedSeries&&typeof ChaosAI!=='undefined')ChaosAI.start(cars)
   }
   if(mixedSeries&&typeof Police!=='undefined')Police.reset(cars)
+  if(mixedSeries&&typeof ChaosTactics!=='undefined')ChaosTactics.reset(cars,startDuration)
   Skid.reset()
 }
 function litPairs(){
@@ -172,7 +174,7 @@ function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
     // Keep a compact, immutable launch pose per fracture. At most five
     // per car. Late multiplayer frames can reconstruct the same scatter.
     const event={mask,parts:attached&~fittings(d),side,wall,zone,s:c.s,t:c.t,yaw:c.yaw,
-      speed,along:c.slide?.along??c.skating?.along??(c.human&&!retired?c.v*cos(c.yaw):c.v),across:c.u,
+      speed,along:c.slide?.along??c.skating?.along??(c.reverse?-c.v*cos(c.yaw):c.human&&!retired?c.v*cos(c.yaw):c.v),across:c.u,
       time:Math.round(1000*(clock+retireTime))/1000}
     if(turns)event.roll=turns
     c.breaks=[...(c.breaks||[]),event]
@@ -182,7 +184,7 @@ function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
   }
   if(c.d.out&&(c.skating||(c.stock||c.isKart||d.fire)&&!retired&&!c.walk)){
     // Keep the incoming heading when even a single lost wheel ends a run.
-    c.slide??={along:c.skating?.along??(c.human?c.v*cos(c.yaw):c.v),
+    c.slide??={along:c.skating?.along??(c.reverse?-c.v*cos(c.yaw):c.human?c.v*cos(c.yaw):c.v),
       spin:c.skating?.rate??side*min(4,speed*.073)}
     c.skating=null
   }
@@ -193,7 +195,8 @@ function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
 // Turn input produces a yaw rate in world space. Tire grip limits how
 // quickly the car can rotate at speed. The road never supplies steering.
 function steeringRate(v,grip=1){
-  return min(v*.155,1.92, (25+.0022*v*v)/max(1,v))*grip
+  const speed=abs(v)
+  return Math.sign(v)*min(speed*.155,1.92,(25+.0022*speed*speed)/max(1,speed))*grip
 }
 // The height profile varies along the road. Gravity changes sign in
 // reverse, but a crest unloads the tires in either direction. Interpolate
@@ -349,15 +352,90 @@ function trafficField(){
   return service.length?field.concat(service):field
 }
 
+// A stationary AI car is just as solid as a player's wreck. Allow time
+// for normal launches and momentary stops before routing around a queue.
+function stationary(b,now){
+  return b.d.out||b.parked||b.reverse||
+    b.v<2&&(b.human||b.walk||b.engineOff||b.isKart||b.isPolice||b.isMedic)||
+    b.v<3&&b.hazard===2&&now-b.slowSince>.85
+}
+
 // Project the remaining chassis onto the road, including the shifted
 // centre of a car missing one end. A spinning wreck sweeps a wider path.
 function obstruction(c,b,gap){
   const h=b.d.crush?contactHull(b):stockHull,si=sin(b.yaw)
   const span=h.width*abs(cos(b.yaw))+h.length*abs(si)
-  const drift=clamp(b.u*clamp(gap/max(10,c.v),0,.48),-3,3)
+  const lateral=b.human||b.reverse||b.slide?b.u:b.u*min(1,b.v/10)
+  const drift=clamp(lateral*clamp(gap/max(10,c.v),0,.48),-3,3)
   const t=b.t+h.offset*si+drift*.5
-  const radius=contactHull(c).width+span+abs(drift)*.5+.45
-  return {s:b.s,gap,left:t-radius,right:t+radius}
+  const body=contactHull(c)
+  const radius=body.width+span+abs(drift)*.5+.45
+  const reach=body.length+body.offset+h.length*abs(cos(b.yaw))+h.width*abs(si)-h.offset*cos(b.yaw)
+  return {s:b.s,gap,left:t-radius,right:t+radius,reach}
+}
+
+// Include a trap only if the driver has had time to spot it and it
+// will be armed when the front wheels arrive. A late drop can still hit.
+function trapPath(c,h,scale){
+  if(h.pop>=0||h.age<.23+.17*c.style.attack)return
+  const gap=roadGap(h,c)*scale
+  if(gap< -5||gap>40+24*c.style.care)return
+  const body=contactHull(c)
+  if(h.age+max(0,gap-body.length-2)/max(6,c.v)<.8)return
+  const room=body.width+(h.type==='mine'?1.15:2)+.55
+  return {s:h.s,gap,left:h.t-room,right:h.t+room,trap:true}
+}
+
+// Check the swept area every step. A medic or a runner can approach
+// from a different stretch of the track than the car they left behind.
+function clearBehind(c,desired){
+  const scale=clamp(1-c.t*at(c.s).k,.55,1.45)
+  const body=contactHull(c),braking=c.reverse?c.v*c.v/15:0
+  const reach=body.length-body.offset+braking+(c.reverse?1.2:2)
+  const low=min(c.t,desired)-body.width-.35,high=max(c.t,desired)+body.width+.35
+  for(const b of trafficField()){
+    if(mixedSeries&&b.combat?.traps?.length)for(const h of b.combat.traps){
+      const gap=roadGap(h,c)*scale
+      if(h.pop<0&&gap> -reach-3&&gap<0&&h.t>low-2&&h.t<high+2)return false
+    }
+    if(b===c||b.finished||b.z>1.5)continue
+    const w=b.walk||b.medic||b.officer||(b.rescue?.safe?null:b.rescue?.body)
+    if(w&&!w.kart&&!w.safe&&w.ride==null){
+      const gap=roadGap(w,c)*scale
+      if(gap> -reach-4&&gap<2&&w.t>low-2.5&&w.t<high+2.5)return false
+    }
+    const gap=roadGap(b,c)*scale
+    if(gap>0||gap< -reach-6-.9*b.v)continue
+    const h=b.d.crush?contactHull(b):stockHull
+    const width=h.width+abs(sin(b.yaw))*h.length+.35*abs(b.u)
+    if(b.t<low-width||b.t>high+width)continue
+    if(gap> -reach-h.length-abs(h.offset)-.9*b.v)return false
+  }
+  return true
+}
+
+// When nose-to-tail there may be too little road left to turn into a
+// good opening. Back up a few metres to make room, then reassess.
+function recoveryControls(c,controls,back){
+  const now=clock+retireTime
+  if(back!=null&&!c.pit&&!c.order&&!c.engineOff&&now>2.5&&!(now<c.retryAfter)){
+    if(clearBehind(c,back)){
+      const start=c.backout??={s:c.s,t:back,until:now+2.8}
+      if(now<start.until&&c.s>start.s-4)
+        return {turn:c.reverse?controls.turn:0,throttle:-1,reverse:true}
+    }
+  }
+  if(c.backout){
+    if(c.reverse||now>=c.backout.until)c.retryAfter=now+2.7
+    c.backout=null
+  }
+  if(c.reverse)return {turn:0,throttle:1,reverse:false}
+  if(back!=null){
+    // A bumper-to-bumper queue leaves no room to back out. Edge
+    // sideways at walking speed while the cars behind peel away.
+    controls.throttle=min(controls.throttle,(1.25-c.v)*.5)
+  }
+  return controls
 }
 
 // Treat a pile-up as a set of blocked intervals. A second incident farther
@@ -378,13 +456,16 @@ function diversion(c,blocks,lo,hi,ideal,target){
   }
   // Prefer the current side. Penalize a narrow slot near the barrier
   // over a wider opening just across the centre line.
-  const aim=c.t+.15*c.u*min(1,c.v/10)
+  const aim=c.backout?.t??c.t+.15*c.u*min(1,c.v/10)
   let best=Infinity,desired
   function opening(a,b){
     if(a>b)return
     const margin=min(.32,(b-a)/2)
     const t=clamp(ideal,a+margin,b-margin)
-    const cost=abs(aim-t)+.3*abs(ideal-t)+max(0,5-b+a)+.55*abs(t)
+    // A car already at our shoulder can occupy the ideal escape lane.
+    // Prefer a reachable opening on the other side before queueing up.
+    const boxed=c.v<4&&nearest<25&&(b<lo||a>hi)
+    const cost=abs(aim-t)+.3*abs(ideal-t)+max(0,5-b+a)+.55*abs(t)+(boxed?18:0)
     if(cost<best){best=cost;desired=t}
   }
   let cursor=left
@@ -394,6 +475,12 @@ function diversion(c,blocks,lo,hi,ideal,target){
   }
   opening(cursor,right)
   if(desired===undefined){
+    // Never turn a few oil slicks into an impassable roadblock.
+    if(row.some(b=>b.trap)){
+      const solid=blocks.filter(b=>!b.trap)
+      const slow=min(target,sqrt(12*12+24*max(0,nearest-14)))
+      return solid.length?diversion(c,solid,lo,hi,ideal,slow):{desired:c.t,target:slow}
+    }
     // Never force a crawl through solid cars. Recheck each step so that
     // the queue can pull away immediately when a path opens.
     return {desired:c.t,target:min(target,sqrt(24*max(0,nearest-11)))}
@@ -421,7 +508,9 @@ function diversion(c,blocks,lo,hi,ideal,target){
   const next=blocks.some(b=>b.gap>nearest+19&&b.gap<nearest+58&&t>b.left&&t<b.right)
   const speed=waiting?(nearest>9&&yieldTo===Infinity?4:0):next?11:shift>2?9:23
   target=min(target,sqrt(speed*speed+24*max(0,nearest-(waiting?14:18))))
-  return {desired:t,target}
+  const back=!waiting&&shift>.7&&(c.v<1.8||c.reverse)&&row.some(b=>
+    b.reach&&b.gap>0&&b.gap<b.reach+shift*1.15+.5&&c.t>b.left+.35&&c.t<b.right-.35)
+  return {desired:t,target,back:back?t:null}
 }
 
 // Stock car race control. Make decisions from a common frame before
@@ -539,7 +628,7 @@ const Speedway=(()=>{
       air(c)
       if(!c.human&&!c.finished&&!c.d.out&&!c.skating)strategy(c)
       c.nextLane=c.lane
-      c.ovalSpeed=c.skating?.along??(c.human?c.v*cos(c.yaw):c.v)
+      c.ovalSpeed=c.skating?.along??(c.reverse?-c.v*cos(c.yaw):c.human?c.v*cos(c.yaw):c.v)
     }
     for(const c of cars)if(!c.human&&!c.pit&&!c.finished&&!c.d.out&&!c.skating)plan(c,dt)
     for(const c of cars)c.lane=c.nextLane
@@ -723,7 +812,7 @@ const Speedway=(()=>{
       if(gap< -45||gap>245||abs(b.t)>12)continue
       const urgent=b.d.out||b.v<18||b.hazard===2||b.skating||c.v-b.v>15
       const width=2.72+min(1.72,abs(sin(b.yaw))*2.2)
-      if(gap> -7&&gap<142&&(b.d.out||(b.human||b.walk)&&b.v<3||b.pit&&b.v<4)){
+      if(gap> -7&&gap<142&&(stationary(b,now)||(b.human||b.walk)&&b.v<3||b.pit&&b.v<4)){
         ;(detours??=[]).push(obstruction(c,b,gap))
         obstacle=true
         continue
@@ -753,9 +842,11 @@ const Speedway=(()=>{
       else desired=clamp(-8.95,lo,hi)
     }
     if(intent.entering&&c.nextLane===-1&&!forced)desired=clamp(-7.04,lo,hi)
+    c.stockBack=null
     if(detours){
       const route=diversion(c,detours,lo,hi,c.lane*band,target)
       desired=route.desired;target=route.target
+      c.stockBack=route.back
       c.nextLane=line(desired)
     }else if(target<4&&abs(desired-c.t)>.25&&!blocked)target=4
     c.stockTurn=clamp((desired-c.t)*.26,-.64,.64)
@@ -961,7 +1052,7 @@ const Racecraft=(()=>{
 // Choose a passing opportunity and a line, then constrain the move by
 // actual gaps. Driver preferences never override the collision envelope.
 function traffic(c,p,grip,hill){
-  if(stockOval())return {turn:c.stockTurn??0,throttle:c.stockPedal??0}
+  if(stockOval())return recoveryControls(c,{turn:c.stockTurn??0,throttle:c.stockPedal??0},c.stockBack)
   const style=c.style,now=clock+retireTime
   const controlled=c.stock&&Speedway.neutral()
   const yellow=controlled||c.yellowGap<Infinity||c.doubleGap<Infinity
@@ -1004,8 +1095,12 @@ function traffic(c,p,grip,hill){
   const ideal=mind?Racecraft.aim(c,mind,now):c.lane*3.25
   const line=c.lane*3.25,merge=1.25-.22*risk
   let avoid=false,pressure=0,detour=null,walkers=false,canRoll=true
-  let blocks=null,runners=null
+  let blocks=null,runners=null,back=null
   for(const b of trafficField()){
+    if(mixedSeries&&b.combat?.traps?.length)for(const h of b.combat.traps){
+      const path=trapPath(c,h,scale)
+      if(path)(blocks??=[]).push(path)
+    }
     if(b===c||b.finished||b.comet&&b.z>1.5)continue
     // The driver can be on another stretch of road from their wreck.
     const w=b.walk||b.medic||b.officer||(b.rescue?.safe?null:b.rescue?.body)
@@ -1040,7 +1135,7 @@ function traffic(c,p,grip,hill){
     const drift=clamp(b.u*.45,-4,4)
     if(gap<max(23,c.v*.7,10+closing*merge)&&gap>min(-12,-10+closing*merge)&&
       min(abs(b.t+line),abs(b.t+drift+line))<3.5)oppositeFree=false
-    if(gap> -7&&gap<120&&(b.d.out||(b.human||b.walk)&&b.v<2)){
+    if(gap> -7&&gap<120&&stationary(b,now)){
       ;(blocks??=[]).push(obstruction(c,b,gap))
       continue
     }
@@ -1081,7 +1176,8 @@ function traffic(c,p,grip,hill){
     }
     // In a diversion the car in front may already be offset a full car
     // width. Keep following it as it turns, even before our own turn-in.
-    const following=yellow&&!b.human&&!b.d.out&&!b.pit&&b.lane===c.lane
+    const following=yellow&&!b.human&&!b.d.out&&!b.pit&&b.lane===c.lane&&
+      (ahead>=4||abs(lateral)<width)
     const converging=mind&&gap<max(13,c.v*.45)&&abs(ideal-b.t-drift)<width&&
       !(mind.move==='pass'&&abs(ideal-b.t)>width)
     if(!following&&!converging&&abs(lateral)>width-.1&&(!b.human||abs(lateral+drift)>width-.1))continue
@@ -1094,10 +1190,14 @@ function traffic(c,p,grip,hill){
     const surge=launch&&ahead>12?2.15*launch*clamp(room-closing,0,1):0
     target=min(target,min(braking,max(0,ahead+room*1.25))+surge)
   }
+  // Never slow the whole field for a patch of oil on a distant shoulder.
+  // Include every trap when a real obstruction forces a change of line.
+  if(blocks&&mixedSeries&&blocks.every(b=>b.trap&&
+    (b.left>max(c.t,ideal)+.75||b.right<min(c.t,ideal)-.75)))blocks=null
   if(blocks){
     c.mergeAt=c.s+25
     const route=diversion(c,blocks,lo,hi,line,target)
-    detour=route.desired;target=route.target
+    detour=route.desired;target=route.target;back=route.back
   }else{
     lo=max(lo,-6.7);hi=min(hi,6.7)
   }
@@ -1155,7 +1255,8 @@ function traffic(c,p,grip,hill){
   const turn=clamp((desired-c.t)*(merging&&!blocks?.18:mind&&!walkers&&!avoid&&detour===null?.24:.35),-1,1)
   const accel=c.accel*(1-.085*save)
   const release=!c.stock&&now<c.mind.launch?.78:1
-  return {turn,throttle:clamp((target-c.v)*.48,-1,(accel+launch*(1-accel))*release)}
+  const throttle=clamp((target-c.v)*.48,-1,(accel+launch*(1-accel))*release)
+  return recoveryControls(c,{turn,throttle},runners?null:back)
 }
 // During a slide, velocity travels independently of the chassis. Project
 // each axle's velocity onto its own tire direction, then limit the force
@@ -1212,12 +1313,20 @@ function drive(c,dt,turn,throttle,ability=false){
   if(c.finished)return
   if(c.walk){
     if(c.d.out)c.retired+=dt
-    if(c.rig?.runaway)return Rig.runaway(c,dt)
+    c.reverse=false;c.back=0
+    if(c.rig?.runaway){
+      Rig.runaway(c,dt)
+      return Skid.step(c,dt,0,clock+retireTime)
+    }
     c.pedal=c.v=c.u=c.steer=c.tireSlip=0
     return
   }
   const p=at(c.s),ai=!c.human
   if(c.d.out){
+    if(c.reverse){
+      c.slide??={along:-c.v*cos(c.yaw),spin:0}
+      c.reverse=false;c.back=0
+    }
     if(!c.retired){c.finishTime=clock;c.order=null;c.pit=null}
     c.retired+=dt
     if(c.slide){
@@ -1261,17 +1370,20 @@ function drive(c,dt,turn,throttle,ability=false){
     // Recheck late for damage sustained on the approach.
     if(!c.order&&c.s>0&&canBox(c)&&wrap(c.s)>L+Pit.entry-20)c.order=Strategy.plan(c,raceLaps)
   }
-  if(!c.skating&&(c.pit||c.order&&!c.engineOff)&&Pit.step(c,dt,cars,raceLaps)){
+  if(!c.skating&&(c.pit||c.order&&!c.engineOff&&!c.reverse)&&Pit.step(c,dt,cars,raceLaps)){
+    c.reverse=false;c.back=0
     c.tireSlip=0;c.pedal=0
     return
   }
   const hill=hillForces(c)
+  let backUp=false
   if(ai&&c.skating){
     turn=0;throttle=0
   }else if(ai){
     const controls=traffic(c,p,Strategy.step(c,0,0).grip,hill)
     turn=controls.turn
     throttle=controls.throttle
+    backUp=!!controls.reverse
   }
   // The ignition disconnects the engine, leaving brakes, steering, gravity
   // and collisions active. It never changes a mechanical fault or retirement.
@@ -1302,8 +1414,40 @@ function drive(c,dt,turn,throttle,ability=false){
   const force=throttle>0?12*health.power*(1+(rubber.traction-1)*max(.12,1-c.v/50))*(1-.65*loose):
     20*health.braking*rubber.braking*hill.load*(1-.6*loose)
   const prevSpeed=c.v
-  // Hold a stationary car until the driver applies throttle.
-  if(guestRig(c)){
+  // Brake to zero, then hold as on the kart. Normal AI braking (e.g.
+  // waiting for pit traffic) never requests backing. Keep v a magnitude
+  // outside the steering integrator so damage, audio and the HUD agree.
+  const backing=!c.engineOff&&!c.skating&&health.power>0&&(ai?backUp:throttle<-.5)
+  c.back=backing&&c.v<.2?(c.back||0)+dt:0
+  if(c.skating)c.reverse=false
+  if(!c.reverse&&c.back>.55){
+    c.reverse=true
+    c.u=c.v=c.steer=0
+    c.boosting=false
+    if(c.chaos)c.chaos.left=c.chaos.right=0
+  }
+  const reversing=c.reverse
+  if(reversing){
+    const team=c.kind==='chariot',bike=c.kind==='bike'
+    const top=team?1.8:bike?2.6:5
+    const push=backing?max(.1,-throttle)*(team?2.5:bike?3.4:6)*health.power*rubber.traction*(1-.7*loose):0
+    const decel=backing?.65+min(1,health.drag):4+max(0,throttle)*12
+    c.v=clamp(c.v+dt*(push-decel-hill.gravity),0,top)
+    if(ai){
+      // The path planner gives a desired direction across the track.
+      // While reversing, the nose points away from that direction.
+      const yaw=-turn*.52
+      c.yaw+=clamp(yaw-c.yaw,-dt*c.v*.3,dt*c.v*.3)
+      c.steer=turn;c.u=-c.v*sin(c.yaw)
+      c.t+=c.u*dt
+      c.s-=c.v*cos(c.yaw)*dt*clamp(1+c.t*p.k,.85,1.15)
+    }else{
+      c.v=-c.v
+      advancePlayer(c,dt,turn,grip,loose,0,-prevSpeed)
+      c.v=abs(c.v)
+    }
+    if(!c.v&&!backing){c.reverse=false;c.u=c.steer=0}
+  }else if(guestRig(c)){
     const control=ChaosDrive.step(c,dt,turn,throttle,health.power,grip,ability)
     turn=control.turn
     grip=control.grip
@@ -1317,15 +1461,15 @@ function drive(c,dt,turn,throttle,ability=false){
     const acceleration=driveForce+hill.gravity-resistance-health.drag-drag+11*min(0,alignment)
     c.v=clamp(c.v+dt*acceleration,0,91)
   }
-  if(c.skating)advanceSlide(c,dt,turn,throttle,grip,prevSpeed,point(c.s))
-  else if(ai){
+  if(!reversing&&c.skating)advanceSlide(c,dt,turn,throttle,grip,prevSpeed,point(c.s))
+  else if(!reversing&&ai){
     const lateral=turn*11*grip+health.pull-(off?c.t*.49:0)+loose*2*sin(clock*16)
     c.u+=(lateral-c.u)*min(1,dt*(1+5*grip))
     c.steer=turn
     c.yaw=clamp(c.u/(c.v+15),-.34,.34)+loose*.13*sin(c.gravelTime*9)
     c.t+=c.u*dt*min(1,c.v/10)
     c.s+=c.v*dt*clamp(1+c.t*p.k,.85,1.15)
-  }else advancePlayer(c,dt,turn,grip,loose,health.pull,prevSpeed)
+  }else if(!reversing)advancePlayer(c,dt,turn,grip,loose,health.pull,prevSpeed)
   // Present the leading edge to the wall. With the nose pointed at
   // the barrier, the wing reaches it well before the side of the tub.
   const side=c.t>0?1:-1
@@ -1395,7 +1539,7 @@ function moveFootprint(body,dx,dy,margin=1.35){
   }else if(c.human&&!c.d.out)c.u=(c.reverse?-1:1)*c.v*sin(c.yaw)+slip
 }
 function contactSpeed({c,p},nx,ny){
-  const along=c.slide?.along??c.skating?.along??(c.human&&!c.d.out?(c.reverse?-1:1)*c.v*cos(c.yaw):c.v)
+  const along=c.slide?.along??c.skating?.along??(c.reverse?-c.v*cos(c.yaw):c.human&&!c.d.out?c.v*cos(c.yaw):c.v)
   return (nx*cos(p.a)+ny*sin(p.a))*along+(ny*cos(p.a)-nx*sin(p.a))*c.u
 }
 // A pair of oncoming cars can close by two metres during one 90 Hz step.
@@ -1497,7 +1641,7 @@ function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0,squeeze=false){
   if(c.slide){
     c.slide.along-=impulse*(nx*cos(p.a)+ny*sin(p.a))
     c.v=hypot(c.slide.along,c.u)
-  }else c.v=clamp(c.v-impulse*forward,0,c.kind==='pod'?125:c.kind==='chariot'?27:91)
+  }else c.v=clamp(c.v-(c.reverse?-1:1)*impulse*forward,0,c.kind==='pod'?125:c.kind==='chariot'?27:91)
 }
 // Shared by vehicle pairs and drivers on the ground. The normal points
 // from a toward b. Negative depth gives a separation on at least one axis.
@@ -1716,7 +1860,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   }
   if(!timed){
     for(const c of cars)if(c.stowedKart||c.stowedComet)Kart.reserves(c,dt)
-    for(const c of cars)if(c.kart)Kart.step(c,dt,inputs?inputs[c.slot]||{}:{turn,throttle,boost:!!local?.boost})
+    for(const c of cars)if(c.kart)Kart.step(c,dt,!c.human?c.outing?.drive||{}:inputs?inputs[c.slot]||{}:{turn,throttle,boost:!!local?.boost})
     collide()
     if(typeof Freeride!=='undefined')Freeride.collide(cars)
     for(const c of cars)if(c.kart)Kart.finishStep(c,cars,dt)
@@ -1788,8 +1932,8 @@ function onlineRace(options){
       const grid=cars.map(c=>{
         const {id,s,t,v,u,yaw,steer,compound,gravel,completed,lastLap,bestLap,stops,finished,retired,finishTime,order,d,pit}=c
         const w=c.walk,h=c.helmet
-        const driver=c.human||w?{
-          ...(c.human?{
+        const driver=c.human||w||mixedSeries?{
+          ...(c.human||mixedSeries?{
             recovery:typeof Recovery!=='undefined'?Recovery.snapshot(c):null,
             rockets:typeof Rockets!=='undefined'?Rockets.snapshot(c):null
           }:{}),
@@ -1800,6 +1944,7 @@ function onlineRace(options){
             hits:c.crew.hits,flags:c.crew.flags,best:c.crew.best,photos:c.crew.photos,sprint:c.crew.sprint,...(c.crew.kartBest?{kartBest:c.crew.kartBest}:{})}:null,
           walk:w?{s:quant(w.s),t:quant(w.t),yaw:quant(w.yaw),z:quant(w.z),speed:quant(w.speed),
             stride:quant(w.stride),jump:quant(w.jump||0),safe:!!w.safe,hit:!!w.hit,
+            ...(c.outing?{outing:true}:{}),
             ...(w.theft?{theft:{...w.theft,age:quant(w.theft.age),resist:quant(w.theft.resist)}}:{}),
             ...(w.reply?{reply:quant(w.reply)}:{}),
             ...(w.shield?{shield:quant(w.shield)}:{}),
@@ -1828,7 +1973,7 @@ function onlineRace(options){
           ...(mixedSeries?{kind:c.kind,...(typeof Theft==="undefined"?{}:Theft.snapshot(c)),...(guestRig(c)?ChaosDrive.snapshot(c):{})}:{}),
           ...(c.human?{}:{temper:typeof Temper!=='undefined'?Temper.snapshot(c):null,walk:driver.walk??null}),
           rescue:typeof Rescue!=='undefined'?Rescue.snapshot(c):null,...(c.stock?{stock:true,tow:c.tow,pushed:c.pushed}:{}),sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
-          pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
+          reverse:!!c.reverse,pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
           finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
           pit:pit?{phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,
           d:damage(d)}

@@ -1,6 +1,12 @@
-# DFE Pocket Formula, Pocket Stock, Pocket Chariots and Total Chaos
+# DFE Pocket Racing
 
-Formula and Stock support solo play and private races for 2–4 drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in either series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+Formula and Stock support solo play and private races for 2–4 drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in either series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+
+### Backing out of trouble
+
+In Formula, Stock and Total Chaos, brake to a stop and keep holding for just over half a second. The gear indicator changes to **R**. Steer while backing out. Release the brake to slow down or press the accelerator to stop and drive forward. Use **S** or **↓**, the mapped brake trigger, or **Brake** on touch. A kart uses the same hold. A motorcycle paddles back slowly, and a horse team on a mixed grid takes short steps back. The standalone arena keeps its rein and dismount controls.
+
+Drivers check for gaps on both sides of stopped traffic. If a car is too close to turn away, its driver checks behind, backs up a few metres when clear and tries again. An approaching car, someone on foot or a trap can interrupt that move. A blocked road can still force a wait.
 
 ## Total Chaos
 
@@ -17,6 +23,16 @@ Formula and Stock support solo play and private races for 2–4 drivers. Chariot
 On a gamepad use the mapped jump button. On touch, hold **Surge / Bash** or **Boost** to accelerate and use the ability with one thumb. Cars keep their usual pit stops. Chariots, pods and motorcycles use their own energy reserves. Stop and get out with **F**. Use **E** first to leave a locked ride. The full trackside controls below work with all five rides, including the kart, Comet, rockets, rescue and medic. Only the assigned racing machine advances laps.
 
 Choose **Multiplayer** and share the private link. Two to four players can pick rides independently before the host starts, including duplicates. AI fills the remaining places unless the host selects **Players only**. All arena-specific objectives, including the laurel competition and the spare team lane, remain at Circus Aurelia.
+
+### Other drivers
+
+Drivers with a clear line can take a shot or fire a short burst. There is time to dodge after they take aim. Some prefer to drop a hazard in front of a pursuer. Roughly one in five focuses on the race unless provoked. Drivers can call a patrol, attract police attention and resist a theft. They avoid firing into rescue scenes. A driver on a damaged bike or with a weakened horse team is less likely to risk a kick or bash.
+
+The first few seconds are clear of AI gunfire and traps. AI drivers give a recent target time to recover, leave room between traps and share a limit of one active mine and three additional police units across the field. Player police levels and loadout limits are unchanged.
+
+A driver stranded near a wreck may wave a flag, fetch a repair kit, put out a fire, drag someone to safety, revive them or call a medic. Some try for an unattended ride, take a kart or Comet for a run, or head for the rail. A driver may join in with a ball or instrument during an on-foot start. A stranded driver at the rail can flag you down for a short lift. You choose whether to accept. Healthy drivers keep racing. Only racing vehicles earn laps. The separate Stunt Park remains player-controlled.
+
+A motorcycle leaves one narrow tread. A pod under boost or hard braking leaves heat scars below the working turbines. Small hoofprints fade behind the remaining horses on both circuits and arena sand.
 
 ### Chariot and pod damage
 
@@ -60,7 +76,7 @@ The previous machine stays on the circuit. Its new owner can return to it, take 
 
 ### Keeping the classes together
 
-Formula, Stock and Chaos run the same race, camera, audio, on-foot and multiplayer code. The shared simulation block in `public/index.html` also supplies the room server's module list. Add shared simulation scripts to that block once and keep browser-only rendering and controls after it. Keep changes to the horse team in the common harness in `public/chariot/race.js`, the renderer in `public/chariot/teams.js` and sounds in `public/chariot/audio.js`. Both games load those sources. The circuit adapter in `public/chaos-drive.js` scales the gallop for longer tracks and adds the pod and motorcycle drivetrains. New rules tied to a particular venue, new controls or a new vehicle class still need an explicit circuit integration. The integration checks in `test/chaos.cjs` and `server/server.test.cjs` cover the shared scripts and private rooms.
+Formula, Stock and Chaos run the same race, camera, audio, on-foot and multiplayer code. The shared simulation block in `public/index.html` also supplies the room server's module list. Add shared simulation scripts to that block once and keep browser-only rendering and controls after it. Keep changes to the horse team in the common harness in `public/chariot/race.js`, the renderer in `public/chariot/teams.js` and sounds in `public/chariot/audio.js`. Both games load those sources. The circuit adapter in `public/chaos-drive.js` scales the gallop for longer tracks and adds the pod and motorcycle drivetrains. New rules tied to a particular venue, new controls or a new vehicle class still need an explicit circuit integration. Review [the Pocket Racing development notes](AGENTS.md) for AI behavior, mode boundaries and regression coverage. The integration checks in `test/chaos.cjs` and `server/server.test.cjs` cover the shared scripts and private rooms.
 
 ## Pocket Chariots
 

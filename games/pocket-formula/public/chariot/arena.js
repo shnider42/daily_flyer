@@ -9,6 +9,7 @@ globalThis.CircusArena = (() => {
   const half=LENGTH/2
   const mod=(v,l)=>v-l*floor(v/l)
   const gap=d=>d-LENGTH*round(d/LENGTH)
+  const teamYaw=r=>-r.vx*.028+(mod(r.s,half)>STRAIGHT?.057:0)
   function track(s,x=0) {
     const u=mod(s,LENGTH), a=mod(u,half)
     const angle=max(0,a-STRAIGHT)/RADIUS+(u>=half?PI:0)
@@ -166,6 +167,7 @@ globalThis.CircusArena = (() => {
     reset(){
       this.auto=this.auto||budget.Auto
       this.shards=[];this.clouds=[]
+      this.prints=[];this.lastAxle=[]
       this.t=0;this.kick=0;this.spray=0;this.shock=0;this.yaw=0
       this.frames=0;this.sample=0
       this.resize()
@@ -237,6 +239,18 @@ globalThis.CircusArena = (() => {
       this.t+=dt
       this.kick=max(0,this.kick-2.4*dt)
       this.shock=max(0,this.shock-1.6*dt)
+      for(const r of state.racers){
+        const previous=this.lastAxle[r.id]
+        this.lastAxle[r.id]=r.s
+        if(r.out||r.finished||r.broken||r.speed<3)continue
+        CircusTeams.hoofprints(r.s,previous,r.id,r.horses,(side,along,lag)=>{
+          const base=track(r.s-lag,r.x),yaw=teamYaw(r)
+          const c=base.c*cos(yaw)-base.d*sin(yaw),d=base.d*cos(yaw)+base.c*sin(yaw)
+          const x=base.x+side*c-along*d,z=base.z+side*d+along*c
+          this.prints.push({x,z,toe:{x:x-.11*d,z:z+.11*c},time:this.t})
+        })
+      }
+      while(this.prints.length>384||this.prints.length&&this.t-this.prints[0].time>5)this.prints.shift()
       this.spray+=dt
       if(this.spray>.039){
         this.spray%=.039
@@ -393,6 +407,19 @@ globalThis.CircusArena = (() => {
       const {g,w,h}=this
       const at=(s,x)=>this.point(this.local(track(s,x)))
       const start=floor((r.s-19)/4)*4
+      g.save()
+      g.strokeStyle='#703421';g.lineCap='round'
+      let budget=96
+      for(let i=this.prints.length-1;i>=0&&budget;i--){
+        const mark=this.prints[i],q=this.local(mark)
+        if(q.v<1.5||q.v>36)continue
+        const a=this.point(q)
+        if(a.x<0||a.x>w||a.y>h+12)continue
+        g.globalAlpha=.38*min(1,(5+mark.time-this.t)/2)
+        CircusTeams.horseshoe(g,a,this.point(this.local(mark.toe)))
+        budget--
+      }
+      g.restore()
       // Near grains are short world-space strokes along the racing line.
       for(let i=0;i<this.sand.length;i++){
         const grain=this.sand[i]
@@ -724,8 +751,7 @@ globalThis.CircusArena = (() => {
         }
         if(r.out||r.broken)continue
         add(r,(base,q,delta)=>{
-          const yaw=-r.vx*.028+(mod(r.s,half)>STRAIGHT?.057:0)
-          const p=this.projector(base,yaw)
+          const p=this.projector(base,teamYaw(r))
           CircusTeams.draw(g,r,p,t,r===player,this.options.blood)
           if(r!==player&&this.f/q.v>12&&q.v>3&&delta<34&&!r.walk){
             const b=p(0,2.2,2.85),bar=min(w*.074,max(18,b.k*1.45))

@@ -50,9 +50,9 @@ const Combat=(()=>{
   }
   // Test the first intersection in the firing lane, including the rounded
   // ends of a vehicle. Never pick a target through a wall or across a bridge.
-  function shoot(c,cars,bodies,weapon){
+  function trace(c,cars,bodies,weapon){
     const a=origin(c),yaw=a.yaw||0,x=cos(yaw),y=sin(yaw)
-    const machine=weapon==='machine',power=machine?.07:.14
+    const machine=weapon==='machine'
     let dist=machine?55:72,victim=null,person=false
     const scale=max(.55,1-a.t*at(a.s).k)
     for(let step=1;step<=dist;step+=1){
@@ -79,6 +79,11 @@ const Combat=(()=>{
       }
     }
     if(typeof Police!=='undefined')for(const v of Police.air(cars))consider(v,v,1.6,false)
+    return {a,x,y,scale,dist,victim,person}
+  }
+  function shoot(c,cars,bodies,weapon){
+    const {a,x,y,scale,dist,victim,person}=trace(c,cars,bodies,weapon)
+    const machine=weapon==='machine',power=machine?.07:.14
     if(victim){
       if(!person)damage(victim,power,c,a)
       else if(victim.isPolice)Police.hurt(victim,power,c,true)
@@ -152,6 +157,7 @@ const Combat=(()=>{
   }
   function step(cars,dt,inputs,local){
     const bodies=field(cars)
+    if(typeof ChaosTactics!=='undefined')ChaosTactics.step(cars,bodies)
     for(const b of bodies)if(b.slick){
       b.slick=max(0,b.slick-dt)
       if(!b.walk&&!b.d.out&&b.v>2){
@@ -162,7 +168,7 @@ const Combat=(()=>{
     for(const c of cars){
       const m=c.combat
       if(!m)continue
-      const input=inputs?inputs[c.slot]:local
+      const input=c.human?(inputs?inputs[c.slot]:local):c.walk?c.outing?.drive:c.tactics?.input
       if(m.shot&&(m.shot.age+=dt)>.15)m.shot=null
       m.wait=max(0,m.wait-dt)
       if(m.traps.length)m.traps=m.traps.filter(h=>trap(h,c,cars,bodies,dt))
@@ -180,5 +186,5 @@ const Combat=(()=>{
     return {weapon:m.weapon,wait:q(m.wait),shot:m.shot?{...m.shot,age:q(m.shot.age)}:null,
       traps:m.traps.map(h=>({...h,age:q(h.age),pop:q(h.pop)}))}
   }
-  return {field,step,init,ready,snapshot,damage,tools}
+  return {field,step,init,ready,snapshot,damage,tools,trace}
 })()

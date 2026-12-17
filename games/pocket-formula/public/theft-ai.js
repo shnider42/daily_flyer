@@ -5,6 +5,7 @@
 const TheftAI=(()=>{
   function react(c,by,vehicle){
     if(c.human||!c.kind||!c.walk)return
+    delete c.outing
     c.walk.post=null
     c.walkedOut=true
     const roll=vehicle.d.random(),nerve=.7+.5*(c.style?.attack??.5)
@@ -19,6 +20,9 @@ const TheftAI=(()=>{
 
   function taken(c,by){
     if(c.human||!c.kind||!c.walk)return
+    // A replacement car may arrive while its new driver is still helping
+    // someone or piloting a kart. Finish that interaction before returning.
+    if(c.outing){c.outing.foe=by.id;return}
     // The owner may have already been out of the car before the theft.
     // Preserve the decision made at ejection, including its driver style.
     if(c.temper?.target!==by.id||!c.temper.loss||c.temper.loss.taken)react(c,by,by)
@@ -40,6 +44,24 @@ const TheftAI=(()=>{
       if(d<gap){gap=d;closest=b}
     }
     return closest
+  }
+
+  // A retired racer can salvage an unattended car. Human owners must be
+  // away in a toy or already behind the rail, never working at the car.
+  function unattended(b){
+    const w=b.walk
+    return w&&!b.finished&&!b.pit&&!b.d.out&&!b.d.fire&&!b.d.blast&&!b.rig?.runaway&&
+      !w.hit&&!w.shield&&!w.returning&&!w.kit&&!w.theft&&!w.work&&!Rescue.busy(b)&&
+      !b.rescue?.absent&&b.v<.5&&(!b.human||w.kart||w.safe)&&TrackCrew.distance(w,b)>8
+  }
+  function abandoned(c,cars){
+    let best,range=14
+    for(const b of cars)if(b!==c&&(!b.human||b.id===c.outing?.foe)&&unattended(b)&&!Theft.threat(b,cars,false)&&
+        !cars.some(r=>r.outing?.seek===b.id)){
+      const gap=TrackCrew.distance(c.walk,b)
+      if(gap<range){range=gap;best=b}
+    }
+    return best
   }
 
   function step(c,cars,dt){
@@ -72,5 +94,5 @@ const TheftAI=(()=>{
     if(h.next!=null)a.seek=h.next
     return false
   }
-  return {ejected,taken,step}
+  return {ejected,taken,step,unattended,abandoned}
 })()

@@ -1130,7 +1130,7 @@ function drawHud(throttle=0){
   textAt('speedUnit',me.stock?'mph':'km/h')
   textAt('speedNum',String(Math.round(me.stock?me.v/.44704:me.v*3.6)))
   const active=machineHud()
-  textAt('gear',me.d.out?'–':me.engineOff?'N':active?(me.boosting?'▲':'') :String(me.gear||1))
+  textAt('gear',me.d.out?'–':me.reverse?'R':me.engineOff?'N':active?(me.boosting?'▲':''):String(me.gear||1))
   const revs=active?me.energy:me.rpm?clamp(me.rpm/(me.stock?RaceAudio.stockRedline:RaceAudio.redline),0,1):0
   $('rpm').style.transform='scaleX('+revs+')'
   $('rpm').style.background=(active?revs<.18:revs>.95)?'#ff7351':'var(--lime)'

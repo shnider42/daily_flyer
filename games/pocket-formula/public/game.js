@@ -38,7 +38,7 @@ if(!qualities.includes(quality))quality='Auto'
 let state='grid',steer=0,gas=0,keys={},sfx=pref('sound','on')!=='off'
 let last=performance.now(),carry=0,menuArtDirty=true
 $('pads').hidden=!touch
-$('help').textContent=touch?'Left thumb steers  •  Hold Accelerate or Brake':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake     •     C  Camera     •     P  Pause'
+$('help').textContent=touch?'Left thumb steers  •  Hold brake to reverse':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake / hold to reverse     •     C  Camera     •     P  Pause'
 function time(seconds=clock){let n=Math.floor(seconds*100);return Math.floor(n/6000)+':'+((n%6000)/100).toFixed(2).padStart(5,'0')}
 function settings(){
   if(typeof Mixer!=='undefined')Mixer.apply()
@@ -130,7 +130,7 @@ function showTuning(){
   $('steerNote').textContent=adaptive?
     'Rest your thumb near the middle, then slide left or right. Tap an arrow for a sharp turn.':
     'The middle of the pad is always straight ahead. Press either side to turn.'
-  $('help').textContent=touch?(adaptive?'Slide to steer  •  Tap an arrow for full lock':'Left thumb steers  •  Hold Accelerate or Brake'):$('help').textContent
+  $('help').textContent=touch?(adaptive?'Slide to steer  •  Hold brake to reverse':'Left thumb steers  •  Hold brake to reverse'):$('help').textContent
 }
 function saveTuning(){
   clearInput()

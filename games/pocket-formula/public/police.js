@@ -14,7 +14,7 @@ const Police=(()=>{
   const air=cars=>grid===cars?flying:[]
   function reset(cars){
     grid=cars;ground=[];flying=[];serial=0
-    for(const c of cars)if(c.human)c.law={stars:0,units:[],wait:0,held:false,seen:false,
+    for(const c of cars)if(c.kind)c.law={stars:0,units:[],wait:0,held:false,seen:false,
       fade:0,ttl:0,notice:'',lock:0,quiet:0,down:0,spawn:0}
   }
   function radio(law,notice){
@@ -24,6 +24,9 @@ const Police=(()=>{
     return !!(c.law&&c.kind&&!c.finished&&!c.rescue?.absent&&c.law.wait<=0&&count<=0)
   }
   function summon(c,role,cars,neutral=false){
+    // Cap additional AI pursuit traffic globally. Player dispatch and
+    // all six player escalation levels always keep their own capacity.
+    if(!c.human&&cars.reduce((n,b)=>n+(!b.human&&b.law?b.law.units.length:0),0)>=3)return
     const a=vehicle(c),law=c.law
     const block=role==='block',heli=role==='heli',tank=role==='tank'
     const side=(a.t<0?-1:1)*(role==='interceptor'?-1:1)
@@ -103,7 +106,8 @@ const Police=(()=>{
     if(v.wreck>=0)return
     const owner=b.isKart&&b.occupied?cars[b.ownerId]:b
     const a=point(b.s).a
-    const driving=(b.v*cos(b.yaw)*cos(a)-b.u*sin(a))*nx+(b.v*cos(b.yaw)*sin(a)+b.u*cos(a))*ny
+    const along=(b.reverse?-1:1)*b.v*cos(b.yaw)
+    const driving=(along*cos(a)-b.u*sin(a))*nx+(along*sin(a)+b.u*cos(a))*ny
     // Being struck from behind by a pursuit vehicle is not an offence.
     hurt(v,min(1,speed/48),driving>5&&!b.walk?owner:null)
   }
@@ -175,7 +179,7 @@ const Police=(()=>{
     for(const c of cars){
       const l=c.law
       if(!l)continue
-      const pressed=!!(inputs?inputs[c.slot]:local)?.police
+      const pressed=!!(c.human?(inputs?inputs[c.slot]:local):c.walk?c.outing?.drive:c.tactics?.input)?.police
       if(l.wait)l.wait=max(0,l.wait-dt)
       if(pressed&&!l.held)call(c,cars)
       l.held=pressed
@@ -204,7 +208,7 @@ const Police=(()=>{
         if(l.stars&&!l.spawn&&!c.walk?.hit){
           for(const role in roles){
             if(roles[role]>l.stars||l.units.some(v=>v.role===role))continue
-            if(summon(c,role,cars))l.spawn=.6
+            l.spawn=summon(c,role,cars)?.6:.35
             break
           }
         }

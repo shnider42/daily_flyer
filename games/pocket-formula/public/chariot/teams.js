@@ -61,13 +61,36 @@ globalThis.CircusTeams = (() => {
   const rolling=(r,d)=>((r.wheels??3)&(d<0?1:2))!==0
   // The outside line moves inward when its outer horse breaks free.
   const rein=(r,d)=>attached(r,d<0?0:3)?1.5:attached(r,d<0?1:2)?.5:0
+  const gait=(s,id,i)=>s*1.01+i*8.3+sin(i*20+id)*1.8+id*13
+  // Sample the hind hooves midway through ground contact. The phase is
+  // distance-based so sparse network snapshots don't make longer prints.
+  function hoofprints(s,previous,id,horses,stamp){
+    const travel=s-previous
+    if(!(travel>0&&travel<5))return
+    for(let i=0;i<4;i++)if(horses&(1<<i)){
+      const phase=gait(s,id,i)+2.24-PI/2
+      for(let side=-1;side<=1;side+=2){
+        const angle=phase+side*.63
+        const lag=(angle-2*PI*Math.floor(angle/(2*PI)))/1.01
+        if(lag<travel)stamp(i-1.5+side*.185,2.73+.065*sin(id*3+i*15),lag)
+      }
+    }
+  }
+  function horseshoe(g,a,b){
+    const dx=b.x-a.x,dy=b.y-a.y
+    // An open heel, with the toe facing in the direction of travel.
+    g.beginPath()
+    g.ellipse(a.x,a.y,hypot(dx,dy),.09*a.k,Math.atan2(dy,dx),-2.17,2.17)
+    g.lineWidth=max(.7,.05*a.k)
+    g.stroke()
+  }
 
   function horse(brush,p,r,i,t,side,hero) {
     const {line,poly,dot,form} = brush
     const x=i-1.5, z=3.46+.065*sin(r.id*3+i*15)
     const [dark,coat,light,gloss,mane,tuft]=coats[stables[r.id][i]]
     const speed=min(1,r.speed/12)
-    const phase=r.s*1.01 + i*8.3 + sin(i*20+r.id)*1.8 + r.id*13
+    const phase=gait(r.s,r.id,i)
     const lift=speed*(.09+.09*sin(phase))
     const wag=.064*sin(phase)*speed+.02*sin(t*3+i)
     const nod=.092*sin(phase+.9)*speed+.024*sin(2*t+i)
@@ -532,7 +555,7 @@ globalThis.CircusTeams = (() => {
       else if(r.distant && axle.k>5.5){
         // A moving silhouette for midfield traffic in a large mixed grid.
         // Keep the same stride phase as the articulated team when closing.
-        const x=n-1.5,phase=r.s*1.01+n*8.3+sin(n*20+r.id)*1.8+r.id*13
+        const x=n-1.5,phase=gait(r.s,r.id,n)
         const [dark,coat,light,,mane]=coats[stables[r.id][n]]
         const lift=min(1,r.speed/12)*sin(phase),k=axle.k
         const hip=p(x,2.9,1.23+.09*lift),withers=p(x,3.86,1.42+.06*lift)
@@ -886,5 +909,5 @@ globalThis.CircusTeams = (() => {
     wheel(brush,free,{hp:100},side,min(age,1.96)*19,0)
     g.restore()
   }
-  return { draw, wreck, body, loose, runner, stray, detached }
+  return { draw, wreck, body, loose, runner, stray, detached, hoofprints, horseshoe }
 })()

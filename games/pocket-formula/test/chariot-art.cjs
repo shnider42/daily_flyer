@@ -43,6 +43,28 @@ test('the grandstand and central barrier join smoothly across the start line',()
   }
 })
 
+test('sand collects the same hoofprints for moving teams and clears them on a restart',()=>{
+  const {scene,env}=renderer(),state=Race.create({seed:7})
+  const team=state.player
+  Object.assign(team,{horses:8,s:0,x:0,speed:18})
+  scene.update(state,.05)
+  for(let i=1;i<=7;i++){
+    team.s=i*.89
+    scene.update(state,.05)
+  }
+  assert.equal(scene.prints.length,2)
+  assert.ok(scene.prints.every(mark=>mark.x>1&&mark.x<2))
+  const draws=[]
+  env.CircusTeams.horseshoe=(g,a,b)=>draws.push({a,b})
+  scene.draw(state,.016)
+  assert.ok(draws.length>0)
+  team.horses=0
+  for(let i=0;i<10;i++){team.s+=.9;scene.update(state,.05)}
+  assert.equal(scene.prints.length,2)
+  scene.reset()
+  assert.equal(scene.prints.length,0)
+})
+
 test('all three views project an impact, a bend and a worn track on desktop and phone',()=>{
   const {scene,env,checks}=renderer(),state=Race.create({seed:7})
   state.player.out=true

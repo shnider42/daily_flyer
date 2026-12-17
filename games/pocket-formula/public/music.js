@@ -76,7 +76,7 @@ const Jam=(()=>{
       // A held button extends an existing performance only. Releasing it
       // finishes the current bar. The server clears stale holds on timeout.
       if(!w.phrase)continue
-      w.chaining=(inputs?inputs[cars[i].slot]:local)?.jamHold===true
+      w.chaining=(cars[i].human===false?cars[i].outing?.drive:inputs?inputs[cars[i].slot]:local)?.jamHold===true
       if(w.beat+1e-8>=w.soloAt+2){
         if(w.chaining)perform(w,w.autoSolo?0:w.phrase,w.soloAt+2)
         else w.phrase=w.soloAt=0

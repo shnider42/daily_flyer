@@ -76,7 +76,7 @@ const Rig=(()=>{
     if(team)cart(c,zone,side,load)
     else turbine(c,zone,side,load)
     if(broken(c)&&!c.walk){
-      c.slide={along:c.skating?.along??c.v*cos(c.yaw),spin:side*min(4,load*.082)}
+      c.slide={along:c.skating?.along??(c.reverse?-1:1)*c.v*cos(c.yaw),spin:side*min(4,load*.082)}
       c.skating=null
     }
   }

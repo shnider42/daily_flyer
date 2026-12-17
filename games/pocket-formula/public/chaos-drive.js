@@ -17,28 +17,57 @@ const ChaosDrive=(()=>{
     c.drift=c.bash=c.cooldown=0
     c.boosting=c.winded=false
     c.chaos={stamina:100,winded:false,bash:0,cooldown:0,stun:0,
-      left:0,right:0,think:0,rush:false}
+      left:0,right:0,think:0,rush:false,rest:0}
   }
 
-  // Racecraft still sets both axes. Use the next stretch of road to spend
-  // a burst, saving a reserve for later. A team can only lunge at a car
-  // alongside it. Avoid drawing from the race's mechanical-fault RNG.
-  function decide(c,r,dt){
-    if((r.think-=dt)>0)return 0
-    const attack=c.style?.attack??.5
-    r.think=.24-.07*attack+.013*(c.id%5)
-    const ahead=at(c.s+max(18,c.v*.85))
-    const clear=!(c.doubleGap<130||c.yellowGap<95||c.gravel)
-    r.rush=clear&&ahead.safe>max(34,c.v+3)&&
-      c.energy>(r.rush?.15:.77-.23*attack)
-    if(clear&&c.kind==='bike'&&!c.cooldown&&c.v>9)return Bike.rival(c,cars)
-    if(!clear||c.kind!=='chariot'||r.cooldown||c.v<13||abs(c.t)>6.5)return 0
+  function damaged(c){
+    if(c.d.body>.48)return true
+    if(c.kind==='bike')return c.d.tires?.some(t=>t>=.55)
+    if(c.kind==='chariot')return c.rig&&(c.rig.wheels!==3||c.rig.horses!==15)
+    return c.rig&&(c.rig.engines!==3||c.rig.integrity?.some(t=>t<.45))
+  }
+  // A cautious driver only answers a direct provocation. A more combative
+  // driver will also fight for overlap, provided both vehicles are moving
+  // together long enough for the kick or lunge to land.
+  function challenge(c,attack,care){
+    const bike=c.kind==='bike'
+    if(c.kind==='pod'||c.cooldown||c.v<(bike?9:13)||abs(c.t)>6.5||c.energy<.25+.14*care)return 0
     for(const b of cars){
-      if(b===c||!free(b)||b.v<8||abs(roadGap(b,c))>3.2)continue
+      if(b===c||!free(b)||b.v<8||b.reverse||b.skating||abs(roadGap(b,c))>3.2||
+        abs(c.v-b.v)>6+8*attack)continue
+      const provoked=c.temper?.provoked&&c.temper.target===b.id
+      if(!provoked&&attack<.28+.34*care)continue
+      if(bike){
+        const side=Bike.rival(c,[b])
+        if(side)return side
+        continue
+      }
       const d=b.t-c.t
       if(abs(d)>2.8&&abs(d)<4.5+1.6*attack&&abs(b.t)<8)return sign(d)
     }
     return 0
+  }
+
+  // A boost raises speed enough to dip the pace controller's throttle
+  // below the starting threshold. Use separate on/off thresholds and a
+  // short recovery so that feedback can't flicker the boost at 90 Hz.
+  function decide(c,r,dt,turn,gas){
+    const attack=c.style?.attack??.5,care=c.style?.care??.5
+    const safe=gas>.28&&abs(turn)<(c.kind==='bike'?.3:.5)&&
+      !(c.doubleGap<130||c.yellowGap<95||c.gravel||c.slick||c.impact>.2||c.reverse||damaged(c))
+    r.rest=max(0,r.rest-dt)
+    if(!safe&&r.rush){r.rush=false;r.rest=.42+.34*care}
+    if((r.think-=dt)>0)return 0
+    r.think=.24-.07*attack+.013*(c.id%5)
+    if(!safe)return 0
+    const ahead=at(c.s+max(18,c.v*.85))
+    const side=challenge(c,attack,care)
+    if(side)r.rest=.6+.22*care
+    const push=!r.rest&&ahead.safe>max(34,c.v+2+4*care)&&
+      (r.rush?c.energy>.1+.15*care:gas>.72&&c.energy>.77-.23*attack)
+    if(r.rush&&!push)r.rest=max(r.rest,.42+.34*care)
+    r.rush=push
+    return side
   }
 
   function team(c,r,dt,turn,gas,brake,power,grip,surge,bash){
@@ -126,8 +155,8 @@ const ChaosDrive=(()=>{
     if(!free(c)||c.engineOff||c.skating)power=0
     const gas=power?max(0,throttle):0
     const ready=power>0&&!brake
-    const side=c.human?(ability&&abs(turn)>.3?sign(turn):0):decide(c,r,dt)
-    const press=ready&&(c.human?!!ability:r.rush&&gas>.6&&abs(turn)<.5)
+    const side=c.human?(ability&&abs(turn)>.3?sign(turn):0):decide(c,r,dt,turn,gas)
+    const press=ready&&(c.human?!!ability:r.rush)
     if(c.kind==='bike')return Bike.step(c,dt,turn,gas,brake,power,grip,press,ready?side:0)
     if(c.kind==='chariot')return team(c,r,dt,turn,gas,brake,power,grip,press,ready?side:0)
     return pod(c,r,dt,turn,gas,brake,power,grip,press)

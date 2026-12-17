@@ -186,6 +186,20 @@ test('wrong-way cue tracks real heading and yields to retirement',()=>{
   ui.me.d.out='';ui.me.yaw=0
   view.drawHud();assert.notEqual(node('warning').textContent,'Wrong way')
 })
+test('reverse stays visible in the gear box with or without a special ability meter',()=>{
+  const previous=ui.me
+  ui.touch=true
+  for(const kind of [undefined,'formula','stock','bike','pod','chariot']){
+    ui.me={...previous,kind,v:1,reverse:true,energy:.7}
+    view.drawHud()
+    assert.equal(node('gear').textContent,'R')
+    ui.me.reverse=false
+    view.drawHud()
+    assert.notEqual(node('gear').textContent,'R')
+  }
+  ui.me=previous
+  delete ui.touch
+})
 test('each field paints its grid and shared service bays in the same place on every lap',()=>{
   ui.quality='High'
   for(const track of ['spa','laguna','indy'])for(const size of [6,12,22]){

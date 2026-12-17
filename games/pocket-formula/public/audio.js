@@ -33,7 +33,7 @@ const RaceAudio=(()=>{
     return gap-Math.round(gap/lap)*lap
   }
   function pitInput(c,throttle){
-    if(!c.pit)return throttle
+    if(!c.pit)return c.reverse?-throttle:throttle
     if(c.pit.phase==='service'||c.v<.5)return 0
     if(c.pit.phase==='entry')return c.v>23?-.32:.24
     if(c.pit.phase==='exit')return .54
@@ -600,6 +600,9 @@ const RaceAudio=(()=>{
     const hornVoice=()=>toyTone('square',stock?870:1790)
     const lockVoice=()=>({...toyTone('triangle',2360),click:voice(noise,'bandpass',2580,1.8,trackside)})
     const sides=[{horn:hornVoice()},{horn:hornVoice()},{},{}]
+    // Reserve all four player voices. Only the nearest AI kart and
+    // nearest active runner need additional continuous sounds.
+    if(chaos)sides.push({ai:true},{ai:true})
     const shutter=voice(noise,'highpass',3010,-1.2,trackside)
     if(room){
       // The crowd and the scenery share the race's noise source. Keep
@@ -623,7 +626,7 @@ const RaceAudio=(()=>{
     }
     for(const v of [motor,box,rumble,noise,thud])v.start()
     return {ctx,stock,chaos,swap,team,strayVoice,nacelles,receiver,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
-      kartVoice,bikeVoice,midwayVoices,patrolVoice,impactVoice,chime:()=>toyTone('sine',2460),sides,hornVoice,lockVoice,musician,effects,blast,flame,grind,
+      kartVoice,bikeVoice,midwayVoices,patrolVoice,impactVoice,chime:()=>toyTone('sine',2460),sides,aiEvents:[],hornVoice,lockVoice,musician,effects,blast,flame,grind,
       broken:new Map(),crush,snap,clatter,ring:ring.frequency,wheels,shutter,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
@@ -1427,6 +1430,26 @@ const RaceAudio=(()=>{
       if(d<(trap.type==='mine'?125:48)&&(!s.trigger||d<s.triggerRange)){s.trigger=trap;s.triggerRange=d}
     }
   }
+  function aiSounds(s,b,ear){
+    // A driver's trap or patrol can be close even after they leave.
+    // Retain only event counters per seat, sharing the nearest gun,
+    // road and patrol voices with the players.
+    const events=s.aiEvents[b.id]??={}
+    if(b.combat?.shot||b.combat?.traps?.length||events.lastShot!=null)combatSounds(s,events,b,ear)
+    if(b.law?.units?.length)patrol(s,events,b.law.units,ear)
+    if(b.midway||events.pop||events.ttl)midway(s,events,b,ear)
+    if(ear.park)return
+    const k=b.kart,w=b.walk
+    const kart=k&&!k.park&&(k.occupied||k.burst||k.pilot)
+    const rocket=b.rockets?.pop<.65
+    if(!kart&&!rocket&&!w?.instrument&&!w?.horn&&!w?.gust&&!b.rescue?.spray&&b.rescue?.drag==null)return
+    const source=kart?k:rocket?b.rockets:w
+    if(!source)return
+    const side=s.sides[kart?4:5],d=distanceTo(ear,source)
+    if(d<(kart?240:rocket?112:60)&&(!side.driver||d<side.range)){
+      side.driver=b;side.range=d
+    }
+  }
   function playCombat(s,v,e,d,ear,listener,ca,sa,set){
     const pos=typeof point==='function'?point(e.s,e.t):null
     const x=pos?pos.x-listener.x:trackGap(ear,e),y=pos?pos.y-listener.y:e.t-ear.t
@@ -1679,7 +1702,8 @@ const RaceAudio=(()=>{
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
       // Reserve voice zero for the listener. Keep each remote seat on
       // the same voice even when a different driver parks or disconnects.
-      if((b.slot??0)>=0&&(b.kart||b.midway||b.rockets||b.combat||b.law?.units?.length||b.walk?.gust||b.walk?.horn||b.walk?.instrument||
+      if(s.chaos&&b.slot<0)aiSounds(s,b,ear)
+      else if((b.slot??0)>=0&&(b.kart||b.midway||b.rockets||b.combat||b.law?.units?.length||b.walk?.gust||b.walk?.horn||b.walk?.instrument||
         b.walk?.hit||b.rescue?.spray||b.rescue?.drag!=null)){
         const index=b.slot<c.slot?b.slot+1:b.slot??1
         s.sides[index].driver=b
@@ -1784,9 +1808,11 @@ const RaceAudio=(()=>{
       }
       if(b?.walk?.gust||side.gustPhase)fenceGust(s,side,b?.walk,ear,listener,ca,sa,set)
       if(b?.rockets||side.rocketPhase)rocket(s,side,b?.rockets,ear,listener,ca,sa,set)
-      if(s.chaos&&(b?.combat||side.lastShot!=null))combatSounds(s,side,b,ear)
-      if(s.chaos&&b?.law?.units?.length)patrol(s,side,b.law.units,ear)
-      if(b?.midway||side.pop||side.ttl)midway(s,side,b,ear)
+      if(!side.ai){
+        if(s.chaos&&(b?.combat||side.lastShot!=null))combatSounds(s,side,b,ear)
+        if(s.chaos&&b?.law?.units?.length)patrol(s,side,b.law.units,ear)
+        if(b?.midway||side.pop||side.ttl)midway(s,side,b,ear)
+      }
       if(b?.walk?.gear||side.dropped)gearDrop(s,side,b?.walk,ear,listener,ca,sa,set)
       if(walker?.instrument||side.band?.instrument){
         perform(s,side,walker,ear,listener,ca,sa,set)

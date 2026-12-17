@@ -4,11 +4,12 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 const arena=require('../public/chariot/race.js')
-const source=['track','chaos-drive'].map(n=>
+const source=['track','bike','chaos-drive'].map(n=>
   readFileSync(join(__dirname,'../public',n+'.js'),'utf8')).join('\n;\n')
 const {init,step,contact,snapshot,point,cars,length}=new Function('CircusRace',source+`
   setTrack('indy')
   const cars=[]
+  const contactHull=c=>c.kind==='bike'?Bike.hull:{length:2.88,width:1.43,offset:0}
   const roadGap=(a,b)=>wrap(a.s-b.s+L/2)-L/2
   return {...ChaosDrive,point,cars,length:L}
 `)(arena)
@@ -212,5 +213,60 @@ test('AI compensates for damaged equipment without restoring its performance',()
     const assisted=run(ai,1120),manual=run(player,1120)
     assert.ok(assisted.turn>0&&assisted.turn<manual.turn*.5)
     assert.ok(Math.abs(ai.v-player.v)<.5)
+  }
+})
+
+for(const kind of ['bike','chariot','pod']){
+  test(kind+' AI holds a burst through small throttle corrections but lifts immediately for danger',()=>{
+    const c=create(kind,{v:22,human:false})
+    cars.splice(0,cars.length,c)
+    run(c,1)
+    for(let i=0;i<45;i++){
+      run(c,1,false,0,i%2?.55:.65)
+      assert.ok(c.boosting)
+    }
+    c.slick=1
+    run(c,1)
+    assert.ok(!c.boosting)
+    c.slick=0
+    run(c,20)
+    assert.ok(!c.boosting)
+    run(c,60)
+    assert.ok(c.boosting)
+    run(c,1,false,0,-1)
+    assert.ok(!c.boosting)
+  })
+}
+
+for(const kind of ['bike','chariot']){
+  test(kind+' AI weighs provocation, closing speed and damage before striking',()=>{
+    const rival=create(kind,{id:1,v:21,t:kind==='bike'?1.45:4})
+    function strike(attack,provoked=false,options={}){
+      const c=create(kind,{human:false,v:22,style:{attack,care:.75},...options})
+      cars.splice(0,cars.length,c,rival)
+      if(provoked)c.temper={target:rival.id,provoked}
+      run(c,1)
+      return c.bash
+    }
+    assert.equal(strike(.25),0)
+    assert.ok(strike(.25,true)>0)
+    assert.ok(strike(1)>0)
+    const damage=kind==='bike'?{d:{tires:[.6,0,0,0]}}:{rig:{horses:15,wheels:1}}
+    assert.equal(strike(1,true,damage),0)
+    rival.v=48
+    assert.equal(strike(1),0)
+    rival.v=0
+    assert.equal(strike(1),0)
+  })
+}
+
+test('AI saves a weakened turbine or short team while human drivers retain boost control',()=>{
+  for(const [kind,rig] of [['pod',{engines:3,integrity:[1,.24]}],['chariot',{wheels:3,horses:7}]]){
+    const bot=create(kind,{human:false,v:18,rig})
+    const player=create(kind,{v:18,rig})
+    cars.splice(0,cars.length,bot)
+    run(bot,30)
+    run(player,30,true)
+    assert.ok(!bot.boosting&&player.boosting)
   }
 })

@@ -31,11 +31,12 @@ const Kart=(()=>{
       comet.serveWait=max(0,comet.serveWait-dt)
     }
   }
-  // Human seats are consecutive at the back of the grid. Keep the regular
-  // race allocation-free and append active karts in stable slot order.
+  // Leave the four player IDs intact. Chaos can also launch an AI kart,
+  // so give each driver a stable collision key independent of its position.
+  const slot=c=>c.human?c.slot:Roster.maxPlayers+c.id
   function field(cars,visual=false){
     let bodies=cars
-    for(let i=cars.length-1;i>=0&&cars[i].human;i--){
+    for(let i=cars.length-1;i>=0&&(cars[i].human||cars[i].kind);i--){
       const k=cars[i].kart
       if(!k||k.park||!visual&&k.burst)continue
       if(bodies===cars)bodies=cars.slice()
@@ -44,7 +45,7 @@ const Kart=(()=>{
     return bodies
   }
   function create(c,n,comet){
-    const k={isKart:true,ownerId:c.id,id:n+c.slot,slot:c.slot,human:true,stock:!!c.stock,
+    const k={isKart:true,ownerId:c.id,id:n+slot(c),slot:slot(c),human:true,stock:!!c.stock,
       color:c.color,accent:c.accent,number:c.number,team:c.team,helmetThrown:!!c.helmetThrown,
       s:0,t:0,v:0,u:0,yaw:0,steer:0,impact:0,wallLock:0,pedal:0,dust:0,gravel:false,
       gravelTime:0,engineOff:false,horn:0,hornWait:0,reverse:false,back:0,retired:0,
@@ -437,6 +438,6 @@ const Kart=(()=>{
       reverse:k.reverse,tireSlip:q(k.tireSlip),retired:q(k.retired),wear:k.wear.map(q),d:damage(k.d),
       breaks:k.breaks,clean:k.clean,start:q(k.start),time:q(k.time),result:k.result,hazard:k.hazard||0}
   }
-  return {crash,waitForKart,reserves,airLimit,get parkS(){return Freeride.parkS},get parkT(){return Freeride.parkT},floor,get ramps(){return Freeride.ramps},get rings(){return Freeride.rings},
+  return {slot,crash,waitForKart,reserves,airLimit,get parkS(){return Freeride.parkS},get parkT(){return Freeride.parkT},floor,get ramps(){return Freeride.ramps},get rings(){return Freeride.rings},
     board,leave,action,step,finishStep,snapshot,field,stopped,remaining,shape,distance,pairKey,clearAbove,roof}
 })()

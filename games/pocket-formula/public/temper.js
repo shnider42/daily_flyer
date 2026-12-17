@@ -13,6 +13,9 @@ const Temper=(()=>{
     if(repeat)force=min(1.8,max(prev.force,force)+.28)
     else if(prev?.force>force&&prev.age<.7)return
     c.temper={target,force,age:0,provoked:repeat||provoked}
+    // A runner can remember the instigator briefly even if they chose
+    // not to leave the car to argue immediately after the incident.
+    if(c.kind&&c.temper.provoked)c.lastProvocation={target,expires:clock+retireTime+9}
   }
   function contact(a,b,speed){
     // Ignore drafting, unoccupied vehicles and pile-ups into old wrecks.
@@ -160,12 +163,14 @@ const Temper=(()=>{
     if(a.think<=0){
       const scale=max(.55,1-at(w.s).k*w.t)
       a.think=.11
+      const stride=dt*pace*(w.scoot?12:w.dash?11:7.4)
       for(const angle of [0,1,1.65,2.2,-1,-1.65,-2.2]){
         const heading=yaw+a.turn*angle
         const ds=cos(heading)/scale,dx=sin(heading)
         const s=w.s+.68*ds,t=w.t+.68*dx
         if(abs(t)>Foot.wall(s,t<0?-1:1)-.9||Foot.contact(s,t,cars)||
-          Foot.contact(w.s+.14*ds,w.t+.14*dx,cars))continue
+          Foot.contact(w.s+.14*ds,w.t+.14*dx,cars)||
+          Foot.contact(w.s+stride*ds,w.t+stride*dx,cars))continue
         if(angle<0)a.turn=-a.turn
         a.heading=heading
         break
@@ -247,11 +252,12 @@ const Temper=(()=>{
     }
   }
   function step(cars,dt){
+    if(typeof ChaosAI!=='undefined'&&mixedSeries)ChaosAI.step(cars,dt)
     for(const c of cars){
       if(c.walk?.reply)c.walk.reply=max(0,c.walk.reply-dt)
       if(c.stagger)stagger(c,cars,dt)
       const a=c.temper
-      if(!a)continue
+      if(!a||c.outing)continue
       if(c.stagger?.back)continue
       if(a.phase)act(c,a,cars,dt)
       else consider(c,a,cars,dt)
@@ -261,5 +267,5 @@ const Temper=(()=>{
     const a=c.temper
     return a?.phase?{phase:a.phase,target:a.target,...(a.swings?{swings:a.swings}:{}),swing:Math.round(a.swing*100)/100}:null
   }
-  return {contact,provoke,step,snapshot,challenger,reply,down}
+  return {contact,provoke,steer,step,snapshot,challenger,reply,down}
 })()

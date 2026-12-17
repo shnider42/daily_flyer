@@ -19,7 +19,8 @@ const Rescue=(()=>{
   function eligible(b){
     if(b.finished||b.pit||b.rescue?.by!=null||b.rescue?.safe||b.rescue?.absent)return false
     if(b.rescue?.body)return true
-    if(b.walk&&!b.walk.kart)return false
+    // A Chaos pilot already has a walking actor and exits a wrecked kart as it stops.
+    if(b.walk&&(!b.walk.kart||b.outing))return false
     const v=wreck(b)
     if(!v||!v.d.out||v.d.out==='Disconnected'||v.d.out==='Driver hit')return false
     if(v.isKart?!v.occupied||!Kart.stopped(v):!Foot.canExit(v))return false

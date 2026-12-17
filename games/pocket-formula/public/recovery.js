@@ -7,8 +7,9 @@ const Recovery=(()=>{
   const bearing=(a,b)=>atan2(b.t-a.t,roadGap(b,a))
   const reach=2.35
   const state=c=>c.recovery??={truck:null,by:null,progress:0}
-  const down=c=>c?.human&&c.walk?.hit&&!c.finished&&!c.rescue?.absent
-  const able=c=>c?.human&&c.walk?.post&&!c.walk.hit&&!c.walk.kart&&!c.walk.safe&&!c.walk.jump&&
+  const participant=c=>c?.human||c?.kind&&(c.outing||c.walk?.outing)
+  const down=c=>participant(c)&&c.walk?.hit&&!c.finished&&!c.rescue?.absent
+  const able=c=>participant(c)&&c.walk?.post&&!c.walk.hit&&!c.walk.kart&&!c.walk.safe&&!c.walk.jump&&
     !c.walk.scoot&&!c.walk.kit&&c.walk.ride==null&&!c.finished&&!c.rescue?.absent
   function nearest(c,cars){
     let best,range=Infinity
@@ -317,7 +318,6 @@ const Recovery=(()=>{
     field=cars
     active.length=0
     for(const c of cars){
-      if(!c.human)continue
       const r=c.recovery
       if(!r)continue
       if(r.by!=null){

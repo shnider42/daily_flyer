@@ -50,6 +50,7 @@ const Theft=(()=>{
     // old position, never around the donor's (potentially several laps ahead).
     c.s=oldS+roadGap(c,{s:oldS})
     if(c.s>=(c.completed+1)*L)c.s-=L
+    c.back=0;c.reverse=false;c.backout=null;c.retryAfter=0
     c.order=null;c.orderLock=false;c.retired=c.retired||0
     c.finishTime=c.d.out?clock:0
     c.protectedUntil=now()+3
@@ -78,7 +79,7 @@ const Theft=(()=>{
     for(const [driver,ride] of [[b,a.kart],[a,k]]){
       driver.kart=ride||null
       if(!ride)continue
-      ride.id=field.length+driver.slot;ride.ownerId=driver.id;ride.slot=driver.slot
+      ride.slot=Kart.slot(driver);ride.id=field.length+ride.slot;ride.ownerId=driver.id
       driver.kartSerial=ride.serial=(driver.kartSerial||0)+1
       ride.protectedUntil=now()+3
       for(const c of Kart.field(field))contacts.delete(Kart.pairKey(ride,c))

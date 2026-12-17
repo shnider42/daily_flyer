@@ -1,47 +1,57 @@
 'use strict'
 
-// Contact patches share the wheel offsets used by the sprite. Store pairs
-// of world-space points so old marks stay on the road as the camera turns.
+// Rubber, scorches and hoofprints share a capped pool of world-space
+// segments. Old marks stay on the ground as the camera turns.
 const Skid=(()=>{
   const {min,max,abs,sin,cos}=Math
   const unit=n=>max(0,min(1,n))
+  const rubber='#090c10',scorch='#321811',hoof='#141017'
   const tracks=Array.from({length:1536},()=>({a:{},b:{}}))
+  const strokeBudget=384
+  const glow=Array.from({length:strokeBudget/3},()=>({}))
   let cursor=0,count=0,now=0,trails=new WeakMap()
   function reset(){
     cursor=count=now=0
     trails=new WeakMap()
   }
-  function trace(w,x,y,level,rear,s,kart){
+  function record(x0,y0,x,y,s,width,opacity,ink){
+    const line=tracks[cursor]
+    line.a.x=x0;line.a.y=y0;line.b.x=x;line.b.y=y
+    line.width=width;line.opacity=opacity;line.ink=ink
+    line.s=s;line.time=now
+    cursor=(cursor+1)%tracks.length
+    count=min(count+1,tracks.length)
+  }
+  function trace(w,x,y,level,width,s,limit,ink=rubber){
     if(w.active){
       const d2=(x-w.x)**2+(y-w.y)**2
       if(d2<1.2)return
-      if(d2<10){
-        const line=tracks[cursor]
-        line.a.x=w.x;line.a.y=w.y;line.b.x=x;line.b.y=y
-        line.width=kart?.2:rear?.42:.35
-        line.opacity=.16+level*.6
-        line.s=s
-        line.time=now
-        cursor=(cursor+1)%tracks.length
-        count=min(count+1,tracks.length)
-      }
+      if(d2<limit)record(w.x,w.y,x,y,s,width,.16+level*.6,ink)
     }
     w.x=x;w.y=y;w.active=true
   }
   function step(c,dt,throttle,time){
     now=time
     c.tireSlip=0
-    // A network seat can change vehicles in place. Never join two
-    // machines' contact patches or paint rubber under hooves or jets,
-    // even during a slide, a rollover or an unpowered landing.
-    if(c.kind==='chariot'||c.kind==='pod'){
-      trails.delete(c)
-      return
-    }
+    // A network seat can change vehicles in place.
     let trail=trails.get(c)
-    if(!trail||trail.id!==c.vehicleId){
-      trail={id:c.vehicleId,wheels:[{},{},{},{}]}
+    if(!trail||trail.id!==c.vehicleId||trail.kind!==c.kind){
+      trail={id:c.vehicleId,kind:c.kind,wheels:[{},{},{},{}]}
       trails.set(c,trail)
+    }
+    if(c.kind==='chariot'){
+      const previous=trail.s
+      trail.s=c.s
+      if(typeof CircusTeams==='undefined'||c.v<3||c.finished||c.d.out||c.skating||c.slide)return
+      const id=(c.teamIndex??c.id??0)%8
+      CircusTeams.hoofprints(c.s,previous,id,c.rig?.horses??15,(side,z,lag)=>{
+        const p=point(c.s-lag,c.t),a=p.a+c.yaw,dx=cos(a),dy=sin(a)
+        // Match the centred circuit hull to the arena's axle origin.
+        const along=(z-2.2)*1.12
+        const x=p.x+along*dx-side*dy,y=p.y+along*dy+side*dx
+        record(x,y,x+.11*dx,y+.11*dy,c.s-lag,0,.68,hoof)
+      })
+      return
     }
     const wheels=trail.wheels
     const speed=unit((c.v-3)/12)
@@ -52,47 +62,114 @@ const Skid=(()=>{
     // Motion across the road while pointing into a corner is normal.
     // Only the sideways component in excess of that heading is sliding.
     const spin=c.skating
-    const lateral=spin?c.u*cos(c.yaw)-spin.along*sin(c.yaw):c.u-c.v*sin(c.yaw)
+    const lateral=spin?c.u*cos(c.yaw)-spin.along*sin(c.yaw):c.u-(c.reverse?-1:1)*c.v*sin(c.yaw)
     const brake=c.d.out?0:unit((-throttle-.72)/.28)*unit((c.v-19)/34)
     const overload=unit((abs(c.steer||0)-.86)/.14)*unit((c.v-38)/28)
+    // At 22.5 snapshots/sec a boosted pod moves over 5 m per update.
+    // Accept normal travel at that cadence, still break on teleports.
+    const limit=max(10,(.5+min(.075,dt)*c.v*1.35)**2)
     const p=point(c.s,c.t),a=p.a+c.yaw,dx=cos(a),dy=sin(a)
-    for(let i=0;i<4;i++){
-      const w=wheels[i],rear=i>=2,side=(i%2?1:-1)*(c.isKart?.61:1),along=c.isKart?(rear?-.68:.65):rear?-1.51:1.56
+    if(c.kind==='pod'){
+      const engines=c.d.out||c.engineOff||c.walk?0:c.rig?.engines??3
+      const heat=speed*max(c.boosting?1:0,.76*brake,.67*overload,unit((abs(lateral)-4)/12))
+      for(let i=0;i<2;i++){
+        const w=wheels[i],side=i?1.15:-1.15
+        const along=c.boosting?-1.86:-1.4
+        if(!(engines&(1<<i))||heat<.09||abs(c.t+side*cos(c.yaw)+along*sin(c.yaw))>8.15){
+          w.active=false
+          continue
+        }
+        const width=.46+heat*.37+.11*sin(.75*c.s+i)+.054*sin(2.23*c.s+i)
+        trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,heat,width,c.s,limit,scorch)
+      }
+      return
+    }
+    const bike=c.kind==='bike'
+    let patch
+    for(let i=0;i<4;i+=bike?2:1){
+      const w=wheels[i],rear=i>=2,side=bike?0:(i%2?1:-1)*(c.isKart?.61:1)
+      const along=bike?(rear?-.815:.815):c.isKart?(rear?-.68:.65):rear?-1.51:1.56
       // At the start of a fishtail, the rear contact patches can scrub
       // the road before the front tires lose their line.
       const sliding=unit((abs(lateral+along*(spin?.rate||0))-3.5)/9)
-      const wear=c.d.tires[i]
+      const wear=bike?max(c.d.tires[i],c.d.tires[i+1]):c.d.tires[i]
       const defect=.64*unit((wear-.57)/.18)
       // Stronger front marks during braking, rear marks during a spin.
       const slip=speed*max(sliding*(rear?1:.85),defect,
         brake*(rear?.41:.8),overload*(rear?.24:.55))
       const offset=c.t+side*cos(c.yaw)+along*sin(c.yaw)
-      if(wear>=1||slip<.09||abs(offset)>8.15){
-        w.active=false
+      if(wear>=1||abs(offset)>8.15||bike&&!rear&&c.boosting){
+        if(!bike)w.active=false
+        continue
+      }
+      if(bike)patch=along
+      if(slip<.09){
+        if(!bike)w.active=false
         continue
       }
       c.tireSlip=max(c.tireSlip,slip)
-      trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,slip,rear,c.s,c.isKart)
+      if(!bike)trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,slip,c.isKart?.2:rear?.42:.35,c.s,limit)
+    }
+    // The two bike tires run in line. Even when sliding sideways, leave
+    // only one track, anchored at the rear contact patch during wheelies.
+    if(bike){
+      if(!c.tireSlip)wheels[0].active=false
+      else trace(wheels[0],p.x+patch*dx,p.y+patch*dy,c.tireSlip,.225,c.s,limit)
     }
   }
   function draw(g,cam){
     if(!count)return
     g.save()
-    g.strokeStyle='#090c10';g.lineCap='round'
-    let budget=384
+    let budget=strokeBudget,hot=0
     for(let i=0;i<count&&budget;i++){
       const line=tracks[(cursor+tracks.length-1-i)%tracks.length]
       const age=now-line.time
       if(age>32)break
+      if(line.ink===hoof&&age>5)continue
       if((line.a.x-cam.p.x)**2+(line.a.y-cam.p.y)**2>(cam.radius+3)**2)continue
       if(typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,line.s))continue
       const a=ground(cam,line.a),b=ground(cam,line.b)
       if(!a||!b)continue
       if(max(a.x,b.x)<-8||max(a.y,b.y)<-8||min(a.x,b.x)>W+8||min(a.y,b.y)>H+8)continue
-      g.globalAlpha=line.opacity*unit((32-age)/10)
-      g.lineWidth=max(.75,.5*(a.k+b.k)*line.width)
-      g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke()
+      g.strokeStyle=line.ink
+      if(line.ink===hoof){
+        g.lineCap='round'
+        g.globalAlpha=line.opacity*unit((5-age)/2)
+        CircusTeams.horseshoe(g,a,b)
+        budget--
+        continue
+      }
+      const alpha=line.opacity*unit((32-age)/10)
+      const width=max(.75,.5*(a.k+b.k)*line.width)
+      g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y)
+      g.lineCap=line.ink===scorch?'round':'butt'
       budget--
+      if(line.ink===scorch&&budget){
+        g.lineWidth=width*1.55
+        g.globalAlpha=alpha*.28
+        g.strokeStyle='#462117';g.stroke()
+        g.strokeStyle=scorch
+        budget--
+        if(age<.55&&budget){
+          // Finish the soot before adding hot embers so overlapping
+          // rounded ends can't stamp dark spots along a glowing trail.
+          const spark=glow[hot++]
+          spark.a=a;spark.b=b;spark.width=width
+          spark.heat=(1-age/.55)*(.84+.16*sin(line.a.x+line.a.y))
+          spark.alpha=alpha
+          budget--
+        }
+      }
+      g.globalAlpha=line.ink===scorch?alpha*.58:alpha
+      g.lineWidth=width;g.stroke()
+    }
+    for(let i=0;i<hot;i++){
+      const {a,b,width,heat,alpha}=glow[i]
+      g.lineCap='round'
+      g.strokeStyle=heat>.65?'#ffb347':'#ff5c24'
+      g.lineWidth=width*(.04+.32*heat)
+      g.globalAlpha=alpha*heat*.89
+      g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke()
     }
     g.restore()
   }

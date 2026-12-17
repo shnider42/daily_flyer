@@ -424,4 +424,5 @@ if(require.main===module){
   process.once('SIGTERM',()=>app.close())
   process.once('SIGINT',()=>app.close())
 }
-module.exports={createRaceServer,raceFactory,simulationSource}
+module.exports={createRaceServer,raceFactory,simulationSource,
+  actions:[...ACTIONS],weapons:[...WEAPONS]}

@@ -221,7 +221,7 @@ const RecoveryArt=(()=>{
         DriverArt.draw(g,actor,time,cam,truck.stage==='aid'&&p?.hit?kneel(m,c):m)
       }
       if(!p||p.kart||p.ride!=null||c.rescue?.absent)continue
-      const down=c.human&&p.hit&&(c===me?r?.progress>0:looking&&TrackCrew.distance(p,w)<26)
+      const down=(c.human||c.kind&&(c.outing||p.outing))&&p.hit&&(c===me?r?.progress>0:looking&&TrackCrew.distance(p,w)<26)
       if(!(down||p.shield>0)||hidden(cam,p.s))continue
       const q=ground(cam,point(p.s,p.t))
       if(!q||q.k<4||q.x<0||q.x>W||q.y<0||q.y>H+2*q.k)continue

@@ -7,7 +7,7 @@ const Rockets=(()=>{
   const busy=c=>typeof Rescue!=='undefined'&&Rescue.busy(c)
   function ready(c){
     const w=c.walk
-    return !!(w?.post&&c.human&&!c.finished&&!c.rescue?.absent&&!timed&&!c.rockets?.wait&&
+    return !!(w?.post&&(c.human||c.kind&&c.outing)&&!c.finished&&!c.rescue?.absent&&!timed&&!c.rockets?.wait&&
       !w.hit&&!w.shield&&!w.safe&&!w.jump&&!w.kart&&!w.scoot&&!w.camera&&w.ride==null&&!w.kit&&!busy(c))
   }
   function prompt(c){

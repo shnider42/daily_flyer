@@ -625,7 +625,7 @@ const TrackCrew=(()=>{
       const b=cars[w.ride]
       if(!b||b.finished||b.d.out||b.pit||b.walk)return drop(w)
       w.s=b.s;w.t=b.t;w.yaw=b.yaw;w.speed=b.v
-    }else if(w.hail&&!cars.some(b=>b!==c&&b.human&&!b.finished&&!b.d.out)){
+    }else if(c.human&&w.hail&&!cars.some(b=>b!==c&&b.human&&!b.finished&&!b.d.out)){
       let active=false,nearest=null,distance=Infinity
       for(const b of cars){
         if(b.human||b.finished||b.d.out)continue

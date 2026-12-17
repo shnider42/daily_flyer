@@ -557,6 +557,71 @@ test('Chaos gun and road channels distinguish shots, suppress repeated snapshots
   for(const p of [s.gun.crack,s.road.spring.level])assert.ok(attacks(p).every(e=>e.at<clock.currentTime))
 })
 
+test('AI shots, traps and patrols share the nearest voices without replaying per-driver events',()=>{
+  const {s,grid,tick,count}=session({kind:'formula'})
+  const bot=(id,t)=>({...grid[1],id,slot:-1,s:550,
+    combat:{shot:{type:'machine',s:0,t,age:0,serial:1},traps:[]}})
+  const a=bot(4,-7),b=bot(5,2)
+  b.combat.traps.push({type:'mine',s:0,t:-3,pop:.01})
+  a.law={units:[{id:220,role:'patrol',t:-7,s:0,v:13,wreck:-1,hp:1,age:1}]}
+  grid.push(a,b)
+  tick()
+  assert.ok(s.gun.pan.value>0&&s.road.pan.value<0&&s.patrol[0].voice.pan.value<0)
+  const size=count()
+  for(let i=0;i<6;i++){
+    grid[4]=structuredClone(a)
+    grid[5]=structuredClone(b)
+    tick()
+  }
+  assert.equal(attacks(s.gun.crack).length,1)
+  assert.equal(attacks(s.road.rumble).length,1)
+  grid[4].combat.shot.serial++
+  tick()
+  assert.equal(attacks(s.gun.crack).length,2)
+  assert.ok(s.gun.pan.value<0)
+  grid.splice(4)
+  tick()
+  assert.equal(s.patrol[0].voice.level.value,0)
+  assert.equal(count(),size)
+})
+
+test('AI kart and band sounds remain bounded and leave the human voices available',()=>{
+  const {s,grid,tick,count}=session({kind:'formula'})
+  const bot=id=>({...grid[1],id,slot:-1})
+  const racer=bot(4),friend=grid[3],player=bot(5)
+  friend.kart=comet(false,3)
+  racer.kart={...comet(false,4),t:-4}
+  player.walk={s:2,t:2,instrument:'guitar',part:0,beat:.1}
+  grid.push(racer,player)
+  tick()
+  const size=count()
+  assert.ok(s.sides[3].motor.level.value>0&&s.sides[4].motor.pan.value<0)
+  assert.ok(s.sides[5].band.level.value>0)
+  for(let id=6;id<22;id++){
+    grid.push({...bot(id),kart:{...comet(false,id),t:12}})
+    tick()
+  }
+  assert.equal(count(),size)
+  assert.ok(s.sides[4].motor.pan.value<0)
+  grid.splice(4)
+  tick()
+  assert.equal(s.sides[4].motor.level.value+s.sides[5].band.level.value,0)
+  assert.ok(s.sides[3].motor.level.value>0)
+})
+
+test('reverse loads both the local engine and nearby traffic while the brake is held',()=>{
+  const {me,s,grid,tick}=session({kind:'formula'})
+  const bot={...grid[1],id:4,slot:-1,t:2}
+  grid.push(bot)
+  for(const c of [me,bot])Object.assign(c,{engineOff:false,v:3,pedal:-1,reverse:true})
+  for(let i=0;i<20;i++)tick()
+  const driving=me.rpm,voice=s.traffic.find(v=>v.key===bot.id)
+  assert.ok(driving>7000&&voice.revs.load===1)
+  me.pedal=bot.pedal=1
+  for(let i=0;i<20;i++)tick()
+  assert.ok(me.rpm<driving-2000&&voice.revs.load===0)
+})
+
 test('Combat sounds do not cross from the track into the park or into standard races',()=>{
   for(const kind of ['stock',undefined]){
     const {me,grid,tick,s}=session({kind,mono:true})
