@@ -305,6 +305,9 @@
     const r=state.racers[e.id],p=state.player
     if(e.type==='wreck')say(r===p?(p.broken?'Wrecked · Get to the right wall':'Chariot destroyed'):e.other===p.id?'You wrecked '+r.name:r.name+' wrecked',1.5,r===p?5:3)
     if(r===p){
+      if(e.type==='harness')say('Horse loose · Bank a laurel',1.8,4)
+      if(e.type==='wheel')say('Wheel lost · Bank a laurel',1.8,4)
+      if(e.type==='eject')say('Thrown clear · Catch your team!',1.8,5)
       if(e.type==='trample')say('Trampled!',.85,4)
       if((e.type==='enter'||e.type==='cancel')&&noticePriority<3)notice=0
       if(e.type==='reserve')say('Last team · Make it count',1.5,5)
@@ -387,11 +390,12 @@
     $('mount').classList.toggle('wait',p.stopping)
     const blocked=!!(count>0||w&&!available)
     if($('mount').disabled!==blocked)$('mount').disabled=blocked
-    $('recall').hidden=!w||p.broken||p.startRun||CircusRace.mountDistance(p)<=3.4
+    $('recall').hidden=!w||p.runaway||p.broken||p.startRun||CircusRace.mountDistance(p)<=3.4
     text('recall',(touch?'':(usePad?'B':'R')+' · ')+(w?.laurel?'Drop & return':'Return'))
     const hint=laurelHint(p,target)
     if(p.stopping)return 'Reining in…'
     if(!w)return ''
+    if(p.runaway)return 'Team running loose · '+Math.ceil(CircusRace.mountDistance(p))+' m'
     if(w.stun)return p.broken?'Wrecked · Find the right wall':'Getting up…'
     if(w.recall)return 'Stand still · '+w.recall.toFixed(1)+'s'
     if(hint)return hint
@@ -431,6 +435,7 @@
     text('powerLabel',w?'Roll':'Bash')
     const ready=!state.done&&!meter.stun&&!meter.cooldown&&(w?w.stamina>=20:p.speed>4&&!p.stopping)
     text('recharge',meter.cooldown?meter.cooldown.toFixed(1)+'s':ready?'Ready':'—')
+    text('healthLabel',p.wheels===1||p.wheels===2?'1 wheel':p.horses!=null&&p.horses!==15?'Harness':'Chariot')
     $('health').style.transform='scaleX('+p.hp*.01+')'
     $('stamina').style.transform='scaleX('+meter.stamina*.01+')'
     let left=false,right=false,obstacle=false

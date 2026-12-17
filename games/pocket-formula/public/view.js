@@ -342,6 +342,7 @@ function drawWorld(t,cam){
   const mounted=cam.onboard>.52&&typeof Onboard!=='undefined'
   if(mounted)Onboard.distance(g,cam)
   if(art)CircuitArt.draw(cam,t)
+  if(me.kind&&typeof ChaosArt!=='undefined')ChaosArt.loose?.(g,cars,me,t,cam)
   if(me.kind&&typeof CombatArt!=='undefined')CombatArt.road(g,cars,me,t,cam)
   if(me.walk)DriverArt.trackside(g,cars,me,t,cam)
   const visible=[],flying=[],field=typeof Kart==='undefined'?cars:Kart.field(cars,true)
@@ -370,6 +371,7 @@ function drawWorld(t,cam){
   }
   for(const part of flying)Wreckage.drawPart(g,cam,part)
   if(typeof RecoveryArt!=='undefined')RecoveryArt.vehicles(g,cars,me,t,cam)
+  if(me.kind&&typeof PoliceArt!=='undefined')PoliceArt.vehicles(g,cars,me,t,cam)
   if(typeof GustArt!=='undefined')GustArt.draw(g,cars,me,t,cam)
   for(const c of cars){
     if(c.walk?.gear)LooseGear.draw(g,c,cam)
@@ -380,6 +382,7 @@ function drawWorld(t,cam){
   if(typeof RecoveryArt!=='undefined')RecoveryArt.actions(g,cars,me,t,cam)
   if(typeof RocketArt!=='undefined')RocketArt.draw(g,cars,me,t,cam)
   if(me.kind&&typeof CombatArt!=='undefined')CombatArt.draw(g,cars,me,t,cam)
+  if(me.kind&&typeof PoliceArt!=='undefined')PoliceArt.actions(g,cars,me,t,cam)
   if(typeof TheftArt!=='undefined'&&me.kind)TheftArt.draw(g,cars,me,t,cam)
   if(typeof Midway!=='undefined')Midway.draw(g,cars,me,t,cam)
   // Mark only the local driver's loose helmet, at a constant screen size.
@@ -475,6 +478,39 @@ function monitor(d){
     ctx.fillStyle=v>=.75?'#f94b32':v>.01?'#ffc145':'#cbdfdc'
     ctx.fillRect(x,y,w,h)
     if(v===1){ctx.fillStyle='#291c1a';ctx.fillRect(x+4,y+4,w-8,h-8)}
+  }
+  // The schematic faces up. Empty outlines mark a missing component.
+  if(me.kind==='chariot'){
+    const {horses=15,wheels=3}=me.rig||{}
+    for(let i=0;i<4;i++){
+      const x=3+i*22,loose=!(horses&(1<<i))
+      bar(x,17,17,44,loose?1:0)
+      if(!loose){bar(x+4,4,9,14,0);bar(x+6,61,5,12,d.front)}
+    }
+    bar(4,73,82,9,d.front)
+    bar(37,83,16,17,d.drive)
+    bar(19,101,52,35,max(d.body,d.floor,d.rear))
+    for(let i=0;i<2;i++)bar(i?73:1,97,15,42,wheels&(1<<i)?0:1)
+    return
+  }
+  if(me.kind==='pod'){
+    const {engines=3,integrity=[1,1]}=me.rig||{}
+    for(let i=0;i<2;i++){
+      const x=i?56:4
+      bar(x,5,30,64,engines&(1<<i)?1-integrity[i]:1)
+      if(engines&(1<<i))bar(x+9,71,12,26,d.drive)
+    }
+    bar(29,88,32,47,max(d.body,d.floor,d.electric))
+    bar(22,125,46,11,d.rear)
+    return
+  }
+  if(me.kind==='bike'){
+    bar(34,3,22,32,max(d.tires[0],d.tires[1]))
+    bar(14,37,62,10,max(d.front,d.suspension[0],d.suspension[1]))
+    bar(28,49,34,35,max(d.engine,d.body,d.electric))
+    bar(32,86,26,23,max(d.drive,d.rear,d.suspension[2],d.suspension[3]))
+    bar(34,111,22,31,max(d.tires[2],d.tires[3]))
+    return
   }
   if(me.stock){
     const [fl,fr,l,r,rl,rr]=d.crush
@@ -993,8 +1029,12 @@ function trackside(){
     $('callMedic').disabled=!!(helper||called||rescue?.queued)
     $('callMedic').style.setProperty('--aid',progress+'%')
   }
-  textAt('where',hit?'Driver down':Online.ended?'Session ended':w.gust?'Out of bounds':w.ride!=null?'Passenger':w.jump?'Jumping':w.safe?'Behind wall':'Live track')
-  textAt('carDistance',Online.ended?'Race over':w.gust?(w.gust.age<w.gust.air?'↑ '+Math.round(w.z)+' m':'Touchdown!'):hit?(called||helper||rescue?.queued?'Help on the way':'Awaiting help'):arrow+' Car '+me.number+' · '+distance+' m')
+  const runaway=me.rig?.runaway
+  const ride=me.kind==='chariot'?'Team':me.kind==='pod'?'Pod':me.kind==='bike'?'Bike':'Car'
+  textAt('where',hit?'Driver down':Online.ended?'Session ended':w.gust?'Out of bounds':runaway>0?'Runaway · '+runaway.toFixed(1)+'s':w.ride!=null?'Passenger':w.jump?'Jumping':w.safe?'Behind wall':'Live track')
+  const down=runaway>0?'Runaway · '+runaway.toFixed(1)+'s':me.rig&&me.d.out&&me.d.out!=='Driver hit'?
+    Damage.status(me):called||helper||rescue?.queued?'Help on the way':'Awaiting help'
+  textAt('carDistance',Online.ended?'Race over':w.gust?(w.gust.age<w.gust.air?'↑ '+Math.round(w.z)+' m':'Touchdown!'):hit?down:arrow+' '+ride+' '+me.number+' · '+distance+' m')
   $('enterCar').hidden=locked||!Foot.canEnter(me)
   $('jumpWall').disabled=!Foot.canJump(me)
   textAt('jumpText',w.safe?'Jump back':'Jump wall')
@@ -1026,6 +1066,36 @@ function machineHud(){
   textAt('chaosBoost',team?'Surge / Bash':bike?'Wheelie / Kick':'Boost')
   return true
 }
+const unitNames={patrol:'Patrol',interceptor:'Interceptor',tank:'Tank',block:'Roadblock',heli:'Helicopter'}
+function policeHud(){
+  const law=me.kind&&me.law,button=$('callPolice')
+  button.hidden=!law||count>0||Online.ended||typeof Police==='undefined'
+  if(button.hidden)return
+  const stars=law.stars,wait=Math.ceil(law.wait)
+  const pad=typeof Controller!=='undefined'&&Controller.key?.('car')
+  const key=pad?(gearOpen?' · Close Gear':' · Hold ←'):touch?'':' · O'
+  const title=wait?'Call again · '+wait+'s':'Call Police'+key
+  let active=0,closest=Infinity,role=''
+  const self=me.walk?.kart&&me.kart||me.walk||me
+  for(const unit of law.units){
+    if(unit.wreck>=0)continue
+    active++
+    const d=TrackCrew.distance(self,unit)
+    if(d<closest){closest=d;role=unit.role}
+  }
+  const nearby=active?(unitNames[role]||'Patrol')+' '+Math.ceil(closest)+' m':''
+  const status=law.ttl>0&&law.notice?law.notice:
+    stars&&law.fade>0&&(!law.seen||law.fade<10)?'Lose 1 star in '+Math.ceil(law.fade)+'s':
+    stars&&law.seen?'Spotted'+(nearby?' · '+nearby:''):nearby||(stars?'Searching':'')
+  textAt('litStars','★'.repeat(stars))
+  textAt('emptyStars','☆'.repeat(6-stars))
+  textAt('dispatch',title)
+  textAt('radioStatus',status)
+  button.disabled=!Police.canCall(me)
+  button.classList.toggle('pursuit',!!stars)
+  const description=title+'. Wanted level '+stars+' of 6. '+status
+  if(button.getAttribute('aria-label')!==description)button.setAttribute('aria-label',description)
+}
 function loadoutHud(){
   const tray=$('loadout')
   tray.hidden=!(me.kind&&typeof canUseWeapon==='function'&&canUseWeapon())
@@ -1047,6 +1117,7 @@ function drawHud(throttle=0){
   $('hud').classList.toggle('blazing',!!comet?.blaze)
   $('hud').classList.toggle('rebuilding',!!(comet?.pilot||comet?.burst||comet?.reboot))
   trackside()
+  policeHud()
   loadoutHud()
   $('hud').classList.toggle('mounted',typeof cameraMode==='string'&&cameraMode==='onboard'&&!me.d.out&&!me.walk)
   $('map').hidden=count>-.45
@@ -1063,11 +1134,14 @@ function drawHud(throttle=0){
   const revs=active?me.energy:me.rpm?clamp(me.rpm/(me.stock?RaceAudio.stockRedline:RaceAudio.redline),0,1):0
   $('rpm').style.transform='scaleX('+revs+')'
   $('rpm').style.background=(active?revs<.18:revs>.95)?'#ff7351':'var(--lime)'
-  const msg=Damage.status(me)
-  $('status').hidden=!msg
-  if(msg){
+  const msg=Damage.status(me),condition=me.rig&&Damage.condition(me)
+  $('status').hidden=!(msg||condition)||!!me.walk||!!condition&&count>0
+  $('status').classList.toggle('rig',!!condition||me.kind==='bike')
+  $('status').classList.toggle('soundRig',!!condition&&!msg)
+  if(!$('status').hidden){
     monitor(me.d)
-    textAt('fault',msg+(me.d.heat>.05&&!me.d.out?' · '+Math.round(me.d.heat*100)+'% heat':''))
+    const heat=me.kind!=='chariot'&&me.d.heat>.05&&!me.d.out?' · '+Math.round(me.d.heat*100)+'% heat':''
+    textAt('fault',(condition?condition+(msg?'\n':''):'')+msg+heat)
   }
   const p=at(me.s)
   const pit=Garage.hud()
@@ -1086,8 +1160,9 @@ function carReport(){
   const crash=me.breaks?.[0]
   textAt('damageHead','#'+me.number+' · '+me.team+' / '+me.d.level)
   $('stint').style.textTransform=crash?.wall?'none':''
-  textAt('stint',crash?.wall?Math.round(hypot(crash.along,crash.across)/.44704)+' mph · Wall impact':visitor?Math.round(me.energy*100)+(me.kind==='chariot'?'% stamina':me.kind==='bike'?'% energy':'% boost'):me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left · '+me.stops+' stop'+(me.stops===1?'':'s')+
-    (me.bestLap?' · Best '+time(me.bestLap):''))
+  const stint=crash?.wall?Math.round(hypot(crash.along,crash.across)/.44704)+' mph · Wall impact':visitor?Math.round(me.energy*100)+(me.kind==='chariot'?'% stamina':me.kind==='bike'?'% energy':'% boost'):me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left · '+me.stops+' stop'+(me.stops===1?'':'s')+
+    (me.bestLap?' · Best '+time(me.bestLap):'')
+  textAt('stint',me.rig?stint+' · '+Damage.condition(me):stint)
   textAt('condition',list.shift()||'No damage')
   const carry=visitor?[]:Strategy.persistent(me)
   const repair=Strategy.serviceTime(me,true)

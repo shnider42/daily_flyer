@@ -214,7 +214,7 @@ const Recovery=(()=>{
       if(v.time>=5){
         // A replacement uses the same service ID. Do not inherit any
         // contacts latched by the previous crew on its final tick.
-        for(const key of contacts)if(Math.floor(key/256)===v.id||key%256===v.id)contacts.delete(key)
+        for(const key of contacts)if(Math.floor(key/1048576)===v.id||key%1048576===v.id)contacts.delete(key)
         r.truck=null
       }
       return true
@@ -354,5 +354,5 @@ const Recovery=(()=>{
         ...(m.hit?{hit:true,roll:q(m.roll),fall:q(m.fall),tip:q(m.tip),twist:q(m.twist),bones:m.bones}:{}),
         ...(m.injury?{injury:q(m.injury)}:{})}:null}:null}
   }
-  return {nearest,reach,assist,interrupt,dispatch,step,snapshot,vehicles,hurt,hurtMedic}
+  return {route,nearest,reach,assist,interrupt,dispatch,step,snapshot,vehicles,hurt,hurtMedic}
 })()

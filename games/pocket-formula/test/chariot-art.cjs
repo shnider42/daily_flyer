@@ -177,3 +177,26 @@ test('a runner can find an offscreen wreath and others can see the carrier',()=>
   scene.draw({...state,player:other},.016)
   assert.equal(icons,1,'mounted opponent sees the carried wreath')
 })
+
+test('detached wheels and individual horses project at their own positions on both layouts',()=>{
+  const {scene,env}=renderer(),state=Race.create({seed:7,foot:true})
+  const r=state.player
+  r.wheels=1
+  r.horses=14
+  const drawn=[]
+  for(const name of ['stray','detached']){
+    const render=env.CircusTeams[name]
+    env.CircusTeams[name]=(...args)=>{drawn.push(name);render(...args)}
+  }
+  state.loose=[
+    {id:r.id,s:r.s+7,x:r.x-2,vx:-1,speed:18,horse:0,age:.3},
+    {id:r.id,s:r.s+4,x:r.x+2,vx:3,speed:12,side:1,z:.6,age:.3}
+  ]
+  for(const [clientWidth,clientHeight] of [[2560,1440],[428,926]]){
+    Object.assign(scene.canvas,{clientWidth,clientHeight})
+    scene.resize()
+    drawn.length=0
+    scene.draw(state,.016)
+    assert.deepEqual(drawn.sort(),['detached','stray'])
+  }
+})

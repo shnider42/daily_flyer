@@ -8,7 +8,7 @@ const Race=require('../public/chariot/race.js')
 const N=Race.teams.length
 const FIELDS=['s','x','vx','speed','stamina','hp','push','winded','bash','cooldown','stun',
   'place','out','finished','kills','finishTime','bestLap','lastLap','lapStart','wreckTime',
-  'human','broken','stopping','spares','retired','startRun','walk','laurels']
+  'human','broken','stopping','spares','retired','startRun','walk','laurels','horses','wheels','runaway']
 const ACTIONS=['toggle','roll','recall','retire','use']
 const signed=v=>Number.isFinite(v)&&Math.abs(v)<=1
 const positive=v=>signed(v)&&v>=0
@@ -152,7 +152,10 @@ function race({teams,laps,difficulty,footStart}){
     packet(){
       return {count:countdown/90,state:{
         time:state.time,laps,difficulty,foot:true,footStart,done:state.done,remaining:Math.max(0,round(deadline-state.time)),expired,
-        rows:state.racers.map(row),wrecks:state.wrecks,events:state.events.splice(0),laurels:inventory(state)
+        rows:state.racers.map(row),wrecks:state.wrecks,
+        loose:state.loose.map(f=>({id:f.id,horse:f.horse,side:f.side,age:round(f.age),s:round(f.s),
+          x:round(f.x),speed:round(f.speed),vx:round(f.vx),z:short(f.z)})),
+        events:state.events.splice(0),laurels:inventory(state)
       }}
     }
   }

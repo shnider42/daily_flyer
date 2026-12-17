@@ -358,7 +358,75 @@ const Damage = (() => {
     return {power, grip: Math.max(.32, 1 - gripLoss), drag, pull, braking: Math.max(.36, 1 - brakeLoss)}
   }
 
+  // The common impact solver has four corners. A bike has two tires,
+  // and only the rig knows which horses, wheels or turbines are attached.
+  function attached(mask){
+    return (mask&1)+(mask>>1&1)+(mask>>2&1)+(mask>>3&1)
+  }
+  function turbine(r,i){
+    if(!(r.engines&(1<<i)))return 'lost'
+    return (r.integrity[i]===1?100:Math.max(1,Math.min(99,Math.round(100*r.integrity[i]))))+'%'
+  }
+  function condition(c){
+    const r=c.rig
+    if(c.kind==='chariot'&&r)return attached(r.horses)+'/4 horses · '+attached(r.wheels)+'/2 wheels'
+    if(c.kind==='pod'&&r)return 'L '+turbine(r,0)+' · R '+turbine(r,1)
+    return ''
+  }
+  function rigReport(c){
+    const d=c.d,r=c.rig,team=c.kind==='chariot',bike=c.kind==='bike'
+    const issues=[]
+    if(d.out){
+      let reason=d.out
+      if(reason==='Car destroyed')reason=bike?'Bike destroyed':team?'Cart splintered':'Pod ruptured'
+      else if(reason==='Chassis failure')reason=bike?'Frame snapped':team?'Cart frame broken':'Hull failure'
+      else if(/^[FR][LR] wheel lost$/.test(reason))
+        reason=bike?(reason[0]==='F'?'Front':'Rear')+' wheel lost':team?'Axle failure':'Stabilizer failure'
+      else if(team&&/engine|powertrain|electrical|cooling/i.test(reason))reason='Harness failure'
+      else if(!bike&&!team)reason=reason.replace('Engine','Turbine').replace('Powertrain','Thruster')
+      issues.push(reason)
+    }
+    if(team&&r){
+      const lost=4-attached(r.horses)
+      if(lost)issues.push(lost===1?'One horse loose':lost+' horses loose')
+      if(r.wheels!==3)issues.push(r.wheels?(r.wheels&1?'Right':'Left')+' wheel lost':'Both wheels lost')
+      if(r.runaway>0)issues.push('Runaway team · '+r.runaway.toFixed(1)+'s')
+    }
+    if(c.kind==='pod'&&r){
+      const order=r.engines===1||r.engines===3&&r.integrity[1]<r.integrity[0]?[1,0]:[0,1]
+      for(const i of order)if(!(r.engines&(1<<i))||r.integrity[i]<1)
+        issues.push((i?'Right':'Left')+' turbine '+turbine(r,i))
+    }
+    if(c.breaks?.[0]?.roll)issues.push('Rollover')
+    if(!team){
+      if(!d.out&&(d.engine>.5||d.heat>=.6))issues.push('Overheating · lift')
+      else if(d.engine>0&&d.engine<1)issues.push(bike?'Engine power loss':'Reduced thrust')
+      if(d.leak)issues.push('Coolant leak')
+      if(d.electric>=.18&&d.electric<1)issues.push('Electrical cuts')
+    }
+    if(bike){
+      for(const i of [0,2]){
+        const end=i?'Rear':'Front',tire=Math.max(d.tires[i],d.tires[i+1])
+        if(tire===1){
+          const loss=end+' wheel lost'
+          if(!issues.includes(loss))issues.push(loss)
+        }else{
+          if(tire>=.75)issues.push(end+' puncture')
+          else if(tire>=.2)issues.push(end+' tire wear')
+          if(Math.max(d.suspension[i],d.suspension[i+1])>.1)issues.push(i?'Swingarm bent':'Fork bent')
+        }
+      }
+    }
+    if(d.drive>0&&d.drive<1)issues.push(bike?'Chain damage':team?'Axle bent':'Thruster damage')
+    const ends=bike?['Front fairing','Tail fairing']:team?['Yoke','Cart rail']:['Stabilizer','Tail fin']
+    if(d.front)issues.push(ends[0]+(d.front===1?' lost':d.front>.32?' bent':' scuffed'))
+    if(d.rear)issues.push(ends[1]+(d.rear===1?' lost':d.rear>.32?' bent':' scuffed'))
+    if(d.floor>.1)issues.push(bike?'Frame damage':team?'Footboard cracked':'Underbody damage')
+    if(d.body>0)issues.push((bike?'Fairing':team?'Cart':'Hull')+(d.body>.35?' cracked':' scuffed'))
+    return issues
+  }
   function report(c) {
+    if(c.kind==='chariot'||c.kind==='pod'||c.kind==='bike')return rigReport(c)
     const d = c.d
     const issues = d.out ? [d.out] : []
     if(c.breaks?.[0]?.roll){
@@ -404,18 +472,6 @@ const Damage = (() => {
       if (v >= .2 && v < .75) issues.push(wheels[i] + ' tire wear')
     })
     if (d.body > 0 && !d.broken) issues.push(d.body > .35 ? 'Bodywork cracked' : 'Bodywork scuffed')
-    if(c.kind==='chariot'||c.kind==='pod'){
-      const team=c.kind==='chariot'
-      return issues.map(issue=>issue.replace('Car destroyed',team?'Cart destroyed':'Pod destroyed')
-        .replace('Front wing',team?'Yoke':'Stabilizer').replace('Rear wing',team?'Cart rail':'Tail fin')
-        .replace('Bodywork',team?'Cart':'Hull').replace('Engine',team?'Harness':'Turbine')
-        .replace('Powertrain',team?'Axle':'Thruster').replace('sidepod',team?'rail':'turbine')
-        .replace('puncture',team?'rim damage':'lift loss').replace('tire wear',team?'rim wear':'lift loss')
-        .replace('wheel',team?'wheel':'stabilizer')
-        .replace('Sidepods',team?'Rails':'Turbines')
-        .replace('Nose',team?'Yoke':'Nose').replace('nose',team?'yoke':'nose')
-        .replace('Tail',team?'Cart':'Tail').replace('tail',team?'cart':'tail'))
-    }
     if(c.isKart)return issues.map(issue=>issue.replace('Front wing','Front bumper')
       .replace('Rear wing','Rear bumper').replace('Nose torn off','Front axle lost')
       .replace('Rear assembly separated','Rear axle lost'))
@@ -440,6 +496,6 @@ const Damage = (() => {
     return {angle,lift,land,settle,inverted}
   }
   const status = c => c.d.out&&!c.kind ? c.d.out : report(c)[0] || ''
-  return {init, impact, step, roll, report, status}
+  return {init, impact, step, roll, report, status, condition}
 })()
 if (typeof module !== 'undefined') module.exports = Damage

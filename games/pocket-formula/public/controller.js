@@ -222,6 +222,20 @@ const Controller=(()=>{
   // Clockwise from up. The same buttons still call vehicles and rescue
   // tools when no instrument is equipped.
   const musicPads=[12,15,13,14]
+  // D-pad left is a photo tap on foot. Give its hold to dispatch only
+  // outside Gear, so the extinguisher and drum pads stay responsive.
+  let callAt=null
+  function radio(pressed,held,now){
+    if(!me.kind||gearOpen){callAt=null;return}
+    if(pressed.includes(14))callAt=now+450
+    if(callAt===null)return
+    if(now>=callAt){
+      requestPolice();callAt=null
+    }else if(!held.includes(14)){
+      if(me.walk&&!me.walk.kart&&!me.walk.hit)requestAction('photo')
+      callAt=null
+    }
+  }
   function driving(pressed,now){
     if(pressed.includes(13)&&!me.walk&&typeof Mixer!=='undefined'){
       repeatAt=now+340
@@ -274,7 +288,7 @@ const Controller=(()=>{
     if(me.walk&&pressed.includes(funButton)){requestAction('fun');return}
     if(pressed.includes(15)&&(me.walk||!$('giveRide').hidden)){requestAction('ride');return}
     if(pressed.includes(12)&&me.walk){requestAction('scoot');return}
-    if(pressed.includes(14)&&me.walk){requestAction('photo');return}
+    if(pressed.includes(14)&&me.walk&&!me.kind){requestAction('photo');return}
     if(hit('camera')&&!me.walk){cycleCamera();return}
     if(hit('car')){
       if(me.walk)requestAction('enter')
@@ -297,6 +311,7 @@ const Controller=(()=>{
   }
   function clear(){
     endTheftPress('pad')
+    callAt=null
     sample=null;binding=null;focus(null);Rumble.stop()
     $('padPedals').hidden=true
   }
@@ -391,6 +406,7 @@ const Controller=(()=>{
       return
     }
     sample=input
+    radio(pressed,held,now)
     if(input.gas||input.brake||input.turn||input.walkX||input.walkY||input.look.x||input.look.y||pressed.length)active=true
     if(pressed.length)driving(pressed,now)
   }

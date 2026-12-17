@@ -28,7 +28,7 @@ const Foot=(()=>{
   }
   function canEnter(c){
     const w=c.walk
-    if(!w||w.safe||w.hit||w.jump||w.kart||c.finished||c.pit||!still(c))return false
+    if(!w||c.rig?.runaway||w.safe||w.hit||w.jump||w.kart||c.finished||c.pit||!still(c))return false
     const a=point(c.s,c.t),b=point(w.s,w.t)
     return hypot(a.x-b.x,a.y-b.y)<4.4
   }
@@ -756,6 +756,10 @@ const TrackCrew=(()=>{
       w.flagWait=12
       w.reported=false
       tell(w,'Yellow out · Traffic slowing')
+    }
+    if(c.rig?.runaway&&(action==='return'||w.returning)){
+      w.returning=0
+      return tell(w,'Wait for the team to stop')
     }
     if(action==='return'){
       if(moving)return tell(w,'Stand still to return')

@@ -300,3 +300,26 @@ test('the two Chaos stick presses select and fire without interrupting the trigg
   for(let i=0;i<6;i++)tick()
   assert.equal(api.controls().fire,false)
 })
+
+test('Chaos D-pad left keeps photo taps, calls police once per hold and preserves Gear',()=>{
+  const {env,tick,tap,api,press}=desktop()
+  env.me.kind='stock';env.guestRig=()=>false;env.Police={canCall:()=>true}
+  const actions=[]
+  env.simulate=(dt,x,y,n,cmd)=>{if(cmd.action)actions.push(cmd.action)}
+  tick();tap(0)
+  const hold=()=>{
+    press(14,1)
+    for(let i=0;i<25;i++)tick()
+    assert.ok(api.controls().police)
+    for(let i=0;i<12;i++)tick()
+    assert.ok(!api.controls().police)
+    press(14,0)
+  }
+  hold()
+  env.me.walk={post:{}}
+  tap(14);hold()
+  tap(8);tap(14);tap(8)
+  env.me.walk.hit=true
+  hold()
+  assert.deepEqual(actions,['photo','spray'])
+})

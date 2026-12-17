@@ -260,6 +260,14 @@ for(const [id,action] of Object.entries({
   lead1:'lead1',lead2:'lead2',lead3:'lead3',lead4:'lead4'
 }))bindTrackButton(id,()=>requestAction(action),action==='use'||action.startsWith('lead'))
 bindTrackButton('openGear',toggleGear)
+// Buffer a single press across the 35 ms network send interval. Calls
+// remain available after a hit, independently of the medic and gear.
+let policeUntil=0
+function requestPolice(){
+  if(me.kind&&state==='run'&&count<=0&&!Online.ended&&!Garage.sheet&&
+    typeof Police!=='undefined'&&Police.canCall(me))policeUntil=performance.now()+180
+}
+bindTrackButton('callPolice',requestPolice)
 const chaosWeapons={pistol:'Pistol',machine:'Machine gun',mine:'Land mine',oil:'Oil slick',spikes:'Spike strip'}
 const weaponOrder=typeof Combat!=='undefined'?Combat.tools:Object.keys(chaosWeapons)
 let selectedWeapon='pistol',firePointer=null,fireUntil=0
@@ -382,6 +390,7 @@ function clearInput(){
   if(typeof Controller!=='undefined')Controller.clear()
   theftPress=null
   firePointer=null;fireUntil=0
+  policeUntil=0
   if(chaosPointer!==null)releaseChaos()
   keys={};footAction=null;boostPointer=musicPointer=flipPress=flipAim=null;setGear(false)
   for(const id of contactsById.keys())releaseControl(id)
@@ -534,6 +543,9 @@ onkeydown=e=>{
     return
   }
   if(e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();cycleCamera();return}
+  if(e.code==='KeyO'&&me.kind&&state==='run'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    e.preventDefault();requestPolice();return
+  }
   if((e.code==='KeyN'||e.code==='KeyU')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&canUseWeapon()){
     e.preventDefault()
     if(e.code==='KeyN')cycleWeapon()
@@ -610,6 +622,7 @@ function controls(action){
     command.weapon=selectedWeapon
     command.fire=!!(keys.KeyU||firePointer!==null||pad?.fire||performance.now()<fireUntil)
   }
+  if(me.kind&&policeUntil>performance.now())command.police=true
   if(!me.walk&&me.kind&&guestRig(me)){
     command.boost=!!(keys.Space||chaosPointer!==null||pad?.boost)
     if(chaosPointer!==null&&!command.throttle)command.throttle=1

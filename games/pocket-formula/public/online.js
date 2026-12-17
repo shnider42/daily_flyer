@@ -82,7 +82,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,chaos:true,theft:true,combat:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,chaos:true,theft:true,combat:true,police:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
@@ -110,7 +110,7 @@ const Online=(()=>{
           clearTimeout(timeout)
           // Do not silently connect to a two-seat server during a rollout.
           if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
-             !['formula','stock','chaos'].includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat)||!joining&&msg.series!==packet.series)
+             !['formula','stock','chaos'].includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police)||!joining&&msg.series!==packet.series)
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -170,9 +170,15 @@ const Online=(()=>{
     if(!started||final||socket?.readyState!==1||socket.bufferedAmount>8192)return
     const command={turn:0,throttle:0,walkX:0,walkY:0}
     if(room.theft)command.vehicleId=me.vehicleId??me.id
-    if(state==='run'&&!Garage.sheet&&!me.finished&&!me.walk?.hit&&!me.walk?.gust){
+    const active=state==='run'&&!Garage.sheet&&!me.finished
+    // A fallen driver can still radio for help. Keep movement, weapon
+    // and theft inputs neutral until the server confirms recovery.
+    if(active&&(me.walk?.hit||me.walk?.gust)){
+      if(room.police&&controls().police)command.police=true
+    }else if(active){
       const axes=controls(pending?.action)
       if(room.theft&&axes.steal)command.steal=true
+      if(room.police&&axes.police)command.police=true
       if(room.combat){
         if(axes.weapon)command.weapon=axes.weapon
         if(axes.fire)command.fire=true
@@ -289,7 +295,7 @@ const Online=(()=>{
       const c=cars[next.id],prior=previous?.cars[next.id]
       const transfer=c.vehicleId!==next.vehicleId
       const old=prior?.vehicleId===next.vehicleId?prior:null
-      if(elapsed>0&&!transfer&&next.d.broken===c.d.broken){
+      if(elapsed>0&&!transfer&&!next.rig&&next.d.broken===c.d.broken){
         for(let i=0;i<4;i++)if(c.d.tires[i]<1&&next.d.tires[i]===1)scatter(c,'wheel',i%2?1:-1,i)
         for(const zone of ['front','rear'])if(c.d[zone]<1&&next.d[zone]===1)scatter(c,'wing',1,0,zone)
         for(let i=0;i<6;i++)if(c.d.crush[i]<.42&&next.d.crush[i]>=.42){
@@ -302,7 +308,7 @@ const Online=(()=>{
       const d=c.d,engineOff=c.engineOff,kart=c.kart
       if(transfer&&!guestRig(next))clearSpecials(c)
       Object.assign(c,next)
-      if(transfer)colors[c.id]=c.color
+      if(transfer){colors[c.id]=c.color;c.tireSlip=0}
       if(c===me&&!next.pit&&!transfer&&!(room.theft&&next.walk))c.engineOff=engineOff
       c.d=Object.assign(d,next.d)
       // Small, short-lived objects use at most 50 ms of prediction. Never
@@ -438,7 +444,8 @@ const Online=(()=>{
     let line='You #'+me.number,shown=1
     for(let slot=0;slot<room.players;slot++)if(slot!==room.slot){
       const other=cars.at(-1-slot)
-      line+=(shown++===2?'\n':'  ·  ')+'#'+other.number+' '+activity(other)
+      const wanted=other.law?.stars?' ★'+other.law.stars:''
+      line+=(shown++===2?'\n':'  ·  ')+'#'+other.number+wanted+' '+activity(other)
     }
     textAt('netInfo',notice||line)
   }

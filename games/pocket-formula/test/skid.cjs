@@ -114,3 +114,37 @@ test('a rear kick can scrub the rear tires before the front tires slide',()=>{
   assert.ok(marks.every(m=>m.width>4))
   assert.ok(c.tireSlip>0)
 })
+
+for(const kind of ['chariot','pod'])test(kind+' never draws rubber, including slides, wrecks and reused network seats',()=>{
+  const c=car()
+  c.vehicleId=2
+  roll(c,-1,0,3)
+  const before=draw()
+  assert.equal(before.length,4)
+  Object.assign(c,{kind,vehicleId:0,skating:{along:48,rate:5},yaw:1,u:25})
+  c.d.tires.fill(.8)
+  roll(c,-1,.1)
+  assert.equal(c.tireSlip,0)
+  c.d.out='Disabled';c.slide={along:48,spin:2};c.skating=null
+  for(let i=0;i<6;i++){
+    Object.assign(c,{s:i*1.4,tireSlip:1})
+    skid.step(c,.05,-1,.2+i*.05)
+    assert.equal(c.tireSlip,0)
+  }
+  assert.equal(draw().length,before.length)
+  Object.assign(c,{kind:'formula',vehicleId:2,s:3.4,yaw:0,u:0,slide:null,d:{tires:[0,0,0,0]}})
+  skid.step(c,.05,-1,.8)
+  assert.equal(draw().length,before.length)
+  roll(c,-1,.85,3)
+  assert.ok(draw().length>before.length)
+})
+
+test('swapping nearby race cars restarts the contact patches',()=>{
+  const c=car()
+  c.vehicleId=2
+  roll(c,-1,0,3)
+  c.vehicleId=0
+  c.s+=1.5
+  skid.step(c,.05,-1,.06)
+  assert.equal(draw().length,4)
+})

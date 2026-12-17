@@ -61,7 +61,7 @@ function neutral(disconnected=false) {
 // The old stock flag advertises support for the larger grid. The series
 // field independently identifies a garage and support for the new circuits.
 function incompatible(m,track,series) {
-  if(series==='chaos'&&(m.chaos!==true||m.theft!==true||m.combat!==true||m.maxPlayers!==MAX_PLAYERS||m.foot!==true||
+  if(series==='chaos'&&(m.chaos!==true||m.theft!==true||m.combat!==true||m.police!==true||m.maxPlayers!==MAX_PLAYERS||m.foot!==true||
       m.karts!==true||m.extras!==true||m.stunts!==true))
     return 'Reload Pocket Formula to join Total Chaos.'
   if(m.series===undefined&&(!CLASSIC_TRACKS.includes(track)||series!==Roster.series(track)))
@@ -82,12 +82,12 @@ function control(message,{foot,karts,extras,stunts,options}) {
   const chaos=options.series==='chaos'
   const { turn, throttle, seq, box=null, repair=false, engineOff=false,
     walkX=0, walkY=0, boost=false, jamHold=false, steal=false, vehicleId,
-    weapon, fire=false, action=null, actionSeq=0 } = message
+    weapon, fire=false, police=false, action=null, actionSeq=0 } = message
   if (typeof engineOff!=='boolean' || ![turn,throttle,walkX,walkY].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
-      typeof fire!=='boolean'||(weapon!==undefined&&!WEAPONS.has(weapon))||
+      typeof police!=='boolean'||typeof fire!=='boolean'||(weapon!==undefined&&!WEAPONS.has(weapon))||
       typeof steal!=='boolean' || (chaos?
         !Number.isInteger(vehicleId)||vehicleId<0||vehicleId>=options.gridSize:
-        steal||vehicleId!==undefined||fire||weapon!==undefined) ||
+        steal||vehicleId!==undefined||fire||weapon!==undefined||police) ||
       (seq!==undefined && (!Number.isSafeInteger(seq) || seq<0)) ||
       !Number.isSafeInteger(actionSeq) || actionSeq<0 ||
       (action!==null && (!ACTIONS.has(action) || !actionSeq)) ||
@@ -100,7 +100,7 @@ function control(message,{foot,karts,extras,stunts,options}) {
   // vehicleId echoes the last confirmed chassis. It only guards delayed
   // controls. The server always selects the seat and any theft target.
   return { turn, throttle, box, repair, engineOff, walkX, walkY, action, actionSeq,
-    ...(extras?{boost,jamHold}:{}), ...(chaos?{steal,vehicleId,weapon,fire}:{}), disconnected:false }
+    ...(extras?{boost,jamHold}:{}), ...(chaos?{steal,vehicleId,weapon,fire,police}:{}), disconnected:false }
 }
 
 // WebSockets are ordered and reliable. Send one full grid, then the nine
@@ -179,7 +179,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // and the grid size stay fixed once the lobby launches.
     if(r.options.noAI)r.options.gridSize=players
     const room={type:'room',code:r.code,karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
-      foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true,theft:true,combat:true}:{}),...r.options}
+      foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true,theft:true,combat:true,police:true}:{}),...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){
       room.drivers=[...room.drivers,null]
@@ -378,7 +378,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(r.carry<DT)continue
       const inputs=r.chariot?r.peers:r.peers.map(p=>{
         if(!p)return neutral(true)
-        if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,boost:false,jamHold:false,steal:false,fire:false,action:null,actionSeq:0}
+        if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,boost:false,jamHold:false,steal:false,fire:false,police:false,action:null,actionSeq:0}
         return {...p.input}
       })
       const batch=Math.floor(r.frame/4)

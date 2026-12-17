@@ -20,9 +20,9 @@ const Garage=(()=>{
   const rideNotes={
     formula:'Quick off the line. Take a tight line through slower traffic and protect your wings.',
     stock:'Heavy V8. Stay in the draft and use the extra bodywork in a squeeze.',
-    chariot:'Slowest on the straights. Surge while steering left or right to bash a rival.',
+    chariot:'Slowest ride. Steer and surge to bash. Hard hits can cost you a horse, a wheel or your seat.',
     bike:'Lean through corners. Hold Wheelie in a straight line or steer into a side kick. Hard hits can throw you off.',
-    pod:'Fast in a straight line. Use Boost to pass and leave room to slow down for the next bend.'
+    pod:'Fastest and fragile. Boost on straights. Lose a turbine and you’ll have to fight the pull.'
   }
   const entry=()=>isChaos()?Roster.chaosEntries[race.driver]:isStock()?Roster.stockEntries[race.driver]||Roster.stockHome:Roster.entries[race.driver]||Roster.home
   const setupFor=series=>series==='chaos'?chaos:series==='stock'||series==='talladega'?stock:formula

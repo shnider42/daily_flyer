@@ -43,7 +43,7 @@
   function create({humans=[], team=humans[0]??0, laps=3, difficulty='normal', seed=Date.now(),
                    foot=false, footStart=false} = {}) {
     const g = {
-      racers:[], wrecks:[], events:[], time:0, done:false, seed:seed>>>0,
+      racers:[], wrecks:[], loose:[], events:[], time:0, done:false, seed:seed>>>0,
       laurels:foot ? rails.slice() : [], restock:new Map(), nextHunt:0,
       laps:[1,3,7].includes(laps) ? laps : 3,
       difficulty:['easy','hard'].includes(difficulty) ? difficulty : 'normal',
@@ -71,6 +71,7 @@
     g.racers = teams.map((team,id) => {
       const slot = grid[id], x = (slot%4 - 1.5)*5.4
       return {
+        horses:15, wheels:3, runaway:false,
         human:ids.includes(id), retired:false, walk:null, stopping:false, laurels:0,
         startRun:false, broken:false, spares:g.foot&&ids.includes(id) ? 1 : 0,
         ...team, id, x, s:slot < 4 ? 7.8 : 0, vx:0, speed:0, stamina:100, hp:100,
@@ -102,7 +103,7 @@
     return sign(d)*(len+curve*(a.x+b.x)*.5/RADIUS)
   }
   const mountDistance=r=>r.walk ? hypot(walkDistance(r.walk,r),r.walk.x-r.x) : Infinity
-  const canMount=r=>!!(r.walk && !r.walk.stun && !r.walk.roll && !r.broken && mountDistance(r)<=3.4)
+  const canMount=r=>!!(r.walk && !r.walk.stun && !r.walk.roll && !r.runaway && !r.broken && mountDistance(r)<=3.4)
   function runner(s,x,stun=0) {
     return {s,x,vx:0,vy:0,stamina:100,yaw:0,stride:0,roll:0,cooldown:0,stun,recall:0,laurel:false,guard:0}
   }
@@ -152,6 +153,12 @@
     w.laurel=false
     w.guard=0
     r.laurels++
+    // The pit crew can refit one part per delivery. Repair an axle first.
+    if(r.wheels!==3)r.wheels=3
+    else for(let bit=1;bit<=8;bit*=2)if(!(r.horses&bit)){
+      r.horses|=bit
+      break
+    }
     const before=r.hp
     r.hp=min(100,r.hp+30)
     r.stamina=100
@@ -204,6 +211,7 @@
   }
   function retire(g,r) {
     drop(g,r)
+    r.runaway=false
     r.out=r.retired=true
     r.walk=null
     r.stopping=r.startRun=r.broken=false
@@ -258,6 +266,7 @@
     r.x=bay
     r.walk=null
     r.broken=false
+    r.horses=15;r.wheels=3;r.runaway=false
     r.spares--
     r.hp=75
     r.stamina=80
@@ -304,7 +313,7 @@
         if(canMount(r))return board(g,r)
         if(r.broken&&r.spares&&w.x>=RESERVE_X)return reserve(g,r)
       }
-      if(a==='recall'&&!r.broken&&!r.startRun&&!w.recall) {
+      if(a==='recall'&&!r.runaway&&!r.broken&&!r.startRun&&!w.recall) {
         drop(g,r)
         w.recall=1.25
         footEvent(g,'recall',r)
@@ -355,7 +364,7 @@
     const w=r.walk
     if(!w||w.stun||w.roll>.065&&w.roll<.38)return
     for(const b of g.racers) {
-      if(b===r||!active(b)||b.walk||b.speed<=2||abs(w.x-b.x)>2.2)continue
+      if(b===r||!active(b)||b.walk&&!b.runaway||b.speed<=2||abs(w.x-b.x)>2.2)continue
       const d=walkDistance(b,w)
       if(d< -1||d>5.24||abs(w.x-b.x)>(d<1.5?1.6:2.2))continue
       const side=sign(w.x-b.x)||-sign(w.x)||1
@@ -363,6 +372,7 @@
       w.vx=side*(4+force*6)
       w.vy=3+force*8
       w.stun=.9
+      delete w.ejected
       w.roll=w.recall=0
       w.stamina=max(0,w.stamina-16)
       b.speed*=.96
@@ -409,6 +419,7 @@
   }
   function footAI(g,r) {
     const w=r.walk
+    if(w.ejected)return {action:canMount(r)?'toggle':'recall'}
     if(r.brain.huntEnd&&!r.broken)return hunt(g,r)
     if(r.startRun&&g.time<r.brain.reaction+.14)return {}
     if(canMount(r)||r.broken&&w.x>=RESERVE_X)return {action:'toggle'}
@@ -523,7 +534,73 @@
     return {steer, brake:b.brake, push:b.rush ? 1 : 0, bash}
   }
 
-  function impact(g,r,dmg,type,other) {
+  // A blow at the yoke releases the horse on that side. An axle hit
+  // tears off the struck wheel. Ordinary rubbing only affects health.
+  function breakPart(g,r,dmg,zone,side){
+    if(zone==='harness'&&dmg>=37){
+      const order=side<0?[0,1]:[3,2]
+      const horse=order.find(i=>r.horses&(1<<i))
+      if(horse===undefined)return
+      r.horses&=~(1<<horse)
+      g.loose.push({id:r.id,horse,age:0,s:r.s+ds(r.s,r.x,3.5),x:r.x+horse-1.5,
+        vx:side*3.7,speed:max(16,r.speed+4)})
+      if(!r.horses){r.hp=0;return}
+      emit(g,'harness',r)
+    }else if(zone==='wheel'&&dmg>=38.5){
+      const wheel=side<0?1:2
+      if(!(r.wheels&wheel))return
+      r.wheels&=~wheel
+      g.loose.push({id:r.id,side,age:0,s:r.s,x:r.x+side*1.24,vx:side*4.6,
+        speed:r.speed+1,z:0,rise:3.8})
+      if(!r.wheels){r.hp=0;return}
+      emit(g,'wheel',r)
+    }
+    if(!g.foot||r.walk||r.speed<6||dmg<(zone==='rider'?33:r.hp<48?39:43))return
+    r.x=clamp(r.x,-LIMIT,LIMIT)
+    r.walk=runner(r.s,r.x,1.4)
+    Object.assign(r.walk,{ejected:true,vx:-side*6,vy:r.speed*.83})
+    r.runaway=true
+    r.stopping=false
+    r.push=r.bash=0
+    r.vx*=.32
+    // Never let an unoccupied team clear the timing line.
+    r.s=min(r.s,(Math.floor(r.from/LENGTH)+1)*LENGTH-1e-5)
+    emit(g,'eject',r)
+  }
+
+  function looseStep(g,dt){
+    for(let i=g.loose.length-1;i>=0;i--){
+      const f=g.loose[i],wheel=f.horse==null
+      f.age+=dt
+      if(f.age>=4){g.loose.splice(i,1);continue}
+      if(wheel){
+        f.speed=max(0,f.speed-(f.age>1.65?16:3.7)*dt)
+        f.rise-=9.81*dt
+        f.z+=dt*f.rise
+        if(f.z<0){f.z=0;f.rise=f.rise<-.58?-f.rise*.53:0}
+      }
+      f.x+=f.vx*dt
+      if(abs(f.x)>FOOT_LIMIT){
+        f.x=sign(f.x)*FOOT_LIMIT;f.vx*=-.56
+      }
+      f.vx*=1-dt*(wheel?.6:1.25)
+      f.s+=ds(f.s,f.x,f.speed)*dt
+    }
+  }
+
+  function coast(g,r,dt){
+    r.speed=max(0,r.speed-dt*7.5)
+    r.vx*=max(0,1-3*dt)
+    r.x=clamp(r.x+dt*r.vx,-LIMIT,LIMIT)
+    const line=(Math.floor(r.s/LENGTH)+1)*LENGTH
+    if(r.s+dt*ds(r.s,r.x,r.speed)>=line-1e-5||
+      g.racers.some(b=>b!==r&&active(b)&&abs(r.x-b.x)<WIDTH&&walkDistance(r,b)>0&&walkDistance(r,b)<BODY)||
+      g.wrecks.some(b=>abs(r.x-b.x)<3.6&&abs(walkDistance(r,b)-2)<3.75))r.speed=0
+    r.s+=dt*ds(r.s,r.x,r.speed)
+    if(!r.speed){r.runaway=false;r.vx=0}
+  }
+
+  function impact(g,r,dmg,type,other,zone,side) {
     const modifier = !r.human ? 1 : g.difficulty==='easy' ? .51 : g.difficulty==='hard' ? .96 : .72
     r.hp = max(0,r.hp-dmg*modifier)
     r.stun = max(r.stun,clamp((dmg-8)*.009,0,.49))
@@ -532,6 +609,7 @@
       r.revenge = g.time + GRUDGE
     }
     emit(g,type,r,dmg/44,other)
+    if(r.hp>0&&dmg>=31)breakPart(g,r,dmg,zone,side)
     if (r.hp>0) return
     r.x = clamp(r.x,-LIMIT,LIMIT)
     // Credit a shove if the victim immediately hits a wall or debris.
@@ -543,6 +621,7 @@
     if(r.spares&&r.s>=line)r.s=line-1e-5
     const wreck={s:r.s,x:r.x,id:r.id}
     if(g.foot){
+      wreck.horses=r.horses;wreck.wheels=r.wheels
       wreck.key=g.wrecks.length+1
       wreck.time=g.time
     }
@@ -603,7 +682,12 @@
 
     const pace = ai ? r.brain.pace*(g.difficulty==='easy' ? .93 : g.difficulty==='hard' ? 1.035 : .998) : 1
     const start = ai && g.time<r.brain.reaction
-    const top = gallop(r,ai,pace)
+    let top = gallop(r,ai,pace)
+    if(r.horses!==15)for(let i=0;i<4;i++)if(!(r.horses&(1<<i)))top*=.905
+    if(r.wheels!==3){
+      top*=.83
+      r.vx+=(r.wheels===1?1:-1)*min(8,r.speed*.6)*dt
+    }
     const safe = sqrt((RADIUS+r.x)*6.25) + 1.42 + r.push*2.8
     const aim = start || r.stopping ? 0 : (curve ? min(top,safe) : top)*(1-.71*brake)
     stride(r,dt,aim,brake,drift)
@@ -621,7 +705,7 @@
     r.wallLock = .64
     const dmg = min(72,(3+force*3.7)*min(1,r.speed/12))
     r.speed *= max(.45,.93-.019*force)
-    impact(g,r,dmg,'wall')
+    impact(g,r,dmg,'wall',undefined,'wheel',side)
   }
   function debris(g,r,w,parked=false) {
     const d = gap(w.s-r.s)*arc(w,r)
@@ -637,7 +721,7 @@
     r.bash = 0
     const dmg = (.95+1.5*direct)*r.speed
     r.speed *= .75-direct*.34
-    impact(g,r,dmg,'debris',w.id)
+    impact(g,r,dmg,'debris',w.id,'harness',sign(w.x-r.x)||1)
   }
 
   function contact(g,a,b) {
@@ -669,8 +753,8 @@
       if (bashB) { a.vx -= side*BASH_KICK; b.bash=0 }
       a.speed *= max(.56,1-da*.0055)
       b.speed *= max(.56,1-db*.0055)
-      impact(g,a,da,'hit',b.id)
-      impact(g,b,db,'hit',a.id)
+      impact(g,a,da,'hit',b.id,z>1.4?'harness':'wheel',side)
+      impact(g,b,db,'hit',a.id,z< -1.4?'harness':'wheel',-side)
     } else {
       const front = z>0 ? b : a, back = front===a ? b : a
       const closing = back.speed-front.speed
@@ -680,8 +764,8 @@
       back.speed -= closing*.68
       if (closing<1.6 || g.contacts[key]>g.time) return
       g.contacts[key] = g.time+.58
-      impact(g,front,closing*1.88,'hit',back.id)
-      impact(g,back,closing*1.36,'hit',front.id)
+      impact(g,front,closing*1.88,'hit',back.id,'rider',sign(back.x-front.x)||1)
+      impact(g,back,closing*1.36,'hit',front.id,'harness',sign(front.x-back.x)||1)
     }
   }
   function classify(g,r,from,dt) {
@@ -706,6 +790,7 @@
     if ((g.done && !aftermath) || !(dt>0)) return
     g.time += dt
     if(g.restock.size)restore(g)
+    if(g.loose.length)looseStep(g,dt)
     let requests
     const field = g.racers
     for (const r of field) {
@@ -719,6 +804,7 @@
       }
       r.from=r.s
       if(r.walk){
+        if(r.runaway)coast(g,r,dt)
         if(u.action==='use')(requests??=[]).push(r)
         r.stamina=min(100,r.stamina+dt*8)
         if(r.stamina>=25)r.winded=false

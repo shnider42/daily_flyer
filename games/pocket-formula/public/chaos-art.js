@@ -23,7 +23,8 @@ const ChaosArt=(()=>{
     const team={
       id,color:c.color||CircusRace.teams[id].color,walk:vacant,
       hp:broken?0:100*(1-clamp(c.d?.body||0)),damagedCart:broken,
-      speed:vacant||broken?0:min(20,c.v||0),vx:max(-9,min(9,c.u||0)),
+      horses:c.rig?.horses,wheels:c.rig?.wheels,
+      speed:(vacant||broken)&&!c.rig?.runaway?0:min(20,c.v||0),vx:max(-9,min(9,c.u||0)),
       s:c.s||0,bash:c.bash||0,
       distant:!hero&&detailScale<17,simpleHorses:detailScale<40
     }
@@ -199,8 +200,32 @@ const ChaosArt=(()=>{
       oval(g,white,q,.074)
     }
   }
+  function vent(g,p,t,k,wear,detail){
+    // Heat, an uneven exhaust and a shower of sparks all originate at the
+    // damaged turbine. Reconstruct them from time, with no particle pool.
+    const phase=t*5.7,start=p(0,.14,.397)
+    const flame=wear>.59
+    if(flame){
+      const flare=.58+.325*sin(5*phase)+.114*cos(12*phase)
+      const tail=p(.086*sin(phase),-.69-flare,.68+flare*.41)
+      line(g,'#ff4f248f',.463*k,start,tail)
+      line(g,'#ff8b26',.239*k,start,tail)
+      line(g,'#fff5ad',.131*k,start,p(.027,-.23-flare*.47,.521+flare*.31))
+    }
+    if(detail)for(let i=0;i<5;i++){
+      const u=(t*1.74+i*.2)%1
+      const smoke=p(.163*sin(i+phase),-.11-u*1.43,.62+u*1.36)
+      oval(g,flame?'#251c2463':'#68737e68',smoke,(.13+.24*u)*wear)
+    }
+    for(let i=0;i<(detail?7:3);i++){
+      const u=(phase*.481+i*.372)%1
+      const particle=v=>p(sin(i*8.7)*v*.664,.11-v*(1.318+.34*i),.41+.684*v*(1-v)*3.62)
+      line(g,i%2?gold:hot,k*.055*wear,particle(u),particle(u+.103))
+    }
+  }
   function pod(g,c,t,p,k,vacant,broken,hero,detailScale){
-    const online=!vacant&&!c.engineOff&&!c.d?.out
+    const mask=c.rig?.engines??3,health=c.rig?.integrity
+    const online=mask!==0&&!vacant&&!c.engineOff&&!c.d?.out
     const boost=online&&c.boosting,power=online?clamp(c.energy??1):0
     const color=broken?'#5f5c62':c.color||'#f54a64'
     const beam=!online?steel:boost?gold:power<.14?hot:aqua
@@ -208,12 +233,18 @@ const ChaosArt=(()=>{
     const detail=hero||detailScale>=46
     const speed=clamp((c.v||0)/88),phase=t*4.9+(c.id||0)*1.57
     const lift=online?.81+.065*sin(phase)+speed*.089:broken?.265:.413
-    const tilt=broken?-.104:-.134*drift
+    const tilt=(broken?-.104:-.134*drift)+(mask===1?-.193:mask===2?.193:0)
     const body=(x,y,z)=>p(x,y,lift+z+tilt*x)
     const tiny=!hero&&detailScale<27
     // Hover shadows remain planted while the nacelles bank and bob.
     line(g,'#03101b58',1.19*k,p(.085,-2.48,0),p(.085,-1.04,0))
     for(const d of [-1,1]){
+      if(!(mask&(d<0?1:2))){
+        const socket=body(d*.504,-1.053,.145)
+        line(g,ink,.159*k,body(.354*d,-1.227,0),socket)
+        line(g,hot,.059*k,socket,body(.59*d,-1.16,.231))
+        continue
+      }
       const x=1.15*d
       line(g,'#030b1a52',1.035*k,p(x+.096,-.424,0),p(x+.096,2.522,0))
       if(online&&!tiny)line(g,boost?'#ff95445c':'#7ecefd44',.462*k,p(x,-.69,0),p(x,1.416,0))
@@ -224,8 +255,11 @@ const ChaosArt=(()=>{
     }
     if(tiny){
       for(const d of [-1,1]){
+        const i=d<0?0:1
+        if(!(mask&(1<<i)))continue
+        const wear=1-clamp(health?.[i]??1)
         const a=body(d*1.15,-.49,0),b=body(d*1.15,2.622,0)
-        if(online)line(g,beam,.42*k,a,body(d*1.15,boost?-2.74:-1.54,0))
+        if(online)line(g,wear>.37?hot:beam,.42*k,a,body(d*1.15,boost?-2.74:-1.54,0))
         line(g,ink,.92*k,a,b);line(g,color,.65*k,a,b)
         if(detailScale>5){
           line(g,carbon,.805*k,a,body(d*1.15,.326,.051))
@@ -240,8 +274,9 @@ const ChaosArt=(()=>{
           }
         }
         line(g,white,.116*k,body(d*1.15,.863,.29),b)
+        if(wear>.17)vent(g,(x,y,h)=>body(d*1.15+x,y,h),t+d+1,k,wear,false)
       }
-      if(online)line(g,beam,.15*k,body(-.87,1.16,.174),body(-.26,1.24,.31),body(.29,1.04,.02),body(.87,1.16,.174))
+      if(online&&mask===3)line(g,beam,.15*k,body(-.87,1.16,.174),body(-.26,1.24,.31),body(.29,1.04,.02),body(.87,1.16,.174))
       line(g,ink,1.11*k,body(0,-2.34,0),body(0,-.89,0))
       line(g,color,.757*k,body(0,-2.34,.229),body(0,-.89,.229))
       const helm=body(0,-1.73,.751)
@@ -249,13 +284,17 @@ const ChaosArt=(()=>{
       if(!vacant)oval(g,white,helm,.244)
       return
     }
-    if(online)link(g,body,t,k,beam,boost,detail)
+    if(online&&mask===3)link(g,body,t,k,beam,boost,detail)
     const engine=d=>{
-      const wobble=online?.044*sin(phase*1.6+d):0
+      const i=d<0?0:1
+      if(!(mask&(1<<i)))return
+      const wear=1-clamp(health?.[i]??1)
+      const wobble=online?.044*sin(phase*1.6+d)+wear*.055*sin(t*33+d):0
       // The damaged side droops and toes out, even at a standstill.
-      const splay=broken?.131*d:.1*drift
-      const put=(x,y,h)=>body(d*1.15+x+splay*(y-.73),y+.095*d*drift,h+.069+wobble)
-      nacelle(g,put,t+d,k,d,color,beam,.59*speed+.41*power,boost,online,broken,detail)
+      const splay=broken?.131*d:.1*drift+.113*wear*d
+      const put=(x,y,h)=>body(d*1.15+x+splay*(y-.73),y+.095*d*drift,h+.069+wobble-wear*.079*y)
+      nacelle(g,put,t+d,k,d,color,wear>.37?hot:beam,(.59*speed+.41*power)*(1-wear),boost,online,broken||wear>.236,detail)
+      if(wear>.17)vent(g,put,t+d+1,k,wear,detail)
     }
     const cabin=()=>cockpit(g,body,k,t,c,color,beam,vacant,broken,detail,power)
     const left=p(-1.15,1,0).k,right=p(1.15,1,0).k
@@ -273,7 +312,10 @@ const ChaosArt=(()=>{
     g.lineCap=g.lineJoin='round'
     if(c.kind==='bike')BikeArt.paint(g,c,t,p,k,vacant,broken,hero,detailScale)
     else if(c.kind==='chariot')chariot(g,c,t,p,hero,detailScale,vacant,broken)
-    else pod(g,c,t,p,k,vacant,broken,hero,detailScale)
+    else{
+      pod(g,c,t,p,k,vacant,broken,hero,detailScale)
+      if(c.d?.fire)vent(g,(x,y,h)=>p(x,y-1.41,h+.492),t,k,1,hero||detailScale>20)
+    }
   }
   function draw(g,c,t,view){
     const {x,y,k}=view.center
@@ -292,5 +334,41 @@ const ChaosArt=(()=>{
     paint(g,c,t,{cam:{x:0,y:0,cr:.8,sr:.6,f:36*k},center:{x:0,y:.46*k,k},rotation:c.kind==='bike'?.69:.105},true,k)
     g.restore()
   }
-  return {draw,preview}
+  // Debris and escaped horses have their own physical track positions. Never
+  // cull them using the old chassis, which can be several turns behind.
+  function loose(g,cars,me,t,cam){
+    for(const c of cars){
+      const r=c.rig
+      if(!r)continue
+      if(r.loose)for(const h of r.loose)piece(g,c,h,t,cam,true)
+      if(r.debris)for(const d of r.debris)piece(g,c,d,t,cam,false)
+    }
+  }
+  function piece(g,c,d,t,cam,horse){
+    if(typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,d.s))return
+    const pt=point(d.s,d.t),q=ground(cam,pt)
+    if(!q||q.k<1.24)return
+    const {k,x,y}=q,z=d.z||0
+    if(x< -4*k||x>W+4*k||y< -4*k||y>H+(4+z)*k)return
+    const p=projector({center:q,cam,rotation:pt.a+PI/2+(d.yaw||0)+cam.rot})
+    g.save();g.setTransform(D,0,0,D,0,0);g.lineCap=g.lineJoin='round'
+    g.globalAlpha=clamp(((horse?7:6)-d.age)*2)
+    if(horse){
+      const id=(c.teamIndex??c.id??0)%8
+      CircusTeams.stray(g,{id,color:c.color||CircusRace.teams[id].color,s:d.s,speed:d.v},p,t,d.index)
+    }else if(d.type==='wheel')CircusTeams.detached(g,p,d.age,d.side,z)
+    else{
+      const twist=d.side*min(1.682,d.age)*8.86,co=cos(twist),si=sin(twist)
+      const put=(x,y,h)=>p(x*co-h*si,y-1.05,.465+z+x*si+h*co)
+      line(g,'#03101b58',.911*k,p(0,-1.46,0),p(0,1.59,0))
+      if(k>12)nacelle(g,put,t,k,d.side,c.color,hot,0,false,false,true,false)
+      else{
+        line(g,ink,.891*k,put(0,-.43,0),put(0,2.514,0))
+        line(g,c.color,.61*k,put(0,-.43,0),put(0,2.514,0))
+      }
+      if(d.age<2.1)vent(g,put,t,k,1-d.age*.36,k>19)
+    }
+    g.restore()
+  }
+  return {draw,preview,loose}
 })()

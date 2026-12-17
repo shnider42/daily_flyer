@@ -57,7 +57,8 @@ function reset(level,random=Math.random,options={}){
       if(guestRig(c))ChaosDrive.init(c)
     }
     Damage.init(c,level,random)
-    if(c.kind==='chariot')c.d.remaining=Infinity
+    if(mixedSeries&&typeof Rig!=='undefined')Rig.init(c)
+    else if(c.kind==='chariot')c.d.remaining=Infinity
     Strategy.fit(c,timed||guestRig(c)?'medium':slot>=0?options.compounds?.[slot]||'medium':['soft','medium','hard'][id%3])
     return c
   })
@@ -83,6 +84,7 @@ function reset(level,random=Math.random,options={}){
       Foot.startOnFoot(c,cars)
     }
   }
+  if(mixedSeries&&typeof Police!=='undefined')Police.reset(cars)
   Skid.reset()
 }
 function litPairs(){
@@ -143,6 +145,7 @@ function fittings(d){
   return bits
 }
 function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
+  if(c.rig)return Rig.impact(c,zone,side,severity,speed)
   if(c.kind==='bike')Bike.impact(c,speed)
   if(c.comet){
     c.impact=max(c.impact,severity)
@@ -339,6 +342,7 @@ function crossing(c,w,scale,now){
 // Service cars have a path of their own and never take a place in the
 // race. Include them in traffic decisions without entering them in scoring.
 function trafficField(){
+  if(mixedSeries&&typeof Combat!=='undefined')return Combat.field(cars)
   const field=vehicles()
   if(typeof Recovery==='undefined')return field
   const service=Recovery.vehicles(cars)
@@ -708,7 +712,7 @@ const Speedway=(()=>{
           target=min(target,b.v+feed*2+clamp((gap-13)*.53,-4,5))
         }
       }
-      const w=b.walk||b.medic||(b.rescue?.safe?null:b.rescue?.body)
+      const w=b.walk||b.medic||b.officer||(b.rescue?.safe?null:b.rescue?.body)
       if(w&&!w.safe){
         const path=crossing(c,w,scale,now)
         if(path){
@@ -973,7 +977,8 @@ function traffic(c,p,grip,hill){
   const mind=Racecraft.plan(c,now,pace,risk,wear,yellow)
   const brakingRate=min(15.5,18*hill.load-hill.gravity)
   const horizon=25+c.v*2,scale=clamp(1-c.t*p.k,.55,1.45)
-  let target=Flags.pace(c,controlled?min(Speedway.limit,pace):pace),lo=-8.4,hi=8.4,oppositeFree=true,pass=false,headway=8.8
+  const straight=c.kind==='pod'&&!yellow&&!c.gravel&&pace>65&&abs(p.k)<.001&&at(c.s+190).safe>72
+  let target=Flags.pace(c,controlled?min(Speedway.limit,pace):straight?min(119,pace*1.33):pace),lo=-8.4,hi=8.4,oppositeFree=true,pass=false,headway=8.8
   if(mind){
     const turnLoad=clamp(abs(p.k)*160,0,1)
     const push=mind.move==='pass'?.029:.003*mind.pressure
@@ -1003,7 +1008,7 @@ function traffic(c,p,grip,hill){
   for(const b of trafficField()){
     if(b===c||b.finished||b.comet&&b.z>1.5)continue
     // The driver can be on another stretch of road from their wreck.
-    const w=b.walk||b.medic||(b.rescue?.safe?null:b.rescue?.body)
+    const w=b.walk||b.medic||b.officer||(b.rescue?.safe?null:b.rescue?.body)
     if(w&&!w.kart){
       walkers=true
       const path=crossing(c,w,scale,now)
@@ -1207,6 +1212,7 @@ function drive(c,dt,turn,throttle,ability=false){
   if(c.finished)return
   if(c.walk){
     if(c.d.out)c.retired+=dt
+    if(c.rig?.runaway)return Rig.runaway(c,dt)
     c.pedal=c.v=c.u=c.steer=c.tireSlip=0
     return
   }
@@ -1339,6 +1345,7 @@ function stockSpan(c,side){
   return h.length*abs(y)+h.width*abs(cos(c.yaw))+h.offset*side*y
 }
 function contactHull(c){
+  if(c.isPolice&&c.hull)return c.hull
   if(c.kind==='bike')return Bike.hull
   if(c.isKart)return Kart.shape(c)
   if(c.kind==='chariot')return teamHull
@@ -1490,7 +1497,7 @@ function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0,squeeze=false){
   if(c.slide){
     c.slide.along-=impulse*(nx*cos(p.a)+ny*sin(p.a))
     c.v=hypot(c.slide.along,c.u)
-  }else c.v=clamp(c.v-impulse*forward,0,91)
+  }else c.v=clamp(c.v-impulse*forward,0,c.kind==='pod'?125:c.kind==='chariot'?27:91)
 }
 // Shared by vehicle pairs and drivers on the ground. The normal points
 // from a toward b. Negative depth gives a separation on at least one axis.
@@ -1521,9 +1528,9 @@ function collide(){
   for(let pass=0;pass<48;pass++){
     let changed=false
     for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
-      const a=boxes[i],b=boxes[j],service=j>=cars.length&&field[j].isMedic
+      const a=boxes[i],b=boxes[j],service=j>=cars.length&&(field[j].isMedic||field[j].isPolice)
       const kart=j>=cars.length&&(!service||field[i].isKart)
-      const key=service?field[j].id*256+field[i].id:kart?Kart.pairKey(field[i],field[j]):i*cars.length+j
+      const key=service?field[j].id*1048576+field[i].id:kart?Kart.pairKey(field[i],field[j]):i*cars.length+j
       if(!a||!b){
         if(!pass&&contacts.size)contacts.delete(key)
         continue
@@ -1542,8 +1549,8 @@ function collide(){
       if(depth<=0)continue
       const closing=max(0,contactSpeed(a,nx,ny)-contactSpeed(b,nx,ny))
       const fresh=!contacts.has(key)
-      const fixedA=a.c.parked||a.c.walk||a.c.pit||!a.c.isKart&&a.c.d.out&&a.c.v===0
-      const fixedB=b.c.parked||b.c.walk||b.c.pit||!b.c.isKart&&b.c.d.out&&b.c.v===0
+      const fixedA=a.c.parked||a.c.walk&&!a.c.rig?.runaway||a.c.pit||!a.c.isKart&&a.c.d.out&&a.c.v===0
+      const fixedB=b.c.parked||b.c.walk&&!b.c.rig?.runaway||b.c.pit||!b.c.isKart&&b.c.d.out&&b.c.v===0
       // A straight, low closing speed bump can push a drafting partner.
       // A quarter-panel hit, stopped car or oblique push uses full contact.
       const tandem=!kart&&a.c.stock&&b.c.stock&&closing<5.5&&a.c.v>30&&b.c.v>30&&!fixedA&&!fixedB&&
@@ -1555,11 +1562,18 @@ function collide(){
       // In a mixed pair the kart has about 29% of the effective mass.
       // Apportion impulse, structural load and displacement consistently.
       const mixed=kart&&!a.c.isKart,lightFirst=kart&&service
+      if(fresh&&b.c.isPolice&&axis.speed>4)Police.contact(b.c,a.c,axis.speed,nx,ny,cars)
       if(!service&&fresh&&!tandem&&typeof Temper!=='undefined')Temper.contact(a.c,b.c,axis.speed)
       // A pilot can bounce off their own parked car without damaging
       // or retiring it. Other drivers still have normal race contacts.
-      if(!a.c.pit&&!(b.c.comet&&a.c.id===b.c.ownerId))bump(a,axis.nx,axis.ny,dx,dy,axis.speed*(mixed?.45:lightFirst?1.55:1),fresh&&!tandem,fixedA,axis.frontal,squeeze)
-      if(!b.c.pit)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed*(mixed?1.55:lightFirst?.45:1),fresh&&!tandem,fixedB,axis.frontal,squeeze)
+      // A horse team absorbs most of a mixed hit. Keep a moving cart
+      // light even after the driver has fallen off.
+      const teamA=a.c.kind==='chariot',teamB=b.c.kind==='chariot'
+      const uneven=teamA!==teamB&&!kart
+      const loadA=uneven?(teamA?1.58:.42):mixed?.45:lightFirst?1.55:1
+      const loadB=uneven?(teamB?1.58:.42):mixed?1.55:lightFirst?.45:1
+      if(!a.c.pit&&!a.c.hull&&!(b.c.comet&&a.c.id===b.c.ownerId))bump(a,axis.nx,axis.ny,dx,dy,axis.speed*loadA,fresh&&!tandem,fixedA,axis.frontal,squeeze)
+      if(!b.c.pit&&!b.c.hull)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed*loadB,fresh&&!tandem,fixedB,axis.frontal,squeeze)
       if(mixedSeries&&fresh&&(a.c.kind==='chariot'||b.c.kind==='chariot'))ChaosDrive.contact(a.c,b.c,nx,ny)
       contacts.add(key)
       if(fixedA&&fixedB)continue
@@ -1569,6 +1583,7 @@ function collide(){
       let share=.5
       if(!pass&&fa>.71&&fb>.71)share=1
       if(!pass&&fa<-.71&&fb<-.71)share=0
+      if(uneven)share=teamA?.79:.21
       if(mixed)share=.225
       if(lightFirst)share=.775
       if(fixedA&&!fixedB)share=0
@@ -1728,6 +1743,8 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   if(mixedSeries&&typeof Combat!=='undefined'){
     Combat.step(cars,dt,inputs,local)
     Bike.after(cars,dt)
+    if(typeof Rig!=='undefined')Rig.after(cars,dt)
+    if(typeof Police!=='undefined')Police.step(cars,dt,inputs,local)
   }
   if(!timed&&typeof Rescue!=='undefined')Rescue.step(cars,dt,inputs)
   if(!timed&&typeof Recovery!=='undefined')Recovery.step(cars,dt)
@@ -1805,6 +1822,8 @@ function onlineRace(options){
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
         return {id,...driver,
+          ...(mixedSeries&&typeof Rig!=='undefined'?{rig:Rig.snapshot(c)}:{}),
+          ...(mixedSeries&&c.law?{law:Police.snapshot(c)}:{}),
           ...(mixedSeries&&c.combat?{combat:Combat.snapshot(c)}:{}),
           ...(mixedSeries?{kind:c.kind,...(typeof Theft==="undefined"?{}:Theft.snapshot(c)),...(guestRig(c)?ChaosDrive.snapshot(c):{})}:{}),
           ...(c.human?{}:{temper:typeof Temper!=='undefined'?Temper.snapshot(c):null,walk:driver.walk??null}),

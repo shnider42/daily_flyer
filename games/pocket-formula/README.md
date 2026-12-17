@@ -18,6 +18,14 @@ On a gamepad use the mapped jump button. On touch, hold **Surge / Bash** or **Bo
 
 Choose **Multiplayer** and share the private link. Two to four players can pick rides independently before the host starts, including duplicates. AI fills the remaining places unless the host selects **Players only**. All arena-specific objectives, including the laurel competition and the spare team lane, remain at Circus Aurelia.
 
+### Chariot and pod damage
+
+A chariot gallops at about 18 m/s and sprints at 26 m/s on flat ground. It absorbs most of a collision with a car or a pod. A front hit can release one or more horses. A side hit can cost a single wheel. Either loss slows the team and pulls it off course. Losing the whole team or both wheels ends the run.
+
+A rider can go flying while the team runs on for up to 3.75 seconds. It can still collide with traffic but cannot earn an unattended lap. Get revived, then return to the stopped cart or find another ride. In the standalone chariot arena, harness and wheel damage also affect racing and remounting.
+
+A healthy pod can cruise at 105 m/s and boost to 125 m/s. Each turbine has its own health. Lose one and the pod pulls to that side and loses boost. Lose both and the pod is out. Chariots and hovering pods leave no tire marks.
+
 ### Weapons and road hazards
 
 **N** selects a tool. **U** fires or drops it. The default gamepad controls are left and right stick clicks. On touch, tap the tool name to cycle and use its action button. Tools work on foot and in a ride, including a kart or grounded Comet on the circuit.
@@ -28,6 +36,21 @@ Choose **Multiplayer** and share the private link. Two to four players can pick 
 * The medic can take a hit on foot or in the response car, even after a successful revival. If a crew goes down with the patient still waiting, a replacement dispatches after five seconds. Firing after a revival ends your protective shield.
 
 These tools, motorcycle combat, mixed fields and vulnerable rescue crews are exclusive to Total Chaos. Formula and Stock share the new medical vehicle braking check when another wreck blocks its approach.
+
+### Calling the police
+
+Press **O**, tap **Call Police** or hold D-pad Left for 0.45 seconds. Even a downed player can call. The patrol drives to the place you called from and an officer steps out. A call has a 30-second cooldown.
+
+The driver who provokes the police gets the stars. Hitting the patrol or officer, running them down or attacking others in sight of police raises your own level. Weapons, dropped traps and kart impacts all keep track of who caused them. Losing the patrol for ten seconds removes a star. Stop causing trouble and the search will eventually wind down even in view. Changing vehicles keeps the pursuit going.
+
+| Stars | Response |
+| --- | --- |
+| 1 | Patrol pursues on wheels or on foot |
+| 2 | Faster interceptor joins |
+| 3 | Aggressive contact and gunfire |
+| 4 | Helicopter provides air support |
+| 5 | Armored tank fires heavy shots |
+| 6 | Roadblocks appear ahead and relocate after you pass |
 
 ### Stealing a ride
 

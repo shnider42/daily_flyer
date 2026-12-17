@@ -54,7 +54,9 @@ test('a circuit surge covers ground faster than free gallop and can recover unde
   const c=create('chariot'),rival=create('chariot')
   run(c,450,true)
   run(rival,450)
-  assert.ok(c.v>45&&c.v>rival.v+10)
+  assert.ok(c.v>24&&c.v<27)
+  assert.ok(rival.v>16&&rival.v<20)
+  assert.ok(c.v>rival.v+6)
   assert.ok(c.boosting&&c.energy<.3)
   const before=c.energy
   run(c,135,true,0,-1)
@@ -140,4 +142,75 @@ test('chariot AI finds a moving rival alongside on another lap and leaves a park
   rival.v=21
   run(c,20)
   assert.ok(c.bash<0&&c.cooldown>0)
+})
+
+test('pods pass the car speed ceiling and sustain a bounded sprint from full cruise',()=>{
+  const c=create('pod',{rig:{engines:3,integrity:[1,1]}})
+  run(c,1400)
+  assert.ok(c.v>100&&c.v<108)
+  run(c,280,true)
+  assert.ok(c.boosting&&c.v>=123&&c.v<=125)
+  run(c,1500)
+  assert.ok(c.v>100&&c.v<108&&!c.boosting)
+})
+
+test('a missing pod engine immediately cuts boost and pulls toward the damaged side until repaired',()=>{
+  for(const side of [-1,1]){
+    const rig={engines:3,integrity:[1,1]},c=create('pod',{rig})
+    run(c,300,true)
+    assert.ok(c.boosting)
+    const failed=side<0?0:1
+    rig.engines^=1<<failed
+    const energy=c.energy
+    const control=run(c,1,true)
+    assert.ok(!c.boosting&&c.energy===energy&&control.turn*side>.25)
+    assert.equal(failed?c.chaos.right:c.chaos.left,0)
+    run(c,1700,true)
+    assert.ok(c.v>44&&c.v<56&&!c.boosting&&c.energy===1)
+    rig.engines=3
+    run(c,120,true)
+    assert.ok(c.boosting&&c.v>65&&Math.abs(c.drift)<.01)
+  }
+})
+
+test('engine wear affects thrust even before separation, and neither an empty pod nor a stranded cart accelerates',()=>{
+  const c=create('pod',{rig:{engines:3,integrity:[.5,1]}})
+  const control=run(c,1250)
+  assert.ok(control.turn<0&&c.v>82&&c.v<96)
+  for(const broken of [create('pod',{rig:{engines:0}}),
+    create('chariot',{rig:{horses:0}}),create('chariot',{rig:{wheels:0}})]){
+    run(broken,135,true)
+    assert.equal(broken.v,0)
+    assert.ok(!broken.boosting&&broken.energy===1)
+  }
+})
+
+test('a short team has less pull and losing a wheel adds drag and asymmetric steering',()=>{
+  const speeds=[]
+  for(const horses of [1,3,7,15]){
+    const c=create('chariot',{rig:{horses,wheels:3}})
+    run(c,1120)
+    speeds.push(c.v)
+  }
+  assert.ok(speeds.every((v,i)=>v>0&&(!i||v>speeds[i-1]+1)))
+  for(const side of [-1,1]){
+    const horses=side<0?14:7,wheels=side<0?2:1
+    const c=create('chariot',{rig:{horses,wheels:3}})
+    const control=run(c,800)
+    assert.ok(control.turn*side>.1)
+    const speed=c.v
+    c.rig.wheels=wheels
+    const dragging=run(c,400)
+    assert.ok(c.v<speed*.65&&dragging.turn*side>control.turn*side&&dragging.grip<control.grip)
+  }
+})
+
+test('AI compensates for damaged equipment without restoring its performance',()=>{
+  for(const [kind,rig] of [['pod',{engines:1}],['chariot',{horses:7,wheels:1}]]){
+    const ai=create(kind,{rig,human:false,doubleGap:40})
+    const player=create(kind,{rig})
+    const assisted=run(ai,1120),manual=run(player,1120)
+    assert.ok(assisted.turn>0&&assisted.turn<manual.turn*.5)
+    assert.ok(Math.abs(ai.v-player.v)<.5)
+  }
 })

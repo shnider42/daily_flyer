@@ -127,3 +127,67 @@ test('rider banks, raises the fork and kicks on either side, then dismounts',()=
     assert.notDeepEqual(pose({bash:.25}).points,pose({bash:-.25}).points)
   }
 })
+
+test('chariot harnesses, shadows and wheels respond to individual losses at every detail level',()=>{
+  const env=load(),c=car('chariot')
+  for(const k of [4,12,32,99]){
+    const cam={k,yaw:.47,pitch:.73}
+    const draw=(horses,wheels)=>trace(env,{...c,rig:{horses,wheels}},cam)
+    const whole=trace(env,c,cam)
+    assert.deepEqual(whole,draw(15,3))
+    const bereft=draw(0,3)
+    for(let i=0;i<4;i++){
+      const missing=draw(15^(1<<i),3)
+      assert.ok(missing.points.length<whole.points.length)
+      assert.ok(missing.points.length>bereft.points.length)
+    }
+    assert.notDeepEqual(draw(15,1).points,draw(15,2).points)
+    assert.notDeepEqual(draw(15,0).points,whole.points)
+  }
+  const abandoned={...c,walk:{},rig:{horses:12,wheels:1,runaway:2}}
+  assert.notDeepEqual(trace(env,abandoned).points,trace(env,{...abandoned,rig:{...abandoned.rig,runaway:0}}).points)
+})
+test('a missing turbine loses its shadow, exhaust and interconnect while a damaged survivor vents',()=>{
+  const env=load(),c=car('pod')
+  for(const k of [4,15,30,99]){
+    const draw=(engines,integrity=[1,1],d={})=>trace(env,{...c,rig:{engines,integrity},d},{k,pitch:.92,yaw:.61})
+    const whole=draw(3)
+    assert.deepEqual(whole,trace(env,c,{k,pitch:.92,yaw:.61}))
+    for(const mask of [1,2]){
+      assert.ok(draw(mask).colors.length<whole.colors.length)
+      assert.ok(draw(mask).colors.length>draw(0).colors.length)
+      assert.ok(draw(mask,[.2,.2]).colors.includes('#ff8b26'))
+    }
+    assert.notDeepEqual(draw(1).points,draw(2).points)
+    assert.ok(!draw(0,[0,0]).colors.includes('#ff8b26'))
+    assert.ok(draw(0,[0,0],{out:'Pod ruptured',fire:true}).colors.includes('#ff8b26'))
+  }
+})
+test('loose horses, spinning wheels and tumbling turbines are drawn from independent track positions',()=>{
+  const env=load()
+  env.point=(s,t)=>({x:t,y:s,a:-Math.PI/2})
+  env.ground=(cam,p)=>({k:34,row:p.y*34,y:360-p.y*34,x:640+p.x*34})
+  env.CircuitArt={otherDeck:(cam,s)=>s===41}
+  const cam={cr:.73,sr:.68,x:640,y:360,rot:.74,f:1400}
+  function draw(type,age,s=1){
+    const points=[],record=(...v)=>{assert.ok(v.every(Number.isFinite));points.push(v)}
+    let depth=0
+    const g={save(){depth++},restore(){assert.ok(--depth>=0)},setTransform:record,beginPath(){},
+      closePath(){},stroke(){},fill(){},moveTo:record,lineTo:record,arc:record,
+      ellipse:record,bezierCurveTo:record,translate:record,transform:record}
+    const piece={type,index:0,side:-1,s,t:2,yaw:.28,z:.47,age,v:17}
+    const rig=type==='horse'?{loose:[piece]}:{debris:[piece]}
+    const c={...car(type==='engine'?'pod':'chariot'),rig,s:-120}
+    const before=JSON.stringify(c)
+    env.art.loose(g,[c],c,age,cam)
+    assert.equal(depth,0);assert.equal(JSON.stringify(c),before)
+    return points
+  }
+  for(const type of ['horse','engine','wheel']){
+    const a=draw(type,.23)
+    assert.ok(a.length>18)
+    assert.notDeepEqual(a,draw(type,.48))
+    assert.deepEqual(draw(type,.5,41),[])
+    assert.deepEqual(draw(type,.5,100),[])
+  }
+})

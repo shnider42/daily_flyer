@@ -313,3 +313,42 @@ test('another car hitting a wreck adds deformation without repeating retirements
   assert.equal(JSON.stringify(c.d.tires),history)
   assert.ok(!c.d.fire && !c.d.blast)
 })
+
+test('chariot reports use the actual team and axle after losing a horse and wheel',()=>{
+  const c=Object.assign(car(),{kind:'chariot',rig:{horses:15,wheels:3,runaway:0}})
+  assert.equal(Damage.condition(c),'4/4 horses · 2/2 wheels')
+  assert.equal(Damage.status(c),'')
+  Object.assign(c.rig,{horses:13,wheels:2,runaway:3.1})
+  Object.assign(c.d,{front:.52,rear:.1,drive:.14,tires:[1,1,0,0],leak:1})
+  assert.equal(Damage.condition(c),'3/4 horses · 1/2 wheels')
+  const issues=Damage.report(c)
+  assert.equal(Damage.status(c),'One horse loose')
+  assert.ok(issues.includes('Left wheel lost')&&issues.includes('Runaway team · 3.1s'))
+  assert.doesNotMatch(issues.join(' '),/wing|tire|engine|coolant|sidepod|puncture/i)
+  c.d.out='Axle collapsed'
+  assert.equal(Damage.status(c),'Axle collapsed')
+})
+
+test('pod readouts distinguish reduced turbine output from a missing turbine',()=>{
+  const c=Object.assign(car(),{kind:'pod',rig:{engines:3,integrity:[1,1]}})
+  assert.equal(Damage.condition(c),'L 100% · R 100%')
+  assert.equal(Damage.status(c),'')
+  c.rig.integrity=[.48,.34]
+  c.rig.engines=1
+  assert.equal(Damage.condition(c),'L 48% · R lost')
+  assert.deepEqual(Damage.report(c),['Right turbine lost','Left turbine 48%'])
+  Object.assign(c.d,{out:'Turbines lost',broken:31,tires:[1,1,1,1],front:1,rear:.2})
+  assert.equal(Damage.status(c),'Turbines lost')
+  assert.doesNotMatch(Damage.report(c).join(' '),/wheel|tire|wing|puncture|sidepod/i)
+})
+
+test('motorcycle reports collapse corner damage into two wheels and fairings',()=>{
+  const c=Object.assign(car(),{kind:'bike'})
+  assert.equal(Damage.condition(c),'')
+  Object.assign(c.d,{tires:[.76,.84,1,1],out:'RR wheel lost',rear:.2,front:.5})
+  const issues=Damage.report(c)
+  assert.equal(issues.filter(v=>v==='Rear wheel lost').length,1)
+  assert.equal(issues.filter(v=>v==='Front puncture').length,1)
+  assert.ok(issues.includes('Tail fairing scuffed')&&issues.includes('Front fairing bent'))
+  assert.doesNotMatch(issues.join(' '),/wing|sidepod|car /i)
+})

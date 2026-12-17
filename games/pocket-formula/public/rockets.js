@@ -59,9 +59,12 @@ const Rockets=(()=>{
   function burst(owner,r,cars,field,p,direct){
     r.pop=0
     for(const b of field){
+      if(b.isPolice&&b.officer&&TrackCrew.distance(b.officer,r)<3.2)Police.hurt(b,1,owner,true)
       if(b.isMedic&&b.medic&&TrackCrew.distance(b.medic,r)<3.2)Recovery.hurtMedic(b,1,owner)
       const contact=body(owner,b,r,p)
       if(!contact||contact.gap>=4.5)continue
+      if(b.isPolice){Police.hurt(b,b===direct?1:1-contact.gap/4.5,owner);continue}
+      if(owner.law)Police.witness(owner,b)
       if(b.isMedic){Recovery.hurt(b,b===direct?1:1-contact.gap/4.5,owner);continue}
       const {box,dx,dy,gap}=contact
       const d=hypot(dx,dy)
@@ -93,7 +96,9 @@ const Rockets=(()=>{
       const wall=advance(r,speed*dt)
       const p=point(r.s,r.t),field=c.kind?Combat.field(cars):typeof Kart==='undefined'?cars:Kart.field(cars)
       const direct=field.find(b=>body(c,b,r,p)?.gap<=.3)
-      if(direct||wall||r.age>=duration||c.kind&&field.some(v=>v.isMedic&&v.medic&&TrackCrew.distance(v.medic,r)<.8)||
+      const air=c.law&&Police.air(cars).find(v=>TrackCrew.distance(v,r)<1.7)
+      if(air)Police.hurt(air,1,c)
+      if(direct||air||wall||r.age>=duration||c.kind&&field.some(v=>(v.officer||v.medic)&&TrackCrew.distance(v.officer||v.medic,r)<.8)||
          cars.some(b=>b!==c&&exposed(b)&&TrackCrew.distance(b.walk,r)<.8)){
         burst(c,r,cars,field,p,direct)
       }

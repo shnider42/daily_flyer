@@ -6,7 +6,7 @@ const Theft=(()=>{
   const {hypot,atan2,min,max}=Math
   const chassis=('vehicleId kind stock number team teamIndex livery sourceNumber color accent engineOff '+
     's t yaw v u d compound wear tireSlip wallLock gravel gravelTime dust impact pedal steer retired '+
-    'breaks hazard slick pelt slide skating wake suction tow pushed energy drift bash cooldown boosting winded chaos').split(' ')
+    'rig breaks hazard slick pelt slide skating wake suction tow pushed energy drift bash cooldown boosting winded chaos').split(' ')
   const now=()=>clock+retireTime
   const threat=(b,field,kart=!!b.walk?.kart)=>field.find(a=>{
     const job=a.walk?.theft
@@ -17,7 +17,7 @@ const Theft=(()=>{
     !a.stagger&&!a.rescue?.absent&&!Rescue.busy(a)&&!a.walk.returning&&!a.walk.work&&!a.walk.instrument
   function near(a,b,c,field){
     if(!b||!c||a===b||b.finished||b.pit||b.rescue?.absent||b.walk?.hit||b.walk?.gust||
-      c.d.out||c.d.fire||c.d.blast||c.park||c.blaze||c.burst||c.z||c.stopping||c.shield||
+      c.rig?.runaway||c.d.out||c.d.fire||c.d.blast||c.park||c.blaze||c.burst||c.z||c.stopping||c.shield||
       (c.protectedUntil||0)>now()||hypot(c.v,c.u||0)>=.5||TrackCrew.distance(a.walk,c)>3.6)return false
     if(c===b&&field.some(p=>p.walk?.ride===b.id))return false
     const rival=threat(b,field,c!==b)

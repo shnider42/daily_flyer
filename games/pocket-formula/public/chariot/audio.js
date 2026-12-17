@@ -454,6 +454,17 @@ globalThis.CircusAudio=(()=>{
           this.play('hit',bus,.34*level,1.39,pan,0,.2)
           if(e.type==='reserve')this.play('neigh',bus,.32*level,1.11,pan,.08)
           return
+        case 'harness':
+          this.play('neigh',bus,.47*level,1.08,pan,.065)
+          return
+        case 'wheel':
+          this.play('splinters','impact',.46*near,1.32,pan,.08)
+          this.play('hit','impact',.26*near,1.48,pan,.39)
+          return
+        case 'eject':
+          this.play('shout',bus,.53*level,.92,pan)
+          this.play('roll',bus,.64*level,.9,pan,.33)
+          return
         case 'trample':
           this.swell=max(this.swell,.72*near)
           this.play('hit','impact',.61*near,.73,pan)
@@ -529,10 +540,10 @@ globalThis.CircusAudio=(()=>{
         if(racer.walk||racer.out||racer.finished)this.approach[racer.id]=NaN
         if(racer.walk){
           this.footsteps(racer,listener,racer.id===me.id,ctx.currentTime)
-          continue
+          if(!racer.runaway)continue
         }
         this.stepPhase[racer.id]=-1
-        if(racer.id===me.id||racer.out||racer.finished)continue
+        if(racer.id===me.id&&!racer.runaway||racer.out||racer.finished)continue
         const dx=racer.x-listener.x,ds=globalThis.CircusRace.walkDistance(listener,racer)
         const weight=unit(racer.speed/8)/(1+(dx*dx+ds*ds)/177)
         const right=unit(.5+dx*.36)

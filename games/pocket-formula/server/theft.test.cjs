@@ -78,7 +78,7 @@ test('a seated driver can resist before a second attempt ejects them and takes t
 test('capability, hold type and chassis identity are checked before a theft input reaches the simulation',async t=>{
   const {connect,advance,engine}=await setup(t)
   const host=await connect(),guest=await connect()
-  const caps={maxPlayers:4,series:'chaos',chaos:true,karts:true,extras:true,foot:true,stunts:true,theft:true,combat:true}
+  const caps={maxPlayers:4,series:'chaos',chaos:true,karts:true,extras:true,foot:true,stunts:true,theft:true,combat:true,police:true}
   host.send({...caps,type:'create',noAI:true})
   const {code}=await host.read('room')
   guest.send({...caps,type:'join',code,theft:false})

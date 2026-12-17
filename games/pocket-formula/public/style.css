@@ -1128,29 +1128,76 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 
 /* Chaos equipment stays fixed while switching from racing to running.
    The extra rows clear the kart, running pad and pedals on touchscreens. */
-#loadout{position:absolute;left:var(--left);bottom:var(--bottom);display:flex;gap:6px;pointer-events:auto}
+#chaosActions{position:absolute;left:var(--left);bottom:var(--bottom);display:flex;flex-direction:column;gap:6px}
+#callPolice{pointer-events:auto;position:relative;width:204px;min-height:48px;padding:5px 7px;border:1px solid #86c2ff;border-radius:9px;font:italic 900 14px/1.15 Arial;background:#0c243ef5;color:#f6fcff;box-shadow:0 2px 5px #0004;font-variant-numeric:tabular-nums}
+#callPolice.pursuit{border-color:#ffb559;background:#271c15f5}
+#callPolice:disabled{opacity:1;cursor:default}
+#callPolice:disabled #dispatch{color:#bccee5}
+#wanted{display:block;font:700 18px/1 Arial;letter-spacing:.12em;color:#adc7e6;margin-bottom:2px}
+#litStars{color:#ffca4d}
+#radioStatus{display:block;font:700 12px/1.15 Arial;text-transform:none;letter-spacing:0;color:#b3e7ff;margin-top:2px}
+#radioStatus:empty{display:none}
+#callPolice.pursuit #radioStatus{color:#ffd998}
+#hud.touch #callPolice{width:158px;font-size:13px}
+#hud.touch #radioStatus{font-size:11px}
+#hud.touch #wanted{font-size:17px}
+#loadout{display:flex;gap:6px;pointer-events:auto}
 #loadout button{min-height:52px;width:122px;border:1px solid #c8d4e8a6;background:#0a1624ed;border-radius:9px;box-shadow:0 2px 5px #0004;font:italic 900 15px/1.1 Arial}
 #loadout small{display:block;margin-top:3px;font:700 12px/1.1 Arial;color:#aedefb;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
 #loadout #useWeapon{width:76px;color:#fff8df;background:#571f1bee;border-color:#ff9164}
 #loadout #useWeapon small{color:#ffdc92}
 #loadout #useWeapon:active{background:#b03a28}
 #loadout #useWeapon.cooling{background:#312935;color:#e6bbbd;border-color:#ab8f94}
-#hud.walking #loadout{bottom:calc(var(--bottom) + 48px)}
-#hud.touch #loadout{left:max(var(--left),4vw);bottom:calc(max(29px,var(--bottom)) + 82px)}
+#hud.walking #chaosActions{bottom:calc(var(--bottom) + 48px)}
+#hud.touch #chaosActions{left:max(var(--left),4vw);bottom:calc(max(29px,var(--bottom)) + 82px)}
 #hud.touch #loadout button{width:96px;min-height:46px;font-size:13px}
 #hud.touch #loadout small{font-size:11px}
 #hud.touch #loadout #useWeapon{width:56px}
-#hud.touch.walking #loadout{left:var(--left);bottom:calc(var(--bottom) + 177px)}
-#hud.touch.comet #loadout{bottom:calc(var(--bottom) + 232px)}
+#hud.touch.walking #chaosActions{left:var(--left);bottom:calc(var(--bottom) + 177px)}
+#hud.touch.comet #chaosActions{bottom:calc(var(--bottom) + 304px)}
 @media(orientation:portrait){
- #hud.touch:not(.walking) #loadout{bottom:calc(max(29px,var(--bottom)) + 180px)}
- #hud.touch.walking:not(.karting) #loadout{bottom:calc(var(--bottom) + 306px)}
- #hud.touch.comet #loadout{bottom:calc(var(--bottom) + 304px)}
+ #hud.touch:not(.walking) #chaosActions{bottom:calc(max(29px,var(--bottom)) + 180px)}
+ #hud.touch.walking:not(.karting) #chaosActions{bottom:calc(var(--bottom) + 306px)}
+ #hud.touch.comet #chaosActions{bottom:calc(var(--bottom) + 304px)}
 }
 @media(orientation:landscape) and (max-height:390px){
- #hud.touch.comet #loadout{bottom:calc(var(--bottom) + 225px)}
+ #hud.touch.comet #chaosActions{bottom:calc(var(--bottom) + 225px)}
 }
 @media(max-width:400px),(orientation:landscape) and (max-width:760px){
  #rides button{font-size:clamp(12px,3.35vw,14px)}
  #rides small{font-size:10px}
+}
+
+/* Short screens put dispatch beside the stick or between the two
+   columns of stunt controls. Keep the steering lane clear. */
+@media(orientation:landscape) and (max-height:500px){
+ #hud.touch.comet #chaosActions{bottom:calc(var(--bottom) + 255px)}
+}
+@media(orientation:landscape) and (max-height:460px){
+ #hud.touch.comet #chaosActions{left:calc(max(4vw,var(--left)) + 154px);bottom:calc(var(--bottom) + 152px)}
+}
+@media(orientation:landscape) and (max-height:399px){
+ #hud.touch.walking:not(.karting,.struck) #callPolice{position:absolute;left:114px;bottom:-177px;width:138px}
+ #hud.touch.walking.struck #chaosActions{bottom:calc(var(--bottom) + 134px)}
+ #hud.touch.karting #chaosActions{left:calc(max(4vw,var(--left)) + 154px);bottom:calc(var(--bottom) + 93px)}
+}
+
+/* Guests have no tire strategy. Use the open space below timing for
+   the attached team or turbine readout. */
+#hud #status.rig{top:calc(var(--top) + 61px)}
+#hud #netInfo:not([hidden])~#status.rig{top:calc(var(--top) + 138px)}
+#status.rig #fault{white-space:pre-line;max-width:min(48vw,216px);text-transform:none;line-height:1.25;font-variant-numeric:tabular-nums}
+#status.soundRig{border-color:#82e9de;color:#adf9eb}
+@media(orientation:landscape) and (max-height:530px){
+ #hud #status.rig{top:calc(var(--top) + 46px)}
+ #hud:has(#status.rig) #netInfo{top:calc(var(--top) + 45px)}
+ #hud #netInfo:not([hidden])~#status.rig{top:calc(var(--top) + 80px)}
+}
+@media(orientation:landscape) and (max-height:355px){
+ #hud.touch:not(.walking) #callPolice{padding-block:1px}
+ #hud.touch:not(.walking) #chaosActions{bottom:calc(var(--bottom) + 68px)}
+}
+@media(orientation:landscape) and (max-height:390px){
+ #hud #netInfo:not([hidden])~#status.rig{padding-block:2px}
+ #hud #netInfo:not([hidden])~#status.rig :is(#monitor,#carLabel){display:none}
 }

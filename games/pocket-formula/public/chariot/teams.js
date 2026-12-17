@@ -57,6 +57,10 @@ globalThis.CircusTeams = (() => {
     return {g, line,poly,dot,form}
   }
   const offset = (p,x,y) => ({x:p.x+p.k*x,y:p.y+p.k*y,k:p.k})
+  const attached=(r,i)=>((r.horses??15)&(1<<i))!==0
+  const rolling=(r,d)=>((r.wheels??3)&(d<0?1:2))!==0
+  // The outside line moves inward when its outer horse breaks free.
+  const rein=(r,d)=>attached(r,d<0?0:3)?1.5:attached(r,d<0?1:2)?.5:0
 
   function horse(brush,p,r,i,t,side,hero) {
     const {line,poly,dot,form} = brush
@@ -435,6 +439,7 @@ globalThis.CircusTeams = (() => {
       }
       dot(gold,offset(hand,-.019,-.017),.036)
       for(let n=0;n<2;n++){
+        if(!attached(r,d<0?1-n:2+n))continue
         const bit=p(d*(n+.5),4.61,1.868+.089*speed*sin(r.s*1.01+n*1.83))
         const low=p(d*(.4+n*.43)+lean*.33,2,1.38-crouch+.12*hit*d+.045*sin(t*14+n*2.18+d))
         line(ink,.029*k,hand,low,bit)
@@ -504,18 +509,25 @@ globalThis.CircusTeams = (() => {
     // Contact patches and the long shadows of the horses and driver.
     poly('#451c1f54',p(-1.17,-.57,0),p(1.2,-.57,0),p(1.8,.06,0),p(.83,1.34,0),p(-.65,1.34,0))
     for(let i=0;i<4;i++){
+      if(!attached(r,i))continue
       const x=i-1.5
       form('#481e204a',p(x,2.51,0),p(x+.43,4.72,0),.401,.298)
     }
-    line(hide,axle.k*.085,p(0,.18,.71),p(0,3.81,1.252))
-    line(bronze,axle.k*.038,p(0,.18,.77),p(0,3.81,1.303))
-    line(hide,axle.k*.08,p(-1.5,3.81,1.252),p(1.5,3.81,1.252))
-    for(const d of [-1,1]) line(hide,axle.k*.043,p(.783*d,.52,.78),p(1.63*d,3.71,1.2))
+    if(r.horses!==0){
+      line(hide,axle.k*.085,p(0,.18,.71),p(0,3.81,1.252))
+      line(bronze,axle.k*.038,p(0,.18,.77),p(0,3.81,1.303))
+      line(hide,axle.k*.08,p(-rein(r,-1),3.81,1.252),p(rein(r,1),3.81,1.252))
+      for(const d of [-1,1]){
+        const span=rein(r,d)
+        if(span)line(hide,axle.k*.043,p(.783*d,.52,.78),p((span+.13)*d,3.71,1.2))
+      }
+    }
 
     // Keep the followed team articulated at phone-scale resolution.
     // Rivals lose harness ornaments and spoke detail before the gait.
     for(let i=0;i<4;i++) {
       const n=side===1?i:3-i
+      if(!attached(r,n))continue
       if(hero || !r.distant && axle.k>9) horse(brush,p,r,n,time,side,hero&&!r.simpleHorses)
       else if(r.distant && axle.k>5.5){
         // A moving silhouette for midfield traffic in a large mixed grid.
@@ -546,19 +558,40 @@ globalThis.CircusTeams = (() => {
         dot(r.color,p(x,3.13,1.56),.328,.102)
       }
     }
+    if((r.wheels??3)!==3){
+      // Pivot the basket about its surviving hub. Do not tilt the team,
+      // the forward part of the harness or the wheel contact patches.
+      const road=p,tilt=r.wheels===1?1:r.wheels===2?-1:0
+      const dip=tilt?.254+.019*sin(3*spin):.488
+      p=(x,z,h)=>{
+        const w=min(1,max(0,(3.1-z)*.5))
+        return road(x+tilt*.204*(h-.61)*w,z,max(.034,h-dip*(1+x*tilt*.934)*w))
+      }
+      for(const d of [-1,1])if(!rolling(r,d)){
+        const hub=p(d*1.131,.08,.598)
+        line(ink,.122*axle.k,p(d*.67,.08,.628),hub)
+        dot(bronze,hub,.114)
+        if(r.speed>1)for(let i=0;i<4;i++){
+          const u=(time*4.1+i*.25)%1,fan=.196+.156*i
+          line(i%2?gold:shine,.046*axle.k,road(d*(1.1+fan*u),-.94*u,.193*sin(u*PI)),
+            road(d*(1.1+fan*(u+.14)),-.94*u-.14,.115*sin(u*PI)))
+        }
+      }
+    }
     if(hero || axle.k>97) {
-      for(const d of [-1,1]) line(ink,.119*axle.k,p(1.103*d,-.24,0),p(1.103*d,.31,0))
-      wheel(brush,p,r,-side,spin,bounce-side*roll)
+      for(const d of [-1,1])if(rolling(r,d))line(ink,.119*axle.k,p(1.103*d,-.24,0),p(1.103*d,.31,0))
+      if(rolling(r,-side))wheel(brush,p,r,-side,spin,bounce-side*roll)
       box(brush,p,r,roll,r.damagedCart)
       if(vacant){
         // The reins lie over the rail when the driver steps down.
         for(const d of [-1,1]){
+          if(!rein(r,d))continue
           const rail=p(.58*d,.71,1.46)
-          line(ink,.031*axle.k,p(.27*d,.16,.59),rail,p(.81*d,1.9,1.02),p(1.5*d,4.54,1.72))
+          line(ink,.031*axle.k,p(.27*d,.16,.59),rail,p(.81*d,1.9,1.02),p(rein(r,d)*d,4.54,1.72))
           line(gold,.018*axle.k,p(.58*d,.65,1.31),rail,p(.63*d,.84,1.34))
         }
       }else driver(brush,p,r,time,roll,side,blood)
-      wheel(brush,p,r,side,spin,bounce+side*roll,r.damagedCart)
+      if(rolling(r,side))wheel(brush,p,r,side,spin,bounce+side*roll,r.damagedCart)
     }else if(axle.k>9){
       const k=axle.k
       const seat=p(0,.07,1.05),back=p(.16*r.bash,.04,1.67)
@@ -575,7 +608,7 @@ globalThis.CircusTeams = (() => {
       line(gold,.056*k,a,e,c,b)
       line(ink,.183*k,a,b)
       line(bronze,.077*k,a,b)
-      for (const d of [-1,1]) {
+      for (const d of [-1,1]) if(rolling(r,d)){
         const center=p(d*1.06,.08,.65)
         const dx=abs(p(d*1.06,.7,.65).x-center.x)
         dot(ink,center,.116+dx/k,.623)
@@ -586,13 +619,16 @@ globalThis.CircusTeams = (() => {
           line(gold,k*.045,offset(center,du,dy),offset(center,-du,-dy))
         }
         dot(gold,center,.126)
+      }
+      for(const d of [-1,1]){
+        const span=rein(r,d)
         if(vacant){
-          line(ink,.034*k,p(.36*d,.04,.64),p(.58*d,.71,1.46),p(.81*d,1.9,1.02),p(1.5*d,4.54,1.72))
+          if(span)line(ink,.034*k,p(.36*d,.04,.64),p(.58*d,.71,1.46),p(.81*d,1.9,1.02),p(span*d,4.54,1.72))
           continue
         }
         const elbow=p(.454*d+.173*r.bash,.018,1.476)
         const hand=p(.363*d+.236*r.bash,.54,1.58+.21*d*r.bash)
-        line(hide,.026*k,hand,p(1.51*d,4.46,1.71))
+        if(span)line(hide,.026*k,hand,p(span*d,4.46,1.71))
         line('#ca7044',k*.139,back,elbow,hand)
         const foot=p(.312*d,-.071*d,.664)
         line(ink,k*.172,p(.142*d,0,1.243),foot)
@@ -616,7 +652,7 @@ globalThis.CircusTeams = (() => {
       line(hide,.042*k,offset(head,-.177,.062),offset(head,.177,.062))
       dot(r.color,offset(head,0,-.214),.081,.11)
     }else{
-      line(ink,axle.k*.91,p(-1,0,.58),p(1,0,.58))
+      line(ink,axle.k*.91,p(rolling(r,-1)?-1:-.61,0,.58),p(rolling(r,1)?1:.61,0,.58))
       if(!vacant){
         form(r.color,p(0,0,.717),p(0,0,1.75),.454,.348)
         dot(gold,p(0,0,2.112),.242)
@@ -766,7 +802,7 @@ globalThis.CircusTeams = (() => {
     poly('#37161e85',p(-1.41,-.913,0),p(1.23,-.74,0),p(1.3,.91,0),p(-.913,1.35,0))
     const fallen=(x,z,h)=>p(x+.37*z,z-.45*x,max(.022,h-.29+bounce))
     box(brush,fallen,r,-.43*sign,true)
-    wheel(brush,fallen,r,-sign,min(age,1.232)*8,.267,true)
+    if(rolling(r,-sign))wheel(brush,fallen,r,-sign,min(age,1.232)*8,.267,true)
     line('#27161c',p(0,0,0).k*.163,fallen(-1.11,.12,.45),fallen(.65,-.59,.63),fallen(1.43,.62,.91))
     line(bronze,p(0,0,0).k*.056,fallen(-1.11,.12,.476),fallen(.65,-.59,.677))
     g.restore()
@@ -813,6 +849,7 @@ globalThis.CircusTeams = (() => {
     g.globalAlpha=max(0,min(1,(2.35-age)*1.45))
     const running={...r,speed:16,s:r.s+16*age}
     for(let i=0;i<4;i++){
+      if(!attached(r,i))continue
       const spread=(i-1.5)*age*.61,lead=age*sin(r.id*8+i*11)
       const free=(x,z,h)=>p(x+spread,z+lead,h)
       const m=free(i-1.5,3.5,0)
@@ -821,5 +858,33 @@ globalThis.CircusTeams = (() => {
     }
     g.restore()
   }
-  return { draw, wreck, body, loose, runner }
+  // Detached pieces in either race use their own ground-centred projector.
+  function stray(g,r,p,time,index){
+    g.save()
+    const brush=painter(g),center=p(0,0,0)
+    const local=(x,z,h)=>p(x-index+1.5,z-3.46,h)
+    const side=p(1,0,0).k>center.k?1:-1
+    brush.form('#30161a53',p(0,-.91,0),p(.18,1.04,0),.414,.322)
+    if(center.k>6)horse(brush,local,r,index,time,side,center.k>46)
+    else{
+      const col=coats[stables[r.id][index]]
+      brush.form(col[0],p(0,-.88,.57),p(0,.76,1.3),.304,.35)
+      brush.form(col[1],p(0,-.67,1.23),p(0,1.11,2),.35,.182)
+    }
+    g.restore()
+  }
+  function detached(g,p,age,side,z=0){
+    g.save()
+    const brush=painter(g)
+    const tilt=side*(.23*sin(age*9)+min(1,max(0,age-.75))*1.465)
+    const co=cos(tilt),si=sin(tilt)
+    const free=(x,y,h)=>{
+      x-=side*1.068;h-=.637
+      return p(x*co+h*si,y-.08,max(.024,z+.637*abs(co)+.076+co*h-si*x))
+    }
+    brush.dot('#2b171b65',p(0,0,0),.211+.44*abs(si),.34)
+    wheel(brush,free,{hp:100},side,min(age,1.96)*19,0)
+    g.restore()
+  }
+  return { draw, wreck, body, loose, runner, stray, detached }
 })()

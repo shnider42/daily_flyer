@@ -5,9 +5,10 @@
 const ChaosDrive=(()=>{
   const {abs,min,max,cos,sin,sign,hypot,round}=Math
   const {harness}=CircusRace
-  // Scale distance per stride for the longer circuits. Stamina, winded
-  // recovery, lunge duration and cooldown run on the arena's real clock.
-  const strideScale=2.45
+  // A full team covers 18.4 m/s at a gallop and 25.9 m/s at a sprint.
+  // Effort, recovery and lunge timing still use the arena's clock.
+  const strideScale=1.115
+  const teamPace=[0,.45,.66,.85,1]
   const special=c=>c.kind==='chariot'||c.kind==='pod'||c.kind==='bike'
   const free=c=>!c.walk&&!c.finished&&!c.pit&&!c.d?.out
   function init(c){
@@ -41,6 +42,15 @@ const ChaosDrive=(()=>{
   }
 
   function team(c,r,dt,turn,gas,brake,power,grip,surge,bash){
+    // Outer horses have more leverage than the centre pair. The missing
+    // side pulls the cart off line; a missing wheel also drags on the road.
+    const horses=c.rig?.horses??15,wheels=c.rig?.wheels??3
+    const left=horses&1,midLeft=horses>>1&1,midRight=horses>>2&1,right=horses>>3&1
+    const strength=teamPace[left+midLeft+midRight+right]
+    const wheel=wheels===3?1:wheels?.6:0
+    const lean=left-right+.6*(midLeft-midRight)
+    const pull=clamp(.16*lean+.38*((wheels&1)-(wheels>>1&1)),-.58,.58)
+    if(!strength||!wheel){power=0;surge=false;bash=0}
     r.speed=c.v/strideScale
     r.vx=c.u/strideScale
     r.hp=100*(1-(c.d?.body||0))
@@ -53,23 +63,30 @@ const ChaosDrive=(()=>{
       // existing slip and never advances the scoring coordinate directly.
       c.u+=r.vx*cos(c.yaw)
     }
-    const pace=harness.gallop(r,!c.human,1)
-    const drive=max(gas,r.push)*power
+    const pace=harness.gallop(r,!c.human,strength*wheel)
+    const drive=max(gas,r.push)*power*strength*wheel
     const coast=max(0,r.speed-.65-.05*r.speed)
     const aim=brake?max(0,coast-8*brake):drive?pace*(.65+.35*power):coast
-    harness.stride(r,dt,aim,brake,0,drive)
+    harness.stride(r,dt,aim,brake,(1-wheel)*min(10,r.speed),drive)
     c.v=r.speed*strideScale
     c.energy=r.stamina*.01
     c.winded=r.winded
     c.boosting=!!r.push&&!r.winded
     c.cooldown=r.cooldown
     c.bash=r.bash
-    return {turn,grip:grip*(c.human?1.08:1)}
+    // AI drivers rein against most of the imbalance, but still lose
+    // turning authority and speed with the same damaged running gear.
+    turn=clamp(turn+pull*min(1,c.v/6)*(c.human?1:.25),-1,1)
+    return {turn,grip:grip*(c.human?1.08:1)*(.55+.45*wheel)}
   }
 
   function pod(c,r,dt,turn,gas,brake,power,grip,boost){
     c.cooldown=max(0,c.cooldown-dt)
-    c.boosting=boost&&!c.winded&&c.energy>0
+    const mask=c.rig?.engines??3,health=c.rig?.integrity
+    const left=mask&1?clamp(health?.[0]??1,0,1):0
+    const right=mask&2?clamp(health?.[1]??1,0,1):0
+    const pair=left>0&&right>0
+    c.boosting=pair&&boost&&!c.winded&&c.energy>0
     if(c.boosting){
       c.energy=max(0,c.energy-dt*.28)
       c.cooldown=.7
@@ -83,18 +100,22 @@ const ChaosDrive=(()=>{
     const demand=c.boosting?1:gas
     if(!power||brake)r.left=r.right=0
     const spool=min(1,dt*(c.human?5:10))
-    r.left+=(demand*(1-.35*max(0,-turn))-r.left)*spool
-    r.right+=(demand*(1-.35*max(0,turn))-r.right)*spool
-    const thrust=power*(7.2*(r.left+r.right)+(c.boosting?9:0))
-    const drag=.76+.002*c.v*c.v
-    c.v=clamp(c.v+dt*(thrust-drag-23*brake),0,91)
-    c.drift+=(turn-c.drift)*min(1,dt*(brake?14:5))
+    r.left=left?r.left+(demand*left*(1-.35*max(0,-turn))-r.left)*spool:0
+    r.right=right?r.right+(demand*right*(1-.35*max(0,turn))-r.right)*spool:0
+    // Two intact turbines balance drag at 105 m/s. One turbine loses
+    // the boost circuit and spends part of its thrust countering yaw.
+    const thrust=power*(9.55*(r.left+r.right)*(pair?1:.65)+(c.boosting?12*min(left,right):0))
+    const drag=.82+(pair?.00165:.00201)*c.v*c.v
+    c.v=clamp(c.v+dt*(thrust-drag-23*brake),0,125)
+    const bias=.33*(left-right)*min(1,(r.left+r.right)*power)
+    const bank=clamp(turn+bias,-1,1)
+    c.drift+=(bank-c.drift)*min(1,dt*(brake?14:5))
     if(c.human&&!c.skating){
       // Carry the sideways velocity through the existing slip integrator.
       c.u-=dt*27*c.drift*min(1,c.v/40)*cos(c.yaw)
-      turn=clamp(.64*turn+.36*c.drift+.26*(r.left-r.right),-1,1)
-    }
-    return {turn,grip:grip*(c.boosting?.91:1.03)}
+      turn=clamp(.64*bank+.36*c.drift+.26*(r.left-r.right),-1,1)
+    }else turn=clamp(turn+.25*bias,-1,1)
+    return {turn,grip:grip*(!pair?.83:c.boosting?.91:1.03)}
   }
 
   function step(c,dt,turn,throttle,power,grip,ability){

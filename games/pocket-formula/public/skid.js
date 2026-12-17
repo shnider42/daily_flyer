@@ -30,10 +30,21 @@ const Skid=(()=>{
   }
   function step(c,dt,throttle,time){
     now=time
-    if(!trails.has(c))trails.set(c,[{},{},{},{}])
-    const wheels=trails.get(c)
-    const speed=unit((c.v-3)/12)
     c.tireSlip=0
+    // A network seat can change vehicles in place. Never join two
+    // machines' contact patches or paint rubber under hooves or jets,
+    // even during a slide, a rollover or an unpowered landing.
+    if(c.kind==='chariot'||c.kind==='pod'){
+      trails.delete(c)
+      return
+    }
+    let trail=trails.get(c)
+    if(!trail||trail.id!==c.vehicleId){
+      trail={id:c.vehicleId,wheels:[{},{},{},{}]}
+      trails.set(c,trail)
+    }
+    const wheels=trail.wheels
+    const speed=unit((c.v-3)/12)
     if(!speed||c.comet&&c.z>0||c.gravel||abs(c.t)>9.5||c.finished){
       for(const wheel of wheels)wheel.active=false
       return

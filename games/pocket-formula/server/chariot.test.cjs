@@ -343,3 +343,30 @@ test('eight sockets see the same pickups, bank, recall drop and action acknowled
   assert.equal(m.state.events.filter(e=>e.type==='bank').length,1)
   assert.equal(m.state.events.filter(e=>e.type==='drop').length,1)
 })
+
+test('both arena clients see a loose horse, a broken wheel and an independently moving riderless team',limit,async t=>{
+  // Position the teams immediately before two impacts. The live server
+  // still owns damage, movement, mask changes and all frame encoding.
+  const original=Race.create
+  let state
+  t.mock.method(Race,'create',opts=>state=original(opts))
+  const {start}=await setup(t)
+  const {host,room,frame,go,team}=await start()
+  await go()
+  const [a,b]=room.teams.map(id=>state.racers[id])
+  Object.assign(a,{s:60,x:11.98,vx:13,speed:17})
+  Object.assign(b,{s:100,x:-4,speed:17})
+  state.wrecks.push({id:3,s:105,x:-4.1,key:1,time:state.time})
+  host.send(input(1,{horses:0,wheels:0,walk:null,runaway:false}))
+  await host.flush()
+  const packet=await frame(100),cart=team(packet,0)
+  assert.equal(cart.wheels,1)
+  assert.equal(cart.horses,15)
+  assert.ok(cart.runaway&&cart.walk.ejected)
+  assert.equal(team(packet,1).horses,14)
+  assert.equal(packet.state.loose.length,2)
+  assert.ok(packet.state.loose.some(f=>f.horse===0&&f.id===b.id))
+  assert.ok(packet.state.loose.some(f=>f.side===1&&f.z>0&&f.id===a.id))
+  const next=team(await frame(200),0)
+  assert.ok(next.s>cart.s&&next.walk.x<cart.walk.x)
+})

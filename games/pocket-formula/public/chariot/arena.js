@@ -155,7 +155,7 @@ globalThis.CircusArena = (() => {
       const tile=CircusStands.build()
       this.outer=wall(14,20,24,tile.outer,18)
       this.inner=wall(-14,28,16,tile.inner,1.7)
-      // Seeded grains and ruts that move with the ground instead of
+      // Seeded sand grains that move with the ground instead of
       // shuffling as the camera advances.
       let seed=5297
       const rand=()=>{seed=seed*16807%2147483647;return seed/2147483647}
@@ -393,20 +393,6 @@ globalThis.CircusArena = (() => {
       const {g,w,h}=this
       const at=(s,x)=>this.point(this.local(track(s,x)))
       const start=floor((r.s-19)/4)*4
-      for(let i=-6;i<=6;i++){
-        const x=i*2.09-.15
-        g.fillStyle=i%2?'#b955201f':'#ffd68036'
-        g.beginPath()
-        for(let s=start;s<r.s+88;s+=4){
-          const p=at(s,x+.11*sin(s*.35+i))
-          g.lineTo(p.x,p.y)
-        }
-        for(let s=start+100;s>=start;s-=4){
-          const p=at(s,x+.22+.1*sin(s*.7+i))
-          g.lineTo(p.x,p.y)
-        }
-        g.fill()
-      }
       // Near grains are short world-space strokes along the racing line.
       for(let i=0;i<this.sand.length;i++){
         const grain=this.sand[i]
@@ -687,6 +673,15 @@ globalThis.CircusArena = (() => {
           if(abs(gap(crown.s-focus.s))<42)add(crown,(_,q)=>this.prize(q),true)
         }
       }
+      // Detached parts have their own host-simulated track position.
+      for(const f of state.loose||[])add(f,base=>{
+        const p=this.projector(base,-Math.atan2(f.vx,max(1,f.speed)))
+        g.save()
+        g.globalAlpha=min(1,max(0,4-f.age))
+        if(f.horse==null)CircusTeams.detached(g,p,f.age,f.side,f.z)
+        else CircusTeams.stray(g,{...f,color:state.racers[f.id].color},p,t,f.horse)
+        g.restore()
+      })
       const terminal=new Map()
       for(const wreck of wrecks)terminal.set(wreck.id,wreck)
       for(const wreck of wrecks){
@@ -698,7 +693,7 @@ globalThis.CircusArena = (() => {
           const flight=track(wreck.s+age*16,wreck.x*(1-age*.12))
           const q=this.local(flight)
           if(q.v>1&&q.v<70&&abs(q.u)<q.v*w/(2*this.f)+6){
-            const horses={...r,s:wreck.s}
+            const horses={...r,...wreck}
             items.push({depth:q.v+2,paint:()=>CircusTeams.loose(g,horses,this.projector(flight),t,age)})
           }
         }
@@ -719,7 +714,7 @@ globalThis.CircusArena = (() => {
               g.beginPath();g.ellipse(a.x,a.y,radius,radius*.52,0,0,PI*2);g.stroke()
               g.restore()
             }
-            CircusTeams.runner(g,r,p,t,r===player,this.options.blood,wreck&&state.time-wreck.time<1.4)
+            CircusTeams.runner(g,r,p,t,r===player,this.options.blood,walker.ejected||wreck&&state.time-wreck.time<1.4)
             if(walker.laurel){
               const size=max(18*w/this.canvas.clientWidth,.59*a.k)
               const y=a.y-a.k*(walker.roll?1.44:2.34+.046*sin(t*6))

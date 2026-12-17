@@ -779,3 +779,31 @@ test('Chaos cycles equipment with N and touch, fires through short taps, and cle
   env.me.walk.hit=false;$('start').onclick();tick()
   assert.ok(!last.fire)
 })
+
+test('police calls work in a Chaos car, on foot and down without stealing the medic button',()=>{
+  const {game,env,point}=mobile()
+  let now=0,last
+  const calls=[]
+  env.performance.now=()=>now
+  env.guestRig=()=>false
+  env.Police={canCall:c=>!c.law.wait}
+  env.simulate=(dt,x,y,n,cmd)=>{last=cmd;if(cmd.action)calls.push(cmd.action)}
+  const frame=(dt=24)=>game.frame(now+=dt)
+  const call=()=>env.onkeydown({code:'KeyO',preventDefault(){}})
+  env.me.law={wait:0}
+  call();point('callPolice','pointerdown',1);frame()
+  assert.ok(!last.police)
+  env.me.kind='formula'
+  call();frame()
+  assert.equal(last.police,true)
+  frame(260);assert.ok(!last.police)
+  env.me.walk={}
+  point('callPolice','pointerdown',2);frame()
+  assert.equal(last.police,true)
+  frame(260);env.me.law.wait=10
+  call();frame();assert.ok(!last.police)
+  env.me.walk.hit=true;env.me.law.wait=0
+  point('callMedic','pointerdown',3);call();frame()
+  assert.equal(last.police,true)
+  assert.deepEqual(calls,['medic'])
+})

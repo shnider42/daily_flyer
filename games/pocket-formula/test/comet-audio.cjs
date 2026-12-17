@@ -587,3 +587,136 @@ test('a persistent oil slick sounds on placement and on each new skid, including
   tick();tick()
   assert.equal(attacks(s.road.wind).length,3)
 })
+
+test('a Chaos dispatch acknowledges the call once and raises a warning at each escalation',()=>{
+  const {me,s,tick,count,clock,audio}=session({kind:'formula',mono:true})
+  me.law={wait:0,stars:0,units:[]}
+  tick()
+  assert.ok(!s.dispatch&&!s.patrol)
+  me.law.wait=30
+  tick()
+  const n=count(),cue=s.dispatch
+  assert.equal(attacks(cue.level).length,2)
+  for(let i=0;i<20;i++){me.law.wait-=.02;tick()}
+  assert.equal(attacks(cue.level).length,2)
+  me.law.stars=1
+  tick()
+  const first=cue.pitch.value
+  for(let i=0;i<20;i++){me.law=structuredClone(me.law);tick()}
+  assert.equal(attacks(cue.level).length,5)
+  me.law.stars=4
+  tick()
+  assert.ok(cue.pitch.value>first)
+  assert.equal(count(),n)
+  audio.silence()
+  assert.ok(attacks(cue.level).every(e=>e.at<clock.currentTime))
+})
+
+test('passing sirens, rotor and tank voices follow the nearest live units through snapshots and mute',()=>{
+  const {me,s,grid,count,tick,audio}=session({kind:'stock',stock:true})
+  const unit=(id,role,t)=>({id,role,t,s:0,yaw:0,v:12,age:2,wreck:-1,hp:1})
+  grid[1].law={units:[unit(1,'patrol',-8),unit(2,'heli',8),unit(3,'tank',-7)]}
+  grid[2].law={units:[unit(4,'interceptor',3),unit(5,'block',9)]}
+  tick()
+  const [patrol,heli,tank]=s.patrol.map(p=>p.voice),n=count()
+  assert.ok(patrol.pan.value>0&&heli.pan.value>0&&tank.pan.value<0)
+  assert.ok(heli.pitch.value<30&&tank.pitch.value>30&&patrol.pitch.value>500)
+  const siren=patrol.level.value
+  grid[2].law.units[0].wreck=0
+  tick()
+  assert.ok(patrol.pan.value<0&&patrol.level.value<siren)
+  const u=grid[1].law.units[2]
+  u.shot={s:0,t:-7,age:.01,serial:15,type:'shell'}
+  tick()
+  assert.equal(attacks(s.gun.rumble).length,1)
+  assert.ok(count()>n)
+  const warm=count()
+  for(let i=0;i<20;i++){grid[1].law=structuredClone(grid[1].law);tick()}
+  assert.equal(attacks(s.gun.rumble).length,1)
+  assert.equal(count(),warm)
+  me.walk={kart:true}
+  me.kart=comet(true,0)
+  tick()
+  for(const v of [patrol,heli,tank])assert.equal(v.level.value,0)
+  me.walk=me.kart=null
+  tick()
+  assert.ok(patrol.level.value>0)
+  audio.silence()
+  for(const v of [patrol,heli,tank])assert.equal(v.level.value,0)
+})
+
+test('police audio stays out of a standard race and consumes shots heard from the park',()=>{
+  for(const kind of [undefined,'formula']){
+    const {me,s,grid,tick}=session({kind,mono:true})
+    grid[2].law={units:[{id:0,s:0,t:1,hp:1,role:'tank',wreck:-1,v:2,age:1,
+      shot:{s:0,t:1,serial:1,type:'machine',age:.02}}]}
+    me.walk={kart:true};me.kart=comet(true,0)
+    tick()
+    me.walk=me.kart=null
+    tick()
+    assert.ok(!s.gun)
+    if(!kind)assert.ok(!s.patrol)
+    else assert.ok(s.patrol[2].voice.level.value>0)
+  }
+})
+
+test('horse and wheel losses thin the gallop, drag a rim, and leave loose horses audible after the wreck',()=>{
+  const {me,s,tick,audio,count}=session({kind:'chariot'})
+  const rig={wheels:3,horses:15,loose:[],runaway:0}
+  Object.assign(me,{v:28,engineOff:false,rig})
+  tick()
+  const {hoof,wheel}=s.axle
+  const full=hoof.gain.value,fast=hoof.rate.value,rolling=wheel.gain.value
+  assert.equal(s.grind.value,0)
+  rig.wheels=1;rig.horses=5
+  rig.loose.push({s:1,t:-4,v:21,index:1})
+  tick()
+  const n=count()
+  assert.ok(hoof.gain.value>0&&hoof.gain.value<full&&hoof.rate.value<fast)
+  assert.equal(wheel.gain.value,rolling/2)
+  assert.ok(s.grind.value>0&&s.stray.level.value>0&&s.stray.pan.value<0)
+  rig.wheels=0;rig.horses=0
+  me.d.out='Abandoned'
+  rig.loose.push({s:1,t:2,v:21,index:2})
+  tick()
+  assert.equal(hoof.gain.value+wheel.gain.value,0)
+  assert.ok(s.grind.value>0&&s.stray.pan.value>0)
+  assert.equal(count(),n)
+  me.v=0;rig.loose=[]
+  tick()
+  assert.equal(s.grind.value+s.stray.level.value,0)
+  me.walk={s:0,t:0,yaw:0,speed:0}
+  me.v=21;rig.horses=7;rig.runaway=5
+  tick()
+  assert.ok(hoof.gain.value>0)
+  me.walk.s=135
+  tick()
+  assert.equal(hoof.gain.value,0)
+  audio.silence()
+})
+
+test('missing turbines go quiet on the correct side and in traffic, and each damaged turbine loses power',()=>{
+  const {me,s,grid,tick,count}=session({kind:'pod'})
+  const rig={engines:3,integrity:[1,1]}
+  Object.assign(me,{v:61,engineOff:false,pedal:1,rig})
+  const rival=grid[1]
+  Object.assign(rival,{engineOff:false,rig,v:43,pedal:1,s:4})
+  tick()
+  const [a,b]=s.pair,full=s.air.value,level=a.gain.value,n=count()
+  const passing=s.traffic.find(v=>v.key===rival.id),normal=passing.level.value
+  rig.integrity[0]=.36
+  tick()
+  assert.ok(a.gain.value>0&&a.gain.value<level&&b.gain.value===level)
+  assert.ok(passing.level.value<normal&&passing.level.value>0)
+  rig.engines=2
+  tick()
+  assert.equal(a.gain.value,0)
+  assert.equal(s.air.value,full/2)
+  rig.engines=1
+  tick()
+  assert.ok(a.gain.value>0&&b.gain.value===0)
+  rig.engines=0
+  tick()
+  assert.equal(a.gain.value+b.gain.value+s.air.value+passing.level.value,0)
+  assert.equal(count(),n)
+})

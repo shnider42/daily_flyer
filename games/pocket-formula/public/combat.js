@@ -12,7 +12,9 @@ const Combat=(()=>{
   }
   function field(cars){
     const bodies=Kart.field(cars),service=Recovery.vehicles(cars)
-    return service.length?bodies.concat(service):bodies
+    const ground=service.length?bodies.concat(service):bodies
+    const patrol=typeof Police!=='undefined'&&Police.vehicles(cars)
+    return patrol?.length?ground.concat(patrol):ground
   }
   function ready(c){
     if(!c?.kind||c.finished||c.pit||c.rescue?.absent||Rescue.busy(c))return false
@@ -26,6 +28,8 @@ const Combat=(()=>{
     !c.walk.shield&&!c.walk.gust&&c.walk.ride==null&&!c.rescue?.absent
   const origin=c=>c.walk?.kart?c.kart:c.walk||c
   function damage(b,power,owner,from){
+    if(b.isPolice)return Police.hurt(b,power,owner)
+    if(owner?.law&&power>0)Police.witness(owner,b)
     if(b.isMedic)return Recovery.hurt(b,power,owner)
     if(b.d.out&&b.d.out!=='Driver hit'||b.finished||b.pit||b.burst)return
     if(!b.human&&!b.isKart&&!b.walk)Temper.provoke(b,owner)
@@ -65,6 +69,7 @@ const Combat=(()=>{
     for(const b of bodies){
       if(b===c||b===a||b.finished||b.pit||b.park||b.z>1.5||b.burst)continue
       if(standing(b))consider(b,b.walk,.6,true)
+      if(b.isPolice&&b.officer&&!b.officer.hit)consider(b,b.officer,.65,true)
       if(b.isMedic&&b.medic)consider(b,b.medic,.6,true)
       if(abs(roadGap(b,a))>155)continue
       const h=contactHull(b),r=h.width,span=max(0,h.length-r)
@@ -73,10 +78,15 @@ const Combat=(()=>{
         consider(b,{s:b.s+cos(b.yaw)*d/scale,t:b.t+sin(b.yaw)*d},r,false)
       }
     }
+    if(typeof Police!=='undefined')for(const v of Police.air(cars))consider(v,v,1.6,false)
     if(victim){
       if(!person)damage(victim,power,c,a)
-      else if(victim.isMedic)Recovery.hurtMedic(victim,power,c)
-      else Foot.knock(victim,cars,a)
+      else if(victim.isPolice)Police.hurt(victim,power,c,true)
+      else{
+        if(c.law)Police.witness(c,victim)
+        if(victim.isMedic)Recovery.hurtMedic(victim,power,c)
+        else Foot.knock(victim,cars,a)
+      }
     }
     const m=c.combat
     m.shot={s:q(a.s),t:q(a.t),endS:q(a.s+x*dist/scale),endT:q(a.t+y*dist),
@@ -96,6 +106,7 @@ const Combat=(()=>{
   function explode(h,c,cars,bodies){
     for(const b of bodies){
       if(b.finished||b.pit||b.park||b.z>1.5)continue
+      if(b.isPolice&&b.officer&&TrackCrew.distance(b.officer,h)<4)Police.hurt(b,1,c,true)
       if(b.isMedic&&b.medic&&TrackCrew.distance(b.medic,h)<4)Recovery.hurtMedic(b,1,c)
       if(standing(b)&&TrackCrew.distance(b.walk,h)<4)Foot.knock(b,cars,h)
       if(TrackCrew.distance(b,h)<4.8)damage(b,1,c,h)
@@ -109,7 +120,7 @@ const Combat=(()=>{
     const mine=h.type==='mine',oil=h.type==='oil'
     for(const b of bodies){
       if(b.finished||b.pit||b.park||b.z>.5||b.burst)continue
-      if(mine&&(standing(b)&&TrackCrew.distance(b.walk,h)<1.15||
+      if(mine&&(b.isPolice&&b.officer&&TrackCrew.distance(b.officer,h)<1.15||standing(b)&&TrackCrew.distance(b.walk,h)<1.15||
           b.isMedic&&b.medic&&TrackCrew.distance(b.medic,h)<1.15)){
         h.pop=0;explode(h,c,cars,bodies);break
       }
@@ -118,6 +129,7 @@ const Combat=(()=>{
       if(abs(roadGap(b,h))>body.length+(mine?1.15:oil?2:.36)||abs(b.t-h.t)>body.width+(mine?1.15:2))continue
       if(mine){h.pop=0;explode(h,c,cars,bodies);break}
       if(b.walk||b.v<1)continue
+      if(b.isPolice&&(!oil||!b.slick))Police.hurt(b,oil?.04:.25,c)
       if(oil){
         if(!b.slick)b.u+=min(9,b.v*.37)*(b.t<h.t?-1:1)
         b.slick=1.65
@@ -125,6 +137,7 @@ const Combat=(()=>{
         h.pop=0
         const wheel=b.t<h.t?1:0
         if(b.kind==='pod'||b.comet){b.energy=0;b.boost=0;b.v*=.46}
+        else if(b.kind==='chariot'){hit(b,'side',wheel?1:-1,.62,12);b.v*=.73}
         else{
           b.d.tires[wheel]=max(.93,b.d.tires[wheel])
           b.d.tires[wheel+2]=max(.65,b.d.tires[wheel+2])
