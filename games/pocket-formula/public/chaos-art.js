@@ -271,7 +271,8 @@ const ChaosArt=(()=>{
     const vacant=!!(c.walk||c.rescue?.body||c.rescue?.safe||c.rescue?.absent)
     const d=c.d,broken=!!(d?.broken||d?.out&&d.out!=='Driver hit'&&d.out!=='Disconnected')
     g.lineCap=g.lineJoin='round'
-    if(c.kind==='chariot')chariot(g,c,t,p,hero,detailScale,vacant,broken)
+    if(c.kind==='bike')BikeArt.paint(g,c,t,p,k,vacant,broken,hero,detailScale)
+    else if(c.kind==='chariot')chariot(g,c,t,p,hero,detailScale,vacant,broken)
     else pod(g,c,t,p,k,vacant,broken,hero,detailScale)
   }
   function draw(g,c,t,view){
@@ -288,7 +289,7 @@ const ChaosArt=(()=>{
   }
   function preview(g,c,t,k){
     g.save()
-    paint(g,c,t,{cam:{x:0,y:0,cr:.8,sr:.6,f:36*k},center:{x:0,y:.46*k,k},rotation:.105},true,k)
+    paint(g,c,t,{cam:{x:0,y:0,cr:.8,sr:.6,f:36*k},center:{x:0,y:.46*k,k},rotation:c.kind==='bike'?.69:.105},true,k)
     g.restore()
   }
   return {draw,preview}

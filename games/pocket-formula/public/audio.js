@@ -396,6 +396,16 @@ const RaceAudio=(()=>{
     const other=chaos?exhaust(ctx,!stock):null
     const turbine=chaos?ctx.createPeriodicWave(new Float32Array(15),
       new Float32Array([0,.69,.3,.06,.12,.035,.025,.26,.08,0,0,.06,0,0,.09])):null
+    // A close pair of pulses gives the bike a raspy, uneven twin note.
+    const twin=chaos?ctx.createPeriodicWave(new Float32Array(18),
+      new Float32Array([0,.52,.73,-.14,.36,.12,-.08,.21,.11,-.17,.05,.09,.13,0,-.05,.08,0,.04])):null
+    function bikeVoice(){
+      const src=sourceNode(ctx.createOscillator())
+      src.setPeriodicWave(twin)
+      const level=voice(src,'lowpass',3240,-1,exhaustBus)
+      src.start()
+      return {pitch:src.frequency,level}
+    }
     const loops=chaos?globalThis.CircusAudio?.teamLoops?.(ctx):null
     function team(output=exhaustBus,index=5){
       if(!loops)return
@@ -420,11 +430,11 @@ const RaceAudio=(()=>{
     }
     function swap(v,kind,set){
       if(v.kind===kind)return
-      const pod=kind==='pod',horses=kind==='chariot',v8=kind==='stock'
+      const pod=kind==='pod',horses=kind==='chariot',v8=kind==='stock',bike=kind==='bike'
       if(horses)v.team??=team(v.pass,v.index)
-      else v.engine.setPeriodicWave(pod?turbine:v8===stock?wave:other)
-      set(v.tone,horses?0:pod?.85:v8?1.04:.86,.01)
-      set(v.throat,horses||pod?0:v8?2:2.25,.01)
+      else v.engine.setPeriodicWave(pod?turbine:bike?twin:v8===stock?wave:other)
+      set(v.tone,horses?0:pod?.85:bike?1.26:v8?1.04:.86,.01)
+      set(v.throat,horses||pod||bike?0:v8?2:2.25,.01)
       if(!horses&&v.team){
         set(v.team.hoof.gain,0,.01)
         set(v.team.wheel.gain,0,.01)
@@ -587,7 +597,7 @@ const RaceAudio=(()=>{
     }
     for(const v of [motor,box,rumble,noise,thud])v.start()
     return {ctx,stock,chaos,swap,team,nacelles,receiver,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
-      kartVoice,midwayVoices,impactVoice,chime:()=>toyTone('sine',2460),sides,hornVoice,lockVoice,musician,effects,blast,flame,grind,
+      kartVoice,bikeVoice,midwayVoices,impactVoice,chime:()=>toyTone('sine',2460),sides,hornVoice,lockVoice,musician,effects,blast,flame,grind,
       broken:new Map(),crush,snap,clatter,ring:ring.frequency,wheels,shutter,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
       gearbox:box.frequency,low:rumble.frequency,bump:thud.frequency,
@@ -1304,6 +1314,65 @@ const RaceAudio=(()=>{
     }else note(cue,t,322,.072*gain,.035,125)
   }
 
+  // Keep a single gun channel and a separate road channel. Each takes
+  // the nearest new event, even if four players fire on the same tick.
+  // Latch by serial and trap position, never by snapshot object identity.
+  function combatSounds(s,side,b,ear){
+    const shot=b?.combat?.shot
+    if(shot&&shot.serial!==side.lastShot&&shot.age<.15&&!ear.park){
+      const d=distanceTo(ear,shot)
+      if(d<110&&(!s.round||d<s.roundRange)){s.round=shot;s.roundRange=d}
+    }
+    side.lastShot=shot?.serial
+    const traps=b?.combat?.traps
+    if(traps)for(const trap of traps){
+      // Oil persists for multiple passes. Its first splash is at
+      // placement, while spent mines and spikes sound at contact.
+      const age=trap.type==='oil'?trap.age:trap.pop
+      if(age<0||age>.18)continue
+      const recent=side.recent??=[]
+      if(recent.some(p=>p.s===trap.s&&p.t===trap.t&&p.type===trap.type&&p.serial===trap.serial&&s.elapsed-p.time<2))continue
+      if(recent.length===12)recent.shift()
+      recent.push({s:trap.s,t:trap.t,type:trap.type,serial:trap.serial,time:s.elapsed})
+      if(ear.park)continue
+      const d=distanceTo(ear,trap)
+      if(d<(trap.type==='mine'?125:48)&&(!s.trigger||d<s.triggerRange)){s.trigger=trap;s.triggerRange=d}
+    }
+  }
+  function playCombat(s,v,e,d,ear,listener,ca,sa,set){
+    const pos=typeof point==='function'?point(e.s,e.t):null
+    const x=pos?pos.x-listener.x:trackGap(ear,e),y=pos?pos.y-listener.y:e.t-ear.t
+    const t=s.ctx.currentTime,at=t+d/343
+    // A distant burst can have several rounds in flight before the
+    // first reaches the ear. Preserve earlier arrivals on the channel.
+    v.clear(at)
+    set(v.gain,clip(1-d/128)/(1+d/20),.003)
+    set(v.air,14300/(1+(d/31)**2),.01)
+    if(v.pan)set(v.pan,.84*(y*ca-x*sa)/max(4,d),.006)
+    if(e.type==='mine'){
+      hit(v.crack,at,.24,.055)
+      hit(v.rumble,at,1.19,.3)
+      note(v.boom,at,147,.31,.21,32)
+      hit(v.fire,at+.035,.45,.16)
+    }else if(e.type==='oil'){
+      v.sweep.setTargetAtTime(3050,at,.003)
+      v.sweep.setTargetAtTime(555,at+.034,.096)
+      hit(v.wind,at,.36,.144)
+      note(v.spring,at+.042,426,.065,.13,969)
+    }else if(e.type==='spikes'){
+      for(let i=0;i<3;i++){
+        hit(v.crack,at+i*.068,.15,.037)
+        note(v.spring,at+i*.068,1420-i*202,.069,.039,611)
+      }
+    }else{
+      const fast=e.type==='machine'
+      hit(v.crack,at,fast?.16:.22,fast?.014:.034)
+      hit(v.fire,at,fast?.27:.46,fast?.024:.063)
+      note(v.boom,at,fast?237:159,fast?.125:.19,fast?.027:.081,fast?104:56)
+      if(e.hit)note(v.spring,at+.041,1420,.064,.036,690)
+    }
+  }
+
   function stunts(s,side,k,local,p,d,listener,ca,sa,set){
     const t=s.ctx.currentTime
     if(!k?.comet||side.serial!==k.serial){
@@ -1432,9 +1501,27 @@ const RaceAudio=(()=>{
     set(team.hoof.gain,pressure*(b.boosting?.75:.6),.032)
     set(team.wheel.gain,pressure*(.25+.21*Math.abs(b.bash||0)),.022)
   }
-  function mixedDrive(s,c,pedal,set){
+  const twinHz=(rpm,boost)=>rpm/93*(boost?1.18:1)
+  function mixedDrive(s,c,pedal,set,bikePower){
     const live=!c.walk&&!c.d.out&&!c.d.cut&&!c.engineOff&&!c.finished
     const team=c.kind==='chariot'&&live,pod=c.kind==='pod'&&live
+    if(c.kind==='bike'||s.twin){
+      const bike=s.twin??=s.bikeVoice()
+      set(bike.pitch,twinHz(c.rpm,c.boosting)*(1+.008*sin(47*s.elapsed)),.012)
+      set(bike.level,bikePower*(.118+.126*clip(pedal)+(c.boosting?.107:0)),.014)
+      const kick=live&&c.kind==='bike'&&c.bash
+      if(kick&&!s.kicking){
+        const v=s.boot??=s.impactVoice(),t=s.ctx.currentTime
+        v.clear(t)
+        set(v.air,7900);set(v.gain,.83,.003)
+        if(v.pan)set(v.pan,Math.sign(kick)*.62)
+        v.sweep.setTargetAtTime(1530,t,.005)
+        v.sweep.setTargetAtTime(352,t+.04,.045)
+        hit(v.wind,t,.42,.065)
+        note(v.boom,t+.08,168,.19,.058,65)
+      }
+      s.kicking=!!kick
+    }
     if(team||s.axle)gallop(s.axle??=s.team(),c.v,c,team?1:0,1,set)
     if(pod||s.pair){
       const hz=turbineHz(c.v,pedal,c.boosting)
@@ -1485,7 +1572,7 @@ const RaceAudio=(()=>{
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
       // Reserve voice zero for the listener. Keep each remote seat on
       // the same voice even when a different driver parks or disconnects.
-      if((b.slot??0)>=0&&(b.kart||b.midway||b.rockets||b.walk?.gust||b.walk?.horn||b.walk?.instrument||
+      if((b.slot??0)>=0&&(b.kart||b.midway||b.rockets||b.combat||b.walk?.gust||b.walk?.horn||b.walk?.instrument||
         b.walk?.hit||b.rescue?.spray||b.rescue?.drag!=null)){
         const index=b.slot<c.slot?b.slot+1:b.slot??1
         s.sides[index].driver=b
@@ -1578,6 +1665,7 @@ const RaceAudio=(()=>{
       }
       if(b?.walk?.gust||side.gustPhase)fenceGust(s,side,b?.walk,ear,listener,ca,sa,set)
       if(b?.rockets||side.rocketPhase)rocket(s,side,b?.rockets,ear,listener,ca,sa,set)
+      if(s.chaos&&(b?.combat||side.lastShot!=null))combatSounds(s,side,b,ear)
       if(b?.midway||side.pop||side.ttl)midway(s,side,b,ear)
       if(b?.walk?.gear||side.dropped)gearDrop(s,side,b?.walk,ear,listener,ca,sa,set)
       if(walker?.instrument||side.band?.instrument){
@@ -1590,6 +1678,20 @@ const RaceAudio=(()=>{
         if(r.spray)spray=max(spray,gain*clip(r.spray*6))
         if(r.drag!=null)drag=max(drag,gain*clip(b.walk.speed/3))
       }
+    }
+    if(s.round){
+      playCombat(s,s.gun??=s.impactVoice(),s.round,s.roundRange,ear,listener,ca,sa,set)
+      s.round=null
+    }
+    const slick=s.chaos&&!park&&(!w||seat)&&ear.slick>0
+    if(slick&&!s.slipping&&!s.trigger){
+      s.trigger={type:'oil',s:ear.s,t:ear.t}
+      s.triggerRange=0
+    }
+    s.slipping=!!slick
+    if(s.trigger){
+      playCombat(s,s.road??=s.impactVoice(),s.trigger,s.triggerRange,ear,listener,ca,sa,set)
+      s.trigger=null
     }
     if(drumPower){
       // Synchronized snare hits can add up in one ear. Reserve headroom
@@ -1663,6 +1765,7 @@ const RaceAudio=(()=>{
       const shift=doppler*v.tune
       if(b.kind==='chariot')gallop(v.team,p.speed,b,3.9,shift,set)
       else if(b.kind==='pod')set(v.freq,turbineHz(p.speed,p.pedal,b.boosting)*shift,.062)
+      else if(b.kind==='bike')set(v.freq,twinHz(v.revs.rpm,b.boosting)*shift,.021)
       else{
         const hz=v.revs.rpm/120*shift
         // Match the pulse frequency to the passing engine even when
@@ -1866,6 +1969,9 @@ const RaceAudio=(()=>{
     sound.medicCue?.pitch.cancelScheduledValues(ctx.currentTime)
     sound.lock?.pitch.cancelScheduledValues(ctx.currentTime)
     sound.lockPhase=null
+    sound.boot?.clear(ctx.currentTime)
+    sound.road?.clear(ctx.currentTime)
+    sound.gun?.clear(ctx.currentTime)
     sound.ringCue?.pitch.cancelScheduledValues(ctx.currentTime)
     sound.downbeat=null
     if(sound.midway)for(const v of Object.values(sound.midway))v.pitch.cancelScheduledValues(ctx.currentTime)
@@ -1899,8 +2005,9 @@ const RaceAudio=(()=>{
     throttle=pitInput(c,throttle)
     const parked=c.kind&&c.walk&&!park
     if(parked)throttle=0
-    const power=revs(m,c.v,dt,throttle,d,c.pit,fresh&&stock,c.engineOff||park||special(c))*
+    const motorPower=revs(m,c.v,dt,throttle,d,c.pit,fresh&&stock,c.engineOff||park||special(c))*
       (parked?.54*clip(1-distanceTo(seat||c.walk,c)/65):1)
+    const power=c.kind==='bike'?0:motorPower
     c.gear=m.gear
     c.rpm=m.rpm
     if(!sfx){silence();return}
@@ -1935,7 +2042,7 @@ const RaceAudio=(()=>{
     set(s.bass,power*(.064+load*.019+overrun*.034)*(stock?1.53-.28*rev:1-.28*rev),.014)
     set(s.gears,power*drive*(.0018+.002*load+.0035*overrun+d.drive*.014)*(stock?.5:1))
     // The same hiss filter carries intake noise and the short brake hiss.
-    const jet=s.chaos?mixedDrive(s,c,throttle,set):0
+    const jet=s.chaos?mixedDrive(s,c,throttle,set,motorPower-power):0
     set(s.air,mix.engine*(jet+power*(.049*load*rev+.13*m.lift))+mix.tires*.055*brake,.025)
     // A short exhaust bark on ignition cut or rev matching, with a second
     // softer pulse when the pedal snaps shut. Schedule on the audio clock

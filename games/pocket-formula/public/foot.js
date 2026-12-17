@@ -40,7 +40,7 @@ const Foot=(()=>{
   }
   // Use the same world axes as car-to-car contact. This also handles a
   // backwards car, a sideways wreck and cars on a different lap.
-  const field=cars=>typeof Kart==='undefined'?cars:Kart.field(cars)
+  const field=cars=>typeof Combat!=='undefined'&&mixedSeries?Combat.field(cars):typeof Kart==='undefined'?cars:Kart.field(cars)
   function contact(s,t,cars){
     const p=point(s,t)
     let blocked=false
@@ -456,7 +456,7 @@ const Foot=(()=>{
     if(action==='pickup'&&w.thrown&&typeof Helmet!=='undefined')return Helmet.pickup(c)
     if(action==='throw'&&!w.thrown&&typeof Helmet!=='undefined')return Helmet.launch(c,TrackCrew.aim(w,cars))
   }
-  return {canExit,canEnter,canJump,step,knock,wall,refuge,contact,startOnFoot:exit}
+  return {canExit,canEnter,canJump,step,knock,wall,refuge,contact,fall,startOnFoot:exit}
 })()
 if(typeof module!=='undefined')module.exports=Foot
 

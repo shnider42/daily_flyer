@@ -500,3 +500,90 @@ test('Chaos parked engines fall off with distance, and V8 pitch and breakup foll
   assert.ok(v.revs.stock)
   assert.equal(attacks(s.snap).length,0)
 })
+
+test('Chaos bikes wind up on wheelies, kick on the correct side and share the five passing voices',()=>{
+  const {me,grid,tick,s,count,audio}=session({kind:'bike'})
+  Object.assign(me,{v:42,pedal:1,engineOff:false})
+  Object.assign(grid[1],{v:31,pedal:.5,engineOff:false,t:-4})
+  for(let i=0;i<50;i++)tick()
+  const slot=s.traffic.find(v=>v.key===grid[1].id)
+  assert.ok(slot.level.value>0&&slot.tone.value>0&&!slot.throat.value)
+  assert.ok(s.twin.level.value>0&&!s.body.value)
+  const hz=s.twin.pitch.value,passing=slot.freq.value
+  me.boosting=grid[1].boosting=true
+  tick()
+  assert.ok(s.twin.pitch.value>hz*1.1&&slot.freq.value>passing*1.1)
+  me.boosting=false;me.bash=-.5
+  tick()
+  const n=count()
+  assert.ok(s.boot.pan.value<0)
+  for(let i=0;i<30;i++)tick()
+  assert.equal(attacks(s.boot.wind).length,1)
+  me.bash=0;tick()
+  me.bash=.5;tick()
+  assert.ok(s.boot.pan.value>0)
+  assert.equal(count(),n)
+  me.engineOff=true
+  tick()
+  assert.equal(s.twin.level.value,0)
+  audio.silence()
+})
+
+test('Chaos gun and road channels distinguish shots, suppress repeated snapshots and cancel on mute',()=>{
+  const {me,grid,tick,s,count,audio,clock}=session({kind:'formula'})
+  const c=grid[1].combat={shot:{type:'pistol',s:2,t:3,age:0,serial:1,hit:true},
+    traps:[{type:'mine',s:0,t:-4,pop:.01},{type:'oil',s:1,t:-5,age:.02,pop:-1}]}
+  tick()
+  assert.ok(s.gun.pan.value>0&&s.road.pan.value<0&&attacks(s.gun.spring.level).length)
+  const nodes=count()
+  for(let i=0;i<9;i++){
+    grid[1].combat=structuredClone(c)
+    tick()
+  }
+  assert.equal(attacks(s.gun.crack).length,1)
+  assert.equal(attacks(s.road.rumble).length,1)
+  const first=attacks(s.gun.boom.pitch)[0].value
+  me.combat={shot:{type:'machine',s:0,t:0,age:0,serial:1},traps:[{type:'oil',s:-1,t:1,age:0,pop:-1}]}
+  tick()
+  assert.ok(attacks(s.gun.boom.pitch).at(-2).value>first)
+  assert.equal(attacks(s.road.wind).length,1)
+  me.combat.shot.serial++
+  me.combat.traps=[{type:'spikes',s:-2,t:1,pop:.02}]
+  tick()
+  assert.equal(attacks(s.gun.crack).length,3)
+  assert.equal(attacks(s.road.spring.level).length,3)
+  assert.equal(count(),nodes)
+  audio.silence()
+  for(const p of [s.gun.crack,s.road.spring.level])assert.ok(attacks(p).every(e=>e.at<clock.currentTime))
+})
+
+test('Combat sounds do not cross from the track into the park or into standard races',()=>{
+  for(const kind of ['stock',undefined]){
+    const {me,grid,tick,s}=session({kind,mono:true})
+    grid[1].combat={shot:{type:'machine',s:0,t:0,age:.01,serial:1},traps:[{type:'mine',s:0,t:0,pop:.02}]}
+    me.walk={kart:true};me.kart=comet(true,0)
+    tick()
+    me.walk=me.kart=null
+    tick()
+    assert.ok(!s.road&&!s.gun)
+  }
+})
+
+test('a persistent oil slick sounds on placement and on each new skid, including a kart',()=>{
+  const {me,grid,s,tick,count}=session({kind:'bike',mono:true})
+  grid[1].combat={traps:[{type:'oil',s:1,t:1,pop:-1,age:.05}]}
+  tick()
+  grid[1].combat.traps[0].age=.8
+  tick()
+  assert.equal(attacks(s.road.wind).length,1)
+  me.slick=1.6
+  const n=count()
+  tick();tick()
+  assert.equal(count(),n)
+  assert.equal(attacks(s.road.wind).length,2)
+  me.slick=0;tick()
+  me.walk={kart:true}
+  me.kart={...comet(false,0),slick:1.6}
+  tick();tick()
+  assert.equal(attacks(s.road.wind).length,3)
+})

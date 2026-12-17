@@ -82,7 +82,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,chaos:true,theft:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,chaos:true,theft:true,combat:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
@@ -110,7 +110,7 @@ const Online=(()=>{
           clearTimeout(timeout)
           // Do not silently connect to a two-seat server during a rollout.
           if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
-             !['formula','stock','chaos'].includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft)||!joining&&msg.series!==packet.series)
+             !['formula','stock','chaos'].includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat)||!joining&&msg.series!==packet.series)
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -173,6 +173,10 @@ const Online=(()=>{
     if(state==='run'&&!Garage.sheet&&!me.finished&&!me.walk?.hit&&!me.walk?.gust){
       const axes=controls(pending?.action)
       if(room.theft&&axes.steal)command.steal=true
+      if(room.combat){
+        if(axes.weapon)command.weapon=axes.weapon
+        if(axes.fire)command.fire=true
+      }
       if(me.walk&&!me.walk.kart){
         command.walkX=axes.walkX??0;command.walkY=axes.walkY??0
         if(me.walk.instrument&&axes.jamHold)command.jamHold=true
@@ -183,7 +187,7 @@ const Online=(()=>{
         if(pending?.action==='flip'&&pending.turn==null){
           pending.turn=command.turn;pending.throttle=command.throttle
         }
-        if(me.walk?.kart?me.kart?.comet:me.kind==='pod'||me.kind==='chariot')command.boost=!!axes.boost
+        if(me.walk?.kart?me.kart?.comet:me.kind&&guestRig(me))command.boost=!!axes.boost
       }
     }
     localInput=command

@@ -8,7 +8,7 @@ const TheftArt=(()=>{
   // Forward offset, side offset and height of the attachment point.
   const sockets={
     formula:[-.16,.35,.85],stock:[.03,.86,1.12],chariot:[-1.69,.52,1.22],
-    pod:[-1.24,.4,.93],kart:[-.26,.48,.55],comet:[.08,.57,.89]
+    pod:[-1.24,.4,.93],bike:[.32,.19,.95],kart:[-.26,.48,.55],comet:[.08,.57,.89]
   }
   function vehicle(a,cars){
     const owner=cars?.find(c=>c.id===a.target)

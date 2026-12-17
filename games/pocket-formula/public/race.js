@@ -5,7 +5,7 @@ const stockOval=()=>stockSeries&&ovalCourse()
 // A mixed race is still a single grid, with one clock and one solver.
 // Only the propulsion and footprint of visiting machines are special.
 let mixedSeries=false
-const guestRig=c=>c.kind==='chariot'||c.kind==='pod'
+const guestRig=c=>c.kind==='chariot'||c.kind==='pod'||c.kind==='bike'
 let cars,me,clock,count,startDuration,particles,contacts,retireTime,impactPulse
 let timed=null
 function reset(level,random=Math.random,options={}){
@@ -49,6 +49,7 @@ function reset(level,random=Math.random,options={}){
     if(mixedSeries){
       // Two wide with room for a full team of horses. No vehicle class
       // gets its own start. Stock cars still draft off the entire pack.
+      if(c.human&&typeof Combat!=='undefined')Combat.init(c)
       c.vehicleId=id;c.steals=0
       c.s=-7-(id>>1)*10-(id%2)*.5
       c.t=side*3.15
@@ -142,6 +143,7 @@ function fittings(d){
   return bits
 }
 function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
+  if(c.kind==='bike')Bike.impact(c,speed)
   if(c.comet){
     c.impact=max(c.impact,severity)
     return Kart.crash(c,speed)
@@ -1289,6 +1291,7 @@ function drive(c,dt,turn,throttle,ability=false){
   // momentum while longitudinal drag builds and braking effectiveness falls.
   const loose=c.gravel?clamp(c.v/32,.18,1):0
   let grip=health.grip*rubber.grip*hill.load*(1-.8*loose)
+  if(c.slick>0)grip*=.23
   const drag=c.gravel?min(41,c.v*1.05):off?c.v*.76:circuit==='talladega'&&c.t< -7.4?3.4:0
   const force=throttle>0?12*health.power*(1+(rubber.traction-1)*max(.12,1-c.v/50))*(1-.65*loose):
     20*health.braking*rubber.braking*hill.load*(1-.6*loose)
@@ -1336,6 +1339,7 @@ function stockSpan(c,side){
   return h.length*abs(y)+h.width*abs(cos(c.yaw))+h.offset*side*y
 }
 function contactHull(c){
+  if(c.kind==='bike')return Bike.hull
   if(c.isKart)return Kart.shape(c)
   if(c.kind==='chariot')return teamHull
   if(c.kind==='pod')return podHull
@@ -1512,13 +1516,14 @@ function collide(){
   // after a correction in case another car or a barrier blocked the push.
   // A high arc can clear another car. Break the contact latch during
   // that interval so landing back on the same car counts as a new hit.
-  const field=vehicles()
+  const field=mixedSeries&&typeof Combat!=='undefined'?Combat.field(cars):vehicles()
   const boxes=field.map(c=>c.finished||c.breaks?.[0]?.roll&&Damage.roll(c)?.lift>(c.isKart?.9:1.35)?null:footprint(c))
   for(let pass=0;pass<48;pass++){
     let changed=false
     for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
-      const a=boxes[i],b=boxes[j],kart=j>=cars.length
-      const key=kart?Kart.pairKey(field[i],field[j]):i*cars.length+j
+      const a=boxes[i],b=boxes[j],service=j>=cars.length&&field[j].isMedic
+      const kart=j>=cars.length&&(!service||field[i].isKart)
+      const key=service?field[j].id*256+field[i].id:kart?Kart.pairKey(field[i],field[j]):i*cars.length+j
       if(!a||!b){
         if(!pass&&contacts.size)contacts.delete(key)
         continue
@@ -1537,8 +1542,8 @@ function collide(){
       if(depth<=0)continue
       const closing=max(0,contactSpeed(a,nx,ny)-contactSpeed(b,nx,ny))
       const fresh=!contacts.has(key)
-      const fixedA=a.c.walk||a.c.pit||!a.c.isKart&&a.c.d.out&&a.c.v===0
-      const fixedB=b.c.walk||b.c.pit||!b.c.isKart&&b.c.d.out&&b.c.v===0
+      const fixedA=a.c.parked||a.c.walk||a.c.pit||!a.c.isKart&&a.c.d.out&&a.c.v===0
+      const fixedB=b.c.parked||b.c.walk||b.c.pit||!b.c.isKart&&b.c.d.out&&b.c.v===0
       // A straight, low closing speed bump can push a drafting partner.
       // A quarter-panel hit, stopped car or oblique push uses full contact.
       const tandem=!kart&&a.c.stock&&b.c.stock&&closing<5.5&&a.c.v>30&&b.c.v>30&&!fixedA&&!fixedB&&
@@ -1549,12 +1554,12 @@ function collide(){
       const squeeze=!pass&&!fresh&&!a.c.skating&&!b.c.skating&&closing>2.5&&abs(a.x*nx+a.y*ny)<.4&&abs(b.x*nx+b.y*ny)<.4
       // In a mixed pair the kart has about 29% of the effective mass.
       // Apportion impulse, structural load and displacement consistently.
-      const mixed=kart&&!a.c.isKart
-      if(fresh&&!tandem&&typeof Temper!=='undefined')Temper.contact(a.c,b.c,axis.speed)
+      const mixed=kart&&!a.c.isKart,lightFirst=kart&&service
+      if(!service&&fresh&&!tandem&&typeof Temper!=='undefined')Temper.contact(a.c,b.c,axis.speed)
       // A pilot can bounce off their own parked car without damaging
       // or retiring it. Other drivers still have normal race contacts.
-      if(!a.c.pit&&!(b.c.comet&&a.c.id===b.c.ownerId))bump(a,axis.nx,axis.ny,dx,dy,axis.speed*(mixed?.45:1),fresh&&!tandem,fixedA,axis.frontal,squeeze)
-      if(!b.c.pit)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed*(mixed?1.55:1),fresh&&!tandem,fixedB,axis.frontal,squeeze)
+      if(!a.c.pit&&!(b.c.comet&&a.c.id===b.c.ownerId))bump(a,axis.nx,axis.ny,dx,dy,axis.speed*(mixed?.45:lightFirst?1.55:1),fresh&&!tandem,fixedA,axis.frontal,squeeze)
+      if(!b.c.pit)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed*(mixed?1.55:lightFirst?.45:1),fresh&&!tandem,fixedB,axis.frontal,squeeze)
       if(mixedSeries&&fresh&&(a.c.kind==='chariot'||b.c.kind==='chariot'))ChaosDrive.contact(a.c,b.c,nx,ny)
       contacts.add(key)
       if(fixedA&&fixedB)continue
@@ -1565,6 +1570,7 @@ function collide(){
       if(!pass&&fa>.71&&fb>.71)share=1
       if(!pass&&fa<-.71&&fb<-.71)share=0
       if(mixed)share=.225
+      if(lightFirst)share=.775
       if(fixedA&&!fixedB)share=0
       if(fixedB&&!fixedA)share=1
       // Over-relax on repeat passes to free a queue against a wall.
@@ -1719,6 +1725,10 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   }
   if(!timed)for(const c of cars)if(c.walk?.hail||c.walk?.ride!=null)TrackCrew.travel(c,cars)
   if(!timed&&typeof Rockets!=='undefined')Rockets.step(cars,dt)
+  if(mixedSeries&&typeof Combat!=='undefined'){
+    Combat.step(cars,dt,inputs,local)
+    Bike.after(cars,dt)
+  }
   if(!timed&&typeof Rescue!=='undefined')Rescue.step(cars,dt,inputs)
   if(!timed&&typeof Recovery!=='undefined')Recovery.step(cars,dt)
   if(!timed&&typeof Temper!=='undefined')Temper.step(cars,dt)
@@ -1795,6 +1805,7 @@ function onlineRace(options){
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
         return {id,...driver,
+          ...(mixedSeries&&c.combat?{combat:Combat.snapshot(c)}:{}),
           ...(mixedSeries?{kind:c.kind,...(typeof Theft==="undefined"?{}:Theft.snapshot(c)),...(guestRig(c)?ChaosDrive.snapshot(c):{})}:{}),
           ...(c.human?{}:{temper:typeof Temper!=='undefined'?Temper.snapshot(c):null,walk:driver.walk??null}),
           rescue:typeof Rescue!=='undefined'?Rescue.snapshot(c):null,...(c.stock?{stock:true,tow:c.tow,pushed:c.pushed}:{}),sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),

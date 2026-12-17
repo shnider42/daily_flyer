@@ -1034,19 +1034,20 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #hud.inPark:not(.rebuilding) #crewInfo strong{font-size:clamp(11px,3.5vw,14px)}
 }
 
-/* Total Chaos shares the race setup and keeps all four machines one tap away. */
+/* Total Chaos shares the race setup and keeps all machines one tap away. */
 #series [data-series=chaos][aria-pressed=false]{color:#92f6ff;background:#20364b;border-color:#48c6dc}
 .chaos main,.chaos #overlay{--lime:#77f3ff}
 .chaos #brand i{background:linear-gradient(90deg,#dcff39 0 21%,transparent 21% 26%,#ff9958 26% 47%,transparent 47% 52%,#ffdb7c 52% 73%,transparent 73% 78%,var(--lime) 78%)}
 #chaosPicker{width:min(100%,425px);margin-bottom:12px}
 #chaosPicker .legend{display:flex;justify-content:space-between;align-items:center;margin:0 0 7px;letter-spacing:.08em}
 #chaosPicker .legend span{color:#a8cbd9;letter-spacing:.03em;font-size:11px}
-#rides{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+#rides{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
 #rides button{background:#152534ed;color:#d8e3ed;display:grid;justify-items:center;gap:4px;border:1px solid #304453;border-bottom:3px solid #455968;padding:6px 0;font:italic 900 16px Arial}
 #rides [data-ride="0"]{--paint:#dbfa51}
 #rides [data-ride="1"]{--paint:#ff9556}
 #rides [data-ride="2"]{--paint:#ffda80}
 #rides [data-ride="3"]{--paint:#76ecff}
+#rides [data-ride="4"]{--paint:#ff8bca}
 #rides button:hover{background:#284559}
 #rides svg{fill:currentColor;color:var(--paint);width:72%;max-width:76px}
 #rides circle{fill:#122133;stroke:currentColor;stroke-width:1.8px}
@@ -1123,4 +1124,33 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 @media(orientation:landscape) and (max-height:540px){
  #hud.touch :is(#resistTheft,#leaveCar){padding:6px 9px;max-width:28vw}
  #leaveTip,#resistTip{font-size:11px}
+}
+
+/* Chaos equipment stays fixed while switching from racing to running.
+   The extra rows clear the kart, running pad and pedals on touchscreens. */
+#loadout{position:absolute;left:var(--left);bottom:var(--bottom);display:flex;gap:6px;pointer-events:auto}
+#loadout button{min-height:52px;width:122px;border:1px solid #c8d4e8a6;background:#0a1624ed;border-radius:9px;box-shadow:0 2px 5px #0004;font:italic 900 15px/1.1 Arial}
+#loadout small{display:block;margin-top:3px;font:700 12px/1.1 Arial;color:#aedefb;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+#loadout #useWeapon{width:76px;color:#fff8df;background:#571f1bee;border-color:#ff9164}
+#loadout #useWeapon small{color:#ffdc92}
+#loadout #useWeapon:active{background:#b03a28}
+#loadout #useWeapon.cooling{background:#312935;color:#e6bbbd;border-color:#ab8f94}
+#hud.walking #loadout{bottom:calc(var(--bottom) + 48px)}
+#hud.touch #loadout{left:max(var(--left),4vw);bottom:calc(max(29px,var(--bottom)) + 82px)}
+#hud.touch #loadout button{width:96px;min-height:46px;font-size:13px}
+#hud.touch #loadout small{font-size:11px}
+#hud.touch #loadout #useWeapon{width:56px}
+#hud.touch.walking #loadout{left:var(--left);bottom:calc(var(--bottom) + 177px)}
+#hud.touch.comet #loadout{bottom:calc(var(--bottom) + 232px)}
+@media(orientation:portrait){
+ #hud.touch:not(.walking) #loadout{bottom:calc(max(29px,var(--bottom)) + 180px)}
+ #hud.touch.walking:not(.karting) #loadout{bottom:calc(var(--bottom) + 306px)}
+ #hud.touch.comet #loadout{bottom:calc(var(--bottom) + 304px)}
+}
+@media(orientation:landscape) and (max-height:390px){
+ #hud.touch.comet #loadout{bottom:calc(var(--bottom) + 225px)}
+}
+@media(max-width:400px),(orientation:landscape) and (max-width:760px){
+ #rides button{font-size:clamp(12px,3.35vw,14px)}
+ #rides small{font-size:10px}
 }

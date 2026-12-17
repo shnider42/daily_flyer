@@ -117,9 +117,10 @@ const Roster=(()=>{
     {...home,name:'Formula',kind:'formula',stock:false},
     {...stockHome,name:'Stock',kind:'stock',number:'24',team:'Flint City',color:'#fa6024',accent:'#111c34'},
     {name:'Chariot',kind:'chariot',number:'7',...chariot(0),stock:false},
-    {name:'Pod',kind:'pod',number:'99',team:'Slipstream',color:'#43e5f0',accent:'#4938c5',stock:false}
+    {name:'Pod',kind:'pod',number:'99',team:'Slipstream',color:'#43e5f0',accent:'#4938c5',stock:false},
+    {name:'Motorcycle',kind:'bike',number:'88',team:'Redline',color:'#ff375b',accent:'#f6f4df',stock:false}
   ]
-  const guestNumbers=[[47,46,45],[29,26,25],[8,9,10],[98,97,96]]
+  const guestNumbers=[[47,46,45],[29,26,25],[8,9,10],[98,97,96],[87,86,85]]
   const stockEntries=stockPaddock.flatMap(([team,color,accent,...pair],i)=>
     pair.map(([number,name,...profile],j)=>{
       stockStyles[number]=style(...profile)
@@ -181,13 +182,13 @@ const Roster=(()=>{
     if(playersOnly)return seats
     const count=(sizes.includes(gridSize)?gridSize:12)-n
     // Prioritize missing classes on small grids. A full cycle always
-    // contains one of each, even if all four machines have human pilots.
+    // contains one of each, even if four riders picked the same machine.
     const taken=new Set(seats.map(c=>c.kind))
     const order=chaosEntries.map(c=>c.kind).sort((a,b)=>taken.has(a)-taken.has(b))
     const used=new Set(seats.map(c=>c.number))
     let formula=0,stock=0,team=4,spare=60
     const ai=Array.from({length:count},(_,i)=>{
-      const kind=order[i%4]
+      const kind=order[i%order.length]
       const base=kind==='stock'?stockEntries[stock++]:entries[formula++]
       const car={...base,kind,stock:kind==='stock',sourceNumber:base.number}
       if(kind==='chariot')Object.assign(car,chariot(team++%8))

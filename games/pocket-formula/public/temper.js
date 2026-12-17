@@ -173,8 +173,19 @@ const Temper=(()=>{
     }
     return {walkX:pace*sin(a.heading??yaw),walkY:pace*cos(a.heading??yaw)}
   }
+  // A rider with a mechanical retirement stays down. An intact bike
+  // remains on the road while its AI rider tumbles, then gets back up.
+  function down(c){
+    c.walk.post=null
+    c.temper={phase:'cool',target:c.id,age:0,wait:0,swing:0,turn:1,stopping:true,fallen:5}
+  }
   function act(c,a,cars,dt){
     const w=c.walk,b=cars[a.target]
+    if(a.fallen&&w.hit&&!w.motion&&c.d.out==='Driver hit'&&(a.fallen-=dt)<=0){
+      c.d.out='';c.retired=c.finishTime=0
+      c.walk={s:w.s,t:w.t,yaw:w.yaw,speed:0,stride:0,z:0,jump:0,safe:false,hit:false,shield:2}
+      return
+    }
     if(w.hit||w.jump||w.safe){
       a.phase='cool';a.swing=0
       if(w.hit||w.jump)Foot.step(c,dt,{},cars)
@@ -250,5 +261,5 @@ const Temper=(()=>{
     const a=c.temper
     return a?.phase?{phase:a.phase,target:a.target,...(a.swings?{swings:a.swings}:{}),swing:Math.round(a.swing*100)/100}:null
   }
-  return {contact,provoke,step,snapshot,challenger,reply}
+  return {contact,provoke,step,snapshot,challenger,reply,down}
 })()

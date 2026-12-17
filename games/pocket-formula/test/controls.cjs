@@ -743,3 +743,39 @@ test('F still enters your own parked ride on a tap when a second ride is in reac
   assert.ok(!last.steal)
   assert.equal(actions.length,2)
 })
+
+test('Chaos cycles equipment with N and touch, fires through short taps, and clears on blur',()=>{
+  const {game,env,point,$}=mobile()
+  env.Combat={ready:c=>!c.walk?.hit}
+  env.guestRig=c=>c.kind==='bike'
+  let last,time=0
+  env.performance.now=()=>time
+  const tick=()=>game.frame(time+=25)
+  const down=code=>env.onkeydown({code,preventDefault(){}})
+  env.simulate=(dt,x,y,n,cmd)=>{last=cmd}
+  down('KeyN');down('KeyU');tick()
+  assert.ok(!last.fire&&!last.weapon)
+  env.onkeyup({code:'KeyU'})
+  env.me.kind='bike'
+  down('KeyN');down('KeyU');down('Space');tick()
+  assert.equal(last.weapon,'machine')
+  assert.ok(last.fire&&last.boost)
+  env.onkeyup({code:'KeyU'});env.onkeyup({code:'Space'})
+  tick();assert.ok(last.fire)
+  time+=110;tick();assert.ok(!last.fire)
+  point('nextWeapon','pointerdown',2);tick()
+  assert.equal(last.weapon,'mine')
+  point('useWeapon','pointerdown',5);time+=140;tick()
+  assert.ok(last.fire)
+  point('useWeapon','pointerup',5);tick()
+  assert.ok(!last.fire)
+  env.me.walk={}
+  for(const weapon of ['oil','spikes','pistol']){
+    down('KeyN');tick();assert.equal(last.weapon,weapon)
+  }
+  point('useWeapon','pointerdown',8)
+  env.me.walk.hit=true;tick();assert.ok(!last.fire)
+  env.onblur()
+  env.me.walk.hit=false;$('start').onclick();tick()
+  assert.ok(!last.fire)
+})

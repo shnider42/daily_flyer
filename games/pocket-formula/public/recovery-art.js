@@ -25,11 +25,23 @@ const RecoveryArt=(()=>{
   const visible=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])<(b[1]-a[1])*(c[0]-a[0])
   function vehicle(g,truck,time,cam,p,q){
     const rot=p.a+PI/2+truck.yaw+cam.rot,co=cos(rot),si=sin(rot)
+    const d=truck.d,roll=truck.breaks?.[0]?.roll&&Damage.roll(truck)
+    const damage=max(truck.damage||0,d?.body||0)
     function at(x,y,h=0){
+      if(d?.crush&&Math.abs(y)>1){
+        const front=y>0
+        const fold=d.crush[(front?0:4)+(x>0?1:0)]
+        y-=Math.sign(y)*(Math.abs(y)-1)*(d.broken&(front?1:8)?.91:.55*fold)
+      }
+      if(roll){
+        const z=h-.98
+        h=.98+roll.lift+sin(roll.angle)*x+cos(roll.angle)*z
+        x=x*cos(roll.angle)-sin(roll.angle)*z
+      }
       const dx=x*co+y*si,row=x*si-y*co+(cam.bank||0)*dx
-      const d=(row*cam.sr+h*cam.cr)/cam.f
-      const scale=1/max(.35,1-q.k*d)
-      return [(dx+d*(q.x-cam.x))*scale,(row*cam.cr-h*cam.sr+d*(q.y-cam.y))*scale]
+      const depth=(row*cam.sr+h*cam.cr)/cam.f
+      const scale=1/max(.35,1-q.k*depth)
+      return [(dx+depth*(q.x-cam.x))*scale,(row*cam.cr-h*cam.sr+depth*(q.y-cam.y))*scale]
     }
     function lid(color,w,y1,y2,z){
       panel(g,color,at(-w,y1,z),at(w,y1,z),at(w,y2,z),at(-w,y2,z))
@@ -100,7 +112,7 @@ const RecoveryArt=(()=>{
     }
     // The white bonnet leads into a sloped glasshouse. The windows are
     // tapered independently so a narrow strip shows even from overhead.
-    lid(white,1.04,-2.36,2.36,1.04)
+    lid(d?.fire?'#412f2d':white,1.04,-2.36,2.36,1.04)
     lid(teal,.37,1.31,2.36,1.05)
     line(g,ink,.1,at(-1,2.32,1.06),at(1,2.32,1.06))
     for(const side of [-1,1]){
@@ -129,15 +141,24 @@ const RecoveryArt=(()=>{
       line(g,ink,.064,edge(-1,0),edge(1,0))
       if(end<0)line(g,'#ff6342',.087,edge(-.46,.92),edge(.46,.92))
     }
-    lid(white,.84,-2,.55,1.8)
+    lid(d?.fire?'#443b39':white,.84,-2,.55,1.8)
     for(const side of [-1,1])line(g,teal,.094,at(side*.74,-1.86,1.81),at(side*.74,.42,1.81))
     lid(teal,.186,-1.48,-.37,1.82)
     lid(teal,.55,-1.11,-.74,1.82)
+    if(damage>.05){
+      line(g,ink,.045,at(-.59,.8,1.59),at(-.22,1.07,1.34),at(-.32,1.14,1.27),at(.45,1.3,1.15))
+      if(damage>.36)line(g,ink,.06,at(-.22,1.07,1.34),at(.13,.74,1.7),at(.52,.66,1.72))
+    }
+    if(truck.impact>.03){
+      dot(g,'#ffc446af',.54,at(.21,1.85,1.39))
+      dot(g,'#fff7c9',.23,at(.21,1.85,1.39))
+    }
     if(near)door()
     // Two alternating amber and blue lamps. Only the little beacon
     // lenses bloom, leaving the road and surrounding cars unobscured.
     line(g,ink,.284,at(-.76,.15,1.92),at(.76,.15,1.92))
     for(const side of [-1,1]){
+      if(truck.stage==='wreck')continue
       const lit=side*sin(time*11)>0
       const tint=side>0?'#ffac21':'#28adff',center=at(side*.57,.15,1.96)
       line(g,tint,.217,at(side*.24,.15,1.96),at(side*.75,.15,1.96))
@@ -156,6 +177,15 @@ const RecoveryArt=(()=>{
       const p=point(truck.s,truck.t),q=ground(cam,p)
       if(!q||q.k<1||q.x< -4*q.k||q.x>W+4*q.k||q.y< -4*q.k||q.y>H+6*q.k)continue
       vehicle(g,truck,time,cam,p,q)
+      if(truck.isMedic&&typeof CarArt!=='undefined'&&typeof project!=='undefined'){
+        if(truck.breaks&&typeof Wreckage!=='undefined'){
+          const flying=[]
+          Wreckage.draw(g,cam,truck,time,flying)
+          for(const part of flying)Wreckage.drawPart(g,cam,part)
+        }
+        const yaw=p.a+PI/2+truck.yaw
+        if(project(cam,p,yaw))CarArt.effects(g,truck,time,{cam,center:q,rotation:yaw+cam.rot})
+      }
     }
   }
   function kneel(w,c){
@@ -187,7 +217,8 @@ const RecoveryArt=(()=>{
     for(const c of cars){
       const r=c.recovery,truck=r?.truck,m=truck?.medic,p=c.walk
       if(m&&!hidden(cam,m.s)){
-        DriverArt.draw(g,medic,time,cam,truck.stage==='aid'&&p?.hit?kneel(m,c):m)
+        const actor=m.flashHit?{...medic,color:'#ff562e'}:medic
+        DriverArt.draw(g,actor,time,cam,truck.stage==='aid'&&p?.hit?kneel(m,c):m)
       }
       if(!p||p.kart||p.ride!=null||c.rescue?.absent)continue
       const down=c.human&&p.hit&&(c===me?r?.progress>0:looking&&TrackCrew.distance(p,w)<26)

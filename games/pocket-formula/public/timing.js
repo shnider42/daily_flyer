@@ -202,7 +202,7 @@ const Timing=(()=>{
   }
   function hud(){
     $('splitPanel').hidden=!timed||!!me.d.out
-    $('pitBtn').hidden=!!timed||me.kind==='chariot'||me.kind==='pod'
+    $('pitBtn').hidden=!!timed||me.kind==='chariot'||me.kind==='pod'||me.kind==='bike'
     $('hud').classList.toggle('solo',!!timed)
     if(!timed)return
     $('leaveCar').hidden=true

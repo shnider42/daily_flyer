@@ -6,7 +6,7 @@ const Theft=(()=>{
   const {hypot,atan2,min,max}=Math
   const chassis=('vehicleId kind stock number team teamIndex livery sourceNumber color accent engineOff '+
     's t yaw v u d compound wear tireSlip wallLock gravel gravelTime dust impact pedal steer retired '+
-    'breaks hazard slide skating wake suction tow pushed energy drift bash cooldown boosting winded chaos').split(' ')
+    'breaks hazard slick pelt slide skating wake suction tow pushed energy drift bash cooldown boosting winded chaos').split(' ')
   const now=()=>clock+retireTime
   const threat=(b,field,kart=!!b.walk?.kart)=>field.find(a=>{
     const job=a.walk?.theft
@@ -90,7 +90,7 @@ const Theft=(()=>{
     if(b.walk)TrackCrew.tell(b.walk,'Ride stolen!',2)
     a.steals++
   }
-  const wireTime=c=>c.isKart?(c.comet?6:4):c.kind==='pod'?9:c.kind==='chariot'?6:c.stock?7:8
+  const wireTime=c=>c.isKart?(c.comet?6:4):c.kind==='pod'?9:c.kind==='chariot'||c.kind==='bike'?6:c.stock?7:8
   function step(a,field,dt,input,action){
     const w=a.walk
     let job=w.theft
@@ -137,7 +137,7 @@ const Theft=(()=>{
     else transfer(a,b,field)
   }
   function snapshot(c){
-    return {vehicleId:c.vehicleId,steals:c.steals,stock:!!c.stock,team:c.team,number:c.number,
+    return {vehicleId:c.vehicleId,slick:Math.round((c.slick||0)*100)/100,steals:c.steals,stock:!!c.stock,team:c.team,number:c.number,
       teamIndex:c.teamIndex??null,color:c.color,accent:c.accent,livery:c.livery??null,
       sourceNumber:c.sourceNumber??null,tow:c.tow||0,pushed:!!c.pushed,
       protectedUntil:c.protectedUntil||0,blockedUntil:c.blockedUntil||0}

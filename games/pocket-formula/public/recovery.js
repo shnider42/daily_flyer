@@ -48,6 +48,7 @@ const Recovery=(()=>{
     if(!down(c))return
     const r=state(c)
     if(r.truck){
+      if(r.truck.stage==='wreck'){r.queued=true;return}
       if(r.truck.stage==='return'){
         r.truck.goal=null
         stage(r.truck,'walk')
@@ -65,7 +66,7 @@ const Recovery=(()=>{
       let lane=11
       for(let x=stop-34;x<=stop+3;x++)lane=min(lane,Foot.wall(x,dir)-1.65)
       const t=dir*lane
-      let score=hypot(offset,w.t-t)
+      let score=hypot(offset,w.t-t)+(r.avoid===dir?12:0)
       for(const b of obstacles){
         if(b.finished||b.park||b.z>1.6||abs(b.t-t)>3.4)continue
         const ds=roadGap(b,{s:stop})
@@ -77,12 +78,20 @@ const Recovery=(()=>{
     const {stop,t,dir}=best
     r.truck={s:stop-34,t,dir,stop,v:15,u:0,yaw:0,stock:true,d:{out:null},
       stage:'drive',medic:null,time:0}
+    if(c.kind){
+      const v=r.truck
+      Object.assign(v,{id:100+c.id,isMedic:true,number:'+',color:'#007c78',accent:'#dfff52',
+        lane:t,steer:0,impact:0,retired:0,wallLock:0,damage:0,slick:0,parked:false})
+      Damage.init(v,c.d.level,c.d.random)
+    }
     if(field!==cars){field=cars;active=[]}
     active.push(r.truck)
   }
   function stage(v,next){
     v.stage=next;v.time=0
-    v.d.out=next==='drive'||next==='leave'?null:'Rescue'
+    // A parked ambulance has its handbrake on but can still take damage.
+    if(v.isMedic)v.parked=next!=='drive'&&next!=='leave'
+    else v.d.out=next==='drive'||next==='leave'?null:'Rescue'
   }
   function door(v){
     return {s:v.s,t:v.t-v.dir*1.58}
@@ -152,20 +161,111 @@ const Recovery=(()=>{
     m.yaw=a;m.stride=(m.stride+step*2.2)%(2*PI);m.speed=5.7
     return false
   }
+  // The truck has the same stock-car hull, tires, suspension and engine
+  // as the racers. Direct arcade hits also wear through a finite reserve
+  // so even a Basic room can lose its rescue crew.
+  function hurt(v,power,owner){
+    if(!v?.isMedic||power<=0||v.d.blast)return
+    const source=owner?.walk||owner||v
+    const side=source.t>v.t?1:-1,zone=roadGap(source,v)<0?'rear':'front'
+    hit(v,zone,side,min(1,power*1.7),power*61)
+    v.damage=min(1,v.damage+power)
+    if(v.damage>=1){
+      v.d.fire=v.d.blast=true
+      v.d.out='Engine explosion'
+      v.d.engine=v.d.body=1
+      v.retired=0
+    }
+  }
+  // Keep the crew member out of grid scoring. Their collision response,
+  // joint simulation and ground contact still use the runner's code.
+  const runner=v=>({id:v.id,walk:v.medic,d:{out:'Medic down'}})
+  function hurtMedic(v,power,owner){
+    const m=v?.medic
+    if(!v?.isMedic||!m||m.hit||power<=0)return
+    m.injury=min(1,(m.injury||0)+power*3)
+    m.flashHit=.25
+    if(m.injury>=1)Foot.knock(runner(v),field,owner?.walk||owner||v)
+  }
+  function service(c,v,cars,dt){
+    const r=c.recovery,m=v.medic,d=v.d
+    v.impact=max(0,v.impact-2*dt)
+    for(const e of d.events)scatter(v,e.type,e.side,e.index,e.zone)
+    d.events.length=0
+    if(m){
+      if(!m.hit){
+        if(m.flashHit)m.flashHit=max(0,m.flashHit-dt)
+        const body=Foot.contact(m.s,m.t,cars)
+        if(body&&body!=='blocked')Foot.fall(runner(v),body,cars,dt)
+        else if(d.blast&&distance(m,v)<4.5)hurtMedic(v,1,v)
+      }
+      if(m.hit)Foot.step(runner(v),dt,{},cars)
+    }
+    if(d.out||m?.hit){
+      if(v.stage!=='wreck'){
+        stage(v,'wreck')
+        if(r.by==null)r.progress=0
+        r.queued=!!down(c)
+        r.avoid=v.dir
+        v.goal=null
+      }
+      if(d.out)drive(v,dt,0,0)
+      if(m&&!m.hit&&approach(v,door(v),cars,dt,.32))v.medic=null
+      if(v.time>=5){
+        // A replacement uses the same service ID. Do not inherit any
+        // contacts latched by the previous crew on its final tick.
+        for(const key of contacts)if(Math.floor(key/256)===v.id||key%256===v.id)contacts.delete(key)
+        r.truck=null
+      }
+      return true
+    }
+    if(v.parked)return false
+    const grip=Damage.step(v,dt,.75)
+    v.cap=max(4,17*grip.power*grip.grip)
+    if(v.skating){
+      const speed=v.v
+      v.v=max(0,speed-7*dt)
+      advanceSlide(v,dt,0,-.6,grip.grip,speed,at(v.s))
+      if(v.v<2)v.skating=null
+    }else{
+      const drift=v.slick?Math.sign(v.u||-v.dir)*2.8:clamp((v.lane-v.t)*1.5,-2.4,2.4)
+      v.u+=(drift-v.u)*min(1,dt*6)
+      v.t+=v.u*dt
+      v.yaw=angle(v.yaw*(1-min(1,dt*6))+.35*v.u*dt)
+    }
+    const side=v.t>0?1:-1,edge=Foot.wall(v.s,side)-stockSpan(v,side)
+    if(abs(v.t)>edge){v.t=side*edge;v.u=0}
+    return !!v.skating
+  }
+  // Recheck the approach after dispatch. A new wreck can settle in the
+  // designated parking bay while the crew is still driving toward it.
+  function brakeForWreck(v,cars){
+    for(const b of Kart.field(cars)){
+      if(b.finished||b.park||b.z>1.6||b.v>2||abs(b.t-v.t)>5)continue
+      const gap=roadGap(b,v)
+      if(gap<=0||gap>v.stop-v.s+6)continue
+      const h=contactHull(b),si=abs(sin(b.yaw)),co=abs(cos(b.yaw))
+      if(abs(b.t-v.t)>1.6+h.width*co+h.length*si)continue
+      v.stop=max(v.s,min(v.stop,v.s+gap-3.3-h.length*co-h.width*si))
+    }
+  }
   function withdraw(v){
+    if(v.stage==='wreck')return
     v.goal=null
     stage(v,v.medic?'return':'leave')
   }
   function respond(c,cars,dt){
     const r=c.recovery,v=r.truck,w=c.walk
-    if(!down(c)&&v.stage!=='leave'&&v.stage!=='return')withdraw(v)
     v.time+=dt
+    if(v.isMedic&&service(c,v,cars,dt))return
+    if(!down(c)&&v.stage!=='leave'&&v.stage!=='return')withdraw(v)
     switch(v.stage){
       case 'drive': {
-        const remaining=v.stop-v.s
-        v.v=min(15,sqrt(2*6*max(0,remaining)))
+        brakeForWreck(v,cars)
+        const remaining=max(0,v.stop-v.s)
+        v.v=min(15,v.cap??15,sqrt(12*remaining))
         v.s+=v.v*dt
-        if(remaining<.03){v.s=v.stop;v.v=0;stage(v,'park')}
+        if(remaining<.03){v.s=max(v.s,v.stop);v.v=v.u=v.yaw=0;stage(v,'park')}
         break
       }
       case 'park':
@@ -187,7 +287,7 @@ const Recovery=(()=>{
         if(approach(v,door(v),cars,dt,.32)){v.medic=null;stage(v,'leave')}
         break
       case 'leave':
-        v.v=min(17,v.v+dt*6)
+        v.v=min(v.cap??17,v.v+dt*6)
         v.s+=dt*v.v
         v.t=v.dir*min(abs(v.t),Foot.wall(v.s,v.dir)-1.4)
         if(v.time>4.5)r.truck=null
@@ -210,7 +310,8 @@ const Recovery=(()=>{
       c.engineOff=true
       if(c===me&&retireTime){clock+=retireTime;retireTime=0}
     }
-    TrackCrew.tell(c.walk,(helper?'#'+helper.number:'Medic')+' got you up · 3 s protection',3)
+    const who=helper?'#'+helper.number:'Medic'
+    TrackCrew.tell(c.walk,who+' got you up · 3 s '+(c.kind?'shield or until you fire':'protection'),3)
   }
   function step(cars,dt){
     field=cars
@@ -243,7 +344,15 @@ const Recovery=(()=>{
     const q=n=>Math.round(n*1000)/1000
     const v=r.truck,m=v?.medic
     return {by:r.by,queued:!!r.queued,progress:q(r.progress),truck:v?{s:q(v.s),t:q(v.t),v:q(v.v),yaw:v.yaw,
-      stage:v.stage,time:q(v.time),dir:v.dir,medic:m?{s:q(m.s),t:q(m.t),yaw:q(m.yaw),speed:m.speed,stride:q(m.stride),z:0}:null}:null}
+      ...(v.isMedic?{isMedic:true,id:v.id,stock:true,color:v.color,accent:v.accent,number:v.number,
+        impact:q(v.impact),retired:q(v.retired),damage:q(v.damage),slick:q(v.slick),breaks:v.breaks,
+        d:{out:v.d.out,engine:q(v.d.engine),body:q(v.d.body),fire:v.d.fire,blast:v.d.blast,
+          tires:v.d.tires.slice(),suspension:v.d.suspension.slice(),broken:v.d.broken,crush:v.d.crush.map(q),
+          floor:v.d.floor,leak:v.d.leak,drive:v.d.drive}}:{}),
+      stage:v.stage,time:q(v.time),dir:v.dir,medic:m?{s:q(m.s),t:q(m.t),yaw:q(m.yaw),speed:m.speed,stride:q(m.stride),z:q(m.z),
+        ...(m.flashHit?{flashHit:q(m.flashHit)}:{}),
+        ...(m.hit?{hit:true,roll:q(m.roll),fall:q(m.fall),tip:q(m.tip),twist:q(m.twist),bones:m.bones}:{}),
+        ...(m.injury?{injury:q(m.injury)}:{})}:null}:null}
   }
-  return {nearest,reach,assist,interrupt,dispatch,step,snapshot,vehicles}
+  return {nearest,reach,assist,interrupt,dispatch,step,snapshot,vehicles,hurt,hurtMedic}
 })()

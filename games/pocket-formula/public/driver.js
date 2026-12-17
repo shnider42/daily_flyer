@@ -602,6 +602,9 @@ const DriverArt=(()=>{
     const solo=playing&&performancePose(w)
     const theft=w.theft&&!w.hit&&!w.gust&&typeof TheftArt!=='undefined'&&TheftArt.pose(w,p,cars)
     const firing=!theft&&!w.hit&&!playing&&!spraying&&!pulling&&!dragged&&typeof RocketArt!=='undefined'&&RocketArt.firing(c,w)
+    const salvo=c.combat?.shot
+    const armed=salvo&&salvo.age<.15&&!theft&&!firing&&!playing&&!spraying&&!pulling&&
+      !dragged&&!w.hit&&!w.gust&&typeof CombatArt!=='undefined'
     const yaw=theft?theft.yaw:shooting?(w.t<0?1:-1)*PI/2:spraying?rescue.yaw??w.yaw??0:w.yaw||0
     const rot=p.a+PI/2+yaw+cam.rot
     const co=cos(rot),si=sin(rot),fallen=!!(w.hit||w.gust)
@@ -821,7 +824,7 @@ const DriverArt=(()=>{
     }
     const near=(pose?si*pose.cr+pose.sr*pose.cp*co:si)>=0?1:-1
     leg(-near);leg(near)
-    if(!playing&&!spraying&&!firing&&!theft)arm(-near)
+    if(!playing&&!spraying&&!firing&&!theft&&!armed)arm(-near)
     const lower=bones?bone(0):joint(0,0,hip),upper=bones?bone(1):joint(0,lean,hip+.46+breath)
     line(g,ink,.488,lower,upper)
     line(g,color,.405,lower,upper)
@@ -852,6 +855,7 @@ const DriverArt=(()=>{
     if(playing)hands=instrument(g,w,joint,hip,lean,cam,solo)
     if(spraying)hands=extinguisher(g,rescue,joint,hip,lean)
     if(firing)hands=RocketArt.launcher(g,c,joint,hip,lean)
+    if(armed)hands=CombatArt.hands(g,salvo,joint,hip,lean)
     if(theft)hands=TheftArt.hands(g,joint,hip,theft)
     if(hands)arm(-near)
     arm(near)

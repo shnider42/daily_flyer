@@ -7,7 +7,7 @@ const vm=require('node:vm')
 
 function load(){
   const env=vm.createContext({W:1280,H:720,D:1})
-  for(const name of ['chariot/race','chariot/teams','chaos-art']){
+  for(const name of ['chariot/race','chariot/teams','bike-art','chaos-art']){
     vm.runInContext(readFileSync(join(__dirname,'../public/'+name+'.js'),'utf8'),env)
   }
   env.art=vm.runInContext('ChaosArt',env)
@@ -110,5 +110,20 @@ test('midfield teams still animate, while far traffic costs less and offscreen t
     for(const view of [{k:1},{x:-81,k:10},{y:950,k:20}]){
       assert.equal(trace(env,c,view).colors.length,0)
     }
+  }
+})
+
+test('rider banks, raises the fork and kicks on either side, then dismounts',()=>{
+  const env=load(),c=car('bike')
+  for(const cam of [{k:29,pitch:.98},{k:14,yaw:.33},{preview:true,k:115}]){
+    const normal=trace(env,c,cam)
+    const pose=change=>trace(env,{...c,...change},cam)
+    assert.ok(normal.colors.includes('#63e5fc'))
+    assert.ok(!pose({walk:{}}).colors.includes('#63e5fc'))
+    assert.ok(!pose({d:{out:'Wreck'}}).colors.includes('#63e5fc'))
+    assert.notDeepEqual(normal.points,pose({drift:.73}).points)
+    assert.ok(pose({boosting:true}).colors.includes('#ff692b'))
+    assert.ok(pose({bash:.25}).colors.includes('#ffec91'))
+    assert.notDeepEqual(pose({bash:.25}).points,pose({bash:-.25}).points)
   }
 })

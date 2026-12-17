@@ -23,12 +23,15 @@ const Controller=(()=>{
     box.textContent=text;box.hidden=false
     messageTimer=setTimeout(()=>{box.hidden=true},3000)
   }
-  function status(){
-    // Honor existing bumper assignments. Eight bindings leave a spare
-    // button even on a fully customized layout.
-    const assigned=Object.values(map)
+  function spareButtons(){
+    // Preserve old bindings outside Chaos. Keep two free buttons for
+    // the ball and Gear even if all ten actions have been customized.
+    const assigned=Object.keys(map).filter(k=>me.kind||k!=='weapon'&&k!=='fire').map(k=>map[k])
     funButton=[4,10,11,8,5,3,2,1,0,7,6,9].find(i=>!assigned.includes(i))
     gearButton=[8,10,11,4,5,3,2,1,0,7,6,9].find(i=>i!==funButton&&!assigned.includes(i))
+  }
+  function status(){
+    spareButtons()
     const connected=!!pad,ps=Input.playstation(pad)
     const detected=connected?(ps?'PlayStation':pad.mapping==='standard'?'Xbox layout':'Custom layout'):'Xbox layout'
     $('controllerBtn').hidden=touch&&!connected&&matchMedia('(pointer:coarse)').matches
@@ -71,6 +74,7 @@ const Controller=(()=>{
     }
     $('padBuzz').disabled=!profile().rumble||!Rumble.supported(pad)
     for(const [key,{keycap,button}] of Object.entries(caps)){
+      if(key==='fire'||key==='weapon')button.hidden=!me.kind
       const name=key==='swap'?(map.swap?'Right / Left':'Left / Right'):label(map[key])
       keycap.textContent=binding?.key===key?'…':name
       keycap.dataset.key=name
@@ -230,6 +234,10 @@ const Controller=(()=>{
       if(!me.d.out)pause()
       else if(!$('acknowledge').hidden)$('acknowledge').click()
       return
+    }
+    if(me.kind&&canUseWeapon()){
+      if(hit('weapon'))cycleWeapon()
+      if(hit('fire'))armWeapon()
     }
     if(me.walk&&!me.walk.kart){
       if(me.walk.hit){
@@ -414,7 +422,7 @@ const Controller=(()=>{
     window.addEventListener('pointerdown',()=>{focus(null);gesture()},true)
     window.addEventListener('keydown',gesture,true)
   }
-  return {init,clear,poll,feedback,get look(){return sample?.look},
+  return {init,clear,poll,feedback,spareButtons,get look(){return sample?.look},
     key(name){return pad?label(name==='gear'?gearButton:name==='fun'?funButton:map[name]):''},
     get jamHold(){
       if(!sample||!previous)return false
@@ -427,5 +435,6 @@ const Controller=(()=>{
         return {turn:sample.walkX,throttle:sample.walkY}
     },
     get boost(){return !!(sample&&previous?.includes(map.jump))},
+    get fire(){return !!(sample&&previous?.includes(map.fire))},
     combine:(...args)=>Input.combine(sample,...args)}
 })()

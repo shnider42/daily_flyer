@@ -6,7 +6,7 @@ const {join}=require('node:path')
 const Roster=require('../public/roster.js')
 const read=name=>readFileSync(join(__dirname,'../public',name),'utf8')
 const index=read('index.html')
-const source=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','chaos-drive','race','garage','records','timing','game'].map(name=>read(name+'.js')).join('\n;\n')
+const source=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','bike','chaos-drive','race','garage','records','timing','game'].map(name=>read(name+'.js')).join('\n;\n')
 
 test('each pair of stock seats gets 33 different cars, complete styles, and a stable home slot',()=>{
   const track='talladega'
@@ -72,7 +72,7 @@ function game(prefs={},url='https://example.test/'){
   return {$,location,app,click,requests,voice:()=>enabled}
 }
 
-test('Total Chaos offers all four machines, available grids and tracks without a timed mode',()=>{
+test('Total Chaos offers all five machines, available grids and tracks without a timed mode',()=>{
   const saved={'pf.format':'sprint','pf.track':'indy','pf.grid':'6','pf.driverNumber':'16','pf.damage':'hardcore'}
   const prefs={...saved}
   const {$,app,click,requests,location}=game(prefs,'https://example.test/?series=chaos&mode=trial#room=ABCDEF')
@@ -85,8 +85,8 @@ test('Total Chaos offers all four machines, available grids and tracks without a
   assert.equal(app.Garage.sheet,'')
   click('formats','hotlap')
   assert.equal(app.Timing.mode,'race')
-  assert.equal($('driver').children.length,4)
-  for(const [id,kind] of ['formula','stock','chariot','pod'].entries()){
+  assert.equal($('driver').children.length,5)
+  for(const [id,kind] of ['formula','stock','chariot','pod','bike'].entries()){
     click('rides',id)
     assert.equal(app.me.kind,kind)
     assert.equal(app.Garage.driverFor('chaos'),id)
@@ -102,7 +102,7 @@ test('Total Chaos offers all four machines, available grids and tracks without a
   for(const n of [6,12,22]){
     click('gridSizes',n)
     assert.equal(app.cars.length,n)
-    assert.equal(new Set(app.cars.map(c=>c.kind)).size,4)
+    assert.equal(new Set(app.cars.map(c=>c.kind)).size,5)
   }
   $('driver').onchange({target:{value:'2'}})
   click('lengths',5)

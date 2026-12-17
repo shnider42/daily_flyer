@@ -67,7 +67,7 @@ function cameraLabel(){
   shownCamera=mode
   const [name,short]=cameras[mode]
   $('angle').querySelector('strong').textContent=name
-  $('camLabel').textContent=mode==='onboard'?(me.kind==='chariot'?'Reins':me.kind==='pod'?'Pod':me.stock?'Hood':'Nose'):short
+  $('camLabel').textContent=mode==='onboard'?(me.kind==='chariot'?'Reins':me.kind==='pod'?'Pod':me.kind==='bike'?'Bars':me.stock?'Hood':'Nose'):short
   $('cycleCam').setAttribute('aria-label',name+' view. Cycle camera (C)')
 }
 function cycleCamera(){
@@ -99,7 +99,7 @@ $('sound').onclick=()=>setAudio(!sfx)
 let engineDisplay=''
 function syncEngine(){
   const retired=!!me.d?.out,auto=!!me.pit&&!retired
-  const label=retired?'IDLE':me.kind==='chariot'?'TEAM':me.kind==='pod'?'POD':me.stock?'V8':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
+  const label=retired?'IDLE':me.kind==='chariot'?'TEAM':me.kind==='pod'?'POD':me.kind==='bike'?'BIKE':me.stock?'V8':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
   if(engineDisplay===label+value)return
   engineDisplay=label+value
   const button=$('engine')
@@ -260,6 +260,36 @@ for(const [id,action] of Object.entries({
   lead1:'lead1',lead2:'lead2',lead3:'lead3',lead4:'lead4'
 }))bindTrackButton(id,()=>requestAction(action),action==='use'||action.startsWith('lead'))
 bindTrackButton('openGear',toggleGear)
+const chaosWeapons={pistol:'Pistol',machine:'Machine gun',mine:'Land mine',oil:'Oil slick',spikes:'Spike strip'}
+const weaponOrder=typeof Combat!=='undefined'?Combat.tools:Object.keys(chaosWeapons)
+let selectedWeapon='pistol',firePointer=null,fireUntil=0
+function canUseWeapon(){
+  return !!me.kind&&state==='run'&&count<=0&&!Online.ended&&!gearOpen&&!Garage.sheet&&
+    typeof Combat!=='undefined'&&Combat.ready(me)
+}
+function cycleWeapon(){
+  if(!canUseWeapon())return
+  selectedWeapon=weaponOrder[(weaponOrder.indexOf(selectedWeapon)+1)%weaponOrder.length]
+  fireUntil=0
+}
+// Keep a short tap visible across a network send or a missed frame.
+function armWeapon(){fireUntil=performance.now()+100}
+bindTrackButton('nextWeapon',cycleWeapon)
+const trigger=$('useWeapon')
+trigger.onpointerdown=e=>{
+  if(!canUseWeapon()||e.button!==0||firePointer!==null)return
+  e.preventDefault()
+  firePointer=e.pointerId
+  trigger.setPointerCapture?.(e.pointerId)
+  armWeapon()
+}
+trigger.onpointerup=trigger.onpointercancel=trigger.onlostpointercapture=e=>{
+  if(firePointer!==e.pointerId)return
+  firePointer=null
+  if(e.type==='pointercancel')fireUntil=0
+}
+trigger.oncontextmenu=e=>e.preventDefault()
+trigger.onclick=e=>{if(!e.detail&&canUseWeapon())armWeapon()}
 // A quick tap uses current steering. Swiping the flip pad gives touch
 // drivers all directions, including backflips without holding the brake.
 const flipPad=$('flipComet')
@@ -351,6 +381,7 @@ function releaseControl(id){
 function clearInput(){
   if(typeof Controller!=='undefined')Controller.clear()
   theftPress=null
+  firePointer=null;fireUntil=0
   if(chaosPointer!==null)releaseChaos()
   keys={};footAction=null;boostPointer=musicPointer=flipPress=flipAim=null;setGear(false)
   for(const id of contactsById.keys())releaseControl(id)
@@ -438,6 +469,8 @@ for(const type of ['touchstart','touchend','touchcancel']){
 window.addEventListener('pagehide',pause)
 window.addEventListener('orientationchange',clearInput)
 function beginRace(){
+  if(state!=='paused')selectedWeapon=me.combat?.weapon||'pistol'
+  if(typeof Controller!=='undefined')Controller.spareButtons?.()
   if(Garage.sheet==='soundMix')Garage.modal()
   if(typeof Mixer!=='undefined')Mixer.apply()
   clearInput();state='run';menu.hidden=true;$('hud').hidden=false
@@ -501,6 +534,12 @@ onkeydown=e=>{
     return
   }
   if(e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();cycleCamera();return}
+  if((e.code==='KeyN'||e.code==='KeyU')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&canUseWeapon()){
+    e.preventDefault()
+    if(e.code==='KeyN')cycleWeapon()
+    else{keys.KeyU=1;armWeapon()}
+    return
+  }
   if(e.code==='KeyF'&&state==='run'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
     e.preventDefault()
     if(!startTheftPress('key'))requestAction(me.walk?.kart?'kart':me.walk?'enter':'exit')
@@ -566,6 +605,10 @@ function controls(action){
     if(theftPress.walking!==!!me.walk||theftOption()?.id!==theftPress.id||
       onFoot&&Math.hypot(command.walkX,command.walkY)>.1)theftPress=null
     else if(performance.now()>=theftPress.after)command.steal=true
+  }
+  if(canUseWeapon()){
+    command.weapon=selectedWeapon
+    command.fire=!!(keys.KeyU||firePointer!==null||pad?.fire||performance.now()<fireUntil)
   }
   if(!me.walk&&me.kind&&guestRig(me)){
     command.boost=!!(keys.Space||chaosPointer!==null||pad?.boost)

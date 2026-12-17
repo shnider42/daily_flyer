@@ -1,14 +1,14 @@
 'use strict'
 
 // The circuit supplies its own steering, wheel-to-wall contacts and race
-// clock. Only the chariot and turbine pod replace the standard drivetrain.
+// clock. Guest machines replace the standard drivetrain.
 const ChaosDrive=(()=>{
   const {abs,min,max,cos,sin,sign,hypot,round}=Math
   const {harness}=CircusRace
   // Scale distance per stride for the longer circuits. Stamina, winded
   // recovery, lunge duration and cooldown run on the arena's real clock.
   const strideScale=2.45
-  const special=c=>c.kind==='chariot'||c.kind==='pod'
+  const special=c=>c.kind==='chariot'||c.kind==='pod'||c.kind==='bike'
   const free=c=>!c.walk&&!c.finished&&!c.pit&&!c.d?.out
   function init(c){
     if(!special(c))return
@@ -30,6 +30,7 @@ const ChaosDrive=(()=>{
     const clear=!(c.doubleGap<130||c.yellowGap<95||c.gravel)
     r.rush=clear&&ahead.safe>max(34,c.v+3)&&
       c.energy>(r.rush?.15:.77-.23*attack)
+    if(clear&&c.kind==='bike'&&!c.cooldown&&c.v>9)return Bike.rival(c,cars)
     if(!clear||c.kind!=='chariot'||r.cooldown||c.v<13||abs(c.t)>6.5)return 0
     for(const b of cars){
       if(b===c||!free(b)||b.v<8||abs(roadGap(b,c))>3.2)continue
@@ -106,6 +107,7 @@ const ChaosDrive=(()=>{
     const ready=power>0&&!brake
     const side=c.human?(ability&&abs(turn)>.3?sign(turn):0):decide(c,r,dt)
     const press=ready&&(c.human?!!ability:r.rush&&gas>.6&&abs(turn)<.5)
+    if(c.kind==='bike')return Bike.step(c,dt,turn,gas,brake,power,grip,press,ready?side:0)
     if(c.kind==='chariot')return team(c,r,dt,turn,gas,brake,power,grip,press,ready?side:0)
     return pod(c,r,dt,turn,gas,brake,power,grip,press)
   }

@@ -4,28 +4,40 @@ Formula and Stock support solo play and private races for 2–4 drivers. Chariot
 
 ## Total Chaos
 
-[Total Chaos](https://dfe-pocket-formula.onrender.com/?series=chaos) puts all four classes on a single starting grid. Choose any of the nine circuits, a race or on-foot start, and 6, 12 or 22 starters. The default field has 12. There are no class handicaps or separate podiums. All drivers use the same lights, lap counter, barriers and local yellow flags. Mixed times stay off the Formula and Stock leaderboards.
+[Total Chaos](https://dfe-pocket-formula.onrender.com/?series=chaos) puts five classes on a single starting grid. Choose any of the nine circuits, a race or on-foot start, and 6, 12 or 22 starters. The default field has 12. There are no class handicaps or separate podiums. All drivers use the same lights, lap counter, barriers and local yellow flags. Mixed times stay off the Formula and Stock leaderboards.
 
 | Ride | How to play |
 | --- | --- |
 | Formula | Carry speed through turns. Protect the wings in traffic. |
 | Stock | Draft behind any class. Two stock cars can bump-draft together. |
 | Chariot | Hold Space for a surge. Steer and press it at speed to bash sideways. Release to recover stamina. |
+| Motorcycle | Lean into turns. Hold Space on the straight to wheelie. Steer and press Space to kick a rival alongside you. A badly timed wheelie can throw you off. |
 | Pod | Hold Space for extra thrust. Brake to recharge faster and anticipate drift from the turbines. |
 
-On a gamepad use the mapped jump button. On touch, hold **Surge / Bash** or **Boost** to accelerate and use the ability with one thumb. Cars keep their usual pit stops. Chariots and pods use their own energy reserves. Stop and get out with **F**. Use **E** first to leave a locked ride. The full trackside controls below work with all four rides, including the kart, Comet, rockets, rescue and medic. Only the assigned racing machine advances laps.
+On a gamepad use the mapped jump button. On touch, hold **Surge / Bash** or **Boost** to accelerate and use the ability with one thumb. Cars keep their usual pit stops. Chariots, pods and motorcycles use their own energy reserves. Stop and get out with **F**. Use **E** first to leave a locked ride. The full trackside controls below work with all five rides, including the kart, Comet, rockets, rescue and medic. Only the assigned racing machine advances laps.
 
 Choose **Multiplayer** and share the private link. Two to four players can pick rides independently before the host starts, including duplicates. AI fills the remaining places unless the host selects **Players only**. All arena-specific objectives, including the laurel competition and the spare team lane, remain at Circus Aurelia.
 
+### Weapons and road hazards
+
+**N** selects a tool. **U** fires or drops it. The default gamepad controls are left and right stick clicks. On touch, tap the tool name to cycle and use its action button. Tools work on foot and in a ride, including a kart or grounded Comet on the circuit.
+
+* The pistol fires slowly and hits harder per shot. Hold fire for a machine-gun burst. Face the target on foot, or point your ride down the firing lane.
+* Tap once for a mine, an oil slick or a spike strip. Traps arm in 0.8 seconds and disappear after 24 seconds. You can leave up to three at once. Watch out on your next lap. They can catch you too.
+* Mines explode once. Oil can send several drivers sliding, and spikes damage tires or drain a hovering vehicle's boost.
+* The medic can take a hit on foot or in the response car, even after a successful revival. If a crew goes down with the patient still waiting, a replacement dispatches after five seconds. Firing after a revival ends your protective shield.
+
+These tools, motorcycle combat, mixed fields and vulnerable rescue crews are exclusive to Total Chaos. Formula and Stock share the new medical vehicle braking check when another wreck blocks its approach.
+
 ### Stealing a ride
 
-After five seconds of racing, stand within 3.6 metres of a stopped ride. Hold **F**, the mapped car button (Xbox **Y** by default), or the theft button on touch. Tap to enter your own car. A running, empty vehicle takes 0.6 seconds. If occupied, it takes 2.5 seconds to eject the driver. Drive away or hold the same control for 0.9 seconds to resist. A stopped engine adds 4 seconds for a kart, 6 for a Comet or chariot, 7 for Stock, 8 for Formula and 9 for a pod. Moving, letting go, getting hit or having the owner reclaim the seat interrupts the attempt.
+After five seconds of racing, stand within 3.6 metres of a stopped ride. Hold **F**, the mapped car button (Xbox **Y** by default), or the theft button on touch. Tap to enter your own car. A running, empty vehicle takes 0.6 seconds. If occupied, it takes 2.5 seconds to eject the driver. Drive away or hold the same control for 0.9 seconds to resist. A stopped engine adds 4 seconds for a kart, 6 for a Comet, motorcycle or chariot, 7 for Stock, 8 for Formula and 9 for a pod. Moving, letting go, getting hit or having the owner reclaim the seat interrupts the attempt.
 
 The previous machine stays on the circuit. Its new owner can return to it, take another ride or call a kart. Completed laps, crew scores and control slots stay with drivers. Damage, wear and boost stay with the machines. A stolen vehicle gets three seconds of protection against another theft.
 
 ### Keeping the classes together
 
-Formula, Stock and Chaos run the same race, camera, audio, on-foot and multiplayer code. The shared simulation block in `public/index.html` also supplies the room server's module list. Add shared simulation scripts to that block once and keep browser-only rendering and controls after it. Keep changes to the horse team in the common harness in `public/chariot/race.js`, the renderer in `public/chariot/teams.js` and sounds in `public/chariot/audio.js`. Both games load those sources. The circuit adapter in `public/chaos-drive.js` scales the gallop for longer tracks and adds the pod drivetrain. New rules tied to a particular venue, new controls or a new vehicle class still need an explicit circuit integration. The integration checks in `test/chaos.cjs` and `server/server.test.cjs` cover the shared scripts and private rooms.
+Formula, Stock and Chaos run the same race, camera, audio, on-foot and multiplayer code. The shared simulation block in `public/index.html` also supplies the room server's module list. Add shared simulation scripts to that block once and keep browser-only rendering and controls after it. Keep changes to the horse team in the common harness in `public/chariot/race.js`, the renderer in `public/chariot/teams.js` and sounds in `public/chariot/audio.js`. Both games load those sources. The circuit adapter in `public/chaos-drive.js` scales the gallop for longer tracks and adds the pod and motorcycle drivetrains. New rules tied to a particular venue, new controls or a new vehicle class still need an explicit circuit integration. The integration checks in `test/chaos.cjs` and `server/server.test.cjs` cover the shared scripts and private rooms.
 
 ## Pocket Chariots
 

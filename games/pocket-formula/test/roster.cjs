@@ -49,13 +49,13 @@ test('all AI styles are unique, tied to the driver and independent of seat or fi
   }
 })
 
-test('Total Chaos uses four selectable machines and stable unique numbers for every seat combination',()=>{
-  const types=['formula','stock','chariot','pod']
+test('Total Chaos uses five selectable machines and stable unique numbers for every seat combination',()=>{
+  const types=['formula','stock','chariot','pod','bike']
   assert.deepEqual(Array.from(R.chaosEntries,c=>c.kind),types)
   assert.equal(R.grid([],undefined,'indy','chaos').length,12)
-  for(const id of [-1,4,'1',null,undefined,1.5])assert.equal(R.valid(id,'indy','chaos'),false)
-  for(const size of [6,12,22])for(let mask=0;mask<256;mask++){
-    const picks=Array.from({length:4},(_,i)=>mask>>(i*2)&3)
+  for(const id of [-1,5,'1',null,undefined,1.5])assert.equal(R.valid(id,'indy','chaos'),false)
+  for(const size of [6,12,22])for(let mask=0;mask<types.length**4;mask++){
+    const picks=Array.from({length:4},(_,i)=>Math.floor(mask/types.length**i)%types.length)
     const all=R.grid(picks,size,'talladega','chaos')
     assert.equal(all.length,size)
     assert.equal(new Set(all.map(c=>c.number)).size,size)
@@ -65,8 +65,8 @@ test('Total Chaos uses four selectable machines and stable unique numbers for ev
       assert.equal(all.at(-1-slot).number,R.grid(picks.slice(0,slot+1),size,'indy','chaos').at(-1-slot).number)
     }
     const ai=all.slice(0,-4)
-    assert.equal(new Set(ai.map(c=>c.kind)).size,Math.min(4,size-4))
-    assert.equal(new Set(all.map(c=>c.kind)).size,Math.min(4,new Set(picks).size+ai.length))
+    assert.equal(new Set(ai.map(c=>c.kind)).size,Math.min(types.length,size-4))
+    assert.equal(new Set(all.map(c=>c.kind)).size,Math.min(types.length,new Set(picks).size+ai.length))
     for(const c of ai)assert.ok((c.stock?R.stockStyles:R.styles)[c.sourceNumber])
     for(const c of all){
       assert.equal(c.stock,c.kind==='stock')

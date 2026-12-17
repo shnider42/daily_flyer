@@ -284,3 +284,19 @@ test('Xbox Y holds a Chaos takeover or defense, clearing on release and disconne
   connect(false)
   assert.ok(!api.controls().steal)
 })
+
+test('the two Chaos stick presses select and fire without interrupting the triggers',()=>{
+  const {env,tick,tap,api,press}=desktop()
+  env.me.kind='bike';env.guestRig=()=>true;env.Combat={ready:()=>true}
+  tick();tap(0);press(7,1)
+  press(10,1);tick();tick()
+  assert.equal(api.controls().weapon,'machine')
+  press(10,0);tap(10)
+  assert.equal(api.controls().weapon,'mine')
+  press(11,1);tick()
+  assert.equal(api.controls().fire,true)
+  assert.equal(api.controls().throttle,1)
+  press(11,0)
+  for(let i=0;i<6;i++)tick()
+  assert.equal(api.controls().fire,false)
+})

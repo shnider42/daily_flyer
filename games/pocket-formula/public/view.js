@@ -186,7 +186,7 @@ function camera(){
   const pullback=!grid&&car.d.out?clamp((car.retired||0)*2.6,0,1):0
   const close=grid||!tilted?0:(1-pullback)
   // A low over-the-shoulder mount keeps the team or turbines visible.
-  const riding=car.kind==='chariot'||car.kind==='pod'
+  const riding=car.kind==='chariot'||car.kind==='pod'||car.kind==='bike'
   const chase=mode==='chase'?close*(car.isKart?.65:riding?.78:1):mode==='onboard'&&riding?close:0
   const onboard=mode==='onboard'&&!riding?close:0
   const pitch=grid?(cars.length>6?.63:.24):tilted?(sideMode?57+9*chase:comet?55:60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
@@ -342,6 +342,7 @@ function drawWorld(t,cam){
   const mounted=cam.onboard>.52&&typeof Onboard!=='undefined'
   if(mounted)Onboard.distance(g,cam)
   if(art)CircuitArt.draw(cam,t)
+  if(me.kind&&typeof CombatArt!=='undefined')CombatArt.road(g,cars,me,t,cam)
   if(me.walk)DriverArt.trackside(g,cars,me,t,cam)
   const visible=[],flying=[],field=typeof Kart==='undefined'?cars:Kart.field(cars,true)
   for(const c of field)if(c.breaks&&!(art&&CircuitArt.otherDeck(cam,c.s)))Wreckage.draw(g,cam,c,t,flying)
@@ -359,7 +360,7 @@ function drawWorld(t,cam){
   for(const {c,p,center} of visible){
     const yaw=p.a+PI/2+c.yaw
     if(!project(cam,p,yaw))continue
-    if(c.kind==='chariot'||c.kind==='pod'){
+    if(c.kind==='chariot'||c.kind==='pod'||c.kind==='bike'){
       ChaosArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
       continue
     }
@@ -378,6 +379,7 @@ function drawWorld(t,cam){
   if(typeof DriverArt!=='undefined')DriverArt.actions?.(g,cars,me,t,cam)
   if(typeof RecoveryArt!=='undefined')RecoveryArt.actions(g,cars,me,t,cam)
   if(typeof RocketArt!=='undefined')RocketArt.draw(g,cars,me,t,cam)
+  if(me.kind&&typeof CombatArt!=='undefined')CombatArt.draw(g,cars,me,t,cam)
   if(typeof TheftArt!=='undefined'&&me.kind)TheftArt.draw(g,cars,me,t,cam)
   if(typeof Midway!=='undefined')Midway.draw(g,cars,me,t,cam)
   // Mark only the local driver's loose helmet, at a constant screen size.
@@ -838,7 +840,7 @@ function crewHud(w,key,locked,steal){
   if(steal){
     const attempt=w.theft,parked=steal.isKart?!cars[steal.ownerId]?.walk?.kart:!!steal.walk
     const off=steal.engineOff,team=steal.kind==='chariot',pod=steal.kind==='pod'
-    const machine=steal.isKart?(steal.comet?'Comet':'Kart'):team?'Chariot':pod?'Pod':steal.stock?'Stock':'Formula'
+    const machine=steal.isKart?(steal.comet?'Comet':'Kart'):steal.kind==='bike'?'Bike':team?'Chariot':pod?'Pod':steal.stock?'Stock':'Formula'
     const stage=attempt?.phase
     const wire=team?'Take reins':pod?'Sync pod':'Hotwire'
     const step=stage==='wire'?wire:stage==='pull'?'Pull driver':stage?'Take ride':!parked?'Hijack':off?wire:'Steal'
@@ -980,7 +982,7 @@ function trackside(){
   if(hit&&!Online.ended){
     const key=typeof Controller!=='undefined'&&Controller.key?.('jump')||(touch?'':'R')
     const status=helper?'#'+helper.number+' helping · '+progress+'%':
-      rescue?.queued?'Medic requested':
+      v?.stage==='wreck'?'Medic down · Backup coming':rescue?.queued?'Medic requested':
       !called?'Call AI medic'+(key?' · '+key:''):
       v.stage==='drive'?'Medic en route · '+Math.ceil(TrackCrew.distance(w,v))+' m':
       v.stage==='park'?'Medic parking':v.stage==='walk'?'Medic approaching':
@@ -1013,16 +1015,30 @@ function trackside(){
   crewHud(w,key,locked,steal)
 }
 function machineHud(){
-  const active=(me.kind==='chariot'||me.kind==='pod')&&!me.walk&&!me.d.out
+  const active=(me.kind==='chariot'||me.kind==='pod'||me.kind==='bike')&&!me.walk&&!me.d.out
   $('chaosPower').hidden=!active
   $('chaosBoost').hidden=!active||!touch
   if(!active)return false
-  const team=me.kind==='chariot',move=team?'Surge':'Boost'
-  const name=me.bash?'Bash':me.winded?'Rest':move
+  const team=me.kind==='chariot',bike=me.kind==='bike',move=team?'Surge':bike?'Wheelie':'Boost'
+  const name=me.bash?(bike?'Kick':'Bash'):me.winded?'Rest':bike&&!touch&&!me.boosting?'Wheelie / Kick':move
   const key=typeof Controller!=='undefined'&&Controller.key?.('jump')||(touch?'':'Space')
   textAt('chaosPower',name+' '+Math.round(100*me.energy)+'%'+(key?' · '+key:''))
-  textAt('chaosBoost',team?'Surge / Bash':'Boost')
+  textAt('chaosBoost',team?'Surge / Bash':bike?'Wheelie / Kick':'Boost')
   return true
+}
+function loadoutHud(){
+  const tray=$('loadout')
+  tray.hidden=!(me.kind&&typeof canUseWeapon==='function'&&canUseWeapon())
+  if(tray.hidden)return
+  const gun=selectedWeapon==='pistol'||selectedWeapon==='machine'
+  const wait=me.combat?.wait||0
+  const key=(name,defaultKey)=>typeof Controller!=='undefined'&&Controller.key?.(name)||(touch?'':defaultKey)
+  const next=key('weapon','N'),fire=key('fire','U')
+  textAt('weaponName',chaosWeapons[selectedWeapon])
+  textAt('weaponTip',next?next+' · Switch':'Tap to switch')
+  textAt('fireName',gun?'Fire':'Drop')
+  textAt('fireTip',!gun&&wait>0?wait.toFixed(1)+'s':(gun?'Hold':fire?'Press':'Tap')+(fire?' '+fire:''))
+  $('useWeapon').classList.toggle('cooling',!gun&&wait>0)
 }
 function drawHud(throttle=0){
   const comet=me.walk?.kart&&me.kart?.comet&&me.kart
@@ -1031,6 +1047,7 @@ function drawHud(throttle=0){
   $('hud').classList.toggle('blazing',!!comet?.blaze)
   $('hud').classList.toggle('rebuilding',!!(comet?.pilot||comet?.burst||comet?.reboot))
   trackside()
+  loadoutHud()
   $('hud').classList.toggle('mounted',typeof cameraMode==='string'&&cameraMode==='onboard'&&!me.d.out&&!me.walk)
   $('map').hidden=count>-.45
   $('profile').hidden=count>-.45||!!me.d.out
@@ -1055,7 +1072,7 @@ function drawHud(throttle=0){
   const p=at(me.s)
   const pit=Garage.hud()
   const off=circuit==='talladega'?me.t< -7.4:circuit==='indy'?me.t<-(p.halfWidth+1):abs(me.t)>(p.halfWidth??8.6)
-  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?(me.kind==='chariot'?'Tap TEAM to go':'Engine off · Tap '+(me.kind==='pod'?'POD':me.stock?'V8':'V10')):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(circuit==='talladega'?'Apron':'Off track'):
+  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?(me.kind==='chariot'?'Tap TEAM to go':'Engine off · Tap '+(me.kind==='pod'?'POD':me.kind==='bike'?'BIKE':me.stock?'V8':'V10')):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(circuit==='talladega'?'Apron':'Off track'):
     me.v>p.safe-2&&p.safe<85?'Brake':'')
   showLights()
   stockSpotter()
@@ -1065,11 +1082,11 @@ function drawHud(throttle=0){
 }
 function carReport(){
   const list=Damage.report(me)
-  const visitor=me.kind==='chariot'||me.kind==='pod'
+  const visitor=me.kind==='chariot'||me.kind==='pod'||me.kind==='bike'
   const crash=me.breaks?.[0]
   textAt('damageHead','#'+me.number+' · '+me.team+' / '+me.d.level)
   $('stint').style.textTransform=crash?.wall?'none':''
-  textAt('stint',crash?.wall?Math.round(hypot(crash.along,crash.across)/.44704)+' mph · Wall impact':visitor?Math.round(me.energy*100)+(me.kind==='chariot'?'% stamina':'% boost'):me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left · '+me.stops+' stop'+(me.stops===1?'':'s')+
+  textAt('stint',crash?.wall?Math.round(hypot(crash.along,crash.across)/.44704)+' mph · Wall impact':visitor?Math.round(me.energy*100)+(me.kind==='chariot'?'% stamina':me.kind==='bike'?'% energy':'% boost'):me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left · '+me.stops+' stop'+(me.stops===1?'':'s')+
     (me.bestLap?' · Best '+time(me.bestLap):''))
   textAt('condition',list.shift()||'No damage')
   const carry=visitor?[]:Strategy.persistent(me)
@@ -1092,9 +1109,9 @@ function carReport(){
 function inspectCar(t){
   const ctx=$('closeup').getContext('2d')
   ctx.resetTransform();ctx.clearRect(0,0,360,620)
-  if(me.kind==='chariot'||me.kind==='pod'){
+  if(me.kind==='chariot'||me.kind==='pod'||me.kind==='bike'){
     ctx.translate(180,310)
-    ChaosArt.preview(ctx,me,t,me.kind==='chariot'?69:75)
+    ChaosArt.preview(ctx,me,t,me.kind==='chariot'?69:me.kind==='bike'?115:75)
     return
   }
   const lost=me.d.broken||0,both=(lost&9)===9

@@ -1943,8 +1943,8 @@ for(const series of ['stock','formula']){
 test('Total Chaos rejects unsupported clients and changes only the sender’s ride before launch',{timeout:6000},async t=>{
   const {connect,advance}=await setup(t,true)
   const host=await connect(),guest=await connect()
-  const caps={series:'chaos',chaos:true,foot:true,karts:true,stunts:true,extras:true,maxPlayers:4}
-  for(const choice of [{chaos:false},{driver:4},{gridSize:33}]){
+  const caps={series:'chaos',chaos:true,theft:true,combat:true,foot:true,karts:true,stunts:true,extras:true,maxPlayers:4}
+  for(const choice of [{chaos:false},{combat:false},{driver:5},{gridSize:33}]){
     host.send({type:'create',...caps,...choice})
     assert.match((await host.read('error')).message,/Reload|driver|settings/)
   }
@@ -1955,7 +1955,7 @@ test('Total Chaos rejects unsupported clients and changes only the sender’s ri
   assert.match((await guest.read('error')).message,/Reload/)
   guest.send({type:'join',...caps,code,driver:3})
   for(const peer of [host,guest])assert.deepEqual((await peer.read('room')).drivers,[3,3])
-  for(const driver of [null,4,'1',-2]){
+  for(const driver of [null,5,'1',-2]){
     guest.send({type:'ride',driver})
     assert.match((await guest.read('error')).message,/ride/)
   }
@@ -1966,7 +1966,7 @@ test('Total Chaos rejects unsupported clients and changes only the sender’s ri
     for(const peer of [host,guest]){
       const {cars}= (await peer.read('state')).state
       assert.deepEqual(cars.slice(-2).map(c=>c.kind),['chariot','pod'])
-      assert.equal(new Set(cars.slice(0,-2).map(c=>c.kind)).size,4)
+      assert.equal(new Set(cars.slice(0,-2).map(c=>c.kind)).size,5)
     }
   }
   await check()
@@ -2018,7 +2018,7 @@ test('four Total Chaos clients choose independently via invites and share surge 
     const field=p.app.cars
     assert.equal(field.length,12)
     assert.equal(new Set(field.map(c=>c.number)).size,12)
-    assert.equal(new Set(field.slice(0,8).map(c=>c.kind)).size,4)
+    assert.equal(new Set(field.slice(0,8).map(c=>c.kind)).size,5)
     assert.equal(p.app.me.kind,['formula','stock','chariot','pod'][i])
     assert.ok(field.every(c=>!!c.stock===(c.kind==='stock')))
     assert.deepEqual(field.map(c=>c.number),host.app.cars.map(c=>c.number))
@@ -2049,7 +2049,7 @@ test('four Total Chaos clients choose independently via invites and share surge 
 test('Total Chaos players only starts on foot with identical chariots and no placeholder cars',{timeout:6000},async t=>{
   const {connect}=await setup(t,true)
   const host=await connect(),guest=await connect()
-  const caps={series:'chaos',chaos:true,foot:true,karts:true,stunts:true,extras:true,maxPlayers:4,driver:2}
+  const caps={series:'chaos',chaos:true,theft:true,combat:true,foot:true,karts:true,stunts:true,extras:true,maxPlayers:4,driver:2}
   host.send({type:'create',...caps,noAI:true,footStart:true})
   const {code}=await host.read('room')
   guest.send({type:'join',...caps,code})
