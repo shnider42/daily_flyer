@@ -61,6 +61,9 @@ function neutral(disconnected=false) {
 // The old stock flag advertises support for the larger grid. The series
 // field independently identifies a garage and support for the new circuits.
 function incompatible(m,track,series) {
+  if(Roster.dedicated(series)&&(m.singleClass!==true||m.maxPlayers!==MAX_PLAYERS||
+      m.foot!==true||m.karts!==true||m.extras!==true||m.stunts!==true))
+    return 'Reload Pocket Racing to join this '+(series==='bike'?'bike':'pod')+' race.'
   if(series==='chaos'&&(m.chaos!==true||m.theft!==true||m.combat!==true||m.police!==true||m.maxPlayers!==MAX_PLAYERS||m.foot!==true||
       m.karts!==true||m.extras!==true||m.stunts!==true))
     return 'Reload Pocket Formula to join Total Chaos.'
@@ -253,7 +256,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       // human cars. Keep their rooms separate even before a third joins.
       const {maxPlayers=2}=m
       if(maxPlayers!==2&&maxPlayers!==MAX_PLAYERS)return problem(peer,'Invalid room capacity.')
-      if(m.series!==undefined&&!['formula','stock','chaos'].includes(m.series))return problem(peer,'Unknown racing series.')
+      if(m.series!==undefined&&!Roster.seriesIds.includes(m.series))return problem(peer,'Unknown racing series.')
       const {compound='medium',driver=null,foot=false}=m
       const karts=foot&&m.karts===true,extras=m.extras===true,stunts=karts&&extras&&m.stunts===true
       if(typeof foot!=='boolean')return problem(peer,'Invalid room settings.')
@@ -264,7 +267,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(m.footStart!==undefined&&(typeof m.footStart!=='boolean'||m.footStart&&!foot))
           return problem(peer,'Invalid on-foot start.')
         if(rooms.size>=16)return problem(peer,'All rooms are busy. Please try again soon.')
-        const {laps=1,level='medium',track='spa',series=Roster.series(track),gridSize=series==='stock'?33:series==='chaos'?12:22}=m
+        const {laps=1,level='medium',track='spa',series=Roster.series(track),gridSize=series==='stock'?33:series==='formula'?22:12}=m
         if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track))return problem(peer,'Invalid race settings.')
         const error=incompatible(m,track,series)
         if(error)return problem(peer,error)
@@ -272,7 +275,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(driver!==null&&!Roster.valid(driver,track,series))return problem(peer,'Unknown driver.')
         r={code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
           options:{laps,level,track,series,gridSize,...(m.noAI?{noAI:true}:{}),
-            ...(m.footStart?{footStart:true}:{}),compounds:[compound],drivers:[series==='chaos'?driver??0:driver]}}
+            ...(m.footStart?{footStart:true}:{}),compounds:[Roster.dedicated(series)?'medium':compound],drivers:[series==='chaos'?driver??0:driver]}}
         rooms.set(r.code,r)
         peer.slot=0
       }else{
@@ -302,7 +305,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(!COMPOUNDS.includes(tire))return problem(peer,'Unknown tire compound.')
         peer.slot=r.peers.length
         r.peers.push(peer)
-        r.options.compounds.push(tire)
+        r.options.compounds.push(Roster.dedicated(series)?'medium':tire)
         r.options.drivers.push(series==='chaos'?seat??0:seat)
       }
       peer.compact=m.compact===true

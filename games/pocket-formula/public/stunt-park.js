@@ -82,7 +82,7 @@ const StuntPark=(()=>{
       g.fillRect(x,horizon+H*.0035*(j%11),W*(.003+.005*(j%4)),1)
     }
   }
-  function camera(k,cars,mode){
+  function camera(k,cars,mode,magnification){
     const heading=chaseHeading(k.yaw,k),portrait=H>W
     const tilted=mode?mode!=='flat':angled
     const f=tilted?min(H*.87,max(H*.6,W*.86)):H*2.2
@@ -93,9 +93,10 @@ const StuntPark=(()=>{
       const b=c.midway?.ball
       if(b?.park)height=max(height,(b.z-5)*limit(2-hypot(k.s-b.s,k.t-b.t)/16,0,1))
     }
-    const zoom=limit(k.v/58,0,1)
+    const speed=limit(k.v/58,0,1)
     const wide=mode==='angled'
-    const depth=tilted?max(wide?14:12,f*(wide?18:13)/W)+zoom*5+.81*height:max(f*42/H,f*25/W)+42*zoom+height
+    const distance=tilted?max(wide?14:12,f*(wide?18:13)/W)+speed*5:max(f*42/H,f*25/W)+42*speed
+    const depth=distance/magnification+(tilted?.81:1)*height
     let y=H*(tilted?portrait?.66:.715:.64)
     if(mode)y=portrait?min(H*.6,max(H*.43,tracksideSpace().bottom-1.35*f/depth-10)):H*.66
     return {heading,co:cos(heading),si:sin(heading),s:k.s,t:k.t,
@@ -399,8 +400,8 @@ const StuntPark=(()=>{
     g.rotate(turn)
     return {cam,center:{...p,z},rotation:turn}
   }
-  function draw(g,k,cars,time,mode){
-    const cam=camera(k,cars,mode)
+  function draw(g,k,cars,time,mode,magnification=1){
+    const cam=camera(k,cars,mode,magnification)
     const l=lens(g,cam)
     const {point,ornament}=l
     g.save();g.setTransform(D,0,0,D,0,0)

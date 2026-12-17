@@ -17,7 +17,7 @@ const Combat=(()=>{
     return patrol?.length?ground.concat(patrol):ground
   }
   function ready(c){
-    if(!c?.kind||c.finished||c.pit||c.rescue?.absent||Rescue.busy(c))return false
+    if(!c?.combat||c.finished||c.pit||c.rescue?.absent||Rescue.busy(c))return false
     const w=c.walk
     if(!w)return !c.d.out
     if(w.kart)return !!c.kart&&!c.kart.d.out&&!c.kart.burst&&!c.kart.park&&!c.kart.z

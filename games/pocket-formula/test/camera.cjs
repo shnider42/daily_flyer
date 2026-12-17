@@ -32,12 +32,12 @@ function node(id){
 }
 const ui={document:{getElementById:node,createElement:()=>node('buffer')},
   Path2D:class {lineTo(){} closePath(){}},devicePixelRatio:1,innerWidth:926,innerHeight:428,
-  me:{s:195,t:0,v:0,yaw:0,d:{out:''}},state:'run',angled:true,quality:'Low',cars:[],particles:[],
+  mixedSeries:false,me:{s:195,t:0,v:0,yaw:0,d:{out:''}},state:'run',angled:true,quality:'Low',cars:[],particles:[],
   time:()=>'',position:()=>1,Damage:{status:()=>''},count:-1,clock:0,retireTime:0,smoothing:35,colors:['red','blue','cyan','white','yellow','lime'],Garage:{hud:noop},Online:{ended:false}}
 const code=['track','roster','pit','terrain','skid','flags','helmet','foot','view'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')
 ).join('\n')
-const view=runInNewContext(code+'\n;({Terrain,camera,project,ground,point,sizeScreen,drawWorld,drawHud,setTrack,length:()=>L,Roster,Pit})',ui)
+const view=runInNewContext(code+'\n;({Terrain,camera,setCameraZoom,project,ground,point,sizeScreen,drawWorld,drawHud,drawMap,setTrack,length:()=>L,Roster,Pit})',ui)
 ui.startGrid=view.Roster.grid([],6)
 ui.colors=ui.startGrid.map(car=>car.color)
 const near=(actual,wanted)=>assert.ok(Math.abs(actual-wanted)<1e-7,actual+' vs '+wanted)
@@ -329,14 +329,106 @@ test('scaled and offset touch controls leave the walking driver in the clear on 
     const box=(id,x,y,width,height)=>node(id).getBoundingClientRect=()=>({
       left:20+x/2,right:20+(x+width)/2,top:16+y/2,bottom:16+(y+height)/2,width:width/2,height:height/2})
     box('gameRoot',0,0,w,h)
-    box('footButtons',w-316,h-300,300,284)
-    box('goFun',128,h-164,106,44)
     box('crewInfo',w/2-66,80,132,55)
-    for(const t of [-10,10]){
-      ui.me.walk.t=t
-      const p=view.ground(view.camera(),view.point(0,t))
-      if(h>w)assert.ok(p.y>160&&p.y<h-315)
-      else assert.ok(p.x>245&&p.x<w-329)
+    for(const layout of ['standard','mirror']){
+      ui.document.documentElement={dataset:{layout}}
+      const mirrored=layout==='mirror'
+      box('footButtons',mirrored?16:w-316,h-300,300,284)
+      box('goFun',mirrored?w-234:128,h-164,106,44)
+      for(const t of [-10,10]){
+        ui.me.walk.t=t
+        const p=view.ground(view.camera(),view.point(0,t))
+        if(h>w)assert.ok(p.y>160&&p.y<h-315)
+        else if(mirrored)assert.ok(p.x>329&&p.x<w-245)
+        else assert.ok(p.x>245&&p.x<w-329)
+      }
     }
+  }
+})
+
+test('zoom changes every lens around its original setting, keeping the road and subjects in view',()=>{
+  const car={s:2170,t:-3,v:90,yaw:0,d:{out:''}}
+  ui.state='run';ui.quality='Auto';ui.smoothing=0
+  view.setTrack('laguna')
+  for(const [w,h] of [[320,568],[428,926],[926,428],[1280,720],[2560,1440]]){
+    ui.innerWidth=w;ui.innerHeight=h;view.sizeScreen()
+    node('gameRoot').getBoundingClientRect=()=>({left:0,top:0,width:w,height:h})
+    for(const id of ['footButtons','crewInfo','getKart','goFun','runPad'])node(id).getBoundingClientRect=()=>({width:0,height:0})
+    for(const subject of ['formula','stock','bike','pod','chariot','foot','kart','comet']){
+      const walking=['foot','kart','comet'].includes(subject)
+      const kart=walking&&subject!=='foot'
+      ui.me={...car,stock:subject==='stock',kind:subject,
+        walk:walking?{s:2180,t:12,kart}:null,kart:kart?{...car,isKart:true,comet:subject==='comet',z:0}:null}
+      ui.cars=[ui.me]
+      for(const mode of ['flat','angled','chase','onboard']){
+        if(walking&&mode==='onboard')continue
+        ui.cameraMode=mode;ui.angled=mode!=='flat'
+        ui.tracksideMode=()=>walking&&mode
+        view.setCameraZoom(100)
+        const base=view.camera()
+        for(const zoom of [75,140,100]){
+          view.setCameraZoom(zoom)
+          const cam=view.camera()
+          assert.ok(cam.radius<=(kart?116.001:200.001))
+          near(cam.k,base.k*zoom/100)
+          near(cam.rot,base.rot)
+          const self=ui.me.kart||ui.me.walk||ui.me
+          const anchor=view.ground(cam,view.point(self.s,self.t))
+          assert.ok(anchor.x>0&&anchor.x<w&&anchor.y>0&&anchor.y<h)
+          if(cam.hill)near(cam.hill.inverse(cam.hill.projectRow(-14)),-14)
+        }
+        view.setCameraZoom('bad')
+        near(view.camera().k,base.k)
+      }
+    }
+  }
+})
+
+test('minimap follows the driver, keeps the parked vehicle and uses park coordinates for the Comet',()=>{
+  const ctx=node('map').getContext(),dots=[],rings=[]
+  let marker,heading
+  ctx.translate=(x,y)=>{marker={x,y}}
+  ctx.rotate=yaw=>{heading=yaw}
+  ctx.arc=(x,y,r)=>{dots.push([x,y]);rings.push(r)}
+  ui.me={s:33,t:2,v:0,yaw:.1,human:true,d:{out:''},color:'#df0'}
+  ui.cars=[ui.me]
+  ui.count=3;ui.litPairs=()=>0;node('gantry').dataset={stage:'0'}
+  view.setTrack('spa')
+  const verify=driver=>{
+    const p=view.point(driver.s,driver.t)
+    near(marker.x,p.x);near(marker.y,p.y);near(heading,p.a+driver.yaw)
+  }
+  view.drawHud()
+  verify(ui.me)
+  ui.me.walk={s:831,t:-14,safe:true,yaw:.52}
+  dots.length=0
+  view.drawMap()
+  verify(ui.me.walk)
+  assert.equal(dots.length,1)
+  near(dots[0][0],view.point(ui.me.s).x)
+  ui.me.walk.kart=true
+  ui.me.kart={s:1501,t:1,yaw:-.27}
+  view.drawMap()
+  verify(ui.me.kart)
+  Object.assign(ui.me.kart,{park:true,s:-190,t:-6,nextRing:1})
+  ui.Kart={parkS:240,parkT:165,rings:[{s:20,t:0},{s:80,t:51}]}
+  rings.length=0
+  view.drawMap()
+  near(marker.x,-6*130/240);near(marker.y,190*130/240)
+  near(heading,ui.me.kart.yaw-Math.PI/2)
+  assert.ok(rings[1]>rings[0])
+  delete ui.Kart
+})
+
+test('Bikes and Pods show their race move while only the mixed grid offers kicks and theft tips',()=>{
+  ui.count=-1;ui.touch=true
+  for(const mixed of [true,false])for(const kind of ['bike','pod']){
+    ui.mixedSeries=mixed
+    ui.me={s:0,t:0,v:0,yaw:0,d:{out:''},kind,engineOff:true,energy:1}
+    ui.cars=[ui.me]
+    view.drawHud()
+    assert.equal(node('chaosBoost').hidden,false)
+    assert.equal(node('chaosBoost').textContent,kind==='pod'?'Boost':mixed?'Wheelie / Kick':'Wheelie')
+    assert.equal(!!node('leaveTip').hidden,!mixed)
   }
 })

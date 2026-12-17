@@ -5,7 +5,7 @@ const Controller=(()=>{
   const Input=PadInput
   const load=key=>{try{return JSON.parse(pref(key,'null'))}catch{return null}}
   const save=(key,obj)=>store(key,JSON.stringify(obj))
-  const series=()=>me.stock?'stock':'formula'
+  const series=()=>me.kind==='bike'||me.kind==='pod'?me.kind:me.stock?'stock':'formula'
   const profiles={}
   const profile=()=>profiles[series()]
   const layoutKey=()=>pad&&pad.mapping!=='standard'?'pad.raw':Input.playstation(pad)?'pad.ps':'pad.xbox'
@@ -26,9 +26,10 @@ const Controller=(()=>{
   function spareButtons(){
     // Preserve old bindings outside Chaos. Keep two free buttons for
     // the ball and Gear even if all ten actions have been customized.
-    const assigned=Object.keys(map).filter(k=>me.kind||k!=='weapon'&&k!=='fire').map(k=>map[k])
+    const assigned=Object.keys(map).filter(k=>mixedSeries||k!=='weapon'&&k!=='fire').map(k=>map[k])
     funButton=[4,10,11,8,5,3,2,1,0,7,6,9].find(i=>!assigned.includes(i))
     gearButton=[8,10,11,4,5,3,2,1,0,7,6,9].find(i=>i!==funButton&&!assigned.includes(i))
+    if(typeof ActionWheel!=='undefined')$('actionKey').textContent=pad?label(gearButton):'Tab'
   }
   function status(){
     spareButtons()
@@ -46,7 +47,7 @@ const Controller=(()=>{
       (Rumble.supported(pad)?'Vibration available.':'Vibration unavailable.'):
       failed?'Open the game in a browser with gamepad access. Keyboard and touch still work.':
         'Connect by USB or Bluetooth, then press a button with the game in focus.'
-    $('help').textContent=connected?'D-pad  Move   •   '+label(0)+'  Select   •   '+label(map.gas)+'  Gas   •   '+label(map.brake)+'  Brake / reverse   •   '+label(map.camera)+'  Camera   •   '+label(map.pause)+'  Pause':help
+    $('help').textContent=connected?'D-pad  Move   •   '+label(0)+'  Select   •   '+label(map.gas)+'  Gas   •   '+label(map.brake)+'  Brake / reverse   •   '+label(map.camera)+'  Camera   •   '+label(map.pause)+'  Pause   •   Hold '+label(gearButton)+'  Actions':help
     $('walkingHelp').textContent=connected?(map.swap?'Right':'Left')+' stick to run':'WASD / Arrows to run'
     $('kartHelp').textContent=connected?
       (map.swap?'Right':'Left')+' stick · '+label(map.gas)+' gas · '+label(map.brake)+' brake / reverse':
@@ -66,7 +67,7 @@ const Controller=(()=>{
     }
   }
   function syncPanel(){
-    $('padProfile').textContent=me.stock?'Stock cars':'Formula'
+    $('padProfile').textContent=me.kind==='bike'?'Bikes':me.kind==='pod'?'Pods':me.stock?'Stock cars':'Formula'
     for(const key of Object.keys(tuning)){
       const {slider,out}=controls[key]
       slider.value=profile()[key]
@@ -74,7 +75,7 @@ const Controller=(()=>{
     }
     $('padBuzz').disabled=!profile().rumble||!Rumble.supported(pad)
     for(const [key,{keycap,button}] of Object.entries(caps)){
-      if(key==='fire'||key==='weapon')button.hidden=!me.kind
+      if(key==='fire'||key==='weapon')button.hidden=!mixedSeries
       const name=key==='swap'?(map.swap?'Right / Left':'Left / Right'):label(map[key])
       keycap.textContent=binding?.key===key?'…':name
       keycap.dataset.key=name
@@ -226,7 +227,7 @@ const Controller=(()=>{
   // outside Gear, so the extinguisher and drum pads stay responsive.
   let callAt=null
   function radio(pressed,held,now){
-    if(!me.kind||gearOpen){callAt=null;return}
+    if(!mixedSeries||gearOpen){callAt=null;return}
     if(pressed.includes(14))callAt=now+450
     if(callAt===null)return
     if(now>=callAt){
@@ -249,7 +250,7 @@ const Controller=(()=>{
       else if(!$('acknowledge').hidden)$('acknowledge').click()
       return
     }
-    if(me.kind&&canUseWeapon()){
+    if(mixedSeries&&canUseWeapon()){
       if(hit('weapon'))cycleWeapon()
       if(hit('fire'))armWeapon()
     }
@@ -288,12 +289,12 @@ const Controller=(()=>{
     if(me.walk&&pressed.includes(funButton)){requestAction('fun');return}
     if(pressed.includes(15)&&(me.walk||!$('giveRide').hidden)){requestAction('ride');return}
     if(pressed.includes(12)&&me.walk){requestAction('scoot');return}
-    if(pressed.includes(14)&&me.walk&&!me.kind){requestAction('photo');return}
+    if(pressed.includes(14)&&me.walk&&!mixedSeries){requestAction('photo');return}
     if(hit('camera')&&!me.walk){cycleCamera();return}
     if(hit('car')){
       if(me.walk)requestAction('enter')
       else if(count<=0&&Foot.canExit(me))requestAction('exit')
-      else if(!me.d.out)notice(me.kind?'Stop to get out. Switch off first to deter thieves.':'Stop and switch off the engine before getting out.')
+      else if(!me.d.out)notice(mixedSeries?'Stop to get out. Switch off first to deter thieves.':'Stop and switch off the engine before getting out.')
       return
     }
     if(me.walk){
@@ -317,6 +318,7 @@ const Controller=(()=>{
   }
   function disconnect(){
     if(!pad)return
+    if(typeof ActionWheel!=='undefined')ActionWheel.close()
     const driving=active&&state==='run'
     pad=null;previous=null;active=false;blocked=false;waitingForRelease=false
     clear();status()
@@ -386,6 +388,11 @@ const Controller=(()=>{
       meters(Input.read(pad,map,profile()))
       if(binding){bind(pressed,now);return}
     }
+    if(typeof Cockpit!=='undefined'&&Cockpit.isOpen){
+      sample=null;active=false
+      Cockpit.pad(pressed,held,now)
+      return
+    }
     if(state!=='run'||Garage.sheet){
       sample=null;active=false
       const before=Garage.sheet
@@ -406,6 +413,11 @@ const Controller=(()=>{
       return
     }
     sample=input
+    if(typeof ActionWheel!=='undefined'&&ActionWheel.pad(pressed,held,gearButton,input.look,now)){
+      input.look={x:0,y:0}
+      callAt=null
+      return
+    }
     radio(pressed,held,now)
     if(input.gas||input.brake||input.turn||input.walkX||input.walkY||input.look.x||input.look.y||pressed.length)active=true
     if(pressed.length)driving(pressed,now)
@@ -425,7 +437,7 @@ const Controller=(()=>{
     }
   }
   function init(){
-    for(const name of ['formula','stock'])profiles[name]=Input.profile(name==='stock',load('pad.'+name))
+    for(const name of ['formula','stock','bike','pod'])profiles[name]=Input.profile(name==='stock',load('pad.'+name))
     help=$('help').textContent;failed=!navigator.getGamepads
     initPanel();status()
     window.addEventListener('gamepaddisconnected',e=>{if(e.gamepad.index===pad?.index)disconnect()})

@@ -24,7 +24,7 @@ const Foot=(()=>{
   function canExit(c){
     // A secondary contact may arrest horizontal motion before touchdown.
     if(c.breaks?.[0]?.roll&&c.retired<1.65)return false
-    return !c.walk&&!c.finished&&!c.pit&&still(c)&&!!(c.kind||c.engineOff||c.d.out)
+    return !c.walk&&!c.finished&&!c.pit&&still(c)&&!!(c.kind&&mixedSeries||c.engineOff||c.d.out)
   }
   function canEnter(c){
     const w=c.walk
@@ -448,7 +448,7 @@ const Foot=(()=>{
     w.speed=dt>0?min(pace(w),distance/dt):0
     w.stride=(w.stride+2*PI*distance/3.1)%(2*PI)
     if(w.scoot)TrackCrew.toyStep(c,cars,dt)
-    if(c.kind&&(w.theft||input.steal)){
+    if(c.kind&&mixedSeries&&(w.theft||input.steal)){
       Theft.step(c,cars,dt,input,action)
       if(!c.walk||w.theft||w.kart)return
     }

@@ -12,7 +12,7 @@ const Theft=(()=>{
     const job=a.walk?.theft
     return job&&job.target===b.id&&!!job.kart===kart
   })
-  const available=a=>a.kind&&!a.finished&&a.walk&&!a.walk.hit&&!a.walk.jump&&!a.walk.safe&&
+  const available=a=>a.vehicleId!=null&&!a.finished&&a.walk&&!a.walk.hit&&!a.walk.jump&&!a.walk.safe&&
     !a.walk.gust&&!a.walk.kart&&!a.walk.scoot&&!a.walk.kit&&!a.walk.camera&&a.walk.ride==null&&
     !a.stagger&&!a.rescue?.absent&&!Rescue.busy(a)&&!a.walk.returning&&!a.walk.work&&!a.walk.instrument
   function near(a,b,c,field){

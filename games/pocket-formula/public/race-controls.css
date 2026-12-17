@@ -1,0 +1,207 @@
+/* The same primary action and map anchors survive every change of ride. */
+#settings #controlsBtn{font-weight:700;color:var(--lime)}
+#settings #controlsBtn span{font-size:16px}
+#hud{
+  --base:max(22px,var(--bottom));--edge-l:max(var(--left),3.6vw);--edge-r:max(var(--right),3.6vw);
+  --pad-h:clamp(55px,calc(min(74px,18vh) * var(--control-size)),90px);
+  --foot-h:clamp(82px,min(28vw,calc(106px * var(--control-size))),128px);
+  --map-w:calc(clamp(76px,min(26vw,17vh),146px) * var(--map-size));
+  --aux-h:clamp(44px,calc(49px * var(--control-size)),59px);
+  --drive-h:var(--pad-h);
+  --act-bottom:calc(var(--base) + var(--pad-h) + 10px)
+}
+#hud.walking:not(.karting){--act-bottom:calc(var(--base) + var(--foot-h) + 10px)}
+#hud #map{top:calc(var(--top) + 48px);width:var(--map-w);opacity:var(--map-alpha)}
+#hud #profile{top:calc(var(--top) + 51px + var(--map-w) * 1.154)}
+#hud :is(#timing,#speed,#profile,#crewInfo,#footStatus,#netInfo,#splitPanel){opacity:var(--hud-alpha)}
+[data-stats=off] #hud :is(#profile,#crewScore,#crewInfo,#netInfo,#walkingHelp,#kartHelp,#status.soundRig){display:none}
+#hud :is(#left,#pedals,#footButtons,#actionBtn,#runPad,#chaosActions,#tools){opacity:var(--control-alpha)}
+#hud :is(#left,#pedals,#footButtons,#actionBtn,#runPad,#chaosActions,#tools):active{opacity:1}
+#hud #tools #sound{display:none}
+#hud #tools button{min-width:44px;border:1px solid #ffffff26;border-radius:10px}
+#hud #tools #cycleCam{gap:3px}
+#hud #tools strong:after{content:none}
+#hud #left,#hud #pedals{bottom:var(--base);height:var(--pad-h)}
+#hud #left{left:var(--edge-l);width:min(38vw,calc(166px * var(--control-size)))}
+#hud #left b{width:min(52px,var(--pad-h) - 10px);height:min(52px,var(--pad-h) - 10px);margin:0;left:50%;top:50%;translate:-50% -50%}
+#hud #left b:before{margin:calc((min(52px,var(--pad-h) - 10px) - 24px) / 2) auto}
+#hud #pedals{right:var(--edge-r);width:min(calc(100vw - var(--edge-r) - var(--edge-l) - 38vw - 10px),calc(235px * var(--control-size)));gap:7px}
+#hud #pedals button{height:100%;font-size:clamp(11px,3vw,15px);letter-spacing:-.01em}
+#hud #pedals #chaosBoost{height:var(--aux-h);min-width:76px;font-size:clamp(11px,2.9vw,14px);bottom:calc(100% + 10px)}
+#hud #runPad{width:var(--foot-h);bottom:var(--base);left:var(--edge-l)}
+#hud #actionBtn{
+  position:absolute;left:var(--edge-l);bottom:var(--act-bottom);height:var(--aux-h);min-width:74px;
+  padding:0 12px;background:#091622ed;pointer-events:auto;display:flex;align-items:center;gap:7px;
+  font-size:14px;border-radius:13px;border:1px solid #ffffff70;box-shadow:0 2px 5px #0003
+}
+#actionBtn svg{height:22px;width:22px;color:var(--lime)}
+#hud:not(.touch) #actionBtn{left:auto;right:var(--right);bottom:var(--bottom)}
+#hud:not(.touch).walking #actionBtn{bottom:calc(130px + var(--bottom))}
+#hud.gearOpen #actionBtn{display:none}
+#hud #actionWheel{
+  position:absolute;inset:0;z-index:20;pointer-events:auto;display:grid;place-items:center;
+  background:radial-gradient(circle,#07111efc 4%,#07111ee0 136px,#08112039 260px);
+  --dial:min(94vw,92vh,400px)
+}
+#hud #actionRing{
+  position:absolute;display:grid;width:var(--dial);height:var(--dial);grid-template-columns:repeat(3,1fr);
+  grid-template-rows:repeat(3,1fr);align-items:center;justify-items:center;gap:2px;
+  border-radius:50%;border:1px solid #aecfe347;pointer-events:none
+}
+#actionRing button,#hud #wheelCancel{
+  pointer-events:auto;display:grid;place-content:center;gap:4px;border-radius:16px;font-size:clamp(12px,3.45vmin,16px);
+  width:92%;height:67%;background:#132838f7;border:1px solid #7090a6;color:#fff;box-shadow:0 3px 8px #0004
+}
+#actionRing button b{font-size:clamp(14px,4.5vmin,21px);color:var(--lime)}
+#actionRing button:disabled{color:#99abb5;border-color:#3e505d;background:#10202b}
+#actionRing button:disabled b{color:#99abb5}
+#actionRing button.aimed:enabled,#actionRing button:active:enabled{background:var(--lime);color:#081522;border-color:white}
+#actionRing button.aimed:enabled b,#actionRing button:active:enabled b{color:#081522}
+#hud #wheelCancel{width:calc(var(--dial)*.235);height:calc(var(--dial)*.235);border-radius:50%;background:#07111a;z-index:1}
+#actionRing [data-slot="0"]{grid-area:1/2;translate:0 -14%}
+#actionRing [data-slot="1"]{grid-area:1/3;translate:-4% 13%}
+#actionRing [data-slot="2"]{grid-area:2/3}
+#actionRing [data-slot="3"]{grid-area:3/3;translate:-4% -13%}
+#actionRing [data-slot="4"]{grid-area:3/2;translate:0 14%}
+#actionRing [data-slot="5"]{grid-area:3/1;translate:4% -13%}
+#actionRing [data-slot="6"]{grid-area:2/1}
+#actionRing [data-slot="7"]{grid-area:1/1;translate:4% 13%}
+
+/* The wheel contains the remaining activities. Show a contextual action
+   on the track when it can actually be used. */
+#gameRoot #hud:not(.gearOpen) #footButtons{
+  position:absolute;bottom:var(--base);right:var(--edge-r);left:auto;
+  width:min(100vw - var(--edge-l) - var(--edge-r) - var(--foot-h) - 10px,calc(234px * var(--control-size)));
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:7px
+}
+#gameRoot #hud:not(.gearOpen) #footButtons button{
+  grid-column:auto;grid-row:auto;min-height:var(--aux-h);padding:4px;font-size:clamp(12px,3.35vw,15px);border-radius:12px
+}
+#gameRoot #hud:not(.gearOpen) #footButtons small{font-size:11px;margin-top:2px}
+#gameRoot #hud #footExtras{margin:0;display:contents}
+#hud:not(.gearOpen) #footButtons :is(#goFun,#throwHelmet,#waveFlag,#returnFoot:disabled,#stuntPark,#serveBall),
+#hud:not(.gearOpen,.rescuing) #footButtons #openGear,
+#hud:not(.scooting) #goScoot,#hud:not(.shooting) #takePhoto,#hud:not(.passenger) #getRide,
+#hud:not(.karting) #getKart,#hud:not(.karting) :is(#jumpWall,#useKit):disabled,
+#hud.comet :is(#getKart,#useKit),#hud.comet:not(.blazing) #ejectComet{display:none}
+#hud:not(.gearOpen) #footButtons #dashFoot{order:3}
+#hud:not(.gearOpen) #footButtons #jumpWall{order:2}
+#gameRoot #hud.touch.karting:not(.gearOpen) #footButtons{bottom:calc(var(--base) + var(--drive-h) + 10px);width:min(44vw,calc(210px * var(--control-size)))}
+#gameRoot #hud.comet #footButtons #ejectComet{grid-column:1/-1}
+#hud.gearOpen #footButtons{
+  right:var(--edge-r);bottom:var(--base);width:min(330px,100vw - var(--edge-r) - var(--edge-l) - var(--foot-h) - 10px);
+  gap:5px;grid-template-columns:1fr 1fr
+}
+#hud.gearOpen #footButtons #openGear{grid-column:1/-1;justify-content:space-between;padding-inline:9px}
+#hud.gearOpen #gearTip{white-space:normal;text-align:right}
+#hud.gearOpen #footButtons button{min-height:44px}
+#hud.gearOpen #chaosActions,#hud.gearOpen #crewInfo{display:none}
+#hud.walking:not(.struck) #acknowledge{right:auto;left:var(--left);top:calc(var(--top) + 90px);padding:8px 10px}
+#hud.touch #chaosActions{left:var(--edge-l);bottom:calc(var(--act-bottom) + var(--aux-h) + 8px)}
+#hud:not(.touch) #callPolice:not(.pursuit),#hud.touch #callPolice:not(.pursuit){display:none}
+#gameRoot #hud.touch #callPolice.pursuit{position:static;width:148px;padding:4px;line-height:1}
+#hud.touch #callPolice.pursuit #dispatch{display:none}
+#gameRoot #hud.touch #loadout button{min-height:44px;width:92px;border-radius:11px;padding:4px 2px}
+#gameRoot #hud.touch #loadout #useWeapon{width:55px}
+#hud.touch #weaponTip,#hud.touch #fireTip{display:none}
+#hud:not(.touch).walking #chaosActions{left:var(--left);bottom:calc(var(--bottom) + 48px)}
+#hud:not(.touch).gearOpen #footButtons{bottom:var(--bottom)}
+#hud.touch.karting #kartHelp{display:none}
+#hud.touch.walking #crewInfo{max-width:min(40vw,380px)}
+#hud #map{pointer-events:none}
+#hud #tools{gap:5px}
+
+[data-layout=mirror] #hud #left,[data-layout=mirror] #hud #runPad,
+[data-layout=mirror] #hud.touch :is(#actionBtn,#chaosActions){left:auto;right:var(--edge-r)}
+[data-layout=mirror] #hud #pedals,[data-layout=mirror] #gameRoot #hud.touch #footButtons{right:auto;left:var(--edge-l)}
+[data-layout=stack] #hud{--drive-h:calc(var(--pad-h) * 1.65 + 7px)}
+[data-layout=stack] #hud #pedals{width:min(32vw,calc(135px * var(--control-size)));grid-template-columns:1fr;grid-template-rows:1fr 1fr;height:var(--drive-h)}
+[data-layout=stack] #hud #pedals #accelerate{grid-row:1}
+[data-layout=stack] #hud #pedals #chaosBoost{width:100%;max-width:none}
+[data-layout=stack] #hud #pedals button:before{display:none}
+@media(orientation:portrait){
+  #hud.touch.walking #crewInfo,#gameRoot #hud.touch.inPark #crewInfo{
+    text-align:left;top:calc(var(--top) + 96px);left:var(--left);right:auto;
+    width:max-content;max-width:calc(100% - var(--left) - var(--right) - var(--map-w) - 6px);
+    transform:none;padding:6px 9px;font-size:12px
+  }
+  #hud.touch.walking #crewTask{font-size:14px}
+  #hud.touch #profile{display:none}
+  #hud.touch #speed,#hud.touch #speed:has(#chaosPower:not([hidden])){
+    bottom:var(--act-bottom);left:50%;font-size:22px;padding:6px 9px;min-width:76px
+  }
+  #hud.touch #speed #chaosPower{font-size:10px}
+  #hud.touch #tools #engine{min-width:42px}
+  #hud.touch #actionBtn{flex-direction:column;gap:2px;font-size:12px;padding-inline:8px;min-width:67px}
+  #hud.touch:not(.retired) :is(#leaveCar,#resistTheft){bottom:var(--act-bottom);left:50%;font-size:13px;max-width:min(38vw,150px)}
+  #hud.touch #caution{bottom:calc(var(--act-bottom) + 65px);max-width:50vw;left:auto;right:var(--right);transform:none}
+  #hud #gantry{top:calc(var(--top) + max(116px,57px + var(--map-w) * 1.154));font-size:clamp(14px,4.9vw,28px)}
+  #hud.touch #warning{top:calc(var(--top) + 176px);font-size:14px}
+  #hud.touch #footStatus{max-width:calc(100% - var(--left) - var(--right) - 106px)}
+  #hud.touch.walking:not(.struck) #acknowledge{top:calc(var(--top) + 49px);right:var(--right);left:auto}
+  #hud.gearOpen #footButtons #gearTip{font-size:10px}
+  #hud.gearOpen #footButtons button{font-size:12px}
+  #hud.gearOpen #footButtons small{font-size:10px}
+  [data-layout=stack] #hud.touch #speed,[data-layout=stack] #hud.touch #speed:has(#chaosPower:not([hidden])){left:44%}
+  [data-layout=stack] #hud.touch #caution{bottom:calc(var(--base) + var(--drive-h) + 75px)}
+}
+@media(orientation:landscape) and (max-height:550px){
+  #hud{--base:max(12px,env(safe-area-inset-bottom));--map-w:calc(min(16vh,82px) * var(--map-size))}
+  #hud.touch #profile{display:none}
+  #hud.touch #footStatus{max-width:25vw}
+  #hud.touch #crewInfo,#gameRoot #hud.touch.inPark #crewInfo{top:var(--top);left:50%;right:auto;max-width:37vw;transform:translateX(-50%)}
+  #hud #gearTray button{padding:4px;min-height:44px}
+  #hud #gearTray{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #hud #gearTray #startDrill{grid-column:auto}
+  #hud #gearTray.performing{grid-template-columns:1fr 1fr}
+  #hud #gearTray.performing button{font-size:12px}
+  #hud #jamPads button{font-size:12px}
+  #hud #gearTray.performing #playFill{grid-column:1/-1}
+  #hud.touch #callPolice.pursuit #radioStatus{display:none}
+  #hud.touch #loadout button{font-size:12px}
+  #hud.touch.walking #footButtons button{min-height:44px}
+  #hud.touch #chaosActions{bottom:var(--act-bottom);left:calc(var(--edge-l) + 115px)}
+  [data-layout=mirror] #hud.touch #chaosActions{left:auto;right:calc(var(--edge-r) + 115px)}
+  #hud.touch #speed,#hud.touch #speed:has(#chaosPower:not([hidden])){left:46%;font-size:22px;bottom:var(--base);padding:5px 9px}
+}
+@media(max-width:375px){
+  #hud.touch #pedals #accelerate{font-size:0}
+  #hud.touch #pedals #accelerate:after{content:'Gas';font-size:13px}
+  #hud #place{font-size:22px}
+  #hud #timing{gap:5px;padding-inline:6px}
+}
+[data-layout=mirror] #hud #pedals #chaosBoost{left:0;right:auto}
+#hud #pedals button{min-height:0;min-width:0}
+#hud #pedals #brake:after{font-size:10px}
+@media(orientation:portrait){
+  #hud.touch :is(#leaveTip,#resistTip){display:none}
+  #hud.touch:not(.retired) :is(#leaveCar,#resistTheft){max-width:32vw;padding:6px}
+  [data-layout=stack] #hud.touch:not(.retired) :is(#leaveCar,#resistTheft){left:44%}
+  [data-layout=stack] #hud.touch #pedals{width:30vw}
+  #hud.touch #chaosActions{bottom:calc(var(--act-bottom) + var(--aux-h) + 10px)}
+  #gameRoot #hud.touch #loadout button{width:min(22vw,92px)}
+}
+@media(orientation:landscape) and (max-height:550px){
+  #hud.touch #pedals{width:min(32vw,calc(235px * var(--control-size)))}
+  [data-layout=stack] #hud.touch #pedals{width:min(23vw,calc(135px * var(--control-size)))}
+  #hud.touch #speed,#hud.touch #speed:has(#chaosPower:not([hidden])),
+  #hud.touch:not(.retired) :is(#leaveCar,#resistTheft){left:50%;bottom:var(--base)}
+  #hud.touch:not(.retired) :is(#leaveCar,#resistTheft){max-width:24vw}
+  #hud.touch #left{width:min(32vw,calc(166px * var(--control-size)))}
+  #hud.touch #pedals button{font-size:clamp(11px,1.85vw,15px)}
+}
+@media(orientation:landscape) and (max-height:370px){
+  #hud.touch{--aux-h:44px;--drive-h:var(--pad-h);--foot-h:87px;--pad-h:53px;--base:max(9px,env(safe-area-inset-bottom))}
+  [data-layout=stack] #hud.touch{--drive-h:100px}
+  #hud.gearOpen #footButtons{width:52vw}
+  #hud.gearOpen #footButtons #gearTray{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #hud.gearOpen #footButtons #gearTray.performing{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #hud.touch #footButtons small{display:none}
+  #hud.touch #footButtons #gearTray button{font-size:11px}
+  #hud.touch #chaosActions,[data-layout=mirror] #hud.touch #chaosActions{bottom:calc(var(--act-bottom) + var(--aux-h) + 6px);left:var(--edge-l);right:auto}
+  [data-layout=mirror] #hud.touch #chaosActions{left:auto;right:var(--edge-r)}
+  #hud.touch #crewInfo{padding:4px;font-size:10px;max-width:30vw}
+  #hud.touch :is(#leaveTip,#resistTip){display:none}
+  [data-layout=mirror] #hud.touch.walking:not(.karting) #chaosActions{bottom:var(--act-bottom);right:calc(var(--edge-r) + 115px)}
+}
+#actionRing button b svg{display:block;width:clamp(19px,6vmin,27px);height:auto;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;fill:none;margin:auto}

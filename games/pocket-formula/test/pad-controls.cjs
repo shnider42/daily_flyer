@@ -31,6 +31,7 @@ function desktop(prefs=new Map()){
     buttons:Array.from({length:17},()=>({value:0,pressed:false}))}
   let connected=true,now=0,focus=true
   const env={
+    mixedSeries:false,
     $,window:{addEventListener:(name,fn)=>events[name]=fn},
     document:{createElement:create,querySelector:$,querySelectorAll:()=>[],addEventListener:noop,hasFocus:()=>focus},
     navigator:{getGamepads:()=>[null,null,connected?pad:null]},matchMedia:()=>({matches:false}),
@@ -271,7 +272,7 @@ test('Xbox Y holds a Chaos takeover or defense, clearing on release and disconne
   env.Foot={canEnter:()=>false}
   env.guestRig=()=>false
   env.Theft={target:()=>({id:2}),threat:()=>({id:1})}
-  env.me.kind='formula'
+  env.mixedSeries=true;env.me.kind='formula'
   for(const walk of [{},null,{kart:true}]){
     env.me.walk=walk
     press(3,1);tick()
@@ -287,7 +288,7 @@ test('Xbox Y holds a Chaos takeover or defense, clearing on release and disconne
 
 test('the two Chaos stick presses select and fire without interrupting the triggers',()=>{
   const {env,tick,tap,api,press}=desktop()
-  env.me.kind='bike';env.guestRig=()=>true;env.Combat={ready:()=>true}
+  env.mixedSeries=true;env.me.kind='bike';env.guestRig=()=>true;env.Combat={ready:()=>true}
   tick();tap(0);press(7,1)
   press(10,1);tick();tick()
   assert.equal(api.controls().weapon,'machine')
@@ -303,7 +304,7 @@ test('the two Chaos stick presses select and fire without interrupting the trigg
 
 test('Chaos D-pad left keeps photo taps, calls police once per hold and preserves Gear',()=>{
   const {env,tick,tap,api,press}=desktop()
-  env.me.kind='stock';env.guestRig=()=>false;env.Police={canCall:()=>true}
+  env.mixedSeries=true;env.me.kind='stock';env.guestRig=()=>false;env.Police={canCall:()=>true}
   const actions=[]
   env.simulate=(dt,x,y,n,cmd)=>{if(cmd.action)actions.push(cmd.action)}
   tick();tap(0)

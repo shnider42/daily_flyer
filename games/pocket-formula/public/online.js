@@ -27,8 +27,8 @@ const Online=(()=>{
   function description(o){
     const size=Roster.size(o.gridSize)
     const field=o.noAI?(o.players>=2?o.players+' drivers':'Players only')+' · No AI':
-      o.players>=2?o.players+' drivers + '+(size-o.players)+' AI':size+' cars · AI fills the grid'
-    const label=o.series==='chaos'?'Total Chaos':Roster.series(o.track,o.series)==='stock'?'Stock cars':'Formula'
+      o.players>=2?o.players+' drivers + '+(size-o.players)+' AI':size+' starters · AI fills the grid'
+    const label=Roster.labels[Roster.series(o.track,o.series)]
     return (o.footStart?'On foot · ':'')+Garage.label(o.track)+' · '+label+
       ' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage\n'+field
   }
@@ -42,7 +42,7 @@ const Online=(()=>{
     $('noAI').onchange=preview
     preview()
     $('leaveRoom').textContent='Back'
-    status(msg||'Pick your driver and tires in Race setup. Race time keeps running if you pause online.')
+    status(msg||'Choose your entry in Race setup. The race keeps running if you pause online.')
   }
   function waiting(packet){
     room=packet
@@ -50,7 +50,7 @@ const Online=(()=>{
     const host=!room.slot,grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series,room.noAI?room.players:0)
     const seats=room.drivers.map((_,slot)=>{
       const car=grid.at(-1-slot)
-      if(chaos)return '#'+car.number+'  '+car.name+(slot?'':'  ·  Host')+(slot===room.slot?'  ·  You':'')
+      if(chaos||Roster.dedicated(room.series))return '#'+car.number+'  '+car.name+(slot?'':'  ·  Host')+(slot===room.slot?'  ·  You':'')
       return '#'+car.number+'  '+(car.number==='42'?car.team:car.name)+'  ·  '+room.compounds[slot]+(slot?'':'  ·  Host')
     })
     $('connect').hidden=true;$('waiting').hidden=false
@@ -82,7 +82,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,chaos:true,theft:true,combat:true,police:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,singleClass:true,chaos:true,theft:true,combat:true,police:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
@@ -91,7 +91,7 @@ const Online=(()=>{
       packet.otherDriver=Garage.driverFor(other)
       packet.otherCompound=Garage.compoundFor(other)
       packet.garages={}
-      for(const choice of ['formula','stock','chaos'])if(choice!==packet.series){
+      for(const choice of Roster.seriesIds)if(choice!==packet.series){
         packet.garages[choice]={driver:Garage.driverFor(choice),compound:Garage.compoundFor(choice)}
       }
     }
@@ -110,7 +110,7 @@ const Online=(()=>{
           clearTimeout(timeout)
           // Do not silently connect to a two-seat server during a rollout.
           if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
-             !['formula','stock','chaos'].includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police)||!joining&&msg.series!==packet.series)
+             !Roster.seriesIds.includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police)||!joining&&msg.series!==packet.series)
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -309,7 +309,7 @@ const Online=(()=>{
       if(transfer&&!guestRig(next))clearSpecials(c)
       Object.assign(c,next)
       if(transfer){colors[c.id]=c.color;c.tireSlip=0}
-      if(c===me&&!next.pit&&!transfer&&!(room.theft&&next.walk))c.engineOff=engineOff
+      if(c===me&&!next.pit&&!transfer&&!((room.theft||next.kind==='bike')&&next.walk))c.engineOff=engineOff
       c.d=Object.assign(d,next.d)
       // Small, short-lived objects use at most 50 ms of prediction. Never
       // write render offsets into a previous or compact baseline snapshot.

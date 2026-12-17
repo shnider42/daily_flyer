@@ -3,7 +3,7 @@
   const $=id=>document.getElementById(id)
   const all=sel=>[...document.querySelectorAll(sel)]
   const {min,max,abs,floor,round}=Math
-  const {teams,LENGTH,STRAIGHT}=CircusRace
+  const {teams,LENGTH,STRAIGHT,RADIUS}=CircusRace
   const clamp=v=>max(0,min(1,v))
   const storage='dfe.chariot.v1.'
   function load(key){
@@ -25,6 +25,7 @@
   for(const k in opts.mix)if(Number.isFinite(saved.mix?.[k]))opts.mix[k]=clamp(saved.mix[k])
   const sound=new CircusAudio()
   let phase='home',dialog='',state,arena,count,acc,last,after,notice=0,noticePriority=0
+  let zoom=1,showMap=true,resumeOnClose=false
   let touch=navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
   let pad=null,previous=[],usePad=false,padInput=null,impulse=0
   const keys=new Set(),pointers=new Map()
@@ -78,7 +79,7 @@
     dialog=id
     $('shade').hidden=!id
     $('home').inert=$('hud').inert=!!id
-    for(const el of all('section'))el.hidden=el.id!==id
+    for(const el of all('#shade > section'))el.hidden=el.id!==id
     if(id)$(id).scrollTop=0
     document.activeElement?.blur()
     clear()
@@ -181,6 +182,7 @@
     sound.unlock();sound.pause(false)
     if(!arena)arena=new CircusArena($('arena'),opts)
     else arena.reset()
+    arena.zoom=zoom
     state=remote||CircusRace.create({...opts,foot:true})
     phase='race';count=initial;acc=0;last=0;after=0;notice=0;noticePriority=0
     $('home').hidden=true
@@ -245,6 +247,7 @@
   function viewState(){return following?{...state,player:following}:state}
   function results(){
     phase='results'
+    if(Cockpit.isOpen)Cockpit.close()
     sound.pause(true)
     $('hud').hidden=true
     panel('results')
@@ -333,31 +336,36 @@
   }
   const map=$('map').getContext('2d')
   function drawMap(hero){
-    map.clearRect(0,0,360,110)
+    if(!showMap)return
+    map.clearRect(0,0,360,124)
     map.beginPath()
-    map.roundRect(20,15,320,80,40)
+    map.roundRect(20,22,320,80,40)
     map.strokeStyle='#2f1716ee';map.lineWidth=20;map.stroke()
     map.strokeStyle='#d8a468';map.lineWidth=2;map.stroke()
-    map.fillStyle='#fff5d8';map.fillRect(58,83,4,24)
-    function dot(obj,color,active,square=false){
-      const p=CircusArena.track(obj.s),x=60+p.z*240/STRAIGHT,y=55+(p.x+32)*1.25
+    map.fillStyle='#fff5d8';map.fillRect(58,90,4,24)
+    function dot(obj,color,active=false,square=false){
+      // Map the straight and the circular ends separately. A small lane
+      // offset helps distinguish runners at the rail from their carts.
+      const p=CircusArena.track(obj.s),radius=40+(obj.x||0)*.45
+      const x=60+(p.z-RADIUS*p.d)*240/STRAIGHT+radius*p.d,y=62+radius*p.c
       map.beginPath()
       if(!color){
         map.strokeStyle='#75191a';map.lineWidth=4
         map.moveTo(x-6,y-6);map.lineTo(x+6,y+6);map.moveTo(x-6,y+6);map.lineTo(x+6,y-6);map.stroke()
         return
       }
-      if(square)map.rect(x-6,y-6,12,12)
+      if(square)map.rect(x-7,y-7,14,14)
       else map.arc(x,y,active?10:7,0,Math.PI*2)
       map.fillStyle=color;map.fill()
-      map.strokeStyle=active?'#fff':'#341919';map.lineWidth=active?5:2;map.stroke()
+      map.strokeStyle=active?(square?'#ffda73':'#fff'):'#341919';map.lineWidth=active?5:2;map.stroke()
     }
     for(const w of state.wrecks)dot(w)
     for(const r of state.racers){
-      if(r.out)continue
+      if(r.out||r===hero)continue
       if(r.walk&&!r.broken)dot(r,r.color,false,true)
-      if(r!==hero)dot(r.walk||r,r.color,false)
+      dot(r.walk||r,r.color)
     }
+    if(!hero.out&&hero.walk&&!hero.broken)dot(hero,hero.color,true,true)
     if(!hero.out)dot(hero.walk||hero,hero.color,true)
   }
   function laurelHint(p,target){
@@ -540,18 +548,34 @@
   stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
     if(e.pointerId===stickId)resetStick()
   }
-  for(const el of all('[data-hold]')){
+  const holdButtons=all('[data-hold]')
+  function hold(id,name){
+    if(name)pointers.set(id,name)
+    else pointers.delete(id)
+    const down=new Set(pointers.values())
+    for(const el of holdButtons)el.classList.toggle('held',down.has(el.dataset.hold))
+  }
+  for(const el of holdButtons){
     const name=el.dataset.hold
     el.onpointerdown=e=>{
       e.preventDefault()
       el.setPointerCapture(e.pointerId)
-      pointers.set(e.pointerId,name);el.classList.add('held')
+      hold(e.pointerId,name)
       if(name==='roll')action='roll'
       if(name==='bashL'||name==='bashR')impulse=name==='bashL'?-1:1
     }
+    // Allow either thumb to slide within its own pair. Crossing a bash or
+    // roll button while adjusting the pedals must never fire that action.
+    const pair=name==='left'||name==='right'?['left','right']:
+      name==='push'||name==='brake'?['push','brake']:null
+    if(pair)el.onpointermove=e=>{
+      const active=pointers.get(e.pointerId)
+      if(!active)return
+      const next=document.elementFromPoint(e.clientX,e.clientY)?.dataset.hold
+      if(next!==active&&pair.includes(next))hold(e.pointerId,next)
+    }
     el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{
-      pointers.delete(e.pointerId)
-      if(![...pointers.values()].includes(name))el.classList.remove('held')
+      if(pointers.has(e.pointerId))hold(e.pointerId,null)
     }
   }
   $('touch').addEventListener('contextmenu',e=>e.preventDefault())
@@ -559,7 +583,7 @@
     $('touch').addEventListener(name,e=>{if(e.cancelable)e.preventDefault()},{passive:false})
   }
   window.addEventListener('keydown',e=>{
-    if(e.ctrlKey||e.metaKey||e.altKey)return
+    if(Cockpit.isOpen||e.ctrlKey||e.metaKey||e.altKey)return
     const k=e.code
     if(e.repeat||e.defaultPrevented)return
     if(k==='Escape'||k==='KeyP'&&['race','paused'].includes(phase)){e.preventDefault();back();return}
@@ -619,7 +643,7 @@
     next.focus()
   }
   const profile=PadInput.profile(false),layout=PadInput.layout()
-  function gamepad(){
+  function gamepad(now){
     if(document.hidden||!navigator.getGamepads)return
     let current
     try{current=Array.from(navigator.getGamepads()).find(p=>p?.connected)}catch{return}
@@ -631,11 +655,16 @@
     for(let i=0;i<16;i++)if(PadInput.value(current,i)>.48)held.push(i)
     const pressed=pad?held.filter(i=>!previous.includes(i)):[]
     pad=current;previous=held
+    if(Cockpit.isOpen)return Cockpit.pad(pressed,held,now)
     const sample=PadInput.read(current,layout,profile)
     if(pressed.length||abs(sample.walkY)>.16||abs(sample.turn)>.16||sample.gas>.15||sample.brake>.15)changeDevice(true,false)
     if(phase!=='race')return padMenu(pressed)
     padInput=usePad?sample:null
     if(pressed.includes(9))return pause()
+    if(pressed.includes(15))return Cockpit.open()
+    if(pressed.includes(12))Cockpit.zoom(5)
+    if(pressed.includes(13))Cockpit.zoom(-5)
+    if(pressed.includes(14))Cockpit.zoom(0)
     if(pressed.includes(3))cycleCamera()
     if(following){if(pressed.includes(0))watch(true);return}
     if(pressed.includes(2))action='toggle'
@@ -675,7 +704,7 @@
     state.events.length=0
   }
   function frame(now){
-    gamepad()
+    gamepad(now)
     // Room time is authoritative even with a dialog covering the track.
     if(shared&&phase==='paused'){
       count=net.advance(null,now)
@@ -719,6 +748,34 @@
     }
     requestAnimationFrame(frame)
   }
+  Cockpit.init({
+    arena:true,touch,
+    available:()=>!dialog&&(phase==='home'||phase==='race'&&!state.done),
+    beforeOpen(){
+      resumeOnClose=phase==='race'
+      clear()
+      if(!resumeOnClose)return
+      if(shared)net.advance(null)
+      phase='paused'
+      sound.pause(true)
+    },
+    afterClose(){
+      clear()
+      if(resumeOnClose&&phase==='paused'&&!dialog)resume()
+      resumeOnClose=false
+    },
+    change(prefs){
+      zoom=prefs.zoom/100
+      showMap=prefs.map
+      if(!arena)return
+      arena.zoom=zoom
+      if(phase==='paused'){
+        arena.draw(viewState(),0)
+        drawMap(following||state.player)
+      }
+    }
+  })
+  for(const button of all('#controls,[data-controls]'))button.onclick=()=>Cockpit.open()
   apply();hints()
   function openInvite(){
     const match=location.hash.match(/^#room=([a-z2-9]{6})$/i)

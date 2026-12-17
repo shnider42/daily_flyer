@@ -94,11 +94,11 @@ const Rockets=(()=>{
       r.age+=dt
       if(r.pop>=0){r.pop+=dt;continue}
       const wall=advance(r,speed*dt)
-      const p=point(r.s,r.t),field=c.kind?Combat.field(cars):typeof Kart==='undefined'?cars:Kart.field(cars)
+      const p=point(r.s,r.t),field=mixedSeries?Combat.field(cars):typeof Kart==='undefined'?cars:Kart.field(cars)
       const direct=field.find(b=>body(c,b,r,p)?.gap<=.3)
       const air=c.law&&Police.air(cars).find(v=>TrackCrew.distance(v,r)<1.7)
       if(air)Police.hurt(air,1,c)
-      if(direct||air||wall||r.age>=duration||c.kind&&field.some(v=>(v.officer||v.medic)&&TrackCrew.distance(v.officer||v.medic,r)<.8)||
+      if(direct||air||wall||r.age>=duration||mixedSeries&&field.some(v=>(v.officer||v.medic)&&TrackCrew.distance(v.officer||v.medic,r)<.8)||
          cars.some(b=>b!==c&&exposed(b)&&TrackCrew.distance(b.walk,r)<.8)){
         burst(c,r,cars,field,p,direct)
       }

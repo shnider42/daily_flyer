@@ -12,15 +12,17 @@ const SoundDemo=(()=>{
   function car(id,stock,t){
     return {id,stock,s:0,t,v:0,yaw:0,pedal:0,d:{engine:0,drive:0,out:''}}
   }
-  function start(stock){
+  function start(stock,kind){
     RaceAudio.silence()
     RaceAudio.unlock()
     listener=car(-1,!!stock,-6.5)
     listener.slot=0
+    if(kind)listener.kind=kind
     traffic=arrival.map((_,i)=>{
       const rival=car(i,!!stock,i%2?1.8:-2)
       rival.v=76-i*1.2
       rival.slot=i+1
+      if(kind)rival.kind=kind
       rival.pedal=.9
       return rival
     })
@@ -60,9 +62,10 @@ const SoundDemo=(()=>{
       }else rival.walk=null
       rival.s=(time-arrival[i])*rival.v
     }
-    cue=time<5.35?(c.stock?'V8 upshifts':'V10 upshifts'):
+    const grid=c.kind==='bike'?'bikes':c.kind==='pod'?'pods':'cars'
+    cue=time<5.35?(c.kind==='bike'?'Twin upshifts':c.kind==='pod'?'Turbine spool':c.stock?'V8 upshifts':'V10 upshifts'):
       time<6.55?'Tire squeal':time<7.6?'Light contact':
-      time<10.2?'Pit crew':time<12?'Distant cars':time<16?'Cars passing':
+      time<10.2?'Pit crew':time<12?'Distant '+grid:time<16?grid[0].toUpperCase()+grid.slice(1)+' passing':
       time<18?'Guitar solo':time<20?'Drum fill':time<22?'Duet':'Duet fading'
     RaceAudio.update(c,dt,c.pedal,impact,true,traffic)
   }

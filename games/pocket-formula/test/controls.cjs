@@ -26,6 +26,7 @@ function mobile(prefs=new Map()) {
     return nodes.get(id)
   }
   const env = {
+    mixedSeries:false,
     localStorage:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)},
     $, document:{querySelector:$, querySelectorAll:()=>[]}, navigator:{maxTouchPoints:2},
     window:{addEventListener(name,cb){listeners[name]=cb}}, performance:{now:()=>0}, requestAnimationFrame(){},
@@ -693,7 +694,7 @@ test('Chaos theft is a continuous hold, never an accidental get-in or exit actio
   env.Foot={canEnter:()=>false}
   env.guestRig=()=>false
   env.Theft={target:()=>target,threat:()=>attacker}
-  env.me.kind='formula';env.me.walk={}
+  env.mixedSeries=true;env.me.kind='formula';env.me.walk={}
   let last,time=0
   env.simulate=(dt,x,y,n,cmd)=>{last=cmd;assert.equal(cmd.action,undefined)}
   const tick=holding=>{game.frame(time+=40);assert.equal(!!last.steal,holding)}
@@ -732,7 +733,7 @@ test('F still enters your own parked ride on a tap when a second ride is in reac
   const key={code:'KeyF',preventDefault(){}}
   env.onkeydown(key);game.frame(time=20)
   assert.deepEqual(actions,['enter'])
-  env.onkeyup(key);env.me.kind='stock'
+  env.onkeyup(key);env.mixedSeries=true;env.me.kind='stock'
   env.onkeydown(key);game.frame(time=60)
   assert.ok(!last.steal)
   env.onkeyup(key);game.frame(time=120)
@@ -756,7 +757,7 @@ test('Chaos cycles equipment with N and touch, fires through short taps, and cle
   down('KeyN');down('KeyU');tick()
   assert.ok(!last.fire&&!last.weapon)
   env.onkeyup({code:'KeyU'})
-  env.me.kind='bike'
+  env.mixedSeries=true;env.me.kind='bike'
   down('KeyN');down('KeyU');down('Space');tick()
   assert.equal(last.weapon,'machine')
   assert.ok(last.fire&&last.boost)
@@ -793,7 +794,7 @@ test('police calls work in a Chaos car, on foot and down without stealing the me
   env.me.law={wait:0}
   call();point('callPolice','pointerdown',1);frame()
   assert.ok(!last.police)
-  env.me.kind='formula'
+  env.mixedSeries=true;env.me.kind='formula'
   call();frame()
   assert.equal(last.police,true)
   frame(260);assert.ok(!last.police)

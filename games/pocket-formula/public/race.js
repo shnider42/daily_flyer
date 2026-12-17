@@ -40,7 +40,7 @@ function reset(level,random=Math.random,options={}){
       gravel:false,gravelTime:0,dust:0,finished:false,retired:0,yaw:0,steer:0}
     if(c.human){c.walk=c.helmet=null;c.actionSeq=0}
     if(!c.human){
-      c.style=(c.stock?Roster.stockStyles:Roster.styles)[c.sourceNumber??c.number]
+      c.style??=(c.stock?Roster.stockStyles:Roster.styles)[c.sourceNumber??c.number]
       c.commitUntil=0
       // Once the pack spreads out, the grid order matters less.
       c.pace+=(rank-.5)*.043
@@ -54,10 +54,10 @@ function reset(level,random=Math.random,options={}){
       c.s=-7-(id>>1)*10-(id%2)*.5
       c.t=side*3.15
       if(c.stock)Object.assign(c,{wake:0,suction:0,tow:0,pushed:false})
-      if(guestRig(c))ChaosDrive.init(c)
     }
+    if(guestRig(c))ChaosDrive.init(c,mixedSeries)
     Damage.init(c,level,random)
-    if(mixedSeries&&typeof Rig!=='undefined')Rig.init(c)
+    if(guestRig(c)&&typeof Rig!=='undefined')Rig.init(c)
     else if(c.kind==='chariot')c.d.remaining=Infinity
     Strategy.fit(c,timed||guestRig(c)?'medium':slot>=0?options.compounds?.[slot]||'medium':['soft','medium','hard'][id%3])
     return c
@@ -80,7 +80,7 @@ function reset(level,random=Math.random,options={}){
     const s=me.s-14
     for(const c of cars)if(c.human){
       const row=c.slot>>1,side=c.slot%2?-1:1
-      Object.assign(c,{s:s+8*row,t:side*(row?(mixedSeries?2.55:1.55):3.2),v:0,engineOff:true})
+      Object.assign(c,{s:s+8*row,t:side*(row?(c.kind?2.55:1.55):3.2),v:0,engineOff:true})
       Foot.startOnFoot(c,cars)
     }
     if(mixedSeries&&typeof ChaosAI!=='undefined')ChaosAI.start(cars)
@@ -148,7 +148,7 @@ function fittings(d){
 }
 function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
   if(c.rig)return Rig.impact(c,zone,side,severity,speed)
-  if(c.kind==='bike')Bike.impact(c,speed)
+  if(!timed&&c.kind==='bike')Bike.impact(c,speed)
   if(c.comet){
     c.impact=max(c.impact,severity)
     return Kart.crash(c,speed)
@@ -1700,7 +1700,7 @@ function collide(){
       const tandem=!kart&&a.c.stock&&b.c.stock&&closing<5.5&&a.c.v>30&&b.c.v>30&&!fixedA&&!fixedB&&
         !a.c.skating&&!b.c.skating&&!a.c.d.out&&!b.c.d.out&&a.x*b.x+a.y*b.y>.997&&
         abs(a.x*nx+a.y*ny)>.98&&abs(a.x*dy-a.y*dx)<.68
-      const strike=fresh&&(noseContact(a,b,dx,dy)||(a.c.stock||b.c.stock||kart||mixedSeries)&&stockContact(a,b,dx,dy))
+      const strike=fresh&&(noseContact(a,b,dx,dy)||(a.c.stock||b.c.stock||kart||a.c.kind||b.c.kind)&&stockContact(a,b,dx,dy))
       const axis=strike||{nx,ny,speed:closing,frontal:0}
       const squeeze=!pass&&!fresh&&!a.c.skating&&!b.c.skating&&closing>2.5&&abs(a.x*nx+a.y*ny)<.4&&abs(b.x*nx+b.y*ny)<.4
       // In a mixed pair the kart has about 29% of the effective mass.
@@ -1765,6 +1765,12 @@ function startFlyingLap(now){
   timed.splits=[]
   timed.dirty=timed.lapDirty=''
   Damage.init(me,'medium',me.d.random)
+  // Restore the same hardware and energy for each flying lap without
+  // changing the speed, bank or turbine spool carried across the stripe.
+  if(guestRig(me)){
+    if(me.rig)Rig.init(me)
+    me.energy=1;me.winded=false;me.cooldown=0
+  }
   me.wallLock=0
   Strategy.fit(me,'medium')
 }
@@ -1884,12 +1890,10 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   }
   if(!timed)for(const c of cars)if(c.walk?.hail||c.walk?.ride!=null)TrackCrew.travel(c,cars)
   if(!timed&&typeof Rockets!=='undefined')Rockets.step(cars,dt)
-  if(mixedSeries&&typeof Combat!=='undefined'){
-    Combat.step(cars,dt,inputs,local)
-    Bike.after(cars,dt)
-    if(typeof Rig!=='undefined')Rig.after(cars,dt)
-    if(typeof Police!=='undefined')Police.step(cars,dt,inputs,local)
-  }
+  if(mixedSeries&&typeof Combat!=='undefined')Combat.step(cars,dt,inputs,local)
+  if(!timed&&(mixedSeries||me.kind==='bike')&&typeof Bike!=='undefined')Bike.after(cars,dt)
+  if((mixedSeries||me.kind==='pod')&&typeof Rig!=='undefined')Rig.after(cars,dt)
+  if(mixedSeries&&typeof Police!=='undefined')Police.step(cars,dt,inputs,local)
   if(!timed&&typeof Rescue!=='undefined')Rescue.step(cars,dt,inputs)
   if(!timed&&typeof Recovery!=='undefined')Recovery.step(cars,dt)
   if(!timed&&typeof Temper!=='undefined')Temper.step(cars,dt)
@@ -1967,10 +1971,11 @@ function onlineRace(options){
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
         return {id,...driver,
-          ...(mixedSeries&&typeof Rig!=='undefined'?{rig:Rig.snapshot(c)}:{}),
+          ...((mixedSeries||c.rig)&&typeof Rig!=='undefined'?{rig:Rig.snapshot(c)}:{}),
           ...(mixedSeries&&c.law?{law:Police.snapshot(c)}:{}),
           ...(mixedSeries&&c.combat?{combat:Combat.snapshot(c)}:{}),
-          ...(mixedSeries?{kind:c.kind,...(typeof Theft==="undefined"?{}:Theft.snapshot(c)),...(guestRig(c)?ChaosDrive.snapshot(c):{})}:{}),
+          ...(c.kind?{kind:c.kind,...(mixedSeries&&typeof Theft!=='undefined'?Theft.snapshot(c):{}),
+            ...(guestRig(c)?ChaosDrive.snapshot(c):{})}:{}),
           ...(c.human?{}:{temper:typeof Temper!=='undefined'?Temper.snapshot(c):null,walk:driver.walk??null}),
           rescue:typeof Rescue!=='undefined'?Rescue.snapshot(c):null,...(c.stock?{stock:true,tow:c.tow,pushed:c.pushed}:{}),sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           reverse:!!c.reverse,pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),

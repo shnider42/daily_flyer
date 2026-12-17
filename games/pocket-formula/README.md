@@ -1,6 +1,29 @@
 # DFE Pocket Racing
 
-Formula and Stock support solo play and private races for 2–4 drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in either series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+Formula, Stock, Bikes and Pods support solo play and private races for 2–4 drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in each circuit series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+
+## Controls and view
+
+Open **Controls** in the setup or pause menu, press **I**, or choose it in **Actions** on the track. Chariots offers Controls from the arena HUD and Options. Your browser remembers these settings across all six games. A solo race pauses while you adjust the panel. Online, the race keeps moving and your controls go neutral.
+
+- **Side by side** puts the steering pad on the left. **Left pedals** swaps the thumb groups without reversing steering. **Stacked** puts the accelerator above the brake. You can slide between pedals while steering. On foot the movement pad follows the steering side.
+- Change button size and opacity, display opacity, map size and map opacity independently. The **Track map** and **Extra details** switches are independent. Restore defaults resets this panel and leaves steering, bindings and audio alone.
+- The camera starts at **100%**. Choose **75–140%** on the slider. The widest views can limit zoom-out to keep the visible road within the renderer. Use **+**, **−** or the mouse wheel in play. **Backspace** restores 100%. In the arena use D-pad up/down for zoom, left to reset and right for Controls.
+- On the circuit, the lime arrow follows you on foot, in a ride or as a passenger. Stunt Park switches to its own map with the next hoop in gold. In the arena, the map distinguishes your runner from your cart.
+
+### Actions on the circuit
+
+Tap **Actions**, then tap a choice. You can also drag from the button to a choice and release. The controls for steering, pedals, movement and time-sensitive actions remain on the track. On foot, **Gear** opens the rescue, Comet and music controls. **More** includes the flag, helmet, ride, camera, ball and scooter. In a Comet, **Stunts** includes the park and eject. Camera and zoom stay on the top arc of the main wheel.
+
+Hold **Tab** and point with the mouse or scroll through actions, then release. **Escape** cancels. On a controller, hold **View** on Xbox or **Share** on PlayStation and aim with the look stick or step with the D-pad. Release to choose, or press B / Circle to cancel. The Actions button shows the available binding after a remap. Quick taps still toggle Gear on foot. Existing keyboard shortcuts work without the wheel. These interface changes are player preferences. They add no simulated action for AI drivers.
+
+Use `node test/controls-browser.js` with Playwright installed for a local integration check. Set `CHROMIUM_PATH` to use an existing Chromium binary. See the [circuit](test/controls-performance.md) and [arena](test/arena-controls-performance.md) measurements for the local room checks.
+
+## Bikes and Pods
+
+[Pocket Bikes](https://dfe-pocket-formula.onrender.com/?series=bike) and [Pocket Pods](https://dfe-pocket-formula.onrender.com/?series=pod) each support all nine circuits, 6, 12 or 22 starters, on-foot starts, three timed formats and 2–4-player rooms. The default field is 12. On straights, hold **Space**, the controller jump button or **Wheelie** / **Boost**. Ease off before turning. AI drivers use the same energy limits and account for traffic.
+
+Regular circuit rules apply. Stop and turn off the ignition to dismount. Riders can be thrown by impacts, and pod turbines can fail. There are no pit stops for these classes. Bike kicks, police, vehicle theft, firearms, oil and traps stay in Total Chaos. Existing Formula and Stock trackside activities remain available.
 
 ### Backing out of trouble
 
@@ -55,7 +78,7 @@ These tools, motorcycle combat, mixed fields and vulnerable rescue crews are exc
 
 ### Calling the police
 
-Press **O**, tap **Call Police** or hold D-pad Left for 0.45 seconds. Even a downed player can call. The patrol drives to the place you called from and an officer steps out. A call has a 30-second cooldown.
+Press **O**, choose **Call police** in Actions (under More on foot or Stunts in the Comet) or hold D-pad Left for 0.45 seconds. Even a downed player can call. The patrol drives to the place you called from and an officer steps out. A call has a 30-second cooldown.
 
 The driver who provokes the police gets the stars. Hitting the patrol or officer, running them down or attacking others in sight of police raises your own level. Weapons, dropped traps and kart impacts all keep track of who caused them. Losing the patrol for ten seconds removes a star. Stop causing trouble and the search will eventually wind down even in view. Changing vehicles keeps the pursuit going.
 
@@ -112,13 +135,13 @@ Solo uses the browser's 90 Hz simulation. Online races run the same simulation o
 
 ## Solo timing and leaderboard
 
-Both classes can run any circuit in three timed modes. **Hot Lap** gives you a 150 m rolling approach and unlimited flying laps. The first crossing starts the clock. Pause and choose Setup when you are done. **Time Trial** measures three clean laps together from a standing start. **Sprint** measures one standing lap. Links can include `?series=stock&track=sonoma&mode=hotlap` or use `trial`, `sprint` or `race`.
+Formula, Stock, Bikes and Pods can run any circuit in three timed modes. **Hot Lap** gives you a 150 m rolling approach and unlimited flying laps. The first crossing starts the clock. Pause and choose Setup when you are done. **Time Trial** measures three clean laps together from a standing start. **Sprint** measures one standing lap. Links can include `?series=stock&track=sonoma&mode=hotlap` or use `trial`, `sprint` or `race`.
 
-Everyone uses medium damage and fresh medium tires each lap. Damage resets at the start of a flying lap. Wall contact, leaving the track or using the apron invalidates that attempt. Timing splits are taken at thirds of each lap, with the gap to your best clean run on this browser. A negative gap means you are ahead.
+All four series use medium damage. Cars receive fresh medium tires each lap. Damage resets at the start of a flying lap. Wall contact, leaving the track or using the apron invalidates that attempt. Timing splits are taken at thirds of each lap, with the gap to your best clean run on this browser. A negative gap means you are ahead.
 
-Open **Leaderboard** to browse any of the 54 boards, set your public driver name, or disable sharing for future runs. Each browser gets a random driver ID and alias. All drivers shows the fastest ten drivers plus your own rank. My runs stores the ten fastest clean attempts locally. Clearing browser storage gives you a new ID and removes local history. Previously posted times remain on the board. Public boards refresh every minute while open. If the server is asleep, the best pending time retries when you revisit its board with sharing enabled.
+Open **Leaderboard** to browse any of the 108 boards, set your public driver name, or disable sharing for future runs. Each browser gets a random driver ID and alias. All drivers shows the fastest ten drivers plus your own rank. My runs stores the ten fastest clean attempts locally. Clearing browser storage gives you a new ID and removes local history. Previously posted times remain on the board. Public boards refresh every minute while open. If the server is asleep, the best pending time retries when you revisit its board with sharing enabled.
 
-The existing race server hosts GET and POST /records. It checks timing, splits, class, circuit, name and request volume. Times are client-measured and intended for casual competition. No full replay verification is performed. Apply server/records.sql once to a Supabase database with the SHA-256 digest of a new random server secret substituted. Configure PF_SUPABASE_URL, PF_SUPABASE_KEY (publishable key) and PF_RECORDS_SECRET on the race server only. The private schema stores hashed driver IDs and best times separately from other apps. Absent configuration returns 503 and local times remain available.
+The existing race server hosts GET and POST /records. It checks timing, splits, class, circuit, name and request volume. Times are client-measured and intended for casual competition. No full replay verification is performed. Existing installations with the two-class constraint use `server/records-bike-pod.sql` once. For a new installation, apply server/records.sql once to a Supabase database with the SHA-256 digest of a new random server secret substituted. Configure PF_SUPABASE_URL, PF_SUPABASE_KEY (publishable key) and PF_RECORDS_SECRET on the race server only. The private schema stores hashed driver IDs and best times separately from other apps. Absent configuration returns 503 and local times remain available.
 
 ## Circuits
 
@@ -165,7 +188,7 @@ Connect a controller by USB or Bluetooth. Focus the game and press a button to w
 | D-pad right | D-pad right | Accept pickup | Request, cancel or leave ride |
 | D-pad down | D-pad down | Sound mixer | Call, board or park a kart |
 | LB | L1 | — | Toss a beach ball or return a pass |
-| View | Share | — | Open or close Gear |
+| View | Share | Hold for Actions | Tap for Gear, hold for Actions |
 | Menu | Options | Pause, resume or acknowledge retirement | Pause or acknowledge retirement |
 
 Use the D-pad to move through controls. Left and right adjust sliders and the driver selector. A selects and B goes back. On track, release both triggers to coast. Brake takes priority when both triggers are held. The bars beneath the tachometer show brake pressure on the left and throttle on the right. The right stick recenters on release and works even after retirement.
@@ -176,7 +199,7 @@ This uses the browser [standard gamepad mapping](https://www.w3.org/TR/gamepad/#
 
 ## Driving
 
-Use the left pad to steer. Adaptive mode centers under a thumb that lands near the middle. Slide sideways to turn, or tap the left or right arrow for a sharp turn. Release for straight wheels. On touchscreens, open **Steering** on the grid or in the pause menu to try the pad, tune sensitivity, or choose a fixed center. Slide your right thumb between Brake on the left and Accelerate on the right. Release both to coast. Brake takes priority if both are held. Arrow keys or WASD work on desktop. In Formula, five pairs of red lights illuminate one second apart, then go out together after a variable hold. You can rev on the grid. The car moves and the clock starts at lights out.
+In the default layout use the left pad to steer. Adaptive mode centers under a thumb that lands near the middle. Slide sideways to turn, or tap the left or right arrow for a sharp turn. Release for straight wheels. On touchscreens, open **Steering** on the grid or in the pause menu to try the pad, tune sensitivity, or choose a fixed center. Slide your right thumb between Brake on the left and Accelerate on the right. Release both to coast. Brake takes priority if both are held. Arrow keys or WASD work on desktop. In Formula, five pairs of red lights illuminate one second apart, then go out together after a variable hold. You can rev on the grid. The car moves and the clock starts at lights out.
 
 Tap **V10** or **V8**, or press **E** to switch the engine off and coast. Steering and braking still work. Tap again to restart. The crew controls ignition during automated pit stops. Each new race starts with the engine on. Switching off also quiets nearby idling cars while keeping pass-bys audible. After retirement the engine shuts down automatically and the button becomes **IDLE** for nearby engine noise. **SFX** controls all audio.
 
@@ -186,9 +209,9 @@ Pause with P, Escape or the pause button for a close-up of the car, current dama
 
 ## Sound
 
-Open **Sound** on the grid or pause menu. On track, hold **SFX** for half a second, press **M** or press **D-pad down**. Left and right on the D-pad change a slider by five percentage points. Tap **SFX** to mute or restore the previous volume.
+Open **Sound** on the grid or pause menu. On track press **M** or, in a race vehicle, press **D-pad down**. Left and right on the D-pad change a slider by five percentage points. Choose **Mute** or **Sound on** in Actions to switch audio.
 
-**Master** and mute apply to both series. This browser saves the other levels separately for Formula and Stock Cars. **Driver** emphasizes your car and tires. **Trackside** brings out passing and distant engines. **Night** softens loud effects, especially impacts. Adjust a channel to save a **Custom** mix. **Reset** restores the original channel levels for the current series and keeps your master and voice switches.
+**Master** and mute apply across the circuit games. This browser saves the other levels separately for Formula, Stock, Bikes and Pods. **Driver** emphasizes your car and tires. **Trackside** brings out passing and distant engines. **Night** softens loud effects, especially impacts. Adjust a channel to save a **Custom** mix. **Reset** restores the original channel levels for the current series and keeps your master and voice switches.
 
 Use **Track ambience** to adjust grandstands, trees, river water and harbor sounds. The engine reflections follow your position in the tunnel or under the bridge.
 
@@ -217,7 +240,7 @@ Choose **On foot** before starting solo or creating a room in [Formula](https://
 
 ### Gear
 
-Tap **Gear** while on foot or press **Z**, Xbox **View** or PlayStation **Share**. Press again for the normal tools. Number keys also work with Gear closed. The controller hints reflect your current layout.
+Choose **Actions → Gear** while on foot or press **Z**, Xbox **View** or PlayStation **Share**. Press again for the normal tools. Number keys also work with Gear closed. The controller hints reflect your current layout.
 
 | Action | Keyboard | Xbox / PlayStation with Gear open |
 | --- | --- | --- |
@@ -233,7 +256,7 @@ Tap **Gear** while on foot or press **Z**, Xbox **View** or PlayStation **Share*
 
 ### Comet and Stunt Park
 
-Start **On foot**, then select **Gear → Comet** on clear pavement. The Comet reaches 209 km/h (130 mph), between a kart and a race car. It can fly over the guardrails for up to another 15 m on open stretches. Return above the rail before landing. For free driving choose **Stunt Park**. Everyone in the same room can go there together or stay on the circuit independently.
+Start **On foot**, then select **Actions → Gear → Comet** on clear pavement. The Comet reaches 209 km/h (130 mph), between a kart and a race car. It can fly over the guardrails for up to another 15 m on open stretches. Return above the rail before landing. For free driving choose **Actions → Stunts → Stunt Park**. Everyone in the same room can go there together or stay on the circuit independently.
 
 | Action | Keyboard | Xbox / PlayStation |
 | --- | --- | --- |
@@ -335,7 +358,7 @@ The server runs the same decision code as solo races. Tactical state stays in th
 
 ## Multiplayer
 
-Choose **Multiplayer → Create room** and share the six-character code or use **Copy link**. Up to three friends can join. Each friend opens the invite and selects **Join**, or enters the code in Multiplayer. The host can start with two, three or four drivers. The host chooses the series, track, laps, grid size, start mode and damage. Each player picks a driver and tires in **Race setup**. A duplicate choice gets a free teammate when possible, then another available car. The lobby shows everyone's assigned number and tires.
+Choose **Multiplayer → Create room** and share the six-character code or use **Copy link**. Up to three friends can join. Each friend opens the invite and selects **Join**, or enters the code in Multiplayer. The host can start with two, three or four drivers. The host chooses the series, track, laps, grid size, start mode and damage. Each player picks a driver in **Race setup**. Car drivers can also choose tires. A duplicate choice gets a free teammate when possible, then another available car. The lobby shows each assigned number and applicable tires.
 
 For a private race without AI, select **Multiplayer → Players only · No AI → Create room**. The host sets this before creating the room. The field contains just the two, three or four players who joined. This also works with **On foot**. If all remaining drivers wreck, they have 30 seconds to get out. The room stays open while anyone is active on foot, subject to the normal two-hour room limit.
 

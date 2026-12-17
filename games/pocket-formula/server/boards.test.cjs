@@ -131,3 +131,16 @@ test('excess writes from one driver do not block reads or another driver',async 
   assert.equal((await get()).status,200)
   assert.equal((await post(lap,{headers:{...headers,'X-Driver':'a'.repeat(32)}})).status,200)
 })
+
+test('bike and pod records have their own boards and only pods exceed car sector speeds',async t=>{
+  const {post,calls}=await setup(t)
+  for(const series of ['bike','pod']){
+    assert.equal((await post({...lap,series})).status,200)
+    assert.equal(calls.at(-1).body.p_series,series)
+  }
+  const fast={...lap,ms:30000,splits:[9000,19200,30000]}
+  assert.equal((await post({...fast,series:'pod'})).status,200)
+  for(const series of ['stock','formula','bike','chaos'])
+    assert.equal((await post({...fast,series})).status,400)
+  assert.equal((await post({...fast,series:'pod',splits:[5000,14000,30000]})).status,400)
+})

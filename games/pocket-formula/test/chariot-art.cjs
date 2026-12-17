@@ -106,6 +106,34 @@ test('Auto trades scene resolution for frame time without resizing the layout or
   assert.equal(scene.w,2560)
 })
 
+test('zoom scales the lens in all views while the subject stays centred on the fixed buffer',()=>{
+  const {scene,env}=renderer()
+  for(const [clientWidth,clientHeight] of [[320,568],[568,320],[428,926],[926,428],[1280,720],[2560,1440]]){
+    Object.assign(scene.canvas,{clientWidth,clientHeight})
+    scene.resize()
+    const size=[scene.w,scene.h]
+    for(const footStart of [false,true]){
+      const {player}=Race.create({seed:42,foot:true,footStart}),subject=player.walk||player
+      Object.assign(subject,{s:Race.STRAIGHT+39,x:footStart?13.4:10})
+      const base=env.CircusArena.track(subject.s,subject.x)
+      for(const camera of ['Chase','Close','High']){
+        scene.options.camera=camera
+        let normal
+        for(const zoom of [1,.75,1.4,1]){
+          scene.zoom=zoom
+          scene.camera(player,.016)
+          const p=scene.projector(base)(0,0,0)
+          if(!normal)normal=p.k
+          assert.ok(Math.abs(p.k-normal*zoom)<1e-6)
+          assert.ok(Math.abs(p.x-scene.w/2)<1)
+          assert.ok(p.y>scene.horizon&&p.y<scene.h*.83)
+          assert.deepEqual([scene.w,scene.h],size)
+        }
+      }
+    }
+  }
+})
+
 test('a foot start draws the pack, then follows the runner independently of the parked team',()=>{
   const {scene,env}=renderer()
   const state=Race.create({seed:7,humans:[0,1],foot:true,footStart:true})

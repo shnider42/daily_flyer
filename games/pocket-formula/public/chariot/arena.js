@@ -149,6 +149,7 @@ globalThis.CircusArena = (() => {
       this.canvas=canvas
       this.g=canvas.getContext('2d',{alpha:false})
       this.options=options
+      this.zoom=1
       this.sky=makeSky()
       this.dust=cloud()
       this.tree=cypress()
@@ -276,7 +277,9 @@ globalThis.CircusArena = (() => {
       const base=track(r.s,r.x)
       // Lock forward to the track, even while retreating or rolling. The
       // wider shot leaves room for traffic to enter from the lower edge.
-      const f=min(w*(portrait?.93:.78),h*.91)
+      // Scale the projection, not the render buffer. Recompute eye height
+      // below so that zoom keeps the runner's feet clear of both thumbs.
+      const f=min(w*(portrait?.93:.78),h*.91)*this.zoom
       const range=(high?10.4:close?5.65:7.35)*(portrait?.83:1)
       const ground=portrait?min(.585,1-219/this.canvas.clientHeight):.624
       const horizon=min(ground-.295,high?.063:portrait?.276:close?.248:.161)
@@ -324,7 +327,7 @@ globalThis.CircusArena = (() => {
       this.yaw+=(target-this.yaw)*min(1,dt*6)
       const c=base.c*cos(this.yaw)-base.d*sin(this.yaw),d=base.d*cos(this.yaw)+base.c*sin(this.yaw)
       const shake=this.kick*h*.009
-      const f=min(w*(portrait?.92:.84),h*1.1)
+      const f=min(w*(portrait?.92:.84),h*1.1)*this.zoom
       this.f=f
       const eye=high?8.4:close?2.97:4.55
       this.eye=eye*min(1.52,1.02*h/f)

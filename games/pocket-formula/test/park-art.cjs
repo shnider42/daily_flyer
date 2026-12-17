@@ -7,7 +7,7 @@ const {join}=require('node:path')
 const code=['freeride','stunt-park'].map(name=>readFileSync(join(__dirname,'../public',name+'.js'),'utf8')).join('\n;\n')
 
 function scene(W,H,angled=true){
-  const captures={skies:0,cars:[],rings:[],balls:[],shadows:[],effects:[],stack:0}
+  const captures={skies:0,cars:[],scales:[],rings:[],balls:[],shadows:[],effects:[],stack:0}
   const noop=()=>{}
   const trace=(...args)=>{if(!args.every(Number.isFinite))assert.fail('non-finite projection '+args)}
   const gradient=()=>({addColorStop:noop})
@@ -23,14 +23,15 @@ function scene(W,H,angled=true){
       const {x,y,z}=view.center
       trace(x,y,z)
       captures.cars.push(k)
+      captures.scales.push(view.center.k)
     },
     effects(g,k){captures.effects.push(k)}
   }
   const Midway={paintBall(g,b){captures.balls.push(b)}}
   const [park,geometry]=new Function('document','W','H','angled','CarArt','Midway',code+
     '\n;const D=1,Kart=Freeride,chaseHeading=yaw=>yaw;return [StuntPark,Kart]')(document,W,H,angled,CarArt,Midway)
-  function draw(k,others=[]){
-    park.draw(g,k,[{kart:k},...others],1.4)
+  function draw(k,others=[],zoom){
+    park.draw(g,k,[{kart:k},...others],1.4,undefined,zoom)
     assert.equal(captures.stack,0)
   }
   return {draw,geometry,captures}
@@ -69,5 +70,17 @@ test('the park projects a complete lap of ramps and hoops through the near plane
       draw(pilot)
       assert.equal(captures.effects.at(-1),pilot)
     }
+  }
+})
+
+test('the personal camera zoom follows the Comet into the airfield',()=>{
+  for(const angled of [true,false]){
+    const {draw,captures}=scene(393,852,angled)
+    const k=car()
+    for(const zoom of [undefined,.75,1.4,1])draw(k,[],zoom)
+    const [base,wide,near,reset]=captures.scales
+    assert.ok(Math.abs(wide/base-.75)<1e-6)
+    assert.ok(Math.abs(near/base-1.4)<1e-6)
+    assert.equal(base,reset)
   }
 })

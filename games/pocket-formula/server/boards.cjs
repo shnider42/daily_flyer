@@ -9,18 +9,19 @@ const validAlias = value => typeof value==='string' && /^[a-zA-Z0-9 _-]{2,12}$/.
 
 function validBoard({track,series,mode}){
   return typeof track==='string' && Object.hasOwn(LENGTHS,track) &&
-    ['formula','stock'].includes(series) && ['hotlap','trial','sprint'].includes(mode)
+    ['formula','stock','bike','pod'].includes(series) && ['hotlap','trial','sprint'].includes(mode)
 }
 
-// Sanity checks for client-timed runs, not proof of clean driving. The car
-// tops out at 91 m/s. Leave room for the shorter line on the inside of bends.
-function plausible({track,mode,ms,splits}){
+// Allow for a shorter line around bends at the pod's 125 m/s maximum,
+// keeping the existing 91 m/s car limit and margin for the other classes.
+function plausible({track,mode,ms,splits,series}){
+  const speedLimit=series==='pod'?145:105
   const laps=mode==='trial'?3:1
   if(!Number.isSafeInteger(ms)||ms>7200000||!Array.isArray(splits)||
       splits.length!==3*laps||splits.at(-1)!==ms)return false
   let previous=0
   for(const split of splits){
-    if(!Number.isSafeInteger(split)||split-previous<LENGTHS[track]*1000/(3*105))return false
+    if(!Number.isSafeInteger(split)||split-previous<LENGTHS[track]*1000/(3*speedLimit))return false
     previous=split
   }
   return true

@@ -1,6 +1,14 @@
 'use strict'
 const $=id=>document.getElementById(id),canvas=$('scene'),g=canvas.getContext('2d')
 let W,H,D,autoBudget=1750000,frameSum=0,samples=0,dirty=true
+// A preference in projection space, independent of device pixel ratio,
+// graphics quality, controls, physics and the circuit map.
+let cameraZoom=1
+function setCameraZoom(percent){
+  const value=Number(percent)
+  cameraZoom=Number.isFinite(value)?clamp(value,75,140)/100:1
+  dirty=true
+}
 function sizeScreen(){
   W=$('gameRoot')?.clientWidth||innerWidth;H=$('gameRoot')?.clientHeight||innerHeight
   const pixels=quality==='High'?4500000:quality==='Low'?690000:autoBudget
@@ -79,26 +87,29 @@ function lookAround(){
 // Measure the visible controls in game coordinates, including Safari's safe
 // insets and visual viewport scale. No layout reads on steady-state frames.
 let padSpace
+const tracksidePads=['footButtons','runPad','goFun','getKart','actionBtn']
 if(typeof ResizeObserver!=='undefined'){
   const observer=new ResizeObserver(()=>{padSpace=null})
-  for(const id of ['gameRoot','footButtons','runPad','goFun','getKart','crewInfo']){
+  for(const id of ['gameRoot','crewInfo',...tracksidePads]){
     if($(id))observer.observe($(id))
   }
 }
 function tracksideSpace(){
-  const layout=$('hud').className
-  if(padSpace&&padSpace.layout===layout&&padSpace.w===W&&padSpace.h===H)return padSpace
+  const layout=$('hud').className,preset=document.documentElement?.dataset?.layout
+  if(padSpace&&padSpace.layout===layout&&padSpace.preset===preset&&padSpace.w===W&&padSpace.h===H)return padSpace
   const root=$('gameRoot').getBoundingClientRect()
-  const right=$('footButtons').getBoundingClientRect()
   const info=$('crewInfo').getBoundingClientRect()
   const sx=W/(root.width||W),sy=H/(root.height||H)
-  let left=0
-  for(const id of ['runPad','getKart','goFun']){
-    const rect=$(id).getBoundingClientRect()
-    if(rect.width&&rect.right<root.left+root.width*.5)left=max(left,(rect.right-root.left)*sx)
+  let left=0,right=W,bottom=H
+  for(const id of tracksidePads){
+    const rect=$(id)?.getBoundingClientRect?.()
+    if(!rect?.width||!rect.height||id==='actionBtn'&&rect.top<root.top+root.height*.33)continue
+    // The thumb clusters can swap sides without changing dimensions.
+    if(rect.left+rect.width/2<root.left+root.width/2)left=max(left,(rect.right-root.left)*sx)
+    else right=min(right,(rect.left-root.left)*sx)
+    bottom=min(bottom,(rect.top-root.top)*sy)
   }
-  return padSpace={layout,w:W,h:H,left,right:right.width?(right.left-root.left)*sx:W,
-    bottom:right.height?(right.top-root.top)*sy:H,top:info.height?(info.bottom-root.top)*sy:0}
+  return padSpace={layout,preset,w:W,h:H,left,right,bottom,top:info.height?(info.bottom-root.top)*sy:0}
 }
 // A trackside view stays local to the driver. Forward on the stick is
 // always up the circuit. Offset the framing to keep passing cars in view.
@@ -108,8 +119,9 @@ function walkingCamera(w,mode){
     w.scoot?min(W/22,H/24):min(W/(16+min(12,abs(w.t)*.77)),H/17)
   if(mode==='chase')k*=1.22
   if(mode==='flat')k*=.9
+  k*=cameraZoom
   // On small phones the music pads would cover the musician. Leave
-  // room for the whole kit while keeping the joystick on the left.
+  // room for the whole kit between the thumb controls.
   const playing=w.instrument&&typeof gearOpen!=='undefined'&&gearOpen
   const x=W*.5,tilted=mode?mode!=='flat':angled
   let y=playing&&H>=W?min(H*.52,H-283):H*(w.ride!=null?.69:w.scoot?.60:.52)
@@ -122,7 +134,7 @@ function walkingCamera(w,mode){
   // The scanline renderer projects around the screen centre. Bias the
   // camera in world space so feet and helmets stay aligned with the wall.
   const offset=side*min(W*.265/k,abs(w.t)*.55)
-  const bias=playing&&W>H?min(offset,(W*.5-min(W*.46,H<=500?300:400)-85)/k):offset
+  const bias=!mode&&playing&&W>H?min(offset,(W*.5-min(W*.46,H<=500?300:400)-85)/k):offset
   let shift=w.camera?w.t*.65:w.ride!=null?0:bias
   if(mode){
     const space=tracksideSpace()
@@ -142,7 +154,7 @@ function walkingCamera(w,mode){
   }
   if(gust){
     const across=1-min(1,gust.age/gust.air)
-    k+=lift*(min(W/24,H/33)-k)
+    k+=lift*(min(W/24,H/33)*cameraZoom-k)
     shift+=lift*(gust.side*across*min(W*.15/k,5)-shift)
     y+=lift*(H*.69-y)
   }
@@ -231,10 +243,23 @@ function camera(){
   const target=car.isKart?84+speed*19:(110+speed*30)*chase+(range-10)*(1-chase)
   const ratio=hypot(max(x,W-x)*cr,y)/(scale*target)
   const weight=clamp((chase+onboard)*2,0,1)
-  const f=grid?H*1.32:comet||sideMode?H*3.2:H*2.38*(1-weight)+weight*y*sr/max(.025,cr-min(cr*.83,ratio))
-  const topDen=cr-y*sr/f
-  const corner=hypot(max(x,W-x)*cr,y)/topDen
-  const k=max(corner/range,sideMode?scale:scale*(1+.43*wreck)*(car.isKart&&!comet?1.21-.12*speed:1))
+  let f=grid?H*1.32:comet||sideMode?H*3.2:H*2.38*(1-weight)+weight*y*sr/max(.025,cr-min(cr*.83,ratio))
+  const diagonal=hypot(max(x,W-x)*cr,y)
+  let corner=diagonal/(cr-y*sr/f)
+  let k=max(corner/range,sideMode?scale:scale*(1+.43*wreck)*(car.isKart&&!comet?1.21-.12*speed:1))
+  if(!grid&&cameraZoom!==1){
+    k*=cameraZoom
+    // A wider lens can push the far corners off the cached road tile.
+    // Relax perspective at the far end before limiting the local scale.
+    const reach=car.isKart?116:200
+    if(corner>k*reach){
+      if(sr){
+        f=max(f,y*sr/max(.01,cr-diagonal/(k*reach)))
+        corner=diagonal/(cr-y*sr/f)
+      }
+      k=max(k,corner/reach)
+    }
+  }
   const bearing=heading+onboard*angle(p.a+car.yaw-heading)*.84
   const rot=-bearing-PI/2-look
   const cam={x,y,k,pitch,f,rot,p,s,co:cos(rot),si:sin(rot),cr,sr,radius:corner/k,
@@ -327,12 +352,15 @@ function pitCrew(c,t){
   }
   g.restore()
 }
+// Bikes and pods also run in single-class races. Only the mixed grid
+// uses combat, police and hijacking, including when joining by invitation.
+const chaosActive=()=>typeof mixedSeries!=='undefined'&&mixedSeries
 function drawWorld(t,cam){
   g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
   if(state!=='grid'&&me.walk?.kart&&me.kart?.park){
     g.setTransform(D,0,0,D,0,0)
     const mode=typeof tracksideMode==='function'&&tracksideMode()
-    return StuntPark.draw(g,me.kart,cars,t,mode)
+    return StuntPark.draw(g,me.kart,cars,t,mode,cameraZoom)
   }
   cam??=camera()
   Terrain.move(cam,g,state!=='grid'&&(quality==='Low'||(quality==='Auto'&&autoBudget<1050000)))
@@ -343,7 +371,7 @@ function drawWorld(t,cam){
   if(mounted)Onboard.distance(g,cam)
   if(art)CircuitArt.draw(cam,t)
   if(me.kind&&typeof ChaosArt!=='undefined')ChaosArt.loose?.(g,cars,me,t,cam)
-  if(me.kind&&typeof CombatArt!=='undefined')CombatArt.road(g,cars,me,t,cam)
+  if(chaosActive()&&typeof CombatArt!=='undefined')CombatArt.road(g,cars,me,t,cam)
   if(me.walk)DriverArt.trackside(g,cars,me,t,cam)
   const visible=[],flying=[],field=typeof Kart==='undefined'?cars:Kart.field(cars,true)
   for(const c of field)if(c.breaks&&!(art&&CircuitArt.otherDeck(cam,c.s)))Wreckage.draw(g,cam,c,t,flying)
@@ -371,7 +399,7 @@ function drawWorld(t,cam){
   }
   for(const part of flying)Wreckage.drawPart(g,cam,part)
   if(typeof RecoveryArt!=='undefined')RecoveryArt.vehicles(g,cars,me,t,cam)
-  if(me.kind&&typeof PoliceArt!=='undefined')PoliceArt.vehicles(g,cars,me,t,cam)
+  if(chaosActive()&&typeof PoliceArt!=='undefined')PoliceArt.vehicles(g,cars,me,t,cam)
   if(typeof GustArt!=='undefined')GustArt.draw(g,cars,me,t,cam)
   for(const c of cars){
     if(c.walk?.gear)LooseGear.draw(g,c,cam)
@@ -381,9 +409,9 @@ function drawWorld(t,cam){
   if(typeof DriverArt!=='undefined')DriverArt.actions?.(g,cars,me,t,cam)
   if(typeof RecoveryArt!=='undefined')RecoveryArt.actions(g,cars,me,t,cam)
   if(typeof RocketArt!=='undefined')RocketArt.draw(g,cars,me,t,cam)
-  if(me.kind&&typeof CombatArt!=='undefined')CombatArt.draw(g,cars,me,t,cam)
-  if(me.kind&&typeof PoliceArt!=='undefined')PoliceArt.actions(g,cars,me,t,cam)
-  if(typeof TheftArt!=='undefined'&&me.kind)TheftArt.draw(g,cars,me,t,cam)
+  if(chaosActive()&&typeof CombatArt!=='undefined')CombatArt.draw(g,cars,me,t,cam)
+  if(chaosActive()&&typeof PoliceArt!=='undefined')PoliceArt.actions(g,cars,me,t,cam)
+  if(chaosActive()&&typeof TheftArt!=='undefined')TheftArt.draw(g,cars,me,t,cam)
   if(typeof Midway!=='undefined')Midway.draw(g,cars,me,t,cam)
   // Mark only the local driver's loose helmet, at a constant screen size.
   if(me.walk&&!me.walk.kart&&!me.walk.hit&&me.helmet&&Helmet.ready(me.helmet)&&!(art&&CircuitArt.otherDeck(cam,me.helmet.s))){
@@ -413,19 +441,60 @@ function drawWorld(t,cam){
 }
 const mini=$('map').getContext('2d')
 let outline,outlineTrack
+function mapFrame(ctx){
+  ctx.translate(130,150)
+  // Allow space for the outside wall, the runner and the tip of the arrow.
+  ctx.scale(.91,.91)
+  ctx.lineJoin='round'
+  return mapTransform(ctx)
+}
+function mapPlayer(x,y,a,unit){
+  mini.translate(x,y)
+  mini.rotate(a)
+  mini.scale(unit,unit)
+  mini.beginPath()
+  mini.moveTo(17,0);mini.lineTo(-11,-12);mini.lineTo(-6,0);mini.lineTo(-11,12);mini.closePath()
+  mini.strokeStyle='#07111c';mini.lineWidth=6;mini.lineJoin='round';mini.stroke()
+  mini.fillStyle='#dcff39';mini.fill()
+}
+function parkMap(k){
+  // The airfield has a separate coordinate system. Its long axis runs up
+  // this map, with the next gate in gold and other pilots in team colors.
+  const unit=130/Kart.parkS,side=Kart.parkT*unit
+  mini.translate(130,150)
+  mini.fillStyle='#07111cbf';mini.fillRect(-side,-130,side*2,260)
+  mini.strokeStyle='#f4f6f5';mini.lineWidth=4;mini.strokeRect(-side,-130,side*2,260)
+  mini.fillStyle='#9caec45c';mini.fillRect(-9,-128,18,256)
+  for(const [i,ring] of Kart.rings.entries()){
+    const next=i===k.nextRing
+    mini.beginPath();mini.arc(ring.t*unit,-ring.s*unit,next?11:6,0,7)
+    mini.strokeStyle=next?'#ffcf43':'#aee7f6';mini.lineWidth=next?6:3;mini.stroke()
+  }
+  for(const c of cars)if(c!==me&&c.kart?.park){
+    mini.beginPath();mini.arc(c.kart.t*unit,-c.kart.s*unit,8,0,7)
+    mini.fillStyle=c.color;mini.fill();mini.lineWidth=2;mini.strokeStyle='#fff';mini.stroke()
+  }
+  mapPlayer(k.t*unit,-k.s*unit,k.yaw-PI/2,1)
+}
 function drawMap(){
+  mini.resetTransform();mini.clearRect(0,0,260,300)
+  const self=me.walk?.kart&&me.kart||me.walk||me
+  if(self.park)return parkMap(self)
+  // Rasterize the static circuit once. Only moving markers and live flags
+  // have to be redrawn as the pack moves.
   if(outlineTrack!==circuit||!outline){
     outlineTrack=circuit
-    outline=new Path2D()
-    for(let i=0;i<L;i+=6)outline.lineTo(at(i).x,at(i).y)
-    outline.closePath()
+    outline=document.createElement('canvas')
+    outline.width=260;outline.height=300
+    const ctx=outline.getContext('2d'),scale=mapFrame(ctx)
+    ctx.beginPath()
+    for(let i=0;i<L;i+=6)ctx.lineTo(at(i).x,at(i).y)
+    ctx.closePath()
+    ctx.strokeStyle='#07111ce0';ctx.lineWidth=101*scale;ctx.stroke()
+    ctx.strokeStyle='#f4f6f5';ctx.lineWidth=38*scale;ctx.stroke()
   }
-  mini.resetTransform();mini.clearRect(0,0,260,300)
-  mini.translate(130,150)
-  const scale=mapTransform(mini)||1
-  mini.lineJoin='round'
-  mini.strokeStyle='#07111ce0';mini.lineWidth=101*scale;mini.stroke(outline)
-  mini.strokeStyle='#f4f6f5';mini.lineWidth=38*scale;mini.stroke(outline)
+  mini.drawImage(outline,0,0)
+  const scale=mapFrame(mini)
   for(const c of cars)if(c.hazard){
     mini.beginPath()
     for(let j=Flags.range(c.hazard);j>=0;j-=6){
@@ -439,15 +508,23 @@ function drawMap(){
     mini.strokeStyle='#1a2024';mini.lineWidth=16*scale;mini.stroke()
   }
   for(const c of cars){
-    if(c.finished&&c!==me)continue
-    if(c.walk&&!c.walk.safe){
-      const w=at(c.walk.s)
-      mini.fillStyle='#ffda35';mini.fillRect(w.x-85*scale,w.y-85*scale,170*scale,170*scale)
-    }
+    if(c===self||c.finished&&c!==me)continue
     const p=at(c.s)
-    mini.fillStyle=c.d.out?'#888':c.color;mini.lineWidth=19*scale;mini.strokeStyle=c.human&&c!==me?'#fff':'#09131c'
-    mini.beginPath();mini.arc(p.x,p.y,(c===me?106:c.human?85:65)*scale,0,7);mini.fill();mini.stroke()
+    mini.fillStyle=c.d.out?'#888':c.color;mini.lineWidth=19*scale;mini.strokeStyle=c.human?'#fff':'#09131c'
+    mini.beginPath();mini.arc(p.x,p.y,(c.human?85:65)*scale,0,7);mini.fill();mini.stroke()
+    if(c!==me&&c.walk){
+      const driver=c.walk.kart&&c.kart||c.walk
+      if(driver.park||c.walk.safe&&!c.human)continue
+      const w=point(driver.s,driver.t),r=76*scale
+      mini.fillStyle=c.walk.safe?'#83dcff':'#ffda35'
+      mini.fillRect(w.x-r,w.y-r,2*r,2*r)
+      mini.strokeStyle='#09131c';mini.strokeRect(w.x-r,w.y-r,2*r,2*r)
+    }
   }
+  // The active driver stays above the pack. Their parked machine keeps
+  // its smaller team dot until they get back in.
+  const p=point(self.s,self.t)
+  mapPlayer(p.x,p.y,p.a+(self.yaw||0),scale/.118)
 }
 const profile=$('climb').getContext('2d')
 let skyline,profileTrack,peak
@@ -894,7 +971,7 @@ function crewHud(w,key,locked,steal){
     const action=w.instrument==='guitar'?'Guitar solo':'Drum fill'
     const style=Jam.styles[w.instrument][w.phrase-1]
     title=name+' '+(w.part+1)+' · '+(style||'120 BPM')
-    detail=!sfx?'Sound off · Tap SFX':style?(w.chaining?'Chaining':'Playing')+' · Take '+(w.take+1)+'/4':
+    detail=!sfx?'Sound off · Open Actions':style?(w.chaining?'Chaining':'Playing')+' · Take '+(w.take+1)+'/4':
       (typeof gearOpen!=='undefined'&&gearOpen?'Tap for a bar · Hold to chain':hint('engine','E',action))
     progress=style?clamp((w.beat-w.soloAt)/2,0,1):w.beat%2/2
     $('useKit').disabled=false
@@ -985,7 +1062,7 @@ function trackside(){
     const key=Controller.key('car')?'D-pad →':touch?'Tap':'J'
     textAt('giveRide','#'+rider.number+(can?' · '+key+' to pick up':d>12?' needs a ride · '+Math.ceil(d)+' m':' · Slow for pickup'))
   }
-  const option=me.kind&&typeof theftOption==='function'&&theftOption()
+  const option=chaosActive()&&typeof theftOption==='function'&&theftOption()
   const defend=option&&(!w||w.kart)&&option.walk?.theft
   const steal=!defend&&option
   $('stealRide').hidden=!steal
@@ -998,8 +1075,8 @@ function trackside(){
     $('resistTheft').style.setProperty('--resist',Math.round(100*(defend.resist||0)/.9)+'%')
   }
   $('leaveCar').hidden=!!defend||count>0||Online.ended||!Foot.canExit(me)
-  $('leaveTip').hidden=!me.kind||me.d.out
-  if(!$('leaveCar').hidden&&me.kind&&!me.d.out){
+  $('leaveTip').hidden=!chaosActive()||me.d.out
+  if(!$('leaveCar').hidden&&chaosActive()&&!me.d.out){
     textAt('leaveTip',me.engineOff?'Off · Slower to steal':me.kind==='chariot'?'Ready · Easy to steal':'Running · Easy to steal')
   }
   $('hud').classList.toggle('walking',!!w)
@@ -1060,15 +1137,16 @@ function machineHud(){
   $('chaosBoost').hidden=!active||!touch
   if(!active)return false
   const team=me.kind==='chariot',bike=me.kind==='bike',move=team?'Surge':bike?'Wheelie':'Boost'
-  const name=me.bash?(bike?'Kick':'Bash'):me.winded?'Rest':bike&&!touch&&!me.boosting?'Wheelie / Kick':move
+  const kick=bike&&chaosActive()
+  const name=me.bash&&chaosActive()?(bike?'Kick':'Bash'):me.winded?'Rest':kick&&!touch&&!me.boosting?'Wheelie / Kick':move
   const key=typeof Controller!=='undefined'&&Controller.key?.('jump')||(touch?'':'Space')
   textAt('chaosPower',name+' '+Math.round(100*me.energy)+'%'+(key?' · '+key:''))
-  textAt('chaosBoost',team?'Surge / Bash':bike?'Wheelie / Kick':'Boost')
+  textAt('chaosBoost',team?'Surge / Bash':kick?'Wheelie / Kick':move)
   return true
 }
 const unitNames={patrol:'Patrol',interceptor:'Interceptor',tank:'Tank',block:'Roadblock',heli:'Helicopter'}
 function policeHud(){
-  const law=me.kind&&me.law,button=$('callPolice')
+  const law=chaosActive()&&me.law,button=$('callPolice')
   button.hidden=!law||count>0||Online.ended||typeof Police==='undefined'
   if(button.hidden)return
   const stars=law.stars,wait=Math.ceil(law.wait)
@@ -1098,7 +1176,7 @@ function policeHud(){
 }
 function loadoutHud(){
   const tray=$('loadout')
-  tray.hidden=!(me.kind&&typeof canUseWeapon==='function'&&canUseWeapon())
+  tray.hidden=!(chaosActive()&&typeof canUseWeapon==='function'&&canUseWeapon())
   if(tray.hidden)return
   const gun=selectedWeapon==='pistol'||selectedWeapon==='machine'
   const wait=me.combat?.wait||0
@@ -1120,9 +1198,9 @@ function drawHud(throttle=0){
   policeHud()
   loadoutHud()
   $('hud').classList.toggle('mounted',typeof cameraMode==='string'&&cameraMode==='onboard'&&!me.d.out&&!me.walk)
-  $('map').hidden=count>-.45
-  $('profile').hidden=count>-.45||!!me.d.out
-  if(count<=-.45&&!me.walk){drawMap();if(!me.d.out)drawProfile()}
+  if(!$('map').hidden)drawMap()
+  $('profile').hidden=count>-.45||!!me.d.out||!!me.walk
+  if(!$('profile').hidden)drawProfile()
   if(typeof timed==='undefined'||!timed){
     textAt('fieldSize',me.d.out?'':'/'+cars.length)
     textAt('place','P'+position());textAt('timer',time())
@@ -1174,7 +1252,7 @@ function carReport(){
   const note=crew?['Crew '+stat(crew.points,'pt'),stat(crew.runs,'run'),stat(crew.assists,'assist'),stat(crew.hits,'hit'),stat(crew.photos,'photo')].join(' · ')+(crew.sprint?' · 60 m '+(crew.sprint/1000).toFixed(2)+'s':'')+
     (crew.kartBest?' · Kart 200 m '+(crew.kartBest/1000).toFixed(2)+'s':'')+
     (crew.best?' · Best delivery '+(crew.best/1000).toFixed(2)+'s':''):''
-  const steals=me.kind&&me.steals?stat(me.steals,'ride')+' stolen':''
+  const steals=chaosActive()&&me.steals?stat(me.steals,'ride')+' stolen':''
   textAt('repairReport',[steals,note,repairable?'Tires + repairs · '+repair.toFixed(1)+' s':'',assessment].filter(Boolean).join('\n'))
   $('condition').style.color=me.d.out?'#ff8c58':list.length?'#ffce7b':''
   $('issues').replaceChildren(...list.map(s=>{

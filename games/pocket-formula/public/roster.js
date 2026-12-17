@@ -137,11 +137,36 @@ const Roster=(()=>{
     if(!seats.includes(stockHome))field.push(stockHome)
     return field.concat(seats)
   }
+  // Single-class bikes and pods share racecraft profiles and a fictional
+  // championship roster. The kind selects a drivetrain, never a ruleset.
+  const dedicated=series=>series==='bike'||series==='pod'
+  const labels={formula:'Formula',stock:'Stock cars',bike:'Bikes',pod:'Pods',chaos:'Total Chaos'}
+  const seriesIds=Object.keys(labels)
+  const squads=[
+    ['Redline','Inez Cruz','Ezra Green'],['Seabird','Sol Alves','Cleo Shen'],
+    ['Apex Works','Kit Webb','Omar Diaz'],['Indigo','Zoe Chen','Emil Ruiz'],
+    ['Forge','Cal Reyes','Mika Byrne'],['Slipstream','Nina Roy','Devin Kim'],
+    ['Disco','Tae Lim','Viv Jones'],['Summit','Mae Ivers','Akio Mori'],
+    ['Cloud Nine','Ira Long','Liv Bell'],['Archer','Ada Blake','Kofi Hart'],
+    ['Granite','Lex Stone','Pia Costa']
+  ]
+  const oneMake={}
+  for(const kind of ['bike','pod']){
+    const list=entries.map(({number,color,accent},i)=>{
+      const pair=squads[i>>1],a=styles[number]
+      const note=a.attack>.7?'Attacks small gaps.':a.defend>.7?'Protects the inside.':'Waits for an opening.'
+      const method=a.brake>.7?'Brakes late.':a.apex>.6?'Holds a tight line.':'Takes a wider arc.'
+      return {kind,number,team:pair[0],name:pair[1+(i%2)],color:i%2?accent:color,accent:i%2?color:accent,
+        style:{...a,note:note+' '+method}}
+    })
+    oneMake[kind]={list,home:{...home,kind,name:kind==='bike'?'Rider 42':'Pilot 42'}}
+  }
+  const entrants=id=>dedicated(id)?oneMake[id].list:id==='stock'?stockEntries:id==='chaos'?chaosEntries:entries
+  const local=id=>dedicated(id)?oneMake[id].home:id==='stock'?stockHome:home
   // Saved races and older clients selected the car type through the track.
   // An explicit series always wins, even on either of the two ovals.
   const series=(track,choice)=>choice??(track==='talladega'?'stock':'formula')
-  const valid=(id,track,choice)=>Number.isInteger(id)&&!!(choice==='chaos'?chaosEntries:
-    series(track,choice)==='stock'?stockEntries:entries)[id]
+  const valid=(id,track,choice)=>Number.isInteger(id)&&!!entrants(series(track,choice))[id]
   const sizes=[6,12,22]
   const size=n=>n===33||sizes.includes(n)?n:22
   // The previous garage saved array offsets. Migrate by driver, so a team
@@ -151,13 +176,13 @@ const Roster=(()=>{
     if(key){const id=entries.findIndex(c=>c.number===key);return valid(id)?id:null}
     return oldGrid[legacy]??null
   }
-  function formulaGrid(seats,gridSize){
+  function sprintGrid(seats,gridSize,pool){
     // Mix team colors through the pack and spread small grids across teams.
     const field=[],seen=new Set(seats.map(c=>c.team))
     for(let pass=0;pass<2;pass++){
       teams.forEach((_,i)=>{
         for(const side of [i%2,1-i%2]){
-          const car=entries[i*2+side]
+          const car=pool[i*2+side]
           if(seen.has(car.team)!==!!pass||seats.includes(car)||field.includes(car))continue
           field.push(car)
           seen.add(car.team)
@@ -202,11 +227,11 @@ const Roster=(()=>{
   // guest must never change an earlier driver's assigned car.
   function grid(drivers=[],gridSize,track,choice,playersOnly=0){
     if(choice==='chaos')return chaosGrid(drivers,gridSize,playersOnly)
-    const stock=series(track,choice)==='stock'
-    const pool=stock?stockEntries:entries,custom=stock?stockHome:home
+    const id=series(track,choice),stock=id==='stock'
+    const pool=entrants(id),custom=local(id)
     const select=id=>valid(id,track,choice)?pool[id]:custom
     const seats=[select(drivers[0])]
-    const build=()=>stock?stockGrid(seats):formulaGrid(seats,gridSize)
+    const build=()=>stock?stockGrid(seats):sprintGrid(seats,gridSize,pool)
     let field=build()
     for(let slot=1;slot<Math.min(drivers.length,maxPlayers);slot++){
       const id=drivers[slot]
@@ -226,7 +251,7 @@ const Roster=(()=>{
     // field then contains just the occupied seats, with no placeholder cars.
     return playersOnly?field.slice(-playersOnly):field
   }
-  return {maxPlayers,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
+  return {maxPlayers,dedicated,labels,seriesIds,entrants,local,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
 })()
 
 if(typeof module!=='undefined'&&module.exports)module.exports=Roster

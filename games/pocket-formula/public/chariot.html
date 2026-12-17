@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#291515">
 <title>Pocket Chariots • DFE</title>
-<link rel="stylesheet" href="chariot/style.css?v=3">
+<link rel="stylesheet" href="chariot/style.css?v=36">
+<link rel="stylesheet" href="cockpit.css?v=36">
 <link rel="preload" href="chariot/circus.webp" as="image">
 </head>
 <body>
@@ -14,10 +15,11 @@
 <div id="hud" hidden>
   <div id="raceBar">
     <div id="times"><strong id="place"></strong><div><b id="lap"></b><span id="clock"></span></div></div>
-    <canvas id="map" width="360" height="110" aria-label="Position of teams on the oval"></canvas>
+    <canvas id="map" width="360" height="124" aria-label="You are the white ring. A gold square marks your empty chariot."></canvas>
     <div id="buttons">
       <button id="view" aria-label="Cycle camera (C)" title="Cycle camera (C)"><svg viewBox="0 0 24 20"><path d="M2 4h13v12H2zM15 8l7-4v12l-7-4z"/></svg></button>
       <button id="sound" aria-label="Toggle sound (M)" title="Toggle sound (M)"><svg viewBox="0 0 24 20"><path d="M2 7h4l6-5v16l-6-5H2z"/><path id="waves" d="M16 6q4 4 0 8M19 3q7 7 0 14"/><path id="silent" d="M16 7l6 6m-6 0 6-6"/></svg></button>
+      <button id="controls" aria-label="Controls and zoom (I)" title="Controls and zoom (I)" aria-keyshortcuts="I"><svg viewBox="0 0 24 20"><path d="M1 5h4m6 0h12M1 15h12m6 0h4"/><circle cx="8" cy="5" r="3"/><circle cx="16" cy="15" r="3"/></svg></button>
       <button id="pause" aria-label="Pause (Esc)" title="Pause (Esc)"><svg viewBox="0 0 24 20"><path stroke-width="5" d="M7 2v16M17 2v16"/></svg></button>
     </div>
   </div>
@@ -58,8 +60,9 @@
   <div id="bill">
     <div class="eyebrow"><span class="mark"></span> DFE &nbsp; / &nbsp; Circus Aurelia</div>
     <h1><span>Pocket</span> Chariots</h1>
-    <nav aria-label="Racing series" style="grid-template-columns:repeat(3,1fr) 1.15fr;text-align:center;font-size:clamp(12px,3.25vw,.95em)">
-      <a href="index.html?series=formula">Formula</a><a href="index.html?series=stock">Stock cars</a><b aria-current="page">Chariots</b><a href="index.html?series=chaos">Total Chaos</a>
+    <nav aria-label="Racing series">
+      <a href="index.html?series=formula">Formula</a><a href="index.html?series=stock">Stock cars</a><b aria-current="page">Chariots</b>
+      <a href="index.html?series=bike">Bikes</a><a href="index.html?series=pod">Pods</a><a href="index.html?series=chaos">Total Chaos</a>
     </nav>
     <div id="entry">
       <div class="choices"><span>Driver</span><button id="prev" aria-label="Previous driver">‹</button><strong id="driver"></strong><button id="next" aria-label="Next driver">›</button></div>
@@ -69,7 +72,7 @@
     </div>
     <p id="best"></p>
     <div id="launchers"><button id="start" class="primary">Solo race <span>➜</span></button><button id="multi">Multiplayer</button></div>
-    <div id="extras"><button data-open="guide">How to race</button><button data-open="settings">Options</button></div>
+    <div id="extras"><button data-open="guide">How to race</button><button data-controls>Controls</button><button data-open="settings">Options</button></div>
     <div id="tip"></div>
   </div>
 </main>
@@ -99,7 +102,7 @@
     <div class="eyebrow">Circus Aurelia</div><h2 id="pauseTitle">Race paused</h2>
     <p id="onlinePause" hidden>The race keeps going. Your driver has released the controls.</p>
     <button class="primary" id="resume">Resume</button>
-    <div class="row"><button data-open="guide">How to race</button><button data-open="settings">Options</button></div>
+    <div class="row"><button data-open="guide">How to race</button><button data-controls>Controls</button><button data-open="settings">Options</button></div>
     <div class="row" id="localPause"><button data-action="restart">Restart</button><button data-action="home">Race setup</button></div>
     <div class="row" id="sharedPause" hidden><button id="retire">Retire &amp; watch</button><button id="quitRoom">Leave race</button></div>
   </section>
@@ -116,6 +119,7 @@
   </section>
   <section id="settings" hidden>
     <div class="eyebrow">Pocket Chariots</div><h2>Options</h2>
+    <div class="row"><button data-controls>Controls and zoom</button></div>
     <div id="sliders"></div>
     <div class="row"><button id="detail"></button><button id="camera"></button></div>
     <div class="row"><button id="gore"></button><button id="shake"></button></div>
@@ -138,10 +142,14 @@
         <tr><td>Grab / steal / bank</td><td>E</td><td>RB / R1</td></tr>
         <tr><td>Return to cart</td><td>R</td><td>B / ○</td></tr>
         <tr><td>Camera</td><td>C</td><td>Y / △</td></tr>
+        <tr><td>Zoom in / out</td><td>+ / − or wheel</td><td>D-pad ↑ / ↓</td></tr>
+        <tr><td>Reset zoom</td><td>Backspace</td><td>D-pad ←</td></tr>
+        <tr><td>Controls</td><td>I</td><td>D-pad →</td></tr>
         <tr><td>Pause</td><td>Esc or P</td><td>Menu</td></tr>
       </tbody>
     </table>
     <p>Surge down the straights. Release to recover stamina. Bash when a rival is alongside. Wrecks stay on the sand.</p>
+    <p>The white ring follows you on the map, even on foot. A gold square shows your empty chariot. Use the sliders button to change zoom, layout and visibility.</p>
     <p><b>Foot start</b> puts you 15 m behind your team. Run forward at the horn. Board when you reach the gold marker. Only your chariot can complete a lap.</p>
     <p><b>Get out</b> reins in your team, then leaves the cart parked. Run with the stick or direction keys. Roll clear of traffic. Board nearby or choose Return and stand still to go back to the cart.</p>
     <p><b>Hard hits</b> can snap a harness, break a wheel or throw you clear. Chase the team or use Return once it stops. A riderless chariot cannot score a lap.</p>
@@ -158,8 +166,9 @@
 <script src="chariot/audio.js?v=34"></script>
 <script src="chariot/stands.js?v=2"></script>
 <script src="chariot/teams.js?v=35"></script>
-<script src="chariot/arena.js?v=35"></script>
+<script src="chariot/arena.js?v=36"></script>
 <script src="chariot/online.js?v=3"></script>
-<script src="chariot/game.js?v=34"></script>
+<script src="cockpit.js?v=36"></script>
+<script src="chariot/game.js?v=36"></script>
 </body>
 </html>

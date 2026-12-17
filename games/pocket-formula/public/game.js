@@ -11,6 +11,16 @@ const chaosLevels={
   medium:'Hard hits cost speed and control. A major crash can end your race.',
   hardcore:'Full damage. Lost wheels, broken harnesses and turbine failures.'
 }
+const bikeLevels={
+  basic:'Light damage. A high-speed hit can throw you off your bike.',
+  medium:'Punctures and impact damage. Wheelies make it easier to lose your seat.',
+  hardcore:'Full damage. Hard crashes can throw riders or destroy a bike.'
+}
+const podLevels={
+  basic:'Reduced impact damage. Protect both turbines to keep your boost.',
+  medium:'A damaged turbine pulls the pod sideways. Losing one disables boost.',
+  hardcore:'Full damage. A hard impact can shear off turbines or rupture a pod.'
+}
 const stockLevels={
   basic:'Light scuffs and small handling penalties. No car failures.',
   medium:'Crushed panels and punctures. Severe impacts can roll a car or start a fire.',
@@ -22,13 +32,13 @@ let level=pref('damage','medium'),quality=pref('quality','Auto'),cameraMode=pref
 const cameras={angled:['Angled','Angle'],chase:['Chase','Chase'],onboard:['Onboard','Onbrd'],flat:['Flat','Flat']}
 if(!Object.hasOwn(cameras,cameraMode))cameraMode='angled'
 let angled=cameraMode!=='flat'
-// One touch preference follows the player from the pit wall to the park.
+// One preference follows the player from the pit wall to the park.
 // Inherit the race view until they choose one. There is no cockpit on foot.
 const tracksideViews=['angled','chase','flat']
 let footView=pref('footView','')
 if(!tracksideViews.includes(footView))footView=''
 function tracksideMode(){
-  if(touch&&me.walk&&(state==='run'||state==='paused'))
+  if(me.walk&&(state==='run'||state==='paused'))
     return footView||(cameraMode==='onboard'?'chase':cameraMode)
 }
 let smoothing=Number(pref('smoothing','35'))
@@ -38,12 +48,12 @@ if(!qualities.includes(quality))quality='Auto'
 let state='grid',steer=0,gas=0,keys={},sfx=pref('sound','on')!=='off'
 let last=performance.now(),carry=0,menuArtDirty=true
 $('pads').hidden=!touch
-$('help').textContent=touch?'Left thumb steers  •  Hold brake to reverse':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake / hold to reverse     •     C  Camera     •     P  Pause'
+$('help').textContent=touch?'Tap arrows to steer  •  Hold brake to reverse':'← →  Steer     •     ↑  Accelerate     •     ↓  Brake / hold to reverse     •     C  Camera     •     P  Pause'
 function time(seconds=clock){let n=Math.floor(seconds*100);return Math.floor(n/6000)+':'+((n%6000)/100).toFixed(2).padStart(5,'0')}
 function settings(){
   if(typeof Mixer!=='undefined')Mixer.apply()
   for(const b of document.querySelectorAll('[data-level]'))b.setAttribute('aria-pressed',String(level===b.dataset.level))
-  $('hint').textContent=(me.kind?chaosLevels:me.stock?stockLevels:levels)[level]
+  $('hint').textContent=(mixedSeries?chaosLevels:me.kind==='bike'?bikeLevels:me.kind==='pod'?podLevels:me.stock?stockLevels:levels)[level]
   cameraLabel()
   $('quality').querySelector('strong').textContent=quality
   $('soundState').textContent=sfx?'ON':'OFF'
@@ -130,7 +140,7 @@ function showTuning(){
   $('steerNote').textContent=adaptive?
     'Rest your thumb near the middle, then slide left or right. Tap an arrow for a sharp turn.':
     'The middle of the pad is always straight ahead. Press either side to turn.'
-  $('help').textContent=touch?(adaptive?'Slide to steer  •  Hold brake to reverse':'Left thumb steers  •  Hold brake to reverse'):$('help').textContent
+  $('help').textContent=touch?(adaptive?'Slide to steer  •  Hold brake to reverse':'Tap arrows to steer  •  Hold brake to reverse'):$('help').textContent
 }
 function saveTuning(){
   clearInput()
@@ -192,7 +202,7 @@ function requestAction(action,aim=null){
 // player's own car and a second, stealable ride are in reach.
 let theftPress=null
 function theftOption(){
-  if(!me.kind||state!=='run'||count>0||Garage.sheet||Online.ended||typeof Theft==='undefined')return
+  if(!mixedSeries||state!=='run'||count>0||Garage.sheet||Online.ended||typeof Theft==='undefined')return
   if(!me.walk||me.walk.kart)return Theft.threat(me,cars)
   const w=me.walk
   if(w.hit||w.gust||gearOpen)return
@@ -264,7 +274,7 @@ bindTrackButton('openGear',toggleGear)
 // remain available after a hit, independently of the medic and gear.
 let policeUntil=0
 function requestPolice(){
-  if(me.kind&&state==='run'&&count<=0&&!Online.ended&&!Garage.sheet&&
+  if(mixedSeries&&state==='run'&&count<=0&&!Online.ended&&!Garage.sheet&&
     typeof Police!=='undefined'&&Police.canCall(me))policeUntil=performance.now()+180
 }
 bindTrackButton('callPolice',requestPolice)
@@ -272,7 +282,7 @@ const chaosWeapons={pistol:'Pistol',machine:'Machine gun',mine:'Land mine',oil:'
 const weaponOrder=typeof Combat!=='undefined'?Combat.tools:Object.keys(chaosWeapons)
 let selectedWeapon='pistol',firePointer=null,fireUntil=0
 function canUseWeapon(){
-  return !!me.kind&&state==='run'&&count<=0&&!Online.ended&&!gearOpen&&!Garage.sheet&&
+  return mixedSeries&&state==='run'&&count<=0&&!Online.ended&&!gearOpen&&!Garage.sheet&&
     typeof Combat!=='undefined'&&Combat.ready(me)
 }
 function cycleWeapon(){
@@ -387,6 +397,7 @@ function releaseControl(id){
   }catch{} // The OS may already have removed the pointer.
 }
 function clearInput(){
+  if(typeof ActionWheel!=='undefined')ActionWheel.close()
   if(typeof Controller!=='undefined')Controller.clear()
   theftPress=null
   firePointer=null;fireUntil=0
@@ -430,8 +441,11 @@ function moveControl(e){
   const slop=18*a.width/pedals[0].offsetWidth
   const x=e.clientX,y=e.clientY
   let next=press.pedal
-  if(x<b.left-slop||x>a.right+slop||y<min(a.top,b.top)-slop||y>max(a.bottom,b.bottom)+slop)next=null
-  else if(x>=a.left)next=pedals[0]
+  if(x<min(a.left,b.left)-slop||x>max(a.right,b.right)+slop||y<min(a.top,b.top)-slop||y>max(a.bottom,b.bottom)+slop)next=null
+  else if(a.bottom<=b.top){
+    if(y<=a.bottom)next=pedals[0]
+    else if(y>=b.top)next=pedals[1]
+  }else if(x>=a.left)next=pedals[0]
   else if(x<=b.right)next=pedals[1]
   if(press.pedal!==next){press.pedal=next;updatePedals()}
 }
@@ -485,7 +499,8 @@ function beginRace(){
   clearInput();state='run';menu.hidden=true;$('hud').hidden=false
   $('hud').classList.toggle('retired',!!me.d?.out)
   $('gameRoot').classList.toggle('stock',!!me.stock&&!me.kind)
-  $('gameRoot').classList.toggle('chaos',!!me.kind)
+  $('gameRoot').classList.toggle('chaos',mixedSeries)
+  $('gameRoot').setAttribute('data-class',mixedSeries?'chaos':me.kind||(me.stock?'stock':'formula'))
   cameraLabel()
   syncEngine()
   samples=frameSum=carry=0;last=performance.now()
@@ -503,6 +518,7 @@ function play(restart=false){
   beginRace()
 }
 function showMenu(next){
+  if(typeof Cockpit!=='undefined'&&Cockpit.isOpen)Cockpit.close()
   const grid=next==='grid',paused=next==='paused'
   const online=Online.active
   if(Garage.sheet)Garage.modal()
@@ -543,7 +559,7 @@ onkeydown=e=>{
     return
   }
   if(e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();cycleCamera();return}
-  if(e.code==='KeyO'&&me.kind&&state==='run'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+  if(e.code==='KeyO'&&mixedSeries&&state==='run'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
     e.preventDefault();requestPolice();return
   }
   if((e.code==='KeyN'||e.code==='KeyU')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&canUseWeapon()){
@@ -602,6 +618,7 @@ onkeyup=e=>{
 onblur=()=>{clearInput();pause()}
 document.onvisibilitychange=()=>{if(document.hidden){clearInput();pause()}}
 function controls(action){
+  if(typeof Cockpit!=='undefined'&&Cockpit.isOpen)return {turn:0,throttle:0,walkX:0,walkY:0,boost:false}
   if(awaitingComet())return {turn:0,throttle:0,walkX:0,walkY:0,boost:false}
   const x=!!(keys.ArrowRight||keys.KeyD)-!!(keys.ArrowLeft||keys.KeyA)
   const y=!!(keys.ArrowUp||keys.KeyW)-!!(keys.ArrowDown||keys.KeyS)
@@ -622,7 +639,7 @@ function controls(action){
     command.weapon=selectedWeapon
     command.fire=!!(keys.KeyU||firePointer!==null||pad?.fire||performance.now()<fireUntil)
   }
-  if(me.kind&&policeUntil>performance.now())command.police=true
+  if(mixedSeries&&policeUntil>performance.now())command.police=true
   if(!me.walk&&me.kind&&guestRig(me)){
     command.boost=!!(keys.Space||chaosPointer!==null||pad?.boost)
     if(chaosPointer!==null&&!command.throttle)command.throttle=1
@@ -641,7 +658,8 @@ function frame(now){
   if(typeof Controller!=='undefined')Controller.poll(now)
   const dt=max(0,(now-last)/1000);last=now
   if(Garage.sheet==='soundMix')Mixer.step(dt)
-  const racing=state==='run'&&(!Garage.sheet||Online.active||Garage.sheet==='soundMix'&&me.d.out)
+  const editing=typeof Cockpit!=='undefined'&&Cockpit.isOpen
+  const racing=state==='run'&&(!editing||Online.active)&&(!Garage.sheet||Online.active||Garage.sheet==='soundMix'&&me.d.out)
   if(racing){
     sampleFrame(dt)
     const instrument=me.walk?.instrument
@@ -671,7 +689,7 @@ function frame(now){
         if(me.walk?.instrument)setGear(true)
       }
       syncEngine()
-      RaceAudio.update(me,dt,throttle,impactPulse,sfx,Online.ended?undefined:cars)
+      RaceAudio.update(me,dt,throttle,impactPulse,sfx&&!editing,Online.ended?undefined:cars)
       if(typeof Controller!=='undefined')Controller.feedback(me,impactPulse,dt)
       impactPulse=0
       drawHud(throttle)
@@ -685,5 +703,6 @@ installRaceViewport();Garage.init()
 if(typeof Timing!=='undefined')Timing.init()
 if(typeof Mixer!=='undefined')Mixer.init()
 showMenu('grid');Online.init()
+if(typeof ActionWheel!=='undefined')ActionWheel.init()
 if(typeof Controller!=='undefined')Controller.init()
 requestAnimationFrame(frame)

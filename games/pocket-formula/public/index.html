@@ -8,7 +8,9 @@
 if(new URLSearchParams(location.search).get('series')==='chariot')location.replace('chariot.html')
 </script>
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=34">
+<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="cockpit.css?v=36">
+<link rel="stylesheet" href="race-controls.css?v=36">
 </head>
 <body>
 <div id="gameRoot">
@@ -21,6 +23,8 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
       <button data-series="formula" aria-pressed="true">Formula</button>
       <button data-series="stock" aria-pressed="false">Stock cars <small>Experimental</small></button>
       <button id="chariotLink" onclick="location.assign('chariot.html')">Chariots</button>
+      <button data-series="bike" aria-pressed="false">Bikes</button>
+      <button data-series="pod" aria-pressed="false">Pods</button>
       <button data-series="chaos" aria-pressed="false">Total Chaos</button>
     </div>
     <div id="chaosPicker" hidden>
@@ -53,6 +57,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
     </div>
     <button id="venue" aria-label="Race setup"><span id="trackName">Spa-Francorchamps</span><span id="editRace">Race setup ›</span></button>
     <p id="info">1 LAP &nbsp; / &nbsp; 22 CARS &nbsp; / &nbsp; 7.004 KM</p>
+    <div class="actions"><button id="start">Start race <span>➜</span></button><button id="onlineBtn">Multiplayer <small>2–4 players</small></button><button id="again" hidden>Restart</button><button id="back" hidden>Setup</button></div>
     <div id="timedInfo" hidden>
       <div id="modeNotes"></div>
       <div id="recordLine"></div>
@@ -66,6 +71,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
       <p id="hint" aria-live="polite"></p>
     </div>
     <div id="settings">
+      <button id="controlsBtn" aria-haspopup="dialog" aria-keyshortcuts="I">Controls <span>›</span></button>
       <button id="angle" title="Cycle camera (C)" aria-keyshortcuts="C">Camera <strong>Angled</strong></button>
       <button id="quality" title="Change graphics quality">Detail <strong>Auto</strong></button>
       <button id="mixBtn" title="Sound mix (M)" aria-keyshortcuts="M"><svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 2v7m0 4v3M9 2v3m0 4v7M15 2v8m0 4v2M0 11h6M6 7h6m0 5h6"/></svg>Sound<span>›</span></button>
@@ -77,7 +83,6 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
       <input type="range" id="smoothing" min="0" max="100" step="5" value="35">
       <output id="smoothingValue" for="smoothing">35%</output>
     </label>
-    <div class="actions"><button id="start">Start race <span>➜</span></button><button id="onlineBtn">Multiplayer <small>2–4 players</small></button><button id="again" hidden>Restart</button><button id="back" hidden>Setup</button></div>
     <div id="help"></div>
   </div>
   <aside hidden id="report">
@@ -157,6 +162,14 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
     <span id="kartHelp">WASD / Arrows to drive · Hold brake to reverse</span>
   </div>
   <button id="acknowledge" hidden>End race ↗</button>
+  <button id="actionBtn" type="button" aria-expanded="false" aria-controls="actionWheel" aria-keyshortcuts="Tab">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-dasharray="7.42 2" stroke-width="4"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+    Actions <kbd id="actionKey">Tab</kbd>
+  </button>
+  <div id="actionWheel" hidden>
+    <div id="actionRing" role="group" aria-label="Race actions"></div>
+    <button id="wheelCancel">Cancel</button>
+  </div>
   <div id="tools">
     <button id="cycleCam" aria-keyshortcuts="C" title="Cycle camera (C)" aria-label="Cycle camera">
       <svg viewBox="0 0 24 16" width="21" height="14" fill="currentColor" aria-hidden="true"><path d="M2 1H13Q15 1 15 3V13Q15 15 13 15H2Q0 15 0 13V3Q0 1 2 1ZM17 5L23 2V14L17 11Z"/></svg>
@@ -166,7 +179,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
     <button id="sound" title="Tap to mute or unmute. Hold for sound mix (M)." aria-label="All game audio" aria-pressed="true">SFX<strong id="soundState">ON</strong></button>
     <button id="pause" aria-label="Pause"><i></i></button>
   </div>
-  <canvas id="map" width="260" height="300"></canvas>
+  <canvas id="map" aria-label="Circuit map. The lime arrow marks your position." width="260" height="300"></canvas>
   <div id="profile" hidden><canvas id="climb" width="216" height="48" aria-label="Circuit elevation"></canvas><span id="grade"></span><span id="sector"></span></div>
   <div id="gantry" hidden role="img" aria-label="Starting lights"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="caution" hidden role="status"><i aria-hidden="true"></i><span id="cautionText"></span></div>
@@ -190,7 +203,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
      <button id="boardsDone">Done</button></header>
    <div id="recordFilters">
      <select id="recordTrack" aria-label="Circuit"></select>
-     <select id="recordSeries" aria-label="Series"><option value="formula">Formula</option><option value="stock">Stock cars</option></select>
+     <select id="recordSeries" aria-label="Series"><option value="formula">Formula</option><option value="stock">Stock cars</option><option value="bike">Bikes</option><option value="pod">Pods</option></select>
      <select id="recordFormat" aria-label="Timed mode"><option value="hotlap">Hot Lap</option><option value="trial">Time Trial</option><option value="sprint">Sprint</option></select>
    </div>
    <p id="boardRule"></p>
@@ -311,7 +324,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
  </section>
  <section class="sheet" id="styles" role="dialog" aria-label="Driver styles" aria-modal="true" hidden>
   <header><h2>Driver styles</h2><button id="toSetup">‹ Setup</button></header>
-  <p>Drivers adjust to traffic and tire wear. Their profiles describe how they pass, defend and choose a line.</p>
+  <p>Each racer reacts to traffic differently. These profiles describe how they pass, defend and choose a line.</p>
   <div id="opponents"></div>
  </section>
  <section class="sheet" id="pitPlan" role="dialog" aria-modal="true" aria-label="Pit strategy" hidden>
@@ -350,7 +363,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 <!-- Shared race simulation -->
 <script src="track.js?v=29"></script>
 <script src="chariot/race.js?v=34"></script>
-<script src="roster.js?v=32"></script>
+<script src="roster.js?v=36"></script>
 <script src="damage.js?v=34"></script>
 <script src="skid.js?v=35"></script>
 <script src="strategy.js?v=19"></script>
@@ -359,32 +372,32 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 <script src="helmet.js?v=24"></script>
 <script src="ragdoll.js?v=29"></script>
 <script src="scatter-gear.js?v=26"></script>
-<script src="foot.js?v=35"></script>
+<script src="foot.js?v=36"></script>
 <script src="midway.js?v=35"></script>
 <script src="freeride.js?v=26"></script>
 <script src="kart.js?v=35"></script>
 <script src="rescue.js?v=35"></script>
-<script src="recovery.js?v=35"></script>
+<script src="recovery.js?v=36"></script>
 <script src="temper.js?v=35"></script>
-<script src="rockets.js?v=35"></script>
+<script src="rockets.js?v=36"></script>
 <script src="music.js?v=35"></script>
 <script src="bike.js?v=33"></script>
-<script src="chaos-drive.js?v=35"></script>
-<script src="theft.js?v=35"></script>
+<script src="chaos-drive.js?v=36"></script>
+<script src="theft.js?v=36"></script>
 <script src="theft-ai.js?v=35"></script>
-<script src="combat.js?v=35"></script>
+<script src="combat.js?v=36"></script>
 <script src="pursuit.js?v=33"></script>
 <script src="police.js?v=35"></script>
 <script src="rig.js?v=35"></script>
 <script src="chaos-ai.js?v=35"></script>
 <script src="chaos-tactics.js?v=35"></script>
-<script src="race.js?v=35"></script>
+<script src="race.js?v=36"></script>
 <!-- End shared race simulation -->
 <script src="terrain.js?v=27"></script>
 <script src="cars.js?v=26"></script>
 <script src="wreckage.js?v=22"></script>
-<script src="view.js?v=35"></script>
-<script src="landmarks.js?v=30"></script>
+<script src="view.js?v=36"></script>
+<script src="landmarks.js?v=36"></script>
 <script src="onboard.js?v=19"></script>
 <script src="loose-gear.js?v=26"></script>
 <script src="driver.js?v=32"></script>
@@ -401,15 +414,17 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 <script src="audio.js?v=35"></script>
 <script src="viewport.js?v=19"></script>
 <script src="paddock.js?v=19"></script>
-<script src="garage.js?v=34"></script>
-<script src="online.js?v=35"></script>
+<script src="garage.js?v=36"></script>
+<script src="online.js?v=36"></script>
 <script src="gamepad.js?v=33"></script>
 <script src="rumble.js?v=19"></script>
-<script src="controller.js?v=35"></script>
-<script src="sound-demo.js?v=25"></script>
-<script src="mixer.js?v=25"></script>
+<script src="controller.js?v=36"></script>
+<script src="sound-demo.js?v=36"></script>
+<script src="mixer.js?v=36"></script>
 <script src="records.js?v=19"></script>
-<script src="timing.js?v=32"></script>
-<script src="stunt-park.js?v=27"></script>
-<script src="game.js?v=35"></script>
+<script src="timing.js?v=36"></script>
+<script src="stunt-park.js?v=36"></script>
+<script src="cockpit.js?v=36"></script>
+<script src="actions.js?v=36"></script>
+<script src="game.js?v=36"></script>
 </body></html>

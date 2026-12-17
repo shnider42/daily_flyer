@@ -79,7 +79,7 @@ const Recovery=(()=>{
     const {stop,t,dir}=best
     r.truck={s:stop-34,t,dir,stop,v:15,u:0,yaw:0,stock:true,d:{out:null},
       stage:'drive',medic:null,time:0}
-    if(c.kind){
+    if(mixedSeries){
       const v=r.truck
       Object.assign(v,{id:100+c.id,isMedic:true,number:'+',color:'#007c78',accent:'#dfff52',
         lane:t,steer:0,impact:0,retired:0,wallLock:0,damage:0,slick:0,parked:false})
@@ -312,7 +312,7 @@ const Recovery=(()=>{
       if(c===me&&retireTime){clock+=retireTime;retireTime=0}
     }
     const who=helper?'#'+helper.number:'Medic'
-    TrackCrew.tell(c.walk,who+' got you up · 3 s '+(c.kind?'shield or until you fire':'protection'),3)
+    TrackCrew.tell(c.walk,who+' got you up · 3 s '+(mixedSeries?'shield or until you fire':'protection'),3)
   }
   function step(cars,dt){
     field=cars

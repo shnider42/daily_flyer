@@ -6,10 +6,11 @@ const Timing=(()=>{
     trial:['Time Trial','Standing start. Your total time over three consecutive clean laps counts.'],
     sprint:['Sprint','Standing start. One clean lap from lights out to the flag.']
   }
-  const rules='Medium tires and damage. Wall contact or leaving the track invalidates the time.'
+  const rules=series=>(Roster.dedicated(series)?'Medium damage.':'Medium tires and damage.')+
+    ' Wall contact or leaving the track invalidates the time.'
   const endpoint='https://dfe-pocket-formula-race.onrender.com/records'
   let mode='race',footStart=false,board,records,personal,current,submitted,local=false,improvement,notice=''
-  const selected=()=>({series:me.stock?'stock':'formula',track:circuit,mode:mode==='race'?'hotlap':mode})
+  const selected=()=>({series:Garage.options().series,track:circuit,mode:mode==='race'?'hotlap':mode})
   function random(){
     return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')
   }
@@ -29,7 +30,7 @@ const Timing=(()=>{
   }
   const formatKey=()=>Garage.isChaos?'chaos.format':'format'
   function switchSeries(requested=pref(formatKey(),'race')){
-    // Mixed-class times never enter a Formula or Stock leaderboard,
+    // Mixed-class times never enter a dedicated leaderboard,
     // even through an old Hot Lap preference or a copied URL.
     footStart=requested==='foot'
     mode=!Garage.isChaos&&Object.hasOwn(modes,requested)&&!location.hash.startsWith('#room=')?requested:'race'
@@ -84,8 +85,9 @@ const Timing=(()=>{
     $('timedRules').hidden=!solo
     $('rivals').hidden=solo
     if(solo){
-      $('meeting').textContent=(me.stock?'Stock cars':'Formula')+' / '+modes[mode][0]
-      $('timedRules').textContent=modes[mode][1]+' '+rules+' Tires refresh each lap.'
+      const series=selected().series
+      $('meeting').textContent=Roster.labels[series]+' / '+modes[mode][0]
+      $('timedRules').textContent=modes[mode][1]+' '+rules(series)+(Roster.dedicated(series)?'':' Tires refresh each lap.')
     }
   }
   function changed(b){
@@ -114,12 +116,13 @@ const Timing=(()=>{
       b.setAttribute('aria-pressed',String(b.dataset.format===(footStart?'foot':mode)))
     }
     if(grid){
-      $('editRace').textContent=solo?'Track & driver ›':'Race setup ›'
-      $('venue').setAttribute('aria-label',solo?'Track and driver':'Race setup')
+      const role=me.kind==='bike'?'rider':me.kind==='pod'?'pilot':'driver'
+      $('editRace').textContent=solo?'Track & '+role+' ›':'Race setup ›'
+      $('venue').setAttribute('aria-label',solo?'Timed run setup':'Race setup')
       $('start').innerHTML=(solo?'Start '+modes[mode][0]:footStart?'Start on foot':'Start race')+' <span>➜</span>'
       if(footStart&&!Garage.isChaos)$('info').textContent='KARTS / COMET / RESCUE / JAM'
       if(solo){
-        $('info').textContent='SOLO  /  MEDIUM TIRES  /  MEDIUM DAMAGE  /  #'+me.number
+        $('info').textContent='SOLO  /  '+(Roster.dedicated(me.kind)?'':'MEDIUM TIRES  /  ')+'MEDIUM DAMAGE  /  #'+me.number
         $('modeNotes').textContent=modes[mode][1]+' Avoid walls and stay on track.'
       }
     }else if(solo){
@@ -157,7 +160,7 @@ const Timing=(()=>{
   }
   function render(){
     const status=records.status(board),list=$('timeRows')
-    $('boardRule').textContent=modes[board.mode][1]+' '+rules
+    $('boardRule').textContent=modes[board.mode][1]+' '+rules(board.series)
     $('sharedTimes').setAttribute('aria-pressed',String(!local))
     $('myTimes').setAttribute('aria-pressed',String(local))
     $('who').textContent=local?'Run':'Driver'

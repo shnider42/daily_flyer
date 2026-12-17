@@ -1,6 +1,6 @@
 'use strict'
 const Garage=(()=>{
-  let formula,stock,chaos,race,change,voice,openSheet='',lastPit=null
+  let setups,race,change,voice,openSheet='',lastPit=null
   const venues={
     spa:['Spa-Francorchamps','Belgian GP','Ardennes forest','Climb through Eau Rouge and over the crest at Raidillon.'],
     laguna:['Laguna Seca','California','Monterey hills','Brake before the blind drop into the Corkscrew.'],
@@ -13,9 +13,9 @@ const Garage=(()=>{
     monaco:['Monaco','Monaco GP','Monte Carlo','Watch the walls at the hairpin and brake for the harbour chicane as you leave the tunnel.']
   }
   const label=name=>(venues[name]||venues.spa)[0]
-  const isStock=()=>race===stock
-  const isChaos=()=>!!race&&race===chaos
-  const seriesName=()=>isChaos()?'chaos':isStock()?'stock':'formula'
+  const seriesName=()=>race.series
+  const isStock=()=>race?.series==='stock'
+  const isChaos=()=>race?.series==='chaos'
   const special=kind=>kind==='pod'||kind==='chariot'||kind==='bike'
   const rideNotes={
     formula:'Quick off the line. Take a tight line through slower traffic and protect your wings.',
@@ -24,8 +24,12 @@ const Garage=(()=>{
     bike:'Lean through corners. Hold Wheelie in a straight line or steer into a side kick. Hard hits can throw you off.',
     pod:'Fastest and fragile. Boost on straights. Lose a turbine and you’ll have to fight the pull.'
   }
-  const entry=()=>isChaos()?Roster.chaosEntries[race.driver]:isStock()?Roster.stockEntries[race.driver]||Roster.stockHome:Roster.entries[race.driver]||Roster.home
-  const setupFor=series=>series==='chaos'?chaos:series==='stock'||series==='talladega'?stock:formula
+  const racingNotes={
+    bike:'Hold Wheelie on a straight for extra speed. Release before turning to regain grip.',
+    pod:'Hold Boost on a straight. Ease off to recharge. Losing a turbine disables boost.'
+  }
+  const entry=()=>Roster.entrants(seriesName())[race.driver]||Roster.local(seriesName())
+  const setupFor=series=>series==='talladega'?setups.stock:Object.hasOwn(setups,series)?setups[series]:setups.formula
   const driverFor=series=>setupFor(series).driver
   const compoundFor=series=>setupFor(series).tire
   function options(){
@@ -42,12 +46,15 @@ const Garage=(()=>{
     clearInput()
   }
   function refresh(){
-    const grid=state==='grid',v8=!!me.stock,mixed=grid?isChaos():!!me.kind
+    const grid=state==='grid',v8=!!me.stock,mixed=grid?isChaos():mixedSeries
+    const series=grid?seriesName():mixed?'chaos':me.kind||(v8?'stock':'formula')
+    const title=v8?'Stock':Roster.labels[series]
     if(grid&&mixed)globalThis.CircusAudio?.warmTeam?.()
     $('gameRoot').classList.toggle('stock',v8&&!mixed)
     $('gameRoot').classList.toggle('chaos',mixed)
+    $('gameRoot').setAttribute('data-class',series)
     $('chaosPicker').hidden=!grid||!mixed
-    document.title=(mixed?'Total Chaos':v8?'Pocket Stock':'Pocket Formula')+' • DFE'
+    document.title=(mixed?'Total Chaos':'Pocket '+title)+' • DFE'
     $('series').hidden=!grid
     $('onlineBtn').hidden=!grid
     $('venue').disabled=!grid
@@ -59,9 +66,10 @@ const Garage=(()=>{
       const {laps,gridSize,tire}=race,car=entry()
       buttons('series',seriesName(),'series')
       if(mixed)buttons('rides',race.driver,'ride')
-      $('title').innerHTML=mixed?'TOTAL<br><em>CHAOS</em>':v8?'POCKET<br><em>STOCK</em>':'POCKET<br><em>FORMULA</em>'
-      $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+gridSize+
-        (mixed?' STARTERS / #'+car.number+' '+car.name.toUpperCase():' CARS / '+tire.toUpperCase()+' / #'+car.number+' '+car.team.toUpperCase())
+      $('title').innerHTML=mixed?'TOTAL<br><em>CHAOS</em>':'POCKET<br><em>'+title.toUpperCase()+'</em>'
+      const field=mixed?'STARTERS':Roster.dedicated(series)?title.toUpperCase():'CARS / '+tire.toUpperCase()
+      $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+gridSize+' '+field+
+        ' / #'+car.number+' '+(mixed?car.name:car.team).toUpperCase()
     }
     if(typeof Timing!=='undefined')Timing.menu()
   }
@@ -73,20 +81,20 @@ const Garage=(()=>{
     $('circuitName').textContent=label(track)
     $('region').textContent=venues[track][2]
     $('courseNotes').textContent=venues[track][3]
-    const mixed=isChaos(),kind=entry().kind,car=!special(kind)
-    $('meeting').textContent=(mixed?'Total Chaos':isStock()?'Stock cars':'Formula')+'  /  Race setup'
+    const mixed=isChaos(),kind=entry().kind,car=!special(kind),series=seriesName()
+    $('meeting').textContent=Roster.labels[series]+'  /  Race setup'
     if(typeof Timing!=='undefined')Timing.setup()
     if(typeof Paddock!=='undefined')Paddock.show(track)
     const v8=isStock()
     $('gridTitle').textContent=v8?'33 cars · Rolling start':'Grid size'
     $('gridSizes').hidden=v8
-    for(const b of $('gridSizes').querySelectorAll('button'))b.textContent=b.dataset.grid+(mixed?' racers':' cars')
-    $('driverLabel').textContent=mixed?'Your ride':'Driver'
+    for(const b of $('gridSizes').querySelectorAll('button'))b.textContent=b.dataset.grid+(mixed?' racers':car?' cars':' '+Roster.labels[series].toLowerCase())
+    $('driverLabel').textContent=mixed?'Your ride':kind==='bike'?'Rider':kind==='pod'?'Pilot':'Driver'
     $('startingTires').hidden=!car
-    $('rideNote').hidden=!mixed
-    if(mixed)$('rideNote').textContent=rideNotes[kind]
+    $('rideNote').hidden=!mixed&&car
+    if(mixed||!car)$('rideNote').textContent=mixed?rideNotes[kind]:racingNotes[kind]
     $('spotterVoice').hidden=!v8
-    $('rosterName').textContent=mixed?'Mixed grid':v8?'Stock car roster':'2026 starting roster'
+    $('rosterName').textContent=mixed?'Mixed grid':v8?'Stock car roster':kind==='bike'||kind==='pod'?'Circuit series':'2026 starting roster'
     buttons('trackChoice',track,'track');buttons('lengths',laps,'laps');buttons('gridSizes',gridSize,'grid');buttons('tires',tire,'rubber')
     $('driver').value=driver===null?'':String(driver)
     $('driver').style.borderLeft='5px solid '+entry().color
@@ -96,7 +104,7 @@ const Garage=(()=>{
   }
   function update(){
     const {track,laps,tire}=race
-    const key=isChaos()?'chaos.':isStock()?'stock.':''
+    const key=seriesName()==='formula'?'':seriesName()+'.'
     store('series',seriesName())
     store(key+'laps',String(laps));store(key+'compound',tire)
     if(isChaos()){
@@ -105,8 +113,8 @@ const Garage=(()=>{
       store('chaos.ride',String(race.driver))
     }else{
       store('track',track)
-      store(isStock()?'stockTrack':'formulaTrack',track)
-      if(!isStock())store('grid',String(race.gridSize))
+      store(seriesName()+'Track',track)
+      if(!isStock())store(key+'grid',String(race.gridSize))
       store(key+'driverNumber',entry().number)
     }
     reset(level,Math.random,options())
@@ -119,12 +127,12 @@ const Garage=(()=>{
       return
     }
     select.replaceChildren(new Option('DFE  ·  #42',''))
-    const list=isStock()?Roster.stockEntries:Roster.entries
+    const list=Roster.entrants(seriesName())
     list.forEach((c,i)=>select.add(new Option(c.team+'  ·  #'+c.number+' '+c.name,i)))
   }
   function choose(track,next=race){
     if(state!=='grid'||!Object.hasOwn(venues,track)||(track===race.track&&race===next))return
-    const crossing=isChaos()!==(next===chaos)
+    const crossing=isChaos()!==(next===setups.chaos)
     if(next!==race){
       race=next
       fillSeats()
@@ -187,19 +195,20 @@ const Garage=(()=>{
     }
     closePit()
   }
-  function savedSetup(v8){
-    const key=v8?'stock.':''
+  function savedSetup(series){
+    const v8=series==='stock',dedicated=Roster.dedicated(series)
+    const key=series==='formula'?'':series+'.'
     const laps=Number(pref(key+'laps',v8?'3':'1'))
     const tire=pref(key+'compound','medium')
     const number=pref(key+'driverNumber','')
-    const id=v8?Roster.stockEntries.findIndex(c=>c.number===number):Roster.saved(number,pref('driver','dfe'))
+    const id=v8||dedicated?Roster.entrants(series).findIndex(c=>c.number===number):Roster.saved(number,pref('driver','dfe'))
     const lastTrack=pref('track','spa')
-    const track=v8?pref('stockTrack','talladega'):pref('formulaTrack',lastTrack==='talladega'?'spa':lastTrack)
-    const size=Number(pref('grid','22'))
-    return {
+    const track=pref(series+'Track',v8?'talladega':!dedicated&&lastTrack==='talladega'?'spa':lastTrack)
+    const size=Number(pref(key+'grid',dedicated?'12':'22'))
+    return {series,
       track:Object.hasOwn(venues,track)?track:v8?'talladega':'spa',
       laps:[1,3,5,10].includes(laps)?laps:1,
-      tire:Object.hasOwn(Strategy.compounds,tire)?tire:'medium',
+      tire:!dedicated&&Object.hasOwn(Strategy.compounds,tire)?tire:'medium',
       gridSize:v8?33:size===33?22:Roster.size(size),
       driver:id===-1?null:id
     }
@@ -208,7 +217,7 @@ const Garage=(()=>{
     const track=pref('chaos.track','spa'),laps=Number(pref('chaos.laps','1'))
     const tire=pref('chaos.compound','medium'),size=Number(pref('chaos.grid','12'))
     const id=Number(pref('chaos.ride','3'))
-    return {track:Object.hasOwn(venues,track)?track:'spa',laps:[1,3,5,10].includes(laps)?laps:1,
+    return {series:'chaos',track:Object.hasOwn(venues,track)?track:'spa',laps:[1,3,5,10].includes(laps)?laps:1,
       tire:Object.hasOwn(Strategy.compounds,tire)?tire:'medium',
       gridSize:[6,12,22].includes(size)?size:12,driver:Roster.valid(id,null,'chaos')?id:3}
   }
@@ -220,14 +229,14 @@ const Garage=(()=>{
   // garage selection in sync without resetting an active room.
   function rememberRide(id){
     if(!Roster.valid(id,null,'chaos'))return
-    chaos.driver=id
+    setups.chaos.driver=id
     store('chaos.ride',String(id))
   }
   function init(){
-    formula=savedSetup(false);stock=savedSetup(true);chaos=savedChaos()
+    setups=Object.fromEntries(Roster.seriesIds.map(id=>[id,id==='chaos'?savedChaos():savedSetup(id)]))
     const params=new URLSearchParams(location.search),track=params.get('track'),series=params.get('series')
     const legacy=pref('track','')==='talladega'?'stock':'formula'
-    race=setupFor(['stock','formula','chaos'].includes(series)?series:pref('series',legacy))
+    race=setupFor(Roster.seriesIds.includes(series)?series:pref('series',legacy))
     if(isChaos())restoreDamage()
     if(Object.hasOwn(venues,track))race.track=track
     voice=pref('spotterVoice','on')!=='off'
@@ -237,7 +246,7 @@ const Garage=(()=>{
     $('driver').onchange=e=>{race.driver=e.target.value===''?null:Number(e.target.value);update()}
     for(const b of document.querySelectorAll('[data-series]'))b.onclick=()=>{
       const next=setupFor(b.dataset.series)
-      choose(isChaos()||next===chaos?next.track:race.track,next)
+      choose(isChaos()||next===setups.chaos?next.track:race.track,next)
     }
     for(const b of document.querySelectorAll('[data-ride]'))b.onclick=()=>{
       if(state!=='grid'||!isChaos())return
@@ -265,7 +274,7 @@ const Garage=(()=>{
         const row=document.createElement('div'),num=document.createElement('b')
         const entry=document.createElement('div'),name=document.createElement('strong')
         num.style.color=c.color;num.textContent='#'+c.number
-        name.textContent=c.name+' · '+(c.kind?Roster.chaosEntries.find(v=>v.kind===c.kind).name:c.team)
+        name.textContent=c.name+' · '+(isChaos()?Roster.chaosEntries.find(v=>v.kind===c.kind).name:c.team)
         entry.append(name,c.style?.note||rideNotes[c.kind]);row.append(num,entry)
         return row
       }))

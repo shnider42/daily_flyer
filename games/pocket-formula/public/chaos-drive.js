@@ -11,12 +11,12 @@ const ChaosDrive=(()=>{
   const teamPace=[0,.45,.66,.85,1]
   const special=c=>c.kind==='chariot'||c.kind==='pod'||c.kind==='bike'
   const free=c=>!c.walk&&!c.finished&&!c.pit&&!c.d?.out
-  function init(c){
+  function init(c,allowContact=true){
     if(!special(c))return
     c.energy=1
     c.drift=c.bash=c.cooldown=0
     c.boosting=c.winded=false
-    c.chaos={stamina:100,winded:false,bash:0,cooldown:0,stun:0,
+    c.chaos={allowContact,stamina:100,winded:false,bash:0,cooldown:0,stun:0,
       left:0,right:0,think:0,rush:false,rest:0}
   }
 
@@ -61,7 +61,7 @@ const ChaosDrive=(()=>{
     r.think=.24-.07*attack+.013*(c.id%5)
     if(!safe)return 0
     const ahead=at(c.s+max(18,c.v*.85))
-    const side=challenge(c,attack,care)
+    const side=r.allowContact?challenge(c,attack,care):0
     if(side)r.rest=.6+.22*care
     const push=!r.rest&&ahead.safe>max(34,c.v+2+4*care)&&
       (r.rush?c.energy>.1+.15*care:gas>.72&&c.energy>.77-.23*attack)
@@ -155,7 +155,7 @@ const ChaosDrive=(()=>{
     if(!free(c)||c.engineOff||c.skating)power=0
     const gas=power?max(0,throttle):0
     const ready=power>0&&!brake
-    const side=c.human?(ability&&abs(turn)>.3?sign(turn):0):decide(c,r,dt,turn,gas)
+    const side=c.human?(r.allowContact&&ability&&abs(turn)>.3?sign(turn):0):decide(c,r,dt,turn,gas)
     const press=ready&&(c.human?!!ability:r.rush)
     if(c.kind==='bike')return Bike.step(c,dt,turn,gas,brake,power,grip,press,ready?side:0)
     if(c.kind==='chariot')return team(c,r,dt,turn,gas,brake,power,grip,press,ready?side:0)
